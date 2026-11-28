@@ -134,9 +134,39 @@ H.264, one H.265) in a 2x2 view:
   vendor object's 0x2ebf0 bytes, i.e. in the source objects.
 
 `[_MI_DISP_DevISR][2504]irq flag:0 mask:1` fills the kernel log in that
-machine with the vendor `mhal` as much as with this one (the machine's
-display interrupt). Panel functions beyond init are not exercised (no
-panel). Nothing has run on hardware yet.
+machine with the vendor `mhal` as much as with this one, 350 to 450 lines
+a second: the machine raises `INT_IRQ_DISP0` as a 200 us pulse at every
+frame, whatever the flag and the mask below, so the handlers run again
+within the pulse after `mi_disp` has acked (420 to 510 interrupts a second
+with vigild, 780 to 970 with `fbdev` alone). OpenIPC/qemu-bench#397
+drives the line from the flag instead: the message is gone and the line
+fires 60 times a second (see below). Panel functions beyond init are not exercised (no panel).
+Nothing has run on hardware yet.
+
+## The display interrupt
+
+`fbdev` has no interrupt of its own. It asks the display HAL for display
+device 0's (`MHAL_DISP_GetDevIrq`), `INT_IRQ_DISP0` (GIC SPI 52, level),
+and requests it shared as `fbdev_dispVsync`; `mi_disp` requests the same
+line as `mi_disp_isr` when an application enables the device. The line is
+the MOP vsync flag (bank `0x1405` reg `0x02` bit 0, mask reg `0x0C` bit 0,
+`hal_disp_irq.c`):
+
+- `mi_disp` unmasks it while a display device is enabled
+  (`MHAL_DISP_EnableDevIrq`) and masks it again when the device is
+  disabled. Its ISR reads the flag and acks it (`MHAL_DISP_ClearDevInterrupt`:
+  mask, unmask), which drops the line. Called with no flag set, it prints
+  the line above with a bare `printk`, whatever its `debug_level`.
+- `fbdev`'s handler reads no status and acks nothing: it counts a vsync,
+  wakes `FBIO_WAITFORVSYNC` and returns `IRQ_HANDLED`. It must not ack:
+  `mi_disp` takes a new picture only on a vsync whose flag it has seen.
+
+So the framebuffer's vsync ticks once a frame, and only while an
+application has an MI_DISP device enabled. Panning, cursor
+(`FBIOSET_CURSOR_ATTRIBUTE`), colour key and show/hide calls wait for the
+next tick, uninterruptibly, once display device 0 exists. Nothing in
+`fbdev` can keep `mi_disp`'s ISR from running: it runs whenever the line
+does.
 
 ## Without `/config`
 
