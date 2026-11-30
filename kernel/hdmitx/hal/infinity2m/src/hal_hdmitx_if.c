@@ -554,6 +554,8 @@ void _HalHdmitxIfSetMuteConfig(void *pCtx, void *pCfg)
 
         if(pstMuteCfg->enType & E_HAL_HDMITX_MUTE_AUDIO)
         {
+            /* and kept off through the state machine (drvHDMITx.c) */
+            MDrv_HDMITx_SetAudioAllowed(FALSE);
             MApi_HDMITx_SetAudioOnOff(0);
         }
     }
@@ -561,6 +563,7 @@ void _HalHdmitxIfSetMuteConfig(void *pCtx, void *pCfg)
     {
         if(pstMuteCfg->enType & E_HAL_HDMITX_MUTE_AUDIO)
         {
+            MDrv_HDMITx_SetAudioAllowed(TRUE);
             MApi_HDMITx_SetAudioOnOff(1);
         }
 
