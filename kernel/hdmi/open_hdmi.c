@@ -18,9 +18,21 @@
  *   /sys/kernel/open_hdmi/hpd      1 when a sink is plugged in
  *   /sys/kernel/open_hdmi/edid     the sink's EDID block 0 (binary)
  *
- * Module parameters: output= switches on at load, color=yuv444|rgb444
- * (what goes out; the display feeds YUV444), audio= as the file (default
- * off: no audio packets, as before).
+ * Module parameters: output= switches on at load, color=rgb444|yuv444
+ * (what goes out, and what the AVI infoframe says), audio= as the file
+ * (default off: no audio packets, as before).
+ *
+ * The colour: the display hands the transmitter RGB. Its colour engine
+ * (open_mhal's HalDispColor*, one for HDMI and VGA) converts the mixed
+ * video and UI from YUV to RGB, and the VGA DAC takes the same signal;
+ * SigmaStar's own U-Boot for this chip starts HDMI with RGB444 in and out
+ * (boot_621_release, common/cmd_bootlogo.c). So the input is RGB444, and
+ * by default so is the output: every HDMI sink takes RGB, the transmitter
+ * passes it through and the AVI infoframe says RGB. color=yuv444 has the
+ * transmitter convert to YCbCr 4:4:4 (its RGB->YUV matrix) and the
+ * infoframe say so, for a sink that wants it. Declaring the input YUV444,
+ * as before, sent the RGB unconverted under a YCbCr infoframe: a green
+ * picture.
  */
 #include <linux/kernel.h>
 #include <linux/kobject.h>
@@ -36,9 +48,9 @@
 static char *output = "";
 module_param(output, charp, 0444);
 MODULE_PARM_DESC(output, "timing to switch on at load, e.g. 1080p60");
-static char *color = "yuv444";
+static char *color = "rgb444";
 module_param(color, charp, 0444);
-MODULE_PARM_DESC(color, "output colour: yuv444 or rgb444");
+MODULE_PARM_DESC(color, "output colour: rgb444 (default) or yuv444");
 static char *audio = "off";
 module_param(audio, charp, 0444);
 MODULE_PARM_DESC(audio, "HDMI audio: 48000, 44100, 32000 or off");
@@ -72,6 +84,7 @@ static void *ctx;
 static int cur = -1;            /* index into timings, -1 off */
 static int cur_audio = -1;      /* index into audio_rates, -1 off */
 static struct kobject *kobj;
+static bool out_yuv;            /* color=yuv444 */
 
 /*
  * Audio packets on or off: the transmitter's audio mute. With it off they
@@ -163,9 +176,10 @@ static int hdmi_on(int t)
 
 	memset(&attr, 0, sizeof(attr));
 	attr.bVideoEn = true;
-	attr.enInColor = E_MHAL_HDMITX_COLOR_YUV444;
-	attr.enOutColor = strcmp(color, "rgb444") ? E_MHAL_HDMITX_COLOR_YUV444 :
-						    E_MHAL_HDMITX_COLOR_RGB444;
+	/* the display sends RGB (above); YCbCr only if asked for */
+	attr.enInColor = E_MHAL_HDMITX_COLOR_RGB444;
+	attr.enOutColor = out_yuv ? E_MHAL_HDMITX_COLOR_YUV444 :
+				    E_MHAL_HDMITX_COLOR_RGB444;
 	attr.enColorDepth = E_MHAL_HDMITX_CD_24_BITS;
 	attr.enOutputMode = E_MHAL_HDMITX_OUTPUT_MODE_HDMI;
 	attr.enTiming = timings[t].res;
@@ -195,7 +209,8 @@ static int hdmi_on(int t)
 		pr_warn("open_hdmi: audio %s not applied\n", cur_audio >= 0 ?
 			audio_rates[cur_audio].name : "off");
 	cur = t;
-	pr_info("open_hdmi: %s %s, audio %s%s\n", timings[t].name, color,
+	pr_info("open_hdmi: %s, RGB in, %s out, audio %s%s\n",
+		timings[t].name, out_yuv ? "YCbCr 4:4:4" : "RGB",
 		cur_audio >= 0 ? audio_rates[cur_audio].name : "off",
 		r == E_MHAL_HDMITX_RET_HPDERR ? " (no sink yet)" : "");
 	return 0;
@@ -345,6 +360,11 @@ static int __init open_hdmi_init(void)
 		kobject_put(kobj);
 		return ret;
 	}
+	if (color && !strcmp(color, "yuv444"))
+		out_yuv = true;
+	else if (color && *color && strcmp(color, "rgb444"))
+		pr_warn("open_hdmi: color=%s: rgb444 or yuv444; rgb444\n",
+			color);
 	if (audio && *audio && set_audio(audio) < 0)
 		pr_warn("open_hdmi: audio=%s: 48000, 44100, 32000 or off\n",
 			audio);
