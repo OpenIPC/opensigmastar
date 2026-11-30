@@ -103,6 +103,11 @@ MS_BOOL g_bDisableVSInfo = TRUE;
 MS_BOOL g_bHDMITxTask = TRUE;
 MS_BOOL g_bHdcpTxTask = TRUE; //wilson@kano
 MS_BOOL g_bHpdIrqEn   = FALSE;
+/* open_hdmi: audio packets allowed (the HAL's audio mute clears it). The
+ * state machine turns audio on by itself whenever it starts transmitting
+ * (HDMI mode, HDCP done, resume); with this clear every such turn-on stays
+ * off, so an output whose audio was switched off keeps it off. */
+static MS_BOOL g_bAudioAllowed = TRUE;
 
 ///MS_BOOL g_bHDCPRxValid = TRUE; //E_HDMITX_HDCP_RX_IS_NOT_VALID //E_HDMITX_HDCP_RX_IS_VALID //wilson@kano
 static MS_U32 gdwPreTime = 0; //wilson@kano
@@ -4104,7 +4109,7 @@ void MDrv_HDMITx_SetHDMITxMode(void* pInstance, MsHDMITX_OUTPUT_MODE mode)
 
     if (psHDMITXResPri->stHDMITxInfo.output_mode & BIT1) // HDMI
     {
-        psHDMITXResPri->stHDMITxInfo.hdmitx_audio_flag = TRUE;
+        psHDMITXResPri->stHDMITxInfo.hdmitx_audio_flag = g_bAudioAllowed;
         MHal_HDMITx_SetHDMImode(TRUE, psHDMITXResPri->stHDMITxInfo.output_colordepth_val);
         MDrv_HDMITx_SendPacket(E_HDMITX_GC_PACKET, E_HDMITX_CYCLIC_PACKET);
         //MDrv_HDMITx_SendPacket(E_HDMITX_NULL_PACKET, E_HDMITX_CYCLIC_PACKET);
@@ -4478,11 +4483,16 @@ void MDrv_HDMITx_SetVideoOutputOverscan_AFD(void* pInstance, MS_U8 ucA0, MS_BOOL
 /// @brief This routine turns On/off Audio module
 /// @return None
 //------------------------------------------------------------------------------
+void MDrv_HDMITx_SetAudioAllowed(MS_BOOL bAllowed)
+{
+    g_bAudioAllowed = bAllowed;
+}
+
 void MDrv_HDMITx_SetAudioOnOff(void* pInstance, MS_BOOL state)
 {
     _HDMITX_GET_VARIABLE();
 
-    psHDMITXResPri->stHDMITxInfo.hdmitx_audio_flag = state;
+    psHDMITXResPri->stHDMITxInfo.hdmitx_audio_flag = state && g_bAudioAllowed;
 
     MDrv_HDMITx_SetAudInfoPktPara(pInstance);
 

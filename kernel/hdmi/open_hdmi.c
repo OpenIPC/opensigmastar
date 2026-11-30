@@ -12,8 +12,9 @@
  *                                      the audio the transmitter sends
  *                                      (2-channel PCM from the chip's audio
  *                                      block, MI_AO); read: current. Kept
- *                                      across output switches and set
- *                                      again at once while on
+ *                                      across output switches; while on,
+ *                                      changed at once without
+ *                                      interrupting the video
  *   /sys/kernel/open_hdmi/hpd      1 when a sink is plugged in
  *   /sys/kernel/open_hdmi/edid     the sink's EDID block 0 (binary)
  *
@@ -72,6 +73,58 @@ static int cur = -1;            /* index into timings, -1 off */
 static int cur_audio = -1;      /* index into audio_rates, -1 off */
 static struct kobject *kobj;
 
+/*
+ * Audio packets on or off: the transmitter's audio mute. With it off they
+ * stay off through the transmitter's own state machine too, which turns
+ * audio on whenever it starts sending (open_hdmitx's drvHDMITx.c,
+ * MDrv_HDMITx_SetAudioAllowed); a false bAudioEn alone only skips the
+ * audio settings.
+ */
+static int audio_packets(bool on)
+{
+	MhalHdmitxMuteConfig_t m = {
+		.bMute = !on,
+		.enType = E_MHAL_HDMITX_MUTE_AUDIO,
+	};
+
+	return MhalHdmitxSetMute(ctx, &m) == E_MHAL_HDMITX_RET_SUCCESS ? 0 :
+									   -EIO;
+}
+
+/*
+ * The audio of an output that is on, without touching its video: no
+ * attribute begin/end (they turn the transmitter off and on and wait for
+ * its state machine), only the audio part of the attributes (bVideoEn
+ * false) and the audio mute. Packets go on first, so the rate's N/CTS and
+ * infoframe are written to a transmitter that sends audio. On failure the
+ * previous audio stays (`prev`).
+ */
+static int audio_update(int want, int prev)
+{
+	MhalHdmitxAttrConfig_t attr;
+	MhalHdmitxRet_e r;
+
+	if (want < 0)
+		return audio_packets(false);
+	if (audio_packets(true) < 0)
+		return -EIO;
+	memset(&attr, 0, sizeof(attr));
+	attr.bVideoEn = false;
+	attr.bAudioEn = true;
+	attr.enAudioFreq = audio_rates[want].freq;
+	attr.enAudioCh = E_MHAL_HDMITX_AUDIO_CH_2;
+	attr.enAudioCode = E_MHAL_HDMITX_AUDIO_CODING_PCM;
+	attr.enAudioFmt = E_MHAL_HDMITX_AUDIO_FORMAT_PCM;
+	r = MhalHdmitxSetAttr(ctx, &attr);
+	if (r != E_MHAL_HDMITX_RET_SUCCESS) {
+		pr_err("open_hdmi: audio %s: %d\n", audio_rates[want].name, r);
+		if (prev < 0)
+			audio_packets(false);
+		return -EIO;
+	}
+	return 0;
+}
+
 static int hdmi_off(void)
 {
 	MhalHdmitxSignalConfig_t sig = { .bEn = false };
@@ -95,8 +148,7 @@ static int hdmi_on(int t)
 	MhalHdmitxSignalConfig_t sig = { .bEn = true };
 	MhalHdmitxMuteConfig_t mute = {
 		.bMute = false,
-		.enType = E_MHAL_HDMITX_MUTE_VIDEO | E_MHAL_HDMITX_MUTE_AUDIO |
-			  E_MHAL_HDMITX_MUTE_AVMUTE,
+		.enType = E_MHAL_HDMITX_MUTE_VIDEO | E_MHAL_HDMITX_MUTE_AVMUTE,
 	};
 	MhalHdmitxRet_e r;
 
@@ -136,6 +188,12 @@ static int hdmi_on(int t)
 	}
 	MhalHdmitxSetSignal(ctx, &sig);
 	MhalHdmitxSetMute(ctx, &mute);
+	/* the audio last: with packets on, its rate is written again (the
+	 * mute of an earlier off kept the attributes from writing it) */
+	if ((cur_audio >= 0 ? audio_update(cur_audio, -1) :
+			      audio_packets(false)) < 0)
+		pr_warn("open_hdmi: audio %s not applied\n", cur_audio >= 0 ?
+			audio_rates[cur_audio].name : "off");
 	cur = t;
 	pr_info("open_hdmi: %s %s, audio %s%s\n", timings[t].name, color,
 		cur_audio >= 0 ? audio_rates[cur_audio].name : "off",
@@ -164,7 +222,9 @@ static int set_output(const char *s)
 	return ret;
 }
 
-/* The audio rate, or off; while on, the attributes set again at once. */
+/* The audio rate, or off; on an output that is on, at once (its audio
+ * alone). The setting changes only once the transmitter has taken it, so
+ * a failed write is reported, keeps the previous one and can be retried. */
 static int set_audio(const char *s)
 {
 	size_t n = strcspn(s, "\n");
@@ -180,9 +240,14 @@ static int set_audio(const char *s)
 		return -EINVAL;
 	mutex_lock(&lock);
 	if (want != cur_audio) {
-		cur_audio = want;
 		if (cur >= 0)
-			ret = hdmi_on(cur);
+			ret = audio_update(want, cur_audio);
+		if (!ret) {
+			cur_audio = want;
+			if (cur >= 0)
+				pr_info("open_hdmi: audio %s\n", want >= 0 ?
+					audio_rates[want].name : "off");
+		}
 	}
 	mutex_unlock(&lock);
 	return ret;
