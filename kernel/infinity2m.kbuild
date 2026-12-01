@@ -20,6 +20,21 @@ I2M_BLOBS := mi_common mi_sys mi_ao mi_gfx mi_divp mi_vdec mi_ai \
 $(foreach m,$(I2M_BLOBS),$(eval obj-m += $(PREFIX)$(m).o) \
 	$(eval $(PREFIX)$(m)-y := obj/infinity2m/$(m).o init/infinity2m/$(m)_init.o))
 
+# mi_vdec: _MI_VDEC_CreateDevice gives the device 4 channels when the chip's
+# efuse UUID (mi_sys_Read_Uuid) is set and 32 when it reads zero, and every
+# SSR621Q has one set: 4 decoders on a 16-channel NVR chip, the rest refused
+# (MI_VDEC_CreateChn 0xA0082002). The vendor's own 16-channel NVR firmware
+# ships a mi_vdec.ko with a fixed 32 and no such check. That call is the
+# module's only use of the UUID, so in this module's copy of the object it
+# goes to open_mi_vdec_read_uuid (init/infinity2m/mi_vdec_init.c) instead,
+# which reads zero. mi_sys and its export are left alone. OpenIPC/vigil#18.
+$(PREFIX)mi_vdec-y := obj/infinity2m/mi_vdec-open.o init/infinity2m/mi_vdec_init.o
+quiet_cmd_vdec_uuid = OBJCOPY $@
+      cmd_vdec_uuid = $(OBJCOPY) --redefine-sym mi_sys_Read_Uuid=open_mi_vdec_read_uuid $< $@
+$(obj)/obj/infinity2m/mi_vdec-open.o: $(obj)/obj/infinity2m/mi_vdec.o FORCE
+	$(call if_changed,vdec_uuid)
+targets += obj/infinity2m/mi_vdec-open.o
+
 SS := $(srctree)/drivers/sstar
 
 # Each group of vendor sources gets its include paths per object
