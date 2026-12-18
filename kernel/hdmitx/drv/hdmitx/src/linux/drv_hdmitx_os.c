@@ -40,6 +40,36 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
 #define HDMITX_OS_ID_PREFIX_MASK    0xFFFF0000
 #define HDMITX_OS_ID_MASK           0x0000FFFF //~HDMITX_OS_ID_PREFIX_MASK
 
+/*
+ * HDMITx_Task waits for its events here, 5 s at a time, for as long as the
+ * module is loaded. wait_event() sleeps in TASK_UNINTERRUPTIBLE, so the
+ * thread counts as one in the load average for its whole life. TASK_IDLE
+ * is the same sleep (signals ignored, same wake-ups and timeouts) without
+ * that. 4.9 has no wait_event_idle*() (they came in 4.17); these are the
+ * 4.17 definitions.
+ */
+#ifndef wait_event_idle
+#define wait_event_idle(wq, condition)                                      \
+do {                                                                        \
+    might_sleep();                                                          \
+    if (!(condition))                                                       \
+        ___wait_event(wq, condition, TASK_IDLE, 0, 0, schedule());          \
+} while (0)
+#endif
+
+#ifndef wait_event_idle_timeout
+#define wait_event_idle_timeout(wq, condition, timeout)                     \
+({                                                                          \
+    long __ret = timeout;                                                   \
+    might_sleep();                                                          \
+    if (!___wait_cond_timeout(condition))                                   \
+        __ret = ___wait_event(wq, ___wait_cond_timeout(condition),          \
+                              TASK_IDLE, 0, timeout,                        \
+                              __ret = schedule_timeout(__ret));             \
+    __ret;                                                                  \
+})
+#endif
+
 #define HAS_FLAG(flag, bit)         ((flag) & (bit))
 #define SET_FLAG(flag, bit)         ((flag)|= (bit))
 #define RESET_FLAG(flag, bit)       ((flag)&= (~(bit)))
@@ -707,14 +737,14 @@ MS_BOOL DrvHdmitxOsWaitEvent (MS_S32 s32EventGroupId,
             if (bAnd)
             {
                 spin_unlock(&_HdmitxOs_EventGroup_Info[s32EventGroupId].stMutexEvent);
-                wait_event(_HdmitxOs_EventGroup_Info[s32EventGroupId].stEventWaitQueue,
+                wait_event_idle(_HdmitxOs_EventGroup_Info[s32EventGroupId].stEventWaitQueue,
                            ((_HdmitxOs_EventGroup_Info[s32EventGroupId].u32EventGroup & u32WaitEventFlag) == u32WaitEventFlag));
                 spin_lock(&_HdmitxOs_EventGroup_Info[s32EventGroupId].stMutexEvent);
             }
             else
             {
                 spin_unlock(&_HdmitxOs_EventGroup_Info[s32EventGroupId].stMutexEvent);
-                wait_event(_HdmitxOs_EventGroup_Info[s32EventGroupId].stEventWaitQueue,
+                wait_event_idle(_HdmitxOs_EventGroup_Info[s32EventGroupId].stEventWaitQueue,
                            ((_HdmitxOs_EventGroup_Info[s32EventGroupId].u32EventGroup & u32WaitEventFlag) != 0));
                 spin_lock(&_HdmitxOs_EventGroup_Info[s32EventGroupId].stMutexEvent);
             }
@@ -731,7 +761,7 @@ MS_BOOL DrvHdmitxOsWaitEvent (MS_S32 s32EventGroupId,
             if (bAnd)
             {
                 spin_unlock(&_HdmitxOs_EventGroup_Info[s32EventGroupId].stMutexEvent);
-                wait_event_timeout(_HdmitxOs_EventGroup_Info[s32EventGroupId].stEventWaitQueue,
+                wait_event_idle_timeout(_HdmitxOs_EventGroup_Info[s32EventGroupId].stEventWaitQueue,
                                    ((_HdmitxOs_EventGroup_Info[s32EventGroupId].u32EventGroup & u32WaitEventFlag) == u32WaitEventFlag),
                                    u32WaitMs);
                 spin_lock(&_HdmitxOs_EventGroup_Info[s32EventGroupId].stMutexEvent);
@@ -739,7 +769,7 @@ MS_BOOL DrvHdmitxOsWaitEvent (MS_S32 s32EventGroupId,
             else
             {
                 spin_unlock(&_HdmitxOs_EventGroup_Info[s32EventGroupId].stMutexEvent);
-                wait_event_timeout(_HdmitxOs_EventGroup_Info[s32EventGroupId].stEventWaitQueue,
+                wait_event_idle_timeout(_HdmitxOs_EventGroup_Info[s32EventGroupId].stEventWaitQueue,
                                    ((_HdmitxOs_EventGroup_Info[s32EventGroupId].u32EventGroup & u32WaitEventFlag) != 0),
                                    u32WaitMs);
                 spin_lock(&_HdmitxOs_EventGroup_Info[s32EventGroupId].stMutexEvent);
