@@ -488,6 +488,7 @@ typedef struct MI_SYS_DirectBufInfo_s MI_SYS_DirectBufInfo_t;
 MI_S32 MI_SYS_IMPL_Init(void);
 
 MI_S32 MI_SYS_IMPL_Exit(void);
+void MI_SYS_IMPL_ExitAll(void);
 
 void MI_SYS_IMPL_Suspend(void);
 

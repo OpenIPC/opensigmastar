@@ -754,6 +754,13 @@ static inline void mi_sys_insmod(const char *name)
     mma_heap_ctrl_file = proc_create_data("reserve_2_free", 0640, MI_DEVICE_GetSelfDir(), &mi_device_mma_heap_file_ops, mma_heap_file);
 }
 
+static inline void mi_sys_rmmod(void)
+{
+    proc_remove(mma_heap_ctrl_file);
+    MI_SYS_IMPL_ExitAll();
+    MI_COMMON_DestoryPollDev();
+}
+
 static void mi_sys_process_init(MI_COMMON_Client_t *client)
 {
     CamOsTsemDown(&mi_sys_process_connect);
@@ -857,6 +864,7 @@ static int __init mi_sys_module_init(void)
 
 static void __exit mi_sys_module_exit(void)
 {
+    mi_sys_rmmod();
     proc_remove(debug_level_file);
     proc_remove(debug_file_file);
     proc_remove(debug_func_file);

@@ -66,9 +66,15 @@ with its layout and the line table. The sources keep that structure:
   `vcodec/drv/common/drv_vcodec_common.c`, which were module code.
 
 They behave as SigmaStar's modules, bugs included; the bugs found are kept
-for later, separate fixes. The most visible: after `rmmod mi_sys` its
-`mi_log` thread keeps running and oopses, because module exit never calls
-`MI_SYS_IMPL_Exit`, which stops it.
+for later, separate fixes. Fixed so far:
+
+- `mi_sys` tears down on module unload. SigmaStar's module exit never
+  called `MI_SYS_IMPL_Exit`, so after `rmmod` its `mi_log` thread kept
+  running in the freed module and oopsed.
+
+`mhal` cannot be unloaded and loaded again yet: its exit leaves the CSI
+device registered and frees interrupts it never requested, and the next
+load oopses in `csi_probe`.
 
 ## User-space libraries
 

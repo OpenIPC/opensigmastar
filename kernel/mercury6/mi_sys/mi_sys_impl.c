@@ -3698,6 +3698,12 @@ exit:
     return ret;
 }
 
+void MI_SYS_IMPL_ExitAll(void)
+{
+    while (gSysInitCount && MI_SYS_IMPL_Exit() == MI_SUCCESS)
+        ;
+}
+
 inline MI_S32 MI_SYS_IMPL_CheckExitReady(void)
 {
     struct CamOsListHead_t *pos;
