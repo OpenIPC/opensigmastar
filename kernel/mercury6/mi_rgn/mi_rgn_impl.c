@@ -561,6 +561,8 @@ static MI_S32 _MI_RGN_IMPL_DumpFrontBufToFile(MI_SYS_DEBUG_HANDLE_t handle, MI_U
 
     pFileName = CamOsMemAlloc(256);
     mi_rgn_MemAllocCnt(pFileName, 256, TRUE);
+    if (!pFileName)
+        return MI_ERR_RGN_NOMEM;
     memset(pFileName, 0, 256);
     memset(&stChPort, 0, sizeof(MI_RGN_ChnPort_t));
     stChPort.eModId = CamOsStrtoul((const char *)argv[1], &ps8After, 10);
@@ -1716,7 +1718,8 @@ MI_S32 mi_rgn_MemAllocCnt(void *pAddr, MI_U32 u32Size, MI_BOOL bMode)
 {
     mi_rgn_BufCntData_t *pstBufCnt;
 
-    MI_SYS_BUG_ON(0x728, !pAddr);
+    if (!pAddr)
+        return MI_ERR_RGN_NOMEM;
     CamOsTsemDown(&_gStBufCntSem);
     pstBufCnt = CamOsMemAlloc(sizeof(mi_rgn_BufCntData_t));
     MI_SYS_BUG_ON(0x72b, !pstBufCnt);

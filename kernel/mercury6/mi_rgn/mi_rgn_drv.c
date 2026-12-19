@@ -692,7 +692,7 @@ static MI_S32 _mi_rgn_drv_misys_buf_alloc(MI_RGN_CanvasInfo_t *pstBufferCfg, MI_
     else
     {
         DBG_EXIT_ERR(1805, "Alloc buf error!\n");
-        mi_sys_MMA_Free(pstBufferCfg->phyAddr);
+        mi_sys_PrivateDevChnHeapFree(hSysDrvHandle, 0, pstBufferCfg->phyAddr);
         pstBufferCfg->virtAddr = 0;
         pstBufferCfg->phyAddr = 0;
     }
@@ -1126,7 +1126,7 @@ static MI_S32 _mi_rgn_drv_swap_frontbuffer_info(MI_RGN_ChPorHeadData_t *pstHeadD
                     pstHeadData->au8UpdateMulListCnt[i] = pstHeadData->astFbMultiDataHead[j].u8MultiListCnt;
                     pstHeadData->au8UpdateOsdCnt[i] = pstFbMultiData->stFbDesc.u8DescCnt;
                 }
-                pstHeadData->astFbMultiDataHead[i].bDoBuf = FALSE;
+                pstHeadData->astFbMultiDataHead[j].bDoBuf = FALSE;
             }
         }
         else
@@ -1634,8 +1634,8 @@ static inline MI_BOOL _mi_rgn_drv_adjust_buf_opt(MI_RGN_FrontBufferDesc_t *pstNe
                 posM = CAM_OS_LIST_FIRST_ENTRY(&pstUse->chPortListDataDesc, MI_RGN_ChnPortListDataDesc_t, chPortListDataDesc);
                 CAM_OS_LIST_FOR_EACH_ENTRY(pos, &pstNew->chPortListDataDesc, chPortListDataDesc)
                 {
-                    if (CAM_OS_LIST_EMPTY(&posN->chPortListDataDesc)
-                        || CAM_OS_LIST_EMPTY(&posM->chPortListDataDesc)
+                    if (&posN->chPortListDataDesc == &pstOld->chPortListDataDesc
+                        || &posM->chPortListDataDesc == &pstUse->chPortListDataDesc
                         || pos->stRgnCanvasRec.phyAddr != posN->stRgnCanvasRec.phyAddr
                         || pos->stRgnCanvasRec.phyAddr != posM->stRgnCanvasRec.phyAddr)
                     {
@@ -2593,7 +2593,7 @@ static inline MI_S32 _mi_rgn_drv_for_each_hash_map_head(MI_S32 (*fpDoHashMapHead
     CamOsTsemDown(&_gHeadDataSem);
     for (i = 0; i < CAM_OS_HASH_SIZE(_gRgnChnHashMap); i++)
     {
-        CAM_OS_HASH_FOR_EACH_POSSIBLE(_gRgnChnHashMap, pstHashMapHead, stHlistNode, i)
+        CAM_OS_HLIST_FOR_EACH_ENTRY(pstHashMapHead, &_gRgnChnHashMap[i], stHlistNode)
         {
             pstTempListData = CamOsMemAlloc(sizeof(struct MI_RGN_HeadDataTempList_s));
             mi_rgn_MemAllocCnt(pstTempListData, sizeof(struct MI_RGN_HeadDataTempList_s), TRUE);
