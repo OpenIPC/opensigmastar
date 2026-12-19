@@ -220,6 +220,12 @@ uint32 DRV_LDC_DevIsrFunc(LdcDev_t *pstDev)
         return LDC_ERR_NULL_POINTER;
     }
 
+    if (u32CurInstId >= LDC_MAX_INST_NUM)
+    {
+        LDC_ERR(317, "Invalid instance id %u\r\n", u32CurInstId);
+        return LDC_ERR_PARAM;
+    }
+
     pstCurInst = pstDev->pstInsts[u32CurInstId];
 
     if (pstCurInst == NULL)

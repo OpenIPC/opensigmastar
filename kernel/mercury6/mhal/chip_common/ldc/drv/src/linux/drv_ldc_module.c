@@ -72,6 +72,7 @@ void DRV_LDC_Init_KernelModule(void)
         if (IS_ERR(m_pstLdcClass))
         {
             LDC_ERR(122, "class_create() fail. Please exec [mknod] before operate the device\n");
+            m_pstLdcClass = NULL;
         }
         else
         {
@@ -115,7 +116,8 @@ void DRV_LDC_Init_ClockSetting(void)
     else if (m_s32PreSetLdcClkIdx != -1)
     {
         LDC_MSG(171, " Use Preset Idx [%d]\n", m_s32PreSetLdcClkIdx);
-        u32DefClkRate = m_s32PreSetLdcClkIdx;
+        if ((uint32)m_s32PreSetLdcClkIdx < HAL_LDC_GetSupportClockNum())
+            u32DefClkRate = HAL_LDC_GetClockRateByIdx(m_s32PreSetLdcClkIdx);
     }
     else
     {
