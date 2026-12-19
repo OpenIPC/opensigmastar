@@ -116,6 +116,7 @@ void *IspSysGetRegBase(void)
 ISP_DRV_HANDLE gIspDrvHandle = NULL;
 
 static int g_IspIsrNum = 0;
+static int g_IspIsrRequested = -1;
 int DrvIsp_GetIrqNum(void)
 {
     return g_IspIsrNum;
@@ -209,14 +210,18 @@ static ssize_t isp_fwrite(struct file *fp, const char *buf, size_t size, loff_t 
     {
         if (IspLogGetEn() & 0x1)
             CamOsPrintf("== [ISP] Register ISR ==\n");
-        if (request_irq(g_IspIsrNum, isp_ISR, 0, "isp interrupt", NULL))
+        if (g_IspIsrRequested < 0)
         {
-            if (IspLogGetEn() & 0x2)
-                CamOsPrintf("[ISP] isp interrupt failed\n");
-        }
-        else
-        {
-            CamOsIrqSetAffinityHint(g_IspIsrNum, (const CamOsCpuMask_t *)cpu_online_mask);
+            if (request_irq(g_IspIsrNum, isp_ISR, 0, "isp interrupt", NULL))
+            {
+                if (IspLogGetEn() & 0x2)
+                    CamOsPrintf("[ISP] isp interrupt failed\n");
+            }
+            else
+            {
+                g_IspIsrRequested = g_IspIsrNum;
+                CamOsIrqSetAffinityHint(g_IspIsrNum, (const CamOsCpuMask_t *)cpu_online_mask);
+            }
         }
     }
 
@@ -712,6 +717,13 @@ static int isp_remove(struct platform_device *pdev)
 {
     isp_dev_data *data = pdev->dev.platform_data;
     struct attribute link = {.name = "isp0"};
+
+    if (g_IspIsrRequested >= 0)
+    {
+        CamOsIrqSetAffinityHint(g_IspIsrRequested, NULL);
+        free_irq(g_IspIsrRequested, NULL);
+        g_IspIsrRequested = -1;
+    }
 
     if (gIspDrvHandle)
     {

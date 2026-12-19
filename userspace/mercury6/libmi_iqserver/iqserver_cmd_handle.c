@@ -2322,6 +2322,11 @@ int MI_IQSERVER_SetApi(MI_U32 ispDevId, MI_U32 ispChn, MI_IQSERVER_Buff_t *pCmdB
 
     if (paramNum)
     {
+        if (pCmdBuf->u32ContentSize - (paramArray[0] - pCmdBuf->pAddr) > pISPBuf->u32Size)
+        {
+            IQSERVER_ERR(2545, "param error cmdlen=%d\n", CmdLen);
+            return -1;
+        }
         memcpy(pISPBuf->pAddr, paramArray[0], pCmdBuf->u32ContentSize - (paramArray[0] - pCmdBuf->pAddr));
     }
 

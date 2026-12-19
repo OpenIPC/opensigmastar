@@ -665,6 +665,7 @@ MI_S32 MI_SHADOW_IMPL_WaitCallBack(MI_HANDLE hShadow, MI_S32 u32TimeOutMs, MI_SY
     if (CamOsConditionTimedWait(&pstDevInfo->stWaitCallback, pstDevInfo->bReceiveEvent, u32TimeOutMs) == CAM_OS_TIMEOUT)
     {
         s32Ret = MI_SHADOW_CALLBACK_EVENT_TIMEOUT;
+        *peCallbackEvent = MI_SHADOW_CALLBACK_EVENT_TIMEOUT;
         goto EXIT;
     }
 

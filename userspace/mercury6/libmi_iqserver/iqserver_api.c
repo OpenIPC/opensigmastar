@@ -176,6 +176,7 @@ void thread_cmd_handle(void *arg)
         }
 
         ret = MI_ISP_Alloc_IQDataBuf(IQSERVER_BUFF_SIZE, (void **)&ISPBuf);
+        ISPBuf.u32Size = IQSERVER_BUFF_SIZE;
 
         if (NULL == ISPBuf.pAddr)
         {
@@ -404,6 +405,7 @@ void process_uart_cmd(void *arg)
         }
 
         ret = MI_ISP_Alloc_IQDataBuf(IQSERVER_BUFF_SIZE, (void **)&ISPBuf);
+        ISPBuf.u32Size = IQSERVER_BUFF_SIZE;
         if (NULL == ISPBuf.pAddr)
         {
             IQSERVER_ERR(439, "vpe alloc isp buffer failed:%d\n", ret);

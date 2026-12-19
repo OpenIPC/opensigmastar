@@ -2903,7 +2903,8 @@ s32 DrvVif_QueryFrames(MHal_VIF_CHN u32VifChn, MHal_VIF_PORT u32ChnPort, u32 *pN
     if (HalVif_ChnID2PhyChn(u32VifChn, &nPhyChn) != 0)
         return -1;
 
-    DrvVif_GetPipeByPhyChn(nPhyChn, &nPipe);
+    if (DrvVif_GetPipeByPhyChn(nPhyChn, &nPipe) != 0)
+        return -1;
     mcu_chn = nPipe + (u32ChnPort ? 8 : 0);
 
     p_ridx = SHM_Ring[mcu_chn].pre_nReadIdx;
@@ -2946,7 +2947,8 @@ s32 DrvVif_DequeueFrameBuffer(MHal_VIF_CHN u32VifChn, MHal_VIF_PORT u32ChnPort, 
     if (HalVif_ChnID2PhyChn(u32VifChn, &nPhyChn) != 0)
         return -1;
 
-    DrvVif_GetPipeByPhyChn(nPhyChn, &nPipe);
+    if (DrvVif_GetPipeByPhyChn(nPhyChn, &nPipe) != 0)
+        return -1;
     mcu_chn = nPipe + (u32ChnPort ? 8 : 0);
 
     p_ridx = SHM_Ring[mcu_chn].pre_nReadIdx;
