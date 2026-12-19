@@ -65,8 +65,14 @@ with its layout and the line table. The sources keep that structure:
   SigmaStar built them, except `module.c` and
   `vcodec/drv/common/drv_vcodec_common.c`, which were module code.
 
-They behave as SigmaStar's modules, bugs included; the bugs found are kept
-for later, separate fixes. Fixed so far:
+SigmaStar's bugs found while rebuilding were kept at first, so the modules
+could be compared with SigmaStar's; they are fixed on top, and
+[mercury6-vendor-bugs.md](mercury6-vendor-bugs.md) lists every bug found,
+in the modules and the libraries, with what became of it. All of severity
+1-3 (crash, hang, memory corruption, wrong data in normal use, crashes and
+leaks on error paths) are fixed, except those checked and found harmless
+and seven whose fix needs a design decision; severity 4-6 are listed and
+still open. Besides those:
 
 - `mi_sys` tears down on module unload. SigmaStar's module exit never
   called `MI_SYS_IMPL_Exit`, so after `rmmod` its `mi_log` thread kept
@@ -75,6 +81,8 @@ for later, separate fixes. Fixed so far:
   (VIF and MIPI TX, device nodes, misc devices, sysfs links, the ISP
   scaler interrupt, `/proc/isp` and `/proc/scl`), so the whole stack can
   be unloaded and loaded again.
+- `mhal` accepts a new ISP mload memory allocator once no mload memory is
+  in use, so the MI modules can be reloaded while `mhal` stays loaded.
 
 ## User-space libraries
 
@@ -107,8 +115,8 @@ v1.0.37, the revision the release's library identifies itself as
 (SigmaStar's v1.0.40 with the `CamOsTcond*` API back and the three later
 functions removed), and the CamFs wrapper unchanged.
 
-They behave as SigmaStar's libraries, bugs included; the bugs found are
-kept for later, separate fixes.
+Their bugs are fixed the same way as the modules'
+([mercury6-vendor-bugs.md](mercury6-vendor-bugs.md)).
 
 ## Build
 
@@ -142,6 +150,14 @@ The libraries land in `userspace/out/`.
   The same holds with every SigmaStar user-space library replaced by
   ours as well (the application links sys, sensor, vif, isp, scl, venc,
   common, cus3a, ispalgo and the CamOs wrappers).
+- The comparisons above were made before the bug fixes. With the fixes,
+  the exported symbols, `.modinfo` and `NEEDED` lists are unchanged; the
+  qemu run gives the same frames and kernel log as SigmaStar's modules,
+  except that nothing oopses after unload. Two load-capture-unload
+  passes, unloading and loading `mhal` as well, give the same frames
+  each time and leave the kernel's devices, interrupts, sysfs and `/proc`
+  as they were before the first load; the same holds with `mhal` kept
+  loaded between the passes.
 - Each library against SigmaStar's: the same exported symbols, no
   undefined symbol SigmaStar's did not have (except `stat`, which newer
   glibc links where SigmaStar's had `__xstat`), the same `NEEDED` list, the same

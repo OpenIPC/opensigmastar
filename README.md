@@ -257,8 +257,10 @@ mercury6: all eleven kernel modules build from source against a Mercury6
 ISP → scaler pipeline with `poll()` and give the same frames, the same
 kernel log and `/proc/mi_modules` output, and the same load and unload as
 SigmaStar's own modules ([docs/mercury6.md](docs/mercury6.md)), also with
-all of SigmaStar's user-space libraries replaced by ours. Not run on
-hardware.
+all of SigmaStar's user-space libraries replaced by ours. SigmaStar's bugs
+of severity 1-3 found on the way are fixed
+([docs/mercury6-vendor-bugs.md](docs/mercury6-vendor-bugs.md)), and the
+whole stack can be unloaded and loaded again. Not run on hardware.
 
 ## License
 
