@@ -2304,9 +2304,24 @@ int MI_IQSERVER_SetApi(MI_U32 ispDevId, MI_U32 ispChn, MI_IQSERVER_Buff_t *pCmdB
     paramNum = *(MI_U16 *)(pCmdBuf->pAddr + 2);
     paramOffset = (MI_U32 *)(pCmdBuf->pAddr + 4);
 
+    if (paramNum > 6 || (paramNum + 1) * 4 > CmdLen)
+    {
+        IQSERVER_ERR(2545, "param error cmdlen=%d\n", CmdLen);
+        return -1;
+    }
+
     for (i = 0; i < paramNum; i++)
     {
+        if (paramOffset[i] > pCmdBuf->u32ContentSize - (paramNum + 1) * 4)
+        {
+            IQSERVER_ERR(2545, "param error cmdlen=%d\n", CmdLen);
+            return -1;
+        }
         paramArray[i] = pCmdBuf->pAddr + (paramNum + 1) * 4 + paramOffset[i];
+    }
+
+    if (paramNum)
+    {
         memcpy(pISPBuf->pAddr, paramArray[0], pCmdBuf->u32ContentSize - (paramArray[0] - pCmdBuf->pAddr));
     }
 

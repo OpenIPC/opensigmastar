@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdint.h>
 #include <string.h>
 #include <errno.h>
 #include <unistd.h>
@@ -148,7 +149,7 @@ static MI_S32 MI_IQSERVER_ProcessCmd(MI_IQSERVER_CmdHeader_t CmdHeader, MI_IQSER
 void thread_cmd_handle(void *arg)
 {
     int ret;
-    int Sock = *(int *)arg;
+    int Sock = (int)(intptr_t)arg;
     MI_IQSERVER_CmdHeader_t CmdHeader;
     MI_IQSERVER_Buff_t CmdData;
     MI_IQSERVER_Buff_t GetBuf;
@@ -171,6 +172,7 @@ void thread_cmd_handle(void *arg)
         if (NULL == CmdData.pAddr || NULL == GetBuf.pAddr)
         {
             IQSERVER_ERR(198, "malloc buffer failed\n");
+            goto EXIT;
         }
 
         ret = MI_ISP_Alloc_IQDataBuf(IQSERVER_BUFF_SIZE, (void **)&ISPBuf);
@@ -269,6 +271,7 @@ void thread_cmd_handle(void *arg)
             }
         }
 
+EXIT:
         if (CmdData.pAddr)
             free(CmdData.pAddr);
         if (GetBuf.pAddr)
@@ -332,7 +335,7 @@ void thread_listen_handle()
                 continue;
             }
 
-            if (0 == pthread_create(&threadConn, NULL, (void *(*)(void *))thread_cmd_handle, &hConnSock))
+            if (0 == pthread_create(&threadConn, NULL, (void *(*)(void *))thread_cmd_handle, (void *)(intptr_t)hConnSock))
             {
                 ISThreadRuning = TRUE;
             }
@@ -359,12 +362,9 @@ MI_U8 getIspUartDebugEnable()
     if (NULL != fgets(buf, sizeof(buf), fd))
     {
         ret = sscanf(buf, "%[^=]=%s\n", section, value);
-        if (2 == ret)
+        if (2 == ret && 0 == strcmp(section, "nIspUartEnable") && 0 == strcmp(value, "1"))
         {
-            if (0 == strcmp(section, "nIspUartEnable") && 0 == strcmp(value, "1"))
-            {
-                ret = 1;
-            }
+            ret = 1;
         }
         else
         {
@@ -379,7 +379,7 @@ MI_U8 getIspUartDebugEnable()
 
 void process_uart_cmd(void *arg)
 {
-    MI_S32 ttyfd = *(MI_S32 *)arg;
+    MI_S32 ttyfd = (MI_S32)(intptr_t)arg;
     MI_S32 ret;
     MI_IQSERVER_Buff_t CmdData;
     MI_IQSERVER_Buff_t GetBuf;
@@ -400,6 +400,7 @@ void process_uart_cmd(void *arg)
         if (NULL == GetBuf.pAddr || NULL == CmdData.pAddr)
         {
             IQSERVER_ERR(432, "malloc buffer failed\n");
+            goto EXIT;
         }
 
         ret = MI_ISP_Alloc_IQDataBuf(IQSERVER_BUFF_SIZE, (void **)&ISPBuf);
@@ -484,6 +485,7 @@ void process_uart_cmd(void *arg)
             }
         }
 
+EXIT:
         if (CmdData.pAddr)
         {
             free(CmdData.pAddr);
@@ -594,7 +596,7 @@ void thread_uart_listen_handle()
             continue;
         }
 
-        if (strcmp(strStart, "iq uart start"))
+        if (memcmp(strStart, "iq uart start", sizeof(strStart)))
         {
             continue;
         }
@@ -607,7 +609,7 @@ void thread_uart_listen_handle()
             continue;
         }
 
-        pthread_create(&threadUart, NULL, (void *(*)(void *))process_uart_cmd, &ttyFd);
+        pthread_create(&threadUart, NULL, (void *(*)(void *))process_uart_cmd, (void *)(intptr_t)ttyFd);
         ISUartThreadRuning = TRUE;
     }
 
@@ -630,7 +632,11 @@ MI_S32 MI_IQSERVER_SetDataPath(char *path)
         return MI_ERR_IQSERVER_NULL_PTR;
     }
 
-    sprintf(iqserver_data_path, "%s/", path);
+    if (snprintf(iqserver_data_path, sizeof(iqserver_data_path), "%s/", path) >= (int)sizeof(iqserver_data_path))
+    {
+        IQSERVER_ERR(672, "setDataPath failed, path:%s\n", path);
+        return MI_ERR_IQSERVER_FAIL;
+    }
     if (access(iqserver_data_path, R_OK) != 0)
     {
         IQSERVER_ERR(672, "setDataPath failed, path:%s\n", iqserver_data_path);
