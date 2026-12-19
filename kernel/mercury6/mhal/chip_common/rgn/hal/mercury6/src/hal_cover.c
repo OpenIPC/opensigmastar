@@ -141,7 +141,7 @@ void HalCoverSetWindowSize(HalCoverIdType_e eCoverId, HalCoverWinIdType_e eWinId
 
     if (_HalCoverIdTransCmdqID(eCoverId, &eCmdqId))
     {
-        if (eWinId == E_HAL_COVER_BWIN_ID_NUM)
+        if (eWinId >= E_HAL_COVER_BWIN_ID_NUM)
         {
             HALRGNERR("[%s]Wrong eWinId=%d", __FUNCTION__, eWinId);
             CamOsPanic("");
@@ -181,7 +181,7 @@ void HalCoverSetColor(HalCoverIdType_e eCoverId, HalCoverWinIdType_e eWinId, Hal
 
     if (_HalCoverIdTransCmdqID(eCoverId, &eCmdqId))
     {
-        if (eWinId == E_HAL_COVER_BWIN_ID_NUM)
+        if (eWinId >= E_HAL_COVER_BWIN_ID_NUM)
         {
             HALRGNERR("[%s]Wrong eWinId=%d", __FUNCTION__, eWinId);
             CamOsPanic("");
@@ -211,7 +211,7 @@ void HalCoverSetEnableWin(HalCoverIdType_e eCoverId, HalCoverWinIdType_e eWinId,
 
     if (_HalCoverIdTransCmdqID(eCoverId, &eCmdqId))
     {
-        if (eWinId == E_HAL_COVER_BWIN_ID_NUM)
+        if (eWinId >= E_HAL_COVER_BWIN_ID_NUM)
         {
             HALRGNERR("[%s]Wrong eWinId=%d", __FUNCTION__, eWinId);
             CamOsPanic("");

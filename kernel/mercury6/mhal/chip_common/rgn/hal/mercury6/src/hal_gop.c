@@ -583,7 +583,7 @@ void HalGopSetAlphaPointVal(HalGopGwinAlphaDef_e enType, HalGopGwinAlphaVal_t *t
     switch (enType)
     {
         case E_HAL_GOP_GWIN_ALPHA_DEFINE_ALPHA0:
-            *p8Alpha = &tAlphaVal->u8ConstantAlpahValue;
+            *p8Alpha = &tAlphaVal->u8Argb1555Alpha0Val;
             break;
         case E_HAL_GOP_GWIN_ALPHA_DEFINE_ALPHA1:
             *p8Alpha = &tAlphaVal->u8Argb1555Alpha1Val;
