@@ -460,6 +460,7 @@ int DrvDeOsSetClk(MS_U32 GE_Clk)
             if (IS_ERR(Ge_clks[i]))
             {
                 printk("[%s] Fail to get clk!\n", __func__);
+                continue;
             }
 
             if (GE_Clk == 0)
