@@ -28,6 +28,7 @@ JPD_Ctx_t *JPD_AllocCtx(JPD_Dev_t *pDev)
             CamOsMemRelease(pCtx);
             pCtx = NULL;
         }
+        return NULL;
     }
 
     memset(pCtx, 0, sizeof(JPD_Ctx_t));

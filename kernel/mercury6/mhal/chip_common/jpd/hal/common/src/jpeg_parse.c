@@ -255,15 +255,23 @@ static void JPEG_skip_bytes(MS_U32 count, JPD_Ctx_t *pCtx)
     {
         if (count < pCtx->u32In_buf_left_bytes)
         {
-            pCtx->u32In_buf_left_bytes -= count;
+            MS_U32 u32Buf1Left = 0;
+
             if (pCtx->u32In_buf_left_bytes > pCtx->u32In_buf2_bytes)
             {
-                pCtx->pu8In_buf_offset1 += count;
+                u32Buf1Left = pCtx->u32In_buf_left_bytes - pCtx->u32In_buf2_bytes;
+            }
+
+            if (count > u32Buf1Left)
+            {
+                pCtx->pu8In_buf_offset1 += u32Buf1Left;
+                pCtx->pu8In_buf_offset2 += count - u32Buf1Left;
             }
             else
             {
-                pCtx->pu8In_buf_offset2 += count;
+                pCtx->pu8In_buf_offset1 += count;
             }
+            pCtx->u32In_buf_left_bytes -= count;
             break;
         }
 
@@ -1666,7 +1674,6 @@ MS_S32 JPEG_Init_ParseAddr(JPD_Ctx_t *pCtx)
 
     if ((pCtx->stInBufInfo.u32InputBufSize1 + pCtx->stInBufInfo.u32InputBufSize2) == 0)
     {
-        CamOsMutexUnlock(&pCtx->m_Mutex);
         return -1;
     }
 

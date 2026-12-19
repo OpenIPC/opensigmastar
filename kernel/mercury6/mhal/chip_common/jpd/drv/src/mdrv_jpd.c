@@ -228,9 +228,12 @@ MS_S32 MHAL_JPD_CreateDevice(MS_U32 u32DevId, MHAL_JPD_DEV_HANDLE *phDev, MHAL_J
 MS_S32 MHAL_JPD_DestroyDevice(MHAL_JPD_DEV_HANDLE hDev)
 {
     JPD_Dev_t *pJpdDev = NULL;
+    MS_U32 u32DevId;
 
     MHAL_JPD_MSG(E_MHAL_JPD_DBG_INFO, "%s\n", __FUNCTION__);
     pJpdDev = (JPD_Dev_t *)hDev;
+    MHAL_JPD_CHECK_POINTER(pJpdDev, 233)
+    u32DevId = pJpdDev->u32DevId;
 
     JpdProcDeInit(pJpdDev);
     JpdDevClkDeinit(pJpdDev);
@@ -246,7 +249,7 @@ MS_S32 MHAL_JPD_DestroyDevice(MHAL_JPD_DEV_HANDLE hDev)
     }
     CamOsMemRelease(pJpdDev);
 
-    Allocate_MMA_free(NULL, &g_tJpd_Interbuf[0]);
+    Allocate_MMA_free(NULL, &g_tJpd_Interbuf[u32DevId]);
 
     return 0;
 }
@@ -296,9 +299,10 @@ ERROR:
 MS_S32 MHAL_JPD_DestroyInstance(MHAL_JPD_INST_HANDLE hInst)
 {
     JPD_Ctx_t *pCtx = (JPD_Ctx_t *)hInst;
-    JPD_Dev_t *pDev = pCtx->pDev;
+    JPD_Dev_t *pDev;
 
     MHAL_JPD_CHECK_POINTER(pCtx, 489)
+    pDev = pCtx->pDev;
     MHAL_JPD_CHECK_POINTER(pDev, 490)
 
     MHAL_JPD_MSG(E_MHAL_JPD_DBG_INFO, "%s\n", __FUNCTION__);
