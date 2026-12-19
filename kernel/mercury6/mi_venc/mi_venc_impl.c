@@ -1617,6 +1617,7 @@ static MI_S32 _MI_VENC_ConvertRc(MI_VENC_ChnRes_t *pstChnRes, MI_VENC_RcAttr_t *
             pstMhalRc->stAttrH264Vbr.u32SrcFrmRateNum = pstMiRc->stAttrH264Vbr.u32SrcFrmRateNum;
             pstMhalRc->stAttrH264Vbr.u32SrcFrmRateDen = pstMiRc->stAttrH264Vbr.u32SrcFrmRateDen;
             pstMhalRc->stAttrH264Vbr.u32Gop = pstMiRc->stAttrH264Vbr.u32Gop;
+            pstMhalRc->stAttrH264Vbr.u32StatTime = pstMiRc->stAttrH264Vbr.u32StatTime;
             pstMhalRc->stAttrH264Vbr.u32MaxBitRate = pstMiRc->stAttrH264Vbr.u32MaxBitRate;
             pstMhalRc->stAttrH264Vbr.u32MaxQp = pstMiRc->stAttrH264Vbr.u32MaxQp;
             pstMhalRc->stAttrH264Vbr.u32MinQp = pstMiRc->stAttrH264Vbr.u32MinQp;
@@ -1669,6 +1670,7 @@ static MI_S32 _MI_VENC_ConvertRc(MI_VENC_ChnRes_t *pstChnRes, MI_VENC_RcAttr_t *
             pstMhalRc->stAttrH265Vbr.u32SrcFrmRateNum = pstMiRc->stAttrH265Vbr.u32SrcFrmRateNum;
             pstMhalRc->stAttrH265Vbr.u32SrcFrmRateDen = pstMiRc->stAttrH265Vbr.u32SrcFrmRateDen;
             pstMhalRc->stAttrH265Vbr.u32Gop = pstMiRc->stAttrH265Vbr.u32Gop;
+            pstMhalRc->stAttrH265Vbr.u32StatTime = pstMiRc->stAttrH265Vbr.u32StatTime;
             pstMhalRc->stAttrH265Vbr.u32MaxBitRate = pstMiRc->stAttrH265Vbr.u32MaxBitRate;
             pstMhalRc->stAttrH265Vbr.u32MaxQp = pstMiRc->stAttrH265Vbr.u32MaxQp;
             pstMhalRc->stAttrH265Vbr.u32MinQp = pstMiRc->stAttrH265Vbr.u32MinQp;
@@ -3467,7 +3469,7 @@ static MI_S32 _MI_VENC_ValidateResolution(MI_VENC_ChnAttr_t *pstAttr, MI_VENC_De
 
     u32MaxW = _MI_VENC_GetMaxAlignWidth(u32MaxW, eDevType);
     u32MaxH = _MI_VENC_GetMaxAlignHeight(u32MaxH, eDevType);
-    if (u32W > u32MaxW)
+    if (u32W > u32MaxW || u32H > u32MaxH)
     {
         DBG_ERR(3772, "Resolution requested(%dx%d) exceeds max resolution(%dx%d)\n", u32W, u32H, u32MaxW, u32MaxH);
         return MI_ERR_VENC_ILLEGAL_PARAM;
@@ -3693,6 +3695,11 @@ static inline MI_S32 _MI_VENC_IsFrameLost(MI_VENC_ChnRes_t *pstChnRes, MHAL_VENC
             {
                 MI_U32 u32CurFrameBytes;
 
+                if (frm_lost_win == 0)
+                {
+                    DBG_ERR(4019, "chn%u frm_lost_win must > 0\n", pstChnRes->u32ChnId);
+                    frm_lost_win = 1;
+                }
                 u32CurFrameBytes = (pstChnRes->stFLCtx.u32WindowBytes + pstEncResult->u32OutputBufUsed
                                     - pstChnRes->stFLCtx.u32FrmBytes[pstChnRes->stFLCtx.u16Idx])
                                    / frm_lost_win;
@@ -3706,11 +3713,6 @@ static inline MI_S32 _MI_VENC_IsFrameLost(MI_VENC_ChnRes_t *pstChnRes, MHAL_VENC
                     pstChnRes->stFLCtx.u32WindowBytes -= pstChnRes->stFLCtx.u32FrmBytes[pstChnRes->stFLCtx.u16Idx];
                     pstChnRes->stFLCtx.u32FrmBytes[pstChnRes->stFLCtx.u16Idx] = 0;
                     pstChnRes->stFLCtx.u16Idx++;
-                    if (frm_lost_win == 0)
-                    {
-                        DBG_ERR(4019, "chn%u frm_lost_win must > 0\n", pstChnRes->u32ChnId);
-                        frm_lost_win = 1;
-                    }
                     if (pstChnRes->stFLCtx.u16Idx >= frm_lost_win)
                     {
                         pstChnRes->stFLCtx.u16Idx = 0;
@@ -4206,6 +4208,7 @@ static MI_S32 _MI_VENC_FindChnIdByInOutAddr(MI_VENC_DevRes_t *pstDevRes, MS_U64 
     if (phyCurrOutBuf == 0)
     {
         DBG_ERR(4571, "output addr is zero!!!\n");
+        return -1;
     }
     else
     {
@@ -4455,15 +4458,18 @@ inline void _MI_VENC_AllocSmoothWindowInfo(MI_VENC_SmoothWindowInfo_t *pstSmooth
     MI_VENC_BUG_ON(4815, 0 == u8SmoothWindowMaxCnt);
 
     memset(pstSmoothWindowInfo, 0, sizeof(MI_VENC_SmoothWindowInfo_t));
-    pstSmoothWindowInfo->u8SmoothWindowMaxCnt = u8SmoothWindowMaxCnt;
     pstSmoothWindowInfo->pau32SmoothWindowValue = CamOsMemAlloc(sizeof(MI_U32) * u8SmoothWindowMaxCnt);
+    if (!pstSmoothWindowInfo->pau32SmoothWindowValue)
+        return;
+    pstSmoothWindowInfo->u8SmoothWindowMaxCnt = u8SmoothWindowMaxCnt;
     memset(pstSmoothWindowInfo->pau32SmoothWindowValue, 0, sizeof(MI_U32) * u8SmoothWindowMaxCnt);
 }
 
 inline void _MI_VENC_FreeSmoothWindowInfo(MI_VENC_SmoothWindowInfo_t *pstSmoothWindowInfo)
 {
     MI_VENC_BUG_ON(4824, !pstSmoothWindowInfo);
-    MI_VENC_BUG_ON(4825, !pstSmoothWindowInfo->pau32SmoothWindowValue);
+    if (!pstSmoothWindowInfo->pau32SmoothWindowValue)
+        return;
 
     CamOsMemRelease(pstSmoothWindowInfo->pau32SmoothWindowValue);
 }
@@ -4471,7 +4477,8 @@ inline void _MI_VENC_FreeSmoothWindowInfo(MI_VENC_SmoothWindowInfo_t *pstSmoothW
 void _MI_VENC_AppendSmoothWindowValue(MI_VENC_SmoothWindowInfo_t *pstSmoothWindowInfo, MI_U32 u32Value)
 {
     MI_VENC_BUG_ON(4831, !pstSmoothWindowInfo);
-    MI_VENC_BUG_ON(4832, !pstSmoothWindowInfo->pau32SmoothWindowValue);
+    if (!pstSmoothWindowInfo->pau32SmoothWindowValue)
+        return;
 
     pstSmoothWindowInfo->u32SmoothWindowSum -= pstSmoothWindowInfo->pau32SmoothWindowValue[pstSmoothWindowInfo->u8CurSmoothWindowId];
     pstSmoothWindowInfo->pau32SmoothWindowValue[pstSmoothWindowInfo->u8CurSmoothWindowId] = u32Value;
@@ -4732,6 +4739,8 @@ MI_S32 _MI_VENC_HandleIsr(MI_VENC_DevRes_t *pstDevRes, MI_VENC_Dev_e eDevType, M
     if (s32FoundChnId < 0)
     {
         s32FoundChnId = _MI_VENC_FindChnIdByInOutAddr(pstDevRes, pEngStatus->phyCurrInBuf, pEngStatus->phyCurrOutBuf);
+        if (s32FoundChnId < 0)
+            return MI_ERR_VENC_UNEXIST;
     }
     MI_VENC_BUG_ON(5088, s32FoundChnId < 0);
 
@@ -4907,6 +4916,8 @@ MI_VENC_Irqreturn_t VENC_IP_ISR(int irq, void *data)
                 if (s32FoundChnId < 0)
                 {
                     s32FoundChnId = _MI_VENC_FindChnIdByInOutAddr(pstDevRes, engStatus.phyCurrInBuf, engStatus.phyCurrOutBuf);
+                    if (s32FoundChnId < 0)
+                        break;
                 }
                 pstChnRes = _MI_VENC_GetChnResHandle(s32FoundChnId);
                 if (eDevType != E_MI_VENC_DEV_JPEG)
@@ -5055,6 +5066,8 @@ MI_S32 _VENC_Codec_IsrHandle(MI_VENC_DevRes_t *pstDevRes, MI_VENC_Dev_e eDevType
     if (s32FoundChnId < 0)
     {
         s32FoundChnId = _MI_VENC_FindChnIdByInOutAddr(pstDevRes, pEngStatus->phyCurrInBuf, pEngStatus->phyCurrOutBuf);
+        if (s32FoundChnId < 0)
+            return MI_ERR_VENC_UNEXIST;
     }
     MI_VENC_BUG_ON(5456, s32FoundChnId < 0);
 
@@ -5230,6 +5243,8 @@ void _VENC_VCodec_ISR(int irq, void *data)
             if (s32FoundChnId < 0)
             {
                 s32FoundChnId = _MI_VENC_FindChnIdByInOutAddr(pstDevRes, engStatus.phyCurrInBuf, engStatus.phyCurrOutBuf);
+                if (s32FoundChnId < 0)
+                    break;
             }
             pstChnRes = _MI_VENC_GetChnResHandle(s32FoundChnId);
             pstTaskInfo = CAM_OS_LIST_FIRST_ENTRY(&pstChnRes->list_head_task_info, MI_VENC_TaskInfo_t, list_entry_task_info);
@@ -5461,7 +5476,7 @@ static mi_sys_TaskPrepareRes_e _MI_VENC_OnPreProcessInputTask(MHAL_CMDQ_CmdqInte
             MI_BOOL IsYUYV = (E_MI_SYS_PIXEL_FRAME_YUV422_YUYV == pstInBuf->stFrameData.ePixelFormat);
 
             if (ALIGN(u32OriWidth, MI_VENC_W_ALIGN(IsYUYV, pstChnRes->u32BuffAlign)) == u32PicWidth
-                || ALIGN(u32OriHeight, MI_VENC_H_ALIGN(IsYUYV, pstChnRes->u32BuffAlign)) == u32PicHeight)
+                && ALIGN(u32OriHeight, MI_VENC_H_ALIGN(IsYUYV, pstChnRes->u32BuffAlign)) == u32PicHeight)
             {
                 DBG_TRACE(5954, "chn%u NORMAL_FRAME_DATA don't need change resolution in dynamic, res[%dx%d]->[%dx%d]\n",
                           pstChnRes->u32ChnId, u32OriWidth, u32OriHeight, u32PicWidth, u32PicHeight);
@@ -6124,7 +6139,14 @@ static mi_sys_TaskStatus_e _MI_VENC_CheckInputTaskStatus(MHAL_CMDQ_CmdqInterface
     pstTaskInfo = CAM_OS_LIST_FIRST_ENTRY(&pstChnRes->list_head_task_info, MI_VENC_TaskInfo_t, list_entry_task_info);
 
     if (TRUE != pstChnRes->bStart)
+    {
+        if (CAM_OS_LIST_EMPTY(&pstChnRes->list_head_task_info))
+        {
+            eTaskStatus = E_MI_SYS_TASK_DROP;
+            goto exit;
+        }
         goto drop;
+    }
 
     if (pstDevRes->bDevHang)
     {
@@ -6370,6 +6392,14 @@ static mi_sys_TaskStatus_e _MI_VENC_DequeueInputTask(MHAL_CMDQ_CmdqInterface_t *
     if (TRUE != pstChnRes->bStart)
     {
         DBG_DEBUG(6943, "chn%u stop\n", u32ChnId);
+        if (CAM_OS_LIST_EMPTY(&pstChnRes->list_head_task_info))
+        {
+            CamOsTsemUp(&pstChnRes->semLock);
+            if (pstDevRes)
+                CamOsTsemUp(&pstDevRes->semLock);
+            return E_MI_SYS_TASK_DROP;
+        }
+        pstTaskInfo = CAM_OS_LIST_FIRST_ENTRY(&pstChnRes->list_head_task_info, MI_VENC_TaskInfo_t, list_entry_task_info);
         goto drop;
     }
 
@@ -6646,6 +6676,7 @@ drop:
             CamOsTsemDown(&pstChnRes->semLock);
         }
 
+reset:
         CamOsTsemUp(&pstChnRes->semLock);
         if (pstDevRes)
             CamOsTsemUp(&pstDevRes->semLock);
@@ -6657,7 +6688,7 @@ drop:
         {
             DBG_ERR(7235, "unable to reset HW, error code:0x%x, try again\n", s32Ret);
             CamOsMsSleep(500);
-            goto drop;
+            goto reset;
         }
 
         if (!pstChnRes->bTaskTimeout && TRUE == pstDevRes->bMITimeout)

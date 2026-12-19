@@ -919,6 +919,9 @@ static MI_S32 MI_VENC_IOCTL_RingPool_GetRingPoolInfo(MI_DEVICE_Context_t *env, v
     MI_VENC_RingPoolGetInfo_t *pstGetRingPoolInfo = (MI_VENC_RingPoolGetInfo_t *)ptr;
 
     AUTO_LOCK(env, mutex);
+    s32Ret = MI_VENC_IMPL_CheckRingPoolHandle(pstGetRingPoolInfo->hHandle);
+    if (s32Ret != MI_SUCCESS)
+        return s32Ret;
     s32Ret = mi_sys_RingPool_GetRingPoolTotalSpace((MI_SYS_RINGPOOL_HANDLE)pstGetRingPoolInfo->hHandle, &stRingPoolRecord);
     if (s32Ret == MI_SUCCESS)
     {
@@ -935,6 +938,9 @@ static MI_S32 MI_VENC_IOCTL_RingPool_GetHeadRecord(MI_DEVICE_Context_t *env, voi
     MI_SYS_RingPool_Record_t stRingPoolRecord;
 
     AUTO_LOCK(env, mutex);
+    s32Ret = MI_VENC_IMPL_CheckRingPoolHandle(pRingPoolGetHeadRecord->hHandle);
+    if (s32Ret != MI_SUCCESS)
+        return s32Ret;
     memset(&stRingPoolRecord, 0, sizeof(stRingPoolRecord));
     s32Ret = mi_sys_RingPool_GetHeadRecordTimeout((MI_SYS_RINGPOOL_HANDLE)pRingPoolGetHeadRecord->hHandle,
                                                   pRingPoolGetHeadRecord->s32ChnId, &stRingPoolRecord, TRUE,
@@ -971,6 +977,9 @@ static MI_S32 MI_VENC_IOCTL_RingPool_ReleaseHeadRecord(MI_DEVICE_Context_t *env,
     MI_VENC_RingPoolReleaseHeadRecord_t *pstRingPoolReleaseHeadRecord = (MI_VENC_RingPoolReleaseHeadRecord_t *)ptr;
 
     AUTO_LOCK(env, mutex);
+    s32Ret = MI_VENC_IMPL_CheckRingPoolHandle(pstRingPoolReleaseHeadRecord->hHandle);
+    if (s32Ret != MI_SUCCESS)
+        return s32Ret;
     s32Ret = mi_sys_RingPool_ReleaseHeadRecord((MI_SYS_RINGPOOL_HANDLE)pstRingPoolReleaseHeadRecord->hHandle,
                                                pstRingPoolReleaseHeadRecord->s32ChnId, FALSE);
     return s32Ret;
