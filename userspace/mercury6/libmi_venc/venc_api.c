@@ -261,7 +261,7 @@ MI_S32 MI_VENC_DupChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
 
 inline MI_S32 MI_VENC_FreeCustomMap(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
 {
-    MI_S32 s32Ret = MI_ERR_VENC_UNDEFINED;
+    MI_S32 s32Ret = MI_SUCCESS;
     MI_S32 s32CustMapIdx = 0;
 
     MI_VENC_CHECK_CHN(288, VeChn);
@@ -286,7 +286,6 @@ inline MI_S32 MI_VENC_FreeCustomMap(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
         _astCustomMap[VeChn].bAvailable[s32CustMapIdx] = FALSE;
     }
     CamOsMutexUnlock(&_astUsrChnInfo[VeChn].stCustomMapMutex);
-    CamOsMutexDestroy(&_astUsrChnInfo[VeChn].stCustomMapMutex);
 
     return s32Ret;
 }
@@ -329,6 +328,7 @@ MI_S32 MI_VENC_DestroyChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
     s32Ret = MI_SYSCALL(MI_VENC_DESTROY_CHN, &stDestroyChn);
     CamOsMutexUnlock(&_astUsrChnInfo[VeChn].stMutex);
     CamOsMutexDestroy(&_astUsrChnInfo[VeChn].stFrameHistoMutex);
+    CamOsMutexDestroy(&_astUsrChnInfo[VeChn].stCustomMapMutex);
     CamOsMutexDestroy(&_astUsrChnInfo[VeChn].stMutex);
 
     _astUsrChnInfo[VeChn].u32ChnFrameSliceId = 0;
@@ -1393,6 +1393,10 @@ MI_S32 MI_VENC_GetH265InterPred(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_Pa
     memset(&stGetH265InterPred, 0, sizeof(stGetH265InterPred));
     stGetH265InterPred.VeChn = VeChn;
     s32Ret = MI_SYSCALL(MI_VENC_GET_H265_INTER_PRED, &stGetH265InterPred);
+    if (s32Ret == MI_SUCCESS)
+    {
+        memcpy(pstH265InterPred, &stGetH265InterPred.stH265InterPred, sizeof(MI_VENC_ParamH265InterPred_t));
+    }
 
     return s32Ret;
 }
