@@ -329,6 +329,7 @@ void _DrvPnlIfTransParamToMhal(MhalPnlParamConfig_t *pstMhalCfg, HalPnlParamConf
                             pstHalCfg->eLinkType == E_HAL_PNL_LINK_MIPI_DSI         ?  E_MHAL_PNL_LINK_MIPI_DSI         :
                             pstHalCfg->eLinkType == E_HAL_PNL_LINK_BT656            ?  E_MHAL_PNL_LINK_BT656            :
                             pstHalCfg->eLinkType == E_HAL_PNL_LINK_BT601            ?  E_MHAL_PNL_LINK_BT601            :
+                            pstHalCfg->eLinkType == E_HAL_PNL_LINK_BT1120           ?  E_MHAL_PNL_LINK_BT1120           :
                             pstHalCfg->eLinkType == E_HAL_PNL_LINK_TTL_SPI_IF       ?  E_MHAL_PNL_LINK_TTL_SPI_IF       :
                                                                                        E_MHAL_PNL_LINK_TTL;
 
@@ -443,6 +444,12 @@ void _DrvPnlIfTransParamToMhal(MhalPnlParamConfig_t *pstMhalCfg, HalPnlParamConf
                        pstHalCfg->eCh3 == E_HAL_PNL_CH_SWAP_3 ? E_MHAL_PNL_CH_SWAP_3 :
                                                                 E_MHAL_PNL_CH_SWAP_4;
 
+    pstMhalCfg->eCh4 = pstHalCfg->eCh4 == E_HAL_PNL_CH_SWAP_0 ? E_MHAL_PNL_CH_SWAP_0 :
+                       pstHalCfg->eCh4 == E_HAL_PNL_CH_SWAP_1 ? E_MHAL_PNL_CH_SWAP_1 :
+                       pstHalCfg->eCh4 == E_HAL_PNL_CH_SWAP_2 ? E_MHAL_PNL_CH_SWAP_2 :
+                       pstHalCfg->eCh4 == E_HAL_PNL_CH_SWAP_3 ? E_MHAL_PNL_CH_SWAP_3 :
+                                                                E_MHAL_PNL_CH_SWAP_4;
+
 }
 
 void _DrvPnlIfTransSscConfigToHal(MhalPnlSscConfig_t *pstMhalCfg, HalPnlSscConfig_t *pstHalCfg)
@@ -532,12 +539,12 @@ inline void _DrvPnlIfTransBackLightLevelConfigToMhal(MhalPnlBackLightLevelConfig
 
 inline void _DrvPnlIfTransDrvCurrentConfigToHal(MhalPnlDrvCurrentConfig_t *pstMhalCfg, HalPnlCurrentConfig_t *pstHalCfg)
 {
-    pstMhalCfg->u16Val = pstHalCfg->u16Val;
+    pstHalCfg->u16Val = pstMhalCfg->u16Val;
 }
 
 void _DrvPnlIfTransDrvCurrentConfigToMhal(MhalPnlDrvCurrentConfig_t *pstMhalCfg, HalPnlCurrentConfig_t *pstHalCfg)
 {
-    pstHalCfg->u16Val = pstMhalCfg->u16Val;
+    pstMhalCfg->u16Val = pstHalCfg->u16Val;
 }
 
 void _DrvPnlIfTransTestPatConfigToHal(MhalPnlTestPatternConfig_t *pstMhalCfg, HalPnlTestPatternConfig_t *pstHalCfg)
@@ -1436,11 +1443,11 @@ void _DrvPnlIfTransUnifiedParamToMhal(MhalPnlUnifiedParamConfig_t *pstMhalCfg, H
     pstMhalCfg->stMpdInfo.u8PolCh3 = pstHalCfg->stMpdInfo.u8PolCh3;
     pstMhalCfg->stMpdInfo.u8PolCh4 = pstHalCfg->stMpdInfo.u8PolCh4;
 
-    pstMhalCfg->stMpdInfo.u8PolCh0 = pstHalCfg->stMpdInfo.enCh[0];
-    pstMhalCfg->stMpdInfo.u8PolCh1 = pstHalCfg->stMpdInfo.enCh[1];
-    pstMhalCfg->stMpdInfo.u8PolCh2 = pstHalCfg->stMpdInfo.enCh[2];
-    pstMhalCfg->stMpdInfo.u8PolCh3 = pstHalCfg->stMpdInfo.enCh[3];
-    pstMhalCfg->stMpdInfo.u8PolCh4 = pstHalCfg->stMpdInfo.enCh[4];
+    pstMhalCfg->stMpdInfo.u8SwapCh0 = pstHalCfg->stMpdInfo.enCh[0];
+    pstMhalCfg->stMpdInfo.u8SwapCh1 = pstHalCfg->stMpdInfo.enCh[1];
+    pstMhalCfg->stMpdInfo.u8SwapCh2 = pstHalCfg->stMpdInfo.enCh[2];
+    pstMhalCfg->stMpdInfo.u8SwapCh3 = pstHalCfg->stMpdInfo.enCh[3];
+    pstMhalCfg->stMpdInfo.u8SwapCh4 = pstHalCfg->stMpdInfo.enCh[4];
 
     pstMhalCfg->stMpdInfo.enPacketType =
         pstHalCfg->stMpdInfo.enPacketType == E_HAL_PNL_MIPI_DSI_PACKET_TYPE_GENERIC ? E_MHAL_PNL_MIPI_DSI_PACKET_TYPE_GENERIC :
