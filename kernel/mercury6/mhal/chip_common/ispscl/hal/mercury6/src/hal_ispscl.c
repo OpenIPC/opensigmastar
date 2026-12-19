@@ -437,13 +437,13 @@ int HalIspScl_IspSclSetInOutSize(ISPSCL_HAL_HANDLE pIspSclHalHnd, IspSclDmaId_e 
         if ((tInCropWin.x_start + tInCropWin.width >= nInWidth - 4)
             && (tInCropWin.y_start + tInCropWin.height == nInHeight))
         {
-            ISPSCL_LOG(ISPSCL_LOG_ERR, "[%s] Warning: Last 4 pixels of last_line can't be crop by design SPEC.\n");
+            ISPSCL_LOG(ISPSCL_LOG_ERR, "[%s] Warning: Last 4 pixels of last_line can't be crop by design SPEC.\n", __FUNCTION__);
         }
     }
 
     if ((tInCropWin.width & 0x1) || (tInCropWin.height & 0x1))
     {
-        ISPSCL_LOG(ISPSCL_LOG_ERR, "[%s] Warning: Crop Width & Height must be even number by design SPEC.\n");
+        ISPSCL_LOG(ISPSCL_LOG_ERR, "[%s] Warning: Crop Width & Height must be even number by design SPEC.\n", __FUNCTION__);
     }
 
     if (nOutWidth != tInCropWin.width)
@@ -577,6 +577,9 @@ int HalIspScl_Init(ISPSCL_HAL_HANDLE *pIspSclHalHnd)
             *pIspSclHalHnd = _s_pIspSclHalHandler;
         return 0;
     }
+
+    if (IspSclSysGetRegBase() == NULL)
+        return -1;
 
     pIspSclHalHandle = CamOsMemAlloc(sizeof(IspScl_Hal_Handle_t));
     if (pIspSclHalHandle == NULL)

@@ -127,6 +127,9 @@ int DrvIspScl_Yuv2B_Enable(ISPSCL_DRV_HANDLE pIspSclDrvHnd, IspSclDmaId_e eIspSc
     if (pIspSclHalHnd == NULL)
         return -1;
 
+    if (eIspSclDmaId < ISPSCL_DMA_PIPE0 || eIspSclDmaId >= ISPSCL_DMA_MAX)
+        return -1;
+
     if (pIspSclDrvHandle->tIspSclDrvCfg[eIspSclDmaId].nInWidth == 0 || pIspSclDrvHandle->tIspSclDrvCfg[eIspSclDmaId].nInHeight == 0)
         return -1;
 
@@ -171,6 +174,9 @@ int DrvIspScl_Yuv2B_SetRunningMode(ISPSCL_DRV_HANDLE pIspSclDrvHnd, IspSclDmaId_
     int nRet;
 
     if (pIspSclHalHnd == NULL)
+        return -1;
+
+    if (eIspSclDmaId < ISPSCL_DMA_PIPE0 || eIspSclDmaId >= ISPSCL_DMA_MAX)
         return -1;
 
     nRet = HalIspScl_Yuv2BayerSetPipeGuardCycle(pIspSclHalHnd, eIspSclDmaId, pIspSclDrvHandle->tIspSclDrvCfg[eIspSclDmaId].nInWidth, eRunningMode);
