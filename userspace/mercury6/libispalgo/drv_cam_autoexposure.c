@@ -141,6 +141,9 @@ AeHandle AeInit(ISP_DBGBUF_HANDLE CfgHandle, AeInitParam_t *init_param, AeInput_
     AE_WIN win0, win1;
     cam_ae_handle_t *ae_handle = (cam_ae_handle_t *)CamOsMemCalloc(1, sizeof(cam_ae_handle_t));
 
+    if (ae_handle == NULL)
+        return NULL;
+
     ae_handle->AeInitParameter = init_param;
     ae_handle->AeInputParameter = input_param;
     ae_handle->AeOutputParameter = output_param;
@@ -381,8 +384,11 @@ MS_S32 DoAe(AeHandle _handle, AeInput_t *input_param, AeOutput_t *output_param)
         AE_FlickerFrequencyDetect_RunTimeMode(handle);
     }
 
-    handle->bOneShot = MS_FALSE;
-    handle->u4DebandFPS = 0;
+    if ((handle->strFlickerEx.strParam.bEnable != MS_FALSE) || (handle->bAutoFlickerFrequencyDetection == MS_FALSE))
+    {
+        handle->bOneShot = MS_FALSE;
+        handle->u4DebandFPS = 0;
+    }
 
     rc = handle->pAE_CalLumY(handle);
     handle->i4CurBV = handle->pAE_GetBV(handle);
@@ -693,6 +699,7 @@ static MS_S32 pAE_CalLumY(cam_ae_handle_t *handle)
         handle->strRgbirParam.u2HistIRTop = strHistSpec.u4AvgYx10;
 
         strHistSpec.pHist = handle->strAEStat.u2Hist[1];
+        strHistSpec.u4TotalPixelCnt = handle->strAEStat.u4HistTotalPixel[1];
         strHistSpec.u4OutputBins = 256;
         strHistSpec.u4InputBins = 128;
         strHistSpec.eHistOp = AE_HIST_OP_ACC_PCENT;
@@ -887,7 +894,9 @@ static MS_U32 pAE_StrategyEX_GetToneY(cam_ae_handle_t *handle)
 static MS_U32 pAE_StrategyEX_GetCntPcntx10(cam_ae_handle_t *handle)
 {
     MS_U16 *pHist = handle->strHistSpec.pHist;
-    MS_U16 BTCntPcntx10 = 0, DTCntPcntx10 = 0;
+    MS_U32 BTCntPcntx10 = 0, DTCntPcntx10 = 0;
+    MS_U32 u4TotalCnt = CAM_OS_MAX(handle->strAEStat.u4HistTotalPixel[1], 1);
+    MS_U64 nRemainder = 0;
     MS_S16 i;
     MS_U16 u2BTThdY = Interp_LUT(handle->strStrategyEx.strParam.strBTThdY, handle->i4CurBV);
     MS_U16 u2DTThdY = Interp_LUT(handle->strStrategyEx.strParam.strDTThdY, handle->i4CurBV);
@@ -899,13 +908,13 @@ static MS_U32 pAE_StrategyEX_GetCntPcntx10(cam_ae_handle_t *handle)
     {
         BTCntPcntx10 += pHist[i];
     }
-    handle->strStrategyEx.strInfo.u2BTCntPcntx10 = BTCntPcntx10 * 1000 / 33909;
+    handle->strStrategyEx.strInfo.u2BTCntPcntx10 = CamOsMathDivU64((MS_U64)BTCntPcntx10 * 1000, u4TotalCnt, &nRemainder);
 
     for (i = 0; i <= u2DTThdY; i++)
     {
         DTCntPcntx10 += pHist[i];
     }
-    handle->strStrategyEx.strInfo.u2DTCntPcntx10 = DTCntPcntx10 * 1000 / 33909;
+    handle->strStrategyEx.strInfo.u2DTCntPcntx10 = CamOsMathDivU64((MS_U64)DTCntPcntx10 * 1000, u4TotalCnt, &nRemainder);
 
     if (handle->u2DbgLevel & 0x800)
     {
@@ -1483,7 +1492,7 @@ static MS_U32 pAE_GetStrategyBTDT(cam_ae_handle_t *handle)
         strHistSpec->u4TotalPcentx10 = handle->strStrategyBTDT.strDarkTone.u4StsPcent;
 
         handle->pAE_CalHistogram(handle, strHistSpec);
-        handle->strStrategyBTDT.strDarkTone.u4CurYx10 = strHistSpec->u4AvgYx40;
+        handle->strStrategyBTDT.strDarkTone.u4CurYx10 = strHistSpec->u4AvgYx10;
         handle->strStrategyBTDT.u4DTFinalTarget = (handle->strStrategyBTDT.strDarkTone.u4StsTargetx10 * handle->u4CurYx10[0][handle->uCurYSyncIdx] * 4
                                                    + (strHistSpec->u4AvgYx40 >> 1))
                                                   / ((strHistSpec->u4AvgYx40 < 1) ? 1 : strHistSpec->u4AvgYx40);
@@ -2587,7 +2596,7 @@ static MS_S32 pAE_CalApexAuto2(cam_ae_handle_t *handle, MS_U8 Lower, MS_U8 Upper
                 {
                     if (u4ShutterResU > u4EnergyRatio)
                     {
-                        if (u4ShutterResL > 1024)
+                        if (u4ShutterResU > 1024)
                         {
                             u4ShutterOut = (pOutExpo->u4SensorUSec * u4EnergyRatio) >> 10;
                             u4EnergyRatio = 1024;
@@ -2600,9 +2609,9 @@ static MS_S32 pAE_CalApexAuto2(cam_ae_handle_t *handle, MS_U8 Lower, MS_U8 Upper
                     }
                 }
 
-                if (abs(i4Delta) < i4SSVResL)
+                if (abs(i4Delta) < i4SSVResU)
                 {
-                    if (i4SSVResL > 0)
+                    if (i4SSVResU > 0)
                     {
                         i4SSVOut = i4Delta;
                         i4Delta = 0;
@@ -2610,8 +2619,8 @@ static MS_S32 pAE_CalApexAuto2(cam_ae_handle_t *handle, MS_U8 Lower, MS_U8 Upper
                 }
                 else
                 {
-                    i4SSVOut = i4SSVResL;
-                    i4Delta -= i4SSVResL;
+                    i4SSVOut = i4SSVResU;
+                    i4Delta -= i4SSVResU;
                 }
                 if (handle->u2DbgLevel & 0x10)
                 {
@@ -2630,9 +2639,9 @@ static MS_S32 pAE_CalApexAuto2(cam_ae_handle_t *handle, MS_U8 Lower, MS_U8 Upper
                     }
                 }
 
-                if (abs(i4Delta) < i4DSVResL)
+                if (abs(i4Delta) < i4DSVResU)
                 {
-                    if (i4DSVResL > 0)
+                    if (i4DSVResU > 0)
                     {
                         i4DSVOut = i4Delta;
                         i4Delta = 0;
@@ -2640,8 +2649,8 @@ static MS_S32 pAE_CalApexAuto2(cam_ae_handle_t *handle, MS_U8 Lower, MS_U8 Upper
                 }
                 else
                 {
-                    i4DSVOut = i4DSVResL;
-                    i4Delta -= i4DSVResL;
+                    i4DSVOut = i4DSVResU;
+                    i4Delta -= i4DSVResU;
                 }
                 if (handle->u2DbgLevel & 0x10)
                 {
@@ -3020,7 +3029,7 @@ MS_S32 AE_CalApexSVforHDRShort(cam_ae_handle_t *handle, AE_APEX_EXPO *pOutExpoAp
             handle->strManualShortExp.i4SSVxBASE = i4MaxSSV;
         else if (handle->strManualShortExp.i4SSVxBASE < i4MinSSV)
             handle->strManualShortExp.i4SSVxBASE = i4MinSSV;
-        i4SVDiff = handle->strManualShortExp.i4SSVxBASE + handle->strManualShortExp.i4DSVxBASE - pOutExpoApex->i4SSVxBASE - pOutExpoApex->i4DSVxBASE;
+        i4SVDiff = pOutExpoApex->i4SSVxBASE + pOutExpoApex->i4DSVxBASE;
         pOutExpoApex->i4SSVxBASE = handle->strManualShortExp.i4SSVxBASE;
         if (handle->strNextLongExpo.i4DSVxBASE > i4MaxDSV)
             pOutExpoApex->i4DSVxBASE = i4MaxDSV;
@@ -3028,6 +3037,7 @@ MS_S32 AE_CalApexSVforHDRShort(cam_ae_handle_t *handle, AE_APEX_EXPO *pOutExpoAp
             pOutExpoApex->i4DSVxBASE = i4MinDSV;
         else
             pOutExpoApex->i4DSVxBASE = handle->strNextLongExpo.i4DSVxBASE;
+        i4SVDiff = pOutExpoApex->i4SSVxBASE + pOutExpoApex->i4DSVxBASE - i4SVDiff;
         pOutExpo->u4SensorGain = handle->strUserParam.strPlainShortExpo.u4SensorGain;
     }
     pOutExpo->u4ISPGain = handle->strPlainLongExpo.u4ISPGain;
@@ -3186,7 +3196,7 @@ MS_S32 AE_CalApexTVforHDRShort(cam_ae_handle_t *handle, AE_APEX_EXPO *pOutExpo)
     MS_S32 i4SV;
     AE_APEX_EXPO strInputExpo;
 
-    NumPoints = handle->pAE_GetExpTblMaxIdx(handle);
+    NumPoints = handle->pAE_GetExpTblMaxIdxShort(handle);
     i4MinSSV = handle->strApexShortExpoTbl.Points[0].i4SSVxBASE;
     i4MinDSV = handle->strApexShortExpoTbl.Points[0].i4DSVxBASE;
     i4MinSV = i4MinDSV + i4MinSSV;
@@ -3227,10 +3237,14 @@ MS_S32 AE_CalApexTVforHDRShort(cam_ae_handle_t *handle, AE_APEX_EXPO *pOutExpo)
     else if (strInputExpo.i4SSVxBASE + i4TVDiff < i4MinSSV)
     {
         pOutExpo->i4SSVxBASE = i4MinSSV;
+        pOutExpo->i4DSVxBASE = strInputExpo.i4DSVxBASE + strInputExpo.i4SSVxBASE + i4TVDiff - i4MinSSV;
+        i4TVDiff = 0;
     }
     else if (strInputExpo.i4SSVxBASE + i4TVDiff > i4MaxSSV)
     {
         pOutExpo->i4SSVxBASE = i4MaxSSV;
+        pOutExpo->i4DSVxBASE = strInputExpo.i4DSVxBASE + strInputExpo.i4SSVxBASE + i4TVDiff - i4MaxSSV;
+        i4TVDiff = 0;
     }
     else
     {
@@ -3446,7 +3460,7 @@ static MS_S32 pAE_FindClosestAV(cam_ae_handle_t *handle, MS_S32 i4AV, MS_U8 Mode
     }
     else if (Mode == 2)
     {
-        DiffMin = handle->strApexLongExpoTbl.Points[0].i4AVxBASE;
+        DiffMin = 0xFFFFFFFF;
         for (i = 0; i < NumPoints; i++)
         {
             if (abs(handle->strApexLongExpoTbl.Points[i].i4AVxBASE - i4AV) < DiffMin)
@@ -3918,6 +3932,7 @@ MS_S32 pAE_SetNthWin(cam_ae_handle_t *handle, MS_S32 idx, AE_WIN win)
 {
     MS_U16 i2Width, i2Height, i2Left, i2Right, i2Upper, i2Down;
     MS_S32 u4W, u4H;
+    MS_S32 i4Pos;
 
     win.u4RatioX = (win.u4RatioX < 4) ? 4 : win.u4RatioX;
     win.u4RatioY = (win.u4RatioY < 4) ? 4 : win.u4RatioY;
@@ -3925,9 +3940,11 @@ MS_S32 pAE_SetNthWin(cam_ae_handle_t *handle, MS_S32 idx, AE_WIN win)
     i2Height = (handle->AeInputParameter->AvgBlkY * ((win.u4RatioY > 1024) ? 1024 : win.u4RatioY) + 512) >> 10;
     i2Width = (i2Width > handle->AeInputParameter->AvgBlkX) ? handle->AeInputParameter->AvgBlkX : ((i2Width < win.u2NumX) ? win.u2NumX : i2Width);
     i2Height = (i2Height > handle->AeInputParameter->AvgBlkY) ? handle->AeInputParameter->AvgBlkY : ((i2Height < win.u2NumY) ? win.u2NumY : i2Height);
-    i2Left = ((win.i4CenterOffsetX + ((handle->AeInputParameter->AvgBlkX - i2Width) >> 1)) > handle->AeInputParameter->AvgBlkX) ? handle->AeInputParameter->AvgBlkX : (win.i4CenterOffsetX + ((handle->AeInputParameter->AvgBlkX - i2Width) >> 1));
+    i4Pos = win.i4CenterOffsetX + (MS_S32)((handle->AeInputParameter->AvgBlkX - i2Width) >> 1);
+    i2Left = (i4Pos > (MS_S32)handle->AeInputParameter->AvgBlkX) ? handle->AeInputParameter->AvgBlkX : ((i4Pos < 0) ? 0 : i4Pos);
     i2Right = ((i2Left + i2Width) > handle->AeInputParameter->AvgBlkX) ? handle->AeInputParameter->AvgBlkX : (i2Left + i2Width);
-    i2Upper = ((win.i4CenterOffsetY * (MS_S16)handle->AeInputParameter->AvgBlkY / 90 + (MS_S16)((handle->AeInputParameter->AvgBlkY - i2Height) >> 1)) > handle->AeInputParameter->AvgBlkY) ? handle->AeInputParameter->AvgBlkY : (((win.i4CenterOffsetY * (MS_S16)handle->AeInputParameter->AvgBlkY / 90 + (MS_S16)((handle->AeInputParameter->AvgBlkY - i2Height) >> 1)) < 0) ? 0 : (win.i4CenterOffsetY * (MS_S16)handle->AeInputParameter->AvgBlkY / 90 + (MS_S16)((handle->AeInputParameter->AvgBlkY - i2Height) >> 1)));
+    i4Pos = win.i4CenterOffsetY * (MS_S16)handle->AeInputParameter->AvgBlkY / 90 + (MS_S16)((handle->AeInputParameter->AvgBlkY - i2Height) >> 1);
+    i2Upper = (i4Pos > (MS_S32)handle->AeInputParameter->AvgBlkY) ? handle->AeInputParameter->AvgBlkY : ((i4Pos < 0) ? 0 : i4Pos);
     i2Down = ((i2Upper + i2Height) > handle->AeInputParameter->AvgBlkY) ? handle->AeInputParameter->AvgBlkY : (i2Upper + i2Height);
 
     handle->strAEStat.strWins[idx].StartX = i2Left;
@@ -3939,17 +3956,17 @@ MS_S32 pAE_SetNthWin(cam_ae_handle_t *handle, MS_S32 idx, AE_WIN win)
 
     for (u4W = 0; u4W < handle->strAEStat.strWins[idx].NumX; u4W++)
     {
-        handle->strAEStat.strWins[idx].StepX[u4W] = ((handle->strAEStat.strWins[idx].StartX + (MS_S32)(u4W * (handle->strAEStat.strWins[idx].EndX - handle->strAEStat.strWins[idx].StartX) + (win.u2NumY >> 1)) / win.u2NumX) > handle->strAEStat.strWins[idx].EndX) ? handle->strAEStat.strWins[idx].EndX :
-            (((handle->strAEStat.strWins[idx].StartX + (MS_S32)(u4W * (handle->strAEStat.strWins[idx].EndX - handle->strAEStat.strWins[idx].StartX) + (win.u2NumY >> 1)) / win.u2NumX) < handle->strAEStat.strWins[idx].StartX) ? handle->strAEStat.strWins[idx].StartX :
-            (handle->strAEStat.strWins[idx].StartX + (MS_S32)(u4W * (handle->strAEStat.strWins[idx].EndX - handle->strAEStat.strWins[idx].StartX) + (win.u2NumY >> 1)) / win.u2NumX));
+        handle->strAEStat.strWins[idx].StepX[u4W] = ((handle->strAEStat.strWins[idx].StartX + (MS_S32)(u4W * (handle->strAEStat.strWins[idx].EndX - handle->strAEStat.strWins[idx].StartX) + (handle->strAEStat.strWins[idx].NumX >> 1)) / handle->strAEStat.strWins[idx].NumX) > handle->strAEStat.strWins[idx].EndX) ? handle->strAEStat.strWins[idx].EndX :
+            (((handle->strAEStat.strWins[idx].StartX + (MS_S32)(u4W * (handle->strAEStat.strWins[idx].EndX - handle->strAEStat.strWins[idx].StartX) + (handle->strAEStat.strWins[idx].NumX >> 1)) / handle->strAEStat.strWins[idx].NumX) < handle->strAEStat.strWins[idx].StartX) ? handle->strAEStat.strWins[idx].StartX :
+            (handle->strAEStat.strWins[idx].StartX + (MS_S32)(u4W * (handle->strAEStat.strWins[idx].EndX - handle->strAEStat.strWins[idx].StartX) + (handle->strAEStat.strWins[idx].NumX >> 1)) / handle->strAEStat.strWins[idx].NumX));
     }
     handle->strAEStat.strWins[idx].StepX[handle->strAEStat.strWins[idx].NumX] = handle->strAEStat.strWins[idx].EndX;
 
     for (u4H = 0; u4H < handle->strAEStat.strWins[idx].NumY; u4H++)
     {
-        handle->strAEStat.strWins[idx].StepY[u4H] = ((handle->strAEStat.strWins[idx].StartY + (MS_S32)(u4H * (handle->strAEStat.strWins[idx].EndY - handle->strAEStat.strWins[idx].StartY) + (win.u2NumY >> 1)) / win.u2NumY) > handle->strAEStat.strWins[idx].EndY) ? handle->strAEStat.strWins[idx].EndY :
-            (((handle->strAEStat.strWins[idx].StartY + (MS_S32)(u4H * (handle->strAEStat.strWins[idx].EndY - handle->strAEStat.strWins[idx].StartY) + (win.u2NumY >> 1)) / win.u2NumY) < handle->strAEStat.strWins[idx].StartY) ? handle->strAEStat.strWins[idx].StartY :
-            (handle->strAEStat.strWins[idx].StartY + (MS_S32)(u4H * (handle->strAEStat.strWins[idx].EndY - handle->strAEStat.strWins[idx].StartY) + (win.u2NumY >> 1)) / win.u2NumY));
+        handle->strAEStat.strWins[idx].StepY[u4H] = ((handle->strAEStat.strWins[idx].StartY + (MS_S32)(u4H * (handle->strAEStat.strWins[idx].EndY - handle->strAEStat.strWins[idx].StartY) + (handle->strAEStat.strWins[idx].NumY >> 1)) / handle->strAEStat.strWins[idx].NumY) > handle->strAEStat.strWins[idx].EndY) ? handle->strAEStat.strWins[idx].EndY :
+            (((handle->strAEStat.strWins[idx].StartY + (MS_S32)(u4H * (handle->strAEStat.strWins[idx].EndY - handle->strAEStat.strWins[idx].StartY) + (handle->strAEStat.strWins[idx].NumY >> 1)) / handle->strAEStat.strWins[idx].NumY) < handle->strAEStat.strWins[idx].StartY) ? handle->strAEStat.strWins[idx].StartY :
+            (handle->strAEStat.strWins[idx].StartY + (MS_S32)(u4H * (handle->strAEStat.strWins[idx].EndY - handle->strAEStat.strWins[idx].StartY) + (handle->strAEStat.strWins[idx].NumY >> 1)) / handle->strAEStat.strWins[idx].NumY));
     }
     handle->strAEStat.strWins[idx].StepY[handle->strAEStat.strWins[idx].NumY] = handle->strAEStat.strWins[idx].EndY;
 
@@ -4393,9 +4410,9 @@ MS_S32 pAE_SetPlainExpTbl(cam_ae_handle_t *handle, AE_EXPO_TBL *pPlainLongExpoTb
     MS_S32 i;
     MS_U64 nRemainder = 0;
 
-    if ((pPlainLongExpoTbl == NULL) && (pPlainLongExpoTbl->u2NumPoints != 0))
+    if ((pPlainLongExpoTbl == NULL) || (pPlainLongExpoTbl->u2NumPoints == 0))
     {
-        CamOsPrintf("[%26s] --------------- NULL pointer OR EmptyExpoTbl:%hu !!\n", __FUNCTION__, pPlainLongExpoTbl->u2NumPoints);
+        CamOsPrintf("[%26s] --------------- NULL pointer OR EmptyExpoTbl:%hu !!\n", __FUNCTION__, pPlainLongExpoTbl ? pPlainLongExpoTbl->u2NumPoints : 0);
         return -1;
     }
 
@@ -4513,9 +4530,9 @@ MS_S32 pAE_SetPlainShortExpTbl(cam_ae_handle_t *handle, AE_EXPO_TBL *pPlainShort
     MS_S32 i;
     MS_U64 nRemainder = 0;
 
-    if ((pPlainShortExpoTbl == NULL) && (pPlainShortExpoTbl->u2NumPoints != 0))
+    if ((pPlainShortExpoTbl == NULL) || (pPlainShortExpoTbl->u2NumPoints == 0))
     {
-        CamOsPrintf("[%26s] --------------- NULL pointer OR EmptyExpoTbl:%hu !!\n", __FUNCTION__, pPlainShortExpoTbl->u2NumPoints);
+        CamOsPrintf("[%26s] --------------- NULL pointer OR EmptyExpoTbl:%hu !!\n", __FUNCTION__, pPlainShortExpoTbl ? pPlainShortExpoTbl->u2NumPoints : 0);
         return -1;
     }
 
@@ -6045,12 +6062,13 @@ void AE_InitParameters(cam_ae_handle_t *handle)
 
 void AE_InitBV(cam_ae_handle_t *handle)
 {
-    handle->strPlainLongExpo.u4PrevSensorGain = GAIN2SVXBASE(handle->strPlainLongExpo.u4SensorGain);
-    handle->strPlainLongExpo.u4PrevSensorUSec = USEC2TVXBASE(handle->strPlainLongExpo.u4SensorUSec);
+    MS_S32 i4SSV = GAIN2SVXBASE(handle->strPlainLongExpo.u4SensorGain);
+    MS_S32 i4TV = USEC2TVXBASE(handle->strPlainLongExpo.u4SensorUSec);
+
     handle->u4CurLVx10 = 0;
     handle->strApexCurExpo.i4AVxBASE = FNX102AVXBASE(handle->strPlainLongExpo.u2Fnx10);
-    handle->strApexCurExpo.i4TVxBASE = USEC2TVXBASE(handle->strPlainLongExpo.u4SensorUSec);
-    handle->strApexCurExpo.i4SSVxBASE = GAIN2SVXBASE(handle->strPlainLongExpo.u4SensorGain);
+    handle->strApexCurExpo.i4TVxBASE = i4TV;
+    handle->strApexCurExpo.i4SSVxBASE = i4SSV;
     handle->strApexCurExpo.i4DSVxBASE = 0;
 
     handle->strApexCurExpo.i4BVxBASE = handle->strApexCurExpo.i4AVxBASE + handle->strApexCurExpo.i4TVxBASE - handle->strApexCurExpo.i4SSVxBASE - handle->strApexCurExpo.i4DSVxBASE;
@@ -6204,7 +6222,7 @@ MS_S32 AE_ConversionExpoTbl(AE_APEX_EXPOTBL *pApexTbl, AE_EXPO_TBL *pPlainTbl)
 
     if ((pApexTbl == NULL) || (pPlainTbl == NULL) || (pPlainTbl->u2NumPoints == 0))
     {
-        CamOsPrintf("[%s] NULL pointer: Apex = 0x%08x, Cus = 0x%08x, u2NumPoints = %hu\n", __FUNCTION__, pApexTbl, pPlainTbl, pPlainTbl->u2NumPoints);
+        CamOsPrintf("[%s] NULL pointer: Apex = 0x%08x, Cus = 0x%08x, u2NumPoints = %hu\n", __FUNCTION__, pApexTbl, pPlainTbl, pPlainTbl ? pPlainTbl->u2NumPoints : 0);
         return -1;
     }
 
@@ -6327,6 +6345,7 @@ inline MS_S32 AE_ProcessAPI(cam_ae_handle_t *handle)
 
         handle->strDNDetection.strParam.bEnable = handle->strUserParam.strDNDetectionParam.bEnable;
         handle->strDNDetection.strParam.s4D2N_BvThd = handle->strUserParam.strDNDetectionParam.s4D2N_BvThd;
+        handle->strDNDetection.strParam.u4N2D_VsbLtScoreThd = handle->strUserParam.strDNDetectionParam.u4N2D_VsbLtScoreThd;
 
         handle->strUserParam.bIsChanged = MS_FALSE;
         handle->bForceReCal = MS_TRUE;

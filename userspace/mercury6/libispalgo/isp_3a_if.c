@@ -270,13 +270,15 @@ MS_S32 DrvAlgo_IF_AE_GetManualExpo(AeHandle hAe, MI_ISP_AE_EXPO_VALUE_TYPE_t *sM
 {
     MS_S32 ret = SUCCESS;
     cam_ae_handle_t *pAeHandle = (cam_ae_handle_t *)hAe;
+    MS_U16 u16FNx10 = 0;
 
     if (pAeHandle == NULL)
     {
         return 6;
     }
 
-    ret = pAeHandle->pAE_GetManualExpo(hAe, (MS_U16 *)&sManualExp->u32FNx10, &sManualExp->u32SensorGain, &sManualExp->u32ISPGain, &sManualExp->u32US);
+    ret = pAeHandle->pAE_GetManualExpo(hAe, &u16FNx10, &sManualExp->u32SensorGain, &sManualExp->u32ISPGain, &sManualExp->u32US);
+    sManualExp->u32FNx10 = u16FNx10;
 
     return ret;
 }
@@ -300,13 +302,15 @@ MS_S32 DrvAlgo_IF_AE_GetManualExpoShort(AeHandle hAe, MI_ISP_AE_EXPO_VALUE_TYPE_
 {
     MS_S32 ret = SUCCESS;
     cam_ae_handle_t *pAeHandle = (cam_ae_handle_t *)hAe;
+    MS_U16 u16FNx10 = 0;
 
     if (pAeHandle == NULL)
     {
         return 6;
     }
 
-    ret = pAeHandle->pAE_GetManualExpoShort(hAe, (MS_U16 *)&sManualExp->u32FNx10, &sManualExp->u32SensorGain, &sManualExp->u32ISPGain, &sManualExp->u32US);
+    ret = pAeHandle->pAE_GetManualExpoShort(hAe, &u16FNx10, &sManualExp->u32SensorGain, &sManualExp->u32ISPGain, &sManualExp->u32US);
+    sManualExp->u32FNx10 = u16FNx10;
 
     return ret;
 }
@@ -459,15 +463,21 @@ MS_S32 DrvAlgo_IF_AE_GetExposureLimit(AeHandle hAe, MI_ISP_AE_EXPO_LIMIT_TYPE_t 
 {
     MS_S32 ret = SUCCESS;
     cam_ae_handle_t *pAeHandle = (cam_ae_handle_t *)hAe;
+    MS_U16 u16MinShutterUS = 0, u16MinFNx10 = 0, u16MaxFNx10 = 0, u16MinISPGain = 0, u16MinSensorGain = 0;
 
     if (pAeHandle == NULL)
     {
         return 6;
     }
 
-    pAeHandle->pAE_GetMinMaxShutterUS(hAe, (MS_U16 *)&sExpLimit->u32MinShutterUS, &sExpLimit->u32MaxShutterUS);
-    pAeHandle->pAE_GetMinMaxAperture(hAe, (MS_U16 *)&sExpLimit->u32MinFNx10, (MS_U16 *)&sExpLimit->u32MaxFNx10);
-    pAeHandle->pAE_GetMinGains(hAe, (MS_U16 *)&sExpLimit->u32MinISPGain, (MS_U16 *)&sExpLimit->u32MinSensorGain);
+    pAeHandle->pAE_GetMinMaxShutterUS(hAe, &u16MinShutterUS, &sExpLimit->u32MaxShutterUS);
+    pAeHandle->pAE_GetMinMaxAperture(hAe, &u16MinFNx10, &u16MaxFNx10);
+    pAeHandle->pAE_GetMinGains(hAe, &u16MinISPGain, &u16MinSensorGain);
+    sExpLimit->u32MinShutterUS = u16MinShutterUS;
+    sExpLimit->u32MinFNx10 = u16MinFNx10;
+    sExpLimit->u32MaxFNx10 = u16MaxFNx10;
+    sExpLimit->u32MinISPGain = u16MinISPGain;
+    sExpLimit->u32MinSensorGain = u16MinSensorGain;
     ret = pAeHandle->pAE_GetMaxGains(hAe, &sExpLimit->u32MaxISPGain, &sExpLimit->u32MaxSensorGain);
 
     return ret;
@@ -983,6 +993,10 @@ inline MS_S32 DrvAlgo_IF_AWB_SetAttr(AwbHandle hAwb, MI_ISP_AWB_ATTR_TYPE_t *sWB
     }
 
     sMwbAttr = (MWB_PARAMS *)CamOsMemCalloc(1, sizeof(MWB_PARAMS));
+    if (sMwbAttr == NULL)
+    {
+        return 12;
+    }
 
     eState = (AWB_API_STATE)sWBAttr->eState;
     pAwbHandle->pAWB_SetApiState(hAwb, eState);
@@ -1058,6 +1072,10 @@ MS_S32 DrvAlgo_IF_AWB_GetAttr(AwbHandle hAwb, MI_ISP_AWB_ATTR_TYPE_t *sWBAttr)
     }
 
     sMwbAttr = (MWB_PARAMS *)CamOsMemCalloc(1, sizeof(MWB_PARAMS));
+    if (sMwbAttr == NULL)
+    {
+        return 12;
+    }
 
     pAwbHandle->pAWB_GetApiState(hAwb, &eState);
     sWBAttr->eState = (MI_ISP_SM_STATE_TYPE_e)eState;
@@ -1115,6 +1133,10 @@ inline MS_S32 DrvAlgo_IF_AWB_SetAttrEx(AwbHandle hAwb, MI_ISP_AWB_ATTR_EX_TYPE_t
     }
 
     sExtraLT = (ADV_PARAMS *)CamOsMemCalloc(1, sizeof(ADV_PARAMS));
+    if (sExtraLT == NULL)
+    {
+        return 12;
+    }
 
     sExtraLT->bEnable = sWBAttrEx->bExtraLightEn;
 
@@ -1146,6 +1168,10 @@ inline MS_S32 DrvAlgo_IF_AWB_GetAttrEx(AwbHandle hAwb, MI_ISP_AWB_ATTR_EX_TYPE_t
     }
 
     sExtraLT = (ADV_PARAMS *)CamOsMemCalloc(1, sizeof(ADV_PARAMS));
+    if (sExtraLT == NULL)
+    {
+        return 12;
+    }
 
     ret = pAwbHandle->pAWB_GetUserExtraArea(hAwb, sExtraLT);
 
@@ -1176,6 +1202,10 @@ inline MS_S32 DrvAlgo_IF_AWB_QueryInfo(AwbHandle hAwb, MI_ISP_AWB_QUERY_INFO_TYP
     }
 
     sAwbGain = (AWB_ISP_GAIN *)CamOsMemCalloc(1, sizeof(AWB_ISP_GAIN));
+    if (sAwbGain == NULL)
+    {
+        return 12;
+    }
 
     sWBInfo->bIsStable = pAwbHandle->IsStable;
     sWBInfo->u16ColorTemp = pAwbHandle->u2ColorTemp;
