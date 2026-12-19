@@ -1864,9 +1864,9 @@ static mi_sys_TaskStatus_e _MI_LDC_IMPL_CheckInputTaskStatus(struct MHAL_CMDQ_Cm
         if (mi_ldc_time_diff(pstChnInfo->last_jiffies, CamOsGetJiffies()) > CamOsGetHz() * 2)
         {
             LDC_KMSG(2721, "LDC NO ISR for more than 2 seconds!!!, force drop input task.");
+            eStatus = E_MI_SYS_TASK_DONE;
         }
-
-        if (pstLdcInputTaskInfo->u32TaskIsrCnt != pstDevInfo->u32FrameDoneCnt)
+        else if (pstLdcInputTaskInfo->u32TaskIsrCnt != pstDevInfo->u32FrameDoneCnt)
             eStatus = E_MI_SYS_TASK_DONE;
         else
             eStatus = E_MI_SYS_TASK_RUNING;
@@ -1910,6 +1910,7 @@ static mi_sys_TaskStatus_e _MI_LDC_IMPL_DequeueInputTask(struct MHAL_CMDQ_CmdqIn
     if (!pstChnInfo)
     {
         DBG_ERR(2767, "Cannot find devid:%d chn:%d ChnInfo\n", pstDevInfo->u32DevId, pstInputTask->u32ChnId);
+        return E_MI_SYS_TASK_DONE;
     }
 
     LDC_CHN_RLOCK(2770, pstChnInfo);
@@ -1967,6 +1968,8 @@ static mi_sys_TaskStatus_e _MI_LDC_IMPL_CheckOutputTaskStatus(struct MHAL_CMDQ_C
         if (mi_ldc_time_diff(pstChnInfo->last_jiffies, CamOsGetJiffies()) > CamOsGetHz() * 2)
         {
             LDC_KMSG(2828, "LDC NO ISR for more than 2 seconds!!!, force drop input task.");
+            eStatus = E_MI_SYS_TASK_DROP;
+            goto __exit_unlock;
         }
 
         if (pLdcOutTaskInfo->u32TaskIsrCnt == pstDevInfo->u32FrameDoneCnt)
@@ -2433,8 +2436,7 @@ __exit_func:
     if ((vaddr) && (size))                                                                          \
     {                                                                                               \
         LDC_FLOW(line, "try alloc mem:%s, vaddr:%p sz:%d", name, vaddr, size);                      \
-        size += ext;                                                                                \
-        s32Ret = MI_LDC_IMPL_MemAlloc(chn, name, buf, size, TRUE);                                  \
+        s32Ret = MI_LDC_IMPL_MemAlloc(chn, name, buf, (size) + (ext), TRUE);                        \
         if (s32Ret != MI_SUCCESS)                                                                   \
         {                                                                                           \
             DBG_ERR(line, "failed to alloc mem:%s\n", name);                                        \
@@ -3759,6 +3761,11 @@ static MI_S32 _MI_LDC_IMPL_CreateDeviceWrap(MI_LDC_DEV devId, MI_BOOL bExternal)
     }
 
     pstDevInfo = CamOsMemAlloc(sizeof(MI_LDC_IMPL_DevInfo_t));
+    if (!pstDevInfo)
+    {
+        s32Ret = MI_ERR_LDC_NOMEM;
+        goto __exit_unlock;
+    }
     memset(pstDevInfo, 0, sizeof(MI_LDC_IMPL_DevInfo_t));
     pstDevInfo->u32DevId = devId;
     pstDevInfo->u32MagicNumber = __MI_LDC_DEV_MAGIC__;
@@ -3767,12 +3774,14 @@ static MI_S32 _MI_LDC_IMPL_CreateDeviceWrap(MI_LDC_DEV devId, MI_BOOL bExternal)
     if (!bExternal && _MI_LDC_IMPL_RegisterSysDev(pstDevInfo, devId) != MI_SUCCESS)
     {
         DBG_ERR(4952, "Fail to register sys dev.\n");
+        s32Ret = MI_ERR_LDC_FAIL;
         goto __exit_release_mem;
     }
 
     if (_MI_LDC_IMPL_RegisterMHalDev(pstDevInfo, devId) != MI_SUCCESS)
     {
         DBG_ERR(4959, "Fail to register mhal dev.\n");
+        s32Ret = MI_ERR_LDC_FAIL;
         goto __exit_unreg_sysdev;
     }
 
@@ -3780,6 +3789,7 @@ static MI_S32 _MI_LDC_IMPL_CreateDeviceWrap(MI_LDC_DEV devId, MI_BOOL bExternal)
     if (CamOsMemCacheCreate(&pstDevInfo->stTaskInfoMemCach, "mi_ldc_taskinfo", sizeof(MI_LDC_IMPL_TaskInfo_t), TRUE) != CAM_OS_OK)
     {
         DBG_ERR(4967, "Fail to Create Task Cache Info.\n");
+        s32Ret = MI_ERR_LDC_NOMEM;
         goto __exit_unreg_haldev;
     }
 
