@@ -171,7 +171,7 @@ void _HalMipiTxCsiSetOutputCfg(HalMipiTxCsiParamConfig_t *pParamCfg)
     {
         u8Pixel = 4;
         u8Bytes = 7;
-        W2BYTEMSK(REG_MIPITX_CSI_MAC_18_L, 0x2C, 0x00FF);
+        W2BYTEMSK(REG_MIPITX_CSI_MAC_18_L, 0x2D, 0x00FF);
         W2BYTEMSK(REG_MIPITX_CSI_MAC_0A_L, 0x05, 0x0007);
     }
 

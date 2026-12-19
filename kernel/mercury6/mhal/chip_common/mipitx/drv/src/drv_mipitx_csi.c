@@ -137,6 +137,12 @@ void _DrvMipiTxCsiIfTransParamToMhal(MhalMipiTxCsiParamConfig_t *pstMhalCfg, Hal
                        : pstHalCfg->eCh3 == E_HAL_MIPITX_CSI_CH_SWAP_2 ? E_MHAL_MIPITX_CSI_CH_SWAP_2
                        : pstHalCfg->eCh3 == E_HAL_MIPITX_CSI_CH_SWAP_3 ? E_MHAL_MIPITX_CSI_CH_SWAP_3
                                                                        : E_MHAL_MIPITX_CSI_CH_SWAP_4;
+
+    pstMhalCfg->eCh4 = pstHalCfg->eCh4 == E_HAL_MIPITX_CSI_CH_SWAP_0   ? E_MHAL_MIPITX_CSI_CH_SWAP_0
+                       : pstHalCfg->eCh4 == E_HAL_MIPITX_CSI_CH_SWAP_1 ? E_MHAL_MIPITX_CSI_CH_SWAP_1
+                       : pstHalCfg->eCh4 == E_HAL_MIPITX_CSI_CH_SWAP_2 ? E_MHAL_MIPITX_CSI_CH_SWAP_2
+                       : pstHalCfg->eCh4 == E_HAL_MIPITX_CSI_CH_SWAP_3 ? E_MHAL_MIPITX_CSI_CH_SWAP_3
+                                                                       : E_MHAL_MIPITX_CSI_CH_SWAP_4;
 }
 
 void _DrvMipiTxCsiIfTransBufConfigToHal(MhalMipiTxCsiInputBufConfig_t *pstMhalCfg, HalMipiTxCsiInputBufConfig_t *pstHalCfg)

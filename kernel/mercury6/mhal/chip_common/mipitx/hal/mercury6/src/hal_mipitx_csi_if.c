@@ -102,11 +102,23 @@ void __HalMipiTxCsiIfSetDphyTimingConfig(DrvMipiTxCsiCtxConfig_t *pMipiTxCsiCtx,
     HalMipiTxCsiHwSetDphyTiming(pstDphyTimingCfg);
 }
 
+static unsigned char _HalMipiTxCsiIfIsDataTypeSupported(HalMipiTxCsiDataType_e enType)
+{
+    return enType == E_HAL_MIPITX_CSI_DATA_TYPE_YUV422 || enType == E_HAL_MIPITX_CSI_DATA_TYPE_RAW8
+           || enType == E_HAL_MIPITX_CSI_DATA_TYPE_RAW10 || enType == E_HAL_MIPITX_CSI_DATA_TYPE_RAW12
+           || enType == E_HAL_MIPITX_CSI_DATA_TYPE_RAW14;
+}
+
 HalMipiTxCsiQueryRet_e _HalMipiTxCsiIfGetInfoParamConfig(void *pCtx, void *pCfg)
 {
     HalMipiTxCsiQueryRet_e     enRet            = E_HAL_MIPITX_CSI_QUERY_RET_OK;
     DrvMipiTxCsiCtxConfig_t *  pMipiTxCsiCtxCfg = (DrvMipiTxCsiCtxConfig_t *)pCtx;
     HalMipiTxCsiParamConfig_t *pParamCfg        = (HalMipiTxCsiParamConfig_t *)pCfg;
+
+    if (!_HalMipiTxCsiIfIsDataTypeSupported(pParamCfg->enOutDataType))
+    {
+        return E_HAL_MIPITX_CSI_QUERY_RET_NOTSUPPORT;
+    }
 
     memcpy(&pMipiTxCsiCtxCfg->pstHalCtx->stParamCfg, pParamCfg, sizeof(HalMipiTxCsiParamConfig_t));
 
@@ -155,6 +167,11 @@ HalMipiTxCsiQueryRet_e _HalMipiTxCsiIfGetInfoProcessConfig(void *pCtx, void *pCf
     HalMipiTxCsiQueryRet_e        enRet            = E_HAL_MIPITX_CSI_QUERY_RET_OK;
     DrvMipiTxCsiCtxConfig_t *     pMipiTxCsiCtxCfg = (DrvMipiTxCsiCtxConfig_t *)pCtx;
     HalMipiTxCsiInputBufConfig_t *pBufCfg          = (HalMipiTxCsiInputBufConfig_t *)pCfg;
+
+    if (!_HalMipiTxCsiIfIsDataTypeSupported(pBufCfg->enOutDataType))
+    {
+        return E_HAL_MIPITX_CSI_QUERY_RET_NOTSUPPORT;
+    }
 
     memcpy(&pMipiTxCsiCtxCfg->pstHalCtx->stBufCfg, pBufCfg, sizeof(HalMipiTxCsiInputBufConfig_t));
 
