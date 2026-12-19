@@ -213,7 +213,7 @@ module_param(g_buseReset, bool, 0644);
 MODULE_PARM_DESC(g_buseReset, "0 use, 1 no use");
 
 static int g_u32DevDebugLevel[MI_VIF_MAX_DEV_NUM];
-static int g_u32DevNeedUsePipeId[MI_VIF_MAX_DEV_NUM] = {MI_VIF_PIPE_ID_AUTO};
+static int g_u32DevNeedUsePipeId[MI_VIF_MAX_DEV_NUM] = {[0 ... MI_VIF_MAX_DEV_NUM - 1] = MI_VIF_PIPE_ID_AUTO};
 static MI_U32 g_u32ParamNum = MI_VIF_MAX_DEV_NUM;
 module_param_array(g_u32DevDebugLevel, int, &g_u32ParamNum, 0644);
 MODULE_PARM_DESC(g_u32DevDebugLevel, "set vif dev debug level");
@@ -1304,11 +1304,11 @@ static mi_sys_TaskStatus_e _MI_VIF_IMPL_EnqueueOutputTaskDev(struct MHAL_CMDQ_Cm
                     if (eVifWorkMode != E_MHAL_VIF_WORK_MODE_REALTIME
                         && pstSubGroupRes->stGroupAttr.eHDRType != E_MI_VIF_HDR_TYPE_OFF)
                     {
-                        u16Buffheight = pstBufInfo->stFrameData.u16Height - pstSubDevPortRes->u32OutputExtHeight * 2;
+                        u16Buffheight = pstBufInfo->stFrameDataMultiPlane.stSubPlanes[u8BufferId].u16Height - pstSubDevPortRes->u32OutputExtHeight * 2;
                     }
                     else
                     {
-                        u16Buffheight = pstBufInfo->stFrameData.u16Height - pstSubDevPortRes->u32OutputExtHeight;
+                        u16Buffheight = pstBufInfo->stFrameDataMultiPlane.stSubPlanes[u8BufferId].u16Height - pstSubDevPortRes->u32OutputExtHeight;
                     }
                     u16BuffStride[0] = pstBufInfo->stFrameDataMultiPlane.stSubPlanes[u8BufferId].u16Stride[0];
                     u16BuffStride[1] = pstBufInfo->stFrameDataMultiPlane.stSubPlanes[u8BufferId].u16Stride[1];
@@ -2802,8 +2802,6 @@ static inline void _MI_VIF_IMPL_MiSysUnMap(void *pVirtAddr)
 
 MI_S32 MI_VIF_IMPL_Insmod(void)
 {
-    memset(g_u32DevNeedUsePipeId, 0xff, sizeof(g_u32DevNeedUsePipeId));
-
     return MI_SUCCESS;
 }
 
@@ -3096,10 +3094,10 @@ MI_S32 MI_VIF_IMPL_CreateDevGroup(MI_VIF_GROUP GroupId, MI_VIF_GroupAttr_t *pstG
             DBG_KMSG(3434, "group%d, MHal_VIF_GroupEnable \n", u32SubDevId);
             MHal_VIF_GroupEnable(u32SubDevId);
 
-            if (g_u32DevNeedUsePipeId[GroupId * MI_VIF_MAX_GROUP_DEV_NUM] >= MI_VIF_MAX_PIPE_NUM)
+            if (g_u32DevNeedUsePipeId[u32SubDevId * MI_VIF_MAX_GROUP_DEV_NUM] >= MI_VIF_MAX_PIPE_NUM)
                 pstSubDevRes->u8NeedUsePipeId = MI_VIF_PIPE_ID_AUTO;
             else
-                pstSubDevRes->u8NeedUsePipeId = g_u32DevNeedUsePipeId[GroupId * MI_VIF_MAX_GROUP_DEV_NUM];
+                pstSubDevRes->u8NeedUsePipeId = g_u32DevNeedUsePipeId[u32SubDevId * MI_VIF_MAX_GROUP_DEV_NUM];
 
             pstSubDevRes->u32PipeId = MI_VIF_PIPE_ID_AUTO;
 
@@ -3327,6 +3325,7 @@ MI_S32 MI_VIF_IMPL_SetDevAttr(MI_VIF_DEV DevId, MI_VIF_DevAttr_t *pstDevAttr)
                 memcpy(&pstSubDevRes->stDevAttr, pstDevAttr, sizeof(MI_VIF_DevAttr_t));
                 pstSubDevRes->stDevAttr.stInputRect.u16X = ALIGN_DOWN(pstDevAttr->stInputRect.u16X, 2);
                 pstSubDevRes->stDevAttr.stInputRect.u16Y = ALIGN_DOWN(pstDevAttr->stInputRect.u16Y, 2);
+                pstSubDevRes->stDevAttr.stInputRect.u16Width = ALIGN_DOWN(pstDevAttr->stInputRect.u16Width, 2);
                 pstSubDevRes->stDevAttr.stInputRect.u16Height = ALIGN_DOWN(pstDevAttr->stInputRect.u16Height, 2);
 
                 memset(&stMhalDevCfg, 0x0, sizeof(MHal_VIF_DevCfg_t));
@@ -3356,7 +3355,7 @@ MI_S32 MI_VIF_IMPL_SetDevAttr(MI_VIF_DEV DevId, MI_VIF_DevAttr_t *pstDevAttr)
                 MHal_VIF_DevSetConfig(u32VifDevId, &stMhalDevCfg);
 
                 memcpy(&pstSubDevRes->stMhalDevAttr, &stMhalDevCfg, offsetof(MHal_VIF_DevCfg_t, u32FrameModeLineCount));
-                pstSubDevRes->u8DevId = DevId;
+                pstSubDevRes->u8DevId = u32VifDevId;
             }
         }
     }
@@ -3450,6 +3449,7 @@ MI_S32 MI_VIF_IMPL_EnableDev(MI_VIF_DEV DevId)
                 goto EXIT;
             }
 
+            eCallBackEvenType = E_VIF_EVENT_FRAME_START;
             DBG_ENTER(3791, "MHal_VIF_RegisterEventCallback:DevId %d, eCallBackEvenType %d\n", u32VifDevId, eCallBackEvenType);
             MHal_VIF_RegisterEventCallback(u32VifDevId, eCallBackEvenType, _MI_VIF_IMPL_FrameStartCallback, 0, pstSubDevRes);
 
