@@ -16,9 +16,7 @@ int MloadSetMemAllocator(MloadMemAllocator_t *ptMemAllocator)
         return -1;
     }
 
-    if (gtMloadMemAllocator.alloc != NULL || gtMloadMemAllocator.free != NULL || gtMloadMemAllocator.map != NULL
-        || gtMloadMemAllocator.unmap != NULL || gtMloadMemAllocator.flush_cache != NULL
-        || giMloadMemAllocatedCounter != 0)
+    if (giMloadMemAllocatedCounter != 0)
     {
         return -1;
     }
