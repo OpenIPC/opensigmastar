@@ -1102,3 +1102,13 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 2 | fixed | `userspace/mercury6/libmi_vpe/vpe_api.c` | `MI_VPE_GetChannelRegionLuma` copies `u32RegionNum` rects into `astWinRect[6]` and later `u32RegionNum` words out of `au32LumaData[6]` (line 180) without bounding `u32RegionNum` | crash | error path |
 | 2 | fixed | `userspace/mercury6/libmi_vpe/vpe_api.c` | `MI_VPE_LDCSetViewConfig` ignores the result of `MI_VPE_Alloc_IspDataBuf` (which stores the zeroed, NULL address even on ioctl failure, line 381) and memcpy's the config into NULL | crash | error path |
 | 4 | open | `userspace/mercury6/libmi_vpe/vpe_api.c` | `MI_VPE_GetPortCurZoomAttr` copies the zeroed local struct to the caller even when the GET_CUR_ZOOMATTR ioctl failed | wrong data | error path |
+
+## Found while fixing
+
+| Sev | Status | Location | Problem | Effect | Reached by |
+|---|---|---|---|---|---|
+| 2 | fixed | `userspace/mercury6/libmi_iqserver/iqserver_cmd_handle.c` | `MI_IQSERVER_SetApi` copies the command's parameter block into the 0xC800-byte ISP buffer unbounded, while the command buffer grows to whatever size the client sends | crash | IQ tool connection |
+| 2 | fixed | `mi_shadow/mi_shadow_impl.c` | `MI_SHADOW_IMPL_WaitCallBack` returns on timeout without setting the event; libmi_shadow zeroes it before each wait, so every timeout runs the bind-input-port callback with zeroed ports | wrong data | normal use |
+| 3 | fixed | `mhal/vif/drv/src/drv_vif.c` | `DrvVif_QueryFrames`, `DrvVif_DequeueFrameBuffer` use an uninitialised pipe when the channel has none | crash | error path |
+| 3 | fixed | `mhal/isp/drv/src/linux/drv_isp_module.c` | the `isp_isr` sysfs command requests the ISP IRQ on every use and it is never freed | leak | debug sysfs |
+| 2 | fixed in a separate PR | `kernel/hdmitx/hal/infinity2m/hdmitx/halHDMITx.c` (infinity2m) | the HDMI vendor-specific InfoFrame bug fixed here in mhal hdmitx is also in the infinity2m copy of the HAL: format not shifted into PB4 bits 7:5, 3D/VIC byte in PB6, checksum overwriting it instead of PB0 | wrong data | HDMI 3D/4K output |
