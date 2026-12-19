@@ -56,12 +56,49 @@ for later, separate fixes. The most visible: after `rmmod mi_sys` its
 `mi_log` thread keeps running and oopses, because module exit never calls
 `MI_SYS_IMPL_Exit`, which stops it.
 
+## User-space libraries
+
+`userspace/mercury6/<library>/` rebuilds every library of SigmaStar's
+Mercury6 release that applications link (`project/release/chip/m6/xvr/
+common/glibc/9.1.0/mi_libs/dynamic`, the same 2021-11-16 build as the
+modules): the 27 `libmi_*.so`, `libcus3a.so`, `libispalgo.so` and
+`libsigma3a.so`. They were built with full DWARF as well and are rebuilt
+the same way: one `.c` per original file, private headers from the DWARF
+with a layout check, SigmaStar's compiler options as the DWARF records them
+(per library in `userspace/mercury6.mk`), and the version strings
+SigmaStar's build embedded. Most `libmi_*` libraries pack the API's
+arguments into an ioctl to `/dev/mi_<module>`; isp, venc, ai, ao, ipu,
+hdmi, iqserver, sed, vdf, cus3a and ispalgo do real work in user space.
+Each library keeps its own copy of the ioctl wrapper header, because
+SigmaStar's libraries were built against different versions of it.
+
+`libsigma3a.so` in this release is an Infinity6E build (its DWARF has the
+i6e SDK paths, its structures differ from Mercury6's and it calls the AF
+window functions with the older argument list); it is rebuilt as shipped.
+`libmi_vpe.so` and `libmi_divp.so` were built without optimisation, and
+so are ours.
+
+`libcam_os_wrapper.so` and `libcam_fs_wrapper.so` have no debug
+information for their own code; they are SigmaStar's source: CamOs
+v1.0.37, the revision the release's library identifies itself as
+(SigmaStar's v1.0.40 with the `CamOsTcond*` API back and the three later
+functions removed), and the CamFs wrapper unchanged.
+
+They behave as SigmaStar's libraries, bugs included; the bugs found are
+kept for later, separate fixes.
+
 ## Build
 
 ```sh
 make -C kernel KDIR=<Mercury6 4.9.227 kernel> CHIPARCH=mercury6 \
      ARCH=arm CROSS_COMPILE=arm-openipc-linux-gnueabihf-
 ```
+
+```sh
+make -C userspace CHIPARCH=mercury6 CROSS_COMPILE=arm-openipc-linux-gnueabihf-
+```
+
+The libraries land in `userspace/out/`.
 
 ## How it was checked
 
@@ -79,8 +116,19 @@ make -C kernel KDIR=<Mercury6 4.9.227 kernel> CHIPARCH=mercury6 \
   `/proc/mi_modules` is read and all modules are unloaded. With all eleven
   modules from source, the frames, the whole kernel log (addresses and
   numbers masked) and the unload are the same as with SigmaStar's modules.
+  The same holds with every SigmaStar user-space library replaced by
+  ours as well (the application links sys, sensor, vif, isp, scl, venc,
+  common, cus3a, ispalgo and the CamOs wrappers).
+- Each library against SigmaStar's: the same exported symbols, no
+  undefined symbol SigmaStar's did not have (except `stat`, which newer
+  glibc links where SigmaStar's had `__xstat`), the same `NEEDED` list, the same
+  ioctl request at every call site, the same initialised data, and the same
+  calls per function, every remaining difference traced to gcc 9.1 against
+  gcc 13. `libispalgo` was also run function by function in an emulator
+  next to SigmaStar's on the same inputs, with the same results.
   The run does not exercise encoding (the 2021 encoder driver rejects the
   newer encoder firmware the test image has), regions, LDC, audio,
-  display or decoding; for those the static comparisons are the evidence.
+  display, decoding or the libraries the application does not link; for
+  those the static comparisons are the evidence.
 
 Not run on hardware.

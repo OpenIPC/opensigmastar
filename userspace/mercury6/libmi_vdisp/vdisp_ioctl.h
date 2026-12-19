@@ -1,0 +1,91 @@
+#ifndef _VDISP_IOCTL_H_
+#define _VDISP_IOCTL_H_
+
+#include "mi_common_datatype.h"
+#include "mi_sys_datatype.h"
+#include "mi_vdisp_datatype.h"
+
+enum
+{
+    E_MI_VDISP_CMD_INIT,
+    E_MI_VDISP_CMD_EXIT,
+    E_MI_VDISP_CMD_OPEN_DEVICE,
+    E_MI_VDISP_CMD_CLOSE_DEVICE,
+    E_MI_VDISP_CMD_SET_OUTPUT_PORT_ATTR,
+    E_MI_VDISP_CMD_GET_OUTPUT_PORT_ATTR,
+    E_MI_VDISP_CMD_SET_INPUT_CHN_ATTR,
+    E_MI_VDISP_CMD_GET_INPUT_CHN_ATTR,
+    E_MI_VDISP_CMD_ENABLE_INPUT_CHN,
+    E_MI_VDISP_CMD_DISABLE_INPUT_CHN,
+    E_MI_VDISP_CMD_START_DEV,
+    E_MI_VDISP_CMD_STOP_DEV,
+    E_MI_VDISP_CMD_MAX,
+};
+
+struct MI_VDISP_SetOutputPortAttr_s
+{
+    MI_VDISP_DEV DevId;
+    MI_VDISP_PORT PortId;
+    MI_VDISP_OutputPortAttr_t stOutputPortAttr;
+};
+
+typedef struct MI_VDISP_SetOutputPortAttr_s MI_VDISP_SetOutputPortAttr_t;
+
+struct MI_VDISP_GetOutputPortAttr_s
+{
+    MI_VDISP_DEV DevId;
+    MI_VDISP_PORT PortId;
+    MI_VDISP_OutputPortAttr_t stOutputPortAttr;
+};
+
+typedef struct MI_VDISP_GetOutputPortAttr_s MI_VDISP_GetOutputPortAttr_t;
+
+struct MI_VDISP_SetInputChnAttr_s
+{
+    MI_VDISP_DEV DevId;
+    MI_VDISP_CHN ChnId;
+    MI_VDISP_InputChnAttr_t stInputChnAttr;
+};
+
+typedef struct MI_VDISP_SetInputChnAttr_s MI_VDISP_SetInputChnAttr_t;
+
+struct MI_VDISP_GetInputChnAttr_s
+{
+    MI_VDISP_DEV DevId;
+    MI_VDISP_CHN ChnId;
+    MI_VDISP_InputChnAttr_t stInputChnAttr;
+};
+
+typedef struct MI_VDISP_GetInputChnAttr_s MI_VDISP_GetInputChnAttr_t;
+
+struct MI_VDISP_EnableInputChn_s
+{
+    MI_VDISP_DEV DevId;
+    MI_VDISP_CHN ChnId;
+};
+
+typedef struct MI_VDISP_EnableInputChn_s MI_VDISP_EnableInputChn_t;
+
+struct MI_VDISP_DisableInputChn_s
+{
+    MI_VDISP_DEV DevId;
+    MI_VDISP_CHN ChnId;
+};
+
+typedef struct MI_VDISP_DisableInputChn_s MI_VDISP_DisableInputChn_t;
+
+#define MI_VDISP_IOCTL_MAGIC 'i'
+#define MI_VDISP_INIT _IO(MI_VDISP_IOCTL_MAGIC, E_MI_VDISP_CMD_INIT)
+#define MI_VDISP_EXIT _IO(MI_VDISP_IOCTL_MAGIC, E_MI_VDISP_CMD_EXIT)
+#define MI_VDISP_OPEN_DEVICE _IOW(MI_VDISP_IOCTL_MAGIC, E_MI_VDISP_CMD_OPEN_DEVICE, MI_VDISP_DEV)
+#define MI_VDISP_CLOSE_DEVICE _IOW(MI_VDISP_IOCTL_MAGIC, E_MI_VDISP_CMD_CLOSE_DEVICE, MI_VDISP_DEV)
+#define MI_VDISP_SET_OUTPUT_PORT_ATTR _IOW(MI_VDISP_IOCTL_MAGIC, E_MI_VDISP_CMD_SET_OUTPUT_PORT_ATTR, MI_VDISP_SetOutputPortAttr_t)
+#define MI_VDISP_GET_OUTPUT_PORT_ATTR _IOWR(MI_VDISP_IOCTL_MAGIC, E_MI_VDISP_CMD_GET_OUTPUT_PORT_ATTR, MI_VDISP_GetOutputPortAttr_t)
+#define MI_VDISP_SET_INPUT_CHN_ATTR _IOW(MI_VDISP_IOCTL_MAGIC, E_MI_VDISP_CMD_SET_INPUT_CHN_ATTR, MI_VDISP_SetInputChnAttr_t)
+#define MI_VDISP_GET_INPUT_CHN_ATTR _IOWR(MI_VDISP_IOCTL_MAGIC, E_MI_VDISP_CMD_GET_INPUT_CHN_ATTR, MI_VDISP_GetInputChnAttr_t)
+#define MI_VDISP_ENABLE_INPUT_CHN _IOW(MI_VDISP_IOCTL_MAGIC, E_MI_VDISP_CMD_ENABLE_INPUT_CHN, MI_VDISP_EnableInputChn_t)
+#define MI_VDISP_DISABLE_INPUT_CHN _IOW(MI_VDISP_IOCTL_MAGIC, E_MI_VDISP_CMD_DISABLE_INPUT_CHN, MI_VDISP_DisableInputChn_t)
+#define MI_VDISP_START_DEV _IOW(MI_VDISP_IOCTL_MAGIC, E_MI_VDISP_CMD_START_DEV, MI_VDISP_DEV)
+#define MI_VDISP_STOP_DEV _IOW(MI_VDISP_IOCTL_MAGIC, E_MI_VDISP_CMD_STOP_DEV, MI_VDISP_DEV)
+
+#endif

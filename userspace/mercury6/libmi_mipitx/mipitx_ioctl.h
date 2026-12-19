@@ -1,0 +1,44 @@
+#ifndef _MIPITX_IOCTL_H_
+#define _MIPITX_IOCTL_H_
+
+#include "mi_common_datatype.h"
+#include "mi_mipitx_datatype.h"
+
+enum
+{
+    E_MI_MIPITX_CMD_CREATE_CHANNEL,
+    E_MI_MIPITX_CMD_DESTROY_CHANNEL,
+    E_MI_MIPITX_CMD_GET_CHANNEL_ATTR,
+    E_MI_MIPITX_CMD_START_CHANNEL,
+    E_MI_MIPITX_CMD_STOP_CHANNEL,
+    E_MI_MIPITX_CMD_GET_TIMING_CONFIG,
+    E_MI_MIPITX_CMD_SET_TIMING_CONFIG,
+    E_MI_MIPTTX_CMD_MAX,
+};
+
+struct MI_Mipitx_ChannelAttr_s
+{
+    MI_U32 u32Chnid;
+    MI_MipiTx_ChannelAttr_t stChnAttr;
+};
+
+typedef struct MI_Mipitx_ChannelAttr_s MI_Mipitx_ChannelAttr_t;
+
+struct MI_Mipitx_TimingConfig_s
+{
+    MI_U32 u32Chnid;
+    MI_MipiTx_TimingConfig_t stMipitxTiming;
+};
+
+typedef struct MI_Mipitx_TimingConfig_s MI_Mipitx_TimingConfig_t;
+
+#define MI_MIPITX_IOCTL_MAGIC 'i'
+#define MI_MIPITX_CREATE_CHANNEL _IOW(MI_MIPITX_IOCTL_MAGIC, E_MI_MIPITX_CMD_CREATE_CHANNEL, MI_Mipitx_ChannelAttr_t)
+#define MI_MIPITX_DESTROY_CHANNEL _IOW(MI_MIPITX_IOCTL_MAGIC, E_MI_MIPITX_CMD_DESTROY_CHANNEL, MI_U32)
+#define MI_MIPITX_GET_CHANNEL_ATTR _IOWR(MI_MIPITX_IOCTL_MAGIC, E_MI_MIPITX_CMD_GET_CHANNEL_ATTR, MI_Mipitx_ChannelAttr_t)
+#define MI_MIPITX_START_CHANNEL _IOW(MI_MIPITX_IOCTL_MAGIC, E_MI_MIPITX_CMD_START_CHANNEL, MI_U32)
+#define MI_MIPITX_STOP_CHANNEL _IOW(MI_MIPITX_IOCTL_MAGIC, E_MI_MIPITX_CMD_STOP_CHANNEL, MI_U32)
+#define MI_MIPITX_GET_TIMING_CONFIG _IOWR(MI_MIPITX_IOCTL_MAGIC, E_MI_MIPITX_CMD_GET_TIMING_CONFIG, MI_Mipitx_TimingConfig_t)
+#define MI_MIPITX_SET_TIMING_CONFIG _IOW(MI_MIPITX_IOCTL_MAGIC, E_MI_MIPITX_CMD_SET_TIMING_CONFIG, MI_Mipitx_TimingConfig_t)
+
+#endif

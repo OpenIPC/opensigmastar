@@ -162,6 +162,13 @@ relocations are unchanged.
 
 | `mhal.ko`, `mi_common.ko`, `mi_sys.ko`, `mi_sensor.ko`, `mi_vif.ko`, `mi_isp.ko`, `mi_scl.ko`, `mi_rgn.ko`, `mi_ldc.ko`, `mi_shadow.ko`, `mi_venc.ko` | mercury6 | SigmaStar's whole Mercury6 camera media stack: the MHAL hardware layer (all 251 files: ISP and its 3A, VIF/CSI/sensor interface, scaler, encoders, display, audio, ...) and the MI modules; drop-ins for the SDK's modules (`mi_ldc` links the SDK's two prebuilt algorithm archives, as SigmaStar's build does) | rebuilt in this repository from SigmaStar's 2021-11-16 Mercury6 modules, whose full debug information names every original file, function, type and line (`kernel/mercury6`); see [docs/mercury6.md](docs/mercury6.md) |
 
+### Libraries from source
+
+| Libraries | CHIPARCH | What they are | Source |
+|-----------|----------|---------------|--------|
+| `libmi_*.so` (ai, ao, common, disp, divp, gfx, gyro, hdmi, ipu, iqserver, isp, jpd, ldc, mipitx, panel, rgn, scl, sed, sensor, shadow, sys, vdec, vdf, vdisp, venc, vif, vpe), `libcus3a.so`, `libispalgo.so`, `libsigma3a.so` | mercury6 | the SDK's user-space MI libraries, which applications link: drop-ins with the same exports and ioctls | rebuilt in this repository from SigmaStar's 2021-11-16 Mercury6 libraries, which carry full debug information (`userspace/mercury6`); see [docs/mercury6.md](docs/mercury6.md) |
+| `libcam_os_wrapper.so`, `libcam_fs_wrapper.so` | mercury6 | SigmaStar's CamOs OS abstraction for user space | SigmaStar's own source, at the revision the SDK's libraries were built from (`userspace/mercury6`) |
+
 MI_DISP itself (`mi_disp.ko`) is still the SDK's; the display HAL under it
 is now from source. Start the display first, then write the same timing to
 `open_hdmi/output`.
@@ -183,6 +190,12 @@ make -C kernel KDIR=<kernel> CHIPARCH=infinity2m \
 iford and ifliegen build the same way against their SDK kernels, and
 mercury6 against a Mercury6 4.9.227 kernel; the docs pages give the kernel
 configs and toolchains.
+
+mercury6's user-space libraries build with the toolchain alone:
+
+```sh
+make -C userspace CHIPARCH=mercury6 CROSS_COMPILE=arm-openipc-linux-gnueabihf-
+```
 
 OpenIPC firmware builds it as the `sigmastar-opensdk` package.
 
@@ -242,7 +255,8 @@ mercury6: all eleven kernel modules build from source against a Mercury6
 4.9.227 kernel. In qemu-bench's `ssc359g` machine they run a sensor → VIF →
 ISP → scaler pipeline with `poll()` and give the same frames, the same
 kernel log and `/proc/mi_modules` output, and the same load and unload as
-SigmaStar's own modules ([docs/mercury6.md](docs/mercury6.md)). Not run on
+SigmaStar's own modules ([docs/mercury6.md](docs/mercury6.md)), also with
+all of SigmaStar's user-space libraries replaced by ours. Not run on
 hardware.
 
 ## License
@@ -250,4 +264,5 @@ hardware.
 The repository is GPL-3.0 (`LICENSE`). `kernel/hdmi` and `kernel/kcompat`
 are GPL-2.0, as kernel modules. The vendor sources under `kernel/hdmitx`,
 `kernel/disp`, `kernel/panel`, `kernel/rgn` and `kernel/common` and the headers
-under `include/` keep SigmaStar's own notices.
+under `include/` and `userspace/mercury6/libcam_{os,fs}_wrapper` keep
+SigmaStar's own notices.
