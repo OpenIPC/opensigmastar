@@ -27,7 +27,6 @@ M6_CFLAGS_libmi_vdf := -I$(M6)/libcam_os_wrapper $(call m6_ver,mi_vdf,2021111618
 M6_CFLAGS_libmi_venc := -Wl,--gc-sections -DEXTRA_MODULE_NAME=venc $(call m6_ver,mi_venc,20211116181612)
 M6_CFLAGS_libmi_vif := $(call m6_ver,mi_vif,20211116181538)
 M6_CFLAGS_libmi_vpe := -O0
-M6_CFLAGS_libsigma3a := -march=armv7-a+fp -mfpu=vfpv3-d16 -O2 -fno-function-sections -fno-data-sections
 
 M6_CAMOS_CFLAGS := -O2 -funwind-tables -fstack-protector -DCAM_OS_LINUX_USER
 M6_CAMOS_LIBS := -Wl,--no-as-needed -l:libdl.so.2 -l:libpthread.so.0

@@ -61,20 +61,23 @@ for later, separate fixes. The most visible: after `rmmod mi_sys` its
 `userspace/mercury6/<library>/` rebuilds every library of SigmaStar's
 Mercury6 release that applications link (`project/release/chip/m6/xvr/
 common/glibc/9.1.0/mi_libs/dynamic`, the same 2021-11-16 build as the
-modules): the 27 `libmi_*.so`, `libcus3a.so`, `libispalgo.so` and
-`libsigma3a.so`. They were built with full DWARF as well and are rebuilt
-the same way: one `.c` per original file, private headers from the DWARF
-with a layout check, SigmaStar's compiler options as the DWARF records them
-(per library in `userspace/mercury6.mk`), and the version strings
-SigmaStar's build embedded. Most `libmi_*` libraries pack the API's
+modules): the 27 `libmi_*.so`, `libcus3a.so` and `libispalgo.so`. They
+were built with full DWARF as well and are rebuilt the same way: one `.c`
+per original file, private headers from the DWARF with a layout check,
+SigmaStar's compiler options as the DWARF records them (per library in
+`userspace/mercury6.mk`), and the version strings SigmaStar's build
+embedded. Most `libmi_*` libraries pack the API's
 arguments into an ioctl to `/dev/mi_<module>`; isp, venc, ai, ao, ipu,
 hdmi, iqserver, sed, vdf, cus3a and ispalgo do real work in user space.
 Each library keeps its own copy of the ioctl wrapper header, because
 SigmaStar's libraries were built against different versions of it.
 
-`libsigma3a.so` in this release is an Infinity6E build (its DWARF has the
-i6e SDK paths, its structures differ from Mercury6's and it calls the AF
-window functions with the older argument list); it is rebuilt as shipped.
+The release also ships `libsigma3a.so`, which is not a Mercury6 library:
+its DWARF has SigmaStar's `master_i6e` SDK paths, its structures differ from
+Mercury6's and it calls the AF window functions with the older argument
+list. Nothing in the release links or loads it. It is rebuilt as shipped
+under `userspace/infinity6e` (`CHIPARCH=infinity6e`).
+
 `libmi_vpe.so` and `libmi_divp.so` were built without optimisation, and
 so are ours.
 

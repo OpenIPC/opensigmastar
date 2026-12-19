@@ -166,8 +166,9 @@ relocations are unchanged.
 
 | Libraries | CHIPARCH | What they are | Source |
 |-----------|----------|---------------|--------|
-| `libmi_*.so` (ai, ao, common, disp, divp, gfx, gyro, hdmi, ipu, iqserver, isp, jpd, ldc, mipitx, panel, rgn, scl, sed, sensor, shadow, sys, vdec, vdf, vdisp, venc, vif, vpe), `libcus3a.so`, `libispalgo.so`, `libsigma3a.so` | mercury6 | the SDK's user-space MI libraries, which applications link: drop-ins with the same exports and ioctls | rebuilt in this repository from SigmaStar's 2021-11-16 Mercury6 libraries, which carry full debug information (`userspace/mercury6`); see [docs/mercury6.md](docs/mercury6.md) |
+| `libmi_*.so` (ai, ao, common, disp, divp, gfx, gyro, hdmi, ipu, iqserver, isp, jpd, ldc, mipitx, panel, rgn, scl, sed, sensor, shadow, sys, vdec, vdf, vdisp, venc, vif, vpe), `libcus3a.so`, `libispalgo.so` | mercury6 | the SDK's user-space MI libraries, which applications link: drop-ins with the same exports and ioctls | rebuilt in this repository from SigmaStar's 2021-11-16 Mercury6 libraries, which carry full debug information (`userspace/mercury6`); see [docs/mercury6.md](docs/mercury6.md) |
 | `libcam_os_wrapper.so`, `libcam_fs_wrapper.so` | mercury6 | SigmaStar's CamOs OS abstraction for user space | SigmaStar's own source, at the revision the SDK's libraries were built from (`userspace/mercury6`) |
+| `libsigma3a.so` | infinity6e | SigmaStar's 3A algorithm library | rebuilt in this repository from the Infinity6E build that SigmaStar's 2021-11-16 Mercury6 release also ships, with full debug information (`userspace/infinity6e`); not checked against an Infinity6E SDK |
 
 MI_DISP itself (`mi_disp.ko`) is still the SDK's; the display HAL under it
 is now from source. Start the display first, then write the same timing to
