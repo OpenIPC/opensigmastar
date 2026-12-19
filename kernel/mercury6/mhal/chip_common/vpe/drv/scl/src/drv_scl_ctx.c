@@ -96,7 +96,8 @@ unsigned char DrvSclCtxInit(void)
     for (i = 0; i < E_HAL_SCL_CTX_CMDBUF_NUM; i++)
     {
         gstGeneralCtx.stCtx.pvSramTbl[i] = DrvSclOsMemalloc(DRV_SCL_CTX_SRAM_SIZE, GFP_KERNEL);
-        DrvSclOsMemset(gstGeneralCtx.stCtx.pvSramTbl[i], 0, DRV_SCL_CTX_SRAM_SIZE);
+        if (gstGeneralCtx.stCtx.pvSramTbl[i])
+            DrvSclOsMemset(gstGeneralCtx.stCtx.pvSramTbl[i], 0, DRV_SCL_CTX_SRAM_SIZE);
         gstGeneralCtx.stCtx.u32SramTblCnt[i] = 0;
     }
 
@@ -104,6 +105,19 @@ unsigned char DrvSclCtxInit(void)
         || gstGeneralCtx.stCtx.pvSclHalHwCtx == NULL)
     {
         DRV_SCL_CTX_ERR(101, "Allocate General Ctx Fail\n");
+        if (gstGeneralCtx.stCtx.pvInquireTbl)
+            DrvSclOsMemFree(gstGeneralCtx.stCtx.pvInquireTbl);
+        if (gstGeneralCtx.stCtx.pvSclMhalCtx)
+            DrvSclOsMemFree(gstGeneralCtx.stCtx.pvSclMhalCtx);
+        if (gstGeneralCtx.stCtx.pvSclHalHwCtx)
+            DrvSclOsMemFree(gstGeneralCtx.stCtx.pvSclHalHwCtx);
+        for (i = 0; i < E_HAL_SCL_CTX_CMDBUF_NUM; i++)
+        {
+            if (gstGeneralCtx.stCtx.pvSramTbl[i])
+                DrvSclOsMemFree(gstGeneralCtx.stCtx.pvSramTbl[i]);
+        }
+        DrvSclOsMemset(&gstGeneralCtx, 0, sizeof(DrvSclCtxConfig_t));
+        m_bCtxInit = FALSE;
         return FALSE;
     }
 

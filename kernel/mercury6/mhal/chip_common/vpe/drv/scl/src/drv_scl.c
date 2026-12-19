@@ -75,7 +75,7 @@ static inline unsigned char _DrvSclIfSetDmaHandler(MhalSclHandleConfig_t *pstMha
 static inline void _DrvSclIfSetBufHandShakeHandler(MhalSclHandleConfig_t *pstMhalCtx, const MHalVideoBufferInfo_t *pstVidBuffer, HalVpeDmaPort_e enHalPortId);
 static inline void _DrvSclIfSetBufferHandler(MhalSclHandleConfig_t *pstMhalCtx, MHAL_CMDQ_CmdqInterface_t *pstCmdQInf, const MHalVpeSclOutputBufferConfig_t *pstBuffer);
 static inline void _DrvSclIfSetMhalCtxInitVal(MhalSclHandleConfig_t *pstMhalCtx, MHalVpeSclWinSize_t *pstMaxWin);
-static inline void _DrvSclIfFillMhalCtxSclInstance(MhalSclHandleConfig_t *pstMhalCtx, MHalVpeSclAttach_t *pstCreateCfg);
+static inline unsigned char _DrvSclIfFillMhalCtxSclInstance(MhalSclHandleConfig_t *pstMhalCtx, MHalVpeSclAttach_t *pstCreateCfg);
 static void _DrvSclIfKeepAllocFunction(const MHalAllocPhyMem_t *pstAlloc);
 static unsigned char _DrvSclIfExecQueryFunc(DrvSclCtxConfig_t *pstDrvCtx, HalQueryFuncConfig_t *pstQ);
 static unsigned char _DrvSclIfExecSetSizeFunc(DrvSclCtxConfig_t *pstDrvCtx, MHalVpeDmaPort_e enMhalPortId);
@@ -557,14 +557,14 @@ static inline unsigned char _DrvSclIfSetSizeHandler(MhalSclHandleConfig_t *pstMh
     if (pstMhalCtx->stCtx.stFilterCfg[enHalPortId].enType
         != ((pstSizeCfg->stCfg.enType == E_MHAL_VPE_SCL_FILTER_BILINEAR)  ? E_HAL_SCL_FILTER_BILINEAR
             : (pstSizeCfg->stCfg.enType == E_MHAL_VPE_SCL_FILTER_BICUBIC) ? E_HAL_SCL_FILTER_BICUBIC
-            : (pstSizeCfg->stCfg.enType == E_MHAL_VPE_SCL_FILTER_SELFDEFINED && pstMhalCtx->stCtx.stFilterCfg[enHalPortId].pvCfg)
+            : (pstSizeCfg->stCfg.enType == E_MHAL_VPE_SCL_FILTER_SELFDEFINED && pstSizeCfg->stCfg.pvCfg)
                 ? E_HAL_SCL_FILTER_SELFDEFINED
                 : E_HAL_SCL_FILTER_AUTO))
     {
         pstMhalCtx->stCtx.stFilterCfg[enHalPortId].enType =
             (pstSizeCfg->stCfg.enType == E_MHAL_VPE_SCL_FILTER_BILINEAR)  ? E_HAL_SCL_FILTER_BILINEAR
             : (pstSizeCfg->stCfg.enType == E_MHAL_VPE_SCL_FILTER_BICUBIC) ? E_HAL_SCL_FILTER_BICUBIC
-            : (pstSizeCfg->stCfg.enType == E_MHAL_VPE_SCL_FILTER_SELFDEFINED && pstMhalCtx->stCtx.stFilterCfg[enHalPortId].pvCfg)
+            : (pstSizeCfg->stCfg.enType == E_MHAL_VPE_SCL_FILTER_SELFDEFINED && pstSizeCfg->stCfg.pvCfg)
                 ? E_HAL_SCL_FILTER_SELFDEFINED
                 : E_HAL_SCL_FILTER_AUTO;
         bChange = TRUE;
@@ -587,8 +587,21 @@ static inline unsigned char _DrvSclIfSetSizeHandler(MhalSclHandleConfig_t *pstMh
 
 static inline void _DrvSclIfSetRotHandler(MhalSclHandleConfig_t *pstMhalCtx, const MHalVpeSclRotationConfig_t *pstRotCfg)
 {
-    pstMhalCtx->stCtx.enRot[_DrvSclIfGetHalPortId(pstMhalCtx->eOutMode)] = (HalVpeSclRotationType_e)pstRotCfg->enRotType;
-    pstMhalCtx->stCtx.enRot[_DrvSclIfGetInputPort(pstMhalCtx)] = (HalVpeSclRotationType_e)pstRotCfg->enRotType;
+    HalVpeDmaPort_e enHalPortId;
+
+    enHalPortId = (pstMhalCtx->eOutMode & E_HAL_SCL_OUTPUT_MODE_PORT0)   ? E_HAL_SCL_OUTPUT_PORT0
+                  : (pstMhalCtx->eOutMode & E_HAL_SCL_OUTPUT_MODE_PORT1) ? E_HAL_SCL_OUTPUT_PORT1
+                  : (pstMhalCtx->eOutMode & E_HAL_SCL_OUTPUT_MODE_PORT2) ? E_HAL_SCL_OUTPUT_PORT2
+                  : (pstMhalCtx->eOutMode & E_HAL_SCL_OUTPUT_MODE_PORT3) ? E_HAL_SCL_OUTPUT_PORT3
+                  : (pstMhalCtx->eOutMode & E_HAL_SCL_OUTPUT_MODE_PORT4) ? E_HAL_SCL_OUTPUT_PORT4
+                  : (pstMhalCtx->eOutMode & E_HAL_SCL_OUTPUT_MODE_PORT5) ? E_HAL_SCL_OUTPUT_PORT5
+                  : (pstMhalCtx->eOutMode & E_HAL_SCL_OUTPUT_MODE_ROT)   ? E_HAL_ROT_OUTPUT_PORT
+                                                                         : E_HAL_DMA_PORT_MAX;
+    if (enHalPortId < E_HAL_DMA_PORT_MAX)
+        pstMhalCtx->stCtx.enRot[enHalPortId] = (HalVpeSclRotationType_e)pstRotCfg->enRotType;
+    enHalPortId = _DrvSclIfGetInputPort(pstMhalCtx);
+    if (enHalPortId < E_HAL_DMA_PORT_MAX)
+        pstMhalCtx->stCtx.enRot[enHalPortId] = (HalVpeSclRotationType_e)pstRotCfg->enRotType;
 }
 
 static inline void _DrvSclIfSetMirroFlipHandler(MhalSclHandleConfig_t *pstMhalCtx, const MHalVpeSclPortMirrorFlipConfig_t *pstMFCfg)
@@ -712,7 +725,7 @@ static inline void _DrvSclIfSetMhalCtxInitVal(MhalSclHandleConfig_t *pstMhalCtx,
     }
 }
 
-static inline void _DrvSclIfFillMhalCtxSclInstance(MhalSclHandleConfig_t *pstMhalCtx, MHalVpeSclAttach_t *pstCreateCfg)
+static inline unsigned char _DrvSclIfFillMhalCtxSclInstance(MhalSclHandleConfig_t *pstMhalCtx, MHalVpeSclAttach_t *pstCreateCfg)
 {
     pstMhalCtx->eInst = (pstCreateCfg->enInputPortMode == E_MHAL_SCL_INPUT_MODE_ROT
                          || pstCreateCfg->enInputPortMode == E_MHAL_SCL_INPUT_MODE_MAP
@@ -746,11 +759,13 @@ static inline void _DrvSclIfFillMhalCtxSclInstance(MhalSclHandleConfig_t *pstMha
         pstMhalCtx->stCtx.enPatType = E_HAL_PATGEN_OFF;
     }
     if (!(((pstMhalCtx->eInMode == E_HAL_SCL_INPUT_MODE_RDMA || pstMhalCtx->eInMode == E_HAL_SCL_INPUT_MODE_ISP
-            || pstMhalCtx->eInMode == E_HAL_SCL_INPUT_MODE_VIF || pstMhalCtx->eInMode == E_HAL_SCL_INPUT_MODE_ROT)
+            || pstMhalCtx->eInMode == E_HAL_SCL_INPUT_MODE_VIF || pstMhalCtx->eInMode == E_HAL_SCL_INPUT_MODE_ROT
+            || pstMhalCtx->eInMode == E_HAL_SCL_INPUT_MODE_MAP)
            && pstMhalCtx->eInDev == E_HAL_SCL_INPUT_DEVICE_0)
           || (pstMhalCtx->eInMode == E_HAL_SCL_INPUT_MODE_DIP && pstMhalCtx->eInDev == E_HAL_SCL_INPUT_DEVICE_1)))
     {
         DRV_SCLIF_ERR(672, "Not Support This Device Inputmode:%d Number:%d \n", pstMhalCtx->eInMode, pstMhalCtx->eInDev);
+        return FALSE;
     }
     pstMhalCtx->eOutMode = 0;
     pstMhalCtx->eOutMode |= (pstCreateCfg->enOutmode & E_MHAL_SCL_OUTPUT_MODE_PORT0) ? E_HAL_SCL_OUTPUT_MODE_PORT0 : 0;
@@ -770,6 +785,7 @@ static inline void _DrvSclIfFillMhalCtxSclInstance(MhalSclHandleConfig_t *pstMha
                                ? (E_HAL_SCL_OUTPUT_MODE_IN | E_HAL_SCL_OUTPUT_MODE_ROT)
                                : pstMhalCtx->eOutMode;
     _DrvSclIfSetMhalCtxInitVal(pstMhalCtx, &pstCreateCfg->stDefaultSize);
+    return TRUE;
 }
 
 static void _DrvSclIfKeepAllocFunction(const MHalAllocPhyMem_t *pstAlloc)
@@ -965,8 +981,11 @@ unsigned char DrvSclIfAttachSclInstance(const MHalVpeSclAttach_t *pstCreateCfg, 
     if (ppvScHandler)
     {
         pstDrvCtx = (DrvSclCtxConfig_t *)ppvScHandler;
-        _DrvSclIfFillMhalCtxSclInstance((MhalSclHandleConfig_t *)pstDrvCtx->stCtx.pvSclMhalCtx, (MHalVpeSclAttach_t *)pstCreateCfg);
-        if (HalSclCreateChannel(&pstDrvCtx->stCtx))
+        if (!_DrvSclIfFillMhalCtxSclInstance((MhalSclHandleConfig_t *)pstDrvCtx->stCtx.pvSclMhalCtx, (MHalVpeSclAttach_t *)pstCreateCfg))
+        {
+            bRet = FALSE;
+        }
+        else if (HalSclCreateChannel(&pstDrvCtx->stCtx))
         {
             DRV_SCLIF_ERR(917, "Attach Inst Fail\n");
             bRet = FALSE;
