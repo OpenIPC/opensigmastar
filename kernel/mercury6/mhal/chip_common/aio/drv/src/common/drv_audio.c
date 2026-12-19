@@ -385,6 +385,27 @@ s32 _AudDmaWrCopyN16(struct PcmRuntimeData *ptRuntimeData, u32 nHwoff, u8 *pBuf,
 
 inline s32 _AudDmaWrCopyN32(struct PcmRuntimeData *ptRuntimeData, u32 nHwoff, u8 *pBuf, u32 nBufSize, u32 nPos, PcmFrames_t tFrames)
 {
+    PcmDmaData_t *ptDmaData = ptRuntimeData->pPrivateData;
+    u16 nChannels = nMchExt[ptDmaData->nChnId];
+    u32 i;
+    s32 *pnInSample, *pnOutSample;
+    u32 nInterval = nBufSize / nChannels;
+
+    pnInSample = (s32 *)(ptDmaData->pDmaArea + _HwFramesToBytes(ptRuntimeData, nHwoff));
+
+    while (tFrames > 0)
+    {
+        pnOutSample = (s32 *)pBuf + nPos;
+        for (i = 0; i < nChannels; i++)
+        {
+            *pnOutSample = pnInSample[i];
+            pnOutSample = (s32 *)((u8 *)pnOutSample + nInterval);
+        }
+        pnInSample += nChannels;
+        tFrames--;
+        nPos++;
+    }
+
     return 0;
 }
 
@@ -404,6 +425,12 @@ s32 _AudDmaRdCopyI16(struct PcmRuntimeData *ptRuntimeData, u32 nHwoff, u8 *pBuf,
 
 s32 _AudDmaRdCopyI32(struct PcmRuntimeData *ptRuntimeData, u32 nHwoff, u8 *pBuf, u32 nBufSize, u32 nPos, PcmFrames_t tFrames)
 {
+    PcmDmaData_t *ptDmaData = ptRuntimeData->pPrivateData;
+    u8 *pHwbufPtr = ptDmaData->pDmaArea + _HwFramesToBytes(ptRuntimeData, nHwoff);
+    u8 *pBufPtr = pBuf + _FramesToBytes(ptRuntimeData, nPos);
+
+    memcpy(pHwbufPtr, pBufPtr, _FramesToBytes(ptRuntimeData, tFrames));
+
     return 0;
 }
 
@@ -438,6 +465,28 @@ s32 _AudDmaRdCopyN16(struct PcmRuntimeData *ptRuntimeData, u32 nHwoff, u8 *pBuf,
 
 s32 _AudDmaRdCopyN32(struct PcmRuntimeData *ptRuntimeData, u32 nHwoff, u8 *pBuf, u32 nBufSize, u32 nPos, PcmFrames_t tFrames)
 {
+    PcmDmaData_t *ptDmaData = ptRuntimeData->pPrivateData;
+    u16 nChannels = _gaDmaParam[ptDmaData->nChnId].nChannels;
+    s32 *pnInSample;
+    s32 *pnOutSample;
+    u32 nInterval = nBufSize / nChannels;
+    u32 i;
+
+    pnOutSample = (s32 *)(ptDmaData->pDmaArea + _HwFramesToBytes(ptRuntimeData, nHwoff));
+
+    while (tFrames > 0)
+    {
+        pnInSample = (s32 *)pBuf + nPos;
+        for (i = 0; i < nChannels; i++)
+        {
+            pnOutSample[i] = *pnInSample;
+            pnInSample = (s32 *)((u8 *)pnInSample + nInterval);
+        }
+        pnOutSample += nChannels;
+        tFrames--;
+        nPos++;
+    }
+
     return 0;
 }
 

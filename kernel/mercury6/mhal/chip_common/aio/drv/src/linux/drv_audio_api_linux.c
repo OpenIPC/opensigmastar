@@ -500,7 +500,8 @@ void DrvAudApiDtsInit(void)
     }
 
     clk = of_clk_get(pDevNode, 0);
-    if (clk == NULL)
+    of_node_put(pDevNode);
+    if (IS_ERR(clk))
     {
         ERRMSG("Get audio clock fail!\n");
         return;
