@@ -115,7 +115,7 @@ void HalIspDisableInt(ISP_HAL_HANDLE hnd)
 
     handle->isp0_cfg->reg_c_irq_mask = 0xFFFF;
     handle->isp0_cfg->reg_c_irq_mask2 = 0xFFFF;
-    handle->isp0_cfg->reg_c_irq_mask3 = 0x00FF;
+    handle->isp0_cfg->reg_c_irq_mask3 = 0x07FF;
     handle->isp0_cfg->reg_c_irq_mask4 = 0x0FFF;
     handle->isp0_cfg->reg_c_irq_mask5 = 0xFFFF;
     handle->isp0_cfg->reg_c_irq_mask6 = 0x0FFF;
@@ -149,7 +149,7 @@ void HalIspMaskIntAll(ISP_HAL_HANDLE hnd)
 
     handle->isp0_cfg->reg_c_irq_mask = 0xFFFF;
     handle->isp0_cfg->reg_c_irq_mask2 = 0xFFFF;
-    handle->isp0_cfg->reg_c_irq_mask3 = 0x00FF;
+    handle->isp0_cfg->reg_c_irq_mask3 = 0x07FF;
     handle->isp0_cfg->reg_c_irq_mask4 = 0x0FFF;
     handle->isp0_cfg->reg_c_irq_mask5 = 0xFFFF;
     handle->isp0_cfg->reg_c_irq_mask6 = 0x0FFF;

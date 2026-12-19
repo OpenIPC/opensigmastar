@@ -733,7 +733,8 @@ ISP_DRV_HANDLE DrvIsp_Open(void)
     if (IspLogGetEn() & 0x8)
         CamOsPrintf("[%s]\n", __FUNCTION__);
 
-    HalIsp_Init(&g_IspHandle.hal);
+    if (HalIsp_Init(&g_IspHandle.hal) != 0)
+        return NULL;
     DrvIsp_InitSwIfWdma(&g_IspHandle);
 
     return &g_IspHandle;
