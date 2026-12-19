@@ -3865,6 +3865,7 @@ RetType Wave5VpuEncParaChange(EncHandle instance, EncOpenInfo *pOpenParam)
     {
         if (instance->logEnFlag)
             codec3_log(coreIdx, W5_ENC_SET_PARAM, 2);
+        UnlockCore(coreIdx);
         return RETCODE_VPU_RESPONSE_TIMEOUT;
     }
 

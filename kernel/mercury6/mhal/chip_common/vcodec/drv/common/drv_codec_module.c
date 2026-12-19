@@ -272,6 +272,8 @@ struct MhalCodecDev_t *codec_irq_handler(int irq, MHAL_VCODEC_Status_t *pstStatu
                 "error No codec inst exist: intr_reason=0x%x empty_inst=0x%x vlc_inst=0x%x done_inst=0x%x "
                 "other_inst=0x%x intr_inst_index=0x%x.\n",
                 intr_reason, empty_inst, vlc_inst, done_inst, other_inst, intr_inst_index);
+            codec3_write_register(0, W5_VPU_VINT_REASON_CLR, intr_reason);
+            codec3_write_register(0, W5_VPU_VINT_CLEAR, 1);
             return NULL;
         }
 
