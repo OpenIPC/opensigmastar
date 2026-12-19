@@ -231,6 +231,7 @@ MS_S32 MHAL_DIVP_DestroyInstance(void *pCtx)
 {
     DRV_DIVP_InstInfo_t *pDivpInst = (DRV_DIVP_InstInfo_t *)pCtx;
     DRV_DIVP_DevInfo_t *dev;
+    MS_U8 u8ChannelId;
 
     if (pDivpInst == NULL)
     {
@@ -257,9 +258,10 @@ MS_S32 MHAL_DIVP_DestroyInstance(void *pCtx)
         pDivpInst->pfFree = NULL;
     }
 
+    u8ChannelId = pDivpInst->u8ChannelId;
     CamOsMemRelease(pDivpInst);
 
-    return DRV_DIVP_DestroyInstance(pDivpInst->u8ChannelId) ? MHAL_SUCCESS : MHAL_FAILURE;
+    return DRV_DIVP_DestroyInstance(u8ChannelId) ? MHAL_SUCCESS : MHAL_FAILURE;
 }
 
 MS_S32 MHAL_DIVP_CaptureTiming(void *pCtx, MHAL_DIVP_CaptureInfo_t *pstCaptureInfo, MHAL_CMDQ_CmdqInterface_t *pstCmdQInfo)

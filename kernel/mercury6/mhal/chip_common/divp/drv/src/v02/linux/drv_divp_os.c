@@ -180,7 +180,7 @@ MS_BOOL DRV_DIVP_OS_ClkOff(void)
         CamOsMemRelease(ppstDivpClks);
     }
 
-    return FALSE;
+    return TRUE;
 }
 
 MS_BOOL DRV_DIVP_OS_GetIrqNum(MS_U32 *pu32IrqNum)
@@ -190,7 +190,7 @@ MS_BOOL DRV_DIVP_OS_GetIrqNum(MS_U32 *pu32IrqNum)
     DIVP_DBG(DIVP_DBG_LV_MSG, "[%s] Virtual IRQ: %d\n", _gu32Irq);
     *pu32IrqNum = _gu32Irq;
 
-    return FALSE;
+    return TRUE;
 }
 
 EXPORT_SYMBOL(MHAL_DIVP_Init);
