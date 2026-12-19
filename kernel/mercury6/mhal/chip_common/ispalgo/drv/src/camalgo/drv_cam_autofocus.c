@@ -553,7 +553,7 @@ void AF_Acc_UpdateOneValue(cam_af_handle_t *handle)
             if (handle->UserSetting.strAccWeight.bEqualWinWgt == SS_TRUE)
                 WinWgt = 1;
             else
-                WinWgt = handle->UserSetting.strAccWeight.u8WinWgt[index];
+                WinWgt = handle->UserSetting.strAccWeight.u8WinWgt[i * 16 + j];
 
             handle->u64IIRH += handle->u32IIRH_All[index] * WinWgt;
             handle->u64IIRL += handle->u32IIRL_All[index] * WinWgt;
