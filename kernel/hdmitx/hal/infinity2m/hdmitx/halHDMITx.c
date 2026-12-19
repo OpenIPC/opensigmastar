@@ -1553,7 +1553,7 @@ void MHal_HDMITx_SendPacket(MsHDMITX_PACKET_TYPE enPktType, MsHDMITX_PACKET_PROC
                     if (gbInfoFrmPktList[ucInfoPktType].EnableUserDef == TRUE)
                     {
                         u8ChkSum = MHal_HDMITx_InfoFrameCheckSum(E_HDMITX_VS_INFOFRAME);
-                        MHal_HDMITx_Mask_WriteByte(HDMITX_DTOP_BASE, REG_HDMITX_PKT_VS_6, 0xFF, u8ChkSum);
+                        MHal_HDMITx_Mask_WriteByte(HDMITX_DTOP_BASE, REG_HDMITX_PKT_VS_0, 0xFF, u8ChkSum);
                         if (gbInfoFrmPktList[ucInfoPktType].enPktCtrl == E_HDMITX_SEND_PACKET) //single
                         {
                             MHal_HDMITx_Mask_Write(HDMITX_DTOP_BASE, REG_HDMITX_PKT_EN, REG_HDMITX_PKT_VS_MSK, REG_HDMITX_PKT_VS_EN);
@@ -1579,22 +1579,22 @@ void MHal_HDMITx_SendPacket(MsHDMITX_PACKET_TYPE enPktType, MsHDMITX_PACKET_PROC
                         //check content
                         if (gbInfoFrmPktList[ucInfoPktType].PktPara.VSInfoPktPara.enVSFmt == E_HDMITX_VIDEO_VS_3D)
                         {
-                            MHal_HDMITx_Mask_WriteByte(HDMITX_DTOP_BASE, REG_HDMITX_PKT_VS_4, 0xE0, E_HDMITX_VIDEO_VS_3D);  // video format
-                            MHal_HDMITx_Mask_WriteByte(HDMITX_DTOP_BASE, REG_HDMITX_PKT_VS_6, 0xFF, (gbInfoFrmPktList[ucInfoPktType].PktPara.VSInfoPktPara.en3DStruct) << 4);  // 3D structure
+                            MHal_HDMITx_Mask_WriteByte(HDMITX_DTOP_BASE, REG_HDMITX_PKT_VS_4, 0xE0, E_HDMITX_VIDEO_VS_3D << 5);  // video format
+                            MHal_HDMITx_Mask_WriteByte(HDMITX_DTOP_BASE, REG_HDMITX_PKT_VS_5, 0xFF, (gbInfoFrmPktList[ucInfoPktType].PktPara.VSInfoPktPara.en3DStruct) << 4);  // 3D structure
                         }
                         else if (gbInfoFrmPktList[ucInfoPktType].PktPara.VSInfoPktPara.enVSFmt == E_HDMITX_VIDEO_VS_4k_2k)
                         {
-                            MHal_HDMITx_Mask_WriteByte(HDMITX_DTOP_BASE, REG_HDMITX_PKT_VS_4, 0xE0, E_HDMITX_VIDEO_VS_4k_2k);  // video format
-                            MHal_HDMITx_Mask_WriteByte(HDMITX_DTOP_BASE, REG_HDMITX_PKT_VS_6, 0xFF, (gbInfoFrmPktList[ucInfoPktType].PktPara.VSInfoPktPara.en4k2kVIC));	// 4k2k vic
+                            MHal_HDMITx_Mask_WriteByte(HDMITX_DTOP_BASE, REG_HDMITX_PKT_VS_4, 0xE0, E_HDMITX_VIDEO_VS_4k_2k << 5);  // video format
+                            MHal_HDMITx_Mask_WriteByte(HDMITX_DTOP_BASE, REG_HDMITX_PKT_VS_5, 0xFF, (gbInfoFrmPktList[ucInfoPktType].PktPara.VSInfoPktPara.en4k2kVIC));	// 4k2k vic
                         }
                         else
                         {
                             MHal_HDMITx_Mask_WriteByte(HDMITX_DTOP_BASE, REG_HDMITX_PKT_VS_4, 0xE0, 0x00);  // video format
-                            MHal_HDMITx_Mask_WriteByte(HDMITX_DTOP_BASE, REG_HDMITX_PKT_VS_6, 0xFF, 0x00);
+                            MHal_HDMITx_Mask_WriteByte(HDMITX_DTOP_BASE, REG_HDMITX_PKT_VS_5, 0xFF, 0x00);
                         }
 
                         u8ChkSum = MHal_HDMITx_InfoFrameCheckSum(E_HDMITX_VS_INFOFRAME);
-                        MHal_HDMITx_Mask_WriteByte(HDMITX_DTOP_BASE, REG_HDMITX_PKT_VS_6, 0xFF, u8ChkSum);
+                        MHal_HDMITx_Mask_WriteByte(HDMITX_DTOP_BASE, REG_HDMITX_PKT_VS_0, 0xFF, u8ChkSum);
                         if (gbInfoFrmPktList[ucInfoPktType].enPktCtrl == E_HDMITX_SEND_PACKET) //single
                         {
                             MHal_HDMITx_Mask_Write(HDMITX_DTOP_BASE, REG_HDMITX_PKT_EN, REG_HDMITX_PKT_VS_MSK, REG_HDMITX_PKT_VS_EN);
