@@ -316,7 +316,7 @@ void allocInstCommonInfo(MhalVencCtx *pCtx, CodStd eCodecType)
 static inline int calculateVuiTimingInfo(MhalVencCtx *pCtx)
 {
     EncOpenInfo *pstOpenInfo = pCtx->pOpenInfo;
-    MS_U32 frame_rate_num = pstOpenInfo->frameRateInfo & 0xff;
+    MS_U32 frame_rate_num = pstOpenInfo->frameRateInfo & 0xffff;
     MS_U32 frame_rate_den = (pstOpenInfo->frameRateInfo >> 16) + 1;
 
     if (pstOpenInfo->bitstreamFormat == STD_AVC)
@@ -1862,6 +1862,7 @@ MS_S32 MHAL_VENC_Wrapper_DestroyDevice(MHAL_VENC_DEV_HANDLE hDev)
                 if (ret != RETCODE_SUCCESS)
                 {
                     VEN_ERR("Failed to vpu deinit, ret: 0x%08x.\n", ret);
+                    CamOsMutexUnlock(&g_codec_dev_mutex);
                     return E_MHAL_ERR_NOT_SUPPORT;
                 }
 
@@ -2000,6 +2001,9 @@ MS_S32 MHAL_VENC_Wrapper_SetDevConfig(MHAL_VENC_DEV_HANDLE hDev, MHAL_VENC_IDX e
             MhalCodecDev *mdev = (MhalCodecDev *)hDev;
             MHAL_VCODEC_DevReset_t *pstResetPara = (MHAL_VCODEC_DevReset_t *)pstParam;
 
+            if (pstParam == NULL || hDev == NULL)
+                return E_MHAL_ERR_NULL_PTR;
+
             if (VEN_CHECK_VERSION(pstResetPara, MHAL_VCODEC_DevReset_t, 1))
                 return E_MHAL_ERR_ILLEGAL_PARAM;
 
@@ -2041,6 +2045,9 @@ MS_S32 MHAL_VENC_Wrapper_SetDevConfig(MHAL_VENC_DEV_HANDLE hDev, MHAL_VENC_IDX e
             MHAL_VCODEC_DevPreReset_t *pstPreResetPara = (MHAL_VCODEC_DevPreReset_t *)pstParam;
 
             VEN_WRN("venc pre reset\n");
+            if (pstParam == NULL)
+                return E_MHAL_ERR_NULL_PTR;
+
             if (VEN_CHECK_VERSION(pstPreResetPara, MHAL_VCODEC_DevPreReset_t, 1))
                 return E_MHAL_ERR_ILLEGAL_PARAM;
 
@@ -2267,7 +2274,7 @@ MS_S32 MHAL_VENC_Wrapper_CreateInstance(MHAL_VENC_DEV_HANDLE hDev, MHAL_VENC_INS
     {
         VEN_ERR("memory alloc fail \n");
         eRet = E_MHAL_ERR_NOBUF;
-        goto CREATE_INSTANCE_FAIL;
+        goto CREATE_INSTANCE_FREE;
     }
 
     memset(pCtx, 0, sizeof(MhalVencCtx));
@@ -2280,6 +2287,7 @@ MS_S32 MHAL_VENC_Wrapper_CreateInstance(MHAL_VENC_DEV_HANDLE hDev, MHAL_VENC_INS
     if (eResult != RETCODE_SUCCESS)
     {
         VEN_ERR("[%s %d] <<< Vpu_GetCodecInstanceIdx fail\n", __FUNCTION__, 2250);
+        eRet = E_MHAL_ERR_NOBUF;
         goto CREATE_INSTANCE_FAIL;
     }
 
@@ -2337,6 +2345,7 @@ MS_S32 MHAL_VENC_Wrapper_CreateInstance(MHAL_VENC_DEV_HANDLE hDev, MHAL_VENC_INS
 
 CREATE_INSTANCE_FAIL:
     CamOsMutexUnlock(&g_codec_dev_mutex);
+CREATE_INSTANCE_FREE:
     if (pSourceFrame)
         VEN_MEM_FREE(pSourceFrame);
     if (pEncOP)
@@ -2356,7 +2365,7 @@ MS_S32 MHAL_VENC_Wrapper_DestoryInstance(MHAL_VENC_INST_HANDLE hInst)
 
     VEN_DBG("[%s %d] >>>\n", __FUNCTION__, 2340);
 
-    if (pCtx == NULL)
+    if (pCtx == NULL || venc_dev == NULL)
     {
         VEN_ERR("[%s %d] Null\n", __FUNCTION__, 2343);
         return E_MHAL_ERR_NULL_PTR;
@@ -2385,10 +2394,9 @@ MS_S32 MHAL_VENC_Wrapper_DestoryInstance(MHAL_VENC_INST_HANDLE hInst)
 
     VEN_MEM_FREE(pCtx);
 
-    venc_dev->inst_cnt--;
-
     CamOsMutexLock(&g_codec_dev_mutex);
 
+    venc_dev->inst_cnt--;
     venc_dev->venc_dev->inst_cnt--;
 
     CamOsMutexUnlock(&g_codec_dev_mutex);
@@ -2822,6 +2830,10 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 if (pCtx->recRefRingEnable)
                     pstOpenPara->inPlaceBufferMode = 0;
                 pCtx->eRefLayerMode = 2;
+            }
+            else if (pVEncRef->u32Enhance == 0xFFFFFFFF)
+            {
+                eError = E_MHAL_ERR_ILLEGAL_PARAM;
             }
             else
             {
@@ -4807,6 +4819,14 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 MHAL_VENC_ParamH265Vui_t *pVEncVui = (MHAL_VENC_ParamH265Vui_t *)pstParam;
                 h265_vui_t *pstVui = &pCtx->stHevcVuiInfo;
 
+                pstVui->st_aspect_ratio_info.b_aspect_ratio_info_present_flag =
+                    pVEncVui->stVuiAspectRatio.u8AspectRatioInfoPresentFlag;
+                pstVui->st_aspect_ratio_info.i_aspect_ratio_idc = pVEncVui->stVuiAspectRatio.u8AspectRatioIdc;
+                pstVui->st_aspect_ratio_info.i_sar_w = pVEncVui->stVuiAspectRatio.u16SarWidth;
+                pstVui->st_aspect_ratio_info.i_sar_h = pVEncVui->stVuiAspectRatio.u16SarHeight;
+                pstVui->st_overscan_info.b_overscan_info_present_flag = pVEncVui->stVuiAspectRatio.u8OverscanInfoPresentFlag;
+                pstVui->st_overscan_info.b_overscan_appropriate_flag = pVEncVui->stVuiAspectRatio.u8OverscanAppropriateFlag;
+
                 pstVui->st_timing_info.b_timing_info_pres = pVEncVui->stVuiTimeInfo.u8TimingInfoPresentFlag;
                 pstVui->st_timing_info.i_num_units_in_tick = pVEncVui->stVuiTimeInfo.u32NumUnitsInTick;
                 pstVui->st_timing_info.i_time_scale = pVEncVui->stVuiTimeInfo.u32TimeScale;
@@ -5428,6 +5448,7 @@ MS_S32 MHAL_VENC_Wrapper_GetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 RoiIdx *roiidx = &phostEncConfig->roiIndex[pVEncRoiCfg->stAttrRoiArea.u32Index];
 
                 pVEncRoiCfg->stAttrRoiArea.bEnable = roiidx->enable;
+                pVEncRoiCfg->stAttrRoiArea.bAbsQp = FALSE;
                 pVEncRoiCfg->stAttrRoiArea.s32Qp = roiidx->roiqp - 32;
                 pVEncRoiCfg->stAttrRoiArea.stRect.u32X = roiidx->posx << roiBlockAlignment;
                 pVEncRoiCfg->stAttrRoiArea.stRect.u32Y = roiidx->posy << roiBlockAlignment;
