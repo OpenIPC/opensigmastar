@@ -994,11 +994,11 @@ void HDCPTx_Handler(void* pInstance, MS_U32 u32State)
                     {
                         case HDCP14Tx_SubFSM_AuthFail:
                         {
-                            if (psHDMITXResPri->stHdcpTxInfo.hdmitx_unHDCPRx_Control == E_HDCP_ENCRYPTION)
+                            if (psHDMITXResPri->stHdcpTxInfo.hdmitx_HDCPRxFail_Control == E_RXFail_HDCP_ENCRYPTION)
                             {
                                 MHal_HDMITx_HdcpSetEncrypt(ENABLE);
                             }
-                            else if (psHDMITXResPri->stHdcpTxInfo.hdmitx_unHDCPRx_Control == E_BLUE_SCREEN)
+                            else if (psHDMITXResPri->stHdcpTxInfo.hdmitx_HDCPRxFail_Control == E_RXFail_BLUE_SCREEN)
                             {
                                 _MDrv_HDCPTx_StopRiTimer();
 
@@ -1337,6 +1337,7 @@ void HDCPTx_Handler(void* pInstance, MS_U32 u32State)
                                     MHal_HDMITx_HdcpSetEncrypt(DISABLE);
                                     psHDMITXResPri->stHdcpTxInfo.hdmitx_HDCPAuth_Status = E_HDMITX_HDCP_SYNC_RI_FAIL;
                                     psHDMITXResPri->stHdcpTxInfo.hdcp14tx_PreSubState = HDCP14Tx_SubFSM_CheckRi;
+                                    DrvHdmitxOsSetEvent(_s32HDMITxEventId, E_HdcpTX_EVENT_RUN);
                                 }
 
                             }
@@ -1801,7 +1802,7 @@ MS_BOOL _MDrv_HDMITx_ParseHdmiVSDB(void* pInstance, MS_U8* pu8BlkData, MS_U8 u8B
                                         DBG_HDMITX(printf("SupVidTiming[%02d].Video3DInfo = 0x%02X\r\n", i, u16_3dStructAll));
 
                                 }
-                                u8_Hdmi3DLen -= 2;
+                                u8_Hdmi3DLen = (u8_Hdmi3DLen > 2) ? (u8_Hdmi3DLen - 2) : 0;
                             }
 
                         }
@@ -1823,7 +1824,7 @@ MS_BOOL _MDrv_HDMITx_ParseHdmiVSDB(void* pInstance, MS_U8* pu8BlkData, MS_U8 u8B
                                     DBG_HDMITX(printf("SupVidTiming[%02d].Video3DInfo = 0x%02X\r\n", i, u16_3dStructAll));
 
                                 }
-                                u8_Hdmi3DLen -= 4;
+                                u8_Hdmi3DLen = (u8_Hdmi3DLen > 4) ? (u8_Hdmi3DLen - 4) : 0;
                             }
                         }
 
@@ -3569,6 +3570,7 @@ MS_BOOL MDrv_HDMITx_RxBypass_Mode(void* pInstance, MsHDMITX_INPUT_FREQ freq, MS_
         MDrv_HDCPTx_SetAuthDoneFlag(pInstance, FALSE);
 
         psHDMITXResPri->stHDMITxInfo.hdmitx_fsm_prestate = E_HDMITX_FSM_PENDING;
+        psHDMITXResPri->stHDMITxInfo.hdmitx_fsm_state = E_HDMITX_FSM_PENDING;
         psHDMITXResPri->stHDMITxInfo.hdmitx_bypass_flag = bflag;
         if(!bflag)
         {
