@@ -1,0 +1,10 @@
+#ifndef _CHIP_COMMON_EARLYINIT_DRV_PUB_DRV_SENSOR_EARLYINIT_H_
+#define _CHIP_COMMON_EARLYINIT_DRV_PUB_DRV_SENSOR_EARLYINIT_H_
+
+#include "drv_sensor_earlyinit_datatype.h"
+
+void rtk_sensor_early_init_ex2(const EarlyInitParam_t *pParam);
+
+EarlyInitStatus_e DrvEarlyInitGetStatusEx(EARLY_INIT_SN_PAD_e eSensorPad);
+
+#endif

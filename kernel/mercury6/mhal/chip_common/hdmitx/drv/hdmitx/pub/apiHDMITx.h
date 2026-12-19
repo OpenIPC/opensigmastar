@@ -1,0 +1,512 @@
+#ifndef _CHIP_COMMON_HDMITX_DRV_HDMITX_PUB_APIHDMITX_H_
+#define _CHIP_COMMON_HDMITX_DRV_HDMITX_PUB_APIHDMITX_H_
+
+#include "../../../../../include/common/mhal_common.h"
+
+typedef enum
+{
+    HDMITX_DVI = 0,
+    HDMITX_DVI_HDCP = 1,
+    HDMITX_HDMI = 2,
+    HDMITX_HDMI_HDCP = 3,
+} HDMITX_OUTPUT_MODE;
+
+typedef enum
+{
+    HDMITX_SEND_PACKET = 0,
+    HDMITX_CYCLIC_PACKET = 4,
+    HDMITX_STOP_PACKET = 128,
+} HDMITX_PACKET_PROCESS;
+
+typedef enum
+{
+    HDMITX_NULL_PACKET = 0,
+    HDMITX_ACR_PACKET = 1,
+    HDMITX_AS_PACKET = 2,
+    HDMITX_GC_PACKET = 3,
+    HDMITX_ACP_PACKET = 4,
+    HDMITX_ISRC1_PACKET = 5,
+    HDMITX_ISRC2_PACKET = 6,
+    HDMITX_DSD_PACKET = 7,
+    HDMITX_HBR_PACKET = 9,
+    HDMITX_GM_PACKET = 10,
+    HDMITX_VS_INFOFRAME = 129,
+    HDMITX_AVI_INFOFRAME = 130,
+    HDMITX_SPD_INFOFRAME = 131,
+    HDMITX_AUDIO_INFOFRAME = 132,
+    HDMITX_MPEG_INFOFRAME = 133,
+    HDMITX_HDR_INFOFRMAE = 135,
+} HDMITX_PACKET_TYPE;
+
+typedef enum
+{
+    HDMITX_VIDEO_CD_NoID = 0,
+    HDMITX_VIDEO_CD_24Bits = 4,
+    HDMITX_VIDEO_CD_30Bits = 5,
+    HDMITX_VIDEO_CD_36Bits = 6,
+    HDMITX_VIDEO_CD_48Bits = 7,
+} HDMITX_VIDEO_COLORDEPTH_VAL;
+
+typedef enum
+{
+    HDMITX_VIDEO_COLOR_RGB444 = 0,
+    HDMITX_VIDEO_COLOR_YUV422 = 1,
+    HDMITX_VIDEO_COLOR_YUV444 = 2,
+    HDMITX_VIDEO_COLOR_YUV420 = 3,
+} HDMITX_VIDEO_COLOR_FORMAT;
+
+typedef enum
+{
+    HDMITX_RES_640x480p = 0,
+    HDMITX_RES_720x480i = 1,
+    HDMITX_RES_720x576i = 2,
+    HDMITX_RES_720x480p = 3,
+    HDMITX_RES_720x576p = 4,
+    HDMITX_RES_1280x720p_50Hz = 5,
+    HDMITX_RES_1280x720p_60Hz = 6,
+    HDMITX_RES_1920x1080i_50Hz = 7,
+    HDMITX_RES_1920x1080i_60Hz = 8,
+    HDMITX_RES_1920x1080p_24Hz = 9,
+    HDMITX_RES_1920x1080p_25Hz = 10,
+    HDMITX_RES_1920x1080p_30Hz = 11,
+    HDMITX_RES_1920x1080p_50Hz = 12,
+    HDMITX_RES_1920x1080p_60Hz = 13,
+    HDMITX_RES_1920x2205p_24Hz = 14,
+    HDMITX_RES_1280X1470p_50Hz = 15,
+    HDMITX_RES_1280X1470p_60Hz = 16,
+    HDMITX_RES_3840x2160p_24Hz = 17,
+    HDMITX_RES_3840x2160p_25Hz = 18,
+    HDMITX_RES_3840x2160p_30Hz = 19,
+    HDMITX_RES_3840x2160p_50Hz = 20,
+    HDMITX_RES_3840x2160p_60Hz = 21,
+    HDMITX_RES_4096x2160p_24Hz = 22,
+    HDMITX_RES_4096x2160p_25Hz = 23,
+    HDMITX_RES_4096x2160p_30Hz = 24,
+    HDMITX_RES_4096x2160p_50Hz = 25,
+    HDMITX_RES_4096x2160p_60Hz = 26,
+    HDMITX_RES_1600x1200p_60Hz = 27,
+    HDMITX_RES_1440x900p_60Hz = 28,
+    HDMITX_RES_1280x1024p_60Hz = 29,
+    HDMITX_RES_1024x768p_60Hz = 30,
+    HDMITX_RES_1280x720p_24Hz = 31,
+    HDMITX_RES_1280x720p_25Hz = 32,
+    HDMITX_RES_1280x720p_30Hz = 33,
+    HDMITX_RES_1366x768p_60Hz = 34,
+    HDMITX_RES_1280x800p_60Hz = 35,
+    HDMITX_RES_1680x1050p_60Hz = 36,
+    HDMITX_RES_2560x1440p_30Hz = 37,
+    HDMITX_RES_1920x1200p_60Hz = 38,
+    HDMITX_RES_1920x1080p_5994Hz = 39,
+    HDMITX_RES_1920x1080p_2997Hz = 40,
+    HDMITX_RES_1280x720p_5994Hz = 41,
+    HDMITX_RES_1280x720p_2997Hz = 42,
+    HDMITX_RES_2560x1440p_50Hz = 43,
+    HDMITX_RES_2560x1440p_60Hz = 44,
+    HDMITX_RES_3840x2160p_2997Hz = 45,
+    HDMITX_RES_1920x1080p_2398Hz = 46,
+    HDMITX_RES_800x600p_60Hz = 47,
+    HDMITX_RES_MAX = 48,
+} HDMITX_VIDEO_TIMING;
+
+typedef enum
+{
+    HDMITX_VIDEO_AR_Reserved = 0,
+    HDMITX_VIDEO_AR_4_3 = 1,
+    HDMITX_VIDEO_AR_16_9 = 2,
+    HDMITX_VIDEO_AR_21_9 = 3,
+} HDMITX_VIDEO_ASPECT_RATIO;
+
+typedef enum
+{
+    HDMITX_VIDEO_SI_NoData = 0,
+    HDMITX_VIDEO_SI_Overscanned = 1,
+    HDMITX_VIDEO_SI_Underscanned = 2,
+    HDMITX_VIDEO_SI_Reserved = 3,
+} HDMITX_VIDEO_SCAN_INFO;
+
+typedef enum
+{
+    HDMITX_VIDEO_VS_No_Addition = 0,
+    HDMITX_VIDEO_VS_4k_2k = 1,
+    HDMITX_VIDEO_VS_3D = 2,
+    HDMITx_VIDEO_VS_Reserved = 7,
+} HDMITX_VIDEO_VS_FORMAT;
+
+typedef enum
+{
+    HDMITX_VIDEO_3D_FramePacking = 0,
+    HDMITX_VIDEO_3D_FieldAlternative = 1,
+    HDMITX_VIDEO_3D_LineAlternative = 2,
+    HDMITX_VIDEO_3D_SidebySide_FULL = 3,
+    HDMITX_VIDEO_3D_L_Dep = 4,
+    HDMITX_VIDEO_3D_L_Dep_Graphic_Dep = 5,
+    HDMITX_VIDEO_3D_TopandBottom = 6,
+    HDMITX_VIDEO_3D_SidebySide_Half = 8,
+    HDMITx_VIDEO_3D_Not_in_Use = 15,
+} HDMITX_VIDEO_3D_STRUCTURE;
+
+typedef enum
+{
+    HDMITX_EDID_3D_FramePacking = 1,
+    HDMITX_EDID_3D_FieldAlternative = 2,
+    HDMITX_EDID_3D_LineAlternative = 4,
+    HDMITX_EDID_3D_SidebySide_FULL = 8,
+    HDMITX_EDID_3D_L_Dep = 16,
+    HDMITX_EDID_3D_L_Dep_Graphic_Dep = 32,
+    HDMITX_EDID_3D_TopandBottom = 64,
+    HDMITX_EDID_3D_SidebySide_Half_horizontal = 256,
+    HDMITX_EDID_3D_SidebySide_Half_quincunx = 32768,
+} HDMITX_EDID_3D_STRUCTURE_ALL;
+
+typedef enum
+{
+    HDMITX_EDID_Color_RGB_444 = 1,
+    HDMITX_EDID_Color_YCbCr_444 = 2,
+    HDMITX_EDID_Color_YCbCr_422 = 4,
+    HDMITX_EDID_Color_YCbCr_420 = 8,
+} HDMITX_EDID_COLOR_FORMAT;
+
+typedef enum
+{
+    HDMITx_VIDEO_4k2k_Reserved = 0,
+    HDMITX_VIDEO_4k2k_30Hz = 1,
+    HDMITX_VIDEO_4k2k_25Hz = 2,
+    HDMITX_VIDEO_4k2k_24Hz = 3,
+    HDMITx_VIDEO_4k2k_24Hz_SMPTE = 4,
+} HDMITX_VIDEO_4k2k_VIC;
+
+typedef enum
+{
+    HDMITX_AUDIO_FREQ_NO_SIG = 0,
+    HDMITX_AUDIO_32K = 1,
+    HDMITX_AUDIO_44K = 2,
+    HDMITX_AUDIO_48K = 3,
+    HDMITX_AUDIO_88K = 4,
+    HDMITX_AUDIO_96K = 5,
+    HDMITX_AUDIO_176K = 6,
+    HDMITX_AUDIO_192K = 7,
+    HDMITX_AUDIO_FREQ_MAX_NUM = 8,
+} HDMITX_AUDIO_FREQUENCY;
+
+typedef enum
+{
+    HDMITX_AUDIO_FORMAT_PCM = 0,
+    HDMITX_AUDIO_FORMAT_DSD = 1,
+    HDMITX_AUDIO_FORMAT_HBR = 2,
+    HDMITX_AUDIO_FORMAT_NA = 3,
+} HDMITX_AUDIO_SOURCE_FORMAT;
+
+typedef enum
+{
+    HDMITX_AUDIO_CH_2 = 2,
+    HDMITX_AUDIO_CH_8 = 8,
+} HDMITX_AUDIO_CHANNEL_COUNT;
+
+typedef enum
+{
+    HDMITX_AUDIO_PCM = 0,
+    HDMITX_AUDIO_NONPCM = 1,
+} HDMITX_AUDIO_CODING_TYPE;
+
+typedef enum
+{
+    HDMITX_COLORIMETRY_NO_DATA = 0,
+    HDMITX_COLORIMETRY_SMPTE170M = 1,
+    HDMITX_COLORIMETRY_ITUR709 = 2,
+    HDMITX_COLORIMETRY_EXTEND = 3,
+    HDMITX_COLORIMETRY_MAX = 4,
+} HDMITX_AVI_COLORIMETRY;
+
+typedef enum
+{
+    HDMITX_EXT_COLORIMETRY_XVYCC601 = 0,
+    HDMITX_EXT_COLORIMETRY_XVYCC709 = 1,
+    HDMITX_EXT_COLORIMETRY_SYCC601 = 2,
+    HDMITX_EXT_COLORIMETRY_ADOBEYCC601 = 3,
+    HDMITX_EXT_COLORIMETRY_ADOBERGB = 4,
+    HDMITX_EXT_COLORIMETRY_BT2020CYCC = 5,
+    HDMITX_EXT_COLORIMETRY_BT2020YCC = 6,
+    HDMITX_EXT_COLORIMETRY_BT2020RGB = 7,
+} HDMITX_AVI_EXTENDED_COLORIMETRY;
+
+typedef enum
+{
+    HDMITX_YCC_QUANT_LIMIT = 0,
+    HDMITX_YCC_QUANT_FULL = 1,
+    HDMITX_YCC_QUANT_RESERVED = 16,
+} HDMITX_AVI_YCC_QUANT_RANGE;
+
+typedef enum
+{
+    E_HDMITX_CAP_SUPPORT_DVI = 0,
+    E_HDMITX_CAP_SUPPORT_HDCP = 1,
+} EN_HDMITX_CAPS;
+
+typedef struct
+{
+    MS_U8 Reserved;
+} __attribute__((packed)) HDMI_TX_INFO;
+
+typedef struct
+{
+    MS_BOOL bIsInitialized;
+    MS_BOOL bIsRunning;
+} __attribute__((packed)) HDMI_TX_Status;
+
+typedef struct
+{
+    MS_U8 tm_txcurrent;
+    MS_U8 tm_pren2;
+    MS_U8 tm_precon;
+    MS_U8 tm_pren;
+    MS_U8 tm_tenpre;
+    MS_U8 tm_ten;
+} __attribute__((packed)) HDMITX_ANALOG_TUNING;
+
+typedef struct
+{
+    MS_U8 u8DrvCurTap1Ch0;
+    MS_U8 u8DrvCurTap1Ch1;
+    MS_U8 u8DrvCurTap1Ch2;
+    MS_U8 u8DrvCurTap1Ch3;
+    MS_U8 u8DrvCurTap2Ch0;
+    MS_U8 u8DrvCurTap2Ch1;
+    MS_U8 u8DrvCurTap2Ch2;
+    MS_U8 u8DrvCurTap2Ch3;
+    MS_U8 u8DrvCurPdRtermCh;
+    MS_U8 u8DrvCurPdLdoPreDrvCh;
+    MS_U8 u8DrvCurPdLdoMuxCh;
+} __attribute__((packed)) HDMITX_ANALOG_DRV_CUR_CONFIG;
+
+typedef enum
+{
+    E_HDCP_DISABLE = 0,
+    E_HDCP_FAIL = 1,
+    E_HDCP_PASS = 2,
+} HDMITX_HDCP_STATUS;
+
+typedef enum
+{
+    E_HDMITX_FSM_STATUS_PENDING = 0,
+    E_HDMITX_FSM_STATUS_VALIDATE_EDID = 1,
+    E_HDMITX_FSM_STATUS_TRANSMIT = 2,
+    E_HDMITX_FSM_STATUS_DONE = 3,
+} HDMITX_FSM_STATUS;
+
+typedef enum
+{
+    CHECK_NOT_READY = 0,
+    CHECK_REVOKED = 1,
+    CHECK_NOT_REVOKED = 2,
+} HDMITX_REVOCATION_STATE;
+
+typedef enum
+{
+    HDMITX_INT_HDCP_DISABLE = 0,
+    HDMITX_INT_HDCP_FAIL = 1,
+    HDMITX_INT_HDCP_PASS = 2,
+    HDMITX_INT_HDCP_PROCESS = 3,
+} HDMITX_INT_HDCP_STATUS;
+
+typedef enum
+{
+    E_UNHDCPRX_NORMAL_OUTPUT = 0,
+    E_UNHDCPRX_HDCP_ENCRYPTION = 1,
+    E_UNHDCPRX_BLUE_SCREEN = 2,
+} HDMITX_UNHDCPRX_CONTROL;
+
+typedef enum
+{
+    E_HDCPRXFail_NORMAL_OUTPUT = 0,
+    E_HDCPRXFail_HDCP_ENCRYPTION = 1,
+    E_HDCPRXFail_BLUE_SCREEN = 2,
+} HDMITX_HDCPRXFail_CONTROL;
+
+typedef enum
+{
+    HDMITX_INPUT_LESS_60MHZ = 0,
+    HDMITX_INPUT_60_to_160MHZ = 1,
+    HDMITX_INPUT_OVER_160MHZ = 2,
+} HDMITX_INPUT_FREQ;
+
+typedef enum
+{
+    HDMITX_QUANT_LIMIT = 0,
+    HDMITX_QUANT_FULL = 1,
+    HDMITX_QUANT_RESERVED = 16,
+} HDMITX_QUANT_RANGE;
+
+typedef struct
+{
+    HDMITX_VIDEO_COLOR_FORMAT input_color;
+    HDMITX_VIDEO_COLOR_FORMAT output_color;
+    HDMITX_QUANT_RANGE input_range;
+    HDMITX_QUANT_RANGE output_range;
+    MS_BOOL result;
+} __attribute__((packed)) HDMITX_COLOR_AND_RANGE_TRANSFORM_PARAMETERS;
+
+typedef struct
+{
+    MS_U32 u32StructVersion;
+    MS_U8 u8SSCEn;
+    MS_BOOL result;
+} __attribute__((packed)) HDMITX_SSCENABLE;
+
+typedef struct
+{
+    MS_U32 u32StructVersion;
+    HDMITX_AVI_COLORIMETRY colorimetry;
+    MS_U8 u8Return;
+} __attribute__((packed)) HDMITX_SET_COLORIMETRY;
+
+typedef enum
+{
+    HDMITX_DVIClock_L_HPD_L = 0,
+    HDMITX_DVIClock_L_HPD_H = 1,
+    HDMITX_DVIClock_H_HPD_L = 2,
+    HDMITX_DVIClock_H_HPD_H = 3,
+} HDMITX_RX_STATUS;
+
+typedef struct
+{
+    MS_U32 u32StructVersion;
+    MS_U32 u32RxStatus;
+} __attribute__((packed)) HDMITX_GET_FULL_RX_STATUS;
+
+typedef enum
+{
+    HDMITX_TIMING_ERR_NONE = 0,
+    HDMITX_TIMING_ERR_CFG_ERR = 1,
+    HDMITX_TIMING_ERR_EDID_ERR = 2,
+    HDMITX_TIMING_ERR_COLOR_FMT = 4,
+    HDMITX_TIMING_ERR_COLOR_DEPTH = 8,
+    HDMITX_TIMING_ERR_TIMING = 16,
+    HDMITX_TIMING_ERR_HW_LIMIT = 32,
+    HDMITX_TIMING_ERR_SW_LIMIT = 64,
+    HDMITX_TIMING_ERR_SINK_LIMIT = 128,
+    HDMITX_TIMING_ERR_MAX = 0xFFFFFFFF,
+} HDMITX_TIMING_ERROR;
+
+typedef struct
+{
+    MS_U32 u32StructVersion;
+    HDMITX_OUTPUT_MODE eOutputMode;
+    HDMITX_VIDEO_TIMING eTiming;
+    HDMITX_VIDEO_COLOR_FORMAT eInColor;
+    HDMITX_VIDEO_COLOR_FORMAT eOutColor;
+    HDMITX_VIDEO_COLORDEPTH_VAL eColorDepth;
+    HDMITX_TIMING_ERROR ubRet;
+} __attribute__((packed)) HDMITX_CHECK_LEGAL_TIMING;
+
+typedef struct
+{
+    MS_U32 u32StructVersion;
+    MS_U32 u32PanelWidth;
+    MS_U32 u32PanelHeight;
+    MS_U32 u32Ret;
+} __attribute__((packed)) HDMITX_GET_PANELSIZE_FROM_EDID;
+
+typedef struct
+{
+    MS_U32 u32StructVersion;
+    MS_U32 u32TMDSStatus;
+    MS_U32 u32Ret;
+} __attribute__((packed)) HDMITX_GET_TMDS_STATUS;
+
+typedef struct
+{
+    MS_U32 u32StructVersion;
+    HDMITX_VIDEO_COLOR_FORMAT enColorFmt;
+    MS_U32 u32Ret;
+} __attribute__((packed)) HDMITX_GET_COLOR_FMT;
+
+typedef struct
+{
+    MS_U32 u32StructVersion;
+    HDMITX_VIDEO_COLORDEPTH_VAL enColorDepth;
+    MS_U32 u32Ret;
+} __attribute__((packed)) HDMITX_GET_COLOR_DEPTH;
+
+typedef enum
+{
+    HDMITX_EDID_QUANT_LIMIT = 0,
+    HDMITX_EDID_QUANT_FULL = 1,
+    HDMITX_EDID_QUANT_BOTH = 16,
+} HDMITX_EDID_QUANT_RANGE;
+
+typedef struct
+{
+    MS_U32 u32StructVersion;
+    HDMITX_VIDEO_TIMING eTiming;
+    HDMITX_VIDEO_COLOR_FORMAT eOutColor;
+    HDMITX_EDID_QUANT_RANGE u8Return;
+} __attribute__((packed)) HDMITX_CHECK_EDID_QUAN_RANGE;
+
+typedef enum
+{
+    E_CEA_EXT_TAG_VCDB = 0,
+    E_CEA_EXT_TAG_VSVDB = 1,
+    E_CEA_EXT_TAG_VDDDB = 2,
+    E_CEA_EXT_TAG_VVTBE = 3,
+    E_CEA_EXT_TAG_CDB = 5,
+    E_CEA_EXT_TAG_HSMDB = 6,
+    E_CEA_EXT_TAG_420VDB = 14,
+    E_CEA_EXT_TAG_420CMDB = 15,
+    E_CEA_EXT_TAG_VSADB = 17,
+    E_CEA_EXT_TAG_IFDB = 32,
+} HDMITX_CEA_EXT_TAG_CODE;
+
+typedef enum
+{
+    E_CEA_TAG_CODE_AUDIO = 1,
+    E_CEA_TAG_CODE_VIDEO = 2,
+    E_CEA_TAG_CODE_VSDB = 3,
+    E_CEA_TAG_CODE_SPEAKER_ALLOCAT = 4,
+    E_CEA_TAG_CODE_VDTC = 5,
+    E_CEA_TAG_CODE_EXT_TAG = 7,
+    E_CEA_TAG_CODE_HFVSDB = 8,
+} HDMITX_CEA_DB_TAG_CODE;
+
+enum HDMITX_HDCP1_X74OffSET_ADDR
+{
+    E_HDCP1_OFFSETADDR_Bksv = 0,
+    E_HDCP1_OFFSETADDR_RiPrime = 8,
+    E_HDCP1_OFFSETADDR_PjPrime = 10,
+    E_HDCP1_OFFSETADDR_Aksv = 16,
+    E_HDCP1_OFFSETADDR_Ainfo = 21,
+    E_HDCP1_OFFSETADDR_An = 24,
+    E_HDCP1_OFFSETADDR_VPrime = 32,
+    E_HDCP1_OFFSETADDR_VPrimeH1 = 36,
+    E_HDCP1_OFFSETADDR_VPrimeH2 = 40,
+    E_HDCP1_OFFSETADDR_VPrimeH3 = 44,
+    E_HDCP1_OFFSETADDR_VPrimeH4 = 48,
+    E_HDCP1_OFFSETADDR_BCaps = 64,
+    E_HDCP1_OFFSETADDR_BStatus = 65,
+    E_HDCP1_OFFSETADDR_KsvFifo = 67,
+    E_HDCP1_OFFSETADDR_DBG = 192,
+};
+
+enum HDMITX_HDCP2_X74OffSET_ADDR
+{
+    E_HDCP2_OFFSETADDR_HDCP2Version = 80,
+    E_HDCP2_OFFSETADDR_WriteMessage = 96,
+    E_HDCP2_OFFSETADDR_RxStatus = 112,
+    E_HDCP2_OFFSETADDR_ReadMessage = 128,
+    E_HDCP2_OFFSETADDR_DBG = 192,
+};
+
+enum HDMITX_HDCP2_OPCODE
+{
+    E_HDCP2_OPCODE_WRITE = 0,
+    E_HDCP2_OPCODE_READ = 1,
+};
+
+typedef enum
+{
+    E_HDMITX_POWER_SUSPEND = 1,
+    E_HDMITX_POWER_RESUME = 2,
+    E_HDMITX_POWER_MECHANICAL = 3,
+    E_HDMITX_POWER_SOFT_OFF = 4,
+} HDMITX_POWER_MODE;
+
+#endif

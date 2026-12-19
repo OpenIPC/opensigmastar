@@ -1,0 +1,253 @@
+#include <linux/delay.h>
+#include "cam_os_wrapper.h"
+#include "../../../../common/hal_isp_cmdq_if.h"
+#include "../../inc/mload_common.h"
+
+void *gpIoBase = NULL;
+
+static MloadMemAllocator_t gtMloadMemAllocator = {0};
+static int giMloadMemAllocatedCounter = 0;
+
+int MloadSetMemAllocator(MloadMemAllocator_t *ptMemAllocator)
+{
+    if (ptMemAllocator == NULL || ptMemAllocator->flush_cache == NULL || ptMemAllocator->alloc == NULL
+        || ptMemAllocator->free == NULL || ptMemAllocator->map == NULL || ptMemAllocator->unmap == NULL)
+    {
+        return -1;
+    }
+
+    if (gtMloadMemAllocator.alloc != NULL || gtMloadMemAllocator.free != NULL || gtMloadMemAllocator.map != NULL
+        || gtMloadMemAllocator.unmap != NULL || gtMloadMemAllocator.flush_cache != NULL
+        || giMloadMemAllocatedCounter != 0)
+    {
+        return -1;
+    }
+
+    gtMloadMemAllocator = *ptMemAllocator;
+
+    return 0;
+}
+
+void _MloadClearMemAllocator(void)
+{
+    gtMloadMemAllocator.alloc = NULL;
+    gtMloadMemAllocator.free = NULL;
+    gtMloadMemAllocator.map = NULL;
+    gtMloadMemAllocator.unmap = NULL;
+    gtMloadMemAllocator.flush_cache = NULL;
+}
+
+void *_MloadAllocMemAllocator(u32 nDevId, int size, u32 *u32pRetPhyAddr)
+{
+    u64 u64Phy_addr = 0;
+    void *pVir_addr = NULL;
+    s32 s32Ret;
+
+    if (gtMloadMemAllocator.alloc == NULL || gtMloadMemAllocator.free == NULL || gtMloadMemAllocator.map == NULL
+        || gtMloadMemAllocator.unmap == NULL || gtMloadMemAllocator.flush_cache == NULL)
+    {
+        *u32pRetPhyAddr = 0;
+        return NULL;
+    }
+
+    s32Ret = gtMloadMemAllocator.alloc(nDevId, (u8 *)"ISP_MLOAD", size, &u64Phy_addr);
+    if (s32Ret != 0)
+    {
+        *u32pRetPhyAddr = 0xFFFFFFFF;
+        CamOsPrintf("\n~[Mload-A]AllocMemFail!\n");
+        return NULL;
+    }
+
+    pVir_addr = gtMloadMemAllocator.map(u64Phy_addr, size, 0);
+    if (pVir_addr == NULL)
+    {
+        *u32pRetPhyAddr = 0xFFFFFFFF;
+        gtMloadMemAllocator.free(nDevId, u64Phy_addr);
+        CamOsPrintf("\n~[Mload-A]MapMemFail!\n");
+        return NULL;
+    }
+
+    *u32pRetPhyAddr = (u32)u64Phy_addr;
+
+    return pVir_addr;
+}
+
+int _MloadFreeMemAllocator(u32 nDevId, int size, void *pVir_addr, u32 u32PhyAddr)
+{
+    if (gtMloadMemAllocator.alloc == NULL || gtMloadMemAllocator.free == NULL || gtMloadMemAllocator.map == NULL
+        || gtMloadMemAllocator.unmap == NULL || gtMloadMemAllocator.flush_cache == NULL)
+    {
+        return -1;
+    }
+
+    if (pVir_addr != NULL && u32PhyAddr != 0)
+    {
+        gtMloadMemAllocator.unmap(pVir_addr);
+        gtMloadMemAllocator.free(nDevId, (u64)u32PhyAddr);
+    }
+
+    return 0;
+}
+
+int _MloadFlushMemAllocator(void *pVir_addr, u32 u32Size)
+{
+    if (gtMloadMemAllocator.alloc == NULL || gtMloadMemAllocator.free == NULL || gtMloadMemAllocator.map == NULL
+        || gtMloadMemAllocator.unmap == NULL || gtMloadMemAllocator.flush_cache == NULL)
+    {
+        return -1;
+    }
+
+    if (pVir_addr != NULL && u32Size != 0)
+    {
+        gtMloadMemAllocator.flush_cache(pVir_addr, u32Size);
+    }
+
+    return 0;
+}
+
+u32 _MloadMiuAddrMemAllocator(u32 u32PhyAddr)
+{
+    if (gtMloadMemAllocator.alloc == NULL || gtMloadMemAllocator.free == NULL || gtMloadMemAllocator.map == NULL
+        || gtMloadMemAllocator.unmap == NULL || gtMloadMemAllocator.flush_cache == NULL)
+    {
+        return 0xFFFFFFFF;
+    }
+
+    if (u32PhyAddr == 0xFFFFFFFF)
+    {
+        return 0;
+    }
+
+    return u32PhyAddr;
+}
+
+void *MloadMalloc(int size)
+{
+    void *pVir_addr;
+
+    pVir_addr = CamOsMemAlloc(size);
+
+    return pVir_addr;
+}
+
+void MloadFree(void *pVir_addr)
+{
+    CamOsMemRelease(pVir_addr);
+}
+
+void *MloadMallocNonCache(u32 nDevId, int size, int align, u32 *u32pRetPhyAddr)
+{
+    void *pVir_addr;
+
+    pVir_addr = _MloadAllocMemAllocator(nDevId, size, u32pRetPhyAddr);
+    if (pVir_addr == NULL && *u32pRetPhyAddr == 0)
+    {
+        CamOsRet_e eRet;
+        void *_pVirtPtr;
+        void *_pPhysPtr;
+        void *_pMiuPtr;
+        char szMemName[16];
+        CamOsTimespec_t tRes;
+
+        CamOsGetTimeOfDay(&tRes);
+        CamOsSnprintf(szMemName, sizeof(szMemName), "MloadMem%.6d", tRes.nNanoSec);
+        eRet = CamOsDirectMemAlloc(szMemName, size, &_pVirtPtr, &_pPhysPtr, &_pMiuPtr);
+        if (eRet == CAM_OS_OK)
+        {
+            *u32pRetPhyAddr = (u32)_pPhysPtr;
+            pVir_addr = _pVirtPtr;
+        }
+    }
+
+    if (pVir_addr != NULL)
+    {
+        giMloadMemAllocatedCounter++;
+    }
+
+    return pVir_addr;
+}
+
+void MloadFreeNonCache(u32 nDevId, int size, void *pVir_addr, u32 u32PhyAddr)
+{
+    if (pVir_addr != NULL || u32PhyAddr != 0)
+    {
+        if (_MloadFreeMemAllocator(nDevId, size, pVir_addr, u32PhyAddr) == -1)
+        {
+            CamOsDirectMemRelease(pVir_addr, size);
+        }
+        giMloadMemAllocatedCounter--;
+    }
+}
+
+void MloadFlushNonCache(void *pVir_addr, u32 u32Size)
+{
+}
+
+u32 MloadHalUtilPHY2MIUAddr(u32 phyaddr)
+{
+    u32 u32Result;
+
+    u32Result = _MloadMiuAddrMemAllocator(phyaddr);
+    if (u32Result == 0xFFFFFFFF)
+    {
+        u32Result = (u32)CamOsDirectMemPhysToMiu((void *)phyaddr);
+    }
+
+    return u32Result;
+}
+
+void *MloadVA2PA(void *pVir_addr)
+{
+    return NULL;
+}
+
+void MloadRegW(MloadCmdqIf_t *pCmqInterface_t, u32 uBank, u32 uOffset, u16 uVal, u16 Mask)
+{
+    if (pCmqInterface_t)
+    {
+        pCmqInterface_t->RegWM(pCmqInterface_t, (uBank * 0x100) + (uOffset * 2), uVal, Mask);
+    }
+    else if (gpIoBase)
+    {
+        u16 *regAddr = (u16 *)(gpIoBase + uBank * 0x200 + uOffset * 4);
+        u16 regVal = *regAddr;
+
+        regVal = (regVal & ~Mask) | (uVal & Mask);
+        *regAddr = regVal;
+    }
+}
+EXPORT_SYMBOL(MloadRegW);
+
+void MloadRegR(MloadCmdqIf_t *pCmqInterface_t, u32 uBank, u32 uOffset, u16 *uValue)
+{
+    if (pCmqInterface_t == NULL && gpIoBase)
+    {
+        *uValue = *(u16 *)(gpIoBase + uBank * 0x200 + uOffset * 4);
+    }
+    else
+    {
+        *uValue = 0;
+    }
+}
+
+u32 MloadPollRegBit(MloadCmdqIf_t *pCmqInterface_t, u32 uBank, u32 uOffset, u16 uValue, u16 Mask, u32 bPollEq)
+{
+    if (pCmqInterface_t)
+    {
+        return pCmqInterface_t->RegPollWait(pCmqInterface_t, (uBank * 0x100) + (uOffset * 2), uValue, Mask, 1000);
+    }
+
+    return 0xFFFFFFFF;
+}
+
+void MloadDelayNs(MloadCmdqIf_t *pCmqInterface_t, u32 uTimeNs)
+{
+    if (pCmqInterface_t)
+    {
+        pCmqInterface_t->CmdDelay(pCmqInterface_t, uTimeNs);
+    }
+    else
+    {
+        udelay(uTimeNs / 1000);
+    }
+}

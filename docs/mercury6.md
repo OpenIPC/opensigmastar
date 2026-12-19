@@ -1,0 +1,86 @@
+# Mercury6 (SSC359G, MSC359G, SSD268G, SSC8836)
+
+`CHIPARCH=mercury6`. SigmaStar's SDK name for the family is TIRAMISU.
+Kernel: Linux 4.9.227 with SigmaStar's Mercury6 `drivers/sstar`, as in the
+Tapo H500 GPL package (`ssd920_sdk/kernel`).
+
+## What is built
+
+Every kernel module of SigmaStar's Mercury6 camera media stack, from source:
+
+| Module | Source |
+|--------|--------|
+| `mhal.ko` | `kernel/mercury6/mhal/`: all 251 files of SigmaStar's `sdk/mhal` in their original tree (ISP, ISP 3A algorithms, ISP middle layer, VIF, CSI, sensor interface, VPE/scaler, LDC, region/GOP, CMDQ, mload, H.264/H.265/JPEG encoder HAL and the WAVE5 host API, JPEG decoder, audio, DIVP, GE, display, panel, HDMI TX, MIPI TX, IPU, early init) |
+| `mi_common.ko`, `mi_sys.ko`, `mi_sensor.ko`, `mi_vif.ko`, `mi_isp.ko`, `mi_scl.ko`, `mi_rgn.ko`, `mi_ldc.ko`, `mi_shadow.ko`, `mi_venc.ko` | `kernel/mercury6/<module>/` |
+
+`mi_ldc.ko` links SigmaStar's two prebuilt algorithm archives
+(`mi_ldc/lib/libeptzLinux.a`, `libMVE_LINUX.a`, from the SDK's
+`sigma_common_libs`), as SigmaStar's build does; they were never part of
+mi_ldc's sources and carry no debug information.
+
+The reference is SigmaStar's module set in the Tapo H500 GPL package
+(`project/release/chip/m6/xvr/common/glibc/9.1.0/modules/4.9.227`,
+"project_commit.4314ad5 sdk_commit.0912413", built 2021-11-16 with gcc 9.1).
+Those modules were built with full DWARF, which gives every original file
+name and path, every function with its parameters and locals, every type
+with its layout and the line table. The sources keep that structure:
+
+- One `.c` per original file, same name and path, functions and file-scope
+  variables in original line order. Very large files are split into a `.c`
+  and an `.inc` it includes (one translation unit, as the original);
+  `disp/hal/mercury6/src/hal_disp.c` includes 18 other `.c` files, as
+  SigmaStar's does.
+- Headers are generated from the DWARF in declaration order, at their
+  original paths (several share a basename in different directories), with
+  relative includes. SigmaStar's modules were not all built against the
+  same versions of shared headers (for example `MHalVpeIspInputConfig_t`
+  is 60 bytes in mi_isp and 68 in mhal), so each MI module keeps its own
+  copy of the MHAL headers it uses. Packed structs, explicit alignment and
+  register-map padding are restored from the member offsets. Each module
+  or subsystem has a `*_layout_check.c` that asserts its struct sizes and
+  member offsets against the DWARF at build time.
+- Macros are not in DWARF: their names are ours, their values come from the
+  binaries. Log and BUG macros take the line number SigmaStar printed, so
+  every message is the same text.
+- Exports, module parameters (names included: mhal's built-in-style files
+  prefix theirs with the file name, as SigmaStar's build did), ioctl
+  numbers and `.modinfo` are SigmaStar's, so the SDK's user-space libraries
+  and other modules work with these unchanged. The public MI headers are
+  `include/mercury6`.
+- mhal's sources are built as built-in code (`mhal/builtin.h`), as
+  SigmaStar built them, except `module.c` and
+  `vcodec/drv/common/drv_vcodec_common.c`, which were module code.
+
+They behave as SigmaStar's modules, bugs included; the bugs found are kept
+for later, separate fixes. The most visible: after `rmmod mi_sys` its
+`mi_log` thread keeps running and oopses, because module exit never calls
+`MI_SYS_IMPL_Exit`, which stops it.
+
+## Build
+
+```sh
+make -C kernel KDIR=<Mercury6 4.9.227 kernel> CHIPARCH=mercury6 \
+     ARCH=arm CROSS_COMPILE=arm-openipc-linux-gnueabihf-
+```
+
+## How it was checked
+
+- Each module against SigmaStar's: the same exported symbols, every global
+  SigmaStar's defines and no others, no undefined symbol SigmaStar's did
+  not have, the same module parameters and `.modinfo`.
+- Per function, the calls and references to every external symbol were
+  compared with the binary (helpers only one side inlines expanded); every
+  remaining difference was traced to inlining or code merging between gcc
+  9.1 and gcc 13. Initialised data was compared byte for byte, and
+  register access widths per function.
+- qemu-bench `ssc359g`, our 4.9.227 kernel, a GC5623 on pad 1: an
+  application runs sensor → VIF → ISP → scaler (realtime bind), polls the
+  scaler port and takes four NV12 frames, then every file under
+  `/proc/mi_modules` is read and all modules are unloaded. With all eleven
+  modules from source, the frames, the whole kernel log (addresses and
+  numbers masked) and the unload are the same as with SigmaStar's modules.
+  The run does not exercise encoding (the 2021 encoder driver rejects the
+  newer encoder firmware the test image has), regions, LDC, audio,
+  display or decoding; for those the static comparisons are the evidence.
+
+Not run on hardware.

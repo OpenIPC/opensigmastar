@@ -1,0 +1,262 @@
+#ifndef _HAL_DISP_CVBS_TIMING_TBL_C_
+#define _HAL_DISP_CVBS_TIMING_TBL_C_
+
+#include "hal_disp_cvbs_timing_tbl.h"
+
+#define REG_DAC_ATOP_00_L        (REG_DAC_ATOP_BASE + 0x00)
+#define REG_DAC_ATOP_14_L        (REG_DAC_ATOP_BASE + 0x28)
+#define REG_DAC_ATOP_15_L        (REG_DAC_ATOP_BASE + 0x2A)
+#define REG_DAC_ATOP_16_L        (REG_DAC_ATOP_BASE + 0x2C)
+#define REG_DAC_ATOP_1D_L        (REG_DAC_ATOP_BASE + 0x3A)
+#define REG_DAC_ATOP_1F_L        (REG_DAC_ATOP_BASE + 0x3E)
+#define REG_DAC_ATOP_29_L        (REG_DAC_ATOP_BASE + 0x52)
+#define REG_DAC_ATOP_36_L        (REG_DAC_ATOP_BASE + 0x6C)
+#define REG_DISP_PLL_40_L        (REG_DISP_PLL_BASE + 0x80)
+#define REG_DISP_PLL_40_H        (REG_DISP_PLL_BASE + 0x81)
+#define REG_DISP_PLL_41_L        (REG_DISP_PLL_BASE + 0x82)
+#define REG_DISP_PLL_41_H        (REG_DISP_PLL_BASE + 0x83)
+#define REG_DISP_PLL_42_L        (REG_DISP_PLL_BASE + 0x84)
+#define REG_DISP_PLL_42_H        (REG_DISP_PLL_BASE + 0x85)
+#define REG_DISP_PLL_43_L        (REG_DISP_PLL_BASE + 0x86)
+#define REG_DISP_PLL_43_H        (REG_DISP_PLL_BASE + 0x87)
+#define REG_DISP_PLL_48_L        (REG_DISP_PLL_BASE + 0x90)
+#define REG_DISP_PLL_48_H        (REG_DISP_PLL_BASE + 0x91)
+#define REG_DISP_PLL_49_L        (REG_DISP_PLL_BASE + 0x92)
+#define REG_DISP_PLL_4A_L        (REG_DISP_PLL_BASE + 0x94)
+#define REG_DISP_PLL_4A_H        (REG_DISP_PLL_BASE + 0x95)
+#define REG_DISP_PLL_4B_L        (REG_DISP_PLL_BASE + 0x96)
+#define REG_DISP_PLL_4B_H        (REG_DISP_PLL_BASE + 0x97)
+#define REG_DISP_PLL_4C_L        (REG_DISP_PLL_BASE + 0x98)
+#define REG_DISP_PLL_4C_H        (REG_DISP_PLL_BASE + 0x99)
+#define REG_DISP_PLL_6F_L        (REG_DISP_PLL_BASE + 0xDE)
+#define REG_DISP_PLL_6F_H        (REG_DISP_PLL_BASE + 0xDF)
+#define REG_TVENC_11_L           (REG_TVENC_BASE + 0x22)
+#define REG_TVENC_11_H           (REG_TVENC_BASE + 0x23)
+#define REG_TVENC_12_L           (REG_TVENC_BASE + 0x24)
+#define REG_TVENC_12_H           (REG_TVENC_BASE + 0x25)
+#define REG_TVENC_15_L           (REG_TVENC_BASE + 0x2A)
+#define REG_TVENC_15_H           (REG_TVENC_BASE + 0x2B)
+#define REG_TVENC_16_L           (REG_TVENC_BASE + 0x2C)
+#define REG_TVENC_16_H           (REG_TVENC_BASE + 0x2D)
+#define REG_TVENC_23_L           (REG_TVENC_BASE + 0x46)
+#define REG_TVENC_23_H           (REG_TVENC_BASE + 0x47)
+#define REG_TVENC_24_L           (REG_TVENC_BASE + 0x48)
+#define REG_TVENC_24_H           (REG_TVENC_BASE + 0x49)
+#define REG_TVENC_27_L           (REG_TVENC_BASE + 0x4E)
+#define REG_TVENC_27_H           (REG_TVENC_BASE + 0x4F)
+#define REG_TVENC_28_L           (REG_TVENC_BASE + 0x50)
+#define REG_TVENC_28_H           (REG_TVENC_BASE + 0x51)
+#define REG_TVENC_29_L           (REG_TVENC_BASE + 0x52)
+#define REG_TVENC_29_H           (REG_TVENC_BASE + 0x53)
+#define REG_TVENC_2A_L           (REG_TVENC_BASE + 0x54)
+#define REG_TVENC_2A_H           (REG_TVENC_BASE + 0x55)
+#define REG_TVENC_3C_L           (REG_TVENC_BASE + 0x78)
+#define REG_TVENC_3C_H           (REG_TVENC_BASE + 0x79)
+#define REG_TVENC_40_L           (REG_TVENC_BASE + 0x80)
+#define REG_TVENC_40_H           (REG_TVENC_BASE + 0x81)
+#define REG_TVENC_52_L           (REG_TVENC_BASE + 0xA4)
+#define REG_TVENC_52_H           (REG_TVENC_BASE + 0xA5)
+#define REG_TVENC_53_L           (REG_TVENC_BASE + 0xA6)
+#define REG_TVENC_53_H           (REG_TVENC_BASE + 0xA7)
+#define REG_TVENC_56_L           (REG_TVENC_BASE + 0xAC)
+#define REG_TVENC_56_H           (REG_TVENC_BASE + 0xAD)
+#define REG_TVENC_57_L           (REG_TVENC_BASE + 0xAE)
+#define REG_TVENC_57_H           (REG_TVENC_BASE + 0xAF)
+#define REG_TVENC_58_L           (REG_TVENC_BASE + 0xB0)
+#define REG_TVENC_58_H           (REG_TVENC_BASE + 0xB1)
+#define REG_TVENC_59_L           (REG_TVENC_BASE + 0xB2)
+#define REG_TVENC_59_H           (REG_TVENC_BASE + 0xB3)
+#define REG_TVENC_5A_L           (REG_TVENC_BASE + 0xB4)
+#define REG_TVENC_5A_H           (REG_TVENC_BASE + 0xB5)
+#define REG_TVENC_5B_L           (REG_TVENC_BASE + 0xB6)
+#define REG_TVENC_5B_H           (REG_TVENC_BASE + 0xB7)
+#define REG_TVENC_5C_L           (REG_TVENC_BASE + 0xB8)
+#define REG_TVENC_5C_H           (REG_TVENC_BASE + 0xB9)
+#define REG_TVENC_5D_L           (REG_TVENC_BASE + 0xBA)
+#define REG_TVENC_5D_H           (REG_TVENC_BASE + 0xBB)
+#define REG_TVENC_66_L           (REG_TVENC_BASE + 0xCC)
+#define REG_TVENC_66_H           (REG_TVENC_BASE + 0xCD)
+#define REG_TVENC_6E_L           (REG_TVENC_BASE + 0xDC)
+#define REG_TVENC_6E_H           (REG_TVENC_BASE + 0xDD)
+#define REG_TVENC_6F_L           (REG_TVENC_BASE + 0xDE)
+#define REG_TVENC_6F_H           (REG_TVENC_BASE + 0xDF)
+
+MS_U8 ST_CVBS_IDAC_COMMON_TBL[CVBS_IDAC_COMMON_REG_NUM][REG_TBL_ADDR_SIZE + REG_TBL_MASK_SIZE + REG_TBL_DATA_SIZE] =
+{
+ { DRV_REG(REG_DAC_ATOP_14_L), 0x08, 0x08,
+ },
+ { DRV_REG(REG_DAC_ATOP_15_L), 0x08, 0x08,
+ },
+ { DRV_REG(REG_DAC_ATOP_16_L), 0xFF, 0x01,
+ },
+ { DRV_REG(REG_DAC_ATOP_1F_L), 0xFF, 0x00,
+ },
+ { DRV_REG(REG_DAC_ATOP_00_L), 0xF0, 0x00,
+ },
+ { DRV_REG(REG_DAC_ATOP_36_L), 0xFF, 0x00,
+ },
+ { DRV_REG(REG_DAC_ATOP_1D_L), 0xFF, 0x01,
+ },
+ { DRV_REG(REG_DAC_ATOP_29_L), 0xFF, 0x03,
+ },
+};
+
+MS_U8 ST_CVBS_PLL_COMMON_TBL[CVBS_PLL_COMMON_REG_NUM][REG_TBL_ADDR_SIZE + REG_TBL_MASK_SIZE + REG_TBL_DATA_SIZE] =
+{
+ { DRV_REG(REG_DISP_PLL_48_L), 0xFF, 0x00,
+ },
+ { DRV_REG(REG_DISP_PLL_48_H), 0xFF, 0x00,
+ },
+ { DRV_REG(REG_DISP_PLL_49_L), 0xFF, 0x40,
+ },
+ { DRV_REG(REG_DISP_PLL_40_L), 0xFF, 0x81,
+ },
+ { DRV_REG(REG_DISP_PLL_40_H), 0xFF, 0x22,
+ },
+ { DRV_REG(REG_DISP_PLL_41_L), 0xFF, 0x20,
+ },
+ { DRV_REG(REG_DISP_PLL_41_H), 0xFF, 0x04,
+ },
+ { DRV_REG(REG_DISP_PLL_42_L), 0xFF, 0x03,
+ },
+ { DRV_REG(REG_DISP_PLL_42_H), 0xFF, 0x00,
+ },
+ { DRV_REG(REG_DISP_PLL_43_L), 0xFF, 0x03,
+ },
+ { DRV_REG(REG_DISP_PLL_43_H), 0xFF, 0x00,
+ },
+ { DRV_REG(REG_DISP_PLL_4A_L), 0xFF, 0x01,
+ },
+ { DRV_REG(REG_DISP_PLL_4A_H), 0xFF, 0x58,
+ },
+ { DRV_REG(REG_DISP_PLL_4B_L), 0xFF, 0x00,
+ },
+ { DRV_REG(REG_DISP_PLL_4B_H), 0xFF, 0x00,
+ },
+ { DRV_REG(REG_DISP_PLL_6F_L), 0xFF, 0x00,
+ },
+ { DRV_REG(REG_DISP_PLL_6F_H), 0xFF, 0x00,
+ },
+ { DRV_REG(REG_DISP_PLL_4C_L), 0xFF, 0x00,
+ },
+ { DRV_REG(REG_DISP_PLL_4C_H), 0xFF, 0x00,
+ },
+};
+
+MS_U8 ST_CVBS_TVENC_COMMON_TBL[CVBS_TVENC_COMMON_REG_NUM][REG_TBL_ADDR_SIZE + REG_TBL_MASK_SIZE + REG_TBL_DATA_SIZE] =
+{
+ { DRV_REG(REG_TVENC_11_H), 0xFF, 0x03,
+ },
+ { DRV_REG(REG_TVENC_12_H), 0xFF, 0x02,
+ },
+ { DRV_REG(REG_TVENC_15_L), 0xFF, 0x00,
+ },
+ { DRV_REG(REG_TVENC_15_H), 0xFF, 0x00,
+ },
+ { DRV_REG(REG_TVENC_16_H), 0xFF, 0x00,
+ },
+ { DRV_REG(REG_TVENC_23_L), 0xFF, 0x00,
+ },
+ { DRV_REG(REG_TVENC_23_H), 0xFF, 0x00,
+ },
+ { DRV_REG(REG_TVENC_24_H), 0xFF, 0x00,
+ },
+ { DRV_REG(REG_TVENC_27_H), 0xFF, 0x00,
+ },
+ { DRV_REG(REG_TVENC_28_H), 0xFF, 0x03,
+ },
+ { DRV_REG(REG_TVENC_29_H), 0xFF, 0x00,
+ },
+ { DRV_REG(REG_TVENC_2A_H), 0xFF, 0x02,
+ },
+ { DRV_REG(REG_TVENC_3C_L), 0xFF, 0x0C,
+ },
+ { DRV_REG(REG_TVENC_3C_H), 0xFF, 0x00,
+ },
+ { DRV_REG(REG_TVENC_52_H), 0xFF, 0x41,
+ },
+ { DRV_REG(REG_TVENC_53_L), 0xFF, 0x06,
+ },
+ { DRV_REG(REG_TVENC_53_H), 0xFF, 0x08,
+ },
+ { DRV_REG(REG_TVENC_56_H), 0xFF, 0x00,
+ },
+ { DRV_REG(REG_TVENC_57_L), 0xFF, 0x04,
+ },
+ { DRV_REG(REG_TVENC_57_H), 0xFF, 0x00,
+ },
+ { DRV_REG(REG_TVENC_5C_L), 0xFF, 0x00,
+ },
+ { DRV_REG(REG_TVENC_5C_H), 0xFF, 0x00,
+ },
+ { DRV_REG(REG_TVENC_5D_L), 0xFF, 0x00,
+ },
+ { DRV_REG(REG_TVENC_5D_H), 0xFF, 0x00,
+ },
+ { DRV_REG(REG_TVENC_66_L), 0xFF, 0x80,
+ },
+ { DRV_REG(REG_TVENC_40_H), 0xFF, 0x00,
+ },
+};
+
+MS_U8 ST_CVBS_TVENC_TBL[CVBS_TVENC_REG_NUM][REG_TBL_ADDR_SIZE + REG_TBL_MASK_SIZE + HAL_DISP_CVBS_ID_NUM] =
+{
+ { DRV_REG(REG_TVENC_11_L), 0xFF, 0x59, 0x5F,
+ },
+ { DRV_REG(REG_TVENC_12_L), 0xFF, 0x0C, 0x70,
+ },
+ { DRV_REG(REG_TVENC_16_L), 0xFF, 0x2C, 0x30,
+ },
+ { DRV_REG(REG_TVENC_24_L), 0xFF, 0x89, 0x8F,
+ },
+ { DRV_REG(REG_TVENC_27_L), 0xFF, 0x8A, 0x90,
+ },
+ { DRV_REG(REG_TVENC_28_L), 0xFF, 0x59, 0x5F,
+ },
+ { DRV_REG(REG_TVENC_29_L), 0xFF, 0x2D, 0x31,
+ },
+ { DRV_REG(REG_TVENC_2A_L), 0xFF, 0x0C, 0x70,
+ },
+ { DRV_REG(REG_TVENC_52_L), 0xFF, 0xA4, 0xA0,
+ },
+ { DRV_REG(REG_TVENC_56_L), 0xFF, 0x60, 0x66,
+ },
+ { DRV_REG(REG_TVENC_58_L), 0xFF, 0x40, 0x45,
+ },
+ { DRV_REG(REG_TVENC_58_H), 0xFF, 0x40, 0x45,
+ },
+ { DRV_REG(REG_TVENC_59_L), 0xFF, 0x40, 0x45,
+ },
+ { DRV_REG(REG_TVENC_59_H), 0xFF, 0x40, 0x45,
+ },
+ { DRV_REG(REG_TVENC_5A_L), 0xFF, 0x5A, 0x62,
+ },
+ { DRV_REG(REG_TVENC_5A_H), 0xFF, 0x5A, 0x62,
+ },
+ { DRV_REG(REG_TVENC_5B_L), 0xFF, 0x5A, 0x62,
+ },
+ { DRV_REG(REG_TVENC_5B_H), 0xFF, 0x5A, 0x62,
+ },
+ { DRV_REG(REG_TVENC_6E_L), 0xFF, 0x40, 0x45,
+ },
+ { DRV_REG(REG_TVENC_6E_H), 0xFF, 0x40, 0x45,
+ },
+ { DRV_REG(REG_TVENC_6F_L), 0xFF, 0x5A, 0x62,
+ },
+ { DRV_REG(REG_TVENC_6F_H), 0xFF, 0x5A, 0x62,
+ },
+ { DRV_REG(REG_TVENC_66_H), 0xFF, 0x00, 0x10,
+ },
+ { DRV_REG(REG_TVENC_40_L), 0xFF, 0xC3, 0xE3,
+ },
+};
+
+HAL_DISP_CVBS_INFO stHAL_DISP_CVBS_TIMING_TBL[HAL_DISP_CVBS_TAB_NUM] =
+{
+    {*ST_CVBS_IDAC_COMMON_TBL, CVBS_IDAC_COMMON_REG_NUM, HAL_DISP_CVBS_IP_COMMON},
+    {*ST_CVBS_PLL_COMMON_TBL, CVBS_PLL_COMMON_REG_NUM, HAL_DISP_CVBS_IP_COMMON},
+    {*ST_CVBS_TVENC_TBL, CVBS_TVENC_REG_NUM, HAL_DISP_CVBS_IP_NORMAL},
+    {*ST_CVBS_TVENC_COMMON_TBL, CVBS_TVENC_COMMON_REG_NUM, HAL_DISP_CVBS_IP_COMMON},
+};
+
+#endif

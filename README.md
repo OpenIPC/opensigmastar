@@ -17,6 +17,7 @@ so it can be fixed and does not depend on a blob built for one kernel.
 | infinity2m | SSD201, SSD202D, SSR621Q | `infinity2m` | [OpenIPC/linux `sigmastar-infinity2m`](https://github.com/OpenIPC/linux/tree/sigmastar-infinity2m) (4.9.84) |
 | iford | SSC029A, SSC029B, SSC029C | `iford` | SigmaStar's Iford SDK IMD00V2.1.0 kernel (5.10.117); no OpenIPC kernel yet |
 | ifliegen | SSC034A, SSC034B | `ifliegen` | SigmaStar's Ifliegen SDK ILSSV01C12 kernel (4.9.84); no OpenIPC kernel yet |
+| mercury6 | SSC359G, MSC359G, SSD268G, SSC8836 | `mercury6` | SigmaStar's Mercury6 kernel (4.9.227) from the Tapo H500 GPL package; no OpenIPC kernel yet |
 
 ## SigmaStar families in OpenIPC
 
@@ -159,6 +160,8 @@ relocations are unchanged.
 | `open_mhal.ko` (part) | infinity2m | Display (`MHAL_DISP_*`), panel (`MhalPnl*`) and regions/GOP (`MHAL_RGN_*`) HALs with their Linux OS layers, linked into the relinked `mhal` in place of the SDK's own copies; see [docs/infinity2m.md](docs/infinity2m.md). | SigmaStar, `boot_621_release_20200522` `drivers/mstar/{disp,panel,rgn,common}` (`kernel/disp`, `kernel/panel`, `kernel/rgn`, `kernel/common`) |
 | `open_hdmi.ko` | infinity2m | Switches the HDMI output on through that API, from sysfs: `/sys/kernel/open_hdmi/output` (write `1080p60`, `1080p50`, `720p60`, `720p50`, `1024x768p60`, `1280x1024p60`, `1440x900p60` or `off`), `hpd`, `edid`. Parameters `output=` (on at load) and `color=rgb444\|yuv444` (RGB 4:4:4 by default, as the display hands the transmitter RGB; `yuv444` has the transmitter convert to YCbCr). | this repository (`kernel/hdmi`) |
 
+| `mhal.ko`, `mi_common.ko`, `mi_sys.ko`, `mi_sensor.ko`, `mi_vif.ko`, `mi_isp.ko`, `mi_scl.ko`, `mi_rgn.ko`, `mi_ldc.ko`, `mi_shadow.ko`, `mi_venc.ko` | mercury6 | SigmaStar's whole Mercury6 camera media stack: the MHAL hardware layer (all 251 files: ISP and its 3A, VIF/CSI/sensor interface, scaler, encoders, display, audio, ...) and the MI modules; drop-ins for the SDK's modules (`mi_ldc` links the SDK's two prebuilt algorithm archives, as SigmaStar's build does) | rebuilt in this repository from SigmaStar's 2021-11-16 Mercury6 modules, whose full debug information names every original file, function, type and line (`kernel/mercury6`); see [docs/mercury6.md](docs/mercury6.md) |
+
 MI_DISP itself (`mi_disp.ko`) is still the SDK's; the display HAL under it
 is now from source. Start the display first, then write the same timing to
 `open_hdmi/output`.
@@ -177,8 +180,9 @@ make -C kernel KDIR=<kernel> CHIPARCH=infinity2m \
      ARCH=arm CROSS_COMPILE=arm-openipc-linux-gnueabihf-
 ```
 
-iford and ifliegen build the same way against their SDK kernels; the docs
-pages give the kernel configs and toolchains.
+iford and ifliegen build the same way against their SDK kernels, and
+mercury6 against a Mercury6 4.9.227 kernel; the docs pages give the kernel
+configs and toolchains.
 
 OpenIPC firmware builds it as the `sigmastar-opensdk` package.
 
@@ -206,7 +210,9 @@ of the modules for a 5.10 kernel with `open_kcompat.ko`.
 `include/<CHIPARCH>/` holds the MI headers (`mi_*.h`) that match the
 family's libraries: for infinity2m with `sstarFb.h`, the ones OpenIPC
 firmware ships; for iford and ifliegen, the SDK's `release/include` as
-shipped, which their module builds use too. For
+shipped, which their module builds use too; for mercury6, the
+`release/include` of the Tapo H500 GPL package (its `isp/` and `ipu/`
+symlinks resolved to the Mercury6 `tiramisu` copies). For
 infinity2m they match the i2m NVR SDK (2020-03). That SDK's `libmi_vdec`
 has no `stErrHandlePolicy` in `MI_VDEC_VideoAttr_t` (4 bytes, from its
 DWARF), so the header leaves it out.
@@ -230,6 +236,13 @@ qemu-bench's `ssc029` the Iford set runs the SDK's `preview` (sensor, VIF,
 ISP, scaler, H.264) to RTSP with the same decoded frames as SigmaStar's own
 modules; in `ssc034a`/`ssc034b` the Ifliegen set gives byte-identical
 `venc_demo` H.264 and H.265 output, and loads and unloads cleanly. Not run on
+hardware.
+
+mercury6: all eleven kernel modules build from source against a Mercury6
+4.9.227 kernel. In qemu-bench's `ssc359g` machine they run a sensor → VIF →
+ISP → scaler pipeline with `poll()` and give the same frames, the same
+kernel log and `/proc/mi_modules` output, and the same load and unload as
+SigmaStar's own modules ([docs/mercury6.md](docs/mercury6.md)). Not run on
 hardware.
 
 ## License

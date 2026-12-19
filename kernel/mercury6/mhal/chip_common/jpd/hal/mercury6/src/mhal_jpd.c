@@ -1,0 +1,2088 @@
+#include "../../common/inc/MsCommon.h"
+#include "../../common/inc/njpeg_def.h"
+#include "../../common/inc/MapiJPD.h"
+#include "../pub/mhal_jpd.h"
+#include "../inc/mhal_jpd_reg.h"
+#include "cam_os_wrapper.h"
+#include "../../common/inc/osalJPD.h"
+
+#undef inline
+#define inline inline __attribute__((unused)) notrace
+
+#ifndef TRUE
+#define TRUE 1
+#endif
+#ifndef FALSE
+#define FALSE 0
+#endif
+#ifndef BIT
+#define BIT(_bit_) (1 << (_bit_))
+#endif
+
+#define E_NJPD_DEBUG_HAL_MSG 0x04
+
+#define NJPD_DEBUG_HAL_MSG(format, args...) \
+    do \
+    { \
+        if(_u8NJPDHalDbgLevel & E_NJPD_DEBUG_HAL_MSG) \
+        { \
+            CamOsPrintf(format, ##args); \
+        } \
+    } while(0)
+
+#define NJPD_OFFSET(x) ((x) * 2)
+
+#define BK_NJPD1_GLOBAL_SETTING00 (NJPD1_REG_BASE + NJPD_OFFSET(0x00))
+#define BK_NJPD1_GLOBAL_SETTING01 (NJPD1_REG_BASE + NJPD_OFFSET(0x01))
+#define BK_NJPD1_GLOBAL_SETTING02 (NJPD1_REG_BASE + NJPD_OFFSET(0x02))
+#define BK_NJPD1_RESTART_INTERVAL (NJPD1_REG_BASE + NJPD_OFFSET(0x05))
+#define BK_NJPD1_IMG_HSIZE (NJPD1_REG_BASE + NJPD_OFFSET(0x06))
+#define BK_NJPD1_IMG_VSIZE (NJPD1_REG_BASE + NJPD_OFFSET(0x07))
+#define BK_NJPD1_WRITE_ONE_CLEAR (NJPD1_REG_BASE + NJPD_OFFSET(0x08))
+#define BK_NJPD1_ROI_H_START (NJPD1_REG_BASE + NJPD_OFFSET(0x09))
+#define BK_NJPD1_ROI_V_START (NJPD1_REG_BASE + NJPD_OFFSET(0x0a))
+#define BK_NJPD1_ROI_H_SIZE (NJPD1_REG_BASE + NJPD_OFFSET(0x0b))
+#define BK_NJPD1_ROI_V_SIZE (NJPD1_REG_BASE + NJPD_OFFSET(0x0c))
+#define BK_NJPD1_GATED_CLOCK_CTRL (NJPD1_REG_BASE + NJPD_OFFSET(0x0d))
+#define BK_NJPD1_MIU_READ_STATUS (NJPD1_REG_BASE + NJPD_OFFSET(0x0e))
+#define BK_NJPD1_MIU_READ_START_ADDR_L (NJPD1_REG_BASE + NJPD_OFFSET(0x10))
+#define BK_NJPD1_MIU_READ_START_ADDR_H (NJPD1_REG_BASE + NJPD_OFFSET(0x11))
+#define BK_NJPD1_MIU_READ_BUFFER0_START_ADDR_L (NJPD1_REG_BASE + NJPD_OFFSET(0x12))
+#define BK_NJPD1_MIU_READ_BUFFER0_START_ADDR_H (NJPD1_REG_BASE + NJPD_OFFSET(0x13))
+#define BK_NJPD1_MIU_READ_BUFFER0_END_ADDR_L (NJPD1_REG_BASE + NJPD_OFFSET(0x14))
+#define BK_NJPD1_MIU_READ_BUFFER0_END_ADDR_H (NJPD1_REG_BASE + NJPD_OFFSET(0x15))
+#define BK_NJPD1_MIU_READ_BUFFER1_START_ADDR_L (NJPD1_REG_BASE + NJPD_OFFSET(0x16))
+#define BK_NJPD1_MIU_READ_BUFFER1_START_ADDR_H (NJPD1_REG_BASE + NJPD_OFFSET(0x17))
+#define BK_NJPD1_MIU_READ_BUFFER1_END_ADDR_L (NJPD1_REG_BASE + NJPD_OFFSET(0x18))
+#define BK_NJPD1_MIU_READ_BUFFER1_END_ADDR_H (NJPD1_REG_BASE + NJPD_OFFSET(0x19))
+#define BK_NJPD1_MIU_WRITE_START_ADDR_L (NJPD1_REG_BASE + NJPD_OFFSET(0x1a))
+#define BK_NJPD1_MIU_WRITE_START_ADDR_H (NJPD1_REG_BASE + NJPD_OFFSET(0x1b))
+#define BK_NJPD1_MIU_WRITE_POINTER_ADDR_L (NJPD1_REG_BASE + NJPD_OFFSET(0x1c))
+#define BK_NJPD1_MIU_WRITE_POINTER_ADDR_H (NJPD1_REG_BASE + NJPD_OFFSET(0x1d))
+#define BK_NJPD1_MIU_READ_POINTER_ADDR_L (NJPD1_REG_BASE + NJPD_OFFSET(0x1e))
+#define BK_NJPD1_MIU_READ_POINTER_ADDR_H (NJPD1_REG_BASE + NJPD_OFFSET(0x1f))
+#define BK_NJPD1_MIU_HTABLE_START_ADDR_L (NJPD1_REG_BASE + NJPD_OFFSET(0x20))
+#define BK_NJPD1_MIU_HTABLE_START_ADDR_H (NJPD1_REG_BASE + NJPD_OFFSET(0x21))
+#define BK_NJPD1_MIU_GTABLE_START_ADDR_L (NJPD1_REG_BASE + NJPD_OFFSET(0x22))
+#define BK_NJPD1_MIU_GTABLE_START_ADDR_H (NJPD1_REG_BASE + NJPD_OFFSET(0x23))
+#define BK_NJPD1_MIU_QTABLE_START_ADDR_L (NJPD1_REG_BASE + NJPD_OFFSET(0x24))
+#define BK_NJPD1_MIU_QTABLE_START_ADDR_H (NJPD1_REG_BASE + NJPD_OFFSET(0x25))
+#define BK_NJPD1_MIU_HTABLE_SIZE (NJPD1_REG_BASE + NJPD_OFFSET(0x26))
+#define BK_NJPD1_IBUF_READ_LENGTH (NJPD1_REG_BASE + NJPD_OFFSET(0x28))
+#define BK_NJPD1_IRQ_CLEAR (NJPD1_REG_BASE + NJPD_OFFSET(0x29))
+#define BK_NJPD1_IRQ_FORCE (NJPD1_REG_BASE + NJPD_OFFSET(0x2a))
+#define BK_NJPD1_IRQ_MASK (NJPD1_REG_BASE + NJPD_OFFSET(0x2b))
+#define BK_NJPD1_IRQ_FINAL_S (NJPD1_REG_BASE + NJPD_OFFSET(0x2c))
+#define BK_NJPD1_MIU_TLB (NJPD1_REG_BASE + NJPD_OFFSET(0x2f) + 1)
+#define BK_NJPD1_ROW_IDEX (NJPD1_REG_BASE + NJPD_OFFSET(0x30))
+#define BK_NJPD1_COLUMN_IDEX (NJPD1_REG_BASE + NJPD_OFFSET(0x31))
+#define BK_NJPD1_DEBUG_BUS_SELECT (NJPD1_REG_BASE + NJPD_OFFSET(0x32))
+#define BK_NJPD1_DEBUG_BUS_H (NJPD1_REG_BASE + NJPD_OFFSET(0x33))
+#define BK_NJPD1_DEBUG_BUS_L (NJPD1_REG_BASE + NJPD_OFFSET(0x34))
+#define BK_NJPD1_TBC (NJPD1_REG_BASE + NJPD_OFFSET(0x40))
+#define BK_NJPD1_TBC_RDATA_L (NJPD1_REG_BASE + NJPD_OFFSET(0x43))
+#define BK_NJPD1_TBC_RDATA_H (NJPD1_REG_BASE + NJPD_OFFSET(0x44))
+#define BK_NJPD1_SPARE00 (NJPD1_REG_BASE + NJPD_OFFSET(0x48))
+#define BK_NJPD1_SPARE01 (NJPD1_REG_BASE + NJPD_OFFSET(0x49))
+#define BK_NJPD1_SPARE02 (NJPD1_REG_BASE + NJPD_OFFSET(0x4a))
+#define BK_NJPD1_SPARE03 (NJPD1_REG_BASE + NJPD_OFFSET(0x4b))
+#define BK_NJPD1_SPARE04 (NJPD1_REG_BASE + NJPD_OFFSET(0x4c))
+#define BK_NJPD1_SPARE05 (NJPD1_REG_BASE + NJPD_OFFSET(0x4d))
+#define BK_NJPD1_SPARE06 (NJPD1_REG_BASE + NJPD_OFFSET(0x4e))
+#define BK_NJPD1_SPARE07 (NJPD1_REG_BASE + NJPD_OFFSET(0x4f))
+#define BK_NJPD1_MARB_SETTING_04 (NJPD1_REG_BASE + NJPD_OFFSET(0x54))
+#define BK_NJPD1_MARB_SETTING_06 (NJPD1_REG_BASE + NJPD_OFFSET(0x56))
+#define BK_NJPD1_MARB_SETTING_07 (NJPD1_REG_BASE + NJPD_OFFSET(0x57))
+#define BK_NJPD1_MARB_UBOUND_0_L (NJPD1_REG_BASE + NJPD_OFFSET(0x58))
+#define BK_NJPD1_MARB_UBOUND_0_H (NJPD1_REG_BASE + NJPD_OFFSET(0x59))
+#define BK_NJPD1_MARB_LBOUND_0_L (NJPD1_REG_BASE + NJPD_OFFSET(0x5a))
+#define BK_NJPD1_MARB_LBOUND_0_H (NJPD1_REG_BASE + NJPD_OFFSET(0x5b))
+#define BK_NJPD1_MARB_CRC_MODE (NJPD1_REG_BASE + NJPD_OFFSET(0x6d))
+#define BK_NJPD1_MARB_CRC_RESULT_0 (NJPD1_REG_BASE + NJPD_OFFSET(0x70))
+#define BK_NJPD1_MARB_CRC_RESULT_1 (NJPD1_REG_BASE + NJPD_OFFSET(0x71))
+#define BK_NJPD1_MARB_CRC_RESULT_2 (NJPD1_REG_BASE + NJPD_OFFSET(0x72))
+#define BK_NJPD1_MARB_CRC_RESULT_3 (NJPD1_REG_BASE + NJPD_OFFSET(0x73))
+#define BK_NJPD1_MARB_RESET (NJPD1_REG_BASE + NJPD_OFFSET(0x74))
+#define BK_NJPD1_HANDSHAKE_CNT (NJPD1_REG_BASE + NJPD_OFFSET(0x74) + 1)
+#define BK_NJPD1_SW_MB_ROW_CNT (NJPD1_REG_BASE + NJPD_OFFSET(0x75))
+#define BK_NJPD1_HANDSHAKE (NJPD1_REG_BASE + NJPD_OFFSET(0x75) + 1)
+#define BK_NJPD1_TOP_MARB_PORT_ENABLE (NJPD1_REG_BASE + NJPD_OFFSET(0x76))
+#define BK_NJPD1_TOP_MARB_PORT_ENABLE_H (NJPD1_REG_BASE + NJPD_OFFSET(0x76) + 1)
+
+#define BK_NJPD2_GLOBAL_SETTING00 (NJPD2_REG_BASE + NJPD_OFFSET(0x00))
+#define BK_NJPD2_GLOBAL_SETTING01 (NJPD2_REG_BASE + NJPD_OFFSET(0x01))
+#define BK_NJPD2_GLOBAL_SETTING02 (NJPD2_REG_BASE + NJPD_OFFSET(0x02))
+#define BK_NJPD2_RESTART_INTERVAL (NJPD2_REG_BASE + NJPD_OFFSET(0x05))
+#define BK_NJPD2_IMG_HSIZE (NJPD2_REG_BASE + NJPD_OFFSET(0x06))
+#define BK_NJPD2_IMG_VSIZE (NJPD2_REG_BASE + NJPD_OFFSET(0x07))
+#define BK_NJPD2_WRITE_ONE_CLEAR (NJPD2_REG_BASE + NJPD_OFFSET(0x08))
+#define BK_NJPD2_ROI_H_START (NJPD2_REG_BASE + NJPD_OFFSET(0x09))
+#define BK_NJPD2_ROI_V_START (NJPD2_REG_BASE + NJPD_OFFSET(0x0a))
+#define BK_NJPD2_ROI_H_SIZE (NJPD2_REG_BASE + NJPD_OFFSET(0x0b))
+#define BK_NJPD2_ROI_V_SIZE (NJPD2_REG_BASE + NJPD_OFFSET(0x0c))
+#define BK_NJPD2_GATED_CLOCK_CTRL (NJPD2_REG_BASE + NJPD_OFFSET(0x0d))
+#define BK_NJPD2_MIU_READ_STATUS (NJPD2_REG_BASE + NJPD_OFFSET(0x0e))
+#define BK_NJPD2_MIU_READ_START_ADDR_L (NJPD2_REG_BASE + NJPD_OFFSET(0x10))
+#define BK_NJPD2_MIU_READ_START_ADDR_H (NJPD2_REG_BASE + NJPD_OFFSET(0x11))
+#define BK_NJPD2_MIU_READ_BUFFER0_START_ADDR_L (NJPD2_REG_BASE + NJPD_OFFSET(0x12))
+#define BK_NJPD2_MIU_READ_BUFFER0_START_ADDR_H (NJPD2_REG_BASE + NJPD_OFFSET(0x13))
+#define BK_NJPD2_MIU_READ_BUFFER0_END_ADDR_L (NJPD2_REG_BASE + NJPD_OFFSET(0x14))
+#define BK_NJPD2_MIU_READ_BUFFER0_END_ADDR_H (NJPD2_REG_BASE + NJPD_OFFSET(0x15))
+#define BK_NJPD2_MIU_READ_BUFFER1_START_ADDR_L (NJPD2_REG_BASE + NJPD_OFFSET(0x16))
+#define BK_NJPD2_MIU_READ_BUFFER1_START_ADDR_H (NJPD2_REG_BASE + NJPD_OFFSET(0x17))
+#define BK_NJPD2_MIU_READ_BUFFER1_END_ADDR_L (NJPD2_REG_BASE + NJPD_OFFSET(0x18))
+#define BK_NJPD2_MIU_READ_BUFFER1_END_ADDR_H (NJPD2_REG_BASE + NJPD_OFFSET(0x19))
+#define BK_NJPD2_MIU_WRITE_START_ADDR_L (NJPD2_REG_BASE + NJPD_OFFSET(0x1a))
+#define BK_NJPD2_MIU_WRITE_START_ADDR_H (NJPD2_REG_BASE + NJPD_OFFSET(0x1b))
+#define BK_NJPD2_MIU_WRITE_POINTER_ADDR_L (NJPD2_REG_BASE + NJPD_OFFSET(0x1c))
+#define BK_NJPD2_MIU_WRITE_POINTER_ADDR_H (NJPD2_REG_BASE + NJPD_OFFSET(0x1d))
+#define BK_NJPD2_MIU_READ_POINTER_ADDR_L (NJPD2_REG_BASE + NJPD_OFFSET(0x1e))
+#define BK_NJPD2_MIU_READ_POINTER_ADDR_H (NJPD2_REG_BASE + NJPD_OFFSET(0x1f))
+#define BK_NJPD2_MIU_HTABLE_START_ADDR_L (NJPD2_REG_BASE + NJPD_OFFSET(0x20))
+#define BK_NJPD2_MIU_HTABLE_START_ADDR_H (NJPD2_REG_BASE + NJPD_OFFSET(0x21))
+#define BK_NJPD2_MIU_GTABLE_START_ADDR_L (NJPD2_REG_BASE + NJPD_OFFSET(0x22))
+#define BK_NJPD2_MIU_GTABLE_START_ADDR_H (NJPD2_REG_BASE + NJPD_OFFSET(0x23))
+#define BK_NJPD2_MIU_QTABLE_START_ADDR_L (NJPD2_REG_BASE + NJPD_OFFSET(0x24))
+#define BK_NJPD2_MIU_QTABLE_START_ADDR_H (NJPD2_REG_BASE + NJPD_OFFSET(0x25))
+#define BK_NJPD2_MIU_HTABLE_SIZE (NJPD2_REG_BASE + NJPD_OFFSET(0x26))
+#define BK_NJPD2_IBUF_READ_LENGTH (NJPD2_REG_BASE + NJPD_OFFSET(0x28))
+#define BK_NJPD2_IRQ_CLEAR (NJPD2_REG_BASE + NJPD_OFFSET(0x29))
+#define BK_NJPD2_IRQ_FORCE (NJPD2_REG_BASE + NJPD_OFFSET(0x2a))
+#define BK_NJPD2_IRQ_MASK (NJPD2_REG_BASE + NJPD_OFFSET(0x2b))
+#define BK_NJPD2_IRQ_FINAL_S (NJPD2_REG_BASE + NJPD_OFFSET(0x2c))
+#define BK_NJPD2_MIU_TLB (NJPD2_REG_BASE + NJPD_OFFSET(0x2f) + 1)
+#define BK_NJPD2_ROW_IDEX (NJPD2_REG_BASE + NJPD_OFFSET(0x30))
+#define BK_NJPD2_COLUMN_IDEX (NJPD2_REG_BASE + NJPD_OFFSET(0x31))
+#define BK_NJPD2_DEBUG_BUS_SELECT (NJPD2_REG_BASE + NJPD_OFFSET(0x32))
+#define BK_NJPD2_DEBUG_BUS_H (NJPD2_REG_BASE + NJPD_OFFSET(0x33))
+#define BK_NJPD2_DEBUG_BUS_L (NJPD2_REG_BASE + NJPD_OFFSET(0x34))
+#define BK_NJPD2_TBC (NJPD2_REG_BASE + NJPD_OFFSET(0x40))
+#define BK_NJPD2_TBC_RDATA_L (NJPD2_REG_BASE + NJPD_OFFSET(0x43))
+#define BK_NJPD2_TBC_RDATA_H (NJPD2_REG_BASE + NJPD_OFFSET(0x44))
+#define BK_NJPD2_SPARE00 (NJPD2_REG_BASE + NJPD_OFFSET(0x48))
+#define BK_NJPD2_SPARE01 (NJPD2_REG_BASE + NJPD_OFFSET(0x49))
+#define BK_NJPD2_SPARE02 (NJPD2_REG_BASE + NJPD_OFFSET(0x4a))
+#define BK_NJPD2_SPARE03 (NJPD2_REG_BASE + NJPD_OFFSET(0x4b))
+#define BK_NJPD2_SPARE04 (NJPD2_REG_BASE + NJPD_OFFSET(0x4c))
+#define BK_NJPD2_SPARE05 (NJPD2_REG_BASE + NJPD_OFFSET(0x4d))
+#define BK_NJPD2_SPARE06 (NJPD2_REG_BASE + NJPD_OFFSET(0x4e))
+#define BK_NJPD2_SPARE07 (NJPD2_REG_BASE + NJPD_OFFSET(0x4f))
+#define BK_NJPD2_MARB_SETTING_04 (NJPD2_REG_BASE + NJPD_OFFSET(0x54))
+#define BK_NJPD2_MARB_SETTING_06 (NJPD2_REG_BASE + NJPD_OFFSET(0x56))
+#define BK_NJPD2_MARB_SETTING_07 (NJPD2_REG_BASE + NJPD_OFFSET(0x57))
+#define BK_NJPD2_MARB_UBOUND_0_L (NJPD2_REG_BASE + NJPD_OFFSET(0x58))
+#define BK_NJPD2_MARB_UBOUND_0_H (NJPD2_REG_BASE + NJPD_OFFSET(0x59))
+#define BK_NJPD2_MARB_LBOUND_0_L (NJPD2_REG_BASE + NJPD_OFFSET(0x5a))
+#define BK_NJPD2_MARB_LBOUND_0_H (NJPD2_REG_BASE + NJPD_OFFSET(0x5b))
+#define BK_NJPD2_MARB_CRC_MODE (NJPD2_REG_BASE + NJPD_OFFSET(0x6d))
+#define BK_NJPD2_MARB_CRC_RESULT_0 (NJPD2_REG_BASE + NJPD_OFFSET(0x70))
+#define BK_NJPD2_MARB_CRC_RESULT_1 (NJPD2_REG_BASE + NJPD_OFFSET(0x71))
+#define BK_NJPD2_MARB_CRC_RESULT_2 (NJPD2_REG_BASE + NJPD_OFFSET(0x72))
+#define BK_NJPD2_MARB_CRC_RESULT_3 (NJPD2_REG_BASE + NJPD_OFFSET(0x73))
+#define BK_NJPD2_MARB_RESET (NJPD2_REG_BASE + NJPD_OFFSET(0x74))
+#define BK_NJPD2_HANDSHAKE_CNT (NJPD2_REG_BASE + NJPD_OFFSET(0x74) + 1)
+#define BK_NJPD2_SW_MB_ROW_CNT (NJPD2_REG_BASE + NJPD_OFFSET(0x75))
+#define BK_NJPD2_HANDSHAKE (NJPD2_REG_BASE + NJPD_OFFSET(0x75) + 1)
+#define BK_NJPD2_TOP_MARB_PORT_ENABLE (NJPD2_REG_BASE + NJPD_OFFSET(0x76))
+#define BK_NJPD2_TOP_MARB_PORT_ENABLE_H (NJPD2_REG_BASE + NJPD_OFFSET(0x76) + 1)
+
+#define NJPD_PZ1_FLAG 0x0400
+#define NJPD_MIU1_RQ2_MASK 0x0686
+#define NJPD_MIU_SEL_CTRL 0x06F4
+#define NJPD_MIU_SEL_SW BIT(7)
+#define NJPD_MIU0_RQ2_MASK 0x1286
+#define NJPD_MIU_CLIENT_NJPD BIT(7)
+#define NJPD_JPD_SEL_CTRL 0x1E84
+#define NJPD_JPD_SEL_JPD BIT(7)
+#define NJPD_CLOCK 0x3894
+#define NJPD_CLOCK_DISABLE BIT(0)
+#define NJPD_CLOCK_SEL_288MHZ BIT(2)
+#define NJPD_SWRST BIT(4)
+
+#define NJPD_MIU0_BANK 0x1200
+#define NJPD_MIU1_BANK 0x0600
+#define NJPD_1608_BANK 0x60800
+#define NJPD_160F_BANK 0x60F00
+#define NJPD_1615_BANK 0x61500
+
+#define __HAL_NJPD_ReadByte(u32Reg) \
+    (*((volatile MS_U8 *)(u32NJPDRiuBaseAdd + ((u32Reg) << 1) - ((u32Reg) & 1))))
+
+#define __HAL_NJPD_Read2Byte(u32Reg) \
+    (*((volatile MS_U16 *)(u32NJPDRiuBaseAdd + ((u32Reg) << 1))))
+
+#define __HAL_NJPD_WriteByte(u32Reg, u8Val) \
+    __HAL_NJPD_ReadByte(u32Reg) = (u8Val)
+
+#define __HAL_NJPD_Write2Byte(u32Reg, u16Val) \
+    do \
+    { \
+        if((u32Reg) & 0x01) \
+        { \
+            *((volatile MS_U8 *)(u32NJPDRiuBaseAdd + ((u32Reg) << 1) - 1)) = (MS_U8)((u16Val)); \
+            *((volatile MS_U8 *)(u32NJPDRiuBaseAdd + (((u32Reg) + 1) << 1))) = (MS_U8)((u16Val) >> 8); \
+        } \
+        else \
+        { \
+            __HAL_NJPD_Read2Byte(u32Reg) = (u16Val); \
+        } \
+    } while(0)
+
+#define __HAL_NJPD_WriteBit(u32Reg, bEnable, u8Mask) \
+    __HAL_NJPD_ReadByte(u32Reg) = (bEnable) ? (__HAL_NJPD_ReadByte(u32Reg) | (u8Mask)) : (__HAL_NJPD_ReadByte(u32Reg) & ~(u8Mask))
+
+static void _HAL_NJPD_SetMIUProtectMask(MS_U8 eNJPDNum, MS_BOOL bEnable);
+void HAL_NJPD_SetMIU(MS_U8 eNJPDNum, MS_U8 u8Idx);
+void HAL_NJPD_JPDSelect(MS_U8 eNJPDNum, MS_BOOL bNJPD);
+void HAL_NJPD_Set_GlobalSetting00(MS_U8 eNJPDNum, MS_U16 u16Value);
+inline MS_U16 HAL_NJPD_Get_GlobalSetting00(MS_U8 eNJPDNum);
+void HAL_NJPD_Set_GlobalSetting01(MS_U8 eNJPDNum, MS_U16 u16Value);
+inline MS_U16 HAL_NJPD_Get_GlobalSetting01(MS_U8 eNJPDNum);
+void HAL_NJPD_Set_GlobalSetting02(MS_U8 eNJPDNum, MS_U16 u16Value);
+inline MS_U16 HAL_NJPD_Get_GlobalSetting02(MS_U8 eNJPDNum);
+void HAL_NJPD_SetMRCBuf0_StartLow(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetMRCBuf0_StartHigh(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetMRCBuf0_EndLow(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetMRCBuf0_EndHigh(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetMRCBuf1_StartLow(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetMRCBuf1_StartHigh(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetMRCBuf1_EndLow(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetMRCBuf1_EndHigh(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetMRCStart_Low(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetMRCStart_High(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetMWCBuf_StartLow(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetMWCBuf_StartHigh(MS_U8 eNJPDNum, MS_U16 u16Value);
+MS_U16 HAL_NJPD_GetMWCBuf_StartLow(MS_U8 eNJPDNum);
+MS_U16 HAL_NJPD_GetMWCBuf_StartHigh(MS_U8 eNJPDNum);
+MS_U16 HAL_NJPD_GetMWCBuf_WritePtrLow(MS_U8 eNJPDNum);
+MS_U16 HAL_NJPD_GetMWCBuf_WritePtrHigh(MS_U8 eNJPDNum);
+void HAL_NJPD_SetPic_H(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetPic_V(MS_U8 eNJPDNum, MS_U16 u16Value);
+inline void HAL_NJPD_ClearEventFlag(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_ForceEventFlag(MS_U8 eNJPDNum, MS_U16 u16Value);
+inline void HAL_NJPD_MaskEventFlag(MS_U8 eNJPDNum, MS_U16 u16Value);
+MS_U16 HAL_NJPD_GetEventFlag(MS_U8 eNJPDNum);
+void HAL_NJPD_SetROI_H(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetROI_V(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetROIWidth(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetROIHeight(MS_U8 eNJPDNum, MS_U16 u16Value);
+inline void HAL_NJPD_SetClock(MS_U16 u16Value);
+void HAL_NJPD_SetClockGate(MS_U8 eNJPDNum, MS_U16 u16Value);
+MS_U16 HAL_NJPD_GetClock(void);
+void HAL_NJPD_PZ1SetFlag(MS_U16 u16Value);
+void HAL_NJPD_PowerOn(MS_U8 eNJPDNum);
+void HAL_NJPD_PowerOff(void);
+void HAL_NJPD_InitRegBase(int u32DevId, MS_U64 JPD_Base);
+void HAL_NJPD_CreateMutex(void);
+void HAL_NJPD_DeleteMutex(void);
+void HAL_NJPD_SetRSTIntv(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetDbgLevel(MS_U8 u8DbgLevel);
+void HAL_NJPD_GetLibVer(NJPD_HAL_Version *pHalVer);
+inline NJPD_VerificationMode HAL_NJPD_GetVerificationMode(void);
+void HAL_NJPD_Rst(MS_U8 eNJPDNum);
+void HAL_NJPD_SetMWBuffLineNum(MS_U16 u16Value);
+MS_U32 HAL_NJPD_GetCurMRCAddr(MS_U8 eNJPDNum);
+MS_U16 HAL_NJPD_GetCurRow(MS_U8 eNJPDNum);
+MS_U16 HAL_NJPD_GetCurCol(MS_U8 eNJPDNum);
+void HAL_NJPD_SetWriteProtect(MS_BOOL enable);
+void HAL_NJPD_SetAutoProtect(MS_U8 eNJPDNum, MS_BOOL enable);
+void HAL_NJPD_Set_MARB06(MS_U8 eNJPDNum, MS_U16 u16Value);
+MS_U16 HAL_NJPD_Get_MARB06(MS_U8 eNJPDNum);
+void HAL_NJPD_Set_MARB07(MS_U8 eNJPDNum, MS_U16 u16Value);
+inline MS_U16 HAL_NJPD_Get_MARB07(MS_U8 eNJPDNum);
+void HAL_NJPD_SetWPENUBound_0_L(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetWPENUBound_0_H(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetWPENLBound_0_L(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetWPENLBound_0_H(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetSpare00(MS_U8 eNJPDNum, MS_U16 u16Value);
+MS_U16 HAL_NJPD_GetSpare00(MS_U8 eNJPDNum);
+void HAL_NJPD_SetSpare01(MS_U8 eNJPDNum, MS_U16 u16Value);
+MS_U16 HAL_NJPD_GetSpare01(MS_U8 eNJPDNum);
+void HAL_NJPD_SetSpare02(MS_U8 eNJPDNum, MS_U16 u16Value);
+MS_U16 HAL_NJPD_GetSpare02(MS_U8 eNJPDNum);
+void HAL_NJPD_SetSpare03(MS_U8 eNJPDNum, MS_U16 u16Value);
+MS_U16 HAL_NJPD_GetSpare03(MS_U8 eNJPDNum);
+void HAL_NJPD_SetSpare04(MS_U8 eNJPDNum, MS_U16 u16Value);
+MS_U16 HAL_NJPD_GetSpare04(MS_U8 eNJPDNum);
+void HAL_NJPD_SetSpare05(MS_U8 eNJPDNum, MS_U16 u16Value);
+MS_U16 HAL_NJPD_GetSpare05(MS_U8 eNJPDNum);
+void HAL_NJPD_SetSpare06(MS_U8 eNJPDNum, MS_U16 u16Value);
+MS_U16 HAL_NJPD_GetSpare06(MS_U8 eNJPDNum);
+void HAL_NJPD_SetSpare07(MS_U8 eNJPDNum, MS_U16 u16Value);
+MS_U16 HAL_NJPD_GetSpare07(MS_U8 eNJPDNum);
+inline void HAL_NJPD_SetWriteOneClearReg(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetWriteOneClearReg_2(MS_U8 eNJPDNum, MS_U16 u16Value);
+MS_U16 HAL_NJPD_GetWriteOneClearReg(MS_U8 eNJPDNum);
+void HAL_NJPD_SetHTableStart_Low(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetHTableStart_High(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetQTableStart_Low(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetQTableStart_High(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetGTableStart_Low(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetGTableStart_High(MS_U8 eNJPDNum, MS_U16 u16Value);
+void HAL_NJPD_SetHTableSize(MS_U8 eNJPDNum, MS_U16 u16Value);
+MS_U16 HAL_NJPD_GetHTableSize(MS_U8 eNJPDNum);
+void HAL_NJPD_SetRIUInterface(MS_U8 eNJPDNum, MS_U16 u16Value);
+MS_U16 HAL_NJPD_GetRIUInterface(MS_U8 eNJPDNum);
+MS_U16 HAL_NJPD_TBCReadData_L(MS_U8 eNJPDNum);
+MS_U16 HAL_NJPD_TBCReadData_H(MS_U8 eNJPDNum);
+void HAL_NJPD_SetIBufReadLength(MS_U8 eNJPDNum, MS_U8 u8Min, MS_U8 u8Max);
+void HAL_NJPD_SetMRBurstThd(MS_U8 eNJPDNum, MS_U16 u16Value);
+inline void HAL_NJPD_SetCRCReadMode(MS_U8 eNJPDNum);
+inline void HAL_NJPD_SetCRCWriteMode(MS_U8 eNJPDNum);
+void HAL_NJPD_ResetMarb(MS_U8 eNJPDNum);
+MS_U8 HAL_NJPD_GetHandshakeCnt(MS_U8 eNJPDNum);
+void HAL_NJPD_Handshake_SWRowCountMode(MS_U8 eNJPDNum, MS_U8 u8Cnt);
+void HAL_NJPD_Handshake_HWRowCountMode(MS_U8 eNJPDNum);
+void HAL_NJPD_SetOutputFormat(MS_U8 eNJPDNum, MS_BOOL bRst, NJPD_OutputFormat eOutputFormat);
+void HAL_NJPD_SetMTLBMode(MS_U8 eNJPDNum, MS_U8 u8MTLB);
+void HAL_NJPD_Debug(MS_U8 eNJPDNum);
+void HAL_NJPD_SetNJPDInstance(JPD_Number JPDNum);
+inline MS_BOOL HAL_NJPD_IsNeedToPatch(NJPD_PATCH_INDEX eIndex);
+MS_U8 HAL_NJPD_JPDCount(void);
+
+static MS_S32 _s32NJPDMutexID = -1;
+MS_U8 strNJPD[10] = "NJPD_Mutex";
+
+MS_U32 u32NJPDRiuBaseAdd = 0;
+
+unsigned long NJPD1_REG_BASE;
+unsigned long NJPD2_REG_BASE;
+
+static MS_U8 _pu8HalVer[18] = "NJPD.HAL.00117630";
+static MS_U8 _pu8FwVer[17] = "NJPD.FW.00130062";
+static MS_U8 _u8NJPDHalDbgLevel;
+
+static void _HAL_NJPD_SetMIUProtectMask(MS_U8 eNJPDNum, MS_BOOL bEnable)
+{
+    __HAL_NJPD_WriteBit(NJPD_MIU0_RQ2_MASK, bEnable, NJPD_MIU_CLIENT_NJPD);
+    __HAL_NJPD_WriteBit(NJPD_MIU1_RQ2_MASK, bEnable, NJPD_MIU_CLIENT_NJPD);
+    NJPD_DEBUG_HAL_MSG("%s MIU0(0x%x) : 0x%04x\n", __FUNCTION__, NJPD_MIU0_RQ2_MASK, __HAL_NJPD_Read2Byte(NJPD_MIU0_RQ2_MASK));
+    NJPD_DEBUG_HAL_MSG("%s MIU1(0x%x) : 0x%04x\n", __FUNCTION__, NJPD_MIU1_RQ2_MASK, __HAL_NJPD_Read2Byte(NJPD_MIU1_RQ2_MASK));
+}
+
+void HAL_NJPD_SetMIU(MS_U8 eNJPDNum, MS_U8 u8Idx)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        MS_U16 u16Reg;
+
+        NJPD_DEBUG_HAL_MSG("NJPD0, ");
+        __HAL_NJPD_WriteBit(NJPD_MIU_SEL_CTRL, TRUE, NJPD_MIU_SEL_SW);
+        u16Reg = (__HAL_NJPD_Read2Byte(BK_NJPD1_IBUF_READ_LENGTH) & 0xF3FF) | (u8Idx << 10);
+        __HAL_NJPD_Write2Byte(BK_NJPD1_IBUF_READ_LENGTH, u16Reg);
+        NJPD_DEBUG_HAL_MSG("%s NJPD0(0x%x) : 0x%04x\n", __FUNCTION__, BK_NJPD1_IBUF_READ_LENGTH, u16Reg);
+    }
+    else
+    {
+        MS_U16 u16Reg;
+
+        NJPD_DEBUG_HAL_MSG("NJPD1, ");
+        __HAL_NJPD_WriteBit(NJPD_MIU_SEL_CTRL, TRUE, NJPD_MIU_SEL_SW);
+        u16Reg = (__HAL_NJPD_Read2Byte(BK_NJPD2_IBUF_READ_LENGTH) & 0xF3FF) | (u8Idx << 10);
+        __HAL_NJPD_Write2Byte(BK_NJPD2_IBUF_READ_LENGTH, u16Reg);
+        NJPD_DEBUG_HAL_MSG("%s NJPD1(0x%x) : 0x%04x\n", __FUNCTION__, BK_NJPD2_IBUF_READ_LENGTH, u16Reg);
+    }
+}
+
+void HAL_NJPD_JPDSelect(MS_U8 eNJPDNum, MS_BOOL bNJPD)
+{
+    if(bNJPD)
+    {
+        __HAL_NJPD_WriteBit(NJPD_JPD_SEL_CTRL, FALSE, NJPD_JPD_SEL_JPD);
+        if(eNJPDNum == E_NJPD_NJPD1)
+        {
+            __HAL_NJPD_WriteBit(BK_NJPD1_TOP_MARB_PORT_ENABLE, TRUE, BIT(0));
+            __HAL_NJPD_WriteBit(BK_NJPD1_TOP_MARB_PORT_ENABLE, TRUE, BIT(1));
+            __HAL_NJPD_WriteBit(BK_NJPD1_TOP_MARB_PORT_ENABLE, FALSE, BIT(2));
+        }
+        else
+        {
+            __HAL_NJPD_WriteBit(BK_NJPD2_TOP_MARB_PORT_ENABLE, TRUE, BIT(0));
+            __HAL_NJPD_WriteBit(BK_NJPD2_TOP_MARB_PORT_ENABLE, TRUE, BIT(1));
+            __HAL_NJPD_WriteBit(BK_NJPD2_TOP_MARB_PORT_ENABLE, FALSE, BIT(2));
+        }
+    }
+    else
+    {
+        __HAL_NJPD_WriteBit(NJPD_JPD_SEL_CTRL, TRUE, NJPD_JPD_SEL_JPD);
+        if(eNJPDNum == E_NJPD_NJPD1)
+        {
+            __HAL_NJPD_WriteBit(BK_NJPD1_TOP_MARB_PORT_ENABLE, FALSE, BIT(0));
+            __HAL_NJPD_WriteBit(BK_NJPD1_TOP_MARB_PORT_ENABLE, FALSE, BIT(1));
+            __HAL_NJPD_WriteBit(BK_NJPD1_TOP_MARB_PORT_ENABLE, TRUE, BIT(2));
+        }
+        else
+        {
+            __HAL_NJPD_WriteBit(BK_NJPD2_TOP_MARB_PORT_ENABLE, FALSE, BIT(0));
+            __HAL_NJPD_WriteBit(BK_NJPD2_TOP_MARB_PORT_ENABLE, FALSE, BIT(1));
+            __HAL_NJPD_WriteBit(BK_NJPD2_TOP_MARB_PORT_ENABLE, TRUE, BIT(2));
+        }
+    }
+
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_WriteBit(BK_NJPD1_TOP_MARB_PORT_ENABLE, TRUE, BIT(4));
+        __HAL_NJPD_WriteBit(BK_NJPD1_TOP_MARB_PORT_ENABLE, TRUE, BIT(5));
+        __HAL_NJPD_WriteBit(BK_NJPD1_TOP_MARB_PORT_ENABLE, TRUE, BIT(6));
+        __HAL_NJPD_WriteBit(BK_NJPD1_TOP_MARB_PORT_ENABLE, TRUE, BIT(7));
+        __HAL_NJPD_WriteBit(BK_NJPD1_TOP_MARB_PORT_ENABLE_H, TRUE, BIT(0));
+        __HAL_NJPD_WriteBit(BK_NJPD1_TOP_MARB_PORT_ENABLE_H, TRUE, BIT(1));
+    }
+    else
+    {
+        __HAL_NJPD_WriteBit(BK_NJPD2_TOP_MARB_PORT_ENABLE, TRUE, BIT(4));
+        __HAL_NJPD_WriteBit(BK_NJPD2_TOP_MARB_PORT_ENABLE, TRUE, BIT(5));
+        __HAL_NJPD_WriteBit(BK_NJPD2_TOP_MARB_PORT_ENABLE, TRUE, BIT(6));
+        __HAL_NJPD_WriteBit(BK_NJPD2_TOP_MARB_PORT_ENABLE, TRUE, BIT(7));
+        __HAL_NJPD_WriteBit(BK_NJPD2_TOP_MARB_PORT_ENABLE_H, TRUE, BIT(0));
+        __HAL_NJPD_WriteBit(BK_NJPD2_TOP_MARB_PORT_ENABLE_H, TRUE, BIT(1));
+    }
+}
+
+void HAL_NJPD_Set_GlobalSetting00(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_GLOBAL_SETTING00, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_Get_GlobalSetting00 : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_GLOBAL_SETTING00));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_GLOBAL_SETTING00, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_Get_GlobalSetting00 : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_GLOBAL_SETTING00));
+    }
+}
+
+inline MS_U16 HAL_NJPD_Get_GlobalSetting00(MS_U8 eNJPDNum)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD1_GLOBAL_SETTING00);
+    }
+    else
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD2_GLOBAL_SETTING00);
+    }
+}
+
+void HAL_NJPD_Set_GlobalSetting01(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_GLOBAL_SETTING01, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_Get_GlobalSetting01 : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_GLOBAL_SETTING01));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_GLOBAL_SETTING01, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_Get_GlobalSetting01 : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_GLOBAL_SETTING01));
+    }
+}
+
+inline MS_U16 HAL_NJPD_Get_GlobalSetting01(MS_U8 eNJPDNum)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD1_GLOBAL_SETTING01);
+    }
+    else
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD2_GLOBAL_SETTING01);
+    }
+}
+
+void HAL_NJPD_Set_GlobalSetting02(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_GLOBAL_SETTING02, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_Get_GlobalSetting02 : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_GLOBAL_SETTING02));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_GLOBAL_SETTING02, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_Get_GlobalSetting02 : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_GLOBAL_SETTING02));
+    }
+}
+
+inline MS_U16 HAL_NJPD_Get_GlobalSetting02(MS_U8 eNJPDNum)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD1_GLOBAL_SETTING02);
+    }
+    else
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD2_GLOBAL_SETTING02);
+    }
+}
+
+void HAL_NJPD_SetMRCBuf0_StartLow(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MIU_READ_BUFFER0_START_ADDR_L, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetMRCBuf0_StartLow : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_READ_BUFFER0_START_ADDR_L));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MIU_READ_BUFFER0_START_ADDR_L, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetMRCBuf0_StartLow : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_READ_BUFFER0_START_ADDR_L));
+    }
+}
+
+void HAL_NJPD_SetMRCBuf0_StartHigh(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MIU_READ_BUFFER0_START_ADDR_H, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetMRCBuf0_StartHigh : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_READ_BUFFER0_START_ADDR_H));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MIU_READ_BUFFER0_START_ADDR_H, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetMRCBuf0_StartHigh : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_READ_BUFFER0_START_ADDR_H));
+    }
+}
+
+void HAL_NJPD_SetMRCBuf0_EndLow(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MIU_READ_BUFFER0_END_ADDR_L, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetMRCBuf0_EndLow : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_READ_BUFFER0_END_ADDR_L));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MIU_READ_BUFFER0_END_ADDR_L, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetMRCBuf0_EndLow : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_READ_BUFFER0_END_ADDR_L));
+    }
+}
+
+void HAL_NJPD_SetMRCBuf0_EndHigh(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MIU_READ_BUFFER0_END_ADDR_H, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetMRCBuf0_EndHigh : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_READ_BUFFER0_END_ADDR_H));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MIU_READ_BUFFER0_END_ADDR_H, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetMRCBuf0_EndHigh : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_READ_BUFFER0_END_ADDR_H));
+    }
+}
+
+void HAL_NJPD_SetMRCBuf1_StartLow(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MIU_READ_BUFFER1_START_ADDR_L, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetMRCBuf1_StartLow : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_READ_BUFFER1_START_ADDR_L));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MIU_READ_BUFFER1_START_ADDR_L, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetMRCBuf1_StartLow : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_READ_BUFFER1_START_ADDR_L));
+    }
+}
+
+void HAL_NJPD_SetMRCBuf1_StartHigh(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MIU_READ_BUFFER1_START_ADDR_H, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetMRCBuf1_StartHigh : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_READ_BUFFER1_START_ADDR_H));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MIU_READ_BUFFER1_START_ADDR_H, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetMRCBuf1_StartHigh : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_READ_BUFFER1_START_ADDR_H));
+    }
+}
+
+void HAL_NJPD_SetMRCBuf1_EndLow(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MIU_READ_BUFFER1_END_ADDR_L, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetMRCBuf1_EndLow : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_READ_BUFFER1_END_ADDR_L));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MIU_READ_BUFFER1_END_ADDR_L, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetMRCBuf1_EndLow : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_READ_BUFFER1_END_ADDR_L));
+    }
+}
+
+void HAL_NJPD_SetMRCBuf1_EndHigh(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MIU_READ_BUFFER1_END_ADDR_H, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetMRCBuf1_EndHigh : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_READ_BUFFER1_END_ADDR_H));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MIU_READ_BUFFER1_END_ADDR_H, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetMRCBuf1_EndHigh : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_READ_BUFFER1_END_ADDR_H));
+    }
+}
+
+void HAL_NJPD_SetMRCStart_Low(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MIU_READ_START_ADDR_L, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetMRCStart_Low : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_READ_START_ADDR_L));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MIU_READ_START_ADDR_L, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetMRCStart_Low : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_READ_START_ADDR_L));
+    }
+}
+
+void HAL_NJPD_SetMRCStart_High(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MIU_READ_START_ADDR_H, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetMRCStart_High : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_READ_START_ADDR_H));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MIU_READ_START_ADDR_H, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetMRCStart_High : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_READ_START_ADDR_H));
+    }
+}
+
+void HAL_NJPD_SetMWCBuf_StartLow(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MIU_WRITE_START_ADDR_L, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetMWCBuf_StartLow : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_WRITE_START_ADDR_L));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MIU_WRITE_START_ADDR_L, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetMWCBuf_StartLow : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_WRITE_START_ADDR_L));
+    }
+}
+
+void HAL_NJPD_SetMWCBuf_StartHigh(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MIU_WRITE_START_ADDR_H, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetMWCBuf_StartHigh : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_WRITE_START_ADDR_H));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MIU_WRITE_START_ADDR_H, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetMWCBuf_StartHigh : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_WRITE_START_ADDR_H));
+    }
+}
+
+MS_U16 HAL_NJPD_GetMWCBuf_StartLow(MS_U8 eNJPDNum)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_WRITE_START_ADDR_L);
+    }
+    else
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_WRITE_START_ADDR_L);
+    }
+}
+
+MS_U16 HAL_NJPD_GetMWCBuf_StartHigh(MS_U8 eNJPDNum)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_WRITE_START_ADDR_H);
+    }
+    else
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_WRITE_START_ADDR_H);
+    }
+}
+
+MS_U16 HAL_NJPD_GetMWCBuf_WritePtrLow(MS_U8 eNJPDNum)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_WRITE_POINTER_ADDR_L);
+    }
+    else
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_WRITE_POINTER_ADDR_L);
+    }
+}
+
+MS_U16 HAL_NJPD_GetMWCBuf_WritePtrHigh(MS_U8 eNJPDNum)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_WRITE_POINTER_ADDR_H);
+    }
+    else
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_WRITE_POINTER_ADDR_H);
+    }
+}
+
+void HAL_NJPD_SetPic_H(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_IMG_HSIZE, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetPic_H : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_IMG_HSIZE));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_IMG_HSIZE, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetPic_H : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_IMG_HSIZE));
+    }
+}
+
+void HAL_NJPD_SetPic_V(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_IMG_VSIZE, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetPic_V : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_IMG_VSIZE));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_IMG_VSIZE, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetPic_V : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_IMG_VSIZE));
+    }
+}
+
+inline void HAL_NJPD_ClearEventFlag(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_IRQ_CLEAR, u16Value);
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_IRQ_CLEAR, u16Value);
+    }
+}
+
+void HAL_NJPD_ForceEventFlag(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_IRQ_FORCE, u16Value);
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_IRQ_FORCE, u16Value);
+    }
+}
+
+inline void HAL_NJPD_MaskEventFlag(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_IRQ_MASK, u16Value);
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_IRQ_MASK, u16Value);
+    }
+}
+
+MS_U16 HAL_NJPD_GetEventFlag(MS_U8 eNJPDNum)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD1_IRQ_FINAL_S);
+    }
+    else
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD2_IRQ_FINAL_S);
+    }
+}
+
+void HAL_NJPD_SetROI_H(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_ROI_H_START, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetROI_H : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_ROI_H_START));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_ROI_H_START, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetROI_H : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_ROI_H_START));
+    }
+}
+
+void HAL_NJPD_SetROI_V(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_ROI_V_START, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetROI_V : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_ROI_V_START));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_ROI_V_START, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetROI_V : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_ROI_V_START));
+    }
+}
+
+void HAL_NJPD_SetROIWidth(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_ROI_H_SIZE, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetROIWidth : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_ROI_H_SIZE));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_ROI_H_SIZE, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetROIWidth : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_ROI_H_SIZE));
+    }
+}
+
+void HAL_NJPD_SetROIHeight(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_ROI_V_SIZE, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetROIHeight : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_ROI_V_SIZE));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_ROI_V_SIZE, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetROIHeight : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_ROI_V_SIZE));
+    }
+}
+
+inline void HAL_NJPD_SetClock(MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    __HAL_NJPD_Write2Byte(NJPD_CLOCK, u16Value);
+    NJPD_DEBUG_HAL_MSG("HAL_NJPD_GetClock : 0x%04x\n", __HAL_NJPD_Read2Byte(NJPD_CLOCK));
+}
+
+void HAL_NJPD_SetClockGate(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_GATED_CLOCK_CTRL, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetClockGate : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_GATED_CLOCK_CTRL));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_GATED_CLOCK_CTRL, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetClockGate : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_GATED_CLOCK_CTRL));
+    }
+}
+
+MS_U16 HAL_NJPD_GetClock(void)
+{
+    return __HAL_NJPD_Read2Byte(NJPD_CLOCK);
+}
+
+void HAL_NJPD_PZ1SetFlag(MS_U16 u16Value)
+{
+    __HAL_NJPD_Write2Byte(NJPD_PZ1_FLAG, u16Value);
+}
+
+void HAL_NJPD_PowerOn(MS_U8 eNJPDNum)
+{
+    MS_U16 u16reg_val;
+
+    u16reg_val = HAL_NJPD_GetClock();
+    u16reg_val = u16reg_val & 0xFFF0;
+    u16reg_val |= NJPD_CLOCK_SEL_288MHZ;
+    NJPD_DEBUG_HAL_MSG("%s : SetClock : 0x%04x\n", __FUNCTION__, u16reg_val);
+    HAL_NJPD_SetClock(u16reg_val);
+    NJPD_DEBUG_HAL_MSG("%s : GetClock : 0x%04x\n", __FUNCTION__, HAL_NJPD_GetClock());
+    HAL_NJPD_JPDSelect(eNJPDNum, TRUE);
+}
+
+void HAL_NJPD_PowerOff(void)
+{
+    MS_U16 u16reg_val;
+
+    u16reg_val = HAL_NJPD_GetClock();
+    u16reg_val = u16reg_val & 0xFFF2;
+    u16reg_val |= NJPD_CLOCK_DISABLE;
+    NJPD_DEBUG_HAL_MSG("%s : SetClock : 0x%04x\n", __FUNCTION__, u16reg_val);
+    HAL_NJPD_SetClock(u16reg_val);
+    NJPD_DEBUG_HAL_MSG("%s : GetClock : 0x%04x\n", __FUNCTION__, HAL_NJPD_GetClock());
+}
+
+void HAL_NJPD_InitRegBase(int u32DevId, MS_U64 JPD_Base)
+{
+    u32NJPDRiuBaseAdd = JPD_Base & 0xFFF00000;
+    if(u32DevId == 0)
+    {
+        NJPD1_REG_BASE = (JPD_Base & 0xFFFFF) >> 1;
+    }
+    else if(u32DevId == 1)
+    {
+        NJPD2_REG_BASE = (JPD_Base & 0xFFFFF) >> 1;
+    }
+}
+
+void HAL_NJPD_CreateMutex(void)
+{
+    if(_s32NJPDMutexID < 0)
+    {
+        _s32NJPDMutexID = OSAL_NJPD_MutexCreate(strNJPD);
+    }
+}
+
+void HAL_NJPD_DeleteMutex(void)
+{
+    if(_s32NJPDMutexID >= 0)
+    {
+        OSAL_NJPD_MutexDelete(_s32NJPDMutexID);
+        _s32NJPDMutexID = -1;
+    }
+}
+
+void HAL_NJPD_SetRSTIntv(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_RESTART_INTERVAL, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetRSTIntv : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_RESTART_INTERVAL));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_RESTART_INTERVAL, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetRSTIntv : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_RESTART_INTERVAL));
+    }
+}
+
+void HAL_NJPD_SetDbgLevel(MS_U8 u8DbgLevel)
+{
+    _u8NJPDHalDbgLevel = u8DbgLevel;
+}
+
+void HAL_NJPD_GetLibVer(NJPD_HAL_Version *pHalVer)
+{
+    pHalVer->pu8HalVer = _pu8HalVer;
+    pHalVer->pu8FwVer = _pu8FwVer;
+}
+
+inline NJPD_VerificationMode HAL_NJPD_GetVerificationMode(void)
+{
+    return E_NJPD00_NONE;
+}
+
+void HAL_NJPD_Rst(MS_U8 eNJPDNum)
+{
+    NJPD_DEBUG_HAL_MSG("%s : start!!\n", __FUNCTION__);
+    _HAL_NJPD_SetMIUProtectMask(eNJPDNum, TRUE);
+    HAL_NJPD_ClearEventFlag(eNJPDNum, 0xFFF);
+    HAL_NJPD_SetOutputFormat(eNJPDNum, TRUE, E_NJPD_OUTPUT_ORIGINAL);
+    HAL_NJPD_Set_GlobalSetting02(eNJPDNum, 0x1702);
+    HAL_NJPD_Set_GlobalSetting00(eNJPDNum, HAL_NJPD_Get_GlobalSetting00(eNJPDNum) | NJPD_SWRST);
+    HAL_NJPD_MaskEventFlag(eNJPDNum, 0xF400);
+    NJPD_DEBUG_HAL_MSG("Get BK_NJPD_GLOBAL_SETTING00 : 0x%04x\n", HAL_NJPD_Get_GlobalSetting00(eNJPDNum));
+    NJPD_DEBUG_HAL_MSG("Get BK_NJPD_GLOBAL_SETTING01 : 0x%04x\n", HAL_NJPD_Get_GlobalSetting01(eNJPDNum));
+    NJPD_DEBUG_HAL_MSG("Get BK_NJPD_GLOBAL_SETTING02 : 0x%04x\n", HAL_NJPD_Get_GlobalSetting02(eNJPDNum));
+    HAL_NJPD_SetSpare00(eNJPDNum, 0x2FB);
+    _HAL_NJPD_SetMIUProtectMask(eNJPDNum, FALSE);
+    HAL_NJPD_SetIBufReadLength(eNJPDNum, 0x10, 0x1F);
+    HAL_NJPD_SetCRCReadMode(eNJPDNum);
+    NJPD_DEBUG_HAL_MSG("%s : end!!\n", __FUNCTION__);
+}
+
+void HAL_NJPD_SetMWBuffLineNum(MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : NOT IMPLEMENTED!!!\n", __FUNCTION__);
+}
+
+MS_U32 HAL_NJPD_GetCurMRCAddr(MS_U8 eNJPDNum)
+{
+    MS_U32 curMRCAddr;
+
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        curMRCAddr = (__HAL_NJPD_Read2Byte(BK_NJPD1_MIU_READ_POINTER_ADDR_H) << 16) | __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_READ_POINTER_ADDR_L);
+    }
+    else
+    {
+        curMRCAddr = (__HAL_NJPD_Read2Byte(BK_NJPD2_MIU_READ_POINTER_ADDR_H) << 16) | __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_READ_POINTER_ADDR_L);
+    }
+    return curMRCAddr;
+}
+
+MS_U16 HAL_NJPD_GetCurRow(MS_U8 eNJPDNum)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD1_ROW_IDEX);
+    }
+    else
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD2_ROW_IDEX);
+    }
+}
+
+MS_U16 HAL_NJPD_GetCurCol(MS_U8 eNJPDNum)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD1_COLUMN_IDEX);
+    }
+    else
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD2_COLUMN_IDEX);
+    }
+}
+
+void HAL_NJPD_SetWriteProtect(MS_BOOL enable)
+{
+    NJPD_DEBUG_HAL_MSG("%s : NOT IMPLEMENTED!!!\n", __FUNCTION__);
+}
+
+void HAL_NJPD_SetAutoProtect(MS_U8 eNJPDNum, MS_BOOL enable)
+{
+    MS_U16 u16RegValue;
+
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        u16RegValue = __HAL_NJPD_Read2Byte(BK_NJPD1_MARB_LBOUND_0_H);
+        u16RegValue &= 0x1FFF;
+        u16RegValue |= enable << 13;
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MARB_LBOUND_0_H, u16RegValue);
+        NJPD_DEBUG_HAL_MSG("%s : 0x%04X\n", __FUNCTION__, __HAL_NJPD_Read2Byte(BK_NJPD1_MARB_LBOUND_0_H));
+    }
+    else
+    {
+        u16RegValue = __HAL_NJPD_Read2Byte(BK_NJPD2_MARB_LBOUND_0_H);
+        u16RegValue &= 0x1FFF;
+        u16RegValue |= enable << 13;
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MARB_LBOUND_0_H, u16RegValue);
+        NJPD_DEBUG_HAL_MSG("%s : 0x%04X\n", __FUNCTION__, __HAL_NJPD_Read2Byte(BK_NJPD2_MARB_LBOUND_0_H));
+    }
+}
+
+void HAL_NJPD_Set_MARB06(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04X\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MARB_SETTING_06, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_Get_MARB06 : 0x%04X\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MARB_SETTING_06));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MARB_SETTING_06, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_Get_MARB06 : 0x%04X\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MARB_SETTING_06));
+    }
+}
+
+MS_U16 HAL_NJPD_Get_MARB06(MS_U8 eNJPDNum)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD1_MARB_SETTING_06);
+    }
+    else
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD2_MARB_SETTING_06);
+    }
+}
+
+void HAL_NJPD_Set_MARB07(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04X\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MARB_SETTING_07, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_Get_MARB07 : 0x%04X\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MARB_SETTING_07));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MARB_SETTING_07, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_Get_MARB07 : 0x%04X\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MARB_SETTING_07));
+    }
+}
+
+inline MS_U16 HAL_NJPD_Get_MARB07(MS_U8 eNJPDNum)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD1_MARB_SETTING_07);
+    }
+    else
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD2_MARB_SETTING_07);
+    }
+}
+
+void HAL_NJPD_SetWPENUBound_0_L(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04X\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MARB_UBOUND_0_L, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetWPENUBound_0_L : 0x%04X\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MARB_UBOUND_0_L));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MARB_UBOUND_0_L, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetWPENUBound_0_L : 0x%04X\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MARB_UBOUND_0_L));
+    }
+}
+
+void HAL_NJPD_SetWPENUBound_0_H(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04X\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MARB_UBOUND_0_H, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetWPENUBound_0_H : 0x%04X\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MARB_UBOUND_0_H));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MARB_UBOUND_0_H, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetWPENUBound_0_H : 0x%04X\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MARB_UBOUND_0_H));
+    }
+}
+
+void HAL_NJPD_SetWPENLBound_0_L(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04X\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MARB_LBOUND_0_L, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetWPENLBound_0_L : 0x%04X\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MARB_LBOUND_0_L));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MARB_LBOUND_0_L, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetWPENLBound_0_L : 0x%04X\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MARB_LBOUND_0_L));
+    }
+}
+
+void HAL_NJPD_SetWPENLBound_0_H(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    MS_U16 u16RegValue;
+
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        u16RegValue = __HAL_NJPD_Read2Byte(BK_NJPD1_MARB_LBOUND_0_H);
+        u16RegValue &= ~0x1FFF;
+        u16RegValue |= (u16Value & 0x1FFF);
+        NJPD_DEBUG_HAL_MSG("%s : 0x%04X\n", __FUNCTION__, u16RegValue);
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MARB_LBOUND_0_H, u16RegValue);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetWPENLBound_0_H : 0x%04X\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MARB_LBOUND_0_H));
+    }
+    else
+    {
+        u16RegValue = __HAL_NJPD_Read2Byte(BK_NJPD2_MARB_LBOUND_0_H);
+        u16RegValue &= ~0x1FFF;
+        u16RegValue |= (u16Value & 0x1FFF);
+        NJPD_DEBUG_HAL_MSG("%s : 0x%04X\n", __FUNCTION__, u16RegValue);
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MARB_LBOUND_0_H, u16RegValue);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetWPENLBound_0_H : 0x%04X\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MARB_LBOUND_0_H));
+    }
+}
+
+void HAL_NJPD_SetSpare00(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_SPARE00, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetSpare00 : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_SPARE00));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_SPARE00, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetSpare00 : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_SPARE00));
+    }
+}
+
+MS_U16 HAL_NJPD_GetSpare00(MS_U8 eNJPDNum)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD1_SPARE00);
+    }
+    else
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD2_SPARE00);
+    }
+}
+
+void HAL_NJPD_SetSpare01(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_SPARE01, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetSpare01 : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_SPARE01));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_SPARE01, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetSpare01 : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_SPARE01));
+    }
+}
+
+MS_U16 HAL_NJPD_GetSpare01(MS_U8 eNJPDNum)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD1_SPARE01);
+    }
+    else
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD2_SPARE01);
+    }
+}
+
+void HAL_NJPD_SetSpare02(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_SPARE02, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetSpare02 : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_SPARE02));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_SPARE02, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetSpare02 : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_SPARE02));
+    }
+}
+
+MS_U16 HAL_NJPD_GetSpare02(MS_U8 eNJPDNum)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD1_SPARE02);
+    }
+    else
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD2_SPARE02);
+    }
+}
+
+void HAL_NJPD_SetSpare03(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_SPARE03, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetSpare03 : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_SPARE03));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_SPARE03, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetSpare03 : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_SPARE03));
+    }
+}
+
+MS_U16 HAL_NJPD_GetSpare03(MS_U8 eNJPDNum)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD1_SPARE03);
+    }
+    else
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD2_SPARE03);
+    }
+}
+
+void HAL_NJPD_SetSpare04(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_SPARE04, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetSpare04 : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_SPARE04));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_SPARE04, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetSpare04 : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_SPARE04));
+    }
+}
+
+MS_U16 HAL_NJPD_GetSpare04(MS_U8 eNJPDNum)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD1_SPARE04);
+    }
+    else
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD2_SPARE04);
+    }
+}
+
+void HAL_NJPD_SetSpare05(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_SPARE05, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetSpare05 : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_SPARE05));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_SPARE05, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetSpare05 : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_SPARE05));
+    }
+}
+
+MS_U16 HAL_NJPD_GetSpare05(MS_U8 eNJPDNum)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD1_SPARE05);
+    }
+    else
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD2_SPARE05);
+    }
+}
+
+void HAL_NJPD_SetSpare06(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_SPARE06, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetSpare06 : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_SPARE06));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_SPARE06, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetSpare06 : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_SPARE06));
+    }
+}
+
+MS_U16 HAL_NJPD_GetSpare06(MS_U8 eNJPDNum)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD1_SPARE06);
+    }
+    else
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD2_SPARE06);
+    }
+}
+
+void HAL_NJPD_SetSpare07(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_SPARE07, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetSpare07 : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_SPARE07));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_SPARE07, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetSpare07 : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_SPARE07));
+    }
+}
+
+MS_U16 HAL_NJPD_GetSpare07(MS_U8 eNJPDNum)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD1_SPARE07);
+    }
+    else
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD2_SPARE07);
+    }
+}
+
+inline void HAL_NJPD_SetWriteOneClearReg(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_WRITE_ONE_CLEAR, u16Value);
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_WRITE_ONE_CLEAR, u16Value);
+    }
+}
+
+void HAL_NJPD_SetWriteOneClearReg_2(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_WRITE_ONE_CLEAR, u16Value);
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_WRITE_ONE_CLEAR, u16Value);
+    }
+}
+
+MS_U16 HAL_NJPD_GetWriteOneClearReg(MS_U8 eNJPDNum)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD1_WRITE_ONE_CLEAR);
+    }
+    else
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD2_WRITE_ONE_CLEAR);
+    }
+}
+
+void HAL_NJPD_SetHTableStart_Low(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MIU_HTABLE_START_ADDR_L, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetHTableStart_Low : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_HTABLE_START_ADDR_L));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MIU_HTABLE_START_ADDR_L, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetHTableStart_Low : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_HTABLE_START_ADDR_L));
+    }
+}
+
+void HAL_NJPD_SetHTableStart_High(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MIU_HTABLE_START_ADDR_H, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetHTableStart_High : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_HTABLE_START_ADDR_H));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MIU_HTABLE_START_ADDR_H, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetHTableStart_High : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_HTABLE_START_ADDR_H));
+    }
+}
+
+void HAL_NJPD_SetQTableStart_Low(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MIU_QTABLE_START_ADDR_L, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetQTableStart_Low : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_QTABLE_START_ADDR_L));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MIU_QTABLE_START_ADDR_L, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetQTableStart_Low : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_QTABLE_START_ADDR_L));
+    }
+}
+
+void HAL_NJPD_SetQTableStart_High(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MIU_QTABLE_START_ADDR_H, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetQTableStart_High : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_QTABLE_START_ADDR_H));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MIU_QTABLE_START_ADDR_H, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetQTableStart_High : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_QTABLE_START_ADDR_H));
+    }
+}
+
+void HAL_NJPD_SetGTableStart_Low(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MIU_GTABLE_START_ADDR_L, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetGTableStart_Low : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_GTABLE_START_ADDR_L));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MIU_GTABLE_START_ADDR_L, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetGTableStart_Low : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_GTABLE_START_ADDR_L));
+    }
+}
+
+void HAL_NJPD_SetGTableStart_High(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MIU_GTABLE_START_ADDR_H, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetGTableStart_High : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_GTABLE_START_ADDR_H));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MIU_GTABLE_START_ADDR_H, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetGTableStart_High : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_GTABLE_START_ADDR_H));
+    }
+}
+
+void HAL_NJPD_SetHTableSize(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    u16Value &= 0x00FF;
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MIU_HTABLE_SIZE, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetHTableSize : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_HTABLE_SIZE));
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MIU_HTABLE_SIZE, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetHTableSize : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_HTABLE_SIZE));
+    }
+}
+
+MS_U16 HAL_NJPD_GetHTableSize(MS_U8 eNJPDNum)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_HTABLE_SIZE);
+    }
+    else
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_HTABLE_SIZE);
+    }
+}
+
+void HAL_NJPD_SetRIUInterface(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_TBC, u16Value);
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_TBC, u16Value);
+    }
+}
+
+MS_U16 HAL_NJPD_GetRIUInterface(MS_U8 eNJPDNum)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD1_TBC);
+    }
+    else
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD2_TBC);
+    }
+}
+
+MS_U16 HAL_NJPD_TBCReadData_L(MS_U8 eNJPDNum)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD1_TBC_RDATA_L);
+    }
+    else
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD2_TBC_RDATA_L);
+    }
+}
+
+MS_U16 HAL_NJPD_TBCReadData_H(MS_U8 eNJPDNum)
+{
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD1_TBC_RDATA_H);
+    }
+    else
+    {
+        return __HAL_NJPD_Read2Byte(BK_NJPD2_TBC_RDATA_H);
+    }
+}
+
+void HAL_NJPD_SetIBufReadLength(MS_U8 eNJPDNum, MS_U8 u8Min, MS_U8 u8Max)
+{
+    MS_U16 u16Value;
+
+    u16Value = (u8Min << 5) + u8Max;
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        u16Value = (__HAL_NJPD_Read2Byte(BK_NJPD1_IBUF_READ_LENGTH) & 0xFC00) | u16Value;
+        __HAL_NJPD_Write2Byte(BK_NJPD1_IBUF_READ_LENGTH, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetIBufReadLength : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_IBUF_READ_LENGTH));
+    }
+    else
+    {
+        u16Value = (__HAL_NJPD_Read2Byte(BK_NJPD2_IBUF_READ_LENGTH) & 0xFC00) | u16Value;
+        __HAL_NJPD_Write2Byte(BK_NJPD2_IBUF_READ_LENGTH, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetIBufReadLength : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_IBUF_READ_LENGTH));
+    }
+}
+
+void HAL_NJPD_SetMRBurstThd(MS_U8 eNJPDNum, MS_U16 u16Value)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, u16Value);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        u16Value = (__HAL_NJPD_Read2Byte(BK_NJPD1_MARB_SETTING_04) & 0xFFE0) | u16Value;
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MARB_SETTING_04, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD1_GetMARB_SETTING_04 : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MARB_SETTING_04));
+    }
+    else
+    {
+        u16Value = (__HAL_NJPD_Read2Byte(BK_NJPD2_MARB_SETTING_04) & 0xFFE0) | u16Value;
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MARB_SETTING_04, u16Value);
+        NJPD_DEBUG_HAL_MSG("HAL_NJPD2_GetMARB_SETTING_04 : 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MARB_SETTING_04));
+    }
+}
+
+inline void HAL_NJPD_SetCRCReadMode(MS_U8 eNJPDNum)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, 0x200);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MARB_CRC_MODE, 0x200);
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MARB_CRC_MODE, 0x200);
+    }
+}
+
+inline void HAL_NJPD_SetCRCWriteMode(MS_U8 eNJPDNum)
+{
+    NJPD_DEBUG_HAL_MSG("%s : 0x%04x\n", __FUNCTION__, 0x300);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD1_MARB_CRC_MODE, 0x300);
+    }
+    else
+    {
+        __HAL_NJPD_Write2Byte(BK_NJPD2_MARB_CRC_MODE, 0x300);
+    }
+}
+
+void HAL_NJPD_ResetMarb(MS_U8 eNJPDNum)
+{
+    NJPD_DEBUG_HAL_MSG("%s\n", __FUNCTION__);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        NJPD_DEBUG_HAL_MSG("set BK_NJPD1_MARB_RESET(0x%x) to 0x%02x\n", BK_NJPD1_MARB_RESET, __HAL_NJPD_ReadByte(BK_NJPD1_MARB_RESET) & ~BIT(0));
+        __HAL_NJPD_WriteBit(BK_NJPD1_MARB_RESET, FALSE, BIT(0));
+        NJPD_DEBUG_HAL_MSG("set BK_NJPD1_MARB_RESET(0x%x) to 0x%02x\n", BK_NJPD1_MARB_RESET, __HAL_NJPD_ReadByte(BK_NJPD1_MARB_RESET) | BIT(0));
+        __HAL_NJPD_WriteBit(BK_NJPD1_MARB_RESET, TRUE, BIT(0));
+        NJPD_DEBUG_HAL_MSG("set BK_NJPD1_MARB_RESET(0x%x) to 0x%02x\n", BK_NJPD1_MARB_RESET, __HAL_NJPD_ReadByte(BK_NJPD1_MARB_RESET) & ~BIT(1));
+        __HAL_NJPD_WriteBit(BK_NJPD1_MARB_RESET, FALSE, BIT(1));
+        NJPD_DEBUG_HAL_MSG("set BK_NJPD1_MARB_RESET(0x%x) to 0x%02x\n", BK_NJPD1_MARB_RESET, __HAL_NJPD_ReadByte(BK_NJPD1_MARB_RESET) | BIT(1));
+        __HAL_NJPD_WriteBit(BK_NJPD1_MARB_RESET, TRUE, BIT(1));
+    }
+    else
+    {
+        NJPD_DEBUG_HAL_MSG("set BK_NJPD2_MARB_RESET to 0x%02x\n", __HAL_NJPD_ReadByte(BK_NJPD2_MARB_RESET) & ~BIT(0));
+        __HAL_NJPD_WriteBit(BK_NJPD2_MARB_RESET, FALSE, BIT(0));
+        NJPD_DEBUG_HAL_MSG("set BK_NJPD2_MARB_RESET to 0x%02x\n", __HAL_NJPD_ReadByte(BK_NJPD2_MARB_RESET) | BIT(0));
+        __HAL_NJPD_WriteBit(BK_NJPD2_MARB_RESET, TRUE, BIT(0));
+        NJPD_DEBUG_HAL_MSG("set BK_NJPD2_MARB_RESET to 0x%02x\n", __HAL_NJPD_ReadByte(BK_NJPD2_MARB_RESET) & ~BIT(1));
+        __HAL_NJPD_WriteBit(BK_NJPD2_MARB_RESET, FALSE, BIT(1));
+        NJPD_DEBUG_HAL_MSG("set BK_NJPD2_MARB_RESET to 0x%02x\n", __HAL_NJPD_ReadByte(BK_NJPD2_MARB_RESET) | BIT(1));
+        __HAL_NJPD_WriteBit(BK_NJPD2_MARB_RESET, TRUE, BIT(1));
+    }
+}
+
+MS_U8 HAL_NJPD_GetHandshakeCnt(MS_U8 eNJPDNum)
+{
+    MS_U8 u8Cnt;
+
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        u8Cnt = __HAL_NJPD_ReadByte(BK_NJPD1_HANDSHAKE_CNT);
+    }
+    else
+    {
+        u8Cnt = __HAL_NJPD_ReadByte(BK_NJPD2_HANDSHAKE_CNT);
+    }
+    return u8Cnt;
+}
+
+void HAL_NJPD_Handshake_SWRowCountMode(MS_U8 eNJPDNum, MS_U8 u8Cnt)
+{
+    NJPD_DEBUG_HAL_MSG("%s() with Count=%d\n", __FUNCTION__, u8Cnt);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        NJPD_DEBUG_HAL_MSG("set BK_NJPD1_HANDSHAKE to 0x%02x\n", __HAL_NJPD_ReadByte(BK_NJPD1_HANDSHAKE) | BIT(2));
+        __HAL_NJPD_WriteBit(BK_NJPD1_HANDSHAKE, TRUE, BIT(2));
+
+        NJPD_DEBUG_HAL_MSG("set BK_NJPD1_HANDSHAKE to 0x%02x\n", __HAL_NJPD_ReadByte(BK_NJPD1_HANDSHAKE) | BIT(1));
+        __HAL_NJPD_WriteBit(BK_NJPD1_HANDSHAKE, TRUE, BIT(1));
+
+        NJPD_DEBUG_HAL_MSG("set BK_NJPD1_SW_MB_ROW_CNT to 0x%02x\n", u8Cnt);
+        __HAL_NJPD_WriteByte(BK_NJPD1_SW_MB_ROW_CNT, u8Cnt);
+
+        HAL_NJPD_SetWriteOneClearReg(eNJPDNum, BIT(9));
+    }
+    else
+    {
+        NJPD_DEBUG_HAL_MSG("set BK_NJPD2_HANDSHAKE to 0x%02x\n", __HAL_NJPD_ReadByte(BK_NJPD2_HANDSHAKE) | BIT(2));
+        __HAL_NJPD_WriteBit(BK_NJPD2_HANDSHAKE, TRUE, BIT(2));
+
+        NJPD_DEBUG_HAL_MSG("set BK_NJPD2_HANDSHAKE to 0x%02x\n", __HAL_NJPD_ReadByte(BK_NJPD2_HANDSHAKE) | BIT(1));
+        __HAL_NJPD_WriteBit(BK_NJPD2_HANDSHAKE, TRUE, BIT(1));
+
+        NJPD_DEBUG_HAL_MSG("set BK_NJPD2_SW_MB_ROW_CNT to 0x%02x\n", u8Cnt);
+        __HAL_NJPD_WriteByte(BK_NJPD2_SW_MB_ROW_CNT, u8Cnt);
+
+        HAL_NJPD_SetWriteOneClearReg(eNJPDNum, BIT(9));
+    }
+}
+
+void HAL_NJPD_Handshake_HWRowCountMode(MS_U8 eNJPDNum)
+{
+    NJPD_DEBUG_HAL_MSG("%s()\n", __FUNCTION__);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        NJPD_DEBUG_HAL_MSG("set BK_NJPD1_HANDSHAKE to 0x%02x\n", __HAL_NJPD_ReadByte(BK_NJPD1_HANDSHAKE) & ~BIT(0));
+        __HAL_NJPD_WriteBit(BK_NJPD1_HANDSHAKE, FALSE, BIT(0));
+        NJPD_DEBUG_HAL_MSG("set BK_NJPD1_HANDSHAKE to 0x%02x\n", __HAL_NJPD_ReadByte(BK_NJPD1_HANDSHAKE) | BIT(0));
+        __HAL_NJPD_WriteBit(BK_NJPD1_HANDSHAKE, TRUE, BIT(0));
+
+        NJPD_DEBUG_HAL_MSG("set BK_NJPD1_HANDSHAKE to 0x%02x\n", __HAL_NJPD_ReadByte(BK_NJPD1_HANDSHAKE) & ~BIT(2));
+        __HAL_NJPD_WriteBit(BK_NJPD1_HANDSHAKE, FALSE, BIT(2));
+
+        NJPD_DEBUG_HAL_MSG("set BK_NJPD1_HANDSHAKE to 0x%02x\n", __HAL_NJPD_ReadByte(BK_NJPD1_HANDSHAKE) | BIT(1));
+        __HAL_NJPD_WriteBit(BK_NJPD1_HANDSHAKE, TRUE, BIT(1));
+    }
+    else
+    {
+        NJPD_DEBUG_HAL_MSG("set BK_NJPD2_HANDSHAKE to 0x%02x\n", __HAL_NJPD_ReadByte(BK_NJPD2_HANDSHAKE) & ~BIT(0));
+        __HAL_NJPD_WriteBit(BK_NJPD2_HANDSHAKE, FALSE, BIT(0));
+        NJPD_DEBUG_HAL_MSG("set BK_NJPD2_HANDSHAKE to 0x%02x\n", __HAL_NJPD_ReadByte(BK_NJPD2_HANDSHAKE) | BIT(0));
+        __HAL_NJPD_WriteBit(BK_NJPD2_HANDSHAKE, TRUE, BIT(0));
+
+        NJPD_DEBUG_HAL_MSG("set BK_NJPD2_HANDSHAKE to 0x%02x\n", __HAL_NJPD_ReadByte(BK_NJPD2_HANDSHAKE) & ~BIT(2));
+        __HAL_NJPD_WriteBit(BK_NJPD2_HANDSHAKE, FALSE, BIT(2));
+
+        NJPD_DEBUG_HAL_MSG("set BK_NJPD2_HANDSHAKE to 0x%02x\n", __HAL_NJPD_ReadByte(BK_NJPD2_HANDSHAKE) | BIT(1));
+        __HAL_NJPD_WriteBit(BK_NJPD2_HANDSHAKE, TRUE, BIT(1));
+    }
+}
+
+void HAL_NJPD_SetOutputFormat(MS_U8 eNJPDNum, MS_BOOL bRst, NJPD_OutputFormat eOutputFormat)
+{
+    switch(eOutputFormat)
+    {
+        case E_NJPD_OUTPUT_ORIGINAL:
+            if(bRst)
+            {
+                HAL_NJPD_Set_GlobalSetting00(eNJPDNum, 0);
+                HAL_NJPD_ResetMarb(eNJPDNum);
+                HAL_NJPD_Set_GlobalSetting01(eNJPDNum, HAL_NJPD_Get_GlobalSetting01(eNJPDNum) & 0x0400);
+            }
+            else
+            {
+                HAL_NJPD_Set_GlobalSetting00(eNJPDNum, HAL_NJPD_Get_GlobalSetting00(eNJPDNum) & 0xF3FF);
+                HAL_NJPD_Set_GlobalSetting01(eNJPDNum, HAL_NJPD_Get_GlobalSetting01(eNJPDNum) & 0xFCFF);
+            }
+            break;
+        case E_NJPD_OUTPUT_YC_SWAP:
+            if(bRst)
+            {
+                HAL_NJPD_Set_GlobalSetting00(eNJPDNum, 0x0400);
+                HAL_NJPD_Set_GlobalSetting01(eNJPDNum, HAL_NJPD_Get_GlobalSetting01(eNJPDNum) & 0x0400);
+            }
+            else
+            {
+                HAL_NJPD_Set_GlobalSetting00(eNJPDNum, (HAL_NJPD_Get_GlobalSetting00(eNJPDNum) & 0xF3FF) | 0x0400);
+                HAL_NJPD_Set_GlobalSetting01(eNJPDNum, HAL_NJPD_Get_GlobalSetting01(eNJPDNum) & 0xFCFF);
+            }
+            break;
+        case E_NJPD_OUTPUT_UV_SWAP:
+            if(bRst)
+            {
+                HAL_NJPD_Set_GlobalSetting00(eNJPDNum, 0x0800);
+                HAL_NJPD_Set_GlobalSetting01(eNJPDNum, HAL_NJPD_Get_GlobalSetting01(eNJPDNum) & 0x0400);
+            }
+            else
+            {
+                HAL_NJPD_Set_GlobalSetting00(eNJPDNum, (HAL_NJPD_Get_GlobalSetting00(eNJPDNum) & 0xF3FF) | 0x0800);
+                HAL_NJPD_Set_GlobalSetting01(eNJPDNum, HAL_NJPD_Get_GlobalSetting01(eNJPDNum) & 0xFCFF);
+            }
+            break;
+        case E_NJPD_OUTPUT_UV_7BIT:
+            if(bRst)
+            {
+                HAL_NJPD_Set_GlobalSetting00(eNJPDNum, 0);
+                HAL_NJPD_Set_GlobalSetting01(eNJPDNum, (HAL_NJPD_Get_GlobalSetting01(eNJPDNum) & 0x0400) | 0x0100);
+            }
+            else
+            {
+                HAL_NJPD_Set_GlobalSetting00(eNJPDNum, HAL_NJPD_Get_GlobalSetting00(eNJPDNum) & 0xF3FF);
+                HAL_NJPD_Set_GlobalSetting01(eNJPDNum, (HAL_NJPD_Get_GlobalSetting01(eNJPDNum) & 0xFCFF) | 0x0100);
+            }
+            break;
+        case E_NJPD_OUTPUT_UV_MSB:
+            if(bRst)
+            {
+                HAL_NJPD_Set_GlobalSetting00(eNJPDNum, 0);
+                HAL_NJPD_Set_GlobalSetting01(eNJPDNum, (HAL_NJPD_Get_GlobalSetting01(eNJPDNum) & 0x0400) | 0x0300);
+            }
+            else
+            {
+                HAL_NJPD_Set_GlobalSetting00(eNJPDNum, HAL_NJPD_Get_GlobalSetting00(eNJPDNum) & 0xF3FF);
+                HAL_NJPD_Set_GlobalSetting01(eNJPDNum, (HAL_NJPD_Get_GlobalSetting01(eNJPDNum) & 0xFCFF) | 0x0300);
+            }
+            break;
+        default:
+            break;
+    }
+}
+
+void HAL_NJPD_SetMTLBMode(MS_U8 eNJPDNum, MS_U8 u8MTLB)
+{
+    NJPD_DEBUG_HAL_MSG("%s()\n", __FUNCTION__);
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        NJPD_DEBUG_HAL_MSG("set BK_NJPD1_MIU_TLB to 0x%02x\n", u8MTLB);
+        __HAL_NJPD_WriteByte(BK_NJPD1_MIU_TLB, u8MTLB);
+    }
+    else
+    {
+        NJPD_DEBUG_HAL_MSG("set BK_NJPD2_MIU_TLB to 0x%02x\n", u8MTLB);
+        __HAL_NJPD_WriteByte(BK_NJPD2_MIU_TLB, u8MTLB);
+    }
+}
+
+void HAL_NJPD_Debug(MS_U8 eNJPDNum)
+{
+    MS_U8 u8i;
+
+    if(eNJPDNum == E_NJPD_NJPD1)
+    {
+        MS_U16 u16i;
+
+        NJPD_DEBUG_HAL_MSG("read BK_NJPD1_MARB_CRC_RESULT_0: 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MARB_CRC_RESULT_0));
+        NJPD_DEBUG_HAL_MSG("read BK_NJPD1_MARB_CRC_RESULT_1: 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MARB_CRC_RESULT_1));
+        NJPD_DEBUG_HAL_MSG("read BK_NJPD1_MARB_CRC_RESULT_2: 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MARB_CRC_RESULT_2));
+        NJPD_DEBUG_HAL_MSG("read BK_NJPD1_MARB_CRC_RESULT_3: 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MARB_CRC_RESULT_3));
+        NJPD_DEBUG_HAL_MSG("read BK_NJPD1_GLOBAL_SETTING00: 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_GLOBAL_SETTING00));
+        NJPD_DEBUG_HAL_MSG("read BK_NJPD1_GLOBAL_SETTING01: 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_GLOBAL_SETTING01));
+        NJPD_DEBUG_HAL_MSG("read BK_NJPD1_GLOBAL_SETTING02: 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_GLOBAL_SETTING02));
+        NJPD_DEBUG_HAL_MSG("read BK_NJPD1_MIU_READ_STATUS = 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_READ_STATUS));
+        NJPD_DEBUG_HAL_MSG("read BK_NJPD1_MIU_READ_POINTER_ADDR_L: 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_READ_POINTER_ADDR_L));
+        NJPD_DEBUG_HAL_MSG("read BK_NJPD1_MIU_READ_POINTER_ADDR_H: 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD1_MIU_READ_POINTER_ADDR_H));
+
+        for(u16i = 0; u16i < 0x7C; u16i++)
+        {
+            __HAL_NJPD_Write2Byte(BK_NJPD1_DEBUG_BUS_SELECT, u16i);
+            NJPD_DEBUG_HAL_MSG("BK_NJPD1_DEBUG_BUS[H:L] = [0x%02x][0x%04x:0x%04x]\n", u16i, __HAL_NJPD_Read2Byte(BK_NJPD1_DEBUG_BUS_H), __HAL_NJPD_Read2Byte(BK_NJPD1_DEBUG_BUS_L));
+        }
+
+        __HAL_NJPD_Write2Byte(BK_NJPD1_DEBUG_BUS_SELECT, 0xFF);
+        NJPD_DEBUG_HAL_MSG("BK_NJPD1_DEBUG_BUS[H:L] = [0x%02x][0x%04x:0x%04x]\n", 0xFF, __HAL_NJPD_Read2Byte(BK_NJPD1_DEBUG_BUS_H), __HAL_NJPD_Read2Byte(BK_NJPD1_DEBUG_BUS_L));
+
+        NJPD_DEBUG_HAL_MSG("=======================================================\n");
+        NJPD_DEBUG_HAL_MSG("NJPD  | 00/08 01/09 02/0A 03/0B 04/0C 05/0D 06/0E 07/0F\n");
+        NJPD_DEBUG_HAL_MSG("=======================================================\n");
+        for(u8i = 0; u8i < 0x80; u8i += 8)
+        {
+            NJPD_DEBUG_HAL_MSG("%02x    | %04x  %04x  %04x  %04x  %04x  %04x  %04x  %04x \n", u8i,
+                __HAL_NJPD_Read2Byte(BK_NJPD1_GLOBAL_SETTING00 + NJPD_OFFSET(u8i)),
+                __HAL_NJPD_Read2Byte(BK_NJPD1_GLOBAL_SETTING00 + NJPD_OFFSET(u8i + 1)),
+                __HAL_NJPD_Read2Byte(BK_NJPD1_GLOBAL_SETTING00 + NJPD_OFFSET(u8i + 2)),
+                __HAL_NJPD_Read2Byte(BK_NJPD1_GLOBAL_SETTING00 + NJPD_OFFSET(u8i + 3)),
+                __HAL_NJPD_Read2Byte(BK_NJPD1_GLOBAL_SETTING00 + NJPD_OFFSET(u8i + 4)),
+                __HAL_NJPD_Read2Byte(BK_NJPD1_GLOBAL_SETTING00 + NJPD_OFFSET(u8i + 5)),
+                __HAL_NJPD_Read2Byte(BK_NJPD1_GLOBAL_SETTING00 + NJPD_OFFSET(u8i + 6)),
+                __HAL_NJPD_Read2Byte(BK_NJPD1_GLOBAL_SETTING00 + NJPD_OFFSET(u8i + 7)));
+        }
+    }
+    else
+    {
+        MS_U16 u16i;
+
+        NJPD_DEBUG_HAL_MSG("read BK_NJPD2_MARB_CRC_RESULT_0: 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MARB_CRC_RESULT_0));
+        NJPD_DEBUG_HAL_MSG("read BK_NJPD2_MARB_CRC_RESULT_1: 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MARB_CRC_RESULT_1));
+        NJPD_DEBUG_HAL_MSG("read BK_NJPD2_MARB_CRC_RESULT_2: 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MARB_CRC_RESULT_2));
+        NJPD_DEBUG_HAL_MSG("read BK_NJPD2_MARB_CRC_RESULT_3: 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MARB_CRC_RESULT_3));
+        NJPD_DEBUG_HAL_MSG("read BK_NJPD2_GLOBAL_SETTING00: 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_GLOBAL_SETTING00));
+        NJPD_DEBUG_HAL_MSG("read BK_NJPD2_GLOBAL_SETTING01: 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_GLOBAL_SETTING01));
+        NJPD_DEBUG_HAL_MSG("read BK_NJPD2_GLOBAL_SETTING02: 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_GLOBAL_SETTING02));
+        NJPD_DEBUG_HAL_MSG("read BK_NJPD2_MIU_READ_STATUS = 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_READ_STATUS));
+        NJPD_DEBUG_HAL_MSG("read BK_NJPD2_MIU_READ_POINTER_ADDR_L: 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_READ_POINTER_ADDR_L));
+        NJPD_DEBUG_HAL_MSG("read BK_NJPD2_MIU_READ_POINTER_ADDR_H: 0x%04x\n", __HAL_NJPD_Read2Byte(BK_NJPD2_MIU_READ_POINTER_ADDR_H));
+
+        for(u16i = 0; u16i < 0x7C; u16i++)
+        {
+            __HAL_NJPD_Write2Byte(BK_NJPD2_DEBUG_BUS_SELECT, u16i);
+            NJPD_DEBUG_HAL_MSG("BK_NJPD2_DEBUG_BUS[H:L] = [0x%02x][0x%04x:0x%04x]\n", u16i, __HAL_NJPD_Read2Byte(BK_NJPD2_DEBUG_BUS_H), __HAL_NJPD_Read2Byte(BK_NJPD2_DEBUG_BUS_L));
+        }
+
+        __HAL_NJPD_Write2Byte(BK_NJPD2_DEBUG_BUS_SELECT, 0xFF);
+        NJPD_DEBUG_HAL_MSG("BK_NJPD2_DEBUG_BUS[H:L] = [0x%02x][0x%04x:0x%04x]\n", 0xFF, __HAL_NJPD_Read2Byte(BK_NJPD2_DEBUG_BUS_H), __HAL_NJPD_Read2Byte(BK_NJPD2_DEBUG_BUS_L));
+
+        NJPD_DEBUG_HAL_MSG("=======================================================\n");
+        NJPD_DEBUG_HAL_MSG("NJPD  | 00/08 01/09 02/0A 03/0B 04/0C 05/0D 06/0E 07/0F\n");
+        NJPD_DEBUG_HAL_MSG("=======================================================\n");
+        for(u8i = 0; u8i < 0x80; u8i += 8)
+        {
+            NJPD_DEBUG_HAL_MSG("%02x    | %04x  %04x  %04x  %04x  %04x  %04x  %04x  %04x \n", u8i,
+                __HAL_NJPD_Read2Byte(BK_NJPD2_GLOBAL_SETTING00 + NJPD_OFFSET(u8i)),
+                __HAL_NJPD_Read2Byte(BK_NJPD2_GLOBAL_SETTING00 + NJPD_OFFSET(u8i + 1)),
+                __HAL_NJPD_Read2Byte(BK_NJPD2_GLOBAL_SETTING00 + NJPD_OFFSET(u8i + 2)),
+                __HAL_NJPD_Read2Byte(BK_NJPD2_GLOBAL_SETTING00 + NJPD_OFFSET(u8i + 3)),
+                __HAL_NJPD_Read2Byte(BK_NJPD2_GLOBAL_SETTING00 + NJPD_OFFSET(u8i + 4)),
+                __HAL_NJPD_Read2Byte(BK_NJPD2_GLOBAL_SETTING00 + NJPD_OFFSET(u8i + 5)),
+                __HAL_NJPD_Read2Byte(BK_NJPD2_GLOBAL_SETTING00 + NJPD_OFFSET(u8i + 6)),
+                __HAL_NJPD_Read2Byte(BK_NJPD2_GLOBAL_SETTING00 + NJPD_OFFSET(u8i + 7)));
+        }
+    }
+
+    NJPD_DEBUG_HAL_MSG("=======================================================\n");
+    NJPD_DEBUG_HAL_MSG("=======================================================\n");
+    NJPD_DEBUG_HAL_MSG("MIU0  | 00/08 01/09 02/0A 03/0B 04/0C 05/0D 06/0E 07/0F\n");
+    NJPD_DEBUG_HAL_MSG("=======================================================\n");
+    for(u8i = 0; u8i < 0x80; u8i += 8)
+    {
+        NJPD_DEBUG_HAL_MSG("%02x    | %04x  %04x  %04x  %04x  %04x  %04x  %04x  %04x \n", u8i,
+            __HAL_NJPD_Read2Byte(NJPD_MIU0_BANK + NJPD_OFFSET(u8i)),
+            __HAL_NJPD_Read2Byte(NJPD_MIU0_BANK + NJPD_OFFSET(u8i + 1)),
+            __HAL_NJPD_Read2Byte(NJPD_MIU0_BANK + NJPD_OFFSET(u8i + 2)),
+            __HAL_NJPD_Read2Byte(NJPD_MIU0_BANK + NJPD_OFFSET(u8i + 3)),
+            __HAL_NJPD_Read2Byte(NJPD_MIU0_BANK + NJPD_OFFSET(u8i + 4)),
+            __HAL_NJPD_Read2Byte(NJPD_MIU0_BANK + NJPD_OFFSET(u8i + 5)),
+            __HAL_NJPD_Read2Byte(NJPD_MIU0_BANK + NJPD_OFFSET(u8i + 6)),
+            __HAL_NJPD_Read2Byte(NJPD_MIU0_BANK + NJPD_OFFSET(u8i + 7)));
+    }
+
+    NJPD_DEBUG_HAL_MSG("=======================================================\n");
+    NJPD_DEBUG_HAL_MSG("=======================================================\n");
+    NJPD_DEBUG_HAL_MSG("MIU1  | 00/08 01/09 02/0A 03/0B 04/0C 05/0D 06/0E 07/0F\n");
+    NJPD_DEBUG_HAL_MSG("=======================================================\n");
+    for(u8i = 0; u8i < 0x80; u8i += 8)
+    {
+        NJPD_DEBUG_HAL_MSG("%02x    | %04x  %04x  %04x  %04x  %04x  %04x  %04x  %04x \n", u8i,
+            __HAL_NJPD_Read2Byte(NJPD_MIU1_BANK + NJPD_OFFSET(u8i)),
+            __HAL_NJPD_Read2Byte(NJPD_MIU1_BANK + NJPD_OFFSET(u8i + 1)),
+            __HAL_NJPD_Read2Byte(NJPD_MIU1_BANK + NJPD_OFFSET(u8i + 2)),
+            __HAL_NJPD_Read2Byte(NJPD_MIU1_BANK + NJPD_OFFSET(u8i + 3)),
+            __HAL_NJPD_Read2Byte(NJPD_MIU1_BANK + NJPD_OFFSET(u8i + 4)),
+            __HAL_NJPD_Read2Byte(NJPD_MIU1_BANK + NJPD_OFFSET(u8i + 5)),
+            __HAL_NJPD_Read2Byte(NJPD_MIU1_BANK + NJPD_OFFSET(u8i + 6)),
+            __HAL_NJPD_Read2Byte(NJPD_MIU1_BANK + NJPD_OFFSET(u8i + 7)));
+    }
+
+    NJPD_DEBUG_HAL_MSG("=======================================================\n");
+    NJPD_DEBUG_HAL_MSG("=======================================================\n");
+    NJPD_DEBUG_HAL_MSG("1608  | 00/08 01/09 02/0A 03/0B 04/0C 05/0D 06/0E 07/0F\n");
+    NJPD_DEBUG_HAL_MSG("=======================================================\n");
+    for(u8i = 0; u8i < 0x80; u8i += 8)
+    {
+        NJPD_DEBUG_HAL_MSG("%02x    | %04x  %04x  %04x  %04x  %04x  %04x  %04x  %04x \n", u8i,
+            __HAL_NJPD_Read2Byte(NJPD_1608_BANK + NJPD_OFFSET(u8i)),
+            __HAL_NJPD_Read2Byte(NJPD_1608_BANK + NJPD_OFFSET(u8i + 1)),
+            __HAL_NJPD_Read2Byte(NJPD_1608_BANK + NJPD_OFFSET(u8i + 2)),
+            __HAL_NJPD_Read2Byte(NJPD_1608_BANK + NJPD_OFFSET(u8i + 3)),
+            __HAL_NJPD_Read2Byte(NJPD_1608_BANK + NJPD_OFFSET(u8i + 4)),
+            __HAL_NJPD_Read2Byte(NJPD_1608_BANK + NJPD_OFFSET(u8i + 5)),
+            __HAL_NJPD_Read2Byte(NJPD_1608_BANK + NJPD_OFFSET(u8i + 6)),
+            __HAL_NJPD_Read2Byte(NJPD_1608_BANK + NJPD_OFFSET(u8i + 7)));
+    }
+
+    NJPD_DEBUG_HAL_MSG("=======================================================\n");
+    NJPD_DEBUG_HAL_MSG("=======================================================\n");
+    NJPD_DEBUG_HAL_MSG("160F  | 00/08 01/09 02/0A 03/0B 04/0C 05/0D 06/0E 07/0F\n");
+    NJPD_DEBUG_HAL_MSG("=======================================================\n");
+    for(u8i = 0; u8i < 0x80; u8i += 8)
+    {
+        NJPD_DEBUG_HAL_MSG("%02x    | %04x  %04x  %04x  %04x  %04x  %04x  %04x  %04x \n", u8i,
+            __HAL_NJPD_Read2Byte(NJPD_160F_BANK + NJPD_OFFSET(u8i)),
+            __HAL_NJPD_Read2Byte(NJPD_160F_BANK + NJPD_OFFSET(u8i + 1)),
+            __HAL_NJPD_Read2Byte(NJPD_160F_BANK + NJPD_OFFSET(u8i + 2)),
+            __HAL_NJPD_Read2Byte(NJPD_160F_BANK + NJPD_OFFSET(u8i + 3)),
+            __HAL_NJPD_Read2Byte(NJPD_160F_BANK + NJPD_OFFSET(u8i + 4)),
+            __HAL_NJPD_Read2Byte(NJPD_160F_BANK + NJPD_OFFSET(u8i + 5)),
+            __HAL_NJPD_Read2Byte(NJPD_160F_BANK + NJPD_OFFSET(u8i + 6)),
+            __HAL_NJPD_Read2Byte(NJPD_160F_BANK + NJPD_OFFSET(u8i + 7)));
+    }
+
+    NJPD_DEBUG_HAL_MSG("=======================================================\n");
+    NJPD_DEBUG_HAL_MSG("=======================================================\n");
+    NJPD_DEBUG_HAL_MSG("1615  | 00/08 01/09 02/0A 03/0B 04/0C 05/0D 06/0E 07/0F\n");
+    NJPD_DEBUG_HAL_MSG("=======================================================\n");
+    for(u8i = 0; u8i < 0x80; u8i += 8)
+    {
+        NJPD_DEBUG_HAL_MSG("%02x    | %04x  %04x  %04x  %04x  %04x  %04x  %04x  %04x \n", u8i,
+            __HAL_NJPD_Read2Byte(NJPD_1615_BANK + NJPD_OFFSET(u8i)),
+            __HAL_NJPD_Read2Byte(NJPD_1615_BANK + NJPD_OFFSET(u8i + 1)),
+            __HAL_NJPD_Read2Byte(NJPD_1615_BANK + NJPD_OFFSET(u8i + 2)),
+            __HAL_NJPD_Read2Byte(NJPD_1615_BANK + NJPD_OFFSET(u8i + 3)),
+            __HAL_NJPD_Read2Byte(NJPD_1615_BANK + NJPD_OFFSET(u8i + 4)),
+            __HAL_NJPD_Read2Byte(NJPD_1615_BANK + NJPD_OFFSET(u8i + 5)),
+            __HAL_NJPD_Read2Byte(NJPD_1615_BANK + NJPD_OFFSET(u8i + 6)),
+            __HAL_NJPD_Read2Byte(NJPD_1615_BANK + NJPD_OFFSET(u8i + 7)));
+    }
+    NJPD_DEBUG_HAL_MSG("=======================================================\n");
+}
+
+void HAL_NJPD_SetNJPDInstance(JPD_Number JPDNum)
+{
+}
+
+inline MS_BOOL HAL_NJPD_IsNeedToPatch(NJPD_PATCH_INDEX eIndex)
+{
+    switch(eIndex)
+    {
+        case E_NJPD_MIU_LAST_Z_PATCH:
+            return FALSE;
+        case E_NJPD_EAGLE_SW_PATCH:
+            return FALSE;
+        case E_NJPD_EIFFEL_REDUCE_CLK:
+            return FALSE;
+        default:
+            break;
+    }
+    return FALSE;
+}
+
+MS_U8 HAL_NJPD_JPDCount(void)
+{
+    return 1;
+}
