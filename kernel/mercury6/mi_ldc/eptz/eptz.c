@@ -35,7 +35,11 @@ int eptz_init(eptz_data *apteptzData, mi_eptz_para *apteptz_para)
 
     file_path_init(apteptzData->pfile_path, apteptz_para);
     if (ptconfig->ldc_mode == LDC_MODE_ST_STITCH)
+    {
+        if (apteptzData->pstitch_region == NULL)
+            return MI_EPTZ_ERR_INVALID_PARAMETER_STITCH;
         file_stitch_init(apteptzData->pfile_path, apteptz_para, apteptzData->pstitch_region);
+    }
 
     pan = apteptz_para->pan;
     if (pan > pan_max)

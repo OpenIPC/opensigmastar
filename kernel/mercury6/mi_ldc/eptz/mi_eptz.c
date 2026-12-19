@@ -710,9 +710,6 @@ mi_eptz_err mi_eptz_config_parse(char *pszFileName, mi_eptz_para *ptconfig_para)
 
 int mi_eptz_get_buffer_info(mi_eptz_para *ptconfig_para)
 {
-    if (ptconfig_para->tconfig_para.ldc_mode == LDC_MODE_ST_STITCH)
-        return st_stitch_get_buffer_info((st_stitch_region *)ptconfig_para);
-
     return eptz_get_buffer_info(&ptconfig_para->tconfig_para);
 }
 
