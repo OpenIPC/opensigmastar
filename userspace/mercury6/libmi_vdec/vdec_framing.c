@@ -81,10 +81,13 @@ unsigned int get_next_frame_start_position(unsigned char *pu8FrmBuf, unsigned in
             {
                 HEVC_NAL_UNIT_TYPE_e eType = (HEVC_NAL_UNIT_TYPE_e)((pu8CurPos[4] & 0x7E) >> 1);
 
-                if (HEVC_NAL_TRAIL_R == eType || HEVC_NAL_IDR_W_RADL == eType)
+                if (eType < HEVC_NAL_VPS)
                 {
-                    _frm_number++;
-                    return pu8CurPos - pu8FrmBuf;
+                    if (pu8CurPos + 6 < pu8FrmBuf + u32FrmLen && (pu8CurPos[6] & 0x80))
+                    {
+                        _frm_number++;
+                        return pu8CurPos - pu8FrmBuf;
+                    }
                 }
                 else if (HEVC_NAL_VPS == eType
                     || HEVC_NAL_SPS == eType
