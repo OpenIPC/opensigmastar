@@ -47,7 +47,11 @@ MI_S32 MI_OS_Printf(const char *szFmt, ...)
 
 MI_S32 MI_OS_MsSleep(MI_U32 nMsec)
 {
-    usleep(nMsec * 1000);
+    struct timespec ts;
+
+    ts.tv_sec = nMsec / 1000;
+    ts.tv_nsec = (nMsec % 1000) * 1000000;
+    nanosleep(&ts, NULL);
     return MI_SUCCESS;
 }
 
@@ -84,14 +88,9 @@ MI_S32 MI_OS_GetMonotonicTime(MI_OS_TimeSpec_t *ptRes)
     return MI_SUCCESS;
 }
 
-static void _MI_OS_ThreadKeyDestroy(void *arg)
-{
-    free(arg);
-}
-
 static void _MI_OS_ThreadKeyCreate(void)
 {
-    pthread_key_create(&_stThreadKey, _MI_OS_ThreadKeyDestroy);
+    pthread_key_create(&_stThreadKey, NULL);
 }
 
 static void *_MI_OS_ThreadWrapper(void *arg)
@@ -117,6 +116,8 @@ MI_S32 MI_OS_ThreadCreate(MI_OS_Thread_t *pThread, MI_OS_ThreadAttr_t *ptAttr, v
     {
         struct sched_param param;
 
+        pthread_attr_setinheritsched(&attr, PTHREAD_EXPLICIT_SCHED);
+        pthread_attr_setschedpolicy(&attr, SCHED_RR);
         param.sched_priority = ptAttr->u16Priority;
         rval = pthread_attr_setschedparam(&attr, &param);
         if (rval != 0)
@@ -170,12 +171,20 @@ MI_S32 MI_OS_ThreadStop(MI_OS_Thread_t thread)
         return MI_OS_ERR_FAILED;
     }
 
+    free(cw);
+
     return MI_SUCCESS;
 }
 
 MI_S32 MI_OS_ThreadShouldStop(MI_BOOL *bStop)
 {
     _MI_OS_ThreadWrapper_t *cw = (_MI_OS_ThreadWrapper_t *)pthread_getspecific(_stThreadKey);
+
+    if (!cw)
+    {
+        *bStop = FALSE;
+        return MI_OS_ERR_FAILED;
+    }
 
     *bStop = cw->bShouldStop;
 
@@ -191,7 +200,14 @@ MI_S32 MI_OS_ThreadSetName(const char *szName)
 
 MI_S32 MI_OS_ThreadGetName(char *szName, MI_U32 nLen)
 {
-    prctl(PR_GET_NAME, szName);
+    char szBuf[16] = {0};
+
+    prctl(PR_GET_NAME, szBuf);
+    if (nLen)
+    {
+        strncpy(szName, szBuf, nLen - 1);
+        szName[nLen - 1] = 0;
+    }
 
     return MI_SUCCESS;
 }
@@ -325,7 +341,7 @@ MI_S32 MI_OS_SemaphoreTimedDown(MI_OS_Semaphore_t *ptTsem, MI_U32 nMsec)
     clock_gettime(CLOCK_REALTIME, &ts);
     ts.tv_sec += d.quot;
     ts.tv_nsec += d.rem * 1000000;
-    if (ts.tv_nsec > 1000000000)
+    if (ts.tv_nsec >= 1000000000)
     {
         ts.tv_sec += 1;
         ts.tv_nsec -= 1000000000;
@@ -427,7 +443,9 @@ MI_S32 MI_OS_WaitCond(MI_OS_WaitCond_t *pCond)
     MI_OS_WaitCondWrapper_t *wcw = (MI_OS_WaitCondWrapper_t *)pCond;
     int rval;
 
+    pthread_mutex_lock(&wcw->mutex);
     rval = pthread_cond_wait(&wcw->cond, &wcw->mutex);
+    pthread_mutex_unlock(&wcw->mutex);
     if (rval != 0)
     {
         printf("[%s] failed!(%s)\n", __func__, strerror(errno));
@@ -448,13 +466,19 @@ MI_S32 MI_OS_WaitCondTimed(MI_OS_WaitCond_t *pCond, MI_U32 nMsec)
     clock_gettime(CLOCK_MONOTONIC, &ts);
     ts.tv_sec += d.quot;
     ts.tv_nsec += d.rem * 1000000;
-    if (ts.tv_nsec > 1000000000)
+    if (ts.tv_nsec >= 1000000000)
     {
         ts.tv_sec += 1;
         ts.tv_nsec -= 1000000000;
     }
 
+    pthread_mutex_lock(&wcw->mutex);
     rval = pthread_cond_timedwait(&wcw->cond, &wcw->mutex, &ts);
+    pthread_mutex_unlock(&wcw->mutex);
+    if (rval == ETIMEDOUT)
+    {
+        return MI_OS_ERR_TIMEOUT;
+    }
     if (rval != 0)
     {
         printf("[%s] failed!(%s)\n", __func__, strerror(errno));
@@ -484,6 +508,21 @@ MI_S32 MI_OS_MemRelease(void *ptr)
 
 MI_S32 MI_OS_MathDivU64(MI_U64 nDividend, MI_U64 nDivisor, MI_U64 *pRemainder, MI_U64 *pQuot)
 {
+    if (pRemainder)
+    {
+        *pRemainder = nDividend % nDivisor;
+    }
+
+    if (pQuot)
+    {
+        *pQuot = nDividend / nDivisor;
+    }
+
+    return MI_SUCCESS;
+}
+
+MI_S32 MI_OS_MathDivS64(MI_S64 nDividend, MI_S64 nDivisor, MI_S64 *pRemainder, MI_S64 *pQuot)
+{
     lldiv_t lld = lldiv(nDividend, nDivisor);
 
     if (pRemainder)
@@ -497,11 +536,6 @@ MI_S32 MI_OS_MathDivU64(MI_U64 nDividend, MI_U64 nDivisor, MI_U64 *pRemainder, M
     }
 
     return MI_SUCCESS;
-}
-
-MI_S32 MI_OS_MathDivS64(MI_S64 nDividend, MI_S64 nDivisor, MI_S64 *pRemainder, MI_S64 *pQuot)
-{
-    return MI_OS_MathDivU64(nDividend, nDivisor, (MI_U64 *)pRemainder, (MI_U64 *)pQuot);
 }
 
 MI_S32 MI_OS_AtomicRead(MI_OS_Atomic_t *ptAtomic, MI_S32 *s32Value)
