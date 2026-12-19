@@ -1265,6 +1265,8 @@ static int mstar_ispmid_probe(struct platform_device *pdev)
     ispmid_data *ispmid;
 
     ispmid = kzalloc(sizeof(ispmid_data), GFP_KERNEL);
+    if (!ispmid)
+        return -ENOMEM;
 
     pdev->dev.platform_data = ispmid;
 
@@ -1273,17 +1275,28 @@ static int mstar_ispmid_probe(struct platform_device *pdev)
     ispmid->ispmid_dev.fops = &ispmid_fops;
     ispmid->ispmid_dev.parent = &pdev->dev;
     err = misc_register(&ispmid->ispmid_dev);
+    if (err)
+        goto err_misc;
 
     AddFeNode();
     AddCusApiNode();
 
     ret = alloc_chrdev_region(&dev_no, 0, 1, "ispmid0");
     if (ret < 0)
+    {
         ISPMID_ERR("ispmid major number allocation is failed\n");
+        err = ret;
+        goto err_chrdev;
+    }
 
     Major = MAJOR(dev_no);
     dev = MKDEV(Major, 0);
     ispmid->sysfs_dev = CamDeviceCreate(msys_get_sysfs_class(), NULL, dev, NULL, "ispmid0");
+    if (IS_ERR_OR_NULL(ispmid->sysfs_dev))
+    {
+        err = ispmid->sysfs_dev ? PTR_ERR(ispmid->sysfs_dev) : -ENOMEM;
+        goto err_device;
+    }
     CamSysfsCreateLink(&pdev->dev.parent->kobj, &ispmid->sysfs_dev->kobj, "ispmid0");
     ispmid->sysfs_dev->platform_data = ispmid;
     pdev->dev.platform_data = ispmid;
@@ -1294,6 +1307,17 @@ static int mstar_ispmid_probe(struct platform_device *pdev)
     CameraSetSCL2TTL(ispsclttl);
 
     return 0;
+
+err_device:
+    unregister_chrdev_region(dev, 1);
+err_chrdev:
+    RemoveCusApiNode();
+    RemoveFeNode();
+    misc_deregister(&ispmid->ispmid_dev);
+err_misc:
+    pdev->dev.platform_data = NULL;
+    kfree(ispmid);
+    return err;
 }
 
 static int mstar_ispmid_remove(struct platform_device *pdev)
