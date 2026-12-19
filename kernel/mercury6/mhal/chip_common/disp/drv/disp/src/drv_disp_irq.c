@@ -167,7 +167,10 @@ unsigned char DrvDispIrqEnable(void *pDevCtx, long unsigned int u32DevIrq, unsig
         stIrqIoctlCfg.enIrqType   = E_HAL_DISP_IRQ_TYPE_NONE;
         stIrqIoctlCfg.pDispCtx    = pDevCtx;
         stIrqIoctlCfg.pParam      = (void *)&u8Idx;
-        HalDispIrqIoCtl(&stIrqIoctlCfg);
+        if (HalDispIrqIoCtl(&stIrqIoctlCfg) == 0)
+        {
+            return 0;
+        }
 
         if (gstDispIrqCfg[u8Idx].u32IrqNum == u32DevIrq)
         {
@@ -190,7 +193,10 @@ unsigned char DrvDispIrqEnable(void *pDevCtx, long unsigned int u32DevIrq, unsig
         stIrqIoctlCfg.enIrqType   = E_HAL_DISP_IRQ_TYPE_NONE;
         stIrqIoctlCfg.pDispCtx    = pDevCtx;
         stIrqIoctlCfg.pParam      = (void *)&u8Idx;
-        HalDispIrqIoCtl(&stIrqIoctlCfg);
+        if (HalDispIrqIoCtl(&stIrqIoctlCfg) == 0)
+        {
+            return 0;
+        }
 
         if (gstDispIrqCfg[u8Idx].u32IrqNum == u32DevIrq)
         {
@@ -204,7 +210,7 @@ unsigned char DrvDispIrqEnable(void *pDevCtx, long unsigned int u32DevIrq, unsig
         {
             bRet = 0;
             DISP_ERR("%s %d, IrqNum not match %ld != %ld\n", __FUNCTION__, 234, u32DevIrq,
-                     gstDispIrqCfg[pstDevContain->u32DevId].u32IrqNum);
+                     gstDispIrqCfg[u8Idx].u32IrqNum);
         }
     }
     else

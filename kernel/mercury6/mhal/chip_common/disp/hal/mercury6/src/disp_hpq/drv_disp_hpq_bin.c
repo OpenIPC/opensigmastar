@@ -379,7 +379,7 @@ void MDrv_PQBin_DumpTable(MS_PQBin_IP_Table_Info *pTabInfo)
             }
             break;
         case PQ_TABTYPE_C_SRAM3:
-            if (u16SRAM3Table[pTabInfo->ePQWin] != pTabInfo->u16GroupIdx)
+            if (u16CSRAM3Table[pTabInfo->ePQWin] != pTabInfo->u16GroupIdx)
             {
                 u16CSRAM3Table[pTabInfo->ePQWin] = pTabInfo->u16GroupIdx;
                 MDrv_PQBin_DumpFilterTable(pTabInfo);

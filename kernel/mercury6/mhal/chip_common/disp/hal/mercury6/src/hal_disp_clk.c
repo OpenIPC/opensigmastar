@@ -657,6 +657,11 @@ void HalDispClkSetMergeOdClk(void *pCtx)
     pstClkGpCtrlCfg1 =
         (HalDispClkGpCtrlConfig_t *)pstDispCtxCfg->pstCtxContain->pstHalHwContain->pvClkGpCtrl[HAL_DISP_DEVICE_ID_1];
 
+    if (pstClkGpCtrlCfg1 == NULL)
+    {
+        return;
+    }
+
     u32Rate = pstClkGpCtrlCfg1->eType == E_HAL_DISP_CLK_GP_CTRL_HDMI      ? HAL_DISP_ODCLK_SEL_HDMI
               : pstClkGpCtrlCfg1->eType == E_HAL_DISP_CLK_GP_CTRL_LCD     ? HAL_DISP_ODCLK_SEL_DISP1_PIX_CLK
               : pstClkGpCtrlCfg1->eType == E_HAL_DISP_CLK_GP_CTRL_DAC     ? HAL_DISP_ODCLK_SEL_DAC_DIV2

@@ -242,7 +242,10 @@ unsigned char _DrvDispCtxInitHalHwContain(DrvDispCtxContain_t *pDispContain)
         bRet = FALSE;
         DISP_ERR("%s %d, Alloc Hw Contain Fail\n", __FUNCTION__, 267);
     }
-    memset(pDispContain->pstHalHwContain, 0, sizeof(HalDispHwContain_t));
+    else
+    {
+        memset(pDispContain->pstHalHwContain, 0, sizeof(HalDispHwContain_t));
+    }
 
     return bRet;
 }
@@ -647,7 +650,21 @@ unsigned char DrvDispCtxInit(void)
         gstDispCtxContainTbl[i].stMemAllcCfg.free = NULL;
     }
 
-    gbDispCtxInit = TRUE;
+    if (bRet == TRUE)
+    {
+        gbDispCtxInit = TRUE;
+    }
+    else
+    {
+        while (i--)
+        {
+            _DrvDispCtxDeInitHalHwContain(&gstDispCtxContainTbl[i]);
+            _DrvDispCtxDeInitDmaContain(&gstDispCtxContainTbl[i]);
+            _DrvDispCtxDeInitInputPortContain(&gstDispCtxContainTbl[i]);
+            _DrvDispCtxDeInitVidLayerContain(&gstDispCtxContainTbl[i]);
+            _DrvDispCtxDeInitDeviceContain(&gstDispCtxContainTbl[i]);
+        }
+    }
 
     return bRet;
 }
