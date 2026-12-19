@@ -222,7 +222,7 @@ MI_S32 MI_SYS_IMPL_DisableTimer(MI_SYS_DRV_HANDLE miSysDrvHandle, void *pHwTimer
             }
         }
 
-        SETREG16(GET_REG_ADDR(g_pstHwTimerInfo->base, 0x0), 0x0002);
+        CLRREG16(GET_REG_ADDR(g_pstHwTimerInfo->base, 0x0), 0x0101);
         g_pstHwTimerInfo->bEnable = FALSE;
     }
     CamOsSpinUnlockIrqRestore(&g_miSysspinlock_hw_timer);

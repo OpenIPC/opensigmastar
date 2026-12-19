@@ -1744,7 +1744,7 @@ static inline void _MI_SYS_Deliate_InferenceTree_Select_One_SelfBarrierPass(MI_S
                 pstChnPass->pstDevPass->stInferDAGInfo.s32InferenceScore += 1;
                 break;
             case E_MI_SYS_BIND_TYPE_HW_AUTOSYNC:
-                pstChnPass->pstDevPass->stInferDAGInfo.s32InferenceScore += 2;
+                pstChnPass->pstDevPass->stInferDAGInfo.s32InferenceScore += 2; break;
             case E_MI_SYS_BIND_TYPE_HW_RING:
                 pstChnPass->pstDevPass->stInferDAGInfo.s32InferenceScore += HW_RING_SCORE_BASE;
                 MI_SYS_BUG_ON(__LINE__, !pstChnPass->pstDevPass->stInferDAGInfo.bTmpHasHWRingInInput);
@@ -1778,7 +1778,7 @@ static inline void _MI_SYS_Deliate_InferenceTree_Select_One_SelfBarrierPass(MI_S
         pstDev = pstDevPass->pstModDev;
         for (i = 1; i < pstDev->u32DevChnNum; i++)
         {
-            for (j = 0; j < i; i++)
+            for (j = 0; j < i; j++)
             {
                 if (pstDev->astDevChn[i].astChnPass[pstChnPass->s32PassId].stInferDAGInfo.u32RootChnIdx
                     == pstDev->astDevChn[j].astChnPass[pstChnPass->s32PassId].stInferDAGInfo.u32RootChnIdx)
@@ -2236,7 +2236,7 @@ static void _MI_SYS_Determine_InferenceRootPassWorker(void *pstWork)
         MI_SYS_BUG_ON(__LINE__, pstModDev->u32MagicNumber != __MI_SYS_MAGIC_NUM__);
         for (i = 0; i < pstModDev->u32DevPassNum; i++)
         {
-            pstDevPass = pstModDev->astDevPass;
+            pstDevPass = &pstModDev->astDevPass[i];
             MI_SYS_BUG_ON(__LINE__, pstDevPass->u32MagicNumber != __MI_SYS_DEVPASS_MAGIC_NUM__);
             pstDevPass->stInferDAGInfo.bHasDirectlyAfterHWRingBindShip = FALSE;
         }

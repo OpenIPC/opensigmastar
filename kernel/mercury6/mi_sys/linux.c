@@ -283,7 +283,7 @@ inline MI_S32 MI_COMMON_UnloadDebugFile(const char *name)
             return MI_SUCCESS;
         }
     }
-    up(&s_commonraw_proc_mutex_lock);
+    up(&s_commoninfo_proc_mutex_lock);
     DBG_INFO(279, "ERROR: remove proc entry %s over LIMIT:%#x\n", name, MI_COMMON_PROC_ITEM_MAX);
     return MI_ERR_SYS_FAILED;
 }
@@ -346,11 +346,12 @@ ssize_t commonraw_proc_write(struct file *file, const char *user_buf, size_t siz
         return -EINVAL;
     }
 
-    tmp_buf = kmalloc(size, GFP_KERNEL | __GFP_NOWARN);
-    if (!tmp_buf && size > PAGE_SIZE)
-        tmp_buf = vmalloc(size);
+    tmp_buf = kmalloc(size + 1, GFP_KERNEL | __GFP_NOWARN);
+    if (!tmp_buf && size + 1 > PAGE_SIZE)
+        tmp_buf = vmalloc(size + 1);
     if (!tmp_buf)
         return -ENOMEM;
+    ((char *)tmp_buf)[size] = '\0';
 
     if (copy_from_user(tmp_buf, user_buf, size))
     {

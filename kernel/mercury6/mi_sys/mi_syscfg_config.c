@@ -354,16 +354,14 @@ void MI_SYSCFG_SetupIniLoader(void)
 
     if (!strcmp(default_config_path, "ABABABABABABABABABAB"))
     {
-        strncpy(cmdpath, "/config", sizeof(cmdpath) - 1);
-        strncpy(param[0], "/config", sizeof(param[0]) - 1);
+        snprintf(cmdpath, sizeof(cmdpath), "%s/config_tool", "/config");
+        snprintf(param[0], sizeof(param[0]), "%s/load_config", "/config");
     }
     else
     {
-        strncpy(cmdpath, default_config_path, sizeof(cmdpath) - 1);
-        strncpy(param[0], default_config_path, sizeof(param[0]) - 1);
+        snprintf(cmdpath, sizeof(cmdpath), "%s/config_tool", default_config_path);
+        snprintf(param[0], sizeof(param[0]), "%s/load_config", default_config_path);
     }
-    strcat(cmdpath, "/config_tool");
-    strcat(param[0], "/load_config");
 
     if (!strcmp(config_ini_path, "ABABABABABABABABABAB"))
         strncpy(param[1], "/config/model/config.ini", sizeof(param[1]) - 1);

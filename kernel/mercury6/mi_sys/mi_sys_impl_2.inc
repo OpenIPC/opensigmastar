@@ -165,6 +165,7 @@ MI_S32 MI_SYS_IMPL_DoDirectBufTask(MI_SYS_DirectBufTask_t *pstDirectBufTask, MI_
         DBG_ERR_L(7198, "alloc MI_SYS_DirectBufInfo_t fail\n");
         return MI_ERR_SYS_NOMEM;
     }
+    memset(pstDirectBufInfo, 0, sizeof(MI_SYS_DirectBufInfo_t));
     pstDirectBufInfo->u32MagicNumber = __MI_SYS_DIRECTBUFTASK_MAGIC_NUM__;
     pstDirectBufInfo->pstDevPass = pstDevPass;
     memcpy(&pstDirectBufInfo->stDirectBufTask, pstDirectBufTask, sizeof(MI_SYS_DirectBufTask_t));
@@ -185,8 +186,10 @@ MI_S32 MI_SYS_IMPL_DoDirectBufTask(MI_SYS_DirectBufTask_t *pstDirectBufTask, MI_
 
     CamOsAtomicIncReturn(&pstChnPass->atomDoDirectCnt);
     ret = MI_SYS_IMPL_InsertDirectBufinfo(pstChnPass, pstDirectBufInfo);
-    if (ret != MI_SUCCESS)
+    if (ret != MI_SUCCESS) {
+        bBlock = TRUE;
         goto Exit;
+    }
     if (CamOsAtomicRead(&pstDirectBufInfo->s32DirectBufInfoRefCnt) <= 0) {
         ret = MI_ERR_SYS_FAILED;
         goto Exit;
@@ -211,7 +214,7 @@ MI_S32 MI_SYS_IMPL_DoDirectBufTask(MI_SYS_DirectBufTask_t *pstDirectBufTask, MI_
         ret = MI_ERR_SYS_FAILED;
 
 Exit:
-    if (pstDirectBufInfo->bBlock) {
+    if (bBlock) {
         MI_SYS_BUG_ON_L(CamOsAtomicDecReturn(&pstChnPass->atomDoDirectCnt) < 0, 7268);
         CamOsMutexLock(&g_miSysDirectBufInfoListMute);
         CAM_OS_LIST_DEL(&pstDirectBufInfo->list_in_DirectInfoQueue);
@@ -720,7 +723,7 @@ MI_S32 MI_SYS_PreAllocSramBuf(MI_SYS_ModDev_t *pCurModDev, MI_U32 u32RamSize, MI
     phySramAddrTmp = (MI_PHY)-1;
     u64BufInfo = __MI_SYS_BUFINFO_MAGIC_NUM__ | ((MI_U64)(unsigned long)pCurModDev << 16);
 RETRY:
-    pCurModDev->stDevSramInfo.bAllowPreemptionSram = FALSE;
+    pCurModDev->stDevSramInfo.bAllowPreemptionSram = bAllowPreemptionSram;
     DBG_INFO_L(7977, "ModuleId:%d, DevId:%d Ramtype:%d, AllowPreemption:%d, CurrentRamSize:0x%x, WantRamSize:0x%x\n",
                pCurModDev->eModuleId, pCurModDev->u32DevId, pCurModDev->stDevSramInfo.eSram,
                pCurModDev->stDevSramInfo.bAllowPreemptionSram, pCurModDev->stDevSramInfo.u32SramSize, u32RamSize);
@@ -1677,14 +1680,13 @@ MI_S32 MI_SYS_IMPL_EnableChannel(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32Chn
             if (pstPassCur->pstDevPass->stPassOpsInfo.OnGetPassInnerBindOutputPort) {
                 u32PortId = pstPassCur->pstDevPass->stPassOpsInfo.OnGetPassInnerBindOutputPort(pstModDev, u32ChnId,
                                                                                                s32PassId, pstModDev->pUsrData);
-                if (u32PortId == 0xFFFF)
-                    continue;
-
-                MI_SYS_BUG_ON_L(u32PortId >= pstPassCur->pstDevPass->u32OutputPortNum, 9201);
+                if (u32PortId != 0xFFFF)
+                    MI_SYS_BUG_ON_L(u32PortId >= pstPassCur->pstDevPass->u32OutputPortNum, 9201);
             } else {
                 u32PortId = 0;
             }
-            MI_SYS_IMPL_EnableOutputPort(pstModDev, u32ChnId, s32PassId, u32PortId);
+            if (u32PortId != 0xFFFF)
+                MI_SYS_IMPL_EnableOutputPort(pstModDev, u32ChnId, s32PassId, u32PortId);
         }
         if (s32PassId > 0) {
             if (pstPassCur->pstDevPass->stPassOpsInfo.OnGetPassInnerBindInputPort) {
@@ -1730,14 +1732,13 @@ MI_S32 MI_SYS_IMPL_DisableChannel(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32Ch
                 if (pstPassCur->pstDevPass->stPassOpsInfo.OnGetPassInnerBindOutputPort) {
                     u32PortId = pstPassCur->pstDevPass->stPassOpsInfo.OnGetPassInnerBindOutputPort(pstModDev, u32ChnId,
                                                                                                    s32PassId, pstModDev->pUsrData);
-                    if (u32PortId == 0xFFFF)
-                        continue;
-
-                    MI_SYS_BUG_ON_L(u32PortId >= pstPassCur->pstDevPass->u32OutputPortNum, 9271);
+                    if (u32PortId != 0xFFFF)
+                        MI_SYS_BUG_ON_L(u32PortId >= pstPassCur->pstDevPass->u32OutputPortNum, 9271);
                 } else {
                     u32PortId = 0;
                 }
-                MI_SYS_IMPL_DisableOutputPort(pstModDev, u32ChnId, s32PassId, u32PortId);
+                if (u32PortId != 0xFFFF)
+                    MI_SYS_IMPL_DisableOutputPort(pstModDev, u32ChnId, s32PassId, u32PortId);
             }
             if (s32PassId > 0) {
                 if (pstPassCur->pstDevPass->stPassOpsInfo.OnGetPassInnerBindInputPort) {
@@ -2915,7 +2916,7 @@ static mi_sys_TaskStatus_e _MI_SYS_KickOff_InputTask(mi_sys_DevPassRTInfo_t *pst
                 pstOutputTask = NULL;
             }
 
-            pstDevPass->pstLastBarrierOutputTaskInfo = &pstOutputTask->stOutputTaskInfo;
+            pstDevPass->pstLastBarrierOutputTaskInfo = pstOutputTask ? &pstOutputTask->stOutputTaskInfo : NULL;
             if (pstOutputTask) {
                 pstOutputTask->u16SWKickOffFence = pstInputTask->u16SWKickOffFence;
                 pstOutputTask->pKickoffCmdInf = pstRTInfo->pCmdInf;
@@ -3674,7 +3675,7 @@ MI_BOOL _MI_SYS_IMPL_TryProcessAsyncOutputTask(mi_sys_DevPassRTInfo_t *pstRTInfo
                 if (ret == MI_SUCCESS) {
                     MI_U16 u16SWKickoffFence;
 
-                    pstRTInfo->u32InferPulseIndex = (pstRTInfo->u32InferPulseIndex == (MI_U32)-2) ? (MI_U32)-1 : pstRTInfo->u32InferPulseIndex + 2;
+                    pstRTInfo->u32InferPulseIndex = (pstRTInfo->u32InferPulseIndex == (MI_U32)-2) ? 1 : pstRTInfo->u32InferPulseIndex + 2;
                     pstRTInfo->u32InferSequenceNumber = 0;
 
                     if (pstDevPass->stPassOpsInfo.OnPrepareAsyncOutputTaskMetaInfo) {
@@ -3746,6 +3747,7 @@ MI_BOOL _MI_SYS_IMPL_TryProcessAsyncOutputTask(mi_sys_DevPassRTInfo_t *pstRTInfo
                 CamOsTsemDown(&pstDevPass->output_task_semlock);
                 CAM_OS_LIST_ADD_TAIL(&pstAsyncOutputTask->list_in_work_queue, &pstDevPass->output_working_tasklist);
                 CamOsTsemUp(&pstDevPass->output_task_semlock);
+                pstAsyncOutputTask = NULL;
                 bDidSomeProgress = TRUE;
                 if (pstDevPass->stPassOpsInfo.force_accept_multi_inputtsk_count > 0) {
                     u32TaskCount++;
@@ -3846,7 +3848,7 @@ static int mi_sys_internal_async_output_worker_thread(void *pstDevParam)
     stRTInfo.pCmdInf = NULL;
     stRTInfo.bRenderDelayProcDevPassPhase = FALSE;
     stRTInfo.pstDelayProcDevPass = NULL;
-    stRTInfo.u32InferPulseIndex = (stRTInfo.u32InferPulseIndex == (MI_U32)-2) ? (MI_U32)-1 : stRTInfo.u32InferPulseIndex + 2;
+    stRTInfo.u32InferPulseIndex = (stRTInfo.u32InferPulseIndex == (MI_U32)-2) ? 1 : stRTInfo.u32InferPulseIndex + 2;
     stRTInfo.u32InferSequenceNumber = 0;
     stRTInfo.bMainWorkerThread = FALSE;
     CamOsTimerDelete(&monitorTimer);
@@ -4117,10 +4119,12 @@ static int mi_sys_internal_main_worker_thread(void *pstDevParam)
         else
             pstBufRef = CAM_OS_LIST_FIRST_ENTRY(&pstDevPass->direct_input_queue, MI_SYS_BufRef_t, list_in_pass);
         s64TimeToSleepInNS = pstBufRef->uTimeStamp.s64FireTimeStampInNS - s64CurTimeInNS;
+        if (s64TimeToSleepInNS >= 2000000000LL)
+            pstBufRef->uTimeStamp.s64FireTimeStampInNS = s64CurTimeInNS;
         CamOsTsemUp(&pstDevPass->input_workingqueue_semlock);
 
         if (s64TimeToSleepInNS <= 0) {
-            stRTInfo.u32InferPulseIndex = (stRTInfo.u32InferPulseIndex + 2) ? (stRTInfo.u32InferPulseIndex + 2) : (MI_U32)-1;
+            stRTInfo.u32InferPulseIndex = (stRTInfo.u32InferPulseIndex + 2) ? (stRTInfo.u32InferPulseIndex + 2) : 1;
             stRTInfo.u32InferSequenceNumber = 0;
             if (pstDevPass->stPassOpsInfo.BarrierByPass
                 && pstDevPass->stPassOpsInfo.BarrierByPass(MI_SYS_IMPL_GetAsyncKickoffPhaseMHALCMDQ(stRTInfo.pCmdInf),
@@ -4138,7 +4142,6 @@ static int mi_sys_internal_main_worker_thread(void *pstDevParam)
         } else if (s64TimeToSleepInNS >= 2000000000LL) {
             DBG_WRN_L(12507, "the buf fire Time stamp abnormal s64TimeToSleepInNS= %lld  s64CurTimeInNS = %lld\n",
                       s64TimeToSleepInNS, s64CurTimeInNS);
-            pstBufRef->uTimeStamp.s64FireTimeStampInNS = s64CurTimeInNS;
         }
 
 WAIT_FOR_NEXT_EVENT:
@@ -4160,7 +4163,7 @@ WAIT_FOR_NEXT_EVENT:
 
     stRTInfo.bRenderDelayProcDevPassPhase = FALSE;
     stRTInfo.pstDelayProcDevPass = NULL;
-    stRTInfo.u32InferPulseIndex = (stRTInfo.u32InferPulseIndex + 2) ? (stRTInfo.u32InferPulseIndex + 2) : (MI_U32)-1;
+    stRTInfo.u32InferPulseIndex = (stRTInfo.u32InferPulseIndex + 2) ? (stRTInfo.u32InferPulseIndex + 2) : 1;
     stRTInfo.u32InferSequenceNumber = 0;
     stRTInfo.bMainWorkerThread = TRUE;
     CamOsTimerDelete(&monitorTimer);
@@ -4552,8 +4555,6 @@ static MI_BOOL _MI_SYS_IMPL_CheckDevHasJobs(MI_SYS_ModDev_t *pstCurModDev)
             || !CAM_OS_LIST_EMPTY(&pstDevPass->output_working_tasklist)
             || !CAM_OS_LIST_EMPTY(&pstDevPass->output_finished_tasklist))
             return TRUE;
-        else
-            return FALSE;
     }
 
     return FALSE;

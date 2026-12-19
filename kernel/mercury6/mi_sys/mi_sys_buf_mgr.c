@@ -1110,6 +1110,7 @@ static inline int _mi_sys_try_unmap_usr_map(void *key, MI_BOOL bForceUnmapAllVal
     MI_BOOL bMapRecFind = FALSE;
 
     CamOsTsemDown(&g_miSysUserMapHashSemphore);
+RESCAN:
     CAM_OS_HASH_FOR_EACH_POSSIBLE(g_mi_sys_user_map_addr_hash, pUsrMapRecord, hentry, (u32)key)
     {
         MI_SYS_BUG_ON(1296, pUsrMapRecord->u32MagicNumber != MI_SYS_USR_MAP_REC_MAGIC);
@@ -1124,6 +1125,7 @@ static inline int _mi_sys_try_unmap_usr_map(void *key, MI_BOOL bForceUnmapAllVal
                 MI_SYS_POISON(1307, pUsrMapRecord);
                 CamOsMemRelease(pUsrMapRecord);
                 bMapRecFind = TRUE;
+                goto RESCAN;
             }
             else
             {
@@ -1414,6 +1416,7 @@ static inline void _mi_sys_clear_padding(MI_SYS_BufFrameConfig_t *pstFrameCfg, M
                 dstSurf.eColorFmt = E_MI_GFX_FMT_I8;
                 break;
             default:
+                dstSurf.eColorFmt = E_MI_GFX_FMT_I8;
                 break;
         }
 
@@ -1466,13 +1469,13 @@ static inline void _mi_sys_clear_padding(MI_SYS_BufFrameConfig_t *pstFrameCfg, M
                         }
                         mi_sys_UnVmap(pVirAddr);
 
-                        DBG_INFO(1729, "MemsetPa:(%llx 0x%x %u %u)\n", u64PHYADDR, color, u32Stride, u32YEnd - pstFrameCfg->u16Height);
+                        DBG_INFO(1729, "MemsetPa:(%llx 0x%x %u %u)\n", u64PHYADDR, color, u32XEnd - pstFrameCfg->u16Width, u32YEnd);
                     }
                     else
                     {
                         dstSurf.phyAddr = u64PHYADDR;
                         dstSurf.u32Width = u32XEnd;
-                        dstSurf.u32Height = u32YEnd - pstFrameCfg->u16Height;
+                        dstSurf.u32Height = u32YEnd;
                         dstSurf.u32Stride = u32Stride;
 
                         rect.s32Xpos = pstFrameCfg->u16Width;
