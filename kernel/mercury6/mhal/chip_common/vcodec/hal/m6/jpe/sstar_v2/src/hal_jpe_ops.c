@@ -146,6 +146,7 @@ static inline int _JpeSetInBuf(JpeOps_t *pJpeOps)
                 pInBufCfg->tRingBufInfo.uStartYMiuAddr =
                     pInBufCfg->tInBufY.uMiuAddr + pInBufCfg->tRingBufInfo.uStartMb * pInBufCfg->uPitchWidth * mb_unit;
                 pInBufCfg->tRingBufInfo.uStartCMiuAddr = 0;
+                break;
             }
             case VENC_INPUT_IMI:
                 if (pInBufCfg->bDynamicImiEnable)
@@ -167,7 +168,6 @@ static inline int _JpeSetInBuf(JpeOps_t *pJpeOps)
                 break;
 
             case VENC_INPUT_EMI:
-                pInBufCfg->uPitchWidth = JPE_MAX(pInBufCfg->uPitchWidth >> 1, pRawDataCfg->uWidth);
                 pInBufCfg->tCurInBufY.pVirAddr = 0;
                 pInBufCfg->tCurInBufY.uMiuAddr = pInBufCfg->tInBufY.uMiuAddr;
                 pInBufCfg->tCurInBufY.uBufSize = 0;
@@ -1018,7 +1018,7 @@ JpeOpsCB_t *JpeOpsAcquire(int id)
             memset(pJpeOps->pJpeHeader, 0, JPE_HEADER_BUF_SIZE);
         else
         {
-            VEN_ERR("%s, allc header vir fial\n");
+            VEN_ERR("%s, allc header vir fial\n", __func__);
             goto ACQUIRE_FAIL;
         }
 
@@ -1027,7 +1027,7 @@ JpeOpsCB_t *JpeOpsAcquire(int id)
             memset(pJpeOps->tJpeReg.pCmdqBuf, 0, JPE_CMDQ_BUF_SIZE);
         else
         {
-            VEN_ERR("%s, allc cmdq vir fial\n");
+            VEN_ERR("%s, allc cmdq vir fial\n", __func__);
             goto ACQUIRE_FAIL;
         }
 
@@ -1063,7 +1063,8 @@ JpeOpsCB_t *JpeOpsAcquire(int id)
     }
     else
     {
-        VEN_ERR("%s, allc pJpeOps fial\n");
+        VEN_ERR("%s, allc pJpeOps fial\n", __func__);
+        return NULL;
     }
 
 ACQUIRE_FAIL:

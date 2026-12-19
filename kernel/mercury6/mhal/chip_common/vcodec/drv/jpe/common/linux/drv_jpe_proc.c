@@ -313,9 +313,12 @@ void JpeProcInit(JpeDev_t *pJpeDev)
     }
 
     ptNewEntry = MEM_CALLOC(1, sizeof(JpeDevList_t));
-    if (ptNewEntry) memset(ptNewEntry, 0, sizeof(JpeDevList_t));
-    ptNewEntry->pJpeDev = pJpeDev;
-    CAM_OS_LIST_ADD_TAIL(&ptNewEntry->tList, &_gtJpeDevList.tList);
+    if (ptNewEntry)
+    {
+        memset(ptNewEntry, 0, sizeof(JpeDevList_t));
+        ptNewEntry->pJpeDev = pJpeDev;
+        CAM_OS_LIST_ADD_TAIL(&ptNewEntry->tList, &_gtJpeDevList.tList);
+    }
 
     _gJpeDevCnt++;
 

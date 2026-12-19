@@ -143,7 +143,7 @@ static inline u8 _JpeSpecForceDisable(JpeCtx_t *pJpeCtx)
         u32FrmRateNum = pJpeOps->tRCCfg.uFrmRateNum;
         u32FrmRateDen = pJpeOps->tRCCfg.uFrmRateDen;
 
-        if (u32frmCropW * u32frmCropH * u32FrmRateNum / u32FrmRateDen > 0x9F60000)
+        if (CamOsMathDivU64((u64)u32frmCropW * u32frmCropH * u32FrmRateNum, u32FrmRateDen, &g_uiremainder) > 0x9F60000)
         {
             VEN_ERR(" Width:%d Height:%d Fps: %d not support\n", u32frmCropW, u32frmCropH, u32FrmRateNum / u32FrmRateDen);
             return 1;
@@ -1094,7 +1094,7 @@ MS_S32 MHAL_JPE_GetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eType, MHAL_
 MS_S32 MHAL_JPE_EncodeOneFrame(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_InOutBuf_t *pstInOutBuf)
 {
     JpeCtx_t *pJpeCtx = (JpeCtx_t *)hInst;
-    JpeDev_t *pJpeDev = pJpeCtx->pJpeDev;
+    JpeDev_t *pJpeDev;
     int nRet;
     input_mode_e eTempInBufMode;
     uint8 uTempMiuIdx = 0;
@@ -1112,6 +1112,7 @@ MS_S32 MHAL_JPE_EncodeOneFrame(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_InOutBuf_t
         VEN_ERR("no ctx handle or no input ptr\n");
         return E_MHAL_ERR_NULL_PTR;
     }
+    pJpeDev = pJpeCtx->pJpeDev;
 
     CamOsGetMonotonicTime(&pJpeDev->encode_start_time);
     JpeDoneStart.total_time[0] += _JpeTimespecDiffNs(&pJpeDev->utilization_calc_end, &pJpeDev->encode_start_time);
@@ -1377,6 +1378,7 @@ MS_S32 MHAL_JPE_EncodeOneFrame(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_InOutBuf_t
     if (pstInOutBuf->pCmdQ)
     {
         uint32 i, u32RegAddr;
+        int nRetry;
         uint16 u16RegValue, u16PollMask;
         uint8 bPollEq;
         MHAL_CMDQ_CmdqInterface_t *stCmdQInf = pstInOutBuf->pCmdQ;
@@ -1394,15 +1396,15 @@ MS_S32 MHAL_JPE_EncodeOneFrame(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_InOutBuf_t
         u64CmdqBuf = tJpeCfg.args.tCmdqCfg.pCmdq;
         VEN_DBG("u32RegCmdLen %d, u32RegMultiCmdLen %d\n", u32RegCmdLen, u32RegMultiCmdLen);
 
-        i = 100;
+        nRetry = 100;
         do
         {
             nCmdqRet = stCmdQInf->MHAL_CMDQ_CheckBufAvailable(stCmdQInf, u32RegCmdLen);
             if (nCmdqRet)
                 break;
-        } while (i--);
+        } while (nRetry--);
 
-        if (i <= 0)
+        if (nRetry < 0)
         {
             VEN_ERR("MHAL_CMDQ_CheckBufAvailable fail\n");
             return E_MHAL_ERR_NOBUF;
@@ -1482,13 +1484,17 @@ MS_S32 MHAL_JPE_BarrierOneFrame(MHAL_VENC_INST_HANDLE hInst)
 MS_S32 MHAL_JPE_EncodeFrameDone(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_EncResult_t *pstEncRet)
 {
     JpeCtx_t *pJpeCtx = (JpeCtx_t *)hInst;
-    JpeDev_t *pJpeDev = pJpeCtx->pJpeDev;
+    JpeDev_t *pJpeDev;
     JpeBitstreamInfo_t tStreamInfo;
     MS_S32 nRet;
     CamOsTimespec_t timer;
     CamOsTimespec_t timer_start;
     u64 timer_ns_diff;
     performance_stati *pDoneStart = &JpeDoneStart;
+
+    if (!pJpeCtx)
+        return E_MHAL_ERR_NULL_PTR;
+    pJpeDev = pJpeCtx->pJpeDev;
 
     CamOsGetMonotonicTime(&timer_start);
     if (pJpeCtx && pstEncRet)
@@ -1799,8 +1805,12 @@ MS_S32 MHAL_JPE_EncodeAddOutBuff(MHAL_VENC_DEV_HANDLE hDev, MHAL_VENC_AddOutBuf_
 MS_S32 MHAL_JPE_EncodeCancel(MHAL_VENC_INST_HANDLE hInst)
 {
     JpeCtx_t *pJpeCtx = (JpeCtx_t *)hInst;
-    JpeDev_t *pJpeDev = pJpeCtx->pJpeDev;
+    JpeDev_t *pJpeDev;
     int err;
+
+    if (!pJpeCtx)
+        return E_MHAL_ERR_NULL_PTR;
+    pJpeDev = pJpeCtx->pJpeDev;
 
     pJpeCtx->tInfoCnt.uCancelIn++;
     if (pJpeDev)
@@ -1821,6 +1831,9 @@ MS_S32 MHAL_JPE_CheckInstanceStatus(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_Insta
 {
     JpeCtx_t *pJpeCtx = (JpeCtx_t *)hInst;
     codec_status_e status;
+
+    if (!pJpeCtx || !penStatus)
+        return E_MHAL_ERR_NULL_PTR;
 
     status = JpeCtxCheckInstanceStatus(pJpeCtx);
     switch (status)
