@@ -1309,6 +1309,7 @@ MS_S32 MHAL_VDEC_DestroyDevice(MHAL_VDEC_DEV_HANDLE hDev)
                 if (ret != RETCODE_SUCCESS)
                 {
                     VDEC_ERR("Failed to vpu deinit, ret: 0x%08x.\n", ret);
+                    CamOsMutexUnlock(&g_codec_dev_mutex);
                     return E_MHAL_ERR_NOT_SUPPORT;
                 }
 
@@ -1592,7 +1593,8 @@ MS_S32 MHAL_VDEC_CreateInstance(MHAL_VDEC_DEV_HANDLE hDev, MHAL_VDEC_ModeType_e 
     {
         VDEC_ERR("memory alloc fail \n");
         eRet = E_MHAL_ERR_NOBUF;
-        goto ERROR;
+        VDEC_ERR("[%s %d] <<< CreateInstance fail\n", __FUNCTION__, 1651);
+        return eRet;
     }
 
     memset(pCtx, 0, sizeof(MhalVdecCtx));
@@ -1785,6 +1787,9 @@ MS_S32 MHAL_VDEC_StreamOff(MHAL_VDEC_INST_HANDLE hInst)
 
     VDEC_DBG("[%s %d] >>>\n", __FUNCTION__, 1786);
 
+    if (pCtx == NULL)
+        return E_MHAL_ERR_NULL_PTR;
+
     if (pCtx->state != CODEC_STATE_STREAM_ON && pCtx->state != CODEC_STATE_INIT_SEQ
         && pCtx->state != CODEC_STATE_SEQ_CHANGE)
     {
@@ -1843,7 +1848,7 @@ MS_S32 MHAL_VDEC_SeqInit(MHAL_VDEC_INST_HANDLE hInst, MHAL_VDEC_SequenceInfo_t *
     pstSeqInfo->eStatus = E_MHAL_VDEC_Result_SUCCESS;
     if (pCtx == NULL || pCtx->pDecOpenInfo == NULL)
     {
-        VDEC_ERR("chn=%d In %s parameter mctx is null! pCtx=%p, err = %x\n", pCtx->u8CtxId, __FUNCTION__, pCtx,
+        VDEC_ERR("chn=%d In %s parameter mctx is null! pCtx=%p, err = %x\n", pCtx ? pCtx->u8CtxId : -1, __FUNCTION__, pCtx,
                  E_MHAL_ERR_NULL_PTR);
         return E_MHAL_ERR_NULL_PTR;
     }
@@ -1877,7 +1882,7 @@ MS_S32 MHAL_VDEC_CompletSeqInit(MHAL_VDEC_INST_HANDLE hInst, MHAL_VDEC_SequenceI
     MHAL_ErrCode_e eError = 0;
     MS_S32 ret;
     codec3_info_t *pstCodec3Device = codec3_get_device_info(0);
-    uint32 coreIndex = pCtx->pHandle->coreIdx;
+    uint32 coreIndex;
 
     pstSeqInfo->eStatus = E_MHAL_VDEC_Result_ERROR_OTHER;
     if (pCtx == NULL || pCtx->pDecOpenInfo == NULL)
@@ -1885,6 +1890,7 @@ MS_S32 MHAL_VDEC_CompletSeqInit(MHAL_VDEC_INST_HANDLE hInst, MHAL_VDEC_SequenceI
         VDEC_ERR("In %s parameter mctx is null! pCtx=%p, err = %x\n", __FUNCTION__, pCtx, E_MHAL_ERR_NULL_PTR);
         return E_MHAL_ERR_NULL_PTR;
     }
+    coreIndex = pCtx->pHandle->coreIdx;
 
     if (pCtx->state != CODEC_STATE_STREAM_ON)
     {
@@ -1986,7 +1992,7 @@ inline MS_S32 MHAL_VDEC_SeqDeinit(MHAL_VDEC_INST_HANDLE hInst)
 
     if (pCtx == NULL || pCtx->pDecOpenInfo == NULL)
     {
-        VDEC_ERR("%s chn=%d parameter mctx is null! pCtx=%p, err = %x\n", __FUNCTION__, pCtx->u8CtxId, pCtx,
+        VDEC_ERR("%s chn=%d parameter mctx is null! pCtx=%p, err = %x\n", __FUNCTION__, pCtx ? pCtx->u8CtxId : -1, pCtx,
                  E_MHAL_ERR_NULL_PTR);
         return E_MHAL_ERR_NULL_PTR;
     }
@@ -2013,7 +2019,7 @@ MS_S32 MHAL_VDEC_SeqChange(MHAL_VDEC_INST_HANDLE hInst, MHAL_VDEC_SequenceInfo_t
 
     if (pCtx == NULL || pCtx->pDecOpenInfo == NULL)
     {
-        VDEC_ERR("In %s chn=%d parameter mctx is null! pCtx=%p, err = %x\n", __FUNCTION__, pCtx->u8CtxId, pCtx,
+        VDEC_ERR("In %s chn=%d parameter mctx is null! pCtx=%p, err = %x\n", __FUNCTION__, pCtx ? pCtx->u8CtxId : -1, pCtx,
                  eError);
         return E_MHAL_ERR_NULL_PTR;
     }
@@ -2296,7 +2302,7 @@ MS_S32 MHAL_VDEC_FlushBSBuffer(MHAL_VDEC_INST_HANDLE hInst, MHAL_VDEC_BSBuf_t *p
     while (VPU_DecFrameBufferFlush(pCtx->pHandle, NULL, NULL) == RETCODE_VPU_STILL_RUNNING)
     {
         intReason = VPU_WaitInterruptEx(pCtx->pHandle, 1);
-        if (intReason)
+        if (intReason && intReason != (MS_U32)-1)
         {
             VlcBuffer *vlcBuf;
 
@@ -2555,14 +2561,14 @@ MS_S32 MHAL_VDEC_DecodeOneFrame(MHAL_VDEC_INST_HANDLE hInst, MHAL_VDEC_InOutBuf_
     VlcBuffer *vlcBuf;
     codec_status_e eTempStatus;
 
-    VDEC_DBG("[in %s %d] hInst:%p    pCtx->pHandle:%p    decParam:%p\n", __FUNCTION__, 2557, hInst, pCtx->pHandle,
-             decParam);
-
     if (pCtx == NULL || pCtx->pHandle == NULL)
     {
         VDEC_ERR("[%s %d] ERR inst handle\n", __FUNCTION__, 2560);
         return E_MHAL_ERR_NULL_PTR;
     }
+
+    VDEC_DBG("[in %s %d] hInst:%p    pCtx->pHandle:%p    decParam:%p\n", __FUNCTION__, 2557, hInst, pCtx->pHandle,
+             decParam);
 
     if (pCtx->state < CODEC_STATE_STREAM_ON)
     {
@@ -2878,7 +2884,6 @@ MS_S32 MHAL_VDEC_DecodeFrameDone(MHAL_VDEC_INST_HANDLE hInst, MHAL_VDEC_DecResul
     pCtx->stDecStatics[1].total_frame++;
     pCtx->stDecStatics[2].total_frame++;
     pCtx->stDecStatics[3].total_frame++;
-    pCtx->stDecStatics[4].total_frame++;
     pCtx->stDecStatics[0].total_time += CodecTimespecDiffNs(&pDevStat->decode_start_time, &timer);
     pCtx->stDecStatics[1].total_time += CodecTimespecDiffNs(&pDevStat->decode_start_time, &timer);
     pCtx->stDecStatics[0].total_isr_time += pDevStat->decode_total_ns0;
