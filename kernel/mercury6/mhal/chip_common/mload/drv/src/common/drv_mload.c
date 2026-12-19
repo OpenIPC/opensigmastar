@@ -42,13 +42,10 @@ int _DrvIsp_MLoadNewCfg(mload_handle *ptMloadHandle)
     u32 u32TempPhyAddr = 0;
     int iResult = -1;
 
-    CamOsMutexLock(&ptMloadHandle->tMloadLock);
-
     if (ptMloadHandle == NULL)
-    {
-        CamOsMutexUnlock(&ptMloadHandle->tMloadLock);
         return -1;
-    }
+
+    CamOsMutexLock(&ptMloadHandle->tMloadLock);
 
     for (i = 0; i < MLOAD_MAX_CFG_QUEUE; i++)
     {
@@ -135,13 +132,10 @@ int _DrvIsp_MLoadFreeCfg(mload_handle *ptMloadHandle, int iIndex)
 {
     int iResult = -1;
 
-    CamOsMutexLock(&ptMloadHandle->tMloadLock);
-
     if (ptMloadHandle == NULL)
-    {
-        CamOsMutexUnlock(&ptMloadHandle->tMloadLock);
         return -1;
-    }
+
+    CamOsMutexLock(&ptMloadHandle->tMloadLock);
 
     if (iIndex == MLOAD_MAX_CFG_QUEUE)
     {
@@ -171,7 +165,7 @@ int _DrvIsp_MLoadFreeCfg(mload_handle *ptMloadHandle, int iIndex)
         ptMloadHandle->mload_mem_cfg = NULL;
         iResult = 0;
     }
-    else if (iIndex < MLOAD_MAX_CFG_QUEUE && ptMloadHandle->ptMload_mem_cfg[iIndex]
+    else if (iIndex >= 0 && iIndex < MLOAD_MAX_CFG_QUEUE && ptMloadHandle->ptMload_mem_cfg[iIndex]
              && ptMloadHandle->ptMload_mem_cfg[iIndex]->length)
     {
         if (ptMloadHandle->iDbgIsSetOrApply && ptMloadHandle->iMloadWorkingQueueIndex == iIndex)
@@ -276,13 +270,10 @@ MloadCmdqIf_t *DrvIsp_MLoadChangeCmdQ(MLOAD_HANDLE handle, MloadCmdqIf_t *pNewCm
     mload_handle *ptMloadHandle = (mload_handle *)handle;
     MloadCmdqIf_t *pRet;
 
-    CamOsMutexLock(&ptMloadHandle->tMloadLock);
-
     if (ptMloadHandle == NULL)
-    {
-        CamOsMutexUnlock(&ptMloadHandle->tMloadLock);
         return NULL;
-    }
+
+    CamOsMutexLock(&ptMloadHandle->tMloadLock);
 
     pRet = ptMloadHandle->pCmqInterface_t;
 
@@ -297,6 +288,9 @@ int DrvIsp_MLoadTableShadSet(MLOAD_HANDLE handle, void *pMloadShd, IC_MLOAD_ID_A
 {
     mload_handle *ptMloadHandle = (mload_handle *)handle;
     int iResult;
+
+    if (ptMloadHandle == NULL)
+        return -1;
 
     if (ptMloadHandle->mload_mem_cfg == NULL)
         DrvIsp_MLoadNextFrame(handle);
@@ -323,6 +317,9 @@ int DrvScl_MLoadTableShadSet(MLOAD_HANDLE handle, void *pMloadShd, IC_MLOAD_ID_A
     mload_handle *ptMloadHandle = (mload_handle *)handle;
     int iResult;
 
+    if (ptMloadHandle == NULL)
+        return -1;
+
     if (ptMloadHandle->mload_mem_cfg == NULL)
         DrvIsp_MLoadNextFrame(handle);
 
@@ -347,6 +344,9 @@ int DrvIsp_MLoadTableSet(MLOAD_HANDLE handle, int idx, const u16 *table)
 {
     mload_handle *ptMloadHandle = (mload_handle *)handle;
     int iResult;
+
+    if (ptMloadHandle == NULL)
+        return -1;
 
     if (ptMloadHandle->mload_mem_cfg == NULL)
         DrvIsp_MLoadNextFrame(handle);
@@ -390,9 +390,12 @@ int DrvIsp_MLoadApply(MLOAD_HANDLE handle)
     mload_handle *ptMloadHandle = (mload_handle *)handle;
     int iResult;
 
+    if (ptMloadHandle == NULL)
+        return -1;
+
     CamOsMutexLock(&ptMloadHandle->tMloadLock);
 
-    if (ptMloadHandle == NULL || ptMloadHandle->mload_mem_cfg == NULL)
+    if (ptMloadHandle->mload_mem_cfg == NULL)
     {
         CamOsMutexUnlock(&ptMloadHandle->tMloadLock);
         return -1;
@@ -418,9 +421,12 @@ int DrvScl_MLoadApply(MLOAD_HANDLE handle)
     mload_handle *ptMloadHandle = (mload_handle *)handle;
     int iResult;
 
+    if (ptMloadHandle == NULL)
+        return -1;
+
     CamOsMutexLock(&ptMloadHandle->tMloadLock);
 
-    if (ptMloadHandle == NULL || ptMloadHandle->mload_mem_cfg == NULL)
+    if (ptMloadHandle->mload_mem_cfg == NULL)
     {
         CamOsMutexUnlock(&ptMloadHandle->tMloadLock);
         return -1;
