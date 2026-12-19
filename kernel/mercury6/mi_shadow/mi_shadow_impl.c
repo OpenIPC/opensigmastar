@@ -662,7 +662,7 @@ MI_S32 MI_SHADOW_IMPL_WaitCallBack(MI_HANDLE hShadow, MI_S32 u32TimeOutMs, MI_SY
     }
 
     DBG_INFO(829, "_MI_SHADOW_WaitEvent:bReceiveEvent=%d\n", pstDevInfo->bReceiveEvent);
-    if (CamOsConditionTimedWait(&pstDevInfo->stWaitCallback, pstDevInfo->bReceiveEvent, 1000) == CAM_OS_TIMEOUT)
+    if (CamOsConditionTimedWait(&pstDevInfo->stWaitCallback, pstDevInfo->bReceiveEvent, u32TimeOutMs) == CAM_OS_TIMEOUT)
     {
         s32Ret = MI_SHADOW_CALLBACK_EVENT_TIMEOUT;
         goto EXIT;
@@ -986,6 +986,7 @@ MI_S32 _MI_SHADOW_IMPL_GetPortBuf(MI_HANDLE hShadow, MI_U32 u32ChnId, MI_U32 u32
 {
     MI_S32 s32Ret = MI_ERR_SHADOW_FAILED;
     MI_SYS_BufInfo_t *pstSysBufInfo = NULL;
+    MI_SYS_BufInfo_t *pstUnmapBufInfo = NULL;
     MI_BOOL bGetOutputPortBuf = FALSE;
     MI_SHADOW_DevInfo_t *pstDevInfo = NULL;
     MI_SHADOW_ChnRes_t *pstChnRes = NULL;
@@ -998,7 +999,7 @@ MI_S32 _MI_SHADOW_IMPL_GetPortBuf(MI_HANDLE hShadow, MI_U32 u32ChnId, MI_U32 u32
     if (!pstDevInfo)
     {
         DBG_ERR(1216, "Cannot find DevInfo\n");
-        goto EXIT;
+        goto EXIT_UNLOCKED;
     }
 
     DBG_INFO(1221, "ChnId%u\n", u32ChnId);
@@ -1007,13 +1008,13 @@ MI_S32 _MI_SHADOW_IMPL_GetPortBuf(MI_HANDLE hShadow, MI_U32 u32ChnId, MI_U32 u32
     if (!phBufHandle || !pstBufInfo)
     {
         DBG_ERR(1227, "phBufHandle:%p, pstBufInfo:%p\n", phBufHandle, pstBufInfo);
-        goto EXIT;
+        goto EXIT_UNLOCKED;
     }
 
     if (!pstChnRes->bChnEnable)
     {
         DBG_ERR(1234, "Chn[%d] is no enable\n", u32ChnId);
-        goto EXIT;
+        goto EXIT_UNLOCKED;
     }
 
     bGetOutputPortBuf = pstBufConfig ? TRUE : FALSE;
@@ -1088,8 +1089,8 @@ MI_S32 _MI_SHADOW_IMPL_GetPortBuf(MI_HANDLE hShadow, MI_U32 u32ChnId, MI_U32 u32
     if (*phBufHandle < 0)
     {
         CamOsTsemUp(&_stDevMgr.idr_mutex);
-        mi_sys_UnmapBufToMultiUserVirAddr((MI_SYS_DRV_HANDLE)hShadow, phMapToUserBuf, &pstBufInfo, TRUE);
-        MI_SYS_BUG_ON(1317, pstBufInfo != pstSysBufInfo);
+        mi_sys_UnmapBufToMultiUserVirAddr((MI_SYS_DRV_HANDLE)hShadow, phMapToUserBuf, &pstUnmapBufInfo, TRUE);
+        MI_SYS_BUG_ON(1317, pstUnmapBufInfo != pstSysBufInfo);
         DBG_ERR(1318, "idr alloc failed, Chn%u\n", u32ChnId);
         goto DONE_STL;
     }
@@ -1118,6 +1119,7 @@ DONE_STL:
 
 EXIT:
     CamOsMutexUnlock(&g_miShadowChangeStatusMute);
+EXIT_UNLOCKED:
     MI_SHADOW_DevInfo_ReadUnlock();
     if (s32Ret != MI_SUCCESS && s32Ret != MI_ERR_SHADOW_CHN_NO_CONTENT)
     {
@@ -1545,7 +1547,7 @@ static mi_sys_TaskStatus_e _MI_SHADOW_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t
     if (!_MI_SHADOW_IMPL_CheckDevExist(pstDevInfo))
     {
         s32Ret = E_MI_SYS_TASK_DROP;
-        goto EXIT;
+        goto EXIT_UNLOCKED;
     }
 
     u32ChnId = pstInputTask->u32ChnId;
@@ -1555,14 +1557,14 @@ static mi_sys_TaskStatus_e _MI_SHADOW_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t
     if (!pstChnRes->bChnEnable)
     {
         s32Ret = E_MI_SYS_TASK_DROP;
-        goto EXIT;
+        goto EXIT_UNLOCKED;
     }
 
     if (!pstInputTask->pastInputPortBufInfo[0])
     {
         DBG_ERR(1837, "Chn[%u] Invalid Input buffer, skip input frame\n", u32ChnId);
         s32Ret = E_MI_SYS_TASK_DROP;
-        goto EXIT;
+        goto EXIT_UNLOCKED;
     }
 
     InputBufQ = &pstChnRes->InputBufQ;
@@ -1583,8 +1585,8 @@ static mi_sys_TaskStatus_e _MI_SHADOW_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t
         s32Ret = E_MI_SYS_TASK_RETRY_LATER;
     }
 
-EXIT:
     CamOsMutexUnlock(&g_miShadowChangeStatusMute);
+EXIT_UNLOCKED:
     MI_SHADOW_DevInfo_ReadUnlock();
     DBG_INFO(1863, "ret[0x%x]\n", s32Ret);
 
@@ -1745,7 +1747,7 @@ static mi_sys_TaskStatus_e _MI_SHADOW_EnqueueAsyncOutputTask(MHAL_CMDQ_CmdqInter
     if (!_MI_SHADOW_IMPL_CheckDevExist(pstDevInfo))
     {
         s32Ret = E_MI_SYS_TASK_DROP;
-        goto EXIT;
+        goto EXIT_UNLOCKED;
     }
 
     u32ChnId = pstOutputTask->u32ChnId;
@@ -1755,7 +1757,7 @@ static mi_sys_TaskStatus_e _MI_SHADOW_EnqueueAsyncOutputTask(MHAL_CMDQ_CmdqInter
     if (!pstChnRes->bChnEnable)
     {
         s32Ret = E_MI_SYS_TASK_DROP;
-        goto EXIT;
+        goto EXIT_UNLOCKED;
     }
 
     OutputBufQ = &pstChnRes->OutputBufQ;
@@ -1773,7 +1775,7 @@ static mi_sys_TaskStatus_e _MI_SHADOW_EnqueueAsyncOutputTask(MHAL_CMDQ_CmdqInter
 
         s32BufConfSize = GetBufConfSize(pStl->currBufConf);
         s32BufInfoSize = GetBufInfoSize(*pstOutputTask->pastOutputPortBufInfo[0]);
-        if (s32BufInfoSize != s32BufConfSize)
+        if (pStl->currBufConf.eBufType != E_MI_SYS_BUFDATA_FRAME && s32BufInfoSize != s32BufConfSize)
         {
             DBG_ERR(2083, "Drop Stl For Unsutiable BufSize, conf[%d] Buf[%d]\n", s32BufConfSize, s32BufInfoSize);
             _MI_SHADOW_BufQueue_ResetStl(OutputBufQ, pStl);
@@ -1802,6 +1804,7 @@ static mi_sys_TaskStatus_e _MI_SHADOW_EnqueueAsyncOutputTask(MHAL_CMDQ_CmdqInter
 
 EXIT:
     CamOsMutexUnlock(&g_miShadowChangeStatusMute);
+EXIT_UNLOCKED:
     MI_SHADOW_DevInfo_ReadUnlock();
     DBG_INFO(2111, "ret[0x%x]\n", s32Ret);
 
@@ -1922,19 +1925,19 @@ static MI_S32 _MI_SHADOW_OnPollingAsyncOutputTaskConfig(MHAL_CMDQ_CmdqInterface_
     MI_SHADOW_DevInfo_ReadLock();
     if (!_MI_SHADOW_IMPL_CheckDevExist(pstDevInfo))
     {
-        goto EXIT;
+        goto EXIT_UNLOCKED;
     }
 
     u32ChnId = pstOutBufConfig->u32ChnId;
     if (u32ChnId >= pstDevInfo->u32DevChnNum)
     {
-        goto EXIT;
+        goto EXIT_UNLOCKED;
     }
 
     pstChnRes = &pstDevInfo->pstChnRes[u32ChnId];
     if (!pstChnRes->bChnEnable)
     {
-        goto EXIT;
+        goto EXIT_UNLOCKED;
     }
 
     DBG_INFO(2274, "u32ChnId:%u\n", u32ChnId);
@@ -1969,6 +1972,7 @@ static MI_S32 _MI_SHADOW_OnPollingAsyncOutputTaskConfig(MHAL_CMDQ_CmdqInterface_
 
 EXIT:
     CamOsMutexUnlock(&g_miShadowChangeStatusMute);
+EXIT_UNLOCKED:
     MI_SHADOW_DevInfo_ReadUnlock();
     DBG_INFO(2318, "ret[0x%x]\n", s32Ret);
 
@@ -2448,10 +2452,11 @@ MI_S32 MI_SHADOW_IMPL_WaitOnInputTaskAvailable(MI_HANDLE hShadow, MI_S32 u32Time
     else
     {
         pstDevInfo->bWaitOnInputTaskEvent = 0;
-        s32Ret = CamOsConditionTimedWait(&pstDevInfo->stWaitOnInputTask, pstDevInfo->bWaitOnInputTaskEvent, u32TimeOutMs);
+        CamOsConditionTimedWait(&pstDevInfo->stWaitOnInputTask, pstDevInfo->bWaitOnInputTaskEvent, u32TimeOutMs);
         if (!pstDevInfo->bWaitOnInputTaskEvent)
         {
             DBG_INFO(2877, "MI_SHADOW_IMPL_WaitOnInputTaskAvaila: bWaitOnInputTaskEvent=%d, timeout!!!\n", pstDevInfo->bWaitOnInputTaskEvent);
+            s32Ret = MI_ERR_SHADOW_TIMEOUT;
         }
     }
 
@@ -2459,5 +2464,5 @@ EXIT:
     MI_SHADOW_DevInfo_ReadUnlock();
     DBG_INFO(2884, "s32Ret:%d bWaitOnInputTaskEvent:%d\n", s32Ret, pstDevInfo->bWaitOnInputTaskEvent);
 
-    return MI_SUCCESS;
+    return s32Ret;
 }
