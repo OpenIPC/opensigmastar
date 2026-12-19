@@ -336,7 +336,6 @@ void JpeProcDeInit(JpeDev_t *pJpeDev)
         {
             remove_proc_entry("dev_info", _gpRootJpeDir);
             remove_proc_entry("ctx_info", _gpRootJpeDir);
-            remove_proc_entry("histenc_param", _gpRootJpeDir);
             remove_proc_entry("jpe", NULL);
             _gpRootJpeDir = NULL;
         }

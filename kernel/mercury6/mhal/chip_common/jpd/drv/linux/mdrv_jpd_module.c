@@ -97,4 +97,10 @@ void DrvJPDModuleInit(void)
 void DrvJPDModuleExit(void)
 {
     printk("[JPDMODULE] %s\n", __FUNCTION__);
+
+    if (_tJpdDevice.devicenode)
+    {
+        CamDeviceUnregister(_tJpdDevice.devicenode);
+        _tJpdDevice.devicenode = NULL;
+    }
 }

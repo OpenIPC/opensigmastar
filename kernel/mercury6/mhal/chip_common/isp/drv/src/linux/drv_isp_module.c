@@ -711,6 +711,7 @@ static int isp_probe(struct platform_device *pdev)
 static int isp_remove(struct platform_device *pdev)
 {
     isp_dev_data *data = pdev->dev.platform_data;
+    struct attribute link = {.name = "isp0"};
 
     if (gIspDrvHandle)
     {
@@ -724,6 +725,7 @@ static int isp_remove(struct platform_device *pdev)
     gbIspClockResumeState = 0;
 
     isp_remove_bin_file(data->sysfs_dev);
+    CamSysfsRemoveFile(&pdev->dev.parent->kobj, &link);
     misc_deregister(&data->isp_dev);
     CamDeviceDestroy(msys_get_sysfs_class(), dev);
     unregister_chrdev_region(dev, 1);

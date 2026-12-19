@@ -212,6 +212,12 @@ void _DrvHdmitxModuleDeInit(void)
 
         unregister_chrdev_region(_tHdmitxDevice.tDevNumber, 1);
 
+        if (_tHdmitxDevice.devicenode)
+        {
+            CamDeviceUnregister(_tHdmitxDevice.devicenode);
+            _tHdmitxDevice.devicenode = NULL;
+        }
+
         stDrvHdmitxPlatformDevice.dev.of_node = NULL;
         _tHdmitxClass = NULL;
     }

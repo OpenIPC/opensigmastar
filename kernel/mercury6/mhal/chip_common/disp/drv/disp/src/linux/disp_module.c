@@ -134,6 +134,12 @@ void _DrvDispModuleDeInit(void)
 
         unregister_chrdev_region(_tDispDevice.tDevNumber, 1);
 
+        if (_tDispDevice.devicenode)
+        {
+            CamDeviceUnregister(_tDispDevice.devicenode);
+            _tDispDevice.devicenode = NULL;
+        }
+
         stDrvDispPlatformDevice.dev.of_node = NULL;
         _tDispClass = NULL;
     }

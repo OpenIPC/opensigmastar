@@ -114,6 +114,12 @@ void _DrvPnlModuleDeInit(void)
 
         unregister_chrdev_region(_tPnlDevice.tDevNumber, 1);
 
+        if (_tPnlDevice.devicenode)
+        {
+            CamDeviceUnregister(_tPnlDevice.devicenode);
+            _tPnlDevice.devicenode = NULL;
+        }
+
         stDrvPnlPlatformDevice.dev.of_node = NULL;
         _tPnlClass = NULL;
     }

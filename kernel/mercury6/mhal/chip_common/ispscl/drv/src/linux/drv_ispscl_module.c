@@ -156,6 +156,7 @@ static ssize_t ispsc_func_store(struct device *dev, struct device_attribute *att
 DEVICE_ATTR(ispscl_func, 0600, ispscl_func_show, ispsc_func_store);
 
 static int g_IspSclIsrNum = 0;
+static int g_IspSclIsrRegistered = 0;
 
 static struct of_device_id sstar_ispscl_of_match[] =
 {
@@ -240,10 +241,12 @@ static int ispscl_probe(struct platform_device *pdev)
 static int ispscl_remove(struct platform_device *pdev)
 {
     ispscl_dev_data *p_ispscl_data = dev_get_platdata(&pdev->dev);
+    struct attribute link = {.name = "ispscl0"};
 
     if (p_ispscl_data->sysfs_dev)
     {
         CamDeviceRemoveFile(p_ispscl_data->sysfs_dev, &dev_attr_ispscl_func);
+        CamSysfsRemoveFile(&pdev->dev.parent->kobj, &link);
     }
 
     misc_deregister(&p_ispscl_data->ispscl_misc_dev);
@@ -288,6 +291,7 @@ void IspScl_RegisterIsr(int nIspSclIsrNum)
     }
     else
     {
+        g_IspSclIsrRegistered = nIspSclIsrNum;
         CamOsIrqSetAffinityHint(nIspSclIsrNum, (const CamOsCpuMask_t *)cpu_online_mask);
         ISPSCL_LOG(ISPSCL_LOG_ERR, "[ISPSCL] IspScl Interrupt SUCCESS with IsrNum: %d\n", nIspSclIsrNum);
     }
@@ -317,6 +321,13 @@ int __init IspScl_Driver_Init(void)
 
 void __exit IspScl_Driver_Exit(void)
 {
+    if (g_IspSclIsrRegistered)
+    {
+        CamOsIrqSetAffinityHint(g_IspSclIsrRegistered, NULL);
+        free_irq(g_IspSclIsrRegistered, NULL);
+        g_IspSclIsrRegistered = 0;
+    }
+
     if (gpIspSclDrvHnd)
     {
         DrvIspScl_Close(gpIspSclDrvHnd);

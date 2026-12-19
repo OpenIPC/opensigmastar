@@ -1255,6 +1255,8 @@ int ispmid_create_attr_file(struct device *dev)
 
 void AddFeNode(void);
 void AddCusApiNode(void);
+void RemoveFeNode(void);
+void RemoveCusApiNode(void);
 
 static int mstar_ispmid_probe(struct platform_device *pdev)
 {
@@ -1297,7 +1299,11 @@ static int mstar_ispmid_probe(struct platform_device *pdev)
 static int mstar_ispmid_remove(struct platform_device *pdev)
 {
     ispmid_data *ispmid = dev_get_platdata(&pdev->dev);
+    struct attribute link = {.name = "ispmid0"};
 
+    CamSysfsRemoveFile(&pdev->dev.parent->kobj, &link);
+    RemoveCusApiNode();
+    RemoveFeNode();
     misc_deregister(&ispmid->ispmid_dev);
     CamDeviceDestroy(msys_get_sysfs_class(), dev);
     unregister_chrdev_region(dev, 1);

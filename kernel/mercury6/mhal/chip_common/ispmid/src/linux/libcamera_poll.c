@@ -66,6 +66,7 @@ static int isp_fe_release(struct inode *inode, struct file *fp);
 static ssize_t isp_fe_fread(struct file *fp, char *buf, size_t size, loff_t *ppos);
 unsigned int isp_fe_poll(struct file *fp, poll_table *wait);
 void AddFeNode(void);
+void RemoveFeNode(void);
 void IspmidFrameEvent(u32 nCh, u32 nType);
 void IspmidReopenEvent(u32 nCh);
 void IspmidAlgoEvent(u32 nCh, CUS3A_ALGO_TYPE_e eType, u8 bEn);
@@ -79,6 +80,7 @@ static ssize_t IspMid_CusApi_fread(struct file *fp, char *buf, size_t size, loff
 static ssize_t IspMid_CusApi_fwrite(struct file *fp, const char *buf, size_t size, loff_t *ppos);
 unsigned int IspMid_CusApi_poll(struct file *fp, poll_table *wait);
 void AddCusApiNode(void);
+void RemoveCusApiNode(void);
 void IspmidCusApiEvent(IspMid_CusApiData_t *stIspApiData);
 inline s32 IspmidCusApiSet(IspMid_CusApiData_t *stIspApiData);
 MS_S32 IspmidCusApiGet(IspMid_CusApiData_t *stIspApiData);
@@ -201,6 +203,11 @@ void AddFeNode(void)
     g_isp_fe_dev.fops = &isp_fe_fops;
     g_isp_fe_dev.parent = NULL;
     misc_register(&g_isp_fe_dev);
+}
+
+void RemoveFeNode(void)
+{
+    misc_deregister(&g_isp_fe_dev);
 }
 
 void IspmidFrameEvent(u32 nCh, u32 nType)
@@ -390,6 +397,11 @@ void AddCusApiNode(void)
     g_ispmid_cusapi_dev.fops = &ispmid_cusapi_fops;
     g_ispmid_cusapi_dev.parent = NULL;
     misc_register(&g_ispmid_cusapi_dev);
+}
+
+void RemoveCusApiNode(void)
+{
+    misc_deregister(&g_ispmid_cusapi_dev);
 }
 
 void IspmidCusApiEvent(IspMid_CusApiData_t *stIspApiData)

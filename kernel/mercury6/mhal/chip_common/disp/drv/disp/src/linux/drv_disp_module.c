@@ -75,7 +75,6 @@ static int DrvDispModuleRemove(struct platform_device *pdev)
     DISP_DBG(DISP_DBG_LEVEL_IO, "[DISP] %s\n", __FUNCTION__);
 
     _DrvDispModuleDeInit();
-    CamDeviceUnregister(_tDispDevice.devicenode);
     return 0;
 }
 

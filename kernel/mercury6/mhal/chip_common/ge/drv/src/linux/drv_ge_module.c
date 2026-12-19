@@ -107,6 +107,12 @@ void _DrvGeRemove(void)
         cdev_del(&_tGeDevice.cdev);
     }
 
+    if (_tGeDevice.devicenode)
+    {
+        CamDeviceUnregister(_tGeDevice.devicenode);
+        _tGeDevice.devicenode = NULL;
+    }
+
     stDrvGePlatformDevice.dev.of_node = NULL;
     _tGeClass = NULL;
 }
@@ -211,8 +217,6 @@ static int DrvGeModuleRemove(struct platform_device *pdev)
 {
     printk("[GEMODULE] %s\n", __FUNCTION__);
     _DrvGeRemove();
-
-    CamDeviceUnregister(_tGeDevice.devicenode);
 
     return 0;
 }

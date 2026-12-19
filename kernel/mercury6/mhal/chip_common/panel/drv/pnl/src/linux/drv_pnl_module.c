@@ -78,7 +78,6 @@ static int DrvPnlModuleRemove(struct platform_device *pdev)
     PNL_DBG(PNL_DBG_LEVEL_MODULE, "[PNL] %s\n", __FUNCTION__);
 
     _DrvPnlModuleDeInit();
-    CamDeviceUnregister(_tPnlDevice.devicenode);
     return 0;
 }
 

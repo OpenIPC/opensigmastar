@@ -71,10 +71,10 @@ for later, separate fixes. Fixed so far:
 - `mi_sys` tears down on module unload. SigmaStar's module exit never
   called `MI_SYS_IMPL_Exit`, so after `rmmod` its `mi_log` thread kept
   running in the freed module and oopsed.
-
-`mhal` cannot be unloaded and loaded again yet: its exit leaves the CSI
-device registered and frees interrupts it never requested, and the next
-load oopses in `csi_probe`.
+- `mhal`, `mi_isp` and `mi_scl` undo on unload what they set up at load
+  (VIF and MIPI TX, device nodes, misc devices, sysfs links, the ISP
+  scaler interrupt, `/proc/isp` and `/proc/scl`), so the whole stack can
+  be unloaded and loaded again.
 
 ## User-space libraries
 
