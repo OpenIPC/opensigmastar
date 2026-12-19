@@ -316,6 +316,8 @@ int SigmaAeInit(void *pdata, ISP_AE_INIT_PARAM *init_state)
 
     CamOsPrintf("[sstar ae_init], FNum = %d, fps = %d\n", init_state->FNx10, init_state->fps);
 
+    memset(&tAeInit, 0, sizeof(tAeInit));
+    memset(&tAeInput, 0, sizeof(tAeInput));
     tAeInit.FNx10 = init_state->FNx10;
     tAeInit.Size = sizeof(AeInitParam_t);
     tAeInit.fps = init_state->fps;
@@ -578,6 +580,7 @@ void SigmaAwbRun(void *pdata, const ISP_AWB_INFO *info, ISP_AWB_RESULT *result)
 
     if ((pstCus3a->nAwbFrameCnt++ % 3) == 0 && pAwb->hAwb)
     {
+        memset(ptAwbInput, 0, sizeof(AwbInput_t));
         ptAwbInput->nSize = sizeof(AwbInput_t);
 
         ptAwbInput->tBlock.u2BlkNum_x = 128;
@@ -746,6 +749,7 @@ void SigmaAfRun(void *pdata, const ISP_AF_INFO *af_info, ISP_AF_RESULT *result)
         _SigmaAfInit(pdata, (ISP_AF_INFO *)af_info);
     }
 
+    memset(&tInput, 0, sizeof(tInput));
     tInput.CurPos = af_info->CurPos;
     tInput.af_stats = (IQ_ISP_AF_INFO_STATS *)af_info->pStats;
     tInput.fps = 30;
