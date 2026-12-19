@@ -392,6 +392,10 @@ static inline MI_S32 _MI_AO_SendToChnInputPort(MI_AUDIO_DEV AoDevId, MI_AO_CHN A
     }
 
     u32SendFrameMinSize = s32BitwidthByte * u32PhyChnCntPerMiChn;
+    if (0 == u32SendFrameMinSize)
+    {
+        return MI_AO_ERR_ILLEGAL_PARAM;
+    }
 
     u32ChnCnt = _gastAoDevInfoUsr[AoDevId].stDevAttr.u32ChnCnt;
     eSoundMode = _gastAoDevInfoUsr[AoDevId].stDevAttr.eSoundmode;
@@ -482,10 +486,20 @@ static inline MI_S32 _MI_AO_SendToChnInputPort(MI_AUDIO_DEV AoDevId, MI_AO_CHN A
             u32SampleCnt = u32SendSize / s32BitwidthByte;
             for (u32SampleIndex = 0; u32SampleIndex < u32SampleCnt; u32SampleIndex++)
             {
-                ps16OutputBuff[2 * u32SampleIndex] =
-                    ((MI_S16 *)_gastAoDevInfoUsr[AoDevId].astChanInfo[0].pu8InputBuff)[u32SampleIndex];
-                ps16OutputBuff[2 * u32SampleIndex + 1] =
-                    ((MI_S16 *)_gastAoDevInfoUsr[AoDevId].astChanInfo[1].pu8InputBuff)[u32SampleIndex];
+                if (4 == s32BitwidthByte)
+                {
+                    ((MI_S32 *)ps16OutputBuff)[2 * u32SampleIndex] =
+                        ((MI_S32 *)_gastAoDevInfoUsr[AoDevId].astChanInfo[0].pu8InputBuff)[u32SampleIndex];
+                    ((MI_S32 *)ps16OutputBuff)[2 * u32SampleIndex + 1] =
+                        ((MI_S32 *)_gastAoDevInfoUsr[AoDevId].astChanInfo[1].pu8InputBuff)[u32SampleIndex];
+                }
+                else
+                {
+                    ps16OutputBuff[2 * u32SampleIndex] =
+                        ((MI_S16 *)_gastAoDevInfoUsr[AoDevId].astChanInfo[0].pu8InputBuff)[u32SampleIndex];
+                    ps16OutputBuff[2 * u32SampleIndex + 1] =
+                        ((MI_S16 *)_gastAoDevInfoUsr[AoDevId].astChanInfo[1].pu8InputBuff)[u32SampleIndex];
+                }
             }
         }
 
@@ -571,6 +585,12 @@ MI_S32 MI_AO_SetPubAttr(MI_AUDIO_DEV AoDevId, MI_AUDIO_Attr_t *pstAttr)
 
     MI_AO_CHECK_DEVID(861, AoDevId);
     MI_AO_CHECK_POINTER(862, pstAttr);
+
+    if (pstAttr->u32ChnCnt > MI_AO_CHN_NUM_MAX)
+    {
+        DBG_ERR(879, "Dev%d failed to set pub attr!!! error number:0x%x!!!\n", AoDevId, MI_AO_ERR_ILLEGAL_PARAM);
+        return MI_AO_ERR_ILLEGAL_PARAM;
+    }
 
     CamOsRwsemDownWrite(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
@@ -699,12 +719,11 @@ MI_S32 MI_AO_Disable(MI_AUDIO_DEV AoDevId)
         }
     }
 
-    CamOsMemRelease(_gastAoDevInfoUsr[AoDevId].pu8DevOutputBuff);
-    _gastAoDevInfoUsr[AoDevId].pu8DevOutputBuff = NULL;
-
     s32Ret = MI_SYSCALL(MI_AO_DISABLE, &AoDevId);
     if (MI_SUCCESS == s32Ret)
     {
+        CamOsMemRelease(_gastAoDevInfoUsr[AoDevId].pu8DevOutputBuff);
+        _gastAoDevInfoUsr[AoDevId].pu8DevOutputBuff = NULL;
         _gastAoDevInfoUsr[AoDevId].bDevEnable = FALSE;
     }
 
@@ -948,10 +967,10 @@ MI_S32 MI_AO_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Frame_t *
 
     for (u32ChnIdx = 0; u32ChnIdx < u32ChnCnt; u32ChnIdx++)
     {
-        if (TRUE != _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bChanEnable)
+        if (TRUE != _gastAoDevInfoUsr[AoDevId].astChanInfo[u32ChnIdx].bChanEnable)
         {
             s32Ret = MI_AO_ERR_NOT_ENABLED;
-            DBG_ERR(1325, "Dev%d Chn%d is disable!!!\n", AoDevId, AoChn);
+            DBG_ERR(1325, "Dev%d Chn%d is disable!!!\n", AoDevId, u32ChnIdx);
             goto UNLOCK_AND_RETURN;
         }
     }
