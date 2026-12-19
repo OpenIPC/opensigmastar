@@ -3681,6 +3681,9 @@ IqCfgHandle IqInit(ISP_DBGBUF_HANDLE pIqDbgBuf, IqInput_t *input_param, IqOutput
 {
     iq_handle_t *handle = (iq_handle_t *)CamOsMemCalloc(1, sizeof(iq_handle_t));
 
+    if (handle == NULL)
+        return NULL;
+
     handle->IqInput = input_param;
     handle->IspRegShd = &output_param->tIsp;
     handle->SclRegShd = &output_param->tScl;

@@ -803,11 +803,8 @@ int IQ_CCM_SaturctionCalc(IQ_CCM_CFG *ccm, MS_U16 *sat, MS_BOOL doCT)
         }
 
         CMinF = CMinF / 100;
-        CMNew2[i] = CMinF;
+        CMNew3[i] = CMinF;
     }
-
-    for (i = 0; i < 9; i++)
-        CMNew3[i] = CMNew2[i];
 
     if (doCT == 0)
     {
@@ -1874,7 +1871,7 @@ int IQ_Patch_NR3D(iq_handle_t *handle)
                                          handle->IQAPI20.TEMP.stManual.stParaAPI.u8NR3DRatio[i], 50);
     }
 
-    IQ_U8(handle->iq_sub.IQ_NR3D, NR3D, DBG_IQ_NR3D_SW_K1)[0] = IQ_MIN(IQ_U8(handle->iq_sub.IQ_NR3D, NR3D, DBG_IQ_NR3D_SW_K1)[0] * u8NR3DRatio[0] / 50, 255);
+    IQ_U16(handle->iq_sub.IQ_NR3D, NR3D, DBG_IQ_NR3D_SW_K1)[0] = IQ_MIN(IQ_U16(handle->iq_sub.IQ_NR3D, NR3D, DBG_IQ_NR3D_SW_K1)[0] * u8NR3DRatio[0] / 50, 255);
     IQ_U16(handle->iq_sub.IQ_NR3D, NR3D, DBG_IQ_NR3D_SW_K2)[0] = IQ_MIN(IQ_U16(handle->iq_sub.IQ_NR3D, NR3D, DBG_IQ_NR3D_SW_K2)[0] * u8NR3DRatio[1] / 50, 10230);
 
     if (handle->NR3D_CALI_NE_ENABLE)
@@ -2199,9 +2196,9 @@ int IQ_Patch_YEE(iq_handle_t *handle)
 
     for (i = 0; i < 9; i++)
     {
-        IQ_U8(handle->iq_api20.IQ_YEE[i], YEE, DBG_IQ_YEE_SCALE_P)[i] = IQ_MIN(IQ_U8(handle->iq_api20.IQ_YEE[i], YEE, DBG_IQ_YEE_SCALE_P)[i] * u8SharpnessRatio[0] / 50, 255);
+        IQ_U8(handle->iq_sub.IQ_YEE, YEE, DBG_IQ_YEE_SCALE_P)[i] = IQ_MIN(IQ_U8(handle->iq_sub.IQ_YEE, YEE, DBG_IQ_YEE_SCALE_P)[i] * u8SharpnessRatio[0] / 50, 255);
 
-        IQ_U8(handle->iq_api20.IQ_YEE[i], YEE, DBG_IQ_YEE_SCALE_N)[i] = IQ_MIN(IQ_U8(handle->iq_api20.IQ_YEE[i], YEE, DBG_IQ_YEE_SCALE_N)[i] * u8SharpnessRatio[1] / 50, 255);
+        IQ_U8(handle->iq_sub.IQ_YEE, YEE, DBG_IQ_YEE_SCALE_N)[i] = IQ_MIN(IQ_U8(handle->iq_sub.IQ_YEE, YEE, DBG_IQ_YEE_SCALE_N)[i] * u8SharpnessRatio[1] / 50, 255);
     }
 
     return 0;

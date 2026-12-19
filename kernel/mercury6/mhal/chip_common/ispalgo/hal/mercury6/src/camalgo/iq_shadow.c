@@ -2022,7 +2022,7 @@ int IspRegSetHDR(iq_handle_t *handle, IQ_HDR_CFG *cfg)
         Mercury6_reg_isp_hdr *isp_hdr_cfg = &handle->IspRegShd->Shd.isp_hdr_cfg;
 
         MS_U16 *dynamic_gain_tbl = handle->IqInput->pHDRDyn->nalignGain;
-        MS_U16 sw_hdr_sensor_exp_ratio = *(MS_U16 *)&cfg->data[14] >> 10;
+        MS_U16 sw_hdr_sensor_exp_ratio = MAX(*(MS_U16 *)&cfg->data[14] >> 10, 1);
         MS_U16 sw_hdr_bin_x_min;
         MS_U16 sw_hdr_bin_x_max;
         static MS_U16 fin_gain = 1024;
@@ -2360,12 +2360,12 @@ int IspRegSetSpikeNR(iq_handle_t *handle, IQ_SpikeNR_CFG *cfg)
     {
         Mercury6_reg_isp_ct_spk *isp_ct_spk_cfg = &handle->IspRegShd->Shd.isp_ct_spk_cfg;
 
-        isp_ct_spk_cfg->reg_spk_blend_slope0 = (isp_ct_spk_cfg->reg_spk_blend_out0 * 1024) / isp_ct_spk_cfg->reg_spk_blend_in0;
-        isp_ct_spk_cfg->reg_spk_blend_slope1 = ((isp_ct_spk_cfg->reg_spk_blend_out1 - isp_ct_spk_cfg->reg_spk_blend_out0) * 1024) / (isp_ct_spk_cfg->reg_spk_blend_in1 - isp_ct_spk_cfg->reg_spk_blend_in0);
-        isp_ct_spk_cfg->reg_spk_blend_slope2 = ((isp_ct_spk_cfg->reg_spk_blend_out2 - isp_ct_spk_cfg->reg_spk_blend_out1) * 1024) / (isp_ct_spk_cfg->reg_spk_blend_in2 - isp_ct_spk_cfg->reg_spk_blend_in1);
-        isp_ct_spk_cfg->reg_spk_blend_slope3 = ((isp_ct_spk_cfg->reg_spk_blend_out3 - isp_ct_spk_cfg->reg_spk_blend_out2) * 1024) / (isp_ct_spk_cfg->reg_spk_blend_in3 - isp_ct_spk_cfg->reg_spk_blend_in2);
-        isp_ct_spk_cfg->reg_spk_blend_slope4 = ((isp_ct_spk_cfg->reg_spk_blend_out4 - isp_ct_spk_cfg->reg_spk_blend_out3) * 1024) / (isp_ct_spk_cfg->reg_spk_blend_in4 - isp_ct_spk_cfg->reg_spk_blend_in3);
-        isp_ct_spk_cfg->reg_spk_blend_slope5 = ((1024 - isp_ct_spk_cfg->reg_spk_blend_out4) * 1024) / (600 - isp_ct_spk_cfg->reg_spk_blend_in4);
+        isp_ct_spk_cfg->reg_spk_blend_slope0 = (isp_ct_spk_cfg->reg_spk_blend_out0 * 1024) / MAX(isp_ct_spk_cfg->reg_spk_blend_in0, 1);
+        isp_ct_spk_cfg->reg_spk_blend_slope1 = ((isp_ct_spk_cfg->reg_spk_blend_out1 - isp_ct_spk_cfg->reg_spk_blend_out0) * 1024) / MAX(isp_ct_spk_cfg->reg_spk_blend_in1 - isp_ct_spk_cfg->reg_spk_blend_in0, 1);
+        isp_ct_spk_cfg->reg_spk_blend_slope2 = ((isp_ct_spk_cfg->reg_spk_blend_out2 - isp_ct_spk_cfg->reg_spk_blend_out1) * 1024) / MAX(isp_ct_spk_cfg->reg_spk_blend_in2 - isp_ct_spk_cfg->reg_spk_blend_in1, 1);
+        isp_ct_spk_cfg->reg_spk_blend_slope3 = ((isp_ct_spk_cfg->reg_spk_blend_out3 - isp_ct_spk_cfg->reg_spk_blend_out2) * 1024) / MAX(isp_ct_spk_cfg->reg_spk_blend_in3 - isp_ct_spk_cfg->reg_spk_blend_in2, 1);
+        isp_ct_spk_cfg->reg_spk_blend_slope4 = ((isp_ct_spk_cfg->reg_spk_blend_out4 - isp_ct_spk_cfg->reg_spk_blend_out3) * 1024) / MAX(isp_ct_spk_cfg->reg_spk_blend_in4 - isp_ct_spk_cfg->reg_spk_blend_in3, 1);
+        isp_ct_spk_cfg->reg_spk_blend_slope5 = ((1024 - isp_ct_spk_cfg->reg_spk_blend_out4) * 1024) / MAX(600 - isp_ct_spk_cfg->reg_spk_blend_in4, 1);
     }
 
     return 0;
