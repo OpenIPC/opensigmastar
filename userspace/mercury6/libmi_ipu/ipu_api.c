@@ -1040,6 +1040,7 @@ MI_S32 MI_IPU_DestroyDevice(void)
 
             CamOsMutexDestroy(&pstDev->CHNLock);
             CamOsPrintf("client [%d] Destroy IPU device, reference=%d\n", _MI_IPU_GetPid(), pstDev->s32RefCnt);
+            _MI_IPU_DeviceUnlock();
             MI_SYSCALL_CLOSE();
 
             return MI_SUCCESS;
@@ -1617,6 +1618,7 @@ MI_S32 MI_IPU_Invoke(MI_IPU_CHN u32ChnId, MI_IPU_TensorVector_t *pstInputTensorV
         return E_IPU_ERR_ILLEGAL_INPUT_OUTPUT_PARAM;
     }
 
+    memset(&vector, 0, sizeof(vector));
     vector.u32Chn = u32ChnId;
     vector.inputTensorVentor.u32TensorCount = pstDesc->u32InputTensorCount;
     for (port = 0; port < vector.inputTensorVentor.u32TensorCount; port++)
@@ -1631,6 +1633,8 @@ MI_S32 MI_IPU_Invoke(MI_IPU_CHN u32ChnId, MI_IPU_TensorVector_t *pstInputTensorV
         phy = pstOuputTensorVector->astArrayTensors[port].phyTensorAddr[0];
         if (pstDesc->stMI_OutputTensorShapes[port].bFP32Out)
         {
+            if (pstDesc->stMI_OutputTensorShapes[port].u32TensorDim == 0)
+                return E_IPU_ERR_ILLEGAL_INPUT_OUTPUT_PARAM;
             vector.outputTensorVentor.stArrayTensors[port].phyTensorAddr[0] = phy + pstDesc->stMI_OutputTensorShapes[port].s32AlignedBufSize / 2;
         }
         else
