@@ -410,7 +410,7 @@ inline s32 HalVifGetMCLKSupport(u32 nSNRPadID, u32 nMclk)
 
 s32 HalVif_ChnID2PhyChn(u32 nChnID, u32 *nPhyChn)
 {
-    if (nChnID > VIF_CHANNEL_NUM)
+    if (nChnID >= VIF_CHANNEL_NUM)
     {
         VIFLOG(VIF_LOG_LV_INFO, "[%s] Error, No such chn %d\n", __FUNCTION__, nChnID);
         return -1;
@@ -421,7 +421,7 @@ s32 HalVif_ChnID2PhyChn(u32 nChnID, u32 *nPhyChn)
 
 s32 HalVif_PhyChn2ChnID(u32 nPhyChn, u32 *nChnID)
 {
-    if (nPhyChn > VIF_CHANNEL_NUM)
+    if (nPhyChn >= VIF_CHANNEL_NUM)
     {
         VIFLOG(VIF_LOG_LV_INFO, "[%s] Error, No such chn %d\n", __FUNCTION__, nChnID);
         return -1;
@@ -1515,6 +1515,10 @@ void HalVif_SensorFormatGroup(VIF_CHANNEL_e nPhyChn, VIF_SENSOR_PIXEL_BIT_SHIFT_
 
     pvif_handle->reg_vif_ch0_cfg_sel = 1;
     pvif_handle->reg_vif_ch0_cfg_addr = nPhyChn % 4;
+    pvif_handle->reg_vif_ch0_cfg_re = 1;
+    for (i = 0; i < 3; i++)
+        pvif_handle->reg_vif_ch0_dummy1 = 0;
+
     nVif_Frame_Mask = pvif_handle->reg_vif_ch0_cfg_rd & 0xF00;
 
     pvif_handle->reg_vif_ch0_cfg_wd = (ePixelBitShift & 0x3) | ((mode & 0x3) << 2) | ((format & 0x3) << 4) | nVif_Frame_Mask;
@@ -3049,6 +3053,9 @@ void HalVif_FrameMask(VIF_CHANNEL_e nPhyChn, VIF_FrameRate_e u32Chnfps)
             break;
         case VIF_FRAMERATE_HALF:
             reg->reg_vif_ch0_cfg_wd = nVif_cfg_sel | 0x800;
+            break;
+        case VIF_FRAMERATE_QUARTER:
+            reg->reg_vif_ch0_cfg_wd = nVif_cfg_sel | 0x400;
             break;
         case VIF_FRAMERATE_OCTANT:
             reg->reg_vif_ch0_cfg_wd = nVif_cfg_sel | 0x200;

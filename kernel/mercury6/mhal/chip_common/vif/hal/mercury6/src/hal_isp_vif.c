@@ -886,6 +886,9 @@ int HalVifIsp_Init(ISP_HAL_HANDLE *p_handle)
 {
     isp_handle_t *handle = VifIspSysMalloc(sizeof(isp_handle_t));
 
+    if (handle == NULL)
+        return -1;
+
     handle->isp0_cfg = (volatile Mercury6_reg_isp0 *)(VifIspSysGetRegBase() + 0x260400);
     handle->isp1_cfg = (volatile Mercury6_reg_isp1 *)(VifIspSysGetRegBase() + 0x260600);
     handle->isp_xvr_cfg = (volatile Mercury6_reg_isp_xvr *)(VifIspSysGetRegBase() + 0x268400);

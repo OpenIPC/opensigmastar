@@ -227,11 +227,11 @@ void DrvVif_CtxInit(void)
     for (i = 0; i < 4; i++)
     {
         vif_drv_ctx.intf_mode[i] = E_MHAL_VIF_MODE_MAX;
-        vif_drv_ctx.work_mode[i] = E_MHAL_VIF_WORK_MODE_MAX;
     }
 
     for (i = 0; i < 16; i++)
     {
+        vif_drv_ctx.work_mode[i] = E_MHAL_VIF_WORK_MODE_MAX;
         vif_drv_ctx.VifChnStatus[i] = 0;
         vif_drv_ctx.stVIFChnInfo[i].uCrop_W = 0;
         vif_drv_ctx.stVIFChnInfo[i].uCrop_H = 0;
@@ -2851,7 +2851,8 @@ s32 DrvVif_QueueFrameBuffer(u32 nVifDev, u32 nVifPort, const MHal_VIF_RingBufElm
         return -1;
 
     eHdrType = DrvVif_GetHdrMode(nVifGroup);
-    DrvVif_GetPipeByPhyChn(nVifChn, &nPipe);
+    if (DrvVif_GetPipeByPhyChn(nVifChn, &nPipe) != 0)
+        return -1;
     mcu_chn = nPipe + (nVifPort ? 8 : 0);
     w_idx = SHM_Ring[mcu_chn].nWriteIdx;
 
@@ -2987,11 +2988,14 @@ s32 DrvVif_setChnFPSBitMask(MHal_VIF_CHN u32VifChn, MHal_VIF_PORT u32ChnPort, MH
 {
     u32 mcu_chn;
     u32 nPhyChn;
+    u32 nPipe;
 
     if (HalVif_ChnID2PhyChn(u32VifChn, &nPhyChn) != 0)
         return -1;
+    if (DrvVif_GetPipeByPhyChn(nPhyChn, &nPipe) != 0)
+        return -1;
 
-    mcu_chn = nPhyChn + (u32ChnPort ? 8 : 0);
+    mcu_chn = nPipe + (u32ChnPort ? 8 : 0);
 
     switch (u32Chnfps)
     {

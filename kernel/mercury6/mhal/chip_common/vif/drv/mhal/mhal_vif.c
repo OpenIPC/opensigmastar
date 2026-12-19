@@ -20,6 +20,10 @@ MS_S32 MHal_VIF_Init(void)
 {
     MS_U32 nVifChn;
 
+    CamOsMutexInit(&gVIFDevConfLock);
+    CamOsMutexInit(&gVIFDevEnLock);
+    CamOsMutexInit(&gVIFPortLock);
+
     for (nVifChn = 0; nVifChn < 16; nVifChn++)
     {
         DrvVif_InputMask(nVifChn, 1, VifInputMaskClientMI);
