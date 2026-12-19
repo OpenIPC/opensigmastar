@@ -519,7 +519,7 @@ namespace Simd
 #ifdef SIMD_NEON_ENABLE
     namespace Neon
     {
-        SIMD_INLINE bool SupportedByCPU()
+        SIMD_INLINE constexpr bool SupportedByCPU()
         {
 #if defined(_MSC_VER)
             return true;
@@ -530,7 +530,7 @@ namespace Simd
 #endif
         }
 
-        SIMD_INLINE bool SupportedByOS()
+        SIMD_INLINE constexpr bool SupportedByOS()
         {
             return true;
         }
@@ -556,7 +556,7 @@ namespace Simd
     }
 #endif
 
-    SIMD_INLINE size_t Alignment()
+    SIMD_INLINE constexpr size_t Alignment()
     {
 #ifdef SIMD_AVX512VNNI_ENABLE
         if (Avx512vnni::Enable)
