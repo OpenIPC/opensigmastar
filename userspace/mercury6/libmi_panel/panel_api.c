@@ -76,7 +76,7 @@ MI_S32 MI_PANEL_SetBackLight(MI_PANEL_IntfType_e eIntfType, MI_PANEL_BackLightCo
     memset(&stSetBackLight, 0, sizeof(MI_PANEL_SetBackLight_t));
     stSetBackLight.eIntfType = eIntfType;
     memcpy(&stSetBackLight.stBackLightCfg, pstBackLightCfg, sizeof(MI_PANEL_BackLightConfig_t));
-    s32Ret = MI_SYSCALL(MI_PANEL_DEINIT, &stSetBackLight);
+    s32Ret = MI_SYSCALL(MI_PANEL_SETBACKLIGHT, &stSetBackLight);
 
     return s32Ret;
 }
