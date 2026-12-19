@@ -208,12 +208,19 @@ MI_S32 MI_SYS_SetChnMMAConf(MI_U16 u16SocId, MI_ModuleId_e eModId, MI_U32 u32Dev
 {
     MI_S32 s32Ret;
     MI_SYS_SetChnPortMMAConf_t stMmaConf;
+    MI_U32 u32Length;
 
     stMmaConf.eModId = eModId;
     stMmaConf.u32DevId = u32DevId;
     stMmaConf.u32ChnId = u32ChnId;
 
-    memcpy(stMmaConf.u8MMAHeapName, pu8MMAHeapName, strlen((char *)pu8MMAHeapName) + 1);
+    u32Length = strlen((char *)pu8MMAHeapName);
+    if (u32Length > sizeof(stMmaConf.u8MMAHeapName) - 1)
+    {
+        u32Length = sizeof(stMmaConf.u8MMAHeapName) - 1;
+    }
+    memcpy(stMmaConf.u8MMAHeapName, pu8MMAHeapName, u32Length);
+    stMmaConf.u8MMAHeapName[u32Length] = 0;
     s32Ret = MI_SYSCALL(MI_SYS_SET_CHN_MMA_CONF, &stMmaConf);
 
     return s32Ret;
@@ -614,9 +621,9 @@ MI_S32 MI_SYS_ConfigPrivateMMAPool(MI_U16 u16SocId, MI_SYS_GlobalPrivPoolConfig_
             u32Length = strlen((char *)pstGlobalPrivPoolConf->uConfig.stPreChnPortOutputPrivPool.u8MMAHeapName);
             if (u32Length)
             {
-                if (u32Length > MI_MAX_MMA_HEAP_LENGTH)
+                if (u32Length > MI_MAX_MMA_HEAP_LENGTH - 1)
                 {
-                    u32Length = MI_MAX_MMA_HEAP_LENGTH;
+                    u32Length = MI_MAX_MMA_HEAP_LENGTH - 1;
                 }
                 memcpy(stConfigMMAHeap.u8MMAHeapName,
                        pstGlobalPrivPoolConf->uConfig.stPreChnPortOutputPrivPool.u8MMAHeapName, u32Length);
