@@ -1247,6 +1247,9 @@ int cfg_getcfgbyenum(ISP_DBGBUF_HANDLE hnd, DBG_TAG dbg_item_tag, void *buf)
     long unsigned int u4TagSize;
     unsigned char *pDbgData;
 
+    if (camerainfo == NULL)
+        return -1;
+
     item = Dbg_Items[dbg_item_tag];
 
     pDbgData = camerainfo->pDbgBuf + item.uBufferOffset + sizeof(long unsigned int);
@@ -1262,6 +1265,12 @@ int cfg_getcfgbyenum_ptr(ISP_DBGBUF_HANDLE hnd, DBG_TAG dbg_item_tag, void **buf
     extern DBG_ITEM Dbg_Items[1072];
     DBG_ITEM item;
     long unsigned int u4TagSize;
+
+    if (camerainfo == NULL)
+    {
+        *buf = NULL;
+        return -1;
+    }
 
     item = Dbg_Items[dbg_item_tag];
 
