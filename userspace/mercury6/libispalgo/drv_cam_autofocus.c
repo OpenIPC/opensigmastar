@@ -315,6 +315,8 @@ MS_S32 pAF_GetMotor(cam_af_handle_t *handle, MI_ISP_AF_MOTOR_TYPE_t *strMotor)
 
 MS_S32 pAF_SetAccWeight(cam_af_handle_t *handle, MI_ISP_AF_ACC_WEIGHT_TYPE_t *strAccWeight)
 {
+    if (strAccWeight->u8WinNumX > 16 || strAccWeight->u8WinNumY > 16)
+        return -1;
     if (strAccWeight->u8WinNumY > 1)
     {
         if ((handle->UserSetting.strHWRoiMode.eMode == IQ_AF_ROI_MODE_NORMAL)

@@ -79,7 +79,9 @@ static inline MI_S32 MI_SYSCFG_ShowMmap(char *buf, MI_U64 off, MI_S32 v)
         printk("in %s:%d\n", __FUNCTION__, 74);
         return -ENOKEY;
     }
-    sprintf(buf, "%s:GID=%d,Addr=0x%x,Size=0x%x,Layer=%d,Align=0x%x,MemoryType=0x%x,MiuNo=%d,CMAID=%d\n",
+    if (v <= 0)
+        return 0;
+    snprintf(buf, v, "%s:GID=%d,Addr=0x%x,Size=0x%x,Layer=%d,Align=0x%x,MemoryType=0x%x,MiuNo=%d,CMAID=%d\n",
             g_stMmapInfo[off].name, g_stMmapInfo[off].mmapInfo.u8Gid, g_stMmapInfo[off].mmapInfo.u32Addr,
             g_stMmapInfo[off].mmapInfo.u32Size, g_stMmapInfo[off].mmapInfo.u8Layer, g_stMmapInfo[off].mmapInfo.u32Align,
             g_stMmapInfo[off].mmapInfo.u32MemoryType, g_stMmapInfo[off].mmapInfo.u8MiuNo, g_stMmapInfo[off].mmapInfo.u8CMAHid);

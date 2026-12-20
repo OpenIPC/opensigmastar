@@ -274,7 +274,10 @@ MI_S32 MI_LDC_IMPL_Memcpy(void *pdst, void *psrc, MI_U32 u32Length, MI_BOOL bIsP
         return s32Ret;
 
     if (!MI_LDC_IS_KERNEL_ADDR(psrc))
-        CamOsCopyFromUpperLayer(pdst, psrc, u32Length);
+    {
+        if (CamOsCopyFromUpperLayer(pdst, psrc, u32Length))
+            return s32Ret;
+    }
     else
         memcpy(pdst, psrc, u32Length);
 
@@ -2436,13 +2439,24 @@ __exit_func:
     if ((vaddr) && (size))                                                                          \
     {                                                                                               \
         LDC_FLOW(line, "try alloc mem:%s, vaddr:%p sz:%d", name, vaddr, size);                      \
+        if ((size) + (ext) < (size))                                                                \
+        {                                                                                           \
+            memset(buf, 0, sizeof(*(buf)));                                                         \
+            s32Ret = MI_ERR_LDC_ILLEGAL_PARAM;                                                      \
+            goto __exit_buf;                                                                        \
+        }                                                                                           \
         s32Ret = MI_LDC_IMPL_MemAlloc(chn, name, buf, (size) + (ext), TRUE);                        \
         if (s32Ret != MI_SUCCESS)                                                                   \
         {                                                                                           \
             DBG_ERR(line, "failed to alloc mem:%s\n", name);                                        \
             goto __exit_buf;                                                                        \
         }                                                                                           \
-        MI_LDC_IMPL_Memcpy((buf)->pVirAddr, vaddr, size, FALSE);                                    \
+        s32Ret = MI_LDC_IMPL_Memcpy((buf)->pVirAddr, vaddr, size, FALSE);                           \
+        if (s32Ret != MI_SUCCESS)                                                                   \
+        {                                                                                           \
+            DBG_ERR(line, "failed to copy mem:%s\n", name);                                         \
+            goto __exit_buf;                                                                        \
+        }                                                                                           \
         if (ext)                                                                                    \
             ((MI_U8 *)(buf)->pVirAddr)[size] = 0;                                                   \
         LDC_FLOW(line, "alloc mem:%s, vaddr:%p", name, (buf)->pVirAddr);                            \
@@ -2458,7 +2472,12 @@ __exit_func:
             DBG_ERR(line, "failed to alloc mem:%s\n", name);                                        \
             goto __exit_buf;                                                                        \
         }                                                                                           \
-        MI_LDC_IMPL_Memcpy((buf)->pVirAddr, vaddr, size, FALSE);                                    \
+        s32Ret = MI_LDC_IMPL_Memcpy((buf)->pVirAddr, vaddr, size, FALSE);                           \
+        if (s32Ret != MI_SUCCESS)                                                                   \
+        {                                                                                           \
+            DBG_ERR(line, "failed to copy mem:%s\n", name);                                         \
+            goto __exit_buf;                                                                        \
+        }                                                                                           \
         LDC_FLOW(line, "alloc mem:%s, vaddr:%p", name, (buf)->pVirAddr);                            \
     }
 

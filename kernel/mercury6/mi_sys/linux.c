@@ -170,6 +170,7 @@ MI_S32 _MI_SYS_IMPL_CommonInfo_WriteProc(struct file *file, const char *user_buf
         DBG_ERR(156, "%s :%d \n", __FUNCTION__, 156);
         return -EFAULT;
     }
+    szBuf[buf_copied_size] = '\0';
 
     p = szBuf;
     c = 0;
@@ -309,9 +310,9 @@ ssize_t commonraw_proc_read(struct file *file, char *user_buf, size_t size, loff
         return -1;
     }
 
-    tmp_buf = kmalloc(size, GFP_KERNEL | __GFP_NOWARN);
+    tmp_buf = kzalloc(size, GFP_KERNEL | __GFP_NOWARN);
     if (!tmp_buf && size > PAGE_SIZE)
-        tmp_buf = vmalloc(size);
+        tmp_buf = vzalloc(size);
     if (!tmp_buf)
     {
         printk("in %s:%d\n", __FUNCTION__, 320);

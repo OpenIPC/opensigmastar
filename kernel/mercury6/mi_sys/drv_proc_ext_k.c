@@ -1963,6 +1963,7 @@ MI_S32 _MI_SYS_IMPL_Allocator_WriteProc(struct file *file, const char *user_buf,
         DBG_ERR(2471, "%s :%d \n", __FUNCTION__, 2471);
         return -EFAULT;
     }
+    szBuf[buf_copied_size] = '\0';
 
     pcBuf = (MI_U8 *)szBuf;
     while (*pcBuf == ' ')

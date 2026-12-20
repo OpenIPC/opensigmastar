@@ -92,6 +92,12 @@ EXPORT_SYMBOL(MI_SYSCFG_GetPanelInfo);
 
 MI_S32 MI_SYSCFG_ConfigGet(char *buf, MI_U64 off, MI_S32 v)
 {
+    if (v < 0)
+        return -EINVAL;
+    if (off >= sizeof(g_stConfig))
+        return 0;
+    if (v > sizeof(g_stConfig) - off)
+        v = sizeof(g_stConfig) - off;
     memcpy(buf, (char *)&g_stConfig + off, v);
     return v;
 }
@@ -99,6 +105,9 @@ MI_S32 MI_SYSCFG_ConfigGet(char *buf, MI_U64 off, MI_S32 v)
 MI_S32 MI_SYSCFG_ConfigSet(const char *buf, MI_U64 off, MI_S32 v)
 {
     MI_U32 u32PnlIdx;
+
+    if (v < 0 || off > sizeof(g_stConfig) || v > sizeof(g_stConfig) - off)
+        return -EINVAL;
 
     for (u32PnlIdx = 0; u32PnlIdx < g_stConfig.stPanelCfg.PanelCnt; u32PnlIdx++)
     {

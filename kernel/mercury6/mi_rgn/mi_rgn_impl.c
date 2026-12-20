@@ -1104,6 +1104,11 @@ MI_S32 MI_RGN_IMPL_Init(MI_RGN_PaletteTable_t *pstPaletteTable)
     MI_RGN_PTR_CHECK(0x414, pstUsrPaletteTable, return MI_ERR_RGN_NULL_PTR);
     if (_stRegionlist.bUsrInitFlag == TRUE)
         return MI_ERR_RGN_BUSY;
+    if (!access_ok(VERIFY_READ, pstUsrPaletteTable, sizeof(MI_RGN_PaletteTable_t)))
+    {
+        DBG_ERR(1099, "palette point error!\n");
+        return MI_ERR_RGN_NULL_PTR;
+    }
     memset(&stModInfo, 0, sizeof(mi_sys_ModuleDevInfo_t));
     stModInfo.eModuleId = E_MI_MODULE_ID_RGN;
     pstModuleProcfsOps.OnDumpDevAttr = _MI_RGN_IMPL_OnDumpDevAttr;
@@ -1133,11 +1138,6 @@ MI_S32 MI_RGN_IMPL_Init(MI_RGN_PaletteTable_t *pstPaletteTable)
     mi_sys_RegistCommand((MI_U8 *)"setcolorkeymask", 1, _MI_RGN_IMPL_SetColorKeyMask, hSysDrvHandle);
     mi_sys_RegistCommand((MI_U8 *)"debugRgnWin", 4, _MI_RGN_IMPL_DebugRgnWin, hSysDrvHandle);
     mi_sys_RegistCommand((MI_U8 *)"setRealtimeFlip", 5, _MI_RGN_IMPL_SetRealtimeFlip, hSysDrvHandle);
-    if (!access_ok(VERIFY_READ, pstUsrPaletteTable, sizeof(MI_RGN_PaletteTable_t)))
-    {
-        DBG_ERR(1099, "palette point error!\n");
-        return MI_ERR_RGN_NULL_PTR;
-    }
     pstPaletteTableAlloc = CamOsMemAlloc(sizeof(MI_RGN_PaletteTable_t));
     mi_rgn_MemAllocCnt(pstPaletteTableAlloc, sizeof(MI_RGN_PaletteTable_t), TRUE);
     MI_SYS_BUG_ON(0x450, !pstPaletteTableAlloc);

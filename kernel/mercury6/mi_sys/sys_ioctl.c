@@ -452,8 +452,7 @@ static MI_S32 MI_SYS_IOCTL_MmaAlloc(MI_DEVICE_Context_t *env, void *ptr)
     MI_SYS_Mma_Alloc_t *stMmaAlloc = (MI_SYS_Mma_Alloc_t *)ptr;
 
     AUTO_LOCK(env, mutex);
-    stMmaAlloc->szBufName = "app-mmaAlloc";
-    s32Ret = MI_SYS_IMPL_MmaAlloc_ByChn((MI_U8 *)stMmaAlloc->szMMAHeapName, (MI_U8 *)stMmaAlloc->szBufName, stMmaAlloc->blkSize, &stMmaAlloc->pu64PhyAddr, MI_SYS_USER_CALLER);
+    s32Ret = MI_SYS_IMPL_MmaAlloc_ByChn((MI_U8 *)stMmaAlloc->szMMAHeapName, (MI_U8 *)"app-mmaAlloc", stMmaAlloc->blkSize, &stMmaAlloc->pu64PhyAddr, MI_SYS_USER_CALLER);
     return s32Ret;
 }
 
