@@ -349,7 +349,8 @@ static double cjson_strtod(const char *str, char **endptr)
         n = 0;
         while ((*p >= '0') && (*p <= '9'))
         {
-            n = n * 10 + (*p - '0');
+            if (n < 100000)
+                n = n * 10 + (*p - '0');
             p++;
         }
 

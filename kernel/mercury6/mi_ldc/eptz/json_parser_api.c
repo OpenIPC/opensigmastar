@@ -259,7 +259,7 @@ int MI_LDC_ParseJsonChnParam(void *pConfigAddr, mi_eptz_para **pptconfig_para, C
     if (num <= 0)
     {
         JSON_ERR(423, "Invalid array size");
-        return -1;
+        goto err;
     }
     if (num > 1)
         num = 1;
@@ -270,18 +270,22 @@ int MI_LDC_ParseJsonChnParam(void *pConfigAddr, mi_eptz_para **pptconfig_para, C
         if (pItem == NULL)
         {
             JSON_ERR(428, "Get array item failed.\n");
-            return -1;
+            goto err;
         }
         if (_MI_LDC_LoadEptzConfig(pItem, &ptconfig_para[i]) != 0)
         {
             JSON_ERR(431, "Parse eptz config failed. idx = %d\n", i);
-            return -1;
+            goto err;
         }
     }
 
     cJSON_Delete(pJsonRoot);
 
     return 0;
+
+err:
+    cJSON_Delete(pJsonRoot);
+    return -1;
 }
 
 CJSON_HANDLE MI_LDC_ParseJsonChnParam_mulview(void *pConfigAddr)

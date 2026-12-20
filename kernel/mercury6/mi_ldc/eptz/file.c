@@ -5,9 +5,9 @@ void file_path_init(file_path_data *aptpath, mi_eptz_para *apteptz_para)
 {
     mi_eptz_config_param *ptconfig = &apteptz_para->tconfig_para;
 
-    sprintf(aptpath->in_folder_path, ptconfig->path_name[PATH_IN_FOLDER]);
-    sprintf(aptpath->out_folder_path, ptconfig->path_name[PATH_OUT_FOLDER]);
-    sprintf(aptpath->ldc_bin_path, ptconfig->path_name[PATH_LDC_BIN]);
+    sprintf(aptpath->in_folder_path, "%s", ptconfig->path_name[PATH_IN_FOLDER]);
+    sprintf(aptpath->out_folder_path, "%s", ptconfig->path_name[PATH_OUT_FOLDER]);
+    sprintf(aptpath->ldc_bin_path, "%s", ptconfig->path_name[PATH_LDC_BIN]);
     sprintf(aptpath->src_img_path, "%s/%s", aptpath->in_folder_path, ptconfig->path_name[PATH_SRC_IMAGE]);
     sprintf(aptpath->dst_img_path, "%s/out.jpg", aptpath->out_folder_path);
     if (ptconfig->ldc_mode == LDC_MODE_MAP2BIN)
