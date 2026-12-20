@@ -59,17 +59,17 @@ unsigned int get_next_frame_start_position(unsigned char *pu8FrmBuf, unsigned in
     if (VIDEO_STREAM_TYPE_H265 == eStreamType)
     {
         pu8EndPos = pu8FrmBuf + u32FrmLen - 5;
-        *pu8StartAlign = (pu8FrmBuf[0] == 0x00 && pu8FrmBuf[1] == 0x00 && pu8FrmBuf[2] == 0x00 && pu8FrmBuf[3] == 0x01) ? 1 : 0;
+        *pu8StartAlign = (u32FrmLen >= 4 && pu8FrmBuf[0] == 0x00 && pu8FrmBuf[1] == 0x00 && pu8FrmBuf[2] == 0x00 && pu8FrmBuf[3] == 0x01) ? 1 : 0;
     }
     else if (VIDEO_STREAM_TYPE_H264 == eStreamType)
     {
         pu8EndPos = pu8FrmBuf + u32FrmLen - 5;
-        *pu8StartAlign = (pu8FrmBuf[0] == 0x00 && pu8FrmBuf[1] == 0x00 && pu8FrmBuf[2] == 0x00 && pu8FrmBuf[3] == 0x01) ? 1 : 0;
+        *pu8StartAlign = (u32FrmLen >= 4 && pu8FrmBuf[0] == 0x00 && pu8FrmBuf[1] == 0x00 && pu8FrmBuf[2] == 0x00 && pu8FrmBuf[3] == 0x01) ? 1 : 0;
     }
     else if (VIDEO_STREAM_TYPE_JPEG == eStreamType)
     {
         pu8EndPos = pu8FrmBuf + u32FrmLen - 3;
-        *pu8StartAlign = (pu8FrmBuf[0] == 0xFF && pu8FrmBuf[1] == 0xD8) ? 1 : 0;
+        *pu8StartAlign = (u32FrmLen >= 2 && pu8FrmBuf[0] == 0xFF && pu8FrmBuf[1] == 0xD8) ? 1 : 0;
     }
 
     pu8CurPos = pu8FrmBuf + 1;

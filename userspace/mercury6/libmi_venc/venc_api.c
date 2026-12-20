@@ -854,6 +854,8 @@ MI_S32 MI_VENC_ReleaseStream(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_Strea
             CamOsMutexUnlock(&_astUsrChnInfo[VeChn].stMutex);
             return s32Ret;
         }
+        if (pstStream->pstPack[u32PackIdx].bFrameEnd)
+            break;
     }
 
     pstStream->hMiSys = 0;
