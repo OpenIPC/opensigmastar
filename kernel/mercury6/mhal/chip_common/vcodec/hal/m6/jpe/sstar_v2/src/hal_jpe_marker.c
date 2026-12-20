@@ -416,6 +416,8 @@ static inline int drv_jpegenc_marker_baseline_add_com(struct CamOsListHead_t *he
     drv_jpegenc_marker *marker;
 
     marker = drv_jpegenc_marker_alloc(0, NULL, pJpeOps);
+    if (marker == NULL)
+        return 0;
     marker->size = pJpeOps->tUserDataCfg.uUserDataSize;
     marker->data = pJpeOps->tUserDataCfg.pUserData;
 

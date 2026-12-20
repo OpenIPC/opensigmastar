@@ -454,7 +454,7 @@ MS_S32 pAWB_GetLightAreaUser(cam_awb_handle_t *handle, MS_S32 x, MS_S32 y, MS_U8
     return light_area;
 }
 
-void pAWB_GetLightAreaHighPrecisionCount(cam_awb_handle_t *handle, AWB_LIGHT_AREA *plightarea, MS_U32 lightnum, int x, int y, int index)
+static void pAWB_CountLightAreaHighPrecision(cam_awb_handle_t *handle, AWB_LIGHT_AREA *plightarea, int x, int y, IspAwbStatis_t *pStatis, int index)
 {
     int CtInd;
 
@@ -463,11 +463,16 @@ void pAWB_GetLightAreaHighPrecisionCount(cam_awb_handle_t *handle, AWB_LIGHT_ARE
         if (plightarea[CtInd].P0_X <= x && x <= plightarea[CtInd].P2_X && plightarea[CtInd].P1_Y <= y && y <= plightarea[CtInd].P0_Y)
         {
             handle->sLightCountHighPre[CtInd].u4Count++;
-            handle->sLightCountHighPre[CtInd].u4SumR += handle->AwbInputParameter->pAwbStatis->Avgs[index].uAvgR;
-            handle->sLightCountHighPre[CtInd].u4SumG += handle->AwbInputParameter->pAwbStatis->Avgs[index].uAvgG;
-            handle->sLightCountHighPre[CtInd].u4SumB += handle->AwbInputParameter->pAwbStatis->Avgs[index].uAvgB;
+            handle->sLightCountHighPre[CtInd].u4SumR += pStatis->Avgs[index].uAvgR;
+            handle->sLightCountHighPre[CtInd].u4SumG += pStatis->Avgs[index].uAvgG;
+            handle->sLightCountHighPre[CtInd].u4SumB += pStatis->Avgs[index].uAvgB;
         }
     }
+}
+
+void pAWB_GetLightAreaHighPrecisionCount(cam_awb_handle_t *handle, AWB_LIGHT_AREA *plightarea, MS_U32 lightnum, int x, int y, int index)
+{
+    pAWB_CountLightAreaHighPrecision(handle, plightarea, x, y, handle->AwbInputParameter->pAwbStatis, index);
 }
 
 MS_S32 pAWB_GetLightWeight(cam_awb_handle_t *handle, MS_U16 lightsouce, MS_U32 lv, MS_U16 *weight)
@@ -799,9 +804,10 @@ MS_S32 pAWB_GetStatisticsExt(cam_awb_handle_t *handle)
         {
             for (x = 0; x < 128; x += handle->AwbParam.u2SubSampleX)
             {
-                handle->sTotalCount.u4SumR += handle->AwbInputParameter->pAwbStatis->Avgs[index].uAvgR;
-                handle->sTotalCount.u4SumG += handle->AwbInputParameter->pAwbStatis->Avgs[index].uAvgG;
-                handle->sTotalCount.u4SumB += handle->AwbInputParameter->pAwbStatis->Avgs[index].uAvgB;
+                handle->sTotalCount.u4SumR += handle->AwbInputParameter->pAwbStatisShort->Avgs[index].uAvgR;
+                handle->sTotalCount.u4SumG += handle->AwbInputParameter->pAwbStatisShort->Avgs[index].uAvgG;
+                handle->sTotalCount.u4SumB += handle->AwbInputParameter->pAwbStatisShort->Avgs[index].uAvgB;
+                handle->sTotalCount.u4Count++;
 
                 if (handle->AwbInputParameter->pAwbStatisShort->Avgs[index].uAvgR < handle->AwbParam.u2LumMax
                     && handle->AwbInputParameter->pAwbStatisShort->Avgs[index].uAvgR > handle->AwbParam.u2LumMin
@@ -840,7 +846,7 @@ MS_S32 pAWB_GetStatisticsExt(cam_awb_handle_t *handle)
                         }
                         if (handle->AwbParam.Awb.eAlgType == AWB_ALG_FOCUS && handle->sMultiLS.sParam.bEnable == MS_TRUE)
                         {
-                            pAWB_GetLightAreaHighPrecisionCount(handle, handle->AwbParam.stAwbLightAreaHighPreTotal, 19, rg_ratio, bg_ratio, index);
+                            pAWB_CountLightAreaHighPrecision(handle, handle->AwbParam.stAwbLightAreaHighPreTotal, rg_ratio, bg_ratio, handle->AwbInputParameter->pAwbStatisShort, index);
                         }
                         handle->u4EffectTotalCount++;
                     }
@@ -1125,9 +1131,9 @@ void pAWB_GetLightGain_Normal(cam_awb_handle_t *handle, MS_U32 *rgain, MS_U32 *b
                 {
                     if (handle->uLightThird < 10 && handle->sLightCount[handle->uLightThird].u4Weight != 0)
                     {
-                        u8Sec_SumR = handle->sLightCount[handle->uLightThird].u4SumR + (handle->sLightCount[handle->uLightThird].u4Count >> 1);
-                        u8Sec_SumG = handle->sLightCount[handle->uLightThird].u4SumG + (handle->sLightCount[handle->uLightThird].u4Count >> 1);
-                        u8Sec_SumB = handle->sLightCount[handle->uLightThird].u4SumB + (handle->sLightCount[handle->uLightThird].u4Count >> 1);
+                        u8Sec_SumR = handle->sLightCount[handle->uLightThird].u4SumR + (handle->sLightCount[handle->uLightThird].u4RegionCount >> 1);
+                        u8Sec_SumG = handle->sLightCount[handle->uLightThird].u4SumG + (handle->sLightCount[handle->uLightThird].u4RegionCount >> 1);
+                        u8Sec_SumB = handle->sLightCount[handle->uLightThird].u4SumB + (handle->sLightCount[handle->uLightThird].u4RegionCount >> 1);
                         second_rgain = CamOsMathDivU64(u8Sec_SumG << 10, u8Sec_SumR, &nRemainder);
                         second_bgain = CamOsMathDivU64(u8Sec_SumG << 10, u8Sec_SumB, &nRemainder);
 
@@ -1209,12 +1215,13 @@ void pAWB_MixDaylightGain(cam_awb_handle_t *handle, MS_U32 default_rgain, MS_U32
     MS_U16 weight;
 
     pAWB_GetWeight(handle, handle->AwbParam.u2AwbDefaultGainPercent[handle->uLightFirst], handle->u4LvValue, &first_weight);
+    weight = first_weight;
     if (handle->uLightSecond < 10)
     {
         pAWB_GetWeight(handle, handle->AwbParam.u2AwbDefaultGainPercent[handle->uLightSecond], handle->u4LvValue, &second_weight);
-        weight = pAWB_GetBlendValue(handle, handle->sLightCount[handle->uLightFirst].u4Weight, handle->sLightCount[handle->uLightSecond].u4Weight, first_weight, second_weight);
+        if (handle->sLightCount[handle->uLightFirst].u4Weight + handle->sLightCount[handle->uLightSecond].u4Weight)
+            weight = pAWB_GetBlendValue(handle, handle->sLightCount[handle->uLightFirst].u4Weight, handle->sLightCount[handle->uLightSecond].u4Weight, first_weight, second_weight);
     }
-    weight = first_weight;
     *rgain = (*rgain * (100 - weight) + default_rgain * weight) / 100;
     *bgain = (*bgain * (100 - weight) + default_bgain * weight) / 100;
     handle->sLightGain[2].u4Rgain = *rgain;
@@ -1265,16 +1272,24 @@ void pAWB_GetPreferenceGain(cam_awb_handle_t *handle, MS_U32 *rgain, MS_U32 *bga
     MS_U16 weight;
 
     pAWB_GetWeight(handle, handle->AwbParam.Awb.u2PreferRRatio[handle->uLightFirst], handle->u4LvValue, &first_weight);
-    if (handle->uLightSecond < 10)
-        pAWB_GetWeight(handle, handle->AwbParam.Awb.u2PreferRRatio[handle->uLightSecond], handle->u4LvValue, &second_weight);
     weight = first_weight;
+    if (handle->uLightSecond < 10)
+    {
+        pAWB_GetWeight(handle, handle->AwbParam.Awb.u2PreferRRatio[handle->uLightSecond], handle->u4LvValue, &second_weight);
+        if (handle->sLightCount[handle->uLightFirst].u4Weight + handle->sLightCount[handle->uLightSecond].u4Weight)
+            weight = pAWB_GetBlendValue(handle, handle->sLightCount[handle->uLightFirst].u4Weight, handle->sLightCount[handle->uLightSecond].u4Weight, first_weight, second_weight);
+    }
     if (weight != 100)
         *rgain = (weight * *rgain) / 100;
 
     pAWB_GetWeight(handle, handle->AwbParam.Awb.u2PreferBRatio[handle->uLightFirst], handle->u4LvValue, &first_weight);
-    if (handle->uLightSecond < 10)
-        pAWB_GetWeight(handle, handle->AwbParam.Awb.u2PreferBRatio[handle->uLightSecond], handle->u4LvValue, &second_weight);
     weight = first_weight;
+    if (handle->uLightSecond < 10)
+    {
+        pAWB_GetWeight(handle, handle->AwbParam.Awb.u2PreferBRatio[handle->uLightSecond], handle->u4LvValue, &second_weight);
+        if (handle->sLightCount[handle->uLightFirst].u4Weight + handle->sLightCount[handle->uLightSecond].u4Weight)
+            weight = pAWB_GetBlendValue(handle, handle->sLightCount[handle->uLightFirst].u4Weight, handle->sLightCount[handle->uLightSecond].u4Weight, first_weight, second_weight);
+    }
     if (weight != 100)
         *bgain = (weight * *bgain) / 100;
 
@@ -1718,7 +1733,7 @@ MS_CAM_BOOL pAWB_MultiLS_TargetRatioCalc(cam_awb_handle_t *handle, MS_U8 PeakFir
     MS_U16 MaxRgainDiff;
     MS_U16 MaxBgainDiff;
 
-    if ((MS_U16)(PeakFirstCount / PeakSecondCount) > handle->sMultiLS.sParam.uSensitive)
+    if ((PeakSecondCount == 0) || ((MS_U16)(PeakFirstCount / PeakSecondCount) > handle->sMultiLS.sParam.uSensitive))
     {
         handle->sMultiLS.sInfo.bMultiLSDetected = MS_FALSE;
         handle->sMultiLS.sInfo.Rratio_Target = 0;
@@ -1735,28 +1750,28 @@ MS_CAM_BOOL pAWB_MultiLS_TargetRatioCalc(cam_awb_handle_t *handle, MS_U8 PeakFir
     if (FirstDiff < 0 && SecondDiff < 0)
     {
         CaliDirection = -1;
-        TargetRatioR = CaliDirection * 100 * abs(handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uFisrtLSInd / 2].u2Rgain - handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uSecondLSInd / 2].u2Rgain) / MaxRgainDiff;
-        TargetRatioB = CaliDirection * 100 * abs(handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uFisrtLSInd / 2].u2Bgain - handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uSecondLSInd / 2].u2Bgain) / MaxBgainDiff;
+        TargetRatioR = CaliDirection * 100 * abs(handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uFisrtLSInd / 2].u2Rgain - handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uSecondLSInd / 2].u2Rgain) / CAM_OS_MAX(MaxRgainDiff, 1);
+        TargetRatioB = CaliDirection * 100 * abs(handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uFisrtLSInd / 2].u2Bgain - handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uSecondLSInd / 2].u2Bgain) / CAM_OS_MAX(MaxBgainDiff, 1);
     }
     else if (FirstDiff > 0 && SecondDiff > 0)
     {
         CaliDirection = 1;
-        TargetRatioR = CaliDirection * 100 * abs(handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uFisrtLSInd / 2].u2Rgain - handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uSecondLSInd / 2].u2Rgain) / MaxRgainDiff;
-        TargetRatioB = CaliDirection * 100 * abs(handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uFisrtLSInd / 2].u2Bgain - handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uSecondLSInd / 2].u2Bgain) / MaxBgainDiff;
+        TargetRatioR = CaliDirection * 100 * abs(handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uFisrtLSInd / 2].u2Rgain - handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uSecondLSInd / 2].u2Rgain) / CAM_OS_MAX(MaxRgainDiff, 1);
+        TargetRatioB = CaliDirection * 100 * abs(handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uFisrtLSInd / 2].u2Bgain - handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uSecondLSInd / 2].u2Bgain) / CAM_OS_MAX(MaxBgainDiff, 1);
     }
     else if ((MS_U8)abs(FirstDiff) < (MS_U8)abs(SecondDiff))
     {
         if (handle->sMultiLS.sInfo.uFisrtLSInd < handle->sMultiLS.sInfo.uSecondLSInd)
         {
             CaliDirection = -1;
-            TargetRatioR = CaliDirection * 100 * abs(handle->AwbParam.stAwbCtCurve[handle->sMultiLS.uRefWPInd].u2Rgain - handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uSecondLSInd / 2].u2Rgain) / MaxRgainDiff;
-            TargetRatioB = CaliDirection * 100 * abs(handle->AwbParam.stAwbCtCurve[handle->sMultiLS.uRefWPInd].u2Bgain - handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uSecondLSInd / 2].u2Bgain) / MaxBgainDiff;
+            TargetRatioR = CaliDirection * 100 * abs(handle->AwbParam.stAwbCtCurve[handle->sMultiLS.uRefWPInd].u2Rgain - handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uSecondLSInd / 2].u2Rgain) / CAM_OS_MAX(MaxRgainDiff, 1);
+            TargetRatioB = CaliDirection * 100 * abs(handle->AwbParam.stAwbCtCurve[handle->sMultiLS.uRefWPInd].u2Bgain - handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uSecondLSInd / 2].u2Bgain) / CAM_OS_MAX(MaxBgainDiff, 1);
         }
         else if (handle->sMultiLS.sInfo.uFisrtLSInd > handle->sMultiLS.sInfo.uSecondLSInd)
         {
             CaliDirection = 1;
-            TargetRatioR = CaliDirection * 100 * abs(handle->AwbParam.stAwbCtCurve[handle->sMultiLS.uRefWPInd].u2Rgain - handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uSecondLSInd / 2].u2Rgain) / MaxRgainDiff;
-            TargetRatioB = CaliDirection * 100 * abs(handle->AwbParam.stAwbCtCurve[handle->sMultiLS.uRefWPInd].u2Bgain - handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uSecondLSInd / 2].u2Bgain) / MaxBgainDiff;
+            TargetRatioR = CaliDirection * 100 * abs(handle->AwbParam.stAwbCtCurve[handle->sMultiLS.uRefWPInd].u2Rgain - handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uSecondLSInd / 2].u2Rgain) / CAM_OS_MAX(MaxRgainDiff, 1);
+            TargetRatioB = CaliDirection * 100 * abs(handle->AwbParam.stAwbCtCurve[handle->sMultiLS.uRefWPInd].u2Bgain - handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uSecondLSInd / 2].u2Bgain) / CAM_OS_MAX(MaxBgainDiff, 1);
         }
         else
         {
@@ -1769,14 +1784,14 @@ MS_CAM_BOOL pAWB_MultiLS_TargetRatioCalc(cam_awb_handle_t *handle, MS_U8 PeakFir
         if (handle->sMultiLS.sInfo.uFisrtLSInd > handle->sMultiLS.sInfo.uSecondLSInd)
         {
             CaliDirection = -1;
-            TargetRatioR = CaliDirection * 100 * abs(handle->AwbParam.stAwbCtCurve[handle->sMultiLS.uRefWPInd].u2Rgain - handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uFisrtLSInd / 2].u2Rgain) / MaxRgainDiff;
-            TargetRatioB = CaliDirection * 100 * abs(handle->AwbParam.stAwbCtCurve[handle->sMultiLS.uRefWPInd].u2Bgain - handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uFisrtLSInd / 2].u2Bgain) / MaxBgainDiff;
+            TargetRatioR = CaliDirection * 100 * abs(handle->AwbParam.stAwbCtCurve[handle->sMultiLS.uRefWPInd].u2Rgain - handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uFisrtLSInd / 2].u2Rgain) / CAM_OS_MAX(MaxRgainDiff, 1);
+            TargetRatioB = CaliDirection * 100 * abs(handle->AwbParam.stAwbCtCurve[handle->sMultiLS.uRefWPInd].u2Bgain - handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uFisrtLSInd / 2].u2Bgain) / CAM_OS_MAX(MaxBgainDiff, 1);
         }
         else if (handle->sMultiLS.sInfo.uFisrtLSInd < handle->sMultiLS.sInfo.uSecondLSInd)
         {
             CaliDirection = 1;
-            TargetRatioR = CaliDirection * 100 * abs(handle->AwbParam.stAwbCtCurve[handle->sMultiLS.uRefWPInd].u2Rgain - handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uFisrtLSInd / 2].u2Rgain) / MaxRgainDiff;
-            TargetRatioB = CaliDirection * 100 * abs(handle->AwbParam.stAwbCtCurve[handle->sMultiLS.uRefWPInd].u2Bgain - handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uFisrtLSInd / 2].u2Bgain) / MaxBgainDiff;
+            TargetRatioR = CaliDirection * 100 * abs(handle->AwbParam.stAwbCtCurve[handle->sMultiLS.uRefWPInd].u2Rgain - handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uFisrtLSInd / 2].u2Rgain) / CAM_OS_MAX(MaxRgainDiff, 1);
+            TargetRatioB = CaliDirection * 100 * abs(handle->AwbParam.stAwbCtCurve[handle->sMultiLS.uRefWPInd].u2Bgain - handle->AwbParam.stAwbCtCurve[handle->sMultiLS.sInfo.uFisrtLSInd / 2].u2Bgain) / CAM_OS_MAX(MaxBgainDiff, 1);
         }
         else
         {
@@ -1789,6 +1804,11 @@ MS_CAM_BOOL pAWB_MultiLS_TargetRatioCalc(cam_awb_handle_t *handle, MS_U8 PeakFir
         TargetRatioR = 0;
         TargetRatioB = 0;
     }
+
+    if (MaxRgainDiff == 0)
+        TargetRatioR = 0;
+    if (MaxBgainDiff == 0)
+        TargetRatioB = 0;
 
     handle->sMultiLS.sInfo.Rratio_Target = (handle->sMultiLS.sParam.uCaliStrength * TargetRatioR) / 100;
     handle->sMultiLS.sInfo.Bratio_Target = (handle->sMultiLS.sParam.uCaliStrength * TargetRatioB) / 100;
@@ -2501,7 +2521,7 @@ static inline MS_S32 pAWB_GetCTStatistics(cam_awb_handle_t *handle, MS_U16 *u2Wi
         *u2Height = 90 / handle->AwbParam.u2SubSampleY;
         for (y = 0; y < *u2Height; y++)
         {
-            index = y * 128;
+            index = y * handle->AwbParam.u2SubSampleY * 128;
             for (x = 0; x < *u2Width; x++)
             {
                 if (handle->AwbInputParameter->pAwbStatis->Avgs[index].uAvgR < handle->AwbParam.u2LumMax
@@ -2946,6 +2966,8 @@ AwbHandle AwbInit(ISP_DBGBUF_HANDLE CfgHandle, AwbInput_t *pInput, AwbOutput_t *
     cam_awb_handle_t *awb_handle;
 
     awb_handle = (cam_awb_handle_t *)CamOsMemCalloc(1, sizeof(cam_awb_handle_t));
+    if (awb_handle == NULL)
+        return NULL;
     awb_handle->AwbInputParameter = pInput;
     awb_handle->AwbOutputParameter = pOutput;
     awb_handle->isp_dbg_buf_handle = CfgHandle;

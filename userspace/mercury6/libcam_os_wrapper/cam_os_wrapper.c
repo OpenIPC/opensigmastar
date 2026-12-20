@@ -132,6 +132,7 @@ static u8 nThreadStopBitmapInited=0;
 #include <stdio.h>
 #include <stdbool.h>
 #include <pthread.h>
+#include <limits.h>
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <semaphore.h>
@@ -1143,21 +1144,29 @@ CamOsRet_e CamOsThreadCreate(CamOsThread *ptThread,
 
                 if(0 != ptAttrb->nStackSize)
                 {
-                    if(0 != pthread_attr_setstacksize(&tAttr, (size_t) ptAttrb->nStackSize))
+                    if(0 != pthread_attr_setstacksize(&tAttr, ptAttrb->nStackSize < PTHREAD_STACK_MIN ? PTHREAD_STACK_MIN : (size_t) ptAttrb->nStackSize))
                     {
                         eRet = CAM_OS_FAIL;
                         CAM_OS_WARN("set stack size fail");
                         break;
                     }
                 }
-                pthread_create(&ptTaskHandle->tThreadHandle, &tAttr, (void *)_CamOSThreadEntry, ptTaskHandle);
+                if (0 != pthread_create(&ptTaskHandle->tThreadHandle, &tAttr, (void *)_CamOSThreadEntry, ptTaskHandle))
+                    eRet = CAM_OS_FAIL;
             }
             while(0);
             pthread_attr_destroy(&tAttr);
         }
         else
         {
-            pthread_create(&ptTaskHandle->tThreadHandle, NULL, (void *)_CamOSThreadEntry, ptTaskHandle);
+            if (0 != pthread_create(&ptTaskHandle->tThreadHandle, NULL, (void *)_CamOSThreadEntry, ptTaskHandle))
+                eRet = CAM_OS_FAIL;
+        }
+
+        if (eRet != CAM_OS_OK)
+        {
+            CamOsTsemDeinit(&ptTaskHandle->tEntryIn);
+            break;
         }
 
         if (ptAttrb && ptAttrb->szName)
@@ -1889,7 +1898,7 @@ CamOsRet_e CamOsMutexTryLock(CamOsMutex_t *ptMutex)
 
         if(0 != (nErr = pthread_mutex_trylock(&ptHandle->tMutex)))
         {
-            if(nErr == EAGAIN)
+            if(nErr == EBUSY)
             {
                 eRet = CAM_OS_RESOURCE_BUSY;
             }
@@ -3699,7 +3708,14 @@ CamOsRet_e CamOsWorkQueueCreate(CamOsWorkQueue *ptWorkQueue, const char *szName,
     tAttr.nStackSize = 2048;
     tAttr.szName = (char *)szName;
 
-    CamOsThreadCreate(&(ptWorkQueuePriv->tThread), &tAttr,_CamOsWorkQueueProcThread, ptWorkQueuePriv);
+    if (CamOsThreadCreate(&(ptWorkQueuePriv->tThread), &tAttr,_CamOsWorkQueueProcThread, ptWorkQueuePriv) != CAM_OS_OK)
+    {
+        CamOsTcondDeinit(&ptWorkQueuePriv->tTcond);
+        CamOsMemRelease(ptWorkQueuePriv->tWorks);
+        CamOsMemRelease(ptWorkQueuePriv);
+        *ptWorkQueue = NULL;
+        return CAM_OS_FAIL;
+    }
 
     CamOsAtomicSet(&ptWorkQueuePriv->tReady, 1);
 

@@ -490,7 +490,7 @@ MI_BOOL MI_SYS_IMPL_RcAcceptBufAlloc(struct MI_SYS_InputPort_s *pstInputPort)
             return FALSE;
         }
 
-        if (u32TimeDiffMs != u32TimeTargetMs)
+        if (u32TimeDiffMs > u32TimeTargetMs)
         {
             pstRtFRC->u32SurplusTimeDiffMs = (u32TimeDiffMs - u32TimeTargetMs) % u32TimeTargetMs;
         }

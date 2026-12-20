@@ -651,7 +651,7 @@ static int _IsrFunc(void *pJpeIosHandle, void *mask)
     {
         pIrqInfo->eJpeDevStatus = CODEC_STATE_DONE;
         VEN_ERR("isr out for cmdq\n");
-        goto ISR_RETURN;
+        return 0;
     }
 
     uDevEncNum = JPE_REG_R(pJpeIos->uBaseAddr, 0x7f);
@@ -845,7 +845,7 @@ static int _AddOutBuff(void *pJpeIosHandle, u32 phyBuffAddr, u32 phyBuffSize)
     JpeIosCB_t *pJpeIosCB = (JpeIosCB_t *)pJpeIosHandle;
     JpeIos_t *pJpeIos = (JpeIos_t *)pJpeIosCB;
     JpeOutBufCfg_t tOutBufCfg;
-    JpeEncQ_t *pEncQ = NULL;
+    JpeEncQ_t *pEncQ = NULL, *pFoundEncQ = NULL;
     JpeTable_t *pJpeTable;
     u32 uBaseAddr;
     u16 uDevEncNum;
@@ -853,7 +853,7 @@ static int _AddOutBuff(void *pJpeIosHandle, u32 phyBuffAddr, u32 phyBuffSize)
 
     if (!pJpeIos || !pJpeIos->uBaseAddr)
     {
-        VEN_ERR("JpeIos 0x%x uBaseAddr 0x%x, error address", (u32)pJpeIos, pJpeIos->uBaseAddr);
+        VEN_ERR("JpeIos 0x%x uBaseAddr 0x%x, error address", (u32)pJpeIos, pJpeIos ? pJpeIos->uBaseAddr : 0);
         return -1;
     }
 
@@ -875,13 +875,16 @@ static int _AddOutBuff(void *pJpeIosHandle, u32 phyBuffAddr, u32 phyBuffSize)
     JPE_QUEUE_LIST_FOR_EACH_ENTRY(pEncQ, &pJpeIos->tEncodingQueue, node)
     {
         if (pEncQ->uCurEncodeNum == uDevEncNum)
+        {
+            pFoundEncQ = pEncQ;
             break;
+        }
     }
 
-    if (pEncQ)
+    if (pFoundEncQ)
     {
-        pEncQ->tOutBufCfg.tCurOutBuf.uMiuAddr = phyBuffAddr;
-        pEncQ->tOutBufCfg.tCurOutBuf.uBufSize = phyBuffSize;
+        pFoundEncQ->tOutBufCfg.tCurOutBuf.uMiuAddr = phyBuffAddr;
+        pFoundEncQ->tOutBufCfg.tCurOutBuf.uBufSize = phyBuffSize;
     }
 
     CamOsSpinUnlockIrqRestore(&pJpeIos->tQueueSpinLock);

@@ -1547,7 +1547,8 @@ s32 DrvSensorAeNotify(u32 nChn, SensorNotifyType_e eStage)
     else
         pSensor = gDrvSensorCtx[nSNRPadID].pSensorHandle[0];
 
-    pSensor->snr_pad_group = nSNRPadID;
+    if (pSensor)
+        pSensor->snr_pad_group = nSNRPadID;
 
     if (pSensor && pSensor->pCus_sensor_AEStatusNotify)
     {

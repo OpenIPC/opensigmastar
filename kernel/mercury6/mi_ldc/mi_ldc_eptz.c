@@ -1267,6 +1267,8 @@ MI_S32 MI_LDC_EPTZ_GetBin(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_IMPL_ChnAttr
     MI_LDC_IMPL_TraceTime(&pstChnInfo->stDebug.stBinGenTotalTime, FALSE);
     s32ViewNum = _MI_LDC_EPTZ_GetViewNum(pstInerChnAttr, pstViewCfg, pstParam);
     pstTmpCfgs = CamOsMemCalloc(s32ViewNum, sizeof(MI_LDC_IMPL_MmaBuf_t));
+    if (!pstTmpCfgs)
+        return MI_ERR_LDC_NOMEM;
     for (s32Index = 0; s32Index < s32ViewNum; s32Index++)
     {
         s32Ret = _MI_LDC_EPTZ_GenViewBin(pstChnInfo, pstInerChnAttr, pstViewCfg, pstParam, s32Index,

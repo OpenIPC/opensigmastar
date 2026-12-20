@@ -154,6 +154,8 @@ bool mi_sys_SetAccessFromVpaOnly(int miu_block_id, unsigned long start, unsigned
     MIU_ProtectRanges *pranges;
 
     cpu_bus_addr_to_MiuOffset(start, &miu_index, &offset);
+    if (miu_index >= 3)
+        return FALSE;
     pranges = &glob_miu_kranges[miu_index];
 
     if (MDrv_MIU_SetAccessFromVpaOnly(miu_block_id, start, end, flag) == TRUE)
@@ -213,6 +215,11 @@ int mi_sys_SetMiuProtect(unsigned char miu_number, unsigned char miu_block_id, c
         {
             if (range->miuBlockIndex == miu_block_id)
                 break;
+        }
+        if (&range->list_node == &pranges->list_head)
+        {
+            CamOsMutexUnlock(&pranges->lock);
+            return -2;
         }
 
         bProtect_ret = MDrv_MIU_Protect(miu_block_id, au8ClearProId, range->start_cpu_bus_pa,
@@ -343,6 +350,8 @@ int mi_sys_setMiuProtectMMa(MI_U8 *pu8MmaHeapName, MI_U32 *au32ClientId, MI_U32 
         int index;
 
         cpu_bus_addr_to_MiuOffset(heapBaseCpuBusAddr, &miuIndex, &offset);
+        if (miuIndex >= 3)
+            return MI_ERR_SYS_FAILED;
         memset(au8ProtectId, 0, sizeof(au8ProtectId));
         memset(au8ProtectIdCopy, 0, sizeof(au8ProtectIdCopy));
 
@@ -441,6 +450,8 @@ int deleteKRange(unsigned long long start_cpu_bus_pa, unsigned long length)
         return 0;
 
     cpu_bus_addr_to_MiuOffset(start_cpu_bus_pa, &miuIndex, &offset);
+    if (miuIndex >= 3)
+        return MI_ERR_SYS_FAILED;
     pranges = &glob_miu_kranges[miuIndex];
     CamOsMutexLock(&pranges->lock);
 
@@ -558,6 +569,8 @@ int addKRange(unsigned long long start_cpu_bus_pa, unsigned long length)
         return 0;
 
     cpu_bus_addr_to_MiuOffset(start_cpu_bus_pa, &miuIndex, &offset);
+    if (miuIndex >= 3)
+        return MI_ERR_SYS_FAILED;
     pranges = &glob_miu_kranges[miuIndex];
     CamOsMutexLock(&pranges->lock);
 
@@ -608,13 +621,13 @@ int addKRange(unsigned long long start_cpu_bus_pa, unsigned long length)
     }
     else if (rNext && start_cpu_bus_pa + length == rNext->start_cpu_bus_pa)
     {
-        protect_ret = _miu_kernel_protect(rPrev->miuBlockIndex, g_kernelProtectClientId, rPrev->start_cpu_bus_pa,
-                                          rPrev->start_cpu_bus_pa + rPrev->length, 0);
+        protect_ret = _miu_kernel_protect(rNext->miuBlockIndex, g_kernelProtectClientId, rNext->start_cpu_bus_pa,
+                                          rNext->start_cpu_bus_pa + rNext->length, 0);
         MI_SYS_BUG_ON(747, !protect_ret);
         rNext->start_cpu_bus_pa = start_cpu_bus_pa;
         rNext->length += length;
-        protect_ret = _miu_kernel_protect(rPrev->miuBlockIndex, g_kernelProtectClientId, rPrev->start_cpu_bus_pa,
-                                          rPrev->start_cpu_bus_pa + rPrev->length, 1);
+        protect_ret = _miu_kernel_protect(rNext->miuBlockIndex, g_kernelProtectClientId, rNext->start_cpu_bus_pa,
+                                          rNext->start_cpu_bus_pa + rNext->length, 1);
         MI_SYS_BUG_ON(753, !protect_ret);
     }
     else

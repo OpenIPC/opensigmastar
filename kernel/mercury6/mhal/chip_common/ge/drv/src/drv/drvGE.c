@@ -448,7 +448,7 @@ static MS_BOOL GE_TrapezoidOverlap(GE_Rect *pGeRect, GE_Trapezoid *pGeTrapezoid)
         u16CheckMinorX0 = (MS_S16)((pGeTrapezoid->u16Y0 <= pGeTrapezoid->u16Y1) ? pGeTrapezoid->u16X0 : pGeTrapezoid->u16X1)
                         + (MS_S16)((u16MinorX == ((pGeTrapezoid->u16Y0 <= pGeTrapezoid->u16Y1) ? pGeTrapezoid->u16X0 : pGeTrapezoid->u16X1)) ?
                                    (pGeRect->y - u16MinorY) : (u16MinorY - pGeRect->y))
-                        * (MS_S16)(u16DeltaX / u16DeltaY);
+                        * (MS_S16)(u16DeltaY ? u16DeltaX / u16DeltaY : 0);
     }
 
     if (((pGeRect->y + pGeRect->height - 1) >= u16MinorY) && ((pGeRect->y + pGeRect->height - 1) == u16MajorY))
@@ -456,7 +456,7 @@ static MS_BOOL GE_TrapezoidOverlap(GE_Rect *pGeRect, GE_Trapezoid *pGeTrapezoid)
         u16CheckMinorX1 = (MS_S16)((pGeTrapezoid->u16Y0 <= pGeTrapezoid->u16Y1) ? pGeTrapezoid->u16X0 : pGeTrapezoid->u16X1)
                         + (MS_S16)((u16MinorX == ((pGeTrapezoid->u16Y0 <= pGeTrapezoid->u16Y1) ? pGeTrapezoid->u16X0 : pGeTrapezoid->u16X1)) ?
                                    ((pGeRect->y + pGeRect->height - 1) - u16MinorY) : (u16MinorY - (pGeRect->y + pGeRect->height - 1)))
-                        * (MS_S16)(u16DeltaX / u16DeltaY);
+                        * (MS_S16)(u16DeltaY ? u16DeltaX / u16DeltaY : 0);
     }
 
     u16MinorX = ((pGeTrapezoid->u16X0 + pGeTrapezoid->u16DeltaTop) <= (pGeTrapezoid->u16X1 + pGeTrapezoid->u16DeltaBottom)) ?
@@ -470,7 +470,7 @@ static MS_BOOL GE_TrapezoidOverlap(GE_Rect *pGeRect, GE_Trapezoid *pGeTrapezoid)
         u16CheckMajorX0 = (MS_S16)((pGeTrapezoid->u16Y0 <= pGeTrapezoid->u16Y1) ? (MS_U16)(pGeTrapezoid->u16X0 + pGeTrapezoid->u16DeltaTop) : (MS_U16)(pGeTrapezoid->u16X1 + pGeTrapezoid->u16DeltaBottom))
                         + (MS_S16)((u16MinorX == ((pGeTrapezoid->u16Y0 <= pGeTrapezoid->u16Y1) ? (MS_U16)(pGeTrapezoid->u16X0 + pGeTrapezoid->u16DeltaTop) : (MS_U16)(pGeTrapezoid->u16X1 + pGeTrapezoid->u16DeltaBottom))) ?
                                    (pGeRect->y - u16MinorY) : (u16MinorY - pGeRect->y))
-                        * (MS_S16)(u16DeltaX / u16DeltaY);
+                        * (MS_S16)(u16DeltaY ? u16DeltaX / u16DeltaY : 0);
     }
 
     if (((pGeRect->y + pGeRect->height - 1) >= u16MinorY) && ((pGeRect->y + pGeRect->height - 1) == u16MajorY))
@@ -478,7 +478,7 @@ static MS_BOOL GE_TrapezoidOverlap(GE_Rect *pGeRect, GE_Trapezoid *pGeTrapezoid)
         u16CheckMajorX1 = (MS_S16)((pGeTrapezoid->u16Y0 <= pGeTrapezoid->u16Y1) ? (MS_U16)(pGeTrapezoid->u16X0 + pGeTrapezoid->u16DeltaTop) : (MS_U16)(pGeTrapezoid->u16X1 + pGeTrapezoid->u16DeltaBottom))
                         + (MS_S16)((u16MinorX == ((pGeTrapezoid->u16Y0 <= pGeTrapezoid->u16Y1) ? (MS_U16)(pGeTrapezoid->u16X0 + pGeTrapezoid->u16DeltaTop) : (MS_U16)(pGeTrapezoid->u16X1 + pGeTrapezoid->u16DeltaBottom))) ?
                                    (u16MajorY - u16MinorY) : (u16MinorY - (pGeRect->y + pGeRect->height - 1)))
-                        * (MS_S16)(u16DeltaX / u16DeltaY);
+                        * (MS_S16)(u16DeltaY ? u16DeltaX / u16DeltaY : 0);
     }
 
     if (u16CheckMinorX0 || u16CheckMajorX0)
@@ -1128,8 +1128,8 @@ GE_Result MDrv_GE_SetDstColorKey(GE_Context *pGECtx, MS_BOOL enable, GE_CKOp eCK
     if (enable)
     {
         GE_WriteReg(&pGECtxLocal->halLocalCtx, REG_GE_DCK_LTH_L, ck_low & 0xFFFF);
-        GE_WriteReg(&pGECtxLocal->halLocalCtx, REG_GE_DCK_LTH_H, ck_high >> 16);
-        GE_WriteReg(&pGECtxLocal->halLocalCtx, REG_GE_DCK_HTH_L, ck_low & 0xFFFF);
+        GE_WriteReg(&pGECtxLocal->halLocalCtx, REG_GE_DCK_LTH_H, ck_low >> 16);
+        GE_WriteReg(&pGECtxLocal->halLocalCtx, REG_GE_DCK_HTH_L, ck_high & 0xFFFF);
         GE_WriteReg(&pGECtxLocal->halLocalCtx, REG_GE_DCK_HTH_H, ck_high >> 16);
 
         u16tmp = GE_ReadReg(&pGECtxLocal->halLocalCtx, REG_GE_EN);

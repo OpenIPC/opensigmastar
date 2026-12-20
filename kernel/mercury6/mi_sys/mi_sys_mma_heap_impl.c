@@ -737,6 +737,7 @@ MI_SYS_BufferAllocation_t *mi_sys_mma_allocator_alloc(mi_sys_Allocator_t *pstAll
                 MI_U32 u32BegTick, u32CurTick;
 
 retry_merge:
+                u64Private = 0;
                 ret = mi_sys_merge_sram_chunk(&pst_mma_allocator->chunk_mgr, &u64Private, &old_offset_in_heap,
                                               &new_offset_in_heap);
                 if (u64Private)
@@ -804,6 +805,10 @@ retry_merge:
                     }
 
                     MI_SYS_BUG_ON(873, 1);
+                }
+                else
+                {
+                    goto failed;
                 }
             }
             else
@@ -1259,6 +1264,8 @@ static inline void *mi_sys_mma_allocator_vmap_kern(mi_sys_mma_allocator_t *pst_m
     MI_SYS_BUG_ON(1354, !pst_mma_allocation);
     if (pst_mma_allocation->kern_vmap_ptr[0])
     {
+        if (pst_mma_allocation->bufCnt <= 1)
+            return (void *)pst_mma_allocation->kern_vmap_ptr[0];
         return (void *)pst_mma_allocation->kern_vmap_ptr;
     }
 

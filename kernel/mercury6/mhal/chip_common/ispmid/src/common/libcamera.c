@@ -1155,7 +1155,7 @@ int Camera3DNR_AllocateBuffer(IspMidChData_t *pChData, IspDNRAttr_t *ptDnrAttr, 
             pChData->t3dnr_motion_buf[u32DnrEngineIndex].nBufSize = nReqSize * 2;
 
             if (pChData->bChEnabled)
-                memset((void *)nVirtAddr, 0, nReqSize);
+                memset((void *)nVirtAddr, 0, nReqSize * 2);
 
             if (!ptDnrAttr->bRingMode)
             {
@@ -3423,6 +3423,7 @@ void FrameDoneProcFrameMode(IspMidChData_t *pChData, u32 nParam)
 
                 if (!(g_nIspSkipFuncFlag & 0x2))
                 {
+                    u32Do3aEnable = 0;
                     if (pFrameChData->nCurSensorFID != pFrameChData->nLast3ASensorFID)
                     {
                         u32Do3aEnable = 1;
@@ -5420,7 +5421,7 @@ int CameraIspAlgo_LoadIQFile(u32 nCh, void **hnd)
         }
     }
 
-    ISPMID_ERR("%s, error!nRetFileSize = %d, checksum = 0x%x, *pIqBuf = 0x%x\n", __FUNCTION__, nRetFileSize, nChecksum, *(int *)pIqBuf);
+    ISPMID_ERR("%s, error!nRetFileSize = %d, checksum = 0x%x, *pIqBuf = 0x%x\n", __FUNCTION__, nRetFileSize, nChecksum, pIqBuf ? *(int *)pIqBuf : 0);
     if (pIqBuf)
         CamOsMemRelease(pIqBuf);
 
@@ -6145,15 +6146,18 @@ int CameraGetAeCurStatus(int nCh, CusAEInfo_t *pStatus)
 
 int CameraSetAeParam(int nCh, CusAEResult_t *pInput)
 {
-    IspMidChData_t *pChData = g_tIspMidHandler.pChData[nCh];
-    AeOutput_t *pAe = &pChData->tAe.tAeOutput;
-    unsigned int nVifCh = CameraIsp_GetVifChBySensorId(pChData->nSensorID);
+    IspMidChData_t *pChData = ((u32)nCh < 32) ? g_tIspMidHandler.pChData[nCh] : NULL;
+    AeOutput_t *pAe;
+    unsigned int nVifCh;
 
     if ((nCh >= 32) || !pChData || !pInput)
     {
         ISPMID_ERR("%s, ch:%u data:NULL\n", __FUNCTION__, nCh);
         return -1;
     }
+
+    pAe = &pChData->tAe.tAeOutput;
+    nVifCh = CameraIsp_GetVifChBySensorId(pChData->nSensorID);
 
     if ((pChData->nCtrlFlag & 0x10) && (pChData->nFlagCus3A & 0x2))
     {
@@ -6472,8 +6476,8 @@ int CameraGetHistoWins(int nCh, MS_CAM_AE_HIST_WIN *pHistoWin)
 
 int CameraGetAfCurStatus(int nCh, CusAFInfo_t *pStatus)
 {
-    IspMidChData_t *pChData = g_tIspMidHandler.pChData[nCh];
-    unsigned int nVifCh = CameraIsp_GetVifChBySensorId(pChData->nSensorID);
+    IspMidChData_t *pChData = ((u32)nCh < 32) ? g_tIspMidHandler.pChData[nCh] : NULL;
+    unsigned int nVifCh;
     u32 nCurPos = 0, nMaxPos = 0, nMinPos = 0;
 
     if ((nCh >= 32) || !pChData || !pStatus)
@@ -6481,6 +6485,8 @@ int CameraGetAfCurStatus(int nCh, CusAFInfo_t *pStatus)
         ISPMID_ERR("%s, ch:%u data:NULL\n", __FUNCTION__, nCh);
         return -1;
     }
+
+    nVifCh = CameraIsp_GetVifChBySensorId(pChData->nSensorID);
 
     if (DrvVcmGetCurPos(nVifCh, &nCurPos) < 0)
         return -1;
@@ -6497,14 +6503,16 @@ int CameraGetAfCurStatus(int nCh, CusAFInfo_t *pStatus)
 
 int CameraSetAfParam(int nCh, CusAfResult_t *pInput)
 {
-    IspMidChData_t *pChData = g_tIspMidHandler.pChData[nCh];
-    unsigned int nVifCh = CameraIsp_GetVifChBySensorId(pChData->nSensorID);
+    IspMidChData_t *pChData = ((u32)nCh < 32) ? g_tIspMidHandler.pChData[nCh] : NULL;
+    unsigned int nVifCh;
 
     if ((nCh >= 32) || !pChData || !pInput)
     {
         ISPMID_ERR("%s, ch:%u data:NULL\n", __FUNCTION__, nCh);
         return -1;
     }
+
+    nVifCh = CameraIsp_GetVifChBySensorId(pChData->nSensorID);
 
     if ((pChData->nFlagCus3A & 0x10) && pInput->Change)
     {
@@ -6516,7 +6524,7 @@ int CameraSetAfParam(int nCh, CusAfResult_t *pInput)
 
 int CameraIsp_EnableChannel3A(unsigned int nSerialCh, u32 nFlagCus3A)
 {
-    IspMidChData_t *pChData = g_tIspMidHandler.pChData[nSerialCh];
+    IspMidChData_t *pChData = (nSerialCh < 32) ? g_tIspMidHandler.pChData[nSerialCh] : NULL;
 
     if (nSerialCh >= 32)
     {
@@ -6585,7 +6593,7 @@ int CameraIsp_EnableCus3A(unsigned int nSerialCh, Cus3AEnable_t *pEn)
 
 inline int CameraIsp_GetStatusCus3A(unsigned int nSerialCh, Cus3AEnable_t *pEn)
 {
-    IspMidChData_t *pChData = g_tIspMidHandler.pChData[nSerialCh];
+    IspMidChData_t *pChData = (nSerialCh < 32) ? g_tIspMidHandler.pChData[nSerialCh] : NULL;
 
     if ((nSerialCh >= 32) || !pChData)
     {
@@ -6613,7 +6621,7 @@ inline int CameraIsp_GetStatusCus3A(unsigned int nSerialCh, Cus3AEnable_t *pEn)
 
 int CameraIsp_SensorI2cRead(unsigned int nCh, CusSensorI2cParam *ptI2cParam)
 {
-    IspMidChData_t *pChData = g_tIspMidHandler.pChData[nCh];
+    IspMidChData_t *pChData = (nCh < 32) ? g_tIspMidHandler.pChData[nCh] : NULL;
     SensorI2cParam tParam;
 
     if ((nCh >= 32) || !pChData || !IspMid_IsSensorBindExist(pChData->nSensorID))
@@ -6631,7 +6639,7 @@ int CameraIsp_SensorI2cRead(unsigned int nCh, CusSensorI2cParam *ptI2cParam)
 
 int CameraIsp_SensorI2cWrite(unsigned int nCh, CusSensorI2cParam *ptI2cParam)
 {
-    IspMidChData_t *pChData = g_tIspMidHandler.pChData[nCh];
+    IspMidChData_t *pChData = (nCh < 32) ? g_tIspMidHandler.pChData[nCh] : NULL;
     SensorI2cParam tParam;
 
     if ((nCh >= 32) || !pChData || !IspMid_IsSensorBindExist(pChData->nSensorID))
@@ -6957,7 +6965,7 @@ MS_BOOL CameraIspCheckExtDmaRequestFromTool(u32 nCh, u32 *pAddr)
 
     CamOsMutexLock(&g_tIspMidHandler.tGlobalLock);
 
-    pChData = g_tIspMidHandler.pChData[nCh];
+    pChData = (nCh < 32) ? g_tIspMidHandler.pChData[nCh] : NULL;
     if (!pChData || !pChData->bChEnabled)
     {
         ISPMID_ERR("%s, line:%d error!\n", __FUNCTION__, 9778);
@@ -6981,7 +6989,7 @@ MS_BOOL CameraIspCheckExtDmaRequestFromTool(u32 nCh, u32 *pAddr)
 
 int CameraISP_ImageStoreEnable(u32 u32Channel, u32 u32Enable, u32 u32PhysicalAddr, u32 u32Width, u32 u32Height, u32 u32Node)
 {
-    IspMidChData_t *pChData = g_tIspMidHandler.pChData[u32Channel];
+    IspMidChData_t *pChData = (u32Channel < 32) ? g_tIspMidHandler.pChData[u32Channel] : NULL;
     ISP_DRV_HANDLE hIsp = DrvIsp_GetHandle();
     CameraRawStoreCfg_t tRawStoreCfg;
 
@@ -7309,7 +7317,7 @@ void CameraIsp_CaptureHdrRawWdmaDoneProc(void *pData, void *pParam)
 int CameraIsp_CaptureHdrPipeRawImage(u32 u32nChannel, u32 u32Enable, u32 u32PhysicalAddress, u32 u32Width, u32 u32Height, u32 u32PixelDepth)
 {
     ISP_DRV_HANDLE hIsp = DrvIsp_GetHandle();
-    IspMidChData_t *pChData = g_tIspMidHandler.pChData[u32nChannel];
+    IspMidChData_t *pChData = (u32nChannel < 32) ? g_tIspMidHandler.pChData[u32nChannel] : NULL;
 
     if (!pChData || !pChData->bChEnabled || !IspMid_IsEnableHdrPipe(pChData->eRunningMode) || (IspMid_IsFrameMode(pChData->eRunningMode) == 1))
     {
@@ -7376,7 +7384,7 @@ void CameraIsp_CaptureRawDmaDoneProc(void *pData, void *pParam)
 int CameraIsp_CaptureRawImage(u32 u32nChannel, u32 u32Pipe, u32 u32PhysicalAddress)
 {
     ISP_DRV_HANDLE hIsp = DrvIsp_GetHandle();
-    IspMidChData_t *pChData = g_tIspMidHandler.pChData[u32nChannel];
+    IspMidChData_t *pChData = (u32nChannel < 32) ? g_tIspMidHandler.pChData[u32nChannel] : NULL;
 
     if (!pChData || !pChData->bChEnabled || (IspMid_IsFrameMode(pChData->eRunningMode) == 1))
     {
@@ -8535,7 +8543,7 @@ int CameraIsp_CheckOpenAttrParamValid(CameraOpenAttr_t *pOpenAttr)
     int nRet = 0;
     u32 nLimitWidth = 0;
 
-    if (pOpenAttr->nSerialCh > 32)
+    if (pOpenAttr->nSerialCh >= 32)
     {
         nRet = -1;
     }

@@ -92,6 +92,12 @@ EXPORT_SYMBOL(MI_SYSCFG_GetPanelInfo);
 
 MI_S32 MI_SYSCFG_ConfigGet(char *buf, MI_U64 off, MI_S32 v)
 {
+    if (v < 0)
+        return -EINVAL;
+    if (off >= sizeof(g_stConfig))
+        return 0;
+    if (v > sizeof(g_stConfig) - off)
+        v = sizeof(g_stConfig) - off;
     memcpy(buf, (char *)&g_stConfig + off, v);
     return v;
 }
@@ -99,6 +105,9 @@ MI_S32 MI_SYSCFG_ConfigGet(char *buf, MI_U64 off, MI_S32 v)
 MI_S32 MI_SYSCFG_ConfigSet(const char *buf, MI_U64 off, MI_S32 v)
 {
     MI_U32 u32PnlIdx;
+
+    if (v < 0 || off > sizeof(g_stConfig) || v > sizeof(g_stConfig) - off)
+        return -EINVAL;
 
     for (u32PnlIdx = 0; u32PnlIdx < g_stConfig.stPanelCfg.PanelCnt; u32PnlIdx++)
     {
@@ -354,16 +363,14 @@ void MI_SYSCFG_SetupIniLoader(void)
 
     if (!strcmp(default_config_path, "ABABABABABABABABABAB"))
     {
-        strncpy(cmdpath, "/config", sizeof(cmdpath) - 1);
-        strncpy(param[0], "/config", sizeof(param[0]) - 1);
+        snprintf(cmdpath, sizeof(cmdpath), "%s/config_tool", "/config");
+        snprintf(param[0], sizeof(param[0]), "%s/load_config", "/config");
     }
     else
     {
-        strncpy(cmdpath, default_config_path, sizeof(cmdpath) - 1);
-        strncpy(param[0], default_config_path, sizeof(param[0]) - 1);
+        snprintf(cmdpath, sizeof(cmdpath), "%s/config_tool", default_config_path);
+        snprintf(param[0], sizeof(param[0]), "%s/load_config", default_config_path);
     }
-    strcat(cmdpath, "/config_tool");
-    strcat(param[0], "/load_config");
 
     if (!strcmp(config_ini_path, "ABABABABABABABABABAB"))
         strncpy(param[1], "/config/model/config.ini", sizeof(param[1]) - 1);

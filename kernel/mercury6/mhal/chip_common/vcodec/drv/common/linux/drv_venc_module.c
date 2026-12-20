@@ -271,6 +271,11 @@ int venc_dev_init(void *dev, int mhe)
     }
 
     venc_dev = venc_global_dev->venc_dev;
+    if (venc_dev == NULL)
+    {
+        VEN_ERR("venc_dev_init with NULL ptr\n");
+        return 0;
+    }
 
     if (venc_clock_init(E_VENC_CLK_TYPE_HW, venc_dev, g_venc_clock))
         VEN_WRN("venc device clock init failed\n");

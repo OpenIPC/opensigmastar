@@ -964,8 +964,8 @@ inline MS_S32 IQ_API20_SET_NR3D(iq_handle_t *handle, MS_U8 isoind)
             IQCFG_U16(handle->iq_api20.IQ_NR3D[i], IQ_NR3D_SW_K2) = u16MdGain;
             IQCFG_U8(handle->iq_api20.IQ_NR3D[i], IQ_NR3D_STR) = u8TfStr;
             IQCFG_U8(handle->iq_api20.IQ_NR3D[i], IQ_NR3D_STR_FIR) = u8TfStrEx;
-            memcpy(handle->ne0.cal_motion_th[i], u8MdThdByY, sizeof(u8MdThdByY));
-            memcpy(handle->ne0.cal_motion_gain[i], u8MdGainByY, sizeof(u8MdGainByY));
+            memcpy(handle->ne0.cal_motion_th[i], u8MdThdByY, sizeof(handle->ne0.cal_motion_th[i]));
+            memcpy(handle->ne0.cal_motion_gain[i], u8MdGainByY, sizeof(handle->ne0.cal_motion_gain[i]));
             memcpy(IQCFG_PTR(handle->iq_api20.IQ_NR3D[i], IQ_NR3D_HISTW_LUT_M2S), u8M2SLut, sizeof(u8M2SLut));
             memcpy(IQCFG_PTR(handle->iq_api20.IQ_NR3D[i], IQ_NR3D_LUT), u16TfLut, sizeof(u16TfLut));
             for (j = 0; j < 16; j++)
@@ -2455,7 +2455,7 @@ MS_S32 IQ_API20_SET_WDRCurveFull(iq_handle_t *handle, MS_U8 isoind)
             }
             for (j = 0; j < 33; j++)
             {
-                IQCFG_U16A(handle->iq_api20.IQ_WDRLOC[i], IQ_WDRLOC_NONLINEAR_C, j) = IQ_MINMAX(IQCFG_U16A(handle->iq.IQ_WDRLOC[0], IQ_WDRLOC_NONLINEAR_C, j) * u16Curve1[j] / IQ_MAX(j * 128, 1), 0, 0xFFF);
+                IQCFG_U16A(handle->iq_api20.IQ_WDRLOC[i], IQ_WDRLOC_NONLINEAR_C, j) = IQ_MINMAX(IQCFG_U16A(handle->iq.IQ_WDRLOC[i], IQ_WDRLOC_NONLINEAR_C, j) * u16Curve1[j] / IQ_MAX(j * 128, 1), 0, 0xFFF);
             }
         }
     }
@@ -2474,7 +2474,7 @@ MS_S32 IQ_API20_SET_WDRCurveFull(iq_handle_t *handle, MS_U8 isoind)
             }
             for (j = 0; j < 33; j++)
             {
-                IQCFG_U16A(handle->iq_api20.IQ_WDRLOC[i], IQ_WDRLOC_LINEAR_C, j) = IQ_MINMAX(IQCFG_U16A(handle->iq.IQ_WDRLOC[0], IQ_WDRLOC_LINEAR_C, j) * u16Curve2[j] / IQ_MAX(j * 128, 1), 0, 0xFFFF);
+                IQCFG_U16A(handle->iq_api20.IQ_WDRLOC[i], IQ_WDRLOC_LINEAR_C, j) = IQ_MINMAX(IQCFG_U16A(handle->iq.IQ_WDRLOC[i], IQ_WDRLOC_LINEAR_C, j) * u16Curve2[j] / IQ_MAX(j * 128, 1), 0, 0xFFFF);
             }
         }
     }
@@ -3967,6 +3967,11 @@ int pIQ_Cali_ALSC_Apply(iq_handle_t *iq_handle, void *pData)
             CamOsPrintf("[%s][Error] Table size is 0 !!\n", __FUNCTION__);
             ret = -1;
         }
+        if (ret != 0)
+        {
+            CamOsMemRelease(data);
+            return -1;
+        }
 
         data->param = (ALSC_CALI_CTRL *)CamOsMemCalloc(u8CctNum, sizeof(ALSC_CALI_CTRL));
         data->result = (ALSC_CALI_INFO_V5 *)CamOsMemCalloc(u8CctNum, sizeof(ALSC_CALI_INFO_V5));
@@ -4146,6 +4151,11 @@ int pIQ_Cali_LSC_Apply(iq_handle_t *iq_handle, void *pData)
             CamOsPrintf("[%s][Error] Table size (%d) is larger than 32!!\n", __FUNCTION__, u32TableSize);
             ret = -1;
         }
+        if (ret != 0)
+        {
+            CamOsMemRelease(data);
+            return -1;
+        }
 
         data->param = (LSC_CALI_CTRL *)CamOsMemCalloc(u8CctNum, sizeof(LSC_CALI_CTRL));
         data->result = (LSC_CALI_INFO_V5 *)CamOsMemCalloc(u8CctNum, sizeof(LSC_CALI_INFO_V5));
@@ -4242,9 +4252,12 @@ int pIQ_Cali_LSC_Apply(iq_handle_t *iq_handle, void *pData)
             for (idx = 0; idx < 3; idx++)
             {
                 iq_handle->IQAPI20.ALSC.u16CCTthr[idx] = data->result[idx_result[idx]].u2CCT;
-                memcpy(&iq_handle->IQAPI20.LSC.u16RGainTable[idx * 32], data->result[idx_result[idx]].u2Tbl[0], 32 * sizeof(u16));
-                memcpy(&iq_handle->IQAPI20.LSC.u16GGainTable[idx * 32], data->result[idx_result[idx]].u2Tbl[1], 32 * sizeof(u16));
-                memcpy(&iq_handle->IQAPI20.LSC.u16BGainTable[idx * 32], data->result[idx_result[idx]].u2Tbl[2], 32 * sizeof(u16));
+                memset(&iq_handle->IQAPI20.LSC.u16RGainTable[idx * 32], 0, 32 * sizeof(u16));
+                memcpy(&iq_handle->IQAPI20.LSC.u16RGainTable[idx * 32], data->result[idx_result[idx]].u2Tbl[0], u32TableSize * sizeof(u16));
+                memset(&iq_handle->IQAPI20.LSC.u16GGainTable[idx * 32], 0, 32 * sizeof(u16));
+                memcpy(&iq_handle->IQAPI20.LSC.u16GGainTable[idx * 32], data->result[idx_result[idx]].u2Tbl[1], u32TableSize * sizeof(u16));
+                memset(&iq_handle->IQAPI20.LSC.u16BGainTable[idx * 32], 0, 32 * sizeof(u16));
+                memcpy(&iq_handle->IQAPI20.LSC.u16BGainTable[idx * 32], data->result[idx_result[idx]].u2Tbl[2], u32TableSize * sizeof(u16));
             }
             IQ_API20_SET_LSC(iq_handle, (MS_U8)iq_handle->iq_info3a.iq_ind_now);
             iq_handle->IQAPI20.APITrigger.APICHK[API20_LSC] = 1;
@@ -4307,7 +4320,10 @@ int pIQ_Cali_SDC_Apply(iq_handle_t *iq_handle, void *pData)
                 IQCFG_U8(iq_handle->iq.IQ_SDC[0], IQ_SDC_EN) = 1;
                 for (idx = 0; idx < 256; idx++)
                 {
-                    IQCFG_U32A(iq_handle->iq.IQ_SDC[0], IQ_SDC_TBL, idx) = (pPixelInfo[idx].mode << 26) + (pPixelInfo[idx].y << 13) + pPixelInfo[idx].x;
+                    if (idx < u32TableSize)
+                        IQCFG_U32A(iq_handle->iq.IQ_SDC[0], IQ_SDC_TBL, idx) = (pPixelInfo[idx].mode << 26) + (pPixelInfo[idx].y << 13) + pPixelInfo[idx].x;
+                    else
+                        IQCFG_U32A(iq_handle->iq.IQ_SDC[0], IQ_SDC_TBL, idx) = 0;
                 }
                 iq_handle->pIQ_IQTrigger(iq_handle, IQ_IP_TRIG_CCT, ENU_SDC);
             }

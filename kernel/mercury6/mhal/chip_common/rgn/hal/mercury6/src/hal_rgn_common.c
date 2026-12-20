@@ -80,6 +80,9 @@ void HalRgnWrite2Byte(u32 u32Reg, u16 u16Val, HalRgnCmdqIdType_e eCmdqId)
         if (gu32CmdCnt[eCmdqId] == HAL_RGN_CMDQ_BUF_NUM)
         {
             HALRGNERR("[GOP]Cnt overflow\n");
+            if (_tRgnCmdqLocal[eCmdqId].MHAL_CMDQ_WriteRegCmdqMaskMulti)
+                _tRgnCmdqLocal[eCmdqId].MHAL_CMDQ_WriteRegCmdqMaskMulti(&_tRgnCmdqLocal[eCmdqId], pgstCmdqBuf[eCmdqId], gu32CmdCnt[eCmdqId]);
+            gu32CmdCnt[eCmdqId] = 0;
         }
         CamOsTsemUp(&gstRgnTsem);
     }
@@ -111,6 +114,9 @@ void HalRgnWrite2ByteMsk(u32 u32Reg, u16 u16Val, u16 u16Mask, HalRgnCmdqIdType_e
         if (gu32CmdCnt[eCmdqId] == HAL_RGN_CMDQ_BUF_NUM)
         {
             HALRGNERR("[GOP]Cnt overflow\n");
+            if (_tRgnCmdqLocal[eCmdqId].MHAL_CMDQ_WriteRegCmdqMaskMulti)
+                _tRgnCmdqLocal[eCmdqId].MHAL_CMDQ_WriteRegCmdqMaskMulti(&_tRgnCmdqLocal[eCmdqId], pgstCmdqBuf[eCmdqId], gu32CmdCnt[eCmdqId]);
+            gu32CmdCnt[eCmdqId] = 0;
         }
         CamOsTsemUp(&gstRgnTsem);
     }

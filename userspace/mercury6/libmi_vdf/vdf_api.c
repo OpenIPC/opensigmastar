@@ -1351,7 +1351,16 @@ static inline MI_S32 _MI_VDF_SetBufCnt(MI_VDF_CHANNEL VdfChn, MI_VDF_WorkMode_e 
     stChnPort.u32PortId = 0;
 
     depth = cnt;
-    if (depth > MI_VDF_MD_RST_BUF_NUM_MAX)
+    if (E_MI_VDF_WORK_MODE_OD == mode)
+    {
+        if (depth > MI_VDF_OD_RST_BUF_NUM_MAX)
+        {
+            VDF_WRN(1911, "The input OD Result Buffer Counter(%d) is out of range, set Default %d\n", depth,
+                    MI_VDF_OD_RST_BUF_NUM_MAX);
+            depth = MI_VDF_OD_RST_BUF_NUM_MAX;
+        }
+    }
+    else if (depth > MI_VDF_MD_RST_BUF_NUM_MAX)
     {
         VDF_WRN(1911, "The input MD Result Buffer Counter(%d) is out of range, set Default %d\n", depth,
                 MI_VDF_MD_RST_BUF_NUM_MAX);
@@ -1905,6 +1914,7 @@ void *vdf_GetYuvImage_task(void *argu)
 
     while (1)
     {
+        bAllChnNotStarted = TRUE;
         CamOsRwsemDownRead(&g_mutexMoudleVDF);
         if (FALSE == g_stVdfSrcMgr.bInited)
         {
@@ -2809,7 +2819,8 @@ MI_S32 MI_VDF_GetChnAttr(MI_VDF_CHANNEL VdfChn, MI_VDF_ChnAttr_t *pstAttr)
             if (MI_SUCCESS != MI_MD_GetParam(g_stVdfSrcMgr.stChnInfo[VdfChn].phandle, &stMdDynamicParam_tmp))
             {
                 VDF_ERR(3517, "Get VdfChn(0x%x) Window Parames error!\n", VdfChn);
-                return -1;
+                ret = -1;
+                goto EXIT_UNLOCK_CHN;
             }
 
             pstAttr->stMdAttr.stMdDynamicParamsIn.sensitivity = stMdDynamicParam_tmp.sensitivity;
@@ -2826,7 +2837,8 @@ MI_S32 MI_VDF_GetChnAttr(MI_VDF_CHANNEL VdfChn, MI_VDF_ChnAttr_t *pstAttr)
             if (MI_SUCCESS != MI_OD_GetAttr(g_stVdfSrcMgr.stChnInfo[VdfChn].phandle, &stOdDynamicParam_tmp))
             {
                 VDF_ERR(3536, "Get VdfChn(0x%x) Parames error!\n", VdfChn);
-                return -1;
+                ret = -1;
+                goto EXIT_UNLOCK_CHN;
             }
 
             pstAttr->stOdAttr.stOdDynamicParamsIn.thd_tamper = stOdDynamicParam_tmp.thd_tamper;
@@ -3086,12 +3098,15 @@ MI_S32 MI_VDF_GetResult(MI_VDF_CHANNEL VdfChn, MI_VDF_Result_t *pstVdfResult, MI
     MI_U8 *pRstBuf = NULL;
     MI_VDF_MdAttr_t *pstMdAttr = NULL;
     MI_MD_Result_t *pstMdResult = NULL;
+    MI_U32 u32StartTime;
 
     VDF_ENTRY(3838, "In, Chn=%d\n", VdfChn);
 
     VDF_CHECK_CHN(3840, VdfChn);
     VDF_CHECK_POINTER(3841, VdfChn, pstVdfResult);
 
+    u32StartTime = _MI_VDF_GetTimeInMs();
+RETRY:
     CamOsRwsemDownWrite(&g_mutexMoudleVDF);
     VDF_CHECK_INITED(3844);
 
@@ -3212,6 +3227,13 @@ MI_S32 MI_VDF_GetResult(MI_VDF_CHANNEL VdfChn, MI_VDF_Result_t *pstVdfResult, MI
     {
         g_stVdfSrcMgr.stChnInfo[VdfChn].u32RstGetFailCnt++;
         VDF_DBG(3981, "MI_SYS_ChnOutputPortGetBuf ret(0x%x)\n", ret);
+        if (s32MilliSec < 0 || (MI_S32)(_MI_VDF_GetTimeInMs() - u32StartTime) < s32MilliSec)
+        {
+            CamOsMutexUnlock(&g_stVdfSrcMgr.mutexVDFChn[VdfChn]);
+            CamOsRwsemUpWrite(&g_mutexMoudleVDF);
+            CamOsMsSleep(5);
+            goto RETRY;
+        }
     }
 
 EXIT_UNLOCK_CHN:

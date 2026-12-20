@@ -2620,8 +2620,8 @@ HalDispQueryRet_e _HalDispIfGetInfoRegFlip(void *pCtx, void *pCfg)
         else
         {
             enRet = E_HAL_DISP_QUERY_RET_CFGERR;
-            DISP_ERR("%s %d, CtxType:%s, CmdqId:%d, CmdqCtx:%p, CmdqHander:%p \n", __FUNCTION__, 2779,
-                     PARSING_CTX_TYPE(pstDispCtxCfg->enCtxType), pstCmdqCtx->s32CmdqId, pstCmdqCtx,
+            DISP_ERR("%s %d, CtxType:%s, CmdqCtx:%p, CmdqHander:%p \n", __FUNCTION__, 2779,
+                     PARSING_CTX_TYPE(pstDispCtxCfg->enCtxType), pstCmdqCtx,
                      pstRegFlipCfg->pCmdqInf);
         }
     }
@@ -2704,8 +2704,8 @@ HalDispQueryRet_e _HalDispIfGetInfoRegWaitDone(void *pCtx, void *pCfg)
         else
         {
             enRet = E_HAL_DISP_QUERY_RET_CFGERR;
-            DISP_ERR("%s %d, CtxType:%s, CmdqId:%d, CmdqCtx:%p, CmdqHander:%p \n", __FUNCTION__, 2866,
-                     PARSING_CTX_TYPE(pstDispCtxCfg->enCtxType), pstCmdqCtx->s32CmdqId, pstCmdqCtx,
+            DISP_ERR("%s %d, CtxType:%s, CmdqCtx:%p, CmdqHander:%p \n", __FUNCTION__, 2866,
+                     PARSING_CTX_TYPE(pstDispCtxCfg->enCtxType), pstCmdqCtx,
                      pstRegWaitDoneCfg->pCmdqInf);
         }
     }

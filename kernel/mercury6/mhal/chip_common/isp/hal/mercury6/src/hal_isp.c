@@ -2703,7 +2703,7 @@ int HalIsp_ExtWdmaSetBaseAddr(ISP_HAL_HANDLE hnd, ISP_EXT_WDMA_ATTR tIspExtWdmaA
     ISP_REG_WM(ISP_HND(hnd)->dma420_cfg, DMA420_REG_BASE_C_ADR0, (nIspExtBaseAddr >> 3) & 0xFFFF);
     ISP_REG_WM(ISP_HND(hnd)->dma420_cfg, DMA420_REG_BASE_C_ADR0_1, ((nIspExtBaseAddr >> 3) & 0x0FFFFFFF) >> 16);
 
-    nIspExtBaseAddr = tIspExtWdmaAttr.nExtWdmaMiuAddr[0] + nC_Size;
+    nIspExtBaseAddr = tIspExtWdmaAttr.nExtWdmaMiuAddr[1] + nC_Size;
     ISP_REG_WM(ISP_HND(hnd)->dma420_cfg, DMA420_REG_BASE_V_ADR0, (nIspExtBaseAddr >> 3) & 0xFFFF);
     ISP_REG_WM(ISP_HND(hnd)->dma420_cfg, DMA420_REG_BASE_V_ADR0_1, ((nIspExtBaseAddr >> 3) & 0x0FFFFFFF) >> 16);
 
@@ -7859,6 +7859,10 @@ int HalIsp_Init(ISP_HAL_HANDLE *p_handle)
 
         *p_handle = handle;
         g_pIspHalHandler = handle;
+    }
+    else
+    {
+        return -1;
     }
 
     return 0;

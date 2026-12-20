@@ -591,11 +591,11 @@ void MI_SYS_LOG_IMPL_PrintLog(const char *format, ...)
     if (g_u8LogInit && GetLogPrintMode() == E_MI_SYS_LOG_OUTPUT_UDISK)
     {
         if (g_bNeedLogBuffer)
-            MI_SYS_LOG_IMPL_PrintLogToBuf(log_str);
+            MI_SYS_LOG_IMPL_PrintLogToBuf("%s", log_str);
     }
     else
     {
-        MI_COMMON_Print(log_str);
+        MI_COMMON_Print("%s", log_str);
     }
 }
 EXPORT_SYMBOL(MI_SYS_LOG_IMPL_PrintLog);

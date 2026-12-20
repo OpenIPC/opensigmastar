@@ -239,6 +239,12 @@ static inline MI_S32 _MI_SED_VerifyAttr(MI_SED_DetectorAttr_t *pstAttr)
         return MI_ERR_SED_ILLEGAL_PARAM;
     }
 
+    if (E_MI_CNNOBJDETECT_ALGOPARAM == pstAttr->stAlgoAttr.eType)
+    {
+        SED_ERR(1999, "Current chip cannot support this type[%d]\n", pstAttr->stAlgoAttr.eType);
+        return MI_ERR_SED_ILLEGAL_PARAM;
+    }
+
     return MI_SUCCESS;
 }
 
@@ -486,7 +492,7 @@ static inline MI_S32 _MI_SED_BindYUVtoVDF(_MI_SED_ChnRes_t *pstChnRes)
     stDstChnPort.u32ChnId = pstChnRes->stAttr.stAlgoAttr.stIveObjDetectAlgo.u32VdfChn;
     stDstChnPort.u32DevId = 0;
     stDstChnPort.u32PortId = 0;
-    u32Framerate = pstChnRes->stAttr.stInputAttr.u32FrameRateNum & (pstChnRes->stAttr.stInputAttr.u32FrameRateDen << 16);
+    u32Framerate = pstChnRes->stAttr.stInputAttr.u32FrameRateNum | (pstChnRes->stAttr.stInputAttr.u32FrameRateDen << 16);
     s32Ret = MI_SYS_BindChnPort(0, &stSrcChnPort, &stDstChnPort, u32Framerate, u32Framerate);
     if (MI_SUCCESS != s32Ret)
     {
@@ -1229,8 +1235,12 @@ static inline MI_S32 _MI_SED_Init(MI_SED_DetectorAttr_t *pstAttr)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     int i, j;
+    MI_DBG_LEVEL_e eDebugLevel = _stModRes.eDebugLevel;
+    MI_BOOL bNeedReInitVDF = _stModRes.bNeedReInitVDF;
 
     memset(&_stModRes, 0, sizeof(_MI_SED_ModRes_t));
+    _stModRes.eDebugLevel = eDebugLevel;
+    _stModRes.bNeedReInitVDF = bNeedReInitVDF;
     for (i = 0; i < SED_MAX_CHN_NUM; i++)
     {
         for (j = 0; j < SED_MAX_TARGET_CHN_NUM_PER_CHN; j++)
@@ -1278,6 +1288,11 @@ MI_S32 MI_SED_GetRect(MI_SED_CHN SedChn, MI_SED_RectInfo_t *pstRectInfo)
         return MI_ERR_SED_INVALID_CHNID;
     }
 
+    if (NULL == pstRectInfo)
+    {
+        return MI_ERR_SED_NULL_PTR;
+    }
+
     pstChnRes = &_stModRes.stChnRes[SedChn];
     if (FALSE == pstChnRes->bCreate)
     {
@@ -1285,8 +1300,10 @@ MI_S32 MI_SED_GetRect(MI_SED_CHN SedChn, MI_SED_RectInfo_t *pstRectInfo)
         return MI_ERR_SED_UNEXIST;
     }
 
+    CamOsMutexLock(&pstChnRes->semLock);
     stRectInfo.u32RectCount = pstChnRes->u32RectCount;
     memcpy(stRectInfo.stRect, pstChnRes->stRect, sizeof(MI_SED_Rect_t) * SED_MAX_ROI_NUM_PER_CHN);
+    CamOsMutexUnlock(&pstChnRes->semLock);
 
     memcpy(pstRectInfo, &stRectInfo, sizeof(MI_SED_RectInfo_t));
     return MI_SUCCESS;
@@ -1408,6 +1425,7 @@ MI_S32 MI_SED_DestroyChn(MI_SED_CHN SedChn)
         SED_ERR(2061, "exit sed _MI_SED_WorkThread\n");
     }
 
+    CamOsMutexUnlock(&pstChnRes->semLock);
     CamOsConditionWakeUpAll(&pstChnRes->cond);
 
     CamOsThreadJoin(pstChnRes->threadWork);
@@ -1436,7 +1454,6 @@ MI_S32 MI_SED_DestroyChn(MI_SED_CHN SedChn)
     }
 
     CamOsConditionDeinit(&pstChnRes->cond);
-    CamOsMutexUnlock(&pstChnRes->semLock);
     CamOsMutexDestroy(&pstChnRes->semLock);
     memset(pstChnRes, 0, sizeof(_MI_SED_ChnRes_t));
     for (s32Idx = 0; s32Idx < SED_MAX_CHN_NUM; s32Idx++)

@@ -119,6 +119,8 @@ MI_S32 MI_SENSOR_IMPL_Enable(MI_SNR_PADID ePADId)
     MI_SENSOR_IMPL_PadInfo_t *pstSnrPadInfo = &g_stSnrPadInfo[eMhalSnrPadId];
 
     DBG_API_ENTER(187, "\nPadId %d\n", ePADId);
+    if (eMhalSnrPadId >= MI_SENSOR_PAD_MAX)
+        return MI_ERR_SNR_INVALID_PARA;
     mi_sys_RecodeTimeStamp(188, "MI_SENSOR_IMPL_Enable");
 
     if (MHal_SNR_SensorEnable(eMhalSnrPadId) != 0)
@@ -178,6 +180,9 @@ MI_S32 MI_SENSOR_IMPL_GetPadInfo(MI_SNR_PADID ePADId, MI_SNR_PADInfo_t *pstPadIn
     memset(&stSnrPadInfo, 0, sizeof(MHal_SNR_Info_t));
 
     DBG_API_ENTER(248, "\nPadId %d\n", eMhalSnrPadId);
+
+    if (eMhalSnrPadId >= MI_SENSOR_PAD_MAX)
+        return MI_ERR_SNR_INVALID_PARA;
 
     if (pstPadInfo == NULL)
     {
@@ -270,13 +275,16 @@ MI_S32 MI_SENSOR_IMPL_GetFps(MI_SNR_PADID ePADId, MI_U32 *pFps)
 
     DBG_API_ENTER(325, "\nPadId %d\n", ePADId);
 
+    if (eMhalSnrPadId >= MI_SENSOR_PAD_MAX)
+        return MI_ERR_SNR_INVALID_PARA;
+
     if (pFps == NULL)
     {
         DBG_ERR(327, "NULL pointer!!!\n");
         return MI_ERR_SNR_INVALID_NULL_PTR;
     }
 
-    if (MHal_SNR_GetFPS(ePADId, &u32Fps) != 0)
+    if (MHal_SNR_GetFPS(eMhalSnrPadId, &u32Fps) != 0)
     {
         DBG_API_EXIT_ERR(331, "SNR pad %d GetFps fail\n", eMhalSnrPadId);
         return MI_ERR_SNR_FAIL;
@@ -297,7 +305,10 @@ MI_S32 MI_SENSOR_IMPL_SetFps(MI_SNR_PADID ePADId, MI_U32 u32Fps)
 
     DBG_API_ENTER(347, "\nPadId %d, fps %d\n", ePADId, u32Fps);
 
-    if (MHal_SNR_SetFPS(ePADId, u32Fps) != 0)
+    if (eMhalSnrPadId >= MI_SENSOR_PAD_MAX)
+        return MI_ERR_SNR_INVALID_PARA;
+
+    if (MHal_SNR_SetFPS(eMhalSnrPadId, u32Fps) != 0)
     {
         DBG_API_EXIT_ERR(351, "SNR pad %d SetFps fail\n", eMhalSnrPadId);
         return MI_ERR_SNR_FAIL;
@@ -410,6 +421,9 @@ MI_S32 MI_SENSOR_IMPL_QueryResCount(MI_SNR_PADID ePADId, MI_U32 *pResCount)
 
     DBG_API_ENTER(447, "\nPadId %d\n", ePADId);
 
+    if (eMhalSnrPadId >= MI_SENSOR_PAD_MAX)
+        return MI_ERR_SNR_INVALID_PARA;
+
     if (pResCount == NULL)
     {
         DBG_ERR(449, "NULL pointer!!!\n");
@@ -481,6 +495,9 @@ MI_S32 MI_SENSOR_IMPL_GetCurRes(MI_SNR_PADID ePADId, MI_U8 *pu8CurResIdx, MI_SNR
 
     DBG_API_ENTER(504, "\nPadId %d\n", ePADId);
 
+    if (eMhalSnrPadId >= MI_SENSOR_PAD_MAX)
+        return MI_ERR_SNR_INVALID_PARA;
+
     if (pstCurRes == NULL)
     {
         DBG_ERR(506, "NULL pointer!!!\n");
@@ -523,6 +540,9 @@ MI_S32 MI_SENSOR_IMPL_SetRes(MI_SNR_PADID ePADId, MI_U8 u8ResIdx)
 
     DBG_API_ENTER(542, "\nPadId %d, ResIndex %d\n", ePADId, u8ResIdx);
 
+    if (eMhalSnrPadId >= MI_SENSOR_PAD_MAX)
+        return MI_ERR_SNR_INVALID_PARA;
+
     if (MHal_SNR_SetRes(eMhalSnrPadId, u8ResIdx) != 0)
     {
         DBG_API_EXIT_ERR(546, "SNR pad %d index %d setRes fail\n", eMhalSnrPadId, u8ResIdx);
@@ -542,6 +562,9 @@ MI_S32 MI_SENSOR_IMPL_SetOrien(MI_SNR_PADID ePADId, MI_BOOL bMirror, MI_BOOL bFl
     MI_SENSOR_IMPL_PadInfo_t *pstSnrPadInfo = &g_stSnrPadInfo[eMhalSnrPadId];
 
     DBG_API_ENTER(560, "\nPadId %d, bMirror %d, bFlip %d\n", ePADId, bMirror, bFlip);
+
+    if (eMhalSnrPadId >= MI_SENSOR_PAD_MAX)
+        return MI_ERR_SNR_INVALID_PARA;
 
     if (MHal_SNR_SetOrien(eMhalSnrPadId, bMirror, bFlip) != 0)
     {
@@ -565,6 +588,9 @@ MI_S32 MI_SENSOR_IMPL_GetOrien(MI_SNR_PADID ePADId, MI_BOOL *pbMirror, MI_BOOL *
     MI_BOOL bFlip = FALSE;
 
     DBG_API_ENTER(583, "\nPadId %d\n", eMhalSnrPadId);
+
+    if (eMhalSnrPadId >= MI_SENSOR_PAD_MAX)
+        return MI_ERR_SNR_INVALID_PARA;
 
     if (pbMirror == NULL)
     {
@@ -599,6 +625,9 @@ MI_S32 MI_SENSOR_IMPL_SetPlaneMode(MI_SNR_PADID ePADId, MI_BOOL bEnable)
     MI_SENSOR_IMPL_PadInfo_t *pstSnrPadInfo = &g_stSnrPadInfo[eMhalSnrPadId];
 
     DBG_API_ENTER(609, "\nPadId %d, enable %d\n", eMhalSnrPadId, bEnable);
+
+    if (eMhalSnrPadId >= MI_SENSOR_PAD_MAX)
+        return MI_ERR_SNR_INVALID_PARA;
 
     if (MHal_SNR_SetPlaneMode(eMhalSnrPadId, bEnable) != 0)
     {
@@ -662,7 +691,11 @@ MI_S32 MI_SENSOR_IMPL_CustFunction(MI_SNR_PADID ePADId, MI_U32 u32CmdId, MI_U32 
     }
 
     pDriverData = CamOsMemAlloc(u32DataSize);
-    MI_SYS_BUG_ON(666, !pDriverData);
+    if (!pDriverData)
+    {
+        DBG_ERR(666, "alloc %d fail\n", u32DataSize);
+        return MI_ERR_SNR_NOMEM;
+    }
     ExecFunc(667, copy_from_user(pDriverData, pCustData, u32DataSize), 0);
 
     ExecFunc(669, MHal_SNR_CustFunction(eMhalSnrPadId, u32CmdId, pDriverData), 0);

@@ -207,6 +207,12 @@ inline void _DrvSclVpeModuleDeInit(void)
 
         unregister_chrdev_region(m_stSclDevice.tDevNumber, DRV_SCL_DEVICE_COUNT);
 
+        if (m_stSclDevice.devicenode)
+        {
+            CamDeviceUnregister(m_stSclDevice.devicenode);
+            m_stSclDevice.devicenode = NULL;
+        }
+
         m_stDrvSclPlatformDevice.dev.of_node = NULL;
 
         m_pstSclClass = NULL;
@@ -248,7 +254,6 @@ static int DrvSclModuleRemove(struct platform_device *pdev)
     SCL_DBG(gbDbgMessageLv[0], "[%s] [%s @ %d]\n", "DRV_SCL_MODULE", __FUNCTION__, 273);
 
     _DrvSclVpeModuleDeInit();
-    CamDeviceUnregister(m_stSclDevice.devicenode);
 
     return 0;
 }

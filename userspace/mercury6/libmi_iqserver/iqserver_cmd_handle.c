@@ -1939,6 +1939,12 @@ int MI_IQSERVER_GetApi(MI_U32 ispDevId, MI_U32 ispChn, MI_IQSERVER_Buff_t *pCmdB
 
             MI_ISP_API_BYPASS_TYPE_t *stParam = (MI_ISP_API_BYPASS_TYPE_t *)pISPBuf->pAddr;
             paramNum = *(MI_U16 *)(pCmdBuf->pAddr + 2);
+            if (CmdLen < 8 + (MI_U32)paramNum * 4)
+            {
+                IQSERVER_ERR(2076, "param error cmdlen = %d\n", CmdLen);
+                ret = -1;
+                break;
+            }
             stParam->bEnable = SS_BYPASS_OFF;
             stParam->eAPIIndex = *(MI_U32 *)(pCmdBuf->pAddr + 4 + paramNum * 4);
             ret = MI_ISP_IQ_GetAPIBypassMode(ispDevId, ispChn, stParam);
@@ -1957,6 +1963,12 @@ int MI_IQSERVER_GetApi(MI_U32 ispDevId, MI_U32 ispChn, MI_IQSERVER_Buff_t *pCmdB
             CusSensorI2cParam_t *stParam = (CusSensorI2cParam_t *)pISPBuf->pAddr;
 
             paramNum = *(MI_U16 *)(pCmdBuf->pAddr + 2);
+            if (CmdLen < 28 + (MI_U32)paramNum * 4)
+            {
+                IQSERVER_ERR(2039, "param error cmdlen = %d\n", CmdLen);
+                ret = -1;
+                break;
+            }
             stParam->u32SlaveAddr = *(MI_U32 *)(pCmdBuf->pAddr + 4 + paramNum * 4);
             stParam->u32RegLen = *(MI_U32 *)(pCmdBuf->pAddr + 8 + paramNum * 4);
             stParam->u32DataLen = *(MI_U32 *)(pCmdBuf->pAddr + 12 + paramNum * 4);
@@ -2281,7 +2293,7 @@ int MI_IQSERVER_SetApi(MI_U32 ispDevId, MI_U32 ispChn, MI_IQSERVER_Buff_t *pCmdB
     MI_U32 diff;
     double elapsed_time;
 
-    if (NULL == pCmdBuf->pAddr || CmdLen < 4)
+    if (NULL == pCmdBuf->pAddr || CmdLen < 4 || NULL == pISPBuf->pAddr)
     {
         IQSERVER_ERR(2545, "param error cmdlen=%d\n", CmdLen);
         return -1;
@@ -2304,9 +2316,29 @@ int MI_IQSERVER_SetApi(MI_U32 ispDevId, MI_U32 ispChn, MI_IQSERVER_Buff_t *pCmdB
     paramNum = *(MI_U16 *)(pCmdBuf->pAddr + 2);
     paramOffset = (MI_U32 *)(pCmdBuf->pAddr + 4);
 
+    if (paramNum > 6 || (paramNum + 1) * 4 > CmdLen)
+    {
+        IQSERVER_ERR(2545, "param error cmdlen=%d\n", CmdLen);
+        return -1;
+    }
+
     for (i = 0; i < paramNum; i++)
     {
+        if (paramOffset[i] > pCmdBuf->u32ContentSize - (paramNum + 1) * 4)
+        {
+            IQSERVER_ERR(2545, "param error cmdlen=%d\n", CmdLen);
+            return -1;
+        }
         paramArray[i] = pCmdBuf->pAddr + (paramNum + 1) * 4 + paramOffset[i];
+    }
+
+    if (paramNum)
+    {
+        if (pCmdBuf->u32ContentSize - (paramArray[0] - pCmdBuf->pAddr) > pISPBuf->u32Size)
+        {
+            IQSERVER_ERR(2545, "param error cmdlen=%d\n", CmdLen);
+            return -1;
+        }
         memcpy(pISPBuf->pAddr, paramArray[0], pCmdBuf->u32ContentSize - (paramArray[0] - pCmdBuf->pAddr));
     }
 

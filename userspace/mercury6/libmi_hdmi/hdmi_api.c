@@ -32,7 +32,10 @@
         memcpy(Dtb.au8PixelClk, pu8Dtd, 18);                                                                      \
         if (TVic != E_HDMITX_TIMVIC_MAX)                                                                          \
         {                                                                                                         \
-            pSinkInfo->abVideoFmtSupported[timing] = TRUE;                                                        \
+            if (timing != E_MI_HDMI_TIMING_MAX)                                                                   \
+            {                                                                                                     \
+                pSinkInfo->abVideoFmtSupported[timing] = TRUE;                                                    \
+            }                                                                                                     \
             if (bNative)                                                                                          \
             {                                                                                                     \
                 pSinkInfo->eNativeTimingType = timing;                                                            \
@@ -467,7 +470,10 @@ static inline MI_S32 _MI_HDMI_SetSinkInfoBySupportVicArray(MI_BOOL *pbTimmingSup
         if (pbTimmingSupport[u32u32Index])
         {
             MI_HDMI_TimingType_e timing = _MI_HDMI_GetTimingMapFromVic(u32u32Index)->eTimingType;
-            pSinkInfo->abVideoFmtSupported[timing] = TRUE;
+            if (timing != E_MI_HDMI_TIMING_MAX)
+            {
+                pSinkInfo->abVideoFmtSupported[timing] = TRUE;
+            }
         }
     }
 
@@ -537,7 +543,10 @@ static inline MI_S32 _MI_HDMI_ParseStdTiming(MI_U8 *pu8Data, MI_HDMI_SinkInfo_t 
                         && (allTimingTable[j].stTimingInfo.u32VFreq == 60))
                     {
                         MI_HDMI_TimingType_e timing = _MI_HDMI_GetTimingMapFromVic(allTimingTable[j].s32Vic)->eTimingType;
-                        pSinkInfo->abVideoFmtSupported[timing] = TRUE;
+                        if (timing != E_MI_HDMI_TIMING_MAX)
+                        {
+                            pSinkInfo->abVideoFmtSupported[timing] = TRUE;
+                        }
                         break;
                     }
                 }
@@ -686,7 +695,7 @@ static inline MI_S32 _MI_HDMI_ParseAudioDataBlock(MI_U8 *pu8Data, MI_U8 u8Len, M
         switch ((pu8Data[u8Offset] & 0x78) >> 3)
         {
             case 1:
-                pSinkInfo->u32MaxPcmChannels = pu8Data[u8Offset] & 0x07;
+                pSinkInfo->u32MaxPcmChannels = (pu8Data[u8Offset] & 0x07) + 1;
                 pSinkInfo->abAudioFmtSupported[0] = TRUE;
                 DBG_INFO(821, "0 output E_MI_HDMI_AUDIO_CODING_PCM");
                 break;
@@ -723,27 +732,27 @@ static inline MI_S32 _MI_HDMI_ParseAudioDataBlock(MI_U8 *pu8Data, MI_U8 u8Len, M
         {
             pSinkInfo->au32AudioSampleRateSupported[1] = 32000;
         }
-        else if (pu8Data[u8Offset + 1] & 0x02)
+        if (pu8Data[u8Offset + 1] & 0x02)
         {
             pSinkInfo->au32AudioSampleRateSupported[2] = 44100;
         }
-        else if (pu8Data[u8Offset + 1] & 0x04)
+        if (pu8Data[u8Offset + 1] & 0x04)
         {
             pSinkInfo->au32AudioSampleRateSupported[3] = 48000;
         }
-        else if (pu8Data[u8Offset + 1] & 0x08)
+        if (pu8Data[u8Offset + 1] & 0x08)
         {
             pSinkInfo->au32AudioSampleRateSupported[4] = 88200;
         }
-        else if (pu8Data[u8Offset + 1] & 0x10)
+        if (pu8Data[u8Offset + 1] & 0x10)
         {
             pSinkInfo->au32AudioSampleRateSupported[5] = 96000;
         }
-        else if (pu8Data[u8Offset + 1] & 0x20)
+        if (pu8Data[u8Offset + 1] & 0x20)
         {
             pSinkInfo->au32AudioSampleRateSupported[6] = 176400;
         }
-        else if (pu8Data[u8Offset + 1] & 0x40)
+        if (pu8Data[u8Offset + 1] & 0x40)
         {
             pSinkInfo->au32AudioSampleRateSupported[7] = 192000;
         }
@@ -768,7 +777,10 @@ static inline MI_S32 _MI_HDMI_ParseVideoDataBlock(MI_U8 *pu8Data, MI_U8 u8Offset
         }
 
         DBG_INFO(902, "\t\t %s \n", _MI_HDMI_GetTimingMapFromVic(u8TmpVic)->pName);
-        pSinkInfo->abVideoFmtSupported[_MI_HDMI_GetTimingMapFromVic(u8TmpVic)->eTimingType] = TRUE;
+        if (_MI_HDMI_GetTimingMapFromVic(u8TmpVic)->eTimingType != E_MI_HDMI_TIMING_MAX)
+        {
+            pSinkInfo->abVideoFmtSupported[_MI_HDMI_GetTimingMapFromVic(u8TmpVic)->eTimingType] = TRUE;
+        }
     }
 
     return MI_SUCCESS;
@@ -838,8 +850,11 @@ static inline MI_S32 _MI_HDMI_ParseVendorSpecDataBlock(MI_U8 *pu8Data, MI_U8 u8L
     }
     pSinkInfo->u8VideoLatency = pu8Data[8];
     pSinkInfo->u8AudioLatency = pu8Data[9];
-    pSinkInfo->u8InterlacedVideoLatency = pu8Data[10];
-    pSinkInfo->u8InterlacedVideoLatency = pu8Data[11];
+    if (pSinkInfo->bILatencyFieldsPresent && u8Len >= 12)
+    {
+        pSinkInfo->u8InterlacedVideoLatency = pu8Data[10];
+        pSinkInfo->u8InterlacedAudioLatency = pu8Data[11];
+    }
 
     return MI_SUCCESS;
 }
@@ -938,7 +953,8 @@ static inline MI_S32 _MI_HDMI_ParseEdidBlock0(MI_U8 *pu8Data, MI_HDMI_SinkInfo_t
 
 static inline MI_S32 _MI_HDMI_ParseEdidBlock1(MI_U8 *pu8Data, MI_HDMI_SinkInfo_t *pstSinkInfo)
 {
-    MI_U8 u8Length = 0, u8DtdOffset = 0, u8Offset = 0, u8Len = 0, u8Tmp = 0;
+    MI_U8 u8DtdOffset = 0, u8Len = 0, u8Tmp = 0;
+    MI_U16 u8Length = 0, u8Offset = 0;
     MI_S32 u32Index = 0;
 
     DBG_INFO(1098, "Start Parse EDID Block1\n");
@@ -966,6 +982,11 @@ static inline MI_S32 _MI_HDMI_ParseEdidBlock1(MI_U8 *pu8Data, MI_HDMI_SinkInfo_t
     {
         DBG_ERR(1119, "No reserved provided! len:%d\n", u8DtdOffset);
         return MI_ERR_HDMI_EDID_DATA_ERR;
+    }
+
+    if (u8DtdOffset > 127)
+    {
+        u8DtdOffset = 127;
     }
 
     u8Offset = 128 + 4;
@@ -1003,11 +1024,11 @@ static inline MI_S32 _MI_HDMI_ParseEdidBlock1(MI_U8 *pu8Data, MI_HDMI_SinkInfo_t
         u8Offset += u8Len + 1;
     }
 
-    u8Tmp = 128 - u8Length;
+    u8Tmp = 127 - u8DtdOffset;
     u8Len = u8Tmp / 18;
     for (u32Index = 0; u32Index < u8Len; u32Index++)
     {
-        MI_U8 *pu8DtD = &pu8Data[128 + u8Length + u32Index * 18];
+        MI_U8 *pu8DtD = &pu8Data[u8Length + u32Index * 18];
         DBG_INFO(1166, "Block1 Detailed Timing Descriptor %d\n", u32Index + 1);
         MI_HDMI_PARSE_DTD(1167, pu8DtD, pstSinkInfo, FALSE);
     }
@@ -1054,7 +1075,10 @@ static inline MI_S32 _MI_HDMI_PraseEdid(MI_U8 *pu8Data, MI_HDMI_SinkInfo_t *pstS
     MI_S32 s32Index = 0;
 
     MI_HDMI_EXEC_FUNC(1209, _MI_HDMI_ParseEdidBlock0(pu8Data, pstSinkInfo), s32Ret);
-    MI_HDMI_EXEC_FUNC(1210, _MI_HDMI_ParseEdidBlock1(pu8Data, pstSinkInfo), s32Ret);
+    if (pstSinkInfo->u8EdidExternBlockNum)
+    {
+        MI_HDMI_EXEC_FUNC(1210, _MI_HDMI_ParseEdidBlock1(pu8Data, pstSinkInfo), s32Ret);
+    }
     MI_HDMI_EXEC_FUNC(1211, _MI_HDMI_ScreenSupportTimming(pstSinkInfo), s32Ret);
     DBG_INFO(1212, "Platform Support Timing: \n");
     DBG_INFO(1213, "\t NAtive Timing: %s \n", _MI_HDMI_GetTimingMapFromTiming(pstSinkInfo->eNativeTimingType)->pName);
@@ -1083,7 +1107,7 @@ MI_S32 MI_HDMI_Init(MI_HDMI_InitParam_t *pstInitParam)
         }
         else
         {
-            if (pstInitParam->pfnHdmiEventCallback != NULL)
+            if (pstInitParam != NULL && pstInitParam->pfnHdmiEventCallback != NULL)
             {
                 _gEventCallback = pstInitParam->pfnHdmiEventCallback;
             }
@@ -1337,7 +1361,7 @@ MI_S32 MI_HDMI_InitDev(MI_HDMI_InitParam_t *pstInitParam)
         }
         else
         {
-            if (pstInitParam->pfnHdmiEventCallback != NULL)
+            if (pstInitParam != NULL && pstInitParam->pfnHdmiEventCallback != NULL)
             {
                 _gEventCallback = pstInitParam->pfnHdmiEventCallback;
             }

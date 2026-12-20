@@ -7,8 +7,6 @@
 #include "st_stitch.h"
 #include <linux/string.h>
 
-#define MI_EPTZ_PATH_LEN_MAX 0x3ff
-
 int isspace_ldc(int c)
 {
     return c == '\t' || c == ' ';
@@ -22,7 +20,7 @@ static int mi_eptz_path_copy(char *buf, int len, int pos, mi_eptz_config_param *
     {
         char c = buf[pos];
 
-        if (isspace_ldc(c) || k > MI_EPTZ_PATH_LEN_MAX)
+        if (isspace_ldc(c) || k >= (int)sizeof(ptconfig_para->path_name[0]) - 1)
             break;
         ptconfig_para->path_name[index][k] = c;
         pos++;
@@ -368,31 +366,38 @@ mi_eptz_err mi_eptz_config_parse(char *pszFileName, mi_eptz_para *ptconfig_para)
     int no_ln;
     int ret;
 
-    buf = CamOsMemAlloc(0x200);
-    if (buf == NULL)
-    {
-        EPTZ_ERR("ERROR: can't allocate memory\n");
-        return MI_EPTZ_ERR_PARSE_LINE_BUFFER;
-    }
-
     memset(ptconfig, 0, sizeof(mi_eptz_config_param));
     if (CamFsOpen(&fd, pszFileName, 0, 0777) != CAM_FS_OK)
     {
         EPTZ_ERR("ERROR: can't open configuration file %s\n", pszFileName);
-        CamOsMemRelease(buf);
         return MI_EPTZ_ERR_PARSE_FILE_READ;
     }
 
     memset(ptconfig->path_name_len, 0, sizeof(ptconfig->path_name_len));
     len = CamFsSeek(fd, 0, 2);
     CamFsSeek(fd, 0, 0);
-    if (CamFsRead(fd, buf, len) == -1)
+    if (len < 0 || len > 0x100000)
+    {
+        EPTZ_ERR("ERROR: the line is empty %s\n", pszFileName);
+        CamFsClose(fd);
+        return MI_EPTZ_ERR_PARSE_FILE_READ;
+    }
+    buf = CamOsMemAlloc(len + 1);
+    if (buf == NULL)
+    {
+        EPTZ_ERR("ERROR: can't allocate memory\n");
+        CamFsClose(fd);
+        return MI_EPTZ_ERR_PARSE_LINE_BUFFER;
+    }
+    len = CamFsRead(fd, buf, len);
+    if (len < 0)
     {
         EPTZ_ERR("ERROR: the line is empty %s\n", pszFileName);
         CamFsClose(fd);
         CamOsMemRelease(buf);
         return MI_EPTZ_ERR_PARSE_FILE_READ;
     }
+    buf[len] = '\0';
 
     len = strlen(buf);
     ptconfig->hw_mode = -1;
@@ -710,9 +715,6 @@ mi_eptz_err mi_eptz_config_parse(char *pszFileName, mi_eptz_para *ptconfig_para)
 
 int mi_eptz_get_buffer_info(mi_eptz_para *ptconfig_para)
 {
-    if (ptconfig_para->tconfig_para.ldc_mode == LDC_MODE_ST_STITCH)
-        return st_stitch_get_buffer_info((st_stitch_region *)ptconfig_para);
-
     return eptz_get_buffer_info(&ptconfig_para->tconfig_para);
 }
 

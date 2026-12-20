@@ -2243,29 +2243,29 @@ BOOL HalAudDmaSetRate(AudDmaChn_e eDmaChannel, AudRate_e eRate)
                 case AUD_RATE_8K:
                     HalBachWriteReg(BACH_REG_BANK1, 0xCA, 0x0C00, 0);
                     HalBachWriteReg(BACH_REG_BANK1, 0xCA, 0x0300, 0);
-                    HalAudDpgaSetGainOffset(AUD_DPGA_DEC1, 0, 0);
-                    HalAudDpgaSetGainOffset(AUD_DPGA_DEC1, 0, 1);
+                    HalAudDpgaSetGainOffset(AUD_DPGA_DEC2, 0, 0);
+                    HalAudDpgaSetGainOffset(AUD_DPGA_DEC2, 0, 1);
                     break;
 
                 case AUD_RATE_16K:
                     HalBachWriteReg(BACH_REG_BANK1, 0xCA, 0x0C00, 0x0400);
                     HalBachWriteReg(BACH_REG_BANK1, 0xCA, 0x0300, 0x0100);
-                    HalAudDpgaSetGainOffset(AUD_DPGA_DEC1, 0, 0);
-                    HalAudDpgaSetGainOffset(AUD_DPGA_DEC1, 0, 1);
+                    HalAudDpgaSetGainOffset(AUD_DPGA_DEC2, 0, 0);
+                    HalAudDpgaSetGainOffset(AUD_DPGA_DEC2, 0, 1);
                     break;
 
                 case AUD_RATE_32K:
                     HalBachWriteReg(BACH_REG_BANK1, 0xCA, 0x0C00, 0x0800);
                     HalBachWriteReg(BACH_REG_BANK1, 0xCA, 0x0300, 0x0200);
-                    HalAudDpgaSetGainOffset(AUD_DPGA_DEC1, 0, 0);
-                    HalAudDpgaSetGainOffset(AUD_DPGA_DEC1, 0, 1);
+                    HalAudDpgaSetGainOffset(AUD_DPGA_DEC2, 0, 0);
+                    HalAudDpgaSetGainOffset(AUD_DPGA_DEC2, 0, 1);
                     break;
 
                 case AUD_RATE_48K:
                     HalBachWriteReg(BACH_REG_BANK1, 0xCA, 0x0C00, 0x0C00);
                     HalBachWriteReg(BACH_REG_BANK1, 0xCA, 0x0300, 0x0300);
-                    HalAudDpgaSetGainOffset(AUD_DPGA_DEC1, 3, 0);
-                    HalAudDpgaSetGainOffset(AUD_DPGA_DEC1, 3, 1);
+                    HalAudDpgaSetGainOffset(AUD_DPGA_DEC2, 3, 0);
+                    HalAudDpgaSetGainOffset(AUD_DPGA_DEC2, 3, 1);
                     break;
 
                 default:
@@ -3218,6 +3218,7 @@ BOOL HalAudDpgaSetGainFading(AudDpga_e eDpga, U8 nFading, S8 ch)
     if (nFading > 7)
     {
         CamOsPrintf("[AUDIO HAL]Function - %s # %d - nFading = %d, error !] \n", __FUNCTION__, 3360, eDpga);
+        return FALSE;
     }
 
     if (nFading == 0)
@@ -3277,19 +3278,19 @@ BOOL HalAudDpgaSetGainFading(AudDpga_e eDpga, U8 nFading, S8 ch)
 
         case AUD_DPGA_ADC:
             CamOsPrintf("[AUDIO HAL]Function - %s # %d - Not Support AI Device Fading\n", __FUNCTION__, 3431);
-            break;
+            return FALSE;
 
         case AUD_DPGA_AEC1:
             CamOsPrintf("[AUDIO HAL]Function - %s # %d - Not Support AI Device Fading\n", __FUNCTION__, 3434);
-            break;
+            return FALSE;
 
         case AUD_DPGA_DEC1:
             CamOsPrintf("[AUDIO HAL]Function - %s # %d - Not Support AI Device Fading\n", __FUNCTION__, 3437);
-            break;
+            return FALSE;
 
         case AUD_DPGA_DEC2:
             CamOsPrintf("[AUDIO HAL]Function - %s # %d - Not Support AI Device Fading\n", __FUNCTION__, 3440);
-            break;
+            return FALSE;
 
         default:
             CamOsPrintf("[AUDIO HAL]Function - %s # %d - eDpga = %d, error !] \n", __FUNCTION__, 3444, eDpga);
@@ -3429,7 +3430,10 @@ inline BOOL HalAudDigMicSetGain(S8 s8Gain, S8 ch)
         return FALSE;
     }
 
-    _gnDmicGain[ch] = s8Gain;
+    if (ch >= 0 && ch < 4)
+    {
+        _gnDmicGain[ch] = s8Gain;
+    }
 
     if (_geDmicSmpRat == AUD_RATE_48K || _geDmicSmpRat == AUD_RATE_32K)
     {
@@ -3493,7 +3497,7 @@ BOOL HalAudDmaSineGen(AudDmaChn_e eDmaChannel, BOOL bEnable, U8 freq, U8 gain)
         case AUD_DMA_WRITER1:
             HalBachWriteReg(BACH_REG_BANK1, 0xEA, 0x8000, (bEnable ? 0x8000 : 0));
             HalBachWriteReg(BACH_REG_BANK1, 0xEA, 0x6000, 0x6000);
-            HalBachWriteReg(BACH_REG_BANK1, 0xEA, 0x1000, 1);
+            HalBachWriteReg(BACH_REG_BANK1, 0xEA, 0x1000, 0x1000);
             HalBachWriteReg(BACH_REG_BANK1, 0xEA, 0x00F0, gain << 4);
             HalBachWriteReg(BACH_REG_BANK1, 0xEA, 0x000F, freq);
             break;
@@ -3501,7 +3505,7 @@ BOOL HalAudDmaSineGen(AudDmaChn_e eDmaChannel, BOOL bEnable, U8 freq, U8 gain)
         case AUD_DMA_WRITER2:
             HalBachWriteReg(BACH_REG_BANK1, 0xEC, 0x8000, (bEnable ? 0x8000 : 0));
             HalBachWriteReg(BACH_REG_BANK1, 0xEC, 0x6000, 0x6000);
-            HalBachWriteReg(BACH_REG_BANK1, 0xEC, 0x1000, 1);
+            HalBachWriteReg(BACH_REG_BANK1, 0xEC, 0x1000, 0x1000);
             HalBachWriteReg(BACH_REG_BANK1, 0xEC, 0x00F0, gain << 4);
             HalBachWriteReg(BACH_REG_BANK1, 0xEC, 0x000F, freq);
             break;

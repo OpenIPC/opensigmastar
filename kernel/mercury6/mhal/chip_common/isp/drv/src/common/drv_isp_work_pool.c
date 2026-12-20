@@ -122,7 +122,7 @@ void *IspDriverThreadWqProc(void *pArg)
         }
     } while (ptWorkPool->bShouldStop != 1);
 
-    CamOsPrintf("\n---[%s]--- Terminal !!! by ShouldStop=%d\n", ptWorkPool->bShouldStop);
+    CamOsPrintf("\n---[%s]--- Terminal !!! by ShouldStop=%d\n", __FUNCTION__, ptWorkPool->bShouldStop);
     return NULL;
 }
 
@@ -144,7 +144,7 @@ inline void IspDriverThreadWqInit(IspDriverThreadWqPool_t *pWorkPool)
     if (pWorkPool->tWorks)
         memset(pWorkPool->tWorks, 0, sizeof(IspDriverThreadWqPool_t) * ISP_DRIVER_THREAD_WQ_MAX);
     else
-        CamOsPrintf("\n[%s] tWorks Alloc FAIL ======------");
+        CamOsPrintf("\n[%s] tWorks Alloc FAIL ======------", __FUNCTION__);
 
     memset(&tAttr, 0, sizeof(CamOsThreadAttrb_t));
     tAttr.nPriority = 99;

@@ -1258,6 +1258,12 @@ MI_S32 MI_VENC_IMPL_CreateChn(MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr)
                                   : pstDevRes->astExtraCaps[eDevType].u8MaxCountPerChn;
 
     pstChnRes->pstTaskInfoPool = CamOsMemAlloc(sizeof(MI_VENC_TaskInfo_t) * pstChnRes->u8MaxTaskCnt);
+    if (!pstChnRes->pstTaskInfoPool)
+    {
+        pstDevRes->u32MbRate -= pstChnRes->u32MbRate;
+        s32Ret = MI_ERR_VENC_NOMEM;
+        goto exit;
+    }
     memset(pstChnRes->pstTaskInfoPool, 0, sizeof(MI_VENC_TaskInfo_t) * pstChnRes->u8MaxTaskCnt);
     _MI_VENC_EncodeTimeInit(pstChnRes);
     _MI_VENC_RingPoolAllocMinBufferInit(pstChnRes);
@@ -1651,6 +1657,7 @@ free_ringpool:
     _MI_VENC_FreeRingPool(pstChnRes);
 free_mem:
     _MI_VENC_FreeChnMemory(pstChnRes);
+    pstChnRes->bAllocBuffer = TRUE;
 exit:
     CamOsTsemUp(&pstChnRes->semLock);
     if (pstChnRes->pstDevRes)
@@ -2465,6 +2472,25 @@ MI_S32 MI_VENC_IMPL_GetRingPoolHandle(MI_VENC_CHN VeChn, MI_HANDLE *pHandle)
     CamOsTsemUp(&pstChnRes->semLock);
 
     return s32Ret;
+}
+
+MI_S32 MI_VENC_IMPL_CheckRingPoolHandle(MI_HANDLE hHandle)
+{
+    MI_VENC_CHN VeChn;
+    MI_VENC_ChnRes_t *pstChnRes;
+
+    if (!hHandle)
+        return MI_ERR_VENC_NULL_PTR;
+
+    for (VeChn = 0; VeChn < VENC_MAX_CHN_NUM; VeChn++)
+    {
+        pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+        if (pstChnRes && pstChnRes->bCreate
+            && (hHandle == (MI_HANDLE)pstChnRes->hRingPoolHandle || hHandle == (MI_HANDLE)pstChnRes->htmpRingPoolHandle))
+            return MI_SUCCESS;
+    }
+
+    return MI_ERR_VENC_ILLEGAL_PARAM;
 }
 
 MI_S32 MI_VENC_IMPL_SetRoiCfg(MI_VENC_CHN VeChn, MI_VENC_RoiCfg_t *pstVencRoiCfg)
@@ -5278,9 +5304,9 @@ MI_S32 MI_VENC_IMPL_GetAvailableCustomMap(MI_VENC_CHN VeChn, MI_PHY *pPhyAddr)
         return MI_ERR_VENC_UNEXIST;
     }
 
-    CamOsTsemDown(&pstChnRes->semLock);
     while (pstChnRes->bCreate)
     {
+        CamOsTsemDown(&pstChnRes->semLock);
         if (CamOsAtomicRead(&pstChnRes->stCustMap[0].u32RefCnt) == 0)
         {
             CamOsTsemUp(&pstChnRes->semLock);

@@ -134,7 +134,11 @@ static int RamlogHandler(void *context)
         }
 
         if (!ramlog_mm)
+        {
             CamOsPrintf("%s alloc mem fail %d\n", __FUNCTION__, ramlog_vdb.size);
+            CamOsMsSleep(100);
+            continue;
+        }
 
         while (retry < 3)
         {

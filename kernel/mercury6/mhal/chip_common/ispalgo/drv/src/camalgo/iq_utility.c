@@ -70,9 +70,9 @@ MS_U64 InterpU64(MS_U64 X1, MS_U64 X2, MS_U64 Y1, MS_U64 Y2, MS_U64 XX)
     else
     {
         if (XX >= X1)
-            nDividend = ((XX - X1) * (u4MaxY - u4MinY)) << nBase;
+            nDividend = ((XX - X1) * ((Y2 >= Y1) ? (Y2 - Y1) : (Y1 - Y2))) << nBase;
         else
-            nDividend = ((X1 - XX) * (u4MaxY - u4MinY)) << nBase;
+            nDividend = ((X1 - XX) * ((Y2 >= Y1) ? (Y2 - Y1) : (Y1 - Y2))) << nBase;
         nDivisor = u4Max - u4Min;
         nRemainder = 0;
         first_out = CamOsMathDivU64(nDividend, nDivisor, &nRemainder);

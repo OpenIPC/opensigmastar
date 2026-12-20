@@ -10,7 +10,7 @@
 
 Dma_idxInfo dma_info[16];
 u8 uUpdateAddr[16];
-u8 uUpdateField[8][8];
+u8 uUpdateField[16][8];
 
 void *pFuncGetPts = NULL;
 

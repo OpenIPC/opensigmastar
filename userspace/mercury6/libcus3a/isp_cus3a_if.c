@@ -128,17 +128,16 @@ int CUS3A_Init(CUS3A_ISP_DEV_e eDev)
         char sThreadName[32];
         CamOsSnprintf(sThreadName, sizeof(sThreadName), "3A_Proc_%d", eDev);
         pthread_setname_np(g_thread[eDev], sThreadName);
+        param.sched_priority = 95;
+        pthread_setschedparam(g_thread[eDev], SCHED_RR, &param);
     }
     pthread_attr_destroy(&attr);
-
-    param.sched_priority = 95;
-    pthread_setschedparam(g_thread[eDev], SCHED_RR, &param);
 
     if (r != 0)
     {
         CamOsMutexDestroy(&gCus3AMutexLock[eDev]);
         g_RefCount[eDev]--;
-        CamOsPrintf("Failed to create Cus3A thread for Dev%d. err=%d\n", r, eDev);
+        CamOsPrintf("Failed to create Cus3A thread for Dev%d. err=%d\n", eDev, r);
     }
 
     return r;
@@ -181,6 +180,7 @@ static inline int _DoAeInit(u32 nDev, u32 nCh)
         memset(&tParam, 0, sizeof(ISP_AE_INIT_PARAM));
         tParam.Size = sizeof(ISP_AE_INIT_PARAM);
         memcpy(tParam.sensor_id, pAeInitParam->sensor_id, sizeof(tParam.sensor_id));
+        tParam.shutter = pAeInitParam->shutter;
         tParam.shutter_step = pAeInitParam->shutter_step;
         tParam.shutter_min = pAeInitParam->shutter_min;
         tParam.shutter_max = pAeInitParam->shutter_max;
@@ -739,7 +739,7 @@ static inline int Cus3A_ProcAWB(unsigned int nDev, int nCh)
             return 0;
         }
     }
-    tAwbInfo.pAwbStatisShort = (ISP_AWB_SAMPLE *)pAvgShort;
+    tAwbInfo.pAwbStatisShort = pAvgShort ? (ISP_AWB_SAMPLE *)pAvgShort->nAvg : NULL;
 
     memset(&tAwbResult, 0, sizeof(ISP_AWB_RESULT));
     tAwbResult.Size = sizeof(ISP_AWB_RESULT);
@@ -869,6 +869,11 @@ void *Cus3A_ProcRoutine(void *data)
             break;
         }
 
+        if (ret == 0)
+        {
+            continue;
+        }
+
         for (nCh = 0; nCh < MAX_CUST_3A_CHINFO_NUM && !gCus3AProcRoutineExit[nDev]; nCh++)
         {
             if (tStatus.u32ChAeEn & (1 << nCh))
@@ -898,7 +903,9 @@ void *Cus3A_ProcRoutine(void *data)
             }
             else if (gCus3AChInfo[nDev][nCh].bAlgoInited[E_ALGO_TYPE_AWB])
             {
+                CamOsMutexLock(&gCus3AMutexLock[nDev]);
                 _CUS3A_AlgoDeinit(nDev, nCh, E_ALGO_TYPE_AWB);
+                CamOsMutexUnlock(&gCus3AMutexLock[nDev]);
             }
 
             if (tStatus.u32ChAfEn & (1 << nCh))
@@ -912,7 +919,9 @@ void *Cus3A_ProcRoutine(void *data)
             }
             else if (gCus3AChInfo[nDev][nCh].bAlgoInited[E_ALGO_TYPE_AF])
             {
+                CamOsMutexLock(&gCus3AMutexLock[nDev]);
                 _CUS3A_AlgoDeinit(nDev, nCh, E_ALGO_TYPE_AF);
+                CamOsMutexUnlock(&gCus3AMutexLock[nDev]);
             }
 
             if ((tStatus.u32ChReopen & (1 << nCh)) && !gCus3AProcRoutineExit[nDev])

@@ -261,7 +261,7 @@ void MApi_GFX_RectFrame(GFX_RectFillInfo *pblock, GFX_DrawLineInfo *plinefmt)
     pline.colorRange.color_e = pblock->colorRange.color_e;
 
     pline.x1 = pblock->dstBlock.x;
-    pline.x2 = pblock->dstBlock.x + pblock->dstBlock.width;
+    pline.x2 = pblock->dstBlock.x + pblock->dstBlock.width - 1;
     pline.y1 = pblock->dstBlock.y;
     pline.y2 = pblock->dstBlock.y;
 
@@ -273,7 +273,7 @@ void MApi_GFX_RectFrame(GFX_RectFillInfo *pblock, GFX_DrawLineInfo *plinefmt)
 
     pline.x2 = pblock->dstBlock.x;
     pline.y1 = pblock->dstBlock.y;
-    pline.y2 = pblock->dstBlock.y + pblock->dstBlock.height;
+    pline.y2 = pblock->dstBlock.y + pblock->dstBlock.height - 1;
     MApi_GFX_DrawLine(&pline);
 
     pline.x1 = pblock->dstBlock.x + pblock->dstBlock.width - 1;

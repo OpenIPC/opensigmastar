@@ -379,6 +379,8 @@ static int mstar_sensorif_probe(struct platform_device *pdev)
     u32 nSnrCnt;
 
     pdata = CamOsMemAlloc(sizeof(sensorif_data));
+    if (!pdata)
+        return -ENOMEM;
     memset(pdata, 0, sizeof(sensorif_data));
     pdev->dev.platform_data = pdata;
 
@@ -389,7 +391,12 @@ static int mstar_sensorif_probe(struct platform_device *pdev)
     sensorif_dev->name = "sensorif";
     sensorif_dev->fops = &sensorif_fops;
     sensorif_dev->parent = &pdev->dev;
-    misc_register(sensorif_dev);
+    if (misc_register(sensorif_dev))
+    {
+        pdev->dev.platform_data = NULL;
+        CamOsMemRelease(pdata);
+        return -ENODEV;
+    }
 
     for (nSnrCnt = 0; nSnrCnt < 4; nSnrCnt++)
     {
@@ -409,9 +416,12 @@ static int mstar_sensorif_probe(struct platform_device *pdev)
 
         pdata->dev = MKDEV(Major, 0);
         pdata->sysfs_dev = CamDeviceCreate(msys_get_sysfs_class(), NULL, pdata->dev, NULL, "sensorif0");
+        if (IS_ERR(pdata->sysfs_dev))
+            pdata->sysfs_dev = NULL;
     }
 
-    CamDeviceCreateFile(pdata->sysfs_dev, &dev_attr_info);
+    if (pdata->sysfs_dev)
+        CamDeviceCreateFile(pdata->sysfs_dev, &dev_attr_info);
 
     DrvSensorCtxInit();
 

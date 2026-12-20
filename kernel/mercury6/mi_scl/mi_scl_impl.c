@@ -1069,7 +1069,7 @@ static inline MI_S32 _MI_SCL_IMPL_ParseInPutPortSideBandMsg(mi_sys_ChnInputTaskI
                 pstInputPortRes->stInputRect = pstChnRes->stChnZoomCropWin;
                 pstInputPortRes->stOrgInputRect = pstInputPortRes->stInputRect;
             }
-            *pu64SideBandMsg = MI_SYS_GET_SIDEBAND_MSG_ACK(*pu64SideBandMsg);
+            MI_SYS_SET_SIDEBAND_MSG_ACK(*pu64SideBandMsg);
         }
     }
 
@@ -1429,9 +1429,9 @@ static mi_sys_TaskPrepareRes_e _MI_SCL_IMPL_OnPreProcessInputTask(MHAL_CMDQ_Cmdq
         goto EXIT;
     }
 
-    if ((pstInputPortRes->u32InputBuffStride % u16strideAlign)
-        && (pstChnRes->eSrcSelect == E_MI_SCL_SRC_FROM_RDMA0 || pstChnRes->eSrcSelect == E_MI_SCL_SRC_FROM_RDMA1
-            || pstChnRes->eSrcSelect == E_MI_SCL_SRC_FROM_RDMA_ROT))
+    if ((pstChnRes->eSrcSelect == E_MI_SCL_SRC_FROM_RDMA0 || pstChnRes->eSrcSelect == E_MI_SCL_SRC_FROM_RDMA1
+         || pstChnRes->eSrcSelect == E_MI_SCL_SRC_FROM_RDMA_ROT)
+        && (pstInputPortRes->u32InputBuffStride % u16strideAlign))
     {
         MI_SYS_FrameBufExtraConfig_t stFrameBufExtConfig;
 
@@ -2455,7 +2455,7 @@ static mi_sys_TaskStatus_e _MI_SCL_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
 
     if (pstMHALCMDQ == NULL)
     {
-        pstOutputTask->pOutputTaskDrvPrivData = (void *)pstSclIsrAttr->u32FrameDoneCnt;
+        pstInputTask->pInputTaskDrvPrivData = (void *)pstSclIsrAttr->u32FrameDoneCnt;
         pstOutputTask->pOutputTaskDrvPrivData = (void *)pstSclIsrAttr->u32FrameDoneCnt;
     }
 
@@ -2982,7 +2982,7 @@ static mi_sys_TaskStatus_e _MI_SCL_IMPL_DequeueOutputTask(MHAL_CMDQ_CmdqInterfac
     pstChnDebugInfo = &pstChnRes->stChnDbgInfo;
     if (0 == CamOsAtomicRead(&pstChnRes->stAtomTask))
     {
-        DBG_ERR(3066, "%s atom==0, no enque, drop task\n");
+        DBG_ERR(3066, "%s atom==0, no enque, drop task\n", __FUNCTION__);
         eTaskStatus = E_MI_SYS_TASK_DROP;
     }
     else

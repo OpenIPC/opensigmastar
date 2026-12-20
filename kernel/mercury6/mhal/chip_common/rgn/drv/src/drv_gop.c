@@ -799,7 +799,7 @@ unsigned char DrvGopSetCscConfig(DrvGopIdType_e eGopId, DrvGopCscConfig_t *pCscC
 
 unsigned char DrvGopInitCscConfig(DrvGopIdType_e eGopId)
 {
-    static unsigned char bInit = 0;
+    static u16 bInit = 0;
 
     if (!((bInit >> eGopId) & 0x1))
     {

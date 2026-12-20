@@ -197,6 +197,7 @@ uint32 ReadRegVCE(uint32 coreIdx, uint32 vce_core_idx, uint32 vce_addr)
 void WriteRegVCE(uint32 coreIdx, uint32 vce_core_idx, uint32 vce_addr, uint32 udata)
 {
     int vcpu_reg_addr;
+    int retry = 0;
 
     codec3_fio_write_register(coreIdx, VCORE_DBG_READY(vce_core_idx), 0);
 
@@ -208,6 +209,8 @@ void WriteRegVCE(uint32 coreIdx, uint32 vce_core_idx, uint32 vce_addr, uint32 ud
     while (codec3_fio_read_register(0, VCORE_DBG_READY(vce_core_idx)) == 0xFFFFFFFF)
     {
         VLOG_ERR("failed to write VCE register: 0x%04x\n", vce_addr);
+        if (++retry >= 10)
+            break;
     }
 }
 

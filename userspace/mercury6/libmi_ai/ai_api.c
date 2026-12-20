@@ -82,7 +82,7 @@ static inline MI_S32 _MI_AI_InitGlobalData(void);
 static MI_S32 _MI_AI_OpenDumpFile(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_DumpType type);
 static MI_S32 _MI_AI_CloseDumpFile(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_DumpType type);
 static inline MI_U8 _MI_AI_GetDevNumOfChip(void);
-extern inline void _MI_AI_InitModule(void);
+extern inline MI_S32 _MI_AI_InitModule(void);
 
 static MI_U8 u8ChipDevNum;
 static MI_BOOL bInitLock;
@@ -98,6 +98,11 @@ static inline MI_S32 _MI_AI_InitGlobalData(void)
     if (NULL == _gastAiDevInfoUsr)
     {
         u32DeviceNum      = _MI_AI_GetDevNumOfChip();
+        if (0 == u32DeviceNum)
+        {
+            return MI_AI_ERR_SYS_NOTREADY;
+        }
+
         _gastAiDevInfoUsr = (_MI_AI_DevInfoUsr_t *)CamOsMemAlloc(sizeof(_MI_AI_DevInfoUsr_t) * u32DeviceNum);
         if (NULL == _gastAiDevInfoUsr)
         {
@@ -105,7 +110,7 @@ static inline MI_S32 _MI_AI_InitGlobalData(void)
             return MI_AI_ERR_NOMEM;
         }
 
-        memset(_gastAiDevInfoUsr, 0, sizeof(MI_U32));
+        memset(_gastAiDevInfoUsr, 0, sizeof(_MI_AI_DevInfoUsr_t) * u32DeviceNum);
 
         for (u32DeviceIdx = 0; u32DeviceIdx < u32DeviceNum; u32DeviceIdx++)
         {
@@ -252,6 +257,7 @@ static MI_S32 _MI_AI_CloseDumpFile(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_
             if (NULL != _gastPcmData[AiDevId][u32ChnIdx])
             {
                 fclose(_gastPcmData[AiDevId][u32ChnIdx]);
+                _gastPcmData[AiDevId][u32ChnIdx] = NULL;
             }
         }
         else if (MI_AI_DUMP_ECHO == type)
@@ -261,6 +267,7 @@ static MI_S32 _MI_AI_CloseDumpFile(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_
                 if (NULL != _gastEchoData[AiDevId][u32ChnIdx][u32SrcIdx])
                 {
                     fclose(_gastEchoData[AiDevId][u32ChnIdx][u32SrcIdx]);
+                    _gastEchoData[AiDevId][u32ChnIdx][u32SrcIdx] = NULL;
                 }
             }
         }
@@ -294,11 +301,16 @@ static inline MI_U8 _MI_AI_GetDevNumOfChip(void)
     return u8ChipDevNum;
 }
 
-inline void _MI_AI_InitModule(void)
+inline MI_S32 _MI_AI_InitModule(void)
 {
     MI_U32 u32DevIdx = 0, u32ChnIdx = 0, u32DevNum = 0;
+    MI_S32 s32Ret;
 
-    _MI_AI_InitGlobalData();
+    s32Ret = _MI_AI_InitGlobalData();
+    if (MI_SUCCESS != s32Ret)
+    {
+        return s32Ret;
+    }
 
     if (FALSE == bInitLock)
     {
@@ -313,6 +325,8 @@ inline void _MI_AI_InitModule(void)
         }
         bInitLock = TRUE;
     }
+
+    return MI_SUCCESS;
 }
 
 MI_S32 MI_AI_SetPubAttr(MI_AUDIO_DEV AiDevId, MI_AUDIO_Attr_t *pstAttr)
@@ -320,7 +334,11 @@ MI_S32 MI_AI_SetPubAttr(MI_AUDIO_DEV AiDevId, MI_AUDIO_Attr_t *pstAttr)
     MI_S32 s32Ret = MI_SUCCESS;
     MI_AI_SetPubAttr_t stSetPubAttr;
 
-    _MI_AI_InitModule();
+    s32Ret = _MI_AI_InitModule();
+    if (MI_SUCCESS != s32Ret)
+    {
+        return s32Ret;
+    }
 
     MI_AI_CHECK_DEVID(647, AiDevId);
     MI_AI_CHECK_POINTER(648, pstAttr);
@@ -350,9 +368,14 @@ MI_S32 MI_AI_GetPubAttr(MI_AUDIO_DEV AiDevId, MI_AUDIO_Attr_t *pstAttr)
     MI_S32 s32Ret = MI_SUCCESS;
     MI_AI_GetPubAttr_t stGetPubAttr;
 
-    _MI_AI_InitModule();
+    s32Ret = _MI_AI_InitModule();
+    if (MI_SUCCESS != s32Ret)
+    {
+        return s32Ret;
+    }
 
     MI_AI_CHECK_DEVID(678, AiDevId);
+    MI_AI_CHECK_POINTER(679, pstAttr);
 
     CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
 
@@ -417,6 +440,15 @@ MI_S32 MI_AI_Disable(MI_AUDIO_DEV AiDevId)
         for (u32ChnIdx = 0; u32ChnIdx < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt; u32ChnIdx++)
         {
             CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[u32ChnIdx].stChnBaseRwSem);
+            if (-1 != _gastAiDevInfoUsr[AiDevId].astChanInfo[u32ChnIdx].s32ChnFd)
+            {
+                MI_SYS_CloseFd(_gastAiDevInfoUsr[AiDevId].astChanInfo[u32ChnIdx].s32ChnFd);
+            }
+            if (TRUE == _gastAiDevInfoUsr[AiDevId].astChanInfo[u32ChnIdx].bChanEnable)
+            {
+                _MI_AI_CloseDumpFile(AiDevId, u32ChnIdx, MI_AI_DUMP_PCM);
+                _MI_AI_CloseDumpFile(AiDevId, u32ChnIdx, MI_AI_DUMP_ECHO);
+            }
             _gastAiDevInfoUsr[AiDevId].astChanInfo[u32ChnIdx].s32ChnFd    = -1;
             _gastAiDevInfoUsr[AiDevId].astChanInfo[u32ChnIdx].bChanEnable = FALSE;
             _gastAiDevInfoUsr[AiDevId].astChanInfo[u32ChnIdx].u32Seq      = 0;
@@ -497,7 +529,13 @@ MI_S32 MI_AI_DupChn(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn)
 {
     MI_S32 s32Ret = MI_SUCCESS;
 
-    _MI_AI_InitModule();
+    s32Ret = _MI_AI_InitModule();
+    if (MI_SUCCESS != s32Ret)
+    {
+        return s32Ret;
+    }
+
+    MI_AI_CHECK_DEVID(843, AiDevId);
 
     if (FALSE == _gastAiDevInfoUsr[AiDevId].bDevAttrSet)
     {
@@ -676,6 +714,16 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
     else
     {
         DBG_ERR(1112, "Dev%d Chn%d failed to get data info of channel.\n", AiDevId, AiChn);
+    }
+
+    if (MI_SUCCESS != s32Ret || 0 == u32MicChnCnt + u32SrcChnCnt)
+    {
+        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
+        if (MI_SUCCESS == s32Ret)
+        {
+            s32Ret = MI_AI_ERR_NOBUF;
+        }
+        goto EXIT;
     }
 
     _gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].hBufHandle = hAiHandle;
@@ -998,6 +1046,13 @@ MI_S32 MI_AI_ClrPubAttr(MI_AUDIO_DEV AiDevId)
     if (MI_SUCCESS != s32Ret)
     {
         DBG_ERR(1537, "Dev%d failed to clear pub attr!!! error number:0x%x!!!\n", AiDevId, s32Ret);
+    }
+    else if (NULL != _gastAiDevInfoUsr && AiDevId >= 0 && AiDevId < _MI_AI_GetDevNumOfChip())
+    {
+        CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+        _gastAiDevInfoUsr[AiDevId].bDevAttrSet = FALSE;
+        memset(&_gastAiDevInfoUsr[AiDevId].stDevAttr, 0, sizeof(MI_AUDIO_Attr_t));
+        CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     }
 
     return s32Ret;

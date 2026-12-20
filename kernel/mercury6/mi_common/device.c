@@ -159,7 +159,8 @@ static long MI_DEVICE_Ioctl(struct file *filp, unsigned int cmd, unsigned long p
             } tr;
             void *arg;
 
-            copy_from_user(&tr, (void __user *)ptr, sizeof(tr));
+            if (copy_from_user(&tr, (void __user *)ptr, sizeof(tr)))
+                return -EFAULT;
             if (tr.len > _IOC_SIZE(cmd))
             {
                 printk(KERN_ERR "write cmd(0x%08x) overflow!", cmd);
@@ -168,26 +169,24 @@ static long MI_DEVICE_Ioctl(struct file *filp, unsigned int cmd, unsigned long p
             if (tr.len > 4096)
                 printk(KERN_WARNING "write cmd(0x%08x) Send Big Data size(%d)!", cmd, tr.len);
 
-            if (_IOC_DIR(cmd) & _IOC_WRITE)
-            {
-                if (!tr.len)
-                {
-                    printk(KERN_ERR "write cmd(0x%08x) send null data!", cmd);
-                    return -EINVAL;
-                }
-                arg = memdup_user((void __user *)(unsigned long)tr.ptr, tr.len);
-            }
-            else if (_IOC_DIR(cmd) & _IOC_READ)
-            {
-                arg = kmalloc(tr.len, GFP_KERNEL);
-            }
-            else
+            if (!(_IOC_DIR(cmd) & (_IOC_WRITE | _IOC_READ)))
             {
                 printk(KERN_ERR "send a buffer to cmd(0x%08x) with_IOC_TYPE_NONE!\n", cmd);
                 return -EINVAL;
             }
+            if ((_IOC_DIR(cmd) & _IOC_WRITE) && !tr.len)
+            {
+                printk(KERN_ERR "write cmd(0x%08x) send null data!", cmd);
+                return -EINVAL;
+            }
+            arg = kzalloc(_IOC_SIZE(cmd), GFP_KERNEL);
             if (!arg)
                 return -ENOMEM;
+            if ((_IOC_DIR(cmd) & _IOC_WRITE) && copy_from_user(arg, (void __user *)(unsigned long)tr.ptr, tr.len))
+            {
+                kfree(arg);
+                return -EFAULT;
+            }
 
             env.strModuleName = "common";
             rval = f->stClient.pstDevice->ioctl_table[findex](&env, arg);

@@ -259,8 +259,10 @@ int MI_LDC_ParseJsonChnParam(void *pConfigAddr, mi_eptz_para **pptconfig_para, C
     if (num <= 0)
     {
         JSON_ERR(423, "Invalid array size");
-        return -1;
+        goto err;
     }
+    if (num > 1)
+        num = 1;
 
     for (i = 0; i < num; i++)
     {
@@ -268,18 +270,22 @@ int MI_LDC_ParseJsonChnParam(void *pConfigAddr, mi_eptz_para **pptconfig_para, C
         if (pItem == NULL)
         {
             JSON_ERR(428, "Get array item failed.\n");
-            return -1;
+            goto err;
         }
         if (_MI_LDC_LoadEptzConfig(pItem, &ptconfig_para[i]) != 0)
         {
             JSON_ERR(431, "Parse eptz config failed. idx = %d\n", i);
-            return -1;
+            goto err;
         }
     }
 
     cJSON_Delete(pJsonRoot);
 
     return 0;
+
+err:
+    cJSON_Delete(pJsonRoot);
+    return -1;
 }
 
 CJSON_HANDLE MI_LDC_ParseJsonChnParam_mulview(void *pConfigAddr)
@@ -307,10 +313,10 @@ int multiview_check_param(mi_eptz_para *ptconfig_para)
         return MI_EPTZ_ERR_MULTIVIEW_CHECK_PARAM;
 
     ptconfig = &ptconfig_para->tconfig_para;
-    if (ptconfig->screen_width <= 0)
+    if (ptconfig->screen_width <= 0 || ptconfig->screen_height <= 0)
         return MI_EPTZ_ERR_MULTIVIEW_CHECK_SCREEN_SCOPE;
 
-    if (ptconfig->out_x < 0 || ptconfig->out_y >= ptconfig->screen_height || ptconfig->out_x >= ptconfig->screen_width)
+    if (ptconfig->out_x < 0 || ptconfig->out_y < 0 || ptconfig->out_y >= ptconfig->screen_height || ptconfig->out_x >= ptconfig->screen_width)
         return MI_EPTZ_ERR_MULTIVIEW_CHECK_VIEW_SCOPE;
 
     if (ptconfig->out_y + ptconfig->out_height > ptconfig->screen_height

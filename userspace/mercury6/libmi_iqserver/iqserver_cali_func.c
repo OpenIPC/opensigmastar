@@ -31,14 +31,14 @@ int IQSERVER_load_xml_data(char **pData, MI_S32 *data_size)
         if (-1 == fd_from)
         {
             printf("Unable to open file:%s\n", filepath);
-            return ret;
+            return -1;
         }
 
         if (-1 == stat(filepath, &stat_p))
         {
             printf("file: stat error\n");
             close(fd_from);
-            return ret;
+            return -1;
         }
 
         xml_data_buf = (char *)mmap(NULL, stat_p.st_size, PROT_READ, MAP_SHARED, fd_from, 0);
@@ -46,7 +46,7 @@ int IQSERVER_load_xml_data(char **pData, MI_S32 *data_size)
         {
             printf("mmap error\n");
             close(fd_from);
-            return ret;
+            return -1;
         }
 
         *pData = (char *)malloc(stat_p.st_size);

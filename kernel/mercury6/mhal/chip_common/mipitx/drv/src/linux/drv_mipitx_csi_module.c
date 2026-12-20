@@ -144,6 +144,12 @@ void _DrvMipiTxCsiModuleDeInit(void)
 
         unregister_chrdev_region(m_stMipiTxCsiDevice.tDevNumber, DRV_MIPITX_CSI_DEVICE_COUNT);
 
+        if (m_stMipiTxCsiDevice.devicenode)
+        {
+            CamDeviceUnregister(m_stMipiTxCsiDevice.devicenode);
+            m_stMipiTxCsiDevice.devicenode = NULL;
+        }
+
         m_stDrvMipiTxCsiPlatformDevice.dev.of_node = NULL;
         m_pstMipiTxCsiClass                        = NULL;
     }
@@ -188,7 +194,6 @@ static int DrvMipiTxCsiModuleRemove(struct platform_device *pdev)
     MIPITX_CSI_DBG(MIPITX_CSI_DBG_LEVEL_MODULE, "[MIPITX_CSI_MODULE] %s %d\n", __FUNCTION__, 228);
 
     _DrvMipiTxCsiModuleDeInit();
-    CamDeviceUnregister(m_stMipiTxCsiDevice.devicenode);
 
     return 0;
 }

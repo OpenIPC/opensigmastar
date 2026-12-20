@@ -53,6 +53,11 @@ MI_S32 MI_VDEC_CreateChn(MI_VDEC_DEV VdecDev, MI_VDEC_CHN VdecChn, MI_VDEC_ChnAt
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VDEC_CreateChn_t stCreateChn;
 
+    if (VdecChn < 0 || VdecChn >= VDEC_MAX_CHN_NUM)
+    {
+        return MI_ERR_VDEC_INVALID_CHNID;
+    }
+
     memset(&stCreateChn, 0, sizeof(stCreateChn));
     stCreateChn.VdecChn = VdecChn;
     memcpy(&stCreateChn.stChnAttr, pstChnAttr, sizeof(MI_VDEC_ChnAttr_t));
@@ -66,8 +71,8 @@ MI_S32 MI_VDEC_CreateChn(MI_VDEC_DEV VdecDev, MI_VDEC_CHN VdecChn, MI_VDEC_ChnAt
         if (NULL == _astFramingParams[VdecChn].pu8FramingBuf)
         {
             _astFramingParams[VdecChn].pu8FramingBuf = (MI_U8 *)malloc(_astFramingParams[VdecChn].u32FramingBufSize);
-            _astFramingParams[VdecChn].eCodecType = pstChnAttr->eCodecType;
         }
+        _astFramingParams[VdecChn].eCodecType = pstChnAttr->eCodecType;
     }
 
     return s32Ret;
@@ -103,6 +108,11 @@ MI_S32 MI_VDEC_StartChn(MI_VDEC_DEV VdecDev, MI_VDEC_CHN VdecChn)
 {
     MI_S32 s32Ret = MI_SUCCESS;
 
+    if (VdecChn < 0 || VdecChn >= VDEC_MAX_CHN_NUM)
+    {
+        return MI_ERR_VDEC_INVALID_CHNID;
+    }
+
     s32Ret = MI_SYSCALL(MI_VDEC_START_CHN, &VdecChn);
     if (MI_SUCCESS == s32Ret)
     {
@@ -116,6 +126,11 @@ MI_S32 MI_VDEC_StartChn(MI_VDEC_DEV VdecDev, MI_VDEC_CHN VdecChn)
 MI_S32 MI_VDEC_StopChn(MI_VDEC_DEV VdecDev, MI_VDEC_CHN VdecChn)
 {
     MI_S32 s32Ret = MI_SUCCESS;
+
+    if (VdecChn < 0 || VdecChn >= VDEC_MAX_CHN_NUM)
+    {
+        return MI_ERR_VDEC_INVALID_CHNID;
+    }
 
     s32Ret = MI_SYSCALL(MI_VDEC_STOP_CHN, &VdecChn);
     if (MI_SUCCESS == s32Ret)
@@ -212,17 +227,15 @@ static MI_S32 _MI_VDEC_SendStream(MI_VDEC_CHN VdecChn, MI_VDEC_VideoStream_t *ps
     return s32Ret;
 }
 
-static void _MI_VDEC_ForceToPanic(void)
-{
-    while (1)
-    {
-        DBG_ERR(251, "Need To Panic\n");
-    }
-}
-
 MI_S32 MI_VDEC_SendStream(MI_VDEC_DEV VdecDev, MI_VDEC_CHN VdecChn, MI_VDEC_VideoStream_t *pstVideoStream, MI_S32 s32MilliSec)
 {
     MI_S32 s32Ret = MI_ERR_VDEC_FAILED;
+    MI_S32 s32TimeoutMs = s32MilliSec;
+
+    if (VdecChn < 0 || VdecChn >= VDEC_MAX_CHN_NUM)
+    {
+        return MI_ERR_VDEC_INVALID_CHNID;
+    }
 
     if (NULL == pstVideoStream)
     {
@@ -243,6 +256,8 @@ MI_S32 MI_VDEC_SendStream(MI_VDEC_DEV VdecDev, MI_VDEC_CHN VdecChn, MI_VDEC_Vide
         MI_VDEC_VideoStream_t stVideoStream;
         MI_S64 s64RemainLen = 0;
         MI_U8 bBoundAlignStart = 0;
+        MI_U32 u32BufValid = 0;
+        MI_S64 s64SearchLen = 0;
 
         if (_astFramingParams[VdecChn].u32RemainSize > 0)
         {
@@ -250,12 +265,15 @@ MI_S32 MI_VDEC_SendStream(MI_VDEC_DEV VdecDev, MI_VDEC_CHN VdecChn, MI_VDEC_Vide
             u32CopyLen = _astFramingParams[VdecChn].u32FramingBufSize - _astFramingParams[VdecChn].u32RemainSize;
             if (0 == u32CopyLen)
             {
-                _MI_VDEC_ForceToPanic();
+                DBG_ERR(251, "Need To Panic\n");
+                _astFramingParams[VdecChn].u32RemainSize = 0;
+                return MI_ERR_VDEC_FAILED;
             }
 
             u32CopyLen = (pstVideoStream->u32Len >= u32CopyLen) ? u32CopyLen : pstVideoStream->u32Len;
             memcpy(_astFramingParams[VdecChn].pu8FramingBuf + _astFramingParams[VdecChn].u32RemainSize, pstVideoStream->pu8Addr, u32CopyLen);
             pu8CurPos = _astFramingParams[VdecChn].pu8FramingBuf;
+            u32BufValid = _astFramingParams[VdecChn].u32RemainSize + u32CopyLen;
         }
 
         s64RemainLen = _astFramingParams[VdecChn].u32RemainSize + pstVideoStream->u32Len;
@@ -278,7 +296,13 @@ MI_S32 MI_VDEC_SendStream(MI_VDEC_DEV VdecDev, MI_VDEC_CHN VdecChn, MI_VDEC_Vide
                 break;
             }
 
-            u32FrmBound = get_next_frame_start_position(pu8CurPos, s64RemainLen, _astFramingParams[VdecChn].eCodecType, &bBoundAlignStart);
+            s64SearchLen = s64RemainLen;
+            if (u32SendByte < _astFramingParams[VdecChn].u32RemainSize && s64SearchLen > u32BufValid - u32SendByte)
+            {
+                s64SearchLen = u32BufValid - u32SendByte;
+            }
+
+            u32FrmBound = get_next_frame_start_position(pu8CurPos, s64SearchLen, _astFramingParams[VdecChn].eCodecType, &bBoundAlignStart);
             if (u32FrmBound > 0)
             {
                 stVideoStream.u64PTS = pstVideoStream->u64PTS;
@@ -306,10 +330,32 @@ MI_S32 MI_VDEC_SendStream(MI_VDEC_DEV VdecDev, MI_VDEC_CHN VdecChn, MI_VDEC_Vide
 
             if (s64RemainLen >= _astFramingParams[VdecChn].u32FramingBufSize)
             {
+                if (0 == u32FrmBound && u32SendByte > 0 && s64SearchLen < s64RemainLen)
+                {
+                    MI_U32 u32Keep = _astFramingParams[VdecChn].u32RemainSize - u32SendByte;
+                    MI_U32 u32CopyLen = _astFramingParams[VdecChn].u32FramingBufSize - u32Keep;
+
+                    u32CopyLen = (pstVideoStream->u32Len >= u32CopyLen) ? u32CopyLen : pstVideoStream->u32Len;
+                    memmove(_astFramingParams[VdecChn].pu8FramingBuf, pu8CurPos, u32Keep);
+                    memcpy(_astFramingParams[VdecChn].pu8FramingBuf + u32Keep, pstVideoStream->pu8Addr, u32CopyLen);
+                    _astFramingParams[VdecChn].u32RemainSize = u32Keep;
+                    u32BufValid = u32Keep + u32CopyLen;
+                    u32SendByte = 0;
+                    pu8CurPos = _astFramingParams[VdecChn].pu8FramingBuf;
+                    continue;
+                }
+
                 if (0 == u32FrmBound)
                 {
                     DBG_ERR(346, "Framing Buffer Small, And Frame UnFound, Need To Panic\n");
-                    _MI_VDEC_ForceToPanic();
+                    _astFramingParams[VdecChn].u32RemainSize = 0;
+                    s32Ret = MI_ERR_VDEC_FAILED;
+                    break;
+                }
+                else if (s32TimeoutMs >= 0)
+                {
+                    _astFramingParams[VdecChn].u32RemainSize = 0;
+                    break;
                 }
                 else
                 {
@@ -395,19 +441,26 @@ MI_S32 MI_VDEC_StepChn(MI_VDEC_DEV VdecDev, MI_VDEC_CHN VdecChn)
 MI_S32 MI_VDEC_GetUserData(MI_VDEC_DEV VdecDev, MI_VDEC_CHN VdecChn, MI_VDEC_UserData_t *pstUserData, MI_S32 s32MilliSec)
 {
     MI_S32 s32Ret = MI_SUCCESS;
-    static MI_VDEC_GetUserData_t stGetUserData;
+    static MI_VDEC_GetUserData_t astGetUserData[VDEC_MAX_CHN_NUM];
+    MI_VDEC_GetUserData_t *pstGetUserData;
 
-    memset(&stGetUserData, 0, sizeof(stGetUserData));
-    stGetUserData.VdecChn = VdecChn;
-    stGetUserData.u16DataLen = sizeof(stGetUserData.au8UserData);
-    stGetUserData.s32MilliSec = s32MilliSec;
-
-    s32Ret = MI_SYSCALL(MI_VDEC_GET_USER_DATA, &stGetUserData);
-    if ((MI_SUCCESS == s32Ret) && (stGetUserData.u16DataLen > 0))
+    if (VdecChn < 0 || VdecChn >= VDEC_MAX_CHN_NUM)
     {
-        pstUserData->pu8Addr = stGetUserData.au8UserData;
-        pstUserData->u32Len = stGetUserData.u16DataLen;
-        pstUserData->bValid = stGetUserData.bValid;
+        return MI_ERR_VDEC_INVALID_CHNID;
+    }
+
+    pstGetUserData = &astGetUserData[VdecChn];
+    memset(pstGetUserData, 0, sizeof(*pstGetUserData));
+    pstGetUserData->VdecChn = VdecChn;
+    pstGetUserData->u16DataLen = sizeof(pstGetUserData->au8UserData);
+    pstGetUserData->s32MilliSec = s32MilliSec;
+
+    s32Ret = MI_SYSCALL(MI_VDEC_GET_USER_DATA, pstGetUserData);
+    if ((MI_SUCCESS == s32Ret) && (pstGetUserData->u16DataLen > 0))
+    {
+        pstUserData->pu8Addr = pstGetUserData->au8UserData;
+        pstUserData->u32Len = pstGetUserData->u16DataLen;
+        pstUserData->bValid = pstGetUserData->bValid;
     }
     else
     {

@@ -641,7 +641,7 @@ MS_U8 MHal_HDMITx_InfoFrameCheckSum(MsHDMITX_PACKET_TYPE packet_type)
     switch (packet_type)
     {
         case E_HDMITX_VS_INFOFRAME:
-            u32SumVal += (HDMITX_VS_INFO_PKT_TYPE + HDMITX_VS_INFO_PKT_VER + HDMITX_VS_INFO_PKT_LEN);
+            u32SumVal += (HDMITX_VS_INFO_PKT_TYPE + HDMITX_VS_INFO_PKT_VER + MHal_HDMITx_ReadByte(HDMITX_REG_BASE, 0xA6));
             for (i = 0; i < HDMITX_VS_INFO_PKT_LEN; i++)
             {
                 u32SumVal += MHal_HDMITx_ReadByte(HDMITX_REG_BASE, HDMITX_VsPktReg[i]);
@@ -1056,6 +1056,7 @@ void MHal_HDMITx_SendPacket(MsHDMITX_PACKET_TYPE enPktType, MsHDMITX_PACKET_PROC
     {
         MS_U8 ucInfoPktType;
         MS_U8 u8ChkSum;
+        MS_U8 u8Idx;
 
         ucInfoPktType = enPktType & 0x7F;
         gbInfoFrmPktList[ucInfoPktType].enPktCtrl = packet_process;
@@ -1074,30 +1075,40 @@ void MHal_HDMITx_SendPacket(MsHDMITX_PACKET_TYPE enPktType, MsHDMITX_PACKET_PROC
                     {
                         MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xA4, 0xFF, HDMITX_VS_INFO_PKT_TYPE);
                         MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xA5, 0xFF, HDMITX_VS_INFO_PKT_VER);
-                        MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xA6, 0xFF, HDMITX_VS_INFO_PKT_LEN);
                         MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xA9, 0xFF, 0x03);
                         MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xAA, 0xFF, 0x0C);
                         MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xAB, 0xFF, 0x00);
+                        for (u8Idx = 3; u8Idx < HDMITX_VS_INFO_PKT_LEN; u8Idx++)
+                        {
+                            MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, HDMITX_VsPktReg[u8Idx], 0xFF, 0x00);
+                        }
 
                         if (gbInfoFrmPktList[ucInfoPktType].PktPara.VSInfoPktPara.enVSFmt == E_HDMITX_VIDEO_VS_3D)
                         {
-                            MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xAC, 0xE0, E_HDMITX_VIDEO_VS_3D);
-                            MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xAE, 0xFF, (gbInfoFrmPktList[ucInfoPktType].PktPara.VSInfoPktPara.en3DStruct & 0x0F) << 4);
+                            MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xA6, 0xFF, gbInfoFrmPktList[ucInfoPktType].PktPara.VSInfoPktPara.en3DStruct >= E_HDMITX_VIDEO_3D_SidebySide_Half ? 6 : 5);
+                            MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xAC, 0xE0, E_HDMITX_VIDEO_VS_3D << 5);
+                            MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xAD, 0xFF, (gbInfoFrmPktList[ucInfoPktType].PktPara.VSInfoPktPara.en3DStruct & 0x0F) << 4);
                         }
                         else if (gbInfoFrmPktList[ucInfoPktType].PktPara.VSInfoPktPara.enVSFmt == E_HDMITX_VIDEO_VS_4k_2k)
                         {
-                            MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xAC, 0xE0, E_HDMITX_VIDEO_VS_4k_2k);
-                            MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xAE, 0xFF, gbInfoFrmPktList[ucInfoPktType].PktPara.VSInfoPktPara.en4k2kVIC);
+                            MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xA6, 0xFF, 5);
+                            MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xAC, 0xE0, E_HDMITX_VIDEO_VS_4k_2k << 5);
+                            MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xAD, 0xFF, gbInfoFrmPktList[ucInfoPktType].PktPara.VSInfoPktPara.en4k2kVIC);
                         }
                         else
                         {
-                            MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xAC, 0xE0, E_HDMITX_VIDEO_VS_No_Addition);
-                            MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xAE, 0xFF, 0x00);
+                            MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xA6, 0xFF, 4);
+                            MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xAC, 0xE0, E_HDMITX_VIDEO_VS_No_Addition << 5);
+                            MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xAD, 0xFF, 0x00);
                         }
+                    }
+                    else
+                    {
+                        MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xA6, 0xFF, HDMITX_VS_INFO_PKT_LEN);
                     }
 
                     u8ChkSum = MHal_HDMITx_InfoFrameCheckSum(E_HDMITX_VS_INFOFRAME);
-                    MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xAE, 0xFF, u8ChkSum);
+                    MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xA8, 0xFF, u8ChkSum);
                     MHal_HDMITx_Mask_Write(HDMITX_REG_BASE, 0x1B, 0x0002, 0x0002);
                     MHal_HDMITx_Mask_Write(HDMITX_REG_BASE, 0x1D, 0x0002, 0x0002);
                 }

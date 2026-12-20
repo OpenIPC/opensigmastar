@@ -90,8 +90,6 @@ static int DrvHdmitxModuleRemove(struct platform_device *pdev)
 {
     _DrvHdmitxModuleDeInit();
 
-    CamDeviceUnregister(_tHdmitxDevice.devicenode);
-
     return 0;
 }
 

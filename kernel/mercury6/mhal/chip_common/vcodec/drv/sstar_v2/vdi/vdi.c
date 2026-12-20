@@ -863,12 +863,15 @@ int codec3_get_sram_memory(long unsigned int coreIdx, vpuBuffer_t *vb)
 
 int codec3_wait_bus_busy(long unsigned int coreIdx, int timeout, unsigned int gdi_busy_flag)
 {
+    uint64 elapse, cur;
     codec3_info_t *codec3_device;
 
     codec3_device = &s_codec3_info[coreIdx];
 
     if (codec3_device->vpu_fd == -1 || codec3_device->vpu_fd == 0x00)
         return -1;
+
+    CODEC3_GET_TIME_MS(elapse);
 
     while (1)
     {
@@ -881,6 +884,13 @@ int codec3_wait_bus_busy(long unsigned int coreIdx, int timeout, unsigned int gd
         {
             if (codec3_fio_read_register(coreIdx, gdi_busy_flag) == 0x738)
                 break;
+        }
+
+        if (timeout > 0)
+        {
+            CODEC3_GET_TIME_MS(cur);
+            if ((cur - elapse) > timeout)
+                return -1;
         }
     }
 
@@ -940,6 +950,7 @@ int codec3_wait_vpu_busy(long unsigned int coreIdx, int timeout, unsigned int ad
 
 int codec3_wait_vcpu_bus_busy(long unsigned int coreIdx, int timeout, unsigned int addr_bit_busy_flag)
 {
+    uint64 elapse, cur;
     codec3_info_t *codec3_device;
     int normalReg = 1;
 
@@ -947,6 +958,8 @@ int codec3_wait_vcpu_bus_busy(long unsigned int coreIdx, int timeout, unsigned i
 
     if (codec3_device->vpu_fd == -1 || codec3_device->vpu_fd == 0x00)
         return -1;
+
+    CODEC3_GET_TIME_MS(elapse);
 
     if (addr_bit_busy_flag & 0x8000)
     {
@@ -965,6 +978,13 @@ int codec3_wait_vcpu_bus_busy(long unsigned int coreIdx, int timeout, unsigned i
             if (codec3_fio_read_register(coreIdx, addr_bit_busy_flag) == 0x40)
                 break;
         }
+
+        if (timeout > 0)
+        {
+            CODEC3_GET_TIME_MS(cur);
+            if ((cur - elapse) > timeout)
+                return -1;
+        }
     }
 
     return 0;
@@ -972,6 +992,7 @@ int codec3_wait_vcpu_bus_busy(long unsigned int coreIdx, int timeout, unsigned i
 
 int codec3_wait_interrupt(long unsigned int core_idx, unsigned int instIdx, int timeout)
 {
+    uint64 elapse, cur;
     codec3_info_t *codec3_device;
     int intr_reason = -1;
     int int_sts_reg;
@@ -981,6 +1002,8 @@ int codec3_wait_interrupt(long unsigned int core_idx, unsigned int instIdx, int 
 
     if (codec3_device->vpu_fd == -1 || codec3_device->vpu_fd == 0x00)
         return -1;
+
+    CODEC3_GET_TIME_MS(elapse);
 
     int_sts_reg = W5_VPU_VPU_INT_STS;
     int_reason_reg = W5_VPU_VINT_REASON;
@@ -993,6 +1016,16 @@ int codec3_wait_interrupt(long unsigned int core_idx, unsigned int instIdx, int 
             {
                 codec3_write_register(core_idx, W5_VPU_VINT_REASON_CLR, intr_reason);
                 codec3_write_register(core_idx, W5_VPU_VINT_CLEAR, 1);
+                break;
+            }
+        }
+
+        if (timeout > 0)
+        {
+            CODEC3_GET_TIME_MS(cur);
+            if ((cur - elapse) > timeout)
+            {
+                intr_reason = -1;
                 break;
             }
         }

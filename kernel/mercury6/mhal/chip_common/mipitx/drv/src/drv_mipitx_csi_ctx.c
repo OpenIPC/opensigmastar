@@ -22,8 +22,6 @@ unsigned char DrvMipiTxCsiCtxInit(void)
     }
     else
     {
-        gbMipiTxCsiCtxInit = TRUE;
-
         gstMipiTxCsiCtxTbl.bUsed = FALSE;
 
         gstMipiTxCsiCtxTbl.pstHalCtx = CamOsMemAlloc(sizeof(DrvMipiTxCsiHalCtxContain_t));
@@ -40,11 +38,13 @@ unsigned char DrvMipiTxCsiCtxInit(void)
             if (gstMipiTxCsiCtxTbl.pstHwCtx == NULL)
             {
                 CamOsMemRelease(gstMipiTxCsiCtxTbl.pstHalCtx);
+                gstMipiTxCsiCtxTbl.pstHalCtx = NULL;
                 MIPITX_CSI_ERR("[MIPITX_CSI_CTX] %s %d, Allocate Hal Ctx Fail\n", __FUNCTION__, 80);
                 bRet = FALSE;
             }
             else
             {
+                gbMipiTxCsiCtxInit = TRUE;
                 bRet = TRUE;
             }
         }
@@ -83,7 +83,7 @@ unsigned char DrvMipiTxCsiCtxAllocate(DrvMipiTxCsiCtxConfig_t **pCtx)
     {
         *pCtx = NULL;
 
-        if (gstMipiTxCsiCtxTbl.bUsed == FALSE)
+        if (gbMipiTxCsiCtxInit && gstMipiTxCsiCtxTbl.bUsed == FALSE)
         {
             gstMipiTxCsiCtxTbl.bUsed = TRUE;
             memset(gstMipiTxCsiCtxTbl.pstHalCtx, 0, sizeof(DrvMipiTxCsiHalCtxContain_t));

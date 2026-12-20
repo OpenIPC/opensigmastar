@@ -578,7 +578,7 @@ MI_S32 mi_sys_ringpool_GetHeadRecordUnrelease(MI_SYS_RINGPOOL_HANDLE handle, MI_
     if (u32MaxMsToWait && pstRingPoolRes->s32ChnId != -1)
     {
         CamOsConditionTimedWait(&pstRingPoolRes->wait_queue,
-                                (ret = mi_sys_ringpool_GetHeadRecord(handle, s32ChnId, pNextContentRecord, FALSE, FALSE)) == MI_SUCCESS,
+                                (ret = mi_sys_ringpool_GetHeadUnrelease(handle, s32ChnId, pNextContentRecord, bReadFlag, FALSE)) == MI_SUCCESS,
                                 u32MaxMsToWait);
     }
 
@@ -984,13 +984,13 @@ MI_S32 mi_sys_ringpool_ReleaseTailRecord(MI_SYS_RINGPOOL_HANDLE handle, MI_BOOL 
         return MI_ERR_SYS_BUF_EMPTY;
     }
 
+    pstInternalRecord = CAM_OS_LIST_LAST_ENTRY(&pstRingPoolRes->rec_info_list, mi_sys_internal_record_t, rec_queue_node);
+    pstRingPoolInfo = _MI_SYS_IMPL_FindRingPoolByRecord(pstRingPoolRes, &pstInternalRecord->stContentRecord);
+
     if (bFromISR)
         CamOsSpinLock(&pstRingPoolInfo->spinlock_of_recordlist);
     else
         CamOsSpinLockIrqSave(&pstRingPoolInfo->spinlock_of_recordlist);
-
-    pstInternalRecord = CAM_OS_LIST_LAST_ENTRY(&pstRingPoolRes->rec_info_list, mi_sys_internal_record_t, rec_queue_node);
-    pstRingPoolInfo = _MI_SYS_IMPL_FindRingPoolByRecord(pstRingPoolRes, &pstInternalRecord->stContentRecord);
 
     MI_SYS_BUG_ON(1320, pstInternalRecord->stContentRecord.PA < pstRingPoolInfo->PA);
     MI_SYS_BUG_ON(1321, !pstInternalRecord->stContentRecord.VA_In_Kernel);

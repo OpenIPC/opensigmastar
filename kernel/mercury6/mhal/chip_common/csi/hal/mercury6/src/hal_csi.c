@@ -2207,8 +2207,8 @@ void HalCsiAna4Lane_SkipHsInHSRXMode(u32 id, u32 csi_rx_clk_skip_ns, u32 csi_rx_
 {
     volatile DPHYAna4Lane_t *pcsi_ana4lane_handle = g_ptDPHYAna4Lane[id];
 
-    pcsi_ana4lane_handle->reg_csi_rx_clk_skip_ns = 0x13;
-    pcsi_ana4lane_handle->reg_csi_rx_data_skip_ns = 0x13;
+    pcsi_ana4lane_handle->reg_csi_rx_clk_skip_ns = csi_rx_clk_skip_ns;
+    pcsi_ana4lane_handle->reg_csi_rx_data_skip_ns = csi_rx_data_skip_ns;
 }
 
 void HalCsiAna4Lane_SkewDelay(u32 id, CSI_DATA_LANE_e csi_data_lane, u32 csi_skew_dly, CSI_ONOFF_e csi_skew_en)

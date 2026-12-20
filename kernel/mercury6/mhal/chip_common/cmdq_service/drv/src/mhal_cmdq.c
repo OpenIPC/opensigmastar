@@ -649,6 +649,8 @@ MHAL_CMDQ_CmdqInterface_t *MHAL_CMDQ_GetSysCmdqService(MS_S32 nCmdqId, MHAL_CMDQ
         if (!pCmdqPriv)
         {
             CamOsPrintf("%s (%d) FAIL\n", __FUNCTION__, nCmdqId);
+            CamOsMutexUnlock(&gInitBufMutex);
+            return NULL;
         }
 
         pCmdqPriv->bForceRIU = bForceRIU;
@@ -765,6 +767,8 @@ MHAL_CMDQ_CmdqInterface_t *MHAL_CMDQ_GetSysCmdqServiceBufferDirectMode(MS_S32 nC
         if (!pCmdqPriv)
         {
             CamOsPrintf("%s (%d) FAIL\n", __FUNCTION__, nCmdqId);
+            CamOsMutexUnlock(&gInitBufMutex);
+            return NULL;
         }
 
         gCmdqOps[nCmdqId].pCtx = pCmdqPriv;

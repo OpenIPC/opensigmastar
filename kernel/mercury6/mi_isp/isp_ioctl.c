@@ -468,6 +468,7 @@ static int __init EXTRA_MODULE_NAME__module_init(void)
 
 static void __exit EXTRA_MODULE_NAME__module_exit(void)
 {
+    remove_proc_subtree(EXTRA_MODULE_NAME__midevice.name, NULL);
     proc_remove(debug_level_file);
     proc_remove(debug_file_file);
     proc_remove(debug_func_file);

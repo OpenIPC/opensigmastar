@@ -257,8 +257,10 @@ mercury6: all eleven kernel modules build from source against a Mercury6
 ISP → scaler pipeline with `poll()` and give the same frames, the same
 kernel log and `/proc/mi_modules` output, and the same load and unload as
 SigmaStar's own modules ([docs/mercury6.md](docs/mercury6.md)), also with
-all of SigmaStar's user-space libraries replaced by ours. Not run on
-hardware.
+all of SigmaStar's user-space libraries replaced by ours. SigmaStar's bugs
+of severity 1-3 found on the way are fixed
+([docs/mercury6-vendor-bugs.md](docs/mercury6-vendor-bugs.md)), and the
+whole stack can be unloaded and loaded again. Not run on hardware.
 
 ## License
 
@@ -266,6 +268,9 @@ The repository is GPL-3.0 (`LICENSE`). `kernel/hdmi` and `kernel/kcompat`
 are GPL-2.0, as kernel modules. The vendor sources under `kernel/hdmitx`,
 `kernel/disp`, `kernel/panel`, `kernel/rgn` and `kernel/common` and the headers
 under `include/` and `userspace/mercury6/libcam_{os,fs}_wrapper` keep
-SigmaStar's own notices. The third-party code in `kernel/mercury6/mi_ldc`
+SigmaStar's own notices. The modules and libraries under `kernel/mercury6` and
+`userspace/mercury6` are rebuilt from SigmaStar's binaries and keep the
+licence SigmaStar declared for each (mostly `MODULE_LICENSE("PROPRIETARY")`).
+The third-party code in `kernel/mercury6/mi_ldc`
 (cJSON, math-sll and the Simd Library, MIT; ncnn, BSD-3) keeps its own
 licence headers.

@@ -2688,6 +2688,11 @@ MI_S32 MI_ISP_API_EXCUTE_CMD(MI_U32 DevId, MI_U32 Channel, MI_U32 cmd_type, MI_U
     MI_U8 *pParamArray[6] = {0};
     MI_U16 i;
 
+    if (u16ParamNum > 6)
+    {
+        return -1;
+    }
+
     for (i = 0; i < u16ParamNum; i++)
     {
         pParamArray[i] = param_buf + sizeof(MI_U16) * 2 + sizeof(MI_U32) * u16ParamNum + pParamOffset[i];
@@ -2772,6 +2777,11 @@ MI_S32 MI_ISP_ALGO_API_CmdLoadBinFile(MI_U32 DevId, MI_U32 Channel, MI_U8 *binda
 
         if (sParam.u32MagicKey == magic_key)
         {
+            if (datalen < sizeof(MI_U32) + sizeof(MI_ISP_CMD_HEADER_t)
+                || (MI_U32)sParam.sCmdheader.CmdLen > datalen - sizeof(MI_U32) - sizeof(MI_ISP_CMD_HEADER_t))
+            {
+                return -1;
+            }
             ret = MI_ISP_API_EXCUTE_CMD(DevId, Channel, sParam.sCmdheader.CmdType, p_packet + sizeof(MI_U32) + sizeof(MI_ISP_CMD_HEADER_t));
             datalen -= sParam.sCmdheader.CmdLen + sizeof(MI_U32) + sizeof(MI_ISP_CMD_HEADER_t);
             if (datalen == 0)
@@ -2783,6 +2793,7 @@ MI_S32 MI_ISP_ALGO_API_CmdLoadBinFile(MI_U32 DevId, MI_U32 Channel, MI_U8 *binda
         else
         {
             ISPMID_DBG("Failed to Compare magic key : 0x%x\n", magic_key);
+            return -1;
         }
     }
 

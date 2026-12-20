@@ -274,7 +274,10 @@ MI_S32 MI_LDC_IMPL_Memcpy(void *pdst, void *psrc, MI_U32 u32Length, MI_BOOL bIsP
         return s32Ret;
 
     if (!MI_LDC_IS_KERNEL_ADDR(psrc))
-        CamOsCopyFromUpperLayer(pdst, psrc, u32Length);
+    {
+        if (CamOsCopyFromUpperLayer(pdst, psrc, u32Length))
+            return s32Ret;
+    }
     else
         memcpy(pdst, psrc, u32Length);
 
@@ -1864,9 +1867,9 @@ static mi_sys_TaskStatus_e _MI_LDC_IMPL_CheckInputTaskStatus(struct MHAL_CMDQ_Cm
         if (mi_ldc_time_diff(pstChnInfo->last_jiffies, CamOsGetJiffies()) > CamOsGetHz() * 2)
         {
             LDC_KMSG(2721, "LDC NO ISR for more than 2 seconds!!!, force drop input task.");
+            eStatus = E_MI_SYS_TASK_DONE;
         }
-
-        if (pstLdcInputTaskInfo->u32TaskIsrCnt != pstDevInfo->u32FrameDoneCnt)
+        else if (pstLdcInputTaskInfo->u32TaskIsrCnt != pstDevInfo->u32FrameDoneCnt)
             eStatus = E_MI_SYS_TASK_DONE;
         else
             eStatus = E_MI_SYS_TASK_RUNING;
@@ -1910,6 +1913,7 @@ static mi_sys_TaskStatus_e _MI_LDC_IMPL_DequeueInputTask(struct MHAL_CMDQ_CmdqIn
     if (!pstChnInfo)
     {
         DBG_ERR(2767, "Cannot find devid:%d chn:%d ChnInfo\n", pstDevInfo->u32DevId, pstInputTask->u32ChnId);
+        return E_MI_SYS_TASK_DONE;
     }
 
     LDC_CHN_RLOCK(2770, pstChnInfo);
@@ -1967,6 +1971,8 @@ static mi_sys_TaskStatus_e _MI_LDC_IMPL_CheckOutputTaskStatus(struct MHAL_CMDQ_C
         if (mi_ldc_time_diff(pstChnInfo->last_jiffies, CamOsGetJiffies()) > CamOsGetHz() * 2)
         {
             LDC_KMSG(2828, "LDC NO ISR for more than 2 seconds!!!, force drop input task.");
+            eStatus = E_MI_SYS_TASK_DROP;
+            goto __exit_unlock;
         }
 
         if (pLdcOutTaskInfo->u32TaskIsrCnt == pstDevInfo->u32FrameDoneCnt)
@@ -2433,14 +2439,24 @@ __exit_func:
     if ((vaddr) && (size))                                                                          \
     {                                                                                               \
         LDC_FLOW(line, "try alloc mem:%s, vaddr:%p sz:%d", name, vaddr, size);                      \
-        size += ext;                                                                                \
-        s32Ret = MI_LDC_IMPL_MemAlloc(chn, name, buf, size, TRUE);                                  \
+        if ((size) + (ext) < (size))                                                                \
+        {                                                                                           \
+            memset(buf, 0, sizeof(*(buf)));                                                         \
+            s32Ret = MI_ERR_LDC_ILLEGAL_PARAM;                                                      \
+            goto __exit_buf;                                                                        \
+        }                                                                                           \
+        s32Ret = MI_LDC_IMPL_MemAlloc(chn, name, buf, (size) + (ext), TRUE);                        \
         if (s32Ret != MI_SUCCESS)                                                                   \
         {                                                                                           \
             DBG_ERR(line, "failed to alloc mem:%s\n", name);                                        \
             goto __exit_buf;                                                                        \
         }                                                                                           \
-        MI_LDC_IMPL_Memcpy((buf)->pVirAddr, vaddr, size, FALSE);                                    \
+        s32Ret = MI_LDC_IMPL_Memcpy((buf)->pVirAddr, vaddr, size, FALSE);                           \
+        if (s32Ret != MI_SUCCESS)                                                                   \
+        {                                                                                           \
+            DBG_ERR(line, "failed to copy mem:%s\n", name);                                         \
+            goto __exit_buf;                                                                        \
+        }                                                                                           \
         if (ext)                                                                                    \
             ((MI_U8 *)(buf)->pVirAddr)[size] = 0;                                                   \
         LDC_FLOW(line, "alloc mem:%s, vaddr:%p", name, (buf)->pVirAddr);                            \
@@ -2456,7 +2472,12 @@ __exit_func:
             DBG_ERR(line, "failed to alloc mem:%s\n", name);                                        \
             goto __exit_buf;                                                                        \
         }                                                                                           \
-        MI_LDC_IMPL_Memcpy((buf)->pVirAddr, vaddr, size, FALSE);                                    \
+        s32Ret = MI_LDC_IMPL_Memcpy((buf)->pVirAddr, vaddr, size, FALSE);                           \
+        if (s32Ret != MI_SUCCESS)                                                                   \
+        {                                                                                           \
+            DBG_ERR(line, "failed to copy mem:%s\n", name);                                         \
+            goto __exit_buf;                                                                        \
+        }                                                                                           \
         LDC_FLOW(line, "alloc mem:%s, vaddr:%p", name, (buf)->pVirAddr);                            \
     }
 
@@ -2566,19 +2587,23 @@ static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_
 __exit_buf:
     if (s32Ret != MI_SUCCESS)
     {
-        if (!pConfigAddr || !u32ConfigSize)
+        if (!pConfigAddr || !u32ConfigSize
+            || !memcmp(&pstTmpInerChnAttr->stConfigBuf, &pstCurInerChnAttr->stConfigBuf, sizeof(MI_LDC_IMPL_MmaBuf_t)))
             memset(&pstTmpInerChnAttr->stConfigBuf, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
 
         switch (pstTmpInerChnAttr->eInfoType)
         {
             case MI_LDC_MAPINFOTYPE_DISPMAP:
-                if (!pstDispMapInfo->pXmapAddr || !pstDispMapInfo->u32XmapSize)
+                if (!pstDispMapInfo->pXmapAddr || !pstDispMapInfo->u32XmapSize
+                || !memcmp(&pstTmpInerChnAttr->stDispMapInfo_X, &pstCurInerChnAttr->stDispMapInfo_X, sizeof(MI_LDC_IMPL_MmaBuf_t)))
                     memset(&pstTmpInerChnAttr->stDispMapInfo_X, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
-                if (!pstDispMapInfo->pYmapAddr || !pstDispMapInfo->u32YmapSize)
+                if (!pstDispMapInfo->pYmapAddr || !pstDispMapInfo->u32YmapSize
+                || !memcmp(&pstTmpInerChnAttr->stDispMapInfo_Y, &pstCurInerChnAttr->stDispMapInfo_Y, sizeof(MI_LDC_IMPL_MmaBuf_t)))
                     memset(&pstTmpInerChnAttr->stDispMapInfo_Y, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
                 break;
             case MI_LDC_MAPINFOTYPE_SENSORCALIB:
-                if (!pstCalibInfo->pCalibPolyBinAddr || !pstCalibInfo->u32CalibPolyBinSize)
+                if (!pstCalibInfo->pCalibPolyBinAddr || !pstCalibInfo->u32CalibPolyBinSize
+                || !memcmp(&pstTmpInerChnAttr->stCalibInfo, &pstCurInerChnAttr->stCalibInfo, sizeof(MI_LDC_IMPL_MmaBuf_t)))
                     memset(&pstTmpInerChnAttr->stCalibInfo, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
                 break;
             default:
@@ -3759,6 +3784,11 @@ static MI_S32 _MI_LDC_IMPL_CreateDeviceWrap(MI_LDC_DEV devId, MI_BOOL bExternal)
     }
 
     pstDevInfo = CamOsMemAlloc(sizeof(MI_LDC_IMPL_DevInfo_t));
+    if (!pstDevInfo)
+    {
+        s32Ret = MI_ERR_LDC_NOMEM;
+        goto __exit_unlock;
+    }
     memset(pstDevInfo, 0, sizeof(MI_LDC_IMPL_DevInfo_t));
     pstDevInfo->u32DevId = devId;
     pstDevInfo->u32MagicNumber = __MI_LDC_DEV_MAGIC__;
@@ -3767,12 +3797,14 @@ static MI_S32 _MI_LDC_IMPL_CreateDeviceWrap(MI_LDC_DEV devId, MI_BOOL bExternal)
     if (!bExternal && _MI_LDC_IMPL_RegisterSysDev(pstDevInfo, devId) != MI_SUCCESS)
     {
         DBG_ERR(4952, "Fail to register sys dev.\n");
+        s32Ret = MI_ERR_LDC_FAIL;
         goto __exit_release_mem;
     }
 
     if (_MI_LDC_IMPL_RegisterMHalDev(pstDevInfo, devId) != MI_SUCCESS)
     {
         DBG_ERR(4959, "Fail to register mhal dev.\n");
+        s32Ret = MI_ERR_LDC_FAIL;
         goto __exit_unreg_sysdev;
     }
 
@@ -3780,6 +3812,7 @@ static MI_S32 _MI_LDC_IMPL_CreateDeviceWrap(MI_LDC_DEV devId, MI_BOOL bExternal)
     if (CamOsMemCacheCreate(&pstDevInfo->stTaskInfoMemCach, "mi_ldc_taskinfo", sizeof(MI_LDC_IMPL_TaskInfo_t), TRUE) != CAM_OS_OK)
     {
         DBG_ERR(4967, "Fail to Create Task Cache Info.\n");
+        s32Ret = MI_ERR_LDC_NOMEM;
         goto __exit_unreg_haldev;
     }
 

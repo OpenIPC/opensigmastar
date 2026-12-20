@@ -86,7 +86,7 @@ int MVE_ResizeBilinearC3(const unsigned char* src, int srcstride, int srcw, int 
         sx = static_cast<int>(fx);
         fx -= sx;
 
-        if (sx < 0)
+        if (sx < 0 || fx < 0.f)
         {
             sx = 0;
             fx = 0.f;
@@ -112,7 +112,7 @@ int MVE_ResizeBilinearC3(const unsigned char* src, int srcstride, int srcw, int 
         sy = static_cast<int>(fy);
         fy -= sy;
 
-        if (sy < 0)
+        if (sy < 0 || fy < 0.f)
         {
             sy = 0;
             fy = 0.f;
@@ -413,7 +413,7 @@ int MVE_ResizeBilinearC2(const unsigned char* src, int srcstride, int srcw, int 
         sx = static_cast<int>(fx);
         fx -= sx;
 
-        if (sx < 0)
+        if (sx < 0 || fx < 0.f)
         {
             sx = 0;
             fx = 0.f;
@@ -439,7 +439,7 @@ int MVE_ResizeBilinearC2(const unsigned char* src, int srcstride, int srcw, int 
         sy = static_cast<int>(fy);
         fy -= sy;
 
-        if (sy < 0)
+        if (sy < 0 || fy < 0.f)
         {
             sy = 0;
             fy = 0.f;
@@ -729,7 +729,7 @@ int MVE_ResizeBilinearC1(const unsigned char* src, int srcstride, int srcw, int 
         sx = static_cast<int>(fx);
         fx -= sx;
 
-        if (sx < 0)
+        if (sx < 0 || fx < 0.f)
         {
             sx = 0;
             fx = 0.f;
@@ -755,7 +755,7 @@ int MVE_ResizeBilinearC1(const unsigned char* src, int srcstride, int srcw, int 
         sy = static_cast<int>(fy);
         fy -= sy;
 
-        if (sy < 0)
+        if (sy < 0 || fy < 0.f)
         {
             sy = 0;
             fy = 0.f;

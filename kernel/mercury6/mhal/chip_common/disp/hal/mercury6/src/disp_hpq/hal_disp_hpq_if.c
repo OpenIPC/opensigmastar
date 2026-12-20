@@ -200,7 +200,7 @@ unsigned char MDrv_PQ_InitSourceTypeTable(PQ_WIN eWindow)
 
                 MDrv_PQ_SetSrcType(PQ_MAIN_WINDOW, i);
                 u16TblIdx = MDrv_PQ_GetTableIndex(PQ_MAIN_WINDOW, 0);
-                MDrv_PQ_LoadTableData(PQ_MAIN_WINDOW, u16TblIdx, 0, u8SourceInfoBuf, 48);
+                MDrv_PQ_LoadTableData(PQ_MAIN_WINDOW, u16TblIdx, 0, u8SourceInfoBuf, sizeof(u8SourceInfoBuf));
 
                 gstPqSrcTypeCfg.pSrcTypeInfoTbl[i].u8Device    = u8SourceInfoBuf[0];
                 gstPqSrcTypeCfg.pSrcTypeInfoTbl[i].u8Interface = u8SourceInfoBuf[1];

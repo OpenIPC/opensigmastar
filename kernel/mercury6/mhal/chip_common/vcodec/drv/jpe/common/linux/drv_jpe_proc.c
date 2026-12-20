@@ -313,9 +313,12 @@ void JpeProcInit(JpeDev_t *pJpeDev)
     }
 
     ptNewEntry = MEM_CALLOC(1, sizeof(JpeDevList_t));
-    if (ptNewEntry) memset(ptNewEntry, 0, sizeof(JpeDevList_t));
-    ptNewEntry->pJpeDev = pJpeDev;
-    CAM_OS_LIST_ADD_TAIL(&ptNewEntry->tList, &_gtJpeDevList.tList);
+    if (ptNewEntry)
+    {
+        memset(ptNewEntry, 0, sizeof(JpeDevList_t));
+        ptNewEntry->pJpeDev = pJpeDev;
+        CAM_OS_LIST_ADD_TAIL(&ptNewEntry->tList, &_gtJpeDevList.tList);
+    }
 
     _gJpeDevCnt++;
 
@@ -336,7 +339,6 @@ void JpeProcDeInit(JpeDev_t *pJpeDev)
         {
             remove_proc_entry("dev_info", _gpRootJpeDir);
             remove_proc_entry("ctx_info", _gpRootJpeDir);
-            remove_proc_entry("histenc_param", _gpRootJpeDir);
             remove_proc_entry("jpe", NULL);
             _gpRootJpeDir = NULL;
         }

@@ -57,6 +57,11 @@ MI_S32 MI_JPD_CreateChn(MI_U32 JpdDev, MI_U32 JpdChn, MI_JPD_ChnCreatConf_t *pst
 
     MI_JPD_CHECK_POINTER(102, pstChnCreatConf);
 
+    if (JpdChn >= sizeof(_astUsrChnInfo) / sizeof(_astUsrChnInfo[0]))
+    {
+        return MI_ERR_JPD_INVALID_CHNID;
+    }
+
     stCreateChn.JpdChn = JpdChn;
     memcpy(&stCreateChn.stChnCreatConf, pstChnCreatConf, sizeof(MI_JPD_ChnCreatConf_t));
 
@@ -78,6 +83,11 @@ MI_S32 MI_JPD_DestroyChn(MI_U32 JpdDev, MI_U32 JpdChn)
 {
     MI_S32 s32Ret = MI_SUCCESS;
 
+    if (JpdChn >= sizeof(_astUsrChnInfo) / sizeof(_astUsrChnInfo[0]))
+    {
+        return MI_ERR_JPD_INVALID_CHNID;
+    }
+
     CamOsMutexLock(&_astUsrChnInfo[JpdChn].stMutex);
     if (_astUsrChnInfo[JpdChn].stRingPoolInfo.VA != NULL)
     {
@@ -87,13 +97,21 @@ MI_S32 MI_JPD_DestroyChn(MI_U32 JpdDev, MI_U32 JpdChn)
             s32Ret = MI_ERR_JPD_FAILED;
             goto EXIT;
         }
+        _astUsrChnInfo[JpdChn].stRingPoolInfo.VA = NULL;
     }
 
     s32Ret = MI_SYSCALL(MI_JPD_DESTROY_CHN, &JpdChn);
+    if (s32Ret == MI_SUCCESS)
+    {
+        memset(&_astUsrChnInfo[JpdChn].stRingPoolInfo, 0, sizeof(_MI_JPD_RingPoolInfo_t));
+    }
 
 EXIT:
     CamOsMutexUnlock(&_astUsrChnInfo[JpdChn].stMutex);
-    CamOsMutexDestroy(&_astUsrChnInfo[JpdChn].stMutex);
+    if (s32Ret == MI_SUCCESS)
+    {
+        CamOsMutexDestroy(&_astUsrChnInfo[JpdChn].stMutex);
+    }
 
     return s32Ret;
 }
@@ -172,6 +190,11 @@ MI_S32 MI_JPD_GetStreamBuf(MI_U32 JpdDev, MI_U32 JpdChn, MI_U32 u32RequiredLengt
 
     MI_JPD_CHECK_POINTER(216, pstRetStreamBuf);
 
+    if (JpdChn >= sizeof(_astUsrChnInfo) / sizeof(_astUsrChnInfo[0]))
+    {
+        return MI_ERR_JPD_INVALID_CHNID;
+    }
+
     CamOsMutexLock(&_astUsrChnInfo[JpdChn].stMutex);
     memset(&stRingPoolInfo, 0, sizeof(MI_JPD_RingPoolGetInfo_t));
     memset(&stRingPoolHandle, 0, sizeof(MI_JPD_RingPoolGetHandle_t));
@@ -218,6 +241,11 @@ MI_S32 MI_JPD_GetStreamBuf(MI_U32 JpdDev, MI_U32 JpdChn, MI_U32 u32RequiredLengt
         memcpy(pstRetStreamBuf, &stGetStreamBuf.stRetStreamBuf, sizeof(MI_JPD_StreamBuf_t));
         pstRetStreamBuf->pu8HeadVirtAddr = (MI_U8 *)_astUsrChnInfo[JpdChn].stRingPoolInfo.VA
                                            + (pstRetStreamBuf->u64HeadPhyAddr - _astUsrChnInfo[JpdChn].stRingPoolInfo.PA);
+        if (pstRetStreamBuf->u32TailLength > 0)
+        {
+            pstRetStreamBuf->pu8TailVirtAddr = (MI_U8 *)_astUsrChnInfo[JpdChn].stRingPoolInfo.VA
+                                               + (pstRetStreamBuf->u64TailPhyAddr - _astUsrChnInfo[JpdChn].stRingPoolInfo.PA);
+        }
     }
     else if (s32Ret == MI_ERR_JPD_BUF_FULL)
     {

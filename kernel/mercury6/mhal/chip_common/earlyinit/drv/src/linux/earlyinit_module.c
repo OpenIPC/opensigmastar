@@ -101,15 +101,25 @@ static long sensor_earlyinit_ioctl(struct file *fp, unsigned int cmd, unsigned l
 static int ss_sensor_earlyinit_probe(struct platform_device *pdev)
 {
     struct miscdevice *sensor_earlyinit_dev;
+    int ret;
 
     sensor_earlyinit_dev = kzalloc(sizeof(struct miscdevice), GFP_KERNEL);
-    pdev->dev.platform_data = sensor_earlyinit_dev;
+    if (!sensor_earlyinit_dev)
+    {
+        return -ENOMEM;
+    }
 
     sensor_earlyinit_dev->minor = MISC_DYNAMIC_MINOR;
     sensor_earlyinit_dev->name = "sensor_earlyinit";
     sensor_earlyinit_dev->fops = &sensor_earlyinit_fops;
     sensor_earlyinit_dev->parent = &pdev->dev;
-    misc_register(sensor_earlyinit_dev);
+    ret = misc_register(sensor_earlyinit_dev);
+    if (ret)
+    {
+        kfree(sensor_earlyinit_dev);
+        return ret;
+    }
+    pdev->dev.platform_data = sensor_earlyinit_dev;
 
     return 0;
 }

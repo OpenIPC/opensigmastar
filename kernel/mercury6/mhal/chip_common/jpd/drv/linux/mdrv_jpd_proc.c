@@ -322,8 +322,11 @@ void JpdProcInit(JPD_Dev_t *mdev)
     }
 
     ptNewEntry = CamOsMemCalloc(1, sizeof(JpdDevList_t));
-    ptNewEntry->mdev = mdev;
-    CAM_OS_LIST_ADD_TAIL(&ptNewEntry->tList, &_gtJpdDevList.tList);
+    if (ptNewEntry)
+    {
+        ptNewEntry->mdev = mdev;
+        CAM_OS_LIST_ADD_TAIL(&ptNewEntry->tList, &_gtJpdDevList.tList);
+    }
 
     _gJpdDevCnt++;
 

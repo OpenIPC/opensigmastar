@@ -338,6 +338,7 @@ static int DrvVif_Init_Common(struct platform_device *pdev)
         VIFLOG(VIF_LOG_LV_INFO, "[VIF] failed to request vif irq #%d\n", vif_dev_ctx.irq_vif);
     }
 
+    cpumask_clear(&_2nd_cpu_mask);
     cpumask_set_cpu(1, &_2nd_cpu_mask);
     CamOsIrqSetAffinityHint(vif_dev_ctx.irq_vif, (CamOsCpuMask_t *)&_2nd_cpu_mask);
 

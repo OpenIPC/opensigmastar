@@ -532,7 +532,7 @@ static MS_S32 MApi_JPD_WriteReg(JPD_Ctx_t *pCtx)
     MS_U8 i;
     MS_U8 com_num = 0;
     MS_U8 comp[JPEG_MAXCOMPONENTS];
-    NJPD_BufCfg structBuf;
+    NJPD_BufCfg structBuf = {0};
     MS_PHY u32MWCBufAddr = 0;
     MS_PHY u32VtrlMWCBufAddr = 0;
 

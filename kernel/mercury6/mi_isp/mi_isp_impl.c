@@ -1154,7 +1154,7 @@ static inline MI_S32 _MI_ISP_IMPL_GetInputMode(MI_SYS_BindType_e eBindType, MI_S
                 *peInput = E_MHAL_ISP_INPUT_MODE_FRAMEBUF_DVR_MODE;
                 break;
             default:
-                if (eInputPixel > E_MI_SYS_PIXEL_FRAME_RGB_BAYER_BASE && eInputPixel < E_MI_SYS_PIXEL_FRAME_RGB_BAYER_NUM)
+                if (eInputPixel >= E_MI_SYS_PIXEL_FRAME_RGB_BAYER_BASE && eInputPixel < E_MI_SYS_PIXEL_FRAME_RGB_BAYER_NUM)
                 {
                     *peInput = E_MHAL_ISP_INPUT_MODE_FRAMEBUF_CAM_MODE;
                 }
@@ -1314,7 +1314,7 @@ static inline MI_U32 _MI_ISP_IMPL_GetTranPixelToBit(MI_SYS_PixelFormat_e ePixelF
     {
         u32PixelBit = 16;
     }
-    else if (ePixelFormat > E_MI_SYS_PIXEL_FRAME_RGB_BAYER_BASE && ePixelFormat < E_MI_SYS_PIXEL_FRAME_RGB_BAYER_NUM)
+    else if (ePixelFormat >= E_MI_SYS_PIXEL_FRAME_RGB_BAYER_BASE && ePixelFormat < E_MI_SYS_PIXEL_FRAME_RGB_BAYER_NUM)
     {
         eBitMode = (ePixelFormat - E_MI_SYS_PIXEL_FRAME_RGB_BAYER_BASE) / E_MI_SYS_PIXEL_BAYERID_MAX;
         switch (eBitMode)
@@ -1865,7 +1865,7 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
 
     if (pstMHALCMDQ == NULL)
     {
-        pstOutputTask->pOutputTaskDrvPrivData = (void *)pstDevRes->stIspIsrAttr.u32FrameDoneCnt;
+        pstInputTask->pInputTaskDrvPrivData = (void *)pstDevRes->stIspIsrAttr.u32FrameDoneCnt;
         pstOutputTask->pOutputTaskDrvPrivData = (void *)pstDevRes->stIspIsrAttr.u32FrameDoneCnt;
     }
 
@@ -2412,9 +2412,15 @@ static inline MI_U32 _MI_ISP_IMPL_ResetDevPass(MI_SYS_DRV_HANDLE hDrvHandle, str
         {
             MI_ISP_IMPL_ChnRes_t *pstChnRes = g_stIspModRes.stDevRes[pstDevRes->devId].pstChnRes[chnId];
 
-            if (pstChnRes && pstChnRes->bCreate == TRUE && pstChnRes->pIspCtx)
+            if (pstChnRes && pstChnRes->bCreate == TRUE)
             {
-                MHalVpeIspInputClose(pstChnRes->pIspCtx);
+                MI_U32 i;
+
+                for (i = 0; i < pstChnRes->u32TotalMultiChnNum; i++)
+                {
+                    if (pstChnRes->pIspCtx[i])
+                        MHalVpeIspInputClose(pstChnRes->pIspCtx[i]);
+                }
                 pstChnRes->stMhalIspInputCfg.u32Width = 0;
                 pstChnRes->stMhalIspInputCfg.u32Height = 0;
             }
@@ -2575,7 +2581,7 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_DequeueOutputTask(MHAL_CMDQ_CmdqInterfac
 
     if (CamOsAtomicRead(&pstChnRes->stAtomTask) == 0)
     {
-        DBG_ERR(2694, "%s atom==0, no enque, drop task\n");
+        DBG_ERR(2694, "%s atom==0, no enque, drop task\n", __FUNCTION__);
         eTaskStatus = E_MI_SYS_TASK_DROP;
     }
     else
@@ -3720,9 +3726,15 @@ static MI_S32 _MI_ISP_IMPL_DebugResetDev(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u3
     {
         MI_ISP_IMPL_ChnRes_t *pstChnRes = g_stIspModRes.stDevRes[pstDevInfo->devId].pstChnRes[chnId];
 
-        if (pstChnRes != NULL && pstChnRes->bCreate == TRUE && pstChnRes->pIspCtx != NULL)
+        if (pstChnRes != NULL && pstChnRes->bCreate == TRUE)
         {
-            MHalVpeIspInputClose(pstChnRes->pIspCtx);
+            MI_U32 i;
+
+            for (i = 0; i < pstChnRes->u32TotalMultiChnNum; i++)
+            {
+                if (pstChnRes->pIspCtx[i] != NULL)
+                    MHalVpeIspInputClose(pstChnRes->pIspCtx[i]);
+            }
             pstChnRes->stMhalIspInputCfg.u32Width = 0;
             pstChnRes->stMhalIspInputCfg.u32Height = 0;
         }
@@ -3764,6 +3776,7 @@ MI_S32 MI_ISP_IMPL_Init(void)
                 || pstIspDevRes->stCallBackListHead[i].stCBListHead.pPrev == NULL)
             {
                 CAM_OS_INIT_LIST_HEAD(&pstIspDevRes->stCallBackListHead[i].stCBListHead);
+                CamOsSpinInit(&pstIspDevRes->stCallBackListHead[i].stCBSpinLock);
             }
         }
     }
@@ -4317,10 +4330,10 @@ MI_S32 MI_ISP_IMPL_DestroyChannel(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId)
 
     DBG_EXIT_OK(4580, "");
     memset(pstMainChnRes, 0, sizeof(MI_ISP_IMPL_ChnRes_t));
-
-EXIT:
     CamOsMemRelease(pstMainChnRes);
     pstMainDevRes->pstChnRes[ChnId] = NULL;
+
+EXIT:
     CamOsRwsemUpWrite(&g_stIspChnnRwMutex[DevId * 32 + ChnId]);
 
     return s32Ret;
@@ -5016,6 +5029,11 @@ MI_S32 MI_ISP_IMPL_SetIQApiData(MI_ISP_IQApiHeader_t *pstIspDataHeader, void *pV
             pIspDataKernelViraddr = _MI_ISP_IMPL_TransIspUserBufToKernel(pVirData);
             if (!pIspDataKernelViraddr)
             {
+                if (pstIspDataHeader->u32DataLen > 0x14000)
+                {
+                    CamOsTsemUp(&pstSetIqApiData->stIspApiDataMutex);
+                    return MI_ERR_ISP_ILLEGAL_PARAM;
+                }
                 if (!pstSetIqApiData->pvirIQApiData)
                 {
                     pstSetIqApiData->pvirIQApiData = CamOsMemAlloc(0x14000);
@@ -5071,6 +5089,11 @@ MI_S32 MI_ISP_IMPL_GetIQApiData(MI_ISP_IQApiHeader_t *pstIspDataHeader, void *pV
             pIspDataKernelViraddr = _MI_ISP_IMPL_TransIspUserBufToKernel(pVirData);
             if (!pIspDataKernelViraddr)
             {
+                if (pstIspDataHeader->u32DataLen > 0x14000)
+                {
+                    CamOsTsemUp(&pstGetIqApiData->stIspApiDataMutex);
+                    return MI_ERR_ISP_ILLEGAL_PARAM;
+                }
                 if (!pstGetIqApiData->pvirIQApiData)
                 {
                     pstGetIqApiData->pvirIQApiData = CamOsMemAlloc(0x14000);
@@ -5160,9 +5183,6 @@ MI_S32 MI_ISP_IMPL_CallBackTaskRegister(MI_ISP_DEV DevId, MI_ISP_IMPL_CallBackPa
         if (pstCBListHead->pNext == NULL || pstCBListHead->pPrev == NULL)
         {
             CAM_OS_INIT_LIST_HEAD(pstCBListHead);
-        }
-        else if (pstCBListHead->pNext != pstCBListHead)
-        {
             CamOsSpinInit(pstCBSpinLock);
         }
 
@@ -5386,6 +5406,8 @@ unmap_buffer:
     _MI_ISP_IMPL_MiSysUnMap(pstChnRes->pVirZoomTable);
 free_buffer:
     _MI_ISP_IMPL_MiSysFree(DevId, pstChnRes->phyZoomTableAddr);
+    pstChnRes->pVirZoomTable = NULL;
+    pstChnRes->phyZoomTableAddr = 0;
 exit:
     s32Ret = MI_ERR_ISP_NOT_SUPPORT;
 unlock:

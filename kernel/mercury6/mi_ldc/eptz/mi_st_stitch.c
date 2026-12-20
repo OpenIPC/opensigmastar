@@ -28,15 +28,13 @@ mi_eptz_err mi_st_stitch_config_parse(mi_eptz_para *ptconfig_para)
     mi_stitch_param *ps0 = &ptconfig->s_param[0];
     mi_stitch_param *ps1 = &ptconfig->s_param[1];
     char file_name[512] = ST_STITCH_INFO_FILE;
-    char folder[512];
     char path[1028];
     CamFsFd fd;
     int grid, grid_mask, grid_m1, fs_out_width = 0;
     int b_up_x, b_bottom_x, i_up_y, s_out_width, s_out_height;
     int k;
 
-    sprintf(folder, (char *)ptconfig_para);
-    sprintf(path, "%s/%s", folder, file_name);
+    sprintf(path, "%s/%s", (char *)ptconfig_para, file_name);
     if (CamFsOpen(&fd, path, 0, 0777) != CAM_FS_OK)
     {
         EPTZ_ERR("Open stitch_info.bin error !!!\n");

@@ -33,7 +33,7 @@ MI_PHY _MI_SYS_DirectBufWrapper_Heap_Alloc(long unsigned int *p_size_to_alloc, v
 
     MI_SYS_BUG_ON(41, !*p_size_to_alloc);
 
-    if (pstDirectBufWrapperHeap->mi_sys_mma_allocation)
+    if (!pstDirectBufWrapperHeap->mi_sys_mma_allocation)
     {
         mi_sys_PrivateDevChnHeapAlloc(g_hSysDrv, 0, NULL, (MI_U8 *)"DirectHeapAlloc", 4096, &phyAddr, FALSE);
 
@@ -45,7 +45,7 @@ MI_PHY _MI_SYS_DirectBufWrapper_Heap_Alloc(long unsigned int *p_size_to_alloc, v
     }
 
     CamOsAtomicIncReturn(&pstDirectBufWrapperHeap->refcnt);
-    return mi_sys_Miu2Cpu_BusAddr(phyAddr);
+    return mi_sys_Miu2Cpu_BusAddr(pstDirectBufWrapperHeap->mi_sys_mma_allocation->stBufInfo.stRawData.phyAddr);
 
 failed:
     DBG_ERR(59, "Failed to alloc buf from %s\n", pstDirectBufWrapperHeap->current_heap_name);
@@ -114,6 +114,7 @@ mi_sys_Allocator_t *mi_sys_directbufwrapper_heap_allocator_create(void)
         return NULL;
     }
 
+    memset(pstDirectBufWrapperHeap, 0, sizeof(*pstDirectBufWrapperHeap));
     pstDirectBufWrapperHeap->u32MagicNumber = __MI_SYS_DIRECTBUFWRAPPER_HEAP_MAGIC__;
     CamOsAtomicSet(&pstDirectBufWrapperHeap->refcnt, 0);
 

@@ -299,6 +299,8 @@ MS_S32 pAF_GetMotor(cam_af_handle_t *handle, MI_ISP_AF_MOTOR_TYPE_t *strMotor)
 
 MS_S32 pAF_SetAccWeight(cam_af_handle_t *handle, MI_ISP_AF_ACC_WEIGHT_TYPE_t *strAccWeight)
 {
+    if (strAccWeight->u8WinNumX > 16 || strAccWeight->u8WinNumY > 16)
+        return -1;
     if (strAccWeight->u8WinNumY > 1)
     {
         if ((handle->UserSetting.strHWRoiMode.eMode == IQ_AF_ROI_MODE_NORMAL)
@@ -842,7 +844,7 @@ MS_U8 AF_Acc_CheckUnstable(cam_af_handle_t *handle, MS_U32 *ACC, MS_U32 *PreAcc,
         for (i = 0; i < 11; i++)
         {
             DiffRatioNum[i] = DiffRatioNum[i] * 100
-                              / (handle->UserSetting.strAccWeight.u8WinNumX * handle->UserSetting.strAccWeight.u8WinNumY);
+                              / AF_MAX(handle->UserSetting.strAccWeight.u8WinNumX * handle->UserSetting.strAccWeight.u8WinNumY, 1);
             if (DiffRatioNum[i] > 99)
                 DiffRatioNum[i] = 99;
         }
@@ -1001,7 +1003,7 @@ void AF_CalcAccRatio(cam_af_handle_t *handle)
     }
 
     handle->u8MinMaxAccRatioPeakTh =
-        AF_CLIP((MaxMotorDist - EverMotorDist) * handle->UserSetting.strSearch.u8MinMaxAccRatioPeakThSlp / MaxMotorDist
+        AF_CLIP((MaxMotorDist - EverMotorDist) * handle->UserSetting.strSearch.u8MinMaxAccRatioPeakThSlp / AF_MAX(MaxMotorDist, 1)
                     + handle->UserSetting.strSearch.u8MinMaxAccRatioPeakThOft + handle->u8ThByFPS,
                 0, 99);
 
@@ -1941,6 +1943,9 @@ MS_S32 DoAf(AfHandle Handle, AfInput_t *input_param, AfOutput_t *output_param)
 AfHandle AfInit(ISP_DBGBUF_HANDLE CfgHandle, AfInitParam_t *init_param, AfInput_t *input_param, AfOutput_t *output_param)
 {
     cam_af_handle_t *af_handle = (cam_af_handle_t *)CamOsMemCalloc(1, sizeof(cam_af_handle_t));
+
+    if (af_handle == NULL)
+        return NULL;
 
     af_handle->AfInitParameter = init_param;
     af_handle->AfInputParameter = input_param;

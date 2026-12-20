@@ -98,7 +98,7 @@ unsigned char DrvCoverSetWinSize(DrvCoverIdType_e eCoverId, DrvCoverWinIdType_e 
     HalCoverIdType_e eHalCoverId;
     HalCoverWindowType_t tHalWinCfg;
 
-    if (_DrvCoverTransId(eCoverId, &eHalCoverId) == TRUE)
+    if (eWinId < E_DRV_COVER_WIN_ID_NUM && _DrvCoverTransId(eCoverId, &eHalCoverId) == TRUE)
     {
         if (_tCoverLocSettings[eHalCoverId].tCoverWinsSet[eWinId].tWinSet.u16X != ptWinCfg->u16X
             || _tCoverLocSettings[eHalCoverId].tCoverWinsSet[eWinId].tWinSet.u16Y != ptWinCfg->u16Y
@@ -131,7 +131,7 @@ unsigned char DrvCoverSetColor(DrvCoverIdType_e eCoverId, DrvCoverWinIdType_e eW
     HalCoverIdType_e eHalCoverId;
     HalCoverColorType_t tHalType;
 
-    if (_DrvCoverTransId(eCoverId, &eHalCoverId) == TRUE)
+    if (eWinId < E_DRV_COVER_WIN_ID_NUM && _DrvCoverTransId(eCoverId, &eHalCoverId) == TRUE)
     {
         if (_tCoverLocSettings[eHalCoverId].tCoverWinsSet[eWinId].tWinColorSet.u8R != ptColorCfg->u8R
             || _tCoverLocSettings[eHalCoverId].tCoverWinsSet[eWinId].tWinColorSet.u8G != ptColorCfg->u8G
@@ -161,7 +161,7 @@ unsigned char DrvCoverSetEnableWin(DrvCoverIdType_e eCoverId, DrvCoverWinIdType_
     unsigned char bRet = TRUE;
     HalCoverIdType_e eHalCoverId;
 
-    if (_DrvCoverTransId(eCoverId, &eHalCoverId) == TRUE)
+    if (eWinId < E_DRV_COVER_WIN_ID_NUM && _DrvCoverTransId(eCoverId, &eHalCoverId) == TRUE)
     {
         if (_tCoverLocSettings[eHalCoverId].tCoverWinsSet[eWinId].bBwinEn != bEn)
         {

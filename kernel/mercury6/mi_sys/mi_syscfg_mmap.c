@@ -59,7 +59,7 @@ static inline MI_S32 MI_SYSCFG_SetMmap(const char *buf, MI_U64 off, MI_S32 v)
         printk("in %s:%d  \n", __FUNCTION__, 52);
         return -ENOKEY;
     }
-    sscanf(buf, "%s%u%u%u%u%u%u%u%u", name, &u32[0], &u32[1], &u32[2], &u32[3], &u32[4], &u32[5], &u32[6], &u32[7]);
+    sscanf(buf, "%31s%u%u%u%u%u%u%u%u", name, &u32[0], &u32[1], &u32[2], &u32[3], &u32[4], &u32[5], &u32[6], &u32[7]);
     g_stMmapInfo[off].name = kstrdup(name, GFP_KERNEL);
     g_stMmapInfo[off].mmapInfo.u8Gid = u32[0];
     g_stMmapInfo[off].mmapInfo.u32Addr = u32[1];
@@ -79,7 +79,9 @@ static inline MI_S32 MI_SYSCFG_ShowMmap(char *buf, MI_U64 off, MI_S32 v)
         printk("in %s:%d\n", __FUNCTION__, 74);
         return -ENOKEY;
     }
-    sprintf(buf, "%s:GID=%d,Addr=0x%x,Size=0x%x,Layer=%d,Align=0x%x,MemoryType=0x%x,MiuNo=%d,CMAID=%d\n",
+    if (v <= 0)
+        return 0;
+    snprintf(buf, v, "%s:GID=%d,Addr=0x%x,Size=0x%x,Layer=%d,Align=0x%x,MemoryType=0x%x,MiuNo=%d,CMAID=%d\n",
             g_stMmapInfo[off].name, g_stMmapInfo[off].mmapInfo.u8Gid, g_stMmapInfo[off].mmapInfo.u32Addr,
             g_stMmapInfo[off].mmapInfo.u32Size, g_stMmapInfo[off].mmapInfo.u8Layer, g_stMmapInfo[off].mmapInfo.u32Align,
             g_stMmapInfo[off].mmapInfo.u32MemoryType, g_stMmapInfo[off].mmapInfo.u8MiuNo, g_stMmapInfo[off].mmapInfo.u8CMAHid);
@@ -116,7 +118,7 @@ static MI_S32 MI_SYSCFG_SetMemory(MI_SYS_DEBUG_HANDLE_t handle, const char **arg
         kstrtou32(args[3], 0, &u32);
         g_stMemoryInfo.u32MiuBoundary = u32;
         kstrtou32(args[4], 0, &u32);
-        g_stMemoryInfo.u32MmapItemsNum = u32;
+        g_stMemoryInfo.u32MmapItemsNum = min_t(MI_U32, u32, MI_SYSCFG_MMAP_ITEM_MAX);
         kstrtou32(args[5], 0, &u32);
         g_stMemoryInfo.bIs4kAlign = u32;
         kstrtou32(args[6], 0, &u32);
@@ -141,6 +143,7 @@ void MI_SYSCFG_SetupMmapLoader(void)
     char argv1[50] = {0};
     char argv2[50] = "";
     char *argv[] = {argv1, argv2, NULL};
+    const char *pszPath;
     static char *envp[] = {"HOME=/", "TERM=linux", "PATH=/sbin:/usr/sbin:/bin:/usr/bin", "LD_LIBRARY_PATH=/lib:/config/lib", NULL};
 
     MI_COMMON_SetupDebugRawFile("mmap_info", (MI_S32 (*)(const char *, MI_U64, size_t))MI_SYSCFG_SetMmap,
@@ -148,14 +151,12 @@ void MI_SYSCFG_SetupMmapLoader(void)
     MI_COMMON_SetupDebugFile("memory_info", MI_SYSCFG_SetMemory, MI_SYSCFG_ShowMemory);
 
     if (!strcmp(default_config_path, "ABABABABABABABABABAB"))
-        strcpy(strPath, "/config");
+        pszPath = "/config";
     else
-        strcpy(strPath, default_config_path);
-    strcpy(argv1, strPath);
-    strcpy(argv2, strPath);
-    strcat(strPath, "/config_tool");
-    strcat(argv1, "/load_mmap");
-    strcat(argv2, "/mmap.ini");
+        pszPath = default_config_path;
+    snprintf(strPath, sizeof(strPath), "%s/config_tool", pszPath);
+    snprintf(argv1, sizeof(argv1), "%s/load_mmap", pszPath);
+    snprintf(argv2, sizeof(argv2), "%s/mmap.ini", pszPath);
 
     memset(g_stMmapInfo, 0, sizeof(g_stMmapInfo));
     memset(&g_stMemoryInfo, 0, sizeof(g_stMemoryInfo));
@@ -215,7 +216,8 @@ void MI_SYSCFG_ExitCmdqMmapInfo(void)
 
     ret = MHAL_CMDQ_DeinitCmdqMmapInfo();
     MI_SYS_BUG_ON(249, ret != MI_SUCCESS);
-    MI_SYSCFG_CmdqFreeBuffer(&g_stCmdqMmap);
+    if (g_stCmdqMmap.u32CmdqMmapVirAddr)
+        MI_SYSCFG_CmdqFreeBuffer(&g_stCmdqMmap);
     memset(&g_stCmdqMmap, 0, sizeof(g_stCmdqMmap));
 }
 

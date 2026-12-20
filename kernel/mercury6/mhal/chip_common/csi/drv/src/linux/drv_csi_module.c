@@ -176,13 +176,13 @@ static int csi_remove(struct platform_device *pdev)
 
     Drv_CSIUinit(0);
 
-    for (iloop = 0; iloop < 2; iloop++)
+    for (iloop = 0; iloop < 2 && data->irq[iloop]; iloop++)
     {
         CSI_INFO("free 2 lane IRQ#%d\n", data->irq[iloop]);
         CamOsIrqFree(data->irq[iloop], data);
     }
 
-    for (iloop = 2; iloop < 4; iloop++)
+    for (iloop = 2; iloop < 4 && data->irq[iloop]; iloop++)
     {
         CSI_INFO("free 4 lane IRQ#%d\n", data->irq[iloop]);
         CamOsIrqFree(data->irq[iloop], data);
@@ -209,7 +209,7 @@ static int csi_remove(struct platform_device *pdev)
     misc_deregister(&data->csi_dev);
     csi_remove_bin_file(&pdev->dev);
 
-    CamDeviceDestroy(msys_get_sysfs_class(), dev_node);
+    CamDeviceUnregister(data->sysfs_dev);
     CamOsMemRelease(data);
 
     return 0;
@@ -330,6 +330,7 @@ static int csi_probe(struct platform_device *pdev)
     data = CamOsMemAlloc(sizeof(csi_dev_data));
     if (data == NULL)
         return -ENOENT;
+    memset(data, 0, sizeof(csi_dev_data));
 
     CSI_DBG("[CSI] probe\n");
 

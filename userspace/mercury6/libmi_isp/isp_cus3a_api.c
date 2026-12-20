@@ -95,12 +95,12 @@ MI_S32 MI_ISP_CUS3A_SetAWBSampling(MI_U32 DevId, MI_U32 Channel, CusAWBSample_t 
 
 MI_S32 MI_ISP_CUS3A_SetAECropSize(MI_U32 DevId, MI_U32 Channel, CusAEAWBCropSize_t *data)
 {
-    MI_SETAPI(DevId, Channel, ID_API_CUS_AE_CROP_SIZE, CusAWBSample_t, data);
+    MI_SETAPI(DevId, Channel, ID_API_CUS_AE_CROP_SIZE, CusAEAWBCropSize_t, data);
 }
 
 MI_S32 MI_ISP_CUS3A_SetAWBCropSize(MI_U32 DevId, MI_U32 Channel, CusAEAWBCropSize_t *data)
 {
-    MI_SETAPI(DevId, Channel, ID_API_CUS_AWB_CROP_SIZE, CusAWBSample_t, data);
+    MI_SETAPI(DevId, Channel, ID_API_CUS_AWB_CROP_SIZE, CusAEAWBCropSize_t, data);
 }
 
 MI_S32 MI_ISP_CUS3A_GetAFStats(MI_U32 DevId, MI_U32 Channel, CusAFStats_t *data)
@@ -559,10 +559,16 @@ MI_ISP_ApiAgent_fp fpSetIspApiData[2][16];
 
 MI_S32 MI_ISP_RegisterIspApiAgent(MI_U32 Dev, MI_U32 Channel, MI_ISP_ApiAgent_fp fpApiSet, MI_ISP_ApiAgent_fp fpApiGet)
 {
+    if (Dev >= 2)
+    {
+        printf("[%s] error , Dev %d out of range.\n", __FUNCTION__, Dev);
+        return MI_ERR_ISP_ILLEGAL_PARAM;
+    }
+
     if (Channel >= 16)
     {
         printf("[%s] error , Channel %d out of range.\n", __FUNCTION__, Channel);
-        return E_MI_ERR_NULL_PTR;
+        return MI_ERR_ISP_INVALID_CHNID;
     }
 
     fpSetIspApiData[Dev][Channel] = fpApiSet;
@@ -575,7 +581,8 @@ MI_S32 _MI_ISP_SetIspApiData(MI_ISP_IQApiHeader_t *pstIspDataHeader, void *pVirD
 {
     MI_S32 s32Ret = MI_ISP_OK;
 
-    if (fpSetIspApiData[pstIspDataHeader->u32DevId][pstIspDataHeader->u32Channel] != NULL)
+    if (pstIspDataHeader->u32DevId < 2 && pstIspDataHeader->u32Channel < 16
+        && fpSetIspApiData[pstIspDataHeader->u32DevId][pstIspDataHeader->u32Channel] != NULL)
     {
         s32Ret = fpSetIspApiData[pstIspDataHeader->u32DevId][pstIspDataHeader->u32Channel](pstIspDataHeader, pVirData);
 
@@ -592,7 +599,8 @@ MI_S32 _MI_ISP_GetIspApiData(MI_ISP_IQApiHeader_t *pstIspDataHeader, void *pVirD
 {
     MI_S32 s32Ret = MI_ISP_OK;
 
-    if (fpGetIspApiData[pstIspDataHeader->u32DevId][pstIspDataHeader->u32Channel] != NULL)
+    if (pstIspDataHeader->u32DevId < 2 && pstIspDataHeader->u32Channel < 16
+        && fpGetIspApiData[pstIspDataHeader->u32DevId][pstIspDataHeader->u32Channel] != NULL)
     {
         s32Ret = fpGetIspApiData[pstIspDataHeader->u32DevId][pstIspDataHeader->u32Channel](pstIspDataHeader, pVirData);
 

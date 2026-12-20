@@ -275,8 +275,8 @@ mi_sys_CmdQ_t *MI_SYS_IMPL_GetCMDQ(MI_SYS_DevPass_t *pstDevPass)
     memcpy(pstBarrierCMDQ, pstCmdq->pstInterfaceData[0], sizeof(MHAL_CMDQ_CmdqInterface_t));
     memcpy(pstAsyncKickOffCMDQ, pstCmdq->pstInterfaceData[0], sizeof(MHAL_CMDQ_CmdqInterface_t));
 
-
-
+    pstCmdq->u16CmdqResetCount = 0;
+    pstCmdq->bDelayReset = FALSE;
 
 
 

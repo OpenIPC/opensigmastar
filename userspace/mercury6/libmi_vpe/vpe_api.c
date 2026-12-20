@@ -10,8 +10,8 @@
 #include "mi_isp_hw_dep_datatype.h"
 #include "vpe_ioctl.h"
 
-MI_S32 MI_ISP_EnableUserspace3A(MI_U32 Channel, MI_ISP_API_USERSPACE3A_ATTR_t *pstUserspace3AAttr);
-MI_S32 MI_ISP_DisableUserspace3A(MI_U32 Channel);
+MI_S32 MI_ISP_EnableUserspace3A(MI_U32 Dev, MI_U32 Channel);
+MI_S32 MI_ISP_DisableUserspace3A(MI_U32 Dev, MI_U32 Channel);
 
 MI_MODULE_DEFINE()
 
@@ -19,7 +19,6 @@ MI_S32 MI_VPE_CreateChannel(MI_VPE_CHANNEL VpeCh, MI_VPE_ChannelAttr_t *pstVpeCh
 {
     MI_S32 s32Ret = MI_ERR_VPE_BUSY;
     MI_VPE_CreateChannel_t stCreateChannel;
-    MI_ISP_API_USERSPACE3A_ATTR_t stU3aAttr;
 
     memset(&stCreateChannel, 0, sizeof(stCreateChannel));
 
@@ -46,10 +45,10 @@ MI_S32 MI_VPE_CreateChannel(MI_VPE_CHANNEL VpeCh, MI_VPE_ChannelAttr_t *pstVpeCh
     stCreateChannel.stVpeChAttr.bForceOutputBufBeforeLDC = FALSE;
 
     s32Ret = MI_SYSCALL(MI_VPE_CREATE_CHANNEL, &stCreateChannel);
-
-    stU3aAttr.ePixelFmt = pstVpeChAttr->ePixFmt;
-    stU3aAttr.eSensorBindId = pstVpeChAttr->eSensorBindId;
-    MI_ISP_EnableUserspace3A(VpeCh, &stU3aAttr);
+    if (s32Ret == MI_SUCCESS)
+    {
+        MI_ISP_EnableUserspace3A(0, VpeCh);
+    }
 
     return s32Ret;
 }
@@ -58,7 +57,7 @@ MI_S32 MI_VPE_DestroyChannel(MI_VPE_CHANNEL VpeCh)
 {
     MI_S32 s32Ret = MI_ERR_VPE_BUSY;
 
-    MI_ISP_DisableUserspace3A(VpeCh);
+    MI_ISP_DisableUserspace3A(0, VpeCh);
 
     s32Ret = MI_SYSCALL(MI_VPE_DESTROY_CHANNEL, &VpeCh);
     return s32Ret;
@@ -168,6 +167,11 @@ MI_S32 MI_VPE_GetChannelRegionLuma(MI_VPE_CHANNEL VpeCh, MI_VPE_RegionInfo_t *ps
 {
     MI_S32 s32Ret = MI_ERR_VPE_BUSY;
     MI_VPE_GetChannelRegionLuma_t stGetChannelRegionLuma;
+
+    if (pstRegionInfo->u32RegionNum > sizeof(stGetChannelRegionLuma.astWinRect) / sizeof(stGetChannelRegionLuma.astWinRect[0]))
+    {
+        return MI_ERR_VPE_ILLEGAL_PARAM;
+    }
 
     memset(&stGetChannelRegionLuma, 0, sizeof(MI_VPE_GetChannelRegionLuma_t));
     stGetChannelRegionLuma.VpeCh = VpeCh;
@@ -403,7 +407,11 @@ MI_S32 MI_VPE_LDCSetViewConfig(MI_VPE_CHANNEL VpeCh, void *pConfigAddr, MI_U32 u
 
     memset(&stVpeSetViewCfg, 0, sizeof(MI_VPE_SetConfig_t));
 
-    MI_VPE_Alloc_IspDataBuf(u32ConfigSize, &pCfgBinBuff);
+    s32Ret = MI_VPE_Alloc_IspDataBuf(u32ConfigSize, &pCfgBinBuff);
+    if (s32Ret != MI_SUCCESS || pCfgBinBuff == NULL)
+    {
+        return s32Ret != MI_SUCCESS ? s32Ret : MI_ERR_VPE_NOMEM;
+    }
     memcpy(pCfgBinBuff, pConfigAddr, u32ConfigSize);
 
     stVpeSetViewCfg.chnId = VpeCh;

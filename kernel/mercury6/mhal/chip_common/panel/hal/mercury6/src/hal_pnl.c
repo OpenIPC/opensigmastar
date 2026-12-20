@@ -44,6 +44,7 @@
 #define REG_DISP_TOP_0_00_L              (REG_DISP_TOP_0_BASE + 0x00)
 #define REG_DISP_TOP_0_25_L              (REG_DISP_TOP_0_BASE + 0x4A)
 #define REG_DISP_TOP_0_32_L              (REG_DISP_TOP_0_BASE + 0x64)
+#define REG_DISP_TOP_OP2_0_10_L          (REG_DISP_TOP_OP2_0_BASE + 0x20)
 #define REG_DISP_TOP_OP2_0_11_L          (REG_DISP_TOP_OP2_0_BASE + 0x22)
 #define REG_DISP_TOP_OP2_0_12_L          (REG_DISP_TOP_OP2_0_BASE + 0x24)
 #define REG_DISP_TOP_OP2_0_13_L          (REG_DISP_TOP_OP2_0_BASE + 0x26)
@@ -554,7 +555,7 @@ void HalPnlSetRGBPadMux(HalPnlOutputFormatBitMode_e enFmt, short unsigned int u1
     {
         W2BYTEMSK(REG_PADTOP_74_L, (u16Val & 0x03)<<8, 0x0300);
     }
-    else if(E_HAL_PNL_OUTPUT_565BIT_MODE)
+    else if(enFmt == E_HAL_PNL_OUTPUT_565BIT_MODE)
     {
         W2BYTEMSK(REG_PADTOP_74_L, (u16Val & 0x01)<<12, 0x1000);
     }
@@ -804,7 +805,7 @@ void HalPnlSetFrameColorEn(unsigned char bEn, void *pCtx)
     long unsigned int u32Reg = 0;
     if( _HalPnlGetRegByCtx(pCtx, &u32Reg, REG_DISP_TOP_OP2_0_1C_L, REG_DISP_TOP_OP2_1_1C_L) )
     {
-        W2BYTEMSK(REG_DISP_TOP_OP2_0_1C_L, bEn ? 0x8000 : 0x0000, 0x8000);
+        W2BYTEMSK(u32Reg, bEn ? 0x8000 : 0x0000, 0x8000);
     }
 }
 
@@ -842,7 +843,7 @@ void HalPnlW2BYTEMSK(long unsigned int u32Reg, short unsigned int u16Val, short 
 void HalPnlSetTgenExtHsEn(unsigned char u8Val, void *pCtx)
 {
     long unsigned int u32Reg = 0;
-    if( _HalPnlGetRegByCtx(pCtx, &u32Reg, REG_DISP_TOP_OP2_1_10_L, REG_DISP_TOP_OP2_1_10_L) )
+    if( _HalPnlGetRegByCtx(pCtx, &u32Reg, REG_DISP_TOP_OP2_0_10_L, REG_DISP_TOP_OP2_1_10_L) )
     {
         W2BYTEMSK(u32Reg, u8Val ? 0x0004 : 0x0000, 0x0004);
     }
@@ -932,7 +933,7 @@ void HalPnlSetRgbSwap(HalPnlRgbSwapType_e enChR, HalPnlRgbSwapType_e enChG, HalP
            enChR == E_HAL_PNL_RGB_SWAP_G ? 0x02 << 4 :
            enChR == E_HAL_PNL_RGB_SWAP_R ? 0x03 << 4 :
                                            0x00;
-    if( _HalPnlGetRegByCtx(pCtx, &u32Reg, REG_DISP_TOP_OP2_0_7E_L, REG_DISP_TOP_OP2_0_7E_L) )
+    if( _HalPnlGetRegByCtx(pCtx, &u32Reg, REG_DISP_TOP_OP2_0_7E_L, REG_DISP_TOP_OP2_1_7E_L) )
     {
         W2BYTEMSK(u32Reg, (u16R|u16G|u16B), 0x003F);
     }
@@ -941,7 +942,7 @@ void HalPnlSetRgbSwap(HalPnlRgbSwapType_e enChR, HalPnlRgbSwapType_e enChG, HalP
 void HalPnlSetRgbMlSwap(unsigned char u8Val, void *pCtx)
 {
     long unsigned int u32Reg = 0;
-    if( _HalPnlGetRegByCtx(pCtx, &u32Reg, REG_DISP_TOP_OP2_0_7E_L, REG_DISP_TOP_OP2_0_7E_L) )
+    if( _HalPnlGetRegByCtx(pCtx, &u32Reg, REG_DISP_TOP_OP2_0_7E_L, REG_DISP_TOP_OP2_1_7E_L) )
     {
         W2BYTEMSK(u32Reg, u8Val ? 0x0100 : 0x0000, 0x0100);
     }

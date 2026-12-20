@@ -630,8 +630,6 @@ void venc_sys_deinit(void *dev, const char *type)
 
         if (venc_proc_dir)
         {
-            remove_proc_entry("rc_records", venc_proc_dir);
-            remove_proc_entry("reg_records", venc_proc_dir);
             remove_proc_entry("venc", NULL);
             venc_proc_dir = NULL;
         }

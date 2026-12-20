@@ -731,11 +731,11 @@ inline void GFX_ConvertRGB2DBFmt(GFX_Buffer_Format Fmt, MS_U32 *colorinfo, MS_U1
         case GFX_FMT_RGBA5551:
             if (color->a)
             {
-                *low = ((color->g & 0xf8) + (color->g >> 5)) | (0xff << 8);
+                *low = ((color->b & 0xf8) + (color->b >> 5)) | (0xff << 8);
             }
             else
             {
-                *low = ((color->g & 0xf8) + (color->g >> 5));
+                *low = ((color->b & 0xf8) + (color->b >> 5));
             }
             *high = ((color->g & 0xf8) + (color->g >> 5)) | (((color->r & 0xf8) + (color->r >> 5)) << 8);
             break;
@@ -813,11 +813,11 @@ inline void GFX_ConvertRGB2PCFmt(GFX_Buffer_Format Fmt, MS_U32 *colorinfo, MS_U1
         case GFX_FMT_RGBA5551:
             if (color->a)
             {
-                *low = ((color->g & 0xf8) + (color->g >> 5)) | (0xff << 8);
+                *low = ((color->b & 0xf8) + (color->b >> 5)) | (0xff << 8);
             }
             else
             {
-                *low = ((color->g & 0xf8) + (color->g >> 5));
+                *low = ((color->b & 0xf8) + (color->b >> 5));
             }
             *high = ((color->g & 0xf8) + (color->g >> 5)) | (((color->r & 0xf8) + (color->r >> 5)) << 8);
             break;
@@ -1557,17 +1557,11 @@ GFX_Result MApi_GFX_SetVCmdBuffer_U02(void *pInstance, MS_PHY PhyAddr, GFX_VcmqB
 
 GFX_Result MApi_GFX_EnableAlphaBlending_U02(void *pInstance, MS_BOOL enable)
 {
-    MS_U32 u32op1 = 0, ret;
     GFX_INSTANT_PRIVATE *psGFXInstPri = NULL;
     UtopiaInstanceGetPrivate(pInstance, (void **)&psGFXInstPri);
 
-    ret = MApi_GFX_MapBLDCOEF(psGFXInstPri->GFXPrivate_g_apiGFXLocal.pABLInfo.eBldCoef, &u32op1);
-    if (ret != GFX_SUCCESS)
-    {
-        GFX_ERR_MSG(1646, ret);
-    }
-
-    return (GFX_Result)MDrv_GE_SetAlphaBlend(GFX_CTX(psGFXInstPri), enable, (GE_BlendOp)u32op1);
+    return (GFX_Result)MDrv_GE_SetAlphaBlend(GFX_CTX(psGFXInstPri), enable,
+                                             (GE_BlendOp)psGFXInstPri->GFXPrivate_g_apiGFXLocal.pABLInfo.eBldCoef);
 }
 
 GFX_Result MApi_GFX_SetAlpha_U02(void *pInstance, MS_BOOL enable, GFX_BlendCoef coef, GFX_AlphaSrcFrom db_abl, MS_U8 abl_const)
@@ -1875,6 +1869,12 @@ GFX_Result MApi_GFX_TextOut_U02(void *pInstance, MS_S32 fhandle, MS_U8 *pindex, 
             return GFX_INVALID_PARAMETERS;
         }
 
+        if (pGlyInfo == NULL)
+        {
+            MApi_GFX_SetSrcColorKey_U02(pInstance, FALSE, CK_OP_EQUAL, GFX_FMT_ARGB8888, &tmpclr1, &tmpclr2);
+            return GFX_INVALID_PARAMETERS;
+        }
+
         if (pfmt->flag & GFXFONT_FLAG_COMPACT)
         {
             dis = pfmt->dis;
@@ -2014,7 +2014,9 @@ GFX_Result MApi_GFX_TextOut_U02(void *pInstance, MS_S32 fhandle, MS_U8 *pindex, 
                     }
                 }
 
-                if (((pGlyInfo + 1)->overlap_info.s8Xoffset == 0) && ((pGlyInfo + 1)->overlap_info.s8Yoffset == 0))
+                if ((i + 1 >= GFX_TEXTOUT_MAX_GLYPH)
+                    || (((strwidth == 2) ? ((MS_U16 *)pindex)[i + 1] : pindex[i + 1]) == 0)
+                    || (((pGlyInfo + 1)->overlap_info.s8Xoffset == 0) && ((pGlyInfo + 1)->overlap_info.s8Yoffset == 0)))
                 {
                     u32PosX = start + u32Width + gap - dis;
                     u32PosY = pfmt->dstblk.y;
@@ -2593,7 +2595,10 @@ MS_U16 Ioctl_GFX_GetInfo(void *pInstance, void *pArgs)
 
         case E_GFX_GET_TAGID:
             u32Ret = (GFX_Result)MDrv_GE_GetTAGID(GFX_CTX(psGFXInstPri), &pu16Val);
-            pGFXGetInfo->pGFX_GetInfo = (void *)&pu16Val;
+            if (pGFXGetInfo->pGFX_GetInfo)
+            {
+                *(MS_U16 *)pGFXGetInfo->pGFX_GetInfo = pu16Val;
+            }
             break;
 
         case E_GFX_GET_NEXTTAGID:
@@ -3546,16 +3551,18 @@ MS_S32 Ioctl_GFX_TLB(void *pInstance, void *pArgs)
         case E_GFX_TLB_FLUSH_TABLE:
             tlb_flush = (MS_BOOL *)pGFXTLB->psetting;
             GFX_CTX(psGFXInstPri)->pBufInfo.bEnflushtlbtable = *tlb_flush;
+            u32Ret = GFX_SUCCESS;
             break;
 
         case E_GFX_TLB_TAG:
             u16tag = (MS_U16 *)pGFXTLB->psetting;
             MDrv_GE_SetTLBTag(GFX_CTX(psGFXInstPri), *u16tag);
+            u32Ret = GFX_SUCCESS;
             break;
 
         default:
             GFX_ERR("[%s][%d] Error Cmd=%d \n", __FUNCTION__, 3848, en_cmd);
-            u32Ret = GFX_SUCCESS;
+            u32Ret = GFX_FAIL;
             break;
     }
 
