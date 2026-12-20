@@ -13,10 +13,24 @@ Every kernel module of SigmaStar's Mercury6 camera media stack, from source:
 | `mhal.ko` | `kernel/mercury6/mhal/`: all 251 files of SigmaStar's `sdk/mhal` in their original tree (ISP, ISP 3A algorithms, ISP middle layer, VIF, CSI, sensor interface, VPE/scaler, LDC, region/GOP, CMDQ, mload, H.264/H.265/JPEG encoder HAL and the WAVE5 host API, JPEG decoder, audio, DIVP, GE, display, panel, HDMI TX, MIPI TX, IPU, early init) |
 | `mi_common.ko`, `mi_sys.ko`, `mi_sensor.ko`, `mi_vif.ko`, `mi_isp.ko`, `mi_scl.ko`, `mi_rgn.ko`, `mi_ldc.ko`, `mi_shadow.ko`, `mi_venc.ko` | `kernel/mercury6/<module>/` |
 
-`mi_ldc.ko` links SigmaStar's two prebuilt algorithm archives
-(`mi_ldc/lib/libeptzLinux.a`, `libMVE_LINUX.a`, from the SDK's
-`sigma_common_libs`), as SigmaStar's build does; they were never part of
-mi_ldc's sources and carry no debug information.
+`mi_ldc.ko` also links two algorithm libraries that SigmaStar's build took
+from the SDK's prebuilt `sigma_common_libs` archives, with no debug
+information. Both are source now:
+
+- `mi_ldc/eptz/` (`libeptzLinux.a`, the 33 members mi_ldc links): the
+  ePTZ/dewarp map generator, floating point, built with SigmaStar's
+  options (`-Ofast`, NEON). It contains cJSON 1.7.12 (MIT) and math-sll
+  v1.19 (MIT) with SigmaStar's changes (CamOs allocation, no libc), and
+  ncnn's bilinear resize (BSD-3).
+- `mi_ldc/mve/` (`libMVE_LINUX.a`): SigmaStar's `MI_MVE_*` wrapper over the
+  Simd Library (MIT; the release is 4.3.76 to 4.6.94, which all build to the
+  same code) and ncnn's pixel resize (BSD-3). The C++ files are built with
+  g++ and linked into one object that exports only the nine `MI_MVE_*`
+  symbols, as SigmaStar's archive did.
+
+Both were checked function by function in an emulator against SigmaStar's
+objects on the same inputs (every SDK dewarp configuration end to end, and
+the MVE functions mi_ldc calls), with the same results.
 
 The reference is SigmaStar's module set in the Tapo H500 GPL package
 (`project/release/chip/m6/xvr/common/glibc/9.1.0/modules/4.9.227`,

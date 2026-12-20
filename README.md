@@ -160,7 +160,7 @@ relocations are unchanged.
 | `open_mhal.ko` (part) | infinity2m | Display (`MHAL_DISP_*`), panel (`MhalPnl*`) and regions/GOP (`MHAL_RGN_*`) HALs with their Linux OS layers, linked into the relinked `mhal` in place of the SDK's own copies; see [docs/infinity2m.md](docs/infinity2m.md). | SigmaStar, `boot_621_release_20200522` `drivers/mstar/{disp,panel,rgn,common}` (`kernel/disp`, `kernel/panel`, `kernel/rgn`, `kernel/common`) |
 | `open_hdmi.ko` | infinity2m | Switches the HDMI output on through that API, from sysfs: `/sys/kernel/open_hdmi/output` (write `1080p60`, `1080p50`, `720p60`, `720p50`, `1024x768p60`, `1280x1024p60`, `1440x900p60` or `off`), `hpd`, `edid`. Parameters `output=` (on at load) and `color=rgb444\|yuv444` (RGB 4:4:4 by default, as the display hands the transmitter RGB; `yuv444` has the transmitter convert to YCbCr). | this repository (`kernel/hdmi`) |
 
-| `mhal.ko`, `mi_common.ko`, `mi_sys.ko`, `mi_sensor.ko`, `mi_vif.ko`, `mi_isp.ko`, `mi_scl.ko`, `mi_rgn.ko`, `mi_ldc.ko`, `mi_shadow.ko`, `mi_venc.ko` | mercury6 | SigmaStar's whole Mercury6 camera media stack: the MHAL hardware layer (all 251 files: ISP and its 3A, VIF/CSI/sensor interface, scaler, encoders, display, audio, ...) and the MI modules; drop-ins for the SDK's modules (`mi_ldc` links the SDK's two prebuilt algorithm archives, as SigmaStar's build does) | rebuilt in this repository from SigmaStar's 2021-11-16 Mercury6 modules, whose full debug information names every original file, function, type and line (`kernel/mercury6`); see [docs/mercury6.md](docs/mercury6.md) |
+| `mhal.ko`, `mi_common.ko`, `mi_sys.ko`, `mi_sensor.ko`, `mi_vif.ko`, `mi_isp.ko`, `mi_scl.ko`, `mi_rgn.ko`, `mi_ldc.ko`, `mi_shadow.ko`, `mi_venc.ko` | mercury6 | SigmaStar's whole Mercury6 camera media stack: the MHAL hardware layer (all 251 files: ISP and its 3A, VIF/CSI/sensor interface, scaler, encoders, display, audio, ...) and the MI modules; drop-ins for the SDK's modules, including the dewarp (ePTZ) and MVE algorithm libraries SigmaStar's `mi_ldc` linked as prebuilt archives | rebuilt in this repository from SigmaStar's 2021-11-16 Mercury6 modules, whose full debug information names every original file, function, type and line (`kernel/mercury6`); see [docs/mercury6.md](docs/mercury6.md) |
 
 ### Libraries from source
 
@@ -266,4 +266,6 @@ The repository is GPL-3.0 (`LICENSE`). `kernel/hdmi` and `kernel/kcompat`
 are GPL-2.0, as kernel modules. The vendor sources under `kernel/hdmitx`,
 `kernel/disp`, `kernel/panel`, `kernel/rgn` and `kernel/common` and the headers
 under `include/` and `userspace/mercury6/libcam_{os,fs}_wrapper` keep
-SigmaStar's own notices.
+SigmaStar's own notices. The third-party code in `kernel/mercury6/mi_ldc`
+(cJSON, math-sll and the Simd Library, MIT; ncnn, BSD-3) keeps its own
+licence headers.

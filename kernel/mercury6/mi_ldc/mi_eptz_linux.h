@@ -296,7 +296,7 @@ mi_eptz_err mi_eptz_runtime_bin_gen(EPTZ_DEV_HANDLE eptz_handle, void **ppbin_bu
 
 mi_eptz_err mi_eptz_cjson_parse(void *pConfigAddr, mi_eptz_para **pptconfig_para, CJSON_HANDLE *pcjson_handle);
 
-void mi_eptz_cjson_free(CJSON_HANDLE cjson_handle);
+mi_eptz_err mi_eptz_cjson_free(CJSON_HANDLE cjson_handle);
 
 CJSON_HANDLE mi_eptz_cjson_parse_mulview(void *pConfigAddr);
 
