@@ -223,6 +223,25 @@ MODULE_LICENSE("Proprietary");
 #define MAX_CAMID_LEN 4
 #define SENSOR_DRV_ENTRY_IMPL_END_EX(Name,LinearEntry,HdrSefEntry,HdrLefEntry,PrivateDataType) \
 static PrivateDataType* g_pData[2][MAX_CAMID_LEN] = {{0,0,0,0}, {0,0,0,0}};\
+static void Name##_release_pads(void)\
+{\
+    int nCamID=0;\
+    for(nCamID=0;nCamID<MAX_CAMID_LEN;++nCamID)\
+    {\
+        if(g_pData[0][nCamID] || g_pData[1][nCamID])\
+        {\
+            DrvUnregisterSensorDriverEx(nCamID);\
+            if(g_pData[0][nCamID]){\
+                CamOsMemRelease((void*)g_pData[0][nCamID]);\
+                g_pData[0][nCamID] = 0;\
+            }\
+            if(g_pData[1][nCamID]){\
+                CamOsMemRelease((void*)g_pData[1][nCamID]);\
+                g_pData[1][nCamID] = 0;\
+            }\
+        }\
+    }\
+}\
 static int __init Name##_init_driver(void)\
 {\
     int nCamID=0;\
@@ -241,52 +260,56 @@ static int __init Name##_init_driver(void)\
         {\
             if(p0){\
                 void* pData = CamOsMemAlloc(sizeof(PrivateDataType));\
+                if(!pData)\
+                    goto fail_nomem;\
                 memset(pData,0,sizeof(PrivateDataType));\
-                DrvRegisterSensorDriverEx(nCamID, LinearEntry,pData);\
+                if(DrvRegisterSensorDriverEx(nCamID, LinearEntry,pData)){\
+                    CamOsMemRelease(pData);\
+                    pr_err("%s: sensor pad %d is taken\n",__FUNCTION__, nCamID);\
+                    goto fail_busy;\
+                }\
+                g_pData[0][nCamID] = pData;\
                 DrvRegisterSensorI2CSlaveID(nCamID, (i2c_slave_id>>(nCamID*8))&0xFF);\
                 pr_info("Connect %s linear to sensor pad %d\n",__FUNCTION__, nCamID);\
-                g_pData[0][nCamID] = pData;\
             }\
             if(p1||p2){\
                 void* pData = CamOsMemAlloc(sizeof(PrivateDataType));\
+                if(!pData)\
+                    goto fail_nomem;\
                 memset(pData,0,sizeof(PrivateDataType));\
                 if(p1){\
-                    DrvRegisterPlaneDriverEx(nCamID, 1, HdrSefEntry,pData);\
+                    if(DrvRegisterPlaneDriverEx(nCamID, 1, HdrSefEntry,pData)){\
+                        CamOsMemRelease(pData);\
+                        goto fail_busy;\
+                    }\
+                    g_pData[1][nCamID] = pData;\
                     DrvRegisterPlaneI2CSlaveID(nCamID, 1, (i2c_slave_id>>(nCamID*8))&0xFF);\
                     pr_info("Connect %s SEF to vif sensor pad %d\n",__FUNCTION__, nCamID);\
                 }\
                 if(p2){\
-                    DrvRegisterPlaneDriverEx(nCamID, 0, HdrLefEntry,pData);\
+                    if(DrvRegisterPlaneDriverEx(nCamID, 0, HdrLefEntry,pData)){\
+                        if(!g_pData[1][nCamID])\
+                            CamOsMemRelease(pData);\
+                        goto fail_busy;\
+                    }\
+                    g_pData[1][nCamID] = pData;\
                     DrvRegisterPlaneI2CSlaveID(nCamID, 0, (i2c_slave_id>>(nCamID*8))&0xFF);\
                     pr_info("Connect %s LEF to sensor pad %d\n",__FUNCTION__, nCamID);\
                 }\
-                g_pData[1][nCamID] = pData;\
             }\
         }\
     }\
     return 0;\
+fail_nomem:\
+    Name##_release_pads();\
+    return -ENOMEM;\
+fail_busy:\
+    Name##_release_pads();\
+    return -EBUSY;\
 }\
 static void __exit Name##_exit_driver(void)\
 {\
-    int nCamID=0;\
-    for(nCamID=0;nCamID<MAX_CAMID_LEN;++nCamID)\
-    {\
-        if((chmap>>nCamID)&0x1)\
-        {\
-            if(g_pData[0][nCamID] || g_pData[1][nCamID])\
-            {\
-                DrvUnregisterSensorDriverEx(nCamID);\
-                if(g_pData[0][nCamID]){\
-                    CamOsMemRelease((void*)g_pData[0][nCamID]);\
-                    g_pData[0][nCamID] = 0;\
-                }\
-                if(g_pData[1][nCamID]){\
-                    CamOsMemRelease((void*)g_pData[1][nCamID]);\
-                    g_pData[1][nCamID] = 0;\
-                }\
-            }\
-        }\
-    }\
+    Name##_release_pads();\
 }\
 subsys_initcall(Name##_init_driver);\
 module_exit(Name##_exit_driver);\

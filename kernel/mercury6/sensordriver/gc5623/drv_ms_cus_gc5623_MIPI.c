@@ -716,24 +716,12 @@ static int pCus_SetVideoRes(ms_cus_sensor *handle, u32 res_idx)
 }
 
 static int pCus_GetOrien(ms_cus_sensor *handle, CUS_CAMSENSOR_ORIT *orit) {
-    char sen_data;
-    sen_data = mirror_reg[0].data;
-    SENSOR_DMSG("mirror:%x\r\n", sen_data);
-    switch(sen_data) {
-    case 0x03:
-        *orit = CUS_ORIT_M0F0;
-        break;
-    case 0x02:
-        *orit = CUS_ORIT_M1F0;
-        break;
-    case 0x01:
-        *orit = CUS_ORIT_M0F1;
-        break;
-    case 0x00:
-        *orit = CUS_ORIT_M1F1;
-        break;
-    }
+    gc5623_params *params = (gc5623_params *)handle->private_data;
+    static const CUS_CAMSENSOR_ORIT orient[4] = {
+        CUS_ORIT_M0F0, CUS_ORIT_M1F0, CUS_ORIT_M0F1, CUS_ORIT_M1F1,
+    };
 
+    *orit = orient[params->tMirror_reg[0].data & 3];
     return SUCCESS;
 }
 
@@ -884,7 +872,10 @@ static int pCus_GetAEGain(ms_cus_sensor *handle, u32* gain) {
 
     for (i = 0; i < ARRAY_SIZE(gain_table); i++) {
         if (gain_table[i].again_reg_val_0 == params->tGain_reg[0].data &&
-            gain_table[i].again_reg_val_2 == params->tGain_reg[2].data) {
+            gain_table[i].again_reg_val_1 == params->tGain_reg[1].data &&
+            gain_table[i].again_reg_val_2 == params->tGain_reg[2].data &&
+            gain_table[i].again_reg_val_3 == params->tGain_reg[3].data &&
+            gain_table[i].again_reg_val_4 == params->tGain_reg[4].data) {
             again = gain_table[i].gain;
             break;
         }
@@ -1007,7 +998,7 @@ int cus_camsensor_init_handle(ms_cus_sensor* drv_handle) {
     handle->video_res_supported.res[0].crop_start_y= 0;
     handle->video_res_supported.res[0].nOutputWidth= Preview_WIDTH;
     handle->video_res_supported.res[0].nOutputHeight= Preview_HEIGHT;
-    SENSOR_DMSG(handle->video_res_supported.res[0].strResDesc, "2304x1944@30fps");
+    strcpy(handle->video_res_supported.res[0].strResDesc, "2304x1944@30fps");
 
     // i2c
 
