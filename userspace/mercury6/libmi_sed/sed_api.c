@@ -239,6 +239,12 @@ static inline MI_S32 _MI_SED_VerifyAttr(MI_SED_DetectorAttr_t *pstAttr)
         return MI_ERR_SED_ILLEGAL_PARAM;
     }
 
+    if (E_MI_CNNOBJDETECT_ALGOPARAM == pstAttr->stAlgoAttr.eType)
+    {
+        SED_ERR(1999, "Current chip cannot support this type[%d]\n", pstAttr->stAlgoAttr.eType);
+        return MI_ERR_SED_ILLEGAL_PARAM;
+    }
+
     return MI_SUCCESS;
 }
 
@@ -1358,8 +1364,6 @@ MI_S32 MI_SED_CreateChn(MI_SED_CHN SedChn, MI_SED_DetectorAttr_t *pstAttr)
     else if (E_MI_CNNOBJDETECT_ALGOPARAM == pstAttr->stAlgoAttr.eType)
     {
         SED_ERR(1999, "Current chip cannot support this type[%d]\n", pstAttr->stAlgoAttr.eType);
-        s32Ret = MI_ERR_SED_ILLEGAL_PARAM;
-        goto EXIT;
     }
     else if (E_MI_MOTIONDETECT_ALGOPARAM == pstAttr->stAlgoAttr.eType)
     {

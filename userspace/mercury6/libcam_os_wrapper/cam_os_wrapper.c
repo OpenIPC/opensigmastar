@@ -132,6 +132,7 @@ static u8 nThreadStopBitmapInited=0;
 #include <stdio.h>
 #include <stdbool.h>
 #include <pthread.h>
+#include <limits.h>
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <semaphore.h>
@@ -1143,7 +1144,7 @@ CamOsRet_e CamOsThreadCreate(CamOsThread *ptThread,
 
                 if(0 != ptAttrb->nStackSize)
                 {
-                    if(0 != pthread_attr_setstacksize(&tAttr, (size_t) ptAttrb->nStackSize))
+                    if(0 != pthread_attr_setstacksize(&tAttr, ptAttrb->nStackSize < PTHREAD_STACK_MIN ? PTHREAD_STACK_MIN : (size_t) ptAttrb->nStackSize))
                     {
                         eRet = CAM_OS_FAIL;
                         CAM_OS_WARN("set stack size fail");

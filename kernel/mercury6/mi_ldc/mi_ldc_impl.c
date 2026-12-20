@@ -2587,19 +2587,23 @@ static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_
 __exit_buf:
     if (s32Ret != MI_SUCCESS)
     {
-        if (!pConfigAddr || !u32ConfigSize)
+        if (!pConfigAddr || !u32ConfigSize
+            || !memcmp(&pstTmpInerChnAttr->stConfigBuf, &pstCurInerChnAttr->stConfigBuf, sizeof(MI_LDC_IMPL_MmaBuf_t)))
             memset(&pstTmpInerChnAttr->stConfigBuf, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
 
         switch (pstTmpInerChnAttr->eInfoType)
         {
             case MI_LDC_MAPINFOTYPE_DISPMAP:
-                if (!pstDispMapInfo->pXmapAddr || !pstDispMapInfo->u32XmapSize)
+                if (!pstDispMapInfo->pXmapAddr || !pstDispMapInfo->u32XmapSize
+                || !memcmp(&pstTmpInerChnAttr->stDispMapInfo_X, &pstCurInerChnAttr->stDispMapInfo_X, sizeof(MI_LDC_IMPL_MmaBuf_t)))
                     memset(&pstTmpInerChnAttr->stDispMapInfo_X, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
-                if (!pstDispMapInfo->pYmapAddr || !pstDispMapInfo->u32YmapSize)
+                if (!pstDispMapInfo->pYmapAddr || !pstDispMapInfo->u32YmapSize
+                || !memcmp(&pstTmpInerChnAttr->stDispMapInfo_Y, &pstCurInerChnAttr->stDispMapInfo_Y, sizeof(MI_LDC_IMPL_MmaBuf_t)))
                     memset(&pstTmpInerChnAttr->stDispMapInfo_Y, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
                 break;
             case MI_LDC_MAPINFOTYPE_SENSORCALIB:
-                if (!pstCalibInfo->pCalibPolyBinAddr || !pstCalibInfo->u32CalibPolyBinSize)
+                if (!pstCalibInfo->pCalibPolyBinAddr || !pstCalibInfo->u32CalibPolyBinSize
+                || !memcmp(&pstTmpInerChnAttr->stCalibInfo, &pstCurInerChnAttr->stCalibInfo, sizeof(MI_LDC_IMPL_MmaBuf_t)))
                     memset(&pstTmpInerChnAttr->stCalibInfo, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
                 break;
             default:

@@ -366,26 +366,29 @@ mi_eptz_err mi_eptz_config_parse(char *pszFileName, mi_eptz_para *ptconfig_para)
     int no_ln;
     int ret;
 
-    buf = CamOsMemAlloc(0x200);
-    if (buf == NULL)
-    {
-        EPTZ_ERR("ERROR: can't allocate memory\n");
-        return MI_EPTZ_ERR_PARSE_LINE_BUFFER;
-    }
-
     memset(ptconfig, 0, sizeof(mi_eptz_config_param));
     if (CamFsOpen(&fd, pszFileName, 0, 0777) != CAM_FS_OK)
     {
         EPTZ_ERR("ERROR: can't open configuration file %s\n", pszFileName);
-        CamOsMemRelease(buf);
         return MI_EPTZ_ERR_PARSE_FILE_READ;
     }
 
     memset(ptconfig->path_name_len, 0, sizeof(ptconfig->path_name_len));
     len = CamFsSeek(fd, 0, 2);
     CamFsSeek(fd, 0, 0);
-    if (len < 0 || len > 0x1ff)
-        len = 0x1ff;
+    if (len < 0 || len > 0x100000)
+    {
+        EPTZ_ERR("ERROR: the line is empty %s\n", pszFileName);
+        CamFsClose(fd);
+        return MI_EPTZ_ERR_PARSE_FILE_READ;
+    }
+    buf = CamOsMemAlloc(len + 1);
+    if (buf == NULL)
+    {
+        EPTZ_ERR("ERROR: can't allocate memory\n");
+        CamFsClose(fd);
+        return MI_EPTZ_ERR_PARSE_LINE_BUFFER;
+    }
     len = CamFsRead(fd, buf, len);
     if (len < 0)
     {
