@@ -1,0 +1,198 @@
+#ifndef _ISP_CUS3A_IF_H_
+#define _ISP_CUS3A_IF_H_
+
+#include "cam_os_wrapper.h"
+
+typedef struct
+{
+    u8 r;
+    u8 g;
+    u8 b;
+} ISP_AWB_SAMPLE;
+
+typedef struct
+{
+    u32 Size;
+    u32 AvgBlkX;
+    u32 AvgBlkY;
+    u32 CurRGain;
+    u32 CurGGain;
+    u32 CurBGain;
+    ISP_AWB_SAMPLE *avgs;
+    u8 HDRMode;
+    ISP_AWB_SAMPLE *pAwbStatisShort;
+    u8 u4BVx16384;
+    u32 WeightY;
+} __attribute__((packed)) ISP_AWB_INFO;
+
+struct isp_awb_result
+{
+    u32 Size;
+    u32 Change;
+    u32 R_gain;
+    u32 G_gain;
+    u32 B_gain;
+    u32 ColorTmp;
+};
+
+typedef struct isp_awb_result ISP_AWB_RESULT;
+
+typedef struct
+{
+    u8 r;
+    u8 g;
+    u8 b;
+    u8 y;
+} ISP_AE_SAMPLE;
+
+typedef struct
+{
+    u16 u2HistY[128];
+} ISP_HISTX;
+
+typedef struct
+{
+    u32 Size;
+    ISP_HISTX *hist1;
+    ISP_HISTX *hist2;
+    u32 AvgBlkX;
+    u32 AvgBlkY;
+    ISP_AE_SAMPLE *avgs;
+    u32 Shutter;
+    u32 SensorGain;
+    u32 IspGain;
+    u32 ShutterHDRShort;
+    u32 SensorGainHDRShort;
+    u32 IspGainHDRShort;
+    u32 PreAvgY;
+    u8 HDRCtlMode;
+    u32 FNx10;
+    u32 CurFPS;
+    u32 PreWeightY;
+} __attribute__((packed)) ISP_AE_INFO;
+
+typedef struct
+{
+    u32 Size;
+    u32 Change;
+    u32 Shutter;
+    u32 SensorGain;
+    u32 IspGain;
+    u32 ShutterHdrShort;
+    u32 SensorGainHdrShort;
+    u32 IspGainHdrShort;
+    u32 u4BVx16384;
+    u32 AvgY;
+    u32 HdrRatio;
+    u32 FNx10;
+    u32 DebandFPS;
+    u32 WeightY;
+} __attribute__((packed)) ISP_AE_RESULT;
+
+struct _isp_ae_init_param
+{
+    u32 Size;
+    char sensor_id[32];
+    u32 shutter;
+    u32 shutter_step;
+    u32 shutter_min;
+    u32 shutter_max;
+    u32 sensor_gain;
+    u32 sensor_gain_min;
+    u32 sensor_gain_max;
+    u32 isp_gain;
+    u32 isp_gain_max;
+    u32 FNx10;
+    u32 fps;
+    u32 shutterHDRShort_step;
+    u32 shutterHDRShort_min;
+    u32 shutterHDRShort_max;
+    u32 sensor_gainHDRShort_min;
+    u32 sensor_gainHDRShort_max;
+    u32 AvgBlkX;
+    u32 AvgBlkY;
+};
+
+typedef struct _isp_ae_init_param ISP_AE_INIT_PARAM;
+
+typedef enum
+{
+    ISP_AE_FPS_SET = 0,
+} ISP_AE_CTRL_CMD;
+
+typedef struct
+{
+    u32 start_x;
+    u32 start_y;
+    u32 end_x;
+    u32 end_y;
+} ISP_AF_RECT;
+
+struct _isp_af_init_param
+{
+    u32 Size;
+    ISP_AF_RECT af_stats_win[16];
+};
+
+typedef struct _isp_af_init_param ISP_AF_INIT_PARAM;
+
+typedef enum
+{
+    ISP_AF_CMD_MAX = 0,
+} ISP_AF_CTRL_CMD;
+
+typedef struct
+{
+    u8 high_iir[80];
+    u8 low_iir[80];
+    u8 luma[64];
+    u8 sobel_v[80];
+    u8 sobel_h[80];
+    u8 ysat[48];
+} ISP_AF_INFO_STATS_PARAM_t;
+
+typedef struct
+{
+    ISP_AF_INFO_STATS_PARAM_t stParaAPI[16];
+} ISP_AF_INFO_STATS;
+
+typedef struct
+{
+    u32 Size;
+    ISP_AF_INFO_STATS af_stats;
+} ISP_AF_INFO;
+
+typedef struct
+{
+    u32 Change;
+    u32 Focal_pos;
+} ISP_AF_RESULT;
+
+struct isp_ae_interface
+{
+    void *pdata;
+    int (*init)(void *, ISP_AE_INIT_PARAM *);
+    void (*release)(void *);
+    void (*run)(void *, const ISP_AE_INFO *, ISP_AE_RESULT *);
+    int (*ctrl)(void *, ISP_AE_CTRL_CMD, void *);
+};
+
+typedef struct isp_ae_interface ISP_AE_INTERFACE;
+
+typedef enum
+{
+    ISP_AWB_MODE_SET = 0,
+} ISP_AWB_CTRL_CMD;
+
+struct isp_awb_interface
+{
+    void *pdata;
+    int (*init)(void *);
+    void (*release)(void *);
+    void (*run)(void *, const ISP_AWB_INFO *, ISP_AWB_RESULT *);
+    int (*ctrl)(void *, ISP_AWB_CTRL_CMD, void *);
+};
+
+typedef struct isp_awb_interface ISP_AWB_INTERFACE;
+
+#endif

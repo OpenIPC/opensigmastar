@@ -1,0 +1,112 @@
+#include <stddef.h>
+#include "isp_ioctl.h"
+#include "mi_syscall.h"
+#define CHECK_SIZE(t, n) typedef char __attribute__((unused)) __CONCAT(sz_, __LINE__)[(sizeof(t) == (n)) ? 1 : -1]
+#define CHECK_OFF(t, m, n) typedef char __attribute__((unused)) __CONCAT(of_, __LINE__)[(offsetof(t, m) == (n)) ? 1 : -1]
+#undef __CONCAT
+#define __CONCAT(a, b) __CONCAT2(a, b)
+#define __CONCAT2(a, b) a##b
+static inline void __layoutcheck(void) {
+CHECK_SIZE(struct mi_device_attr_s, 8);
+CHECK_OFF(struct mi_device_attr_s, midev_fd, 0);
+CHECK_OFF(struct mi_device_attr_s, mipid, 4);
+CHECK_SIZE(mi_device_attr_t, 8);
+CHECK_OFF(mi_device_attr_t, midev_fd, 0);
+CHECK_OFF(mi_device_attr_t, mipid, 4);
+CHECK_SIZE(struct MI_ISP_IoctlDevAttr_s, 8);
+CHECK_OFF(struct MI_ISP_IoctlDevAttr_s, DevId, 0);
+CHECK_OFF(struct MI_ISP_IoctlDevAttr_s, stDevAttr, 4);
+CHECK_SIZE(MI_ISP_IoctlDevAttr_t, 8);
+CHECK_OFF(MI_ISP_IoctlDevAttr_t, DevId, 0);
+CHECK_OFF(MI_ISP_IoctlDevAttr_t, stDevAttr, 4);
+CHECK_SIZE(struct MI_ISP_IoctlChnAttr_s, 88);
+CHECK_OFF(struct MI_ISP_IoctlChnAttr_s, DevId, 0);
+CHECK_OFF(struct MI_ISP_IoctlChnAttr_s, ChnId, 4);
+CHECK_OFF(struct MI_ISP_IoctlChnAttr_s, stChAttr, 8);
+CHECK_SIZE(MI_ISP_IoctlChnAttr_t, 88);
+CHECK_OFF(MI_ISP_IoctlChnAttr_t, DevId, 0);
+CHECK_OFF(MI_ISP_IoctlChnAttr_t, ChnId, 4);
+CHECK_OFF(MI_ISP_IoctlChnAttr_t, stChAttr, 8);
+CHECK_SIZE(struct MI_ISP_IoctlDevChnId_s, 8);
+CHECK_OFF(struct MI_ISP_IoctlDevChnId_s, DevId, 0);
+CHECK_OFF(struct MI_ISP_IoctlDevChnId_s, ChnId, 4);
+CHECK_SIZE(MI_ISP_IoctlDevChnId_t, 8);
+CHECK_OFF(MI_ISP_IoctlDevChnId_t, DevId, 0);
+CHECK_OFF(MI_ISP_IoctlDevChnId_t, ChnId, 4);
+CHECK_SIZE(struct MI_ISP_IoctlInputPortCrop_s, 16);
+CHECK_OFF(struct MI_ISP_IoctlInputPortCrop_s, DevId, 0);
+CHECK_OFF(struct MI_ISP_IoctlInputPortCrop_s, ChnId, 4);
+CHECK_OFF(struct MI_ISP_IoctlInputPortCrop_s, stCropInfo, 8);
+CHECK_SIZE(MI_ISP_IoctlInputPortCrop_t, 16);
+CHECK_OFF(MI_ISP_IoctlInputPortCrop_t, DevId, 0);
+CHECK_OFF(MI_ISP_IoctlInputPortCrop_t, ChnId, 4);
+CHECK_OFF(MI_ISP_IoctlInputPortCrop_t, stCropInfo, 8);
+CHECK_SIZE(struct MI_ISP_IoctlChnParam_s, 24);
+CHECK_OFF(struct MI_ISP_IoctlChnParam_s, DevId, 0);
+CHECK_OFF(struct MI_ISP_IoctlChnParam_s, ChnId, 4);
+CHECK_OFF(struct MI_ISP_IoctlChnParam_s, stChnParam, 8);
+CHECK_SIZE(MI_ISP_IoctlChnParam_t, 24);
+CHECK_OFF(MI_ISP_IoctlChnParam_t, DevId, 0);
+CHECK_OFF(MI_ISP_IoctlChnParam_t, ChnId, 4);
+CHECK_OFF(MI_ISP_IoctlChnParam_t, stChnParam, 8);
+CHECK_SIZE(struct MI_ISP_DevChnPortId_s, 12);
+CHECK_OFF(struct MI_ISP_DevChnPortId_s, DevId, 0);
+CHECK_OFF(struct MI_ISP_DevChnPortId_s, ChnId, 4);
+CHECK_OFF(struct MI_ISP_DevChnPortId_s, PortId, 8);
+CHECK_SIZE(MI_ISP_DevChnPortId_t, 12);
+CHECK_OFF(MI_ISP_DevChnPortId_t, DevId, 0);
+CHECK_OFF(MI_ISP_DevChnPortId_t, ChnId, 4);
+CHECK_OFF(MI_ISP_DevChnPortId_t, PortId, 8);
+CHECK_SIZE(struct MI_ISP_IoctlSetOutputPortParam_s, 24);
+CHECK_OFF(struct MI_ISP_IoctlSetOutputPortParam_s, stDevChnPortId, 0);
+CHECK_OFF(struct MI_ISP_IoctlSetOutputPortParam_s, stOutputParam, 12);
+CHECK_SIZE(MI_ISP_IoctlSetOutputPortParam_t, 24);
+CHECK_OFF(MI_ISP_IoctlSetOutputPortParam_t, stDevChnPortId, 0);
+CHECK_OFF(MI_ISP_IoctlSetOutputPortParam_t, stOutputParam, 12);
+CHECK_SIZE(struct MI_ISP_AllocIQApiData_s, 8);
+CHECK_OFF(struct MI_ISP_AllocIQApiData_s, u32Size, 0);
+CHECK_OFF(struct MI_ISP_AllocIQApiData_s, pUserVirAddr, 4);
+CHECK_SIZE(MI_ISP_AllocIQApiData_t, 8);
+CHECK_OFF(MI_ISP_AllocIQApiData_t, u32Size, 0);
+CHECK_OFF(MI_ISP_AllocIQApiData_t, pUserVirAddr, 4);
+CHECK_SIZE(struct MI_ISP_FreeIQApiData_s, 4);
+CHECK_OFF(struct MI_ISP_FreeIQApiData_s, pUserVirAddr, 0);
+CHECK_SIZE(MI_ISP_FreeIQApiData_t, 4);
+CHECK_OFF(MI_ISP_FreeIQApiData_t, pUserVirAddr, 0);
+CHECK_SIZE(struct MI_ISP_IoctlIQApiData_s, 28);
+CHECK_OFF(struct MI_ISP_IoctlIQApiData_s, stIQApiDataHeader, 0);
+CHECK_OFF(struct MI_ISP_IoctlIQApiData_s, pVirData, 24);
+CHECK_SIZE(MI_ISP_IoctlIQApiData_t, 28);
+CHECK_OFF(MI_ISP_IoctlIQApiData_t, stIQApiDataHeader, 0);
+CHECK_OFF(MI_ISP_IoctlIQApiData_t, pVirData, 24);
+CHECK_SIZE(struct MI_ISP_SkipFrame_s, 12);
+CHECK_OFF(struct MI_ISP_SkipFrame_s, DevId, 0);
+CHECK_OFF(struct MI_ISP_SkipFrame_s, ChnId, 4);
+CHECK_OFF(struct MI_ISP_SkipFrame_s, u32SkipFrameNum, 8);
+CHECK_SIZE(MI_ISP_SkipFrame_t, 12);
+CHECK_OFF(MI_ISP_SkipFrame_t, DevId, 0);
+CHECK_OFF(MI_ISP_SkipFrame_t, ChnId, 4);
+CHECK_OFF(MI_ISP_SkipFrame_t, u32SkipFrameNum, 8);
+CHECK_SIZE(struct MI_ISP_LoadZoomTable_s, 16);
+CHECK_OFF(struct MI_ISP_LoadZoomTable_s, DevId, 0);
+CHECK_OFF(struct MI_ISP_LoadZoomTable_s, ChnId, 4);
+CHECK_OFF(struct MI_ISP_LoadZoomTable_s, u32EntryNum, 8);
+CHECK_OFF(struct MI_ISP_LoadZoomTable_s, pVirTableAddr, 12);
+CHECK_SIZE(MI_ISP_LoadZoomTable_t, 16);
+CHECK_OFF(MI_ISP_LoadZoomTable_t, DevId, 0);
+CHECK_OFF(MI_ISP_LoadZoomTable_t, ChnId, 4);
+CHECK_OFF(MI_ISP_LoadZoomTable_t, u32EntryNum, 8);
+CHECK_OFF(MI_ISP_LoadZoomTable_t, pVirTableAddr, 12);
+CHECK_SIZE(struct MI_ISP_ZoomTableAttr_s, 20);
+CHECK_OFF(struct MI_ISP_ZoomTableAttr_s, DevId, 0);
+CHECK_OFF(struct MI_ISP_ZoomTableAttr_s, ChnId, 4);
+CHECK_OFF(struct MI_ISP_ZoomTableAttr_s, stZoomAttr, 8);
+CHECK_SIZE(MI_ISP_ZoomTableAttr_t, 20);
+CHECK_OFF(MI_ISP_ZoomTableAttr_t, DevId, 0);
+CHECK_OFF(MI_ISP_ZoomTableAttr_t, ChnId, 4);
+CHECK_OFF(MI_ISP_ZoomTableAttr_t, stZoomAttr, 8);
+CHECK_SIZE(struct MI_ISP_IoctlModuleInfo_s, 2);
+CHECK_OFF(struct MI_ISP_IoctlModuleInfo_s, u16DevUseCnt, 0);
+CHECK_SIZE(MI_ISP_IoctlModuleInfo_t, 2);
+CHECK_OFF(MI_ISP_IoctlModuleInfo_t, u16DevUseCnt, 0);
+}
