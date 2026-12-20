@@ -17,7 +17,7 @@ so it can be fixed and does not depend on a blob built for one kernel.
 | infinity2m | SSD201, SSD202D, SSR621Q | `infinity2m` | [OpenIPC/linux `sigmastar-infinity2m`](https://github.com/OpenIPC/linux/tree/sigmastar-infinity2m) (4.9.84) |
 | iford | SSC029A, SSC029B, SSC029C | `iford` | SigmaStar's Iford SDK IMD00V2.1.0 kernel (5.10.117); no OpenIPC kernel yet |
 | ifliegen | SSC034A, SSC034B | `ifliegen` | SigmaStar's Ifliegen SDK ILSSV01C12 kernel (4.9.84); no OpenIPC kernel yet |
-| mercury6 | SSC359G, MSC359G, SSD268G, SSC8836 | `mercury6` | SigmaStar's Mercury6 kernel (4.9.227) from the Tapo H500 GPL package; no OpenIPC kernel yet |
+| mercury6 | SSC359G, MSC359G, SSD268G, SSC8836 | `mercury6` | [`sigmastar-mercury6`](https://github.com/OpenIPC/linux/tree/sigmastar-mercury6) (4.9.227), SigmaStar's Mercury6 kernel from the Tapo H500 GPL package |
 
 ## SigmaStar families in OpenIPC
 
@@ -51,7 +51,7 @@ the [openipc.org SigmaStar catalogue](https://openipc.org/cameras/vendors/sigmas
 | infinity2m | Taiyaki | 0xF0 (240) | SSR621Q (`ssc010a`); SSD201, SSD202D; and others | [`sigmastar-infinity2m`](https://github.com/OpenIPC/linux/tree/sigmastar-infinity2m) (4.9.84) | [`sigmastar-osdrv-infinity2m`](https://github.com/OpenIPC/firmware/tree/master/general/package/sigmastar-osdrv-infinity2m), [`sigmastar-opensdk`](https://github.com/OpenIPC/firmware/tree/master/general/package/sigmastar-opensdk) | `infinity2m` |
 | infinity6e | Pudding | 0xF1 (241) | SSC30KD, SSC30KQ, SSC338Q (`ssc012b`); SSC336D, SSC336Q, SSC338D, SSC338G, SSC339G (also marked MSC339G); and others | [`sigmastar-infinity6e`](https://github.com/OpenIPC/linux/tree/sigmastar-infinity6e) (4.9.84) | [`sigmastar-osdrv-infinity6e`](https://github.com/OpenIPC/firmware/tree/master/general/package/sigmastar-osdrv-infinity6e) | — |
 | infinity6b0 | Ispahan | 0xF2 (242) | SSC333, SSC335, SSC337 (`ssc009a`); SSC335DE, SSC337DE (`ssc009b`); SSC333DE; and others | [`sigmastar-infinity6b0`](https://github.com/OpenIPC/linux/tree/sigmastar-infinity6b0) (4.9.84) | [`sigmastar-osdrv-infinity6b0`](https://github.com/OpenIPC/firmware/tree/master/general/package/sigmastar-osdrv-infinity6b0) | — |
-| mercury6 | Tiramisu | 0xF4 (244) | SSC359G (also marked MSC359G), SSC8836Q-H; and others | — | — | — |
+| mercury6 | Tiramisu | 0xF4 (244) | SSC359G (also marked MSC359G), SSC8836Q-H; and others | [`sigmastar-mercury6`](https://github.com/OpenIPC/linux/tree/sigmastar-mercury6) (4.9.227) | — | `mercury6` |
 | pioneer3 | Ikayaki | 0xF5 (245) | — | — | — | — |
 | infinity6c | Maruko | 0xF9 (249) | SSC377, SSC377D (`ssc027a`); SSC377DE, SSC377QE, SSC378DE, SSC378QE (`ssc027d`); and others | [`sigmastar-infinity6c`](https://github.com/OpenIPC/linux/tree/sigmastar-infinity6c) (5.10.61) | [`sigmastar-osdrv-infinity6c`](https://github.com/OpenIPC/firmware/tree/master/general/package/sigmastar-osdrv-infinity6c) | — |
 | infinity6f | Souffle | 0xFB (251) | — | — | — | — |
