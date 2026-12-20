@@ -177,6 +177,6 @@ Not run on hardware.
 The run-time files the stack reads but nothing here builds (the encoder
 firmware, ISP tuning, the IQ tool's API description and the MC-D80's
 factory stitch tables) are in `firmware/mercury6/`, with their versions in
-its README. The encoder driver loads any firmware build of its own
-interface version (`03`), since no firmware of the build it was made for
-(`21110510`) is published.
+its README. No encoder firmware of the build this tree's encoder driver
+was made for (`21110510`) is published, and on an SSC359G the 2023 one
+fails the driver's init, so encoding does not work yet.
