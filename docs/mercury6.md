@@ -71,7 +71,7 @@ could be compared with SigmaStar's; they are fixed on top, and
 in the modules and the libraries, with what became of it. All of severity
 1-3 (crash, hang, memory corruption, wrong data in normal use, crashes and
 leaks on error paths) are fixed, except those checked and found harmless
-and seven whose fix needs a design decision; severity 4-6 are listed and
+and ten whose fix needs a design decision; severity 4-6 are listed and
 still open. Besides those:
 
 - `mi_sys` tears down on module unload. SigmaStar's module exit never

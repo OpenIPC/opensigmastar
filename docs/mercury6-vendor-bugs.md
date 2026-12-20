@@ -10,7 +10,7 @@ paths, debug output, cosmetic, dead code) are listed and still open. Status:
 - deferred: real, but the fix needs a design decision (reason given)
 - open: not fixed (severity 4-6)
 
-Totals: deferred 7, fixed 334, open 404, skipped 39
+Totals, all tables: deferred 10, fixed 359, open 403, skipped 39
 
 Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common/`).
 
@@ -61,7 +61,7 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 2 | fixed | `mi_ldc/eptz/json_parser_api.c, 313` | `multiview_check_param` never checks `screen_height <= 0` or `out_y < 0`; a negative out_y becomes a huge unsigned output start Y for the view tiles, placing LDC output outside the frame | crash | normal use |
 | 2 | fixed | `mi_ldc/eptz/mi_eptz.c` | `mi_eptz_get_buffer_info` in ST_STITCH mode passes the `mi_eptz_para` to `st_stitch_get_buffer_info` as a `st_stitch_region`, so the folder path string is read as `overlap_num` and the loop walks far past the struct; `mi_eptz_runtime_init` lays out the generic buffer anyway | crash | normal use |
 | 2 | fixed | `mi_ldc/eptz/mi_st_stitch.c` | `mi_st_stitch_config_parse` passes the config folder path to `sprintf` as the format string; a `%` in the path reads missing varargs (`%s` dereferences garbage) | crash | normal use |
-| 5 | skipped (sev 5 (leak on error path)) | `mi_ldc/eptz/json_parser_api.c, 271, 276` | `MI_LDC_ParseJsonChnParam` returns -1 on bad array size / missing item / bad entry without `cJSON_Delete(pJsonRoot)` | leak | error path |
+| 5 | fixed | `mi_ldc/eptz/json_parser_api.c, 271, 276` | `MI_LDC_ParseJsonChnParam` returns -1 on bad array size / missing item / bad entry without `cJSON_Delete(pJsonRoot)` | leak | error path |
 | 6 | skipped (sev 6, dead code) | `mi_ldc/eptz/mask.c, 138` | `mask_stitch_generate_mask` leaks `pmask` when the `pgradient` allocation fails, and `resize_bilinear` leaks `buf`/the other row on allocation failure; only reached via `mi_st_stitch_runtime_map_gen` (never called) | leak | dead code |
 | 6 | skipped (sev 6, cosmetic) | `mi_ldc/eptz/mi_eptz.c, 263` | `mi_eptz_config_set` (and `config_parse`) print the "-s expects 2 values - tilt_min, tilt_max" message for the -a/-r options too | cosmetic | error path |
 | 6 | skipped (sev 6, dead code) | `mi_ldc/eptz/region.c` | `find_horizontal_min_value_from_two_map` second loop tests `region_map_valid(mapx_l, mapx_r, ...)` (right map x as left map y); the float region-overlap functions are never called in mi_ldc.ko | wrong data | dead code |
@@ -231,8 +231,8 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 4 | open | `mi_sys/drv_proc_ext_k.c` | `dump_Queue_buf_worker` sets `bNeedLockBindIn` for a BindInput dump but clears `bNeedLockInject` afterwards, so bind-in duplication stays on and `stDumpBindInBufQueue` grows with every frame | leak | debug proc only |
 | 4 | open | `mi_sys/drv_proc_ext_k.c mi_sys/drv_proc_ext_k.c` | `mi_dump_buffer_delay_worker_write` casts the user-supplied `delay_worker_id` to a `queue_dump_buf_cmd_info` pointer and writes `force_stop` through it (arbitrary kernel write); the copied buffer is also never NUL-terminated | crash | debug proc only |
 | 4 | open | `mi_sys/drv_proc_ext_k.c mi_sys/drv_proc_ext_k.c` | The `dump_buffer` command queues `dump_Queue_buf_worker` with `pData = NULL`, and the worker gets its context with `container_of(work, ...)`, i.e. a pointer just below NULL | crash | debug proc only |
-| 4 | open | `mi_sys/drv_proc_ext_k.c mi_sys/drv_proc_ext_k.c` | `_MI_SYS_IMPL_Allocator_WriteProc` never NUL-terminates `szBuf` (the token scans read stack garbage), and `dir_size` is capped only by the 249-byte input, so the allocator exec_cmd `sprintf` of the file name after `dir_name[256]` overflows the heap allocation; `dir_name` itself is not terminated | crash | debug proc only |
-| 4 | open | `mi_sys/linux.c` | `_MI_SYS_IMPL_CommonInfo_WriteProc` never NUL-terminates `szBuf`; input without a trailing newline (`echo -n`) makes the strspn/strcspn loop scan and write `'\0'` past the 250-byte stack buffer | crash | debug proc only |
+| 4 | fixed | `mi_sys/drv_proc_ext_k.c mi_sys/drv_proc_ext_k.c` | `_MI_SYS_IMPL_Allocator_WriteProc` never NUL-terminates `szBuf` (the token scans read stack garbage), and `dir_size` is capped only by the 249-byte input, so the allocator exec_cmd `sprintf` of the file name after `dir_name[256]` overflows the heap allocation; `dir_name` itself is not terminated | crash | debug proc only |
+| 4 | fixed | `mi_sys/linux.c` | `_MI_SYS_IMPL_CommonInfo_WriteProc` never NUL-terminates `szBuf`; input without a trailing newline (`echo -n`) makes the strspn/strcspn loop scan and write `'\0'` past the 250-byte stack buffer | crash | debug proc only |
 | 4 | open | `mi_sys/mi_sys_impl_2.inc` | _MI_SYS_IMPL_FreeLxMem_write copy_from_user copies `size` bytes into the proc-data buffer instead of the clamped `len` | crash | debug proc only |
 | 4 | open | `mi_sys/mi_sys_impl_2.inc` | MI_SYS_IMPL_SetModuleDevWorkThreadPriority iterates for_each_process_thread without rcu_read_lock and passes a task_struct* to CamOsThreadChangePriority (5147) | crash | debug proc only |
 | 4 | open | `mi_sys/mi_sys_log_impl.c` | `MI_SYS_LOG_IMPL_ProcWrite` copies up to 128 bytes into `m[128]` with no terminator, so `StripString(m, d)` runs past `m` and overruns `d` | crash | debug proc only |
@@ -1041,7 +1041,7 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 3 | fixed | `userspace/mercury6/libmi_sed/sed_api.c` | `_MI_SED_BindYUVtoVDF` builds the bind frame rate as `Num & (Den << 16)`, which is 0 for normal values | wrong data | normal use |
 | 3 | fixed | `userspace/mercury6/libmi_sed/sed_api.c (flag set at 1316)` | `_MI_SED_Init` memsets all of `_stModRes` right after `MI_SED_CreateChn` sets `bNeedReInitVDF = TRUE`, so `MI_VDF_Stop`/`MI_VDF_Uninit` never run on Stop/Uninit and a debug level set before the first CreateChn is lost | leak | normal use |
 | 5 | open | `userspace/mercury6/libmi_sed/sed_api.c` | `MI_SED_StartDetector` returns on `MI_VDF_Run` failure without undoing `_MI_SED_BindYUVtoVDF` | leak | error path |
-| 5 | open | `userspace/mercury6/libmi_sed/sed_api.c` | `MI_SED_CreateChn` with the CNN type prints "not supported" but returns success and leaves the channel created with no worker thread | wrong data | error path |
+| 5 | fixed | `userspace/mercury6/libmi_sed/sed_api.c` | `MI_SED_CreateChn` with the CNN type prints "not supported" but returns success and leaves the channel created with no worker thread | wrong data | error path |
 | 5 | open | `userspace/mercury6/libmi_sed/sed_api.c (also 1471, 1526, 1574, 1579, 1607, 1612)` | Start, Stop, Destroy, Attach and Detach return `MI_ERR_VENC_INVALID_CHNID` (and log "VENC") for an invalid SED channel or target | wrong data | error path |
 | 5 | open | `userspace/mercury6/libmi_sed/sed_api.c (also 621, 1630, 1196)` | `MI_SED_AttachToVencChn`, `_MI_SED_GetImageSize`, `MI_SED_DetachFromVencChn` and the CNN WorkThread branch return bare `E_MI_ERR_*` enum values instead of `MI_ERR_SED_*` codes | wrong data | error path |
 | 6 | open | `userspace/mercury6/libmi_sed/sed_api.c (also 1361)` | `MI_SED_CreateChn` calls `prctl(PR_SET_NAME)` after creating the worker, renaming the caller's thread instead of the worker | cosmetic | normal use |
@@ -1112,3 +1112,33 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 3 | fixed | `mhal/vif/drv/src/drv_vif.c` | `DrvVif_QueryFrames`, `DrvVif_DequeueFrameBuffer` use an uninitialised pipe when the channel has none | crash | error path |
 | 3 | fixed | `mhal/isp/drv/src/linux/drv_isp_module.c` | the `isp_isr` sysfs command requests the ISP IRQ on every use and it is never freed | leak | debug sysfs |
 | 2 | fixed in a separate PR | `kernel/hdmitx/hal/infinity2m/hdmitx/halHDMITx.c` (infinity2m) | the HDMI vendor-specific InfoFrame bug fixed here in mhal hdmitx is also in the infinity2m copy of the HAL: format not shifted into PB4 bits 7:5, 3D/VIC byte in PB6, checksum overwriting it instead of PB0 | wrong data | HDMI 3D/4K output |
+
+
+## Found in review
+
+Found by the automated review of the pull requests, after the list above was made.
+
+| Sev | Status | Location | Problem | Effect | Reached by |
+|---|---|---|---|---|---|
+| 2 | fixed | `mi_common/device.c` | `MI_DEVICE_Ioctl` ignores a failed copy of the call envelope, passes `memdup_user`'s error pointer on to the handler and `kfree`, and gives handlers a buffer of the caller's stated length while they use the whole struct | memory corruption | any MI ioctl |
+| 2 | fixed | `mi_sys/mi_syscfg_config.c`, `mi_sys/mi_syscfg_mmap.c`, `mi_sys/linux.c` | `MI_SYSCFG_ConfigGet`/`ConfigSet` copy at any offset and length past `g_stConfig` through the world-readable `config_info` entry; `MI_SYSCFG_ShowMmap` `sprintf`s into a buffer of the reader's size and `commonraw_proc_read` returns uninitialised heap | kernel memory read, memory corruption | proc read (any user), proc write |
+| 2 | fixed | `mi_ldc/eptz/mi_eptz.c` | `mi_eptz_config_parse` reads the whole config file into 512 bytes and runs `strlen` on it unterminated | memory corruption | file-based EPTZ config |
+| 2 | fixed | `mi_ldc/eptz/mi_eptz.c` | `mi_eptz_path_copy` bounds each path by 0x3ff in 512-byte slots; the last slot runs into `path_name_len` | memory corruption | EPTZ config text |
+| 2 | fixed | `mi_ldc/eptz/file.c` | `file_path_init` uses three configured paths as `sprintf` formats | memory corruption | EPTZ config text |
+| 2 | fixed | `mi_ldc/eptz/cjson.c` | `cjson_strtod` accumulates the exponent without a bound; once it wraps negative the `n >>= 1` loop never ends, with preemption off | hang | EPTZ JSON config |
+| 2 | fixed | `userspace/mercury6/libmi_iqserver/iqserver_cmd_handle.c` | `MI_IQSERVER_GetApi` bypass and I2C requests read parameters at a client-chosen `paramNum` offset past the received command | crash | IQ tool connection |
+| 3 | fixed | `userspace/mercury6/libmi_venc/venc_api.c` | `MI_VENC_ReleaseStream` releases one ring record per pack slot of the caller's capacity, also past the frame `MI_VENC_GetStream` returned, dropping the next frames | wrong data | normal use with more than one pack slot |
+| 3 | fixed | `mi_ldc/mi_ldc_impl.c` | `MI_LDC_IMPL_Memcpy` ignores a failed copy from user space and the copy macros carry on; a config size of 0xFFFFFFFF wraps the allocation to zero and hits a `BUG_ON` | wrong data, crash | LDC channel set-up |
+| 3 | fixed | `mhal/ispalgo/drv/src/camalgo/drv_cam_autofocus.c`, `userspace/mercury6/libispalgo/drv_cam_autofocus.c` | `pAF_SetAccWeight` accepts window counts above the 16x16 weight table | wrong data | ISP IQ API |
+| 3 | fixed | `mi_rgn/mi_rgn_impl.c` | `MI_RGN_IMPL_Init` registers the device and its commands before checking the palette pointer and returns without undoing it | leak | error path |
+| 4 | fixed | `mi_sys/sys_ioctl.c` | `MI_SYS_IOCTL_MmaAlloc` writes the address of a kernel string into the caller's struct, which is copied back | kernel address leak | normal use |
+| 4 | fixed | `userspace/mercury6/libmi_iqserver/iqserver_cmd_handle.c` | `MI_IQSERVER_SetApi` copies into the ISP buffer without checking that it was allocated | crash | error path |
+| 5 | fixed | `userspace/mercury6/libmi_vdec/vdec_framing.c` | `get_next_frame_start_position` reads the start code before checking the chunk holds one | crash | stream chunk under 4 bytes |
+| 5 | fixed | `userspace/mercury6/libcam_os_wrapper/cam_os_wrapper.c` | `CamOsMutexTryLock` tests `EAGAIN`, but a held mutex gives `EBUSY` | wrong data | contended trylock |
+| 5 | fixed | `userspace/mercury6/libcam_os_wrapper/cam_os_wrapper.c` | `CamOsThreadCreate` ignores `pthread_create`'s result and its own attribute failures; `CamOsWorkQueueCreate` returns success without a worker (its 2048-byte stack is below glibc's minimum, so on Linux it now fails) | wrong data | error path |
+| 2 | deferred | `mi_sys/poll.c` | the `/dev/mi_poll` ioctl takes a pointer from user space as a kernel `MI_COMMON_PollFile_t` and later calls its `fState`/`fRelease`; this is SigmaStar's protocol between libmi_sys and the kernel, and fixing it changes that interface | kernel code execution | root (device node) |
+| 2 | deferred | `mi_vif/vif_ioctl.c` | the VIF callback register/unregister ioctls `memcpy` from a user-space pointer, and register stores a user-space function pointer the VIF task calls; same interface question | kernel code execution | root (device node) |
+| 3 | deferred | `mi_ldc/mi_ldc_impl.c` | `MI_LDC_IMPL_Memcpy` copies from a caller pointer at a kernel address with plain `memcpy`; in-kernel callers rely on it, so telling them apart from ioctl callers needs a flag through the call chain | kernel memory read | root (device node) |
+| 5 | open | `userspace/mercury6/libmi_iqserver/iqserver_api.c` | an upload's declared length is not limited; the data goes to `/tmp/raw_data.raw` in RAM | resource exhaustion | IQ tool connection |
+| 5 | open | `userspace/mercury6/libmi_iqserver/iqserver_api.c` | a custom-command `length` that does not match the packet is only logged and still passed to the app's callback | wrong data | IQ tool connection |
+| 6 | skipped | `mi_ldc/eptz/ldc_bin.c` | `ldc_bin_concantenate` uses its two allocations unchecked; nothing in mi_ldc calls it | crash | unreachable |

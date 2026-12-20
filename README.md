@@ -268,6 +268,9 @@ The repository is GPL-3.0 (`LICENSE`). `kernel/hdmi` and `kernel/kcompat`
 are GPL-2.0, as kernel modules. The vendor sources under `kernel/hdmitx`,
 `kernel/disp`, `kernel/panel`, `kernel/rgn` and `kernel/common` and the headers
 under `include/` and `userspace/mercury6/libcam_{os,fs}_wrapper` keep
-SigmaStar's own notices. The third-party code in `kernel/mercury6/mi_ldc`
+SigmaStar's own notices. The modules and libraries under `kernel/mercury6` and
+`userspace/mercury6` are rebuilt from SigmaStar's binaries and keep the
+licence SigmaStar declared for each (mostly `MODULE_LICENSE("PROPRIETARY")`).
+The third-party code in `kernel/mercury6/mi_ldc`
 (cJSON, math-sll and the Simd Library, MIT; ncnn, BSD-3) keeps its own
 licence headers.
