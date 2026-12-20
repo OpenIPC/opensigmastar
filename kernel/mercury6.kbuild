@@ -64,3 +64,9 @@ $(foreach o,$(M6_MHAL_SRC),$(eval CFLAGS_$(notdir $(o)) += -fno-tree-loop-distri
 CFLAGS_venc_drv_neon.o += -mfloat-abi=softfp -mfpu=neon -ffreestanding
 obj-m += mhal.o
 mhal-y := $(M6_MHAL_SRC)
+
+M6_SNR := $(M6)/sensordriver
+obj-m += gc5623_MIPI_master.o gc5623_MIPI_slave.o
+gc5623_MIPI_master-y := $(M6_SNR)/gc5623/drv_ms_cus_gc5623_MIPI.o
+gc5623_MIPI_slave-y := $(M6_SNR)/gc5623/drv_ms_cus_gc5623_MIPI_slave.o
+$(foreach o,drv_ms_cus_gc5623_MIPI.o drv_ms_cus_gc5623_MIPI_slave.o,$(eval CFLAGS_$(o) += -I$(src)/$(M6_SNR) -I$(src)/../include/mercury6/drivers/sensorif))

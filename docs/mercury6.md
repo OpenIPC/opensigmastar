@@ -12,6 +12,7 @@ Every kernel module of SigmaStar's Mercury6 camera media stack, from source:
 |--------|--------|
 | `mhal.ko` | `kernel/mercury6/mhal/`: all 251 files of SigmaStar's `sdk/mhal` in their original tree (ISP, ISP 3A algorithms, ISP middle layer, VIF, CSI, sensor interface, VPE/scaler, LDC, region/GOP, CMDQ, mload, H.264/H.265/JPEG encoder HAL and the WAVE5 host API, JPEG decoder, audio, DIVP, GE, display, panel, HDMI TX, MIPI TX, IPU, early init) |
 | `mi_common.ko`, `mi_sys.ko`, `mi_sensor.ko`, `mi_vif.ko`, `mi_isp.ko`, `mi_scl.ko`, `mi_rgn.ko`, `mi_ldc.ko`, `mi_shadow.ko`, `mi_venc.ko` | `kernel/mercury6/<module>/` |
+| `gc5623_MIPI_master.ko`, `gc5623_MIPI_slave.ko` | `kernel/mercury6/sensordriver/gc5623/`: GalaxyCore GC5623 (2304x1944, MIPI), SigmaStar's GC4653 driver from the same SDK with the GC5623's registers and the register tables of the vendor's GC5623 modules; the slave differs only in frame sync, for two-sensor boards |
 
 `mi_ldc.ko` also links two algorithm libraries that SigmaStar's build took
 from the SDK's prebuilt `sigma_common_libs` archives, with no debug
