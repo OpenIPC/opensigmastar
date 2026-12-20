@@ -171,3 +171,12 @@ The libraries land in `userspace/out/`.
   those the static comparisons are the evidence.
 
 Not run on hardware.
+
+## Vendor data
+
+The run-time files the stack reads but nothing here builds (the encoder
+firmware, ISP tuning, the IQ tool's API description and the MC-D80's
+factory stitch tables) are in `firmware/mercury6/`, with their versions in
+its README. The encoder driver loads any firmware build of its own
+interface version (`03`), since no firmware of the build it was made for
+(`21110510`) is published.
