@@ -1,0 +1,52 @@
+#ifndef _CHIP_COMMON_DISP_HAL_MERCURY6_SRC_HAL_DISP_CVBS_TIMING_TBL_H_
+#define _CHIP_COMMON_DISP_HAL_MERCURY6_SRC_HAL_DISP_CVBS_TIMING_TBL_H_
+
+#include "../../../../common/mhal_common.h"
+
+#define DRV_REG(reg)      ((reg >> 16) & 0xFF), ((reg >> 8) & 0xFF), (reg & 0xFF)
+#define REG_TBL_ADDR_SIZE 3
+#define REG_TBL_MASK_SIZE 1
+#define REG_TBL_DATA_SIZE 1
+#define REG_TBL_TABLE_END 0xFFFFFF
+
+#define CVBS_IDAC_COMMON_REG_NUM  8
+#define CVBS_PLL_COMMON_REG_NUM   19
+#define CVBS_TVENC_REG_NUM        24
+#define CVBS_TVENC_COMMON_REG_NUM 26
+
+#define REG_DAC_ATOP_BASE  0x145B00
+#define REG_DISP_PLL_BASE  0x103700
+#define REG_TVENC_BASE     0x115700
+
+typedef enum
+{
+    HAL_DISP_CVBS_ID_NTSC = 0,
+    HAL_DISP_CVBS_ID_PAL = 1,
+    HAL_DISP_CVBS_ID_NUM = 2,
+} E_HAL_DISP_CVBS_ID_TYPE;
+
+typedef enum
+{
+    HAL_DISP_CVBS_COMMON_TAB_CVBS_IDAC = 0,
+    HAL_DISP_CVBS_COMMON_TAB_CVBS_PLL = 1,
+    HAL_DISP_CVBS_TAB_CVBS_TVENC = 2,
+    HAL_DISP_CVBS_COMMON_TAB_CVBS_TVENC = 3,
+    HAL_DISP_CVBS_TAB_NUM = 4,
+} E_HAL_DISP_CVBS_TAB_TYPE;
+
+typedef enum
+{
+    HAL_DISP_CVBS_IP_NORMAL = 0,
+    HAL_DISP_CVBS_IP_COMMON = 1,
+} E_HAL_DISP_CVBS_IP_TYPE;
+
+typedef struct
+{
+    MS_U8 *pData;
+    MS_U16 u16RegNum;
+    E_HAL_DISP_CVBS_IP_TYPE enIPType;
+} HAL_DISP_CVBS_INFO;
+
+extern HAL_DISP_CVBS_INFO stHAL_DISP_CVBS_TIMING_TBL[4];
+
+#endif

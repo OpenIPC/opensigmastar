@@ -1,0 +1,63 @@
+#ifndef _MI_ISP_IMPL_H_
+#define _MI_ISP_IMPL_H_
+
+#include "mi_common_datatype.h"
+#include "mi_isp_datatype.h"
+#include "mi_isp_impl_datatype.h"
+#include "mi_sys_datatype.h"
+
+MI_S32 MI_ISP_IMPL_Init(void);
+
+MI_S32 MI_ISP_IMPL_DeInit(void);
+
+MI_S32 MI_ISP_IMPL_CreateDevice(MI_ISP_DEV devId, MI_ISP_DevAttr_t *pstDevAttr);
+
+MI_S32 MI_ISP_IMPL_DestoryDevice(MI_ISP_DEV devId);
+
+MI_S32 MI_ISP_IMPL_CreateChannel(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_ChannelAttr_t *pstChAttr);
+
+MI_S32 MI_ISP_IMPL_DestroyChannel(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId);
+
+MI_S32 MI_ISP_IMPL_SetInputPortCrop(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_SYS_WindowRect_t *pstCropInfo);
+
+MI_S32 MI_ISP_IMPL_GetInputPortCrop(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_SYS_WindowRect_t *pstCropInfo);
+
+MI_S32 MI_ISP_IMPL_SetChnParam(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_ChnParam_t *pstChnParam);
+
+MI_S32 MI_ISP_IMPL_GetChnParam(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_ChnParam_t *pstChnParam);
+
+MI_S32 MI_ISP_IMPL_StartChannel(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId);
+
+MI_S32 MI_ISP_IMPL_StopChannel(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId);
+
+MI_S32 MI_ISP_IMPL_SetOutputPortParam(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_PORT portId, MI_ISP_OutPortParam_t *pstOutPortParam);
+
+MI_S32 MI_ISP_IMPL_GetOutputPortParam(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_PORT portId, MI_ISP_OutPortParam_t *pstOutPortParam);
+
+MI_S32 MI_ISP_IMPL_EnableOutputPort(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_PORT portId);
+
+MI_S32 MI_ISP_IMPL_DisableOutputPort(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_PORT portId);
+
+MI_S32 MI_ISP_IMPL_AllocIQDataBuf(MI_U32 u32Size, void **pUserVirAddr);
+
+MI_S32 MI_ISP_IMPL_FreeIQDataBuf(void *pUserBuf);
+
+MI_S32 MI_ISP_IMPL_SetIQApiData(MI_ISP_IQApiHeader_t *pstIspDataHeader, void *pVirData);
+
+MI_S32 MI_ISP_IMPL_GetIQApiData(MI_ISP_IQApiHeader_t *pstIspDataHeader, void *pVirData);
+
+MI_S32 MI_ISP_IMPL_CallBackTaskRegister(MI_ISP_DEV DevId, MI_ISP_IMPL_CallBackParam_t *pstCallBackParam);
+
+MI_S32 MI_ISP_IMPL_CallBackTaskUnregister(MI_ISP_DEV DevId, MI_ISP_IMPL_CallBackParam_t *pCallBackParam);
+
+MI_S32 MI_ISP_IMPL_SkipFrame(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_U32 u32FrameNum);
+
+MI_S32 MI_ISP_IMPL_LoadPortZoomTable(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_ZoomEntry_t *pVirTableAddr, MI_U32 u32EntryNum);
+
+MI_S32 MI_ISP_IMPL_StartPortZoom(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_ZoomAttr_t *pstZoomAttr);
+
+MI_S32 MI_ISP_IMPL_StopPortZoom(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId);
+
+MI_S32 MI_ISP_IMPL_GetPortCurZoomAttr(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_ZoomAttr_t *pstZoomAttr);
+
+#endif

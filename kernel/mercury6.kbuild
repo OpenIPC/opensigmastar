@@ -1,0 +1,33 @@
+# mercury6 (SSC359G, MSC359G, SSD268G, SSC8836): MI modules from source (SigmaStar's 2021-11-16 Mercury6 set, as in the Tapo H500 GPL package)
+
+M6 := mercury6
+SS := $(srctree)/drivers/sstar
+
+M6_MODULES := mi_common mi_sys mi_sensor mi_shadow mi_scl mi_isp mi_vif mi_rgn mi_venc mi_ldc
+
+ccflags-y += -I$(src)/$(M6)/include -I$(src)/$(M6)/mi_sys -I$(src)/../include/mercury6 \
+	-I$(SS)/include -I$(SS)/include/$(M6) -I$(SS)/cam_os_wrapper/pub \
+	-Wno-strict-prototypes -Wno-declaration-after-statement
+
+define m6_module
+obj-m += $(1).o
+$(1)-y := $(patsubst $(src)/%.c,%.o,$(wildcard $(src)/$(M6)/$(1)/*.c))
+$$(foreach o,$$($(1)-y),$$(eval CFLAGS_$$(notdir $$(o)) += -I$(src)/$(M6)/$(1)))
+endef
+$(foreach m,$(M6_MODULES),$(eval $(call m6_module,$(m))))
+mi_ldc-y += $(M6)/mi_ldc/lib/libeptzLinux.a $(M6)/mi_ldc/lib/libMVE_LINUX.a
+
+M6_MHAL := $(M6)/mhal
+M6_MHAL_DISP_HAL := $(M6_MHAL)/chip_common/disp/hal/mercury6/src
+M6_MHAL_INCLUDED := $(addprefix $(M6_MHAL_DISP_HAL)/,hal_disp_op2.o hal_disp_utility.o hal_disp_mace.o \
+	hal_disp_color.o hal_disp_mop.o hal_disp_mop_if.o hal_disp_clk.o hal_disp_dma.o hal_disp_dma_if.o \
+	hal_disp_picture_if.o hal_disp_vga_timing_tbl.o hal_disp_cvbs_timing_tbl.o hal_disp_hdmitx_atop_tbl.o \
+	disp_hpq/hal_disp_hpq.o disp_hpq/hal_disp_hpq_main.o disp_hpq/hal_disp_hpq_if.o \
+	disp_hpq/drv_disp_hpq_bin.o disp_hpq/drv_disp_hpq_quality_mode.o)
+M6_MHAL_SRC := $(filter-out $(M6_MHAL_INCLUDED),$(patsubst $(src)/%.c,%.o,$(shell find $(src)/$(M6_MHAL) -name '*.c' 2>/dev/null)))
+M6_MHAL_MODSRC := $(M6_MHAL)/chip_common/module.o $(M6_MHAL)/chip_common/vcodec/drv/common/drv_vcodec_common.o
+$(foreach o,$(filter-out $(M6_MHAL_MODSRC),$(M6_MHAL_SRC)),$(eval CFLAGS_$(notdir $(o)) += -include $(src)/$(M6_MHAL)/builtin.h))
+$(foreach o,$(M6_MHAL_SRC),$(eval CFLAGS_$(notdir $(o)) += -fno-tree-loop-distribute-patterns -idirafter $(srctree)/include/asm-generic -I$(src)/$(M6)/sensordriver))
+CFLAGS_venc_drv_neon.o += -mfloat-abi=softfp -mfpu=neon -ffreestanding
+obj-m += mhal.o
+mhal-y := $(M6_MHAL_SRC)

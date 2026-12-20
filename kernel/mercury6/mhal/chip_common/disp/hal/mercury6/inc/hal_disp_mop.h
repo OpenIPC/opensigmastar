@@ -1,0 +1,50 @@
+#ifndef _CHIP_COMMON_DISP_HAL_MERCURY6_INC_HAL_DISP_MOP_H_
+#define _CHIP_COMMON_DISP_HAL_MERCURY6_INC_HAL_DISP_MOP_H_
+
+
+typedef enum
+{
+    E_HAL_DISP_MOPID_00 = 0,
+    E_HAL_DISP_MOPID_01 = 1,
+    E_HAL_DISP_MOP_NUM = 2,
+} HalDispMopId_e;
+
+typedef enum
+{
+    E_HAL_DISP_MOPG_ID_00 = 0,
+    E_HAL_DISP_MOPG_ID_01 = 1,
+    E_HAL_DISP_MOPG_ID_02 = 2,
+    E_HAL_DISP_MOPG_ID_03 = 3,
+    E_HAL_DISP_MOPG_ID_04 = 4,
+    E_HAL_DISP_MOPG_ID_05 = 5,
+    E_HAL_DISP_MOPG_ID_06 = 6,
+    E_HAL_DISP_MOPG_ID_07 = 7,
+    E_HAL_DISP_MOPG_ID_08 = 8,
+    E_HAL_DISP_MOPG_ID_09 = 9,
+    E_HAL_DISP_MOPG_ID_10 = 10,
+    E_HAL_DISP_MOPG_ID_11 = 11,
+    E_HAL_DISP_MOPG_ID_12 = 12,
+    E_HAL_DISP_MOPG_ID_13 = 13,
+    E_HAL_DISP_MOPG_ID_14 = 14,
+    E_HAL_DISP_MOPG_ID_15 = 15,
+    E_HAL_DISP_MOPG_ID_NUM = 16,
+    E_HAL_DISP_MOPS_ID_00 = 0,
+} HalDispMopgGwinId_e;
+
+typedef enum
+{
+    E_HAL_DISP_LAYER_MOPG_ID = 0,
+    E_HAL_DISP_LAYER_MOPS_ID = 1,
+    E_HAL_DISP_LAYER_MOPG_VIDEO1_ID = 2,
+    E_HAL_DISP_LAYER_MOPS_VIDEO1_ID = 3,
+    E_HAL_DISP_LAYER_ID_NUM = 4,
+} HalDispVideoLayerId_e;
+
+typedef enum
+{
+    E_HAL_DISP_MOPROT_ROT0_ID = 0,
+    E_HAL_DISP_MOPROT_ROT1_ID = 1,
+    E_HAL_DISP_MOPROT_NUM = 2,
+} HalDispMopRotId_e;
+
+#endif
