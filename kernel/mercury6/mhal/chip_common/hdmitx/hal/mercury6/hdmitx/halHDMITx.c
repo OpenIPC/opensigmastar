@@ -1056,6 +1056,7 @@ void MHal_HDMITx_SendPacket(MsHDMITX_PACKET_TYPE enPktType, MsHDMITX_PACKET_PROC
     {
         MS_U8 ucInfoPktType;
         MS_U8 u8ChkSum;
+        MS_U8 u8Idx;
 
         ucInfoPktType = enPktType & 0x7F;
         gbInfoFrmPktList[ucInfoPktType].enPktCtrl = packet_process;
@@ -1078,6 +1079,14 @@ void MHal_HDMITx_SendPacket(MsHDMITX_PACKET_TYPE enPktType, MsHDMITX_PACKET_PROC
                         MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xA9, 0xFF, 0x03);
                         MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xAA, 0xFF, 0x0C);
                         MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, 0xAB, 0xFF, 0x00);
+
+                        // PB4..PB27 from zero: a user-defined frame sent before
+                        // leaves its bytes here (PB6 is 3D_Ext_Data in
+                        // side-by-side-half), and the checksum covers them all
+                        for (u8Idx = 3; u8Idx < HDMITX_VS_INFO_PKT_LEN; u8Idx++)
+                        {
+                            MHal_HDMITx_Mask_WriteByte(HDMITX_REG_BASE, HDMITX_VsPktReg[u8Idx], 0xFF, 0x00);
+                        }
 
                         if (gbInfoFrmPktList[ucInfoPktType].PktPara.VSInfoPktPara.enVSFmt == E_HDMITX_VIDEO_VS_3D)
                         {
