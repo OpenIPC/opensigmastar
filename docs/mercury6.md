@@ -166,10 +166,20 @@ The libraries land in `userspace/out/`.
   calls per function, every remaining difference traced to gcc 9.1 against
   gcc 13. `libispalgo` was also run function by function in an emulator
   next to SigmaStar's on the same inputs, with the same results.
-  The run does not exercise encoding (the 2021 encoder driver rejects the
-  newer encoder firmware the test image has), regions, LDC, audio,
-  display, decoding or the libraries the application does not link; for
-  those the static comparisons are the evidence.
+  That run does not exercise encoding, regions, LDC, audio, display,
+  decoding or the libraries the application does not link; for those the
+  static comparisons are the evidence.
+- Twelve libraries call CamOs without listing `libcam_os_wrapper` as
+  `NEEDED`, as in SigmaStar's build; ours list it, so a program that links
+  only `libmi_venc` (for example) loads.
+- qemu-bench `ssc359g` with the 2023 encoder firmware (`23090516`), GC5623
+  on both pads, `mi_sys` loaded with `cmdQBufSize=3072 logBufSize=256` as
+  SigmaStar's loader does: H.265, H.264 and JPEG, 30 frames each, decode
+  with ffmpeg; sensor → VIF → ISP → scaler and the same into H.265, ten
+  start-stop cycles of 30 frames each; both sensors stacked → ISP → LDC
+  stitch (the MC-D80's factory table) → scaler → H.265 at 1920×912, twelve
+  cycles; three rounds of unloading and loading every module, each with a
+  capture and a stitch; no oops.
 
 Not run on hardware.
 
@@ -178,6 +188,6 @@ Not run on hardware.
 The run-time files the stack reads but nothing here builds (the encoder
 firmware, ISP tuning, the IQ tool's API description and the MC-D80's
 factory stitch tables) are in `firmware/mercury6/`, with their versions in
-its README. No encoder firmware of the build this tree's encoder driver
-was made for (`21110510`) is published, and on an SSC359G the 2023 one
-fails the driver's init, so encoding does not work yet.
+its README. The encoder driver loads any firmware build of its own
+interface version (`03`), since no firmware of the build it was made for
+(`21110510`) is published.

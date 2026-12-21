@@ -14,13 +14,14 @@ be built from source here. Nothing in them belongs to one camera or its owner.
 
 ## Encoder firmware version
 
-The 2021 encoder driver in this tree was built for firmware `21110510`
-and refuses this build (`23090516`), and no Mercury6 firmware of that
-build is published. Accepting this one is not enough: on an SSC359G the
-firmware's own init then fails (`VPU init ... REASON CODE(00000010)`), so
-the 2023 firmware needs the newer driver it was released with. Until the
-driver here speaks it, `chagall.bin` is here for that work and for
-SigmaStar's 2024 modules, not for this tree's `mi_venc`.
+The 2021 encoder driver in this tree was built for firmware `21110510`;
+no Mercury6 firmware of that build is published. The driver reads the
+firmware's build stamp and interface version at offset `0x1008`. It
+loads any build whose interface version matches its own (`03`), and
+refuses a different interface. SigmaStar's driver did the opposite: it
+refused a different build and only warned about a different interface.
+With this firmware the driver encodes H.264, H.265 and JPEG (see
+`docs/mercury6.md`).
 
 ## Not here
 
