@@ -2633,7 +2633,7 @@ RetType Wave5VpuBuildUpEncParam(void *pmhalHandle, CodecInst *instance, EncOpenI
 
     bsEndian = codec3_convert_endian(instance->coreIdx, param->streamEndian);
     bsEndian = (~bsEndian & 0x0f);
-    regVal = (param->lowLatencyMode << 7) | (param->lineBufIntEnFlag << 6) | bsEndian;
+    regVal = (param->lineBufIntEnFlag << 6) | bsEndian;
     VpuWriteReg(instance->coreIdx, W5_CMD_BS_PARAM, regVal);
     VpuWriteReg(instance->coreIdx, W5_CMD_NUM_CQ_DEPTH_M1, 2);
     VpuWriteReg(instance->coreIdx, 0x148, param->subFrameSyncMode);
@@ -2863,7 +2863,7 @@ RetType Wave5VpuEncInitSeq(CodecInst *instance)
     {
         VpuWriteReg(coreIdx, W5_CMD_ENC_SEQ_RC_PARAM,
                     (pOpenParam->rcEnable << 0) | (pParam->mbLevelRcEnable << 1) | (pParam->hvsQPEnable << 2)
-                        | (pParam->hvsQpScale << 4) | (pParam->bitAllocMode << 8) | (pOpenParam->rcMode << 9)
+                        | (pParam->hvsQpScale << 4) | (pParam->bitAllocMode << 8) | ((pOpenParam->rcMode & 0xf) << 9)
                         | (pParam->roiEnable << 13) | ((pParam->initialRcQp & 0x3F) << 14)
                         | ((pOpenParam->vbvBufferSize / 10) << 20));
     }
@@ -2871,7 +2871,7 @@ RetType Wave5VpuEncInitSeq(CodecInst *instance)
     {
         VpuWriteReg(coreIdx, W5_CMD_ENC_SEQ_RC_PARAM,
                     (pOpenParam->rcEnable << 0) | (pParam->cuLevelRCEnable << 1) | (pParam->hvsQPEnable << 2)
-                        | (pParam->hvsQpScale << 4) | (pParam->bitAllocMode << 8) | (pOpenParam->rcMode << 9)
+                        | (pParam->hvsQpScale << 4) | (pParam->bitAllocMode << 8) | ((pOpenParam->rcMode & 0xf) << 9)
                         | (pParam->roiEnable << 13) | ((pParam->initialRcQp & 0x3F) << 14)
                         | ((pOpenParam->vbvBufferSize / 10) << 20));
     }
@@ -3162,7 +3162,7 @@ RetType Wave5VpuEncRegisterFramebuffer(void *pMhalHanle, CodecInst *inst, FrameB
     }
 
     remain = count;
-    q = (remain + 7) / 8;
+    q = (remain + 6) / 7;
     idx = 0;
     for (j = 0; j < q; j++)
     {
@@ -3173,12 +3173,12 @@ RetType Wave5VpuEncRegisterFramebuffer(void *pMhalHanle, CodecInst *inst, FrameB
         }
         VpuWriteReg(coreIdx, W5_SFB_OPTION, regVal);
 
-        startNo = j * 8;
-        endNo = startNo + ((remain >= 8) ? 8 : remain) - 1;
+        startNo = j * 7;
+        endNo = startNo + ((remain >= 7) ? 7 : remain) - 1;
 
         VpuWriteReg(coreIdx, W5_SET_FB_NUM, (startNo << 8) | endNo);
 
-        for (i = 0; i < 8 && i < remain; i++)
+        for (i = 0; i < 7 && i < remain; i++)
         {
             addrY = fbArr[i + startNo].bufY;
             addrCb = fbArr[i + startNo].bufCb;
@@ -3417,7 +3417,7 @@ RetType Wave5VpuEncode(CodecInst *instance, EncParam *option)
                     | (option->customMapOpt.customCoefDropEnable << 10));
 
     VpuWriteReg(coreIdx, W5_CMD_ENC_PIC_LONGTERM_PIC,
-                (option->useCurSrcAsLongtermPic << 0) | (option->useLongtermRef << 1) | (option->s8QpOffset << 2));
+                (option->useCurSrcAsLongtermPic << 0) | (option->useLongtermRef << 1) | ((uint8)option->s8QpOffset << 2));
 
     if (instance->codecMode == W_HEVC_ENC || instance->codecMode == W_AVC_ENC)
     {
@@ -3757,7 +3757,7 @@ RetType Wave5VpuEncParaChange(EncHandle instance, EncOpenInfo *pOpenParam)
                         | ((instance->codecMode == W_AVC_ENC ? pWaveParam->mbLevelRcEnable : pWaveParam->cuLevelRCEnable)
                            << 1)
                         | (pWaveParam->hvsQPEnable << 2) | (pWaveParam->hvsQpScale << 4)
-                        | (pWaveParam->bitAllocMode << 8) | (pOpenParam->rcMode << 9) | (pWaveParam->roiEnable << 13)
+                        | (pWaveParam->bitAllocMode << 8) | ((pOpenParam->rcMode & 0xf) << 9) | (pWaveParam->roiEnable << 13)
                         | ((pWaveParam->initialRcQp & 0x3F) << 14) | ((pOpenParam->vbvBufferSize / 10) << 20));
     }
 
