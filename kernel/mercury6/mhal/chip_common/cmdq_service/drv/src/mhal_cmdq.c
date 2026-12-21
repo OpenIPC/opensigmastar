@@ -659,6 +659,7 @@ MHAL_CMDQ_CmdqInterface_t *MHAL_CMDQ_GetSysCmdqService(MS_S32 nCmdqId, MHAL_CMDQ
         {
             CamOsPrintf("CMDQID(%d) buf sz(%d),alignSz(%d) err\n", nCmdqId, pCmdqBufDesp->u32CmdqBufSize,
                         pCmdqBufDesp->u32CmdqBufSizeAlign);
+            MDrvRelesaeCmdqService(pCmdqPriv);
             CamOsMutexUnlock(&gInitBufMutex);
             return NULL;
         }
@@ -666,6 +667,7 @@ MHAL_CMDQ_CmdqInterface_t *MHAL_CMDQ_GetSysCmdqService(MS_S32 nCmdqId, MHAL_CMDQ
         if (_MHAL_CMDQ_CmdqServiceAllocBuf(pCmdqPriv, pCmdqBufDesp) < 0)
         {
             CamOsPrintf("%s CmdqServiceAllocBuf fail(%d)\n", __FUNCTION__, nCmdqId);
+            MDrvRelesaeCmdqService(pCmdqPriv);
             CamOsMutexUnlock(&gInitBufMutex);
             return NULL;
         }
