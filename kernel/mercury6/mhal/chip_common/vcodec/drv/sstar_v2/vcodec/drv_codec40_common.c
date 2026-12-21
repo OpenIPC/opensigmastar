@@ -397,9 +397,8 @@ LOAD_FW:
             u64VerTemp >>= 8;
         }
 
-        VEN_ERR("fw ver:%llx mismatch driver:%llx, pls check fwVPU_if.h and chagall.bin/chagall.h in folder mhal/chip_commom/vcodec/hal/xxx/\n",
+        VEN_KMSG("fw build %llx, driver built for %llx; the interface must match\n",
                 fwVpuVerBin, fwVpuVerDrv);
-        return -1;
     }
 
     if (fwVpuShmBin != fwVpuShmDrv)
@@ -421,7 +420,8 @@ LOAD_FW:
             u16VerTemp >>= 8;
         }
 
-        VEN_WRN("shm ver:0x%x mismatch driver:0x%x\n", fwVpuShmBin, fwVpuShmDrv);
+        VEN_ERR("fw interface 0x%x, driver 0x%x\n", fwVpuShmBin, fwVpuShmDrv);
+        return -1;
     }
 
     return s32Ret;

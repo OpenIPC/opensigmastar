@@ -128,27 +128,35 @@ ven_tag_entry ven_log_filters[VEN_LOG_TAG_MAX_NUM] = {
     {VDE_LOG_TAG_MHAL_DEFAULT, "vdec", 1},
 };
 
+static u32 irq_slot;
+
 static inline u32 get_inst_idx(u32 reg_val)
 {
-    u32 inst_idx = 0;
-    int i;
+    u32 slot;
 
-    for (i = 0; i < MAX_CODEC_INST_NUM; i++)
+    for (slot = 0; slot < 3; slot++)
     {
-        if ((reg_val >> i) & 0x1)
+        if (reg_val & (1 << (24 + slot)))
+        {
+            u32 inst_idx = (reg_val >> (slot * 8)) & 0xFF;
+
+            irq_slot = slot;
+            if (inst_idx < MAX_CODEC_INST_NUM)
+                return inst_idx;
             break;
+        }
     }
 
-    if (i == MAX_CODEC_INST_NUM)
-    {
-        VEN_KMSG("error channel index overflow:%x\n", reg_val);
-    }
-    else
-    {
-        inst_idx = i;
-    }
+    VEN_KMSG("error no instance in 0x%x\n", reg_val);
+    irq_slot = 0;
+    return 0;
+}
 
-    return inst_idx;
+static inline u32 release_inst_slot(u32 reg_val)
+{
+    reg_val |= 0xFF << (irq_slot * 8);
+    reg_val = (reg_val & ~(3 << 28)) | (irq_slot << 28);
+    return reg_val & ~(1 << (24 + irq_slot));
 }
 
 static inline u32 get_vpu_inst_idx(u32 *reason, u32 empty_inst, u32 vlc_inst, u32 done_inst, u32 other_inst)
@@ -284,7 +292,7 @@ struct MhalCodecDev_t *codec_irq_handler(int irq, MHAL_VCODEC_Status_t *pstStatu
 
         if (intr_reason == (1 << INT_WAVE5_BSBUF_FULL))
         {
-            empty_inst &= ~(1 << intr_inst_index);
+            empty_inst = release_inst_slot(empty_inst);
             codec3_write_register(0, W5_RET_BS_EMPTY_INST, empty_inst);
 
             if (pEncCtx)
@@ -324,7 +332,7 @@ struct MhalCodecDev_t *codec_irq_handler(int irq, MHAL_VCODEC_Status_t *pstStatu
         }
         else if (intr_reason == (1 << INT_WAVE5_INSUFF_VLC_BUFFER))
         {
-            vlc_inst &= ~(1 << intr_inst_index);
+            vlc_inst = release_inst_slot(vlc_inst);
             codec3_write_register(0, W5_RET_VLC_BUF_INST, vlc_inst);
 
             if (pDecCtx)
@@ -344,7 +352,7 @@ struct MhalCodecDev_t *codec_irq_handler(int irq, MHAL_VCODEC_Status_t *pstStatu
         }
         else if (intr_reason == (1 << INT_WAVE5_INIT_SEQ) || intr_reason == (1 << INT_WAVE5_ENC_SET_PARAM))
         {
-            done_inst &= ~(1 << intr_inst_index);
+            done_inst = release_inst_slot(done_inst);
             codec3_write_register(0, W5_RET_QUEUE_CMD_DONE_INST, done_inst);
 
             if (intr_reason == (1 << INT_WAVE5_ENC_SET_PARAM))
@@ -365,7 +373,7 @@ struct MhalCodecDev_t *codec_irq_handler(int irq, MHAL_VCODEC_Status_t *pstStatu
         }
         else if (intr_reason & (1 << INT_WAVE5_ENC_PIC))
         {
-            done_inst &= ~(1 << intr_inst_index);
+            done_inst = release_inst_slot(done_inst);
             codec3_write_register(0, W5_RET_QUEUE_CMD_DONE_INST, done_inst);
             pstStatus->eIrqSts = E_MHAL_VCODEC_FRM_DONE;
             if (pEncCtx)
@@ -389,7 +397,7 @@ struct MhalCodecDev_t *codec_irq_handler(int irq, MHAL_VCODEC_Status_t *pstStatu
         }
         else if (intr_reason == (1 << INT_WAVE5_ENC_LOW_LATENCY))
         {
-            done_inst &= ~(1 << intr_inst_index);
+            done_inst = release_inst_slot(done_inst);
             codec3_write_register(0, W5_RET_QUEUE_CMD_DONE_INST, done_inst);
 
             encWrPtrSel = GET_ENC_LOW_LATENCY_WRPTR;
@@ -409,7 +417,7 @@ struct MhalCodecDev_t *codec_irq_handler(int irq, MHAL_VCODEC_Status_t *pstStatu
         }
         else if (intr_reason == (1 << INT_WAVE5_ENC_TIMEOUT))
         {
-            done_inst &= ~(1 << intr_inst_index);
+            done_inst = release_inst_slot(done_inst);
 
             pstStatus->eIrqSts = E_MHAL_VCODEC_HW_TIMEOUT;
             if (pEncCtx)
