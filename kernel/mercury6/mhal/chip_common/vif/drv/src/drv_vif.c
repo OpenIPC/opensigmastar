@@ -1048,6 +1048,19 @@ s32 DrvVif_GroupSetConfig_MIPI(u32 group, MHal_VIF_GroupCfg_t *pstGroupAttr, MHa
     return 0;
 }
 
+static void DrvVif_RegisterGroupFifoFull(u32 group)
+{
+    if (!vif_drv_ctx.fifofull_isrcb_handle[group])
+        vif_drv_ctx.fifofull_isrcb_handle[group] = ISRCB_RegisterCallback(eISRCB_ID_ISP_P0_FIFO_FULL + group, DrvVif_DoVifFifoFullEventCb, (void *)group);
+}
+
+static void DrvVif_UnRegisterGroupFifoFull(u32 group)
+{
+    if (vif_drv_ctx.fifofull_isrcb_handle[group])
+        ISRCB_UnRegisterCallback(vif_drv_ctx.fifofull_isrcb_handle[group]);
+    vif_drv_ctx.fifofull_isrcb_handle[group] = NULL;
+}
+
 s32 DrvVif_GroupEnable(u32 group)
 {
     u32 ret = 0;
@@ -1061,12 +1074,12 @@ s32 DrvVif_GroupEnable(u32 group)
         case E_MHAL_VIF_MODE_BT1120_STANDARD:
         case E_MHAL_VIF_MODE_BT1120_INTERLEAVED:
             HalVif_SensorSWReset(group * 4, VIF_ENABLE);
-            vif_drv_ctx.fifofull_isrcb_handle[group] = ISRCB_RegisterCallback(eISRCB_ID_ISP_P0_FIFO_FULL + group, DrvVif_DoVifFifoFullEventCb, (void *)group);
+            DrvVif_RegisterGroupFifoFull(group);
             CamOsPrintf("[%s] BT656/1120 Register FIFO FULL %d callback\n", __FUNCTION__, group);
             break;
         case E_MHAL_VIF_MODE_DIGITAL_CAMERA:
         case E_MHAL_VIF_MODE_MIPI:
-            vif_drv_ctx.fifofull_isrcb_handle[group] = ISRCB_RegisterCallback(eISRCB_ID_ISP_P0_FIFO_FULL + group, DrvVif_DoVifFifoFullEventCb, (void *)group);
+            DrvVif_RegisterGroupFifoFull(group);
             CamOsPrintf("[%s] Register FIFO FULL %d callback\n", __FUNCTION__, group);
             break;
         default:
@@ -1109,12 +1122,12 @@ s32 DrvVif_GroupDisable(u32 group)
             for (i = group * 4; i <= group * 4 + 3; i++)
                 DrvVif_SetChnImageInfo(i, 0, 0);
             vif_drv_ctx.Vif_Min_Height[group] = 2160;
-            ISRCB_UnRegisterCallback(vif_drv_ctx.fifofull_isrcb_handle[group]);
+            DrvVif_UnRegisterGroupFifoFull(group);
             CamOsPrintf("[%s] BT656/1120 Unregister FIFO FULL %d callback\n", __FUNCTION__, group);
             break;
         case E_MHAL_VIF_MODE_DIGITAL_CAMERA:
         case E_MHAL_VIF_MODE_MIPI:
-            ISRCB_UnRegisterCallback(vif_drv_ctx.fifofull_isrcb_handle[group]);
+            DrvVif_UnRegisterGroupFifoFull(group);
             CamOsPrintf("[%s] Unregister FIFO FULL %d callback\n", __FUNCTION__, group);
             break;
         default:

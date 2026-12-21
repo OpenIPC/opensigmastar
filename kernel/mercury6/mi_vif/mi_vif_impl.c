@@ -3408,6 +3408,11 @@ MI_S32 MI_VIF_IMPL_EnableDev(MI_VIF_DEV DevId)
 
     pstGroupRes = &g_stVifModRes.stGroupRes[groupId];
     pstDevRes = &pstGroupRes->stDevRes[devIdPerGroup];
+    if (!pstDevRes->hMiDev)
+    {
+        DBG_ERR(3754, "Dev%d is not created\n", DevId);
+        return MI_ERR_VIF_INVALID_DEVID;
+    }
 
     MI_VIF_DEV_DOWN_WRITE(3757, pstDevRes);
 
@@ -3485,6 +3490,11 @@ MI_S32 MI_VIF_IMPL_DisableDev(MI_VIF_DEV DevId)
     MI_BOOL bHavePortEnable = FALSE;
 
     MI_VIF_CHECK_PARA_RANGE(3825, DevId, 0, MI_VIF_MAX_DEV_NUM, MI_ERR_VIF_INVALID_DEVID);
+    if (!pstDevRes->hMiDev)
+    {
+        DBG_ERR(3826, "Dev%d is not created\n", DevId);
+        return MI_ERR_VIF_INVALID_DEVID;
+    }
 
     for (u8PortId = 0; u8PortId < MI_VIF_MAX_PORT_NUM; u8PortId++)
     {
@@ -3732,6 +3742,11 @@ MI_S32 MI_VIF_IMPL_EnableOutputPort(MI_VIF_DEV DevId, MI_VIF_PORT PortId)
 
     MI_VIF_CHECK_PARA_RANGE(4081, DevId, 0, MI_VIF_MAX_DEV_NUM, MI_ERR_VIF_INVALID_CHNID);
     MI_VIF_CHECK_PARA_RANGE(4082, PortId, 0, MI_VIF_MAX_PORT_NUM, MI_ERR_VIF_INVALID_PORTID);
+    if (!pstDevRes->hMiDev)
+    {
+        DBG_ERR(4083, "Dev%d is not created\n", DevId);
+        return MI_ERR_VIF_INVALID_DEVID;
+    }
 
     MI_VIF_DEV_DOWN_WRITE(4087, pstDevRes);
 
@@ -3914,6 +3929,11 @@ MI_S32 MI_VIF_IMPL_DisableOutputPort(MI_VIF_DEV DevId, MI_VIF_PORT PortId)
 
     MI_VIF_CHECK_PARA_RANGE(4282, DevId, 0, MI_VIF_MAX_DEV_NUM, MI_ERR_VIF_INVALID_DEVID);
     MI_VIF_CHECK_PARA_RANGE(4283, PortId, 0, MI_VIF_MAX_PORT_NUM, MI_ERR_VIF_INVALID_PORTID);
+    if (!pstDevRes->hMiDev)
+    {
+        DBG_ERR(4284, "Dev%d is not created, port %d\n", DevId, PortId);
+        return MI_ERR_VIF_INVALID_DEVID;
+    }
 
     DBG_ENTER(4285, "Dev%d, port %d \n", DevId, PortId);
 
