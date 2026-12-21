@@ -2629,6 +2629,7 @@ RetType Wave5VpuBuildUpEncParam(void *pmhalHandle, CodecInst *instance, EncOpenI
 
     VpuWriteReg(instance->coreIdx, W5_ADDR_WORK_BASE, pEncInfo->vbWork.phys_addr);
     VpuWriteReg(instance->coreIdx, W5_WORK_SIZE, pEncInfo->vbWork.size);
+    VpuWriteReg(instance->coreIdx, 0x130, 0);
 
     bsEndian = codec3_convert_endian(instance->coreIdx, param->streamEndian);
     bsEndian = (~bsEndian & 0x0f);
