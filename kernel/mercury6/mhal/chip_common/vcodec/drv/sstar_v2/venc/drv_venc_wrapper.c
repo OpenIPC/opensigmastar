@@ -1253,7 +1253,7 @@ static inline void SetEncPicParam(MhalVencCtx *pCtx, MHAL_VENC_InOutBuf_t *pstIn
     encParam->forcePicQpP = iClip3(pWaveParam->minQpP, pWaveParam->maxQpP, pstInOutBuf->stUserRcFrame.u8FrameQP);
     encParam->forcePicQpB = iClip3(pWaveParam->minQpB, pWaveParam->maxQpB, pstInOutBuf->stUserRcFrame.u8FrameQP);
     encParam->u32PicTargetBits = pstInOutBuf->stUserRcFrame.u32PicTargetBits;
-    if (pstInOutBuf->bRequestI)
+    if (pstInOutBuf->bRequestI || pCtx->frameIdx == 0)
     {
         pstInOutBuf->bRequestI = 0;
         encParam->forcePicTypeEnable = 1;
@@ -5786,6 +5786,35 @@ MS_S32 MHAL_VENC_Wrapper_GetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 pVEncFrmAttr->bLTRFrame = 1;
             else
                 pVEncFrmAttr->bLTRFrame = 0;
+            break;
+        }
+        case E_MHAL_VENC_264_TRANS:
+        {
+            MHAL_VENC_ParamH264Trans_t *pVEncTrans = (MHAL_VENC_ParamH264Trans_t *)pstParam;
+
+            if (VEN_CHECK_VERSION(pVEncTrans, MHAL_VENC_ParamH264Trans_t, 1))
+            {
+                eError = E_MHAL_ERR_ILLEGAL_PARAM;
+                break;
+            }
+            pVEncTrans->u32IntraTransMode = 0;
+            pVEncTrans->u32InterTransMode = 0;
+            pVEncTrans->s32ChromaQpIndexOffset = pWaveParam->chromaCbQpOffset;
+            break;
+        }
+        case E_MHAL_VENC_265_TRANS:
+        {
+            MHAL_VENC_ParamH265Trans_t *pVEncTrans = (MHAL_VENC_ParamH265Trans_t *)pstParam;
+
+            if (VEN_CHECK_VERSION(pVEncTrans, MHAL_VENC_ParamH265Trans_t, 1))
+            {
+                eError = E_MHAL_ERR_ILLEGAL_PARAM;
+                break;
+            }
+            pVEncTrans->u32IntraTransMode = 0;
+            pVEncTrans->u32InterTransMode = 0;
+            pVEncTrans->s32CbQpOffset = pWaveParam->chromaCbQpOffset;
+            pVEncTrans->s32CrQpOffset = pWaveParam->chromaCrQpOffset;
             break;
         }
         case E_MHAL_VENC_264_INTRA_PRED:
