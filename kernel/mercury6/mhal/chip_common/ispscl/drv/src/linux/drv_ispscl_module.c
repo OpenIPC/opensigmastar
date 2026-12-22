@@ -221,7 +221,7 @@ static int ispscl_probe(struct platform_device *pdev)
     {
         CamSysfsCreateLink(&pdev->dev.parent->kobj, &p_ispscl_data->sysfs_dev->kobj, "ispscl0");
         pdev->dev.platform_data = p_ispscl_data;
-        dev_set_drvdata(p_ispscl_data->sysfs_dev, (void *)p_ispscl_data);
+        p_ispscl_data->sysfs_dev->platform_data = p_ispscl_data;
 
         CamDeviceCreateFile(p_ispscl_data->sysfs_dev, &dev_attr_ispscl_func);
         err = CamDeviceCreateFile(p_ispscl_data->sysfs_dev, &dev_attr_ispscl_ints);
