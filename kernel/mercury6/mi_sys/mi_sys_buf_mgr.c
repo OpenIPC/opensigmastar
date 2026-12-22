@@ -1469,6 +1469,20 @@ MI_U32 _mi_clear_framebuf_pading_area(MI_SYS_FrameData_t *pstFrameData, MI_SYS_B
             stBufExtraConf.u16BufVAlignment = pstBufExtraConf->u16BufVAlignment / 2;
             _mi_sys_clear_padding(&stFrameCfg1, &stBufExtraConf, pstFrameData->phyAddr[1], pstFrameData->u32Stride[1], 0x80808080);
             break;
+        case E_MI_SYS_PIXEL_FRAME_YUV422_PLANAR:
+        case E_MI_SYS_PIXEL_FRAME_YUV420_PLANAR:
+            _mi_sys_clear_padding(&stFrameCfg0, &stBufExtraConf, pstFrameData->phyAddr[0], pstFrameData->u32Stride[0], 0);
+
+            stFrameCfg1.u16Width = pstFrameCfg->u16Width / 2;
+            stBufExtraConf.u16BufHAlignment = pstBufExtraConf->u16BufHAlignment / 2;
+            if (pstFrameCfg->eFormat == E_MI_SYS_PIXEL_FRAME_YUV420_PLANAR)
+            {
+                stFrameCfg1.u16Height = pstFrameCfg->u16Height / 2;
+                stBufExtraConf.u16BufVAlignment = pstBufExtraConf->u16BufVAlignment / 2;
+            }
+            _mi_sys_clear_padding(&stFrameCfg1, &stBufExtraConf, pstFrameData->phyAddr[1], pstFrameData->u32Stride[1], 0x80808080);
+            _mi_sys_clear_padding(&stFrameCfg1, &stBufExtraConf, pstFrameData->phyAddr[2], pstFrameData->u32Stride[2], 0x80808080);
+            break;
         default:
             stFrameCfg0.u16Width = pstFrameData->u32Stride[0];
             _mi_sys_clear_padding(&stFrameCfg0, &stBufExtraConf, pstFrameData->phyAddr[0], pstFrameData->u32Stride[0], 0);
