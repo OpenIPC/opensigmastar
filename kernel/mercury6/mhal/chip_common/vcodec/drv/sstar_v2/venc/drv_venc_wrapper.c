@@ -148,6 +148,7 @@ static inline int check_addr_reasonable(int addr, int size);
 static inline void SetMapData(MhalVencCtx *pCtx, EncParam *encParam);
 static inline void SetCustomerMap(MhalVencCtx *pCtx, EncParam *encParam, uint32 frameIdx);
 int _PutUserData(MhalVencCtx *pCtx, void *pUserData, int size, MHAL_VENC_Idx_e eCmd);
+static MS_S32 CheckInputBuf(MhalVencCtx *pCtx, MHAL_VENC_InOutBuf_t *pstInOutBuf);
 static inline void SetEncPicParam(MhalVencCtx *pCtx, MHAL_VENC_InOutBuf_t *pstInOutBuf, EncParam *encParam);
 static inline RingBufMode RingBufModeApi2Drv(MHAL_VENC_RingBufferMode_e ApiRingBufMode);
 MS_U32 _UpdateVencDynamicSramInfo(MhalVencCtx *pCtx, MHAL_VENC_InOutBuf_t *pstInOutBuf);
@@ -1228,6 +1229,37 @@ int _PutUserData(MhalVencCtx *pCtx, void *pUserData, int size, MHAL_VENC_Idx_e e
     return err;
 }
 
+static MS_S32 CheckInputBuf(MhalVencCtx *pCtx, MHAL_VENC_InOutBuf_t *pstInOutBuf)
+{
+    HostEncConfig *phostEncConfig = &pCtx->hostEncConfig;
+    EncOpenInfo *pstOpenPara = pCtx->pOpenInfo;
+
+    if (pstOpenPara->subFrameSyncEnable && pstInOutBuf->eInputMode == E_MHAL_VENC_INPUT_RING)
+    {
+        uint32 u32PicH = phostEncConfig->resolution_h;
+        uint32 u32RingH = pstInOutBuf->u16RingBufHeight;
+
+        if (((pstOpenPara->subFrameSyncMode == E_RING_BUF_ONE || pstOpenPara->subFrameSyncMode == E_RING_BUF_AUTO)
+             && u32RingH < ALIGN(u32PicH, 2))
+            || (pstOpenPara->subFrameSyncMode == E_RING_BUF_HALF && u32RingH != ALIGN(u32PicH / 2, 2)))
+        {
+            VEN_ERR("ring mode %d: %d lines do not fit a picture of %d lines\n", pstOpenPara->subFrameSyncMode, u32RingH,
+                    u32PicH);
+            return E_MHAL_ERR_ILLEGAL_PARAM;
+        }
+    }
+
+    if ((pstInOutBuf->u32InputYUVBuf1Stride & 31)
+        || pstInOutBuf->u32InputYUVBuf1Stride < ALIGN(phostEncConfig->resolution_w, 32))
+    {
+        VEN_ERR("input stride %d, need a multiple of 32 and at least the width %d\n", pstInOutBuf->u32InputYUVBuf1Stride,
+                phostEncConfig->resolution_w);
+        return E_MHAL_ERR_ILLEGAL_PARAM;
+    }
+
+    return 0;
+}
+
 static inline void SetEncPicParam(MhalVencCtx *pCtx, MHAL_VENC_InOutBuf_t *pstInOutBuf, EncParam *encParam)
 {
     EncWaveParam *pWaveParam = &pCtx->pOpenInfo->EncStdParam.waveParam;
@@ -1239,9 +1271,7 @@ static inline void SetEncPicParam(MhalVencCtx *pCtx, MHAL_VENC_InOutBuf_t *pstIn
 
     encParam->srcIdx = pstInOutBuf->u16FrameIdx;
     encParam->srcEndFlag = 0;
-    encParam->sourceFrame->stride = (pstInOutBuf->u32InputYUVBuf1Stride >= phostEncConfig->resolution_w)
-                                        ? pstInOutBuf->u32InputYUVBuf1Stride
-                                        : phostEncConfig->resolution_w;
+    encParam->sourceFrame->stride = pstInOutBuf->u32InputYUVBuf1Stride;
     encParam->sourceFrame->bufY = pstInOutBuf->phyInputYUVBuf1 + phostEncConfig->crop_x
                                   + encParam->sourceFrame->stride * pstInOutBuf->u16RingBufStartline
                                   + phostEncConfig->crop_y * encParam->sourceFrame->stride;
@@ -5950,6 +5980,10 @@ MS_S32 MHAL_VENC_Wrapper_EncodeOneFrame(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_I
         VEN_ERR("_UpdateVencDynamicSramInfo return error=%d\n", eError);
         return eError;
     }
+
+    eError = CheckInputBuf(pCtx, pstInOutBuf);
+    if (eError)
+        return eError;
 
     encParam = &pCtx->encParam;
     SetEncPicParam(pCtx, pstInOutBuf, encParam);
