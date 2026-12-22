@@ -9,6 +9,9 @@
 #include <sys/ioctl.h>
 #include "mi_common_datatype.h"
 
+int _MI_SYS_OpenDevFd(const char *pszDev, int *ps32Fd, int *ps32Pid);
+int _MI_SYS_CloseDevFd(int *ps32Fd);
+
 #define MI_DEVICE_OPEN_PATH "/dev/mi_" MI_MODULE_NAME
 #define MI_DEVICE_SHOW_PATH "/dev/mi/" MI_MODULE_NAME
 
@@ -41,10 +44,8 @@
         }                                                                                                 \
         else                                                                                              \
         {                                                                                                 \
-            __rval = close(stDeviceAttr.midev_fd);                                                        \
-            if (__rval == 0)                                                                              \
-                stDeviceAttr.midev_fd = -1;                                                               \
-            else if (__rval < 0)                                                                          \
+            __rval = _MI_SYS_CloseDevFd(&stDeviceAttr.midev_fd);                                          \
+            if (__rval < 0)                                                                               \
                 printf("[%s] failed to close %s!(%s)\n", MI_MODULE_NAME, MI_DEVICE_SHOW_PATH, strerror(errno)); \
         }                                                                                                 \
         __rval;                                                                                           \

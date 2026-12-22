@@ -16,19 +16,16 @@ struct mi_device_attr_s
 
 typedef struct mi_device_attr_s mi_device_attr_t;
 
+int _MI_SYS_OpenDevFd(const char *pszDev, int *ps32Fd, int *ps32Pid);
+int _MI_SYS_CloseDevFd(int *ps32Fd);
+
 static mi_device_attr_t stDeviceAttr = {-1, -1};
 
 #define MI_MODULE_DEFINE(name) \
     static int _MI_WRAPPER_DEVICE_Open(void) \
     { \
         if (stDeviceAttr.midev_fd == -1 || stDeviceAttr.mipid != getpid()) \
-        { \
-            int flags; \
-            stDeviceAttr.midev_fd = open("/dev/mi_" #name, O_RDWR); \
-            stDeviceAttr.mipid = getpid(); \
-            flags = fcntl(stDeviceAttr.midev_fd, F_GETFD); \
-            fcntl(stDeviceAttr.midev_fd, F_SETFD, flags | FD_CLOEXEC); \
-        } \
+            _MI_SYS_OpenDevFd("/dev/mi_" #name, &stDeviceAttr.midev_fd, &stDeviceAttr.mipid); \
         if (stDeviceAttr.midev_fd < 0) \
             printf("[%s] failed to open %s!(%s)\n", #name, "/dev/mi/" #name, strerror(errno)); \
         return stDeviceAttr.midev_fd; \
@@ -69,10 +66,8 @@ static mi_device_attr_t stDeviceAttr = {-1, -1};
         } \
         else \
         { \
-            __rval = close(stDeviceAttr.midev_fd); \
-            if (__rval == 0) \
-                stDeviceAttr.midev_fd = -1; \
-            else if (__rval < 0) \
+            __rval = _MI_SYS_CloseDevFd(&stDeviceAttr.midev_fd); \
+            if (__rval < 0) \
                 printf("[%s] failed to close %s!(%s)\n", MI_MODULE_NAME, "/dev/mi/" MI_MODULE_NAME, strerror(errno)); \
         } \
         __rval; \

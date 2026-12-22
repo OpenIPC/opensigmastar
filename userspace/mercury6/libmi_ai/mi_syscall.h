@@ -1,7 +1,6 @@
 #ifndef _MI_SYSCALL_H_
 #define _MI_SYSCALL_H_
 
-#include <pthread.h>
 #include "mi_common_datatype.h"
 
 #define MI_SYSCALL_MODULE_NAME MACRO_TO_STRING(EXTRA_MODULE_NAME)
@@ -16,22 +15,16 @@ struct mi_device_attr_s
 
 typedef struct mi_device_attr_s mi_device_attr_t;
 
+int _MI_SYS_OpenDevFd(const char *pszDev, int *ps32Fd, int *ps32Pid);
+int _MI_SYS_CloseDevFd(int *ps32Fd);
+
 static mi_device_attr_t stDeviceAttr = {-1, -1};
-static pthread_mutex_t stDeviceLock  = PTHREAD_MUTEX_INITIALIZER;
 
 #define MI_MODULE_DEFINE()                                                                                   \
     static inline int _MI_WRAPPER_DEVICE_Open(void)                                                          \
     {                                                                                                        \
         if (stDeviceAttr.midev_fd == -1 || stDeviceAttr.mipid != getpid())                                   \
-        {                                                                                                    \
-            pthread_mutex_lock(&stDeviceLock);                                                               \
-            if (stDeviceAttr.midev_fd == -1 || stDeviceAttr.mipid != getpid())                               \
-            {                                                                                                \
-                stDeviceAttr.midev_fd = open(MI_SYSCALL_DEVICE_PATH, O_RDWR | O_CLOEXEC);                    \
-                stDeviceAttr.mipid    = getpid();                                                            \
-            }                                                                                                \
-            pthread_mutex_unlock(&stDeviceLock);                                                             \
-        }                                                                                                    \
+            _MI_SYS_OpenDevFd(MI_SYSCALL_DEVICE_PATH, &stDeviceAttr.midev_fd, &stDeviceAttr.mipid);          \
         if (stDeviceAttr.midev_fd < 0)                                                                       \
         {                                                                                                    \
             printf("[%s] failed to open %s!(%s)\n", MI_SYSCALL_MODULE_NAME, MI_SYSCALL_DEVICE_NAME,          \
@@ -81,7 +74,6 @@ static pthread_mutex_t stDeviceLock  = PTHREAD_MUTEX_INITIALIZER;
 #define MI_SYSCALL_CLOSE()                                                                                   \
     ({                                                                                                       \
         int __rval;                                                                                          \
-        pthread_mutex_lock(&stDeviceLock);                                                                   \
         if (stDeviceAttr.midev_fd < 0 || stDeviceAttr.mipid != getpid())                                     \
         {                                                                                                    \
             printf("[%s] failed to close %s, fd is Invalid !\n", MI_SYSCALL_MODULE_NAME,                     \
@@ -90,7 +82,7 @@ static pthread_mutex_t stDeviceLock  = PTHREAD_MUTEX_INITIALIZER;
         }                                                                                                    \
         else                                                                                                 \
         {                                                                                                    \
-            __rval = close(stDeviceAttr.midev_fd);                                                           \
+            __rval = _MI_SYS_CloseDevFd(&stDeviceAttr.midev_fd);                                                           \
             if (__rval == 0)                                                                                 \
             {                                                                                                \
                 stDeviceAttr.midev_fd = -1;                                                                  \
@@ -101,7 +93,6 @@ static pthread_mutex_t stDeviceLock  = PTHREAD_MUTEX_INITIALIZER;
                        strerror(errno));                                                                     \
             }                                                                                                \
         }                                                                                                    \
-        pthread_mutex_unlock(&stDeviceLock);                                                                 \
         __rval;                                                                                              \
     })
 
