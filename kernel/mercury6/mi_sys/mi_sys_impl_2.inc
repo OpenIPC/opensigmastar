@@ -2828,8 +2828,6 @@ static mi_sys_TaskStatus_e _MI_SYS_KickOff_InputTask(mi_sys_DevPassRTInfo_t *pst
     pstInputTask->pstChnPass->pstDevChn->au32PreTaskCnt[eTaskPrepareRes]++;
     switch (eTaskPrepareRes) {
     case E_MI_SYS_TASK_PREPARE_BUSY:
-        if (_MI_SYS_IMPL_CheckRealTimeMode(pstInputTask))
-            return E_MI_SYS_TASK_DROP;
         return E_MI_SYS_TASK_RETRY_LATER;
     case E_MI_SYS_TASK_PREPARE_DROP:
         return E_MI_SYS_TASK_DROP;
@@ -3013,9 +3011,6 @@ static mi_sys_TaskStatus_e _MI_SYS_KickOff_InputTask(mi_sys_DevPassRTInfo_t *pst
 
     if (pstOutputTask && pstOutputTask->pstDirecBufInfo)
         pstOutputTask->pstDirecBufInfo->eOutputTaskStatus = eTaskStatus;
-
-    if (eTaskStatus == E_MI_SYS_TASK_RETRY_LATER)
-        eTaskStatus = _MI_SYS_IMPL_CheckRealTimeMode(pstInputTask) ? E_MI_SYS_TASK_DROP : E_MI_SYS_TASK_RETRY_LATER;
 
     switch (eTaskStatus) {
     case E_MI_SYS_TASK_RETRY_LATER:
@@ -4452,11 +4447,6 @@ static inline MI_BOOL _MI_SYS_Try_DequeueInputTaskNoLock(mi_sys_DevPassRTInfo_t 
                 pstCurInputTask->u32LastWarningJiffies = CamOsGetJiffies();
             }
             continue;
-        }
-
-        if (eTaskStatus == E_MI_SYS_TASK_RETRY_LATER) {
-            if (_MI_SYS_IMPL_CheckRealTimeMode(pstCurInputTask))
-                eTaskStatus = E_MI_SYS_TASK_DROP;
         }
 
         CAM_OS_LIST_DEL(&pstCurInputTask->list_in_work_queue);

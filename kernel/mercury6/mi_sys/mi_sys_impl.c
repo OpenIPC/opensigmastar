@@ -169,7 +169,6 @@ inline void _MI_SYS_IMPL_InputPortOnPipeInBufRefRelFunc(MI_SYS_BufRef_t *pstBufR
 inline void _MI_SYS_IMPL_InputPortOnUserInjectBufRefRelFunc(MI_SYS_BufRef_t *pstBufRef, void *pCBData);
 inline void _MI_SYS_IMPL_OutputUsrBufOnBufRefRelFunc(MI_SYS_BufRef_t *pstBufRef, void *pCBData);
 inline MI_BOOL _MI_SYS_IMPL_IsUnmapVmallocAddr(void *pVirtAddr);
-static inline MI_BOOL _MI_SYS_IMPL_CheckRealTimeMode(mi_sys_InternalChnInputTaskInfo_t *pstCurInputTask);
 void _MI_SYS_IMPL_OnAllocationFreeCB(MI_SYS_BufferAllocation_t *allocation);
 static inline void _MI_SYS_IMPL_Ouputport_wrapper_allocation_on_release(MI_SYS_BufferAllocation_t *pst_allocation);
 MI_S32 _MI_SYS_IMPL_UnMmapUserVirAddr(MI_SYS_BufRef_t *pstBufRef, MI_BOOL bFlushCache);
@@ -687,17 +686,6 @@ inline MI_BOOL _MI_SYS_IMPL_IsUnmapVmallocAddr(void *pVirtAddr)
     {
         DBG_ERR(440, "In %s, output struct pointer unmap, maybe you meet race condition between dev unregister & buf release!!!\n",
                 __FUNCTION__);
-        return TRUE;
-    }
-
-    return FALSE;
-}
-
-static inline MI_BOOL _MI_SYS_IMPL_CheckRealTimeMode(mi_sys_InternalChnInputTaskInfo_t *pstCurInputTask)
-{
-    if (pstCurInputTask->stInputTaskInfo.pastInputPortBufInfo[0]->eBufType == E_MI_SYS_BUFDATA_FRAME
-        && pstCurInputTask->stInputTaskInfo.pastInputPortBufInfo[0]->stFrameData.ePhylayoutType == REALTIME_FRAME_DATA)
-    {
         return TRUE;
     }
 
