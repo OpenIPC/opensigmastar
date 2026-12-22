@@ -2427,7 +2427,7 @@ s32 HalVif_ConvertMCLK(u32 nMclk, u32 *eMclk)
         case 72000:
             *eMclk = VIF_MCLK_72M;
             break;
-        case 61714:
+        case 61700:
             *eMclk = VIF_MCLK_61P7M;
             break;
         case 54000:
