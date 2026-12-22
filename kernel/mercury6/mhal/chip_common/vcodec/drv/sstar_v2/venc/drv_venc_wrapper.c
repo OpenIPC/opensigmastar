@@ -4455,11 +4455,9 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 if (pCtx->state > ENCODER_STATE_INIT_SEQ)
                     pstOpenPara->enable_option |= 0x1;
             }
-            else
-            {
-                if (pCtx->state > ENCODER_STATE_INIT_SEQ)
-                    pstOpenPara->enable_option |= 0x8;
-            }
+
+            if (pCtx->state > ENCODER_STATE_INIT_SEQ)
+                pstOpenPara->enable_option |= 0x8;
 
             pCtx->frameIdx = 0;
         }
