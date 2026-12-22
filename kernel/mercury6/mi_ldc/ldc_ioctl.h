@@ -88,4 +88,31 @@ struct MI_LDC_GetChnAttr_s
 
 typedef struct MI_LDC_GetChnAttr_s MI_LDC_GetChnAttr_t;
 
+struct MI_LDC_CreateChannelV2_s
+{
+    MI_LDC_DEV devId;
+    MI_LDC_CHN chnId;
+    MI_LDC_ChnAttrV2_t stChnnAttr;
+};
+
+typedef struct MI_LDC_CreateChannelV2_s MI_LDC_CreateChannelV2_t;
+
+struct MI_LDC_SetChnParamV2_s
+{
+    MI_LDC_DEV devId;
+    MI_LDC_CHN chnId;
+    MI_LDC_ChnParamV2_t stChnParam;
+};
+
+typedef struct MI_LDC_SetChnParamV2_s MI_LDC_SetChnParamV2_t;
+
+struct MI_LDC_GetChnAttrV2_s
+{
+    MI_LDC_DEV devId;
+    MI_LDC_CHN chnId;
+    MI_LDC_ChnAttrV2_t stChnAttr;
+};
+
+typedef struct MI_LDC_GetChnAttrV2_s MI_LDC_GetChnAttrV2_t;
+
 #endif

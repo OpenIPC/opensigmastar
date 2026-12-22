@@ -115,7 +115,9 @@ struct MI_LDC_IMPL_ChnAttr_s
     MI_BOOL bUseProjection3x3Matrix;
     MI_S32 as32Projection3x3Matrix[9];
     MI_U16 u16UserSliceNum;
-    MI_U16 u16FocalLength;
+    MI_BOOL bBypass;
+    MI_U32 u32FocalLengthX;
+    MI_U32 u32FocalLengthY;
     MI_LDC_IMPL_MmaBuf_t stConfigBuf;
     MI_LDC_MapInfoType_e eInfoType;
     MI_LDC_IMPL_MmaBuf_t stCalibInfo;

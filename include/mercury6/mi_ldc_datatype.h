@@ -91,6 +91,45 @@ extern "C"
         };
     } MI_LDC_ChnAttr_t;
 
+    typedef struct MI_LDC_ChnParamV2_s
+    {
+        MI_BOOL bBypass;
+        MI_BOOL bUseProjection3x3Matrix;
+        MI_S32  as32Projection3x3Matrix[LDC_MAXTRIX_NUM];
+        MI_U32  u32FocalLengthX;
+        MI_U32  u32FocalLengthY;
+
+        void*  pConfigAddr;
+        MI_U32 u32ConfigSize;
+        union
+        {
+            MI_LDC_DisplacementMapInfo_t stDispMapInfo;
+            MI_LDC_SensorCalibInfo_t     stCalibInfo;
+        };
+    } MI_LDC_ChnParamV2_t;
+
+    typedef struct MI_LDC_ChnAttrV2_s
+    {
+        MI_LDC_WorkMode_e eMode;
+
+        MI_BOOL bBypass;
+        MI_BOOL bUseProjection3x3Matrix;
+        MI_S32  as32Projection3x3Matrix[LDC_MAXTRIX_NUM];
+        MI_U16  u16UserSliceNum;
+        MI_U32  u32FocalLengthX;
+        MI_U32  u32FocalLengthY;
+
+        void*  pConfigAddr;
+        MI_U32 u32ConfigSize;
+
+        MI_LDC_MapInfoType_e eInfoType;
+        union
+        {
+            MI_LDC_DisplacementMapInfo_t stDispMapInfo;
+            MI_LDC_SensorCalibInfo_t     stCalibInfo;
+        };
+    } MI_LDC_ChnAttrV2_t;
+
     typedef struct MI_LDC_DirectBuf_s
     {
         MI_SYS_PixelFormat_e ePixelFormat;

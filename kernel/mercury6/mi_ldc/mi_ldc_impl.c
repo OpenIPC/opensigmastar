@@ -93,7 +93,7 @@ MI_S32 MI_LDC_IMPL_SetConfig(MI_LDC_DEV devId, MI_LDC_CHN chnId, void *pCfgVirad
 MI_S32 MI_LDC_IMPL_SetBatchViewConfig(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_IMPL_MmaBuf_t *pstCfg, MI_U32 u32CfgNum);
 static MI_S32 _MI_LDC_IMPL_UnSetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_IMPL_ChnAttr_t *pstTmpChnAttr);
 static inline MI_S32 _MI_LDC_IMPL_TryInitAlgo(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_IMPL_ChnAttr_t *pstInerChnAttr);
-static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_ChnAttr_t *pstUsrChnAttr, MI_LDC_ChnParam_t *pstUsrChnParam);
+static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_ChnAttrV2_t *pstUsrChnAttr, MI_LDC_ChnParamV2_t *pstUsrChnParam);
 static MI_S32 _MI_LDC_IMPL_StartChannelWrap(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_BOOL bExternal);
 MI_S32 MI_LDC_IMPL_StartChannelExternal(MI_LDC_DEV devId, MI_LDC_CHN chnId);
 static MI_S32 _MI_LDC_IMPL_StopChannelWrap(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_BOOL bExternal);
@@ -2397,7 +2397,7 @@ __exit_func:
         LDC_FLOW(line, "alloc mem:%s, vaddr:%p", name, (buf)->pVirAddr);                            \
     }
 
-static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_ChnAttr_t *pstUsrChnAttr, MI_LDC_ChnParam_t *pstUsrChnParam)
+static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_ChnAttrV2_t *pstUsrChnAttr, MI_LDC_ChnParamV2_t *pstUsrChnParam)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_LDC_IMPL_ChnAttr_t *pstTmpInerChnAttr = NULL;
@@ -2444,7 +2444,9 @@ static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_
         }
         LDC_SET_IF_VALID(3407, pstTmpInerChnAttr->bUseProjection3x3Matrix, pstUsrChnAttr->bUseProjection3x3Matrix);
         LDC_SET_IF_VALID(3408, pstTmpInerChnAttr->u16UserSliceNum, pstUsrChnAttr->u16UserSliceNum);
-        LDC_SET_IF_VALID(3409, pstTmpInerChnAttr->u16FocalLength, pstUsrChnAttr->u16FocalLength);
+        LDC_SET_IF_VALID(3409, pstTmpInerChnAttr->u32FocalLengthX, pstUsrChnAttr->u32FocalLengthX);
+        LDC_SET_IF_VALID(3410, pstTmpInerChnAttr->u32FocalLengthY, pstUsrChnAttr->u32FocalLengthY);
+        pstTmpInerChnAttr->bBypass = pstUsrChnAttr->bBypass;
 
         pstChnInfo->stDebug.bUseHardEIS = FALSE;
 
@@ -2473,6 +2475,9 @@ static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_
                 memcpy(pstTmpInerChnAttr->as32Projection3x3Matrix, pstUsrChnParam->as32Projection3x3Matrix,
                        sizeof(pstTmpInerChnAttr->as32Projection3x3Matrix));
             LDC_SET_IF_VALID(3456, pstTmpInerChnAttr->bUseProjection3x3Matrix, pstUsrChnParam->bUseProjection3x3Matrix);
+            LDC_SET_IF_VALID(3457, pstTmpInerChnAttr->u32FocalLengthX, pstUsrChnParam->u32FocalLengthX);
+            LDC_SET_IF_VALID(3458, pstTmpInerChnAttr->u32FocalLengthY, pstUsrChnParam->u32FocalLengthY);
+            pstTmpInerChnAttr->bBypass = pstUsrChnParam->bBypass;
         }
         pstDispMapInfo = &pstUsrChnParam->stDispMapInfo;
         pstCalibInfo = &pstUsrChnParam->stCalibInfo;
@@ -2576,7 +2581,7 @@ __exit_func:
     return s32Ret;
 }
 
-MI_S32 MI_LDC_IMPL_GetChnAttr(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_ChnAttr_t *pstChnAttr)
+MI_S32 MI_LDC_IMPL_GetChnAttr(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_ChnAttrV2_t *pstChnAttr)
 {
     MI_LDC_IMPL_ChnInfo_t *pstChnInfo = _MI_LDC_IMPL_GetLdcChnInfo(devId, chnId);
     MI_LDC_IMPL_ChnAttr_t *pstInerChannel = NULL;
@@ -2593,14 +2598,16 @@ MI_S32 MI_LDC_IMPL_GetChnAttr(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_ChnAttr
     pstChnAttr->bUseProjection3x3Matrix = pstInerChannel->bUseProjection3x3Matrix;
     memcpy(pstChnAttr->as32Projection3x3Matrix, pstInerChannel->as32Projection3x3Matrix, sizeof(pstChnAttr->as32Projection3x3Matrix));
     pstChnAttr->u16UserSliceNum = pstInerChannel->u16UserSliceNum;
-    pstChnAttr->u16FocalLength = pstInerChannel->u16FocalLength;
+    pstChnAttr->bBypass = pstInerChannel->bBypass;
+    pstChnAttr->u32FocalLengthX = pstInerChannel->u32FocalLengthX;
+    pstChnAttr->u32FocalLengthY = pstInerChannel->u32FocalLengthY;
     pstChnAttr->eInfoType = pstInerChannel->eInfoType;
     LDC_CHN_RUNLOCK(3617, pstChnInfo);
 
     return MI_SUCCESS;
 }
 
-MI_S32 MI_LDC_IMPL_SetChnParam(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_ChnParam_t *pstChnParam)
+MI_S32 MI_LDC_IMPL_SetChnParam(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_ChnParamV2_t *pstChnParam)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_LDC_IMPL_ChnInfo_t *pstChnInfo = NULL;
@@ -3860,7 +3867,7 @@ MI_S32 MI_LDC_IMPL_DestroyDeviceExternal(MI_LDC_DEV devId)
     return MI_LDC_IMPL_DeInit();
 }
 
-MI_S32 MI_LDC_IMPL_CreateChannelV3(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_ChnAttr_t *pstChnnAttr)
+MI_S32 MI_LDC_IMPL_CreateChannelV3(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_ChnAttrV2_t *pstChnnAttr)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_LDC_IMPL_DevInfo_t *pstDevInfo = NULL;

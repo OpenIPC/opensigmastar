@@ -113,6 +113,33 @@ struct MI_LDC_GetChnAttr_s
 
 typedef struct MI_LDC_GetChnAttr_s MI_LDC_GetChnAttr_t;
 
+struct MI_LDC_CreateChannelV2_s
+{
+    MI_LDC_DEV devId;
+    MI_LDC_CHN chnId;
+    MI_LDC_ChnAttrV2_t stChnnAttr;
+};
+
+typedef struct MI_LDC_CreateChannelV2_s MI_LDC_CreateChannelV2_t;
+
+struct MI_LDC_SetChnParamV2_s
+{
+    MI_LDC_DEV devId;
+    MI_LDC_CHN chnId;
+    MI_LDC_ChnParamV2_t stChnParam;
+};
+
+typedef struct MI_LDC_SetChnParamV2_s MI_LDC_SetChnParamV2_t;
+
+struct MI_LDC_GetChnAttrV2_s
+{
+    MI_LDC_DEV devId;
+    MI_LDC_CHN chnId;
+    MI_LDC_ChnAttrV2_t stChnAttr;
+};
+
+typedef struct MI_LDC_GetChnAttrV2_s MI_LDC_GetChnAttrV2_t;
+
 #define MI_LDC_CREATE_DEVICE _IOW('i', E_MI_LDC_CMD_CREATE_DEVICE, MI_LDC_CreateDevice_t)
 #define MI_LDC_DESTROY_DEVICE _IOW('i', E_MI_LDC_CMD_DESTROY_DEVICE, MI_LDC_DEV)
 #define MI_LDC_CREATE_CHANNEL _IOW('i', E_MI_LDC_CMD_CREATE_CHANNEL, MI_LDC_CreateChannel_t)
@@ -124,5 +151,8 @@ typedef struct MI_LDC_GetChnAttr_s MI_LDC_GetChnAttr_t;
 #define MI_LDC_SET_CHN_PARAM _IOW('i', E_MI_LDC_CMD_SET_CHN_PARAM, MI_LDC_SetChnParam_t)
 #define MI_LDC_DO_LUT_DIRECT_TASK _IOW('i', E_MI_LDC_CMD_DO_LUT_DIRECT_TASK, MI_LDC_DoLutDirectTask_t)
 #define MI_LDC_GET_CHN_ATTR _IOWR('i', E_MI_LDC_CMD_GET_CHN_ATTR, MI_LDC_GetChnAttr_t)
+#define MI_LDC_CREATE_CHANNEL_V2 _IOW('i', E_MI_LDC_CMD_CREATE_CHANNEL, MI_LDC_CreateChannelV2_t)
+#define MI_LDC_SET_CHN_PARAM_V2 _IOW('i', E_MI_LDC_CMD_SET_CHN_PARAM, MI_LDC_SetChnParamV2_t)
+#define MI_LDC_GET_CHN_ATTR_V2 _IOWR('i', E_MI_LDC_CMD_GET_CHN_ATTR, MI_LDC_GetChnAttrV2_t)
 
 #endif
