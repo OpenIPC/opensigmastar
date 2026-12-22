@@ -925,9 +925,13 @@ void Camera3DNR_GetConfigByLevel(u32 n3DnrLevel, u32 *pnDnrEngineToEnableNum, Is
         ptDnrEngineBitDepth[1] = eIsp3DNRCompressLevel_0;
         break;
     case 1:
-    case 2:
         *pnDnrEngineToEnableNum = 1;
         ptDnrEngineBitDepth[0] = eIsp3DNRCompressLevel_2;
+        ptDnrEngineBitDepth[1] = eIsp3DNRCompressLevel_0;
+        break;
+    case 2:
+        *pnDnrEngineToEnableNum = 1;
+        ptDnrEngineBitDepth[0] = eIsp3DNRCompressLevel_0;
         ptDnrEngineBitDepth[1] = eIsp3DNRCompressLevel_0;
         break;
     }
