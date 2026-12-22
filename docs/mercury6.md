@@ -12,6 +12,7 @@ Every kernel module of SigmaStar's Mercury6 camera media stack, from source:
 |--------|--------|
 | `mhal.ko` | `kernel/mercury6/mhal/`: all 251 files of SigmaStar's `sdk/mhal` in their original tree (ISP, ISP 3A algorithms, ISP middle layer, VIF, CSI, sensor interface, VPE/scaler, LDC, region/GOP, CMDQ, mload, H.264/H.265/JPEG encoder HAL and the WAVE5 host API, JPEG decoder, audio, DIVP, GE, display, panel, HDMI TX, MIPI TX, IPU, early init) |
 | `mi_common.ko`, `mi_sys.ko`, `mi_sensor.ko`, `mi_vif.ko`, `mi_isp.ko`, `mi_scl.ko`, `mi_rgn.ko`, `mi_ldc.ko`, `mi_shadow.ko`, `mi_venc.ko` | `kernel/mercury6/<module>/` |
+| `mi_ai.ko`, `mi_ao.ko` (microphone and speaker) | `kernel/mercury6/<module>/`, from the 2022 module set (see [Audio](#audio)) |
 | `gc5623_MIPI_master.ko`, `gc5623_MIPI_slave.ko` | `kernel/mercury6/sensordriver/gc5623/`: GalaxyCore GC5623 (2304x1944, MIPI), SigmaStar's GC4653 driver from the same SDK with the GC5623's registers and the register tables of the vendor's GC5623 modules; the slave differs only in frame sync, for two-sensor boards |
 
 `mi_ldc.ko` also links two algorithm libraries that SigmaStar's build took
@@ -85,6 +86,28 @@ still open. Besides those:
   be unloaded and loaded again.
 - `mhal` accepts a new ISP mload memory allocator once no mload memory is
   in use, so the MI modules can be reloaded while `mhal` stays loaded.
+
+### Audio
+
+SigmaStar's 2021 recorder set has no `mi_ai.ko`/`mi_ao.ko` in the tree, so
+these two are rebuilt from its 2022 camera release ("project_commit.bfeeaaa
+sdk_commit.460fb72", GPL, gcc 9.1 `-O3`, full DWARF), against our `mi_sys`,
+`mi_common` and `mhal`. The machine code of the 2024 firmware's modules is
+the same byte for byte; only the build path and version strings differ.
+
+Load them after `mhal`, `mi_common` and `mi_sys`. `mi_ai` takes a hardware
+timer from the device tree (`compatible = "sstar,timer"`). The analog
+microphone (AI device 0) and the line out (AO device 0) have dedicated
+pins; the `sound` node gives the rest:
+
+- `amp-gpio = <pad level pad level>`: the speaker amplifier's enable pad
+  and the level that switches it on, for output channel 0 and 1
+  (`PAD_UNKNOWN` = none). On a board with a `padmux` node, `mhal` replaces
+  channel 0's pad by the one the padmux table assigns to
+  `MDRV_PUSE_AIO_AMP_PWR`, and by none if the table has no such entry, so
+  the pad must be there or be given for channel 1 as well.
+- `digmic-padmux`, `i2s-rx-padmux`, `i2s-tx-padmux` and `i2smck-padmux`
+  matter only for digital microphones and I2S codecs.
 
 ## User-space libraries
 
