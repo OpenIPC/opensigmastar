@@ -1943,7 +1943,6 @@ MI_S32 MI_SYS_IMPL_BufFillPa(MI_SYS_FrameData_t *pstBuf, MI_U32 u32Val, MI_SYS_W
     MI_U32 au32Y[3] = {0};
     MSYS_DMA_FILL stFillConfig;
     MSYS_DMA_BLIT stBlitConfig;
-    MI_PHY phyTmpBuf = 0;
     int ret;
 
     MI_SYS_BUG_ON_L(!pstBuf, 9486);
@@ -2075,6 +2074,23 @@ MI_S32 MI_SYS_IMPL_BufFillPa(MI_SYS_FrameData_t *pstBuf, MI_U32 u32Val, MI_SYS_W
                 return MI_ERR_SYS_FAILED;
             }
         } else {
+#if defined(CONFIG_MS_BDMA_LINE_OFFSET_ON)
+            MSYS_DMA_FILL_BILT stFillLineConfig;
+
+            memset(&stFillLineConfig, 0, sizeof(stFillLineConfig));
+            stFillLineConfig.phyaddr = stBlitConfig.phyaddr_dst;
+            stFillLineConfig.length = stBlitConfig.length;
+            stFillLineConfig.lineofst_dst = stBlitConfig.lineofst_dst;
+            stFillLineConfig.width_dst = stBlitConfig.width_dst;
+            stFillLineConfig.pattern = au32Val[i];
+            ret = msys_dma_fill_lineoffset(&stFillLineConfig);
+            if (ret) {
+                DBG_ERR_L(9669, "Fail!");
+                return MI_ERR_SYS_FAILED;
+            }
+#else
+            MI_PHY phyTmpBuf = 0;
+
             if (MI_SYS_IMPL_MmaAlloc(NULL, (MI_U8 *)"SYS DMA", stBlitConfig.length, &phyTmpBuf)) {
                 DBG_ERR_L(9669, "No buf!\n");
                 return MI_ERR_SYS_NOBUF;
@@ -2097,6 +2113,7 @@ MI_S32 MI_SYS_IMPL_BufFillPa(MI_SYS_FrameData_t *pstBuf, MI_U32 u32Val, MI_SYS_W
                 return MI_ERR_SYS_FAILED;
             }
             MI_SYS_IMPL_MmaFree(phyTmpBuf);
+#endif
         }
     }
 
