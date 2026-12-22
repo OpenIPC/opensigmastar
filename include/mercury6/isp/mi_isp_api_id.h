@@ -323,6 +323,7 @@ extern "C"
 #define ID_API_CUS_AF_PRE_FILTER                    ( ID_API_CUS3A_BASE  + 38 )//38. 11814
 #define ID_API_CUS_AF_YMAP                          ( ID_API_CUS3A_BASE  + 39 )//39. 11815
 #define ID_API_CUS_AF_LDG                           ( ID_API_CUS3A_BASE  + 40 )//40. 11816
+#define ID_API_CUS_AE_SOURCE                        ( ID_API_CUS3A_BASE  + 43 )//43. 11819
 #define ID_API_CUS_AE_STATS_POST_PROCESSING         ( ID_API_CUS3A_BASE  + 47 )//47. 11823
 #define ID_API_CUS_AWB_STATS_POST_PROCESSING        ( ID_API_CUS3A_BASE  + 48 )//48. 11824
 

@@ -110,6 +110,8 @@ int CameraIsp_EnableCus3A(unsigned int nSerialCh, Cus3AEnable_t *pEn);
 int CameraGetAeInitStatus(int nCh, CusAeInitParam_t *pStatus);
 int CameraGetAeCurStatus(int nCh, CusAEInfo_t *pStatus);
 int CameraGetSync3AInfo(int nCh, u8 bAwb, CusSync3AInfo_t *pInfo);
+int CameraSetAeSource(int nCh, u8 u8Source);
+int CameraGetAeSource(int nCh, u8 *pu8Source);
 int CameraSetAeStatsPostProcessing(int nCh, u32 nType);
 int CameraSetAwbStatsPostProcessing(int nCh, u32 nType);
 u8 IspMid_IsSync3AApi(IspMidChData_t *pChData, u32 nCtlID);
@@ -900,6 +902,15 @@ s32 MS_CAM_IspApiSet(u32 nDevId, u32 nChannel, u32 nCtlID, u32 nSize, void *pDat
                 else
                     ret = MS_CAM_ISP_SetAeParam(nChannel, &pApiData->stCusAEResult);
                 break;
+            case ID_API_CUS_AE_SOURCE:
+                if (nSize != sizeof(MS_U32))
+                {
+                    ISPMID_API_SIZE_ERR("SET CUS_AE_SOURCE", sizeof(MS_U32), nSize);
+                    ret = MS_CAM_ERR_SIZE_MISMATCH;
+                }
+                else if (CameraSetAeSource(nChannel, *(u8 *)pData))
+                    ret = MS_CAM_ERR_NOT_SUPPORT;
+                break;
             case ID_API_CUS_AE_STATS_POST_PROCESSING:
                 if (nSize != sizeof(MS_U32))
                 {
@@ -1285,6 +1296,19 @@ s32 MS_CAM_IspApiGet(u32 nDevId, u32 nChannel, u32 nCtlID, u32 nSize, void *pDat
                 }
                 else
                     ret = MS_CAM_ISP_GetAeStatus(nChannel, &pApiData->stCusAEInfo);
+                break;
+            case ID_API_CUS_AE_SOURCE:
+                if (nSize != sizeof(MS_U32))
+                {
+                    ISPMID_API_SIZE_ERR("GET CUS_AE_SOURCE", sizeof(MS_U32), nSize);
+                    ret = MS_CAM_ERR_SIZE_MISMATCH;
+                }
+                else
+                {
+                    *(MS_U32 *)pData = 0;
+                    if (CameraGetAeSource(nChannel, pData))
+                        ret = MS_CAM_ERR_NOT_SUPPORT;
+                }
                 break;
             case ID_API_CUS_AWB_GET_CUR_STATUS:
                 if (nSize == sizeof(CusAWBInfo_t) + sizeof(CusSync3AInfo_t))

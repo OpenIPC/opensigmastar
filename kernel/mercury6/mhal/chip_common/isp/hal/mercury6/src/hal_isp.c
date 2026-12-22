@@ -7443,6 +7443,9 @@ void HalIsp_3A_StatisticConfig(ISP_HAL_HANDLE hnd, IspInOutAttr_t *ptIspInOutAtt
         ISP_IQ_WBG_LSC_ALSC_SrcSel(hnd, 1);
     }
 
+    if (ptIspInOutAttr->u8AeSource >= AE_SOURCE_FROM_P0_OBC_BF_HDR && ptIspInOutAttr->u8AeSource <= AE_SOURCE_FROM_P1_WBG_BF_HDR)
+        eAeSrcSel = (ISP_AE_SOURCE_SELECT)ptIspInOutAttr->u8AeSource;
+
     ISP_AE_SourceSelect(hnd, eAeSrcSel);
     ISP_AWB_SourceSelect(hnd, eAwbSrcSel);
     ISP_HISTO_SourceSelect(hnd, eHistoSrcSel);
@@ -7450,6 +7453,8 @@ void HalIsp_3A_StatisticConfig(ISP_HAL_HANDLE hnd, IspInOutAttr_t *ptIspInOutAtt
 
     switch (eAeSrcSel)
     {
+    case AE_SOURCE_FROM_P0_OBC_BF_HDR:
+    case AE_SOURCE_FROM_P0_WBG_BF_HDR:
     case AE_SOURCE_FROM_P1_OBC_BF_HDR:
     case AE_SOURCE_FROM_P1_WBG_BF_HDR:
         if (ptIspInOutAttr->tAeWinCropMax.w == 0 && ptIspInOutAttr->tAeWinCropMax.h == 0)

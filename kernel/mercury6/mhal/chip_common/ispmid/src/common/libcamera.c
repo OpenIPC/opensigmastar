@@ -403,6 +403,7 @@ static inline void _IspMid_ReadChipInfo(void)
 }
 
 static u32 g_Cus3ABypassMode;
+static u8 g_au8AeSource[32];
 void CameraIspSetCus3ABypass(int mode, int bypass)
 {
     u32 u32Mode = mode;
@@ -3823,6 +3824,55 @@ static int CameraSetStatsPostProcessing(int nCh, u8 bAwb, u32 nType)
     return 0;
 }
 
+int CameraSetAeSource(int nCh, u8 u8Source)
+{
+    IspMidChData_t *pChData = ((u32)nCh < 32) ? g_tIspMidHandler.pChData[nCh] : NULL;
+    IspMidChData_t *pMember;
+    u32 i;
+
+    if (!pChData || (u8Source < AE_SOURCE_FROM_P0_OBC_BF_HDR) || (u8Source > AE_SOURCE_FROM_P1_WBG_BF_HDR))
+    {
+        ISPMID_ERR("%s, ch:%u source:%u\n", __FUNCTION__, nCh, u8Source);
+        return -1;
+    }
+
+    for (i = 0; i < 32; i++)
+    {
+        pMember = g_tIspMidHandler.pChData[i];
+        if (!pMember)
+            continue;
+        if ((pMember != pChData) && (!IspMid_IsSync3AMode(pChData) || !(pChData->nSync3AType & eCameraSync3A_AE) || (pMember->nSync3AGroupId != pChData->nSync3AGroupId)))
+            continue;
+
+        g_au8AeSource[i] = u8Source;
+        pMember->tIspAttr.u8AeSource = u8Source;
+        memset(&pMember->tIspAttr.tAeWinCropMax, 0, sizeof(RECT_t));
+
+        if (!IspMid_IsFrameMode(pMember->eRunningMode))
+            CameraIspAlgo_3A_StatisticInit(pMember, &pMember->tIspAttr);
+    }
+
+    return 0;
+}
+
+int CameraGetAeSource(int nCh, u8 *pu8Source)
+{
+    IspMidChData_t *pChData = ((u32)nCh < 32) ? g_tIspMidHandler.pChData[nCh] : NULL;
+
+    if (!pChData || !pu8Source)
+    {
+        ISPMID_ERR("%s, ch:%u data:NULL\n", __FUNCTION__, nCh);
+        return -1;
+    }
+
+    if (g_au8AeSource[nCh])
+        *pu8Source = g_au8AeSource[nCh];
+    else
+        *pu8Source = IspMid_IsEnableHdrPipe(pChData->eRunningMode) ? AE_SOURCE_FROM_P1_WBG_BF_HDR : AE_SOURCE_FROM_P0_WBG_AF_HDR;
+
+    return 0;
+}
+
 int CameraSetAeStatsPostProcessing(int nCh, u32 nType)
 {
     return CameraSetStatsPostProcessing(nCh, 0, nType);
@@ -4991,6 +5041,8 @@ int CameraIsp_InitIspAttribute(CameraOpenAttr_t *pOpenAttr, IspMidChData_t *pChD
         ptIspAttr->u8AfSource = 6;
     else
         ptIspAttr->u8AfSource = 2;
+
+    ptIspAttr->u8AeSource = g_au8AeSource[pOpenAttr->nSerialCh];
 
     if (!IspMid_IsYUV(pOpenAttr->ePixelFmt, NULL)
         && ((g_nIspSkipFuncFlag & 0x10)
@@ -9787,6 +9839,7 @@ void MhalCameraClose(u32 nSerialCh)
         }
     }
 
+    g_au8AeSource[nSerialCh] = 0;
     memset(pChData, 0, sizeof(IspMidChData_t));
 
     g_tIspMidHandler.pChData[nSerialCh] = NULL;

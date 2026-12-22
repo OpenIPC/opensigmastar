@@ -100,6 +100,16 @@ typedef enum __attribute__ ((aligned (1)))
     AWB_STATS_PP_TYPE_MAX,
 } CusAwbStatsPostProcessing_e;
 
+typedef enum __attribute__ ((aligned (1)))
+{
+    AE_SOURCE_FROM_SE_OBC_BF_HDR = 2,        /**< short exposure (or the only one), after black level */
+    AE_SOURCE_FROM_SE_WBG_BF_HDR = 3,        /**< short exposure, after white balance gain */
+    AE_SOURCE_FROM_SE_ALSC_AF_HDR = 4,       /**< after HDR fusion and lens shading correction */
+    AE_SOURCE_FROM_SE_WBG_AF_HDR = 5,        /**< after HDR fusion and white balance gain, default without HDR */
+    AE_SOURCE_FROM_LE_OBC_BF_HDR = 6,        /**< long exposure, after black level */
+    AE_SOURCE_FROM_LE_WBG_BF_HDR = 7,        /**< long exposure, after white balance gain, default with HDR */
+} CusAESource_e;
+
 typedef struct
 {
     MI_U32 Size;                   /**< struct size*/
