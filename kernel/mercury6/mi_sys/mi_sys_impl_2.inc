@@ -1455,6 +1455,7 @@ MI_S32 MI_SYS_IMPL_SetOutputPortUserFIFOBlockMode(MI_SYS_DRV_HANDLE miSysDrvHand
 MI_S32 MI_SYS_IMPL_SetInputPortBufExtConf(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_SYS_FrameBufExtraConfig_t *pstBufExtraConf)
 {
     MI_SYS_InputPort_t *pstInputPort;
+    MI_SYS_FrameBufExtraConfig_t stBufExtraConf;
     MI_SYS_ModDev_t *pstModDev = (MI_SYS_ModDev_t *)miSysDrvHandle;
 
     MI_SYS_BUG_ON_L(!pstModDev || pstModDev->u32MagicNumber != __MI_SYS_MAGIC_NUM__, 8953);
@@ -1465,7 +1466,9 @@ MI_S32 MI_SYS_IMPL_SetInputPortBufExtConf(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U
 
     pstInputPort = _MI_SYS_IMPL_GetInputPortByIdInfo(miSysDrvHandle, u32ChnId, s32PassId, u32PortId);
 
-    _mi_sys_mergeBufExtraRequirement(&pstInputPort->stInputBufExtraConf, pstBufExtraConf);
+    _mi_sys_InitBufExtraConf(&stBufExtraConf);
+    _mi_sys_mergeBufExtraRequirement(&stBufExtraConf, pstBufExtraConf);
+    pstInputPort->stInputBufExtraConf = stBufExtraConf;
 
     return MI_SUCCESS;
 }
