@@ -239,9 +239,9 @@ static inline int drv_jpegenc_marker_baseline_add_dqt(struct CamOsListHead_t *he
     drv_jpegenc_marker *marker;
     drv_jpegenc_marker_dqt_8 *dqt;
     u8 i, j;
-    u8 *table = pJpeOps->tRCCfg.uYQTable;
+    u8 *table = pJpeOps->tRCEncParam.uYQTable;
 
-    for (i = 0; i < 2; i++, table = pJpeOps->tRCCfg.uCQTable)
+    for (i = 0; i < 2; i++, table = pJpeOps->tRCEncParam.uCQTable)
     {
         marker = drv_jpegenc_marker_alloc(sizeof(drv_jpegenc_marker_dqt_8), NULL, pJpeOps);
         if (marker == NULL)
