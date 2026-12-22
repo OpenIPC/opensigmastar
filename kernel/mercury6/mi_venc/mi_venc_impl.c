@@ -5789,7 +5789,9 @@ static mi_sys_TaskStatus_e _MI_VENC_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t *
         {
             stEncBufs.stImiInfo.eImiMode = E_MHAL_VCODEC_IMI_MODE_DYNAMIC;
             stEncBufs.stImiInfo.stImiBuffer.u32Size = pstInputTask->u32RamSize;
-            stEncBufs.u32InputYUVBuf1Size = pstInputTask->u32RamSize;
+            stEncBufs.u32InputYUVBuf1Size = u32YBufferSize;
+            stEncBufs.u32InputYUVBuf2Size = (E_MI_SYS_PIXEL_FRAME_YUV422_YUYV == pstInBuf->stFrameData.ePixelFormat)
+                                                ? 0 : pstInputTask->u32RamSize / 3;
             stEncBufs.phyInputYUVBuf1 = pstInputTask->phyRamAddr;
             stEncBufs.phyInputYUVBuf2 = (E_MI_SYS_PIXEL_FRAME_YUV422_YUYV == pstInBuf->stFrameData.ePixelFormat)
                                             ? 0 : stEncBufs.phyInputYUVBuf1 + u32YBufferSize;
