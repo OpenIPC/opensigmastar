@@ -295,6 +295,7 @@ struct MI_SYS_DevPass_s
     MI_U32 bNewInputEnqueueEvent;
     MI_BOOL bInternalInputDequeueEvent;
     MI_BOOL bThreadExist;
+    MI_BOOL bRealtimeSlaveEvent;
     MI_U32 u32WorkerThreadStartJiffies;
     MI_S64 s64LastKickoffTimeStamp;
     MI_S64 s64LastNextToDoQueueApplyTimeStamp;

@@ -3895,6 +3895,47 @@ static inline MI_BOOL _MI_SYS_IMPL_SelfThreadDrive(MI_SYS_DevPass_t *pstDevPass)
     return pstDevPass->stInferDAGInfo.bFinalRenderRootFlag || pstDevPass->stInferDAGInfo.bUseDevForceSelfThreadDrive;
 }
 
+static MI_BOOL _MI_SYS_IMPL_IsRealtimeSlaveEvent(MI_SYS_DevPass_t *pstDevPass, MI_U32 u32ISRCnt)
+{
+    return pstDevPass->pstModDev->eModuleId == E_MI_MODULE_ID_VENC && pstDevPass->u32ISRCnt != u32ISRCnt;
+}
+
+static MI_SYS_InputPort_t *_MI_SYS_IMPL_GetRealtimeInputPort(MI_SYS_ChnPass_t *pstChnPass)
+{
+    MI_U32 i;
+
+    for (i = 0; i < pstChnPass->u32InputPortNum; i++) {
+        if (pstChnPass->pstInputPorts[i].pstBindPeerOutputPort
+            && pstChnPass->pstInputPorts[i].eBindType == E_MI_SYS_BIND_TYPE_REALTIME)
+            return &pstChnPass->pstInputPorts[i];
+    }
+    return NULL;
+}
+
+static void _MI_SYS_IMPL_WakeupRealtimeRoot(MI_SYS_DevPass_t *pstDevPass)
+{
+    MI_SYS_ModDev_t *pstModDev = pstDevPass->pstModDev;
+    MI_U32 i;
+
+    for (i = 0; i < pstModDev->u32DevChnNum; i++) {
+        MI_SYS_ChnPass_t *pstChnPass = &pstModDev->astDevChn[i].astChnPass[pstDevPass->s32PassId];
+        MI_SYS_InputPort_t *pstInputPort = _MI_SYS_IMPL_GetRealtimeInputPort(pstChnPass);
+
+        if (!pstInputPort)
+            continue;
+
+        while (pstInputPort) {
+            pstChnPass = pstInputPort->pstBindPeerOutputPort->pstChnPass;
+            pstInputPort = _MI_SYS_IMPL_GetRealtimeInputPort(pstChnPass);
+        }
+
+        if (pstChnPass->pstDevPass->u32InputPortNum) {
+            pstChnPass->pstDevPass->bRealtimeSlaveEvent = TRUE;
+            CamOsConditionWakeUpAll(&pstChnPass->pstDevPass->input_thread_waitqueue);
+        }
+    }
+}
+
 static int mi_sys_internal_main_worker_thread(void *pstDevParam)
 {
     MI_S32 ret;
@@ -3912,12 +3953,14 @@ static int mi_sys_internal_main_worker_thread(void *pstDevParam)
     MI_BOOL bBufTaskPending;
     MI_U32 u32LastTaskJiffies = CamOsGetJiffies();
     MI_U32 u32MaxConcurrentInputTaskCnt;
+    MI_U32 u32SlaveISRCnt = pstDevPass->u32ISRCnt;
 
     pstModDev = pstDevPass->pstModDev;
     s32PassId = pstDevPass->s32PassId;
     MI_SYS_BUG_ON_L(s32PassId >= pstModDev->u32DevPassNum, 12213);
     pstDevPass->u32WorkerThreadStartJiffies = CamOsGetJiffies();
     pstDevPass->bInternalInputDequeueEvent = FALSE;
+    pstDevPass->bRealtimeSlaveEvent = FALSE;
 
     stRTInfo.pCmdInf = NULL;
     stRTInfo.bRenderDelayProcDevPassPhase = FALSE;
@@ -3972,9 +4015,17 @@ static int mi_sys_internal_main_worker_thread(void *pstDevParam)
                 }
             }
 
+            if (_MI_SYS_IMPL_IsRealtimeSlaveEvent(pstDevPass, u32SlaveISRCnt)) {
+                u32SlaveISRCnt = pstDevPass->u32ISRCnt;
+                _MI_SYS_IMPL_WakeupRealtimeRoot(pstDevPass);
+            }
+
             MI_SYS_InferGraph_ReadUnlock();
 
-            CamOsConditionTimedWait(&pstDevPass->input_thread_waitqueue, _MI_SYS_IMPL_SelfThreadDrive(pstDevPass), 100);
+            CamOsConditionTimedWait(&pstDevPass->input_thread_waitqueue,
+                                    _MI_SYS_IMPL_SelfThreadDrive(pstDevPass)
+                                        || _MI_SYS_IMPL_IsRealtimeSlaveEvent(pstDevPass, u32SlaveISRCnt),
+                                    100);
             continue;
         }
 
@@ -4031,11 +4082,21 @@ static int mi_sys_internal_main_worker_thread(void *pstDevParam)
             MI_SYS_IMPL_ApplyNextToDoPulseToCurWorkingQueue(&stRTInfo, pstDevPass, FALSE);
         }
 
+        if (pstDevPass->bRealtimeSlaveEvent) {
+            MI_U32 i;
+
+            pstDevPass->bRealtimeSlaveEvent = FALSE;
+            for (i = 0; i < pstModDev->u32DevChnNum; i++)
+                MI_SYS_ProcessChnPassInqueueTasks(&stRTInfo, &pstModDev->astDevChn[i].astChnPass[s32PassId]);
+        }
+
         if (!_MI_SYS_IMPL_MainWorkerThreadHasJobs(pstDevPass, u32ISRCnt, &bBufTaskPending)) {
             MI_SYS_InferGraph_ReadUnlock();
 
             CamOsConditionTimedWait(&pstDevPass->input_thread_waitqueue,
-                                    _MI_SYS_IMPL_MainWorkerThreadHasJobs(pstDevPass, u32ISRCnt, &bBufTaskPending), 100);
+                                    _MI_SYS_IMPL_MainWorkerThreadHasJobs(pstDevPass, u32ISRCnt, &bBufTaskPending)
+                                        || pstDevPass->bRealtimeSlaveEvent,
+                                    100);
 
             if (!bBufTaskPending && CamOsJiffiesDiff(u32LastTaskJiffies, CamOsGetJiffies()) >= CamOsGetHz() / 10) {
                 int i;
@@ -4159,7 +4220,8 @@ WAIT_FOR_NEXT_EVENT:
         MI_SYS_InferGraph_ReadUnlock();
 
         CamOsConditionTimedWait(&pstDevPass->input_thread_waitqueue,
-                                pstDevPass->u32ISRCnt != u32ISRCnt || pstDevPass->bNewInputEnqueueEvent,
+                                pstDevPass->u32ISRCnt != u32ISRCnt || pstDevPass->bNewInputEnqueueEvent
+                                    || pstDevPass->bRealtimeSlaveEvent,
                                 s64TimeToSleepInNS / 1000000);
 
         if (CamOsJiffiesDiff(lastWRNJiffiess, CamOsGetJiffies()) >= CamOsGetHz() * 5) {
