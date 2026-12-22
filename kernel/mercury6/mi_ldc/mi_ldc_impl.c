@@ -985,6 +985,8 @@ static MI_S32 _MI_LDC_IMPL_HalWdmaSetting(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_
     MHAL_LDC_WDMA_CONFIG_T stLdcWdmaCfg;
     MI_BOOL bMirror = FALSE;
     MI_BOOL bFlip = FALSE;
+    MI_U32 u32Pitch = pstTask->pstOutputFrame->u32Stride[0];
+    MI_U32 u32LineOffset = (eWdmaFmt == MHAL_LDC_WDMA_FMT_YUV420_SEMI_PLANAR) ? u32Pitch : u32Pitch / 4;
     MI_U32 u32YAddrOffset;
     MI_U32 u32UVAddrOffset;
 
@@ -1008,11 +1010,11 @@ static MI_S32 _MI_LDC_IMPL_HalWdmaSetting(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_
 
     if (bFlip)
     {
-        u32YAddrOffset = pstBinHead->stSclOutImage.u16Width
+        u32YAddrOffset = u32LineOffset
                              * (pstBinHead->stLdcOutputImage.u16StartY * 2 - pstBlkCfg->stSclBlock.u16StartY
                                 + pstBinHead->stLdcOutputImage.u16Height - 1)
                          + u32UVAddrOffset;
-        u32UVAddrOffset = pstBinHead->stSclOutImage.u16Width
+        u32UVAddrOffset = u32LineOffset
                               * ((pstBinHead->stLdcOutputImage.u16StartY * 2 - pstBlkCfg->stSclBlock.u16StartY
                                   + pstBinHead->stLdcOutputImage.u16Height)
                                      / 2
@@ -1021,11 +1023,11 @@ static MI_S32 _MI_LDC_IMPL_HalWdmaSetting(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_
     }
     else
     {
-        u32YAddrOffset = pstBinHead->stSclOutImage.u16Width * pstBlkCfg->stSclBlock.u16StartY + u32UVAddrOffset;
+        u32YAddrOffset = u32LineOffset * pstBlkCfg->stSclBlock.u16StartY + u32UVAddrOffset;
         if (eWdmaFmt == MHAL_LDC_WDMA_FMT_YUV422_SEMI_PLANAR)
             u32UVAddrOffset = u32YAddrOffset;
         else
-            u32UVAddrOffset = pstBinHead->stSclOutImage.u16Width * pstBlkCfg->stSclBlock.u16StartY / 2 + u32UVAddrOffset;
+            u32UVAddrOffset = u32LineOffset * pstBlkCfg->stSclBlock.u16StartY / 2 + u32UVAddrOffset;
     }
 
     if (eWdmaFmt != MHAL_LDC_WDMA_FMT_YUV420_SEMI_PLANAR)
@@ -1038,9 +1040,8 @@ static MI_S32 _MI_LDC_IMPL_HalWdmaSetting(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_
     stLdcWdmaCfg.tPhyAddr[0] = pstTask->pstOutputFrame->phyAddr[0] + u32YAddrOffset;
     stLdcWdmaCfg.tPhyAddr[1] =
         (eWdmaFmt == MHAL_LDC_WDMA_FMT_YUV420_SEMI_PLANAR) ? pstTask->pstOutputFrame->phyAddr[1] + u32UVAddrOffset : 0;
-    stLdcWdmaCfg.u32Pitch[0] = (eWdmaFmt == MHAL_LDC_WDMA_FMT_YUV420_SEMI_PLANAR) ? pstBinHead->stSclOutImage.u16Width
-                                                                                  : pstBinHead->stSclOutImage.u16Width * 4;
-    stLdcWdmaCfg.u32Pitch[1] = (eWdmaFmt == MHAL_LDC_WDMA_FMT_YUV420_SEMI_PLANAR) ? pstBinHead->stSclOutImage.u16Width : 0;
+    stLdcWdmaCfg.u32Pitch[0] = u32Pitch;
+    stLdcWdmaCfg.u32Pitch[1] = (eWdmaFmt == MHAL_LDC_WDMA_FMT_YUV420_SEMI_PLANAR) ? u32Pitch : 0;
     stLdcWdmaCfg.u8PlaneNum = (eWdmaFmt == MHAL_LDC_WDMA_FMT_YUV420_SEMI_PLANAR) ? 2 : 3;
     stLdcWdmaCfg.u32Width = pstBlkCfg->stSclBlock.u16Width;
     stLdcWdmaCfg.u32Height = pstBlkCfg->stSclBlock.u16Height;
@@ -2016,14 +2017,14 @@ static MI_S32 _MI_LDC_IMPL_AlphaBlending(MI_LDC_IMPL_DevInfo_t *pstDevInfo, mi_s
     src0.enType = MVE_IMAGE_TYPE_YUV420SP;
     src0.pu8Addr[0] = (MI_U8 *)pVirBufferPoint[0] + pstBin2->stHeader.stLdcOutputImage.u16StartX;
     src0.pu8Addr[1] = (MI_U8 *)pVirBufferPoint[1] + pstBin2->stHeader.stLdcOutputImage.u16StartX;
-    src0.u16Stride[0] = src0.u16Stride[1] = pstBin0->stHeader.stSclOutImage.u16Width;
+    src0.u16Stride[0] = src0.u16Stride[1] = pstFrameData->u32Stride[0];
     src0.u16Width = pstBin2->stHeader.stLdcOutputImage.u16Width;
     src0.u16Height = pstBin2->stHeader.stLdcOutputImage.u16Height;
 
     dst0.enType = MVE_IMAGE_TYPE_YUV420SP;
     dst0.pu8Addr[0] = (MI_U8 *)pVirBufferPoint[0] + (pstBin1->stHeader.stLdcOutputImage.u16StartX - src0.u16Width);
     dst0.pu8Addr[1] = (MI_U8 *)pVirBufferPoint[1] + (pstBin1->stHeader.stLdcOutputImage.u16StartX - src0.u16Width);
-    dst0.u16Stride[0] = dst0.u16Stride[1] = pstBin0->stHeader.stSclOutImage.u16Width;
+    dst0.u16Stride[0] = dst0.u16Stride[1] = pstFrameData->u32Stride[0];
     dst0.u16Width = src0.u16Width;
     dst0.u16Height = src0.u16Height;
 
