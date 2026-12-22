@@ -523,28 +523,28 @@ static inline BOOL _HalAudDmaReInit(AudDmaChn_e eDmaChannel)
         case AUD_DMA_WRITER1:
             HalBachWriteReg(BACH_REG_BANK1, 0x92, 0x2000, 0);
             HalBachWriteReg(BACH_REG_BANK1, 0x92, 0x4000, 0x4000);
-            _uDelay(1000);
+            _mSleep(2);
             HalBachWriteReg(BACH_REG_BANK1, 0x92, 0x4000, 0);
             break;
 
         case AUD_DMA_WRITER2:
             HalBachWriteReg(BACH_REG_BANK1, 0xB2, 0x2000, 0);
             HalBachWriteReg(BACH_REG_BANK1, 0xB2, 0x4000, 0x4000);
-            _uDelay(1000);
+            _mSleep(2);
             HalBachWriteReg(BACH_REG_BANK1, 0xB2, 0x4000, 0);
             break;
 
         case AUD_DMA_READER1:
             HalBachWriteReg(BACH_REG_BANK1, 0x82, 0x2000, 0);
             HalBachWriteReg(BACH_REG_BANK1, 0x82, 0x4000, 0x4000);
-            _uDelay(1000);
+            _mSleep(2);
             HalBachWriteReg(BACH_REG_BANK1, 0x82, 0x4000, 0);
             break;
 
         case AUD_DMA_READER2:
             HalBachWriteReg(BACH_REG_BANK1, 0xA2, 0x2000, 0);
             HalBachWriteReg(BACH_REG_BANK1, 0xA2, 0x4000, 0x4000);
-            _uDelay(1000);
+            _mSleep(2);
             HalBachWriteReg(BACH_REG_BANK1, 0xA2, 0x4000, 0);
             break;
 
@@ -2335,7 +2335,7 @@ BOOL HalAudDmaGetRate(AudDmaChn_e eDmaChannel, AudRate_e *eRate, U32 *nRate)
 
 BOOL HalAudDmaReset(AudDmaChn_e eDmaChannel)
 {
-    _uDelay(10);
+    _mSleep(2);
     _HalAudDmaReInit(eDmaChannel);
     return TRUE;
 }
