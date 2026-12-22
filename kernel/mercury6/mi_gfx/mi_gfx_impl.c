@@ -982,7 +982,11 @@ MI_S32 MI_GFX_IMPL_BitBlit(MI_GFX_Surface_t *pstSrc, MI_GFX_Rect_t *pstSrcRect, 
     if (s32Ret != MI_SUCCESS)
         return s32Ret;
 
-    s32Ret = _MI_GFX_CheckClipRect(pstDst, pstDstRect, &pstOpt->stClipRect);
+    if (pstOpt->stClipRect.s32Xpos == 0 && pstOpt->stClipRect.s32Ypos == 0 && pstOpt->stClipRect.u32Width == 0
+        && pstOpt->stClipRect.u32Height == 0)
+        s32Ret = _MI_GFX_CheckRect(pstDst, pstDstRect);
+    else
+        s32Ret = _MI_GFX_CheckClipRect(pstDst, pstDstRect, &pstOpt->stClipRect);
     if (s32Ret != MI_SUCCESS)
         return s32Ret;
 
