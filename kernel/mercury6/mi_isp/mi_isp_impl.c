@@ -1484,14 +1484,21 @@ static inline MI_S32 _MI_ISP_IMPL_GetInRdmaCropYCShift(MI_ISP_IMPL_ChnRes_t *pst
     MI_U8 u8StartXoffsetAlign = 0;
     MI_U32 u32PixelBit = 0;
     MI_U16 u16HWStartX = 0, u16SWStartX = 0;
+    MI_U16 u16StartY = pstChnRes->stInputPortRes[0].stInputRect.u16Y & ~1;
+    MI_U32 u32XUnit = 2;
     MI_U32 u32YShift = 0, u32CShift = 0;
 
     bFbcMode = (pstInputBuffInfo->eCompressMode == E_MI_SYS_COMPRESS_MODE_TO_8BIT);
     _MI_ISP_IMPL_GetTranPixelToBit(pstInputBuffInfo->ePixelFormat, bFbcMode, &u8StartXoffsetAlign, &u32PixelBit);
 
+    while ((u32XUnit * u32PixelBit) % 128)
+    {
+        u32XUnit *= 2;
+    }
+
     u16HWStartX = 0;
-    u16SWStartX = pstChnRes->stInputPortRes[0].stInputRect.u16X - u16HWStartX;
-    u32YShift = pstInputBuffInfo->u32Stride[0] * pstChnRes->stInputPortRes[0].stInputRect.u16Y + (u16SWStartX * u32PixelBit) / 8;
+    u16SWStartX = ALIGN_DOWN(pstChnRes->stInputPortRes[0].stInputRect.u16X - u16HWStartX, u32XUnit);
+    u32YShift = pstInputBuffInfo->u32Stride[0] * u16StartY + (u16SWStartX * u32PixelBit) / 8;
     u32CShift = 0;
 
     *pu32YShift = u32YShift;
@@ -2238,7 +2245,9 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
 
         MHalVpeIspNextFramePTS(pstChnRes->pIspCtx[u8IspChnId], pstMHALCMDQ, &stFrameInfo);
 
-        if (pstInputRes->stInputRect.u16Width && pstInputRes->stInputRect.u16Height)
+        if (pstChnRes->bSplit != TRUE && pstInputRes->stBindSetting.u32BindMode != E_MI_SYS_BIND_TYPE_REALTIME
+            && stInputBuffInfo.ePhylayoutType != REALTIME_FRAME_DATA && pstInputRes->stInputRect.u16Width
+            && pstInputRes->stInputRect.u16Height)
         {
             _MI_ISP_IMPL_GetInRdmaCropYCShift(pstChnRes, &stInputBuffInfo, &IspInYaddrShift, &IspInCaddrShift,
                                               &u16IspRdmaStartX);
@@ -2363,8 +2372,8 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
         stIspProcessCfg.stVidInfo.u32Stride[0] = stInputBuffInfo.u32Stride[0];
         stIspProcessCfg.stVidInfo.u32Stride[1] = stInputBuffInfo.u32Stride[1];
         stIspProcessCfg.stVidInfo.u32Stride[2] = stInputBuffInfo.u32Stride[2];
-        stIspProcessCfg.stVidInfo.u64PhyAddr[0] = stInputBuffInfo.phyAddr[0] + u32SplitInShift;
-        stIspProcessCfg.stVidInfo.u64PhyAddr[1] = stInputBuffInfo.phyAddr[1];
+        stIspProcessCfg.stVidInfo.u64PhyAddr[0] = stInputBuffInfo.phyAddr[0] + IspInYaddrShift + u32SplitInShift;
+        stIspProcessCfg.stVidInfo.u64PhyAddr[1] = stInputBuffInfo.phyAddr[1] + IspInCaddrShift;
         stIspProcessCfg.stVidInfo.u64PhyAddr[2] = stInputBuffInfo.phyAddr[2];
         stIspProcessCfg.stVidInfo.u32StartOffsetX[0] = u16IspRdmaStartX;
         stIspProcessCfg.stVidInfo.u32StartOffsetX[1] = u16IspRdmaStartX;
