@@ -3962,14 +3962,15 @@ static MI_BOOL _MI_SYS_IMPL_IsRealtimeSlaveEvent(MI_SYS_DevPass_t *pstDevPass, M
     return pstDevPass->pstModDev->eModuleId == E_MI_MODULE_ID_VENC && pstDevPass->u32ISRCnt != u32ISRCnt;
 }
 
-static MI_SYS_InputPort_t *_MI_SYS_IMPL_GetRealtimeInputPort(MI_SYS_ChnPass_t *pstChnPass)
+static MI_SYS_OutputPort_t *_MI_SYS_IMPL_GetRealtimePeerPort(MI_SYS_ChnPass_t *pstChnPass)
 {
+    MI_SYS_OutputPort_t *pstPeer;
     MI_U32 i;
 
     for (i = 0; i < pstChnPass->u32InputPortNum; i++) {
-        if (pstChnPass->pstInputPorts[i].pstBindPeerOutputPort
-            && pstChnPass->pstInputPorts[i].eBindType == E_MI_SYS_BIND_TYPE_REALTIME)
-            return &pstChnPass->pstInputPorts[i];
+        pstPeer = READ_ONCE(pstChnPass->pstInputPorts[i].pstBindPeerOutputPort);
+        if (pstPeer && pstChnPass->pstInputPorts[i].eBindType == E_MI_SYS_BIND_TYPE_REALTIME)
+            return pstPeer;
     }
     return NULL;
 }
@@ -3981,15 +3982,13 @@ static void _MI_SYS_IMPL_WakeupRealtimeRoot(MI_SYS_DevPass_t *pstDevPass)
 
     for (i = 0; i < pstModDev->u32DevChnNum; i++) {
         MI_SYS_ChnPass_t *pstChnPass = &pstModDev->astDevChn[i].astChnPass[pstDevPass->s32PassId];
-        MI_SYS_InputPort_t *pstInputPort = _MI_SYS_IMPL_GetRealtimeInputPort(pstChnPass);
+        MI_SYS_OutputPort_t *pstPeer = _MI_SYS_IMPL_GetRealtimePeerPort(pstChnPass);
 
-        if (!pstInputPort)
+        if (!pstPeer)
             continue;
 
-        while (pstInputPort) {
-            pstChnPass = pstInputPort->pstBindPeerOutputPort->pstChnPass;
-            pstInputPort = _MI_SYS_IMPL_GetRealtimeInputPort(pstChnPass);
-        }
+        for (; pstPeer; pstPeer = _MI_SYS_IMPL_GetRealtimePeerPort(pstChnPass))
+            pstChnPass = pstPeer->pstChnPass;
 
         if (pstChnPass->pstDevPass->u32InputPortNum) {
             pstChnPass->pstDevPass->bRealtimeSlaveEvent = TRUE;
