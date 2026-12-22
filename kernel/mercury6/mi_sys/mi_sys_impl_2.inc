@@ -2519,7 +2519,6 @@ MI_SYS_BufferAllocation_t *MI_SYS_IMPL_AllocMMALowLevelBufAllocation(MI_SYS_DRV_
 MI_U32 MI_SYS_IMPL_Gfx_Ops_Callback(mi_sys_ModuleDevGfxOps_t *ops)
 {
     MI_SYS_BUG_ON_L(!ops, 10447);
-    mi_sys_gfx_ops = *ops;
     return 0;
 }
 

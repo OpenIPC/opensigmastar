@@ -431,13 +431,11 @@ CamOsTsem_t mi_sys_global_dev_list_semlock;
 CamOsTsem_t g_miSysGlobalSramInfo;
 CamOsCondition_t mi_sys_SramWaitCond;
 
-mi_sys_ModuleDevGfxOps_t mi_sys_gfx_ops;
 static MI_U64 g_ptsBase;
 static MI_U64 g_ptsBaseMonoUs;
 
 static int gSysInitCount;
 
-MI_U32 g_miSysGfxOpenRef;
 MI_BOOL g_bSramChange;
 
 static struct CamOsListHead_t mi_sys_module_pri_mma_heap_dev_list[E_MI_MODULE_ID_MAX];
@@ -3468,12 +3466,6 @@ static inline void _MI_SYS_IMPL_CheckLXMEMLen(void)
 
 void MI_SYS_IMPL_Suspend(void)
 {
-    if (g_miSysGfxOpenRef)
-    {
-        if (mi_sys_gfx_ops.MI_GFX_CloseFunc(0) != MI_SUCCESS)
-            MI_SYS_BUG_ON(3795, 1);
-        g_miSysGfxOpenRef = 0;
-    }
 }
 
 MI_S32 MI_SYS_IMPL_Resume(void)
@@ -3672,21 +3664,6 @@ MI_S32 MI_SYS_IMPL_Init(void)
         printk(KERN_NOTICE "%s\n", mi_version.u8Version);
     }
 
-    if (g_miSysGfxOpenRef == 0)
-    {
-        if (MI_SYS_Is_InsmodModule && MI_SYS_Is_InsmodModule("gfx"))
-        {
-            MI_SYS_BUG_ON(4031, !mi_sys_gfx_ops.MI_GFX_OpenFunc);
-            if (mi_sys_gfx_ops.MI_GFX_OpenFunc(0) != MI_SUCCESS)
-                MI_SYS_BUG_ON(4034, 1);
-            g_miSysGfxOpenRef++;
-        }
-    }
-    else
-    {
-        g_miSysGfxOpenRef++;
-    }
-
     gSysInitCount++;
     DBG_INFO(4044, "gSysInitCount:%d\n", gSysInitCount);
     mi_sys_RecodeTimeStamp(4045, "MI_SYS_IMPL_Init end");
@@ -3703,15 +3680,6 @@ MI_S32 MI_SYS_IMPL_Exit(void)
 
     DBG_ENTER(4057);
     CamOsTsemDown(&g_miSysGlobalSysInit);
-
-    if (g_miSysGfxOpenRef == 1 && MI_SYS_Is_InsmodModule && MI_SYS_Is_InsmodModule("gfx"))
-    {
-        MI_SYS_BUG_ON(4063, !mi_sys_gfx_ops.MI_GFX_CloseFunc);
-        if (mi_sys_gfx_ops.MI_GFX_CloseFunc(0) != MI_SUCCESS)
-            MI_SYS_BUG_ON(4066, 1);
-    }
-    if (g_miSysGfxOpenRef)
-        g_miSysGfxOpenRef--;
 
     if (gSysInitCount == 1)
     {
