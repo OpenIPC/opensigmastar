@@ -2109,7 +2109,7 @@ static inline int CameraIspAlgo_WDR_AllocateBuffer(CameraOpenAttr_t *pOpenAttr, 
 static int CameraIspAlgo_WDR_ReleaseBuffer(IspMidChData_t *pChData)
 {
     if (pChData->tIspWdrBuf.nMiuAddr)
-        CameraFreeDmaBuffer(pChData->nDevId, pChData->tIspWdrBuf.nPhysAddr, pChData->tIspWdrBuf.nVirt, pChData->tIspWdrBuf.nBufSize);
+        CameraFreeDmaBuffer(pChData->nDevId, pChData->tIspWdrBuf.nMiuAddr, pChData->tIspWdrBuf.nVirt, pChData->tIspWdrBuf.nBufSize);
 
     memset(&pChData->tIspWdrBuf, 0, sizeof(FrameBufferInfo_t));
 
@@ -8957,7 +8957,7 @@ void IspMidEarlyInit(void)
     {
         ISP_DRV_HANDLE hIsp = DrvIsp_GetHandle();
 
-        g_tIspMidHandler.hProcFrameQueue = IspFrameCtxtRingBufCreate(0x50, 0x100);
+        g_tIspMidHandler.hProcFrameQueue = IspFrameCtxtRingBufCreate(sizeof(ProcFrameInfo_t), 0x100);
         IspMidThreadWqInit(&g_tIspMidHandler.tSensorWorkQ);
 
         DrvIsp_RegisterCallback(hIsp, eISP_CB_TYPE_ISP_OUT_DMA_DONE, NULL, NULL);
