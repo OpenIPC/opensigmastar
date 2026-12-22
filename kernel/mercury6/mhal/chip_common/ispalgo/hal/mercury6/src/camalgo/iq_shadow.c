@@ -1963,6 +1963,7 @@ int IspRegSetALSC(iq_handle_t *handle, IQ_ALSC_CFG *cfg)
     {
         Mercury6_reg_isp_alsc *isp_alsc_cfg = &handle->IspRegShd->Shd.isp_alsc_cfg;
         int scale_tbl_w = 0, scale_tbl_h = 0;
+        MS_U32 nSizeW = 0, nSizeH = 0;
         MS_U16 i_del_x_lut = iq_ALSC_offset[DBG_IQ_ALSC_DEL_X_LUT - DBG_IQ_ALSC_START - 1];
         MS_U16 i_del_y_lut = iq_ALSC_offset[DBG_IQ_ALSC_DEL_Y_LUT - DBG_IQ_ALSC_START - 1];
 
@@ -1994,8 +1995,18 @@ int IspRegSetALSC(iq_handle_t *handle, IQ_ALSC_CFG *cfg)
                 scale_tbl_h += cfg->data[i_del_y_lut + i] * 16;
         }
 
-        isp_alsc_cfg->reg_asymlsc_scale_x = (scale_tbl_w << 10) / handle->IqInput->nCropSizeW;
-        isp_alsc_cfg->reg_asymlsc_scale_y = (scale_tbl_h << 10) / handle->IqInput->nCropSizeH;
+        if (handle->IQAPI20.ALSC_OFFSET.bEnable == SS_TRUE)
+        {
+            MI_ISP_IQ_ALSC_OFFSET_t *ptOffset = &handle->IQAPI20.ALSC_OFFSET;
+
+            nSizeW = isp_alsc_cfg->reg_alsc_portrait_en ? ptOffset->u16Height : ptOffset->u16Width;
+            nSizeH = isp_alsc_cfg->reg_alsc_portrait_en ? ptOffset->u16Width : ptOffset->u16Height;
+            isp_alsc_cfg->reg_alsc_offsetx = ptOffset->u16OffsetX;
+            isp_alsc_cfg->reg_alsc_offsety = ptOffset->u16OffsetY;
+        }
+
+        isp_alsc_cfg->reg_asymlsc_scale_x = (scale_tbl_w << 10) / (nSizeW ? nSizeW : handle->IqInput->nCropSizeW);
+        isp_alsc_cfg->reg_asymlsc_scale_y = (scale_tbl_h << 10) / (nSizeH ? nSizeH : handle->IqInput->nCropSizeH);
     }
 
     return 0;

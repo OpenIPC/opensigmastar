@@ -97,6 +97,8 @@ typedef struct
     MS_U8 HDRMode;
     AEDEBUG_t *tAEDebug;
     MS_U32 CurFPS;
+    MS_U32 nDevNum;
+    MS_U32 nDevStride;
 } AeInput_t;
 
 typedef struct
@@ -148,6 +150,8 @@ typedef struct
     IspAwbStatis_t *pAwbStatis;
     IspAwbStatis_t *pAwbStatisShort;
     AWBDEBUG_t *tAWBDebug;
+    MS_U32 nDevNum;
+    MS_U32 nDevStride;
 } AwbInput_t;
 
 typedef struct

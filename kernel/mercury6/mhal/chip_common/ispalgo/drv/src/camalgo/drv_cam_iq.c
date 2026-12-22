@@ -3677,6 +3677,111 @@ MS_S32 DoIqPerFrame(IqCfgHandle pHandle, IqInput_t *input_param, IqOutput_t *out
     return 0;
 }
 
+#define IQ_STITCH_TAP 7
+
+static void IQ_Patch_StitchFIRHori(MS_U32 *pLeft, MS_U32 *pRight, MS_U8 u8NumX, MS_U8 u8NumY, MI_U16 *pCoeff)
+{
+    MS_S32 Tap[IQ_STITCH_TAP * 2][2];
+    MS_S32 Val[2];
+    MS_U32 *pRowL, *pRowR, *pOut;
+    MS_S32 Dist, Side;
+    int x, y, c;
+
+    if (u8NumX < 4)
+        return;
+
+    for (y = 0; y < u8NumY; y++)
+    {
+        pRowL = pLeft + y * u8NumX;
+        pRowR = pRight + y * u8NumX;
+
+        for (x = 0; x < IQ_STITCH_TAP; x++)
+        {
+            Dist = (x < u8NumX) ? x : (2 * u8NumX - 1 - x);
+            for (c = 0; c < 2; c++)
+            {
+                Tap[IQ_STITCH_TAP - 1 - x][c] = ((MS_S32)(pRowL[u8NumX - 1 - Dist] << (19 - 13 * c))) >> 19;
+                Tap[IQ_STITCH_TAP + x][c] = ((MS_S32)(pRowR[Dist] << (19 - 13 * c))) >> 19;
+            }
+        }
+
+        for (c = 0; c < 2; c++)
+        {
+            Side = (Tap[IQ_STITCH_TAP - 1][c] + Tap[IQ_STITCH_TAP][c]) >> 1;
+            Tap[IQ_STITCH_TAP - 1][c] = Side;
+            Tap[IQ_STITCH_TAP][c] = Side;
+        }
+
+        for (x = 3; x < IQ_STITCH_TAP * 2 - 3; x++)
+        {
+            for (c = 0; c < 2; c++)
+            {
+                Val[c] = (pCoeff[0] * Tap[x][c] + pCoeff[1] * (Tap[x - 1][c] + Tap[x + 1][c])
+                          + pCoeff[2] * (Tap[x - 2][c] + Tap[x + 2][c]) + pCoeff[3] * (Tap[x - 3][c] + Tap[x + 3][c])) >> 8;
+            }
+            pOut = (x < IQ_STITCH_TAP) ? &pRowL[u8NumX - IQ_STITCH_TAP + x] : &pRowR[x - IQ_STITCH_TAP];
+            *pOut = (Val[0] & 0x1FFF) | ((Val[1] & 0x1FFF) << 13);
+        }
+    }
+}
+
+MS_S32 DoIqStitchLPF(IqCfgHandle pHandle, IqStitchInput_t *input_param)
+{
+    iq_handle_t *handle = (iq_handle_t *)pHandle;
+    MI_ISP_IQ_STITCH_LPF_TYPE_t *pLpf;
+    MS_U8 u8NumX, u8NumY, i;
+
+    if (!handle || !input_param)
+        return -1;
+
+    pLpf = &handle->IQAPI20.STITCH_LPF;
+    if ((pLpf->bEnable != SS_TRUE) || (input_param->nHoriNum < 2) || (input_param->nHoriNum > IQ_STITCH_DEV_MAX))
+        return 0;
+
+    u8NumX = handle->IspRegShd->Shd.isp_wdr1_cfg.reg_wdr_box_xnum_m1 + 1;
+    u8NumY = handle->IspRegShd->Shd.isp_wdr1_cfg.reg_wdr_box_ynum_m1 + 1;
+
+    for (i = 0; i + 1 < input_param->nHoriNum; i++)
+        IQ_Patch_StitchFIRHori(input_param->pWdrStatis[i], input_param->pWdrStatis[i + 1], u8NumX, u8NumY, pLpf->stParam.u16Coeff);
+
+    if (pLpf->stParam.u8EnCycleStitch)
+        IQ_Patch_StitchFIRHori(input_param->pWdrStatis[i], input_param->pWdrStatis[0], u8NumX, u8NumY, pLpf->stParam.u16Coeff);
+
+    return 1;
+}
+
+MS_BOOL IqIsStitchLPFEnabled(IqCfgHandle pHandle)
+{
+    iq_handle_t *handle = (iq_handle_t *)pHandle;
+
+    return handle && (handle->IQAPI20.STITCH_LPF.bEnable == SS_TRUE);
+}
+
+MS_BOOL IqGetAwbAlign(IqCfgHandle pHandle, MS_U32 *pGain)
+{
+    iq_handle_t *handle = (iq_handle_t *)pHandle;
+    MI_ISP_IQ_AwbAlign_t *pAlign;
+    MS_U32 u32Max, u32Y;
+
+    if (!handle || (handle->IQAPI20.AWBALIGN.bEnable != SS_TRUE))
+        return 0;
+
+    pAlign = &handle->IQAPI20.AWBALIGN;
+    u32Max = (pAlign->u16Rgain > pAlign->u16Bgain) ? pAlign->u16Rgain : pAlign->u16Bgain;
+    u32Max = (u32Max > pAlign->u16Grgain) ? u32Max : pAlign->u16Grgain;
+    u32Max = (u32Max > pAlign->u16Gbgain) ? u32Max : pAlign->u16Gbgain;
+    u32Y = pAlign->u32YCompensate;
+    if (u32Max && (u32Y > (0x1FFF << 10) / u32Max))
+        u32Y = (0x1FFF << 10) / u32Max;
+
+    pGain[0] = (u32Y * pAlign->u16Rgain) >> 10;
+    pGain[1] = (u32Y * pAlign->u16Grgain) >> 10;
+    pGain[2] = (u32Y * pAlign->u16Gbgain) >> 10;
+    pGain[3] = (u32Y * pAlign->u16Bgain) >> 10;
+
+    return 1;
+}
+
 IqCfgHandle IqInit(ISP_DBGBUF_HANDLE pIqDbgBuf, IqInput_t *input_param, IqOutput_t *output_param)
 {
     iq_handle_t *handle = (iq_handle_t *)CamOsMemCalloc(1, sizeof(iq_handle_t));

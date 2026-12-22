@@ -307,12 +307,12 @@ typedef struct
 
 typedef struct
 {
-    MS_U32 APICHK[53];
+    MS_U32 APICHK[56];
 } IQAPI20_Trigger;
 
 typedef struct
 {
-    MS_U32 BypassCHK[53];
+    MS_U32 BypassCHK[56];
 } IQAPI_Bypass;
 
 typedef struct
@@ -384,6 +384,9 @@ struct __IQAPI20_t
     MI_ISP_IQ_TEMP_TYPE_t TEMP;
     MI_ISP_IQ_TEMP_INFO_TYPE_t TEMP_INFO;
     MI_ISP_IQ_ALSC_ADJ_t ALSC_ADJ;
+    MI_ISP_IQ_ALSC_OFFSET_t ALSC_OFFSET;
+    MI_ISP_IQ_STITCH_LPF_TYPE_t STITCH_LPF;
+    MI_ISP_IQ_AwbAlign_t AWBALIGN;
     IQAPI20_Trigger APITrigger;
     IQAPI_Bypass BYPASS;
     IQAPI20_CTG_Flag CTG_Flag;

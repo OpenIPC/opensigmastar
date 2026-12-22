@@ -4376,7 +4376,7 @@ MS_U32 hal_IQ_API20_IP2API(MS_U32 blk_ind)
             retIP = IQ_API4(API20_LSC, API20_LSC_CTRL, API20_NONE, API20_NONE);
             break;
         case ENU_ALSC:
-            retIP = IQ_API4(API20_ALSC, API20_ALSC_CTRL, API20_NONE, API20_NONE);
+            retIP = IQ_API4(API20_ALSC, API20_ALSC_CTRL, API20_ALSC_OFFSET, API20_NONE);
             break;
         case ENU_HDR:
             retIP = IQ_API4(API20_HDR, API20_HDR_EX, API20_NONE, API20_NONE);
@@ -5652,6 +5652,23 @@ handle2->SHP.stManual.stParaAPI.u16HighRatioDByState[2] = IQCFG_U16A(handle1->iq
     handle2->ALSC_ADJ.GlobalStrengthByBv.u16NumOfPoints = 1;
     handle2->ALSC_ADJ.GlobalStrengthByBv.s32X[0] = 0;
     handle2->ALSC_ADJ.GlobalStrengthByBv.s32Y[0] = 100;
+
+    memset(&handle2->ALSC_OFFSET, 0, sizeof(handle2->ALSC_OFFSET));
+    handle2->ALSC_OFFSET.bEnable = SS_FALSE;
+
+    handle2->STITCH_LPF.bEnable = SS_FALSE;
+    handle2->STITCH_LPF.stParam.u16Coeff[0] = 56;
+    handle2->STITCH_LPF.stParam.u16Coeff[1] = 40;
+    handle2->STITCH_LPF.stParam.u16Coeff[2] = 40;
+    handle2->STITCH_LPF.stParam.u16Coeff[3] = 20;
+    handle2->STITCH_LPF.stParam.u8EnCycleStitch = 0;
+
+    handle2->AWBALIGN.bEnable = SS_FALSE;
+    handle2->AWBALIGN.u16Rgain = 1024;
+    handle2->AWBALIGN.u16Grgain = 1024;
+    handle2->AWBALIGN.u16Gbgain = 1024;
+    handle2->AWBALIGN.u16Bgain = 1024;
+    handle2->AWBALIGN.u32YCompensate = 1024;
 
     handle2->DUMMY_EX.bEnable = SS_FALSE;
     handle2->DUMMY_EX.bLogEn = SS_FALSE;

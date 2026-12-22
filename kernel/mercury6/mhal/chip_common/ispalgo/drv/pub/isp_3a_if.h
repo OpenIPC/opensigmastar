@@ -188,6 +188,8 @@ typedef struct
     MS_U8 HDRMode;
     AEDEBUG_t *tAEDebug;
     MS_U32 CurFPS;
+    MS_U32 nDevNum;
+    MS_U32 nDevStride;
 } AeInput_t;
 
 typedef struct
@@ -241,6 +243,8 @@ typedef struct
     IspAwbStatis_t *pAwbStatis;
     IspAwbStatis_t *pAwbStatisShort;
     AWBDEBUG_t *tAWBDebug;
+    MS_U32 nDevNum;
+    MS_U32 nDevStride;
 } AwbInput_t;
 
 typedef struct
@@ -394,9 +398,20 @@ typedef struct
     MS_U16 u16HDRExpRatio;
 } __attribute__((aligned(16))) IqOutput_t;
 
+#define IQ_STITCH_DEV_MAX 8
+
+typedef struct
+{
+    MS_U8 nHoriNum;
+    MS_U32 *pWdrStatis[IQ_STITCH_DEV_MAX];
+} IqStitchInput_t;
+
 MS_S32 DoIq(IqCfgHandle pHandle, IqInput_t *input_param, IqOutput_t *output_param);
 
 MS_S32 DoIqPerFrame(IqCfgHandle pHandle, IqInput_t *input_param, IqOutput_t *output_param);
+MS_S32 DoIqStitchLPF(IqCfgHandle pHandle, IqStitchInput_t *input_param);
+MS_BOOL IqIsStitchLPFEnabled(IqCfgHandle pHandle);
+MS_BOOL IqGetAwbAlign(IqCfgHandle pHandle, MS_U32 *pGain);
 
 IqCfgHandle IqInit(ISP_DBGBUF_HANDLE pIqDbgBuf, IqInput_t *input_param, IqOutput_t *output_param);
 

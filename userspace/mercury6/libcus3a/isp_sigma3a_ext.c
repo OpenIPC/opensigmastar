@@ -421,6 +421,8 @@ void SigmaAeRun(void *pdata, const ISP_AE_INFO *info, ISP_AE_RESULT *result)
         ptAeInput->Size = sizeof(AeInput_t);
         ptAeInput->avgs = (ISPAESample_t *)info->avgs;
         ptAeInput->avgs1 = NULL;
+        ptAeInput->nDevNum = 0;
+        ptAeInput->nDevStride = 0;
         ptAeInput->hist1 = (ISPHistX_t *)info->hist1;
         ptAeInput->hist2 = (ISPHistX_t *)info->hist2;
 

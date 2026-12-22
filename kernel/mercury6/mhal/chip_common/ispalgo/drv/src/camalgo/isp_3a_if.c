@@ -208,6 +208,12 @@ inline MS_S32 DrvAlgo_IF_IQ_SetALSC_CTRL(IqCfgHandle hIq, MI_ISP_IQ_ALSC_CTRL_TY
 MS_S32 DrvAlgo_IF_IQ_GetALSC_CTRL(IqCfgHandle hIq, MI_ISP_IQ_ALSC_CTRL_TYPE_t *pData);
 inline MS_S32 DrvAlgo_IF_IQ_SetALSC_ADJ(IqCfgHandle hIq, MI_ISP_IQ_ALSC_ADJ_t *pData);
 MS_S32 DrvAlgo_IF_IQ_GetALSC_ADJ(IqCfgHandle hIq, MI_ISP_IQ_ALSC_ADJ_t *pData);
+inline MS_S32 DrvAlgo_IF_IQ_SetALSC_OFFSET(IqCfgHandle hIq, MI_ISP_IQ_ALSC_OFFSET_t *pData);
+MS_S32 DrvAlgo_IF_IQ_GetALSC_OFFSET(IqCfgHandle hIq, MI_ISP_IQ_ALSC_OFFSET_t *pData);
+inline MS_S32 DrvAlgo_IF_IQ_SetSTITCH_LPF(IqCfgHandle hIq, MI_ISP_IQ_STITCH_LPF_TYPE_t *pData);
+MS_S32 DrvAlgo_IF_IQ_GetSTITCH_LPF(IqCfgHandle hIq, MI_ISP_IQ_STITCH_LPF_TYPE_t *pData);
+inline MS_S32 DrvAlgo_IF_IQ_SetAwbAlign(IqCfgHandle hIq, MI_ISP_IQ_AwbAlign_t *pData);
+MS_S32 DrvAlgo_IF_IQ_GetAwbAlign(IqCfgHandle hIq, MI_ISP_IQ_AwbAlign_t *pData);
 inline MS_S32 DrvAlgo_IF_IQ_SetR2Y(IqCfgHandle hIq, MI_ISP_IQ_R2Y_TYPE_t *pData);
 MS_S32 DrvAlgo_IF_IQ_GetR2Y(IqCfgHandle hIq, MI_ISP_IQ_R2Y_TYPE_t *pData);
 inline MS_S32 DrvAlgo_IF_IQ_SetNRLuma_Adv(IqCfgHandle hIq, MI_ISP_IQ_NRLuma_Adv_TYPE_t *pData);
@@ -1796,6 +1802,99 @@ MS_S32 DrvAlgo_IF_IQ_GetALSC_ADJ(IqCfgHandle hIq, MI_ISP_IQ_ALSC_ADJ_t *pData)
     }
 
     memcpy(pData, &pIqHandle->IQAPI20.ALSC_ADJ, sizeof(MI_ISP_IQ_ALSC_ADJ_t));
+
+    return ret;
+}
+
+inline MS_S32 DrvAlgo_IF_IQ_SetALSC_OFFSET(IqCfgHandle hIq, MI_ISP_IQ_ALSC_OFFSET_t *pData)
+{
+    MS_S32 ret = SUCCESS;
+    iq_handle_t *pIqHandle = (iq_handle_t *)hIq;
+
+    if (pIqHandle == NULL)
+    {
+        return 6;
+    }
+
+    memcpy(&pIqHandle->IQAPI20.ALSC_OFFSET, pData, sizeof(MI_ISP_IQ_ALSC_OFFSET_t));
+    pIqHandle->IQAPI20.APITrigger.APICHK[API20_ALSC_OFFSET] = 1;
+
+    return ret;
+}
+
+MS_S32 DrvAlgo_IF_IQ_GetALSC_OFFSET(IqCfgHandle hIq, MI_ISP_IQ_ALSC_OFFSET_t *pData)
+{
+    MS_S32 ret = SUCCESS;
+    iq_handle_t *pIqHandle = (iq_handle_t *)hIq;
+
+    if (pIqHandle == NULL)
+    {
+        return 6;
+    }
+
+    memcpy(pData, &pIqHandle->IQAPI20.ALSC_OFFSET, sizeof(MI_ISP_IQ_ALSC_OFFSET_t));
+
+    return ret;
+}
+
+inline MS_S32 DrvAlgo_IF_IQ_SetSTITCH_LPF(IqCfgHandle hIq, MI_ISP_IQ_STITCH_LPF_TYPE_t *pData)
+{
+    MS_S32 ret = SUCCESS;
+    iq_handle_t *pIqHandle = (iq_handle_t *)hIq;
+
+    if (pIqHandle == NULL)
+    {
+        return 6;
+    }
+
+    memcpy(&pIqHandle->IQAPI20.STITCH_LPF, pData, sizeof(MI_ISP_IQ_STITCH_LPF_TYPE_t));
+    pIqHandle->IQAPI20.APITrigger.APICHK[API20_STITCH_LPF] = 1;
+
+    return ret;
+}
+
+MS_S32 DrvAlgo_IF_IQ_GetSTITCH_LPF(IqCfgHandle hIq, MI_ISP_IQ_STITCH_LPF_TYPE_t *pData)
+{
+    MS_S32 ret = SUCCESS;
+    iq_handle_t *pIqHandle = (iq_handle_t *)hIq;
+
+    if (pIqHandle == NULL)
+    {
+        return 6;
+    }
+
+    memcpy(pData, &pIqHandle->IQAPI20.STITCH_LPF, sizeof(MI_ISP_IQ_STITCH_LPF_TYPE_t));
+
+    return ret;
+}
+
+inline MS_S32 DrvAlgo_IF_IQ_SetAwbAlign(IqCfgHandle hIq, MI_ISP_IQ_AwbAlign_t *pData)
+{
+    MS_S32 ret = SUCCESS;
+    iq_handle_t *pIqHandle = (iq_handle_t *)hIq;
+
+    if (pIqHandle == NULL)
+    {
+        return 6;
+    }
+
+    memcpy(&pIqHandle->IQAPI20.AWBALIGN, pData, sizeof(MI_ISP_IQ_AwbAlign_t));
+    pIqHandle->IQAPI20.APITrigger.APICHK[API20_AWBALIGN] = 1;
+
+    return ret;
+}
+
+MS_S32 DrvAlgo_IF_IQ_GetAwbAlign(IqCfgHandle hIq, MI_ISP_IQ_AwbAlign_t *pData)
+{
+    MS_S32 ret = SUCCESS;
+    iq_handle_t *pIqHandle = (iq_handle_t *)hIq;
+
+    if (pIqHandle == NULL)
+    {
+        return 6;
+    }
+
+    memcpy(pData, &pIqHandle->IQAPI20.AWBALIGN, sizeof(MI_ISP_IQ_AwbAlign_t));
 
     return ret;
 }
@@ -3840,6 +3939,15 @@ MS_S32 DrvAlgo_IF_ApiSet(MS_U32 nCtlID, AeHandle pAEHandle, AwbHandle pAWBHandle
         case ID_API_ISP_IQ_ALSC_ADJ:
             ISP_API_CALL(DrvAlgo_IF_IQ_SetALSC_ADJ, pIQHandle, MI_ISP_IQ_ALSC_ADJ_t);
             break;
+        case ID_API_ISP_IQ_ALSC_OFFSET:
+            ISP_API_CALL(DrvAlgo_IF_IQ_SetALSC_OFFSET, pIQHandle, MI_ISP_IQ_ALSC_OFFSET_t);
+            break;
+        case ID_API_ISP_IQ_STITCH_LPF:
+            ISP_API_CALL(DrvAlgo_IF_IQ_SetSTITCH_LPF, pIQHandle, MI_ISP_IQ_STITCH_LPF_TYPE_t);
+            break;
+        case ID_API_ISP_IQ_AWBALIGN:
+            ISP_API_CALL(DrvAlgo_IF_IQ_SetAwbAlign, pIQHandle, MI_ISP_IQ_AwbAlign_t);
+            break;
         case ID_API_ISP_IQ_DEFECT_PIXEL_CLUSTER:
             ISP_API_CALL(DrvAlgo_IF_IQ_SetDynamicDP_CLUSTER, pIQHandle, MI_ISP_IQ_DYNAMIC_DP_CLUSTER_TYPE_t);
             break;
@@ -4178,6 +4286,15 @@ MS_S32 DrvAlgo_IF_ApiGet(MS_U32 nCtlID, AeHandle pAEHandle, AwbHandle pAWBHandle
             break;
         case ID_API_ISP_IQ_ALSC_ADJ:
             ISP_API_CALL(DrvAlgo_IF_IQ_GetALSC_ADJ, pIQHandle, MI_ISP_IQ_ALSC_ADJ_t);
+            break;
+        case ID_API_ISP_IQ_ALSC_OFFSET:
+            ISP_API_CALL(DrvAlgo_IF_IQ_GetALSC_OFFSET, pIQHandle, MI_ISP_IQ_ALSC_OFFSET_t);
+            break;
+        case ID_API_ISP_IQ_STITCH_LPF:
+            ISP_API_CALL(DrvAlgo_IF_IQ_GetSTITCH_LPF, pIQHandle, MI_ISP_IQ_STITCH_LPF_TYPE_t);
+            break;
+        case ID_API_ISP_IQ_AWBALIGN:
+            ISP_API_CALL(DrvAlgo_IF_IQ_GetAwbAlign, pIQHandle, MI_ISP_IQ_AwbAlign_t);
             break;
         case ID_API_ISP_IQ_DEFECT_PIXEL_CLUSTER:
             ISP_API_CALL(DrvAlgo_IF_IQ_GetDynamicDP_CLUSTER, pIQHandle, MI_ISP_IQ_DYNAMIC_DP_CLUSTER_TYPE_t);
