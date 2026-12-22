@@ -3685,6 +3685,8 @@ static void CameraIspAlgo_WdrStitchLpf(u32 nCh, IspMidChData_t *pChData)
     }
 }
 
+static void CameraIspAlgo_BackupHdrAwbHistoStatistic(IspMidChData_t *pChData);
+
 static u8 CameraIsp_Sync3ACollectStats(u32 nCh, IspMidChData_t *pChData, IspAllStats_t *ptStats)
 {
     IspMidSync3AGroup_t *pGroup = IspMid_GetSync3AGroup(pChData);
@@ -3744,6 +3746,8 @@ static u8 CameraIsp_Sync3ACollectStats(u32 nCh, IspMidChData_t *pChData, IspAllS
             pMember->tRefStatisticsBuf.pAWB = pGroup->atStats[0].pAWB;
             pMember->tRefStatisticsBuf.pAWB_short_frame = pGroup->atStats[0].pAWB_short_frame;
         }
+
+        CameraIspAlgo_BackupHdrAwbHistoStatistic(pMember);
     }
 
     return 1;
@@ -3950,6 +3954,26 @@ int CameraSetAwbStatsPostProcessing(int nCh, u32 nType)
     return CameraSetStatsPostProcessing(nCh, 1, nType);
 }
 
+static void CameraIspAlgo_BackupHdrAwbHistoStatistic(IspMidChData_t *pChData)
+{
+    IspAllStats_t *ptStats = &pChData->tRefStatisticsBuf;
+    void **ppAwb[2] = {&ptStats->pAWB, &ptStats->pAWB_short_frame};
+    void **ppHisto[2] = {&ptStats->pHisto0, &ptStats->pHisto0_Short_Frame};
+    u32 nAwbShort = (pChData->nHdrAwbSrcSel != AWB_SOURCE_P1_OBC_BF_HDR);
+    u32 nHistoShort = (pChData->nHdrHistoSrcSel != HISTO_SOURCE_FROM_P1_WBG_BF_HDR);
+
+    if (!IspMid_IsEnableHdrPipe(pChData->eRunningMode))
+        return;
+
+    if (pChData->pHdrAwbStats[!nAwbShort])
+        *ppAwb[!nAwbShort] = pChData->pHdrAwbStats[!nAwbShort];
+    if (pChData->pHdrHistoStats[!nHistoShort])
+        *ppHisto[!nHistoShort] = pChData->pHdrHistoStats[!nHistoShort];
+
+    pChData->pHdrAwbStats[nAwbShort] = *ppAwb[nAwbShort];
+    pChData->pHdrHistoStats[nHistoShort] = *ppHisto[nHistoShort];
+}
+
 void FrameDoneProcFrameMode(IspMidChData_t *pChData, u32 nParam)
 {
     ProcFrameInfo_t tFrameInfo;
@@ -4028,10 +4052,16 @@ void FrameDoneProcFrameMode(IspMidChData_t *pChData, u32 nParam)
                 bSync3AReady = 0;
                 if (tFrameInfo.tStatsBufInfo.pAE0)
                 {
+                    pFrameChData->nHdrAwbSrcSel = tFrameInfo.nAwbSrcSel;
+                    pFrameChData->nHdrHistoSrcSel = tFrameInfo.nHistoSrcSel;
+
                     if (IspMid_IsSync3AMode(pFrameChData))
                         bSync3AReady = CameraIsp_Sync3ACollectStats(nFrameSerialCh, pFrameChData, &tFrameInfo.tStatsBufInfo);
                     else
+                    {
                         pFrameChData->tRefStatisticsBuf = tFrameInfo.tStatsBufInfo;
+                        CameraIspAlgo_BackupHdrAwbHistoStatistic(pFrameChData);
+                    }
                 }
 
                 pFrameChData->tDbgInfo.nCount++;
@@ -4607,6 +4637,9 @@ int CameraContextSwitchIspPipeActive(u32 nSerialCh, IspMidChData_t *pChData, u64
     }
 
     g_tIspMidHandler.nCurSerialCh = nSerialCh;
+
+    tFrameInfo.nAwbSrcSel = pChData->eAwbSrcSel;
+    tFrameInfo.nHistoSrcSel = pChData->eHistoSrcSel;
 
     if (IspFrameCtxtRingBufPush(g_tIspMidHandler.hProcFrameQueue, &tFrameInfo) < 0)
     {

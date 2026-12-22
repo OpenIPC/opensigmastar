@@ -200,6 +200,10 @@ typedef struct
     u32 nSync3AType;
     u32 nAeStatsPostProc;
     u32 nAwbStatsPostProc;
+    u8 nHdrAwbSrcSel;
+    u8 nHdrHistoSrcSel;
+    void *pHdrAwbStats[2];
+    void *pHdrHistoStats[2];
     u32 nOpenSeq;
 } IspMidChData_t;
 
@@ -247,6 +251,8 @@ typedef struct
     int nMloadBufID;
     int bUpdateIQ;
     u32 nOpenSeq;
+    u8 nAwbSrcSel;
+    u8 nHistoSrcSel;
 } ProcFrameInfo_t;
 
 typedef struct
