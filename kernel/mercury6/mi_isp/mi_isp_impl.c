@@ -5644,3 +5644,107 @@ MI_S32 MI_ISP_IMPL_GetPortCurZoomAttr(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI
                 pstZoomAttr->u32ToEntryIndex);
     return s32Ret;
 }
+
+static MI_ISP_IMPL_ChnRes_t *_MI_ISP_IMPL_GetCreatedChnRes(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId)
+{
+    MI_ISP_IMPL_ChnRes_t *pstChnRes = NULL;
+
+    if (DevId != 0 || g_stIspModRes.stDevRes[DevId].bCreate != TRUE)
+        return NULL;
+
+    if (ChnId < 32)
+        pstChnRes = g_stIspModRes.stDevRes[DevId].pstChnRes[ChnId];
+
+    return (pstChnRes && pstChnRes->bCreate == TRUE) ? pstChnRes : NULL;
+}
+
+MI_S32 MI_ISP_IMPL_SetOverlapAttr(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_U32 u32Overlap)
+{
+    if (!_MI_ISP_IMPL_GetCreatedChnRes(DevId, ChnId))
+    {
+        DBG_ERR(5820, "dev %d chnid %d, no create \n", DevId, ChnId);
+        return MI_ERR_ISP_NOT_SUPPORT;
+    }
+
+    if (u32Overlap != E_MI_ISP_OVERLAP_NONE)
+    {
+        DBG_ERR(5826, "dev %d chnid %d, overlap %d needs a channel that splits one sensor \n", DevId, ChnId, u32Overlap);
+        return MI_ERR_ISP_NOT_SUPPORT;
+    }
+
+    return MI_SUCCESS;
+}
+
+MI_S32 MI_ISP_IMPL_GetOverlapAttr(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_U32 *pu32Overlap)
+{
+    if (!_MI_ISP_IMPL_GetCreatedChnRes(DevId, ChnId))
+    {
+        DBG_ERR(5838, "dev %d chnid %d, no create \n", DevId, ChnId);
+        return MI_ERR_ISP_NOT_SUPPORT;
+    }
+
+    *pu32Overlap = E_MI_ISP_OVERLAP_NONE;
+
+    return MI_SUCCESS;
+}
+
+MI_S32 MI_ISP_IMPL_GetAllSubChnId(MI_ISP_DEV DevId, MI_ISP_CHANNEL MainChnId, MI_U32 *pu32SubChnNum, MI_U32 *pau32SubChnId)
+{
+    MI_ISP_IMPL_ChnRes_t *pstChnRes = _MI_ISP_IMPL_GetCreatedChnRes(DevId, MainChnId);
+    MI_U32 i;
+
+    if (!pstChnRes)
+    {
+        DBG_ERR(5852, "dev %d chnid %d, no create \n", DevId, MainChnId);
+        return MI_ERR_ISP_NOT_SUPPORT;
+    }
+
+    if (*pu32SubChnNum < pstChnRes->u32TotalMultiChnNum)
+    {
+        DBG_ERR(5858, "dev %d chnid %d, room for %d of %d sub channels \n", DevId, MainChnId, *pu32SubChnNum,
+                pstChnRes->u32TotalMultiChnNum);
+        return MI_ERR_ISP_ILLEGAL_PARAM;
+    }
+
+    for (i = 0; i < pstChnRes->u32TotalMultiChnNum; i++)
+        pau32SubChnId[i] = MainChnId + i;
+    *pu32SubChnNum = pstChnRes->u32TotalMultiChnNum;
+
+    return MI_SUCCESS;
+}
+
+MI_S32 MI_ISP_IMPL_GetSubChnId(MI_ISP_DEV DevId, MI_ISP_CHANNEL MainChnId, MI_U32 u32SensorBindId, MI_U32 *pu32SubChnId)
+{
+    MI_ISP_IMPL_ChnRes_t *pstChnRes = _MI_ISP_IMPL_GetCreatedChnRes(DevId, MainChnId);
+    MI_U32 u32BindMask, u32SubChn = 0, i;
+
+    if (!pstChnRes)
+    {
+        DBG_ERR(5878, "dev %d chnid %d, no create \n", DevId, MainChnId);
+        return MI_ERR_ISP_NOT_SUPPORT;
+    }
+
+    u32BindMask = pstChnRes->stIspChnAttr.u32SensorBindId;
+    if (!u32SensorBindId && !u32BindMask)
+    {
+        *pu32SubChnId = MainChnId;
+        return MI_SUCCESS;
+    }
+
+    for (i = 0; i < 8; i++)
+    {
+        if (!(u32BindMask & (1 << i)))
+            continue;
+
+        if (u32SensorBindId == (1 << i))
+        {
+            *pu32SubChnId = MainChnId + u32SubChn;
+            return MI_SUCCESS;
+        }
+        u32SubChn++;
+    }
+
+    DBG_ERR(5902, "dev %d chnid %d, sensor bind id %d is not one of %d \n", DevId, MainChnId, u32SensorBindId, u32BindMask);
+
+    return MI_ERR_ISP_ILLEGAL_PARAM;
+}

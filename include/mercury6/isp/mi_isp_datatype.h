@@ -99,6 +99,14 @@ typedef enum
    E_MI_ISP_SYNC3A_1ST_SNR_ONLY = 0x10
 }MI_ISP_SYNC3A_e;
 
+typedef enum
+{
+    E_MI_ISP_OVERLAP_NONE,
+    E_MI_ISP_OVERLAP_128,
+    E_MI_ISP_OVERLAP_256,
+    E_MI_ISP_OVERLAP_MAX
+} MI_ISP_Overlap_e;
+
 typedef struct MI_ISP_IQApiHeader_s
 {
     MI_U32 u32HeadSize;    //Size of MIIspApiHeader_t

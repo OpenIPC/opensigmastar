@@ -345,3 +345,63 @@ MI_S32 MI_ISP_GetPortCurZoomAttr(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_
 
     return s32Ret;
 }
+
+MI_S32 MI_ISP_GetSubChnId(MI_ISP_DEV DevId, MI_ISP_CHANNEL MainChnId, MI_ISP_BindSnrId_e eSensorBindId, MI_U32 *pu32SubChnId)
+{
+    MI_S32 s32Ret;
+    MI_ISP_IoctlSubChnId_t stSubChnId;
+
+    stSubChnId.DevId = DevId;
+    stSubChnId.ChnId = MainChnId;
+    stSubChnId.u32SensorBindId = eSensorBindId;
+    stSubChnId.u32SubChnId = 0;
+    s32Ret = MI_SYSCALL(MI_ISP_GET_SUBCHNID, &stSubChnId);
+    if (s32Ret == MI_SUCCESS)
+        *pu32SubChnId = stSubChnId.u32SubChnId;
+
+    return s32Ret;
+}
+
+MI_S32 MI_ISP_GetAllSubChnId(MI_ISP_DEV DevId, MI_ISP_CHANNEL MainChnId, MI_U32 *pu32SubChnNum, MI_U32 *pau32SubChnId)
+{
+    MI_S32 s32Ret;
+    MI_ISP_IoctlAllSubChnId_t stAllSubChnId;
+
+    memset(&stAllSubChnId, 0, sizeof(stAllSubChnId));
+    stAllSubChnId.DevId = DevId;
+    stAllSubChnId.ChnId = MainChnId;
+    stAllSubChnId.u32SubChnNum = (*pu32SubChnNum > 32) ? 32 : *pu32SubChnNum;
+    s32Ret = MI_SYSCALL(MI_ISP_GET_ALL_SUBCHNID, &stAllSubChnId);
+    if (s32Ret == MI_SUCCESS)
+    {
+        *pu32SubChnNum = stAllSubChnId.u32SubChnNum;
+        memcpy(pau32SubChnId, stAllSubChnId.au32SubChnId, stAllSubChnId.u32SubChnNum * sizeof(MI_U32));
+    }
+
+    return s32Ret;
+}
+
+MI_S32 MI_ISP_SetChnOverlapAttr(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_Overlap_e eOverlap)
+{
+    MI_ISP_IoctlOverlapAttr_t stOverlapAttr;
+
+    stOverlapAttr.DevId = DevId;
+    stOverlapAttr.ChnId = ChnId;
+    stOverlapAttr.eOverlap = eOverlap;
+
+    return MI_SYSCALL(MI_ISP_SET_OVERLAP_ATTR, &stOverlapAttr);
+}
+
+MI_S32 MI_ISP_GetChnOverlapAttr(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_Overlap_e *peOverlap)
+{
+    MI_S32 s32Ret;
+    MI_ISP_IoctlOverlapAttr_t stOverlapAttr;
+
+    stOverlapAttr.DevId = DevId;
+    stOverlapAttr.ChnId = ChnId;
+    stOverlapAttr.eOverlap = E_MI_ISP_OVERLAP_NONE;
+    s32Ret = MI_SYSCALL(MI_ISP_GET_OVERLAP_ATTR, &stOverlapAttr);
+    *peOverlap = (MI_ISP_Overlap_e)stOverlapAttr.eOverlap;
+
+    return s32Ret;
+}
