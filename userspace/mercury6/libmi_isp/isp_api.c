@@ -50,11 +50,15 @@ MI_S32 MI_ISP_DestoryDevice(MI_ISP_DEV DevId)
 
 MI_S32 MI_ISP_EnableUserspace3A(MI_U32 DevId, MI_U32 Channel);
 MI_S32 MI_ISP_DisableUserspace3A(MI_U32 DevId, MI_U32 Channel);
+void _MI_ISP_SetSync3AGroup(MI_U32 Dev, MI_U32 u32FirstChn, MI_U32 u32ChnNum, MI_U32 u32Sync3AType);
+MI_S32 MI_ISP_GetAllSubChnId(MI_ISP_DEV DevId, MI_ISP_CHANNEL MainChnId, MI_U32 *pu32SubChnNum, MI_U32 *pau32SubChnId);
 
 MI_S32 MI_ISP_CreateChannel(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_ChannelAttr_t *pstChAttr)
 {
     MI_S32 s32Ret;
     MI_ISP_IoctlChnAttr_t stIspCreateChn;
+    MI_U32 au32SubChnId[32];
+    MI_U32 u32SubChnNum = 32;
 
     stIspCreateChn.DevId = DevId;
     stIspCreateChn.ChnId = ChnId;
@@ -62,6 +66,9 @@ MI_S32 MI_ISP_CreateChannel(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_Chann
     s32Ret = MI_SYSCALL(MI_ISP_CREATE_CHANNEL, &stIspCreateChn);
 
     MI_ISP_EnableUserspace3A(DevId, ChnId & ~MI_ISP_SPLIT_CHN_MASK);
+
+    if (s32Ret == MI_SUCCESS && MI_ISP_GetAllSubChnId(DevId, ChnId & ~MI_ISP_SPLIT_CHN_MASK, &u32SubChnNum, au32SubChnId) == MI_SUCCESS)
+        _MI_ISP_SetSync3AGroup(DevId, au32SubChnId[0], u32SubChnNum, pstChAttr->u32Sync3AType);
 
     return s32Ret;
 }
@@ -74,6 +81,7 @@ MI_S32 MI_ISP_DestroyChannel(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId)
     stDevChnId.DevId = DevId;
     stDevChnId.ChnId = ChnId;
 
+    _MI_ISP_SetSync3AGroup(DevId, ChnId, 0, E_MI_ISP_SYNC3A_NONE);
     MI_ISP_DisableUserspace3A(DevId, ChnId);
 
     s32Ret = MI_SYSCALL(MI_ISP_DESTROY_CHANNEL, &stDevChnId);
