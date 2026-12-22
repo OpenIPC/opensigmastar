@@ -87,6 +87,9 @@
         }                                                                                                                \
     } while (0)
 
+#define MI_AO_START_RETRY_TIMES 3
+#define MI_AO_WRITE_RETRY_TIMES 10
+
 int DmaBufferSize = 0;
 module_param(DmaBufferSize, int, 0644);
 
@@ -2215,6 +2218,7 @@ MI_S32 MI_AO_IMPL_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Fram
     MI_U32 *pu32StartWriteSize   = &pstAoDevInfo->u32StartWriteSize;
     MI_U64 *pu64GetTotalSize     = &pstAoDevInfo->u64GetTotalSize;
     MI_BOOL bXrun;
+    MI_U32 u32StartTimes = 0, u32WriteTimes = 0;
     MI_U32 u32ChnIdx, u32ChnCnt;
     MI_U32 u32SampleIndex, u32SampleCount;
 
@@ -2329,6 +2333,11 @@ MI_S32 MI_AO_IMPL_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Fram
                     {
                         DBG_ERR(3660, "Dev %d Try to start pcm out again!!!\n", AoDevId);
                         pstAoDevInfo->bStartPcmOut = FALSE;
+                        if (++u32StartTimes >= MI_AO_START_RETRY_TIMES)
+                        {
+                            *pu32StartWriteSize = 0;
+                            return MI_AO_ERR_BUSY;
+                        }
                     }
                     pstAoDevInfo->bStartPcmOut = TRUE;
                     DBG_INFO(3655, "Dev%d Strat pcm out success!!!\n", AoDevId);
@@ -2350,6 +2359,15 @@ MI_S32 MI_AO_IMPL_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Fram
         else
         {
             MI_AO_CHECK_XRUN(3700, AoutDevId);
+            if (TRUE != bXrun)
+            {
+                DBG_ERR(3700, "Dev%d Chn%d failed to write the DMA buffer.\n", AoDevId, AoChn);
+                return MI_AO_ERR_BUSY;
+            }
+            if (++u32WriteTimes >= MI_AO_WRITE_RETRY_TIMES)
+            {
+                return MI_AO_ERR_BUSY;
+            }
         }
     }
 
