@@ -699,11 +699,13 @@ int max_width = 4096;
 int max_height = 2176;
 int max_h26x_task = 2;
 int max_jpe_task = 2;
+bool jpe_frame_cmdq = 1;
 module_param(use_ring_ref, int, 0644);
 module_param(max_width, int, 0644);
 module_param(max_height, int, 0644);
 module_param(max_h26x_task, int, 0644);
 module_param(max_jpe_task, int, 0644);
+module_param(jpe_frame_cmdq, bool, 0644);
 
 char fw_path[128];
 module_param_string(fw_path, fw_path, sizeof(fw_path), 0644);
@@ -5362,7 +5364,6 @@ static mi_sys_TaskPrepareRes_e _MI_VENC_OnPreProcessInputTask(MHAL_CMDQ_CmdqInte
         goto drop;
     }
 
-    MI_VENC_BUG_ON(5755, !((!pstDevRes->stDevPassRes.bRejectCmdq) ^ (NULL == pstMHALCMDQ)));
     pstDevRes->pstCmdq = pstMHALCMDQ;
 
     pstInputPortBufInfo = pstInputTask->pastInputPortBufInfo[0];
@@ -6094,7 +6095,6 @@ static MI_S32 _MI_VENC_BarrierInputTask(MHAL_CMDQ_CmdqInterface_t *pstMHALCMDQ, 
         goto exit;
     }
 
-    MI_VENC_BUG_ON(6587, !((!pstDevRes->stDevPassRes.bRejectCmdq) ^ (NULL == pstMHALCMDQ)));
 
     s32ChnTaskCnt = CamOsAtomicRead(&pstChnRes->stAtomTaskCnt);
     if (0 == s32ChnTaskCnt
@@ -7116,7 +7116,9 @@ MI_BOOL _MI_VENC_RejectCmdq(MI_SYS_DRV_HANDLE hDrvHandle, MI_U32 u32PassId, MI_U
     MI_BOOL bRejectCmdq;
     MI_VENC_DevRes_t *pstDevRes = (MI_VENC_DevRes_t *)pUsrData;
 
-    if (pstDevRes->u32DevId == E_MI_VENC_DEV_ID_H26x && _eCurrChipIdx > E_MI_SYS_CHIP_IDX_I2M)
+    if ((pstDevRes->u32DevId == E_MI_VENC_DEV_ID_H26x && _eCurrChipIdx > E_MI_SYS_CHIP_IDX_I2M)
+        || (pstDevRes->u32DevId == E_MI_VENC_DEV_ID_JPEG && !pstDevRes->apstDrv[E_MI_VENC_DEV_JPEG])
+        || (!jpe_frame_cmdq && _eCurrChipIdx >= E_MI_SYS_CHIP_IDX_M6 && !CamOsAtomicRead(&pstDevRes->stAtomImiEnable)))
     {
         bRejectCmdq = TRUE;
     }
@@ -7128,7 +7130,7 @@ MI_BOOL _MI_VENC_RejectCmdq(MI_SYS_DRV_HANDLE hDrvHandle, MI_U32 u32PassId, MI_U
         if (s32Ret != MI_SUCCESS)
         {
             DBG_ERR(7832, "Unable to get cmdq buffer size err:0x%x\n", s32Ret);
-            return FALSE;
+            return TRUE;
         }
         pstDevRes->stParamIntCmdqBufSize.u32Val *= pstDevRes->u8MaxTaskCnt;
         *pu32CmdqSize = pstDevRes->stParamIntCmdqBufSize.u32Val;
