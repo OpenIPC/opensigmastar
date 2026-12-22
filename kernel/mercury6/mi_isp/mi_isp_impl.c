@@ -4541,6 +4541,14 @@ MI_S32 MI_ISP_IMPL_SetChnParam(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_Ch
 
     pstMainChnRes = pstDevRes->pstChnRes[ChnId];
 
+    if (pstChnParam->eRot > E_MI_SYS_ROTATE_270 || pstChnParam->eHDRType > E_MI_ISP_HDR_TYPE_LI
+        || pstChnParam->e3DNRLevel >= E_MI_ISP_3DNR_LEVEL_NUM || pstChnParam->bMirror > TRUE || pstChnParam->bFlip > TRUE)
+    {
+        DBG_ERR(4700, "Dev%d chn %d rot %d, hdr %d, 3dnr %d, mirror %d, flip %d not valid \n", DevId, ChnId, pstChnParam->eRot,
+                pstChnParam->eHDRType, pstChnParam->e3DNRLevel, pstChnParam->bMirror, pstChnParam->bFlip);
+        return MI_ERR_ISP_ILLEGAL_PARAM;
+    }
+
     if ((pstChnParam->eRot != E_MI_SYS_ROTATE_NONE || pstChnParam->bFlip == TRUE) && pstChnParam->e3DNRLevel == E_MI_ISP_3DNR_LEVEL_OFF)
     {
         DBG_ERR(4703, "Dev%d chn %d rot %d,flip %d need 3dnr level %d > 0 \n", DevId, ChnId, pstChnParam->eRot, pstChnParam->bFlip,

@@ -1269,6 +1269,8 @@ void ISP_HAL_Dump_Reg(u16 BankNo);
 #define ISP0_REG_ISP_LSC_CLK_EN_OFFSET           0x08
 #define ISP0_REG_ISP_MIRROR_EN_MASK              0x0001
 #define ISP0_REG_ISP_MIRROR_EN_OFFSET            0x04
+#define ISP0_REG_LOAD_REG_MASK                   0x8000
+#define ISP0_REG_LOAD_REG_OFFSET                 0x18
 #define ISP0_REG_LOAD_REG_FOR_P0_MASK_MASK       0x2000
 #define ISP0_REG_LOAD_REG_FOR_P0_MASK_OFFSET     0x18
 #define ISP0_REG_LOAD_REG_FOR_P1_MASK_MASK       0x4000
@@ -4152,7 +4154,7 @@ int ISP_AF_SetROIMode(ISP_HAL_HANDLE hnd, ISP_AF_ROI_MODE mode, u32 vertical_blo
 {
     isp_hal_handle *handle = (isp_hal_handle *)hnd;
 
-    if (vertical_block_number == 0)
+    if ((mode == AF_ROI_MODE_MATRIX) && (vertical_block_number == 0))
     {
         ISP_HAL_LINE_ERR(2901);
     }
@@ -5577,9 +5579,9 @@ int ISP_EnableISP_HDR(ISP_HAL_HANDLE hnd, MS_BOOL enable)
     else
     {
         bDblBufBackup = handle->isp0_cfg->reg_load_reg;
-        handle->isp0_cfg->reg_load_reg = 1;
+        ISP_REG_WM(handle->isp0_cfg, ISP0_REG_LOAD_REG, 1);
         ISP_REG_WM(handle->isp_hdr_cfg, HDR_REG_HDR_EN, 0);
-        handle->isp0_cfg->reg_load_reg = bDblBufBackup;
+        ISP_REG_WM(handle->isp0_cfg, ISP0_REG_LOAD_REG, bDblBufBackup);
 
         ISP_REG_WM(handle->isp0_cfg, ISP0_REG_ISP_HDR_CLK_EN, 0);
         ISP_REG_WM(handle->isp0_cfg, ISP0_REG_ISP_HDR_GATED_CLK_EN, 1);

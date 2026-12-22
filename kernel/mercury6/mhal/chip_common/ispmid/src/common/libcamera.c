@@ -6118,6 +6118,12 @@ int CameraIspAlgo_LoadIQFile(u32 nCh, void **hnd)
         }
 
         nChecksum = cfg_InitBinInfo(*hnd, pIqBuf);
+        if (*(int *)pIqBuf != nChecksum)
+        {
+            ISPMID_ERR("%s, bad checksum 0x%x (0x%x), use the default iq\n", __FUNCTION__, *(int *)pIqBuf, nChecksum);
+            nRetFileSize = IspAlgoReadIqBinH(pIqBuf, nIqSize);
+            nChecksum = cfg_InitBinInfo(*hnd, pIqBuf);
+        }
 
         if ((nRetFileSize > 0) && (*(int *)pIqBuf == nChecksum))
         {
