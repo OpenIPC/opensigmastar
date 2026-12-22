@@ -489,7 +489,7 @@ int HalIspCheckIrqMapTable(ISP_HAL_HANDLE hnd, IspIrqMode_e eMode, IspIrqStatus_
 
                 if (ISP_GetDebugFenceID(hnd, 11) == 0x5A5A)
                 {
-                    ISP_SetDebugFenceID(hnd, 11, 0);
+                    ((isp_hal_handle *)hnd)->isp0_cfg->reg_isp_sw_used11 = 0;
                     *eStatus = E_ISP_IRQ_FRAMEDROP;
                 }
             }
