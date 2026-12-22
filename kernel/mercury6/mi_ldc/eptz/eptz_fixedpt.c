@@ -363,7 +363,9 @@ int eptz_lib_map_gen(eptz_data *apteptzData, ldc_bin_mi_cfg *aptldc_bin_cfg, LDC
 
         if (apteptzData->para.tconfig_para.crop_en)
         {
+            kernel_neon_begin();
             err_state = map_crop_process(apteptzData);
+            kernel_neon_end();
             if (err_state != MI_EPTZ_ERR_NONE)
                 return err_state;
         }
@@ -400,6 +402,15 @@ int eptz_lib_bin_size(eptz_data *apteptzData, int *aplbin_size)
         err_state = eptz_lib_mode_map_gen(apteptzData);
         if (err_state != MI_EPTZ_ERR_NONE)
             return err_state;
+
+        if (apteptzData->para.tconfig_para.crop_en)
+        {
+            kernel_neon_begin();
+            err_state = map_crop_process(apteptzData);
+            kernel_neon_end();
+            if (err_state != MI_EPTZ_ERR_NONE)
+                return err_state;
+        }
 
         EPTZ_DBG("[DEBUG] deb_state: %d\n", 0x410);
         err_state = ldc_split_process(&apteptzData->ldc_splitData, apteptzData->mapx_Q15, apteptzData->mapy_Q15);
