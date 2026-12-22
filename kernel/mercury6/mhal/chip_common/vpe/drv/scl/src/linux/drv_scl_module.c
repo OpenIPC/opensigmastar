@@ -18,6 +18,8 @@
 
 u16 gbHistints = 1;
 module_param(gbHistints, ushort, S_IRUGO | S_IWUSR);
+u16 gbHvspLpfSetting = 0;
+module_param(gbHvspLpfSetting, ushort, S_IRUGO);
 
 #define DRV_SCL_DEVICE_COUNT 1
 #define DRV_SCL_DEVICE_NAME  "mscl"

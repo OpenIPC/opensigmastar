@@ -377,6 +377,8 @@ typedef struct
     unsigned int u32DdaVspRatio;
     unsigned char bBind;
     unsigned char bCheckSizeRation;
+    unsigned char bUseHLpf;
+    unsigned char bUseVLpf;
 } HalSetSizeConfig_t;
 
 typedef struct
