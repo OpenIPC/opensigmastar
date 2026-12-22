@@ -8430,7 +8430,7 @@ inline void CameraCmdqReleaseCmdqService(void)
 
 inline int CameraIspCmdqBuffer_IndexMode_Init(void *ptMemAlloc, IspMidChData_t *pChData)
 {
-    if (!pChData)
+    if (!pChData || !IspMid_IsFrameMode(pChData->eRunningMode))
         return -1;
 
     pChData->uIspCmdqIdxDirectFrameCounter = 0;
@@ -8484,6 +8484,7 @@ inline int CameraIspCmdqBuffer_IndexMode_Init(void *ptMemAlloc, IspMidChData_t *
         }
         else
         {
+            CameraIspCmdqBuffer_IndexMode_DeInit(pChData);
             CamOsPrintf("\n[%s] Fail = %d, 0x%x, 0x%x, 0x%x, %s-xxx", __FUNCTION__, eRet, (u32)_pVirtPtr, (u32)_pPhysPtr, (u32)_pMiuPtr, szMemName);
         }
     }
