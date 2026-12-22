@@ -10,8 +10,8 @@
 #define __CONCAT(a, b) __CONCAT2(a, b)
 #define __CONCAT2(a, b) a##b
 static inline void __layoutcheck(void) {
-CHECK_SIZE(mi_eptz_para, 0x16f0);
-CHECK_SIZE(world2cam, 0x138);
+CHECK_SIZE(mi_eptz_para, 0x16f8);
+CHECK_SIZE(LDCpoly, 0x108);
 CHECK_OFF(world2cam, ldc_poly, 0x24);
 CHECK_OFF(world2cam, ldc_poly.trdu0.ptmap, 0x98);
 CHECK_OFF(world2cam, ldc_poly.trdu1.ptmap, 0xf4);

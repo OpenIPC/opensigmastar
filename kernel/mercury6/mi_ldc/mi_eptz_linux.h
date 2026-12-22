@@ -76,6 +76,8 @@ enum _mi_eptz_err
     MI_EPTZ_ERR_MULTIVIEW_CHECK_SCREEN_SCOPE = 577,
     MI_EPTZ_ERR_MULTIVIEW_CHECK_VIEW_SCOPE = 578,
     MI_EPTZ_ERR_MULTIVIEW_CHECK_LDC_MODE = 579,
+    MI_EPTZ_ERR_ZOOM_LENS_INIT = 580,
+    MI_EPTZ_ERR_PIXEL_SIZE = 581,
 };
 
 typedef enum _mi_eptz_err mi_eptz_err;
@@ -112,6 +114,7 @@ enum _mi_LDC_MODE
     LDC_MODE_STITCH = 12,
     LDC_MODE_MAP2BIN = 13,
     LDC_MODE_ST_STITCH = 14,
+    LDC_MODE_PERSPECTIVE = 15,
 };
 
 typedef enum _mi_LDC_MODE mi_LDC_MODE;
@@ -251,9 +254,18 @@ struct _mi_eptz_config_param
     int screen_height;
     int out_x;
     int out_y;
+    int pixel_size;
 };
 
 typedef struct _mi_eptz_config_param mi_eptz_config_param;
+
+struct _zoom_lens_param
+{
+    float fov_h;
+    float fov_v;
+};
+
+typedef struct _zoom_lens_param zoom_lens_param;
 
 struct _mi_eptz_para
 {
@@ -278,6 +290,7 @@ struct _mi_eptz_para
     int distort_intensity;
     mi_eptz_blk rsc_region;
     float m33[9];
+    zoom_lens_param zl_param;
 };
 
 typedef struct _mi_eptz_para mi_eptz_para;

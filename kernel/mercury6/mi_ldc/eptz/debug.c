@@ -59,6 +59,7 @@ void debug_mi_eptz_config_param(mi_eptz_config_param *config)
     EPTZ_DBG("[mi_eptz_config_param] calib_type: %d\n", config->calib_type);
     EPTZ_DBG("[mi_eptz_config_param] crop_en: %d\n", config->crop_en);
     EPTZ_DBG("[mi_eptz_config_param] table_mode: %d\n", config->table_mode);
+    EPTZ_DBG("[mi_eptz_config_param] pixel_size: %d\n", config->pixel_size);
 }
 
 void debug_mi_eptz_para(mi_eptz_para *para)
@@ -86,4 +87,6 @@ void debug_mi_eptz_para(mi_eptz_para *para)
     EPTZ_DBG("[mi_eptz_para] distort_intensity: %d\n", para->distort_intensity);
     for (i = 0; i < 9; i++)
         EPTZ_DBG("[mi_eptz_para] m33[%d]: %f\n", i, para->m33[i]);
+    EPTZ_DBG("[mi_eptz_para] fov_h: %f\n", para->zl_param.fov_h);
+    EPTZ_DBG("[mi_eptz_para] fov_v: %f\n", para->zl_param.fov_v);
 }

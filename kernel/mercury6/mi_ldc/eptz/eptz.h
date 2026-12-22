@@ -10,12 +10,12 @@
 #include "world2cam.h"
 
 #define EPTZ_STITCH_MAP_NUM 23
-#define LDC_MODE_PERSPECTIVE 15
 #define DEG2RAD_HALF 0.0055555557f
+#define EPTZ_CALIB_ZOOM_LENS 3
+#define EPTZ_PIXEL_SIZE_NONE -1
 #define ALIGN_UP(x, a) (((x) + (a) - 1) & -(a))
-#define W2C_PTMAP_SIZE 0x5002
 #define BUF_ALIGN(x) (((x) + 3) & ~3)
-#define EPTZ_FIX_BUF_SIZE (2 * BUF_ALIGN(W2C_PTMAP_SIZE) + LDC_SPLIT_MAX_TILE * sizeof(ldc_split_tile) + sizeof(file_path_data))
+#define EPTZ_FIX_BUF_SIZE (LDC_SPLIT_MAX_TILE * sizeof(ldc_split_tile) + sizeof(file_path_data))
 #define EPTZ_TILE_NUM(len, size) (((((len) + (size) - 1) & -(size)) + (size)) / (size))
 
 enum _eptz_bin_state
@@ -116,6 +116,8 @@ struct _eptz_data
     Q15 *crop_mapx_Q15;
     Q15 *crop_mapy_Q15;
     time_log_handle_t *ptime_log;
+    float *zl_tmp_map_r;
+    Q15 *zl_tmp_map_phi_Q15;
 };
 
 typedef struct _eptz_data eptz_data;
@@ -164,7 +166,9 @@ int eptz_calculate(int pan, int tilt, int rotate, float zoom, eptz_data *apteptz
 
 int eptz_process(int pan, int tilt, int rotate, float zoom, eptz_data *apteptzData);
 
-int eptz_parameter_set(int view_index, int pan, int tilt, int rotate, float zoom, int out_rot, int distort_intensity, eptz_data *apteptzData);
+int eptz_zoom_lens_calculate(int pan, int tilt, int rotate, float zoom, eptz_data *apteptzData);
+
+int eptz_parameter_set(int view_index, int pan, int tilt, int rotate, float zoom, int out_rot, int distort_intensity, float fov_h, float fov_v, eptz_data *apteptzData);
 
 int eptz_map_gen(eptz_data *apteptzData);
 

@@ -3,6 +3,86 @@
 #include "math-sll.h"
 
 
+static int eptz_pixel_size_set(eptz_data *apteptzData, mi_eptz_config_param *ptconfig)
+{
+    world2cam *ptw2c = &apteptzData->world2cam_data;
+    int zoom_lens = ptconfig->calib_type == EPTZ_CALIB_ZOOM_LENS;
+    LDCpoly *ptpoly = zoom_lens ? ptw2c->ppoly[0] : &ptw2c->ldc_poly;
+    int poly_num = zoom_lens ? ptw2c->poly_num : 1;
+    int i;
+
+    if (ptconfig->pixel_size > 0)
+    {
+        ptw2c->pixel_size = (float)ptconfig->pixel_size * 0.01f;
+        if (!world2cam_pixel_size_is_valid(ptw2c))
+            return MI_EPTZ_ERR_PIXEL_SIZE;
+    }
+    else if (ptconfig->pixel_size == 0 || zoom_lens)
+    {
+        ptw2c->pixel_size = ptpoly->rd180 * 1000.0f / ptpoly->radius;
+    }
+    else
+    {
+        ptw2c->pixel_size = 0;
+    }
+
+    for (i = 0; i < poly_num; i++)
+    {
+        if (zoom_lens)
+            ptpoly = ptw2c->ppoly[i];
+        if (world2cam_pixel_size_is_valid(ptw2c))
+            ptpoly->rd180_Q15 = FloatoQ15(ptpoly->rd180 * 1000.0f / ptw2c->pixel_size);
+        else
+            ptpoly->rd180_Q15 = ptpoly->radius_Q15;
+    }
+    if (zoom_lens)
+        ptw2c->ldc_poly = *ptw2c->ppoly[0];
+
+    return MI_EPTZ_ERR_NONE;
+}
+
+static void zl_tmp_map_generation(eptz_data *apteptzData)
+{
+    float pi = apteptzData->para.pi;
+    int table_width = apteptzData->out_table.ulwidth;
+    int table_height = apteptzData->out_table.ulheight;
+    int table_xc = apteptzData->out_table.ulxc;
+    int table_yc = apteptzData->out_table.ulyc;
+    int tile_size = apteptzData->out_tile.tile_size;
+    int tile_size_h = apteptzData->out_tile.tile_size_h;
+    int out_width_tile = apteptzData->out_tile.out_width_tile;
+    int out_height_tile = apteptzData->out_tile.out_height_tile;
+    float rot = (float)apteptzData->out_tile.out_rot * pi * DEG2RAD_HALF;
+    Q15 cos_rot_Q15 = FloatoQ15(cosine_sll(rot));
+    Q15 sin_rot_Q15 = FloatoQ15(sine_sll(rot));
+    int i, j, x, y, dx, dy;
+    int index = 0;
+
+    y = 0;
+    for (j = 0; j < out_height_tile; j++)
+    {
+        if (y >= table_height)
+            y = table_height;
+        dy = y - table_yc;
+        x = 0;
+        for (i = 0; i < out_width_tile; i++)
+        {
+            float rx, ry;
+
+            if (x >= table_width)
+                x = table_width;
+            dx = x - table_xc;
+            rx = Q15toFloat(Q15_sub(dx * cos_rot_Q15, dy * sin_rot_Q15));
+            ry = Q15toFloat(Q15_add(dx * sin_rot_Q15, dy * cos_rot_Q15));
+            apteptzData->zl_tmp_map_r[index + i] = sqrt_sll(ry * ry + rx * rx);
+            apteptzData->zl_tmp_map_phi_Q15[index + i] = FloatoQ15(atan2_sll(ry, rx));
+            x += tile_size;
+        }
+        index += out_width_tile;
+        y += tile_size_h;
+    }
+}
+
 int eptz_init(eptz_data *apteptzData, mi_eptz_para *apteptz_para)
 {
     mi_eptz_config_param *ptconfig = &apteptz_para->tconfig_para;
@@ -93,10 +173,15 @@ int eptz_init(eptz_data *apteptzData, mi_eptz_para *apteptz_para)
     {
         EPTZ_DBG("[DEBUG] deb_state: %d\n", 0x402);
         EPTZ_DBG("[DEBUG] deb_state: %d\n", 0x403);
+        if (ptconfig->calib_type == EPTZ_CALIB_ZOOM_LENS && ptconfig->ldc_mode != LDC_MODE_1R)
+            return MI_EPTZ_ERR_ZOOM_LENS_INIT;
         apteptzData->world2cam_data.fc = apteptzData->para.fc;
         apteptzData->world2cam_data.ldc_poly.ptchnattr = ptconfig->ptchnattr;
         err_state = world2cam_init(&apteptzData->world2cam_data, apteptzData->pfile_path, in_xc, in_yc, in_fisheye_radius,
                                    in_xc_offset, in_yc_offset, apteptzData->para.tconfig_para.calib_type);
+        if (err_state != MI_EPTZ_ERR_NONE)
+            return err_state;
+        err_state = eptz_pixel_size_set(apteptzData, ptconfig);
         if (err_state != MI_EPTZ_ERR_NONE)
             return err_state;
     }
@@ -227,6 +312,7 @@ int eptz_calculate(int pan, int tilt, int rotate, float zoom, eptz_data *apteptz
     Q15 *mapx_Q15 = apteptzData->mapx_Q15;
     Q15 *mapy_Q15 = apteptzData->mapy_Q15;
     int out_height_tile = apteptzData->out_tile.out_height_tile;
+    int pixel_size_en = world2cam_pixel_size_is_valid(&apteptzData->world2cam_data);
     float tan_half_fov = tan_sll(fov * 0.5f);
     float apha, beta, gama, rot;
     Q15 cos_apha_Q15, sin_apha_Q15, cos_beta_Q15, sin_beta_Q15;
@@ -255,7 +341,10 @@ int eptz_calculate(int pan, int tilt, int rotate, float zoom, eptz_data *apteptz
     sin_rot_Q15 = FloatoQ15(sine_sll(rot));
     nD1_Q15 = IntoQ15(1);
     rs_ratio_x_Q15 = apteptzData->calib_img.rs_ratio_x_Q15;
-    focal = (float)half_width;
+    if (pixel_size_en)
+        focal = apteptzData->world2cam_data.ldc_poly.focal * 1000.0f / apteptzData->world2cam_data.pixel_size;
+    else
+        focal = (float)half_width / tan_half_fov;
     rs_ratio_y_Q15 = apteptzData->calib_img.rs_ratio_y_Q15;
 
     index = 0;
@@ -280,7 +369,7 @@ int eptz_calculate(int pan, int tilt, int rotate, float zoom, eptz_data *apteptz
             ry = Q15toFloat(ry_Q15);
             r = sqrt_sll(ry * ry + rx * rx);
             eptz_geographic2spherical(FloatoQ15(atan2_sll(ry, rx)),
-                                      FloatoQ15(atan2_sll((1.0f / zoom) * r, focal / tan_half_fov)), &sc_Q15);
+                                      FloatoQ15(atan2_sll((1.0f / zoom) * r, focal)), &sc_Q15);
             eptz_matrix_Mx_apha(&sc_Q15, cos_apha_Q15, sin_apha_Q15, &rc1_Q15);
             eptz_matrix_My_beta(&rc1_Q15, cos_beta_Q15, sin_beta_Q15, &rc2_Q15);
             eptz_matrix_Mz_gama(&rc2_Q15, cos_gama_Q15, sin_gama_Q15, &rc3_Q15);
@@ -298,16 +387,96 @@ int eptz_calculate(int pan, int tilt, int rotate, float zoom, eptz_data *apteptz
     return MI_EPTZ_ERR_NONE;
 }
 
+int eptz_zoom_lens_calculate(int pan, int tilt, int rotate, float zoom, eptz_data *apteptzData)
+{
+    world2cam *ptw2c = &apteptzData->world2cam_data;
+    zoom_lens_param *ptzl_param = &apteptzData->para.zl_param;
+    float pi = apteptzData->para.pi;
+    Q15 xc_Q15 = IntoQ15(apteptzData->calib_img.ulxc);
+    Q15 yc_Q15 = IntoQ15(apteptzData->calib_img.ulyc);
+    Q15 rs_ratio_x_Q15 = apteptzData->calib_img.rs_ratio_x_Q15;
+    Q15 rs_ratio_y_Q15 = apteptzData->calib_img.rs_ratio_y_Q15;
+    int map_size = apteptzData->out_tile.out_width_tile * apteptzData->out_tile.out_height_tile;
+    float apha, beta, gama;
+    Q15 cos_apha_Q15, sin_apha_Q15, cos_beta_Q15, sin_beta_Q15, cos_gama_Q15, sin_gama_Q15;
+    float focal_h, focal_v, focal;
+    float ratio_l, ratio_h;
+    LDCpoly *ptpoly_l, *ptpoly_h;
+    zoom_lens_step tstep;
+    int i;
+    pointQ15 sc_Q15, rc1_Q15, rc2_Q15, rc3_Q15, mc_Q15, xy_Q15;
+
+    if (zoom == 0 || ptzl_param->fov_h <= 0 || ptzl_param->fov_h >= 180.0f || ptzl_param->fov_v <= 0 || ptzl_param->fov_v >= 180.0f)
+        return MI_EPTZ_ERR_INVALID_PARAMETER_EPTZ;
+
+    apha = (float)(-tilt) * DEG2RAD_HALF * pi;
+    beta = (float)(-pan) * DEG2RAD_HALF * pi;
+    gama = (float)rotate * DEG2RAD_HALF * pi;
+    cos_apha_Q15 = FloatoQ15(cosine_sll(apha));
+    sin_apha_Q15 = FloatoQ15(sine_sll(apha));
+    cos_beta_Q15 = FloatoQ15(cosine_sll(beta));
+    sin_beta_Q15 = FloatoQ15(sine_sll(beta));
+    cos_gama_Q15 = FloatoQ15(cosine_sll(gama));
+    sin_gama_Q15 = FloatoQ15(sine_sll(gama));
+
+    focal_h = (float)(ptw2c->ldc_poly.src_img_width >> 1) / tan_sll((float)((ptzl_param->fov_h * 0.5f) * (double)pi * (1.0 / 180.0)));
+    focal_v = (float)(ptw2c->ldc_poly.src_img_height >> 1) / tan_sll((float)((double)pi * (1.0 / 180.0) * (ptzl_param->fov_v * 0.5f)));
+    focal = focal_h < focal_v ? focal_h : focal_v;
+
+    tstep.focal = ptw2c->pixel_size * focal * 0.001f;
+    if (zoom_lens_step_calculation(tstep.focal, &tstep.step_l, &tstep.step_h, ptw2c->poly_num, ptw2c->ppoly))
+        return MI_EPTZ_ERR_INVALID_PARAMETER_EPTZ;
+    ptpoly_l = ptw2c->ppoly[tstep.step_l];
+    ptpoly_h = ptw2c->ppoly[tstep.step_h];
+    if (tstep.step_l == tstep.step_h)
+    {
+        ratio_l = 0.5f;
+        ratio_h = 0.5f;
+    }
+    else
+    {
+        float inv_focal = 1.0f / tstep.focal;
+        float inv_focal_l = 1.0f / ptpoly_l->focal;
+        float inv_focal_h = 1.0f / ptpoly_h->focal;
+
+        ratio_l = (inv_focal - inv_focal_h) / (inv_focal_l - inv_focal_h);
+        ratio_h = (inv_focal_l - inv_focal) / (inv_focal_l - inv_focal_h);
+    }
+    tstep.ratio_l_Q15 = FloatoQ15(ratio_l);
+    tstep.ratio_h_Q15 = FloatoQ15(ratio_h);
+    tstep.inv_ru180 = ratio_h * ptpoly_h->inv_ru180 + ratio_l * ptpoly_l->inv_ru180;
+    tstep.rd180_Q15 = FloatoQ15((ratio_h * ptpoly_h->rd180 + ratio_l * ptpoly_l->rd180) * 1000.0f / ptw2c->pixel_size);
+
+    for (i = 0; i < map_size; i++)
+    {
+        eptz_geographic2spherical(apteptzData->zl_tmp_map_phi_Q15[i],
+                                  FloatoQ15(atan2_sll((1.0f / zoom) * apteptzData->zl_tmp_map_r[i], focal)), &sc_Q15);
+        eptz_matrix_Mx_apha(&sc_Q15, cos_apha_Q15, sin_apha_Q15, &rc1_Q15);
+        eptz_matrix_My_beta(&rc1_Q15, cos_beta_Q15, sin_beta_Q15, &rc2_Q15);
+        eptz_matrix_Mz_gama(&rc2_Q15, cos_gama_Q15, sin_gama_Q15, &rc3_Q15);
+        eptz_spherical2plane(&rc3_Q15, IntoQ15(1), &mc_Q15, apteptzData->para.tconfig_para.calib_type);
+        zl_world2cam_table(ptw2c, xc_Q15, yc_Q15, &mc_Q15, &xy_Q15, &tstep);
+        apteptzData->mapx_Q15[i] = Q15_mul(xy_Q15.x, rs_ratio_x_Q15);
+        apteptzData->mapy_Q15[i] = Q15_mul(xy_Q15.y, rs_ratio_y_Q15);
+    }
+
+    return MI_EPTZ_ERR_NONE;
+}
+
 int eptz_process(int pan, int tilt, int rotate, float zoom, eptz_data *apteptzData)
 {
+    if (apteptzData->para.tconfig_para.calib_type == EPTZ_CALIB_ZOOM_LENS)
+        return eptz_zoom_lens_calculate(pan, tilt, rotate, zoom, apteptzData);
+
     return eptz_calculate(pan, tilt, rotate, zoom, apteptzData);
 }
 
-int eptz_parameter_set(int view_index, int pan, int tilt, int rotate, float zoom, int out_rot, int distort_intensity, eptz_data *apteptzData)
+int eptz_parameter_set(int view_index, int pan, int tilt, int rotate, float zoom, int out_rot, int distort_intensity, float fov_h, float fov_v, eptz_data *apteptzData)
 {
     mi_eptz_config_param *ptconfig = &apteptzData->para.tconfig_para;
     float zoom_max = ptconfig->zoom_max;
     float zoom_min;
+    int err_state;
 
     if (pan > ptconfig->pan_max)
         pan = ptconfig->pan_max;
@@ -335,12 +504,18 @@ int eptz_parameter_set(int view_index, int pan, int tilt, int rotate, float zoom
     apteptzData->para.zoom = zoom_min * 0.01f;
     apteptzData->para.out_rot = out_rot;
     apteptzData->para.distort_intensity = distort_intensity;
+    apteptzData->para.zl_param.fov_h = fov_h;
+    apteptzData->para.zl_param.fov_v = fov_v;
 
-    return eptz_out_init(apteptzData, &apteptzData->para);
+    err_state = eptz_out_init(apteptzData, &apteptzData->para);
+    if (err_state == MI_EPTZ_ERR_NONE && ptconfig->calib_type == EPTZ_CALIB_ZOOM_LENS)
+        zl_tmp_map_generation(apteptzData);
+
+    return err_state;
 }
 
 int eptz_map_gen(eptz_data *apteptzData)
 {
-    return eptz_calculate(apteptzData->para.pan, apteptzData->para.tilt, apteptzData->para.rotate, apteptzData->para.zoom,
-                          apteptzData);
+    return eptz_process(apteptzData->para.pan, apteptzData->para.tilt, apteptzData->para.rotate, apteptzData->para.zoom,
+                        apteptzData);
 }

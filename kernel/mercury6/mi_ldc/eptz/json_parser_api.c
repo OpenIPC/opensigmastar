@@ -1,5 +1,6 @@
 #include "cjson.h"
 #include "debug.h"
+#include "eptz.h"
 #include "json_parser_api.h"
 
 #define JSON_ERR(line, fmt, args...) CamOsPrintf("ERROR [%s:%d]: " fmt, __func__, line, ##args)
@@ -130,6 +131,7 @@ static int _MI_LDC_LoadPersMatrix(cJSON *pMatrix, float *m33)
 static int _MI_LDC_LoadEptzConfig(cJSON *pJsonRoot, mi_eptz_para *ptconfig_para)
 {
     cJSON *ptconfig_obj;
+    cJSON *pzl_param;
     cJSON *prsc_region;
     cJSON *pm33;
 
@@ -190,6 +192,10 @@ static int _MI_LDC_LoadEptzConfig(cJSON *pJsonRoot, mi_eptz_para *ptconfig_para)
     ptconfig_para->tconfig_para.table_mode = (mi_TABLE_MODE)getIntValue(ptconfig_obj, "table_mode");
     ptconfig_para->tconfig_para.out_x = getIntValue(ptconfig_obj, "out_x");
     ptconfig_para->tconfig_para.out_y = getIntValue(ptconfig_obj, "out_y");
+    if (cJSON_HasObjectItem(ptconfig_obj, "pixel_size"))
+        ptconfig_para->tconfig_para.pixel_size = getIntValue(ptconfig_obj, "pixel_size");
+    else
+        ptconfig_para->tconfig_para.pixel_size = EPTZ_PIXEL_SIZE_NONE;
     ptconfig_para->tconfig_para.ptchnattr = NULL;
 
     ptconfig_para->view_index = getIntValue(pJsonRoot, "view_index");
@@ -207,6 +213,18 @@ static int _MI_LDC_LoadEptzConfig(cJSON *pJsonRoot, mi_eptz_para *ptconfig_para)
     ptconfig_para->theta_end = getIntValue(pJsonRoot, "theta_end");
     ptconfig_para->deb_state = getIntValue(pJsonRoot, "deb_state");
     ptconfig_para->distort_intensity = getIntValue(pJsonRoot, "distort_intensity");
+
+    if (ptconfig_para->tconfig_para.calib_type == EPTZ_CALIB_ZOOM_LENS)
+    {
+        pzl_param = cJSON_GetObjectItem(pJsonRoot, "zoom_lens_param");
+        if (pzl_param == NULL)
+        {
+            JSON_ERR(418, "Get zoom_lens_param obj failed.\n");
+            return -1;
+        }
+        ptconfig_para->zl_param.fov_h = getDoubleVal(pzl_param, "fov_h");
+        ptconfig_para->zl_param.fov_v = getDoubleVal(pzl_param, "fov_v");
+    }
 
     prsc_region = cJSON_GetObjectItem(pJsonRoot, "rsc_region");
     if (prsc_region == NULL)
