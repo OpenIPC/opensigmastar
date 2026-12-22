@@ -517,7 +517,7 @@ MS_S32 MHAL_LDC_Trigger(MHAL_LDC_INST_HANDLE pInstHandle, MHAL_CMDQ_CmdqInterfac
             LDC_ERR(646, "CmdQ CurLen [%d] Overflow Max [%d]\r\n", pstInst->u32CurCmdLen, u32MaxCmdLen);
         }
 
-        while (0 == pstCmdQInf->MHAL_CMDQ_CheckBufAvailable(pstCmdQInf, pstInst->u32CurCmdLen + 10))
+        while (0 == pstCmdQInf->MHAL_CMDQ_CheckBufAvailable(pstCmdQInf, pstInst->u32CurCmdLen + 16))
         {
             pstCmdQInf->MHAL_CMDQ_ReadStatusCmdq(pstCmdQInf, &u32CmdQState);
 
@@ -547,6 +547,8 @@ MS_S32 MHAL_LDC_Trigger(MHAL_LDC_INST_HANDLE pInstHandle, MHAL_CMDQ_CmdqInterfac
         u32RegAddr = LDC_CMDQ_REG(LDC_CMDQ_BANK0, 0x36);
         u16RegValue = (MS_U16)pstInst->u32BlkFence;
         pstCmdQInf->MHAL_CMDQ_WriteRegCmdq(pstCmdQInf, u32RegAddr, u16RegValue);
+
+        pstCmdQInf->MHAL_CMDQ_CmdqPollRegBits(pstCmdQInf, LDC_CMDQ_REG(LDC_CMDQ_BANK1, 0x38), 0x0400, 0x0400, 1);
 
         s32CmdQRet = pstCmdQInf->MHAL_CMDQ_CmdqAddWaitEventCmd(pstCmdQInf, E_MHAL_CMDQEVE_LDC_TRIG);
         if (s32CmdQRet < 0)
