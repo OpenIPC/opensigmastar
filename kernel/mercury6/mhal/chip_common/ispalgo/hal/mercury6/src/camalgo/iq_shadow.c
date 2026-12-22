@@ -2036,7 +2036,7 @@ int IspRegSetHDR(iq_handle_t *handle, IQ_HDR_CFG *cfg)
         MS_U16 sw_hdr_sensor_exp_ratio = MAX(*(MS_U16 *)&cfg->data[14], 1024);
         MS_U16 sw_hdr_bin_x_min;
         MS_U16 sw_hdr_bin_x_max;
-        static MS_U16 fin_gain = 1024;
+        MS_U16 fin_gain = handle->u16HdrFinGain;
         MS_U16 fin_gain_uptol = fin_gain * 3 / 2;
         MS_U16 fin_gain_lotol = fin_gain / 2;
         MS_U16 tmp_gain = 0;
@@ -2067,6 +2067,7 @@ int IspRegSetHDR(iq_handle_t *handle, IQ_HDR_CFG *cfg)
             tmp_gain = 1024;
 
         fin_gain = (fin_gain * 3 + tmp_gain) >> 2;
+        handle->u16HdrFinGain = fin_gain;
 
         isp_hdr_cfg->reg_hdr_dyn_ratio0 = fin_gain;
         isp_hdr_cfg->reg_hdr_dyn_ratio1 = fin_gain;

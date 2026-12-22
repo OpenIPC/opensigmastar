@@ -1013,12 +1013,12 @@ static MS_U32 pAE_StrategyEX_GetGMBlendRatio(cam_ae_handle_t *handle)
         if (handle->u4SceneTargetx10 > handle->u4Targetx10)
         {
             handle->u2GMBlendRatioBuffer[0] = 512 + ((handle->u4SceneTargetx10 - handle->u4Targetx10) * 512 + (handle->strStrategyEx.u2MaxOffsetUp >> 1))
-                                                    / handle->strStrategyEx.u2MaxOffsetUp;
+                                                    / CAM_OS_MAX(handle->strStrategyEx.u2MaxOffsetUp, 1);
         }
         else if (handle->u4SceneTargetx10 < handle->u4Targetx10)
         {
             handle->u2GMBlendRatioBuffer[0] = 512 - ((handle->u4Targetx10 - handle->u4SceneTargetx10) * 512 + (handle->strStrategyEx.u2MaxOffsetDown >> 1))
-                                                    / handle->strStrategyEx.u2MaxOffsetDown;
+                                                    / CAM_OS_MAX(handle->strStrategyEx.u2MaxOffsetDown, 1);
         }
         else
         {
@@ -3709,14 +3709,14 @@ static MS_S32 pAE_SetExposure(cam_ae_handle_t *handle, AE_APEX_EXPO *strCurExpo,
                     (MS_U32)SV2GAIN(strCurExpo->i4SSVxBASE));
     }
 
-    nsec = (usec * 1000) / StepNS;
-    TmpUSec = (StepNS * nsec + 999) / 1000;
+    nsec = CamOsMathDivU64((MS_U64)usec * 1000, StepNS, &nRemainder);
+    TmpUSec = CamOsMathDivU64((MS_U64)StepNS * nsec + 999, 1000, &nRemainder);
     if (TmpUSec == 0)
         TmpUSec = 1;
-    nsec = (TmpUSec * 1000) / StepNS;
+    nsec = CamOsMathDivU64((MS_U64)TmpUSec * 1000, StepNS, &nRemainder);
     if (nsec == 0)
         nsec = 1;
-    pExpoVal->u4ShutterStepGain = CamOsMathDivU64((MS_U64)usec * 1024000, nsec * StepNS, &nRemainder);
+    pExpoVal->u4ShutterStepGain = CamOsMathDivU64((MS_U64)usec * 1024000, (MS_U64)nsec * StepNS, &nRemainder);
 
     TempTotalGain = (totalgain * pExpoVal->u4ShutterStepGain + 512) >> 10;
     pExpoVal->u4PrevTotalGain = pExpoVal->u4TotalGain;
@@ -3860,7 +3860,7 @@ static MS_CAM_BOOL pAE_isConverged(cam_ae_handle_t *handle)
     else
         i4SSThd = handle->u2ConvIntoStableThd;
     u4Upper = CAM_OS_MIN(u4Targetx10 + i4SSThd, 2550);
-    u4Lower = CAM_OS_MAX(u4Targetx10 - i4SSThd, 10);
+    u4Lower = (u4Targetx10 > i4SSThd) ? CAM_OS_MAX(u4Targetx10 - i4SSThd, 10) : 10;
 
     if ((handle->u4CurYx10[0][handle->uCurYSyncIdx] <= u4Upper) && (handle->u4CurYx10[0][handle->uCurYSyncIdx] >= u4Lower))
         result = MS_TRUE;
@@ -5185,35 +5185,35 @@ MS_S32 AE_FlickerFrequencyDetect(cam_ae_handle_t *handle)
     MS_U8 u50TriggerFrameCount = 7;
     MS_U8 u60TriggerFrameCount = 5;
 
-    static MS_U32 avg60 = 99999, avg50 = 99999, FlickerRefreshCnt = 1, delayCnt = 1;
+    AE_FLICKER_DETECT_STATE *pState = &handle->strFlickerDetect;
 
-    CamOsPrintf("[%s] Frame Counts (Current/Delay) = (%2d,%2d), FPS - (Current,Deband) = (%6d,%6d)\n", __FUNCTION__, FlickerRefreshCnt, delayCnt,
+    CamOsPrintf("[%s] Frame Counts (Current/Delay) = (%2d,%2d), FPS - (Current,Deband) = (%6d,%6d)\n", __FUNCTION__, pState->u4RefreshCnt, pState->u4DelayCnt,
                 handle->u4CurFPS, handle->u4DebandFPS);
 
-    if (delayCnt < 10)
+    if (pState->u4DelayCnt < 10)
     {
-        delayCnt++;
+        pState->u4DelayCnt++;
         return 0;
     }
 
-    if (FlickerRefreshCnt == 1)
+    if (pState->u4RefreshCnt == 1)
     {
         handle->eFlicker = BANDING_60HZ;
         handle->bForceReCal = MS_TRUE;
-        FlickerRefreshCnt = 2;
+        pState->u4RefreshCnt = 2;
         CamOsPrintf("[%s] Get Acc - frame counts (60Hz/50Hz) = (%2d,%2d)\n", __FUNCTION__, u60TriggerFrameCount, u50TriggerFrameCount);
         return 0;
     }
-    else if (FlickerRefreshCnt == 2)
+    else if (pState->u4RefreshCnt == 2)
     {
-        FlickerRefreshCnt = 3;
+        pState->u4RefreshCnt = 3;
         return 0;
     }
-    else if (FlickerRefreshCnt == 3)
+    else if (pState->u4RefreshCnt == 3)
     {
         handle->eFlicker = BANDING_50HZ;
         handle->bForceReCal = MS_TRUE;
-        FlickerRefreshCnt = 4;
+        pState->u4RefreshCnt = 4;
         return 0;
     }
 
@@ -5248,21 +5248,21 @@ MS_S32 AE_FlickerFrequencyDetect(cam_ae_handle_t *handle)
             bound = (binNum / (binStep * 2)) * (binStep * 2);
             if (i >= bound)
             {
-                if (FlickerRefreshCnt == 3)
+                if (pState->u4RefreshCnt == 3)
                     if (handle->u2DbgLevel & 0x8000)
                         CamOsPrintf(" %s,", "x");
             }
             else if (((i / binStep) & 1) == 0)
             {
                 handle->strAEStat.u4FlickerDetectAmp[k] += diff;
-                if (FlickerRefreshCnt == 3)
+                if (pState->u4RefreshCnt == 3)
                     if (handle->u2DbgLevel & 0x8000)
                         CamOsPrintf(" %s,", "+");
             }
             else
             {
                 handle->strAEStat.u4FlickerDetectAmp[k] -= diff;
-                if (FlickerRefreshCnt == 3)
+                if (pState->u4RefreshCnt == 3)
                     if (handle->u2DbgLevel & 0x8000)
                         CamOsPrintf(" %s,", "-");
             }
@@ -5283,35 +5283,35 @@ MS_S32 AE_FlickerFrequencyDetect(cam_ae_handle_t *handle)
     if (handle->u2DbgLevel & 0x4000)
         CamOsPrintf("\n");
 
-    if (FlickerRefreshCnt == u60TriggerFrameCount)
+    if (pState->u4RefreshCnt == u60TriggerFrameCount)
     {
         if (handle->u2DbgLevel & 0x2000)
         {
             if (avg == 0)
             {
-                avg60 = 99999;
-                FlickerRefreshCnt = 1;
+                pState->u4Avg60 = 99999;
+                pState->u4RefreshCnt = 1;
                 return 0;
             }
         }
 
-        if (avg60 > avg)
-            avg60 = avg;
+        if (pState->u4Avg60 > avg)
+            pState->u4Avg60 = avg;
     }
-    else if (FlickerRefreshCnt == u50TriggerFrameCount)
+    else if (pState->u4RefreshCnt == u50TriggerFrameCount)
     {
         if (handle->u2DbgLevel & 0x2000)
         {
             if (avg == 0)
             {
-                avg50 = 99999;
-                FlickerRefreshCnt = 3;
+                pState->u4Avg50 = 99999;
+                pState->u4RefreshCnt = 3;
                 return 0;
             }
         }
 
-        if (avg50 > avg)
-            avg50 = avg;
+        if (pState->u4Avg50 > avg)
+            pState->u4Avg50 = avg;
     }
 
     if (handle->u2DbgLevel & 0x4000)
@@ -5325,11 +5325,11 @@ MS_S32 AE_FlickerFrequencyDetect(cam_ae_handle_t *handle)
     if (handle->u2DbgLevel & 0x4000)
         CamOsPrintf("\n");
 
-    CamOsPrintf("\n[%s] avg = %u, avg60 = %u, avg50 = %u, RegreshCnt = %u\n", __FUNCTION__, avg, avg60, avg50, FlickerRefreshCnt);
+    CamOsPrintf("\n[%s] avg = %u, avg60 = %u, avg50 = %u, RegreshCnt = %u\n", __FUNCTION__, avg, pState->u4Avg60, pState->u4Avg50, pState->u4RefreshCnt);
 
-    if (FlickerRefreshCnt == u50TriggerFrameCount)
+    if (pState->u4RefreshCnt == u50TriggerFrameCount)
     {
-        if (avg60 < avg50)
+        if (pState->u4Avg60 < pState->u4Avg50)
         {
             handle->eFlickerMode = AE_FLICKER_MANUAL;
             handle->eFlicker = BANDING_60HZ;
@@ -5348,13 +5348,13 @@ MS_S32 AE_FlickerFrequencyDetect(cam_ae_handle_t *handle)
         CamOsPrintf("[%s] HZ = %d\n", __FUNCTION__, (handle->eFlicker == BANDING_60HZ) ? 60 : 50);
         handle->bAutoFlickerFrequencyDetection = MS_FALSE;
 
-        FlickerRefreshCnt = 1;
-        avg60 = 99999;
-        avg50 = 99999;
+        pState->u4RefreshCnt = 1;
+        pState->u4Avg60 = 99999;
+        pState->u4Avg50 = 99999;
     }
     else
     {
-        FlickerRefreshCnt++;
+        pState->u4RefreshCnt++;
     }
 
     return 0;
@@ -6100,6 +6100,11 @@ void AE_InitParameters(cam_ae_handle_t *handle)
         memcpy(handle->strLumaWgt.strWeightSatCnt.i4X, i4SatCntX, sizeof(i4SatCntX));
         memcpy(handle->strLumaWgt.strWeightSatCnt.i4Y, i4SatCntY, sizeof(i4SatCntY));
     }
+
+    handle->strFlickerDetect.u4Avg60 = 99999;
+    handle->strFlickerDetect.u4Avg50 = 99999;
+    handle->strFlickerDetect.u4RefreshCnt = 1;
+    handle->strFlickerDetect.u4DelayCnt = 1;
     handle->strDNDetection.strInfo.bDay2Night = MS_FALSE;
 
     AE_GetParamFromCfg(handle);
@@ -6383,7 +6388,7 @@ inline MS_S32 AE_MotionDetection(cam_ae_handle_t *handle)
         else if ((handle->u4StableCnt % handle->strStabilizer.strInfo.u2LocalCntThr) == 0)
         {
             MS_U16 u4Upper = ((handle->u4EVTargetx10 + handle->u2ConvOutStableThd) > 2550) ? 2550 : (handle->u4EVTargetx10 + handle->u2ConvOutStableThd);
-            MS_U16 u4Lower = ((handle->u4EVTargetx10 - handle->u2ConvOutStableThd) < 10) ? 10 : (handle->u4EVTargetx10 - handle->u2ConvOutStableThd);
+            MS_U16 u4Lower = (handle->u4EVTargetx10 < (handle->u2ConvOutStableThd + 10)) ? 10 : (handle->u4EVTargetx10 - handle->u2ConvOutStableThd);
 
             if ((handle->u4CurYx10[0][handle->uCurYSyncIdx] > u4Upper) || (handle->u4CurYx10[0][handle->uCurYSyncIdx] < u4Lower))
                 handle->strStabilizer.strInfo.eMDState = eMD_FORCE_MOTION;

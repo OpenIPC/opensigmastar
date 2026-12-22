@@ -620,6 +620,8 @@ struct __iq_handle_t
     MS_U32 nTotalGain_past;
     MS_U32 nIspGain_past;
     MS_U32 nIspGainHDR_past;
+    MS_U16 u16HdrFinGain;
+    MS_U8 u8AeAccPre[1024];
 };
 
 typedef struct __iq_handle_t iq_handle_t;

@@ -2260,7 +2260,6 @@ void CameraIspAlgo_DoAe(ISP_DRV_HANDLE isp_drv_handle, IspMidChData_t *pChData, 
 {
     AeInfo_t *pAe = &pChData->tAe;
     AeInput_t *ptAeInput = &g_IspAlgoInput.ae;
-    static unsigned int bkfps = 0;
     unsigned int nVifCh;
 
     nVifCh = CameraIsp_GetVifChBySensorId(pChData->nSensorID);
@@ -2300,16 +2299,16 @@ void CameraIspAlgo_DoAe(ISP_DRV_HANDLE isp_drv_handle, IspMidChData_t *pChData, 
             {
                 if (pAe->tAeOutput.DebandFPS != ptAeInput->CurFPS)
                 {
-                    bkfps = ptAeInput->CurFPS;
+                    pChData->nDebandBackupFps = ptAeInput->CurFPS;
                     CameraDebugSetSensorFPS(nVifCh, pAe->tAeOutput.DebandFPS);
                 }
             }
             else
             {
-                if (bkfps)
+                if (pChData->nDebandBackupFps)
                 {
-                    CameraDebugSetSensorFPS(nVifCh, bkfps);
-                    bkfps = 0;
+                    CameraDebugSetSensorFPS(nVifCh, pChData->nDebandBackupFps);
+                    pChData->nDebandBackupFps = 0;
                 }
             }
         }

@@ -3594,6 +3594,7 @@ void IQ_InitParameters(iq_handle_t *handle)
 
     handle->VerInfo_Vendor = 0;
 
+    handle->u16HdrFinGain = 1024;
     hal_IQ_InitParameters(handle);
 }
 

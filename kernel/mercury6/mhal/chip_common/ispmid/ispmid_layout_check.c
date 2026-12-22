@@ -395,7 +395,7 @@ CHECK_OFF(IspMidChData_t, pIspCmdqIdxTablePhysPtr, 115468);
 CHECK_OFF(IspMidChData_t, pIspCmdqIdxTableMiuPtr, 115472);
 CHECK_OFF(IspMidChData_t, bIspCmdqIdxTableIsMI, 115476);
 CHECK_OFF(IspMidChData_t, uIspCmdqIdxDirectFrameCounter, 115480);
-CHECK_OFF(IspMidChData_t, nOpenSeq, 115520);
+CHECK_OFF(IspMidChData_t, nOpenSeq, 115524);
 CHECK_SIZE(IspMidHandle_t, 824);
 CHECK_OFF(IspMidHandle_t, nCurSerialCh, 0);
 CHECK_OFF(IspMidHandle_t, tGlobalLock, 4);

@@ -1773,7 +1773,7 @@ int IQ_Patch_NR3D_bAEAccControlMdThGain(iq_handle_t *handle)
 int IQ_Patch_NR3D_AEAccControlMdThGain(iq_handle_t *handle)
 {
     MS_U8 isoind = handle->iq_info3a.iq_ind_now;
-    static MS_U8 AE_Acc_Pre[1024];
+    MS_U8 *AE_Acc_Pre = handle->u8AeAccPre;
     MS_U8 AEDiff_Max;
     MS_U8 AEDiff_Th;
     MS_U8 MdTh_Ratio;

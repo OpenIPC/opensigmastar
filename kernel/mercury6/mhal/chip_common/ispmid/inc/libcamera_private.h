@@ -203,6 +203,7 @@ typedef struct
     u8 nHdrAwbSrcSel;
     u8 nHdrHistoSrcSel;
     void *pHdrAwbStats[2];
+    u32 nDebandBackupFps;
     void *pHdrHistoStats[2];
     u32 nOpenSeq;
 } IspMidChData_t;

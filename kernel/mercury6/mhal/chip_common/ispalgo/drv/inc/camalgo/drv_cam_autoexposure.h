@@ -495,6 +495,14 @@ typedef struct
 
 typedef struct
 {
+    MS_U32 u4Avg60;
+    MS_U32 u4Avg50;
+    MS_U32 u4RefreshCnt;
+    MS_U32 u4DelayCnt;
+} AE_FLICKER_DETECT_STATE;
+
+typedef struct
+{
     AE_MD_STATE eMDState;
     MS_U16 u2TriggerCnt;
     MS_U16 u2LocalCntThr;
@@ -1007,6 +1015,7 @@ struct __cam_ae_handle_t
     AE_STABILIZER strStabilizer;
     AE_DAYNIGHT_DETECTION strDNDetection;
     AE_LUMA_WGT_PARAM strLumaWgt;
+    AE_FLICKER_DETECT_STATE strFlickerDetect;
     AE_USER_SETTING strUserParam;
     ISP_DBGBUF_HANDLE isp_dbg_buf_handle;
     AeInitParam_t *AeInitParameter;
