@@ -3599,8 +3599,9 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                     if (pCtx->state > ENCODER_STATE_INIT_SEQ)
                         pstOpenPara->enable_option |= 0x2;
 
+                    if (pWaveParam->intraPeriod != u32Gop)
+                        pCtx->frameIdx = 0;
                     pWaveParam->intraPeriod = u32Gop;
-                    pCtx->frameIdx = 0;
                     if (pWaveParam->useLongTerm && !phostEncConfig->longterm_pred_enable)
                         phostEncConfig->useAsLongtermPeriod = pWaveParam->intraPeriod;
 
