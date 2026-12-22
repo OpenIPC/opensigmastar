@@ -3482,6 +3482,7 @@ void HalSclHwInit(void)
     }
     gbHvspSramInit = 1;
     HalUtilityW2BYTEMSKDirect(0x121CB6, 0x1, 0x1);
+    HalUtilityW2BYTEMSKDirect(0x122580, 0, 0x1);
 }
 
 void _HalSclSetSwReset(HalSclInputPortMode_e enMode, unsigned char bTotalReset)
@@ -3977,6 +3978,8 @@ void HalSclHwRegFlip(HalSclHandlerConfig_t *pCtx, HalSetRegFilpConfig_t *pstRegF
             if (stHwCfg.u32Val1)
             {
                 HalUtilityW2BYTEMSKDirectCmdq(pCtx, u32Reg, 0x80, 0x80);
+                HalUtilityPollWait(pstRegFlipCfg->CmdqHandler, 0x122580, 0, 0x1, 2000000000);
+                HalUtilityW2BYTEMSKDirectCmdq(pCtx, 0x122580, 0x1, 0x1);
                 _HalSclDmaSetRotTrigger(&stHwCfg);
                 HAL_SCL_DBG(HAL_SCL_DBG_LV_FLIP(), "Rot Trigger\n");
             }

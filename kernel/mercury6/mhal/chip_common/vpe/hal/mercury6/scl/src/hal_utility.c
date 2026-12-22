@@ -143,7 +143,7 @@ void HalUtilityW2BYTETbl(unsigned int u32Reg, short unsigned int u16Val, short u
 void HalUtilityW4BYTEInquireBuf(unsigned int u32Reg, unsigned int u32Val, void *pCtx);
 void HalUtilityW4BYTEDirect(unsigned int u32Reg, unsigned int u32Val, void *pCtx);
 void HalUtilityW4BYTE(unsigned int u32Reg, unsigned int u32Val, void *pvCtxIn);
-static inline unsigned char _HalUtilityPollWait(void *pvCmdqInf, unsigned int u32Reg, short unsigned int u16Val, short unsigned int u16Mask, unsigned int u32PollTime);
+unsigned char HalUtilityPollWait(void *pvCmdqInf, unsigned int u32Reg, short unsigned int u16Val, short unsigned int u16Mask, unsigned int u32PollTime);
 unsigned char HalUtilityAddWaitCmd(void *pvCtxIn);
 unsigned char HalUtilityAddDelayCmd(void *pvCtxIn, short unsigned int u16PollingTime);
 unsigned char HalUtilitySetDefaultSramTblBuffer(HalSclCtxCMDBufType_e entype, void *pvDefaultRegBuffer, unsigned int *pu32DefaultTblCnt);
@@ -1067,7 +1067,7 @@ void HalUtilityW4BYTE(unsigned int u32Reg, unsigned int u32Val, void *pvCtxIn)
     }
 }
 
-static inline unsigned char _HalUtilityPollWait(void *pvCmdqInf, unsigned int u32Reg, short unsigned int u16Val, short unsigned int u16Mask, unsigned int u32PollTime)
+unsigned char HalUtilityPollWait(void *pvCmdqInf, unsigned int u32Reg, short unsigned int u16Val, short unsigned int u16Mask, unsigned int u32PollTime)
 {
     DrvSclOsCmdqInterface_t *pstCmdqInf = (DrvSclOsCmdqInterface_t *)pvCmdqInf;
     int                      s32CmdQRet;
@@ -1083,7 +1083,7 @@ static inline unsigned char _HalUtilityPollWait(void *pvCmdqInf, unsigned int u3
     }
     else
     {
-        while ((HalUtilityR2BYTEDirect(u32Reg) & u16Mask) == 0)
+        while ((HalUtilityR2BYTEDirect(u32Reg) & u16Mask) != (u16Val & u16Mask))
         {
             if (++u32WaitCnt > 200)
             {
@@ -1149,7 +1149,7 @@ unsigned char HalUtilityAddWaitCmd(void *pvCtxIn)
                      ? REG_SC_TOP_INT_DIP
                      : REG_SC_TOP_INT_ISP;
 
-        if (_HalUtilityPollWait(pstCmdqInf, u32Reg, u16WaitBit, u16WaitBit, 100000) == FALSE)
+        if (HalUtilityPollWait(pstCmdqInf, u32Reg, u16WaitBit, u16WaitBit, 100000) == FALSE)
         {
             HAL_UTI_ERR(1107, "Wait Int[0x%x] Time Out\n", u16WaitBit);
         }

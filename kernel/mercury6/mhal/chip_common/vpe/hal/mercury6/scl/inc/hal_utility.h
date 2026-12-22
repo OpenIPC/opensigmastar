@@ -98,6 +98,7 @@ void *HalUtilityPrepareSRAMTbl(HalVpeDmaPort_e enPortId, HalSclCtxCMDBufType_e e
 
 void HalUtilityW4BYTE(unsigned int u32Reg, unsigned int u32Val, void *pvCtxIn);
 
+unsigned char HalUtilityPollWait(void *pvCmdqInf, unsigned int u32Reg, short unsigned int u16Val, short unsigned int u16Mask, unsigned int u32PollTime);
 unsigned char HalUtilityAddWaitCmd(void *pvCtxIn);
 
 unsigned char HalUtilityAddDelayCmd(void *pvCtxIn, short unsigned int u16PollingTime);

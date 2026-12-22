@@ -21,6 +21,7 @@ unsigned char gbPtgen;
 #define REG_SCL_HVSP2_M2M_TRIG 0x121CB2
 #define REG_SCL_HVSP2_DIP_TRIG 0x121CB4
 #define REG_SCL_ROT_INT_CTRL   0x12263C
+#define REG_SCL_ROT_BUSY       0x122580
 
 #define REG_SCL_HVSP1_ACT_RT    0x121BB2
 #define REG_SCL_HVSP1_ACT_M2M   0x121BB6
@@ -249,7 +250,11 @@ void HalSclIrqOnOffOthers(HalSclIrqScTopType_e enTopType, unsigned char bEn)
 
 void HalSclIrqClearOthers(HalSclIrqScTopType_e enTopType, long long unsigned int u64flag)
 {
-    HalSclIrqSetReg(REG_SCL_ROT_INT_CTRL, (u64flag & 0x800000000000ULL) ? 0x300 : 0, 0x300);
+    if (u64flag & 0x800000000000ULL)
+    {
+        HalSclIrqSetReg(REG_SCL_ROT_INT_CTRL, 0x300, 0x300);
+        HalSclIrqSetReg(REG_SCL_ROT_BUSY, 0, 0x1);
+    }
 }
 
 void HalSclIrqExecHandle(void *pvCtxIn, HalExecIrqConfig_t *pstExec)
