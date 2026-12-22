@@ -10,7 +10,7 @@ paths, debug output, cosmetic, dead code) are listed and still open. Status:
 - deferred: real, but the fix needs a design decision (reason given)
 - open: not fixed (severity 4-6)
 
-Totals, all tables: deferred 9, fixed 373, open 402, skipped 39
+Totals, all tables: deferred 9, fixed 377, open 402, skipped 39
 
 Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common/`).
 
@@ -1151,6 +1151,10 @@ Found by the automated review of the pull requests, after the list above was mad
 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
+| 1 | fixed | `mhal/aio/drv/src/common/drv_audio.c` | the free space of the playback ring is the ring size minus the DMA level counter, signed and unchecked: a level above the ring size gives a negative copy length, then a copy of about 1 MB, with the DMA lock held; also in the 2022 and 2024 versions | crash, then a CPU spins in the audio interrupt | wrong level counter |
+| 2 | fixed | `mhal/aio/drv/src/common/drv_audio.c` | `DrvAudIsXrun` of the 2024 version marks a running stream XRUN without stopping the DMA, which is then reset while it runs | wrong level counter | underrun, overrun |
+| 2 | fixed | `mi_ao/mi_ao_impl.c` | `MI_AO_IMPL_SendFrame` repeats a failed DMA write or start forever inside the ioctl | hang | error path |
+| 3 | fixed | `mi_sys/mi_sys_impl_2.inc` | the worker threads delete the monitor timer on their stack without waiting for its function, which starts it again | memory corruption | thread ends after a 10 s stall |
 | 2 | fixed | `mi_common/device.c` | `MI_DEVICE_Ioctl` ignores a failed copy of the call envelope, passes `memdup_user`'s error pointer on to the handler and `kfree`, and gives handlers a buffer of the caller's stated length while they use the whole struct | memory corruption | any MI ioctl |
 | 2 | fixed | `mi_sys/mi_syscfg_config.c`, `mi_sys/mi_syscfg_mmap.c`, `mi_sys/linux.c` | `MI_SYSCFG_ConfigGet`/`ConfigSet` copy at any offset and length past `g_stConfig` through the world-readable `config_info` entry; `MI_SYSCFG_ShowMmap` `sprintf`s into a buffer of the reader's size and `commonraw_proc_read` returns uninitialised heap | kernel memory read, memory corruption | proc read (any user), proc write |
 | 2 | fixed | `mi_ldc/eptz/mi_eptz.c` | `mi_eptz_config_parse` reads the whole config file into 512 bytes and runs `strlen` on it unterminated | memory corruption | file-based EPTZ config |
