@@ -859,6 +859,9 @@ MS_S32 DoAe(AeHandle _handle, AeInput_t *input_param, AeOutput_t *output_param)
     bEnableAE = handle->AeInputParameter->tAEDebug->AE_DEBUG_ENABLE_AE;
     handle->u2DbgLevel = handle->AeInputParameter->tAEDebug->AE_DEBUG_LEVEL;
 
+    if (ae_soft_start && (handle->SyncFrameCnt == 0))
+        AE_InitBV(handle);
+
     AE_ProcessAPI(handle);
 
     if (handle->strFlickerEx.strParam.bEnable == MS_FALSE)
@@ -6142,7 +6145,7 @@ void AE_InitParameters(cam_ae_handle_t *handle)
     AE_EV_CONVERSION *pStrExpoConv = CamOsMemCalloc(1, sizeof(AE_EV_CONVERSION));
     AE_EV_CONVERSION *pStrExpoConvShort = CamOsMemCalloc(1, sizeof(AE_EV_CONVERSION));
 
-    handle->state = AE_SM_START;
+    handle->state = ae_soft_start ? AE_SM_CAL : AE_SM_START;
     handle->eExpMode = AE_MODE_A;
     handle->eOpMode = AE_OP_NORMAL;
     handle->SyncFrameCnt = 0;
