@@ -188,6 +188,11 @@ inline MI_U32 mi_sys_mmapTotalSize(void)
     }
 }
 
+MI_U16 mi_sys_mma_GetPageMode(void)
+{
+    return u16PageMode;
+}
+
 MI_S32 mi_sys_mma_ConfigPageMode(MI_U32 u32Length)
 {
     MI_U32 u32Size = mi_sys_mmapTotalSize();

@@ -3470,8 +3470,29 @@ static inline void _MI_SYS_IMPL_CheckLXMEMLen(void)
                     CamOsStrtoul(str, NULL, 0));
 }
 
+static void _MI_SYS_IMPL_SetMmuHeapVpaOnly(MI_BOOL bEnable)
+{
+    mi_sys_mma_allocator_t *pst_mma_allocator = NULL;
+    struct CamOsListHead_t *pos, *q;
+
+    CamOsTsemDown(&g_mmaListSemlock);
+    CAM_OS_LIST_FOR_EACH_SAFE(pos, q, &g_mmaHeapList)
+    {
+        pst_mma_allocator = CAM_OS_LIST_ENTRY(pos, mi_sys_mma_allocator_t, list);
+        if (pst_mma_allocator->bEnableMmu)
+        {
+            mi_sys_SetAccessFromVpaOnly(pst_mma_allocator->pstMmaMmuInfo->miu_block_id, pst_mma_allocator->heap_base_cpu_bus_addr,
+                                        pst_mma_allocator->heap_base_cpu_bus_addr + pst_mma_allocator->length, bEnable);
+            break;
+        }
+    }
+    CamOsTsemUp(&g_mmaListSemlock);
+}
+
 void MI_SYS_IMPL_Suspend(void)
 {
+    if (g_bHwSupportMmu && g_mmuMmaEnable)
+        _MI_SYS_IMPL_SetMmuHeapVpaOnly(FALSE);
 }
 
 MI_S32 MI_SYS_IMPL_Resume(void)
@@ -3488,7 +3509,7 @@ MI_S32 MI_SYS_IMPL_Resume(void)
     {
         mi_sys_mma_allocator_t *pst_mma_allocator = NULL;
         struct CamOsListHead_t *pos, *q;
-        MI_BOOL bEnable = FALSE;
+        MI_U16 u16PageMode = mi_sys_mma_GetPageMode();
         unsigned short nRegion, nReplaceRegion;
 
         CamOsTsemDown(&g_mmaListSemlock);
@@ -3502,31 +3523,18 @@ MI_S32 MI_SYS_IMPL_Resume(void)
                 goto exit_fail;
             }
 
-            nReplaceRegion = (unsigned long)mi_sys_Cpu2Miu_BusAddr(pst_mma_allocator->heap_base_cpu_bus_addr) >> 29;
-            if (nReplaceRegion < 3
-                && (unsigned long)mi_sys_Cpu2Miu_BusAddr(pst_mma_allocator->heap_base_cpu_bus_addr)
-                           + pst_mma_allocator->length
-                       <= (nReplaceRegion + 1) * 0x20000000UL)
-                bEnable = TRUE;
-
-            if (!strncmp("mma_heap_codec", pst_mma_allocator->heap_name, strlen(pst_mma_allocator->heap_name))
-                || !strncmp("mma_heap_ipu", pst_mma_allocator->heap_name, strlen(pst_mma_allocator->heap_name)))
-            {
-                bEnable = FALSE;
-                continue;
-            }
-
-            if (bEnable && g_mmuMmaEnable)
+            if (pst_mma_allocator->bEnableMmu)
             {
                 int i;
                 MI_S32 s32ret;
 
-                nRegion = 3;
+                nRegion = (mi_sys_Cpu2Miu_BusAddr(pst_mma_allocator->heap_base_cpu_bus_addr) >> (27 + u16PageMode)) & (0x1f >> u16PageMode);
+                nReplaceRegion = (0x60000000 >> (27 + u16PageMode)) & (0x1f >> u16PageMode);
                 MDrv_MMU_Reset();
-                MDrv_MMU_SetPageSize(E_MMU_PGSZ_512);
-                s32ret = MDrv_MMU_SetRegion(nRegion, nReplaceRegion);
+                MDrv_MMU_SetPageSize(u16PageMode);
+                s32ret = MDrv_MMU_SetRegion(nReplaceRegion, nRegion);
                 if (s32ret)
-                    s32ret = MDrv_MMU_SetRegion(nReplaceRegion, nReplaceRegion);
+                    s32ret = MDrv_MMU_SetRegion(nRegion, nRegion);
                 if (s32ret)
                 {
                     DBG_ERR(3862, "MDrv_MMU_SetRegion error\n");
@@ -3549,13 +3557,14 @@ MI_S32 MI_SYS_IMPL_Resume(void)
                             goto exit_fail;
                         }
                         u16entry = i;
-                        MDrv_MMU_Map(u16entry, (pstMMUPASlice->phy_addr & 0x1FFFFFFF) >> 19);
+                        MDrv_MMU_Map(u16entry, (pstMMUPASlice->phy_addr >> (17 + u16PageMode)) & 0x3FF);
                     }
                 }
                 break;
             }
         }
         CamOsTsemUp(&g_mmaListSemlock);
+        _MI_SYS_IMPL_SetMmuHeapVpaOnly(TRUE);
     }
     return MI_SUCCESS;
 
