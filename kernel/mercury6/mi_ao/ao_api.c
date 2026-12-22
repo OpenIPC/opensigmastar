@@ -445,11 +445,16 @@ MI_S32 _MI_AO_InitGlobalData(void)
     return MI_SUCCESS;
 }
 
-void _MI_AO_InitModule(void)
+MI_S32 _MI_AO_InitModule(void)
 {
+    MI_S32 s32Ret = MI_SUCCESS;
     MI_U32 u32DevIdx, u32ChnIdx, u32DevNum;
 
-    _MI_AO_InitGlobalData();
+    s32Ret = _MI_AO_InitGlobalData();
+    if (MI_SUCCESS != s32Ret)
+    {
+        return s32Ret;
+    }
 
     if (FALSE == bInitLock)
     {
@@ -464,6 +469,8 @@ void _MI_AO_InitModule(void)
         }
         bInitLock = TRUE;
     }
+
+    return MI_SUCCESS;
 }
 
 MI_S32 MI_AO_SetPubAttr(MI_AUDIO_DEV AoDevId, MI_AUDIO_Attr_t *pstAttr)
@@ -471,10 +478,20 @@ MI_S32 MI_AO_SetPubAttr(MI_AUDIO_DEV AoDevId, MI_AUDIO_Attr_t *pstAttr)
     MI_S32 s32Ret = MI_SUCCESS;
     MI_AO_SetPubAttr_t stSetPubAttr;
 
-    _MI_AO_InitModule();
+    s32Ret = _MI_AO_InitModule();
+    if (MI_SUCCESS != s32Ret)
+    {
+        return s32Ret;
+    }
 
     MI_AO_CHECK_DEVID(863, AoDevId);
     MI_AO_CHECK_POINTER(864, pstAttr);
+
+    if (pstAttr->u32ChnCnt > MI_AO_CHN_NUM_MAX)
+    {
+        DBG_ERR(881, "Dev%d failed to set pub attr!!! error number:0x%x!!!\n", AoDevId, MI_AO_ERR_ILLEGAL_PARAM);
+        return MI_AO_ERR_ILLEGAL_PARAM;
+    }
 
     CamOsRwsemDownWrite(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
@@ -501,7 +518,11 @@ MI_S32 MI_AO_GetPubAttr(MI_AUDIO_DEV AoDevId, MI_AUDIO_Attr_t *pstAttr)
     MI_S32 s32Ret = MI_SUCCESS;
     MI_AO_GetPubAttr_t stGetPubAttr;
 
-    _MI_AO_InitModule();
+    s32Ret = _MI_AO_InitModule();
+    if (MI_SUCCESS != s32Ret)
+    {
+        return s32Ret;
+    }
 
     MI_AO_CHECK_DEVID(897, AoDevId);
     MI_AO_CHECK_POINTER(898, pstAttr);
@@ -603,12 +624,11 @@ MI_S32 MI_AO_Disable(MI_AUDIO_DEV AoDevId)
         }
     }
 
-    CamOsMemRelease(_gastAoDevInfoUsr[AoDevId].pu8DevOutputBuff);
-    _gastAoDevInfoUsr[AoDevId].pu8DevOutputBuff = NULL;
-
     s32Ret = MI_SYSCALL(MI_AO_DISABLE, &AoDevId);
     if (MI_SUCCESS == s32Ret)
     {
+        CamOsMemRelease(_gastAoDevInfoUsr[AoDevId].pu8DevOutputBuff);
+        _gastAoDevInfoUsr[AoDevId].pu8DevOutputBuff = NULL;
         _gastAoDevInfoUsr[AoDevId].bDevEnable = FALSE;
     }
 
@@ -711,7 +731,13 @@ MI_S32 MI_AO_DupChn(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
 {
     MI_S32 s32Ret = MI_SUCCESS;
 
-    _MI_AO_InitModule();
+    s32Ret = _MI_AO_InitModule();
+    if (MI_SUCCESS != s32Ret)
+    {
+        return s32Ret;
+    }
+
+    MI_AO_CHECK_DEVID(1169, AoDevId);
 
     if (FALSE == _gastAoDevInfoUsr[AoDevId].bDevAttrSet)
     {
@@ -846,11 +872,14 @@ MI_S32 MI_AO_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Frame_t *
         goto UNLOCK_AND_RETURN;
     }
 
-    if (TRUE != _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bChanEnable)
+    for (u32ChnIdx = 0; u32ChnIdx < u32ChnCnt; u32ChnIdx++)
     {
-        s32Ret = MI_AO_ERR_NOT_ENABLED;
-        DBG_ERR(1327, "Dev%d Chn%d is disable!!!\n", AoDevId, AoChn);
-        goto UNLOCK_AND_RETURN;
+        if (TRUE != _gastAoDevInfoUsr[AoDevId].astChanInfo[u32ChnIdx].bChanEnable)
+        {
+            s32Ret = MI_AO_ERR_NOT_ENABLED;
+            DBG_ERR(1327, "Dev%d Chn%d is disable!!!\n", AoDevId, u32ChnIdx);
+            goto UNLOCK_AND_RETURN;
+        }
     }
 
     for (u32ChnIdx = 0; u32ChnIdx < u32ChnCnt; u32ChnIdx++)
@@ -1384,7 +1413,13 @@ MI_S32 MI_AO_SetSrcGain(MI_AUDIO_DEV AoDevId, MI_S32 s32VolumeDb)
 
 MI_S32 MI_AO_Init(void)
 {
-    _MI_AO_InitGlobalData();
+    MI_S32 s32Ret = MI_SUCCESS;
+
+    s32Ret = _MI_AO_InitGlobalData();
+    if (MI_SUCCESS != s32Ret)
+    {
+        return s32Ret;
+    }
 
     return MI_SYSCALL(MI_AO_INIT, NULL);
 }

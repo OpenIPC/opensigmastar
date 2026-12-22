@@ -514,7 +514,7 @@ static MI_S32 _MI_AO_ProcSetAoSrcVolume(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32
         s32Ret = MHAL_AUDIO_SetSrcGain(pstAoDevInfo->AoDevId, s32VolumeDb, u8ChnIdx);
         if (MI_SUCCESS != s32Ret)
         {
-            handle.OnPrintOut(handle, "Dev%s Chn%d failed to MHAL_AUDIO_SetSrcGain.\n", pstAoDevInfo->AoDevId, u8ChnIdx);
+            handle.OnPrintOut(handle, "Dev%d Chn%d failed to MHAL_AUDIO_SetSrcGain.\n", pstAoDevInfo->AoDevId, u8ChnIdx);
             return s32Ret;
         }
     }
@@ -2218,6 +2218,10 @@ MI_S32 MI_AO_IMPL_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Fram
     MI_U32 u32ChnIdx, u32ChnCnt;
     MI_U32 u32SampleIndex, u32SampleCount;
 
+    MI_AO_CHECK_DEVID(3523, AoDevId);
+    MI_AO_CHECK_CHNID(3524, AoChn);
+    MI_AO_CHECK_POINTER(3525, pstData);
+
     pvTmpBuff = pstAoDevInfo->pVirTmpBufAddr;
     u32ChnCnt = pstAoDevInfo->stDevAttr.u32ChnCnt;
     DBG_INFO(3510, "Dev%d Chn%d enter %s.\n", AoDevId, AoChn, __func__);
@@ -2231,10 +2235,6 @@ MI_S32 MI_AO_IMPL_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Fram
     {
         u32AoStartThreshold = pstAoDevInfo->stDevAttr.u32PtNumPerFrm * u32BitWidthByte * u32ChnCnt * 2;
     }
-
-    MI_AO_CHECK_DEVID(3523, AoDevId);
-    MI_AO_CHECK_CHNID(3524, AoChn);
-    MI_AO_CHECK_POINTER(3525, pstData);
 
     if (FALSE == _gastAoDevInfo[AoDevId].bDevEnable)
     {
@@ -2252,6 +2252,12 @@ MI_S32 MI_AO_IMPL_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Fram
     {
         DBG_ERR(3541, "NULL Pointer\n");
         return MI_AO_ERR_NULL_PTR;
+    }
+
+    if (pstData->u32Len[0] > pstAoDevInfo->u32TmpBufferSize)
+    {
+        DBG_ERR(3623, "Data size[%u] > buffer size[%u]\n", pstData->u32Len[0], pstAoDevInfo->u32TmpBufferSize);
+        return MI_AO_ERR_ILLEGAL_PARAM;
     }
 
     if ((MI_U32)pstData->apVirAddr[0] >= PAGE_OFFSET)

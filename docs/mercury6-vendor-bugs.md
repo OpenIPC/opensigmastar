@@ -145,6 +145,28 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 5 | open | `mi_sensor/mi_sensor_impl.c` | `_MI_SENSOR_IMPL_ProcOnDumpPlaneAttr` dumps planes 0..2 only while `stPlane[]` has 4; effect: plane 3 never shown | wrong data | debug proc only |
 | 6 | open | `mi_sensor/mi_sensor_impl.c` | Wrong log arguments in mi_sensor: GetAnadecSrcType exit "fps %d %d" has one value; GetPlaneMode exit "padid %d, get planemode %d" has one (639); ProcSetMirrorFlip "Set Mirror %d, Flip %d, Fail" has none (910) | cosmetic | error path |
 
+## mi_ai
+
+| Sev | Status | Location | Problem | Effect | Reached by |
+|---|---|---|---|---|---|
+| 2 | fixed | `mi_ai/ai_api.c` | `_MI_AI_InitModule` ignores `_MI_AI_InitGlobalData`'s failure and dereferences the NULL `_gastAiDevInfoUsr` | crash | error path |
+| 2 | fixed | `mi_ai/ai_api.c` | `MI_AI_GetFrame` divides by the channel counts of GET_CHN_DATA_INFO, which are 0 when it fails, and then returns that error although it keeps the buffer | crash | error path |
+| 2 | fixed | `mi_ai/ai_api.c` | `MI_AI_GetPubAttr` has no NULL check on `pstAttr` and `MI_AI_DupChn` indexes the device table before validating `AiDevId` | crash | error path |
+| 3 | fixed | `mi_ai/ai_api.c` | `_MI_AI_InitGlobalData` clears sizeof(pointer) bytes of the device table, so its state starts as heap garbage | wrong data | normal use (kernel callers) |
+| 3 | fixed | `mi_ai/ai_api.c` | `MI_AI_ClrPubAttr` leaves the cached attributes set | wrong data | normal use (kernel callers) |
+| 4 | open | `mi_ai/mi_ai_impl.c` | `_MI_AI_ProcDumpMhalChn` OFF clears the flag without `filp_close` | leak | debug proc only |
+
+## mi_ao
+
+| Sev | Status | Location | Problem | Effect | Reached by |
+|---|---|---|---|---|---|
+| 1 | fixed | `mi_ao/mi_ao_impl.c` | `MI_AO_IMPL_SendFrame` copies `u32Len[0]` bytes from the caller into the 64-256 KiB frame buffer without checking the length | memory corruption | ioctl with a bad length |
+| 2 | fixed | `mi_ao/mi_ao_impl.c` | `MI_AO_IMPL_SendFrame` reads the device table before validating `AoDevId` | crash | ioctl with a bad device id |
+| 2 | fixed | `mi_ao/ao_api.c` | `_MI_AO_InitModule` ignores `_MI_AO_InitGlobalData`'s failure and dereferences the NULL `_gastAoDevInfoUsr`; `MI_AO_DupChn` does not validate `AoDevId` | crash | error path |
+| 2 | fixed | `mi_ao/ao_api.c` | `MI_AO_SendFrame` checks only channel 0 is enabled, so 2-channel mono with channel 1 disabled writes to a NULL buffer; `MI_AO_SetPubAttr` accepts more channels than `astChanInfo[2]` until mi_ao refuses them | crash | error path |
+| 2 | fixed | `mi_ao/ao_api.c` | `MI_AO_Disable` frees the output buffer before the device is disabled; if that fails, the next SendFrame writes to NULL | crash | error path |
+| 4 | fixed | `mi_ao/mi_ao_impl.c` | `set_ao_mute` compares the channel number, not the second argument, with ON/OFF; `set_ao_src_volume` prints the device id with `%s` | wrong data | debug proc only |
+
 ## mi_shadow
 
 | Sev | Status | Location | Problem | Effect | Reached by |
