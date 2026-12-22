@@ -6338,10 +6338,10 @@ int CameraSetAeWinBlockRange(int nCh, RECT_t *pstRect)
 
     pChData->tIspAttr.tAeWin.u2BlkSize_x = 0;
     pChData->tIspAttr.tAeWin.u2BlkSize_y = 0;
-    pChData->tIspAttr.tAeWinCrop.x = pstRect->x;
-    pChData->tIspAttr.tAeWinCrop.y = pstRect->y;
-    pChData->tIspAttr.tAeWinCrop.w = pstRect->w;
-    pChData->tIspAttr.tAeWinCrop.h = pstRect->h;
+    pChData->tIspAttr.tAeWinCrop.x = (pstRect->x * pChData->tIspAttr.u16InWidth) >> 10;
+    pChData->tIspAttr.tAeWinCrop.y = (pstRect->y * pChData->tIspAttr.u16InHeight) >> 10;
+    pChData->tIspAttr.tAeWinCrop.w = (pstRect->w * pChData->tIspAttr.u16InWidth) >> 10;
+    pChData->tIspAttr.tAeWinCrop.h = (pstRect->h * pChData->tIspAttr.u16InHeight) >> 10;
 
     if (!IspMid_IsFrameMode(pChData->eRunningMode))
     {
@@ -6393,10 +6393,10 @@ int CameraSetAwbWinBlockRange(int nCh, RECT_t *pstRect)
 
     memcpy(&tOldAwbWinCrop, &pChData->tIspAttr.tAwbWinCrop, sizeof(RECT_t));
 
-    pChData->tIspAttr.tAwbWinCrop.x = pstRect->x;
-    pChData->tIspAttr.tAwbWinCrop.y = pstRect->y;
-    pChData->tIspAttr.tAwbWinCrop.w = pstRect->w;
-    pChData->tIspAttr.tAwbWinCrop.h = pstRect->h;
+    pChData->tIspAttr.tAwbWinCrop.x = (pstRect->x * pChData->tIspAttr.u16InWidth) >> 10;
+    pChData->tIspAttr.tAwbWinCrop.y = (pstRect->y * pChData->tIspAttr.u16InHeight) >> 10;
+    pChData->tIspAttr.tAwbWinCrop.w = (pstRect->w * pChData->tIspAttr.u16InWidth) >> 10;
+    pChData->tIspAttr.tAwbWinCrop.h = (pstRect->h * pChData->tIspAttr.u16InHeight) >> 10;
 
     if (!IspMid_IsFrameMode(pChData->eRunningMode))
     {
