@@ -429,6 +429,7 @@ struct MI_SYS_BufHandleIdrData_s
     MI_PHY phyAddr;
     MI_U64 u64BufInfo;
     MI_SYS_UserPictureWotkThreadInfo_t *pstUserPictureWorkThreadInfo;
+    MI_S32 s32BufHandle;
 };
 
 typedef struct MI_SYS_BufHandleIdrData_s MI_SYS_BufHandleIdrData_t;

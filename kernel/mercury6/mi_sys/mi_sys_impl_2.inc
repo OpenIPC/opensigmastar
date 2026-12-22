@@ -4733,28 +4733,36 @@ MI_S32 MI_SYS_IMPL_FreeUsrProcessBufById(MI_S32 s32Pid)
     MI_SYS_ChnPortOutputPrivateMMAHeap_t *pstDevChnOuputMmaHeapTmp = NULL;
     MI_SYS_BufHandleIdrData_t *pstHandleData = NULL;
     MI_SYS_BufHandleIdrData_t *pstHandleDataTmp = NULL;
+    struct CamOsListHead_t stRemoveList;
 
     Chip_Flush_CacheAll();
 
+    CAM_OS_INIT_LIST_HEAD(&stRemoveList);
+    CamOsMutexLock(&g_miSysUserGetbufInfoListMute);
     CAM_OS_LIST_FOR_EACH_ENTRY_SAFE(pstHandleData, pstHandleDataTmp, &mi_sys_user_getbuf_info_list, list) {
-        if (pstHandleData->s32Pid == s32Pid && pstHandleData->eBufType == E_MI_SYS_IDR_BUF_TYPE_OUTPUT_PORT) {
-            if (MI_SYS_IMPL_ChnOutputPortPutBuf((MI_SYS_BUF_HANDLE)pstHandleData) != MI_SUCCESS)
-                DBG_ERR_L(13261, "user output buf not free moude[%d] dev[%d] ChnId[%d] portId[%d]\n",
-                          pstHandleData->stChnPort, pstHandleData->stChnPort.u32DevId,
-                          pstHandleData->stChnPort.u32ChnId, pstHandleData->stChnPort.u32PortId);
-        } else if (pstHandleData->s32Pid == s32Pid && pstHandleData->eBufType == E_MI_SYS_IDR_BUF_TYPE_INPUT_PORT) {
-            if (MI_SYS_IMPL_ChnInputPortPutBuf((MI_SYS_BUF_HANDLE)pstHandleData, NULL, TRUE) != MI_SUCCESS)
-                DBG_ERR_L(13270, "user output buf not free moude[%d] dev[%d] ChnId[%d] portId[%d]\n",
-                          pstHandleData->stChnPort, pstHandleData->stChnPort.u32DevId,
-                          pstHandleData->stChnPort.u32ChnId, pstHandleData->stChnPort.u32PortId);
-        } else if (pstHandleData->s32Pid == s32Pid && pstHandleData->eBufType == E_MI_SYS_IDR_BUF_TYPE_USER_MMA_ALLOC) {
-            MI_SYS_IMPL_MmaFree(pstHandleData->phyAddr);
-        } else if (pstHandleData->s32Pid == s32Pid && pstHandleData->eBufType == E_MI_SYS_IDR_BUF_TYPE_USER_PRIVATE_POOL_ALLOC) {
-            MI_SYS_ModDev_t *pstModDev;
+        if (pstHandleData->s32Pid == s32Pid) {
+            _MI_SYS_IMPL_DetachBufHandleNolock(pstHandleData);
+            CAM_OS_LIST_ADD_TAIL(&pstHandleData->list, &stRemoveList);
+        }
+    }
+    CamOsMutexUnlock(&g_miSysUserGetbufInfoListMute);
 
-            pstModDev = _MI_SYS_IMPL_GetModDevInfoById(pstHandleData->stChnPort.eModId, pstHandleData->stChnPort.u32DevId);
-            MI_SYS_BUG_ON_L(pstModDev->u32MagicNumber != __MI_SYS_MAGIC_NUM__, 13284);
-            MI_SYS_IMPL_PrivateDevChnHeapFree(pstModDev, pstHandleData->phyAddr);
+    CAM_OS_LIST_FOR_EACH_ENTRY_SAFE(pstHandleData, pstHandleDataTmp, &stRemoveList, list) {
+        CAM_OS_LIST_DEL(&pstHandleData->list);
+        if (pstHandleData->eBufType == E_MI_SYS_IDR_BUF_TYPE_OUTPUT_PORT
+            || pstHandleData->eBufType == E_MI_SYS_IDR_BUF_TYPE_INPUT_PORT) {
+            _MI_SYS_IMPL_ReleaseBufHandleData(pstHandleData);
+        } else {
+            MI_PHY phyAddr = pstHandleData->phyAddr;
+            MI_SYS_ModDev_t *pstModDev = NULL;
+
+            if (pstHandleData->eBufType == E_MI_SYS_IDR_BUF_TYPE_USER_PRIVATE_POOL_ALLOC)
+                pstModDev = MI_SYS_BUFINFO_MODDEV(pstHandleData->u64BufInfo);
+            _MI_SYS_IMPL_FreeBufHandleData(pstHandleData);
+            if (pstModDev)
+                MI_SYS_IMPL_PrivateDevChnHeapFree(pstModDev, phyAddr);
+            else
+                MI_SYS_IMPL_MmaFree(phyAddr);
         }
     }
 
