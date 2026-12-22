@@ -490,13 +490,14 @@ MS_BOOL DrvGeOsSetClkOff(void)
 
     if (gpGeDeviceNode)
     {
-        CamOsPrintf("\033[1;31m%s %d num_parents:%d\n\033[m", __FUNCTION__, 743, num_parents);
+        num_parents = CamOfClkGetParentCount(gpGeDeviceNode);
         if (num_parents > 0)
         {
             ge_clks = CamOsMemAlloc((sizeof(struct clk *) * num_parents));
 
             if (ge_clks == NULL)
             {
+                CamOsPrintf("\033[1;31m%s %d Alloc ge_clks is NULL\n\033[m", __FUNCTION__, 750);
                 return FALSE;
             }
 
@@ -505,6 +506,7 @@ MS_BOOL DrvGeOsSetClkOff(void)
                 ge_clks[idx] = of_clk_get(gpGeDeviceNode, idx);
                 if (IS_ERR(ge_clks[idx]))
                 {
+                    CamOsPrintf("\033[1;31m%s %d, Fail to get [Ge] %s\n\033[m", __FUNCTION__, 761, CamOfClkGetParentName(gpGeDeviceNode, idx));
                     CamOsMemRelease(ge_clks);
                     return FALSE;
                 }

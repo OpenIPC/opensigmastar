@@ -1177,6 +1177,8 @@ GE_Result GE_GetFmtCaps(GE_CTX_HAL_LOCAL *pGEHalLocal, GE_BufFmt fmt, GE_BufType
                 caps->u8TileHeightAlign = 16;
                 break;
             case E_GE_FMT_ABGR8888:
+            case E_GE_FMT_RGBA8888:
+            case E_GE_FMT_BGRA8888:
             case E_GE_FMT_ARGB8888:
                 caps->u8BaseAlign = 4;
                 caps->u8PitchAlign = 4;
@@ -1233,6 +1235,8 @@ GE_Result GE_GetFmtCaps(GE_CTX_HAL_LOCAL *pGEHalLocal, GE_BufFmt fmt, GE_BufType
                 caps->u8TileHeightAlign = 16;
                 break;
             case E_GE_FMT_ABGR8888:
+            case E_GE_FMT_RGBA8888:
+            case E_GE_FMT_BGRA8888:
             case E_GE_FMT_ARGB8888:
                 caps->u8BaseAlign = 4;
                 caps->u8PitchAlign = 4;
@@ -1822,8 +1826,6 @@ GE_Result HAL_GE_AdjustRotateDstWin(GE_CTX_HAL_LOCAL *pGEHalLocal, MS_U8 u8Rotat
 
 GE_Result HAL_GE_exit(GE_CTX_HAL_LOCAL *pGEHalLocal)
 {
-    printk("##### HAL_GE_exit :%d\n", 1);
-
     return E_GE_OK;
 }
 

@@ -729,16 +729,6 @@ inline void GFX_ConvertRGB2DBFmt(GFX_Buffer_Format Fmt, MS_U32 *colorinfo, MS_U1
             *high = ((color->r & 0xf8) + (color->r >> 5)) | (color->a << 8);
             break;
         case GFX_FMT_RGBA5551:
-            if (color->a)
-            {
-                *low = ((color->b & 0xf8) + (color->b >> 5)) | (0xff << 8);
-            }
-            else
-            {
-                *low = ((color->b & 0xf8) + (color->b >> 5));
-            }
-            *high = ((color->g & 0xf8) + (color->g >> 5)) | (((color->r & 0xf8) + (color->r >> 5)) << 8);
-            break;
         case GFX_FMT_ARGB1555:
             *low = ((color->b & 0xf8) + (color->b >> 5)) | (((color->g & 0xf8) + (color->g >> 5)) << 8);
             if (color->a)
@@ -751,16 +741,9 @@ inline void GFX_ConvertRGB2DBFmt(GFX_Buffer_Format Fmt, MS_U32 *colorinfo, MS_U1
             }
             break;
         case GFX_FMT_RGBA4444:
-            *low = ((color->a & 0xf0) + (color->a >> 4)) | (((color->b & 0xf0) + (color->b >> 4)) << 8);
-            *high = ((color->g & 0xf0) + (color->g >> 4)) | (((color->r & 0xf0) + (color->r >> 4)) << 8);
-            break;
         case GFX_FMT_ARGB4444:
             *low = ((color->b & 0xf0) + (color->b >> 4)) | (((color->g & 0xf0) + (color->g >> 4)) << 8);
             *high = ((color->r & 0xf0) + (color->r >> 4)) | (((color->a & 0xf0) + (color->a >> 4)) << 8);
-            break;
-        case GFX_FMT_ABGR8888:
-            *low = (color->g << 8) | color->r;
-            *high = (color->a << 8) | color->b;
             break;
         case GFX_FMT_I8:
             *low = (color->b << 8) | color->b;
@@ -3406,7 +3389,7 @@ MS_S32 Ioctl_GFX_MISC(void *pInstance, void *pArgs)
     if (eCmd == E_MISC_EXIT)
     {
         MDrv_GE_Exit(pInstance);
-        return GFX_SUCCESS;
+        return UTOPIA_STATUS_SUCCESS;
     }
 
     _API_GE_ENTRY(GFX_CTX(psGFXInstPri));

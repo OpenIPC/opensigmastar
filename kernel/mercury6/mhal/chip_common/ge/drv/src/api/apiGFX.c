@@ -2242,6 +2242,7 @@ inline void MApi_GE_Exit(void)
     {
         GFX_ERR("%s fail [LINE:%d]\n", __FUNCTION__, 3409);
     }
+    pGEInstance = NULL;
 }
 EXPORT_SYMBOL(MApi_GE_Exit);
 
