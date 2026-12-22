@@ -3761,20 +3761,20 @@ static MS_S32 pAE_SetExposure(cam_ae_handle_t *handle, AE_APEX_EXPO *strCurExpo,
         nsec = 1;
     pExpoVal->u4ShutterStepGain = CamOsMathDivU64((MS_U64)usec * 1024000, (MS_U64)nsec * StepNS, &nRemainder);
 
-    TempTotalGain = (totalgain * pExpoVal->u4ShutterStepGain + 512) >> 10;
+    TempTotalGain = ((MS_U64)totalgain * pExpoVal->u4ShutterStepGain + 512) >> 10;
     pExpoVal->u4PrevTotalGain = pExpoVal->u4TotalGain;
     pExpoVal->u4TotalGain = TempTotalGain;
 
     if ((handle->eShutterCompGain == COMP_BY_SENSOR_GAIN) && (handle->AeInputParameter->HDRMode != 2))
     {
-        nDividend = totalgain << 10;
+        nDividend = (MS_U64)totalgain << 10;
         nDivisor = CAM_OS_MAX(again, 1024);
         dgain = CAM_OS_MAX(CamOsMathDivU64(nDividend, nDivisor, &nRemainder), 1024);
-        again = ((TempTotalGain << 10) + (dgain >> 1)) / CAM_OS_MAX(dgain, 1024);
+        again = CamOsMathDivU64(((MS_U64)TempTotalGain << 10) + (dgain >> 1), CAM_OS_MAX(dgain, 1024), &nRemainder);
     }
     else
     {
-        dgain = ((TempTotalGain << 10) + (again >> 1)) / CAM_OS_MAX(again, 1024);
+        dgain = CamOsMathDivU64(((MS_U64)TempTotalGain << 10) + (again >> 1), CAM_OS_MAX(again, 1024), &nRemainder);
     }
 
     if ((handle->bAutoFlickerFrequencyDetection != MS_FALSE) || (again > pExpoVal->u4MaxSensorGain) || (again < pExpoVal->u2MinSensorGain))
@@ -3783,7 +3783,7 @@ static MS_S32 pAE_SetExposure(cam_ae_handle_t *handle, AE_APEX_EXPO *strCurExpo,
             again = pExpoVal->u2MinSensorGain;
         else if (again > pExpoVal->u4MaxSensorGain)
             again = pExpoVal->u4MaxSensorGain;
-        dgain = ((TempTotalGain << 10) + (again >> 1)) / CAM_OS_MAX(again, 1024);
+        dgain = CamOsMathDivU64(((MS_U64)TempTotalGain << 10) + (again >> 1), CAM_OS_MAX(again, 1024), &nRemainder);
     }
 
     if ((dgain > pExpoVal->u4HWISPMaxGain) || (dgain < 1024))
@@ -3793,7 +3793,7 @@ static MS_S32 pAE_SetExposure(cam_ae_handle_t *handle, AE_APEX_EXPO *strCurExpo,
             CamOsPrintf("[%20s][%4d] DG(> %4dx or < 1x):%6lu, AG:%6lu, StepNS:%6lu, TempST:%6lu, ST:%6lu, TempTG:%6lu, TG:%6lu, StepGain:%6lu\n", __FUNCTION__, 5315,
                         pExpoVal->u4HWISPMaxGain >> 10, dgain, again, StepNS, usec, TmpUSec, totalgain, TempTotalGain, pExpoVal->u4ShutterStepGain);
         }
-        dgain = ((totalgain << 10) + (again >> 1)) / CAM_OS_MAX(again, 1024);
+        dgain = CamOsMathDivU64(((MS_U64)totalgain << 10) + (again >> 1), CAM_OS_MAX(again, 1024), &nRemainder);
         dgain = CAM_OS_MIN(CAM_OS_MAX(dgain, 1024), pExpoVal->u4HWISPMaxGain);
         TmpUSec = usec;
     }
@@ -3808,7 +3808,7 @@ static MS_S32 pAE_SetExposure(cam_ae_handle_t *handle, AE_APEX_EXPO *strCurExpo,
     pExpoVal->u4SensorGain = again;
     pExpoVal->u4ISPGain = dgain;
     pExpoVal->u4SensorUSec = TmpUSec;
-    pExpoVal->u4TotalGain = (dgain * again) >> 10;
+    pExpoVal->u4TotalGain = ((MS_U64)dgain * again) >> 10;
     if (TmpUSec != usec)
         strCurExpo->i4TVxBASE = USEC2TVXBASE(TmpUSec);
     strCurExpo->i4SSVxBASE = GAIN2SVXBASE(pExpoVal->u4SensorGain);
@@ -3954,9 +3954,9 @@ static MS_CAM_BOOL pAE_isReachBoundary(cam_ae_handle_t *handle)
     i4MinSV = strMinBV.i4SSVxBASE + strMinBV.i4DSVxBASE;
 
     if ((handle->strCalLongExpo.Upper == 0) && (handle->strCalLongExpo.Lower == 0))
-        i4Tolerance = (i4PrevTV + i4PrevSV) - (i4MaxTV + i4MaxSV);
+        i4Tolerance = abs((i4PrevTV + i4PrevSV) - (i4MaxTV + i4MaxSV));
     else if ((handle->strCalLongExpo.Lower == handle->pAE_GetExpTblMaxIdx(handle) - 1) && (handle->strCalLongExpo.Upper == handle->pAE_GetExpTblMaxIdx(handle) - 1))
-        i4Tolerance = (i4MinTV + i4MinSV) - (i4PrevTV + i4PrevSV);
+        i4Tolerance = abs((i4MinTV + i4MinSV) - (i4PrevTV + i4PrevSV));
     else if (handle->strCalLongExpo.Lower == handle->strCalLongExpo.Upper)
         i4Tolerance = 0;
     else
