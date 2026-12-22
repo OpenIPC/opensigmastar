@@ -393,6 +393,11 @@ MI_S32 MI_ISP_SET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 ApiLen,
             MI_ISP_SET(MI_ISP_CUS3A_SetAFLdg, CusAFLdg_t);
         }
         break;
+        case ID_API_CUS_AE_SOURCE:
+        {
+            MI_ISP_SET(MI_ISP_CUS3A_SetAESource, CusAESource_e);
+        }
+        break;
         case ID_API_ISP_DeBugLevel_AE:
         {
             MI_ISP_SET(MI_ISP_SetDebugLevel_AE, MI_S32);
@@ -475,6 +480,11 @@ MI_S32 MI_ISP_GET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 *ApiLen
         case ID_API_CUS_AF_LDG:
         {
             MI_ISP_GET(MI_ISP_CUS3A_GetAFLdg, CusAFLdg_t);
+        }
+        break;
+        case ID_API_CUS_AE_SOURCE:
+        {
+            MI_ISP_GET(MI_ISP_CUS3A_GetAESource, CusAESource_e);
         }
         break;
         case ID_API_CUS_GET_IMAGE_RESOLUTION:
