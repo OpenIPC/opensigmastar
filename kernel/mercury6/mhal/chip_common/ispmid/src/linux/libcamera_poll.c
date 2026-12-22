@@ -13,6 +13,7 @@
 #include "../../../mload/hal/mercury6/inc/hal_mload.h"
 #include "../../../isp/drv/pub/drv_isp_shadow.h"
 #include "../../pub/libcamera_cus3a.h"
+#include "../../pub/libcamera_iq_struct.h"
 #include "../../../ispalgo/drv/pub/mi_isp_3a_datatype.h"
 #include "../../../cus3a/drv/pub/cus3a_common.h"
 
@@ -25,12 +26,21 @@ typedef struct
     u32 u32ChReopen;
 } Cus3A_FrameStart_Priv_Data_t;
 
+typedef enum
+{
+    CUS3A_CMD_FRAME_SYNC = 0,
+    CUS3A_CMD_ALGO_ACK = 1,
+    CUS3A_CMD_GET_AF_HW_STATS = 2,
+    CUS3A_CMD_GET_AF_STATUS = 3,
+} CUS3A_CMD_e;
+
 typedef struct
 {
     struct list_head list;
     wait_queue_head_t waitq;
     Cus3A_FrameStart_Priv_Data_t pdata;
     int ready;
+    CUS3A_CMD_t tApiCtrl;
 } IspIrqLink_t;
 
 typedef struct
@@ -57,6 +67,8 @@ typedef struct
     IspMid_CusApiData_t pdata;
 } IspCusApiLink_t;
 
+s32 MS_CAM_ISP_GetAfHwStats(u32 nChannel, ISP_AF_HW_STATSISTICS_t *AFInfo);
+s32 MS_CAM_ISP_GetAfStatus(u32 nChannel, CusAFInfo_t *pStatus);
 static inline void IspmidFeLockInit(void);
 static inline void IspmidFeLockRelease(void);
 static void IspmidFeLock(void);
@@ -64,6 +76,7 @@ static void IspmidFeUnlock(void);
 static int isp_fe_open(struct inode *inode, struct file *fp);
 static int isp_fe_release(struct inode *inode, struct file *fp);
 static ssize_t isp_fe_fread(struct file *fp, char *buf, size_t size, loff_t *ppos);
+static ssize_t isp_fe_write(struct file *fp, const char *buf, size_t size, loff_t *ppos);
 unsigned int isp_fe_poll(struct file *fp, poll_table *wait);
 void AddFeNode(void);
 void RemoveFeNode(void);
@@ -111,6 +124,8 @@ static void IspmidFeUnlock(void)
 }
 
 static LIST_HEAD(gIspFeWqList);
+static u32 gIspFeAlgoEn[E_ALGO_TYPE_MAX];
+static ISP_AF_HW_STATSISTICS_t gIspFeAfStats;
 
 static int isp_fe_open(struct inode *inode, struct file *fp)
 {
@@ -122,7 +137,6 @@ static int isp_fe_open(struct inode *inode, struct file *fp)
 
     memset(data, 0, sizeof(IspIrqLink_t));
     init_waitqueue_head(&data->waitq);
-    IspmidFeLockInit();
     IspmidFeLock();
     list_add(&data->list, &gIspFeWqList);
     IspmidFeUnlock();
@@ -142,7 +156,6 @@ static int isp_fe_release(struct inode *inode, struct file *fp)
     IspmidFeLock();
     list_del(&data->list);
     IspmidFeUnlock();
-    IspmidFeLockRelease();
     kfree(data);
 
     return 0;
@@ -157,7 +170,43 @@ static ssize_t isp_fe_fread(struct file *fp, char *buf, size_t size, loff_t *ppo
         return 0;
 
     data = (IspIrqLink_t *)fp->private_data;
+
+    switch (data->tApiCtrl.uCmd)
+    {
+        case CUS3A_CMD_GET_AF_HW_STATS:
+            if (size < sizeof(gIspFeAfStats))
+                return -EINVAL;
+
+            IspmidFeLock();
+            MS_CAM_ISP_GetAfHwStats(data->tApiCtrl.uCh, &gIspFeAfStats);
+            ret = copy_to_user(buf, &gIspFeAfStats, sizeof(gIspFeAfStats));
+            IspmidFeUnlock();
+            return sizeof(gIspFeAfStats) - ret;
+
+        case CUS3A_CMD_GET_AF_STATUS:
+        {
+            CusAFInfo_t info;
+
+            if (size < sizeof(info))
+                return -EINVAL;
+
+            memset(&info, 0, sizeof(info));
+            MS_CAM_ISP_GetAfStatus(data->tApiCtrl.uCh, &info);
+            ret = copy_to_user(buf, &info, sizeof(info));
+            return sizeof(info) - ret;
+        }
+
+        case CUS3A_CMD_FRAME_SYNC:
+            break;
+
+        default:
+            return 0;
+    }
+
     IspmidFeLock();
+    data->pdata.u32ChAeEn = gIspFeAlgoEn[E_ALGO_TYPE_AE];
+    data->pdata.u32ChAwbEn = gIspFeAlgoEn[E_ALGO_TYPE_AWB];
+    data->pdata.u32ChAfEn = gIspFeAlgoEn[E_ALGO_TYPE_AF];
     ret = copy_to_user(buf, &data->pdata, size > sizeof(data->pdata) ? sizeof(data->pdata) : size);
     data->pdata.u32ChStatus = 0;
     if (ret)
@@ -166,6 +215,29 @@ static ssize_t isp_fe_fread(struct file *fp, char *buf, size_t size, loff_t *ppo
     IspmidFeUnlock();
 
     return size;
+}
+
+static ssize_t isp_fe_write(struct file *fp, const char *buf, size_t size, loff_t *ppos)
+{
+    IspIrqLink_t *data;
+    CUS3A_CMD_t tCmd;
+
+    if (!fp || !buf || !fp->private_data)
+        return 0;
+
+    if (size < sizeof(tCmd))
+        return -EINVAL;
+
+    if (copy_from_user(&tCmd, buf, sizeof(tCmd)))
+        return -EFAULT;
+
+    if (tCmd.uCh >= 32)
+        return -EINVAL;
+
+    data = (IspIrqLink_t *)fp->private_data;
+    data->tApiCtrl = tCmd;
+
+    return sizeof(tCmd);
 }
 
 unsigned int isp_fe_poll(struct file *fp, poll_table *wait)
@@ -190,6 +262,7 @@ unsigned int isp_fe_poll(struct file *fp, poll_table *wait)
 struct file_operations isp_fe_fops =
 {
     .read = isp_fe_fread,
+    .write = isp_fe_write,
     .poll = isp_fe_poll,
     .open = isp_fe_open,
     .release = isp_fe_release,
@@ -198,6 +271,7 @@ struct file_operations isp_fe_fops =
 struct miscdevice g_isp_fe_dev;
 void AddFeNode(void)
 {
+    IspmidFeLockInit();
     g_isp_fe_dev.minor = MISC_DYNAMIC_MINOR;
     g_isp_fe_dev.name = "isp_fe";
     g_isp_fe_dev.fops = &isp_fe_fops;
@@ -208,6 +282,7 @@ void AddFeNode(void)
 void RemoveFeNode(void)
 {
     misc_deregister(&g_isp_fe_dev);
+    IspmidFeLockRelease();
 }
 
 void IspmidFrameEvent(u32 nCh, u32 nType)
@@ -247,28 +322,21 @@ void IspmidAlgoEvent(u32 nCh, CUS3A_ALGO_TYPE_e eType, u8 bEn)
     struct list_head *pos;
     IspIrqLink_t *elm;
 
+    if (eType >= E_ALGO_TYPE_MAX)
+    {
+        CamOsPrintf("[%s] AlgoType Error %d\n", __FUNCTION__, eType);
+        return;
+    }
+
     IspmidFeLock();
+    if (bEn)
+        gIspFeAlgoEn[eType] |= (1 << nCh);
+    else
+        gIspFeAlgoEn[eType] &= ~(1 << nCh);
+
     list_for_each(pos, &gIspFeWqList)
     {
-        u32 *pEn;
-
         elm = list_entry(pos, IspIrqLink_t, list);
-        if (eType == E_ALGO_TYPE_AE)
-            pEn = &elm->pdata.u32ChAeEn;
-        else if (eType == E_ALGO_TYPE_AWB)
-            pEn = &elm->pdata.u32ChAwbEn;
-        else if (eType == E_ALGO_TYPE_AF)
-            pEn = &elm->pdata.u32ChAfEn;
-        else
-        {
-            CamOsPrintf("[%s] AlgoType Error %d\n", __FUNCTION__, eType);
-            pEn = NULL;
-        }
-
-        if (bEn)
-            *pEn |= (1 << nCh);
-        else
-            *pEn &= ~(1 << nCh);
         elm->ready = 1;
         wake_up_interruptible_all(&elm->waitq);
     }
