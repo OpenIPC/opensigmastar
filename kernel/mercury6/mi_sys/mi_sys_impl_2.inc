@@ -3411,6 +3411,12 @@ MI_S32 MI_SYS_IMPL_EnqueueBufToInputPort(mi_sys_DevPassRTInfo_t *pstRTInfo, MI_S
         return ret;
     }
 
+    if (MI_SYS_IMPL_GetCurWorkingFifoInputQueueCnt(pstCurInputPort) >= 20) {
+        CamOsTsemUp(&pstCurInputPort->stPortStateSemlock);
+        DBG_WRN_L(11536, "Much more input task enqueue.\n");
+        return ret;
+    }
+
     if (g_bSramChange && pstCurInputPort->eBindType == E_MI_SYS_BIND_TYPE_FRAME_BASE) {
         if (CamOsAtomicRead(&pstCurInputPort->usrInputPortBufQueuePipeInBufCnt) + 1
             >= CamOsAtomicRead(&pstPearOutputPort->totalOutputPortInUsedBuf)) {
