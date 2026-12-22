@@ -696,15 +696,27 @@ MI_S32 MI_SENSOR_IMPL_CustFunction(MI_SNR_PADID ePADId, MI_U32 u32CmdId, MI_U32 
         DBG_ERR(666, "alloc %d fail\n", u32DataSize);
         return MI_ERR_SNR_NOMEM;
     }
-    ExecFunc(667, copy_from_user(pDriverData, pCustData, u32DataSize), 0);
-
-    ExecFunc(669, MHal_SNR_CustFunction(eMhalSnrPadId, u32CmdId, pDriverData), 0);
-
-    if (eDir == E_MI_SNR_CUSTDATA_TO_USER)
+    if (copy_from_user(pDriverData, pCustData, u32DataSize))
     {
-        ExecFunc(673, copy_to_user(pCustData, pDriverData, u32DataSize), 0);
+        DBG_ERR(667, "copy %d from user fail\n", u32DataSize);
+        s32Ret = MI_ERR_SNR_FAIL;
+        goto EXIT;
     }
 
+    if (MHal_SNR_CustFunction(eMhalSnrPadId, u32CmdId, pDriverData) != 0)
+    {
+        DBG_ERR(669, "pad %d cmdid %d fail\n", ePADId, u32CmdId);
+        s32Ret = MI_ERR_SNR_FAIL;
+        goto EXIT;
+    }
+
+    if (eDir == E_MI_SNR_CUSTDATA_TO_USER && copy_to_user(pCustData, pDriverData, u32DataSize))
+    {
+        DBG_ERR(673, "copy %d to user fail\n", u32DataSize);
+        s32Ret = MI_ERR_SNR_FAIL;
+    }
+
+EXIT:
     CamOsMemRelease(pDriverData);
 
     return s32Ret;
