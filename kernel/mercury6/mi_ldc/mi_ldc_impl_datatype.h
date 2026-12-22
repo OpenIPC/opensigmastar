@@ -208,6 +208,7 @@ struct MI_LDC_IMPL_ChnInfo_s
     MI_U8 u8HoldBufferCnt;
     MHAL_LDC_INST_HANDLE hLdcInst;
     CamOsTsem_t stViewResMutex;
+    CamOsTsem_t stCfgMutex;
     MI_LDC_IMPL_ChnAttr_t stInternalChnAttr;
     MI_LDC_IMPL_ViewRes_t stLdcViewRes[2];
     MI_LDC_IMPL_ViewConfig_t stViewConfig;

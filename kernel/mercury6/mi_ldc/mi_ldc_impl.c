@@ -1244,8 +1244,12 @@ static MI_S32 _MI_LDC_IMPL_Process(MI_LDC_IMPL_DevInfo_t *pstDevInfo, mi_sys_Chn
         _MI_LDC_IMPL_DisGetMatrix(pstChnInfo, &pstAlgoParam->u16UserSliceNum, pstAlgoParam->as32Projection3x3Matrix, pstInputTask,
                                   pstOutputTask, u64Pts);
 
-        s32Ret = MI_LDC_EPTZ_GetBin(pstChnInfo, NULL, NULL, pstAlgoParam, &pstConfig);
-        if (s32Ret == MI_SUCCESS)
+        if (CamOsTsemTryDown(&pstChnInfo->stCfgMutex) == CAM_OS_OK)
+        {
+            s32Ret = MI_LDC_EPTZ_GetBin(pstChnInfo, NULL, NULL, pstAlgoParam, &pstConfig);
+            CamOsTsemUp(&pstChnInfo->stCfgMutex);
+        }
+        if (pstConfig)
         {
             do
             {
@@ -2557,6 +2561,7 @@ static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_
     MI_LDC_SensorCalibInfo_t *pstCalibInfo = NULL;
     void *pConfigAddr = NULL;
     MI_U32 u32ConfigSize = 0;
+    MI_BOOL bUnSetCur = FALSE;
 
     if (!pstChnInfo || (!pstUsrChnAttr && !pstUsrChnParam))
     {
@@ -2708,13 +2713,16 @@ __exit_buf:
             break;
     }
 
-    LDC_FLOW(3580, "unset Cur ChnAttr");
-    _MI_LDC_IMPL_UnSetChnAttr(pstChnInfo, pstCurInerChnAttr);
+    bUnSetCur = TRUE;
 
 __exit_func:
     if (s32Ret == MI_SUCCESS)
     {
+        LDC_CHN_WLOCK(3580, pstChnInfo);
+        if (bUnSetCur)
+            _MI_LDC_IMPL_UnSetChnAttr(pstChnInfo, pstCurInerChnAttr);
         memcpy(pstCurInerChnAttr, pstTmpInerChnAttr, sizeof(MI_LDC_IMPL_ChnAttr_t));
+        LDC_CHN_WUNLOCK(3580, pstChnInfo);
     }
     CamOsMemRelease(pstTmpInerChnAttr);
 
@@ -2761,7 +2769,9 @@ MI_S32 MI_LDC_IMPL_SetChnParam(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_ChnPar
         return MI_ERR_LDC_FAIL;
     }
 
+    CamOsTsemDown(&pstChnInfo->stCfgMutex);
     s32Ret = _MI_LDC_IMPL_SetChnAttr(pstChnInfo, NULL, pstChnParam);
+    CamOsTsemUp(&pstChnInfo->stCfgMutex);
 
     LDC_EXIT(3637, "");
 
@@ -4022,7 +4032,9 @@ MI_S32 MI_LDC_IMPL_CreateChannelV3(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_Ch
     pstChnInfo = _MI_LDC_IMPL_GetLdcChnInfo(devId, chnId);
     MI_SYS_BUG_ON(5118, !pstChnInfo);
 
+    CamOsTsemDown(&pstChnInfo->stCfgMutex);
     s32Ret = _MI_LDC_IMPL_SetChnAttr(pstChnInfo, pstChnnAttr, NULL);
+    CamOsTsemUp(&pstChnInfo->stCfgMutex);
     if (s32Ret != MI_SUCCESS)
         goto __exit_faild;
 
@@ -4095,6 +4107,7 @@ static MI_S32 _MI_LDC_IMPL_CreateChannelWrap(MI_LDC_DEV devId, MI_LDC_CHN chnId)
     pstChnInfo->private_data = pstDevInfo;
     CamOsRwsemInit(&pstChnInfo->stChnRwLock);
     CamOsTsemInit(&pstChnInfo->stViewResMutex, 1);
+    CamOsTsemInit(&pstChnInfo->stCfgMutex, 1);
     CamOsAtomicSet(&pstChnInfo->stDebug.stAtomicLockCnt, 0);
     CAM_OS_LIST_ADD_TAIL(&pstChnInfo->node, &pstDevInfo->listChnHead);
 
@@ -4159,6 +4172,7 @@ static MI_S32 _MI_LDC_IMPL_DestroyChannelWrap(MI_LDC_DEV devId, MI_LDC_CHN chnId
         return MI_ERR_LDC_FAIL;
     }
 
+    CamOsTsemDown(&pstChnInfo->stCfgMutex);
     CAM_OS_LIST_DEL(&pstChnInfo->node);
     LDC_CHN_WLOCK(5270, pstChnInfo);
     pstChnInfo->bCreated = FALSE;
@@ -4199,10 +4213,12 @@ static MI_S32 _MI_LDC_IMPL_DestroyChannelWrap(MI_LDC_DEV devId, MI_LDC_CHN chnId
 
     pstChnInfo->eStatus = E_MI_LDC_CHANNEL_STATUS_DESTROYED;
     LDC_CHN_WUNLOCK(5324, pstChnInfo);
+    CamOsTsemUp(&pstChnInfo->stCfgMutex);
     CamOsTsemUp(&pstDevInfo->stDevLock);
 
     CamOsRwsemDeinit(&pstChnInfo->stChnRwLock);
     CamOsTsemDeinit(&pstChnInfo->stViewResMutex);
+    CamOsTsemDeinit(&pstChnInfo->stCfgMutex);
     CamOsMemRelease(pstChnInfo);
 
     LDC_EXIT(5331, "");
