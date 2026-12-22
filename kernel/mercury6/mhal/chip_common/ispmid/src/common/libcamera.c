@@ -5926,10 +5926,12 @@ static int CameraIsp_RawStoreConfig(CameraRawStoreNode_e eRawStoreNode, CameraRa
 
 inline void CameraISP_ImageStoreLineCntHitProc(void *pData, void *pParam)
 {
-    IspMidChData_t *pChData = (IspMidChData_t *)pData;
+    u32 nSerialCh = (u32)pData;
+    IspMidChData_t *pChData;
 
     CamOsMutexLock(&g_tIspMidHandler.tGlobalLock);
 
+    pChData = (nSerialCh < 32) ? g_tIspMidHandler.pChData[nSerialCh] : NULL;
     if (!pChData || !pChData->bChEnabled)
     {
         ISPMID_ERR("%s, line:%d error!\n", __FUNCTION__, 7636);
@@ -5971,7 +5973,7 @@ int CameraRawStore(u32 nSerialCh, CameraRawStoreNode_e eNode, CameraRawStoreCfg_
         MS_BOOL bForceRiuEnable;
 
         if (ptRawStoreCfg->u16DmaEn && (eNode == eRawStoreNode_ISPOUT))
-            DrvIsp_RegisterCallback(hIsp, eISP_CB_TYPE_ISP_OUT_DMA_LINE_CNT0_HIT, CameraISP_ImageStoreLineCntHitProc, pChData);
+            DrvIsp_RegisterCallback(hIsp, eISP_CB_TYPE_ISP_OUT_DMA_LINE_CNT0_HIT, CameraISP_ImageStoreLineCntHitProc, (void *)nSerialCh);
 
         memset(&tIspExtWdmaAttr, 0, sizeof(ISP_EXT_WDMA_ATTR));
 
