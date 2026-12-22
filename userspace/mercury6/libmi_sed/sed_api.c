@@ -1185,6 +1185,11 @@ inline void _MI_SED_WorkThread(void *arg)
     SED_ASSERT(1783, pstChnRes);
     SED_ASSERT(1784, pstChnRes->bCreate);
 
+    if (E_MI_IVEOBJDETECT_ALGOPARAM == pstChnRes->stAttr.stAlgoAttr.eType)
+        prctl(PR_SET_NAME, "SED_IVE_DETCTOR");
+    else if (E_MI_MOTIONDETECT_ALGOPARAM == pstChnRes->stAttr.stAlgoAttr.eType)
+        prctl(PR_SET_NAME, "SED_Motion_WorkThread");
+
     while (pstChnRes->bCreate)
     {
         if (FALSE == pstChnRes->bStart)
@@ -1359,7 +1364,6 @@ MI_S32 MI_SED_CreateChn(MI_SED_CHN SedChn, MI_SED_DetectorAttr_t *pstAttr)
         }
 
         CamOsThreadCreate(&pstChnRes->threadWork, NULL, (void *)_MI_SED_WorkThread, pstChnRes);
-        prctl(PR_SET_NAME, "SED_IVE_DETCTOR");
     }
     else if (E_MI_CNNOBJDETECT_ALGOPARAM == pstAttr->stAlgoAttr.eType)
     {
@@ -1375,7 +1379,6 @@ MI_S32 MI_SED_CreateChn(MI_SED_CHN SedChn, MI_SED_DetectorAttr_t *pstAttr)
         }
 
         CamOsThreadCreate(&pstChnRes->threadWork, NULL, (void *)_MI_SED_WorkThread, pstChnRes);
-        prctl(PR_SET_NAME, "SED_Motion_WorkThread");
     }
 
     return MI_SUCCESS;
