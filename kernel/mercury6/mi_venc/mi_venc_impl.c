@@ -5965,6 +5965,7 @@ config_done:
     }
     else
     {
+        CamOsTimerDelete(&pstTaskInfo->monitor_timer);
         DBG_DEBUG(6487, "chn%u bStreamOn:%u\n", u32ChnId, pstChnRes->bStreamOn);
         goto drop;
     }
