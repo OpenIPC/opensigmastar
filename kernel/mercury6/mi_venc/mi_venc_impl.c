@@ -5609,6 +5609,7 @@ static mi_sys_TaskStatus_e _MI_VENC_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t *
     MI_U16 u16FrmIdx;
     MI_VENC_TaskInfo_t *pstTaskInfo = NULL;
     MI_U32 u32YBufferSize;
+    MI_U32 u32RamLines;
     MI_U32 index;
 
     MI_VENC_BUG_ON(6017, !pstInputTask);
@@ -5824,8 +5825,8 @@ static mi_sys_TaskStatus_e _MI_VENC_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t *
                 }
                 else
                 {
-                    DBG_ERR(6260, "chn%u get emi mem from mmap.ini error\n", u32ChnId);
-                    MI_VENC_BUG_ON(6261, 1);
+                    DBG_ERR(6260, "chn%u width %u needs E_MMAP_ID_EMI in mmap.ini\n", u32ChnId, pstInBuf->stFrameData.u16Width);
+                    goto drop;
                 }
 
                 stEncBufs.eInputMode = E_MHAL_VENC_INPUT_EMI;
@@ -5839,13 +5840,27 @@ static mi_sys_TaskStatus_e _MI_VENC_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t *
                 stEncBufs.u32InputYUVBuf2Size = ALIGN(stEncBufs.u32InputYUVBuf2Size, 256);
 
 
-                MI_VENC_BUG_ON(6275, stEncBufs.u32InputYUVBuf1Size + stEncBufs.u32InputYUVBuf2Size > pstMmapInfo->u32Size);
+                if (stEncBufs.u32InputYUVBuf1Size + stEncBufs.u32InputYUVBuf2Size > pstMmapInfo->u32Size)
+                {
+                    DBG_ERR(6275, "chn%u E_MMAP_ID_EMI of 0x%x bytes is too small for width %u\n", u32ChnId,
+                            pstMmapInfo->u32Size, pstInBuf->stFrameData.u16Width);
+                    goto drop;
+                }
                 goto config_done;
             }
         }
 
         u32YBufferSize = (E_MI_SYS_PIXEL_FRAME_YUV422_YUYV == pstInBuf->stFrameData.ePixelFormat)
                              ? pstInputTask->u32RamSize : pstInputTask->u32RamSize * 2 / 3;
+        u32RamLines = (E_MI_SYS_PIXEL_FRAME_YUV422_YUYV == pstInBuf->stFrameData.ePixelFormat)
+                          ? ALIGN(16, max_t(MI_U32, 1, pstDevRes->astAlign[pstChnRes->eDevType].tInputIMI422.u32AlignBufH))
+                          : ALIGN(32, max_t(MI_U32, 1, pstDevRes->astAlign[pstChnRes->eDevType].tInputIMI.u32AlignBufH));
+        if (_eCurrChipIdx > E_MI_SYS_CHIP_IDX_I6B0 && u32RamLines * stEncBufs.u32InputYUVBuf1Stride > u32YBufferSize)
+        {
+            DBG_ERR(6700, "chn%u sram of %u bytes does not hold %u lines of %u bytes\n", u32ChnId, u32YBufferSize,
+                    u32RamLines, stEncBufs.u32InputYUVBuf1Stride);
+            goto drop;
+        }
         stEncBufs.eInputMode = E_MHAL_VENC_INPUT_IMI;
         stEncBufs.u32InputYUVBuf1Size = 0;
         stEncBufs.u32InputYUVBuf2Size = 0;
