@@ -2003,7 +2003,11 @@ static inline MI_S32 _MI_SCL_IMPL_OutputAttrConfig(MI_SCL_DEV devId, MI_SCL_IMPL
         DBG_KMSG(2022, "Dev%d chn %d MHalVpeSclPortSizeConfig: sclid: %d, u16Width: %u, u16Height: %d\n", devId,
                  pstOutputTask->u32ChnId, pstMhalSclPortSizeCfg->enPort, pstMhalSclPortSizeCfg->u16Width,
                  pstMhalSclPortSizeCfg->u16Height);
-        MI_SCL_EXEC_FUNC(2026, MHalVpeSclPortSizeConfig(pstChnRes->pSclCtx, pstMhalSclPortSizeCfg));
+        if (MHalVpeSclPortSizeConfig(pstChnRes->pSclCtx, pstMhalSclPortSizeCfg) != TRUE)
+        {
+            DBG_ERR(2026, "exec function failed\n");
+            return MI_ERR_SCL_ILLEGAL_PARAM;
+        }
     }
 
     if (eMhalPort != E_MHAL_SCL_OUTPUT_PORTROT
@@ -2023,7 +2027,11 @@ static inline MI_S32 _MI_SCL_IMPL_OutputAttrConfig(MI_SCL_DEV devId, MI_SCL_IMPL
                  pstOutputTask->u32ChnId, pstMhalPreCropCfg->enPort, pstMhalPreCropCfg->stCropInfo.bCropEn,
                  pstMhalPreCropCfg->stCropInfo.stCropWin.u16X, pstMhalPreCropCfg->stCropInfo.stCropWin.u16Y,
                  pstMhalPreCropCfg->stCropInfo.stCropWin.u16Width, pstMhalPreCropCfg->stCropInfo.stCropWin.u16Height);
-        MI_SCL_EXEC_FUNC(2048, MHalVpeSclPreCropConfig(pstChnRes->pSclCtx, pstMhalPreCropCfg));
+        if (MHalVpeSclPreCropConfig(pstChnRes->pSclCtx, pstMhalPreCropCfg) != TRUE)
+        {
+            DBG_ERR(2048, "exec function failed\n");
+            return MI_ERR_SCL_ILLEGAL_PARAM;
+        }
     }
 
     if (pstMhalSclPortMirrorFlipCfg->bMirror != pstOutputPortRes->stOutPutParam.bMirror
@@ -2035,7 +2043,11 @@ static inline MI_S32 _MI_SCL_IMPL_OutputAttrConfig(MI_SCL_DEV devId, MI_SCL_IMPL
         DBG_KMSG(2057, "Dev%d chn %d,MHalVpeSclPortMirrorFlipConfig enOutPort:%d, bMirror:%d, bFlip:%d\n", devId,
                  pstOutputTask->u32ChnId, pstMhalSclPortMirrorFlipCfg->enOutPort, pstMhalSclPortMirrorFlipCfg->bMirror,
                  pstMhalSclPortMirrorFlipCfg->bFlip);
-        MI_SCL_EXEC_FUNC(2061, MHalVpeSclPortMirrorFlipConfig(pstChnRes->pSclCtx, pstMhalSclPortMirrorFlipCfg));
+        if (MHalVpeSclPortMirrorFlipConfig(pstChnRes->pSclCtx, pstMhalSclPortMirrorFlipCfg) != TRUE)
+        {
+            DBG_ERR(2061, "exec function failed\n");
+            return MI_ERR_SCL_ILLEGAL_PARAM;
+        }
     }
 
     if (pstMhalPreCropCfg->stCropInfo.bCropEn == TRUE)
@@ -2049,7 +2061,7 @@ static inline MI_S32 _MI_SCL_IMPL_OutputAttrConfig(MI_SCL_DEV devId, MI_SCL_IMPL
         pstOutputPortRes->stHVSPInSize.u16Height = pstInputRes->stMhalSclInputSizeCfg.u16Height;
     }
 
-    return s32Ret;
+    return MI_SUCCESS;
 }
 
 static inline MI_S32 _MI_SCL_IMPL_GetQpHistogram(MI_SCL_IMPL_ChnRes_t *pstChnRes, MI_SCL_PORT portId)
@@ -2187,7 +2199,10 @@ static MI_S32 _MI_SCL_IMPL_Process(MI_SCL_DEV devId, MI_SCL_CHANNEL chnId, MI_SY
             MI_SYS_FrameData_t *pstFrameData = &pstOutputTask->pastOutputPortBufInfo[portId]->stFrameData;
 
             pstChnRes->bUseDMA = TRUE;
-            _MI_SCL_IMPL_OutputAttrConfig(devId, pstOutputPortRes, pstOutputTask);
+            if (_MI_SCL_IMPL_OutputAttrConfig(devId, pstOutputPortRes, pstOutputTask) != MI_SUCCESS)
+            {
+                return MI_ERR_SCL_ILLEGAL_PARAM;
+            }
 
             stRgnCmd.stChnPortAttr.bEnable = TRUE;
             stRgnCmd.stChnPortAttr.bPpBuf = TRUE;
@@ -2256,6 +2271,7 @@ static MI_S32 _MI_SCL_IMPL_Process(MI_SCL_DEV devId, MI_SCL_CHANNEL chnId, MI_SY
                 {
                     DBG_ERR(2329, "scl %d, realtime mode not sram addr \n", portId);
                     pstChnRes->pstSclOutBuffConfig->stCfg[u8SclId].bEn = FALSE;
+                    return MI_ERR_SCL_ILLEGAL_PARAM;
                 }
             }
             else
@@ -2581,8 +2597,15 @@ static mi_sys_TaskStatus_e _MI_SCL_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
     }
     else
     {
-        _MI_SCL_IMPL_Process(pstDevRes->devId, pstInputTask->u32ChnId, pstInputTask->pastInputPortBufInfo[0],
-                             pstOutputTask);
+        if (_MI_SCL_IMPL_Process(pstDevRes->devId, pstInputTask->u32ChnId, pstInputTask->pastInputPortBufInfo[0],
+                                 pstOutputTask)
+            != MI_SUCCESS)
+        {
+            DBG_ERR(2656, "Dev %d, chn %d, scl process fail \n", pstDevRes->devId, pstInputTask->u32ChnId);
+            eTaskStatus = E_MI_SYS_TASK_DROP;
+            goto EXIT;
+        }
+
 
         if (pstChnRes->eSrcSelect == E_MI_SCL_SRC_FROM_YUV_REALTIME)
         {
