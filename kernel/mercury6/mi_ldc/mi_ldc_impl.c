@@ -848,6 +848,40 @@ static inline MI_U32 _MI_LDC_IMPL_UpdateViewResScore(MI_LDC_IMPL_ChnInfo_t *pstC
     return s32Ret;
 }
 
+static void _MI_LDC_IMPL_DropViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_U64 u64Pts)
+{
+    MI_U32 u32Index;
+    MI_LDC_IMPL_ViewRes_t *pstViewRes = NULL;
+    MI_LDC_IMPL_ViewRes_t *pstCurViewRes = NULL;
+
+    LDC_CHN_VLOCK(1286, pstChnInfo);
+    for (u32Index = 0; u32Index < MI_LDC_VIEW_RES_NUM; u32Index++)
+    {
+        MI_LDC_IMPL_ViewRes_t *pstTmpViewRes = &pstChnInfo->stLdcViewRes[u32Index];
+
+        if (pstTmpViewRes->eScore == E_MI_LDC_VIEW_RES_SCORE_2)
+            pstCurViewRes = pstTmpViewRes;
+
+        if (pstTmpViewRes->eScore == E_MI_LDC_VIEW_RES_SCORE_INV || !pstTmpViewRes->u32Ref || pstTmpViewRes->u64Pts < u64Pts)
+            continue;
+
+        if (!pstViewRes || pstTmpViewRes->u64Pts < pstViewRes->u64Pts
+            || (pstTmpViewRes->u64Pts == pstViewRes->u64Pts && pstTmpViewRes->eScore > pstViewRes->eScore))
+            pstViewRes = pstTmpViewRes;
+    }
+
+    if (pstViewRes)
+    {
+        pstViewRes->u32Ref--;
+        if (!pstViewRes->u32Ref && pstViewRes->eScore == E_MI_LDC_VIEW_RES_SCORE_1 && pstCurViewRes)
+        {
+            _MI_LDC_IMPL_InValidateViewRes(pstChnInfo, pstViewRes);
+            pstCurViewRes->eScore = E_MI_LDC_VIEW_RES_SCORE_1;
+        }
+    }
+    LDC_CHN_VUNLOCK(1320, pstChnInfo);
+}
+
 static MI_LDC_IMPL_ViewRes_t *_MI_LDC_IMPL_GetAndSetViewResByConfig(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_SYS_WindowRect_t stConfig, MI_U64 u64Pts)
 {
     MI_U32 u32ResIndex;
@@ -1532,9 +1566,8 @@ static mi_sys_TaskPrepareRes_e _MI_LDC_IMPL_OnPreProcessInputTask(struct MHAL_CM
         || pstInputTask->pastInputPortBufInfo[0]->eBufType != E_MI_SYS_BUFDATA_FRAME || !pstChnInfo->bCreated
         || pstChnInfo->eStatus != E_MI_LDC_CHANNEL_STATUS_START || pstChnInfo->bNeedDropTask == TRUE)
     {
-        LDC_KMSG(2443, "maxinputnum %d, inputbufinfo 0x%x buftype:%d chnstatus:%d drop:%d", pstInputTask->u32MaxValidInputPortNum,
-                 pstInputTask->pastInputPortBufInfo[0], pstInputTask->pastInputPortBufInfo[0]->eBufType, pstChnInfo->eStatus,
-                 pstChnInfo->bNeedDropTask);
+        LDC_KMSG(2443, "maxinputnum %d, inputbufinfo %p chnstatus:%d drop:%d", pstInputTask->u32MaxValidInputPortNum,
+                 pstInputTask->pastInputPortBufInfo[0], pstChnInfo->eStatus, pstChnInfo->bNeedDropTask);
         pstChnInfo->bNeedDropTask = FALSE;
         ePrePareTaskStatus = E_MI_SYS_TASK_PREPARE_DROP;
         goto __exit_unlock;
@@ -1696,6 +1729,26 @@ static inline MI_S32 _MI_LDC_IMPL_DebugPutInputTask(MI_LDC_IMPL_ChnInfo_t *pstCh
     return MI_SUCCESS;
 }
 
+static void _MI_LDC_IMPL_DropTask(MI_LDC_IMPL_DevInfo_t *pstDevInfo, MI_LDC_IMPL_ChnInfo_t *pstChnInfo,
+                                  mi_sys_ChnInputTaskInfo_t *pstInputTask, mi_sys_ChnOutputTaskInfo_t *pstOutputTask)
+{
+    if (pstInputTask->pInputTaskDrvPrivData)
+    {
+        CamOsMemCacheFree(&pstDevInfo->stTaskInfoMemCach, pstInputTask->pInputTaskDrvPrivData);
+        pstInputTask->pInputTaskDrvPrivData = NULL;
+    }
+
+    if (pstOutputTask && pstOutputTask->pOutputTaskDrvPrivData)
+    {
+        CamOsMemCacheFree(&pstDevInfo->stTaskInfoMemCach, pstOutputTask->pOutputTaskDrvPrivData);
+        pstOutputTask->pOutputTaskDrvPrivData = NULL;
+    }
+
+    LDC_HOLD_BUF_DEC(2648, pstChnInfo);
+    if (pstInputTask->pastInputPortBufInfo[0])
+        _MI_LDC_IMPL_DropViewRes(pstChnInfo, pstInputTask->pastInputPortBufInfo[0]->u64Pts);
+}
+
 static mi_sys_TaskStatus_e _MI_LDC_IMPL_EnqueueInputTask(struct MHAL_CMDQ_CmdqInterface_s *pstMHALCMDQ, mi_sys_ChnInputTaskInfo_t *pstInputTask,
                                                          mi_sys_ChnOutputTaskInfo_t *pstOutputTask, void *pUsrData)
 {
@@ -1722,10 +1775,9 @@ static mi_sys_TaskStatus_e _MI_LDC_IMPL_EnqueueInputTask(struct MHAL_CMDQ_CmdqIn
         || pstInputTask->pastInputPortBufInfo[0]->eBufType != E_MI_SYS_BUFDATA_FRAME || !pstOutputTask
         || !pstChnInfo->bCreated || pstChnInfo->eStatus != E_MI_LDC_CHANNEL_STATUS_START)
     {
-        LDC_KMSG(2545, "maxValidinputNum %d, inputbufferinfo 0x%x, buftype %d pstOutputTask:%llx chnstatus:%d",
-                 pstInputTask->u32MaxValidInputPortNum, pstInputTask->pastInputPortBufInfo[0],
-                 pstInputTask->pastInputPortBufInfo[0]->eBufType, pstOutputTask, pstChnInfo->eStatus);
-        LDC_HOLD_BUF_DEC(2549, pstChnInfo);
+        LDC_KMSG(2545, "maxValidinputNum %d, inputbufferinfo %p, pstOutputTask:%p chnstatus:%d",
+                 pstInputTask->u32MaxValidInputPortNum, pstInputTask->pastInputPortBufInfo[0], pstOutputTask,
+                 pstChnInfo->eStatus);
         eTaskStatus = E_MI_SYS_TASK_DROP;
         goto __exit_unlock;
     }
@@ -1739,7 +1791,6 @@ static mi_sys_TaskStatus_e _MI_LDC_IMPL_EnqueueInputTask(struct MHAL_CMDQ_CmdqIn
     else
     {
         pstChnInfo->stOutPortInfo[0].u64GetOutputBuffFailCnt++;
-        LDC_HOLD_BUF_DEC(2569, pstChnInfo);
         eTaskStatus = E_MI_SYS_TASK_DROP;
         goto __exit_unlock;
     }
@@ -1768,6 +1819,8 @@ static mi_sys_TaskStatus_e _MI_LDC_IMPL_EnqueueInputTask(struct MHAL_CMDQ_CmdqIn
     else
     {
         DBG_ERR(2597, "memcache alloc fail \n");
+        eTaskStatus = E_MI_SYS_TASK_DROP;
+        goto __exit_unlock;
     }
 
     LDC_TRACE(pstChnInfo, LDC_TRACE_VIEW_RES, "trace", 2600, "process start buf: 0x%x pts:%llu", pstInputTask->pastInputPortBufInfo[0],
@@ -1783,7 +1836,6 @@ static mi_sys_TaskStatus_e _MI_LDC_IMPL_EnqueueInputTask(struct MHAL_CMDQ_CmdqIn
 
         if (s32Ret == MI_ERR_LDC_BUSY)
         {
-            LDC_HOLD_BUF_DEC(2616, pstChnInfo);
             eTaskStatus = E_MI_SYS_TASK_DROP;
             goto __exit_unlock;
         }
@@ -1815,7 +1867,6 @@ static mi_sys_TaskStatus_e _MI_LDC_IMPL_EnqueueInputTask(struct MHAL_CMDQ_CmdqIn
             }
         }
 
-        LDC_HOLD_BUF_DEC(2648, pstChnInfo);
         DBG_WRN(2649, "channel %d, drop task\n", pstInputTask->u32ChnId);
         eTaskStatus = E_MI_SYS_TASK_DROP;
     }
@@ -1826,6 +1877,9 @@ static mi_sys_TaskStatus_e _MI_LDC_IMPL_EnqueueInputTask(struct MHAL_CMDQ_CmdqIn
     }
 
 __exit_unlock:
+    if (eTaskStatus == E_MI_SYS_TASK_DROP)
+        _MI_LDC_IMPL_DropTask(pstDevInfo, pstChnInfo, pstInputTask, pstOutputTask);
+
     LDC_FLOW(2658, "");
     LDC_CHN_RUNLOCK(2660, pstChnInfo);
 
