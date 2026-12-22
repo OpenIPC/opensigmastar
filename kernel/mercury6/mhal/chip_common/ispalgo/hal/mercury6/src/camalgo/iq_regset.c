@@ -3120,11 +3120,11 @@ int hal_DoIQPerFrame(iq_handle_t *handle)
 
         hal_IQ_Set_ALL(handle, ENU_OBC, isoind, handle->doIPMode[ENU_OBC]);
         hal_IQ_Set_ALL(handle, ENU_OBC_P1, isoind, handle->doIPMode[ENU_OBC_P1]);
-
-        hal_IQ_Set_ALL(handle, ENU_WDRLOC, isoind, handle->doIPMode[ENU_WDRLOC]);
-
-        IQ_Patch_NR3D_bAEAccControlMdThGain(handle);
     }
+
+    hal_IQ_Set_ALL(handle, ENU_WDRLOC, isoind, handle->doIPMode[ENU_WDRLOC]);
+
+    IQ_Patch_NR3D_bAEAccControlMdThGain(handle);
 
     if (handle->IQAPI20.APITrigger.APICHK[API20_CTG] == 1)
     {
