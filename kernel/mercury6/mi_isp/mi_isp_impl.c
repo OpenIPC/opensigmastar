@@ -4720,11 +4720,16 @@ MI_S32 MI_ISP_IMPL_StopChannel(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId)
     if (pstMainChnRes->bStart == TRUE)
     {
         MI_ISP_CHN_DOWN_WRITE(pstMainChnRes, 4873);
-        mi_sys_SetInputPortSidebandMsg(pstMainDevRes->hMiDev, ChnId, 0, 0, MI_ISP_SIDEBAND_MSG_ENQUEUE(FALSE));
-        MI_SYS_BUG_ON(4874, MI_SUCCESS != mi_sys_DisableInputPort(pstMainDevRes->hMiDev, ChnId, 0, 0));
-        MI_SYS_BUG_ON(4875, MI_SUCCESS != mi_sys_DisableChannel(pstMainDevRes->hMiDev, ChnId));
         pstMainChnRes->bStart = FALSE;
+        mi_sys_SetInputPortSidebandMsg(pstMainDevRes->hMiDev, ChnId, 0, 0, MI_ISP_SIDEBAND_MSG_ENQUEUE(FALSE));
         MI_ISP_CHN_UP_WRITE(pstMainChnRes, 4877);
+
+        if (MI_SUCCESS != mi_sys_BlockingDisableInputPort(pstMainDevRes->hMiDev, ChnId, 0, 0, 1000))
+        {
+            DBG_WRN(4874, "dev%d, chn%d, input buffers still in use after 1s\n", DevId, ChnId);
+            MI_SYS_BUG_ON(4874, MI_SUCCESS != mi_sys_DisableInputPort(pstMainDevRes->hMiDev, ChnId, 0, 0));
+        }
+        MI_SYS_BUG_ON(4875, MI_SUCCESS != mi_sys_DisableChannel(pstMainDevRes->hMiDev, ChnId));
 
         while (CamOsAtomicRead(&pstMainChnRes->stAtomTask) != 0)
         {
@@ -4971,15 +4976,20 @@ MI_S32 MI_ISP_IMPL_DisableOutputPort(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_
     pstPortRes = &pstMainDevRes->pstChnRes[ChnId]->stOutputPortRes[portId];
     if (pstPortRes->bEnable == TRUE)
     {
-        MI_SYS_BUG_ON(5118, MI_SUCCESS != mi_sys_DisableOutputPort(pstMainDevRes->hMiDev, ChnId, 0, portId));
         pstPortRes->bEnable = FALSE;
+        MI_ISP_CHN_UP_WRITE(pstMainChnRes, 5127);
+
+        if (MI_SUCCESS != mi_sys_BlockingDisableOutputPort(pstMainDevRes->hMiDev, ChnId, 0, portId, 1000))
+        {
+            DBG_WRN(5118, "dev%d, chn%d, port%d, output buffers still in use after 1s\n", DevId, ChnId, portId);
+            MI_SYS_BUG_ON(5118, MI_SUCCESS != mi_sys_DisableOutputPort(pstMainDevRes->hMiDev, ChnId, 0, portId));
+        }
     }
     else
     {
+        MI_ISP_CHN_UP_WRITE(pstMainChnRes, 5127);
         DBG_WRN(5124, "Dev %d, Chn %d, port %d, have disable \n", DevId, ChnId, portId);
     }
-
-    MI_ISP_CHN_UP_WRITE(pstMainChnRes, 5127);
 
     DBG_EXIT_OK(5128, "\n");
 

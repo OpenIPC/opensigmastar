@@ -111,7 +111,12 @@ MI_S32 mi_sys_EnableOutputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId
 
 MI_S32 mi_sys_DisableOutputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId)
 {
-    return MI_SYS_IMPL_DisableOutputPort(miSysDrvHandle, u32ChnId, s32PassId, u32PortId);
+    return MI_SYS_IMPL_DisableOutputPort(miSysDrvHandle, u32ChnId, s32PassId, u32PortId, FALSE, 0);
+}
+
+MI_S32 mi_sys_BlockingDisableOutputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_S32 s32TimeOutMs)
+{
+    return MI_SYS_IMPL_DisableOutputPort(miSysDrvHandle, u32ChnId, s32PassId, u32PortId, TRUE, s32TimeOutMs);
 }
 
 MI_S32 mi_sys_SetOutputPortBufExtConf(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_SYS_FrameBufExtraConfig_t *pstBufExtraConf)
@@ -171,7 +176,12 @@ MI_S32 mi_sys_GetOutputPortSidebandMsg(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 
 
 MI_S32 mi_sys_DisableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId)
 {
-    return MI_SYS_IMPL_DisableInputPort(miSysDrvHandle, u32ChnId, s32PassId, u32PortId);
+    return MI_SYS_IMPL_DisableInputPort(miSysDrvHandle, u32ChnId, s32PassId, u32PortId, FALSE, 0);
+}
+
+MI_S32 mi_sys_BlockingDisableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_S32 s32TimeOutMs)
+{
+    return MI_SYS_IMPL_DisableInputPort(miSysDrvHandle, u32ChnId, s32PassId, u32PortId, TRUE, s32TimeOutMs);
 }
 
 MI_S32 mi_sys_MmapBufToMultiUserVirAddr(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_SYS_BufInfo_t *pstBufInfo, void **ppBufHandle, MI_BOOL bCache, MI_BOOL bFlushCache)
@@ -464,11 +474,13 @@ EXPORT_SYMBOL(mi_sys_DisableChannel);
 EXPORT_SYMBOL(mi_sys_EnableChannel);
 EXPORT_SYMBOL(mi_sys_EnableOutputPort);
 EXPORT_SYMBOL(mi_sys_DisableOutputPort);
+EXPORT_SYMBOL(mi_sys_BlockingDisableOutputPort);
 EXPORT_SYMBOL(mi_sys_SetOutputPortBufExtConf);
 EXPORT_SYMBOL(mi_sys_GetOutputPortBufExtConf);
 EXPORT_SYMBOL(mi_sys_SetOutputPortBufClearConf);
 EXPORT_SYMBOL(mi_sys_EnableInputPort);
 EXPORT_SYMBOL(mi_sys_DisableInputPort);
+EXPORT_SYMBOL(mi_sys_BlockingDisableInputPort);
 EXPORT_SYMBOL(mi_sys_SetInputPortBufExtConf);
 EXPORT_SYMBOL(mi_sys_GetInputPortBufExtConf);
 EXPORT_SYMBOL(mi_sys_SetInputPortBufClearConf);

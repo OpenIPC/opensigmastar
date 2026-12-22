@@ -5589,10 +5589,15 @@ MI_S32 MI_SCL_IMPL_StopChannel(MI_SCL_DEV DevId, MI_SCL_CHANNEL ChnId)
     {
         MI_SCL_CHN_DOWN_WRITE(5898, pstChnRes);
         pstChnRes->bStart = FALSE;
-        MI_SYS_BUG_ON(5900, MI_SUCCESS != mi_sys_DisableInputPort(pstDevRes->hMiDev, ChnId, 0, 0));
+        MI_SCL_CHN_UP_WRITE(5902, pstChnRes);
+
+        if (MI_SUCCESS != mi_sys_BlockingDisableInputPort(pstDevRes->hMiDev, ChnId, 0, 0, 1000))
+        {
+            DBG_WRN(5900, "dev%d, chn%d, input buffers still in use after 1s\n", DevId, ChnId);
+            MI_SYS_BUG_ON(5900, MI_SUCCESS != mi_sys_DisableInputPort(pstDevRes->hMiDev, ChnId, 0, 0));
+        }
         MI_SYS_BUG_ON(5901, MI_SUCCESS != mi_sys_DisableChannel(pstDevRes->hMiDev, ChnId));
         mi_sys_SetInputPortSidebandMsg(pstDevRes->hMiDev, ChnId, 0, 0, MI_SCL_SIDEBAND_MSG_ENQUEUE(FALSE));
-        MI_SCL_CHN_UP_WRITE(5902, pstChnRes);
         while (CamOsAtomicRead(&pstChnRes->stAtomTask) != 0)
         {
             u16RetryCnt--;
@@ -5867,7 +5872,6 @@ MI_S32 MI_SCL_IMPL_DisableOutputPort(MI_SCL_DEV DevId, MI_SCL_CHANNEL ChnId, MI_
     pstPortRes = &pstDevRes->pstChnRes[ChnId]->stOutputPortRes[PortId];
     if (pstPortRes->bEnable == TRUE)
     {
-        MI_SYS_BUG_ON(6181, MI_SUCCESS != mi_sys_DisableOutputPort(pstDevRes->hMiDev, ChnId, 0, PortId));
         pstPortRes->bEnable = FALSE;
         if (pstPortRes->stBindSetting.u32BindMode == E_MI_SYS_BIND_TYPE_REALTIME)
         {
@@ -5881,13 +5885,20 @@ MI_S32 MI_SCL_IMPL_DisableOutputPort(MI_SCL_DEV DevId, MI_SCL_CHANNEL ChnId, MI_
                 MI_SCL_IMPL_FindSclJpegSramMaxSize(DevId, PortId);
             }
         }
+        MI_SCL_CHN_UP_WRITE(6204, pstChnRes);
+
+        if (MI_SUCCESS != mi_sys_BlockingDisableOutputPort(pstDevRes->hMiDev, ChnId, 0, PortId, 1000))
+        {
+            DBG_WRN(6181, "dev%d, chn%d, port%d, output buffers still in use after 1s\n", DevId, ChnId, PortId);
+            MI_SYS_BUG_ON(6181, MI_SUCCESS != mi_sys_DisableOutputPort(pstDevRes->hMiDev, ChnId, 0, PortId));
+        }
     }
     else
     {
+        MI_SCL_CHN_UP_WRITE(6204, pstChnRes);
         DBG_WRN(6199, "Dev %d, chnId %d, port %d, have disable \n", DevId, ChnId, PortId);
     }
     DBG_EXIT(6202, "\n");
-    MI_SCL_CHN_UP_WRITE(6204, pstChnRes);
     return MI_SUCCESS;
 }
 

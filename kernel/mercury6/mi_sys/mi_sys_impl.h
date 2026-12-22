@@ -93,6 +93,8 @@ struct MI_SYS_InputPort_s
     MI_SYS_InputPortInferDAG_Info_t stInferDAGInfo;
     struct MI_SYS_BufferQueue_s stDumpInjectBufQueue;
     struct MI_SYS_BufferQueue_s stDumpBindInBufQueue;
+    CamOsTsem_t stPortStateSemlock;
+    CamOsCondition_t stTcondWaitBufClear;
 };
 
 typedef struct MI_SYS_InputPort_s MI_SYS_InputPort_t;
@@ -134,6 +136,9 @@ struct MI_SYS_OutputPort_s
     MI_BOOL bEnableLowLatency;
     MI_U32 u32LowLatencyParam;
     MI_U8 u8PortBufName[16];
+    CamOsTsem_t stPortStateSemlock;
+    CamOsCondition_t stTcondWaitBufClear;
+    CamOsAtomic_t usrOutputPortBufQueuePipeBufCnt;
 };
 
 typedef struct MI_SYS_OutputPort_s MI_SYS_OutputPort_t;
@@ -552,7 +557,7 @@ MI_S32 MI_SYS_IMPL_DisableChannel(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32Ch
 
 MI_S32 MI_SYS_IMPL_EnableOutputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId);
 
-MI_S32 MI_SYS_IMPL_DisableOutputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId);
+MI_S32 MI_SYS_IMPL_DisableOutputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_BOOL bIsBlock, MI_S32 s32TimeOutMs);
 
 MI_S32 MI_SYS_IMPL_SetOutputPortBufExtConf(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_SYS_FrameBufExtraConfig_t *pstBufExtraConf);
 
@@ -572,7 +577,7 @@ MI_S32 MI_SYS_IMPL_SetOutputPortUserFIFOBlockMode(MI_SYS_DRV_HANDLE miSysDrvHand
 
 MI_S32 MI_SYS_IMPL_EnableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId);
 
-MI_S32 MI_SYS_IMPL_DisableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId);
+MI_S32 MI_SYS_IMPL_DisableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_BOOL bIsBlock, MI_S32 s32TimeOutMs);
 
 MI_S32 MI_SYS_IMPL_SetInputPortSidebandMsg(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_U64 u64SidebandMsg);
 
