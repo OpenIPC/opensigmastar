@@ -378,6 +378,34 @@ static inline short unsigned int __HalSclCalDdaOutputWidthSize(HalVpeDmaPort_e e
     return u16Size;
 }
 
+static inline short unsigned int __HalSclCalWideDdaOutputWidthSize(unsigned int u32LbWidth, long long unsigned int u64HvspIn, long long unsigned int u64HvspOut, unsigned char bVerFilter)
+{
+    short unsigned int u16Size;
+    unsigned int       u32Ratio;
+    unsigned int       u32MaxWidth = bVerFilter ? u32LbWidth : u32LbWidth * 2;
+
+    __HalSclCalPortSizeRatioInfo(u64HvspIn, u64HvspOut, &u32Ratio);
+    u16Size = __HalSclFindDdaOutputSize(u32MaxWidth, u64HvspOut);
+    if (u32Ratio <= (gbFunc[7] << 20) / gbFunc[8])
+    {
+        u16Size = u64HvspIn;
+    }
+    if (u16Size > u32MaxWidth)
+    {
+        u16Size = u32MaxWidth;
+        __HalSclCalPortSizeRatioInfo(u16Size, u64HvspOut, &u32Ratio);
+        if (u32Ratio > 0x155555 && u64HvspOut < u32LbWidth)
+        {
+            u16Size = u32LbWidth;
+        }
+    }
+    else if (u16Size > u32LbWidth && u32Ratio > 0x12D2D2)
+    {
+        u16Size = u32LbWidth;
+    }
+    return u16Size;
+}
+
 static inline void __HalSclGetPortDDAOutSizeInfo(HalSetSizeConfig_t *pstSize, MhalSclHandleConfig_t *pstMhalCtx)
 {
     long long unsigned int u64HvspIn;
@@ -441,24 +469,8 @@ static inline void __HalSclGetPortDDAOutSizeInfo(HalSetSizeConfig_t *pstSize, Mh
         {
             if (u64HvspIn != u64HvspOut || u8EnVScaling)
             {
-                if (u8EnVScaling > 1)
-                {
-                    pstSize->stDdaOutputSizeCfg.u16Width =
-                        __HalSclFindDdaOutputSize(HAL_SCL_IF_LB_WIDTH(pstSize->pstInQ->enPortId), u64HvspOut);
-                    if (pstSize->stDdaOutputSizeCfg.u16Width > HAL_SCL_IF_LB_WIDTH(pstSize->pstInQ->enPortId))
-                    {
-                        pstSize->stDdaOutputSizeCfg.u16Width = HAL_SCL_IF_LB_WIDTH(pstSize->pstInQ->enPortId);
-                    }
-                }
-                else
-                {
-                    pstSize->stDdaOutputSizeCfg.u16Width =
-                        __HalSclFindDdaOutputSize(HAL_SCL_IF_LB_WIDTH(pstSize->pstInQ->enPortId) * 2, u64HvspOut);
-                    if (pstSize->stDdaOutputSizeCfg.u16Width > HAL_SCL_IF_LB_WIDTH(pstSize->pstInQ->enPortId) * 2)
-                    {
-                        pstSize->stDdaOutputSizeCfg.u16Width = HAL_SCL_IF_LB_WIDTH(pstSize->pstInQ->enPortId) * 2;
-                    }
-                }
+                pstSize->stDdaOutputSizeCfg.u16Width = __HalSclCalWideDdaOutputWidthSize(
+                    HAL_SCL_IF_LB_WIDTH(pstSize->pstInQ->enPortId), u64HvspIn, u64HvspOut, u8EnVScaling > 1);
             }
         }
         else if (u64HvspIn > u64HvspOut)
