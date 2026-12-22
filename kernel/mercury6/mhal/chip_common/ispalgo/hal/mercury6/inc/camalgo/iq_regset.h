@@ -608,6 +608,9 @@ struct __iq_handle_t
     MS_U16 Defog_Temp[256];
     IQ_EN NR3D_CALI_NE_ENABLE;
     MS_U32 VerInfo_Vendor;
+    MS_U32 nTotalGain_past;
+    MS_U32 nIspGain_past;
+    MS_U32 nIspGainHDR_past;
 };
 
 typedef struct __iq_handle_t iq_handle_t;

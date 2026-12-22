@@ -2695,6 +2695,7 @@ void CameraIspAlgo_UpdateIQ(IspMidChData_t *pChData, IspAllStats_t *ptStats, u32
         CameraISP_UpdateIqDirtyShd(pChData);
     }
 
+    CameraIspAlgo_DoIqPerFrame(pChData, ptStats);
     CameraISP_UpdateIqShdPerFrame(pChData);
 
     {

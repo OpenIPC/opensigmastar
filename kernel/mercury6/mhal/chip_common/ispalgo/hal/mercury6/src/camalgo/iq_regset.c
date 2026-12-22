@@ -3110,16 +3110,13 @@ int hal_DoIQ(iq_handle_t *handle)
 int hal_DoIQPerFrame(iq_handle_t *handle)
 {
     MS_U8 isoind = handle->iq_info3a.iq_ind_now;
-    static MS_U32 nTotalGain_past;
-    static MS_U32 nIspGain_past;
-    static MS_U32 nIspGainHDR_past;
 
-    if (handle->IqInput->nTotalGain != nTotalGain_past || handle->IqInput->nIspGain != nIspGain_past ||
-        handle->IqInput->nIspGainHDR != nIspGainHDR_past)
+    if (handle->IqInput->nTotalGain != handle->nTotalGain_past || handle->IqInput->nIspGain != handle->nIspGain_past ||
+        handle->IqInput->nIspGainHDR != handle->nIspGainHDR_past)
     {
-        nTotalGain_past = handle->IqInput->nTotalGain;
-        nIspGain_past = handle->IqInput->nIspGain;
-        nIspGainHDR_past = handle->IqInput->nIspGainHDR;
+        handle->nTotalGain_past = handle->IqInput->nTotalGain;
+        handle->nIspGain_past = handle->IqInput->nIspGain;
+        handle->nIspGainHDR_past = handle->IqInput->nIspGainHDR;
 
         hal_IQ_Set_ALL(handle, ENU_OBC, isoind, handle->doIPMode[ENU_OBC]);
         hal_IQ_Set_ALL(handle, ENU_OBC_P1, isoind, handle->doIPMode[ENU_OBC_P1]);
