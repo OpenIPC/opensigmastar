@@ -244,6 +244,7 @@ int eptz_lib_parameter_set(eptz_data *apteptzData, mi_eptz_para *aptmi_erp_para)
         goto debug;
     }
     apteptzData->bin_status = BIN_READY;
+    apteptzData->para.tconfig_para.ptchnattr = aptmi_erp_para->tconfig_para.ptchnattr;
 
     switch ((int)apteptzData->para.tconfig_para.ldc_mode)
     {

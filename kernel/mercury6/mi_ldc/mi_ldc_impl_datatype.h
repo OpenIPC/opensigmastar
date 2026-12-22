@@ -90,15 +90,9 @@ struct MI_LDC_IMPL_ChnAttr_s
     MI_U16 u16FocalLength;
     MI_LDC_IMPL_MmaBuf_t stConfigBuf;
     MI_LDC_MapInfoType_e eInfoType;
-    union
-    {
-        MI_LDC_IMPL_MmaBuf_t stCalibInfo;
-        union
-        {
-            MI_LDC_IMPL_MmaBuf_t stDispMapInfo_X;
-            MI_LDC_IMPL_MmaBuf_t stDispMapInfo_Y;
-        };
-    };
+    MI_LDC_IMPL_MmaBuf_t stCalibInfo;
+    MI_LDC_IMPL_MmaBuf_t stDispMapInfo_X;
+    MI_LDC_IMPL_MmaBuf_t stDispMapInfo_Y;
 };
 
 typedef struct MI_LDC_IMPL_ChnAttr_s MI_LDC_IMPL_ChnAttr_t;

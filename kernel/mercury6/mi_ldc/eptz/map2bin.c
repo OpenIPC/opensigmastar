@@ -1,16 +1,18 @@
 #include "map2bin.h"
+#include "debug.h"
 #include "out_set.h"
 
 int map2bin_out_init(eptz_data *aptrscData, mi_eptz_para *aptrsc_para)
 {
     unsigned int grid = aptrsc_para->tconfig_para.grid_size;
+    unsigned int grid_h = aptrsc_para->tconfig_para.grid_size_h;
     eptz_out_tile *ptout_tile = &aptrscData->out_tile;
 
     out_set_map2bin(aptrsc_para, &ptout_tile->flip_mode, &aptrscData->dst_img, &aptrscData->out_table);
     ptout_tile->tile_size = grid;
-    ptout_tile->tile_size_h = aptrsc_para->tconfig_para.grid_size_h;
+    ptout_tile->tile_size_h = grid_h;
     ptout_tile->out_width_tile = EPTZ_TILE_NUM(aptrscData->out_table.ulwidth, grid);
-    ptout_tile->out_height_tile = EPTZ_TILE_NUM(aptrscData->out_table.ulheight, grid);
+    ptout_tile->out_height_tile = EPTZ_TILE_NUM(aptrscData->out_table.ulheight, grid_h);
     ptout_tile->out_width_tile_stride = ((ptout_tile->out_width_tile + 1) >> 1) << 2;
 
     return MI_EPTZ_ERR_NONE;
@@ -52,7 +54,22 @@ int map2bin_map_float2Q15(float *mapx_float, float *mapy_float, Q15 *mapx_Q15, Q
 
 int map2bin_process(eptz_data *aptmap2binData)
 {
+    mi_eptz_chnattr_t *ptchnattr = aptmap2binData->para.tconfig_para.ptchnattr;
+    unsigned int map_len = aptmap2binData->out_tile.out_height_tile * aptmap2binData->out_tile.out_width_tile * 4;
     int err_state;
+
+    if (ptchnattr != NULL && ptchnattr->pXmapAddr != NULL && ptchnattr->pYmapAddr != NULL)
+    {
+        if (ptchnattr->u32XmapSize != map_len || ptchnattr->u32YmapSize != map_len)
+        {
+            EPTZ_ERR("ERROR: displacement map length is not correct:%u, x %u, y %u.\n", map_len, ptchnattr->u32XmapSize,
+                     ptchnattr->u32YmapSize);
+            return MI_EPTZ_ERR_LDC_BIN_READ;
+        }
+
+        return map2bin_map_float2Q15(ptchnattr->pXmapAddr, ptchnattr->pYmapAddr, aptmap2binData->mapx_Q15,
+                                     aptmap2binData->mapy_Q15, aptmap2binData);
+    }
 
     err_state = map2bin_map_read(aptmap2binData);
     if (err_state != MI_EPTZ_ERR_NONE)

@@ -169,7 +169,7 @@ int eptz_init(eptz_data *apteptzData, mi_eptz_para *apteptz_para)
     else
         apteptzData->para.fov_out = fov_out_1p;
 
-    if (apteptzData->para.tconfig_para.ldc_mode != LDC_MODE_ST_STITCH)
+    if (apteptzData->para.tconfig_para.ldc_mode != LDC_MODE_ST_STITCH && apteptzData->para.tconfig_para.ldc_mode != LDC_MODE_MAP2BIN)
     {
         EPTZ_DBG("[DEBUG] deb_state: %d\n", 0x402);
         EPTZ_DBG("[DEBUG] deb_state: %d\n", 0x403);
@@ -194,7 +194,7 @@ int eptz_init(eptz_data *apteptzData, mi_eptz_para *apteptz_para)
     y_ratio = (float)ptconfig->y_resize_ratio * 0.01f;
     apteptzData->src_img.ulxc = in_width / 2;
     apteptzData->src_img.ulyc = in_height / 2;
-    if (apteptzData->para.tconfig_para.calib_type == 2)
+    if (apteptzData->para.tconfig_para.calib_type == 2 || apteptzData->para.tconfig_para.ldc_mode == LDC_MODE_MAP2BIN)
     {
         calib_width = in_width;
         calib_height = in_height;

@@ -2565,12 +2565,15 @@ static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_
     switch (pstTmpInerChnAttr->eInfoType)
     {
         case MI_LDC_MAPINFOTYPE_DISPMAP:
+            memset(&pstTmpInerChnAttr->stCalibInfo, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
             LDC_ALLOC_AND_COPY_MAP(3495, pstChnInfo, "dispmap_x", pstDispMapInfo->pXmapAddr, pstDispMapInfo->u32XmapSize,
                                    &pstTmpInerChnAttr->stDispMapInfo_X);
             LDC_ALLOC_AND_COPY_MAP(3497, pstChnInfo, "dispmap_y", pstDispMapInfo->pYmapAddr, pstDispMapInfo->u32YmapSize,
                                    &pstTmpInerChnAttr->stDispMapInfo_Y);
             break;
         case MI_LDC_MAPINFOTYPE_SENSORCALIB:
+            memset(&pstTmpInerChnAttr->stDispMapInfo_X, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
+            memset(&pstTmpInerChnAttr->stDispMapInfo_Y, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
             LDC_ALLOC_AND_COPY_MAP(3501, pstChnInfo, "sensorcalib", pstCalibInfo->pCalibPolyBinAddr, pstCalibInfo->u32CalibPolyBinSize,
                                    &pstTmpInerChnAttr->stCalibInfo);
             break;

@@ -174,6 +174,10 @@ struct _mi_eptz_chnattr_t
     unsigned int u32ConfigSize;
     void *pCalibPolyBinAddr;
     unsigned int u32CalibPolyBinSize;
+    unsigned int u32XmapSize;
+    unsigned int u32YmapSize;
+    void *pXmapAddr;
+    void *pYmapAddr;
 };
 
 typedef struct _mi_eptz_chnattr_t mi_eptz_chnattr_t;

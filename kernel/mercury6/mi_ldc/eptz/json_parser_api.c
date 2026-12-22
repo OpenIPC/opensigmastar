@@ -124,6 +124,7 @@ static int _MI_LDC_LoadPersMatrix(cJSON *pMatrix, float *m33)
     pm33[5] = round_fixed(m33[5], 8.0);
     pm33[6] = round_fixed(m33[6], 33554432.0);
     pm33[7] = round_fixed(m33[7], 33554432.0);
+    pm33[8] = round_fixed(m33[8], 8.0);
 
     return 0;
 }
@@ -158,11 +159,25 @@ static int _MI_LDC_LoadEptzConfig(cJSON *pJsonRoot, mi_eptz_para *ptconfig_para)
     ptconfig_para->tconfig_para.in_height = getIntValue(ptconfig_obj, "in_height");
     ptconfig_para->tconfig_para.out_width = getIntValue(ptconfig_obj, "out_width");
     ptconfig_para->tconfig_para.out_height = getIntValue(ptconfig_obj, "out_height");
+    ptconfig_para->tconfig_para.grid_size = getIntValue(ptconfig_obj, "grid_size");
+    ptconfig_para->tconfig_para.grid_size_h = getIntValue(ptconfig_obj, "grid_size_h");
+    ptconfig_para->tconfig_para.hw_mode = getIntValue(ptconfig_obj, "hw_mode");
+    ptconfig_para->tconfig_para.ldc_eis_split = getIntValue(ptconfig_obj, "ldc_eis_split");
+    ptconfig_para->tconfig_para.table_width = getIntValue(ptconfig_obj, "table_width");
+    ptconfig_para->tconfig_para.xBaseBits = getIntValue(ptconfig_obj, "xBaseBits");
+    ptconfig_para->tconfig_para.yBaseBits = getIntValue(ptconfig_obj, "yBaseBits");
+    ptconfig_para->tconfig_para.crop_en = getIntValue(ptconfig_obj, "crop_en");
+    ptconfig_para->tconfig_para.table_mode = (mi_TABLE_MODE)getIntValue(ptconfig_obj, "table_mode");
+    ptconfig_para->tconfig_para.pixel_size = EPTZ_PIXEL_SIZE_NONE;
+    ptconfig_para->tconfig_para.ptchnattr = NULL;
+    ptconfig_para->view_index = getIntValue(pJsonRoot, "view_index");
+    ptconfig_para->deb_state = getIntValue(pJsonRoot, "deb_state");
+    if (ptconfig_para->tconfig_para.ldc_mode == LDC_MODE_MAP2BIN)
+        return 0;
+
     ptconfig_para->tconfig_para.in_xc = getIntValue(ptconfig_obj, "in_xc");
     ptconfig_para->tconfig_para.in_yc = getIntValue(ptconfig_obj, "in_yc");
     ptconfig_para->tconfig_para.in_fisheye_radius = getIntValue(ptconfig_obj, "in_fisheye_radius");
-    ptconfig_para->tconfig_para.grid_size = getIntValue(ptconfig_obj, "grid_size");
-    ptconfig_para->tconfig_para.grid_size_h = getIntValue(ptconfig_obj, "grid_size_h");
     ptconfig_para->tconfig_para.pan_min = getIntValue(ptconfig_obj, "pan_min");
     ptconfig_para->tconfig_para.pan_max = getIntValue(ptconfig_obj, "pan_max");
     ptconfig_para->tconfig_para.tilt_min = getIntValue(ptconfig_obj, "tilt_min");
@@ -173,13 +188,8 @@ static int _MI_LDC_LoadEptzConfig(cJSON *pJsonRoot, mi_eptz_para *ptconfig_para)
     ptconfig_para->tconfig_para.rotate_max = getIntValue(ptconfig_obj, "rotate_max");
     ptconfig_para->tconfig_para.radius_min = getIntValue(ptconfig_obj, "radius_min");
     ptconfig_para->tconfig_para.radius_max = getIntValue(ptconfig_obj, "radius_max");
-    ptconfig_para->tconfig_para.hw_mode = getIntValue(ptconfig_obj, "hw_mode");
     ptconfig_para->tconfig_para.in_xc_offset = getIntValue(ptconfig_obj, "in_xc_offset");
     ptconfig_para->tconfig_para.in_yc_offset = getIntValue(ptconfig_obj, "in_yc_offset");
-    ptconfig_para->tconfig_para.ldc_eis_split = getIntValue(ptconfig_obj, "ldc_eis_split");
-    ptconfig_para->tconfig_para.table_width = getIntValue(ptconfig_obj, "table_width");
-    ptconfig_para->tconfig_para.xBaseBits = getIntValue(ptconfig_obj, "xBaseBits");
-    ptconfig_para->tconfig_para.yBaseBits = getIntValue(ptconfig_obj, "yBaseBits");
     ptconfig_para->tconfig_para.fov_out_1p = getIntValue(ptconfig_obj, "fov_out_1p");
     ptconfig_para->tconfig_para.map_width = getIntValue(ptconfig_obj, "map_width");
     ptconfig_para->tconfig_para.map_height = getIntValue(ptconfig_obj, "map_height");
@@ -188,17 +198,11 @@ static int _MI_LDC_LoadEptzConfig(cJSON *pJsonRoot, mi_eptz_para *ptconfig_para)
     ptconfig_para->tconfig_para.x_resize_ratio = getIntValue(ptconfig_obj, "x_resize_ratio");
     ptconfig_para->tconfig_para.y_resize_ratio = getIntValue(ptconfig_obj, "y_resize_ratio");
     ptconfig_para->tconfig_para.calib_type = getIntValue(ptconfig_obj, "calib_type");
-    ptconfig_para->tconfig_para.crop_en = getIntValue(ptconfig_obj, "crop_en");
-    ptconfig_para->tconfig_para.table_mode = (mi_TABLE_MODE)getIntValue(ptconfig_obj, "table_mode");
     ptconfig_para->tconfig_para.out_x = getIntValue(ptconfig_obj, "out_x");
     ptconfig_para->tconfig_para.out_y = getIntValue(ptconfig_obj, "out_y");
     if (cJSON_HasObjectItem(ptconfig_obj, "pixel_size"))
         ptconfig_para->tconfig_para.pixel_size = getIntValue(ptconfig_obj, "pixel_size");
-    else
-        ptconfig_para->tconfig_para.pixel_size = EPTZ_PIXEL_SIZE_NONE;
-    ptconfig_para->tconfig_para.ptchnattr = NULL;
 
-    ptconfig_para->view_index = getIntValue(pJsonRoot, "view_index");
     ptconfig_para->pan = getIntValue(pJsonRoot, "pan");
     ptconfig_para->tilt = getIntValue(pJsonRoot, "tilt");
     ptconfig_para->rotate = getIntValue(pJsonRoot, "rotate");
@@ -211,7 +215,6 @@ static int _MI_LDC_LoadEptzConfig(cJSON *pJsonRoot, mi_eptz_para *ptconfig_para)
     ptconfig_para->r_outside = getIntValue(pJsonRoot, "r_outside");
     ptconfig_para->theta_start = getIntValue(pJsonRoot, "theta_start");
     ptconfig_para->theta_end = getIntValue(pJsonRoot, "theta_end");
-    ptconfig_para->deb_state = getIntValue(pJsonRoot, "deb_state");
     ptconfig_para->distort_intensity = getIntValue(pJsonRoot, "distort_intensity");
 
     if (ptconfig_para->tconfig_para.calib_type == EPTZ_CALIB_ZOOM_LENS)
@@ -296,6 +299,9 @@ int MI_LDC_ParseJsonChnParam(void *pConfigAddr, mi_eptz_para **pptconfig_para, C
             goto err;
         }
     }
+
+    ptconfig_para->tconfig_para.out_x = 0;
+    ptconfig_para->tconfig_para.out_y = 0;
 
     cJSON_Delete(pJsonRoot);
 
