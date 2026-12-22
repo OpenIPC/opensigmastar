@@ -1169,6 +1169,11 @@ BOOL HalAudSetPadMux(AudPadMux_e PadMux, BOOL bEnable)
     U16 nConfigValue;
     S32 nMode;
 
+    if (_gaPadMuxMode[AUD_PAD_MUX_I2S_RXTX] && (PadMux == AUD_PAD_MUX_I2S_TX || PadMux == AUD_PAD_MUX_I2S_RX))
+    {
+        PadMux = AUD_PAD_MUX_I2S_RXTX;
+    }
+
     switch (PadMux)
     {
         case AUD_PAD_MUX_I2S_RX:
