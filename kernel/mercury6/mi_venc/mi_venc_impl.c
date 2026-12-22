@@ -703,6 +703,7 @@ module_param(use_anti_tamper, bool, 0644);
 module_param(h264_height_16x, bool, 0644);
 
 int use_ring_ref = 1;
+static bool hw_autosync;
 int max_width;
 int max_height;
 int max_h26x_width = 4096;
@@ -713,6 +714,7 @@ int max_h26x_task = 2;
 int max_jpe_task = 2;
 bool jpe_frame_cmdq = 1;
 module_param(use_ring_ref, int, 0644);
+module_param(hw_autosync, bool, 0644);
 module_param(max_width, int, 0644);
 module_param(max_height, int, 0644);
 module_param(max_h26x_width, int, 0644);
@@ -5874,6 +5876,8 @@ static mi_sys_TaskStatus_e _MI_VENC_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t *
     if (E_MI_SYS_BIND_TYPE_HW_AUTOSYNC == pstChnRes->eBindType && _eCurrChipIdx > E_MI_SYS_CHIP_IDX_I6B0)
     {
         stEncBufs.u32SourceSeqNum = pstInBuf->u32SequenceNumber;
+        if (_MI_VENC_IsInputHwAutoSyncMode(pstChnRes->stInputSourceConfig.eInputSrcBufferMode))
+            stEncBufs.u16RingBufHeight = pstInBuf->stFrameData.u16Height;
     }
 
     if (_eCurrChipIdx > E_MI_SYS_CHIP_IDX_I6B0 && pstDevRes->stSramCfgInfo.bNeedSram)
@@ -7013,7 +7017,7 @@ static MI_S32 _MI_VENC_OnGetInputPortBindCapability(MI_SYS_DRV_HANDLE hDrvHandle
         && pstChnPeerOutputPort->eModId == E_MI_MODULE_ID_SCL)
     {
         pstPortBindCaps->u32ExtSupportedBindMode |= E_MI_SYS_BIND_TYPE_HW_RING;
-        if (_eCurrChipIdx > E_MI_SYS_CHIP_IDX_I6B0)
+        if (hw_autosync && _eCurrChipIdx > E_MI_SYS_CHIP_IDX_I6B0)
         {
             pstPortBindCaps->u32ExtSupportedBindMode |= E_MI_SYS_BIND_TYPE_HW_AUTOSYNC;
             DBG_INFO(7512, "send bind type is hw auto sync\n");

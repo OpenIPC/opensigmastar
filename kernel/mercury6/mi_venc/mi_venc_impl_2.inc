@@ -5284,7 +5284,8 @@ MI_S32 MI_VENC_IMPL_SetInputSourceConfig(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, M
         goto EXIT;
     }
 
-    if (pstInputSourceConfig->eInputSrcBufferMode >= E_MI_VENC_INPUT_MODE_MAX)
+    if (pstInputSourceConfig->eInputSrcBufferMode >= E_MI_VENC_INPUT_MODE_MAX
+        || (!hw_autosync && _MI_VENC_IsInputHwAutoSyncMode(pstInputSourceConfig->eInputSrcBufferMode)))
     {
         DBG_ERR(15275, "chn%u unsupported mode:%u\n", pstChnRes->u32ChnId, pstInputSourceConfig->eInputSrcBufferMode);
         s32Ret = MI_ERR_VENC_NOT_SUPPORT;

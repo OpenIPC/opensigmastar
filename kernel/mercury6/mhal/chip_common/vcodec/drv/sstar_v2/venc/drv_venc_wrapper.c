@@ -1240,7 +1240,7 @@ static MS_S32 CheckInputBuf(MhalVencCtx *pCtx, MHAL_VENC_InOutBuf_t *pstInOutBuf
     HostEncConfig *phostEncConfig = &pCtx->hostEncConfig;
     EncOpenInfo *pstOpenPara = pCtx->pOpenInfo;
 
-    if (pstOpenPara->subFrameSyncEnable && pstInOutBuf->eInputMode == E_MHAL_VENC_INPUT_RING)
+    if (pstOpenPara->subFrameSyncEnable)
     {
         uint32 u32PicH = phostEncConfig->resolution_h;
         uint32 u32RingH = pstInOutBuf->u16RingBufHeight;
