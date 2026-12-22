@@ -3766,6 +3766,11 @@ void FrameStartProc(void *pData, void *pParam)
             goto FrameStartProc_End;
     }
 
+    if ((pChData->nCtrlFlag & 0x70) && (pChData->nFlagCus3A & 0x1A))
+    {
+        CameraIsp_TriggerFrameEvent(g_tIspMidHandler.nCurSerialCh, 0);
+    }
+
     u32CurrentFrameCnt = (u32)pChData->nFrameCount % pChData->tIsp_3A_FrameCnt.nISP3AFramePeriodTotal;
     CameraIspAlgo_UpdateIQ(pChData, &pChData->tRefStatisticsBuf, pChData->nFrameCount);
     if (!pChData->bChEnabled)
@@ -3826,11 +3831,6 @@ void FrameStartProc(void *pData, void *pParam)
     {
         CameraIsp_MaskIspInput(pChData->eRunningMode, CameraIsp_VifCh2IspPipe(nVifCh, pChData), 0);
         CameraIspCmdqBuffer_FinishBufferWrite(pChData);
-    }
-
-    if ((pChData->nCtrlFlag & 0x70) && (pChData->nFlagCus3A & 0x1A))
-    {
-        CameraIsp_TriggerFrameEvent(g_tIspMidHandler.nCurSerialCh, 0);
     }
 
 FrameStartProc_End:
