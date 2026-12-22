@@ -1500,6 +1500,7 @@ BOOL HalAudAtopSetAdcGain(AudAdcSel_e eAdcSel, U16 nSel, S8 ch)
 
     switch (eAdcSel)
     {
+        case AUD_ADC_SEL_LINEIN:
         case AUD_ADC_SEL_MICIN:
             if (ch == 0)
             {
@@ -3357,11 +3358,8 @@ BOOL HalAudDigMicSetChannel(U16 nCh)
             break;
 
         case 4:
-            nConfigValue = 2;
-            break;
-
         case 8:
-            nConfigValue = 3;
+            nConfigValue = 2;
             break;
 
         default:
