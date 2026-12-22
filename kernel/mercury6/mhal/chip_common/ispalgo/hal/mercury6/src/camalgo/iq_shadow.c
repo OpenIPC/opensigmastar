@@ -2022,7 +2022,7 @@ int IspRegSetHDR(iq_handle_t *handle, IQ_HDR_CFG *cfg)
         Mercury6_reg_isp_hdr *isp_hdr_cfg = &handle->IspRegShd->Shd.isp_hdr_cfg;
 
         MS_U16 *dynamic_gain_tbl = handle->IqInput->pHDRDyn->nalignGain;
-        MS_U16 sw_hdr_sensor_exp_ratio = MAX(*(MS_U16 *)&cfg->data[14] >> 10, 1);
+        MS_U16 sw_hdr_sensor_exp_ratio = MAX(*(MS_U16 *)&cfg->data[14], 1024);
         MS_U16 sw_hdr_bin_x_min;
         MS_U16 sw_hdr_bin_x_max;
         static MS_U16 fin_gain = 1024;
@@ -2030,7 +2030,7 @@ int IspRegSetHDR(iq_handle_t *handle, IQ_HDR_CFG *cfg)
         MS_U16 fin_gain_lotol = fin_gain / 2;
         MS_U16 tmp_gain = 0;
 
-        isp_hdr_cfg->reg_hdr_val_scaling = MIN(0x4000 / sw_hdr_sensor_exp_ratio, 0x1FFF);
+        isp_hdr_cfg->reg_hdr_val_scaling = MIN(0x1000000 / sw_hdr_sensor_exp_ratio, 0x1FFF);
 
         sw_hdr_bin_x_min = isp_hdr_cfg->reg_hdr_bin_x_th1 = (isp_hdr_cfg->reg_hdr_val_scaling * 10) >> 10;
         sw_hdr_bin_x_max = isp_hdr_cfg->reg_hdr_bin_x_th2 = (isp_hdr_cfg->reg_hdr_val_scaling * 1000) >> 10;
@@ -2076,8 +2076,8 @@ int IspRegSetHDR(iq_handle_t *handle, IQ_HDR_CFG *cfg)
 
         isp_hdr_cfg->reg_hdr_nr_blend_norm = MIN(0x10000 / MAX(isp_hdr_cfg->reg_hdr_edge_th2 - isp_hdr_cfg->reg_hdr_edge_th1, 1), 0xFFFF);
         isp_hdr_cfg->reg_hdr_ywt_norm = MIN(0x10000 / MAX(isp_hdr_cfg->reg_hdr_ywt_th2 - isp_hdr_cfg->reg_hdr_ywt_th1, 1), 0xFFFF);
-        isp_hdr_cfg->reg_hdr_motion_norm_factor = 0x100000 / isp_hdr_cfg->reg_hdr_val_scaling;
-        isp_hdr_cfg->reg_hdr_exp_ratio = MAX(sw_hdr_sensor_exp_ratio * 64, 128);
+        isp_hdr_cfg->reg_hdr_motion_norm_factor = MIN(0x100000 / isp_hdr_cfg->reg_hdr_val_scaling, 0xFFF);
+        isp_hdr_cfg->reg_hdr_exp_ratio = MAX((sw_hdr_sensor_exp_ratio * 64) >> 10, 128);
 
         isp_hdr_cfg->reg_hdr_ob_add_oft_r = 0;
         isp_hdr_cfg->reg_hdr_ob_add_oft_gr = 0;
@@ -2103,7 +2103,7 @@ int IspRegSetHDR(iq_handle_t *handle, IQ_HDR_CFG *cfg)
         isp_hdr_cfg->reg_hdr_short_wbg_gain_gr = handle->IqInput->nAwbGx1024;
         isp_hdr_cfg->reg_hdr_short_wbg_gain_gb = handle->IqInput->nAwbGx1024;
         isp_hdr_cfg->reg_hdr_short_wbg_gain_b = handle->IqInput->nAwbBx1024;
-        isp_hdr_cfg->reg_hdr_short_yc_up = 0xFFF / sw_hdr_sensor_exp_ratio;
+        isp_hdr_cfg->reg_hdr_short_yc_up = 0x3FFC00 / sw_hdr_sensor_exp_ratio;
         isp_hdr_cfg->reg_hdr_long_clip_ub = (isp_hdr_cfg->reg_hdr_val_scaling * 0xFFF + 512) >> 10;
         isp_hdr_cfg->reg_hdr_short_clip_ub = MINMAX((fin_gain << 16) / 1024, 0, 0xFFFF);
     }
