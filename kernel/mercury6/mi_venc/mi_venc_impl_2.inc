@@ -4043,7 +4043,7 @@ MI_S32 MI_VENC_IMPL_GetH265Trans(MI_VENC_CHN VeChn, MI_VENC_ParamH265Trans_t *ps
     {
         pstH265Trans->u32IntraTransMode = stH265Trans.u32IntraTransMode;
         pstH265Trans->u32InterTransMode = stH265Trans.u32InterTransMode;
-        pstH265Trans->s32ChromaQpIndexOffset = stH265Trans.s32ChromaQpIndexOffset;
+        pstH265Trans->s32ChromaQpIndexOffset = stH265Trans.s32CbQpOffset;
     }
     CamOsTsemUp(&pstChnRes->semLock);
 
