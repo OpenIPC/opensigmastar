@@ -264,7 +264,7 @@ unsigned int DrvIsp_Vif_GetInputMask(ISP_DRV_HANDLE handle);
 
 u32 DrvIsp_Vif_InputMask(ISP_DRV_HANDLE handle, u32 ch, u32 OnOff);
 
-u32 DrvIsp_SetIspInputMask(ISP_DRV_HANDLE handle, u32 ch, u32 OnOff);
+u32 DrvIsp_SetIspInputMask(ISP_DRV_HANDLE handle, u32 ch, u32 OnOff, MS_BOOL bShadow);
 
 int DrvIsp_SetWdrClk(ISP_DRV_HANDLE handle, u32 OnOff);
 

@@ -765,6 +765,7 @@ MS_BOOL HalIspVif_SensorMask(ISP_HAL_HANDLE hnd, u32 ch, MS_BOOL OnOff);
 MS_BOOL HalIspGetInputMask(ISP_HAL_HANDLE hnd, u32 ch);
 
 MS_BOOL HalIspInputMask(ISP_HAL_HANDLE hnd, u32 ch, MS_BOOL OnOff);
+void HalIspInputMask_RegShadow(ISP_HAL_HANDLE hnd, u32 ch, MS_BOOL bShadow);
 
 int ISP_HDRReadDynamicAlignEst(ISP_HAL_HANDLE hnd, u32 dnr_engine, u16 *pdnr_iq_dynamic_est);
 

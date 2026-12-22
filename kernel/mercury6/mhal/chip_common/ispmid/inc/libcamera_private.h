@@ -200,6 +200,7 @@ typedef struct
     u32 nSync3AType;
     u32 nAeStatsPostProc;
     u32 nAwbStatsPostProc;
+    u8 bMotionOff;
     u8 nHdrAwbSrcSel;
     u8 nHdrHistoSrcSel;
     void *pHdrAwbStats[2];

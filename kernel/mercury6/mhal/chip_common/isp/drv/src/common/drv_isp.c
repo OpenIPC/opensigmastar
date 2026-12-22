@@ -162,7 +162,7 @@ unsigned int DrvIsp_Vif_GetHdrChOffset(void);
 unsigned int DrvIsp_Vif_GetInputMask(ISP_DRV_HANDLE handle);
 u32 DrvIsp_Vif_InputMask(ISP_DRV_HANDLE handle, u32 ch, u32 OnOff);
 u32 DrvIsp_GetIspInputMask(ISP_DRV_HANDLE handle, u32 ch);
-u32 DrvIsp_SetIspInputMask(ISP_DRV_HANDLE handle, u32 ch, u32 OnOff);
+u32 DrvIsp_SetIspInputMask(ISP_DRV_HANDLE handle, u32 ch, u32 OnOff, MS_BOOL bShadow);
 int DrvIsp_SetWdrClk(ISP_DRV_HANDLE handle, u32 OnOff);
 int DrvIsp_ShowIspInfo(ISP_DRV_HANDLE handle, char *sBuf, u32 nStrLen);
 int DrvIspEnableHwRegShadow(ISP_DRV_HANDLE handle, unsigned int channel, MS_BOOL enable);
@@ -852,6 +852,11 @@ int DrvIsp_PowerOff(ISP_DRV_HANDLE handle, u8 FrameModeEn)
     u32 ulisp_pipe_loop;
     drv_isp_handle *isp = (drv_isp_handle *)handle;
     ISP_HAL_HANDLE hal = isp->hal;
+
+    HalIspInputMask_RegShadow(hal, 0, 0);
+    HalIspInputMask_RegShadow(hal, 1, 0);
+    HalIspInputMask(hal, 0, 1);
+    HalIspInputMask(hal, 1, 1);
 
     for (ulisp_pipe_loop = ISP_PIPE_0; ulisp_pipe_loop < ISP_PIPE_MAX; ulisp_pipe_loop++)
     {
@@ -1948,10 +1953,12 @@ u32 DrvIsp_GetIspInputMask(ISP_DRV_HANDLE handle, u32 ch)
 }
 EXPORT_SYMBOL(DrvIsp_GetIspInputMask);
 
-u32 DrvIsp_SetIspInputMask(ISP_DRV_HANDLE handle, u32 ch, u32 OnOff)
+u32 DrvIsp_SetIspInputMask(ISP_DRV_HANDLE handle, u32 ch, u32 OnOff, MS_BOOL bShadow)
 {
     drv_isp_handle *isp = (drv_isp_handle *)handle;
     ISP_HAL_HANDLE hal = isp->hal;
+
+    HalIspInputMask_RegShadow(hal, ch, bShadow);
 
     return HalIspInputMask(hal, ch, OnOff);
 }

@@ -468,9 +468,9 @@ u8 CameraIsp_MaskIspInput(CameraMode_e eRunningMode, u32 nPipe, u8 u8MaskEn)
     if (!hIsp)
         return 0;
 
-    u8PreMaskEn = DrvIsp_SetIspInputMask(hIsp, nPipe, u8MaskEn);
+    u8PreMaskEn = DrvIsp_SetIspInputMask(hIsp, nPipe, u8MaskEn, 1);
     if (!IspMid_IsFrameMode(eRunningMode) && IspMid_IsEnableHdrPipe(eRunningMode))
-        DrvIsp_SetIspInputMask(hIsp, nPipe + 1, u8MaskEn);
+        DrvIsp_SetIspInputMask(hIsp, nPipe + 1, u8MaskEn, 1);
 
     return u8PreMaskEn;
 }
@@ -2176,26 +2176,33 @@ inline void CameraIspAlgo_3A_IQ_Config(u32 nSerialCh, IspMidChData_t *pChData, I
     CameraIspAlgo_3A_StatisticInit(pChData, ptIspAttr);
 }
 
-static IspInOutAttr_t tIspAttr_Backup;
+static struct
+{
+    IspAfWin_t tAfWin;
+    u8 bValid;
+} g_tAfWinBackup[32];
 
 void CameraIspAlgo_3A_ConfigBackup(u32 nSerialCh, IspMidChData_t *pChData, IspInOutAttr_t *ptIspAttr)
 {
-    if (!pChData)
+    if (!pChData || !(pChData->nFlagCus3A & 0x10))
         return;
 
-    memcpy(&tIspAttr_Backup.tAfWin, &ptIspAttr->tAfWin, sizeof(IspAfWin_t));
+    memcpy(&g_tAfWinBackup[nSerialCh].tAfWin, &ptIspAttr->tAfWin, sizeof(IspAfWin_t));
+    g_tAfWinBackup[nSerialCh].bValid = 1;
 }
 
 void CameraIspAlgo_3A_ConfigRestore(u32 nSerialCh, IspMidChData_t *pChData, IspInOutAttr_t *ptIspAttr)
 {
     ISP_DRV_HANDLE hIsp = DrvIsp_GetHandle();
-    IspAfWin_t *ptOld = &tIspAttr_Backup.tAfWin;
+    IspAfWin_t *ptOld = &g_tAfWinBackup[nSerialCh].tAfWin;
     ISP_AF_WIN tAfWin;
     u32 u32InWidth, u32InHeight;
     int i, j;
 
-    if (!pChData || (ptIspAttr->bCameraReOpen != 1) || !(pChData->nFlagCus3A & 0x10))
+    if (!pChData || (ptIspAttr->bCameraReOpen != 1) || !(pChData->nFlagCus3A & 0x10) || !g_tAfWinBackup[nSerialCh].bValid)
         return;
+
+    g_tAfWinBackup[nSerialCh].bValid = 0;
 
     u32InWidth = ptIspAttr->tAfWin.u32InWidth;
     u32InHeight = ptIspAttr->tAfWin.u32InHeight;
@@ -4356,6 +4363,12 @@ void FrameStartProc(void *pData, void *pParam)
         IspMidApplyDGainMode(1);
     }
 
+    if (!IspMid_IsFrameMode(pChData->eRunningMode) && pChData->bMotionOff && (pChData->nFrameCount >= 4))
+    {
+        DrvIsp_MotionEngineInit(hIsp, &pChData->stMotionAttr);
+        pChData->bMotionOff = 0;
+    }
+
     if (!IspMid_IsFrameMode(pChData->eRunningMode) && ptIspMidHandler->nCmdQBufMode)
     {
         CameraIsp_MaskIspInput(pChData->eRunningMode, CameraIsp_VifCh2IspPipe(nVifCh, pChData), 0);
@@ -5319,6 +5332,7 @@ int CameraIsp_HdrPipeInit(u32 nPipe, CameraOpenAttr_t *pOpenAttr, IspMidChData_t
 
             ISPMID_INFO("HDR_P1 (w,h) = (%d, %d), Depth = %d\n", g_tIspMidHandler.tP1Buf.nWidth, g_tIspMidHandler.tP1Buf.nHeight, ptIspAttr->eIspDataPrecision);
 
+            DrvIsp_DMA_DoubleBuffEnable(hIsp, 0, 0);
             DrvIsp_DMA_WdmaFifoConfig(hIsp, 1);
 
             {
@@ -7561,7 +7575,8 @@ int CameraIspConfigAckTie1(u32 nSerialCh, u8 bEn)
     }
 
     pChData->tIspAttr.bForceIspSclAckEnable = bEn ? 1 : 0;
-    DrvIsp_ConfigAckTie1(hIsp, bEn ? 1 : 0);
+    if (!IspMid_IsFrameMode(pChData->eRunningMode))
+        DrvIsp_ConfigAckTie1(hIsp, bEn ? 1 : 0);
 
 CameraIspConfigAckTie1_End:
     CamOsMutexUnlock(&g_tIspMidHandler.tGlobalLock);
@@ -9442,6 +9457,12 @@ int MhalCameraOpen(CameraOpenAttr_t *pOpenAttr)
 
     CameraIspCmdqBuffer_IndexMode_GetService();
 
+    if (!IspMid_IsFrameMode(pOpenAttr->eMode))
+    {
+        DrvIsp_SetIspInputMask(hIsp, 0, 1, 0);
+        DrvIsp_SetIspInputMask(hIsp, 1, 1, 0);
+    }
+
     if (pChData->bChEnabled)
     {
         ISPMID_DBG("=== Reopen ch[%d] ===\n", pOpenAttr->nSerialCh);
@@ -9763,6 +9784,7 @@ int MhalCameraOpen(CameraOpenAttr_t *pOpenAttr)
         Camera3DNR_Init(pChData, &pChData->stDnrAttr, &pChData->tIspAttr, pChData->n3DnrLevel);
         Camera3DNR_SoftwareResetFor1stFrame(pChData->n3DnrLevel);
         Camera3DNR_Enable(pChData->n3DnrLevel);
+        pChData->bMotionOff = (pChData->n3DnrLevel != 0);
     }
 
 MhalCameraOpen_Exit:
@@ -9866,7 +9888,10 @@ void MhalCameraClose(u32 nSerialCh)
             CameraIsp_UnRegisterCallbackAPI(pChData);
 
         if (!IspMid_IsFrameMode(pChData->eRunningMode) && !CameraIsp_VifCh2IspPipe(nVifCh, pChData))
-            CameraIsp_MaskIspInput(pChData->eRunningMode, CameraIsp_VifCh2IspPipe(nVifCh, pChData), 1);
+        {
+            DrvIsp_SetIspInputMask(hIsp, 0, 1, 0);
+            DrvIsp_SetIspInputMask(hIsp, 1, 1, 0);
+        }
 
         if (nCurChDataOpenedCounter == 0)
         {
