@@ -2664,7 +2664,6 @@ MI_S32 MI_VENC_IMPL_SetRoiCfg(MI_VENC_CHN VeChn, MI_VENC_RoiCfg_t *pstVencRoiCfg
 
     pstChnRes->u32RoiFlag |= 1 << pstVencRoiCfg->u32Index;
     pstChnRes->bSetRoi = TRUE;
-    pstChnRes->bSetCusMap = TRUE;
 
     if (!pstChnRes->stCustMap[0].phyAddr)
     {
@@ -2690,6 +2689,7 @@ MI_S32 MI_VENC_IMPL_SetRoiCfg(MI_VENC_CHN VeChn, MI_VENC_RoiCfg_t *pstVencRoiCfg
             pstChnRes->stCustMap[0].bAvailable = TRUE;
             CamOsAtomicSet(&pstChnRes->stCustMap[0].u32RefCnt, 0);
             memset(pstChnRes->stCustMap[0].pVirAddr, 0x20, u32MaxSize);
+            pstChnRes->bSetCusMap = TRUE;
         }
         else
         {
