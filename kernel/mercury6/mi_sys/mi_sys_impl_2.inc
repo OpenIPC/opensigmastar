@@ -4521,6 +4521,7 @@ static inline MI_BOOL _MI_SYS_Try_DequeueOutputTaskNoLock(mi_sys_DevPassRTInfo_t
     CamOsTsemUp(&pstDevPass->output_task_semlock);
 
 restart:
+    u16LastTskFence = 0xFFFF;
     CamOsTsemDown(&pstDevPass->output_task_semlock);
     CAM_OS_LIST_FOR_EACH_SAFE(plist, plist_tmp, &pstDevPass->output_working_tasklist) {
         mi_sys_TaskStatus_e eTaskStatus;
