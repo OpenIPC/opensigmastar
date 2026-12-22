@@ -1118,23 +1118,37 @@ BOOL DrvAudCloseDma(AudDmaChn_e eDmaChannel)
 
 BOOL DrvAudIsXrun(AudDmaChn_e eDmaChannel)
 {
+    PcmRuntimeData_t *ptRuntimeData = &_gaRuntimeData[eDmaChannel];
+    PcmDmaData_t *ptDmaData = ptRuntimeData->pPrivateData;
     BOOL bTrigger = FALSE, bBoundary = FALSE, bLocalData = FALSE;
+    BOOL bStopped = FALSE;
+
+    if (ptDmaData == NULL)
+    {
+        return FALSE;
+    }
+
+    CamOsSpinLockIrqSave(&ptDmaData->tLock);
 
     HalAudDmaGetFlags(eDmaChannel, &bTrigger, &bBoundary, &bLocalData);
 
-    if (_gaRuntimeData[eDmaChannel].nStatus == PCM_STATUS_XRUN)
+    if (ptRuntimeData->nStatus == PCM_STATUS_RUNNING && (bBoundary == TRUE || bLocalData == TRUE))
     {
-        return TRUE;
+        HalAudDmaIntEnable(eDmaChannel, FALSE, FALSE);
+        _AudDmaStopChannelIrq(eDmaChannel);
+        ptRuntimeData->nStatus = PCM_STATUS_XRUN;
+        ptRuntimeData->nState = (ptRuntimeData->eStream == PCM_STREAM_PLAYBACK) ? DMA_EMPTY : DMA_OVERRUN;
+        bStopped = TRUE;
     }
 
-    if (_gaRuntimeData[eDmaChannel].nStatus == PCM_STATUS_RUNNING && (bBoundary == TRUE || bLocalData == TRUE))
+    CamOsSpinUnlockIrqRestore(&ptDmaData->tLock);
+
+    if (bStopped)
     {
         ERRMSG("in %s chn=%d, bBoundary=%d, bLocalData=%d \n", __FUNCTION__, eDmaChannel, bBoundary, bLocalData);
-        _gaRuntimeData[eDmaChannel].nStatus = PCM_STATUS_XRUN;
-        return TRUE;
     }
 
-    return FALSE;
+    return (ptRuntimeData->nStatus == PCM_STATUS_XRUN) ? TRUE : FALSE;
 }
 
 s32 DrvAudWritePcm(AudDmaChn_e eDmaChannel, void *pWrBuffer, u32 nSize, BOOL bBlock)
