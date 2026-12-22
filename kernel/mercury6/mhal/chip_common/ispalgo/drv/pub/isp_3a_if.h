@@ -332,7 +332,8 @@ typedef enum
     IQ_MODE_HDR_EMBED = 2,
     IQ_MODE_RGBIR = 3,
     IQ_MODE_YUV2BAYER = 4,
-    IQ_MODE_MAX = 5,
+    IQ_MODE_YUV = 5,
+    IQ_MODE_MAX = 6,
 } IQMode_e;
 
 typedef enum

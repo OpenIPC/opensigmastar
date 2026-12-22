@@ -3101,6 +3101,49 @@ inline int IQ_Yuv2Bayer_UpdateIPStatus(iq_handle_t *handle, MS_U8 ip_ind)
     return 0;
 }
 
+int IQ_Yuv_Init(iq_handle_t *handle)
+{
+    MS_S32 i;
+
+    for (i = 0; i < ENU_BLKMAX; i++)
+    {
+        IQ_IP_Bypass_ALL(handle, 0, i);
+    }
+
+    return 0;
+}
+
+int IQ_Yuv_UpdateIPStatus(iq_handle_t *handle, MS_U8 ip_ind)
+{
+    if (ip_ind == ENU_XNR ||
+        ip_ind == ENU_YEE ||
+        ip_ind == ENU_SIIR ||
+        ip_ind == ENU_GNR ||
+        ip_ind == ENU_UVM ||
+        ip_ind == ENU_ADJUV ||
+        ip_ind == ENU_MXNR ||
+        ip_ind == ENU_YUVGAMA ||
+        ip_ind == ENU_YCUVM10 ||
+        ip_ind == ENU_COLORTRANS)
+    {
+        if (handle->doIPMode[ip_ind] == IQ_OP_API20)
+        {
+            handle->doIPEn[ip_ind] = IQ_ON;
+        }
+        else
+        {
+            handle->doIPEn[ip_ind] = IQ_OFF;
+            IQ_IP_Bypass_ALL(handle, 0, ip_ind);
+        }
+    }
+    else
+    {
+        handle->doIPEn[ip_ind] = IQ_OFF;
+    }
+
+    return 0;
+}
+
 int hal_IQ_InitTriggerMode(iq_handle_t *handle)
 {
     int i;
@@ -3212,6 +3255,10 @@ int hal_IQ_InitParameters(iq_handle_t *handle)
     {
         IQ_Yuv2Bayer_Init(handle);
     }
+    else if (handle->IqInput->nMode == IQ_MODE_YUV)
+    {
+        IQ_Yuv_Init(handle);
+    }
 
     return 0;
 }
@@ -3230,6 +3277,8 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
 
     if (handle->IqInput->nMode == IQ_MODE_YUV2BAYER && mod != IQ_OP_TUN)
         IQ_Yuv2Bayer_UpdateIPStatus(handle, ip_ind);
+    else if (handle->IqInput->nMode == IQ_MODE_YUV && mod != IQ_OP_TUN)
+        IQ_Yuv_UpdateIPStatus(handle, ip_ind);
 
     if (handle->doIPEn[ip_ind] == IQ_OFF)
         return 0;
