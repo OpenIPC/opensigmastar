@@ -690,6 +690,7 @@ CHECK_OFF(AeOutput_t, FNx10, 136);
 CHECK_OFF(AeOutput_t, HistMaxY, 138);
 CHECK_OFF(AeOutput_t, Reserved, 139);
 CHECK_OFF(AeOutput_t, GMBlendRatio, 140);
+CHECK_OFF(AeOutput_t, IRGain, 142);
 CHECK_SIZE(AwbInput_t, 80);
 CHECK_OFF(AwbInput_t, nSize, 0);
 CHECK_OFF(AwbInput_t, nFrameCount, 4);

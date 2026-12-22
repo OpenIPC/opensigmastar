@@ -1899,6 +1899,7 @@ void CameraIspAlgo_3A_IQ_Init(IspMidChData_t *pChData, u32 nSerialCh, SensorShut
     pChData->tAe.tAeOutput.ShutterHDR = 30;
     pChData->tAe.tAeOutput.SensorGainHDR = 1024;
     pChData->tAe.tAeOutput.IspGainHDR = 1024;
+    pChData->tAe.tAeOutput.IRGain = 1024;
 
     pChData->tAe.hAe = AeInit(pChData->sIspCfgDbgHnd, &tAeInit, pAeInput, &pChData->tAe.tAeOutput);
 
@@ -2719,6 +2720,7 @@ inline void CameraIspAlgo_RefreshIqGainData(IspMidChData_t *pChData)
 {
     AeInfo_t *pAe = &pChData->tAe;
     IqInfo_t *pIq;
+    u32 u32IRGain = 1024;
 
     if (!pChData)
     {
@@ -2728,18 +2730,27 @@ inline void CameraIspAlgo_RefreshIqGainData(IspMidChData_t *pChData)
 
     pIq = &pChData->tIq[pChData->ntIq_active_index];
 
+    if (IspMid_IsRGBIRType(pChData->tIspAttr.eSnrRgbIrId))
+        u32IRGain = pAe->tAeOutput.IRGain;
+
     if (IspMid_IsEnableHdrPipe(pChData->eRunningMode))
     {
         pIq->tIqOutput.tIsp.Shd.isp_gain_p0 = pAe->tAeOutput.IspGainHDR;
         pIq->tIqOutput.tIsp.Shd.isp_gain_p1 = pAe->tAeOutput.IspGain;
+        pIq->tIqOutput.tIsp.Shd.isp_gain_post = u32IRGain;
+    }
+    else if (IspMid_IsRGBIRType(pChData->tIspAttr.eSnrRgbIrId))
+    {
+        pIq->tIqOutput.tIsp.Shd.isp_gain_p0 = 1024;
+        pIq->tIqOutput.tIsp.Shd.isp_gain_p1 = 1024;
+        pIq->tIqOutput.tIsp.Shd.isp_gain_post = (pAe->tAeOutput.IspGain * u32IRGain + 512) >> 10;
     }
     else
     {
         pIq->tIqOutput.tIsp.Shd.isp_gain_p0 = pAe->tAeOutput.IspGain;
         pIq->tIqOutput.tIsp.Shd.isp_gain_p1 = 1024;
+        pIq->tIqOutput.tIsp.Shd.isp_gain_post = 1024;
     }
-
-    pIq->tIqOutput.tIsp.Shd.isp_gain_post = 1024;
 }
 
 int CameraTimeDiff(CameraTimeInfo_t *ptStart, CameraTimeInfo_t *ptEnd, CamOsTimeDiffUnit_e eUnit)
@@ -6889,6 +6900,7 @@ int CameraSetAeParam(int nCh, CusAEResult_t *pInput)
             pAe->ShutterHDR = pInput->ShutterHdrShort;
             pAe->SensorGainHDR = pInput->SensorGainHdrShort;
             pAe->IspGainHDR = pInput->IspGainHdrShort;
+            pAe->IRGain = 1024;
             pAe->i4BVx16384 = pInput->u4BVx16384;
             pAe->CurYx10 = pInput->AvgY * 10;
             pAe->AvgYx10 = pInput->AvgY * 10;
@@ -9651,6 +9663,7 @@ int MhalCameraOpen(CameraOpenAttr_t *pOpenAttr)
             pChData->tAe.tAeOutput.SensorGainHDR = 3072;
             pChData->tAe.tAeOutput.ShutterHDR = 500;
             pChData->tAe.tAeOutput.IspGainHDR = 1024;
+            pChData->tAe.tAeOutput.IRGain = 1024;
 
             pChData->tAwb.tAwbOutput.tGain.nRgain = 1024;
             pChData->tAwb.tAwbOutput.tGain.nGrgain = 1024;

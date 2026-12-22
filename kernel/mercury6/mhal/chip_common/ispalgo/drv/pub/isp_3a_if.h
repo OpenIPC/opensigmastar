@@ -216,6 +216,7 @@ typedef struct
     MS_U8 HistMaxY;
     MS_U8 Reserved;
     MS_U16 GMBlendRatio;
+    MS_U16 IRGain;
 } AeOutput_t;
 
 AeHandle AeInit(ISP_DBGBUF_HANDLE CfgHandle, AeInitParam_t *init_param, AeInput_t *input_param, AeOutput_t *output_param);

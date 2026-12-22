@@ -954,6 +954,10 @@ MS_S32 DoAe(AeHandle _handle, AeInput_t *input_param, AeOutput_t *output_param)
     handle->AeOutputParameter->IspGainHDR = handle->strPlainShortExpo.u4ISPGain;
     handle->AeOutputParameter->SensorGainHDR = handle->strPlainShortExpo.u4SensorGain;
     handle->AeOutputParameter->ShutterHDR = handle->strPlainShortExpo.u4SensorUSec;
+    if (handle->strRgbirParam.bEnable && (handle->eExpMode != AE_MODE_M))
+        handle->AeOutputParameter->IRGain = CAM_OS_MIN(AE_CalNewDGainWithIR(handle, 1024), 0xFFFF);
+    else
+        handle->AeOutputParameter->IRGain = 1024;
     handle->AeOutputParameter->i4BVx16384 = handle->i4CurBV;
     handle->AeOutputParameter->CurYx10 = handle->u4CurYx10[0][handle->uCurYSyncIdx];
     handle->AeOutputParameter->AvgYx10 = handle->u4AvgYx10[0];
@@ -2355,10 +2359,7 @@ static MS_S32 pAE_CalPvExpo(cam_ae_handle_t *handle)
 
     if (handle->strRgbirParam.bEnable)
     {
-        if (handle->strRgbirParam.bIsValid)
-            AE_CalRGBIRTargetwithSmooth(handle);
-        else
-            handle->i4SmoothDeltaEV = 0;
+        AE_CalRGBIRTargetwithSmooth(handle);
     }
     else
     {
@@ -2697,10 +2698,12 @@ MS_S32 AE_CalRGBIRTargetwithSmooth(cam_ae_handle_t *handle)
     handle->strConvRatioLut.i4X[1] = u4NewTargetIRConsidered;
     handle->strConvRatioLut.i4X[2] = u4NewTargetIRConsidered;
     handle->u2CnvgRatio = CAM_OS_MAX(Interp_LUT(handle->strConvRatioLut, u4CurYx10), 10);
-    handle->u2CnvgRatio = CAM_OS_MIN(handle->u2CnvgRatio, 1024);
 
     i4Min = (handle->u2CnvgRatio * CAM_OS_MAX(handle->u2ConvOutStableThd, handle->u2ConvIntoStableThd) + 512) >> 10;
-    i4Min = CAM_OS_MAX(i4Min, 1);
+    if (handle->strPlainLongExpo.u4SensorUSec > 390)
+        i4Min = CAM_OS_MAX(i4Min, 3);
+    else
+        i4Min = CAM_OS_MAX(i4Min, 12);
 
     i4Diff = u4NewTargetIRConsidered - u4CurYx10;
     i4RatioDiff = (i4Diff * handle->u2CnvgRatio + 512) >> 10;
@@ -4255,9 +4258,6 @@ static MS_S32 pAE_SetExposure(cam_ae_handle_t *handle, AE_APEX_EXPO *strCurExpo,
         dgain = CamOsMathDivU64(((MS_U64)TempTotalGain << 10) + (again >> 1), CAM_OS_MAX(again, 1024), &nRemainder);
     }
 
-    if (handle->strRgbirParam.bEnable && handle->strRgbirParam.bIsValid && (handle->eExpMode != AE_MODE_M))
-        dgain = AE_CalNewDGainWithIR(handle, dgain);
-
     if ((handle->bAutoFlickerFrequencyDetection != MS_FALSE) || (again > pExpoVal->u4MaxSensorGain) || (again < pExpoVal->u2MinSensorGain))
     {
         if (again < pExpoVal->u2MinSensorGain)
@@ -4277,8 +4277,6 @@ static MS_S32 pAE_SetExposure(cam_ae_handle_t *handle, AE_APEX_EXPO *strCurExpo,
         dgain = CamOsMathDivU64(((MS_U64)totalgain << 10) + (again >> 1), CAM_OS_MAX(again, 1024), &nRemainder);
         dgain = CAM_OS_MIN(CAM_OS_MAX(dgain, 1024), pExpoVal->u4HWISPMaxGain);
         TmpUSec = usec;
-        if (handle->strRgbirParam.bEnable && handle->strRgbirParam.bIsValid && (handle->eExpMode != AE_MODE_M))
-            dgain = AE_CalNewDGainWithIR(handle, dgain);
     }
 
     if (handle->u2DbgLevel & 0x200)
@@ -4299,23 +4297,7 @@ static MS_S32 pAE_SetExposure(cam_ae_handle_t *handle, AE_APEX_EXPO *strCurExpo,
     strCurExpo->i4BVxBASE = strCurExpo->i4AVxBASE + strCurExpo->i4TVxBASE - strCurExpo->i4SSVxBASE - strCurExpo->i4DSVxBASE;
 
     if (handle->strRgbirParam.bEnable)
-    {
-        if (handle->strRgbirParam.bIsValid)
-        {
-            handle->strRgbirParam.u2IRFeedBakckRatioPre = handle->strRgbirParam.u2IRFeedBakckRatio;
-            handle->strRgbirParam.bIsValid = 0;
-            handle->strRgbirParam.uInvalidCount = 0;
-            handle->strNextLongExpo.i4DSVxBASE = GAIN2SVXBASE(((MS_U64)dgain * again) >> 10) - handle->strNextLongExpo.i4SSVxBASE;
-        }
-        else if ((handle->strRgbirParam.uInvalidCount != 0) && (handle->strRgbirParam.uInvalidCount & 0x1))
-        {
-            handle->strRgbirParam.bIsValid = 1;
-        }
-        else
-        {
-            handle->strRgbirParam.uInvalidCount++;
-        }
-    }
+        handle->strRgbirParam.u2IRFeedBakckRatioPre = handle->strRgbirParam.u2IRFeedBakckRatio;
 
     if (handle->u2DbgLevel & 0x200)
     {
