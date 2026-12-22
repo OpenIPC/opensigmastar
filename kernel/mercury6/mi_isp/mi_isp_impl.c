@@ -2393,7 +2393,6 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_DequeueInputTask(MHAL_CMDQ_CmdqInterface
     if (pstInputPortRes->stBindSetting.u32BindMode == E_MI_SYS_BIND_TYPE_FRAME_BASE && pstChnDebugInfo->u16DumpTaskFileNum > 0)
     {
         _MI_ISP_IMPL_WriteInTaskFile(pstDevRes->devId, pstInputTask);
-        pstChnDebugInfo->u16DumpTaskFileNum--;
     }
 
     MI_ISP_CHN_UP_READ(pstDevRes->devId, pstInputTask->u32ChnId, 2492);

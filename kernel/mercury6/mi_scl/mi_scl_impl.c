@@ -2772,7 +2772,6 @@ static mi_sys_TaskStatus_e _MI_SCL_IMPL_DequeueInputTask(MHAL_CMDQ_CmdqInterface
         if (pstChnDebugInfo->u16DumpTaskFileNum)
         {
             _MI_SCL_IMPL_WriteInTaskFile(pstDevRes->devId, pstInputTask);
-            pstChnDebugInfo->u16DumpTaskFileNum--;
         }
     }
 
