@@ -3039,6 +3039,9 @@ MI_S32 MI_ISP_API_Reset(MI_U32 DevId, MI_U32 Channel, MI_U16 APIID)
         case API20_DM:
             MI_RESETAPI(MI_ISP_IQ_DEMOSAIC_TYPE_t, MI_ISP_IQ_SetDEMOSAIC);
             break;
+        case API20_STITCH_LPF:
+            MI_RESETAPI(MI_ISP_IQ_STITCH_LPF_TYPE_t, MI_ISP_IQ_SetSTITCH_LPF);
+            break;
         default:
             s32Ret = -1;
             ISPMID_DBG("[%s] [Error] API ID = %3d is not support!\n", __FUNCTION__, APIID);
