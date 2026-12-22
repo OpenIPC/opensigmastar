@@ -8,6 +8,11 @@
 #include "drv_cam_autoexposure.h"
 #include "cam_os_wrapper.h"
 #include <math.h>
+#include <stdio.h>
+
+#define AE_SOFT_START_PARAM "/sys/module/mhal/parameters/drv_cam_autoexposure.ae_soft_start"
+
+static unsigned int ae_soft_start;
 
 #define FNX102AVXBASE(FNx10) (log2(CAM_OS_MAX((FNx10), 1) / 10.0) * 16384 * 2 + 0.5)
 #define USEC2TVXBASE(Usec) (log2(CAM_OS_MAX((Usec), 1) / 1000000.0) * -16384 + 0.5)
@@ -137,6 +142,20 @@ MS_U32 AE_FindHistInfo(cam_ae_handle_t *handle);
 MS_U32 AE_FindIRHistInfo(cam_ae_handle_t *handle);
 MS_S32 AeInitParamConversion(AeHandle Handle, AeInitParam_t *init_param);
 
+static unsigned int AE_ReadSoftStart(void)
+{
+    unsigned int uVal = 0;
+    FILE *fp = fopen(AE_SOFT_START_PARAM, "r");
+
+    if (fp == NULL)
+        return 0;
+    if (fscanf(fp, "%u", &uVal) != 1)
+        uVal = 0;
+    fclose(fp);
+
+    return uVal;
+}
+
 AeHandle AeInit(ISP_DBGBUF_HANDLE CfgHandle, AeInitParam_t *init_param, AeInput_t *input_param, AeOutput_t *output_param)
 {
     MS_U16 i;
@@ -151,6 +170,7 @@ AeHandle AeInit(ISP_DBGBUF_HANDLE CfgHandle, AeInitParam_t *init_param, AeInput_
     ae_handle->AeOutputParameter = output_param;
     ae_handle->isp_dbg_buf_handle = CfgHandle;
 
+    ae_soft_start = AE_ReadSoftStart();
     AE_InitFuncPtr(ae_handle);
     AE_InitParameters(ae_handle);
 
@@ -421,7 +441,8 @@ MS_S32 DoAe(AeHandle _handle, AeInput_t *input_param, AeOutput_t *output_param)
 
     if ((handle->strFlickerEx.strParam.bEnable != MS_FALSE) || (handle->bAutoFlickerFrequencyDetection == MS_FALSE))
     {
-        handle->bOneShot = MS_FALSE;
+        if (!ae_soft_start)
+            handle->bOneShot = MS_FALSE;
         handle->u4DebandFPS = 0;
     }
 
@@ -881,6 +902,7 @@ MS_S32 pAE_ProcessAE(cam_ae_handle_t *handle)
                 }
                 handle->u4StableCnt++;
             }
+            handle->bOneShot = MS_FALSE;
         }
         else
         {
@@ -2126,7 +2148,19 @@ MS_S32 pAE_CalSmoothExpo(cam_ae_handle_t *handle)
     if ((abs(i4RatioDiff) < i4Min) && (abs(i4Diff) > 0))
         i4RatioDiff = ((i4Diff > 0) ? 1 : -1) * CAM_OS_MIN(abs(i4Diff), i4Min);
 
-    if (handle->bOneShot == MS_TRUE)
+    if ((handle->bOneShot == MS_TRUE) && ae_soft_start)
+    {
+        u4NewTargetx10 = u4CurYx10 + i4RatioDiff;
+        if (u4NewTargetx10 > u4CurYx10 * 1300 / 1000)
+            i4RatioDiff = ((u4CurYx10 > 10) && (u4CurYx10 * 300 >= 4000)) ? (u4CurYx10 * 300 / 1000) : 3;
+        else if (u4NewTargetx10 > u4CurYx10 * 1150 / 1000)
+            i4RatioDiff = u4CurYx10 * 100 / 1000;
+        else if (u4NewTargetx10 > u4CurYx10 * 1075 / 1000)
+            i4RatioDiff = u4CurYx10 * 75 / 1000;
+        u4NewTargetx10 = u4CurYx10 + i4RatioDiff;
+        u2YOffset = 0;
+    }
+    else if (handle->bOneShot == MS_TRUE)
     {
         u4NewTargetx10 = u4TargetYx10;
         u2YOffset = 0;
@@ -2138,7 +2172,7 @@ MS_S32 pAE_CalSmoothExpo(cam_ae_handle_t *handle)
     }
     handle->u4PredYx10 = u4NewTargetx10;
 
-    handle->u4DeltaEnergyRatio = (CAM_OS_MAX(CAM_OS_MAX(u4CurYx10, u2YOffset) + i4RatioDiff, u4NewTargetx10) << 10) / CAM_OS_MAX(u4CurYx10, u2YOffset);
+    handle->u4DeltaEnergyRatio = (CAM_OS_MAX(CAM_OS_MAX(u4CurYx10, u2YOffset) + i4RatioDiff, u4NewTargetx10) << 10) / CAM_OS_MAX(CAM_OS_MAX(u4CurYx10, u2YOffset), 1);
     handle->i4SmoothDeltaEV = log2(CAM_OS_MAX(CAM_OS_MAX(CAM_OS_MAX(u4CurYx10, u2YOffset) + i4RatioDiff, u4NewTargetx10), 1)) * 16384
                             - log2(CAM_OS_MAX(CAM_OS_MAX(u4CurYx10, u2YOffset), 1)) * 16384;
 
@@ -6040,7 +6074,7 @@ void AE_InitParameters(cam_ae_handle_t *handle)
 
     handle->eHistType = AE_HIST_RGB;
 
-    handle->bOneShot = MS_FALSE;
+    handle->bOneShot = ae_soft_start ? MS_TRUE : MS_FALSE;
     handle->eFPSCtrl = eFPS_FIX;
     handle->eShutterCompGain = COMP_BY_ISP_GAIN;
     handle->u4CurFPS = 30000;
