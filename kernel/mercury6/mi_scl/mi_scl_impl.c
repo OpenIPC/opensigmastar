@@ -2415,6 +2415,11 @@ static MI_S32 _MI_SCL_IMPL_Process(MI_SCL_DEV devId, MI_SCL_CHANNEL chnId, MI_SY
         MI_SCL_DBG_PRINTK(pstChnDbgInfo->u32Dbglev & MI_SCL_CHN_DBG_FUNC_TIME, 2453,
                           "mhal scl Process cost time %llu, maxtime %llu \n", u64SclProcessCostTime,
                           pstChnDbgInfo->u64SclProcessMaxTime);
+
+        if (bRet != TRUE)
+        {
+            return MI_ERR_SCL_ILLEGAL_PARAM;
+        }
     }
 
     return MI_SUCCESS;
@@ -4884,7 +4889,12 @@ static MI_S32 _MI_SCL_IMPL_ChnAttachScl(MI_SCL_IMPL_ChnRes_t *pstChnRes, MI_SCL_
     stSclAttachCfg.stDefaultSize.u16Height = 720;
     DBG_KMSG(5119, "chn%d, MHalVpeSclInstanceAttach inputmode %d, inputdevnum %d, outputmode %d\n", pstChnRes->chnId,
              stSclAttachCfg.enInputPortMode, stSclAttachCfg.enInputDevNum, stSclAttachCfg.enOutmode);
-    MI_SCL_EXEC_FUNC(5121, MHalVpeSclInstanceAttach(pstChnRes->pSclCtx, &stSclAttachCfg));
+    if (MHalVpeSclInstanceAttach(pstChnRes->pSclCtx, &stSclAttachCfg) != TRUE)
+    {
+        DBG_ERR(5121, "exec function failed\n");
+        return E_MI_ERR_FAILED;
+    }
+
     pstChnRes->bAttach = TRUE;
 
     return MI_SUCCESS;
