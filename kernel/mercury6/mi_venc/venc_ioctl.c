@@ -21,7 +21,9 @@
     do                                   \
     {                                    \
         MI_DEVICE_Context_t *_env = env; \
+        CamOsAtomicIncReturn(&waiters);  \
         CamOsMutexLock(&mutex);          \
+        CamOsAtomicDecReturn(&waiters);  \
         _env->pstMutex = &mutex;         \
     } while (0)
 
@@ -122,6 +124,7 @@ MI_BOOL MI_DEVICE_IsDebugFuncMatch(const char *str);
 MI_DEVICE_WrapperFunction_t MI_DEVICE_WrapperFunction(int cmd);
 
 static CamOsMutex_t mutex;
+static CamOsAtomic_t waiters;
 static MI_PHY phyAsyncCustomMap;
 
 static MI_VENC_DEV MI_VENC_IOCTL_TakeDev(MI_DEVICE_Context_t *env, void **ptr, MI_U32 u32Size)
@@ -1015,7 +1018,10 @@ static MI_S32 MI_VENC_IOCTL_RingPool_GetHeadRecord(MI_DEVICE_Context_t *env, voi
     MI_VENC_RingPoolGetHeadRecord_t *pRingPoolGetHeadRecord = (MI_VENC_RingPoolGetHeadRecord_t *)ptr;
     MI_SYS_RingPool_Record_t stRingPoolRecord;
 
-    AUTO_LOCK(env, mutex);
+    if (CamOsAtomicRead(&waiters))
+        CamOsUsSleep(1000);
+    CamOsMutexLock(&mutex);
+    env->pstMutex = &mutex;
     s32Ret = MI_VENC_IMPL_CheckRingPoolHandle(pRingPoolGetHeadRecord->hHandle);
     if (s32Ret != MI_SUCCESS)
         return s32Ret;
