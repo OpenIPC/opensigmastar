@@ -155,6 +155,13 @@ static inline void mi_ipu_insmod(const char *name)
     MI_COMMON_Print("module [%s] init\n", name);
 }
 
+static inline void mi_ipu_rmmod(void)
+{
+    MI_IPU_SysFsDeinit();
+    drv_ccif_cpu_deinit();
+    MI_IPU_deinit();
+}
+
 static void mi_ipu_process_init(MI_COMMON_Client_t *client)
 {
     CamOsMutexLock(&mutex);
@@ -259,8 +266,9 @@ static void __exit EXTRA_MODULE_NAME__module_exit(void)
     proc_remove(debug_func_file);
     proc_remove(module_version_file);
     proc_remove(EXTRA_MODULE_NAME__midevice.dir);
-    CamOsMutexDestroy(&mutex);
     MI_DEVICE_Unregister(&EXTRA_MODULE_NAME__midevice);
+    mi_ipu_rmmod();
+    CamOsMutexDestroy(&mutex);
 }
 
 module_init(EXTRA_MODULE_NAME__module_init);

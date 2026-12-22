@@ -77,6 +77,8 @@ void _hal_to_riscv_trigger(dev_ccif *dev, unsigned int channel_id);
 
 int hal_ccif_cpu_init(dev_ccif *dev);
 
+void hal_ccif_cpu_deinit(dev_ccif *dev);
+
 void hal_ccif_to_riscv_package(dev_ccif *dev, ccif_package_t *p_pkg);
 
 void hal_ccif_cpu_get_package(dev_ccif *dev, ccif_package_t *p_pkg);

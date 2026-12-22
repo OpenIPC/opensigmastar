@@ -25,6 +25,11 @@ int drv_ccif_cpu_init(void)
     return 0;
 }
 
+void drv_ccif_cpu_deinit(void)
+{
+    hal_ccif_cpu_deinit(p_ccif_client_dev);
+}
+
 static inline int drv_ccif_request_done(void)
 {
     return !(p_ccif_client_dev->p_ctrl->cpu2risc_irq_sts & 1);

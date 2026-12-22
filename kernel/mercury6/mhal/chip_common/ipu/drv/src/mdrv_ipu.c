@@ -39,6 +39,7 @@ unsigned int MDRV_IPU_Get_FirmwareDataStart(void);
 unsigned int MDRV_IPU_Get_FirmwareDataEnd(void);
 unsigned int MDRV_IPU_Get_MappingOffset(void);
 void MDRV_IPU_MappingIO(void);
+void MDRV_IPU_UnmappingIO(void);
 int MDRV_IPU_Init(MHAL_IPU_InitFirmware_t *pstFirmwareAttr);
 int MDRV_IPU_Shutdown_RISCV_IPU(void);
 void MDRV_IPU_Set_OPP_TB(MHAL_Freq_Vol_t *opp_tb, unsigned int len);
@@ -120,10 +121,22 @@ EXPORT_SYMBOL(MDRV_IPU_Get_MappingOffset);
 
 void MDRV_IPU_MappingIO(void)
 {
+    if (g_VirtRiuBaseIPU)
+        return;
     g_VirtRiuBaseIPU = (unsigned long)ioremap(IPU_RIU_PHYS_BASE, IPU_RIU_SIZE);
     g_VirtRiuBaseChipTop = (unsigned long)ioremap(CHIPTOP_RIU_PHYS_BASE, IPU_RIU_SIZE);
 }
 EXPORT_SYMBOL(MDRV_IPU_MappingIO);
+
+void MDRV_IPU_UnmappingIO(void)
+{
+    if (!g_VirtRiuBaseIPU)
+        return;
+    iounmap((void *)g_VirtRiuBaseIPU);
+    iounmap((void *)g_VirtRiuBaseChipTop);
+    g_VirtRiuBaseIPU = 0;
+    g_VirtRiuBaseChipTop = 0;
+}
 
 int MDRV_IPU_Init(MHAL_IPU_InitFirmware_t *pstFirmwareAttr)
 {

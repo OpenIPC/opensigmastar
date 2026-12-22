@@ -18,6 +18,7 @@
 extern MI_IPU_FreeRTOS_Info_t g_stFreeRTOS_Info;
 
 dev_ccif *hal_ccif_client_dev;
+static unsigned int hal_ccif_virq;
 
 int _hal_cpu_get_status(dev_ccif *dev)
 {
@@ -102,7 +103,6 @@ int hal_ccif_cpu_init(dev_ccif *dev)
 {
     int ret;
     unsigned int virq;
-    int dev_id = 0x31415926;
     unsigned int irqflags = IRQF_SHARED;
     struct device_node *dev_node;
     struct platform_device *pdev;
@@ -121,14 +121,24 @@ int hal_ccif_cpu_init(dev_ccif *dev)
     }
 
     virq = irq_of_parse_and_map(pdev->dev.of_node, 0);
-    ret = request_irq(virq, _hal_to_cpu_isr, irqflags, "CCIF_RISC2CPU_IRQ", &dev_id);
+    ret = request_irq(virq, _hal_to_cpu_isr, irqflags, "CCIF_RISC2CPU_IRQ", dev);
     if (ret != 0)
     {
         CamOsPrintf("request_irq failed\n");
         return -ENXIO;
     }
+    hal_ccif_virq = virq;
 
     return 0;
+}
+
+void hal_ccif_cpu_deinit(dev_ccif *dev)
+{
+    if (hal_ccif_virq)
+    {
+        free_irq(hal_ccif_virq, dev);
+        hal_ccif_virq = 0;
+    }
 }
 
 void hal_ccif_to_riscv_package(dev_ccif *dev, ccif_package_t *p_pkg)

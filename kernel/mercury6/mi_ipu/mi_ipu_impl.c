@@ -36,8 +36,8 @@
 #define MI_IPU_INVOKE_RETRY_TIMES   3
 #define MI_IPU_LOG_BUF_SIZE         0x2000
 #define MI_IPU_LOG_SIZE             0xffc
-#define MI_IPU_MIU_CLIENT_ID_0      0x71
-#define MI_IPU_MIU_CLIENT_ID_1      0x72
+#define MI_IPU_MIU_CLIENT_DLA_R     0x71
+#define MI_IPU_MIU_CLIENT_DLA_W     0x72
 
 extern dev_ccif ccif_client_dev;
 
@@ -147,7 +147,7 @@ static MI_S32 _MI_IPU_SetMiuProtectMMa(int enable)
 {
     MI_S32 s32Ret;
     MI_U8 mmaName[128];
-    MI_U32 au32ClientId[2] = {MI_IPU_MIU_CLIENT_ID_0, MI_IPU_MIU_CLIENT_ID_1};
+    MI_U32 au32ClientId[2] = {MI_IPU_MIU_CLIENT_DLA_R, MI_IPU_MIU_CLIENT_DLA_W};
 
     s32Ret = mi_sys_GetModuleMMaHeapName(hSysDrvHandle, mmaName, sizeof(mmaName), gstFirmwareSize.codeSize + gstFirmwareSize.dataSize);
     if (s32Ret != MI_SUCCESS)
@@ -1214,6 +1214,16 @@ MI_S32 MI_IPU_SysFsInit(void)
     return sysfs_create_group(dla_kobj, &dla_attr_group);
 }
 
+void MI_IPU_SysFsDeinit(void)
+{
+    if (!dla_kobj)
+        return;
+
+    sysfs_remove_group(dla_kobj, &dla_attr_group);
+    kobject_put(dla_kobj);
+    dla_kobj = NULL;
+}
+
 static MI_S32 _MI_IPU_Track_Get_CHN(MI_IPU_CHN channel)
 {
     MI_IPU_Task_t *task;
@@ -1391,6 +1401,8 @@ __exit_device:
     return MI_SUCCESS;
 }
 
+static struct device *ipu_opp_dev;
+
 static MI_S32 MI_IPU_Parse_Freq_Vol_Table(void)
 {
     MI_S32 s32Ret, opp_cnt, loop;
@@ -1418,6 +1430,7 @@ static MI_S32 MI_IPU_Parse_Freq_Vol_Table(void)
         CamOsPrintf("fail to add ipu frequency table, err=%d\n", s32Ret);
         return -1;
     }
+    ipu_opp_dev = &pdev->dev;
 
     opp_cnt = dev_pm_opp_get_opp_count(&pdev->dev);
     if (!opp_cnt)
@@ -1480,6 +1493,12 @@ MI_S32 MI_IPU_init(void)
 MI_S32 MI_IPU_deinit(void)
 {
     MDRV_IPU_ClkDeinit();
+    if (ipu_opp_dev)
+    {
+        MDRV_IPU_Set_OPP_TB(NULL, 0);
+        dev_pm_opp_of_remove_table(ipu_opp_dev);
+        ipu_opp_dev = NULL;
+    }
 
     device_task.tasks = 0;
     CamOsMutexDestroy(&device_task.task_mutex);

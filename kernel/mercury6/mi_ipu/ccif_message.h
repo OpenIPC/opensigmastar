@@ -73,6 +73,8 @@ typedef struct _ccif_message ccif_message;
 
 int drv_ccif_cpu_init(void);
 
+void drv_ccif_cpu_deinit(void);
+
 int drv_ccif_tx_send(ccif_message *msg);
 
 MI_BOOL IsDevReq(IPU_Operation op);

@@ -148,6 +148,8 @@ int MI_IPU_Scaling_Freq(unsigned int freq_mhz);
 
 MI_S32 MI_IPU_SysFsInit(void);
 
+void MI_IPU_SysFsDeinit(void);
+
 MI_S32 MI_IPU_TrackTaskInit(pid_t tgid);
 
 MI_S32 MI_IPU_TrackTaskExit(pid_t tgid);
