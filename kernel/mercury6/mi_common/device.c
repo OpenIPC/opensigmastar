@@ -208,6 +208,8 @@ static long MI_DEVICE_Ioctl(struct file *filp, unsigned int cmd, unsigned long p
 
     if (_IOC_TYPE(cmd) != 'i' || findex >= f->stClient.pstDevice->table_size)
         return -EIO;
+    if (!f->stClient.pstDevice->ioctl_table[findex])
+        return -EIO;
 
     {
         MI_DEVICE_Context_t env;
