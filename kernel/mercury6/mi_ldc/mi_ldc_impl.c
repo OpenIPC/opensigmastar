@@ -292,8 +292,6 @@ MI_S32 MI_LDC_IMPL_MemFree(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_IMPL_MmaBuf
     MI_LDC_IMPL_DevInfo_t *pstDevInfo = (MI_LDC_IMPL_DevInfo_t *)pstChnInfo->private_data;
     MI_SYS_DRV_HANDLE hMisysHandle = pstDevInfo->hDevSysHandle ? pstDevInfo->hDevSysHandle : gp_hMiLdcInternalSysHandle;
 
-    MI_SYS_BUG_ON(519, !pstBuf->phyAddr);
-
     if (pstBuf->pVirAddr)
     {
         MI_SYS_BUG_ON(523, pstBuf->u32BufSize == 0);
@@ -325,12 +323,12 @@ MI_S32 MI_LDC_IMPL_MemAlloc(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, char *pu8Name, MI
     MI_SYS_BUG_ON(553, pstBuf == NULL);
     MI_SYS_BUG_ON(554, u32BufSize == 0);
 
-    pstBuf->phyAddr = 0;
+    memset(pstBuf, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
 
     s32Ret = mi_sys_PrivateDevChnHeapAlloc(hMisysHandle, 0, NULL, (MI_U8 *)pu8Name, u32BufSize, &pstBuf->phyAddr, bCache);
     if (s32Ret != MI_SUCCESS)
     {
-        DBG_ERR(561, "failed to alloc buf:%d \n", pstBuf->u32BufSize);
+        DBG_ERR(561, "failed to alloc buf:%d \n", u32BufSize);
         goto __exit_err;
     }
 
