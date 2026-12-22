@@ -2718,9 +2718,9 @@ MI_S32 _MI_SYS_IMPL_InputPortRewindBuf(MI_SYS_BufRef_t *pstBufRef, MI_BOOL bDire
     MI_SYS_BUG_ON(2861, pstInputPort->pstChnPass->pstDevChn->u32ChannelId != pstBufRef->u32ChannelId);
     DBG_INFO(2863, "pstBufRef:%p, pstBufAllocation:%p\n", pstBufRef, pstBufRef->pstBufAllocation);
 
+    CamOsTsemDown(&pstInputPort->pstDevPass->input_workingqueue_semlock);
     if (_MI_SYS_IMPL_IsInputPortEnabled(pstInputPort))
     {
-        CamOsTsemDown(&pstInputPort->pstDevPass->input_workingqueue_semlock);
         if (!bDirectTask)
         {
             _MI_SYS_IMPL_AddToListHead(pstBufRef, &pstInputPort->pstDevPass->cur_working_input_queue,
@@ -2739,6 +2739,7 @@ MI_S32 _MI_SYS_IMPL_InputPortRewindBuf(MI_SYS_BufRef_t *pstBufRef, MI_BOOL bDire
     }
     else
     {
+        CamOsTsemUp(&pstInputPort->pstDevPass->input_workingqueue_semlock);
         mi_sys_release_bufref(pstBufRef);
     }
     pstInputPort->u32RewindCnt++;

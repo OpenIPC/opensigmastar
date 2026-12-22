@@ -3399,6 +3399,11 @@ MI_S32 MI_SYS_IMPL_EnqueueBufToInputPort(mi_sys_DevPassRTInfo_t *pstRTInfo, MI_S
 
     pstNewBufRef->uTimeStamp.s64FireTimeStampInNS = s64CurBootTimeInNS;
     CamOsTsemDown(&pstDevPass->new_pulse_fifo_inputqueque_semlock);
+    if (!_MI_SYS_IMPL_IsInputPortEnabled(pstCurInputPort)) {
+        CamOsTsemUp(&pstDevPass->new_pulse_fifo_inputqueque_semlock);
+        mi_sys_release_bufref(pstNewBufRef);
+        return ret;
+    }
     CAM_OS_LIST_ADD_TAIL(&pstNewBufRef->list_in_pass, &pstDevPass->new_pulse_fifo_inputqueue);
     pstDevPass->bNewInputEnqueueEvent = TRUE;
     CamOsTsemUp(&pstDevPass->new_pulse_fifo_inputqueque_semlock);
