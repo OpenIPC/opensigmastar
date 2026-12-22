@@ -209,10 +209,8 @@ static inline u32 get_vpu_inst_idx(u32 *reason, u32 empty_inst, u32 vlc_inst, u3
     }
     else if (int_reason & (1 << INT_WAVE5_ENC_LOW_LATENCY))
     {
-        if (other_inst > max_inst_val)
-            VEN_KMSG("%s:%dError inst:0x%x, 0x%x, 0x%x, 0x%x!!!!!.\n", __FUNCTION__, 162, empty_inst, vlc_inst,
-                     done_inst, other_inst);
-        inst_idx = other_inst & max_inst_val;
+        reg_val = other_inst;
+        inst_idx = get_inst_idx(reg_val);
         *reason = (1 << INT_WAVE5_ENC_LOW_LATENCY);
     }
     else
@@ -402,8 +400,8 @@ struct MhalCodecDev_t *codec_irq_handler(int irq, MHAL_VCODEC_Status_t *pstStatu
         }
         else if (intr_reason == (1 << INT_WAVE5_ENC_LOW_LATENCY))
         {
-            done_inst = release_inst_slot(done_inst, intr_inst_index);
-            codec3_write_register(0, W5_RET_QUEUE_CMD_DONE_INST, done_inst);
+            other_inst = release_inst_slot(other_inst, intr_inst_index);
+            codec3_write_register(0, W5_RET_SEQ_DONE_INSTANCE_INFO, other_inst);
 
             encWrPtrSel = GET_ENC_LOW_LATENCY_WRPTR;
             VPU_EncGiveCommand(pEncCtx->pHandle, ENC_WRPTR_SEL, &encWrPtrSel);
