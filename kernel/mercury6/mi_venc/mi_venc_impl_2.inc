@@ -1547,12 +1547,14 @@ MI_S32 MI_VENC_IMPL_StartRecvPicEx(MI_VENC_CHN VeChn, MI_VENC_RecvPicParam_t *ps
 
     if (_eCurrChipIdx >= E_MI_SYS_CHIP_IDX_I6E
         && ((pstChnRes->bBind && pstChnRes->eBindType == E_MI_SYS_BIND_TYPE_HW_RING)
-            || _MI_VENC_IsInputRingBufMode(pstChnRes->stInputSourceConfig.eInputSrcBufferMode)))
+            || _MI_VENC_IsInputRingBufMode(pstChnRes->stInputSourceConfig.eInputSrcBufferMode)
+            || _MI_VENC_IsInputHwAutoSyncMode(pstChnRes->stInputSourceConfig.eInputSrcBufferMode)))
     {
         MHAL_VENC_InPutMode_t input_mode;
         MI_U32 u32PicHDivideRingH;
 
-        if (!_MI_VENC_IsInputRingBufMode(pstChnRes->stInputSourceConfig.eInputSrcBufferMode))
+        if (!_MI_VENC_IsInputRingBufMode(pstChnRes->stInputSourceConfig.eInputSrcBufferMode)
+            && !_MI_VENC_IsInputHwAutoSyncMode(pstChnRes->stInputSourceConfig.eInputSrcBufferMode))
         {
             DBG_ERR(11773, "Please call MI_VENC_SetInputSourceConfig to set input source for chn%u\n",
                     pstChnRes->u32ChnId);
