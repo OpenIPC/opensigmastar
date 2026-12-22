@@ -14,6 +14,7 @@ Every kernel module of SigmaStar's Mercury6 camera media stack, from source:
 | `mi_common.ko`, `mi_sys.ko`, `mi_sensor.ko`, `mi_vif.ko`, `mi_isp.ko`, `mi_scl.ko`, `mi_rgn.ko`, `mi_ldc.ko`, `mi_shadow.ko`, `mi_venc.ko` | `kernel/mercury6/<module>/` |
 | `mi_ai.ko`, `mi_ao.ko` (microphone and speaker) | `kernel/mercury6/<module>/`, from the 2022 module set (see [Audio](#audio)) |
 | `mi_ipu.ko` | `kernel/mercury6/mi_ipu/`: the neural network unit, from SigmaStar's 2022 release (`project_commit.bfeeaaa sdk_commit.460fb72`) with the changes of the 2024 firmware |
+| `mi_ipu.ko`, `mi_gfx.ko` | `kernel/mercury6/mi_ipu/`, `kernel/mercury6/mi_gfx/`: the neural network unit and the 2D engine, from SigmaStar's 2022 release (`project_commit.bfeeaaa sdk_commit.460fb72`) with the changes of the 2024 firmware |
 | `gc5623_MIPI_master.ko`, `gc5623_MIPI_slave.ko` | `kernel/mercury6/sensordriver/gc5623/`: GalaxyCore GC5623 (2304x1944, MIPI), SigmaStar's GC4653 driver from the same SDK with the GC5623's registers and the register tables of the vendor's GC5623 modules; the slave differs only in frame sync, for two-sensor boards |
 
 `mi_ldc.ko` also links two algorithm libraries that SigmaStar's build took

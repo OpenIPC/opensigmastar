@@ -1,0 +1,332 @@
+#include <linux/module.h>
+#include <linux/ioctl.h>
+#include <linux/kernel.h>
+#include <linux/list.h>
+#include <linux/proc_fs.h>
+#include <linux/string.h>
+
+#include "mi_common_datatype.h"
+#include "cam_os_wrapper.h"
+#include "mi_common_internal.h"
+#include "mi_device.h"
+#include "mi_sys_datatype.h"
+#include "mi_gfx_datatype.h"
+#include "gfx_ioctl.h"
+#include "mi_print.h"
+#include "mi_gfx_impl.h"
+
+#define AUTO_LOCK(env, mutex)                \
+    do                                       \
+    {                                        \
+        MI_DEVICE_Context_t *_env = env;     \
+        CamOsMutexLock(&mutex);              \
+        _env->pstMutex = &mutex;             \
+    } while (0)
+
+static CamOsMutex_t mutex;
+
+static MI_S32 MI_GFX_IOCTL_Open(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_S32 s32Ret;
+
+    AUTO_LOCK(env, mutex);
+    s32Ret = MI_GFX_IMPL_Open();
+    return s32Ret;
+}
+
+static MI_S32 MI_GFX_IOCTL_Close(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_S32 s32Ret;
+
+    AUTO_LOCK(env, mutex);
+    s32Ret = MI_GFX_IMPL_Close();
+    return s32Ret;
+}
+
+static MI_S32 MI_GFX_IOCTL_PendingDone(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_S32 s32Ret;
+    MI_U16 *arg = (MI_U16 *)ptr;
+
+    AUTO_LOCK(env, mutex);
+    s32Ret = MI_GFX_IMPL_PendingDone(*arg);
+    return s32Ret;
+}
+
+static MI_S32 MI_GFX_IOCTL_WaitAllDone(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_S32 s32Ret;
+    MI_GFX_WaitAllDone_t *arg = (MI_GFX_WaitAllDone_t *)ptr;
+    MI_BOOL bWaitAllDone = arg->bWaitAllDone;
+    MI_U16 u16TargetFence = arg->u16TargetFence;
+
+    AUTO_LOCK(env, mutex);
+    s32Ret = MI_GFX_IMPL_WaitAllDone(bWaitAllDone, u16TargetFence);
+    return s32Ret;
+}
+
+MI_S32 MI_GFX_IOCTL_QuickFill(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_S32 s32Ret;
+    MI_GFX_QuickFill_t *arg = (MI_GFX_QuickFill_t *)ptr;
+    MI_GFX_Surface_t *pstDst = &arg->stDst;
+    MI_GFX_Rect_t *pstDstRect = &arg->stDstRect;
+    MI_U32 u32ColorVal = arg->u32ColorVal;
+    MI_U16 *pu16Fence = &arg->u16Fence;
+    MI_U16 u16Fence = 0;
+
+    AUTO_LOCK(env, mutex);
+    s32Ret = MI_GFX_IMPL_QuickFill(pstDst, pstDstRect, u32ColorVal, &u16Fence);
+    if (s32Ret == MI_SUCCESS)
+        *pu16Fence = u16Fence;
+    return s32Ret;
+}
+
+MI_S32 MI_GFX_IOCTL_DrawLine(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_S32 s32Ret;
+    MI_GFX_IOCTL_DrawLine_t *arg = (MI_GFX_IOCTL_DrawLine_t *)ptr;
+    MI_GFX_Surface_t *pstDst = &arg->stDst;
+    MI_GFX_Line_t *pstLine = &arg->stLine;
+    MI_U16 *pu16Fence = &arg->u16Fence;
+    MI_U16 u16Fence = 0;
+
+    AUTO_LOCK(env, mutex);
+    s32Ret = MI_GFX_IMPL_DrawLine(pstDst, pstLine, &u16Fence);
+    if (s32Ret == MI_SUCCESS)
+        *pu16Fence = u16Fence;
+    return s32Ret;
+}
+
+MI_S32 MI_GFX_IOCTL_GetARGB8888To1555AlphaThreshold(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_S32 s32Ret;
+    MI_U8 *pu8ThresholdValue = (MI_U8 *)ptr;
+    MI_U8 u8ThresholdValue = 1;
+
+    AUTO_LOCK(env, mutex);
+    s32Ret = MI_GFX_IMPL_GetARGB8888To1555AlphaThreshold(&u8ThresholdValue);
+    if (s32Ret == MI_SUCCESS)
+        *pu8ThresholdValue = u8ThresholdValue;
+    return s32Ret;
+}
+
+MI_S32 MI_GFX_IOCTL_SetARGB8888To1555AlphaThreshold(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_S32 s32Ret;
+    MI_U8 *pu8ThresholdValue = (MI_U8 *)ptr;
+
+    AUTO_LOCK(env, mutex);
+    s32Ret = MI_GFX_IMPL_SetARGB8888To1555AlphaThreshold(*pu8ThresholdValue);
+    return s32Ret;
+}
+
+static MI_S32 MI_GFX_IOCTL_BitBlit(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_S32 s32Ret;
+    MI_GFX_BitBlit_t *arg = (MI_GFX_BitBlit_t *)ptr;
+    MI_GFX_Surface_t *pstSrc = &arg->stSrc;
+    MI_GFX_Rect_t *pstSrcRect = &arg->stSrcRect;
+    MI_GFX_Surface_t *pstDst = &arg->stDst;
+    MI_GFX_Rect_t *pstDstRect = &arg->stDstRect;
+    MI_GFX_Opt_t *pstOpt = &arg->stOpt;
+    MI_U16 *pu16Fence = &arg->u16Fence;
+    MI_U16 u16Fence = 0;
+
+    AUTO_LOCK(env, mutex);
+    s32Ret = MI_GFX_IMPL_BitBlit(pstSrc, pstSrcRect, pstDst, pstDstRect, pstOpt, &u16Fence);
+    if (s32Ret == MI_SUCCESS)
+        *pu16Fence = u16Fence;
+    return s32Ret;
+}
+
+static MI_S32 MI_GFX_IOCTL_SetPalette(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_S32 s32Ret;
+    MI_GFX_Palette_t pstPalette = ((MI_GFX_IOCTL_Palette_t *)ptr)->stPalette;
+    MI_GFX_ColorFmt_e eColorFmt = ((MI_GFX_IOCTL_Palette_t *)ptr)->eColorFmt;
+
+    s32Ret = MI_GFX_IMPL_SetPalette(eColorFmt, pstPalette.aunPalette, pstPalette.u16PalStart, pstPalette.u16PalEnd);
+    return s32Ret;
+}
+
+MI_S32 MI_GFX_IOCTL_GetARGB1555To8888AlphaValue(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_S32 s32Ret;
+    MI_U8 *pu8AlphaValue = (MI_U8 *)ptr;
+    MI_U8 u8AlphaValue = 1;
+
+    AUTO_LOCK(env, mutex);
+    s32Ret = MI_GFX_IMPL_GetARGB1555To8888AlphaValue(&u8AlphaValue);
+    if (s32Ret == MI_SUCCESS)
+        *pu8AlphaValue = u8AlphaValue;
+    return s32Ret;
+}
+
+MI_S32 MI_GFX_IOCTL_SetARGB1555To8888AlphaValue(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_S32 s32Ret;
+    MI_U8 *pu8AlphaValue = (MI_U8 *)ptr;
+
+    AUTO_LOCK(env, mutex);
+    s32Ret = MI_GFX_IMPL_SetARGB1555To8888AlphaValue(*pu8AlphaValue);
+    return s32Ret;
+}
+
+MI_S32 MI_GFX_IOCTL_GetScalingCoefficient(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_S32 s32Ret;
+    MI_U16 *pu16ScalingCoefficient = (MI_U16 *)ptr;
+    MI_U16 u16ScalingCoefficient = 500;
+
+    AUTO_LOCK(env, mutex);
+    s32Ret = MI_GFX_IMPL_GetScalingCoefficient(&u16ScalingCoefficient);
+    if (s32Ret == MI_SUCCESS)
+        *pu16ScalingCoefficient = u16ScalingCoefficient;
+    return s32Ret;
+}
+
+MI_S32 MI_GFX_IOCTL_SetScalingCoefficient(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_S32 s32Ret;
+    MI_U16 *pu16ScalingCoefficient = (MI_U16 *)ptr;
+
+    AUTO_LOCK(env, mutex);
+    s32Ret = MI_GFX_IMPL_SetScalingCoefficient(*pu16ScalingCoefficient);
+    return s32Ret;
+}
+
+static MI_DEVICE_WrapperFunction_t ioctl_table[E_MI_GFX_CMD_MAX] = {
+    [E_MI_GFX_CMD_OPEN_DEVICE] = MI_GFX_IOCTL_Open,
+    [E_MI_GFX_CMD_CLOSE_DEVICE] = MI_GFX_IOCTL_Close,
+    [E_MI_GFX_CMD_PENDING_DONE] = MI_GFX_IOCTL_PendingDone,
+    [E_MI_GFX_CMD_WAIT_ALL_DONE] = MI_GFX_IOCTL_WaitAllDone,
+    [E_MI_GFX_CMD_QUICK_FILL] = MI_GFX_IOCTL_QuickFill,
+    [E_MI_GFX_CMD_DRAW_LINE] = MI_GFX_IOCTL_DrawLine,
+    [E_MI_GFX_CMD_GET_ARGB8888_TO_1555_ALPHA_THRESHOLD] = MI_GFX_IOCTL_GetARGB8888To1555AlphaThreshold,
+    [E_MI_GFX_CMD_SET_ARGB8888_TO_1555_ALPHA_THRESHOLD] = MI_GFX_IOCTL_SetARGB8888To1555AlphaThreshold,
+    [E_MI_GFX_CMD_BITBLIT] = MI_GFX_IOCTL_BitBlit,
+    [E_MI_GFX_CMD_SET_PALETTE] = MI_GFX_IOCTL_SetPalette,
+    [E_MI_GFX_CMD_GET_ARGB1555_TO_8888_ALPHA_VALUE] = MI_GFX_IOCTL_GetARGB1555To8888AlphaValue,
+    [E_MI_GFX_CMD_SET_ARGB1555_TO_8888_ALPHA_VALUE] = MI_GFX_IOCTL_SetARGB1555To8888AlphaValue,
+    [E_MI_GFX_CMD_GET_SCALING_COEFFICIENT] = MI_GFX_IOCTL_GetScalingCoefficient,
+    [E_MI_GFX_CMD_SET_SCALING_COEFFICIENT] = MI_GFX_IOCTL_SetScalingCoefficient,
+};
+
+#define MI_GFX_IOCTL_NUM (sizeof(ioctl_table) / sizeof(ioctl_table[0]))
+
+static inline void mi_gfx_insmod(const char *name)
+{
+    MI_COMMON_Print("module [%s] init\n", name);
+}
+
+static void mi_gfx_process_init(MI_COMMON_Client_t *client)
+{
+    CamOsMutexLock(&mutex);
+    MI_GFX_IMPL_Open();
+    CamOsMutexUnlock(&mutex);
+    MI_COMMON_Print("client [%d] connected, module:%s\n", client->pid, client->pstDevice->name);
+}
+
+static void mi_gfx_process_exit(MI_COMMON_Client_t *client)
+{
+    CamOsMutexLock(&mutex);
+    MI_GFX_IMPL_Close();
+    CamOsMutexUnlock(&mutex);
+    MI_COMMON_Print("client [%d] disconnected, module:%s\n", client->pid, client->pstDevice->name);
+}
+
+MODULE_LICENSE("GPL v2");
+MODULE_AUTHOR("Sigmastar");
+
+static MI_DEVICE_Object_t EXTRA_MODULE_NAME__midevice = {
+    .name = "gfx",
+    .minor = 0,
+    .ioctl_table = ioctl_table,
+    .table_size = MI_GFX_IOCTL_NUM,
+    .connected = mi_gfx_process_init,
+    .disconnected = mi_gfx_process_exit,
+};
+
+static MI_DBG_LEVEL_e debug_level = MI_DBG_WRN;
+static char debug_file[256];
+static char debug_func[256];
+module_param(debug_level, uint, 0644);
+module_param_string(debug_file, debug_file, sizeof(debug_file), 0644);
+module_param_string(debug_func, debug_func, sizeof(debug_func), 0644);
+
+static struct proc_dir_entry *debug_level_file;
+static struct proc_dir_entry *debug_file_file;
+static struct proc_dir_entry *debug_func_file;
+static struct proc_dir_entry *module_version_file;
+
+MI_DBG_LEVEL_e MI_DEVICE_GetDebugLevel(void)
+{
+    return debug_level;
+}
+
+struct proc_dir_entry *MI_DEVICE_GetSelfDir(void)
+{
+    return EXTRA_MODULE_NAME__midevice.dir;
+}
+
+MI_DEVICE_Object_t *MI_DEVICE_Instance(void)
+{
+    return &EXTRA_MODULE_NAME__midevice;
+}
+
+MI_BOOL MI_DEVICE_IsDebugFileMatch(const char *str)
+{
+    const char *p;
+
+    if (!debug_file[0])
+        return FALSE;
+    p = strrchr(str, '/');
+    if (p)
+        str = p + 1;
+    return strstr(debug_file, str) ? TRUE : FALSE;
+}
+
+MI_BOOL MI_DEVICE_IsDebugFuncMatch(const char *str)
+{
+    if (!debug_func[0])
+        return FALSE;
+    return strstr(debug_func, str) ? TRUE : FALSE;
+}
+
+MI_DEVICE_WrapperFunction_t MI_DEVICE_WrapperFunction(int cmd)
+{
+    int nr = _IOC_NR(cmd);
+
+    if (nr < MI_GFX_IOCTL_NUM)
+        return ioctl_table[nr];
+    return NULL;
+}
+
+static int __init EXTRA_MODULE_NAME__module_init(void)
+{
+    INIT_LIST_HEAD(&EXTRA_MODULE_NAME__midevice.list);
+    CamOsMutexInit(&mutex);
+    EXTRA_MODULE_NAME__midevice.dir = proc_mkdir("mi_gfx", MI_DEVICE_GetProcModuleDir());
+    debug_level_file = proc_create_data("debug_level", 0640, EXTRA_MODULE_NAME__midevice.dir, &mi_device_number_ops, &debug_level);
+    debug_file_file = proc_create_data("debug_file", 0640, EXTRA_MODULE_NAME__midevice.dir, &mi_device_debug_file_ops, debug_file);
+    debug_func_file = proc_create_data("debug_func", 0640, EXTRA_MODULE_NAME__midevice.dir, &mi_device_debug_func_ops, debug_func);
+    module_version_file = proc_create_data("module_version_file", 0640, EXTRA_MODULE_NAME__midevice.dir, &mi_device_version_ops,
+                                           "Sigmastar Module mi_gfx version: project_commit.bfeeaaa sdk_commit.460fb72 build_time.20220422200350");
+    mi_gfx_insmod(EXTRA_MODULE_NAME__midevice.name);
+    return MI_DEVICE_Register(&EXTRA_MODULE_NAME__midevice);
+}
+
+static void __exit EXTRA_MODULE_NAME__module_exit(void)
+{
+    proc_remove(debug_level_file);
+    proc_remove(debug_file_file);
+    proc_remove(debug_func_file);
+    proc_remove(module_version_file);
+    proc_remove(EXTRA_MODULE_NAME__midevice.dir);
+    CamOsMutexDestroy(&mutex);
+    MI_DEVICE_Unregister(&EXTRA_MODULE_NAME__midevice);
+}
+
+module_init(EXTRA_MODULE_NAME__module_init);
+module_exit(EXTRA_MODULE_NAME__module_exit);
