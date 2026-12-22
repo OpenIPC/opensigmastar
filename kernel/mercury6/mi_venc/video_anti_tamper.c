@@ -8,7 +8,7 @@
 #define VAT_TIMESTAMP_PERIOD 900
 
 static MI_VENC_VAT_TimeStamp_t at_tStamp;
-static MI_VENC_VAT_CustomID_t g_CusID;
+static MI_VENC_VAT_CustomID_t g_CusID = {{0xFF, 0xFF, 0xFF, 0xFF, 0xFF}};
 
 inline void MI_VENC_VAT_CheckSum(MI_VENC_VAT_CTX_t *ctx, MI_PHY data, int len)
 {
