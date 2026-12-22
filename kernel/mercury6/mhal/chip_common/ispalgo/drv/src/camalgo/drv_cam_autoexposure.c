@@ -4362,9 +4362,9 @@ static MS_CAM_BOOL pAE_isReachBoundary(cam_ae_handle_t *handle)
     i4MinSV = strMinBV.i4SSVxBASE + strMinBV.i4DSVxBASE;
 
     if ((handle->strCalLongExpo.Upper == 0) && (handle->strCalLongExpo.Lower == 0))
-        i4Tolerance = (i4PrevTV + i4PrevSV) - (i4MaxTV + i4MaxSV);
+        i4Tolerance = abs((i4PrevTV + i4PrevSV) - (i4MaxTV + i4MaxSV));
     else if ((handle->strCalLongExpo.Lower == handle->pAE_GetExpTblMaxIdx(handle) - 1) && (handle->strCalLongExpo.Upper == handle->pAE_GetExpTblMaxIdx(handle) - 1))
-        i4Tolerance = (i4MinTV + i4MinSV) - (i4PrevTV + i4PrevSV);
+        i4Tolerance = abs((i4MinTV + i4MinSV) - (i4PrevTV + i4PrevSV));
     else if (handle->strCalLongExpo.Lower == handle->strCalLongExpo.Upper)
         i4Tolerance = 0;
     else
