@@ -37,6 +37,58 @@ typedef struct
     MS_U16 *u16X;
 } INTP_LUT_IQ_P;
 
+typedef struct
+{
+    MS_U32 Diff;
+    MS_U16 Ratio;
+} IQ_autoshading_fitting;
+
+typedef struct
+{
+    MS_U16 ratio[16];
+} IQ_autoshading;
+
+typedef enum ALSCAdjState
+{
+    SHADING_CHK = 0,
+    COMPLEX_PAUSE = 1,
+    COMPLEX_WATCH = 2,
+    STABLE_PAUSE = 3,
+    STABLE_WATCH = 4,
+    NO_IMPROVE_PAUSE = 5,
+    STATE_ERR = 6,
+    STATE_TESTING = 7,
+} ALSCAdjState;
+
+typedef struct
+{
+    MS_U8 r;
+    MS_U8 g;
+    MS_U8 b;
+    MS_U8 y;
+} ISPAESample1_t;
+
+typedef struct
+{
+    MS_U16 AdjustRatioR;
+    MS_U16 AdjustRatioB;
+    MS_U16 LastRatioR;
+    MS_U16 LastRatioB;
+    MS_U8 InverseR;
+    MS_U8 InverseB;
+    MS_U8 LastStableFcount;
+    MS_U8 StableCount;
+    MS_U8 ComplexCount;
+    MS_U8 NoImproveCount;
+    ALSCAdjState ALSCState;
+    MS_BOOL ALSCInit;
+    MS_U8 ALSCSleepCounter;
+} IQ_autoshading_ctrl;
+
+void Check_Shading_Init(IQ_autoshading_ctrl *ALSC_adj, MS_BOOL reset);
+
+MS_U8 Check_Shading_Performance(ISPAESample1_t *tAvgs, IQ_autoshading *R_V, IQ_autoshading *B_V, IQ_autoshading *R_H, IQ_autoshading *B_H, MS_U16 *RCurr, MS_U16 *BCurr, MS_U16 ComplexTH, MS_U8 SearchRange, MS_U8 DebugLevel, MS_U32 framecount, MS_U8 UniformLineTH);
+
 MS_S32 Interp(MS_S32 X1, MS_S32 X2, MS_S32 Y1, MS_S32 Y2, MS_S32 XX);
 
 MS_U64 InterpU64(MS_U64 X1, MS_U64 X2, MS_U64 Y1, MS_U64 Y2, MS_U64 XX);

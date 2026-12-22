@@ -2013,6 +2013,19 @@ int IQ_Patch_ALSC(iq_handle_t *handle)
     MS_U16 GMin;
     MS_U16 BMin;
     INTP_LUT_IQ tbl;
+    MS_U8 GlobalStrength;
+    MS_U16 ComplexTH;
+    MS_U8 CheckRange;
+    MS_U8 UniformLineTH;
+    MS_U8 DebugLevel;
+    MS_U8 Result;
+    MS_U16 RCurr;
+    MS_U16 BCurr;
+    MS_U16 MaxAdjustR;
+    MS_U16 MinAdjustR;
+    MS_U16 MaxAdjustB;
+    MS_U16 MinAdjustB;
+    char *State[8] = {"SHADING_CHK", "COMPLEX_PAUSE", "COMPLEX_WATCH", "STABLE_PAUSE", "STABLE_WATCH", "NO_IMPROVE_PAUSE", "STATE_ERR", "STATE_TESTING"};
 
     handle->uALSCTblW = IQ_U8(iq_sub->IQ_ALSC, ALSC, DBG_IQ_ALSC_GTBL_WIDTH_M1)[0] + 1;
     handle->uALSCTblH = IQ_U8(iq_sub->IQ_ALSC, ALSC, DBG_IQ_ALSC_GTBL_HEIGHT_M1)[0] + 1;
@@ -2057,6 +2070,244 @@ int IQ_Patch_ALSC(iq_handle_t *handle)
             else
                 IQ_U16(iq_sub->IQ_ALSC, ALSC, DBG_IQ_ALSC_B_GAIN_TABLE)[i] = BRatioTotal * (BMin - 1024) / 28 + 1024;
         }
+    }
+
+    if (handle->IQAPI20.ALSC_ADJ.bEnable == SS_TRUE)
+    {
+        memcpy(&tbl, &handle->IQAPI20.ALSC_ADJ.GlobalStrengthByBv, sizeof(INTP_LUT_IQ));
+        GlobalStrength = Interp_LUT_IQ(tbl, nBV);
+        ComplexTH = handle->IQAPI20.ALSC_ADJ.u16ComplexTH;
+        UniformLineTH = handle->IQAPI20.ALSC_ADJ.u8UniformLineTH;
+        DebugLevel = handle->IQAPI20.ALSC_ADJ.u8DebugLevel;
+        CheckRange = IQ_MAX(IQ_MIN(handle->IQAPI20.ALSC_ADJ.u8CheckRange, 16), 8);
+
+        if (handle->ALSC_adj.ALSCInit == 0)
+        {
+            handle->ALSC_adj.ALSCState = SHADING_CHK;
+            handle->ALSC_adj.AdjustRatioR = 256;
+            handle->ALSC_adj.AdjustRatioB = 256;
+            handle->ALSC_adj.ALSCInit = 1;
+            Check_Shading_Init(&handle->ALSC_adj, 1);
+        }
+
+        if (handle->IqInput->tAvgs == NULL)
+        {
+            handle->ALSC_adj.ALSCState = STATE_ERR;
+        }
+        if (DebugLevel == 1)
+        {
+            handle->ALSC_adj.ALSCState = STATE_TESTING;
+        }
+
+        switch (handle->ALSC_adj.ALSCState)
+        {
+            case SHADING_CHK:
+                Result = Check_Shading_Performance((ISPAESample1_t *)handle->IqInput->tAvgs, handle->R_V, handle->B_V, handle->R_H, handle->B_H, &RCurr, &BCurr, ComplexTH, CheckRange, DebugLevel, handle->frameCnt, UniformLineTH);
+                if (Result == 1)
+                {
+                    if (handle->ALSC_adj.LastRatioR != 0xffff)
+                    {
+                        if (RCurr > 256)
+                        {
+                            if (RCurr <= handle->ALSC_adj.LastRatioR || handle->ALSC_adj.InverseR != 1)
+                                handle->ALSC_adj.AdjustRatioR--;
+                            handle->ALSC_adj.InverseR = 1;
+                        }
+                        else if (RCurr < 256)
+                        {
+                            if (RCurr >= handle->ALSC_adj.LastRatioR || handle->ALSC_adj.InverseR != 2)
+                                handle->ALSC_adj.AdjustRatioR++;
+                            handle->ALSC_adj.InverseR = 2;
+                        }
+                        else
+                        {
+                            handle->ALSC_adj.StableCount++;
+                        }
+                    }
+                    handle->ALSC_adj.LastRatioR = RCurr;
+
+                    if (handle->ALSC_adj.LastRatioB != 0xffff)
+                    {
+                        if (BCurr > 256)
+                        {
+                            if (BCurr <= handle->ALSC_adj.LastRatioB || handle->ALSC_adj.InverseB != 1)
+                                handle->ALSC_adj.AdjustRatioB--;
+                            handle->ALSC_adj.InverseB = 1;
+                        }
+                        else if (BCurr < 256)
+                        {
+                            if (BCurr >= handle->ALSC_adj.LastRatioB || handle->ALSC_adj.InverseB != 2)
+                                handle->ALSC_adj.AdjustRatioB++;
+                            handle->ALSC_adj.InverseB = 2;
+                        }
+                        else
+                        {
+                            handle->ALSC_adj.StableCount++;
+                        }
+                    }
+                    handle->ALSC_adj.LastRatioB = BCurr;
+                }
+                else
+                {
+                    handle->ALSC_adj.LastRatioR = 0xffff;
+                    handle->ALSC_adj.LastRatioB = 0xffff;
+                    handle->ALSC_adj.InverseR = 0;
+                    handle->ALSC_adj.InverseB = 0;
+                    handle->ALSC_adj.AdjustRatioR = (handle->ALSC_adj.AdjustRatioR * 9 + 256) / 10U;
+                    handle->ALSC_adj.AdjustRatioB = (handle->ALSC_adj.AdjustRatioB * 9 + 256) / 10U;
+                    handle->ALSC_adj.ComplexCount++;
+                }
+
+                if (handle->ALSC_adj.LastStableFcount == 0)
+                {
+                    if (handle->ALSC_adj.StableCount > 31)
+                    {
+                        handle->ALSC_adj.ALSCState = STABLE_PAUSE;
+                        handle->ALSC_adj.ALSCSleepCounter = 15;
+                    }
+                    else if (handle->ALSC_adj.ComplexCount > 14)
+                    {
+                        handle->ALSC_adj.ALSCState = COMPLEX_PAUSE;
+                        handle->ALSC_adj.ALSCSleepCounter = 15;
+                    }
+                    else
+                    {
+                        handle->ALSC_adj.NoImproveCount++;
+                        if (handle->ALSC_adj.NoImproveCount > 4)
+                        {
+                            handle->ALSC_adj.ALSCState = NO_IMPROVE_PAUSE;
+                            handle->ALSC_adj.ALSCSleepCounter = 45;
+                        }
+                        else
+                        {
+                            Check_Shading_Init(&handle->ALSC_adj, 0);
+                        }
+                    }
+                }
+                handle->ALSC_adj.LastStableFcount--;
+                break;
+
+            case COMPLEX_PAUSE:
+                handle->ALSC_adj.ALSCSleepCounter--;
+                if (handle->ALSC_adj.ALSCSleepCounter == 0)
+                    handle->ALSC_adj.ALSCState = COMPLEX_WATCH;
+                break;
+
+            case COMPLEX_WATCH:
+                Result = Check_Shading_Performance((ISPAESample1_t *)handle->IqInput->tAvgs, handle->R_V, handle->B_V, handle->R_H, handle->B_H, &RCurr, &BCurr, ComplexTH, CheckRange, DebugLevel, handle->frameCnt, UniformLineTH);
+                if (Result == 1)
+                {
+                    handle->ALSC_adj.ALSCState = SHADING_CHK;
+                    Check_Shading_Init(&handle->ALSC_adj, 1);
+                }
+                else
+                {
+                    handle->ALSC_adj.ALSCSleepCounter = 15;
+                    handle->ALSC_adj.ALSCState = COMPLEX_PAUSE;
+                }
+                break;
+
+            case STABLE_PAUSE:
+                handle->ALSC_adj.ALSCSleepCounter--;
+                if (handle->ALSC_adj.ALSCSleepCounter == 0)
+                    handle->ALSC_adj.ALSCState = STABLE_WATCH;
+                break;
+
+            case STABLE_WATCH:
+                Result = Check_Shading_Performance((ISPAESample1_t *)handle->IqInput->tAvgs, handle->R_V, handle->B_V, handle->R_H, handle->B_H, &RCurr, &BCurr, ComplexTH, CheckRange, DebugLevel, handle->frameCnt, UniformLineTH);
+                if (Result == 1)
+                {
+                    if (RCurr >= 255 && RCurr <= 257 && BCurr >= 255 && BCurr <= 257)
+                    {
+                        handle->ALSC_adj.ALSCSleepCounter = 15;
+                        handle->ALSC_adj.ALSCState = STABLE_PAUSE;
+                    }
+                    else
+                    {
+                        handle->ALSC_adj.ALSCState = SHADING_CHK;
+                        Check_Shading_Init(&handle->ALSC_adj, 1);
+                    }
+                }
+                else
+                {
+                    handle->ALSC_adj.ALSCSleepCounter = 15;
+                    handle->ALSC_adj.ALSCState = COMPLEX_PAUSE;
+                }
+                break;
+
+            case NO_IMPROVE_PAUSE:
+                handle->ALSC_adj.ALSCSleepCounter--;
+                if (handle->ALSC_adj.ALSCSleepCounter == 0)
+                {
+                    handle->ALSC_adj.ALSCState = SHADING_CHK;
+                    Check_Shading_Init(&handle->ALSC_adj, 1);
+                }
+                break;
+
+            case STATE_ERR:
+                if (handle->IqInput->tAvgs != NULL)
+                {
+                    handle->ALSC_adj.ALSCState = SHADING_CHK;
+                    Check_Shading_Init(&handle->ALSC_adj, 1);
+                }
+                else
+                {
+                    handle->ALSC_adj.AdjustRatioR = (handle->ALSC_adj.AdjustRatioR * 9 + 256) / 10U;
+                    handle->ALSC_adj.AdjustRatioB = (handle->ALSC_adj.AdjustRatioB * 9 + 256) / 10U;
+                }
+                break;
+
+            case STATE_TESTING:
+                if (DebugLevel == 1)
+                {
+                    Check_Shading_Performance((ISPAESample1_t *)handle->IqInput->tAvgs, handle->R_V, handle->B_V, handle->R_H, handle->B_H, &RCurr, &BCurr, ComplexTH, CheckRange, DebugLevel, handle->frameCnt, UniformLineTH);
+                    handle->ALSC_adj.AdjustRatioR = 256;
+                    handle->ALSC_adj.AdjustRatioB = 256;
+                }
+                else
+                {
+                    handle->ALSC_adj.ALSCState = SHADING_CHK;
+                    Check_Shading_Init(&handle->ALSC_adj, 1);
+                }
+                break;
+
+            default:
+                break;
+        }
+
+        MaxAdjustR = (IQ_MAX(IQ_MIN(handle->IQAPI20.ALSC_ADJ.u16MaxAdjustR, 512), 256) * GlobalStrength + 256 * (100 - GlobalStrength)) / 100;
+        MinAdjustR = (IQ_MAX(IQ_MIN(handle->IQAPI20.ALSC_ADJ.u16MinAdjustR, 256), 128) * GlobalStrength + 256 * (100 - GlobalStrength)) / 100;
+        MaxAdjustB = (IQ_MAX(IQ_MIN(handle->IQAPI20.ALSC_ADJ.u16MaxAdjustB, 512), 256) * GlobalStrength + 256 * (100 - GlobalStrength)) / 100;
+        MinAdjustB = (IQ_MAX(IQ_MIN(handle->IQAPI20.ALSC_ADJ.u16MinAdjustB, 256), 128) * GlobalStrength + 256 * (100 - GlobalStrength)) / 100;
+
+        if (handle->IQAPI20.ALSC_ADJ.u8DebugLevel == 240)
+        {
+            CamOsPrintf("%s  %d %d %d %d %d \n", __FUNCTION__, GlobalStrength, MaxAdjustR, MinAdjustR, MaxAdjustB, MinAdjustB);
+        }
+
+        if (handle->ALSC_adj.AdjustRatioR > MaxAdjustR)
+            handle->ALSC_adj.AdjustRatioR = MaxAdjustR;
+        else if (handle->ALSC_adj.AdjustRatioR < MinAdjustR)
+            handle->ALSC_adj.AdjustRatioR = MinAdjustR;
+        if (handle->ALSC_adj.AdjustRatioB > MaxAdjustB)
+            handle->ALSC_adj.AdjustRatioB = MaxAdjustB;
+        else if (handle->ALSC_adj.AdjustRatioB < MinAdjustB)
+            handle->ALSC_adj.AdjustRatioB = MinAdjustB;
+
+        if (handle->IQAPI20.ALSC_ADJ.u8DebugLevel == 2)
+        {
+            CamOsPrintf("[%s][R]Gain= %d,Ratio= %d,[B]Gain= %d, Ratio= %d\n", State[handle->ALSC_adj.ALSCState], handle->ALSC_adj.AdjustRatioR, handle->ALSC_adj.LastRatioR, handle->ALSC_adj.AdjustRatioB, handle->ALSC_adj.LastRatioB);
+        }
+
+        for (i = 0; i < handle->uALSCTblW * handle->uALSCTblH; i++)
+        {
+            IQ_U16(iq_sub->IQ_ALSC, ALSC, DBG_IQ_ALSC_R_GAIN_TABLE)[i] = (((IQ_U16(iq_sub->IQ_ALSC, ALSC, DBG_IQ_ALSC_R_GAIN_TABLE)[i] - 1024) * handle->ALSC_adj.AdjustRatioR) >> 8) + 1024;
+            IQ_U16(iq_sub->IQ_ALSC, ALSC, DBG_IQ_ALSC_B_GAIN_TABLE)[i] = (((IQ_U16(iq_sub->IQ_ALSC, ALSC, DBG_IQ_ALSC_B_GAIN_TABLE)[i] - 1024) * handle->ALSC_adj.AdjustRatioB) >> 8) + 1024;
+        }
+    }
+    else
+    {
+        handle->ALSC_adj.ALSCInit = 0;
     }
 
     return 0;
@@ -3137,6 +3388,19 @@ int hal_DoIQPerFrame(iq_handle_t *handle)
     {
         hal_IQ_API20_SET_ALL(handle, API20_GMA, isoind);
         hal_IQ_Set_ALL(handle, ENU_GAMA_C2A_ISP, isoind, handle->doIPMode[ENU_GAMA_C2A_ISP]);
+    }
+
+    if (handle->IQAPI20.ALSC_ADJ.bEnable == SS_TRUE)
+    {
+        hal_IQ_Set_ALL(handle, ENU_ALSC, isoind, handle->doIPMode[ENU_ALSC]);
+    }
+    else
+    {
+        if (handle->ALSC_adj.ALSCInit == 1)
+        {
+            hal_IQ_Set_ALL(handle, ENU_ALSC, isoind, handle->doIPMode[ENU_ALSC]);
+        }
+        handle->ALSC_adj.ALSCInit = 0;
     }
 
     IQ_Debug_Log(handle);

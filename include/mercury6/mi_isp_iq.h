@@ -108,6 +108,8 @@ extern "C"
     MI_S32 MI_ISP_IQ_GetALSC(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_TYPE_t *data);
     MI_S32 MI_ISP_IQ_SetALSC_CTRL(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_CTRL_TYPE_t *data);
     MI_S32 MI_ISP_IQ_GetALSC_CTRL(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_CTRL_TYPE_t *data);
+    MI_S32 MI_ISP_IQ_SetALSC_ADJ(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_ADJ_t *data);
+    MI_S32 MI_ISP_IQ_GetALSC_ADJ(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_ADJ_t *data);
     MI_S32 MI_ISP_IQ_SetNRLuma_Adv(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_NRLuma_Adv_TYPE_t *data); //[not support chip] macaron
     MI_S32 MI_ISP_IQ_GetNRLuma_Adv(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_NRLuma_Adv_TYPE_t *data); //[not support chip] macaron
     MI_S32 MI_ISP_IQ_SetNRChroma_Adv(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_NRChroma_Adv_TYPE_t *data); //[not support chip] macaron

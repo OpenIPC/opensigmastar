@@ -151,6 +151,8 @@ MI_S32 MI_ISP_IQ_SetALSC(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_TYPE_t *da
 MI_S32 MI_ISP_IQ_GetALSC(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_TYPE_t *data);
 MI_S32 MI_ISP_IQ_SetALSC_CTRL(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_CTRL_TYPE_t *data);
 MI_S32 MI_ISP_IQ_GetALSC_CTRL(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_CTRL_TYPE_t *data);
+MI_S32 MI_ISP_IQ_SetALSC_ADJ(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_ADJ_t *data);
+MI_S32 MI_ISP_IQ_GetALSC_ADJ(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_ADJ_t *data);
 MI_S32 MI_ISP_IQ_SetNRLuma_Adv(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_NRLuma_Adv_TYPE_t *data);
 MI_S32 MI_ISP_IQ_GetNRLuma_Adv(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_NRLuma_Adv_TYPE_t *data);
 MI_S32 MI_ISP_IQ_SetNRChroma_Adv(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_NRChroma_Adv_TYPE_t *data);
@@ -356,6 +358,7 @@ MI_S32 call_MI_ISP_IQ_SetLSC(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI
 MI_S32 call_MI_ISP_IQ_SetLSC_CTRL(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
 MI_S32 call_MI_ISP_IQ_SetALSC(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
 MI_S32 call_MI_ISP_IQ_SetALSC_CTRL(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 call_MI_ISP_IQ_SetALSC_ADJ(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
 MI_S32 call_MI_ISP_IQ_SetDefog(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
 MI_S32 call_MI_ISP_IQ_SetDeMosaic(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
 MI_S32 call_MI_ISP_IQ_SetR2Y(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
@@ -804,6 +807,16 @@ MI_S32 MI_ISP_IQ_SetALSC_CTRL(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_CTRL_
 MI_S32 MI_ISP_IQ_GetALSC_CTRL(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_CTRL_TYPE_t *data)
 {
     MI_GETAPI(0x102a, MI_ISP_IQ_ALSC_CTRL_TYPE_t);
+}
+
+MI_S32 MI_ISP_IQ_SetALSC_ADJ(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_ADJ_t *data)
+{
+    MI_SETAPI(0x103c, MI_ISP_IQ_ALSC_ADJ_t);
+}
+
+MI_S32 MI_ISP_IQ_GetALSC_ADJ(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_ADJ_t *data)
+{
+    MI_GETAPI(0x103c, MI_ISP_IQ_ALSC_ADJ_t);
 }
 
 MI_S32 MI_ISP_IQ_SetNRLuma_Adv(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_NRLuma_Adv_TYPE_t *data)
@@ -1596,6 +1609,9 @@ MI_S32 MI_ISP_ALGO_SET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 Ap
         case 0x102a:
             MI_SETALL(MI_ISP_IQ_ALSC_CTRL_TYPE_t, MI_ISP_IQ_SetALSC_CTRL);
             break;
+        case 0x103c:
+            MI_SETALL(MI_ISP_IQ_ALSC_ADJ_t, MI_ISP_IQ_SetALSC_ADJ);
+            break;
         case 0x102b:
             MI_SETALL(MI_ISP_IQ_DYNAMIC_DP_CLUSTER_TYPE_t, MI_ISP_IQ_SetDynamicDP_CLUSTER);
             break;
@@ -1911,6 +1927,9 @@ MI_S32 MI_ISP_ALGO_GET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 *A
             break;
         case 0x102a:
             MI_GETALL(MI_ISP_IQ_ALSC_CTRL_TYPE_t, MI_ISP_IQ_GetALSC_CTRL);
+            break;
+        case 0x103c:
+            MI_GETALL(MI_ISP_IQ_ALSC_ADJ_t, MI_ISP_IQ_GetALSC_ADJ);
             break;
         case 0x102b:
             MI_GETALL(MI_ISP_IQ_DYNAMIC_DP_CLUSTER_TYPE_t, MI_ISP_IQ_GetDynamicDP_CLUSTER);
@@ -2505,6 +2524,11 @@ MI_S32 call_MI_ISP_IQ_SetALSC_CTRL(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_a
     MI_CALLAPI(MI_ISP_IQ_ALSC_CTRL_TYPE_t, MI_ISP_IQ_SetALSC_CTRL);
 }
 
+MI_S32 call_MI_ISP_IQ_SetALSC_ADJ(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num)
+{
+    MI_CALLAPI(MI_ISP_IQ_ALSC_ADJ_t, MI_ISP_IQ_SetALSC_ADJ);
+}
+
 MI_S32 call_MI_ISP_IQ_SetDefog(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num)
 {
     MI_CALLAPI(MI_ISP_IQ_DEFOG_TYPE_t, MI_ISP_IQ_SetDefog);
@@ -2580,7 +2604,7 @@ MI_S32 call_MI_ISP_IQ_SetDayNightDetection(MI_U32 DevId, MI_U32 Channel, MI_U8 *
     MI_CALLAPI(MI_ISP_DAYNIGHT_DETECTION_TYPE_t, MI_ISP_IQ_SetDayNightDetection);
 }
 
-static MI_ISP_EXCUTE_CMD_ARRAY_t isp_cmd_tbl[90] =
+static MI_ISP_EXCUTE_CMD_ARRAY_t isp_cmd_tbl[] =
 {
     {MI_ISP_CAMERA_CMD_SET_API, 0x1403, call_MI_ISP_AE_SetEVComp},
     {MI_ISP_CAMERA_CMD_SET_API, 0x1404, call_MI_ISP_AE_SetExpoMode},
@@ -2657,6 +2681,7 @@ static MI_ISP_EXCUTE_CMD_ARRAY_t isp_cmd_tbl[90] =
     {MI_ISP_CAMERA_CMD_SET_API, 0x1028, call_MI_ISP_IQ_SetALSC},
     {MI_ISP_CAMERA_CMD_SET_API, 0x1029, call_MI_ISP_IQ_SetLSC_CTRL},
     {MI_ISP_CAMERA_CMD_SET_API, 0x102a, call_MI_ISP_IQ_SetALSC_CTRL},
+    {MI_ISP_CAMERA_CMD_SET_API, 0x103c, call_MI_ISP_IQ_SetALSC_ADJ},
     {MI_ISP_CAMERA_CMD_SET_API, 0x102b, call_MI_ISP_IQ_SetDynamicDP_CLUSTER},
     {MI_ISP_CAMERA_CMD_SET_API, 0x102d, call_MI_ISP_IQ_SetNRLuma_Adv},
     {MI_ISP_CAMERA_CMD_SET_API, 0x102e, call_MI_ISP_IQ_SetNRChroma_Adv},

@@ -5640,6 +5640,19 @@ handle2->SHP.stManual.stParaAPI.u16HighRatioDByState[2] = IQCFG_U16A(handle1->iq
         handle2->DUMMY.stAuto.stParaAPI[i].s16Dummy4 = -1;
     }
 
+    handle2->ALSC_ADJ.bEnable = SS_FALSE;
+    handle2->ALSC_ADJ.u16ComplexTH = 0;
+    handle2->ALSC_ADJ.u16MaxAdjustR = 256;
+    handle2->ALSC_ADJ.u16MinAdjustR = 256;
+    handle2->ALSC_ADJ.u16MaxAdjustB = 256;
+    handle2->ALSC_ADJ.u16MinAdjustB = 256;
+    handle2->ALSC_ADJ.u8CheckRange = 8;
+    handle2->ALSC_ADJ.u8UniformLineTH = 8;
+    handle2->ALSC_ADJ.u8DebugLevel = 0;
+    handle2->ALSC_ADJ.GlobalStrengthByBv.u16NumOfPoints = 1;
+    handle2->ALSC_ADJ.GlobalStrengthByBv.s32X[0] = 0;
+    handle2->ALSC_ADJ.GlobalStrengthByBv.s32Y[0] = 100;
+
     handle2->DUMMY_EX.bEnable = SS_FALSE;
     handle2->DUMMY_EX.bLogEn = SS_FALSE;
     for (j = 0; j < 256; j++)
