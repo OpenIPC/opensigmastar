@@ -194,6 +194,10 @@ unsigned int RC_BITRATE_TOLERANCE = 6;
 
 unsigned int CHANGE_RC_MODEL_FORCE_I = 1;
 
+unsigned int CBR_FULL_RDO;
+
+unsigned int HEVC_CUSTOM_MD;
+
 module_param(AVBR_SAD_THD, uint, S_IRUGO | S_IWUSR);
 module_param(AVBR_MOTION_RESPONSE_LEVEL, uint, S_IRUGO | S_IWUSR);
 module_param(AVBR_MD_DOWN_SPEED_RATIO, uint, S_IRUGO | S_IWUSR);
@@ -202,6 +206,8 @@ module_param(GRADIENT_MODEL_LEVEL, uint, S_IRUGO | S_IWUSR);
 module_param(RC_SCENE_RECOVER_PATCH, uint, S_IRUGO | S_IWUSR);
 module_param(RC_BITRATE_TOLERANCE, uint, S_IRUGO | S_IWUSR);
 module_param(CHANGE_RC_MODEL_FORCE_I, uint, S_IRUGO | S_IWUSR);
+module_param(CBR_FULL_RDO, uint, S_IRUGO | S_IWUSR);
+module_param(HEVC_CUSTOM_MD, uint, S_IRUGO | S_IWUSR);
 
 int _VenGenSeiNalu(char *UserData, int Len, int Idx, char *SeiData, MHAL_VENC_Idx_e eCmd)
 {
@@ -771,7 +777,7 @@ static inline int32 SetEncOpenParamDefault(EncOpenInfo *pEncOP, int bitFormat)
         param->bgDeltaQp = 3;
 
         param->customLambdaEnable = 0;
-        param->customMDEnable = 0;
+        param->customMDEnable = (HEVC_CUSTOM_MD && bitFormat == STD_HEVC);
         param->pu04DeltaRate = 0;
         param->pu08DeltaRate = 0;
         param->pu16DeltaRate = 0;
@@ -794,9 +800,9 @@ static inline int32 SetEncOpenParamDefault(EncOpenInfo *pEncOP, int bitFormat)
         param->cu16IntraDeltaRate = 0;
         param->cu16InterDeltaRate = 0;
         param->cu16MergeDeltaRate = 0;
-        param->cu32IntraDeltaRate = 0;
-        param->cu32InterDeltaRate = 0;
-        param->cu32MergeDeltaRate = 0;
+        param->cu32IntraDeltaRate = param->customMDEnable;
+        param->cu32InterDeltaRate = param->customMDEnable;
+        param->cu32MergeDeltaRate = param->customMDEnable;
         param->coefClearDisable = 0;
 
         param->rdoSkip = 1;
@@ -3713,6 +3719,7 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 pstOpenPara->u32RealtimeFps = (u32RealtimeFps < 1) ? 1 : u32RealtimeFps;
             }
 
+            pWaveParam->rdoSkip = !(CBR_FULL_RDO && pstOpenPara->rcMode == RC_MODE_CBR);
             pCtx->eRcMode = pstOpenPara->rcMode;
 
             if (calculateVuiTimingInfo(pCtx) && (pstOpenPara->enable_option & 0x4))
