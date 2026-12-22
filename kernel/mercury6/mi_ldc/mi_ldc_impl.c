@@ -458,7 +458,7 @@ static MI_S32 _MI_LDC_IMPL_InValidateViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, 
 
     MI_SYS_BUG_ON(715, pstViewRes == NULL);
 
-    for (u32Index = 0; u32Index < pstViewRes->s32ViewNum; u32Index++)
+    for (u32Index = 0; u32Index < MI_LDC_MAX_VIEW_NUM; u32Index++)
         _MI_LDC_IMPL_InvalidViewInfo(pstChnInfo, &pstViewRes->stLdcViewInfo[u32Index]);
 
     memset(pstViewRes, 0, sizeof(MI_LDC_IMPL_ViewRes_t));
@@ -523,6 +523,14 @@ static inline MI_U32 _MI_LDC_IMPL_SetChannelViewInfo(MI_LDC_IMPL_ChnInfo_t *pstC
             }                                                                                                     \
         }                                                                                                         \
     } while (0)
+
+static MI_BOOL _MI_LDC_IMPL_ViewBinIsValid(MI_LDC_BIN_Config_t *pstBin, MI_U32 u32BufSize)
+{
+    if (u32BufSize < sizeof(MI_LDC_BIN_Header_t) || pstBin->stHeader.u32Id >= MI_LDC_MAX_VIEW_NUM)
+        return FALSE;
+
+    return pstBin->stHeader.u32NumRuns <= (u32BufSize - sizeof(MI_LDC_BIN_Header_t)) / sizeof(MI_LDC_BIN_BlkConfig_t);
+}
 
 static MI_S32 _MI_LDC_IMPL_UpdateViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_IMPL_MmaBuf_t *pstCfg, MI_U32 u32CfgNum, MI_BOOL bWorkRes)
 {
@@ -643,8 +651,13 @@ static MI_S32 _MI_LDC_IMPL_UpdateViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_L
         MI_LDC_IMPL_FlushCache(stViewBufInfo.pVirAddr, stViewBufInfo.u32BufSize);
 
         pVirViewBinAddr = (MI_LDC_BIN_Config_t *)stViewBufInfo.pVirAddr;
+        if (!_MI_LDC_IMPL_ViewBinIsValid(pVirViewBinAddr, stViewBufInfo.u32BufSize))
+        {
+            DBG_ERR(898, "invalid view bin, size:%d\n", stViewBufInfo.u32BufSize);
+            s32Ret = MI_ERR_LDC_ILLEGAL_PARAM;
+            goto failed;
+        }
         u8ViewId = pVirViewBinAddr->stHeader.u32Id;
-        MI_SYS_BUG_ON(898, u8ViewId >= MI_LDC_MAX_VIEW_NUM);
 
         LDC_FLOW(900, "Set ViewBin: id:%d vaddr:%p sz:%d", u8ViewId, stViewBufInfo.pVirAddr, stViewBufInfo.u32BufSize);
         _MI_LDC_IMPL_UpdateViewInfo(pstChnInfo, &pstViewRes->stLdcViewInfo[u8ViewId], pVirViewBinAddr, stViewBufInfo.phyAddr,
@@ -653,7 +666,7 @@ static MI_S32 _MI_LDC_IMPL_UpdateViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_L
     }
 
     pstViewRes->s32ViewNum = 0;
-    for (u32Index = 0; u32Index < u32CfgNum; u32Index++)
+    for (u32Index = 0; u32Index < MI_LDC_MAX_VIEW_NUM; u32Index++)
     {
         MI_LDC_IMPL_ViewInfo_t *pstViewInfo = &pstViewRes->stLdcViewInfo[u32Index];
 
@@ -676,7 +689,7 @@ failed:
     if (stViewBufInfo.phyAddr)
         MI_LDC_IMPL_MemFree(pstChnInfo, &stViewBufInfo, TRUE);
 
-    if (pstViewRes && !pstViewRes->u32Ref)
+    if (pstViewRes && pstViewRes->eScore == E_MI_LDC_VIEW_RES_SCORE_INV)
         _MI_LDC_IMPL_InValidateViewRes(pstChnInfo, pstViewRes);
 
     LDC_CHN_VUNLOCK(939, pstChnInfo);
@@ -1256,6 +1269,7 @@ static MI_S32 _MI_LDC_IMPL_Process(MI_LDC_IMPL_DevInfo_t *pstDevInfo, mi_sys_Chn
             for (index = 0; index < pstBinHead->u32NumRuns; index++)
             {
                 MI_LDC_IMPL_BlkTask_t stLdcTask;
+                MI_LDC_IMPL_TimeTrace_t *pstTrigTrace;
 
                 memset(&stLdcTask, 0, sizeof(MI_LDC_IMPL_BlkTask_t));
 
@@ -1281,14 +1295,15 @@ static MI_S32 _MI_LDC_IMPL_Process(MI_LDC_IMPL_DevInfo_t *pstDevInfo, mi_sys_Chn
                 stLdcTask.pstInputFrame = &pstInputTask->pastInputPortBufInfo[0]->stFrameData;
                 stLdcTask.pstOutputFrame = &pstOutputTask->pastOutputPortBufInfo[0]->stFrameData;
 
-                MI_LDC_IMPL_TraceTime(&pstChnInfo->stDebug.stTrigToDoneTime[u8ViewId][index], FALSE);
+                pstTrigTrace = &pstChnInfo->stDebug.stTrigToDoneTime[u8ViewId][min_t(MI_S32, index, LDC_TRACE_BLK_NUM - 1)];
+                MI_LDC_IMPL_TraceTime(pstTrigTrace, FALSE);
                 s32Ret = _MI_LDC_IMPL_HalLdcProcess(pstDevInfo, pstChnInfo, &stLdcTask);
                 if (s32Ret != MI_SUCCESS)
                 {
-                    MI_LDC_IMPL_TraceTime(&pstChnInfo->stDebug.stTrigToDoneTime[u8ViewId][index], TRUE);
+                    MI_LDC_IMPL_TraceTime(pstTrigTrace, TRUE);
                     break;
                 }
-                MI_LDC_IMPL_TraceTime(&pstChnInfo->stDebug.stTrigToDoneTime[u8ViewId][index], TRUE);
+                MI_LDC_IMPL_TraceTime(pstTrigTrace, TRUE);
             }
             MI_LDC_IMPL_TraceTime(&pstChnInfo->stDebug.stViewTime[u8ViewId], TRUE);
         }

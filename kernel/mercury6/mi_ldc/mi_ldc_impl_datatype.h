@@ -120,6 +120,8 @@ struct MI_LDC_IMPL_TimeTrace_s
 
 typedef struct MI_LDC_IMPL_TimeTrace_s MI_LDC_IMPL_TimeTrace_t;
 
+#define LDC_TRACE_BLK_NUM 650
+
 typedef struct
 {
     MI_U32 s32DumpOutStrmCnt;
@@ -145,7 +147,7 @@ typedef struct
     MI_LDC_IMPL_TimeTrace_t stLdcDoneTime;
     MI_LDC_IMPL_TimeTrace_t stFrameDoneTime;
     MI_LDC_IMPL_TimeTrace_t stBlendingTime;
-    MI_LDC_IMPL_TimeTrace_t stTrigToDoneTime[100][650];
+    MI_LDC_IMPL_TimeTrace_t stTrigToDoneTime[100][LDC_TRACE_BLK_NUM];
     MI_LDC_IMPL_TimeTrace_t stViewTime[100];
 } MI_LDC_ChnDebug_t;
 
