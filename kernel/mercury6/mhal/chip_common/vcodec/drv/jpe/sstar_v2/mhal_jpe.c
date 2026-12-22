@@ -588,16 +588,6 @@ MS_S32 MHAL_JPE_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eType, MHAL_
         }
 
         case E_MHAL_VENC_IDX_STREAM_OFF:
-        {
-            JpeRC_t *pRCCfg = &tJpeCfg.args.tRCCfg;
-
-            tJpeCfg.type = JPE_CFG_RC;
-            JpeCtxGetCfg(pJpeCtx, &tJpeCfg);
-            memcpy(pRCCfg->uYQTable, luminanceQTable, sizeof(pRCCfg->uYQTable));
-            memcpy(pRCCfg->uCQTable, chrominanceQTable, sizeof(pRCCfg->uCQTable));
-            JpeCtxSetCfg(pJpeCtx, &tJpeCfg);
-
-            memset(&tJpeCfg, 0, sizeof(JpeCfg));
             tJpeCfg.type = JPE_CFG_CMDQ;
             JpeCtxSetCfg(pJpeCtx, &tJpeCfg);
 
@@ -605,7 +595,6 @@ MS_S32 MHAL_JPE_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eType, MHAL_
 
             JpeCtxStreamOn(pJpeCtx, 0);
             break;
-        }
 
         case E_MHAL_VENC_PARTIAL_NOTIFY:
             VEN_WRN("not support E_MHAL_VENC_PARTIAL_NOTIFY\n");
