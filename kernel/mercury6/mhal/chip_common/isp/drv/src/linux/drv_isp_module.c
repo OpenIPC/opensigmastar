@@ -677,7 +677,7 @@ static int isp_probe(struct platform_device *pdev)
     isp_device = pdev;
 
     CamofPropertyReadU32(pdev->dev.of_node, "clock-frequency-index", &u32PreClkIdx);
-    s32CurClkIdx = 3;
+    s32CurClkIdx = 1;
     if (IspLogGetEn() & 0x1)
         CamOsPrintf("[s32CurClkIdx] = %d\n", s32CurClkIdx);
     IspClkGenInit(pdev, s32CurClkIdx);
