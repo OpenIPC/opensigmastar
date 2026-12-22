@@ -4981,7 +4981,6 @@ static void _MI_VENC_ResetCB(int irq, void *data)
     pstDevRes = &_stModRes.astDevRes[eDevId];
     DBG_WRN(5362, "eResetSts:%u\n", pstStatus->eResetSts);
 
-    CamOsTsemDown(&pstDevRes->semLock);
     switch (pstStatus->eResetSts)
     {
         case E_MHAL_VCODEC_TASK_NORMAL:
@@ -5005,6 +5004,7 @@ static void _MI_VENC_ResetCB(int irq, void *data)
             DBG_WRN(5388, "dev%u chn%u need to reset\n", pstDevRes->u32DevId, s32FounChnId);
             break;
         case E_MHAL_VCODEC_DEV_HANG:
+            CamOsTsemDown(&pstDevRes->semLock);
             s32DevTaskCnt = CamOsAtomicRead(&pstDevRes->stAtomTaskCnt);
             if (s32DevTaskCnt == 0)
             {
@@ -5018,16 +5018,20 @@ static void _MI_VENC_ResetCB(int irq, void *data)
                 pstDevRes->bDevHang = TRUE;
                 DBG_WRN(5404, "dev%u need enter reset flow\n", pstDevRes->u32DevId);
             }
+            CamOsTsemUp(&pstDevRes->semLock);
             break;
         case E_MHAL_VCODEC_DEV_PRE_RESET_SUCCEED:
+            CamOsTsemDown(&pstDevRes->semLock);
             pstDevRes->bWaitVCodecPreReset = FALSE;
             if (pstDevRes->bDevHangSilent)
             {
                 _MI_VENC_StreamOffAllChannel(pstDevRes);
                 DBG_WRN(5413, "dev%u stream off channel done\n", pstDevRes->u32DevId);
             }
+            CamOsTsemUp(&pstDevRes->semLock);
             break;
         case E_MHAL_VCODEC_DEV_RESET_SUCCEED:
+            CamOsTsemDown(&pstDevRes->semLock);
             if (!pstDevRes->bDevHangSilent)
             {
                 _MI_VENC_StreamOnAllChannel(pstDevRes);
@@ -5042,13 +5046,13 @@ static void _MI_VENC_ResetCB(int irq, void *data)
                 DBG_WRN(5428, "dev%u stream on channel done\n", pstDevRes->u32DevId);
                 pstDevRes->bDevHangSilent = FALSE;
             }
+            CamOsTsemUp(&pstDevRes->semLock);
             break;
         default:
             DBG_ERR(5433, "error reset status:%d\n", pstStatus->eResetSts);
             MI_VENC_BUG(5434);
             break;
     }
-    CamOsTsemUp(&pstDevRes->semLock);
 
     mi_sys_NotifyWakeupISREvent(pstDevRes->hMiDev, 0);
 }
