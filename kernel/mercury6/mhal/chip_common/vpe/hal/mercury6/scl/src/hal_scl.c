@@ -1473,18 +1473,19 @@ static void _HalSclDmaSetIMIEn(HalSetHwConfig_t *pstHwCfg, HalSclWriteRegModeTyp
 
 static inline void _HalSclDmaSetCscY2RMatrix(HalSetHwConfig_t *pstHwCfg)
 {
-    HalUtilityW2BYTEMSK(0x121104, 0x1000, 0xFF00, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x121104, 0, 0xFF00, pstHwCfg->pCtx);
     HalUtilityW2BYTEMSK(0x121106, 0x8000, 0xFF00, pstHwCfg->pCtx);
     HalUtilityW2BYTEMSK(0x121106, 0x0080, 0x00FF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x121108, 0x0CC4, 0x3FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x12110A, 0x0950, 0x3FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x12110C, 0x3FFC, 0x3FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x12110E, 0x397E, 0x3FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x121110, 0x0950, 0x3FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x121112, 0x3CDE, 0x3FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x121114, 0x3FFE, 0x3FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x121116, 0x0950, 0x3FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x121118, 0x1024, 0x3FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x121102, 0x8000, 0x8000, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x121108, 0x0B37, 0x3FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x12110A, 0x0800, 0x3FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x12110C, 0x0000, 0x3FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x12110E, 0x39AA, 0x3FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x121110, 0x0800, 0x3FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x121112, 0x3D40, 0x3FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x121114, 0x0000, 0x3FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x121116, 0x0800, 0x3FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x121118, 0x0E2D, 0x3FFF, pstHwCfg->pCtx);
 }
 
 static inline void _HalSclDmaSetCscY2RMode(HalSetHwConfig_t *pstHwCfg)
@@ -1515,24 +1516,24 @@ static void _HalSclDmaSetCscY2RPortEn(HalSetHwConfig_t *pstHwCfg)
 
 static inline void _HalSclDmaSetRdmaCscY2RMatrix(HalSetHwConfig_t *pstHwCfg)
 {
-    HalUtilityW2BYTEMSK(0x1213AA, 0x01C2, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1213AC, 0x1E87, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1213AE, 0x1FB7, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1213B0, 0x0107, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1213B2, 0x0204, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1213B4, 0x0064, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1213B6, 0x1F68, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1213B8, 0x1ED6, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1213BA, 0x01C2, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1212AA, 0x01C2, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1212AC, 0x1E87, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1212AE, 0x1FB7, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1212B0, 0x0107, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1212B2, 0x0204, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1212B4, 0x0064, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1212B6, 0x1F68, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1212B8, 0x1ED6, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1212BA, 0x01C2, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1213AA, 0x0200, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1213AC, 0x1E53, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1213AE, 0x1FAD, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1213B0, 0x0132, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1213B2, 0x0259, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1213B4, 0x0075, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1213B6, 0x1F53, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1213B8, 0x1EAD, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1213BA, 0x0200, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1212AA, 0x0200, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1212AC, 0x1E53, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1212AE, 0x1FAD, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1212B0, 0x0132, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1212B2, 0x0259, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1212B4, 0x0075, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1212B6, 0x1F53, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1212B8, 0x1EAD, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1212BA, 0x0200, 0x1FFF, pstHwCfg->pCtx);
 }
 
 static void _HalSclDmaSetRdmaCscY2RPortEn(HalSetHwConfig_t *pstHwCfg)
