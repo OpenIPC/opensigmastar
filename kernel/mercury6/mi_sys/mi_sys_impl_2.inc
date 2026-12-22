@@ -1369,6 +1369,7 @@ MI_S32 MI_SYS_IMPL_DisableOutputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u3
 MI_S32 MI_SYS_IMPL_SetOutputPortBufExtConf(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_SYS_FrameBufExtraConfig_t *pstBufExtraConf)
 {
     MI_SYS_OutputPort_t *pstOutputPort;
+    MI_SYS_FrameBufExtraConfig_t stBufExtraConf;
     MI_SYS_ModDev_t *pstModDev = (MI_SYS_ModDev_t *)miSysDrvHandle;
 
     MI_SYS_BUG_ON_L(!pstModDev || pstModDev->u32MagicNumber != __MI_SYS_MAGIC_NUM__, 8826);
@@ -1378,18 +1379,9 @@ MI_S32 MI_SYS_IMPL_SetOutputPortBufExtConf(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_
 
     pstOutputPort = _MI_SYS_IMPL_GetOutputPortByIdInfo(miSysDrvHandle, u32ChnId, s32PassId, u32PortId);
 
-    if (pstBufExtraConf->u16BufHAlignment == 0 || pstBufExtraConf->u16BufVAlignment == 0
-        || pstBufExtraConf->u16BufChromaAlignment == 0) {
-        DBG_ERR_L(8837, "H alignment %d, V alignment %d, Chroma alignment %d can not equal to 0\n",
-                  pstBufExtraConf->u16BufHAlignment, pstBufExtraConf->u16BufVAlignment,
-                  pstBufExtraConf->u16BufChromaAlignment);
-        _mi_sys_mergeBufExtraRequirement(&pstOutputPort->stOutputBufExtraRequirements, pstBufExtraConf);
-    } else {
-        pstOutputPort->stOutputBufExtraRequirements.u16BufHAlignment = pstBufExtraConf->u16BufHAlignment;
-        pstOutputPort->stOutputBufExtraRequirements.u16BufVAlignment = pstBufExtraConf->u16BufVAlignment;
-        pstOutputPort->stOutputBufExtraRequirements.u16BufChromaAlignment = pstBufExtraConf->u16BufChromaAlignment;
-        pstOutputPort->stOutputBufExtraRequirements.bClearPadding = pstBufExtraConf->bClearPadding;
-    }
+    _mi_sys_InitBufExtraConf(&stBufExtraConf);
+    _mi_sys_mergeBufExtraRequirement(&stBufExtraConf, pstBufExtraConf);
+    pstOutputPort->stOutputBufExtraRequirements = stBufExtraConf;
 
     return MI_SUCCESS;
 }
