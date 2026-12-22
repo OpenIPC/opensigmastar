@@ -207,6 +207,15 @@ struct MI_LDC_IMPL_EPTZ_Res_s
 
 typedef struct MI_LDC_IMPL_EPTZ_Res_s MI_LDC_IMPL_EPTZ_Res_t;
 
+struct MI_LDC_IMPL_StaleBin_s
+{
+    MI_LDC_IMPL_MmaBuf_t stBin;
+    MI_U64 u64Pts;
+    struct CamOsListHead_t node;
+};
+
+typedef struct MI_LDC_IMPL_StaleBin_s MI_LDC_IMPL_StaleBin_t;
+
 struct MI_LDC_IMPL_ViewConfig_s
 {
     MI_LDC_EptzCfgType_e eCfgType;
@@ -233,6 +242,7 @@ struct MI_LDC_IMPL_ChnInfo_s
     CamOsTsem_t stCfgMutex;
     MI_LDC_IMPL_ChnAttr_t stInternalChnAttr;
     MI_LDC_IMPL_ViewRes_t stLdcViewRes[2];
+    struct CamOsListHead_t listStaleBin;
     MI_LDC_IMPL_ViewConfig_t stViewConfig;
     MI_U8 u8LdcChnViewNum;
     MI_U32 last_jiffies;

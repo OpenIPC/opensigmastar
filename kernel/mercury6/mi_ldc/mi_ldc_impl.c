@@ -54,6 +54,7 @@ static inline void _MI_LDC_IMPL_DebugGetBufCnt(MI_LDC_IMPL_ChnInfo_t *pstChnInfo
 static inline MI_S32 _MI_LDC_IMPL_InvalidViewInfo(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_IMPL_ViewInfo_t *pstLdcViewInfo);
 static inline MI_S32 _MI_LDC_IMPL_UpdateViewInfo(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_IMPL_ViewInfo_t *pstLdcViewInfo, MI_LDC_BIN_Config_t *pVirViewBinAddr, MI_PHY phyViewBinAddr, MI_U32 u32ConfigSize);
 static MI_S32 _MI_LDC_IMPL_InValidateViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_IMPL_ViewRes_t *pstViewRes);
+static void _MI_LDC_IMPL_FreeStaleBins(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_U64 u64Pts);
 static inline MI_S32 _MI_LDC_IMPL_InvalidateAllViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo);
 static inline MI_U32 _MI_LDC_IMPL_SetChannelViewInfo(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_IMPL_ViewRes_t *pstViewRes);
 static MI_S32 _MI_LDC_IMPL_UpdateViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_IMPL_MmaBuf_t *pstCfg, MI_U32 u32CfgNum, MI_BOOL bWorkRes);
@@ -489,6 +490,7 @@ static inline MI_S32 _MI_LDC_IMPL_InvalidateAllViewRes(MI_LDC_IMPL_ChnInfo_t *ps
     {
         _MI_LDC_IMPL_InValidateViewRes(pstChnInfo, &pstChnInfo->stLdcViewRes[u32Index]);
     }
+    _MI_LDC_IMPL_FreeStaleBins(pstChnInfo, ~0ULL);
     LDC_CHN_VUNLOCK(738, pstChnInfo);
 
     return MI_SUCCESS;
@@ -535,6 +537,38 @@ static inline MI_U32 _MI_LDC_IMPL_SetChannelViewInfo(MI_LDC_IMPL_ChnInfo_t *pstC
             }                                                                                                     \
         }                                                                                                         \
     } while (0)
+
+static void _MI_LDC_IMPL_DeferFreeViewInfo(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_IMPL_ViewInfo_t *pstLdcViewInfo, MI_U64 u64Pts)
+{
+    MI_LDC_IMPL_StaleBin_t *pstStaleBin;
+
+    if (!pstLdcViewInfo->stLdcViewBinInfo.pVirAddr)
+        return;
+
+    pstStaleBin = CamOsMemAlloc(sizeof(MI_LDC_IMPL_StaleBin_t));
+    if (!pstStaleBin)
+        return;
+
+    pstStaleBin->stBin = pstLdcViewInfo->stLdcViewBinInfo;
+    pstStaleBin->u64Pts = u64Pts;
+    CAM_OS_LIST_ADD_TAIL(&pstStaleBin->node, &pstChnInfo->listStaleBin);
+    memset(&pstLdcViewInfo->stLdcViewBinInfo, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
+}
+
+static void _MI_LDC_IMPL_FreeStaleBins(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_U64 u64Pts)
+{
+    MI_LDC_IMPL_StaleBin_t *p, *n;
+
+    CAM_OS_LIST_FOR_EACH_ENTRY_SAFE(p, n, &pstChnInfo->listStaleBin, node)
+    {
+        if (p->u64Pts > u64Pts)
+            continue;
+
+        CAM_OS_LIST_DEL(&p->node);
+        MI_LDC_IMPL_MemFree(pstChnInfo, &p->stBin, TRUE);
+        CamOsMemRelease(p);
+    }
+}
 
 static MI_BOOL _MI_LDC_IMPL_ViewBinIsValid(MI_LDC_BIN_Config_t *pstBin, MI_U32 u32BufSize)
 {
@@ -671,6 +705,8 @@ static MI_S32 _MI_LDC_IMPL_UpdateViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_L
         }
         u8ViewId = pVirViewBinAddr->stHeader.u32Id;
         MI_LDC_BLENDING_DeInit(pstChnInfo, pstViewRes);
+        if (pstViewRes->u32Ref)
+            _MI_LDC_IMPL_DeferFreeViewInfo(pstChnInfo, &pstViewRes->stLdcViewInfo[u8ViewId], pstViewRes->u64Pts);
 
         LDC_FLOW(900, "Set ViewBin: id:%d vaddr:%p sz:%d", u8ViewId, stViewBufInfo.pVirAddr, stViewBufInfo.u32BufSize);
         _MI_LDC_IMPL_UpdateViewInfo(pstChnInfo, &pstViewRes->stLdcViewInfo[u8ViewId], pVirViewBinAddr, stViewBufInfo.phyAddr,
@@ -734,6 +770,7 @@ static inline MI_U32 _MI_LDC_IMPL_UpdateViewResScore(MI_LDC_IMPL_ChnInfo_t *pstC
     MI_SYS_BUG_ON(1300, pstWorkViewRes == NULL);
     MI_SYS_BUG_ON(1301, pstWorkViewRes->u32Ref < 1);
     pstWorkViewRes->u32Ref--;
+    _MI_LDC_IMPL_FreeStaleBins(pstChnInfo, u64Pts);
 
     if (pstOldViewRes)
     {
@@ -3965,6 +4002,7 @@ static MI_S32 _MI_LDC_IMPL_CreateChannelWrap(MI_LDC_DEV devId, MI_LDC_CHN chnId)
     CamOsRwsemInit(&pstChnInfo->stChnRwLock);
     CamOsTsemInit(&pstChnInfo->stViewResMutex, 1);
     CamOsTsemInit(&pstChnInfo->stCfgMutex, 1);
+    CAM_OS_INIT_LIST_HEAD(&pstChnInfo->listStaleBin);
     CamOsAtomicSet(&pstChnInfo->stDebug.stAtomicLockCnt, 0);
     CAM_OS_LIST_ADD_TAIL(&pstChnInfo->node, &pstDevInfo->listChnHead);
 
