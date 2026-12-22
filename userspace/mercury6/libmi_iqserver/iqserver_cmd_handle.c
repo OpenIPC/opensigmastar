@@ -312,65 +312,107 @@ static inline MI_S32 MI_IQSERVER_GetBayerIdAndPixPrecision(MI_U32 pixel_format, 
     return ret;
 }
 
+static MI_S32 MI_IQSERVER_GetSclPortBindType(MI_U32 u32SclDev, MI_U32 u32SclChn, MI_U32 u32SclPort, MI_SYS_ChnPort_t *pstVencPort)
+{
+    static const MI_U32 au32VencDev[] = {0, IQSERVER_JPEG_DEV};
+    MI_SYS_ChnPort_t stDestChnPort, stSrcChnPort;
+    MI_SYS_BindType_e bindType = E_MI_SYS_BIND_TYPE_FRAME_BASE;
+    MI_U32 i, u32Chn;
+
+    for (i = 0; i < sizeof(au32VencDev) / sizeof(au32VencDev[0]); i++)
+    {
+        for (u32Chn = 0; u32Chn <= IQSERVER_JPEG_CHN; u32Chn++)
+        {
+            memset(&stDestChnPort, 0, sizeof(MI_SYS_ChnPort_t));
+            memset(&stSrcChnPort, 0, sizeof(MI_SYS_ChnPort_t));
+            stDestChnPort.eModId = E_MI_MODULE_ID_VENC;
+            stDestChnPort.u32DevId = au32VencDev[i];
+            stDestChnPort.u32ChnId = u32Chn;
+
+            if (MI_SYS_GetBindbyDest(0, &stDestChnPort, &stSrcChnPort, &bindType) != MI_SUCCESS)
+                continue;
+
+            if (stSrcChnPort.eModId == E_MI_MODULE_ID_SCL && stSrcChnPort.u32DevId == u32SclDev
+                && stSrcChnPort.u32ChnId == u32SclChn && stSrcChnPort.u32PortId == u32SclPort)
+            {
+                if (pstVencPort)
+                    *pstVencPort = stDestChnPort;
+                return bindType;
+            }
+        }
+    }
+
+    return -1;
+}
+
 static MI_S32 MI_IQSERVER_GetSclDeviceAndChannel(MI_U32 ispDevId, MI_U32 ispChnId, MI_U32 *SclDevId, MI_U32 *SclChnId, MI_U32 *SclPort)
 {
-    MI_U32 nPort = 0, nChn = 0;
-    MI_S32 ret = MI_SUCCESS;
     MI_SYS_BindType_e bindType = E_MI_SYS_BIND_TYPE_FRAME_BASE;
-    MI_SYS_ChnPort_t stDestChnPort;
-    MI_SYS_ChnPort_t stSrcChnPort;
+    MI_SYS_ChnPort_t stDestChnPort, stSrcChnPort, stFeedChnPort;
     MI_SCL_OutPortParam_t stSclOutputParam;
-    MI_U32 nPortEnable = 0;
+    MI_U32 nPort, nDev, nChn;
+    MI_BOOL bFound = FALSE;
+
+    memset(&stFeedChnPort, 0, sizeof(MI_SYS_ChnPort_t));
+    stFeedChnPort.eModId = E_MI_MODULE_ID_ISP;
+    stFeedChnPort.u32DevId = ispDevId;
+    stFeedChnPort.u32ChnId = ispChnId;
 
     for (nChn = 0; nChn < 16; nChn++)
     {
         memset(&stDestChnPort, 0, sizeof(MI_SYS_ChnPort_t));
         memset(&stSrcChnPort, 0, sizeof(MI_SYS_ChnPort_t));
-
-        stDestChnPort.eModId = E_MI_MODULE_ID_SCL;
-        stDestChnPort.u32DevId = 0;
+        stDestChnPort.eModId = E_MI_MODULE_ID_LDC;
         stDestChnPort.u32ChnId = nChn;
-        stDestChnPort.u32PortId = 0;
 
-        ret = MI_SYS_GetBindbyDest(0, &stDestChnPort, &stSrcChnPort, &bindType);
-        if (ret == MI_SUCCESS)
+        if (MI_SYS_GetBindbyDest(0, &stDestChnPort, &stSrcChnPort, &bindType) == MI_SUCCESS
+            && stSrcChnPort.eModId == E_MI_MODULE_ID_ISP && stSrcChnPort.u32DevId == ispDevId && stSrcChnPort.u32ChnId == ispChnId)
         {
-            if (stSrcChnPort.eModId == E_MI_MODULE_ID_ISP
-                && stSrcChnPort.u32DevId == ispDevId
-                && stSrcChnPort.u32ChnId == ispChnId)
-            {
-                *SclDevId = stDestChnPort.u32DevId;
-                *SclChnId = stDestChnPort.u32ChnId;
-                break;
-            }
+            stFeedChnPort = stDestChnPort;
+            break;
         }
     }
 
-    if (ret == MI_SUCCESS)
+    for (nDev = 0; nDev < 4 && !bFound; nDev++)
     {
-        for (nPort = 0; nPort < 6; nPort++)
+        for (nChn = 0; nChn < 16; nChn++)
         {
-            memset(&stSclOutputParam, 0, sizeof(MI_SCL_OutPortParam_t));
-            MI_SCL_GetOutputPortParam(*SclDevId, *SclChnId, nPort, &stSclOutputParam);
-            if (stSclOutputParam.stSCLOutputSize.u16Width && stSclOutputParam.stSCLOutputSize.u16Height)
+            memset(&stDestChnPort, 0, sizeof(MI_SYS_ChnPort_t));
+            memset(&stSrcChnPort, 0, sizeof(MI_SYS_ChnPort_t));
+            stDestChnPort.eModId = E_MI_MODULE_ID_SCL;
+            stDestChnPort.u32DevId = nDev;
+            stDestChnPort.u32ChnId = nChn;
+
+            if (MI_SYS_GetBindbyDest(0, &stDestChnPort, &stSrcChnPort, &bindType) == MI_SUCCESS
+                && stSrcChnPort.eModId == stFeedChnPort.eModId && stSrcChnPort.u32DevId == stFeedChnPort.u32DevId
+                && stSrcChnPort.u32ChnId == stFeedChnPort.u32ChnId)
             {
-                *SclPort = nPort;
-                nPortEnable = 1;
+                *SclDevId = nDev;
+                *SclChnId = nChn;
+                bFound = TRUE;
                 break;
             }
-        }
-
-        IQSERVER_INFO(334, "scl device is %d, channel is %d, port is %d\n", *SclDevId, *SclChnId, *SclPort);
-
-        if (nPortEnable)
-        {
-            return MI_SUCCESS;
         }
     }
 
     *SclPort = 0;
+    if (!bFound)
+        return -1;
 
-    return ret;
+    for (nPort = 0; nPort < 6; nPort++)
+    {
+        memset(&stSclOutputParam, 0, sizeof(MI_SCL_OutPortParam_t));
+        if (MI_SCL_GetOutputPortParam(*SclDevId, *SclChnId, nPort, &stSclOutputParam) == MI_SUCCESS
+            && stSclOutputParam.stSCLOutputSize.u16Width && stSclOutputParam.stSCLOutputSize.u16Height)
+        {
+            *SclPort = nPort;
+            break;
+        }
+    }
+
+    IQSERVER_INFO(334, "scl device is %d, channel is %d, port is %d\n", *SclDevId, *SclChnId, *SclPort);
+
+    return MI_SUCCESS;
 }
 
 static inline MI_S32 MI_IQSERVER_GetResolution(int type, MI_IQSERVER_ImageInfo_t *image_resolution)
@@ -458,7 +500,7 @@ static void MI_IQSERVER_EnableScl(MI_U32 sclDevId, MI_U32 sclChn, MI_U32 sclPort
         if (type == E_MI_IQSERVER_PICTURE_JPEG)
         {
             u32Width = ALIGN_UP(u32Width, 16);
-            u32Height = ALIGN_UP(u32Height, 16);
+            u32Height = ALIGN_UP(u32Height, 2);
         }
 
         stSclOutputParam.stSCLOutputSize.u16Width = u32Width;
@@ -485,11 +527,19 @@ static inline MI_S32 MI_IQSERVER_GetSCLOutput(MI_U32 ispDevId, MI_U32 ispChn, MI
     MI_U32 sclDevId = 0;
     MI_U32 sclChnId = 0;
     MI_U32 sclPort = 0;
+    MI_S32 s32BindType;
 
     ret = MI_IQSERVER_GetSclDeviceAndChannel(ispDevId, ispChn, &sclDevId, &sclChnId, &sclPort);
     if (ret != MI_SUCCESS)
     {
         IQSERVER_ERR(471, "can't get scl device and channel by isp.\n");
+        return -1;
+    }
+
+    s32BindType = MI_IQSERVER_GetSclPortBindType(sclDevId, sclChnId, sclPort, NULL);
+    if (s32BindType == E_MI_SYS_BIND_TYPE_REALTIME || s32BindType == E_MI_SYS_BIND_TYPE_HW_RING)
+    {
+        IQSERVER_ERR(476, "scl %d-%d-%d feeds the encoder without a frame buffer.\n", sclDevId, sclChnId, sclPort);
         return -1;
     }
 
@@ -622,12 +672,64 @@ static inline int MI_IQSERVER_GetIspOutput(MI_U32 ispDevId, MI_U32 ispChnId, MI_
     return ret;
 }
 
-static MI_S32 MI_IQSERVER_GetJpeg(MI_U32 ispDevId, MI_U32 ispChn, MI_IQSERVER_Buff_t *pGetBuf)
+static MI_S32 MI_IQSERVER_ReadStream(MI_VENC_DEV vencDevId, MI_VENC_CHN vencChn, MI_IQSERVER_Buff_t *pGetBuf)
 {
-    MI_S32 ret = MI_SUCCESS;
+    MI_S32 ret = -1;
     MI_U32 TryTimes;
     MI_VENC_Stream_t stStream;
     MI_VENC_Pack_t stPack[2];
+
+    memset(&stStream, 0, sizeof(MI_VENC_Stream_t));
+
+    for (TryTimes = 70; TryTimes > 0; TryTimes--)
+    {
+        MI_VENC_ChnStat_t stStat;
+
+        memset(&stStat, 0, sizeof(MI_VENC_ChnStat_t));
+        ret = MI_VENC_Query(vencDevId, vencChn, &stStat);
+        if (ret != MI_SUCCESS || stStat.u32CurPacks == 0 || stStat.u32CurPacks > sizeof(stPack) / sizeof(stPack[0]))
+        {
+            usleep(10 * 1000);
+            continue;
+        }
+
+        memset(stPack, 0, sizeof(stPack));
+        stStream.pstPack = stPack;
+        stStream.u32PackCount = stStat.u32CurPacks;
+        ret = MI_VENC_GetStream(vencDevId, vencChn, &stStream, 40);
+
+        if (MI_SUCCESS == ret)
+        {
+            int i, size = 0, offset = 0;
+
+            for (i = 0; i < stStat.u32CurPacks; i++)
+            {
+                size += stStream.pstPack[i].u32Len;
+            }
+
+            ret = MI_IQSERVER_CheckBuffSize(pGetBuf, size);
+            if (ret == 0)
+            {
+                pGetBuf->u32ContentSize = size;
+                for (i = 0; i < stStat.u32CurPacks; i++)
+                {
+                    memcpy(pGetBuf->pAddr + offset, stStream.pstPack[i].pu8Addr, stStream.pstPack[i].u32Len);
+                    offset += stStream.pstPack[i].u32Len;
+                }
+                IQSERVER_INFO(732, "JPEG size:%d\n", size);
+            }
+
+            ret = MI_VENC_ReleaseStream(vencDevId, vencChn, &stStream);
+            break;
+        }
+    }
+
+    return ret;
+}
+
+static MI_S32 MI_IQSERVER_GetJpeg(MI_U32 ispDevId, MI_U32 ispChn, MI_IQSERVER_Buff_t *pGetBuf)
+{
+    MI_S32 ret = MI_SUCCESS;
     MI_VENC_ChnAttr_t stChnAttr;
     MI_SYS_ChnPort_t stSclChnPort, stVencChnPort;
     MI_SCL_OutPortParam_t stSclOutputParam;
@@ -637,6 +739,8 @@ static MI_S32 MI_IQSERVER_GetJpeg(MI_U32 ispDevId, MI_U32 ispChn, MI_IQSERVER_Bu
     MI_U32 sclPort = 0;
     MI_U32 vencDevId = IQSERVER_JPEG_DEV;
     MI_U32 vencChn = IQSERVER_JPEG_CHN;
+    MI_S32 s32BindType;
+    MI_U32 i;
 
     if (pGetBuf->pAddr == NULL)
     {
@@ -647,6 +751,19 @@ static MI_S32 MI_IQSERVER_GetJpeg(MI_U32 ispDevId, MI_U32 ispChn, MI_IQSERVER_Bu
     if (ret != MI_SUCCESS)
     {
         IQSERVER_ERR(637, "can't get scl device and channel by isp.\n");
+        return -1;
+    }
+
+    for (i = 0; i < 6; i++)
+    {
+        if (MI_IQSERVER_GetSclPortBindType(sclDevId, sclChnId, i, &stVencChnPort) == E_MI_SYS_BIND_TYPE_REALTIME && stVencChnPort.u32DevId == IQSERVER_JPEG_DEV)
+            return MI_IQSERVER_ReadStream(stVencChnPort.u32DevId, stVencChnPort.u32ChnId, pGetBuf);
+    }
+
+    s32BindType = MI_IQSERVER_GetSclPortBindType(sclDevId, sclChnId, sclPort, NULL);
+    if (s32BindType == E_MI_SYS_BIND_TYPE_REALTIME || s32BindType == E_MI_SYS_BIND_TYPE_HW_RING)
+    {
+        IQSERVER_ERR(642, "scl %d-%d-%d feeds the encoder without a frame buffer.\n", sclDevId, sclChnId, sclPort);
         return -1;
     }
 
@@ -662,7 +779,6 @@ static MI_S32 MI_IQSERVER_GetJpeg(MI_U32 ispDevId, MI_U32 ispChn, MI_IQSERVER_Bu
     memset(&stSclOutputParam, 0, sizeof(MI_SCL_OutPortParam_t));
     MI_SCL_GetOutputPortParam(sclDevId, sclChnId, sclPort, &stSclOutputParam);
 
-    memset(&stStream, 0, sizeof(MI_VENC_Stream_t));
     memset(&stChnAttr, 0, sizeof(MI_VENC_ChnAttr_t));
     stChnAttr.stVeAttr.eType = E_MI_VENC_MODTYPE_JPEGE;
     stChnAttr.stVeAttr.stAttrJpeg.u32PicWidth = stSclOutputParam.stSCLOutputSize.u16Width;
@@ -707,48 +823,7 @@ static MI_S32 MI_IQSERVER_GetJpeg(MI_U32 ispDevId, MI_U32 ispChn, MI_IQSERVER_Bu
         goto EXIT_UNBIND;
     }
 
-    for (TryTimes = 70; TryTimes > 0; TryTimes--)
-    {
-        MI_VENC_ChnStat_t stStat;
-
-        memset(&stStat, 0, sizeof(MI_VENC_ChnStat_t));
-        ret = MI_VENC_Query(vencDevId, vencChn, &stStat);
-        if (ret != MI_SUCCESS || stStat.u32CurPacks == 0)
-        {
-            usleep(10 * 1000);
-            continue;
-        }
-
-        memset(stPack, 0, sizeof(stPack));
-        stStream.pstPack = stPack;
-        stStream.u32PackCount = stStat.u32CurPacks;
-        ret = MI_VENC_GetStream(vencDevId, vencChn, &stStream, 40);
-
-        if (MI_SUCCESS == ret)
-        {
-            int i, size = 0, offset = 0;
-
-            for (i = 0; i < stStat.u32CurPacks; i++)
-            {
-                size += stStream.pstPack[i].u32Len;
-            }
-
-            ret = MI_IQSERVER_CheckBuffSize(pGetBuf, size);
-            if (ret == 0)
-            {
-                pGetBuf->u32ContentSize = size;
-                for (i = 0; i < stStat.u32CurPacks; i++)
-                {
-                    memcpy(pGetBuf->pAddr + offset, stStream.pstPack[i].pu8Addr, stStream.pstPack[i].u32Len);
-                    offset += stStream.pstPack[i].u32Len;
-                }
-                IQSERVER_INFO(732, "JPEG size:%d\n", size);
-            }
-
-            ret = MI_VENC_ReleaseStream(vencDevId, vencChn, &stStream);
-            break;
-        }
-    }
+    ret = MI_IQSERVER_ReadStream(vencDevId, vencChn, pGetBuf);
 
     MI_VENC_StopRecvPic(vencDevId, vencChn);
 EXIT_UNBIND:
