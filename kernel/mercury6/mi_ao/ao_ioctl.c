@@ -418,6 +418,54 @@ static MI_DEVICE_WrapperFunction_t ioctl_table[] = {
 };
 
 #define MI_AO_IOCTL_NUM (sizeof(ioctl_table) / sizeof(ioctl_table[0]))
+#define MI_AO_LR_VOLUME_CMD_NUM (2)
+
+static const unsigned int ioctl_cmd[MI_AO_IOCTL_NUM] = {
+    [E_MI_AO_CMD_SET_PUB_ATTR] = MI_AO_SET_PUB_ATTR,
+    [E_MI_AO_CMD_GET_PUB_ATTR] = MI_AO_GET_PUB_ATTR,
+    [E_MI_AO_CMD_ENABLE] = MI_AO_ENABLE,
+    [E_MI_AO_CMD_DISABLE] = MI_AO_DISABLE,
+    [E_MI_AO_CMD_ENABLE_CHN] = MI_AO_ENABLE_CHN,
+    [E_MI_AO_CMD_DISABLE_CHN] = MI_AO_DISABLE_CHN,
+    [E_MI_AO_CMD_SEND_FRAME] = MI_AO_SEND_FRAME,
+    [E_MI_AO_CMD_PAUSE_DEV] = MI_AO_PAUSE_DEV,
+    [E_MI_AO_CMD_RESUME_DEV] = MI_AO_RESUME_DEV,
+    [E_MI_AO_CMD_CLEAR_CHN_BUF] = MI_AO_CLEAR_CHN_BUF,
+    [E_MI_AO_CMD_QUERY_CHN_STAT] = MI_AO_QUERY_CHN_STAT,
+    [E_MI_AO_CMD_SET_VOLUME] = MI_AO_SET_VOLUME,
+    [E_MI_AO_CMD_GET_VOLUME] = MI_AO_GET_VOLUME,
+    [E_MI_AO_CMD_SET_LR_VOLUME] = MI_AO_SET_LR_VOLUME,
+    [E_MI_AO_CMD_GET_LR_VOLUME] = MI_AO_GET_LR_VOLUME,
+    [E_MI_AO_CMD_SET_MUTE] = MI_AO_SET_MUTE,
+    [E_MI_AO_CMD_GET_MUTE] = MI_AO_GET_MUTE,
+    [E_MI_AO_CMD_CLR_PUB_ATTR] = MI_AO_CLR_PUB_ATTR,
+    [E_MI_AO_CMD_UPDATE_QUEUE_STATUS] = MI_AO_UPDATE_QUEUE_STATUS,
+    [E_MI_AO_CMD_GET_AO_START_PTS] = MI_AO_GET_AO_START_PTS,
+    [E_MI_AO_CMD_READ_AO_DATA] = MI_AO_READ_AO_DATA,
+    [E_MI_AO_CMD_LSEEK_AO_DATA] = MI_AO_LSEEK_AO_DATA,
+    [E_MI_AO_CMD_INIT] = MI_AO_INIT,
+    [E_MI_AO_CMD_DEINIT] = MI_AO_DEINIT,
+    [E_MI_AO_CMD_SET_CHN_PARAM] = MI_AO_SET_CHN_PARAM,
+    [E_MI_AO_CMD_GET_CHN_PARAM] = MI_AO_GET_CHN_PARAM,
+    [E_MI_AO_CMD_SET_SRC_GAIN] = MI_AO_SET_SRC_GAIN,
+    [E_MI_AO_CMD_GET_CHIP_DEV_NUM] = MI_AO_GET_CHIP_DEV_NUM,
+    [E_MI_AO_CMD_SET_DEV_MMA_BUF_ADDR] = MI_AO_SET_DEV_MMA_BUF_ADDR,
+};
+
+static MI_S32 MI_AO_IOCTL_Dispatch(MI_DEVICE_Context_t *env, void *ptr)
+{
+    unsigned int nr = _IOC_NR(env->u32Cmd);
+
+    if ((env->u32Cmd != ioctl_cmd[nr]) && (nr + MI_AO_LR_VOLUME_CMD_NUM < MI_AO_IOCTL_NUM)
+        && (env->u32Cmd + MI_AO_LR_VOLUME_CMD_NUM == ioctl_cmd[nr + MI_AO_LR_VOLUME_CMD_NUM]))
+        nr += MI_AO_LR_VOLUME_CMD_NUM;
+
+    return ioctl_table[nr](env, ptr);
+}
+
+static MI_DEVICE_WrapperFunction_t dispatch_table[] = {
+    [0 ... MI_AO_IOCTL_NUM - 1] = MI_AO_IOCTL_Dispatch,
+};
 
 static inline void mi_ao_insmod(const char *name)
 {
@@ -442,7 +490,7 @@ MODULE_AUTHOR("Sigmastar");
 static MI_DEVICE_Object_t EXTRA_MODULE_NAME__midevice = {
     .name = "ao",
     .minor = 0,
-    .ioctl_table = ioctl_table,
+    .ioctl_table = dispatch_table,
     .table_size = MI_AO_IOCTL_NUM,
     .connected = mi_ao_process_init,
     .disconnected = mi_ao_process_exit,
