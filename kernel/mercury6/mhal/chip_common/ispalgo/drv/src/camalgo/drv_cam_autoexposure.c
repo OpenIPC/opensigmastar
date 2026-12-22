@@ -4130,7 +4130,7 @@ static MS_S32 pAE_SetExposure(cam_ae_handle_t *handle, AE_APEX_EXPO *strCurExpo,
     usec = pExpoVal->u4SensorUSec;
     if (StepNS == 0)
         StepNS = 1;
-    totalgain = (pExpoVal->u4ISPGain * again) >> 10;
+    totalgain = ((MS_U64)pExpoVal->u4ISPGain * again) >> 10;
 
     if (handle->u2DbgLevel & 0x2)
     {
@@ -4148,20 +4148,20 @@ static MS_S32 pAE_SetExposure(cam_ae_handle_t *handle, AE_APEX_EXPO *strCurExpo,
         nsec = 1;
     pExpoVal->u4ShutterStepGain = CamOsMathDivU64((MS_U64)usec * 1024000, nsec * StepNS, &nRemainder);
 
-    TempTotalGain = (totalgain * pExpoVal->u4ShutterStepGain + 512) >> 10;
+    TempTotalGain = ((MS_U64)totalgain * pExpoVal->u4ShutterStepGain + 512) >> 10;
     pExpoVal->u4PrevTotalGain = pExpoVal->u4TotalGain;
     pExpoVal->u4TotalGain = TempTotalGain;
 
     if ((handle->eShutterCompGain == COMP_BY_SENSOR_GAIN) && (handle->AeInputParameter->HDRMode != 2))
     {
-        nDividend = totalgain << 10;
+        nDividend = (MS_U64)totalgain << 10;
         nDivisor = CAM_OS_MAX(again, 1024);
         dgain = CAM_OS_MAX(CamOsMathDivU64(nDividend, nDivisor, &nRemainder), 1024);
-        again = ((TempTotalGain << 10) + (dgain >> 1)) / CAM_OS_MAX(dgain, 1024);
+        again = CamOsMathDivU64(((MS_U64)TempTotalGain << 10) + (dgain >> 1), CAM_OS_MAX(dgain, 1024), &nRemainder);
     }
     else
     {
-        dgain = ((TempTotalGain << 10) + (again >> 1)) / CAM_OS_MAX(again, 1024);
+        dgain = CamOsMathDivU64(((MS_U64)TempTotalGain << 10) + (again >> 1), CAM_OS_MAX(again, 1024), &nRemainder);
     }
 
     if (handle->strRgbirParam.bEnable && handle->strRgbirParam.bIsValid && (handle->eExpMode != AE_MODE_M))
@@ -4173,7 +4173,7 @@ static MS_S32 pAE_SetExposure(cam_ae_handle_t *handle, AE_APEX_EXPO *strCurExpo,
             again = pExpoVal->u2MinSensorGain;
         else if (again > pExpoVal->u4MaxSensorGain)
             again = pExpoVal->u4MaxSensorGain;
-        dgain = ((TempTotalGain << 10) + (again >> 1)) / CAM_OS_MAX(again, 1024);
+        dgain = CamOsMathDivU64(((MS_U64)TempTotalGain << 10) + (again >> 1), CAM_OS_MAX(again, 1024), &nRemainder);
     }
 
     if ((dgain > pExpoVal->u4HWISPMaxGain) || (dgain < 1024))
@@ -4183,7 +4183,7 @@ static MS_S32 pAE_SetExposure(cam_ae_handle_t *handle, AE_APEX_EXPO *strCurExpo,
             CamOsPrintf("[%20s][%4d] DG(> %4dx or < 1x):%6lu, AG:%6lu, StepNS:%6lu, TempST:%6lu, ST:%6lu, TempTG:%6lu, TG:%6lu, StepGain:%6lu\n", __FUNCTION__, 5315,
                         pExpoVal->u4HWISPMaxGain >> 10, dgain, again, StepNS, usec, TmpUSec, totalgain, TempTotalGain, pExpoVal->u4ShutterStepGain);
         }
-        dgain = ((totalgain << 10) + (again >> 1)) / CAM_OS_MAX(again, 1024);
+        dgain = CamOsMathDivU64(((MS_U64)totalgain << 10) + (again >> 1), CAM_OS_MAX(again, 1024), &nRemainder);
         dgain = CAM_OS_MIN(CAM_OS_MAX(dgain, 1024), pExpoVal->u4HWISPMaxGain);
         TmpUSec = usec;
         if (handle->strRgbirParam.bEnable && handle->strRgbirParam.bIsValid && (handle->eExpMode != AE_MODE_M))
@@ -4200,7 +4200,7 @@ static MS_S32 pAE_SetExposure(cam_ae_handle_t *handle, AE_APEX_EXPO *strCurExpo,
     pExpoVal->u4SensorGain = again;
     pExpoVal->u4ISPGain = dgain;
     pExpoVal->u4SensorUSec = TmpUSec;
-    pExpoVal->u4TotalGain = (dgain * again) >> 10;
+    pExpoVal->u4TotalGain = ((MS_U64)dgain * again) >> 10;
     if (TmpUSec != usec)
         strCurExpo->i4TVxBASE = USEC2TVXBASE(TmpUSec);
     strCurExpo->i4SSVxBASE = GAIN2SVXBASE(pExpoVal->u4SensorGain);
@@ -4214,7 +4214,7 @@ static MS_S32 pAE_SetExposure(cam_ae_handle_t *handle, AE_APEX_EXPO *strCurExpo,
             handle->strRgbirParam.u2IRFeedBakckRatioPre = handle->strRgbirParam.u2IRFeedBakckRatio;
             handle->strRgbirParam.bIsValid = 0;
             handle->strRgbirParam.uInvalidCount = 0;
-            handle->strNextLongExpo.i4DSVxBASE = GAIN2SVXBASE((dgain * again) >> 10) - handle->strNextLongExpo.i4SSVxBASE;
+            handle->strNextLongExpo.i4DSVxBASE = GAIN2SVXBASE(((MS_U64)dgain * again) >> 10) - handle->strNextLongExpo.i4SSVxBASE;
         }
         else if ((handle->strRgbirParam.uInvalidCount != 0) && (handle->strRgbirParam.uInvalidCount & 0x1))
         {
