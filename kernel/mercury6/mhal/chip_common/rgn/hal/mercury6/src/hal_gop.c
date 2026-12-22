@@ -676,10 +676,10 @@ void HalGopUpdateGwinParam(HalGopIdType_e eGopId, HalGopGwinIdType_e eGwinId, Ha
     else
         HalRgnWrite2ByteMsk(GOP_Reg_Base + GWIN_Reg_Shift_Base + 0x14, 0x00FF, 0x00FF, eCmdqId);
 
-    HalRgnWrite2ByteMsk(GOP_Reg_Base + GWIN_Reg_Shift_Base + stGwinReg.u16HStart, stGwinSz.u16HStart, 0x0FFF, eCmdqId);
-    HalRgnWrite2ByteMsk(GOP_Reg_Base + GWIN_Reg_Shift_Base + stGwinReg.u16HEnd, stGwinSz.u16HEnd, 0x0FFF, eCmdqId);
-    HalRgnWrite2ByteMsk(GOP_Reg_Base + GWIN_Reg_Shift_Base + stGwinReg.u16VStart, stGwinSz.u16VStart, 0x0FFF, eCmdqId);
-    HalRgnWrite2ByteMsk(GOP_Reg_Base + GWIN_Reg_Shift_Base + stGwinReg.u16VEnd, stGwinSz.u16VEnd, 0x0FFF, eCmdqId);
+    HalRgnWrite2ByteMsk(GOP_Reg_Base + GWIN_Reg_Shift_Base + stGwinReg.u16HStart, stGwinSz.u16HStart, 0x1FFF, eCmdqId);
+    HalRgnWrite2ByteMsk(GOP_Reg_Base + GWIN_Reg_Shift_Base + stGwinReg.u16HEnd, stGwinSz.u16HEnd, 0x1FFF, eCmdqId);
+    HalRgnWrite2ByteMsk(GOP_Reg_Base + GWIN_Reg_Shift_Base + stGwinReg.u16VStart, stGwinSz.u16VStart, 0x1FFF, eCmdqId);
+    HalRgnWrite2ByteMsk(GOP_Reg_Base + GWIN_Reg_Shift_Base + stGwinReg.u16VEnd, stGwinSz.u16VEnd, 0x1FFF, eCmdqId);
 
     _HalGopWriteDoubleBuffer(GOP_Reg_Base, eGopId, eCmdqId);
 }
@@ -744,10 +744,10 @@ void HalGopSetGwinSize(HalGopIdType_e eGopId, HalGopGwinIdType_e eGwinId, HalGop
     _HalGopGetGwinSize(eGopId, eGwinId, ptGwinCfg, eSrcFmt, &stGwinSz, &stGwinReg);
 
     _HalGopIdTransCmdqID(eGopId, &eCmdqId);
-    HalRgnWrite2ByteMsk(GOP_Reg_Base + GWIN_Reg_Shift_Base + stGwinReg.u16HStart, stGwinSz.u16HStart, 0x0FFF, eCmdqId);
-    HalRgnWrite2ByteMsk(GOP_Reg_Base + GWIN_Reg_Shift_Base + stGwinReg.u16HEnd, stGwinSz.u16HEnd, 0x0FFF, eCmdqId);
-    HalRgnWrite2ByteMsk(GOP_Reg_Base + GWIN_Reg_Shift_Base + stGwinReg.u16VStart, stGwinSz.u16VStart, 0x0FFF, eCmdqId);
-    HalRgnWrite2ByteMsk(GOP_Reg_Base + GWIN_Reg_Shift_Base + stGwinReg.u16VEnd, stGwinSz.u16VEnd, 0x0FFF, eCmdqId);
+    HalRgnWrite2ByteMsk(GOP_Reg_Base + GWIN_Reg_Shift_Base + stGwinReg.u16HStart, stGwinSz.u16HStart, 0x1FFF, eCmdqId);
+    HalRgnWrite2ByteMsk(GOP_Reg_Base + GWIN_Reg_Shift_Base + stGwinReg.u16HEnd, stGwinSz.u16HEnd, 0x1FFF, eCmdqId);
+    HalRgnWrite2ByteMsk(GOP_Reg_Base + GWIN_Reg_Shift_Base + stGwinReg.u16VStart, stGwinSz.u16VStart, 0x1FFF, eCmdqId);
+    HalRgnWrite2ByteMsk(GOP_Reg_Base + GWIN_Reg_Shift_Base + stGwinReg.u16VEnd, stGwinSz.u16VEnd, 0x1FFF, eCmdqId);
 
     _HalGopWriteDoubleBuffer(GOP_Reg_Base, eGopId, eCmdqId);
 }
