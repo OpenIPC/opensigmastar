@@ -572,18 +572,15 @@ static MI_S32 _MI_LDC_IMPL_UpdateViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_L
         }
     }
 
-    if (bWorkRes)
+    if (pstNewViewRes && (bWorkRes || !pstNewViewRes->u32Ref))
     {
-        if (!pstViewRes && pstNewViewRes)
+        if (!bWorkRes)
         {
-            pstViewRes = pstNewViewRes;
-            pstNewViewRes = NULL;
+            LDC_FLOW(845, "drop the new view res, no frame has used it");
+            _MI_LDC_IMPL_InValidateViewRes(pstChnInfo, pstNewViewRes);
         }
-        else if (pstViewRes && pstViewRes->eScore == E_MI_LDC_VIEW_RES_SCORE_INV && pstNewViewRes)
-        {
-            pstViewRes = pstNewViewRes;
-            pstNewViewRes = NULL;
-        }
+        pstViewRes = pstNewViewRes;
+        pstNewViewRes = NULL;
     }
 
     if (!pstViewRes || (pstViewRes->u32Ref && !bWorkRes) || pstNewViewRes)
@@ -679,7 +676,7 @@ failed:
     if (stViewBufInfo.phyAddr)
         MI_LDC_IMPL_MemFree(pstChnInfo, &stViewBufInfo, TRUE);
 
-    if (pstViewRes)
+    if (pstViewRes && !pstViewRes->u32Ref)
         _MI_LDC_IMPL_InValidateViewRes(pstChnInfo, pstViewRes);
 
     LDC_CHN_VUNLOCK(939, pstChnInfo);
