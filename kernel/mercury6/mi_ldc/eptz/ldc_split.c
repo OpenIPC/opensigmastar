@@ -18,6 +18,8 @@ void ldc_split_init(ldc_split_handle *aptldc_split_handle, void *aptldc_data)
     ldc_data->var.TABLE_HEIGHT_SUBSAMPLE = pteptzData->out_tile.out_height_tile;
     ldc_data->var.X_SHIFTTABLEORI_LEN = 42;
     ldc_data->var.STEPMODNUM = pteptzData->out_tile.tile_size;
+    ldc_data->var.OUT_IMG_ALIGN_X = 16;
+    ldc_data->var.OUT_IMG_ALIGN_Y = 2;
     ldc_data->var.STEPMODNUM_H = pteptzData->out_tile.tile_size_h;
     ldc_data->var.reg_fb_mode = pteptzData->para.tconfig_para.hw_mode;
     ldc_data->var.TILE_WIDTH = 128;

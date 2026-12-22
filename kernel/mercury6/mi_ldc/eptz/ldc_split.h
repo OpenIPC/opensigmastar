@@ -72,6 +72,8 @@ struct _ldc_split_var
     int X_SHIFTTABLEORI_LEN;
     int Y_SHIFTTABLEORI_LEN;
     int STEPMODNUM;
+    int OUT_IMG_ALIGN_X;
+    int OUT_IMG_ALIGN_Y;
     int STEPMODNUM_H;
     int xOutCropStart;
     int yOutCropStart;
