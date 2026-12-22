@@ -746,6 +746,38 @@ AeHandle AeInit(ISP_DBGBUF_HANDLE CfgHandle, AeInitParam_t *init_param, AeInput_
     return ae_handle;
 }
 
+MS_S32 AE_CombineMultiDevice(cam_ae_handle_t *handle)
+{
+    AeInput_t *pInput = handle->AeInputParameter;
+    MS_U32 u4Num, x, y, i, u4Sum, u4Col;
+    MS_U8 uRow[8 * 32];
+
+    if (pInput->Size < sizeof(AeInput_t))
+        return 0;
+
+    u4Num = pInput->nDevNum;
+    if ((u4Num < 2) || (u4Num > 8) || !pInput->avgs || (pInput->AvgBlkX > 32))
+        return 0;
+
+    for (y = 0; y < pInput->AvgBlkY; y++)
+    {
+        for (x = 0; x < pInput->AvgBlkX * u4Num; x++)
+        {
+            u4Col = y * pInput->AvgBlkX + x % pInput->AvgBlkX;
+            uRow[x] = ((ISPAESample_t *)((MS_U8 *)&pInput->avgs[u4Col] + x / pInput->AvgBlkX * pInput->nDevStride))->y;
+        }
+
+        for (x = 0; x < pInput->AvgBlkX; x++)
+        {
+            for (i = 0, u4Sum = 0; i < u4Num; i++)
+                u4Sum += uRow[x * u4Num + i];
+            pInput->avgs[y * pInput->AvgBlkX + x].y = u4Sum / u4Num;
+        }
+    }
+
+    return 0;
+}
+
 MS_S32 DoAe(AeHandle _handle, AeInput_t *input_param, AeOutput_t *output_param)
 {
     AE_WIN win[2];
@@ -757,6 +789,7 @@ MS_S32 DoAe(AeHandle _handle, AeInput_t *input_param, AeOutput_t *output_param)
 
     handle->AeInputParameter = input_param;
     handle->AeOutputParameter = output_param;
+    AE_CombineMultiDevice(handle);
 
     if (input_param->AvgBlkX != 32 || input_param->AvgBlkY != 32)
     {
