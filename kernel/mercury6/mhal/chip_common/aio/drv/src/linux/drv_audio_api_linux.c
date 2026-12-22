@@ -77,7 +77,7 @@ static irqreturn_t _AudDmaIrq(int irq, void *dev_id)
     {
         if (ptRuntimeData->nState != DMA_EMPTY)
         {
-            if (bBoundary == TRUE && bBoundaryInt == TRUE)
+            if ((bBoundary == TRUE && bBoundaryInt == TRUE) || bLocalData == TRUE)
             {
                 HalAudDmaIntEnable(ptDmaData->nChnId, FALSE, FALSE);
                 _gpDmaStopChannelCbFn(ptDmaData->nChnId);
@@ -108,7 +108,7 @@ static irqreturn_t _AudDmaIrq(int irq, void *dev_id)
         }
         else
         {
-            if (bBoundary == TRUE && bBoundaryInt == TRUE)
+            if ((bBoundary == TRUE && bBoundaryInt == TRUE) || bLocalData == TRUE)
             {
                 HalAudDmaIntEnable(ptDmaData->nChnId, FALSE, FALSE);
                 _gpDmaStopChannelCbFn(ptDmaData->nChnId);
@@ -133,7 +133,7 @@ static irqreturn_t _AudDmaIrq(int irq, void *dev_id)
     {
         if (ptRuntimeData->nState != DMA_OVERRUN)
         {
-            if (bBoundary == TRUE && bBoundaryInt == TRUE)
+            if ((bBoundary == TRUE && bBoundaryInt == TRUE) || bLocalData == TRUE)
             {
                 HalAudDmaIntEnable(ptDmaData->nChnId, FALSE, FALSE);
                 _gpDmaStopChannelCbFn(ptDmaData->nChnId);
@@ -165,7 +165,7 @@ static irqreturn_t _AudDmaIrq(int irq, void *dev_id)
         }
         else
         {
-            if (bBoundary == TRUE && bBoundaryInt == TRUE)
+            if ((bBoundary == TRUE && bBoundaryInt == TRUE) || bLocalData == TRUE)
             {
                 HalAudDmaIntEnable(ptDmaData->nChnId, FALSE, FALSE);
                 _gpDmaStopChannelCbFn(ptDmaData->nChnId);

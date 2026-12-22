@@ -2436,6 +2436,8 @@ BOOL HalAudDmaGetInt(AudDmaChn_e eDmaChannel, BOOL *bDatatrigger, BOOL *bDatabou
 
 BOOL HalAudDmaClearInt(AudDmaChn_e eDmaChannel)
 {
+    int nRetry = 1;
+
     switch (eDmaChannel)
     {
         case AUD_DMA_WRITER1:
@@ -2463,6 +2465,19 @@ BOOL HalAudDmaClearInt(AudDmaChn_e eDmaChannel)
             break;
     }
 
+    while ((HalBachReadReg(BACH_REG_BANK1, 0x80) & 0x0100) || (HalBachReadReg(BACH_REG_BANK1, 0xA0) & 0x0100))
+    {
+        HalBachWriteReg(BACH_REG_BANK1, 0x80, 0x0100, 0);
+        HalBachWriteReg(BACH_REG_BANK1, 0xA0, 0x0100, 0);
+        CamOsPrintf("[AUDIO HAL]DmaChannel = %d, clear interrupt nRetry %d \n", eDmaChannel, nRetry);
+        CamOsUsDelay(2);
+        if (++nRetry > 30)
+        {
+            CamOsPrintf("[AUDIO HAL]DmaChannel = %d, clear interrupt fail ! \n", eDmaChannel);
+            return FALSE;
+        }
+    }
+
     return TRUE;
 }
 
@@ -2475,6 +2490,10 @@ U32 HalAudDmaGetLevelCnt(AudDmaChn_e eDmaChannel)
     if (eDmaChannel == AUD_DMA_WRITER1 || eDmaChannel == AUD_DMA_WRITER2)
     {
         nRawMiuUnitLevelCnt = (nRawMiuUnitLevelCnt > 4) ? (nRawMiuUnitLevelCnt - 4) : 0;
+    }
+    else if (nRawMiuUnitLevelCnt <= 4)
+    {
+        nRawMiuUnitLevelCnt = 0;
     }
 
     return nRawMiuUnitLevelCnt * MIU_WORD_BYTE_SIZE;
