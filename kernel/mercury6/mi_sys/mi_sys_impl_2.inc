@@ -3923,7 +3923,7 @@ static int mi_sys_internal_async_output_worker_thread(void *pstDevParam)
     stRTInfo.u32InferPulseIndex = (stRTInfo.u32InferPulseIndex == (MI_U32)-2) ? 1 : stRTInfo.u32InferPulseIndex + 2;
     stRTInfo.u32InferSequenceNumber = 0;
     stRTInfo.bMainWorkerThread = FALSE;
-    CamOsTimerDelete(&monitorTimer);
+    CamOsTimerDeleteSync(&monitorTimer);
 
     CamOsTsemDown(&mi_sys_global_devLastCmdqLock);
     _MI_SYS_IMPL_CheckSwitchCMDQ_Nolock(pstDevPass, &stRTInfo, TRUE);
@@ -4300,7 +4300,7 @@ WAIT_FOR_NEXT_EVENT:
     stRTInfo.u32InferPulseIndex = (stRTInfo.u32InferPulseIndex + 2) ? (stRTInfo.u32InferPulseIndex + 2) : 1;
     stRTInfo.u32InferSequenceNumber = 0;
     stRTInfo.bMainWorkerThread = TRUE;
-    CamOsTimerDelete(&monitorTimer);
+    CamOsTimerDeleteSync(&monitorTimer);
 
     CamOsTsemDown(&mi_sys_global_devLastCmdqLock);
     _MI_SYS_IMPL_CheckSwitchCMDQ_Nolock(pstDevPass, &stRTInfo, TRUE);
