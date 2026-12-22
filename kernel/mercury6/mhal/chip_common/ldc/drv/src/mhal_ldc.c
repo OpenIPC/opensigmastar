@@ -233,7 +233,12 @@ MS_S32 MHAL_LDC_CreateInstance(MHAL_LDC_DEV_HANDLE pDevHandle, MHAL_LDC_INST_HAN
         return E_MHAL_ERR_BUSY;
     }
 
-    pstInst->iInstIdx = CamOsAtomicRead(&pstDev->stInstCnt);
+    if (pstDev->pstInsts[0] == NULL)
+        pstInst->iInstIdx = 0;
+    else if (pstDev->pstInsts[1] == NULL)
+        pstInst->iInstIdx = 1;
+    else
+        pstInst->iInstIdx = 2;
 
     if (DRV_LDC_DevRegister(pstDev, pstInst) >= 0)
     {
