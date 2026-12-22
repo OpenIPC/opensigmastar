@@ -1241,13 +1241,17 @@ static inline void mi_venc_insmod(const char *name)
 static void mi_venc_process_init(MI_COMMON_Client_t *client)
 {
     printk(KERN_NOTICE "client [%d] connected, module:%s\n", client->pid, client->pstDevice->name);
+    CamOsMutexLock(&mutex);
     MI_VENC_IMPL_Init();
+    CamOsMutexUnlock(&mutex);
 }
 
 static void mi_venc_process_exit(MI_COMMON_Client_t *client)
 {
     printk(KERN_NOTICE "client [%d] disconnected, module:%s\n", client->pid, client->pstDevice->name);
+    CamOsMutexLock(&mutex);
     MI_VENC_IMPL_DeInit();
+    CamOsMutexUnlock(&mutex);
 }
 
 MODULE_LICENSE("Proprietary");

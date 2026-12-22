@@ -531,11 +531,15 @@ static inline void MI_ISP_IOCTL_Insmod(const char *name)
 static void MI_ISP_IOCTL_ProcessInit(MI_COMMON_Client_t *client)
 {
     printk(KERN_NOTICE "client [%d] connected, module:%s\n", client->pid, client->pstDevice->name);
+    CamOsMutexLock(&mutex);
     MI_ISP_IMPL_Init();
+    CamOsMutexUnlock(&mutex);
 }
 
 static void MI_ISP_IOCTL_ProcessExit(MI_COMMON_Client_t *client)
 {
     printk(KERN_NOTICE "client [%d] disconnected, module:%s\n", client->pid, client->pstDevice->name);
+    CamOsMutexLock(&mutex);
     MI_ISP_IMPL_DeInit();
+    CamOsMutexUnlock(&mutex);
 }
