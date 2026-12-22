@@ -516,6 +516,7 @@ struct MI_VENC_ChnRes_s
     struct CamOsListHead_t list_head_task_info;
     MI_BOOL bTaskTimeout;
     MI_BOOL bSetSlice;
+    MI_BOOL bSplitEnable;
     MI_U32 u32SliceRowCnt;
     MI_U32 u32MinAllocSize;
     MI_U32 u32SmoothCountGop;
@@ -4002,6 +4003,15 @@ static inline MI_BOOL _MI_VENC_IsInputRingBufMode(MI_VENC_InputSrcBufferMode_e e
 static inline MI_BOOL _MI_VENC_IsInputHwAutoSyncMode(MI_VENC_InputSrcBufferMode_e eInputSrcBufferMode)
 {
     return (eInputSrcBufferMode == E_MI_VENC_INPUT_MODE_HW_AUTO_SYNC);
+}
+
+static inline MI_BOOL _MI_VENC_IsRingSliceSplit(MI_VENC_ChnRes_t *pstChnRes, MI_BOOL bSplitEnable, MI_BOOL bRing)
+{
+    if (!bRing || !bSplitEnable || pstChnRes->stCtx.bByFrame)
+        return FALSE;
+
+    DBG_ERR(4320, "chn%u ring input does not support slice split with output by slice\n", pstChnRes->u32ChnId);
+    return TRUE;
 }
 
 static MI_BOOL _MI_VENC_CoherenceCheckRingMode(MI_U32 u32PicHDivideRingH, MI_VENC_InputSrcBufferMode_e eInputSrcBufferMode)

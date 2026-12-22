@@ -2941,6 +2941,12 @@ MI_S32 MI_VENC_IMPL_SetH264SliceSplit(MI_VENC_CHN VeChn, MI_VENC_ParamH264SliceS
 
     CamOsTsemDown(&pstChnRes->semLock);
 
+    if (_MI_VENC_IsRingSliceSplit(pstChnRes, pstSliceSplit->bSplitEnable, pstChnRes->pstDevRes->u32RingChnBitmap & (1 << VeChn)))
+    {
+        s32Ret = MI_ERR_VENC_NOT_SUPPORT;
+        goto EXIT;
+    }
+
     MHAL_VENC_INIT_PARAM(MHAL_VENC_ParamSplit_t, stH264ParamSplit, 2);
     stH264ParamSplit.bSplitEnable = pstSliceSplit->bSplitEnable;
     stH264ParamSplit.u32SliceRowCount = pstSliceSplit->u32SliceRowCount;
@@ -2954,7 +2960,10 @@ MI_S32 MI_VENC_IMPL_SetH264SliceSplit(MI_VENC_CHN VeChn, MI_VENC_ParamH264SliceS
     else
     {
         pstChnRes->bSetSlice = TRUE;
+        pstChnRes->bSplitEnable = pstSliceSplit->bSplitEnable;
     }
+
+EXIT:
     CamOsTsemUp(&pstChnRes->semLock);
     DBG_EXIT(13159, "chn%u s32Ret:0x%x\n", VeChn, s32Ret);
     return s32Ret;
@@ -3667,6 +3676,12 @@ MI_S32 MI_VENC_IMPL_SetH265SliceSplit(MI_VENC_CHN VeChn, MI_VENC_ParamH265SliceS
     }
 
     CamOsTsemDown(&pstChnRes->semLock);
+    if (_MI_VENC_IsRingSliceSplit(pstChnRes, pstSliceSplit->bSplitEnable, pstChnRes->pstDevRes->u32RingChnBitmap & (1 << VeChn)))
+    {
+        s32Ret = MI_ERR_VENC_NOT_SUPPORT;
+        goto EXIT;
+    }
+
     MHAL_VENC_INIT_PARAM(MHAL_VENC_ParamSplit_t, stH265ParamSplit, 2);
     stH265ParamSplit.bSplitEnable = pstSliceSplit->bSplitEnable;
     stH265ParamSplit.u32SliceRowCount = pstSliceSplit->u32SliceRowCount;
@@ -3680,7 +3695,10 @@ MI_S32 MI_VENC_IMPL_SetH265SliceSplit(MI_VENC_CHN VeChn, MI_VENC_ParamH265SliceS
     else
     {
         pstChnRes->bSetSlice = TRUE;
+        pstChnRes->bSplitEnable = pstSliceSplit->bSplitEnable;
     }
+
+EXIT:
     CamOsTsemUp(&pstChnRes->semLock);
 
     DBG_EXIT(13815, "chn%u s32Ret:0x%x\n", VeChn, s32Ret);
@@ -5238,6 +5256,11 @@ MI_S32 MI_VENC_IMPL_SetInputSourceConfig(MI_VENC_CHN VeChn, MI_VENC_InputSourceC
             if (pstChnRes->pstDevRes->u32RingChnBitmap && pstChnRes->pstDevRes->u32RingChnBitmap != (1 << VeChn))
             {
                 DBG_ERR(15287, "Cannot create more than one ring channel\n");
+                s32Ret = MI_ERR_VENC_NOT_SUPPORT;
+                goto EXIT;
+            }
+            if (_MI_VENC_IsRingSliceSplit(pstChnRes, pstChnRes->bSplitEnable, TRUE))
+            {
                 s32Ret = MI_ERR_VENC_NOT_SUPPORT;
                 goto EXIT;
             }
