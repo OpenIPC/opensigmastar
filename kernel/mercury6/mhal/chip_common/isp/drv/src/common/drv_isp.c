@@ -346,6 +346,10 @@ int DrvIsp_ApplySimpleBayerShadow(ISP_DRV_HANDLE handle, HalIspRegShadow_t *pIsp
     case SHAD_NR3D:
         HalIsp_Apply3DNR(isp->hal, pIspShd, pIspShdPerFrame, eStage, 0);
         break;
+    case SHAD_OBC:
+        HalIsp_ApplyOBC(isp->hal, pIspShd, pIspShdPerFrame, eStage);
+        HalIsp_ApplyOBC_b(isp->hal, pIspShd, pIspShdPerFrame, eStage);
+        break;
     case SHAD_WDRLOC:
         HalIsp_ApplyWDR_LOC(isp->hal, pIspShd, pIspShdPerFrame, eStage);
         break;
