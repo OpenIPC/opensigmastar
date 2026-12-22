@@ -6602,6 +6602,7 @@ static mi_sys_TaskStatus_e _MI_VENC_DequeueInputTask(MHAL_CMDQ_CmdqInterface_t *
     pstChnRes->u32CustMapDeCnt++;
 
     _MI_VENC_DumpInputBufIfOutputRaised(pstChnRes, pstInBuf, &stEncResult);
+    pstChnRes->u32PrevSize = stEncResult.u32OutputBufUsed;
 
 release:
     if (pstChnRes->hRingPoolHandle != pstTaskInfo->handle || !pstChnRes->bNextFreehtmpRingPoolHandle)
