@@ -349,6 +349,7 @@ unsigned int g_nIspSkipFuncFlag;
 IspAlgoInputHandle g_IspAlgoInput;
 
 static u16 gu16CmdIspIdleFenceId;
+static u32 g_nIspOpenSeq;
 static u16 gu16CmdIspDmaFenceId;
 
 MS_S32 g_IspLoaclMhalCmdqAvailableID = -1;
@@ -3354,10 +3355,14 @@ void FrameDoneProcFrameMode(IspMidChData_t *pChData, u32 nParam)
             u64 nNearestFrameID, nMinmumFrameID;
             IspMidWorkResult_e eResult;
 
-            if (!pFrameChData || !pFrameChData->bChEnabled)
+            g_tIspMidHandler.nFDLastRdmaFenceID = tFrameInfo.nFenceID;
+
+            if (!pFrameChData || !pFrameChData->bChEnabled || (pFrameChData->nOpenSeq != tFrameInfo.nOpenSeq))
             {
-                ISPMID_ERR("%s, line:%d\n", __FUNCTION__, 4939);
-                return;
+                ISPMID_DBG("%s, ch:%d drop a frame of an earlier open\n", __FUNCTION__, nFrameSerialCh);
+                if (DrvIsp_GetRdmaFenceID(hIsp, ISP_DMA_PIPE0) <= (u16)g_tIspMidHandler.nFDLastRdmaFenceID)
+                    return;
+                continue;
             }
 
             u32SensorExist = IspMid_IsSensorBindExist(pFrameChData->nSensorID);
@@ -3382,7 +3387,6 @@ void FrameDoneProcFrameMode(IspMidChData_t *pChData, u32 nParam)
             pFrameChData->u32RdmaFenceId = tFrameInfo.nFenceID;
             pFrameChData->u32HwProcTime = nParam >> 20;
             pFrameChData->u64FDProcFrameID = tFrameInfo.nFrameID;
-            g_tIspMidHandler.nFDLastRdmaFenceID = tFrameInfo.nFenceID;
 
             if (tFrameInfo.nFrameID > pFrameChData->u64CtxProcFrameID)
             {
@@ -3788,6 +3792,7 @@ int CameraContextSwitchIspPipeActive(u32 nSerialCh, IspMidChData_t *pChData, u64
     tFrameInfo.nFrameID = nMetaInfo;
     tFrameInfo.hStatisBuf = hStatsBuf;
     tFrameInfo.nMloadBufID = -1;
+    tFrameInfo.nOpenSeq = pChData->nOpenSeq;
 
     if (hStatsBuf)
     {
@@ -3980,6 +3985,7 @@ int CameraContextSwitchIspPipeBypass(u32 nSerialCh, IspMidChData_t *pChData, u64
     tFrameInfo.nFrameID = nMetaInfo & 0xFFFFFFFFFFFFULL;
 
     tFrameInfo.nMloadBufID = -1;
+    tFrameInfo.nOpenSeq = pChData->nOpenSeq;
 
     if (tFrameInfo.nFrameID < pChData->u64CtxProcFrameID)
     {
@@ -8762,6 +8768,8 @@ int MhalCameraOpen(CameraOpenAttr_t *pOpenAttr)
 
         nChMap = DrvIsp_GetDebugFenceID(hIsp, 7) | (1 << pOpenAttr->nSerialCh);
         DrvIsp_SetDebugFenceID(hIsp, 7, nChMap);
+
+        pChData->nOpenSeq = ++g_nIspOpenSeq;
     }
 
     CameraIsp_EnableIspRegShadow(pOpenAttr->eMode, 0, 0);

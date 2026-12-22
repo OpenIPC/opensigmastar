@@ -194,6 +194,7 @@ typedef struct
     void *pIspCmdqIdxTableMiuPtr;
     u8 bIspCmdqIdxTableIsMI;
     u32 uIspCmdqIdxDirectFrameCounter;
+    u32 nOpenSeq;
 } IspMidChData_t;
 
 typedef struct
@@ -239,6 +240,7 @@ typedef struct
     IspAllStats_t tStatsBufInfo;
     int nMloadBufID;
     int bUpdateIQ;
+    u32 nOpenSeq;
 } ProcFrameInfo_t;
 
 typedef struct
