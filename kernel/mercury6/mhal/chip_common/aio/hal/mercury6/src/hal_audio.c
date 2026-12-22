@@ -291,7 +291,7 @@ static inline void _HalAudDmicRegInit(void)
     HalBachWriteRegByte(0x00150429, 0xFF, 0x80);
     HalBachWriteRegByte(0x00150440, 0xFF, 0x01);
     HalBachWriteRegByte(0x00150441, 0xFF, 0x00);
-    HalBachWriteRegByte(0x0015039E, 0xFF, 0x00);
+    HalBachWriteRegByte(0x0015039E, 0xFF, 0x30);
     HalBachWriteRegByte(0x0015039F, 0xFF, 0x00);
 }
 
@@ -1084,6 +1084,8 @@ static inline void _HalAudI2sPcmMode(BOOL bEnable)
 
 void HalAudMainInit(void)
 {
+    U16 nConfigValue;
+
     _HalAudSysInit();
     _HalAudDmicRegInit();
     _HalAudDmaFirstInit();
@@ -1091,6 +1093,12 @@ void HalAudMainInit(void)
     _HalAudDpgaInit();
     _HalAudPadMuxInit();
     _HalAudIntEnable();
+
+    nConfigValue = HalBachReadReg2Byte(0x0010012E);
+    if (!(nConfigValue & 0x0001))
+    {
+        HalBachWriteReg2Byte(0x0010012E, 0xFFFF, nConfigValue | 0x0001);
+    }
 }
 
 void HalAudMainDeInit(void)
