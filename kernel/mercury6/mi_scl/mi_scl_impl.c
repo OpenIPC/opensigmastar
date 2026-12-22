@@ -1558,6 +1558,19 @@ static mi_sys_TaskPrepareRes_e _MI_SCL_IMPL_OnPreProcessInputTask(MHAL_CMDQ_Cmdq
 
         if (pstOutputPortRes->bEnable == TRUE)
         {
+            if (pstOutputPortRes->stBindSetting.u32BindMode == E_MI_SYS_BIND_TYPE_REALTIME
+                && pstOutputPortRes->stBindModeInfo.eModId == E_MI_MODULE_ID_VENC && pstOutputPortRes->stBindModeInfo.u32DevId == 8)
+            {
+                MI_U32 u32SramSize = 0;
+
+                MI_SCL_IMPL_GetSclSramSize(pstOutputPortRes->stOutPutParam.ePixelFormat,
+                                           pstOutputPortRes->stOutPutParam.stSCLOutputSize.u16Width, &u32SramSize);
+                if (u32SramSize > pstDevRes->u32MaxSclSramSize[pstOutputPortRes->u8SclId])
+                {
+                    pstDevRes->u32MaxSclSramSize[pstOutputPortRes->u8SclId] = u32SramSize;
+                }
+            }
+
             if (pstChnRes->eSrcSelect == E_MI_SCL_SRC_FROM_RDMA_ROT
                 && pstOutputPortRes->stOutPutParam.ePixelFormat != pstInputPortRes->eInputPixel)
             {
