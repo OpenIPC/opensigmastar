@@ -2255,10 +2255,14 @@ static void _MonitorTimerCb(long unsigned int nDataAddr)
     CamOsTimerModify(&tMonHnd->tMonitorTimer, 1500);
 }
 
+static CamOsMutex_t gSensorMonitorMutex;
+
 inline s32 DrvSensorMonitor(u32 nSNRPadID, u8 nStart)
 {
     static DrvSensorMonitorInfo_t tMonitorHandle;
     static u32 bTimerOn;
+
+    CamOsMutexLock(&gSensorMonitorMutex);
 
     if (nStart)
         tMonitorHandle.nSensorMap |= (1 << nSNRPadID);
@@ -2284,11 +2288,14 @@ inline s32 DrvSensorMonitor(u32 nSNRPadID, u8 nStart)
         }
     }
 
+    CamOsMutexUnlock(&gSensorMonitorMutex);
+
     return 0;
 }
 
 s32 DrvSensorifInitCommon(void)
 {
+    CamOsMutexInit(&gSensorMonitorMutex);
     SensorIfThreadWqInit(&gSensorIfWorkPool);
     return 0;
 }
@@ -2296,6 +2303,7 @@ s32 DrvSensorifInitCommon(void)
 s32 DrvSensorifDeinitCommon(void)
 {
     SensorIfThreadWqDeinit(&gSensorIfWorkPool);
+    CamOsMutexDestroy(&gSensorMonitorMutex);
     return 0;
 }
 
