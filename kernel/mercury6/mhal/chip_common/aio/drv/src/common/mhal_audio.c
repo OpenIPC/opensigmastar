@@ -112,9 +112,8 @@ MS_S32 MHAL_AUDIO_Init(void *pdata)
         DrvAudInit();
 
         AudioProcInit();
-
-        _gnInitialed = 1;
     }
+    _gnInitialed++;
 
     CamOsMutexUnlock(&_gtAudInitMutex);
 
@@ -127,11 +126,19 @@ MS_S32 MHAL_AUDIO_DeInit(void)
 
     CamOsMutexLock(&_gtAudInitMutex);
 
-    AudioProcDeInit();
+    if (_gnInitialed <= 0)
+    {
+        ERRMSG("in %s, not initialized\n", __FUNCTION__);
+        CamOsMutexUnlock(&_gtAudInitMutex);
+        return MHAL_FAILURE;
+    }
 
-    DrvAudDeInit();
+    if (--_gnInitialed == 0)
+    {
+        AudioProcDeInit();
 
-    _gnInitialed = 0;
+        DrvAudDeInit();
+    }
 
     CamOsMutexUnlock(&_gtAudInitMutex);
 
