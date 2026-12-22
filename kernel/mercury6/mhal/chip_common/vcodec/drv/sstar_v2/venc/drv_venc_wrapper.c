@@ -1771,6 +1771,7 @@ MS_S32 MHAL_VENC_Wrapper_CreateDevice(MS_U32 u32DevId, MHAL_VENC_DEV_HANDLE *phD
 {
     MhalCodecDev *venc_dev = MHAL_VENC_Get_GDev();
     codec3_info_t *pcodec3_device;
+    MS_S32 s32Ret;
 
     if (venc_dev && venc_dev->b_vpuInit)
     {
@@ -1789,7 +1790,6 @@ MS_S32 MHAL_VENC_Wrapper_CreateDevice(MS_U32 u32DevId, MHAL_VENC_DEV_HANDLE *phD
         }
     }
 
-    venc_dev->i_users++;
     pcodec3_device = codec3_get_device_info(0);
     pcodec3_device->bVencDevReset = 0;
 
@@ -1812,8 +1812,8 @@ MS_S32 MHAL_VENC_Wrapper_CreateDevice(MS_U32 u32DevId, MHAL_VENC_DEV_HANDLE *phD
         if (codec_dev_preset())
         {
             VEN_ERR("%s:%d codec_dev_preset error.\n", __FUNCTION__, 1718);
-            CamOsMutexUnlock(&g_codec_dev_mutex);
-            return E_MHAL_ERR_NOT_CONFIG;
+            s32Ret = E_MHAL_ERR_NOT_CONFIG;
+            goto undo;
         }
         memset(venc_dev->dev_stat.u32ResetNum, 0, sizeof(venc_dev->dev_stat.u32ResetNum));
         if (codec_load_firmware() < 0)
@@ -1821,8 +1821,8 @@ MS_S32 MHAL_VENC_Wrapper_CreateDevice(MS_U32 u32DevId, MHAL_VENC_DEV_HANDLE *phD
             VEN_ERR(">>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n");
             VEN_ERR(">>>>>>>>>>>>>>>>>>>>>venc load firmware fail<<<<<<<<<<<<<<<<<<\n");
             VEN_ERR(">>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n");
-            CamOsMutexUnlock(&g_codec_dev_mutex);
-            return E_MHAL_ERR_NOT_SUPPORT;
+            s32Ret = E_MHAL_ERR_NOT_SUPPORT;
+            goto undo;
         }
         venc_dev->venc_dev->b_vpuinit = 1;
     }
@@ -1831,9 +1831,17 @@ MS_S32 MHAL_VENC_Wrapper_CreateDevice(MS_U32 u32DevId, MHAL_VENC_DEV_HANDLE *phD
 
     venc_dev->pshm_dev_info = (shm_dev_t *)pcodec3_device->devshm_vdb.virt_addr;
     *phDev = venc_dev;
+    venc_dev->i_users++;
     venc_dev->b_vpuInit = 1;
 
     return 0;
+
+undo:
+    venc_dev_deinit(venc_dev);
+    codec_miu_protect_disable(&pcodec3_device->VencMMACB);
+    CamOsMutexUnlock(&g_codec_dev_mutex);
+    VencProcDeInit(venc_dev);
+    return s32Ret;
 }
 
 MS_S32 MHAL_VENC_Wrapper_DestroyDevice(MHAL_VENC_DEV_HANDLE hDev)
