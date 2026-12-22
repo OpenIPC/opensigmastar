@@ -604,9 +604,10 @@ MI_S32 mi_sys_mma_exchange_bufinfo(MI_SYS_BufferAllocation_t *pstBufferAllocatio
     return MI_SUCCESS;
 }
 
-MI_SYS_BufferAllocation_t *mi_sys_mma_allocator_alloc(mi_sys_Allocator_t *pstAllocator, const char *buf_name,
-                                                      MI_SYS_BufConf_t *pstBufConfig,
-                                                      MI_SYS_FrameBufExtraConfig_t *pstBufExtraConf)
+static MI_SYS_BufferAllocation_t *_mi_sys_mma_allocator_alloc(mi_sys_Allocator_t *pstAllocator, const char *buf_name,
+                                                              MI_SYS_BufConf_t *pstBufConfig,
+                                                              MI_SYS_FrameBufExtraConfig_t *pstBufExtraConf,
+                                                              MI_U64 u64AllocPrivate)
 {
     mi_sys_mma_buf_allocation_t *pst_mma_allocation;
     mi_sys_mma_allocator_t *pst_mma_allocator;
@@ -652,14 +653,14 @@ MI_SYS_BufferAllocation_t *mi_sys_mma_allocator_alloc(mi_sys_Allocator_t *pstAll
 
     MI_SYS_BUG_ON(707, pst_mma_allocator->u32MagicNumber != __MI_SYS_MMA_ALLOCATOR_MAGIC_NUM__);
 
-    if (pstAllocator->u64Private == 1)
+    if (u64AllocPrivate == 1)
     {
         pst_mma_allocator->chunk_mgr.u64Private = 0;
         bMmuMap = FALSE;
     }
     else
     {
-        pst_mma_allocator->chunk_mgr.u64Private = pstAllocator->u64Private;
+        pst_mma_allocator->chunk_mgr.u64Private = u64AllocPrivate;
     }
 
     pst_mma_allocation = (mi_sys_mma_buf_allocation_t *)CamOsMemCacheAlloc(&g_miSysMmaAllocationCachep);
@@ -956,6 +957,14 @@ failed:
     return NULL;
 }
 
+MI_SYS_BufferAllocation_t *mi_sys_mma_allocator_alloc(mi_sys_Allocator_t *pstAllocator, const char *buf_name,
+                                                      MI_SYS_BufConf_t *pstBufConfig,
+                                                      MI_SYS_FrameBufExtraConfig_t *pstBufExtraConf)
+{
+    MI_SYS_BUG_ON(678, !pstAllocator);
+    return _mi_sys_mma_allocator_alloc(pstAllocator, buf_name, pstBufConfig, pstBufExtraConf, pstAllocator->u64Private);
+}
+
 inline int mi_sys_mma_allocator_suit_bufconfig(mi_sys_Allocator_t *pstAllocator, MI_SYS_BufConf_t *pstBufConfig)
 {
     mi_sys_mma_allocator_t *pst_mma_allocator;
@@ -1180,9 +1189,8 @@ MI_SYS_BufferAllocation_t *mi_sys_alloc_from_mma_allocators(const char *mma_heap
             return NULL;
         }
 
-        pst_mma_allocator->stdAllocator.u64Private = u64Private;
-
-        pstMmaAllocation = mi_sys_mma_allocator_alloc(&pst_mma_allocator->stdAllocator, buf_name, pstBufConfig, pstBufExtraConf);
+        pstMmaAllocation = _mi_sys_mma_allocator_alloc(&pst_mma_allocator->stdAllocator, buf_name, pstBufConfig, pstBufExtraConf,
+                                                       u64Private);
 
         return pstMmaAllocation;
     }
@@ -1198,10 +1206,8 @@ MI_SYS_BufferAllocation_t *mi_sys_alloc_from_mma_allocators(const char *mma_heap
             && strncmp("mma_heap_ipu", pst_mma_allocator->heap_name, strlen("mma_heap_ipu"))
             && strncmp("imi_mma_heap", pst_mma_allocator->heap_name, strlen("imi_mma_heap")))
         {
-            pst_mma_allocator->stdAllocator.u64Private = u64Private;
-
-            pstMmaAllocation = mi_sys_mma_allocator_alloc(&pst_mma_allocator->stdAllocator, buf_name, pstBufConfig,
-                                                          pstBufExtraConf);
+            pstMmaAllocation = _mi_sys_mma_allocator_alloc(&pst_mma_allocator->stdAllocator, buf_name, pstBufConfig,
+                                                           pstBufExtraConf, u64Private);
             if (pstMmaAllocation)
             {
                 CamOsTsemUp(&g_mmaListSemlock);
