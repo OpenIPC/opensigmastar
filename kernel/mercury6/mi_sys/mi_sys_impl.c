@@ -1534,7 +1534,7 @@ MI_S32 _MI_SYS_IMPL_DeInitOutputPort(struct MI_SYS_OutputPort_s *pstOutputPort)
         pstOutputPort->pstOutputBufAllocator = NULL;
     }
 
-    if (pstOutputPort->pstPollFile && pstOutputPort->s32Fd > 0)
+    if (pstOutputPort->pstPollFile)
         MI_COMMON_PollRelease(&pstOutputPort->pstPollFile);
 
     CamOsTsemDeinit(&pstOutputPort->stBindedInputListSemlock);

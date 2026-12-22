@@ -2357,11 +2357,13 @@ static inline void _MI_SYS_IMPL_ReleaseFd(MI_COMMON_PollFile_t *c)
     MI_SYS_BUG_ON_L(!c, 10228);
     pstOutputPort = c->private;
     if (pstOutputPort) {
+        CamOsTsemDown(&pstOutputPort->stPollSemlock);
         if (pstOutputPort->pstPollFile)
             pstOutputPort->pstPollFile = NULL;
 
         if (pstOutputPort->s32Fd != -1)
             pstOutputPort->s32Fd = -1;
+        CamOsTsemUp(&pstOutputPort->stPollSemlock);
     }
 }
 
