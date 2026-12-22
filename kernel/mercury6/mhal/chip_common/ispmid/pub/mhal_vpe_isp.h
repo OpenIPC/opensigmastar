@@ -116,6 +116,7 @@ typedef enum
     E_ISP_SYNC3A_TYPE_AE = 1,
     E_ISP_SYNC3A_TYPE_AWB = 2,
     E_ISP_SYNC3A_TYPE_IQ = 4,
+    E_ISP_SYNC3A_TYPE_1ST_SNR_ONLY = 0x10,
 } MhalVpeIspSync3AType_e;
 
 typedef enum

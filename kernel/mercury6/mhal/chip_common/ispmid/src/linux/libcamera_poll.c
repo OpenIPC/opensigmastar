@@ -24,6 +24,7 @@ typedef struct
     u32 u32ChAwbEn;
     u32 u32ChAfEn;
     u32 u32ChReopen;
+    u32 u32ChAlgoBypass[E_ALGO_TYPE_MAX];
 } Cus3A_FrameStart_Priv_Data_t;
 
 typedef enum
@@ -81,6 +82,7 @@ unsigned int isp_fe_poll(struct file *fp, poll_table *wait);
 void AddFeNode(void);
 void RemoveFeNode(void);
 void IspmidFrameEvent(u32 nCh, u32 nType);
+void IspmidConfigFrameEvent(u32 nCh, u32 nBypassAlgo);
 void IspmidReopenEvent(u32 nCh);
 void IspmidAlgoEvent(u32 nCh, CUS3A_ALGO_TYPE_e eType, u8 bEn);
 static inline void IspmidCusApiLockInit(void);
@@ -209,6 +211,7 @@ static ssize_t isp_fe_fread(struct file *fp, char *buf, size_t size, loff_t *ppo
     data->pdata.u32ChAfEn = gIspFeAlgoEn[E_ALGO_TYPE_AF];
     ret = copy_to_user(buf, &data->pdata, size > sizeof(data->pdata) ? sizeof(data->pdata) : size);
     data->pdata.u32ChStatus = 0;
+    memset(data->pdata.u32ChAlgoBypass, 0, sizeof(data->pdata.u32ChAlgoBypass));
     if (ret)
         size = 0;
     data->pdata.u32ChReopen = 0;
@@ -297,6 +300,25 @@ void IspmidFrameEvent(u32 nCh, u32 nType)
         elm->ready = 1;
         elm->pdata.u32ChStatus |= (1 << nCh);
         wake_up_interruptible_all(&elm->waitq);
+    }
+    IspmidFeUnlock();
+}
+
+void IspmidConfigFrameEvent(u32 nCh, u32 nBypassAlgo)
+{
+    struct list_head *pos;
+    IspIrqLink_t *elm;
+    u32 i;
+
+    IspmidFeLock();
+    list_for_each(pos, &gIspFeWqList)
+    {
+        elm = list_entry(pos, IspIrqLink_t, list);
+        for (i = 0; i < E_ALGO_TYPE_MAX; i++)
+        {
+            if (nBypassAlgo & (1 << i))
+                elm->pdata.u32ChAlgoBypass[i] |= (1 << nCh);
+        }
     }
     IspmidFeUnlock();
 }

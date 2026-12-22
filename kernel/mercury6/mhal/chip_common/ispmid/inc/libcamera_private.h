@@ -196,6 +196,10 @@ typedef struct
     void *pIspCmdqIdxTableMiuPtr;
     u8 bIspCmdqIdxTableIsMI;
     u32 uIspCmdqIdxDirectFrameCounter;
+    u32 nSync3AGroupId;
+    u32 nSync3AType;
+    u32 nAeStatsPostProc;
+    u32 nAwbStatsPostProc;
     u32 nOpenSeq;
 } IspMidChData_t;
 

@@ -52,6 +52,8 @@ extern "C"
     MI_S32 MI_ISP_CUS3A_GetAeStatus(MI_U32 DevId, MI_U32 Channel, CusAEInfo_t *data);
     MI_S32 MI_ISP_CUS3A_SetAeParam(MI_U32 DevId, MI_U32 Channel, CusAEResult_t *data);
     MI_S32 MI_ISP_CUS3A_GetAwbStatus(MI_U32 DevId, MI_U32 Channel, CusAWBInfo_t *data);
+    MI_S32 MI_ISP_CUS3A_SetAeStatsPostProcessing(MI_U32 DevId, MI_U32 Channel, CusAeStatsPostProcessing_e *data);
+    MI_S32 MI_ISP_CUS3A_SetAwbStatsPostProcessing(MI_U32 DevId, MI_U32 Channel, CusAwbStatsPostProcessing_e *data);
     MI_S32 MI_ISP_CUS3A_SetAwbParam(MI_U32 DevId, MI_U32 Channel, CusAWBResult_t *data);
     MI_S32 MI_ISP_CUS3A_SetAEWindowBlockNumber(MI_U32 DevId, MI_U32 Channel, MS_CUST_AE_WIN_BLOCK_NUM_TYPE_e *data);
     MI_S32 MI_ISP_CUS3A_SetAEHistogramWindow(MI_U32 DevId, MI_U32 Channel, CusAEHistWin_t*data);

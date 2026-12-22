@@ -73,6 +73,20 @@ MI_S32 MI_ISP_CUS3A_GetAwbStatus(MI_U32 DevId, MI_U32 Channel, CusAWBInfo_t *dat
     MI_GETAPI(DevId, Channel, ID_API_CUS_AWB_GET_CUR_STATUS, CusAWBInfo_t, data);
 }
 
+MI_S32 MI_ISP_CUS3A_SetAeStatsPostProcessing(MI_U32 DevId, MI_U32 Channel, CusAeStatsPostProcessing_e *data)
+{
+    MI_U32 u32Type = *data;
+
+    MI_SETAPI(DevId, Channel, ID_API_CUS_AE_STATS_POST_PROCESSING, MI_U32, &u32Type);
+}
+
+MI_S32 MI_ISP_CUS3A_SetAwbStatsPostProcessing(MI_U32 DevId, MI_U32 Channel, CusAwbStatsPostProcessing_e *data)
+{
+    MI_U32 u32Type = *data;
+
+    MI_SETAPI(DevId, Channel, ID_API_CUS_AWB_STATS_POST_PROCESSING, MI_U32, &u32Type);
+}
+
 MI_S32 MI_ISP_CUS3A_SetAwbParam(MI_U32 DevId, MI_U32 Channel, CusAWBResult_t *data)
 {
     MI_SETAPI(DevId, Channel, ID_API_CUS_AWB_SET_PARAM, CusAWBResult_t, data);

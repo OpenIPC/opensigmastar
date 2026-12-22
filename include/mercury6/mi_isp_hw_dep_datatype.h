@@ -86,6 +86,20 @@ typedef struct
     MI_BOOL bAF;
 }Cus3AEnable_t;
 
+typedef enum __attribute__ ((aligned (1)))
+{
+    AE_STATS_PP_TYPE_MERGE_AVG = 0,          /**< channels of a sync 3A group: average the AE blocks, add up the histograms */
+    AE_STATS_PP_TYPE_SEP,                    /**< every channel keeps its own AE statistics */
+    AE_STATS_PP_TYPE_MAX,
+} CusAeStatsPostProcessing_e;
+
+typedef enum __attribute__ ((aligned (1)))
+{
+    AWB_STATS_PP_TYPE_MERGE_LINE_INTERLEAVE = 0, /**< channels of a sync 3A group: one line of blocks from each in turn */
+    AWB_STATS_PP_TYPE_SEP,                   /**< every channel keeps its own AWB statistics */
+    AWB_STATS_PP_TYPE_MAX,
+} CusAwbStatsPostProcessing_e;
+
 typedef struct
 {
     MI_U32 Size;                   /**< struct size*/

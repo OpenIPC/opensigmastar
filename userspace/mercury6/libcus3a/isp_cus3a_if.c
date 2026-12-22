@@ -52,6 +52,7 @@ typedef struct
     u32 u32ChAwbEn;
     u32 u32ChAfEn;
     u32 u32ChReopen;
+    u32 u32ChAlgoBypass[3];
 } IspPollStatus_t;
 
 int CUS3A_Init(CUS3A_ISP_DEV_e eDev);
@@ -935,14 +936,14 @@ void *Cus3A_ProcRoutine(void *data)
 
         for (nCh = 0; nCh < MAX_CUST_3A_CHINFO_NUM && !gCus3AProcRoutineExit[nDev]; nCh++)
         {
-            if ((u32FrameStatus & (1 << nCh)) && gCus3AChInfo[nDev][nCh].bAlgoInited[E_ALGO_TYPE_AE])
+            if ((u32FrameStatus & ~tStatus.u32ChAlgoBypass[E_ALGO_TYPE_AE] & (1 << nCh)) && gCus3AChInfo[nDev][nCh].bAlgoInited[E_ALGO_TYPE_AE])
             {
                 CamOsMutexLock(&gCus3AMutexLock[nDev]);
                 Cus3A_ProcAE(nDev, nCh);
                 CamOsMutexUnlock(&gCus3AMutexLock[nDev]);
             }
 
-            if ((u32FrameStatus & (1 << nCh)) && gCus3AChInfo[nDev][nCh].bAlgoInited[E_ALGO_TYPE_AWB] && !gCus3AProcRoutineExit[nDev])
+            if ((u32FrameStatus & ~tStatus.u32ChAlgoBypass[E_ALGO_TYPE_AWB] & (1 << nCh)) && gCus3AChInfo[nDev][nCh].bAlgoInited[E_ALGO_TYPE_AWB] && !gCus3AProcRoutineExit[nDev])
             {
                 CamOsMutexLock(&gCus3AMutexLock[nDev]);
                 Cus3A_ProcAWB(nDev, nCh);

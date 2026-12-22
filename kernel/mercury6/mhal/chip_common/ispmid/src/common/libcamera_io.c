@@ -109,6 +109,10 @@ int CameraIsp_EnableCus3A(unsigned int nSerialCh, Cus3AEnable_t *pEn);
 
 int CameraGetAeInitStatus(int nCh, CusAeInitParam_t *pStatus);
 int CameraGetAeCurStatus(int nCh, CusAEInfo_t *pStatus);
+int CameraGetSync3AInfo(int nCh, u8 bAwb, CusSync3AInfo_t *pInfo);
+int CameraSetAeStatsPostProcessing(int nCh, u32 nType);
+int CameraSetAwbStatsPostProcessing(int nCh, u32 nType);
+u8 IspMid_IsSync3AApi(IspMidChData_t *pChData, u32 nCtlID);
 int CameraSetAeParam(int nCh, CusAEResult_t *pInput);
 
 int CameraGetAwbCurStatus(int nCh, CusAWBInfo_t *pStatus);
@@ -863,7 +867,24 @@ s32 MS_CAM_IspApiSet(u32 nDevId, u32 nChannel, u32 nCtlID, u32 nSize, void *pDat
         (nCtlID >= ID_API_CALIBRATION_20_BASE && nCtlID <= ID_API_PLUGIN_END))
     {
         if (!(g_nIspSkipFuncFlag & ISP_SKIP_FUNC_ALGO_API))
+        {
             DrvAlgo_IF_ApiSet(nCtlID, hAe, hAwb, hAf, hIq, nSize, pData);
+
+            if (IspMid_IsSync3AApi(g_tIspMidHandler.pChData[nChannel], nCtlID))
+            {
+                IspMidChData_t *pSyncData;
+                u32 i;
+
+                for (i = 0; i < 32; i++)
+                {
+                    pSyncData = g_tIspMidHandler.pChData[i];
+                    if ((i == nChannel) || !pSyncData || !pSyncData->bChEnabled || (pSyncData->nSync3AGroupId != g_tIspMidHandler.pChData[nChannel]->nSync3AGroupId))
+                        continue;
+
+                    DrvAlgo_IF_ApiSet(nCtlID, pSyncData->tAe.hAe, pSyncData->tAwb.hAwb, NULL, pSyncData->tIq[pSyncData->ntIq_active_index].hIq, nSize, pData);
+                }
+            }
+        }
         ret = MS_CAM_SUCCESS;
     }
     else
@@ -878,6 +899,24 @@ s32 MS_CAM_IspApiSet(u32 nDevId, u32 nChannel, u32 nCtlID, u32 nSize, void *pDat
                 }
                 else
                     ret = MS_CAM_ISP_SetAeParam(nChannel, &pApiData->stCusAEResult);
+                break;
+            case ID_API_CUS_AE_STATS_POST_PROCESSING:
+                if (nSize != sizeof(MS_U32))
+                {
+                    ISPMID_API_SIZE_ERR("SET CUS_AE_STATS_POST_PROCESSING", sizeof(MS_U32), nSize);
+                    ret = MS_CAM_ERR_SIZE_MISMATCH;
+                }
+                else if (CameraSetAeStatsPostProcessing(nChannel, *(MS_U32 *)pData))
+                    ret = MS_CAM_ERR_NOT_SUPPORT;
+                break;
+            case ID_API_CUS_AWB_STATS_POST_PROCESSING:
+                if (nSize != sizeof(MS_U32))
+                {
+                    ISPMID_API_SIZE_ERR("SET CUS_AWB_STATS_POST_PROCESSING", sizeof(MS_U32), nSize);
+                    ret = MS_CAM_ERR_SIZE_MISMATCH;
+                }
+                else if (CameraSetAwbStatsPostProcessing(nChannel, *(MS_U32 *)pData))
+                    ret = MS_CAM_ERR_NOT_SUPPORT;
                 break;
             case ID_API_CUS_AWB_SET_PARAM:
                 if (nSize != sizeof(CusAWBResult_t))
@@ -1234,7 +1273,12 @@ s32 MS_CAM_IspApiGet(u32 nDevId, u32 nChannel, u32 nCtlID, u32 nSize, void *pDat
                     ret = MS_CAM_ISP_GetAeInitStatus(nChannel, pData);
                 break;
             case ID_API_CUS_AE_GET_CUR_STATUS:
-                if (nSize != sizeof(CusAEInfo_t))
+                if (nSize == sizeof(CusAEInfo_t) + sizeof(CusSync3AInfo_t))
+                {
+                    ret = MS_CAM_ISP_GetAeStatus(nChannel, &pApiData->stCusAEInfo);
+                    CameraGetSync3AInfo(nChannel, 0, (CusSync3AInfo_t *)((u8 *)pData + sizeof(CusAEInfo_t)));
+                }
+                else if (nSize != sizeof(CusAEInfo_t))
                 {
                     ISPMID_API_SIZE_ERR("GET CUS_AE_GET_CUR_STATUS", sizeof(CusAEInfo_t), nSize);
                     ret = MS_CAM_ERR_SIZE_MISMATCH;
@@ -1243,7 +1287,12 @@ s32 MS_CAM_IspApiGet(u32 nDevId, u32 nChannel, u32 nCtlID, u32 nSize, void *pDat
                     ret = MS_CAM_ISP_GetAeStatus(nChannel, &pApiData->stCusAEInfo);
                 break;
             case ID_API_CUS_AWB_GET_CUR_STATUS:
-                if (nSize != sizeof(CusAWBInfo_t))
+                if (nSize == sizeof(CusAWBInfo_t) + sizeof(CusSync3AInfo_t))
+                {
+                    ret = MS_CAM_ISP_GetAwbStatus(nChannel, &pApiData->stCusAWBInfo);
+                    CameraGetSync3AInfo(nChannel, 1, (CusSync3AInfo_t *)((u8 *)pData + sizeof(CusAWBInfo_t)));
+                }
+                else if (nSize != sizeof(CusAWBInfo_t))
                 {
                     ISPMID_API_SIZE_ERR("GET CUS_AWB_GET_CUR_STATUS", sizeof(CusAWBInfo_t), nSize);
                     ret = MS_CAM_ERR_SIZE_MISMATCH;

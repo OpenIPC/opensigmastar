@@ -1790,6 +1790,26 @@ static mi_sys_TaskPrepareRes_e _MI_ISP_IMPL_OnPrepareOutputTaskMetaInfo(struct M
 
     return E_MI_SYS_TASK_PREPARE_SUCCESS;
 }
+static MHalVpeIspChGroup_e _MI_ISP_IMPL_GetFreeChGroup(MI_ISP_IMPL_DevRes_t *pstDevRes)
+{
+    MI_U32 u32Used = 0;
+    MI_U32 i;
+
+    for (i = 0; i < 32; i++)
+    {
+        if (pstDevRes->pstChnRes[i] && pstDevRes->pstChnRes[i]->bCreate == TRUE)
+            u32Used |= 1 << pstDevRes->pstChnRes[i]->stMhalIspInputCfg.eChGroupID;
+    }
+
+    for (i = E_ISP_GROUP_ID0; i < E_ISP_GROUP_MAX; i++)
+    {
+        if (!(u32Used & (1 << i)))
+            break;
+    }
+
+    return (MHalVpeIspChGroup_e)i;
+}
+
 static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t *pstMHALCMDQ, mi_sys_ChnInputTaskInfo_t *pstInputTask, mi_sys_ChnOutputTaskInfo_t *pstOutputTask, void *pUsrData)
 {
     MI_BOOL bHasOutBuf = FALSE;
@@ -1940,12 +1960,13 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
             pstChnRes->stMhalIspInputCfg.bForceIspSclAckEnable = bForceIspSclAckEnable;
             if (pstChnRes->u32TotalMultiChnNum > 1 && pstChnRes->stMhalIspInputCfg.eChGroupID == E_ISP_GROUP_NONE)
             {
-                pstDevRes->eCurUseIspChGroup++;
-                pstChnRes->stMhalIspInputCfg.eChGroupID = pstDevRes->eCurUseIspChGroup;
+                pstDevRes->eCurUseIspChGroup = _MI_ISP_IMPL_GetFreeChGroup(pstDevRes);
+                if (pstDevRes->eCurUseIspChGroup < E_ISP_GROUP_MAX)
+                    pstChnRes->stMhalIspInputCfg.eChGroupID = pstDevRes->eCurUseIspChGroup;
             }
             pstChnRes->stMhalIspInputCfg.eChSync3AType = pstChnRes->stIspChnAttr.u32Sync3AType;
 
-            if (pstDevRes->eCurUseIspChGroup >= E_ISP_GROUP_MAX)
+            if (pstChnRes->u32TotalMultiChnNum > 1 && pstChnRes->stMhalIspInputCfg.eChGroupID == E_ISP_GROUP_NONE)
             {
                 DBG_ERR(2003, "Dev %d, chn %d isp group %d over max %d \n", u32DevId, pstChnRes->chnId,
                         pstDevRes->eCurUseIspChGroup, E_ISP_GROUP_MAX);

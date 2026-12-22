@@ -95,7 +95,8 @@ typedef enum
    E_MI_ISP_SYNC3A_NONE = 0x00,
    E_MI_ISP_SYNC3A_AE   = 0x01,
    E_MI_ISP_SYNC3A_AWB  = 0x02,
-   E_MI_ISP_SYNC3A_IQ   = 0x04
+   E_MI_ISP_SYNC3A_IQ   = 0x04,
+   E_MI_ISP_SYNC3A_1ST_SNR_ONLY = 0x10
 }MI_ISP_SYNC3A_e;
 
 typedef struct MI_ISP_IQApiHeader_s
