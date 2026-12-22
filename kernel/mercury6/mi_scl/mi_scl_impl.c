@@ -177,6 +177,7 @@
 
 #define MI_SYS_GEN_SIDEBAND_MSG(type, msg) (((MI_U64)(type) << 61) | (MI_U64)(msg))
 #define MI_SYS_SIDEBAND_MSG_ACKED ((MI_U64)1 << 60)
+#define MI_SCL_SIDEBAND_MSG_ENQUEUE(bEnqueue) (((MI_U64)4 << 61) | ((bEnqueue) ? 1 : 0))
 #define MI_SYS_SIDEBAND_MSG_TYPE_TILE_MODE 2
 
 #define MI_SCL_EXEC_FUNC(line, func)                        \
@@ -2582,6 +2583,11 @@ static mi_sys_TaskStatus_e _MI_SCL_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
     {
         _MI_SCL_IMPL_Process(pstDevRes->devId, pstInputTask->u32ChnId, pstInputTask->pastInputPortBufInfo[0],
                              pstOutputTask);
+
+        if (pstChnRes->eSrcSelect == E_MI_SCL_SRC_FROM_YUV_REALTIME)
+        {
+            mi_sys_SetInputPortSidebandMsg(pstDevRes->hMiDev, pstChnRes->chnId, 0, 0, MI_SCL_SIDEBAND_MSG_ENQUEUE(TRUE));
+        }
 
         MI_SCL_DBG_PRINTK(pstDevRes->stDevDbgAttr.u32Dbglev & MI_SCL_DEV_DBG_FLOW, 2656, "flow \n");
         eTaskStatus = E_MI_SYS_TASK_RUNING;
@@ -5482,6 +5488,7 @@ MI_S32 MI_SCL_IMPL_StartChannel(MI_SCL_DEV DevId, MI_SCL_CHANNEL ChnId)
         pstChnRes->bStart = TRUE;
         MI_SYS_BUG_ON(5857, MI_SUCCESS != mi_sys_EnableInputPort(pstDevRes->hMiDev, ChnId, 0, 0));
         MI_SYS_BUG_ON(5858, MI_SUCCESS != mi_sys_EnableChannel(pstDevRes->hMiDev, ChnId));
+        mi_sys_SetInputPortSidebandMsg(pstDevRes->hMiDev, ChnId, 0, 0, MI_SCL_SIDEBAND_MSG_ENQUEUE(FALSE));
     }
     else
     {
@@ -5519,6 +5526,7 @@ MI_S32 MI_SCL_IMPL_StopChannel(MI_SCL_DEV DevId, MI_SCL_CHANNEL ChnId)
         pstChnRes->bStart = FALSE;
         MI_SYS_BUG_ON(5900, MI_SUCCESS != mi_sys_DisableInputPort(pstDevRes->hMiDev, ChnId, 0, 0));
         MI_SYS_BUG_ON(5901, MI_SUCCESS != mi_sys_DisableChannel(pstDevRes->hMiDev, ChnId));
+        mi_sys_SetInputPortSidebandMsg(pstDevRes->hMiDev, ChnId, 0, 0, MI_SCL_SIDEBAND_MSG_ENQUEUE(FALSE));
         MI_SCL_CHN_UP_WRITE(5902, pstChnRes);
         while (CamOsAtomicRead(&pstChnRes->stAtomTask) != 0)
         {

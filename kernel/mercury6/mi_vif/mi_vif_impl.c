@@ -1173,6 +1173,22 @@ static MI_S32 _MI_VIF_IMPL_Unmask(MI_U32 u32DevId)
     return s32Ret;
 }
 
+static MI_BOOL _MI_VIF_IMPL_RealtimePeerReady(MI_VIF_IMPL_DevRes_t *pstDevRes, mi_sys_ChnOutputTaskInfo_t *pstOutputTask)
+{
+    MI_SYS_BufInfo_t *pstBufInfo = pstOutputTask->pastOutputPortBufInfo[0];
+    MI_U64 u64SidebandMsg = 0;
+
+    if (pstBufInfo == NULL || pstBufInfo->eBufType != E_MI_SYS_BUFDATA_FRAME
+        || pstBufInfo->stFrameData.ePhylayoutType != REALTIME_FRAME_DATA)
+    {
+        return TRUE;
+    }
+
+    mi_sys_GetOutputPortSidebandMsg(pstDevRes->hMiDev, pstOutputTask->u32ChnId, 0, 0, &u64SidebandMsg);
+
+    return ((u64SidebandMsg >> 61) == 4 && (u64SidebandMsg & 1)) ? TRUE : FALSE;
+}
+
 static mi_sys_TaskStatus_e _MI_VIF_IMPL_EnqueueOutputTaskDev(struct MHAL_CMDQ_CmdqInterface_s *pstMHALCMDQ, mi_sys_ChnOutputTaskInfo_t *pstOutputTask,
                                                              void *pUsrData)
 {
@@ -1371,6 +1387,19 @@ static mi_sys_TaskStatus_e _MI_VIF_IMPL_EnqueueOutputTaskDev(struct MHAL_CMDQ_Cm
             if (_MI_VIF_IMPL_PortCfg(u32SubDevId, u32PortIndex) != MI_SUCCESS)
             {
                 DBG_ERR(1543, "dev %d, port cfg fail, retry later \n", u8DevId);
+                if (u32PortIndex == 0)
+                {
+                    eEnqueueOutputTaskStatus = E_MI_SYS_TASK_RETRY_LATER;
+                    goto EXIT;
+                }
+                pstOutputTask->bRewindOutputPortBuf[u32PortIndex] = TRUE;
+                eEnqueueOutputTaskStatus = E_MI_SYS_TASK_RUNING;
+                goto EXIT;
+            }
+
+            if (pstDevRes->bNeedVifUnmask == TRUE && _MI_VIF_IMPL_RealtimePeerReady(pstDevRes, pstOutputTask) != TRUE)
+            {
+                VIF_DEV_DBG(pstDevRes->u8DevId, VIF_DBG_LEVEL_DEV, 1594, "dev %d, realtime peer has not enqueued \n", pstDevRes->u8DevId);
                 if (u32PortIndex == 0)
                 {
                     eEnqueueOutputTaskStatus = E_MI_SYS_TASK_RETRY_LATER;
@@ -1663,7 +1692,7 @@ static mi_sys_TaskStatus_e _MI_VIF_IMPL_CheckOutputTaskStatusDev(MHAL_CMDQ_CmdqI
             continue;
         }
 
-        if (pstSubDevRes->bNeedVifUnmask == TRUE)
+        if (pstSubDevRes->bNeedVifUnmask == TRUE && _MI_VIF_IMPL_RealtimePeerReady(pstDevRes, pstOutputTask) == TRUE)
         {
             _MI_VIF_IMPL_Unmask(u32SubDevId);
         }

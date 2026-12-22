@@ -61,6 +61,8 @@ struct proc_dir_entry *MI_COMMON_RealGetSelfDir(struct proc_dir_entry *proc_dir_
         }                                                 \
     } while (0)
 
+#define MI_ISP_SIDEBAND_MSG_ENQUEUE(bEnqueue) ((4ULL << 61) | ((bEnqueue) ? 1 : 0))
+
 #define ALIGN_UP(x, align) (((x) + ((align) - 1)) / (align) * (align))
 
 #define MI_ISP_CHN_MUTEX_RECORD(pstInfo, idx, Function, Line, Time, line)                        \
@@ -1379,6 +1381,10 @@ static MI_S32 _MI_ISP_IMPL_TransSysInputTaskToCommonBufferInfo(mi_sys_ChnInputTa
             pstInputBuffInfo->stBufferRect.u16Height = u16Height;
             pstInputBuffInfo->ePixelFormat = pstFrameData->ePixelFormat;
             pstInputBuffInfo->u64MetaInfo = pstInputTask->pastInputPortBufInfo[0]->u64SidebandMsg & ~(1ULL << 60);
+            if ((pstInputBuffInfo->u64MetaInfo >> 61) == (MI_ISP_SIDEBAND_MSG_ENQUEUE(0) >> 61))
+            {
+                pstInputBuffInfo->u64MetaInfo = 0;
+            }
             pstInputBuffInfo->eCompressMode = pstFrameData->eCompressMode;
             pstInputBuffInfo->ePhylayoutType = pstFrameData->ePhylayoutType;
             memcpy(pstInputBuffInfo->u32Stride, pstFrameData->u32Stride, sizeof(pstFrameData->u32Stride));
@@ -2230,6 +2236,12 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
                 pstChnDebugInfo->u64IspProcessMaxTime = u64IspProcessCostTime;
             }
         }
+    }
+
+    if (pstInputTask->pastInputPortBufInfo[0]->eBufType == E_MI_SYS_BUFDATA_FRAME
+        && pstInputTask->pastInputPortBufInfo[0]->stFrameData.ePhylayoutType == REALTIME_FRAME_DATA)
+    {
+        mi_sys_SetInputPortSidebandMsg(pstDevRes->hMiDev, pstInputTask->u32ChnId, 0, 0, MI_ISP_SIDEBAND_MSG_ENQUEUE(TRUE));
     }
 
     eTaskStatus = E_MI_SYS_TASK_RUNING;
@@ -4590,6 +4602,7 @@ MI_S32 MI_ISP_IMPL_StartChannel(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId)
         pstMainChnRes->bStart = TRUE;
         MI_SYS_BUG_ON(4834, MI_SUCCESS != mi_sys_EnableInputPort(pstMainDevRes->hMiDev, ChnId, 0, 0));
         MI_SYS_BUG_ON(4835, MI_SUCCESS != mi_sys_EnableChannel(pstMainDevRes->hMiDev, ChnId));
+        mi_sys_SetInputPortSidebandMsg(pstMainDevRes->hMiDev, ChnId, 0, 0, MI_ISP_SIDEBAND_MSG_ENQUEUE(FALSE));
     }
     else
     {
@@ -4629,6 +4642,7 @@ MI_S32 MI_ISP_IMPL_StopChannel(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId)
     if (pstMainChnRes->bStart == TRUE)
     {
         MI_ISP_CHN_DOWN_WRITE(pstMainChnRes, 4873);
+        mi_sys_SetInputPortSidebandMsg(pstMainDevRes->hMiDev, ChnId, 0, 0, MI_ISP_SIDEBAND_MSG_ENQUEUE(FALSE));
         MI_SYS_BUG_ON(4874, MI_SUCCESS != mi_sys_DisableInputPort(pstMainDevRes->hMiDev, ChnId, 0, 0));
         MI_SYS_BUG_ON(4875, MI_SUCCESS != mi_sys_DisableChannel(pstMainDevRes->hMiDev, ChnId));
         pstMainChnRes->bStart = FALSE;
