@@ -10,7 +10,7 @@ paths, debug output, cosmetic, dead code) are listed and still open. Status:
 - deferred: real, but the fix needs a design decision (reason given)
 - open: not fixed (severity 4-6)
 
-Totals, all tables: deferred 10, fixed 359, open 403, skipped 39
+Totals, all tables: deferred 9, fixed 373, open 402, skipped 39
 
 Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common/`).
 
@@ -935,7 +935,7 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 3 | fixed | `userspace/mercury6/libmi_ai/ai_api.c` | `_MI_AI_InitGlobalData` memsets only sizeof(MI_U32) of the newly CamOsMemAlloc'd device table, so bDevEnable, bDevAttrSet, stDevAttr and channel state start as heap garbage | wrong data | normal use |
 | 3 | fixed | `userspace/mercury6/libmi_ai/ai_api.c` | `MI_AI_Disable` sets every channel's `s32ChnFd` to -1 without `MI_SYS_CloseFd` and leaves dump files open, leaking an fd per enabled channel on each enable/disable cycle that skips DisableChn | leak | normal use |
 | 3 | fixed | `userspace/mercury6/libmi_ai/ai_api.c` | `MI_AI_ClrPubAttr` does not reset the cached `bDevAttrSet`/`stDevAttr`, so DupChn and GetFrame keep using the cleared attributes | wrong data | normal use |
-| 4 | open | `userspace/mercury6/libmi_ai/ai_api.c` | `_MI_AI_CloseDumpFile` fcloses the PCM (254) and echo (263) dump FILEs but leaves the pointers set, so GetFrame later fwrites to a closed FILE and a second close double-fcloses | crash | debug proc only |
+| 4 | fixed | `userspace/mercury6/libmi_ai/ai_api.c` | `_MI_AI_CloseDumpFile` fcloses the PCM (254) and echo (263) dump FILEs but leaves the pointers set, so GetFrame later fwrites to a closed FILE and a second close double-fcloses | crash | debug proc only |
 | 5 | open | `userspace/mercury6/libmi_ai/ai_api.c` | `MI_AI_GetFrame` echo dump: in mono mode each echo channel writes `u32MiChnCopySize` bytes instead of `u32CopySize`, and `_gastEchoData[..][..][u32ChnIndex]` (lines 730, 769) is indexed up to `u32SrcChnCnt` with only 2 slots | wrong data | debug proc only |
 | 5 | open | `userspace/mercury6/libmi_ai/ai_api.c` | `MI_AI_ReleaseFrame` ignores the result of `MI_SYS_ChnOutputPortPutBuf` and returns success | wrong data | error path |
 | 6 | open | `userspace/mercury6/libmi_ai/ai_api.c` | Log messages in ai_api.c say "paramter" (lines 594, 871, 895) | cosmetic | error path |
@@ -948,7 +948,7 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 2 | fixed | `userspace/mercury6/libmi_ao/ao_api.c` | `MI_AO_SendFrame` (lines 937, 1005, 1019) and `MI_AO_Enable` (line 659) loop up to `stDevAttr.u32ChnCnt` over `astChanInfo[2]` and the stack array `u32ChnDataLen[2]`, overflowing if a channel count > 2 was accepted | crash | error path |
 | 2 | fixed | `userspace/mercury6/libmi_ao/ao_api.c` | `MI_AO_Disable` frees `pu8DevOutputBuff` before the DISABLE ioctl; if the ioctl fails `bDevEnable` stays TRUE with a NULL buffer, and the next SendFrame memsets NULL | crash | error path |
 | 3 | fixed | `userspace/mercury6/libmi_ao/ao_api.c` | `_MI_AO_SendToChnInputPort` interleaves two mono channels as MI_S16 samples while `u32SampleCnt = u32SendSize / 4` for 24-bit, so 24-bit 2-channel output uses half the data and splits samples | wrong data | normal use |
-| 4 | open | `userspace/mercury6/libmi_ao/ao_api.c` | `_MI_AO_CloseDumpFile` fcloses `_gastPcmData` but does not clear it, so after re-enabling a channel without dumping, SendFrame fwrites to the closed FILE | crash | debug proc only |
+| 4 | fixed | `userspace/mercury6/libmi_ao/ao_api.c` | `_MI_AO_CloseDumpFile` fcloses `_gastPcmData` but does not clear it, so after re-enabling a channel without dumping, SendFrame fwrites to the closed FILE | crash | debug proc only |
 | 4 | open | `userspace/mercury6/libmi_ao/ao_api.c` | `MI_AO_DisableChn` frees the queue and buffers and marks the channel disabled when the DISABLE_CHN ioctl failed (the condition ORs in buffer existence), so user state diverges from the kernel | wrong data | error path |
 | 5 | open | `userspace/mercury6/libmi_ao/ao_api.c` | `MI_AO_Enable` allocates `pu8DevOutputBuff` and leaks it when the ENABLE ioctl fails (line 669); the next Enable allocates again | leak | error path |
 | 6 | open | `userspace/mercury6/libmi_ao/ao_api.c` | ao_api.c log messages say "valume" (lines 1293, 1314) and the dump-path error names "MI_AI_DUMP_PATH" in the AO library (line 314) | cosmetic | error path |

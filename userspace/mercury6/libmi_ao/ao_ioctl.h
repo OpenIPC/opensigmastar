@@ -51,6 +51,8 @@ enum
 #define MI_AO_QUERY_CHN_STAT _IOWR('i', E_MI_AO_CMD_QUERY_CHN_STAT, MI_AO_QueryChnStat_t)
 #define MI_AO_SET_VOLUME _IOW('i', E_MI_AO_CMD_SET_VOLUME, MI_AO_SetVolume_t)
 #define MI_AO_GET_VOLUME _IOWR('i', E_MI_AO_CMD_GET_VOLUME, MI_AO_GetVolume_t)
+#define MI_AO_SET_LR_VOLUME _IOW('i', 13, MI_AO_SetLRVolume_t)
+#define MI_AO_GET_LR_VOLUME _IOWR('i', 14, MI_AO_GetLRVolume_t)
 #define MI_AO_SET_MUTE _IOW('i', E_MI_AO_CMD_SET_MUTE, MI_AO_SetMute_t)
 #define MI_AO_GET_MUTE _IOWR('i', E_MI_AO_CMD_GET_MUTE, MI_AO_GetMute_t)
 #define MI_AO_CLR_PUB_ATTR _IOW('i', E_MI_AO_CMD_CLR_PUB_ATTR, MI_AUDIO_DEV)
@@ -157,6 +159,27 @@ struct MI_AO_GetVolume_s
 };
 
 typedef struct MI_AO_GetVolume_s MI_AO_GetVolume_t;
+
+struct MI_AO_SetLRVolume_s
+{
+    MI_AUDIO_DEV AoDevId;
+    MI_AO_CHN AoChn;
+    MI_S32 s32LeftVolumeDb;
+    MI_S32 s32RightVolumeDb;
+    MI_AO_GainFading_e eFading;
+};
+
+typedef struct MI_AO_SetLRVolume_s MI_AO_SetLRVolume_t;
+
+struct MI_AO_GetLRVolume_s
+{
+    MI_AUDIO_DEV AoDevId;
+    MI_AO_CHN AoChn;
+    MI_S32 s32LeftVolumeDb;
+    MI_S32 s32RightVolumeDb;
+};
+
+typedef struct MI_AO_GetLRVolume_s MI_AO_GetLRVolume_t;
 
 struct MI_AO_SetMute_s
 {

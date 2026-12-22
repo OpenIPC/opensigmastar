@@ -106,6 +106,7 @@ pins; the `sound` node gives the rest:
   channel 0's pad by the one the padmux table assigns to
   `MDRV_PUSE_AIO_AMP_PWR`, and by none if the table has no such entry, so
   the pad must be there or be given for channel 1 as well.
+- `adc23-mode`: mode of the second ADC pair, 1 if absent.
 - `digmic-padmux`, `i2s-rx-padmux`, `i2s-tx-padmux` and `i2smck-padmux`
   matter only for digital microphones and I2S codecs.
 
