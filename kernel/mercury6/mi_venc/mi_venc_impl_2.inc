@@ -4361,7 +4361,8 @@ MI_S32 MI_VENC_IMPL_SetJpegParam(MI_VENC_CHN VeChn, MI_VENC_ParamJpeg_t *pstJpeg
         goto EXIT;
     }
 
-    if (stRc.eRcMode == E_MHAL_VENC_RC_MODE_JPEGFIXQP)
+    if (stRc.eRcMode == E_MHAL_VENC_RC_MODE_JPEGFIXQP
+        && pstChnRes->stChnAttr.stRcAttr.eRcMode == E_MI_VENC_RC_MODE_MJPEGFIXQP)
     {
         pstChnRes->stChnAttr.stRcAttr.stAttrMjpegFixQp.u32Qfactor = pstJpegParam->u32Qfactor;
     }
