@@ -352,9 +352,6 @@ LOAD_FW:
     }
     else
     {
-        filp->f_op->llseek(filp, 0, SEEK_SET);
-        retCode = VPU_InitWithBitcode(0, (const ushort *)filp, (fileSize + 1) >> 1);
-
         filp->f_op->llseek(filp, 0x1008, SEEK_SET);
         nread = vfs_read(filp, fwVerBin, sizeof(fwVerBin), &filp->f_pos);
         if (nread != sizeof(fwVerBin))
@@ -364,14 +361,19 @@ LOAD_FW:
         fwVpuVerBin = *(uint64 *)&fwVerBin[0];
         fwVpuShmBin = *(uint16 *)&fwVerBin[18];
 
-        if (retCode != RETCODE_SUCCESS && retCode != RETCODE_CALLED_BEFORE)
+        if (fwVpuShmBin == fwVpuShmDrv)
         {
-            VEN_ERR("Failed to vpu init with bitcode, ret: 0x%08x.\n", retCode);
-            s32Ret = -1;
-        }
-        else
-        {
-            create_ramlog();
+            filp->f_op->llseek(filp, 0, SEEK_SET);
+            retCode = VPU_InitWithBitcode(0, (const ushort *)filp, (fileSize + 1) >> 1);
+            if (retCode != RETCODE_SUCCESS && retCode != RETCODE_CALLED_BEFORE)
+            {
+                VEN_ERR("Failed to vpu init with bitcode, ret: 0x%08x.\n", retCode);
+                s32Ret = -1;
+            }
+            else
+            {
+                create_ramlog();
+            }
         }
     }
 
