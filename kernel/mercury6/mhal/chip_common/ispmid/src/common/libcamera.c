@@ -6774,6 +6774,7 @@ int CameraGetAeInitStatus(int nCh, CusAeInitParam_t *pStatus)
     unsigned int nVifCh;
     u32 nSensorPlaneMode = 0;
     u32 ulSensorFPS = 30000;
+    u32 nCurUs = 0, nCurGain = 0;
 
     pChData = g_tIspMidHandler.pChData[nCh];
     if ((nCh >= 32) || !pChData || !pStatus)
@@ -6784,6 +6785,26 @@ int CameraGetAeInitStatus(int nCh, CusAeInitParam_t *pStatus)
 
     if (!(pChData->nCtrlFlag & 0x10))
         return 0;
+
+    if (!IspMid_IsSensorBindExist(pChData->nSensorID))
+    {
+        memset(pStatus, 0, sizeof(CusAeInitParam_t));
+        pStatus->Size = sizeof(CusAeInitParam_t);
+        pStatus->shutter = 300;
+        pStatus->shutter_step = 14814;
+        pStatus->shutter_min = 29628 / 1000;
+        pStatus->shutter_max = 333333333 / 1000;
+        pStatus->sensor_gain = 1024;
+        pStatus->sensor_gain_min = 1024;
+        pStatus->sensor_gain_max = 1024 * 177;
+        pStatus->isp_gain = 1024;
+        pStatus->isp_gain_max = 0x3FFF;
+        pStatus->FNx10 = 18;
+        pStatus->fps = ulSensorFPS;
+        pStatus->AvgBlkX = pChData->tIspAttr.tAeWin.u2BlkNum_x;
+        pStatus->AvgBlkY = pChData->tIspAttr.tAeWin.u2BlkNum_y;
+        return 0;
+    }
 
     nVifCh = CameraIsp_GetVifChBySensorId(pChData->nSensorID);
 
@@ -6843,6 +6864,14 @@ int CameraGetAeInitStatus(int nCh, CusAeInitParam_t *pStatus)
         pStatus->shutterHDRShort_max = pStatus->shutter_max;
         CamOsPrintf("[%s] Change shutter_max: %d --> %d\r\n", __FUNCTION__, ShutterInfo.max / 1000, pStatus->shutter_max);
     }
+
+    if (nSensorPlaneMode)
+        nVifCh += CameraIsp_GetVifHdrChOffset();
+
+    if (DrvSensorGetUs(nVifCh, &nCurUs) == 0 && nCurUs)
+        pStatus->shutter = nCurUs;
+    if (DrvSensorGetGain(nVifCh, &nCurGain) == 0 && nCurGain)
+        pStatus->sensor_gain = nCurGain;
 
     pStatus->isp_gain = 1024;
     pStatus->isp_gain_max = 0x3FFF;

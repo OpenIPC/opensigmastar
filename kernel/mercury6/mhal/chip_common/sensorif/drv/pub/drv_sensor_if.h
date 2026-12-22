@@ -247,6 +247,8 @@ s32 DrvSensorSetPlaneMode(u32 nSNRPadID, u32 nEnable);
 s32 DrvSensorGetPlaneMode(u32 nSNRPadID, u32 *nPlaneMode);
 
 s32 DrvSensorSetUs(u32 nChn, u32 us);
+s32 DrvSensorGetUs(u32 nChn, u32 *us);
+s32 DrvSensorGetGain(u32 nChn, u32 *gain);
 
 u32 DrvSensorTryShutter(u32 nChn, u32 us);
 
