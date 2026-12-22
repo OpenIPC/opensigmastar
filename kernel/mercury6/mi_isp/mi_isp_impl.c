@@ -1273,7 +1273,6 @@ static inline MI_S32 _MI_ISP_IMPL_IsNeedIspInputCfg(MI_ISP_IMPL_ChnRes_t *pstChn
     MI_S32 s32Ret = MI_SUCCESS;
     MI_BOOL bChnParamChange = FALSE;
     MI_BOOL bInputChanged = FALSE;
-    MI_BOOL bForceIspSclAckEnable = FALSE;
     MHalVpeIspRotationType_e eMhalIspRotType = E_MHAL_ISP_ROTATION_Off;
     MHalVpeBindWdmaID_e eWdmaId;
     MI_BOOL bFbcMode = FALSE;
@@ -1282,16 +1281,14 @@ static inline MI_S32 _MI_ISP_IMPL_IsNeedIspInputCfg(MI_ISP_IMPL_ChnRes_t *pstChn
     _MI_ISP_IMPL_TransRotToMhalType(&pstChnRes->stIspChnParam, &eMhalIspRotType);
     bInputChanged = _MI_ISP_IMPL_CheckInputAttrChanged(pstChnRes, 0, pstInputBuffInfo);
     bChnParamChange = _MI_ISP_IMPL_CheckChnParamChange(pstChnRes, eMhalIspRotType);
-    bForceIspSclAckEnable = (pstChnRes->stOutputPortRes[0].stBindModeInfo.eModId != E_MI_MODULE_ID_SCL);
     eWdmaId = ((pstInputBuffInfo->u64MetaInfo >> 56) & 0xf) + E_MHAL_VPE_BIND_WDMA0;
     bFbcMode = (pstInputBuffInfo->eCompressMode == E_MI_SYS_COMPRESS_MODE_TO_8BIT);
 
     if (bInputChanged || bChnParamChange || eWdmaId != pstChnRes->stMhalIspInputCfg.eBindWdma
-        || bForceIspSclAckEnable != pstChnRes->stMhalIspInputCfg.bForceIspSclAckEnable
         || bFbcMode != pstChnRes->stMhalIspInputCfg.u32DmaFbcEnable)
     {
-        DBG_KMSG(1275, "bInputChanged %d, bChnParamChange %d, wdmaid(%d,%d), acken(%d,%d)\n", bInputChanged, bChnParamChange, eWdmaId,
-                 pstChnRes->stMhalIspInputCfg.eBindWdma, bForceIspSclAckEnable, pstChnRes->stMhalIspInputCfg.bForceIspSclAckEnable);
+        DBG_KMSG(1275, "bInputChanged %d, bChnParamChange %d, wdmaid(%d,%d)\n", bInputChanged, bChnParamChange, eWdmaId,
+                 pstChnRes->stMhalIspInputCfg.eBindWdma);
         if (CamOsAtomicRead(&pstChnRes->stAtomTask) != 0)
         {
             MI_ISP_DBG(pstChnDebugInfo->u32Dbglev, 0x2, 1281, "chn %d MHalVpeIspInputConfig but atom !=0 drop input, layouttype %d\n",
@@ -1798,6 +1795,7 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
     MI_BOOL bHasOutBuf = FALSE;
     MI_U8 i = 0;
     MI_BOOL bAllFrameRateCtl = TRUE;
+    MI_BOOL bForceIspSclAckEnable = FALSE;
     mi_sys_TaskStatus_e eTaskStatus = E_MI_SYS_TASK_DROP;
     MI_U64 u64IspProcessCostTime = 0;
     MI_U32 u32DevId = 0;
@@ -1876,6 +1874,7 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
     }
 
     pstDevRes->pstCmdQInf = pstMHALCMDQ;
+    bForceIspSclAckEnable = (pstChnRes->stOutputPortRes[0].stBindModeInfo.eModId != E_MI_MODULE_ID_SCL) ? TRUE : FALSE;
 
     if (pstChnRes->bNeedIspInputCfg == TRUE)
     {
@@ -1888,15 +1887,12 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
             MHalVpeIspRotationType_e eMhalIspRotType = E_MHAL_ISP_ROTATION_Off;
             MHalVpeBindWdmaID_e eWdmaId = E_MHAL_VPE_BIND_WDMA_INVALID;
             MI_BOOL bFbcMode;
-            MI_BOOL bForceIspSclAckEnable;
 
             if (pstInputRes->stBindModeInfo.eModId == E_MI_MODULE_ID_VIF)
             {
                 eWdmaId = ((stInputBuffInfo.u64MetaInfo >> 56) & 0xF) + E_MHAL_VPE_BIND_WDMA0;
             }
 
-            bForceIspSclAckEnable =
-                (pstChnRes->stOutputPortRes[0].stBindModeInfo.eModId != E_MI_MODULE_ID_SCL) ? TRUE : FALSE;
             bFbcMode = (stInputBuffInfo.eCompressMode == E_MI_SYS_COMPRESS_MODE_TO_8BIT) ? TRUE : FALSE;
 
             _MI_ISP_IMPL_TransRotToMhalType(&pstChnRes->stIspChnParam, &eMhalIspRotType);
@@ -1991,6 +1987,20 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
                 ((stInputBuffInfo.u64MetaInfo >> 56) & 0xF) + E_MHAL_VPE_BIND_WDMA0;
         }
         pstChnRes->bNeedIspInputCfg = FALSE;
+    }
+
+    if (pstChnRes->stMhalIspInputCfg.bForceIspSclAckEnable != bForceIspSclAckEnable)
+    {
+        for (i = 0; i < pstChnRes->u32TotalMultiChnNum; i++)
+        {
+            if (MHalVpeIspConfigAckTie1(pstChnRes->pIspCtx[i], bForceIspSclAckEnable) != TRUE)
+            {
+                DBG_ERR(2047, "chn %d subisp %d MHalVpeIspConfigAckTie1 fail \n", pstInputTask->u32ChnId, i);
+                eTaskStatus = E_MI_SYS_TASK_DROP;
+                goto EXIT;
+            }
+        }
+        pstChnRes->stMhalIspInputCfg.bForceIspSclAckEnable = bForceIspSclAckEnable;
     }
 
     for (portId = 0; portId < 3; portId++)

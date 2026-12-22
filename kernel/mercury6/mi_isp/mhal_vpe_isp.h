@@ -278,6 +278,7 @@ MS_BOOL MHalVpeDestroyIspInstance(void *pCtx);
 MS_BOOL MHalVpeIspProcess(void *pCtx, MHAL_CMDQ_CmdqInterface_t *pstCmdQInfo, const MHalVpeIspProcessConfig_t *pstProcessCfg);
 
 MS_BOOL MHalVpeIspInputConfig(void *pCtx, const MHalVpeIspInputConfig_t *pCfg);
+MS_BOOL MHalVpeIspConfigAckTie1(void *pCtx, MS_BOOL bEn);
 
 void MHalVpeIspInputClose(void *pCtx);
 
