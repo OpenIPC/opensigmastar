@@ -185,4 +185,10 @@ typedef struct
     MI_U8 name[64];
 } MI_IPU_MmaName_t;
 
+typedef struct
+{
+    char header_file_ver[48];
+    char lib_ver[32];
+} MI_IPU_LibVer_t;
+
 #endif
