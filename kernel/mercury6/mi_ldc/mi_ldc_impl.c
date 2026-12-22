@@ -600,7 +600,7 @@ static MI_S32 _MI_LDC_IMPL_UpdateViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_L
     {
         if (bWorkRes)
         {
-            if (pstChnInfo->stLdcViewRes[u32Index].eScore == E_MI_LDC_VIEW_RES_SCORE_INV)
+            if (pstChnInfo->stLdcViewRes[u32Index].eScore == E_MI_LDC_VIEW_RES_SCORE_INV && !pstViewRes)
             {
                 pstViewRes = &pstChnInfo->stLdcViewRes[u32Index];
             }
