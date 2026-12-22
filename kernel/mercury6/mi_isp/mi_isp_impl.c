@@ -1981,7 +1981,12 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
                      pstChnRes->stMhalIspInputCfg.eSensorBind, pstChnRes->stMhalIspInputCfg.eChSync3AType,
                      pstChnRes->stMhalIspInputCfg.bForceIspSclAckEnable);
 
-            ExecFunc(2039, MHalVpeIspInputConfig(pstChnRes->pIspCtx[i], &pstChnRes->stMhalIspInputCfg), TRUE);
+            if (MHalVpeIspInputConfig(pstChnRes->pIspCtx[i], &pstChnRes->stMhalIspInputCfg) != TRUE)
+            {
+                DBG_ERR(2039, "chn %d subisp %d MHalVpeIspInputConfig fail \n", pstInputTask->u32ChnId, i);
+                eTaskStatus = E_MI_SYS_TASK_DROP;
+                goto EXIT;
+            }
             pstChnRes->stMhalIspInputCfg.eBindWdma =
                 ((stInputBuffInfo.u64MetaInfo >> 56) & 0xF) + E_MHAL_VPE_BIND_WDMA0;
         }
@@ -2227,7 +2232,12 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
             MI_U64 u64IspProcessBegTime, u64IspProcessEndTime;
 
             MI_ISP_GET_TIME_US(u64IspProcessBegTime);
-            ExecFunc(2301, MHalVpeIspProcess(pstChnRes->pIspCtx[u8IspChnId], pstMHALCMDQ, &stIspProcessCfg), TRUE);
+            if (MHalVpeIspProcess(pstChnRes->pIspCtx[u8IspChnId], pstMHALCMDQ, &stIspProcessCfg) != TRUE)
+            {
+                DBG_ERR(2301, "chn %d subisp %d MHalVpeIspProcess fail \n", pstInputTask->u32ChnId, u8IspChnId);
+                eTaskStatus = E_MI_SYS_TASK_DROP;
+                goto EXIT;
+            }
             MI_ISP_GET_TIME_US(u64IspProcessEndTime);
 
             u64IspProcessCostTime = MI_ISP_TIME_DIFF(u64IspProcessEndTime, u64IspProcessBegTime);
