@@ -331,6 +331,7 @@ static inline int calculateVuiTimingInfo(MhalVencCtx *pCtx)
             {
                 pvui->st_timing_info.i_num_units_in_tick = 1001;
                 pvui->st_timing_info.i_time_scale = 2002 * frame_rate_num / frame_rate_den;
+                return 1;
             }
         }
     }
@@ -346,6 +347,7 @@ static inline int calculateVuiTimingInfo(MhalVencCtx *pCtx)
             {
                 pvui->st_timing_info.i_num_units_in_tick = 1001;
                 pvui->st_timing_info.i_time_scale = 1001 * frame_rate_num / frame_rate_den;
+                return 1;
             }
         }
     }
@@ -3632,9 +3634,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
             }
 
             pCtx->eRcMode = pstOpenPara->rcMode;
-            calculateVuiTimingInfo(pCtx);
 
-            if (pstOpenPara->enable_option & 0x4)
+            if (calculateVuiTimingInfo(pCtx) && (pstOpenPara->enable_option & 0x4))
             {
                 copyVuiInfo(pCtx);
             }
