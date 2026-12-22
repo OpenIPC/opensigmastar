@@ -335,12 +335,19 @@ MS_S32 DoAe(AeHandle _handle, AeInput_t *input_param, AeOutput_t *output_param)
     MS_S32 rc;
     MS_CAM_BOOL bEnableAE;
     MS_U8 i;
+    MS_U32 u4IRGain;
     MS_U64 nRemainder = 0;
     cam_ae_handle_t *handle = (cam_ae_handle_t *)_handle;
 
     handle->AeInputParameter = input_param;
     handle->AeOutputParameter = output_param;
     AE_CombineMultiDevice(handle);
+
+    if (handle->strRgbirParam.bEnable && (handle->eExpMode != AE_MODE_M))
+    {
+        input_param->IspGain = CAM_OS_MAX((input_param->IspGain * handle->strRgbirParam.u2IRFeedBakckRatio + 5000) / 10000, 1024);
+        input_param->IspGainHDR = CAM_OS_MAX((input_param->IspGainHDR * handle->strRgbirParam.u2IRFeedBakckRatio + 5000) / 10000, 1024);
+    }
 
     if (input_param->AvgBlkX != 32 || input_param->AvgBlkY != 32)
     {
@@ -502,6 +509,12 @@ MS_S32 DoAe(AeHandle _handle, AeInput_t *input_param, AeOutput_t *output_param)
     handle->AeOutputParameter->IspGainHDR = handle->strPlainShortExpo.u4ISPGain;
     handle->AeOutputParameter->SensorGainHDR = handle->strPlainShortExpo.u4SensorGain;
     handle->AeOutputParameter->ShutterHDR = handle->strPlainShortExpo.u4SensorUSec;
+    if (handle->strRgbirParam.bEnable && (handle->eExpMode != AE_MODE_M))
+    {
+        u4IRGain = AE_CalNewDGainWithIR(handle, 1024);
+        handle->AeOutputParameter->IspGain = (handle->AeOutputParameter->IspGain * u4IRGain + 512) >> 10;
+        handle->AeOutputParameter->IspGainHDR = (handle->AeOutputParameter->IspGainHDR * u4IRGain + 512) >> 10;
+    }
     handle->AeOutputParameter->i4BVx16384 = handle->i4CurBV;
     handle->AeOutputParameter->CurYx10 = handle->u4CurYx10[0][handle->uCurYSyncIdx];
     handle->AeOutputParameter->AvgYx10 = handle->u4AvgYx10[0];
@@ -1904,10 +1917,7 @@ static MS_S32 pAE_CalPvExpo(cam_ae_handle_t *handle)
 
     if (handle->strRgbirParam.bEnable)
     {
-        if (handle->strRgbirParam.bIsValid)
-            AE_CalRGBIRTargetwithSmooth(handle);
-        else
-            handle->i4SmoothDeltaEV = 0;
+        AE_CalRGBIRTargetwithSmooth(handle);
     }
     else
     {
@@ -2228,10 +2238,9 @@ MS_S32 AE_CalRGBIRTargetwithSmooth(cam_ae_handle_t *handle)
     handle->strConvRatioLut.i4X[1] = u4NewTargetIRConsidered;
     handle->strConvRatioLut.i4X[2] = u4NewTargetIRConsidered;
     handle->u2CnvgRatio = CAM_OS_MAX(Interp_LUT(handle->strConvRatioLut, u4CurYx10), 10);
-    handle->u2CnvgRatio = CAM_OS_MIN(handle->u2CnvgRatio, 1024);
 
     i4Min = (handle->u2CnvgRatio * CAM_OS_MAX(handle->u2ConvOutStableThd, handle->u2ConvIntoStableThd) + 512) >> 10;
-    i4Min = CAM_OS_MAX(i4Min, 1);
+    i4Min = CAM_OS_MAX(i4Min, 3);
 
     i4Diff = u4NewTargetIRConsidered - u4CurYx10;
     i4RatioDiff = (i4Diff * handle->u2CnvgRatio + 512) >> 10;
@@ -3768,9 +3777,6 @@ static MS_S32 pAE_SetExposure(cam_ae_handle_t *handle, AE_APEX_EXPO *strCurExpo,
         dgain = ((TempTotalGain << 10) + (again >> 1)) / CAM_OS_MAX(again, 1024);
     }
 
-    if (handle->strRgbirParam.bEnable && handle->strRgbirParam.bIsValid && (handle->eExpMode != AE_MODE_M))
-        dgain = AE_CalNewDGainWithIR(handle, dgain);
-
     if ((handle->bAutoFlickerFrequencyDetection != MS_FALSE) || (again > pExpoVal->u4MaxSensorGain) || (again < pExpoVal->u2MinSensorGain))
     {
         if (again < pExpoVal->u2MinSensorGain)
@@ -3790,8 +3796,6 @@ static MS_S32 pAE_SetExposure(cam_ae_handle_t *handle, AE_APEX_EXPO *strCurExpo,
         dgain = ((totalgain << 10) + (again >> 1)) / CAM_OS_MAX(again, 1024);
         dgain = CAM_OS_MIN(CAM_OS_MAX(dgain, 1024), pExpoVal->u4HWISPMaxGain);
         TmpUSec = usec;
-        if (handle->strRgbirParam.bEnable && handle->strRgbirParam.bIsValid && (handle->eExpMode != AE_MODE_M))
-            dgain = AE_CalNewDGainWithIR(handle, dgain);
     }
 
     if (handle->u2DbgLevel & 0x200)
@@ -3812,23 +3816,7 @@ static MS_S32 pAE_SetExposure(cam_ae_handle_t *handle, AE_APEX_EXPO *strCurExpo,
     strCurExpo->i4BVxBASE = strCurExpo->i4AVxBASE + strCurExpo->i4TVxBASE - strCurExpo->i4SSVxBASE - strCurExpo->i4DSVxBASE;
 
     if (handle->strRgbirParam.bEnable)
-    {
-        if (handle->strRgbirParam.bIsValid)
-        {
-            handle->strRgbirParam.u2IRFeedBakckRatioPre = handle->strRgbirParam.u2IRFeedBakckRatio;
-            handle->strRgbirParam.bIsValid = 0;
-            handle->strRgbirParam.uInvalidCount = 0;
-            handle->strNextLongExpo.i4DSVxBASE = (MS_S32)GAIN2SVXBASE((dgain * again) >> 10) - handle->strNextLongExpo.i4SSVxBASE;
-        }
-        else if ((handle->strRgbirParam.uInvalidCount != 0) && (handle->strRgbirParam.uInvalidCount & 0x1))
-        {
-            handle->strRgbirParam.bIsValid = 1;
-        }
-        else
-        {
-            handle->strRgbirParam.uInvalidCount++;
-        }
-    }
+        handle->strRgbirParam.u2IRFeedBakckRatioPre = handle->strRgbirParam.u2IRFeedBakckRatio;
 
     if (handle->u2DbgLevel & 0x200)
     {
