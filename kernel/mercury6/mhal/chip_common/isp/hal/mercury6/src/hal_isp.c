@@ -394,6 +394,9 @@ unsigned int HalIsp_HwStatisticsGetOffsetAF(unsigned int nAfIndex);
 unsigned int HalIsp_HwStatisticsGetOffsetRGBIR(unsigned int nRgbirIndex);
 unsigned int HalIsp_HwStatisticsGetOffsetNE(unsigned int nNeIndex);
 int HalIsp_AWB_StatisticSrcConfig(ISP_HAL_HANDLE hnd, IspInOutAttr_t *ptIspInOutAttr, ISP_AWB_SOURCE_SELECT eAwbSrcSel, RECT_t *ptAwbCrop);
+int ISP_HISTO_GetStatsEnable(ISP_HAL_HANDLE hnd, MS_BOOL *penable, int idx);
+int ISP_HISTO_GetSourceSelect(ISP_HAL_HANDLE hnd, ISP_HISTO_SOURCE_SELECT *peSource, int idx);
+int HalIsp_Histo_StatisticSrcConfig(ISP_HAL_HANDLE hnd, IspInOutAttr_t *ptIspInOutAttr, ISP_HISTO_SOURCE_SELECT eHistoSrcSel, ISP_HISTO_WIN *ptHistoWin, int idx);
 void HalIsp_3A_StatisticConfig(ISP_HAL_HANDLE hnd, IspInOutAttr_t *ptIspInOutAttr, RECT_t *ptAeCrop, RECT_t *ptAwbCrop, u32 *pu32HistoInWidth, u32 *pu32HistoInHeight, u32 *pu32AfInWidth, u32 *pu32AfInHeight);
 int HalIsp_AF_FilterAttrConfig(ISP_HAL_HANDLE hnd, IspInOutAttr_t *ptIspInOutAttr);
 int HalIsp_AF_FilterSqConfig(ISP_HAL_HANDLE hnd, IspInOutAttr_t *ptIspInOutAttr);
@@ -4758,6 +4761,29 @@ int ISP_HISTO_StatsEnable(ISP_HAL_HANDLE hnd, MS_BOOL enable, int idx)
     return 0;
 }
 
+int ISP_HISTO_GetStatsEnable(ISP_HAL_HANDLE hnd, MS_BOOL *penable, int idx)
+{
+    isp_hal_handle *handle = (isp_hal_handle *)hnd;
+
+    if (idx == 0 || idx == 2)
+        *penable = handle->isp_sta_cfg->reg_histo_win0_en;
+    else if (idx == 1)
+        *penable = handle->isp_sta_cfg->reg_histo_win1_en;
+    else
+        *penable = 0;
+
+    return 0;
+}
+
+int ISP_HISTO_GetSourceSelect(ISP_HAL_HANDLE hnd, ISP_HISTO_SOURCE_SELECT *peSource, int idx)
+{
+    isp_hal_handle *handle = (isp_hal_handle *)hnd;
+
+    *peSource = handle->isp_sta_cfg->reg_isp_histo_in_mode;
+
+    return 0;
+}
+
 inline int ISP_HISTO_SourceSelect(ISP_HAL_HANDLE hnd, volatile ISP_HISTO_SOURCE_SELECT eSource)
 {
     isp_hal_handle *handle = (isp_hal_handle *)hnd;
@@ -7290,6 +7316,8 @@ u32 HalIsp_HwStatisticsGetBuffInfoHisto(ISP_HAL_HANDLE hnd, unsigned int nHistoI
             return (u32)handle->ptHwStatisticsIpMemLayout->histo0;
         case 1:
             return (u32)handle->ptHwStatisticsIpMemLayout->histo1;
+        case 2:
+            return (u32)handle->ptHwStatisticsIpMemLayout->histo0_short_frame;
         }
     }
 
@@ -7343,6 +7371,8 @@ unsigned int HalIsp_HwStatisticsGetOffsetHisto(unsigned int nHistoIndex)
 {
     if (nHistoIndex == 1)
         return offsetof(HalIspStaticMem_t, histo1);
+    if (nHistoIndex == 2)
+        return offsetof(HalIspStaticMem_t, histo0_short_frame);
 
     return offsetof(HalIspStaticMem_t, histo0);
 }
@@ -7367,6 +7397,18 @@ int HalIsp_AWB_StatisticSrcConfig(ISP_HAL_HANDLE hnd, IspInOutAttr_t *ptIspInOut
     ISP_AWB_SourceSelect(hnd, eAwbSrcSel);
 
     *ptAwbCrop = ptIspInOutAttr->tAwbWinCrop;
+
+    return 0;
+}
+
+int HalIsp_Histo_StatisticSrcConfig(ISP_HAL_HANDLE hnd, IspInOutAttr_t *ptIspInOutAttr, ISP_HISTO_SOURCE_SELECT eHistoSrcSel, ISP_HISTO_WIN *ptHistoWin, int idx)
+{
+    ISP_HISTO_SourceSelect(hnd, eHistoSrcSel);
+
+    ptHistoWin->u2Stawin_x_offset = ptIspInOutAttr->tAeWinCrop.x;
+    ptHistoWin->u2Stawin_x_size = ptIspInOutAttr->tAeWinCrop.w;
+    ptHistoWin->u2Stawin_y_offset = ptIspInOutAttr->tAeWinCrop.y;
+    ptHistoWin->u2Stawin_y_size = ptIspInOutAttr->tAeWinCrop.h;
 
     return 0;
 }

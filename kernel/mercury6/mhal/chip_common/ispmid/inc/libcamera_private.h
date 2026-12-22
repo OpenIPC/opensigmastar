@@ -151,6 +151,7 @@ typedef struct
     IspMidChDbgInfo_t tDbgInfo;
     u8 bNextFrameEnable;
     u32 nSensorLastFrame;
+    u8 bIspHistoNextFrameEnable;
     u64 u64CurVifFrameCnt;
     u64 u64CtxProcFrameID;
     u64 u64FDProcFrameID;
@@ -171,6 +172,7 @@ typedef struct
     u32 ntIqPerFrame_active_index;
     HalIspRegShadowPerFrame_t tIqShdPerFrame[9];
     ISP_AWB_SOURCE_SELECT eAwbSrcSel;
+    ISP_HISTO_SOURCE_SELECT eHistoSrcSel;
     u8 bReqExtDmaFrmToolEn;
     u32 u32ExtDmaCapBufMiuAddr;
     int nApplyIQFsResult;

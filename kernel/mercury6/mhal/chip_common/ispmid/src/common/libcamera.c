@@ -181,6 +181,7 @@ inline void CameraISP_AddAeOutputParamWorkQueue(u32 nChSerialNum, IspMidChData_t
 inline void CameraIsp_SensorAeNotify(u32 nVifCh, IspMidChData_t *pChData, SensorNotifyType_e eNofityFrameType);
 void CameraIspAlgo_AWB_SwitchSourceHdrPipe(u32 nSerialCh, IspMidChData_t *pChData);
 static inline void CameraIspAlgo_AWB_SwitchSourceHdrPipeFrameMode(u32 nSerialCh, IspMidChData_t *pChData);
+static inline void CameraIspAlgo_Histo_SwitchSourceHdrPipeFrameMode(u32 nSerialCh, IspMidChData_t *pChData);
 static void SensorFrameDoneProc(void *pData, void *pParam, void *pParam_MappingVifId);
 static void SensorFrameDoneISR(void *pData);
 inline u64 CameraIspAlgo_AlignNextSensorFID(IspMidChData_t *pChData, u32 u32NextIqFrmCntDiff);
@@ -3102,8 +3103,9 @@ inline void CameraIsp_SensorAeNotify(u32 nVifCh, IspMidChData_t *pChData, Sensor
 
 void CameraIspAlgo_AWB_SwitchSourceHdrPipe(u32 nSerialCh, IspMidChData_t *pChData)
 {
-    MS_BOOL bAWB_En = 0, bLongFrame;
+    MS_BOOL bAWB_En = 0, bHisto_En = 0, bLongFrame;
     ISP_AWB_SOURCE_SELECT eIsp_AWB_Source;
+    ISP_HISTO_SOURCE_SELECT eIsp_Histo_Source;
     ISP_DRV_HANDLE hIsp = DrvIsp_GetHandle();
     u32 nSensorCurrentFrame;
 
@@ -3147,6 +3149,31 @@ void CameraIspAlgo_AWB_SwitchSourceHdrPipe(u32 nSerialCh, IspMidChData_t *pChDat
 
         pChData->bNextFrameEnable = (pChData->bNextFrameEnable + 1) & 0x1;
     }
+
+    DrvIsp_Histo_GetStatsEnable(hIsp, &bHisto_En, 0);
+
+    if (bHisto_En)
+    {
+        DrvIsp_Histo_StatsEnable(hIsp, 0, 0);
+    }
+    else
+    {
+        if (pChData->bIspHistoNextFrameEnable == 1)
+        {
+            DrvIsp_Histo_StatsEnable(hIsp, 1, 0);
+        }
+        else
+        {
+            DrvIsp_Histo_GetSourceSelect(hIsp, &eIsp_Histo_Source, 0);
+            eIsp_Histo_Source = (eIsp_Histo_Source == HISTO_SOURCE_FROM_P0_WBG_BF_HDR) ? HISTO_SOURCE_FROM_P1_WBG_BF_HDR : HISTO_SOURCE_FROM_P0_WBG_BF_HDR;
+
+            DrvIsp_Histo_StatisticConfigHDR(hIsp, &pChData->tIspAttr, eIsp_Histo_Source, 0);
+            bLongFrame = (eIsp_Histo_Source == HISTO_SOURCE_FROM_P1_WBG_BF_HDR) ? 1 : 0;
+            DrvIsp_Histo_SwitchHwBuffForHdrPipe(hIsp, bLongFrame, 0);
+        }
+
+        pChData->bIspHistoNextFrameEnable = (pChData->bIspHistoNextFrameEnable + 1) & 0x1;
+    }
 }
 
 static inline void CameraIspAlgo_AWB_SwitchSourceHdrPipeFrameMode(u32 nSerialCh, IspMidChData_t *pChData)
@@ -3168,6 +3195,27 @@ static inline void CameraIspAlgo_AWB_SwitchSourceHdrPipeFrameMode(u32 nSerialCh,
     DrvIsp_AWB_SwitchHwBuffForHdrPipe(hIsp, bLongFrame);
 
     pChData->eAwbSrcSel = eIsp_AWB_Source_New;
+}
+
+static inline void CameraIspAlgo_Histo_SwitchSourceHdrPipeFrameMode(u32 nSerialCh, IspMidChData_t *pChData)
+{
+    MS_BOOL bLongFrame;
+    ISP_HISTO_SOURCE_SELECT eIsp_Histo_Source_New;
+    ISP_DRV_HANDLE hIsp = DrvIsp_GetHandle();
+
+    if (!pChData || !pChData->bChEnabled || !hIsp)
+        return;
+
+    if (!IspMid_IsEnableHdrPipe(pChData->eRunningMode))
+        return;
+
+    eIsp_Histo_Source_New = (pChData->eHistoSrcSel == HISTO_SOURCE_FROM_P0_WBG_BF_HDR) ? HISTO_SOURCE_FROM_P1_WBG_BF_HDR : HISTO_SOURCE_FROM_P0_WBG_BF_HDR;
+
+    DrvIsp_Histo_StatisticConfigHDR(hIsp, &pChData->tIspAttr, eIsp_Histo_Source_New, 0);
+    bLongFrame = (eIsp_Histo_Source_New == HISTO_SOURCE_FROM_P1_WBG_BF_HDR) ? 1 : 0;
+    DrvIsp_Histo_SwitchHwBuffForHdrPipe(hIsp, bLongFrame, 0);
+
+    pChData->eHistoSrcSel = eIsp_Histo_Source_New;
 }
 
 static void SensorFrameDoneProc(void *pData, void *pParam, void *pParam_MappingVifId)
@@ -3871,6 +3919,10 @@ int CameraContextSwitchIspPipeActive(u32 nSerialCh, IspMidChData_t *pChData, u64
     if (((1 << u32Cur_Frame_Cnt) & pChData->tIsp_3A_FrameCnt.nISP3AFrameCountDoAwb) && (pChData->nCtrlFlag & 0x20))
     {
         CameraIspAlgo_AWB_SwitchSourceHdrPipeFrameMode(nSerialCh, pChData);
+    }
+    if (((1 << u32Cur_Frame_Cnt) & pChData->tIsp_3A_FrameCnt.nISP3AFrameCountDoAe) && (pChData->nCtrlFlag & 0x10))
+    {
+        CameraIspAlgo_Histo_SwitchSourceHdrPipeFrameMode(nSerialCh, pChData);
     }
 
     DrvIsp_SetRdmaFenceID(hIsp, ISP_DMA_PIPE1, nSerialCh | 0x8000);
@@ -5590,6 +5642,11 @@ int CameraGetHistoStats(int nCh, int nHistoSel, unsigned int nBufSize, u16 *pHis
         if (!pChData->tRefStatisticsBuf.pHisto1)
             return 0;
         memcpy(pHisto, pChData->tRefStatisticsBuf.pHisto1, nCopySize);
+        break;
+    case 2:
+        if (!pChData->tRefStatisticsBuf.pHisto0_Short_Frame)
+            return 0;
+        memcpy(pHisto, pChData->tRefStatisticsBuf.pHisto0_Short_Frame, nCopySize);
         break;
     default:
         return 0;
