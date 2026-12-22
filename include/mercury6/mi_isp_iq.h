@@ -185,6 +185,8 @@ extern "C"
     MI_S32 MI_ISP_AE_GetHDR(MI_U32 DevId, MI_U32 Channel, MI_ISP_AE_HDR_TYPE_t *data);
     MI_S32 MI_ISP_AE_SetStabilizer(MI_U32 DevId, MI_U32 Channel, MI_ISP_AE_STABILIZER_TYPE_t *data);
     MI_S32 MI_ISP_AE_GetStabilizer(MI_U32 DevId, MI_U32 Channel, MI_ISP_AE_STABILIZER_TYPE_t *data);
+    MI_S32 MI_ISP_AE_SetLumaWgt(MI_U32 DevId, MI_U32 Channel, MI_ISP_AE_LUMA_WGT_TYPE_t *data);
+    MI_S32 MI_ISP_AE_GetLumaWgt(MI_U32 DevId, MI_U32 Channel, MI_ISP_AE_LUMA_WGT_TYPE_t *data);
     MI_S32 MI_ISP_AE_SetDayNightDetection(MI_U32 DevId, MI_U32 Channel, MI_ISP_DAYNIGHT_DETECTION_TYPE_t *data);
     MI_S32 MI_ISP_AE_GetDayNightDetection(MI_U32 DevId, MI_U32 Channel, MI_ISP_DAYNIGHT_DETECTION_TYPE_t *data);
     MI_S32 MI_ISP_AE_QueryDayNightInfo(MI_U32 DevId, MI_U32 Channel, MI_ISP_DAYNIGHT_INFO_TYPE_t *data);

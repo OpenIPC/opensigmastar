@@ -487,6 +487,14 @@ typedef struct
 
 typedef struct
 {
+    MS_CAM_BOOL bEnable;
+    INTP_LUT strWeightLuma;
+    INTP_LUT strWeightSatCnt;
+    MS_U16 u2SatCntThd;
+} AE_LUMA_WGT_PARAM;
+
+typedef struct
+{
     AE_MD_STATE eMDState;
     MS_U16 u2TriggerCnt;
     MS_U16 u2LocalCntThr;
@@ -556,6 +564,7 @@ typedef struct
     AE_RGBIR_AE strRGBIRAE;
     INTP_LUT strAeHdr;
     AE_STABILIZER_PARAM strStbParam;
+    AE_LUMA_WGT_PARAM strLumaWgtParam;
 } AE_USER_SETTING;
 
 typedef struct
@@ -801,6 +810,10 @@ typedef MS_S32 (*AE_SetStabilizerParam)(struct __cam_ae_handle_t *, AE_STABILIZE
 
 typedef MS_S32 (*AE_GetStabilizerParam)(struct __cam_ae_handle_t *, AE_STABILIZER_PARAM *);
 
+typedef MS_S32 (*AE_SetLumaWgtParam)(struct __cam_ae_handle_t *, AE_LUMA_WGT_PARAM *);
+
+typedef MS_S32 (*AE_GetLumaWgtParam)(struct __cam_ae_handle_t *, AE_LUMA_WGT_PARAM *);
+
 typedef MS_S32 (*AE_SetDayNightDetectionParam)(struct __cam_ae_handle_t *, AE_DAYNIGHT_DETECTION_PARAM *);
 
 typedef MS_S32 (*AE_GetDayNightDetectionParam)(struct __cam_ae_handle_t *, AE_DAYNIGHT_DETECTION_PARAM *);
@@ -894,6 +907,8 @@ struct __cam_ae_handle_t
     AE_GetAeHdrRatio pAE_GetAeHdrRatio;
     AE_SetStabilizerParam pAE_SetStabilizerParam;
     AE_GetStabilizerParam pAE_GetStabilizerParam;
+    AE_SetLumaWgtParam pAE_SetLumaWgtParam;
+    AE_GetLumaWgtParam pAE_GetLumaWgtParam;
     AE_SetDayNightDetectionParam pAE_SetDayNightDetectionParam;
     AE_GetDayNightDetectionParam pAE_GetDayNightDetectionParam;
     AE_GetLumY pAE_GetLumY;
@@ -991,6 +1006,7 @@ struct __cam_ae_handle_t
     AE_RGBIR_SETTING strRgbirParam;
     AE_STABILIZER strStabilizer;
     AE_DAYNIGHT_DETECTION strDNDetection;
+    AE_LUMA_WGT_PARAM strLumaWgt;
     AE_USER_SETTING strUserParam;
     ISP_DBGBUF_HANDLE isp_dbg_buf_handle;
     AeInitParam_t *AeInitParameter;

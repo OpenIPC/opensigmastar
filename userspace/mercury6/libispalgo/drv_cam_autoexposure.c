@@ -118,6 +118,8 @@ MS_S32 pAE_GetCurExpo(cam_ae_handle_t *handle, MS_U16 *u2FNx10, MS_U32 *u4Sensor
 MS_S32 pAE_GetCurShortExpo(cam_ae_handle_t *handle, MS_U16 *u2FNx10, MS_U32 *u4SensorGain, MS_U32 *u4ISPGain, MS_U32 *u4US);
 MS_S32 pAE_SetStabilizerParam(cam_ae_handle_t *handle, AE_STABILIZER_PARAM *StrStbParam);
 MS_S32 pAE_GetStabilizerParam(cam_ae_handle_t *handle, AE_STABILIZER_PARAM *StrStbParam);
+MS_S32 pAE_SetLumaWgtParam(cam_ae_handle_t *handle, AE_LUMA_WGT_PARAM *pstrLumaWgtParam);
+MS_S32 pAE_GetLumaWgtParam(cam_ae_handle_t *handle, AE_LUMA_WGT_PARAM *pstrLumaWgtParam);
 MS_S32 pAE_SetDayNightDetectionParam(cam_ae_handle_t *handle, AE_DAYNIGHT_DETECTION_PARAM *StrDNDetectParam);
 MS_S32 pAE_GetDayNightDetectionParam(cam_ae_handle_t *handle, AE_DAYNIGHT_DETECTION_PARAM *StrDNDetectParam);
 MS_S32 AE_FlickerFrequencyDetect(cam_ae_handle_t *handle);
@@ -533,6 +535,26 @@ MS_S32 AeRelease(AeHandle Handle)
     return 0;
 }
 
+static void AE_GetLumaWgtLut(AE_LUMA_WGT_PARAM *pParam, MS_U16 u2SatCnt, MS_U16 u2BlockNum, INTP_LUT *pstrLut)
+{
+    MS_S32 i4Strength, i4Weight;
+    MS_U16 i;
+
+    if (u2SatCnt == 0)
+        u2SatCnt = 1;
+    else if (u2SatCnt > u2BlockNum - 1)
+        u2SatCnt = u2BlockNum - 1;
+
+    i4Strength = Interp_LUT(pParam->strWeightSatCnt, u2SatCnt);
+
+    *pstrLut = pParam->strWeightLuma;
+    for (i = 0; i < pstrLut->u2NumOfPoints; i++)
+    {
+        i4Weight = (i4Strength * (pstrLut->i4Y[i] - 256) + 65536) >> 8;
+        pstrLut->i4Y[i] = (i4Weight < 1) ? 1 : ((i4Weight > 256) ? 256 : i4Weight);
+    }
+}
+
 static MS_S32 pAE_CalLumY(cam_ae_handle_t *handle)
 {
     MS_U8 WinIdx, i, j;
@@ -617,13 +639,44 @@ static MS_S32 pAE_CalLumY(cam_ae_handle_t *handle)
         MS_U8 NumX, NumY;
         MS_U8 uWeight;
         MS_U16 u2Yx10, u2BlockCnt, u2UserWinBlockIdx;
-        MS_U32 u4WeightSum;
+        MS_U16 u2LumaWgt, u2SatCnt;
+        MS_U64 u8WeightSum, u8LumaSum;
+        INTP_LUT strWeightLuma;
 
-        u4WeightSum = 0;
+        u8WeightSum = 0;
+        u8LumaSum = 0;
+        u2SatCnt = 0;
         handle->strAEStat.strWins[WinIdx].u4WghtYx10 = 0;
         handle->strAEStat.strWins[WinIdx].u4AvgYx10 = 0;
         NumX = handle->strAEStat.strWins[WinIdx].NumX;
         NumY = handle->strAEStat.strWins[WinIdx].NumY;
+        for (SW_H = 0; SW_H < NumY; SW_H++)
+        {
+            for (SW_W = 0; SW_W < NumX; SW_W++)
+            {
+                u2UserWinBlockIdx = SW_H * NumX + SW_W;
+
+                u2BlockCnt = handle->strAEStat.strWins[WinIdx].pBlockCnt[u2UserWinBlockIdx];
+
+                if (u2BlockCnt)
+                {
+                    if (u2BlockCnt > 1)
+                        u2Yx10 = (handle->strAEStat.strWins[WinIdx].pLumYSum[u2UserWinBlockIdx] * 10 + (u2BlockCnt >> 1)) / u2BlockCnt;
+                    else
+                        u2Yx10 = handle->strAEStat.strWins[WinIdx].pLumYSum[u2UserWinBlockIdx] * 10;
+
+                    handle->strAEStat.strWins[WinIdx].pSortedLumYx10[u2UserWinBlockIdx] = u2Yx10;
+                    if (u2Yx10 > handle->strLumaWgt.u2SatCntThd)
+                        u2SatCnt++;
+                    handle->strAEStat.strWins[WinIdx].u4AvgYx10 += u2Yx10;
+                    handle->strAEStat.strWins[WinIdx].pLumYx10[u2UserWinBlockIdx] = u2Yx10;
+                }
+            }
+        }
+
+        if (handle->strLumaWgt.bEnable)
+            AE_GetLumaWgtLut(&handle->strLumaWgt, u2SatCnt, NumX * NumY, &strWeightLuma);
+
         for (SW_H = 0; SW_H < NumY; SW_H++)
         {
             for (SW_W = 0; SW_W < NumX; SW_W++)
@@ -635,29 +688,17 @@ static MS_S32 pAE_CalLumY(cam_ae_handle_t *handle)
                 else
                     uWeight = 1;
 
-                u4WeightSum += uWeight;
-                u2BlockCnt = handle->strAEStat.strWins[WinIdx].pBlockCnt[u2UserWinBlockIdx];
+                u2Yx10 = handle->strAEStat.strWins[WinIdx].pLumYx10[u2UserWinBlockIdx];
+                u2LumaWgt = handle->strLumaWgt.bEnable ? Interp_LUT(strWeightLuma, u2Yx10) : 1;
+                u8WeightSum += (MS_U32)u2LumaWgt * uWeight;
 
-                if (u2BlockCnt)
-                {
-                    if (u2BlockCnt > 1)
-                        u2Yx10 = (handle->strAEStat.strWins[WinIdx].pLumYSum[u2UserWinBlockIdx] * 10 + (u2BlockCnt >> 1)) / u2BlockCnt;
-                    else
-                        u2Yx10 = handle->strAEStat.strWins[WinIdx].pLumYSum[u2UserWinBlockIdx] * 10;
-
-                    handle->strAEStat.strWins[WinIdx].pSortedLumYx10[u2UserWinBlockIdx] = u2Yx10;
-                    handle->strAEStat.strWins[WinIdx].u4WghtYx10 += uWeight * u2Yx10;
-                    handle->strAEStat.strWins[WinIdx].u4AvgYx10 += u2Yx10;
-                    handle->strAEStat.strWins[WinIdx].pLumYx10[u2UserWinBlockIdx] = u2Yx10;
-                }
+                if (handle->strAEStat.strWins[WinIdx].pBlockCnt[u2UserWinBlockIdx])
+                    u8LumaSum += (MS_U32)u2LumaWgt * uWeight * u2Yx10;
             }
         }
 
-        if (u4WeightSum)
-        {
-            handle->strAEStat.strWins[WinIdx].u4WghtYx10 =
-                (handle->strAEStat.strWins[WinIdx].u4WghtYx10 + (u4WeightSum >> 1)) / u4WeightSum;
-        }
+        if (u8WeightSum)
+            handle->strAEStat.strWins[WinIdx].u4WghtYx10 = (MS_U32)((u8LumaSum + (u8WeightSum >> 1)) / u8WeightSum);
 
         if ((NumX * NumY) != 0)
         {
@@ -5055,6 +5096,30 @@ MS_S32 pAE_GetStabilizerParam(cam_ae_handle_t *handle, AE_STABILIZER_PARAM *StrS
     return 0;
 }
 
+MS_S32 pAE_SetLumaWgtParam(cam_ae_handle_t *handle, AE_LUMA_WGT_PARAM *pstrLumaWgtParam)
+{
+    AE_LUMA_WGT_PARAM *pParam = &handle->strUserParam.strLumaWgtParam;
+
+    *pParam = *pstrLumaWgtParam;
+    pParam->bEnable = (pParam->bEnable > MS_TRUE) ? MS_TRUE : pParam->bEnable;
+    pParam->strWeightLuma.u2NumOfPoints = (pParam->strWeightLuma.u2NumOfPoints > 16) ? 16 : pParam->strWeightLuma.u2NumOfPoints;
+    pParam->strWeightSatCnt.u2NumOfPoints = (pParam->strWeightSatCnt.u2NumOfPoints > 16) ? 16 : pParam->strWeightSatCnt.u2NumOfPoints;
+    if (!pParam->strWeightLuma.u2NumOfPoints || !pParam->strWeightSatCnt.u2NumOfPoints)
+        pParam->bEnable = MS_FALSE;
+
+    handle->strUserParam.bIsChanged = MS_TRUE;
+    handle->bForceReCal = MS_TRUE;
+
+    return 0;
+}
+
+MS_S32 pAE_GetLumaWgtParam(cam_ae_handle_t *handle, AE_LUMA_WGT_PARAM *pstrLumaWgtParam)
+{
+    *pstrLumaWgtParam = handle->strUserParam.strLumaWgtParam;
+
+    return 0;
+}
+
 MS_S32 pAE_SetDayNightDetectionParam(cam_ae_handle_t *handle, AE_DAYNIGHT_DETECTION_PARAM *StrDNDetectParam)
 {
     handle->strUserParam.strDNDetectionParam = *StrDNDetectParam;
@@ -5529,6 +5594,8 @@ void AE_InitFuncPtr(cam_ae_handle_t *handle)
     handle->pAE_GetCurShortExpo = pAE_GetCurShortExpo;
     handle->pAE_SetStabilizerParam = pAE_SetStabilizerParam;
     handle->pAE_GetStabilizerParam = pAE_GetStabilizerParam;
+    handle->pAE_SetLumaWgtParam = pAE_SetLumaWgtParam;
+    handle->pAE_GetLumaWgtParam = pAE_GetLumaWgtParam;
     handle->pAE_SetDayNightDetectionParam = pAE_SetDayNightDetectionParam;
     handle->pAE_GetDayNightDetectionParam = pAE_GetDayNightDetectionParam;
 }
@@ -5983,6 +6050,23 @@ void AE_InitParameters(cam_ae_handle_t *handle)
     handle->strDNDetection.strParam.bEnable = MS_FALSE;
     handle->strDNDetection.strParam.s4D2N_BvThd = -30000;
     handle->strDNDetection.strParam.u4N2D_VsbLtScoreThd = 600;
+
+    {
+        static const MS_S32 i4LumaX[6] = {0, 640, 1280, 1920, 2240, 2550};
+        static const MS_S32 i4LumaY[6] = {256, 256, 256, 256, 128, 64};
+        static const MS_S32 i4SatCntX[4] = {0, 25, 205, 256};
+        static const MS_S32 i4SatCntY[4] = {0, 0, 256, 256};
+
+        memset(&handle->strLumaWgt, 0, sizeof(handle->strLumaWgt));
+        handle->strLumaWgt.bEnable = MS_FALSE;
+        handle->strLumaWgt.u2SatCntThd = 2240;
+        handle->strLumaWgt.strWeightLuma.u2NumOfPoints = 6;
+        memcpy(handle->strLumaWgt.strWeightLuma.i4X, i4LumaX, sizeof(i4LumaX));
+        memcpy(handle->strLumaWgt.strWeightLuma.i4Y, i4LumaY, sizeof(i4LumaY));
+        handle->strLumaWgt.strWeightSatCnt.u2NumOfPoints = 4;
+        memcpy(handle->strLumaWgt.strWeightSatCnt.i4X, i4SatCntX, sizeof(i4SatCntX));
+        memcpy(handle->strLumaWgt.strWeightSatCnt.i4Y, i4SatCntY, sizeof(i4SatCntY));
+    }
     handle->strDNDetection.strInfo.bDay2Night = MS_FALSE;
 
     AE_GetParamFromCfg(handle);
@@ -6050,6 +6134,7 @@ void AE_InitParameters(cam_ae_handle_t *handle)
     handle->strUserParam.strDNDetectionParam.bEnable = handle->strDNDetection.strParam.bEnable;
     handle->strUserParam.strDNDetectionParam.s4D2N_BvThd = handle->strDNDetection.strParam.s4D2N_BvThd;
     handle->strUserParam.strDNDetectionParam.u4N2D_VsbLtScoreThd = handle->strDNDetection.strParam.u4N2D_VsbLtScoreThd;
+    handle->strUserParam.strLumaWgtParam = handle->strLumaWgt;
 
     memcpy(&handle->strUserParam.strStrategyExParam, &handle->strStrategyEx, sizeof(AE_STRATEGYEX_PARAM));
 
@@ -6346,6 +6431,7 @@ inline MS_S32 AE_ProcessAPI(cam_ae_handle_t *handle)
         handle->strDNDetection.strParam.bEnable = handle->strUserParam.strDNDetectionParam.bEnable;
         handle->strDNDetection.strParam.s4D2N_BvThd = handle->strUserParam.strDNDetectionParam.s4D2N_BvThd;
         handle->strDNDetection.strParam.u4N2D_VsbLtScoreThd = handle->strUserParam.strDNDetectionParam.u4N2D_VsbLtScoreThd;
+        handle->strLumaWgt = handle->strUserParam.strLumaWgtParam;
 
         handle->strUserParam.bIsChanged = MS_FALSE;
         handle->bForceReCal = MS_TRUE;

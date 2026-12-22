@@ -200,6 +200,7 @@ extern "C"
 #define ID_API_ISP_AE_QUERY_STRATEGY_EX_INFO        ( ID_API_ISP_AE_BASE  + 23 ) // 24. 5143
 #define ID_API_ISP_AE_DAYNIGHT_DETECTION            ( ID_API_ISP_AE_BASE  + 24 ) // 25. 5144
 #define ID_API_ISP_AE_QUERY_DAYNIGHT_INFO           ( ID_API_ISP_AE_BASE  + 25 ) // 26. 5145
+#define ID_API_ISP_AE_LUMA_WGT                      ( ID_API_ISP_AE_BASE + 29 ) // 29. 5149
 
 #define ID_API_ISP_AWB_QUERY_WHITE_BALANCE_INFO     ( ID_API_ISP_AWB_BASE +  1 ) //  1. 6145
 #define ID_API_ISP_AWB_ATTR                         ( ID_API_ISP_AWB_BASE +  2 ) //  2. 6146

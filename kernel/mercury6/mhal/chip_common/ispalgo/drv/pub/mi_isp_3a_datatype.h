@@ -298,6 +298,16 @@ struct MI_ISP_AE_STABILIZER_TYPE_s
 
 typedef struct MI_ISP_AE_STABILIZER_TYPE_s MI_ISP_AE_STABILIZER_TYPE_t;
 
+struct MI_ISP_AE_LUMA_WGT_TYPE_s
+{
+    MI_ISP_BOOL_e bEnable;
+    MI_ISP_AE_INTP_LUT_TYPE_t stWeightLuma;
+    MI_ISP_AE_INTP_LUT_TYPE_t stWeightSatCnt;
+    MI_U16 u16SatCntThd;
+};
+
+typedef struct MI_ISP_AE_LUMA_WGT_TYPE_s MI_ISP_AE_LUMA_WGT_TYPE_t;
+
 struct MI_ISP_DAYNIGHT_INFO_TYPE_s
 {
     MI_ISP_BOOL_e bD2N;

@@ -823,6 +823,16 @@ MI_S32 MI_ISP_AE_GetStabilizer(MI_U32 DevId, MI_U32 Channel, MI_ISP_AE_STABILIZE
     MI_GETAPI(DevId, Channel, ID_API_ISP_AE_STABILIZER, MI_ISP_AE_STABILIZER_TYPE_t, data);
 }
 
+MI_S32 MI_ISP_AE_SetLumaWgt(MI_U32 DevId, MI_U32 Channel, MI_ISP_AE_LUMA_WGT_TYPE_t *data)
+{
+    MI_SETAPI(DevId, Channel, ID_API_ISP_AE_LUMA_WGT, MI_ISP_AE_LUMA_WGT_TYPE_t, data);
+}
+
+MI_S32 MI_ISP_AE_GetLumaWgt(MI_U32 DevId, MI_U32 Channel, MI_ISP_AE_LUMA_WGT_TYPE_t *data)
+{
+    MI_GETAPI(DevId, Channel, ID_API_ISP_AE_LUMA_WGT, MI_ISP_AE_LUMA_WGT_TYPE_t, data);
+}
+
 MI_S32 MI_ISP_AE_SetDayNightDetection(MI_U32 DevId, MI_U32 Channel, MI_ISP_DAYNIGHT_DETECTION_TYPE_t *data)
 {
     MI_SETAPI(DevId, Channel, ID_API_ISP_AE_DAYNIGHT_DETECTION, MI_ISP_DAYNIGHT_DETECTION_TYPE_t, data);
@@ -1495,6 +1505,11 @@ MI_S32 MI_ISP_ALGO_SET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 Ap
             MI_ISP_SET(MI_ISP_AE_SetStabilizer, MI_ISP_AE_STABILIZER_TYPE_t);
         }
         break;
+        case ID_API_ISP_AE_LUMA_WGT:
+        {
+            MI_ISP_SET(MI_ISP_AE_SetLumaWgt, MI_ISP_AE_LUMA_WGT_TYPE_t);
+        }
+        break;
         case ID_API_ISP_AWB_ATTR:
         {
             MI_ISP_SET(MI_ISP_AWB_SetAttr, MI_ISP_AWB_ATTR_TYPE_t);
@@ -2053,6 +2068,11 @@ MI_S32 MI_ISP_ALGO_GET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 *A
             MI_ISP_GET(MI_ISP_AE_GetStabilizer, MI_ISP_AE_STABILIZER_TYPE_t);
         }
         break;
+        case ID_API_ISP_AE_LUMA_WGT:
+        {
+            MI_ISP_GET(MI_ISP_AE_GetLumaWgt, MI_ISP_AE_LUMA_WGT_TYPE_t);
+        }
+        break;
         case ID_API_ISP_AE_DAYNIGHT_DETECTION:
         {
             MI_ISP_GET(MI_ISP_AE_GetDayNightDetection, MI_ISP_DAYNIGHT_DETECTION_TYPE_t);
@@ -2313,6 +2333,11 @@ MI_S32 call_MI_ISP_AE_SetStrategyEX(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_
 MI_S32 call_MI_ISP_AE_SetStabilizer(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num)
 {
     MI_CALL_SETAPI(MI_ISP_AE_SetStabilizer, MI_ISP_AE_STABILIZER_TYPE_t);
+}
+
+MI_S32 call_MI_ISP_AE_SetLumaWgt(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num)
+{
+    MI_CALL_SETAPI(MI_ISP_AE_SetLumaWgt, MI_ISP_AE_LUMA_WGT_TYPE_t);
 }
 
 MI_S32 call_MI_ISP_AWB_SetAttr(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num)
@@ -2694,6 +2719,7 @@ static MI_ISP_EXCUTE_CMD_ARRAY_t isp_cmd_tbl[] =
     {MI_ISP_CAMERA_CMD_SET_API, ID_API_ISP_AE_HDR, call_MI_ISP_AE_SetAEHDR},
     {MI_ISP_CAMERA_CMD_SET_API, ID_API_ISP_AE_MANUAL_EXPO_SHORT, call_MI_ISP_AE_SetManualShortExpo},
     {MI_ISP_CAMERA_CMD_SET_API, ID_API_ISP_AE_STABILIZER, call_MI_ISP_AE_SetStabilizer},
+    {MI_ISP_CAMERA_CMD_SET_API, ID_API_ISP_AE_LUMA_WGT, call_MI_ISP_AE_SetLumaWgt},
     {MI_ISP_CAMERA_CMD_SET_API, ID_API_ISP_AE_STRATEGY_EX, call_MI_ISP_AE_SetStrategyEX},
     {MI_ISP_CAMERA_CMD_SET_API, ID_API_ISP_AWB_ATTR, call_MI_ISP_AWB_SetAttr},
     {MI_ISP_CAMERA_CMD_SET_API, ID_API_ISP_AWB_ATTR_EX, call_MI_ISP_AWB_SetAttrEx},

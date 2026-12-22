@@ -275,6 +275,8 @@ MS_S32 DrvAlgo_IF_AE_SetStabilizer(AeHandle hAe, MI_ISP_AE_STABILIZER_TYPE_t *sS
 MS_S32 DrvAlgo_IF_AE_GetStabilizer(AeHandle hAe, MI_ISP_AE_STABILIZER_TYPE_t *sStabilizer);
 MS_S32 DrvAlgo_IF_AE_SetDayNightDetection(AeHandle hAe, MI_ISP_DAYNIGHT_DETECTION_TYPE_t *sDNdetect);
 MS_S32 DrvAlgo_IF_AE_GetDayNightDetection(AeHandle hAe, MI_ISP_DAYNIGHT_DETECTION_TYPE_t *sDNdetect);
+MS_S32 DrvAlgo_IF_AE_SetLumaWgt(AeHandle hAe, MI_ISP_AE_LUMA_WGT_TYPE_t *sLumaWgt);
+MS_S32 DrvAlgo_IF_AE_GetLumaWgt(AeHandle hAe, MI_ISP_AE_LUMA_WGT_TYPE_t *sLumaWgt);
 inline MS_S32 DrvAlgo_IF_AE_GetDayNightInfo(AeHandle hAe, MI_ISP_DAYNIGHT_INFO_TYPE_t *sDayNightInfo);
 inline MS_S32 DrvAlgo_IF_AWB_SetAttr(AwbHandle hAwb, MI_ISP_AWB_ATTR_TYPE_t *sWBAttr);
 MS_S32 DrvAlgo_IF_AWB_GetAttr(AwbHandle hAwb, MI_ISP_AWB_ATTR_TYPE_t *sWBAttr);
@@ -2978,6 +2980,36 @@ MS_S32 DrvAlgo_IF_AE_GetDayNightDetection(AeHandle hAe, MI_ISP_DAYNIGHT_DETECTIO
     return ret;
 }
 
+MS_S32 DrvAlgo_IF_AE_SetLumaWgt(AeHandle hAe, MI_ISP_AE_LUMA_WGT_TYPE_t *sLumaWgt)
+{
+    MS_S32 ret = SUCCESS;
+    cam_ae_handle_t *pAeHandle = (cam_ae_handle_t *)hAe;
+
+    if (pAeHandle == NULL)
+    {
+        return 6;
+    }
+
+    ret = pAeHandle->pAE_SetLumaWgtParam(hAe, (AE_LUMA_WGT_PARAM *)sLumaWgt);
+
+    return ret;
+}
+
+MS_S32 DrvAlgo_IF_AE_GetLumaWgt(AeHandle hAe, MI_ISP_AE_LUMA_WGT_TYPE_t *sLumaWgt)
+{
+    MS_S32 ret = SUCCESS;
+    cam_ae_handle_t *pAeHandle = (cam_ae_handle_t *)hAe;
+
+    if (pAeHandle == NULL)
+    {
+        return 6;
+    }
+
+    ret = pAeHandle->pAE_GetLumaWgtParam(hAe, (AE_LUMA_WGT_PARAM *)sLumaWgt);
+
+    return ret;
+}
+
 inline MS_S32 DrvAlgo_IF_AE_GetDayNightInfo(AeHandle hAe, MI_ISP_DAYNIGHT_INFO_TYPE_t *sDayNightInfo)
 {
     MS_S32 ret = SUCCESS;
@@ -3910,6 +3942,9 @@ MS_S32 DrvAlgo_IF_ApiSet(MS_U32 nCtlID, AeHandle pAEHandle, AwbHandle pAWBHandle
         case ID_API_ISP_AE_DAYNIGHT_DETECTION:
             ISP_API_CALL(DrvAlgo_IF_AE_SetDayNightDetection, pAEHandle, MI_ISP_DAYNIGHT_DETECTION_TYPE_t);
             break;
+        case ID_API_ISP_AE_LUMA_WGT:
+            ISP_API_CALL(DrvAlgo_IF_AE_SetLumaWgt, pAEHandle, MI_ISP_AE_LUMA_WGT_TYPE_t);
+            break;
         case ID_API_ISP_AWB_ATTR:
             ISP_API_CALL(DrvAlgo_IF_AWB_SetAttr, pAWBHandle, MI_ISP_AWB_ATTR_TYPE_t);
             break;
@@ -4266,6 +4301,9 @@ MS_S32 DrvAlgo_IF_ApiGet(MS_U32 nCtlID, AeHandle pAEHandle, AwbHandle pAWBHandle
             break;
         case ID_API_ISP_AE_DAYNIGHT_DETECTION:
             ISP_API_CALL(DrvAlgo_IF_AE_GetDayNightDetection, pAEHandle, MI_ISP_DAYNIGHT_DETECTION_TYPE_t);
+            break;
+        case ID_API_ISP_AE_LUMA_WGT:
+            ISP_API_CALL(DrvAlgo_IF_AE_GetLumaWgt, pAEHandle, MI_ISP_AE_LUMA_WGT_TYPE_t);
             break;
         case ID_API_ISP_AE_QUERY_DAYNIGHT_INFO:
             ISP_API_CALL(DrvAlgo_IF_AE_GetDayNightInfo, pAEHandle, MI_ISP_DAYNIGHT_INFO_TYPE_t);
