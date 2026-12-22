@@ -4264,6 +4264,15 @@ MI_S32 MI_SYS_IMPL_GetCurPts(MI_U64 *pu64Pts)
     return MI_SUCCESS;
 }
 
+MI_S32 MI_SYS_IMPL_MiPts2BootTimePts(MI_U64 u64MiPts, MI_U64 *pu64BootPts)
+{
+    if (!pu64BootPts)
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+
+    *pu64BootPts = u64MiPts - g_ptsBase + g_ptsBaseMonoUs;
+    return MI_SUCCESS;
+}
+
 MI_S32 MI_SYS_IMPL_InitPtsBase(MI_U64 u64PtsBase)
 {
     CamOsTimespec_t ts;

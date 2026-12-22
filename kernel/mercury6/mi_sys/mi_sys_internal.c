@@ -359,6 +359,11 @@ MI_S32 mi_sys_GetCurPts(MI_U64 *pu64Pts)
     return MI_SYS_IMPL_GetCurPts(pu64Pts);
 }
 
+MI_S32 mi_sys_MiPts2BootTimePts(MI_U64 u64MiPts, MI_U64 *pu64BootPts)
+{
+    return MI_SYS_IMPL_MiPts2BootTimePts(u64MiPts, pu64BootPts);
+}
+
 MI_S32 mi_sys_GetChnMMAConf(MI_ModuleId_e eModId, MI_U32 u32DevId, MI_U32 u32ChnId, void *pu8MMAHeapName, MI_U32 u32Length)
 {
     return MI_SYS_IMPL_GetChnMMAConf(eModId, u32DevId, u32ChnId, pu8MMAHeapName, u32Length);
@@ -522,6 +527,7 @@ EXPORT_SYMBOL(mi_sys_RingPool_DumpRecordInfo);
 EXPORT_SYMBOL(mi_sys_RingPool_SetRecordMinAllocSize);
 EXPORT_SYMBOL(mi_sys_RingPool_GetRingPoolConfig);
 EXPORT_SYMBOL(mi_sys_GetCurPts);
+EXPORT_SYMBOL(mi_sys_MiPts2BootTimePts);
 EXPORT_SYMBOL(mi_sys_GetChnMMAConf);
 EXPORT_SYMBOL(mi_sys_PrivateDevChnHeapAlloc);
 EXPORT_SYMBOL(mi_sys_PrivateDevChnHeapFree);

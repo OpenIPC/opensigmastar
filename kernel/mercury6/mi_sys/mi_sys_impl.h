@@ -512,6 +512,7 @@ MI_S32 MI_SYS_IMPL_GetBindbyDest(MI_SYS_ChnPort_t *pstChnInputPort, MI_SYS_ChnPo
 MI_S32 MI_SYS_IMPL_GetVersion(MI_SYS_Version_t *pstVersion);
 
 MI_S32 MI_SYS_IMPL_GetCurPts(MI_U64 *pu64Pts);
+MI_S32 MI_SYS_IMPL_MiPts2BootTimePts(MI_U64 u64MiPts, MI_U64 *pu64BootPts);
 
 MI_S32 MI_SYS_IMPL_InitPtsBase(MI_U64 u64PtsBase);
 
