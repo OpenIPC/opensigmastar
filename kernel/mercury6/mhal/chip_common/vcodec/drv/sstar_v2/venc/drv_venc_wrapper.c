@@ -3207,8 +3207,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 if (u32MinQp < 12 || u32MinQp > 48 || u32MaxQp < 12 || u32MaxQp > 48 || u32MaxQp < u32MinQp)
                 {
                     VEN_WRN("Vbr invalid QP set. u32MaxQp=%d u32MinQp=%d. QP range=[%d %d]\n", u32MaxQp, u32MinQp, 12, 48);
-                    u32MinQp = (u32MinQp < 12) ? 12 : u32MinQp;
-                    u32MaxQp = (u32MaxQp >= 48) ? 48 : u32MaxQp;
+                    u32MaxQp = uClip3(12, 48, u32MaxQp);
+                    u32MinQp = uClip3(12, u32MaxQp, u32MinQp);
                 }
 
                 if (pstOpenPara->rcEnable != 1 || pstOpenPara->rcMode != RC_MODE_VBR)
@@ -3335,8 +3335,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 if (u32MinQp < 12 || u32MinQp > 48 || u32MaxQp < 12 || u32MaxQp > 48 || u32MaxQp < u32MinQp)
                 {
                     VEN_WRN("Avbr invalid QP set. u32MaxQp=%d u32MinQp=%d. QP range=[%d %d]\n", u32MaxQp, u32MinQp, 12, 48);
-                    u32MinQp = (u32MinQp < 12) ? 12 : u32MinQp;
-                    u32MaxQp = (u32MaxQp >= 48) ? 48 : u32MaxQp;
+                    u32MaxQp = uClip3(12, 48, u32MaxQp);
+                    u32MinQp = uClip3(12, u32MaxQp, u32MinQp);
                 }
 
                 if (pstOpenPara->rcEnable != 1 || pstOpenPara->rcMode != RC_MODE_AVBR)
@@ -3463,8 +3463,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 if (u32MinQp < 12 || u32MinQp > 48 || u32MaxQp < 12 || u32MaxQp > 48 || u32MaxQp < u32MinQp)
                 {
                     VEN_WRN("Ubr invalid QP set. u32MaxQp=%d u32MinQp=%d. QP range=[%d %d]\n", u32MaxQp, u32MinQp, 12, 48);
-                    u32MinQp = (u32MinQp < 12) ? 12 : u32MinQp;
-                    u32MaxQp = (u32MaxQp >= 48) ? 48 : u32MaxQp;
+                    u32MaxQp = uClip3(12, 48, u32MaxQp);
+                    u32MinQp = uClip3(12, u32MaxQp, u32MinQp);
                 }
 
                 if (pstOpenPara->rcEnable != 1 || pstOpenPara->rcMode != RC_MODE_UBR)
@@ -3718,10 +3718,10 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 {
                     VEN_WRN("Cbr invalid QP set. u32MaxQp=%d u32MinQp=%d. u32MaxIQp=%d. u32MinIQp=%d. QP range=[%d %d]\n",
                             u32MaxQp, u32MinQp, u32MaxIQp, u32MinIQp, 12, 48);
-                    u32MinQp = (u32MinQp < 12) ? 12 : u32MinQp;
-                    u32MaxQp = (u32MaxQp >= 48) ? 48 : u32MaxQp;
-                    u32MinIQp = (u32MinIQp < 12) ? 12 : u32MinIQp;
-                    u32MaxIQp = (u32MaxIQp >= 48) ? 48 : u32MaxIQp;
+                    u32MaxQp = uClip3(12, 48, u32MaxQp);
+                    u32MinQp = uClip3(12, u32MaxQp, u32MinQp);
+                    u32MaxIQp = uClip3(12, 48, u32MaxIQp);
+                    u32MinIQp = uClip3(12, u32MaxIQp, u32MinIQp);
                 }
 
                 if (u32MaxISize > 0x0FFFFFFF || u32MaxPSize > 0x0FFFFFFF)
@@ -3844,8 +3844,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 {
                     VEN_WRN("Vbr invalid QP set. u32MaxIQP=%d. u32MinIQP=%d. QP range =[%d %d]\n", u32MaxIQP, u32MinIQP,
                             12, 48);
-                    u32MinIQP = (u32MinIQP < 12) ? 12 : u32MinIQP;
-                    u32MaxIQP = (u32MaxIQP >= 48) ? 48 : u32MaxIQP;
+                    u32MaxIQP = uClip3(12, 48, u32MaxIQP);
+                    u32MinIQP = uClip3(12, u32MaxIQP, u32MinIQP);
                 }
 
                 if (u32MaxISize > 0x0FFFFFFF || u32MaxPSize > 0x0FFFFFFF)
@@ -3989,8 +3989,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 {
                     VEN_WRN("Avbr invalid QP set. u32MaxIQP=%d. u32MinIQP=%d. QP range =[%d %d]\n", u32MaxIQP, u32MinIQP,
                             12, 48);
-                    u32MinIQP = (u32MinIQP < 12) ? 12 : u32MinIQP;
-                    u32MaxIQP = (u32MaxIQP >= 48) ? 48 : u32MaxIQP;
+                    u32MaxIQP = uClip3(12, 48, u32MaxIQP);
+                    u32MinIQP = uClip3(12, u32MaxIQP, u32MinIQP);
                 }
 
                 if (u32MaxISize > 0x0FFFFFFF || u32MaxPSize > 0x0FFFFFFF)
