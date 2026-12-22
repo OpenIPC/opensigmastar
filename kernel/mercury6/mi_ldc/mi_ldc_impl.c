@@ -150,6 +150,8 @@ static inline MHAL_LDC_WDMA_FMT_E _MI_LDC_IMPL_ConvertSysFmt2WdmaFmt(MI_SYS_Pixe
     {
         case E_MI_SYS_PIXEL_FRAME_BGRA8888:
             return MHAL_LDC_WDMA_FMT_BGRA8888;
+        case E_MI_SYS_PIXEL_FRAME_YUV422_YUYV:
+            return MHAL_LDC_WDMA_FMT_YUV422_PACK;
         case E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_420:
             return MHAL_LDC_WDMA_FMT_YUV420_SEMI_PLANAR;
         case E_MI_SYS_PIXEL_FRAME_ARGB8888:
@@ -223,6 +225,10 @@ MODULE_PARM_DESC(thread_priority, "set ldc work thread priority");
 static MI_U32 g_cmdqBuffSize = 0x60000;
 module_param_named(CMDQBUFFSIZE, g_cmdqBuffSize, uint, 0644);
 MODULE_PARM_DESC(CMDQBUFFSIZE, "set Ldc cmdq buffer size");
+
+static bool g_bYuyvOutput = FALSE;
+module_param_named(yuyv_output, g_bYuyvOutput, bool, 0644);
+MODULE_PARM_DESC(yuyv_output, "MI_LDC_SetOutputPortAttr: pixel format 0 selects YUYV output, not the NV12 default");
 
 static inline MI_LDC_IMPL_DevInfo_t *_MI_LDC_IMPL_GetLdcDevInfo(MI_U32 u32DevId, void *UserData)
 {
@@ -492,7 +498,8 @@ static inline MI_U32 _MI_LDC_IMPL_SetChannelViewInfo(MI_LDC_IMPL_ChnInfo_t *pstC
     pstChnInfo->stOutPortInfo[0].stPortMode.u16Width = pstBinHead->stSclOutImage.u16Width;
     pstChnInfo->stOutPortInfo[0].stPortMode.u16Height = pstBinHead->stSclOutImage.u16Height;
 
-    if (pstChnInfo->stOutPortInfo[0].stPortMode.ePixelFmt == E_MI_SYS_PIXEL_FRAME_YUV422_YUYV)
+    if (pstChnInfo->stOutPortInfo[0].stPortMode.ePixelFmt == E_MI_SYS_PIXEL_FRAME_YUV422_YUYV
+        && !pstChnInfo->stOutPortInfo[0].bYuyvOutput)
         pstChnInfo->stOutPortInfo[0].stPortMode.ePixelFmt = E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_420;
 
     LDC_INFO(759, "set output fmt:%d ", pstChnInfo->stOutPortInfo[0].stPortMode.ePixelFmt);
@@ -1033,7 +1040,8 @@ static MI_S32 _MI_LDC_IMPL_HalWdmaSetting(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_
     MI_BOOL bMirror = FALSE;
     MI_BOOL bFlip = FALSE;
     MI_U32 u32Pitch = pstTask->pstOutputFrame->u32Stride[0];
-    MI_U32 u32LineOffset = (eWdmaFmt == MHAL_LDC_WDMA_FMT_YUV420_SEMI_PLANAR) ? u32Pitch : u32Pitch / 4;
+    MI_U32 u32PixelBytes = (eWdmaFmt == MHAL_LDC_WDMA_FMT_YUV420_SEMI_PLANAR) ? 1 : ((eWdmaFmt == MHAL_LDC_WDMA_FMT_YUV422_PACK) ? 2 : 4);
+    MI_U32 u32LineOffset = u32Pitch / u32PixelBytes;
     MI_U32 u32YAddrOffset;
     MI_U32 u32UVAddrOffset;
 
@@ -1079,7 +1087,7 @@ static MI_S32 _MI_LDC_IMPL_HalWdmaSetting(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_
 
     if (eWdmaFmt != MHAL_LDC_WDMA_FMT_YUV420_SEMI_PLANAR)
     {
-        u32YAddrOffset = u32YAddrOffset * 4;
+        u32YAddrOffset = u32YAddrOffset * u32PixelBytes;
         u32UVAddrOffset = 0;
     }
 
@@ -2969,6 +2977,7 @@ __exit_unlock:
 
 MI_S32 MI_LDC_IMPL_SetOutputPortAttr(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_OutputPortAttr_t *pstSetOutputAttr)
 {
+    MI_S32 s32Ret = MI_SUCCESS;
     MI_U8 u8Port;
     MI_LDC_IMPL_OutPortInfo_t *pstOutPortInfo = NULL;
     MI_LDC_IMPL_ChnInfo_t *pstChnInfo = NULL;
@@ -2989,18 +2998,22 @@ MI_S32 MI_LDC_IMPL_SetOutputPortAttr(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_
         for (u8Port = 0; u8Port < MI_LDC_MAX_OUTPUTPORT_NUM; u8Port++)
         {
             pstOutPortInfo = &pstChnInfo->stOutPortInfo[u8Port];
-            if (_MI_LDC_IMPL_ConvertSysFmt2WdmaFmt(pstSetOutputAttr->ePixelFmt) != MHAL_LDC_WDMA_FMT_NUM)
+            if (_MI_LDC_IMPL_ConvertSysFmt2WdmaFmt(pstSetOutputAttr->ePixelFmt) == MHAL_LDC_WDMA_FMT_NUM)
             {
-                LDC_INFO(3971, "set output fmt:%d ", pstSetOutputAttr->ePixelFmt);
-                pstOutPortInfo->stPortMode.ePixelFmt = pstSetOutputAttr->ePixelFmt;
+                s32Ret = MI_ERR_LDC_ILLEGAL_PARAM;
+                break;
             }
+            LDC_INFO(3971, "set output fmt:%d ", pstSetOutputAttr->ePixelFmt);
+            pstOutPortInfo->bYuyvOutput = (pstSetOutputAttr->ePixelFmt == E_MI_SYS_PIXEL_FRAME_YUV422_YUYV && g_bYuyvOutput);
+            if (pstSetOutputAttr->ePixelFmt != E_MI_SYS_PIXEL_FRAME_YUV422_YUYV || g_bYuyvOutput)
+                pstOutPortInfo->stPortMode.ePixelFmt = pstSetOutputAttr->ePixelFmt;
         }
     }
     LDC_CHN_WUNLOCK(3988, pstChnInfo);
 
     LDC_EXIT(3990, "");
 
-    return MI_SUCCESS;
+    return s32Ret;
 }
 
 MI_S32 MI_LDC_IMPL_GetInputRect(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_SYS_WindowRect_t *pstSrcRect)

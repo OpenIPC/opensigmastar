@@ -31,6 +31,7 @@ typedef struct MI_LDC_IMPL_MmaBuf_s MI_LDC_IMPL_MmaBuf_t;
 struct MI_LDC_IMPL_OutPortInfo_s
 {
     MI_BOOL bEnable;
+    MI_BOOL bYuyvOutput;
     MI_LDC_OutputPortAttr_t stPortMode;
     MI_U64 u64GetOutputBufferCnt;
     MI_U64 u64GetOutputBuffFailCnt;
