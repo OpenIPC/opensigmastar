@@ -53,39 +53,6 @@ static inline MI_BOOL _MI_SYS_IMPL_IsInputPortEnabled(MI_SYS_InputPort_t *pstInp
     return pstInputPort->pstChnPass->pstDevChn->bChnEnable && pstInputPort->bPortEnable;
 }
 
-static inline MI_BOOL _MI_SYS_IMPL_NeedAllocBufAlways(MI_SYS_OutputPort_t *pstOutputPort)
-{
-    MI_SYS_BUG_ON(__LINE__, !pstOutputPort);
-
-    if (pstOutputPort->pstDevPass->pstModDev->eModuleId == E_MI_MODULE_ID_VDEC)
-        return TRUE;
-
-    return FALSE;
-}
-
-static inline MI_BOOL _MI_SYS_IMPL_NeedCalcTrueFrmrate(MI_SYS_InputPort_t *pstInputPort)
-{
-    MI_SYS_OutputPort_t *pstOutputPort;
-
-
-
-    pstOutputPort = pstInputPort->pstBindPeerOutputPort;
-    MI_SYS_BUG_ON(__LINE__, !pstOutputPort);
-
-    if (pstOutputPort->pstDevPass->pstModDev->eModuleId == E_MI_MODULE_ID_VDEC)
-    {
-        return TRUE;
-    }
-
-    if (pstInputPort->pstDevPass->pstModDev->eModuleId == E_MI_MODULE_ID_ISP
-        || pstInputPort->pstDevPass->pstModDev->eModuleId == E_MI_MODULE_ID_VENC)
-    {
-        return TRUE;
-    }
-
-    return FALSE;
-}
-
 inline MI_S32 MI_SYS_IMPL_ResetInputPortFRC(MI_SYS_InputPort_t *pstInputPort)
 {
     E_MI_SYS_FRC_TYPE_e index;
@@ -297,34 +264,20 @@ MI_S32 MI_SYS_IMPL_SetFrameRate(MI_SYS_InputPort_t *pstInputPort, MI_U32 u32SrcF
 static inline void _MI_SYS_IMPL_GetTrueFrmrate(MI_SYS_InputPort_t *pstInputPort, mi_sys_FrameRate_t **ppstSrcFrmrate,
                                                mi_sys_FrameRate_t **ppstDstFrmrate)
 {
-    if (_MI_SYS_IMPL_NeedCalcTrueFrmrate(pstInputPort))
+    if (MI_SYS_FRMRATE_INVALID(pstInputPort->stPrevBindPortFR)
+        || pstInputPort->u32BufRcParamAlloc == 0xFFFFFFFF)
     {
         *ppstSrcFrmrate = &pstInputPort->stSrcFrmrate;
         *ppstDstFrmrate = &pstInputPort->stDstFrmrate;
-
-
-
-
-
         MI_SYS_BUG_ON(__LINE__, !((*ppstSrcFrmrate)->u32Den));
     }
     else
     {
-        if (MI_SYS_FRMRATE_INVALID(pstInputPort->stPrevBindPortFR)
-            || pstInputPort->u32BufRcParamAlloc == 0xFFFFFFFF)
-        {
-            *ppstSrcFrmrate = &pstInputPort->stSrcFrmrate;
-            *ppstDstFrmrate = &pstInputPort->stDstFrmrate;
-            MI_SYS_BUG_ON(__LINE__, !((*ppstSrcFrmrate)->u32Den));
-        }
-        else
-        {
-            *ppstSrcFrmrate = &pstInputPort->stPrevBindPortFR;
-            *ppstDstFrmrate = &pstInputPort->stDstFrmrate;
-        }
-
-        MI_SYS_BUG_ON(__LINE__, !((*ppstDstFrmrate)->u32Den));
+        *ppstSrcFrmrate = &pstInputPort->stPrevBindPortFR;
+        *ppstDstFrmrate = &pstInputPort->stDstFrmrate;
     }
+
+    MI_SYS_BUG_ON(__LINE__, !((*ppstDstFrmrate)->u32Den));
 }
 
 MI_BOOL MI_SYS_IMPL_RcAcceptBufDispatch(struct MI_SYS_InputPort_s *pstInputPort)
@@ -452,7 +405,7 @@ MI_BOOL MI_SYS_IMPL_RcAcceptBufAlloc(struct MI_SYS_InputPort_s *pstInputPort)
             return TRUE;
         }
 
-        return _MI_SYS_IMPL_NeedAllocBufAlways(pstInputPort->pstBindPeerOutputPort);
+        return FALSE;
     }
     else
     {
@@ -736,13 +689,10 @@ void MI_SYS_IMPL_CalcOutputPortFrameRate(struct MI_SYS_OutputPort_s *pstOutputPo
                     continue;
                 }
 
-                if (!_MI_SYS_IMPL_NeedCalcTrueFrmrate(pstCur))
-                {
-                    pstCur->u32BufRcParamAlloc /= pstCur->stSrcFrmrate.u32Den;
-                    pstCur->u32BufRcParamAlloc *= pstRtFRC->stFR.u32Den;
-                    pstCur->u32BufRcParamDispatch /= pstCur->stSrcFrmrate.u32Den;
-                    pstCur->u32BufRcParamDispatch *= pstRtFRC->stFR.u32Den;
-                }
+                pstCur->u32BufRcParamAlloc /= pstCur->stSrcFrmrate.u32Den;
+                pstCur->u32BufRcParamAlloc *= pstRtFRC->stFR.u32Den;
+                pstCur->u32BufRcParamDispatch /= pstCur->stSrcFrmrate.u32Den;
+                pstCur->u32BufRcParamDispatch *= pstRtFRC->stFR.u32Den;
             }
 
             pstCur->stPrevBindPortFR = pstRtFRC->stFR;
