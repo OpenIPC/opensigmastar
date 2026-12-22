@@ -142,6 +142,11 @@ MS_S32 MHAL_LDC_DestroyDevice(MHAL_LDC_DEV_HANDLE pDevHandle)
         LDC_ERR(221, "DeInit Module Fail\r\n");
     }
 
+    if (m_pvLdcDevHandle == pstDev)
+    {
+        m_pvLdcDevHandle = NULL;
+    }
+
     CamOsMutexDestroy(&pstDev->stDevMutex);
 
     CamOsMemRelease(pstDev);
@@ -165,9 +170,9 @@ MS_S32 MHAL_LDC_GetDevConfig(MHAL_LDC_DEV_HANDLE pDevHandle, MS_U32 eType, void 
         return E_MHAL_ERR_NULL_PTR;
     }
 
-    pstInst = pstDev->pstInsts[u32CurInstId];
+    pstInst = (u32CurInstId < CAM_OS_ARRAY_SIZE(pstDev->pstInsts)) ? pstDev->pstInsts[u32CurInstId] : NULL;
 
-    if (eType > 7)
+    if (eType > 7 || (eType > 1 && pstInst == NULL))
     {
         return E_MHAL_ERR_NULL_PTR;
     }
@@ -247,6 +252,7 @@ MS_S32 MHAL_LDC_CreateInstance(MHAL_LDC_DEV_HANDLE pDevHandle, MHAL_LDC_INST_HAN
         return 0;
     }
 
+    CamOsMutexDestroy(&pstInst->stInstMutex);
     CamOsMemRelease(pstInst);
 
     return E_MHAL_ERR_ILLEGAL_PARAM;
