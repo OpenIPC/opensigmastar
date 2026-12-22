@@ -2757,24 +2757,55 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
         {
             MHAL_VENC_ParamRef_t *pVEncRef = (MHAL_VENC_ParamRef_t *)pstParam;
             EncOpenInfo *pEncOP = pCtx->pOpenInfo;
+            int32 refLayerMode = 0;
+            int32 useLongTerm = 0;
 
-            if (VEN_CHECK_VERSION(pVEncRef, MHAL_VENC_ParamRef_t, 1))
+            if (VEN_CHECK_VERSION(pVEncRef, MHAL_VENC_ParamRef_t, 1) || pVEncRef->u32Enhance == 0xFFFFFFFF)
             {
                 eError = E_MHAL_ERR_ILLEGAL_PARAM;
                 break;
+            }
+
+            if (pVEncRef->bEnablePred == 1 && pVEncRef->u32Enhance == 1)
+                refLayerMode = 1;
+            else if (pVEncRef->bEnablePred == 1 && pVEncRef->u32Enhance == 3 && pVEncRef->u32Base == 1)
+                refLayerMode = 2;
+            else if (pVEncRef->u32Enhance)
+                useLongTerm = 1;
+
+            if (pCtx->state > ENCODER_STATE_READY
+                && (pCtx->eRefLayerMode != refLayerMode || (refLayerMode == 0 && pWaveParam->useLongTerm != useLongTerm)))
+            {
+                VEN_WRN("ref structure %d->%d longterm %d->%d must be set before the stream starts\n", pCtx->eRefLayerMode,
+                        refLayerMode, pWaveParam->useLongTerm, useLongTerm);
+                eError = E_MHAL_ERR_SYS_NOTREADY;
+                break;
+            }
+
+            if (refLayerMode && pWaveParam->intraRefreshMode)
+            {
+                VEN_WRN("intra refresh is not available with ref layer mode %d\n", refLayerMode);
+                pWaveParam->intraRefreshMode = 0;
+                pWaveParam->intraRefreshArg = 0;
+                pWaveParam->intraMbRefreshMode = 0;
+                pWaveParam->intraMbRefreshArg = 0;
+                if (pCtx->state > ENCODER_STATE_INIT_SEQ)
+                    pstOpenPara->enable_option |= 0x40;
+                pCtx->frameIdx = 0;
             }
 
             if (pVEncRef->u32Enhance == 0)
             {
                 phostEncConfig->useAsLongtermPeriod = 0;
                 phostEncConfig->refLongtermPeriod = 0;
+                phostEncConfig->longterm_pred_enable = 0;
                 pWaveParam->useLongTerm = 0;
                 ResetgopParameter(pEncOP);
                 if (pCtx->recRefRingEnable)
                     pstOpenPara->inPlaceBufferMode = 1;
                 pCtx->eRefLayerMode = 0;
             }
-            else if (pVEncRef->bEnablePred == 1 && pVEncRef->u32Enhance == 1)
+            else if (refLayerMode == 1)
             {
                 phostEncConfig->useAsLongtermPeriod = 0;
                 phostEncConfig->refLongtermPeriod = 0;
@@ -2803,7 +2834,7 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                     pstOpenPara->inPlaceBufferMode = 0;
                 pCtx->eRefLayerMode = 1;
             }
-            else if (pVEncRef->bEnablePred == 1 && pVEncRef->u32Enhance == 3 && pVEncRef->u32Base == 1)
+            else if (refLayerMode == 2)
             {
                 phostEncConfig->useAsLongtermPeriod = 0;
                 phostEncConfig->refLongtermPeriod = 0;
@@ -2844,10 +2875,6 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 if (pCtx->recRefRingEnable)
                     pstOpenPara->inPlaceBufferMode = 0;
                 pCtx->eRefLayerMode = 2;
-            }
-            else if (pVEncRef->u32Enhance == 0xFFFFFFFF)
-            {
-                eError = E_MHAL_ERR_ILLEGAL_PARAM;
             }
             else
             {
