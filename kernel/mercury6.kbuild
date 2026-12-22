@@ -3,7 +3,7 @@
 M6 := mercury6
 SS := $(srctree)/drivers/sstar
 
-M6_MODULES := mi_common mi_sys mi_sensor mi_shadow mi_scl mi_isp mi_vif mi_rgn mi_venc mi_ldc mi_ai mi_ao
+M6_MODULES := mi_common mi_sys mi_sensor mi_shadow mi_scl mi_isp mi_vif mi_rgn mi_venc mi_ldc mi_ai mi_ao mi_ipu
 
 ccflags-y += -I$(src)/$(M6)/include -I$(src)/$(M6)/mi_sys -I$(src)/../include/mercury6 \
 	-I$(SS)/include -I$(SS)/include/$(M6) -I$(SS)/cam_os_wrapper/pub \
