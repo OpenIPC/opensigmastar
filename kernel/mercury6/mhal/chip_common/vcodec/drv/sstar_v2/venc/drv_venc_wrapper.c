@@ -191,6 +191,8 @@ unsigned int RC_SCENE_RECOVER_PATCH;
 
 unsigned int RC_BITRATE_TOLERANCE = 6;
 
+unsigned int CHANGE_RC_MODEL_FORCE_I = 1;
+
 module_param(AVBR_SAD_THD, uint, S_IRUGO | S_IWUSR);
 module_param(AVBR_MOTION_RESPONSE_LEVEL, uint, S_IRUGO | S_IWUSR);
 module_param(AVBR_MD_DOWN_SPEED_RATIO, uint, S_IRUGO | S_IWUSR);
@@ -198,6 +200,7 @@ module_param(AVBR_STILL_BITRATE_COMPENSATE, uint, S_IRUGO | S_IWUSR);
 module_param(GRADIENT_MODEL_LEVEL, uint, S_IRUGO | S_IWUSR);
 module_param(RC_SCENE_RECOVER_PATCH, uint, S_IRUGO | S_IWUSR);
 module_param(RC_BITRATE_TOLERANCE, uint, S_IRUGO | S_IWUSR);
+module_param(CHANGE_RC_MODEL_FORCE_I, uint, S_IRUGO | S_IWUSR);
 
 int _VenGenSeiNalu(char *UserData, int Len, int Idx, char *SeiData, MHAL_VENC_Idx_e eCmd)
 {
@@ -591,6 +594,7 @@ static inline int32 SetShmParam(MhalVencCtx *pCtx)
             (pstOpenPara->bitstreamFormat == STD_HEVC) ? g_mheMinqpScaling : g_mfeMinqpScaling;
         pCtx->pshm_inst_info->in_param.rc_scene_recover = RC_SCENE_RECOVER_PATCH;
         pCtx->pshm_inst_info->in_param.rc_bitrate_tolerance = iClip3(0, 15, RC_BITRATE_TOLERANCE);
+        pCtx->pshm_inst_info->in_param.u8ChangeRcForceI = !!CHANGE_RC_MODEL_FORCE_I;
         if (pCtx->pFlushCacheCb)
             pCtx->pFlushCacheCb(pCtx->pshm_inst_info, sizeof(shm_inst_t));
         else
@@ -3126,7 +3130,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                         pstOpenPara->enable_option |= 0x100;
 
                     pstOpenPara->bitRate = u32BitRate;
-                    pCtx->frameIdx = 0;
+                    if (CHANGE_RC_MODEL_FORCE_I)
+                        pCtx->frameIdx = 0;
                 }
 
                 while ((u32SrcFrmRateNum | u32SrcFrmRateDen) & 0xFFFF0000)
@@ -3147,7 +3152,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
 
                     pstOpenPara->frameRateInfo = u32SrcFrmRate;
                     pWaveParam->timeScale = u32SrcFrmRateNum * 1000 / u32SrcFrmRateDen;
-                    pCtx->frameIdx = 0;
+                    if (CHANGE_RC_MODEL_FORCE_I)
+                        pCtx->frameIdx = 0;
                 }
 
                 u32VbvBufsize = iClip3((pstOpenPara->frameRateInfoV2.frameRateInfoDen + 1) * 5000
@@ -3161,7 +3167,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                         pstOpenPara->enable_option |= 0x200;
 
                     pstOpenPara->vbvBufferSize = u32VbvBufsize;
-                    pCtx->frameIdx = 0;
+                    if (CHANGE_RC_MODEL_FORCE_I)
+                        pCtx->frameIdx = 0;
                 }
             }
             else if (pVEncRcInfo->eRcMode == E_MHAL_VENC_RC_MODE_H264VBR || pVEncRcInfo->eRcMode == E_MHAL_VENC_RC_MODE_H265VBR)
@@ -3239,7 +3246,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                         pstOpenPara->enable_option |= 0x100;
 
                     pstOpenPara->bitRate = u32MaxBitRate;
-                    pCtx->frameIdx = 0;
+                    if (CHANGE_RC_MODEL_FORCE_I)
+                        pCtx->frameIdx = 0;
                 }
 
                 while ((u32SrcFrmRateNum | u32SrcFrmRateDen) & 0xFFFF0000)
@@ -3259,7 +3267,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                         pstOpenPara->enable_option |= 0x4;
 
                     pstOpenPara->frameRateInfo = u32SrcFrmRate;
-                    pCtx->frameIdx = 0;
+                    if (CHANGE_RC_MODEL_FORCE_I)
+                        pCtx->frameIdx = 0;
                 }
 
                 if (pWaveParam->maxQpP != u32MaxQp)
@@ -3289,7 +3298,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                         pstOpenPara->enable_option |= 0x200;
 
                     pstOpenPara->vbvBufferSize = u32VbvBufsize;
-                    pCtx->frameIdx = 0;
+                    if (CHANGE_RC_MODEL_FORCE_I)
+                        pCtx->frameIdx = 0;
                 }
             }
             else if (pVEncRcInfo->eRcMode == E_MHAL_VENC_RC_MODE_H264AVBR || pVEncRcInfo->eRcMode == E_MHAL_VENC_RC_MODE_H265AVBR)
@@ -3367,7 +3377,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                         pstOpenPara->enable_option |= 0x100;
 
                     pstOpenPara->bitRate = u32MaxBitRate;
-                    pCtx->frameIdx = 0;
+                    if (CHANGE_RC_MODEL_FORCE_I)
+                        pCtx->frameIdx = 0;
                 }
 
                 while ((u32SrcFrmRateNum | u32SrcFrmRateDen) & 0xFFFF0000)
@@ -3387,7 +3398,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                         pstOpenPara->enable_option |= 0x4;
 
                     pstOpenPara->frameRateInfo = u32SrcFrmRate;
-                    pCtx->frameIdx = 0;
+                    if (CHANGE_RC_MODEL_FORCE_I)
+                        pCtx->frameIdx = 0;
                 }
 
                 if (pWaveParam->maxQpP != u32MaxQp)
@@ -3417,7 +3429,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                         pstOpenPara->enable_option |= 0x200;
 
                     pstOpenPara->vbvBufferSize = u32VbvBufsize;
-                    pCtx->frameIdx = 0;
+                    if (CHANGE_RC_MODEL_FORCE_I)
+                        pCtx->frameIdx = 0;
                 }
             }
             else if (pVEncRcInfo->eRcMode == E_MHAL_VENC_RC_MODE_H264UBR || pVEncRcInfo->eRcMode == E_MHAL_VENC_RC_MODE_H265UBR)
@@ -3613,7 +3626,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
 
                     pstOpenPara->frameRateInfo = u32SrcFrmRate;
                     pWaveParam->timeScale = u32SrcFrmRateNum * 1000 / u32SrcFrmRateDen;
-                    pCtx->frameIdx = 0;
+                    if (CHANGE_RC_MODEL_FORCE_I)
+                        pCtx->frameIdx = 0;
                 }
 
                 if (phostEncConfig->bgFps.i_src_frame_rate)
