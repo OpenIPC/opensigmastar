@@ -1799,7 +1799,6 @@ static mi_sys_TaskStatus_e _MI_LDC_IMPL_EnqueueInputTask(struct MHAL_CMDQ_CmdqIn
             }
         }
 
-        CamOsAtomicDecReturn(&pstChnInfo->stAtomTask);
         LDC_HOLD_BUF_DEC(2648, pstChnInfo);
         DBG_WRN(2649, "channel %d, drop task\n", pstInputTask->u32ChnId);
         eTaskStatus = E_MI_SYS_TASK_DROP;
