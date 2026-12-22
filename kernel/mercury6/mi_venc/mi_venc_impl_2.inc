@@ -1386,6 +1386,8 @@ MI_S32 MI_VENC_IMPL_DestroyChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
         CamOsMemRelease(pstChnRes->pu8UserData);
     pstChnRes->u32UserDataLen = 0;
     pstChnRes->bSetVui = FALSE;
+    _MI_VENC_ReleaseRingChn(pstChnRes);
+    _MI_VENC_ReleaseBind(pstChnRes);
     if (pstChnRes->pu8VatData)
         CamOsMemRelease(pstChnRes->pu8VatData);
 
@@ -1832,7 +1834,7 @@ MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
         {
             pstChnRes->bStreamOn = FALSE;
             DBG_INFO(12053, "ports disabled Chn[%d]\n", VeChn);
-            pstChnRes->pstDevRes->u32RingChnBitmap &= ~(1 << VeChn);
+            _MI_VENC_ReleaseRingChn(pstChnRes);
             pstChnRes->bStart = FALSE;
         }
 
@@ -2979,7 +2981,8 @@ MI_S32 MI_VENC_IMPL_SetH264SliceSplit(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_V
 
     CamOsTsemDown(&pstChnRes->semLock);
 
-    if (_MI_VENC_IsRingSliceSplit(pstChnRes, pstSliceSplit->bSplitEnable, pstChnRes->pstDevRes->u32RingChnBitmap & (1 << VeChn)))
+    if (_MI_VENC_IsRingSliceSplit(pstChnRes, pstSliceSplit->bSplitEnable,
+                                  _MI_VENC_IsInputRingBufMode(pstChnRes->stInputSourceConfig.eInputSrcBufferMode)))
     {
         s32Ret = MI_ERR_VENC_NOT_SUPPORT;
         goto EXIT;
@@ -3714,7 +3717,8 @@ MI_S32 MI_VENC_IMPL_SetH265SliceSplit(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_V
     }
 
     CamOsTsemDown(&pstChnRes->semLock);
-    if (_MI_VENC_IsRingSliceSplit(pstChnRes, pstSliceSplit->bSplitEnable, pstChnRes->pstDevRes->u32RingChnBitmap & (1 << VeChn)))
+    if (_MI_VENC_IsRingSliceSplit(pstChnRes, pstSliceSplit->bSplitEnable,
+                                  _MI_VENC_IsInputRingBufMode(pstChnRes->stInputSourceConfig.eInputSrcBufferMode)))
     {
         s32Ret = MI_ERR_VENC_NOT_SUPPORT;
         goto EXIT;
@@ -5286,6 +5290,9 @@ MI_S32 MI_VENC_IMPL_SetInputSourceConfig(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, M
         s32Ret = MI_ERR_VENC_NOT_SUPPORT;
         goto EXIT;
     }
+
+    if (!_MI_VENC_IsInputRingBufMode(pstInputSourceConfig->eInputSrcBufferMode))
+        _MI_VENC_ReleaseRingChn(pstChnRes);
 
     if (pstInputSourceConfig->eInputSrcBufferMode != E_MI_VENC_INPUT_MODE_HW_AUTO_SYNC)
     {

@@ -4014,6 +4014,19 @@ static inline MI_BOOL _MI_VENC_IsInputHwAutoSyncMode(MI_VENC_InputSrcBufferMode_
     return (eInputSrcBufferMode == E_MI_VENC_INPUT_MODE_HW_AUTO_SYNC);
 }
 
+static inline void _MI_VENC_ReleaseRingChn(MI_VENC_ChnRes_t *pstChnRes)
+{
+    if (pstChnRes->pstDevRes)
+        pstChnRes->pstDevRes->u32RingChnBitmap &= ~(1 << pstChnRes->u32ChnId);
+}
+
+static inline void _MI_VENC_ReleaseBind(MI_VENC_ChnRes_t *pstChnRes)
+{
+    if (pstChnRes->bBind && pstChnRes->pstDevRes && pstChnRes->eBindType == E_MI_SYS_BIND_TYPE_REALTIME)
+        CamOsAtomicDecReturn(&pstChnRes->pstDevRes->stAtomImiEnable);
+    pstChnRes->bBind = FALSE;
+}
+
 static inline MI_BOOL _MI_VENC_IsRingSliceSplit(MI_VENC_ChnRes_t *pstChnRes, MI_BOOL bSplitEnable, MI_BOOL bRing)
 {
     if (!bRing || !bSplitEnable || pstChnRes->stCtx.bByFrame)
@@ -7169,11 +7182,7 @@ MI_S32 _MI_VENC_OnUnBindInputPortPost(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindC
 
     CamOsTsemDown(&pstChnRes->semLock);
     pstChnRes->eBindModId = E_MI_MODULE_ID_MAX;
-    pstChnRes->bBind = FALSE;
-    if (pstChnRes->eBindType == E_MI_SYS_BIND_TYPE_REALTIME)
-    {
-        CamOsAtomicDecReturn(&pstChnRes->pstDevRes->stAtomImiEnable);
-    }
+    _MI_VENC_ReleaseBind(pstChnRes);
     CamOsTsemUp(&pstChnRes->semLock);
 
     DBG_EXIT(7696, "chn%u bBind:%u eBindType:%u s32Ret:0x%x\n", pstChnRes->u32ChnId, pstChnRes->bBind,
