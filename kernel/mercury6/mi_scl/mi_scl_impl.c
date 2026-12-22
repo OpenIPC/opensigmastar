@@ -1313,6 +1313,28 @@ static MI_S32 MI_SCL_IMPL_FindSclJpegSramMaxSize(MI_SCL_DEV DevId, MI_SCL_PORT P
     return MI_SUCCESS;
 }
 
+static inline MI_S32 _MI_SCL_IMPL_CheckRotOutput(MI_SCL_IMPL_ChnRes_t *pstChnRes, MI_SCL_IMPL_OutputRes_t *pstOutputPortRes)
+{
+    MI_SYS_WindowRect_t *pstInputRect = &pstChnRes->stInputPortRes[0].stInputRect;
+    MI_SYS_WindowSize_t *pstOutputSize = &pstOutputPortRes->stOutPutParam.stSCLOutputSize;
+    MI_U16 u16Width = MI_SCL_ALIGN_UP(pstInputRect->u16Width, 2);
+    MI_U16 u16Height = MI_SCL_ALIGN_UP(pstInputRect->u16Height, 2);
+
+    if (pstChnRes->stSclChnParam.eRot == E_MI_SYS_ROTATE_90 || pstChnRes->stSclChnParam.eRot == E_MI_SYS_ROTATE_270)
+    {
+        swap(u16Width, u16Height);
+    }
+
+    if (pstOutputSize->u16Width != u16Width || pstOutputSize->u16Height != u16Height)
+    {
+        DBG_ERR(1348, "dev%d, select src %d, not support scaling, rot after WxH(%d,%d), output size(%d, %d)\n", pstChnRes->devId,
+                pstChnRes->eSrcSelect, u16Width, u16Height, pstOutputSize->u16Width, pstOutputSize->u16Height);
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+
+    return MI_SUCCESS;
+}
+
 static mi_sys_TaskPrepareRes_e _MI_SCL_IMPL_OnPreProcessInputTask(MHAL_CMDQ_CmdqInterface_t *pstMHALCMDQ, mi_sys_ChnInputTaskInfo_t *pstInputTask, mi_sys_ChnTaskOutBufConfig_t *pstBufConfig, void *pUsrData)
 {
     MI_S32 u32AtomTask;
@@ -1569,6 +1591,13 @@ static mi_sys_TaskPrepareRes_e _MI_SCL_IMPL_OnPreProcessInputTask(MHAL_CMDQ_Cmdq
                 {
                     pstDevRes->u32MaxSclSramSize[pstOutputPortRes->u8SclId] = u32SramSize;
                 }
+            }
+
+            if (pstChnRes->eSrcSelect == E_MI_SCL_SRC_FROM_RDMA_ROT
+                && _MI_SCL_IMPL_CheckRotOutput(pstChnRes, pstOutputPortRes) != MI_SUCCESS)
+            {
+                DBG_ERR(1651, "dev%d, select src %d, not support scaling \n", pstDevRes->devId, pstChnRes->eSrcSelect);
+                goto DROP_TASK;
             }
 
             if (pstChnRes->eSrcSelect == E_MI_SCL_SRC_FROM_RDMA_ROT
@@ -1942,11 +1971,11 @@ static inline MI_S32 _MI_SCL_IMPL_OutputAttrConfig(MI_SCL_DEV devId, MI_SCL_IMPL
             || pstInputRes->stMhalSclRotCfg.enRotType == E_MHAL_SCL_ROTATION_270)
         {
             stSclRotAfterRect.u16Width = ALIGN(pstInputRes->stMhalSclInputSizeCfg.u16Height, 2);
-            stSclRotAfterRect.u16Height = ALIGN(pstInputRes->stMhalSclInputSizeCfg.u16Width, 8);
+            stSclRotAfterRect.u16Height = ALIGN(pstInputRes->stMhalSclInputSizeCfg.u16Width, 2);
         }
         else
         {
-            stSclRotAfterRect.u16Width = ALIGN(pstInputRes->stMhalSclInputSizeCfg.u16Width, 8);
+            stSclRotAfterRect.u16Width = ALIGN(pstInputRes->stMhalSclInputSizeCfg.u16Width, 2);
             stSclRotAfterRect.u16Height = ALIGN(pstInputRes->stMhalSclInputSizeCfg.u16Height, 2);
         }
         stSclInputRect.u16Width = stSclRotAfterRect.u16Width;
@@ -2470,18 +2499,14 @@ static mi_sys_TaskStatus_e _MI_SCL_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
                           "maxValidinputNum %d, inputbufferinfo %p, chn bstart %d\n",
                           pstInputTask->u32MaxValidInputPortNum, pstInputTask->pastInputPortBufInfo[0],
                           pstChnRes->bStart);
-        eTaskStatus = (pstInputRes->stBindSetting.u32BindMode == E_MI_SYS_BIND_TYPE_REALTIME)
-                          ? E_MI_SYS_TASK_RETRY_LATER
-                          : E_MI_SYS_TASK_DROP;
+        eTaskStatus = E_MI_SYS_TASK_DROP;
         goto EXIT;
     }
 
     if (pstOutputTask == NULL)
     {
         MI_SCL_DBG_PRINTK(pstChnDebugInfo->u32Dbglev & MI_SCL_CHN_DBG_LOOP, 2517, "output task %p \n", pstOutputTask);
-        eTaskStatus = (pstInputRes->stBindSetting.u32BindMode == E_MI_SYS_BIND_TYPE_REALTIME)
-                          ? E_MI_SYS_TASK_RETRY_LATER
-                          : E_MI_SYS_TASK_DROP;
+        eTaskStatus = E_MI_SYS_TASK_DROP;
         pstChnDebugInfo->u32EnqueOutTaskNullCnt++;
         goto EXIT;
     }
@@ -5394,7 +5419,7 @@ MI_S32 MI_SCL_IMPL_SetChnParam(MI_SCL_DEV DevId, MI_SCL_CHANNEL ChnId, MI_SCL_Ch
             pstChnRes->eSrcSelect = E_MI_SCL_SRC_FROM_RDMA_ROT;
             _MI_SCL_IMPL_ChnAttachScl(pstChnRes, pstChnRes->eSrcSelect);
             pstChnRes->stOutputPortRes[0].stOrigOutPutParam.stSCLOutputSize.u16Width =
-                ALIGN(pstChnRes->stOutputPortRes[0].stOrigOutPutParam.stSCLOutputSize.u16Width, 8);
+                ALIGN(pstChnRes->stOutputPortRes[0].stOrigOutPutParam.stSCLOutputSize.u16Width, 2);
             pstChnRes->stOutputPortRes[0].stOrigOutPutParam.stSCLOutputSize.u16Height =
                 ALIGN(pstChnRes->stOutputPortRes[0].stOrigOutPutParam.stSCLOutputSize.u16Height, 2);
         }
@@ -5667,6 +5692,12 @@ MI_S32 MI_SCL_IMPL_SetOutputPortParam(MI_SCL_DEV DevId, MI_SCL_CHANNEL ChnId, MI
                 pstOutPortParam->stSCLOutputSize.u16Width, pstOutPortParam->stSCLOutputSize.u16Height);
         return MI_ERR_SCL_ILLEGAL_PARAM;
     }
+    if (pstOutPortParam->bMirror > TRUE || pstOutPortParam->bFlip > TRUE)
+    {
+        DBG_ERR(5965, "mirror flip param invaild, mirror %d flip %d \n", pstOutPortParam->bMirror, pstOutPortParam->bFlip);
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+
     if (pstOutPortParam->ePixelFormat != E_MI_SYS_PIXEL_FRAME_YUV422_YUYV
         && pstOutPortParam->ePixelFormat != E_MI_SYS_PIXEL_FRAME_ARGB8888
         && pstOutPortParam->ePixelFormat != E_MI_SYS_PIXEL_FRAME_ABGR8888
@@ -5710,10 +5741,8 @@ MI_S32 MI_SCL_IMPL_SetOutputPortParam(MI_SCL_DEV DevId, MI_SCL_CHANNEL ChnId, MI
         pstPortRes->bUserSetOutPortCrop = FALSE;
     }
     pstPortRes->OutputPortId = portId;
-    pstPortRes->stOrigOutPutParam.stSCLOutputSize.u16Width = ALIGN(pstPortRes->stOrigOutPutParam.stSCLOutputSize.u16Width, 8);
+    pstPortRes->stOrigOutPutParam.stSCLOutputSize.u16Width = ALIGN(pstPortRes->stOrigOutPutParam.stSCLOutputSize.u16Width, 2);
     pstPortRes->stOrigOutPutParam.stSCLOutputSize.u16Height = ALIGN(pstPortRes->stOrigOutPutParam.stSCLOutputSize.u16Height, 2);
-    pstPortRes->stOutPutParam.stSCLOutputSize = pstPortRes->stOrigOutPutParam.stSCLOutputSize;
-    pstPortRes->stOutPutParam.ePixelFormat = pstPortRes->stOrigOutPutParam.ePixelFormat;
     DBG_EXIT(6010, "\n");
 EXIT:
     MI_SCL_CHN_UP_WRITE(6013, pstChnRes);
