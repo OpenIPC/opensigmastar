@@ -775,6 +775,18 @@ int DrvIsp_Suspend(void)
 }
 EXPORT_SYMBOL(DrvIsp_Suspend);
 
+static void _DrvIsp_ResetDmaEngines(ISP_HAL_HANDLE hal)
+{
+    ISP_RDMAReset(hal, ISP_DMA_PIPE0);
+    ISP_RDMAReset(hal, ISP_DMA_PIPE1);
+    ISP_Dma420SwReset(hal, 1);
+    ISP_Dma420SwReset(hal, 0);
+    ISP_DNREngineSWReset(hal, 0, 1);
+    ISP_DNREngineSWReset(hal, 0, 0);
+    ISP_RotationSWReset(hal, 1);
+    ISP_RotationSWReset(hal, 0);
+}
+
 int DrvIsp_PowerOn(ISP_DRV_HANDLE handle, u8 FrameModeEn)
 {
     u32 ulisp_pipe_loop;
@@ -796,6 +808,10 @@ int DrvIsp_PowerOn(ISP_DRV_HANDLE handle, u8 FrameModeEn)
     ISP_PixelTopClkEnable(hal, 1);
     ISP_DpcClkEnable(hal, 1);
     ISP_WdrClkEnable(hal, 1);
+    ISP_DNREngineClockEnable(hal, 0, 1);
+    ISP_ROTEngineEnable(hal, 1);
+
+    _DrvIsp_ResetDmaEngines(hal);
 
     ISP_IrqClearCounter();
 
@@ -815,19 +831,21 @@ int DrvIsp_PowerOff(ISP_DRV_HANDLE handle, u8 FrameModeEn)
         ISP_SWReset(hal, ulisp_pipe_loop, 0);
     }
 
+    _DrvIsp_ResetDmaEngines(hal);
+
     ISP_Isp2SclEnable(hal, 0);
     ISP_BayerTopClkEnable(hal, 0);
     ISP_PixelTopClkEnable(hal, 0);
     ISP_DpcClkEnable(hal, 0);
     ISP_WdrClkEnable(hal, 0);
+    ISP_DNREngineClockEnable(hal, 0, 0);
+    ISP_ROTEngineEnable(hal, 0);
     ISP_DisableISPDPClk(hal, 1);
     ISP_DisableRawDNClk(hal, 1);
 
     ISP_EnableISP(hal, ISP_PIPE_0, 0);
     ISP_EnableISP(hal, ISP_PIPE_1, 0);
     ISP_EnableISP(hal, ISP_PIPE_2, 0);
-    ISP_RDMAReset(hal, ISP_DMA_PIPE0);
-    ISP_RDMAReset(hal, ISP_DMA_PIPE1);
 
     return 0;
 }

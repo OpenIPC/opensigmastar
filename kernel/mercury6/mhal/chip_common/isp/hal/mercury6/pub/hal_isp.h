@@ -474,6 +474,8 @@ int ISP_SWReset(ISP_HAL_HANDLE hnd, ISP_PIPE_e isp_pipe, MS_BOOL enable);
 
 void ISP_IrqResetIp(ISP_HAL_HANDLE hnd, u32 nResetIpFlag);
 
+int ISP_Dma420SwReset(ISP_HAL_HANDLE hnd, MS_BOOL enable);
+
 int ISP_RotationSWReset(ISP_HAL_HANDLE hnd, MS_BOOL enable);
 
 int ISP_EnableDblBuf(ISP_HAL_HANDLE hnd, ISP_PIPE_e isp_pipe, MS_BOOL enable);

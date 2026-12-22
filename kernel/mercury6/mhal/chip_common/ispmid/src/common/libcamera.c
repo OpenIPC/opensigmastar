@@ -9174,14 +9174,14 @@ void MhalCameraClose(u32 nSerialCh)
 
             if (nCurChDataOpenedCounter == 0)
             {
-                DrvIsp_PowerOff(hIsp, IspMid_IsFrameMode(pChData->eRunningMode));
-
                 Camera3DNR_DeInit(pChData);
 
                 CameraIspAlgo_3A_StatisticDeInit();
                 CameraIspAlgo_WDR_DeInit(pChData);
 
                 DrvIsp_ExtWdmaActDisable(hIsp, ISP_WDMA_ISP_OUT, 1);
+
+                DrvIsp_PowerOff(hIsp, IspMid_IsFrameMode(pChData->eRunningMode));
             }
 
             CameraIspAlgo_WDR_ReleaseBuffer(pChData);
