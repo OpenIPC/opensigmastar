@@ -42,6 +42,7 @@ M6_CAMOS_USERS := libcus3a libispalgo libmi_ai libmi_ao libmi_hdmi libmi_ipu lib
 	libmi_shadow libmi_vdf libmi_venc
 $(foreach l,$(M6_CAMOS_USERS),$(eval M6_LIBS_$(l) += -L$(OUT) -lcam_os_wrapper))
 $(foreach l,$(M6_CAMOS_USERS),$(eval $(OUT)/$(l).so: $(OUT)/libcam_os_wrapper.so))
+M6_LIBS_libispalgo += -lm
 
 define m6_lib
 $(1): $(OUT)/$(1).so
