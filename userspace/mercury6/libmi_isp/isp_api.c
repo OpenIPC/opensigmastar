@@ -64,10 +64,12 @@ MI_S32 MI_ISP_CreateChannel(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_Chann
     stIspCreateChn.ChnId = ChnId;
     memcpy(&stIspCreateChn.stChAttr, pstChAttr, sizeof(MI_ISP_ChannelAttr_t));
     s32Ret = MI_SYSCALL(MI_ISP_CREATE_CHANNEL, &stIspCreateChn);
+    if (s32Ret != MI_SUCCESS)
+        return s32Ret;
 
     MI_ISP_EnableUserspace3A(DevId, ChnId & ~MI_ISP_SPLIT_CHN_MASK);
 
-    if (s32Ret == MI_SUCCESS && MI_ISP_GetAllSubChnId(DevId, ChnId & ~MI_ISP_SPLIT_CHN_MASK, &u32SubChnNum, au32SubChnId) == MI_SUCCESS)
+    if (MI_ISP_GetAllSubChnId(DevId, ChnId & ~MI_ISP_SPLIT_CHN_MASK, &u32SubChnNum, au32SubChnId) == MI_SUCCESS)
         _MI_ISP_SetSync3AGroup(DevId, au32SubChnId[0], u32SubChnNum, pstChAttr->u32Sync3AType);
 
     return s32Ret;
