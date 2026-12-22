@@ -1597,7 +1597,8 @@ static inline void _HalSclDmaSetBufferConfig(HalSetHwConfig_t *pstHwCfg, HalSetP
     else if (pstMhalCtx && (pstMhalCtx->eInMode == E_HAL_SCL_INPUT_MODE_RDMA || pstMhalCtx->eInMode == E_HAL_SCL_INPUT_MODE_DIP))
     {
         u32RegIdx = (pstMhalCtx->eInMode == E_HAL_SCL_INPUT_MODE_RDMA) ? 0 : 0x100;
-        HalUtilityW2BYTEMSK(0x121204 + u32RegIdx, (pstBufCfg->u32Area > 0x800) ? 0 : 0x8000, 0x8000, pCtx);
+        HalUtilityW2BYTEMSK(0x121204 + u32RegIdx, (pstBufCfg->u32Area && pstBufCfg->enPortFormat != E_HAL_SCLDMA_COLOR_YUVSep422
+                             && pstBufCfg->enPortFormat != E_HAL_SCLDMA_COLOR_YUVSep420) ? 0x8000 : 0, 0x8000, pCtx);
         HalUtilityW4BYTE(0x121250 + u32RegIdx, pstBufCfg->stDmaBufCfg.u64PhyAddr[0] >> 4, pstHwCfg->pCtx);
         HalUtilityW4BYTE(0x121254 + u32RegIdx, (pstBufCfg->stDmaBufCfg.u64PhyAddr[0] - 1 + pstBufCfg->u32Area) >> 4,
                          pstHwCfg->pCtx);
