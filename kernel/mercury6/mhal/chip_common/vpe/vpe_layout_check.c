@@ -211,7 +211,7 @@ CHECK_OFF(HalSetInputConfig_t, enPortIPMux, 24);
 CHECK_OFF(HalSetInputConfig_t, enCompress, 28);
 CHECK_OFF(HalSetInputConfig_t, enPatType, 32);
 CHECK_OFF(HalSetInputConfig_t, bBind, 36);
-CHECK_SIZE(HalSetProcessConfig_t, 224);
+CHECK_SIZE(HalSetProcessConfig_t, 248);
 CHECK_OFF(HalSetProcessConfig_t, pstInQ, 0);
 CHECK_OFF(HalSetProcessConfig_t, CmdqHandler, 4);
 CHECK_OFF(HalSetProcessConfig_t, stDmaBufCfg, 8);

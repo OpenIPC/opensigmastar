@@ -411,6 +411,8 @@ typedef struct
     unsigned char bBindJpeFail;
     unsigned char bBindJpdFail;
     unsigned char bBindVenFail;
+    HalVpeSclCropConfig_t stPreCropCfg;
+    HalSclWindowConfig_t stSrcSizeCfg;
 } HalSetProcessConfig_t;
 
 typedef struct
