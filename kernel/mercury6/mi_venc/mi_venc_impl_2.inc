@@ -1642,7 +1642,7 @@ MI_S32 MI_VENC_IMPL_StartRecvPicEx(MI_VENC_CHN VeChn, MI_VENC_RecvPicParam_t *ps
             DBG_INFO(11892, "ports enabled chn%d\n", VeChn);
     }
 
-    if (!pstChnRes->bBind)
+    if (!pstChnRes->bBind && pstChnRes->stInputSourceConfig.eInputSrcBufferMode == E_MI_VENC_INPUT_MODE_NORMAL_FRMBASE)
     {
         pstChnRes->eBindModId = E_MI_MODULE_ID_MAX;
         pstChnRes->bBind = TRUE;
