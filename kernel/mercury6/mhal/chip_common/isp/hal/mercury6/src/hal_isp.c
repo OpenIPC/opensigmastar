@@ -3291,7 +3291,7 @@ int ISP_IQEnable(ISP_HAL_HANDLE hnd, ISP_IQ_BLK blk, u8 enable)
     case IQ_UVCM:
         ISP_REG_WM(handle->isp_pxl1_cfg, PXL1_REG_ISP_R2Y_CMC_EN, enable);
         break;
-    case IQ_GAMMA_RGB_LC:
+    case IQ_GAMMA16TO16:
         break;
     case IQ_ALSC:
         ISP_REG_WM(handle->isp_alsc_cfg, ALSC_REG_EN_ALSC, enable);
