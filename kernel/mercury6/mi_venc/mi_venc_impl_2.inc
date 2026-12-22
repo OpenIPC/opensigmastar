@@ -4295,8 +4295,6 @@ MI_S32 MI_VENC_IMPL_GetH265Vui(MI_VENC_CHN VeChn, MI_VENC_ParamH265Vui_t *pstH26
 MI_S32 MI_VENC_IMPL_SetJpegParam(MI_VENC_CHN VeChn, MI_VENC_ParamJpeg_t *pstJpegParam)
 {
     MI_S32 s32Ret = MI_SUCCESS;
-    MHAL_VENC_RcInfo_t stRc;
-    int i;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
 
     if (!pstJpegParam)
@@ -4320,52 +4318,15 @@ MI_S32 MI_VENC_IMPL_SetJpegParam(MI_VENC_CHN VeChn, MI_VENC_ParamJpeg_t *pstJpeg
     }
 
     CamOsTsemDown(&pstChnRes->semLock);
-    MHAL_VENC_INIT_PARAM(MHAL_VENC_RcInfo_t, stRc, 2);
-    s32Ret = MHAL_VENC_GetParam(pstChnRes, E_MHAL_VENC_JPEG_RC, &stRc);
-    if (s32Ret != MI_SUCCESS)
+    if (pstChnRes->stChnAttr.stVeAttr.eType != E_MI_VENC_MODTYPE_JPEGE)
     {
-        DBG_ERR(14385, "chn%u get param err:0x%x.\n", pstChnRes->u32ChnId, s32Ret);
-        s32Ret = MI_ERR_VENC_UNDEFINED;
-        goto EXIT;
-    }
-
-    if (stRc.eRcMode == E_MHAL_VENC_RC_MODE_JPEGFIXQP)
-    {
-        stRc.stAttrMJPGFixQp.u32Qfactor = pstJpegParam->u32Qfactor;
-        for (i = 0; i < 64; i++)
-        {
-            stRc.stAttrMJPGFixQp.u8YQt[i] = pstJpegParam->au8YQt[i];
-            stRc.stAttrMJPGFixQp.u8CbCrQt[i] = pstJpegParam->au8CbCrQt[i];
-        }
-    }
-    else if (stRc.eRcMode == E_MHAL_VENC_RC_MODE_JPEGCBR)
-    {
-        for (i = 0; i < 64; i++)
-        {
-            stRc.stAttrMJPGCbr.u8YQt[i] = pstJpegParam->au8YQt[i];
-            stRc.stAttrMJPGCbr.u8CbCrQt[i] = pstJpegParam->au8CbCrQt[i];
-        }
-    }
-    else
-    {
-        DBG_ERR(14409, "chn%d RcMode:%d not support GetJpegParam\n", VeChn, stRc.eRcMode);
+        DBG_ERR(14385, "chn%d type:%d is not JPEG\n", VeChn, pstChnRes->stChnAttr.stVeAttr.eType);
         s32Ret = MI_ERR_VENC_NOT_SUPPORT;
         goto EXIT;
     }
 
-    s32Ret = MHAL_VENC_SetParam(pstChnRes, E_MHAL_VENC_JPEG_RC, &stRc);
-    if (s32Ret != MI_SUCCESS)
-    {
-        DBG_ERR(14417, "chn%u set param err:0x%x.\n", pstChnRes->u32ChnId, s32Ret);
-        s32Ret = MI_ERR_VENC_UNDEFINED;
-        goto EXIT;
-    }
-
-    if (stRc.eRcMode == E_MHAL_VENC_RC_MODE_JPEGFIXQP
-        && pstChnRes->stChnAttr.stRcAttr.eRcMode == E_MI_VENC_RC_MODE_MJPEGFIXQP)
-    {
-        pstChnRes->stChnAttr.stRcAttr.stAttrMjpegFixQp.u32Qfactor = pstJpegParam->u32Qfactor;
-    }
+    pstChnRes->stJpegParam = *pstJpegParam;
+    pstChnRes->bSetJpegParam = TRUE;
 
 EXIT:
     CamOsTsemUp(&pstChnRes->semLock);
@@ -4415,6 +4376,13 @@ MI_S32 MI_VENC_IMPL_GetJpegParam(MI_VENC_CHN VeChn, MI_VENC_ParamJpeg_t *pstJpeg
         {
             pstJpegParam->au8YQt[i] = stRc.stAttrMJPGFixQp.u8YQt[i];
             pstJpegParam->au8CbCrQt[i] = stRc.stAttrMJPGFixQp.u8CbCrQt[i];
+        }
+        if (pstChnRes->bSetJpegParam)
+        {
+            memcpy(pstJpegParam->au8YQt, pstChnRes->stJpegParam.au8YQt, sizeof(pstJpegParam->au8YQt));
+            memcpy(pstJpegParam->au8CbCrQt, pstChnRes->stJpegParam.au8CbCrQt, sizeof(pstJpegParam->au8CbCrQt));
+            if (stRc.eRcMode == E_MHAL_VENC_RC_MODE_JPEGFIXQP)
+                pstJpegParam->u32Qfactor = pstChnRes->stJpegParam.u32Qfactor;
         }
         s32Ret = MI_SUCCESS;
     }

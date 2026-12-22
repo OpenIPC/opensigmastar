@@ -408,11 +408,13 @@ struct MI_VENC_ChnRes_s
     MI_VENC_Dev_e eDevType;
     MI_VENC_ChnAttr_t stChnAttr;
     MI_VENC_RcParam_t stRcParam;
+    MI_VENC_ParamJpeg_t stJpegParam;
     MI_VENC_ParamRef_t stRefParam;
     MI_BOOL bSetConfig;
     MI_BOOL bSetVeAttr;
     MI_BOOL bSetRcAttr;
     MI_BOOL bSetRcParam;
+    MI_BOOL bSetJpegParam;
     MI_BOOL bSetVui;
     MI_BOOL bSetRefParam;
     MI_BOOL bSetCrop;
@@ -5597,6 +5599,62 @@ busy:
     goto exit;
 }
 
+static MI_S32 _MI_VENC_ApplyJpegParam(MI_VENC_ChnRes_t *pstChnRes)
+{
+    MI_S32 s32Ret = MI_SUCCESS;
+    MHAL_VENC_RcInfo_t stRc;
+    int i;
+
+    MHAL_VENC_INIT_PARAM(MHAL_VENC_RcInfo_t, stRc, 2);
+    s32Ret = MHAL_VENC_GetParam(pstChnRes, E_MHAL_VENC_JPEG_RC, &stRc);
+    if (s32Ret != MI_SUCCESS)
+    {
+        DBG_ERR(14385, "chn%u get param err:0x%x.\n", pstChnRes->u32ChnId, s32Ret);
+        s32Ret = MI_ERR_VENC_UNDEFINED;
+        return s32Ret;
+    }
+
+    if (stRc.eRcMode == E_MHAL_VENC_RC_MODE_JPEGFIXQP)
+    {
+        stRc.stAttrMJPGFixQp.u32Qfactor = pstChnRes->stJpegParam.u32Qfactor;
+        for (i = 0; i < 64; i++)
+        {
+            stRc.stAttrMJPGFixQp.u8YQt[i] = pstChnRes->stJpegParam.au8YQt[i];
+            stRc.stAttrMJPGFixQp.u8CbCrQt[i] = pstChnRes->stJpegParam.au8CbCrQt[i];
+        }
+    }
+    else if (stRc.eRcMode == E_MHAL_VENC_RC_MODE_JPEGCBR)
+    {
+        for (i = 0; i < 64; i++)
+        {
+            stRc.stAttrMJPGCbr.u8YQt[i] = pstChnRes->stJpegParam.au8YQt[i];
+            stRc.stAttrMJPGCbr.u8CbCrQt[i] = pstChnRes->stJpegParam.au8CbCrQt[i];
+        }
+    }
+    else
+    {
+        DBG_ERR(14409, "chn%d RcMode:%d not support SetJpegParam\n", pstChnRes->u32ChnId, stRc.eRcMode);
+        s32Ret = MI_ERR_VENC_NOT_SUPPORT;
+        return s32Ret;
+    }
+
+    s32Ret = MHAL_VENC_SetParam(pstChnRes, E_MHAL_VENC_JPEG_RC, &stRc);
+    if (s32Ret != MI_SUCCESS)
+    {
+        DBG_ERR(14417, "chn%u set param err:0x%x.\n", pstChnRes->u32ChnId, s32Ret);
+        s32Ret = MI_ERR_VENC_UNDEFINED;
+        return s32Ret;
+    }
+
+    if (stRc.eRcMode == E_MHAL_VENC_RC_MODE_JPEGFIXQP
+        && pstChnRes->stChnAttr.stRcAttr.eRcMode == E_MI_VENC_RC_MODE_MJPEGFIXQP)
+    {
+        pstChnRes->stChnAttr.stRcAttr.stAttrMjpegFixQp.u32Qfactor = pstChnRes->stJpegParam.u32Qfactor;
+    }
+
+    return s32Ret;
+}
+
 static mi_sys_TaskStatus_e _MI_VENC_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t *pstMHALCMDQ, mi_sys_ChnInputTaskInfo_t *pstInputTask, mi_sys_ChnOutputTaskInfo_t *pstOutputTask, void *pUsrData)
 {
     mi_sys_TaskStatus_e eTaskStatus;
@@ -5971,6 +6029,12 @@ config_done:
         }
 
         pstChnRes->bSetRcParam = FALSE;
+    }
+
+    if (pstChnRes->bSetJpegParam)
+    {
+        _MI_VENC_ApplyJpegParam(pstChnRes);
+        pstChnRes->bSetJpegParam = FALSE;
     }
 
     if (pstChnRes->bSetCusMap)
