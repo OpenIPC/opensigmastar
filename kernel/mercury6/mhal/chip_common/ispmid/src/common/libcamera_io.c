@@ -115,6 +115,7 @@ int CameraGetAeSource(int nCh, u8 *pu8Source);
 int CameraSetAeStatsPostProcessing(int nCh, u32 nType);
 int CameraSetAwbStatsPostProcessing(int nCh, u32 nType);
 u8 IspMid_IsSync3AApi(IspMidChData_t *pChData, u32 nCtlID);
+IspMidChData_t *IspMid_GetSync3AApiSource(IspMidChData_t *pChData, u32 nCtlID);
 int CameraSetAeParam(int nCh, CusAEResult_t *pInput);
 
 int CameraGetAwbCurStatus(int nCh, CusAWBInfo_t *pStatus);
@@ -1162,6 +1163,7 @@ s32 MS_CAM_IspApiGet(u32 nDevId, u32 nChannel, u32 nCtlID, u32 nSize, void *pDat
     AwbHandle hAwb;
     AfHandle hAf = NULL;
     IqCfgHandle hIq;
+    IspMidChData_t *pSyncData;
 
     if (gCmdFilter.fpIspApiGet)
     {
@@ -1219,6 +1221,13 @@ s32 MS_CAM_IspApiGet(u32 nDevId, u32 nChannel, u32 nCtlID, u32 nSize, void *pDat
     if ((nCtlID >= ID_API_ISP_IQ_BASE && nCtlID <= ID_API_ISP_AF_END) ||
         (nCtlID >= ID_API_CALIBRATION_20_BASE && nCtlID <= ID_API_PLUGIN_END))
     {
+        pSyncData = IspMid_GetSync3AApiSource(g_tIspMidHandler.pChData[nChannel], nCtlID);
+        if (pSyncData && pSyncData->tAe.hAe && pSyncData->tAwb.hAwb && pSyncData->tIq[pSyncData->ntIq_active_index].hIq)
+        {
+            hAe = pSyncData->tAe.hAe;
+            hAwb = pSyncData->tAwb.hAwb;
+            hIq = pSyncData->tIq[pSyncData->ntIq_active_index].hIq;
+        }
         DrvAlgo_IF_ApiGet(nCtlID, hAe, hAwb, hAf, hIq, nSize, pData);
     }
     else

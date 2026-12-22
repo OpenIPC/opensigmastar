@@ -3867,6 +3867,20 @@ u8 IspMid_IsSync3AApi(IspMidChData_t *pChData, u32 nCtlID)
     return 1;
 }
 
+IspMidChData_t *IspMid_GetSync3AApiSource(IspMidChData_t *pChData, u32 nCtlID)
+{
+    IspMidChData_t *pMaster;
+
+    if ((nCtlID < ID_API_ISP_AE_BASE) || (nCtlID > ID_API_ISP_AWB_END) || !IspMid_IsSync3AApi(pChData, nCtlID))
+        return NULL;
+
+    pMaster = g_tIspMidHandler.pChData[IspMid_GetSync3AGroup(pChData)->anCh[0]];
+    if (!pMaster || !pMaster->bChEnabled || (pMaster == pChData))
+        return NULL;
+
+    return pMaster;
+}
+
 int CameraGetSync3AInfo(int nCh, u8 bAwb, CusSync3AInfo_t *pInfo)
 {
     IspMidChData_t *pChData = ((u32)nCh < 32) ? g_tIspMidHandler.pChData[nCh] : NULL;
