@@ -595,4 +595,51 @@ struct MI_VENC_GetIntraRefresh_s
 
 typedef struct MI_VENC_GetIntraRefresh_s MI_VENC_GetIntraRefresh_t;
 
+struct MI_VENC_RingPoolGetHeadRecordDev_s
+{
+    MI_HANDLE hHandle;
+    MI_U64 u64ExtFlags;
+    MI_U64 u64Pts;
+    MI_U64 u64SeqNum;
+    MI_U64 bEndOfStream;
+    MI_U64 PA;
+    MI_U32 u32Length;
+    MI_U32 u32MaxMsToWait;
+    MI_VENC_DEV VeDev;
+    MI_S32 s32ChnId;
+    MI_U8 u8PicQP;
+    MI_S32 s32PocNum;
+    MI_U32 u32Gradient;
+};
+
+typedef struct MI_VENC_RingPoolGetHeadRecordDev_s MI_VENC_RingPoolGetHeadRecordDev_t;
+
+struct MI_VENC_RingPoolReleaseHeadRecordDev_s
+{
+    MI_HANDLE hHandle;
+    MI_VENC_DEV VeDev;
+    MI_S32 s32ChnId;
+};
+
+typedef struct MI_VENC_RingPoolReleaseHeadRecordDev_s MI_VENC_RingPoolReleaseHeadRecordDev_t;
+
+struct MI_VENC_CustomMapDev_s
+{
+    MI_VENC_DEV VeDev;
+    MI_VENC_CHN VeChn;
+    MI_PHY phyAddr;
+};
+
+typedef struct MI_VENC_CustomMapDev_s MI_VENC_CustomMapDev_t;
+
+struct MI_VENC_CustomMapsDev_s
+{
+    MI_VENC_DEV VeDev;
+    MI_VENC_CHN VeChn;
+    MI_U32 u32MaxSize;
+    MI_PHY phyAddr[2];
+};
+
+typedef struct MI_VENC_CustomMapsDev_s MI_VENC_CustomMapsDev_t;
+
 #endif

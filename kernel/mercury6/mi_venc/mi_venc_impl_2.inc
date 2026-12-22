@@ -226,21 +226,21 @@ static MI_S32 _MI_VENC_CreateMhalDevice(MI_U32 u32DevId, MI_VENC_Dev_e eDevType)
         return MI_ERR_VENC_NOT_CONFIG;
     }
 
-    if (_MI_VENC_GetMaxAlignWidth(max_width, eDevType) < pstDevRes->astSpec[eDevType].u32MinWidth
-        || _MI_VENC_GetMaxAlignHeight(max_height, eDevType) < pstDevRes->astSpec[eDevType].u32MinHeight)
+    if (_MI_VENC_GetMaxAlignWidth(pstDevRes->u32DevMaxWidth, eDevType) < pstDevRes->astSpec[eDevType].u32MinWidth
+        || _MI_VENC_GetMaxAlignHeight(pstDevRes->u32DevMaxHeight, eDevType) < pstDevRes->astSpec[eDevType].u32MinHeight)
     {
         DBG_ERR(10316, "max_width:%u or max_height:%u is lower than device min_width:%u or min_height:%u\n",
-                _MI_VENC_GetMaxAlignWidth(max_width, eDevType), _MI_VENC_GetMaxAlignHeight(max_height, eDevType),
+                _MI_VENC_GetMaxAlignWidth(pstDevRes->u32DevMaxWidth, eDevType), _MI_VENC_GetMaxAlignHeight(pstDevRes->u32DevMaxHeight, eDevType),
                 pstDevRes->astSpec[eDevType].u32MinWidth, pstDevRes->astSpec[eDevType].u32MinHeight);
         return MI_ERR_VENC_ILLEGAL_PARAM;
     }
 
-    if (_MI_VENC_GetMaxAlignWidth(max_width, eDevType) > pstDevRes->astSpec[eDevType].u32MaxWidth
-        || _MI_VENC_GetMaxAlignWidth(max_width, eDevType) * _MI_VENC_GetMaxAlignHeight(max_height, eDevType)
+    if (_MI_VENC_GetMaxAlignWidth(pstDevRes->u32DevMaxWidth, eDevType) > pstDevRes->astSpec[eDevType].u32MaxWidth
+        || _MI_VENC_GetMaxAlignWidth(pstDevRes->u32DevMaxWidth, eDevType) * _MI_VENC_GetMaxAlignHeight(pstDevRes->u32DevMaxHeight, eDevType)
                > pstDevRes->astSpec[eDevType].u32MaxPixel)
     {
         DBG_ERR(10326, "max_width:%u x max_height:%u is higer than max_pixel:%u\n",
-                _MI_VENC_GetMaxAlignWidth(max_width, eDevType), _MI_VENC_GetMaxAlignHeight(max_height, eDevType),
+                _MI_VENC_GetMaxAlignWidth(pstDevRes->u32DevMaxWidth, eDevType), _MI_VENC_GetMaxAlignHeight(pstDevRes->u32DevMaxHeight, eDevType),
                 pstDevRes->astSpec[eDevType].u32MaxPixel);
         return MI_ERR_VENC_ILLEGAL_PARAM;
     }
@@ -267,8 +267,8 @@ static MI_S32 _MI_VENC_CreateMhalDevice(MI_U32 u32DevId, MI_VENC_Dev_e eDevType)
         memset(&stMHalResolution, 0, sizeof(MHAL_VENC_Resoluton_t));
         stMHalResolution.stVerCtl.u32Size = sizeof(MHAL_VENC_Resoluton_t);
         stMHalResolution.stVerCtl.u32Version = 1;
-        stMHalResolution.u32Width = _MI_VENC_GetMaxAlignWidth(max_width, eDevType);
-        stMHalResolution.u32Height = _MI_VENC_GetMaxAlignHeight(max_height, eDevType);
+        stMHalResolution.u32Width = _MI_VENC_GetMaxAlignWidth(pstDevRes->u32DevMaxWidth, eDevType);
+        stMHalResolution.u32Height = _MI_VENC_GetMaxAlignHeight(pstDevRes->u32DevMaxHeight, eDevType);
         s32Ret = MHAL_VENC_SetDevConfig(pstDevRes, eDevType, E_MHAL_VENC_MAX_ENCODE_RESOLUTION, &stMHalResolution);
         if (s32Ret != MI_SUCCESS)
         {
@@ -380,17 +380,32 @@ EXIT:
     return MI_ERR_VENC_NOT_CONFIG;
 }
 
-static inline MI_S32 _MI_VENC_CreateDevice(void)
+static MI_BOOL _MI_VENC_HasDevice(MI_U32 u32DevId)
 {
-    MI_S32 s32Ret = MI_SUCCESS;
     int i;
-
-    memset(_stModRes.astDevRes, 0, sizeof(_stModRes.astDevRes));
 
     for (i = 0; i < 3; i++)
     {
         if (_stDevArray[_eCurrChipIdx].dev[i].eDev == E_MI_VENC_DEV_MAX)
             break;
+        if (_stDevArray[_eCurrChipIdx].dev[i].u32DevId == u32DevId)
+            return TRUE;
+    }
+
+    return FALSE;
+}
+
+static inline MI_S32 _MI_VENC_CreateDevice(MI_U32 u32DevId)
+{
+    MI_S32 s32Ret = MI_SUCCESS;
+    int i;
+
+    for (i = 0; i < 3; i++)
+    {
+        if (_stDevArray[_eCurrChipIdx].dev[i].eDev == E_MI_VENC_DEV_MAX)
+            break;
+        if (_stDevArray[_eCurrChipIdx].dev[i].u32DevId != u32DevId)
+            continue;
         MI_COMMON_Print("Create mi dev%u\n", _stDevArray[_eCurrChipIdx].dev[i].u32DevId);
         s32Ret = _MI_VENC_CreateMiDevice(_stDevArray[_eCurrChipIdx].dev[i].u32DevId, _stDevArray[_eCurrChipIdx].dev[i].eDev);
         if (s32Ret != MI_SUCCESS)
@@ -404,6 +419,8 @@ static inline MI_S32 _MI_VENC_CreateDevice(void)
     {
         if (_stDevArray[_eCurrChipIdx].dev[i].eDev == E_MI_VENC_DEV_MAX)
             break;
+        if (_stDevArray[_eCurrChipIdx].dev[i].u32DevId != u32DevId)
+            continue;
         MI_COMMON_Print("Create mhal dev%u\n", _stDevArray[_eCurrChipIdx].dev[i].eDev);
         s32Ret = _MI_VENC_CreateMhalDevice(_stDevArray[_eCurrChipIdx].dev[i].u32DevId, _stDevArray[_eCurrChipIdx].dev[i].eDev);
         if (s32Ret != MI_SUCCESS)
@@ -416,7 +433,7 @@ static inline MI_S32 _MI_VENC_CreateDevice(void)
     return MI_SUCCESS;
 
 EXIT:
-    _MI_VENC_DestroyDevice();
+    _MI_VENC_DestroyDevice(u32DevId);
     return MI_ERR_VENC_NOT_CONFIG;
 }
 
@@ -489,7 +506,7 @@ static inline MI_S32 _MI_VENC_StopMiDevice(MI_U32 u32DevId)
             if (pstChnRes->bStart)
             {
                 DBG_WRN(10587, "chn%u is still running!\n", u32ChnId);
-                s32Ret = MI_VENC_IMPL_StopRecvPic(u32ChnId);
+                s32Ret = MI_VENC_IMPL_StopRecvPic(u32DevId, u32ChnId);
                 if (s32Ret != MI_SUCCESS)
                 {
                     DBG_ERR(10591, "Unable to stop chn%u\n", u32ChnId);
@@ -499,7 +516,7 @@ static inline MI_S32 _MI_VENC_StopMiDevice(MI_U32 u32DevId)
             if (pstChnRes->bCreate)
             {
                 DBG_WRN(10598, "chn%u is still created!\n", u32ChnId);
-                s32Ret = MI_VENC_IMPL_DestroyChn(u32ChnId);
+                s32Ret = MI_VENC_IMPL_DestroyChn(u32DevId, u32ChnId);
                 if (s32Ret != MI_SUCCESS)
                 {
                     DBG_ERR(10602, "Unable to destroy chu%u\n", u32ChnId);
@@ -560,7 +577,7 @@ static inline MI_S32 _MI_VENC_DestroyMhalDevice(MI_U32 u32DevId, MI_VENC_Dev_e e
     return s32Ret;
 }
 
-static MI_S32 _MI_VENC_DestroyDevice(void)
+static MI_S32 _MI_VENC_DestroyDevice(MI_U32 u32DevId)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_U8 i;
@@ -569,6 +586,8 @@ static MI_S32 _MI_VENC_DestroyDevice(void)
     {
         if (_stDevArray[_eCurrChipIdx].dev[i].eDev == E_MI_VENC_DEV_MAX)
             break;
+        if (_stDevArray[_eCurrChipIdx].dev[i].u32DevId != u32DevId)
+            continue;
         s32Ret = _MI_VENC_StopMiDevice(_stDevArray[_eCurrChipIdx].dev[i].u32DevId);
         if (s32Ret != MI_SUCCESS)
         {
@@ -581,6 +600,8 @@ static MI_S32 _MI_VENC_DestroyDevice(void)
     {
         if (_stDevArray[_eCurrChipIdx].dev[i].eDev == E_MI_VENC_DEV_MAX)
             break;
+        if (_stDevArray[_eCurrChipIdx].dev[i].u32DevId != u32DevId)
+            continue;
         s32Ret = _MI_VENC_DestroyMhalDevice(_stDevArray[_eCurrChipIdx].dev[i].u32DevId, _stDevArray[_eCurrChipIdx].dev[i].eDev);
         if (s32Ret != MI_SUCCESS)
         {
@@ -593,6 +614,8 @@ static MI_S32 _MI_VENC_DestroyDevice(void)
     {
         if (_stDevArray[_eCurrChipIdx].dev[i].eDev == E_MI_VENC_DEV_MAX)
             break;
+        if (_stDevArray[_eCurrChipIdx].dev[i].u32DevId != u32DevId)
+            continue;
         s32Ret = _MI_VENC_DestroyMiDevice(_stDevArray[_eCurrChipIdx].dev[i].u32DevId);
         if (s32Ret != MI_SUCCESS)
         {
@@ -606,7 +629,7 @@ static MI_S32 _MI_VENC_DestroyDevice(void)
 
 void MI_VENC_IMPL_DeInit(void)
 {
-    MI_U8 i;
+    MI_U32 i;
 
     DBG_ENTER(10727, "\n");
     CamOsTsemDown(&_stModRes.semLock);
@@ -619,10 +642,10 @@ void MI_VENC_IMPL_DeInit(void)
     }
 
     _stModRes.bQuit = TRUE;
-    MI_VENC_IMPL_DeInitDev();
+    MI_VENC_IMPL_DeInitDev(MI_VENC_DEV_ANY);
     _stModRes.bQuit = FALSE;
 
-    for (i = 0; i < 34; i++)
+    for (i = 0; i < VENC_ALL_CHN_NUM; i++)
         _MI_VENC_FreeChnResHandle(i);
 
     CamOsTsemUp(&_stModRes.semLock);
@@ -1067,7 +1090,7 @@ MS_S32 MHAL_VENC_EncDone(MI_VENC_ChnRes_t *pstChnRes, MHAL_VENC_EncResult_t *pst
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_CreateChn(MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr)
+MI_S32 MI_VENC_IMPL_CreateChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_DevRes_t *pstDevRes = NULL;
@@ -1076,6 +1099,7 @@ MI_S32 MI_VENC_IMPL_CreateChn(MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr)
     MI_VENC_Dev_e eDevType;
     MI_S32 u32DevChn;
     MI_U32 u32MaxTask;
+    MI_U32 i;
 
     if (!pstAttr)
     {
@@ -1097,13 +1121,25 @@ MI_S32 MI_VENC_IMPL_CreateChn(MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr)
         return MI_ERR_VENC_INVALID_CHNID;
     }
 
-    if (!_stModRes.bInitDev)
+    _MI_VENC_GetDevIdByCodecType(eDevType, &u32DevId);
+    if (VeDev != u32DevId)
     {
-        MI_VENC_InitParam_t stInitParam;
+        for (i = 0; i < VENC_DEV_GROUP_NUM; i++)
+        {
+            pstChnRes = _MI_VENC_GetChnByIndex(i * VENC_MAX_CHN_NUM + VeChn);
+            if (pstChnRes && pstChnRes->bCreate)
+            {
+                DBG_WRN(4517, "chn%u is already created.\n", VeChn);
+                return MI_ERR_VENC_EXIST;
+            }
+        }
+    }
 
-        stInitParam.u32MaxWidth = max_width;
-        stInitParam.u32MaxHeight = max_height;
-        s32Ret = MI_VENC_IMPL_InitDev(&stInitParam);
+    if (!_stModRes.astDevRes[u32DevId].bInitDev)
+    {
+        MI_VENC_InitParam_t stInitParam = {0};
+
+        s32Ret = MI_VENC_IMPL_InitDev(u32DevId, &stInitParam);
         if (s32Ret != MI_SUCCESS)
         {
             DBG_ERR(11318, "Init Dev err:0x%x\n", s32Ret);
@@ -1111,7 +1147,7 @@ MI_S32 MI_VENC_IMPL_CreateChn(MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr)
         }
     }
 
-    pstChnRes = _MI_VENC_AllocChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_AllocChnResHandle(u32DevId, VeChn);
     if (!pstChnRes)
         return MI_ERR_VENC_EXIST;
 
@@ -1121,7 +1157,7 @@ MI_S32 MI_VENC_IMPL_CreateChn(MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr)
     {
         case E_MI_VENC_MODTYPE_H264E:
         case E_MI_VENC_MODTYPE_H265E:
-            u32DevId = _MI_VENC_ChooseIP(VeChn, pstAttr);
+            u32DevId = _MI_VENC_ChooseIP(pstChnRes, VeChn, pstAttr);
             break;
         case E_MI_VENC_MODTYPE_JPEGE:
             _MI_VENC_GetDevIdByCodecType(E_MI_VENC_DEV_JPEG, &u32DevId);
@@ -1241,8 +1277,8 @@ MI_S32 MI_VENC_IMPL_CreateChn(MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr)
     pstChnRes->u32Gradient = 0;
 
     memset(&pstChnRes->stFLCtx, 0, sizeof(pstChnRes->stFLCtx));
-    mi_venc_InitSw(&pstChnRes->stFps1s, 0, 997000, _MI_VENC_ReportChnFps, (void *)VeChn);
-    mi_venc_InitSw(&pstChnRes->stFps10s, 0, 9995000, _MI_VENC_ReportChnFps, (void *)VeChn);
+    mi_venc_InitSw(&pstChnRes->stFps1s, 0, 997000, _MI_VENC_ReportChnFps, (void *)pstChnRes);
+    mi_venc_InitSw(&pstChnRes->stFps10s, 0, 9995000, _MI_VENC_ReportChnFps, (void *)pstChnRes);
 
     CAM_OS_INIT_LIST_HEAD(&pstChnRes->list_head_record_buf_full);
 
@@ -1291,7 +1327,7 @@ exit:
     return MI_ERR_VENC_NOTREADY;
 }
 
-MI_S32 MI_VENC_IMPL_DestroyChn(MI_VENC_CHN VeChn)
+MI_S32 MI_VENC_IMPL_DestroyChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -1301,7 +1337,7 @@ MI_S32 MI_VENC_IMPL_DestroyChn(MI_VENC_CHN VeChn)
 
     do
     {
-        s32Ret = MI_VENC_IMPL_StopRecvPic(VeChn);
+        s32Ret = MI_VENC_IMPL_StopRecvPic(VeDev, VeChn);
         if (s32Ret == MI_ERR_VENC_BUSY)
         {
             CamOsMsSleep(10);
@@ -1316,7 +1352,7 @@ MI_S32 MI_VENC_IMPL_DestroyChn(MI_VENC_CHN VeChn)
         return s32Ret;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes)
         goto exit;
 
@@ -1377,7 +1413,7 @@ exit_unlock:
     return MI_ERR_VENC_CHN_NOT_STOPPED;
 }
 
-MI_S32 MI_VENC_IMPL_ResetChn(MI_VENC_CHN VeChn)
+MI_S32 MI_VENC_IMPL_ResetChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -1389,7 +1425,7 @@ MI_S32 MI_VENC_IMPL_ResetChn(MI_VENC_CHN VeChn)
         return MI_ERR_VENC_INVALID_CHNID;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(11598, "chn%d is not created.\n", VeChn);
@@ -1430,17 +1466,17 @@ exit:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_StartRecvPic(MI_VENC_CHN VeChn)
+MI_S32 MI_VENC_IMPL_StartRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
 {
     MI_S32 s32Ret;
 
     DBG_ENTER(11639, "chn%u\n", VeChn);
-    s32Ret = MI_VENC_IMPL_StartRecvPicEx(VeChn, NULL);
+    s32Ret = MI_VENC_IMPL_StartRecvPicEx(VeDev, VeChn, NULL);
     DBG_EXIT(11643, "chn%u s32Ret:0x%x\n", VeChn, s32Ret);
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_StartRecvPicEx(MI_VENC_CHN VeChn, MI_VENC_RecvPicParam_t *pstRecvParam)
+MI_S32 MI_VENC_IMPL_StartRecvPicEx(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_RecvPicParam_t *pstRecvParam)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -1455,7 +1491,7 @@ MI_S32 MI_VENC_IMPL_StartRecvPicEx(MI_VENC_CHN VeChn, MI_VENC_RecvPicParam_t *ps
         return MI_ERR_VENC_INVALID_CHNID;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(11662, "chn%d is not created.\n", VeChn);
@@ -1678,7 +1714,7 @@ exit:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_CHN VeChn)
+MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -1693,7 +1729,7 @@ MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_CHN VeChn)
         return MI_ERR_VENC_INVALID_CHNID;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(11946, "chn%d is not created.\n", VeChn);
@@ -1813,7 +1849,7 @@ MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_CHN VeChn)
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_Query(MI_VENC_CHN VeChn, MI_VENC_ChnStat_t *pstStat)
+MI_S32 MI_VENC_IMPL_Query(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnStat_t *pstStat)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -1831,7 +1867,7 @@ MI_S32 MI_VENC_IMPL_Query(MI_VENC_CHN VeChn, MI_VENC_ChnStat_t *pstStat)
         return MI_ERR_VENC_INVALID_CHNID;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(12083, "chn%u is not created.\n", VeChn);
@@ -1903,7 +1939,7 @@ exit:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_SetChnAttr(MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr)
+MI_S32 MI_VENC_IMPL_SetChnAttr(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -1924,7 +1960,7 @@ MI_S32 MI_VENC_IMPL_SetChnAttr(MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr)
         return MI_ERR_VENC_INVALID_CHNID;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(12172, "chn%u is not created.\n", VeChn);
@@ -2004,7 +2040,7 @@ exit:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetChnAttr(MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr)
+MI_S32 MI_VENC_IMPL_GetChnAttr(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -2021,7 +2057,7 @@ MI_S32 MI_VENC_IMPL_GetChnAttr(MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr)
         return MI_ERR_VENC_INVALID_CHNID;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(12276, "chn%d is not created.\n", VeChn);
@@ -2037,7 +2073,7 @@ MI_S32 MI_VENC_IMPL_GetChnAttr(MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr)
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetStream(MI_VENC_CHN VeChn, MI_VENC_Stream_t *pstStream, MI_S32 s32MilliSec)
+MI_S32 MI_VENC_IMPL_GetStream(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_Stream_t *pstStream, MI_S32 s32MilliSec)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -2055,7 +2091,7 @@ MI_S32 MI_VENC_IMPL_GetStream(MI_VENC_CHN VeChn, MI_VENC_Stream_t *pstStream, MI
         return MI_ERR_VENC_INVALID_CHNID;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(12302, "chn%2d is not created.\n", VeChn);
@@ -2104,7 +2140,7 @@ exit:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_ReleaseStream(MI_VENC_CHN VeChn, MI_VENC_Stream_t *pstStream)
+MI_S32 MI_VENC_IMPL_ReleaseStream(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_Stream_t *pstStream)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -2122,7 +2158,7 @@ MI_S32 MI_VENC_IMPL_ReleaseStream(MI_VENC_CHN VeChn, MI_VENC_Stream_t *pstStream
         return MI_ERR_VENC_INVALID_CHNID;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(12387, "chn%d is not created.\n", VeChn);
@@ -2173,7 +2209,7 @@ exit:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_InsertUserData(MI_VENC_CHN VeChn, MI_U8 *pu8Data, MI_U32 u32Len)
+MI_S32 MI_VENC_IMPL_InsertUserData(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U8 *pu8Data, MI_U32 u32Len)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -2196,7 +2232,7 @@ MI_S32 MI_VENC_IMPL_InsertUserData(MI_VENC_CHN VeChn, MI_U8 *pu8Data, MI_U32 u32
         return MI_ERR_VENC_ILLEGAL_PARAM;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(12464, "chn%d is not created.\n", VeChn);
@@ -2233,7 +2269,7 @@ exit:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_SetMaxStreamCnt(MI_VENC_CHN VeChn, MI_U32 u32MaxStrmCnt)
+MI_S32 MI_VENC_IMPL_SetMaxStreamCnt(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32 u32MaxStrmCnt)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -2245,7 +2281,7 @@ MI_S32 MI_VENC_IMPL_SetMaxStreamCnt(MI_VENC_CHN VeChn, MI_U32 u32MaxStrmCnt)
         return MI_ERR_VENC_INVALID_CHNID;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(12514, "chn%d is not created.\n", VeChn);
@@ -2260,7 +2296,7 @@ MI_S32 MI_VENC_IMPL_SetMaxStreamCnt(MI_VENC_CHN VeChn, MI_U32 u32MaxStrmCnt)
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetMaxStreamCnt(MI_VENC_CHN VeChn, MI_U32 *pu32MaxStrmCnt)
+MI_S32 MI_VENC_IMPL_GetMaxStreamCnt(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32 *pu32MaxStrmCnt)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -2277,7 +2313,7 @@ MI_S32 MI_VENC_IMPL_GetMaxStreamCnt(MI_VENC_CHN VeChn, MI_U32 *pu32MaxStrmCnt)
         return MI_ERR_VENC_INVALID_CHNID;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(12540, "chn%d is not created.\n", VeChn);
@@ -2292,7 +2328,7 @@ MI_S32 MI_VENC_IMPL_GetMaxStreamCnt(MI_VENC_CHN VeChn, MI_U32 *pu32MaxStrmCnt)
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_RequestIdr(MI_VENC_CHN VeChn, MI_BOOL bInstant)
+MI_S32 MI_VENC_IMPL_RequestIdr(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bInstant)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -2304,7 +2340,7 @@ MI_S32 MI_VENC_IMPL_RequestIdr(MI_VENC_CHN VeChn, MI_BOOL bInstant)
         return MI_ERR_VENC_INVALID_CHNID;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(12566, "chn%d is not created.\n", VeChn);
@@ -2339,7 +2375,7 @@ exit:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_EnableIdr(MI_VENC_CHN VeChn, MI_BOOL bEnableIdr)
+MI_S32 MI_VENC_IMPL_EnableIdr(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bEnableIdr)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -2351,7 +2387,7 @@ MI_S32 MI_VENC_IMPL_EnableIdr(MI_VENC_CHN VeChn, MI_BOOL bEnableIdr)
         return MI_ERR_VENC_INVALID_CHNID;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(12610, "chn%d is not created.\n", VeChn);
@@ -2367,19 +2403,19 @@ MI_S32 MI_VENC_IMPL_EnableIdr(MI_VENC_CHN VeChn, MI_BOOL bEnableIdr)
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_SetH264IdrPicId(MI_VENC_CHN VeChn, MI_VENC_H264IdrPicIdCfg_t *pstH264eIdrPicIdCfg)
+MI_S32 MI_VENC_IMPL_SetH264IdrPicId(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_H264IdrPicIdCfg_t *pstH264eIdrPicIdCfg)
 {
     DBG_ENTER(12627, "chn%u\n", VeChn);
     return MI_ERR_VENC_NOT_SUPPORT;
 }
 
-MI_S32 MI_VENC_IMPL_GetH264IdrPicId(MI_VENC_CHN VeChn, MI_VENC_H264IdrPicIdCfg_t *pstH264eIdrPicIdCfg)
+MI_S32 MI_VENC_IMPL_GetH264IdrPicId(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_H264IdrPicIdCfg_t *pstH264eIdrPicIdCfg)
 {
     DBG_ENTER(12633, "chn%u\n", VeChn);
     return MI_ERR_VENC_NOT_SUPPORT;
 }
 
-MI_S32 MI_VENC_IMPL_GetPollData(MI_VENC_CHN VeChn, void **pPrivate)
+MI_S32 MI_VENC_IMPL_GetPollData(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, void **pPrivate)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -2390,7 +2426,7 @@ MI_S32 MI_VENC_IMPL_GetPollData(MI_VENC_CHN VeChn, void **pPrivate)
         return MI_ERR_VENC_INVALID_CHNID;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(12647, "chn%d is not created.\n", VeChn);
@@ -2409,7 +2445,7 @@ MI_S32 MI_VENC_IMPL_GetPollData(MI_VENC_CHN VeChn, void **pPrivate)
     return s32Ret;
 }
 
-inline MI_S32 MI_VENC_IMPL_PutPollData(MI_VENC_CHN VeChn)
+inline MI_S32 MI_VENC_IMPL_PutPollData(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -2420,7 +2456,9 @@ inline MI_S32 MI_VENC_IMPL_PutPollData(MI_VENC_CHN VeChn)
         return MI_ERR_VENC_INVALID_CHNID;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetDevChn(VeDev, VeChn);
+    if (!pstChnRes || !pstChnRes->pstPollFile)
+        pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes)
     {
         DBG_WRN(12676, "chn%d is not created.\n", VeChn);
@@ -2438,7 +2476,7 @@ inline MI_S32 MI_VENC_IMPL_PutPollData(MI_VENC_CHN VeChn)
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetRingPoolHandle(MI_VENC_CHN VeChn, MI_HANDLE *pHandle)
+MI_S32 MI_VENC_IMPL_GetRingPoolHandle(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_HANDLE *pHandle)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -2454,7 +2492,7 @@ MI_S32 MI_VENC_IMPL_GetRingPoolHandle(MI_VENC_CHN VeChn, MI_HANDLE *pHandle)
         return MI_ERR_VENC_INVALID_CHNID;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(12705, "chn%d is not created.\n", VeChn);
@@ -2479,15 +2517,15 @@ MI_S32 MI_VENC_IMPL_GetRingPoolHandle(MI_VENC_CHN VeChn, MI_HANDLE *pHandle)
 
 MI_S32 MI_VENC_IMPL_CheckRingPoolHandle(MI_HANDLE hHandle)
 {
-    MI_VENC_CHN VeChn;
+    MI_U32 i;
     MI_VENC_ChnRes_t *pstChnRes;
 
     if (!hHandle)
         return MI_ERR_VENC_NULL_PTR;
 
-    for (VeChn = 0; VeChn < VENC_MAX_CHN_NUM; VeChn++)
+    for (i = 0; i < VENC_ALL_CHN_NUM; i++)
     {
-        pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+        pstChnRes = _MI_VENC_GetChnByIndex(i);
         if (pstChnRes && pstChnRes->bCreate
             && (hHandle == (MI_HANDLE)pstChnRes->hRingPoolHandle || hHandle == (MI_HANDLE)pstChnRes->htmpRingPoolHandle))
             return MI_SUCCESS;
@@ -2496,7 +2534,7 @@ MI_S32 MI_VENC_IMPL_CheckRingPoolHandle(MI_HANDLE hHandle)
     return MI_ERR_VENC_ILLEGAL_PARAM;
 }
 
-MI_S32 MI_VENC_IMPL_SetRoiCfg(MI_VENC_CHN VeChn, MI_VENC_RoiCfg_t *pstVencRoiCfg)
+MI_S32 MI_VENC_IMPL_SetRoiCfg(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_RoiCfg_t *pstVencRoiCfg)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -2523,7 +2561,7 @@ MI_S32 MI_VENC_IMPL_SetRoiCfg(MI_VENC_CHN VeChn, MI_VENC_RoiCfg_t *pstVencRoiCfg
         return MI_ERR_VENC_INVALID_CHNID;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(12751, "chn%d is not created.\n", VeChn);
@@ -2712,7 +2750,7 @@ exit:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetRoiCfg(MI_VENC_CHN VeChn, MI_U32 u32Index, MI_VENC_RoiCfg_t *pstVencRoiCfg)
+MI_S32 MI_VENC_IMPL_GetRoiCfg(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32 u32Index, MI_VENC_RoiCfg_t *pstVencRoiCfg)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -2731,7 +2769,7 @@ MI_S32 MI_VENC_IMPL_GetRoiCfg(MI_VENC_CHN VeChn, MI_U32 u32Index, MI_VENC_RoiCfg
         return MI_ERR_VENC_INVALID_CHNID;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(12952, "chn%d is not created.\n", VeChn);
@@ -2797,7 +2835,7 @@ exit:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_SetRoiBgFrameRate(MI_VENC_CHN VeChn, MI_VENC_RoiBgFrameRate_t *pstRoiBgFrmRate)
+MI_S32 MI_VENC_IMPL_SetRoiBgFrameRate(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_RoiBgFrameRate_t *pstRoiBgFrmRate)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -2817,7 +2855,7 @@ MI_S32 MI_VENC_IMPL_SetRoiBgFrameRate(MI_VENC_CHN VeChn, MI_VENC_RoiBgFrameRate_
         return MI_ERR_VENC_INVALID_CHNID;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(13034, "chn%d is not created.\n", VeChn);
@@ -2870,7 +2908,7 @@ exit:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetRoiBgFrameRate(MI_VENC_CHN VeChn, MI_VENC_RoiBgFrameRate_t *pstRoiBgFrmRate)
+MI_S32 MI_VENC_IMPL_GetRoiBgFrameRate(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_RoiBgFrameRate_t *pstRoiBgFrmRate)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -2888,7 +2926,7 @@ MI_S32 MI_VENC_IMPL_GetRoiBgFrameRate(MI_VENC_CHN VeChn, MI_VENC_RoiBgFrameRate_
         return MI_ERR_VENC_INVALID_CHNID;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(13099, "chn%d is not created.\n", VeChn);
@@ -2914,7 +2952,7 @@ exit:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_SetH264SliceSplit(MI_VENC_CHN VeChn, MI_VENC_ParamH264SliceSplit_t *pstSliceSplit)
+MI_S32 MI_VENC_IMPL_SetH264SliceSplit(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamH264SliceSplit_t *pstSliceSplit)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -2932,7 +2970,7 @@ MI_S32 MI_VENC_IMPL_SetH264SliceSplit(MI_VENC_CHN VeChn, MI_VENC_ParamH264SliceS
         return MI_ERR_VENC_INVALID_CHNID;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(13136, "chn%d is not created.\n", VeChn);
@@ -2969,7 +3007,7 @@ EXIT:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetH264SliceSplit(MI_VENC_CHN VeChn, MI_VENC_ParamH264SliceSplit_t *pstSliceSplit)
+MI_S32 MI_VENC_IMPL_GetH264SliceSplit(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamH264SliceSplit_t *pstSliceSplit)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -2987,7 +3025,7 @@ MI_S32 MI_VENC_IMPL_GetH264SliceSplit(MI_VENC_CHN VeChn, MI_VENC_ParamH264SliceS
         return MI_ERR_VENC_INVALID_CHNID;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(13177, "chn%d is not created.\n", VeChn);
@@ -3014,7 +3052,7 @@ MI_S32 MI_VENC_IMPL_GetH264SliceSplit(MI_VENC_CHN VeChn, MI_VENC_ParamH264SliceS
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_SetH264InterPred(MI_VENC_CHN VeChn, MI_VENC_ParamH264InterPred_t *pstH264InterPred)
+MI_S32 MI_VENC_IMPL_SetH264InterPred(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamH264InterPred_t *pstH264InterPred)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -3036,7 +3074,7 @@ MI_S32 MI_VENC_IMPL_SetH264InterPred(MI_VENC_CHN VeChn, MI_VENC_ParamH264InterPr
         return MI_ERR_VENC_INVALID_CHNID;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(13220, "chn%d is not created.\n", VeChn);
@@ -3067,7 +3105,7 @@ MI_S32 MI_VENC_IMPL_SetH264InterPred(MI_VENC_CHN VeChn, MI_VENC_ParamH264InterPr
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetH264InterPred(MI_VENC_CHN VeChn, MI_VENC_ParamH264InterPred_t *pstH264InterPred)
+MI_S32 MI_VENC_IMPL_GetH264InterPred(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamH264InterPred_t *pstH264InterPred)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -3085,7 +3123,7 @@ MI_S32 MI_VENC_IMPL_GetH264InterPred(MI_VENC_CHN VeChn, MI_VENC_ParamH264InterPr
         return MI_ERR_VENC_INVALID_CHNID;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(13267, "chn%d is not created.\n", VeChn);
@@ -3124,7 +3162,7 @@ MI_S32 MI_VENC_IMPL_GetH264InterPred(MI_VENC_CHN VeChn, MI_VENC_ParamH264InterPr
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_SetH264IntraPred(MI_VENC_CHN VeChn, MI_VENC_ParamH264IntraPred_t *pstH264IntraPred)
+MI_S32 MI_VENC_IMPL_SetH264IntraPred(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamH264IntraPred_t *pstH264IntraPred)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -3147,7 +3185,7 @@ MI_S32 MI_VENC_IMPL_SetH264IntraPred(MI_VENC_CHN VeChn, MI_VENC_ParamH264IntraPr
         return MI_ERR_VENC_INVALID_CHNID;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(13321, "chn%d is not created.\n", VeChn);
@@ -3175,7 +3213,7 @@ MI_S32 MI_VENC_IMPL_SetH264IntraPred(MI_VENC_CHN VeChn, MI_VENC_ParamH264IntraPr
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetH264IntraPred(MI_VENC_CHN VeChn, MI_VENC_ParamH264IntraPred_t *pstH264IntraPred)
+MI_S32 MI_VENC_IMPL_GetH264IntraPred(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamH264IntraPred_t *pstH264IntraPred)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -3193,7 +3231,7 @@ MI_S32 MI_VENC_IMPL_GetH264IntraPred(MI_VENC_CHN VeChn, MI_VENC_ParamH264IntraPr
         return MI_ERR_VENC_INVALID_CHNID;
     }
 
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(13365, "chn%d is not created.\n", VeChn);
@@ -3230,7 +3268,7 @@ MI_S32 MI_VENC_IMPL_GetH264IntraPred(MI_VENC_CHN VeChn, MI_VENC_ParamH264IntraPr
 }
 
 
-MI_S32 MI_VENC_IMPL_SetH264Trans(MI_VENC_CHN VeChn, MI_VENC_ParamH264Trans_t *pstH264Trans)
+MI_S32 MI_VENC_IMPL_SetH264Trans(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamH264Trans_t *pstH264Trans)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MHAL_VENC_ParamH264Trans_t stH264Trans;
@@ -3249,7 +3287,7 @@ MI_S32 MI_VENC_IMPL_SetH264Trans(MI_VENC_CHN VeChn, MI_VENC_ParamH264Trans_t *ps
         DBG_ERR(13409, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(13414, "chn%d is not created.\n", VeChn);
@@ -3273,7 +3311,7 @@ MI_S32 MI_VENC_IMPL_SetH264Trans(MI_VENC_CHN VeChn, MI_VENC_ParamH264Trans_t *ps
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetH264Trans(MI_VENC_CHN VeChn, MI_VENC_ParamH264Trans_t *pstH264Trans)
+MI_S32 MI_VENC_IMPL_GetH264Trans(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamH264Trans_t *pstH264Trans)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MHAL_VENC_ParamH264Trans_t stH264Trans;
@@ -3291,7 +3329,7 @@ MI_S32 MI_VENC_IMPL_GetH264Trans(MI_VENC_CHN VeChn, MI_VENC_ParamH264Trans_t *ps
         DBG_ERR(13449, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(13454, "chn%d is not created.\n", VeChn);
@@ -3320,7 +3358,7 @@ MI_S32 MI_VENC_IMPL_GetH264Trans(MI_VENC_CHN VeChn, MI_VENC_ParamH264Trans_t *ps
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_SetH264Entropy(MI_VENC_CHN VeChn, MI_VENC_ParamH264Entropy_t *pstH264EntropyEnc)
+MI_S32 MI_VENC_IMPL_SetH264Entropy(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamH264Entropy_t *pstH264EntropyEnc)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MHAL_VENC_ParamH264Entropy_t stH264Entropy;
@@ -3339,7 +3377,7 @@ MI_S32 MI_VENC_IMPL_SetH264Entropy(MI_VENC_CHN VeChn, MI_VENC_ParamH264Entropy_t
         DBG_ERR(13490, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(13495, "chn%d is not created.\n", VeChn);
@@ -3362,7 +3400,7 @@ MI_S32 MI_VENC_IMPL_SetH264Entropy(MI_VENC_CHN VeChn, MI_VENC_ParamH264Entropy_t
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetH264Entropy(MI_VENC_CHN VeChn, MI_VENC_ParamH264Entropy_t *pstH264EntropyEnc)
+MI_S32 MI_VENC_IMPL_GetH264Entropy(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamH264Entropy_t *pstH264EntropyEnc)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MHAL_VENC_ParamH264Entropy_t stH264Entropy;
@@ -3380,7 +3418,7 @@ MI_S32 MI_VENC_IMPL_GetH264Entropy(MI_VENC_CHN VeChn, MI_VENC_ParamH264Entropy_t
         DBG_ERR(13528, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(13533, "chn%d is not created.\n", VeChn);
@@ -3407,7 +3445,7 @@ MI_S32 MI_VENC_IMPL_GetH264Entropy(MI_VENC_CHN VeChn, MI_VENC_ParamH264Entropy_t
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_SetH264Dblk(MI_VENC_CHN VeChn, MI_VENC_ParamH264Dblk_t *pstH264Dblk)
+MI_S32 MI_VENC_IMPL_SetH264Dblk(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamH264Dblk_t *pstH264Dblk)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MHAL_VENC_ParamH264Dblk_t stH264Dblk;
@@ -3427,7 +3465,7 @@ MI_S32 MI_VENC_IMPL_SetH264Dblk(MI_VENC_CHN VeChn, MI_VENC_ParamH264Dblk_t *pstH
         DBG_ERR(13569, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(13574, "chn%d is not created.\n", VeChn);
@@ -3451,7 +3489,7 @@ MI_S32 MI_VENC_IMPL_SetH264Dblk(MI_VENC_CHN VeChn, MI_VENC_ParamH264Dblk_t *pstH
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetH264Dblk(MI_VENC_CHN VeChn, MI_VENC_ParamH264Dblk_t *pstH264Dblk)
+MI_S32 MI_VENC_IMPL_GetH264Dblk(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamH264Dblk_t *pstH264Dblk)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MHAL_VENC_ParamH264Dblk_t stH264Dblk;
@@ -3469,7 +3507,7 @@ MI_S32 MI_VENC_IMPL_GetH264Dblk(MI_VENC_CHN VeChn, MI_VENC_ParamH264Dblk_t *pstH
         DBG_ERR(13609, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(13614, "chn%d is not created.\n", VeChn);
@@ -3499,7 +3537,7 @@ MI_S32 MI_VENC_IMPL_GetH264Dblk(MI_VENC_CHN VeChn, MI_VENC_ParamH264Dblk_t *pstH
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_SetH264Vui(MI_VENC_CHN VeChn, MI_VENC_ParamH264Vui_t *pstH264Vui)
+MI_S32 MI_VENC_IMPL_SetH264Vui(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamH264Vui_t *pstH264Vui)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MHAL_VENC_ParamH264Vui_t *pstParamH264Vui = NULL;
@@ -3527,7 +3565,7 @@ MI_S32 MI_VENC_IMPL_SetH264Vui(MI_VENC_CHN VeChn, MI_VENC_ParamH264Vui_t *pstH26
         DBG_ERR(13659, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(13664, "chn%d is not created.\n", VeChn);
@@ -3578,7 +3616,7 @@ EXIT:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetH264Vui(MI_VENC_CHN VeChn, MI_VENC_ParamH264Vui_t *pstH264Vui)
+MI_S32 MI_VENC_IMPL_GetH264Vui(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamH264Vui_t *pstH264Vui)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MHAL_VENC_ParamH264Vui_t stH264Vui;
@@ -3596,7 +3634,7 @@ MI_S32 MI_VENC_IMPL_GetH264Vui(MI_VENC_CHN VeChn, MI_VENC_ParamH264Vui_t *pstH26
         DBG_ERR(13722, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(13727, "chn%d is not created.\n", VeChn);
@@ -3649,7 +3687,7 @@ MI_S32 MI_VENC_IMPL_GetH264Vui(MI_VENC_CHN VeChn, MI_VENC_ParamH264Vui_t *pstH26
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_SetH265SliceSplit(MI_VENC_CHN VeChn, MI_VENC_ParamH265SliceSplit_t *pstSliceSplit)
+MI_S32 MI_VENC_IMPL_SetH265SliceSplit(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamH265SliceSplit_t *pstSliceSplit)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MHAL_VENC_ParamSplit_t stH265ParamSplit;
@@ -3668,7 +3706,7 @@ MI_S32 MI_VENC_IMPL_SetH265SliceSplit(MI_VENC_CHN VeChn, MI_VENC_ParamH265SliceS
         DBG_ERR(13787, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(13792, "chn%d is not created.\n", VeChn);
@@ -3705,7 +3743,7 @@ EXIT:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetH265SliceSplit(MI_VENC_CHN VeChn, MI_VENC_ParamH265SliceSplit_t *pstSliceSplit)
+MI_S32 MI_VENC_IMPL_GetH265SliceSplit(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamH265SliceSplit_t *pstSliceSplit)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MHAL_VENC_ParamSplit_t stH265ParamSplit;
@@ -3723,7 +3761,7 @@ MI_S32 MI_VENC_IMPL_GetH265SliceSplit(MI_VENC_CHN VeChn, MI_VENC_ParamH265SliceS
         DBG_ERR(13828, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(13833, "chn%d is not created.\n", VeChn);
@@ -3750,7 +3788,7 @@ MI_S32 MI_VENC_IMPL_GetH265SliceSplit(MI_VENC_CHN VeChn, MI_VENC_ParamH265SliceS
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_SetH265InterPred(MI_VENC_CHN VeChn, MI_VENC_ParamH265InterPred_t *pstH265InterPred)
+MI_S32 MI_VENC_IMPL_SetH265InterPred(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamH265InterPred_t *pstH265InterPred)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MHAL_VENC_ParamH265InterPred_t stH265InterPred;
@@ -3776,7 +3814,7 @@ MI_S32 MI_VENC_IMPL_SetH265InterPred(MI_VENC_CHN VeChn, MI_VENC_ParamH265InterPr
         DBG_ERR(13873, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(13878, "chn%d is not created.\n", VeChn);
@@ -3810,7 +3848,7 @@ MI_S32 MI_VENC_IMPL_SetH265InterPred(MI_VENC_CHN VeChn, MI_VENC_ParamH265InterPr
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetH265InterPred(MI_VENC_CHN VeChn, MI_VENC_ParamH265InterPred_t *pstH265InterPred)
+MI_S32 MI_VENC_IMPL_GetH265InterPred(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamH265InterPred_t *pstH265InterPred)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MHAL_VENC_ParamH265InterPred_t stH265InterPred;
@@ -3828,7 +3866,7 @@ MI_S32 MI_VENC_IMPL_GetH265InterPred(MI_VENC_CHN VeChn, MI_VENC_ParamH265InterPr
         DBG_ERR(13923, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(13928, "chn%d is not created.\n", VeChn);
@@ -3873,7 +3911,7 @@ MI_S32 MI_VENC_IMPL_GetH265InterPred(MI_VENC_CHN VeChn, MI_VENC_ParamH265InterPr
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_SetH265IntraPred(MI_VENC_CHN VeChn, MI_VENC_ParamH265IntraPred_t *pstH265IntraPred)
+MI_S32 MI_VENC_IMPL_SetH265IntraPred(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamH265IntraPred_t *pstH265IntraPred)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MHAL_VENC_ParamH265IntraPred_t stH265IntraPred;
@@ -3897,7 +3935,7 @@ MI_S32 MI_VENC_IMPL_SetH265IntraPred(MI_VENC_CHN VeChn, MI_VENC_ParamH265IntraPr
         DBG_ERR(13982, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(13987, "chn%d is not created.\n", VeChn);
@@ -3925,7 +3963,7 @@ MI_S32 MI_VENC_IMPL_SetH265IntraPred(MI_VENC_CHN VeChn, MI_VENC_ParamH265IntraPr
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetH265IntraPred(MI_VENC_CHN VeChn, MI_VENC_ParamH265IntraPred_t *pstH265IntraPred)
+MI_S32 MI_VENC_IMPL_GetH265IntraPred(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamH265IntraPred_t *pstH265IntraPred)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MHAL_VENC_ParamH265IntraPred_t stH265IntraPred;
@@ -3943,7 +3981,7 @@ MI_S32 MI_VENC_IMPL_GetH265IntraPred(MI_VENC_CHN VeChn, MI_VENC_ParamH265IntraPr
         DBG_ERR(14026, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(14031, "chn%d is not created.\n", VeChn);
@@ -3979,7 +4017,7 @@ MI_S32 MI_VENC_IMPL_GetH265IntraPred(MI_VENC_CHN VeChn, MI_VENC_ParamH265IntraPr
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_SetH265Trans(MI_VENC_CHN VeChn, MI_VENC_ParamH265Trans_t *pstH265Trans)
+MI_S32 MI_VENC_IMPL_SetH265Trans(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamH265Trans_t *pstH265Trans)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MHAL_VENC_ParamH265Trans_t stH265Trans;
@@ -3998,7 +4036,7 @@ MI_S32 MI_VENC_IMPL_SetH265Trans(MI_VENC_CHN VeChn, MI_VENC_ParamH265Trans_t *ps
         DBG_ERR(14073, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(14078, "chn%d is not created.\n", VeChn);
@@ -4024,7 +4062,7 @@ MI_S32 MI_VENC_IMPL_SetH265Trans(MI_VENC_CHN VeChn, MI_VENC_ParamH265Trans_t *ps
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetH265Trans(MI_VENC_CHN VeChn, MI_VENC_ParamH265Trans_t *pstH265Trans)
+MI_S32 MI_VENC_IMPL_GetH265Trans(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamH265Trans_t *pstH265Trans)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MHAL_VENC_ParamH265Trans_t stH265Trans;
@@ -4042,7 +4080,7 @@ MI_S32 MI_VENC_IMPL_GetH265Trans(MI_VENC_CHN VeChn, MI_VENC_ParamH265Trans_t *ps
         DBG_ERR(14114, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(14119, "chn%d is not created.\n", VeChn);
@@ -4071,7 +4109,7 @@ MI_S32 MI_VENC_IMPL_GetH265Trans(MI_VENC_CHN VeChn, MI_VENC_ParamH265Trans_t *ps
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_SetH265Dblk(MI_VENC_CHN VeChn, MI_VENC_ParamH265Dblk_t *pstH265Dblk)
+MI_S32 MI_VENC_IMPL_SetH265Dblk(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamH265Dblk_t *pstH265Dblk)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MHAL_VENC_ParamH265Dblk_t stH265Dblk;
@@ -4091,7 +4129,7 @@ MI_S32 MI_VENC_IMPL_SetH265Dblk(MI_VENC_CHN VeChn, MI_VENC_ParamH265Dblk_t *pstH
         DBG_ERR(14155, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(14160, "chn%d is not created.\n", VeChn);
@@ -4115,7 +4153,7 @@ MI_S32 MI_VENC_IMPL_SetH265Dblk(MI_VENC_CHN VeChn, MI_VENC_ParamH265Dblk_t *pstH
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetH265Dblk(MI_VENC_CHN VeChn, MI_VENC_ParamH265Dblk_t *pstH265Dblk)
+MI_S32 MI_VENC_IMPL_GetH265Dblk(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamH265Dblk_t *pstH265Dblk)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MHAL_VENC_ParamH265Dblk_t stH265Dblk;
@@ -4133,7 +4171,7 @@ MI_S32 MI_VENC_IMPL_GetH265Dblk(MI_VENC_CHN VeChn, MI_VENC_ParamH265Dblk_t *pstH
         DBG_ERR(14195, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(14200, "chn%d is not created.\n", VeChn);
@@ -4162,7 +4200,7 @@ MI_S32 MI_VENC_IMPL_GetH265Dblk(MI_VENC_CHN VeChn, MI_VENC_ParamH265Dblk_t *pstH
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_SetH265Vui(MI_VENC_CHN VeChn, MI_VENC_ParamH265Vui_t *pstH265Vui)
+MI_S32 MI_VENC_IMPL_SetH265Vui(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamH265Vui_t *pstH265Vui)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MHAL_VENC_ParamH265Vui_t *pstParamH265Vui = NULL;
@@ -4190,7 +4228,7 @@ MI_S32 MI_VENC_IMPL_SetH265Vui(MI_VENC_CHN VeChn, MI_VENC_ParamH265Vui_t *pstH26
         DBG_ERR(14244, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(14249, "chn%d is not created.\n", VeChn);
@@ -4240,7 +4278,7 @@ EXIT:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetH265Vui(MI_VENC_CHN VeChn, MI_VENC_ParamH265Vui_t *pstH265Vui)
+MI_S32 MI_VENC_IMPL_GetH265Vui(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamH265Vui_t *pstH265Vui)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MHAL_VENC_ParamH265Vui_t stH265Vui;
@@ -4258,7 +4296,7 @@ MI_S32 MI_VENC_IMPL_GetH265Vui(MI_VENC_CHN VeChn, MI_VENC_ParamH265Vui_t *pstH26
         DBG_ERR(14306, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(14311, "chn%d is not created.\n", VeChn);
@@ -4310,7 +4348,7 @@ MI_S32 MI_VENC_IMPL_GetH265Vui(MI_VENC_CHN VeChn, MI_VENC_ParamH265Vui_t *pstH26
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_SetJpegParam(MI_VENC_CHN VeChn, MI_VENC_ParamJpeg_t *pstJpegParam)
+MI_S32 MI_VENC_IMPL_SetJpegParam(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamJpeg_t *pstJpegParam)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -4328,7 +4366,7 @@ MI_S32 MI_VENC_IMPL_SetJpegParam(MI_VENC_CHN VeChn, MI_VENC_ParamJpeg_t *pstJpeg
         DBG_ERR(14370, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(14375, "chn%d is not created.\n", VeChn);
@@ -4352,7 +4390,7 @@ EXIT:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetJpegParam(MI_VENC_CHN VeChn, MI_VENC_ParamJpeg_t *pstJpegParam)
+MI_S32 MI_VENC_IMPL_GetJpegParam(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamJpeg_t *pstJpegParam)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MHAL_VENC_RcInfo_t stRc;
@@ -4371,7 +4409,7 @@ MI_S32 MI_VENC_IMPL_GetJpegParam(MI_VENC_CHN VeChn, MI_VENC_ParamJpeg_t *pstJpeg
         DBG_ERR(14441, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(14446, "chn%d is not created.\n", VeChn);
@@ -4411,7 +4449,7 @@ MI_S32 MI_VENC_IMPL_GetJpegParam(MI_VENC_CHN VeChn, MI_VENC_ParamJpeg_t *pstJpeg
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_SetRcParam(MI_VENC_CHN VeChn, MI_VENC_RcParam_t *pstRcParam)
+MI_S32 MI_VENC_IMPL_SetRcParam(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_RcParam_t *pstRcParam)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -4428,7 +4466,7 @@ MI_S32 MI_VENC_IMPL_SetRcParam(MI_VENC_CHN VeChn, MI_VENC_RcParam_t *pstRcParam)
         DBG_ERR(14485, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(14490, "chn%d is not created.\n", VeChn);
@@ -4455,7 +4493,7 @@ MI_S32 MI_VENC_IMPL_SetRcParam(MI_VENC_CHN VeChn, MI_VENC_RcParam_t *pstRcParam)
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetRcParam(MI_VENC_CHN VeChn, MI_VENC_RcParam_t *pstRcParam)
+MI_S32 MI_VENC_IMPL_GetRcParam(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_RcParam_t *pstRcParam)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MHAL_VENC_ParamRcInfo_t stParamRcInfo;
@@ -4474,7 +4512,7 @@ MI_S32 MI_VENC_IMPL_GetRcParam(MI_VENC_CHN VeChn, MI_VENC_RcParam_t *pstRcParam)
         DBG_ERR(14524, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(14529, "chn%d is not created.\n", VeChn);
@@ -4643,7 +4681,7 @@ MI_S32 MI_VENC_IMPL_GetModParam(MI_VENC_ModParam_t *pstModParam)
     return MI_ERR_VENC_NOT_SUPPORT;
 }
 
-MI_S32 MI_VENC_IMPL_SetRefParam(MI_VENC_CHN VeChn, MI_VENC_ParamRef_t *pstRefParam)
+MI_S32 MI_VENC_IMPL_SetRefParam(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamRef_t *pstRefParam)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -4661,7 +4699,7 @@ MI_S32 MI_VENC_IMPL_SetRefParam(MI_VENC_CHN VeChn, MI_VENC_ParamRef_t *pstRefPar
         DBG_ERR(14716, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(14721, "chn%d is not created.\n", VeChn);
@@ -4687,7 +4725,7 @@ MI_S32 MI_VENC_IMPL_SetRefParam(MI_VENC_CHN VeChn, MI_VENC_ParamRef_t *pstRefPar
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetRefParam(MI_VENC_CHN VeChn, MI_VENC_ParamRef_t *pstRefParam)
+MI_S32 MI_VENC_IMPL_GetRefParam(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamRef_t *pstRefParam)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -4704,7 +4742,7 @@ MI_S32 MI_VENC_IMPL_GetRefParam(MI_VENC_CHN VeChn, MI_VENC_ParamRef_t *pstRefPar
         DBG_ERR(14753, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(14758, "chn%d is not created.\n", VeChn);
@@ -4731,7 +4769,7 @@ MI_S32 MI_VENC_IMPL_GetRefParam(MI_VENC_CHN VeChn, MI_VENC_ParamRef_t *pstRefPar
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_SetCrop(MI_VENC_CHN VeChn, MI_VENC_CropCfg_t *pstCropCfg)
+MI_S32 MI_VENC_IMPL_SetCrop(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_CropCfg_t *pstCropCfg)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_Rect_t stRect;
@@ -4752,7 +4790,7 @@ MI_S32 MI_VENC_IMPL_SetCrop(MI_VENC_CHN VeChn, MI_VENC_CropCfg_t *pstCropCfg)
         DBG_ERR(14796, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(14801, "chn%d is not created.\n", VeChn);
@@ -4836,7 +4874,7 @@ EXIT:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetCrop(MI_VENC_CHN VeChn, MI_VENC_CropCfg_t *pstCropCfg)
+MI_S32 MI_VENC_IMPL_GetCrop(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_CropCfg_t *pstCropCfg)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MHAL_VENC_CropCfg_t stCropCfg;
@@ -4855,7 +4893,7 @@ MI_S32 MI_VENC_IMPL_GetCrop(MI_VENC_CHN VeChn, MI_VENC_CropCfg_t *pstCropCfg)
         DBG_ERR(14897, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(14902, "chn%d is not created.\n", VeChn);
@@ -4892,7 +4930,7 @@ MI_S32 MI_VENC_IMPL_GetCrop(MI_VENC_CHN VeChn, MI_VENC_CropCfg_t *pstCropCfg)
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_SetFrameLostStrategy(MI_VENC_CHN VeChn, MI_VENC_ParamFrameLost_t *pstFrmLostParam)
+MI_S32 MI_VENC_IMPL_SetFrameLostStrategy(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamFrameLost_t *pstFrmLostParam)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -4911,7 +4949,7 @@ MI_S32 MI_VENC_IMPL_SetFrameLostStrategy(MI_VENC_CHN VeChn, MI_VENC_ParamFrameLo
         DBG_ERR(14950, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(14955, "chn%d is not created.\n", VeChn);
@@ -4954,7 +4992,7 @@ EXIT:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetFrameLostStrategy(MI_VENC_CHN VeChn, MI_VENC_ParamFrameLost_t *pstFrmLostParam)
+MI_S32 MI_VENC_IMPL_GetFrameLostStrategy(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ParamFrameLost_t *pstFrmLostParam)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -4971,7 +5009,7 @@ MI_S32 MI_VENC_IMPL_GetFrameLostStrategy(MI_VENC_CHN VeChn, MI_VENC_ParamFrameLo
         DBG_ERR(15015, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(15020, "chn%d is not created.\n", VeChn);
@@ -4988,7 +5026,7 @@ MI_S32 MI_VENC_IMPL_GetFrameLostStrategy(MI_VENC_CHN VeChn, MI_VENC_ParamFrameLo
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_SetSuperFrameCfg(MI_VENC_CHN VeChn, MI_VENC_SuperFrameCfg_t *pstSuperFrmParam)
+MI_S32 MI_VENC_IMPL_SetSuperFrameCfg(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_SuperFrameCfg_t *pstSuperFrmParam)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -5008,7 +5046,7 @@ MI_S32 MI_VENC_IMPL_SetSuperFrameCfg(MI_VENC_CHN VeChn, MI_VENC_SuperFrameCfg_t 
         DBG_ERR(15046, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(15052, "chn%d is not created.\n", VeChn);
@@ -5061,7 +5099,7 @@ EXIT:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetSuperFrameCfg(MI_VENC_CHN VeChn, MI_VENC_SuperFrameCfg_t *pstSuperFrmParam)
+MI_S32 MI_VENC_IMPL_GetSuperFrameCfg(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_SuperFrameCfg_t *pstSuperFrmParam)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -5078,7 +5116,7 @@ MI_S32 MI_VENC_IMPL_GetSuperFrameCfg(MI_VENC_CHN VeChn, MI_VENC_SuperFrameCfg_t 
         DBG_ERR(15127, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(15132, "chn%d is not created.\n", VeChn);
@@ -5096,7 +5134,7 @@ MI_S32 MI_VENC_IMPL_GetSuperFrameCfg(MI_VENC_CHN VeChn, MI_VENC_SuperFrameCfg_t 
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_SetRcPriority(MI_VENC_CHN VeChn, MI_VENC_RcPriority_e *peRcPriority)
+MI_S32 MI_VENC_IMPL_SetRcPriority(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_RcPriority_e *peRcPriority)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -5113,7 +5151,7 @@ MI_S32 MI_VENC_IMPL_SetRcPriority(MI_VENC_CHN VeChn, MI_VENC_RcPriority_e *peRcP
         DBG_ERR(15156, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(15161, "chn%d is not created.\n", VeChn);
@@ -5140,7 +5178,7 @@ MI_S32 MI_VENC_IMPL_SetRcPriority(MI_VENC_CHN VeChn, MI_VENC_RcPriority_e *peRcP
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetRcPriority(MI_VENC_CHN VeChn, MI_VENC_RcPriority_e *peRcPriority)
+MI_S32 MI_VENC_IMPL_GetRcPriority(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_RcPriority_e *peRcPriority)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -5157,7 +5195,7 @@ MI_S32 MI_VENC_IMPL_GetRcPriority(MI_VENC_CHN VeChn, MI_VENC_RcPriority_e *peRcP
         DBG_ERR(15196, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(15201, "chn%d is not created.\n", VeChn);
@@ -5172,7 +5210,7 @@ MI_S32 MI_VENC_IMPL_GetRcPriority(MI_VENC_CHN VeChn, MI_VENC_RcPriority_e *peRcP
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetChnDevid(MI_VENC_CHN VeChn, MI_U32 *pu32Devid)
+MI_S32 MI_VENC_IMPL_GetChnDevid(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32 *pu32Devid)
 {
     MI_VENC_ChnRes_t *pstChnRes = NULL;
 
@@ -5188,7 +5226,7 @@ MI_S32 MI_VENC_IMPL_GetChnDevid(MI_VENC_CHN VeChn, MI_U32 *pu32Devid)
         DBG_ERR(15222, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(15227, "chn%d is not created.\n", VeChn);
@@ -5209,7 +5247,7 @@ MI_S32 MI_VENC_IMPL_GetChnDevid(MI_VENC_CHN VeChn, MI_U32 *pu32Devid)
     return MI_SUCCESS;
 }
 
-MI_S32 MI_VENC_IMPL_SetInputSourceConfig(MI_VENC_CHN VeChn, MI_VENC_InputSourceConfig_t *pstInputSourceConfig)
+MI_S32 MI_VENC_IMPL_SetInputSourceConfig(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_InputSourceConfig_t *pstInputSourceConfig)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -5226,7 +5264,7 @@ MI_S32 MI_VENC_IMPL_SetInputSourceConfig(MI_VENC_CHN VeChn, MI_VENC_InputSourceC
         DBG_ERR(15255, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(15260, "chn%d is not created.\n", VeChn);
@@ -5280,7 +5318,7 @@ EXIT:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetAvailableCustomMap(MI_VENC_CHN VeChn, MI_PHY *pPhyAddr)
+MI_S32 MI_VENC_IMPL_GetAvailableCustomMap(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_PHY *pPhyAddr)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -5292,7 +5330,7 @@ MI_S32 MI_VENC_IMPL_GetAvailableCustomMap(MI_VENC_CHN VeChn, MI_PHY *pPhyAddr)
         DBG_ERR(15311, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(15315, "chn%d is not created.\n", VeChn);
@@ -5328,7 +5366,7 @@ MI_S32 MI_VENC_IMPL_GetAvailableCustomMap(MI_VENC_CHN VeChn, MI_PHY *pPhyAddr)
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_ApplyCustomMap(MI_VENC_CHN VeChn, MI_PHY phyAddr)
+MI_S32 MI_VENC_IMPL_ApplyCustomMap(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_PHY phyAddr)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -5340,7 +5378,7 @@ MI_S32 MI_VENC_IMPL_ApplyCustomMap(MI_VENC_CHN VeChn, MI_PHY phyAddr)
         DBG_ERR(15355, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(15360, "chn%d is not created.\n", VeChn);
@@ -5371,7 +5409,7 @@ MI_S32 MI_VENC_IMPL_ApplyCustomMap(MI_VENC_CHN VeChn, MI_PHY phyAddr)
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetLastHistoStaticInfo(MI_VENC_CHN VeChn, MI_VENC_FrameHistoStaticInfo_t *pFrameHistoStaticInfo)
+MI_S32 MI_VENC_IMPL_GetLastHistoStaticInfo(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_FrameHistoStaticInfo_t *pFrameHistoStaticInfo)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -5388,7 +5426,7 @@ MI_S32 MI_VENC_IMPL_GetLastHistoStaticInfo(MI_VENC_CHN VeChn, MI_VENC_FrameHisto
         DBG_ERR(15402, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(15407, "chn%d is not created.\n", VeChn);
@@ -5417,7 +5455,7 @@ MI_S32 MI_VENC_IMPL_GetLastHistoStaticInfo(MI_VENC_CHN VeChn, MI_VENC_FrameHisto
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_AllocCustomMaps(MI_VENC_CHN VeChn, MI_PHY *pPhyAddr, MI_U32 *pu32MaxSize)
+MI_S32 MI_VENC_IMPL_AllocCustomMaps(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_PHY *pPhyAddr, MI_U32 *pu32MaxSize)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -5443,7 +5481,7 @@ MI_S32 MI_VENC_IMPL_AllocCustomMaps(MI_VENC_CHN VeChn, MI_PHY *pPhyAddr, MI_U32 
         DBG_ERR(15449, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(15454, "chn%d is not created.\n", VeChn);
@@ -5501,7 +5539,7 @@ EXIT:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_SetAdvCustRcAttr(MI_VENC_CHN VeChn, MI_VENC_AdvCustRcAttr_t *pstAdvCustRcAttr)
+MI_S32 MI_VENC_IMPL_SetAdvCustRcAttr(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_AdvCustRcAttr_t *pstAdvCustRcAttr)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnAttr_t *pstAttr = NULL;
@@ -5523,7 +5561,7 @@ MI_S32 MI_VENC_IMPL_SetAdvCustRcAttr(MI_VENC_CHN VeChn, MI_VENC_AdvCustRcAttr_t 
         DBG_ERR(15522, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(15527, "chn%d is not created.\n", VeChn);
@@ -5580,7 +5618,7 @@ EXIT:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_FreeCustMap(MI_VENC_CHN VeChn)
+MI_S32 MI_VENC_IMPL_FreeCustMap(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -5593,7 +5631,7 @@ MI_S32 MI_VENC_IMPL_FreeCustMap(MI_VENC_CHN VeChn)
         DBG_ERR(15593, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(15598, "chn%d is not created.\n", VeChn);
@@ -5621,7 +5659,7 @@ MI_S32 MI_VENC_IMPL_FreeCustMap(MI_VENC_CHN VeChn)
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_SetSmartDetInfo(MI_VENC_CHN VeChn, MI_VENC_SmartDetInfo_t *pstSmartDetInfo)
+MI_S32 MI_VENC_IMPL_SetSmartDetInfo(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_SmartDetInfo_t *pstSmartDetInfo)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -5640,7 +5678,7 @@ MI_S32 MI_VENC_IMPL_SetSmartDetInfo(MI_VENC_CHN VeChn, MI_VENC_SmartDetInfo_t *p
         DBG_ERR(15635, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(15641, "chn%d is not created.\n", VeChn);
@@ -5668,7 +5706,7 @@ MI_S32 MI_VENC_IMPL_SetSmartDetInfo(MI_VENC_CHN VeChn, MI_VENC_SmartDetInfo_t *p
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_SetIntraRefresh(MI_VENC_CHN VeChn, MI_VENC_IntraRefresh_t *pstIntraRefresh)
+MI_S32 MI_VENC_IMPL_SetIntraRefresh(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_IntraRefresh_t *pstIntraRefresh)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -5687,7 +5725,7 @@ MI_S32 MI_VENC_IMPL_SetIntraRefresh(MI_VENC_CHN VeChn, MI_VENC_IntraRefresh_t *p
         DBG_ERR(15679, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(15684, "chn%d is not created.\n", VeChn);
@@ -5711,7 +5749,7 @@ MI_S32 MI_VENC_IMPL_SetIntraRefresh(MI_VENC_CHN VeChn, MI_VENC_IntraRefresh_t *p
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_GetIntraRefresh(MI_VENC_CHN VeChn, MI_VENC_IntraRefresh_t *pstIntraRefresh)
+MI_S32 MI_VENC_IMPL_GetIntraRefresh(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_IntraRefresh_t *pstIntraRefresh)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -5729,7 +5767,7 @@ MI_S32 MI_VENC_IMPL_GetIntraRefresh(MI_VENC_CHN VeChn, MI_VENC_IntraRefresh_t *p
         DBG_ERR(15718, "chn%u is invalid\n", VeChn);
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    pstChnRes = _MI_VENC_GetChnResHandle(VeDev, VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
         DBG_WRN(15723, "chn%d is not created.\n", VeChn);
@@ -5757,22 +5795,60 @@ MI_S32 MI_VENC_IMPL_GetIntraRefresh(MI_VENC_CHN VeChn, MI_VENC_IntraRefresh_t *p
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_InitDev(MI_VENC_InitParam_t *pstInitParam)
+static MI_S32 _MI_VENC_InitDev(MI_U32 u32DevId, MI_VENC_InitParam_t *pstInitParam)
 {
     MI_S32 s32Ret = MI_SUCCESS;
+    MI_VENC_DevRes_t *pstDevRes = &_stModRes.astDevRes[u32DevId];
+    MI_U32 i;
+
+    memset(pstDevRes, 0, sizeof(MI_VENC_DevRes_t));
+    if (u32DevId == E_MI_VENC_DEV_ID_JPEG)
+    {
+        pstDevRes->u32DevMaxWidth = max_jpe_width;
+        pstDevRes->u32DevMaxHeight = max_jpe_height;
+    }
+    else
+    {
+        pstDevRes->u32DevMaxWidth = max_width ? max_width : max_h26x_width;
+        pstDevRes->u32DevMaxHeight = max_height ? max_height : max_h26x_height;
+    }
+
+    if (pstInitParam->u32MaxWidth > pstDevRes->u32DevMaxWidth || pstInitParam->u32MaxHeight > pstDevRes->u32DevMaxHeight)
+    {
+        DBG_WRN(15774, "dev%u limit %ux%u is above the module parameters, %ux%u is used\n", u32DevId,
+                pstInitParam->u32MaxWidth, pstInitParam->u32MaxHeight, pstDevRes->u32DevMaxWidth, pstDevRes->u32DevMaxHeight);
+    }
+
+    s32Ret = _MI_VENC_CreateDevice(u32DevId);
+    if (s32Ret != MI_SUCCESS)
+        return s32Ret;
+
+    for (i = 0; i < sizeof(_astDbgFsCmds) / sizeof(_astDbgFsCmds[0]); i++)
+    {
+        if (!pstDevRes->bInit)
+            break;
+        mi_sys_RegistCommand(_astDbgFsCmds[i].szName, _astDbgFsCmds[i].u8MaxArgc, _astDbgFsCmds[i].fpExecCmd, pstDevRes->hMiDev);
+        if (_astDbgFsCmds[i].ppstSelf)
+        {
+            *_astDbgFsCmds[i].ppstSelf = &_astDbgFsCmds[i];
+        }
+    }
+
+    pstDevRes->bInitDev = TRUE;
+    return MI_SUCCESS;
+}
+
+MI_S32 MI_VENC_IMPL_InitDev(MI_VENC_DEV VeDev, MI_VENC_InitParam_t *pstInitParam)
+{
+    MI_S32 s32Ret = MI_ERR_VENC_NOT_PERM;
+    MI_U32 u32DevId;
 
     if (!pstInitParam)
     {
         DBG_ERR(15752, "%s is null pointer\n", "pstInitParam");
         return MI_ERR_VENC_NULL_PTR;
     }
-    DBG_ENTER(15753, "init dev\n");
-
-    if (_stModRes.bInitDev == TRUE)
-    {
-        DBG_WRN(15757, "Dev has already init\n");
-        return MI_ERR_VENC_NOT_PERM;
-    }
+    DBG_ENTER(15753, "init dev%d\n", VeDev);
 
     if (_eCurrChipIdx > E_MI_SYS_CHIP_IDX_P3)
     {
@@ -5780,76 +5856,44 @@ MI_S32 MI_VENC_IMPL_InitDev(MI_VENC_InitParam_t *pstInitParam)
         return MI_ERR_VENC_NOT_SUPPORT;
     }
 
-    if (pstInitParam->u32MaxWidth * pstInitParam->u32MaxHeight < 1280 * 720)
-    {
-        DBG_WRN(15769, "Dev init width/height too small(%dx%d), use default value(%dx%d) instead\n",
-                pstInitParam->u32MaxWidth, pstInitParam->u32MaxHeight, max_width, max_height);
-    }
-    else if (pstInitParam->u32MaxWidth * pstInitParam->u32MaxHeight > max_width * max_height)
-    {
-        DBG_WRN(15774, "Dev init width/height too big(%dx%d), use default value(%dx%d) instead\n",
-                pstInitParam->u32MaxWidth, pstInitParam->u32MaxHeight, max_width, max_height);
-    }
-    else
-    {
-        max_width = pstInitParam->u32MaxWidth;
-        max_height = pstInitParam->u32MaxHeight;
-    }
+    if (VeDev != MI_VENC_DEV_ANY && !_MI_VENC_HasDevice(VeDev))
+        return MI_SUCCESS;
 
-    s32Ret = _MI_VENC_CreateDevice();
-    if (s32Ret != MI_SUCCESS)
+    for (u32DevId = 0; u32DevId < ARRAY_SIZE(_stModRes.astDevRes); u32DevId++)
     {
-        goto EXIT;
-    }
-
-    {
-        MI_U32 i;
-        MI_U32 j;
-
-        for (i = 0; i < sizeof(_astDbgFsCmds) / sizeof(_astDbgFsCmds[0]); i++)
+        if ((VeDev != MI_VENC_DEV_ANY && u32DevId != VeDev) || !_MI_VENC_HasDevice(u32DevId))
+            continue;
+        if (_stModRes.astDevRes[u32DevId].bInitDev)
         {
-            for (j = 0; j < sizeof(_stModRes.astDevRes) / sizeof(_stModRes.astDevRes[0]); j++)
-            {
-                if (_stModRes.astDevRes[j].bInit)
-                {
-                    mi_sys_RegistCommand(_astDbgFsCmds[i].szName, _astDbgFsCmds[i].u8MaxArgc,
-                                         _astDbgFsCmds[i].fpExecCmd, _stModRes.astDevRes[j].hMiDev);
-                    if (_astDbgFsCmds[i].ppstSelf)
-                    {
-                        *_astDbgFsCmds[i].ppstSelf = &_astDbgFsCmds[i];
-                    }
-                }
-            }
+            DBG_WRN(15757, "dev%u has already init\n", u32DevId);
+            continue;
         }
+        s32Ret = _MI_VENC_InitDev(u32DevId, pstInitParam);
+        if (s32Ret != MI_SUCCESS)
+            break;
     }
 
-    _stModRes.bInitDev = TRUE;
-    DBG_EXIT(15812, "init dev s32Ret:0x%x\n", s32Ret);
-    return MI_SUCCESS;
-
-EXIT:
-    _MI_VENC_DestroyDevice();
+    DBG_EXIT(15812, "init dev%d s32Ret:0x%x\n", VeDev, s32Ret);
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_DeInitDev(void)
+MI_S32 MI_VENC_IMPL_DeInitDev(MI_VENC_DEV VeDev)
 {
-    MI_S32 s32Ret = MI_SUCCESS;
+    MI_S32 s32Ret = MI_ERR_VENC_NOT_PERM;
+    MI_U32 u32DevId;
 
-    DBG_ENTER(15824, "deinit dev\n");
+    DBG_ENTER(15824, "deinit dev%d\n", VeDev);
 
-    if (!_stModRes.bInitDev)
+    for (u32DevId = 0; u32DevId < ARRAY_SIZE(_stModRes.astDevRes); u32DevId++)
     {
-        return MI_ERR_VENC_NOT_PERM;
+        if ((VeDev != MI_VENC_DEV_ANY && u32DevId != VeDev) || !_stModRes.astDevRes[u32DevId].bInitDev)
+            continue;
+        s32Ret = _MI_VENC_DestroyDevice(u32DevId);
+        if (s32Ret != MI_SUCCESS)
+            break;
+        _stModRes.astDevRes[u32DevId].bInitDev = FALSE;
     }
 
-    s32Ret = _MI_VENC_DestroyDevice();
-    if (s32Ret == MI_SUCCESS)
-    {
-        _stModRes.bInitDev = FALSE;
-    }
-
-    DBG_EXIT(15835, "deinit dev s32Ret:0x%x\n", s32Ret);
+    DBG_EXIT(15835, "deinit dev%d s32Ret:0x%x\n", VeDev, s32Ret);
     return s32Ret;
 }
-

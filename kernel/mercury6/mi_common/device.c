@@ -215,6 +215,7 @@ static long MI_DEVICE_Ioctl(struct file *filp, unsigned int cmd, unsigned long p
         memset(&env, 0, sizeof(env));
         env.eFrom = E_MI_COMMON_CALL_FROM_IOCTL;
         env.pstClient = &f->stClient;
+        env.u32Cmd = cmd;
         if (ptr)
         {
             struct
