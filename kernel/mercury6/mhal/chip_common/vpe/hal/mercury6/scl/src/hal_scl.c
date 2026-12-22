@@ -3467,7 +3467,6 @@ void HalSclHwInit(void)
         stHwCfg.enPortId = idx;
         stHwCfg.u32Val1 = 1;
         _HalSclSetPortClkEn(&stHwCfg, E_HAL_SCL_WRITE_REG_MODE_DIRECT_RIU);
-        HalUtilityW2BYTEMSKDirect(0x121420 + idx * 0x100, 0x30, 0x30);
     }
     for (idx = 0; idx < E_HAL_SCL_OUTPUT_PORT_NUM; idx++)
     {
