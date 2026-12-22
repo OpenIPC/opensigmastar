@@ -21,7 +21,7 @@
 #define VENC_DEV_ID(idx)          ((idx) ? VENC_JPEG_DEV : 0)
 #define VENC_CUST_MAP_NUM         (2)
 #define VENC_MAX_NALU_NUM         (8)
-#define VENC_MAX_NALU_PARSE_LEN   (1500)
+#define VENC_MAX_NALU_PARSE_LEN   (1800)
 #define VENC_STOP_RECV_RETRY_CNT  (100)
 
 #define MI_VENC_CHECK_CHN(line, VeChn)                     \
@@ -1030,7 +1030,12 @@ MI_S32 MI_VENC_RequestIdr(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bInstant
     stRequestIdr.VeDev = VeDev;
     stRequestIdr.VeChn = VeChn;
     stRequestIdr.bInstant = bInstant;
+    if (CamOsMutexLock(&_astUsrChnInfo[VENC_DEV_IDX(VeDev)][VeChn].stMutex) != CAM_OS_OK)
+    {
+        return MI_ERR_VENC_NOT_PERM;
+    }
     s32Ret = MI_SYSCALL(MI_VENC_REQUEST_IDR, &stRequestIdr);
+    CamOsMutexUnlock(&_astUsrChnInfo[VENC_DEV_IDX(VeDev)][VeChn].stMutex);
 
     return s32Ret;
 }
