@@ -17,6 +17,7 @@
 #include "mi_ldc_eptz.h"
 
 #define LDC_EPTZ_CFG_BIN_MAGIC 0x66666666
+#define LDC_EPTZ_TEXT_CFG_MAX_SIZE 0x800
 
 MI_S32 MI_LDC_IMPL_MemFree(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_IMPL_MmaBuf_t *pstBuf, MI_BOOL bCache);
 MI_S32 MI_LDC_IMPL_MemAlloc(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, char *pu8Name, MI_LDC_IMPL_MmaBuf_t *pstBuf, MI_U32 u32BufSize, MI_BOOL bCache);
@@ -577,18 +578,27 @@ static inline MI_S32 _MI_LDC_EPTZ_TryParseEptzWithDebugBin(MI_LDC_IMPL_ChnAttr_t
                                                            MI_LDC_IMPL_ViewConfig_t *pstViewCfg, MI_BOOL *pbUpdateScreen)
 {
     MI_S32 index;
+    MI_U16 u16BinCount;
     MI_U32 u32BufSize = 0;
+    MI_U32 u32TotalSize = pstInerChnAttr->stConfigBuf.u32BufSize;
     MI_LDC_IMPL_EptzCfgBinHeader_t *pstheader = pstInerChnAttr->stConfigBuf.pVirAddr;
 
     LDC_ENTER(618, "");
 
-    if (pstheader->u32MagicNumber != LDC_EPTZ_CFG_BIN_MAGIC || pstheader->u16BinCount > MI_LDC_MAX_VIEW_NUM)
+    if (u32TotalSize < sizeof(MI_LDC_IMPL_EptzCfgBinHeader_t) || pstheader->u32MagicNumber != LDC_EPTZ_CFG_BIN_MAGIC
+        || pstheader->u16BinCount > MI_LDC_MAX_VIEW_NUM)
     {
         return MI_ERR_LDC_FAIL;
     }
 
-    for (index = 0; index < pstheader->u16BinCount; index++)
+    u16BinCount = pstheader->u16BinCount;
+    for (index = 0; index < u16BinCount; index++)
     {
+        if (u32TotalSize - u32BufSize < sizeof(MI_LDC_IMPL_EptzCfgBinHeader_t))
+        {
+            return MI_ERR_LDC_FAIL;
+        }
+
         pstheader = (MI_LDC_IMPL_EptzCfgBinHeader_t *)((MI_U8 *)pstInerChnAttr->stConfigBuf.pVirAddr + u32BufSize);
 
         LDC_DEBUG(629, "header : Magic:0x%x, type:%d, size:%d count:%d, index:%d", pstheader->u32MagicNumber,
@@ -599,7 +609,13 @@ static inline MI_S32 _MI_LDC_EPTZ_TryParseEptzWithDebugBin(MI_LDC_IMPL_ChnAttr_t
             return MI_ERR_LDC_FAIL;
         }
 
-        u32BufSize += pstheader->u32BufSize + sizeof(MI_LDC_IMPL_EptzCfgBinHeader_t);
+        u32BufSize += sizeof(MI_LDC_IMPL_EptzCfgBinHeader_t);
+        if (pstheader->u32BufSize > u32TotalSize - u32BufSize
+            || (pstheader->u32BinType == 0 && pstheader->u32BufSize && pstheader->u32BufSize < sizeof(MI_LDC_BIN_Header_t)))
+        {
+            return MI_ERR_LDC_FAIL;
+        }
+        u32BufSize += pstheader->u32BufSize;
     }
 
     if (u32BufSize == pstInerChnAttr->stConfigBuf.u32BufSize
@@ -640,12 +656,14 @@ static inline MI_S32 _MI_LDC_EPTZ_TryParseEptzWithNormalCfg(MI_LDC_IMPL_ChnAttr_
     if (!pstEptzPara)
     {
         DBG_ERR(675, "alloc pstEptzPara buf\n");
-        return MI_ERR_LDC_FAIL;
+        s32Ret = MI_ERR_LDC_NOMEM;
+        goto failed;
     }
 
     _MI_LDC_EPTZ_SetLibChnAttr(pstEptzChnAttr, pstInerChnAttr);
 
-    if (mi_eptz_config_set(pstEptzChnAttr, pstEptzPara) == MI_EPTZ_ERR_NONE)
+    if (pstInerChnAttr->stConfigBuf.u32BufSize < LDC_EPTZ_TEXT_CFG_MAX_SIZE
+        && mi_eptz_config_set(pstEptzChnAttr, pstEptzPara) == MI_EPTZ_ERR_NONE)
     {
         pstViewCfg->eCfgType = E_EPTZ_CONFIG_NORMAL;
         LDC_INFO(692, "mode FILE_TYPE_BIN ");
@@ -655,6 +673,7 @@ static inline MI_S32 _MI_LDC_EPTZ_TryParseEptzWithNormalCfg(MI_LDC_IMPL_ChnAttr_
         s32Ret = MI_LDC_IMPL_GetFileSize(pstInerChnAttr->stConfigBuf.pVirAddr);
         if (s32Ret <= 0)
         {
+            s32Ret = MI_ERR_LDC_FAIL;
             goto failed;
         }
 
@@ -784,12 +803,12 @@ static inline MI_S32 _MI_LDC_EPTZ_PassWorkBuf(MI_LDC_IMPL_ChnInfo_t *pstChnInfo,
         return MI_SUCCESS;
     }
 
-    if (pstSrcViewCfg->eCfgType == E_EPTZ_CONFIG_JSON_MULTI_VIEW
+    if (pstDstViewCfg->eCfgType == E_EPTZ_CONFIG_JSON_MULTI_VIEW
         && mi_eptz_cjson_get_screenUpdate(pstDstViewCfg->stEptzCfg.hcjson) == FALSE)
     {
         MI_S32 i, s32ViewNum;
 
-        s32ViewNum = _MI_LDC_EPTZ_GetViewNum(NULL, pstDstViewCfg, NULL);
+        s32ViewNum = mi_eptz_cjson_get_viewNum(pstDstViewCfg->stEptzCfg.hcjson);
         for (i = 0; i < s32ViewNum; i++)
         {
             if (mi_eptz_cjson_get_viewUpdate(pstDstViewCfg->stEptzCfg.hcjson, i))
@@ -804,7 +823,8 @@ static inline MI_S32 _MI_LDC_EPTZ_PassWorkBuf(MI_LDC_IMPL_ChnInfo_t *pstChnInfo,
         pstEptzPara = pstDstViewCfg->stEptzCfg.pstLibParamList;
     }
 
-    if (_MI_LDC_EPTZ_ViewIsDiff(pstEptzPara, pstSrcViewCfg->stEptzCfg.pstLibParamAddr) == TRUE)
+    if (!pstEptzPara || !pstSrcViewCfg->stEptzCfg.pstLibParamAddr
+        || _MI_LDC_EPTZ_ViewIsDiff(pstEptzPara, pstSrcViewCfg->stEptzCfg.pstLibParamAddr) == TRUE)
     {
         _MI_LDC_EPTZ_DeInitEnv(pstChnInfo, pstSrcViewCfg);
     }
@@ -1276,6 +1296,11 @@ MI_S32 MI_LDC_EPTZ_GetBin(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_IMPL_ChnAttr
 
     MI_LDC_IMPL_TraceTime(&pstChnInfo->stDebug.stBinGenTotalTime, FALSE);
     s32ViewNum = _MI_LDC_EPTZ_GetViewNum(pstInerChnAttr, pstViewCfg, pstParam);
+    if (s32ViewNum <= 0 || s32ViewNum > MI_LDC_MAX_VIEW_NUM)
+    {
+        DBG_ERR(1370, "invalid view num %d\n", s32ViewNum);
+        return MI_ERR_LDC_ILLEGAL_PARAM;
+    }
     pstTmpCfgs = CamOsMemCalloc(s32ViewNum, sizeof(MI_LDC_IMPL_MmaBuf_t));
     if (!pstTmpCfgs)
         return MI_ERR_LDC_NOMEM;
@@ -1326,13 +1351,14 @@ MI_S32 MI_LDC_EPTZ_PutBin(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_IMPL_MmaBuf_
 {
     MI_S32 s32Index;
     MI_S32 s32ViewNum = s32CfgNum;
-    MI_LDC_IMPL_MmaBuf_t *stCfg = *ppstCfg;
+    MI_LDC_IMPL_MmaBuf_t *stCfg;
 
-    if (!pstChnInfo || !ppstCfg || !s32CfgNum)
+    if (!pstChnInfo || !ppstCfg || !*ppstCfg)
     {
         return MI_SUCCESS;
     }
 
+    stCfg = *ppstCfg;
     for (s32Index = 0; s32Index < s32ViewNum; s32Index++)
     {
         _MI_LDC_EPTZ_LibarayFreeBin(pstChnInfo, &stCfg[s32Index]);
