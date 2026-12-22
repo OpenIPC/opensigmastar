@@ -3,10 +3,13 @@
 #include <linux/fs.h>
 #include <linux/list.h>
 #include <linux/proc_fs.h>
+#include <linux/sched.h>
 #include <linux/seq_file.h>
 #include <linux/slab.h>
+#include <linux/spinlock.h>
 #include <linux/string.h>
 #include <linux/uaccess.h>
+#include <linux/wait.h>
 
 #include "cam_os_wrapper.h"
 #include "cam_sysfs.h"
@@ -20,6 +23,9 @@ static LIST_HEAD(device_list);
 static CamOsMutex_t device_mtx;
 static struct class *device_class;
 static int device_major;
+static LIST_HEAD(file_list);
+static DEFINE_SPINLOCK(file_lock);
+static DECLARE_WAIT_QUEUE_HEAD(file_released);
 
 static struct proc_dir_entry *root;
 static struct proc_dir_entry *node;
@@ -95,6 +101,40 @@ void MI_DEVICE_Unregister(MI_DEVICE_Object_t *device)
 }
 EXPORT_SYMBOL(MI_DEVICE_Unregister);
 
+static bool MI_DEVICE_NoOwnerExiting(void)
+{
+    MI_DEVICE_File_t *f;
+    bool ret = true;
+
+    spin_lock(&file_lock);
+    list_for_each_entry(f, &file_list, list)
+    {
+        if (f->stClient.pid == current->tgid)
+            continue;
+        if (f->bExiting || (f->pstOwner && (f->pstOwner->flags & (SIGNAL_GROUP_EXIT | SIGNAL_GROUP_COREDUMP))))
+        {
+            ret = false;
+            break;
+        }
+    }
+    spin_unlock(&file_lock);
+    return ret;
+}
+
+static int MI_DEVICE_Flush(struct file *filp, fl_owner_t id)
+{
+    MI_DEVICE_File_t *f = filp->private_data;
+
+    if (f && (current->flags & PF_EXITING) && f->stClient.pid == current->tgid)
+    {
+        spin_lock(&file_lock);
+        f->pstOwner = NULL;
+        f->bExiting = file_count(filp) == 1;
+        spin_unlock(&file_lock);
+    }
+    return 0;
+}
+
 static int MI_DEVICE_Open(struct inode *inode, struct file *filp)
 {
     int minor = iminor(inode);
@@ -119,6 +159,26 @@ static int MI_DEVICE_Open(struct inode *inode, struct file *filp)
     }
     CamOsMutexUnlock(&device_mtx);
 
+    if (&o->list == &device_list)
+    {
+        kfree(f);
+        return -ENODEV;
+    }
+
+    if (!wait_event_timeout(file_released, MI_DEVICE_NoOwnerExiting() || fatal_signal_pending(current), msecs_to_jiffies(10000)))
+        printk(KERN_WARNING "mi_%s: opened while another process is still exiting\n", o->name);
+
+    if (fatal_signal_pending(current))
+    {
+        kfree(f);
+        return -EINTR;
+    }
+
+    f->pstOwner = current->signal;
+    spin_lock(&file_lock);
+    list_add(&f->list, &file_list);
+    spin_unlock(&file_lock);
+
     if (o->connected)
         o->connected(&f->stClient);
     return 0;
@@ -131,6 +191,11 @@ static int MI_DEVICE_Release(struct inode *inode, struct file *filp)
     filp->private_data = NULL;
     if (f->stClient.pstDevice->disconnected)
         f->stClient.pstDevice->disconnected(&f->stClient);
+
+    spin_lock(&file_lock);
+    list_del(&f->list);
+    spin_unlock(&file_lock);
+    wake_up_all(&file_released);
     kfree(f);
     return 0;
 }
@@ -210,6 +275,7 @@ static const struct file_operations fops = {
     .llseek = noop_llseek,
     .unlocked_ioctl = MI_DEVICE_Ioctl,
     .open = MI_DEVICE_Open,
+    .flush = MI_DEVICE_Flush,
     .release = MI_DEVICE_Release,
 };
 
