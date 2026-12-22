@@ -3482,9 +3482,11 @@ void _HalSclSetSwReset(HalSclInputPortMode_e enMode, unsigned char bTotalReset)
     {
         HalUtilityW2BYTEMSKDirect(0x121002, 0x8, 0xFFFF);
     }
-    else if (enMode == E_HAL_SCL_INPUT_MODE_DIP)
+    else if (enMode == E_HAL_SCL_INPUT_MODE_DIP || enMode == E_HAL_SCL_INPUT_MODE_ROT)
     {
         HalUtilityW2BYTEMSKDirect(0x121002, 0x10, 0xFFFF);
+        HalUtilityW2BYTEMSKDirect(0x121002, 0x4000, 0xFFFF);
+        HalUtilityW2BYTEMSKDirect(0x121002, 0x8000, 0xFFFF);
     }
     HalUtilityW2BYTEMSKDirect(0x121002, 0, 0xFFFF);
 }
