@@ -513,6 +513,7 @@ typedef struct
     MS_BOOL bAeEnable;
     MS_BOOL bAwbEnable;
     u32 nIspSimpleBayerMode;
+    MS_BOOL bCameraReOpen;
 } IspInOutAttr_t;
 
 typedef struct

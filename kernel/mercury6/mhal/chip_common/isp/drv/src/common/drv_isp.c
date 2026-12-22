@@ -1051,7 +1051,7 @@ int DrvIsp_3A_StatisticConfig(ISP_DRV_HANDLE handle, IspInOutAttr_t *ptIspInOutA
         ISP_AWB_StatsEnable(hal, 0);
         ISP_HISTO_StatsEnable(hal, 0, 0);
         ISP_HISTO_StatsEnable(hal, 0, 1);
-        ISP_AF_StatsEnable(hal, 0);
+        ISP_AF_StatsEnable(hal, 0, 0);
     }
     else
     {
@@ -1104,7 +1104,7 @@ int DrvIsp_3A_StatisticConfig(ISP_DRV_HANDLE handle, IspInOutAttr_t *ptIspInOutA
             }
 
             DrvIsp_SetAfROIMode(handle, ptIspInOutAttr->tAfWin.u16AfRoiMode, ptIspInOutAttr->tAfWin.u16VerticalBlockNum);
-            ISP_AF_StatsEnable(hal, bAfEnable);
+            ISP_AF_StatsEnable(hal, bAfEnable, !ptIspInOutAttr->bCameraReOpen);
         }
     }
 
@@ -1117,7 +1117,7 @@ int DrvIsp_3A_StatisticDisable(ISP_DRV_HANDLE handle)
     drv_isp_handle *isp = (drv_isp_handle *)handle;
     ISP_HAL_HANDLE hal = isp->hal;
 
-    ISP_AF_StatsEnable(hal, 0);
+    ISP_AF_StatsEnable(hal, 0, 0);
     ISP_AWB_StatsEnable(hal, 0);
     ISP_AE_StatsEnable(hal, 0);
     ISP_HISTO_StatsEnable(hal, 0, 0);

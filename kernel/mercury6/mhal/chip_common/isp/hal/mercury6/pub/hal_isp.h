@@ -518,7 +518,7 @@ int ISP_AE_StatsEnable(ISP_HAL_HANDLE hnd, MS_BOOL enable);
 
 int ISP_AE_SetWin(ISP_HAL_HANDLE hnd, ISP_AE_WIN win);
 
-int ISP_AF_StatsEnable(ISP_HAL_HANDLE hnd, MS_BOOL enable);
+int ISP_AF_StatsEnable(ISP_HAL_HANDLE hnd, MS_BOOL enable, MS_BOOL bInit);
 
 int ISP_AF_SourceSelect(ISP_HAL_HANDLE hnd, volatile ISP_AF_SOURCE_SELECT eSource);
 

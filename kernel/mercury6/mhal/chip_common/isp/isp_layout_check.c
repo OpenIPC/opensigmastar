@@ -365,7 +365,7 @@ CHECK_OFF(IspMotionAttr_t, u8WdmaMiuReqCycle, 45);
 CHECK_OFF(IspMotionAttr_t, u8RdmaMiuReqNum, 46);
 CHECK_OFF(IspMotionAttr_t, u8RdmaMiuReqCycle, 47);
 CHECK_OFF(IspMotionAttr_t, bRingMode, 48);
-CHECK_SIZE(IspInOutAttr_t, 644);
+CHECK_SIZE(IspInOutAttr_t, 648);
 CHECK_OFF(IspInOutAttr_t, eMode, 0);
 CHECK_OFF(IspInOutAttr_t, eHdrType, 4);
 CHECK_OFF(IspInOutAttr_t, u16InWidth, 8);

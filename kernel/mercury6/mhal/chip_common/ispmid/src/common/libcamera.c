@@ -152,6 +152,9 @@ static int CameraIspAlgo_WDR_ReleaseBuffer(IspMidChData_t *pChData);
 static void CameraIspAlgo_WDR_Init(IspMidChData_t *pChData, u32 nWidth, u32 nHeight);
 inline void CameraIspAlgo_WDR_DeInit(IspMidChData_t *pChData);
 inline void CameraIspAlgo_3A_IQ_Config(u32 nSerialCh, IspMidChData_t *pChData, IspInOutAttr_t *ptIspAttr);
+void CameraIspAlgo_3A_ConfigBackup(u32 nSerialCh, IspMidChData_t *pChData, IspInOutAttr_t *ptIspAttr);
+void CameraIspAlgo_3A_ConfigRestore(u32 nSerialCh, IspMidChData_t *pChData, IspInOutAttr_t *ptIspAttr);
+void CameraIspAlgo_3A_ConfigCheck(u32 nSerialCh, IspMidChData_t *pChData, IspInOutAttr_t *ptIspAttr);
 inline void CameraIspAlgo_3A_IQ_LoadApiBin(u32 nSerialCh);
 void CameraIspAlgo_DoAe(ISP_DRV_HANDLE isp_drv_handle, IspMidChData_t *pChData, IspAllStats_t *ptStats);
 void CameraIspAlgo_DoAwb(IspMidChData_t *pChData, IspAllStats_t *ptStats);
@@ -2156,6 +2159,82 @@ inline void CameraIspAlgo_3A_IQ_Config(u32 nSerialCh, IspMidChData_t *pChData, I
 
     CameraIspAlgo_IQ_SizeConfig(nSerialCh, pChData, ptIspAttr);
     CameraIspAlgo_3A_StatisticInit(pChData, ptIspAttr);
+}
+
+static IspInOutAttr_t tIspAttr_Backup;
+
+void CameraIspAlgo_3A_ConfigBackup(u32 nSerialCh, IspMidChData_t *pChData, IspInOutAttr_t *ptIspAttr)
+{
+    if (!pChData)
+        return;
+
+    memcpy(&tIspAttr_Backup.tAfWin, &ptIspAttr->tAfWin, sizeof(IspAfWin_t));
+}
+
+void CameraIspAlgo_3A_ConfigRestore(u32 nSerialCh, IspMidChData_t *pChData, IspInOutAttr_t *ptIspAttr)
+{
+    ISP_DRV_HANDLE hIsp = DrvIsp_GetHandle();
+    IspAfWin_t *ptOld = &tIspAttr_Backup.tAfWin;
+    ISP_AF_WIN tAfWin;
+    u32 u32InWidth, u32InHeight;
+    int i, j;
+
+    if (!pChData || (ptIspAttr->bCameraReOpen != 1) || !(pChData->nFlagCus3A & 0x10))
+        return;
+
+    u32InWidth = ptIspAttr->tAfWin.u32InWidth;
+    u32InHeight = ptIspAttr->tAfWin.u32InHeight;
+
+    if (((u32InWidth < ptOld->u32InWidth) || (u32InHeight < ptOld->u32InHeight)) && (ptOld->u16AfRoiMode == 1))
+    {
+        u32 ulAfWinY[16][2] = {{0}};
+
+        if ((ptOld->u16VerticalBlockNum < 1) || (ptOld->u16VerticalBlockNum > 16))
+            return;
+
+        for (i = 0; i < ptOld->u16VerticalBlockNum; i++)
+        {
+            ulAfWinY[i][0] = (ptOld->AfSubWin[i].y_start * u32InHeight) >> 10;
+            ulAfWinY[i][1] = (ptOld->AfSubWin[i].y_end * u32InHeight) >> 10;
+        }
+
+        for (i = 0; i < ptOld->u16VerticalBlockNum; i++)
+        {
+            for (j = 0; j < ptOld->u16VerticalBlockNum; j++)
+            {
+                if ((i == j) || !ulAfWinY[j][0] || !ulAfWinY[j][1])
+                    continue;
+
+                if (((ulAfWinY[i][0] >= ulAfWinY[j][0]) && (ulAfWinY[i][0] <= ulAfWinY[j][1]))
+                    || ((ulAfWinY[i][1] >= ulAfWinY[j][0]) && (ulAfWinY[i][1] <= ulAfWinY[j][1])))
+                {
+                    CamOsPrintf("<%s> Warning!! Old AF window is overlapped!! (%d, %d; %d, %d)\r\n", __func__, ulAfWinY[i][0], ulAfWinY[i][1], ulAfWinY[j][0], ulAfWinY[j][1]);
+                    return;
+                }
+            }
+        }
+    }
+
+    memcpy(&ptIspAttr->tAfWin, ptOld, sizeof(IspAfWin_t));
+    ptIspAttr->tAfWin.u32InWidth = u32InWidth;
+    ptIspAttr->tAfWin.u32InHeight = u32InHeight;
+
+    DrvIsp_SetAfROIMode(hIsp, ptIspAttr->tAfWin.u16AfRoiMode, ptIspAttr->tAfWin.u16VerticalBlockNum);
+
+    for (i = 0; i < 16; i++)
+    {
+        tAfWin.x_start = (ptIspAttr->tAfWin.u32InWidth * ptIspAttr->tAfWin.AfSubWin[i].x_start) >> 10;
+        tAfWin.x_end = (ptIspAttr->tAfWin.u32InWidth * ptIspAttr->tAfWin.AfSubWin[i].x_end) >> 10;
+        tAfWin.y_start = (ptIspAttr->tAfWin.u32InHeight * ptIspAttr->tAfWin.AfSubWin[i].y_start) >> 10;
+        tAfWin.y_end = (ptIspAttr->tAfWin.u32InHeight * ptIspAttr->tAfWin.AfSubWin[i].y_end) >> 10;
+        DrvIsp_SetAfWin(hIsp, &tAfWin, i, ptIspAttr->tAfWin.u32InWidth, ptIspAttr->tAfWin.u32InHeight);
+    }
+}
+
+void CameraIspAlgo_3A_ConfigCheck(u32 nSerialCh, IspMidChData_t *pChData, IspInOutAttr_t *ptIspAttr)
+{
+    if (pChData && pChData->bChEnabled)
+        ptIspAttr->bCameraReOpen = 1;
 }
 
 inline void CameraIspAlgo_3A_IQ_LoadApiBin(u32 nSerialCh)
@@ -8887,6 +8966,7 @@ int MhalCameraOpen(CameraOpenAttr_t *pOpenAttr)
         if (!IspMid_IsFrameMode(pChData->eRunningMode))
         {
             DrvIsp_PowerOff(hIsp, 0);
+            CameraIspAlgo_3A_ConfigBackup(pOpenAttr->nSerialCh, pChData, &pChData->tIspAttr);
             CameraIspAlgo_3A_StatisticDeInit();
             CameraIspAlgo_WDR_DeInit(pChData);
 
@@ -9020,7 +9100,9 @@ int MhalCameraOpen(CameraOpenAttr_t *pOpenAttr)
 
     if (!IspMid_IsFrameMode(pChData->eRunningMode) || (g_nIspSkipFuncFlag & 0x80))
     {
+        CameraIspAlgo_3A_ConfigCheck(pOpenAttr->nSerialCh, pChData, &pChData->tIspAttr);
         CameraIspAlgo_3A_IQ_Config(pOpenAttr->nSerialCh, pChData, &pChData->tIspAttr);
+        CameraIspAlgo_3A_ConfigRestore(pOpenAttr->nSerialCh, pChData, &pChData->tIspAttr);
 
         DrvIsp_InOutModeConfig(hIsp, &pChData->tIspAttr);
 

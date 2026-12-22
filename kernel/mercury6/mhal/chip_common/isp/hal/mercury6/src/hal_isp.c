@@ -191,7 +191,7 @@ inline int ISP_AWB_SourceSelect(ISP_HAL_HANDLE hnd, volatile ISP_AWB_SOURCE_SELE
 int ISP_AWB_GetSourceSelect(ISP_HAL_HANDLE hnd, ISP_AWB_SOURCE_SELECT *peSource);
 int ISP_AWB_GetStats(ISP_HAL_HANDLE hnd, ISP_AWB_STATIS *stats);
 int ISP_AWB_SetStatsBuf(ISP_HAL_HANDLE hnd, u32 miu_addr);
-int ISP_AF_StatsEnable(ISP_HAL_HANDLE hnd, MS_BOOL enable);
+int ISP_AF_StatsEnable(ISP_HAL_HANDLE hnd, MS_BOOL enable, MS_BOOL bInit);
 inline int ISP_AF_SourceSelect(ISP_HAL_HANDLE hnd, volatile ISP_AF_SOURCE_SELECT eSource);
 int ISP_AF_GetSourceSelect(ISP_HAL_HANDLE hnd, u8 *eSource);
 int ISP_AF_SetStatsMode(ISP_HAL_HANDLE hnd, ISP_AF_STATS_MODE mode);
@@ -4049,7 +4049,7 @@ int ISP_AWB_SetStatsBuf(ISP_HAL_HANDLE hnd, u32 miu_addr)
     return 0;
 }
 
-int ISP_AF_StatsEnable(ISP_HAL_HANDLE hnd, MS_BOOL enable)
+int ISP_AF_StatsEnable(ISP_HAL_HANDLE hnd, MS_BOOL enable, MS_BOOL bInit)
 {
     isp_hal_handle *handle = (isp_hal_handle *)hnd;
 
@@ -4063,51 +4063,54 @@ int ISP_AF_StatsEnable(ISP_HAL_HANDLE hnd, MS_BOOL enable)
     ISP_REG_WM(handle->isp_af_cfg, AF_REG_HIGH_IIR_MEM_FRAME_CLR, 1);
     ISP_REG_WM(handle->isp_af_cfg, AF_REG_LOW_IIR_MEM_FRAME_CLR, 1);
 
-    ISP_REG_WM(handle->isp_af_cfg, AF_REG_LUMA_LOW_CLIP, 0);
-    ISP_REG_WM(handle->isp_af_cfg, AF_REG_LUMA_HIGH_CLIP, 0x3FF);
-    ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELV_1ST_LOW_CLIP, 0);
-    ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELV_1ST_HIGH_CLIP, 0x3FF);
-    ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELV_2ND_LOW_CLIP, 0);
-    ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELV_2ND_HIGH_CLIP, 0x3FF);
-    ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELH_1ST_LOW_CLIP, 0);
-    ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELH_1ST_HIGH_CLIP, 0x3FF);
-    ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELH_2ND_LOW_CLIP, 0);
-    ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELH_2ND_HIGH_CLIP, 0x3FF);
+    if (bInit == 1)
+    {
+        ISP_REG_WM(handle->isp_af_cfg, AF_REG_LUMA_LOW_CLIP, 0);
+        ISP_REG_WM(handle->isp_af_cfg, AF_REG_LUMA_HIGH_CLIP, 0x3FF);
+        ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELV_1ST_LOW_CLIP, 0);
+        ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELV_1ST_HIGH_CLIP, 0x3FF);
+        ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELV_2ND_LOW_CLIP, 0);
+        ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELV_2ND_HIGH_CLIP, 0x3FF);
+        ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELH_1ST_LOW_CLIP, 0);
+        ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELH_1ST_HIGH_CLIP, 0x3FF);
+        ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELH_2ND_LOW_CLIP, 0);
+        ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELH_2ND_HIGH_CLIP, 0x3FF);
 
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_ERODED, 0xF);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_FLDG_MODE, 0);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_X0, 0);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_X1, 0x2CC);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_X2, 0x3FF);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_X3, 0x3FF);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_X4, 0x3FF);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_Y0, 0);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_Y1, 0);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_Y2, 0xDC);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_Y3, 0xDC);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_Y4, 0xDC);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_SLOPE0, 0);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_SLOPE1, 0xB4);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_SLOPE2, 0);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_SLOPE3, 0);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_ERODED, 0xF);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_FLDG_MODE, 0);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_X0, 0);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_X1, 0x2CC);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_X2, 0x3FF);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_X3, 0x3FF);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_X4, 0x3FF);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_Y0, 0);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_Y1, 0);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_Y2, 0xDC);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_Y3, 0xDC);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_Y4, 0xDC);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_SLOPE0, 0);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_SLOPE1, 0xB4);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_SLOPE2, 0);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_SLOPE3, 0);
 
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S0, 4);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S1, 4);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S2, 4);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S3, 4);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S4, 4);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S5, 7);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S6, 7);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S7, 7);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V0, 0xFF);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V1, 0xFA);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V2, 0xF0);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V3, 0xDC);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V4, 0x80);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V5, 0x80);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V6, 0);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V7, 0);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V8, 0);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S0, 4);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S1, 4);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S2, 4);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S3, 4);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S4, 4);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S5, 7);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S6, 7);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S7, 7);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V0, 0xFF);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V1, 0xFA);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V2, 0xF0);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V3, 0xDC);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V4, 0x80);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V5, 0x80);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V6, 0);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V7, 0);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V8, 0);
+    }
 
     return 0;
 }
