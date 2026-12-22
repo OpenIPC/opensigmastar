@@ -4552,12 +4552,21 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                     break;
                 }
 
-                if (pVEncDblk->disable_deblocking_filter_idc == pWaveParam->disableDeblk
+                if (pVEncDblk->disable_deblocking_filter_idc > 2 || pVEncDblk->slice_beta_offset_div2 < -6
+                    || pVEncDblk->slice_beta_offset_div2 > 6 || pVEncDblk->slice_alpha_c0_offset_div2 < -6
+                    || pVEncDblk->slice_alpha_c0_offset_div2 > 6)
+                {
+                    VEN_WRN("not support idc:%d [0,2] beta:%d alpha:%d [-6,6]\n", pVEncDblk->disable_deblocking_filter_idc,
+                            pVEncDblk->slice_beta_offset_div2, pVEncDblk->slice_alpha_c0_offset_div2);
+                    break;
+                }
+
+                if ((pVEncDblk->disable_deblocking_filter_idc == 1) == pWaveParam->disableDeblk
                     && pVEncDblk->slice_beta_offset_div2 == pWaveParam->betaOffsetDiv2
                     && pVEncDblk->slice_alpha_c0_offset_div2 == pWaveParam->tcOffsetDiv2)
                     break;
 
-                pWaveParam->disableDeblk = pVEncDblk->disable_deblocking_filter_idc;
+                pWaveParam->disableDeblk = (pVEncDblk->disable_deblocking_filter_idc == 1);
                 pWaveParam->betaOffsetDiv2 = pVEncDblk->slice_beta_offset_div2;
                 pWaveParam->tcOffsetDiv2 = pVEncDblk->slice_alpha_c0_offset_div2;
                 pWaveParam->lfCrossSliceBoundaryEnable = 1;
@@ -4574,6 +4583,15 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 if (VEN_CHECK_VERSION(pVEncDblk, MHAL_VENC_ParamH265Dblk_t, 1))
                 {
                     eError = E_MHAL_ERR_ILLEGAL_PARAM;
+                    break;
+                }
+
+                if (pVEncDblk->disable_deblocking_filter_idc > 2 || pVEncDblk->slice_beta_offset_div2 < -6
+                    || pVEncDblk->slice_beta_offset_div2 > 6 || pVEncDblk->slice_tc_offset_div2 < -6
+                    || pVEncDblk->slice_tc_offset_div2 > 6)
+                {
+                    VEN_WRN("not support idc:%d [0,2] beta:%d tc:%d [-6,6]\n", pVEncDblk->disable_deblocking_filter_idc,
+                            pVEncDblk->slice_beta_offset_div2, pVEncDblk->slice_tc_offset_div2);
                     break;
                 }
 
