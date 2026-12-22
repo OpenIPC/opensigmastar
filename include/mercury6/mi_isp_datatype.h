@@ -41,6 +41,9 @@ typedef MI_U32 MI_ISP_DEV;
 typedef MI_U32 MI_ISP_CHANNEL;
 typedef MI_U32 MI_ISP_PORT;
 
+#define MI_ISP_SPLIT_CHN_MASK (0x8000)
+#define MI_ISP_CREATE_SPLIT_CHN(ChnId) (MI_ISP_SPLIT_CHN_MASK | (ChnId))
+
 typedef enum
 {
     E_MI_ISP_DEVICEMASK_ID0  = 0x0001,

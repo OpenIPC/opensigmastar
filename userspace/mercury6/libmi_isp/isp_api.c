@@ -61,7 +61,7 @@ MI_S32 MI_ISP_CreateChannel(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_Chann
     memcpy(&stIspCreateChn.stChAttr, pstChAttr, sizeof(MI_ISP_ChannelAttr_t));
     s32Ret = MI_SYSCALL(MI_ISP_CREATE_CHANNEL, &stIspCreateChn);
 
-    MI_ISP_EnableUserspace3A(DevId, ChnId);
+    MI_ISP_EnableUserspace3A(DevId, ChnId & ~MI_ISP_SPLIT_CHN_MASK);
 
     return s32Ret;
 }

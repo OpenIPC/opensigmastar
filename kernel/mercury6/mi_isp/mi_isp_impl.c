@@ -4350,6 +4350,9 @@ MI_S32 MI_ISP_IMPL_CreateChannel(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_
     MI_S32 s32Ret = MI_SUCCESS;
     MI_SYS_FrameBufExtraConfig_t stIspInputAlign;
     MI_ISP_PORT portId = 0;
+    MI_BOOL bSplit = (ChnId & MI_ISP_SPLIT_CHN_MASK) ? TRUE : FALSE;
+
+    ChnId &= ~MI_ISP_SPLIT_CHN_MASK;
 
     if (!pstChAttr)
     {
@@ -4405,6 +4408,15 @@ MI_S32 MI_ISP_IMPL_CreateChannel(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_
         }
     }
 
+    bSplit = (bSplit == TRUE && u32IspChnNum <= 1) ? TRUE : FALSE;
+    if (bSplit == TRUE)
+    {
+        u32IspChnNum = MI_ISP_SPLIT_SUB_CHN_NUM;
+    }
+
+    pstMainChnRes->bSplit = bSplit;
+    pstMainChnRes->eOverlap = E_MI_ISP_OVERLAP_NONE;
+    pstMainChnRes->u32SubOutputX = 0;
     pstMainChnRes->u32TotalMultiChnNum = u32IspChnNum;
     MI_COMMON_Print("isp chn%d, multi channel num %d \n", ChnId, u32IspChnNum);
 
@@ -5049,6 +5061,13 @@ MI_S32 MI_ISP_IMPL_EnableOutputPort(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_I
     MI_ISP_CHN_DOWN_WRITE(pstMainChnRes, 5042);
 
     pstPortRes = &pstMainDevRes->pstChnRes[ChnId]->stOutputPortRes[portId];
+    if (pstMainChnRes->bSplit == TRUE && portId != 1)
+    {
+        DBG_ERR(5046, "dev %d chnid %d, port %d can not join the halves of a split channel, use port 1 \n", DevId, ChnId, portId);
+        s32Ret = MI_ERR_ISP_NOT_SUPPORT;
+        goto EXIT;
+    }
+
     if (pstPortRes->bEnable == FALSE)
     {
         if (portId == 2)
@@ -5825,30 +5844,54 @@ static MI_ISP_IMPL_ChnRes_t *_MI_ISP_IMPL_GetCreatedChnRes(MI_ISP_DEV DevId, MI_
 
 MI_S32 MI_ISP_IMPL_SetOverlapAttr(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_U32 u32Overlap)
 {
-    if (!_MI_ISP_IMPL_GetCreatedChnRes(DevId, ChnId))
+    MI_ISP_IMPL_ChnRes_t *pstChnRes = _MI_ISP_IMPL_GetCreatedChnRes(DevId, ChnId);
+    MI_S32 s32Ret = MI_SUCCESS;
+
+    if (!pstChnRes)
     {
         DBG_ERR(5820, "dev %d chnid %d, no create \n", DevId, ChnId);
         return MI_ERR_ISP_NOT_SUPPORT;
     }
 
-    if (u32Overlap != E_MI_ISP_OVERLAP_NONE)
+    if (pstChnRes->bSplit != TRUE && u32Overlap == E_MI_ISP_OVERLAP_NONE)
     {
-        DBG_ERR(5826, "dev %d chnid %d, overlap %d needs a channel that splits one sensor \n", DevId, ChnId, u32Overlap);
+        return MI_SUCCESS;
+    }
+
+    if (pstChnRes->bSplit != TRUE || u32Overlap >= E_MI_ISP_OVERLAP_MAX)
+    {
+        DBG_ERR(5826, "dev %d chnid %d, overlap %d not support \n", DevId, ChnId, u32Overlap);
         return MI_ERR_ISP_NOT_SUPPORT;
     }
 
-    return MI_SUCCESS;
+    MI_ISP_CHN_DOWN_WRITE(pstChnRes, 5828);
+
+    if (pstChnRes->bStart == TRUE)
+    {
+        DBG_ERR(5830, "dev %d chnid %d, stop the channel before setting the overlap \n", DevId, ChnId);
+        s32Ret = MI_ERR_ISP_NOT_SUPPORT;
+    }
+    else
+    {
+        pstChnRes->eOverlap = u32Overlap;
+    }
+
+    MI_ISP_CHN_UP_WRITE(pstChnRes, 5834);
+
+    return s32Ret;
 }
 
 MI_S32 MI_ISP_IMPL_GetOverlapAttr(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_U32 *pu32Overlap)
 {
-    if (!_MI_ISP_IMPL_GetCreatedChnRes(DevId, ChnId))
+    MI_ISP_IMPL_ChnRes_t *pstChnRes = _MI_ISP_IMPL_GetCreatedChnRes(DevId, ChnId);
+
+    if (!pstChnRes)
     {
         DBG_ERR(5838, "dev %d chnid %d, no create \n", DevId, ChnId);
         return MI_ERR_ISP_NOT_SUPPORT;
     }
 
-    *pu32Overlap = E_MI_ISP_OVERLAP_NONE;
+    *pu32Overlap = pstChnRes->eOverlap;
 
     return MI_SUCCESS;
 }
