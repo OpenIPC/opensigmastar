@@ -2176,7 +2176,7 @@ static MI_S32 _MI_LDC_IMPL_OnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_
 
     MI_SYS_BUG_ON(3050, pstDevInfo->u32MagicNumber != __MI_LDC_DEV_MAGIC__);
 
-    if (pstChnCurInputPort->u32ChnId > MI_LDC_MAX_CHN_NUM)
+    if (pstChnCurInputPort->u32ChnId >= MI_LDC_MAX_CHN_NUM)
     {
         DBG_ERR(3052, "Chn %d, overrange >= %d\n", pstChnCurInputPort->u32ChnId, MI_LDC_MAX_INPUTPORT_NUM);
         return MI_ERR_LDC_INVALID_CHNID;
@@ -2194,7 +2194,7 @@ static MI_S32 _MI_LDC_IMPL_OnUnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sy
 
     MI_SYS_BUG_ON(3073, pstDevInfo->u32MagicNumber != __MI_LDC_DEV_MAGIC__);
 
-    if (pstChnCurInputPort->u32ChnId > MI_LDC_MAX_CHN_NUM)
+    if (pstChnCurInputPort->u32ChnId >= MI_LDC_MAX_CHN_NUM)
     {
         DBG_ERR(3075, "Chn %d, overrange >= %d\n", pstChnCurInputPort->u32ChnId, MI_LDC_MAX_INPUTPORT_NUM);
         return MI_ERR_LDC_INVALID_CHNID;
@@ -2211,7 +2211,7 @@ static MI_S32 _MI_LDC_IMPL_OnBindOutputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys
 
     MI_SYS_BUG_ON(3098, pstDevInfo->u32MagicNumber != __MI_LDC_DEV_MAGIC__);
 
-    if (pstChnCurOutputPort->u32ChnId > MI_LDC_MAX_CHN_NUM)
+    if (pstChnCurOutputPort->u32ChnId >= MI_LDC_MAX_CHN_NUM)
     {
         DBG_ERR(3100, "Chn %d, overrange >= %d\n", pstChnCurOutputPort->u32ChnId, MI_LDC_MAX_OUTPUTPORT_NUM);
         return MI_ERR_LDC_INVALID_CHNID;
@@ -2232,7 +2232,7 @@ static MI_S32 _MI_LDC_IMPL_OnUnBindOutputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_s
 
     MI_SYS_BUG_ON(3123, pstDevInfo->u32MagicNumber != __MI_LDC_DEV_MAGIC__);
 
-    if (pstChnCurOutputPort->u32ChnId > MI_LDC_MAX_CHN_NUM)
+    if (pstChnCurOutputPort->u32ChnId >= MI_LDC_MAX_CHN_NUM)
     {
         DBG_ERR(3125, "Chn %d, overrange >= %d\n", pstChnCurOutputPort->u32ChnId, MI_LDC_MAX_OUTPUTPORT_NUM);
         return MI_ERR_LDC_INVALID_CHNID;
@@ -3996,7 +3996,7 @@ static MI_S32 _MI_LDC_IMPL_CreateChannelWrap(MI_LDC_DEV devId, MI_LDC_CHN chnId)
     MI_LDC_IMPL_ChnInfo_t *pstChnInfo = NULL;
 
     LDC_ENTER(5154, "chn%d", chnId);
-    if (chnId > MI_LDC_MAX_CHN_NUM)
+    if (chnId >= MI_LDC_MAX_CHN_NUM)
     {
         DBG_ERR(5155, "Chn %d, overrange >= %d\n", chnId, MI_LDC_MAX_DEVICE_NUM);
         return MI_ERR_LDC_INVALID_CHNID;
