@@ -4448,6 +4448,12 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 break;
             }
 
+            if (pCtx->eRefLayerMode == 1 || pCtx->eRefLayerMode == 2)
+            {
+                VEN_WRN("intra refresh is not available with ref layer mode %d\n", pCtx->eRefLayerMode);
+                break;
+            }
+
             if (pWaveParam->intraRefreshMode != intraRefreshMode || pWaveParam->intraRefreshArg != intraMbRefreshArg)
             {
                 pWaveParam->intraRefreshMode = intraRefreshMode;
@@ -4457,8 +4463,6 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 pWaveParam->intraMbRefreshArg = intraMbRefreshArg;
                 if (pCtx->state > ENCODER_STATE_INIT_SEQ)
                     pstOpenPara->enable_option |= 0x40;
-
-                pCtx->frameIdx = 0;
             }
         }
         break;
