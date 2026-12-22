@@ -706,6 +706,9 @@ static int _IsrFunc(void *pJpeIosHandle, void *mask)
 
         if (pJpeIos->bCmdqEnable)
         {
+            uDevEncNum = JPE_REG_R(pJpeIos->uBaseAddr, 0x7f);
+            bDevEncoding = uDevEncNum >> 8;
+            uDevEncNum = uDevEncNum & 0xFF;
             if (bDevEncoding)
                 uDevEncNum--;
         }
@@ -739,6 +742,9 @@ static int _IsrFunc(void *pJpeIosHandle, void *mask)
         if (pEncQ == NULL)
         {
             pIrqInfo->eJpeDevStatus = CODEC_STATE_DONE;
+            pIrqInfo->u32CtxId = 0xFFFFFFFF;
+            pIrqInfo->uOutputSize = 0;
+            pIrqInfo->uHeaderLen = 0;
             VEN_INFO("isr done out for num(%u) miss match\n", uDevEncNum);
             goto ISR_RETURN;
         }
