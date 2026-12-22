@@ -124,4 +124,37 @@ struct MI_LDC_BIN_Config_s
 
 typedef struct MI_LDC_BIN_Config_s MI_LDC_BIN_Config_t;
 
+#define LDC_BLEND_MAP_WIDTH 32
+#define LDC_BLEND_MAP_HEIGHT 42
+
+typedef enum
+{
+    E_MI_LDC_BIN_BLEND_ALPHA = 0x200,
+    E_MI_LDC_BIN_BLEND_MULTIBAND = 0x201,
+} MI_LDC_BIN_BlendMode_e;
+
+typedef struct
+{
+    MI_S32 s32X;
+    MI_S32 s32Y;
+    MI_S32 s32Width;
+    MI_S32 s32Height;
+} MI_LDC_BIN_BlendRect_t;
+
+typedef struct
+{
+    MI_LDC_BIN_Header_t stHeader;
+    MI_U32 u32BlockNum;
+    MI_U32 u32OverlapNum;
+    MI_LDC_BIN_BlendRect_t astBlock[23];
+    MI_LDC_BIN_BlendRect_t astRect[11];
+    MI_S32 s32AlphaWidth;
+    MI_S32 s32MultibandWidth;
+    MI_U32 au32Reserved0[9];
+    MI_U32 u32CropWidth;
+    MI_U32 u32CropHeight;
+    MI_U32 au32Reserved1[3];
+    MI_U8 au8Map[2][LDC_BLEND_MAP_HEIGHT * LDC_BLEND_MAP_WIDTH];
+} MI_LDC_BIN_BlendConfig_t;
+
 #endif

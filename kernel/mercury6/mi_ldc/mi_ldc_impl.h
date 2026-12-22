@@ -133,6 +133,9 @@ struct proc_dir_entry *MI_COMMON_RealGetSelfDir(struct proc_dir_entry *proc_dir_
         kernel_neon_end();      \
     } while (0)
 
+MI_S32 MI_LDC_IMPL_FlushCache(void *pVirtAddr, MI_U32 u32Size);
+void *MI_LDC_IMPL_Vmap(MI_PHY PhyAddr, MI_U32 u32Size, MS_BOOL bCache);
+void MI_LDC_IMPL_UnVmap(void *pVirtAddr, MI_U32 u32Size);
 MI_S32 MI_LDC_IMPL_Init(void);
 
 MI_S32 MI_LDC_IMPL_DeInit(void);

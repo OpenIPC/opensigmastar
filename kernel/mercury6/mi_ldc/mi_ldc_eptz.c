@@ -611,7 +611,7 @@ static inline MI_S32 _MI_LDC_EPTZ_TryParseEptzWithDebugBin(MI_LDC_IMPL_ChnAttr_t
 
         u32BufSize += sizeof(MI_LDC_IMPL_EptzCfgBinHeader_t);
         if (pstheader->u32BufSize > u32TotalSize - u32BufSize
-            || (pstheader->u32BinType == 0 && pstheader->u32BufSize && pstheader->u32BufSize < sizeof(MI_LDC_BIN_Header_t)))
+            || (pstheader->u32BinType <= 1 && pstheader->u32BufSize && pstheader->u32BufSize < sizeof(MI_LDC_BIN_Header_t)))
         {
             return MI_ERR_LDC_FAIL;
         }
@@ -1184,7 +1184,7 @@ static inline MI_S32 _MI_LDC_EPTZ_GenViewBin(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, 
             LDC_DEBUG(1239, "header : Magic:0x%x, type:%d, size:%d count:%d, index:%d", pstheader->u32MagicNumber,
                       pstheader->u16BinIndex);
 
-            if (pstheader->u32BinType == 0 && pstheader->u32BufSize)
+            if (pstheader->u32BinType <= 1 && pstheader->u32BufSize)
             {
                 pstBinHeader = (MI_LDC_BIN_Header_t *)(pstheader + 1);
 

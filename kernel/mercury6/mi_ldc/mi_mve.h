@@ -105,6 +105,11 @@ MI_MVE_RET MI_MVE_FreeImage(MVE_HANDLE pMveHandle, MVE_IMAGE_S *pstImage);
 
 MI_MVE_RET MI_MVE_Resize(MVE_HANDLE pMveHandle, MVE_SRC_IMAGE_S *pstSrc, MVE_DST_IMAGE_S *pstDst, MVE_RESIZE_CTRL_S *pstResizeCtrl, bool bInstant);
 
+uint32_t MI_MVE_MultibandWorkSize(uint16_t u16Width, uint16_t u16Height);
+
+MI_MVE_RET MI_MVE_MultibandBlending(MVE_HANDLE pMveHandle, MVE_SRC_IMAGE_S *pstSrc1, MVE_SRC_IMAGE_S *pstSrc2, MVE_SRC_IMAGE_S *pstAlpha,
+                                    MVE_SRC_IMAGE_S *pstAlphaLow, MVE_DST_IMAGE_S *pstDst, void *pWorkBuf);
+
 MI_MVE_RET MI_MVE_AlphaBlending(MVE_HANDLE pMveHandle, MVE_SRC_IMAGE_S *pstSrc1, MVE_SRC_IMAGE_S *pstSrc2, MVE_SRC_IMAGE_S *pstAlpha, MVE_DST_IMAGE_S *pstDst, bool bInstant);
 
 #endif

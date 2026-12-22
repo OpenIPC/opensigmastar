@@ -71,12 +71,39 @@ typedef enum
     E_MI_LDC_VIEW_RES_SCORE_MAX = 3,
 } MI_LDC_IMPL_ViewResScore_e;
 
+typedef enum
+{
+    E_MI_LDC_BLENDING_STATUS_NONE = 0,
+    E_MI_LDC_BLENDING_STATUS_READY = 1,
+    E_MI_LDC_BLENDING_STATUS_FAIL = 2,
+} MI_LDC_IMPL_BlendingStatus_e;
+
+struct MI_LDC_IMPL_Blending_s
+{
+    MI_LDC_IMPL_BlendingStatus_e eStatus;
+    MI_U32 eMode;
+    MVE_HANDLE hMve;
+    MVE_SRC_IMAGE_S alpha0;
+    MVE_SRC_IMAGE_S stAlphaLow;
+    MVE_SRC_IMAGE_S stStrip[2];
+    MI_LDC_IMPL_MmaBuf_t stStripBuf[2];
+    void *pWorkBuf;
+    MI_U32 u32Width;
+    MI_U32 u32Height;
+    MI_U32 u32SrcX;
+    MI_U32 u32DstX;
+    MI_U32 u32RestWidth;
+};
+
+typedef struct MI_LDC_IMPL_Blending_s MI_LDC_IMPL_Blending_t;
+
 struct MI_LDC_IMPL_ViewRes_s
 {
     MI_LDC_IMPL_ViewResScore_e eScore;
     MI_U64 u64Pts;
     MI_U32 u32Ref;
     MI_S32 s32ViewNum;
+    MI_LDC_IMPL_Blending_t stBlending;
     MI_LDC_IMPL_ViewInfo_t stLdcViewInfo[100];
 };
 
@@ -104,14 +131,6 @@ struct MI_LDC_IMPL_TaskInfo_s
 };
 
 typedef struct MI_LDC_IMPL_TaskInfo_s MI_LDC_IMPL_TaskInfo_t;
-
-struct MI_LDC_IMPL_Blending_s
-{
-    MVE_HANDLE hMve;
-    MVE_SRC_IMAGE_S alpha0;
-};
-
-typedef struct MI_LDC_IMPL_Blending_s MI_LDC_IMPL_Blending_t;
 
 struct MI_LDC_IMPL_TimeTrace_s
 {
@@ -213,7 +232,6 @@ struct MI_LDC_IMPL_ChnInfo_s
     MI_LDC_IMPL_ChnAttr_t stInternalChnAttr;
     MI_LDC_IMPL_ViewRes_t stLdcViewRes[2];
     MI_LDC_IMPL_ViewConfig_t stViewConfig;
-    MI_LDC_IMPL_Blending_t stLdcBlendingInfo;
     MI_U8 u8LdcChnViewNum;
     MI_U32 last_jiffies;
     MI_BOOL bNeedDropTask;

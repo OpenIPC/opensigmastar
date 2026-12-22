@@ -26,8 +26,9 @@ information. Both are source now:
 - `mi_ldc/mve/` (`libMVE_LINUX.a`): SigmaStar's `MI_MVE_*` wrapper over the
   Simd Library (MIT; the release is 4.3.76 to 4.6.94, which all build to the
   same code) and ncnn's pixel resize (BSD-3). The C++ files are built with
-  g++ and linked into one object that exports only the nine `MI_MVE_*`
-  symbols, as SigmaStar's archive did.
+  g++ and linked into one object that exports only the `MI_MVE_*` symbols
+  mi_ldc calls, as SigmaStar's archive did. `mi_mve_multiband_blending.c` is
+  ours: the 2024 firmware runs the same steps on the IVE engine.
 
 Both were checked function by function in an emulator against SigmaStar's
 objects on the same inputs (every SDK dewarp configuration end to end, and
