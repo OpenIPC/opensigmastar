@@ -2958,6 +2958,33 @@ static mi_sys_TaskStatus_e _MI_SCL_IMPL_CheckOutputTaskStatus(MHAL_CMDQ_CmdqInte
     return eStatus;
 }
 
+static void _MI_SCL_IMPL_RewindStaleOutput(MI_SCL_IMPL_ChnRes_t *pstChnRes, mi_sys_ChnOutputTaskInfo_t *pstOutputTask)
+{
+    MI_SCL_PORT portId;
+
+    for (portId = 0; portId < MI_SCL_OUTPUT_PORT_MAX_NUM; portId++)
+    {
+        MI_SCL_IMPL_OutputRes_t *pstPortRes = &pstChnRes->stOutputPortRes[portId];
+        MI_SCL_OutPortParam_t *pstParam = &pstPortRes->stOutPutParam;
+        MI_SYS_BufInfo_t *pstBufInfo = pstOutputTask->pastOutputPortBufInfo[portId];
+
+        if (pstBufInfo == NULL || pstBufInfo->stFrameData.ePhylayoutType != NORMAL_FRAME_DATA)
+        {
+            continue;
+        }
+
+        if (pstPortRes->bEnable != TRUE || pstBufInfo->stFrameData.u16Width != pstParam->stSCLOutputSize.u16Width
+            || pstBufInfo->stFrameData.u16Height != pstParam->stSCLOutputSize.u16Height
+            || pstBufInfo->stFrameData.ePixelFormat != pstParam->ePixelFormat)
+        {
+            DBG_WRN(885, "chn %d port %d enable %d, config %dx%d pixel %d, buffer %dx%d pixel %d, rewind \n", pstChnRes->chnId, portId,
+                    pstPortRes->bEnable, pstParam->stSCLOutputSize.u16Width, pstParam->stSCLOutputSize.u16Height, pstParam->ePixelFormat,
+                    pstBufInfo->stFrameData.u16Width, pstBufInfo->stFrameData.u16Height, pstBufInfo->stFrameData.ePixelFormat);
+            pstOutputTask->bRewindOutputPortBuf[portId] = TRUE;
+        }
+    }
+}
+
 static mi_sys_TaskStatus_e _MI_SCL_IMPL_DequeueOutputTask(MHAL_CMDQ_CmdqInterface_t *pstMHALCMDQ, mi_sys_ChnOutputTaskInfo_t *pstOutputTask,
                                                           void *pUsrData)
 {
@@ -3010,6 +3037,8 @@ static mi_sys_TaskStatus_e _MI_SCL_IMPL_DequeueOutputTask(MHAL_CMDQ_CmdqInterfac
                 }
             }
         }
+
+        _MI_SCL_IMPL_RewindStaleOutput(pstChnRes, pstOutputTask);
 
         pstChnDebugInfo->stDequeFuncDbg.u64Cnt++;
         MI_SCL_GET_TIME_US(pstChnDebugInfo->stDequeFuncDbg.u64EnterTime);
@@ -5632,6 +5661,8 @@ MI_S32 MI_SCL_IMPL_SetOutputPortParam(MI_SCL_DEV DevId, MI_SCL_CHANNEL ChnId, MI
     pstPortRes->OutputPortId = portId;
     pstPortRes->stOrigOutPutParam.stSCLOutputSize.u16Width = ALIGN(pstPortRes->stOrigOutPutParam.stSCLOutputSize.u16Width, 8);
     pstPortRes->stOrigOutPutParam.stSCLOutputSize.u16Height = ALIGN(pstPortRes->stOrigOutPutParam.stSCLOutputSize.u16Height, 2);
+    pstPortRes->stOutPutParam.stSCLOutputSize = pstPortRes->stOrigOutPutParam.stSCLOutputSize;
+    pstPortRes->stOutPutParam.ePixelFormat = pstPortRes->stOrigOutPutParam.ePixelFormat;
     DBG_EXIT(6010, "\n");
 EXIT:
     MI_SCL_CHN_UP_WRITE(6013, pstChnRes);

@@ -2461,6 +2461,33 @@ static inline MI_U32 _MI_ISP_IMPL_ResetDevPass(MI_SYS_DRV_HANDLE hDrvHandle, str
     return MI_SUCCESS;
 }
 
+static void _MI_ISP_IMPL_RewindStaleOutput(MI_ISP_IMPL_ChnRes_t *pstChnRes, mi_sys_ChnOutputTaskInfo_t *pstOutputTask)
+{
+    MI_ISP_PORT portId;
+
+    for (portId = 0; portId < MI_ISP_MAX_OUTPUTPORT_NUM; portId++)
+    {
+        MI_ISP_IMPL_OutputRes_t *pstPortRes = &pstChnRes->stOutputPortRes[portId];
+        MI_ISP_OutPortParam_t *pstParam = &pstPortRes->stOrgOutPutParam;
+        MI_SYS_BufInfo_t *pstBufInfo = pstOutputTask->pastOutputPortBufInfo[portId];
+        MI_U32 u32Height = pstParam->stCropRect.u16Height * (portId == 0 ? 1 : pstChnRes->u32TotalMultiChnNum);
+
+        if (pstBufInfo == NULL || pstBufInfo->stFrameData.ePhylayoutType != NORMAL_FRAME_DATA)
+        {
+            continue;
+        }
+
+        if (pstPortRes->bEnable != TRUE || pstBufInfo->stFrameData.u16Width != pstParam->stCropRect.u16Width
+            || pstBufInfo->stFrameData.u16Height != u32Height || pstBufInfo->stFrameData.ePixelFormat != pstParam->ePixelFormat)
+        {
+            DBG_WRN(1642, "chn %d port %d enable %d, config %dx%d pixel %d, buffer %dx%d pixel %d, rewind \n", pstChnRes->chnId, portId,
+                    pstPortRes->bEnable, pstParam->stCropRect.u16Width, u32Height, pstParam->ePixelFormat, pstBufInfo->stFrameData.u16Width,
+                    pstBufInfo->stFrameData.u16Height, pstBufInfo->stFrameData.ePixelFormat);
+            pstOutputTask->bRewindOutputPortBuf[portId] = TRUE;
+        }
+    }
+}
+
 static mi_sys_TaskStatus_e _MI_ISP_IMPL_CheckOutputTaskStatus(MHAL_CMDQ_CmdqInterface_t *pstMHALCMDQ, mi_sys_ChnOutputTaskInfo_t *pstOutputTask, MI_U32 u32MillsecAfterTaskEnqueued, void *pUsrData)
 {
     MI_ISP_IMPL_DevRes_t *pstDevRes = (MI_ISP_IMPL_DevRes_t *)pUsrData;
@@ -2569,6 +2596,8 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_CheckOutputTaskStatus(MHAL_CMDQ_CmdqInte
             pstChnRes->eZoomStatus = E_MI_ISP_ZOOM_STATUS_START;
             pstChnRes->bStart = TRUE;
         }
+
+        _MI_ISP_IMPL_RewindStaleOutput(pstChnRes, pstOutputTask);
     }
     else if (eStatus == E_MI_SYS_TASK_DROP)
     {
