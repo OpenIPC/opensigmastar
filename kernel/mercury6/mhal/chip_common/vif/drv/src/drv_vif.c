@@ -1074,13 +1074,9 @@ s32 DrvVif_GroupEnable(u32 group)
         case E_MHAL_VIF_MODE_BT1120_STANDARD:
         case E_MHAL_VIF_MODE_BT1120_INTERLEAVED:
             HalVif_SensorSWReset(group * 4, VIF_ENABLE);
-            DrvVif_RegisterGroupFifoFull(group);
-            CamOsPrintf("[%s] BT656/1120 Register FIFO FULL %d callback\n", __FUNCTION__, group);
             break;
         case E_MHAL_VIF_MODE_DIGITAL_CAMERA:
         case E_MHAL_VIF_MODE_MIPI:
-            DrvVif_RegisterGroupFifoFull(group);
-            CamOsPrintf("[%s] Register FIFO FULL %d callback\n", __FUNCTION__, group);
             break;
         default:
             VIFLOG(VIF_LOG_LV_INFO, "[DrvVif_DevEnable]Invaild device interface mode\n");
@@ -1735,6 +1731,7 @@ s32 DrvVif_GetStreamMask(u32 nVifDev)
 s32 DrvVif_PortDisable_BT656(u32 u32VifPipe, u32 u32VifPort, MHal_VIF_PortCfg_t *pstPort)
 {
     u32 u32VifChn;
+    u32 u32VifDev;
     u32 u32Pipe;
     VIF_ISPSCL_CONFIG_t tVIF_IspSclDrvCfg;
 
@@ -1772,6 +1769,8 @@ s32 DrvVif_PortDisable_BT656(u32 u32VifPipe, u32 u32VifPort, MHal_VIF_PortCfg_t 
         DrvVifIsp_PreviewRAWStoreModeDisable(DrvVifIsp_GetHandle(), u32Pipe);
         DrvVifIsp_WDMASetFrameIndexMode(DrvVifIsp_GetHandle(), u32Pipe, WDMA_STRIDE_0);
         ISRCB_UnRegisterCallback(vif_drv_ctx.isrcb_handle[u32Pipe]);
+        if (HalVif_ChnID2DevID(u32VifChn, &u32VifDev) == 0 && u32VifDev % 4 == 0)
+            DrvVif_UnRegisterGroupFifoFull(u32VifDev / 4);
     }
     else if ((pstPort->eOutPixFormat == E_MHAL_PIXEL_FRAME_YUV422_YUYV || pstPort->eOutPixFormat == E_MHAL_PIXEL_FRAME_YUV422_UYVY
               || pstPort->eOutPixFormat == E_MHAL_PIXEL_FRAME_YUV422_YVYU || pstPort->eOutPixFormat == E_MHAL_PIXEL_FRAME_YUV422_VYUY)
@@ -1999,6 +1998,8 @@ s32 DrvVif_PortSetConfig_BT656(u32 u32VifPipe, u32 u32VifPort, MHal_VIF_PortCfg_
                 VIFLOG(VIF_LOG_LV_INFO, "[%s] ISRCB no callback available!\n", __FUNCTION__);
                 return -1;
             }
+            if (u32VifDev % 4 == 0)
+                DrvVif_RegisterGroupFifoFull(u32VifDev / 4);
             DrvVifIsp_WDMAAuto(DrvVifIsp_GetHandle(), u32VifPipe);
         }
 
@@ -2113,6 +2114,7 @@ s32 DrvVif_PortSetConfig_BT656(u32 u32VifPipe, u32 u32VifPort, MHal_VIF_PortCfg_
 s32 DrvVif_PortDisable_Parallel(u32 u32VifPipe, u32 u32VifPort, MHal_VIF_PortCfg_t *pstPort)
 {
     u32 u32VifChn;
+    u32 u32VifDev;
     u32 channel;
 
     DrvVif_GetPhyChnByPipe(u32VifPipe, &u32VifChn);
@@ -2133,6 +2135,8 @@ s32 DrvVif_PortDisable_Parallel(u32 u32VifPipe, u32 u32VifPort, MHal_VIF_PortCfg
         DrvVifIsp_DMA_FbcConfig(DrvVifIsp_GetHandle(), channel, 0);
         DrvVifIsp_PreviewRAWStoreModeDisable(DrvVifIsp_GetHandle(), u32VifPipe);
         ISRCB_UnRegisterCallback(vif_drv_ctx.isrcb_handle[u32VifPipe]);
+        if (HalVif_ChnID2DevID(u32VifChn, &u32VifDev) == 0 && u32VifDev % 4 == 0)
+            DrvVif_UnRegisterGroupFifoFull(u32VifDev / 4);
     }
 
     HalVif_ITU_TDM_IrqMask(u32VifChn, 0x3);
@@ -2230,6 +2234,8 @@ s32 DrvVif_PortSetConfig_Parallel(u32 u32VifPipe, u32 u32VifPort, MHal_VIF_PortC
             VIFLOG(VIF_LOG_LV_INFO, "[%s] ISRCB no callback available!\n", __FUNCTION__);
             return -1;
         }
+        if (u32VifDev % 4 == 0)
+            DrvVif_RegisterGroupFifoFull(u32VifDev / 4);
         DrvVifIsp_WDMAAuto(DrvVifIsp_GetHandle(), u32VifPipe);
         DrvVif_setChnFPSBitMask(u32VifChn, 0, pstPort->eFrameRate, NULL);
     }
@@ -2304,6 +2310,8 @@ s32 DrvVif_PortDisable_MIPI(u32 u32VifPipe, u32 u32VifPort, MHal_VIF_PortCfg_t *
         DrvVifIsp_DMA_FbcConfig(DrvVifIsp_GetHandle(), channel, 0);
         DrvVifIsp_PreviewRAWStoreModeDisable(DrvVifIsp_GetHandle(), channel);
         ISRCB_UnRegisterCallback(vif_drv_ctx.isrcb_handle[channel]);
+        if (HalVif_ChnID2DevID(u32VifChn, &u32VifDev) == 0 && u32VifDev % 4 == 0)
+            DrvVif_UnRegisterGroupFifoFull(u32VifDev / 4);
     }
     else if ((pstPort->eOutPixFormat == E_MHAL_PIXEL_FRAME_YUV422_YUYV || pstPort->eOutPixFormat == E_MHAL_PIXEL_FRAME_YUV422_UYVY
               || pstPort->eOutPixFormat == E_MHAL_PIXEL_FRAME_YUV422_YVYU || pstPort->eOutPixFormat == E_MHAL_PIXEL_FRAME_YUV422_VYUY)
@@ -2687,6 +2695,8 @@ s32 DrvVif_PortSetConfig_MIPI(u32 u32VifPipe, u32 u32VifPort, MHal_VIF_PortCfg_t
                 VIFLOG(VIF_LOG_LV_INFO, "[%s] ISRCB no callback available!\n", __FUNCTION__);
                 return -1;
             }
+            if (u32VifDev % 4 == 0)
+                DrvVif_RegisterGroupFifoFull(u32VifDev / 4);
             DrvVifIsp_WDMAAuto(DrvVifIsp_GetHandle(), u32VifPipe);
         }
 
