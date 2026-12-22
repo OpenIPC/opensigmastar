@@ -1011,6 +1011,7 @@ static MI_VENC_DbgFsCmd_t *pstProcFlowStat;
 static MI_VENC_DbgFsCmd_t *pstProcForceReset;
 
 static MI_VENC_ModRes_t _stModRes;
+static CamOsSpinlock_t _stRingPoolPollLock;
 
 static MI_U32 thread_priority = 99;
 module_param(thread_priority, int, 0644);
@@ -1139,6 +1140,18 @@ static MI_VENC_FlowInfo_t _astFlowInfo[E_MI_VENC_FLOW_ID_MAX] = {
 
 static mi_sys_ChipIdx_e _eCurrChipIdx = E_MI_SYS_CHIP_IDX_MAX;
 
+static MI_SYS_RINGPOOL_HANDLE _MI_VENC_DetachRingPool(MI_SYS_RINGPOOL_HANDLE *phRingPoolHandle)
+{
+    MI_SYS_RINGPOOL_HANDLE hRingPoolHandle;
+
+    CamOsSpinLockIrqSave(&_stRingPoolPollLock);
+    hRingPoolHandle = *phRingPoolHandle;
+    *phRingPoolHandle = NULL;
+    CamOsSpinUnlockIrqRestore(&_stRingPoolPollLock);
+
+    return hRingPoolHandle;
+}
+
 static inline void _MI_VENC_IMPL_ReleaseFd(MI_COMMON_PollFile_t *c)
 {
     MI_VENC_ChnRes_t *pstChnRes;
@@ -1162,13 +1175,21 @@ static MI_COMMON_PollFlag_e _MI_VENC_IMPL_PollFdState(MI_COMMON_PollFile_t *c)
 
     if (c && pstChnRes && pstChnRes->pstPollFile)
     {
+        MI_BOOL bHasRingPool = FALSE;
+
+        CamOsSpinLockIrqSave(&_stRingPoolPollLock);
         if (pstChnRes->hRingPoolHandle)
         {
+            bHasRingPool = TRUE;
             mi_sys_Ringpool_GetRecordUnreadNum((pstChnRes->bNextFreehtmpRingPoolHandle && pstChnRes->htmpRingPoolHandle)
                                                    ? pstChnRes->htmpRingPoolHandle
                                                    : pstChnRes->hRingPoolHandle,
                                                pstChnRes->u32ChnId, FALSE, &pstChnRes->u32RingBufUnreadCount);
+        }
+        CamOsSpinUnlockIrqRestore(&_stRingPoolPollLock);
 
+        if (bHasRingPool)
+        {
             DBG_LV(pstChnRes->stDbgFsChnInfo.s32DbgLevelGetStream > 1, 1211, "chn%u u32RingBufUnreadCount%u\n",
                    pstChnRes->u32ChnId, pstChnRes->u32RingBufUnreadCount);
             DBG_DEBUG(1212, "chn%u u32RingBufUnreadCount%u\n", pstChnRes->u32ChnId, pstChnRes->u32RingBufUnreadCount);
@@ -2395,15 +2416,15 @@ static MI_S32 _MI_VENC_FreeRingPool(MI_VENC_ChnRes_t *pstChnRes)
         if (pstChnRes->hRingPoolHandle)
         {
             CamOsTsemDown(&pstChnRes->stPollSemlock);
-            MI_VENC_BUG_ON(2531, mi_sys_RingPool_Destroy(pstChnRes->pstDevRes->hMiDev, pstChnRes->u32ChnId, pstChnRes->hRingPoolHandle));
-            pstChnRes->hRingPoolHandle = NULL;
+            MI_VENC_BUG_ON(2531, mi_sys_RingPool_Destroy(pstChnRes->pstDevRes->hMiDev, pstChnRes->u32ChnId,
+                                                         _MI_VENC_DetachRingPool(&pstChnRes->hRingPoolHandle)));
             CamOsTsemUp(&pstChnRes->stPollSemlock);
         }
 
         if (pstChnRes->htmpRingPoolHandle)
         {
-            MI_VENC_BUG_ON(2539, mi_sys_RingPool_Destroy(pstChnRes->pstDevRes->hMiDev, pstChnRes->u32ChnId, pstChnRes->htmpRingPoolHandle));
-            pstChnRes->htmpRingPoolHandle = NULL;
+            MI_VENC_BUG_ON(2539, mi_sys_RingPool_Destroy(pstChnRes->pstDevRes->hMiDev, pstChnRes->u32ChnId,
+                                                         _MI_VENC_DetachRingPool(&pstChnRes->htmpRingPoolHandle)));
             pstChnRes->bNextFreehtmpRingPoolHandle = FALSE;
         }
     }
@@ -6595,10 +6616,12 @@ release:
 
         CamOsTsemDown(&pstChnRes->stPollSemlock);
 
+        CamOsSpinLockIrqSave(&_stRingPoolPollLock);
         hRingPoolHandle = pstChnRes->hRingPoolHandle;
         pstChnRes->hRingPoolHandle = pstChnRes->htmpRingPoolHandle;
         pstChnRes->htmpRingPoolHandle = hRingPoolHandle;
         pstChnRes->bNextFreehtmpRingPoolHandle = TRUE;
+        CamOsSpinUnlockIrqRestore(&_stRingPoolPollLock);
         pstChnRes->u32MaxStrmCnt = 3;
         CamOsTsemUp(&pstChnRes->stPollSemlock);
     }
