@@ -4114,6 +4114,8 @@ static MI_S32 _MI_VENC_SetInputPortBufExtConf(MI_VENC_ChnRes_t *pstChnRes)
     {
         stVencInputAlignment.u16BufHAlignment = pstDevRes->astAlign[pstChnRes->eDevType].tInputNormal.u32AlignBufW;
         stVencInputAlignment.u16BufVAlignment = pstDevRes->astAlign[pstChnRes->eDevType].tInputNormal.u32AlignBufH;
+        if (pstChnRes->eDevType == E_MI_VENC_DEV_JPEG)
+            stVencInputAlignment.u16BufHAlignment *= 2;
     }
     else
     {
