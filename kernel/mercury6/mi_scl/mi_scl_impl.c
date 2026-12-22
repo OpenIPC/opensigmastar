@@ -5878,12 +5878,11 @@ MI_S32 MI_SCL_IMPL_DisableOutputPort(MI_SCL_DEV DevId, MI_SCL_CHANNEL ChnId, MI_
     return MI_SUCCESS;
 }
 
-MI_S32 MI_SCL_IMPL_StretchBuf(MI_SCL_DirectBuf_t *pstSrcBuf, MI_SYS_WindowRect_t *pstSrcCrop, MI_SCL_DirectBuf_t *pstDstBuf, MI_SCL_FilterType_e eFilterType)
+static MI_S32 _MI_SCL_IMPL_DoStretchBuf(MI_SYS_DirectBufTask_t *pstDirectBuffTask, MI_SCL_DirectBuf_t *pstSrcBuf, MI_SYS_WindowRect_t *pstSrcCrop, MI_SCL_DirectBuf_t *pstDstBuf, MI_SCL_FilterType_e eFilterType)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_SCL_IMPL_DevRes_t *pstDevRes = &g_stSclModRes.stDevRes[3];
     MI_SCL_IMPL_OutputRes_t *pstOutputPortRes = &g_stSclModRes.stDevRes[3].pstChnRes[32]->stOutputPortRes[0];
-    MI_SYS_DirectBufTask_t stDirectBuffTask;
     MI_SCL_OutPortParam_t stOutputParam;
     MI_SYS_WindowRect_t stInputCropWin;
     MI_U32 u32BufferWidth = 0;
@@ -5891,7 +5890,6 @@ MI_S32 MI_SCL_IMPL_StretchBuf(MI_SCL_DirectBuf_t *pstSrcBuf, MI_SYS_WindowRect_t
     MI_U16 u16DestBufferAlign = 0;
     MI_U16 u16SrcWidthAlign = 0;
 
-    memset(&stDirectBuffTask, 0, sizeof(stDirectBuffTask));
     memset(&stOutputParam, 0, sizeof(stOutputParam));
     memset(&stInputCropWin, 0, sizeof(stInputCropWin));
 
@@ -6023,40 +6021,40 @@ MI_S32 MI_SCL_IMPL_StretchBuf(MI_SCL_DirectBuf_t *pstSrcBuf, MI_SYS_WindowRect_t
         return MI_ERR_SCL_ILLEGAL_PARAM;
     }
 
-    stDirectBuffTask.miSysDrvHandle = pstDevRes->hMiDev;
-    stDirectBuffTask.u32PassId = 0;
-    stDirectBuffTask.u32ChnId = 32;
-    stDirectBuffTask.u32InputPortCnt = 1;
-    stDirectBuffTask.u32OutputPortCnt = 1;
+    pstDirectBuffTask->miSysDrvHandle = pstDevRes->hMiDev;
+    pstDirectBuffTask->u32PassId = 0;
+    pstDirectBuffTask->u32ChnId = 32;
+    pstDirectBuffTask->u32InputPortCnt = 1;
+    pstDirectBuffTask->u32OutputPortCnt = 1;
 
-    stDirectBuffTask.stInputPortBufConf[0].eBufType = E_MI_SYS_BUFDATA_FRAME;
-    stDirectBuffTask.stInputPortBufConf[0].bDirectBuf = TRUE;
-    stDirectBuffTask.stInputPortBufConf[0].stFrameMetaCfg.phyAddr[0] = pstSrcBuf->phyAddr[0];
-    stDirectBuffTask.stInputPortBufConf[0].stFrameMetaCfg.phyAddr[1] = pstSrcBuf->phyAddr[1];
-    stDirectBuffTask.stInputPortBufConf[0].stFrameMetaCfg.u32BufSize = pstSrcBuf->u32BuffSize;
-    stDirectBuffTask.stInputPortBufConf[0].stFrameMetaCfg.u16Width = u32BufferWidth;
-    stDirectBuffTask.stInputPortBufConf[0].stFrameMetaCfg.u16Height = pstSrcBuf->u32Height;
-    stDirectBuffTask.stInputPortBufConf[0].stFrameMetaCfg.eFormat = pstSrcBuf->ePixelFormat;
-    stDirectBuffTask.stInputPortBufConf[0].stFrameMetaCfg.eFrameScanMode = E_MI_SYS_FRAME_SCAN_MODE_PROGRESSIVE;
-    stDirectBuffTask.stInputPortBufConf[0].stFrameMetaCfg.eCompressMode = E_MI_SYS_COMPRESS_MODE_NONE;
-    stDirectBuffTask.stInputPortBufConf[0].stFrameMetaCfg.u32Stride[0] = pstSrcBuf->u32Stride[0];
-    stDirectBuffTask.stInputPortBufConf[0].stFrameMetaCfg.u32Stride[1] = pstSrcBuf->u32Stride[1];
+    pstDirectBuffTask->stInputPortBufConf[0].eBufType = E_MI_SYS_BUFDATA_FRAME;
+    pstDirectBuffTask->stInputPortBufConf[0].bDirectBuf = TRUE;
+    pstDirectBuffTask->stInputPortBufConf[0].stFrameMetaCfg.phyAddr[0] = pstSrcBuf->phyAddr[0];
+    pstDirectBuffTask->stInputPortBufConf[0].stFrameMetaCfg.phyAddr[1] = pstSrcBuf->phyAddr[1];
+    pstDirectBuffTask->stInputPortBufConf[0].stFrameMetaCfg.u32BufSize = pstSrcBuf->u32BuffSize;
+    pstDirectBuffTask->stInputPortBufConf[0].stFrameMetaCfg.u16Width = u32BufferWidth;
+    pstDirectBuffTask->stInputPortBufConf[0].stFrameMetaCfg.u16Height = pstSrcBuf->u32Height;
+    pstDirectBuffTask->stInputPortBufConf[0].stFrameMetaCfg.eFormat = pstSrcBuf->ePixelFormat;
+    pstDirectBuffTask->stInputPortBufConf[0].stFrameMetaCfg.eFrameScanMode = E_MI_SYS_FRAME_SCAN_MODE_PROGRESSIVE;
+    pstDirectBuffTask->stInputPortBufConf[0].stFrameMetaCfg.eCompressMode = E_MI_SYS_COMPRESS_MODE_NONE;
+    pstDirectBuffTask->stInputPortBufConf[0].stFrameMetaCfg.u32Stride[0] = pstSrcBuf->u32Stride[0];
+    pstDirectBuffTask->stInputPortBufConf[0].stFrameMetaCfg.u32Stride[1] = pstSrcBuf->u32Stride[1];
 
-    stDirectBuffTask.stOutputPortBufConf[0].eBufType = E_MI_SYS_BUFDATA_FRAME;
-    stDirectBuffTask.stOutputPortBufConf[0].bDirectBuf = TRUE;
-    stDirectBuffTask.stOutputPortBufConf[0].stFrameMetaCfg.phyAddr[0] = pstDstBuf->phyAddr[0];
-    stDirectBuffTask.stOutputPortBufConf[0].stFrameMetaCfg.phyAddr[1] = pstDstBuf->phyAddr[1];
-    stDirectBuffTask.stOutputPortBufConf[0].stFrameMetaCfg.u32BufSize = pstDstBuf->u32BuffSize;
-    stDirectBuffTask.stOutputPortBufConf[0].stFrameMetaCfg.u16Width = pstDstBuf->u32Width;
-    stDirectBuffTask.stOutputPortBufConf[0].stFrameMetaCfg.u16Height = pstDstBuf->u32Height;
-    stDirectBuffTask.stOutputPortBufConf[0].stFrameMetaCfg.eFormat = pstDstBuf->ePixelFormat;
-    stDirectBuffTask.stOutputPortBufConf[0].stFrameMetaCfg.eFrameScanMode = E_MI_SYS_FRAME_SCAN_MODE_PROGRESSIVE;
-    stDirectBuffTask.stOutputPortBufConf[0].stFrameMetaCfg.eCompressMode = E_MI_SYS_COMPRESS_MODE_NONE;
-    stDirectBuffTask.stOutputPortBufConf[0].stFrameMetaCfg.u32Stride[0] = pstDstBuf->u32Stride[0];
-    stDirectBuffTask.stOutputPortBufConf[0].stFrameMetaCfg.u32Stride[1] = pstDstBuf->u32Stride[1];
+    pstDirectBuffTask->stOutputPortBufConf[0].eBufType = E_MI_SYS_BUFDATA_FRAME;
+    pstDirectBuffTask->stOutputPortBufConf[0].bDirectBuf = TRUE;
+    pstDirectBuffTask->stOutputPortBufConf[0].stFrameMetaCfg.phyAddr[0] = pstDstBuf->phyAddr[0];
+    pstDirectBuffTask->stOutputPortBufConf[0].stFrameMetaCfg.phyAddr[1] = pstDstBuf->phyAddr[1];
+    pstDirectBuffTask->stOutputPortBufConf[0].stFrameMetaCfg.u32BufSize = pstDstBuf->u32BuffSize;
+    pstDirectBuffTask->stOutputPortBufConf[0].stFrameMetaCfg.u16Width = pstDstBuf->u32Width;
+    pstDirectBuffTask->stOutputPortBufConf[0].stFrameMetaCfg.u16Height = pstDstBuf->u32Height;
+    pstDirectBuffTask->stOutputPortBufConf[0].stFrameMetaCfg.eFormat = pstDstBuf->ePixelFormat;
+    pstDirectBuffTask->stOutputPortBufConf[0].stFrameMetaCfg.eFrameScanMode = E_MI_SYS_FRAME_SCAN_MODE_PROGRESSIVE;
+    pstDirectBuffTask->stOutputPortBufConf[0].stFrameMetaCfg.eCompressMode = E_MI_SYS_COMPRESS_MODE_NONE;
+    pstDirectBuffTask->stOutputPortBufConf[0].stFrameMetaCfg.u32Stride[0] = pstDstBuf->u32Stride[0];
+    pstDirectBuffTask->stOutputPortBufConf[0].stFrameMetaCfg.u32Stride[1] = pstDstBuf->u32Stride[1];
 
     DBG_KMSG(6343, "mi_sys_DoDirectBufTask\n");
-    s32Ret = mi_sys_DoDirectBufTask(&stDirectBuffTask, -1);
+    s32Ret = mi_sys_DoDirectBufTask(pstDirectBuffTask, -1);
     pstDstBuf->u32Stride[0] = pstOutputPortRes->u32OutputBuffStride[0];
     pstDstBuf->u32Stride[1] = pstOutputPortRes->u32OutputBuffStride[1];
     DBG_EXIT(6349, "dest buffer stride %d, %d\n", pstDstBuf->u32Stride[0], pstDstBuf->u32Stride[1]);
@@ -6064,12 +6062,28 @@ MI_S32 MI_SCL_IMPL_StretchBuf(MI_SCL_DirectBuf_t *pstSrcBuf, MI_SYS_WindowRect_t
     return s32Ret;
 }
 
-MI_S32 MI_SCL_IMPL_StretchBufByVdec(mi_scl_DirectBuff_t *pstSrcBuf, MI_SYS_WindowRect_t *pstSrcCrop, mi_scl_DirectBuff_t *pstDstBuf, MI_SCL_StretchBuffCB_FUNC pfnCBFunction)
+MI_S32 MI_SCL_IMPL_StretchBuf(MI_SCL_DirectBuf_t *pstSrcBuf, MI_SYS_WindowRect_t *pstSrcCrop, MI_SCL_DirectBuf_t *pstDstBuf, MI_SCL_FilterType_e eFilterType)
+{
+    MI_S32 s32Ret;
+    MI_SYS_DirectBufTask_t *pstDirectBuffTask = CamOsMemAlloc(sizeof(MI_SYS_DirectBufTask_t));
+
+    if (pstDirectBuffTask == NULL)
+    {
+        DBG_ERR(6235, "no memory for the direct buffer task\n");
+        return MI_ERR_SCL_NOMEM;
+    }
+    memset(pstDirectBuffTask, 0, sizeof(MI_SYS_DirectBufTask_t));
+    s32Ret = _MI_SCL_IMPL_DoStretchBuf(pstDirectBuffTask, pstSrcBuf, pstSrcCrop, pstDstBuf, eFilterType);
+    CamOsMemRelease(pstDirectBuffTask);
+
+    return s32Ret;
+}
+
+static MI_S32 _MI_SCL_IMPL_DoStretchBufByVdec(MI_SYS_DirectBufTask_t *pstDirectBuffTask, mi_scl_DirectBuff_t *pstSrcBuf, MI_SYS_WindowRect_t *pstSrcCrop, mi_scl_DirectBuff_t *pstDstBuf, MI_SCL_StretchBuffCB_FUNC pfnCBFunction)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_SCL_IMPL_DevRes_t *pstDevRes = &g_stSclModRes.stDevRes[3];
     MI_SCL_IMPL_ChnRes_t *pstChnRes = g_stSclModRes.stDevRes[3].pstChnRes[33];
-    MI_SYS_DirectBufTask_t stDirectBuffTask;
     MI_SCL_OutPortParam_t stOutputParam;
     MI_SYS_WindowRect_t stInputCropWin;
     MI_U32 u32BufferWidth = 0;
@@ -6082,7 +6096,6 @@ MI_S32 MI_SCL_IMPL_StretchBufByVdec(mi_scl_DirectBuff_t *pstSrcBuf, MI_SYS_Windo
     MI_SYS_PixelFormat_e eSrcPxlFmt = E_MI_SYS_PIXEL_FRAME_FORMAT_MAX;
     MI_SYS_PixelFormat_e eDstPxlFmt = E_MI_SYS_PIXEL_FRAME_FORMAT_MAX;
 
-    memset(&stDirectBuffTask, 0, sizeof(stDirectBuffTask));
     memset(&stOutputParam, 0, sizeof(stOutputParam));
     memset(&stInputCropWin, 0, sizeof(stInputCropWin));
 
@@ -6199,57 +6212,74 @@ MI_S32 MI_SCL_IMPL_StretchBufByVdec(mi_scl_DirectBuff_t *pstSrcBuf, MI_SYS_Windo
     stOutputParam.ePixelFormat = eDstPxlFmt;
     MI_SCL_IMPL_SetOutputPortParam(3, 33, 0, &stOutputParam);
 
-    stDirectBuffTask.miSysDrvHandle = pstDevRes->hMiDev;
-    stDirectBuffTask.u32PassId = 0;
-    stDirectBuffTask.u32ChnId = 33;
-    stDirectBuffTask.u32InputPortCnt = 1;
-    stDirectBuffTask.u32OutputPortCnt = 1;
-    stDirectBuffTask.stInputPortBufConf[0].bDirectBuf = TRUE;
-    stDirectBuffTask.stOutputPortBufConf[0].bDirectBuf = TRUE;
+    pstDirectBuffTask->miSysDrvHandle = pstDevRes->hMiDev;
+    pstDirectBuffTask->u32PassId = 0;
+    pstDirectBuffTask->u32ChnId = 33;
+    pstDirectBuffTask->u32InputPortCnt = 1;
+    pstDirectBuffTask->u32OutputPortCnt = 1;
+    pstDirectBuffTask->stInputPortBufConf[0].bDirectBuf = TRUE;
+    pstDirectBuffTask->stOutputPortBufConf[0].bDirectBuf = TRUE;
 
     if (pstSrcBuf->eBufType == E_MI_SYS_BUFDATA_FRAME)
     {
-        stDirectBuffTask.stInputPortBufConf[0].eBufType = E_MI_SYS_BUFDATA_FRAME;
-        stDirectBuffTask.stInputPortBufConf[0].stFrameMetaCfg.phyAddr[0] = pstSrcBuf->stFrameData.phyAddr[0];
-        stDirectBuffTask.stInputPortBufConf[0].stFrameMetaCfg.phyAddr[1] = pstSrcBuf->stFrameData.phyAddr[1];
-        stDirectBuffTask.stInputPortBufConf[0].stFrameMetaCfg.u32BufSize = pstSrcBuf->stFrameData.u32BuffSize;
-        stDirectBuffTask.stInputPortBufConf[0].stFrameMetaCfg.u16Width = u32BufferWidth;
-        stDirectBuffTask.stInputPortBufConf[0].stFrameMetaCfg.u16Height = pstSrcBuf->stFrameData.u32Height;
-        stDirectBuffTask.stInputPortBufConf[0].stFrameMetaCfg.eFormat = pstSrcBuf->stFrameData.ePixelFormat;
-        stDirectBuffTask.stInputPortBufConf[0].stFrameMetaCfg.eFrameScanMode = E_MI_SYS_FRAME_SCAN_MODE_PROGRESSIVE;
-        stDirectBuffTask.stInputPortBufConf[0].stFrameMetaCfg.eCompressMode = E_MI_SYS_COMPRESS_MODE_NONE;
-        stDirectBuffTask.stInputPortBufConf[0].stFrameMetaCfg.u32Stride[0] = pstSrcBuf->stFrameData.u32Stride[0];
-        stDirectBuffTask.stInputPortBufConf[0].stFrameMetaCfg.u32Stride[1] = pstSrcBuf->stFrameData.u32Stride[1];
+        pstDirectBuffTask->stInputPortBufConf[0].eBufType = E_MI_SYS_BUFDATA_FRAME;
+        pstDirectBuffTask->stInputPortBufConf[0].stFrameMetaCfg.phyAddr[0] = pstSrcBuf->stFrameData.phyAddr[0];
+        pstDirectBuffTask->stInputPortBufConf[0].stFrameMetaCfg.phyAddr[1] = pstSrcBuf->stFrameData.phyAddr[1];
+        pstDirectBuffTask->stInputPortBufConf[0].stFrameMetaCfg.u32BufSize = pstSrcBuf->stFrameData.u32BuffSize;
+        pstDirectBuffTask->stInputPortBufConf[0].stFrameMetaCfg.u16Width = u32BufferWidth;
+        pstDirectBuffTask->stInputPortBufConf[0].stFrameMetaCfg.u16Height = pstSrcBuf->stFrameData.u32Height;
+        pstDirectBuffTask->stInputPortBufConf[0].stFrameMetaCfg.eFormat = pstSrcBuf->stFrameData.ePixelFormat;
+        pstDirectBuffTask->stInputPortBufConf[0].stFrameMetaCfg.eFrameScanMode = E_MI_SYS_FRAME_SCAN_MODE_PROGRESSIVE;
+        pstDirectBuffTask->stInputPortBufConf[0].stFrameMetaCfg.eCompressMode = E_MI_SYS_COMPRESS_MODE_NONE;
+        pstDirectBuffTask->stInputPortBufConf[0].stFrameMetaCfg.u32Stride[0] = pstSrcBuf->stFrameData.u32Stride[0];
+        pstDirectBuffTask->stInputPortBufConf[0].stFrameMetaCfg.u32Stride[1] = pstSrcBuf->stFrameData.u32Stride[1];
     }
     else
     {
-        stDirectBuffTask.stInputPortBufConf[0].eBufType = E_MI_SYS_BUFDATA_FBC;
-        memcpy(&stDirectBuffTask.stInputPortBufConf[0].stFbcCfg, &pstSrcBuf->stFbcData, sizeof(MI_SYS_FbcData_t));
+        pstDirectBuffTask->stInputPortBufConf[0].eBufType = E_MI_SYS_BUFDATA_FBC;
+        memcpy(&pstDirectBuffTask->stInputPortBufConf[0].stFbcCfg, &pstSrcBuf->stFbcData, sizeof(MI_SYS_FbcData_t));
     }
 
     if (pstDstBuf->eBufType == E_MI_SYS_BUFDATA_FRAME)
     {
-        stDirectBuffTask.stOutputPortBufConf[0].eBufType = E_MI_SYS_BUFDATA_FRAME;
-        stDirectBuffTask.stOutputPortBufConf[0].stFrameMetaCfg.phyAddr[0] = pstDstBuf->stFrameData.phyAddr[0];
-        stDirectBuffTask.stOutputPortBufConf[0].stFrameMetaCfg.phyAddr[1] = pstDstBuf->stFrameData.phyAddr[1];
-        stDirectBuffTask.stOutputPortBufConf[0].stFrameMetaCfg.u32BufSize = pstDstBuf->stFrameData.u32BuffSize;
-        stDirectBuffTask.stOutputPortBufConf[0].stFrameMetaCfg.u16Width = pstDstBuf->stFrameData.u32Width;
-        stDirectBuffTask.stOutputPortBufConf[0].stFrameMetaCfg.u16Height = pstDstBuf->stFrameData.u32Height;
-        stDirectBuffTask.stOutputPortBufConf[0].stFrameMetaCfg.eFormat = pstDstBuf->stFrameData.ePixelFormat;
-        stDirectBuffTask.stOutputPortBufConf[0].stFrameMetaCfg.eFrameScanMode = E_MI_SYS_FRAME_SCAN_MODE_PROGRESSIVE;
-        stDirectBuffTask.stOutputPortBufConf[0].stFrameMetaCfg.eCompressMode = E_MI_SYS_COMPRESS_MODE_NONE;
-        stDirectBuffTask.stOutputPortBufConf[0].stFrameMetaCfg.u32Stride[0] = pstDstBuf->stFrameData.u32Stride[0];
-        stDirectBuffTask.stOutputPortBufConf[0].stFrameMetaCfg.u32Stride[1] = pstDstBuf->stFrameData.u32Stride[1];
+        pstDirectBuffTask->stOutputPortBufConf[0].eBufType = E_MI_SYS_BUFDATA_FRAME;
+        pstDirectBuffTask->stOutputPortBufConf[0].stFrameMetaCfg.phyAddr[0] = pstDstBuf->stFrameData.phyAddr[0];
+        pstDirectBuffTask->stOutputPortBufConf[0].stFrameMetaCfg.phyAddr[1] = pstDstBuf->stFrameData.phyAddr[1];
+        pstDirectBuffTask->stOutputPortBufConf[0].stFrameMetaCfg.u32BufSize = pstDstBuf->stFrameData.u32BuffSize;
+        pstDirectBuffTask->stOutputPortBufConf[0].stFrameMetaCfg.u16Width = pstDstBuf->stFrameData.u32Width;
+        pstDirectBuffTask->stOutputPortBufConf[0].stFrameMetaCfg.u16Height = pstDstBuf->stFrameData.u32Height;
+        pstDirectBuffTask->stOutputPortBufConf[0].stFrameMetaCfg.eFormat = pstDstBuf->stFrameData.ePixelFormat;
+        pstDirectBuffTask->stOutputPortBufConf[0].stFrameMetaCfg.eFrameScanMode = E_MI_SYS_FRAME_SCAN_MODE_PROGRESSIVE;
+        pstDirectBuffTask->stOutputPortBufConf[0].stFrameMetaCfg.eCompressMode = E_MI_SYS_COMPRESS_MODE_NONE;
+        pstDirectBuffTask->stOutputPortBufConf[0].stFrameMetaCfg.u32Stride[0] = pstDstBuf->stFrameData.u32Stride[0];
+        pstDirectBuffTask->stOutputPortBufConf[0].stFrameMetaCfg.u32Stride[1] = pstDstBuf->stFrameData.u32Stride[1];
     }
     else
     {
-        stDirectBuffTask.stOutputPortBufConf[0].eBufType = E_MI_SYS_BUFDATA_FBC;
-        memcpy(&stDirectBuffTask.stOutputPortBufConf[0].stFbcCfg, &pstDstBuf->stFbcData, sizeof(MI_SYS_FbcData_t));
+        pstDirectBuffTask->stOutputPortBufConf[0].eBufType = E_MI_SYS_BUFDATA_FBC;
+        memcpy(&pstDirectBuffTask->stOutputPortBufConf[0].stFbcCfg, &pstDstBuf->stFbcData, sizeof(MI_SYS_FbcData_t));
     }
 
     DBG_KMSG(6537, "mi_sys_DoDirectBufTask\n");
-    s32Ret = mi_sys_DoDirectBufTask(&stDirectBuffTask, 0);
+    s32Ret = mi_sys_DoDirectBufTask(pstDirectBuffTask, 0);
     DBG_EXIT(6540, "\n");
+
+    return s32Ret;
+}
+
+MI_S32 MI_SCL_IMPL_StretchBufByVdec(mi_scl_DirectBuff_t *pstSrcBuf, MI_SYS_WindowRect_t *pstSrcCrop, mi_scl_DirectBuff_t *pstDstBuf, MI_SCL_StretchBuffCB_FUNC pfnCBFunction)
+{
+    MI_S32 s32Ret;
+    MI_SYS_DirectBufTask_t *pstDirectBuffTask = CamOsMemAlloc(sizeof(MI_SYS_DirectBufTask_t));
+
+    if (pstDirectBuffTask == NULL)
+    {
+        DBG_ERR(6386, "no memory for the direct buffer task\n");
+        return MI_ERR_SCL_NOMEM;
+    }
+    memset(pstDirectBuffTask, 0, sizeof(MI_SYS_DirectBufTask_t));
+    s32Ret = _MI_SCL_IMPL_DoStretchBufByVdec(pstDirectBuffTask, pstSrcBuf, pstSrcCrop, pstDstBuf, pfnCBFunction);
+    CamOsMemRelease(pstDirectBuffTask);
 
     return s32Ret;
 }
