@@ -2352,6 +2352,10 @@ static inline void _HalSclHwInitDma(HalSclHandlerConfig_t *pCtx)
         stHwCfg.u32Val1 = 24;
         _HalSclDmaSetReqLenC(&stHwCfg);
         _HalSclDmaSetReqThC(&stHwCfg);
+        stHwCfg.u32Val1 = 1;
+        _HalSclDmaSetOneTrigModeEn(&stHwCfg);
+        _HalSclDmaSetOneTrigModeRefVsync(&stHwCfg);
+        _HalSclDmaSetFrameDoneIntDependOnTrigSync(&stHwCfg);
     }
     stHwCfg.enPortId = E_HAL_SCL_INPUT_PORT;
     stHwCfg.u32Val1 = 32;
@@ -2383,13 +2387,13 @@ static inline void _HalSclHwSetDmaBind(HalSclHandlerConfig_t *pCtx)
             pstHalHwCtx->stPortCfg[enPortId].u8VspTbl = gbSram[E_HAL_SCL_HVSP_SRAM_DUMP_HVSP0_V + enPortId];
             stHwCfg.enPortId = enPortId;
             stHwCfg.u32Val1 = pstHalHwCtx->stPortCfg[enPortId].bDmaEn;
+            _HalSclSetPortClkEn(&stHwCfg, E_HAL_SCL_WRITE_REG_MODE_INQUIRE_BUF);
             _HalSclDmaSetOneTrigModeEn(&stHwCfg);
             _HalSclDmaSetOneTrigModeRefVsync(&stHwCfg);
             _HalSclDmaSetFrameDoneIntDependOnTrigSync(&stHwCfg);
             _HalSclDmaSetHandshakeForce(&stHwCfg, E_HAL_SCL_WRITE_REG_MODE_INQUIRE_BUF);
             _HalSclDmaSetWDMAEn(&stHwCfg, E_HAL_SCL_WRITE_REG_MODE_INQUIRE_BUF);
             _HalSclDmaSetCheckFrmEndSignal(&stHwCfg, E_HAL_SCL_WRITE_REG_MODE_INQUIRE_BUF);
-            _HalSclSetPortClkEn(&stHwCfg, E_HAL_SCL_WRITE_REG_MODE_INQUIRE_BUF);
         }
     }
     if (pstMhalCtx == NULL)
@@ -3629,13 +3633,6 @@ void HalSclHwClose(HalSclHandlerConfig_t *pCtx)
             continue;
         }
         u32RegIdx = enPort * 0x100;
-        if (enPort != E_HAL_SCL_OUTPUT_PORT5)
-        {
-            stHwCfg.pCtx = pCtx;
-            stHwCfg.enPortId = enPort;
-            stHwCfg.u32Val1 = 0;
-            _HalSclSetPortClkEn(&stHwCfg, E_HAL_SCL_WRITE_REG_MODE_DIRECT_RIU);
-        }
         stHwCfg.pCtx = pCtx;
         stHwCfg.enPortId = enPort;
         stHwCfg.u32Val1 = 0;
@@ -3657,6 +3654,13 @@ void HalSclHwClose(HalSclHandlerConfig_t *pCtx)
             stHwCfg.u32Val2 = pstMhalCtx->eInMode;
             _HalSclDmaSetCheckFrmEndSignal(&stHwCfg, E_HAL_SCL_WRITE_REG_MODE_DIRECT_RIU);
             _HalSclDmaSetIMIEn(&stHwCfg, E_HAL_SCL_WRITE_REG_MODE_DIRECT_RIU);
+        }
+        if (enPort != E_HAL_SCL_OUTPUT_PORT5)
+        {
+            stHwCfg.pCtx = pCtx;
+            stHwCfg.enPortId = enPort;
+            stHwCfg.u32Val1 = 0;
+            _HalSclSetPortClkEn(&stHwCfg, E_HAL_SCL_WRITE_REG_MODE_DIRECT_RIU);
         }
     }
     if (pstHalHwCtx->stPortCfg[E_HAL_SCL_INPUT_PORT].bBind && pstMhalCtx
