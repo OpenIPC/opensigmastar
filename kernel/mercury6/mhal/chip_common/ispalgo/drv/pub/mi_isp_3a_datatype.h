@@ -472,6 +472,14 @@ struct MI_ISP_AWB_CUR_CT_CALI_TYPE_s
 
 typedef struct MI_ISP_AWB_CUR_CT_CALI_TYPE_s MI_ISP_AWB_CUR_CT_CALI_TYPE_t;
 
+struct MI_ISP_AF_QUERY_INFO_TYPE_s
+{
+    MI_ISP_BOOL_e bIsStable;
+    MI_U16 u16CurMotorPos;
+};
+
+typedef struct MI_ISP_AF_QUERY_INFO_TYPE_s MI_ISP_AF_QUERY_INFO_TYPE_t;
+
 struct MI_ISP_AWB_CT_STATISTICS_TYPE_s
 {
     MI_U16 u16Width;

@@ -1894,6 +1894,9 @@ MS_S32 DrvAlgo_IF_ApiGet(MS_U32 nCtlID, AeHandle pAEHandle, AwbHandle pAWBHandle
         case ID_API_ISP_AF_SEARCH:
             AF_API_CALL(pAF_GetSearch, MI_ISP_AF_SEARCH_TYPE_t);
             break;
+        case ID_API_ISP_AF_QUERY_FOCUS_INFO:
+            AF_API_CALL(pAF_QueryInfo, MI_ISP_AF_QUERY_INFO_TYPE_t);
+            break;
         case ID_API_PLUGIN_WBCT:
             ISP_API_CALL(DrvAlgo_IF_AWB_GetGoldenLightArea, pAWBHandle, MI_ISP_AWB_CT_CALI_TYPE_t);
             break;

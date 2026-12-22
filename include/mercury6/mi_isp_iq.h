@@ -245,6 +245,7 @@ extern "C"
     MI_S32 MI_ISP_AF_GetSearchStart(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_SEARCH_START_TYPE_t *data);
     MI_S32 MI_ISP_AF_SetSearch(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_SEARCH_TYPE_t *data);
     MI_S32 MI_ISP_AF_GetSearch(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_SEARCH_TYPE_t *data);
+    MI_S32 MI_ISP_AF_QueryInfo(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_QUERY_INFO_TYPE_t *data);
     /************************************* AF  API END   *************************************/
 
     MI_S32 MI_ISP_ALGO_SET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 ApiLen, MI_U8* pApiBuf);

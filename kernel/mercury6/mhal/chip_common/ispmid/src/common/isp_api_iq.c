@@ -282,6 +282,7 @@ MI_S32 MI_ISP_AF_SetSearchStart(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_SEARCH_S
 MI_S32 MI_ISP_AF_GetSearchStart(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_SEARCH_START_TYPE_t *data);
 MI_S32 MI_ISP_AF_SetSearch(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_SEARCH_TYPE_t *data);
 MI_S32 MI_ISP_AF_GetSearch(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_SEARCH_TYPE_t *data);
+MI_S32 MI_ISP_AF_QueryInfo(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_QUERY_INFO_TYPE_t *data);
 MI_S32 MI_ISP_ALGO_SET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 ApiLen, MI_U8 *pApiBuf);
 MI_S32 MI_ISP_ALGO_GET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 *ApiLen, MI_U8 *pApiBuf);
 MI_S32 call_MI_ISP_AE_SetEVComp(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
@@ -1486,6 +1487,11 @@ MI_S32 MI_ISP_AF_GetSearch(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_SEARCH_TYPE_t
     MI_GETAPI(0x1c2f, MI_ISP_AF_SEARCH_TYPE_t);
 }
 
+MI_S32 MI_ISP_AF_QueryInfo(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_QUERY_INFO_TYPE_t *data)
+{
+    MI_GETAPI(0x1c30, MI_ISP_AF_QUERY_INFO_TYPE_t);
+}
+
 MI_S32 MI_ISP_ALGO_SET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 ApiLen, MI_U8 *pApiBuf)
 {
     MI_S32 ret = -1;
@@ -2131,6 +2137,9 @@ MI_S32 MI_ISP_ALGO_GET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 *A
             break;
         case 0x1c2f:
             MI_GETALL(MI_ISP_AF_SEARCH_TYPE_t, MI_ISP_AF_GetSearch);
+            break;
+        case 0x1c30:
+            MI_GETALL(MI_ISP_AF_QUERY_INFO_TYPE_t, MI_ISP_AF_QueryInfo);
             break;
         case 0x2c03:
             MI_GETALL(MI_ISP_AWB_CT_CALI_TYPE_t, MI_ISP_AWB_GetCTCaliAttr);

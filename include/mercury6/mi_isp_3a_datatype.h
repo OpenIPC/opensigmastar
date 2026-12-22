@@ -479,6 +479,12 @@ typedef enum __attribute__ ((aligned (4)))
     SS_AF_ACC_MAX  = 0xffffffff
 } MI_ISP_AF_ACC_SEL_TYPE_e;
 
+typedef struct MI_ISP_AF_QUERY_INFO_TYPE_s
+{
+    MI_ISP_BOOL_e   bIsStable;                                  // 0~1
+    MI_U16          u16CurMotorPos;                             // 0~1023
+} MI_ISP_AF_QUERY_INFO_TYPE_t;
+
 typedef struct MI_ISP_AF_ATTR_TYPE_s
 {
     MI_ISP_SM_STATE_TYPE_e    eState;                          // 0~1

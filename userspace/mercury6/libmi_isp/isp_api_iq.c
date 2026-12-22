@@ -1119,6 +1119,11 @@ MI_S32 MI_ISP_AF_GetSearch(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_SEARCH_TYPE_t
     MI_GETAPI(DevId, Channel, ID_API_ISP_AF_SEARCH, MI_ISP_AF_SEARCH_TYPE_t, data);
 }
 
+MI_S32 MI_ISP_AF_QueryInfo(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_QUERY_INFO_TYPE_t *data)
+{
+    MI_GETAPI(DevId, Channel, ID_API_ISP_AF_QUERY_FOCUS_INFO, MI_ISP_AF_QUERY_INFO_TYPE_t, data);
+}
+
 MI_S32 MI_ISP_ALGO_SET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 ApiLen, MI_U8 *pApiBuf)
 {
     MI_S32 ret = -1;
@@ -2181,6 +2186,11 @@ MI_S32 MI_ISP_ALGO_GET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 *A
         case ID_API_ISP_AF_SEARCH:
         {
             MI_ISP_GET(MI_ISP_AF_GetSearch, MI_ISP_AF_SEARCH_TYPE_t);
+        }
+        break;
+        case ID_API_ISP_AF_QUERY_FOCUS_INFO:
+        {
+            MI_ISP_GET(MI_ISP_AF_QueryInfo, MI_ISP_AF_QUERY_INFO_TYPE_t);
         }
         break;
         case ID_API_PLUGIN_WBCT:

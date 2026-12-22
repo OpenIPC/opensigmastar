@@ -227,6 +227,7 @@ extern "C"
 #define ID_API_ISP_AF_SCENE_CHANGE                  ( ID_API_ISP_AF_BASE  + 45 ) // 45. 7213
 #define ID_API_ISP_AF_SEARCH_START                  ( ID_API_ISP_AF_BASE  + 46 ) // 46. 7214
 #define ID_API_ISP_AF_SEARCH                        ( ID_API_ISP_AF_BASE  + 47 ) // 47. 7215
+#define ID_API_ISP_AF_QUERY_FOCUS_INFO              ( ID_API_ISP_AF_BASE + 48 ) // 48. 7216
 
 //#define ID_API_VENC_RcParamEx                     ( ID_API_ISP_OTHER_BASE +  1 ) // 1. 8193 --> old ( ID_API_ISP_BASE + 35 ) //35. 4131
 //#define ID_API_VI_SensorFrameRate                 ( ID_API_ISP_OTHER_BASE +  2 ) // 2. 8194 --> old ( ID_API_ISP_BASE + 36 ) //36. 4132
