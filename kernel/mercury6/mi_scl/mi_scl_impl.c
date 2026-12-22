@@ -2636,7 +2636,9 @@ static mi_sys_TaskStatus_e _MI_SCL_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
     {
         MI_SCL_DBG_PRINTK(pstChnDebugInfo->u32Dbglev & MI_SCL_CHN_DBG_LOOP, 2640,
                           "all output not get output buffer, drop \n");
-        eTaskStatus = bAllFrameRateCtl ? E_MI_SYS_TASK_DROP : E_MI_SYS_TASK_RETRY_LATER;
+        eTaskStatus = (bAllFrameRateCtl || pstInputRes->stBindSetting.u32BindMode == E_MI_SYS_BIND_TYPE_REALTIME)
+                          ? E_MI_SYS_TASK_DROP
+                          : E_MI_SYS_TASK_RETRY_LATER;
     }
     else
     {

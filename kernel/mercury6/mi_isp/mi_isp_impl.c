@@ -1857,14 +1857,7 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
         MI_ISP_DBG(pstChnDebugInfo->u32Dbglev, 0x2, 1897, "maxValidinputNum %d, inputbufferinfo %p, chn bstart %d\n",
                    pstInputTask->u32MaxValidInputPortNum, pstInputTask->pastInputPortBufInfo[0], pstChnRes->bStart);
 
-        if (pstInputRes->stBindSetting.u32BindMode == E_MI_SYS_BIND_TYPE_REALTIME)
-        {
-            eTaskStatus = E_MI_SYS_TASK_RETRY_LATER;
-        }
-        else
-        {
-            eTaskStatus = E_MI_SYS_TASK_DROP;
-        }
+        eTaskStatus = E_MI_SYS_TASK_DROP;
         goto EXIT;
     }
 
@@ -1872,8 +1865,7 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
     {
         MI_ISP_DBG(pstChnDebugInfo->u32Dbglev, 0x2, 1908, "output task %p \n", pstOutputTask);
 
-        eTaskStatus = (pstInputRes->stBindSetting.u32BindMode == E_MI_SYS_BIND_TYPE_REALTIME) ? E_MI_SYS_TASK_RETRY_LATER
-                                                                                               : E_MI_SYS_TASK_DROP;
+        eTaskStatus = E_MI_SYS_TASK_DROP;
         pstChnDebugInfo->u32EnqueOutTaskNullCnt++;
         goto EXIT;
     }
@@ -2058,7 +2050,9 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
     if (!bHasOutBuf)
     {
         MI_ISP_DBG(pstChnDebugInfo->u32Dbglev, 0x2, 2083, "all output not get output buffer, drop \n");
-        eTaskStatus = bAllFrameRateCtl ? E_MI_SYS_TASK_DROP : E_MI_SYS_TASK_RETRY_LATER;
+        eTaskStatus = (bAllFrameRateCtl || pstInputRes->stBindSetting.u32BindMode == E_MI_SYS_BIND_TYPE_REALTIME)
+                          ? E_MI_SYS_TASK_DROP
+                          : E_MI_SYS_TASK_RETRY_LATER;
         goto EXIT;
     }
 
