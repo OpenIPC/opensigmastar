@@ -759,19 +759,19 @@ static inline MI_S32 _MI_LDC_IMPL_SetBlendingCfg(MI_LDC_IMPL_ChnInfo_t *pstChnIn
 
     if (palpha0->u16Width || palpha0->u16Height)
     {
-        MVE_SAFE_CALL(MI_MVE_FreeImage(pstChnInfo->stLdcBlendingInfo.hMve, palpha0));
+        MI_MVE_FreeImage(pstChnInfo->stLdcBlendingInfo.hMve, palpha0);
         palpha0->u16Width = 0;
         palpha0->u16Height = 0;
     }
 
     if (pstChnInfo->stLdcBlendingInfo.hMve)
     {
-        MVE_SAFE_CALL(MI_MVE_Uninit(pstChnInfo->stLdcBlendingInfo.hMve));
+        MI_MVE_Uninit(pstChnInfo->stLdcBlendingInfo.hMve);
         pstChnInfo->stLdcBlendingInfo.hMve = NULL;
     }
 
     LDC_DEBUG(1220, "info w/h %dx%d \n", info.width, info.height);
-    MVE_SAFE_CALL(hMve = MI_MVE_Init(&info));
+    hMve = MI_MVE_Init(&info);
     pstChnInfo->stLdcBlendingInfo.hMve = hMve;
 
     if (!hMve)
@@ -780,11 +780,14 @@ static inline MI_S32 _MI_LDC_IMPL_SetBlendingCfg(MI_LDC_IMPL_ChnInfo_t *pstChnIn
         return MI_ERR_LDC_FAIL;
     }
 
-    MVE_SAFE_CALL(mret = MI_MVE_AllocateImage(hMve, palpha0, MVE_IMAGE_TYPE_YUV420SP, u16BlendingWidth, u16BlendingWidth,
-                                              u16BlendingHeight, "MVE_Input1", MVE_MEM_ALLOC_TYPE_VIRTUAL));
+    mret = MI_MVE_AllocateImage(hMve, palpha0, MVE_IMAGE_TYPE_YUV420SP, u16BlendingWidth, u16BlendingWidth, u16BlendingHeight,
+                                "MVE_Input1", MVE_MEM_ALLOC_TYPE_VIRTUAL);
 
     if (mret != MI_MVE_RET_SUCCESS)
+    {
         DBG_ERR(1236, "Blending Can't allocate input buffer\n");
+        return MI_ERR_LDC_NOMEM;
+    }
 
     Init_Alpha_Map(hMve, palpha0);
 

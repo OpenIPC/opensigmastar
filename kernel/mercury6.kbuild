@@ -35,7 +35,9 @@ MVE_CXXOBJS := $(addprefix $(MVE)/Simd/,SimdBaseReduceGray2x1.o SimdBaseHistogra
 MVE_API := MI_MVE_AllocateImage MI_MVE_AllocateBuffer MI_MVE_FreeImage MI_MVE_FreeBuffer MI_MVE_ConfigPadding \
 	MI_MVE_Init MI_MVE_Uninit MI_MVE_AlphaBlending MI_MVE_Resize
 MVE_NEONFLAGS := -mfloat-abi=softfp -mfpu=neon -O3 -ffast-math
-$(foreach o,$(MVE_COBJS) $(MVE)/mi_mve_resize.o,$(eval CFLAGS_$(notdir $(o)) += $(MVE_NEONFLAGS) -I$(src)/$(MVE) -I$(src)/$(M6)/mi_ldc))
+MVE_NONEON := $(addprefix $(MVE)/,mi_mve.o mi_mve_hw.o mi_mve_ic.o)
+$(foreach o,$(MVE_COBJS) $(MVE)/mi_mve_resize.o,$(eval CFLAGS_$(notdir $(o)) += \
+	$(if $(filter $(o),$(MVE_NONEON)),,$(MVE_NEONFLAGS)) -I$(src)/$(MVE) -I$(src)/$(M6)/mi_ldc))
 CFLAGS_mi_mve_math.o += -ffreestanding
 MVE_CXXFLAGS = $(NOSTDINC_FLAGS) -I$(src)/$(MVE)/compat -I$(src)/$(MVE) -mlittle-endian -mabi=aapcs-linux -mthumb \
 	-mcpu=cortex-a7 -funwind-tables -fno-pic -fno-PIE -fno-common -fno-stack-protector \
