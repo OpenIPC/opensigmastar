@@ -68,5 +68,6 @@ MS_S32 MHAL_AUDIO_DmaSineGenOut(MHAL_AUDIO_AoDev_e AoutDevId, MHAL_AUDIO_SineGen
 MS_S32 MHAL_AUDIO_DmaSineGenIn(MHAL_AUDIO_AiDev_e AinDevId, MHAL_AUDIO_SineGenCfg_t SineGen);
 
 MS_BOOL MHAL_AUDIO_AmpEnable(MS_BOOL bEnable, MS_S8 s8Ch);
+MS_BOOL MHAL_AUDIO_DmaRdSwap(MS_BOOL bEnable);
 
 #endif

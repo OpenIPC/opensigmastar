@@ -46,6 +46,7 @@ BOOL DrvAudEnableI2s(AudI2sIf_e eI2sIf, BOOL bEnable);
 BOOL DrvAudEnableAtop(AudAtopPath_e eAtop, BOOL bEnable);
 
 BOOL DrvAudEnableHdmi(BOOL bEnable);
+void DrvAudAoSwap(BOOL bEnable);
 
 BOOL DrvAudEnableAmp(BOOL bEnable, S8 s8Ch);
 

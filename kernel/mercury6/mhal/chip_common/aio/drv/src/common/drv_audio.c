@@ -1506,3 +1506,8 @@ BOOL DrvAudEnableAmp(BOOL bEnable, S8 s8Ch)
 
     return bRet;
 }
+
+void DrvAudAoSwap(BOOL bEnable)
+{
+    HalAudDmaRdSwap(bEnable);
+}

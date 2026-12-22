@@ -2355,6 +2355,20 @@ BOOL HalAudDmaReset(AudDmaChn_e eDmaChannel)
     return TRUE;
 }
 
+void HalAudDmaRdSwap(BOOL bEnable)
+{
+    if (bEnable)
+    {
+        HalBachWriteReg(BACH_REG_BANK1, 0x0E, 0xC000, 0x8000);
+        HalBachWriteReg(BACH_REG_BANK1, 0x0E, 0x3000, 0x2000);
+    }
+    else
+    {
+        HalBachWriteReg(BACH_REG_BANK1, 0x0E, 0xC000, 0x4000);
+        HalBachWriteReg(BACH_REG_BANK1, 0x0E, 0x3000, 0x1000);
+    }
+}
+
 BOOL HalAudDmaEnable(AudDmaChn_e eDmaChannel, BOOL bEnable)
 {
     switch (eDmaChannel)

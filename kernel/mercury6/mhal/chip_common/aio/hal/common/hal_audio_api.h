@@ -78,6 +78,7 @@ BOOL HalAudDmaSetRate(AudDmaChn_e eDmaChannel, AudRate_e eRate);
 BOOL HalAudDmaGetRate(AudDmaChn_e eDmaChannel, AudRate_e *eRate, U32 *nRate);
 
 BOOL HalAudDmaReset(AudDmaChn_e eDmaChannel);
+void HalAudDmaRdSwap(BOOL bEnable);
 
 BOOL HalAudDmaEnable(AudDmaChn_e eDmaChannel, BOOL bEnable);
 
