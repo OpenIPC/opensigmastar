@@ -7936,6 +7936,7 @@ inline void CameraIspCmdqBuffer_IndexMode_ReleaseService(void)
 {
     if (g_tIspMidHandler.pIspIndexModeMhalCmdQ)
     {
+        g_tIspMidHandler.pIspIndexModeMhalCmdQ->MHAL_CMDQ_CmdqResetEngine(g_tIspMidHandler.pIspIndexModeMhalCmdQ);
         MHAL_CMDQ_ReleaseSysCmdqServiceBufferDirectMode(g_tIspMidHandler.nIspIndexModeMhalCmdqAvailableID);
         g_tIspMidHandler.pIspIndexModeMhalCmdQ = NULL;
         if (g_tIspMidHandler.nIspIndexModeMhalCmdqAvailableID >= 0)
@@ -9138,13 +9139,13 @@ void MhalCameraClose(u32 nSerialCh)
 
         if (nCurChDataOpenedCounter == 0)
         {
+            CameraIspCmdqBuffer_IndexMode_ReleaseService();
+
             if (!IspMid_IsFrameMode(pChData->eRunningMode))
             {
                 CameraIspCmdqBuffer_CleanCmdq();
             }
             CameraIspCmdqBuffer_DeInit(pChData);
-
-            CameraIspCmdqBuffer_IndexMode_ReleaseService();
         }
         else
         {
