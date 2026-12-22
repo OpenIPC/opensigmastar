@@ -2005,7 +2005,7 @@ static MI_S32 _MI_VENC_SetRestartInterval(MI_VENC_ChnRes_t *pstChnRes, MI_VENC_C
         stRestartInterval.u32RestartIntervalRowCount = pstAttr->stVeAttr.stAttrJpeg.u32RestartMakerPerRowCnt;
 
         if (stRestartInterval.u32RestartIntervalRowCount
-            && stRestartInterval.u32RestartIntervalRowCount < ALIGN(pstAttr->stVeAttr.stAttrJpeg.u32PicWidth, 16) / 16
+            && stRestartInterval.u32RestartIntervalRowCount < ALIGN(pstAttr->stVeAttr.stAttrJpeg.u32PicHeight, 16) / 16
             && !pstChnRes->stCtx.bByFrame)
         {
             stRestartInterval.bRstIrqEnable = TRUE;
