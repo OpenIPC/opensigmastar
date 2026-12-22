@@ -201,7 +201,7 @@ static void _HalJpeClearIrq(u32 uBaseAddr, JpeTable_t *pJpeTable, JpeHalIrqEvent
     pJpeTable->uReg1d.nReg1d = JPE_REG_R(uBaseAddr, 0x1d);
 
     pJpeTable->uReg1d.tReg1d.reg_jpe_g_irq_clr = _HalJpeIrqMaskConvertEnumerate2Real(pJpeTable, nMask);
-    JPE_REG_W(uBaseAddr, 0x1d, pJpeTable->uReg1d.nReg1d);
+    JPE_REG_W(uBaseAddr, 0x1d, pJpeTable->uReg1d.tReg1d.reg_jpe_g_irq_clr);
     pJpeTable->uReg1d.nReg1d = JPE_REG_R(uBaseAddr, 0x1d);
 }
 
