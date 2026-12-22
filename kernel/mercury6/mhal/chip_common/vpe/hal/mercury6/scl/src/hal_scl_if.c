@@ -477,7 +477,7 @@ static inline void __HalSclGetPortDDAOutSizeInfo(HalSetSizeConfig_t *pstSize, Mh
         pstSize->u32DdaHspRatio =
             (u64HvspIn == pstSize->stDdaOutputSizeCfg.u16Width)
                 ? 0
-                : (((pstSize->stDdaOutputSizeCfg.u16Width << 12) - 1) + u64HvspIn) / u64HvspIn;
+                : (((pstSize->stDdaOutputSizeCfg.u16Width << 12) - 2) + u64HvspIn) / (u64HvspIn - 1);
     }
     SCL_DBG(HAL_SCL_IF_DBG_LV & 0x02, "[%s][%s @ %d] Port [%d] WH ( %d, %d)\n", "HAL_SCL_IF", __FUNCTION__, 306,
             pstSize->pstInQ->enPortId, pstSize->stDdaOutputSizeCfg.u16Width, pstSize->stDdaOutputSizeCfg.u16Height);
