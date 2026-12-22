@@ -1218,7 +1218,8 @@ int32 _UpdateMaxResAndSramSize(codec3_info_t *pcodec3_device, uint8 bVdecModule)
         pcodec3_device->VdecMaxSupportRes.Height = 4096;
     }
 
-    pcodec3_device->u32VencMaxSramSize = 0x1D000;
+    pcodec3_device->u32VencMaxSramSize =
+        _CalculateMaxVencSramSize((pcodec3_device->VencMaxSupportRes.Width > 4096) ? pcodec3_device->VencMaxSupportRes.Width : 4096, 1);
     pcodec3_device->u32VdecMaxSramSize = 0x13000;
 
     return 0;

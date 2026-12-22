@@ -1969,7 +1969,7 @@ MS_S32 MHAL_VENC_Wrapper_SetDevConfig(MHAL_VENC_DEV_HANDLE hDev, MHAL_VENC_IDX e
             }
 
             pVencMaxRes = (MHAL_VENC_Resoluton_t *)pstParam;
-            if (pVencMaxRes->u32Width <= 4096 && pVencMaxRes->u32Width * pVencMaxRes->u32Height <= 4096 * 2176)
+            if (pVencMaxRes->u32Width <= 8192 && pVencMaxRes->u32Width * pVencMaxRes->u32Height <= 8192 * 4096)
             {
                 pcodec3_device->VencMaxSupportRes.Width = pVencMaxRes->u32Width;
                 pcodec3_device->VencMaxSupportRes.Height = pVencMaxRes->u32Height;
@@ -2179,8 +2179,8 @@ MS_S32 MHAL_VENC_Wrapper_GetDevConfig(MHAL_VENC_DEV_HANDLE hDev, MHAL_VENC_IDX e
 
             pVEncResolutionSpec->u32MinWidth = 256;
             pVEncResolutionSpec->u32MinHeight = 128;
-            pVEncResolutionSpec->u32MaxWidth = 4096;
-            pVEncResolutionSpec->u32MaxPixel = 4096 * 2176;
+            pVEncResolutionSpec->u32MaxWidth = 8192;
+            pVEncResolutionSpec->u32MaxPixel = 8192 * 4096;
             break;
 
         case E_MHAL_VENC_EXTRA_CAPABILITY:
