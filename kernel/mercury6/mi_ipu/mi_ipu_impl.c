@@ -1349,14 +1349,17 @@ MI_S32 MI_IPU_TrackTaskInit(pid_t tgid)
 
 MI_S32 MI_IPU_TrackTaskExit(pid_t tgid)
 {
-    MI_IPU_Task_t *task;
+    MI_IPU_Task_t *task, *tmp_task;
     MI_IPU_CHN_List_t *chn_list, *tmp;
 
     CamOsMutexLock(&device_task.task_mutex);
-    CAM_OS_LIST_FOR_EACH_ENTRY(task, &device_task.task_list_head, entry)
+    CAM_OS_LIST_FOR_EACH_ENTRY_SAFE(task, tmp_task, &device_task.task_list_head, entry)
     {
         if (task->tgid == tgid)
         {
+            CAM_OS_LIST_DEL(&task->entry);
+            CamOsMutexUnlock(&device_task.task_mutex);
+
             CamOsMutexLock(&task->chn_mutex);
             CAM_OS_LIST_FOR_EACH_ENTRY_SAFE(chn_list, tmp, &task->chn_list_head, entry)
             {
@@ -1366,13 +1369,14 @@ MI_S32 MI_IPU_TrackTaskExit(pid_t tgid)
                 CamOsMemRelease(chn_list);
             }
             CamOsMutexUnlock(&task->chn_mutex);
-
-            CAM_OS_LIST_DEL(&task->entry);
             CamOsMemRelease(task);
-            break;
+            goto __exit_device;
         }
     }
+    CamOsMutexUnlock(&device_task.task_mutex);
 
+__exit_device:
+    CamOsMutexLock(&device_task.task_mutex);
     device_task.tasks--;
     if (device_task.tasks == 0)
     {
