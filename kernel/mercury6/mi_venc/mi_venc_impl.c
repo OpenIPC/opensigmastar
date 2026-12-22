@@ -5307,6 +5307,47 @@ void _VENC_VCodec_ISR(int irq, void *data)
     pstDevRes->last_wakeup_event_NS = mi_sys_get_boot_time_in_ns();
 }
 
+static MI_BOOL _MI_VENC_IsPlaneComplete(MI_VENC_ChnRes_t *pstChnRes, MI_SYS_BufInfo_t *pstInBuf)
+{
+    MHAL_VENC_ResolutionAlign_t *pstAlign = &pstChnRes->pstDevRes->astAlign[pstChnRes->eDevType];
+    MI_SYS_FrameData_t *pstFrame = &pstInBuf->stFrameData;
+    MI_BOOL bYuyv = (E_MI_SYS_PIXEL_FRAME_YUV422_YUYV == pstFrame->ePixelFormat);
+    MI_U32 u32Stride = pstFrame->u32Stride[0];
+    MI_U32 u32Height;
+    MI_U32 u32AlignH;
+
+    if (pstFrame->phyAddr[1] <= pstFrame->phyAddr[0])
+        return TRUE;
+
+    if (E_MI_SYS_BIND_TYPE_HW_RING == pstChnRes->eBindType && RINGBUF_FRAME_DATA == pstFrame->ePhylayoutType)
+    {
+        u32Stride = ALIGN(pstFrame->u16Width, pstAlign->u32AlignBufW) * (bYuyv ? 2 : 1);
+        u32Height = pstChnRes->u32RingLineCnt;
+        u32AlignH = bYuyv ? pstAlign->tInputRing422.u32AlignBufH : pstAlign->tInputRing.u32AlignBufH;
+    }
+    else if (E_MI_SYS_BIND_TYPE_FRAME_BASE == pstChnRes->eBindType && NORMAL_FRAME_DATA == pstFrame->ePhylayoutType)
+    {
+        u32Height = (pstFrame->stContentCropWindow.u16Width && pstFrame->stContentCropWindow.u16Height)
+                        ? pstFrame->stContentCropWindow.u16Height
+                        : pstFrame->u16Height;
+        u32AlignH = 8;
+    }
+    else
+    {
+        return TRUE;
+    }
+
+    if (u32AlignH)
+        u32Height = ALIGN(u32Height, u32AlignH);
+
+    if (pstFrame->phyAddr[1] - pstFrame->phyAddr[0] >= (MI_U64)u32Height * u32Stride)
+        return TRUE;
+
+    DBG_ERR(6382, "chn%u luma plane of %llu bytes is smaller than stride %u x height %u\n", pstChnRes->u32ChnId,
+            (MI_U64)(pstFrame->phyAddr[1] - pstFrame->phyAddr[0]), u32Stride, u32Height);
+    return FALSE;
+}
+
 static mi_sys_TaskPrepareRes_e _MI_VENC_OnPreProcessInputTask(MHAL_CMDQ_CmdqInterface_t *pstMHALCMDQ, mi_sys_ChnInputTaskInfo_t *pstInputTask, mi_sys_ChnTaskOutBufConfig_t *pstBufConfig, void *pUsrData)
 {
     mi_sys_TaskPrepareRes_e eTaskPrepareRes;
@@ -5465,6 +5506,9 @@ static mi_sys_TaskPrepareRes_e _MI_VENC_OnPreProcessInputTask(MHAL_CMDQ_CmdqInte
     {
         u32PicHeight = pstInBuf->stFrameData.u16RingBufRealTotalHeight;
     }
+
+    if (!_MI_VENC_IsPlaneComplete(pstChnRes, pstInBuf))
+        goto drop;
 
     pstChnRes->stFrameData.u16BufWidth = pstInBuf->stFrameData.u16Width;
     pstChnRes->stFrameData.u16BufHeight = pstInBuf->stFrameData.u16Height;
