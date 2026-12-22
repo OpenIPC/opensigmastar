@@ -21,6 +21,7 @@
 #include "mhal_vif.h"
 #include "mi_sys_debug.h"
 
+#define MI_VIF_WAIT_TASK_ROUNDS 3
 #define MI_VIF_MAX_GROUP_NUM 4
 #define MI_VIF_MAX_GROUP_DEV_NUM 4
 #define MI_VIF_MAX_DEV_NUM (MI_VIF_MAX_GROUP_NUM * MI_VIF_MAX_GROUP_DEV_NUM)
@@ -3508,6 +3509,30 @@ EXIT:
     return s32Ret;
 }
 
+static inline void _MI_VIF_IMPL_WaitPortTaskDone(MI_VIF_GROUP groupId, MI_VIF_DEV devIdPerGroup, MI_VIF_IMPL_DevRes_t *pstDevRes, MI_VIF_PORT portId)
+{
+    MI_VIF_IMPL_PortRes_t *pstPortRes = &pstDevRes->stPortRes[portId];
+    MI_U8 u8Round = 0;
+    MI_U8 u8Try = 0;
+
+    for (u8Round = 0; u8Round < MI_VIF_WAIT_TASK_ROUNDS; u8Round++)
+    {
+        for (u8Try = 0; u8Try < 50; u8Try++)
+        {
+            if (CamOsAtomicRead(&pstPortRes->stAtomTask) == 0)
+            {
+                return;
+            }
+            _MI_VIF_IMPL_FrameStartCallback(groupId * MI_VIF_MAX_GROUP_DEV_NUM + devIdPerGroup, E_VIF_EVENT_FRAME_START, NULL,
+                                            pstDevRes);
+            CamOsMsSleep(20);
+        }
+
+        DBG_WRN(4394, "group%d Dev %d port %d try 50, mhal not return %d buffer\n", groupId, devIdPerGroup, portId,
+                CamOsAtomicRead(&pstPortRes->stAtomTask));
+    }
+}
+
 MI_S32 MI_VIF_IMPL_DisableDev(MI_VIF_DEV DevId)
 {
     MI_VIF_GROUP groupId = MI_VIF_GET_GROUPID(DevId);
@@ -3916,21 +3941,8 @@ static inline MI_S32 _MI_VIF_IMPL_DisableAllOutputPort(MI_VIF_DEV DevId)
                 {
                     MI_VIF_IMPL_PortRes_t *pstSubPortRes = &pstSubDevRes->stPortRes[portId];
                     MI_VIF_IMPL_PortDbgInfo_t *pstSubPortDbgInfo = &pstSubPortRes->stPortDbgInfo;
-                    MI_U8 u8AtomCnt = 51;
 
-                    while (CamOsAtomicRead(&pstSubPortRes->stAtomTask))
-                    {
-                        u8AtomCnt--;
-                        _MI_VIF_IMPL_FrameStartCallback(u32SubDevId * MI_VIF_MAX_GROUP_DEV_NUM + devIdPerGroup, E_VIF_EVENT_FRAME_START,
-                                                        NULL, pstSubDevRes);
-                        if (u8AtomCnt == 0)
-                        {
-                            DBG_WRN(4256, "group%d Dev %d port %d try 50, mhal not return %d buffer\n", u32SubDevId, devIdPerGroup,
-                                    portId, CamOsAtomicRead(&pstSubPortRes->stAtomTask));
-                            break;
-                        }
-                        CamOsMsSleep(20);
-                    }
+                    _MI_VIF_IMPL_WaitPortTaskDone(u32SubDevId, devIdPerGroup, pstSubDevRes, portId);
 
                     pstSubPortDbgInfo->u8PortFps = 0;
                     pstSubPortDbgInfo->u8FloatFps = 0;
@@ -4030,7 +4042,6 @@ MI_S32 MI_VIF_IMPL_DisableOutputPort(MI_VIF_DEV DevId, MI_VIF_PORT PortId)
         MI_VIF_IMPL_PortRes_t *pstSubPortRes = NULL;
         MI_VIF_IMPL_PortDbgInfo_t *pstSubPortDbgInfo = NULL;
         MI_U32 u32SubDevId = 0;
-        MI_U8 u8AtomCnt = 0;
 
         for (u32SubDevId = 0; u32SubDevId < MI_VIF_MAX_GROUP_NUM; u32SubDevId++)
         {
@@ -4041,20 +4052,7 @@ MI_S32 MI_VIF_IMPL_DisableOutputPort(MI_VIF_DEV DevId, MI_VIF_PORT PortId)
 
             if (pstGroupRes->stGroupAttr.u32GroupStitchMask & (1 << u32SubDevId))
             {
-                u8AtomCnt = 51;
-                while (CamOsAtomicRead(&pstSubPortRes->stAtomTask))
-                {
-                    u8AtomCnt--;
-                    _MI_VIF_IMPL_FrameStartCallback(u32SubDevId * MI_VIF_MAX_GROUP_DEV_NUM + devIdPerGroup, E_VIF_EVENT_FRAME_START, NULL,
-                                                    pstSubDevRes);
-                    if (u8AtomCnt == 0)
-                    {
-                        DBG_WRN(4394, "group%d Dev %d port %d try 50, mhal not return %d buffer\n", u32SubDevId, devIdPerGroup, PortId,
-                                CamOsAtomicRead(&pstSubPortRes->stAtomTask));
-                        break;
-                    }
-                    CamOsMsSleep(20);
-                }
+                _MI_VIF_IMPL_WaitPortTaskDone(u32SubDevId, devIdPerGroup, pstSubDevRes, PortId);
 
                 pstSubPortDbgInfo->u8PortFps = 0;
                 pstSubPortDbgInfo->u8FloatFps = 0;
