@@ -27,6 +27,7 @@ BOOL HalAudAtopMicAmpGain(AudAdcSel_e eAdcSel, U16 nSel, S8 ch);
 BOOL HalAudAtopSetAdcGain(AudAdcSel_e eAdcSel, U16 nSel, S8 ch);
 
 BOOL HalAudAtopSetAdcMux(AudAdcSel_e eAdcSel);
+BOOL HalAudAtopSetAdcMode(U8 u8AdcMode23);
 
 BOOL HalAudI2sSaveRxTdmWsPgm(BOOL bEnable);
 

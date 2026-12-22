@@ -137,6 +137,7 @@ static inline void _mSleep(U32 u32MilliSeconds)
     CamOsMsSleep(u32MilliSeconds);
 }
 
+static U8 _gnAdcMode23 = 1;
 static S32 _gaPadMuxMode[AUD_PAD_MUX_NUM] = { 5, 6, 7, 7, 0 };
 
 static BOOL _gbAdcActive = FALSE;
@@ -361,11 +362,18 @@ static void _HalAudAtopAdc(BOOL bEnable)
 {
     U16 nMask = 0x002D;
 
-    HalBachWriteReg(BACH_REG_BANK4, 0x06, nMask, (bEnable ? 0 : 0x0025));
-    HalBachWriteReg(BACH_REG_BANK4, 0x16, nMask, (bEnable ? 0 : 0x0025));
+    if (bEnable)
+    {
+        HalBachWriteReg(BACH_REG_BANK4, 0x06, nMask, 0);
+        HalBachWriteReg(BACH_REG_BANK4, 0x16, nMask, 0);
+    }
+    else
+    {
+        HalBachWriteReg(BACH_REG_BANK4, 0x06, nMask, 0x0025);
+    }
 
-    HalBachWriteReg(BACH_REG_BANK4, 0x04, 0xC000, 0x4000);
-    HalBachWriteReg(BACH_REG_BANK4, 0x04, 0x0C00, 0x0400);
+    HalBachWriteReg(BACH_REG_BANK4, 0x04, 0xC000, _gnAdcMode23 << 14);
+    HalBachWriteReg(BACH_REG_BANK4, 0x04, 0x0C00, _gnAdcMode23 << 10);
 }
 
 static inline void _HalAudAtopDac(BOOL bEnable)
@@ -440,7 +448,6 @@ static inline void _HalAudAtopEnablePreamp(BOOL bEnable)
     else
     {
         HalBachWriteReg(BACH_REG_BANK4, 0x06, 0x0180, 0x0180);
-        HalBachWriteReg(BACH_REG_BANK4, 0x16, 0x0180, 0x0180);
     }
 }
 
@@ -1606,6 +1613,13 @@ BOOL HalAudAtopSetAdcGain(AudAdcSel_e eAdcSel, U16 nSel, S8 ch)
     }
 
     HalBachWriteReg(BACH_REG_BANK4, 0x0C, nRegMsk, nGain << nPos);
+
+    return TRUE;
+}
+
+BOOL HalAudAtopSetAdcMode(U8 u8AdcMode23)
+{
+    _gnAdcMode23 = u8AdcMode23;
 
     return TRUE;
 }

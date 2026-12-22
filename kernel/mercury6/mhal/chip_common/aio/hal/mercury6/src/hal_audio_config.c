@@ -52,6 +52,7 @@ static const struct audio_dts audio_dts_cfg[] =
         .audio_dts_dmic_bck_mode_16k_str = "dmic-bck-mode-16k",
         .audio_dts_dmic_bck_mode_32k_str = "dmic-bck-mode-32k",
         .audio_dts_dmic_bck_mode_48k_str = "dmic-bck-mode-48k",
+        .audio_dts_adc23_mode_str = "adc23-mode",
         .template_fp_list = NULL,
     },
 };

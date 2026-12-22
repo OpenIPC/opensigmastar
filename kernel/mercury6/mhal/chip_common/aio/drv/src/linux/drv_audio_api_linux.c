@@ -223,6 +223,7 @@ void DrvAudApiDtsInit(void)
     unsigned int nDmicBckMode16K = 12;
     unsigned int nDmicBckMode32K = 15;
     unsigned int nDmicBckMode48K = 16;
+    unsigned int nAdcMode23 = 1;
     struct clk *clk;
 
     if (card.dts->audio_dts_compatible_str)
@@ -487,6 +488,12 @@ void DrvAudApiDtsInit(void)
             {
                 ERRMSG("%s, Failed to get %s attr !\n", __FUNCTION__, card.dts->audio_dts_dmic_bck_mode_8k_str);
             }
+        }
+
+        if (card.dts->audio_dts_adc23_mode_str
+            && !CamofPropertyReadU32(pDevNode, card.dts->audio_dts_adc23_mode_str, &nAdcMode23))
+        {
+            HalAudAtopSetAdcMode(nAdcMode23);
         }
     }
     else

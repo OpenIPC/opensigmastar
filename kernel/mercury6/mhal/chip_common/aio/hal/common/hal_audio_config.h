@@ -189,6 +189,7 @@ struct audio_dts
     const char *audio_dts_dmic_bck_mode_16k_str;
     const char *audio_dts_dmic_bck_mode_32k_str;
     const char *audio_dts_dmic_bck_mode_48k_str;
+    const char *audio_dts_adc23_mode_str;
     const template_fp_type *template_fp_list;
 };
 
