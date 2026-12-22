@@ -4930,8 +4930,16 @@ MI_S32 MI_SYS_IMPL_EnableUserPicture(MI_SYS_BUF_HANDLE BufHandle)
         ret = MI_ERR_SYS_ILLEGAL_PARAM;
         goto EXIT;
     }
+    if (!pstHandleData->pstUserPictureWorkThreadInfo)
+    {
+        DBG_EXIT_ERR(5612, "BufHandle %d has no user picture\n", BufHandle);
+        ret = MI_ERR_SYS_ILLEGAL_PARAM;
+        goto EXIT;
+    }
     pstInputPort = pstHandleData->pstBufRef->pCBData;
     MI_SYS_BUG_ON(5619, pstInputPort->u32MagicNumber != __MI_SYS_INPUTPORT_MAGIC_NUM__);
+    if (pstInputPort->bEnableUserPicture)
+        goto EXIT;
     if (pstInputPort->pstBindPeerOutputPort)
     {
         DBG_EXIT_ERR(5624, "input port  [M:%d CH:%d IN:%d] already bind\n", pstInputPort->pstDevPass->pstModDev->eModuleId,
@@ -5000,10 +5008,21 @@ MI_S32 MI_SYS_IMPL_ChnInputPortSetUserPicture(MI_SYS_BUF_HANDLE BufHandle, MI_SY
     }
     pstInputPort = pstHandleData->pstBufRef->pCBData;
     MI_SYS_BUG_ON(5710, pstInputPort->u32MagicNumber != __MI_SYS_INPUTPORT_MAGIC_NUM__);
-    if (pstHandleData->pstUserPictureWorkThreadInfo || pstInputPort->bEnableUserPicture)
+    if (pstHandleData->pstUserPictureWorkThreadInfo)
     {
-        DBG_EXIT_ERR(5714, "pstHandleData->pstUserPictureWorkThreadInfo(%p) error  %d\n",
-                     pstHandleData->pstUserPictureWorkThreadInfo, pstInputPort->bEnableUserPicture);
+        DBG_WRN(5714, "BufHandle %d has a user picture already\n", BufHandle);
+        ret = MI_ERR_SYS_BUSY;
+        goto EXIT;
+    }
+    if (pstUserPictureInfo->u32SrcFrc == 0 || pstUserPictureInfo->u32SrcFrc > 1000)
+    {
+        DBG_EXIT_ERR(5715, "u32SrcFrc %d out of range 1~1000\n", pstUserPictureInfo->u32SrcFrc);
+        ret = MI_ERR_SYS_ILLEGAL_PARAM;
+        goto EXIT;
+    }
+    if (pstInputPort->bEnableUserPicture)
+    {
+        DBG_EXIT_ERR(5714, "input port has a user picture already\n");
         ret = MI_ERR_SYS_ILLEGAL_PARAM;
         goto EXIT;
     }
