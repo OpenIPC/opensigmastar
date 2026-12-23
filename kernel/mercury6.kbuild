@@ -18,7 +18,8 @@ $(foreach m,$(M6_MODULES),$(eval $(call m6_module,$(m))))
 M6_EPTZ := $(patsubst $(src)/%.c,%.o,$(wildcard $(src)/$(M6)/mi_ldc/eptz/*.c))
 mi_ldc-y += $(M6_EPTZ)
 $(foreach o,$(M6_EPTZ),$(eval CFLAGS_$(notdir $(o)) += -I$(src)/$(M6)/mi_ldc -I$(src)/$(M6)/mi_ldc/eptz \
-	-march=armv7ve -mfloat-abi=softfp -mfpu=neon -Ofast -fno-stack-protector))
+	-march=armv7ve -mfloat-abi=softfp -mfpu=neon -Ofast -fno-tree-slp-vectorize -fno-stack-protector))
+CFLAGS_ldc_split.o += -fno-tree-vectorize
 mi_ldc-y += $(M6)/mi_ldc/mve/mve.o
 
 MVE := $(M6)/mi_ldc/mve

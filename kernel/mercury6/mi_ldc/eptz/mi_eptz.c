@@ -47,7 +47,7 @@ static int mi_eptz_option_find(char *buf, int len, int pos)
     return dash;
 }
 
-mi_eptz_err mi_eptz_config_set(mi_eptz_chnattr_t *ptchnattr, mi_eptz_para *ptconfig_para)
+EPTZ_NO_NEON mi_eptz_err mi_eptz_config_set(mi_eptz_chnattr_t *ptchnattr, mi_eptz_para *ptconfig_para)
 {
     mi_eptz_config_param *ptconfig = &ptconfig_para->tconfig_para;
     int count = 0;
@@ -354,7 +354,7 @@ mi_eptz_err mi_eptz_config_set(mi_eptz_chnattr_t *ptchnattr, mi_eptz_para *ptcon
     return MI_EPTZ_ERR_NONE;
 }
 
-mi_eptz_err mi_eptz_config_parse(char *pszFileName, mi_eptz_para *ptconfig_para)
+EPTZ_NO_NEON mi_eptz_err mi_eptz_config_parse(char *pszFileName, mi_eptz_para *ptconfig_para)
 {
     mi_eptz_config_param *ptconfig = &ptconfig_para->tconfig_para;
     int count = 0;

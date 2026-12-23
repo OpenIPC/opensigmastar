@@ -1,6 +1,8 @@
 #ifndef _MI_EPTZ_LINUX_H_
 #define _MI_EPTZ_LINUX_H_
 
+#define EPTZ_NO_NEON __attribute__((target("general-regs-only")))
+
 
 typedef void *EPTZ_DEV_HANDLE;
 

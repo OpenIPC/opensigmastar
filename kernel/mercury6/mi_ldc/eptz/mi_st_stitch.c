@@ -22,7 +22,7 @@ int mi_st_stitch_get_buffer_info(st_stitch_region *aptregion)
     return st_stitch_get_buffer_info(aptregion);
 }
 
-mi_eptz_err mi_st_stitch_config_parse(mi_eptz_para *ptconfig_para)
+EPTZ_NO_NEON mi_eptz_err mi_st_stitch_config_parse(mi_eptz_para *ptconfig_para)
 {
     mi_eptz_config_param *ptconfig = &ptconfig_para->tconfig_para;
     mi_stitch_param *ps0 = &ptconfig->s_param[0];
