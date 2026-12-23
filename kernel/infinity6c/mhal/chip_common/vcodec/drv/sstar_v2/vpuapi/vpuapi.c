@@ -55,12 +55,18 @@ static const ven_tag_e ven_log_tag = VEN_LOG_TAG_VPUAPI;
 static inline RetType _DrvVcodecVpuApiInitializeVpu(uint32 u32CoreIdx, const uint16 *pu16Code, uint32 u32Size)
 {
     RetType eRet;
+    uint32 u32Retry = VPU_BUSY_CHECK_TIMEOUT * 10;
 
     while (1)
     {
         VEN_OUTREG16(VPU_HW_SEM_LOCK_REG, VEN_INREG16(VPU_HW_SEM_LOCK_REG) | 0x1);
         if (VEN_INREG16(VPU_HW_SEM_LOCK_REG) & 0x1)
             break;
+        if (--u32Retry == 0)
+        {
+            VEN_ERR("wait hw semaphore timeout\n");
+            return RETCODE_FAILURE;
+        }
         CamOsUsDelay(100);
     }
 

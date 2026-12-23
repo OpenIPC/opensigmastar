@@ -30,6 +30,7 @@
 #define MI_AO_MAX_I2S_TX_NUM          1
 #define MI_AO_MAX_IF_NUM              6
 #define MI_AO_MAX_MMA_BUF_SIZE        (256 * 1024)
+#define MI_AO_MAX_HW_RETRY            3
 #define MI_AO_DUMP_PATH_LEN           256
 #define MI_AO_MIN_DPGA_GAIN           (-60)
 #define MI_AO_MAX_DPGA_GAIN           30
@@ -1571,11 +1572,13 @@ static MI_S32 _MI_AO_IMPL_ProcDumpPcmData(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u
     enableDump  = (char *)argv[2];
     bEnableDump = _MI_AO_IMPL_ProcGetDumpEnable(enableDump);
 
+    CamOsRwsemDownWrite(&pDevImplStatus->stDevWriteLock);
     if (pDevImplStatus->bDumpEnable == FALSE && bEnableDump == TRUE)
     {
         s32Ret = _MI_AO_IMPL_OpenDumpPcmFile(pDevImplStatus, dumpPath);
         if (s32Ret != MI_SUCCESS)
         {
+            CamOsRwsemUpWrite(&pDevImplStatus->stDevWriteLock);
             goto ILLEGAL_PARAM;
         }
         pDevImplStatus->bDumpEnable = TRUE;
@@ -1585,6 +1588,7 @@ static MI_S32 _MI_AO_IMPL_ProcDumpPcmData(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u
         _MI_AO_IMPL_CloseDumpPcmFile(pDevImplStatus);
         pDevImplStatus->bDumpEnable = FALSE;
     }
+    CamOsRwsemUpWrite(&pDevImplStatus->stDevWriteLock);
     return MI_SUCCESS;
 
 ILLEGAL_PARAM:
@@ -2078,6 +2082,12 @@ static inline MI_S32 _MI_AO_IMPL_AttachIf(MI_U16 u16DevId, MI_AO_If_e enAoIf)
         AO_ERR(3547, "Dev%d MHAL_AUDIO_AO_Attach failed.\n", stAoAttach.enAoDma);
         AO_ERR(3548, "MI AO device %d failed to call MHAL_AUDIO_AO_Attach, mhal Chm[%d] If[%d].\n", u16DevId,
                stAoAttach.nAoDmaCh, stAoAttach.enAoIf);
+        stAoAttach.nAoDmaCh = 0;
+        stAoAttach.enAoIf   = enMhalLeftIf;
+        if (MHAL_AUDIO_AO_Detach(&stAoAttach) == MI_SUCCESS)
+        {
+            pDevImplStatus->enLeftAoIf &= ~enMhalLeftIf;
+        }
         return s32Ret;
     }
     pDevImplStatus->enRightAoIf |= enMhalRightIf;
@@ -2976,6 +2986,7 @@ MI_S32 MI_AO_IMPL_Write(MI_U16 u16DevId, MI_U32 u32Size)
     MHAL_AO_Dma_e           enMhalAoDma;
     MI_BOOL                 bXrun;
     MI_S32                  s32WriteSize;
+    MI_U32                  u32FailCnt = 0;
 
     AO_CHECK_DEV(5448, u16DevId);
     if (AO_IS_PASSTHROUGH_DEV(u16DevId))
@@ -3008,6 +3019,14 @@ MI_S32 MI_AO_IMPL_Write(MI_U16 u16DevId, MI_U32 u32Size)
         goto EXIT;
     }
 
+    if (u32Size > pDevImplStatus->u32TmpBufSize)
+    {
+        AO_ERR(5476, "MI AO device %d, data size[%d] is larger than the buffer[%d].\n", u16DevId, u32Size,
+               pDevImplStatus->u32TmpBufSize);
+        s32Ret = MI_AO_ERR_ILLEGAL_PARAM;
+        goto EXIT;
+    }
+
     enMhalAoDma = _MI_AO_IMPL_MiDevToMhalDev(u16DevId);
     bXrun       = MHAL_AUDIO_AO_IsXrun(enMhalAoDma);
     if (bXrun)
@@ -3030,6 +3049,11 @@ MI_S32 MI_AO_IMPL_Write(MI_U16 u16DevId, MI_U32 u32Size)
                 {
                     while (_MI_AO_IMPL_StartDma(u16DevId) != MI_SUCCESS)
                     {
+                        if (++u32FailCnt >= MI_AO_MAX_HW_RETRY)
+                        {
+                            s32Ret = MI_AO_ERR_BUSY;
+                            goto EXIT;
+                        }
                     }
                     pDevImplStatus->bStartDma = TRUE;
                     printk("[%s:%d] start DMA%d success.\n", "", 5513, u16DevId);
@@ -3041,6 +3065,12 @@ MI_S32 MI_AO_IMPL_Write(MI_U16 u16DevId, MI_U32 u32Size)
             }
             pDevImplStatus->u64WriteTotalFrmCnt++;
             break;
+        }
+        if (++u32FailCnt >= MI_AO_MAX_HW_RETRY)
+        {
+            AO_ERR(5536, "MI AO device %d failed to write data, error[%d].\n", u16DevId, s32WriteSize);
+            s32Ret = MI_AO_ERR_BUSY;
+            goto EXIT;
         }
         bXrun = MHAL_AUDIO_AO_IsXrun(enMhalAoDma);
         if (bXrun)
@@ -3388,8 +3418,8 @@ MI_S32 MI_AO_IMPL_GetIfMute(MI_AO_If_e enAoIf, MI_BOOL *pbLeftMute, MI_BOOL *pbR
     AO_CHECK_IF(6114, enAoIf);
     AO_CHECK_POINTER(6115, pbLeftMute);
     AO_CHECK_POINTER(6116, pbRightMute);
-    *pbLeftMute  = g_aIfInfo[enAoIf].stMute.bLeftMute;
-    *pbRightMute = g_aIfInfo[enAoIf].stMute.bRightMute;
+    *pbLeftMute  = g_aIfInfo[_MI_AO_IMPL_GetIfIndex(enAoIf)].stMute.bLeftMute;
+    *pbRightMute = g_aIfInfo[_MI_AO_IMPL_GetIfIndex(enAoIf)].stMute.bRightMute;
     return MI_SUCCESS;
 }
 

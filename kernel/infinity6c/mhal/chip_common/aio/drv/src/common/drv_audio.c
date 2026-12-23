@@ -248,6 +248,27 @@ static s32 _AudDmaWrCopyN16(struct PcmRuntimeData_s *ptRuntimeData, u32 nHwoff, 
 
 static inline s32 _AudDmaWrCopyN32(struct PcmRuntimeData_s *ptRuntimeData, u32 nHwoff, u8 *pBuf, u32 nBufSize, u32 nPos, PcmFrames_t tFrames)
 {
+    PcmDmaData_t *ptDmaData = (PcmDmaData_t *)ptRuntimeData->pPrivateData;
+    u16           nChannels = g_aDmaParam[ptDmaData->nChnId].nChannels;
+    u32           nInterval = nBufSize / nChannels;
+    s32          *pnDmaSample;
+    s32          *pnBufSample;
+    u32           i;
+
+    pnDmaSample = (s32 *)((u8 *)ptDmaData->pDmaArea + _HwFramesToBytes(ptRuntimeData, nHwoff));
+
+    while (tFrames > 0)
+    {
+        for (i = 0; i < nChannels; i++)
+        {
+            pnBufSample = (s32 *)(pBuf + nInterval * i + nPos * sizeof(s32));
+            *pnBufSample = pnDmaSample[i];
+        }
+        pnDmaSample += nChannels;
+        nPos++;
+        tFrames--;
+    }
+
     return 0;
 }
 
@@ -266,6 +287,11 @@ static s32 _AudDmaRdCopyI16(struct PcmRuntimeData_s *ptRuntimeData, u32 nHwoff, 
 
 static s32 _AudDmaRdCopyI32(struct PcmRuntimeData_s *ptRuntimeData, u32 nHwoff, u8 *pBuf, u32 nBufSize, u32 nPos, PcmFrames_t tFrames)
 {
+    PcmDmaData_t *ptDmaData = (PcmDmaData_t *)ptRuntimeData->pPrivateData;
+    u8           *pHwbufPtr = (u8 *)ptDmaData->pDmaArea + _HwFramesToBytes(ptRuntimeData, nHwoff);
+    u8           *pBufPtr   = pBuf + _FramesToBytes(ptRuntimeData, nPos);
+
+    memcpy(pHwbufPtr, pBufPtr, _FramesToBytes(ptRuntimeData, tFrames));
     return 0;
 }
 
@@ -299,6 +325,27 @@ static s32 _AudDmaRdCopyN16(struct PcmRuntimeData_s *ptRuntimeData, u32 nHwoff, 
 
 static s32 _AudDmaRdCopyN32(struct PcmRuntimeData_s *ptRuntimeData, u32 nHwoff, u8 *pBuf, u32 nBufSize, u32 nPos, PcmFrames_t tFrames)
 {
+    PcmDmaData_t *ptDmaData = (PcmDmaData_t *)ptRuntimeData->pPrivateData;
+    u16           nChannels = g_aDmaParam[ptDmaData->nChnId].nChannels;
+    u32           nInterval = nBufSize / nChannels;
+    s32          *pnDmaSample;
+    s32          *pnBufSample;
+    u32           i;
+
+    pnDmaSample = (s32 *)((u8 *)ptDmaData->pDmaArea + _HwFramesToBytes(ptRuntimeData, nHwoff));
+
+    while (tFrames > 0)
+    {
+        for (i = 0; i < nChannels; i++)
+        {
+            pnBufSample = (s32 *)(pBuf + nInterval * i + nPos * sizeof(s32));
+            pnDmaSample[i] = *pnBufSample;
+        }
+        pnDmaSample += nChannels;
+        nPos++;
+        tFrames--;
+    }
+
     return 0;
 }
 
@@ -759,7 +806,7 @@ int DrvAudOpenDma(CHIP_AIO_DMA_e eAioDma)
         ret = DrvAudApiIrqRequest((char *)ptPcmData->szName, &g_aRuntimeData[eAioDma]);
         if (ret != 0)
         {
-            return -1;
+            goto free_mem;
         }
     }
 
@@ -795,13 +842,13 @@ int DrvAudOpenDma(CHIP_AIO_DMA_e eAioDma)
             eSampleRate = E_AUD_RATE_48K;
             break;
         default:
-            return -1;
+            goto free_irq;
     }
 
     ret = _DrvAudDmaSetRate(eAioDma, eSampleRate);
     if (ret != 0)
     {
-        return -1;
+        goto free_irq;
     }
 
     if (g_aDmaParam[eAioDma].nBitWidth == 16)
@@ -841,6 +888,17 @@ int DrvAudOpenDma(CHIP_AIO_DMA_e eAioDma)
 
     g_aRuntimeData[eAioDma].nStatus = PCM_STATUS_OPEN;
     return 0;
+
+free_irq:
+    if (g_aRuntimeData[eAioDma].bEnableIrq)
+    {
+        DrvAudApiIrqFree(&g_aRuntimeData[eAioDma]);
+    }
+free_mem:
+    g_aRuntimeData[eAioDma].pPrivateData = NULL;
+    CamOsSpinDeinit(&ptPcmData->tLock);
+    CamOsMemRelease(ptPcmData);
+    return -1;
 }
 
 int DrvAudPrepareDma(CHIP_AIO_DMA_e eAioDma)

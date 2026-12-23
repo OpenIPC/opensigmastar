@@ -1713,13 +1713,14 @@ RetType DrvVcodecWave5VpuEncGetResult(CodecInst *pstInst, EncOutputInfo *pstEncO
     pstEncOutputInfo->encNuts         = _DrvVcodecWave5VpuReadDumpReg(pstInst, W5_RET_ENC_VCL_NUT);
     pstEncOutputInfo->encNuts1        = _DrvVcodecWave5VpuReadDumpReg(pstInst, 0x160);
     pstEncOutputInfo->reconFrameIndex = _DrvVcodecWave5VpuReadDumpReg(pstInst, W5_RET_ENC_PIC_IDX);
-    if (pstEncOutputInfo->reconFrameIndex >= 0)
+    if (pstEncOutputInfo->reconFrameIndex >= 0 && pstEncOutputInfo->reconFrameIndex < ARRAY_SIZE(pstEncInfo->frameBufPool))
         pstEncOutputInfo->reconFrame = pstEncInfo->frameBufPool[pstEncOutputInfo->reconFrameIndex];
 
     pstEncOutputInfo->isSvcLayerEL = _DrvVcodecWave5VpuReadDumpReg(pstInst, W5_RET_ENC_SVC_LAYER);
     if (pstEncInfo->openInfo->EncStdParam.waveParam.svcEnable == 1 && pstEncOutputInfo->isSvcLayerEL == 0)
     {
-        if (pstEncOutputInfo->reconFrameIndex >= 0)
+        if (pstEncOutputInfo->reconFrameIndex >= 0
+            && pstEncOutputInfo->reconFrameIndex + pstEncInfo->frmBuffersNum < ARRAY_SIZE(pstEncInfo->frameBufPool))
             pstEncOutputInfo->reconFrame =
                 pstEncInfo->frameBufPool[pstEncOutputInfo->reconFrameIndex + pstEncInfo->frmBuffersNum];
     }

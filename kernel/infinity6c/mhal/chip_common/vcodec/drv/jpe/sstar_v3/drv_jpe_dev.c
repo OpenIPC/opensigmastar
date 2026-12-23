@@ -240,6 +240,9 @@ static inline void DrvJpeDevBspRingUpdateAddrInfo(JpeDev_t *pstJpeDev, ST_JpeDev
     if (pstJpeDev->eLastIrqState != CODEC_STATE_BSBUF_EMPTY && pstJpeDev->eLastIrqState != CODEC_STATE_SLICE_DONE)
         return;
 
+    if (pstJpeIsrInfo->u32CtxId >= JPE_DEV_MAX_CTX || !pstJpeDev->pJpeCtx[pstJpeIsrInfo->u32CtxId])
+        return;
+
     pstJpeCtx        = pstJpeDev->pJpeCtx[pstJpeIsrInfo->u32CtxId];
     pstTask          = &pstJpeCtx->tEncTaskQueue[(JPE_IOS_READ(pstJpeDev->pstJpeIos->u64BaseAddr, 0x48) >> 8) & 3];
     pstBspOutputRing = &pstJpeCtx->stBspOutputRing;
@@ -258,7 +261,10 @@ static inline void DrvJpeDevBspRingUpdateAddrInfo(JpeDev_t *pstJpeDev, ST_JpeDev
         else if (pstTask->eLastIrqState == CODEC_STATE_NULL)
         {
             if (!DrvJpeCtxGetCurrEncTask(pstJpeCtx))
+            {
                 VEN_ERR("DrvJpeCtxGetCurrEncTask is NULL! \n");
+                return;
+            }
             if (DrvJpeCtxGetCurrEncTask(pstJpeCtx) == pstTask)
                 u64OutMiuAddrSliceStart = pstJpeCtx->u64OutMiuAddrFrameEnd;
             else
@@ -285,7 +291,8 @@ int DrvJpeDevIsr(JpeDev_t *pstJpeDev, ST_JpeDevIsrInfo *pstJpeIsrInfo)
     else
         pstJpeDev->eLastIrqState = CODEC_STATE_NULL;
 
-    if (pstJpeIsrInfo->eIrqSts == CODEC_STATE_RING_FULL || pstJpeIsrInfo->eIrqSts == CODEC_STATE_HW_TIMEOUT)
+    if ((pstJpeIsrInfo->eIrqSts == CODEC_STATE_RING_FULL || pstJpeIsrInfo->eIrqSts == CODEC_STATE_HW_TIMEOUT)
+        && pstJpeIsrInfo->u32CtxId < JPE_DEV_MAX_CTX && pstJpeDev->pJpeCtx[pstJpeIsrInfo->u32CtxId])
     {
         JpeCtx_t *     pstJpeCtx = pstJpeDev->pJpeCtx[pstJpeIsrInfo->u32CtxId];
         ST_JpeEncTask *pstTask   = &pstJpeCtx->tEncTaskQueue[(JPE_IOS_READ(pstJpeDev->pstJpeIos->u64BaseAddr, 0x48) >> 8) & 3];

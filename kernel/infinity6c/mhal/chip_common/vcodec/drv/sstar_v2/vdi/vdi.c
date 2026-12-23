@@ -963,12 +963,15 @@ int DrvVcodecVdiGetSramMemory(long unsigned int u64CoreIdx, vpuBuffer_t *pstVb)
 
 int DrvVcodecVdiWaitBusBusy(long unsigned int u64CoreIdx, int s32Timeout, unsigned int u32GdiBusyFlag)
 {
+    uint64 u64Elapse, u64Cur;
     codec3_info_t *pstCodec3Device;
 
     pstCodec3Device = &g_stCodec3Info[u64CoreIdx];
 
     if (VPU_FD_INVALID(pstCodec3Device))
         return -1;
+
+    CODEC3_GET_TIME_MS(u64Elapse);
 
     while (1)
     {
@@ -981,6 +984,16 @@ int DrvVcodecVdiWaitBusBusy(long unsigned int u64CoreIdx, int s32Timeout, unsign
         {
             if (DrvVcodecVdiFioReadRegister(u64CoreIdx, u32GdiBusyFlag) == 0x738)
                 break;
+        }
+
+        if (s32Timeout > 0)
+        {
+            CODEC3_GET_TIME_MS(u64Cur);
+            if ((u64Cur - u64Elapse) > s32Timeout)
+            {
+                VDI_ERR("[pstCodec3Device] DrvVcodecVdiWaitBusBusy timeout\n");
+                return -1;
+            }
         }
     }
 
@@ -1039,7 +1052,15 @@ int DrvVcodecVdiWaitVpuBusy(long unsigned int u64CoreIdx, int s32Timeout, unsign
         {
             CamOsUsDelay(10);
             VEN_OUTREG16(CODEC3_ISR_BUS_REQ_REG, VEN_INREG16(CODEC3_ISR_BUS_REQ_REG) | 0x1);
-        } while (!(VEN_INREG16(CODEC3_ISR_BUS_REQ_REG) & 0x1));
+            if (VEN_INREG16(CODEC3_ISR_BUS_REQ_REG) & 0x1)
+                break;
+            CODEC3_GET_TIME_MS(u64Cur);
+            if (s32Timeout > 0 && (u64Cur - u64Elapse) > s32Timeout)
+            {
+                VDI_ERR("[pstCodec3Device] DrvVcodecVdiWaitVpuBusy bus request timeout\n");
+                return -1;
+            }
+        } while (1);
     }
 
     return 0;
@@ -1047,6 +1068,7 @@ int DrvVcodecVdiWaitVpuBusy(long unsigned int u64CoreIdx, int s32Timeout, unsign
 
 int DrvVcodecVdiWaitVcpuBusBusy(long unsigned int u64CoreIdx, int s32Timeout, unsigned int u32AddrBitBusyFlag)
 {
+    uint64 u64Elapse, u64Cur;
     codec3_info_t *pstCodec3Device;
     int s32NormalReg = 1;
 
@@ -1057,6 +1079,8 @@ int DrvVcodecVdiWaitVcpuBusBusy(long unsigned int u64CoreIdx, int s32Timeout, un
 
     if (u32AddrBitBusyFlag & 0x8000)
         s32NormalReg = 0;
+
+    CODEC3_GET_TIME_MS(u64Elapse);
 
     while (1)
     {
@@ -1069,6 +1093,16 @@ int DrvVcodecVdiWaitVcpuBusBusy(long unsigned int u64CoreIdx, int s32Timeout, un
         {
             if (DrvVcodecVdiFioReadRegister(u64CoreIdx, u32AddrBitBusyFlag) == 0x40)
                 break;
+        }
+
+        if (s32Timeout > 0)
+        {
+            CODEC3_GET_TIME_MS(u64Cur);
+            if ((u64Cur - u64Elapse) > s32Timeout)
+            {
+                VDI_ERR("[pstCodec3Device] DrvVcodecVdiWaitVcpuBusBusy timeout\n");
+                return -1;
+            }
         }
     }
 

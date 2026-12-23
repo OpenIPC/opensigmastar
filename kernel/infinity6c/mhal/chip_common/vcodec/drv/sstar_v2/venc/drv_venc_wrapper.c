@@ -1484,6 +1484,7 @@ static inline int32 _VencWrapperSetSequenceInfo(MhalVencCtx *pstCtx)
     EncHandle      pstEncHandle = pstCtx->pHandle;
     RetType eRet         = RETCODE_SUCCESS;
     int32          s32Timeout   = 30;
+    int32          s32Retry     = 3000;
     CamOsTimespec_t stTimer;
     CamOsTimespec_t stTimerStart;
 
@@ -1493,7 +1494,10 @@ static inline int32 _VencWrapperSetSequenceInfo(MhalVencCtx *pstCtx)
         do
         {
             eRet = DrvVcodecVpuApiEncIssueSeqInit(pstEncHandle);
-        } while (eRet == RETCODE_QUEUEING_FAILURE);
+            if (eRet != RETCODE_QUEUEING_FAILURE)
+                break;
+            CamOsUsSleep(1000);
+        } while (--s32Retry);
         if (eRet != RETCODE_SUCCESS)
         {
             VEN_ERR("%s:%d Failed to DrvVcodecVpuApiEncIssueSeqInit() ret(%d)\n", __FUNCTION__, 1952, eRet);
@@ -1641,6 +1645,7 @@ static int32 _VencWrapperSetParamStreamOff(MHAL_VENC_INST_HANDLE pstInstHandle)
 {
     MhalVencCtx  *pstCtx = pstInstHandle;
     int32         s32Ret = 0;
+    int32         s32Retry = 100;
     EncOutputInfo outputInfo;
 
     if (pstCtx == NULL)
@@ -1660,6 +1665,11 @@ static int32 _VencWrapperSetParamStreamOff(MHAL_VENC_INST_HANDLE pstInstHandle)
     {
         while (DrvVcodecVpuApiEncClose(pstCtx, pstCtx->pHandle) == RETCODE_VPU_STILL_RUNNING)
         {
+            if (--s32Retry == 0)
+            {
+                VEN_ERR("%s:%d ctx=%d close timeout.\n", __FUNCTION__, 3575, pstCtx->u8CtxId);
+                return E_MHAL_ERR_BUSY;
+            }
             CamOsMsSleep(100);
             DrvVcodecVpuApiEncGetOutputInfo(pstCtx->pHandle, &outputInfo);
         }
@@ -1801,6 +1811,7 @@ MS_S32 MHAL_VENC_Wrapper_DestroyDevice(MHAL_VENC_DEV_HANDLE pstDevHandle)
     struct venc_device *pstVencDev;
     uint32         u32DevId   = ((MhalCodecDev *)pstDevHandle)->pstVencDev->u32DevId;
     unsigned long  u64CoreIdx = ((MhalCodecDev *)pstDevHandle)->pstVencDev->u32InternalCodec3DevId;
+    MS_S32         s32Ret     = 0;
     RetType eRet;
 
     pstMhalCodecDev = DrvVcodecGetVencDev(u32DevId);
@@ -1828,7 +1839,7 @@ MS_S32 MHAL_VENC_Wrapper_DestroyDevice(MHAL_VENC_DEV_HANDLE pstDevHandle)
                 if (eRet != RETCODE_SUCCESS)
                 {
                     VEN_ERR("Failed to vpu deinit, ret: 0x%08x.\n", eRet);
-                    return E_MHAL_ERR_NOT_SUPPORT;
+                    s32Ret = E_MHAL_ERR_NOT_SUPPORT;
                 }
                 pstVencDev->bVpuInit = 0;
                 DrvVcodec40CodecMiuProtectDisable(&pstCodec3Device->stVencMmaCb);
@@ -1840,7 +1851,7 @@ MS_S32 MHAL_VENC_Wrapper_DestroyDevice(MHAL_VENC_DEV_HANDLE pstDevHandle)
             pstMhalCodecDev->ISR_CB   = NULL;
             pstMhalCodecDev->RESET_CB = NULL;
         }
-        return 0;
+        return s32Ret;
     }
 
     VEN_ERR("[%s %d]dev:%p %p\n", __FUNCTION__, 6371, pstDevHandle, pstMhalCodecDev);
@@ -2476,7 +2487,7 @@ MS_S32 MHAL_VENC_Wrapper_CreateInstance(MHAL_VENC_DEV_HANDLE pstDevHandle, MHAL_
     {
         VEN_ERR("memory alloc fail \n");
         s32Ret = E_MHAL_ERR_NOBUF;
-        goto fail;
+        goto free_mem;
     }
     memset(pstCtx, 0, sizeof(MhalVencCtx));
     memset(pstEncOP, 0, sizeof(EncOpenInfo));
@@ -2528,6 +2539,7 @@ MS_S32 MHAL_VENC_Wrapper_CreateInstance(MHAL_VENC_DEV_HANDLE pstDevHandle, MHAL_
 
 fail:
     CamOsMutexUnlock(&pstMhalCodecDev->pstVencDev->stDeviceMutex);
+free_mem:
     if (pstSrcFrame)
         VEN_MEM_FREE(pstSrcFrame);
     if (pstEncOP)

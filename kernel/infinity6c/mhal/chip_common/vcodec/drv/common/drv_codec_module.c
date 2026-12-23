@@ -269,6 +269,7 @@ MhalCodecDev *DrvVcodecIrqHandler(int s32Irq, MHAL_VCODEC_Status_t *pstStatus, c
     uint32 u32Size;
     ENC_QUERY_WRPTR_SEL eEncWrPtrSel = GET_ENC_PIC_DONE_WRPTR;
     uint32 u32ValidInstBits = 0;
+    uint32 u32BusRetry = 1000;
 
     pstStatus->eIrqSts = E_MHAL_VCODEC_OTHERS;
     pstStatus->phyCurrInBuf = 0;
@@ -294,6 +295,11 @@ MhalCodecDev *DrvVcodecIrqHandler(int s32Irq, MHAL_VCODEC_Status_t *pstStatus, c
         VEN_OUTREG16(VCODEC_ISR_BUS_REQ_REG, VEN_INREG16(VCODEC_ISR_BUS_REQ_REG) | 0x1);
         if (VEN_INREG16(VCODEC_ISR_BUS_REQ_REG) & 0x1)
             break;
+        if (--u32BusRetry == 0)
+        {
+            VEN_KMSG("wait bus request timeout\n");
+            return NULL;
+        }
         CamOsUsDelay(10);
     }
 
@@ -308,7 +314,7 @@ MhalCodecDev *DrvVcodecIrqHandler(int s32Irq, MHAL_VCODEC_Status_t *pstStatus, c
         u32IntrInstIndex = _DrvVcodecGetVpuInstIdx(&u32IntrReason, u32EmptyInst, u32VlcInst, u32DoneInst,
                                                    u32HwPendingInst, &u32ValidInstBits);
 
-        if (pstMhalVencDev && pstMhalVencDev->pCtx[u32IntrInstIndex])
+        if (u32IntrInstIndex < MAX_CODEC_INST_NUM && pstMhalVencDev && pstMhalVencDev->pCtx[u32IntrInstIndex])
         {
             pstEncCtx = (MhalVencCtx *)pstMhalVencDev->pCtx[u32IntrInstIndex];
             pstMhalCodecDev = pstMhalVencDev;
@@ -319,14 +325,25 @@ MhalCodecDev *DrvVcodecIrqHandler(int s32Irq, MHAL_VCODEC_Status_t *pstStatus, c
                 "error No codec inst exist: u32IntrReason=0x%x u32EmptyInst=0x%x u32VlcInst=0x%x u32DoneInst=0x%x "
                 "u32HwPendingInst=0x%x u32IntrInstIndex=0x%x.\n",
                 u32IntrReason, u32EmptyInst, u32VlcInst, u32DoneInst, u32HwPendingInst, u32IntrInstIndex);
-            return NULL;
+            if (u32ValidInstBits)
+            {
+                if (u32IntrReason == (1 << INT_WAVE5_BSBUF_FULL))
+                    _DrvVcodecClearInstReg(u32InternalCodec3DevId, u32EmptyInst, u32IntrInstIndex, u32ValidInstBits,
+                                           W5_RET_BS_EMPTY_INST);
+                else if (u32IntrReason == (1 << INT_WAVE5_INSUFF_VLC_BUFFER))
+                    _DrvVcodecClearInstReg(u32InternalCodec3DevId, u32VlcInst, u32IntrInstIndex, u32ValidInstBits,
+                                           W5_RET_VLC_BUF_INST);
+                else if (u32IntrReason == (1 << INT_WAVE5_ENC_LOW_LATENCY))
+                    _DrvVcodecClearInstReg(u32InternalCodec3DevId, u32HwPendingInst, u32IntrInstIndex, u32ValidInstBits,
+                                           W5_RET_SEQ_DONE_INSTANCE_INFO);
+                else
+                    _DrvVcodecClearInstReg(u32InternalCodec3DevId, u32DoneInst, u32IntrInstIndex, u32ValidInstBits,
+                                           W5_RET_QUEUE_CMD_DONE_INST);
+            }
+            goto CLEAR;
         }
 
-        if (u32IntrInstIndex >= MAX_CODEC_INST_NUM)
-        {
-            VEN_KMSG("u32IntrInstIndex %d exceed range\n", u32IntrInstIndex);
-        }
-        else if (u32IntrReason == (1 << INT_WAVE5_BSBUF_FULL))
+        if (u32IntrReason == (1 << INT_WAVE5_BSBUF_FULL))
         {
             _DrvVcodecClearInstReg(u32InternalCodec3DevId, u32EmptyInst, u32IntrInstIndex, u32ValidInstBits,
                                    W5_RET_BS_EMPTY_INST);
@@ -421,6 +438,7 @@ MhalCodecDev *DrvVcodecIrqHandler(int s32Irq, MHAL_VCODEC_Status_t *pstStatus, c
         pstStatus->phInst = pstEncCtx;
     }
 
+CLEAR:
     DrvVcodecVdiWriteRegister(u32InternalCodec3DevId, W5_VPU_VINT_REASON_CLR, u32IntrReason);
     DrvVcodecVdiWriteRegister(u32InternalCodec3DevId, W5_VPU_VINT_CLEAR, 1);
 

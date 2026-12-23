@@ -397,17 +397,12 @@ MS_S32 MHAL_JPE_CreateInstance(MHAL_VENC_DEV_HANDLE pstDevHandle, MHAL_VENC_INST
     if (pstJpeCtx == NULL)
     {
         VEN_ERR("%s:%d DrvJpeCtxAcquire Fail\n", __FUNCTION__, 674);
-        goto ERROR;
+        return E_MHAL_ERR_BUSY;
     }
     pstJpeDev->nRefCount++;
     *ppstInstHandle = (MHAL_VENC_INST_HANDLE)pstJpeCtx;
 
     return 0;
-
-ERROR:
-    DrvJpeCtxRelease(pstJpeCtx);
-    VEN_ERR("%s:%d\n", __FUNCTION__, 686);
-    return E_MHAL_ERR_BUSY;
 }
 
 MS_S32 MHAL_JPE_DestroyInstance(MHAL_VENC_INST_HANDLE pstInstHandle)
@@ -1478,13 +1473,13 @@ MS_S32 MHAL_JPE_GetEngStatus(MHAL_VENC_DEV_HANDLE pstDevHandle, MHAL_VENC_EncSta
             break;
         case CODEC_STATE_BSBUF_EMPTY:
         case CODEC_STATE_SLICE_DONE:
-            if (stJpeIsrInfo.u32CtxId == JPE_INVALID_CTX_ID)
+            pstJpeCtx                   = stJpeIsrInfo.u32CtxId < ARRAY_SIZE(pstJpeDev->pJpeCtx) ? pstJpeDev->pJpeCtx[stJpeIsrInfo.u32CtxId] : NULL;
+            pstTask                     = pstJpeCtx ? DrvJpeCtxGetCurrEncTask(pstJpeCtx) : NULL;
+            if (pstTask == NULL)
             {
                 pstParam->eEncSts = E_MHAL_VENC_OTHERS;
                 break;
             }
-            pstJpeCtx                   = pstJpeDev->pJpeCtx[stJpeIsrInfo.u32CtxId];
-            pstTask                     = DrvJpeCtxGetCurrEncTask(pstJpeCtx);
             pstParam->phInst            = (MHAL_VENC_INST_HANDLE)pstJpeCtx;
             pstParam->u8PicQp           = pstTask->u8FrameQf;
             pstParam->phyCurrInBuf      = stJpeIsrInfo.u64PhyInAddr;

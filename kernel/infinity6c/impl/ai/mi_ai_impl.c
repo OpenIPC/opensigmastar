@@ -1138,6 +1138,7 @@ static MI_S32 _MI_AI_IMPL_OpenAllDumpMhalChnFile(_MI_AI_DevImplStatus_t *const p
             filp_open(nameOfDumpMhalFile, O_RDWR | O_CREAT | O_TRUNC, 0644);
         if (IS_ERR(pDevImplStatus->astMhalChnFile[u8PhyChnIdx]))
         {
+            pDevImplStatus->astMhalChnFile[u8PhyChnIdx] = NULL;
             goto OPEN_FAILED;
         }
     }
@@ -1149,6 +1150,7 @@ OPEN_FAILED:
         if (pDevImplStatus->astMhalChnFile[u8PhyChnIdx])
         {
             filp_close(pDevImplStatus->astMhalChnFile[u8PhyChnIdx], NULL);
+            pDevImplStatus->astMhalChnFile[u8PhyChnIdx] = NULL;
         }
     }
     return MI_AI_ERR_BUSY;
@@ -1201,6 +1203,7 @@ static MI_S32 _MI_AI_IMPL_ProcDumpMhalChn(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u
             s32Ret = _MI_AI_IMPL_OpenAllDumpMhalChnFile(pDevImplStatus, dumpPath);
             if (s32Ret != MI_SUCCESS)
             {
+                CamOsRwsemUpWrite(&pDevImplStatus->stMhalChnFileLock);
                 goto ILLEGAL_PARAM;
             }
             pDevImplStatus->bDumpMhalChnEnable = bEnableDump;
@@ -1218,7 +1221,6 @@ static MI_S32 _MI_AI_IMPL_ProcDumpMhalChn(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u
     return MI_SUCCESS;
 
 ILLEGAL_PARAM:
-    CamOsRwsemUpWrite(&pDevImplStatus->stMhalChnFileLock);
     handle.OnPrintOut(handle, "MI AI device %d illegal parameter in dump_mhal_chn.\n", u32DevId);
     return MI_AI_ERR_ILLEGAL_PARAM;
 }
@@ -1277,6 +1279,7 @@ static MI_S32 _MI_AI_IMPL_OpenDumpMiChnFile(_MI_AI_DevImplStatus_t *const pDevIm
             filp_open(nameOfDumpMhalFile, O_RDWR | O_CREAT | O_TRUNC, 0644);
         if (IS_ERR(pChnGrpImplStatus->astMiChnFile[u8PhyChnIdx]))
         {
+            pChnGrpImplStatus->astMiChnFile[u8PhyChnIdx] = NULL;
             goto OPEN_FAILED;
         }
     }
@@ -1288,6 +1291,7 @@ OPEN_FAILED:
         if (pChnGrpImplStatus->astMiChnFile[u8PhyChnIdx])
         {
             filp_close(pChnGrpImplStatus->astMiChnFile[u8PhyChnIdx], NULL);
+            pChnGrpImplStatus->astMiChnFile[u8PhyChnIdx] = NULL;
         }
     }
     return MI_AI_ERR_BUSY;
@@ -1349,6 +1353,7 @@ static MI_S32 _MI_AI_IMPL_ProcDumpMiChn(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32
             s32Ret = _MI_AI_IMPL_OpenDumpMiChnFile(pDevImplStatus, u8ChnGrpId, dumpPath);
             if (s32Ret != MI_SUCCESS)
             {
+                CamOsRwsemUpWrite(&pDevImplStatus->stMiChnGrpFileLock);
                 goto ILLEGAL_PARAM;
             }
             pChnGrpImplStatus->bDumpMiChnEnable = TRUE;
@@ -1366,7 +1371,6 @@ static MI_S32 _MI_AI_IMPL_ProcDumpMiChn(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32
     return MI_SUCCESS;
 
 ILLEGAL_PARAM:
-    CamOsRwsemUpWrite(&pDevImplStatus->stMiChnGrpFileLock);
     handle.OnPrintOut(handle, "MI AI device %d illegal parameter in dump_mi_chn.\n", u32DevId);
     return MI_AI_ERR_ILLEGAL_PARAM;
 }
@@ -1665,8 +1669,7 @@ static mi_sys_TaskStatus_e _MI_AI_IMPL_EnqueueAsyncOutputTaskCb(struct MHAL_CMDQ
     }
     if (pDevImplStatus->eDevStatus != E_MI_AI_STATUS_STARTED)
     {
-        eTaskStatus = E_MI_SYS_TASK_DROP;
-        goto EXIT;
+        return E_MI_SYS_TASK_DROP;
     }
 
     CamOsMutexLock(&pDevImplStatus->stResourceLock);
@@ -1733,8 +1736,7 @@ static MI_S32 _MI_AI_IMPL_OnPollingAsyncOutputTaskConfigCb(MHAL_CMDQ_CmdqInterfa
     u16DevId = _MI_AI_IMPL_GetDevFromDevImplStatus(pDevImplStatus);
     if (pDevImplStatus->eDevStatus != E_MI_AI_STATUS_STARTED)
     {
-        s32Ret = E_MI_ERR_NOT_ENABLE;
-        goto EXIT;
+        return E_MI_ERR_NOT_ENABLE;
     }
 
     u32FormatBytes = _MI_AI_IMPL_FormatToBytes(pDevImplStatus->stDevAttr.enFormat);
@@ -2311,16 +2313,20 @@ static inline MI_S32 _MI_AI_IMPL_GetI2sRxUsingStateFromAttachIf(MI_AI_If_e *aenA
         switch (aenAiIfs[u8AiIfIdx])
         {
             case E_MI_AI_IF_I2S_A_01 ... E_MI_AI_IF_I2S_A_ef:
-                bUseI2sRx[0] = TRUE;
+                if (u8I2sSetNum > 0)
+                    bUseI2sRx[0] = TRUE;
                 break;
             case E_MI_AI_IF_I2S_B_01 ... E_MI_AI_IF_I2S_B_ef:
-                bUseI2sRx[1] = TRUE;
+                if (u8I2sSetNum > 1)
+                    bUseI2sRx[1] = TRUE;
                 break;
             case E_MI_AI_IF_I2S_C_01 ... E_MI_AI_IF_I2S_C_ef:
-                bUseI2sRx[2] = TRUE;
+                if (u8I2sSetNum > 2)
+                    bUseI2sRx[2] = TRUE;
                 break;
             case E_MI_AI_IF_I2S_D_01 ... E_MI_AI_IF_I2S_D_ef:
-                bUseI2sRx[3] = TRUE;
+                if (u8I2sSetNum > 3)
+                    bUseI2sRx[3] = TRUE;
                 break;
             default:
                 break;
@@ -2899,7 +2905,8 @@ MI_S32 MI_AI_IMPL_EnableChnGrp(MI_U16 u16DevId, MI_U8 u8ChnGrpId)
     s32Ret = mi_sys_EnableOutputPort(pDevImplStatus->hDevSysHandle, u8ChnGrpId, 0, 0);
     if (s32Ret != MI_SUCCESS)
     {
-        AI_ERR(5267, "MI AI device %d Chn %d failed to enable output port.\n", u16DevId);
+        AI_ERR(5267, "MI AI device %d Chn %d failed to enable output port.\n", u16DevId, u8ChnGrpId);
+        mi_sys_DisableChannel(pDevImplStatus->hDevSysHandle, u8ChnGrpId);
         goto EXIT;
     }
     pChnGrpImplStatus->bChnGrpEnable      = TRUE;
@@ -2985,6 +2992,8 @@ MI_S32 MI_AI_IMPL_SetMute(MI_U16 u16DevId, MI_U8 u8ChnGrpIdx, const MI_BOOL *abM
     MI_S32                     i;
 
     AI_CHECK_DEV(5399, u16DevId);
+    AI_CHECK_CHNGRP(5420, u8ChnGrpIdx, MI_AI_MAX_CHN_NUM);
+    AI_CHECK_POINTER(5421, abMutes);
     pDevImplStatus    = &g_pImplStatus[AI_DEV_TO_IDX(u16DevId)];
     pChnGrpImplStatus = &pDevImplStatus->astChnGrpImplStatus[u8ChnGrpIdx];
 
@@ -2996,8 +3005,13 @@ MI_S32 MI_AI_IMPL_SetMute(MI_U16 u16DevId, MI_U8 u8ChnGrpIdx, const MI_BOOL *abM
         s32Ret = MI_AI_ERR_NOT_PERM;
         goto EXIT;
     }
-    AI_CHECK_CHNGRP(5420, u8ChnGrpIdx, g_pImplStatus[AI_DEV_TO_IDX(u16DevId)].u8ChnGrpCnt);
-    AI_CHECK_POINTER(5421, abMutes);
+    if (u8ChnGrpIdx >= pDevImplStatus->u8ChnGrpCnt)
+    {
+        AI_ERR(5420, "[%s:%d] invalid channel group id[%d], support device id[0, %d].\n", "", 5420, u8ChnGrpIdx,
+               pDevImplStatus->u8ChnGrpCnt - 1);
+        s32Ret = MI_AI_ERR_INVALID_CHNGRPID;
+        goto EXIT;
+    }
 
     u8ChnCntOfChnGrp = _MI_AI_IMPL_SoundModeToChannelCount(pDevImplStatus->stDevAttr.enSoundMode);
     u8SetChnCnt      = u8MuteSize < u8ChnCntOfChnGrp ? u8MuteSize : u8ChnCntOfChnGrp;

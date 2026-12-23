@@ -1842,6 +1842,7 @@ MS_S32 MHAL_AUDIO_AI_Open(MHAL_AI_Dma_e enAiDma)
         ret = DrvAudPrepareDma(eAioDma);
         if (ret != 0)
         {
+            DrvAudCloseDma(eAioDma);
             return -1;
         }
     }
@@ -1888,6 +1889,7 @@ MS_S32 MHAL_AUDIO_AO_Open(MHAL_AO_Dma_e enAoDma)
         ret = DrvAudPrepareDma(eAioDma);
         if (ret != 0)
         {
+            DrvAudCloseDma(eAioDma);
             return -1;
         }
     }

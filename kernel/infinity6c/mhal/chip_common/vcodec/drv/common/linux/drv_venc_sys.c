@@ -116,7 +116,10 @@ static inline ssize_t _DrvVcodecSysClockGet(struct device *pstDev, struct device
 
                 s32Rate = CamClkRoundRate(parent->clk, clkMax);
                 if (s32Rate <= 1 || DrvVcodecClockSpecialSourceDisable(s32Rate))
+                {
+                    clkMax -= 16000000;
                     continue;
+                }
 
                 if (s32Rate != s32RoundedRate && s32Rate <= s32DevClkMax)
                 {

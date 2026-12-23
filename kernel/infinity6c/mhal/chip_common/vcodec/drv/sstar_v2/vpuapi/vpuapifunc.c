@@ -127,7 +127,10 @@ RetType DrvVcodecVpuFuncGetInstOfCodec(uint32 u32CoreIdx, CodecInst **ppstInst)
     *ppstInst = pstInst;
 
     if (DrvVcodecVdiOpenInstance(pstInst->coreIdx, pstInst->instIndex) < 0)
+    {
+        pstInst->inUse = 0;
         return RETCODE_FAILURE;
+    }
 
     return RETCODE_SUCCESS;
 }
