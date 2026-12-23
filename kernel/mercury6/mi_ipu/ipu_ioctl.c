@@ -76,13 +76,24 @@ static MI_S32 MI_IPU_IOCTL_PutChannelId(MI_DEVICE_Context_t *env, void *ptr)
     return MI_IPU_IMPL_PutChannelId((MI_IPU_CHN *)ptr);
 }
 
+static MI_BOOL _MI_IPU_InfoFits(const IPU_info_t *info, int added)
+{
+    return info->count >= 0 && info->count <= CCIF_PACKAGE_BUFFER_LEN - added;
+}
+
 static MI_S32 MI_IPU_IOCTL_CreateChannel(MI_DEVICE_Context_t *env, void *ptr)
 {
+    if (!_MI_IPU_InfoFits(ptr, 0))
+        return E_IPU_ERR_ILLEGAL_INPUT_OUTPUT_PARAM;
+
     return MI_IPU_IMPL_CreateChannel((IPU_info_t *)ptr);
 }
 
 static MI_S32 MI_IPU_IOCTL_DestroyChannel(MI_DEVICE_Context_t *env, void *ptr)
 {
+    if (!_MI_IPU_InfoFits(ptr, 0))
+        return E_IPU_ERR_ILLEGAL_INPUT_OUTPUT_PARAM;
+
     return MI_IPU_IMPL_DestroyChannel((IPU_info_t *)ptr);
 }
 
@@ -93,11 +104,17 @@ static MI_S32 MI_IPU_IOCTL_Invoke(MI_DEVICE_Context_t *env, void *ptr)
 
 static MI_S32 MI_IPU_IOCTL_SetMallocRegion(MI_DEVICE_Context_t *env, void *ptr)
 {
+    if (!_MI_IPU_InfoFits(ptr, 1))
+        return E_IPU_ERR_ILLEGAL_INPUT_OUTPUT_PARAM;
+
     return MI_IPU_IMPL_SetMallocRegion((IPU_info_t *)ptr);
 }
 
 static MI_S32 MI_IPU_IOCTL_SetIpuParameter(MI_DEVICE_Context_t *env, void *ptr)
 {
+    if (!_MI_IPU_InfoFits(ptr, 5))
+        return E_IPU_ERR_ILLEGAL_INPUT_OUTPUT_PARAM;
+
     return MI_IPU_IMPL_SetIpuParameter((IPU_info_t *)ptr);
 }
 
