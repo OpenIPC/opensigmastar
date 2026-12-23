@@ -52,10 +52,16 @@ static ssize_t mload_fread(struct file *fp, char *buf, size_t size, loff_t *ppos
 
 static ssize_t mload_fwrite(struct file *fp, const char *buf, size_t size, loff_t *ppos)
 {
-    char cmd[64];
+    char cmd[64] = {0};
     int param[4] = {0};
 
-    char *ps8Kbuf = vmalloc(size);
+    char *ps8Kbuf;
+
+    ps8Kbuf = vmalloc(size + 1);
+    if (!ps8Kbuf)
+    {
+        return -ENOMEM;
+    }
 
     if (copy_from_user(ps8Kbuf, buf, size))
     {
@@ -64,7 +70,8 @@ static ssize_t mload_fwrite(struct file *fp, const char *buf, size_t size, loff_
         return 0;
     }
 
-    sscanf(ps8Kbuf, "%s %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3]);
+    ps8Kbuf[size] = '\0';
+    sscanf(ps8Kbuf, "%63s %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3]);
     CamOsPrintf("mload CMD:%s PARAM:%d,%d,%d,%d\n", cmd, param[0], param[1], param[2], param[3]);
 
     vfree(ps8Kbuf);

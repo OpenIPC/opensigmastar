@@ -16,7 +16,7 @@ static inline MS_S32 _MI_SCL_DEBUG_MiSysAllocByDev(MI_SCL_DEV devId, MS_U8 *pu8N
 
     if (!pstDevRes->bCreate)
     {
-        DBG_ERR(52, "Dev %d, not Create cannot alloc \n");
+        DBG_ERR(52, "Dev %d, not Create cannot alloc \n", devId);
         return -1;
     }
 
@@ -42,7 +42,7 @@ static inline MS_S32 _MI_SCL_DEBUG_MiSysFreeByDev(MI_SCL_DEV devId, MS_PHYADDR p
 
     if (!pstDevRes->bCreate)
     {
-        DBG_ERR(89, "Dev %d, not Create cannot alloc \n");
+        DBG_ERR(89, "Dev %d, not Create cannot alloc \n", devId);
         return -1;
     }
 
@@ -1036,7 +1036,7 @@ MI_S32 MI_SCL_DEBUG_DumpTaskFile(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, 
         }
 
         pstChnDbgInfo->u16DumpTaskFileNum = u16DumpTaskFileNum;
-        if (strlen((char *)argv[3]) <= sizeof(pstChnDbgInfo->s8DumpFilePath))
+        if (strlen((char *)argv[3]) < sizeof(pstChnDbgInfo->s8DumpFilePath))
         {
             strcpy((char *)pstChnDbgInfo->s8DumpFilePath, (char *)argv[3]);
         }
@@ -1365,8 +1365,15 @@ MI_S32 MI_SCL_DEBUG_ResetDev(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U
     MI_SCL_IMPL_DevRes_t *    pstDevRes     = (MI_SCL_IMPL_DevRes_t *)pUsrData;
     MI_SCL_IMPL_DevDbgAttr_t *pstDevDbgAttr = &g_stSclModRes.pstModuleDbgAttr->stDevDbgAttr[u32DevId];
     MI_SCL_IMPL_ChnRes_t *    pstChnRes     = NULL;
-    MI_SCL_CHANNEL            chnId         = MI_SCL_DEBUG_STRTOUL(argv[1]);
+    MI_SCL_CHANNEL            chnId         = 0;
 
+    if (argc < 2)
+    {
+        handle.OnPrintOut(handle, "Unsupport command count: %d.\n", argc);
+        return MI_ERR_SCL_NOT_SUPPORT;
+    }
+
+    chnId = MI_SCL_DEBUG_STRTOUL(argv[1]);
     if (!MI_SCL_DEBUG_CHN_VALID(pstDevRes->devId, chnId))
     {
         handle.OnPrintOut(handle, "channelID[%d] is not Supported or not Create.\n", chnId);

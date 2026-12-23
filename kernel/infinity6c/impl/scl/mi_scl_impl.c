@@ -769,12 +769,16 @@ MI_S32 MI_SCL_IMPL_PreInitImi(MI_SCL_DEV DevId)
     DBG_ENTER(732, "PreInitImi Start!!! devid %d\n", DevId);
 
     pstSclOutBuffConfig = CamOsMemAlloc(sizeof(MHalVpeSclOutputBufferConfig_t));
+    if (!pstSclOutBuffConfig)
+    {
+        return MI_ERR_SCL_NOMEM;
+    }
     memset(pstSclOutBuffConfig, 0, sizeof(MHalVpeSclOutputBufferConfig_t));
 
     if (MHalVpeCreateSclInstance(&pSclCtx) == FALSE)
     {
         DBG_ERR(738, "Chn %d MHalVpeCreateSclInstance Fail.\n", ChnId);
-        s32Ret = 3;
+        s32Ret = MI_ERR_SCL_NOMEM;
         goto exit;
     }
 
@@ -834,6 +838,7 @@ MI_S32 MI_SCL_IMPL_PreInitImi(MI_SCL_DEV DevId)
         if (u64StartAddr == 0)
         {
             DBG_ERR(804, "mi_sys_SramAllocBufByMod ERR!\n");
+            MI_SCL_IMPL_PreDeInitImi(pSclCtx);
             goto exit;
         }
 
@@ -850,11 +855,11 @@ MI_S32 MI_SCL_IMPL_PreInitImi(MI_SCL_DEV DevId)
     CamOsUsDelay(30);
     MI_SCL_IMPL_PreDeInitImi(pSclCtx);
     mi_sys_SramFreeBufByMod(pstDevRes->hMiDev);
-    CamOsMemRelease(pstSclOutBuffConfig);
 
     DBG_EXIT_OK(825, "PreInitImi End!!! devid %d\n", DevId);
 
 exit:
+    CamOsMemRelease(pstSclOutBuffConfig);
     return s32Ret;
 }
 
@@ -986,7 +991,10 @@ MI_S32 MI_SCL_IMPL_DeInit(void)
         {
             while (pstDevRes->u32CreateRefCnt)
             {
-                MI_SCL_IMPL_DestroyDevice(devId);
+                if (MI_SCL_IMPL_DestroyDevice(devId) != MI_SUCCESS)
+                {
+                    break;
+                }
             }
         }
     }
@@ -1347,17 +1355,18 @@ MI_S32 MI_SCL_IMPL_CreateChannel(MI_SCL_DEV DevId, MI_SCL_CHANNEL ChnId, MI_SCL_
     if (MHalVpeCreateSclInstance(&pstSubChnRes->pSclCtx) == FALSE)
     {
         DBG_ERR(1447, "Chn %d MHalVpeCreateSclInstance Fail.\n", ChnId);
-        s32Ret = 3;
-        goto exit;
+        s32Ret = MI_ERR_SCL_NOMEM;
+        goto fail;
     }
 
     pstSubChnRes->stSclChnAttr = *pstChnAttr;
 
-    if (_MI_SCL_IMPL_SetChnInitParam(subDevId, ChnId) != MI_SUCCESS)
+    s32Ret = _MI_SCL_IMPL_SetChnInitParam(subDevId, ChnId);
+    if (s32Ret != MI_SUCCESS)
     {
         DBG_ERR(1456, "dev %d,chn %d set chn param err", subDevId, ChnId);
-        s32Ret = 3;
-        goto exit;
+        MHalVpeDestroySclInstance(pstSubChnRes->pSclCtx);
+        goto fail;
     }
 
     if (MI_SCL_CHECK_IsExternChn(DevId, ChnId) == FALSE)
@@ -1374,8 +1383,13 @@ MI_S32 MI_SCL_IMPL_CreateChannel(MI_SCL_DEV DevId, MI_SCL_CHANNEL ChnId, MI_SCL_
 
     DBG_EXIT_OK(1481, "");
 
-exit:
     MI_SCL_IMPL_UnLockChn(pstChnRes);
+
+    return s32Ret;
+
+fail:
+    MI_SCL_IMPL_UnLockChn(pstChnRes);
+    _MI_SCL_IMPL_FreeChannelMem(DevId, ChnId);
 
     return s32Ret;
 }

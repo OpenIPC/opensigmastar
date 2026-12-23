@@ -49,6 +49,7 @@ HAL_SCL_CTX_Config_t *HAL_SCL_CTX_Allocate(void)
     if (!pstCtx->pvInquireTbl)
     {
         HAL_SCL_ERR("[%s @ %d] Null pointer fail!\n", __FUNCTION__, 61);
+        pstCtx->bUsed = false;
         return NULL;
     }
 
@@ -76,6 +77,7 @@ HAL_SCL_CTX_Config_t *HAL_SCL_CTX_Allocate(void)
                 pstCtx->au32SramTblCnt[enPortId] = 0;
             }
         }
+        pstCtx->bUsed = false;
         return NULL;
     }
 

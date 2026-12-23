@@ -22,6 +22,7 @@
 
 #include <linux/kernel.h>
 #include <linux/string.h>
+#include <asm/neon.h>
 
 #include "../../include/ldc/cjson.h"
 #include "cam_os_wrapper.h"
@@ -314,7 +315,7 @@ done:
     return (sign == '-') ? -value : value;
 }
 
-static cJSON_bool parse_number(cJSON *const item, parse_buffer *const input_buffer)
+static noinline cJSON_bool parse_number(cJSON *const item, parse_buffer *const input_buffer)
 {
     double number = 0;
     unsigned char *after_end = NULL;
@@ -1214,7 +1215,12 @@ static cJSON_bool parse_value(cJSON *const item, parse_buffer *const input_buffe
 
     if (can_access_at_index(input_buffer, 0) && ((buffer_at_offset(input_buffer)[0] == '-') || ((buffer_at_offset(input_buffer)[0] >= '0') && (buffer_at_offset(input_buffer)[0] <= '9'))))
     {
-        return parse_number(item, input_buffer);
+        cJSON_bool bParsed;
+
+        kernel_neon_begin();
+        bParsed = parse_number(item, input_buffer);
+        kernel_neon_end();
+        return bParsed;
     }
 
     if (can_access_at_index(input_buffer, 0) && (buffer_at_offset(input_buffer)[0] == '['))

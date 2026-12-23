@@ -536,7 +536,6 @@ inline MS_S32 MHAL_CMDQ_DeinitCmdqMmapInfo(void)
                 return -1;
             }
         }
-        g_cmdqBufferInitDone = 0;
         for (i = 0; i < MDrvCmdqGetHWNum(); i++)
         {
             if (g_cmdqUsed[i])
@@ -545,6 +544,7 @@ inline MS_S32 MHAL_CMDQ_DeinitCmdqMmapInfo(void)
                 return -1;
             }
         }
+        g_cmdqBufferInitDone = 0;
     }
     if (g_cmdqMDrvCmdqMainInitDone)
     {
@@ -825,6 +825,8 @@ inline MHAL_CMDQ_CmdqInterface_t *MHAL_CMDQ_CreateMemoryScriptCmdq(MHAL_CMDQ_Buf
         if (_MhalCmdqCmdqServiceAllocBuf(pCmdqMemScriptPriv, pCmdqBufDesp) < 0)
         {
             CamOsPrintf("%s MEMCmdqServiceAllocBuf fail!\n", __func__);
+            MdrvReleaseCmdqMemScriptPrivData(pCmdqMemScriptPriv);
+            memset(pstCmdqMemScriptCtx, 0, sizeof(MhalCmdqMemScriptCtx_t));
             CamOsMutexUnlock(&g_initMemBufMutex);
             return NULL;
         }
@@ -839,6 +841,12 @@ inline MHAL_CMDQ_CmdqInterface_t *MHAL_CMDQ_CreateMemoryScriptCmdq(MHAL_CMDQ_Buf
         pCmdqMemScriptPriv->tCmdqInfo.nTotalCmdCount =
             (pCmdqMemScriptPriv->tCmdqInfo.pBufEnd - pCmdqMemScriptPriv->tCmdqInfo.pBufStart + 0x10) >> 3;
         pCmdqMemScriptPriv->tCmdqInfo.bIncreaseCount = true;
+    }
+    else
+    {
+        memset(pstCmdqMemScriptCtx, 0, sizeof(MhalCmdqMemScriptCtx_t));
+        CamOsMutexUnlock(&g_initMemBufMutex);
+        return NULL;
     }
     pstCmdqMemScriptCtx->CmdqInterface.pCtx = pCmdqMemScriptPriv;
     pstCmdqMemScriptCtx->CmdqInterface.eCmdqType = E_MHAL_CMDQ_TYPE_MEMSCRIPT;

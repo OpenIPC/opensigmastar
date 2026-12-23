@@ -64,6 +64,7 @@ static inline MI_S32 _MI_LDC_DRV_UpdateViewInfo(MI_LDC_IMPL_ChnInfo_t *pstChnInf
     }
 
     *pstLdcViewInfo = *pstSrcInfo;
+    memset(pstSrcInfo, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
     return MI_SUCCESS;
 }
 
@@ -73,10 +74,11 @@ static inline MI_S32 _MI_LDC_DRV_InValidateViewRes(MI_LDC_IMPL_ChnInfo_t *pstChn
 
     LDC_IMPL_BUGON(92, pstViewRes == NULL);
 
-    for (u32Index = 0; u32Index < (MI_U32)pstViewRes->s32ViewNum; u32Index++)
+    for (u32Index = 0; u32Index < LDC_MAX_VIEW_NUM; u32Index++)
     {
         _MI_LDC_DRV_InvalidViewInfo(pstChnInfo, &pstViewRes->stLdcViewInfo[u32Index].stLdcViewBinInfo);
     }
+    _MI_LDC_DRV_InvalidViewInfo(pstChnInfo, &pstViewRes->stRegionInfo);
 
     memset(pstViewRes, 0, sizeof(MI_LDC_IMPL_ViewRes_t));
     return MI_SUCCESS;
@@ -98,6 +100,20 @@ MI_S32 MI_LDC_DRV_InvalidateAllViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo)
     LDC_VIEWRES_UNLOCK(115);
 
     return MI_SUCCESS;
+}
+
+static MI_BOOL _MI_LDC_DRV_IsMapXValid(MI_LDC_MapX_header_t *pstHeader, MI_U32 u32BufSize)
+{
+    MI_U64 u64Size;
+
+    if (u32BufSize < sizeof(MI_LDC_MapX_header_t) || pstHeader->u32MapGridBits == 0 || pstHeader->u32LdcImage_w > 0xFFFF || pstHeader->u32LdcImage_h > 0xFFFF)
+    {
+        return FALSE;
+    }
+
+    u64Size = ALIGN(pstHeader->u32LdcImage_w / pstHeader->u32MapGridBits + 1, 32);
+    u64Size *= DIV_ROUND_UP(pstHeader->u32LdcImage_h, pstHeader->u32MapGridBits) + 1;
+    return u64Size * sizeof(MI_U16) <= u32BufSize - sizeof(MI_LDC_MapX_header_t);
 }
 
 MI_S32 MI_LDC_DRV_UpdateViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_GENBIN_Bin_t *pstCfg, MI_U32 u32CfgNum, MI_BOOL bWorkRes)
@@ -204,8 +220,13 @@ MI_S32 MI_LDC_DRV_UpdateViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_GENBIN
 
         if (pstCfg->eType == E_MI_LDC_GENBIN_TYPE_LDC_MAPXY)
         {
+            if (stViewBufInfo.u32BufSize < sizeof(MI_LDC_BIN_Header_t) || pVirViewBinAddr->stMapXy.stHeader.u32Id >= LDC_MAX_VIEW_NUM || pVirViewBinAddr->stMapXy.stHeader.u32NumRuns > (stViewBufInfo.u32BufSize - sizeof(MI_LDC_BIN_Header_t)) / sizeof(MI_LDC_BIN_BlkConfig_t))
+            {
+                LDC_IMPL_ERR(295, "Invalid view bin, size:%d \n", stViewBufInfo.u32BufSize);
+                s32Ret = MI_ERR_LDC_ILLEGAL_PARAM;
+                goto EXIT_PRINT;
+            }
             u8ViewId = pVirViewBinAddr->stMapXy.stHeader.u32Id;
-            LDC_IMPL_BUGON(295, u8ViewId >= LDC_MAX_VIEW_NUM);
 
             s32Ret            = _MI_LDC_DRV_UpdateViewInfo(pstChnInfo, &pstViewRes->stLdcViewInfo[u8ViewId].stLdcViewBinInfo, &stViewBufInfo);
             pstViewRes->eType = E_MI_LDC_MAP_TYPE_MAPXY;
@@ -227,6 +248,12 @@ MI_S32 MI_LDC_DRV_UpdateViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_GENBIN
         }
         else if (pstCfg->eType == E_MI_LDC_GENBIN_TYPE_LDC_MAPX)
         {
+            if (!_MI_LDC_DRV_IsMapXValid(&pVirViewBinAddr->stMapX.stHeader, stViewBufInfo.u32BufSize))
+            {
+                LDC_IMPL_ERR(320, "Invalid mapx bin, size:%d \n", stViewBufInfo.u32BufSize);
+                s32Ret = MI_ERR_LDC_ILLEGAL_PARAM;
+                goto EXIT_PRINT;
+            }
             pstViewRes->eType = E_MI_LDC_MAP_TYPE_MAPX;
             s32Ret            = _MI_LDC_DRV_UpdateViewInfo(pstChnInfo, &pstViewRes->stLdcViewInfo[u8ViewId].stLdcViewBinInfo, &stViewBufInfo);
         }

@@ -219,6 +219,9 @@ s32 DrvRgnIfGopCreate(MhalRgnGopType_e enType, u32 u32Id, void **pCtx)
             stQueryCfg.stInCfg.enQueryType = E_HAL_RGN_QUERY_GOP_CREATE;
             if (!DrvRgnIfExecuteQuery(pstRgnCtxCfg, &stQueryCfg))
             {
+                pstGopContainCfg->pstGwinContain = NULL;
+                DrvRgnCtxFree(pstRgnCtxCfg);
+                *pCtx  = NULL;
                 s32Ret = -1;
             }
         }
@@ -230,6 +233,7 @@ s32 DrvRgnIfGopCreate(MhalRgnGopType_e enType, u32 u32Id, void **pCtx)
     }
     else
     {
+        *pCtx  = NULL;
         s32Ret = -1;
     }
     if (s32Ret)
@@ -620,6 +624,9 @@ s32 DrvRgnIfCoverCreate(u32 u32CoverId, void **ppCtx)
             stQueryCfg.stInCfg.enQueryType = E_HAL_RGN_QUERY_COVER_INIT;
             if (!DrvRgnIfExecuteQuery(pstRgnCtxCfg, &stQueryCfg))
             {
+                pstCoverContainCfg->pstWinContain = NULL;
+                DrvRgnCtxFree(pstRgnCtxCfg);
+                *ppCtx = NULL;
                 s32Ret = -1;
             }
         }
@@ -631,6 +638,7 @@ s32 DrvRgnIfCoverCreate(u32 u32CoverId, void **ppCtx)
     }
     else
     {
+        *ppCtx = NULL;
         s32Ret = -1;
     }
     if (s32Ret)

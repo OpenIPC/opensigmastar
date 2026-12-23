@@ -15,7 +15,6 @@
 
 #define CMDQ_PROC_NUMBER_MAX    12
 #define CMDQ_PROC_DUMP_ALL      12
-#define CMDQ_PROC_DUMP_ALL_SIZE 0x100000UL
 #define CMDQ_PROC_MCU_CLK       432
 
 #define CMDQ_PROC_CMD_NULL      0x00
@@ -280,11 +279,15 @@ static int _CmdqDumpAllCmdProcShow(struct seq_file *m, void *v)
 
     if (g_cmdqDumEngine == CMDQ_PROC_DUMP_ALL)
     {
+        if (!g_drvCmdPriv[0].bUsed || !g_drvCmdPriv[0].tCmdqBuf.BufVir)
+        {
+            return 0;
+        }
         nCmdCnt = 0;
         pCmdPoint = (u16 *)g_drvCmdPriv[0].tCmdqBuf.BufVir;
         seq_printf(m, "[CMDQ_all]\033[35mpCmdPoint: %08lx, size: %08lx \033[m\n",
-                   (unsigned long)g_drvCmdPriv[0].tCmdqBuf.BufVir, CMDQ_PROC_DUMP_ALL_SIZE);
-        for (; (uintptr_t)pCmdPoint < (uintptr_t)g_drvCmdPriv[0].tCmdqBuf.BufVir + CMDQ_PROC_DUMP_ALL_SIZE;
+                   (unsigned long)g_drvCmdPriv[0].tCmdqBuf.BufVir, (unsigned long)g_drvCmdPriv[0].tCmdqBuf.nBufSize);
+        for (; (uintptr_t)pCmdPoint < (uintptr_t)g_drvCmdPriv[0].tCmdqBuf.BufVir + g_drvCmdPriv[0].tCmdqBuf.nBufSize;
              pCmdPoint += 4)
         {
             seq_printf(m, "[CMDQ_all]\033[35mCommand[%d]: %04x, %04x, %04x, %04x \033[m\n", nCmdCnt, pCmdPoint[0],
@@ -351,11 +354,15 @@ static int _CmdqDumpAllBufProcShow(struct seq_file *m, void *v)
 
     if (g_cmdqDumEngine == CMDQ_PROC_DUMP_ALL)
     {
+        if (!g_drvCmdPriv[0].bUsed || !g_drvCmdPriv[0].tCmdqBuf.BufVir)
+        {
+            return 0;
+        }
         nCmdCnt = 0;
         pCmdPoint = (u16 *)g_drvCmdPriv[0].tCmdqBuf.BufVir;
         seq_printf(m, "[CMDQ_all]\033[35mpCmdPoint: %08lx, size: %08lx \033[m\n",
-                   (unsigned long)g_drvCmdPriv[0].tCmdqBuf.BufVir, CMDQ_PROC_DUMP_ALL_SIZE);
-        for (; (uintptr_t)pCmdPoint < (uintptr_t)g_drvCmdPriv[0].tCmdqBuf.BufVir + CMDQ_PROC_DUMP_ALL_SIZE;
+                   (unsigned long)g_drvCmdPriv[0].tCmdqBuf.BufVir, (unsigned long)g_drvCmdPriv[0].tCmdqBuf.nBufSize);
+        for (; (uintptr_t)pCmdPoint < (uintptr_t)g_drvCmdPriv[0].tCmdqBuf.BufVir + g_drvCmdPriv[0].tCmdqBuf.nBufSize;
              pCmdPoint += 4)
         {
             seq_printf(m, "[CMDQ_all]\033[35mCommand[%d]: %04x, %04x, %04x, %04x \033[m\n", nCmdCnt, pCmdPoint[0],
@@ -748,6 +755,11 @@ static ssize_t _CmdqStatProcWrite(struct file *file, const char *buffer, size_t 
     }
     else
     {
+        if (eng >= CMDQ_PROC_NUMBER_MAX)
+        {
+            CamOsPrintf("[CMDQ]CMDQ num is ill(%u)\n", eng);
+            return count;
+        }
         pPrivData = &g_drvCmdPriv[eng];
         if (!pPrivData->bUsed)
         {

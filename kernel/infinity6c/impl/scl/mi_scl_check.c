@@ -147,7 +147,7 @@ MI_S32 MI_SCL_CHECK_DevChnCreateOutPortSupport(MI_SCL_DEV DevId, MI_SCL_CHANNEL 
     }
     if (PortId >= MI_SCL_OUTPUT_PORT_MAX_NUM)
     {
-        DBG_ERR(221, "dev %d chnid %d, port %d no support \n", DevId, ChnId);
+        DBG_ERR(221, "dev %d chnid %d, port %d no support \n", DevId, ChnId, PortId);
         s32Ret = MI_ERR_SCL_NOT_SUPPORT;
     }
 
@@ -517,16 +517,16 @@ inline MI_S32 MI_SCL_CHECK_DestroyDev(MI_SCL_DEV DevId)
     }
 
     pstDevRes = &g_stSclModRes.stDevRes[DevId];
+    if (pstDevRes->u32CreateRefCnt == 1 && pstDevRes->u32CreateChnNum != 0)
+    {
+        DBG_ERR(790, "Dev%d, have channel count %d not destroy, can not destroy dev \n", DevId, pstDevRes->u32CreateChnNum);
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
     pstDevRes->u32CreateRefCnt--;
     if (pstDevRes->u32CreateRefCnt != 0)
     {
         CamOsPrintf("MI_SCL Dev%d refcnt %d not destroy\n", DevId, pstDevRes->u32CreateRefCnt);
         return MI_ERR_SCL_EXIST;
-    }
-    if (pstDevRes->u32CreateChnNum != 0)
-    {
-        DBG_ERR(790, "Dev%d, have channel count %d not destroy, can not destroy dev \n", DevId, pstDevRes->u32CreateChnNum);
-        s32Ret = MI_ERR_SCL_ILLEGAL_PARAM;
     }
 
     return s32Ret;
@@ -684,7 +684,7 @@ MI_S32 MI_SCL_CHECK_StretchParam(MI_SCL_DEV DevId, MI_SCL_DirectBuf_t *pstSrcBuf
 
     if (!MI_SCL_DEV_CREATED(DevId))
     {
-        DBG_ERR(990, "need use Device%d, need first create \n");
+        DBG_ERR(990, "need use Device%d, need first create \n", DevId);
         return MI_ERR_SCL_INVALID_DEVID;
     }
 

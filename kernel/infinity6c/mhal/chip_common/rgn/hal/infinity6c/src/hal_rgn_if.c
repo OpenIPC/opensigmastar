@@ -561,11 +561,11 @@ u8 HalRgnIfGopCheckProcCtxChange(DrvRgnCtxConfig_t *pstRgnCtxCfg)
                                   pstGopContainCfg->u8ColorKeyG, pstGopContainCfg->u8ColorKeyB, 0);
             }
             if (pstGopProcCfg->stStretchSrcWinCfg.u16X != pstGopContainCfg->stStretchSrcWinCfg.u16X
-                || pstGopProcCfg->stStretchSrcWinCfg.u16Y != pstGopProcCfg->stStretchSrcWinCfg.u16X
+                || pstGopProcCfg->stStretchSrcWinCfg.u16Y != pstGopContainCfg->stStretchSrcWinCfg.u16Y
                 || pstGopProcCfg->stStretchSrcWinCfg.u16Width != pstGopContainCfg->stStretchSrcWinCfg.u16Width
                 || pstGopProcCfg->stStretchSrcWinCfg.u16Height != pstGopContainCfg->stStretchSrcWinCfg.u16Height
                 || pstGopProcCfg->stStretchDestWinCfg.u16X != pstGopContainCfg->stStretchDestWinCfg.u16X
-                || pstGopProcCfg->stStretchDestWinCfg.u16Y != pstGopProcCfg->stStretchDestWinCfg.u16X
+                || pstGopProcCfg->stStretchDestWinCfg.u16Y != pstGopContainCfg->stStretchDestWinCfg.u16Y
                 || pstGopProcCfg->stStretchDestWinCfg.u16Width != pstGopContainCfg->stStretchDestWinCfg.u16Width
                 || pstGopProcCfg->stStretchDestWinCfg.u16Height != pstGopContainCfg->stStretchDestWinCfg.u16Height)
             {

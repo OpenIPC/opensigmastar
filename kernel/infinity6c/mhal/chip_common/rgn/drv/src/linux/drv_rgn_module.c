@@ -65,14 +65,7 @@ static int _DrvRgnModuleRemove(struct platform_device *pdev)
 
 int DrvRgnModuleInit(void)
 {
-    int ret;
-
-    ret = CamPlatformDriverRegister(&g_stDrvRgnPlatformDriver);
-    if (ret)
-    {
-        CamPlatformDriverUnregister(&g_stDrvRgnPlatformDriver);
-    }
-    return ret;
+    return CamPlatformDriverRegister(&g_stDrvRgnPlatformDriver);
 }
 
 void DrvRgnModuleExit(void)

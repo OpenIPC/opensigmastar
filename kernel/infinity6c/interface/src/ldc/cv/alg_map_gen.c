@@ -5,6 +5,7 @@
 
 #define ALG_Q15_ONE        (1 << 15)
 #define ALG_CENTER_MAX_Q15 (4096 << 15)
+#define ALG_MAP_SIDE_MAX   8192
 #define ALG_CLAMP(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
 #define ALG_SWAP(a, b) \
     do                 \
@@ -159,9 +160,20 @@ int ALG_MAP_Undist_Map_Model_1D_TestBD_Dynamic(MI_CV_Map_Gen_Conf *pstConf, ALG_
     s32Rows   = s32OutH / s32Grid + 1;
     s32Cols   = s32OutW / s32Grid + 1;
     s32Stride = ALG_ALIGN_UP(s32Cols, 32);
+    if (s32Rows <= 0 || s32Rows > ALG_MAP_SIDE_MAX || s32Cols <= 0 || s32Cols > ALG_MAP_SIDE_MAX)
+    {
+        ALG_ERR(700, "invalid map size %d x %d\n", s32Cols, s32Rows);
+        return -1;
+    }
 
     ps32Map = ALG_Malloc(s32Rows * s32Cols * sizeof(int));
     pfTmp   = ALG_Malloc(s32Rows * s32Cols * sizeof(float));
+    if (ps32Map == NULL || pfTmp == NULL)
+    {
+        ALG_Free(ps32Map);
+        ALG_Free(pfTmp);
+        return -1;
+    }
 
     kernel_neon_begin();
     ALG_MapX_Correction(s32Rows, s32Cols, ps32Map, pfTmp, s32Cx, s32Cy, s32Grid, s32InW, s32InH, s32OffX, s32OffY, s32OutW, s32OutH, pstConf->correctAlpha, pstConf->correctBeta, bCropEn);
@@ -172,6 +184,11 @@ int ALG_MAP_Undist_Map_Model_1D_TestBD_Dynamic(MI_CV_Map_Gen_Conf *pstConf, ALG_
     pstMap->s32Height = s32Rows;
     pstMap->ps16Data  = ALG_Malloc(s32Stride * s32Rows * sizeof(int16_t));
     ps16Data          = pstMap->ps16Data;
+    if (ps16Data == NULL)
+    {
+        ALG_Free(ps32Map);
+        return -1;
+    }
 
     for (i = 0; i < s32Rows; i++)
     {

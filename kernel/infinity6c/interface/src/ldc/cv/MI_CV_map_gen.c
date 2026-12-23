@@ -26,12 +26,7 @@ int MI_CV_map_gen_getConf(MI_CV_Handle_t hCv, MI_CV_Map_Gen_Conf *pstConf)
 
 MI_CV_RetCode_e MI_CV_ParseStaticPara(MI_CV_BufBlock_t *pstJsonBuf, MI_CV_Map_Gen_Conf *pstConf)
 {
-    MI_CV_RetCode_e eRet;
-
-    kernel_neon_begin();
-    eRet = MI_CV_ParseMapJsBuf(pstJsonBuf, pstConf);
-    kernel_neon_end();
-    return eRet;
+    return MI_CV_ParseMapJsBuf(pstJsonBuf, pstConf);
 }
 
 MI_CV_RetCode_e MI_CV_GenMap(MI_CV_Handle_t hCv, MI_CV_Map_Gen_Conf *pstConf)
@@ -65,6 +60,11 @@ MI_CV_RetCode_e MI_CV_GenBIN(MI_CV_Handle_t hCv, MI_CV_BufBlock_t *pstBinBuf)
 
     pstBinBuf->u32BufSz = s32MapNum * sizeof(int16_t) + sizeof(MI_Header_t);
     pstBinBuf->pBufAddr = ALG_Malloc(pstBinBuf->u32BufSz);
+    if (pstBinBuf->pBufAddr == NULL)
+    {
+        ALG_MAP_Release(pHandle->pstMapGenConf, pHandle->pstMapGenPara);
+        return E_MI_CV_ERROR;
+    }
     memset(pstBinBuf->pBufAddr, 0, s32MapNum * sizeof(int16_t) + sizeof(MI_Header_t));
 
     pstHeader        = (MI_Header_t *)pstBinBuf->pBufAddr;

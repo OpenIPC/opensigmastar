@@ -15,7 +15,7 @@ MI_CV_RetCode_e MI_CV_Init(MI_CV_Handle_t *phCv, MI_CV_InitPara_t *pstInitPara)
     if (pHandle == NULL)
     {
         ALG_ERR(26, "Malloc %s failed.\n", "pTmpHandle");
-        goto FAIL;
+        return E_MI_CV_ERROR;
     }
     pHandle->pstMapGenConf = NULL;
     pHandle->pstMapGenPara = NULL;

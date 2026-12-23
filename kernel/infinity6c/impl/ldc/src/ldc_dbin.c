@@ -57,25 +57,41 @@ typedef struct LDC_DBIN_ModInfo_s LDC_DBIN_ModInfo_t;
 static inline MI_S32 _LDC_DBIN_ParseCfg(MI_LDC_IMPL_ChnAttr_t *pstInerChnAttr, LDC_DBIN_ViewConfig_t *pstViewCfg, MI_BOOL *pbUpdateScreen)
 {
     MI_S32                   index;
-    MI_U32                   u32BufSize = 0;
-    LDC_DBIN_CfgBinHeader_t *pstheader  = (LDC_DBIN_CfgBinHeader_t *)pstInerChnAttr->stConfigBuf.pVirAddr;
+    MI_S32                   s32BinCount;
+    MI_U32                   u32BufSize   = 0;
+    MI_U32                   u32TotalSize = pstInerChnAttr->stConfigBuf.u32BufSize;
+    LDC_DBIN_CfgBinHeader_t *pstheader    = (LDC_DBIN_CfgBinHeader_t *)pstInerChnAttr->stConfigBuf.pVirAddr;
+
+    if (pstheader == NULL || u32TotalSize < sizeof(LDC_DBIN_CfgBinHeader_t))
+    {
+        return MI_ERR_LDC_FAIL;
+    }
 
     if (pstheader->u32MagicNumber != LDC_DBIN_BIN_MAGIC || pstheader->u16BinCount > LDC_DBIN_MAX_BIN_NUM)
     {
         return MI_ERR_LDC_FAIL;
     }
 
+    s32BinCount = pstheader->u16BinCount;
     for (index = 0; index < pstheader->u16BinCount; index++)
     {
+        if (u32TotalSize - u32BufSize < sizeof(LDC_DBIN_CfgBinHeader_t))
+        {
+            return MI_ERR_LDC_FAIL;
+        }
         pstheader = (LDC_DBIN_CfgBinHeader_t *)((char *)pstInerChnAttr->stConfigBuf.pVirAddr + u32BufSize);
         if (pstheader->u32MagicNumber != LDC_DBIN_BIN_MAGIC || pstheader->u16BinCount > LDC_DBIN_MAX_BIN_NUM)
+        {
+            return MI_ERR_LDC_FAIL;
+        }
+        if (pstheader->u32BufSize > u32TotalSize - u32BufSize - sizeof(LDC_DBIN_CfgBinHeader_t))
         {
             return MI_ERR_LDC_FAIL;
         }
         u32BufSize += pstheader->u32BufSize + sizeof(LDC_DBIN_CfgBinHeader_t);
     }
 
-    if (pstInerChnAttr->stConfigBuf.u32BufSize != u32BufSize && pstInerChnAttr->stConfigBuf.u32BufSize - 1 != u32BufSize)
+    if (index < s32BinCount || (u32TotalSize != u32BufSize && u32TotalSize - 1 != u32BufSize))
     {
         return MI_ERR_LDC_FAIL;
     }
@@ -164,7 +180,7 @@ static inline MI_S32 _LDC_DBIN_GenViewBin(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, LDC
                 pstCfgs->eType = E_MI_LDC_GENBIN_TYPE_LDC_MAPXY;
                 s32Ret         = MI_LDC_COMMON_MemAlloc(pstChnInfo, "ldc-loadbin", &pstCfgs->stBuf, pstheader->u32BufSize, TRUE, FALSE);
             }
-            else if (pstheader->u32BinType == 1 && pstheader->u32BufSize)
+            else if (pstheader->u32BinType == 1 && pstheader->u32BufSize > sizeof(MI_LDC_BIN_Header_t))
             {
                 pstCfgs->eType            = E_MI_LDC_GENBIN_TYPE_ST_REGION;
                 pstCfgs->stBuf.u32Private = 0x201;
@@ -222,6 +238,11 @@ static MI_S32 _LDC_DBIN_GenBins(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, LDC_DBIN_View
     pstheader  = (LDC_DBIN_CfgBinHeader_t *)pstViewCfg->stInitParam.stConfigBuf.pVirAddr;
     s32ViewNum = pstheader->u16BinCount;
     pstTmpCfgs = CamOsMemCalloc(s32ViewNum, sizeof(MI_LDC_GENBIN_Bin_t));
+    if (pstTmpCfgs == NULL)
+    {
+        LDC_IMPL_ERR(293, "failed to alloc mem\n");
+        return MI_ERR_LDC_NOMEM;
+    }
 
     for (s32Index = 0; s32Index < s32ViewNum; s32Index++)
     {

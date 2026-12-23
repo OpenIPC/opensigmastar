@@ -1,4 +1,5 @@
 #include <linux/string.h>
+#include <asm/neon.h>
 #include "cam_os_wrapper.h"
 #include "../../../include/ldc/cjson.h"
 #include "alg_cv.h"
@@ -42,6 +43,13 @@
         }                                                                                                   \
     } while (0)
 
+static noinline void MI_CV_GetJsFloat(const cJSON *pItem, float *pfValue)
+{
+    kernel_neon_begin();
+    *pfValue = (float)pItem->valuedouble;
+    kernel_neon_end();
+}
+
 int MI_CV_ParseMapJsBuf(MI_CV_BufBlock_t *pstJsonBuf, MI_CV_Map_Gen_Conf *pConf)
 {
     int        s32Ret = E_MI_CV_SUCCESS;
@@ -59,6 +67,12 @@ int MI_CV_ParseMapJsBuf(MI_CV_BufBlock_t *pstJsonBuf, MI_CV_Map_Gen_Conf *pConf)
     pRoot = cJSON_Parse(pstJsonBuf->pBufAddr);
     ALG_GET_OBJECT(156, pCalib, pRoot, "CalibInfo");
     ALG_GET_OBJECT(157, pItem, pCalib, "module");
+    if (pItem->valuestring == NULL)
+    {
+        ALG_ERR(158, "module is not a string!\n");
+        s32Ret = E_MI_CV_ERROR;
+        goto EXIT;
+    }
     if (strcmp(pItem->valuestring, "Single") == 0)
     {
         pConf->moduleType = ALG_MODULE_SINGLE;
@@ -70,7 +84,8 @@ int MI_CV_ParseMapJsBuf(MI_CV_BufBlock_t *pstJsonBuf, MI_CV_Map_Gen_Conf *pConf)
     if (pConf->gridSize != 16 && pConf->gridSize != 32)
     {
         ALG_ERR(171, "pConf->gridSize can not be divided by 16 or 32!\n");
-        return E_MI_CV_INVALID_PARA;
+        s32Ret = E_MI_CV_INVALID_PARA;
+        goto EXIT;
     }
     ALG_GET_INT(174, "rotationtype", pConf->rotationtype, 1);
     ALG_GET_INT(175, "crop_En", pConf->crop_En, 1);
@@ -88,13 +103,13 @@ int MI_CV_ParseMapJsBuf(MI_CV_BufBlock_t *pstJsonBuf, MI_CV_Map_Gen_Conf *pConf)
         for (j = 0; j < 3; j++)
         {
             ALG_GET_ARRAY_ITEM(191, pItem, pSub, i * 3 + j);
-            stIntr.K[i][j] = (float)pItem->valuedouble;
+            MI_CV_GetJsFloat(pItem, &stIntr.K[i][j]);
         }
     }
 
     ALG_GET_ARRAY_ITEM(196, pSub, pArray, 1);
     s32Num = cJSON_GetArraySize(pSub);
-    if (s32Num == 0)
+    if (s32Num == 0 || s32Num > ARRAY_SIZE(stIntr.D))
     {
         ALG_WRN(197, "warning:cJSON_GetArraySize array size %d,%s,%d\n", s32Num, __func__, 197);
         s32Ret = E_MI_CV_ERROR;
@@ -103,7 +118,7 @@ int MI_CV_ParseMapJsBuf(MI_CV_BufBlock_t *pstJsonBuf, MI_CV_Map_Gen_Conf *pConf)
     for (i = 0; i < s32Num; i++)
     {
         ALG_GET_ARRAY_ITEM(200, pItem, pSub, i);
-        pfDist[i] = (float)pItem->valuedouble;
+        MI_CV_GetJsFloat(pItem, &pfDist[i]);
     }
     for (i = s32Num; i < 14; i++)
     {
@@ -116,7 +131,7 @@ int MI_CV_ParseMapJsBuf(MI_CV_BufBlock_t *pstJsonBuf, MI_CV_Map_Gen_Conf *pConf)
         for (j = 0; j < 3; j++)
         {
             ALG_GET_ARRAY_ITEM(216, pItem, pSub, i * 3 + j);
-            stIntr.P[i][j] = (float)pItem->valuedouble;
+            MI_CV_GetJsFloat(pItem, &stIntr.P[i][j]);
         }
     }
     pConf->arrIntr[0] = stIntr;
@@ -128,14 +143,14 @@ int MI_CV_ParseMapJsBuf(MI_CV_BufBlock_t *pstJsonBuf, MI_CV_Map_Gen_Conf *pConf)
         for (j = 0; j < 3; j++)
         {
             ALG_GET_ARRAY_ITEM(233, pItem, pSub, i * 3 + j);
-            stExtr.R[i][j] = (float)pItem->valuedouble;
+            MI_CV_GetJsFloat(pItem, &stExtr.R[i][j]);
         }
     }
     ALG_GET_ARRAY_ITEM(238, pSub, pArray, 1);
     for (i = 0; i < 3; i++)
     {
         ALG_GET_ARRAY_ITEM(241, pItem, pSub, i);
-        stExtr.T[i] = (float)pItem->valuedouble;
+        MI_CV_GetJsFloat(pItem, &stExtr.T[i]);
     }
     pConf->arrExtr[0] = stExtr;
 

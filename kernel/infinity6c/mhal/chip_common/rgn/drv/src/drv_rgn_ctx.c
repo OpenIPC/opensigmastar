@@ -60,6 +60,10 @@ u8 DrvRgnCtxAllocGopCtx(u32 u32Id, DrvRgnCtxConfig_t **ppstCtx)
             *ppstCtx                       = pstRgnCtxCfg;
             bRet                           = 1;
         }
+        else
+        {
+            g_tRgnGopCtxTbl[i].abUsed[u32Id] = 0;
+        }
     }
     if (!bRet)
     {
@@ -87,6 +91,10 @@ u8 DrvRgnCtxAllocCoverCtx(u32 u32Id, DrvRgnCtxConfig_t **ppstCtx)
             pstRgnCtxCfg->pstCtxContainCfg = pstCoverContain;
             *ppstCtx                       = pstRgnCtxCfg;
             bRet                           = 1;
+        }
+        else
+        {
+            g_tRgnCoverCtxTbl[i].abUsed[u32Id] = 0;
         }
     }
     if (!bRet)

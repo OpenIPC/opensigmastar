@@ -105,7 +105,7 @@ struct MI_LDC_IMPL_ChnAttr_s
     union
     {
         MI_LDC_IMPL_MmaBuf_t stCalibInfo;
-        union
+        struct
         {
             MI_LDC_IMPL_MmaBuf_t stDispMapInfo_X;
             MI_LDC_IMPL_MmaBuf_t stDispMapInfo_Y;

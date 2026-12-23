@@ -1231,7 +1231,7 @@ MI_S32 MI_SCL_PASS_OnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChnP
             }
             else if (MI_SCL_PLATFORM_SupportInputIspRealTime(pstChnRes->eSrcSelect) == TRUE)
             {
-                if (pstChnPeerOutputPort->eModId != E_MI_MODULE_ID_ISP && pstChnPeerOutputPort->u32PortId != 0)
+                if (pstChnPeerOutputPort->eModId != E_MI_MODULE_ID_ISP || pstChnPeerOutputPort->u32PortId != 0)
                 {
                     DBG_ERR(1797, "Dev%d src%d inbindmodule%d port%d only Support realtime bind from ISP port0 \n", pstDevRes->devId,
                             pstChnRes->eSrcSelect, pstChnPeerOutputPort->eModId, pstChnPeerOutputPort->u32PortId);

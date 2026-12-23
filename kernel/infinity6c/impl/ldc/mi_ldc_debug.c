@@ -238,7 +238,7 @@ static MI_S32 _MI_LDC_DEBUG_ProcOnDumpChannelAttr(MI_SYS_DEBUG_HANDLE_t handle, 
                     handle.OnPrintOut(handle, "(%04d,%04d)", pstLdcViewBin->stMapXy.stBlkConf[u32BlkId].stScale.u8XScale, pstLdcViewBin->stMapXy.stBlkConf[u32BlkId].stScale.u8YScale);
                     handle.OnPrintOut(handle, "(%04d,%04d)", pstLdcViewBin->stMapXy.stBlkConf[u32BlkId].stDeltaBase.u8DeltaBaseX, pstLdcViewBin->stMapXy.stBlkConf[u32BlkId].stDeltaBase.u8DeltaBaseY);
                     handle.OnPrintOut(handle, "(%04d)", pstLdcViewBin->stMapXy.stBlkConf[u32BlkId].bOutCropEn);
-                    handle.OnPrintOut(handle, "(%07lluus)", MI_LDC_COMMON_TimeDiff(pstChnInfo->stDebug.stTrigToDoneTime[u8ViewId] + u32BlkId));
+                    handle.OnPrintOut(handle, "(%07lluus)", u32BlkId < ARRAY_SIZE(pstChnInfo->stDebug.stTrigToDoneTime[u8ViewId]) ? MI_LDC_COMMON_TimeDiff(pstChnInfo->stDebug.stTrigToDoneTime[u8ViewId] + u32BlkId) : 0);
                     handle.OnPrintOut(handle, "\n");
                 }
             }
@@ -372,7 +372,7 @@ static MI_S32 _MI_LDC_DEBUG_ProcDumpViewTableBin(MI_SYS_DEBUG_HANDLE_t handle, M
     }
 
     path = argv[3];
-    sprintf(as8FileName, "/ldc_chn%d_view%02d_table.bin", 0, LDC_DUMP_VIEW_NUM);
+    snprintf(as8FileName, sizeof(as8FileName), "/ldc_chn%d_view%02d_table.bin", 0, LDC_DUMP_VIEW_NUM);
     if (strlen(argv[3]) + strlen(as8FileName) > LDC_FILE_NAME_LEN)
     {
         handle.OnPrintOut(handle, "File Name Invalid: len (%d %d %d).\n", strlen(as8FileName), strlen(argv[3]), strlen(as8FileName));
@@ -432,29 +432,29 @@ static MI_S32 _MI_LDC_DEBUG_ProcDumpViewTableBin(MI_SYS_DEBUG_HANDLE_t handle, M
                                       u32Offset + LDC_BLK_OFFSET(stPosXTbl), 84,
                                       u32Offset + LDC_BLK_OFFSET(stPosYTbl), 64);
 
-                    sprintf(as8FileName, "%s/ldc_chn%d_view%d_blk%d_mask_table.bin", path, u32ChnId, u32Index, u32BlkId);
+                    snprintf(as8FileName, sizeof(as8FileName), "%s/ldc_chn%d_view%d_blk%d_mask_table.bin", path, u32ChnId, u32Index, u32BlkId);
                     MI_LDC_COMMON_WriteFile(as8FileName, pstBinConfig->stMapXy.stBlkConf[u32BlkId].stMaskTbl, 256, 0);
 
-                    sprintf(as8FileName, "%s/ldc_chn%d_view%d_blk%d_delta_table.bin", path, u32ChnId, u32Index, u32BlkId);
+                    snprintf(as8FileName, sizeof(as8FileName), "%s/ldc_chn%d_view%d_blk%d_delta_table.bin", path, u32ChnId, u32Index, u32BlkId);
                     MI_LDC_COMMON_WriteFile(as8FileName, pstBinConfig->stMapXy.stBlkConf[u32BlkId].stDeltaTbl, 1344, 0);
 
-                    sprintf(as8FileName, "%s/ldc_chn%d_view%d_blk%d_positionX_table.bin", path, u32ChnId, u32Index, u32BlkId);
+                    snprintf(as8FileName, sizeof(as8FileName), "%s/ldc_chn%d_view%d_blk%d_positionX_table.bin", path, u32ChnId, u32Index, u32BlkId);
                     MI_LDC_COMMON_WriteFile(as8FileName, pstBinConfig->stMapXy.stBlkConf[u32BlkId].stPosXTbl, 84, 0);
 
-                    sprintf(as8FileName, "%s/ldc_chn%d_view%d_blk%d_positionY_table.bin", path, u32ChnId, u32Index, u32BlkId);
+                    snprintf(as8FileName, sizeof(as8FileName), "%s/ldc_chn%d_view%d_blk%d_positionY_table.bin", path, u32ChnId, u32Index, u32BlkId);
                     MI_LDC_COMMON_WriteFile(as8FileName, pstBinConfig->stMapXy.stBlkConf[u32BlkId].stPosYTbl, 64, 0);
                 }
             }
             else
             {
-                sprintf(as8FileName, "%s/ldc_chn%d_view%d_table.bin", path, u32ChnId, u32Index);
+                snprintf(as8FileName, sizeof(as8FileName), "%s/ldc_chn%d_view%d_table.bin", path, u32ChnId, u32Index);
                 MI_LDC_COMMON_WriteFile(as8FileName, pstBinConfig, u32BufSize, 0);
             }
         }
 
         if (pstLdcViewRes->eType == E_MI_LDC_MAP_TYPE_MAPX)
         {
-            sprintf(as8FileName, "%s/ldc_chn%d_view%d_deltamap.bin", path, u32ChnId, u32Index);
+            snprintf(as8FileName, sizeof(as8FileName), "%s/ldc_chn%d_view%d_deltamap.bin", path, u32ChnId, u32Index);
             MI_LDC_COMMON_WriteFile(as8FileName, pstBinConfig, u32BufSize, 0);
         }
     }

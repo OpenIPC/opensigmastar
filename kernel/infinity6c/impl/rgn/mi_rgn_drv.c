@@ -662,6 +662,10 @@ static mi_rgn_CanvasListHeadData_t *_MI_RGN_DRV_CreateCanvasListHead(void)
     MI_RGN_DRV_CanvasHeadListData_t *pstCanvasHeadListData = NULL;
 
     pstCanvasHeadListData = (MI_RGN_DRV_CanvasHeadListData_t *)CamOsMemAlloc(sizeof(MI_RGN_DRV_CanvasHeadListData_t));
+    if (!pstCanvasHeadListData)
+    {
+        return NULL;
+    }
     memset(pstCanvasHeadListData, 0, sizeof(MI_RGN_DRV_CanvasHeadListData_t));
     CAM_OS_INIT_LIST_HEAD(&pstCanvasHeadListData->stCanvasLhd.canvasList);
     pstCanvasHeadListData->stCanvasLhd.u16MaxCanvasNum = 0xFFFF;
@@ -817,7 +821,11 @@ static MI_S32 _MI_RGN_DRV_GetChnPortListHead(MI_RGN_ChnPort_t *pstChnPort, MI_RG
         }
     }
     pstHashMapHead = (MI_RGN_DRV_HashMapHeadData_t *)CamOsMemAlloc(sizeof(MI_RGN_DRV_HashMapHeadData_t));
-    MI_RGN_BUG_ON(1131, !pstHashMapHead);
+    if (!pstHashMapHead)
+    {
+        CamOsRtMutexUnlock(&g_headDataSem);
+        return MI_ERR_RGN_NOMEM;
+    }
     memset(pstHashMapHead, 0, sizeof(MI_RGN_DRV_HashMapHeadData_t));
     memset(&stMhalChipCapCfg, 0, sizeof(MhalRgnChipCapConfig_t));
     MI_RGN_MODID2GOPTYPE(1135, pstChnPort->eModId, stMhalChipCapCfg.eGopType);
@@ -844,6 +852,10 @@ static MI_S32 _MI_RGN_DRV_GetChnPortListHead(MI_RGN_ChnPort_t *pstChnPort, MI_RG
         sizeof(MI_RGN_DRV_ChnPortGwinInfo_t) * pstHashMapHead->stChnPortHeadData.u8GopHwGwinCnt);
     pstHashMapHead->stChnPortHeadData.pastChnPortSwGwinInfo = (MI_RGN_DRV_ChnPortSwGwinInfo_t *)CamOsMemAlloc(
         sizeof(MI_RGN_DRV_ChnPortSwGwinInfo_t) * pstHashMapHead->stChnPortHeadData.u8GopHwGwinCnt);
+    if (!pstHashMapHead->stChnPortHeadData.pastChnPortGwinInfo || !pstHashMapHead->stChnPortHeadData.pastChnPortSwGwinInfo)
+    {
+        goto FAIL;
+    }
     memset(pstHashMapHead->stChnPortHeadData.pastChnPortGwinInfo, 0,
            sizeof(MI_RGN_DRV_ChnPortGwinInfo_t) * pstHashMapHead->stChnPortHeadData.u8GopHwGwinCnt);
     memset(pstHashMapHead->stChnPortHeadData.pastChnPortSwGwinInfo, 0,
@@ -851,6 +863,14 @@ static MI_S32 _MI_RGN_DRV_GetChnPortListHead(MI_RGN_ChnPort_t *pstChnPort, MI_RG
     for (i = 0; i < pstHashMapHead->stChnPortHeadData.u8GopHwGwinCnt; i++)
     {
         pstHashMapHead->stChnPortHeadData.pastChnPortSwGwinInfo[i].pstCvsLhd = _MI_RGN_DRV_CreateCanvasListHead();
+        if (!pstHashMapHead->stChnPortHeadData.pastChnPortSwGwinInfo[i].pstCvsLhd)
+        {
+            while (i--)
+            {
+                _MI_RGN_DRV_DestroyCanvasListHead(pstHashMapHead->stChnPortHeadData.pastChnPortSwGwinInfo[i].pstCvsLhd);
+            }
+            goto FAIL;
+        }
     }
     CAM_OS_INIT_LIST_HEAD(&pstHashMapHead->stChnPortHeadData.stCanvasChnPortData.canvasToRefCntBusyList);
     CAM_OS_INIT_LIST_HEAD(&pstHashMapHead->stChnPortHeadData.stCanvasChnPortData.canvasToRefCntPendingList);
@@ -866,6 +886,21 @@ static MI_S32 _MI_RGN_DRV_GetChnPortListHead(MI_RGN_ChnPort_t *pstChnPort, MI_RG
     CamOsRtMutexUnlock(&g_headDataSem);
 
     return MI_SUCCESS;
+
+FAIL:
+    if (pstHashMapHead->stChnPortHeadData.pastChnPortGwinInfo)
+    {
+        CamOsMemRelease(pstHashMapHead->stChnPortHeadData.pastChnPortGwinInfo);
+    }
+    if (pstHashMapHead->stChnPortHeadData.pastChnPortSwGwinInfo)
+    {
+        CamOsMemRelease(pstHashMapHead->stChnPortHeadData.pastChnPortSwGwinInfo);
+    }
+    CamOsRtMutexDestroy(&pstHashMapHead->stChnPortHeadData.gstBlankinglock);
+    CamOsMemRelease(pstHashMapHead);
+    CamOsRtMutexUnlock(&g_headDataSem);
+
+    return MI_ERR_RGN_NOMEM;
 }
 
 static MI_S32 _MI_RGN_DRV_GetFrontBufferInfo(MI_U8 idx, MI_RGN_ChnPort_t *pstChnPort, MI_RGN_CanvasInfo_t *pstFrontBufInfo,
@@ -1092,7 +1127,7 @@ static MI_S32 _MI_RGN_DRV_MisysBufAlloc(MI_RGN_CanvasInfo_t *pstBufferCfg, MI_U8
     if (s32Error != MI_SUCCESS)
     {
         DBG_EXIT_ERR(2079, "Alloc buf error!\n");
-        mi_sys_MMA_Free(pstBufferCfg->phyAddr);
+        mi_sys_PrivateDevChnHeapFree(g_hSysDrvHandle, 0, pstBufferCfg->phyAddr);
         pstBufferCfg->phyAddr = 0;
         pstBufferCfg->virtAddr = 0;
         return s32Error;
@@ -1892,9 +1927,13 @@ static MI_S32 _MI_RGN_DRV_UpdateFrontBufferInfo(MI_RGN_DRV_ChPorHeadData_t *pstH
     i = 0;
     CAM_OS_LIST_FOR_EACH_ENTRY(pstFbSortPos, &stSortListHead, stList)
     {
-        if (pstHeadData->pastChnPortGwinInfo[i].stFrontBufferInfo.bBufSetbyFb)
+        while (i < pstHeadData->u8GopHwGwinCnt && pstHeadData->pastChnPortGwinInfo[i].stFrontBufferInfo.bBufSetbyFb)
         {
             i++;
+        }
+        if (i >= pstHeadData->u8GopHwGwinCnt)
+        {
+            break;
         }
         _MI_RGN_DRV_HoldOnCanvas(pstCvsToRefLd, i, pstFbSortPos->pstCanvasLhd, &pstCanvasLd);
         if (pstCanvasLd)
@@ -2070,6 +2109,10 @@ static MI_S32 _MI_RGN_DRV_CalFrontBuffer(MI_RGN_DRV_ChPorHeadData_t *pstChPortHe
             u32Distance = u32CurDistance;
             pstCurr = &astFbDescOut[i];
         }
+    }
+    if (!pstCurr)
+    {
+        return MI_ERR_RGN_NOBUF;
     }
     pChnPortListDataDesc = (MI_RGN_DRV_ChnPortListDataDesc_t *)CamOsMemAlloc(sizeof(MI_RGN_DRV_ChnPortListDataDesc_t));
     mi_rgn_MemAllocCnt((MI_VIRT)pChnPortListDataDesc, sizeof(MI_RGN_DRV_ChnPortListDataDesc_t), TRUE);
@@ -4106,10 +4149,13 @@ MI_S32 MI_RGN_DRV_InitBufWork(void)
     stAttr.szName = "RGN BUF WQ";
     CamOsTsemInit(&g_bufDoWorkSem, 1);
     CamOsConditionInit(&g_bufWorkQCond);
+    g_pstBufOptWorkThread = NULL;
     CamOsThreadCreate(&g_pstBufOptWorkThread, &stAttr, _MI_RGN_DRV_BufWorkThread, NULL);
     if (!g_pstBufOptWorkThread)
     {
         DBG_EXIT_ERR(5334, "create_singlethread_workqueue error.\n");
+        CamOsConditionDeinit(&g_bufWorkQCond);
+        CamOsTsemDeinit(&g_bufDoWorkSem);
         return MI_ERR_RGN_NOT_SUPPORT;
     }
 
@@ -4193,6 +4239,7 @@ MI_S32 MI_RGN_DRV_Init(void)
     s32Ref = CamOsAtomicIncReturn(&g_atInitDrvRefCnt);
     if (s32Ref > 1)
     {
+        CamOsAtomicDecReturn(&g_atInitDrvRefCnt);
         return MI_ERR_RGN_BUSY;
     }
 

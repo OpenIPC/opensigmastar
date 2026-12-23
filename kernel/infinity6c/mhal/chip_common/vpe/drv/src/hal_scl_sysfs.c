@@ -53,14 +53,14 @@ extern MI_BOOL g_abForceUp[4];
 MI_U16 g_u16CurCtxId = 0;
 HAL_SCL_COMMON_InModeType_e g_enMode = E_HAL_SCL_COMMON_INMODE_ISP;
 
-static inline MI_U32 _HAL_SCL_SYSFS_Split(MI_U8 **ppArr, MI_U8 *pStr, MI_U8 *pDel)
+static inline MI_U32 _HAL_SCL_SYSFS_Split(MI_U8 **ppArr, MI_U32 u32Max, MI_U8 *pStr, MI_U8 *pDel)
 {
     MI_U8 *pCur = pStr;
     MI_U8 *pToken;
     MI_U32 u32Cnt = 0;
 
     pToken = (MI_U8 *)strsep((char **)&pCur, (char *)pDel);
-    while (pToken)
+    while (pToken && u32Cnt < u32Max)
     {
         ppArr[u32Cnt] = pToken;
         u32Cnt++;
@@ -75,9 +75,12 @@ static void _HAL_SCL_SYSFS_SplitString(MI_U8 *pStr, HAL_SCL_SYSFS_StringCfg_t *p
     MI_U8 au8Del[2] = " ";
     MI_U32 u32Len;
 
-    pstStrCfg->argc = _HAL_SCL_SYSFS_Split(pstStrCfg->argv, pStr, au8Del);
-    u32Len = strlen((char *)pstStrCfg->argv[pstStrCfg->argc - 1]);
-    pstStrCfg->argv[pstStrCfg->argc - 1][u32Len - 1] = '\0';
+    u32Len = strlen((char *)pStr);
+    if (u32Len)
+    {
+        pStr[u32Len - 1] = '\0';
+    }
+    pstStrCfg->argc = _HAL_SCL_SYSFS_Split(pstStrCfg->argv, HAL_SCL_SYSFS_ARGV_SIZE / sizeof(MI_U8 *), pStr, au8Del);
 }
 
 inline CamFsRet_e _HAL_SCL_SYSFS_OpenFile(MI_U8 *pu8Path, MI_U32 u32Flag, MI_U32 u32Mode, CamFsFd *pfp)
@@ -161,14 +164,19 @@ static void _HAL_SCL_SYSFS_SetHvspSramBuffer(MI_U16 u16Port, MI_BOOL bUp, MI_U8 
     stSramStr.argv = CamOsMemAlloc(HAL_SCL_SYSFS_ARGV_SIZE);
     u32FileSize = _HAL_SCL_SYSFS_GetSize(stReadFile);
     pu8FileBuf = CamOsMemAlloc(u32FileSize + 1);
-    if (_HAL_SCL_SYSFS_ReadFile(stReadFile, pu8FileBuf, u32FileSize) != CAM_FS_OK)
+    if (!stSramStr.argv || !pu8FileBuf || _HAL_SCL_SYSFS_ReadFile(stReadFile, pu8FileBuf, u32FileSize) != CAM_FS_OK)
     {
         _HAL_SCL_SYSFS_CloseFile(stReadFile);
-        return;
+        goto EXIT;
     }
     _HAL_SCL_SYSFS_CloseFile(stReadFile);
     pu8FileBuf[u32FileSize] = '\0';
     _HAL_SCL_SYSFS_SplitString(pu8FileBuf, &stSramStr);
+    if (stSramStr.argc < HAL_SCL_SYSFS_HVSP_TBL_SIZE)
+    {
+        HAL_SCL_ERR("[%s] Only [%d] words in [%s]\n", __FUNCTION__, stSramStr.argc, pu8FileName);
+        goto EXIT;
+    }
 
     _HAL_SCL_SYSFS_GetHvspSramBuffer(u16Port, bUp, (void **)&pu8SramBuf, bH);
     if (pu8SramBuf)
@@ -189,8 +197,15 @@ static void _HAL_SCL_SYSFS_SetHvspSramBuffer(MI_U16 u16Port, MI_BOOL bUp, MI_U8 
         HAL_SCL_ERR("[%s @ %d] Allocate Buffer Fail [%s]\n", __FUNCTION__, 229, pu8FileName);
     }
 
-    CamOsMemRelease(stSramStr.argv);
-    CamOsMemRelease(pu8FileBuf);
+EXIT:
+    if (stSramStr.argv)
+    {
+        CamOsMemRelease(stSramStr.argv);
+    }
+    if (pu8FileBuf)
+    {
+        CamOsMemRelease(pu8FileBuf);
+    }
 }
 
 static inline MI_U32 _HAL_SCL_SYSFS_PrintProc(char *buf, MI_U16 u16Id)
@@ -449,6 +464,12 @@ static inline ssize_t _HAL_SCL_SYSFS_FuncStore(struct device *dev, struct device
         stStrCfg.argv = CamOsMemAlloc(HAL_SCL_SYSFS_ARGV_SIZE);
         ppArgv = stStrCfg.argv;
         _HAL_SCL_SYSFS_SplitString((MI_U8 *)buf, &stStrCfg);
+        if (stStrCfg.argc < 2)
+        {
+            HAL_SCL_ERR("[%s] echo [type] [value]\n", __FUNCTION__);
+            CamOsMemRelease(ppArgv);
+            return n;
+        }
         pu8FuncType = stStrCfg.argv[0];
         u8Val = CamOsStrtol((char *)stStrCfg.argv[1], NULL, 10);
         if (!strcmp((char *)pu8FuncType, "reset"))
@@ -520,16 +541,18 @@ static inline ssize_t _HAL_SCL_SYSFS_ProcStore(struct device *dev, struct device
     {
         HAL_SCL_SYSFS_StringCfg_t stStrCfg;
         MI_U8 **ppArgv;
+        MI_U16 u16CtxId;
 
         stStrCfg.argv = CamOsMemAlloc(HAL_SCL_SYSFS_ARGV_SIZE);
         ppArgv = stStrCfg.argv;
         _HAL_SCL_SYSFS_SplitString((MI_U8 *)buf, &stStrCfg);
-        g_u16CurCtxId = CamOsStrtol((char *)stStrCfg.argv[0], NULL, 10);
-        if (g_u16CurCtxId > HAL_SCL_SYSFS_CTX_MAX)
+        u16CtxId = CamOsStrtol((char *)stStrCfg.argv[0], NULL, 10);
+        if (u16CtxId >= HAL_SCL_SYSFS_CTX_MAX)
         {
-            g_u16CurCtxId = HAL_SCL_SYSFS_CTX_MAX;
-            HAL_SCL_ERR("[%s @ %d] Max id is %d! Force set to max!\n", __FUNCTION__, 539, HAL_SCL_SYSFS_CTX_MAX);
+            u16CtxId = HAL_SCL_SYSFS_CTX_MAX - 1;
+            HAL_SCL_ERR("[%s @ %d] Max id is %d! Force set to max!\n", __FUNCTION__, 539, HAL_SCL_SYSFS_CTX_MAX - 1);
         }
+        g_u16CurCtxId = u16CtxId;
         CamOsMemRelease(ppArgv);
 
         return n;
@@ -567,7 +590,8 @@ static inline ssize_t _HAL_SCL_SYSFS_HvspStore(struct device *dev, struct device
             if (strncmp((char *)stStrCfg.argv[0], "hvsp", 4))
             {
                 HAL_SCL_ERR("[%s] Parameter fail! [%s]\n", __FUNCTION__, stStrCfg.argv[0]);
-                return 0;
+                CamOsMemRelease(ppArgv);
+                return n;
             }
             u16Port = CamOsStrtol((char *)stStrCfg.argv[0] + 4, NULL, 10);
             bUp = !strcmp((char *)stStrCfg.argv[1], "up") ? true : false;
@@ -626,7 +650,6 @@ static inline ssize_t _HAL_SCL_SYSFS_IntsStore(struct device *dev, struct device
         }
         else
         {
-            g_enMode = E_HAL_SCL_COMMON_INMODE_MAX;
             HAL_SCL_ERR("[%s] Parameter error! [%s]", __FUNCTION__, stStrCfg.argv[0]);
         }
         CamOsMemRelease(ppArgv);

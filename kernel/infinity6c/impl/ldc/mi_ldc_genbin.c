@@ -88,6 +88,11 @@ inline MI_S32 MI_LDC_GENBIN_LibInit(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_IM
     }
 
     h = CamOsMemCalloc(1, sizeof(MI_LDC_GENBIN_ModInfo_t));
+    if (h == NULL)
+    {
+        LDC_IMPL_ERR(127, "failed to alloc mem\n");
+        return MI_ERR_LDC_NOMEM;
+    }
 
     for (eType = E_MI_LDC_GENBIN_LIBTYPE_EPTZ; eType < E_MI_LDC_GENBIN_LIBTYPE_NUM; eType++)
     {
@@ -173,6 +178,10 @@ MI_S32 MI_LDC_GENBIN_UpdateCfg(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_IMPL_Ch
     return MI_SUCCESS;
 
 EXIT:
+    if (pstChnInfo->hBinGen)
+    {
+        MI_LDC_GENBIN_LibDeInit(pstChnInfo);
+    }
     pstChnInfo->hBinGen = 0;
     return s32Ret;
 }
@@ -223,7 +232,10 @@ MI_BOOL MI_LDC_GENBIN_CheckDynamicParam(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LD
     }
 
     pC = &g_callbackList[h->eLibType];
-    LDC_IMPL_BUGON(329, pC->CheckDynamicParam == NULL);
+    if (pC->CheckDynamicParam == NULL)
+    {
+        return TRUE;
+    }
 
     return pC->CheckDynamicParam(pstChnInfo, h->hLibRes, pstDynamicParam);
 }

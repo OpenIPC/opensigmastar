@@ -484,8 +484,17 @@ MI_S32 MI_LDC_PASS_Process(MI_LDC_IMPL_DevInfo_t *pstDevInfo, mi_sys_ChnInputTas
     }
 
     pstLdcViewRes = MI_LDC_DRV_GetAndSetViewResByConfig(pstChnInfo, pstInputTask);
-    LDC_IMPL_BUGON(880, pstLdcViewRes == NULL);
-    LDC_IMPL_BUGON(881, pstLdcViewRes->eType != eMapMode);
+    if (pstLdcViewRes == NULL)
+    {
+        s32Ret = MI_ERR_LDC_BUSY;
+        goto EXIT;
+    }
+    if (pstLdcViewRes->eType != eMapMode)
+    {
+        LDC_IMPL_ERR(881, "map type:%d not match map mode:%d\n", pstLdcViewRes->eType, eMapMode);
+        s32Ret = MI_ERR_LDC_BUSY;
+        goto EXIT_PUT_VIEW;
+    }
 
     if (eMapMode == E_MI_LDC_MAP_TYPE_MAPXY)
     {
@@ -493,7 +502,7 @@ MI_S32 MI_LDC_PASS_Process(MI_LDC_IMPL_DevInfo_t *pstDevInfo, mi_sys_ChnInputTas
         if (pstChnInfo->stOutPortInfo[0].stPortMode.u16Width != pstBinHead->stSclOutImage.u16Width || pstChnInfo->stOutPortInfo[0].stPortMode.u16Height != pstBinHead->stSclOutImage.u16Height)
         {
             s32Ret = MI_ERR_LDC_BUSY;
-            goto EXIT;
+            goto EXIT_PUT_VIEW;
         }
     }
     else if (eMapMode == E_MI_LDC_MAP_TYPE_MAPX)
@@ -508,7 +517,7 @@ MI_S32 MI_LDC_PASS_Process(MI_LDC_IMPL_DevInfo_t *pstDevInfo, mi_sys_ChnInputTas
         if (pstOutBuf == NULL)
         {
             s32Ret = MI_ERR_LDC_BUSY;
-            goto EXIT;
+            goto EXIT_PUT_VIEW;
         }
 
         pstBinXHead = (MI_LDC_MapX_header_t *)pstLdcViewRes->stLdcViewInfo[0].stLdcViewBinInfo.pVirAddr;
@@ -516,14 +525,14 @@ MI_S32 MI_LDC_PASS_Process(MI_LDC_IMPL_DevInfo_t *pstDevInfo, mi_sys_ChnInputTas
         {
             LDC_IMPL_ERR(920, "param check failed, Frame(InW:%d InH:%d OutW:%d OutH:%d) View(InW:%d InH:%d OutW:%d OutH:%d)\n", pstInBuf->stFrameData.u16Width, pstInBuf->stFrameData.u16Height, pstOutBuf->stFrameData.u16Width, pstOutBuf->stFrameData.u16Height, pstBinXHead->u32CropImage_w, pstBinXHead->u32CropImage_h, pstBinXHead->u32LdcImage_w, pstBinXHead->u32LdcImage_h);
             s32Ret = MI_ERR_LDC_BUSY;
-            goto EXIT;
+            goto EXIT_PUT_VIEW;
         }
     }
     else
     {
         LDC_IMPL_ERR(940, "Unknown Map Mode:%d\n", eMapMode);
         s32Ret = MI_ERR_LDC_BUSY;
-        goto EXIT;
+        goto EXIT_PUT_VIEW;
     }
 
     MI_LDC_COMMON_TraceTime(&pstChnInfo->stDebug.stLdcDoneTime, FALSE);
@@ -575,14 +584,19 @@ MI_S32 MI_LDC_PASS_Process(MI_LDC_IMPL_DevInfo_t *pstDevInfo, mi_sys_ChnInputTas
                 _MI_LDC_PASS_GetInBufInfoByBinCfg(pstChnInfo, &stLdcTask, pstInputTask, &stInFrameData);
                 stLdcTask.pstInputFrame = &stInFrameData;
 
-                MI_LDC_COMMON_TraceTime(pstChnInfo->stDebug.stTrigToDoneTime[u8ViewId] + index, FALSE);
+                if (index < ARRAY_SIZE(pstChnInfo->stDebug.stTrigToDoneTime[u8ViewId]))
+                {
+                    MI_LDC_COMMON_TraceTime(pstChnInfo->stDebug.stTrigToDoneTime[u8ViewId] + index, FALSE);
+                }
                 s32Ret = _MI_LDC_PASS_HalLdcProcess(pstDevInfo, pstChnInfo, &stLdcTask);
-                if (s32Ret != MI_SUCCESS)
+                if (index < ARRAY_SIZE(pstChnInfo->stDebug.stTrigToDoneTime[u8ViewId]))
                 {
                     MI_LDC_COMMON_TraceTime(pstChnInfo->stDebug.stTrigToDoneTime[u8ViewId] + index, TRUE);
+                }
+                if (s32Ret != MI_SUCCESS)
+                {
                     break;
                 }
-                MI_LDC_COMMON_TraceTime(pstChnInfo->stDebug.stTrigToDoneTime[u8ViewId] + index, TRUE);
             }
         }
         else if (eMapMode == E_MI_LDC_MAP_TYPE_MAPX)
@@ -600,7 +614,10 @@ MI_S32 MI_LDC_PASS_Process(MI_LDC_IMPL_DevInfo_t *pstDevInfo, mi_sys_ChnInputTas
 
         MI_LDC_COMMON_TraceTime(&pstChnInfo->stDebug.stViewTime[u8ViewId], TRUE);
     }
+    goto EXIT;
 
+EXIT_PUT_VIEW:
+    pstLdcViewRes->u32Ref--;
 EXIT:
     CamOsMemRelease(pstAlgoParam);
     return s32Ret;

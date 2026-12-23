@@ -451,6 +451,7 @@ MI_S32 LDC_CVLIB_UpdateCfg(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, LDC_CVLIB_Handle_t
     if (_LDC_CVLIB_IsParamNoChanged(&m->stViewCfg, &stViewCfg, NULL))
     {
         LDC_IMPL_WARN(698, "Param No Changed\n");
+        MI_CV_Deinit(stViewCfg.stCvlibCfg.hLib);
         *ps32CfgNum = 0;
         return MI_SUCCESS;
     }
@@ -459,9 +460,11 @@ MI_S32 LDC_CVLIB_UpdateCfg(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, LDC_CVLIB_Handle_t
     if (s32Ret != MI_SUCCESS)
     {
         LDC_IMPL_ERR(707, "GetBin err\n");
+        MI_CV_Deinit(stViewCfg.stCvlibCfg.hLib);
         return s32Ret;
     }
 
+    MI_CV_Deinit(m->stViewCfg.stCvlibCfg.hLib);
     memcpy(&m->stViewCfg, &stViewCfg, sizeof(LDC_CVLIB_ViewConfig_t));
     return s32Ret;
 }

@@ -37,6 +37,16 @@
         BUG();                                \
     } while (0)
 
+#define MI_RGN_ARGC_CHECK(line, argc, num)            \
+    do                                                \
+    {                                                 \
+        if ((argc) < (num))                           \
+        {                                             \
+            DBG_EXIT_ERR(line, "Param count err\n");  \
+            return MI_ERR_RGN_ILLEGAL_PARAM;          \
+        }                                             \
+    } while (0)
+
 #define MI_RGN_BUG_ON(line, cond) \
     do                            \
     {                             \
@@ -530,6 +540,7 @@ static MI_S32 _MI_RGN_IMPL_GetModTypeCapability(MI_SYS_DEBUG_HANDLE_t handle, MI
     char *ps8After = NULL;
     MI_U8 i;
 
+    MI_RGN_ARGC_CHECK(505, argc, 2);
     eModId = CamOsStrtoul((const char *)argv[1], &ps8After, 10);
     memset(&stModTypeCap, 0, sizeof(mi_rgn_DrvModTypeCapability_t));
     g_stRegionList.stWinManger.fpGetModTypeCapability(eModId, &stModTypeCap);
@@ -694,7 +705,9 @@ static MI_S32 _MI_RGN_IMPL_DumpFrontBufToFile(MI_SYS_DEBUG_HANDLE_t handle, MI_U
     MI_U8 u8OsdCnt;
     mi_rgn_DrvModTypeCapability_t stModTypeCap;
 
+    MI_RGN_ARGC_CHECK(682, argc, 6);
     pFileName = CamOsMemAlloc(MI_RGN_FILE_NAME_LEN);
+    MI_RGN_PTR_CHECK(664, pFileName, return MI_ERR_RGN_NOMEM);
     mi_rgn_MemAllocCnt((MI_VIRT)pFileName, MI_RGN_FILE_NAME_LEN, TRUE);
     memset(pFileName, 0, MI_RGN_FILE_NAME_LEN);
     memset(&stChPort, 0, sizeof(MI_RGN_ChnPort_t));
@@ -719,7 +732,7 @@ static MI_S32 _MI_RGN_IMPL_DumpFrontBufToFile(MI_SYS_DEBUG_HANDLE_t handle, MI_U
                 DBG_EXIT_ERR(684, "Map error.\n");
                 continue;
             }
-            sprintf((char *)pFileName, "%s/Mod%d_Dev%d_Chn%d_Port%d_frontBuf%d_fmt%d_%dX%d_stride%d", argv[5], stChPort.eModId,
+            snprintf((char *)pFileName, MI_RGN_FILE_NAME_LEN, "%s/Mod%d_Dev%d_Chn%d_Port%d_frontBuf%d_fmt%d_%dX%d_stride%d", argv[5], stChPort.eModId,
                     stChPort.s32DevId, stChPort.s32ChnId, stChPort.s32PortId, i, stFrontBuff.ePixelFmt, stFrontBuff.stSize.u32Width,
                     stFrontBuff.stSize.u32Height, stFrontBuff.u32Stride);
             _MI_RGN_IMPL_DumpInfoToFile(pFileName, u8DumpAddr, stFrontBuff.stSize.u32Height * stFrontBuff.u32Stride);
@@ -744,10 +757,11 @@ static MI_S32 _MI_RGN_IMPL_DumpRgnBufToFile(MI_SYS_DEBUG_HANDLE_t handle, MI_U32
     MI_HANDLE hHandle;
     MI_U8 *u8DumpAddr;
 
+    MI_RGN_ARGC_CHECK(737, argc, 3);
     hHandle = CamOsStrtoul((const char *)argv[1], &ps8After, 10);
     pFileName = CamOsMemAlloc(MI_RGN_FILE_NAME_LEN);
+    MI_RGN_PTR_CHECK(719, pFileName, return MI_ERR_RGN_NOMEM);
     mi_rgn_MemAllocCnt((MI_VIRT)pFileName, MI_RGN_FILE_NAME_LEN, TRUE);
-    MI_RGN_BUG_ON(719, !pFileName);
     memset(pFileName, 0, MI_RGN_FILE_NAME_LEN);
     CamOsTsemDown(&g_stRgnListSem);
     _MI_RGN_IMPL_GetHandleListData(hHandle, &pstHl);
@@ -757,6 +771,7 @@ static MI_S32 _MI_RGN_IMPL_DumpRgnBufToFile(MI_SYS_DEBUG_HANDLE_t handle, MI_U32
         if (CAM_OS_LIST_EMPTY(&pstHl->pstCanvasListHeadData->canvasList))
         {
             DBG_EXIT_ERR(731, "Canvas List is empty.\n");
+            CamOsTsemUp(&pstHl->pstCanvasListHeadData->stCanvasListSem);
             s32ErrorCode = MI_ERR_RGN_NOBUF;
             goto EXIT;
         }
@@ -769,7 +784,7 @@ static MI_S32 _MI_RGN_IMPL_DumpRgnBufToFile(MI_SYS_DEBUG_HANDLE_t handle, MI_U32
             s32ErrorCode = MI_ERR_RGN_NOBUF;
             goto EXIT;
         }
-        sprintf((char *)pFileName, "%s/Rgn%ld_canvasInfo_fmt%d_%dX%d_stride%d", argv[2], (long)hHandle, pstCld->stCanvasInfo.ePixelFmt,
+        snprintf((char *)pFileName, MI_RGN_FILE_NAME_LEN, "%s/Rgn%ld_canvasInfo_fmt%d_%dX%d_stride%d", argv[2], (long)hHandle, pstCld->stCanvasInfo.ePixelFmt,
                 pstCld->stCanvasInfo.stSize.u32Width, pstCld->stCanvasInfo.stSize.u32Height, pstCld->stCanvasInfo.u32Stride);
         _MI_RGN_IMPL_DumpInfoToFile(pFileName, u8DumpAddr, pstCld->stCanvasInfo.stSize.u32Height * pstCld->stCanvasInfo.u32Stride);
         mi_sys_UnVmap(u8DumpAddr);
@@ -952,6 +967,7 @@ static MI_S32 _MI_RGN_IMPL_SetDispOnOff(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32
     MI_BOOL bOff;
     char *ps8After = NULL;
 
+    MI_RGN_ARGC_CHECK(948, argc, 7);
     memset(&stChnPort, 0, sizeof(MI_RGN_ChnPort_t));
     stChnPort.eModId = CamOsStrtoul((const char *)argv[1], &ps8After, 10);
     stChnPort.s32DevId = CamOsStrtoul((const char *)argv[2], &ps8After, 10);
@@ -967,7 +983,7 @@ static MI_S32 _MI_RGN_IMPL_SetDispOnOff(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32
 static MI_S32 _MI_RGN_IMPL_SetColorKeyMask(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     MI_U32 u32ColorKeyMask;
-    MI_U8 *pu8Str = argv[1];
+    MI_U8 *pu8Str = argc > 1 ? argv[1] : NULL;
 
     if (pu8Str)
     {
@@ -975,7 +991,10 @@ static MI_S32 _MI_RGN_IMPL_SetColorKeyMask(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 
         {
             pu8Str += 2;
         }
-        sscanf((const char *)pu8Str, "%x", &u32ColorKeyMask);
+        if (sscanf((const char *)pu8Str, "%x", &u32ColorKeyMask) != 1)
+        {
+            return MI_ERR_RGN_ILLEGAL_PARAM;
+        }
         g_stRegionList.stBufManger.fpBufferSetColorKeyMask(u32ColorKeyMask);
     }
     return MI_SUCCESS;
@@ -986,6 +1005,7 @@ static MI_S32 _MI_RGN_IMPL_DebugRgnWin(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32D
     MI_RGN_ChnPort_t stChnPort;
     char *ps8After = NULL;
 
+    MI_RGN_ARGC_CHECK(984, argc, 5);
     stChnPort.eModId = CamOsStrtoul((const char *)argv[1], &ps8After, 10);
     stChnPort.s32DevId = CamOsStrtoul((const char *)argv[2], &ps8After, 10);
     stChnPort.s32ChnId = CamOsStrtoul((const char *)argv[3], &ps8After, 10);
@@ -1002,6 +1022,7 @@ static MI_S32 _MI_RGN_IMPL_ForceUpdate(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32D
     char *ps8After = NULL;
     MI_HANDLE hHandle;
 
+    MI_RGN_ARGC_CHECK(997, argc, 2);
     hHandle = CamOsStrtoul((const char *)argv[1], &ps8After, 10);
     MI_RGN_INIT_CHECK(1070, return MI_ERR_RGN_NOTREADY);
     MI_RGN_HANDLE_CHECK(1071, hHandle, return MI_ERR_RGN_INVALID_HANDLE);
@@ -1038,6 +1059,7 @@ static MI_S32 _MI_RGN_IMPL_SetRealtimeFlip(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 
     MI_BOOL bOnOff;
     char *ps8After = NULL;
 
+    MI_RGN_ARGC_CHECK(1035, argc, 6);
     stChnPort.eModId = CamOsStrtoul((const char *)argv[1], &ps8After, 10);
     stChnPort.s32DevId = CamOsStrtoul((const char *)argv[2], &ps8After, 10);
     stChnPort.s32ChnId = CamOsStrtoul((const char *)argv[3], &ps8After, 10);
@@ -1055,6 +1077,7 @@ static MI_S32 _MI_RGN_IMPL_SetMaxCanvasForHandle(MI_SYS_DEBUG_HANDLE_t handle, M
     MI_RGN_IMPL_HandleListData_t *pstHld = NULL;
     char *ps8After = NULL;
 
+    MI_RGN_ARGC_CHECK(1050, argc, 3);
     hHandle = CamOsStrtoul((const char *)argv[1], &ps8After, 10);
     u16LimitNum = CamOsStrtoul((const char *)argv[2], &ps8After, 10);
     CamOsTsemDown(&g_stRgnListSem);
@@ -1078,6 +1101,7 @@ static MI_S32 _MI_RGN_IMPL_SetMaxCanvasForPath(MI_SYS_DEBUG_HANDLE_t handle, MI_
     MI_U16 u16LimitNum;
     char *ps8After = NULL;
 
+    MI_RGN_ARGC_CHECK(1075, argc, 6);
     stChnPort.eModId = CamOsStrtoul((const char *)argv[1], &ps8After, 10);
     stChnPort.s32DevId = CamOsStrtoul((const char *)argv[2], &ps8After, 10);
     stChnPort.s32ChnId = CamOsStrtoul((const char *)argv[3], &ps8After, 10);
@@ -1178,13 +1202,24 @@ static MI_S32 _MI_RGN_IMPL_OnHelp(MI_SYS_DEBUG_HANDLE_t h, MI_U32 u32DevId, void
 
 MI_S32 MI_RGN_IMPL_Init(MI_RGN_PaletteTable_t *pstPaletteTable)
 {
+    MI_S32 s32Ret = MI_SUCCESS;
+
     if (g_stRegionList.bUsrInitFlag == TRUE)
     {
         return MI_ERR_RGN_BUSY;
     }
     MI_RGN_PTR_CHECK(1282, pstPaletteTable, return MI_ERR_RGN_NULL_PTR);
-    mi_rgn_AccessDevice();
-    MI_RGN_DRV_InitBufWork();
+    s32Ret = mi_rgn_AccessDevice();
+    if (s32Ret != MI_SUCCESS)
+    {
+        return s32Ret;
+    }
+    s32Ret = MI_RGN_DRV_InitBufWork();
+    if (s32Ret != MI_SUCCESS)
+    {
+        mi_rgn_LeaveDevice();
+        return s32Ret;
+    }
     g_stRegionList.stWinManger.fpSetPalette(pstPaletteTable);
     memset(&g_stCapablity, 0, sizeof(mi_rgn_DrvCapability_t));
     g_stRegionList.stWinManger.fpGetCapability(&g_stCapablity);
@@ -1507,6 +1542,15 @@ MI_S32 MI_RGN_IMPL_GetCanvasInfo(MI_RGN_HANDLE hHandle, MI_RGN_CanvasInfo_t *pst
     if (s32ErrorCode != MI_SUCCESS)
     {
         DBG_EXIT_ERR(1695, "mmap failed.\n");
+        if (CAM_OS_LIST_EMPTY(&pstCanvasLd->canvasList))
+        {
+            g_stRegionList.stCvsManger.fpDiscardUserCanvas(pstLd->pstCanvasListHeadData);
+        }
+        else
+        {
+            g_stRegionList.stCvsManger.fpUpdateCanvas(pstLd->pstCanvasListHeadData);
+        }
+        pstLd->virtAddr = 0;
         goto EXIT;
     }
     mi_sys_VFlushInvCache((void *)pstLd->virtAddr, pstLd->u32Size);
@@ -1808,10 +1852,17 @@ inline MI_S32 mi_rgn_MemAllocCnt(MI_PHY pAddr, MI_U32 u32Size, MI_BOOL bMode)
 {
     MI_RGN_IMPL_BufCntData_t *pstBufCnt;
 
-    MI_RGN_BUG_ON(2063, !pAddr);
+    if (!pAddr)
+    {
+        return MI_ERR_RGN_NOMEM;
+    }
     CamOsTsemDown(&g_stBufCntSem);
     pstBufCnt = CamOsMemAlloc(sizeof(MI_RGN_IMPL_BufCntData_t));
-    MI_RGN_BUG_ON(2066, !pstBufCnt);
+    if (!pstBufCnt)
+    {
+        CamOsTsemUp(&g_stBufCntSem);
+        return MI_ERR_RGN_NOMEM;
+    }
     g_stBufCntHead.u32BufferCntKmalloc += sizeof(MI_RGN_IMPL_BufCntData_t);
     pstBufCnt->pAddr = pAddr;
     pstBufCnt->u32Size = u32Size;
@@ -1855,7 +1906,6 @@ inline MI_S32 mi_rgn_MemFreeCnt(MI_PHY addr, MI_BOOL bMode)
     }
     CamOsTsemUp(&g_stBufCntSem);
     DBG_ERR(2113, "Free buf error Bad addr is %px.\n", addr);
-    MI_RGN_BUG(2114);
     return MI_ERR_RGN_ILLEGAL_PARAM;
 }
 
@@ -1974,6 +2024,7 @@ MI_S32 mi_rgn_AccessDevice(void)
     if (!g_hSysDrvHandle)
     {
         DBG_EXIT_ERR(2285, "mi_sys_RegisterDev error.\n");
+        MI_RGN_DRV_Deinit();
         return MI_ERR_RGN_INVALID_HANDLE;
     }
     return MI_SUCCESS;

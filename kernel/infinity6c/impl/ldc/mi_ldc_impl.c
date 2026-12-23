@@ -285,6 +285,11 @@ static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_
         }
         if (pstUsrChnAttr->eInfoType)
         {
+            if (pstTmpInerChnAttr->eInfoType != pstUsrChnAttr->eInfoType)
+            {
+                memset(&pstTmpInerChnAttr->stDispMapInfo_X, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
+                memset(&pstTmpInerChnAttr->stDispMapInfo_Y, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
+            }
             pstTmpInerChnAttr->eInfoType = pstUsrChnAttr->eInfoType;
         }
         pConfigAddr    = pstUsrChnAttr->pConfigAddr;
@@ -328,8 +333,12 @@ static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_
 
     if (pConfigAddr && u32ConfigSize)
     {
-        u32ConfigSize += 1;
-        s32Ret = MI_LDC_COMMON_MemAlloc(pstChnInfo, "config_buf", &pstTmpInerChnAttr->stConfigBuf, u32ConfigSize, TRUE, FALSE);
+        if (u32ConfigSize == 0xFFFFFFFF)
+        {
+            s32Ret = MI_ERR_LDC_ILLEGAL_PARAM;
+            goto FAIL;
+        }
+        s32Ret = MI_LDC_COMMON_MemAlloc(pstChnInfo, "config_buf", &pstTmpInerChnAttr->stConfigBuf, u32ConfigSize + 1, TRUE, FALSE);
         if (s32Ret != MI_SUCCESS)
         {
             LDC_IMPL_ERR(530, "failed to alloc mem:%s\n", "config_buf");
@@ -385,24 +394,24 @@ static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_
     s32Ret = _MI_LDC_IMPL_TryInitAlgo(pstChnInfo, pstTmpInerChnAttr);
     if (s32Ret == MI_SUCCESS)
     {
-        if (pConfigAddr == NULL || u32ConfigSize == 0)
+        if (pstTmpInerChnAttr->stConfigBuf.phyAddr == pstCurInerChnAttr->stConfigBuf.phyAddr)
         {
             memset(&pstCurInerChnAttr->stConfigBuf, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
         }
         if (pstCurInerChnAttr->eInfoType == MI_LDC_MAPINFOTYPE_DISPMAP)
         {
-            if (pstDispMapInfo->pXmapAddr == NULL || pstDispMapInfo->u32XmapSize == 0)
+            if (pstTmpInerChnAttr->stDispMapInfo_X.phyAddr == pstCurInerChnAttr->stDispMapInfo_X.phyAddr)
             {
                 memset(&pstCurInerChnAttr->stDispMapInfo_X, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
             }
-            if (pstDispMapInfo->pYmapAddr == NULL || pstDispMapInfo->u32YmapSize == 0)
+            if (pstTmpInerChnAttr->stDispMapInfo_Y.phyAddr == pstCurInerChnAttr->stDispMapInfo_Y.phyAddr)
             {
                 memset(&pstCurInerChnAttr->stDispMapInfo_Y, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
             }
         }
         else if (pstCurInerChnAttr->eInfoType == MI_LDC_MAPINFOTYPE_SENSORCALIB)
         {
-            if (pstCalibInfo->pCalibPolyBinAddr == NULL || pstCalibInfo->u32CalibPolyBinSize == 0)
+            if (pstTmpInerChnAttr->stCalibInfo.phyAddr == pstCurInerChnAttr->stCalibInfo.phyAddr)
             {
                 memset(&pstCurInerChnAttr->stCalibInfo, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
             }
@@ -422,24 +431,24 @@ static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_
     }
 
 FAIL:
-    if (pConfigAddr == NULL || u32ConfigSize == 0)
+    if (pstTmpInerChnAttr->stConfigBuf.phyAddr == pstCurInerChnAttr->stConfigBuf.phyAddr)
     {
         memset(&pstTmpInerChnAttr->stConfigBuf, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
     }
     if (pstTmpInerChnAttr->eInfoType == MI_LDC_MAPINFOTYPE_DISPMAP)
     {
-        if (pstDispMapInfo->pXmapAddr == NULL || pstDispMapInfo->u32XmapSize == 0)
+        if (pstTmpInerChnAttr->stDispMapInfo_X.phyAddr == pstCurInerChnAttr->stDispMapInfo_X.phyAddr)
         {
             memset(&pstTmpInerChnAttr->stDispMapInfo_X, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
         }
-        if (pstDispMapInfo->pYmapAddr == NULL || pstDispMapInfo->u32YmapSize == 0)
+        if (pstTmpInerChnAttr->stDispMapInfo_Y.phyAddr == pstCurInerChnAttr->stDispMapInfo_Y.phyAddr)
         {
             memset(&pstTmpInerChnAttr->stDispMapInfo_Y, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
         }
     }
     else if (pstTmpInerChnAttr->eInfoType == MI_LDC_MAPINFOTYPE_SENSORCALIB)
     {
-        if (pstCalibInfo->pCalibPolyBinAddr == NULL || pstCalibInfo->u32CalibPolyBinSize == 0)
+        if (pstTmpInerChnAttr->stCalibInfo.phyAddr == pstCurInerChnAttr->stCalibInfo.phyAddr)
         {
             memset(&pstTmpInerChnAttr->stCalibInfo, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
         }
@@ -854,6 +863,12 @@ static MI_S32 _MI_LDC_IMPL_CreateDeviceWrap(MI_LDC_DEV devId, MI_BOOL bExternal)
     }
 
     pstDevInfo = CamOsMemAlloc(sizeof(MI_LDC_IMPL_DevInfo_t));
+    if (pstDevInfo == NULL)
+    {
+        LDC_IMPL_ERR(1312, "failed to alloc dev info\n");
+        s32Ret = MI_ERR_LDC_NOMEM;
+        goto EXIT;
+    }
     memset(pstDevInfo, 0, sizeof(MI_LDC_IMPL_DevInfo_t));
     pstDevInfo->u32DevId       = devId;
     pstDevInfo->u32MagicNumber = LDC_DEV_MAGIC;
@@ -863,13 +878,18 @@ static MI_S32 _MI_LDC_IMPL_CreateDeviceWrap(MI_LDC_DEV devId, MI_BOOL bExternal)
     if (!bExternal && _MI_LDC_IMPL_RegisterSysDev(pstDevInfo, devId) != MI_SUCCESS)
     {
         LDC_IMPL_ERR(1319, "Fail to register sys dev.\n");
+        s32Ret = MI_ERR_LDC_FAIL;
         goto FAIL;
     }
 
     if (_MI_LDC_IMPL_RegisterMHalDev(pstDevInfo, devId) != MI_SUCCESS)
     {
         LDC_IMPL_ERR(1326, "Fail to register mhal dev.\n");
-        _MI_LDC_IMPL_UnRegisterSysDev(pstDevInfo);
+        if (!bExternal)
+        {
+            _MI_LDC_IMPL_UnRegisterSysDev(pstDevInfo);
+        }
+        s32Ret = MI_ERR_LDC_FAIL;
         goto FAIL;
     }
 
@@ -1108,6 +1128,7 @@ static MI_S32 _MI_LDC_IMPL_DestroyChannelWrap(MI_LDC_DEV devId, MI_LDC_CHN chnId
 
     if (pstChnInfo->bAttached)
     {
+        CamOsTsemUp(&pstDevInfo->stDevLock);
         LDC_IMPL_ERR(1594, "Please detach chn before destroy\n");
         return MI_ERR_LDC_CHN_NOT_STOP;
     }

@@ -57,7 +57,7 @@ MI_CV_RetCode_e default_MemAlloc(MI_CV_BufBlock_t *pstBufBlock)
     if (pBuf == NULL)
     {
         ALG_ERR(104, "Malloc failed, size = %d.\n", pstBufBlock->u32BufSz);
-        return E_MI_CV_SUCCESS;
+        return E_MI_CV_ERROR;
     }
 
     pstBufBlock->pBufAddr = pBuf;
