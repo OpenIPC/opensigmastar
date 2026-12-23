@@ -27,8 +27,9 @@ software written for the SDK headers builds and runs unchanged.
 
 It is rebuilt from SigmaStar's binary, the `mi.ko` of 2024-06-18
 ("project_commit.699b9f2 sdk_commit.7d2dfd4 mhal_commit.f76c372",
-gcc 9.1), which OpenIPC firmware ships. It is not SigmaStar's source, and it is not an independent design:
-file names, function names, types and behaviour are SigmaStar's.
+gcc 9.1), which OpenIPC firmware ships. It is not SigmaStar's source, and it is
+not an independent design: file names, function names, types and behaviour are
+SigmaStar's.
 
 That module has full debug information: every file name and path, every
 function with its parameters and local variables, and every type with its
@@ -38,6 +39,23 @@ split. Macros are not in the debug information, so their names are ours and
 their values come from the binary.
 
 `interface/src/ldc/cjson.c` is cJSON (MIT) and keeps its licence text.
+
+## Bugs fixed
+
+SigmaStar's module has many bugs, and the first commit has them too. The
+ones found are listed with their status in
+[infinity6c-vendor-bugs.md](infinity6c-vendor-bugs.md). The commits after it fix
+197, among them:
+
+- an application could write over kernel memory or stop the kernel with wrong
+  ioctl arguments, buffer handles or debug commands
+- after a streaming process was killed, the next start could stop the kernel
+- when the encoder did not stop in time, unloading the module could stop the
+  kernel
+
+Commands, structures, exports and module parameters did not change, so
+SigmaStar's libraries work as before. The bugs still open are
+in the list too.
 
 ## Build
 
@@ -50,7 +68,8 @@ The kernel tree must have SigmaStar's `drivers/sstar`, as OpenIPC's has.
 
 ## How it was checked
 
-All of this compares the source, before any bug fix, with SigmaStar's `mi.ko`.
+This compares the source, before any bug fix, with SigmaStar's `mi.ko`. The last
+point is about the module with the fixes.
 
 - **Interface:** the same 564 exported symbols and the same 103 module
   parameters with the same types, permissions and defaults. The kernel symbols
@@ -77,6 +96,11 @@ All of this compares the source, before any bug fix, with SigmaStar's `mi.ko`.
   same. The other six differ only in values that SigmaStar's code takes from
   uninitialised memory or from beyond a table, and in timing. H.264 and H.265
   give the same number of frames. The runs reach 63 % of the module's functions.
+- **After the fixes:** exports and parameters are still the same, and all 81
+  scenarios ran again without a kernel crash. The results differ from
+  SigmaStar's only where a bug was fixed, in values taken from uninitialised
+  memory, and in timing. The numbers of frames are the same. Error paths that
+  need failing hardware were only checked by reading.
 
 The emulated comparison does not cover every branch of every function, and
 qemu-bench gives no JPEG frames and does not model picture quality, automatic
