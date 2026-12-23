@@ -264,6 +264,8 @@ void DrvAudApiDtsInit(void)
         ret = CamOfPropertyReadU32Array(pDevNode, dts_amp_gpio_str, _gaAmpGpio, 4);
         if (!ret)
         {
+            const char *label = of_find_property(pDevNode, dts_amp_gpio_str, NULL)->name;
+
             if (mdrv_padmux_active())
             {
                 HalAudOsApiChangeAmpGpio(&_gaAmpGpio[0], 0);
@@ -272,7 +274,7 @@ void DrvAudApiDtsInit(void)
 
             if (_gaAmpGpio[0] != AMP_GPIO_INVALID)
             {
-                ret = CamGpioRequest(_gaAmpGpio[0], dts_amp_gpio_str);
+                ret = CamGpioRequest(_gaAmpGpio[0], label);
                 if (ret)
                 {
                     ERRMSG("%s, Failed to gpio_request amp-gpio chn0 !\n", __FUNCTION__);
@@ -281,7 +283,7 @@ void DrvAudApiDtsInit(void)
 
             if (_gaAmpGpio[2] != AMP_GPIO_INVALID)
             {
-                ret = CamGpioRequest(_gaAmpGpio[2], dts_amp_gpio_str);
+                ret = CamGpioRequest(_gaAmpGpio[2], label);
                 if (ret)
                 {
                     ERRMSG("%s, Failed to gpio_request amp-gpio chn1 !\n", __FUNCTION__);
