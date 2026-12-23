@@ -492,7 +492,10 @@ int __init SstarCsiInit(void)
 
     ret = CamPlatformDriverRegister(&g_stCsiDriver);
     if (ret)
+    {
         CSI_ERR("[CSI] register driver fail");
+        unregister_chrdev_region(g_stDevNo, 1);
+    }
 
     return ret;
 }
@@ -500,4 +503,5 @@ int __init SstarCsiInit(void)
 void __exit SstarCsiExit(void)
 {
     CamPlatformDriverUnregister(&g_stCsiDriver);
+    unregister_chrdev_region(g_stDevNo, 1);
 }

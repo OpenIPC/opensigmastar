@@ -43,5 +43,6 @@ MI_S32 MI_IPU_TrackThreadInit(pid_t tgid);
 MI_S32 MI_IPU_TrackThreadExit(pid_t tgid);
 
 MI_S32 MI_IPU_Init(ipu_dev_t **ppstIpuDev, IPU_Task_Struct_t **ppastTaskStruct, MI_IPU_drv_struct **ppstDrvStruct);
+void   MI_IPU_DeInit(void);
 
 #endif

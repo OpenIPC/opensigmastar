@@ -161,6 +161,8 @@ static int _SstarSensorIfProbe(struct platform_device *pdev)
     return 0;
 }
 
+extern void WritePWMRelease(void);
+
 static int _SstarSensorIfRemove(struct platform_device *pdev)
 {
     SensorIfData_t *pdata = dev_get_platdata(&pdev->dev);
@@ -171,6 +173,7 @@ static int _SstarSensorIfRemove(struct platform_device *pdev)
     unregister_chrdev_region(pdata->g_stDevNo, 1);
 
     DrvSensorifDeinitCommon();
+    WritePWMRelease();
 
     misc_deregister(pSensorIfDev);
     kfree(pdata);

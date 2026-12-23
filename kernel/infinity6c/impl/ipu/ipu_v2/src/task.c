@@ -372,6 +372,20 @@ void MI_IPU_Mapping_Riu_ChipTop_IPU_Space(ipu_dev_t **ppstIpuDev, IPU_Task_Struc
     *ppastTaskStruct = pstDrvStruct->paTaskStruct[0];
 }
 
+void MI_IPU_Unmapping_Riu_ChipTop_IPU_Space(MI_IPU_drv_struct *pstDrvStruct)
+{
+    if (pstDrvStruct->pChipTopSpace)
+    {
+        iounmap(pstDrvStruct->pChipTopSpace);
+        pstDrvStruct->pChipTopSpace = NULL;
+    }
+    if (pstDrvStruct->pIpuSpace)
+    {
+        iounmap(pstDrvStruct->pIpuSpace + IPU_REG_OFFSET);
+        pstDrvStruct->pIpuSpace = NULL;
+    }
+}
+
 static inline MI_S32 _MI_IPU_Get_TaskBlock(MI_U32 u32DevId, MI_IPU_LFW_Dev_t *pstLfwDev)
 {
     pstLfwDev->pstTaskStruct = pgstDrvStruct->paTaskStruct[u32DevId];

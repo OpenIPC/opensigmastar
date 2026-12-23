@@ -24,6 +24,7 @@ int hal_swdisp_isr_handle(uint32_t dev_id);
 static ipu_dev_t *pgstIpuDev __maybe_unused;
 static IPU_Task_Struct_t *pgastTaskStruct[1];
 static lfw_ccif_dev_t *pgastLfwCcifDev[1] __maybe_unused;
+static MI_U32 gu32IpuVirq;
 
 static irqreturn_t MI_IPU_Isr(int irq, void *dev_id)
 {
@@ -81,6 +82,10 @@ static inline MI_S32 _MI_IPU_RequestIrq(MI_U32 u32DevId, MI_IPU_drv_struct *pstD
     {
         CamOsPrintf("request_irq failed\n");
     }
+    else
+    {
+        gu32IpuVirq = u32Virq;
+    }
 
     return s32Ret;
 }
@@ -97,4 +102,13 @@ int MI_IPU_CCIF_dev_init(ipu_dev_t *pstIpuDev, IPU_Task_Struct_t **ppastTaskStru
     }
 
     return _MI_IPU_RequestIrq(0, pstDrvStruct, u32Virq);
+}
+
+void MI_IPU_CCIF_dev_deinit(void)
+{
+    if (gu32IpuVirq)
+    {
+        free_irq(gu32IpuVirq, &pgastTaskStruct[0]);
+        gu32IpuVirq = 0;
+    }
 }

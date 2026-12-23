@@ -104,4 +104,24 @@ point is about the module with the fixes.
 
 The emulated comparison does not cover every branch of every function, and
 qemu-bench gives no JPEG frames and does not model picture quality, automatic
-exposure, sound or real timing. **Nothing has run on hardware yet.**
+exposure, sound or real timing.
+
+## On a camera
+
+Tested on one SSC377D camera (IMX335, 2592x1944, OpenIPC, kernel 5.10.61). The
+module was loaded in place of SigmaStar's; the libraries, the sensor driver and
+the streaming program stayed as they were. The streaming tests also ran with
+SigmaStar's module.
+
+- **H.264, H.265, second stream, JPEG:** same frame counts and sizes. The
+  bitrate, the snapshot size and the mean brightness and colour are close to
+  SigmaStar's in the same light.
+- **Sound input (Opus), on-screen text, flip and mirror, motion detection,
+  constant bitrate:** they work.
+- **Hard kill:** the streaming program was killed ten times while streaming and
+  started again. No crash, and no memory was lost.
+- **Unload and load again:** works. After SigmaStar's module is unloaded, the
+  next load crashes the kernel, on the camera and in qemu-bench.
+
+Not tested on hardware: sound output, the IPU, LDC, HDR, other sensors, and
+suspend and resume.

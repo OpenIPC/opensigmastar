@@ -84,6 +84,14 @@ void DrvRgnModuleDeInition(void)
             return;
         }
     }
+    if (g_stRgnDevice.devicenode)
+    {
+        if (!IS_ERR(g_stRgnDevice.devicenode))
+        {
+            CamDeviceDestroy(g_pstRgnClass, g_stRgnDevice.tDevNumber);
+        }
+        g_stRgnDevice.devicenode = NULL;
+    }
     if (g_stRgnDevice.cdev.count)
     {
         cdev_del(&g_stRgnDevice.cdev);

@@ -43,6 +43,7 @@ struct MI_RGN_AttachResInfo_s
 typedef struct MI_RGN_AttachResInfo_s MI_RGN_AttachResInfo_t;
 
 void DrvRgnModuleInition(void);
+void DrvRgnModuleDeInition(void);
 
 CamProcEntry_t *MI_DEVICE_GetProcModuleDir(void);
 void number_write(char *pBuf, int nLen, void *pData);
@@ -367,6 +368,11 @@ static MI_DEVICE_Object_t rgn__midevice = {
     .pstRwsem     = &mi_rgnApiCallRwsem,
 };
 
+static void __exit MI_RGN_IOCTL_Rmmod(const char *name)
+{
+    DrvRgnModuleDeInition();
+}
+
 static MI_DBG_LEVEL_e rgn_debug_level = MI_DBG_WRN;
 static char           rgn_debug_file[256];
 static char           rgn_debug_func[256];
@@ -380,7 +386,7 @@ static CamProcEntry_t *debug_func_file;
 static CamProcEntry_t *module_version_file;
 
 MI_MODULE_Insmod rgn__Insmod __initdata = MI_RGN_IOCTL_Insmod;
-MI_MODULE_Rmmod rgn__Rmmod   __exitdata = NULL;
+MI_MODULE_Rmmod rgn__Rmmod   __exitdata = MI_RGN_IOCTL_Rmmod;
 
 int __init rgn__module_init(void)
 {

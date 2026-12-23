@@ -1,9 +1,10 @@
 # Infinity6c: SigmaStar bugs found
 
 Bugs found in SigmaStar's Infinity6c kernel module `mi.ko` while rebuilding it
-from source. The fixes were tested in QEMU and by reading the code, not on a
-camera. The interface to SigmaStar's libraries is unchanged: commands,
-structures, exports and module parameters are the same.
+from source. The fixes were tested in QEMU and by reading the code, and the
+fixed module runs on an SSC377D camera; error paths that need failing hardware
+were not reproduced there. The interface to SigmaStar's libraries is unchanged:
+commands, structures, exports and module parameters are the same.
 
 Class:
 
@@ -20,7 +21,7 @@ Status:
 - open: real, not fixed yet; the note says why if there is a reason
 - not a bug: checked again and found intended or without effect
 
-Totals for A, B and +: fixed 197, open 9, not a bug 8. Class C: 52, not fixed.
+Totals for A, B and +: fixed 204, open 9, not a bug 8. Class C: 52, not fixed.
 
 Many of the debug files can be written only by root. Bugs behind them are in
 class A because they are easy to hit, not because every user can reach them.
@@ -82,6 +83,8 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | + | fixed | `impl/sys/mi_sys_impl.c` `MI_SYS_IMPL_Va2Pa` | An address that is not mapped stops the kernel. |  |
 | + | fixed | `impl/sys/mi_sys_dma.c` memset, memcpy, fill and blit functions | A zero address, stride or size stops the kernel. |  |
 | + | fixed | `impl/sys/mi_sys_impl.c` `MI_SYS_IMPL_RegisterDev` | Module ids and counts out of range stop the kernel, and a second driver could take over a device that is in use. |  |
+| + | fixed | `impl/sys/mi_sys_poll.c` `MI_SYS_Poll_DestoryPollDev` | A wrong device number is used, so `mi_poll` stays registered after the module is unloaded. The next load fails and the kernel crashes. | seen on a camera |
+| + | fixed | `impl/sys/mi_sys_mma_heap.c` | The kernel keeps the MMU error callback after the module is unloaded. |  |
 
 ## ISP
 
@@ -138,6 +141,9 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | B | fixed | `mhal/sensorif/drv/src/common/drv_sensor_if.c` `_DrvSensorSetSkipFrame` | The skip flag stays set after a failure. |  |
 | B | fixed | `mhal/csi/drv/src/linux/drv_csi_module.c` `_CsiProbe` | An interrupt number that was never set is freed. |  |
 | B | fixed | `impl/sensor/mi_sensor_impl.c` `MI_SENSOR_IMPL_Init` | Success is returned after a failed allocation. |  |
+| + | fixed | `mhal/sensorif/drv/src/common/pwm_hacking.c` | The PWM channel is not given back on unload, so the next load cannot use it. | seen on a camera |
+| + | fixed | `mhal/sensorif/drv/src/common/pwm_hacking.c` `WritePWMDuty` | Sets the period from an uninitialised value, not the duty cycle. A failed request is used as a NULL pointer here and in two more functions. |  |
+| + | fixed | `mhal/csi/drv/src/linux/drv_csi_module.c` `SstarCsiExit` | The device number stays reserved after the module is unloaded. |  |
 
 ## VIF
 
@@ -193,6 +199,7 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | B | fixed | `impl/rgn/mi_rgn_drv.c` `_MI_RGN_DRV_MisysBufDel` | A buffer is given back to the wrong heap (also line 1095). | line 1095 fixed; line 1110 is not a bug (the free function of the private heap falls back to the main heap) |
 | B | fixed | `mhal/rgn/drv/src/drv_rgn_ctx.c` `DrvRgnCtxAllocGopCtx` | A failed creation leaves the slot marked as used (also line 80 and `drv_rgn_if.c:201-245`). |  |
 | B | fixed | `mhal/rgn/drv/src/linux/drv_rgn_module.c` `DrvRgnModuleInit` | A driver that could not be registered is unregistered. |  |
+| + | fixed | `interface/src/rgn/rgn_ioctl.c`, `mhal/rgn/drv/src/linux/rgn_module.c` | Nothing is released on unload, so the `mrgn` device stays registered. |  |
 
 ## LDC
 
@@ -298,6 +305,7 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | B | not a bug | `impl/ipu/ipu_v2/src/interface.c` `MI_IPU_TrackThreadInit` | A failed allocation counts the thread without a record. | the exit function lowers the counter with or without a record |
 | B | fixed | `impl/ipu/ipu_v2/src/interface.c` `MI_IPU_IMPL_GetChannelId` | Success is returned when no channel is free. | the number 256 is still written, because the library tests for it |
 | B | fixed | `impl/ipu/ipu_v2/src/irq.c` `MI_IPU_CCIF_dev_init` | A failed interrupt request is only logged. | creating the device then returns an error |
+| + | fixed | `interface/src/ipu/ipu_v2/ipu_ioctl.c` | There is no unload code. The interrupt handler, `/sys/dla` and the register mappings stay after the module is gone, and the kernel crashes on the next load or when `/proc/interrupts` is read. | seen on a camera |
 
 ## shadow
 

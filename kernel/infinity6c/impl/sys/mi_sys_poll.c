@@ -240,7 +240,7 @@ void MI_SYS_Poll_DestoryPollDev(void)
 {
     if (!IS_ERR(cdev_class))
     {
-        CamDeviceDestroy(cdev_class, MKDEV(devno, 0));
+        CamDeviceDestroy(cdev_class, devno);
     }
     CamOsSpinDeinit(&g_PollSpinlock);
     cdev_del(&m_cdev);

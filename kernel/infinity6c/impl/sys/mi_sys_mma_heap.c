@@ -420,6 +420,7 @@ MI_S32 MI_SYS_Mma_AllocatorDestory(MI_SYS_Mma_Allocator_t *pst_mma_allocator)
     if (pst_mma_allocator->bEnableMmu)
     {
         MDrv_MMU_Enable(0);
+        MDrv_MMU_CallbackFunc(NULL);
         g_mmuMmaEnable = FALSE;
         CamOsMemRelease(pst_mma_allocator->pstMmaMmuInfo->pstmmu_pa_slices);
         CamOsMemRelease(pst_mma_allocator->pstMmaMmuInfo->pstmmu_va_entry_refcnt);

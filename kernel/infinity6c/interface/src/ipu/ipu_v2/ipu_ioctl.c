@@ -150,6 +150,12 @@ static void mi_ipu_insmod(const char *name)
     CamOsPrintf("module [%s] init\n", name);
 }
 
+static void __exit mi_ipu_rmmod(const char *name)
+{
+    MI_IPU_CCIF_dev_deinit();
+    MI_IPU_DeInit();
+}
+
 static void mi_ipu_process_init(MI_COMMON_Client_t *client)
 {
     MI_IPU_TrackThreadInit(client->pid);
@@ -187,7 +193,7 @@ static CamProcEntry_t *debug_func_file;
 static CamProcEntry_t *module_version_file;
 
 MI_MODULE_Insmod ipu__Insmod __initdata = mi_ipu_insmod;
-MI_MODULE_Rmmod ipu__Rmmod   __exitdata;
+MI_MODULE_Rmmod ipu__Rmmod   __exitdata = mi_ipu_rmmod;
 
 int __init ipu__module_init(void)
 {

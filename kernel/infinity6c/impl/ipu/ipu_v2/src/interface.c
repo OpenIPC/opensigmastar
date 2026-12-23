@@ -1482,6 +1482,22 @@ static inline void MI_IPU_ClockInit(void)
     Hal_Ipu_PowerOnPll(stDrvStruct.pChipTopSpace);
 }
 
+static void MI_IPU_SysFsDeInit(void)
+{
+    if (dla_kobj)
+    {
+        sysfs_remove_files(dla_kobj, dla_g);
+        kobject_put(dla_kobj);
+        dla_kobj = NULL;
+    }
+}
+
+void MI_IPU_DeInit(void)
+{
+    MI_IPU_SysFsDeInit();
+    MI_IPU_Unmapping_Riu_ChipTop_IPU_Space(pstDrvStruct);
+}
+
 MI_S32 MI_IPU_Init(ipu_dev_t **ppstIpuDev, IPU_Task_Struct_t **ppastTaskStruct, MI_IPU_drv_struct **ppstDrvStruct)
 {
     int    i;

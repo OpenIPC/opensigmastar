@@ -364,6 +364,8 @@ void MI_IPU_DevInUse_Unlock(E_DevInUse_Type type);
 
 void MI_IPU_Mapping_Riu_ChipTop_IPU_Space(ipu_dev_t **ppstIpuDev, IPU_Task_Struct_t **ppastTaskStruct, MI_IPU_drv_struct *pstDrvStruct);
 
+void MI_IPU_Unmapping_Riu_ChipTop_IPU_Space(MI_IPU_drv_struct *pstDrvStruct);
+
 void MI_IPU_Update_IpuLog_Param(ipu_log_param *pIpuLogParam);
 
 void MI_IPU_Update_SerialMode(MI_U32 u32SerialMode);

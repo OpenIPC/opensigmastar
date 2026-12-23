@@ -4,6 +4,8 @@
 
 static struct pwm_device *pwm_dev;
 
+void WritePWMRelease(void);
+
 s32 WritePWMConfig(u16 PWM_Device, VIFCamPwmState_t *PwmState)
 {
     struct CamPwmState tCamPwmState;
@@ -32,8 +34,10 @@ s32 WritePWMDuty(u16 PWM_Device, u64 duty)
     if (pwm_dev)
         CamPwmFree(pwm_dev);
     pwm_dev = CamPwmRequest(PWM_Device, NULL);
+    if (!pwm_dev)
+        return -1;
     tCamPwmState.duty = duty;
-    CamPwmConfig(pwm_dev, 0, &tCamPwmState);
+    CamPwmConfig(pwm_dev, CAM_PWM_DUTY, &tCamPwmState);
     return 0;
 }
 EXPORT_SYMBOL(WritePWMDuty);
@@ -45,6 +49,8 @@ s32 WritePWMPeriod(u16 PWM_Device, u64 Period)
     if (pwm_dev)
         CamPwmFree(pwm_dev);
     pwm_dev = CamPwmRequest(PWM_Device, NULL);
+    if (!pwm_dev)
+        return -1;
     tCamPwmState.period = Period;
     CamPwmConfig(pwm_dev, 0, &tCamPwmState);
     return 0;
@@ -58,8 +64,19 @@ s32 WritePWMOnoff(u16 PWM_Device, bool enabled)
     if (pwm_dev)
         CamPwmFree(pwm_dev);
     pwm_dev = CamPwmRequest(PWM_Device, NULL);
+    if (!pwm_dev)
+        return -1;
     tCamPwmState.enabled = enabled;
     CamPwmConfig(pwm_dev, 3, &tCamPwmState);
     return 0;
 }
 EXPORT_SYMBOL(WritePWMOnoff);
+
+void WritePWMRelease(void)
+{
+    if (pwm_dev)
+    {
+        CamPwmFree(pwm_dev);
+        pwm_dev = NULL;
+    }
+}

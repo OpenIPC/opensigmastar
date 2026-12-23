@@ -59,7 +59,6 @@ static int _DrvRgnModuleProbe(struct platform_device *pdev)
 static int _DrvRgnModuleRemove(struct platform_device *pdev)
 {
     DrvRgnModuleDeInition();
-    CamDeviceUnregister(g_stRgnDevice.devicenode);
     return 0;
 }
 
