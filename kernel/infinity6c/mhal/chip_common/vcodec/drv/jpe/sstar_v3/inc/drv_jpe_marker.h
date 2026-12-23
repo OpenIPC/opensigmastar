@@ -1,0 +1,88 @@
+#ifndef _MHAL_CHIP_COMMON_VCODEC_DRV_JPE_SSTAR_V3_INC_DRV_JPE_MARKER_H_
+#define _MHAL_CHIP_COMMON_VCODEC_DRV_JPE_SSTAR_V3_INC_DRV_JPE_MARKER_H_
+
+#include "../../../../hal/common/inc/mhve_def.h"
+#include "cam_os_wrapper.h"
+#include <linux/types.h>
+
+typedef enum
+{
+    JPEG_MARKER_SOF0 = 65472,
+    JPEG_MARKER_SOF1 = 65473,
+    JPEG_MARKER_SOF2 = 65474,
+    JPEG_MARKER_SOF3 = 65475,
+    JPEG_MARKER_SOF5 = 65477,
+    JPEG_MARKER_SOF6 = 65478,
+    JPEG_MARKER_SOF7 = 65479,
+    JPEG_MARKER_JPG = 65480,
+    JPEG_MARKER_SOF9 = 65481,
+    JPEG_MARKER_SOF10 = 65482,
+    JPEG_MARKER_SOF11 = 65483,
+    JPEG_MARKER_SOF13 = 65485,
+    JPEG_MARKER_SOF14 = 65486,
+    JPEG_MARKER_SOF15 = 65487,
+    JPEG_MARKER_DHT = 65476,
+    JPEG_MARKER_DAC = 65484,
+    JPEG_MARKER_RST0 = 65488,
+    JPEG_MARKER_RST1 = 65489,
+    JPEG_MARKER_RST2 = 65490,
+    JPEG_MARKER_RST3 = 65491,
+    JPEG_MARKER_RST4 = 65492,
+    JPEG_MARKER_RST5 = 65493,
+    JPEG_MARKER_RST6 = 65494,
+    JPEG_MARKER_RST7 = 65495,
+    JPEG_MARKER_SOI = 65496,
+    JPEG_MARKER_EOI = 65497,
+    JPEG_MARKER_SOS = 65498,
+    JPEG_MARKER_DQT = 65499,
+    JPEG_MARKER_DNL = 65500,
+    JPEG_MARKER_DRI = 65501,
+    JPEG_MARKER_DHP = 65502,
+    JPEG_MARKER_EXP = 65503,
+    JPEG_MARKER_APP0 = 65504,
+    JPEG_MARKER_APP1 = 65505,
+    JPEG_MARKER_APP2 = 65506,
+    JPEG_MARKER_APP3 = 65507,
+    JPEG_MARKER_APP4 = 65508,
+    JPEG_MARKER_APP5 = 65509,
+    JPEG_MARKER_APP6 = 65510,
+    JPEG_MARKER_APP7 = 65511,
+    JPEG_MARKER_APP8 = 65512,
+    JPEG_MARKER_APP9 = 65513,
+    JPEG_MARKER_APP10 = 65514,
+    JPEG_MARKER_APP11 = 65515,
+    JPEG_MARKER_APP12 = 65516,
+    JPEG_MARKER_APP13 = 65517,
+    JPEG_MARKER_APP14 = 65518,
+    JPEG_MARKER_APP15 = 65519,
+    JPEG_MARKER_JPG0 = 65520,
+    JPEG_MARKER_JPG8 = 65528,
+    JPEG_MARKER_JPG13 = 65533,
+    JPEG_MARKER_COM = 65534,
+} JPEG_MARKER_TYPE;
+
+typedef struct
+{
+    void *pJpeHeader;
+    uint32 u32HeaderOffset;
+    struct CamOsListHead_t head;
+    u32 u32Width;
+    u32 u32Height;
+    u8 u8Fmt;
+    u8 u8RcMode;
+    u8 u8QFactor;
+    u8 bDefaultDriEnable;
+    u32 u32RestartInterval;
+    u32 u32UserDataSize;
+    void *pUserData;
+    u8 *pu8YQTable;
+    u8 *pu8CQTable;
+} ST_JpeHeaderMarker;
+
+int DrvJpeMarkerInit(ST_JpeHeaderMarker *pstHeaderObj);
+
+void DrvJpeMarkerRelease(ST_JpeHeaderMarker *pstHeaderObj);
+
+int DrvJpeMarkerEncHeader(ST_JpeHeaderMarker *pstMarker, void *pstVirAddr, u32 u32BufSize, u8 u8ReEnc);
+
+#endif

@@ -18,6 +18,7 @@ so it can be fixed and does not depend on a blob built for one kernel.
 | iford | SSC029A, SSC029B, SSC029C | `iford` | SigmaStar's Iford SDK IMD00V2.1.0 kernel (5.10.117); no OpenIPC kernel yet |
 | ifliegen | SSC034A, SSC034B | `ifliegen` | SigmaStar's Ifliegen SDK ILSSV01C12 kernel (4.9.84); no OpenIPC kernel yet |
 | mercury6 | SSC359G, MSC359G, SSD268G, SSC8836 | `mercury6` | [`sigmastar-mercury6`](https://github.com/OpenIPC/linux/tree/sigmastar-mercury6) (4.9.227), SigmaStar's Mercury6 kernel from the Tapo H500 GPL package |
+| infinity6c | SSC377, SSC377D, SSC377DE, SSC377QE, SSC378DE, SSC378QE | `infinity6c` | [`sigmastar-infinity6c`](https://github.com/OpenIPC/linux/tree/sigmastar-infinity6c) (5.10.61) |
 
 ## SigmaStar families in OpenIPC
 
@@ -53,7 +54,7 @@ the [openipc.org SigmaStar catalogue](https://openipc.org/cameras/vendors/sigmas
 | infinity6b0 | Ispahan | 0xF2 (242) | SSC333, SSC335, SSC337 (`ssc009a`); SSC335DE, SSC337DE (`ssc009b`); SSC333DE; and others | [`sigmastar-infinity6b0`](https://github.com/OpenIPC/linux/tree/sigmastar-infinity6b0) (4.9.84) | [`sigmastar-osdrv-infinity6b0`](https://github.com/OpenIPC/firmware/tree/master/general/package/sigmastar-osdrv-infinity6b0) | — |
 | mercury6 | Tiramisu | 0xF4 (244) | SSC359G (also marked MSC359G), SSC8836Q-H; and others | [`sigmastar-mercury6`](https://github.com/OpenIPC/linux/tree/sigmastar-mercury6) (4.9.227) | — | `mercury6` |
 | pioneer3 | Ikayaki | 0xF5 (245) | — | — | — | — |
-| infinity6c | Maruko | 0xF9 (249) | SSC377, SSC377D (`ssc027a`); SSC377DE, SSC377QE, SSC378DE, SSC378QE (`ssc027d`); and others | [`sigmastar-infinity6c`](https://github.com/OpenIPC/linux/tree/sigmastar-infinity6c) (5.10.61) | [`sigmastar-osdrv-infinity6c`](https://github.com/OpenIPC/firmware/tree/master/general/package/sigmastar-osdrv-infinity6c) | — |
+| infinity6c | Maruko | 0xF9 (249) | SSC377, SSC377D (`ssc027a`); SSC377DE, SSC377QE, SSC378DE, SSC378QE (`ssc027d`); and others | [`sigmastar-infinity6c`](https://github.com/OpenIPC/linux/tree/sigmastar-infinity6c) (5.10.61) | [`sigmastar-osdrv-infinity6c`](https://github.com/OpenIPC/firmware/tree/master/general/package/sigmastar-osdrv-infinity6c) | `infinity6c` |
 | infinity6f | Souffle | 0xFB (251) | — | — | — | — |
 | infinity6d | Iford | — | SSC029A, SSC029B, SSC029C (SDK board `ssz029c`); and others | — (SDK kernel 5.10.117) | — | `iford` |
 | infinity6g (probably) | Ifliegen | — | SSC385 (`ssc034a`, QFN128); `ssc034b` (QFN88); SSC385D, SSC387 (probably); and others | — (SDK kernel 4.9.84) | — | `ifliegen` |
@@ -161,6 +162,7 @@ relocations are unchanged.
 | `open_hdmi.ko` | infinity2m | Switches the HDMI output on through that API, from sysfs: `/sys/kernel/open_hdmi/output` (write `1080p60`, `1080p50`, `720p60`, `720p50`, `1024x768p60`, `1280x1024p60`, `1440x900p60` or `off`), `hpd`, `edid`. Parameters `output=` (on at load) and `color=rgb444\|yuv444` (RGB 4:4:4 by default, as the display hands the transmitter RGB; `yuv444` has the transmitter convert to YCbCr). | this repository (`kernel/hdmi`) |
 
 | `mhal.ko`, `mi_common.ko`, `mi_sys.ko`, `mi_sensor.ko`, `mi_vif.ko`, `mi_isp.ko`, `mi_scl.ko`, `mi_rgn.ko`, `mi_ldc.ko`, `mi_shadow.ko`, `mi_venc.ko`, `mi_ai.ko`, `mi_ao.ko` | mercury6 | SigmaStar's whole Mercury6 camera media stack: the MHAL hardware layer (all 251 files: ISP and its 3A, VIF/CSI/sensor interface, scaler, encoders, display, audio, ...) and the MI modules; drop-ins for the SDK's modules, including the dewarp (ePTZ) and MVE algorithm libraries SigmaStar's `mi_ldc` linked as prebuilt archives | rebuilt in this repository from SigmaStar's 2021-11-16 Mercury6 modules, whose full debug information names every original file, function, type and line (`kernel/mercury6`); see [docs/mercury6.md](docs/mercury6.md) |
+| `mi.ko` | infinity6c | SigmaStar's whole Infinity6c camera media stack in one module: the hardware layer and all MI modules; a drop-in for the SDK's `mi.ko` | rebuilt in this repository from SigmaStar's 2024-06-18 module, which has full debug information (`kernel/infinity6c`); see [docs/infinity6c.md](docs/infinity6c.md) |
 
 ### Libraries from source
 
@@ -189,8 +191,8 @@ make -C kernel KDIR=<kernel> CHIPARCH=infinity2m \
 ```
 
 iford and ifliegen build the same way against their SDK kernels, and
-mercury6 against a Mercury6 4.9.227 kernel; the docs pages give the kernel
-configs and toolchains.
+mercury6 against a Mercury6 4.9.227 kernel, infinity6c against OpenIPC/linux
+`sigmastar-infinity6c`; the docs pages give the kernel configs and toolchains.
 
 mercury6's user-space libraries build with the toolchain alone:
 
@@ -226,7 +228,8 @@ family's libraries: for infinity2m with `sstarFb.h`, the ones OpenIPC
 firmware ships; for iford and ifliegen, the SDK's `release/include` as
 shipped, which their module builds use too; for mercury6, the
 `release/include` of the Tapo H500 GPL package (its `isp/` and `ipu/`
-symlinks resolved to the Mercury6 `tiramisu` copies). For
+symlinks resolved to the Mercury6 `tiramisu` copies); for infinity6c, our own
+headers with SigmaStar's names and layouts. For
 infinity2m they match the i2m NVR SDK (2020-03). That SDK's `libmi_vdec`
 has no `stErrHandlePolicy` in `MI_VDEC_VideoAttr_t` (4 bytes, from its
 DWARF), so the header leaves it out.
@@ -262,6 +265,12 @@ of severity 1-3 found on the way are fixed
 ([docs/mercury6-vendor-bugs.md](docs/mercury6-vendor-bugs.md)), and the
 whole stack can be unloaded and loaded again. Not run on hardware.
 
+infinity6c: `mi.ko` builds from source, with no SigmaStar object in it. It has
+the same exports, parameters and data as SigmaStar's module, its functions were
+compared with SigmaStar's in an emulator, and it runs a sensor → VIF → ISP →
+scaler pipeline in qemu-bench's `ssc377d`
+([docs/infinity6c.md](docs/infinity6c.md)). Not run on hardware.
+
 ## License
 
 The repository is GPL-3.0 (`LICENSE`). `kernel/hdmi` and `kernel/kcompat`
@@ -273,6 +282,11 @@ SigmaStar's own notices. The modules and libraries under `kernel/mercury6` and
 `MODULE_LICENSE("PROPRIETARY")` for most modules; the source here is our work
 and its modules are tagged GPL. The files in `kernel/mercury6/sensordriver` are
 SigmaStar's and keep their notices and their tag.
+`kernel/infinity6c` is rebuilt from SigmaStar's binary as well; the module
+declares `MODULE_LICENSE("GPL")`, and its cJSON (MIT) keeps its own licence
+header. The headers in `include/infinity6c` are generated from the module's
+debug information, with the SDK's headers as the reference for names and
+constants.
 The third-party code in `kernel/mercury6/mi_ldc`
 (cJSON, math-sll and the Simd Library, MIT; ncnn, BSD-3) keeps its own
 licence headers.

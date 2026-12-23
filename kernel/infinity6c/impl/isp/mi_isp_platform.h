@@ -1,0 +1,20 @@
+#ifndef _IMPL_ISP_MI_ISP_PLATFORM_H_
+#define _IMPL_ISP_MI_ISP_PLATFORM_H_
+
+
+typedef enum
+{
+    E_MI_ISP_FUNC_RDMA = 1,
+    E_MI_ISP_FUNC_MIRROR = 2,
+    E_MI_ISP_FUNC_HDR = 4,
+    E_MI_ISP_FUNC_ROT = 8,
+    E_MI_ISP_FUNC_FLIP = 16,
+    E_MI_ISP_FUNC_3DNR = 32,
+    E_MI_ISP_FUNC_RGBIR = 64,
+    E_MI_ISP_FUNC_WDR = 128,
+    E_MI_ISP_FUNC_RGB2YUV = 256,
+    E_MI_ISP_FUNC_DMA420 = 512,
+    E_MI_ISP_FUNC_ALL = 4095,
+} MI_ISP_IMPL_FuncNode_e;
+
+#endif

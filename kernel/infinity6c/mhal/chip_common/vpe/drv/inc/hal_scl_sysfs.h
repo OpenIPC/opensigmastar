@@ -1,0 +1,7 @@
+#ifndef _MHAL_CHIP_COMMON_VPE_DRV_INC_HAL_SCL_SYSFS_H_
+#define _MHAL_CHIP_COMMON_VPE_DRV_INC_HAL_SCL_SYSFS_H_
+
+
+void HAL_SCL_SYSFS_Init(void *pvDev);
+
+#endif

@@ -1,0 +1,35 @@
+#include <linux/module.h>
+#include "../../../../../include/common/mhal_common.h"
+#include "../../pub/mhal_venc.h"
+
+MS_S32 MHAL_MFE_CreateDevice(MS_U32 u32DevId, MHAL_VENC_DEV_HANDLE *ppstDevHandle);
+MS_S32 MHAL_MFE_DestroyDevice(MHAL_VENC_DEV_HANDLE pstDevHandle);
+MS_S32 MHAL_MFE_SetDevConfig(MHAL_VENC_DEV_HANDLE pstDevHandle, MHAL_VENC_IDX eType, MHAL_VENC_Param_t *pstParam);
+MS_S32 MHAL_MFE_GetDevConfig(MHAL_VENC_DEV_HANDLE pstDevHandle, MHAL_VENC_IDX eType, MHAL_VENC_Param_t *pstParam);
+MS_S32 MHAL_MFE_CreateInstance(MHAL_VENC_DEV_HANDLE pstDevHandle, MHAL_VENC_INST_HANDLE *ppstInstHandle);
+MS_S32 MHAL_MFE_DestroyInstance(MHAL_VENC_INST_HANDLE pstInstHandle);
+MS_S32 MHAL_MFE_SetParam(MHAL_VENC_INST_HANDLE pstInstHandle, MHAL_VENC_IDX eType, MHAL_VENC_Param_t *pstParam);
+MS_S32 MHAL_MFE_GetParam(MHAL_VENC_INST_HANDLE pstInstHandle, MHAL_VENC_IDX eType, MHAL_VENC_Param_t *pstParam);
+MS_S32 MHAL_MFE_EncodeOneFrame(MHAL_VENC_INST_HANDLE pstInstHandle, MHAL_VENC_InOutBuf_t *pstInOutBuf);
+MS_S32 MHAL_MFE_EncodeFrameDone(MHAL_VENC_INST_HANDLE pstInstHandle, MHAL_VENC_EncResult_t *pstEncRet);
+MS_S32 MHAL_MFE_QueryBufSize(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_InternalBuf_t *pstParam);
+MS_S32 MHAL_MFE_GetEngStatus(MHAL_VENC_DEV_HANDLE pstDevHandle, MHAL_VENC_EncStatus_t *pstParam);
+MS_S32 MHAL_MFE_EncodeAddOutBuff(MHAL_VENC_DEV_HANDLE pstDevHandle, MHAL_VENC_AddOutBuf_t *pstAddOutBuf);
+MS_S32 MHAL_MFE_CheckInstanceStatus(MHAL_VENC_INST_HANDLE pstInstHandle, MHAL_VENC_InstanceStatus_e *penStatus);
+MS_S32 MHAL_MFE_EncodeCancel(MHAL_VENC_INST_HANDLE pstInstHandle);
+
+EXPORT_SYMBOL(MHAL_MFE_CreateDevice);
+EXPORT_SYMBOL(MHAL_MFE_DestroyDevice);
+EXPORT_SYMBOL(MHAL_MFE_SetDevConfig);
+EXPORT_SYMBOL(MHAL_MFE_GetDevConfig);
+EXPORT_SYMBOL(MHAL_MFE_CreateInstance);
+EXPORT_SYMBOL(MHAL_MFE_DestroyInstance);
+EXPORT_SYMBOL(MHAL_MFE_SetParam);
+EXPORT_SYMBOL(MHAL_MFE_GetParam);
+EXPORT_SYMBOL(MHAL_MFE_EncodeOneFrame);
+EXPORT_SYMBOL(MHAL_MFE_EncodeFrameDone);
+EXPORT_SYMBOL(MHAL_MFE_QueryBufSize);
+EXPORT_SYMBOL(MHAL_MFE_GetEngStatus);
+EXPORT_SYMBOL(MHAL_MFE_EncodeAddOutBuff);
+EXPORT_SYMBOL(MHAL_MFE_CheckInstanceStatus);
+EXPORT_SYMBOL(MHAL_MFE_EncodeCancel);

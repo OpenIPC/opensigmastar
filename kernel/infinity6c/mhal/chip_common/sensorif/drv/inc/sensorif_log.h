@@ -1,0 +1,7 @@
+#ifndef _MHAL_CHIP_COMMON_SENSORIF_DRV_INC_SENSORIF_LOG_H_
+#define _MHAL_CHIP_COMMON_SENSORIF_DRV_INC_SENSORIF_LOG_H_
+
+
+unsigned int SNRIFLogGetEn(void);
+
+#endif

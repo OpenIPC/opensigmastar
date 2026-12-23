@@ -1,0 +1,129 @@
+#ifndef _MHAL_CHIP_COMMON_RGN_HAL_COMMON_HAL_RGN_ST_H_
+#define _MHAL_CHIP_COMMON_RGN_HAL_COMMON_HAL_RGN_ST_H_
+
+#include "../../drv/pub/mhal_rgn_datatype.h"
+#include <linux/types.h>
+
+typedef enum
+{
+    E_HAL_RGN_QUERY_RET_OK = 0,
+    E_HAL_RGN_QUERY_RET_CFGERR = 1,
+    E_HAL_RGN_QUERY_RET_NOTSUPPORT = 2,
+    E_HAL_RGN_QUERY_RET_NONEED = 3,
+    E_HAL_RGN_QUERY_RET_IMPLICIT_ERR = 4,
+} HalRgnQueryRet_e;
+
+typedef enum
+{
+    E_HAL_RGN_QUERY_GOP_INFO = 0,
+    E_HAL_RGN_QUERY_GOP_CREATE = 1,
+    E_HAL_RGN_QUERY_GOP_DESTORY = 2,
+    E_HAL_RGN_QUERY_GOP_ACTIVE = 3,
+    E_HAL_RGN_QUERY_GOP_DEACTIVE = 4,
+    E_HAL_RGN_QUERY_GOP_CMDQ = 5,
+    E_HAL_RGN_QUERY_GOP_PALETTE = 6,
+    E_HAL_RGN_QUERY_GOP_COLORKEY = 7,
+    E_HAL_RGN_QUERY_GOP_STRETCHWINDOW = 8,
+    E_HAL_RGN_QUERY_GOP_GWIN_PIXELFORMAT = 9,
+    E_HAL_RGN_QUERY_GOP_GWIN_WINDOW = 10,
+    E_HAL_RGN_QUERY_GOP_GWIN_BUFFER = 11,
+    E_HAL_RGN_QUERY_GOP_GWIN_ONOFF = 12,
+    E_HAL_RGN_QUERY_GOP_GWIN_ALPHA = 13,
+    E_HAL_RGN_QUERY_GOP_GWIN_ARGB1555_ALPHA = 14,
+    E_HAL_RGN_QUERY_GOP_ALPHA_ZERO_OPAQUE = 15,
+    E_HAL_RGN_QUERY_GOP_OUTPUTFORMAT = 16,
+    E_HAL_RGN_QUERY_GOP_TIMINGINFO = 17,
+    E_HAL_RGN_QUERY_GOP_CLK = 18,
+    E_HAL_RGN_QUERY_GOP_PROCESS = 19,
+    E_HAL_RGN_QUERY_GOP_ENC_MODE = 20,
+    E_HAL_RGN_QUERY_GOP_PALETTE_TBL = 21,
+    E_HAL_RGN_QUERY_GOP_BRIGHTNESS = 22,
+    E_HAL_RGN_QUERY_GOP_CONTRAST = 23,
+    E_HAL_RGN_QUERY_GOP_MISC = 24,
+    E_HAL_RGN_QUERY_COVER_INIT = 25,
+    E_HAL_RGN_QUERY_COVER_DEINIT = 26,
+    E_HAL_RGN_QUERY_COVER_CMDQ = 27,
+    E_HAL_RGN_QUERY_COVER_COLOR = 28,
+    E_HAL_RGN_QUERY_COVER_WINDOW = 29,
+    E_HAL_RGN_QUERY_COVER_ONOFF = 30,
+    E_HAL_RGN_QUERY_COVER_PROCESS = 31,
+    E_HAL_RGN_QUERY_COVER_INFO = 32,
+    E_HAL_RGN_QUERY_MAX = 33,
+} HalRgnQueryType_e;
+
+typedef enum
+{
+    E_HAL_RGN_GOP_INFO_TYPE_DEVID_TO_CTXIDX = 0,
+    E_HAL_RGN_GOP_INFO_TYPE_DEVID_TO_GOPID = 1,
+    E_HAL_RGN_GOP_INFO_TYPE_GWIN_NUM = 2,
+    E_HAL_RGN_GOP_INFO_TYPE_GWIN_FMT_SUPPORT = 3,
+    E_HAL_RGN_GOP_INFO_TYPE_GWIN_OVERLAY_SUPPORT = 4,
+    E_HAL_RGN_GOP_INFO_TYPE_XPOS_OVERLAP_SUPPORT = 5,
+    E_HAL_RGN_GOP_INFO_TYPE_WIDTH_ALIGNMENT = 6,
+    E_HAL_RGN_GOP_INFO_TYPE_XPOS_ALIGNMENT = 7,
+    E_HAL_RGN_GOP_INFO_TYPE_PITCH_ALIGNMENT = 8,
+    E_HAL_RGN_GOP_INFO_TYPE_CMDQ_MODE = 9,
+    E_HAL_RGN_GOP_INFO_TYPE_COLORKEY_SUPPORT = 10,
+    E_HAL_RGN_GOP_INFO_TYPE_HW_COUNT = 11,
+    E_HAL_RGN_GOP_INFO_TYPE_MAX = 12,
+} HalRgnGopInfoType_e;
+
+typedef enum
+{
+    E_HAL_RGN_COVER_INFO_TYPE_HW_COUNT = 0,
+    E_HAL_RGN_COVER_INFO_TYPE_HW_WIN_COUNT = 1,
+    E_HAL_RGN_COVER_INFO_TYPE_MAX = 2,
+} HalRgnCoverInfoType_e;
+
+typedef enum
+{
+    E_HAL_GOP_WREG_ALLBANK_DOUBLE = 0,
+    E_HAL_GOP_WREG_FORCE = 1,
+    E_HAL_GOP_WREG_ONEBANK_DOUBLE = 2,
+    E_HAL_GOP_WREG_MAX = 3,
+} HalRgnGopWrRegType_e;
+
+typedef enum
+{
+    E_HAL_RGN_CMDQ_MD_NORMAL = 0,
+    E_HAL_RGN_CMDQ_MD_MEM = 1,
+    E_HAL_RGN_CMDQ_MD_MAX = 2,
+} HalRgnCmdqModeType_e;
+
+typedef struct
+{
+    HalRgnQueryType_e enQueryType;
+    void *pInCfg;
+    u32 u32CfgSize;
+} HalRgnQueryInConfig_t;
+
+typedef struct
+{
+    HalRgnQueryRet_e enQueryRet;
+    void (*pSetFunc)(void *, void *);
+} HalRgnQueryOutConfig_t;
+
+typedef struct
+{
+    HalRgnQueryInConfig_t stInCfg;
+    HalRgnQueryOutConfig_t stOutCfg;
+} HalRgnQueryConfig_t;
+
+typedef struct
+{
+    HalRgnGopInfoType_e enInfoType;
+    MhalRgnGopType_e enType;
+    u32 u32Id;
+    u16 u16DataSize;
+    void *pData;
+} HalRgnGopInfoConfig_t;
+
+typedef struct
+{
+    HalRgnCoverInfoType_e enInfoType;
+    u32 u32Id;
+    u16 u16DataSize;
+    void *pData;
+} HalRgnCoverInfoConfig_t;
+
+#endif

@@ -1,0 +1,32 @@
+#ifndef _MHAL_CHIP_COMMON_VIF_COMMON_DRV_MS_ISP_GENERAL_VIF_H_
+#define _MHAL_CHIP_COMMON_VIF_COMMON_DRV_MS_ISP_GENERAL_VIF_H_
+
+#include "cam_os_wrapper.h"
+
+typedef enum
+{
+    ISP_DATAPRECISION_8 = 0,
+    ISP_DATAPRECISION_10 = 1,
+    ISP_DATAPRECISION_16 = 2,
+    ISP_DATAPRECISION_12 = 3,
+    ISP_DATAPRECISION_1T4P_8 = 4,
+    ISP_DATAPRECISION_1T4P_10 = 5,
+    ISP_DATAPRECISION_1T4P_16 = 6,
+    ISP_DATAPRECISION_1T4P_12 = 7,
+    ISP_DATAPRECISION_1T4P_8_EXT = 8,
+    ISP_DATAPRECISION_FBC_12 = 10,
+    ISP_DATAPRECISION_CE = 11,
+} ISP_DATAPRECISION;
+
+typedef struct
+{
+    u32 u32Width;
+    u32 u32Height;
+    ISP_DATAPRECISION eIspDataPrecision;
+    u32 nIsHeadTail;
+    u32 nIsRawStoreAutoMode;
+    u8 u8MiuReqThrd;
+    u8 u8MiuReqMax;
+} IspWdmaCfg_t;
+
+#endif

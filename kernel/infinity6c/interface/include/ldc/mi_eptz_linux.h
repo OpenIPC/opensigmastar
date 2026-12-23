@@ -1,0 +1,40 @@
+#ifndef _INTERFACE_INCLUDE_LDC_MI_EPTZ_LINUX_H_
+#define _INTERFACE_INCLUDE_LDC_MI_EPTZ_LINUX_H_
+
+
+enum _mi_eptz_path
+{
+    PATH_IN_FOLDER = 0,
+    PATH_OUT_FOLDER = 1,
+    PATH_LDC_BIN = 2,
+    PATH_SRC_IMAGE = 3,
+    PATH_SRC_IMAGE_STITCH = 4,
+    PATH_MAP_X = 5,
+    PATH_MAP_Y = 6,
+    PATH_MAP_X_STITCH = 7,
+    PATH_MAP_Y_STITCH = 8,
+    PATH_STITCH_FOLDER = 9,
+    PATH_NUM = 10,
+};
+
+enum _mi_LDC_MODE
+{
+    LDC_MODE_4R_CM = 0,
+    LDC_MODE_4R_WM = 1,
+    LDC_MODE_1R = 2,
+    LDC_MODE_2P_CM = 3,
+    LDC_MODE_1P_CM = 4,
+    LDC_MODE_1P_WM = 5,
+    LDC_MODE_1O = 6,
+    LDC_MODE_1R_WM = 7,
+    LDC_MODE_2P_DM = 8,
+    LDC_MODE_RSC = 9,
+    LDC_MODE_1P_DM = 10,
+    LDC_MODE_CYLINDER = 11,
+    LDC_MODE_STITCH = 12,
+    LDC_MODE_MAP2BIN = 13,
+    LDC_MODE_ST_STITCH = 14,
+    LDC_MODE_PERSPECTIVE = 15,
+};
+
+#endif

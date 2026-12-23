@@ -1,0 +1,23 @@
+# infinity6c (SSC377, SSC377D, SSC378): mi.ko from source (SigmaStar's 2024-06-18 Infinity6C module)
+
+I6C := infinity6c
+SS := $(srctree)/drivers/sstar
+
+I6C_SRC := $(patsubst $(src)/%.c,%.o,$(shell find $(src)/$(I6C) -name "*.c" | LC_ALL=C sort))
+
+ccflags-y += -I$(src)/$(I6C) -I$(src)/../include/$(I6C) -I$(src)/../include/$(I6C)/isp \
+	-I$(src)/../include/$(I6C)/ipu/maruko \
+	-I$(SS)/include -I$(SS)/include/$(I6C) -I$(SS)/cam_os_wrapper/pub \
+	-include $(src)/$(I6C)/param_prefix.h \
+	-Wno-strict-prototypes -Wno-declaration-after-statement -Wno-unused-variable
+
+I6C_VFP := -march=armv7-a -mfloat-abi=softfp -mfpu=vfpv3-d16
+CFLAGS_$(I6C)/interface/src/ldc/cjson.o += $(I6C_VFP)
+CFLAGS_$(I6C)/interface/src/ldc/cv/Q15.o += $(I6C_VFP) -ffp-contract=off
+CFLAGS_$(I6C)/interface/src/ldc/cv/neon_alg_map_gen.o += $(I6C_VFP) -ffp-contract=off
+CFLAGS_$(I6C)/interface/src/ldc/cv/neon_MI_CV_map_gen.o += $(I6C_VFP) -ffp-contract=off
+CFLAGS_$(I6C)/mhal/chip_common/neon/drv/venc_neon/venc_drv_neon.o += -march=armv7-a -mfloat-abi=softfp \
+	-mfpu=neon -ffreestanding
+
+obj-m += mi.o
+mi-y := $(I6C_SRC)
