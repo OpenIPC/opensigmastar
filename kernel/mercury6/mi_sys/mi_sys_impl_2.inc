@@ -2064,6 +2064,9 @@ MI_S32 MI_SYS_IMPL_BufFillPa(MI_SYS_FrameData_t *pstBuf, MI_U32 u32Val, MI_SYS_W
         stBlitConfig.width_dst = u32DstWidthDataBytes[i];
         stBlitConfig.length = u32DstWriteHeight[i] * u32DstWidthDataBytes[i];
 
+        if (!stBlitConfig.length)
+            continue;
+
         if (pstBuf->u32Stride[i] == u32DstWidthDataBytes[i]) {
             stFillConfig.phyaddr = stBlitConfig.phyaddr_dst;
             stFillConfig.length = stBlitConfig.length;
