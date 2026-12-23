@@ -348,7 +348,11 @@ MI_SYS_Buf_Ref_t *MI_SYS_Buf_CreateRealtimeBufref(MI_SYS_BufConf_t *pstBufConfig
         return NULL;
     }
 
-    _MI_SYS_Buf_CalcFrameSize(pstBufConfig, pstBufConfig->stFrameCfg, pstBufExtraConf, &stFrameDataInfo);
+    if (!_MI_SYS_Buf_CalcFrameSize(pstBufConfig, pstBufConfig->stFrameCfg, pstBufExtraConf, &stFrameDataInfo))
+    {
+        CamOsMemCacheFree(&g_miSysBufrefCachep, pstBufRef);
+        return NULL;
+    }
 
     memset(pstBufRef, 0, sizeof(*pstBufRef));
     CAM_OS_INIT_LIST_HEAD(&pstBufRef->list);
@@ -695,10 +699,13 @@ static long unsigned int _MI_SYS_Buf_CalcFrameSize(MI_SYS_BufConf_t *pstBufConfi
     MI_U16 u16Height = stFrameConfig.u16Height;
     long unsigned int size = 0;
 
-    MI_SYS_BUG_ON(702, !u16Width || !u16Height);
     MI_SYS_BUG_ON(703, !pstBufExtraConf);
 
     memset(pstFrameDataInfo, 0, sizeof(*pstFrameDataInfo));
+    if (!u16Width || !u16Height)
+    {
+        return 0;
+    }
 
     if (E_MI_SYS_PIXEL_FRAME_YUV422_YUYV == stFrameConfig.eFormat
         || E_MI_SYS_PIXEL_FRAME_YUV422_UYVY == stFrameConfig.eFormat
@@ -925,10 +932,13 @@ static long unsigned int _MI_SYS_Buf_CalcFrameSize(MI_SYS_BufConf_t *pstBufConfi
     else
     {
         DBG_ERR(966, "pixel format %d err\n", stFrameConfig.eFormat);
-        MI_SYS_BUG_ON(967, 1);
+        return 0;
     }
 
-    MI_SYS_BUG_ON(970, !size);
+    if (!size || (MI_U64)pstFrameDataInfo->u32Stride[0] * u16Height * 2 > U32_MAX)
+    {
+        return 0;
+    }
 
     if (pstBufConfig->bCrcCheck)
     {
@@ -981,8 +991,7 @@ static inline MI_S32 _MI_SYS_Buf_CalcIfcFrameSize(MI_SYS_BufConf_t *pstBufConfig
             break;
         default:
             DBG_WRN(1068, "not support %d\n", pstBufConfig->stFbcCfg.ePixelFormat);
-            MI_SYS_BUG(1069);
-            break;
+            return 0;
     }
 
     u16Height = MI_SYS_ALIGN_UP(u16Height, 32);
@@ -1052,12 +1061,6 @@ long unsigned int MI_SYS_Buf_MgrGetSize(MI_SYS_BufConf_t *pstBufConfig, MI_SYS_F
             sizeToAlloc = pstBufConfig->stFbcCfg.u32BufSize;
         }
     }
-    else
-    {
-        MI_SYS_BUG(1115);
-    }
-
-    MI_SYS_BUG_ON(1118, !sizeToAlloc);
 
     return sizeToAlloc;
 }

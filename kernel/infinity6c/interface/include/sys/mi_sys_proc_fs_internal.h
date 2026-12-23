@@ -4,6 +4,7 @@
 #include "cam_os_wrapper.h"
 #include "mi_common_datatype.h"
 #include <linux/fs.h>
+#include <linux/list.h>
 #include <linux/wait.h>
 
 typedef enum
@@ -19,6 +20,7 @@ struct MI_COMMON_PollFile_s
     void (*fRelease)(struct MI_COMMON_PollFile_s *);
     void *private;
     void *private1;
+    struct list_head list;
 };
 
 typedef struct MI_COMMON_PollFile_s MI_COMMON_PollFile_t;

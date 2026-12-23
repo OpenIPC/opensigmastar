@@ -23,6 +23,28 @@ static dev_t           devno;
 static struct cdev     m_cdev;
 static CamOsSpinlock_t g_PollSpinlock;
 static struct class *  cdev_class;
+static LIST_HEAD(g_PollFileList);
+
+static const struct file_operations _stPoll;
+
+static MI_BOOL MI_COMMON_IsPollFileAlive(MI_COMMON_PollFile_t *pstPollFile)
+{
+    MI_COMMON_PollFile_t *pos;
+
+    list_for_each_entry(pos, &g_PollFileList, list)
+    {
+        if (pos == pstPollFile)
+        {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+MI_BOOL MI_SYS_Poll_IsPollFd(struct file *filp)
+{
+    return filp->f_op == &_stPoll;
+}
 
 static long MI_COMMON_Ioctl(struct file *filp, unsigned int cmd, unsigned long ptr)
 {
@@ -35,7 +57,12 @@ static long MI_COMMON_Ioctl(struct file *filp, unsigned int cmd, unsigned long p
     }
 
     CamOsSpinLockIrqSave(&g_PollSpinlock);
-    if (!f->pstPollFile)
+    if (!MI_COMMON_IsPollFileAlive(pstPollFile))
+    {
+        CamOsSpinUnlockIrqRestore(&g_PollSpinlock);
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
+    if (!MI_COMMON_IsPollFileAlive(f->pstPollFile))
     {
         pstPollFile->private1 = f;
         f->pstPollFile        = pstPollFile;
@@ -49,7 +76,7 @@ MI_S32 MI_COMMON_WakeUpClient(MI_COMMON_PollFile_t *pstPollFile)
     MI_COMMON_PollFileWrapper_t *f;
 
     CamOsSpinLockIrqSave(&g_PollSpinlock);
-    f = (MI_COMMON_PollFileWrapper_t *)pstPollFile->private1;
+    f = MI_COMMON_IsPollFileAlive(pstPollFile) ? (MI_COMMON_PollFileWrapper_t *)pstPollFile->private1 : NULL;
     if (f)
     {
         wake_up_interruptible(&f->stPollHead);
@@ -80,7 +107,7 @@ static unsigned int MI_COMMON_Poll(struct file *filp, poll_table *wait)
 
     poll_wait(filp, &f->stPollHead, wait);
     CamOsSpinLockIrqSave(&g_PollSpinlock);
-    if (f->pstPollFile)
+    if (MI_COMMON_IsPollFileAlive(f->pstPollFile))
     {
         MI_COMMON_PollFlag_e e = f->pstPollFile->fState(f->pstPollFile);
 
@@ -102,13 +129,14 @@ int MI_COMMON_Release(struct inode *inode, struct file *filp)
     MI_COMMON_PollFileWrapper_t *f = filp->private_data;
 
     CamOsSpinLockIrqSave(&g_PollSpinlock);
-    if (f->pstPollFile)
+    if (MI_COMMON_IsPollFileAlive(f->pstPollFile))
     {
         if (f->pstPollFile->fRelease)
         {
             f->pstPollFile->fRelease(f->pstPollFile);
         }
-        f->pstPollFile->private1 = NULL;
+        list_del(&f->pstPollFile->list);
+        kfree(f->pstPollFile);
     }
     filp->private_data = NULL;
     kfree(f);
@@ -123,7 +151,7 @@ int MI_SYS_Poll_PollRelease(MI_COMMON_PollFile_t **ppstPollFile)
 
     CamOsSpinLockIrqSave(&g_PollSpinlock);
     pstPollFile = *ppstPollFile;
-    if (pstPollFile)
+    if (MI_COMMON_IsPollFileAlive(pstPollFile))
     {
         f = (MI_COMMON_PollFileWrapper_t *)pstPollFile->private1;
         if (f && f->pstPollFile)
@@ -134,6 +162,7 @@ int MI_SYS_Poll_PollRelease(MI_COMMON_PollFile_t **ppstPollFile)
         {
             pstPollFile->fRelease(pstPollFile);
         }
+        list_del(&pstPollFile->list);
         kfree(pstPollFile);
     }
     CamOsSpinUnlockIrqRestore(&g_PollSpinlock);
@@ -164,7 +193,10 @@ MI_S32 MI_SYS_Poll_CreatePoll(MI_COMMON_PollFile_t **ppstPollFile,
     pstPollFileTmp->fRelease = fRelease;
     pstPollFileTmp->private  = NULL;
     pstPollFileTmp->private1 = NULL;
-    *ppstPollFile            = pstPollFileTmp;
+    CamOsSpinLockIrqSave(&g_PollSpinlock);
+    list_add(&pstPollFileTmp->list, &g_PollFileList);
+    CamOsSpinUnlockIrqRestore(&g_PollSpinlock);
+    *ppstPollFile = pstPollFileTmp;
     return MI_SUCCESS;
 }
 

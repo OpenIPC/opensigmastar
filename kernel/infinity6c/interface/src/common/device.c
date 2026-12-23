@@ -22,6 +22,8 @@
 
 #define MI_DEVICE_EXIT_TIMEOUT_MS 2000
 
+#define MI_DEVICE_MIN_ARG_SIZE 1024
+
 MI_S32 MI_COMMON_ProcessInit(void);
 MI_S32 MI_COMMON_ProcessDeInit(void);
 
@@ -198,6 +200,12 @@ static int MI_DEVICE_Open(struct inode *inode, struct file *filp)
     }
     CamOsMutexUnlock(&device_mtx);
 
+    if (!f->stClient.pstDevice)
+    {
+        kfree(f);
+        return -ENODEV;
+    }
+
     CamOsConditionTimedWait(&g_miTaskInExitingEvent, !g_bTaskInExiting, MI_DEVICE_EXIT_TIMEOUT_MS);
 
     CamOsRwsemDownWrite(o->pstRwsem);
@@ -211,7 +219,6 @@ static int MI_DEVICE_Open(struct inode *inode, struct file *filp)
 
 static int MI_DEVICE_Release(struct inode *inode, struct file *filp)
 {
-    int                 minor = iminor(inode);
     MI_DEVICE_Object_t *o;
     MI_DEVICE_File_t *  f = filp->private_data;
 
@@ -221,16 +228,7 @@ static int MI_DEVICE_Release(struct inode *inode, struct file *filp)
         return 0;
     }
 
-    CamOsMutexLock(&device_mtx);
-    list_for_each_entry(o, &device_list, list)
-    {
-        if (o->minor == minor)
-        {
-            break;
-        }
-    }
-    CamOsMutexUnlock(&device_mtx);
-
+    o = f->stClient.pstDevice;
     CamOsRwsemDownWrite(o->pstRwsem);
     MI_DEVICE_SetTaskExiting();
     if (f->stClient.pstDevice->disconnected)
@@ -249,7 +247,8 @@ static long MI_DEVICE_Ioctl(struct file *filp, unsigned int cmd, unsigned long p
     int               findex = _IOC_NR(cmd);
     long              rval;
 
-    if (_IOC_TYPE(cmd) != 'i' || findex >= f->stClient.pstDevice->table_size)
+    if (_IOC_TYPE(cmd) != 'i' || findex >= f->stClient.pstDevice->table_size
+        || !f->stClient.pstDevice->ioctl_table[findex])
     {
         return -EIO;
     }
@@ -271,6 +270,10 @@ static long MI_DEVICE_Ioctl(struct file *filp, unsigned int cmd, unsigned long p
             unsigned long left __maybe_unused;
 
             left = copy_from_user(&tr, (void __user *)ptr, sizeof(tr));
+            if (left)
+            {
+                return -EFAULT;
+            }
             if (tr.len > _IOC_SIZE(cmd))
             {
                 printk(KERN_ERR "write cmd(0x%08x) overflow!", cmd);
@@ -288,11 +291,16 @@ static long MI_DEVICE_Ioctl(struct file *filp, unsigned int cmd, unsigned long p
                     printk(KERN_ERR "write cmd(0x%08x) send null data!", cmd);
                     return -EINVAL;
                 }
-                arg = memdup_user((void __user *)(unsigned long)tr.ptr, tr.len);
+                arg = kzalloc(max(tr.len, MI_DEVICE_MIN_ARG_SIZE), GFP_KERNEL);
+                if (arg && copy_from_user(arg, (void __user *)(unsigned long)tr.ptr, tr.len))
+                {
+                    kfree(arg);
+                    return -EFAULT;
+                }
             }
             else if (_IOC_DIR(cmd) & _IOC_READ)
             {
-                arg = kmalloc(tr.len, GFP_KERNEL);
+                arg = kzalloc(max(tr.len, MI_DEVICE_MIN_ARG_SIZE), GFP_KERNEL);
             }
             else
             {
@@ -324,9 +332,21 @@ static long MI_DEVICE_Ioctl(struct file *filp, unsigned int cmd, unsigned long p
         }
         else
         {
+            void *arg;
+
+            if (_IOC_SIZE(cmd))
+            {
+                return -EINVAL;
+            }
+            arg = kzalloc(MI_DEVICE_MIN_ARG_SIZE, GFP_KERNEL);
+            if (!arg)
+            {
+                return -ENOMEM;
+            }
             env.strModuleName = "common";
             env.pstClient     = &f->stClient;
-            rval              = f->stClient.pstDevice->ioctl_table[findex](&env, NULL);
+            rval              = f->stClient.pstDevice->ioctl_table[findex](&env, arg);
+            kfree(arg);
         }
 
         if (env.pstRwsem)

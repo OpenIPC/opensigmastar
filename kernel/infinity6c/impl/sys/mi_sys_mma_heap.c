@@ -287,6 +287,12 @@ MI_SYS_Mma_Allocator_t *MI_SYS_Mma_AllocatorCreate(const char *mma_heap_name, lo
             pstMmaAllocator->pstMmaMmuInfo->pstmmu_pa_slices       = CamOsMemAlloc(g_mmu_entry_real_num * sizeof(MI_SYS_Mma_MmuPaSlice_t));
             pstMmaAllocator->pstMmaMmuInfo->pstmmu_va_entry_refcnt = CamOsMemAlloc(g_mmu_entry_real_num * sizeof(CamOsAtomic_t));
             pstMmaAllocator->pstMmaMmuInfo->ppstmmu_va2pa_map      = CamOsMemAlloc(g_mmu_entry_real_num * sizeof(MI_SYS_Mma_MmuPaSlice_t));
+            if (!pstMmaAllocator->pstMmaMmuInfo->pstmmu_pa_slices || !pstMmaAllocator->pstMmaMmuInfo->pstmmu_va_entry_refcnt
+                || !pstMmaAllocator->pstMmaMmuInfo->ppstmmu_va2pa_map)
+            {
+                DBG_ERR(396, " fail\n");
+                goto free_mmu;
+            }
             memset(pstMmaAllocator->pstMmaMmuInfo->pstmmu_pa_slices, 0, g_mmu_entry_real_num * sizeof(MI_SYS_Mma_MmuPaSlice_t));
             memset(pstMmaAllocator->pstMmaMmuInfo->pstmmu_va_entry_refcnt, 0, g_mmu_entry_real_num * sizeof(CamOsAtomic_t));
             memset(pstMmaAllocator->pstMmaMmuInfo->ppstmmu_va2pa_map, 0, g_mmu_entry_real_num * sizeof(MI_SYS_Mma_MmuPaSlice_t));
@@ -344,8 +350,15 @@ MI_SYS_Mma_Allocator_t *MI_SYS_Mma_AllocatorCreate(const char *mma_heap_name, lo
     ret = MI_SYS_Chunk_Init(&pstMmaAllocator->chunk_mgr, realChunkSize);
     if (ret)
     {
-        CamOsMemRelease(pstMmaAllocator);
         DBG_ERR(463, "MI_SYS_Chunk_Init fail\n");
+        CamOsTsemDeinit(&pstMmaAllocator->semlock);
+        if (pstMmaAllocator->bEnableMmu)
+        {
+            MDrv_MMU_Enable(0);
+            g_mmuMmaEnable = FALSE;
+            goto free_mmu;
+        }
+        CamOsMemRelease(pstMmaAllocator);
         return NULL;
     }
 
@@ -375,6 +388,14 @@ MI_SYS_Mma_Allocator_t *MI_SYS_Mma_AllocatorCreate(const char *mma_heap_name, lo
     }
 
     return pstMmaAllocator;
+
+free_mmu:
+    CamOsMemRelease(pstMmaAllocator->pstMmaMmuInfo->pstmmu_pa_slices);
+    CamOsMemRelease(pstMmaAllocator->pstMmaMmuInfo->pstmmu_va_entry_refcnt);
+    CamOsMemRelease(pstMmaAllocator->pstMmaMmuInfo->ppstmmu_va2pa_map);
+    CamOsMemRelease(pstMmaAllocator->pstMmaMmuInfo);
+    CamOsMemRelease(pstMmaAllocator);
+    return NULL;
 }
 
 MI_S32 MI_SYS_Mma_AllocatorDestory(MI_SYS_Mma_Allocator_t *pst_mma_allocator)
@@ -634,8 +655,11 @@ MI_SYS_BufferAllocation_t *MI_SYS_Mma_AllocatorAlloc(mi_sys_Allocator_t *pstAllo
         stAllocInfo.u32Align = gstMiSysModParam.g_memAllocAlignSize;
     }
 
+    if (pstBufConfig->eBufType == E_MI_SYS_BUFDATA_MULTIPLANE && pstBufConfig->stMultiPlaneCfg.u8SubPlaneNum > 8)
+        return NULL;
     size = MI_SYS_Buf_MgrGetSize(pstBufConfig, pstBufExtraConf, &stFrameDataInfo);
-    MI_SYS_BUG_ON(853, 0 == size);
+    if (0 == size)
+        return NULL;
     pstMmaAllocator = CAM_OS_CONTAINER_OF(pstAllocator, MI_SYS_Mma_Allocator_t, stdAllocator);
 
     stAllocInfo.u32Align = _MI_SYS_IMPL_Lcm(stAllocInfo.u32Align, pstMmaAllocator->chunk_mgr.u32BaseAlign);
@@ -643,6 +667,8 @@ MI_SYS_BufferAllocation_t *MI_SYS_Mma_AllocatorAlloc(mi_sys_Allocator_t *pstAllo
         sizeToAlloc = ((size + MI_SYS_MMU_PAGE_SIZE - 1) >> MI_SYS_MMU_PAGE_SHIFT) * MI_SYS_MMU_PAGE_SIZE;
     else
         sizeToAlloc = (size - 1 + stAllocInfo.u32Align) / stAllocInfo.u32Align * stAllocInfo.u32Align;
+    if (sizeToAlloc < size)
+        return NULL;
 
     CamOsTsemDown(&pstMmaAllocator->semlock);
     MI_SYS_BUG_ON(869, pstMmaAllocator->u32MagicNumber != __MI_SYS_MMA_ALLOCATOR_MAGIC_NUM__);
@@ -667,7 +693,8 @@ MI_SYS_BufferAllocation_t *MI_SYS_Mma_AllocatorAlloc(mi_sys_Allocator_t *pstAllo
         {
             MI_SYS_ModDev_t *pstModDev;
 
-            MI_SYS_BUG_ON(890, (MI_U16)pstMmaAllocator->chunk_mgr.v2Private != __MI_SYS_BUFFIELD_MAGIC_NUM__);
+            if ((MI_U16)pstMmaAllocator->chunk_mgr.v2Private != __MI_SYS_BUFFIELD_MAGIC_NUM__)
+                goto failed;
             pstModDev = (MI_SYS_ModDev_t *)(long unsigned int)(pstMmaAllocator->chunk_mgr.v2Private >> 32);
             if (pstModDev && pstModDev->astModuleDevOps.AllowMoveableSram
                 && !pstModDev->astModuleDevOps.AllowMoveableSram(pstModDev, pstModDev->u32DevId))

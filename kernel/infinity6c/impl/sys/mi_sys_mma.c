@@ -68,6 +68,10 @@ MI_S32 MI_SYS_Mma_ConfigModDevRingPrivateHeap(MI_ModuleId_e eModule, MI_U32 u32D
     MI_SYS_ModDev_t *            pstModuleDev = NULL;
     MI_SYS_RingConfig_t          stRingConfig;
 
+    if ((MI_U32)eModule >= E_MI_MODULE_ID_MAX)
+    {
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
     CamOsMutexLock(&g_miSysModulePriMmaHeapDevListMute[eModule]);
     CAM_OS_LIST_FOR_EACH(pos, &g_miSysModulePriMmaHeapDevList[eModule])
     {
@@ -127,6 +131,11 @@ MI_S32 MI_SYS_Mma_ConfigModDevRingPrivateHeap(MI_ModuleId_e eModule, MI_U32 u32D
     stRingConfig.u16RingLineCnt = u16RingLine;
     pstDevChnPriMMAHeap->pstCustAlloc =
         mi_sys_ringheap_allocator_create((char *)u8MMAHeapName, (char *)(nameBuf + 3), &stRingConfig);
+    if (!pstDevChnPriMMAHeap->pstCustAlloc)
+    {
+        CamOsMemRelease(pstDevChnPriMMAHeap);
+        return MI_ERR_SYS_FAILED;
+    }
     pstModuleDev = _MI_SYS_IMPL_GetModDevInfoById(eModule, u32Devid);
     if (pstModuleDev)
     {
@@ -153,6 +162,10 @@ MI_S32 MI_SYS_Mma_ConfigDevChnPrivateHeap(MI_ModuleId_e eModule, MI_U32 u32Devid
     char *                         strtoken  = NULL;
     char *                         szBufName = NULL;
 
+    if ((MI_U32)eModule >= E_MI_MODULE_ID_MAX)
+    {
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
     memset(szMMAHeapName, 0, sizeof(szMMAHeapName));
     if (u8MMAHeapName)
     {
@@ -327,6 +340,10 @@ MI_S32 MI_SYS_Mma_ConfigChnPortBufPrivateHeap(MI_ModuleId_e eModule, MI_U32 u32D
     MI_SYS_ChnPort_t                      stChnPort;
     MI_SYS_OutputPort_t *                 pstOutputPort = NULL;
 
+    if ((MI_U32)eModule >= E_MI_MODULE_ID_MAX)
+    {
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
     CamOsMutexLock(&g_miSysModuleOutputPriMmaHeapDevListMute[eModule]);
     CAM_OS_LIST_FOR_EACH(pos, &g_miSysModuleOutputPriMmaHeapDevList[eModule])
     {
@@ -403,7 +420,7 @@ MI_S32 MI_SYS_Mma_ConfigChnPortBufPrivateHeap(MI_ModuleId_e eModule, MI_U32 u32D
         MI_SYS_Mma_Free(phyAddr);
         CamOsMemRelease(pstDevChnPriMMAHeap);
         DBG_EXIT_ERR(436, "create mma fail \n");
-        return ret;
+        return MI_ERR_SYS_FAILED;
     }
 
     CamOsTsemDown(&g_mmaListSemlock);
@@ -659,6 +676,10 @@ MI_S32 MI_SYS_Mma_PrivateDevChnHeapAlloc2(MI_ModuleId_e eModule, MI_U32 u32Devid
 {
     MI_SYS_ModDev_t *pstModDev = _MI_SYS_IMPL_GetModDevInfoById(eModule, u32Devid);
 
+    if (!pstModDev)
+    {
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
     MI_SYS_BUG_ON(713, pstModDev->u32MagicNumber != __MI_SYS_MAGIC_NUM__);
     return MI_SYS_Mma_PrivateDevChnHeapAlloc(pstModDev, s32ChnId, u8MmaName, u8BufName, u32blkSize, phyAddr,
                                              pstAllocInfo);
@@ -735,6 +756,10 @@ MI_S32 MI_SYS_Mma_PrivateDevChnHeapFree2(MI_ModuleId_e eModule, MI_U32 u32Devid,
 {
     MI_SYS_ModDev_t *pstModDev = _MI_SYS_IMPL_GetModDevInfoById(eModule, u32Devid);
 
+    if (!pstModDev)
+    {
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
     MI_SYS_BUG_ON(795, pstModDev->u32MagicNumber != __MI_SYS_MAGIC_NUM__);
     return MI_SYS_Mma_PrivateDevChnHeapFree(pstModDev, phyAddr);
 }
@@ -747,7 +772,10 @@ MI_S32 MI_SYS_Mma_AllocByChn(MI_U8 *u8MMAHeapName, MI_U8 *u8BufName, MI_U32 u32b
     char *                       strtoken            = NULL;
     MI_SYS_FrameBufExtraConfig_t stFrameBufExtraConf = {0};
 
-    MI_SYS_BUG_ON(808, !u32blkSize);
+    if (!u32blkSize)
+    {
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
     MI_SYS_BUG_ON(809, !phyAddr);
     memset(&pstBufConfig, 0, sizeof(pstBufConfig));
     pstBufConfig.eBufType         = E_MI_SYS_BUFDATA_RAW;

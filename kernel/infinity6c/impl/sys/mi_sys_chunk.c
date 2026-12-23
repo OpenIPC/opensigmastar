@@ -945,9 +945,9 @@ void MI_SYS_Chunk_Shrink(MI_SYS_Chunk_Mgr_t *pst_chunk_mgr, long unsigned int of
 
     if (chunk->length > target_length)
     {
-        pst_chunk_mgr->avail += chunk->length - target_length;
+        pst_chunk_mgr->avail += chunk->length;
         _MI_SYS_Chunk_ShrinkUsedChunk(chunk, target_length);
-        MI_SYS_ASSERT(1001, chunk->length == target_length);
+        pst_chunk_mgr->avail -= chunk->length;
     }
     else if (chunk->length < target_length)
     {

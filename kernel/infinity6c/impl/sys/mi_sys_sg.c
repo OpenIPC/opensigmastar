@@ -287,8 +287,14 @@ void *MI_SYS_Sg_MapSgTableToKernl(struct sg_table *sg_table, MI_BOOL bCache)
         page_count += count;
     }
 
-    kern_map_ptr = vmap(pages, page_count, VM_MAP, pg_prot) + map_offset;
+    kern_map_ptr = vmap(pages, page_count, VM_MAP, pg_prot);
     vfree(pages);
+    if (!kern_map_ptr)
+    {
+        DBG_ERR(432, "vmap fail\n");
+        return NULL;
+    }
+    kern_map_ptr += map_offset;
     MI_SYS_BUG_ON(434, (unsigned long)kern_map_ptr & 0x3);
     return kern_map_ptr;
 }

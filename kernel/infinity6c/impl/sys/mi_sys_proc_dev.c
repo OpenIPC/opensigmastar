@@ -527,7 +527,7 @@ MI_S32 MI_SYS_Proc_DevOnPrintOutVprintk(MI_SYS_DEBUG_HANDLE_t handle, char *data
     {
         memcpy(&nLineStr[sizeof(nLineStr) - 5], "...\n", 5);
     }
-    CamOsPrintf(nLineStr);
+    CamOsPrintf("%s", nLineStr);
     return MI_SUCCESS;
 }
 
@@ -565,6 +565,8 @@ static MI_S32 _MI_SYS_Proc_DevCommon_Help(CamProcSeqFile_t *q, void *pData)
     return MI_SUCCESS;
 }
 
+#define MI_SYS_PROC_DEV_ARGS_MAX 20
+
 static inline MI_S32 _MI_SYS_Proc_DevParseStringsStart(MI_U8 *pStr, MI_U8 **argv)
 {
     MI_U8 *pStr1 = pStr;
@@ -573,7 +575,7 @@ static inline MI_S32 _MI_SYS_Proc_DevParseStringsStart(MI_U8 *pStr, MI_U8 **argv
     MI_U8  i = 0;
 
     MI_SYS_BUG_ON(669, !pStr);
-    while (1)
+    while (i < MI_SYS_PROC_DEV_ARGS_MAX)
     {
         while (*pStr1 == ' ')
         {
@@ -590,7 +592,11 @@ static inline MI_S32 _MI_SYS_Proc_DevParseStringsStart(MI_U8 *pStr, MI_U8 **argv
             break;
         }
         argv[i] = CamOsMemAlloc(u8CmdSize + 1);
-        MI_SYS_BUG_ON(688, !argv[i]);
+        if (!argv[i])
+        {
+            argv[i] = (MI_U8 *)"";
+            break;
+        }
         strncpy((char *)argv[i], (char *)pStr1, u8CmdSize);
         argv[i][u8CmdSize] = '\0';
         i++;
@@ -692,12 +698,21 @@ void _MI_SYS_Proc_DevCommonWrite(char *pBuf, int nLen, void *pData)
     mi_sys_ModuleDevProcfsOps_t *pstModuleProcfsOps = &pstProcItem->Ops;
     MI_SYS_DEBUG_HANDLE_t        handle;
     MI_U8                        u8StringCount;
-    MI_U8 *                      pu8Argv[20];
+    MI_U8 *                      pu8Argv[MI_SYS_PROC_DEV_ARGS_MAX];
+    MI_U8                        i;
 
     handle.file       = pData;
     handle.OnPrintOut = MI_SYS_Proc_DevOnPrintOutVprintk;
 
+    for (i = 0; i < MI_SYS_PROC_DEV_ARGS_MAX; i++)
+    {
+        pu8Argv[i] = (MI_U8 *)"";
+    }
     u8StringCount = _MI_SYS_Proc_DevParseStringsStart((MI_U8 *)pBuf, pu8Argv);
+    if (!u8StringCount)
+    {
+        return;
+    }
     if (!strcmp((char *)pu8Argv[0], "help"))
     {
         _MI_SYS_Proc_DevCommon_Help(NULL, pData);

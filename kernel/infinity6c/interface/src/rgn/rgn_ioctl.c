@@ -230,10 +230,10 @@ static MI_S32 MI_RGN_IOCTL_DetachFromChn(MI_DEVICE_Context_t *env, void *ptr)
         {
             MI_RGN_AttachResInfo_t stAttachResInfo;
 
+            stAttachResInfo.hHandle   = hHandle;
             stAttachResInfo.stChnPort = *pstChnPort;
             stResInfo.pPrivateData    = &stAttachResInfo;
             stResInfo.u32DataSize     = sizeof(MI_RGN_AttachResInfo_t);
-            memcpy(&stAttachResInfo, pstChnPort, sizeof(MI_RGN_ChnPort_t));
             MI_COMMON_AddResource(&stResInfo);
         }
     }

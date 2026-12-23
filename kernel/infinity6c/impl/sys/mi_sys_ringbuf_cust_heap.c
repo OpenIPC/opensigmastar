@@ -53,7 +53,10 @@ static MI_PHY _MI_SYS_Ringbuf_HeapAlloc(unsigned long *p_size_to_alloc, void *pr
         pstRingHeap->phyAddr = phyAddr;
     }
     *p_size_to_alloc = pstRingHeap->u32HeapSize;
-    MI_SYS_BUG_ON(64, !pstRingHeap->phyAddr);
+    if (!pstRingHeap->phyAddr)
+    {
+        return 0;
+    }
     CamOsAtomicIncReturn(&pstRingHeap->refcnt);
     return mi_sys_Miu2Cpu_BusAddr(pstRingHeap->phyAddr);
 }

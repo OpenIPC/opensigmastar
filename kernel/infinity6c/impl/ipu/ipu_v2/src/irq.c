@@ -96,7 +96,5 @@ int MI_IPU_CCIF_dev_init(ipu_dev_t *pstIpuDev, IPU_Task_Struct_t **ppastTaskStru
         return -1;
     }
 
-    _MI_IPU_RequestIrq(0, pstDrvStruct, u32Virq);
-
-    return 0;
+    return _MI_IPU_RequestIrq(0, pstDrvStruct, u32Virq);
 }

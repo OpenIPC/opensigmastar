@@ -135,6 +135,8 @@ MI_S32 MI_SYS_Timer_Register(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_S32 (*hw_timer
         s32Ret = _MI_SYS_Timer_Init();
         if (s32Ret != MI_SUCCESS)
         {
+            CamOsMemRelease(gp_stHwTimerInfo);
+            gp_stHwTimerInfo = NULL;
             CamOsTsemUp(&g_miHwTimerTsem);
             return s32Ret;
         }

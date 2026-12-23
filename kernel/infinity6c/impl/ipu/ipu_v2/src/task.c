@@ -678,6 +678,17 @@ static inline MI_S32 _MI_IPU_IncreaseVariable(MI_IPU_VarParam_t *pstVarParam)
         {
             CamOsPrintf("Error: out of memory when increase variable, size %u %u\n",
                         pstDevInfo->au32MaxVariableSize[u32DevId], u32MaxVariableBufSize);
+            if (pstDevInfo->au32MaxVariableSize[u32DevId]
+                && !mi_sys_PrivateDevChnHeapAlloc(pgstDrvStruct->ipuSysDrvHandle, -1, NULL, au8Str,
+                                                  pstDevInfo->au32MaxVariableSize[u32DevId], &u64PhyAddr, TRUE))
+            {
+                pstDevInfo->astVariableGroupInfo[u32CurrentOwner].astVarInfo[u32DevId].u64VariableAddr = u64PhyAddr;
+            }
+            else
+            {
+                pstDevInfo->au32MaxVariableSize[u32DevId] = 0;
+            }
+            _MI_IPU_Resume_IpuTask(u32DevId);
             return E_IPU_ERR_VARIABLE_MEMORY;
         }
 
@@ -777,6 +788,9 @@ static inline MI_S32 _MI_IPU_DecreaseVariable(MI_IPU_VarParam_t *pstVarParam)
         {
             CamOsPrintf("Error: out of memory when decrease variable, size %u %u\n",
                         pstDevInfo->au32MaxVariableSize[u32DevId], u32MaxSize);
+            pstDevInfo->au32MaxVariableSize[u32DevId] = 0;
+            pstDevInfo->au32VariableOwner[u32DevId]   = u32CurrentOwner;
+            _MI_IPU_Resume_IpuTask(u32DevId);
             return E_IPU_ERR_VARIABLE_MEMORY;
         }
     }

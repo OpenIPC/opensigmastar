@@ -156,7 +156,7 @@ MI_S32 MI_SYS_Proc_Print(int level, int logv, const char *kmsgfmt, const char *c
             nLineStr[252] = '.';
             nLineStr[251] = '.';
         }
-        CamOsPrintf(nLineStr, args);
+        CamOsPrintf("%s", nLineStr);
     }
     va_end(args);
     va_end(argp);
@@ -198,7 +198,7 @@ static void _MI_SYS_PROC_CommonInfo_WriteProc(char *pBuf, int nLen, void *pData)
     do
     {
         p += strspn(p, " \t\r\f\v");
-        if (*p == '\n')
+        if (*p == '\n' || *p == '\0')
         {
             break;
         }
@@ -206,8 +206,12 @@ static void _MI_SYS_PROC_CommonInfo_WriteProc(char *pBuf, int nLen, void *pData)
         p += strcspn(p, " \t\n\r\f\v");
         tc   = *p;
         *p++ = '\0';
-    } while (tc != '\n' && c < MI_SYS_PROC_ARGS_MAX);
+    } while (tc != '\n' && tc != '\0' && c < MI_SYS_PROC_ARGS_MAX);
 
+    if (!c)
+    {
+        return;
+    }
     if (c == MI_SYS_PROC_ARGS_MAX)
     {
         DBG_ERR(232, "%s :%d \n", __FUNCTION__, 232);

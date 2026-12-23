@@ -60,8 +60,15 @@ static MI_S32 MI_IPU_IOCTL_PutChannelId(MI_DEVICE_Context_t *env, void *ptr)
     return MI_IPU_IMPL_PutChannelId((MI_IPU_CHN *)ptr, env->pstClient->pid);
 }
 
+static MI_S32 g_s32IpuIrqRet;
+
 static MI_S32 MI_IPU_IOCTL_CreateDev(MI_DEVICE_Context_t *env, void *ptr)
 {
+    if (g_s32IpuIrqRet)
+    {
+        CamOsPrintf("ipu irq is not available\n");
+        return -1;
+    }
     return MI_IPU_IMPL_CreateDev(ptr, env->pstClient->pid);
 }
 
@@ -139,7 +146,7 @@ static void mi_ipu_insmod(const char *name)
     MI_IPU_drv_struct *pstDrvStruct;
 
     MI_IPU_Init(&pstIpuDev, pastTaskStruct, &pstDrvStruct);
-    MI_IPU_CCIF_dev_init(pstIpuDev, pastTaskStruct, pstDrvStruct);
+    g_s32IpuIrqRet = MI_IPU_CCIF_dev_init(pstIpuDev, pastTaskStruct, pstDrvStruct);
     CamOsPrintf("module [%s] init\n", name);
 }
 

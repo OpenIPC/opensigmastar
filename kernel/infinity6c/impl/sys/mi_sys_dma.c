@@ -24,8 +24,10 @@ MI_S32 MI_SYS_Dma_MemsetPa(MI_PHY pa, MI_U32 u32Val, MI_U32 u32Lenth)
     MI_S32             ret;
     MSYS_DMA_FILL_BILT stFillBlitConfig;
 
-    MI_SYS_BUG_ON(40, !pa);
-    MI_SYS_BUG_ON(41, !u32Lenth);
+    if (!pa || !u32Lenth)
+    {
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
 
     stFillBlitConfig.phyaddr      = pa;
     stFillBlitConfig.length       = u32Lenth;
@@ -46,9 +48,10 @@ MI_S32 MI_SYS_Dma_MemcpyPa(MI_PHY paDst, MI_PHY paSrc, MI_U32 u32Lenth)
     MI_S32        ret;
     MSYS_DMA_COPY stCopyConfig;
 
-    MI_SYS_BUG_ON(87, !paDst);
-    MI_SYS_BUG_ON(88, !paSrc);
-    MI_SYS_BUG_ON(89, !u32Lenth);
+    if (!paDst || !paSrc || !u32Lenth)
+    {
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
 
     stCopyConfig.phyaddr_src = paSrc;
     stCopyConfig.phyaddr_dst = paDst;
@@ -344,8 +347,10 @@ MI_S32 MI_SYS_Dma_BufFillPa(MI_SYS_FrameData_t *pstBuf, MI_U32 u32Val, MI_SYS_Wi
     memset(&stFillBlitConfig, 0, sizeof(stFillBlitConfig));
     for (i = 0; i < u8UsedBufCnt; i++)
     {
-        MI_SYS_BUG_ON(523, !pstBuf->phyAddr[i]);
-        MI_SYS_BUG_ON(524, !pstBuf->u32Stride[i]);
+        if (!pstBuf->phyAddr[i] || !pstBuf->u32Stride[i])
+        {
+            return MI_ERR_SYS_ILLEGAL_PARAM;
+        }
         stFillBlitConfig.phyaddr = pstBuf->phyAddr[i] + u32DstWidthOffsetBytes[i] + au32Y[i] * pstBuf->u32Stride[i];
         stFillBlitConfig.lineofst_dst = pstBuf->u32Stride[i];
         stFillBlitConfig.width_dst    = u32DstWidthDataBytes[i];
@@ -620,10 +625,10 @@ MI_S32 MI_SYS_Dma_BufBlitPa(MI_SYS_FrameData_t *pstDstBuf, MI_SYS_WindowRect_t *
     memset(&stBlitConfig, 0, sizeof(stBlitConfig));
     for (i = 0; i < u8UsedBufCnt; i++)
     {
-        MI_SYS_BUG_ON(975, !pstDstBuf->phyAddr[i]);
-        MI_SYS_BUG_ON(976, !pstDstBuf->u32Stride[i]);
-        MI_SYS_BUG_ON(977, !pstSrcBuf->phyAddr[i]);
-        MI_SYS_BUG_ON(978, !pstSrcBuf->u32Stride[i]);
+        if (!pstDstBuf->phyAddr[i] || !pstDstBuf->u32Stride[i] || !pstSrcBuf->phyAddr[i] || !pstSrcBuf->u32Stride[i])
+        {
+            return MI_ERR_SYS_ILLEGAL_PARAM;
+        }
         stBlitConfig.phyaddr_src =
             pstSrcBuf->phyAddr[i] + u32SrcWidthOffsetBytes[i] + au16SrcY[i] * pstSrcBuf->u32Stride[i];
         stBlitConfig.phyaddr_dst =
@@ -633,7 +638,10 @@ MI_S32 MI_SYS_Dma_BufBlitPa(MI_SYS_FrameData_t *pstDstBuf, MI_SYS_WindowRect_t *
         stBlitConfig.width_src    = min(u32SrcWidthDataBytes[i], u32DstWidthDataBytes[i]);
         stBlitConfig.width_dst    = stBlitConfig.width_src;
         stBlitConfig.length       = u32WriteHeight[i] * stBlitConfig.width_src;
-        MI_SYS_BUG_ON(996, !stBlitConfig.length);
+        if (!stBlitConfig.length)
+        {
+            return MI_ERR_SYS_ILLEGAL_PARAM;
+        }
         ret = msys_dma_copy_lineoffset(&stBlitConfig);
         if (ret)
         {

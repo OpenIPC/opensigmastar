@@ -178,8 +178,11 @@ MI_SYS_BufferAllocation_t *MI_SYS_Adaptor_AllocatorAlloc(mi_sys_Allocator_t *pst
     }
 
     sizeToAlloc = MI_SYS_Buf_MgrGetSize(pstBufConfigToUsed, pstBufExtraConf, &stFrameDataInfo);
-    MI_SYS_BUG_ON(201, !sizeToAlloc);
     sizeToAlloc = PAGE_ALIGN(sizeToAlloc);
+    if (!sizeToAlloc)
+    {
+        return NULL;
+    }
 
     CamOsTsemDown(&pstCustAllocator->semlock);
     cpuBusAddr =

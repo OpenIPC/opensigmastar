@@ -256,7 +256,7 @@ MI_S32 MI_SYS_Vma_MmapToUserVirAddr(MI_SYS_Buf_Ref_t *pstBufRef, MI_BOOL bFlushC
         int            i;
         unsigned long *pUsrVirAddr = (unsigned long *)pVirAddr;
 
-        for (i = 0; i < pstBufRef->bufinfo.stFrameDataMultiPlane.u8SubPlaneNum; i++)
+        for (i = 0; i < min_t(int, pstBufRef->bufinfo.stFrameDataMultiPlane.u8SubPlaneNum, 8); i++)
         {
             MI_SYS_FrameDataSubPlane_t *pstSubPlane = &pstBufRef->bufinfo.stFrameDataMultiPlane.stSubPlanes[i];
 
@@ -514,6 +514,10 @@ MI_S32 MI_SYS_Vma_MmapBufToUser(MI_SYS_Buf_Ref_t *pstBufRef, MI_BOOL bCache, MI_
     {
         int i;
 
+        if (pstBufRef->bufinfo.stFrameDataMultiPlane.u8SubPlaneNum > 8)
+        {
+            return MI_ERR_SYS_ILLEGAL_PARAM;
+        }
         for (i = 0; i < pstBufRef->bufinfo.stFrameDataMultiPlane.u8SubPlaneNum; i++)
         {
             MI_SYS_FrameDataSubPlane_t *pstSubPlane = &pstBufRef->bufinfo.stFrameDataMultiPlane.stSubPlanes[i];
@@ -556,6 +560,15 @@ MI_S32 MI_SYS_Vma_MmapBufToUser(MI_SYS_Buf_Ref_t *pstBufRef, MI_BOOL bCache, MI_
             if (!pMultiVirAddr[i])
             {
                 DBG_ERR(657, "pMultiVirAddr[%d] == NULL\n", i);
+                for (i = 0; i < pstBufRef->bufinfo.stFrameDataMultiPlane.u8SubPlaneNum; i++)
+                {
+                    if (pMultiVirAddr[i])
+                    {
+                        MI_SYS_Vma_Munmap(pMultiVirAddr[i], u32MultiBufSize[i]);
+                    }
+                    pstBufRef->bufinfo.stFrameDataMultiPlane.stSubPlanes[i].pVirAddr[0] = NULL;
+                    pstBufRef->bufinfo.stFrameDataMultiPlane.stSubPlanes[i].pVirAddr[1] = NULL;
+                }
                 return MI_ERR_SYS_FAILED;
             }
             if (bFlushCache)

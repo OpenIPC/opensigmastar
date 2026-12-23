@@ -171,6 +171,7 @@ static inline void dla_poweroff(void)
 MI_S32 MI_IPU_IMPL_GetChannelId(MI_IPU_CHN *ptChnId, pid_t tgid)
 {
     MI_S32 id;
+    MI_S32 s32Ret = E_IPU_ERR_CHN_INVALID;
 
     *ptChnId = 256;
 
@@ -182,12 +183,13 @@ MI_S32 MI_IPU_IMPL_GetChannelId(MI_IPU_CHN *ptChnId, pid_t tgid)
             stDrvStruct.baChnBeUsed[id] = TRUE;
             *ptChnId                    = id;
             _MI_IPU_Track_Get_CHN(id, current->tgid);
+            s32Ret = 0;
             break;
         }
     }
     CamOsMutexUnlock(&stDrvStruct.stChnIdMutex);
 
-    return 0;
+    return s32Ret;
 }
 
 MI_S32 MI_IPU_IMPL_PutChannelId(MI_IPU_CHN *ptChnId, pid_t tgid)
@@ -1010,6 +1012,8 @@ static ssize_t ipu_log_store(struct kobject *kobj, struct kobj_attribute *attr, 
     long int corectrl          = 0;
     char     cmd[64];
     MI_PHY   u64MiuAddr;
+    MI_PHY   u64OldCtrl     = 0;
+    MI_PHY   u64OldCoreCtrl = 0;
 
     while (buf[index] && index < n)
     {
@@ -1074,48 +1078,34 @@ static ssize_t ipu_log_store(struct kobject *kobj, struct kobj_attribute *attr, 
 
     if (ctrl_size >= 0 && stDrvStruct.ipu_log_param.addr_param[0].size != ctrl_size)
     {
-        if (stDrvStruct.ipu_log_param.addr_param[0].addr)
+        u64MiuAddr = 0;
+        sprintf(cmd, "ipu_log_%d", 0);
+        if (ctrl_size && mi_sys_MMA_Alloc(NULL, (MI_U8 *)cmd, ctrl_size, &u64MiuAddr))
         {
-            mi_sys_MMA_Free((MI_PHY)stDrvStruct.ipu_log_param.addr_param[0].addr << 5);
-            stDrvStruct.ipu_log_param.addr_param[0].addr = 0;
-            stDrvStruct.ipu_log_param.addr_param[0].size = 0;
+            CamOsPrintf("fail to allocate memory for %s, size=%lu\n", cmd, ctrl_size);
+            return n;
         }
-
-        if (ctrl_size)
-        {
-            sprintf(cmd, "ipu_log_%d", 0);
-            if (mi_sys_MMA_Alloc(NULL, (MI_U8 *)cmd, ctrl_size, &u64MiuAddr))
-            {
-                CamOsPrintf("fail to allocate memory for %s, size=%lu\n", cmd, ctrl_size);
-                return n;
-            }
-            stDrvStruct.ipu_log_param.addr_param[0].addr = u64MiuAddr >> 5;
-            stDrvStruct.ipu_log_param.addr_param[0].size = ctrl_size >> 5;
-        }
+        u64OldCtrl = (MI_PHY)stDrvStruct.ipu_log_param.addr_param[0].addr << 5;
+        stDrvStruct.ipu_log_param.addr_param[0].addr = u64MiuAddr >> 5;
+        stDrvStruct.ipu_log_param.addr_param[0].size = ctrl_size >> 5;
         update = 1;
     }
 
     if (corectrl_size >= 0 && stDrvStruct.ipu_log_param.corectrl_log_param[0].size != corectrl_size)
     {
-        if (stDrvStruct.ipu_log_param.corectrl_log_param[0].addr)
+        u64MiuAddr = 0;
+        sprintf(cmd, "ipu_corectrl_log_%d", 0);
+        if (corectrl_size && mi_sys_MMA_Alloc(NULL, (MI_U8 *)cmd, corectrl_size, &u64MiuAddr))
         {
-            mi_sys_MMA_Free((MI_PHY)stDrvStruct.ipu_log_param.corectrl_log_param[0].addr << 5);
-            stDrvStruct.ipu_log_param.corectrl_log_param[0].addr = 0;
-            stDrvStruct.ipu_log_param.corectrl_log_param[0].size = 0;
+            CamOsPrintf("fail to allocate memory for %s, size=%lu\n", cmd, corectrl_size);
         }
-
-        if (corectrl_size)
+        else
         {
-            sprintf(cmd, "ipu_corectrl_log_%d", 0);
-            if (mi_sys_MMA_Alloc(NULL, (MI_U8 *)cmd, corectrl_size, &u64MiuAddr))
-            {
-                CamOsPrintf("fail to allocate memory for %s, size=%lu\n", cmd, corectrl_size);
-                return n;
-            }
+            u64OldCoreCtrl = (MI_PHY)stDrvStruct.ipu_log_param.corectrl_log_param[0].addr << 5;
             stDrvStruct.ipu_log_param.corectrl_log_param[0].addr = u64MiuAddr >> 5;
             stDrvStruct.ipu_log_param.corectrl_log_param[0].size = corectrl_size >> 5;
+            update = 1;
         }
-        update = 1;
     }
 
     if (update)
@@ -1143,6 +1133,15 @@ static ssize_t ipu_log_store(struct kobject *kobj, struct kobj_attribute *attr, 
     if (update || ctrl_cfg_flag || corectrl_cfg_flag)
     {
         MI_IPU_Update_IpuLog_Param(&stDrvStruct.ipu_log_param);
+    }
+
+    if (u64OldCtrl)
+    {
+        mi_sys_MMA_Free(u64OldCtrl);
+    }
+    if (u64OldCoreCtrl)
+    {
+        mi_sys_MMA_Free(u64OldCoreCtrl);
     }
 
     return n;
