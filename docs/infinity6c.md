@@ -69,9 +69,15 @@ All of this compares the source, before any bug fix, with SigmaStar's `mi.ko`.
 - **Headers:** 1875 types and 659 constants of the public headers were compared
   with SigmaStar's. Two text macros differ on purpose. The module built with
   either set of headers has the same machine code.
-- **qemu-bench `ssc377d`:** sensor, VIF, ISP and scaler deliver 30 of 30
-  frames in two runs, and the module unloads.
+- **qemu-bench `ssc377d`, pipeline:** sensor, VIF, ISP and scaler deliver 30 of
+  30 frames in two runs, and the module unloads.
+- **qemu-bench `ssc377d`, API:** a test program calls the MI libraries and the
+  ioctls of the modules without a library, in 81 scenarios, on both modules,
+  and compares results, frames, `/proc` files and the kernel log. 75 are the
+  same. The other six differ only in values that SigmaStar's code takes from
+  uninitialised memory or from beyond a table, and in timing. H.264 and H.265
+  give the same number of frames. The runs reach 63 % of the module's functions.
 
 The emulated comparison does not cover every branch of every function, and
-qemu-bench does not model picture quality, automatic exposure, sound or real
-timing. **Nothing has run on hardware yet.**
+qemu-bench gives no JPEG frames and does not model picture quality, automatic
+exposure, sound or real timing. **Nothing has run on hardware yet.**
