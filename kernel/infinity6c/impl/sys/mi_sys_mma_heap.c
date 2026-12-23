@@ -54,6 +54,9 @@
 extern long unsigned int lx_mem_size;
 extern long unsigned int lx_mem2_size;
 extern long unsigned int lx_mem3_size;
+extern long unsigned int lx_mem_addr;
+extern long unsigned int lx_mem2_addr;
+extern long unsigned int lx_mem3_addr;
 
 void   MI_SYS_Mma_CheckMmuListCoherence(MI_SYS_Mma_Allocator_t *pst_mma_allocator);
 void   MI_SYS_Mma_MmuCallback(unsigned int status, short unsigned int u16PhyAddrEntry, short unsigned int u16ClientId, unsigned char u8IsWriteCmd);
@@ -143,6 +146,46 @@ MI_BOOL g_bHwSupportMmu = TRUE;
 MI_BOOL MI_SYS_Mma_IsEnableMMU(void)
 {
     return g_bHwSupportMmu && gstMiSysModParam.bEnableMmu;
+}
+
+static MI_U64 _MI_SYS_Mma_GetRegionEnd(MI_PHY phyCpuBusAddr, MI_U64 u64Length)
+{
+    if (!u64Length || u64Length == 0xffffffff)
+    {
+        return 0;
+    }
+    return mi_sys_Cpu2Miu_BusAddr(phyCpuBusAddr) + u64Length;
+}
+
+MI_U64 MI_SYS_Mma_GetAddrLimit(MI_PHY pa)
+{
+    struct CamOsListHead_t *pos;
+    MI_SYS_Mma_Allocator_t *pstMmaAllocator;
+    MI_U64                  u64End;
+    MI_U64                  u64Limit = 1;
+
+    if (g_mmuMmaEnable && pa >= MI_SYS_MMU_BASE_ADDR)
+    {
+        return MI_SYS_MMU_BASE_ADDR + (MI_U64)g_mmu_entry_real_num * MI_SYS_MMU_PAGE_SIZE;
+    }
+
+    u64End = _MI_SYS_Mma_GetRegionEnd(lx_mem_addr, lx_mem_size);
+    u64End = max(u64End, _MI_SYS_Mma_GetRegionEnd(lx_mem2_addr, lx_mem2_size));
+    u64End = max(u64End, _MI_SYS_Mma_GetRegionEnd(lx_mem3_addr, lx_mem3_size));
+
+    CamOsTsemDown(&g_mmaListSemlock);
+    CAM_OS_LIST_FOR_EACH(pos, &g_mmaHeapList)
+    {
+        pstMmaAllocator = CAM_OS_LIST_ENTRY(pos, MI_SYS_Mma_Allocator_t, list);
+        u64End = max(u64End, _MI_SYS_Mma_GetRegionEnd(pstMmaAllocator->heap_base_cpu_bus_addr, pstMmaAllocator->length));
+    }
+    CamOsTsemUp(&g_mmaListSemlock);
+
+    while (u64Limit < u64End)
+    {
+        u64Limit <<= 1;
+    }
+    return u64Limit;
 }
 
 MI_SYS_Mma_Allocator_t *MI_SYS_Mma_GetMainMmuAllocator(void)

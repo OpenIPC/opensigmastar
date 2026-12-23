@@ -86,4 +86,6 @@ MI_S32 MI_SYS_Mma_ExchangeBufInfo(MI_SYS_BufferAllocation_t *pstBufferAllocation
 
 MI_U64 MI_SYS_Mma_MmapTotalSize(void);
 
+MI_U64 MI_SYS_Mma_GetAddrLimit(MI_PHY pa);
+
 #endif

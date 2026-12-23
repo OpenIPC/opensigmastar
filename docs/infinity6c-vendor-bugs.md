@@ -21,7 +21,7 @@ Status:
 - open: real, not fixed yet; the note says why if there is a reason
 - not a bug: checked again and found intended or without effect
 
-Totals for A, B and +: fixed 204, open 9, not a bug 8. Class C: 52, not fixed.
+Totals for A, B and +: fixed 206, open 9, not a bug 8. Class C: 52, not fixed.
 
 Many of the debug files can be written only by root. Bugs behind them are in
 class A because they are easy to hit, not because every user can reach them.
@@ -85,6 +85,8 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | + | fixed | `impl/sys/mi_sys_impl.c` `MI_SYS_IMPL_RegisterDev` | Module ids and counts out of range stop the kernel, and a second driver could take over a device that is in use. |  |
 | + | fixed | `impl/sys/mi_sys_poll.c` `MI_SYS_Poll_DestoryPollDev` | A wrong device number is used, so `mi_poll` stays registered after the module is unloaded. The next load fails and the kernel crashes. | seen on a camera |
 | + | fixed | `impl/sys/mi_sys_mma_heap.c` | The kernel keeps the MMU error callback after the module is unloaded. |  |
+| + | fixed | `impl/sys/mi_sys_dma.c` `MI_SYS_Dma_BufFillPa` | A fill of zero width or height starts the copy engine with length 0. On a camera it never finishes, the caller hangs for good, and every later copy hangs too. | nothing is filled, the call succeeds |
+| + | fixed | `impl/sys/mi_sys_dma.c` memset, memcpy, fill and blit functions | An address outside the memory is given to the copy engine, with the same result. | the call returns "illegal parameter" |
 
 ## ISP
 

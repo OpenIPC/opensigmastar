@@ -123,5 +123,9 @@ SigmaStar's module.
 - **Unload and load again:** works. After SigmaStar's module is unloaded, the
   next load crashes the kernel, on the camera and in qemu-bench.
 
+- **Copy engine:** calling the API directly showed two calls that hang the engine
+  for good, a fill of zero size and an address outside the memory. Both are now
+  refused or skipped. The fix is checked in qemu-bench only, not yet on a camera.
+
 Not tested on hardware: sound output, the IPU, LDC, HDR, other sensors, and
 suspend and resume.
