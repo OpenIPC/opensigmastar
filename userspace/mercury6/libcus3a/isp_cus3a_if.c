@@ -14,6 +14,7 @@
 #include "isp_cus3a_if.h"
 #include "mi_sys.h"
 #include "mi_isp_cus3a_api.h"
+#include "mi_isp_iq.h"
 #include "mi_isp_api_id.h"
 #include "isp_cus3a_if_private.h"
 
@@ -52,6 +53,7 @@ typedef struct
     u32 u32ChAwbEn;
     u32 u32ChAfEn;
     u32 u32ChReopen;
+    u32 u32ChAlgoBypass[3];
 } IspPollStatus_t;
 
 int CUS3A_Init(CUS3A_ISP_DEV_e eDev);
@@ -83,6 +85,7 @@ int Cus3A_ProcAeCtrl(u32 nDev, u32 nCh, ISP_AE_CTRL_CMD cmd, void *param);
 int Cus3A_ProcAwbCtrl(u32 nDev, u32 nCh, ISP_AWB_CTRL_CMD cmd, void *param);
 int Cus3A_ProcAfCtrl(u32 nDev, u32 nCh, ISP_AWB_CTRL_CMD cmd, void *param);
 static inline void _CUS3A_AlgoInit(CUS3A_ISP_DEV_e eDev, CUS3A_ISP_CH_e eCh, CUS3A_ALGO_TYPE_e eType);
+static void _CUS3A_AlgoInitForApi(CUS3A_ISP_DEV_e eDev, CUS3A_ISP_CH_e eCh, CUS3A_ALGO_TYPE_e eType);
 static inline void _CUS3A_AlgoDeinit(CUS3A_ISP_DEV_e eDev, CUS3A_ISP_CH_e eCh, CUS3A_ALGO_TYPE_e eType);
 static inline void _CUS3A_IspReopen(CUS3A_ISP_DEV_e eDev, CUS3A_ISP_CH_e eCh);
 void *pAllocDmaBuffer(const char *pName, u32 nReqSize, u32 *pPhysAddr, u32 *pMiuAddr, u8 bCache);
@@ -173,6 +176,12 @@ static inline int _DoAeInit(u32 nDev, u32 nCh)
         {
             CamOsPrintf("[%s] Sensor have NOT been initialized!sret = %d\n", __FUNCTION__, sret);
             gCus3AChInfo[nDev][nCh].bAlgoInited[E_ALGO_TYPE_AE] = 0;
+            CamOsMemRelease(pAeInitParam);
+            return -1;
+        }
+
+        if (pAeInitParam->Size == 0)
+        {
             CamOsMemRelease(pAeInitParam);
             return -1;
         }
@@ -935,14 +944,14 @@ void *Cus3A_ProcRoutine(void *data)
 
         for (nCh = 0; nCh < MAX_CUST_3A_CHINFO_NUM && !gCus3AProcRoutineExit[nDev]; nCh++)
         {
-            if ((u32FrameStatus & (1 << nCh)) && gCus3AChInfo[nDev][nCh].bAlgoInited[E_ALGO_TYPE_AE])
+            if ((u32FrameStatus & ~tStatus.u32ChAlgoBypass[E_ALGO_TYPE_AE] & (1 << nCh)) && gCus3AChInfo[nDev][nCh].bAlgoInited[E_ALGO_TYPE_AE])
             {
                 CamOsMutexLock(&gCus3AMutexLock[nDev]);
                 Cus3A_ProcAE(nDev, nCh);
                 CamOsMutexUnlock(&gCus3AMutexLock[nDev]);
             }
 
-            if ((u32FrameStatus & (1 << nCh)) && gCus3AChInfo[nDev][nCh].bAlgoInited[E_ALGO_TYPE_AWB] && !gCus3AProcRoutineExit[nDev])
+            if ((u32FrameStatus & ~tStatus.u32ChAlgoBypass[E_ALGO_TYPE_AWB] & (1 << nCh)) && gCus3AChInfo[nDev][nCh].bAlgoInited[E_ALGO_TYPE_AWB] && !gCus3AProcRoutineExit[nDev])
             {
                 CamOsMutexLock(&gCus3AMutexLock[nDev]);
                 Cus3A_ProcAWB(nDev, nCh);
@@ -969,6 +978,7 @@ int Cus3A_ProcAeCtrl(u32 nDev, u32 nCh, ISP_AE_CTRL_CMD cmd, void *param)
     int ret = 0;
 
     CamOsMutexLock(&gCus3AMutexLock[nDev]);
+    _CUS3A_AlgoInitForApi(nDev, nCh, E_ALGO_TYPE_AE);
     if (gCus3AChInfo[nDev][nCh].bAlgoInited[E_ALGO_TYPE_AE] && gCus3AChInfo[nDev][nCh].tAdaptor[gCus3AChInfo[nDev][nCh].nAdapSel[E_ALGO_TYPE_AE]].AE.ctrl)
     {
         gCus3AChInfo[nDev][nCh].tAdaptor[gCus3AChInfo[nDev][nCh].nAdapSel[E_ALGO_TYPE_AE]].AE.ctrl(gCus3AChInfo[nDev][nCh].tAdaptor[gCus3AChInfo[nDev][nCh].nAdapSel[E_ALGO_TYPE_AE]].AE.pdata, cmd, param);
@@ -987,6 +997,7 @@ int Cus3A_ProcAwbCtrl(u32 nDev, u32 nCh, ISP_AWB_CTRL_CMD cmd, void *param)
     int ret = 0;
 
     CamOsMutexLock(&gCus3AMutexLock[nDev]);
+    _CUS3A_AlgoInitForApi(nDev, nCh, E_ALGO_TYPE_AWB);
     if (gCus3AChInfo[nDev][nCh].bAlgoInited[E_ALGO_TYPE_AWB] && gCus3AChInfo[nDev][nCh].tAdaptor[gCus3AChInfo[nDev][nCh].nAdapSel[E_ALGO_TYPE_AWB]].AWB.ctrl)
     {
         gCus3AChInfo[nDev][nCh].tAdaptor[gCus3AChInfo[nDev][nCh].nAdapSel[E_ALGO_TYPE_AWB]].AWB.ctrl(gCus3AChInfo[nDev][nCh].tAdaptor[gCus3AChInfo[nDev][nCh].nAdapSel[E_ALGO_TYPE_AWB]].AWB.pdata, cmd, param);
@@ -1042,6 +1053,27 @@ static inline void _CUS3A_AlgoInit(CUS3A_ISP_DEV_e eDev, CUS3A_ISP_CH_e eCh, CUS
     }
 
     gCus3AChInfo[eDev][eCh].bAlgoInited[eType] = 1;
+}
+
+static void _CUS3A_AlgoInitForApi(CUS3A_ISP_DEV_e eDev, CUS3A_ISP_CH_e eCh, CUS3A_ALGO_TYPE_e eType)
+{
+    ChInfo_t *pChInfo = &gCus3AChInfo[eDev][eCh];
+    MI_ISP_IQ_PARAM_INIT_INFO_TYPE_t tInitInfo;
+
+    if (pChInfo->bAlgoInited[eType] || pChInfo->nAdapSel[eType] != E_ALGO_ADAPTOR_NATIVE)
+        return;
+
+    if (eType == E_ALGO_TYPE_AE && !pChInfo->tAdaptor[E_ALGO_ADAPTOR_NATIVE].AE.init)
+        return;
+
+    if (eType == E_ALGO_TYPE_AWB && !pChInfo->tAdaptor[E_ALGO_ADAPTOR_NATIVE].AWB.init)
+        return;
+
+    memset(&tInitInfo, 0, sizeof(tInitInfo));
+    if (MI_ISP_IQ_GetParaInitStatus(eDev, eCh, &tInitInfo) != MI_SUCCESS || !tInitInfo.stParaAPI.bFlag)
+        return;
+
+    _CUS3A_AlgoInit(eDev, eCh, eType);
 }
 
 static inline void _CUS3A_AlgoDeinit(CUS3A_ISP_DEV_e eDev, CUS3A_ISP_CH_e eCh, CUS3A_ALGO_TYPE_e eType)

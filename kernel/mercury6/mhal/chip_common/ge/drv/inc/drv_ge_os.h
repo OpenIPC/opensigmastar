@@ -137,6 +137,8 @@ MS_BOOL DrvGeOsSetDeviceNode(void *pPlatFormDev);
 
 int DrvDeOsSetClk(MS_U32 GE_Clk);
 
+MS_BOOL DrvGeOsSetClkOff(void);
+
 MS_BOOL OSAL_GE_GetMapBase(MS_U32 *VAddr, MS_PHY *puSize);
 
 MS_BOOL OSAL_GE_GetMapBase2(MS_U32 *VAddr, MS_PHY *puSize);

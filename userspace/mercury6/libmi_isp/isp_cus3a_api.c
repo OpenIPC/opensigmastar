@@ -73,6 +73,42 @@ MI_S32 MI_ISP_CUS3A_GetAwbStatus(MI_U32 DevId, MI_U32 Channel, CusAWBInfo_t *dat
     MI_GETAPI(DevId, Channel, ID_API_CUS_AWB_GET_CUR_STATUS, CusAWBInfo_t, data);
 }
 
+static MI_S32 MI_ISP_CUS3A_GetAESourceRaw(MI_U32 DevId, MI_U32 Channel, MI_U32 *data)
+{
+    MI_GETAPI(DevId, Channel, ID_API_CUS_AE_SOURCE, MI_U32, data);
+}
+
+MI_S32 MI_ISP_CUS3A_SetAESource(MI_U32 DevId, MI_U32 Channel, CusAESource_e *data)
+{
+    MI_U32 u32Source = *data;
+
+    MI_SETAPI(DevId, Channel, ID_API_CUS_AE_SOURCE, MI_U32, &u32Source);
+}
+
+MI_S32 MI_ISP_CUS3A_GetAESource(MI_U32 DevId, MI_U32 Channel, CusAESource_e *data)
+{
+    MI_U32 u32Source = 0;
+    MI_S32 s32Ret = MI_ISP_CUS3A_GetAESourceRaw(DevId, Channel, &u32Source);
+
+    *data = (CusAESource_e)u32Source;
+
+    return s32Ret;
+}
+
+MI_S32 MI_ISP_CUS3A_SetAeStatsPostProcessing(MI_U32 DevId, MI_U32 Channel, CusAeStatsPostProcessing_e *data)
+{
+    MI_U32 u32Type = *data;
+
+    MI_SETAPI(DevId, Channel, ID_API_CUS_AE_STATS_POST_PROCESSING, MI_U32, &u32Type);
+}
+
+MI_S32 MI_ISP_CUS3A_SetAwbStatsPostProcessing(MI_U32 DevId, MI_U32 Channel, CusAwbStatsPostProcessing_e *data)
+{
+    MI_U32 u32Type = *data;
+
+    MI_SETAPI(DevId, Channel, ID_API_CUS_AWB_STATS_POST_PROCESSING, MI_U32, &u32Type);
+}
+
 MI_S32 MI_ISP_CUS3A_SetAwbParam(MI_U32 DevId, MI_U32 Channel, CusAWBResult_t *data)
 {
     MI_SETAPI(DevId, Channel, ID_API_CUS_AWB_SET_PARAM, CusAWBResult_t, data);
@@ -357,6 +393,11 @@ MI_S32 MI_ISP_SET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 ApiLen,
             MI_ISP_SET(MI_ISP_CUS3A_SetAFLdg, CusAFLdg_t);
         }
         break;
+        case ID_API_CUS_AE_SOURCE:
+        {
+            MI_ISP_SET(MI_ISP_CUS3A_SetAESource, CusAESource_e);
+        }
+        break;
         case ID_API_ISP_DeBugLevel_AE:
         {
             MI_ISP_SET(MI_ISP_SetDebugLevel_AE, MI_S32);
@@ -439,6 +480,11 @@ MI_S32 MI_ISP_GET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 *ApiLen
         case ID_API_CUS_AF_LDG:
         {
             MI_ISP_GET(MI_ISP_CUS3A_GetAFLdg, CusAFLdg_t);
+        }
+        break;
+        case ID_API_CUS_AE_SOURCE:
+        {
+            MI_ISP_GET(MI_ISP_CUS3A_GetAESource, CusAESource_e);
         }
         break;
         case ID_API_CUS_GET_IMAGE_RESOLUTION:
@@ -557,6 +603,54 @@ MI_ISP_ApiAgent_fp fpGetIspApiData[2][16];
 
 MI_ISP_ApiAgent_fp fpSetIspApiData[2][16];
 
+typedef struct
+{
+    MI_U32 u32FirstChn;
+    MI_U32 u32Sync3AType;
+} Sync3AMember_t;
+
+static Sync3AMember_t g_astSync3AMember[2][16];
+
+void _MI_ISP_SetSync3AGroup(MI_U32 Dev, MI_U32 u32FirstChn, MI_U32 u32ChnNum, MI_U32 u32Sync3AType)
+{
+    MI_U32 i;
+
+    if (Dev >= 2)
+        return;
+
+    for (i = 0; i < 16; i++)
+    {
+        if (i > u32FirstChn && i < u32FirstChn + u32ChnNum)
+        {
+            g_astSync3AMember[Dev][i].u32FirstChn = u32FirstChn;
+            g_astSync3AMember[Dev][i].u32Sync3AType = u32Sync3AType;
+        }
+        else if (g_astSync3AMember[Dev][i].u32FirstChn == u32FirstChn)
+        {
+            g_astSync3AMember[Dev][i].u32Sync3AType = E_MI_ISP_SYNC3A_NONE;
+        }
+    }
+}
+
+static MI_ISP_IQApiHeader_t *_MI_ISP_GetAgentHeader(MI_ISP_IQApiHeader_t *pstHeader, MI_ISP_IQApiHeader_t *pstFirstHeader)
+{
+    Sync3AMember_t *pstMember = &g_astSync3AMember[pstHeader->u32DevId][pstHeader->u32Channel];
+    MI_U32 u32Type = 0;
+
+    if (pstHeader->u32CtrlID >= ID_API_ISP_AE_BASE && pstHeader->u32CtrlID <= ID_API_ISP_AE_END)
+        u32Type = E_MI_ISP_SYNC3A_AE;
+    else if (pstHeader->u32CtrlID >= ID_API_ISP_AWB_BASE && pstHeader->u32CtrlID <= ID_API_ISP_AWB_END)
+        u32Type = E_MI_ISP_SYNC3A_AWB;
+
+    if (!(pstMember->u32Sync3AType & u32Type))
+        return pstHeader;
+
+    *pstFirstHeader = *pstHeader;
+    pstFirstHeader->u32Channel = pstMember->u32FirstChn;
+
+    return pstFirstHeader;
+}
+
 MI_S32 MI_ISP_RegisterIspApiAgent(MI_U32 Dev, MI_U32 Channel, MI_ISP_ApiAgent_fp fpApiSet, MI_ISP_ApiAgent_fp fpApiGet)
 {
     if (Dev >= 2)
@@ -580,15 +674,22 @@ MI_S32 MI_ISP_RegisterIspApiAgent(MI_U32 Dev, MI_U32 Channel, MI_ISP_ApiAgent_fp
 MI_S32 _MI_ISP_SetIspApiData(MI_ISP_IQApiHeader_t *pstIspDataHeader, void *pVirData)
 {
     MI_S32 s32Ret = MI_ISP_OK;
+    MI_ISP_IQApiHeader_t stFirstHeader;
+    MI_ISP_IQApiHeader_t *pstAgentHeader;
+    MI_ISP_ApiAgent_fp fpAgent;
 
-    if (pstIspDataHeader->u32DevId < 2 && pstIspDataHeader->u32Channel < 16
-        && fpSetIspApiData[pstIspDataHeader->u32DevId][pstIspDataHeader->u32Channel] != NULL)
+    if (pstIspDataHeader->u32DevId < 2 && pstIspDataHeader->u32Channel < 16)
     {
-        s32Ret = fpSetIspApiData[pstIspDataHeader->u32DevId][pstIspDataHeader->u32Channel](pstIspDataHeader, pVirData);
-
-        if (s32Ret != MI_ERR_ISP_NOT_SUPPORT)
+        pstAgentHeader = _MI_ISP_GetAgentHeader(pstIspDataHeader, &stFirstHeader);
+        fpAgent = fpSetIspApiData[pstAgentHeader->u32DevId][pstAgentHeader->u32Channel];
+        if (fpAgent != NULL)
         {
-            return s32Ret;
+            s32Ret = fpAgent(pstAgentHeader, pVirData);
+
+            if (s32Ret != MI_ERR_ISP_NOT_SUPPORT)
+            {
+                return s32Ret;
+            }
         }
     }
 
@@ -598,15 +699,22 @@ MI_S32 _MI_ISP_SetIspApiData(MI_ISP_IQApiHeader_t *pstIspDataHeader, void *pVirD
 MI_S32 _MI_ISP_GetIspApiData(MI_ISP_IQApiHeader_t *pstIspDataHeader, void *pVirData)
 {
     MI_S32 s32Ret = MI_ISP_OK;
+    MI_ISP_IQApiHeader_t stFirstHeader;
+    MI_ISP_IQApiHeader_t *pstAgentHeader;
+    MI_ISP_ApiAgent_fp fpAgent;
 
-    if (pstIspDataHeader->u32DevId < 2 && pstIspDataHeader->u32Channel < 16
-        && fpGetIspApiData[pstIspDataHeader->u32DevId][pstIspDataHeader->u32Channel] != NULL)
+    if (pstIspDataHeader->u32DevId < 2 && pstIspDataHeader->u32Channel < 16)
     {
-        s32Ret = fpGetIspApiData[pstIspDataHeader->u32DevId][pstIspDataHeader->u32Channel](pstIspDataHeader, pVirData);
-
-        if (s32Ret != MI_ERR_ISP_NOT_SUPPORT)
+        pstAgentHeader = _MI_ISP_GetAgentHeader(pstIspDataHeader, &stFirstHeader);
+        fpAgent = fpGetIspApiData[pstAgentHeader->u32DevId][pstAgentHeader->u32Channel];
+        if (fpAgent != NULL)
         {
-            return s32Ret;
+            s32Ret = fpAgent(pstAgentHeader, pVirData);
+
+            if (s32Ret != MI_ERR_ISP_NOT_SUPPORT)
+            {
+                return s32Ret;
+            }
         }
     }
 

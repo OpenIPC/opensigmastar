@@ -6,6 +6,8 @@
 
 void IspmidFrameEvent(u32 nCh, u32 nType);
 
+void IspmidConfigFrameEvent(u32 nCh, u32 nBypassAlgo);
+
 void IspmidAlgoEvent(u32 nCh, CUS3A_ALGO_TYPE_e eType, u8 bEn);
 
 void IspmidReopenEvent(u32 nCh);

@@ -239,9 +239,9 @@ static inline int drv_jpegenc_marker_baseline_add_dqt(struct CamOsListHead_t *he
     drv_jpegenc_marker *marker;
     drv_jpegenc_marker_dqt_8 *dqt;
     u8 i, j;
-    u8 *table = pJpeOps->tRCCfg.uYQTable;
+    u8 *table = pJpeOps->tRCEncParam.uYQTable;
 
-    for (i = 0; i < 2; i++, table = pJpeOps->tRCCfg.uCQTable)
+    for (i = 0; i < 2; i++, table = pJpeOps->tRCEncParam.uCQTable)
     {
         marker = drv_jpegenc_marker_alloc(sizeof(drv_jpegenc_marker_dqt_8), NULL, pJpeOps);
         if (marker == NULL)
@@ -594,6 +594,11 @@ int drv_jpegenc_encoder_HwJpegMarkerInit(JpeOps_t *pJpeOps, int qFactor)
         }
 
         data = drv_jpegenc_marker_create_app_n(&pJpeOps->head, JPEG_MARKER_APP15, size, pJpeOps);
+        if (data == NULL)
+        {
+            VEN_ERR("header marker app15 create error \n");
+            return -1;
+        }
         memset(data, 0, size);
         VEN_DBG("In %s() Dummy app 15 size is %ld\n", __func__, size);
 

@@ -293,6 +293,9 @@ void jpe_enc_rc_pic_end(rc_pic_t *rc, int avg_qp, int real_pic_bit, int *filler_
     VEN_INFO("[%s] real_bit:%u qp:%d, bpp %d.%d\n", __FUNCTION__, real_pic_bit, avg_qp, debug_get_integer(&bpp),
               debug_get_decimal(&bpp));
 
+    if (rc->curr_model == NULL)
+        return;
+
     update_rq_model(rc->curr_model, bpp, avg_qp);
 
     update_rc_buf(rc, real_pic_bit, filler_bytes_size);

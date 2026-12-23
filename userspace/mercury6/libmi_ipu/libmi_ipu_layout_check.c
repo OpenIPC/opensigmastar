@@ -215,4 +215,7 @@ CHECK_OFF(MI_IPU_Version_t, phyAddr, 8);
 CHECK_OFF(MI_IPU_Version_t, size, 16);
 CHECK_SIZE(MI_IPU_MmaName_t, 64);
 CHECK_OFF(MI_IPU_MmaName_t, name, 0);
+CHECK_SIZE(MI_IPU_LibVer_t, 80);
+CHECK_OFF(MI_IPU_LibVer_t, header_file_ver, 0);
+CHECK_OFF(MI_IPU_LibVer_t, lib_ver, 48);
 }

@@ -18,6 +18,7 @@ void HalSclForceCmdqIrq(HalSclHandlerConfig_t *pCtx, HalSclCmdqForceType_e eType
 void HalSclHwClose(HalSclHandlerConfig_t *pCtx);
 
 void HalSclHwSetSizeConfig(HalSclHandlerConfig_t *pCtx, HalSetSizeConfig_t *pstSizeCfg);
+void HalSclLpfFilterInit(void);
 
 void HalSclHwSetInputConfig(HalSclHandlerConfig_t *pCtx, HalSetInputConfig_t *pstInputCfg);
 

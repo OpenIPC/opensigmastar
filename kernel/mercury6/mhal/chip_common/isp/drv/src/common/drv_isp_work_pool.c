@@ -123,6 +123,8 @@ void *IspDriverThreadWqProc(void *pArg)
     } while (ptWorkPool->bShouldStop != 1);
 
     CamOsPrintf("\n---[%s]--- Terminal !!! by ShouldStop=%d\n", __FUNCTION__, ptWorkPool->bShouldStop);
+    while (CamOsThreadShouldStop() != CAM_OS_OK)
+        CamOsMsSleep(1);
     return NULL;
 }
 

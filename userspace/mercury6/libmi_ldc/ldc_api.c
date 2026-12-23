@@ -144,6 +144,70 @@ MI_S32 MI_LDC_SetChnParam(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_ChnParam_t 
     return s32Ret;
 }
 
+MI_S32 MI_LDC_GetChnParam(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_ChnParam_t *pstChnParam)
+{
+    MI_S32 s32Ret;
+    MI_LDC_GetChnAttr_t stGetChnAttr;
+
+    memset(&stGetChnAttr, 0, sizeof(MI_LDC_GetChnAttr_t));
+    stGetChnAttr.devId = devId;
+    stGetChnAttr.chnId = chnId;
+    s32Ret = MI_SYSCALL(MI_LDC_GET_CHN_ATTR, &stGetChnAttr);
+    if (s32Ret == MI_SUCCESS)
+    {
+        pstChnParam->bUseProjection3x3Matrix = stGetChnAttr.stChnAttr.bUseProjection3x3Matrix;
+        memcpy(pstChnParam->as32Projection3x3Matrix, stGetChnAttr.stChnAttr.as32Projection3x3Matrix,
+               sizeof(pstChnParam->as32Projection3x3Matrix));
+        pstChnParam->u16FocalLength = stGetChnAttr.stChnAttr.u16FocalLength;
+    }
+
+    return s32Ret;
+}
+
+MI_S32 MI_LDC_CreateChannelV2(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_ChnAttrV2_t *pstChnAttr)
+{
+    MI_LDC_CreateChannelV2_t stLdcChnAttr;
+
+    stLdcChnAttr.devId = devId;
+    stLdcChnAttr.chnId = chnId;
+    memcpy(&stLdcChnAttr.stChnnAttr, pstChnAttr, sizeof(MI_LDC_ChnAttrV2_t));
+
+    return MI_SYSCALL(MI_LDC_CREATE_CHANNEL_V2, &stLdcChnAttr);
+}
+
+MI_S32 MI_LDC_SetChnParamV2(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_ChnParamV2_t *pstChnParam)
+{
+    MI_LDC_SetChnParamV2_t stSetChnParam;
+
+    stSetChnParam.devId = devId;
+    stSetChnParam.chnId = chnId;
+    memcpy(&stSetChnParam.stChnParam, pstChnParam, sizeof(MI_LDC_ChnParamV2_t));
+
+    return MI_SYSCALL(MI_LDC_SET_CHN_PARAM_V2, &stSetChnParam);
+}
+
+MI_S32 MI_LDC_GetChnParamV2(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_ChnParamV2_t *pstChnParam)
+{
+    MI_S32 s32Ret;
+    MI_LDC_GetChnAttrV2_t stGetChnAttr;
+
+    memset(&stGetChnAttr, 0, sizeof(MI_LDC_GetChnAttrV2_t));
+    stGetChnAttr.devId = devId;
+    stGetChnAttr.chnId = chnId;
+    s32Ret = MI_SYSCALL(MI_LDC_GET_CHN_ATTR_V2, &stGetChnAttr);
+    if (s32Ret == MI_SUCCESS)
+    {
+        pstChnParam->bBypass = stGetChnAttr.stChnAttr.bBypass;
+        pstChnParam->bUseProjection3x3Matrix = stGetChnAttr.stChnAttr.bUseProjection3x3Matrix;
+        memcpy(pstChnParam->as32Projection3x3Matrix, stGetChnAttr.stChnAttr.as32Projection3x3Matrix,
+               sizeof(pstChnParam->as32Projection3x3Matrix));
+        pstChnParam->u32FocalLengthX = stGetChnAttr.stChnAttr.u32FocalLengthX;
+        pstChnParam->u32FocalLengthY = stGetChnAttr.stChnAttr.u32FocalLengthY;
+    }
+
+    return s32Ret;
+}
+
 MI_S32 MI_LDC_DoLutDirectTask(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_LutTaskAttr_t *pstLutTask)
 {
     MI_S32 s32Ret;

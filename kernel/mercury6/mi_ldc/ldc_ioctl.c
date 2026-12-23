@@ -65,12 +65,59 @@ static MI_S32 MI_LDC_IOCTL_DestroyDevice(MI_DEVICE_Context_t *env, void *ptr)
     return s32Ret;
 }
 
+static void MI_LDC_IOCTL_ChnAttrToV2(MI_LDC_ChnAttrV2_t *pstDst, const MI_LDC_ChnAttr_t *pstSrc)
+{
+    memset(pstDst, 0, sizeof(MI_LDC_ChnAttrV2_t));
+    pstDst->eMode = pstSrc->eMode;
+    pstDst->bUseProjection3x3Matrix = pstSrc->bUseProjection3x3Matrix;
+    memcpy(pstDst->as32Projection3x3Matrix, pstSrc->as32Projection3x3Matrix, sizeof(pstDst->as32Projection3x3Matrix));
+    pstDst->u16UserSliceNum = pstSrc->u16UserSliceNum;
+    pstDst->u32FocalLengthX = pstSrc->u16FocalLength;
+    pstDst->u32FocalLengthY = pstSrc->u16FocalLength;
+    pstDst->pConfigAddr = pstSrc->pConfigAddr;
+    pstDst->u32ConfigSize = pstSrc->u32ConfigSize;
+    pstDst->eInfoType = pstSrc->eInfoType;
+    pstDst->stDispMapInfo = pstSrc->stDispMapInfo;
+}
+
+static void MI_LDC_IOCTL_ChnAttrFromV2(MI_LDC_ChnAttr_t *pstDst, const MI_LDC_ChnAttrV2_t *pstSrc)
+{
+    pstDst->eMode = pstSrc->eMode;
+    pstDst->bUseProjection3x3Matrix = pstSrc->bUseProjection3x3Matrix;
+    memcpy(pstDst->as32Projection3x3Matrix, pstSrc->as32Projection3x3Matrix, sizeof(pstDst->as32Projection3x3Matrix));
+    pstDst->u16UserSliceNum = pstSrc->u16UserSliceNum;
+    pstDst->u16FocalLength = min_t(MI_U32, pstSrc->u32FocalLengthX, 0xffff);
+    pstDst->eInfoType = pstSrc->eInfoType;
+}
+
+static void MI_LDC_IOCTL_ChnParamToV2(MI_LDC_ChnParamV2_t *pstDst, const MI_LDC_ChnParam_t *pstSrc)
+{
+    memset(pstDst, 0, sizeof(MI_LDC_ChnParamV2_t));
+    pstDst->bUseProjection3x3Matrix = pstSrc->bUseProjection3x3Matrix;
+    memcpy(pstDst->as32Projection3x3Matrix, pstSrc->as32Projection3x3Matrix, sizeof(pstDst->as32Projection3x3Matrix));
+    pstDst->u32FocalLengthX = pstSrc->u16FocalLength;
+    pstDst->u32FocalLengthY = pstSrc->u16FocalLength;
+    pstDst->pConfigAddr = pstSrc->pConfigAddr;
+    pstDst->u32ConfigSize = pstSrc->u32ConfigSize;
+    pstDst->stDispMapInfo = pstSrc->stDispMapInfo;
+}
+
 static MI_S32 MI_LDC_IOCTL_CreateChannel(MI_DEVICE_Context_t *env, void *ptr)
 {
     MI_S32 s32Ret;
-    MI_LDC_CreateChannel_t stCreateChnInfo;
+    MI_LDC_CreateChannel_t *pstCreateChn = (MI_LDC_CreateChannel_t *)ptr;
+    MI_LDC_CreateChannelV2_t stCreateChnInfo;
 
-    memcpy(&stCreateChnInfo, ptr, sizeof(MI_LDC_CreateChannel_t));
+    if (_IOC_SIZE(env->u32Cmd) >= sizeof(MI_LDC_CreateChannelV2_t))
+    {
+        memcpy(&stCreateChnInfo, ptr, sizeof(MI_LDC_CreateChannelV2_t));
+    }
+    else
+    {
+        stCreateChnInfo.devId = pstCreateChn->devId;
+        stCreateChnInfo.chnId = pstCreateChn->chnId;
+        MI_LDC_IOCTL_ChnAttrToV2(&stCreateChnInfo.stChnnAttr, &pstCreateChn->stChnnAttr);
+    }
     AUTO_LOCK(env, mutex);
     s32Ret = MI_LDC_IMPL_CreateChannelV3(stCreateChnInfo.devId, stCreateChnInfo.chnId, &stCreateChnInfo.stChnnAttr);
 
@@ -136,9 +183,18 @@ static MI_S32 MI_LDC_IOCTL_GetChnAttr(MI_DEVICE_Context_t *env, void *ptr)
 {
     MI_S32 s32Ret;
     MI_LDC_GetChnAttr_t *pstGetChnAttr = (MI_LDC_GetChnAttr_t *)ptr;
+    MI_LDC_ChnAttrV2_t stChnAttr;
 
+    memset(&stChnAttr, 0, sizeof(stChnAttr));
     AUTO_LOCK(env, mutex);
-    s32Ret = MI_LDC_IMPL_GetChnAttr(pstGetChnAttr->devId, pstGetChnAttr->chnId, &pstGetChnAttr->stChnAttr);
+    s32Ret = MI_LDC_IMPL_GetChnAttr(pstGetChnAttr->devId, pstGetChnAttr->chnId, &stChnAttr);
+    if (s32Ret != MI_SUCCESS)
+        return s32Ret;
+
+    if (_IOC_SIZE(env->u32Cmd) >= sizeof(MI_LDC_GetChnAttrV2_t))
+        ((MI_LDC_GetChnAttrV2_t *)ptr)->stChnAttr = stChnAttr;
+    else
+        MI_LDC_IOCTL_ChnAttrFromV2(&pstGetChnAttr->stChnAttr, &stChnAttr);
 
     return s32Ret;
 }
@@ -147,9 +203,15 @@ static MI_S32 MI_LDC_IOCTL_SetChnParam(MI_DEVICE_Context_t *env, void *ptr)
 {
     MI_S32 s32Ret;
     MI_LDC_SetChnParam_t *pstSetChnParam = (MI_LDC_SetChnParam_t *)ptr;
+    MI_LDC_ChnParamV2_t stChnParam;
+
+    if (_IOC_SIZE(env->u32Cmd) >= sizeof(MI_LDC_SetChnParamV2_t))
+        stChnParam = ((MI_LDC_SetChnParamV2_t *)ptr)->stChnParam;
+    else
+        MI_LDC_IOCTL_ChnParamToV2(&stChnParam, &pstSetChnParam->stChnParam);
 
     AUTO_LOCK(env, mutex);
-    s32Ret = MI_LDC_IMPL_SetChnParam(pstSetChnParam->devId, pstSetChnParam->chnId, &pstSetChnParam->stChnParam);
+    s32Ret = MI_LDC_IMPL_SetChnParam(pstSetChnParam->devId, pstSetChnParam->chnId, &stChnParam);
 
     return s32Ret;
 }
@@ -187,13 +249,17 @@ static inline void mi_ldc_insmod(const char *name)
 static void mi_ldc_process_init(MI_COMMON_Client_t *client)
 {
     printk(KERN_NOTICE "client [%d] connected, module:%s\n", client->pid, client->pstDevice->name);
+    CamOsMutexLock(&mutex);
     MI_LDC_IMPL_Init();
+    CamOsMutexUnlock(&mutex);
 }
 
 static void mi_ldc_process_exit(MI_COMMON_Client_t *client)
 {
     printk(KERN_NOTICE "client [%d] disconnected, module:%s\n", client->pid, client->pstDevice->name);
+    CamOsMutexLock(&mutex);
     MI_LDC_IMPL_DeInit();
+    CamOsMutexUnlock(&mutex);
 }
 
 MODULE_LICENSE("Proprietary");

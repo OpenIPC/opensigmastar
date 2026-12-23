@@ -357,6 +357,42 @@ MI_S32 MI_ISP_IOCTL_GetPortCurZoomAttr(MI_DEVICE_Context_t *env, void *ptr)
     return s32Ret;
 }
 
+MI_S32 MI_ISP_IOCTL_SetOverlapAttr(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_ISP_IoctlOverlapAttr_t *pstArg = (MI_ISP_IoctlOverlapAttr_t *)ptr;
+
+    AUTO_LOCK(env, mutex);
+
+    return MI_ISP_IMPL_SetOverlapAttr(pstArg->DevId, pstArg->ChnId, pstArg->eOverlap);
+}
+
+MI_S32 MI_ISP_IOCTL_GetOverlapAttr(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_ISP_IoctlOverlapAttr_t *pstArg = (MI_ISP_IoctlOverlapAttr_t *)ptr;
+
+    AUTO_LOCK(env, mutex);
+
+    return MI_ISP_IMPL_GetOverlapAttr(pstArg->DevId, pstArg->ChnId, &pstArg->eOverlap);
+}
+
+MI_S32 MI_ISP_IOCTL_GetAllSubChnId(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_ISP_IoctlAllSubChnId_t *pstArg = (MI_ISP_IoctlAllSubChnId_t *)ptr;
+
+    AUTO_LOCK(env, mutex);
+
+    return MI_ISP_IMPL_GetAllSubChnId(pstArg->DevId, pstArg->ChnId, &pstArg->u32SubChnNum, pstArg->au32SubChnId);
+}
+
+MI_S32 MI_ISP_IOCTL_GetSubChnId(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_ISP_IoctlSubChnId_t *pstArg = (MI_ISP_IoctlSubChnId_t *)ptr;
+
+    AUTO_LOCK(env, mutex);
+
+    return MI_ISP_IMPL_GetSubChnId(pstArg->DevId, pstArg->ChnId, pstArg->u32SensorBindId, &pstArg->u32SubChnId);
+}
+
 static MI_DEVICE_WrapperFunction_t g_ioctlTable[E_MI_ISP_CMD_MAX] = {
     [E_MI_ISP_CMD_CREATE_DEVICE] = MI_ISP_IOCTL_CreateDevice,
     [E_MI_ISP_CMD_DESTROY_DEVICE] = MI_ISP_IOCTL_DestoryDevice,
@@ -383,6 +419,10 @@ static MI_DEVICE_WrapperFunction_t g_ioctlTable[E_MI_ISP_CMD_MAX] = {
     [E_MI_ISP_CMD_START_PORT_ZOOM] = MI_ISP_IOCTL_StartPortZoom,
     [E_MI_ISP_CMD_STOP_PORT_ZOOM] = MI_ISP_IOCTL_StopPortZoom,
     [E_MI_ISP_CMD_GET_CUR_ZOOMATTR] = MI_ISP_IOCTL_GetPortCurZoomAttr,
+    [E_MI_ISP_CMD_SET_OVERLAP_ATTR] = MI_ISP_IOCTL_SetOverlapAttr,
+    [E_MI_ISP_CMD_GET_OVERLAP_ATTR] = MI_ISP_IOCTL_GetOverlapAttr,
+    [E_MI_ISP_CMD_GET_ALL_SUBCHNID] = MI_ISP_IOCTL_GetAllSubChnId,
+    [E_MI_ISP_CMD_GET_SUBCHNID] = MI_ISP_IOCTL_GetSubChnId,
 };
 
 MODULE_LICENSE("Proprietary");
@@ -531,11 +571,15 @@ static inline void MI_ISP_IOCTL_Insmod(const char *name)
 static void MI_ISP_IOCTL_ProcessInit(MI_COMMON_Client_t *client)
 {
     printk(KERN_NOTICE "client [%d] connected, module:%s\n", client->pid, client->pstDevice->name);
+    CamOsMutexLock(&mutex);
     MI_ISP_IMPL_Init();
+    CamOsMutexUnlock(&mutex);
 }
 
 static void MI_ISP_IOCTL_ProcessExit(MI_COMMON_Client_t *client)
 {
     printk(KERN_NOTICE "client [%d] disconnected, module:%s\n", client->pid, client->pstDevice->name);
+    CamOsMutexLock(&mutex);
     MI_ISP_IMPL_DeInit();
+    CamOsMutexUnlock(&mutex);
 }

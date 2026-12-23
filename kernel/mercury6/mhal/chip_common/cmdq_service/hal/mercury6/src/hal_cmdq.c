@@ -232,6 +232,8 @@ bool HAL_CMDQ_Set_Mode(HALCmdqIPSupport_e eIpNum, u32 ModeSel)
         goto fail;
     }
 
+    _CMDQ_REG32_W(&_CMDQCtrl[eIpNum]->CMDQ_Trig_Mode, _CMDQ_REG32_R(&_CMDQCtrl[eIpNum]->CMDQ_Trig_Mode) & ~0x6);
+
     if (ModeSel == 1)
     {
         HAL_CMDQ_DBG(CMDQ_DBG_LVL_CMD, "[CMDQ%d] Direct mode\n", eIpNum);

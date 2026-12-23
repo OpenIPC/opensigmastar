@@ -191,7 +191,7 @@ inline int ISP_AWB_SourceSelect(ISP_HAL_HANDLE hnd, volatile ISP_AWB_SOURCE_SELE
 int ISP_AWB_GetSourceSelect(ISP_HAL_HANDLE hnd, ISP_AWB_SOURCE_SELECT *peSource);
 int ISP_AWB_GetStats(ISP_HAL_HANDLE hnd, ISP_AWB_STATIS *stats);
 int ISP_AWB_SetStatsBuf(ISP_HAL_HANDLE hnd, u32 miu_addr);
-int ISP_AF_StatsEnable(ISP_HAL_HANDLE hnd, MS_BOOL enable);
+int ISP_AF_StatsEnable(ISP_HAL_HANDLE hnd, MS_BOOL enable, MS_BOOL bInit);
 inline int ISP_AF_SourceSelect(ISP_HAL_HANDLE hnd, volatile ISP_AF_SOURCE_SELECT eSource);
 int ISP_AF_GetSourceSelect(ISP_HAL_HANDLE hnd, u8 *eSource);
 int ISP_AF_SetStatsMode(ISP_HAL_HANDLE hnd, ISP_AF_STATS_MODE mode);
@@ -394,6 +394,9 @@ unsigned int HalIsp_HwStatisticsGetOffsetAF(unsigned int nAfIndex);
 unsigned int HalIsp_HwStatisticsGetOffsetRGBIR(unsigned int nRgbirIndex);
 unsigned int HalIsp_HwStatisticsGetOffsetNE(unsigned int nNeIndex);
 int HalIsp_AWB_StatisticSrcConfig(ISP_HAL_HANDLE hnd, IspInOutAttr_t *ptIspInOutAttr, ISP_AWB_SOURCE_SELECT eAwbSrcSel, RECT_t *ptAwbCrop);
+int ISP_HISTO_GetStatsEnable(ISP_HAL_HANDLE hnd, MS_BOOL *penable, int idx);
+int ISP_HISTO_GetSourceSelect(ISP_HAL_HANDLE hnd, ISP_HISTO_SOURCE_SELECT *peSource, int idx);
+int HalIsp_Histo_StatisticSrcConfig(ISP_HAL_HANDLE hnd, IspInOutAttr_t *ptIspInOutAttr, ISP_HISTO_SOURCE_SELECT eHistoSrcSel, ISP_HISTO_WIN *ptHistoWin, int idx);
 void HalIsp_3A_StatisticConfig(ISP_HAL_HANDLE hnd, IspInOutAttr_t *ptIspInOutAttr, RECT_t *ptAeCrop, RECT_t *ptAwbCrop, u32 *pu32HistoInWidth, u32 *pu32HistoInHeight, u32 *pu32AfInWidth, u32 *pu32AfInHeight);
 int HalIsp_AF_FilterAttrConfig(ISP_HAL_HANDLE hnd, IspInOutAttr_t *ptIspInOutAttr);
 int HalIsp_AF_FilterSqConfig(ISP_HAL_HANDLE hnd, IspInOutAttr_t *ptIspInOutAttr);
@@ -1266,6 +1269,12 @@ void ISP_HAL_Dump_Reg(u16 BankNo);
 #define ISP0_REG_ISP_LSC_CLK_EN_OFFSET           0x08
 #define ISP0_REG_ISP_MIRROR_EN_MASK              0x0001
 #define ISP0_REG_ISP_MIRROR_EN_OFFSET            0x04
+#define ISP0_REG_LOAD_REG_MASK                   0x8000
+#define ISP0_REG_LOAD_REG_OFFSET                 0x18
+#define ISP0_REG_LOAD_REG_FOR_P0_MASK_MASK       0x2000
+#define ISP0_REG_LOAD_REG_FOR_P0_MASK_OFFSET     0x18
+#define ISP0_REG_LOAD_REG_FOR_P1_MASK_MASK       0x4000
+#define ISP0_REG_LOAD_REG_FOR_P1_MASK_OFFSET     0x18
 #define ISP0_REG_ISP_P0_MASK_FRAME_IN_MASK       0x0001
 #define ISP0_REG_ISP_P0_MASK_FRAME_IN_OFFSET     0x1C
 #define ISP0_REG_ISP_P1_MASK_FRAME_IN_MASK       0x0001
@@ -3291,7 +3300,7 @@ int ISP_IQEnable(ISP_HAL_HANDLE hnd, ISP_IQ_BLK blk, u8 enable)
     case IQ_UVCM:
         ISP_REG_WM(handle->isp_pxl1_cfg, PXL1_REG_ISP_R2Y_CMC_EN, enable);
         break;
-    case IQ_GAMMA_RGB_LC:
+    case IQ_GAMMA16TO16:
         break;
     case IQ_ALSC:
         ISP_REG_WM(handle->isp_alsc_cfg, ALSC_REG_EN_ALSC, enable);
@@ -4046,7 +4055,7 @@ int ISP_AWB_SetStatsBuf(ISP_HAL_HANDLE hnd, u32 miu_addr)
     return 0;
 }
 
-int ISP_AF_StatsEnable(ISP_HAL_HANDLE hnd, MS_BOOL enable)
+int ISP_AF_StatsEnable(ISP_HAL_HANDLE hnd, MS_BOOL enable, MS_BOOL bInit)
 {
     isp_hal_handle *handle = (isp_hal_handle *)hnd;
 
@@ -4060,51 +4069,54 @@ int ISP_AF_StatsEnable(ISP_HAL_HANDLE hnd, MS_BOOL enable)
     ISP_REG_WM(handle->isp_af_cfg, AF_REG_HIGH_IIR_MEM_FRAME_CLR, 1);
     ISP_REG_WM(handle->isp_af_cfg, AF_REG_LOW_IIR_MEM_FRAME_CLR, 1);
 
-    ISP_REG_WM(handle->isp_af_cfg, AF_REG_LUMA_LOW_CLIP, 0);
-    ISP_REG_WM(handle->isp_af_cfg, AF_REG_LUMA_HIGH_CLIP, 0x3FF);
-    ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELV_1ST_LOW_CLIP, 0);
-    ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELV_1ST_HIGH_CLIP, 0x3FF);
-    ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELV_2ND_LOW_CLIP, 0);
-    ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELV_2ND_HIGH_CLIP, 0x3FF);
-    ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELH_1ST_LOW_CLIP, 0);
-    ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELH_1ST_HIGH_CLIP, 0x3FF);
-    ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELH_2ND_LOW_CLIP, 0);
-    ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELH_2ND_HIGH_CLIP, 0x3FF);
+    if (bInit == 1)
+    {
+        ISP_REG_WM(handle->isp_af_cfg, AF_REG_LUMA_LOW_CLIP, 0);
+        ISP_REG_WM(handle->isp_af_cfg, AF_REG_LUMA_HIGH_CLIP, 0x3FF);
+        ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELV_1ST_LOW_CLIP, 0);
+        ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELV_1ST_HIGH_CLIP, 0x3FF);
+        ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELV_2ND_LOW_CLIP, 0);
+        ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELV_2ND_HIGH_CLIP, 0x3FF);
+        ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELH_1ST_LOW_CLIP, 0);
+        ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELH_1ST_HIGH_CLIP, 0x3FF);
+        ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELH_2ND_LOW_CLIP, 0);
+        ISP_REG_WM(handle->isp_af_cfg, AF_REG_SOBELH_2ND_HIGH_CLIP, 0x3FF);
 
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_ERODED, 0xF);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_FLDG_MODE, 0);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_X0, 0);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_X1, 0x2CC);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_X2, 0x3FF);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_X3, 0x3FF);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_X4, 0x3FF);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_Y0, 0);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_Y1, 0);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_Y2, 0xDC);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_Y3, 0xDC);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_Y4, 0xDC);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_SLOPE0, 0);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_SLOPE1, 0xB4);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_SLOPE2, 0);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_SLOPE3, 0);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_ERODED, 0xF);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_FLDG_MODE, 0);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_X0, 0);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_X1, 0x2CC);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_X2, 0x3FF);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_X3, 0x3FF);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_X4, 0x3FF);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_Y0, 0);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_Y1, 0);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_Y2, 0xDC);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_Y3, 0xDC);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_Y4, 0xDC);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_SLOPE0, 0);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_SLOPE1, 0xB4);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_SLOPE2, 0);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_LDDL_SLOPE3, 0);
 
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S0, 4);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S1, 4);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S2, 4);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S3, 4);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S4, 4);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S5, 7);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S6, 7);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S7, 7);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V0, 0xFF);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V1, 0xFA);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V2, 0xF0);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V3, 0xDC);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V4, 0x80);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V5, 0x80);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V6, 0);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V7, 0);
-    ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V8, 0);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S0, 4);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S1, 4);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S2, 4);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S3, 4);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S4, 4);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S5, 7);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S6, 7);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_S7, 7);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V0, 0xFF);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V1, 0xFA);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V2, 0xF0);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V3, 0xDC);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V4, 0x80);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V5, 0x80);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V6, 0);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V7, 0);
+        ISP_REG_WM(handle->isp_af1_cfg, AF1_REG_AF_YDECAY_V8, 0);
+    }
 
     return 0;
 }
@@ -4142,7 +4154,7 @@ int ISP_AF_SetROIMode(ISP_HAL_HANDLE hnd, ISP_AF_ROI_MODE mode, u32 vertical_blo
 {
     isp_hal_handle *handle = (isp_hal_handle *)hnd;
 
-    if (vertical_block_number == 0)
+    if ((mode == AF_ROI_MODE_MATRIX) && (vertical_block_number == 0))
     {
         ISP_HAL_LINE_ERR(2901);
     }
@@ -4754,6 +4766,29 @@ int ISP_HISTO_StatsEnable(ISP_HAL_HANDLE hnd, MS_BOOL enable, int idx)
     {
         return -1;
     }
+
+    return 0;
+}
+
+int ISP_HISTO_GetStatsEnable(ISP_HAL_HANDLE hnd, MS_BOOL *penable, int idx)
+{
+    isp_hal_handle *handle = (isp_hal_handle *)hnd;
+
+    if (idx == 0 || idx == 2)
+        *penable = handle->isp_sta_cfg->reg_histo_win0_en;
+    else if (idx == 1)
+        *penable = handle->isp_sta_cfg->reg_histo_win1_en;
+    else
+        *penable = 0;
+
+    return 0;
+}
+
+int ISP_HISTO_GetSourceSelect(ISP_HAL_HANDLE hnd, ISP_HISTO_SOURCE_SELECT *peSource, int idx)
+{
+    isp_hal_handle *handle = (isp_hal_handle *)hnd;
+
+    *peSource = handle->isp_sta_cfg->reg_isp_histo_in_mode;
 
     return 0;
 }
@@ -5544,9 +5579,9 @@ int ISP_EnableISP_HDR(ISP_HAL_HANDLE hnd, MS_BOOL enable)
     else
     {
         bDblBufBackup = handle->isp0_cfg->reg_load_reg;
-        handle->isp0_cfg->reg_load_reg = 1;
+        ISP_REG_WM(handle->isp0_cfg, ISP0_REG_LOAD_REG, 1);
         ISP_REG_WM(handle->isp_hdr_cfg, HDR_REG_HDR_EN, 0);
-        handle->isp0_cfg->reg_load_reg = bDblBufBackup;
+        ISP_REG_WM(handle->isp0_cfg, ISP0_REG_LOAD_REG, bDblBufBackup);
 
         ISP_REG_WM(handle->isp0_cfg, ISP0_REG_ISP_HDR_CLK_EN, 0);
         ISP_REG_WM(handle->isp0_cfg, ISP0_REG_ISP_HDR_GATED_CLK_EN, 1);
@@ -5966,6 +6001,7 @@ int ISP_DNRTrigger1stFrame(ISP_HAL_HANDLE hnd, u32 dnr_engine)
     isp_handle_t *handle = (isp_handle_t *)hnd;
 
     ISP_REG_WM(handle->isp_3dnr0_cfg, DNR0_REG_1ST_FRAME, 1);
+    ISP_REG_WM(handle->rot_cfg, ROT_REG_MOT_EN, 0);
 
     ISP_REG_WM(handle->isp_bnr_cfg, BNR_REG_BNR_EN, 1);
     ISP_REG_WM(handle->isp_bnr_cfg, BNR_REG_BNR_FILTER_STR, 0);
@@ -6789,6 +6825,16 @@ MS_BOOL HalIspGetInputMask(ISP_HAL_HANDLE hnd, u32 ch)
     return bCurVal;
 }
 
+void HalIspInputMask_RegShadow(ISP_HAL_HANDLE hnd, u32 ch, MS_BOOL bShadow)
+{
+    isp_hal_handle *handle = (isp_hal_handle *)hnd;
+
+    if (ch == 0)
+        ISP_REG_WM(handle->isp0_cfg, ISP0_REG_LOAD_REG_FOR_P0_MASK, bShadow ? 0 : 1);
+    else if (ch == 1)
+        ISP_REG_WM(handle->isp0_cfg, ISP0_REG_LOAD_REG_FOR_P1_MASK, bShadow ? 0 : 1);
+}
+
 inline MS_BOOL HalIspInputMask(ISP_HAL_HANDLE hnd, u32 ch, MS_BOOL OnOff)
 {
     isp_hal_handle *handle = (isp_hal_handle *)hnd;
@@ -6798,11 +6844,13 @@ inline MS_BOOL HalIspInputMask(ISP_HAL_HANDLE hnd, u32 ch, MS_BOOL OnOff)
     {
         bCurVal = handle->isp0_cfg->reg_isp_p0_mask_status;
         ISP_REG_WM(handle->isp0_cfg, ISP0_REG_ISP_P0_MASK_FRAME_IN, OnOff ? 1 : 0);
+        ISP_REG_WM(handle->isp0_cfg, ISP0_REG_LOAD_REG_FOR_P0_MASK, 0);
     }
     else if (ch == 1)
     {
         bCurVal = handle->isp0_cfg->reg_isp_p1_mask_status;
         ISP_REG_WM(handle->isp0_cfg, ISP0_REG_ISP_P1_MASK_FRAME_IN, OnOff ? 1 : 0);
+        ISP_REG_WM(handle->isp0_cfg, ISP0_REG_LOAD_REG_FOR_P1_MASK, 0);
     }
     else
     {
@@ -7290,6 +7338,8 @@ u32 HalIsp_HwStatisticsGetBuffInfoHisto(ISP_HAL_HANDLE hnd, unsigned int nHistoI
             return (u32)handle->ptHwStatisticsIpMemLayout->histo0;
         case 1:
             return (u32)handle->ptHwStatisticsIpMemLayout->histo1;
+        case 2:
+            return (u32)handle->ptHwStatisticsIpMemLayout->histo0_short_frame;
         }
     }
 
@@ -7343,6 +7393,8 @@ unsigned int HalIsp_HwStatisticsGetOffsetHisto(unsigned int nHistoIndex)
 {
     if (nHistoIndex == 1)
         return offsetof(HalIspStaticMem_t, histo1);
+    if (nHistoIndex == 2)
+        return offsetof(HalIspStaticMem_t, histo0_short_frame);
 
     return offsetof(HalIspStaticMem_t, histo0);
 }
@@ -7367,6 +7419,18 @@ int HalIsp_AWB_StatisticSrcConfig(ISP_HAL_HANDLE hnd, IspInOutAttr_t *ptIspInOut
     ISP_AWB_SourceSelect(hnd, eAwbSrcSel);
 
     *ptAwbCrop = ptIspInOutAttr->tAwbWinCrop;
+
+    return 0;
+}
+
+int HalIsp_Histo_StatisticSrcConfig(ISP_HAL_HANDLE hnd, IspInOutAttr_t *ptIspInOutAttr, ISP_HISTO_SOURCE_SELECT eHistoSrcSel, ISP_HISTO_WIN *ptHistoWin, int idx)
+{
+    ISP_HISTO_SourceSelect(hnd, eHistoSrcSel);
+
+    ptHistoWin->u2Stawin_x_offset = ptIspInOutAttr->tAeWinCrop.x;
+    ptHistoWin->u2Stawin_x_size = ptIspInOutAttr->tAeWinCrop.w;
+    ptHistoWin->u2Stawin_y_offset = ptIspInOutAttr->tAeWinCrop.y;
+    ptHistoWin->u2Stawin_y_size = ptIspInOutAttr->tAeWinCrop.h;
 
     return 0;
 }
@@ -7398,6 +7462,9 @@ void HalIsp_3A_StatisticConfig(ISP_HAL_HANDLE hnd, IspInOutAttr_t *ptIspInOutAtt
         ISP_IQ_WBG_LSC_ALSC_SrcSel(hnd, 1);
     }
 
+    if (ptIspInOutAttr->u8AeSource >= AE_SOURCE_FROM_P0_OBC_BF_HDR && ptIspInOutAttr->u8AeSource <= AE_SOURCE_FROM_P1_WBG_BF_HDR)
+        eAeSrcSel = (ISP_AE_SOURCE_SELECT)ptIspInOutAttr->u8AeSource;
+
     ISP_AE_SourceSelect(hnd, eAeSrcSel);
     ISP_AWB_SourceSelect(hnd, eAwbSrcSel);
     ISP_HISTO_SourceSelect(hnd, eHistoSrcSel);
@@ -7405,6 +7472,8 @@ void HalIsp_3A_StatisticConfig(ISP_HAL_HANDLE hnd, IspInOutAttr_t *ptIspInOutAtt
 
     switch (eAeSrcSel)
     {
+    case AE_SOURCE_FROM_P0_OBC_BF_HDR:
+    case AE_SOURCE_FROM_P0_WBG_BF_HDR:
     case AE_SOURCE_FROM_P1_OBC_BF_HDR:
     case AE_SOURCE_FROM_P1_WBG_BF_HDR:
         if (ptIspInOutAttr->tAeWinCropMax.w == 0 && ptIspInOutAttr->tAeWinCropMax.h == 0)

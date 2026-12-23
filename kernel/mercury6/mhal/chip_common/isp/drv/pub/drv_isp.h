@@ -83,6 +83,7 @@ typedef struct
     void *pHisto1;
     void *pAF;
     void *pAWB_short_frame;
+    void *pHisto0_Short_Frame;
     void *pRGBIR;
     void *pNE;
 } IspAllStats_t;
@@ -98,6 +99,8 @@ int DrvIsp_HWBufferAllocSize(void);
 int DrvIsp_HWBufferAssign(ISP_DRV_HANDLE handle, u32 nMiuAddr, u32 nVirt, u32 nSize, u8 bCacheable);
 
 int DrvIsp_AWB_SwitchHwBuffForHdrPipe(ISP_DRV_HANDLE handle, u8 bLongFrame);
+
+int DrvIsp_Histo_SwitchHwBuffForHdrPipe(ISP_DRV_HANDLE handle, u8 bLongFrame, int idx);
 
 int DrvIsp_GetStatisBufInfo(ISP_DRV_HANDLE handle, IspAllStats_t *pInfo);
 
@@ -261,7 +264,7 @@ unsigned int DrvIsp_Vif_GetInputMask(ISP_DRV_HANDLE handle);
 
 u32 DrvIsp_Vif_InputMask(ISP_DRV_HANDLE handle, u32 ch, u32 OnOff);
 
-u32 DrvIsp_SetIspInputMask(ISP_DRV_HANDLE handle, u32 ch, u32 OnOff);
+u32 DrvIsp_SetIspInputMask(ISP_DRV_HANDLE handle, u32 ch, u32 OnOff, MS_BOOL bShadow);
 
 int DrvIsp_SetWdrClk(ISP_DRV_HANDLE handle, u32 OnOff);
 
@@ -276,6 +279,14 @@ int DrvIsp_AWB_GetStatsEnable(ISP_DRV_HANDLE handle, MS_BOOL *penable);
 int DrvIsp_AWB_GetSourceSelect(ISP_DRV_HANDLE handle, ISP_AWB_SOURCE_SELECT *peSource);
 
 int DrvIsp_AWB_StatisticConfigHDR(ISP_DRV_HANDLE handle, IspInOutAttr_t *ptIspInOutAttr, ISP_AWB_SOURCE_SELECT eAwbSrcSel);
+
+int DrvIsp_Histo_StatsEnable(ISP_DRV_HANDLE handle, MS_BOOL enable, int idx);
+
+int DrvIsp_Histo_GetStatsEnable(ISP_DRV_HANDLE handle, MS_BOOL *penable, int idx);
+
+int DrvIsp_Histo_GetSourceSelect(ISP_DRV_HANDLE handle, ISP_HISTO_SOURCE_SELECT *peSource, int idx);
+
+int DrvIsp_Histo_StatisticConfigHDR(ISP_DRV_HANDLE handle, IspInOutAttr_t *ptIspInOutAttr, ISP_HISTO_SOURCE_SELECT eHistoSrcSel, int idx);
 
 int DrvIsp_Init_Cfg_CameraOpen(ISP_DRV_HANDLE handle, u16 u16Width, u16 u16Height, u8 u8RotationEnable);
 

@@ -206,8 +206,19 @@ typedef struct
     u32 n3DNRLevel;
     CameraRotationType_e eRotationType;
     u8 u8ForceIspSclAckEnable;
+    u32 nChGroupID;
+    u32 nChSync3AType;
     IspSensorEarlyInitParam_t tIspSnrEarlyInitParam;
 } CameraOpenAttr_t;
+
+typedef enum
+{
+    eCameraSync3A_None = 0x00,
+    eCameraSync3A_AE = 0x01,
+    eCameraSync3A_AWB = 0x02,
+    eCameraSync3A_IQ = 0x04,
+    eCameraSync3A_1stSnrOnly = 0x10,
+} CameraSync3AType_e;
 
 typedef struct
 {

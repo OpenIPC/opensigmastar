@@ -1963,6 +1963,7 @@ int IspRegSetALSC(iq_handle_t *handle, IQ_ALSC_CFG *cfg)
     {
         Mercury6_reg_isp_alsc *isp_alsc_cfg = &handle->IspRegShd->Shd.isp_alsc_cfg;
         int scale_tbl_w = 0, scale_tbl_h = 0;
+        MS_U32 nSizeW = 0, nSizeH = 0;
         MS_U16 i_del_x_lut = iq_ALSC_offset[DBG_IQ_ALSC_DEL_X_LUT - DBG_IQ_ALSC_START - 1];
         MS_U16 i_del_y_lut = iq_ALSC_offset[DBG_IQ_ALSC_DEL_Y_LUT - DBG_IQ_ALSC_START - 1];
 
@@ -1994,8 +1995,18 @@ int IspRegSetALSC(iq_handle_t *handle, IQ_ALSC_CFG *cfg)
                 scale_tbl_h += cfg->data[i_del_y_lut + i] * 16;
         }
 
-        isp_alsc_cfg->reg_asymlsc_scale_x = (scale_tbl_w << 10) / handle->IqInput->nCropSizeW;
-        isp_alsc_cfg->reg_asymlsc_scale_y = (scale_tbl_h << 10) / handle->IqInput->nCropSizeH;
+        if (handle->IQAPI20.ALSC_OFFSET.bEnable == SS_TRUE)
+        {
+            MI_ISP_IQ_ALSC_OFFSET_t *ptOffset = &handle->IQAPI20.ALSC_OFFSET;
+
+            nSizeW = isp_alsc_cfg->reg_alsc_portrait_en ? ptOffset->u16Height : ptOffset->u16Width;
+            nSizeH = isp_alsc_cfg->reg_alsc_portrait_en ? ptOffset->u16Width : ptOffset->u16Height;
+            isp_alsc_cfg->reg_alsc_offsetx = ptOffset->u16OffsetX;
+            isp_alsc_cfg->reg_alsc_offsety = ptOffset->u16OffsetY;
+        }
+
+        isp_alsc_cfg->reg_asymlsc_scale_x = (scale_tbl_w << 10) / (nSizeW ? nSizeW : handle->IqInput->nCropSizeW);
+        isp_alsc_cfg->reg_asymlsc_scale_y = (scale_tbl_h << 10) / (nSizeH ? nSizeH : handle->IqInput->nCropSizeH);
     }
 
     return 0;
@@ -2022,15 +2033,15 @@ int IspRegSetHDR(iq_handle_t *handle, IQ_HDR_CFG *cfg)
         Mercury6_reg_isp_hdr *isp_hdr_cfg = &handle->IspRegShd->Shd.isp_hdr_cfg;
 
         MS_U16 *dynamic_gain_tbl = handle->IqInput->pHDRDyn->nalignGain;
-        MS_U16 sw_hdr_sensor_exp_ratio = MAX(*(MS_U16 *)&cfg->data[14] >> 10, 1);
+        MS_U16 sw_hdr_sensor_exp_ratio = MAX(*(MS_U16 *)&cfg->data[14], 1024);
         MS_U16 sw_hdr_bin_x_min;
         MS_U16 sw_hdr_bin_x_max;
-        static MS_U16 fin_gain = 1024;
+        MS_U16 fin_gain = handle->u16HdrFinGain;
         MS_U16 fin_gain_uptol = fin_gain * 3 / 2;
         MS_U16 fin_gain_lotol = fin_gain / 2;
         MS_U16 tmp_gain = 0;
 
-        isp_hdr_cfg->reg_hdr_val_scaling = MIN(0x4000 / sw_hdr_sensor_exp_ratio, 0x1FFF);
+        isp_hdr_cfg->reg_hdr_val_scaling = MIN(0x1000000 / sw_hdr_sensor_exp_ratio, 0x1FFF);
 
         sw_hdr_bin_x_min = isp_hdr_cfg->reg_hdr_bin_x_th1 = (isp_hdr_cfg->reg_hdr_val_scaling * 10) >> 10;
         sw_hdr_bin_x_max = isp_hdr_cfg->reg_hdr_bin_x_th2 = (isp_hdr_cfg->reg_hdr_val_scaling * 1000) >> 10;
@@ -2056,6 +2067,7 @@ int IspRegSetHDR(iq_handle_t *handle, IQ_HDR_CFG *cfg)
             tmp_gain = 1024;
 
         fin_gain = (fin_gain * 3 + tmp_gain) >> 2;
+        handle->u16HdrFinGain = fin_gain;
 
         isp_hdr_cfg->reg_hdr_dyn_ratio0 = fin_gain;
         isp_hdr_cfg->reg_hdr_dyn_ratio1 = fin_gain;
@@ -2076,8 +2088,8 @@ int IspRegSetHDR(iq_handle_t *handle, IQ_HDR_CFG *cfg)
 
         isp_hdr_cfg->reg_hdr_nr_blend_norm = MIN(0x10000 / MAX(isp_hdr_cfg->reg_hdr_edge_th2 - isp_hdr_cfg->reg_hdr_edge_th1, 1), 0xFFFF);
         isp_hdr_cfg->reg_hdr_ywt_norm = MIN(0x10000 / MAX(isp_hdr_cfg->reg_hdr_ywt_th2 - isp_hdr_cfg->reg_hdr_ywt_th1, 1), 0xFFFF);
-        isp_hdr_cfg->reg_hdr_motion_norm_factor = 0x100000 / isp_hdr_cfg->reg_hdr_val_scaling;
-        isp_hdr_cfg->reg_hdr_exp_ratio = MAX(sw_hdr_sensor_exp_ratio * 64, 128);
+        isp_hdr_cfg->reg_hdr_motion_norm_factor = MIN(0x100000 / isp_hdr_cfg->reg_hdr_val_scaling, 0xFFF);
+        isp_hdr_cfg->reg_hdr_exp_ratio = MAX((sw_hdr_sensor_exp_ratio * 64) >> 10, 128);
 
         isp_hdr_cfg->reg_hdr_ob_add_oft_r = 0;
         isp_hdr_cfg->reg_hdr_ob_add_oft_gr = 0;
@@ -2103,7 +2115,7 @@ int IspRegSetHDR(iq_handle_t *handle, IQ_HDR_CFG *cfg)
         isp_hdr_cfg->reg_hdr_short_wbg_gain_gr = handle->IqInput->nAwbGx1024;
         isp_hdr_cfg->reg_hdr_short_wbg_gain_gb = handle->IqInput->nAwbGx1024;
         isp_hdr_cfg->reg_hdr_short_wbg_gain_b = handle->IqInput->nAwbBx1024;
-        isp_hdr_cfg->reg_hdr_short_yc_up = 0xFFF / sw_hdr_sensor_exp_ratio;
+        isp_hdr_cfg->reg_hdr_short_yc_up = 0x3FFC00 / sw_hdr_sensor_exp_ratio;
         isp_hdr_cfg->reg_hdr_long_clip_ub = (isp_hdr_cfg->reg_hdr_val_scaling * 0xFFF + 512) >> 10;
         isp_hdr_cfg->reg_hdr_short_clip_ub = MINMAX((fin_gain << 16) / 1024, 0, 0xFFFF);
     }

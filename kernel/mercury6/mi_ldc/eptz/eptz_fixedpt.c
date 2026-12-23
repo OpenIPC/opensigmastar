@@ -14,6 +14,7 @@
 #include "time_log.h"
 
 #define EPTZ_EIS_BUF_SIZE 0x2136c
+#define EPTZ_W2C_PTMAP_BUF_SIZE (2 * BUF_ALIGN(W2C_PTMAP_SIZE))
 
 int eptz_get_buffer_info(mi_eptz_config_param *aptconfig_para)
 {
@@ -24,6 +25,7 @@ int eptz_get_buffer_info(mi_eptz_config_param *aptconfig_para)
     int map_width_tile = (ALIGN_UP(aptconfig_para->map_width, grid) + grid) / grid;
     int map_height_tile = (ALIGN_UP(aptconfig_para->map_height, grid_h) + grid_h) / grid_h;
     int map_size = out_width_tile * out_height_tile;
+    int poly_num = world2cam_poly_num_get(aptconfig_para->ptchnattr);
     int size;
 
     aptconfig_para->out_width_tile = out_width_tile;
@@ -34,6 +36,10 @@ int eptz_get_buffer_info(mi_eptz_config_param *aptconfig_para)
     size = sizeof(eptz_data) + map_size * 8;
     if (aptconfig_para->crop_en)
         size += map_size * 16;
+    if (aptconfig_para->calib_type == EPTZ_CALIB_ZOOM_LENS)
+        size += map_size * 8 + poly_num * (sizeof(LDCpoly *) + sizeof(LDCpoly) + EPTZ_W2C_PTMAP_BUF_SIZE);
+    else
+        size += EPTZ_W2C_PTMAP_BUF_SIZE;
     size += EPTZ_FIX_BUF_SIZE;
 
     if (aptconfig_para->ldc_mode == LDC_MODE_MAP2BIN)
@@ -85,10 +91,39 @@ eptz_data *eptz_get_buffer_ptr(unsigned char *pWorkingBuffer, int working_buf_le
         buffer_malloc(&tbuf, map_size, &addr);
         pteptzData->crop_mapy_Q15 = (Q15 *)addr;
     }
-    buffer_malloc(&tbuf, W2C_PTMAP_SIZE, &addr);
-    pteptzData->world2cam_data.ldc_poly.trdu0.ptmap = (short unsigned int *)addr;
-    buffer_malloc(&tbuf, W2C_PTMAP_SIZE, &addr);
-    pteptzData->world2cam_data.ldc_poly.trdu1.ptmap = (short unsigned int *)addr;
+    if (ptconfig->calib_type == EPTZ_CALIB_ZOOM_LENS)
+    {
+        world2cam *ptw2c = &pteptzData->world2cam_data;
+        int poly_num = world2cam_poly_num_get(ptconfig->ptchnattr);
+        LDCpoly *ptpoly;
+        int i;
+
+        ptw2c->poly_num = poly_num;
+        buffer_malloc(&tbuf, poly_num * sizeof(LDCpoly *), &addr);
+        ptw2c->ppoly = (LDCpoly **)addr;
+        buffer_malloc(&tbuf, poly_num * sizeof(LDCpoly), &addr);
+        ptpoly = (LDCpoly *)addr;
+        for (i = 0; i < poly_num; i++)
+        {
+            ptw2c->ppoly[i] = &ptpoly[i];
+            ptpoly[i].ptchnattr = ptconfig->ptchnattr;
+            buffer_malloc(&tbuf, W2C_PTMAP_SIZE, &addr);
+            ptpoly[i].trdu0.ptmap = (short unsigned int *)addr;
+            buffer_malloc(&tbuf, W2C_PTMAP_SIZE, &addr);
+            ptpoly[i].trdu1.ptmap = (short unsigned int *)addr;
+        }
+        buffer_malloc(&tbuf, map_size, &addr);
+        pteptzData->zl_tmp_map_r = (float *)addr;
+        buffer_malloc(&tbuf, map_size, &addr);
+        pteptzData->zl_tmp_map_phi_Q15 = (Q15 *)addr;
+    }
+    else
+    {
+        buffer_malloc(&tbuf, W2C_PTMAP_SIZE, &addr);
+        pteptzData->world2cam_data.ldc_poly.trdu0.ptmap = (short unsigned int *)addr;
+        buffer_malloc(&tbuf, W2C_PTMAP_SIZE, &addr);
+        pteptzData->world2cam_data.ldc_poly.trdu1.ptmap = (short unsigned int *)addr;
+    }
     buffer_malloc(&tbuf, LDC_SPLIT_MAX_TILE * sizeof(ldc_split_tile), &addr);
     pteptzData->ldc_splitData.ptile = (ldc_split_tile *)addr;
     buffer_malloc(&tbuf, sizeof(file_path_data), &addr);
@@ -209,6 +244,7 @@ int eptz_lib_parameter_set(eptz_data *apteptzData, mi_eptz_para *aptmi_erp_para)
         goto debug;
     }
     apteptzData->bin_status = BIN_READY;
+    apteptzData->para.tconfig_para.ptchnattr = aptmi_erp_para->tconfig_para.ptchnattr;
 
     switch ((int)apteptzData->para.tconfig_para.ldc_mode)
     {
@@ -219,7 +255,7 @@ int eptz_lib_parameter_set(eptz_data *apteptzData, mi_eptz_para *aptmi_erp_para)
             kernel_neon_begin();
             err_state = donut_parameter_set(aptmi_erp_para->view_index, aptmi_erp_para->r_inside, aptmi_erp_para->r_outside,
                                             aptmi_erp_para->theta_start, aptmi_erp_para->theta_end, aptmi_erp_para->out_rot,
-                                            apteptzData);
+                                            aptmi_erp_para->fc, apteptzData);
             kernel_neon_end();
             break;
         case LDC_MODE_1P_WM:
@@ -250,6 +286,9 @@ int eptz_lib_parameter_set(eptz_data *apteptzData, mi_eptz_para *aptmi_erp_para)
                                                aptmi_erp_para->zoom_h, aptmi_erp_para->zoom_v, aptmi_erp_para->fc,
                                                apteptzData);
             kernel_neon_end();
+            kernel_neon_begin();
+            world2cam_distort_intensity_set(&apteptzData->world2cam_data, aptmi_erp_para->distort_intensity);
+            kernel_neon_end();
             break;
         case LDC_MODE_MAP2BIN:
             kernel_neon_begin();
@@ -265,7 +304,8 @@ int eptz_lib_parameter_set(eptz_data *apteptzData, mi_eptz_para *aptmi_erp_para)
             kernel_neon_begin();
             err_state = eptz_parameter_set(aptmi_erp_para->view_index, aptmi_erp_para->pan, aptmi_erp_para->tilt,
                                            aptmi_erp_para->rotate, aptmi_erp_para->zoom, aptmi_erp_para->out_rot,
-                                           aptmi_erp_para->distort_intensity, apteptzData);
+                                           aptmi_erp_para->distort_intensity, aptmi_erp_para->zl_param.fov_h,
+                                           aptmi_erp_para->zl_param.fov_v, apteptzData);
             kernel_neon_end();
             kernel_neon_begin();
             world2cam_distort_intensity_set(&apteptzData->world2cam_data, aptmi_erp_para->distort_intensity);
@@ -363,7 +403,9 @@ int eptz_lib_map_gen(eptz_data *apteptzData, ldc_bin_mi_cfg *aptldc_bin_cfg, LDC
 
         if (apteptzData->para.tconfig_para.crop_en)
         {
+            kernel_neon_begin();
             err_state = map_crop_process(apteptzData);
+            kernel_neon_end();
             if (err_state != MI_EPTZ_ERR_NONE)
                 return err_state;
         }
@@ -400,6 +442,15 @@ int eptz_lib_bin_size(eptz_data *apteptzData, int *aplbin_size)
         err_state = eptz_lib_mode_map_gen(apteptzData);
         if (err_state != MI_EPTZ_ERR_NONE)
             return err_state;
+
+        if (apteptzData->para.tconfig_para.crop_en)
+        {
+            kernel_neon_begin();
+            err_state = map_crop_process(apteptzData);
+            kernel_neon_end();
+            if (err_state != MI_EPTZ_ERR_NONE)
+                return err_state;
+        }
 
         EPTZ_DBG("[DEBUG] deb_state: %d\n", 0x410);
         err_state = ldc_split_process(&apteptzData->ldc_splitData, apteptzData->mapx_Q15, apteptzData->mapy_Q15);

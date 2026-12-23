@@ -41,6 +41,9 @@ typedef MI_U32 MI_ISP_DEV;
 typedef MI_U32 MI_ISP_CHANNEL;
 typedef MI_U32 MI_ISP_PORT;
 
+#define MI_ISP_SPLIT_CHN_MASK (0x8000)
+#define MI_ISP_CREATE_SPLIT_CHN(ChnId) (MI_ISP_SPLIT_CHN_MASK | (ChnId))
+
 typedef enum
 {
     E_MI_ISP_DEVICEMASK_ID0  = 0x0001,
@@ -95,8 +98,17 @@ typedef enum
    E_MI_ISP_SYNC3A_NONE = 0x00,
    E_MI_ISP_SYNC3A_AE   = 0x01,
    E_MI_ISP_SYNC3A_AWB  = 0x02,
-   E_MI_ISP_SYNC3A_IQ   = 0x04
+   E_MI_ISP_SYNC3A_IQ   = 0x04,
+   E_MI_ISP_SYNC3A_1ST_SNR_ONLY = 0x10
 }MI_ISP_SYNC3A_e;
+
+typedef enum
+{
+    E_MI_ISP_OVERLAP_NONE,
+    E_MI_ISP_OVERLAP_128,
+    E_MI_ISP_OVERLAP_256,
+    E_MI_ISP_OVERLAP_MAX
+} MI_ISP_Overlap_e;
 
 typedef struct MI_ISP_IQApiHeader_s
 {

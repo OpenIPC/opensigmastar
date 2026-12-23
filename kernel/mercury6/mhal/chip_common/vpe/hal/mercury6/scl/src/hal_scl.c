@@ -30,26 +30,26 @@ unsigned char MST_SRAM1_Main[][320] = {
         0x88, 0x14, 0x39, 0xa1, 0x08, 0x89, 0x14, 0x33, 0xd1, 0x08, 0x89, 0x13, 0x2d, 0xf1, 0x08, 0x89,
     },
     {
-        0x30, 0xbb, 0xf2, 0x42, 0x01, 0x2f, 0xbb, 0x02, 0x43, 0x01, 0x2e, 0xbb, 0x12, 0x43, 0x01, 0x2d,
-        0xbb, 0x22, 0x43, 0x01, 0x2c, 0xbb, 0x32, 0x43, 0x01, 0x2b, 0xb9, 0x32, 0x43, 0x01, 0x2b, 0xb7,
-        0x22, 0x43, 0x01, 0x2a, 0xb7, 0x32, 0x43, 0x01, 0x29, 0xb5, 0x32, 0x43, 0x01, 0x28, 0xb3, 0x32,
-        0x43, 0x01, 0x26, 0xb1, 0x42, 0x43, 0x01, 0x25, 0xaf, 0x42, 0x43, 0x01, 0x24, 0xab, 0x42, 0xc3,
-        0x01, 0x23, 0xa9, 0x42, 0xc3, 0x01, 0x22, 0xa5, 0x32, 0xc3, 0x01, 0x21, 0xa3, 0x32, 0xc3, 0x01,
-        0x20, 0x9f, 0x32, 0x43, 0x02, 0x1e, 0x9b, 0x32, 0x43, 0x02, 0x1d, 0x97, 0x22, 0x43, 0x02, 0x1c,
-        0x91, 0x02, 0x43, 0x02, 0x1b, 0x8d, 0x02, 0xc3, 0x02, 0x19, 0x89, 0x02, 0xc3, 0x02, 0x18, 0x83,
-        0xe2, 0xc2, 0x02, 0x17, 0x7d, 0xd2, 0x42, 0x03, 0x16, 0x79, 0xc2, 0x42, 0x03, 0x14, 0x73, 0xb2,
-        0x42, 0x03, 0x13, 0x6d, 0xa2, 0xc2, 0x03, 0x12, 0x65, 0x72, 0xc2, 0x03, 0x10, 0x5f, 0x62, 0xc2,
-        0x03, 0x0f, 0x59, 0x52, 0x42, 0x04, 0x0e, 0x51, 0x22, 0x42, 0x04, 0x0d, 0x49, 0x02, 0xc2, 0x04,
-        0x0b, 0x41, 0xe2, 0xc1, 0x04, 0x0a, 0x39, 0xb2, 0xc1, 0x04, 0x09, 0x31, 0x92, 0x41, 0x05, 0x08,
-        0x29, 0x62, 0x41, 0x05, 0x07, 0x21, 0x42, 0xc1, 0x05, 0x05, 0x17, 0x12, 0xc1, 0x05, 0x04, 0x0d,
-        0xd2, 0xc0, 0x05, 0x03, 0x05, 0xb2, 0x40, 0x06, 0x02, 0xfb, 0x71, 0x40, 0x06, 0x01, 0xf1, 0x31,
-        0x40, 0x06, 0x00, 0xe6, 0x01, 0x80, 0x06, 0x01, 0xdc, 0x41, 0x80, 0x06, 0x02, 0xd0, 0x91, 0x80,
-        0x06, 0x03, 0xc6, 0xc1, 0x00, 0x07, 0x04, 0xba, 0x11, 0x01, 0x07, 0x05, 0xb0, 0x51, 0x01, 0x07,
-        0x06, 0xa4, 0x91, 0x81, 0x07, 0x07, 0x98, 0xe1, 0x81, 0x07, 0x08, 0x8c, 0x31, 0x82, 0x07, 0x08,
-        0x82, 0x81, 0x82, 0x07, 0x09, 0x76, 0xd1, 0x82, 0x07, 0x0a, 0x6a, 0x11, 0x03, 0x08, 0x0b, 0x5e,
-        0x61, 0x03, 0x08, 0x0b, 0x50, 0xd1, 0x03, 0x08, 0x0c, 0x44, 0x21, 0x04, 0x08, 0x0c, 0x38, 0x81,
-        0x04, 0x08, 0x0d, 0x2c, 0xd1, 0x04, 0x08, 0x0d, 0x20, 0x31, 0x05, 0x08, 0x0e, 0x14, 0x81, 0x05,
-        0x08, 0x0e, 0x06, 0xf1, 0x05, 0x08, 0x0f, 0xfa, 0x40, 0x06, 0x08, 0x0f, 0xee, 0xb0, 0x86, 0x07,
+        0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40,
+        0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00,
+        0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01,
+        0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04,
+        0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00,
+        0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40,
+        0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00,
+        0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01,
+        0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04,
+        0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00,
+        0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40,
+        0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00,
+        0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01,
+        0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04,
+        0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00,
+        0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40,
+        0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00,
+        0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01,
+        0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04,
+        0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00, 0x40, 0x00, 0x01, 0x04, 0x00
     },
 };
 unsigned char MST_SRAM2_Main[][320] = {
@@ -98,6 +98,15 @@ unsigned char MST_SRAM2_Main[][320] = {
         0x19, 0x28, 0xa6, 0x20, 0x85, 0x19, 0x27, 0xa6, 0x30, 0x85, 0x19, 0x27, 0xa4, 0x30, 0x05, 0x1a,
     },
 };
+
+unsigned char MST_SRAM_LPF[4][5] = {
+    {0x40, 0x00, 0x01, 0x04, 0x00},
+    {0x38, 0x20, 0x81, 0x03, 0x00},
+    {0x30, 0x40, 0x01, 0x03, 0x00},
+    {0x20, 0x80, 0x01, 0x02, 0x00},
+};
+
+extern unsigned short gbHvspLpfSetting;
 
 #define HAL_SCL_DBG_LV_HVSP()   (gbDbgMessageLv[8] & 0x80)
 #define HAL_SCL_DBG_LV_FLIP()   (gbDbgMessageLv[8] & 0x04)
@@ -230,8 +239,8 @@ static inline void _HalSclHwInitDma(HalSclHandlerConfig_t *pCtx);
 static inline void _HalSclHwSetDmaBind(HalSclHandlerConfig_t *pCtx);
 void HalSclHwSetHvspSRAMTbl(unsigned int u32Sram, HalSclHandlerConfig_t *pCtx);
 static inline void _HalSclHwSetHvspSRAMDump(HalSclHvspSramDumpType_e enDump, unsigned int u32Sram, HalSclHandlerConfig_t *pCtx);
-static inline unsigned int _HalSclHvspGetFilter(unsigned int u32Ratio);
-static void _HalSclHvspSetFilterDynamic(HalSetHwConfig_t *pstHwCfg);
+static inline unsigned int _HalSclHvspGetFilter(unsigned int u32Ratio, unsigned char u8UseLPF);
+static void _HalSclHvspSetFilterDynamic(HalSetHwConfig_t *pstHwCfg, unsigned char u8UseLPF);
 static inline void _HalSclHwSetHvspConfig(HalSetHwConfig_t *pstHwCfg, HalSetSizeConfig_t *pstSizeCfg);
 static inline void _HalSclHvspSetDdaConfig(HalSetHwConfig_t *pstHwCfg, HalSetSizeConfig_t *pstSizeCfg);
 static void _HalSclHwSetPatGen(HalSetHwConfig_t *pstHwCfg, HalSetInputConfig_t *pstInputCfg);
@@ -263,6 +272,19 @@ void HalSclHwClose(HalSclHandlerConfig_t *pCtx);
 void HalSclHwGetQpHistogram(HalSclHandlerConfig_t *pCtx, HalSetQpHistogramConfig_t *pstQpCfg);
 void HalSclHwSetInputConfig(HalSclHandlerConfig_t *pCtx, HalSetInputConfig_t *pstInputCfg);
 void HalSclHwSetPatGenConfig(HalSclHandlerConfig_t *pCtx, HalSetInputConfig_t *pstInputCfg);
+void HalSclLpfFilterInit(void)
+{
+    unsigned int i;
+
+    if (gbHvspLpfSetting >= 1 && gbHvspLpfSetting <= 3)
+    {
+        for (i = 0; i < 320; i++)
+        {
+            MST_SRAM1_Main[1][i] = MST_SRAM_LPF[gbHvspLpfSetting][i % 5];
+        }
+    }
+}
+
 void HalSclHwSetSizeConfig(HalSclHandlerConfig_t *pCtx, HalSetSizeConfig_t *pstSizeCfg);
 void HalSclHwSetDmaRot(HalSclHandlerConfig_t *pCtx, HalSetImageConfig_t *pstImgCfg);
 void HalSclHwSetDmaMirror(HalSclHandlerConfig_t *pCtx, HalSetImageConfig_t *pstImgCfg);
@@ -609,6 +631,31 @@ static inline void _HalSclHvspSetVspCoringEnY(HalSetHwConfig_t *pstHwCfg)
     HalUtilityW2BYTEMSK(0x121A18 + u32RegIdx, pstHwCfg->u32Val1 ? 0x800 : 0, 0x800, pstHwCfg->pCtx);
 }
 
+static inline unsigned char _HalSclHvspGetEnFixedFilter(HalSetHwConfig_t *pstHwCfg, unsigned int u32Ratio)
+{
+    if (gbForceSram[pstHwCfg->enPortId])
+    {
+        if (gbForceUp[pstHwCfg->enPortId])
+        {
+            return (u32Ratio > 0x100000) ? 1 : 0;
+        }
+        return (u32Ratio < 0x100000) ? 1 : 0;
+    }
+    return (pstHwCfg->u32Val2 != E_HAL_SCL_FILTER_SELFDEFINED && u32Ratio >= 0xCCCCC && u32Ratio <= 0x12D2D2 && u32Ratio != 0x100000) ? 1 : 0;
+}
+
+static inline unsigned char _HalSclGetEnScaling(HalSetHwConfig_t *pstHwCfg, HalSetSizeConfig_t *pstSizeCfg, unsigned char u8bH)
+{
+    unsigned int u32Ratio = u8bH ? pstSizeCfg->u32HspRatio : pstSizeCfg->u32VspRatio;
+    unsigned char u8UseLpf = u8bH ? pstSizeCfg->bUseHLpf : pstSizeCfg->bUseVLpf;
+
+    if (pstSizeCfg->stFilterCfg.enType >= E_HAL_SCL_FILTER_BICUBIC || u32Ratio || u8UseLpf)
+    {
+        return 1;
+    }
+    return gbForceSram[pstHwCfg->enPortId] ? 1 : 0;
+}
+
 static inline void _HalSclHvspSetHorizotnalScalingConfig(HalSetHwConfig_t *pstHwCfg, unsigned int u32Ratio)
 {
     if (u32Ratio <= 0x80000 && pstHwCfg->u32Val2 == E_HAL_SCL_FILTER_AUTO)
@@ -626,22 +673,8 @@ static inline void _HalSclHvspSetHorizotnalScalingConfig(HalSetHwConfig_t *pstHw
     _HalSclHvspSetModeCHo(pstHwCfg);
     _HalSclHvspSetHspCoringEnC(pstHwCfg);
     _HalSclHvspSetHspCoringEnY(pstHwCfg);
-    pstHwCfg->u32Val2 = u32Ratio;
-    if (gbForceSram[pstHwCfg->enPortId])
-    {
-        if (gbForceUp[pstHwCfg->enPortId])
-        {
-            pstHwCfg->u32Val1 = (u32Ratio > 0x100000) ? 1 : 0;
-        }
-        else
-        {
-            pstHwCfg->u32Val1 = (u32Ratio < 0x100000) ? 1 : 0;
-        }
-    }
-    else
-    {
-        pstHwCfg->u32Val1 = (u32Ratio >= 0xCCCCC && u32Ratio <= 0x1A2222) ? 1 : 0;
-    }
+    pstHwCfg->u32Val1 = _HalSclHvspGetEnFixedFilter(pstHwCfg, u32Ratio);
+    pstHwCfg->u32Val2 = 0;
     _HalSclHvspSetHspFixFilterY(pstHwCfg);
     pstHwCfg->u32Val1 = u32Ratio;
     pstHwCfg->u32Val2 = (u32Ratio > 0x100000) ? 1 : 0;
@@ -665,22 +698,8 @@ static inline void _HalSclHvspSetVerticalScalingConfig(HalSetHwConfig_t *pstHwCf
     _HalSclHvspSetModeCVe(pstHwCfg);
     _HalSclHvspSetVspCoringEnC(pstHwCfg);
     _HalSclHvspSetVspCoringEnY(pstHwCfg);
-    pstHwCfg->u32Val2 = u32Ratio;
-    if (gbForceSram[pstHwCfg->enPortId])
-    {
-        if (gbForceUp[pstHwCfg->enPortId])
-        {
-            pstHwCfg->u32Val1 = (u32Ratio > 0x100000) ? 1 : 0;
-        }
-        else
-        {
-            pstHwCfg->u32Val1 = (u32Ratio < 0x100000) ? 1 : 0;
-        }
-    }
-    else
-    {
-        pstHwCfg->u32Val1 = (u32Ratio >= 0xCCCCC && u32Ratio <= 0x1A2222) ? 1 : 0;
-    }
+    pstHwCfg->u32Val1 = _HalSclHvspGetEnFixedFilter(pstHwCfg, u32Ratio);
+    pstHwCfg->u32Val2 = 0;
     _HalSclHvspSetVspFixFilterY(pstHwCfg);
     pstHwCfg->u32Val1 = u32Ratio;
     pstHwCfg->u32Val2 = (u32Ratio > 0x100000) ? 1 : 0;
@@ -1454,18 +1473,19 @@ static void _HalSclDmaSetIMIEn(HalSetHwConfig_t *pstHwCfg, HalSclWriteRegModeTyp
 
 static inline void _HalSclDmaSetCscY2RMatrix(HalSetHwConfig_t *pstHwCfg)
 {
-    HalUtilityW2BYTEMSK(0x121104, 0x1000, 0xFF00, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x121104, 0, 0xFF00, pstHwCfg->pCtx);
     HalUtilityW2BYTEMSK(0x121106, 0x8000, 0xFF00, pstHwCfg->pCtx);
     HalUtilityW2BYTEMSK(0x121106, 0x0080, 0x00FF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x121108, 0x0CC4, 0x3FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x12110A, 0x0950, 0x3FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x12110C, 0x3FFC, 0x3FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x12110E, 0x397E, 0x3FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x121110, 0x0950, 0x3FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x121112, 0x3CDE, 0x3FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x121114, 0x3FFE, 0x3FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x121116, 0x0950, 0x3FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x121118, 0x1024, 0x3FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x121102, 0x8000, 0x8000, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x121108, 0x0B37, 0x3FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x12110A, 0x0800, 0x3FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x12110C, 0x0000, 0x3FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x12110E, 0x39AA, 0x3FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x121110, 0x0800, 0x3FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x121112, 0x3D40, 0x3FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x121114, 0x0000, 0x3FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x121116, 0x0800, 0x3FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x121118, 0x0E2D, 0x3FFF, pstHwCfg->pCtx);
 }
 
 static inline void _HalSclDmaSetCscY2RMode(HalSetHwConfig_t *pstHwCfg)
@@ -1496,24 +1516,24 @@ static void _HalSclDmaSetCscY2RPortEn(HalSetHwConfig_t *pstHwCfg)
 
 static inline void _HalSclDmaSetRdmaCscY2RMatrix(HalSetHwConfig_t *pstHwCfg)
 {
-    HalUtilityW2BYTEMSK(0x1213AA, 0x01C2, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1213AC, 0x1E87, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1213AE, 0x1FB7, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1213B0, 0x0107, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1213B2, 0x0204, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1213B4, 0x0064, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1213B6, 0x1F68, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1213B8, 0x1ED6, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1213BA, 0x01C2, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1212AA, 0x01C2, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1212AC, 0x1E87, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1212AE, 0x1FB7, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1212B0, 0x0107, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1212B2, 0x0204, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1212B4, 0x0064, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1212B6, 0x1F68, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1212B8, 0x1ED6, 0x1FFF, pstHwCfg->pCtx);
-    HalUtilityW2BYTEMSK(0x1212BA, 0x01C2, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1213AA, 0x0200, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1213AC, 0x1E53, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1213AE, 0x1FAD, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1213B0, 0x0132, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1213B2, 0x0259, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1213B4, 0x0075, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1213B6, 0x1F53, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1213B8, 0x1EAD, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1213BA, 0x0200, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1212AA, 0x0200, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1212AC, 0x1E53, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1212AE, 0x1FAD, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1212B0, 0x0132, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1212B2, 0x0259, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1212B4, 0x0075, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1212B6, 0x1F53, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1212B8, 0x1EAD, 0x1FFF, pstHwCfg->pCtx);
+    HalUtilityW2BYTEMSK(0x1212BA, 0x0200, 0x1FFF, pstHwCfg->pCtx);
 }
 
 static void _HalSclDmaSetRdmaCscY2RPortEn(HalSetHwConfig_t *pstHwCfg)
@@ -1578,7 +1598,8 @@ static inline void _HalSclDmaSetBufferConfig(HalSetHwConfig_t *pstHwCfg, HalSetP
     else if (pstMhalCtx && (pstMhalCtx->eInMode == E_HAL_SCL_INPUT_MODE_RDMA || pstMhalCtx->eInMode == E_HAL_SCL_INPUT_MODE_DIP))
     {
         u32RegIdx = (pstMhalCtx->eInMode == E_HAL_SCL_INPUT_MODE_RDMA) ? 0 : 0x100;
-        HalUtilityW2BYTEMSK(0x121204 + u32RegIdx, (pstBufCfg->u32Area > 0x800) ? 0 : 0x8000, 0x8000, pCtx);
+        HalUtilityW2BYTEMSK(0x121204 + u32RegIdx, (pstBufCfg->u32Area && pstBufCfg->enPortFormat != E_HAL_SCLDMA_COLOR_YUVSep422
+                             && pstBufCfg->enPortFormat != E_HAL_SCLDMA_COLOR_YUVSep420) ? 0x8000 : 0, 0x8000, pCtx);
         HalUtilityW4BYTE(0x121250 + u32RegIdx, pstBufCfg->stDmaBufCfg.u64PhyAddr[0] >> 4, pstHwCfg->pCtx);
         HalUtilityW4BYTE(0x121254 + u32RegIdx, (pstBufCfg->stDmaBufCfg.u64PhyAddr[0] - 1 + pstBufCfg->u32Area) >> 4,
                          pstHwCfg->pCtx);
@@ -2352,6 +2373,10 @@ static inline void _HalSclHwInitDma(HalSclHandlerConfig_t *pCtx)
         stHwCfg.u32Val1 = 24;
         _HalSclDmaSetReqLenC(&stHwCfg);
         _HalSclDmaSetReqThC(&stHwCfg);
+        stHwCfg.u32Val1 = 1;
+        _HalSclDmaSetOneTrigModeEn(&stHwCfg);
+        _HalSclDmaSetOneTrigModeRefVsync(&stHwCfg);
+        _HalSclDmaSetFrameDoneIntDependOnTrigSync(&stHwCfg);
     }
     stHwCfg.enPortId = E_HAL_SCL_INPUT_PORT;
     stHwCfg.u32Val1 = 32;
@@ -2383,13 +2408,13 @@ static inline void _HalSclHwSetDmaBind(HalSclHandlerConfig_t *pCtx)
             pstHalHwCtx->stPortCfg[enPortId].u8VspTbl = gbSram[E_HAL_SCL_HVSP_SRAM_DUMP_HVSP0_V + enPortId];
             stHwCfg.enPortId = enPortId;
             stHwCfg.u32Val1 = pstHalHwCtx->stPortCfg[enPortId].bDmaEn;
+            _HalSclSetPortClkEn(&stHwCfg, E_HAL_SCL_WRITE_REG_MODE_INQUIRE_BUF);
             _HalSclDmaSetOneTrigModeEn(&stHwCfg);
             _HalSclDmaSetOneTrigModeRefVsync(&stHwCfg);
             _HalSclDmaSetFrameDoneIntDependOnTrigSync(&stHwCfg);
             _HalSclDmaSetHandshakeForce(&stHwCfg, E_HAL_SCL_WRITE_REG_MODE_INQUIRE_BUF);
             _HalSclDmaSetWDMAEn(&stHwCfg, E_HAL_SCL_WRITE_REG_MODE_INQUIRE_BUF);
             _HalSclDmaSetCheckFrmEndSignal(&stHwCfg, E_HAL_SCL_WRITE_REG_MODE_INQUIRE_BUF);
-            _HalSclSetPortClkEn(&stHwCfg, E_HAL_SCL_WRITE_REG_MODE_INQUIRE_BUF);
         }
     }
     if (pstMhalCtx == NULL)
@@ -2479,13 +2504,13 @@ static inline void _HalSclHwSetHvspSRAMDump(HalSclHvspSramDumpType_e enDump, uns
     }
 }
 
-static inline unsigned int _HalSclHvspGetFilter(unsigned int u32Ratio)
+static inline unsigned int _HalSclHvspGetFilter(unsigned int u32Ratio, unsigned char u8UseLPF)
 {
     unsigned int u32Sram;
 
     if (u32Ratio == 0 || u32Ratio == 0x100000)
     {
-        u32Sram = 0x04;
+        u32Sram = u8UseLPF ? 0x11 : 0x04;
     }
     else if (u32Ratio < 0x100000)
     {
@@ -2498,11 +2523,11 @@ static inline unsigned int _HalSclHvspGetFilter(unsigned int u32Ratio)
             u32Sram = 0x04;
         }
     }
-    else if (u32Ratio > 0x2E6667)
+    else if (u32Ratio > 0x1AAAAA)
     {
         u32Sram = 0x10;
     }
-    else if (u32Ratio > 0x1A2222)
+    else if (u32Ratio > 0x12D2D2)
     {
         u32Sram = 0x00;
     }
@@ -2513,7 +2538,7 @@ static inline unsigned int _HalSclHvspGetFilter(unsigned int u32Ratio)
     return u32Sram;
 }
 
-static void _HalSclHvspSetFilterDynamic(HalSetHwConfig_t *pstHwCfg)
+static void _HalSclHvspSetFilterDynamic(HalSetHwConfig_t *pstHwCfg, unsigned char u8UseLPF)
 {
     HalSclHvspSramDumpType_e enDump;
     unsigned int u32Sram;
@@ -2525,7 +2550,7 @@ static void _HalSclHvspSetFilterDynamic(HalSetHwConfig_t *pstHwCfg)
     {
         return;
     }
-    u32Sram = _HalSclHvspGetFilter(pstHwCfg->u32Val2);
+    u32Sram = _HalSclHvspGetFilter(pstHwCfg->u32Val2, u8UseLPF);
     pCtx = pstHwCfg->pCtx;
     if (pCtx)
     {
@@ -2547,25 +2572,25 @@ static inline void _HalSclHwSetHvspConfig(HalSetHwConfig_t *pstHwCfg, HalSetSize
 {
     unsigned int u32Width;
 
-    pstHwCfg->u32Val1 = pstSizeCfg->u32HspRatio ? 1 : 0;
+    pstHwCfg->u32Val1 = _HalSclGetEnScaling(pstHwCfg, pstSizeCfg, 1);
     pstHwCfg->u32Val2 = pstSizeCfg->stFilterCfg.enType;
     _HalSclHvspSetScalingHoEn(pstHwCfg);
-    _HalSclHvspSetHorizotnalScalingConfig(pstHwCfg, pstSizeCfg->u32HspRatio);
+    _HalSclHvspSetHorizotnalScalingConfig(pstHwCfg, pstSizeCfg->u32HspRatio ? pstSizeCfg->u32HspRatio : 0x100000);
     if (pstSizeCfg->stFilterCfg.enType == E_HAL_SCL_FILTER_AUTO || pstSizeCfg->stFilterCfg.enType == E_HAL_SCL_FILTER_BICUBIC)
     {
         pstHwCfg->u32Val1 = 1;
         pstHwCfg->u32Val2 = pstSizeCfg->u32HspRatio;
-        _HalSclHvspSetFilterDynamic(pstHwCfg);
+        _HalSclHvspSetFilterDynamic(pstHwCfg, pstSizeCfg->bUseHLpf);
     }
-    pstHwCfg->u32Val1 = pstSizeCfg->u32VspRatio ? 1 : 0;
+    pstHwCfg->u32Val1 = _HalSclGetEnScaling(pstHwCfg, pstSizeCfg, 0);
     pstHwCfg->u32Val2 = pstSizeCfg->stFilterCfg.enType;
     _HalSclHvspSetScalingVeEn(pstHwCfg);
-    _HalSclHvspSetVerticalScalingConfig(pstHwCfg, pstSizeCfg->u32VspRatio);
+    _HalSclHvspSetVerticalScalingConfig(pstHwCfg, pstSizeCfg->u32VspRatio ? pstSizeCfg->u32VspRatio : 0x100000);
     if (pstSizeCfg->stFilterCfg.enType == E_HAL_SCL_FILTER_AUTO || pstSizeCfg->stFilterCfg.enType == E_HAL_SCL_FILTER_BICUBIC)
     {
         pstHwCfg->u32Val1 = 0;
         pstHwCfg->u32Val2 = pstSizeCfg->u32VspRatio;
-        _HalSclHvspSetFilterDynamic(pstHwCfg);
+        _HalSclHvspSetFilterDynamic(pstHwCfg, pstSizeCfg->bUseVLpf);
     }
     if (pstSizeCfg->u32HspRatio == 0 && pstSizeCfg->u32VspRatio == 0)
     {
@@ -3442,7 +3467,6 @@ void HalSclHwInit(void)
         stHwCfg.enPortId = idx;
         stHwCfg.u32Val1 = 1;
         _HalSclSetPortClkEn(&stHwCfg, E_HAL_SCL_WRITE_REG_MODE_DIRECT_RIU);
-        HalUtilityW2BYTEMSKDirect(0x121420 + idx * 0x100, 0x30, 0x30);
     }
     for (idx = 0; idx < E_HAL_SCL_OUTPUT_PORT_NUM; idx++)
     {
@@ -3458,6 +3482,7 @@ void HalSclHwInit(void)
     }
     gbHvspSramInit = 1;
     HalUtilityW2BYTEMSKDirect(0x121CB6, 0x1, 0x1);
+    HalUtilityW2BYTEMSKDirect(0x122580, 0, 0x1);
 }
 
 void _HalSclSetSwReset(HalSclInputPortMode_e enMode, unsigned char bTotalReset)
@@ -3478,9 +3503,11 @@ void _HalSclSetSwReset(HalSclInputPortMode_e enMode, unsigned char bTotalReset)
     {
         HalUtilityW2BYTEMSKDirect(0x121002, 0x8, 0xFFFF);
     }
-    else if (enMode == E_HAL_SCL_INPUT_MODE_DIP)
+    else if (enMode == E_HAL_SCL_INPUT_MODE_DIP || enMode == E_HAL_SCL_INPUT_MODE_ROT)
     {
         HalUtilityW2BYTEMSKDirect(0x121002, 0x10, 0xFFFF);
+        HalUtilityW2BYTEMSKDirect(0x121002, 0x4000, 0xFFFF);
+        HalUtilityW2BYTEMSKDirect(0x121002, 0x8000, 0xFFFF);
     }
     HalUtilityW2BYTEMSKDirect(0x121002, 0, 0xFFFF);
 }
@@ -3629,13 +3656,6 @@ void HalSclHwClose(HalSclHandlerConfig_t *pCtx)
             continue;
         }
         u32RegIdx = enPort * 0x100;
-        if (enPort != E_HAL_SCL_OUTPUT_PORT5)
-        {
-            stHwCfg.pCtx = pCtx;
-            stHwCfg.enPortId = enPort;
-            stHwCfg.u32Val1 = 0;
-            _HalSclSetPortClkEn(&stHwCfg, E_HAL_SCL_WRITE_REG_MODE_DIRECT_RIU);
-        }
         stHwCfg.pCtx = pCtx;
         stHwCfg.enPortId = enPort;
         stHwCfg.u32Val1 = 0;
@@ -3657,6 +3677,13 @@ void HalSclHwClose(HalSclHandlerConfig_t *pCtx)
             stHwCfg.u32Val2 = pstMhalCtx->eInMode;
             _HalSclDmaSetCheckFrmEndSignal(&stHwCfg, E_HAL_SCL_WRITE_REG_MODE_DIRECT_RIU);
             _HalSclDmaSetIMIEn(&stHwCfg, E_HAL_SCL_WRITE_REG_MODE_DIRECT_RIU);
+        }
+        if (enPort != E_HAL_SCL_OUTPUT_PORT5)
+        {
+            stHwCfg.pCtx = pCtx;
+            stHwCfg.enPortId = enPort;
+            stHwCfg.u32Val1 = 0;
+            _HalSclSetPortClkEn(&stHwCfg, E_HAL_SCL_WRITE_REG_MODE_DIRECT_RIU);
         }
     }
     if (pstHalHwCtx->stPortCfg[E_HAL_SCL_INPUT_PORT].bBind && pstMhalCtx
@@ -3951,6 +3978,8 @@ void HalSclHwRegFlip(HalSclHandlerConfig_t *pCtx, HalSetRegFilpConfig_t *pstRegF
             if (stHwCfg.u32Val1)
             {
                 HalUtilityW2BYTEMSKDirectCmdq(pCtx, u32Reg, 0x80, 0x80);
+                HalUtilityPollWait(pstRegFlipCfg->CmdqHandler, 0x122580, 0, 0x1, 2000000000);
+                HalUtilityW2BYTEMSKDirectCmdq(pCtx, 0x122580, 0x1, 0x1);
                 _HalSclDmaSetRotTrigger(&stHwCfg);
                 HAL_SCL_DBG(HAL_SCL_DBG_LV_FLIP(), "Rot Trigger\n");
             }

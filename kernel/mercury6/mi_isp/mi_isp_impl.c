@@ -61,6 +61,8 @@ struct proc_dir_entry *MI_COMMON_RealGetSelfDir(struct proc_dir_entry *proc_dir_
         }                                                 \
     } while (0)
 
+#define MI_ISP_SIDEBAND_MSG_ENQUEUE(bEnqueue) ((4ULL << 61) | ((bEnqueue) ? 1 : 0))
+
 #define ALIGN_UP(x, align) (((x) + ((align) - 1)) / (align) * (align))
 
 #define MI_ISP_CHN_MUTEX_RECORD(pstInfo, idx, Function, Line, Time, line)                        \
@@ -266,6 +268,11 @@ static bool g_bUseHwReset = 0;
 
 module_param(g_bUseHwReset, bool, 0644);
 MODULE_PARM_DESC(g_bUseHwReset, "set isp default hw reset 0:not use, 1:use");
+
+static int g_forceOverlap = -1;
+
+module_param(g_forceOverlap, int, 0644);
+MODULE_PARM_DESC(g_forceOverlap, "force overlap value. can set 0, 128, 256, ......");
 
 static inline void _MI_ISP_IMPL_TransPixelToString(MI_SYS_PixelFormat_e ePixel, char *sPixel)
 {
@@ -1271,7 +1278,6 @@ static inline MI_S32 _MI_ISP_IMPL_IsNeedIspInputCfg(MI_ISP_IMPL_ChnRes_t *pstChn
     MI_S32 s32Ret = MI_SUCCESS;
     MI_BOOL bChnParamChange = FALSE;
     MI_BOOL bInputChanged = FALSE;
-    MI_BOOL bForceIspSclAckEnable = FALSE;
     MHalVpeIspRotationType_e eMhalIspRotType = E_MHAL_ISP_ROTATION_Off;
     MHalVpeBindWdmaID_e eWdmaId;
     MI_BOOL bFbcMode = FALSE;
@@ -1280,16 +1286,14 @@ static inline MI_S32 _MI_ISP_IMPL_IsNeedIspInputCfg(MI_ISP_IMPL_ChnRes_t *pstChn
     _MI_ISP_IMPL_TransRotToMhalType(&pstChnRes->stIspChnParam, &eMhalIspRotType);
     bInputChanged = _MI_ISP_IMPL_CheckInputAttrChanged(pstChnRes, 0, pstInputBuffInfo);
     bChnParamChange = _MI_ISP_IMPL_CheckChnParamChange(pstChnRes, eMhalIspRotType);
-    bForceIspSclAckEnable = (pstChnRes->stOutputPortRes[0].stBindModeInfo.eModId != E_MI_MODULE_ID_SCL);
     eWdmaId = ((pstInputBuffInfo->u64MetaInfo >> 56) & 0xf) + E_MHAL_VPE_BIND_WDMA0;
     bFbcMode = (pstInputBuffInfo->eCompressMode == E_MI_SYS_COMPRESS_MODE_TO_8BIT);
 
     if (bInputChanged || bChnParamChange || eWdmaId != pstChnRes->stMhalIspInputCfg.eBindWdma
-        || bForceIspSclAckEnable != pstChnRes->stMhalIspInputCfg.bForceIspSclAckEnable
         || bFbcMode != pstChnRes->stMhalIspInputCfg.u32DmaFbcEnable)
     {
-        DBG_KMSG(1275, "bInputChanged %d, bChnParamChange %d, wdmaid(%d,%d), acken(%d,%d)\n", bInputChanged, bChnParamChange, eWdmaId,
-                 pstChnRes->stMhalIspInputCfg.eBindWdma, bForceIspSclAckEnable, pstChnRes->stMhalIspInputCfg.bForceIspSclAckEnable);
+        DBG_KMSG(1275, "bInputChanged %d, bChnParamChange %d, wdmaid(%d,%d)\n", bInputChanged, bChnParamChange, eWdmaId,
+                 pstChnRes->stMhalIspInputCfg.eBindWdma);
         if (CamOsAtomicRead(&pstChnRes->stAtomTask) != 0)
         {
             MI_ISP_DBG(pstChnDebugInfo->u32Dbglev, 0x2, 1281, "chn %d MHalVpeIspInputConfig but atom !=0 drop input, layouttype %d\n",
@@ -1356,6 +1360,34 @@ static inline MI_U32 _MI_ISP_IMPL_GetTranPixelToBit(MI_SYS_PixelFormat_e ePixelF
     return MI_SUCCESS;
 }
 
+static inline MI_U32 _MI_ISP_IMPL_GetOverlapOffset(MI_ISP_IMPL_ChnRes_t *pstChnRes)
+{
+    if (pstChnRes->bSplit != TRUE)
+        return 0;
+
+    if (pstChnRes->eOverlap == E_MI_ISP_OVERLAP_NONE)
+        return 0;
+
+    if (g_forceOverlap >= 0)
+        return g_forceOverlap;
+
+    return (pstChnRes->eOverlap == E_MI_ISP_OVERLAP_128) ? 128 : 256;
+}
+
+static inline void _MI_ISP_IMPL_GetOutputLayout(MI_ISP_IMPL_ChnRes_t *pstChnRes, MI_ISP_PORT portId, MI_U32 *pu32Columns, MI_U32 *pu32Rows)
+{
+    *pu32Columns = 1;
+    *pu32Rows = 1;
+
+    if (portId == 0)
+        return;
+
+    if (pstChnRes->bSplit == TRUE)
+        *pu32Columns = pstChnRes->u32TotalMultiChnNum;
+    else
+        *pu32Rows = pstChnRes->u32TotalMultiChnNum;
+}
+
 static MI_S32 _MI_ISP_IMPL_TransSysInputTaskToCommonBufferInfo(mi_sys_ChnInputTaskInfo_t *pstInputTask, MI_ISP_IMPL_InBuffInfo_t *pstInputBuffInfo, MI_ISP_DEV devId)
 {
     MI_S32 s32Ret = E_MI_ERR_ILLEGAL_PARAM;
@@ -1371,7 +1403,7 @@ static MI_S32 _MI_ISP_IMPL_TransSysInputTaskToCommonBufferInfo(mi_sys_ChnInputTa
             u16Height = u16Height / 2;
         }
 
-        if (pstChnRes->u32TotalMultiChnNum == 1)
+        if (pstChnRes->u32TotalMultiChnNum == 1 || (pstChnRes->bSplit == TRUE && pstFrameData->ePhylayoutType == NORMAL_FRAME_DATA))
         {
             pstInputBuffInfo->stBufferRect.u16X = pstFrameData->stContentCropWindow.u16X;
             pstInputBuffInfo->stBufferRect.u16Y = pstFrameData->stContentCropWindow.u16Y;
@@ -1379,10 +1411,29 @@ static MI_S32 _MI_ISP_IMPL_TransSysInputTaskToCommonBufferInfo(mi_sys_ChnInputTa
             pstInputBuffInfo->stBufferRect.u16Height = u16Height;
             pstInputBuffInfo->ePixelFormat = pstFrameData->ePixelFormat;
             pstInputBuffInfo->u64MetaInfo = pstInputTask->pastInputPortBufInfo[0]->u64SidebandMsg & ~(1ULL << 60);
+            if ((pstInputBuffInfo->u64MetaInfo >> 61) == (MI_ISP_SIDEBAND_MSG_ENQUEUE(0) >> 61))
+            {
+                pstInputBuffInfo->u64MetaInfo = 0;
+            }
             pstInputBuffInfo->eCompressMode = pstFrameData->eCompressMode;
             pstInputBuffInfo->ePhylayoutType = pstFrameData->ePhylayoutType;
             memcpy(pstInputBuffInfo->u32Stride, pstFrameData->u32Stride, sizeof(pstFrameData->u32Stride));
             memcpy(pstInputBuffInfo->phyAddr, pstFrameData->phyAddr, sizeof(pstFrameData->phyAddr));
+
+            if (pstChnRes->bSplit == TRUE)
+            {
+                MI_U32 u32HalfWidth = pstFrameData->stContentCropWindow.u16Width / MI_ISP_SPLIT_SUB_CHN_NUM;
+                MI_U32 u32Overlap = _MI_ISP_IMPL_GetOverlapOffset(pstChnRes);
+
+                if (u32Overlap > u32HalfWidth)
+                {
+                    DBG_ERR(1378, "dev%d, chn%d overlap %d over half of input width %d \n", devId, pstInputTask->u32ChnId, u32Overlap,
+                            pstFrameData->stContentCropWindow.u16Width);
+                    return s32Ret;
+                }
+                pstInputBuffInfo->stBufferRect.u16Width = u32HalfWidth + u32Overlap;
+            }
+
             return MI_SUCCESS;
         }
 
@@ -1433,14 +1484,21 @@ static inline MI_S32 _MI_ISP_IMPL_GetInRdmaCropYCShift(MI_ISP_IMPL_ChnRes_t *pst
     MI_U8 u8StartXoffsetAlign = 0;
     MI_U32 u32PixelBit = 0;
     MI_U16 u16HWStartX = 0, u16SWStartX = 0;
+    MI_U16 u16StartY = pstChnRes->stInputPortRes[0].stInputRect.u16Y & ~1;
+    MI_U32 u32XUnit = 2;
     MI_U32 u32YShift = 0, u32CShift = 0;
 
     bFbcMode = (pstInputBuffInfo->eCompressMode == E_MI_SYS_COMPRESS_MODE_TO_8BIT);
     _MI_ISP_IMPL_GetTranPixelToBit(pstInputBuffInfo->ePixelFormat, bFbcMode, &u8StartXoffsetAlign, &u32PixelBit);
 
+    while ((u32XUnit * u32PixelBit) % 128)
+    {
+        u32XUnit *= 2;
+    }
+
     u16HWStartX = 0;
-    u16SWStartX = pstChnRes->stInputPortRes[0].stInputRect.u16X - u16HWStartX;
-    u32YShift = pstInputBuffInfo->u32Stride[0] * pstChnRes->stInputPortRes[0].stInputRect.u16Y + (u16SWStartX * u32PixelBit) / 8;
+    u16SWStartX = ALIGN_DOWN(pstChnRes->stInputPortRes[0].stInputRect.u16X - u16HWStartX, u32XUnit);
+    u32YShift = pstInputBuffInfo->u32Stride[0] * u16StartY + (u16SWStartX * u32PixelBit) / 8;
     u32CShift = 0;
 
     *pu32YShift = u32YShift;
@@ -1453,6 +1511,58 @@ static inline MI_S32 _MI_ISP_IMPL_GetInRdmaCropYCShift(MI_ISP_IMPL_ChnRes_t *pst
              u16SWStartX, u32YShift, u32CShift, pstInputBuffInfo->u32Stride[0]);
 
     return MI_SUCCESS;
+}
+
+static MI_S32 _MI_ISP_IMPL_GetSplitInputShift(MI_ISP_IMPL_ChnRes_t *pstChnRes, mi_sys_ChnInputTaskInfo_t *pstInputTask, MI_ISP_IMPL_InBuffInfo_t *pstInputBuffInfo, MI_U8 u8SubChn, MI_U32 *pu32Shift)
+{
+    MI_SYS_WindowRect_t *pstInputRect = &pstChnRes->stInputPortRes[0].stInputRect;
+    MI_BOOL bFbcMode = (pstInputBuffInfo->eCompressMode == E_MI_SYS_COMPRESS_MODE_TO_8BIT);
+    MI_U32 u32X = pstInputRect->u16X;
+    MI_U32 u32PixelBit = 0;
+    MI_U8 u8XOffsetAlign = 0;
+
+    if (pstInputTask->pastInputPortBufInfo[0]->eBufType == E_MI_SYS_BUFDATA_FRAME && u8SubChn)
+    {
+        u32X += pstInputTask->pastInputPortBufInfo[0]->stFrameData.stContentCropWindow.u16Width / MI_ISP_SPLIT_SUB_CHN_NUM
+                - _MI_ISP_IMPL_GetOverlapOffset(pstChnRes);
+    }
+
+    _MI_ISP_IMPL_GetTranPixelToBit(pstInputBuffInfo->ePixelFormat, bFbcMode, &u8XOffsetAlign, &u32PixelBit);
+    *pu32Shift = pstInputBuffInfo->u32Stride[0] * pstInputRect->u16Y + u32X * u32PixelBit / 8;
+
+    if ((u32X * u32PixelBit) % 128 || (pstInputBuffInfo->phyAddr[0] + *pu32Shift) % 16)
+    {
+        DBG_ERR(1470, "chn %d subisp %d, x %d of a %d bit input is not a multiple of 16 bytes \n", pstChnRes->chnId, u8SubChn, u32X,
+                u32PixelBit);
+        return MI_ERR_ISP_ILLEGAL_PARAM;
+    }
+
+    return MI_SUCCESS;
+}
+
+static void _MI_ISP_IMPL_GetSplitOutputShift(MI_ISP_IMPL_ChnRes_t *pstChnRes, MI_SYS_FrameData_t *pstFrameData, MI_U8 u8SubChn, MI_U32 *pu32YShift, MI_U32 *pu32CShift)
+{
+    MI_U32 u32X = u8SubChn * (pstFrameData->u16Width / pstChnRes->u32TotalMultiChnNum);
+
+    *pu32YShift = 0;
+    *pu32CShift = 0;
+
+    switch (pstFrameData->ePixelFormat)
+    {
+    case E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_420:
+    case E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_422:
+        *pu32YShift = u32X;
+        *pu32CShift = u32X;
+        break;
+    case E_MI_SYS_PIXEL_FRAME_YUV422_YUYV:
+    case E_MI_SYS_PIXEL_FRAME_YUV422_UYVY:
+    case E_MI_SYS_PIXEL_FRAME_YUV422_YVYU:
+    case E_MI_SYS_PIXEL_FRAME_YUV422_VYUY:
+        *pu32YShift = u32X * 2;
+        break;
+    default:
+        break;
+    }
 }
 
 static inline MI_BOOL _MI_ISP_IMPL_NeedDropTask(MHAL_CMDQ_CmdqInterface_t *pstMHALCMDQ, mi_sys_ChnOutputTaskInfo_t *pstOutputTask, MI_ISP_IMPL_DevRes_t *pstDevRes)
@@ -1597,6 +1707,7 @@ static mi_sys_TaskPrepareRes_e _MI_ISP_IMPL_OnPreProcessInputTask(MHAL_CMDQ_Cmdq
         {
             MI_ISP_IMPL_OutputRes_t *pstOutputPortRes = &pstChnRes->stOutputPortRes[portId];
             MI_U32 u32AllocBuffHeight = 0;
+            MI_U32 u32Columns, u32Rows;
 
             if (pstOutputPortRes->bEnable != TRUE)
             {
@@ -1620,7 +1731,6 @@ static mi_sys_TaskPrepareRes_e _MI_ISP_IMPL_OnPreProcessInputTask(MHAL_CMDQ_Cmdq
                     pstOutputPortRes->stOutPutParam.stCropRect.u16Height = u16Height;
                 }
                 pstOutputPortRes->stOutPutParam.ePixelFormat = E_MI_SYS_PIXEL_FRAME_YUV422_YUYV;
-                u32AllocBuffHeight = u16Height;
             }
             else if (portId == 1)
             {
@@ -1642,7 +1752,23 @@ static mi_sys_TaskPrepareRes_e _MI_ISP_IMPL_OnPreProcessInputTask(MHAL_CMDQ_Cmdq
                 {
                     DBG_WRN(1677, "chn %d port1 crop invalid \n", pstInputTask->u32ChnId);
                 }
-                u32AllocBuffHeight = pstOutputPortRes->stOutPutParam.stCropRect.u16Height * pstChnRes->u32TotalMultiChnNum;
+                if (pstChnRes->bSplit == TRUE)
+                {
+                    MI_SYS_WindowRect_t *pstCropRect = &pstOutputPortRes->stOutPutParam.stCropRect;
+                    MI_U32 u32Overlap = _MI_ISP_IMPL_GetOverlapOffset(pstChnRes);
+
+                    if (pstCropRect->u16X + pstCropRect->u16Width + u32Overlap > pstInputPortRes->stInputRect.u16Width)
+                    {
+                        if (pstCropRect->u16X + u32Overlap >= pstInputPortRes->stInputRect.u16Width)
+                        {
+                            DBG_ERR(1679, "chn %d port1 crop x %d, overlap %d, input width %d \n", pstInputTask->u32ChnId,
+                                    pstCropRect->u16X, u32Overlap, pstInputPortRes->stInputRect.u16Width);
+                            goto DROP_TASK;
+                        }
+                        pstCropRect->u16Width = pstInputPortRes->stInputRect.u16Width - pstCropRect->u16X - u32Overlap;
+                    }
+                    pstChnRes->u32SubOutputX = u32Overlap;
+                }
             }
             else
             {
@@ -1663,16 +1789,17 @@ static mi_sys_TaskPrepareRes_e _MI_ISP_IMPL_OnPreProcessInputTask(MHAL_CMDQ_Cmdq
                     pstOutputPortRes->stOutPutParam.stCropRect.u16Height = u16Height / 2;
                     pstOutputPortRes->stOutPutParam.ePixelFormat = E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_420;
                 }
-                u32AllocBuffHeight = pstOutputPortRes->stOutPutParam.stCropRect.u16Height * pstChnRes->u32TotalMultiChnNum;
             }
 
+            _MI_ISP_IMPL_GetOutputLayout(pstChnRes, portId, &u32Columns, &u32Rows);
+            u32AllocBuffHeight = pstOutputPortRes->stOutPutParam.stCropRect.u16Height * u32Rows;
             pstOutputPortRes->stOrgOutPutParam = pstOutputPortRes->stOutPutParam;
             bNeedBuff = TRUE;
             pstBufConfig->astOutputPortPerfBufConfig[portId].eBufType = E_MI_SYS_BUFDATA_FRAME;
             pstBufConfig->astOutputPortPerfBufConfig[portId].u64TargetPts = pstInputTask->pastInputPortBufInfo[0]->u64Pts;
             pstBufConfig->astOutputPortPerfBufConfig[portId].stFrameCfg.eFrameScanMode = E_MI_SYS_FRAME_SCAN_MODE_PROGRESSIVE;
             pstBufConfig->astOutputPortPerfBufConfig[portId].stFrameCfg.eFormat = pstOutputPortRes->stOutPutParam.ePixelFormat;
-            pstBufConfig->astOutputPortPerfBufConfig[portId].stFrameCfg.u16Width = pstOutputPortRes->stOutPutParam.stCropRect.u16Width;
+            pstBufConfig->astOutputPortPerfBufConfig[portId].stFrameCfg.u16Width = pstOutputPortRes->stOutPutParam.stCropRect.u16Width * u32Columns;
             pstBufConfig->astOutputPortPerfBufConfig[portId].stFrameCfg.u16Height = u32AllocBuffHeight;
             pstBufConfig->bSupportInplaceProcess[portId] = FALSE;
             pstBufConfig->bNeedAllocOutputBuf[portId] = TRUE;
@@ -1680,6 +1807,19 @@ static mi_sys_TaskPrepareRes_e _MI_ISP_IMPL_OnPreProcessInputTask(MHAL_CMDQ_Cmdq
                      pstBufConfig->astOutputPortPerfBufConfig[portId].stFrameCfg.u16Width,
                      pstBufConfig->astOutputPortPerfBufConfig[portId].stFrameCfg.u16Height,
                      pstBufConfig->astOutputPortPerfBufConfig[portId].stFrameCfg.eFormat);
+        }
+
+        if (pstChnRes->bSplit == TRUE)
+        {
+            MI_U32 u32SubChn, u32Shift;
+
+            for (u32SubChn = 0; u32SubChn < pstChnRes->u32TotalMultiChnNum; u32SubChn++)
+            {
+                if (_MI_ISP_IMPL_GetSplitInputShift(pstChnRes, pstInputTask, &stInputBuffInfo, u32SubChn, &u32Shift) != MI_SUCCESS)
+                {
+                    goto DROP_TASK;
+                }
+            }
         }
 
         if (_MI_ISP_IMPL_IsNeedIspInputCfg(pstChnRes, &stInputBuffInfo) != MI_SUCCESS)
@@ -1787,11 +1927,32 @@ static mi_sys_TaskPrepareRes_e _MI_ISP_IMPL_OnPrepareOutputTaskMetaInfo(struct M
 
     return E_MI_SYS_TASK_PREPARE_SUCCESS;
 }
+static MHalVpeIspChGroup_e _MI_ISP_IMPL_GetFreeChGroup(MI_ISP_IMPL_DevRes_t *pstDevRes)
+{
+    MI_U32 u32Used = 0;
+    MI_U32 i;
+
+    for (i = 0; i < 32; i++)
+    {
+        if (pstDevRes->pstChnRes[i] && pstDevRes->pstChnRes[i]->bCreate == TRUE)
+            u32Used |= 1 << pstDevRes->pstChnRes[i]->stMhalIspInputCfg.eChGroupID;
+    }
+
+    for (i = E_ISP_GROUP_ID0; i < E_ISP_GROUP_MAX; i++)
+    {
+        if (!(u32Used & (1 << i)))
+            break;
+    }
+
+    return (MHalVpeIspChGroup_e)i;
+}
+
 static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t *pstMHALCMDQ, mi_sys_ChnInputTaskInfo_t *pstInputTask, mi_sys_ChnOutputTaskInfo_t *pstOutputTask, void *pUsrData)
 {
     MI_BOOL bHasOutBuf = FALSE;
     MI_U8 i = 0;
     MI_BOOL bAllFrameRateCtl = TRUE;
+    MI_BOOL bForceIspSclAckEnable = FALSE;
     mi_sys_TaskStatus_e eTaskStatus = E_MI_SYS_TASK_DROP;
     MI_U64 u64IspProcessCostTime = 0;
     MI_U32 u32DevId = 0;
@@ -1833,14 +1994,7 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
         MI_ISP_DBG(pstChnDebugInfo->u32Dbglev, 0x2, 1897, "maxValidinputNum %d, inputbufferinfo %p, chn bstart %d\n",
                    pstInputTask->u32MaxValidInputPortNum, pstInputTask->pastInputPortBufInfo[0], pstChnRes->bStart);
 
-        if (pstInputRes->stBindSetting.u32BindMode == E_MI_SYS_BIND_TYPE_REALTIME)
-        {
-            eTaskStatus = E_MI_SYS_TASK_RETRY_LATER;
-        }
-        else
-        {
-            eTaskStatus = E_MI_SYS_TASK_DROP;
-        }
+        eTaskStatus = E_MI_SYS_TASK_DROP;
         goto EXIT;
     }
 
@@ -1848,8 +2002,7 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
     {
         MI_ISP_DBG(pstChnDebugInfo->u32Dbglev, 0x2, 1908, "output task %p \n", pstOutputTask);
 
-        eTaskStatus = (pstInputRes->stBindSetting.u32BindMode == E_MI_SYS_BIND_TYPE_REALTIME) ? E_MI_SYS_TASK_RETRY_LATER
-                                                                                               : E_MI_SYS_TASK_DROP;
+        eTaskStatus = E_MI_SYS_TASK_DROP;
         pstChnDebugInfo->u32EnqueOutTaskNullCnt++;
         goto EXIT;
     }
@@ -1870,6 +2023,7 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
     }
 
     pstDevRes->pstCmdQInf = pstMHALCMDQ;
+    bForceIspSclAckEnable = (pstChnRes->stOutputPortRes[0].stBindModeInfo.eModId != E_MI_MODULE_ID_SCL) ? TRUE : FALSE;
 
     if (pstChnRes->bNeedIspInputCfg == TRUE)
     {
@@ -1882,15 +2036,12 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
             MHalVpeIspRotationType_e eMhalIspRotType = E_MHAL_ISP_ROTATION_Off;
             MHalVpeBindWdmaID_e eWdmaId = E_MHAL_VPE_BIND_WDMA_INVALID;
             MI_BOOL bFbcMode;
-            MI_BOOL bForceIspSclAckEnable;
 
             if (pstInputRes->stBindModeInfo.eModId == E_MI_MODULE_ID_VIF)
             {
                 eWdmaId = ((stInputBuffInfo.u64MetaInfo >> 56) & 0xF) + E_MHAL_VPE_BIND_WDMA0;
             }
 
-            bForceIspSclAckEnable =
-                (pstChnRes->stOutputPortRes[0].stBindModeInfo.eModId != E_MI_MODULE_ID_SCL) ? TRUE : FALSE;
             bFbcMode = (stInputBuffInfo.eCompressMode == E_MI_SYS_COMPRESS_MODE_TO_8BIT) ? TRUE : FALSE;
 
             _MI_ISP_IMPL_TransRotToMhalType(&pstChnRes->stIspChnParam, &eMhalIspRotType);
@@ -1938,17 +2089,23 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
             pstChnRes->stMhalIspInputCfg.bForceIspSclAckEnable = bForceIspSclAckEnable;
             if (pstChnRes->u32TotalMultiChnNum > 1 && pstChnRes->stMhalIspInputCfg.eChGroupID == E_ISP_GROUP_NONE)
             {
-                pstDevRes->eCurUseIspChGroup++;
-                pstChnRes->stMhalIspInputCfg.eChGroupID = pstDevRes->eCurUseIspChGroup;
+                pstDevRes->eCurUseIspChGroup = _MI_ISP_IMPL_GetFreeChGroup(pstDevRes);
+                if (pstDevRes->eCurUseIspChGroup < E_ISP_GROUP_MAX)
+                    pstChnRes->stMhalIspInputCfg.eChGroupID = pstDevRes->eCurUseIspChGroup;
             }
             pstChnRes->stMhalIspInputCfg.eChSync3AType = pstChnRes->stIspChnAttr.u32Sync3AType;
 
-            if (pstDevRes->eCurUseIspChGroup >= E_ISP_GROUP_MAX)
+            if (pstChnRes->u32TotalMultiChnNum > 1 && pstChnRes->stMhalIspInputCfg.eChGroupID == E_ISP_GROUP_NONE)
             {
                 DBG_ERR(2003, "Dev %d, chn %d isp group %d over max %d \n", u32DevId, pstChnRes->chnId,
                         pstDevRes->eCurUseIspChGroup, E_ISP_GROUP_MAX);
                 eTaskStatus = E_MI_SYS_TASK_DROP;
                 goto EXIT;
+            }
+
+            if (pstChnRes->bSplit == TRUE)
+            {
+                u8SensorId = 0;
             }
 
             while (u8SensorId < E_MI_ISP_SENSOR_MAX)
@@ -1975,11 +2132,30 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
                      pstChnRes->stMhalIspInputCfg.eSensorBind, pstChnRes->stMhalIspInputCfg.eChSync3AType,
                      pstChnRes->stMhalIspInputCfg.bForceIspSclAckEnable);
 
-            ExecFunc(2039, MHalVpeIspInputConfig(pstChnRes->pIspCtx[i], &pstChnRes->stMhalIspInputCfg), TRUE);
+            if (MHalVpeIspInputConfig(pstChnRes->pIspCtx[i], &pstChnRes->stMhalIspInputCfg) != TRUE)
+            {
+                DBG_ERR(2039, "chn %d subisp %d MHalVpeIspInputConfig fail \n", pstInputTask->u32ChnId, i);
+                eTaskStatus = E_MI_SYS_TASK_DROP;
+                goto EXIT;
+            }
             pstChnRes->stMhalIspInputCfg.eBindWdma =
                 ((stInputBuffInfo.u64MetaInfo >> 56) & 0xF) + E_MHAL_VPE_BIND_WDMA0;
         }
         pstChnRes->bNeedIspInputCfg = FALSE;
+    }
+
+    if (pstChnRes->stMhalIspInputCfg.bForceIspSclAckEnable != bForceIspSclAckEnable)
+    {
+        for (i = 0; i < pstChnRes->u32TotalMultiChnNum; i++)
+        {
+            if (MHalVpeIspConfigAckTie1(pstChnRes->pIspCtx[i], bForceIspSclAckEnable) != TRUE)
+            {
+                DBG_ERR(2047, "chn %d subisp %d MHalVpeIspConfigAckTie1 fail \n", pstInputTask->u32ChnId, i);
+                eTaskStatus = E_MI_SYS_TASK_DROP;
+                goto EXIT;
+            }
+        }
+        pstChnRes->stMhalIspInputCfg.bForceIspSclAckEnable = bForceIspSclAckEnable;
     }
 
     for (portId = 0; portId < 3; portId++)
@@ -2016,13 +2192,16 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
     if (!bHasOutBuf)
     {
         MI_ISP_DBG(pstChnDebugInfo->u32Dbglev, 0x2, 2083, "all output not get output buffer, drop \n");
-        eTaskStatus = bAllFrameRateCtl ? E_MI_SYS_TASK_DROP : E_MI_SYS_TASK_RETRY_LATER;
+        eTaskStatus = (bAllFrameRateCtl || pstInputRes->stBindSetting.u32BindMode == E_MI_SYS_BIND_TYPE_REALTIME)
+                          ? E_MI_SYS_TASK_DROP
+                          : E_MI_SYS_TASK_RETRY_LATER;
         goto EXIT;
     }
 
     for (u8IspChnId = 0; u8IspChnId < pstChnRes->u32TotalMultiChnNum; u8IspChnId++)
     {
         MI_U32 IspInYaddrShift = 0, IspInCaddrShift = 0;
+        MI_U32 u32SplitInShift = 0;
         MI_U16 u16IspRdmaStartX = 0;
         MI_U32 u32OutDmaYaddrShift = 0, u32OutDmaCaddrShift = 0;
         MHalVpeIspProcessConfig_t stIspProcessCfg;
@@ -2066,7 +2245,9 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
 
         MHalVpeIspNextFramePTS(pstChnRes->pIspCtx[u8IspChnId], pstMHALCMDQ, &stFrameInfo);
 
-        if (pstInputRes->stInputRect.u16Width && pstInputRes->stInputRect.u16Height)
+        if (pstChnRes->bSplit != TRUE && pstInputRes->stBindSetting.u32BindMode != E_MI_SYS_BIND_TYPE_REALTIME
+            && stInputBuffInfo.ePhylayoutType != REALTIME_FRAME_DATA && pstInputRes->stInputRect.u16Width
+            && pstInputRes->stInputRect.u16Height)
         {
             _MI_ISP_IMPL_GetInRdmaCropYCShift(pstChnRes, &stInputBuffInfo, &IspInYaddrShift, &IspInCaddrShift,
                                               &u16IspRdmaStartX);
@@ -2083,6 +2264,13 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
             }
         }
 
+        if (pstChnRes->bSplit == TRUE
+            && _MI_ISP_IMPL_GetSplitInputShift(pstChnRes, pstInputTask, &stInputBuffInfo, u8IspChnId, &u32SplitInShift) != MI_SUCCESS)
+        {
+            eTaskStatus = E_MI_SYS_TASK_DROP;
+            goto EXIT;
+        }
+
         if (pstOutputTask->pastOutputPortBufInfo[1] != NULL)
         {
             MI_ISP_IMPL_OutputRes_t *pstOutputPortRes = &pstChnRes->stOutputPortRes[1];
@@ -2096,7 +2284,12 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
             stOutputBuff.u16Width = pstOutputPort1FrameData->u32Stride[0];
             stOutputBuff.u16Height = pstOutputPort1FrameData->u16Height / pstChnRes->u32TotalMultiChnNum;
 
-            if (pstOutputPort1FrameData->ePixelFormat == E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_420)
+            if (pstChnRes->bSplit == TRUE)
+            {
+                _MI_ISP_IMPL_GetSplitOutputShift(pstChnRes, pstOutputPort1FrameData, u8IspChnId, &u32OutDmaYaddrShift,
+                                                 &u32OutDmaCaddrShift);
+            }
+            else if (pstOutputPort1FrameData->ePixelFormat == E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_420)
             {
                 u32OutDmaYaddrShift = u8IspChnId * (stOutputBuff.u16Width * stOutputBuff.u16Height);
                 u32OutDmaCaddrShift = u8IspChnId * (stOutputBuff.u16Width * (stOutputBuff.u16Height / 2));
@@ -2114,7 +2307,8 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
             stIspProcessCfg.stExtDmaCfg.bDmaPortEn = TRUE;
             stIspProcessCfg.stExtDmaCfg.enFormat = pstOutputPortRes->stOutPutParam.ePixelFormat;
             stIspProcessCfg.stExtDmaCfg.stCropInfo.bCropEn = TRUE;
-            stIspProcessCfg.stExtDmaCfg.stCropInfo.stCropWin.u16X = pstOutputCropRect->u16X;
+            stIspProcessCfg.stExtDmaCfg.stCropInfo.stCropWin.u16X = pstOutputCropRect->u16X
+                                                                   + (u8IspChnId ? pstChnRes->u32SubOutputX : 0);
             stIspProcessCfg.stExtDmaCfg.stCropInfo.stCropWin.u16Y = pstOutputCropRect->u16Y;
             stIspProcessCfg.stExtDmaCfg.stCropInfo.stCropWin.u16Width = pstOutputCropRect->u16Width;
             stIspProcessCfg.stExtDmaCfg.stCropInfo.stCropWin.u16Height = pstOutputCropRect->u16Height;
@@ -2178,8 +2372,8 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
         stIspProcessCfg.stVidInfo.u32Stride[0] = stInputBuffInfo.u32Stride[0];
         stIspProcessCfg.stVidInfo.u32Stride[1] = stInputBuffInfo.u32Stride[1];
         stIspProcessCfg.stVidInfo.u32Stride[2] = stInputBuffInfo.u32Stride[2];
-        stIspProcessCfg.stVidInfo.u64PhyAddr[0] = stInputBuffInfo.phyAddr[0];
-        stIspProcessCfg.stVidInfo.u64PhyAddr[1] = stInputBuffInfo.phyAddr[1];
+        stIspProcessCfg.stVidInfo.u64PhyAddr[0] = stInputBuffInfo.phyAddr[0] + IspInYaddrShift + u32SplitInShift;
+        stIspProcessCfg.stVidInfo.u64PhyAddr[1] = stInputBuffInfo.phyAddr[1] + IspInCaddrShift;
         stIspProcessCfg.stVidInfo.u64PhyAddr[2] = stInputBuffInfo.phyAddr[2];
         stIspProcessCfg.stVidInfo.u32StartOffsetX[0] = u16IspRdmaStartX;
         stIspProcessCfg.stVidInfo.u32StartOffsetX[1] = u16IspRdmaStartX;
@@ -2221,7 +2415,12 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
             MI_U64 u64IspProcessBegTime, u64IspProcessEndTime;
 
             MI_ISP_GET_TIME_US(u64IspProcessBegTime);
-            ExecFunc(2301, MHalVpeIspProcess(pstChnRes->pIspCtx[u8IspChnId], pstMHALCMDQ, &stIspProcessCfg), TRUE);
+            if (MHalVpeIspProcess(pstChnRes->pIspCtx[u8IspChnId], pstMHALCMDQ, &stIspProcessCfg) != TRUE)
+            {
+                DBG_ERR(2301, "chn %d subisp %d MHalVpeIspProcess fail \n", pstInputTask->u32ChnId, u8IspChnId);
+                eTaskStatus = E_MI_SYS_TASK_DROP;
+                goto EXIT;
+            }
             MI_ISP_GET_TIME_US(u64IspProcessEndTime);
 
             u64IspProcessCostTime = MI_ISP_TIME_DIFF(u64IspProcessEndTime, u64IspProcessBegTime);
@@ -2230,6 +2429,12 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_EnqueueInputTask(MHAL_CMDQ_CmdqInterface
                 pstChnDebugInfo->u64IspProcessMaxTime = u64IspProcessCostTime;
             }
         }
+    }
+
+    if (pstInputTask->pastInputPortBufInfo[0]->eBufType == E_MI_SYS_BUFDATA_FRAME
+        && pstInputTask->pastInputPortBufInfo[0]->stFrameData.ePhylayoutType == REALTIME_FRAME_DATA)
+    {
+        mi_sys_SetInputPortSidebandMsg(pstDevRes->hMiDev, pstInputTask->u32ChnId, 0, 0, MI_ISP_SIDEBAND_MSG_ENQUEUE(TRUE));
     }
 
     eTaskStatus = E_MI_SYS_TASK_RUNING;
@@ -2393,7 +2598,6 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_DequeueInputTask(MHAL_CMDQ_CmdqInterface
     if (pstInputPortRes->stBindSetting.u32BindMode == E_MI_SYS_BIND_TYPE_FRAME_BASE && pstChnDebugInfo->u16DumpTaskFileNum > 0)
     {
         _MI_ISP_IMPL_WriteInTaskFile(pstDevRes->devId, pstInputTask);
-        pstChnDebugInfo->u16DumpTaskFileNum--;
     }
 
     MI_ISP_CHN_UP_READ(pstDevRes->devId, pstInputTask->u32ChnId, 2492);
@@ -2428,6 +2632,37 @@ static inline MI_U32 _MI_ISP_IMPL_ResetDevPass(MI_SYS_DRV_HANDLE hDrvHandle, str
     }
 
     return MI_SUCCESS;
+}
+
+static void _MI_ISP_IMPL_RewindStaleOutput(MI_ISP_IMPL_ChnRes_t *pstChnRes, mi_sys_ChnOutputTaskInfo_t *pstOutputTask)
+{
+    MI_ISP_PORT portId;
+
+    for (portId = 0; portId < MI_ISP_MAX_OUTPUTPORT_NUM; portId++)
+    {
+        MI_ISP_IMPL_OutputRes_t *pstPortRes = &pstChnRes->stOutputPortRes[portId];
+        MI_ISP_OutPortParam_t *pstParam = &pstPortRes->stOrgOutPutParam;
+        MI_SYS_BufInfo_t *pstBufInfo = pstOutputTask->pastOutputPortBufInfo[portId];
+        MI_U32 u32Width, u32Height;
+
+        if (pstBufInfo == NULL || pstBufInfo->stFrameData.ePhylayoutType != NORMAL_FRAME_DATA)
+        {
+            continue;
+        }
+
+        _MI_ISP_IMPL_GetOutputLayout(pstChnRes, portId, &u32Width, &u32Height);
+        u32Width *= pstParam->stCropRect.u16Width;
+        u32Height *= pstParam->stCropRect.u16Height;
+
+        if (pstPortRes->bEnable != TRUE || pstBufInfo->stFrameData.u16Width != u32Width
+            || pstBufInfo->stFrameData.u16Height != u32Height || pstBufInfo->stFrameData.ePixelFormat != pstParam->ePixelFormat)
+        {
+            DBG_WRN(1642, "chn %d port %d enable %d, config %dx%d pixel %d, buffer %dx%d pixel %d, rewind \n", pstChnRes->chnId, portId,
+                    pstPortRes->bEnable, u32Width, u32Height, pstParam->ePixelFormat, pstBufInfo->stFrameData.u16Width,
+                    pstBufInfo->stFrameData.u16Height, pstBufInfo->stFrameData.ePixelFormat);
+            pstOutputTask->bRewindOutputPortBuf[portId] = TRUE;
+        }
+    }
 }
 
 static mi_sys_TaskStatus_e _MI_ISP_IMPL_CheckOutputTaskStatus(MHAL_CMDQ_CmdqInterface_t *pstMHALCMDQ, mi_sys_ChnOutputTaskInfo_t *pstOutputTask, MI_U32 u32MillsecAfterTaskEnqueued, void *pUsrData)
@@ -2538,6 +2773,8 @@ static mi_sys_TaskStatus_e _MI_ISP_IMPL_CheckOutputTaskStatus(MHAL_CMDQ_CmdqInte
             pstChnRes->eZoomStatus = E_MI_ISP_ZOOM_STATUS_START;
             pstChnRes->bStart = TRUE;
         }
+
+        _MI_ISP_IMPL_RewindStaleOutput(pstChnRes, pstOutputTask);
     }
     else if (eStatus == E_MI_SYS_TASK_DROP)
     {
@@ -4122,6 +4359,9 @@ MI_S32 MI_ISP_IMPL_CreateChannel(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_
     MI_S32 s32Ret = MI_SUCCESS;
     MI_SYS_FrameBufExtraConfig_t stIspInputAlign;
     MI_ISP_PORT portId = 0;
+    MI_BOOL bSplit = (ChnId & MI_ISP_SPLIT_CHN_MASK) ? TRUE : FALSE;
+
+    ChnId &= ~MI_ISP_SPLIT_CHN_MASK;
 
     if (!pstChAttr)
     {
@@ -4177,6 +4417,15 @@ MI_S32 MI_ISP_IMPL_CreateChannel(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_
         }
     }
 
+    bSplit = (bSplit == TRUE && u32IspChnNum <= 1) ? TRUE : FALSE;
+    if (bSplit == TRUE)
+    {
+        u32IspChnNum = MI_ISP_SPLIT_SUB_CHN_NUM;
+    }
+
+    pstMainChnRes->bSplit = bSplit;
+    pstMainChnRes->eOverlap = E_MI_ISP_OVERLAP_NONE;
+    pstMainChnRes->u32SubOutputX = 0;
     pstMainChnRes->u32TotalMultiChnNum = u32IspChnNum;
     MI_COMMON_Print("isp chn%d, multi channel num %d \n", ChnId, u32IspChnNum);
 
@@ -4460,6 +4709,14 @@ MI_S32 MI_ISP_IMPL_SetChnParam(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_Ch
 
     pstMainChnRes = pstDevRes->pstChnRes[ChnId];
 
+    if (pstChnParam->eRot > E_MI_SYS_ROTATE_270 || pstChnParam->eHDRType > E_MI_ISP_HDR_TYPE_LI
+        || pstChnParam->e3DNRLevel >= E_MI_ISP_3DNR_LEVEL_NUM || pstChnParam->bMirror > TRUE || pstChnParam->bFlip > TRUE)
+    {
+        DBG_ERR(4700, "Dev%d chn %d rot %d, hdr %d, 3dnr %d, mirror %d, flip %d not valid \n", DevId, ChnId, pstChnParam->eRot,
+                pstChnParam->eHDRType, pstChnParam->e3DNRLevel, pstChnParam->bMirror, pstChnParam->bFlip);
+        return MI_ERR_ISP_ILLEGAL_PARAM;
+    }
+
     if ((pstChnParam->eRot != E_MI_SYS_ROTATE_NONE || pstChnParam->bFlip == TRUE) && pstChnParam->e3DNRLevel == E_MI_ISP_3DNR_LEVEL_OFF)
     {
         DBG_ERR(4703, "Dev%d chn %d rot %d,flip %d need 3dnr level %d > 0 \n", DevId, ChnId, pstChnParam->eRot, pstChnParam->bFlip,
@@ -4591,6 +4848,7 @@ MI_S32 MI_ISP_IMPL_StartChannel(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId)
         pstMainChnRes->bStart = TRUE;
         MI_SYS_BUG_ON(4834, MI_SUCCESS != mi_sys_EnableInputPort(pstMainDevRes->hMiDev, ChnId, 0, 0));
         MI_SYS_BUG_ON(4835, MI_SUCCESS != mi_sys_EnableChannel(pstMainDevRes->hMiDev, ChnId));
+        mi_sys_SetInputPortSidebandMsg(pstMainDevRes->hMiDev, ChnId, 0, 0, MI_ISP_SIDEBAND_MSG_ENQUEUE(FALSE));
     }
     else
     {
@@ -4630,10 +4888,16 @@ MI_S32 MI_ISP_IMPL_StopChannel(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId)
     if (pstMainChnRes->bStart == TRUE)
     {
         MI_ISP_CHN_DOWN_WRITE(pstMainChnRes, 4873);
-        MI_SYS_BUG_ON(4874, MI_SUCCESS != mi_sys_DisableInputPort(pstMainDevRes->hMiDev, ChnId, 0, 0));
-        MI_SYS_BUG_ON(4875, MI_SUCCESS != mi_sys_DisableChannel(pstMainDevRes->hMiDev, ChnId));
         pstMainChnRes->bStart = FALSE;
+        mi_sys_SetInputPortSidebandMsg(pstMainDevRes->hMiDev, ChnId, 0, 0, MI_ISP_SIDEBAND_MSG_ENQUEUE(FALSE));
         MI_ISP_CHN_UP_WRITE(pstMainChnRes, 4877);
+
+        if (MI_SUCCESS != mi_sys_BlockingDisableInputPort(pstMainDevRes->hMiDev, ChnId, 0, 0, 1000))
+        {
+            DBG_WRN(4874, "dev%d, chn%d, input buffers still in use after 1s\n", DevId, ChnId);
+            MI_SYS_BUG_ON(4874, MI_SUCCESS != mi_sys_DisableInputPort(pstMainDevRes->hMiDev, ChnId, 0, 0));
+        }
+        MI_SYS_BUG_ON(4875, MI_SUCCESS != mi_sys_DisableChannel(pstMainDevRes->hMiDev, ChnId));
 
         while (CamOsAtomicRead(&pstMainChnRes->stAtomTask) != 0)
         {
@@ -4806,6 +5070,13 @@ MI_S32 MI_ISP_IMPL_EnableOutputPort(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_I
     MI_ISP_CHN_DOWN_WRITE(pstMainChnRes, 5042);
 
     pstPortRes = &pstMainDevRes->pstChnRes[ChnId]->stOutputPortRes[portId];
+    if (pstMainChnRes->bSplit == TRUE && portId != 1)
+    {
+        DBG_ERR(5046, "dev %d chnid %d, port %d can not join the halves of a split channel, use port 1 \n", DevId, ChnId, portId);
+        s32Ret = MI_ERR_ISP_NOT_SUPPORT;
+        goto EXIT;
+    }
+
     if (pstPortRes->bEnable == FALSE)
     {
         if (portId == 2)
@@ -4880,15 +5151,20 @@ MI_S32 MI_ISP_IMPL_DisableOutputPort(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_
     pstPortRes = &pstMainDevRes->pstChnRes[ChnId]->stOutputPortRes[portId];
     if (pstPortRes->bEnable == TRUE)
     {
-        MI_SYS_BUG_ON(5118, MI_SUCCESS != mi_sys_DisableOutputPort(pstMainDevRes->hMiDev, ChnId, 0, portId));
         pstPortRes->bEnable = FALSE;
+        MI_ISP_CHN_UP_WRITE(pstMainChnRes, 5127);
+
+        if (MI_SUCCESS != mi_sys_BlockingDisableOutputPort(pstMainDevRes->hMiDev, ChnId, 0, portId, 1000))
+        {
+            DBG_WRN(5118, "dev%d, chn%d, port%d, output buffers still in use after 1s\n", DevId, ChnId, portId);
+            MI_SYS_BUG_ON(5118, MI_SUCCESS != mi_sys_DisableOutputPort(pstMainDevRes->hMiDev, ChnId, 0, portId));
+        }
     }
     else
     {
+        MI_ISP_CHN_UP_WRITE(pstMainChnRes, 5127);
         DBG_WRN(5124, "Dev %d, Chn %d, port %d, have disable \n", DevId, ChnId, portId);
     }
-
-    MI_ISP_CHN_UP_WRITE(pstMainChnRes, 5127);
 
     DBG_EXIT_OK(5128, "\n");
 
@@ -5560,4 +5836,132 @@ MI_S32 MI_ISP_IMPL_GetPortCurZoomAttr(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI
     DBG_EXIT_OK(5797, "cur from to index(%d,%d,%d)\n", pstZoomAttr->u32CurEntryIndex, pstZoomAttr->u32FromEntryIndex,
                 pstZoomAttr->u32ToEntryIndex);
     return s32Ret;
+}
+
+static MI_ISP_IMPL_ChnRes_t *_MI_ISP_IMPL_GetCreatedChnRes(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId)
+{
+    MI_ISP_IMPL_ChnRes_t *pstChnRes = NULL;
+
+    if (DevId != 0 || g_stIspModRes.stDevRes[DevId].bCreate != TRUE)
+        return NULL;
+
+    if (ChnId < 32)
+        pstChnRes = g_stIspModRes.stDevRes[DevId].pstChnRes[ChnId];
+
+    return (pstChnRes && pstChnRes->bCreate == TRUE) ? pstChnRes : NULL;
+}
+
+MI_S32 MI_ISP_IMPL_SetOverlapAttr(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_U32 u32Overlap)
+{
+    MI_ISP_IMPL_ChnRes_t *pstChnRes = _MI_ISP_IMPL_GetCreatedChnRes(DevId, ChnId);
+    MI_S32 s32Ret = MI_SUCCESS;
+
+    if (!pstChnRes)
+    {
+        DBG_ERR(5820, "dev %d chnid %d, no create \n", DevId, ChnId);
+        return MI_ERR_ISP_NOT_SUPPORT;
+    }
+
+    if (pstChnRes->bSplit != TRUE && u32Overlap == E_MI_ISP_OVERLAP_NONE)
+    {
+        return MI_SUCCESS;
+    }
+
+    if (pstChnRes->bSplit != TRUE || u32Overlap >= E_MI_ISP_OVERLAP_MAX)
+    {
+        DBG_ERR(5826, "dev %d chnid %d, overlap %d not support \n", DevId, ChnId, u32Overlap);
+        return MI_ERR_ISP_NOT_SUPPORT;
+    }
+
+    MI_ISP_CHN_DOWN_WRITE(pstChnRes, 5828);
+
+    if (pstChnRes->bStart == TRUE)
+    {
+        DBG_ERR(5830, "dev %d chnid %d, stop the channel before setting the overlap \n", DevId, ChnId);
+        s32Ret = MI_ERR_ISP_NOT_SUPPORT;
+    }
+    else
+    {
+        pstChnRes->eOverlap = u32Overlap;
+    }
+
+    MI_ISP_CHN_UP_WRITE(pstChnRes, 5834);
+
+    return s32Ret;
+}
+
+MI_S32 MI_ISP_IMPL_GetOverlapAttr(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_U32 *pu32Overlap)
+{
+    MI_ISP_IMPL_ChnRes_t *pstChnRes = _MI_ISP_IMPL_GetCreatedChnRes(DevId, ChnId);
+
+    if (!pstChnRes)
+    {
+        DBG_ERR(5838, "dev %d chnid %d, no create \n", DevId, ChnId);
+        return MI_ERR_ISP_NOT_SUPPORT;
+    }
+
+    *pu32Overlap = pstChnRes->eOverlap;
+
+    return MI_SUCCESS;
+}
+
+MI_S32 MI_ISP_IMPL_GetAllSubChnId(MI_ISP_DEV DevId, MI_ISP_CHANNEL MainChnId, MI_U32 *pu32SubChnNum, MI_U32 *pau32SubChnId)
+{
+    MI_ISP_IMPL_ChnRes_t *pstChnRes = _MI_ISP_IMPL_GetCreatedChnRes(DevId, MainChnId);
+    MI_U32 i;
+
+    if (!pstChnRes)
+    {
+        DBG_ERR(5852, "dev %d chnid %d, no create \n", DevId, MainChnId);
+        return MI_ERR_ISP_NOT_SUPPORT;
+    }
+
+    if (*pu32SubChnNum < pstChnRes->u32TotalMultiChnNum)
+    {
+        DBG_ERR(5858, "dev %d chnid %d, room for %d of %d sub channels \n", DevId, MainChnId, *pu32SubChnNum,
+                pstChnRes->u32TotalMultiChnNum);
+        return MI_ERR_ISP_ILLEGAL_PARAM;
+    }
+
+    for (i = 0; i < pstChnRes->u32TotalMultiChnNum; i++)
+        pau32SubChnId[i] = MainChnId + i;
+    *pu32SubChnNum = pstChnRes->u32TotalMultiChnNum;
+
+    return MI_SUCCESS;
+}
+
+MI_S32 MI_ISP_IMPL_GetSubChnId(MI_ISP_DEV DevId, MI_ISP_CHANNEL MainChnId, MI_U32 u32SensorBindId, MI_U32 *pu32SubChnId)
+{
+    MI_ISP_IMPL_ChnRes_t *pstChnRes = _MI_ISP_IMPL_GetCreatedChnRes(DevId, MainChnId);
+    MI_U32 u32BindMask, u32SubChn = 0, i;
+
+    if (!pstChnRes)
+    {
+        DBG_ERR(5878, "dev %d chnid %d, no create \n", DevId, MainChnId);
+        return MI_ERR_ISP_NOT_SUPPORT;
+    }
+
+    u32BindMask = pstChnRes->stIspChnAttr.u32SensorBindId;
+    if (!u32SensorBindId && !u32BindMask)
+    {
+        *pu32SubChnId = MainChnId;
+        return MI_SUCCESS;
+    }
+
+    for (i = 0; i < 8; i++)
+    {
+        if (!(u32BindMask & (1 << i)))
+            continue;
+
+        if (u32SensorBindId == (1 << i))
+        {
+            *pu32SubChnId = MainChnId + u32SubChn;
+            return MI_SUCCESS;
+        }
+        u32SubChn++;
+    }
+
+    DBG_ERR(5902, "dev %d chnid %d, sensor bind id %d is not one of %d \n", DevId, MainChnId, u32SensorBindId, u32BindMask);
+
+    return MI_ERR_ISP_ILLEGAL_PARAM;
 }

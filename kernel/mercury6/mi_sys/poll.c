@@ -15,6 +15,7 @@ static dev_t devno;
 static struct cdev m_cdev;
 
 static CamOsSpinlock_t g_PollSpinlock;
+static DEFINE_MUTEX(g_PollReleaseMutex);
 
 static long MI_COMMON_Ioctl(struct file *filp, unsigned int cmd, unsigned long ptr)
 {
@@ -79,30 +80,41 @@ static unsigned int MI_COMMON_Poll(struct file *filp, poll_table *wait)
 int MI_COMMON_Release(struct inode *inode, struct file *filp)
 {
     MI_COMMON_PollFileWrapper_t *f = filp->private_data;
+    MI_COMMON_PollFile_t *pstPollFile;
 
+    mutex_lock(&g_PollReleaseMutex);
     CamOsSpinLockIrqSave(&g_PollSpinlock);
-    if (f->pstPollFile) {
-        f->pstPollFile->fRelease(f->pstPollFile);
-        f->pstPollFile->private1 = NULL;
-    }
+    pstPollFile = f->pstPollFile;
+    if (pstPollFile)
+        pstPollFile->private1 = NULL;
+    f->pstPollFile = NULL;
     filp->private_data = NULL;
     CamOsSpinUnlockIrqRestore(&g_PollSpinlock);
+    if (pstPollFile)
+        pstPollFile->fRelease(pstPollFile);
+    mutex_unlock(&g_PollReleaseMutex);
     kfree(f);
     return 0;
 }
 
 int MI_COMMON_PollRelease(MI_COMMON_PollFile_t **ppstPollFile)
 {
-    MI_COMMON_PollFile_t *pstPollFile = *ppstPollFile;
+    MI_COMMON_PollFile_t *pstPollFile;
     MI_COMMON_PollFileWrapper_t *f;
 
-    CamOsSpinLockIrqSave(&g_PollSpinlock);
-    f = pstPollFile->private1;
-    if (f && f->pstPollFile)
-        f->pstPollFile = NULL;
-    CamOsSpinUnlockIrqRestore(&g_PollSpinlock);
-    pstPollFile->fRelease(pstPollFile);
-    kfree(pstPollFile);
+    mutex_lock(&g_PollReleaseMutex);
+    pstPollFile = *ppstPollFile;
+    if (pstPollFile) {
+        CamOsSpinLockIrqSave(&g_PollSpinlock);
+        f = pstPollFile->private1;
+        if (f && f->pstPollFile)
+            f->pstPollFile = NULL;
+        CamOsSpinUnlockIrqRestore(&g_PollSpinlock);
+        pstPollFile->fRelease(pstPollFile);
+        *ppstPollFile = NULL;
+        kfree(pstPollFile);
+    }
+    mutex_unlock(&g_PollReleaseMutex);
     return 0;
 }
 

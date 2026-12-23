@@ -27,6 +27,7 @@ typedef struct
     short unsigned int minqp_scaling;
     short unsigned int rc_scene_recover;
     short unsigned int rc_bitrate_tolerance;
+    unsigned char u8ChangeRcForceI;
 } shm_in_param_t;
 
 typedef struct

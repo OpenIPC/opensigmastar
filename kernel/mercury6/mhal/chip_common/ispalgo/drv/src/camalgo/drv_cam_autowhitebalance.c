@@ -2726,6 +2726,43 @@ static MS_S32 pAWB_ApplyUnitCalibration(cam_awb_handle_t *handle, AWB_UNIT_CALIB
     return nReturn;
 }
 
+MS_S32 pAWB_CombineMultiDevice(cam_awb_handle_t *handle)
+{
+    AwbInput_t *pInput = handle->AwbInputParameter;
+    MS_U32 u4Num, x, y, i, c, u4Sum;
+    MS_U8 *pRow;
+    MS_U8 uRow[3][8 * 128];
+
+    if (pInput->nSize < sizeof(AwbInput_t))
+        return 0;
+
+    u4Num = pInput->nDevNum;
+    if ((u4Num < 2) || (u4Num > 8) || !pInput->pAwbStatis)
+        return 0;
+
+    for (y = 0; y < 90; y++)
+    {
+        pRow = (MS_U8 *)pInput->pAwbStatis + y * 128 * 3;
+        for (x = 0; x < 128 * u4Num; x++)
+        {
+            for (c = 0; c < 3; c++)
+                uRow[c][x] = pRow[x / 128 * pInput->nDevStride + x % 128 * 3 + c];
+        }
+
+        for (x = 0; x < 128; x++)
+        {
+            for (c = 0; c < 3; c++)
+            {
+                for (i = 0, u4Sum = 0; i < u4Num; i++)
+                    u4Sum += uRow[c][x * u4Num + i];
+                pRow[x * 3 + c] = u4Sum / u4Num;
+            }
+        }
+    }
+
+    return 0;
+}
+
 MS_S32 DoAwb(AwbHandle _handle, AwbInput_t *input_param, AwbOutput_t *output_param)
 {
     MS_CAM_BOOL bAwbEnable;
@@ -2733,6 +2770,7 @@ MS_S32 DoAwb(AwbHandle _handle, AwbInput_t *input_param, AwbOutput_t *output_par
 
     awbhandle->AwbInputParameter = input_param;
     awbhandle->AwbOutputParameter = output_param;
+    pAWB_CombineMultiDevice(awbhandle);
     pAWB_GetDebugLevel(awbhandle);
     bAwbEnable = awbhandle->AwbInputParameter->tAWBDebug->AWB_DEBUG_AWB_ENABLE;
 

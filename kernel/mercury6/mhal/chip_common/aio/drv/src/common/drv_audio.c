@@ -99,6 +99,8 @@ BOOL DrvAudDmaSineGen(AudDmaChn_e eDmaChannel, BOOL bEnable, U8 freq, U8 gain);
 BOOL DrvAudEnableHdmi(BOOL bEnable);
 BOOL DrvAudEnableAmp(BOOL bEnable, S8 s8Ch);
 
+#define AUD_DMA_LEVEL_NEGATIVE 0x80000
+
 PcmRuntimeData_t _gaRuntimeData[AUD_DMA_NUM];
 
 DmaParam_t _gaDmaParam[AUD_DMA_NUM];
@@ -127,17 +129,38 @@ static inline u32 _HwFramesToBytes(PcmRuntimeData_t *pRtd, PcmFrames_t size)
     return size * (pRtd->nHwFrameBits >> 3);
 }
 
+static inline u32 _AudDmaLimitLevel(PcmDmaData_t *pDmaData, u32 nLevel)
+{
+    if (nLevel <= pDmaData->nBufBytes)
+    {
+        return nLevel;
+    }
+
+    return (nLevel >= AUD_DMA_LEVEL_NEGATIVE) ? 0 : pDmaData->nBufBytes;
+}
+
+static inline u32 _AudDmaGetLevel(PcmDmaData_t *pDmaData)
+{
+    PcmRuntimeData_t *pRtd = &_gaRuntimeData[pDmaData->nChnId];
+
+    if (pRtd->eStream == PCM_STREAM_PLAYBACK && (pRtd->nState == DMA_INIT || pRtd->nState == DMA_EMPTY))
+    {
+        return 0;
+    }
+
+    return _AudDmaLimitLevel(pDmaData, HalAudDmaGetLevelCnt(pDmaData->nChnId));
+}
+
 static inline PcmFrames_t _AudPcmPlaybackAvail(PcmDmaData_t *pDmaData)
 {
     PcmFrames_t tAvail;
-    u32 nCurDmaLevelCount;
+    u32 nUsed;
 
     CamOsSpinLockIrqSave(&pDmaData->tLock);
-    nCurDmaLevelCount = HalAudDmaGetLevelCnt(pDmaData->nChnId);
+    nUsed = _AudDmaGetLevel(pDmaData) + _gaRuntimeData[pDmaData->nChnId].nRemainCount;
+    nUsed = min(nUsed, pDmaData->nBufBytes);
 
-    tAvail = pDmaData->tBufSize
-             - _BytesToHwFrames(&_gaRuntimeData[pDmaData->nChnId],
-                                nCurDmaLevelCount + _gaRuntimeData[pDmaData->nChnId].nRemainCount);
+    tAvail = pDmaData->tBufSize - _BytesToHwFrames(&_gaRuntimeData[pDmaData->nChnId], nUsed);
 
     CamOsSpinUnlockIrqRestore(&pDmaData->tLock);
 
@@ -150,10 +173,10 @@ static inline PcmFrames_t _AudPcmCaptureAvail(PcmDmaData_t *pDmaData)
     u32 nCurDmaLevelCount;
 
     CamOsSpinLockIrqSave(&pDmaData->tLock);
-    nCurDmaLevelCount = HalAudDmaGetLevelCnt(pDmaData->nChnId);
+    nCurDmaLevelCount = _AudDmaGetLevel(pDmaData);
+    nCurDmaLevelCount -= min(nCurDmaLevelCount, _gaRuntimeData[pDmaData->nChnId].nRemainCount);
 
-    tAvail = _BytesToHwFrames(&_gaRuntimeData[pDmaData->nChnId],
-                              nCurDmaLevelCount - _gaRuntimeData[pDmaData->nChnId].nRemainCount);
+    tAvail = _BytesToHwFrames(&_gaRuntimeData[pDmaData->nChnId], nCurDmaLevelCount);
 
     CamOsSpinUnlockIrqRestore(&pDmaData->tLock);
 
@@ -169,9 +192,9 @@ static inline PcmFrames_t _AudPcmCaptureRawAvail(PcmDmaData_t *pDmaData)
     u32 nCurDmaLevelCount;
 
     CamOsSpinLockIrqSave(&pDmaData->tLock);
-    nCurDmaLevelCount = HalAudDmaGetRawLevelCnt(pDmaData->nChnId);
-    tAvail = _BytesToHwFrames(&_gaRuntimeData[pDmaData->nChnId],
-                              nCurDmaLevelCount - _gaRuntimeData[pDmaData->nChnId].nRemainCount);
+    nCurDmaLevelCount = _AudDmaLimitLevel(pDmaData, HalAudDmaGetRawLevelCnt(pDmaData->nChnId));
+    nCurDmaLevelCount -= min(nCurDmaLevelCount, _gaRuntimeData[pDmaData->nChnId].nRemainCount);
+    tAvail = _BytesToHwFrames(&_gaRuntimeData[pDmaData->nChnId], nCurDmaLevelCount);
     CamOsSpinUnlockIrqRestore(&pDmaData->tLock);
 
     return tAvail;
@@ -495,6 +518,7 @@ s32 _AudDmaKernelCopy(struct PcmRuntimeData *ptRuntimeData, u32 nHwoff, u8 *pBuf
     PcmDmaData_t *ptDmaData = ptRuntimeData->pPrivateData;
     u32 nLevelCount;
     u32 nTrigCount;
+    BOOL bTrigger = FALSE, bBoundary = FALSE, bLocalData = FALSE;
 
     if (ptRuntimeData->eStream == PCM_STREAM_PLAYBACK)
     {
@@ -505,7 +529,6 @@ s32 _AudDmaKernelCopy(struct PcmRuntimeData *ptRuntimeData, u32 nHwoff, u8 *pBuf
         if (ptRuntimeData->nState == DMA_EMPTY)
         {
             CamOsSpinUnlockIrqRestore(&ptDmaData->tLock);
-            ERRMSG("%s state changing!!!\n", __FUNCTION__);
             return 0;
         }
 
@@ -516,7 +539,11 @@ s32 _AudDmaKernelCopy(struct PcmRuntimeData *ptRuntimeData, u32 nHwoff, u8 *pBuf
 
         if (ptRuntimeData->nState == DMA_INIT)
         {
-            HalAudDmaClearInt(ptDmaData->nChnId);
+            HalAudDmaGetFlags(ptDmaData->nChnId, &bTrigger, &bBoundary, &bLocalData);
+            if (nLevelCount && bBoundary == TRUE)
+            {
+                HalAudDmaClearInt(ptDmaData->nChnId);
+            }
             ptRuntimeData->nState = DMA_NORMAL;
         }
 
@@ -545,7 +572,6 @@ s32 _AudDmaKernelCopy(struct PcmRuntimeData *ptRuntimeData, u32 nHwoff, u8 *pBuf
         if (ptRuntimeData->nState == DMA_OVERRUN)
         {
             CamOsSpinUnlockIrqRestore(&ptDmaData->tLock);
-            ERRMSG("%s state changing!!!\n", __FUNCTION__);
             return 0;
         }
 
@@ -554,7 +580,11 @@ s32 _AudDmaKernelCopy(struct PcmRuntimeData *ptRuntimeData, u32 nHwoff, u8 *pBuf
 
         if (ptRuntimeData->nState == DMA_INIT)
         {
-            HalAudDmaClearInt(ptDmaData->nChnId);
+            HalAudDmaGetFlags(ptDmaData->nChnId, &bTrigger, &bBoundary, &bLocalData);
+            if (nLevelCount && bBoundary == TRUE)
+            {
+                HalAudDmaClearInt(ptDmaData->nChnId);
+            }
             ptRuntimeData->nState = DMA_NORMAL;
         }
 
@@ -1088,10 +1118,37 @@ BOOL DrvAudCloseDma(AudDmaChn_e eDmaChannel)
 
 BOOL DrvAudIsXrun(AudDmaChn_e eDmaChannel)
 {
-    if (_gaRuntimeData[eDmaChannel].nStatus == PCM_STATUS_XRUN)
-        ERRMSG("in %s chn=%d\n", __FUNCTION__, eDmaChannel);
+    PcmRuntimeData_t *ptRuntimeData = &_gaRuntimeData[eDmaChannel];
+    PcmDmaData_t *ptDmaData = ptRuntimeData->pPrivateData;
+    BOOL bTrigger = FALSE, bBoundary = FALSE, bLocalData = FALSE;
+    BOOL bStopped = FALSE;
 
-    return (_gaRuntimeData[eDmaChannel].nStatus == PCM_STATUS_XRUN);
+    if (ptDmaData == NULL)
+    {
+        return FALSE;
+    }
+
+    CamOsSpinLockIrqSave(&ptDmaData->tLock);
+
+    HalAudDmaGetFlags(eDmaChannel, &bTrigger, &bBoundary, &bLocalData);
+
+    if (ptRuntimeData->nStatus == PCM_STATUS_RUNNING && (bBoundary == TRUE || bLocalData == TRUE))
+    {
+        HalAudDmaIntEnable(eDmaChannel, FALSE, FALSE);
+        _AudDmaStopChannelIrq(eDmaChannel);
+        ptRuntimeData->nStatus = PCM_STATUS_XRUN;
+        ptRuntimeData->nState = (ptRuntimeData->eStream == PCM_STREAM_PLAYBACK) ? DMA_EMPTY : DMA_OVERRUN;
+        bStopped = TRUE;
+    }
+
+    CamOsSpinUnlockIrqRestore(&ptDmaData->tLock);
+
+    if (bStopped)
+    {
+        ERRMSG("in %s chn=%d, bBoundary=%d, bLocalData=%d \n", __FUNCTION__, eDmaChannel, bBoundary, bLocalData);
+    }
+
+    return (ptRuntimeData->nStatus == PCM_STATUS_XRUN) ? TRUE : FALSE;
 }
 
 s32 DrvAudWritePcm(AudDmaChn_e eDmaChannel, void *pWrBuffer, u32 nSize, BOOL bBlock)
@@ -1104,6 +1161,7 @@ s32 DrvAudWritePcm(AudDmaChn_e eDmaChannel, void *pWrBuffer, u32 nSize, BOOL bBl
     PcmFrames_t tOffset = 0;
     PcmFrames_t tApplptr;
     PcmFrames_t tBufSize;
+    BOOL bTrigger = FALSE, bBoundary = FALSE, bLocalData = FALSE;
 
     if (nSize == 0)
         return 0;
@@ -1148,7 +1206,7 @@ s32 DrvAudWritePcm(AudDmaChn_e eDmaChannel, void *pWrBuffer, u32 nSize, BOOL bBl
         tWorkSize = (tWorkSize > tAvail) ? tAvail : tWorkSize;
         tWorkSize = (tWorkSize > tFreeSize) ? tFreeSize : tWorkSize;
 
-        if (tWorkSize == 0)
+        if (tWorkSize <= 0)
         {
             nErr = -EINVAL;
             goto _end_unlock;
@@ -1182,6 +1240,17 @@ s32 DrvAudWritePcm(AudDmaChn_e eDmaChannel, void *pWrBuffer, u32 nSize, BOOL bBl
     }
 
 _end_unlock:
+    HalAudDmaGetFlags(ptDmaData->nChnId, &bTrigger, &bBoundary, &bLocalData);
+    if (bLocalData && _gaRuntimeData[eDmaChannel].nStatus == PCM_STATUS_RUNNING)
+    {
+        HalAudDmaIntEnable(ptDmaData->nChnId, FALSE, FALSE);
+        _AudDmaStopChannelIrq(ptDmaData->nChnId);
+        _gaRuntimeData[eDmaChannel].nStatus = PCM_STATUS_XRUN;
+        _gaRuntimeData[eDmaChannel].nState = DMA_EMPTY;
+        CamOsSpinUnlockIrqRestore(&_gaRuntimeData[eDmaChannel].tPcmLock);
+        return -1;
+    }
+
     CamOsSpinUnlockIrqRestore(&_gaRuntimeData[eDmaChannel].tPcmLock);
     return nErr < 0 ? nErr : _FramesToBytes(&_gaRuntimeData[eDmaChannel], tOffset);
 }
@@ -1268,7 +1337,7 @@ s32 DrvAudReadPcm(AudDmaChn_e eDmaChannel, void *pRdBuffer, u32 nSize, BOOL bBlo
         tWorkSize = (tWorkSize > tAvail) ? tAvail : tWorkSize;
         tWorkSize = (tWorkSize > tFreeSize) ? tFreeSize : tWorkSize;
 
-        if (tWorkSize == 0)
+        if (tWorkSize <= 0)
         {
             nErr = -EINVAL;
             goto _end_unlock;
@@ -1392,7 +1461,7 @@ BOOL DrvAudGetBufCurrDataLen(AudDmaChn_e eDmaChannel, u32 *len)
     PcmDmaData_t *ptDmaData = _gaRuntimeData[eDmaChannel].pPrivateData;
 
     CamOsSpinLockIrqSave(&ptDmaData->tLock);
-    nCurDmaLevelCount = HalAudDmaGetLevelCnt(ptDmaData->nChnId);
+    nCurDmaLevelCount = _AudDmaGetLevel(ptDmaData);
     CamOsSpinUnlockIrqRestore(&ptDmaData->tLock);
 
     *len = nCurDmaLevelCount;
@@ -1473,4 +1542,9 @@ BOOL DrvAudEnableAmp(BOOL bEnable, S8 s8Ch)
     bRet &= DrvAudApiAoAmpEnable(bEnable, s8Ch);
 
     return bRet;
+}
+
+void DrvAudAoSwap(BOOL bEnable)
+{
+    HalAudDmaRdSwap(bEnable);
 }

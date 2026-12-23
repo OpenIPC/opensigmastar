@@ -231,7 +231,11 @@ typedef enum
     API20_XNR = 49,
     API20_TEMP = 50,
     API20_TEMP_INFO = 51,
-    API20_MAX = 52,
+    API20_ALSC_ADJ = 52,
+    API20_ALSC_OFFSET = 53,
+    API20_STITCH_LPF = 54,
+    API20_AWBALIGN = 55,
+    API20_MAX = 56,
 } MI_ISP_API_ID_e;
 
 struct MI_ISP_IQ_COLORTOGRAY_TYPE_s
@@ -1510,6 +1514,55 @@ struct MI_ISP_IQ_ALSC_CTRL_TYPE_s
 };
 
 typedef struct MI_ISP_IQ_ALSC_CTRL_TYPE_s MI_ISP_IQ_ALSC_CTRL_TYPE_t;
+
+struct MI_ISP_IQ_ALSC_ADJ_s
+{
+    MI_ISP_BOOL_e bEnable;
+    MI_U16 u16ComplexTH;
+    MI_U16 u16MaxAdjustR;
+    MI_U16 u16MinAdjustR;
+    MI_U16 u16MaxAdjustB;
+    MI_U16 u16MinAdjustB;
+    MI_U8 u8CheckRange;
+    MI_U8 u8UniformLineTH;
+    MI_U8 u8DebugLevel;
+    MI_INTP_LUT_IQ GlobalStrengthByBv;
+};
+
+typedef struct MI_ISP_IQ_ALSC_ADJ_s MI_ISP_IQ_ALSC_ADJ_t;
+
+typedef struct MI_ISP_IQ_ALSC_OFFSET_s
+{
+    MI_ISP_BOOL_e bEnable;
+    MI_U16        u16OffsetX;
+    MI_U16        u16OffsetY;
+    MI_U16        u16Width;
+    MI_U16        u16Height;
+} MI_ISP_IQ_ALSC_OFFSET_t;
+
+#define STITCH_COEFF_NUM 4
+
+typedef struct STITCH_LPF_PARAM_s
+{
+    MI_U16 u16Coeff[STITCH_COEFF_NUM];
+    MI_U8  u8EnCycleStitch;
+} STITCH_LPF_PARAM_t;
+
+typedef struct MI_ISP_IQ_STITCH_LPF_TYPE_s
+{
+    MI_ISP_BOOL_e      bEnable;
+    STITCH_LPF_PARAM_t stParam;
+} MI_ISP_IQ_STITCH_LPF_TYPE_t;
+
+typedef struct MI_ISP_IQ_AwbAlign_s
+{
+    MI_ISP_BOOL_e bEnable;
+    MI_U16        u16Rgain;
+    MI_U16        u16Grgain;
+    MI_U16        u16Gbgain;
+    MI_U16        u16Bgain;
+    MI_U32        u32YCompensate;
+} MI_ISP_IQ_AwbAlign_t;
 
 struct R2Y_PARAM_s
 {

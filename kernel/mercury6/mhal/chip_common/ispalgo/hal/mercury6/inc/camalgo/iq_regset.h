@@ -307,12 +307,12 @@ typedef struct
 
 typedef struct
 {
-    MS_U32 APICHK[52];
+    MS_U32 APICHK[56];
 } IQAPI20_Trigger;
 
 typedef struct
 {
-    MS_U32 BypassCHK[52];
+    MS_U32 BypassCHK[56];
 } IQAPI_Bypass;
 
 typedef struct
@@ -383,6 +383,10 @@ struct __IQAPI20_t
     MI_ISP_IQ_DUMMY_EX_TYPE_t DUMMY_EX;
     MI_ISP_IQ_TEMP_TYPE_t TEMP;
     MI_ISP_IQ_TEMP_INFO_TYPE_t TEMP_INFO;
+    MI_ISP_IQ_ALSC_ADJ_t ALSC_ADJ;
+    MI_ISP_IQ_ALSC_OFFSET_t ALSC_OFFSET;
+    MI_ISP_IQ_STITCH_LPF_TYPE_t STITCH_LPF;
+    MI_ISP_IQ_AwbAlign_t AWBALIGN;
     IQAPI20_Trigger APITrigger;
     IQAPI_Bypass BYPASS;
     IQAPI20_CTG_Flag CTG_Flag;
@@ -585,7 +589,7 @@ struct __iq_handle_t
     IQ_TG doIPTrig[50];
     MS_U32 doIPStatus[50];
     IQ_EN doIPInterp[1072];
-    IQ_EN doAPIen[52];
+    IQ_EN doAPIen[53];
     IQ_ORIT orit_cur;
     IQ_ORIT orit_pre;
     IQ_EN IspRotate_En;
@@ -599,6 +603,11 @@ struct __iq_handle_t
     MS_U8 *pGrayToColorFlag;
     MS_U8 uALSCTblW;
     MS_U8 uALSCTblH;
+    IQ_autoshading_ctrl ALSC_adj;
+    IQ_autoshading R_V[64];
+    IQ_autoshading B_V[64];
+    IQ_autoshading R_H[64];
+    IQ_autoshading B_H[64];
     MS_U16 IQ_Debug_Log_ID;
     MS_U16 IQ_Debug_Log_ID_pre;
     MS_U8 ChipTemp_pre;
@@ -608,6 +617,11 @@ struct __iq_handle_t
     MS_U16 Defog_Temp[256];
     IQ_EN NR3D_CALI_NE_ENABLE;
     MS_U32 VerInfo_Vendor;
+    MS_U32 nTotalGain_past;
+    MS_U32 nIspGain_past;
+    MS_U32 nIspGainHDR_past;
+    MS_U16 u16HdrFinGain;
+    MS_U8 u8AeAccPre[1024];
 };
 
 typedef struct __iq_handle_t iq_handle_t;

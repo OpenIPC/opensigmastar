@@ -103,6 +103,11 @@ void AF_InitParameters(cam_af_handle_t *handle);
 void AF_InitFuncPtr(cam_af_handle_t *handle);
 void AF_UpdateInputParameters(cam_af_handle_t *handle);
 inline void AF_UpdateOutputParameters(cam_af_handle_t *handle);
+void AF_UpdateInfo(cam_af_handle_t *handle)
+{
+    handle->Info.strQueryInfo.u16CurMotorPos = handle->u16CurPos;
+}
+
 MS_S32 DoAf(AfHandle Handle, AfInput_t *input_param, AfOutput_t *output_param);
 AfHandle AfInit(ISP_DBGBUF_HANDLE CfgHandle, AfInitParam_t *init_param, AfInput_t *input_param, AfOutput_t *output_param);
 MS_S32 AfRelease(AfHandle Handle);
@@ -1571,6 +1576,7 @@ inline void AF_ALGO_Continuous(cam_af_handle_t *handle)
             AF_DBG(0x40, 1712, "AF_CheckScene == 1 \n");
             handle->eFSMPreState = handle->eFSMState;
             handle->eFSMState = AF_FSM_STATE_SEARCH_START;
+            handle->Info.strQueryInfo.bIsStable = SS_FALSE;
         }
 
         AF_DBG(0x40, 1769, "eFSMState = %d \n", handle->eFSMState);
@@ -1591,9 +1597,11 @@ inline void AF_ALGO_Continuous(cam_af_handle_t *handle)
                 break;
             case AF_FSM_STATE_WOBBLING:
                 handle->u16Step = 0;
+                handle->Info.strQueryInfo.bIsStable = SS_TRUE;
                 break;
             case AF_FSM_STATE_CHECK_SCENE:
                 handle->u16Step = 0;
+                handle->Info.strQueryInfo.bIsStable = SS_TRUE;
                 break;
             default:
                 break;
@@ -1637,6 +1645,7 @@ inline void AF_ALGO_OneShot(cam_af_handle_t *handle)
         }
 
         handle->bFinishOneLoop = MS_TRUE;
+        handle->Info.strQueryInfo.bIsStable = SS_TRUE;
     }
 
     if (handle->u16CurPos != handle->u16MaxAccPos)
@@ -1645,6 +1654,13 @@ inline void AF_ALGO_OneShot(cam_af_handle_t *handle)
                handle->u16CurPos);
         AF_Motor_MoveToTargetPos(handle, handle->u16MaxAccPos, handle->UserSetting.strMotor.u16MaxMotorStep);
     }
+}
+
+MS_S32 pAF_QueryInfo(cam_af_handle_t *handle, MI_ISP_AF_QUERY_INFO_TYPE_t *strQueryInfo)
+{
+    *strQueryInfo = handle->Info.strQueryInfo;
+
+    return 0;
 }
 
 MS_S32 pAF_Trigger(cam_af_handle_t *handle)
@@ -1663,6 +1679,7 @@ MS_S32 pAF_Trigger(cam_af_handle_t *handle)
 
     handle->eFSMPreState = handle->eFSMState;
     handle->eFSMState = AF_FSM_STATE_SEARCH_START;
+    handle->Info.strQueryInfo.bIsStable = SS_FALSE;
 
     return 0;
 }
@@ -1707,6 +1724,9 @@ void AF_InitParameters(cam_af_handle_t *handle)
     handle->pAF_SetHWPreFilter(handle, &handle->UserSetting.strHWPreFilter);
     handle->pAF_SetHWYMap(handle, &handle->UserSetting.strHWYMap);
     handle->pAF_SetHWLdg(handle, &handle->UserSetting.strHWLdg);
+
+    handle->Info.strQueryInfo.bIsStable = SS_FALSE;
+    handle->Info.strQueryInfo.u16CurMotorPos = 320;
 
     handle->UserSetting.strAttr.eState = SS_ISP_STATE_NORMAL;
     handle->UserSetting.strAttr.eType = SS_OP_TYP_AUTO;
@@ -1829,6 +1849,7 @@ void AF_InitParameters(cam_af_handle_t *handle)
 
 void AF_InitFuncPtr(cam_af_handle_t *handle)
 {
+    handle->pAF_QueryInfo = pAF_QueryInfo;
     handle->pAF_Trigger = pAF_Trigger;
     handle->pAF_ForceTrigger = pAF_ForceTrigger;
     handle->pAF_SetHWRoiMode = pAF_SetHWRoiMode;
@@ -1913,6 +1934,7 @@ MS_S32 DoAf(AfHandle Handle, AfInput_t *input_param, AfOutput_t *output_param)
         else
         {
             AF_UpdateInputParameters(handle);
+            AF_UpdateInfo(handle);
 
             if (handle->UserSetting.strAttr.eState == SS_ISP_STATE_NORMAL)
             {

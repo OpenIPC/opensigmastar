@@ -12,6 +12,8 @@ Every kernel module of SigmaStar's Mercury6 camera media stack, from source:
 |--------|--------|
 | `mhal.ko` | `kernel/mercury6/mhal/`: all 251 files of SigmaStar's `sdk/mhal` in their original tree (ISP, ISP 3A algorithms, ISP middle layer, VIF, CSI, sensor interface, VPE/scaler, LDC, region/GOP, CMDQ, mload, H.264/H.265/JPEG encoder HAL and the WAVE5 host API, JPEG decoder, audio, DIVP, GE, display, panel, HDMI TX, MIPI TX, IPU, early init) |
 | `mi_common.ko`, `mi_sys.ko`, `mi_sensor.ko`, `mi_vif.ko`, `mi_isp.ko`, `mi_scl.ko`, `mi_rgn.ko`, `mi_ldc.ko`, `mi_shadow.ko`, `mi_venc.ko` | `kernel/mercury6/<module>/` |
+| `mi_ai.ko`, `mi_ao.ko` (microphone and speaker) | `kernel/mercury6/<module>/`, from the 2022 module set (see [Audio](#audio)) |
+| `mi_ipu.ko`, `mi_gfx.ko` | `kernel/mercury6/mi_ipu/`, `kernel/mercury6/mi_gfx/`: the neural network unit and the 2D engine, from SigmaStar's 2022 release (`project_commit.bfeeaaa sdk_commit.460fb72`) with the changes of the 2024 firmware |
 | `gc5623_MIPI_master.ko`, `gc5623_MIPI_slave.ko` | `kernel/mercury6/sensordriver/gc5623/`: GalaxyCore GC5623 (2304x1944, MIPI), SigmaStar's GC4653 driver from the same SDK with the GC5623's registers and the register tables of the vendor's GC5623 modules; the slave differs only in frame sync, for two-sensor boards |
 
 `mi_ldc.ko` also links two algorithm libraries that SigmaStar's build took
@@ -26,8 +28,9 @@ information. Both are source now:
 - `mi_ldc/mve/` (`libMVE_LINUX.a`): SigmaStar's `MI_MVE_*` wrapper over the
   Simd Library (MIT; the release is 4.3.76 to 4.6.94, which all build to the
   same code) and ncnn's pixel resize (BSD-3). The C++ files are built with
-  g++ and linked into one object that exports only the nine `MI_MVE_*`
-  symbols, as SigmaStar's archive did.
+  g++ and linked into one object that exports only the `MI_MVE_*` symbols
+  mi_ldc calls, as SigmaStar's archive did. `mi_mve_multiband_blending.c` is
+  ours: the 2024 firmware runs the same steps on the IVE engine.
 
 Both were checked function by function in an emulator against SigmaStar's
 objects on the same inputs (every SDK dewarp configuration end to end, and
@@ -84,6 +87,29 @@ still open. Besides those:
   be unloaded and loaded again.
 - `mhal` accepts a new ISP mload memory allocator once no mload memory is
   in use, so the MI modules can be reloaded while `mhal` stays loaded.
+
+### Audio
+
+SigmaStar's 2021 recorder set has no `mi_ai.ko`/`mi_ao.ko` in the tree, so
+these two are rebuilt from its 2022 camera release ("project_commit.bfeeaaa
+sdk_commit.460fb72", GPL, gcc 9.1 `-O3`, full DWARF), against our `mi_sys`,
+`mi_common` and `mhal`. The machine code of the 2024 firmware's modules is
+the same byte for byte; only the build path and version strings differ.
+
+Load them after `mhal`, `mi_common` and `mi_sys`. `mi_ai` takes a hardware
+timer from the device tree (`compatible = "sstar,timer"`). The analog
+microphone (AI device 0) and the line out (AO device 0) have dedicated
+pins; the `sound` node gives the rest:
+
+- `amp-gpio = <pad level pad level>`: the speaker amplifier's enable pad
+  and the level that switches it on, for output channel 0 and 1
+  (`PAD_UNKNOWN` = none). On a board with a `padmux` node, `mhal` replaces
+  channel 0's pad by the one the padmux table assigns to
+  `MDRV_PUSE_AIO_AMP_PWR`, and by none if the table has no such entry, so
+  the pad must be there or be given for channel 1 as well.
+- `adc23-mode`: mode of the second ADC pair, 1 if absent.
+- `digmic-padmux`, `i2s-rx-padmux`, `i2s-tx-padmux` and `i2smck-padmux`
+  matter only for digital microphones and I2S codecs.
 
 ## User-space libraries
 
@@ -166,10 +192,20 @@ The libraries land in `userspace/out/`.
   calls per function, every remaining difference traced to gcc 9.1 against
   gcc 13. `libispalgo` was also run function by function in an emulator
   next to SigmaStar's on the same inputs, with the same results.
-  The run does not exercise encoding (the 2021 encoder driver rejects the
-  newer encoder firmware the test image has), regions, LDC, audio,
-  display, decoding or the libraries the application does not link; for
-  those the static comparisons are the evidence.
+  That run does not exercise encoding, regions, LDC, audio, display,
+  decoding or the libraries the application does not link; for those the
+  static comparisons are the evidence.
+- Twelve libraries call CamOs without listing `libcam_os_wrapper` as
+  `NEEDED`, as in SigmaStar's build; ours list it, so a program that links
+  only `libmi_venc` (for example) loads.
+- qemu-bench `ssc359g` with the 2023 encoder firmware (`23090516`), GC5623
+  on both pads, `mi_sys` loaded with `cmdQBufSize=3072 logBufSize=256` as
+  SigmaStar's loader does: H.265, H.264 and JPEG, 30 frames each, decode
+  with ffmpeg; sensor → VIF → ISP → scaler and the same into H.265, ten
+  start-stop cycles of 30 frames each; both sensors stacked → ISP → LDC
+  stitch (the MC-D80's factory table) → scaler → H.265 at 1920×912, twelve
+  cycles; three rounds of unloading and loading every module, each with a
+  capture and a stitch; no oops.
 
 Not run on hardware.
 
@@ -178,6 +214,6 @@ Not run on hardware.
 The run-time files the stack reads but nothing here builds (the encoder
 firmware, ISP tuning, the IQ tool's API description and the MC-D80's
 factory stitch tables) are in `firmware/mercury6/`, with their versions in
-its README. No encoder firmware of the build this tree's encoder driver
-was made for (`21110510`) is published, and on an SSC359G the 2023 one
-fails the driver's init, so encoding does not work yet.
+its README. The encoder driver loads any firmware build of its own
+interface version (`03`), since no firmware of the build it was made for
+(`21110510`) is published.

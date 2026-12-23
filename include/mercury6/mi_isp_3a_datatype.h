@@ -281,6 +281,14 @@ typedef struct MI_ISP_AE_STABILIZER_TYPE_s
     MI_U16         u16Percent;
 } MI_ISP_AE_STABILIZER_TYPE_t;
 
+typedef struct MI_ISP_AE_LUMA_WGT_TYPE_s
+{
+    MI_ISP_BOOL_e               bEnable;
+    MI_ISP_AE_INTP_LUT_TYPE_t   stWeightLuma;    /**< X: block luma x10, 0~2560; Y: weight of the block, 256 = 1x */
+    MI_ISP_AE_INTP_LUT_TYPE_t   stWeightSatCnt;  /**< X: number of saturated blocks; Y: strength of stWeightLuma, 0~256 */
+    MI_U16                      u16SatCntThd;    /**< luma x10 above which a block is saturated */
+} MI_ISP_AE_LUMA_WGT_TYPE_t;
+
 typedef struct MI_ISP_DAYNIGHT_INFO_TYPE_s
 {
     MI_ISP_BOOL_e bD2N;
@@ -478,6 +486,12 @@ typedef enum __attribute__ ((aligned (4)))
     SS_AF_ACC_LUMA = 4,
     SS_AF_ACC_MAX  = 0xffffffff
 } MI_ISP_AF_ACC_SEL_TYPE_e;
+
+typedef struct MI_ISP_AF_QUERY_INFO_TYPE_s
+{
+    MI_ISP_BOOL_e   bIsStable;                                  // 0~1
+    MI_U16          u16CurMotorPos;                             // 0~1023
+} MI_ISP_AF_QUERY_INFO_TYPE_t;
 
 typedef struct MI_ISP_AF_ATTR_TYPE_s
 {

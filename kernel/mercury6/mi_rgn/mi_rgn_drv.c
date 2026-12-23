@@ -389,7 +389,7 @@ static inline MI_S32 _mi_rgn_drv_get_capability(mi_rgn_DrvCapability_t *pstCap)
     pstCap->bSupportXposOverlap = MHAL_RGN_GetChipCapability(E_MHAL_RGN_CHIP_OSD_XPOS_OVERLAP_SUPPORT, E_MHAL_RGN_PIXEL_FORMAT_ARGB1555);
     pstCap->u16OsdMinWidth = 1;
     pstCap->u16OsdMinHeight = 1;
-    pstCap->u16OsdMaxWidth = 4096;
+    pstCap->u16OsdMaxWidth = 8192;
     pstCap->u16OsdMaxHeight = 4096;
     pstCap->u16CoverMinWidth = 1;
     pstCap->u16CoverMinHeight = 1;
@@ -1197,9 +1197,9 @@ static MI_S32 _mi_rgn_drv_scale_rect(MI_RGN_ChnPort_t *pstChnPort, MI_RGN_Size_t
     MI_S32 s32ErrorCode = MI_SUCCESS;
     MI_RGN_ChPorHeadData_t *pstChPortHeadData = NULL;
 
-    MI_RGN_RANGE_CHECK(2311, pstCanvasSize->u32Width, 0, 4096, return MI_ERR_RGN_ILLEGAL_PARAM);
+    MI_RGN_RANGE_CHECK(2311, pstCanvasSize->u32Width, 0, 8192, return MI_ERR_RGN_ILLEGAL_PARAM);
     MI_RGN_RANGE_CHECK(2312, pstCanvasSize->u32Height, 0, 4096, return MI_ERR_RGN_ILLEGAL_PARAM);
-    MI_RGN_RANGE_CHECK(2313, pstScreenSize->u32Width, 0, 4096, return MI_ERR_RGN_ILLEGAL_PARAM);
+    MI_RGN_RANGE_CHECK(2313, pstScreenSize->u32Width, 0, 8192, return MI_ERR_RGN_ILLEGAL_PARAM);
     MI_RGN_RANGE_CHECK(2314, pstScreenSize->u32Height, 0, 4096, return MI_ERR_RGN_ILLEGAL_PARAM);
 
     if (pstCanvasSize->u32Height != pstScreenSize->u32Height && pstCanvasSize->u32Width > 1920)
@@ -1303,7 +1303,7 @@ static MI_S32 _mi_rgn_drv_caculate_frontbuffer_size(MI_RGN_FrontBufferDesc_t *ps
         bShow |= pos->stChnPortParaRec.bShow;
     }
     u32MaxHeight = MI_RGN_MIN(u32MaxHeight, 4096);
-    u32MaxWidth = MI_RGN_MIN(u32MaxWidth, 4096);
+    u32MaxWidth = MI_RGN_MIN(u32MaxWidth, 8192);
     MI_RGN_PIXFMT_MI2MHAL(eFormat, eMhalFormat);
     MI_SYS_BUG_ON(2434, E_MHAL_RGN_PIXEL_FORMAT_MAX == eMhalFormat);
     pstFbDesc->stFrontBuffer.stPoint.u32X = ALIGN_DOWN(stPos.u32X, MHAL_RGN_GetChipCapability(E_MHAL_RGN_CHIP_OSD_XPOS_ALIGNMENT, eMhalFormat));

@@ -514,6 +514,26 @@ MS_S32 MHAL_JPE_DestroyInstance(MHAL_VENC_INST_HANDLE hInst)
     return eError;
 }
 
+static void _JpeCheckRestartInterval(JpeCtx_t *pJpeCtx, uint32 uWidth, uint32 uHeight)
+{
+    JpeCfg tJpeCfg;
+    uint32 uMbW = (uWidth + 15) >> 4;
+    uint32 uMbH = (uHeight + 15) >> 4;
+
+    memset(&tJpeCfg, 0, sizeof(JpeCfg));
+    tJpeCfg.type = JPE_CFG_RST;
+    JpeCtxGetCfg(pJpeCtx, &tJpeCfg);
+
+    if (tJpeCfg.args.tRstCfg.uRestartInterval
+        && (tJpeCfg.args.tRstCfg.uRestartInterval < uMbW || tJpeCfg.args.tRstCfg.uRestartInterval >= uMbW * uMbH))
+    {
+        VEN_WRN("picture size changed, restart interval is invalid\n");
+        tJpeCfg.args.tRstCfg.uRestartInterval = 0;
+        tJpeCfg.args.tRstCfg.bRstIrqEnable = 0;
+        JpeCtxSetCfg(pJpeCtx, &tJpeCfg);
+    }
+}
+
 MS_S32 MHAL_JPE_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eType, MHAL_VENC_Param_t *pstParam)
 {
     MHAL_ErrCode_e eError = 0;
@@ -568,16 +588,6 @@ MS_S32 MHAL_JPE_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eType, MHAL_
         }
 
         case E_MHAL_VENC_IDX_STREAM_OFF:
-        {
-            JpeRC_t *pRCCfg = &tJpeCfg.args.tRCCfg;
-
-            tJpeCfg.type = JPE_CFG_RC;
-            JpeCtxGetCfg(pJpeCtx, &tJpeCfg);
-            memcpy(pRCCfg->uYQTable, luminanceQTable, sizeof(pRCCfg->uYQTable));
-            memcpy(pRCCfg->uCQTable, chrominanceQTable, sizeof(pRCCfg->uCQTable));
-            JpeCtxSetCfg(pJpeCtx, &tJpeCfg);
-
-            memset(&tJpeCfg, 0, sizeof(JpeCfg));
             tJpeCfg.type = JPE_CFG_CMDQ;
             JpeCtxSetCfg(pJpeCtx, &tJpeCfg);
 
@@ -585,7 +595,6 @@ MS_S32 MHAL_JPE_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eType, MHAL_
 
             JpeCtxStreamOn(pJpeCtx, 0);
             break;
-        }
 
         case E_MHAL_VENC_PARTIAL_NOTIFY:
             VEN_WRN("not support E_MHAL_VENC_PARTIAL_NOTIFY\n");
@@ -650,6 +659,7 @@ MS_S32 MHAL_JPE_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eType, MHAL_
             }
 
             JpeCtxSetCfg(pJpeCtx, &tJpeCfg);
+            _JpeCheckRestartInterval(pJpeCtx, pJpeRawData->uCropW, pJpeRawData->uCropH);
             if (_JpeSpecForceDisable(pJpeCtx))
             {
                 return E_MHAL_ERR_NOT_SUPPORT;
@@ -694,6 +704,7 @@ MS_S32 MHAL_JPE_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eType, MHAL_
             pJpeRawData->uCropOffsetY = pVEncCrop->stRect.u32Y;
 
             JpeCtxSetCfg(pJpeCtx, &tJpeCfg);
+            _JpeCheckRestartInterval(pJpeCtx, pJpeRawData->uCropW, pJpeRawData->uCropH);
             if (_JpeSpecForceDisable(pJpeCtx))
             {
                 return E_MHAL_ERR_NOT_SUPPORT;

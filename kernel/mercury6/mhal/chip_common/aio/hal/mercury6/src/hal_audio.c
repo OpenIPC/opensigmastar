@@ -137,6 +137,7 @@ static inline void _mSleep(U32 u32MilliSeconds)
     CamOsMsSleep(u32MilliSeconds);
 }
 
+static U8 _gnAdcMode23 = 1;
 static S32 _gaPadMuxMode[AUD_PAD_MUX_NUM] = { 5, 6, 7, 7, 0 };
 
 static BOOL _gbAdcActive = FALSE;
@@ -290,7 +291,7 @@ static inline void _HalAudDmicRegInit(void)
     HalBachWriteRegByte(0x00150429, 0xFF, 0x80);
     HalBachWriteRegByte(0x00150440, 0xFF, 0x01);
     HalBachWriteRegByte(0x00150441, 0xFF, 0x00);
-    HalBachWriteRegByte(0x0015039E, 0xFF, 0x00);
+    HalBachWriteRegByte(0x0015039E, 0xFF, 0x30);
     HalBachWriteRegByte(0x0015039F, 0xFF, 0x00);
 }
 
@@ -361,11 +362,18 @@ static void _HalAudAtopAdc(BOOL bEnable)
 {
     U16 nMask = 0x002D;
 
-    HalBachWriteReg(BACH_REG_BANK4, 0x06, nMask, (bEnable ? 0 : 0x0025));
-    HalBachWriteReg(BACH_REG_BANK4, 0x16, nMask, (bEnable ? 0 : 0x0025));
+    if (bEnable)
+    {
+        HalBachWriteReg(BACH_REG_BANK4, 0x06, nMask, 0);
+        HalBachWriteReg(BACH_REG_BANK4, 0x16, nMask, 0);
+    }
+    else
+    {
+        HalBachWriteReg(BACH_REG_BANK4, 0x06, nMask, 0x0025);
+    }
 
-    HalBachWriteReg(BACH_REG_BANK4, 0x04, 0xC000, 0x4000);
-    HalBachWriteReg(BACH_REG_BANK4, 0x04, 0x0C00, 0x0400);
+    HalBachWriteReg(BACH_REG_BANK4, 0x04, 0xC000, _gnAdcMode23 << 14);
+    HalBachWriteReg(BACH_REG_BANK4, 0x04, 0x0C00, _gnAdcMode23 << 10);
 }
 
 static inline void _HalAudAtopDac(BOOL bEnable)
@@ -440,7 +448,6 @@ static inline void _HalAudAtopEnablePreamp(BOOL bEnable)
     else
     {
         HalBachWriteReg(BACH_REG_BANK4, 0x06, 0x0180, 0x0180);
-        HalBachWriteReg(BACH_REG_BANK4, 0x16, 0x0180, 0x0180);
     }
 }
 
@@ -523,28 +530,28 @@ static inline BOOL _HalAudDmaReInit(AudDmaChn_e eDmaChannel)
         case AUD_DMA_WRITER1:
             HalBachWriteReg(BACH_REG_BANK1, 0x92, 0x2000, 0);
             HalBachWriteReg(BACH_REG_BANK1, 0x92, 0x4000, 0x4000);
-            _uDelay(1000);
+            _mSleep(2);
             HalBachWriteReg(BACH_REG_BANK1, 0x92, 0x4000, 0);
             break;
 
         case AUD_DMA_WRITER2:
             HalBachWriteReg(BACH_REG_BANK1, 0xB2, 0x2000, 0);
             HalBachWriteReg(BACH_REG_BANK1, 0xB2, 0x4000, 0x4000);
-            _uDelay(1000);
+            _mSleep(2);
             HalBachWriteReg(BACH_REG_BANK1, 0xB2, 0x4000, 0);
             break;
 
         case AUD_DMA_READER1:
             HalBachWriteReg(BACH_REG_BANK1, 0x82, 0x2000, 0);
             HalBachWriteReg(BACH_REG_BANK1, 0x82, 0x4000, 0x4000);
-            _uDelay(1000);
+            _mSleep(2);
             HalBachWriteReg(BACH_REG_BANK1, 0x82, 0x4000, 0);
             break;
 
         case AUD_DMA_READER2:
             HalBachWriteReg(BACH_REG_BANK1, 0xA2, 0x2000, 0);
             HalBachWriteReg(BACH_REG_BANK1, 0xA2, 0x4000, 0x4000);
-            _uDelay(1000);
+            _mSleep(2);
             HalBachWriteReg(BACH_REG_BANK1, 0xA2, 0x4000, 0);
             break;
 
@@ -1077,6 +1084,8 @@ static inline void _HalAudI2sPcmMode(BOOL bEnable)
 
 void HalAudMainInit(void)
 {
+    U16 nConfigValue;
+
     _HalAudSysInit();
     _HalAudDmicRegInit();
     _HalAudDmaFirstInit();
@@ -1084,6 +1093,12 @@ void HalAudMainInit(void)
     _HalAudDpgaInit();
     _HalAudPadMuxInit();
     _HalAudIntEnable();
+
+    nConfigValue = HalBachReadReg2Byte(0x0010012E);
+    if (!(nConfigValue & 0x0001))
+    {
+        HalBachWriteReg2Byte(0x0010012E, 0xFFFF, nConfigValue | 0x0001);
+    }
 }
 
 void HalAudMainDeInit(void)
@@ -1161,6 +1176,11 @@ BOOL HalAudSetPadMux(AudPadMux_e PadMux, BOOL bEnable)
 {
     U16 nConfigValue;
     S32 nMode;
+
+    if (_gaPadMuxMode[AUD_PAD_MUX_I2S_RXTX] && (PadMux == AUD_PAD_MUX_I2S_TX || PadMux == AUD_PAD_MUX_I2S_RX))
+    {
+        PadMux = AUD_PAD_MUX_I2S_RXTX;
+    }
 
     switch (PadMux)
     {
@@ -1493,6 +1513,7 @@ BOOL HalAudAtopSetAdcGain(AudAdcSel_e eAdcSel, U16 nSel, S8 ch)
 
     switch (eAdcSel)
     {
+        case AUD_ADC_SEL_LINEIN:
         case AUD_ADC_SEL_MICIN:
             if (ch == 0)
             {
@@ -1606,6 +1627,13 @@ BOOL HalAudAtopSetAdcGain(AudAdcSel_e eAdcSel, U16 nSel, S8 ch)
     }
 
     HalBachWriteReg(BACH_REG_BANK4, 0x0C, nRegMsk, nGain << nPos);
+
+    return TRUE;
+}
+
+BOOL HalAudAtopSetAdcMode(U8 u8AdcMode23)
+{
+    _gnAdcMode23 = u8AdcMode23;
 
     return TRUE;
 }
@@ -2335,9 +2363,23 @@ BOOL HalAudDmaGetRate(AudDmaChn_e eDmaChannel, AudRate_e *eRate, U32 *nRate)
 
 BOOL HalAudDmaReset(AudDmaChn_e eDmaChannel)
 {
-    _uDelay(10);
+    _mSleep(2);
     _HalAudDmaReInit(eDmaChannel);
     return TRUE;
+}
+
+void HalAudDmaRdSwap(BOOL bEnable)
+{
+    if (bEnable)
+    {
+        HalBachWriteReg(BACH_REG_BANK1, 0x0E, 0xC000, 0x8000);
+        HalBachWriteReg(BACH_REG_BANK1, 0x0E, 0x3000, 0x2000);
+    }
+    else
+    {
+        HalBachWriteReg(BACH_REG_BANK1, 0x0E, 0xC000, 0x4000);
+        HalBachWriteReg(BACH_REG_BANK1, 0x0E, 0x3000, 0x1000);
+    }
 }
 
 BOOL HalAudDmaEnable(AudDmaChn_e eDmaChannel, BOOL bEnable)
@@ -2436,6 +2478,8 @@ BOOL HalAudDmaGetInt(AudDmaChn_e eDmaChannel, BOOL *bDatatrigger, BOOL *bDatabou
 
 BOOL HalAudDmaClearInt(AudDmaChn_e eDmaChannel)
 {
+    int nRetry = 1;
+
     switch (eDmaChannel)
     {
         case AUD_DMA_WRITER1:
@@ -2463,6 +2507,19 @@ BOOL HalAudDmaClearInt(AudDmaChn_e eDmaChannel)
             break;
     }
 
+    while ((HalBachReadReg(BACH_REG_BANK1, 0x80) & 0x0100) || (HalBachReadReg(BACH_REG_BANK1, 0xA0) & 0x0100))
+    {
+        HalBachWriteReg(BACH_REG_BANK1, 0x80, 0x0100, 0);
+        HalBachWriteReg(BACH_REG_BANK1, 0xA0, 0x0100, 0);
+        CamOsPrintf("[AUDIO HAL]DmaChannel = %d, clear interrupt nRetry %d \n", eDmaChannel, nRetry);
+        CamOsUsDelay(2);
+        if (++nRetry > 30)
+        {
+            CamOsPrintf("[AUDIO HAL]DmaChannel = %d, clear interrupt fail ! \n", eDmaChannel);
+            return FALSE;
+        }
+    }
+
     return TRUE;
 }
 
@@ -2475,6 +2532,10 @@ U32 HalAudDmaGetLevelCnt(AudDmaChn_e eDmaChannel)
     if (eDmaChannel == AUD_DMA_WRITER1 || eDmaChannel == AUD_DMA_WRITER2)
     {
         nRawMiuUnitLevelCnt = (nRawMiuUnitLevelCnt > 4) ? (nRawMiuUnitLevelCnt - 4) : 0;
+    }
+    else if (nRawMiuUnitLevelCnt <= 4)
+    {
+        nRawMiuUnitLevelCnt = 0;
     }
 
     return nRawMiuUnitLevelCnt * MIU_WORD_BYTE_SIZE;
@@ -3324,11 +3385,8 @@ BOOL HalAudDigMicSetChannel(U16 nCh)
             break;
 
         case 4:
-            nConfigValue = 2;
-            break;
-
         case 8:
-            nConfigValue = 3;
+            nConfigValue = 2;
             break;
 
         default:

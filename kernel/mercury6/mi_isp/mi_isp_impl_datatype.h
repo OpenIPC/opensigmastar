@@ -223,6 +223,8 @@ struct MI_ISP_IMPL_InputRes_s
 
 typedef struct MI_ISP_IMPL_InputRes_s MI_ISP_IMPL_InputRes_t;
 
+#define MI_ISP_SPLIT_SUB_CHN_NUM 2
+
 struct MI_ISP_IMPL_ChnRes_s
 {
     MI_BOOL bCreate;
@@ -255,6 +257,9 @@ struct MI_ISP_IMPL_ChnRes_s
     MI_ISP_IMPL_PortZoomMode_e eZoomMode;
     MI_SYS_WindowRect_t stZoomCropWin;
     MI_BOOL bNeedIspInputCfg;
+    MI_BOOL bSplit;
+    MI_ISP_Overlap_e eOverlap;
+    MI_U32 u32SubOutputX;
 };
 
 typedef struct MI_ISP_IMPL_ChnRes_s MI_ISP_IMPL_ChnRes_t;

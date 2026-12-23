@@ -20,6 +20,7 @@ struct DrvSensorCtx
     ms_cus_vcm *pVcmHandle;
     u8 nPlaneMode;
     CamOsMutex_t mutex;
+    ISRCB_Handle hFrameEnd[4];
 };
 
 typedef struct DrvSensorCtx DrvSensorCtx_t;
@@ -532,6 +533,14 @@ EXPORT_SYMBOL(DrvSensorExist);
 
 inline s32 DrvSensorMonitor(u32 nSNRPadID, u8 nStart);
 
+static void _DrvSensorRegisterFrameEnd(u32 nSNRPadID, u32 nIdx, u32 nVifCh)
+{
+    ISRCB_Handle *phFrameEnd = &gDrvSensorCtx[nSNRPadID].hFrameEnd[nIdx];
+
+    if (*phFrameEnd == NULL)
+        *phFrameEnd = ISRCB_RegisterCallback(eISRCB_ID_ISP_VIF0_FRAME_END + nVifCh, _FrameEndISR, (void *)nVifCh);
+}
+
 s32 DrvSensorInit(u32 nSNRPadID)
 {
     ms_cus_sensor *pSensor;
@@ -554,42 +563,25 @@ s32 DrvSensorInit(u32 nSNRPadID)
     {
         if (nSNRPadID == 0)
         {
-            ISRCB_RegisterCallback(eISRCB_ID_ISP_VIF0_FRAME_END, _FrameEndISR, (void *)0);
+            _DrvSensorRegisterFrameEnd(nSNRPadID, 0, 0);
         }
         else if (nSNRPadID == 1)
         {
-            ISRCB_RegisterCallback(eISRCB_ID_ISP_VIF8_FRAME_END, _FrameEndISR, (void *)8);
+            _DrvSensorRegisterFrameEnd(nSNRPadID, 0, 8);
         }
     }
     else if (tInfo.eIfBusType == SENSOR_SENIF_BUS_MIPI)
     {
-        if (nSNRPadID == 0)
+        for (nPlane = 0; nPlane < 4; nPlane++)
         {
-            ISRCB_RegisterCallback(eISRCB_ID_ISP_VIF0_FRAME_END, _FrameEndISR, (void *)0);
-            ISRCB_RegisterCallback(eISRCB_ID_ISP_VIF1_FRAME_END, _FrameEndISR, (void *)1);
-            ISRCB_RegisterCallback(eISRCB_ID_ISP_VIF2_FRAME_END, _FrameEndISR, (void *)2);
-            ISRCB_RegisterCallback(eISRCB_ID_ISP_VIF3_FRAME_END, _FrameEndISR, (void *)3);
-        }
-        else if (nSNRPadID == 1)
-        {
-            ISRCB_RegisterCallback(eISRCB_ID_ISP_VIF8_FRAME_END, _FrameEndISR, (void *)8);
-            ISRCB_RegisterCallback(eISRCB_ID_ISP_VIF9_FRAME_END, _FrameEndISR, (void *)9);
-            ISRCB_RegisterCallback(eISRCB_ID_ISP_VIF10_FRAME_END, _FrameEndISR, (void *)10);
-            ISRCB_RegisterCallback(eISRCB_ID_ISP_VIF11_FRAME_END, _FrameEndISR, (void *)11);
-        }
-        else if (nSNRPadID == 2)
-        {
-            ISRCB_RegisterCallback(eISRCB_ID_ISP_VIF4_FRAME_END, _FrameEndISR, (void *)4);
-            ISRCB_RegisterCallback(eISRCB_ID_ISP_VIF5_FRAME_END, _FrameEndISR, (void *)5);
-            ISRCB_RegisterCallback(eISRCB_ID_ISP_VIF6_FRAME_END, _FrameEndISR, (void *)6);
-            ISRCB_RegisterCallback(eISRCB_ID_ISP_VIF7_FRAME_END, _FrameEndISR, (void *)7);
-        }
-        else
-        {
-            ISRCB_RegisterCallback(eISRCB_ID_ISP_VIF12_FRAME_END, _FrameEndISR, (void *)12);
-            ISRCB_RegisterCallback(eISRCB_ID_ISP_VIF13_FRAME_END, _FrameEndISR, (void *)13);
-            ISRCB_RegisterCallback(eISRCB_ID_ISP_VIF14_FRAME_END, _FrameEndISR, (void *)14);
-            ISRCB_RegisterCallback(eISRCB_ID_ISP_VIF15_FRAME_END, _FrameEndISR, (void *)15);
+            if (nSNRPadID == 0)
+                _DrvSensorRegisterFrameEnd(nSNRPadID, nPlane, nPlane);
+            else if (nSNRPadID == 1)
+                _DrvSensorRegisterFrameEnd(nSNRPadID, nPlane, 8 + nPlane);
+            else if (nSNRPadID == 2)
+                _DrvSensorRegisterFrameEnd(nSNRPadID, nPlane, 4 + nPlane);
+            else
+                _DrvSensorRegisterFrameEnd(nSNRPadID, nPlane, 12 + nPlane);
         }
     }
 
@@ -734,6 +726,15 @@ inline s32 DrvSensorDeInit(u32 nSNRPadID)
         if (pSensor)
             if (pSensor->pCus_sensor_poweroff)
                 pSensor->pCus_sensor_poweroff(pSensor, nSNRPadID);
+    }
+
+    for (nPlane = 0; nPlane < 4; nPlane++)
+    {
+        if (gDrvSensorCtx[nSNRPadID].hFrameEnd[nPlane])
+        {
+            ISRCB_UnRegisterCallback(gDrvSensorCtx[nSNRPadID].hFrameEnd[nPlane]);
+            gDrvSensorCtx[nSNRPadID].hFrameEnd[nPlane] = NULL;
+        }
     }
 
     return 0;
@@ -2254,10 +2255,14 @@ static void _MonitorTimerCb(long unsigned int nDataAddr)
     CamOsTimerModify(&tMonHnd->tMonitorTimer, 1500);
 }
 
+static CamOsMutex_t gSensorMonitorMutex;
+
 inline s32 DrvSensorMonitor(u32 nSNRPadID, u8 nStart)
 {
     static DrvSensorMonitorInfo_t tMonitorHandle;
     static u32 bTimerOn;
+
+    CamOsMutexLock(&gSensorMonitorMutex);
 
     if (nStart)
         tMonitorHandle.nSensorMap |= (1 << nSNRPadID);
@@ -2283,11 +2288,14 @@ inline s32 DrvSensorMonitor(u32 nSNRPadID, u8 nStart)
         }
     }
 
+    CamOsMutexUnlock(&gSensorMonitorMutex);
+
     return 0;
 }
 
 s32 DrvSensorifInitCommon(void)
 {
+    CamOsMutexInit(&gSensorMonitorMutex);
     SensorIfThreadWqInit(&gSensorIfWorkPool);
     return 0;
 }
@@ -2295,6 +2303,7 @@ s32 DrvSensorifInitCommon(void)
 s32 DrvSensorifDeinitCommon(void)
 {
     SensorIfThreadWqDeinit(&gSensorIfWorkPool);
+    CamOsMutexDestroy(&gSensorMonitorMutex);
     return 0;
 }
 

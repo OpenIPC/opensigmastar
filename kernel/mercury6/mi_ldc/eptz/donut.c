@@ -36,7 +36,7 @@ int donut_out_init(eptz_data *apteptzData, mi_eptz_para *apteptz_para)
     return MI_EPTZ_ERR_NONE;
 }
 
-int donut_parameter_set(int v_index, int r_inside, int r_outside, int theta_start, int theta_end, int out_rot, eptz_data *apteptzData)
+int donut_parameter_set(int v_index, int r_inside, int r_outside, int theta_start, int theta_end, int out_rot, float fc, eptz_data *apteptzData)
 {
     mi_eptz_para *pteptz_para = &apteptzData->para;
     int radius_min = pteptz_para->tconfig_para.radius_min;
@@ -102,6 +102,8 @@ int donut_parameter_set(int v_index, int r_inside, int r_outside, int theta_star
             pteptz_para->theta_start = theta_end;
         }
     }
+
+    pteptz_para->fc = fc > 0 ? fc : 1.0f;
 
     EPTZ_INFO("\ndonut_parameter_set\n");
     EPTZ_INFO("pteptz_para->tconfig_para.in_width = %d\n", pteptz_para->tconfig_para.in_width);

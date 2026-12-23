@@ -16,6 +16,7 @@
 
 #define IPU_FIRMWARE_NAME "ipu_firmware"
 #define IPU_HEADER_VERSION "579e2d5fa321b41c4f00ea5d76ec9fc8"
+#define IPU_LIB_VERSION "T_0.0.1_210525"
 #define IPU_VERSION_SIZE 128
 #define IPU_BUFFER_ALIGN 4096
 #define IPU_ALIGN_UP(x, align) (((x) + ((align) - 1)) & ~((align) - 1))
@@ -489,9 +490,79 @@ static inline MI_S32 _MI_IPU_GetIpuVersion(char *pVersion)
     return MI_SUCCESS;
 }
 
+static inline MI_S32 _MI_IPU_SendVer2Drv(void)
+{
+    MI_S32 s32Ret;
+    MI_IPU_LibVer_t stLibVer;
+
+    memset(&stLibVer, 0, sizeof(stLibVer));
+    strncpy(stLibVer.header_file_ver, IPU_HEADER_VERSION, sizeof(stLibVer.header_file_ver) - 1);
+    strncpy(stLibVer.lib_ver, IPU_LIB_VERSION, sizeof(stLibVer.lib_ver) - 1);
+    s32Ret = MI_SYSCALL(MI_IPU_SET_LIB_VER, &stLibVer);
+    if (s32Ret != MI_SUCCESS)
+        CamOsPrintf("Error: fail to gather ipu lib version\n");
+
+    return s32Ret;
+}
+
+static inline MI_S32 _MI_IPU_GetMajorVersion(char *str_ver, char *str_major_ver)
+{
+    char *pstr = str_major_ver;
+    MI_BOOL bStart = FALSE;
+    size_t ver_len = strlen(str_ver);
+    int i;
+
+    for (i = 0; i < ver_len; i++)
+    {
+        if (str_ver[i] >= '0' && str_ver[i] <= '9')
+        {
+            bStart = TRUE;
+            *pstr++ = str_ver[i];
+        }
+        else if (str_ver[i] == '.')
+        {
+            return bStart ? MI_SUCCESS : -1;
+        }
+        else if (bStart)
+        {
+            bStart = FALSE;
+            memset(str_major_ver, 0, strlen(str_major_ver));
+            pstr = str_major_ver;
+        }
+    }
+
+    return -1;
+}
+
+static inline MI_S32 _MI_IPU_VerifyMajorVersion(char *str_fw_ver, char *str_mi_ver)
+{
+    char fw_major_ver[IPU_VERSION_SIZE] = {0};
+    char mi_major_ver[IPU_VERSION_SIZE] = {0};
+
+    if (_MI_IPU_GetMajorVersion(str_fw_ver, fw_major_ver))
+    {
+        CamOsPrintf("Get IPU FW major version fail!\n");
+        return -1;
+    }
+    if (_MI_IPU_GetMajorVersion(str_mi_ver, mi_major_ver))
+    {
+        CamOsPrintf("Get IPU MI major version fail!\n");
+        return -1;
+    }
+    if (strcmp(fw_major_ver, mi_major_ver))
+    {
+        CamOsPrintf("IPU fw major version(%s) and mi major version(%s) not matching!\n", fw_major_ver, mi_major_ver);
+        return -1;
+    }
+
+    return MI_SUCCESS;
+}
+
 static inline MI_S32 _MI_IPU_VerifyIpuVersion(char *ipu_header_ver, char *pVersion, MI_IPU_Dev_t *pstDev)
 {
     char *dash;
+
+    _MI_IPU_SendVer2Drv();
 
     dash = strchr(pVersion, '-');
     if (dash)
@@ -516,6 +587,12 @@ static inline MI_S32 _MI_IPU_VerifyIpuVersion(char *ipu_header_ver, char *pVersi
 
     if (strcmp(ipu_header_ver, pVersion))
         return -1;
+
+    if (pstDev->stFW.aIpuSdkVer[0] && _MI_IPU_VerifyMajorVersion(pstDev->stFW.aIpuSdkVer, IPU_LIB_VERSION))
+    {
+        CamOsPrintf("IPU fw version(%s) and mi version(%s) not matching!\n", pstDev->stFW.aIpuSdkVer, IPU_LIB_VERSION);
+        return -1;
+    }
 
     return MI_SUCCESS;
 }

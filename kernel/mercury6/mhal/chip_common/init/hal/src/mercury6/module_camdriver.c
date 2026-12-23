@@ -37,6 +37,7 @@ void DrvJPDModuleExit(void);
 void mstar_csi_exit(void);
 void RgnSysfsDeInit(void);
 void DRV_DIVP_PROC_DeInit(void);
+void MDRV_IPU_UnmappingIO(void);
 
 int camdriver_init(void)
 {
@@ -82,4 +83,5 @@ void camdriver_exit(void)
     mstar_csi_exit();
     RgnSysfsDeInit();
     DRV_DIVP_PROC_DeInit();
+    MDRV_IPU_UnmappingIO();
 }

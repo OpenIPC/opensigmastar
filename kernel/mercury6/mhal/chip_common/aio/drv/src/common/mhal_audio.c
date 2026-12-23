@@ -66,6 +66,7 @@ MS_S32 MHAL_AUDIO_GetPcmOutStartPts(MHAL_AUDIO_AoDev_e AoutDevId, MS_U64 *pu64Ao
 MS_S32 MHAL_AUDIO_DmaSineGenOut(MHAL_AUDIO_AoDev_e AoutDevId, MHAL_AUDIO_SineGenCfg_t SineGen);
 MS_S32 MHAL_AUDIO_DmaSineGenIn(MHAL_AUDIO_AiDev_e AinDevId, MHAL_AUDIO_SineGenCfg_t SineGen);
 MS_BOOL MHAL_AUDIO_AmpEnable(MS_BOOL bEnable, MS_S8 s8Ch);
+MS_BOOL MHAL_AUDIO_DmaRdSwap(MS_BOOL bEnable);
 
 static CamOsMutex_t _gtAudInitMutex;
 
@@ -112,9 +113,8 @@ MS_S32 MHAL_AUDIO_Init(void *pdata)
         DrvAudInit();
 
         AudioProcInit();
-
-        _gnInitialed = 1;
     }
+    _gnInitialed++;
 
     CamOsMutexUnlock(&_gtAudInitMutex);
 
@@ -127,11 +127,19 @@ MS_S32 MHAL_AUDIO_DeInit(void)
 
     CamOsMutexLock(&_gtAudInitMutex);
 
-    AudioProcDeInit();
+    if (_gnInitialed <= 0)
+    {
+        ERRMSG("in %s, not initialized\n", __FUNCTION__);
+        CamOsMutexUnlock(&_gtAudInitMutex);
+        return MHAL_FAILURE;
+    }
 
-    DrvAudDeInit();
+    if (--_gnInitialed == 0)
+    {
+        AudioProcDeInit();
 
-    _gnInitialed = 0;
+        DrvAudDeInit();
+    }
 
     CamOsMutexUnlock(&_gtAudInitMutex);
 
@@ -1449,4 +1457,11 @@ MS_BOOL MHAL_AUDIO_AmpEnable(MS_BOOL bEnable, MS_S8 s8Ch)
     bRet &= DrvAudEnableAmp(bEnable, s8Ch);
 
     return bRet ? MHAL_SUCCESS : MHAL_FAILURE;
+}
+
+MS_BOOL MHAL_AUDIO_DmaRdSwap(MS_BOOL bEnable)
+{
+    DrvAudAoSwap(bEnable);
+
+    return MHAL_SUCCESS;
 }

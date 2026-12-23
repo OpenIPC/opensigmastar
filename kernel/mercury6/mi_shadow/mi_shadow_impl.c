@@ -2005,6 +2005,11 @@ static inline MI_S32 _MI_SHADOW_OnGetOutputPortBindCapability(MI_SYS_DRV_HANDLE 
     return MI_SUCCESS;
 }
 
+static MI_BOOL _MI_SHADOW_IMPL_OnSupportOutputTaskReorder(void)
+{
+    return TRUE;
+}
+
 MI_S32 MI_SHADOW_IMPL_RegisterDev(MI_SHADOW_ModuleDevInfo_t *pstModDevInfo, MI_HANDLE *phShadow)
 {
     MI_S32 s32Ret = MI_ERR_SHADOW_FAILED;
@@ -2072,6 +2077,7 @@ MI_S32 MI_SHADOW_IMPL_RegisterDev(MI_SHADOW_ModuleDevInfo_t *pstModDevInfo, MI_H
     stModInfo.astDevPassOps[0].OnBindOutputPort = _MI_SHADOW_IMPL_OnBindOutputPort;
     stModInfo.astDevPassOps[0].OnUnBindInputPort = _MI_SHADOW_IMPL_OnUnBindInputPort;
     stModInfo.astDevPassOps[0].OnUnBindOutputPort = _MI_SHADOW_IMPL_OnUnBindOutputPort;
+    stModInfo.astDevPassOps[0].OnSupportOutputTaskReorder = _MI_SHADOW_IMPL_OnSupportOutputTaskReorder;
     stModInfo.astDevPassOps[0].force_accept_multi_inputtsk_count = 2;
 
     DBG_INFO(2485, "pstDevInfo:[%p], pstDevInfo->pstChnRes[%p]\n", pstDevInfo, pstDevInfo->pstChnRes);

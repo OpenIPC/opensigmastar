@@ -318,6 +318,12 @@ unsigned int HalIsp_HwStatisticsGetOffsetNE(unsigned int nNeIndex);
 
 int HalIsp_AWB_StatisticSrcConfig(ISP_HAL_HANDLE hnd, IspInOutAttr_t *ptIspInOutAttr, ISP_AWB_SOURCE_SELECT eAwbSrcSel, RECT_t *ptAwbCrop);
 
+int ISP_HISTO_GetStatsEnable(ISP_HAL_HANDLE hnd, MS_BOOL *penable, int idx);
+
+int ISP_HISTO_GetSourceSelect(ISP_HAL_HANDLE hnd, ISP_HISTO_SOURCE_SELECT *peSource, int idx);
+
+int HalIsp_Histo_StatisticSrcConfig(ISP_HAL_HANDLE hnd, IspInOutAttr_t *ptIspInOutAttr, ISP_HISTO_SOURCE_SELECT eHistoSrcSel, ISP_HISTO_WIN *ptHistoWin, int idx);
+
 void HalIsp_3A_StatisticConfig(ISP_HAL_HANDLE hnd, IspInOutAttr_t *ptIspInOutAttr, RECT_t *ptAeCrop, RECT_t *ptAwbCrop, u32 *pu32HistoInWidth, u32 *pu32HistoInHeight, u32 *pu32AfInWidth, u32 *pu32AfInHeight);
 
 int HalIsp_AF_FilterAttrConfig(ISP_HAL_HANDLE hnd, IspInOutAttr_t *ptIspInOutAttr);
@@ -474,6 +480,8 @@ int ISP_SWReset(ISP_HAL_HANDLE hnd, ISP_PIPE_e isp_pipe, MS_BOOL enable);
 
 void ISP_IrqResetIp(ISP_HAL_HANDLE hnd, u32 nResetIpFlag);
 
+int ISP_Dma420SwReset(ISP_HAL_HANDLE hnd, MS_BOOL enable);
+
 int ISP_RotationSWReset(ISP_HAL_HANDLE hnd, MS_BOOL enable);
 
 int ISP_EnableDblBuf(ISP_HAL_HANDLE hnd, ISP_PIPE_e isp_pipe, MS_BOOL enable);
@@ -504,11 +512,13 @@ int ISP_AEAWB_StatsMode(ISP_HAL_HANDLE hnd, ISP_AEAWB_STATS_MODE mode);
 
 int ISP_AWB_SetStatsBuf(ISP_HAL_HANDLE hnd, u32 miu_addr);
 
+int ISP_HISTO_SetStatsBuf(ISP_HAL_HANDLE hnd, u32 miu_addr);
+
 int ISP_AE_StatsEnable(ISP_HAL_HANDLE hnd, MS_BOOL enable);
 
 int ISP_AE_SetWin(ISP_HAL_HANDLE hnd, ISP_AE_WIN win);
 
-int ISP_AF_StatsEnable(ISP_HAL_HANDLE hnd, MS_BOOL enable);
+int ISP_AF_StatsEnable(ISP_HAL_HANDLE hnd, MS_BOOL enable, MS_BOOL bInit);
 
 int ISP_AF_SourceSelect(ISP_HAL_HANDLE hnd, volatile ISP_AF_SOURCE_SELECT eSource);
 
@@ -755,6 +765,7 @@ MS_BOOL HalIspVif_SensorMask(ISP_HAL_HANDLE hnd, u32 ch, MS_BOOL OnOff);
 MS_BOOL HalIspGetInputMask(ISP_HAL_HANDLE hnd, u32 ch);
 
 MS_BOOL HalIspInputMask(ISP_HAL_HANDLE hnd, u32 ch, MS_BOOL OnOff);
+void HalIspInputMask_RegShadow(ISP_HAL_HANDLE hnd, u32 ch, MS_BOOL bShadow);
 
 int ISP_HDRReadDynamicAlignEst(ISP_HAL_HANDLE hnd, u32 dnr_engine, u16 *pdnr_iq_dynamic_est);
 

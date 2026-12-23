@@ -2573,6 +2573,7 @@ void MDrv_GE_Exit(void *pInstance)
 {
     GE_CTX_LOCAL *pGECtxLocal = (GE_CTX_LOCAL *)pInstance;
 
+    DrvGeOsSetClkOff();
     GE_AtExit(pInstance);
 
     HAL_GE_exit(&pGECtxLocal->halLocalCtx);

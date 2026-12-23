@@ -26,6 +26,7 @@
 #include "mi_print.h"
 #include "mi_ldc_impl.h"
 #include "mi_ldc_eptz.h"
+#include "mi_ldc_blending.h"
 
 #define MI_LDC_IS_KERNEL_ADDR(addr) ((unsigned long)(addr) >= 0xC0000000)
 #define MI_LDC_ABS_DIFF(a, b) ((a) > (b) ? (a) - (b) : (b) - (a))
@@ -53,11 +54,10 @@ static inline void _MI_LDC_IMPL_DebugGetBufCnt(MI_LDC_IMPL_ChnInfo_t *pstChnInfo
 static inline MI_S32 _MI_LDC_IMPL_InvalidViewInfo(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_IMPL_ViewInfo_t *pstLdcViewInfo);
 static inline MI_S32 _MI_LDC_IMPL_UpdateViewInfo(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_IMPL_ViewInfo_t *pstLdcViewInfo, MI_LDC_BIN_Config_t *pVirViewBinAddr, MI_PHY phyViewBinAddr, MI_U32 u32ConfigSize);
 static MI_S32 _MI_LDC_IMPL_InValidateViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_IMPL_ViewRes_t *pstViewRes);
+static void _MI_LDC_IMPL_FreeStaleBins(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_U64 u64Pts);
 static inline MI_S32 _MI_LDC_IMPL_InvalidateAllViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo);
 static inline MI_U32 _MI_LDC_IMPL_SetChannelViewInfo(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_IMPL_ViewRes_t *pstViewRes);
 static MI_S32 _MI_LDC_IMPL_UpdateViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_IMPL_MmaBuf_t *pstCfg, MI_U32 u32CfgNum, MI_BOOL bWorkRes);
-MI_MVE_RET Init_Alpha_Map(MVE_HANDLE handle, MVE_SRC_IMAGE_S *input);
-static inline MI_S32 _MI_LDC_IMPL_SetBlendingCfg(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_U16 u16BlendingWidth, MI_U16 u16BlendingHeight);
 static inline MI_U32 _MI_LDC_IMPL_UpdateViewResScore(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_U64 u64Pts);
 static MI_LDC_IMPL_ViewRes_t *_MI_LDC_IMPL_GetAndSetViewResByConfig(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_SYS_WindowRect_t stConfig, MI_U64 u64Pts);
 static MI_LDC_IMPL_ViewRes_t *_MI_LDC_IMPL_GetViewResByPts(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_U64 u64CurPts);
@@ -81,7 +81,6 @@ static MI_S32 _MI_LDC_IMPL_BarrierInputTask(struct MHAL_CMDQ_CmdqInterface_s *ps
 static mi_sys_TaskStatus_e _MI_LDC_IMPL_CheckInputTaskStatus(struct MHAL_CMDQ_CmdqInterface_s *pstMHALCMDQ, mi_sys_ChnInputTaskInfo_t *pstInputTask, MI_U32 u32MillsecAfterTaskEnqueued, void *pUsrData);
 static mi_sys_TaskStatus_e _MI_LDC_IMPL_DequeueInputTask(struct MHAL_CMDQ_CmdqInterface_s *pstMHALCMDQ, mi_sys_ChnInputTaskInfo_t *pstInputTask, void *pUsrData);
 static mi_sys_TaskStatus_e _MI_LDC_IMPL_CheckOutputTaskStatus(struct MHAL_CMDQ_CmdqInterface_s *pstMHALCMDQ, mi_sys_ChnOutputTaskInfo_t *pstOutputTask, MI_U32 u32MillsecAfterTaskEnqueuedvoid, void *pUsrData);
-static MI_S32 _MI_LDC_IMPL_AlphaBlending(MI_LDC_IMPL_DevInfo_t *pstDevInfo, mi_sys_ChnOutputTaskInfo_t *pstOutputTask, MI_LDC_IMPL_ViewRes_t *pstViewRes);
 static mi_sys_TaskStatus_e _MI_LDC_IMPL_DequeueOutputTask(struct MHAL_CMDQ_CmdqInterface_s *pstMHALCMDQ, mi_sys_ChnOutputTaskInfo_t *pstOutputTask, void *pUsrData);
 static MI_BOOL _MI_LDC_IMPL_NeedIndividualWorkThread(MI_SYS_DRV_HANDLE hDrvHandle, MI_U32 *pu32DummySyncRegAddr, void *pUsrData);
 static MI_BOOL _MI_LDC_IMPL_NeedCmdq(MI_SYS_DRV_HANDLE hDrvHandle, MI_U32 u32PassId, MI_U32 *pu32CmdqSize, void *pUsrData);
@@ -95,7 +94,7 @@ MI_S32 MI_LDC_IMPL_SetConfig(MI_LDC_DEV devId, MI_LDC_CHN chnId, void *pCfgVirad
 MI_S32 MI_LDC_IMPL_SetBatchViewConfig(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_IMPL_MmaBuf_t *pstCfg, MI_U32 u32CfgNum);
 static MI_S32 _MI_LDC_IMPL_UnSetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_IMPL_ChnAttr_t *pstTmpChnAttr);
 static inline MI_S32 _MI_LDC_IMPL_TryInitAlgo(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_IMPL_ChnAttr_t *pstInerChnAttr);
-static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_ChnAttr_t *pstUsrChnAttr, MI_LDC_ChnParam_t *pstUsrChnParam);
+static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_ChnAttrV2_t *pstUsrChnAttr, MI_LDC_ChnParamV2_t *pstUsrChnParam);
 static MI_S32 _MI_LDC_IMPL_StartChannelWrap(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_BOOL bExternal);
 MI_S32 MI_LDC_IMPL_StartChannelExternal(MI_LDC_DEV devId, MI_LDC_CHN chnId);
 static MI_S32 _MI_LDC_IMPL_StopChannelWrap(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_BOOL bExternal);
@@ -150,6 +149,8 @@ static inline MHAL_LDC_WDMA_FMT_E _MI_LDC_IMPL_ConvertSysFmt2WdmaFmt(MI_SYS_Pixe
     {
         case E_MI_SYS_PIXEL_FRAME_BGRA8888:
             return MHAL_LDC_WDMA_FMT_BGRA8888;
+        case E_MI_SYS_PIXEL_FRAME_YUV422_YUYV:
+            return MHAL_LDC_WDMA_FMT_YUV422_PACK;
         case E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_420:
             return MHAL_LDC_WDMA_FMT_YUV420_SEMI_PLANAR;
         case E_MI_SYS_PIXEL_FRAME_ARGB8888:
@@ -194,6 +195,12 @@ static inline char *_MI_LDC_IMPL_TransLdcMode2Str(MI_S32 mode)
             return "map2bin";
         case LDC_MODE_ST_STITCH:
             return "st_stitch";
+        case LDC_MODE_PERSPECTIVE:
+            return "persp";
+        case E_MI_LDC_BIN_BLEND_ALPHA:
+            return "alpha";
+        case E_MI_LDC_BIN_BLEND_MULTIBAND:
+            return "multib";
         default:
             return "unknown";
     }
@@ -223,6 +230,10 @@ MODULE_PARM_DESC(thread_priority, "set ldc work thread priority");
 static MI_U32 g_cmdqBuffSize = 0x60000;
 module_param_named(CMDQBUFFSIZE, g_cmdqBuffSize, uint, 0644);
 MODULE_PARM_DESC(CMDQBUFFSIZE, "set Ldc cmdq buffer size");
+
+static bool g_bYuyvOutput = FALSE;
+module_param_named(yuyv_output, g_bYuyvOutput, bool, 0644);
+MODULE_PARM_DESC(yuyv_output, "MI_LDC_SetOutputPortAttr: pixel format 0 selects YUYV output, not the NV12 default");
 
 static inline MI_LDC_IMPL_DevInfo_t *_MI_LDC_IMPL_GetLdcDevInfo(MI_U32 u32DevId, void *UserData)
 {
@@ -292,8 +303,6 @@ MI_S32 MI_LDC_IMPL_MemFree(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_IMPL_MmaBuf
     MI_LDC_IMPL_DevInfo_t *pstDevInfo = (MI_LDC_IMPL_DevInfo_t *)pstChnInfo->private_data;
     MI_SYS_DRV_HANDLE hMisysHandle = pstDevInfo->hDevSysHandle ? pstDevInfo->hDevSysHandle : gp_hMiLdcInternalSysHandle;
 
-    MI_SYS_BUG_ON(519, !pstBuf->phyAddr);
-
     if (pstBuf->pVirAddr)
     {
         MI_SYS_BUG_ON(523, pstBuf->u32BufSize == 0);
@@ -325,12 +334,12 @@ MI_S32 MI_LDC_IMPL_MemAlloc(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, char *pu8Name, MI
     MI_SYS_BUG_ON(553, pstBuf == NULL);
     MI_SYS_BUG_ON(554, u32BufSize == 0);
 
-    pstBuf->phyAddr = 0;
+    memset(pstBuf, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
 
     s32Ret = mi_sys_PrivateDevChnHeapAlloc(hMisysHandle, 0, NULL, (MI_U8 *)pu8Name, u32BufSize, &pstBuf->phyAddr, bCache);
     if (s32Ret != MI_SUCCESS)
     {
-        DBG_ERR(561, "failed to alloc buf:%d \n", pstBuf->u32BufSize);
+        DBG_ERR(561, "failed to alloc buf:%d \n", u32BufSize);
         goto __exit_err;
     }
 
@@ -460,7 +469,8 @@ static MI_S32 _MI_LDC_IMPL_InValidateViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, 
 
     MI_SYS_BUG_ON(715, pstViewRes == NULL);
 
-    for (u32Index = 0; u32Index < pstViewRes->s32ViewNum; u32Index++)
+    MI_LDC_BLENDING_DeInit(pstChnInfo, pstViewRes);
+    for (u32Index = 0; u32Index < MI_LDC_MAX_VIEW_NUM; u32Index++)
         _MI_LDC_IMPL_InvalidViewInfo(pstChnInfo, &pstViewRes->stLdcViewInfo[u32Index]);
 
     memset(pstViewRes, 0, sizeof(MI_LDC_IMPL_ViewRes_t));
@@ -480,6 +490,7 @@ static inline MI_S32 _MI_LDC_IMPL_InvalidateAllViewRes(MI_LDC_IMPL_ChnInfo_t *ps
     {
         _MI_LDC_IMPL_InValidateViewRes(pstChnInfo, &pstChnInfo->stLdcViewRes[u32Index]);
     }
+    _MI_LDC_IMPL_FreeStaleBins(pstChnInfo, ~0ULL);
     LDC_CHN_VUNLOCK(738, pstChnInfo);
 
     return MI_SUCCESS;
@@ -494,7 +505,8 @@ static inline MI_U32 _MI_LDC_IMPL_SetChannelViewInfo(MI_LDC_IMPL_ChnInfo_t *pstC
     pstChnInfo->stOutPortInfo[0].stPortMode.u16Width = pstBinHead->stSclOutImage.u16Width;
     pstChnInfo->stOutPortInfo[0].stPortMode.u16Height = pstBinHead->stSclOutImage.u16Height;
 
-    if (pstChnInfo->stOutPortInfo[0].stPortMode.ePixelFmt == E_MI_SYS_PIXEL_FRAME_YUV422_YUYV)
+    if (pstChnInfo->stOutPortInfo[0].stPortMode.ePixelFmt == E_MI_SYS_PIXEL_FRAME_YUV422_YUYV
+        && !pstChnInfo->stOutPortInfo[0].bYuyvOutput)
         pstChnInfo->stOutPortInfo[0].stPortMode.ePixelFmt = E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_420;
 
     LDC_INFO(759, "set output fmt:%d ", pstChnInfo->stOutPortInfo[0].stPortMode.ePixelFmt);
@@ -526,6 +538,46 @@ static inline MI_U32 _MI_LDC_IMPL_SetChannelViewInfo(MI_LDC_IMPL_ChnInfo_t *pstC
         }                                                                                                         \
     } while (0)
 
+static void _MI_LDC_IMPL_DeferFreeViewInfo(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_IMPL_ViewInfo_t *pstLdcViewInfo, MI_U64 u64Pts)
+{
+    MI_LDC_IMPL_StaleBin_t *pstStaleBin;
+
+    if (!pstLdcViewInfo->stLdcViewBinInfo.pVirAddr)
+        return;
+
+    pstStaleBin = CamOsMemAlloc(sizeof(MI_LDC_IMPL_StaleBin_t));
+    if (!pstStaleBin)
+        return;
+
+    pstStaleBin->stBin = pstLdcViewInfo->stLdcViewBinInfo;
+    pstStaleBin->u64Pts = u64Pts;
+    CAM_OS_LIST_ADD_TAIL(&pstStaleBin->node, &pstChnInfo->listStaleBin);
+    memset(&pstLdcViewInfo->stLdcViewBinInfo, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
+}
+
+static void _MI_LDC_IMPL_FreeStaleBins(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_U64 u64Pts)
+{
+    MI_LDC_IMPL_StaleBin_t *p, *n;
+
+    CAM_OS_LIST_FOR_EACH_ENTRY_SAFE(p, n, &pstChnInfo->listStaleBin, node)
+    {
+        if (p->u64Pts > u64Pts)
+            continue;
+
+        CAM_OS_LIST_DEL(&p->node);
+        MI_LDC_IMPL_MemFree(pstChnInfo, &p->stBin, TRUE);
+        CamOsMemRelease(p);
+    }
+}
+
+static MI_BOOL _MI_LDC_IMPL_ViewBinIsValid(MI_LDC_BIN_Config_t *pstBin, MI_U32 u32BufSize)
+{
+    if (u32BufSize < sizeof(MI_LDC_BIN_Header_t) || pstBin->stHeader.u32Id >= MI_LDC_MAX_VIEW_NUM)
+        return FALSE;
+
+    return pstBin->stHeader.u32NumRuns <= (u32BufSize - sizeof(MI_LDC_BIN_Header_t)) / sizeof(MI_LDC_BIN_BlkConfig_t);
+}
+
 static MI_S32 _MI_LDC_IMPL_UpdateViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_IMPL_MmaBuf_t *pstCfg, MI_U32 u32CfgNum, MI_BOOL bWorkRes)
 {
     MI_S32 s32Ret = MI_SUCCESS;
@@ -548,7 +600,7 @@ static MI_S32 _MI_LDC_IMPL_UpdateViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_L
     {
         if (bWorkRes)
         {
-            if (pstChnInfo->stLdcViewRes[u32Index].eScore == E_MI_LDC_VIEW_RES_SCORE_INV)
+            if (pstChnInfo->stLdcViewRes[u32Index].eScore == E_MI_LDC_VIEW_RES_SCORE_INV && !pstViewRes)
             {
                 pstViewRes = &pstChnInfo->stLdcViewRes[u32Index];
             }
@@ -574,18 +626,15 @@ static MI_S32 _MI_LDC_IMPL_UpdateViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_L
         }
     }
 
-    if (bWorkRes)
+    if (pstNewViewRes && (bWorkRes || !pstNewViewRes->u32Ref))
     {
-        if (!pstViewRes && pstNewViewRes)
+        if (!bWorkRes)
         {
-            pstViewRes = pstNewViewRes;
-            pstNewViewRes = NULL;
+            LDC_FLOW(845, "drop the new view res, no frame has used it");
+            _MI_LDC_IMPL_InValidateViewRes(pstChnInfo, pstNewViewRes);
         }
-        else if (pstViewRes && pstViewRes->eScore == E_MI_LDC_VIEW_RES_SCORE_INV && pstNewViewRes)
-        {
-            pstViewRes = pstNewViewRes;
-            pstNewViewRes = NULL;
-        }
+        pstViewRes = pstNewViewRes;
+        pstNewViewRes = NULL;
     }
 
     if (!pstViewRes || (pstViewRes->u32Ref && !bWorkRes) || pstNewViewRes)
@@ -648,8 +697,16 @@ static MI_S32 _MI_LDC_IMPL_UpdateViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_L
         MI_LDC_IMPL_FlushCache(stViewBufInfo.pVirAddr, stViewBufInfo.u32BufSize);
 
         pVirViewBinAddr = (MI_LDC_BIN_Config_t *)stViewBufInfo.pVirAddr;
+        if (!_MI_LDC_IMPL_ViewBinIsValid(pVirViewBinAddr, stViewBufInfo.u32BufSize))
+        {
+            DBG_ERR(898, "invalid view bin, size:%d\n", stViewBufInfo.u32BufSize);
+            s32Ret = MI_ERR_LDC_ILLEGAL_PARAM;
+            goto failed;
+        }
         u8ViewId = pVirViewBinAddr->stHeader.u32Id;
-        MI_SYS_BUG_ON(898, u8ViewId >= MI_LDC_MAX_VIEW_NUM);
+        MI_LDC_BLENDING_DeInit(pstChnInfo, pstViewRes);
+        if (pstViewRes->u32Ref)
+            _MI_LDC_IMPL_DeferFreeViewInfo(pstChnInfo, &pstViewRes->stLdcViewInfo[u8ViewId], pstViewRes->u64Pts);
 
         LDC_FLOW(900, "Set ViewBin: id:%d vaddr:%p sz:%d", u8ViewId, stViewBufInfo.pVirAddr, stViewBufInfo.u32BufSize);
         _MI_LDC_IMPL_UpdateViewInfo(pstChnInfo, &pstViewRes->stLdcViewInfo[u8ViewId], pVirViewBinAddr, stViewBufInfo.phyAddr,
@@ -658,7 +715,7 @@ static MI_S32 _MI_LDC_IMPL_UpdateViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_L
     }
 
     pstViewRes->s32ViewNum = 0;
-    for (u32Index = 0; u32Index < u32CfgNum; u32Index++)
+    for (u32Index = 0; u32Index < MI_LDC_MAX_VIEW_NUM; u32Index++)
     {
         MI_LDC_IMPL_ViewInfo_t *pstViewInfo = &pstViewRes->stLdcViewInfo[u32Index];
 
@@ -681,119 +738,13 @@ failed:
     if (stViewBufInfo.phyAddr)
         MI_LDC_IMPL_MemFree(pstChnInfo, &stViewBufInfo, TRUE);
 
-    if (pstViewRes)
+    if (pstViewRes && pstViewRes->eScore == E_MI_LDC_VIEW_RES_SCORE_INV)
         _MI_LDC_IMPL_InValidateViewRes(pstChnInfo, pstViewRes);
 
     LDC_CHN_VUNLOCK(939, pstChnInfo);
     LDC_DEBUG(940, "Set Bin fail");
 
     return s32Ret;
-}
-
-uint8_t G_gaussian_array_36[36] = {0,   1,   2,   4,   7,   10,  14,  19,  24,  30,  37,  44,  52,  60,  69,  79,  89,  100,
-                                   112, 124, 137, 151, 164, 177, 189, 200, 210, 219, 227, 234, 240, 245, 249, 252, 254, 255};
-
-MI_MVE_RET Init_Alpha_Map(MVE_HANDLE handle, MVE_SRC_IMAGE_S *input)
-{
-    uint8_t tmp;
-    int i, j, i2;
-    MI_MVE_RET ret;
-    MI_U32 u32BlendingWidth = input->u16Width;
-    MI_U32 u32OverlapWidth;
-    MVE_RESIZE_CTRL_S ctrl;
-    MVE_SRC_IMAGE_S image_bak;
-    MVE_SRC_IMAGE_S image_bak2;
-
-    ctrl.enMode = MVE_RESIZE_TYPE_U8C1;
-
-    image_bak = *input;
-    image_bak.enType = MVE_IMAGE_TYPE_U8C1;
-
-    image_bak.pu8Addr[0] = G_gaussian_array_36;
-    image_bak.u16Stride[0] = image_bak.u16Width = 36;
-    image_bak.u16Height = 1;
-
-    image_bak2 = image_bak;
-    image_bak2.pu8Addr[0] = CamOsMemAlloc(40);
-    image_bak2.u16Stride[0] = image_bak2.u16Width = 40;
-
-    MVE_SAFE_CALL(ret = MI_MVE_Resize(handle, &image_bak, &image_bak2, &ctrl, 1));
-
-    u32OverlapWidth = (u32BlendingWidth - 40) / 2;
-    memset(input->pu8Addr[0], 0, u32OverlapWidth);
-    memcpy(input->pu8Addr[0] + u32OverlapWidth, image_bak2.pu8Addr[0], 40);
-    memset(input->pu8Addr[0] + (u32BlendingWidth + 40) / 2, 0xff, u32OverlapWidth);
-
-    for (i = input->u16Stride[0]; i < input->u16Stride[0] * input->u16Height; i += input->u16Stride[0])
-    {
-        memcpy(input->pu8Addr[0] + i, input->pu8Addr[0], input->u16Stride[0]);
-    }
-
-    image_bak = *input;
-    image_bak.enType = MVE_IMAGE_TYPE_U8C1;
-
-    for (i = 0, i2 = 0; i < input->u16Height * input->u16Stride[0] / 2; i += input->u16Stride[0], i2 += input->u16Stride[0] * 2)
-    {
-        for (j = 0; j < input->u16Width; j += 2)
-        {
-            tmp = input->pu8Addr[0][i2 + j];
-            input->pu8Addr[1][i + j] = tmp;
-            input->pu8Addr[1][i + j + 1] = tmp;
-        }
-    }
-
-    image_bak.pu8Addr[0] = image_bak.pu8Addr[1];
-    image_bak.u16Height = image_bak.u16Height / 2;
-
-    CamOsMemRelease(image_bak2.pu8Addr[0]);
-
-    return MI_MVE_RET_SUCCESS;
-}
-
-static inline MI_S32 _MI_LDC_IMPL_SetBlendingCfg(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_U16 u16BlendingWidth, MI_U16 u16BlendingHeight)
-{
-    MI_MVE_RET mret;
-    MVE_HANDLE hMve;
-    MVE_SRC_IMAGE_S *palpha0;
-    MVE_IMG_INFO info;
-
-    palpha0 = &pstChnInfo->stLdcBlendingInfo.alpha0;
-
-    info.width = u16BlendingWidth;
-    info.height = u16BlendingHeight;
-
-    if (palpha0->u16Width || palpha0->u16Height)
-    {
-        MVE_SAFE_CALL(MI_MVE_FreeImage(pstChnInfo->stLdcBlendingInfo.hMve, palpha0));
-        palpha0->u16Width = 0;
-        palpha0->u16Height = 0;
-    }
-
-    if (pstChnInfo->stLdcBlendingInfo.hMve)
-    {
-        MVE_SAFE_CALL(MI_MVE_Uninit(pstChnInfo->stLdcBlendingInfo.hMve));
-        pstChnInfo->stLdcBlendingInfo.hMve = NULL;
-    }
-
-    LDC_DEBUG(1220, "info w/h %dx%d \n", info.width, info.height);
-    MVE_SAFE_CALL(hMve = MI_MVE_Init(&info));
-    pstChnInfo->stLdcBlendingInfo.hMve = hMve;
-
-    if (!hMve)
-    {
-        DBG_ERR(1226, "Get MVE handle fail \n");
-        return MI_ERR_LDC_FAIL;
-    }
-
-    MVE_SAFE_CALL(mret = MI_MVE_AllocateImage(hMve, palpha0, MVE_IMAGE_TYPE_YUV420SP, u16BlendingWidth, u16BlendingWidth,
-                                              u16BlendingHeight, "MVE_Input1", MVE_MEM_ALLOC_TYPE_VIRTUAL));
-
-    if (mret != MI_MVE_RET_SUCCESS)
-        DBG_ERR(1236, "Blending Can't allocate input buffer\n");
-
-    Init_Alpha_Map(hMve, palpha0);
-
-    return MI_SUCCESS;
 }
 
 static inline MI_U32 _MI_LDC_IMPL_UpdateViewResScore(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_U64 u64Pts)
@@ -819,6 +770,7 @@ static inline MI_U32 _MI_LDC_IMPL_UpdateViewResScore(MI_LDC_IMPL_ChnInfo_t *pstC
     MI_SYS_BUG_ON(1300, pstWorkViewRes == NULL);
     MI_SYS_BUG_ON(1301, pstWorkViewRes->u32Ref < 1);
     pstWorkViewRes->u32Ref--;
+    _MI_LDC_IMPL_FreeStaleBins(pstChnInfo, u64Pts);
 
     if (pstOldViewRes)
     {
@@ -835,6 +787,40 @@ static inline MI_U32 _MI_LDC_IMPL_UpdateViewResScore(MI_LDC_IMPL_ChnInfo_t *pstC
     LDC_CHN_VUNLOCK(1320, pstChnInfo);
 
     return s32Ret;
+}
+
+static void _MI_LDC_IMPL_DropViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_U64 u64Pts)
+{
+    MI_U32 u32Index;
+    MI_LDC_IMPL_ViewRes_t *pstViewRes = NULL;
+    MI_LDC_IMPL_ViewRes_t *pstCurViewRes = NULL;
+
+    LDC_CHN_VLOCK(1286, pstChnInfo);
+    for (u32Index = 0; u32Index < MI_LDC_VIEW_RES_NUM; u32Index++)
+    {
+        MI_LDC_IMPL_ViewRes_t *pstTmpViewRes = &pstChnInfo->stLdcViewRes[u32Index];
+
+        if (pstTmpViewRes->eScore == E_MI_LDC_VIEW_RES_SCORE_2)
+            pstCurViewRes = pstTmpViewRes;
+
+        if (pstTmpViewRes->eScore == E_MI_LDC_VIEW_RES_SCORE_INV || !pstTmpViewRes->u32Ref || pstTmpViewRes->u64Pts < u64Pts)
+            continue;
+
+        if (!pstViewRes || pstTmpViewRes->u64Pts < pstViewRes->u64Pts
+            || (pstTmpViewRes->u64Pts == pstViewRes->u64Pts && pstTmpViewRes->eScore > pstViewRes->eScore))
+            pstViewRes = pstTmpViewRes;
+    }
+
+    if (pstViewRes)
+    {
+        pstViewRes->u32Ref--;
+        if (!pstViewRes->u32Ref && pstViewRes->eScore == E_MI_LDC_VIEW_RES_SCORE_1 && pstCurViewRes)
+        {
+            _MI_LDC_IMPL_InValidateViewRes(pstChnInfo, pstViewRes);
+            pstCurViewRes->eScore = E_MI_LDC_VIEW_RES_SCORE_1;
+        }
+    }
+    LDC_CHN_VUNLOCK(1320, pstChnInfo);
 }
 
 static MI_LDC_IMPL_ViewRes_t *_MI_LDC_IMPL_GetAndSetViewResByConfig(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_SYS_WindowRect_t stConfig, MI_U64 u64Pts)
@@ -881,15 +867,8 @@ static MI_LDC_IMPL_ViewRes_t *_MI_LDC_IMPL_GetAndSetViewResByConfig(MI_LDC_IMPL_
     }
 
     {
-        if (pstViewRes->u64Pts == 0)
-        {
-            pstLdcViewBin = pstViewRes->stLdcViewInfo[2].stLdcViewBinInfo.pVirAddr;
-            if (pstLdcViewBin
-                && (((MI_LDC_BIN_Config_t *)pstViewRes->stLdcViewInfo[0].stLdcViewBinInfo.pVirAddr)->stHeader.stPreHeader.mode == LDC_MODE_STITCH
-                    || ((MI_LDC_BIN_Config_t *)pstViewRes->stLdcViewInfo[0].stLdcViewBinInfo.pVirAddr)->stHeader.stPreHeader.mode == LDC_MODE_ST_STITCH))
-                _MI_LDC_IMPL_SetBlendingCfg(pstChnInfo, pstLdcViewBin->stHeader.stLdcOutputImage.u16Width,
-                                            pstLdcViewBin->stHeader.stLdcOutputImage.u16Height);
-        }
+        if (pstViewRes->stBlending.eStatus == E_MI_LDC_BLENDING_STATUS_NONE && MI_LDC_BLENDING_NeedBlend(pstViewRes))
+            MI_LDC_BLENDING_Init(pstChnInfo, pstViewRes);
         _MI_LDC_IMPL_SetChannelViewInfo(pstChnInfo, pstViewRes);
         pstViewRes->u64Pts = u64Pts;
         pstViewRes->u32Ref++;
@@ -987,6 +966,9 @@ static MI_S32 _MI_LDC_IMPL_HalWdmaSetting(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_
     MHAL_LDC_WDMA_CONFIG_T stLdcWdmaCfg;
     MI_BOOL bMirror = FALSE;
     MI_BOOL bFlip = FALSE;
+    MI_U32 u32Pitch = pstTask->pstOutputFrame->u32Stride[0];
+    MI_U32 u32PixelBytes = (eWdmaFmt == MHAL_LDC_WDMA_FMT_YUV420_SEMI_PLANAR) ? 1 : ((eWdmaFmt == MHAL_LDC_WDMA_FMT_YUV422_PACK) ? 2 : 4);
+    MI_U32 u32LineOffset = u32Pitch / u32PixelBytes;
     MI_U32 u32YAddrOffset;
     MI_U32 u32UVAddrOffset;
 
@@ -1010,11 +992,11 @@ static MI_S32 _MI_LDC_IMPL_HalWdmaSetting(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_
 
     if (bFlip)
     {
-        u32YAddrOffset = pstBinHead->stSclOutImage.u16Width
+        u32YAddrOffset = u32LineOffset
                              * (pstBinHead->stLdcOutputImage.u16StartY * 2 - pstBlkCfg->stSclBlock.u16StartY
                                 + pstBinHead->stLdcOutputImage.u16Height - 1)
                          + u32UVAddrOffset;
-        u32UVAddrOffset = pstBinHead->stSclOutImage.u16Width
+        u32UVAddrOffset = u32LineOffset
                               * ((pstBinHead->stLdcOutputImage.u16StartY * 2 - pstBlkCfg->stSclBlock.u16StartY
                                   + pstBinHead->stLdcOutputImage.u16Height)
                                      / 2
@@ -1023,16 +1005,16 @@ static MI_S32 _MI_LDC_IMPL_HalWdmaSetting(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_
     }
     else
     {
-        u32YAddrOffset = pstBinHead->stSclOutImage.u16Width * pstBlkCfg->stSclBlock.u16StartY + u32UVAddrOffset;
+        u32YAddrOffset = u32LineOffset * pstBlkCfg->stSclBlock.u16StartY + u32UVAddrOffset;
         if (eWdmaFmt == MHAL_LDC_WDMA_FMT_YUV422_SEMI_PLANAR)
             u32UVAddrOffset = u32YAddrOffset;
         else
-            u32UVAddrOffset = pstBinHead->stSclOutImage.u16Width * pstBlkCfg->stSclBlock.u16StartY / 2 + u32UVAddrOffset;
+            u32UVAddrOffset = u32LineOffset * pstBlkCfg->stSclBlock.u16StartY / 2 + u32UVAddrOffset;
     }
 
     if (eWdmaFmt != MHAL_LDC_WDMA_FMT_YUV420_SEMI_PLANAR)
     {
-        u32YAddrOffset = u32YAddrOffset * 4;
+        u32YAddrOffset = u32YAddrOffset * u32PixelBytes;
         u32UVAddrOffset = 0;
     }
 
@@ -1040,9 +1022,8 @@ static MI_S32 _MI_LDC_IMPL_HalWdmaSetting(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_
     stLdcWdmaCfg.tPhyAddr[0] = pstTask->pstOutputFrame->phyAddr[0] + u32YAddrOffset;
     stLdcWdmaCfg.tPhyAddr[1] =
         (eWdmaFmt == MHAL_LDC_WDMA_FMT_YUV420_SEMI_PLANAR) ? pstTask->pstOutputFrame->phyAddr[1] + u32UVAddrOffset : 0;
-    stLdcWdmaCfg.u32Pitch[0] = (eWdmaFmt == MHAL_LDC_WDMA_FMT_YUV420_SEMI_PLANAR) ? pstBinHead->stSclOutImage.u16Width
-                                                                                  : pstBinHead->stSclOutImage.u16Width * 4;
-    stLdcWdmaCfg.u32Pitch[1] = (eWdmaFmt == MHAL_LDC_WDMA_FMT_YUV420_SEMI_PLANAR) ? pstBinHead->stSclOutImage.u16Width : 0;
+    stLdcWdmaCfg.u32Pitch[0] = u32Pitch;
+    stLdcWdmaCfg.u32Pitch[1] = (eWdmaFmt == MHAL_LDC_WDMA_FMT_YUV420_SEMI_PLANAR) ? u32Pitch : 0;
     stLdcWdmaCfg.u8PlaneNum = (eWdmaFmt == MHAL_LDC_WDMA_FMT_YUV420_SEMI_PLANAR) ? 2 : 3;
     stLdcWdmaCfg.u32Width = pstBlkCfg->stSclBlock.u16Width;
     stLdcWdmaCfg.u32Height = pstBlkCfg->stSclBlock.u16Height;
@@ -1198,8 +1179,12 @@ static MI_S32 _MI_LDC_IMPL_Process(MI_LDC_IMPL_DevInfo_t *pstDevInfo, mi_sys_Chn
         _MI_LDC_IMPL_DisGetMatrix(pstChnInfo, &pstAlgoParam->u16UserSliceNum, pstAlgoParam->as32Projection3x3Matrix, pstInputTask,
                                   pstOutputTask, u64Pts);
 
-        s32Ret = MI_LDC_EPTZ_GetBin(pstChnInfo, NULL, NULL, pstAlgoParam, &pstConfig);
-        if (s32Ret == MI_SUCCESS)
+        if (CamOsTsemTryDown(&pstChnInfo->stCfgMutex) == CAM_OS_OK)
+        {
+            s32Ret = MI_LDC_EPTZ_GetBin(pstChnInfo, NULL, NULL, pstAlgoParam, &pstConfig);
+            CamOsTsemUp(&pstChnInfo->stCfgMutex);
+        }
+        if (pstConfig)
         {
             do
             {
@@ -1229,7 +1214,7 @@ static MI_S32 _MI_LDC_IMPL_Process(MI_LDC_IMPL_DevInfo_t *pstDevInfo, mi_sys_Chn
         MI_LDC_IMPL_ViewInfo_t *pstViewInfo = &pstLdcViewRes->stLdcViewInfo[u8ViewId];
         MI_LDC_BIN_Config_t *pstLdcViewBin = pstViewInfo->stLdcViewBinInfo.pVirAddr;
 
-        if (pstLdcViewBin)
+        if (pstLdcViewBin && !MI_LDC_BLENDING_IsBlendBin(pstLdcViewBin))
         {
             MI_LDC_BIN_Header_t *pstBinHead = &pstLdcViewBin->stHeader;
 
@@ -1257,6 +1242,7 @@ static MI_S32 _MI_LDC_IMPL_Process(MI_LDC_IMPL_DevInfo_t *pstDevInfo, mi_sys_Chn
             for (index = 0; index < pstBinHead->u32NumRuns; index++)
             {
                 MI_LDC_IMPL_BlkTask_t stLdcTask;
+                MI_LDC_IMPL_TimeTrace_t *pstTrigTrace;
 
                 memset(&stLdcTask, 0, sizeof(MI_LDC_IMPL_BlkTask_t));
 
@@ -1282,14 +1268,15 @@ static MI_S32 _MI_LDC_IMPL_Process(MI_LDC_IMPL_DevInfo_t *pstDevInfo, mi_sys_Chn
                 stLdcTask.pstInputFrame = &pstInputTask->pastInputPortBufInfo[0]->stFrameData;
                 stLdcTask.pstOutputFrame = &pstOutputTask->pastOutputPortBufInfo[0]->stFrameData;
 
-                MI_LDC_IMPL_TraceTime(&pstChnInfo->stDebug.stTrigToDoneTime[u8ViewId][index], FALSE);
+                pstTrigTrace = &pstChnInfo->stDebug.stTrigToDoneTime[u8ViewId][min_t(MI_S32, index, LDC_TRACE_BLK_NUM - 1)];
+                MI_LDC_IMPL_TraceTime(pstTrigTrace, FALSE);
                 s32Ret = _MI_LDC_IMPL_HalLdcProcess(pstDevInfo, pstChnInfo, &stLdcTask);
                 if (s32Ret != MI_SUCCESS)
                 {
-                    MI_LDC_IMPL_TraceTime(&pstChnInfo->stDebug.stTrigToDoneTime[u8ViewId][index], TRUE);
+                    MI_LDC_IMPL_TraceTime(pstTrigTrace, TRUE);
                     break;
                 }
-                MI_LDC_IMPL_TraceTime(&pstChnInfo->stDebug.stTrigToDoneTime[u8ViewId][index], TRUE);
+                MI_LDC_IMPL_TraceTime(pstTrigTrace, TRUE);
             }
             MI_LDC_IMPL_TraceTime(&pstChnInfo->stDebug.stViewTime[u8ViewId], TRUE);
         }
@@ -1518,9 +1505,8 @@ static mi_sys_TaskPrepareRes_e _MI_LDC_IMPL_OnPreProcessInputTask(struct MHAL_CM
         || pstInputTask->pastInputPortBufInfo[0]->eBufType != E_MI_SYS_BUFDATA_FRAME || !pstChnInfo->bCreated
         || pstChnInfo->eStatus != E_MI_LDC_CHANNEL_STATUS_START || pstChnInfo->bNeedDropTask == TRUE)
     {
-        LDC_KMSG(2443, "maxinputnum %d, inputbufinfo 0x%x buftype:%d chnstatus:%d drop:%d", pstInputTask->u32MaxValidInputPortNum,
-                 pstInputTask->pastInputPortBufInfo[0], pstInputTask->pastInputPortBufInfo[0]->eBufType, pstChnInfo->eStatus,
-                 pstChnInfo->bNeedDropTask);
+        LDC_KMSG(2443, "maxinputnum %d, inputbufinfo %p chnstatus:%d drop:%d", pstInputTask->u32MaxValidInputPortNum,
+                 pstInputTask->pastInputPortBufInfo[0], pstChnInfo->eStatus, pstChnInfo->bNeedDropTask);
         pstChnInfo->bNeedDropTask = FALSE;
         ePrePareTaskStatus = E_MI_SYS_TASK_PREPARE_DROP;
         goto __exit_unlock;
@@ -1557,7 +1543,7 @@ static mi_sys_TaskPrepareRes_e _MI_LDC_IMPL_OnPreProcessInputTask(struct MHAL_CM
         {
             MI_LDC_BIN_Config_t *pstViewInfo = pstLdcViewRes->stLdcViewInfo[u8ViewId].stLdcViewBinInfo.pVirAddr;
 
-            if (pstViewInfo)
+            if (pstViewInfo && !MI_LDC_BLENDING_IsBlendBin(pstViewInfo))
             {
                 u32LdcTotalBlkNum += pstViewInfo->stHeader.u32NumRuns;
             }
@@ -1682,6 +1668,26 @@ static inline MI_S32 _MI_LDC_IMPL_DebugPutInputTask(MI_LDC_IMPL_ChnInfo_t *pstCh
     return MI_SUCCESS;
 }
 
+static void _MI_LDC_IMPL_DropTask(MI_LDC_IMPL_DevInfo_t *pstDevInfo, MI_LDC_IMPL_ChnInfo_t *pstChnInfo,
+                                  mi_sys_ChnInputTaskInfo_t *pstInputTask, mi_sys_ChnOutputTaskInfo_t *pstOutputTask)
+{
+    if (pstInputTask->pInputTaskDrvPrivData)
+    {
+        CamOsMemCacheFree(&pstDevInfo->stTaskInfoMemCach, pstInputTask->pInputTaskDrvPrivData);
+        pstInputTask->pInputTaskDrvPrivData = NULL;
+    }
+
+    if (pstOutputTask && pstOutputTask->pOutputTaskDrvPrivData)
+    {
+        CamOsMemCacheFree(&pstDevInfo->stTaskInfoMemCach, pstOutputTask->pOutputTaskDrvPrivData);
+        pstOutputTask->pOutputTaskDrvPrivData = NULL;
+    }
+
+    LDC_HOLD_BUF_DEC(2648, pstChnInfo);
+    if (pstInputTask->pastInputPortBufInfo[0])
+        _MI_LDC_IMPL_DropViewRes(pstChnInfo, pstInputTask->pastInputPortBufInfo[0]->u64Pts);
+}
+
 static mi_sys_TaskStatus_e _MI_LDC_IMPL_EnqueueInputTask(struct MHAL_CMDQ_CmdqInterface_s *pstMHALCMDQ, mi_sys_ChnInputTaskInfo_t *pstInputTask,
                                                          mi_sys_ChnOutputTaskInfo_t *pstOutputTask, void *pUsrData)
 {
@@ -1708,10 +1714,9 @@ static mi_sys_TaskStatus_e _MI_LDC_IMPL_EnqueueInputTask(struct MHAL_CMDQ_CmdqIn
         || pstInputTask->pastInputPortBufInfo[0]->eBufType != E_MI_SYS_BUFDATA_FRAME || !pstOutputTask
         || !pstChnInfo->bCreated || pstChnInfo->eStatus != E_MI_LDC_CHANNEL_STATUS_START)
     {
-        LDC_KMSG(2545, "maxValidinputNum %d, inputbufferinfo 0x%x, buftype %d pstOutputTask:%llx chnstatus:%d",
-                 pstInputTask->u32MaxValidInputPortNum, pstInputTask->pastInputPortBufInfo[0],
-                 pstInputTask->pastInputPortBufInfo[0]->eBufType, pstOutputTask, pstChnInfo->eStatus);
-        LDC_HOLD_BUF_DEC(2549, pstChnInfo);
+        LDC_KMSG(2545, "maxValidinputNum %d, inputbufferinfo %p, pstOutputTask:%p chnstatus:%d",
+                 pstInputTask->u32MaxValidInputPortNum, pstInputTask->pastInputPortBufInfo[0], pstOutputTask,
+                 pstChnInfo->eStatus);
         eTaskStatus = E_MI_SYS_TASK_DROP;
         goto __exit_unlock;
     }
@@ -1725,7 +1730,6 @@ static mi_sys_TaskStatus_e _MI_LDC_IMPL_EnqueueInputTask(struct MHAL_CMDQ_CmdqIn
     else
     {
         pstChnInfo->stOutPortInfo[0].u64GetOutputBuffFailCnt++;
-        LDC_HOLD_BUF_DEC(2569, pstChnInfo);
         eTaskStatus = E_MI_SYS_TASK_DROP;
         goto __exit_unlock;
     }
@@ -1754,6 +1758,8 @@ static mi_sys_TaskStatus_e _MI_LDC_IMPL_EnqueueInputTask(struct MHAL_CMDQ_CmdqIn
     else
     {
         DBG_ERR(2597, "memcache alloc fail \n");
+        eTaskStatus = E_MI_SYS_TASK_DROP;
+        goto __exit_unlock;
     }
 
     LDC_TRACE(pstChnInfo, LDC_TRACE_VIEW_RES, "trace", 2600, "process start buf: 0x%x pts:%llu", pstInputTask->pastInputPortBufInfo[0],
@@ -1769,7 +1775,6 @@ static mi_sys_TaskStatus_e _MI_LDC_IMPL_EnqueueInputTask(struct MHAL_CMDQ_CmdqIn
 
         if (s32Ret == MI_ERR_LDC_BUSY)
         {
-            LDC_HOLD_BUF_DEC(2616, pstChnInfo);
             eTaskStatus = E_MI_SYS_TASK_DROP;
             goto __exit_unlock;
         }
@@ -1801,8 +1806,6 @@ static mi_sys_TaskStatus_e _MI_LDC_IMPL_EnqueueInputTask(struct MHAL_CMDQ_CmdqIn
             }
         }
 
-        CamOsAtomicDecReturn(&pstChnInfo->stAtomTask);
-        LDC_HOLD_BUF_DEC(2648, pstChnInfo);
         DBG_WRN(2649, "channel %d, drop task\n", pstInputTask->u32ChnId);
         eTaskStatus = E_MI_SYS_TASK_DROP;
     }
@@ -1813,6 +1816,9 @@ static mi_sys_TaskStatus_e _MI_LDC_IMPL_EnqueueInputTask(struct MHAL_CMDQ_CmdqIn
     }
 
 __exit_unlock:
+    if (eTaskStatus == E_MI_SYS_TASK_DROP)
+        _MI_LDC_IMPL_DropTask(pstDevInfo, pstChnInfo, pstInputTask, pstOutputTask);
+
     LDC_FLOW(2658, "");
     LDC_CHN_RUNLOCK(2660, pstChnInfo);
 
@@ -1992,64 +1998,6 @@ __exit_unlock:
     return eStatus;
 }
 
-static MI_S32 _MI_LDC_IMPL_AlphaBlending(MI_LDC_IMPL_DevInfo_t *pstDevInfo, mi_sys_ChnOutputTaskInfo_t *pstOutputTask, MI_LDC_IMPL_ViewRes_t *pstViewRes)
-{
-    MI_S32 ret = MI_SUCCESS;
-    MI_LDC_IMPL_ChnInfo_t *pstChnInfo = _MI_LDC_IMPL_GetLdcChnInfo(pstDevInfo->u32DevId, pstOutputTask->u32ChnId);
-    MVE_SRC_IMAGE_S src0;
-    MVE_DST_IMAGE_S dst0;
-    void *pVirBufferPoint[2];
-    MI_SYS_FrameData_t *pstFrameData = &pstOutputTask->pastOutputPortBufInfo[0]->stFrameData;
-    MI_LDC_BIN_Config_t *pstBin0 = pstViewRes->stLdcViewInfo[0].stLdcViewBinInfo.pVirAddr;
-    MI_LDC_BIN_Config_t *pstBin1 = pstViewRes->stLdcViewInfo[1].stLdcViewBinInfo.pVirAddr;
-    MI_LDC_BIN_Config_t *pstBin2 = pstViewRes->stLdcViewInfo[2].stLdcViewBinInfo.pVirAddr;
-
-    memset(&src0, 0, sizeof(MVE_SRC_IMAGE_S));
-    memset(&dst0, 0, sizeof(MVE_DST_IMAGE_S));
-
-    if (pstFrameData->ePixelFormat != E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_420)
-    {
-        DBG_ERR(2866, "output pixel %d no support, only support yuv420nv12 blending\n", pstFrameData->ePixelFormat);
-        return ret;
-    }
-
-    pVirBufferPoint[0] = MI_LDC_IMPL_Vmap(pstFrameData->phyAddr[0], pstFrameData->u32BufSize, TRUE);
-    pVirBufferPoint[1] = (MI_U8 *)pVirBufferPoint[0] + pstFrameData->u32Stride[0] * pstFrameData->u16Height;
-
-    src0.enType = MVE_IMAGE_TYPE_YUV420SP;
-    src0.pu8Addr[0] = (MI_U8 *)pVirBufferPoint[0] + pstBin2->stHeader.stLdcOutputImage.u16StartX;
-    src0.pu8Addr[1] = (MI_U8 *)pVirBufferPoint[1] + pstBin2->stHeader.stLdcOutputImage.u16StartX;
-    src0.u16Stride[0] = src0.u16Stride[1] = pstBin0->stHeader.stSclOutImage.u16Width;
-    src0.u16Width = pstBin2->stHeader.stLdcOutputImage.u16Width;
-    src0.u16Height = pstBin2->stHeader.stLdcOutputImage.u16Height;
-
-    dst0.enType = MVE_IMAGE_TYPE_YUV420SP;
-    dst0.pu8Addr[0] = (MI_U8 *)pVirBufferPoint[0] + (pstBin1->stHeader.stLdcOutputImage.u16StartX - src0.u16Width);
-    dst0.pu8Addr[1] = (MI_U8 *)pVirBufferPoint[1] + (pstBin1->stHeader.stLdcOutputImage.u16StartX - src0.u16Width);
-    dst0.u16Stride[0] = dst0.u16Stride[1] = pstBin0->stHeader.stSclOutImage.u16Width;
-    dst0.u16Width = src0.u16Width;
-    dst0.u16Height = src0.u16Height;
-
-    LDC_INFO(2893, "src: w:%d h:%d stride:%d dst: w%d h%d stride:%d alpha: w:%d h:%d stride:%d", src0.u16Width, src0.u16Height,
-             src0.u16Stride[0], dst0.u16Width, dst0.u16Height, dst0.u16Stride[0], pstChnInfo->stLdcBlendingInfo.alpha0.u16Width,
-             pstChnInfo->stLdcBlendingInfo.alpha0.u16Height, pstChnInfo->stLdcBlendingInfo.alpha0.u16Stride[0]);
-
-    MVE_SAFE_CALL(ret = MI_MVE_AlphaBlending(pstChnInfo->stLdcBlendingInfo.hMve, &src0, &dst0, &pstChnInfo->stLdcBlendingInfo.alpha0,
-                                             &dst0, 1));
-
-    if (ret != MI_MVE_RET_SUCCESS)
-        DBG_ERR(2902, "MI_MVE_AlphaBlending() return ERROR 0x%X\n", ret);
-
-    pstFrameData->stContentCropWindow.u16X = 0;
-    pstFrameData->stContentCropWindow.u16Y = 0;
-    pstFrameData->stContentCropWindow.u16Width = pstBin0->stHeader.stLdcOutputImage.u16Width + pstBin1->stHeader.stLdcOutputImage.u16Width;
-    pstFrameData->stContentCropWindow.u16Height = pstBin1->stHeader.stLdcOutputImage.u16Height;
-
-    MI_LDC_IMPL_UnVmap(pVirBufferPoint[0], pstFrameData->u32BufSize);
-
-    return ret;
-}
-
 static mi_sys_TaskStatus_e _MI_LDC_IMPL_DequeueOutputTask(struct MHAL_CMDQ_CmdqInterface_s *pstMHALCMDQ, mi_sys_ChnOutputTaskInfo_t *pstOutputTask,
                                                           void *pUsrData)
 {
@@ -2088,12 +2036,17 @@ static mi_sys_TaskStatus_e _MI_LDC_IMPL_DequeueOutputTask(struct MHAL_CMDQ_CmdqI
 
     LDC_HOLD_BUF_DEC(2959, pstChnInfo);
     pstViewRes = _MI_LDC_IMPL_GetViewResByPts(pstChnInfo, pstOutputTask->pastOutputPortBufInfo[0]->u64Pts);
-    if (pstViewRes
-        && (((MI_LDC_BIN_Config_t *)pstViewRes->stLdcViewInfo[0].stLdcViewBinInfo.pVirAddr)->stHeader.stPreHeader.mode == LDC_MODE_STITCH
-            || ((MI_LDC_BIN_Config_t *)pstViewRes->stLdcViewInfo[0].stLdcViewBinInfo.pVirAddr)->stHeader.stPreHeader.mode == LDC_MODE_ST_STITCH))
+    if (pstViewRes && MI_LDC_BLENDING_NeedBlend(pstViewRes))
     {
         MI_LDC_IMPL_TraceTime(&pstChnInfo->stDebug.stBlendingTime, FALSE);
-        _MI_LDC_IMPL_AlphaBlending(pstDevInfo, pstOutputTask, pstViewRes);
+        if (pstViewRes->stBlending.eStatus == E_MI_LDC_BLENDING_STATUS_NONE)
+        {
+            LDC_CHN_VLOCK(2961, pstChnInfo);
+            if (pstViewRes->stBlending.eStatus == E_MI_LDC_BLENDING_STATUS_NONE)
+                MI_LDC_BLENDING_Init(pstChnInfo, pstViewRes);
+            LDC_CHN_VUNLOCK(2961, pstChnInfo);
+        }
+        MI_LDC_BLENDING_Blend(pstChnInfo, pstViewRes, &pstOutputTask->pastOutputPortBufInfo[0]->stFrameData);
         MI_LDC_IMPL_TraceTime(&pstChnInfo->stDebug.stBlendingTime, TRUE);
     }
 
@@ -2163,7 +2116,7 @@ static MI_S32 _MI_LDC_IMPL_OnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_
 
     MI_SYS_BUG_ON(3050, pstDevInfo->u32MagicNumber != __MI_LDC_DEV_MAGIC__);
 
-    if (pstChnCurInputPort->u32ChnId > MI_LDC_MAX_CHN_NUM)
+    if (pstChnCurInputPort->u32ChnId >= MI_LDC_MAX_CHN_NUM)
     {
         DBG_ERR(3052, "Chn %d, overrange >= %d\n", pstChnCurInputPort->u32ChnId, MI_LDC_MAX_INPUTPORT_NUM);
         return MI_ERR_LDC_INVALID_CHNID;
@@ -2181,7 +2134,7 @@ static MI_S32 _MI_LDC_IMPL_OnUnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sy
 
     MI_SYS_BUG_ON(3073, pstDevInfo->u32MagicNumber != __MI_LDC_DEV_MAGIC__);
 
-    if (pstChnCurInputPort->u32ChnId > MI_LDC_MAX_CHN_NUM)
+    if (pstChnCurInputPort->u32ChnId >= MI_LDC_MAX_CHN_NUM)
     {
         DBG_ERR(3075, "Chn %d, overrange >= %d\n", pstChnCurInputPort->u32ChnId, MI_LDC_MAX_INPUTPORT_NUM);
         return MI_ERR_LDC_INVALID_CHNID;
@@ -2198,7 +2151,7 @@ static MI_S32 _MI_LDC_IMPL_OnBindOutputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys
 
     MI_SYS_BUG_ON(3098, pstDevInfo->u32MagicNumber != __MI_LDC_DEV_MAGIC__);
 
-    if (pstChnCurOutputPort->u32ChnId > MI_LDC_MAX_CHN_NUM)
+    if (pstChnCurOutputPort->u32ChnId >= MI_LDC_MAX_CHN_NUM)
     {
         DBG_ERR(3100, "Chn %d, overrange >= %d\n", pstChnCurOutputPort->u32ChnId, MI_LDC_MAX_OUTPUTPORT_NUM);
         return MI_ERR_LDC_INVALID_CHNID;
@@ -2219,7 +2172,7 @@ static MI_S32 _MI_LDC_IMPL_OnUnBindOutputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_s
 
     MI_SYS_BUG_ON(3123, pstDevInfo->u32MagicNumber != __MI_LDC_DEV_MAGIC__);
 
-    if (pstChnCurOutputPort->u32ChnId > MI_LDC_MAX_CHN_NUM)
+    if (pstChnCurOutputPort->u32ChnId >= MI_LDC_MAX_CHN_NUM)
     {
         DBG_ERR(3125, "Chn %d, overrange >= %d\n", pstChnCurOutputPort->u32ChnId, MI_LDC_MAX_OUTPUTPORT_NUM);
         return MI_ERR_LDC_INVALID_CHNID;
@@ -2481,7 +2434,7 @@ __exit_func:
         LDC_FLOW(line, "alloc mem:%s, vaddr:%p", name, (buf)->pVirAddr);                            \
     }
 
-static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_ChnAttr_t *pstUsrChnAttr, MI_LDC_ChnParam_t *pstUsrChnParam)
+static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_ChnAttrV2_t *pstUsrChnAttr, MI_LDC_ChnParamV2_t *pstUsrChnParam)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_LDC_IMPL_ChnAttr_t *pstTmpInerChnAttr = NULL;
@@ -2490,6 +2443,7 @@ static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_
     MI_LDC_SensorCalibInfo_t *pstCalibInfo = NULL;
     void *pConfigAddr = NULL;
     MI_U32 u32ConfigSize = 0;
+    MI_BOOL bUnSetCur = FALSE;
 
     if (!pstChnInfo || (!pstUsrChnAttr && !pstUsrChnParam))
     {
@@ -2527,7 +2481,9 @@ static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_
         }
         LDC_SET_IF_VALID(3407, pstTmpInerChnAttr->bUseProjection3x3Matrix, pstUsrChnAttr->bUseProjection3x3Matrix);
         LDC_SET_IF_VALID(3408, pstTmpInerChnAttr->u16UserSliceNum, pstUsrChnAttr->u16UserSliceNum);
-        LDC_SET_IF_VALID(3409, pstTmpInerChnAttr->u16FocalLength, pstUsrChnAttr->u16FocalLength);
+        LDC_SET_IF_VALID(3409, pstTmpInerChnAttr->u32FocalLengthX, pstUsrChnAttr->u32FocalLengthX);
+        LDC_SET_IF_VALID(3410, pstTmpInerChnAttr->u32FocalLengthY, pstUsrChnAttr->u32FocalLengthY);
+        pstTmpInerChnAttr->bBypass = pstUsrChnAttr->bBypass;
 
         pstChnInfo->stDebug.bUseHardEIS = FALSE;
 
@@ -2556,6 +2512,9 @@ static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_
                 memcpy(pstTmpInerChnAttr->as32Projection3x3Matrix, pstUsrChnParam->as32Projection3x3Matrix,
                        sizeof(pstTmpInerChnAttr->as32Projection3x3Matrix));
             LDC_SET_IF_VALID(3456, pstTmpInerChnAttr->bUseProjection3x3Matrix, pstUsrChnParam->bUseProjection3x3Matrix);
+            LDC_SET_IF_VALID(3457, pstTmpInerChnAttr->u32FocalLengthX, pstUsrChnParam->u32FocalLengthX);
+            LDC_SET_IF_VALID(3458, pstTmpInerChnAttr->u32FocalLengthY, pstUsrChnParam->u32FocalLengthY);
+            pstTmpInerChnAttr->bBypass = pstUsrChnParam->bBypass;
         }
         pstDispMapInfo = &pstUsrChnParam->stDispMapInfo;
         pstCalibInfo = &pstUsrChnParam->stCalibInfo;
@@ -2567,12 +2526,15 @@ static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_
     switch (pstTmpInerChnAttr->eInfoType)
     {
         case MI_LDC_MAPINFOTYPE_DISPMAP:
+            memset(&pstTmpInerChnAttr->stCalibInfo, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
             LDC_ALLOC_AND_COPY_MAP(3495, pstChnInfo, "dispmap_x", pstDispMapInfo->pXmapAddr, pstDispMapInfo->u32XmapSize,
                                    &pstTmpInerChnAttr->stDispMapInfo_X);
             LDC_ALLOC_AND_COPY_MAP(3497, pstChnInfo, "dispmap_y", pstDispMapInfo->pYmapAddr, pstDispMapInfo->u32YmapSize,
                                    &pstTmpInerChnAttr->stDispMapInfo_Y);
             break;
         case MI_LDC_MAPINFOTYPE_SENSORCALIB:
+            memset(&pstTmpInerChnAttr->stDispMapInfo_X, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
+            memset(&pstTmpInerChnAttr->stDispMapInfo_Y, 0, sizeof(MI_LDC_IMPL_MmaBuf_t));
             LDC_ALLOC_AND_COPY_MAP(3501, pstChnInfo, "sensorcalib", pstCalibInfo->pCalibPolyBinAddr, pstCalibInfo->u32CalibPolyBinSize,
                                    &pstTmpInerChnAttr->stCalibInfo);
             break;
@@ -2638,13 +2600,16 @@ __exit_buf:
             break;
     }
 
-    LDC_FLOW(3580, "unset Cur ChnAttr");
-    _MI_LDC_IMPL_UnSetChnAttr(pstChnInfo, pstCurInerChnAttr);
+    bUnSetCur = TRUE;
 
 __exit_func:
     if (s32Ret == MI_SUCCESS)
     {
+        LDC_CHN_WLOCK(3580, pstChnInfo);
+        if (bUnSetCur)
+            _MI_LDC_IMPL_UnSetChnAttr(pstChnInfo, pstCurInerChnAttr);
         memcpy(pstCurInerChnAttr, pstTmpInerChnAttr, sizeof(MI_LDC_IMPL_ChnAttr_t));
+        LDC_CHN_WUNLOCK(3580, pstChnInfo);
     }
     CamOsMemRelease(pstTmpInerChnAttr);
 
@@ -2653,7 +2618,7 @@ __exit_func:
     return s32Ret;
 }
 
-MI_S32 MI_LDC_IMPL_GetChnAttr(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_ChnAttr_t *pstChnAttr)
+MI_S32 MI_LDC_IMPL_GetChnAttr(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_ChnAttrV2_t *pstChnAttr)
 {
     MI_LDC_IMPL_ChnInfo_t *pstChnInfo = _MI_LDC_IMPL_GetLdcChnInfo(devId, chnId);
     MI_LDC_IMPL_ChnAttr_t *pstInerChannel = NULL;
@@ -2670,14 +2635,16 @@ MI_S32 MI_LDC_IMPL_GetChnAttr(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_ChnAttr
     pstChnAttr->bUseProjection3x3Matrix = pstInerChannel->bUseProjection3x3Matrix;
     memcpy(pstChnAttr->as32Projection3x3Matrix, pstInerChannel->as32Projection3x3Matrix, sizeof(pstChnAttr->as32Projection3x3Matrix));
     pstChnAttr->u16UserSliceNum = pstInerChannel->u16UserSliceNum;
-    pstChnAttr->u16FocalLength = pstInerChannel->u16FocalLength;
+    pstChnAttr->bBypass = pstInerChannel->bBypass;
+    pstChnAttr->u32FocalLengthX = pstInerChannel->u32FocalLengthX;
+    pstChnAttr->u32FocalLengthY = pstInerChannel->u32FocalLengthY;
     pstChnAttr->eInfoType = pstInerChannel->eInfoType;
     LDC_CHN_RUNLOCK(3617, pstChnInfo);
 
     return MI_SUCCESS;
 }
 
-MI_S32 MI_LDC_IMPL_SetChnParam(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_ChnParam_t *pstChnParam)
+MI_S32 MI_LDC_IMPL_SetChnParam(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_ChnParamV2_t *pstChnParam)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_LDC_IMPL_ChnInfo_t *pstChnInfo = NULL;
@@ -2691,7 +2658,9 @@ MI_S32 MI_LDC_IMPL_SetChnParam(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_ChnPar
         return MI_ERR_LDC_FAIL;
     }
 
+    CamOsTsemDown(&pstChnInfo->stCfgMutex);
     s32Ret = _MI_LDC_IMPL_SetChnAttr(pstChnInfo, NULL, pstChnParam);
+    CamOsTsemUp(&pstChnInfo->stCfgMutex);
 
     LDC_EXIT(3637, "");
 
@@ -2889,6 +2858,7 @@ __exit_unlock:
 
 MI_S32 MI_LDC_IMPL_SetOutputPortAttr(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_OutputPortAttr_t *pstSetOutputAttr)
 {
+    MI_S32 s32Ret = MI_SUCCESS;
     MI_U8 u8Port;
     MI_LDC_IMPL_OutPortInfo_t *pstOutPortInfo = NULL;
     MI_LDC_IMPL_ChnInfo_t *pstChnInfo = NULL;
@@ -2909,18 +2879,22 @@ MI_S32 MI_LDC_IMPL_SetOutputPortAttr(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_
         for (u8Port = 0; u8Port < MI_LDC_MAX_OUTPUTPORT_NUM; u8Port++)
         {
             pstOutPortInfo = &pstChnInfo->stOutPortInfo[u8Port];
-            if (_MI_LDC_IMPL_ConvertSysFmt2WdmaFmt(pstSetOutputAttr->ePixelFmt) != MHAL_LDC_WDMA_FMT_NUM)
+            if (_MI_LDC_IMPL_ConvertSysFmt2WdmaFmt(pstSetOutputAttr->ePixelFmt) == MHAL_LDC_WDMA_FMT_NUM)
             {
-                LDC_INFO(3971, "set output fmt:%d ", pstSetOutputAttr->ePixelFmt);
-                pstOutPortInfo->stPortMode.ePixelFmt = pstSetOutputAttr->ePixelFmt;
+                s32Ret = MI_ERR_LDC_ILLEGAL_PARAM;
+                break;
             }
+            LDC_INFO(3971, "set output fmt:%d ", pstSetOutputAttr->ePixelFmt);
+            pstOutPortInfo->bYuyvOutput = (pstSetOutputAttr->ePixelFmt == E_MI_SYS_PIXEL_FRAME_YUV422_YUYV && g_bYuyvOutput);
+            if (pstSetOutputAttr->ePixelFmt != E_MI_SYS_PIXEL_FRAME_YUV422_YUYV || g_bYuyvOutput)
+                pstOutPortInfo->stPortMode.ePixelFmt = pstSetOutputAttr->ePixelFmt;
         }
     }
     LDC_CHN_WUNLOCK(3988, pstChnInfo);
 
     LDC_EXIT(3990, "");
 
-    return MI_SUCCESS;
+    return s32Ret;
 }
 
 MI_S32 MI_LDC_IMPL_GetInputRect(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_SYS_WindowRect_t *pstSrcRect)
@@ -3930,7 +3904,7 @@ MI_S32 MI_LDC_IMPL_DestroyDeviceExternal(MI_LDC_DEV devId)
     return MI_LDC_IMPL_DeInit();
 }
 
-MI_S32 MI_LDC_IMPL_CreateChannelV3(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_ChnAttr_t *pstChnnAttr)
+MI_S32 MI_LDC_IMPL_CreateChannelV3(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_ChnAttrV2_t *pstChnnAttr)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_LDC_IMPL_DevInfo_t *pstDevInfo = NULL;
@@ -3952,7 +3926,9 @@ MI_S32 MI_LDC_IMPL_CreateChannelV3(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_Ch
     pstChnInfo = _MI_LDC_IMPL_GetLdcChnInfo(devId, chnId);
     MI_SYS_BUG_ON(5118, !pstChnInfo);
 
+    CamOsTsemDown(&pstChnInfo->stCfgMutex);
     s32Ret = _MI_LDC_IMPL_SetChnAttr(pstChnInfo, pstChnnAttr, NULL);
+    CamOsTsemUp(&pstChnInfo->stCfgMutex);
     if (s32Ret != MI_SUCCESS)
         goto __exit_faild;
 
@@ -3980,7 +3956,7 @@ static MI_S32 _MI_LDC_IMPL_CreateChannelWrap(MI_LDC_DEV devId, MI_LDC_CHN chnId)
     MI_LDC_IMPL_ChnInfo_t *pstChnInfo = NULL;
 
     LDC_ENTER(5154, "chn%d", chnId);
-    if (chnId > MI_LDC_MAX_CHN_NUM)
+    if (chnId >= MI_LDC_MAX_CHN_NUM)
     {
         DBG_ERR(5155, "Chn %d, overrange >= %d\n", chnId, MI_LDC_MAX_DEVICE_NUM);
         return MI_ERR_LDC_INVALID_CHNID;
@@ -4025,6 +4001,8 @@ static MI_S32 _MI_LDC_IMPL_CreateChannelWrap(MI_LDC_DEV devId, MI_LDC_CHN chnId)
     pstChnInfo->private_data = pstDevInfo;
     CamOsRwsemInit(&pstChnInfo->stChnRwLock);
     CamOsTsemInit(&pstChnInfo->stViewResMutex, 1);
+    CamOsTsemInit(&pstChnInfo->stCfgMutex, 1);
+    CAM_OS_INIT_LIST_HEAD(&pstChnInfo->listStaleBin);
     CamOsAtomicSet(&pstChnInfo->stDebug.stAtomicLockCnt, 0);
     CAM_OS_LIST_ADD_TAIL(&pstChnInfo->node, &pstDevInfo->listChnHead);
 
@@ -4089,22 +4067,10 @@ static MI_S32 _MI_LDC_IMPL_DestroyChannelWrap(MI_LDC_DEV devId, MI_LDC_CHN chnId
         return MI_ERR_LDC_FAIL;
     }
 
+    CamOsTsemDown(&pstChnInfo->stCfgMutex);
     CAM_OS_LIST_DEL(&pstChnInfo->node);
     LDC_CHN_WLOCK(5270, pstChnInfo);
     pstChnInfo->bCreated = FALSE;
-
-    if (pstChnInfo->stLdcBlendingInfo.alpha0.u16Width || pstChnInfo->stLdcBlendingInfo.alpha0.u16Height)
-    {
-        MI_MVE_FreeImage(pstChnInfo->stLdcBlendingInfo.hMve, &pstChnInfo->stLdcBlendingInfo.alpha0);
-        pstChnInfo->stLdcBlendingInfo.alpha0.u16Width = 0;
-        pstChnInfo->stLdcBlendingInfo.alpha0.u16Height = 0;
-    }
-
-    if (pstChnInfo->stLdcBlendingInfo.hMve)
-    {
-        MI_MVE_Uninit(pstChnInfo->stLdcBlendingInfo.hMve);
-        pstChnInfo->stLdcBlendingInfo.hMve = NULL;
-    }
 
     pstChnInfo->u8LdcChnViewNum = 0;
     _MI_LDC_IMPL_DebugPutInputTask(pstChnInfo, TRUE);
@@ -4114,25 +4080,14 @@ static MI_S32 _MI_LDC_IMPL_DestroyChannelWrap(MI_LDC_DEV devId, MI_LDC_CHN chnId
     if (MHAL_LDC_DestroyInstance(pstChnInfo->hLdcInst) != MI_SUCCESS)
         DBG_ERR(5306, "Ldc Destroy instance Fail\n");
 
-    if (pstChnInfo->stLdcBlendingInfo.alpha0.u16Width || pstChnInfo->stLdcBlendingInfo.alpha0.u16Height)
-    {
-        MI_MVE_FreeImage(pstChnInfo->stLdcBlendingInfo.hMve, &pstChnInfo->stLdcBlendingInfo.alpha0);
-        pstChnInfo->stLdcBlendingInfo.alpha0.u16Width = 0;
-        pstChnInfo->stLdcBlendingInfo.alpha0.u16Height = 0;
-    }
-
-    if (pstChnInfo->stLdcBlendingInfo.hMve)
-    {
-        MI_MVE_Uninit(pstChnInfo->stLdcBlendingInfo.hMve);
-        pstChnInfo->stLdcBlendingInfo.hMve = NULL;
-    }
-
     pstChnInfo->eStatus = E_MI_LDC_CHANNEL_STATUS_DESTROYED;
     LDC_CHN_WUNLOCK(5324, pstChnInfo);
+    CamOsTsemUp(&pstChnInfo->stCfgMutex);
     CamOsTsemUp(&pstDevInfo->stDevLock);
 
     CamOsRwsemDeinit(&pstChnInfo->stChnRwLock);
     CamOsTsemDeinit(&pstChnInfo->stViewResMutex);
+    CamOsTsemDeinit(&pstChnInfo->stCfgMutex);
     CamOsMemRelease(pstChnInfo);
 
     LDC_EXIT(5331, "");

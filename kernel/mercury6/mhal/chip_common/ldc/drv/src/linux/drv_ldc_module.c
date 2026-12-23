@@ -142,6 +142,7 @@ void DRV_LDC_DeInit_KernelModule(void)
         }
 
         CamDeviceDestroy(m_pstLdcClass, m_stLdcDevice.tDevNumber);
+        m_stLdcDevice.devicenode = NULL;
 
         unregister_chrdev_region(m_stLdcDevice.tDevNumber, DRV_LDC_DEVICE_COUNT);
 

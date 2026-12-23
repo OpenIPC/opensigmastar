@@ -132,6 +132,14 @@ unsigned char gbDbgMessageLv[9];
 #define HAL_SCL_IF_IS_ARGB(fmt)        ((fmt) >= E_HAL_SCLDMA_COLOR_ARGB && (fmt) <= E_HAL_SCLDMA_COLOR_BGRA)
 #define HAL_SCL_IF_IS_YUVSEP(fmt)      ((fmt) == E_HAL_SCLDMA_COLOR_YUVSep422 || (fmt) == E_HAL_SCLDMA_COLOR_YUVSep420)
 
+#define HAL_SCL_IF_STRIDE_ALIGN(fmt)                                  \
+    (((fmt) == E_HAL_SCLDMA_COLOR_SP420_TILE) ? 128                   \
+     : HAL_SCL_IF_IS_YUVSEP(fmt)              ? 32                    \
+     : HAL_SCL_IF_IS_YUV422_PACK(fmt)         ? 8                     \
+     : HAL_SCL_IF_IS_ARGB(fmt)                ? 4                     \
+     : ((fmt) == E_HAL_SCLDMA_COLOR_RGB565)   ? 8                     \
+                                              : 16)
+
 #define HAL_SCL_IF_FENCE_REG(p) \
     (((p) && (p)->eInMode == E_HAL_SCL_INPUT_MODE_VIF) ? 0x122080 : 0x121CB0)
 
@@ -143,6 +151,7 @@ unsigned char gbDbgMessageLv[9];
 
 #define HAL_SCL_IF_WAIT_IDLE_CNT 50
 
+extern unsigned short gbHvspLpfSetting;
 extern unsigned char gbFunc[14];
 
 static inline void __HalSclGetPortSrcSizeInfo(HalSetSizeConfig_t *pstSize, MhalSclHandleConfig_t *pstMhalCtx);
@@ -378,6 +387,34 @@ static inline short unsigned int __HalSclCalDdaOutputWidthSize(HalVpeDmaPort_e e
     return u16Size;
 }
 
+static inline short unsigned int __HalSclCalWideDdaOutputWidthSize(unsigned int u32LbWidth, long long unsigned int u64HvspIn, long long unsigned int u64HvspOut, unsigned char bVerFilter)
+{
+    short unsigned int u16Size;
+    unsigned int       u32Ratio;
+    unsigned int       u32MaxWidth = bVerFilter ? u32LbWidth : u32LbWidth * 2;
+
+    __HalSclCalPortSizeRatioInfo(u64HvspIn, u64HvspOut, &u32Ratio);
+    u16Size = __HalSclFindDdaOutputSize(u32MaxWidth, u64HvspOut);
+    if (u32Ratio <= (gbFunc[7] << 20) / gbFunc[8])
+    {
+        u16Size = u64HvspIn;
+    }
+    if (u16Size > u32MaxWidth)
+    {
+        u16Size = u32MaxWidth;
+        __HalSclCalPortSizeRatioInfo(u16Size, u64HvspOut, &u32Ratio);
+        if (u32Ratio > 0x155555 && u64HvspOut < u32LbWidth)
+        {
+            u16Size = u32LbWidth;
+        }
+    }
+    else if (u16Size > u32LbWidth && u32Ratio > 0x12D2D2)
+    {
+        u16Size = u32LbWidth;
+    }
+    return u16Size;
+}
+
 static inline void __HalSclGetPortDDAOutSizeInfo(HalSetSizeConfig_t *pstSize, MhalSclHandleConfig_t *pstMhalCtx)
 {
     long long unsigned int u64HvspIn;
@@ -386,6 +423,8 @@ static inline void __HalSclGetPortDDAOutSizeInfo(HalSetSizeConfig_t *pstSize, Mh
     unsigned char          u8EnDda      = 0;
     unsigned char          u8EnVScaling = 0;
 
+    pstSize->bUseHLpf = 0;
+    pstSize->bUseVLpf = 0;
     if (pstSize->pstInQ->enPortId == E_HAL_SCL_INPUT_PORT || pstSize->pstInQ->enPortId == E_HAL_ROT_OUTPUT_PORT)
     {
         pstSize->stDdaOutputSizeCfg.u16Height = pstMhalCtx->stCtx.stPortSizeCfg[pstSize->pstInQ->enPortId].u16Height;
@@ -441,24 +480,8 @@ static inline void __HalSclGetPortDDAOutSizeInfo(HalSetSizeConfig_t *pstSize, Mh
         {
             if (u64HvspIn != u64HvspOut || u8EnVScaling)
             {
-                if (u8EnVScaling > 1)
-                {
-                    pstSize->stDdaOutputSizeCfg.u16Width =
-                        __HalSclFindDdaOutputSize(HAL_SCL_IF_LB_WIDTH(pstSize->pstInQ->enPortId), u64HvspOut);
-                    if (pstSize->stDdaOutputSizeCfg.u16Width > HAL_SCL_IF_LB_WIDTH(pstSize->pstInQ->enPortId))
-                    {
-                        pstSize->stDdaOutputSizeCfg.u16Width = HAL_SCL_IF_LB_WIDTH(pstSize->pstInQ->enPortId);
-                    }
-                }
-                else
-                {
-                    pstSize->stDdaOutputSizeCfg.u16Width =
-                        __HalSclFindDdaOutputSize(HAL_SCL_IF_LB_WIDTH(pstSize->pstInQ->enPortId) * 2, u64HvspOut);
-                    if (pstSize->stDdaOutputSizeCfg.u16Width > HAL_SCL_IF_LB_WIDTH(pstSize->pstInQ->enPortId) * 2)
-                    {
-                        pstSize->stDdaOutputSizeCfg.u16Width = HAL_SCL_IF_LB_WIDTH(pstSize->pstInQ->enPortId) * 2;
-                    }
-                }
+                pstSize->stDdaOutputSizeCfg.u16Width = __HalSclCalWideDdaOutputWidthSize(
+                    HAL_SCL_IF_LB_WIDTH(pstSize->pstInQ->enPortId), u64HvspIn, u64HvspOut, u8EnVScaling > 1);
             }
         }
         else if (u64HvspIn > u64HvspOut)
@@ -477,7 +500,12 @@ static inline void __HalSclGetPortDDAOutSizeInfo(HalSetSizeConfig_t *pstSize, Mh
         pstSize->u32DdaHspRatio =
             (u64HvspIn == pstSize->stDdaOutputSizeCfg.u16Width)
                 ? 0
-                : (((pstSize->stDdaOutputSizeCfg.u16Width << 12) - 1) + u64HvspIn) / u64HvspIn;
+                : (((pstSize->stDdaOutputSizeCfg.u16Width << 12) - 2) + u64HvspIn) / (u64HvspIn - 1);
+        if (gbHvspLpfSetting >= 1 && gbHvspLpfSetting <= 4)
+        {
+            pstSize->bUseVLpf = pstSize->u32DdaVspRatio ? 1 : 0;
+            pstSize->bUseHLpf = (pstSize->u32DdaHspRatio && pstSize->u32DdaHspRatio <= 0x52C) ? 1 : 0;
+        }
     }
     SCL_DBG(HAL_SCL_IF_DBG_LV & 0x02, "[%s][%s @ %d] Port [%d] WH ( %d, %d)\n", "HAL_SCL_IF", __FUNCTION__, 306,
             pstSize->pstInQ->enPortId, pstSize->stDdaOutputSizeCfg.u16Width, pstSize->stDdaOutputSizeCfg.u16Height);
@@ -859,6 +887,11 @@ static inline void __HalSclGetPortProcessInfoByMhalHandler(HalSetProcessConfig_t
     pstPro->enPortFormat             = pstMhalCtx->stCtx.enPortFormat[pstPro->pstInQ->enPortId];
     pstPro->stOutputSizeCfg.u16Width = pstMhalCtx->stCtx.stPortSizeCfg[pstPro->pstInQ->enPortId].u16Width;
     pstPro->stOutputSizeCfg.u16Height = pstMhalCtx->stCtx.stPortSizeCfg[pstPro->pstInQ->enPortId].u16Height;
+    pstPro->stPreCropCfg.bCropEn = pstMhalCtx->stCtx.stPreCropCfg[pstPro->pstInQ->enPortId].bCropEn;
+    pstPro->stPreCropCfg.stCropWin.u16Width = pstMhalCtx->stCtx.stPreCropCfg[pstPro->pstInQ->enPortId].stCropWin.u16Width;
+    pstPro->stPreCropCfg.stCropWin.u16Height = pstMhalCtx->stCtx.stPreCropCfg[pstPro->pstInQ->enPortId].stCropWin.u16Height;
+    pstPro->stSrcSizeCfg.u16Width  = pstMhalCtx->stCtx.stInputCfg.u16Width;
+    pstPro->stSrcSizeCfg.u16Height = pstMhalCtx->stCtx.stInputCfg.u16Height;
     DrvSclOsMemcpy(pstPro->stDmaBufCfg.u64PhyAddr, pstMhalCtx->stCtx.stDmaBufCfg[pstPro->pstInQ->enPortId].u64PhyAddr,
                    sizeof(pstPro->stDmaBufCfg.u64PhyAddr));
     DrvSclOsMemcpy(pstPro->stDmaBufCfg.u32Stride, pstMhalCtx->stCtx.stDmaBufCfg[pstPro->pstInQ->enPortId].u32Stride,
@@ -866,7 +899,16 @@ static inline void __HalSclGetPortProcessInfoByMhalHandler(HalSetProcessConfig_t
     pstPro->u32Area = pstPro->stDmaBufCfg.u32Stride[0] * pstPro->stOutputSizeCfg.u16Height;
     if (pstPro->bFlip == 1)
     {
-        if (HAL_SCL_IF_IS_YUVSEP(pstMhalCtx->stCtx.enPortFormat[pstPro->pstInQ->enPortId]))
+        if (pstMhalCtx->stCtx.enPortFormat[pstPro->pstInQ->enPortId] == E_HAL_SCLDMA_COLOR_YUVSep422)
+        {
+            pstPro->stDmaBufCfg.u64PhyAddr[0] +=
+                (pstPro->stOutputSizeCfg.u16Height - 1) * pstPro->stDmaBufCfg.u32Stride[0];
+            pstPro->stDmaBufCfg.u64PhyAddr[1] +=
+                (pstPro->stOutputSizeCfg.u16Height - 1) * pstPro->stDmaBufCfg.u32Stride[1];
+            pstPro->stDmaBufCfg.u64PhyAddr[2] +=
+                (pstPro->stOutputSizeCfg.u16Height - 1) * pstPro->stDmaBufCfg.u32Stride[2];
+        }
+        else if (pstMhalCtx->stCtx.enPortFormat[pstPro->pstInQ->enPortId] == E_HAL_SCLDMA_COLOR_YUVSep420)
         {
             pstPro->stDmaBufCfg.u64PhyAddr[0] +=
                 (pstPro->stOutputSizeCfg.u16Height - 1) * pstPro->stDmaBufCfg.u32Stride[0];
@@ -956,6 +998,11 @@ static inline void __HalSclGetPortProcessInfoByMhalHandler(HalSetProcessConfig_t
             {
                 pstPro->stDmaBufCfg.u64PhyAddr[1] = pstPro->stDmaBufCfg.u64PhyAddr[0] + 16;
             }
+        }
+        if (pstMhalCtx->eInMode != E_HAL_SCL_INPUT_MODE_ROT && pstPro->pstInQ->enPortId != E_HAL_SCL_INPUT_PORT
+            && HAL_SCL_IF_IS_YUVSEP(pstMhalCtx->stCtx.enPortFormat[pstPro->pstInQ->enPortId]) && u32Idx)
+        {
+            pstPro->stDmaBufCfg.u32Stride[u32Idx] = pstPro->stDmaBufCfg.u32Stride[u32Idx] << 1;
         }
     }
     pstPro->bLineOffset =
@@ -1185,13 +1232,20 @@ static inline HalSclQueryRet_e __HalSclCheckProcessRation(HalSetProcessConfig_t 
     }
     else
     {
-        if (pstPro->bLineOffset
-            && (pstPro->stDmaBufCfg.u32Stride[0] % ((pstPro->enPortFormat == E_HAL_SCLDMA_COLOR_SP420_TILE) ? 128 : 16)))
+        if (pstPro->stDmaBufCfg.u32Stride[0] % HAL_SCL_IF_STRIDE_ALIGN(pstPro->enPortFormat))
         {
             enRet = E_HAL_QUERY_SCL_SIZEERR;
-            SCL_ERR("[%s] [%s @ %d] Port [%d] Stride [%u] must be [%d] align\n", "HAL_SCL_IF", __FUNCTION__, 1186,
-                    pstPro->pstInQ->enPortId, pstPro->stDmaBufCfg.u32Stride[0],
-                    (pstPro->enPortFormat == E_HAL_SCLDMA_COLOR_SP420_TILE) ? 128 : 16);
+            SCL_ERR("[%s] [%s @ %d] Port [%d] Stride [%u] must be [%d] align\n", "HAL_SCL_IF", __FUNCTION__, 1241,
+                    pstPro->pstInQ->enPortId, pstPro->stDmaBufCfg.u32Stride[0], HAL_SCL_IF_STRIDE_ALIGN(pstPro->enPortFormat));
+        }
+        if (pstPro->bSet && pstPro->stPreCropCfg.bCropEn
+            && (pstPro->stSrcSizeCfg.u16Width < pstPro->stPreCropCfg.stCropWin.u16Width
+                || pstPro->stSrcSizeCfg.u16Height < pstPro->stPreCropCfg.stCropWin.u16Height))
+        {
+            enRet = E_HAL_QUERY_SCL_SIZEERR;
+            SCL_ERR("[%s] [%s @ %d] Port [%d] PreCrop WH (%d, %d) is bigger than src WH (%d, %d)\n", "HAL_SCL_IF",
+                    __FUNCTION__, 1254, pstPro->pstInQ->enPortId, pstPro->stPreCropCfg.stCropWin.u16Width,
+                    pstPro->stPreCropCfg.stCropWin.u16Height, pstPro->stSrcSizeCfg.u16Width, pstPro->stSrcSizeCfg.u16Height);
         }
         if (!pstPro->bSet)
         {
@@ -1909,6 +1963,7 @@ void HalSclInit(void)
     _HalSclInitCallbackFunc();
     _HalSclInitCallbackFuncCfgSize();
     HalSclHwInit();
+    HalSclLpfFilterInit();
     gbSclHwInit = 1;
     DrvSclOsSetAccessRegMode(E_DRV_SCLOS_AccessReg_CMDQ);
     HalSclHwSetHvspSRAMTbl(0x00, NULL);

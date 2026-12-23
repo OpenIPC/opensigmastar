@@ -9,6 +9,7 @@
 #include <linux/clk.h>
 #include <linux/clk-provider.h>
 #include "cam_clkgen.h"
+#include "voltage_ctrl.h"
 
 #define VEN_LOG_LEVEL ven_log_filters[ven_log_tag].log_level
 #define VEN_LOG_TAG   ven_log_filters[ven_log_tag].tag_str
@@ -46,6 +47,15 @@ int venc_get_resource_clk(venc_clk_type_e e_type, unsigned int *venc_clk, unsign
 int venc_set_source_clk(venc_clk_type_e e_type, struct venc_device *dev, unsigned int clk_rate);
 
 static const ven_tag_e ven_log_tag = VEN_LOG_TAG_SYS;
+
+static void change_voltage(struct venc_device *dev, int on)
+{
+    if (dev->clk_rate > CODEC_CLKGEN_384MHZ || dev->clk_2ndpu_rate > CODEC_CLKGEN_384MHZ
+        || dev->clk_axi_rate > CODEC_CLKGEN_384MHZ)
+        set_core_voltage("core_power", VOLTAGE_DEMANDER_VENC, on ? VOLTAGE_CORE_1000 : VOLTAGE_CORE_900);
+    else if (on)
+        set_core_voltage("core_power", VOLTAGE_DEMANDER_VENC, VOLTAGE_CORE_900);
+}
 
 int venc_clock_venpll(unsigned int clk_rate)
 {
@@ -263,6 +273,8 @@ int venc_clock_init(venc_clk_type_e e_type, struct venc_device *dev, int clk_rat
         g_venc_clock_axi = clk_rate;
     }
 
+    change_voltage(dev, 1);
+
     return 0;
 }
 
@@ -275,6 +287,8 @@ int venc_clock_deinit(struct venc_device *dev)
 
     if (dev->clk_enabled)
         venc_clock_on(dev, 0);
+
+    change_voltage(dev, 0);
 
     dev->clk_idx = -1;
     dev->clk_2ndpu_idx = -1;

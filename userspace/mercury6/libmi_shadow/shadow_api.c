@@ -26,12 +26,7 @@ static inline int _MI_WRAPPER_DEVICE_Open(void)
 {
     if (stDeviceAttr.midev_fd == -1 || stDeviceAttr.mipid != getpid())
     {
-        int flags;
-
-        stDeviceAttr.midev_fd = open(MI_DEVICE_OPEN_PATH, O_RDWR);
-        stDeviceAttr.mipid    = getpid();
-        flags                 = fcntl(stDeviceAttr.midev_fd, F_GETFD);
-        fcntl(stDeviceAttr.midev_fd, F_SETFD, flags | FD_CLOEXEC);
+        _MI_SYS_OpenDevFd(MI_DEVICE_OPEN_PATH, &stDeviceAttr.midev_fd, &stDeviceAttr.mipid);
     }
     if (stDeviceAttr.midev_fd < 0)
     {

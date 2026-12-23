@@ -12,10 +12,8 @@
 
 #define MI_SYS_RINGPOOL_MAGIC 0x524e4750
 
-#define MI_SYS_RINGPOOL_MAX_RECORD_LEN 0x1f0000
 
 #define ALIGN_UP(x, align) (((x) + ((align) - 1)) / (align) * (align))
-#define RINGPOOL_MIN(a, b) ((a) < (b) ? (a) : (b))
 
 MI_S32 mi_sys_create_ringpool(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_S32 s32ChnId, MI_U8 *strMMAHeapName, MI_U8 *strRingPoolName, MI_SYS_RingPool_Config_t *pstRingPoolConfig, MI_SYS_RINGPOOL_HANDLE *pHandle);
 inline mi_internal_ringpool_info *_MI_SYS_IMPL_FindRingPoolByRecord(mi_internal_ringpool_Res *pstRingPoolRes, const MI_SYS_RingPool_Record_t *pNextContentRecord);
@@ -202,7 +200,7 @@ static inline MI_S32 _MI_SYS_IMPL_GetRingPoolFreeSpace(mi_internal_ringpool_Res 
         if (CAM_OS_LIST_EMPTY(&pstRingPoolInfo->list_of_record))
         {
             pNextFreeSpace->PA = pstRingPoolInfo->PA;
-            pNextFreeSpace->u32Length = RINGPOOL_MIN(pstRingPoolRes->stConfig.u32SizeOfPool, MI_SYS_RINGPOOL_MAX_RECORD_LEN);
+            pNextFreeSpace->u32Length = pstRingPoolRes->stConfig.u32SizeOfPool;
             pNextFreeSpace->VA_In_Kernel = pstRingPoolInfo->VA_In_Kernel;
             return MI_SUCCESS;
         }
@@ -216,13 +214,13 @@ static inline MI_S32 _MI_SYS_IMPL_GetRingPoolFreeSpace(mi_internal_ringpool_Res 
         if (pstRingPoolRes->stConfig.u32SizeOfPool - record_end_offset >= pstRingPoolRes->stConfig.u32MinAllocSize)
         {
             pNextFreeSpace->PA = pstRingPoolInfo->PA + record_end_offset;
-            pNextFreeSpace->u32Length = RINGPOOL_MIN(pstRingPoolRes->stConfig.u32SizeOfPool - record_end_offset, MI_SYS_RINGPOOL_MAX_RECORD_LEN);
+            pNextFreeSpace->u32Length = pstRingPoolRes->stConfig.u32SizeOfPool - record_end_offset;
             pNextFreeSpace->VA_In_Kernel = pstRingPoolInfo->VA_In_Kernel + record_end_offset;
         }
         else
         {
             pNextFreeSpace->PA = pstRingPoolInfo->PA;
-            pNextFreeSpace->u32Length = RINGPOOL_MIN(pstRingPoolRes->stConfig.u32SizeOfPool, MI_SYS_RINGPOOL_MAX_RECORD_LEN);
+            pNextFreeSpace->u32Length = pstRingPoolRes->stConfig.u32SizeOfPool;
             pNextFreeSpace->VA_In_Kernel = pstRingPoolInfo->VA_In_Kernel;
         }
         return MI_SUCCESS;
@@ -269,20 +267,20 @@ static inline MI_S32 _MI_SYS_IMPL_GetRingPoolFreeSpace(mi_internal_ringpool_Res 
         if (record_beg_offset - record_end_offset < pstRingPoolRes->stConfig.u32MinAllocSize)
             return MI_ERR_SYS_NOMEM;
         pNextFreeSpace->PA = pstRingPoolInfo->PA + record_end_offset;
-        pNextFreeSpace->u32Length = RINGPOOL_MIN(record_beg_offset - record_end_offset, MI_SYS_RINGPOOL_MAX_RECORD_LEN);
+        pNextFreeSpace->u32Length = record_beg_offset - record_end_offset;
         pNextFreeSpace->VA_In_Kernel = pstRingPoolInfo->VA_In_Kernel + record_end_offset;
         return MI_SUCCESS;
     }
 
 USE_HEAD:
     pNextFreeSpace->PA = pstRingPoolInfo->PA;
-    pNextFreeSpace->u32Length = RINGPOOL_MIN(record_beg_offset, MI_SYS_RINGPOOL_MAX_RECORD_LEN);
+    pNextFreeSpace->u32Length = record_beg_offset;
     pNextFreeSpace->VA_In_Kernel = pstRingPoolInfo->VA_In_Kernel;
     return MI_SUCCESS;
 
 USE_TAIL:
     pNextFreeSpace->PA = pstRingPoolInfo->PA + record_end_offset;
-    pNextFreeSpace->u32Length = RINGPOOL_MIN(pstRingPoolRes->stConfig.u32SizeOfPool - record_end_offset, MI_SYS_RINGPOOL_MAX_RECORD_LEN);
+    pNextFreeSpace->u32Length = pstRingPoolRes->stConfig.u32SizeOfPool - record_end_offset;
     pNextFreeSpace->VA_In_Kernel = pstRingPoolInfo->VA_In_Kernel + record_end_offset;
     return MI_SUCCESS;
 }

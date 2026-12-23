@@ -69,6 +69,8 @@ struct mi_sys_mma_allocator_s
 
 typedef struct mi_sys_mma_allocator_s mi_sys_mma_allocator_t;
 
+MI_U16 mi_sys_mma_GetPageMode(void);
+
 MI_SYS_BufferAllocation_t *mi_sys_alloc_from_mma_allocators(const char *mma_heap_name, const char *buf_name, MI_SYS_BufConf_t *pstBufConfig, MI_SYS_FrameBufExtraConfig_t *pstBufExtraConf, MI_U64 u64Private);
 
 MI_SYS_BufferAllocation_t *mi_sys_mma_find_allocation_by_pa(long unsigned int phy_addr);

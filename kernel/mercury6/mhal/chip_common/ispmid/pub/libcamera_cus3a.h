@@ -81,6 +81,21 @@ typedef struct
 
 typedef struct
 {
+    MS_U8 nDevId;
+    MS_U8 nCh;
+} CusSync3AChanMap;
+
+typedef struct
+{
+    MS_U8 nChGroupID;
+    MS_U32 nChSync3AType;
+    MS_U8 nGroupSyncChNum;
+    CusSync3AChanMap stSync3AChMap[8];
+    MS_U32 nStatsPostProcessing;
+} __attribute__((packed)) CusSync3AInfo_t;
+
+typedef struct
+{
     MS_U32 Size;
     MS_U32 Change;
     MS_U32 Shutter;

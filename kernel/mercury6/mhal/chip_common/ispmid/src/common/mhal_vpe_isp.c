@@ -30,6 +30,8 @@ typedef struct
     MS_U32 u32IsDmaFbcEnable;
     MS_U32 nHdrBufAddrByMI;
     MS_U32 nEnIspHdrIMI;
+    MS_U32 nChGroupID;
+    MS_U32 nChSync3AType;
 } MHalVpeCtx_t;
 
 MS_BOOL MHalVpeCreateIspInstance(const MHalIspAllocPhyMem_t *pstAlloc, const MhalVpeIspCreate_t *pstCfg, void **pCtx);
@@ -751,6 +753,8 @@ MS_BOOL _MHalIspInit(void *pCtx, MHalIspTopInputMode_e eMode, MHalPixelFormat_e 
     tAttr.eRotationType = (CameraRotationType_e)ctx->eRotationType;
     tAttr.eHdrType = (CameraHDRType_e)ctx->eHDRMode;
     tAttr.u8ForceIspSclAckEnable = ctx->u8ForceIspSclAckEnable;
+    tAttr.nChGroupID = ctx->nChGroupID;
+    tAttr.nChSync3AType = ctx->nChSync3AType;
     memcpy(&tAttr.tIspSnrEarlyInitParam, &ctx->tIspSnrEarlyInitParam, sizeof(tAttr.tIspSnrEarlyInitParam));
 
     if (tAttr.ePixelFmt == eCameraPixelFormat_Invalid)
@@ -842,6 +846,8 @@ MS_BOOL MHalVpeIspInputConfig(void *pCtx, const MHalVpeIspInputConfig_t *pCfg)
         ctx->uSensorBindID = 0;
     ctx->u8ForceIspSclAckEnable = pCfg->bForceIspSclAckEnable;
     ctx->nEnIspHdrIMI = pCfg->bEnHdrIMI;
+    ctx->nChGroupID = pCfg->eChGroupID;
+    ctx->nChSync3AType = pCfg->eChSync3AType;
 
     ISPMID_INFO("%s ImgW=%d, ImgH=%d eMode:%d\n", __FUNCTION__, ctx->uImgW, ctx->uImgH, ctx->eMode);
 

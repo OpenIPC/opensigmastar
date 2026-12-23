@@ -142,6 +142,11 @@ MS_S32 MHAL_LDC_DestroyDevice(MHAL_LDC_DEV_HANDLE pDevHandle)
         LDC_ERR(221, "DeInit Module Fail\r\n");
     }
 
+    if (m_pvLdcDevHandle == pstDev)
+    {
+        m_pvLdcDevHandle = NULL;
+    }
+
     CamOsMutexDestroy(&pstDev->stDevMutex);
 
     CamOsMemRelease(pstDev);
@@ -165,9 +170,9 @@ MS_S32 MHAL_LDC_GetDevConfig(MHAL_LDC_DEV_HANDLE pDevHandle, MS_U32 eType, void 
         return E_MHAL_ERR_NULL_PTR;
     }
 
-    pstInst = pstDev->pstInsts[u32CurInstId];
+    pstInst = (u32CurInstId < CAM_OS_ARRAY_SIZE(pstDev->pstInsts)) ? pstDev->pstInsts[u32CurInstId] : NULL;
 
-    if (eType > 7)
+    if (eType > 7 || (eType > 1 && pstInst == NULL))
     {
         return E_MHAL_ERR_NULL_PTR;
     }
@@ -233,7 +238,12 @@ MS_S32 MHAL_LDC_CreateInstance(MHAL_LDC_DEV_HANDLE pDevHandle, MHAL_LDC_INST_HAN
         return E_MHAL_ERR_BUSY;
     }
 
-    pstInst->iInstIdx = CamOsAtomicRead(&pstDev->stInstCnt);
+    if (pstDev->pstInsts[0] == NULL)
+        pstInst->iInstIdx = 0;
+    else if (pstDev->pstInsts[1] == NULL)
+        pstInst->iInstIdx = 1;
+    else
+        pstInst->iInstIdx = 2;
 
     if (DRV_LDC_DevRegister(pstDev, pstInst) >= 0)
     {
@@ -242,6 +252,7 @@ MS_S32 MHAL_LDC_CreateInstance(MHAL_LDC_DEV_HANDLE pDevHandle, MHAL_LDC_INST_HAN
         return 0;
     }
 
+    CamOsMutexDestroy(&pstInst->stInstMutex);
     CamOsMemRelease(pstInst);
 
     return E_MHAL_ERR_ILLEGAL_PARAM;
@@ -517,7 +528,7 @@ MS_S32 MHAL_LDC_Trigger(MHAL_LDC_INST_HANDLE pInstHandle, MHAL_CMDQ_CmdqInterfac
             LDC_ERR(646, "CmdQ CurLen [%d] Overflow Max [%d]\r\n", pstInst->u32CurCmdLen, u32MaxCmdLen);
         }
 
-        while (0 == pstCmdQInf->MHAL_CMDQ_CheckBufAvailable(pstCmdQInf, pstInst->u32CurCmdLen + 10))
+        while (0 == pstCmdQInf->MHAL_CMDQ_CheckBufAvailable(pstCmdQInf, pstInst->u32CurCmdLen + 16))
         {
             pstCmdQInf->MHAL_CMDQ_ReadStatusCmdq(pstCmdQInf, &u32CmdQState);
 
@@ -547,6 +558,8 @@ MS_S32 MHAL_LDC_Trigger(MHAL_LDC_INST_HANDLE pInstHandle, MHAL_CMDQ_CmdqInterfac
         u32RegAddr = LDC_CMDQ_REG(LDC_CMDQ_BANK0, 0x36);
         u16RegValue = (MS_U16)pstInst->u32BlkFence;
         pstCmdQInf->MHAL_CMDQ_WriteRegCmdq(pstCmdQInf, u32RegAddr, u16RegValue);
+
+        pstCmdQInf->MHAL_CMDQ_CmdqPollRegBits(pstCmdQInf, LDC_CMDQ_REG(LDC_CMDQ_BANK1, 0x38), 0x0400, 0x0400, 1);
 
         s32CmdQRet = pstCmdQInf->MHAL_CMDQ_CmdqAddWaitEventCmd(pstCmdQInf, E_MHAL_CMDQEVE_LDC_TRIG);
         if (s32CmdQRet < 0)

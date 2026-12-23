@@ -4,6 +4,7 @@
 #include "mi_sys_datatype.h"
 #include "mi_sys.h"
 #include "sys_ioctl.h"
+#include <pthread.h>
 
 #define MI_MODULE_NAME "sys"
 
@@ -16,6 +17,76 @@
         _min1 < _min2 ? _min1 : _min2; \
     })
 #endif
+
+#define MI_SYS_DEV_FD_NUM 35
+
+static int g_mi_fd_table[MI_SYS_DEV_FD_NUM];
+static int g_mi_fd_pid;
+static pthread_mutex_t g_mi_fd_lock = PTHREAD_MUTEX_INITIALIZER;
+
+int _MI_SYS_OpenDevFd(const char *pszDev, int *ps32Fd, int *ps32Pid)
+{
+    int i, s32Fd, s32NewFd, s32LastFd = -1, s32FreeIdx = -1;
+
+    pthread_mutex_lock(&g_mi_fd_lock);
+    if (g_mi_fd_pid != getpid())
+    {
+        memset(g_mi_fd_table, 0xff, sizeof(g_mi_fd_table));
+        g_mi_fd_pid = getpid();
+    }
+
+    if (*ps32Fd == -1 || *ps32Pid != getpid())
+    {
+        for (i = 0; i < MI_SYS_DEV_FD_NUM; i++)
+        {
+            if (g_mi_fd_table[i] > s32LastFd)
+                s32LastFd = g_mi_fd_table[i];
+            if (g_mi_fd_table[i] < 0 && s32FreeIdx < 0)
+                s32FreeIdx = i;
+        }
+
+        s32Fd = open(pszDev, O_RDWR);
+        if (s32Fd >= 0 && s32Fd < s32LastFd)
+        {
+            s32NewFd = fcntl(s32Fd, F_DUPFD, s32LastFd);
+            if (s32NewFd >= 0)
+            {
+                close(s32Fd);
+                s32Fd = s32NewFd;
+            }
+        }
+        if (s32Fd >= 0)
+        {
+            fcntl(s32Fd, F_SETFD, fcntl(s32Fd, F_GETFD) | FD_CLOEXEC);
+            if (s32FreeIdx >= 0)
+                g_mi_fd_table[s32FreeIdx] = s32Fd;
+        }
+        *ps32Pid = getpid();
+        *ps32Fd = s32Fd;
+    }
+    s32Fd = *ps32Fd;
+    pthread_mutex_unlock(&g_mi_fd_lock);
+
+    return s32Fd;
+}
+
+int _MI_SYS_CloseDevFd(int *ps32Fd)
+{
+    int i, s32Ret;
+
+    pthread_mutex_lock(&g_mi_fd_lock);
+    s32Ret = close(*ps32Fd);
+    if (s32Ret == 0)
+    {
+        for (i = 0; i < MI_SYS_DEV_FD_NUM; i++)
+            if (g_mi_fd_table[i] == *ps32Fd)
+                g_mi_fd_table[i] = -1;
+        *ps32Fd = -1;
+    }
+    pthread_mutex_unlock(&g_mi_fd_lock);
+
+    return s32Ret;
+}
 
 MI_MODULE_DEFINE(sys)
 

@@ -228,7 +228,9 @@ static void mi_rgn_process_init(MI_COMMON_Client_t *client)
 static void mi_rgn_process_exit(MI_COMMON_Client_t *client)
 {
     printk(KERN_NOTICE "client [%d] disconnected, module:%s\n", client->pid, client->pstDevice->name);
+    CamOsMutexLock(&mutex);
     MI_RGN_IMPL_DeInit();
+    CamOsMutexUnlock(&mutex);
 }
 
 MODULE_LICENSE("Proprietary");

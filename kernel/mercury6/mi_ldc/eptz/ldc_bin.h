@@ -44,7 +44,7 @@ void ldc_bin_header_set(MHAL_LDC_HEADER_T *aptheader, void *apteptz_data);
 
 void ldc_bin_DeltaYX_convert(MHAL_LDC_DELTA_TBL_ENTRY_T *aptDeltaTbl, void *apldc_splitData, Q15 *delta_mapx_Q15, Q15 *delta_mapy_Q15);
 
-void ldc_bin_block_set(MHAL_LDC_BLK_CONFIG_T *aptblk, void *aptile, void *apldc_splitData);
+int ldc_bin_block_set(MHAL_LDC_BLK_CONFIG_T *aptblk, void *aptile, void *apldc_splitData);
 
 int ldc_bin_gen(ldc_bin_mi_cfg *aptldc_bin, void *apteptz_data);
 

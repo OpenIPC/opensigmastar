@@ -93,6 +93,8 @@ struct MI_SYS_InputPort_s
     MI_SYS_InputPortInferDAG_Info_t stInferDAGInfo;
     struct MI_SYS_BufferQueue_s stDumpInjectBufQueue;
     struct MI_SYS_BufferQueue_s stDumpBindInBufQueue;
+    CamOsTsem_t stPortStateSemlock;
+    CamOsCondition_t stTcondWaitBufClear;
 };
 
 typedef struct MI_SYS_InputPort_s MI_SYS_InputPort_t;
@@ -134,6 +136,9 @@ struct MI_SYS_OutputPort_s
     MI_BOOL bEnableLowLatency;
     MI_U32 u32LowLatencyParam;
     MI_U8 u8PortBufName[16];
+    CamOsTsem_t stPortStateSemlock;
+    CamOsCondition_t stTcondWaitBufClear;
+    CamOsAtomic_t usrOutputPortBufQueuePipeBufCnt;
 };
 
 typedef struct MI_SYS_OutputPort_s MI_SYS_OutputPort_t;
@@ -295,6 +300,7 @@ struct MI_SYS_DevPass_s
     MI_U32 bNewInputEnqueueEvent;
     MI_BOOL bInternalInputDequeueEvent;
     MI_BOOL bThreadExist;
+    MI_BOOL bRealtimeSlaveEvent;
     MI_U32 u32WorkerThreadStartJiffies;
     MI_S64 s64LastKickoffTimeStamp;
     MI_S64 s64LastNextToDoQueueApplyTimeStamp;
@@ -429,6 +435,7 @@ struct MI_SYS_BufHandleIdrData_s
     MI_PHY phyAddr;
     MI_U64 u64BufInfo;
     MI_SYS_UserPictureWotkThreadInfo_t *pstUserPictureWorkThreadInfo;
+    MI_S32 s32BufHandle;
 };
 
 typedef struct MI_SYS_BufHandleIdrData_s MI_SYS_BufHandleIdrData_t;
@@ -505,6 +512,7 @@ MI_S32 MI_SYS_IMPL_GetBindbyDest(MI_SYS_ChnPort_t *pstChnInputPort, MI_SYS_ChnPo
 MI_S32 MI_SYS_IMPL_GetVersion(MI_SYS_Version_t *pstVersion);
 
 MI_S32 MI_SYS_IMPL_GetCurPts(MI_U64 *pu64Pts);
+MI_S32 MI_SYS_IMPL_MiPts2BootTimePts(MI_U64 u64MiPts, MI_U64 *pu64BootPts);
 
 MI_S32 MI_SYS_IMPL_InitPtsBase(MI_U64 u64PtsBase);
 
@@ -550,7 +558,7 @@ MI_S32 MI_SYS_IMPL_DisableChannel(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32Ch
 
 MI_S32 MI_SYS_IMPL_EnableOutputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId);
 
-MI_S32 MI_SYS_IMPL_DisableOutputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId);
+MI_S32 MI_SYS_IMPL_DisableOutputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_BOOL bIsBlock, MI_S32 s32TimeOutMs);
 
 MI_S32 MI_SYS_IMPL_SetOutputPortBufExtConf(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_SYS_FrameBufExtraConfig_t *pstBufExtraConf);
 
@@ -570,7 +578,7 @@ MI_S32 MI_SYS_IMPL_SetOutputPortUserFIFOBlockMode(MI_SYS_DRV_HANDLE miSysDrvHand
 
 MI_S32 MI_SYS_IMPL_EnableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId);
 
-MI_S32 MI_SYS_IMPL_DisableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId);
+MI_S32 MI_SYS_IMPL_DisableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_BOOL bIsBlock, MI_S32 s32TimeOutMs);
 
 MI_S32 MI_SYS_IMPL_SetInputPortSidebandMsg(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_U64 u64SidebandMsg);
 

@@ -441,6 +441,46 @@ MI_S32 MI_ISP_IQ_GetALSC_CTRL(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_CTRL_
     MI_GETAPI(DevId, Channel, ID_API_ISP_IQ_ALSC_CTRL, MI_ISP_IQ_ALSC_CTRL_TYPE_t, data);
 }
 
+MI_S32 MI_ISP_IQ_SetALSC_ADJ(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_ADJ_t *data)
+{
+    MI_SETAPI(DevId, Channel, ID_API_ISP_IQ_ALSC_ADJ, MI_ISP_IQ_ALSC_ADJ_t, data);
+}
+
+MI_S32 MI_ISP_IQ_GetALSC_ADJ(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_ADJ_t *data)
+{
+    MI_GETAPI(DevId, Channel, ID_API_ISP_IQ_ALSC_ADJ, MI_ISP_IQ_ALSC_ADJ_t, data);
+}
+
+MI_S32 MI_ISP_IQ_SetALSC_OFFSET(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_OFFSET_t *data)
+{
+    MI_SETAPI(DevId, Channel, ID_API_ISP_IQ_ALSC_OFFSET, MI_ISP_IQ_ALSC_OFFSET_t, data);
+}
+
+MI_S32 MI_ISP_IQ_GetALSC_OFFSET(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_OFFSET_t *data)
+{
+    MI_GETAPI(DevId, Channel, ID_API_ISP_IQ_ALSC_OFFSET, MI_ISP_IQ_ALSC_OFFSET_t, data);
+}
+
+MI_S32 MI_ISP_IQ_SetSTITCH_LPF(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_STITCH_LPF_TYPE_t *data)
+{
+    MI_SETAPI(DevId, Channel, ID_API_ISP_IQ_STITCH_LPF, MI_ISP_IQ_STITCH_LPF_TYPE_t, data);
+}
+
+MI_S32 MI_ISP_IQ_GetSTITCH_LPF(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_STITCH_LPF_TYPE_t *data)
+{
+    MI_GETAPI(DevId, Channel, ID_API_ISP_IQ_STITCH_LPF, MI_ISP_IQ_STITCH_LPF_TYPE_t, data);
+}
+
+MI_S32 MI_ISP_IQ_SetAwbAlign(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_AwbAlign_t *data)
+{
+    MI_SETAPI(DevId, Channel, ID_API_ISP_IQ_AWBALIGN, MI_ISP_IQ_AwbAlign_t, data);
+}
+
+MI_S32 MI_ISP_IQ_GetAwbAlign(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_AwbAlign_t *data)
+{
+    MI_GETAPI(DevId, Channel, ID_API_ISP_IQ_AWBALIGN, MI_ISP_IQ_AwbAlign_t, data);
+}
+
 MI_S32 MI_ISP_IQ_SetNRLuma_Adv(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_NRLuma_Adv_TYPE_t *data)
 {
     MI_SETAPI(DevId, Channel, ID_API_ISP_IQ_NR2D_LUMA_ADV, MI_ISP_IQ_NRLuma_Adv_TYPE_t, data);
@@ -813,6 +853,16 @@ MI_S32 MI_ISP_AE_GetStabilizer(MI_U32 DevId, MI_U32 Channel, MI_ISP_AE_STABILIZE
     MI_GETAPI(DevId, Channel, ID_API_ISP_AE_STABILIZER, MI_ISP_AE_STABILIZER_TYPE_t, data);
 }
 
+MI_S32 MI_ISP_AE_SetLumaWgt(MI_U32 DevId, MI_U32 Channel, MI_ISP_AE_LUMA_WGT_TYPE_t *data)
+{
+    MI_SETAPI(DevId, Channel, ID_API_ISP_AE_LUMA_WGT, MI_ISP_AE_LUMA_WGT_TYPE_t, data);
+}
+
+MI_S32 MI_ISP_AE_GetLumaWgt(MI_U32 DevId, MI_U32 Channel, MI_ISP_AE_LUMA_WGT_TYPE_t *data)
+{
+    MI_GETAPI(DevId, Channel, ID_API_ISP_AE_LUMA_WGT, MI_ISP_AE_LUMA_WGT_TYPE_t, data);
+}
+
 MI_S32 MI_ISP_AE_SetDayNightDetection(MI_U32 DevId, MI_U32 Channel, MI_ISP_DAYNIGHT_DETECTION_TYPE_t *data)
 {
     MI_SETAPI(DevId, Channel, ID_API_ISP_AE_DAYNIGHT_DETECTION, MI_ISP_DAYNIGHT_DETECTION_TYPE_t, data);
@@ -1109,6 +1159,11 @@ MI_S32 MI_ISP_AF_GetSearch(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_SEARCH_TYPE_t
     MI_GETAPI(DevId, Channel, ID_API_ISP_AF_SEARCH, MI_ISP_AF_SEARCH_TYPE_t, data);
 }
 
+MI_S32 MI_ISP_AF_QueryInfo(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_QUERY_INFO_TYPE_t *data)
+{
+    MI_GETAPI(DevId, Channel, ID_API_ISP_AF_QUERY_FOCUS_INFO, MI_ISP_AF_QUERY_INFO_TYPE_t, data);
+}
+
 MI_S32 MI_ISP_ALGO_SET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 ApiLen, MI_U8 *pApiBuf)
 {
     MI_S32 ret = -1;
@@ -1310,6 +1365,26 @@ MI_S32 MI_ISP_ALGO_SET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 Ap
             MI_ISP_SET(MI_ISP_IQ_SetALSC_CTRL, MI_ISP_IQ_ALSC_CTRL_TYPE_t);
         }
         break;
+        case ID_API_ISP_IQ_ALSC_ADJ:
+        {
+            MI_ISP_SET(MI_ISP_IQ_SetALSC_ADJ, MI_ISP_IQ_ALSC_ADJ_t);
+        }
+        break;
+        case ID_API_ISP_IQ_ALSC_OFFSET:
+        {
+            MI_ISP_SET(MI_ISP_IQ_SetALSC_OFFSET, MI_ISP_IQ_ALSC_OFFSET_t);
+        }
+        break;
+        case ID_API_ISP_IQ_STITCH_LPF:
+        {
+            MI_ISP_SET(MI_ISP_IQ_SetSTITCH_LPF, MI_ISP_IQ_STITCH_LPF_TYPE_t);
+        }
+        break;
+        case ID_API_ISP_IQ_AWBALIGN:
+        {
+            MI_ISP_SET(MI_ISP_IQ_SetAwbAlign, MI_ISP_IQ_AwbAlign_t);
+        }
+        break;
         case ID_API_ISP_IQ_DEFECT_PIXEL_CLUSTER:
         {
             MI_ISP_SET(MI_ISP_IQ_SetDynamicDP_CLUSTER, MI_ISP_IQ_DYNAMIC_DP_CLUSTER_TYPE_t);
@@ -1473,6 +1548,11 @@ MI_S32 MI_ISP_ALGO_SET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 Ap
         case ID_API_ISP_AE_STABILIZER:
         {
             MI_ISP_SET(MI_ISP_AE_SetStabilizer, MI_ISP_AE_STABILIZER_TYPE_t);
+        }
+        break;
+        case ID_API_ISP_AE_LUMA_WGT:
+        {
+            MI_ISP_SET(MI_ISP_AE_SetLumaWgt, MI_ISP_AE_LUMA_WGT_TYPE_t);
         }
         break;
         case ID_API_ISP_AWB_ATTR:
@@ -1828,6 +1908,26 @@ MI_S32 MI_ISP_ALGO_GET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 *A
             MI_ISP_GET(MI_ISP_IQ_GetALSC_CTRL, MI_ISP_IQ_ALSC_CTRL_TYPE_t);
         }
         break;
+        case ID_API_ISP_IQ_ALSC_ADJ:
+        {
+            MI_ISP_GET(MI_ISP_IQ_GetALSC_ADJ, MI_ISP_IQ_ALSC_ADJ_t);
+        }
+        break;
+        case ID_API_ISP_IQ_ALSC_OFFSET:
+        {
+            MI_ISP_GET(MI_ISP_IQ_GetALSC_OFFSET, MI_ISP_IQ_ALSC_OFFSET_t);
+        }
+        break;
+        case ID_API_ISP_IQ_STITCH_LPF:
+        {
+            MI_ISP_GET(MI_ISP_IQ_GetSTITCH_LPF, MI_ISP_IQ_STITCH_LPF_TYPE_t);
+        }
+        break;
+        case ID_API_ISP_IQ_AWBALIGN:
+        {
+            MI_ISP_GET(MI_ISP_IQ_GetAwbAlign, MI_ISP_IQ_AwbAlign_t);
+        }
+        break;
         case ID_API_ISP_IQ_DEFECT_PIXEL_CLUSTER:
         {
             MI_ISP_GET(MI_ISP_IQ_GetDynamicDP_CLUSTER, MI_ISP_IQ_DYNAMIC_DP_CLUSTER_TYPE_t);
@@ -2028,6 +2128,11 @@ MI_S32 MI_ISP_ALGO_GET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 *A
             MI_ISP_GET(MI_ISP_AE_GetStabilizer, MI_ISP_AE_STABILIZER_TYPE_t);
         }
         break;
+        case ID_API_ISP_AE_LUMA_WGT:
+        {
+            MI_ISP_GET(MI_ISP_AE_GetLumaWgt, MI_ISP_AE_LUMA_WGT_TYPE_t);
+        }
+        break;
         case ID_API_ISP_AE_DAYNIGHT_DETECTION:
         {
             MI_ISP_GET(MI_ISP_AE_GetDayNightDetection, MI_ISP_DAYNIGHT_DETECTION_TYPE_t);
@@ -2163,6 +2268,11 @@ MI_S32 MI_ISP_ALGO_GET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 *A
             MI_ISP_GET(MI_ISP_AF_GetSearch, MI_ISP_AF_SEARCH_TYPE_t);
         }
         break;
+        case ID_API_ISP_AF_QUERY_FOCUS_INFO:
+        {
+            MI_ISP_GET(MI_ISP_AF_QueryInfo, MI_ISP_AF_QUERY_INFO_TYPE_t);
+        }
+        break;
         case ID_API_PLUGIN_WBCT:
         {
             MI_ISP_GET(MI_ISP_AWB_GetCTCaliAttr, MI_ISP_AWB_CT_CALI_TYPE_t);
@@ -2283,6 +2393,11 @@ MI_S32 call_MI_ISP_AE_SetStrategyEX(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_
 MI_S32 call_MI_ISP_AE_SetStabilizer(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num)
 {
     MI_CALL_SETAPI(MI_ISP_AE_SetStabilizer, MI_ISP_AE_STABILIZER_TYPE_t);
+}
+
+MI_S32 call_MI_ISP_AE_SetLumaWgt(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num)
+{
+    MI_CALL_SETAPI(MI_ISP_AE_SetLumaWgt, MI_ISP_AE_LUMA_WGT_TYPE_t);
 }
 
 MI_S32 call_MI_ISP_AWB_SetAttr(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num)
@@ -2565,6 +2680,26 @@ MI_S32 call_MI_ISP_IQ_SetALSC_CTRL(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_a
     MI_CALL_SETAPI(MI_ISP_IQ_SetALSC_CTRL, MI_ISP_IQ_ALSC_CTRL_TYPE_t);
 }
 
+MI_S32 call_MI_ISP_IQ_SetALSC_ADJ(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num)
+{
+    MI_CALL_SETAPI(MI_ISP_IQ_SetALSC_ADJ, MI_ISP_IQ_ALSC_ADJ_t);
+}
+
+MI_S32 call_MI_ISP_IQ_SetALSC_OFFSET(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num)
+{
+    MI_CALL_SETAPI(MI_ISP_IQ_SetALSC_OFFSET, MI_ISP_IQ_ALSC_OFFSET_t);
+}
+
+MI_S32 call_MI_ISP_IQ_SetSTITCH_LPF(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num)
+{
+    MI_CALL_SETAPI(MI_ISP_IQ_SetSTITCH_LPF, MI_ISP_IQ_STITCH_LPF_TYPE_t);
+}
+
+MI_S32 call_MI_ISP_IQ_SetAwbAlign(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num)
+{
+    MI_CALL_SETAPI(MI_ISP_IQ_SetAwbAlign, MI_ISP_IQ_AwbAlign_t);
+}
+
 MI_S32 call_MI_ISP_IQ_SetDefog(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num)
 {
     MI_CALL_SETAPI(MI_ISP_IQ_SetDefog, MI_ISP_IQ_DEFOG_TYPE_t);
@@ -2659,6 +2794,7 @@ static MI_ISP_EXCUTE_CMD_ARRAY_t isp_cmd_tbl[] =
     {MI_ISP_CAMERA_CMD_SET_API, ID_API_ISP_AE_HDR, call_MI_ISP_AE_SetAEHDR},
     {MI_ISP_CAMERA_CMD_SET_API, ID_API_ISP_AE_MANUAL_EXPO_SHORT, call_MI_ISP_AE_SetManualShortExpo},
     {MI_ISP_CAMERA_CMD_SET_API, ID_API_ISP_AE_STABILIZER, call_MI_ISP_AE_SetStabilizer},
+    {MI_ISP_CAMERA_CMD_SET_API, ID_API_ISP_AE_LUMA_WGT, call_MI_ISP_AE_SetLumaWgt},
     {MI_ISP_CAMERA_CMD_SET_API, ID_API_ISP_AE_STRATEGY_EX, call_MI_ISP_AE_SetStrategyEX},
     {MI_ISP_CAMERA_CMD_SET_API, ID_API_ISP_AWB_ATTR, call_MI_ISP_AWB_SetAttr},
     {MI_ISP_CAMERA_CMD_SET_API, ID_API_ISP_AWB_ATTR_EX, call_MI_ISP_AWB_SetAttrEx},
@@ -2717,6 +2853,10 @@ static MI_ISP_EXCUTE_CMD_ARRAY_t isp_cmd_tbl[] =
     {MI_ISP_CAMERA_CMD_SET_API, ID_API_ISP_IQ_ALSC, call_MI_ISP_IQ_SetALSC},
     {MI_ISP_CAMERA_CMD_SET_API, ID_API_ISP_IQ_LSC_CTRL, call_MI_ISP_IQ_SetLSC_CTRL},
     {MI_ISP_CAMERA_CMD_SET_API, ID_API_ISP_IQ_ALSC_CTRL, call_MI_ISP_IQ_SetALSC_CTRL},
+    {MI_ISP_CAMERA_CMD_SET_API, ID_API_ISP_IQ_ALSC_ADJ, call_MI_ISP_IQ_SetALSC_ADJ},
+    {MI_ISP_CAMERA_CMD_SET_API, ID_API_ISP_IQ_ALSC_OFFSET, call_MI_ISP_IQ_SetALSC_OFFSET},
+    {MI_ISP_CAMERA_CMD_SET_API, ID_API_ISP_IQ_STITCH_LPF, call_MI_ISP_IQ_SetSTITCH_LPF},
+    {MI_ISP_CAMERA_CMD_SET_API, ID_API_ISP_IQ_AWBALIGN, call_MI_ISP_IQ_SetAwbAlign},
     {MI_ISP_CAMERA_CMD_SET_API, ID_API_ISP_IQ_DEFECT_PIXEL_CLUSTER, call_MI_ISP_IQ_SetDynamicDP_CLUSTER},
     {MI_ISP_CAMERA_CMD_SET_API, ID_API_ISP_IQ_NR2D_LUMA_ADV, call_MI_ISP_IQ_SetNRLuma_Adv},
     {MI_ISP_CAMERA_CMD_SET_API, ID_API_ISP_IQ_NR2D_CHROMA_ADV, call_MI_ISP_IQ_SetNRChroma_Adv},
@@ -3025,6 +3165,11 @@ MI_S32 MI_ISP_API_Reset(MI_U32 DevId, MI_U32 Channel, MI_U16 APIID)
         case API20_DM:
         {
             MI_RESET_API(MI_ISP_IQ_SetDEMOSAIC, MI_ISP_IQ_DEMOSAIC_TYPE_t);
+        }
+        break;
+        case API20_STITCH_LPF:
+        {
+            MI_RESET_API(MI_ISP_IQ_SetSTITCH_LPF, MI_ISP_IQ_STITCH_LPF_TYPE_t);
         }
         break;
         default:

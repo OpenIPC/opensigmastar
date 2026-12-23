@@ -57,6 +57,7 @@ typedef struct
     char histo1[512];
     char af[7168];
     char awb_short_frame[34560];
+    char histo0_short_frame[512];
     char rgbir[512];
     char ne[576];
 } HalIspStaticMem_t;

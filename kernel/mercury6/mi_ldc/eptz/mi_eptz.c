@@ -71,6 +71,7 @@ mi_eptz_err mi_eptz_config_set(mi_eptz_chnattr_t *ptchnattr, mi_eptz_para *ptcon
     ptconfig->hw_mode = -1;
     ptconfig->x_resize_ratio = 100;
     ptconfig->y_resize_ratio = 100;
+    ptconfig->pixel_size = EPTZ_PIXEL_SIZE_NONE;
 
     pos = 0;
     while (pos < len)
@@ -222,8 +223,8 @@ mi_eptz_err mi_eptz_config_set(mi_eptz_chnattr_t *ptchnattr, mi_eptz_para *ptcon
             case 'k':
                 start = dash + 3;
                 sscanf_ldc(&buf[start], "%d%n", &ptconfig->calib_type, &count);
-                if ((unsigned int)ptconfig->calib_type > 2)
-                    EPTZ_ERR("%d:%d -d expects 0, 1 or 2\n", 0, start);
+                if ((unsigned int)ptconfig->calib_type > 3)
+                    EPTZ_ERR("%d:%d -d expects 0, 1, 2 or 3\n", 0, start);
                 pos = start + count;
                 break;
             case 'm':
@@ -403,6 +404,7 @@ mi_eptz_err mi_eptz_config_parse(char *pszFileName, mi_eptz_para *ptconfig_para)
     ptconfig->hw_mode = -1;
     ptconfig->x_resize_ratio = 100;
     ptconfig->y_resize_ratio = 100;
+    ptconfig->pixel_size = EPTZ_PIXEL_SIZE_NONE;
     ptconfig->calib_type = 0;
     no_in_folder = 1;
 
@@ -557,8 +559,8 @@ mi_eptz_err mi_eptz_config_parse(char *pszFileName, mi_eptz_para *ptconfig_para)
             case 'k':
                 start = dash + 3;
                 sscanf_ldc(&buf[start], "%d%n", &ptconfig->calib_type, &count);
-                if ((unsigned int)ptconfig->calib_type > 2)
-                    EPTZ_ERR("%d:%d -d expects 0, 1 or 2\n", 0, start);
+                if ((unsigned int)ptconfig->calib_type > 3)
+                    EPTZ_ERR("%d:%d -d expects 0, 1, 2 or 3\n", 0, start);
                 pos = start + count;
                 break;
             case 'm':

@@ -116,6 +116,7 @@ typedef enum
     E_ISP_SYNC3A_TYPE_AE = 1,
     E_ISP_SYNC3A_TYPE_AWB = 2,
     E_ISP_SYNC3A_TYPE_IQ = 4,
+    E_ISP_SYNC3A_TYPE_1ST_SNR_ONLY = 0x10,
 } MhalVpeIspSync3AType_e;
 
 typedef enum
@@ -278,6 +279,7 @@ MS_BOOL MHalVpeDestroyIspInstance(void *pCtx);
 MS_BOOL MHalVpeIspProcess(void *pCtx, MHAL_CMDQ_CmdqInterface_t *pstCmdQInfo, const MHalVpeIspProcessConfig_t *pstProcessCfg);
 
 MS_BOOL MHalVpeIspInputConfig(void *pCtx, const MHalVpeIspInputConfig_t *pCfg);
+MS_BOOL MHalVpeIspConfigAckTie1(void *pCtx, MS_BOOL bEn);
 
 void MHalVpeIspInputClose(void *pCtx);
 

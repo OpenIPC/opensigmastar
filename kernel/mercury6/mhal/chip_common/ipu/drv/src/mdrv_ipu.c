@@ -1,5 +1,6 @@
 #include <linux/io.h>
 #include <linux/kernel.h>
+#include <linux/string.h>
 #include "cam_os_wrapper.h"
 #include "voltage_ctrl.h"
 #include "../inc/mdrv_ipu_common.h"
@@ -25,6 +26,8 @@
 
 #define IPU_DEFAULT_FREQ_MHZ   900
 
+#define IPU_HAL_VERSION        "T_0.4_210224"
+
 
 int MDRV_IPU_GET_DLAPowerSts(void);
 void MDRV_IPU_DLA_PowerOn(void);
@@ -36,6 +39,7 @@ unsigned int MDRV_IPU_Get_FirmwareDataStart(void);
 unsigned int MDRV_IPU_Get_FirmwareDataEnd(void);
 unsigned int MDRV_IPU_Get_MappingOffset(void);
 void MDRV_IPU_MappingIO(void);
+void MDRV_IPU_UnmappingIO(void);
 int MDRV_IPU_Init(MHAL_IPU_InitFirmware_t *pstFirmwareAttr);
 int MDRV_IPU_Shutdown_RISCV_IPU(void);
 void MDRV_IPU_Set_OPP_TB(MHAL_Freq_Vol_t *opp_tb, unsigned int len);
@@ -47,6 +51,7 @@ void MDRV_IPU_ClkDeinit(void);
 int MDRV_IPU_clr_irq(void);
 void MDRV_IPU_Get_Firmware_Info(MHAL_IPU_FirmwareSize_t *pstFirmwareSize);
 void MDRV_IPU_Get_Full_Fw_Info(MHAL_IPU_InitFirmware_t *pstFwInfo, unsigned int *pu32RisvPCReg, unsigned int *pu32RisvLatestAddressReg);
+void MDRV_IPU_Get_Hal_Ver(char *pStore, int len);
 
 static unsigned int mapping_offset;
 static MHAL_IPU_InitFirmware_t gstFwInfo;
@@ -116,10 +121,22 @@ EXPORT_SYMBOL(MDRV_IPU_Get_MappingOffset);
 
 void MDRV_IPU_MappingIO(void)
 {
+    if (g_VirtRiuBaseIPU)
+        return;
     g_VirtRiuBaseIPU = (unsigned long)ioremap(IPU_RIU_PHYS_BASE, IPU_RIU_SIZE);
     g_VirtRiuBaseChipTop = (unsigned long)ioremap(CHIPTOP_RIU_PHYS_BASE, IPU_RIU_SIZE);
 }
 EXPORT_SYMBOL(MDRV_IPU_MappingIO);
+
+void MDRV_IPU_UnmappingIO(void)
+{
+    if (!g_VirtRiuBaseIPU)
+        return;
+    iounmap((void *)g_VirtRiuBaseIPU);
+    iounmap((void *)g_VirtRiuBaseChipTop);
+    g_VirtRiuBaseIPU = 0;
+    g_VirtRiuBaseChipTop = 0;
+}
 
 int MDRV_IPU_Init(MHAL_IPU_InitFirmware_t *pstFirmwareAttr)
 {
@@ -398,3 +415,9 @@ void MDRV_IPU_Get_Full_Fw_Info(MHAL_IPU_InitFirmware_t *pstFwInfo, unsigned int 
     *pu32RisvLatestAddressReg = g_VirtRiuBaseIPU + 0x420050;
 }
 EXPORT_SYMBOL(MDRV_IPU_Get_Full_Fw_Info);
+
+void MDRV_IPU_Get_Hal_Ver(char *pStore, int len)
+{
+    strncpy(pStore, IPU_HAL_VERSION, len - 1);
+}
+EXPORT_SYMBOL(MDRV_IPU_Get_Hal_Ver);

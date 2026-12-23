@@ -60,6 +60,7 @@ int DrvIsp_IsHwPost3DNR(void);
 int DrvIsp_HWBufferAllocSize(void);
 int DrvIsp_HWBufferAssign(ISP_DRV_HANDLE handle, u32 nMiuAddr, u32 nVirt, u32 nSize, u8 bCacheable);
 int DrvIsp_AWB_SwitchHwBuffForHdrPipe(ISP_DRV_HANDLE handle, u8 bLongFrame);
+int DrvIsp_Histo_SwitchHwBuffForHdrPipe(ISP_DRV_HANDLE handle, u8 bLongFrame, int idx);
 int DrvIsp_GetStatisBufInfo(ISP_DRV_HANDLE handle, IspAllStats_t *pInfo);
 int DrvIsp_BufferPtrAssign(ISP_DRV_HANDLE handle, u32 nVirt, IspAllStats_t *pInfo);
 int DrvIsp_CopyStatisBufInfo(ISP_DRV_HANDLE handle, IspAllStats_t *pInfo);
@@ -161,7 +162,7 @@ unsigned int DrvIsp_Vif_GetHdrChOffset(void);
 unsigned int DrvIsp_Vif_GetInputMask(ISP_DRV_HANDLE handle);
 u32 DrvIsp_Vif_InputMask(ISP_DRV_HANDLE handle, u32 ch, u32 OnOff);
 u32 DrvIsp_GetIspInputMask(ISP_DRV_HANDLE handle, u32 ch);
-u32 DrvIsp_SetIspInputMask(ISP_DRV_HANDLE handle, u32 ch, u32 OnOff);
+u32 DrvIsp_SetIspInputMask(ISP_DRV_HANDLE handle, u32 ch, u32 OnOff, MS_BOOL bShadow);
 int DrvIsp_SetWdrClk(ISP_DRV_HANDLE handle, u32 OnOff);
 int DrvIsp_ShowIspInfo(ISP_DRV_HANDLE handle, char *sBuf, u32 nStrLen);
 int DrvIspEnableHwRegShadow(ISP_DRV_HANDLE handle, unsigned int channel, MS_BOOL enable);
@@ -171,6 +172,10 @@ int DrvIsp_AWB_GetStatsEnable(ISP_DRV_HANDLE handle, MS_BOOL *penable);
 int DrvIsp_AWB_SourceSelect(ISP_DRV_HANDLE handle, ISP_AWB_SOURCE_SELECT eSource);
 int DrvIsp_AWB_GetSourceSelect(ISP_DRV_HANDLE handle, ISP_AWB_SOURCE_SELECT *peSource);
 int DrvIsp_AWB_StatisticConfigHDR(ISP_DRV_HANDLE handle, IspInOutAttr_t *ptIspInOutAttr, ISP_AWB_SOURCE_SELECT eAwbSrcSel);
+int DrvIsp_Histo_StatsEnable(ISP_DRV_HANDLE handle, MS_BOOL enable, int idx);
+int DrvIsp_Histo_GetStatsEnable(ISP_DRV_HANDLE handle, MS_BOOL *penable, int idx);
+int DrvIsp_Histo_GetSourceSelect(ISP_DRV_HANDLE handle, ISP_HISTO_SOURCE_SELECT *peSource, int idx);
+int DrvIsp_Histo_StatisticConfigHDR(ISP_DRV_HANDLE handle, IspInOutAttr_t *ptIspInOutAttr, ISP_HISTO_SOURCE_SELECT eHistoSrcSel, int idx);
 u32 DrvIsp_GetDbgRotBaseAddr(ISP_DRV_HANDLE handle);
 u32 DrvIsp_GetDbgInputLineCnt(ISP_DRV_HANDLE handle);
 void DrvIsp_Dump_Reg(u16 BankNo);
@@ -341,6 +346,10 @@ int DrvIsp_ApplySimpleBayerShadow(ISP_DRV_HANDLE handle, HalIspRegShadow_t *pIsp
     case SHAD_NR3D:
         HalIsp_Apply3DNR(isp->hal, pIspShd, pIspShdPerFrame, eStage, 0);
         break;
+    case SHAD_OBC:
+        HalIsp_ApplyOBC(isp->hal, pIspShd, pIspShdPerFrame, eStage);
+        HalIsp_ApplyOBC_b(isp->hal, pIspShd, pIspShdPerFrame, eStage);
+        break;
     case SHAD_WDRLOC:
         HalIsp_ApplyWDR_LOC(isp->hal, pIspShd, pIspShdPerFrame, eStage);
         break;
@@ -444,6 +453,22 @@ int DrvIsp_AWB_SwitchHwBuffForHdrPipe(ISP_DRV_HANDLE handle, u8 bLongFrame)
 }
 EXPORT_SYMBOL(DrvIsp_AWB_SwitchHwBuffForHdrPipe);
 
+int DrvIsp_Histo_SwitchHwBuffForHdrPipe(ISP_DRV_HANDLE handle, u8 bLongFrame, int idx)
+{
+    drv_isp_handle *isp = (drv_isp_handle *)handle;
+
+    if (isp->ptHwStatisticsIpBuf.virt == NULL)
+    {
+        if (IspLogGetEn() & 0x2)
+            CamOsPrintf("%s, line:%d error!\n", __FUNCTION__, 324);
+        return -1;
+    }
+
+    ISP_HISTO_SetStatsBuf(isp->hal, isp->ptHwStatisticsIpBuf.phys + HalIsp_HwStatisticsGetOffsetHisto(bLongFrame ? 0 : 2));
+    return 0;
+}
+EXPORT_SYMBOL(DrvIsp_Histo_SwitchHwBuffForHdrPipe);
+
 int DrvIsp_GetStatisBufInfo(ISP_DRV_HANDLE handle, IspAllStats_t *pInfo)
 {
     drv_isp_handle *isp = (drv_isp_handle *)handle;
@@ -458,6 +483,7 @@ int DrvIsp_GetStatisBufInfo(ISP_DRV_HANDLE handle, IspAllStats_t *pInfo)
     pInfo->pHisto1 = (void *)HalIsp_HwStatisticsGetBuffInfoHisto(isp->hal, 1);
     pInfo->pAF = (void *)HalIsp_HwStatisticsGetBuffInfoAF(isp->hal, 0);
     pInfo->pAWB_short_frame = (void *)HalIsp_HwStatisticsGetBuffInfoAWB(isp->hal, 1);
+    pInfo->pHisto0_Short_Frame = (void *)HalIsp_HwStatisticsGetBuffInfoHisto(isp->hal, 2);
     pInfo->pRGBIR = (void *)HalIsp_HwStatisticsGetBuffInfoRGBIR(isp->hal, 0);
     pInfo->pNE = (void *)HalIsp_HwStatisticsGetBuffInfoNE(isp->hal, 0);
 
@@ -480,6 +506,7 @@ int DrvIsp_BufferPtrAssign(ISP_DRV_HANDLE handle, u32 nVirt, IspAllStats_t *pInf
     pInfo->pHisto1 = HalIsp_HwStatisticsGetBuffInfoHisto(isp->hal, 1) ? (void *)(virt + HalIsp_HwStatisticsGetOffsetHisto(1)) : NULL;
     pInfo->pAF = HalIsp_HwStatisticsGetBuffInfoAF(isp->hal, 0) ? (void *)(virt + HalIsp_HwStatisticsGetOffsetAF(0)) : NULL;
     pInfo->pAWB_short_frame = HalIsp_HwStatisticsGetBuffInfoAWB(isp->hal, 1) ? (void *)(virt + HalIsp_HwStatisticsGetOffsetAWB(1)) : NULL;
+    pInfo->pHisto0_Short_Frame = HalIsp_HwStatisticsGetBuffInfoHisto(isp->hal, 2) ? (void *)(virt + HalIsp_HwStatisticsGetOffsetHisto(2)) : NULL;
     pInfo->pRGBIR = HalIsp_HwStatisticsGetBuffInfoRGBIR(isp->hal, 0) ? (void *)(virt + HalIsp_HwStatisticsGetOffsetRGBIR(0)) : NULL;
     pInfo->pNE = HalIsp_HwStatisticsGetBuffInfoNE(isp->hal, 0) ? (void *)(virt + HalIsp_HwStatisticsGetOffsetNE(0)) : NULL;
 
@@ -512,6 +539,11 @@ int DrvIsp_CopyStatisBufInfo(ISP_DRV_HANDLE handle, IspAllStats_t *pInfo)
         u32TempSize = HalIsp_HwStatisticsGetSizeHisto();
         if (u32TempBuff && u32TempSize)
             memcpy(pInfo->pHisto1, (void *)u32TempBuff, u32TempSize);
+
+        u32TempBuff = HalIsp_HwStatisticsGetBuffInfoHisto(isp->hal, 2);
+        u32TempSize = HalIsp_HwStatisticsGetSizeHisto();
+        if (u32TempBuff && u32TempSize)
+            memcpy(pInfo->pHisto0_Short_Frame, (void *)u32TempBuff, u32TempSize);
 
         u32TempBuff = HalIsp_HwStatisticsGetBuffInfoAWB(isp->hal, 0);
         u32TempSize = HalIsp_HwStatisticsGetSizeAWB();
@@ -775,6 +807,18 @@ int DrvIsp_Suspend(void)
 }
 EXPORT_SYMBOL(DrvIsp_Suspend);
 
+static void _DrvIsp_ResetDmaEngines(ISP_HAL_HANDLE hal)
+{
+    ISP_RDMAReset(hal, ISP_DMA_PIPE0);
+    ISP_RDMAReset(hal, ISP_DMA_PIPE1);
+    ISP_Dma420SwReset(hal, 1);
+    ISP_Dma420SwReset(hal, 0);
+    ISP_DNREngineSWReset(hal, 0, 1);
+    ISP_DNREngineSWReset(hal, 0, 0);
+    ISP_RotationSWReset(hal, 1);
+    ISP_RotationSWReset(hal, 0);
+}
+
 int DrvIsp_PowerOn(ISP_DRV_HANDLE handle, u8 FrameModeEn)
 {
     u32 ulisp_pipe_loop;
@@ -796,6 +840,10 @@ int DrvIsp_PowerOn(ISP_DRV_HANDLE handle, u8 FrameModeEn)
     ISP_PixelTopClkEnable(hal, 1);
     ISP_DpcClkEnable(hal, 1);
     ISP_WdrClkEnable(hal, 1);
+    ISP_DNREngineClockEnable(hal, 0, 1);
+    ISP_ROTEngineEnable(hal, 1);
+
+    _DrvIsp_ResetDmaEngines(hal);
 
     ISP_IrqClearCounter();
 
@@ -809,25 +857,32 @@ int DrvIsp_PowerOff(ISP_DRV_HANDLE handle, u8 FrameModeEn)
     drv_isp_handle *isp = (drv_isp_handle *)handle;
     ISP_HAL_HANDLE hal = isp->hal;
 
+    HalIspInputMask_RegShadow(hal, 0, 0);
+    HalIspInputMask_RegShadow(hal, 1, 0);
+    HalIspInputMask(hal, 0, 1);
+    HalIspInputMask(hal, 1, 1);
+
     for (ulisp_pipe_loop = ISP_PIPE_0; ulisp_pipe_loop < ISP_PIPE_MAX; ulisp_pipe_loop++)
     {
         ISP_SWReset(hal, ulisp_pipe_loop, 1);
         ISP_SWReset(hal, ulisp_pipe_loop, 0);
     }
 
+    _DrvIsp_ResetDmaEngines(hal);
+
     ISP_Isp2SclEnable(hal, 0);
     ISP_BayerTopClkEnable(hal, 0);
     ISP_PixelTopClkEnable(hal, 0);
     ISP_DpcClkEnable(hal, 0);
     ISP_WdrClkEnable(hal, 0);
+    ISP_DNREngineClockEnable(hal, 0, 0);
+    ISP_ROTEngineEnable(hal, 0);
     ISP_DisableISPDPClk(hal, 1);
     ISP_DisableRawDNClk(hal, 1);
 
     ISP_EnableISP(hal, ISP_PIPE_0, 0);
     ISP_EnableISP(hal, ISP_PIPE_1, 0);
     ISP_EnableISP(hal, ISP_PIPE_2, 0);
-    ISP_RDMAReset(hal, ISP_DMA_PIPE0);
-    ISP_RDMAReset(hal, ISP_DMA_PIPE1);
 
     return 0;
 }
@@ -1005,7 +1060,7 @@ int DrvIsp_3A_StatisticConfig(ISP_DRV_HANDLE handle, IspInOutAttr_t *ptIspInOutA
         ISP_AWB_StatsEnable(hal, 0);
         ISP_HISTO_StatsEnable(hal, 0, 0);
         ISP_HISTO_StatsEnable(hal, 0, 1);
-        ISP_AF_StatsEnable(hal, 0);
+        ISP_AF_StatsEnable(hal, 0, 0);
     }
     else
     {
@@ -1058,7 +1113,7 @@ int DrvIsp_3A_StatisticConfig(ISP_DRV_HANDLE handle, IspInOutAttr_t *ptIspInOutA
             }
 
             DrvIsp_SetAfROIMode(handle, ptIspInOutAttr->tAfWin.u16AfRoiMode, ptIspInOutAttr->tAfWin.u16VerticalBlockNum);
-            ISP_AF_StatsEnable(hal, bAfEnable);
+            ISP_AF_StatsEnable(hal, bAfEnable, !ptIspInOutAttr->bCameraReOpen);
         }
     }
 
@@ -1071,7 +1126,7 @@ int DrvIsp_3A_StatisticDisable(ISP_DRV_HANDLE handle)
     drv_isp_handle *isp = (drv_isp_handle *)handle;
     ISP_HAL_HANDLE hal = isp->hal;
 
-    ISP_AF_StatsEnable(hal, 0);
+    ISP_AF_StatsEnable(hal, 0, 0);
     ISP_AWB_StatsEnable(hal, 0);
     ISP_AE_StatsEnable(hal, 0);
     ISP_HISTO_StatsEnable(hal, 0, 0);
@@ -1902,10 +1957,12 @@ u32 DrvIsp_GetIspInputMask(ISP_DRV_HANDLE handle, u32 ch)
 }
 EXPORT_SYMBOL(DrvIsp_GetIspInputMask);
 
-u32 DrvIsp_SetIspInputMask(ISP_DRV_HANDLE handle, u32 ch, u32 OnOff)
+u32 DrvIsp_SetIspInputMask(ISP_DRV_HANDLE handle, u32 ch, u32 OnOff, MS_BOOL bShadow)
 {
     drv_isp_handle *isp = (drv_isp_handle *)handle;
     ISP_HAL_HANDLE hal = isp->hal;
+
+    HalIspInputMask_RegShadow(hal, ch, bShadow);
 
     return HalIspInputMask(hal, ch, OnOff);
 }
@@ -1998,6 +2055,47 @@ int DrvIsp_AWB_StatisticConfigHDR(ISP_DRV_HANDLE handle, IspInOutAttr_t *ptIspIn
     return 0;
 }
 EXPORT_SYMBOL(DrvIsp_AWB_StatisticConfigHDR);
+
+int DrvIsp_Histo_StatsEnable(ISP_DRV_HANDLE handle, MS_BOOL enable, int idx)
+{
+    drv_isp_handle *isp = (drv_isp_handle *)handle;
+    ISP_HAL_HANDLE hal = isp->hal;
+
+    return ISP_HISTO_StatsEnable(hal, enable, idx);
+}
+EXPORT_SYMBOL(DrvIsp_Histo_StatsEnable);
+
+int DrvIsp_Histo_GetStatsEnable(ISP_DRV_HANDLE handle, MS_BOOL *penable, int idx)
+{
+    drv_isp_handle *isp = (drv_isp_handle *)handle;
+    ISP_HAL_HANDLE hal = isp->hal;
+
+    return ISP_HISTO_GetStatsEnable(hal, penable, idx);
+}
+EXPORT_SYMBOL(DrvIsp_Histo_GetStatsEnable);
+
+int DrvIsp_Histo_GetSourceSelect(ISP_DRV_HANDLE handle, ISP_HISTO_SOURCE_SELECT *peSource, int idx)
+{
+    drv_isp_handle *isp = (drv_isp_handle *)handle;
+    ISP_HAL_HANDLE hal = isp->hal;
+
+    return ISP_HISTO_GetSourceSelect(hal, peSource, idx);
+}
+EXPORT_SYMBOL(DrvIsp_Histo_GetSourceSelect);
+
+int DrvIsp_Histo_StatisticConfigHDR(ISP_DRV_HANDLE handle, IspInOutAttr_t *ptIspInOutAttr, ISP_HISTO_SOURCE_SELECT eHistoSrcSel, int idx)
+{
+    drv_isp_handle *isp = (drv_isp_handle *)handle;
+    ISP_HISTO_WIN tIsp_Histo_Win;
+
+    if (isp == NULL || isp->hal == NULL)
+        return -1;
+
+    HalIsp_Histo_StatisticSrcConfig(isp->hal, ptIspInOutAttr, eHistoSrcSel, &tIsp_Histo_Win, idx);
+
+    return 0;
+}
+EXPORT_SYMBOL(DrvIsp_Histo_StatisticConfigHDR);
 
 u32 DrvIsp_GetDbgRotBaseAddr(ISP_DRV_HANDLE handle)
 {

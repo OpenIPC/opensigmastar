@@ -21,6 +21,7 @@
 #include "mhal_vif.h"
 #include "mi_sys_debug.h"
 
+#define MI_VIF_WAIT_TASK_ROUNDS 3
 #define MI_VIF_MAX_GROUP_NUM 4
 #define MI_VIF_MAX_GROUP_DEV_NUM 4
 #define MI_VIF_MAX_DEV_NUM (MI_VIF_MAX_GROUP_NUM * MI_VIF_MAX_GROUP_DEV_NUM)
@@ -1173,6 +1174,22 @@ static MI_S32 _MI_VIF_IMPL_Unmask(MI_U32 u32DevId)
     return s32Ret;
 }
 
+static MI_BOOL _MI_VIF_IMPL_RealtimePeerReady(MI_VIF_IMPL_DevRes_t *pstDevRes, mi_sys_ChnOutputTaskInfo_t *pstOutputTask)
+{
+    MI_SYS_BufInfo_t *pstBufInfo = pstOutputTask->pastOutputPortBufInfo[0];
+    MI_U64 u64SidebandMsg = 0;
+
+    if (pstBufInfo == NULL || pstBufInfo->eBufType != E_MI_SYS_BUFDATA_FRAME
+        || pstBufInfo->stFrameData.ePhylayoutType != REALTIME_FRAME_DATA)
+    {
+        return TRUE;
+    }
+
+    mi_sys_GetOutputPortSidebandMsg(pstDevRes->hMiDev, pstOutputTask->u32ChnId, 0, 0, &u64SidebandMsg);
+
+    return ((u64SidebandMsg >> 61) == 4 && (u64SidebandMsg & 1)) ? TRUE : FALSE;
+}
+
 static mi_sys_TaskStatus_e _MI_VIF_IMPL_EnqueueOutputTaskDev(struct MHAL_CMDQ_CmdqInterface_s *pstMHALCMDQ, mi_sys_ChnOutputTaskInfo_t *pstOutputTask,
                                                              void *pUsrData)
 {
@@ -1371,6 +1388,19 @@ static mi_sys_TaskStatus_e _MI_VIF_IMPL_EnqueueOutputTaskDev(struct MHAL_CMDQ_Cm
             if (_MI_VIF_IMPL_PortCfg(u32SubDevId, u32PortIndex) != MI_SUCCESS)
             {
                 DBG_ERR(1543, "dev %d, port cfg fail, retry later \n", u8DevId);
+                if (u32PortIndex == 0)
+                {
+                    eEnqueueOutputTaskStatus = E_MI_SYS_TASK_RETRY_LATER;
+                    goto EXIT;
+                }
+                pstOutputTask->bRewindOutputPortBuf[u32PortIndex] = TRUE;
+                eEnqueueOutputTaskStatus = E_MI_SYS_TASK_RUNING;
+                goto EXIT;
+            }
+
+            if (pstDevRes->bNeedVifUnmask == TRUE && _MI_VIF_IMPL_RealtimePeerReady(pstDevRes, pstOutputTask) != TRUE)
+            {
+                VIF_DEV_DBG(pstDevRes->u8DevId, VIF_DBG_LEVEL_DEV, 1594, "dev %d, realtime peer has not enqueued \n", pstDevRes->u8DevId);
                 if (u32PortIndex == 0)
                 {
                     eEnqueueOutputTaskStatus = E_MI_SYS_TASK_RETRY_LATER;
@@ -1663,7 +1693,7 @@ static mi_sys_TaskStatus_e _MI_VIF_IMPL_CheckOutputTaskStatusDev(MHAL_CMDQ_CmdqI
             continue;
         }
 
-        if (pstSubDevRes->bNeedVifUnmask == TRUE)
+        if (pstSubDevRes->bNeedVifUnmask == TRUE && _MI_VIF_IMPL_RealtimePeerReady(pstDevRes, pstOutputTask) == TRUE)
         {
             _MI_VIF_IMPL_Unmask(u32SubDevId);
         }
@@ -3408,6 +3438,11 @@ MI_S32 MI_VIF_IMPL_EnableDev(MI_VIF_DEV DevId)
 
     pstGroupRes = &g_stVifModRes.stGroupRes[groupId];
     pstDevRes = &pstGroupRes->stDevRes[devIdPerGroup];
+    if (!pstDevRes->hMiDev)
+    {
+        DBG_ERR(3754, "Dev%d is not created\n", DevId);
+        return MI_ERR_VIF_INVALID_DEVID;
+    }
 
     MI_VIF_DEV_DOWN_WRITE(3757, pstDevRes);
 
@@ -3474,6 +3509,30 @@ EXIT:
     return s32Ret;
 }
 
+static inline void _MI_VIF_IMPL_WaitPortTaskDone(MI_VIF_GROUP groupId, MI_VIF_DEV devIdPerGroup, MI_VIF_IMPL_DevRes_t *pstDevRes, MI_VIF_PORT portId)
+{
+    MI_VIF_IMPL_PortRes_t *pstPortRes = &pstDevRes->stPortRes[portId];
+    MI_U8 u8Round = 0;
+    MI_U8 u8Try = 0;
+
+    for (u8Round = 0; u8Round < MI_VIF_WAIT_TASK_ROUNDS; u8Round++)
+    {
+        for (u8Try = 0; u8Try < 50; u8Try++)
+        {
+            if (CamOsAtomicRead(&pstPortRes->stAtomTask) == 0)
+            {
+                return;
+            }
+            _MI_VIF_IMPL_FrameStartCallback(groupId * MI_VIF_MAX_GROUP_DEV_NUM + devIdPerGroup, E_VIF_EVENT_FRAME_START, NULL,
+                                            pstDevRes);
+            CamOsMsSleep(20);
+        }
+
+        DBG_WRN(4394, "group%d Dev %d port %d try 50, mhal not return %d buffer\n", groupId, devIdPerGroup, portId,
+                CamOsAtomicRead(&pstPortRes->stAtomTask));
+    }
+}
+
 MI_S32 MI_VIF_IMPL_DisableDev(MI_VIF_DEV DevId)
 {
     MI_VIF_GROUP groupId = MI_VIF_GET_GROUPID(DevId);
@@ -3485,6 +3544,11 @@ MI_S32 MI_VIF_IMPL_DisableDev(MI_VIF_DEV DevId)
     MI_BOOL bHavePortEnable = FALSE;
 
     MI_VIF_CHECK_PARA_RANGE(3825, DevId, 0, MI_VIF_MAX_DEV_NUM, MI_ERR_VIF_INVALID_DEVID);
+    if (!pstDevRes->hMiDev)
+    {
+        DBG_ERR(3826, "Dev%d is not created\n", DevId);
+        return MI_ERR_VIF_INVALID_DEVID;
+    }
 
     for (u8PortId = 0; u8PortId < MI_VIF_MAX_PORT_NUM; u8PortId++)
     {
@@ -3732,6 +3796,11 @@ MI_S32 MI_VIF_IMPL_EnableOutputPort(MI_VIF_DEV DevId, MI_VIF_PORT PortId)
 
     MI_VIF_CHECK_PARA_RANGE(4081, DevId, 0, MI_VIF_MAX_DEV_NUM, MI_ERR_VIF_INVALID_CHNID);
     MI_VIF_CHECK_PARA_RANGE(4082, PortId, 0, MI_VIF_MAX_PORT_NUM, MI_ERR_VIF_INVALID_PORTID);
+    if (!pstDevRes->hMiDev)
+    {
+        DBG_ERR(4083, "Dev%d is not created\n", DevId);
+        return MI_ERR_VIF_INVALID_DEVID;
+    }
 
     MI_VIF_DEV_DOWN_WRITE(4087, pstDevRes);
 
@@ -3872,21 +3941,8 @@ static inline MI_S32 _MI_VIF_IMPL_DisableAllOutputPort(MI_VIF_DEV DevId)
                 {
                     MI_VIF_IMPL_PortRes_t *pstSubPortRes = &pstSubDevRes->stPortRes[portId];
                     MI_VIF_IMPL_PortDbgInfo_t *pstSubPortDbgInfo = &pstSubPortRes->stPortDbgInfo;
-                    MI_U8 u8AtomCnt = 51;
 
-                    while (CamOsAtomicRead(&pstSubPortRes->stAtomTask))
-                    {
-                        u8AtomCnt--;
-                        _MI_VIF_IMPL_FrameStartCallback(u32SubDevId * MI_VIF_MAX_GROUP_DEV_NUM + devIdPerGroup, E_VIF_EVENT_FRAME_START,
-                                                        NULL, pstSubDevRes);
-                        if (u8AtomCnt == 0)
-                        {
-                            DBG_WRN(4256, "group%d Dev %d port %d try 50, mhal not return %d buffer\n", u32SubDevId, devIdPerGroup,
-                                    portId, CamOsAtomicRead(&pstSubPortRes->stAtomTask));
-                            break;
-                        }
-                        CamOsMsSleep(20);
-                    }
+                    _MI_VIF_IMPL_WaitPortTaskDone(u32SubDevId, devIdPerGroup, pstSubDevRes, portId);
 
                     pstSubPortDbgInfo->u8PortFps = 0;
                     pstSubPortDbgInfo->u8FloatFps = 0;
@@ -3914,6 +3970,11 @@ MI_S32 MI_VIF_IMPL_DisableOutputPort(MI_VIF_DEV DevId, MI_VIF_PORT PortId)
 
     MI_VIF_CHECK_PARA_RANGE(4282, DevId, 0, MI_VIF_MAX_DEV_NUM, MI_ERR_VIF_INVALID_DEVID);
     MI_VIF_CHECK_PARA_RANGE(4283, PortId, 0, MI_VIF_MAX_PORT_NUM, MI_ERR_VIF_INVALID_PORTID);
+    if (!pstDevRes->hMiDev)
+    {
+        DBG_ERR(4284, "Dev%d is not created, port %d\n", DevId, PortId);
+        return MI_ERR_VIF_INVALID_DEVID;
+    }
 
     DBG_ENTER(4285, "Dev%d, port %d \n", DevId, PortId);
 
@@ -3981,7 +4042,6 @@ MI_S32 MI_VIF_IMPL_DisableOutputPort(MI_VIF_DEV DevId, MI_VIF_PORT PortId)
         MI_VIF_IMPL_PortRes_t *pstSubPortRes = NULL;
         MI_VIF_IMPL_PortDbgInfo_t *pstSubPortDbgInfo = NULL;
         MI_U32 u32SubDevId = 0;
-        MI_U8 u8AtomCnt = 0;
 
         for (u32SubDevId = 0; u32SubDevId < MI_VIF_MAX_GROUP_NUM; u32SubDevId++)
         {
@@ -3992,20 +4052,7 @@ MI_S32 MI_VIF_IMPL_DisableOutputPort(MI_VIF_DEV DevId, MI_VIF_PORT PortId)
 
             if (pstGroupRes->stGroupAttr.u32GroupStitchMask & (1 << u32SubDevId))
             {
-                u8AtomCnt = 51;
-                while (CamOsAtomicRead(&pstSubPortRes->stAtomTask))
-                {
-                    u8AtomCnt--;
-                    _MI_VIF_IMPL_FrameStartCallback(u32SubDevId * MI_VIF_MAX_GROUP_DEV_NUM + devIdPerGroup, E_VIF_EVENT_FRAME_START, NULL,
-                                                    pstSubDevRes);
-                    if (u8AtomCnt == 0)
-                    {
-                        DBG_WRN(4394, "group%d Dev %d port %d try 50, mhal not return %d buffer\n", u32SubDevId, devIdPerGroup, PortId,
-                                CamOsAtomicRead(&pstSubPortRes->stAtomTask));
-                        break;
-                    }
-                    CamOsMsSleep(20);
-                }
+                _MI_VIF_IMPL_WaitPortTaskDone(u32SubDevId, devIdPerGroup, pstSubDevRes, PortId);
 
                 pstSubPortDbgInfo->u8PortFps = 0;
                 pstSubPortDbgInfo->u8FloatFps = 0;

@@ -39,6 +39,13 @@ typedef struct
     MS_U16 WobblingFlatSlopeTh;
 } AF_USER_SETTING;
 
+typedef struct
+{
+    MI_ISP_AF_QUERY_INFO_TYPE_t strQueryInfo;
+} AF_INFO;
+
+typedef MS_S32 (*AF_QueryInfo)(struct __cam_af_handle_t *, MI_ISP_AF_QUERY_INFO_TYPE_t *);
+
 typedef MS_S32 (*AF_Trigger)(struct __cam_af_handle_t *);
 
 typedef MS_S32 (*AF_ForceTrigger)(struct __cam_af_handle_t *, MS_CAM_BOOL *);
@@ -128,6 +135,7 @@ typedef enum
 
 struct __cam_af_handle_t
 {
+    AF_QueryInfo pAF_QueryInfo;
     AF_Trigger pAF_Trigger;
     AF_ForceTrigger pAF_ForceTrigger;
     AF_SetHWRoiMode pAF_SetHWRoiMode;
@@ -244,6 +252,7 @@ struct __cam_af_handle_t
     MS_U32 nDev;
     MS_U32 nCh;
     AF_USER_SETTING UserSetting;
+    AF_INFO Info;
     AfInitParam_t *AfInitParameter;
     AfInput_t *AfInputParameter;
     AfOutput_t *AfOutputParameter;

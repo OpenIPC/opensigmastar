@@ -38,6 +38,16 @@ M6_LIBS_libcam_fs_wrapper := $(M6_CAMOS_LIBS)
 
 all: $(M6_LIBS)
 
+M6_CAMOS_USERS := libcus3a libispalgo libmi_ai libmi_ao libmi_hdmi libmi_ipu libmi_jpd libmi_rgn libmi_sed \
+	libmi_shadow libmi_vdf libmi_venc
+$(foreach l,$(M6_CAMOS_USERS),$(eval M6_LIBS_$(l) += -L$(OUT) -lcam_os_wrapper))
+$(foreach l,$(M6_CAMOS_USERS),$(eval $(OUT)/$(l).so: $(OUT)/libcam_os_wrapper.so))
+M6_LIBS_libispalgo += -lm
+
+M6_SYSFD_USERS := $(filter-out libmi_sys,$(notdir $(patsubst %/,%,$(dir $(wildcard $(M6)/libmi_*/mi_syscall.h)))))
+$(foreach l,$(M6_SYSFD_USERS),$(eval M6_LIBS_$(l) += -L$(OUT) -lmi_sys))
+$(foreach l,$(M6_SYSFD_USERS),$(eval $(OUT)/$(l).so: $(OUT)/libmi_sys.so))
+
 define m6_lib
 $(1): $(OUT)/$(1).so
 $(OUT)/$(1).so: $(wildcard $(M6)/$(1)/*.c) $(wildcard $(M6)/$(1)/*.h)

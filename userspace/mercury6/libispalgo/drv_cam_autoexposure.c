@@ -8,6 +8,11 @@
 #include "drv_cam_autoexposure.h"
 #include "cam_os_wrapper.h"
 #include <math.h>
+#include <stdio.h>
+
+#define AE_SOFT_START_PARAM "/sys/module/mhal/parameters/drv_cam_autoexposure.ae_soft_start"
+
+static unsigned int ae_soft_start;
 
 #define FNX102AVXBASE(FNx10) (log2(CAM_OS_MAX((FNx10), 1) / 10.0) * 16384 * 2 + 0.5)
 #define USEC2TVXBASE(Usec) (log2(CAM_OS_MAX((Usec), 1) / 1000000.0) * -16384 + 0.5)
@@ -118,6 +123,8 @@ MS_S32 pAE_GetCurExpo(cam_ae_handle_t *handle, MS_U16 *u2FNx10, MS_U32 *u4Sensor
 MS_S32 pAE_GetCurShortExpo(cam_ae_handle_t *handle, MS_U16 *u2FNx10, MS_U32 *u4SensorGain, MS_U32 *u4ISPGain, MS_U32 *u4US);
 MS_S32 pAE_SetStabilizerParam(cam_ae_handle_t *handle, AE_STABILIZER_PARAM *StrStbParam);
 MS_S32 pAE_GetStabilizerParam(cam_ae_handle_t *handle, AE_STABILIZER_PARAM *StrStbParam);
+MS_S32 pAE_SetLumaWgtParam(cam_ae_handle_t *handle, AE_LUMA_WGT_PARAM *pstrLumaWgtParam);
+MS_S32 pAE_GetLumaWgtParam(cam_ae_handle_t *handle, AE_LUMA_WGT_PARAM *pstrLumaWgtParam);
 MS_S32 pAE_SetDayNightDetectionParam(cam_ae_handle_t *handle, AE_DAYNIGHT_DETECTION_PARAM *StrDNDetectParam);
 MS_S32 pAE_GetDayNightDetectionParam(cam_ae_handle_t *handle, AE_DAYNIGHT_DETECTION_PARAM *StrDNDetectParam);
 MS_S32 AE_FlickerFrequencyDetect(cam_ae_handle_t *handle);
@@ -135,6 +142,20 @@ MS_U32 AE_FindHistInfo(cam_ae_handle_t *handle);
 MS_U32 AE_FindIRHistInfo(cam_ae_handle_t *handle);
 MS_S32 AeInitParamConversion(AeHandle Handle, AeInitParam_t *init_param);
 
+static unsigned int AE_ReadSoftStart(void)
+{
+    unsigned int uVal = 0;
+    FILE *fp = fopen(AE_SOFT_START_PARAM, "r");
+
+    if (fp == NULL)
+        return 0;
+    if (fscanf(fp, "%u", &uVal) != 1)
+        uVal = 0;
+    fclose(fp);
+
+    return uVal;
+}
+
 AeHandle AeInit(ISP_DBGBUF_HANDLE CfgHandle, AeInitParam_t *init_param, AeInput_t *input_param, AeOutput_t *output_param)
 {
     MS_U16 i;
@@ -149,6 +170,7 @@ AeHandle AeInit(ISP_DBGBUF_HANDLE CfgHandle, AeInitParam_t *init_param, AeInput_
     ae_handle->AeOutputParameter = output_param;
     ae_handle->isp_dbg_buf_handle = CfgHandle;
 
+    ae_soft_start = AE_ReadSoftStart();
     AE_InitFuncPtr(ae_handle);
     AE_InitParameters(ae_handle);
 
@@ -275,17 +297,57 @@ AeHandle AeInit(ISP_DBGBUF_HANDLE CfgHandle, AeInitParam_t *init_param, AeInput_
     return ae_handle;
 }
 
+MS_S32 AE_CombineMultiDevice(cam_ae_handle_t *handle)
+{
+    AeInput_t *pInput = handle->AeInputParameter;
+    MS_U32 u4Num, x, y, i, u4Sum, u4Col;
+    MS_U8 uRow[8 * 32];
+
+    if (pInput->Size < sizeof(AeInput_t))
+        return 0;
+
+    u4Num = pInput->nDevNum;
+    if ((u4Num < 2) || (u4Num > 8) || !pInput->avgs || (pInput->AvgBlkX > 32))
+        return 0;
+
+    for (y = 0; y < pInput->AvgBlkY; y++)
+    {
+        for (x = 0; x < pInput->AvgBlkX * u4Num; x++)
+        {
+            u4Col = y * pInput->AvgBlkX + x % pInput->AvgBlkX;
+            uRow[x] = ((ISPAESample_t *)((MS_U8 *)&pInput->avgs[u4Col] + x / pInput->AvgBlkX * pInput->nDevStride))->y;
+        }
+
+        for (x = 0; x < pInput->AvgBlkX; x++)
+        {
+            for (i = 0, u4Sum = 0; i < u4Num; i++)
+                u4Sum += uRow[x * u4Num + i];
+            pInput->avgs[y * pInput->AvgBlkX + x].y = u4Sum / u4Num;
+        }
+    }
+
+    return 0;
+}
+
 MS_S32 DoAe(AeHandle _handle, AeInput_t *input_param, AeOutput_t *output_param)
 {
     AE_WIN win[2];
     MS_S32 rc;
     MS_CAM_BOOL bEnableAE;
     MS_U8 i;
+    MS_U32 u4IRGain;
     MS_U64 nRemainder = 0;
     cam_ae_handle_t *handle = (cam_ae_handle_t *)_handle;
 
     handle->AeInputParameter = input_param;
     handle->AeOutputParameter = output_param;
+    AE_CombineMultiDevice(handle);
+
+    if (handle->strRgbirParam.bEnable && (handle->eExpMode != AE_MODE_M))
+    {
+        input_param->IspGain = CAM_OS_MAX((input_param->IspGain * handle->strRgbirParam.u2IRFeedBakckRatio + 5000) / 10000, 1024);
+        input_param->IspGainHDR = CAM_OS_MAX((input_param->IspGainHDR * handle->strRgbirParam.u2IRFeedBakckRatio + 5000) / 10000, 1024);
+    }
 
     if (input_param->AvgBlkX != 32 || input_param->AvgBlkY != 32)
     {
@@ -352,6 +414,9 @@ MS_S32 DoAe(AeHandle _handle, AeInput_t *input_param, AeOutput_t *output_param)
     bEnableAE = handle->AeInputParameter->tAEDebug->AE_DEBUG_ENABLE_AE;
     handle->u2DbgLevel = handle->AeInputParameter->tAEDebug->AE_DEBUG_LEVEL;
 
+    if (ae_soft_start && (handle->SyncFrameCnt == 0))
+        AE_InitBV(handle);
+
     AE_ProcessAPI(handle);
 
     if (handle->strFlickerEx.strParam.bEnable == MS_FALSE)
@@ -386,7 +451,8 @@ MS_S32 DoAe(AeHandle _handle, AeInput_t *input_param, AeOutput_t *output_param)
 
     if ((handle->strFlickerEx.strParam.bEnable != MS_FALSE) || (handle->bAutoFlickerFrequencyDetection == MS_FALSE))
     {
-        handle->bOneShot = MS_FALSE;
+        if (!ae_soft_start)
+            handle->bOneShot = MS_FALSE;
         handle->u4DebandFPS = 0;
     }
 
@@ -446,6 +512,12 @@ MS_S32 DoAe(AeHandle _handle, AeInput_t *input_param, AeOutput_t *output_param)
     handle->AeOutputParameter->IspGainHDR = handle->strPlainShortExpo.u4ISPGain;
     handle->AeOutputParameter->SensorGainHDR = handle->strPlainShortExpo.u4SensorGain;
     handle->AeOutputParameter->ShutterHDR = handle->strPlainShortExpo.u4SensorUSec;
+    if (handle->strRgbirParam.bEnable && (handle->eExpMode != AE_MODE_M))
+    {
+        u4IRGain = AE_CalNewDGainWithIR(handle, 1024);
+        handle->AeOutputParameter->IspGain = (handle->AeOutputParameter->IspGain * u4IRGain + 512) >> 10;
+        handle->AeOutputParameter->IspGainHDR = (handle->AeOutputParameter->IspGainHDR * u4IRGain + 512) >> 10;
+    }
     handle->AeOutputParameter->i4BVx16384 = handle->i4CurBV;
     handle->AeOutputParameter->CurYx10 = handle->u4CurYx10[0][handle->uCurYSyncIdx];
     handle->AeOutputParameter->AvgYx10 = handle->u4AvgYx10[0];
@@ -533,6 +605,26 @@ MS_S32 AeRelease(AeHandle Handle)
     return 0;
 }
 
+static void AE_GetLumaWgtLut(AE_LUMA_WGT_PARAM *pParam, MS_U16 u2SatCnt, MS_U16 u2BlockNum, INTP_LUT *pstrLut)
+{
+    MS_S32 i4Strength, i4Weight;
+    MS_U16 i;
+
+    if (u2SatCnt == 0)
+        u2SatCnt = 1;
+    else if (u2SatCnt > u2BlockNum - 1)
+        u2SatCnt = u2BlockNum - 1;
+
+    i4Strength = Interp_LUT(pParam->strWeightSatCnt, u2SatCnt);
+
+    *pstrLut = pParam->strWeightLuma;
+    for (i = 0; i < pstrLut->u2NumOfPoints; i++)
+    {
+        i4Weight = (i4Strength * (pstrLut->i4Y[i] - 256) + 65536) >> 8;
+        pstrLut->i4Y[i] = (i4Weight < 1) ? 1 : ((i4Weight > 256) ? 256 : i4Weight);
+    }
+}
+
 static MS_S32 pAE_CalLumY(cam_ae_handle_t *handle)
 {
     MS_U8 WinIdx, i, j;
@@ -617,13 +709,44 @@ static MS_S32 pAE_CalLumY(cam_ae_handle_t *handle)
         MS_U8 NumX, NumY;
         MS_U8 uWeight;
         MS_U16 u2Yx10, u2BlockCnt, u2UserWinBlockIdx;
-        MS_U32 u4WeightSum;
+        MS_U16 u2LumaWgt, u2SatCnt;
+        MS_U64 u8WeightSum, u8LumaSum;
+        INTP_LUT strWeightLuma;
 
-        u4WeightSum = 0;
+        u8WeightSum = 0;
+        u8LumaSum = 0;
+        u2SatCnt = 0;
         handle->strAEStat.strWins[WinIdx].u4WghtYx10 = 0;
         handle->strAEStat.strWins[WinIdx].u4AvgYx10 = 0;
         NumX = handle->strAEStat.strWins[WinIdx].NumX;
         NumY = handle->strAEStat.strWins[WinIdx].NumY;
+        for (SW_H = 0; SW_H < NumY; SW_H++)
+        {
+            for (SW_W = 0; SW_W < NumX; SW_W++)
+            {
+                u2UserWinBlockIdx = SW_H * NumX + SW_W;
+
+                u2BlockCnt = handle->strAEStat.strWins[WinIdx].pBlockCnt[u2UserWinBlockIdx];
+
+                if (u2BlockCnt)
+                {
+                    if (u2BlockCnt > 1)
+                        u2Yx10 = (handle->strAEStat.strWins[WinIdx].pLumYSum[u2UserWinBlockIdx] * 10 + (u2BlockCnt >> 1)) / u2BlockCnt;
+                    else
+                        u2Yx10 = handle->strAEStat.strWins[WinIdx].pLumYSum[u2UserWinBlockIdx] * 10;
+
+                    handle->strAEStat.strWins[WinIdx].pSortedLumYx10[u2UserWinBlockIdx] = u2Yx10;
+                    if (u2Yx10 > handle->strLumaWgt.u2SatCntThd)
+                        u2SatCnt++;
+                    handle->strAEStat.strWins[WinIdx].u4AvgYx10 += u2Yx10;
+                    handle->strAEStat.strWins[WinIdx].pLumYx10[u2UserWinBlockIdx] = u2Yx10;
+                }
+            }
+        }
+
+        if (handle->strLumaWgt.bEnable)
+            AE_GetLumaWgtLut(&handle->strLumaWgt, u2SatCnt, NumX * NumY, &strWeightLuma);
+
         for (SW_H = 0; SW_H < NumY; SW_H++)
         {
             for (SW_W = 0; SW_W < NumX; SW_W++)
@@ -635,29 +758,17 @@ static MS_S32 pAE_CalLumY(cam_ae_handle_t *handle)
                 else
                     uWeight = 1;
 
-                u4WeightSum += uWeight;
-                u2BlockCnt = handle->strAEStat.strWins[WinIdx].pBlockCnt[u2UserWinBlockIdx];
+                u2Yx10 = handle->strAEStat.strWins[WinIdx].pLumYx10[u2UserWinBlockIdx];
+                u2LumaWgt = handle->strLumaWgt.bEnable ? Interp_LUT(strWeightLuma, u2Yx10) : 1;
+                u8WeightSum += (MS_U32)u2LumaWgt * uWeight;
 
-                if (u2BlockCnt)
-                {
-                    if (u2BlockCnt > 1)
-                        u2Yx10 = (handle->strAEStat.strWins[WinIdx].pLumYSum[u2UserWinBlockIdx] * 10 + (u2BlockCnt >> 1)) / u2BlockCnt;
-                    else
-                        u2Yx10 = handle->strAEStat.strWins[WinIdx].pLumYSum[u2UserWinBlockIdx] * 10;
-
-                    handle->strAEStat.strWins[WinIdx].pSortedLumYx10[u2UserWinBlockIdx] = u2Yx10;
-                    handle->strAEStat.strWins[WinIdx].u4WghtYx10 += uWeight * u2Yx10;
-                    handle->strAEStat.strWins[WinIdx].u4AvgYx10 += u2Yx10;
-                    handle->strAEStat.strWins[WinIdx].pLumYx10[u2UserWinBlockIdx] = u2Yx10;
-                }
+                if (handle->strAEStat.strWins[WinIdx].pBlockCnt[u2UserWinBlockIdx])
+                    u8LumaSum += (MS_U32)u2LumaWgt * uWeight * u2Yx10;
             }
         }
 
-        if (u4WeightSum)
-        {
-            handle->strAEStat.strWins[WinIdx].u4WghtYx10 =
-                (handle->strAEStat.strWins[WinIdx].u4WghtYx10 + (u4WeightSum >> 1)) / u4WeightSum;
-        }
+        if (u8WeightSum)
+            handle->strAEStat.strWins[WinIdx].u4WghtYx10 = (MS_U32)((u8LumaSum + (u8WeightSum >> 1)) / u8WeightSum);
 
         if ((NumX * NumY) != 0)
         {
@@ -807,6 +918,7 @@ MS_S32 pAE_ProcessAE(cam_ae_handle_t *handle)
                 }
                 handle->u4StableCnt++;
             }
+            handle->bOneShot = MS_FALSE;
         }
         else
         {
@@ -939,12 +1051,12 @@ static MS_U32 pAE_StrategyEX_GetGMBlendRatio(cam_ae_handle_t *handle)
         if (handle->u4SceneTargetx10 > handle->u4Targetx10)
         {
             handle->u2GMBlendRatioBuffer[0] = 512 + ((handle->u4SceneTargetx10 - handle->u4Targetx10) * 512 + (handle->strStrategyEx.u2MaxOffsetUp >> 1))
-                                                    / handle->strStrategyEx.u2MaxOffsetUp;
+                                                    / CAM_OS_MAX(handle->strStrategyEx.u2MaxOffsetUp, 1);
         }
         else if (handle->u4SceneTargetx10 < handle->u4Targetx10)
         {
             handle->u2GMBlendRatioBuffer[0] = 512 - ((handle->u4Targetx10 - handle->u4SceneTargetx10) * 512 + (handle->strStrategyEx.u2MaxOffsetDown >> 1))
-                                                    / handle->strStrategyEx.u2MaxOffsetDown;
+                                                    / CAM_OS_MAX(handle->strStrategyEx.u2MaxOffsetDown, 1);
         }
         else
         {
@@ -1808,10 +1920,7 @@ static MS_S32 pAE_CalPvExpo(cam_ae_handle_t *handle)
 
     if (handle->strRgbirParam.bEnable)
     {
-        if (handle->strRgbirParam.bIsValid)
-            AE_CalRGBIRTargetwithSmooth(handle);
-        else
-            handle->i4SmoothDeltaEV = 0;
+        AE_CalRGBIRTargetwithSmooth(handle);
     }
     else
     {
@@ -2052,7 +2161,19 @@ MS_S32 pAE_CalSmoothExpo(cam_ae_handle_t *handle)
     if ((abs(i4RatioDiff) < i4Min) && (abs(i4Diff) > 0))
         i4RatioDiff = ((i4Diff > 0) ? 1 : -1) * CAM_OS_MIN(abs(i4Diff), i4Min);
 
-    if (handle->bOneShot == MS_TRUE)
+    if ((handle->bOneShot == MS_TRUE) && ae_soft_start)
+    {
+        u4NewTargetx10 = u4CurYx10 + i4RatioDiff;
+        if (u4NewTargetx10 > u4CurYx10 * 1300 / 1000)
+            i4RatioDiff = ((u4CurYx10 > 10) && (u4CurYx10 * 300 >= 4000)) ? (u4CurYx10 * 300 / 1000) : 3;
+        else if (u4NewTargetx10 > u4CurYx10 * 1150 / 1000)
+            i4RatioDiff = u4CurYx10 * 100 / 1000;
+        else if (u4NewTargetx10 > u4CurYx10 * 1075 / 1000)
+            i4RatioDiff = u4CurYx10 * 75 / 1000;
+        u4NewTargetx10 = u4CurYx10 + i4RatioDiff;
+        u2YOffset = 0;
+    }
+    else if (handle->bOneShot == MS_TRUE)
     {
         u4NewTargetx10 = u4TargetYx10;
         u2YOffset = 0;
@@ -2064,7 +2185,7 @@ MS_S32 pAE_CalSmoothExpo(cam_ae_handle_t *handle)
     }
     handle->u4PredYx10 = u4NewTargetx10;
 
-    handle->u4DeltaEnergyRatio = (CAM_OS_MAX(CAM_OS_MAX(u4CurYx10, u2YOffset) + i4RatioDiff, u4NewTargetx10) << 10) / CAM_OS_MAX(u4CurYx10, u2YOffset);
+    handle->u4DeltaEnergyRatio = (CAM_OS_MAX(CAM_OS_MAX(u4CurYx10, u2YOffset) + i4RatioDiff, u4NewTargetx10) << 10) / CAM_OS_MAX(CAM_OS_MAX(u4CurYx10, u2YOffset), 1);
     handle->i4SmoothDeltaEV = log2(CAM_OS_MAX(CAM_OS_MAX(CAM_OS_MAX(u4CurYx10, u2YOffset) + i4RatioDiff, u4NewTargetx10), 1)) * 16384
                             - log2(CAM_OS_MAX(CAM_OS_MAX(u4CurYx10, u2YOffset), 1)) * 16384;
 
@@ -2120,10 +2241,9 @@ MS_S32 AE_CalRGBIRTargetwithSmooth(cam_ae_handle_t *handle)
     handle->strConvRatioLut.i4X[1] = u4NewTargetIRConsidered;
     handle->strConvRatioLut.i4X[2] = u4NewTargetIRConsidered;
     handle->u2CnvgRatio = CAM_OS_MAX(Interp_LUT(handle->strConvRatioLut, u4CurYx10), 10);
-    handle->u2CnvgRatio = CAM_OS_MIN(handle->u2CnvgRatio, 1024);
 
     i4Min = (handle->u2CnvgRatio * CAM_OS_MAX(handle->u2ConvOutStableThd, handle->u2ConvIntoStableThd) + 512) >> 10;
-    i4Min = CAM_OS_MAX(i4Min, 1);
+    i4Min = CAM_OS_MAX(i4Min, 3);
 
     i4Diff = u4NewTargetIRConsidered - u4CurYx10;
     i4RatioDiff = (i4Diff * handle->u2CnvgRatio + 512) >> 10;
@@ -3635,33 +3755,30 @@ static MS_S32 pAE_SetExposure(cam_ae_handle_t *handle, AE_APEX_EXPO *strCurExpo,
                     (MS_U32)SV2GAIN(strCurExpo->i4SSVxBASE));
     }
 
-    nsec = (usec * 1000) / StepNS;
-    TmpUSec = (StepNS * nsec + 999) / 1000;
+    nsec = CamOsMathDivU64((MS_U64)usec * 1000, StepNS, &nRemainder);
+    TmpUSec = CamOsMathDivU64((MS_U64)StepNS * nsec + 999, 1000, &nRemainder);
     if (TmpUSec == 0)
         TmpUSec = 1;
-    nsec = (TmpUSec * 1000) / StepNS;
+    nsec = CamOsMathDivU64((MS_U64)TmpUSec * 1000, StepNS, &nRemainder);
     if (nsec == 0)
         nsec = 1;
-    pExpoVal->u4ShutterStepGain = CamOsMathDivU64((MS_U64)usec * 1024000, nsec * StepNS, &nRemainder);
+    pExpoVal->u4ShutterStepGain = CamOsMathDivU64((MS_U64)usec * 1024000, (MS_U64)nsec * StepNS, &nRemainder);
 
-    TempTotalGain = (totalgain * pExpoVal->u4ShutterStepGain + 512) >> 10;
+    TempTotalGain = ((MS_U64)totalgain * pExpoVal->u4ShutterStepGain + 512) >> 10;
     pExpoVal->u4PrevTotalGain = pExpoVal->u4TotalGain;
     pExpoVal->u4TotalGain = TempTotalGain;
 
     if ((handle->eShutterCompGain == COMP_BY_SENSOR_GAIN) && (handle->AeInputParameter->HDRMode != 2))
     {
-        nDividend = totalgain << 10;
+        nDividend = (MS_U64)totalgain << 10;
         nDivisor = CAM_OS_MAX(again, 1024);
         dgain = CAM_OS_MAX(CamOsMathDivU64(nDividend, nDivisor, &nRemainder), 1024);
-        again = ((TempTotalGain << 10) + (dgain >> 1)) / CAM_OS_MAX(dgain, 1024);
+        again = CamOsMathDivU64(((MS_U64)TempTotalGain << 10) + (dgain >> 1), CAM_OS_MAX(dgain, 1024), &nRemainder);
     }
     else
     {
-        dgain = ((TempTotalGain << 10) + (again >> 1)) / CAM_OS_MAX(again, 1024);
+        dgain = CamOsMathDivU64(((MS_U64)TempTotalGain << 10) + (again >> 1), CAM_OS_MAX(again, 1024), &nRemainder);
     }
-
-    if (handle->strRgbirParam.bEnable && handle->strRgbirParam.bIsValid && (handle->eExpMode != AE_MODE_M))
-        dgain = AE_CalNewDGainWithIR(handle, dgain);
 
     if ((handle->bAutoFlickerFrequencyDetection != MS_FALSE) || (again > pExpoVal->u4MaxSensorGain) || (again < pExpoVal->u2MinSensorGain))
     {
@@ -3669,7 +3786,7 @@ static MS_S32 pAE_SetExposure(cam_ae_handle_t *handle, AE_APEX_EXPO *strCurExpo,
             again = pExpoVal->u2MinSensorGain;
         else if (again > pExpoVal->u4MaxSensorGain)
             again = pExpoVal->u4MaxSensorGain;
-        dgain = ((TempTotalGain << 10) + (again >> 1)) / CAM_OS_MAX(again, 1024);
+        dgain = CamOsMathDivU64(((MS_U64)TempTotalGain << 10) + (again >> 1), CAM_OS_MAX(again, 1024), &nRemainder);
     }
 
     if ((dgain > pExpoVal->u4HWISPMaxGain) || (dgain < 1024))
@@ -3679,11 +3796,9 @@ static MS_S32 pAE_SetExposure(cam_ae_handle_t *handle, AE_APEX_EXPO *strCurExpo,
             CamOsPrintf("[%20s][%4d] DG(> %4dx or < 1x):%6lu, AG:%6lu, StepNS:%6lu, TempST:%6lu, ST:%6lu, TempTG:%6lu, TG:%6lu, StepGain:%6lu\n", __FUNCTION__, 5315,
                         pExpoVal->u4HWISPMaxGain >> 10, dgain, again, StepNS, usec, TmpUSec, totalgain, TempTotalGain, pExpoVal->u4ShutterStepGain);
         }
-        dgain = ((totalgain << 10) + (again >> 1)) / CAM_OS_MAX(again, 1024);
+        dgain = CamOsMathDivU64(((MS_U64)totalgain << 10) + (again >> 1), CAM_OS_MAX(again, 1024), &nRemainder);
         dgain = CAM_OS_MIN(CAM_OS_MAX(dgain, 1024), pExpoVal->u4HWISPMaxGain);
         TmpUSec = usec;
-        if (handle->strRgbirParam.bEnable && handle->strRgbirParam.bIsValid && (handle->eExpMode != AE_MODE_M))
-            dgain = AE_CalNewDGainWithIR(handle, dgain);
     }
 
     if (handle->u2DbgLevel & 0x200)
@@ -3696,7 +3811,7 @@ static MS_S32 pAE_SetExposure(cam_ae_handle_t *handle, AE_APEX_EXPO *strCurExpo,
     pExpoVal->u4SensorGain = again;
     pExpoVal->u4ISPGain = dgain;
     pExpoVal->u4SensorUSec = TmpUSec;
-    pExpoVal->u4TotalGain = (dgain * again) >> 10;
+    pExpoVal->u4TotalGain = ((MS_U64)dgain * again) >> 10;
     if (TmpUSec != usec)
         strCurExpo->i4TVxBASE = USEC2TVXBASE(TmpUSec);
     strCurExpo->i4SSVxBASE = GAIN2SVXBASE(pExpoVal->u4SensorGain);
@@ -3704,23 +3819,7 @@ static MS_S32 pAE_SetExposure(cam_ae_handle_t *handle, AE_APEX_EXPO *strCurExpo,
     strCurExpo->i4BVxBASE = strCurExpo->i4AVxBASE + strCurExpo->i4TVxBASE - strCurExpo->i4SSVxBASE - strCurExpo->i4DSVxBASE;
 
     if (handle->strRgbirParam.bEnable)
-    {
-        if (handle->strRgbirParam.bIsValid)
-        {
-            handle->strRgbirParam.u2IRFeedBakckRatioPre = handle->strRgbirParam.u2IRFeedBakckRatio;
-            handle->strRgbirParam.bIsValid = 0;
-            handle->strRgbirParam.uInvalidCount = 0;
-            handle->strNextLongExpo.i4DSVxBASE = (MS_S32)GAIN2SVXBASE((dgain * again) >> 10) - handle->strNextLongExpo.i4SSVxBASE;
-        }
-        else if ((handle->strRgbirParam.uInvalidCount != 0) && (handle->strRgbirParam.uInvalidCount & 0x1))
-        {
-            handle->strRgbirParam.bIsValid = 1;
-        }
-        else
-        {
-            handle->strRgbirParam.uInvalidCount++;
-        }
-    }
+        handle->strRgbirParam.u2IRFeedBakckRatioPre = handle->strRgbirParam.u2IRFeedBakckRatio;
 
     if (handle->u2DbgLevel & 0x200)
     {
@@ -3786,7 +3885,7 @@ static MS_CAM_BOOL pAE_isConverged(cam_ae_handle_t *handle)
     else
         i4SSThd = handle->u2ConvIntoStableThd;
     u4Upper = CAM_OS_MIN(u4Targetx10 + i4SSThd, 2550);
-    u4Lower = CAM_OS_MAX(u4Targetx10 - i4SSThd, 10);
+    u4Lower = (u4Targetx10 > i4SSThd) ? CAM_OS_MAX(u4Targetx10 - i4SSThd, 10) : 10;
 
     if ((handle->u4CurYx10[0][handle->uCurYSyncIdx] <= u4Upper) && (handle->u4CurYx10[0][handle->uCurYSyncIdx] >= u4Lower))
         result = MS_TRUE;
@@ -3858,9 +3957,9 @@ static MS_CAM_BOOL pAE_isReachBoundary(cam_ae_handle_t *handle)
     i4MinSV = strMinBV.i4SSVxBASE + strMinBV.i4DSVxBASE;
 
     if ((handle->strCalLongExpo.Upper == 0) && (handle->strCalLongExpo.Lower == 0))
-        i4Tolerance = (i4PrevTV + i4PrevSV) - (i4MaxTV + i4MaxSV);
+        i4Tolerance = abs((i4PrevTV + i4PrevSV) - (i4MaxTV + i4MaxSV));
     else if ((handle->strCalLongExpo.Lower == handle->pAE_GetExpTblMaxIdx(handle) - 1) && (handle->strCalLongExpo.Upper == handle->pAE_GetExpTblMaxIdx(handle) - 1))
-        i4Tolerance = (i4MinTV + i4MinSV) - (i4PrevTV + i4PrevSV);
+        i4Tolerance = abs((i4MinTV + i4MinSV) - (i4PrevTV + i4PrevSV));
     else if (handle->strCalLongExpo.Lower == handle->strCalLongExpo.Upper)
         i4Tolerance = 0;
     else
@@ -5055,6 +5154,30 @@ MS_S32 pAE_GetStabilizerParam(cam_ae_handle_t *handle, AE_STABILIZER_PARAM *StrS
     return 0;
 }
 
+MS_S32 pAE_SetLumaWgtParam(cam_ae_handle_t *handle, AE_LUMA_WGT_PARAM *pstrLumaWgtParam)
+{
+    AE_LUMA_WGT_PARAM *pParam = &handle->strUserParam.strLumaWgtParam;
+
+    *pParam = *pstrLumaWgtParam;
+    pParam->bEnable = (pParam->bEnable > MS_TRUE) ? MS_TRUE : pParam->bEnable;
+    pParam->strWeightLuma.u2NumOfPoints = (pParam->strWeightLuma.u2NumOfPoints > 16) ? 16 : pParam->strWeightLuma.u2NumOfPoints;
+    pParam->strWeightSatCnt.u2NumOfPoints = (pParam->strWeightSatCnt.u2NumOfPoints > 16) ? 16 : pParam->strWeightSatCnt.u2NumOfPoints;
+    if (!pParam->strWeightLuma.u2NumOfPoints || !pParam->strWeightSatCnt.u2NumOfPoints)
+        pParam->bEnable = MS_FALSE;
+
+    handle->strUserParam.bIsChanged = MS_TRUE;
+    handle->bForceReCal = MS_TRUE;
+
+    return 0;
+}
+
+MS_S32 pAE_GetLumaWgtParam(cam_ae_handle_t *handle, AE_LUMA_WGT_PARAM *pstrLumaWgtParam)
+{
+    *pstrLumaWgtParam = handle->strUserParam.strLumaWgtParam;
+
+    return 0;
+}
+
 MS_S32 pAE_SetDayNightDetectionParam(cam_ae_handle_t *handle, AE_DAYNIGHT_DETECTION_PARAM *StrDNDetectParam)
 {
     handle->strUserParam.strDNDetectionParam = *StrDNDetectParam;
@@ -5087,35 +5210,35 @@ MS_S32 AE_FlickerFrequencyDetect(cam_ae_handle_t *handle)
     MS_U8 u50TriggerFrameCount = 7;
     MS_U8 u60TriggerFrameCount = 5;
 
-    static MS_U32 avg60 = 99999, avg50 = 99999, FlickerRefreshCnt = 1, delayCnt = 1;
+    AE_FLICKER_DETECT_STATE *pState = &handle->strFlickerDetect;
 
-    CamOsPrintf("[%s] Frame Counts (Current/Delay) = (%2d,%2d), FPS - (Current,Deband) = (%6d,%6d)\n", __FUNCTION__, FlickerRefreshCnt, delayCnt,
+    CamOsPrintf("[%s] Frame Counts (Current/Delay) = (%2d,%2d), FPS - (Current,Deband) = (%6d,%6d)\n", __FUNCTION__, pState->u4RefreshCnt, pState->u4DelayCnt,
                 handle->u4CurFPS, handle->u4DebandFPS);
 
-    if (delayCnt < 10)
+    if (pState->u4DelayCnt < 10)
     {
-        delayCnt++;
+        pState->u4DelayCnt++;
         return 0;
     }
 
-    if (FlickerRefreshCnt == 1)
+    if (pState->u4RefreshCnt == 1)
     {
         handle->eFlicker = BANDING_60HZ;
         handle->bForceReCal = MS_TRUE;
-        FlickerRefreshCnt = 2;
+        pState->u4RefreshCnt = 2;
         CamOsPrintf("[%s] Get Acc - frame counts (60Hz/50Hz) = (%2d,%2d)\n", __FUNCTION__, u60TriggerFrameCount, u50TriggerFrameCount);
         return 0;
     }
-    else if (FlickerRefreshCnt == 2)
+    else if (pState->u4RefreshCnt == 2)
     {
-        FlickerRefreshCnt = 3;
+        pState->u4RefreshCnt = 3;
         return 0;
     }
-    else if (FlickerRefreshCnt == 3)
+    else if (pState->u4RefreshCnt == 3)
     {
         handle->eFlicker = BANDING_50HZ;
         handle->bForceReCal = MS_TRUE;
-        FlickerRefreshCnt = 4;
+        pState->u4RefreshCnt = 4;
         return 0;
     }
 
@@ -5150,21 +5273,21 @@ MS_S32 AE_FlickerFrequencyDetect(cam_ae_handle_t *handle)
             bound = (binNum / (binStep * 2)) * (binStep * 2);
             if (i >= bound)
             {
-                if (FlickerRefreshCnt == 3)
+                if (pState->u4RefreshCnt == 3)
                     if (handle->u2DbgLevel & 0x8000)
                         CamOsPrintf(" %s,", "x");
             }
             else if (((i / binStep) & 1) == 0)
             {
                 handle->strAEStat.u4FlickerDetectAmp[k] += diff;
-                if (FlickerRefreshCnt == 3)
+                if (pState->u4RefreshCnt == 3)
                     if (handle->u2DbgLevel & 0x8000)
                         CamOsPrintf(" %s,", "+");
             }
             else
             {
                 handle->strAEStat.u4FlickerDetectAmp[k] -= diff;
-                if (FlickerRefreshCnt == 3)
+                if (pState->u4RefreshCnt == 3)
                     if (handle->u2DbgLevel & 0x8000)
                         CamOsPrintf(" %s,", "-");
             }
@@ -5185,35 +5308,35 @@ MS_S32 AE_FlickerFrequencyDetect(cam_ae_handle_t *handle)
     if (handle->u2DbgLevel & 0x4000)
         CamOsPrintf("\n");
 
-    if (FlickerRefreshCnt == u60TriggerFrameCount)
+    if (pState->u4RefreshCnt == u60TriggerFrameCount)
     {
         if (handle->u2DbgLevel & 0x2000)
         {
             if (avg == 0)
             {
-                avg60 = 99999;
-                FlickerRefreshCnt = 1;
+                pState->u4Avg60 = 99999;
+                pState->u4RefreshCnt = 1;
                 return 0;
             }
         }
 
-        if (avg60 > avg)
-            avg60 = avg;
+        if (pState->u4Avg60 > avg)
+            pState->u4Avg60 = avg;
     }
-    else if (FlickerRefreshCnt == u50TriggerFrameCount)
+    else if (pState->u4RefreshCnt == u50TriggerFrameCount)
     {
         if (handle->u2DbgLevel & 0x2000)
         {
             if (avg == 0)
             {
-                avg50 = 99999;
-                FlickerRefreshCnt = 3;
+                pState->u4Avg50 = 99999;
+                pState->u4RefreshCnt = 3;
                 return 0;
             }
         }
 
-        if (avg50 > avg)
-            avg50 = avg;
+        if (pState->u4Avg50 > avg)
+            pState->u4Avg50 = avg;
     }
 
     if (handle->u2DbgLevel & 0x4000)
@@ -5227,11 +5350,11 @@ MS_S32 AE_FlickerFrequencyDetect(cam_ae_handle_t *handle)
     if (handle->u2DbgLevel & 0x4000)
         CamOsPrintf("\n");
 
-    CamOsPrintf("\n[%s] avg = %u, avg60 = %u, avg50 = %u, RegreshCnt = %u\n", __FUNCTION__, avg, avg60, avg50, FlickerRefreshCnt);
+    CamOsPrintf("\n[%s] avg = %u, avg60 = %u, avg50 = %u, RegreshCnt = %u\n", __FUNCTION__, avg, pState->u4Avg60, pState->u4Avg50, pState->u4RefreshCnt);
 
-    if (FlickerRefreshCnt == u50TriggerFrameCount)
+    if (pState->u4RefreshCnt == u50TriggerFrameCount)
     {
-        if (avg60 < avg50)
+        if (pState->u4Avg60 < pState->u4Avg50)
         {
             handle->eFlickerMode = AE_FLICKER_MANUAL;
             handle->eFlicker = BANDING_60HZ;
@@ -5250,13 +5373,13 @@ MS_S32 AE_FlickerFrequencyDetect(cam_ae_handle_t *handle)
         CamOsPrintf("[%s] HZ = %d\n", __FUNCTION__, (handle->eFlicker == BANDING_60HZ) ? 60 : 50);
         handle->bAutoFlickerFrequencyDetection = MS_FALSE;
 
-        FlickerRefreshCnt = 1;
-        avg60 = 99999;
-        avg50 = 99999;
+        pState->u4RefreshCnt = 1;
+        pState->u4Avg60 = 99999;
+        pState->u4Avg50 = 99999;
     }
     else
     {
-        FlickerRefreshCnt++;
+        pState->u4RefreshCnt++;
     }
 
     return 0;
@@ -5529,6 +5652,8 @@ void AE_InitFuncPtr(cam_ae_handle_t *handle)
     handle->pAE_GetCurShortExpo = pAE_GetCurShortExpo;
     handle->pAE_SetStabilizerParam = pAE_SetStabilizerParam;
     handle->pAE_GetStabilizerParam = pAE_GetStabilizerParam;
+    handle->pAE_SetLumaWgtParam = pAE_SetLumaWgtParam;
+    handle->pAE_GetLumaWgtParam = pAE_GetLumaWgtParam;
     handle->pAE_SetDayNightDetectionParam = pAE_SetDayNightDetectionParam;
     handle->pAE_GetDayNightDetectionParam = pAE_GetDayNightDetectionParam;
 }
@@ -5538,7 +5663,7 @@ void AE_InitParameters(cam_ae_handle_t *handle)
     AE_EV_CONVERSION *pStrExpoConv = CamOsMemCalloc(1, sizeof(AE_EV_CONVERSION));
     AE_EV_CONVERSION *pStrExpoConvShort = CamOsMemCalloc(1, sizeof(AE_EV_CONVERSION));
 
-    handle->state = AE_SM_START;
+    handle->state = ae_soft_start ? AE_SM_CAL : AE_SM_START;
     handle->eExpMode = AE_MODE_A;
     handle->eOpMode = AE_OP_NORMAL;
     handle->SyncFrameCnt = 0;
@@ -5940,7 +6065,7 @@ void AE_InitParameters(cam_ae_handle_t *handle)
 
     handle->eHistType = AE_HIST_RGB;
 
-    handle->bOneShot = MS_FALSE;
+    handle->bOneShot = ae_soft_start ? MS_TRUE : MS_FALSE;
     handle->eFPSCtrl = eFPS_FIX;
     handle->eShutterCompGain = COMP_BY_ISP_GAIN;
     handle->u4CurFPS = 30000;
@@ -5983,6 +6108,28 @@ void AE_InitParameters(cam_ae_handle_t *handle)
     handle->strDNDetection.strParam.bEnable = MS_FALSE;
     handle->strDNDetection.strParam.s4D2N_BvThd = -30000;
     handle->strDNDetection.strParam.u4N2D_VsbLtScoreThd = 600;
+
+    {
+        static const MS_S32 i4LumaX[6] = {0, 640, 1280, 1920, 2240, 2550};
+        static const MS_S32 i4LumaY[6] = {256, 256, 256, 256, 128, 64};
+        static const MS_S32 i4SatCntX[4] = {0, 25, 205, 256};
+        static const MS_S32 i4SatCntY[4] = {0, 0, 256, 256};
+
+        memset(&handle->strLumaWgt, 0, sizeof(handle->strLumaWgt));
+        handle->strLumaWgt.bEnable = MS_FALSE;
+        handle->strLumaWgt.u2SatCntThd = 2240;
+        handle->strLumaWgt.strWeightLuma.u2NumOfPoints = 6;
+        memcpy(handle->strLumaWgt.strWeightLuma.i4X, i4LumaX, sizeof(i4LumaX));
+        memcpy(handle->strLumaWgt.strWeightLuma.i4Y, i4LumaY, sizeof(i4LumaY));
+        handle->strLumaWgt.strWeightSatCnt.u2NumOfPoints = 4;
+        memcpy(handle->strLumaWgt.strWeightSatCnt.i4X, i4SatCntX, sizeof(i4SatCntX));
+        memcpy(handle->strLumaWgt.strWeightSatCnt.i4Y, i4SatCntY, sizeof(i4SatCntY));
+    }
+
+    handle->strFlickerDetect.u4Avg60 = 99999;
+    handle->strFlickerDetect.u4Avg50 = 99999;
+    handle->strFlickerDetect.u4RefreshCnt = 1;
+    handle->strFlickerDetect.u4DelayCnt = 1;
     handle->strDNDetection.strInfo.bDay2Night = MS_FALSE;
 
     AE_GetParamFromCfg(handle);
@@ -6050,6 +6197,7 @@ void AE_InitParameters(cam_ae_handle_t *handle)
     handle->strUserParam.strDNDetectionParam.bEnable = handle->strDNDetection.strParam.bEnable;
     handle->strUserParam.strDNDetectionParam.s4D2N_BvThd = handle->strDNDetection.strParam.s4D2N_BvThd;
     handle->strUserParam.strDNDetectionParam.u4N2D_VsbLtScoreThd = handle->strDNDetection.strParam.u4N2D_VsbLtScoreThd;
+    handle->strUserParam.strLumaWgtParam = handle->strLumaWgt;
 
     memcpy(&handle->strUserParam.strStrategyExParam, &handle->strStrategyEx, sizeof(AE_STRATEGYEX_PARAM));
 
@@ -6265,7 +6413,7 @@ inline MS_S32 AE_MotionDetection(cam_ae_handle_t *handle)
         else if ((handle->u4StableCnt % handle->strStabilizer.strInfo.u2LocalCntThr) == 0)
         {
             MS_U16 u4Upper = ((handle->u4EVTargetx10 + handle->u2ConvOutStableThd) > 2550) ? 2550 : (handle->u4EVTargetx10 + handle->u2ConvOutStableThd);
-            MS_U16 u4Lower = ((handle->u4EVTargetx10 - handle->u2ConvOutStableThd) < 10) ? 10 : (handle->u4EVTargetx10 - handle->u2ConvOutStableThd);
+            MS_U16 u4Lower = (handle->u4EVTargetx10 < (handle->u2ConvOutStableThd + 10)) ? 10 : (handle->u4EVTargetx10 - handle->u2ConvOutStableThd);
 
             if ((handle->u4CurYx10[0][handle->uCurYSyncIdx] > u4Upper) || (handle->u4CurYx10[0][handle->uCurYSyncIdx] < u4Lower))
                 handle->strStabilizer.strInfo.eMDState = eMD_FORCE_MOTION;
@@ -6346,6 +6494,7 @@ inline MS_S32 AE_ProcessAPI(cam_ae_handle_t *handle)
         handle->strDNDetection.strParam.bEnable = handle->strUserParam.strDNDetectionParam.bEnable;
         handle->strDNDetection.strParam.s4D2N_BvThd = handle->strUserParam.strDNDetectionParam.s4D2N_BvThd;
         handle->strDNDetection.strParam.u4N2D_VsbLtScoreThd = handle->strUserParam.strDNDetectionParam.u4N2D_VsbLtScoreThd;
+        handle->strLumaWgt = handle->strUserParam.strLumaWgtParam;
 
         handle->strUserParam.bIsChanged = MS_FALSE;
         handle->bForceReCal = MS_TRUE;

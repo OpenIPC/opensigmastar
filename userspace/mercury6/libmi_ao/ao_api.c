@@ -329,6 +329,7 @@ MI_S32 _MI_AO_CloseDumpFile(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AO_DumpTyp
             if (NULL != _gastPcmData[AoDevId][AoChn])
             {
                 fclose(_gastPcmData[AoDevId][AoChn]);
+                _gastPcmData[AoDevId][AoChn] = NULL;
             }
             break;
         default:
@@ -1331,6 +1332,48 @@ MI_S32 MI_AO_GetVolume(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_S32 *ps32Volume
     else
     {
         DBG_ERR(1720, "Dev%d failed to get valume!!! error number:0x%x!!!\n", AoDevId, s32Ret);
+    }
+
+    return s32Ret;
+}
+
+MI_S32 MI_AO_SetLRVolume(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_S32 s32LeftVolumeDb, MI_S32 s32RightVolumeDb,
+                         MI_AO_GainFading_e eFading)
+{
+    MI_S32 s32Ret = MI_SUCCESS;
+    MI_AO_SetLRVolume_t stSetVolume;
+
+    stSetVolume.AoDevId          = AoDevId;
+    stSetVolume.AoChn            = AoChn;
+    stSetVolume.s32LeftVolumeDb  = s32LeftVolumeDb;
+    stSetVolume.s32RightVolumeDb = s32RightVolumeDb;
+    stSetVolume.eFading          = eFading;
+    s32Ret = MI_SYSCALL(MI_AO_SET_LR_VOLUME, &stSetVolume);
+    if (MI_SUCCESS != s32Ret)
+    {
+        DBG_ERR(1742, "Dev%d failed to set LR valume!!! error number:0x%x!!!\n", AoDevId, s32Ret);
+    }
+
+    return s32Ret;
+}
+
+MI_S32 MI_AO_GetLRVolume(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_S32 *ps32LeftVolumeDb, MI_S32 *ps32RightVolumeDb)
+{
+    MI_S32 s32Ret = MI_SUCCESS;
+    MI_AO_GetLRVolume_t stGetVolume;
+
+    memset(&stGetVolume, 0, sizeof(MI_AO_GetLRVolume_t));
+    stGetVolume.AoDevId = AoDevId;
+    stGetVolume.AoChn   = AoChn;
+    s32Ret = MI_SYSCALL(MI_AO_GET_LR_VOLUME, &stGetVolume);
+    if (MI_SUCCESS == s32Ret)
+    {
+        *ps32LeftVolumeDb  = stGetVolume.s32LeftVolumeDb;
+        *ps32RightVolumeDb = stGetVolume.s32RightVolumeDb;
+    }
+    else
+    {
+        DBG_ERR(1765, "Dev%d failed to get LR valume!!! error number:0x%x!!!\n", AoDevId, s32Ret);
     }
 
     return s32Ret;

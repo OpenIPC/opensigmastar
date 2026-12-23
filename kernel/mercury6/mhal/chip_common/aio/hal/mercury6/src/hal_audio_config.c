@@ -52,6 +52,7 @@ static const struct audio_dts audio_dts_cfg[] =
         .audio_dts_dmic_bck_mode_16k_str = "dmic-bck-mode-16k",
         .audio_dts_dmic_bck_mode_32k_str = "dmic-bck-mode-32k",
         .audio_dts_dmic_bck_mode_48k_str = "dmic-bck-mode-48k",
+        .audio_dts_adc23_mode_str = "adc23-mode",
         .template_fp_list = NULL,
     },
 };
@@ -380,6 +381,14 @@ static const int mch_sel_ai_adc_2[] =
     AUD_MCH_SEL_NULL,
 };
 
+static const int mch_sel_ai_amic_dmic[] =
+{
+    AUD_MCH_SEL_AMIC01,
+    AUD_MCH_SEL_AMIC23,
+    AUD_MCH_SEL_DMIC01,
+    AUD_MCH_SEL_DMIC23,
+};
+
 static const int mch_sel_ai_dmic_0[] =
 {
     AUD_MCH_SEL_DMIC01,
@@ -451,6 +460,11 @@ static const struct audio_mch_bind mch_bind_ai_adc_4ch[] =
     { 4, 8, mch_sel_ai_adc_2 },
 };
 
+static const struct audio_mch_bind mch_bind_ai_amic_dmic_4ch[] =
+{
+    { 8, 8, mch_sel_ai_amic_dmic },
+};
+
 static const struct audio_info_mch info_mch_ai_adc[] =
 {
     { AUD_MCH_SET_W1, mch_bind_ai_adc, ARRAY_SIZE(mch_bind_ai_adc), AUD_MCH_CLK_REF_ADC },
@@ -484,6 +498,11 @@ static const struct audio_info_mch info_mch_ai_dmic_d2[] =
 static const struct audio_info_mch info_mch_ai_i2s_rx_d2[] =
 {
     { AUD_MCH_SET_W2, mch_bind_ai_i2s_rx, ARRAY_SIZE(mch_bind_ai_i2s_rx), AUD_MCH_CLK_REF_I2S_TDM_RX },
+};
+
+static const struct audio_info_mch info_mch_ai_amic_dmic_4ch[] =
+{
+    { AUD_MCH_SET_W2, mch_bind_ai_amic_dmic_4ch, ARRAY_SIZE(mch_bind_ai_amic_dmic_4ch), AUD_MCH_CLK_REF_ADC },
 };
 
 static const int i2s_clk_ref_list_ai_i2s_rx[][2] =
@@ -679,6 +698,30 @@ static const struct audio_ai_dev_info dev_infos_ai_i2s_rx_d2[] =
     },
 };
 
+static const struct audio_ai_dev_info dev_infos_ai_amic_dmic_4ch[] =
+{
+    {
+        .dma = AUD_DMA_WRITER2,
+        .i2s_if = AUD_I2S_IF_NULL,
+        .use_i2s = FALSE,
+        .use_tdm = FALSE,
+        .atop_path = AUD_ADC_MICIN,
+        .use_atop = TRUE,
+        .mux_list_for_config_pcm = mux_list_for_config_pcm_ai_adc_4ch,
+        .num_mux_config_pcm = ARRAY_SIZE(mux_list_for_config_pcm_ai_adc_4ch),
+        .mux_list_for_config_i2s = NULL,
+        .num_mux_config_i2s = 0,
+        .dpga_list = dpga_list_ai_adc_4ch,
+        .num_dpga = ARRAY_SIZE(dpga_list_ai_adc_4ch),
+        .use_mch = TRUE,
+        .info_mch = info_mch_ai_amic_dmic_4ch,
+        .i2sIf_cfg_private_data = NULL,
+        .adc_sel = AUD_ADC_SEL_MICIN_4CH,
+        .use_dmic = TRUE,
+        .use_aec = FALSE,
+    },
+};
+
 static const struct audio_ao_dev audio_ao_devs[] =
 {
     { AUD_AO_DEV_LINE_OUT, dev_infos_ao_line_out, dev_ops_ao_line_out },
@@ -698,6 +741,7 @@ static const struct audio_ai_dev audio_ai_devs[] =
     { AUD_AI_DEV_AMIC_4CH, dev_infos_ai_mic_4ch, dev_ops_ai_adc },
     { AUD_AI_DEV_DMIC_D2, dev_infos_ai_dmic_d2, dev_ops_ai_dmic },
     { AUD_AI_DEV_I2S_RX_D2, dev_infos_ai_i2s_rx_d2, dev_ops_ai_i2s_rx },
+    { AUD_AI_DEV_AMIC_DMIC_4CH, dev_infos_ai_amic_dmic_4ch, dev_ops_ai_adc },
 };
 
 struct audio_card card =

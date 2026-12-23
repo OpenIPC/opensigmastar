@@ -206,6 +206,11 @@ static ssize_t check_inst_table_info_show(struct device *dev, struct device_attr
         return 0;
     }
 
+    if (m_u32LdcDebugInst >= CAM_OS_ARRAY_SIZE(pstDev->pstInsts) || pstDev->pstInsts[m_u32LdcDebugInst] == NULL)
+    {
+        return 0;
+    }
+
     pstInst = pstDev->pstInsts[m_u32LdcDebugInst];
 
     str += CamOsSnprintf(str, end - str, "Inst Table Info\n");
@@ -249,6 +254,11 @@ static ssize_t check_inst_statistic_show(struct device *dev, struct device_attri
     LdcInst_t *pstInst;
 
     if (pstDev == NULL)
+    {
+        return 0;
+    }
+
+    if (m_u32LdcDebugInst >= CAM_OS_ARRAY_SIZE(pstDev->pstInsts) || pstDev->pstInsts[m_u32LdcDebugInst] == NULL)
     {
         return 0;
     }

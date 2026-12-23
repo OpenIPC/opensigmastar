@@ -31,6 +31,7 @@ typedef struct MI_LDC_IMPL_MmaBuf_s MI_LDC_IMPL_MmaBuf_t;
 struct MI_LDC_IMPL_OutPortInfo_s
 {
     MI_BOOL bEnable;
+    MI_BOOL bYuyvOutput;
     MI_LDC_OutputPortAttr_t stPortMode;
     MI_U64 u64GetOutputBufferCnt;
     MI_U64 u64GetOutputBuffFailCnt;
@@ -70,12 +71,39 @@ typedef enum
     E_MI_LDC_VIEW_RES_SCORE_MAX = 3,
 } MI_LDC_IMPL_ViewResScore_e;
 
+typedef enum
+{
+    E_MI_LDC_BLENDING_STATUS_NONE = 0,
+    E_MI_LDC_BLENDING_STATUS_READY = 1,
+    E_MI_LDC_BLENDING_STATUS_FAIL = 2,
+} MI_LDC_IMPL_BlendingStatus_e;
+
+struct MI_LDC_IMPL_Blending_s
+{
+    MI_LDC_IMPL_BlendingStatus_e eStatus;
+    MI_U32 eMode;
+    MVE_HANDLE hMve;
+    MVE_SRC_IMAGE_S alpha0;
+    MVE_SRC_IMAGE_S stAlphaLow;
+    MVE_SRC_IMAGE_S stStrip[2];
+    MI_LDC_IMPL_MmaBuf_t stStripBuf[2];
+    void *pWorkBuf;
+    MI_U32 u32Width;
+    MI_U32 u32Height;
+    MI_U32 u32SrcX;
+    MI_U32 u32DstX;
+    MI_U32 u32RestWidth;
+};
+
+typedef struct MI_LDC_IMPL_Blending_s MI_LDC_IMPL_Blending_t;
+
 struct MI_LDC_IMPL_ViewRes_s
 {
     MI_LDC_IMPL_ViewResScore_e eScore;
     MI_U64 u64Pts;
     MI_U32 u32Ref;
     MI_S32 s32ViewNum;
+    MI_LDC_IMPL_Blending_t stBlending;
     MI_LDC_IMPL_ViewInfo_t stLdcViewInfo[100];
 };
 
@@ -87,18 +115,14 @@ struct MI_LDC_IMPL_ChnAttr_s
     MI_BOOL bUseProjection3x3Matrix;
     MI_S32 as32Projection3x3Matrix[9];
     MI_U16 u16UserSliceNum;
-    MI_U16 u16FocalLength;
+    MI_BOOL bBypass;
+    MI_U32 u32FocalLengthX;
+    MI_U32 u32FocalLengthY;
     MI_LDC_IMPL_MmaBuf_t stConfigBuf;
     MI_LDC_MapInfoType_e eInfoType;
-    union
-    {
-        MI_LDC_IMPL_MmaBuf_t stCalibInfo;
-        union
-        {
-            MI_LDC_IMPL_MmaBuf_t stDispMapInfo_X;
-            MI_LDC_IMPL_MmaBuf_t stDispMapInfo_Y;
-        };
-    };
+    MI_LDC_IMPL_MmaBuf_t stCalibInfo;
+    MI_LDC_IMPL_MmaBuf_t stDispMapInfo_X;
+    MI_LDC_IMPL_MmaBuf_t stDispMapInfo_Y;
 };
 
 typedef struct MI_LDC_IMPL_ChnAttr_s MI_LDC_IMPL_ChnAttr_t;
@@ -110,14 +134,6 @@ struct MI_LDC_IMPL_TaskInfo_s
 
 typedef struct MI_LDC_IMPL_TaskInfo_s MI_LDC_IMPL_TaskInfo_t;
 
-struct MI_LDC_IMPL_Blending_s
-{
-    MVE_HANDLE hMve;
-    MVE_SRC_IMAGE_S alpha0;
-};
-
-typedef struct MI_LDC_IMPL_Blending_s MI_LDC_IMPL_Blending_t;
-
 struct MI_LDC_IMPL_TimeTrace_s
 {
     MI_U64 u64TraceStart;
@@ -125,6 +141,8 @@ struct MI_LDC_IMPL_TimeTrace_s
 };
 
 typedef struct MI_LDC_IMPL_TimeTrace_s MI_LDC_IMPL_TimeTrace_t;
+
+#define LDC_TRACE_BLK_NUM 650
 
 typedef struct
 {
@@ -151,7 +169,7 @@ typedef struct
     MI_LDC_IMPL_TimeTrace_t stLdcDoneTime;
     MI_LDC_IMPL_TimeTrace_t stFrameDoneTime;
     MI_LDC_IMPL_TimeTrace_t stBlendingTime;
-    MI_LDC_IMPL_TimeTrace_t stTrigToDoneTime[100][650];
+    MI_LDC_IMPL_TimeTrace_t stTrigToDoneTime[100][LDC_TRACE_BLK_NUM];
     MI_LDC_IMPL_TimeTrace_t stViewTime[100];
 } MI_LDC_ChnDebug_t;
 
@@ -189,6 +207,15 @@ struct MI_LDC_IMPL_EPTZ_Res_s
 
 typedef struct MI_LDC_IMPL_EPTZ_Res_s MI_LDC_IMPL_EPTZ_Res_t;
 
+struct MI_LDC_IMPL_StaleBin_s
+{
+    MI_LDC_IMPL_MmaBuf_t stBin;
+    MI_U64 u64Pts;
+    struct CamOsListHead_t node;
+};
+
+typedef struct MI_LDC_IMPL_StaleBin_s MI_LDC_IMPL_StaleBin_t;
+
 struct MI_LDC_IMPL_ViewConfig_s
 {
     MI_LDC_EptzCfgType_e eCfgType;
@@ -212,10 +239,11 @@ struct MI_LDC_IMPL_ChnInfo_s
     MI_U8 u8HoldBufferCnt;
     MHAL_LDC_INST_HANDLE hLdcInst;
     CamOsTsem_t stViewResMutex;
+    CamOsTsem_t stCfgMutex;
     MI_LDC_IMPL_ChnAttr_t stInternalChnAttr;
     MI_LDC_IMPL_ViewRes_t stLdcViewRes[2];
+    struct CamOsListHead_t listStaleBin;
     MI_LDC_IMPL_ViewConfig_t stViewConfig;
-    MI_LDC_IMPL_Blending_t stLdcBlendingInfo;
     MI_U8 u8LdcChnViewNum;
     MI_U32 last_jiffies;
     MI_BOOL bNeedDropTask;

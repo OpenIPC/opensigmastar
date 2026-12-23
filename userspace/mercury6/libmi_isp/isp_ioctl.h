@@ -131,6 +131,29 @@ struct MI_ISP_IoctlModuleInfo_s
 
 typedef struct MI_ISP_IoctlModuleInfo_s MI_ISP_IoctlModuleInfo_t;
 
+typedef struct
+{
+    MI_ISP_DEV DevId;
+    MI_ISP_CHANNEL ChnId;
+    MI_U32 eOverlap;
+} MI_ISP_IoctlOverlapAttr_t;
+
+typedef struct
+{
+    MI_ISP_DEV DevId;
+    MI_ISP_CHANNEL ChnId;
+    MI_U32 u32SubChnNum;
+    MI_U32 au32SubChnId[32];
+} MI_ISP_IoctlAllSubChnId_t;
+
+typedef struct
+{
+    MI_ISP_DEV DevId;
+    MI_ISP_CHANNEL ChnId;
+    MI_U32 u32SensorBindId;
+    MI_U32 u32SubChnId;
+} MI_ISP_IoctlSubChnId_t;
+
 enum
 {
     E_MI_ISP_CMD_CREATE_DEVICE,
@@ -158,6 +181,10 @@ enum
     E_MI_ISP_CMD_START_PORT_ZOOM,
     E_MI_ISP_CMD_STOP_PORT_ZOOM,
     E_MI_ISP_CMD_GET_CUR_ZOOMATTR,
+    E_MI_ISP_CMD_SET_OVERLAP_ATTR,
+    E_MI_ISP_CMD_GET_OVERLAP_ATTR,
+    E_MI_ISP_CMD_GET_ALL_SUBCHNID,
+    E_MI_ISP_CMD_GET_SUBCHNID,
     E_MI_ISP_CMD_MAX,
 };
 
@@ -187,5 +214,9 @@ enum
 #define MI_ISP_START_PORT_ZOOM _IOW(MI_ISP_IOCTL_MAGIC, E_MI_ISP_CMD_START_PORT_ZOOM, MI_ISP_ZoomTableAttr_t)
 #define MI_ISP_STOP_PORT_ZOOM _IOW(MI_ISP_IOCTL_MAGIC, E_MI_ISP_CMD_STOP_PORT_ZOOM, MI_ISP_IoctlDevChnId_t)
 #define MI_ISP_GET_CUR_ZOOMATTR _IOWR(MI_ISP_IOCTL_MAGIC, E_MI_ISP_CMD_GET_CUR_ZOOMATTR, MI_ISP_ZoomTableAttr_t)
+#define MI_ISP_SET_OVERLAP_ATTR _IOWR(MI_ISP_IOCTL_MAGIC, E_MI_ISP_CMD_SET_OVERLAP_ATTR, MI_ISP_IoctlOverlapAttr_t)
+#define MI_ISP_GET_OVERLAP_ATTR _IOWR(MI_ISP_IOCTL_MAGIC, E_MI_ISP_CMD_GET_OVERLAP_ATTR, MI_ISP_IoctlOverlapAttr_t)
+#define MI_ISP_GET_ALL_SUBCHNID _IOWR(MI_ISP_IOCTL_MAGIC, E_MI_ISP_CMD_GET_ALL_SUBCHNID, MI_ISP_IoctlAllSubChnId_t)
+#define MI_ISP_GET_SUBCHNID _IOWR(MI_ISP_IOCTL_MAGIC, E_MI_ISP_CMD_GET_SUBCHNID, MI_ISP_IoctlSubChnId_t)
 
 #endif

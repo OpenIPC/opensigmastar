@@ -64,6 +64,7 @@
 #include "../../inc/libcamera_private.h"
 #include "../../inc/isp_cus3a_sync.h"
 #include "../../../vif/hal/mercury6/pub/vif_datatype.h"
+#include "mi_isp_api_id.h"
 
 #define ISP_LOG_SHADOW 0x10
 
@@ -152,6 +153,9 @@ static int CameraIspAlgo_WDR_ReleaseBuffer(IspMidChData_t *pChData);
 static void CameraIspAlgo_WDR_Init(IspMidChData_t *pChData, u32 nWidth, u32 nHeight);
 inline void CameraIspAlgo_WDR_DeInit(IspMidChData_t *pChData);
 inline void CameraIspAlgo_3A_IQ_Config(u32 nSerialCh, IspMidChData_t *pChData, IspInOutAttr_t *ptIspAttr);
+void CameraIspAlgo_3A_ConfigBackup(u32 nSerialCh, IspMidChData_t *pChData, IspInOutAttr_t *ptIspAttr);
+void CameraIspAlgo_3A_ConfigRestore(u32 nSerialCh, IspMidChData_t *pChData, IspInOutAttr_t *ptIspAttr);
+void CameraIspAlgo_3A_ConfigCheck(u32 nSerialCh, IspMidChData_t *pChData, IspInOutAttr_t *ptIspAttr);
 inline void CameraIspAlgo_3A_IQ_LoadApiBin(u32 nSerialCh);
 void CameraIspAlgo_DoAe(ISP_DRV_HANDLE isp_drv_handle, IspMidChData_t *pChData, IspAllStats_t *ptStats);
 void CameraIspAlgo_DoAwb(IspMidChData_t *pChData, IspAllStats_t *ptStats);
@@ -181,11 +185,20 @@ inline void CameraISP_AddAeOutputParamWorkQueue(u32 nChSerialNum, IspMidChData_t
 inline void CameraIsp_SensorAeNotify(u32 nVifCh, IspMidChData_t *pChData, SensorNotifyType_e eNofityFrameType);
 void CameraIspAlgo_AWB_SwitchSourceHdrPipe(u32 nSerialCh, IspMidChData_t *pChData);
 static inline void CameraIspAlgo_AWB_SwitchSourceHdrPipeFrameMode(u32 nSerialCh, IspMidChData_t *pChData);
+static inline void CameraIspAlgo_Histo_SwitchSourceHdrPipeFrameMode(u32 nSerialCh, IspMidChData_t *pChData);
 static void SensorFrameDoneProc(void *pData, void *pParam, void *pParam_MappingVifId);
 static void SensorFrameDoneISR(void *pData);
 inline u64 CameraIspAlgo_AlignNextSensorFID(IspMidChData_t *pChData, u32 u32NextIqFrmCntDiff);
 int CameraIspAlgo_IQProcFrame(u32 nCh, IspMidChData_t *pChData, MS_BOOL bCus3AProcFlag, u8 u8Sync3aMode);
 void FrameDoneProcFrameMode(IspMidChData_t *pChData, u32 nParam);
+u8 IspMid_IsSync3AMode(IspMidChData_t *pChData);
+static u8 IspMid_IsBypassSensorSetting(u32 nCh, IspMidChData_t *pChData);
+static void CameraIsp_Sync3AInit(u32 nSerialCh, CameraOpenAttr_t *pOpenAttr, IspMidChData_t *pChData);
+static void CameraIsp_Sync3ADeinit(u32 nSerialCh, IspMidChData_t *pChData);
+static void CameraIsp_Sync3aRefreshFrameStatsInfo(IspMidChData_t *pChData);
+static u8 CameraIsp_Sync3ACollectStats(u32 nCh, IspMidChData_t *pChData, IspAllStats_t *ptStats);
+static void CameraIsp_Sync3AApplyResult(u32 nMasterCh, IspMidChData_t *pMaster, MS_BOOL bCus3AProcFlag);
+static void CameraIsp_Sync3AProcFrame(IspMidChData_t *pChData);
 static inline void FrameDoneProcRealTimeMode(IspMidChData_t *pChData, u32 nSerialCh);
 void FrameDoneProc(void *pData, void *pParam);
 void FrameStartProc(void *pData, void *pParam);
@@ -272,6 +285,7 @@ int CameraCheckExtWdma420(void);
 int CameraIspAssignMetadataBuffer(u32 nSerialCh, CameraMetadataBufferInfo_t *pstMetaBuffer);
 int CameraIspConfigAckTie1(u32 nSerialCh, u8 bEn);
 inline void CameraIsp_TriggerFrameEvent(u32 nSerialCh, u32 nType);
+inline void CameraIsp_ConfigFrameEvent(u32 nSerialCh, u32 nBypassAlgo);
 void CameraIsp_TriggerAlgoEvent(u32 nSerialCh, CUS3A_ALGO_TYPE_e eType, u8 bEn);
 void CameraIsp_ReopenEvent(u32 nSerialCh);
 int CameraISP_ImageGetResolution(u32 u32channel, u32 u32Node, u32 *pu32width, u32 *pu32height, u32 *pu32PixelDepth);
@@ -349,6 +363,7 @@ unsigned int g_nIspSkipFuncFlag;
 IspAlgoInputHandle g_IspAlgoInput;
 
 static u16 gu16CmdIspIdleFenceId;
+static u32 g_nIspOpenSeq;
 static u16 gu16CmdIspDmaFenceId;
 
 MS_S32 g_IspLoaclMhalCmdqAvailableID = -1;
@@ -388,6 +403,7 @@ static inline void _IspMid_ReadChipInfo(void)
 }
 
 static u32 g_Cus3ABypassMode;
+static u8 g_au8AeSource[32];
 void CameraIspSetCus3ABypass(int mode, int bypass)
 {
     u32 u32Mode = mode;
@@ -452,9 +468,9 @@ u8 CameraIsp_MaskIspInput(CameraMode_e eRunningMode, u32 nPipe, u8 u8MaskEn)
     if (!hIsp)
         return 0;
 
-    u8PreMaskEn = DrvIsp_SetIspInputMask(hIsp, nPipe, u8MaskEn);
+    u8PreMaskEn = DrvIsp_SetIspInputMask(hIsp, nPipe, u8MaskEn, 1);
     if (!IspMid_IsFrameMode(eRunningMode) && IspMid_IsEnableHdrPipe(eRunningMode))
-        DrvIsp_SetIspInputMask(hIsp, nPipe + 1, u8MaskEn);
+        DrvIsp_SetIspInputMask(hIsp, nPipe + 1, u8MaskEn, 1);
 
     return u8PreMaskEn;
 }
@@ -909,9 +925,13 @@ void Camera3DNR_GetConfigByLevel(u32 n3DnrLevel, u32 *pnDnrEngineToEnableNum, Is
         ptDnrEngineBitDepth[1] = eIsp3DNRCompressLevel_0;
         break;
     case 1:
-    case 2:
         *pnDnrEngineToEnableNum = 1;
         ptDnrEngineBitDepth[0] = eIsp3DNRCompressLevel_2;
+        ptDnrEngineBitDepth[1] = eIsp3DNRCompressLevel_0;
+        break;
+    case 2:
+        *pnDnrEngineToEnableNum = 1;
+        ptDnrEngineBitDepth[0] = eIsp3DNRCompressLevel_0;
         ptDnrEngineBitDepth[1] = eIsp3DNRCompressLevel_0;
         break;
     }
@@ -1879,6 +1899,7 @@ void CameraIspAlgo_3A_IQ_Init(IspMidChData_t *pChData, u32 nSerialCh, SensorShut
     pChData->tAe.tAeOutput.ShutterHDR = 30;
     pChData->tAe.tAeOutput.SensorGainHDR = 1024;
     pChData->tAe.tAeOutput.IspGainHDR = 1024;
+    pChData->tAe.tAeOutput.IRGain = 1024;
 
     pChData->tAe.hAe = AeInit(pChData->sIspCfgDbgHnd, &tAeInit, pAeInput, &pChData->tAe.tAeOutput);
 
@@ -1941,6 +1962,10 @@ void CameraIspAlgo_3A_IQ_Init(IspMidChData_t *pChData, u32 nSerialCh, SensorShut
     if (pChData->tIspAttr.nIspSimpleBayerMode)
     {
         pIqInput->nMode = IQ_MODE_YUV2BAYER;
+    }
+    else if (IspMid_IsYUV(eCameraPixelFormat_Invalid, pChData) && (pChData->nCtrlFlag & 0x2))
+    {
+        pIqInput->nMode = IQ_MODE_YUV;
     }
     else if (IspMid_IsRGBIRType(pChData->tIspAttr.eSnrRgbIrId))
     {
@@ -2089,7 +2114,7 @@ static inline int CameraIspAlgo_WDR_AllocateBuffer(CameraOpenAttr_t *pOpenAttr, 
 static int CameraIspAlgo_WDR_ReleaseBuffer(IspMidChData_t *pChData)
 {
     if (pChData->tIspWdrBuf.nMiuAddr)
-        CameraFreeDmaBuffer(pChData->nDevId, pChData->tIspWdrBuf.nPhysAddr, pChData->tIspWdrBuf.nVirt, pChData->tIspWdrBuf.nBufSize);
+        CameraFreeDmaBuffer(pChData->nDevId, pChData->tIspWdrBuf.nMiuAddr, pChData->tIspWdrBuf.nVirt, pChData->tIspWdrBuf.nBufSize);
 
     memset(&pChData->tIspWdrBuf, 0, sizeof(FrameBufferInfo_t));
 
@@ -2156,6 +2181,89 @@ inline void CameraIspAlgo_3A_IQ_Config(u32 nSerialCh, IspMidChData_t *pChData, I
     CameraIspAlgo_3A_StatisticInit(pChData, ptIspAttr);
 }
 
+static struct
+{
+    IspAfWin_t tAfWin;
+    u8 bValid;
+} g_tAfWinBackup[32];
+
+void CameraIspAlgo_3A_ConfigBackup(u32 nSerialCh, IspMidChData_t *pChData, IspInOutAttr_t *ptIspAttr)
+{
+    if (!pChData || !(pChData->nFlagCus3A & 0x10))
+        return;
+
+    memcpy(&g_tAfWinBackup[nSerialCh].tAfWin, &ptIspAttr->tAfWin, sizeof(IspAfWin_t));
+    g_tAfWinBackup[nSerialCh].bValid = 1;
+}
+
+void CameraIspAlgo_3A_ConfigRestore(u32 nSerialCh, IspMidChData_t *pChData, IspInOutAttr_t *ptIspAttr)
+{
+    ISP_DRV_HANDLE hIsp = DrvIsp_GetHandle();
+    IspAfWin_t *ptOld = &g_tAfWinBackup[nSerialCh].tAfWin;
+    ISP_AF_WIN tAfWin;
+    u32 u32InWidth, u32InHeight;
+    int i, j;
+
+    if (!pChData || (ptIspAttr->bCameraReOpen != 1) || !(pChData->nFlagCus3A & 0x10) || !g_tAfWinBackup[nSerialCh].bValid)
+        return;
+
+    g_tAfWinBackup[nSerialCh].bValid = 0;
+
+    u32InWidth = ptIspAttr->tAfWin.u32InWidth;
+    u32InHeight = ptIspAttr->tAfWin.u32InHeight;
+
+    if (((u32InWidth < ptOld->u32InWidth) || (u32InHeight < ptOld->u32InHeight)) && (ptOld->u16AfRoiMode == 1))
+    {
+        u32 ulAfWinY[16][2] = {{0}};
+
+        if ((ptOld->u16VerticalBlockNum < 1) || (ptOld->u16VerticalBlockNum > 16))
+            return;
+
+        for (i = 0; i < ptOld->u16VerticalBlockNum; i++)
+        {
+            ulAfWinY[i][0] = (ptOld->AfSubWin[i].y_start * u32InHeight) >> 10;
+            ulAfWinY[i][1] = (ptOld->AfSubWin[i].y_end * u32InHeight) >> 10;
+        }
+
+        for (i = 0; i < ptOld->u16VerticalBlockNum; i++)
+        {
+            for (j = 0; j < ptOld->u16VerticalBlockNum; j++)
+            {
+                if ((i == j) || !ulAfWinY[j][0] || !ulAfWinY[j][1])
+                    continue;
+
+                if (((ulAfWinY[i][0] >= ulAfWinY[j][0]) && (ulAfWinY[i][0] <= ulAfWinY[j][1]))
+                    || ((ulAfWinY[i][1] >= ulAfWinY[j][0]) && (ulAfWinY[i][1] <= ulAfWinY[j][1])))
+                {
+                    CamOsPrintf("<%s> Warning!! Old AF window is overlapped!! (%d, %d; %d, %d)\r\n", __func__, ulAfWinY[i][0], ulAfWinY[i][1], ulAfWinY[j][0], ulAfWinY[j][1]);
+                    return;
+                }
+            }
+        }
+    }
+
+    memcpy(&ptIspAttr->tAfWin, ptOld, sizeof(IspAfWin_t));
+    ptIspAttr->tAfWin.u32InWidth = u32InWidth;
+    ptIspAttr->tAfWin.u32InHeight = u32InHeight;
+
+    DrvIsp_SetAfROIMode(hIsp, ptIspAttr->tAfWin.u16AfRoiMode, ptIspAttr->tAfWin.u16VerticalBlockNum);
+
+    for (i = 0; i < 16; i++)
+    {
+        tAfWin.x_start = (ptIspAttr->tAfWin.u32InWidth * ptIspAttr->tAfWin.AfSubWin[i].x_start) >> 10;
+        tAfWin.x_end = (ptIspAttr->tAfWin.u32InWidth * ptIspAttr->tAfWin.AfSubWin[i].x_end) >> 10;
+        tAfWin.y_start = (ptIspAttr->tAfWin.u32InHeight * ptIspAttr->tAfWin.AfSubWin[i].y_start) >> 10;
+        tAfWin.y_end = (ptIspAttr->tAfWin.u32InHeight * ptIspAttr->tAfWin.AfSubWin[i].y_end) >> 10;
+        DrvIsp_SetAfWin(hIsp, &tAfWin, i, ptIspAttr->tAfWin.u32InWidth, ptIspAttr->tAfWin.u32InHeight);
+    }
+}
+
+void CameraIspAlgo_3A_ConfigCheck(u32 nSerialCh, IspMidChData_t *pChData, IspInOutAttr_t *ptIspAttr)
+{
+    if (pChData && pChData->bChEnabled)
+        ptIspAttr->bCameraReOpen = 1;
+}
+
 inline void CameraIspAlgo_3A_IQ_LoadApiBin(u32 nSerialCh)
 {
 }
@@ -2164,7 +2272,6 @@ void CameraIspAlgo_DoAe(ISP_DRV_HANDLE isp_drv_handle, IspMidChData_t *pChData, 
 {
     AeInfo_t *pAe = &pChData->tAe;
     AeInput_t *ptAeInput = &g_IspAlgoInput.ae;
-    static unsigned int bkfps = 0;
     unsigned int nVifCh;
 
     nVifCh = CameraIsp_GetVifChBySensorId(pChData->nSensorID);
@@ -2204,16 +2311,16 @@ void CameraIspAlgo_DoAe(ISP_DRV_HANDLE isp_drv_handle, IspMidChData_t *pChData, 
             {
                 if (pAe->tAeOutput.DebandFPS != ptAeInput->CurFPS)
                 {
-                    bkfps = ptAeInput->CurFPS;
+                    pChData->nDebandBackupFps = ptAeInput->CurFPS;
                     CameraDebugSetSensorFPS(nVifCh, pAe->tAeOutput.DebandFPS);
                 }
             }
             else
             {
-                if (bkfps)
+                if (pChData->nDebandBackupFps)
                 {
-                    CameraDebugSetSensorFPS(nVifCh, bkfps);
-                    bkfps = 0;
+                    CameraDebugSetSensorFPS(nVifCh, pChData->nDebandBackupFps);
+                    pChData->nDebandBackupFps = 0;
                 }
             }
         }
@@ -2404,6 +2511,25 @@ static inline void CameraISP_UpdateIqTable(IspMidChData_t *pChData, CameraUpdate
     }
 }
 
+static void CameraIspAlgo_SetWbGain(IqInfo_t *pIq, AwbInfo_t *pAwb)
+{
+    MS_U32 anGain[4];
+
+    if (IqGetAwbAlign(pIq->hIq, anGain))
+    {
+        pIq->tIqOutput.tIsp.Shd.wbg.r_gain = anGain[0];
+        pIq->tIqOutput.tIsp.Shd.wbg.gr_gain = anGain[1];
+        pIq->tIqOutput.tIsp.Shd.wbg.gb_gain = anGain[2];
+        pIq->tIqOutput.tIsp.Shd.wbg.b_gain = anGain[3];
+        return;
+    }
+
+    pIq->tIqOutput.tIsp.Shd.wbg.r_gain = pAwb->tAwbOutput.tGain.nRgain;
+    pIq->tIqOutput.tIsp.Shd.wbg.gr_gain = pAwb->tAwbOutput.tGain.nGrgain;
+    pIq->tIqOutput.tIsp.Shd.wbg.gb_gain = pAwb->tAwbOutput.tGain.nGbgain;
+    pIq->tIqOutput.tIsp.Shd.wbg.b_gain = pAwb->tAwbOutput.tGain.nBgain;
+}
+
 void CameraIspAlgo_DoIq(IspMidChData_t *pChData, IspAllStats_t *ptStats)
 {
     u32 i;
@@ -2432,10 +2558,7 @@ void CameraIspAlgo_DoIq(IspMidChData_t *pChData, IspAllStats_t *ptStats)
 
     memset(&pIq->tIqOutput.tIsp.Shd.wbg, 0, sizeof(pIq->tIqOutput.tIsp.Shd.wbg));
     pIq->tIqOutput.tIsp.Shd.wbg.bWbgIsHdrMode = IspMid_IsEnableHdrPipe(pChData->eRunningMode);
-    pIq->tIqOutput.tIsp.Shd.wbg.r_gain = pAwb->tAwbOutput.tGain.nRgain;
-    pIq->tIqOutput.tIsp.Shd.wbg.gr_gain = pAwb->tAwbOutput.tGain.nGrgain;
-    pIq->tIqOutput.tIsp.Shd.wbg.gb_gain = pAwb->tAwbOutput.tGain.nGbgain;
-    pIq->tIqOutput.tIsp.Shd.wbg.b_gain = pAwb->tAwbOutput.tGain.nBgain;
+    CameraIspAlgo_SetWbGain(pIq, pAwb);
 
     ptIqInput->nSize = sizeof(IqInput_t);
     ptIqInput->nFrameCount = pChData->nFrameCount;
@@ -2467,6 +2590,10 @@ void CameraIspAlgo_DoIq(IspMidChData_t *pChData, IspAllStats_t *ptStats)
     if (pChData->tIspAttr.nIspSimpleBayerMode)
     {
         ptIqInput->nMode = IQ_MODE_YUV2BAYER;
+    }
+    else if (IspMid_IsYUV(eCameraPixelFormat_Invalid, pChData) && (pChData->nCtrlFlag & 0x2))
+    {
+        ptIqInput->nMode = IQ_MODE_YUV;
     }
     else if (IspMid_IsRGBIRType(pChData->tIspAttr.eSnrRgbIrId))
     {
@@ -2524,10 +2651,7 @@ void CameraIspAlgo_DoIqPerFrame(IspMidChData_t *pChData, IspAllStats_t *ptStats)
 
     memset(&pIq->tIqOutput.tIsp.Shd.wbg, 0, sizeof(pIq->tIqOutput.tIsp.Shd.wbg));
     pIq->tIqOutput.tIsp.Shd.wbg.bWbgIsHdrMode = IspMid_IsEnableHdrPipe(pChData->eRunningMode);
-    pIq->tIqOutput.tIsp.Shd.wbg.r_gain = pAwb->tAwbOutput.tGain.nRgain;
-    pIq->tIqOutput.tIsp.Shd.wbg.gr_gain = pAwb->tAwbOutput.tGain.nGrgain;
-    pIq->tIqOutput.tIsp.Shd.wbg.gb_gain = pAwb->tAwbOutput.tGain.nGbgain;
-    pIq->tIqOutput.tIsp.Shd.wbg.b_gain = pAwb->tAwbOutput.tGain.nBgain;
+    CameraIspAlgo_SetWbGain(pIq, pAwb);
 
     ptIqInput->nSize = sizeof(IqInput_t);
     ptIqInput->nBV = pAe->tAeOutput.i4BVx16384;
@@ -2559,6 +2683,10 @@ void CameraIspAlgo_DoIqPerFrame(IspMidChData_t *pChData, IspAllStats_t *ptStats)
     if (pChData->tIspAttr.nIspSimpleBayerMode)
     {
         ptIqInput->nMode = IQ_MODE_YUV2BAYER;
+    }
+    else if (IspMid_IsYUV(eCameraPixelFormat_Invalid, pChData) && (pChData->nCtrlFlag & 0x2))
+    {
+        ptIqInput->nMode = IQ_MODE_YUV;
     }
     else if (IspMid_IsRGBIRType(pChData->tIspAttr.eSnrRgbIrId))
     {
@@ -2592,6 +2720,7 @@ inline void CameraIspAlgo_RefreshIqGainData(IspMidChData_t *pChData)
 {
     AeInfo_t *pAe = &pChData->tAe;
     IqInfo_t *pIq;
+    u32 u32IRGain = 1024;
 
     if (!pChData)
     {
@@ -2601,18 +2730,27 @@ inline void CameraIspAlgo_RefreshIqGainData(IspMidChData_t *pChData)
 
     pIq = &pChData->tIq[pChData->ntIq_active_index];
 
+    if (IspMid_IsRGBIRType(pChData->tIspAttr.eSnrRgbIrId))
+        u32IRGain = pAe->tAeOutput.IRGain;
+
     if (IspMid_IsEnableHdrPipe(pChData->eRunningMode))
     {
         pIq->tIqOutput.tIsp.Shd.isp_gain_p0 = pAe->tAeOutput.IspGainHDR;
         pIq->tIqOutput.tIsp.Shd.isp_gain_p1 = pAe->tAeOutput.IspGain;
+        pIq->tIqOutput.tIsp.Shd.isp_gain_post = u32IRGain;
+    }
+    else if (IspMid_IsRGBIRType(pChData->tIspAttr.eSnrRgbIrId))
+    {
+        pIq->tIqOutput.tIsp.Shd.isp_gain_p0 = 1024;
+        pIq->tIqOutput.tIsp.Shd.isp_gain_p1 = 1024;
+        pIq->tIqOutput.tIsp.Shd.isp_gain_post = (pAe->tAeOutput.IspGain * u32IRGain + 512) >> 10;
     }
     else
     {
         pIq->tIqOutput.tIsp.Shd.isp_gain_p0 = pAe->tAeOutput.IspGain;
         pIq->tIqOutput.tIsp.Shd.isp_gain_p1 = 1024;
+        pIq->tIqOutput.tIsp.Shd.isp_gain_post = 1024;
     }
-
-    pIq->tIqOutput.tIsp.Shd.isp_gain_post = 1024;
 }
 
 int CameraTimeDiff(CameraTimeInfo_t *ptStart, CameraTimeInfo_t *ptEnd, CamOsTimeDiffUnit_e eUnit)
@@ -2694,6 +2832,7 @@ void CameraIspAlgo_UpdateIQ(IspMidChData_t *pChData, IspAllStats_t *ptStats, u32
         CameraISP_UpdateIqDirtyShd(pChData);
     }
 
+    CameraIspAlgo_DoIqPerFrame(pChData, ptStats);
     CameraISP_UpdateIqShdPerFrame(pChData);
 
     {
@@ -3100,8 +3239,9 @@ inline void CameraIsp_SensorAeNotify(u32 nVifCh, IspMidChData_t *pChData, Sensor
 
 void CameraIspAlgo_AWB_SwitchSourceHdrPipe(u32 nSerialCh, IspMidChData_t *pChData)
 {
-    MS_BOOL bAWB_En = 0, bLongFrame;
+    MS_BOOL bAWB_En = 0, bHisto_En = 0, bLongFrame;
     ISP_AWB_SOURCE_SELECT eIsp_AWB_Source;
+    ISP_HISTO_SOURCE_SELECT eIsp_Histo_Source;
     ISP_DRV_HANDLE hIsp = DrvIsp_GetHandle();
     u32 nSensorCurrentFrame;
 
@@ -3145,6 +3285,31 @@ void CameraIspAlgo_AWB_SwitchSourceHdrPipe(u32 nSerialCh, IspMidChData_t *pChDat
 
         pChData->bNextFrameEnable = (pChData->bNextFrameEnable + 1) & 0x1;
     }
+
+    DrvIsp_Histo_GetStatsEnable(hIsp, &bHisto_En, 0);
+
+    if (bHisto_En)
+    {
+        DrvIsp_Histo_StatsEnable(hIsp, 0, 0);
+    }
+    else
+    {
+        if (pChData->bIspHistoNextFrameEnable == 1)
+        {
+            DrvIsp_Histo_StatsEnable(hIsp, 1, 0);
+        }
+        else
+        {
+            DrvIsp_Histo_GetSourceSelect(hIsp, &eIsp_Histo_Source, 0);
+            eIsp_Histo_Source = (eIsp_Histo_Source == HISTO_SOURCE_FROM_P0_WBG_BF_HDR) ? HISTO_SOURCE_FROM_P1_WBG_BF_HDR : HISTO_SOURCE_FROM_P0_WBG_BF_HDR;
+
+            DrvIsp_Histo_StatisticConfigHDR(hIsp, &pChData->tIspAttr, eIsp_Histo_Source, 0);
+            bLongFrame = (eIsp_Histo_Source == HISTO_SOURCE_FROM_P1_WBG_BF_HDR) ? 1 : 0;
+            DrvIsp_Histo_SwitchHwBuffForHdrPipe(hIsp, bLongFrame, 0);
+        }
+
+        pChData->bIspHistoNextFrameEnable = (pChData->bIspHistoNextFrameEnable + 1) & 0x1;
+    }
 }
 
 static inline void CameraIspAlgo_AWB_SwitchSourceHdrPipeFrameMode(u32 nSerialCh, IspMidChData_t *pChData)
@@ -3166,6 +3331,27 @@ static inline void CameraIspAlgo_AWB_SwitchSourceHdrPipeFrameMode(u32 nSerialCh,
     DrvIsp_AWB_SwitchHwBuffForHdrPipe(hIsp, bLongFrame);
 
     pChData->eAwbSrcSel = eIsp_AWB_Source_New;
+}
+
+static inline void CameraIspAlgo_Histo_SwitchSourceHdrPipeFrameMode(u32 nSerialCh, IspMidChData_t *pChData)
+{
+    MS_BOOL bLongFrame;
+    ISP_HISTO_SOURCE_SELECT eIsp_Histo_Source_New;
+    ISP_DRV_HANDLE hIsp = DrvIsp_GetHandle();
+
+    if (!pChData || !pChData->bChEnabled || !hIsp)
+        return;
+
+    if (!IspMid_IsEnableHdrPipe(pChData->eRunningMode))
+        return;
+
+    eIsp_Histo_Source_New = (pChData->eHistoSrcSel == HISTO_SOURCE_FROM_P0_WBG_BF_HDR) ? HISTO_SOURCE_FROM_P1_WBG_BF_HDR : HISTO_SOURCE_FROM_P0_WBG_BF_HDR;
+
+    DrvIsp_Histo_StatisticConfigHDR(hIsp, &pChData->tIspAttr, eIsp_Histo_Source_New, 0);
+    bLongFrame = (eIsp_Histo_Source_New == HISTO_SOURCE_FROM_P1_WBG_BF_HDR) ? 1 : 0;
+    DrvIsp_Histo_SwitchHwBuffForHdrPipe(hIsp, bLongFrame, 0);
+
+    pChData->eHistoSrcSel = eIsp_Histo_Source_New;
 }
 
 static void SensorFrameDoneProc(void *pData, void *pParam, void *pParam_MappingVifId)
@@ -3276,7 +3462,7 @@ int CameraIspAlgo_IQProcFrame(u32 nCh, IspMidChData_t *pChData, MS_BOOL bCus3APr
 
     if ((bCus3AProcFlag || ((1 << u32Cur_Frame_Cnt) & pChData->tIsp_3A_FrameCnt.nISP3AFrameCountDoAe)) && ((pChData->nCtrlFlag & 0x10) || u8Sync3aMode) && pChData->tAe.tAeOutput.Change)
     {
-        if (u32SensorExist)
+        if (u32SensorExist && !IspMid_IsBypassSensorSetting(nCh, pChData))
         {
             if (CameraIsp_AddSensorShutterGainWorkQueue(nVifCh, pChData, u64NextSensorFID, pChData->tIsp_3A_FrameCnt.uShutterFrmCntDiff, pChData->tIsp_3A_FrameCnt.uGainFrmCntDiff) == ISPMID_WORK_FAIL)
             {
@@ -3321,11 +3507,514 @@ int CameraIspAlgo_IQProcFrame(u32 nCh, IspMidChData_t *pChData, MS_BOOL bCus3APr
     return 0;
 }
 
+#define ISPMID_SYNC3A_GROUP_MAX 16
+#define ISPMID_SYNC3A_CH_MAX 8
+#define ISPMID_SYNC3A_AWB_LINE 90
+#define ISPMID_SYNC3A_AWB_LINE_SIZE 384
+#define ISPMID_SYNC3A_HISTO_BIN 128
+
+typedef struct
+{
+    u32 nChNum;
+    u32 nArrived;
+    u32 nWdrArrived;
+    u8 anCh[ISPMID_SYNC3A_CH_MAX];
+    IspAllStats_t atStats[ISPMID_SYNC3A_CH_MAX];
+} IspMidSync3AGroup_t;
+
+static IspMidSync3AGroup_t g_tSync3AGroup[ISPMID_SYNC3A_GROUP_MAX];
+
+u8 IspMid_IsSync3AMode(IspMidChData_t *pChData)
+{
+    return pChData && pChData->nSync3AGroupId && pChData->nSync3AType;
+}
+
+static IspMidSync3AGroup_t *IspMid_GetSync3AGroup(IspMidChData_t *pChData)
+{
+    return &g_tSync3AGroup[pChData->nSync3AGroupId - 1];
+}
+
+static u8 IspMid_IsBypassSensorSetting(u32 nCh, IspMidChData_t *pChData)
+{
+    if (!IspMid_IsSync3AMode(pChData) || !(pChData->nSync3AType & eCameraSync3A_1stSnrOnly))
+        return 0;
+
+    return nCh != IspMid_GetSync3AGroup(pChData)->anCh[0];
+}
+
+static void CameraIsp_Sync3aRefreshFrameStatsInfo(IspMidChData_t *pChData)
+{
+    if (IspMid_IsSync3AMode(pChData))
+        IspMid_GetSync3AGroup(pChData)->nArrived = 0;
+}
+
+static void CameraIsp_Sync3AInit(u32 nSerialCh, CameraOpenAttr_t *pOpenAttr, IspMidChData_t *pChData)
+{
+    IspMidSync3AGroup_t *pGroup;
+    u32 i;
+
+    pChData->nSync3AGroupId = 0;
+    pChData->nSync3AType = 0;
+
+    if (!pOpenAttr->nChGroupID || (pOpenAttr->nChGroupID > ISPMID_SYNC3A_GROUP_MAX) || !IspMid_IsFrameMode(pOpenAttr->eMode))
+        return;
+
+    pGroup = &g_tSync3AGroup[pOpenAttr->nChGroupID - 1];
+    if (pGroup->nChNum >= ISPMID_SYNC3A_CH_MAX)
+    {
+        ISPMID_ERR("[%s] group %d has more than %d channels\n", __FUNCTION__, pOpenAttr->nChGroupID, ISPMID_SYNC3A_CH_MAX);
+        return;
+    }
+
+    pChData->nSync3AGroupId = pOpenAttr->nChGroupID;
+    pChData->nSync3AType = pOpenAttr->nChSync3AType;
+
+    for (i = pGroup->nChNum; i && (pGroup->anCh[i - 1] > nSerialCh); i--)
+        pGroup->anCh[i] = pGroup->anCh[i - 1];
+    pGroup->anCh[i] = nSerialCh;
+    pGroup->nChNum++;
+    pGroup->nArrived = 0;
+    pGroup->nWdrArrived = 0;
+}
+
+static void CameraIsp_Sync3ADeinit(u32 nSerialCh, IspMidChData_t *pChData)
+{
+    IspMidSync3AGroup_t *pGroup;
+    u32 i, j;
+
+    if (!pChData->nSync3AGroupId)
+        return;
+
+    pGroup = IspMid_GetSync3AGroup(pChData);
+    for (i = 0, j = 0; i < pGroup->nChNum; i++)
+    {
+        if (pGroup->anCh[i] != nSerialCh)
+            pGroup->anCh[j++] = pGroup->anCh[i];
+    }
+    pGroup->nChNum = j;
+    pGroup->nArrived = 0;
+    pGroup->nWdrArrived = 0;
+
+    pChData->nSync3AGroupId = 0;
+    pChData->nSync3AType = 0;
+}
+
+static void CameraIspAlgo_MergeAeStats(IspMidSync3AGroup_t *pGroup)
+{
+    IspAllStats_t *ptOut = &pGroup->atStats[0];
+    u32 i, n, nSum, nSum1;
+
+    for (n = 0; n < pGroup->nChNum; n++)
+    {
+        if (!pGroup->atStats[n].pAE0 || !pGroup->atStats[n].pHisto0 || !pGroup->atStats[n].pHisto0_Short_Frame)
+            return;
+    }
+
+    for (i = 0; i < 4096; i++)
+    {
+        nSum = 0;
+        for (n = 0; n < pGroup->nChNum; n++)
+            nSum += ((u8 *)pGroup->atStats[n].pAE0)[i];
+        ((u8 *)ptOut->pAE0)[i] = nSum / pGroup->nChNum;
+    }
+
+    for (i = 0; i < ISPMID_SYNC3A_HISTO_BIN; i++)
+    {
+        nSum = 0;
+        nSum1 = 0;
+        for (n = 0; n < pGroup->nChNum; n++)
+        {
+            nSum += ((u16 *)pGroup->atStats[n].pHisto0)[i];
+            nSum1 += ((u16 *)pGroup->atStats[n].pHisto0_Short_Frame)[i];
+        }
+        ((u16 *)ptOut->pHisto0)[i] = (nSum > 0xFFFF) ? 0xFFFF : nSum;
+        ((u16 *)ptOut->pHisto0_Short_Frame)[i] = (nSum1 > 0xFFFF) ? 0xFFFF : nSum1;
+    }
+}
+
+static void CameraIspAlgo_MergeAwbStats(IspMidSync3AGroup_t *pGroup)
+{
+    IspAllStats_t *ptOut = &pGroup->atStats[0];
+    IspAllStats_t *ptIn;
+    u32 i, n;
+
+    for (n = 0; n < pGroup->nChNum; n++)
+    {
+        if (!pGroup->atStats[n].pAWB || !pGroup->atStats[n].pAWB_short_frame)
+            return;
+    }
+
+    for (i = 0; i < ISPMID_SYNC3A_AWB_LINE; i++)
+    {
+        ptIn = &pGroup->atStats[i % pGroup->nChNum];
+        if (ptIn == ptOut)
+            continue;
+
+        memcpy((u8 *)ptOut->pAWB + i * ISPMID_SYNC3A_AWB_LINE_SIZE, (u8 *)ptIn->pAWB + i * ISPMID_SYNC3A_AWB_LINE_SIZE, ISPMID_SYNC3A_AWB_LINE_SIZE);
+        memcpy((u8 *)ptOut->pAWB_short_frame + i * ISPMID_SYNC3A_AWB_LINE_SIZE, (u8 *)ptIn->pAWB_short_frame + i * ISPMID_SYNC3A_AWB_LINE_SIZE, ISPMID_SYNC3A_AWB_LINE_SIZE);
+    }
+}
+
+static void CameraIspAlgo_WdrStitchLpf(u32 nCh, IspMidChData_t *pChData)
+{
+    IspMidSync3AGroup_t *pGroup;
+    IspMidChData_t *pMember;
+    IqStitchInput_t tInput;
+    u32 i;
+
+    if (!pChData->nSync3AGroupId || (g_nIspSkipFuncFlag & 0x10000))
+        return;
+
+    pGroup = IspMid_GetSync3AGroup(pChData);
+    if ((pGroup->nChNum < 2) || (pGroup->nChNum > IQ_STITCH_DEV_MAX))
+        return;
+
+    for (i = 0; i < pGroup->nChNum; i++)
+    {
+        if (pGroup->anCh[i] == nCh)
+            pGroup->nWdrArrived |= 1 << i;
+    }
+
+    if (pGroup->nWdrArrived != ((1 << pGroup->nChNum) - 1))
+        return;
+
+    pGroup->nWdrArrived = 0;
+
+    pMember = g_tIspMidHandler.pChData[pGroup->anCh[0]];
+    if (!pMember || !IqIsStitchLPFEnabled(pMember->tIq[pMember->ntIq_active_index].hIq))
+        return;
+
+    memset(&tInput, 0, sizeof(tInput));
+    tInput.nHoriNum = pGroup->nChNum;
+    for (i = 0; i < pGroup->nChNum; i++)
+    {
+        pMember = g_tIspMidHandler.pChData[pGroup->anCh[i]];
+        if (!pMember || !pMember->tIspWdrBuf.nVirt || (pMember->tIspAttr.u16IQWidth != pChData->tIspAttr.u16IQWidth) || (pMember->tIspAttr.u16IQHeight != pChData->tIspAttr.u16IQHeight))
+            return;
+
+        tInput.pWdrStatis[i] = (MS_U32 *)(pMember->tIspWdrBuf.nVirt + ((pMember->tIspWdrBuf.nMiuAddr + 0xF) & 0x7FFFFFF0) - pMember->tIspWdrBuf.nMiuAddr);
+        g_tIspMidHandler.tMemAlloc.flush_cache((void *)pMember->tIspWdrBuf.nVirt, pMember->tIspWdrBuf.nBufSize);
+    }
+
+    pMember = g_tIspMidHandler.pChData[pGroup->anCh[0]];
+    DoIqStitchLPF(pMember->tIq[pMember->ntIq_active_index].hIq, &tInput);
+
+    for (i = 0; i < pGroup->nChNum; i++)
+    {
+        pMember = g_tIspMidHandler.pChData[pGroup->anCh[i]];
+        g_tIspMidHandler.tMemAlloc.flush_cache((void *)pMember->tIspWdrBuf.nVirt, pMember->tIspWdrBuf.nBufSize);
+    }
+}
+
+static void CameraIspAlgo_BackupHdrAwbHistoStatistic(IspMidChData_t *pChData);
+
+static u8 CameraIsp_Sync3ACollectStats(u32 nCh, IspMidChData_t *pChData, IspAllStats_t *ptStats)
+{
+    IspMidSync3AGroup_t *pGroup = IspMid_GetSync3AGroup(pChData);
+    IspAllStats_t *ptRef = &pChData->tRefStatisticsBuf;
+    IspAllStats_t tOld = *ptRef;
+    IspMidChData_t *pMember;
+    u8 bMergeAe = (pChData->nSync3AType & eCameraSync3A_AE) && !pChData->nAeStatsPostProc;
+    u8 bMergeAwb = (pChData->nSync3AType & eCameraSync3A_AWB) && !pChData->nAwbStatsPostProc;
+    u32 i;
+
+    *ptRef = *ptStats;
+    if (bMergeAe && tOld.pAE0)
+    {
+        ptRef->pAE0 = tOld.pAE0;
+        ptRef->pHisto0 = tOld.pHisto0;
+        ptRef->pHisto0_Short_Frame = tOld.pHisto0_Short_Frame;
+    }
+    if (bMergeAwb && tOld.pAWB)
+    {
+        ptRef->pAWB = tOld.pAWB;
+        ptRef->pAWB_short_frame = tOld.pAWB_short_frame;
+    }
+
+    for (i = 0; i < pGroup->nChNum; i++)
+    {
+        if (pGroup->anCh[i] == nCh)
+        {
+            pGroup->atStats[i] = *ptStats;
+            pGroup->nArrived |= 1 << i;
+        }
+    }
+
+    if (pGroup->nArrived != ((1 << pGroup->nChNum) - 1))
+        return 0;
+
+    pGroup->nArrived = 0;
+
+    if (bMergeAe)
+        CameraIspAlgo_MergeAeStats(pGroup);
+    if (bMergeAwb)
+        CameraIspAlgo_MergeAwbStats(pGroup);
+
+    for (i = 0; i < pGroup->nChNum; i++)
+    {
+        pMember = g_tIspMidHandler.pChData[pGroup->anCh[i]];
+        if (!pMember)
+            continue;
+
+        if (bMergeAe)
+        {
+            pMember->tRefStatisticsBuf.pAE0 = pGroup->atStats[0].pAE0;
+            pMember->tRefStatisticsBuf.pHisto0 = pGroup->atStats[0].pHisto0;
+            pMember->tRefStatisticsBuf.pHisto0_Short_Frame = pGroup->atStats[0].pHisto0_Short_Frame;
+        }
+        if (bMergeAwb)
+        {
+            pMember->tRefStatisticsBuf.pAWB = pGroup->atStats[0].pAWB;
+            pMember->tRefStatisticsBuf.pAWB_short_frame = pGroup->atStats[0].pAWB_short_frame;
+        }
+
+        CameraIspAlgo_BackupHdrAwbHistoStatistic(pMember);
+    }
+
+    return 1;
+}
+
+static void CameraIsp_Sync3AApplyResult(u32 nMasterCh, IspMidChData_t *pMaster, MS_BOOL bCus3AProcFlag)
+{
+    IspMidSync3AGroup_t *pGroup = IspMid_GetSync3AGroup(pMaster);
+    IspMidChData_t *pMember;
+    u32 nCtrlFlag;
+    u32 i;
+
+    for (i = 0; i < pGroup->nChNum; i++)
+    {
+        pMember = g_tIspMidHandler.pChData[pGroup->anCh[i]];
+        if ((pGroup->anCh[i] == nMasterCh) || !pMember || !pMember->bChEnabled)
+            continue;
+
+        nCtrlFlag = pMember->nCtrlFlag;
+
+        if (pMaster->nSync3AType & eCameraSync3A_AE)
+        {
+            pMember->tAe.tAeOutput = pMaster->tAe.tAeOutput;
+            pMember->nCtrlFlag &= ~0x10;
+        }
+        if (pMaster->nSync3AType & eCameraSync3A_AWB)
+        {
+            pMember->tAwb.tAwbOutput = pMaster->tAwb.tAwbOutput;
+            pMember->nCtrlFlag &= ~0x20;
+        }
+        pMember->bForceIqUpdate |= pMaster->bForceIqUpdate;
+
+        CameraIspAlgo_IQProcFrame(pGroup->anCh[i], pMember, bCus3AProcFlag, (pMaster->nSync3AType & eCameraSync3A_AE) && (nCtrlFlag & 0x10));
+
+        pMember->nCtrlFlag = nCtrlFlag;
+    }
+}
+
+static void CameraIsp_Sync3AProcFrame(IspMidChData_t *pChData)
+{
+    IspMidSync3AGroup_t *pGroup = IspMid_GetSync3AGroup(pChData);
+    u32 nMasterCh = pGroup->anCh[0];
+    IspMidChData_t *pMaster = g_tIspMidHandler.pChData[nMasterCh];
+    IspMidChData_t *pMember;
+    u32 nBypass;
+    u32 i;
+
+    if (!pMaster || !pMaster->bChEnabled)
+        return;
+
+    if ((pMaster->nCtrlFlag & 0x70) && (pMaster->nFlagCus3A & 0x1A))
+    {
+        nBypass = pMaster->nSync3AType & (eCameraSync3A_AE | eCameraSync3A_AWB);
+        if (nBypass != (eCameraSync3A_AE | eCameraSync3A_AWB))
+        {
+            for (i = 1; i < pGroup->nChNum; i++)
+            {
+                pMember = g_tIspMidHandler.pChData[pGroup->anCh[i]];
+                if (pMember && (pMember->nFlagCus3A & 0x1A))
+                {
+                    CameraIsp_ConfigFrameEvent(pGroup->anCh[i], nBypass);
+                    CameraIsp_TriggerFrameEvent(pGroup->anCh[i], 0);
+                }
+            }
+        }
+        CameraIsp_TriggerFrameEvent(nMasterCh, 0);
+    }
+
+    if (!(pMaster->nFlagCus3A & 0x2))
+    {
+        CameraIspAlgo_IQProcFrame(nMasterCh, pMaster, 0, 0);
+        CameraIsp_Sync3AApplyResult(nMasterCh, pMaster, 0);
+    }
+}
+
+u8 IspMid_IsSync3AApi(IspMidChData_t *pChData, u32 nCtlID)
+{
+    if (!IspMid_IsSync3AMode(pChData))
+        return 0;
+
+    if ((nCtlID == ID_API_ISP_IQ_LSC) || (nCtlID == ID_API_ISP_IQ_ALSC) || (nCtlID == ID_API_ISP_IQ_ALSC_OFFSET) || (nCtlID == ID_API_ISP_IQ_AWBALIGN))
+        return 0;
+
+    if ((nCtlID >= ID_API_CALIBRATION_20_BASE) && (nCtlID <= ID_API_CALIBRATION_20_END))
+        return 0;
+
+    if ((nCtlID >= ID_API_ISP_IQ_BASE) && (nCtlID <= ID_API_ISP_IQ_END))
+        return !!(pChData->nSync3AType & eCameraSync3A_IQ);
+
+    if ((nCtlID >= ID_API_ISP_AE_BASE) && (nCtlID <= ID_API_ISP_AE_END))
+        return !!(pChData->nSync3AType & eCameraSync3A_AE);
+
+    if ((nCtlID >= ID_API_ISP_AWB_BASE) && (nCtlID <= ID_API_ISP_AWB_END))
+        return !!(pChData->nSync3AType & eCameraSync3A_AWB);
+
+    return 1;
+}
+
+IspMidChData_t *IspMid_GetSync3AApiSource(IspMidChData_t *pChData, u32 nCtlID)
+{
+    IspMidChData_t *pMaster;
+
+    if ((nCtlID < ID_API_ISP_AE_BASE) || (nCtlID > ID_API_ISP_AWB_END) || !IspMid_IsSync3AApi(pChData, nCtlID))
+        return NULL;
+
+    pMaster = g_tIspMidHandler.pChData[IspMid_GetSync3AGroup(pChData)->anCh[0]];
+    if (!pMaster || !pMaster->bChEnabled || (pMaster == pChData))
+        return NULL;
+
+    return pMaster;
+}
+
+int CameraGetSync3AInfo(int nCh, u8 bAwb, CusSync3AInfo_t *pInfo)
+{
+    IspMidChData_t *pChData = ((u32)nCh < 32) ? g_tIspMidHandler.pChData[nCh] : NULL;
+    IspMidSync3AGroup_t *pGroup;
+    u32 i;
+
+    memset(pInfo, 0, sizeof(CusSync3AInfo_t));
+
+    if (!IspMid_IsSync3AMode(pChData))
+        return 0;
+
+    pGroup = IspMid_GetSync3AGroup(pChData);
+    pInfo->nChGroupID = pChData->nSync3AGroupId;
+    pInfo->nChSync3AType = pChData->nSync3AType;
+    pInfo->nGroupSyncChNum = pGroup->nChNum;
+    for (i = 0; i < pGroup->nChNum; i++)
+        pInfo->stSync3AChMap[i].nCh = pGroup->anCh[i];
+    pInfo->nStatsPostProcessing = bAwb ? pChData->nAwbStatsPostProc : pChData->nAeStatsPostProc;
+
+    return 0;
+}
+
+static int CameraSetStatsPostProcessing(int nCh, u8 bAwb, u32 nType)
+{
+    IspMidChData_t *pChData = ((u32)nCh < 32) ? g_tIspMidHandler.pChData[nCh] : NULL;
+    IspMidChData_t *pMember;
+    u32 i;
+
+    if (!pChData || (nType > 1))
+    {
+        ISPMID_ERR("%s, ch:%u type:%u\n", __FUNCTION__, nCh, nType);
+        return -1;
+    }
+
+    for (i = 0; i < 32; i++)
+    {
+        pMember = g_tIspMidHandler.pChData[i];
+        if (!pMember || ((pMember != pChData) && (!IspMid_IsSync3AMode(pChData) || (pMember->nSync3AGroupId != pChData->nSync3AGroupId))))
+            continue;
+
+        if (bAwb)
+            pMember->nAwbStatsPostProc = nType;
+        else
+            pMember->nAeStatsPostProc = nType;
+    }
+
+    return 0;
+}
+
+int CameraSetAeSource(int nCh, u8 u8Source)
+{
+    IspMidChData_t *pChData = ((u32)nCh < 32) ? g_tIspMidHandler.pChData[nCh] : NULL;
+    IspMidChData_t *pMember;
+    u32 i;
+
+    if (!pChData || (u8Source < AE_SOURCE_FROM_P0_OBC_BF_HDR) || (u8Source > AE_SOURCE_FROM_P1_WBG_BF_HDR))
+    {
+        ISPMID_ERR("%s, ch:%u source:%u\n", __FUNCTION__, nCh, u8Source);
+        return -1;
+    }
+
+    for (i = 0; i < 32; i++)
+    {
+        pMember = g_tIspMidHandler.pChData[i];
+        if (!pMember)
+            continue;
+        if ((pMember != pChData) && (!IspMid_IsSync3AMode(pChData) || !(pChData->nSync3AType & eCameraSync3A_AE) || (pMember->nSync3AGroupId != pChData->nSync3AGroupId)))
+            continue;
+
+        g_au8AeSource[i] = u8Source;
+        pMember->tIspAttr.u8AeSource = u8Source;
+        memset(&pMember->tIspAttr.tAeWinCropMax, 0, sizeof(RECT_t));
+
+        if (!IspMid_IsFrameMode(pMember->eRunningMode))
+            CameraIspAlgo_3A_StatisticInit(pMember, &pMember->tIspAttr);
+    }
+
+    return 0;
+}
+
+int CameraGetAeSource(int nCh, u8 *pu8Source)
+{
+    IspMidChData_t *pChData = ((u32)nCh < 32) ? g_tIspMidHandler.pChData[nCh] : NULL;
+
+    if (!pChData || !pu8Source)
+    {
+        ISPMID_ERR("%s, ch:%u data:NULL\n", __FUNCTION__, nCh);
+        return -1;
+    }
+
+    if (g_au8AeSource[nCh])
+        *pu8Source = g_au8AeSource[nCh];
+    else
+        *pu8Source = IspMid_IsEnableHdrPipe(pChData->eRunningMode) ? AE_SOURCE_FROM_P1_WBG_BF_HDR : AE_SOURCE_FROM_P0_WBG_AF_HDR;
+
+    return 0;
+}
+
+int CameraSetAeStatsPostProcessing(int nCh, u32 nType)
+{
+    return CameraSetStatsPostProcessing(nCh, 0, nType);
+}
+
+int CameraSetAwbStatsPostProcessing(int nCh, u32 nType)
+{
+    return CameraSetStatsPostProcessing(nCh, 1, nType);
+}
+
+static void CameraIspAlgo_BackupHdrAwbHistoStatistic(IspMidChData_t *pChData)
+{
+    IspAllStats_t *ptStats = &pChData->tRefStatisticsBuf;
+    void **ppAwb[2] = {&ptStats->pAWB, &ptStats->pAWB_short_frame};
+    void **ppHisto[2] = {&ptStats->pHisto0, &ptStats->pHisto0_Short_Frame};
+    u32 nAwbShort = (pChData->nHdrAwbSrcSel != AWB_SOURCE_P1_OBC_BF_HDR);
+    u32 nHistoShort = (pChData->nHdrHistoSrcSel != HISTO_SOURCE_FROM_P1_WBG_BF_HDR);
+
+    if (!IspMid_IsEnableHdrPipe(pChData->eRunningMode))
+        return;
+
+    if (pChData->pHdrAwbStats[!nAwbShort])
+        *ppAwb[!nAwbShort] = pChData->pHdrAwbStats[!nAwbShort];
+    if (pChData->pHdrHistoStats[!nHistoShort])
+        *ppHisto[!nHistoShort] = pChData->pHdrHistoStats[!nHistoShort];
+
+    pChData->pHdrAwbStats[nAwbShort] = *ppAwb[nAwbShort];
+    pChData->pHdrHistoStats[nHistoShort] = *ppHisto[nHistoShort];
+}
+
 void FrameDoneProcFrameMode(IspMidChData_t *pChData, u32 nParam)
 {
     ProcFrameInfo_t tFrameInfo;
     ISP_DRV_HANDLE hIsp;
     u32 u32Do3aEnable = 0;
+    u8 bSync3AReady;
     int nFenceDiff;
 
     hIsp = DrvIsp_GetHandle();
@@ -3354,10 +4043,14 @@ void FrameDoneProcFrameMode(IspMidChData_t *pChData, u32 nParam)
             u64 nNearestFrameID, nMinmumFrameID;
             IspMidWorkResult_e eResult;
 
-            if (!pFrameChData || !pFrameChData->bChEnabled)
+            g_tIspMidHandler.nFDLastRdmaFenceID = tFrameInfo.nFenceID;
+
+            if (!pFrameChData || !pFrameChData->bChEnabled || (pFrameChData->nOpenSeq != tFrameInfo.nOpenSeq))
             {
-                ISPMID_ERR("%s, line:%d\n", __FUNCTION__, 4939);
-                return;
+                ISPMID_DBG("%s, ch:%d drop a frame of an earlier open\n", __FUNCTION__, nFrameSerialCh);
+                if (DrvIsp_GetRdmaFenceID(hIsp, ISP_DMA_PIPE0) <= (u16)g_tIspMidHandler.nFDLastRdmaFenceID)
+                    return;
+                continue;
             }
 
             u32SensorExist = IspMid_IsSensorBindExist(pFrameChData->nSensorID);
@@ -3382,7 +4075,6 @@ void FrameDoneProcFrameMode(IspMidChData_t *pChData, u32 nParam)
             pFrameChData->u32RdmaFenceId = tFrameInfo.nFenceID;
             pFrameChData->u32HwProcTime = nParam >> 20;
             pFrameChData->u64FDProcFrameID = tFrameInfo.nFrameID;
-            g_tIspMidHandler.nFDLastRdmaFenceID = tFrameInfo.nFenceID;
 
             if (tFrameInfo.nFrameID > pFrameChData->u64CtxProcFrameID)
             {
@@ -3390,9 +4082,21 @@ void FrameDoneProcFrameMode(IspMidChData_t *pChData, u32 nParam)
             }
             else
             {
+                CameraIspAlgo_WdrStitchLpf(nFrameSerialCh, pFrameChData);
+
+                bSync3AReady = 0;
                 if (tFrameInfo.tStatsBufInfo.pAE0)
                 {
-                    pFrameChData->tRefStatisticsBuf = tFrameInfo.tStatsBufInfo;
+                    pFrameChData->nHdrAwbSrcSel = tFrameInfo.nAwbSrcSel;
+                    pFrameChData->nHdrHistoSrcSel = tFrameInfo.nHistoSrcSel;
+
+                    if (IspMid_IsSync3AMode(pFrameChData))
+                        bSync3AReady = CameraIsp_Sync3ACollectStats(nFrameSerialCh, pFrameChData, &tFrameInfo.tStatsBufInfo);
+                    else
+                    {
+                        pFrameChData->tRefStatisticsBuf = tFrameInfo.tStatsBufInfo;
+                        CameraIspAlgo_BackupHdrAwbHistoStatistic(pFrameChData);
+                    }
                 }
 
                 pFrameChData->tDbgInfo.nCount++;
@@ -3421,7 +4125,12 @@ void FrameDoneProcFrameMode(IspMidChData_t *pChData, u32 nParam)
 
                 pFrameChData->nCurSensorFID = DrvVif_GetSensorFrmCnt64(CameraIsp_GetMappingVifCh(pFrameChData));
 
-                if (!(g_nIspSkipFuncFlag & 0x2))
+                if (!(g_nIspSkipFuncFlag & 0x2) && IspMid_IsSync3AMode(pFrameChData))
+                {
+                    if (bSync3AReady)
+                        CameraIsp_Sync3AProcFrame(pFrameChData);
+                }
+                else if (!(g_nIspSkipFuncFlag & 0x2))
                 {
                     u32Do3aEnable = 0;
                     if (pFrameChData->nCurSensorFID != pFrameChData->nLast3ASensorFID)
@@ -3622,6 +4331,11 @@ void FrameStartProc(void *pData, void *pParam)
             goto FrameStartProc_End;
     }
 
+    if ((pChData->nCtrlFlag & 0x70) && (pChData->nFlagCus3A & 0x1A))
+    {
+        CameraIsp_TriggerFrameEvent(g_tIspMidHandler.nCurSerialCh, 0);
+    }
+
     u32CurrentFrameCnt = (u32)pChData->nFrameCount % pChData->tIsp_3A_FrameCnt.nISP3AFramePeriodTotal;
     CameraIspAlgo_UpdateIQ(pChData, &pChData->tRefStatisticsBuf, pChData->nFrameCount);
     if (!pChData->bChEnabled)
@@ -3678,15 +4392,16 @@ void FrameStartProc(void *pData, void *pParam)
         IspMidApplyDGainMode(1);
     }
 
+    if (!IspMid_IsFrameMode(pChData->eRunningMode) && pChData->bMotionOff && (pChData->nFrameCount >= 4))
+    {
+        DrvIsp_MotionEngineInit(hIsp, &pChData->stMotionAttr);
+        pChData->bMotionOff = 0;
+    }
+
     if (!IspMid_IsFrameMode(pChData->eRunningMode) && ptIspMidHandler->nCmdQBufMode)
     {
         CameraIsp_MaskIspInput(pChData->eRunningMode, CameraIsp_VifCh2IspPipe(nVifCh, pChData), 0);
         CameraIspCmdqBuffer_FinishBufferWrite(pChData);
-    }
-
-    if ((pChData->nCtrlFlag & 0x70) && (pChData->nFlagCus3A & 0x1A))
-    {
-        CameraIsp_TriggerFrameEvent(g_tIspMidHandler.nCurSerialCh, 0);
     }
 
 FrameStartProc_End:
@@ -3788,6 +4503,7 @@ int CameraContextSwitchIspPipeActive(u32 nSerialCh, IspMidChData_t *pChData, u64
     tFrameInfo.nFrameID = nMetaInfo;
     tFrameInfo.hStatisBuf = hStatsBuf;
     tFrameInfo.nMloadBufID = -1;
+    tFrameInfo.nOpenSeq = pChData->nOpenSeq;
 
     if (hStatsBuf)
     {
@@ -3836,8 +4552,15 @@ int CameraContextSwitchIspPipeActive(u32 nSerialCh, IspMidChData_t *pChData, u64
     Camera3DNR_Init(pChData, &pChData->stDnrAttr, &pChData->tIspAttr, pChData->n3DnrLevel);
     Camera3DNR_Enable(pChData->n3DnrLevel);
 
-    DrvIsp_SetWdrClk(hIsp, 1);
-    CameraIspAlgo_WDR_Init(pChData, pChData->tIspAttr.u16IQWidth, pChData->tIspAttr.u16IQHeight);
+    if (!IspMid_IsYUV(eCameraPixelFormat_Invalid, pChData))
+    {
+        DrvIsp_SetWdrClk(hIsp, 1);
+        CameraIspAlgo_WDR_Init(pChData, pChData->tIspAttr.u16IQWidth, pChData->tIspAttr.u16IQHeight);
+    }
+    else
+    {
+        DrvIsp_SetWdrClk(hIsp, 0);
+    }
 
     if (pChData->tIspAttr.nIspSimpleBayerMode)
     {
@@ -3865,6 +4588,10 @@ int CameraContextSwitchIspPipeActive(u32 nSerialCh, IspMidChData_t *pChData, u64
     if (((1 << u32Cur_Frame_Cnt) & pChData->tIsp_3A_FrameCnt.nISP3AFrameCountDoAwb) && (pChData->nCtrlFlag & 0x20))
     {
         CameraIspAlgo_AWB_SwitchSourceHdrPipeFrameMode(nSerialCh, pChData);
+    }
+    if (((1 << u32Cur_Frame_Cnt) & pChData->tIsp_3A_FrameCnt.nISP3AFrameCountDoAe) && (pChData->nCtrlFlag & 0x10))
+    {
+        CameraIspAlgo_Histo_SwitchSourceHdrPipeFrameMode(nSerialCh, pChData);
     }
 
     DrvIsp_SetRdmaFenceID(hIsp, ISP_DMA_PIPE1, nSerialCh | 0x8000);
@@ -3952,6 +4679,9 @@ int CameraContextSwitchIspPipeActive(u32 nSerialCh, IspMidChData_t *pChData, u64
 
     g_tIspMidHandler.nCurSerialCh = nSerialCh;
 
+    tFrameInfo.nAwbSrcSel = pChData->eAwbSrcSel;
+    tFrameInfo.nHistoSrcSel = pChData->eHistoSrcSel;
+
     if (IspFrameCtxtRingBufPush(g_tIspMidHandler.hProcFrameQueue, &tFrameInfo) < 0)
     {
         ISPMID_ERR("[ISPMID] Processing frame queue full.\n");
@@ -3980,6 +4710,7 @@ int CameraContextSwitchIspPipeBypass(u32 nSerialCh, IspMidChData_t *pChData, u64
     tFrameInfo.nFrameID = nMetaInfo & 0xFFFFFFFFFFFFULL;
 
     tFrameInfo.nMloadBufID = -1;
+    tFrameInfo.nOpenSeq = pChData->nOpenSeq;
 
     if (tFrameInfo.nFrameID < pChData->u64CtxProcFrameID)
     {
@@ -4038,7 +4769,7 @@ int CameraContextSwitch(u32 nSerialCh, u64 nMetaInfo)
         g_tIspMidHandler.nRdmaFenceID++;
         g_tIspMidHandler.u32CmdQWriteBufIndex = 0;
 
-        if (IspMid_IsYUV(eCameraPixelFormat_Invalid, pChData))
+        if (IspMid_IsYUV(eCameraPixelFormat_Invalid, pChData) && !(pChData->nCtrlFlag & 0xA))
         {
             iRetVal = CameraContextSwitchIspPipeBypass(nSerialCh, pChData, nMetaInfo);
         }
@@ -4214,7 +4945,7 @@ int CameraIsp_InitChannelFmt(CameraOpenAttr_t *pOpenAttr, IspMidChData_t *pChDat
     pChData->nCtrlFlag = u32InitCtrlFlag;
 
     if ((pOpenAttr->ePixelFmt == eCameraPixelFormat_YUYV) || (pOpenAttr->ePixelFmt == eCameraPixelFormat_NV12))
-        pChData->nCtrlFlag = 0;
+        pChData->nCtrlFlag = 0xA;
 
     if (!pChData->tSrInfo.nAEShutterDelay)
         pChData->nCtrlFlag &= ~0x10;
@@ -4454,6 +5185,8 @@ int CameraIsp_InitIspAttribute(CameraOpenAttr_t *pOpenAttr, IspMidChData_t *pChD
     else
         ptIspAttr->u8AfSource = 2;
 
+    ptIspAttr->u8AeSource = g_au8AeSource[pOpenAttr->nSerialCh];
+
     if (!IspMid_IsYUV(pOpenAttr->ePixelFmt, NULL)
         && ((g_nIspSkipFuncFlag & 0x10)
             || !IspMid_IsSensorBindExist(pChData->nSensorID)
@@ -4628,6 +5361,7 @@ int CameraIsp_HdrPipeInit(u32 nPipe, CameraOpenAttr_t *pOpenAttr, IspMidChData_t
 
             ISPMID_INFO("HDR_P1 (w,h) = (%d, %d), Depth = %d\n", g_tIspMidHandler.tP1Buf.nWidth, g_tIspMidHandler.tP1Buf.nHeight, ptIspAttr->eIspDataPrecision);
 
+            DrvIsp_DMA_DoubleBuffEnable(hIsp, 0, 0);
             DrvIsp_DMA_WdmaFifoConfig(hIsp, 1);
 
             {
@@ -5192,10 +5926,12 @@ static int CameraIsp_RawStoreConfig(CameraRawStoreNode_e eRawStoreNode, CameraRa
 
 inline void CameraISP_ImageStoreLineCntHitProc(void *pData, void *pParam)
 {
-    IspMidChData_t *pChData = (IspMidChData_t *)pData;
+    u32 nSerialCh = (u32)pData;
+    IspMidChData_t *pChData;
 
     CamOsMutexLock(&g_tIspMidHandler.tGlobalLock);
 
+    pChData = (nSerialCh < 32) ? g_tIspMidHandler.pChData[nSerialCh] : NULL;
     if (!pChData || !pChData->bChEnabled)
     {
         ISPMID_ERR("%s, line:%d error!\n", __FUNCTION__, 7636);
@@ -5237,7 +5973,7 @@ int CameraRawStore(u32 nSerialCh, CameraRawStoreNode_e eNode, CameraRawStoreCfg_
         MS_BOOL bForceRiuEnable;
 
         if (ptRawStoreCfg->u16DmaEn && (eNode == eRawStoreNode_ISPOUT))
-            DrvIsp_RegisterCallback(hIsp, eISP_CB_TYPE_ISP_OUT_DMA_LINE_CNT0_HIT, CameraISP_ImageStoreLineCntHitProc, pChData);
+            DrvIsp_RegisterCallback(hIsp, eISP_CB_TYPE_ISP_OUT_DMA_LINE_CNT0_HIT, CameraISP_ImageStoreLineCntHitProc, (void *)nSerialCh);
 
         memset(&tIspExtWdmaAttr, 0, sizeof(ISP_EXT_WDMA_ATTR));
 
@@ -5413,6 +6149,12 @@ int CameraIspAlgo_LoadIQFile(u32 nCh, void **hnd)
         }
 
         nChecksum = cfg_InitBinInfo(*hnd, pIqBuf);
+        if (*(int *)pIqBuf != nChecksum)
+        {
+            ISPMID_ERR("%s, bad checksum 0x%x (0x%x), use the default iq\n", __FUNCTION__, *(int *)pIqBuf, nChecksum);
+            nRetFileSize = IspAlgoReadIqBinH(pIqBuf, nIqSize);
+            nChecksum = cfg_InitBinInfo(*hnd, pIqBuf);
+        }
 
         if ((nRetFileSize > 0) && (*(int *)pIqBuf == nChecksum))
         {
@@ -5583,6 +6325,11 @@ int CameraGetHistoStats(int nCh, int nHistoSel, unsigned int nBufSize, u16 *pHis
         if (!pChData->tRefStatisticsBuf.pHisto1)
             return 0;
         memcpy(pHisto, pChData->tRefStatisticsBuf.pHisto1, nCopySize);
+        break;
+    case 2:
+        if (!pChData->tRefStatisticsBuf.pHisto0_Short_Frame)
+            return 0;
+        memcpy(pHisto, pChData->tRefStatisticsBuf.pHisto0_Short_Frame, nCopySize);
         break;
     default:
         return 0;
@@ -6029,6 +6776,7 @@ int CameraGetAeInitStatus(int nCh, CusAeInitParam_t *pStatus)
     unsigned int nVifCh;
     u32 nSensorPlaneMode = 0;
     u32 ulSensorFPS = 30000;
+    u32 nCurUs = 0, nCurGain = 0;
 
     pChData = g_tIspMidHandler.pChData[nCh];
     if ((nCh >= 32) || !pChData || !pStatus)
@@ -6039,6 +6787,26 @@ int CameraGetAeInitStatus(int nCh, CusAeInitParam_t *pStatus)
 
     if (!(pChData->nCtrlFlag & 0x10))
         return 0;
+
+    if (!IspMid_IsSensorBindExist(pChData->nSensorID))
+    {
+        memset(pStatus, 0, sizeof(CusAeInitParam_t));
+        pStatus->Size = sizeof(CusAeInitParam_t);
+        pStatus->shutter = 300;
+        pStatus->shutter_step = 14814;
+        pStatus->shutter_min = 29628 / 1000;
+        pStatus->shutter_max = 333333333 / 1000;
+        pStatus->sensor_gain = 1024;
+        pStatus->sensor_gain_min = 1024;
+        pStatus->sensor_gain_max = 1024 * 177;
+        pStatus->isp_gain = 1024;
+        pStatus->isp_gain_max = 0x3FFF;
+        pStatus->FNx10 = 18;
+        pStatus->fps = ulSensorFPS;
+        pStatus->AvgBlkX = pChData->tIspAttr.tAeWin.u2BlkNum_x;
+        pStatus->AvgBlkY = pChData->tIspAttr.tAeWin.u2BlkNum_y;
+        return 0;
+    }
 
     nVifCh = CameraIsp_GetVifChBySensorId(pChData->nSensorID);
 
@@ -6098,6 +6866,14 @@ int CameraGetAeInitStatus(int nCh, CusAeInitParam_t *pStatus)
         pStatus->shutterHDRShort_max = pStatus->shutter_max;
         CamOsPrintf("[%s] Change shutter_max: %d --> %d\r\n", __FUNCTION__, ShutterInfo.max / 1000, pStatus->shutter_max);
     }
+
+    if (nSensorPlaneMode)
+        nVifCh += CameraIsp_GetVifHdrChOffset();
+
+    if (DrvSensorGetUs(nVifCh, &nCurUs) == 0 && nCurUs)
+        pStatus->shutter = nCurUs;
+    if (DrvSensorGetGain(nVifCh, &nCurGain) == 0 && nCurGain)
+        pStatus->sensor_gain = nCurGain;
 
     pStatus->isp_gain = 1024;
     pStatus->isp_gain_max = 0x3FFF;
@@ -6169,6 +6945,7 @@ int CameraSetAeParam(int nCh, CusAEResult_t *pInput)
             pAe->ShutterHDR = pInput->ShutterHdrShort;
             pAe->SensorGainHDR = pInput->SensorGainHdrShort;
             pAe->IspGainHDR = pInput->IspGainHdrShort;
+            pAe->IRGain = 1024;
             pAe->i4BVx16384 = pInput->u4BVx16384;
             pAe->CurYx10 = pInput->AvgY * 10;
             pAe->AvgYx10 = pInput->AvgY * 10;
@@ -6213,6 +6990,8 @@ int CameraSetAeParam(int nCh, CusAEResult_t *pInput)
         else
         {
             CameraIspAlgo_IQProcFrame(nCh, pChData, 1, 0);
+            if (IspMid_IsSync3AMode(pChData) && (pChData->nSync3AType & eCameraSync3A_AE))
+                CameraIsp_Sync3AApplyResult(nCh, pChData, 1);
         }
     }
 
@@ -6257,6 +7036,8 @@ int CameraSetAwbParam(int nCh, CusAwbOutput_t *pParam)
 {
     IspMidChData_t *pChData = g_tIspMidHandler.pChData[nCh];
     AwbOutput_t *pAwb;
+    IspMidChData_t *pMember;
+    u32 i;
 
     if ((nCh >= 32) || !pChData || !pParam)
     {
@@ -6274,6 +7055,19 @@ int CameraSetAwbParam(int nCh, CusAwbOutput_t *pParam)
         pAwb->tGain.nBgain = pParam->B_gain;
         pAwb->nColorTmp = pParam->ColorTmp;
         pChData->bForceIqUpdate = 1;
+
+        if (IspMid_IsSync3AMode(pChData) && (pChData->nSync3AType & eCameraSync3A_AWB))
+        {
+            for (i = 0; i < 32; i++)
+            {
+                pMember = g_tIspMidHandler.pChData[i];
+                if (pMember && (pMember != pChData) && (pMember->nSync3AGroupId == pChData->nSync3AGroupId))
+                {
+                    pMember->tAwb.tAwbOutput = *pAwb;
+                    pMember->bForceIqUpdate = 1;
+                }
+            }
+        }
     }
 
     return 0;
@@ -6331,10 +7125,10 @@ int CameraSetAeWinBlockRange(int nCh, RECT_t *pstRect)
 
     pChData->tIspAttr.tAeWin.u2BlkSize_x = 0;
     pChData->tIspAttr.tAeWin.u2BlkSize_y = 0;
-    pChData->tIspAttr.tAeWinCrop.x = pstRect->x;
-    pChData->tIspAttr.tAeWinCrop.y = pstRect->y;
-    pChData->tIspAttr.tAeWinCrop.w = pstRect->w;
-    pChData->tIspAttr.tAeWinCrop.h = pstRect->h;
+    pChData->tIspAttr.tAeWinCrop.x = (pstRect->x * pChData->tIspAttr.u16InWidth) >> 10;
+    pChData->tIspAttr.tAeWinCrop.y = (pstRect->y * pChData->tIspAttr.u16InHeight) >> 10;
+    pChData->tIspAttr.tAeWinCrop.w = (pstRect->w * pChData->tIspAttr.u16InWidth) >> 10;
+    pChData->tIspAttr.tAeWinCrop.h = (pstRect->h * pChData->tIspAttr.u16InHeight) >> 10;
 
     if (!IspMid_IsFrameMode(pChData->eRunningMode))
     {
@@ -6386,10 +7180,10 @@ int CameraSetAwbWinBlockRange(int nCh, RECT_t *pstRect)
 
     memcpy(&tOldAwbWinCrop, &pChData->tIspAttr.tAwbWinCrop, sizeof(RECT_t));
 
-    pChData->tIspAttr.tAwbWinCrop.x = pstRect->x;
-    pChData->tIspAttr.tAwbWinCrop.y = pstRect->y;
-    pChData->tIspAttr.tAwbWinCrop.w = pstRect->w;
-    pChData->tIspAttr.tAwbWinCrop.h = pstRect->h;
+    pChData->tIspAttr.tAwbWinCrop.x = (pstRect->x * pChData->tIspAttr.u16InWidth) >> 10;
+    pChData->tIspAttr.tAwbWinCrop.y = (pstRect->y * pChData->tIspAttr.u16InHeight) >> 10;
+    pChData->tIspAttr.tAwbWinCrop.w = (pstRect->w * pChData->tIspAttr.u16InWidth) >> 10;
+    pChData->tIspAttr.tAwbWinCrop.h = (pstRect->h * pChData->tIspAttr.u16InHeight) >> 10;
 
     if (!IspMid_IsFrameMode(pChData->eRunningMode))
     {
@@ -6848,7 +7642,8 @@ int CameraIspConfigAckTie1(u32 nSerialCh, u8 bEn)
     }
 
     pChData->tIspAttr.bForceIspSclAckEnable = bEn ? 1 : 0;
-    DrvIsp_ConfigAckTie1(hIsp, bEn ? 1 : 0);
+    if (!IspMid_IsFrameMode(pChData->eRunningMode))
+        DrvIsp_ConfigAckTie1(hIsp, bEn ? 1 : 0);
 
 CameraIspConfigAckTie1_End:
     CamOsMutexUnlock(&g_tIspMidHandler.tGlobalLock);
@@ -6859,6 +7654,11 @@ CameraIspConfigAckTie1_End:
 inline void CameraIsp_TriggerFrameEvent(u32 nSerialCh, u32 nType)
 {
     IspmidFrameEvent(nSerialCh, nType);
+}
+
+inline void CameraIsp_ConfigFrameEvent(u32 nSerialCh, u32 nBypassAlgo)
+{
+    IspmidConfigFrameEvent(nSerialCh, nBypassAlgo);
 }
 
 void CameraIsp_TriggerAlgoEvent(u32 nSerialCh, CUS3A_ALGO_TYPE_e eType, u8 bEn)
@@ -7675,7 +8475,7 @@ inline void CameraCmdqReleaseCmdqService(void)
 
 inline int CameraIspCmdqBuffer_IndexMode_Init(void *ptMemAlloc, IspMidChData_t *pChData)
 {
-    if (!pChData)
+    if (!pChData || !IspMid_IsFrameMode(pChData->eRunningMode))
         return -1;
 
     pChData->uIspCmdqIdxDirectFrameCounter = 0;
@@ -7729,6 +8529,7 @@ inline int CameraIspCmdqBuffer_IndexMode_Init(void *ptMemAlloc, IspMidChData_t *
         }
         else
         {
+            CameraIspCmdqBuffer_IndexMode_DeInit(pChData);
             CamOsPrintf("\n[%s] Fail = %d, 0x%x, 0x%x, 0x%x, %s-xxx", __FUNCTION__, eRet, (u32)_pVirtPtr, (u32)_pPhysPtr, (u32)_pMiuPtr, szMemName);
         }
     }
@@ -7929,6 +8730,7 @@ inline void CameraIspCmdqBuffer_IndexMode_ReleaseService(void)
 {
     if (g_tIspMidHandler.pIspIndexModeMhalCmdQ)
     {
+        g_tIspMidHandler.pIspIndexModeMhalCmdQ->MHAL_CMDQ_CmdqResetEngine(g_tIspMidHandler.pIspIndexModeMhalCmdQ);
         MHAL_CMDQ_ReleaseSysCmdqServiceBufferDirectMode(g_tIspMidHandler.nIspIndexModeMhalCmdqAvailableID);
         g_tIspMidHandler.pIspIndexModeMhalCmdQ = NULL;
         if (g_tIspMidHandler.nIspIndexModeMhalCmdqAvailableID >= 0)
@@ -8238,7 +9040,7 @@ void IspMidEarlyInit(void)
     {
         ISP_DRV_HANDLE hIsp = DrvIsp_GetHandle();
 
-        g_tIspMidHandler.hProcFrameQueue = IspFrameCtxtRingBufCreate(0x50, 0x100);
+        g_tIspMidHandler.hProcFrameQueue = IspFrameCtxtRingBufCreate(sizeof(ProcFrameInfo_t), 0x100);
         IspMidThreadWqInit(&g_tIspMidHandler.tSensorWorkQ);
 
         DrvIsp_RegisterCallback(hIsp, eISP_CB_TYPE_ISP_OUT_DMA_DONE, NULL, NULL);
@@ -8723,9 +9525,17 @@ int MhalCameraOpen(CameraOpenAttr_t *pOpenAttr)
 
     CameraIspCmdqBuffer_IndexMode_GetService();
 
+    if (!IspMid_IsFrameMode(pOpenAttr->eMode))
+    {
+        DrvIsp_SetIspInputMask(hIsp, 0, 1, 0);
+        DrvIsp_SetIspInputMask(hIsp, 1, 1, 0);
+    }
+
     if (pChData->bChEnabled)
     {
         ISPMID_DBG("=== Reopen ch[%d] ===\n", pOpenAttr->nSerialCh);
+
+        CameraIsp_Sync3aRefreshFrameStatsInfo(pChData);
 
         if (!CameraIsp_VifCh2IspPipe(nVifCh, pChData))
         {
@@ -8762,6 +9572,8 @@ int MhalCameraOpen(CameraOpenAttr_t *pOpenAttr)
 
         nChMap = DrvIsp_GetDebugFenceID(hIsp, 7) | (1 << pOpenAttr->nSerialCh);
         DrvIsp_SetDebugFenceID(hIsp, 7, nChMap);
+
+        pChData->nOpenSeq = ++g_nIspOpenSeq;
     }
 
     CameraIsp_EnableIspRegShadow(pOpenAttr->eMode, 0, 0);
@@ -8798,14 +9610,19 @@ int MhalCameraOpen(CameraOpenAttr_t *pOpenAttr)
         ISPMID_INFO("nFlagCus3A = 0x%x\n", g_tIspMidHandler.nFlagCus3A[pOpenAttr->nSerialCh]);
         pChData->nFlagCus3A = 0;
 
-        g_tIspMidHandler.nCurSerialCh = pOpenAttr->nSerialCh;
-        pChData->bChEnabled = 1;
+        if (!(pChData->nCtrlFlag & 0xA))
+        {
+            g_tIspMidHandler.nCurSerialCh = pOpenAttr->nSerialCh;
+            pChData->bChEnabled = 1;
 
-        ISPMID_DBG("[%s] ISP bypass mode\n", __FUNCTION__);
-        goto MhalCameraOpen_Exit;
+            ISPMID_DBG("[%s] ISP bypass mode\n", __FUNCTION__);
+            goto MhalCameraOpen_Exit;
+        }
     }
-
-    DrvIsp_SetDebugFenceID(hIsp, 6, IspMid_IsFrameMode(pOpenAttr->eMode));
+    else
+    {
+        DrvIsp_SetDebugFenceID(hIsp, 6, IspMid_IsFrameMode(pOpenAttr->eMode));
+    }
 
     if (pChData->bChEnabled)
     {
@@ -8820,6 +9637,7 @@ int MhalCameraOpen(CameraOpenAttr_t *pOpenAttr)
         if (!IspMid_IsFrameMode(pChData->eRunningMode))
         {
             DrvIsp_PowerOff(hIsp, 0);
+            CameraIspAlgo_3A_ConfigBackup(pOpenAttr->nSerialCh, pChData, &pChData->tIspAttr);
             CameraIspAlgo_3A_StatisticDeInit();
             CameraIspAlgo_WDR_DeInit(pChData);
 
@@ -8840,8 +9658,11 @@ int MhalCameraOpen(CameraOpenAttr_t *pOpenAttr)
         DrvAlgo_IF_IQ_ForceTrigIQ(pChData->tIq[pChData->ntIq_active_index].hIq, IQ_PA_ALL, 0);
     }
 
-    CameraIsp_InitChannelFmt(pOpenAttr, pChData);
-    CameraIsp_InitIspAttribute(pOpenAttr, pChData, &tIspAttr);
+    if (!IspMid_IsYUV(pOpenAttr->ePixelFmt, NULL))
+    {
+        CameraIsp_InitChannelFmt(pOpenAttr, pChData);
+        CameraIsp_InitIspAttribute(pOpenAttr, pChData, &tIspAttr);
+    }
 
     CameraIsp_EnableChannel3A(pOpenAttr->nSerialCh, g_tIspMidHandler.nFlagCus3A[pOpenAttr->nSerialCh]);
     ISPMID_INFO("ShutDelay= %d, GainDelay= %d\n", pChData->tSrInfo.nAEShutterDelay, pChData->tSrInfo.nAEGainDelay);
@@ -8852,7 +9673,9 @@ int MhalCameraOpen(CameraOpenAttr_t *pOpenAttr)
     {
         u32 nIqfileIndex;
 
-        if (CameraIsp_StatisticsAllocateBuffer(pOpenAttr, pChData))
+        CameraIsp_Sync3AInit(pOpenAttr->nSerialCh, pOpenAttr, pChData);
+
+        if ((pChData->nCtrlFlag & 0x71) && CameraIsp_StatisticsAllocateBuffer(pOpenAttr, pChData))
         {
             ISPMID_DBG("%s, line:%d CameraIsp_StatisticsAllocateBuffer error!\n", __FUNCTION__, 12359);
             nRet = -1;
@@ -8886,6 +9709,7 @@ int MhalCameraOpen(CameraOpenAttr_t *pOpenAttr)
             pChData->tAe.tAeOutput.SensorGainHDR = 3072;
             pChData->tAe.tAeOutput.ShutterHDR = 500;
             pChData->tAe.tAeOutput.IspGainHDR = 1024;
+            pChData->tAe.tAeOutput.IRGain = 1024;
 
             pChData->tAwb.tAwbOutput.tGain.nRgain = 1024;
             pChData->tAwb.tAwbOutput.tGain.nGrgain = 1024;
@@ -8928,53 +9752,58 @@ int MhalCameraOpen(CameraOpenAttr_t *pOpenAttr)
         }
     }
 
-    if (!IspMid_IsFrameMode(pChData->eRunningMode) || ((IspMid_IsFrameMode(pChData->eRunningMode) == 1) && !pChData->bChEnabled))
+    if (!IspMid_IsYUV(pOpenAttr->ePixelFmt, NULL))
     {
-        nRet = CameraIspAlgo_WDR_AllocateBuffer(pOpenAttr, pChData, pChData->tIspAttr.u16IQWidth, pChData->tIspAttr.u16IQHeight);
+        if (!IspMid_IsFrameMode(pChData->eRunningMode) || ((IspMid_IsFrameMode(pChData->eRunningMode) == 1) && !pChData->bChEnabled))
+        {
+            nRet = CameraIspAlgo_WDR_AllocateBuffer(pOpenAttr, pChData, pChData->tIspAttr.u16IQWidth, pChData->tIspAttr.u16IQHeight);
+            if (nRet)
+            {
+                ISPMID_DBG("%s, line:%d CameraIspAlgo_WDR_AllocateBuffer error!\n", __FUNCTION__, 12496);
+                goto MhalCameraOpen_Exit;
+            }
+        }
+
+        if (!IspMid_IsFrameMode(pChData->eRunningMode) || (nPreChDataOpenedCounter == 0))
+        {
+            CameraIspAlgo_WDR_Init(pChData, pChData->tIspAttr.u16IQWidth, pChData->tIspAttr.u16IQHeight);
+        }
+
+        nRet = Camera3DNR_AllocateBuffer(pChData, &pChData->stDnrAttr, &pChData->tIspAttr, pOpenAttr->ptMemAlloc, pChData->n3DnrLevel);
         if (nRet)
         {
-            ISPMID_DBG("%s, line:%d CameraIspAlgo_WDR_AllocateBuffer error!\n", __FUNCTION__, 12496);
-            goto MhalCameraOpen_Exit;
-        }
-    }
-
-    if (!IspMid_IsFrameMode(pChData->eRunningMode) || (nPreChDataOpenedCounter == 0))
-    {
-        CameraIspAlgo_WDR_Init(pChData, pChData->tIspAttr.u16IQWidth, pChData->tIspAttr.u16IQHeight);
-    }
-
-    nRet = Camera3DNR_AllocateBuffer(pChData, &pChData->stDnrAttr, &pChData->tIspAttr, pOpenAttr->ptMemAlloc, pChData->n3DnrLevel);
-    if (nRet)
-    {
-        ISPMID_ERR("[%s] line: %d Camera3DNR_AllocateBuffer Error!!!!!\n", __FUNCTION__, 12512);
-        nRet = -1;
-        goto MhalCameraOpen_Exit;
-    }
-
-    if (!IspMid_IsFrameMode(pChData->eRunningMode) || (g_nIspSkipFuncFlag & 0x80))
-    {
-        CameraIspAlgo_3A_IQ_Config(pOpenAttr->nSerialCh, pChData, &pChData->tIspAttr);
-
-        DrvIsp_InOutModeConfig(hIsp, &pChData->tIspAttr);
-
-        if (CameraIsp_HdrPipeAllocateBuffer(CameraIsp_VifCh2IspPipe(nVifCh, pChData), pOpenAttr, pChData, &pChData->tIspAttr))
-        {
-            ISPMID_ERR("[%s] line: %d CameraIsp_HdrPipeAllocateBuffer Error!!!!!\n", __FUNCTION__, 12538);
+            ISPMID_ERR("[%s] line: %d Camera3DNR_AllocateBuffer Error!!!!!\n", __FUNCTION__, 12512);
             nRet = -1;
             goto MhalCameraOpen_Exit;
         }
-        CameraIsp_HdrPipeInit(CameraIsp_VifCh2IspPipe(nVifCh, pChData), pOpenAttr, pChData, &pChData->tIspAttr);
-    }
-    else if (g_nIspSkipFuncFlag & 0x400)
-    {
-        CameraIsp_HdrPipeAllocateBuffer(CameraIsp_VifCh2IspPipe(nVifCh, pChData), pOpenAttr, pChData, &pChData->tIspAttr);
-    }
 
-    CameraIsp_RegisterCallbackAPI(pChData);
+        if (!IspMid_IsFrameMode(pChData->eRunningMode) || (g_nIspSkipFuncFlag & 0x80))
+        {
+            CameraIspAlgo_3A_ConfigCheck(pOpenAttr->nSerialCh, pChData, &pChData->tIspAttr);
+            CameraIspAlgo_3A_IQ_Config(pOpenAttr->nSerialCh, pChData, &pChData->tIspAttr);
+            CameraIspAlgo_3A_ConfigRestore(pOpenAttr->nSerialCh, pChData, &pChData->tIspAttr);
 
-    if (!IspMid_IsFrameMode(pChData->eRunningMode) || (nPreChDataOpenedCounter == 0))
-    {
-        DrvIsp_PowerOn(hIsp, IspMid_IsFrameMode(pChData->eRunningMode));
+            DrvIsp_InOutModeConfig(hIsp, &pChData->tIspAttr);
+
+            if (CameraIsp_HdrPipeAllocateBuffer(CameraIsp_VifCh2IspPipe(nVifCh, pChData), pOpenAttr, pChData, &pChData->tIspAttr))
+            {
+                ISPMID_ERR("[%s] line: %d CameraIsp_HdrPipeAllocateBuffer Error!!!!!\n", __FUNCTION__, 12538);
+                nRet = -1;
+                goto MhalCameraOpen_Exit;
+            }
+            CameraIsp_HdrPipeInit(CameraIsp_VifCh2IspPipe(nVifCh, pChData), pOpenAttr, pChData, &pChData->tIspAttr);
+        }
+        else if (g_nIspSkipFuncFlag & 0x400)
+        {
+            CameraIsp_HdrPipeAllocateBuffer(CameraIsp_VifCh2IspPipe(nVifCh, pChData), pOpenAttr, pChData, &pChData->tIspAttr);
+        }
+
+        CameraIsp_RegisterCallbackAPI(pChData);
+
+        if (!IspMid_IsFrameMode(pChData->eRunningMode) || (nPreChDataOpenedCounter == 0))
+        {
+            DrvIsp_PowerOn(hIsp, IspMid_IsFrameMode(pChData->eRunningMode));
+        }
     }
 
     g_tIspMidHandler.nCurSerialCh = pOpenAttr->nSerialCh;
@@ -9004,7 +9833,7 @@ int MhalCameraOpen(CameraOpenAttr_t *pOpenAttr)
         IspMidWorkExecute(&pChData->tIspMidWorkQ, 0, ISPMID_WORK_PARAM_TYPE_3A, 1);
     }
 
-    if ((pChData->nCtrlFlag & 0x10) && !(pChData->nFlagCus3A & 0x2))
+    if ((pChData->nCtrlFlag & 0x10) && (!(pChData->nFlagCus3A & 0x2) || pOpenAttr->tIspSnrEarlyInitParam.u32Size))
     {
         CameraIsp_AddSensorShutterGainWorkQueue(nVifCh, pChData, 0, 0, 0);
         IspMidWorkExecute(&pChData->tIspMidWorkQ, 0, ISPMID_WORK_PARAM_TYPE_SENSOR, 1);
@@ -9017,13 +9846,14 @@ int MhalCameraOpen(CameraOpenAttr_t *pOpenAttr)
         CameraIsp_AddDGainWorkQueue(pOpenAttr->nSerialCh, pChData, 1, 0);
     }
 
-    if ((nPreChDataOpenedCounter == 0) || !IspMid_IsFrameMode(pChData->eRunningMode))
+    if (!IspMid_IsYUV(pOpenAttr->ePixelFmt, NULL) && ((nPreChDataOpenedCounter == 0) || !IspMid_IsFrameMode(pChData->eRunningMode)))
     {
         Camera3DNR_Enable(0);
         Camera3DNR_SoftwareResetFor1stFrame(0);
         Camera3DNR_Init(pChData, &pChData->stDnrAttr, &pChData->tIspAttr, pChData->n3DnrLevel);
         Camera3DNR_SoftwareResetFor1stFrame(pChData->n3DnrLevel);
         Camera3DNR_Enable(pChData->n3DnrLevel);
+        pChData->bMotionOff = (pChData->n3DnrLevel != 0);
     }
 
 MhalCameraOpen_Exit:
@@ -9039,6 +9869,7 @@ MhalCameraOpen_Exit:
 
     if (nRet == -1)
     {
+        CameraIsp_Sync3ADeinit(pOpenAttr->nSerialCh, pChData);
         CameraIsp_HdrPipeReleaseBuffer(CameraIsp_VifCh2IspPipe(nVifCh, pChData), pChData);
         Camera3DNR_ReleaseBuffer(pChData);
         CameraIspAlgo_WDR_ReleaseBuffer(pChData);
@@ -9107,6 +9938,7 @@ void MhalCameraClose(u32 nSerialCh)
         CameraIsp_EnableChannel3A(nSerialCh, 0);
 
         pChData->bChEnabled = 0;
+        CameraIsp_Sync3ADeinit(nSerialCh, pChData);
         nCurChDataOpenedCounter = CameraIsp_ChDataOpenedCounter();
 
         if (!IspMid_IsFrameMode(pChData->eRunningMode) || (nCurChDataOpenedCounter == 0))
@@ -9125,24 +9957,27 @@ void MhalCameraClose(u32 nSerialCh)
             CameraIsp_UnRegisterCallbackAPI(pChData);
 
         if (!IspMid_IsFrameMode(pChData->eRunningMode) && !CameraIsp_VifCh2IspPipe(nVifCh, pChData))
-            CameraIsp_MaskIspInput(pChData->eRunningMode, CameraIsp_VifCh2IspPipe(nVifCh, pChData), 1);
+        {
+            DrvIsp_SetIspInputMask(hIsp, 0, 1, 0);
+            DrvIsp_SetIspInputMask(hIsp, 1, 1, 0);
+        }
 
         if (nCurChDataOpenedCounter == 0)
         {
+            CameraIspCmdqBuffer_IndexMode_ReleaseService();
+
             if (!IspMid_IsFrameMode(pChData->eRunningMode))
             {
                 CameraIspCmdqBuffer_CleanCmdq();
             }
             CameraIspCmdqBuffer_DeInit(pChData);
-
-            CameraIspCmdqBuffer_IndexMode_ReleaseService();
         }
         else
         {
             CameraIspCmdqBuffer_IndexMode_DeInit(pChData);
         }
 
-        if (IspMid_IsYUV(eCameraPixelFormat_Invalid, pChData))
+        if (IspMid_IsYUV(eCameraPixelFormat_Invalid, pChData) && !(pChData->nCtrlFlag & 0xA))
         {
             if (nCurChDataOpenedCounter == 0)
             {
@@ -9155,6 +9990,9 @@ void MhalCameraClose(u32 nSerialCh)
         }
         else
         {
+            if (IspMid_IsYUV(eCameraPixelFormat_Invalid, pChData) && nCurChDataOpenedCounter && (CameraIsp_VifCh2IspPipe(nVifCh, pChData) == 2))
+                DrvIsp_PowerOffYuvPipe(hIsp);
+
             CameraIsp_WorkQueueFlush(pChData, nCurChDataOpenedCounter, 0);
             CameraIsp_WorkQueueDeInit(pChData, nCurChDataOpenedCounter);
 
@@ -9165,14 +10003,14 @@ void MhalCameraClose(u32 nSerialCh)
 
             if (nCurChDataOpenedCounter == 0)
             {
-                DrvIsp_PowerOff(hIsp, IspMid_IsFrameMode(pChData->eRunningMode));
-
                 Camera3DNR_DeInit(pChData);
 
                 CameraIspAlgo_3A_StatisticDeInit();
                 CameraIspAlgo_WDR_DeInit(pChData);
 
                 DrvIsp_ExtWdmaActDisable(hIsp, ISP_WDMA_ISP_OUT, 1);
+
+                DrvIsp_PowerOff(hIsp, IspMid_IsFrameMode(pChData->eRunningMode));
             }
 
             CameraIspAlgo_WDR_ReleaseBuffer(pChData);
@@ -9196,6 +10034,7 @@ void MhalCameraClose(u32 nSerialCh)
         }
     }
 
+    g_au8AeSource[nSerialCh] = 0;
     memset(pChData, 0, sizeof(IspMidChData_t));
 
     g_tIspMidHandler.pChData[nSerialCh] = NULL;
@@ -9235,6 +10074,7 @@ void _MhalCameraInsideClose(u32 nSerialCh)
         CameraIsp_EnableChannel3A(nSerialCh, 0);
 
         pChData->bChEnabled = 0;
+        CameraIsp_Sync3ADeinit(nSerialCh, pChData);
         nCurChDataOpenedCounter = CameraIsp_ChDataOpenedCounter();
         ISPMID_DBG("===== OpenedCounter=%d ===== \n", nCurChDataOpenedCounter);
 

@@ -148,6 +148,7 @@ static inline int check_addr_reasonable(int addr, int size);
 static inline void SetMapData(MhalVencCtx *pCtx, EncParam *encParam);
 static inline void SetCustomerMap(MhalVencCtx *pCtx, EncParam *encParam, uint32 frameIdx);
 int _PutUserData(MhalVencCtx *pCtx, void *pUserData, int size, MHAL_VENC_Idx_e eCmd);
+static MS_S32 CheckInputBuf(MhalVencCtx *pCtx, MHAL_VENC_InOutBuf_t *pstInOutBuf);
 static inline void SetEncPicParam(MhalVencCtx *pCtx, MHAL_VENC_InOutBuf_t *pstInOutBuf, EncParam *encParam);
 static inline RingBufMode RingBufModeApi2Drv(MHAL_VENC_RingBufferMode_e ApiRingBufMode);
 MS_U32 _UpdateVencDynamicSramInfo(MhalVencCtx *pCtx, MHAL_VENC_InOutBuf_t *pstInOutBuf);
@@ -191,6 +192,12 @@ unsigned int RC_SCENE_RECOVER_PATCH;
 
 unsigned int RC_BITRATE_TOLERANCE = 6;
 
+unsigned int CHANGE_RC_MODEL_FORCE_I = 1;
+
+unsigned int CBR_FULL_RDO;
+
+unsigned int HEVC_CUSTOM_MD;
+
 module_param(AVBR_SAD_THD, uint, S_IRUGO | S_IWUSR);
 module_param(AVBR_MOTION_RESPONSE_LEVEL, uint, S_IRUGO | S_IWUSR);
 module_param(AVBR_MD_DOWN_SPEED_RATIO, uint, S_IRUGO | S_IWUSR);
@@ -198,6 +205,9 @@ module_param(AVBR_STILL_BITRATE_COMPENSATE, uint, S_IRUGO | S_IWUSR);
 module_param(GRADIENT_MODEL_LEVEL, uint, S_IRUGO | S_IWUSR);
 module_param(RC_SCENE_RECOVER_PATCH, uint, S_IRUGO | S_IWUSR);
 module_param(RC_BITRATE_TOLERANCE, uint, S_IRUGO | S_IWUSR);
+module_param(CHANGE_RC_MODEL_FORCE_I, uint, S_IRUGO | S_IWUSR);
+module_param(CBR_FULL_RDO, uint, S_IRUGO | S_IWUSR);
+module_param(HEVC_CUSTOM_MD, uint, S_IRUGO | S_IWUSR);
 
 int _VenGenSeiNalu(char *UserData, int Len, int Idx, char *SeiData, MHAL_VENC_Idx_e eCmd)
 {
@@ -331,6 +341,7 @@ static inline int calculateVuiTimingInfo(MhalVencCtx *pCtx)
             {
                 pvui->st_timing_info.i_num_units_in_tick = 1001;
                 pvui->st_timing_info.i_time_scale = 2002 * frame_rate_num / frame_rate_den;
+                return 1;
             }
         }
     }
@@ -346,6 +357,7 @@ static inline int calculateVuiTimingInfo(MhalVencCtx *pCtx)
             {
                 pvui->st_timing_info.i_num_units_in_tick = 1001;
                 pvui->st_timing_info.i_time_scale = 1001 * frame_rate_num / frame_rate_den;
+                return 1;
             }
         }
     }
@@ -589,6 +601,7 @@ static inline int32 SetShmParam(MhalVencCtx *pCtx)
             (pstOpenPara->bitstreamFormat == STD_HEVC) ? g_mheMinqpScaling : g_mfeMinqpScaling;
         pCtx->pshm_inst_info->in_param.rc_scene_recover = RC_SCENE_RECOVER_PATCH;
         pCtx->pshm_inst_info->in_param.rc_bitrate_tolerance = iClip3(0, 15, RC_BITRATE_TOLERANCE);
+        pCtx->pshm_inst_info->in_param.u8ChangeRcForceI = !!CHANGE_RC_MODEL_FORCE_I;
         if (pCtx->pFlushCacheCb)
             pCtx->pFlushCacheCb(pCtx->pshm_inst_info, sizeof(shm_inst_t));
         else
@@ -764,7 +777,7 @@ static inline int32 SetEncOpenParamDefault(EncOpenInfo *pEncOP, int bitFormat)
         param->bgDeltaQp = 3;
 
         param->customLambdaEnable = 0;
-        param->customMDEnable = 0;
+        param->customMDEnable = (HEVC_CUSTOM_MD && bitFormat == STD_HEVC);
         param->pu04DeltaRate = 0;
         param->pu08DeltaRate = 0;
         param->pu16DeltaRate = 0;
@@ -787,9 +800,9 @@ static inline int32 SetEncOpenParamDefault(EncOpenInfo *pEncOP, int bitFormat)
         param->cu16IntraDeltaRate = 0;
         param->cu16InterDeltaRate = 0;
         param->cu16MergeDeltaRate = 0;
-        param->cu32IntraDeltaRate = 0;
-        param->cu32InterDeltaRate = 0;
-        param->cu32MergeDeltaRate = 0;
+        param->cu32IntraDeltaRate = param->customMDEnable;
+        param->cu32InterDeltaRate = param->customMDEnable;
+        param->cu32MergeDeltaRate = param->customMDEnable;
         param->coefClearDisable = 0;
 
         param->rdoSkip = 1;
@@ -1222,6 +1235,37 @@ int _PutUserData(MhalVencCtx *pCtx, void *pUserData, int size, MHAL_VENC_Idx_e e
     return err;
 }
 
+static MS_S32 CheckInputBuf(MhalVencCtx *pCtx, MHAL_VENC_InOutBuf_t *pstInOutBuf)
+{
+    HostEncConfig *phostEncConfig = &pCtx->hostEncConfig;
+    EncOpenInfo *pstOpenPara = pCtx->pOpenInfo;
+
+    if (pstOpenPara->subFrameSyncEnable)
+    {
+        uint32 u32PicH = phostEncConfig->resolution_h;
+        uint32 u32RingH = pstInOutBuf->u16RingBufHeight;
+
+        if (((pstOpenPara->subFrameSyncMode == E_RING_BUF_ONE || pstOpenPara->subFrameSyncMode == E_RING_BUF_AUTO)
+             && u32RingH < ALIGN(u32PicH, 2))
+            || (pstOpenPara->subFrameSyncMode == E_RING_BUF_HALF && u32RingH != ALIGN(u32PicH / 2, 2)))
+        {
+            VEN_ERR("ring mode %d: %d lines do not fit a picture of %d lines\n", pstOpenPara->subFrameSyncMode, u32RingH,
+                    u32PicH);
+            return E_MHAL_ERR_ILLEGAL_PARAM;
+        }
+    }
+
+    if ((pstInOutBuf->u32InputYUVBuf1Stride & 31)
+        || pstInOutBuf->u32InputYUVBuf1Stride < ALIGN(phostEncConfig->resolution_w, 32))
+    {
+        VEN_ERR("input stride %d, need a multiple of 32 and at least the width %d\n", pstInOutBuf->u32InputYUVBuf1Stride,
+                phostEncConfig->resolution_w);
+        return E_MHAL_ERR_ILLEGAL_PARAM;
+    }
+
+    return 0;
+}
+
 static inline void SetEncPicParam(MhalVencCtx *pCtx, MHAL_VENC_InOutBuf_t *pstInOutBuf, EncParam *encParam)
 {
     EncWaveParam *pWaveParam = &pCtx->pOpenInfo->EncStdParam.waveParam;
@@ -1233,9 +1277,7 @@ static inline void SetEncPicParam(MhalVencCtx *pCtx, MHAL_VENC_InOutBuf_t *pstIn
 
     encParam->srcIdx = pstInOutBuf->u16FrameIdx;
     encParam->srcEndFlag = 0;
-    encParam->sourceFrame->stride = (pstInOutBuf->u32InputYUVBuf1Stride >= phostEncConfig->resolution_w)
-                                        ? pstInOutBuf->u32InputYUVBuf1Stride
-                                        : phostEncConfig->resolution_w;
+    encParam->sourceFrame->stride = pstInOutBuf->u32InputYUVBuf1Stride;
     encParam->sourceFrame->bufY = pstInOutBuf->phyInputYUVBuf1 + phostEncConfig->crop_x
                                   + encParam->sourceFrame->stride * pstInOutBuf->u16RingBufStartline
                                   + phostEncConfig->crop_y * encParam->sourceFrame->stride;
@@ -1253,7 +1295,7 @@ static inline void SetEncPicParam(MhalVencCtx *pCtx, MHAL_VENC_InOutBuf_t *pstIn
     encParam->forcePicQpP = iClip3(pWaveParam->minQpP, pWaveParam->maxQpP, pstInOutBuf->stUserRcFrame.u8FrameQP);
     encParam->forcePicQpB = iClip3(pWaveParam->minQpB, pWaveParam->maxQpB, pstInOutBuf->stUserRcFrame.u8FrameQP);
     encParam->u32PicTargetBits = pstInOutBuf->stUserRcFrame.u32PicTargetBits;
-    if (pstInOutBuf->bRequestI)
+    if (pstInOutBuf->bRequestI || pCtx->frameIdx == 0)
     {
         pstInOutBuf->bRequestI = 0;
         encParam->forcePicTypeEnable = 1;
@@ -1769,6 +1811,7 @@ MS_S32 MHAL_VENC_Wrapper_CreateDevice(MS_U32 u32DevId, MHAL_VENC_DEV_HANDLE *phD
 {
     MhalCodecDev *venc_dev = MHAL_VENC_Get_GDev();
     codec3_info_t *pcodec3_device;
+    MS_S32 s32Ret;
 
     if (venc_dev && venc_dev->b_vpuInit)
     {
@@ -1787,7 +1830,6 @@ MS_S32 MHAL_VENC_Wrapper_CreateDevice(MS_U32 u32DevId, MHAL_VENC_DEV_HANDLE *phD
         }
     }
 
-    venc_dev->i_users++;
     pcodec3_device = codec3_get_device_info(0);
     pcodec3_device->bVencDevReset = 0;
 
@@ -1810,8 +1852,8 @@ MS_S32 MHAL_VENC_Wrapper_CreateDevice(MS_U32 u32DevId, MHAL_VENC_DEV_HANDLE *phD
         if (codec_dev_preset())
         {
             VEN_ERR("%s:%d codec_dev_preset error.\n", __FUNCTION__, 1718);
-            CamOsMutexUnlock(&g_codec_dev_mutex);
-            return E_MHAL_ERR_NOT_CONFIG;
+            s32Ret = E_MHAL_ERR_NOT_CONFIG;
+            goto undo;
         }
         memset(venc_dev->dev_stat.u32ResetNum, 0, sizeof(venc_dev->dev_stat.u32ResetNum));
         if (codec_load_firmware() < 0)
@@ -1819,8 +1861,8 @@ MS_S32 MHAL_VENC_Wrapper_CreateDevice(MS_U32 u32DevId, MHAL_VENC_DEV_HANDLE *phD
             VEN_ERR(">>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n");
             VEN_ERR(">>>>>>>>>>>>>>>>>>>>>venc load firmware fail<<<<<<<<<<<<<<<<<<\n");
             VEN_ERR(">>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n");
-            CamOsMutexUnlock(&g_codec_dev_mutex);
-            return E_MHAL_ERR_NOT_SUPPORT;
+            s32Ret = E_MHAL_ERR_NOT_SUPPORT;
+            goto undo;
         }
         venc_dev->venc_dev->b_vpuinit = 1;
     }
@@ -1829,9 +1871,17 @@ MS_S32 MHAL_VENC_Wrapper_CreateDevice(MS_U32 u32DevId, MHAL_VENC_DEV_HANDLE *phD
 
     venc_dev->pshm_dev_info = (shm_dev_t *)pcodec3_device->devshm_vdb.virt_addr;
     *phDev = venc_dev;
+    venc_dev->i_users++;
     venc_dev->b_vpuInit = 1;
 
     return 0;
+
+undo:
+    venc_dev_deinit(venc_dev);
+    codec_miu_protect_disable(&pcodec3_device->VencMMACB);
+    CamOsMutexUnlock(&g_codec_dev_mutex);
+    VencProcDeInit(venc_dev);
+    return s32Ret;
 }
 
 MS_S32 MHAL_VENC_Wrapper_DestroyDevice(MHAL_VENC_DEV_HANDLE hDev)
@@ -1955,7 +2005,7 @@ MS_S32 MHAL_VENC_Wrapper_SetDevConfig(MHAL_VENC_DEV_HANDLE hDev, MHAL_VENC_IDX e
             }
 
             pVencMaxRes = (MHAL_VENC_Resoluton_t *)pstParam;
-            if (pVencMaxRes->u32Width <= 4096 && pVencMaxRes->u32Width * pVencMaxRes->u32Height <= 4096 * 2176)
+            if (pVencMaxRes->u32Width <= 8192 && pVencMaxRes->u32Width * pVencMaxRes->u32Height <= 8192 * 4096)
             {
                 pcodec3_device->VencMaxSupportRes.Width = pVencMaxRes->u32Width;
                 pcodec3_device->VencMaxSupportRes.Height = pVencMaxRes->u32Height;
@@ -2165,8 +2215,8 @@ MS_S32 MHAL_VENC_Wrapper_GetDevConfig(MHAL_VENC_DEV_HANDLE hDev, MHAL_VENC_IDX e
 
             pVEncResolutionSpec->u32MinWidth = 256;
             pVEncResolutionSpec->u32MinHeight = 128;
-            pVEncResolutionSpec->u32MaxWidth = 4096;
-            pVEncResolutionSpec->u32MaxPixel = 4096 * 2176;
+            pVEncResolutionSpec->u32MaxWidth = 8192;
+            pVEncResolutionSpec->u32MaxPixel = 8192 * 4096;
             break;
 
         case E_MHAL_VENC_EXTRA_CAPABILITY:
@@ -2743,24 +2793,55 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
         {
             MHAL_VENC_ParamRef_t *pVEncRef = (MHAL_VENC_ParamRef_t *)pstParam;
             EncOpenInfo *pEncOP = pCtx->pOpenInfo;
+            int32 refLayerMode = 0;
+            int32 useLongTerm = 0;
 
-            if (VEN_CHECK_VERSION(pVEncRef, MHAL_VENC_ParamRef_t, 1))
+            if (VEN_CHECK_VERSION(pVEncRef, MHAL_VENC_ParamRef_t, 1) || pVEncRef->u32Enhance == 0xFFFFFFFF)
             {
                 eError = E_MHAL_ERR_ILLEGAL_PARAM;
                 break;
+            }
+
+            if (pVEncRef->bEnablePred == 1 && pVEncRef->u32Enhance == 1)
+                refLayerMode = 1;
+            else if (pVEncRef->bEnablePred == 1 && pVEncRef->u32Enhance == 3 && pVEncRef->u32Base == 1)
+                refLayerMode = 2;
+            else if (pVEncRef->u32Enhance)
+                useLongTerm = 1;
+
+            if (pCtx->state > ENCODER_STATE_READY
+                && (pCtx->eRefLayerMode != refLayerMode || (refLayerMode == 0 && pWaveParam->useLongTerm != useLongTerm)))
+            {
+                VEN_WRN("ref structure %d->%d longterm %d->%d must be set before the stream starts\n", pCtx->eRefLayerMode,
+                        refLayerMode, pWaveParam->useLongTerm, useLongTerm);
+                eError = E_MHAL_ERR_SYS_NOTREADY;
+                break;
+            }
+
+            if (refLayerMode && pWaveParam->intraRefreshMode)
+            {
+                VEN_WRN("intra refresh is not available with ref layer mode %d\n", refLayerMode);
+                pWaveParam->intraRefreshMode = 0;
+                pWaveParam->intraRefreshArg = 0;
+                pWaveParam->intraMbRefreshMode = 0;
+                pWaveParam->intraMbRefreshArg = 0;
+                if (pCtx->state > ENCODER_STATE_INIT_SEQ)
+                    pstOpenPara->enable_option |= 0x40;
+                pCtx->frameIdx = 0;
             }
 
             if (pVEncRef->u32Enhance == 0)
             {
                 phostEncConfig->useAsLongtermPeriod = 0;
                 phostEncConfig->refLongtermPeriod = 0;
+                phostEncConfig->longterm_pred_enable = 0;
                 pWaveParam->useLongTerm = 0;
                 ResetgopParameter(pEncOP);
                 if (pCtx->recRefRingEnable)
                     pstOpenPara->inPlaceBufferMode = 1;
                 pCtx->eRefLayerMode = 0;
             }
-            else if (pVEncRef->bEnablePred == 1 && pVEncRef->u32Enhance == 1)
+            else if (refLayerMode == 1)
             {
                 phostEncConfig->useAsLongtermPeriod = 0;
                 phostEncConfig->refLongtermPeriod = 0;
@@ -2789,7 +2870,7 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                     pstOpenPara->inPlaceBufferMode = 0;
                 pCtx->eRefLayerMode = 1;
             }
-            else if (pVEncRef->bEnablePred == 1 && pVEncRef->u32Enhance == 3 && pVEncRef->u32Base == 1)
+            else if (refLayerMode == 2)
             {
                 phostEncConfig->useAsLongtermPeriod = 0;
                 phostEncConfig->refLongtermPeriod = 0;
@@ -2830,10 +2911,6 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 if (pCtx->recRefRingEnable)
                     pstOpenPara->inPlaceBufferMode = 0;
                 pCtx->eRefLayerMode = 2;
-            }
-            else if (pVEncRef->u32Enhance == 0xFFFFFFFF)
-            {
-                eError = E_MHAL_ERR_ILLEGAL_PARAM;
             }
             else
             {
@@ -3116,7 +3193,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                         pstOpenPara->enable_option |= 0x100;
 
                     pstOpenPara->bitRate = u32BitRate;
-                    pCtx->frameIdx = 0;
+                    if (CHANGE_RC_MODEL_FORCE_I)
+                        pCtx->frameIdx = 0;
                 }
 
                 while ((u32SrcFrmRateNum | u32SrcFrmRateDen) & 0xFFFF0000)
@@ -3137,7 +3215,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
 
                     pstOpenPara->frameRateInfo = u32SrcFrmRate;
                     pWaveParam->timeScale = u32SrcFrmRateNum * 1000 / u32SrcFrmRateDen;
-                    pCtx->frameIdx = 0;
+                    if (CHANGE_RC_MODEL_FORCE_I)
+                        pCtx->frameIdx = 0;
                 }
 
                 u32VbvBufsize = iClip3((pstOpenPara->frameRateInfoV2.frameRateInfoDen + 1) * 5000
@@ -3151,7 +3230,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                         pstOpenPara->enable_option |= 0x200;
 
                     pstOpenPara->vbvBufferSize = u32VbvBufsize;
-                    pCtx->frameIdx = 0;
+                    if (CHANGE_RC_MODEL_FORCE_I)
+                        pCtx->frameIdx = 0;
                 }
             }
             else if (pVEncRcInfo->eRcMode == E_MHAL_VENC_RC_MODE_H264VBR || pVEncRcInfo->eRcMode == E_MHAL_VENC_RC_MODE_H265VBR)
@@ -3197,8 +3277,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 if (u32MinQp < 12 || u32MinQp > 48 || u32MaxQp < 12 || u32MaxQp > 48 || u32MaxQp < u32MinQp)
                 {
                     VEN_WRN("Vbr invalid QP set. u32MaxQp=%d u32MinQp=%d. QP range=[%d %d]\n", u32MaxQp, u32MinQp, 12, 48);
-                    u32MinQp = (u32MinQp < 12) ? 12 : u32MinQp;
-                    u32MaxQp = (u32MaxQp >= 48) ? 48 : u32MaxQp;
+                    u32MaxQp = uClip3(12, 48, u32MaxQp);
+                    u32MinQp = uClip3(12, u32MaxQp, u32MinQp);
                 }
 
                 if (pstOpenPara->rcEnable != 1 || pstOpenPara->rcMode != RC_MODE_VBR)
@@ -3229,7 +3309,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                         pstOpenPara->enable_option |= 0x100;
 
                     pstOpenPara->bitRate = u32MaxBitRate;
-                    pCtx->frameIdx = 0;
+                    if (CHANGE_RC_MODEL_FORCE_I)
+                        pCtx->frameIdx = 0;
                 }
 
                 while ((u32SrcFrmRateNum | u32SrcFrmRateDen) & 0xFFFF0000)
@@ -3249,7 +3330,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                         pstOpenPara->enable_option |= 0x4;
 
                     pstOpenPara->frameRateInfo = u32SrcFrmRate;
-                    pCtx->frameIdx = 0;
+                    if (CHANGE_RC_MODEL_FORCE_I)
+                        pCtx->frameIdx = 0;
                 }
 
                 if (pWaveParam->maxQpP != u32MaxQp)
@@ -3279,7 +3361,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                         pstOpenPara->enable_option |= 0x200;
 
                     pstOpenPara->vbvBufferSize = u32VbvBufsize;
-                    pCtx->frameIdx = 0;
+                    if (CHANGE_RC_MODEL_FORCE_I)
+                        pCtx->frameIdx = 0;
                 }
             }
             else if (pVEncRcInfo->eRcMode == E_MHAL_VENC_RC_MODE_H264AVBR || pVEncRcInfo->eRcMode == E_MHAL_VENC_RC_MODE_H265AVBR)
@@ -3325,8 +3408,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 if (u32MinQp < 12 || u32MinQp > 48 || u32MaxQp < 12 || u32MaxQp > 48 || u32MaxQp < u32MinQp)
                 {
                     VEN_WRN("Avbr invalid QP set. u32MaxQp=%d u32MinQp=%d. QP range=[%d %d]\n", u32MaxQp, u32MinQp, 12, 48);
-                    u32MinQp = (u32MinQp < 12) ? 12 : u32MinQp;
-                    u32MaxQp = (u32MaxQp >= 48) ? 48 : u32MaxQp;
+                    u32MaxQp = uClip3(12, 48, u32MaxQp);
+                    u32MinQp = uClip3(12, u32MaxQp, u32MinQp);
                 }
 
                 if (pstOpenPara->rcEnable != 1 || pstOpenPara->rcMode != RC_MODE_AVBR)
@@ -3357,7 +3440,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                         pstOpenPara->enable_option |= 0x100;
 
                     pstOpenPara->bitRate = u32MaxBitRate;
-                    pCtx->frameIdx = 0;
+                    if (CHANGE_RC_MODEL_FORCE_I)
+                        pCtx->frameIdx = 0;
                 }
 
                 while ((u32SrcFrmRateNum | u32SrcFrmRateDen) & 0xFFFF0000)
@@ -3377,7 +3461,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                         pstOpenPara->enable_option |= 0x4;
 
                     pstOpenPara->frameRateInfo = u32SrcFrmRate;
-                    pCtx->frameIdx = 0;
+                    if (CHANGE_RC_MODEL_FORCE_I)
+                        pCtx->frameIdx = 0;
                 }
 
                 if (pWaveParam->maxQpP != u32MaxQp)
@@ -3407,7 +3492,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                         pstOpenPara->enable_option |= 0x200;
 
                     pstOpenPara->vbvBufferSize = u32VbvBufsize;
-                    pCtx->frameIdx = 0;
+                    if (CHANGE_RC_MODEL_FORCE_I)
+                        pCtx->frameIdx = 0;
                 }
             }
             else if (pVEncRcInfo->eRcMode == E_MHAL_VENC_RC_MODE_H264UBR || pVEncRcInfo->eRcMode == E_MHAL_VENC_RC_MODE_H265UBR)
@@ -3453,8 +3539,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 if (u32MinQp < 12 || u32MinQp > 48 || u32MaxQp < 12 || u32MaxQp > 48 || u32MaxQp < u32MinQp)
                 {
                     VEN_WRN("Ubr invalid QP set. u32MaxQp=%d u32MinQp=%d. QP range=[%d %d]\n", u32MaxQp, u32MinQp, 12, 48);
-                    u32MinQp = (u32MinQp < 12) ? 12 : u32MinQp;
-                    u32MaxQp = (u32MaxQp >= 48) ? 48 : u32MaxQp;
+                    u32MaxQp = uClip3(12, 48, u32MaxQp);
+                    u32MinQp = uClip3(12, u32MaxQp, u32MinQp);
                 }
 
                 if (pstOpenPara->rcEnable != 1 || pstOpenPara->rcMode != RC_MODE_UBR)
@@ -3576,8 +3662,9 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                     if (pCtx->state > ENCODER_STATE_INIT_SEQ)
                         pstOpenPara->enable_option |= 0x2;
 
+                    if (pWaveParam->intraPeriod != u32Gop)
+                        pCtx->frameIdx = 0;
                     pWaveParam->intraPeriod = u32Gop;
-                    pCtx->frameIdx = 0;
                     if (pWaveParam->useLongTerm && !phostEncConfig->longterm_pred_enable)
                         phostEncConfig->useAsLongtermPeriod = pWaveParam->intraPeriod;
 
@@ -3603,7 +3690,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
 
                     pstOpenPara->frameRateInfo = u32SrcFrmRate;
                     pWaveParam->timeScale = u32SrcFrmRateNum * 1000 / u32SrcFrmRateDen;
-                    pCtx->frameIdx = 0;
+                    if (CHANGE_RC_MODEL_FORCE_I)
+                        pCtx->frameIdx = 0;
                 }
 
                 if (phostEncConfig->bgFps.i_src_frame_rate)
@@ -3631,10 +3719,10 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 pstOpenPara->u32RealtimeFps = (u32RealtimeFps < 1) ? 1 : u32RealtimeFps;
             }
 
+            pWaveParam->rdoSkip = !(CBR_FULL_RDO && pstOpenPara->rcMode == RC_MODE_CBR);
             pCtx->eRcMode = pstOpenPara->rcMode;
-            calculateVuiTimingInfo(pCtx);
 
-            if (pstOpenPara->enable_option & 0x4)
+            if (calculateVuiTimingInfo(pCtx) && (pstOpenPara->enable_option & 0x4))
             {
                 copyVuiInfo(pCtx);
             }
@@ -3709,10 +3797,10 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 {
                     VEN_WRN("Cbr invalid QP set. u32MaxQp=%d u32MinQp=%d. u32MaxIQp=%d. u32MinIQp=%d. QP range=[%d %d]\n",
                             u32MaxQp, u32MinQp, u32MaxIQp, u32MinIQp, 12, 48);
-                    u32MinQp = (u32MinQp < 12) ? 12 : u32MinQp;
-                    u32MaxQp = (u32MaxQp >= 48) ? 48 : u32MaxQp;
-                    u32MinIQp = (u32MinIQp < 12) ? 12 : u32MinIQp;
-                    u32MaxIQp = (u32MaxIQp >= 48) ? 48 : u32MaxIQp;
+                    u32MaxQp = uClip3(12, 48, u32MaxQp);
+                    u32MinQp = uClip3(12, u32MaxQp, u32MinQp);
+                    u32MaxIQp = uClip3(12, 48, u32MaxIQp);
+                    u32MinIQp = uClip3(12, u32MaxIQp, u32MinIQp);
                 }
 
                 if (u32MaxISize > 0x0FFFFFFF || u32MaxPSize > 0x0FFFFFFF)
@@ -3835,8 +3923,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 {
                     VEN_WRN("Vbr invalid QP set. u32MaxIQP=%d. u32MinIQP=%d. QP range =[%d %d]\n", u32MaxIQP, u32MinIQP,
                             12, 48);
-                    u32MinIQP = (u32MinIQP < 12) ? 12 : u32MinIQP;
-                    u32MaxIQP = (u32MaxIQP >= 48) ? 48 : u32MaxIQP;
+                    u32MaxIQP = uClip3(12, 48, u32MaxIQP);
+                    u32MinIQP = uClip3(12, u32MaxIQP, u32MinIQP);
                 }
 
                 if (u32MaxISize > 0x0FFFFFFF || u32MaxPSize > 0x0FFFFFFF)
@@ -3980,8 +4068,8 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 {
                     VEN_WRN("Avbr invalid QP set. u32MaxIQP=%d. u32MinIQP=%d. QP range =[%d %d]\n", u32MaxIQP, u32MinIQP,
                             12, 48);
-                    u32MinIQP = (u32MinIQP < 12) ? 12 : u32MinIQP;
-                    u32MaxIQP = (u32MaxIQP >= 48) ? 48 : u32MaxIQP;
+                    u32MaxIQP = uClip3(12, 48, u32MaxIQP);
+                    u32MinIQP = uClip3(12, u32MaxIQP, u32MinIQP);
                 }
 
                 if (u32MaxISize > 0x0FFFFFFF || u32MaxPSize > 0x0FFFFFFF)
@@ -4397,6 +4485,12 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 break;
             }
 
+            if (pCtx->eRefLayerMode == 1 || pCtx->eRefLayerMode == 2)
+            {
+                VEN_WRN("intra refresh is not available with ref layer mode %d\n", pCtx->eRefLayerMode);
+                break;
+            }
+
             if (pWaveParam->intraRefreshMode != intraRefreshMode || pWaveParam->intraRefreshArg != intraMbRefreshArg)
             {
                 pWaveParam->intraRefreshMode = intraRefreshMode;
@@ -4406,8 +4500,6 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 pWaveParam->intraMbRefreshArg = intraMbRefreshArg;
                 if (pCtx->state > ENCODER_STATE_INIT_SEQ)
                     pstOpenPara->enable_option |= 0x40;
-
-                pCtx->frameIdx = 0;
             }
         }
         break;
@@ -4455,11 +4547,9 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 if (pCtx->state > ENCODER_STATE_INIT_SEQ)
                     pstOpenPara->enable_option |= 0x1;
             }
-            else
-            {
-                if (pCtx->state > ENCODER_STATE_INIT_SEQ)
-                    pstOpenPara->enable_option |= 0x8;
-            }
+
+            if (pCtx->state > ENCODER_STATE_INIT_SEQ)
+                pstOpenPara->enable_option |= 0x8;
 
             pCtx->frameIdx = 0;
         }
@@ -4499,12 +4589,21 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                     break;
                 }
 
-                if (pVEncDblk->disable_deblocking_filter_idc == pWaveParam->disableDeblk
+                if (pVEncDblk->disable_deblocking_filter_idc > 2 || pVEncDblk->slice_beta_offset_div2 < -6
+                    || pVEncDblk->slice_beta_offset_div2 > 6 || pVEncDblk->slice_alpha_c0_offset_div2 < -6
+                    || pVEncDblk->slice_alpha_c0_offset_div2 > 6)
+                {
+                    VEN_WRN("not support idc:%d [0,2] beta:%d alpha:%d [-6,6]\n", pVEncDblk->disable_deblocking_filter_idc,
+                            pVEncDblk->slice_beta_offset_div2, pVEncDblk->slice_alpha_c0_offset_div2);
+                    break;
+                }
+
+                if ((pVEncDblk->disable_deblocking_filter_idc == 1) == pWaveParam->disableDeblk
                     && pVEncDblk->slice_beta_offset_div2 == pWaveParam->betaOffsetDiv2
                     && pVEncDblk->slice_alpha_c0_offset_div2 == pWaveParam->tcOffsetDiv2)
                     break;
 
-                pWaveParam->disableDeblk = pVEncDblk->disable_deblocking_filter_idc;
+                pWaveParam->disableDeblk = (pVEncDblk->disable_deblocking_filter_idc == 1);
                 pWaveParam->betaOffsetDiv2 = pVEncDblk->slice_beta_offset_div2;
                 pWaveParam->tcOffsetDiv2 = pVEncDblk->slice_alpha_c0_offset_div2;
                 pWaveParam->lfCrossSliceBoundaryEnable = 1;
@@ -4521,6 +4620,15 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 if (VEN_CHECK_VERSION(pVEncDblk, MHAL_VENC_ParamH265Dblk_t, 1))
                 {
                     eError = E_MHAL_ERR_ILLEGAL_PARAM;
+                    break;
+                }
+
+                if (pVEncDblk->disable_deblocking_filter_idc > 2 || pVEncDblk->slice_beta_offset_div2 < -6
+                    || pVEncDblk->slice_beta_offset_div2 > 6 || pVEncDblk->slice_tc_offset_div2 < -6
+                    || pVEncDblk->slice_tc_offset_div2 > 6)
+                {
+                    VEN_WRN("not support idc:%d [0,2] beta:%d tc:%d [-6,6]\n", pVEncDblk->disable_deblocking_filter_idc,
+                            pVEncDblk->slice_beta_offset_div2, pVEncDblk->slice_tc_offset_div2);
                     break;
                 }
 
@@ -5788,6 +5896,35 @@ MS_S32 MHAL_VENC_Wrapper_GetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
                 pVEncFrmAttr->bLTRFrame = 0;
             break;
         }
+        case E_MHAL_VENC_264_TRANS:
+        {
+            MHAL_VENC_ParamH264Trans_t *pVEncTrans = (MHAL_VENC_ParamH264Trans_t *)pstParam;
+
+            if (VEN_CHECK_VERSION(pVEncTrans, MHAL_VENC_ParamH264Trans_t, 1))
+            {
+                eError = E_MHAL_ERR_ILLEGAL_PARAM;
+                break;
+            }
+            pVEncTrans->u32IntraTransMode = 0;
+            pVEncTrans->u32InterTransMode = 0;
+            pVEncTrans->s32ChromaQpIndexOffset = pWaveParam->chromaCbQpOffset;
+            break;
+        }
+        case E_MHAL_VENC_265_TRANS:
+        {
+            MHAL_VENC_ParamH265Trans_t *pVEncTrans = (MHAL_VENC_ParamH265Trans_t *)pstParam;
+
+            if (VEN_CHECK_VERSION(pVEncTrans, MHAL_VENC_ParamH265Trans_t, 1))
+            {
+                eError = E_MHAL_ERR_ILLEGAL_PARAM;
+                break;
+            }
+            pVEncTrans->u32IntraTransMode = 0;
+            pVEncTrans->u32InterTransMode = 0;
+            pVEncTrans->s32CbQpOffset = pWaveParam->chromaCbQpOffset;
+            pVEncTrans->s32CrQpOffset = pWaveParam->chromaCrQpOffset;
+            break;
+        }
         case E_MHAL_VENC_264_INTRA_PRED:
         case E_MHAL_VENC_264_INTER_PRED:
         case E_MHAL_VENC_265_INTRA_PRED:
@@ -5850,6 +5987,10 @@ MS_S32 MHAL_VENC_Wrapper_EncodeOneFrame(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_I
         VEN_ERR("_UpdateVencDynamicSramInfo return error=%d\n", eError);
         return eError;
     }
+
+    eError = CheckInputBuf(pCtx, pstInOutBuf);
+    if (eError)
+        return eError;
 
     encParam = &pCtx->encParam;
     SetEncPicParam(pCtx, pstInOutBuf, encParam);

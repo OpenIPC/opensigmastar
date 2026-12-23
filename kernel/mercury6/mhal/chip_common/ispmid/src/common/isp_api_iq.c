@@ -151,6 +151,14 @@ MI_S32 MI_ISP_IQ_SetALSC(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_TYPE_t *da
 MI_S32 MI_ISP_IQ_GetALSC(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_TYPE_t *data);
 MI_S32 MI_ISP_IQ_SetALSC_CTRL(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_CTRL_TYPE_t *data);
 MI_S32 MI_ISP_IQ_GetALSC_CTRL(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_CTRL_TYPE_t *data);
+MI_S32 MI_ISP_IQ_SetALSC_ADJ(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_ADJ_t *data);
+MI_S32 MI_ISP_IQ_GetALSC_ADJ(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_ADJ_t *data);
+MI_S32 MI_ISP_IQ_SetALSC_OFFSET(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_OFFSET_t *data);
+MI_S32 MI_ISP_IQ_GetALSC_OFFSET(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_OFFSET_t *data);
+MI_S32 MI_ISP_IQ_SetSTITCH_LPF(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_STITCH_LPF_TYPE_t *data);
+MI_S32 MI_ISP_IQ_GetSTITCH_LPF(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_STITCH_LPF_TYPE_t *data);
+MI_S32 MI_ISP_IQ_SetAwbAlign(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_AwbAlign_t *data);
+MI_S32 MI_ISP_IQ_GetAwbAlign(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_AwbAlign_t *data);
 MI_S32 MI_ISP_IQ_SetNRLuma_Adv(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_NRLuma_Adv_TYPE_t *data);
 MI_S32 MI_ISP_IQ_GetNRLuma_Adv(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_NRLuma_Adv_TYPE_t *data);
 MI_S32 MI_ISP_IQ_SetNRChroma_Adv(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_NRChroma_Adv_TYPE_t *data);
@@ -223,6 +231,8 @@ MI_S32 MI_ISP_AE_SetHDR(MI_U32 DevId, MI_U32 Channel, MI_ISP_AE_HDR_TYPE_t *data
 MI_S32 MI_ISP_AE_GetHDR(MI_U32 DevId, MI_U32 Channel, MI_ISP_AE_HDR_TYPE_t *data);
 MI_S32 MI_ISP_AE_SetStabilizer(MI_U32 DevId, MI_U32 Channel, MI_ISP_AE_STABILIZER_TYPE_t *data);
 MI_S32 MI_ISP_AE_GetStabilizer(MI_U32 DevId, MI_U32 Channel, MI_ISP_AE_STABILIZER_TYPE_t *data);
+MI_S32 MI_ISP_AE_SetLumaWgt(MI_U32 DevId, MI_U32 Channel, MI_ISP_AE_LUMA_WGT_TYPE_t *data);
+MI_S32 MI_ISP_AE_GetLumaWgt(MI_U32 DevId, MI_U32 Channel, MI_ISP_AE_LUMA_WGT_TYPE_t *data);
 MI_S32 MI_ISP_AE_SetDayNightDetection(MI_U32 DevId, MI_U32 Channel, MI_ISP_DAYNIGHT_DETECTION_TYPE_t *data);
 MI_S32 MI_ISP_AE_GetDayNightDetection(MI_U32 DevId, MI_U32 Channel, MI_ISP_DAYNIGHT_DETECTION_TYPE_t *data);
 MI_S32 MI_ISP_AE_QueryDayNightInfo(MI_U32 DevId, MI_U32 Channel, MI_ISP_DAYNIGHT_INFO_TYPE_t *data);
@@ -280,6 +290,7 @@ MI_S32 MI_ISP_AF_SetSearchStart(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_SEARCH_S
 MI_S32 MI_ISP_AF_GetSearchStart(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_SEARCH_START_TYPE_t *data);
 MI_S32 MI_ISP_AF_SetSearch(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_SEARCH_TYPE_t *data);
 MI_S32 MI_ISP_AF_GetSearch(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_SEARCH_TYPE_t *data);
+MI_S32 MI_ISP_AF_QueryInfo(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_QUERY_INFO_TYPE_t *data);
 MI_S32 MI_ISP_ALGO_SET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 ApiLen, MI_U8 *pApiBuf);
 MI_S32 MI_ISP_ALGO_GET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 *ApiLen, MI_U8 *pApiBuf);
 MI_S32 call_MI_ISP_AE_SetEVComp(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
@@ -300,6 +311,7 @@ MI_S32 call_MI_ISP_AE_SetAEHDR(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, 
 MI_S32 call_MI_ISP_AE_SetStrategy(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
 MI_S32 call_MI_ISP_AE_SetStrategyEX(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
 MI_S32 call_MI_ISP_AE_SetStabilizer(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 call_MI_ISP_AE_SetLumaWgt(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
 MI_S32 call_MI_ISP_AWB_SetAttr(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
 MI_S32 call_MI_ISP_AWB_SetAttrEx(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
 MI_S32 call_MI_ISP_AWB_SetMultiLSAttr(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
@@ -356,6 +368,10 @@ MI_S32 call_MI_ISP_IQ_SetLSC(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI
 MI_S32 call_MI_ISP_IQ_SetLSC_CTRL(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
 MI_S32 call_MI_ISP_IQ_SetALSC(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
 MI_S32 call_MI_ISP_IQ_SetALSC_CTRL(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 call_MI_ISP_IQ_SetALSC_ADJ(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 call_MI_ISP_IQ_SetALSC_OFFSET(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 call_MI_ISP_IQ_SetSTITCH_LPF(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 call_MI_ISP_IQ_SetAwbAlign(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
 MI_S32 call_MI_ISP_IQ_SetDefog(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
 MI_S32 call_MI_ISP_IQ_SetDeMosaic(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
 MI_S32 call_MI_ISP_IQ_SetR2Y(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
@@ -806,6 +822,46 @@ MI_S32 MI_ISP_IQ_GetALSC_CTRL(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_CTRL_
     MI_GETAPI(0x102a, MI_ISP_IQ_ALSC_CTRL_TYPE_t);
 }
 
+MI_S32 MI_ISP_IQ_SetALSC_ADJ(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_ADJ_t *data)
+{
+    MI_SETAPI(0x103c, MI_ISP_IQ_ALSC_ADJ_t);
+}
+
+MI_S32 MI_ISP_IQ_GetALSC_ADJ(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_ADJ_t *data)
+{
+    MI_GETAPI(0x103c, MI_ISP_IQ_ALSC_ADJ_t);
+}
+
+MI_S32 MI_ISP_IQ_SetALSC_OFFSET(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_OFFSET_t *data)
+{
+    MI_SETAPI(0x103d, MI_ISP_IQ_ALSC_OFFSET_t);
+}
+
+MI_S32 MI_ISP_IQ_GetALSC_OFFSET(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_OFFSET_t *data)
+{
+    MI_GETAPI(0x103d, MI_ISP_IQ_ALSC_OFFSET_t);
+}
+
+MI_S32 MI_ISP_IQ_SetSTITCH_LPF(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_STITCH_LPF_TYPE_t *data)
+{
+    MI_SETAPI(0x103e, MI_ISP_IQ_STITCH_LPF_TYPE_t);
+}
+
+MI_S32 MI_ISP_IQ_GetSTITCH_LPF(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_STITCH_LPF_TYPE_t *data)
+{
+    MI_GETAPI(0x103e, MI_ISP_IQ_STITCH_LPF_TYPE_t);
+}
+
+MI_S32 MI_ISP_IQ_SetAwbAlign(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_AwbAlign_t *data)
+{
+    MI_SETAPI(0x103f, MI_ISP_IQ_AwbAlign_t);
+}
+
+MI_S32 MI_ISP_IQ_GetAwbAlign(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_AwbAlign_t *data)
+{
+    MI_GETAPI(0x103f, MI_ISP_IQ_AwbAlign_t);
+}
+
 MI_S32 MI_ISP_IQ_SetNRLuma_Adv(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_NRLuma_Adv_TYPE_t *data)
 {
     MI_SETAPI(0x102d, MI_ISP_IQ_NRLuma_Adv_TYPE_t);
@@ -1178,6 +1234,16 @@ MI_S32 MI_ISP_AE_GetStabilizer(MI_U32 DevId, MI_U32 Channel, MI_ISP_AE_STABILIZE
     MI_GETAPI(0x1415, MI_ISP_AE_STABILIZER_TYPE_t);
 }
 
+MI_S32 MI_ISP_AE_SetLumaWgt(MI_U32 DevId, MI_U32 Channel, MI_ISP_AE_LUMA_WGT_TYPE_t *data)
+{
+    MI_SETAPI(0x141d, MI_ISP_AE_LUMA_WGT_TYPE_t);
+}
+
+MI_S32 MI_ISP_AE_GetLumaWgt(MI_U32 DevId, MI_U32 Channel, MI_ISP_AE_LUMA_WGT_TYPE_t *data)
+{
+    MI_GETAPI(0x141d, MI_ISP_AE_LUMA_WGT_TYPE_t);
+}
+
 MI_S32 MI_ISP_AE_SetDayNightDetection(MI_U32 DevId, MI_U32 Channel, MI_ISP_DAYNIGHT_DETECTION_TYPE_t *data)
 {
     MI_SETAPI(0x1418, MI_ISP_DAYNIGHT_DETECTION_TYPE_t);
@@ -1473,6 +1539,11 @@ MI_S32 MI_ISP_AF_GetSearch(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_SEARCH_TYPE_t
     MI_GETAPI(0x1c2f, MI_ISP_AF_SEARCH_TYPE_t);
 }
 
+MI_S32 MI_ISP_AF_QueryInfo(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_QUERY_INFO_TYPE_t *data)
+{
+    MI_GETAPI(0x1c30, MI_ISP_AF_QUERY_INFO_TYPE_t);
+}
+
 MI_S32 MI_ISP_ALGO_SET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 ApiLen, MI_U8 *pApiBuf)
 {
     MI_S32 ret = -1;
@@ -1596,6 +1667,18 @@ MI_S32 MI_ISP_ALGO_SET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 Ap
         case 0x102a:
             MI_SETALL(MI_ISP_IQ_ALSC_CTRL_TYPE_t, MI_ISP_IQ_SetALSC_CTRL);
             break;
+        case 0x103c:
+            MI_SETALL(MI_ISP_IQ_ALSC_ADJ_t, MI_ISP_IQ_SetALSC_ADJ);
+            break;
+        case 0x103d:
+            MI_SETALL(MI_ISP_IQ_ALSC_OFFSET_t, MI_ISP_IQ_SetALSC_OFFSET);
+            break;
+        case 0x103e:
+            MI_SETALL(MI_ISP_IQ_STITCH_LPF_TYPE_t, MI_ISP_IQ_SetSTITCH_LPF);
+            break;
+        case 0x103f:
+            MI_SETALL(MI_ISP_IQ_AwbAlign_t, MI_ISP_IQ_SetAwbAlign);
+            break;
         case 0x102b:
             MI_SETALL(MI_ISP_IQ_DYNAMIC_DP_CLUSTER_TYPE_t, MI_ISP_IQ_SetDynamicDP_CLUSTER);
             break;
@@ -1694,6 +1777,9 @@ MI_S32 MI_ISP_ALGO_SET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 Ap
             break;
         case 0x1415:
             MI_SETALL(MI_ISP_AE_STABILIZER_TYPE_t, MI_ISP_AE_SetStabilizer);
+            break;
+        case 0x141d:
+            MI_SETALL(MI_ISP_AE_LUMA_WGT_TYPE_t, MI_ISP_AE_SetLumaWgt);
             break;
         case 0x1802:
             MI_SETALL(MI_ISP_AWB_ATTR_TYPE_t, MI_ISP_AWB_SetAttr);
@@ -1912,6 +1998,18 @@ MI_S32 MI_ISP_ALGO_GET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 *A
         case 0x102a:
             MI_GETALL(MI_ISP_IQ_ALSC_CTRL_TYPE_t, MI_ISP_IQ_GetALSC_CTRL);
             break;
+        case 0x103c:
+            MI_GETALL(MI_ISP_IQ_ALSC_ADJ_t, MI_ISP_IQ_GetALSC_ADJ);
+            break;
+        case 0x103d:
+            MI_GETALL(MI_ISP_IQ_ALSC_OFFSET_t, MI_ISP_IQ_GetALSC_OFFSET);
+            break;
+        case 0x103e:
+            MI_GETALL(MI_ISP_IQ_STITCH_LPF_TYPE_t, MI_ISP_IQ_GetSTITCH_LPF);
+            break;
+        case 0x103f:
+            MI_GETALL(MI_ISP_IQ_AwbAlign_t, MI_ISP_IQ_GetAwbAlign);
+            break;
         case 0x102b:
             MI_GETALL(MI_ISP_IQ_DYNAMIC_DP_CLUSTER_TYPE_t, MI_ISP_IQ_GetDynamicDP_CLUSTER);
             break;
@@ -2032,6 +2130,9 @@ MI_S32 MI_ISP_ALGO_GET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 *A
         case 0x1415:
             MI_GETALL(MI_ISP_AE_STABILIZER_TYPE_t, MI_ISP_AE_GetStabilizer);
             break;
+        case 0x141d:
+            MI_GETALL(MI_ISP_AE_LUMA_WGT_TYPE_t, MI_ISP_AE_GetLumaWgt);
+            break;
         case 0x1418:
             MI_GETALL(MI_ISP_DAYNIGHT_DETECTION_TYPE_t, MI_ISP_AE_GetDayNightDetection);
             break;
@@ -2112,6 +2213,9 @@ MI_S32 MI_ISP_ALGO_GET_ALL(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 *A
             break;
         case 0x1c2f:
             MI_GETALL(MI_ISP_AF_SEARCH_TYPE_t, MI_ISP_AF_GetSearch);
+            break;
+        case 0x1c30:
+            MI_GETALL(MI_ISP_AF_QUERY_INFO_TYPE_t, MI_ISP_AF_QueryInfo);
             break;
         case 0x2c03:
             MI_GETALL(MI_ISP_AWB_CT_CALI_TYPE_t, MI_ISP_AWB_GetCTCaliAttr);
@@ -2223,6 +2327,11 @@ MI_S32 call_MI_ISP_AE_SetStrategyEX(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_
 MI_S32 call_MI_ISP_AE_SetStabilizer(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num)
 {
     MI_CALLAPI(MI_ISP_AE_STABILIZER_TYPE_t, MI_ISP_AE_SetStabilizer);
+}
+
+MI_S32 call_MI_ISP_AE_SetLumaWgt(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num)
+{
+    MI_CALLAPI(MI_ISP_AE_LUMA_WGT_TYPE_t, MI_ISP_AE_SetLumaWgt);
 }
 
 MI_S32 call_MI_ISP_AWB_SetAttr(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num)
@@ -2505,6 +2614,26 @@ MI_S32 call_MI_ISP_IQ_SetALSC_CTRL(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_a
     MI_CALLAPI(MI_ISP_IQ_ALSC_CTRL_TYPE_t, MI_ISP_IQ_SetALSC_CTRL);
 }
 
+MI_S32 call_MI_ISP_IQ_SetALSC_ADJ(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num)
+{
+    MI_CALLAPI(MI_ISP_IQ_ALSC_ADJ_t, MI_ISP_IQ_SetALSC_ADJ);
+}
+
+MI_S32 call_MI_ISP_IQ_SetALSC_OFFSET(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num)
+{
+    MI_CALLAPI(MI_ISP_IQ_ALSC_OFFSET_t, MI_ISP_IQ_SetALSC_OFFSET);
+}
+
+MI_S32 call_MI_ISP_IQ_SetSTITCH_LPF(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num)
+{
+    MI_CALLAPI(MI_ISP_IQ_STITCH_LPF_TYPE_t, MI_ISP_IQ_SetSTITCH_LPF);
+}
+
+MI_S32 call_MI_ISP_IQ_SetAwbAlign(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num)
+{
+    MI_CALLAPI(MI_ISP_IQ_AwbAlign_t, MI_ISP_IQ_SetAwbAlign);
+}
+
 MI_S32 call_MI_ISP_IQ_SetDefog(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num)
 {
     MI_CALLAPI(MI_ISP_IQ_DEFOG_TYPE_t, MI_ISP_IQ_SetDefog);
@@ -2580,7 +2709,7 @@ MI_S32 call_MI_ISP_IQ_SetDayNightDetection(MI_U32 DevId, MI_U32 Channel, MI_U8 *
     MI_CALLAPI(MI_ISP_DAYNIGHT_DETECTION_TYPE_t, MI_ISP_IQ_SetDayNightDetection);
 }
 
-static MI_ISP_EXCUTE_CMD_ARRAY_t isp_cmd_tbl[90] =
+static MI_ISP_EXCUTE_CMD_ARRAY_t isp_cmd_tbl[] =
 {
     {MI_ISP_CAMERA_CMD_SET_API, 0x1403, call_MI_ISP_AE_SetEVComp},
     {MI_ISP_CAMERA_CMD_SET_API, 0x1404, call_MI_ISP_AE_SetExpoMode},
@@ -2599,6 +2728,7 @@ static MI_ISP_EXCUTE_CMD_ARRAY_t isp_cmd_tbl[90] =
     {MI_ISP_CAMERA_CMD_SET_API, 0x1411, call_MI_ISP_AE_SetAEHDR},
     {MI_ISP_CAMERA_CMD_SET_API, 0x1412, call_MI_ISP_AE_SetManualShortExpo},
     {MI_ISP_CAMERA_CMD_SET_API, 0x1415, call_MI_ISP_AE_SetStabilizer},
+    {MI_ISP_CAMERA_CMD_SET_API, 0x141d, call_MI_ISP_AE_SetLumaWgt},
     {MI_ISP_CAMERA_CMD_SET_API, 0x1416, call_MI_ISP_AE_SetStrategyEX},
     {MI_ISP_CAMERA_CMD_SET_API, 0x1802, call_MI_ISP_AWB_SetAttr},
     {MI_ISP_CAMERA_CMD_SET_API, 0x1803, call_MI_ISP_AWB_SetAttrEx},
@@ -2657,6 +2787,10 @@ static MI_ISP_EXCUTE_CMD_ARRAY_t isp_cmd_tbl[90] =
     {MI_ISP_CAMERA_CMD_SET_API, 0x1028, call_MI_ISP_IQ_SetALSC},
     {MI_ISP_CAMERA_CMD_SET_API, 0x1029, call_MI_ISP_IQ_SetLSC_CTRL},
     {MI_ISP_CAMERA_CMD_SET_API, 0x102a, call_MI_ISP_IQ_SetALSC_CTRL},
+    {MI_ISP_CAMERA_CMD_SET_API, 0x103c, call_MI_ISP_IQ_SetALSC_ADJ},
+    {MI_ISP_CAMERA_CMD_SET_API, 0x103d, call_MI_ISP_IQ_SetALSC_OFFSET},
+    {MI_ISP_CAMERA_CMD_SET_API, 0x103e, call_MI_ISP_IQ_SetSTITCH_LPF},
+    {MI_ISP_CAMERA_CMD_SET_API, 0x103f, call_MI_ISP_IQ_SetAwbAlign},
     {MI_ISP_CAMERA_CMD_SET_API, 0x102b, call_MI_ISP_IQ_SetDynamicDP_CLUSTER},
     {MI_ISP_CAMERA_CMD_SET_API, 0x102d, call_MI_ISP_IQ_SetNRLuma_Adv},
     {MI_ISP_CAMERA_CMD_SET_API, 0x102e, call_MI_ISP_IQ_SetNRChroma_Adv},
@@ -2904,6 +3038,9 @@ MI_S32 MI_ISP_API_Reset(MI_U32 DevId, MI_U32 Channel, MI_U16 APIID)
             break;
         case API20_DM:
             MI_RESETAPI(MI_ISP_IQ_DEMOSAIC_TYPE_t, MI_ISP_IQ_SetDEMOSAIC);
+            break;
+        case API20_STITCH_LPF:
+            MI_RESETAPI(MI_ISP_IQ_STITCH_LPF_TYPE_t, MI_ISP_IQ_SetSTITCH_LPF);
             break;
         default:
             s32Ret = -1;

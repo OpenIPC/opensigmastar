@@ -315,12 +315,25 @@ void ldc_bin_DeltaYX_convert(MHAL_LDC_DELTA_TBL_ENTRY_T *aptDeltaTbl, void *apld
     }
 }
 
-void ldc_bin_block_set(MHAL_LDC_BLK_CONFIG_T *aptblk, void *aptile, void *apldc_splitData)
+int ldc_bin_block_set(MHAL_LDC_BLK_CONFIG_T *aptblk, void *aptile, void *apldc_splitData)
 {
     ldc_split_tile *ptile = aptile;
     ldc_split_handle *ldc_data = apldc_splitData;
     int STEPMODNUM = ldc_data->var.STEPMODNUM;
     int STEPMODNUM_H = ldc_data->var.STEPMODNUM_H;
+    int out_width = ALIGN_UP(ldc_data->var.TABLE_WIDTH, ldc_data->var.OUT_IMG_ALIGN_X);
+    int out_height = ALIGN_UP(ldc_data->var.TABLE_HEIGHT, ldc_data->var.OUT_IMG_ALIGN_Y);
+    int start_x = ptile->tile.x0 * STEPMODNUM;
+    int start_y = ptile->tile.y0 * STEPMODNUM_H;
+    int width = (ptile->tile.w - 1) * STEPMODNUM;
+    int height = (ptile->tile.h - 1) * STEPMODNUM_H;
+
+    if (start_x >= out_width || start_y >= out_height)
+        return MI_EPTZ_ERR_OUT_SIZE_ALIGN;
+    if (start_x + width > out_width)
+        width = out_width - start_x;
+    if (start_y + height > out_height)
+        height = out_height - start_y;
 
     aptblk->stScale.u8XScale = ptile->scale_x > 0 ? (int)ptile->scale_x : 0;
     aptblk->stScale.u8YScale = ptile->scale_y > 0 ? (int)ptile->scale_y : 0;
@@ -332,32 +345,39 @@ void ldc_bin_block_set(MHAL_LDC_BLK_CONFIG_T *aptblk, void *aptile, void *apldc_
     aptblk->stInBlock.u16Height = ptile->bb.h;
     aptblk->stOutBlock.u16StartX = 0;
     aptblk->stOutBlock.u16StartY = 0;
-    aptblk->stOutBlock.u16Width = (ptile->scale_tile.w - 1) * STEPMODNUM;
-    aptblk->stOutBlock.u16Height = (ptile->scale_tile.h - 1) * STEPMODNUM_H;
-    aptblk->stSclBlock.u16StartX = ptile->tile.x0 * STEPMODNUM;
-    aptblk->stSclBlock.u16StartY = ptile->tile.y0 * STEPMODNUM_H;
-    aptblk->stSclBlock.u16Width = (ptile->tile.w - 1) * STEPMODNUM;
-    aptblk->stSclBlock.u16Height = (ptile->tile.h - 1) * STEPMODNUM_H;
+    aptblk->stOutBlock.u16Width = width;
+    aptblk->stOutBlock.u16Height = height;
+    aptblk->stSclBlock.u16StartX = start_x;
+    aptblk->stSclBlock.u16StartY = start_y;
+    aptblk->stSclBlock.u16Width = width;
+    aptblk->stSclBlock.u16Height = height;
     aptblk->bOutCropEn = ldc_data->var.ldc_outcrop_en;
     memcpy(aptblk->stPosXTbl, ptile->posi_mapx, sizeof(aptblk->stPosXTbl));
     memset(aptblk->stXPosTablePadding, 0xff, sizeof(aptblk->stXPosTablePadding));
     memcpy(aptblk->stPosYTbl, ptile->posi_mapy, sizeof(aptblk->stPosYTbl));
     ldc_bin_DeltaYX_convert(aptblk->stDeltaTbl, ldc_data, ptile->delta_mapx_Q15, ptile->delta_mapy_Q15);
     memset(aptblk->stMaskTbl, 0, sizeof(aptblk->stMaskTbl));
+
+    return MI_EPTZ_ERR_NONE;
 }
 
-static void ldc_bin_blocks_set(ldc_bin_mi_cfg *aptldc_bin, eptz_data *pteptzData, int blk_num)
+static int ldc_bin_blocks_set(ldc_bin_mi_cfg *aptldc_bin, eptz_data *pteptzData, int blk_num)
 {
+    int err_state;
     int i;
 
     for (i = 0; i < blk_num; i++)
     {
         MHAL_LDC_BLK_CONFIG_T *ptblk = &aptldc_bin->stldc_bin.blk_config[i];
 
-        ldc_bin_block_set(ptblk, &pteptzData->ldc_splitData.ptile[i], &pteptzData->ldc_splitData);
+        err_state = ldc_bin_block_set(ptblk, &pteptzData->ldc_splitData.ptile[i], &pteptzData->ldc_splitData);
+        if (err_state != MI_EPTZ_ERR_NONE)
+            return err_state;
         ptblk->stSclBlock.u16StartY += pteptzData->out_table.uly_start;
         ptblk->stSclBlock.u16StartX += pteptzData->out_table.ulx_start;
     }
+
+    return MI_EPTZ_ERR_NONE;
 }
 
 int ldc_bin_gen(ldc_bin_mi_cfg *aptldc_bin, void *apteptz_data)
@@ -373,9 +393,14 @@ int ldc_bin_gen(ldc_bin_mi_cfg *aptldc_bin, void *apteptz_data)
 
     aptldc_bin->pstheader->mode = pteptzData->para.tconfig_para.ldc_mode;
     ldc_bin_header_set(aptldc_bin->stldc_bin.header, pteptzData);
-    ldc_bin_blocks_set(aptldc_bin, pteptzData, blk_num);
+    err_state = ldc_bin_blocks_set(aptldc_bin, pteptzData, blk_num);
+    if (err_state != MI_EPTZ_ERR_NONE)
+    {
+        CamOsMemRelease(aptldc_bin->pstheader);
+        aptldc_bin->pstheader = NULL;
+    }
 
-    return MI_EPTZ_ERR_NONE;
+    return err_state;
 }
 
 int ldc_bin_gen_with_ptr(ldc_bin_mi_cfg *aptldc_bin, void *apteptz_data, void *pbin_buf, int bin_size)
@@ -390,9 +415,8 @@ int ldc_bin_gen_with_ptr(ldc_bin_mi_cfg *aptldc_bin, void *apteptz_data, void *p
 
     aptldc_bin->pstheader->mode = pteptzData->para.tconfig_para.ldc_mode;
     ldc_bin_header_set(aptldc_bin->stldc_bin.header, pteptzData);
-    ldc_bin_blocks_set(aptldc_bin, pteptzData, blk_num);
 
-    return MI_EPTZ_ERR_NONE;
+    return ldc_bin_blocks_set(aptldc_bin, pteptzData, blk_num);
 }
 
 int ldc_bin_free(void **ppbin, int bin_num)

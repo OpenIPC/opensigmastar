@@ -173,6 +173,10 @@ extern "C"
 #define ID_API_ISP_IQ_TEMP_INFO                     ( ID_API_ISP_IQ_BASE  + 57 ) // 57. 4153
 #define ID_API_ISP_IQ_DAYNIGHT_DETECTION            ( ID_API_ISP_IQ_BASE  + 58 ) // 58. 4154
 #define ID_API_ISP_IQ_QUERY_DAYNIGHT_INFO           ( ID_API_ISP_IQ_BASE  + 59 ) // 59. 4155
+#define ID_API_ISP_IQ_ALSC_ADJ                      ( ID_API_ISP_IQ_BASE + 60 ) // 60. 4156
+#define ID_API_ISP_IQ_ALSC_OFFSET                   ( ID_API_ISP_IQ_BASE + 61 ) // 61. 4157
+#define ID_API_ISP_IQ_STITCH_LPF                    ( ID_API_ISP_IQ_BASE + 62 ) // 62. 4158
+#define ID_API_ISP_IQ_AWBALIGN                      ( ID_API_ISP_IQ_BASE + 63 ) // 63. 4159
 
 #define ID_API_ISP_AE_HIST_WEIGHT_Y                 ( ID_API_ISP_AE_BASE  +  1 ) //  1. 5121
 #define ID_API_ISP_AE_QUERY_EXPOSURE_INFO           ( ID_API_ISP_AE_BASE  +  2 ) //  2. 5122
@@ -199,6 +203,7 @@ extern "C"
 #define ID_API_ISP_AE_QUERY_STRATEGY_EX_INFO        ( ID_API_ISP_AE_BASE  + 23 ) // 24. 5143
 #define ID_API_ISP_AE_DAYNIGHT_DETECTION            ( ID_API_ISP_AE_BASE  + 24 ) // 25. 5144
 #define ID_API_ISP_AE_QUERY_DAYNIGHT_INFO           ( ID_API_ISP_AE_BASE  + 25 ) // 26. 5145
+#define ID_API_ISP_AE_LUMA_WGT                      ( ID_API_ISP_AE_BASE + 29 ) // 29. 5149
 
 #define ID_API_ISP_AWB_QUERY_WHITE_BALANCE_INFO     ( ID_API_ISP_AWB_BASE +  1 ) //  1. 6145
 #define ID_API_ISP_AWB_ATTR                         ( ID_API_ISP_AWB_BASE +  2 ) //  2. 6146
@@ -226,6 +231,7 @@ extern "C"
 #define ID_API_ISP_AF_SCENE_CHANGE                  ( ID_API_ISP_AF_BASE  + 45 ) // 45. 7213
 #define ID_API_ISP_AF_SEARCH_START                  ( ID_API_ISP_AF_BASE  + 46 ) // 46. 7214
 #define ID_API_ISP_AF_SEARCH                        ( ID_API_ISP_AF_BASE  + 47 ) // 47. 7215
+#define ID_API_ISP_AF_QUERY_FOCUS_INFO              ( ID_API_ISP_AF_BASE + 48 ) // 48. 7216
 
 //#define ID_API_VENC_RcParamEx                     ( ID_API_ISP_OTHER_BASE +  1 ) // 1. 8193 --> old ( ID_API_ISP_BASE + 35 ) //35. 4131
 //#define ID_API_VI_SensorFrameRate                 ( ID_API_ISP_OTHER_BASE +  2 ) // 2. 8194 --> old ( ID_API_ISP_BASE + 36 ) //36. 4132
@@ -321,6 +327,9 @@ extern "C"
 #define ID_API_CUS_AF_PRE_FILTER                    ( ID_API_CUS3A_BASE  + 38 )//38. 11814
 #define ID_API_CUS_AF_YMAP                          ( ID_API_CUS3A_BASE  + 39 )//39. 11815
 #define ID_API_CUS_AF_LDG                           ( ID_API_CUS3A_BASE  + 40 )//40. 11816
+#define ID_API_CUS_AE_SOURCE                        ( ID_API_CUS3A_BASE  + 43 )//43. 11819
+#define ID_API_CUS_AE_STATS_POST_PROCESSING         ( ID_API_CUS3A_BASE  + 47 )//47. 11823
+#define ID_API_CUS_AWB_STATS_POST_PROCESSING        ( ID_API_CUS3A_BASE  + 48 )//48. 11824
 
 //================================================================
 //  ID Defined : Debug Level  API

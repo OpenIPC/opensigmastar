@@ -27,6 +27,7 @@ BOOL HalAudAtopMicAmpGain(AudAdcSel_e eAdcSel, U16 nSel, S8 ch);
 BOOL HalAudAtopSetAdcGain(AudAdcSel_e eAdcSel, U16 nSel, S8 ch);
 
 BOOL HalAudAtopSetAdcMux(AudAdcSel_e eAdcSel);
+BOOL HalAudAtopSetAdcMode(U8 u8AdcMode23);
 
 BOOL HalAudI2sSaveRxTdmWsPgm(BOOL bEnable);
 
@@ -77,6 +78,7 @@ BOOL HalAudDmaSetRate(AudDmaChn_e eDmaChannel, AudRate_e eRate);
 BOOL HalAudDmaGetRate(AudDmaChn_e eDmaChannel, AudRate_e *eRate, U32 *nRate);
 
 BOOL HalAudDmaReset(AudDmaChn_e eDmaChannel);
+void HalAudDmaRdSwap(BOOL bEnable);
 
 BOOL HalAudDmaEnable(AudDmaChn_e eDmaChannel, BOOL bEnable);
 

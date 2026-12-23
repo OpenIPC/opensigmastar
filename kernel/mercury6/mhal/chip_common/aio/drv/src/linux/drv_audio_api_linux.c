@@ -77,7 +77,7 @@ static irqreturn_t _AudDmaIrq(int irq, void *dev_id)
     {
         if (ptRuntimeData->nState != DMA_EMPTY)
         {
-            if (bBoundary == TRUE && bBoundaryInt == TRUE)
+            if ((bBoundary == TRUE && bBoundaryInt == TRUE) || bLocalData == TRUE)
             {
                 HalAudDmaIntEnable(ptDmaData->nChnId, FALSE, FALSE);
                 _gpDmaStopChannelCbFn(ptDmaData->nChnId);
@@ -108,7 +108,7 @@ static irqreturn_t _AudDmaIrq(int irq, void *dev_id)
         }
         else
         {
-            if (bBoundary == TRUE && bBoundaryInt == TRUE)
+            if ((bBoundary == TRUE && bBoundaryInt == TRUE) || bLocalData == TRUE)
             {
                 HalAudDmaIntEnable(ptDmaData->nChnId, FALSE, FALSE);
                 _gpDmaStopChannelCbFn(ptDmaData->nChnId);
@@ -133,7 +133,7 @@ static irqreturn_t _AudDmaIrq(int irq, void *dev_id)
     {
         if (ptRuntimeData->nState != DMA_OVERRUN)
         {
-            if (bBoundary == TRUE && bBoundaryInt == TRUE)
+            if ((bBoundary == TRUE && bBoundaryInt == TRUE) || bLocalData == TRUE)
             {
                 HalAudDmaIntEnable(ptDmaData->nChnId, FALSE, FALSE);
                 _gpDmaStopChannelCbFn(ptDmaData->nChnId);
@@ -165,7 +165,7 @@ static irqreturn_t _AudDmaIrq(int irq, void *dev_id)
         }
         else
         {
-            if (bBoundary == TRUE && bBoundaryInt == TRUE)
+            if ((bBoundary == TRUE && bBoundaryInt == TRUE) || bLocalData == TRUE)
             {
                 HalAudDmaIntEnable(ptDmaData->nChnId, FALSE, FALSE);
                 _gpDmaStopChannelCbFn(ptDmaData->nChnId);
@@ -223,6 +223,7 @@ void DrvAudApiDtsInit(void)
     unsigned int nDmicBckMode16K = 12;
     unsigned int nDmicBckMode32K = 15;
     unsigned int nDmicBckMode48K = 16;
+    unsigned int nAdcMode23 = 1;
     struct clk *clk;
 
     if (card.dts->audio_dts_compatible_str)
@@ -263,6 +264,8 @@ void DrvAudApiDtsInit(void)
         ret = CamOfPropertyReadU32Array(pDevNode, dts_amp_gpio_str, _gaAmpGpio, 4);
         if (!ret)
         {
+            const char *label = of_find_property(pDevNode, dts_amp_gpio_str, NULL)->name;
+
             if (mdrv_padmux_active())
             {
                 HalAudOsApiChangeAmpGpio(&_gaAmpGpio[0], 0);
@@ -271,7 +274,7 @@ void DrvAudApiDtsInit(void)
 
             if (_gaAmpGpio[0] != AMP_GPIO_INVALID)
             {
-                ret = CamGpioRequest(_gaAmpGpio[0], dts_amp_gpio_str);
+                ret = CamGpioRequest(_gaAmpGpio[0], label);
                 if (ret)
                 {
                     ERRMSG("%s, Failed to gpio_request amp-gpio chn0 !\n", __FUNCTION__);
@@ -280,7 +283,7 @@ void DrvAudApiDtsInit(void)
 
             if (_gaAmpGpio[2] != AMP_GPIO_INVALID)
             {
-                ret = CamGpioRequest(_gaAmpGpio[2], dts_amp_gpio_str);
+                ret = CamGpioRequest(_gaAmpGpio[2], label);
                 if (ret)
                 {
                     ERRMSG("%s, Failed to gpio_request amp-gpio chn1 !\n", __FUNCTION__);
@@ -487,6 +490,12 @@ void DrvAudApiDtsInit(void)
             {
                 ERRMSG("%s, Failed to get %s attr !\n", __FUNCTION__, card.dts->audio_dts_dmic_bck_mode_8k_str);
             }
+        }
+
+        if (card.dts->audio_dts_adc23_mode_str
+            && !CamofPropertyReadU32(pDevNode, card.dts->audio_dts_adc23_mode_str, &nAdcMode23))
+        {
+            HalAudAtopSetAdcMode(nAdcMode23);
         }
     }
     else

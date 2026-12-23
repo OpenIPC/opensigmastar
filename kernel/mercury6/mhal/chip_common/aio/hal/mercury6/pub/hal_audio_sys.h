@@ -11,7 +11,8 @@ enum
     AUD_AI_DEV_AMIC_4CH = 5,
     AUD_AI_DEV_DMIC_D2 = 6,
     AUD_AI_DEV_I2S_RX_D2 = 7,
-    AUD_AI_DEV_NUM = 8,
+    AUD_AI_DEV_AMIC_DMIC_4CH = 8,
+    AUD_AI_DEV_NUM = 9,
 };
 
 enum
