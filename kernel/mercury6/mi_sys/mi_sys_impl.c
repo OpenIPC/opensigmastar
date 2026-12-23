@@ -781,6 +781,21 @@ MI_S32 _MI_SYS_IMPL_UnMmapUserVirAddr(MI_SYS_BufRef_t *pstBufRef, MI_BOOL bFlush
     else if (pstBufRef->bufinfo.eBufType == E_MI_SYS_BUFDATA_META)
     {
     }
+    else if (pstBufRef->bufinfo.eBufType == E_MI_SYS_BUFDATA_MULTIPLANE)
+    {
+        int i;
+
+        /* Each plane is its own mapping with its own size. Read as one frame,
+         * u32BufSize is the high half of the second plane's u64FrameId, the
+         * write DMA it was captured by: 64 MB for the second sensor. */
+        for (i = 0; i < pstBufRef->bufinfo.stFrameDataMultiPlane.u8SubPlaneNum; i++)
+        {
+            MI_SYS_FrameDataSubPlane_t *pstSubPlane = &pstBufRef->bufinfo.stFrameDataMultiPlane.stSubPlanes[i];
+
+            if (bFlushCache && pstSubPlane->u32BufSize)
+                MI_SYS_IMPL_FlushInvCache(pstSubPlane->pVirAddr[0], pstSubPlane->u32BufSize);
+        }
+    }
     else
     {
         if (bFlushCache && pstBufRef->bufinfo.stFrameData.u32BufSize)
