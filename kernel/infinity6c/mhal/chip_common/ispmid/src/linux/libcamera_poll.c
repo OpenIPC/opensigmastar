@@ -235,6 +235,7 @@ struct file_operations isp_fe_fops_1 =
 struct miscdevice g_isp_fe_dev[2];
 void AddFeNode(void)
 {
+    IspmidCusApiLockInit();
     IspmidFeLockInit(0);
     g_isp_fe_dev[0].minor = MISC_DYNAMIC_MINOR;
     g_isp_fe_dev[0].name = "isp_fe";
@@ -256,6 +257,7 @@ void RemoveFeNode(void)
     IspmidFeLockRelease(0);
     misc_deregister(&g_isp_fe_dev[1]);
     IspmidFeLockRelease(1);
+    IspmidCusApiLockRelease();
 }
 
 void IspmidFrameEvent(u32 nDev, u32 nCh, u32 nType)
@@ -388,7 +390,6 @@ static int IspMid_CusApi_Open(struct inode *inode, struct file *fp)
 
     memset(data, 0, sizeof(IspCusApiLink_t));
     init_waitqueue_head(&data->waitq);
-    IspmidCusApiLockInit();
     IspmidCusApiLock();
     list_add(&data->list, &gIspCusApiWqList);
     IspmidCusApiUnlock();
@@ -404,7 +405,6 @@ static int IspMid_CusApi_release(struct inode *inode, struct file *fp)
     IspmidCusApiLock();
     list_del(&data->list);
     IspmidCusApiUnlock();
-    IspmidCusApiLockRelease();
     kfree(data);
 
     return 0;

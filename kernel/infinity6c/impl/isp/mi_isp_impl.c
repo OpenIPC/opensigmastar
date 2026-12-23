@@ -577,7 +577,7 @@ inline void MI_ISP_IMPL_MiSysUnMap(void *pVirtAddr)
     mi_sys_UnVmap(pVirtAddr);
 }
 
-void *_MI_ISP_IMPL_TransIspUserBufToKernel(void *puser)
+void *_MI_ISP_IMPL_TransIspUserBufToKernel(void *puser, MI_U32 *pu32Size)
 {
     MI_ISP_IMPL_IqApiBuffHashEntry_t *pHashEntry = NULL;
 
@@ -586,6 +586,7 @@ void *_MI_ISP_IMPL_TransIspUserBufToKernel(void *puser)
     {
         if (pHashEntry->user_ptr == puser)
         {
+            *pu32Size = PAGE_ALIGN(pHashEntry->u32size);
             CamOsTsemUp(&g_stIspModRes.stIqApiData_hash_semphore);
             return pHashEntry->kern_ptr;
         }
@@ -659,12 +660,13 @@ MI_S32 MI_ISP_IMPL_Init(void)
 static inline void _MI_ISP_IMPL_FreeIQDataBuffAll(void)
 {
     MI_ISP_IMPL_IqApiBuffHashEntry_t *pHashEntry = NULL;
+    struct CamOsHListNode_t *         n          = NULL;
     MI_U32                            u32Index   = 0;
 
     CamOsTsemDown(&g_stIspModRes.stIqApiData_hash_semphore);
-    for (u32Index = 0; pHashEntry == NULL && u32Index < CAM_OS_HASH_SIZE(g_mi_isp_IqApiParam_buf_hash); u32Index++)
+    for (u32Index = 0; u32Index < CAM_OS_HASH_SIZE(g_mi_isp_IqApiParam_buf_hash); u32Index++)
     {
-        CAM_OS_HLIST_FOR_EACH_ENTRY(pHashEntry, &g_mi_isp_IqApiParam_buf_hash[u32Index], hentry)
+        CAM_OS_HLIST_FOR_EACH_ENTRY_SAFE(pHashEntry, n, &g_mi_isp_IqApiParam_buf_hash[u32Index], hentry)
         {
             if (pHashEntry->user_ptr != NULL)
             {
@@ -675,7 +677,6 @@ static inline void _MI_ISP_IMPL_FreeIQDataBuffAll(void)
                 pHashEntry->kern_ptr = NULL;
                 CAM_OS_HASH_DEL(&pHashEntry->hentry);
                 CamOsMemRelease(pHashEntry);
-                break;
             }
         }
     }
@@ -861,14 +862,14 @@ MI_S32 MI_ISP_IMPL_CreateDevice(MI_ISP_DEV MultiDevId, MI_ISP_DevAttr_t *pstDevA
             {
                 DBG_ERR(1199, "Dev %d MI_ISP_DRVCFG_Init fail\n", subDevID);
                 s32Ret = MI_ERR_ISP_NOTREADY;
-                goto EXIT;
+                goto UNREGISTER;
             }
 
             if (MI_ISP_DRVCFG_RequestEnableIrq(subDevID, (CamOsIrqHandler)_MI_ISP_IMPL_Isr) != MI_SUCCESS)
             {
                 DBG_ERR(1206, "Dev %d, request enableirq fail \n", subDevID);
                 s32Ret = MI_ERR_ISP_NOTREADY;
-                goto EXIT;
+                goto UNREGISTER;
             }
 
             CamOsConditionInit(&pstSubDevRes->stIspNoCmdqWaitDone);
@@ -879,7 +880,7 @@ MI_S32 MI_ISP_IMPL_CreateDevice(MI_ISP_DEV MultiDevId, MI_ISP_DevAttr_t *pstDevA
                 {
                     DBG_ERR(1217, "dev %d chnid %d, Alloc fail\n", subDevID, chnId);
                     s32Ret = MI_ERR_ISP_NOMEM;
-                    goto EXIT;
+                    goto UNREGISTER;
                 }
                 CamOsRwsemInit(pstSubDevRes->pstIspChnnRwMutex[chnId]);
             }
@@ -903,6 +904,25 @@ MI_S32 MI_ISP_IMPL_CreateDevice(MI_ISP_DEV MultiDevId, MI_ISP_DevAttr_t *pstDevA
     pstDevRes->u32CreateRefCnt++;
     s32Ret = MI_SUCCESS;
     DBG_EXIT_OK(1254, "");
+    goto EXIT;
+
+UNREGISTER:
+    if (pstDevRes->stIspIsrAttr.bEnIrq)
+    {
+        MI_ISP_DRVCFG_DisableFreeIrq(devId);
+    }
+    MI_ISP_DRVCFG_DeInit(devId);
+    mi_sys_UnRegisterDev(pstDevRes->hMiDev);
+    pstDevRes->hMiDev = NULL;
+    for (chnId = 0; chnId < MI_ISP_MAX_CHN_NUM; chnId++)
+    {
+        if (pstDevRes->pstIspChnnRwMutex[chnId])
+        {
+            CamOsRwsemDeinit(pstDevRes->pstIspChnnRwMutex[chnId]);
+            CamOsMemRelease(pstDevRes->pstIspChnnRwMutex[chnId]);
+            pstDevRes->pstIspChnnRwMutex[chnId] = NULL;
+        }
+    }
 
 EXIT:
     CamOsMemRelease(pstModInfo);
@@ -1191,6 +1211,7 @@ MI_S32 MI_ISP_IMPL_CreateChannel(MI_ISP_DEV devId, MI_ISP_CHANNEL chnId, MI_ISP_
         if (MI_ISP_DRVCFG_CreateInstance(u32MhalDevId, u32MhalChnId, pstChAttr, pstSubChnRes, pstSubDevChnRes) != MI_SUCCESS)
         {
             DBG_ERR(1578, "Dev %d, chn %d CreateMhalInstance fail \n", u32MhalDevId, u32MhalChnId);
+            pstSubDevRes->stMhalIspChnRes[u32MhalChnId].bUsed = FALSE;
             s32Ret = MI_ERR_ISP_ILLEGAL_PARAM;
             goto EXIT;
         }
@@ -1220,6 +1241,17 @@ MI_S32 MI_ISP_IMPL_CreateChannel(MI_ISP_DEV devId, MI_ISP_CHANNEL chnId, MI_ISP_
     DBG_EXIT_OK(1606, "");
 
 EXIT:
+    if (s32Ret != MI_SUCCESS)
+    {
+        while (u32PlaneIndex > 0)
+        {
+            u32PlaneIndex--;
+            MI_ISP_PASS_GetSubChnResFromPlaneIndex(pstMainChnRes, u32PlaneIndex, &pstSubChnRes);
+            MI_ISP_DRVCFG_DestroyInstance(pstSubChnRes->pIspCtx);
+            pstDevRes->stMhalIspChnRes[pstSubChnRes->u32MhalChnId].bUsed = FALSE;
+        }
+        _MI_ISP_IMPL_ReleaseGroupId(eIspChGroup);
+    }
     MI_ISP_IMPL_UnLockChn(pstMainChnRes);
     if (s32Ret != MI_SUCCESS)
     {
@@ -1585,13 +1617,13 @@ MI_S32 MI_ISP_IMPL_GetSubChnParam(MI_ISP_DEV devId, MI_ISP_CHANNEL chnId, MI_ISP
         return MI_ERR_ISP_NOT_SUPPORT;
     }
 
+    pstMainChnRes = g_stIspModRes.stDevRes[devId].pstChnRes[chnId];
     if (subChnId >= pstMainChnRes->u32TotalMultiChnNum)
     {
         DBG_WRN(2030, "dev %d chnid %d, subChnId %u, sub channel not invaild\n", devId, chnId, subChnId);
         return MI_ERR_ISP_ILLEGAL_PARAM;
     }
 
-    pstMainChnRes = g_stIspModRes.stDevRes[devId].pstChnRes[chnId];
     MI_ISP_IMPL_LockChn(pstMainChnRes);
     pstSubChnRes = &pstMainChnRes->stSubChnRes[subChnId];
     *pstChnParam = pstSubChnRes->stOrgIspChnParam;
@@ -1778,6 +1810,7 @@ MI_S32 MI_ISP_IMPL_GetOutputPortParam(MI_ISP_DEV devId, MI_ISP_CHANNEL chnId, MI
     if (MI_ISP_PASS_GetPassOutPortRes(pstMainChnRes, portId, &pstPassOutputPortRes) != MI_SUCCESS)
     {
         DBG_ERR(2251, "dev %d chnid %d, port %d get pass port failed\n", devId, chnId, portId);
+        MI_ISP_IMPL_UnLockChn(pstMainChnRes);
         return MI_ERR_ISP_NOT_SUPPORT;
     }
 
@@ -2004,6 +2037,7 @@ MI_S32 MI_ISP_IMPL_SetIQApiData(MI_ISP_IQApiHeader_t *pstIspDataHeader, void *pV
     void *                    pIspDataKernelViraddr = NULL;
     MI_ISP_IMPL_DevRes_t *    pstDevRes             = NULL;
     MI_ISP_IMPL_DevDbgAttr_t *pstDevDbgAttr         = NULL;
+    MI_U32                    u32BufSize            = MI_ISP_IQ_API_DATA_SIZE;
 
     if (pstIspDataHeader && pstIspDataHeader->u32DevId < MI_ISP_MAX_DEVICE_NUM)
     {
@@ -2017,7 +2051,13 @@ MI_S32 MI_ISP_IMPL_SetIQApiData(MI_ISP_IQApiHeader_t *pstIspDataHeader, void *pV
             MI_ISP_IMPL_IqApiData_t *pstSetIqApiData = &pstDevRes->stSetIqApiData[pstIspDataHeader->u32Channel];
 
             CamOsTsemDown(&pstSetIqApiData->stIspApiDataMutex);
-            pIspDataKernelViraddr = _MI_ISP_IMPL_TransIspUserBufToKernel(pVirData);
+            pIspDataKernelViraddr = _MI_ISP_IMPL_TransIspUserBufToKernel(pVirData, &u32BufSize);
+            if (pstIspDataHeader->u32DataLen > u32BufSize)
+            {
+                DBG_ERR(2527, "data len %u over buffer size %u \n", pstIspDataHeader->u32DataLen, u32BufSize);
+                CamOsTsemUp(&pstSetIqApiData->stIspApiDataMutex);
+                return MI_ERR_ISP_ILLEGAL_PARAM;
+            }
             if (!pIspDataKernelViraddr)
             {
                 if (!pstSetIqApiData->pvirIQApiData)
@@ -2031,7 +2071,12 @@ MI_S32 MI_ISP_IMPL_SetIQApiData(MI_ISP_IQApiHeader_t *pstIspDataHeader, void *pV
                     }
                 }
                 memset(pstSetIqApiData->pvirIQApiData, 0, sizeof(pstSetIqApiData->pvirIQApiData));
-                copy_from_user(pstSetIqApiData->pvirIQApiData, pVirData, pstIspDataHeader->u32DataLen);
+                if (copy_from_user(pstSetIqApiData->pvirIQApiData, pVirData, pstIspDataHeader->u32DataLen))
+                {
+                    DBG_ERR(2541, "copy from user fail, len %u \n", pstIspDataHeader->u32DataLen);
+                    CamOsTsemUp(&pstSetIqApiData->stIspApiDataMutex);
+                    return MI_ERR_ISP_ILLEGAL_PARAM;
+                }
                 pIspDataKernelViraddr = pstSetIqApiData->pvirIQApiData;
             }
 
@@ -2060,6 +2105,7 @@ MI_S32 MI_ISP_IMPL_GetIQApiData(MI_ISP_IQApiHeader_t *pstIspDataHeader, void *pV
     void *                    pIspDataKernelViraddr = NULL;
     MI_ISP_IMPL_DevRes_t *    pstDevRes             = NULL;
     MI_ISP_IMPL_DevDbgAttr_t *pstDevDbgAttr         = NULL;
+    MI_U32                    u32BufSize            = MI_ISP_IQ_API_DATA_SIZE;
 
     if (pstIspDataHeader && pstIspDataHeader->u32DevId < MI_ISP_MAX_DEVICE_NUM)
     {
@@ -2073,7 +2119,13 @@ MI_S32 MI_ISP_IMPL_GetIQApiData(MI_ISP_IQApiHeader_t *pstIspDataHeader, void *pV
             MI_ISP_IMPL_IqApiData_t *pstGetIqApiData = &pstDevRes->stGetIqApiData[pstIspDataHeader->u32Channel];
 
             CamOsTsemDown(&pstGetIqApiData->stIspApiDataMutex);
-            pIspDataKernelViraddr = _MI_ISP_IMPL_TransIspUserBufToKernel(pVirData);
+            pIspDataKernelViraddr = _MI_ISP_IMPL_TransIspUserBufToKernel(pVirData, &u32BufSize);
+            if (pstIspDataHeader->u32DataLen > u32BufSize)
+            {
+                DBG_ERR(2590, "data len %u over buffer size %u \n", pstIspDataHeader->u32DataLen, u32BufSize);
+                CamOsTsemUp(&pstGetIqApiData->stIspApiDataMutex);
+                return MI_ERR_ISP_ILLEGAL_PARAM;
+            }
             if (!pIspDataKernelViraddr)
             {
                 if (!pstGetIqApiData->pvirIQApiData)
@@ -2087,7 +2139,12 @@ MI_S32 MI_ISP_IMPL_GetIQApiData(MI_ISP_IQApiHeader_t *pstIspDataHeader, void *pV
                     }
                 }
                 memset(pstGetIqApiData->pvirIQApiData, 0, sizeof(pstGetIqApiData->pvirIQApiData));
-                copy_from_user(pstGetIqApiData->pvirIQApiData, pVirData, pstIspDataHeader->u32DataLen);
+                if (copy_from_user(pstGetIqApiData->pvirIQApiData, pVirData, pstIspDataHeader->u32DataLen))
+                {
+                    DBG_ERR(2604, "copy from user fail, len %u \n", pstIspDataHeader->u32DataLen);
+                    CamOsTsemUp(&pstGetIqApiData->stIspApiDataMutex);
+                    return MI_ERR_ISP_ILLEGAL_PARAM;
+                }
                 pIspDataKernelViraddr = pstGetIqApiData->pvirIQApiData;
             }
 
@@ -2096,7 +2153,11 @@ MI_S32 MI_ISP_IMPL_GetIQApiData(MI_ISP_IQApiHeader_t *pstIspDataHeader, void *pV
             mi_sys_VFlushInvCache(pIspDataKernelViraddr, pstIspDataHeader->u32DataLen);
             if (pstGetIqApiData->pvirIQApiData == pIspDataKernelViraddr)
             {
-                copy_to_user(pVirData, pIspDataKernelViraddr, pstIspDataHeader->u32DataLen);
+                if (copy_to_user(pVirData, pIspDataKernelViraddr, pstIspDataHeader->u32DataLen))
+                {
+                    DBG_ERR(2616, "copy to user fail, len %u \n", pstIspDataHeader->u32DataLen);
+                    s32Ret = MI_ERR_ISP_ILLEGAL_PARAM;
+                }
             }
             CamOsTsemUp(&pstGetIqApiData->stIspApiDataMutex);
 
@@ -2184,6 +2245,12 @@ MI_S32 MI_ISP_IMPL_LoadPortZoomTable(MI_ISP_DEV devId, MI_ISP_CHANNEL chnId, MI_
         return MI_ERR_ISP_NULL_PTR;
     }
 
+    if (u32EntryNum > U32_MAX / sizeof(MI_ISP_ZoomEntry_t))
+    {
+        DBG_ERR(2869, "zoom entry num %u over limit\n", u32EntryNum);
+        return MI_ERR_ISP_ILLEGAL_PARAM;
+    }
+
     if (MI_ISP_CHECK_DevChnCreate(devId, chnId) != MI_SUCCESS)
     {
         DBG_ERR(2871, "Dev %d, chn %d, not create \n", devId, chnId);
@@ -2217,6 +2284,7 @@ MI_S32 MI_ISP_IMPL_LoadPortZoomTable(MI_ISP_DEV devId, MI_ISP_CHANNEL chnId, MI_
     {
         DBG_ERR(2904, "Map zoom table buffer fail size %d phyaddr %llx \n", u32TableSize, pstChnZoomInfo->phyZoomTableAddr);
         MI_ISP_IMPL_MiSysFree(devId, pstChnZoomInfo->phyZoomTableAddr);
+        pstChnZoomInfo->phyZoomTableAddr = 0;
         s32Ret = MI_ERR_ISP_NOT_SUPPORT;
         goto EXIT;
     }

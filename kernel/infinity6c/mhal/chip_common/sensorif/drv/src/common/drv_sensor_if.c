@@ -288,7 +288,10 @@ static s32 _DrvSensorSetSkipFrame(u32 idx, u32 fps, u32 cnt)
     g_astDrvSensorInfo[idx].u8Skipcnt = cnt;
 
     if (DrvVifSnrPad2GroupId(idx, &u8GroupID, &u8PlaneID) == -1)
+    {
+        g_astDrvSensorInfo[idx].u8SkipEn = 0;
         return -1;
+    }
 
     u8DevID = u8GroupID << 2;
     g_astDrvSensorInfo[idx].u8DevID = u8DevID;
@@ -1618,7 +1621,8 @@ s32 DrvSensorAeNotify(u32 nChn, SensorNotifyType_e eStage)
     else
         pSensor = g_astDrvSensorCtx[nSNRPadID].pSensorHandle[0];
 
-    pSensor->snr_pad_group = nSNRPadID;
+    if (pSensor)
+        pSensor->snr_pad_group = nSNRPadID;
 
     DrvVifDualSnrRTEnablePwm(&DualSnrPWM_EN);
     if (DualSnrPWM_EN)

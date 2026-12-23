@@ -227,6 +227,7 @@ MI_S32 MI_ISP_DRVCFG_RequestEnableIrq(MI_ISP_DEV DevId, CamOsIrqHandler pfnIsr)
     if (_MI_ISP_DRVCFG_EnableIrq(DevId, pstDevRes->stIspIsrAttr.u32IrqEnMode) != MI_SUCCESS)
     {
         DBG_ERR(309, "isp dev %d, irqmode %d enable fail \n", DevId, pstDevRes->stIspIsrAttr.u32IrqEnMode);
+        _MI_ISP_DRVCFG_FreeIrq(pstDevRes->stIspIsrAttr.u32IrqNum, pstDevRes);
         return MI_ERR_ISP_NOTREADY;
     }
     pstDevRes->stIspIsrAttr.bEnIrq = TRUE;
@@ -529,9 +530,20 @@ MI_S32 MI_ISP_DRVCFG_CreateInstance(MI_U32 u32MhalDevId, MI_U32 u32MhalChnId, MI
     stMhalAlloc.unmap = MI_ISP_IMPL_MiSysUnMap;
     stMhalAlloc.flush_cache = MI_ISP_IMPL_MiSysFlashCache;
 
+    if (pstChAttr->stIspCustIqParam.stVersion.u32Size > sizeof(stMhalVpeIspSensorEarlyInitParam.u8Data))
+    {
+        DBG_ERR(740, "cust iq param size %u over limit \n", pstChAttr->stIspCustIqParam.stVersion.u32Size);
+        return MI_ERR_ISP_ILLEGAL_PARAM;
+    }
+
     if (!MHalVpeCreateIspInstance(&stMhalAlloc, &stISPCreat, &pstSubChnRes->pIspCtx))
     {
         DBG_ERR(746, "MHAL Dev %d, chn %d MHalVpeCreateIspInstance Fail.\n", u32MhalDevId, u32MhalChnId);
+        if (pstSubChnRes->pIspCtx)
+        {
+            MHalVpeDestroyIspInstance(pstSubChnRes->pIspCtx);
+            pstSubChnRes->pIspCtx = NULL;
+        }
         return MI_ERR_ISP_EXIST;
     }
 
@@ -544,6 +556,8 @@ MI_S32 MI_ISP_DRVCFG_CreateInstance(MI_U32 u32MhalDevId, MI_U32 u32MhalChnId, MI
         if (!MHalVpeIspSnrEarlyInitParam(pstSubChnRes->pIspCtx, &stMhalVpeIspSensorEarlyInitParam))
         {
             DBG_ERR(763, "MHAL Dev %d, chn %dMHalVpeIspSnrEarlyInitParam Fail.\n", u32MhalDevId, u32MhalChnId);
+            MHalVpeDestroyIspInstance(pstSubChnRes->pIspCtx);
+            pstSubChnRes->pIspCtx = NULL;
             return MI_ERR_ISP_EXIST;
         }
         pstModuleDbgAttr->u32DefaultDropNum = 0;

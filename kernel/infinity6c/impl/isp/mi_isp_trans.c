@@ -1055,7 +1055,7 @@ inline MI_S32 MI_ISP_TRANS_FrameInfo(MI_SYS_BufInfo_t *pstBufInfo, MI_SYS_Window
     }
     else
     {
-        DBG_ERR(1148, "%s eBufType %d not support\n", pstBufInfo->eBufType);
+        DBG_ERR(1148, "eBufType %d not support\n", pstBufInfo->eBufType);
         return MI_ERR_ISP_NOT_SUPPORT;
     }
 

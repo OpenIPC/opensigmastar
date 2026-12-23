@@ -32,6 +32,8 @@ void IspLogPrintTimeStamp(char *msg)
         CamOsGetMonotonicTime(&tRes);
         if (g_uIspLogEn & ISP_LOG_TIME)
         {
+            if (g_u16IspLogPrintTimeRecIndex >= sizeof(g_s8IspLogPrintTimeRecBuf))
+                g_u16IspLogPrintTimeRecIndex = 0;
             g_u16IspLogPrintTimeRecIndex += CamOsSnprintf(g_s8IspLogPrintTimeRecBuf + g_u16IspLogPrintTimeRecIndex,
                                                            sizeof(g_s8IspLogPrintTimeRecBuf) - g_u16IspLogPrintTimeRecIndex,
                                                            "\r\n%lu:%s", tRes.nSec * 1000000 + tRes.nNanoSec / 1000, msg);

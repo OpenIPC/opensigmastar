@@ -177,6 +177,11 @@ MS_BOOL MHalVpeCreateIspInstance(const MHalIspAllocPhyMem_t *pstAlloc, const Mha
     }
 
     *pCtx = CamOsMemAlloc(sizeof(MHalVpeCtx_t));
+    if (!*pCtx)
+    {
+        ISPMID_ERR("[%s] ISP device ID(%d) allocate failed!\n", __FUNCTION__, pstCfg->DevId);
+        return 0;
+    }
     memset(*pCtx, 0, sizeof(MHalVpeCtx_t));
 
     pMHalVpeCtx = (MHalVpeCtx_t *)*pCtx;

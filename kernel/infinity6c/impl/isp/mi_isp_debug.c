@@ -120,6 +120,10 @@ static inline void _MI_ISP_DEBUG_WriteInTaskFile(MI_ISP_IMPL_PassCommonRes_t *ps
             u32BufSize = pstBufInfo->stFrameDataMultiPlane.stSubPlanes[0].u32BufSize;
             u32Stride  = pstBufInfo->stFrameDataMultiPlane.stSubPlanes[0].u16Stride[0];
             u8PlaneNum = pstBufInfo->stFrameDataMultiPlane.u8SubPlaneNum;
+            if (u8PlaneNum > MI_SYS_MAX_SUB_PLANE_CNT)
+            {
+                u8PlaneNum = MI_SYS_MAX_SUB_PLANE_CNT;
+            }
             for (i = 0; i < u8PlaneNum; i++)
             {
                 phyBuffer[i] = pstBufInfo->stFrameDataMultiPlane.stSubPlanes[i].phyAddr[0];
@@ -883,7 +887,7 @@ MI_S32 MI_ISP_DEBUG_DumpTaskFile(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, 
             goto EXIT;
         }
 
-        if (strlen((char *)argv[3]) > sizeof(pstPassCommonRes->stPassDbgInfo.s8DumpFilePath))
+        if (strlen((char *)argv[3]) >= sizeof(pstPassCommonRes->stPassDbgInfo.s8DumpFilePath))
         {
             handle.OnPrintOut(handle, "filepath %s lenth > %d.\n", argv[3], sizeof(pstPassCommonRes->stPassDbgInfo.s8DumpFilePath));
         }
@@ -1298,7 +1302,11 @@ MI_S32 MI_ISP_DEBUG_DebugSet3DNROnOff(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32De
     MI_ISP_ChnParam_t     stChnParam;
 
     memset(&stChnParam, 0, sizeof(MI_ISP_ChnParam_t));
-
+    if (argc < 3)
+    {
+        handle.OnPrintOut(handle, "Unsupport command count: %d.\n", argc);
+        return MI_ERR_ISP_NOT_SUPPORT;
+    }
     chnId   = MI_ISP_DEBUG_STRTOUL(argv[1]);
     u8Level = MI_ISP_DEBUG_STRTOUL(argv[2]);
 

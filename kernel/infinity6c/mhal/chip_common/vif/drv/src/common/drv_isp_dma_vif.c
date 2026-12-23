@@ -144,9 +144,7 @@ int DrvVifIspWdmaReset(ISP_DRV_HANDLE handle, unsigned int channel)
 
     _DrvVifIspGetDmaIspPipeIdByCh(u32VifPipe, &eIspDmaId, &eIspPipeId);
 
-    HalVifIspWdmaReset(hal, eIspDmaId);
-
-    return 0;
+    return HalVifIspWdmaReset(hal, eIspDmaId);
 }
 EXPORT_SYMBOL(DrvVifIspWdmaReset);
 

@@ -121,12 +121,12 @@ void MI_VIF_DEBUG_DumpFrame(MI_VIF_IMPL_DevRes_t *pDevCtx, mi_sys_ChnOutputTaskI
             {
                 if (pstPortDebugInfo->u32DumpCnt == 0)
                 {
-                    sprintf((char *)aName, "%s/mi_vifDev%dPort%d_%dx%d_Pixel%d_stride%d_%llu.raw", pstPortDebugInfo->s8DumpPath,
+                    CamOsSnprintf((char *)aName, sizeof(aName), "%s/mi_vifDev%dPort%d_%dx%d_Pixel%d_stride%d_%llu.raw", pstPortDebugInfo->s8DumpPath,
                             pDevCtx->u8DevId, u32PortIndex, u16Width, u16Height, ePixel, u32Stride, u64Time);
                 }
                 else
                 {
-                    sprintf((char *)aName, "%s/mi_vifDev%dPort%d_%dx%d_Pixel%d_stride%d.raw", pstPortDebugInfo->s8DumpPath,
+                    CamOsSnprintf((char *)aName, sizeof(aName), "%s/mi_vifDev%dPort%d_%dx%d_Pixel%d_stride%d.raw", pstPortDebugInfo->s8DumpPath,
                             pDevCtx->u8DevId, u32PortIndex, u16Width, u16Height, ePixel, u32Stride);
                 }
                 pBuffer = mi_sys_Vmap(phyaddr, u32BuffSize, FALSE);
@@ -140,12 +140,12 @@ void MI_VIF_DEBUG_DumpFrame(MI_VIF_IMPL_DevRes_t *pDevCtx, mi_sys_ChnOutputTaskI
                 u16Height = u16Height / 2;
                 if (pstPortDebugInfo->u32DumpCnt == 0)
                 {
-                    sprintf((char *)aName, "%s/mi_vifDev%dPort%d_%dx%d_Pixel%d_stride%d_Hdr1_%llu.raw", pstPortDebugInfo->s8DumpPath,
+                    CamOsSnprintf((char *)aName, sizeof(aName), "%s/mi_vifDev%dPort%d_%dx%d_Pixel%d_stride%d_Hdr1_%llu.raw", pstPortDebugInfo->s8DumpPath,
                             pDevCtx->u8DevId, u32PortIndex, u16Width, u16Height, ePixel, u32Stride, u64Time);
                 }
                 else
                 {
-                    sprintf((char *)aName, "%s/mi_vifDev%dPort%d_%dx%d_Pixel%d_stride%d_Hdr1.raw", pstPortDebugInfo->s8DumpPath,
+                    CamOsSnprintf((char *)aName, sizeof(aName), "%s/mi_vifDev%dPort%d_%dx%d_Pixel%d_stride%d_Hdr1.raw", pstPortDebugInfo->s8DumpPath,
                             pDevCtx->u8DevId, u32PortIndex, u16Width, u16Height, ePixel, u32Stride);
                 }
                 pBuffer = mi_sys_Vmap(phyaddr, u32BuffSize, FALSE);
@@ -154,12 +154,12 @@ void MI_VIF_DEBUG_DumpFrame(MI_VIF_IMPL_DevRes_t *pDevCtx, mi_sys_ChnOutputTaskI
 
                 if (pstPortDebugInfo->u32DumpCnt == 0)
                 {
-                    sprintf((char *)aName, "%s/mi_vifDev%dPort%d_%dx%d_Pixel%d_stride%d_Hdr2_%llu.raw", pstPortDebugInfo->s8DumpPath,
+                    CamOsSnprintf((char *)aName, sizeof(aName), "%s/mi_vifDev%dPort%d_%dx%d_Pixel%d_stride%d_Hdr2_%llu.raw", pstPortDebugInfo->s8DumpPath,
                             pDevCtx->u8DevId, u32PortIndex, u16Width, u16Height, ePixel, u32Stride, u64Time);
                 }
                 else
                 {
-                    sprintf((char *)aName, "%s/mi_vifDev%dPort%d_%dx%d_Pixel%d_stride%d_Hdr2.raw", pstPortDebugInfo->s8DumpPath,
+                    CamOsSnprintf((char *)aName, sizeof(aName), "%s/mi_vifDev%dPort%d_%dx%d_Pixel%d_stride%d_Hdr2.raw", pstPortDebugInfo->s8DumpPath,
                             pDevCtx->u8DevId, u32PortIndex, u16Width, u16Height, ePixel, u32Stride);
                 }
                 pBuffer = mi_sys_Vmap(phyaddr + u32Size, u32Size, FALSE);
@@ -585,6 +585,17 @@ MI_S32 MI_VIF_DEBUG_OnHelp(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, void *
     return MI_SUCCESS;
 }
 
+static MI_BOOL _MI_VIF_DEBUG_CheckDevPort(MI_SYS_DEBUG_HANDLE_t handle, MI_VIF_DEV u32VifDev, MI_VIF_PORT u32VifPort)
+{
+    if (u32VifDev >= MI_VIF_MAX_DEV_NUM || u32VifPort >= MI_VIF_MAX_PORT_NUM)
+    {
+        handle.OnPrintOut(handle, "dev %d port %d not support\n", u32VifDev, u32VifPort);
+        return FALSE;
+    }
+
+    return TRUE;
+}
+
 MI_S32 MI_VIF_DEBUG_ProcDumpFrame(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     MI_S32                 s32Ret             = MI_SUCCESS;
@@ -601,11 +612,15 @@ MI_S32 MI_VIF_DEBUG_ProcDumpFrame(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId,
     {
         u32VifDev          = CamOsStrtoul((char *)argv[1], NULL, 10);
         u32PortIndex       = CamOsStrtoul((char *)argv[2], NULL, 10);
+        if (!_MI_VIF_DEBUG_CheckDevPort(handle, u32VifDev, u32PortIndex))
+        {
+            return s32Ret;
+        }
         u32VifGroup        = u32VifDev / MI_VIF_MAX_DEV_PER_GROUP;
         u32VifDevIdInGroup = u32VifDev % MI_VIF_MAX_DEV_PER_GROUP;
         pstDevRes          = &g_pstVifModRes->stGroupRes[u32VifGroup].stDevRes[u32VifDevIdInGroup];
         pstPortRes         = &pstDevRes->stPortRes[u32PortIndex];
-        strcpy((char *)pstPortRes->stPortDbgInfo.s8DumpPath, (char *)argv[3]);
+        CamOsSnprintf((char *)pstPortRes->stPortDbgInfo.s8DumpPath, sizeof(pstPortRes->stPortDbgInfo.s8DumpPath), "%s", (char *)argv[3]);
 
         if (argc > 4)
         {
@@ -649,9 +664,19 @@ inline MI_S32 MI_VIF_DEBUG_SetDevInitAtom(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u
 
     MI_VIF_BUGON(759, !handle.OnPrintOut);
 
+    if (argc < 4)
+    {
+        handle.OnPrintOut(handle, "debug initatom, argc %d < 4\n", argc);
+        return MI_SUCCESS;
+    }
+
     u32VifDev          = CamOsStrtoul((char *)argv[1], NULL, 10);
     u32PortIndex       = CamOsStrtoul((char *)argv[2], NULL, 10);
     u16InitAtom        = CamOsStrtoul((char *)argv[3], NULL, 10);
+    if (!_MI_VIF_DEBUG_CheckDevPort(handle, u32VifDev, u32PortIndex))
+    {
+        return MI_SUCCESS;
+    }
     u32VifGroup        = u32VifDev / MI_VIF_MAX_DEV_PER_GROUP;
     u32VifDevIdInGroup = u32VifDev % MI_VIF_MAX_DEV_PER_GROUP;
     pstDevRes          = &g_pstVifModRes->stGroupRes[u32VifGroup].stDevRes[u32VifDevIdInGroup];
@@ -676,9 +701,19 @@ inline MI_S32 MI_VIF_DEBUG_EraseBuffer(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32D
 
     MI_VIF_BUGON(823, !handle.OnPrintOut);
 
+    if (argc < 4)
+    {
+        handle.OnPrintOut(handle, "debug erasebuffer, argc %d < 4\n", argc);
+        return MI_SUCCESS;
+    }
+
     u32VifDev          = CamOsStrtoul((char *)argv[1], NULL, 10);
     u32PortIndex       = CamOsStrtoul((char *)argv[2], NULL, 10);
     bErase             = CamOsStrtoul((char *)argv[3], NULL, 10);
+    if (!_MI_VIF_DEBUG_CheckDevPort(handle, u32VifDev, u32PortIndex))
+    {
+        return MI_SUCCESS;
+    }
     u32VifGroup        = u32VifDev / MI_VIF_MAX_DEV_PER_GROUP;
     u32VifDevIdInGroup = u32VifDev % MI_VIF_MAX_DEV_PER_GROUP;
     pstDevRes          = &g_pstVifModRes->stGroupRes[u32VifGroup].stDevRes[u32VifDevIdInGroup];
@@ -801,6 +836,10 @@ MI_S32 MI_VIF_DEBUG_ProcHwReset(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, M
 
     u32VifDev          = CamOsStrtoul((char *)argv[1], NULL, 10);
     u8ResetPos         = CamOsStrtoul((char *)argv[2], NULL, 10);
+    if (!_MI_VIF_DEBUG_CheckDevPort(handle, u32VifDev, 0))
+    {
+        return MI_SUCCESS;
+    }
     u32VifGroup        = u32VifDev / MI_VIF_MAX_DEV_PER_GROUP;
     u32VifDevIdInGroup = u32VifDev % MI_VIF_MAX_DEV_PER_GROUP;
     pstDevRes          = &g_pstVifModRes->stGroupRes[u32VifGroup].stDevRes[u32VifDevIdInGroup];
@@ -864,6 +903,10 @@ MI_S32 MI_VIF_DEBUG_ProcSetFpsThreshold(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32
     u32VifPort         = CamOsStrtoul((char *)argv[2], NULL, 10);
     u16FpsTh           = CamOsStrtoul((char *)argv[3], NULL, 10);
     u16FpsFloatTh      = CamOsStrtoul((char *)argv[4], NULL, 10);
+    if (!_MI_VIF_DEBUG_CheckDevPort(handle, u32VifDev, u32VifPort))
+    {
+        return MI_SUCCESS;
+    }
     u32VifGroup        = u32VifDev / MI_VIF_MAX_DEV_PER_GROUP;
     u32VifDevIdInGroup = u32VifDev % MI_VIF_MAX_DEV_PER_GROUP;
 
@@ -896,6 +939,10 @@ MI_S32 MI_VIF_DEBUG_ProcSetPtsThreshold(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32
     u32VifPort         = CamOsStrtoul((char *)argv[2], NULL, 10);
     u64MinPtsInterval  = CamOsStrtoul((char *)argv[3], NULL, 10);
     u64MaxPtsInterval  = CamOsStrtoul((char *)argv[4], NULL, 10);
+    if (!_MI_VIF_DEBUG_CheckDevPort(handle, u32VifDev, u32VifPort))
+    {
+        return MI_SUCCESS;
+    }
     u32VifGroup        = u32VifDev / MI_VIF_MAX_DEV_PER_GROUP;
     u32VifDevIdInGroup = u32VifDev % MI_VIF_MAX_DEV_PER_GROUP;
 
@@ -925,6 +972,10 @@ MI_S32 MI_VIF_DEBUG_ProcFroceFifoFullCallBack(MI_SYS_DEBUG_HANDLE_t handle, MI_U
     u32VifDev          = CamOsStrtoul((char *)argv[1], NULL, 10);
     u32VifGroup        = u32VifDev / MI_VIF_MAX_DEV_PER_GROUP;
     u32VifDevIdInGroup = u32VifDev % MI_VIF_MAX_DEV_PER_GROUP;
+    if (!_MI_VIF_DEBUG_CheckDevPort(handle, u32VifDev, 0))
+    {
+        return MI_SUCCESS;
+    }
 
     CamOsSpinLockIrqSave(&g_pstVifModRes->stGroupRes[u32VifGroup].stDevRes[u32VifDevIdInGroup].stSpinlock);
     g_pstVifModRes->stGroupRes[u32VifGroup].stDevRes[u32VifDevIdInGroup].bNeedDevReset = CamOsStrtoul((char *)argv[2], NULL, 10);
@@ -955,6 +1006,10 @@ MI_S32 MI_VIF_DEBUG_ProcSetCrcMode(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId
     u32VifDev      = CamOsStrtoul((char *)argv[1], NULL, 10);
     u32VifPort     = CamOsStrtoul((char *)argv[2], NULL, 10);
     bCrcEnable     = CamOsStrtoul((char *)argv[3], NULL, 10);
+    if (!_MI_VIF_DEBUG_CheckDevPort(handle, u32VifDev, u32VifPort))
+    {
+        return MI_SUCCESS;
+    }
     u32GroupId     = u32VifDev / MI_VIF_MAX_DEV_PER_GROUP;
     u32DevPerGroup = u32VifDev % MI_VIF_MAX_DEV_PER_GROUP;
     pstPortCtlAttr = &g_pstVifModRes->pstModuleCtlAttr->stGroupCtlAttr[u32GroupId].stDevCtlAttr[u32DevPerGroup].stPortCtlAttr[u32VifPort];
@@ -981,6 +1036,10 @@ MI_S32 MI_VIF_DEBUG_ProcSetDevDebugLv(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32De
 
     u32VifDev      = CamOsStrtoul((char *)argv[1], NULL, 10);
     u32DevDebuglv  = CamOsStrtoul((char *)argv[2], NULL, 10);
+    if (!_MI_VIF_DEBUG_CheckDevPort(handle, u32VifDev, 0))
+    {
+        return MI_SUCCESS;
+    }
     u32GroupId     = u32VifDev / MI_VIF_MAX_DEV_PER_GROUP;
     u32DevPerGroup = u32VifDev % MI_VIF_MAX_DEV_PER_GROUP;
     pstDevCtlAttr  = &g_pstVifModRes->pstModuleCtlAttr->stGroupCtlAttr[u32GroupId].stDevCtlAttr[u32DevPerGroup];
@@ -1018,6 +1077,10 @@ MI_S32 MI_VIF_DEBUG_ProcPatternGen(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId
     handle.OnPrintOut(handle, "Group %d, pattern wxh(%u %u) fps:%u, fmt:%u, chn:%hhu, fieldmode:%u, nEnable:%d \n", u32VifGroup,
                       stMhalVifPatGen.nWidth, stMhalVifPatGen.nHeight, stMhalVifPatGen.nFps, stMhalVifPatGen.eInputFmt,
                       stMhalVifPatGen.nChn, stMhalVifPatGen.nFieldModeEnable, stMhalVifPatGen.nEnable);
+    if (u32VifGroup >= MI_VIF_MAX_GROUP_NUM)
+    {
+        return MI_SUCCESS;
+    }
 
     pstVifGroupCtlAttr = &g_pstVifModRes->pstModuleCtlAttr->stGroupCtlAttr[u32VifGroup];
     memcpy(&pstVifGroupCtlAttr->stOrigVifPatGen, &stMhalVifPatGen, sizeof(MHal_VifPatGenCfg_t));
@@ -1056,7 +1119,7 @@ inline MI_S32 MI_VIF_DEBUG_ProcDataGen(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32D
 
     MI_VIF_BUGON(1249, !handle.OnPrintOut);
 
-    if (argc < 2)
+    if (argc < 3)
     {
         handle.OnPrintOut(handle, "debug set datagen, argc %d < 9\n", argc);
         return MI_SUCCESS;
@@ -1065,6 +1128,10 @@ inline MI_S32 MI_VIF_DEBUG_ProcDataGen(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32D
     u32VifGroup = CamOsStrtoul((char *)argv[1], NULL, 10);
     bEnable     = CamOsStrtoul((char *)argv[2], NULL, 10);
     handle.OnPrintOut(handle, "Group %d, datagen bEn %d \n", u32VifGroup, bEnable);
+    if (u32VifGroup >= MI_VIF_MAX_GROUP_NUM)
+    {
+        return MI_SUCCESS;
+    }
     MI_VIF_DRVCFG_DataGen(u32VifGroup, bEnable);
 
     return MI_SUCCESS;
@@ -1095,7 +1162,11 @@ MI_S32 MI_VIF_DEBUG_ProcForceDeque(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId
     u32PortIndex                    = CamOsStrtoul((char *)argv[2], NULL, 10);
     stMhalFrameInfo.u64CurrentWrite = CamOsStrtoul((char *)argv[3], NULL, 10);
     stMhalFrameInfo.u8ValidCnt      = CamOsStrtoul((char *)argv[4], NULL, 10);
-    stMhalFrameInfo.u8WdmaInactive  = CamOsStrtoul((char *)argv[5], NULL, 10);
+    stMhalFrameInfo.u8WdmaInactive  = argc > 5 ? CamOsStrtoul((char *)argv[5], NULL, 10) : 0;
+    if (!_MI_VIF_DEBUG_CheckDevPort(handle, u32VifDev, u32PortIndex))
+    {
+        return MI_SUCCESS;
+    }
     u32VifGroup                     = u32VifDev / MI_VIF_MAX_DEV_PER_GROUP;
     u32VifDevIdInGroup              = u32VifDev % MI_VIF_MAX_DEV_PER_GROUP;
     pstDevRes                       = &g_pstVifModRes->stGroupRes[u32VifGroup].stDevRes[u32VifDevIdInGroup];
@@ -1132,6 +1203,10 @@ MI_S32 MI_VIF_DEBUG_ProcChangeBuf(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId,
     u32VifDev          = CamOsStrtoul((char *)argv[1], NULL, 10);
     u32PortIndex       = CamOsStrtoul((char *)argv[2], NULL, 10);
     u32ChangeBufCnt    = CamOsStrtoul((char *)argv[3], NULL, 10);
+    if (!_MI_VIF_DEBUG_CheckDevPort(handle, u32VifDev, u32PortIndex))
+    {
+        return MI_SUCCESS;
+    }
     u32VifGroup        = u32VifDev / MI_VIF_MAX_DEV_PER_GROUP;
     u32VifDevIdInGroup = u32VifDev % MI_VIF_MAX_DEV_PER_GROUP;
     pstDevRes          = &g_pstVifModRes->stGroupRes[u32VifGroup].stDevRes[u32VifDevIdInGroup];
@@ -1183,9 +1258,13 @@ MI_S32 MI_VIF_DEBUG_ProcSwitchSnr(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId,
     u32VifDev             = CamOsStrtoul((char *)argv[2], NULL, 10);
     eSensorPixFormat      = CamOsStrtoul((char *)argv[3], NULL, 10);
     stSensorRes.u16Width  = CamOsStrtoul((char *)argv[4], NULL, 10);
-    stSensorRes.u16Height = CamOsStrtoul((char *)argv[5], NULL, 10);
+    stSensorRes.u16Height = argc > 5 ? CamOsStrtoul((char *)argv[5], NULL, 10) : 0;
     handle.OnPrintOut(handle, "pad %d, dev, piexl %d, width %d, height %d\n", ePadId, u32VifDev, eSensorPixFormat, stSensorRes.u16Width,
                       stSensorRes.u16Height);
+    if (!_MI_VIF_DEBUG_CheckDevPort(handle, u32VifDev, 0))
+    {
+        return MI_SUCCESS;
+    }
     mi_vif_SwitchSnr(ePadId, u32VifDev, eSensorPixFormat, stSensorRes);
 
     return MI_SUCCESS;

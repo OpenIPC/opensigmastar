@@ -39,6 +39,8 @@ MI_S32 mi_vif_SwitchSnr(MI_VIF_SNRPad_e ePadId, MI_U32 u32BindDevId, MI_SYS_Pixe
     MI_VIF_IMPL_DevRes_t   *pstDevRes     = &pstGroupRes->stDevRes[devIdPerGroup];
     MI_VIF_IMPL_PortRes_t  *pstPortRes    = &pstDevRes->stPortRes[0];
     MHal_VIF_DEV            vifDev        = 0;
+    MI_S32                  s32Ret        = TRUE;
+    MI_U32                  u32WaitCnt    = 0;
 
     if (ePadId == E_MI_VIF_SNRPAD_ID_0)
     {
@@ -58,6 +60,11 @@ MI_S32 mi_vif_SwitchSnr(MI_VIF_SNRPad_e ePadId, MI_U32 u32BindDevId, MI_SYS_Pixe
     {
         while (CamOsAtomicRead(&pstPortRes->stAtomTask) > 0)
         {
+            if (++u32WaitCnt > 100000)
+            {
+                DBG_ERR(90, "dev %d wait task done timeout \n", u32BindDevId);
+                return MI_ERR_VIF_BUSY;
+            }
             CamOsUsSleep(10);
         }
         MI_VIF_IMPL_LockDev(pstDevRes);
@@ -66,13 +73,15 @@ MI_S32 mi_vif_SwitchSnr(MI_VIF_SNRPad_e ePadId, MI_U32 u32BindDevId, MI_SYS_Pixe
     if (MHal_VIF_InputMask(pstDevRes->u32FifoBindDevId, TRUE) != MHAL_SUCCESS)
     {
         DBG_ERR(98, "dev %d mask fail \n", pstDevRes->u32FifoBindDevId);
-        return MI_ERR_VIF_NOT_SUPPORT;
+        s32Ret = MI_ERR_VIF_NOT_SUPPORT;
+        goto EXIT;
     }
 
     if (Mhal_VIF_DevSelectAFifo(vifDev, pstDevRes->eFifoId, pstDevRes->stFifoInfo.u32Merged) != MHAL_SUCCESS)
     {
         DBG_ERR(106, "DEV %d select fifo %d merge %d fail \n", vifDev, pstDevRes->eFifoId, pstDevRes->stFifoInfo.u32Merged);
-        return MI_ERR_VIF_NOT_SUPPORT;
+        s32Ret = MI_ERR_VIF_NOT_SUPPORT;
+        goto EXIT;
     }
 
     pstDevRes->u32FifoBindDevId = vifDev;
@@ -86,12 +95,13 @@ MI_S32 mi_vif_SwitchSnr(MI_VIF_SNRPad_e ePadId, MI_U32 u32BindDevId, MI_SYS_Pixe
 
     pstDevRes->bNeedVifUnmask = TRUE;
 
+EXIT:
     if (pstPortRes->stBindSetting.u32BindMode == E_MI_SYS_BIND_TYPE_FRAME_BASE)
     {
         MI_VIF_IMPL_UnLockDev(pstDevRes);
     }
 
-    return TRUE;
+    return s32Ret;
 }
 
 MI_S32 mi_vif_GetSwitchSnrId(MI_U32 u32BindDevId, MI_VIF_SNRPad_e *pePadId)

@@ -110,16 +110,18 @@ static ssize_t _CsiFRread(struct file *fp, char *buf, size_t size, loff_t *ppos)
 static ssize_t _CsiFWrite(struct file *fp, const char *buf, size_t size, loff_t *ppos)
 {
     char cmd[64];
-    char *pcKBuf = vzalloc(size);
+    char *pcKBuf = vzalloc(size + 1);
+
+    if (!pcKBuf)
+        return -ENOMEM;
 
     if (copy_from_user(pcKBuf, buf, size) == 0)
     {
-        sscanf(pcKBuf, "%s", cmd);
+        sscanf(pcKBuf, "%63s", cmd);
         DrvCsiUt(pcKBuf);
     }
 
-    if (pcKBuf)
-        vfree(pcKBuf);
+    vfree(pcKBuf);
 
     return size;
 }
@@ -400,6 +402,7 @@ static int _CsiProbe(struct platform_device *pdev)
     data = CamOsMemAlloc(sizeof(CsiDevData_t));
     if (data == NULL)
         return -ENOENT;
+    memset(data, 0, sizeof(CsiDevData_t));
 
     CamOfPropertyReadU32Index(pdev->dev.of_node, "io_phy_addr", 0, &s32IoPhyBase);
 
@@ -453,7 +456,10 @@ static int _CsiProbe(struct platform_device *pdev)
             break;
 
         if (CamOsIrqRequest(data->irq[iloop], CsiIsr, "CSI interrupt", data) != 0)
+        {
             CSI_ERR("Failed to request IRQ[%d]#%d\n", iloop, data->irq[iloop]);
+            data->irq[iloop] = 0;
+        }
     }
 
     DrvCsiInit(0);

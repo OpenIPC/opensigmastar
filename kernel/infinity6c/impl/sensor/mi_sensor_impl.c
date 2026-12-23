@@ -728,7 +728,11 @@ MI_S32 MI_SENSOR_IMPL_CustFunction(MI_SNR_PADID ePADId, MI_U32 u32CmdId, MI_U32 
     eMhalSnrPadId = _MI_SENSOR_IMPL_TransSnrPadIdToMhal(ePADId);
 
     pDriverData = CamOsMemAlloc(u32DataSize);
-    MI_SENSOR_BUGON(739, pDriverData == NULL);
+    if (pDriverData == NULL)
+    {
+        DBG_ERR(739, "alloc cust data fail, size %u \n", u32DataSize);
+        return MI_ERR_SNR_NOMEM;
+    }
     memset(pDriverData, 0, u32DataSize);
 
     ExecFunc(741, copy_from_user(pDriverData, pCustData, u32DataSize), MI_SUCCESS);
@@ -967,6 +971,12 @@ static MI_S32 _MI_SENSOR_IMPL_ProcSetMirrorFlip(MI_SYS_DEBUG_HANDLE_t handle, MI
     MI_BOOL bRedMirror = FALSE;
     MI_BOOL bRedFlip = FALSE;
 
+    if (argc < 4)
+    {
+        handle.OnPrintOut(handle, "Unsupport command count: %d.\n", argc);
+        return MI_ERR_SNR_INVALID_PARA;
+    }
+
     eSnrPadId = CamOsStrtoul((const char *)argv[1], NULL, 10);
     bMirror = CamOsStrtoul((const char *)argv[2], NULL, 10);
     bFlip = CamOsStrtoul((const char *)argv[3], NULL, 10);
@@ -1009,6 +1019,12 @@ static MI_S32 _MI_SENSOR_IMPL_ProcSetFps(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u3
     MI_SNR_PADID eSnrPadId = 0;
     MI_U32 u32Fps = 0;
     MI_SENSOR_IMPL_PadInfo_t *pstSnrPadInfo = NULL;
+
+    if (argc < 3)
+    {
+        handle.OnPrintOut(handle, "Unsupport command count: %d.\n", argc);
+        return MI_ERR_SNR_INVALID_PARA;
+    }
 
     eSnrPadId = CamOsStrtoul((const char *)argv[1], NULL, 10);
     u32Fps = CamOsStrtoul((const char *)argv[2], NULL, 10);
@@ -1072,7 +1088,7 @@ MI_S32 MI_SENSOR_IMPL_Init(void)
     if (pstModInfo == NULL)
     {
         DBG_ERR(1099, "alloc sys moduleinfo fail \n");
-        return s32Ret;
+        return MI_ERR_SNR_NOMEM;
     }
     memset(pstModInfo, 0, sizeof(mi_sys_ModuleDevInfo_t));
 

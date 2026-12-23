@@ -6,16 +6,16 @@ void DrvCsiUt(const char *pCmdStr);
 
 void DrvCsiUt(const char *pCmdStr)
 {
-    char cmd[64];
+    char cmd[64] = "";
 
-    sscanf(pCmdStr, "%s", cmd);
+    sscanf(pCmdStr, "%63s", cmd);
 
     if (strcmp(cmd, "dbg") == 0)
     {
         u8 n;
         u32 u32DbgEn;
 
-        sscanf(pCmdStr, "%s %u", cmd, &u32DbgEn);
+        sscanf(pCmdStr, "%63s %u", cmd, &u32DbgEn);
         for (n = 0; n < 8; n++)
             CsiLogSetEn(n, (u32DbgEn >> n) & 1);
     }
@@ -25,7 +25,7 @@ void DrvCsiUt(const char *pCmdStr)
         u32 uImgW;
         u32 uImgH;
 
-        sscanf(pCmdStr, "%s %u %u %u", cmd, &uId, &uImgW, &uImgH);
+        sscanf(pCmdStr, "%63s %u %u %u", cmd, &uId, &uImgW, &uImgH);
         DrvCsiDbgSetRecvSize(uId, uImgW, uImgH);
     }
 }

@@ -433,9 +433,9 @@ MI_S32 MI_VIF_DRVCFG_FifoFullReset(MI_VIF_IMPL_DevRes_t *pstDevRes, mi_sys_ChnOu
 
                 DBG_WRN(543, "recovery set vif dev%d, taskchn%d, reset flag %d\n", u32SubDevId, pstOutputTask->u32ChnId,
                         pstDevRes->bNeedDevReset);
-                CamOsSpinLockIrqSave(&pstDevRes->stSpinlock);
-                pstDevRes->bNeedDevReset = FALSE;
-                CamOsSpinUnlockIrqRestore(&pstDevRes->stSpinlock);
+                CamOsSpinLockIrqSave(&pstSubDevRes->stSpinlock);
+                pstSubDevRes->bNeedDevReset = FALSE;
+                CamOsSpinUnlockIrqRestore(&pstSubDevRes->stSpinlock);
 
                 MI_VIF_CHECK_AllPortbEn(u32SubDevId, TRUE, &bAllPortEnable);
                 if (bAllPortEnable == TRUE)

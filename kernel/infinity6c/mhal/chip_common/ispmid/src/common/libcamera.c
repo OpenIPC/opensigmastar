@@ -6774,7 +6774,7 @@ int CameraGetHistoStats(u32 nDevId, int nCh, int nHistoSel, unsigned int nBufSiz
         {
             return 0;
         }
-        memcpy(pHisto, pChData->tRefStatisticsBuf.pHisto0 + nCopySize, nCopySize);
+        memcpy(pHisto, pChData->tRefStatisticsBuf.pHisto1, nCopySize);
     }
     else if (nHistoSel == 2)
     {

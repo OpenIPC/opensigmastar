@@ -67,16 +67,19 @@ static ssize_t _SensorIfFRead(struct file *fp, char *buf, size_t size, loff_t *p
 static ssize_t _SensorIfFWrite(struct file *fp, const char *buf, size_t size, loff_t *ppos)
 {
     char cmd[128];
-    char *pKBuf = vmalloc(size);
+    char *pKBuf = vmalloc(size + 1);
+
+    if (!pKBuf)
+        return -ENOMEM;
 
     if (copy_from_user(pKBuf, buf, size) == 0)
     {
-        sscanf(pKBuf, "%s", cmd);
+        pKBuf[size] = '\0';
+        sscanf(pKBuf, "%127s", cmd);
         DrvSensorIfUt(pKBuf);
     }
 
-    if (pKBuf)
-        vfree(pKBuf);
+    vfree(pKBuf);
 
     return size;
 }

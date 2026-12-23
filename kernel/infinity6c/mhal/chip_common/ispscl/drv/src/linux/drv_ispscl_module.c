@@ -109,7 +109,9 @@ static ssize_t ispscl_fwrite(struct file *fp, const char *buf, size_t size, loff
 
     memset(param, 0, sizeof(param));
 
-    ps8Kbuf = vmalloc(size);
+    ps8Kbuf = vmalloc(size + 1);
+    if (!ps8Kbuf)
+        return -ENOMEM;
 
     if (copy_from_user(ps8Kbuf, buf, size))
     {
@@ -117,7 +119,8 @@ static ssize_t ispscl_fwrite(struct file *fp, const char *buf, size_t size, loff
         return 0;
     }
 
-    sscanf(ps8Kbuf, "%s %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3]);
+    ps8Kbuf[size] = '\0';
+    sscanf(ps8Kbuf, "%31s %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3]);
 
     vfree(ps8Kbuf);
 

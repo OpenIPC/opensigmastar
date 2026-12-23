@@ -47,11 +47,12 @@ EXPORT_SYMBOL(DrvIspIrqRotProcFramePeriod);
 int DrvIspForceIpReset(u32 nDevId, ISP_DRV_HANDLE handle, u32 u32ResetFlag)
 {
     DrvIspHandle_t *isp = (DrvIspHandle_t *)handle;
-    ISP_HAL_HANDLE hal = isp->hal;
+    ISP_HAL_HANDLE hal;
     u32 u32TimeOut = 0;
 
-    if (isp == NULL || hal == NULL || nDevId >= 1)
+    if (isp == NULL || isp->hal == NULL || nDevId >= 1)
         return -1;
+    hal = isp->hal;
 
     if (IspLogGetEn() & 0x1)
         CamOsPrintf("ISP Reset, flag = %d\n", u32ResetFlag);

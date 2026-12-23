@@ -257,8 +257,8 @@ int HalIspSclShowInts(u32 nDevId, char *sBuf, u32 nStrLen)
     iFilled += CamOsSnprintf(sStr + iFilled, nStrLen - iFilled, "%s\t\t\t: %d\n", "WDMA3_DONE", gIspSclIntCnts[nDevId].nIspSclIntCnt[3]);
     iFilled += CamOsSnprintf(sStr + iFilled, nStrLen - iFilled, "%s\t\t: %d\n", "WDMA0_LINE_CNT_HIT", gIspSclIntCnts[nDevId].nIspSclInt2Cnt[0]);
     iFilled += CamOsSnprintf(sStr + iFilled, nStrLen - iFilled, "%s\t\t: %d\n", "WDMA1_LINE_CNT_HIT", gIspSclIntCnts[nDevId].nIspSclInt2Cnt[1]);
-    iFilled += CamOsSnprintf(sStr + iFilled, nStrLen - iFilled, "%s\t\t: %d\n", "WDMA2_LINE_CNT_HIT", gIspSclIntCnts[nDevId].nIspSclInt2Cnt[4]);
-    iFilled += CamOsSnprintf(sStr + iFilled, nStrLen - iFilled, "%s\t\t: %d\n", "WDMA3_LINE_CNT_HIT", gIspSclIntCnts[nDevId].nIspSclInt2Cnt[5]);
+    iFilled += CamOsSnprintf(sStr + iFilled, nStrLen - iFilled, "%s\t\t: %d\n", "WDMA2_LINE_CNT_HIT", gIspSclIntCnts[nDevId].nIspSclInt2Cnt[2]);
+    iFilled += CamOsSnprintf(sStr + iFilled, nStrLen - iFilled, "%s\t\t: %d\n", "WDMA3_LINE_CNT_HIT", gIspSclIntCnts[nDevId].nIspSclInt2Cnt[3]);
     iFilled += CamOsSnprintf(sStr + iFilled, nStrLen - iFilled, "%s\t\t\t: %d\n", "WDMA0_ST", gIspSclIntCnts[nDevId].nIspSclInt6Cnt[0]);
     iFilled += CamOsSnprintf(sStr + iFilled, nStrLen - iFilled, "%s\t\t\t: %d\n", "WDMA1_ST", gIspSclIntCnts[nDevId].nIspSclInt6Cnt[1]);
     iFilled += CamOsSnprintf(sStr + iFilled, nStrLen - iFilled, "%s\t\t\t: %d\n", "WDMA2_ST", gIspSclIntCnts[nDevId].nIspSclInt6Cnt[2]);

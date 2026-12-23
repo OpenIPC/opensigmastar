@@ -912,6 +912,27 @@ MI_S32 MI_VIF_IMPL_Init(void)
     return s32Ret;
 }
 
+static void _MI_VIF_IMPL_UnRegisterAllCallback(void)
+{
+    MI_VIF_DEV                DevId      = 0;
+    MI_U32                    u32PipeId  = 0;
+    MHal_VIF_FrameEventType_e eEventType = E_VIF_FRAME_EVENT_MAX;
+
+    for (DevId = 0; DevId < MI_VIF_MAX_DEV_NUM; DevId++)
+    {
+        MHal_VIF_RegisterEventCallback(DevId, E_VIF_EVENT_FRAME_START, NULL, 0, NULL);
+        MHal_VIF_RegisterEventCallback(DevId, E_VIF_EVENT_FIFO_FULL, NULL, 0, NULL);
+    }
+
+    for (u32PipeId = 0; u32PipeId < MI_VIF_MAX_PIPE_NUM; u32PipeId++)
+    {
+        for (eEventType = E_VIF_FRAME_EVENT_WDMA_INPUT_OVER_SIZE; eEventType < E_VIF_FRAME_EVENT_MAX; eEventType++)
+        {
+            MHal_VIF_RegisterFrameEventCallback(u32PipeId, 0, eEventType, NULL, 0, NULL);
+        }
+    }
+}
+
 MI_S32 MI_VIF_IMPL_DeInit(void)
 {
     MI_S32 s32Ret = MI_SUCCESS;
@@ -930,6 +951,7 @@ MI_S32 MI_VIF_IMPL_DeInit(void)
     }
 
     _MI_VIF_IMPL_DeInitAllGroupDevPort();
+    _MI_VIF_IMPL_UnRegisterAllCallback();
 
     DBG_ENTER(1031, "MHal_VIF_Deinit");
     if (MHal_VIF_Deinit() != MHAL_SUCCESS)
@@ -1019,7 +1041,8 @@ MI_S32 MI_VIF_IMPL_CreateDevGroup(MI_VIF_GROUP GroupId, MI_VIF_GroupAttr_t *pstG
         if (pstModInfo == NULL)
         {
             DBG_ERR(1126, "Group %d, dev %d alloc sys moduleinfo fail \n", GroupId, u32DevId);
-            continue;
+            s32Ret = MI_ERR_VIF_NOMEM;
+            goto UNREGISTER;
         }
 
         memset(pstModInfo, 0, sizeof(mi_sys_ModuleDevInfo_t));
@@ -1054,6 +1077,9 @@ MI_S32 MI_VIF_IMPL_CreateDevGroup(MI_VIF_GROUP GroupId, MI_VIF_GroupAttr_t *pstG
         if (pstDevRes->hMiDev == NULL)
         {
             DBG_ERR(1176, "register dev%d Fail\n", u32DevId);
+            CamOsMemRelease(pstModInfo);
+            s32Ret = MI_ERR_VIF_SYS_NOTREADY;
+            goto UNREGISTER;
         }
         else if (g_pstVifModRes->pstModuleCtlAttr->bSupportIrq == FALSE)
         {
@@ -1065,13 +1091,13 @@ MI_S32 MI_VIF_IMPL_CreateDevGroup(MI_VIF_GROUP GroupId, MI_VIF_GroupAttr_t *pstG
     s32Ret = MI_VIF_DRVCFG_GroupSetConfig(pstGroupAttr, GroupId);
     if (s32Ret != MI_SUCCESS)
     {
-        goto EXIT;
+        goto UNREGISTER;
     }
 
     s32Ret = MI_VIF_DRVCFG_GroupEnable(GroupId);
     if (s32Ret != MI_SUCCESS)
     {
-        goto EXIT;
+        goto UNREGISTER;
     }
 
     pstGroupRes->u32GroupMapCnt = MI_VIF_TRANS_GroupStitchMaskToGroupNum(pstGroupAttr->u32GroupStitchMask);
@@ -1079,6 +1105,18 @@ MI_S32 MI_VIF_IMPL_CreateDevGroup(MI_VIF_GROUP GroupId, MI_VIF_GroupAttr_t *pstG
     pstGroupRes->bCreate        = TRUE;
     pstGroupRes->bEnable        = TRUE;
     memcpy(&pstGroupRes->stGroupAttr, pstGroupAttr, sizeof(MI_VIF_GroupAttr_t));
+    goto EXIT;
+
+UNREGISTER:
+    for (u32DevId = 0; u32DevId < MI_VIF_MAX_DEV_PER_GROUP; u32DevId++)
+    {
+        pstDevRes = &pstGroupRes->stDevRes[u32DevId];
+        if (pstDevRes->hMiDev)
+        {
+            mi_sys_UnRegisterDev(pstDevRes->hMiDev);
+            pstDevRes->hMiDev = NULL;
+        }
+    }
 
 EXIT:
     DBG_EXIT_OK(1216, "");
@@ -1369,7 +1407,12 @@ MI_S32 MI_VIF_IMPL_EnableDev(MI_VIF_DEV DevId)
         }
     }
 
-    MI_VIF_CHECK_POINTER(1545, pstDevRes->hMiDev);
+    if (pstDevRes->hMiDev == NULL)
+    {
+        DBG_ERR(1545, "NULL pointer!!!\n");
+        s32Ret = MI_ERR_VIF_INVALID_NULL_PTR;
+        goto EXIT;
+    }
     MI_VIF_BUGON(1546, mi_sys_EnableChannel(pstDevRes->hMiDev, 0) != MI_SUCCESS);
 
 EXIT:
@@ -1434,7 +1477,12 @@ MI_S32 MI_VIF_IMPL_DisableDev(MI_VIF_DEV DevId)
         }
     }
 
-    MI_VIF_CHECK_POINTER(1618, pstDevRes->hMiDev);
+    if (pstDevRes->hMiDev == NULL)
+    {
+        DBG_ERR(1618, "NULL pointer!!!\n");
+        s32Ret = MI_ERR_VIF_INVALID_NULL_PTR;
+        goto EXIT;
+    }
     MI_VIF_BUGON(1619, mi_sys_DisableChannel(pstDevRes->hMiDev, 0) != MI_SUCCESS);
     DBG_EXIT_OK(1620, "DevId: %d isEnable: %d\n", DevId, pstDevRes->bEnable);
 
@@ -1576,7 +1624,12 @@ MI_S32 MI_VIF_IMPL_EnableOutputPort(MI_VIF_DEV DevId, MI_VIF_PORT PortId)
         goto EXIT;
     }
 
-    MI_VIF_CHECK_POINTER(1777, pstDevRes->hMiDev);
+    if (pstDevRes->hMiDev == NULL)
+    {
+        DBG_ERR(1777, "NULL pointer!!!\n");
+        s32Ret = MI_ERR_VIF_INVALID_NULL_PTR;
+        goto EXIT;
+    }
     MI_VIF_BUGON(1778, mi_sys_EnableOutputPort(pstDevRes->hMiDev, 0, 0, PortId) != MI_SUCCESS);
 
     stPortExtAlignCfg.u16BufHAlignment     = 16;

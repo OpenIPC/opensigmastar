@@ -1927,9 +1927,11 @@ int HalVifShowInfo(VifChannel_e nPhyChn, char *sBuf, unsigned int nStrLen)
     char *str = sBuf;
     u32 nVC = nPhyChn % 4;
     u32 nCropEn;
+    u32 nSrc;
 
     str += CamOsSnprintf(str, nStrLen - (str - sBuf), "CH_EN: %d\n", reg->reg_vif_ch0_en);
-    str += CamOsSnprintf(str, nStrLen - (str - sBuf), "SRC: %s\n", _StrVifSrc[reg->reg_vif_ch0_src_sel]);
+    nSrc = reg->reg_vif_ch0_src_sel;
+    str += CamOsSnprintf(str, nStrLen - (str - sBuf), "SRC: %s\n", nSrc < 8 ? _StrVifSrc[nSrc] : "unknown");
     str += CamOsSnprintf(str, nStrLen - (str - sBuf), "INPUT_FMT: %s\n", _InputFmt[reg->reg_vif_ch0_sensor_rgb_in]);
 
     reg->reg_vif_ch0_cfg_sel = 1;

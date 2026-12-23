@@ -638,6 +638,7 @@ MS_S32 MHal_VIF_DevReset(MHal_VIF_DEV nVifDev, MHal_VIF_ResetType_e eResetType)
     MHalHDRType_e eHdrType;
     u32 nVifGroup = 0;
     u32 u32VifPipe;
+    u32 u32WaitCnt = 0;
 
     CamOsMutexLock(&gVIFDevResetLock);
 
@@ -662,7 +663,7 @@ MS_S32 MHal_VIF_DevReset(MHal_VIF_DEV nVifDev, MHal_VIF_ResetType_e eResetType)
             DrvVifIspAfifoReset(DrvVifIspGetHandle(), nVifDev);
             break;
         case E_VIF_RESET_WDMA:
-            DrvVifIspWdmaReset(DrvVifIspGetHandle(), nVifDev);
+            ret = DrvVifIspWdmaReset(DrvVifIspGetHandle(), nVifDev);
 
             if (eHdrType == E_MHAL_HDR_TYPE_VC || eHdrType == E_MHAL_HDR_TYPE_DOL)
             {
@@ -673,6 +674,13 @@ MS_S32 MHal_VIF_DevReset(MHal_VIF_DEV nVifDev, MHal_VIF_ResetType_e eResetType)
 
             while (DrvVifGetFifoFullDrop(nVifDev))
             {
+                if (++u32WaitCnt > 20000)
+                {
+                    DrvVifSetFifoFullDrop(nVifDev, 0);
+                    ret = -1;
+                    break;
+                }
+                CamOsUsSleep(100);
             }
 
             DrvVifSetWdmaResetDone(nVifDev, 0);

@@ -5,30 +5,30 @@
 
 void DrvSensorIfUt(const char *pCmdStr)
 {
-    char cmd[128];
+    char cmd[128] = "";
 
-    sscanf(pCmdStr, "%s", cmd);
+    sscanf(pCmdStr, "%127s", cmd);
 
     if (strcmp(cmd, "planemode") == 0)
     {
         u32 nSnrPAD;
         u32 u32HdrMode;
 
-        sscanf(pCmdStr, "%s %u %u", cmd, &nSnrPAD, &u32HdrMode);
+        sscanf(pCmdStr, "%127s %u %u", cmd, &nSnrPAD, &u32HdrMode);
         MHal_SNR_SetPlaneMode(nSnrPAD, u32HdrMode);
     }
     else if (strcmp(cmd, "enable") == 0)
     {
         u32 nSnrPAD;
 
-        sscanf(pCmdStr, "%s %u", cmd, &nSnrPAD);
+        sscanf(pCmdStr, "%127s %u", cmd, &nSnrPAD);
         MHal_SNR_SensorEnable(nSnrPAD);
     }
     else if (strcmp(cmd, "disable") == 0)
     {
         u32 nSnrPAD;
 
-        sscanf(pCmdStr, "%s %u", cmd, &nSnrPAD);
+        sscanf(pCmdStr, "%127s %u", cmd, &nSnrPAD);
         MHal_SNR_SensorDisable(nSnrPAD);
     }
     else if (strcmp(cmd, "set_res") == 0)
@@ -36,7 +36,7 @@ void DrvSensorIfUt(const char *pCmdStr)
         u32 nSnrPAD;
         u32 nRes;
 
-        sscanf(pCmdStr, "%s %u %u", cmd, &nSnrPAD, &nRes);
+        sscanf(pCmdStr, "%127s %u %u", cmd, &nSnrPAD, &nRes);
         MHal_SNR_SetRes(nSnrPAD, nRes);
     }
     else if (strcmp(cmd, "set_pwm") == 0)
@@ -48,7 +48,7 @@ void DrvSensorIfUt(const char *pCmdStr)
         u32 enabled;
         VIFCamPwmState_t tCamPwmState;
 
-        sscanf(pCmdStr, "%s %u %u %u %u %u ", cmd, &PWMID, &duty, &period, &polarity, &enabled);
+        sscanf(pCmdStr, "%127s %u %u %u %u %u ", cmd, &PWMID, &duty, &period, &polarity, &enabled);
         CamOsPrintf("PWMID=%u\n", PWMID);
         tCamPwmState.duty = duty * 1000;
         tCamPwmState.period = period * 1000;

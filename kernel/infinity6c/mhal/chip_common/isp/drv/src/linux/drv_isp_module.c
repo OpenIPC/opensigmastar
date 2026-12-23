@@ -41,6 +41,7 @@ struct IspDevData_s
 {
     struct miscdevice isp_dev;
     struct device *sysfs_dev;
+    u8 misc_ok;
 };
 
 typedef struct IspDevData_s IspDevData_t;
@@ -201,13 +202,15 @@ static ssize_t _Isp0Fread(struct file *fp, char *buf, size_t size, loff_t *ppos)
 
 static ssize_t _Isp0Fwrite(struct file *fp, const char *buf, size_t size, loff_t *ppos)
 {
-    char cmd[32];
+    char cmd[32] = "";
     char *ps8Kbuf;
     int param[5];
     u32 nDevId = 0;
 
     memset(param, 0, sizeof(param));
-    ps8Kbuf = vmalloc(size);
+    ps8Kbuf = vmalloc(size + 1);
+    if (!ps8Kbuf)
+        return -ENOMEM;
 
     if (copy_from_user(ps8Kbuf, buf, size))
     {
@@ -216,7 +219,8 @@ static ssize_t _Isp0Fwrite(struct file *fp, const char *buf, size_t size, loff_t
         return 0;
     }
 
-    sscanf(ps8Kbuf, "%s %d %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3], &param[4]);
+    ps8Kbuf[size] = '\0';
+    sscanf(ps8Kbuf, "%31s %d %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3], &param[4]);
     ISP_LOG("[%s] CMD:%s PARAM:%d,%d,%d,%d,%d\n", __FUNCTION__, cmd, param[0], param[1], param[2], param[3], param[4]);
     vfree(ps8Kbuf);
 
@@ -266,6 +270,12 @@ static ssize_t _Isp0Fwrite(struct file *fp, const char *buf, size_t size, loff_t
     if (strcmp(cmd, "isp_reset") == 0)
     {
         ISP_LOG("Rst=0x%x[%d]\n", param[1], param[2]);
+
+        if ((u32)param[0] >= ARRAY_SIZE(g_pIspDrvHandle) || !g_pIspDrvHandle[param[0]])
+        {
+            ISP_ERR("[%s] invalid device %d\n", __FUNCTION__, param[0]);
+            return size;
+        }
 
         if (param[2])
         {
@@ -797,7 +807,9 @@ static int _Isp0Probe(struct platform_device *pdev)
     data->isp_dev.name = "isp";
     data->isp_dev.fops = &g_stIsp0FileOps;
     data->isp_dev.parent = &pdev->dev;
-    misc_register(&data->isp_dev);
+    data->misc_ok = misc_register(&data->isp_dev) == 0;
+    if (!data->misc_ok)
+        ISP_ERR("isp misc register failed\n");
 
     ret = alloc_chrdev_region(&g_astDevNo[nDevId], 0, 1, "isp0");
     if (ret < 0)
@@ -807,10 +819,18 @@ static int _Isp0Probe(struct platform_device *pdev)
 
     strcpy(s8DevName, "isp0");
     data->sysfs_dev = CamDeviceCreate(msys_get_sysfs_class(), NULL, g_astDev[nDevId], NULL, s8DevName);
-    CamSysfsCreateLink(&pdev->dev.parent->kobj, &data->sysfs_dev->kobj, "isp0");
+    if (IS_ERR(data->sysfs_dev))
+    {
+        ISP_ERR("isp sysfs device create failed\n");
+        data->sysfs_dev = NULL;
+    }
 
     pdev->dev.platform_data = data;
-    data->sysfs_dev->platform_data = data;
+    if (data->sysfs_dev)
+    {
+        CamSysfsCreateLink(&pdev->dev.parent->kobj, &data->sysfs_dev->kobj, "isp0");
+        data->sysfs_dev->platform_data = data;
+    }
 
     g_pIspDrvHandle[nDevId] = DrvIspOpen(nDevId);
     g_s32IspIsrNum[nDevId] = CamIrqOfParseAndMap(pdev->dev.of_node, 0);
@@ -838,10 +858,15 @@ static int _Isp0Remove(struct platform_device *pdev)
     IspClkGenDeinit(nDevId, pdev);
     g_u32IspClockResumeState[nDevId] = 0;
 
-    DrvIspRemoveBinFile(data->sysfs_dev);
-    misc_deregister(&data->isp_dev);
-    CamSysfsDeleteLink(&pdev->dev.parent->kobj, &data->sysfs_dev->kobj, "isp0");
-    CamDeviceDestroy(msys_get_sysfs_class(), g_astDev[nDevId]);
+    if (data->sysfs_dev)
+        DrvIspRemoveBinFile(data->sysfs_dev);
+    if (data->misc_ok)
+        misc_deregister(&data->isp_dev);
+    if (data->sysfs_dev)
+    {
+        CamSysfsDeleteLink(&pdev->dev.parent->kobj, &data->sysfs_dev->kobj, "isp0");
+        CamDeviceDestroy(msys_get_sysfs_class(), g_astDev[nDevId]);
+    }
     unregister_chrdev_region(g_astDev[nDevId], 1);
     kfree(data);
 

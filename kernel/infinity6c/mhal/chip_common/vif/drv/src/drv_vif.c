@@ -1478,6 +1478,7 @@ s32 DrvVifPortDisableBt656(u32 u32VifPipe, u32 u32VifPort, MHal_VIF_PortCfg_t *p
         DrvVifIspWdmaDisable(DrvVifIspGetHandle(), u32VifPipe);
         DrvVifIspWdmaSetFrameIndexMode(DrvVifIspGetHandle(), u32VifPipe, E_VIF_ISP_WDMA_STRIDE_0);
         DrvVifUnRegisterFrameEventCb(u32VifPipe, u32VifPort);
+        ISPSCL_ISRCB_UnRegisterCallback(g_stVifDrvCtx.wdma_done_isrcb_handle[u32VifPipe][0]);
         ISPSCL_ISRCB_UnRegisterCallback(g_stVifDrvCtx.isrcb_handle[u32VifPipe][1]);
         ISPSCL_ISRCB_UnRegisterCallback(g_stVifDrvCtx.isrcb_handle[u32VifPipe][2]);
 

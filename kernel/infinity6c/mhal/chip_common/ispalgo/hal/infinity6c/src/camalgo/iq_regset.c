@@ -1900,7 +1900,7 @@ int IQ_Patch_YEE1(iq_handle_t *handle)
     for (i = 0; i < 2; i++)
         u8SharpnessRatio[i] = IQ_TEMP_RATIO(handle, u8SharpnessRatio[i], 50);
     for (i = 0; i < 9; i++) {
-        IQ_U8(handle->iq_sub.IQ_YEE, YEE1, DBG_IQ_YEE1_SCALE_P)[i] =
+        IQ_U8(handle->iq_sub.IQ_YEE1, YEE1, DBG_IQ_YEE1_SCALE_P)[i] =
             IQ_MIN(IQ_U8(handle->iq_sub.IQ_YEE1, YEE1, DBG_IQ_YEE1_SCALE_P)[i] * u8SharpnessRatio[0] / 50, 255);
         IQ_U8(handle->iq_sub.IQ_YEE1, YEE1, DBG_IQ_YEE1_SCALE_N)[i] =
             IQ_MIN(IQ_U8(handle->iq_sub.IQ_YEE1, YEE1, DBG_IQ_YEE1_SCALE_N)[i] * u8SharpnessRatio[1] / 50, 255);

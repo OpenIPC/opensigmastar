@@ -1278,9 +1278,9 @@ u32 HalIspIsr(u32 nDevId, ISP_HAL_HANDLE hal, long unsigned int *pu32IspIsrParam
     {
         IspHalHandle_t *handle = (IspHalHandle_t *)hal;
 
+        HalIspClearInt(hal, &u4Clear, E_INT_P3_FIFO_FULL);
         if (handle->isp1_cfg->reg_srcp0_aff_sel == 3 || (handle->isp0_cfg->reg_isp_hdr_clk_en && handle->isp1_cfg->reg_srcp1_aff_sel == 3))
         {
-            HalIspClearInt(hal, &u4Clear, E_INT_P3_FIFO_FULL);
             if (g_u16IspFrameModeEn[nDevId])
                 g_nIspResetIpFlag[nDevId] = 0;
             else

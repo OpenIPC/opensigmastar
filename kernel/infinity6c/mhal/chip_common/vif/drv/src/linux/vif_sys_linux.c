@@ -31,6 +31,8 @@ void MHal_Vif_DrvRemove(void);
 struct DrvVifDevData_s
 {
     u8 inited;
+    u8 irq_ok;
+    u8 misc_ok;
     int irq_vif[1];
 };
 
@@ -120,17 +122,18 @@ static ssize_t _VifFWrite(struct file *fp, const char *buf, size_t size, loff_t 
     char cmd[32];
     char *pcKBuf;
 
-    pcKBuf = vzalloc(size);
+    pcKBuf = vzalloc(size + 1);
+    if (!pcKBuf)
+    {
+        return -ENOMEM;
+    }
 
     if (copy_from_user(pcKBuf, buf, size) == 0)
     {
-        sscanf(pcKBuf, "%s", cmd);
+        sscanf(pcKBuf, "%31s", cmd);
     }
 
-    if (pcKBuf)
-    {
-        vfree(pcKBuf);
-    }
+    vfree(pcKBuf);
 
     return size;
 }
@@ -225,15 +228,21 @@ static int _DrvVifInitCommon(struct platform_device *pdev)
         }
     }
 
-    if (request_irq(g_stVifDevCtx.irq_vif[0], _DrvVifIsr, 0, "vif0 interrupt", &g_stVifDevCtx) != 0)
+    g_stVifDevCtx.irq_ok = request_irq(g_stVifDevCtx.irq_vif[0], _DrvVifIsr, 0, "vif0 interrupt", &g_stVifDevCtx) == 0;
+    if (!g_stVifDevCtx.irq_ok)
     {
+        CamOsPrintf("[VIF] request irq %d fail\n", g_stVifDevCtx.irq_vif[0]);
     }
 
     g_stVifDev.minor = MISC_DYNAMIC_MINOR;
     g_stVifDev.name = "vif";
     g_stVifDev.fops = &g_stVifFOps;
     g_stVifDev.parent = &pdev->dev;
-    misc_register(&g_stVifDev);
+    g_stVifDevCtx.misc_ok = misc_register(&g_stVifDev) == 0;
+    if (!g_stVifDevCtx.misc_ok)
+    {
+        CamOsPrintf("[VIF] misc register fail\n");
+    }
 
     for (u8CoreCnt = 0; u8CoreCnt < 1; u8CoreCnt++)
     {
@@ -247,6 +256,11 @@ static int _DrvVifInitCommon(struct platform_device *pdev)
 
             g_dev[u8CoreCnt] = MKDEV(s32Major, 0);
             g_pstSysFsDev[u8CoreCnt] = CamDeviceCreate(msys_get_sysfs_class(), NULL, g_dev[u8CoreCnt], (void *)pCoreCnt, "%s", DevName);
+            if (IS_ERR(g_pstSysFsDev[u8CoreCnt]))
+            {
+                CamOsPrintf("[VIF] create %s fail\n", DevName);
+                g_pstSysFsDev[u8CoreCnt] = NULL;
+            }
         }
 
         _VifCreateAttrFile(g_pstSysFsDev[u8CoreCnt]);
@@ -326,7 +340,7 @@ static inline int _DrvVifDeinitCommon(struct platform_device *pdev)
         }
     }
 
-    for (i = 0; i < 1; i++)
+    for (i = 0; i < 1 && g_stVifDevCtx.irq_ok; i++)
     {
         free_irq(g_stVifDevCtx.irq_vif[i], &g_stVifDevCtx);
     }
@@ -336,7 +350,10 @@ static inline int _DrvVifDeinitCommon(struct platform_device *pdev)
         _VifRemoveBinFile(g_pstSysFsDev[u8CoreCnt]);
     }
 
-    misc_deregister(&g_stVifDev);
+    if (g_stVifDevCtx.misc_ok)
+    {
+        misc_deregister(&g_stVifDev);
+    }
 
     for (u8CoreCnt = 0; u8CoreCnt < 1; u8CoreCnt++)
     {

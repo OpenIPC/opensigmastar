@@ -420,19 +420,33 @@ static ssize_t ispmid_fread(struct file *fp, char *buf, size_t size, loff_t *ppo
     return 0;
 }
 
+static int _ispmid_check_ch(u32 nDevId, u32 nCh, int bNeedData)
+{
+    if (nDevId >= DEV_MAX_NUM || nCh >= CH_MAX_NUM || (bNeedData && !g_tIspMidHandler[nDevId].pChData[nCh]))
+    {
+        ISPMID_ERR("invalid device %d channel %d\n", nDevId, nCh);
+        return -1;
+    }
+
+    return 0;
+}
+
 static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff_t *ppos)
 {
-    char cmd[32];
+    char cmd[32] = "";
     char *k_buf;
     int param[6];
 
     memset(param, 0, sizeof(param));
 
-    k_buf = vmalloc(size);
+    k_buf = vmalloc(size + 1);
+    if (!k_buf)
+        return -ENOMEM;
 
     if (copy_from_user(k_buf, buf, size) == 0)
     {
-        sscanf(k_buf, "%s", cmd);
+        k_buf[size] = '\0';
+        sscanf(k_buf, "%31s", cmd);
         ISPMID_DBG("[%s] CMD : %s\n", __FUNCTION__, cmd);
     }
     else
@@ -451,29 +465,35 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
     }
     else if (strcmp(cmd, "fps") == 0)
     {
-        sscanf(k_buf, "%s %d %d %d", cmd, &param[0], &param[1], &param[2]);
+        sscanf(k_buf, "%31s %d %d %d", cmd, &param[0], &param[1], &param[2]);
         CameraDebugSetSensorFPS(param[0], param[1], param[2]);
     }
     else if (strcmp(cmd, "ctlflag") == 0)
     {
-        sscanf(k_buf, "%s %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3]);
+        sscanf(k_buf, "%31s %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3]);
+        if (_ispmid_check_ch(param[3], param[0], 0))
+            goto ISPMID_FWRITE_END;
         CameraDebugSetControlFlag(param[3], param[0], param[1], param[2]);
     }
     else if (strcmp(cmd, "swch") == 0)
     {
-        sscanf(k_buf, "%s %d", cmd, &param[0]);
+        sscanf(k_buf, "%31s %d", cmd, &param[0]);
+        if (_ispmid_check_ch(0, param[0], 0))
+            goto ISPMID_FWRITE_END;
         CameraContextSwitch(0, param[0], 0, 0, 0);
     }
     else if (strcmp(cmd, "hdr_ring_cfg") == 0)
     {
-        sscanf(k_buf, "%s %d %d", cmd, &param[0], &param[1]);
+        sscanf(k_buf, "%31s %d %d", cmd, &param[0], &param[1]);
+        if (_ispmid_check_ch(param[0], 0, 0))
+            goto ISPMID_FWRITE_END;
         if (param[1] <= 16)
             CameraIspSetHdrRingDivider(param[0], param[1]);
         CamOsPrintf("[hdr_mode=%d]\n", CameraIspGetHdrRingDivider(param[0]));
     }
     else if (strcmp(cmd, "pre_rot_cfg") == 0)
     {
-        sscanf(k_buf, "%s %d %d %d", cmd, &param[0], &param[1], &param[2]);
+        sscanf(k_buf, "%31s %d %d %d", cmd, &param[0], &param[1], &param[2]);
         CameraIspSetRotParam(0, param[0], param[1], param[2]);
     }
     else if (strcmp(cmd, "isp_mload_read") == 0)
@@ -485,9 +505,11 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
         int nDataWidthInBytes = param[0];
         int nIspCh = param[3];
 
-        sscanf(k_buf, "%s %d %d %d %d", cmd, &nDataWidthInBytes, &nNumData, &id, &nIspCh);
+        sscanf(k_buf, "%31s %d %d %d %d", cmd, &nDataWidthInBytes, &nNumData, &id, &nIspCh);
 
         ISPMID_DBG("isp_buf_read fmt=%dBytes, size=%d, id=%d, ch=%d\n", nDataWidthInBytes, nNumData, id, nIspCh);
+        if (_ispmid_check_ch(0, 0, 1))
+            goto ISPMID_FWRITE_END;
         pData = IspMLoadTableGet(CameraDebugGetMloadHandle(), id);
         if (pData)
         {
@@ -514,66 +536,76 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
     }
     else if (strcmp(cmd, "log_en") == 0)
     {
-        sscanf(k_buf, "%s %d %d", cmd, &param[0], &param[1]);
+        sscanf(k_buf, "%31s %d %d", cmd, &param[0], &param[1]);
         IspLogSetEn(param[0], param[1]);
     }
     else if (strcmp(cmd, "log_ut_en") == 0)
     {
-        sscanf(k_buf, "%s %d", cmd, &param[0]);
+        sscanf(k_buf, "%31s %d", cmd, &param[0]);
         g_u32IspmidLogFlag = param[0];
     }
     else if (strcmp(cmd, "bayerid") == 0)
     {
-        sscanf(k_buf, "%s %d", cmd, &param[0]);
+        sscanf(k_buf, "%31s %d", cmd, &param[0]);
         g_u32IspmidBayerId = ((u32)param[0] < 4) ? param[0] : 0xFFFFFFFF;
         CamOsPrintf("[ISP] bayerid = 0x%d\n", g_u32IspmidBayerId);
     }
     else if (strcmp(cmd, "1stframes") == 0)
     {
-        sscanf(k_buf, "%s %d", cmd, &param[0]);
+        sscanf(k_buf, "%31s %d", cmd, &param[0]);
         g_u32Ispmid1stFrames = (param[0] >= 1 && param[0] <= 100) ? param[0] : 0xFFFFFFFF;
         CamOsPrintf("[ISP] 1stFrames = 0x%d\n", g_u32Ispmid1stFrames);
     }
     else if (strcmp(cmd, "isproot") == 0)
     {
-        sscanf(k_buf, "%s %s", cmd, g_IspRoot);
+        sscanf(k_buf, "%31s %127s", cmd, g_IspRoot);
         ISPMID_DBG("[ISP] Change isp root to %s\n", g_IspRoot);
     }
     else if (strcmp(cmd, "bypass_cus3a") == 0)
     {
-        sscanf(k_buf, "%s %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3]);
+        sscanf(k_buf, "%31s %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3]);
+        if (_ispmid_check_ch(param[3], param[0], 0))
+            goto ISPMID_FWRITE_END;
         CameraIspSetCus3ABypass(param[3], param[0], param[1], param[2]);
     }
     else if (strcmp(cmd, "dbgae") == 0)
     {
-        sscanf(k_buf, "%s %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3]);
+        sscanf(k_buf, "%31s %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3]);
+        if (_ispmid_check_ch(param[0], param[1], 0))
+            goto ISPMID_FWRITE_END;
         CameraDebugAE(param[0], param[1], param[2], param[3]);
     }
     else if (strcmp(cmd, "dbgawb") == 0)
     {
-        sscanf(k_buf, "%s %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3]);
+        sscanf(k_buf, "%31s %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3]);
+        if (_ispmid_check_ch(param[0], param[1], 0))
+            goto ISPMID_FWRITE_END;
         CameraDebugAWB(param[0], param[1], param[2], param[3]);
     }
     else if (strcmp(cmd, "dbgaf") == 0)
     {
-        sscanf(k_buf, "%s %d %d %d", cmd, &param[0], &param[1], &param[2]);
+        sscanf(k_buf, "%31s %d %d %d", cmd, &param[0], &param[1], &param[2]);
         CameraDebugAF(param[0], param[1], param[2]);
     }
     else if (strcmp(cmd, "dbgiq") == 0)
     {
-        sscanf(k_buf, "%s %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3]);
+        sscanf(k_buf, "%31s %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3]);
+        if (_ispmid_check_ch(param[0], param[1], 0))
+            goto ISPMID_FWRITE_END;
         CameraDebugIQ(param[0], param[1], param[2], param[3]);
     }
     else if (strcmp(cmd, "dbglevel") == 0)
     {
-        sscanf(k_buf, "%s %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3]);
+        sscanf(k_buf, "%31s %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3]);
+        if (_ispmid_check_ch(param[0], param[1], 0))
+            goto ISPMID_FWRITE_END;
         CameraSetChDebugLevel(param[0], param[1], param[2], param[3]);
     }
     else if (strcmp(cmd, "vif_pat_on") == 0)
     {
         u32 nDevId;
 
-        sscanf(k_buf, "%s %d %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3], &param[4]);
+        sscanf(k_buf, "%31s %d %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3], &param[4]);
         nDevId = (param[0] < DEV_MAX_NUM) ? param[0] : 0;
         CameraConfig_VIF_Pattern_Gen_Interface(nDevId, 1, param[2], param[3], param[4]);
     }
@@ -581,7 +613,7 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
     {
         u32 nDevId;
 
-        sscanf(k_buf, "%s %d %d", cmd, &param[0], &param[1]);
+        sscanf(k_buf, "%31s %d %d", cmd, &param[0], &param[1]);
         nDevId = (param[0] < DEV_MAX_NUM) ? param[0] : 0;
         CameraConfig_VIF_Pattern_Gen_Interface(nDevId, 0, 0, 0, 0);
     }
@@ -590,7 +622,7 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
         u32 nDevId, nCh;
         CameraMode_e eMode = eRealTimeModeNoHDR;
 
-        sscanf(k_buf, "%s %d %d", cmd, &param[0], &param[1]);
+        sscanf(k_buf, "%31s %d %d", cmd, &param[0], &param[1]);
         nDevId = (param[0] < DEV_MAX_NUM) ? param[0] : 0;
         nCh = (param[1] < CH_MAX_NUM) ? param[1] : 0;
         if (g_tIspMidHandler[nDevId].pChData[nCh])
@@ -602,7 +634,7 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
         u32 nDevId, nCh;
         CameraMode_e eMode = eRealTimeModeNoHDR;
 
-        sscanf(k_buf, "%s %d %d", cmd, &param[0], &param[1]);
+        sscanf(k_buf, "%31s %d %d", cmd, &param[0], &param[1]);
         nDevId = (param[0] < DEV_MAX_NUM) ? param[0] : 0;
         nCh = (param[1] < CH_MAX_NUM) ? param[1] : 0;
         if (g_tIspMidHandler[nDevId].pChData[nCh])
@@ -611,7 +643,7 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
     }
     else if (strcmp(cmd, "skip_func") == 0)
     {
-        sscanf(k_buf, "%s %d", cmd, &param[0]);
+        sscanf(k_buf, "%31s %d", cmd, &param[0]);
         CamOsPrintf("\n[Isp Skip] 0x%x\n", param[0]);
 
         switch (param[0])
@@ -676,7 +708,9 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
     }
     else if (strcmp(cmd, "ae_gain") == 0)
     {
-        sscanf(k_buf, "%s %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3]);
+        sscanf(k_buf, "%31s %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3]);
+        if (_ispmid_check_ch(0, param[0], 1))
+            goto ISPMID_FWRITE_END;
 
         if (param[1] == 0)
             param[1] = 1024;
@@ -695,7 +729,9 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
     }
     else if (strcmp(cmd, "awb_gain") == 0)
     {
-        sscanf(k_buf, "%s %d %d %d", cmd, &param[0], &param[1], &param[2]);
+        sscanf(k_buf, "%31s %d %d %d", cmd, &param[0], &param[1], &param[2]);
+        if (_ispmid_check_ch(0, param[0], 1))
+            goto ISPMID_FWRITE_END;
 
         if (param[1] == 0)
             param[1] = 1024;
@@ -718,10 +754,13 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
         u32 nBufType;
         char stFileName[64];
 
-        sscanf(k_buf, "%s %d %d %d", cmd, &param[0], &param[1], &param[2]);
+        sscanf(k_buf, "%31s %d %d %d", cmd, &param[0], &param[1], &param[2]);
         nDevId = param[0];
         nCh = param[1];
         nBufType = param[2];
+
+        if (_ispmid_check_ch(nDevId, nCh, 1))
+            goto ISPMID_FWRITE_END;
 
         switch (nBufType)
         {
@@ -792,10 +831,13 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
         CameraRawStoreNode_e eNode;
         u32 u32TmpBufSize = 0;
 
-        sscanf(k_buf, "%s %d %d %d", cmd, &param[0], &param[1], &param[2]);
+        sscanf(k_buf, "%31s %d %d %d", cmd, &param[0], &param[1], &param[2]);
         nDevId = param[0];
         nCh = param[1];
         u32Node = param[2];
+
+        if (_ispmid_check_ch(nDevId, nCh, 1))
+            goto ISPMID_FWRITE_END;
 
         if (u32Node == 0)
         {
@@ -855,8 +897,10 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
         u32 _ch = 0;
         u32 _ctl_id = 0;
 
-        sscanf(k_buf, "%s %u %u %u %u", cmd, &_dev, &_ch, &_ctl_id, &param[0]);
+        sscanf(k_buf, "%31s %u %u %u %u", cmd, &_dev, &_ch, &_ctl_id, &param[0]);
         ISPMID_DBG("cus3adbg %u %u %u %u", _dev, _ch, _ctl_id, param[0]);
+        if (_ispmid_check_ch(_dev, 0, 0))
+            goto ISPMID_FWRITE_END;
         IspmidDebugEvent(_dev, _ch, _ctl_id, param[0]);
     }
     else
@@ -928,7 +972,7 @@ static ssize_t ispmid_isproot_store(struct device *dev, struct device_attribute 
 {
     int n;
 
-    strcpy(g_IspRoot, buf);
+    strscpy(g_IspRoot, buf, sizeof(g_IspRoot));
 
     for (n = 0; n < sizeof(g_IspRoot); n++)
     {

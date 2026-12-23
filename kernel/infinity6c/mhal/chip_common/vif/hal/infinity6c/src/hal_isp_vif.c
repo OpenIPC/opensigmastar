@@ -404,6 +404,8 @@ int HalVifIspWdmaReset(ISP_HAL_HANDLE hnd, VifIspWdmaId_e id)
     VifIspWdmaId_e wdma_id = (id / 2) * 2;
     volatile infinity6c_reg_isp_dmag *dma = _HalVifIspWdmaBase(hnd, wdma_id);
     u16 sel;
+    u32 u32Timeout = 100000;
+    int ret = 0;
 
     switch (id / 2)
     {
@@ -428,6 +430,13 @@ int HalVifIspWdmaReset(ISP_HAL_HANDLE hnd, VifIspWdmaId_e id)
 
     while ((dma->reg_axitest_out | (dma->reg_axitest_out_1 << 16)) != 0)
     {
+        if (u32Timeout-- == 0)
+        {
+            CamOsPrintf("[%s] wdma %d reset timeout\n", __FUNCTION__, id);
+            ret = -1;
+            break;
+        }
+        CamOsUsDelay(1);
     }
 
     sgdma->reg_swrst_eng = 0;
@@ -435,7 +444,7 @@ int HalVifIspWdmaReset(ISP_HAL_HANDLE hnd, VifIspWdmaId_e id)
     sgdma->reg_swrst_top = 0;
     sgdma->reg_wdma_en = 0;
 
-    return 0;
+    return ret;
 }
 
 int HalVifIspAffReset(ISP_HAL_HANDLE hnd, unsigned int nAffId)
