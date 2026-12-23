@@ -293,7 +293,7 @@ static void MI_VIF_IOCTL_ProcessExit(MI_COMMON_Client_t *client)
     CamOsMutexUnlock(&mutex);
 }
 
-MODULE_LICENSE("Proprietary");
+MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Sigmastar");
 
 static MI_DEVICE_Object_t EXTRA_MODULE_NAME__midevice = {

@@ -219,7 +219,7 @@ static void MI_SCL_IOCTL_ProcessInit(MI_COMMON_Client_t *client);
 static void MI_SCL_IOCTL_ProcessExit(MI_COMMON_Client_t *client);
 static inline void MI_SCL_IOCTL_Insmod(const char *name);
 
-MODULE_LICENSE("Proprietary");
+MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Sigmastar");
 
 static MI_DEVICE_Object_t EXTRA_MODULE_NAME__midevice = {

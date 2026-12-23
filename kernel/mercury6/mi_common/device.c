@@ -503,5 +503,5 @@ static void __exit core_module_exit(void)
 module_init(core_module_init);
 module_exit(core_module_exit);
 
-MODULE_LICENSE("Proprietary");
+MODULE_LICENSE("GPL");
 MODULE_AUTHOR("colin.hu <colin.hu@sigmastar.com.cn>");

@@ -425,7 +425,7 @@ static MI_DEVICE_WrapperFunction_t g_ioctlTable[E_MI_ISP_CMD_MAX] = {
     [E_MI_ISP_CMD_GET_SUBCHNID] = MI_ISP_IOCTL_GetSubChnId,
 };
 
-MODULE_LICENSE("Proprietary");
+MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Sigmastar");
 
 static MI_DEVICE_Object_t EXTRA_MODULE_NAME__midevice = {

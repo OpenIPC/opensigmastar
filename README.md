@@ -269,8 +269,10 @@ are GPL-2.0, as kernel modules. The vendor sources under `kernel/hdmitx`,
 `kernel/disp`, `kernel/panel`, `kernel/rgn` and `kernel/common` and the headers
 under `include/` and `userspace/mercury6/libcam_{os,fs}_wrapper` keep
 SigmaStar's own notices. The modules and libraries under `kernel/mercury6` and
-`userspace/mercury6` are rebuilt from SigmaStar's binaries and keep the
-licence SigmaStar declared for each (mostly `MODULE_LICENSE("PROPRIETARY")`).
+`userspace/mercury6` are rebuilt from SigmaStar's binaries, which declare
+`MODULE_LICENSE("PROPRIETARY")` for most modules; the source here is our work
+and its modules are tagged GPL. The files in `kernel/mercury6/sensordriver` are
+SigmaStar's and keep their notices and their tag.
 The third-party code in `kernel/mercury6/mi_ldc`
 (cJSON, math-sll and the Simd Library, MIT; ncnn, BSD-3) keeps its own
 licence headers.

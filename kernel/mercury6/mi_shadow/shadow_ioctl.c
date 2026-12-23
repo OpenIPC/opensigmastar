@@ -202,7 +202,7 @@ static void mi_shadow_process_exit(MI_COMMON_Client_t *client)
     CamOsMutexUnlock(&mutex);
 }
 
-MODULE_LICENSE("Proprietary");
+MODULE_LICENSE("GPL");
 MODULE_AUTHOR("colin.hu <colin.hu@sigmastar.com.cn>");
 
 static MI_DEVICE_Object_t EXTRA_MODULE_NAME__midevice = {

@@ -27,4 +27,4 @@ module_exit(mhal_driver_exit);
 
 MODULE_DESCRIPTION("MHal");
 MODULE_AUTHOR("SigmaStar");
-MODULE_LICENSE("PROPRIETARY");
+MODULE_LICENSE("GPL");

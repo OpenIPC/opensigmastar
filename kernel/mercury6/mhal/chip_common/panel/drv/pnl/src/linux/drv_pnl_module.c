@@ -112,8 +112,4 @@ module_exit(DrvPnlModuleExit);
 
 MODULE_AUTHOR("CAMDRIVER");
 MODULE_DESCRIPTION("camdriver panel ioctrl driver");
-#ifdef SUPPORT_GPL_SYMBOL
 MODULE_LICENSE("GPL");
-#else
-MODULE_LICENSE("PROPRIETARY");
-#endif
