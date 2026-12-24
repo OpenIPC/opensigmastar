@@ -14,7 +14,7 @@ I6C_SYSCALL_USERS := $(filter-out libmi_sys libmi_common,$(I6C_LIBS))
 $(foreach l,$(I6C_SYSCALL_USERS),$(eval I6C_LIBS_$(l) += -L$(OUT) -lmi_sys))
 $(foreach l,$(I6C_SYSCALL_USERS),$(eval $(OUT)/$(l).so: $(OUT)/libmi_sys.so))
 
-I6C_PRINT_USERS := $(filter libmi_ldc libmi_rgn libmi_shadow,$(I6C_LIBS))
+I6C_PRINT_USERS := $(filter-out libmi_common,$(sort $(notdir $(patsubst %/,%,$(dir $(shell grep -l mi_print.h $(I6C_LIBS:%=$(I6C)/%/*.c)))))))
 $(foreach l,$(I6C_PRINT_USERS),$(eval I6C_LIBS_$(l) += -lmi_common))
 $(foreach l,$(I6C_PRINT_USERS),$(eval $(OUT)/$(l).so: $(OUT)/libmi_common.so))
 

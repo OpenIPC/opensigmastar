@@ -14,6 +14,11 @@ typedef enum
 
 typedef struct
 {
+    unsigned long nPriv[7];
+} CamOsMutex_t;
+
+typedef struct
+{
     unsigned long nPriv[5];
 } CamOsTsem_t;
 
@@ -36,6 +41,11 @@ typedef struct
 
 typedef void *CamOsThread;
 
+CamOsRet_e CamOsPrintf(const char *szFmt, ...);
+CamOsRet_e CamOsMutexInit(CamOsMutex_t *ptMutex);
+CamOsRet_e CamOsMutexDestroy(CamOsMutex_t *ptMutex);
+CamOsRet_e CamOsMutexLock(CamOsMutex_t *ptMutex);
+CamOsRet_e CamOsMutexUnlock(CamOsMutex_t *ptMutex);
 CamOsRet_e CamOsTsemInit(CamOsTsem_t *ptTsem, unsigned int nVal);
 CamOsRet_e CamOsTsemDeinit(CamOsTsem_t *ptTsem);
 void CamOsTsemDown(CamOsTsem_t *ptTsem);
