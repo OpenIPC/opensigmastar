@@ -9,7 +9,9 @@ I6C_LDFLAGS := -shared -Wl,--hash-style=gnu
 
 i6c_mod = $(patsubst libmi_%,%,$(1))
 
-all: $(I6C_LIBS)
+I6C_ARCHIVES := libMVE_LINUX
+
+all: $(I6C_LIBS) $(I6C_ARCHIVES)
 
 I6C_SYSCALL_USERS := $(filter-out libmi_sys libmi_common libcam_os_wrapper libcam_fs_wrapper libispalgo libfbc_decode libg711 libg726 $(I6C_AUDIO_USERS),$(I6C_LIBS))
 $(foreach l,$(I6C_SYSCALL_USERS),$(eval I6C_LIBS_$(l) += -L$(OUT) -lmi_sys))
@@ -67,3 +69,35 @@ $(OUT)/$(1).so: $(wildcard $(I6C)/$(1)/*.c) $(wildcard $(I6C)/$(1)/*.h) $(wildca
 .PHONY: $(1)
 endef
 $(foreach l,$(I6C_LIBS),$(eval $(call i6c_lib,$(l))))
+
+I6C_ACFLAGS := $(I6C_CFLAGS) -D_GNU_SOURCE
+I6C_ACXXFLAGS := -DNDEBUG -fno-exceptions -fno-rtti -fno-threadsafe-statics
+
+I6C_MVE := $(I6C_KERNEL)/../mercury6/mi_ldc
+I6C_A_SRC_libMVE_LINUX := $(filter-out %/mi_mve_multiband_blending.c,$(wildcard $(I6C_MVE)/mve/*.c $(I6C_MVE)/mve/*.cpp $(I6C_MVE)/mve/Simd/*.cpp))
+I6C_A_DEP_libMVE_LINUX := $(wildcard $(I6C_MVE)/mi_mve.h $(I6C_MVE)/mve/*.h $(I6C_MVE)/mve/Simd/*.h)
+I6C_A_CFLAGS_libMVE_LINUX := -ffast-math -DMVE_CHIP_ID=0xF9 -DMVE_PHY_ADDR_64 -DCAM_OS_LINUX_USER
+I6C_A_INC_libMVE_LINUX := -I$(I6C_MVE)/mve -I$(I6C_MVE) -I$(I6C)/libcam_os_wrapper
+I6C_A_CXXFLAGS_libMVE_LINUX := -Wno-maybe-uninitialized
+I6C_A_API_libMVE_LINUX := $(addprefix MI_MVE_,Init Uninit AllocateImage FreeImage AllocateBuffer FreeBuffer ConfigPadding Resize AlphaBlending)
+
+i6c_aobj = $(OUT)/obj/$(1)/$(basename $(notdir $(2))).o
+
+define i6c_aobj_rule
+$(call i6c_aobj,$(1),$(2)): $(2) $(I6C_A_DEP_$(1))
+	@mkdir -p $$(@D)
+	$(if $(filter %.cpp,$(2)),$(CROSS_COMPILE)g++,$(CC)) $(I6C_A_INC_$(1)) $(I6C_ACFLAGS) $(if $(filter %.cpp,$(2)),$(I6C_ACXXFLAGS)) \
+		$(I6C_A_CFLAGS_$(1)) $(if $(filter %.cpp,$(2)),$(I6C_A_CXXFLAGS_$(1))) -c -o $$@ $$<
+endef
+
+define i6c_archive
+$(1): $(OUT)/$(1).a
+$(OUT)/$(1).a: $(foreach s,$(I6C_A_SRC_$(1)),$(call i6c_aobj,$(1),$(s)))
+	rm -f $$@
+	$(if $(I6C_A_API_$(1)),$(CROSS_COMPILE)ld -r --gc-sections $(addprefix -u ,$(I6C_A_API_$(1))) -o $(OUT)/obj/$(1).o $$^
+	$(CROSS_COMPILE)objcopy --strip-unneeded $(addprefix --keep-global-symbol=,$(I6C_A_API_$(1))) $(OUT)/obj/$(1).o)
+	$(CROSS_COMPILE)ar rcsD $$@ $(if $(I6C_A_API_$(1)),$(OUT)/obj/$(1).o,$$^)
+.PHONY: $(1)
+endef
+$(foreach a,$(I6C_ARCHIVES),$(foreach s,$(I6C_A_SRC_$(a)),$(eval $(call i6c_aobj_rule,$(a),$(s)))))
+$(foreach a,$(I6C_ARCHIVES),$(eval $(call i6c_archive,$(a))))

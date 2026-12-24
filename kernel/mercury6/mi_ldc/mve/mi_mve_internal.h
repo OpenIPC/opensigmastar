@@ -16,7 +16,7 @@
 
 typedef struct _MVE_MEM_INFO_S
 {
-    void *pu32PhyAddr;
+    MVE_PHY_ADDR pu32PhyAddr;
     uint8_t *pu8VirAddr;
     uint32_t u32Size;
 } MVE_MEM_INFO_S;
