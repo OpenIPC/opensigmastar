@@ -577,9 +577,9 @@ static void update_filter(struct aed_ns *ns, float energy)
     apply_filter(ns);
 
     factor = overall_gain(ns, energy);
-    scale_bins(ns->re, factor, AED_BINS - 1);
-    scale_bins(ns->im, factor, AED_BINS - 1);
-    scale_bins(ns->gain, factor, AED_BINS - 1);
+    scale_bins(ns->re, factor, AED_BINS);
+    scale_bins(ns->im, factor, AED_BINS);
+    scale_bins(ns->gain, factor, AED_BINS);
 }
 
 void aed_ns_process(struct aed_ns *ns, float *spectrum)
@@ -605,13 +605,13 @@ void aed_ns_process(struct aed_ns *ns, float *spectrum)
     if (ns->frame == 1)
         update_filter(ns, energy);
     else
-        for (i = 0; i < AED_BINS - 1; i++)
+        for (i = 0; i < AED_BINS; i++)
         {
             ns->re[i] *= ns->gain[i];
             ns->im[i] *= ns->gain[i];
         }
 
-    for (i = 0; i < AED_BINS - 1; i++)
+    for (i = 0; i < AED_BINS; i++)
     {
         spectrum[2 * i]     = ns->re[i] * SPECTRUM_RESTORE;
         spectrum[2 * i + 1] = ns->im[i] * SPECTRUM_RESTORE;
