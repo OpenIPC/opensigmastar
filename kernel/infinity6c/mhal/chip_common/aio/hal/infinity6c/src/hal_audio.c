@@ -3250,8 +3250,6 @@ int HalAudDigMicSetGain(CHIP_AI_DMIC_e eDmic, S8 s8Gain, S8 ch)
         return -1;
     }
 
-    g_nDmicGain[E_CHIP_AI_DMIC_A][ch] = s8Gain;
-
     nGain = s8Gain;
     if (g_eDmicSmpRat[E_CHIP_AI_DMIC_A] == E_AUD_RATE_48K || g_eDmicSmpRat[E_CHIP_AI_DMIC_A] == E_AUD_RATE_32K)
     {
@@ -3299,6 +3297,7 @@ int HalAudDigMicSetGain(CHIP_AI_DMIC_e eDmic, S8 s8Gain, S8 ch)
         return -1;
     }
 
+    g_nDmicGain[E_CHIP_AI_DMIC_A][ch] = s8Gain;
     HalBachWriteReg(E_BACH_REG_BANK3, nAddr, nRegMsk, nGain << nPos);
     return 0;
 }

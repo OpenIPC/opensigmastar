@@ -3053,6 +3053,11 @@ MI_S32 MI_ISP_IQ_ApiExecuteCmd(MI_U32 DevId, MI_U32 Channel, MI_U32 cmd_type, MI
     MI_U8 *pParamArray[6] = {0};
     MI_U16 i;
 
+    if (u16ParamNum > ARRAY_SIZE(pParamArray))
+    {
+        return -1;
+    }
+
     for (i = 0; i < u16ParamNum; i++)
     {
         pParamArray[i] = param_buf + sizeof(MI_U16) * 2 + sizeof(MI_U32) * u16ParamNum + pParamOffset[i];
@@ -3148,6 +3153,7 @@ MI_S32 MI_ISP_IQ_ApiCmdLoadBinFile(MI_U32 DevId, MI_U32 Channel, MI_U8 *bindata_
         else
         {
             ISPMID_DBG("Failed to Compare magic key : 0x%x\n", magicKey);
+            return -1;
         }
     }
 

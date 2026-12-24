@@ -184,17 +184,22 @@ inline MI_S32 _MI_SYS_Cmdq_RegisterIsrCallBack(MI_SYS_Cmdq_Info_t *pstCMDQ, void
 
 MI_SYS_Cmdq_Info_t *MI_SYS_Cmdq_GetCMDQ(MI_SYS_DevPass_t *pstDevPass)
 {
-    MI_SYS_ModDev_t *          pstModDev    = pstDevPass->pstModDev;
-    MI_ModuleId_e              eModuleId    = pstModDev->eModuleId;
-    MI_U32                     u32DevId     = pstModDev->u32DevId;
-    MI_S32                     s32PassId    = pstDevPass->s32PassId;
-    MI_SYS_Cmdq_Info_t *       pstCmdq      = NULL;
+    MI_SYS_ModDev_t *          pstModDev;
+    MI_ModuleId_e              eModuleId;
+    MI_U32                     u32DevId;
+    MI_S32                     s32PassId;
+    MI_SYS_Cmdq_Info_t *       pstCmdq = NULL;
     MHAL_CMDQ_BufDescript_t    stReqCmdqBuf;
     MHAL_CMDQ_CmdqInterface_t *pstOriginalCMDQ;
     MI_S32                     s32CmdqId;
 
     MI_SYS_BUG_ON(291, !pstDevPass);
     MI_SYS_BUG_ON(292, pstDevPass->u32MagicNumber != __MI_SYS_DEVPASS_MAGIC_NUM__);
+
+    pstModDev = pstDevPass->pstModDev;
+    eModuleId = pstModDev->eModuleId;
+    u32DevId  = pstModDev->u32DevId;
+    s32PassId = pstDevPass->s32PassId;
 
     memset(&stReqCmdqBuf, 0, sizeof(stReqCmdqBuf));
     if (_MI_SYS_IMPL_RejectCmdq(pstDevPass))

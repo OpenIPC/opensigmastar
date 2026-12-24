@@ -28,12 +28,13 @@ inline MI_S32 MI_SYS_Frc_ResetOutputPort(MI_SYS_OutputPort_t *pstOutputPort);
 
 static inline MI_BOOL _MI_SYS_Frc_IsInputPortEnabled(MI_SYS_InputPort_t *pstInputPort)
 {
+    MI_SYS_BUG_ON(49, !pstInputPort);
     if (pstInputPort->bVirtualUserPort)
     {
         return pstInputPort->bPortEnable && pstInputPort->pstBindPeerOutputPort->pstChnPass->pstDevChn->bChnEnable
                && pstInputPort->pstBindPeerOutputPort->bPortEnable;
     }
-    MI_SYS_BUG_ON(49, !pstInputPort || !pstInputPort->pstChnPass || !pstInputPort->pstChnPass->pstDevChn);
+    MI_SYS_BUG_ON(49, !pstInputPort->pstChnPass || !pstInputPort->pstChnPass->pstDevChn);
     return pstInputPort->pstChnPass->pstDevChn->bChnEnable && pstInputPort->bPortEnable;
 }
 

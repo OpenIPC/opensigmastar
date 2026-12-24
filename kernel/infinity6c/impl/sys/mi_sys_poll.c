@@ -51,7 +51,7 @@ static long MI_COMMON_Ioctl(struct file *filp, unsigned int cmd, unsigned long p
     MI_COMMON_PollFileWrapper_t *f           = filp->private_data;
     MI_COMMON_PollFile_t *       pstPollFile = (MI_COMMON_PollFile_t *)ptr;
 
-    if (!filp || !pstPollFile || !f)
+    if (!pstPollFile || !f)
     {
         return MI_ERR_SYS_ILLEGAL_PARAM;
     }

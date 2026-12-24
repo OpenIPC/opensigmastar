@@ -757,7 +757,7 @@ static MI_S32 _MI_RGN_DRV_GetModTypeCapability(MI_ModuleId_e eModId, mi_rgn_DrvM
     {
         stMhalChipCapCfg.eCapType = E_MHAL_RGN_CHIP_GOP_XPOS_OVERLAP_SUPPORT;
         MhalRgnGetChipCapability(&stMhalChipCapCfg);
-        pstModTypeCap->bSupportOverlap = stMhalChipCapCfg.u32OutData;
+        pstModTypeCap->bSupportXPosOverlap = stMhalChipCapCfg.u32OutData;
     }
     for (i = 0; i < E_MI_RGN_PIXEL_FORMAT_MAX; i++)
     {
@@ -813,7 +813,7 @@ static MI_S32 _MI_RGN_DRV_GetChnPortListHead(MI_RGN_ChnPort_t *pstChnPort, MI_RG
     CAM_OS_HASH_FOR_EACH_POSSIBLE(g_rgnChnHashMap, pstHashMapHead, stHlistNode, pstChnPort->s32ChnId)
     {
         if (pstChnPort->eModId == pstHashMapHead->stChnPort.eModId && pstChnPort->s32DevId == pstHashMapHead->stChnPort.s32DevId
-            && pstChnPort->s32PortId == pstHashMapHead->stChnPort.s32PortId)
+            && pstChnPort->s32ChnId == pstHashMapHead->stChnPort.s32ChnId && pstChnPort->s32PortId == pstHashMapHead->stChnPort.s32PortId)
         {
             *ppstChPortListHead = &pstHashMapHead->stChnPortHeadData;
             CamOsRtMutexUnlock(&g_headDataSem);
@@ -2600,7 +2600,7 @@ static MI_S32 _MI_RGN_DRV_UpdateFrontBuffer(MI_U8 idx, MI_RGN_ChnPort_t *pstChnP
     if (idx >= pstChPortHeadData->u8GopHwGwinCnt)
     {
         DBG_ERR(3638, "Wrong idx\n");
-        return s32ErrorCode;
+        return MI_ERR_RGN_ILLEGAL_PARAM;
     }
     CamOsRtMutexLock(&pstChPortHeadData->gstBlankinglock);
     pstGwinInfo = &pstChPortHeadData->pastChnPortGwinInfo[idx];
@@ -2634,7 +2634,7 @@ static MI_S32 _MI_RGN_DRV_ClearFrontBuffer(MI_U8 idx, MI_RGN_ChnPort_t *pstChnPo
     if (idx >= pstChPortHeadData->u8GopHwGwinCnt)
     {
         DBG_ERR(3671, "Wrong idx\n");
-        return s32ErrorCode;
+        return MI_ERR_RGN_ILLEGAL_PARAM;
     }
     CamOsRtMutexLock(&pstChPortHeadData->gstBlankinglock);
     if (pstChPortHeadData->pastChnPortGwinInfo[idx].stFrontBufferInfo.bBufSetbyFb)

@@ -240,7 +240,7 @@ void MI_VIF_DEBUG_ChangeBuf(MI_VIF_IMPL_DevRes_t *pstDevRes, mi_sys_ChnOutputTas
             }
 
             CamOsGetMonotonicTime(&stTime);
-            u64time = stTime.nNanoSec / (stTime.nNanoSec & 0xfff);
+            u64time = stTime.nNanoSec / ((stTime.nNanoSec & 0xfff) | 1);
 
             CamOsMathDivU64(u64time, u32BuffSize, &u64Random);
             u32ChangeSize = u64Random;

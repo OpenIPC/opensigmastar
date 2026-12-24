@@ -263,9 +263,11 @@ int hal_swdisp_isr_handle(uint32_t dev_id)
 {
     uint32_t u32TaskId;
 
-    Hal_Ipu_GetSwdispTask(dev_id, &u32TaskId);
-    CamOsPrintf("swdisp handle %d, %d\n", dev_id, u32TaskId);
-    sgs_swdisp_dispatchCallbackOffline(dev_id, u32TaskId);
+    if (Hal_Ipu_GetSwdispTask(dev_id, &u32TaskId) == 0)
+    {
+        CamOsPrintf("swdisp handle %d, %d\n", dev_id, u32TaskId);
+        sgs_swdisp_dispatchCallbackOffline(dev_id, u32TaskId);
+    }
     Hal_Ipu_ClearSwdispIrq(dev_id);
 
     return 0;

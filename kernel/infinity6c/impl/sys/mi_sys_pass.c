@@ -3453,7 +3453,7 @@ MI_S32 MI_SYS_Pass_NotifySyncDevConfig(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_S32 
 
     vEnterJiffies = CamOsGetJiffies();
     MI_SYS_BUG_ON(4672, pstModDev->u32MagicNumber != __MI_SYS_MAGIC_NUM__);
-    MI_SYS_BUG_ON(4673, s32PassId < 0 || s32PassId > pstModDev->u32DevPassNum);
+    MI_SYS_BUG_ON(4673, s32PassId < 0 || s32PassId >= pstModDev->u32DevPassNum);
     pstDevPass = &pstModDev->pstDevPasses[s32PassId];
 
     CamOsTsemDown(&pstDevPass->stSyncDevSemlock);
@@ -3490,7 +3490,7 @@ void MI_SYS_Pass_NotifyWakeupISREvent(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_S32 s
     MI_SYS_DevPass_t *pstDevPass;
 
     MI_SYS_BUG_ON(4715, pstModDev->u32MagicNumber != __MI_SYS_MAGIC_NUM__);
-    MI_SYS_BUG_ON(4716, s32PassId < 0 || s32PassId > pstModDev->u32DevPassNum);
+    MI_SYS_BUG_ON(4716, s32PassId < 0 || s32PassId >= pstModDev->u32DevPassNum);
     pstDevPass = &pstModDev->pstDevPasses[s32PassId];
 
     if (_MI_SYS_IMPL_RejectCmdq(pstDevPass)
@@ -3498,7 +3498,7 @@ void MI_SYS_Pass_NotifyWakeupISREvent(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_S32 s
     {
         if (pstDevPass->pstModDev->bEnableChnIsrCheck)
         {
-            BUG_ON(s32ChnId < 0 && s32ChnId >= pstDevPass->pstModDev->u32DevChnNum);
+            BUG_ON(s32ChnId < 0 || s32ChnId >= pstDevPass->pstModDev->u32DevChnNum);
             CamOsAtomicIncReturn(&pstDevPass->pstModDev->astDevChn[s32ChnId].chnIsrDone);
         }
         pstDevPass->last_async_wakeup_event_NS = mi_sys_get_boot_time_in_ns();

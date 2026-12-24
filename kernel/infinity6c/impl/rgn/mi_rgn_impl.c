@@ -827,6 +827,8 @@ static MI_S32 _MI_RGN_IMPL_DumpChannelPortInfo(MI_SYS_DEBUG_HANDLE_t handle, MI_
     {
         CAM_OS_LIST_FOR_EACH_ENTRY(pstWl, &pstHl->handleToWinHandler, handleToWinHandler)
         {
+            memset(&stChPort, 0, sizeof(stChPort));
+            memset(&stChnPortPara, 0, sizeof(stChnPortPara));
             g_stRegionList.stWinManger.fpGetChPort(pstWl->hWinHandler, &stChPort);
             g_stRegionList.stWinManger.fpGetAttr(pstWl->hWinHandler, &stChnPortPara);
             pstChnPort = CamOsMemAlloc(sizeof(MI_RGN_IMPL_DumpChnPort_t));

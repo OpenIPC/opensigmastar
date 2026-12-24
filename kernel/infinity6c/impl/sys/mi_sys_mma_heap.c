@@ -1116,7 +1116,11 @@ static inline void *_MI_SYS_Mma_AllocatorVmapKern(MI_SYS_Mma_Allocator_t *pst_mm
 
     MI_SYS_BUG_ON(1385, !pstMmaAllocation);
     if (pstMmaAllocation->kern_vmap_ptr[0])
-        return (void *)pstMmaAllocation->kern_vmap_ptr;
+    {
+        if (pstMmaAllocation->bufCnt > 1)
+            return (void *)pstMmaAllocation->kern_vmap_ptr;
+        return (void *)pstMmaAllocation->kern_vmap_ptr[0];
+    }
 
     do
     {

@@ -1018,9 +1018,9 @@ static MI_S32 _MI_LDC_IMPL_CreateChannelWrap(MI_LDC_DEV devId, MI_LDC_CHN chnId)
     MI_LDC_IMPL_ChnInfo_t *pstChnInfo     = NULL;
     MI_U32                 u32ChnInfoSize = sizeof(MI_LDC_IMPL_ChnInfo_t);
 
-    if (chnId > LDC_MAX_CHN_NUM)
+    if (chnId >= LDC_MAX_CHN_NUM)
     {
-        LDC_IMPL_ERR(1496, "Chn %d, overrange >= %d\n", chnId, LDC_MAX_DEV_NUM);
+        LDC_IMPL_ERR(1496, "Chn %d, overrange >= %d\n", chnId, LDC_MAX_CHN_NUM);
         return MI_ERR_LDC_INVALID_CHNID;
     }
 

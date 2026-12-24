@@ -12849,6 +12849,7 @@ void MI_VENC_IMPL_DeInit(void)
         return;
     }
     CamOsTsemUp(&g_stModRes.semLock);
+    printk(KERN_NOTICE "[MI_VENC] DeInit\n");
 
     DBG_EXIT(15700, "\n");
 }
@@ -13080,7 +13081,7 @@ static MS_S32 _MI_VENC_IMPL_MhalVencGetParam(MI_VENC_IMPL_ChnRes_t *pstChnRes, M
     }
     VENC_CHECK_NULL(16002, pstChnRes->pstDevRes->apstDrv[eDevType]);
 
-    if (!pstChnRes->pstDevRes->apstDrv[eDevType]->SetParam)
+    if (!pstChnRes->pstDevRes->apstDrv[eDevType]->GetParam)
     {
         return MI_SUCCESS;
     }

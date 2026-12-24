@@ -1443,7 +1443,7 @@ s32 MDrvCmdqCmdDelay(void *pPriv, u32 nTimens)
     MdrvCmdCalcuTimeoutVlaue(nTimens, &nTimeBase, &nTimeCount);
     CMDQ_DBG(CMDQ_DBG_LVL_IRQ, "[CMDQ]delay cmd%d (%u)ns (%u-%u)\n", pPrivData->nCmdqDrvIpId, nTimens, nTimeBase,
              nTimeCount);
-    backupISRMask = HalCmdqGetIsrMsk(pPrivData->CmdqIpId);
+    backupISRMask = HalCmdqGetIsrMsk(pPrivData->nCmdqDrvIpId);
     nRegValue = nTimeCount & 0xFFFF;
     nSetJumpTimeValue = ((nTimeCount >> 16) & 0xF) | (nTimeBase << 8) | 0x80;
 

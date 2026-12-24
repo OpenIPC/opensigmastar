@@ -47,7 +47,7 @@ static inline void _HAL_SCL_UTILITY_GetBufInfo(void **ppvRegBuf, MI_U32 **ppu32R
         enPortId = enRegMd - E_HAL_SCL_UTILITY_REG_MODE_SRAM_TBL_BUF_0;
         *ppvRegBuf = pstCtx ? pstCtx->apvSramTbl[enPortId] : g_apvSramTblBuffer[enPortId];
         *ppu32RegBufCnt = pstCtx ? &pstCtx->au32SramTblCnt[enPortId] : &g_au32SramTblCnt[enPortId];
-        *pu32MaxCnt = HAL_SCL_UTILITY_INQUIRE_CNT;
+        *pu32MaxCnt = pstCtx ? HAL_SCL_CTX_SRAM_TBL_CNT : HAL_SCL_UTILITY_INQUIRE_CNT;
     }
     else if (enRegMd == E_HAL_SCL_UTILITY_REG_MODE_DIRECT_CMDQ_BUF && pstCtx)
     {
@@ -205,7 +205,7 @@ void HAL_SCL_UTILITY_W2BMsk(MI_U32 u32Reg, MI_U16 u16Val, MI_U16 u16Mask, void *
 
     if (*pu32RegBufCnt >= u32MaxCnt)
     {
-        HAL_SCL_ERR("[%s @ %d] Cnt [%d] over max [%d] \n", __FUNCTION__, 259, *pu32RegBufCnt, HAL_SCL_UTILITY_INQUIRE_CNT);
+        HAL_SCL_ERR("[%s @ %d] Cnt [%d] over max [%d] \n", __FUNCTION__, 259, *pu32RegBufCnt, u32MaxCnt);
         return;
     }
     _HAL_SCL_UTILITY_AddRegToBuf(&stCmd, pstCtx, pvRegBuf, pu32RegBufCnt, enRegMd);

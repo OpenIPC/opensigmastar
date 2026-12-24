@@ -99,7 +99,7 @@ MI_BOOL MI_SCL_CHECK_AddrValid(MI_SYS_PixelFormat_e ePixelFormat, MI_PHY *phyBuf
         }
         else if (phyAddr == MI_SCL_CHECK_FAKE_ADDR)
         {
-            bAddrValid = TRUE;
+            continue;
         }
         else if (u64AddrSurplus != 0)
         {
@@ -660,6 +660,10 @@ static inline MI_BOOL _MI_SCL_CHECK_AlignValid(MI_U16 u16Param, MI_U16 u16ParamA
     if (u16Param == 0 || u16ParamAlign == 0)
     {
         DBG_ERR(952, "invalid parameter, param %d , alignment %d\n", u16Param, u16ParamAlign);
+        if (u16ParamAlign == 0)
+        {
+            return FALSE;
+        }
     }
 
     if (u16Param % u16ParamAlign != 0)

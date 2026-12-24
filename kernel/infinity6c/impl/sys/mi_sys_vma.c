@@ -235,7 +235,7 @@ MI_S32 MI_SYS_Vma_MmapToUserVirAddr(MI_SYS_Buf_Ref_t *pstBufRef, MI_BOOL bFlushC
     pVirAddr = pstBufRef->pstBufAllocation->ops.map_user(pstBufRef->pstBufAllocation);
     if (!pVirAddr)
     {
-        DBG_ERR(306, "failed to map va for pid %d\n");
+        DBG_ERR(306, "failed to map va for pid %d\n", current->tgid);
         return MI_ERR_SYS_FAILED;
     }
 
