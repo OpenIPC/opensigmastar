@@ -21,7 +21,7 @@ Status:
 - open: real, not fixed yet; the note says why if there is a reason
 - not a bug: checked again and found intended or without effect
 
-Totals for A, B and +: fixed 206, open 9, not a bug 8. Class C: 52, not fixed.
+Totals for A, B and +: fixed 209, open 9, not a bug 8. Class C: 52, not fixed.
 
 Many of the debug files can be written only by root. Bugs behind them are in
 class A because they are easy to hit, not because every user can reach them.
@@ -184,6 +184,7 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | B | fixed | `mhal/cmdq/drv/src/mhal_cmdq.c` `MHAL_CMDQ_DeinitCmdqMmapInfo` | The "started" flag is cleared before a step that can fail. |  |
 | + | fixed | `impl/scl/mi_scl_check.c` `MI_SCL_CHECK_DestroyDev` | A refused `DestroyDevice` has already lowered the reference count, and the module then prints messages without an end when the application exits. |  |
 | + | fixed | `impl/scl/mi_scl_check.c` | The message "need use Device%d" has no argument (also "port %d no support" and two debug messages). |  |
+| + | fixed | `impl/scl/mi_scl_debug.c` `MI_SCL_DEBUG_ClearBuf` | The channel is checked before it is read from the command, and the port is not checked, so a wrong number stops the kernel. |  |
 
 ## RGN
 
@@ -268,6 +269,7 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | + | fixed | `mhal/vcodec/drv/jpe/sstar_v3/drv_jpe_dev.c` `DrvJpeDevBspRingUpdateAddrInfo` | A JPEG interrupt without a running task reads through NULL. |  |
 | + | open | `mhal/vcodec/drv/sstar_v2/vpuapi/vpuapifunc.c` `DrvVcodecVpuFuncLockCore` | The loop has no limit. |  |
 | + | open | `mhal/vcodec/drv/sstar_v2/vpuapi/vpuapi.c` `DrvVcodecVpuApiGetCodecInstance` | The slot stays used when the second allocation fails. |  |
+| + | fixed | `mhal/chip_common/vcodec/drv/sstar_v2/venc/mhal_venc.c` `MHAL_VENC_Init` | When the JPEG encoder fails to start, the video encoder stays registered. |  |
 
 ## AI
 
@@ -279,6 +281,7 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | A | fixed | `impl/ai/mi_ai_impl.c` `_MI_AI_IMPL_OnPollingAsyncOutputTaskConfigCb` | When the device is not started, a mutex is unlocked that was never taken (also in the enqueue callback). |  |
 | B | fixed | `impl/ai/mi_ai_impl.c` `MI_AI_IMPL_EnableChnGrp` | A channel stays enabled when its output port cannot be enabled. |  |
 | + | open | `impl/ai/mi_ai_impl.c` `MI_AI_IMPL_AttachIf` | The DMA stays open when attaching fails. |  |
+| + | fixed | `interface/src/ai/ai_ioctl.c` `MI_AI_IOCTL_AttachIf` | More than four interfaces overflow an array on the kernel stack before the count is checked. |  |
 
 ## AO
 

@@ -79,7 +79,7 @@ static MI_S32 MI_AI_IOCTL_AttachIf(MI_DEVICE_Context_t *env, void *ptr)
     MI_U8               u8AiIfSize = pstAttachAttr->u8AiIfSize;
 
     memset(aenAiIfs, 0, sizeof(aenAiIfs));
-    memcpy(aenAiIfs, pstAttachAttr->aenAiIfs, sizeof(MI_AI_If_e) * u8AiIfSize);
+    memcpy(aenAiIfs, pstAttachAttr->aenAiIfs, min(sizeof(MI_AI_If_e) * u8AiIfSize, sizeof(aenAiIfs)));
     s32Ret = MI_AI_IMPL_AttachIf(u16DevId, aenAiIfs, u8AiIfSize);
 
     return s32Ret;

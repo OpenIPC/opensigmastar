@@ -16,7 +16,10 @@ MS_S32 MHAL_VENC_Init(void)
         return E_MHAL_ERR_NOT_SUPPORT;
 
     if (DrvJpeProbe(NULL) != 0)
+    {
+        DrvVencRemove(NULL);
         return E_MHAL_ERR_NOT_SUPPORT;
+    }
 
     return 0;
 }

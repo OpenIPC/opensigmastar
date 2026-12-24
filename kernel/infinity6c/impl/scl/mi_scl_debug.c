@@ -1118,16 +1118,16 @@ MI_S32 MI_SCL_DEBUG_ClearBuf(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U
 
     if (argc >= 5)
     {
-        if (!MI_SCL_DEBUG_CHN_VALID(pstDevRes->devId, chnId))
+        chnId    = (MI_U8)MI_SCL_DEBUG_STRTOUL(argv[1]);
+        u8PortId = MI_SCL_DEBUG_STRTOUL(argv[2]);
+        if (!MI_SCL_DEBUG_CHN_VALID(pstDevRes->devId, chnId) || u8PortId >= MI_SCL_OUTPUT_PORT_MAX_NUM)
         {
-            handle.OnPrintOut(handle, "channelID[%d] is not Supported or not Create.\n", chnId);
+            handle.OnPrintOut(handle, "channelID[%d] portID[%d] is not Supported or not Create.\n", chnId, u8PortId);
             return MI_ERR_SCL_NOT_SUPPORT;
         }
         pstChnInfo    = g_stSclModRes.stDevRes[pstDevRes->devId].pstChnRes[chnId];
         pstChnDbgInfo = &pstChnInfo->stChnDbgInfo;
 
-        chnId                            = (MI_U8)MI_SCL_DEBUG_STRTOUL(argv[1]);
-        u8PortId                         = MI_SCL_DEBUG_STRTOUL(argv[2]);
         bClearInpuBuf                    = MI_SCL_DEBUG_STRTOUL(argv[3]);
         bClearOutpuBuf                   = MI_SCL_DEBUG_STRTOUL(argv[4]);
         pstChnDbgInfo->bClearInputBuffer = bClearInpuBuf;
