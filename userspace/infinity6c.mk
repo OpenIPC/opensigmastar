@@ -1,7 +1,7 @@
 I6C := $(CURDIR)/infinity6c
 I6C_KERNEL := $(CURDIR)/../kernel/infinity6c
 
-I6C_LIBS := $(filter-out libaudio_common libSSL_common,$(notdir $(wildcard $(I6C)/lib*)))
+I6C_LIBS := $(filter-out libaudio_common libSSL_common libBF_common,$(notdir $(wildcard $(I6C)/lib*)))
 I6C_AUDIO_USERS := $(sort $(notdir $(patsubst %/,%,$(dir $(shell grep -l audio_common.h $(I6C_LIBS:%=$(I6C)/%/*.[ch]))))))
 I6C_CFLAGS := -march=armv7-a+simd -mfpu=neon -O3 -ffunction-sections -fdata-sections -fPIC -DPIC -Wall \
 	-I$(I6C)/include -I$(CURDIR)/../include/infinity6c
@@ -42,6 +42,12 @@ I6C_LIBS_libmi_vpe += -lmi_isp
 $(OUT)/libmi_vpe.so: $(OUT)/libmi_isp.so
 I6C_LIBS_libmi_sed += -lmi_vdf -lmi_ive -lmi_scl -lmi_venc -lmi_ipu -lpthread
 $(OUT)/libmi_sed.so: $(foreach l,vdf ive scl venc ipu,$(OUT)/libmi_$(l).so)
+
+$(foreach f,SSL BF,$(foreach n,2 4,$(eval I6C_CFLAGS_lib$(f)_$(n)MIC_LINUX += -D$(f)_MICS=$(n) \
+	-I$(I6C)/lib$(f)_common $(wildcard $(I6C)/lib$(f)_common/*.c $(I6C)/lib$(f)_common/*.neon.s))))
+$(foreach f,SSL BF,$(foreach n,2 4,$(eval $(OUT)/lib$(f)_$(n)MIC_LINUX.so: $(wildcard $(I6C)/lib$(f)_common/*))))
+$(foreach n,2 4,$(eval I6C_CFLAGS_libBF_$(n)MIC_LINUX += -Wa,--noexecstack -I$(I6C)/libANR_LINUX $(I6C)/libANR_LINUX/nr_vector.c))
+$(foreach n,2 4,$(eval $(OUT)/libBF_$(n)MIC_LINUX.so: $(wildcard $(I6C)/libANR_LINUX/nr_vector.*)))
 
 $(foreach l,$(I6C_AUDIO_USERS),$(eval I6C_CFLAGS_$(l) += -I$(I6C)/libaudio_common $(wildcard $(I6C)/libaudio_common/*.c)))
 $(foreach l,$(I6C_AUDIO_USERS),$(eval I6C_LIBS_$(l) += -Wl,--gc-sections -lm))
