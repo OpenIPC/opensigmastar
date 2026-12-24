@@ -18,11 +18,11 @@ Class:
 Status:
 
 - fixed: fixed in this repository
-- open: real, not fixed yet; the note says why if there is a reason
+- kept: real, but left as it is on purpose; the note says why
 - not a bug: checked again and found intended or without effect
 
-Totals for A, B and +: fixed 217, open 1, not a bug 9. Class C: fixed 43 (one of
-them partly), open 6, not a bug 2.
+Totals for A, B and +: fixed 219, kept 1, not a bug 9. Class C: fixed 49, not a
+bug 2.
 
 Many of the debug files can be written only by root. Bugs behind them are in
 class A because they are easy to hit, not because every user can reach them.
@@ -112,7 +112,7 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | A | fixed | `mhal/ispmid/src/common/isplog.c` `IspLogPrintTimeStamp` | The time log runs past its 512-byte buffer (also in the ISP scaler). | both places |
 | A | not a bug | `mhal/ispalgo/hal/infinity6c/src/camalgo/iq_api.c` `IQ_API20_SET_WDRCurveFull` | Entry 0 of the tuning tables is used for every ISO. | the entries of these tables are strength levels, not ISO steps: the dark-tone setting selects the entry, and level 0 is the "off" curve; the default values are also taken from entry 0 |
 | A | fixed | `mhal/ispalgo/hal/infinity6c/src/camalgo/iq_api.c` IQ_API20_SET_YEE, IQ_API20_SET_YEE_EX | A tuning byte indexes a 16-entry table without a check. | limited to 15 |
-| A | open | `mhal/ispalgo/hal/infinity6c/src/camalgo/iq_regset.c` `IQ_CCM_SaturctionCalc` | The colour matrix is changed while it is still being read. | real, but the existing tuning files were made with this calculation, so a fix changes the colours whenever the saturation is not 100%; needs a picture comparison on a camera |
+| A | kept | `mhal/ispalgo/hal/infinity6c/src/camalgo/iq_regset.c` `IQ_CCM_SaturctionCalc` | The colour matrix is changed while it is still being read. | the sensor tuning files were made on cameras that calculate this way. Without the bug the colours do not change at 100% saturation, but at 50%, which tuning files use in the dark, red moves by up to 15 of 255 levels, away from what was tuned |
 | A | not a bug | `mhal/ispalgo/hal/infinity6c/src/camalgo/iq_regset.c` `IQ_Patch_NR3D` | A 16-bit value is scaled as one byte. | for valid settings (the setting is one byte in the API and the result is limited to 255, so the high byte is always 0) |
 | A | fixed | `mhal/ispmid/src/common/libcamera.c` `CameraGetHistoStats` | The second histogram is copied from the wrong address. |  |
 | B | fixed | `impl/isp/mi_isp_impl.c` `MI_ISP_IMPL_GetOutputPortParam` | An error returns with the read lock held. |  |
@@ -241,6 +241,8 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 
 | Class | Status | Location | Problem | Note |
 |---|---|---|---|---|
+| A | fixed | `impl/venc/mi_venc_impl.c` `_MI_VENC_IMPL_CheckInputTaskStatus` | When the scaler stops before an encoder with a ring binding, the encoder waits for ever for the rest of the frame, and so does the application that unbinds it. Only a restart helps. | while the channel is being unbound or stopped, the encoder is reset after 180 ms and the frame is dropped; its output task is finished too |
+| B | fixed | `mhal/vcodec/drv/common/drv_codec_module.c` `DrvVcodecDevReset` | The encoder's own processor and the CPU share a register lock (bank 0x1201, registers 0x12 and 0x13). A reset stops that processor while it may hold the lock, and loading its firmware again then fails. | seen in 2 of 5 runs of a test that resets the encoder. The lock is taken back while the encoder's clock is off |
 | A | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_SetSmartVideoCoding` | The rectangle count is not checked when smart coding is disabled. |  |
 | A | fixed | `impl/venc/mi_venc_impl.c` `_MI_VENC_IMPL_DequeueInputTask` | The drop path uses the task pointer before it is set. |  |
 | A | fixed | `impl/venc/mi_venc_impl.c` `_MI_VENC_IMPL_OnPreProcessInputTask` | The drop position is written through a NULL channel (also in the enqueue function). |  |
@@ -343,7 +345,7 @@ Most of these paths cannot be reached in a test; the fixes were checked by readi
 - `impl/sys/mi_sys_chunk.c:905` `MI_SYS_Chunk_Shrink`: the lock is taken before the magic number is checked (also 960 and 1088). **Fixed.**
 - `impl/sys/mi_sys_pass.c:3457` `MI_SYS_Pass_NotifySyncDevConfig`: range checks are off by one (also 3492), and the condition at 3500 is never true. **Fixed.**
 - `impl/sys/mi_sys_cmdq.c:187` `MI_SYS_Cmdq_GetCMDQ`: a pointer is used before its NULL check (also `mi_sys_frc.c:31` and `mi_sys_poll.c:29`). **Fixed.**
-- `impl/sys/mi_sys_directbuf_cust_heap.c:39` `MI_SYS_Directbuf_HeapAlloc`: the memory is allocated only when it already exists. **Open:** the placeholder address is never used, and allocating it would add memory that is freed after its heap is gone.
+- `impl/sys/mi_sys_directbuf_cust_heap.c:39` `MI_SYS_Directbuf_HeapAlloc`: the memory is allocated only when it already exists. **Fixed:** the branch could never run and is gone; the heap only counts its buffers.
 - `impl/sys/mi_sys_ringpool.c:51` `MI_SYS_Ringpool_Create`: the number of records is not limited; `:1032` has no caller. **Fixed.**
 - `impl/sys/mi_sys_mma_heap.c:1038` `_MI_SYS_Mma_AllocatorVmapKern`: a second kernel mapping of the same buffer returns the address of the pointer array, not of the mapping; no path that maps twice was found. **Fixed.**
 - `impl/sys/mi_sys_vma.c:238` `MI_SYS_Vma_MmapToUserVirAddr`: a log line has `%d` without an argument. **Fixed.**
@@ -351,7 +353,7 @@ Most of these paths cannot be reached in a test; the fixes were checked by readi
 - `impl/sys/mi_sys_impl.c:3951` `MI_SYS_IMPL_DisableOutputPort`: the bare number 0x12 is returned instead of an error code. **Fixed.**
 - `impl/sys/mi_sys_impl.c:780` `MI_SYS_IMPL_MmapBufToMultiUserVirAddr`: objects from a slab cache are freed with `kfree` (also 790), and the cache at 1970 is never destroyed. **Fixed.**
 - `impl/sys/mi_sys_impl.c:3327` `MI_SYS_IMPL_GetChnOutputPortDepth`: the depth query is refused only when both pointers are NULL; the callers always pass both. **Fixed.**
-- `impl/sys/mi_sys_impl.c:3171` `MI_SYS_IMPL_SetChnMMAConf`: the memory setting is refused when another device earlier in the list uses the MMU. **Open:** a fix changes return codes and where memory is placed for applications.
+- `impl/sys/mi_sys_impl.c:3171` `MI_SYS_IMPL_SetChnMMAConf`: the memory setting is refused when another device earlier in the list uses the MMU. **Fixed:** only the device itself counts. Setting it for other modules after the encoder was created works now.
 - `impl/sys/mi_sys_impl.c:3579` `MI_SYS_IMPL_ChnInputPortPutBuf`: a buffer is unmapped even if it was never mapped. **Fixed.**
 
 ### isp and ispmid
@@ -364,7 +366,7 @@ Most of these paths cannot be reached in a test; the fixes were checked by readi
 - `mhal/ispmid/src/common/libcamera.c:10000` `IspMidEarlyInit`: only a quarter of a table is cleared (also 10055). **Fixed.**
 - `mhal/ispmid/src/common/libcamera.c:9069` `CameraIsp_CaptureHdrRawRdmaDoneProc`: the device number changes between lock and unlock (also 9142); this chip has only one device. **Fixed.**
 - `mhal/ispmid/src/common/libcamera.c:10557` `CameraIsp_CheckOpenAttrParamValid`: the limit check lets one channel number too many pass. **Fixed.**
-- `mhal/ispmid/src/common/libcamera.c:3895` `FrameDoneProcFrameMode`: a flag is not reset in the loop, so the IQ step can run once more than needed. **Open:** a fix changes when the IQ step runs, which can change the picture.
+- `mhal/ispmid/src/common/libcamera.c:3895` `FrameDoneProcFrameMode`: a flag is not reset in the loop, so the IQ step can run once more than needed. **Fixed.** Brightness and colour on the camera did not change.
 - `mhal/ispmid/src/linux/libcamera_module.c:367` `IspGetRiuAddrBase`: the register area is mapped on each call and never unmapped. **Fixed.**
 
 ### sensor and CSI
@@ -380,9 +382,9 @@ Most of these paths cannot be reached in a test; the fixes were checked by readi
 
 ### scl, command queue and mload
 
-- `impl/scl/mi_scl_check.c:397` `MI_SCL_CHECK_InputSizeValid`: checks that never fail or test the wrong value (also 78, 100 and 665). **Partly fixed:** two further checks stay as they are, because fixing them would refuse frames that are accepted today.
+- `impl/scl/mi_scl_check.c:397` `MI_SCL_CHECK_InputSizeValid`: checks that never fail or test the wrong value (also 78, 100 and 665). **Fixed.** A 4:2:2 input below 16x16 and a pixel format without a known plane count are now refused, as the messages say.
 - `mhal/vpe/hal/infinity6c/src/hal_scl_utility.c:50` `_HAL_SCL_UTILITY_GetBufInfo`: 1000 SRAM commands are allowed, but only 336 are allocated; no path that needs more was found. **Fixed.**
-- `mhal/vpe/hal/infinity6c/src/hal_scl_chip.c:790` `_HAL_SCL_CHIP_SetRdmaEn`: a 4-plane input would write past 3-entry arrays; no such input format is used. **Open:** the FIFO values for a fourth plane are not known.
+- `mhal/vpe/hal/infinity6c/src/hal_scl_chip.c:790` `_HAL_SCL_CHIP_SetRdmaEn`: a 4-plane input would write past 3-entry arrays; no such input format is used. **Fixed:** at most three planes are switched on.
 - `mhal/cmdq/drv/src/drv_cmdq.c:1446` `MDrvCmdqCmdDelay`: the delay function reads the interrupt mask with a wrong id. **Fixed.**
 
 ### rgn
@@ -402,13 +404,13 @@ Most of these paths cannot be reached in a test; the fixes were checked by readi
 ### ldc
 
 - `impl/ldc/mi_ldc_impl.c:981` `_MI_LDC_IMPL_CreateChannelWrap`: channel number 16 passes the check. **Fixed.**
-- `impl/ldc/mi_ldc_impl.c:281` `_MI_LDC_IMPL_SetChnAttr`: success is returned for a mode that is not supported. **Open:** a fix changes the return code that applications get.
+- `impl/ldc/mi_ldc_impl.c:281` `_MI_LDC_IMPL_SetChnAttr`: success is returned for a mode that is not supported. **Fixed:** the call returns `MI_ERR_LDC_NOT_SUPPORT`. A channel created without a mode is still accepted, because the mode can be set later.
 - `impl/ldc/mi_ldc_pass.c:258` `_MI_LDC_PASS_MapXProcess`: a grid size of 0 is used as a divisor. **Not a bug:** grid size 0 is refused when the table is loaded.
 - `mhal/ldc/drv/src/drv_ldc.c:137` `DrvLdcDeviceIsrFunction`: a pointer is used before its NULL check, and a positive error from the registration at 52 is taken as success. **Fixed.**
 
 ### audio
 
-- `mhal/aio/hal/infinity6c/src/hal_audio.c:2440` `HalAudDmaClearInt`: clearing the input interrupt waits for the output bit. **Open:** Mercury6 waits for the same bit; without the hardware documentation the right one is not known.
+- `mhal/aio/hal/infinity6c/src/hal_audio.c:2440` `HalAudDmaClearInt`: clearing the input interrupt waits for the output bit. **Fixed:** each direction waits for the bit it cleared. Tested with sound input on the camera.
 - `mhal/aio/hal/infinity6c/src/hal_audio.c:3253` `HalAudDigMicSetGain`: the gain is written before its range check. **Fixed.**
 - `mhal/aio/drv/src/common/mhal_audio.c:1779` `MHAL_AUDIO_AO_Config`: the bare number 3 is returned instead of an error code. **Fixed.**
 

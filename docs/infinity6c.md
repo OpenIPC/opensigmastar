@@ -292,9 +292,10 @@ streaming tests also ran with SigmaStar's module.
   decode without errors, and brightness and colour are close to the same program
   with SigmaStar's module and libraries.
 - **Closing a stream with a ring binding:** when the scaler stops before the
-  encoder is unbound, the encoder waits for the rest of the frame for ever, and
-  only a restart helps. Unbind the encoder first. Both modules do this; SigmaStar's
-  also crashes the kernel after the first second.
+  encoder is unbound, SigmaStar's module waits for the rest of the frame for ever.
+  Ours resets the encoder and goes on. Tested with 30 streams closed in this order,
+  with the main stream closed and opened again while the others ran, and with the
+  application killed while streaming.
 
 Not tested on hardware: the sound of the output, the IPU, a sensor in HDR mode,
 other sensors, suspend and resume, and all libraries and archives not named here.

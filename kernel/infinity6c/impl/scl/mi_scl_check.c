@@ -77,7 +77,7 @@ MI_BOOL MI_SCL_CHECK_AddrValid(MI_SYS_PixelFormat_e ePixelFormat, MI_PHY *phyBuf
 
     if (_MI_SCL_CHECK_GetPixelPlaneNum(ePixelFormat, &u8PixelPlaneNum) != MI_SUCCESS)
     {
-        return bAddrValid;
+        return FALSE;
     }
     if (u8PixelPlaneNum > u8AddrPlaneNum)
     {
@@ -396,7 +396,7 @@ MI_S32 MI_SCL_CHECK_InputSizeValid(MI_SCL_IMPL_SourceSelect_e eSrcSelect, MI_SYS
 
     if (MI_SCL_CHECK_IsYUV422SampeRate(ePixelFormat) == TRUE)
     {
-        return MI_SUCCESS;
+        return s32Ret;
     }
 
     MI_SCL_PLATFORM_GetInputMaxWidth(eSrcSelect, &u16InputMaxWidth);
