@@ -70,6 +70,7 @@ in the list too.
 | `libmi_iqserver` | the server for SigmaStar's tuning tool on the PC |
 | `libmi_ipu` | loads and runs neural networks |
 | `libmi_vdf` | motion detection, occlusion detection and virtual gate |
+| `libMD_LINUX` | the motion detection algorithm that `libmi_vdf` uses |
 | `libcam_os_wrapper`, `libcam_fs_wrapper` | threads, locks and files |
 
 They have the exports of SigmaStar's 2024-06-18 libraries, the build that `mi.ko`
@@ -155,8 +156,10 @@ exposure, sound or real timing.
   except where a bug was fixed and for a few calls that depend on timing. Of 2784
   picture and stream checksums, 9 differ; they depend on the frame that is caught,
   and change with SigmaStar's libraries too.
-- **Motion detection:** a moving square is found in every frame, with the same
-  results as SigmaStar's `libmi_vdf`.
+- **Motion detection:** a test with a moving square, in all three modes, prints
+  the same results with our libraries and with SigmaStar's. `libMD_LINUX` has no
+  function-by-function match: it is written anew from the binary, and 8449
+  API cases gave the same results as SigmaStar's.
 - **Only compared function by function:** `libmi_iqserver`, `libmi_vdec`, the
   part of `libmi_ipu` that runs a network, and reading sound.
 

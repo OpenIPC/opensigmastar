@@ -46,6 +46,11 @@ none has run on a camera yet. The bugs of the kernel module are in
 | ispalgo | several exposure, white balance and focus functions | divisions by zero at 0 fps and for empty statistics |
 | ispalgo | `pAE_SetPlainExpTbl`, `pAF_SetAccWeight`, `AE_CombineMultiDevice` | more than 16 points or windows, or too many devices, wrote past a buffer |
 | ispalgo | exposure getters | returned uninitialised values in part of the result |
+| MD_LINUX | `MI_MD_Preproc` | with a region size set, cleared the wrong blocks or crashed; ours drops the small objects, so its results differ from SigmaStar's. It also leaked 3 KB per call and divided by an alignment of 0 |
+| MD_LINUX | light switch detection | freed one buffer twice and freed the caller's buffer |
+| MD_LINUX | `MI_MD_Init` | leaked on errors; a colour setting other than 1, a window outside the picture or an odd pixel count corrupted memory |
+| MD_LINUX | `MI_MD_CCL` | never ended with a step of 0, read outside the map when it is one block wide or high, and crashed when called before `MI_MD_Run` |
+| MD_LINUX | several | data shared between handles, missing lock and NULL checks in `MI_MD_SetParam` |
 
 ## Kept
 
@@ -59,6 +64,10 @@ none has run on a camera yet. The bugs of the kernel module are in
   a driver error.
 - **vdf:** `SetChnAttr` reports success when the algorithm library refuses the
   parameters.
+- **MD_LINUX:** light switch detection returns an error once it finds objects, and
+  does not work in the SAD and frame difference modes. In SAD mode a learning rate
+  whose low byte is below 20 makes every run fail. The limit on the number of
+  objects is ignored.
 - **iqserver:** port 9876 has no authentication: whoever reaches it can change
   the picture settings, read pictures and write files. Start it only on a trusted
   network. The size of a `GetApi` answer is not checked against its 50 KB buffer.
