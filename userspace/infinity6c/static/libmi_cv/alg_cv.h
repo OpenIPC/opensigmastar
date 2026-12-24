@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 #include "mi_cv.h"
 
 #define ALG_ERR(line, fmt, ...) CamOsPrintf("\033[31mALG_ERR:[Func: %s, line: %d]: " fmt "\033[0m", __FUNCTION__, line, ##__VA_ARGS__)
@@ -46,7 +47,7 @@ typedef struct
     int      s32Height;
     int      as32Reserved0[2];
     int16_t *ps16Data;
-    int      s32Reserved1;
+    const MI_CV_CallBack_t *pstMemCb;
 } ALG_MapBuf_t;
 
 typedef struct
@@ -60,7 +61,17 @@ typedef struct
 {
     MI_CV_Map_Gen_Conf *pstMapGenConf;
     ALG_MapGenPara_t *  pstMapGenPara;
+    MI_CV_CallBack_t    stMemCb;
 } ALG_Handle_t;
+
+typedef struct
+{
+    void *          pBufAddr;
+    MI_CV_Free_t    CVFree;
+    MI_CV_PhyAddr_t phyAddr;
+    MI_CV_U32       u32BufSz;
+    MI_CV_BufType_e eBufType;
+} ALG_BufHead_t;
 
 extern MI_CV_CallBack_t g_memCallBacks;
 
@@ -73,6 +84,32 @@ MI_CV_RetCode_e default_MemFlush(MI_CV_BufBlock_t *pstBufBlock);
 int             GetStrLen(const char *pszStr, char cEnd);
 void *          ALG_Malloc(MI_CV_U32 u32Size);
 void            ALG_Free(void *pBuf);
+
+static inline void *ALG_MallocBy(const MI_CV_CallBack_t *pstMemCb, MI_CV_U32 u32Size)
+{
+    MI_CV_BufBlock_t stBufBlock;
+    ALG_BufHead_t    stHead;
+
+    if (pstMemCb == NULL)
+    {
+        pstMemCb = &g_memCallBacks;
+    }
+    memset(&stBufBlock, 0, sizeof(stBufBlock));
+    stBufBlock.u32BufSz = u32Size + sizeof(ALG_BufHead_t);
+    stBufBlock.eBufType = E_MI_CV_BUFTYPE_CONTINUED;
+
+    if (pstMemCb->CVMalloc(&stBufBlock) != E_MI_CV_SUCCESS)
+    {
+        return NULL;
+    }
+    stHead.pBufAddr = stBufBlock.pBufAddr;
+    stHead.CVFree   = pstMemCb->CVFree;
+    stHead.phyAddr  = stBufBlock.phyAddr;
+    stHead.u32BufSz = stBufBlock.u32BufSz;
+    stHead.eBufType = stBufBlock.eBufType;
+    memcpy(stBufBlock.pBufAddr, &stHead, sizeof(stHead));
+    return (char *)stBufBlock.pBufAddr + sizeof(ALG_BufHead_t);
+}
 int             dumpBufToFile(const char *fileName, const void *pBuf, int s32Size);
 
 int MI_CV_GetVersion(char *pszVersion, int s32Size);
