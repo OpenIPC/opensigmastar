@@ -45,7 +45,7 @@ their values come from the binary.
 SigmaStar's module has many bugs, and the first commit has them too. The
 ones found are listed with their status in
 [infinity6c-vendor-bugs.md](infinity6c-vendor-bugs.md). The commits after it fix
-197, among them:
+213, among them:
 
 - an application could write over kernel memory or stop the kernel with wrong
   ioctl arguments, buffer handles or debug commands
@@ -57,6 +57,39 @@ Commands, structures, exports and module parameters did not change, so
 SigmaStar's libraries work as before. The bugs still open are
 in the list too.
 
+## User-space libraries
+
+`userspace/infinity6c/` has the libraries that applications link:
+
+| Libraries | What they do |
+|-----------|--------------|
+| `libmi_sys`, `libmi_common`, `libmi_sensor`, `libmi_vif`, `libmi_scl`, `libmi_rgn`, `libmi_ldc`, `libmi_vdec` | pack the API's arguments into ioctls of `mi.ko` |
+| `libmi_venc`, `libmi_ai`, `libmi_ao`, `libmi_shadow` | the same, with buffers, locks and threads of their own |
+| `libmi_isp` | picture settings, tuning files |
+| `libcus3a`, `libispalgo` | the exposure and white balance task, and the exposure, white balance and focus algorithms |
+| `libmi_iqserver` | the server for SigmaStar's tuning tool on the PC |
+| `libmi_ipu` | loads and runs neural networks |
+| `libmi_vdf` | motion detection, occlusion detection and virtual gate |
+| `libcam_os_wrapper`, `libcam_fs_wrapper` | threads, locks and files |
+
+They have the exports of SigmaStar's 2024-06-18 libraries, the build that `mi.ko`
+is from. OpenIPC firmware ships the 2022 ones; compared with those, SigmaStar
+removed `MI_AI_Init`, `MI_AI_DeInit`, `MI_AO_Init`, `MI_AO_DeInit`,
+`MI_SYS_EnableUserPicture`, `MI_SYS_DisableUserPicture` and
+`MI_SYS_ChnInputPortSetUserPicture`. `libmi_vdec` has no driver on this family.
+
+The two wrapper libraries are SigmaStar's GPL-2.0 source from the kernel tree
+(`drivers/sstar/cam_os_wrapper`, `cam_fs_wrapper`), without the parts for the
+kernel and for SigmaStar's RTOS. The others are rebuilt from SigmaStar's binaries
+in the same way as `mi.ko`: their debug information names the files, functions and
+types. `libmi_ipu` includes the Literatecode SHA-256 (ISC).
+
+`libmi_ive`, the image engine library, is not rebuilt; no other library and
+nothing in OpenIPC firmware needs it.
+
+SigmaStar's bugs in the libraries are in
+[infinity6c-library-bugs.md](infinity6c-library-bugs.md).
+
 ## Build
 
 ```sh
@@ -64,7 +97,12 @@ make -C kernel KDIR=<infinity6c 5.10.61 kernel> CHIPARCH=infinity6c \
      ARCH=arm CROSS_COMPILE=arm-openipc-linux-musleabihf-
 ```
 
-The kernel tree must have SigmaStar's `drivers/sstar`, as OpenIPC's has.
+The kernel tree must have SigmaStar's `drivers/sstar`, as OpenIPC's has. The
+libraries need the toolchain only:
+
+```sh
+make -C userspace CHIPARCH=infinity6c CROSS_COMPILE=arm-openipc-linux-musleabihf-
+```
 
 ## How it was checked
 
@@ -105,6 +143,24 @@ point is about the module with the fixes.
 The emulated comparison does not cover every branch of every function, and
 qemu-bench gives no JPEG frames and does not model picture quality, automatic
 exposure, sound or real timing.
+
+### The libraries
+
+- **Exports:** the same as SigmaStar's, except its version string variable.
+- **Functions:** built with SigmaStar's compiler version, GCC 9.1, most functions
+  have the same instructions. The others were compared by reading, or run next to
+  SigmaStar's code in an emulator with random inputs; what differs is a fixed bug.
+- **qemu-bench `ssc377d`:** all 81 API scenarios ran again with our libraries and
+  our module, 34386 calls, without a crash or a hang. Return codes are the same,
+  except where a bug was fixed and for a few calls that depend on timing. Of 2784
+  picture and stream checksums, 9 differ; they depend on the frame that is caught,
+  and change with SigmaStar's libraries too.
+- **Motion detection:** a moving square is found in every frame, with the same
+  results as SigmaStar's `libmi_vdf`.
+- **Only compared function by function:** `libmi_iqserver`, `libmi_vdec`, the
+  part of `libmi_ipu` that runs a network, and reading sound.
+
+The libraries have not run on a camera yet.
 
 ## On a camera
 

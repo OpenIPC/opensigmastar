@@ -21,7 +21,7 @@ Status:
 - open: real, not fixed yet; the note says why if there is a reason
 - not a bug: checked again and found intended or without effect
 
-Totals for A, B and +: fixed 213, open 6, not a bug 8. Class C: 52, not fixed.
+Totals for A, B and +: fixed 213, open 6, not a bug 8. Class C: 51, not fixed.
 
 Many of the debug files can be written only by root. Bugs behind them are in
 class A because they are easy to hit, not because every user can reach them.
@@ -394,7 +394,6 @@ Line numbers are those of the first version of the source.
 - `impl/venc/mi_venc_impl.c:15907` `MI_VENC_IMPL_GetH265Trans`: the Cb offset is returned as the common chroma offset.
 - `impl/venc/mi_venc_impl.c:13040` `_MI_VENC_IMPL_MhalVencGetParam`: the get function checks the pointer of the set function.
 - `mhal/vcodec/drv/sstar_v2/venc/drv_venc_wrapper.c:1646` `_VencWrapperSetParamStreamOff`: NULL is logged and then used; the callers never pass NULL.
-- `mhal/vcodec/drv/sstar_v2/venc/drv_venc_wrapper.c:2486` `MHAL_VENC_Wrapper_CreateInstance`: success is returned when no instance is free; the layer above notices the missing handle.
 - `mhal/vcodec/drv/sstar_v2/venc/drv_venc_wrapper.c:2461` `MHAL_VENC_Wrapper_CreateInstance`: a log call has more arguments than its text uses.
 
 ### ldc
