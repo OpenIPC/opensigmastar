@@ -311,8 +311,12 @@ streaming tests also ran with SigmaStar's module.
 - **`libmi_ive`:** 105 calls at 320x240 and at 640x480 give the same pictures as
   SigmaStar's library, in a quarter of the time (85 instead of 328 ms, 339 instead
   of 1409 ms). At odd sizes five differ because of bugs in SigmaStar's.
-- **Motion detection:** `libmi_vdf` with `libMD_LINUX` finds the same objects in
-  every frame of the moving square.
+- **Motion detection:** `libmi_vdf` with `libMD_LINUX` finds the moving square in every
+  frame, at the same place as SigmaStar's. With the learning rate fixed, the difference
+  values and the object sizes change a little when the rate is above 255.
+- **After the last library fixes:** the streams, the sound output, the image engine and
+  motion detection ran again with the fixed libraries. The image engine differs only at
+  odd picture widths, where the row length was ignored before.
 - **A whole stream without SigmaStar's driver or libraries:** the program `stream`
   linked with `libmi_sys`, `libmi_common`, `libmi_sensor`, `libmi_vif`, `libmi_isp`,
   `libmi_scl`, `libmi_venc`, `libmi_ai`, `libmi_rgn`, `libcus3a`, `libispalgo` and
