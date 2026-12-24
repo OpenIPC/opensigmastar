@@ -20,7 +20,8 @@ $(foreach l,$(I6C_PRINT_USERS),$(eval $(OUT)/$(l).so: $(OUT)/libmi_common.so))
 
 I6C_CFLAGS_libcam_os_wrapper := -O2 -Wno-sync-nand -funwind-tables -fstack-protector -D_GNU_SOURCE -DCAM_OS_LINUX_USER \
 	-DSIGMASTAR_MODULE_VERSION=OpenIPC
-I6C_CFLAGS_libcam_fs_wrapper := -O2 -funwind-tables -fstack-protector -D_GNU_SOURCE -DCAM_OS_LINUX_USER
+I6C_CFLAGS_libcam_fs_wrapper := -O2 -funwind-tables -fstack-protector -D_GNU_SOURCE -DCAM_OS_LINUX_USER \
+	-iquote $(I6C)/libcam_os_wrapper -DSIGMASTAR_MODULE_VERSION=OpenIPC
 
 I6C_CAMOS_USERS := $(filter-out libcam_os_wrapper,$(sort $(notdir $(patsubst %/,%,$(dir $(shell grep -l 'CamOs[A-Z]' $(I6C_LIBS:%=$(I6C)/%/*.[ch])))))))
 $(foreach l,$(I6C_CAMOS_USERS),$(eval I6C_LIBS_$(l) += -L$(OUT) -lcam_os_wrapper))
