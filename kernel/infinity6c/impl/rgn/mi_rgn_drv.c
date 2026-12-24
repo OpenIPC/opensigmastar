@@ -459,6 +459,7 @@ struct MI_RGN_DRV_ChPorHeadData_s
     MI_BOOL bEnableColorKey;
     MI_U32 u32ColorKeyVal;
     void *pGopMhalIns;
+    MI_BOOL bGopBusy;
     void *pCoverMhalIns;
     MI_U32 u32RefCvsOutCnt;
 };
@@ -3782,6 +3783,13 @@ static inline MI_S32 _MI_RGN_DRV_HalGopUpdate(MI_RGN_DRV_ChPorHeadData_t *pstChP
                                                 &pstChPortHeadData->pGopMhalIns);
         }
         pGopHalIns = pstChPortHeadData->pGopMhalIns;
+        if (!pGopHalIns && !pstChPortHeadData->bGopBusy)
+        {
+            DBG_WRN(4860, "Mod %d dev %d chn %d port %d has no overlay engine or another port uses it, no OSD is drawn\n",
+                    pstCmdInfo->stChnPort.eModId, pstCmdInfo->stChnPort.s32DevId, pstCmdInfo->stChnPort.s32ChnId,
+                    pstCmdInfo->stChnPort.s32PortId);
+        }
+        pstChPortHeadData->bGopBusy = !pGopHalIns;
         if (pGopHalIns)
         {
             _MI_RGN_DRV_HalConfigGop(pstChPortHeadData, pstCmdInfo, pstCmdqInt, pGopHalIns);

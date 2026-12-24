@@ -21,7 +21,7 @@ Status:
 - kept: real, but left as it is on purpose; the note says why
 - not a bug: checked again and found intended or without effect
 
-Totals for A, B and +: fixed 219, kept 1, not a bug 9. Class C: fixed 49, not a
+Totals for A, B and +: fixed 220, kept 1, not a bug 9. Class C: fixed 49, not a
 bug 2.
 
 Many of the debug files can be written only by root. Bugs behind them are in
@@ -192,6 +192,7 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 
 | Class | Status | Location | Problem | Note |
 |---|---|---|---|---|
+| + | fixed | `impl/rgn/mi_rgn_drv.c` `_MI_RGN_DRV_HalGopUpdate` | The scaler has one overlay engine for all its outputs. Attaching an OSD to a second output returns success, but nothing is drawn. | a warning says which port has no engine. The video and JPEG encoders have their own: attach to the encoder channel instead |
 | A | fixed | `impl/rgn/mi_rgn_drv.c` `_MI_RGN_DRV_CalFrontBuffer` | The current item stays NULL when framebuffers use every window. | returns "no buffer" |
 | A | fixed | `impl/rgn/mi_rgn_impl.c` `_MI_RGN_IMPL_DumpRgnBufToFile` | The canvas list semaphore stays held when the list is empty. |  |
 | A | fixed | `impl/rgn/mi_rgn_drv.c` `_MI_RGN_DRV_UpdateFrontBufferInfo` | Only one window owned by a framebuffer is skipped. |  |
