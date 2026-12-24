@@ -75,6 +75,7 @@ int resize_bilinear(const unsigned char *src, int srcstride, int srcw, int srch,
     short *rowsbuf0;
     short *rowsbuf1;
     int prev_sy1;
+    int next = srcw > 1;
     int dx, dy;
 
     if (buf == NULL)
@@ -99,7 +100,7 @@ int resize_bilinear(const unsigned char *src, int srcstride, int srcw, int srch,
         }
         if (sx >= srcw - 1)
         {
-            sx = srcw - 2;
+            sx = next ? srcw - 2 : 0;
             fx = 1.f;
         }
 
@@ -183,7 +184,7 @@ int resize_bilinear(const unsigned char *src, int srcstride, int srcw, int srch,
                 a1 = ialphap[1];
 
                 S1p = S1 + sx;
-                rows1p[dx] = (S1p[0] * a0 + S1p[1] * a1) >> 4;
+                rows1p[dx] = (S1p[0] * a0 + S1p[next] * a1) >> 4;
 
                 ialphap += 2;
             }
@@ -208,8 +209,8 @@ int resize_bilinear(const unsigned char *src, int srcstride, int srcw, int srch,
 
                 S0p = S0 + sx;
                 S1p = S1 + sx;
-                rows0p[dx] = (S0p[0] * a0 + S0p[1] * a1) >> 4;
-                rows1p[dx] = (S1p[0] * a0 + S1p[1] * a1) >> 4;
+                rows0p[dx] = (S0p[0] * a0 + S0p[next] * a1) >> 4;
+                rows1p[dx] = (S1p[0] * a0 + S1p[next] * a1) >> 4;
 
                 ialphap += 2;
             }

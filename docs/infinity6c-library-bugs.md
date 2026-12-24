@@ -150,6 +150,7 @@ fix would change what a correct program sees today.
 | eptz | reported size of a map | 16 bytes too small. A program that adds them itself still works: 16 spare zero bytes follow the map |
 | eptzLinux | `mi_eptz_cjson_parse` | wrote one entry per view, beyond a caller with one entry. **It now fills only the first**; read the others with `mi_eptz_cjson_fill_eptzPara` |
 | eptzLinux | `ldc_bin_write`, `ldc_bin_write_eptz` | only wrote to a file that exists, and left the end of a longer one |
+| eptzLinux | stitching masks | read outside a view 1 pixel wide |
 | mi_cv, `mi.ko` | cropped maps | read one value past the map |
 | mi_cv | `MI_CV_Init` | crashed when memory ran out; the program's own release function got memory from the default allocator |
 | mi_cv | `MI_CV_ParseStaticPara` | more than 14 distortion values overflowed the stack; `depth` was returned without a value |
