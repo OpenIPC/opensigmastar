@@ -6,7 +6,9 @@ fixes ran in qemu-bench or were compared with SigmaStar's code in an emulator;
 [infinity6c.md](infinity6c.md#on-a-camera) says what ran on a camera. The bugs of the kernel module are in
 [infinity6c-vendor-bugs.md](infinity6c-vendor-bugs.md).
 
-"Kept" means that a fix would change what a correct program sees today.
+"Kept" lists what is still there. In most cases nothing says what the right
+result is, or the driver or a public structure sets the limit. In the others a
+fix would change what a correct program sees today.
 
 ## Fixed
 
@@ -64,6 +66,8 @@ fixes ran in qemu-bench or were compared with SigmaStar's code in an emulator;
 | MD_LINUX | light switch detection | returned an error once it found objects, used a buffer that nobody filled, swapped block width and height, and did not work in the SAD and frame difference modes |
 | MD_LINUX | learning rate in the SAD and frame difference modes | only the low byte counted; in SAD mode a low byte below 20 made every run fail. **Rates above 255 now count as 255**; 0 keeps the background as it is |
 | MD_LINUX | object limit | was ignored. **Now only the largest objects are reported**; 0 means no limit |
+| MD_LINUX | light switch detection opened while the program runs | compared with a picture that was never stored, so changes of light were reported as objects. The first frame is stored now |
+| MD_LINUX | pictures of more than 255 blocks in a row or column | the block count was kept in 8 bits: wrong boxes, no objects, or an error. This began at 1024 pixels with 4x4 blocks and at 2048 with 8x8. `MI_MD_GetMBResult` now gives every block, width by height, so its buffer must be that large. `MI_MD_CCL` returns an error above 720 by 640 blocks, the limit of its labelling |
 | OD_LINUX | `MI_OD_Run` | failed when the row length differs from the width; ignored errors of the image engine; small pictures were written outside their buffer |
 | OD_LINUX | `MI_OD_Run` | a still scene raised alarms with `M` of 128 or more, and with a 1x1 grid |
 | OD_LINUX | `MI_OD_Init`, `MI_OD_ExcludeSceneChange` | leaked; a window outside the picture was accepted; a block size or duration of 0 divided by zero |
@@ -94,6 +98,7 @@ fixes ran in qemu-bench or were compared with SigmaStar's code in an emulator;
 | ANR_LINUX | `Config`, `Run` | no NULL checks; bands outside the range wrote past tables; stayed busy after an error |
 | ANR_LINUX | JSON file | unchecked open, file left open, text not terminated |
 | ANR_LINUX, APC_LINUX | modes 1 to 4 | the test for a silent frame read one band too many, so the first silent frame changed the noise estimate |
+| ANR_LINUX, APC_LINUX | modes 1 to 4 | after a silent first frame the sound stayed muted until the next update, one frame or two. It now passes unchanged, as in WebRTC |
 | APC_LINUX | `IaaEq_FilterApply` | had no effect |
 | APC_LINUX | `IaaApc_GetNrEqResult` | returned zeros |
 | APC_LINUX | equalizer | failed after a reset; its dump made `Run` fail or spoiled the sound |
@@ -108,11 +113,13 @@ fixes ran in qemu-bench or were compared with SigmaStar's code in an emulator;
 | SSL_2MIC_LINUX, SSL_4MIC_LINUX | `IaaSsl_Get_Direction` | read outside the correlation; divided by zero without a reliable pair of microphones |
 | AED_LINUX | `IaaAed_GetResult` | crashed on a NULL result |
 | AED_LINUX | noise reduction | left out the 4 kHz band. The scores move slightly |
+| AED_LINUX | noise reduction | muted one block after a silent first block. It now passes unchanged, as in WebRTC |
 | BF_2MIC_LINUX, BF_4MIC_LINUX | `IaaVad_Run` | frames above 128 points damaged its state; ours takes up to 480 |
 | SSL and BF, all | all | crashed on NULL arguments; wrote to dump files that were not open and closed them twice |
 | BF_2MIC_LINUX, BF_4MIC_LINUX | loading | needs an executable stack; ours does not |
 | SSL_2MIC_LINUX, SSL_4MIC_LINUX | `bf_mode` 1 | gave nearly the same direction for every sound |
 | SSL_2MIC_LINUX, SSL_4MIC_LINUX | gain and energy | the digital gain wrapped on overflow; the energy used only the first two microphones |
+| SSL_2MIC_LINUX, SSL_4MIC_LINUX | `IaaSsl_ApplyDigitalGain` | counted as a `Run`, so `IaaSsl_Get_Direction` was accepted before any sound was measured |
 | BF_2MIC_LINUX, BF_4MIC_LINUX | `IaaBf_Run`, `IaaBf_SetConfig` | the output wrapped on overflow; modes 2 and 4 were refused but still took effect |
 | SSL and BF, all | all | stayed busy after an error until the next `Init` |
 | sed | `MI_SED_CreateChn` | went on when the motion detection could not be set up; accepted sizes above 65535, which overflowed the picture buffer |
@@ -129,6 +136,7 @@ fixes ran in qemu-bench or were compared with SigmaStar's code in an emulator;
 | detection archives | overlapping boxes | boxes with equal scores never suppressed each other; now the first one stays |
 | detection archives | coordinates | a box larger than the picture wrapped at 16 bits |
 | detection archives | ncnn, not used by the built-in networks | 8-bit convolutions with a kernel of 6 or 7 could crash; the resize of four channels used a wrong row |
+| detection archives | ncnn, resize | read outside a picture 1 pixel wide; for `float` data also 1 pixel high, where the result could be wrong |
 | MVE_LINUX, eptzLinux | first call | refused every chip but Mercury6 |
 | eptz, eptzLinux | configuration files | used the path as a format; counts, table sizes, allocations and files were not checked |
 | eptz | stitching | a map larger than its buffer overflowed; more than two frames were accepted |
@@ -139,7 +147,7 @@ fixes ran in qemu-bench or were compared with SigmaStar's code in an emulator;
 | eptz, eptzLinux | angles between 180 and 220 degrees | the table was read without the weight between its points, so the map had steps |
 | eptz, eptzLinux | after a failed run | every later call was refused |
 | eptz | `RSC_calculate` | ignored the centre it was given |
-| eptz | reported size of a map | 16 bytes too small. **A program that added them itself must stop doing so** |
+| eptz | reported size of a map | 16 bytes too small. A program that adds them itself still works: 16 spare zero bytes follow the map |
 | eptzLinux | `mi_eptz_cjson_parse` | wrote one entry per view, beyond a caller with one entry. **It now fills only the first**; read the others with `mi_eptz_cjson_fill_eptzPara` |
 | eptzLinux | `ldc_bin_write`, `ldc_bin_write_eptz` | only wrote to a file that exists, and left the end of a longer one |
 | mi_cv, `mi.ko` | cropped maps | read one value past the map |
