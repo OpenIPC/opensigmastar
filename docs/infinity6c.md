@@ -246,6 +246,11 @@ exposure, sound or real timing.
   toolchain about 1 % of `libeptzLinux`'s cases differ in the last bit of a
   number. `libmi_cv` differs only in the last row of a cropped map, where
   SigmaStar's reads past the end.
+- **Fixes in the detection, image engine, audio and lens map libraries:** the
+  comparisons above are from before these. Each fix has a test that fails on the
+  old library and passes on the new one. Otherwise the old and the new library ran
+  on the same random inputs, and only what a fix changes differs. These fixes ran
+  in an emulator only.
 
 ## On a camera
 

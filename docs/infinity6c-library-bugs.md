@@ -61,12 +61,17 @@ fixes ran in qemu-bench or were compared with SigmaStar's code in an emulator;
 | MD_LINUX | `MI_MD_Init` | leaked on errors; a colour setting other than 1, a window outside the picture or an odd pixel count corrupted memory |
 | MD_LINUX | `MI_MD_CCL` | never ended with a step of 0, read outside the map when it is one block wide or high, and crashed when called before `MI_MD_Run` |
 | MD_LINUX | several | data shared between handles, missing lock and NULL checks in `MI_MD_SetParam` |
+| MD_LINUX | light switch detection | returned an error once it found objects, used a buffer that nobody filled, swapped block width and height, and did not work in the SAD and frame difference modes |
+| MD_LINUX | learning rate in the SAD and frame difference modes | only the low byte counted; in SAD mode a low byte below 20 made every run fail. **Rates above 255 now count as 255**; 0 keeps the background as it is |
+| MD_LINUX | object limit | was ignored. **Now only the largest objects are reported**; 0 means no limit |
 | OD_LINUX | `MI_OD_Run` | failed when the row length differs from the width; ignored errors of the image engine; small pictures were written outside their buffer |
 | OD_LINUX | `MI_OD_Run` | a still scene raised alarms with `M` of 128 or more, and with a 1x1 grid |
 | OD_LINUX | `MI_OD_Init`, `MI_OD_ExcludeSceneChange` | leaked; a window outside the picture was accepted; a block size or duration of 0 divided by zero |
+| OD_LINUX | `MI_OD_Run` at sensitivity 1 to 4 | on small pictures a still scene raised alarms, and an alarm could stay for good |
 | VG_LINUX | `MI_VG_Run` | wrong boxes for objects beyond 999 pixels; one of ten large objects was dropped; three tables could overflow |
 | VG_LINUX | `MI_VG_SetPolygonRegionAndDir` | returned 0x31C1 for a bad polygon instead of `MI_VG_RET_INVALID_POLYGON_REGION_COORDINATE` |
 | VG_LINUX | loading | needs `MI_MVE_*` functions that SigmaStar's does not name a library for; ours links `libmi_ive` |
+| VG_LINUX | check for a polygon that crosses itself | ignored the last edge and found only some crossings; refused some simple polygons |
 | ive | all operations | a negative handle damaged another handle; destroying a handle before any was created blocked the next call; NULL arguments crashed; the call counter leaked on errors |
 | ive | `Add`, `Resize`, `Gmm`, `Shift_Detector`, `LkOpticalFlow` | wrote or read outside pictures of unequal or very small size; ours refuses them or handles them. `LkOpticalFlow` also leaked on every call |
 | ive | `Filter`, `Sobel`, `MagAndAng`, `Csc`, `Lbp` | used the row length of another picture; packed colour was filtered for a third of the picture only |
@@ -76,17 +81,24 @@ fixes ran in qemu-bench or were compared with SigmaStar's code in an emulator;
 | ive | `FilterAndCsc` | hid errors and converted unset memory |
 | ive | `Ccl`, `CannyEdge`, `LineFilter` | endless loop with a step of 0; stack and buffer overflows |
 | ive | `YUV420Pto444` and others | need functions of the Simd library that nothing in the SDK provides, and crash when they reach them |
+| ive | `LineFilterHor`, `LkOpticalFlow`, `EqualizeHist`, `Gmm` | ignored the row length |
+| ive | `Gmm` | did not check the size of its model memory and did not clear it. **Ours refuses memory that is too small** (size 0 means unknown) |
 | SRC_LINUX | `Run`, dump | overlapping copy; stayed busy after a dump error; dump files closed twice |
 | AEC_LINUX | echo suppression | read its smoothing table out of bounds at 32 and 48 kHz. **Ours uses the 16 kHz value, so the sound differs there** |
 | AEC_LINUX | `Reset` | ignored the sample rate and kept old data of the second channel |
+| AEC_LINUX | second far-end channel | was ignored, so the echo of the right speaker stayed. The average with two microphones mixed old samples in twice |
 | AGC_LINUX | mode 2 | wrote past the application's buffer with 32 or 64 points |
 | AGC_LINUX, APC_LINUX | compression curve | more than 20 points overflowed; two equal points divided by zero |
+| AGC_LINUX | mode 1 | did nothing with 32 or 64 points |
+| AGC_LINUX | mode 2 | never lowered the gain when `attack_time` is above `release_time` |
 | ANR_LINUX | `Config`, `Run` | no NULL checks; bands outside the range wrote past tables; stayed busy after an error |
 | ANR_LINUX | JSON file | unchecked open, file left open, text not terminated |
+| ANR_LINUX, APC_LINUX | modes 1 to 4 | the test for a silent frame read one band too many, so the first silent frame changed the noise estimate |
 | APC_LINUX | `IaaEq_FilterApply` | had no effect |
 | APC_LINUX | `IaaApc_GetNrEqResult` | returned zeros |
 | APC_LINUX | equalizer | failed after a reset; its dump made `Run` fail or spoiled the sound |
 | APC_LINUX | mode 0 with a reference signal | played the reference on skipped frames |
+| APC_LINUX | equalizer with `user_mode` 0 | muted the sound or kept the table of an earlier user mode; ours is flat |
 | AED_LINUX | `IaaAed_GetResult` | called before the first `Run`, blocked the detector for good |
 | AED_LINUX | detector | one state for all handles, so two handles disturbed each other |
 | AED_LINUX | `IaaAed_RunLsd` | at 48 kHz wrote past its buffer and could crash |
@@ -95,9 +107,14 @@ fixes ran in qemu-bench or were compared with SigmaStar's code in an emulator;
 | SSL_4MIC_LINUX | `IaaSsl_Run` | wrote past its cost table at 48 kHz with microphones 5 cm apart |
 | SSL_2MIC_LINUX, SSL_4MIC_LINUX | `IaaSsl_Get_Direction` | read outside the correlation; divided by zero without a reliable pair of microphones |
 | AED_LINUX | `IaaAed_GetResult` | crashed on a NULL result |
+| AED_LINUX | noise reduction | left out the 4 kHz band. The scores move slightly |
 | BF_2MIC_LINUX, BF_4MIC_LINUX | `IaaVad_Run` | frames above 128 points damaged its state; ours takes up to 480 |
 | SSL and BF, all | all | crashed on NULL arguments; wrote to dump files that were not open and closed them twice |
 | BF_2MIC_LINUX, BF_4MIC_LINUX | loading | needs an executable stack; ours does not |
+| SSL_2MIC_LINUX, SSL_4MIC_LINUX | `bf_mode` 1 | gave nearly the same direction for every sound |
+| SSL_2MIC_LINUX, SSL_4MIC_LINUX | gain and energy | the digital gain wrapped on overflow; the energy used only the first two microphones |
+| BF_2MIC_LINUX, BF_4MIC_LINUX | `IaaBf_Run`, `IaaBf_SetConfig` | the output wrapped on overflow; modes 2 and 4 were refused but still took effect |
+| SSL and BF, all | all | stayed busy after an error until the next `Init` |
 | sed | `MI_SED_CreateChn` | went on when the motion detection could not be set up; accepted sizes above 65535, which overflowed the picture buffer |
 | sed | several | wrong frame rate, deadlock in `DestroyChn`, endless loop, leaks; built with the structure sizes of another chip |
 | hdmi | EDID | endless loop and reads past the end on a bad EDID; reported an error without an extension block |
@@ -109,6 +126,9 @@ fixes ran in qemu-bench or were compared with SigmaStar's code in an emulator;
 | detection archives | `Get_Prob`, `Get_Feature` | wrote to buffers that were never allocated |
 | detection archives | `Init_Network`, `Change_Model` | freed a bad pointer, wrote through NULL or left a changed handle when memory ran out |
 | detection archives | all | refused every chip but Mercury6, stopped after 9000 pictures, and opened `/dev/mem` |
+| detection archives | overlapping boxes | boxes with equal scores never suppressed each other; now the first one stays |
+| detection archives | coordinates | a box larger than the picture wrapped at 16 bits |
+| detection archives | ncnn, not used by the built-in networks | 8-bit convolutions with a kernel of 6 or 7 could crash; the resize of four channels used a wrong row |
 | MVE_LINUX, eptzLinux | first call | refused every chip but Mercury6 |
 | eptz, eptzLinux | configuration files | used the path as a format; counts, table sizes, allocations and files were not checked |
 | eptz | stitching | a map larger than its buffer overflowed; more than two frames were accepted |
@@ -116,11 +136,19 @@ fixes ran in qemu-bench or were compared with SigmaStar's code in an emulator;
 | eptzLinux | `map2bin`, masks | overflowed the heap |
 | eptzLinux | stitching, zoom | used the wrong structure, crashed on a NULL region, read past the zoom list |
 | eptz, eptzLinux | errors | memory, files and cJSON trees were not released |
+| eptz, eptzLinux | angles between 180 and 220 degrees | the table was read without the weight between its points, so the map had steps |
+| eptz, eptzLinux | after a failed run | every later call was refused |
+| eptz | `RSC_calculate` | ignored the centre it was given |
+| eptz | reported size of a map | 16 bytes too small. **A program that added them itself must stop doing so** |
+| eptzLinux | `mi_eptz_cjson_parse` | wrote one entry per view, beyond a caller with one entry. **It now fills only the first**; read the others with `mi_eptz_cjson_fill_eptzPara` |
+| eptzLinux | `ldc_bin_write`, `ldc_bin_write_eptz` | only wrote to a file that exists, and left the end of a longer one |
 | mi_cv, `mi.ko` | cropped maps | read one value past the map |
 | mi_cv | `MI_CV_Init` | crashed when memory ran out; the program's own release function got memory from the default allocator |
 | mi_cv | `MI_CV_ParseStaticPara` | more than 14 distortion values overflowed the stack; `depth` was returned without a value |
 | mi_cv, `mi.ko` | `MI_CV_GenMap`, `MI_CV_GenBIN` | leaked the first map, used a released one, divided by zero |
 | mi_cv, `mi.ko` | `MI_CV_GetVersion` | wrote 33 bytes into a buffer of any size |
+| mi_cv | `MI_CV_Init` | the last allocator given was used for all handles |
+| mi_cv | `MI_CV_ParseStaticPara` | read past JSON text without a zero byte |
 
 ## Kept
 
@@ -135,11 +163,6 @@ fixes ran in qemu-bench or were compared with SigmaStar's code in an emulator;
 - **vdf:** `SetChnAttr` reports success when the algorithm library refuses the
   parameters. After a failed `MI_MD_Run` it still delivers a result: in SAD mode
   that call only updates the background, and the comparison comes after it.
-- **MD_LINUX:** light switch detection returns an error once it finds objects, and
-  does not work in the SAD and frame difference modes. In SAD mode a learning rate
-  whose low byte is below 20 makes every run fail. The limit on the number of
-  objects is ignored. The SAD and frame difference modes use only the low byte of
-  the learning rate.
 - **shadow:** `MI_SHADOW_DisableInputPort` waits as long as the port is busy.
 - **cam_os:** timers do nothing in user space, so delayed work never runs; no
   library uses it.
@@ -156,37 +179,17 @@ fixes ran in qemu-bench or were compared with SigmaStar's code in an emulator;
   several devices are averaged from the wrong samples, the short exposure of HDR
   uses the long exposure's table length, and the weight of the second light source
   is ignored in two white balance functions.
-- **OD_LINUX:** on small pictures at low sensitivity a still scene can raise an
-  alarm.
-- **VG_LINUX:** the check for a polygon that crosses itself ignores its last edge.
-- **ive:** `LineFilterHor`, `LkOpticalFlow`, `EqualizeHist` and `Gmm` ignore the row
-  length. `Gmm` neither
-  checks the size of its model memory nor clears it, so the caller must.
-  `OptimalSeam`, `BGBlur` and `MatrixMultiply` only return "not supported".
-- **AEC_LINUX:** the second far-end channel and `delay_sample` are ignored.
-- **AGC_LINUX:** mode 1 does nothing with 32 or 64 points. Mode 2 never lowers the
-  gain when `attack_time` is above `release_time`.
-- **ANR_LINUX:** the energy sums of modes 1 to 4 read one band too many.
-- **APC_LINUX:** the equalizer with `user_mode` 0 mutes the sound.
-- **AED_LINUX:** the 4 kHz band is never noise-reduced.
-- **SSL:** `bf_mode` 1 gives nearly the same direction for every sound. The digital
-  gain wraps on overflow, and the energy uses only the first two microphones.
-- **BF:** the output wraps on overflow. Modes 2 and 4 are refused but still take
-  effect, and `is_dynamic` and `vote_frame` do nothing.
-- **SSL, BF:** after an error they can stay busy until the next `Init`.
+- **ive:** `OptimalSeam`, `BGBlur` and `MatrixMultiply` only return "not supported",
+  as SigmaStar's do. No header for this chip says which parameters they take.
+- **AEC_LINUX:** `delay_sample` is ignored. Nothing says which signal it delays, or
+  in which direction.
+- **BF:** `is_dynamic` and `vote_frame` do nothing. Nothing says how the loading
+  should change with time, or how the frames vote: the library's own message calls
+  the second one "delay frame".
 - **g711:** quiet A-law samples decode to 0, and the loudest µ-law samples encode as
   near silence.
 - **hdmi:** only the lowest audio rate is reported.
 - **gyro, pspi, vpe:** they use an older ioctl layout that this chip's module does
   not accept.
-- **detection archives:** boxes with equal scores never suppress each other, and
-  coordinates have 16 bits. ncnn's own 8-bit convolutions with a kernel of 6 or 7
-  and its resize of four channels are wrong; the built-in networks use neither.
-- **eptz, eptzLinux:** the table weight between 180 and 220 degrees is always 0, and
-  `bin_status` stays set after a failure.
-- **eptz:** `RSC_calculate` ignores the centre, and the reported size of a file is 16
-  bytes too small.
-- **eptzLinux:** `ParseJsonChnParam` writes one entry per view without knowing the
-  size of the caller's array. `ldc_bin_write` only writes to a file that exists.
-- **mi_cv:** the allocator is shared by all handles. The JSON text must end with a zero
-  byte.
+- **detection archives:** the box structure has 16-bit coordinates, so in pictures
+  wider or higher than 32767 a box ends there.
