@@ -157,7 +157,7 @@ static void draw_row(MI_U8 *row, int width, const struct edge_list *runs, int fi
 static MI_S32 filter_rows(struct mve_handle *mve, MI_IVE_Image_t *image, const MVE_IVE_LineFilterHorCtrl_t *ctrl)
 {
     struct line_filter f;
-    int                y, width;
+    int                y, width, stride;
 
     if (!image || !ctrl)
         return MVE_ERR_NOT_ALLOCATED;
@@ -172,13 +172,14 @@ static MI_S32 filter_rows(struct mve_handle *mve, MI_IVE_Image_t *image, const M
     if (mve_lacks_data(image, 1))
         return MVE_ERR_NOT_ALLOCATED;
 
-    width = image->u16Width;
+    width  = image->u16Width;
+    stride = mve_row_length(image);
     if (prepare(mve, &f, width))
         return MVE_ERR_NO_MEMORY;
 
     for (y = 0; width && y < image->u16Height; y++)
     {
-        MI_U8 *row   = image->apu8VirAddr[0] + y * width;
+        MI_U8 *row   = image->apu8VirAddr[0] + y * stride;
         int    first = find_edges(&f.edges, row, 1, width);
 
         join_dense_runs(&f, first, ctrl);
