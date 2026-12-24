@@ -61,6 +61,7 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | A | fixed | `impl/sys/mi_sys_proc_dev.c` `_MI_SYS_Proc_DevParseStringsStart` | More than 20 words, or no word at all, in a debug command. |  |
 | A | fixed | `impl/sys/mi_sys_proc.c` `_MI_SYS_PROC_CommonInfo_WriteProc` | Text without a line end is parsed past the end of the buffer. |  |
 | A | fixed | `impl/sys/mi_sys_proc.c` `MI_SYS_Proc_Print` | Finished text is used as a format string. | also in `mi_sys_proc_dev.c` |
+| A | fixed | `impl/sys/mi_sys_proc.c` `MI_SYS_Proc_Print` | The colour reset after a message with a long format text is written past the end of the stack buffer. | seen on a camera: closing a stream crashes the kernel when its last frame takes more than a second |
 | A | fixed | `impl/sys/mi_sys_impl.c` `parse_miuprotect_file` | A moved pointer is freed, and a path is copied into a smaller buffer. |  |
 | A | fixed | `impl/sys/mi_sys_impl.c` `_MI_SYS_IMPL_FreeLxMem_write` | The free function runs with missing arguments. |  |
 | A | fixed | `impl/sys/mi_sys_mprotect.c` `MI_SYS_Mprotect_AddKRange` | The wrong neighbour range is used and can be NULL. |  |
