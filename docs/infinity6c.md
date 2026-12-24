@@ -276,6 +276,10 @@ stream [options] directory
 The scaler has one overlay engine for all its outputs, so only one of them can have an
 OSD. The other streams attach theirs to the encoder channel, as the program does.
 
+The IMX335 driver keeps the exposure of the previous program. If that was long,
+`MI_SNR_SetFps` leaves the frame rate too low until it is called again. The program
+reads the rate back with `MI_SNR_GetFps` and repeats the call until it is right.
+
 ## On a camera
 
 Tested on one SSC377D camera (IMX335, 2592x1944, OpenIPC, kernel 5.10.61). The

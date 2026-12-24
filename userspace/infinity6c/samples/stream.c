@@ -202,6 +202,7 @@ static void camera_tune(const char *file)
 {
 	MI_ISP_IQ_ParamInitInfoType_t init = { 0 };
 	MI_ISP_AE_ExpoLimitType_t limit = { 0 };
+	MI_U32 got = 0;
 	int i;
 
 	for (i = 0; i < 200; i++) {
@@ -211,10 +212,14 @@ static void camera_tune(const char *file)
 	}
 	if (file)
 		CALL(MI_ISP_ApiCmdLoadBinFile(0, 0, (char *)file, 1234));
-	CALL(MI_SNR_SetFps(0, fps));
 	if (!CALL(MI_ISP_AE_GetExposureLimit(0, 0, &limit))) {
 		limit.u32MaxShutterUS = 1000000 / fps;
 		CALL(MI_ISP_AE_SetExposureLimit(0, 0, &limit));
+	}
+	for (i = 0; i < 40; i++) {
+		if (CALL(MI_SNR_SetFps(0, fps)) || CALL(MI_SNR_GetFps(0, &got)) || got + 1 >= fps)
+			break;
+		usleep(50000);
 	}
 }
 
