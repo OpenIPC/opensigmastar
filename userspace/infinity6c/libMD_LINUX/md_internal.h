@@ -68,7 +68,6 @@ struct md_lsd
     float            level;
     float            last_level;
     struct ive_image current;
-    struct ive_image current_buffer;
     struct ive_image background;
     struct ive_image gradient;
     struct ive_image edges_current;
@@ -131,7 +130,6 @@ int               md_set_param(struct md_object *md, const MI_MD_param_t *param)
 int               md_get_param(struct md_object *md, MI_MD_param_t *param);
 void              md_set_time(struct md_object *md, uint32_t time_diff);
 int               md_run(struct md_object *md, const struct md_image *image);
-void              md_reset_current(struct md_object *md);
 int               md_bad_magic(const struct md_object *md, const char *caller);
 
 int    gmm_run(struct md_object *md, const uint8_t *image);
@@ -139,6 +137,7 @@ size_t gmm_model_size(const struct md_object *md);
 
 int md_compute_sad(struct md_object *md, const struct md_image *image, MDSAD_DATA_t *out);
 int md_ccl(struct md_object *md, const MDCCL_ctrl_t *ctrl, MDOBJ_DATA_t *out);
+void md_report_objects(const struct md_object *md, MDOBJ_DATA_t *out);
 int md_block_result(struct md_object *md, uint8_t *out, uint32_t *len);
 int md_motion_count(struct md_object *md, uint32_t *count);
 int md_light_switch(struct md_object *md, const struct md_image *image, MDOBJ_DATA_t *out);

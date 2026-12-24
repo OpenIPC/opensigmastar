@@ -95,6 +95,20 @@ static ALGO_SSL_RET check_steps(const struct ssl_object *ssl, const char *name, 
     return ALGO_SSL_RET_SUCCESS;
 }
 
+static enum ssl_state enter_step(struct ssl_object *ssl, enum ssl_step step)
+{
+    enum ssl_state previous = ssl->state[step];
+
+    ssl->state[step] = SSL_STATE_BUSY;
+    return previous;
+}
+
+static ALGO_SSL_RET leave_step(struct ssl_object *ssl, enum ssl_step step, enum ssl_state previous, ALGO_SSL_RET ret)
+{
+    ssl->state[step] = previous;
+    return ret;
+}
+
 static ALGO_SSL_RET check_mode(unsigned int mode, const char *name)
 {
     if (mode <= SSL_MODE_CNN)
@@ -266,6 +280,7 @@ SSL_HANDLE IaaSsl_Reset(SSL_HANDLE working_buffer, AudioSslInit *ssl_init)
 ALGO_SSL_RET IaaSsl_Config(SSL_HANDLE handle, AudioSslConfig *ssl_config)
 {
     struct ssl_object *ssl = handle;
+    enum ssl_state     state;
     ALGO_SSL_RET       ret = check_handle(ssl, "Config");
     int                gate;
 
@@ -279,13 +294,13 @@ ALGO_SSL_RET IaaSsl_Config(SSL_HANDLE handle, AudioSslConfig *ssl_config)
     ret = check_magic(ssl, "Config");
     if (ret)
         return ret;
-    ssl->state[SSL_STEP_CONFIG] = SSL_STATE_BUSY;
+    state = enter_step(ssl, SSL_STEP_CONFIG);
 
     ret = check_init(ssl, "Config");
     if (!ret)
         ret = check_steps(ssl, "Config", 0, STEP(SHAPE) | STEP(PARAMS) | STEP(DIRECTION) | STEP(RESET));
     if (ret)
-        return ret;
+        return leave_step(ssl, SSL_STEP_CONFIG, state, ret);
     switch (ssl->init.sample_rate)
     {
         case 8000:
@@ -295,7 +310,7 @@ ALGO_SSL_RET IaaSsl_Config(SSL_HANDLE handle, AudioSslConfig *ssl_config)
             break;
         default:
             SSL_LOG("Config", "Error setting sample rate.");
-            return ALGO_SSL_RET_INVALID_SAMPLERATE;
+            return leave_step(ssl, SSL_STEP_CONFIG, state, ALGO_SSL_RET_INVALID_SAMPLERATE);
     }
     gate = ssl_config->noise_gate_dbfs;
     if (gate < NOISE_GATE_MIN)
@@ -333,23 +348,24 @@ ALGO_SSL_RET IaaSsl_Get_Config(SSL_HANDLE handle, AudioSslConfig *ssl_config)
 ALGO_SSL_RET IaaSsl_Set_Shape(SSL_HANDLE handle, int shape)
 {
     struct ssl_object *ssl = handle;
+    enum ssl_state     state;
     ALGO_SSL_RET       ret = check_handle(ssl, "SetShape");
 
     if (!ret)
         ret = check_magic(ssl, "SetShape");
     if (ret)
         return ret;
-    ssl->state[SSL_STEP_SHAPE] = SSL_STATE_BUSY;
+    state = enter_step(ssl, SSL_STEP_SHAPE);
 
     ret = check_init(ssl, "SetShape");
     if (!ret)
         ret = check_steps(ssl, "SetShape", STEP(CONFIG), STEP(PARAMS) | STEP(RUN) | STEP(DIRECTION) | STEP(RESET));
     if (ret)
-        return ret;
+        return leave_step(ssl, SSL_STEP_SHAPE, state, ret);
     if (shape != SSL_SHAPE_LINEAR && shape != SSL_SHAPE_CIRCULAR)
     {
         SSL_LOG("SetShape", "The array_geometry setting is not allow, it should be 0 or 1 !!");
-        return ALGO_SSL_RET_INVALID_GEOMETRY_TYPE;
+        return leave_step(ssl, SSL_STEP_SHAPE, state, ALGO_SSL_RET_INVALID_GEOMETRY_TYPE);
     }
     ssl->shape = shape;
     ssl_array_set_shape(ssl);
@@ -360,23 +376,24 @@ ALGO_SSL_RET IaaSsl_Set_Shape(SSL_HANDLE handle, int shape)
 ALGO_SSL_RET IaaSsl_Cal_Params(SSL_HANDLE handle)
 {
     struct ssl_object *ssl = handle;
+    enum ssl_state     state;
     ALGO_SSL_RET       ret = check_handle(ssl, "CalParams");
 
     if (!ret)
         ret = check_magic(ssl, "CalParams");
     if (ret)
         return ret;
-    ssl->state[SSL_STEP_PARAMS] = SSL_STATE_BUSY;
+    state = enter_step(ssl, SSL_STEP_PARAMS);
 
     ret = check_init(ssl, "CalParams");
     if (!ret)
         ret = check_steps(ssl, "CalParams", STEP(CONFIG) | STEP(SHAPE), STEP(RUN) | STEP(DIRECTION) | STEP(RESET));
     if (ret)
-        return ret;
+        return leave_step(ssl, SSL_STEP_PARAMS, state, ret);
     if (SSL_MICS == 2 && ssl->shape == SSL_SHAPE_CIRCULAR)
     {
         SSL_LOG("CalParams", "Two microphone array must be linear. Please set shape to  0 !");
-        return ALGO_SSL_RET_INVALID_ARRAY_TYPE;
+        return leave_step(ssl, SSL_STEP_PARAMS, state, ALGO_SSL_RET_INVALID_ARRAY_TYPE);
     }
     ssl_array_solve(ssl);
     ssl->state[SSL_STEP_PARAMS] = SSL_STATE_DONE;
@@ -400,6 +417,7 @@ static void add_frame(struct ssl_object *ssl, const short *audio)
 ALGO_SSL_RET IaaSsl_Run(SSL_HANDLE handle, short *microphone_input, int *delay_sample)
 {
     struct ssl_object *ssl = handle;
+    enum ssl_state     state;
     ALGO_SSL_RET       ret = check_handle(ssl, "Run");
 
     if (ret)
@@ -412,7 +430,7 @@ ALGO_SSL_RET IaaSsl_Run(SSL_HANDLE handle, short *microphone_input, int *delay_s
     ret = check_magic(ssl, "Run");
     if (ret)
         return ret;
-    ssl->state[SSL_STEP_RUN] = SSL_STATE_BUSY;
+    state = enter_step(ssl, SSL_STEP_RUN);
 
     ret = check_init(ssl, "Run");
     if (!ret)
@@ -420,16 +438,16 @@ ALGO_SSL_RET IaaSsl_Run(SSL_HANDLE handle, short *microphone_input, int *delay_s
     if (!ret && ssl->state[SSL_STEP_DIRECTION] == SSL_STATE_DONE)
     {
         SSL_LOG("Run", "ResetVoting must be called after GetDirection.");
-        return ALGO_SSL_RET_API_CONFLICT;
+        return leave_step(ssl, SSL_STEP_RUN, state, ALGO_SSL_RET_API_CONFLICT);
     }
     if (!ret)
         ret = check_steps(ssl, "Run", 0, STEP(DIRECTION) | STEP(RESET));
     if (!ret)
         ret = check_mode(ssl->mode, "Run");
     if (ret)
-        return ret;
+        return leave_step(ssl, SSL_STEP_RUN, state, ret);
     if (update_dump(ssl))
-        return (ALGO_SSL_RET)-1;
+        return leave_step(ssl, SSL_STEP_RUN, state, (ALGO_SSL_RET)-1);
     write_dump(ssl, microphone_input);
     add_frame(ssl, microphone_input);
     ssl_measure_energy(ssl);
@@ -438,7 +456,7 @@ ALGO_SSL_RET IaaSsl_Run(SSL_HANDLE handle, short *microphone_input, int *delay_s
     else
     {
         if (ssl->mode == SSL_MODE_CNN)
-            return refuse_cnn("CNN rum");
+            return leave_step(ssl, SSL_STEP_RUN, state, refuse_cnn("CNN rum"));
         ssl_analyse(ssl);
         ssl_find_lags(ssl, delay_sample);
     }
@@ -489,6 +507,7 @@ static ALGO_SSL_RET find_direction(struct ssl_object *ssl, int *direction)
 ALGO_SSL_RET IaaSsl_Get_Direction(SSL_HANDLE handle, int *direction)
 {
     struct ssl_object *ssl = handle;
+    enum ssl_state     state;
     ALGO_SSL_RET       ret = check_handle(ssl, "GetDirection");
 
     if (ret)
@@ -502,21 +521,21 @@ ALGO_SSL_RET IaaSsl_Get_Direction(SSL_HANDLE handle, int *direction)
     ret        = check_init(ssl, "GetDirection");
     if (ret)
         return ret;
-    ssl->state[SSL_STEP_DIRECTION] = SSL_STATE_BUSY;
+    state = enter_step(ssl, SSL_STEP_DIRECTION);
 
     ret = check_steps(ssl, "GetDirection", STEP(CONFIG) | STEP(SHAPE) | STEP(PARAMS) | STEP(RUN), STEP(RESET));
     if (ret)
-        return ret;
+        return leave_step(ssl, SSL_STEP_DIRECTION, state, ret);
     if (ssl->init.bf_mode == SSL_BF_DELAY)
     {
         SSL_LOG("GetDirection", "The bf_mode is 1, You don't need to call IaaSsl_Get_Direction!");
-        return ALGO_SSL_RET_INVALID_BFMODE;
+        return leave_step(ssl, SSL_STEP_DIRECTION, state, ALGO_SSL_RET_INVALID_BFMODE);
     }
     ret = check_mode(ssl->mode, "GetDirection");
     if (ret)
-        return ret;
+        return leave_step(ssl, SSL_STEP_DIRECTION, state, ret);
     if (ssl->mode == SSL_MODE_CNN)
-        return refuse_cnn("GetDirection");
+        return leave_step(ssl, SSL_STEP_DIRECTION, state, refuse_cnn("GetDirection"));
     ret = find_direction(ssl, direction);
 
     ssl->state[SSL_STEP_DIRECTION] = SSL_STATE_DONE;
@@ -526,22 +545,23 @@ ALGO_SSL_RET IaaSsl_Get_Direction(SSL_HANDLE handle, int *direction)
 ALGO_SSL_RET IaaSsl_Reset_Mapping(SSL_HANDLE handle)
 {
     struct ssl_object *ssl = handle;
+    enum ssl_state     state;
     ALGO_SSL_RET       ret = check_handle(ssl, "ResetMapping");
 
     if (!ret)
         ret = check_init(ssl, "ResetMapping");
     if (ret)
         return ret;
-    ssl->state[SSL_STEP_RESET] = SSL_STATE_BUSY;
+    state = enter_step(ssl, SSL_STEP_RESET);
 
     ret = check_steps(ssl, "ResetMapping",
                       STEP(CONFIG) | STEP(SHAPE) | STEP(PARAMS) | STEP(RUN) | STEP(DIRECTION), 0);
     if (ret)
-        return ret;
+        return leave_step(ssl, SSL_STEP_RESET, state, ret);
     if (ssl->init.bf_mode == SSL_BF_DELAY)
     {
         SSL_LOG("ResetMapping", "The bf_mode is 1, You don't need to call IaaSsl_ResetVoting!");
-        return ALGO_SSL_RET_INVALID_BFMODE;
+        return leave_step(ssl, SSL_STEP_RESET, state, ALGO_SSL_RET_INVALID_BFMODE);
     }
     memset(ssl->votes, 0, sizeof(ssl->votes));
     memset(ssl->lag_sum, 0, sizeof(ssl->lag_sum));
@@ -622,7 +642,7 @@ static void scale_samples(short *audio, int count, float gain)
     {
         float32x4_t value = vcvtq_f32_s32(vmovl_s16(vld1_s16(audio + i)));
 
-        vst1_s16(audio + i, vmovn_s32(vcvtq_s32_f32(vmulq_n_f32(value, gain))));
+        vst1_s16(audio + i, vqmovn_s32(vcvtq_s32_f32(vmulq_n_f32(value, gain))));
     }
 }
 

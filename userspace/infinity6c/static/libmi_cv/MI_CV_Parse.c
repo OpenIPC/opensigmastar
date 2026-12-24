@@ -4,7 +4,8 @@
 
 MI_CV_RetCode_e MI_CV_Init(MI_CV_Handle_t *phCv, MI_CV_InitPara_t *pstInitPara)
 {
-    ALG_Handle_t *pHandle = NULL;
+    ALG_Handle_t *   pHandle = NULL;
+    MI_CV_CallBack_t stMemCb = g_memCallBacks;
 
     if (*phCv)
     {
@@ -15,19 +16,19 @@ MI_CV_RetCode_e MI_CV_Init(MI_CV_Handle_t *phCv, MI_CV_InitPara_t *pstInitPara)
     {
         if (pstInitPara->stCVCb.CVMalloc)
         {
-            g_memCallBacks.CVMalloc = pstInitPara->stCVCb.CVMalloc;
+            stMemCb.CVMalloc = pstInitPara->stCVCb.CVMalloc;
         }
         if (pstInitPara->stCVCb.CVFree)
         {
-            g_memCallBacks.CVFree = pstInitPara->stCVCb.CVFree;
+            stMemCb.CVFree = pstInitPara->stCVCb.CVFree;
         }
         if (pstInitPara->stCVCb.CVFlush)
         {
-            g_memCallBacks.CVFlush = pstInitPara->stCVCb.CVFlush;
+            stMemCb.CVFlush = pstInitPara->stCVCb.CVFlush;
         }
     }
 
-    pHandle = ALG_Malloc(sizeof(ALG_Handle_t));
+    pHandle = ALG_MallocBy(&stMemCb, sizeof(ALG_Handle_t));
     if (pHandle == NULL)
     {
         ALG_ERR(26, "Malloc %s failed.\n", "pTmpHandle");
@@ -35,8 +36,9 @@ MI_CV_RetCode_e MI_CV_Init(MI_CV_Handle_t *phCv, MI_CV_InitPara_t *pstInitPara)
     }
     pHandle->pstMapGenConf = NULL;
     pHandle->pstMapGenPara = NULL;
+    pHandle->stMemCb       = stMemCb;
 
-    pHandle->pstMapGenConf = ALG_Malloc(sizeof(MI_CV_Map_Gen_Conf));
+    pHandle->pstMapGenConf = ALG_MallocBy(&stMemCb, sizeof(MI_CV_Map_Gen_Conf));
     if (pHandle->pstMapGenConf == NULL)
     {
         ALG_ERR(30, "Malloc %s failed.\n", "pHandle->pstMapGenConf");
@@ -44,13 +46,14 @@ MI_CV_RetCode_e MI_CV_Init(MI_CV_Handle_t *phCv, MI_CV_InitPara_t *pstInitPara)
     }
     memset(pHandle->pstMapGenConf, 0, sizeof(MI_CV_Map_Gen_Conf));
 
-    pHandle->pstMapGenPara = ALG_Malloc(sizeof(ALG_MapGenPara_t));
+    pHandle->pstMapGenPara = ALG_MallocBy(&stMemCb, sizeof(ALG_MapGenPara_t));
     if (pHandle->pstMapGenPara == NULL)
     {
         ALG_ERR(34, "Malloc %s failed.\n", "pHandle->pstMapGenPara");
         goto FAIL;
     }
     memset(pHandle->pstMapGenPara, 0, sizeof(ALG_MapGenPara_t));
+    pHandle->pstMapGenPara->stMap.pstMemCb = &pHandle->stMemCb;
 
     *phCv = pHandle;
     return E_MI_CV_SUCCESS;

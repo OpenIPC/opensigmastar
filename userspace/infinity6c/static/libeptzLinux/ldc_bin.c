@@ -1,3 +1,4 @@
+#include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
 #include "ldc_bin.h"
@@ -148,7 +149,7 @@ int ldc_bin_write_eptz(unsigned char *aptldc_bin, int bin_len, int tilt, int rot
     }
 
     sprintf(ldc_bin_path, "%s/out_i%d_t%d_r%d_z%4.2f_rot%d.bin", folder_path, frm_indx, tilt, rot, zoom, out_r);
-    if (CamFsOpen(&fd, ldc_bin_path, 1, 0777) != CAM_FS_OK)
+    if (CamFsOpen(&fd, ldc_bin_path, O_WRONLY | O_CREAT | O_TRUNC, 0777) != CAM_FS_OK)
     {
         EPTZ_ERR("ERROR: can't open out ldc bin, ldc_bin_path = %s\n", ldc_bin_path);
         return MI_EPTZ_ERR_LDC_BIN_OUT_WRITE;
@@ -164,7 +165,7 @@ int ldc_bin_write(unsigned char *aptldc_bin, int bin_len, char *ldc_bin_path)
 {
     CamFsFd fd;
 
-    if (CamFsOpen(&fd, ldc_bin_path, 1, 0777) != CAM_FS_OK)
+    if (CamFsOpen(&fd, ldc_bin_path, O_WRONLY | O_CREAT | O_TRUNC, 0777) != CAM_FS_OK)
     {
         EPTZ_ERR("ERROR: can't open out ldc bin\n");
         return MI_EPTZ_ERR_LDC_BIN_OUT_WRITE;

@@ -42,14 +42,19 @@ void ssl_set_candidates(struct ssl_object *ssl, int pair, const double *cosines)
 void ssl_measure_energy(struct ssl_object *ssl)
 {
     float32x4_t sum = vdupq_n_f32(0.0f);
-    int         i;
+    int         mic, i;
 
     for (i = 0; i < SSL_WINDOW; i += 4)
     {
-        float32x4_t a = vld1q_f32(ssl->history[0] + i);
-        float32x4_t b = vld1q_f32(ssl->history[1] + i);
+        float32x4_t value  = vld1q_f32(ssl->history[SSL_MICS - 1] + i);
+        float32x4_t square = vmulq_f32(value, value);
 
-        sum = vmlaq_n_f32(sum, vmlaq_f32(vmulq_f32(b, b), a, a), 0.5f);
+        for (mic = SSL_MICS - 2; mic >= 0; mic--)
+        {
+            value  = vld1q_f32(ssl->history[mic] + i);
+            square = vmlaq_f32(square, value, value);
+        }
+        sum = vmlaq_n_f32(sum, square, 1.0f / SSL_MICS);
     }
     ssl->energy += audio_sum_lanes(sum);
 }
@@ -209,36 +214,37 @@ static float frame_difference(const float *a, const float *b, int count)
     return result / (float)count;
 }
 
+static float shifted_difference(const float *reference, const float *other, int lag)
+{
+    if (lag < 0)
+        return frame_difference(reference, other - lag, SSL_FRAME + lag);
+    return frame_difference(reference + lag, other, SSL_FRAME - lag);
+}
+
 void ssl_compare_frames(struct ssl_object *ssl, int *lags)
 {
     const float *reference = ssl->history[0] + SSL_FRAME;
-    int          pair, i;
+    int          pair, lag;
 
     for (pair = 0; pair < SSL_PAIRS; pair++)
     {
-        const float *other   = ssl->history[pair] + SSL_FRAME;
+        const float *other   = ssl->history[pair + 1] + SSL_FRAME;
         int          max_lag = ssl->max_lag[pair];
-        float        lowest  = 0.0f;
-        int          best    = 0;
+        float        lowest  = shifted_difference(reference, other, 0);
 
         if (max_lag >= SSL_FRAME)
             max_lag = SSL_FRAME - 1;
-        for (i = 0; i < 2 * max_lag; i++)
+        lags[pair] = 0;
+        for (lag = -max_lag; lag <= max_lag; lag++)
         {
-            int   shift      = i - (max_lag - 1);
-            float difference = 0.0f;
+            float difference = shifted_difference(reference, other, lag);
 
-            if (shift < 0)
-                difference = frame_difference(reference, other + (1 - shift), SSL_FRAME - (1 - shift));
-            else if (shift < max_lag)
-                difference = frame_difference(reference + shift, other, SSL_FRAME - shift);
-            if (i == 0 || lowest > difference)
+            if (difference < lowest)
             {
-                lowest = difference;
-                best   = i;
+                lowest     = difference;
+                lags[pair] = lag;
             }
         }
-        lags[pair] = best - max_lag;
     }
 }
 

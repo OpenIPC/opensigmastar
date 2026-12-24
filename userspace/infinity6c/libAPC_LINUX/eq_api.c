@@ -135,7 +135,7 @@ ALGO_EQ_RET IaaEq_Config(EQ_HANDLE handle, AudioHpfConfig *hpf_config, AudioEqCo
     object->high_pass_config = *hpf_config;
     for (channel = 0; channel < object->init.channel; channel++)
     {
-        if (!eq_config->eq_enable || !eq_config->user_mode)
+        if (!eq_config->eq_enable)
             break;
         ret = eq_configure(&object->eq[channel], eq_config);
         if (ret)

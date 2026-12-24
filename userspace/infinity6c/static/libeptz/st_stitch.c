@@ -276,7 +276,7 @@ int st_stitch_map_gen(eptz_data *StStitchData, ldc_bin_mi_cfg *aptldc_bin_cfg, l
         }
         ldc_block_num = ldc_data->tile_num;
         ldc_bin_result->ldc_bin_ptr[f_index] = (LDC_BIN_HANDLE)aptldc_bin_cfg->pstheader;
-        ldc_bin_result->ldc_bin_size[f_index] = sizeof(MHAL_LDC_HEADER_T) + ldc_block_num * sizeof(MHAL_LDC_BLK_CONFIG_T);
+        ldc_bin_result->ldc_bin_size[f_index] = sizeof(MHAL_MI_LDC_BIN_header_T) + sizeof(MHAL_LDC_HEADER_T) + ldc_block_num * sizeof(MHAL_LDC_BLK_CONFIG_T);
         pout_table->ulx_start = 0;
         pout_table->uly_start = 0;
         pout_table->ulwidth = St_Stitch_Data->para.ptconfig_para->in_width;

@@ -91,7 +91,7 @@ void bf_estimate_noise(struct bf_object *bf)
         audio_scale(power, BF_BINS, POWER_SCALE);
         update_noise(bf, mic, power, posterior);
         update_gain(bf, mic, posterior, square);
-        if (mic == 0 && (bf->mode == BF_MODE_POSTFILTER || bf->mode == BF_MODE_POSTFILTER2))
+        if (mic == 0 && bf->mode == BF_MODE_POSTFILTER)
             update_residual(bf, power, square);
     }
     for (; mic < BF_MICS; mic++)
@@ -123,8 +123,7 @@ void bf_measure_coherence(struct bf_object *bf)
     float power[BF_BINS], sum[BF_BINS] = {0}, value[BF_BINS], transfer[BF_SPECTRUM];
     int   pair;
 
-    if (bf->mode == BF_MODE_POSTFILTER)
-        update_cross_power(bf);
+    update_cross_power(bf);
     bf_add_constant(bf->reference, power, BF_BINS, BF_EPSILON);
     for (pair = 0; pair < BF_PAIRS; pair++)
     {
@@ -161,8 +160,6 @@ void bf_measure_presence(struct bf_object *bf)
     bf_add_constant(value, value, BF_BINS, 1.0f);
     audio_fill(one, BF_BINS, 1.0f);
     bf_divide(one, value, mask, BF_BINS);
-    if (bf->mode != BF_MODE_POSTFILTER)
-        return;
 
     bf->presence_low  = update_presence(bf, bf->presence_low, COHERENCE_LOW);
     bf->presence_high = update_presence(bf, bf->presence_high, COHERENCE_HIGH);

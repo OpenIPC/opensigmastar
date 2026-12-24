@@ -131,13 +131,10 @@ void bf_postfilter(struct bf_object *bf)
 {
     float ones[BF_BINS], filtered[BF_SPECTRUM];
 
-    if (bf->mode == BF_MODE_POSTFILTER)
-    {
-        if (bf->workflow == BF_WORKFLOW_AFTER_BF)
-            audio_multiply(bf->speech_mask, bf->residual, bf->mask, BF_BINS);
-        else
-            memcpy(bf->mask, bf->speech_mask, sizeof(bf->mask));
-    }
+    if (bf->workflow == BF_WORKFLOW_AFTER_BF)
+        audio_multiply(bf->speech_mask, bf->residual, bf->mask, BF_BINS);
+    else
+        memcpy(bf->mask, bf->speech_mask, sizeof(bf->mask));
     nr_limit_min(bf->mask, bf->mask, BF_BINS, BF_EPSILON);
     smooth_gain(bf);
     audio_fill(ones, BF_BINS, 1.0f);
@@ -162,7 +159,11 @@ void bf_synthesise(struct bf_object *bf, int16_t *out)
     audio_scale(data, BF_WINDOW, 32768.0f);
     nr_add(data, bf->overlap, bf->overlap, BF_WINDOW);
     for (i = 0; i < BF_FRAME; i++)
-        out[i] = (int16_t)(int32_t)((double)(bf->overlap[i] * bf->config.output_gain) * OUTPUT_SCALE);
+    {
+        double value = (double)(bf->overlap[i] * bf->config.output_gain) * OUTPUT_SCALE;
+
+        out[i] = value > INT16_MAX ? INT16_MAX : value < INT16_MIN ? INT16_MIN : (int16_t)value;
+    }
     memcpy(bf->overlap, bf->overlap + BF_FRAME, BF_FRAME * sizeof(float));
     memset(bf->overlap + BF_FRAME, 0, BF_FRAME * sizeof(float));
 }

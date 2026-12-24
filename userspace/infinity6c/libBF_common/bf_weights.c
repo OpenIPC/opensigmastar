@@ -95,7 +95,7 @@ void bf_measure_delays(struct bf_object *bf)
 
         bf->slope[mic] = (float)((double)offset * scale);
     }
-    if (bf->mode != BF_MODE_POSTFILTER && bf->mode != BF_MODE_POSTFILTER2)
+    if (bf->mode != BF_MODE_POSTFILTER)
         return;
     for (mic = 1; mic < BF_MICS; mic++)
         for (bin = 0; bin < BF_BINS; bin++)

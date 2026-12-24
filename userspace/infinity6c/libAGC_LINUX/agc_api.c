@@ -216,17 +216,13 @@ static void write_dump(const struct agc_object *agc, FILE *file, const short *au
 
 int agc_choose_hop(const AudioAgcInit *init)
 {
-    if (init->point_number != AGC_FRAME)
-    {
-        ALGO_ERR("[AGC] Frame number setting Error");
-        ALGO_ERR("[AGC] Window setting error");
-        return 0;
-    }
+    int hop = 128;
+
     if (init->sample_rate == IAA_AGC_SAMPLE_RATE_8000)
-        return 32;
-    if (init->sample_rate == IAA_AGC_SAMPLE_RATE_16000)
-        return 64;
-    return 128;
+        hop = 32;
+    else if (init->sample_rate == IAA_AGC_SAMPLE_RATE_16000)
+        hop = 64;
+    return hop < (int)init->point_number ? hop : (int)init->point_number;
 }
 
 unsigned int IaaAgc_GetBufferSize(void)
@@ -266,7 +262,7 @@ AGC_HANDLE IaaAgc_Init(char *working_buffer_address, AudioAgcInit *agc_init)
     hop = agc_choose_hop(agc_init);
     for (channel = 0; channel < agc->init.channel; channel++)
     {
-        agc_level_init(&agc->level[channel], hop);
+        agc_level_init(&agc->level[channel], hop, agc->init.point_number / hop);
         agc_spectrum_init(&agc->spectrum[channel]);
         audio_fill(agc->noise_power[channel], AGC_BINS, NOISE_POWER);
     }

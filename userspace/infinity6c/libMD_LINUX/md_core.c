@@ -8,6 +8,7 @@
 #define DEVIATION_MAX     50
 #define LEARN_RATE_MIN    1000
 #define LEARN_RATE_MAX    30000
+#define SAD_RATE_MAX      255
 #define SLOW_UPDATE_RATIO 20
 #define DIFF_THRESH       15
 
@@ -161,7 +162,7 @@ static uint16_t clamp_rate(uint16_t rate)
 
 static void apply_param(struct md_object *md, const MI_MD_param_t *param)
 {
-    uint8_t rate = param->learn_rate;
+    uint32_t rate = param->learn_rate > SAD_RATE_MAX ? SAD_RATE_MAX : param->learn_rate;
 
     if (param->sensitivity > SENSITIVITY_MAX)
         md->deviation = DEVIATION_MIN;
@@ -181,7 +182,7 @@ static void apply_param(struct md_object *md, const MI_MD_param_t *param)
         md->learn_rate  = param->learn_rate;
         md->md_thr      = param->md_thr;
         md->fast_weight = rate << 8;
-        md->slow_weight = rate / SLOW_UPDATE_RATIO << 8;
+        md->slow_weight = rate < SLOW_UPDATE_RATIO ? (rate << 8) / SLOW_UPDATE_RATIO : rate / SLOW_UPDATE_RATIO << 8;
     }
     md->lsd.open           = param->LSD_open;
     md->obj_num_max        = param->obj_num_max;
@@ -213,6 +214,7 @@ int md_get_param(struct md_object *md, MI_MD_param_t *param)
     param->learn_rate  = md->learn_rate;
     param->md_thr      = md->alg == MDALG_MODE_FG ? (uint32_t)(md->gmm.block_ratio * 100.0f) : md->md_thr;
     param->obj_num_max = md->obj_num_max;
+    param->LSD_open    = md->lsd.open;
     return 0;
 }
 
@@ -260,6 +262,8 @@ static int update_background(struct md_object *md)
     struct ive_sub_ctrl    sub    = {IVE_SUB_ABS};
     uint32_t               mode   = md->slow_weight < 0x800 ? IVE_ADD_TRUNCATING_UP : IVE_ADD_ROUNDING;
 
+    if (!md->fast_weight)
+        return 0;
     if (ive_sub(md->ive, &md->current, &md->background, &md->difference, &sub)
         || ive_thresh(md->ive, &md->difference, &md->difference, &moving)
         || blend_background(md, md->slow_weight, mode, &md->update)
@@ -270,7 +274,7 @@ static int update_background(struct md_object *md)
     return 0;
 }
 
-void md_reset_current(struct md_object *md)
+static void reset_current(struct md_object *md)
 {
     memset(&md->current, 0, sizeof(md->current));
     md->current.type      = IVE_IMAGE_U8C1;
@@ -284,7 +288,7 @@ static int run_reference(struct md_object *md, const struct md_image *image)
     struct ive_thresh_ctrl copy = {.mode = IVE_THRESH_TRUNC, .low = 0xff};
 
     if (md->frame == 1)
-        md_reset_current(md);
+        reset_current(md);
     md->current.phys[0] = image->phys;
     md->current.virt[0] = image->virt;
 

@@ -95,30 +95,25 @@ MI_CV_RetCode_e default_MemFlush(MI_CV_BufBlock_t *pstBufBlock)
 
 void *ALG_Malloc(MI_CV_U32 u32Size)
 {
-    MI_CV_BufBlock_t stBufBlock;
-
-    memset(&stBufBlock, 0, sizeof(stBufBlock));
-    stBufBlock.u32BufSz = u32Size + sizeof(MI_CV_BufBlock_t);
-    stBufBlock.eBufType = E_MI_CV_BUFTYPE_CONTINUED;
-
-    if (g_memCallBacks.CVMalloc(&stBufBlock) != E_MI_CV_SUCCESS)
-    {
-        return NULL;
-    }
-    memcpy(stBufBlock.pBufAddr, &stBufBlock, sizeof(stBufBlock));
-    return (char *)stBufBlock.pBufAddr + sizeof(MI_CV_BufBlock_t);
+    return ALG_MallocBy(&g_memCallBacks, u32Size);
 }
 
 void ALG_Free(void *pBuf)
 {
     MI_CV_BufBlock_t stBufBlock;
+    ALG_BufHead_t    stHead;
 
     if (pBuf == NULL)
     {
         return;
     }
-    memcpy(&stBufBlock, (char *)pBuf - sizeof(MI_CV_BufBlock_t), sizeof(stBufBlock));
-    if (g_memCallBacks.CVFree(&stBufBlock) != E_MI_CV_SUCCESS)
+    memcpy(&stHead, (char *)pBuf - sizeof(ALG_BufHead_t), sizeof(stHead));
+    memset(&stBufBlock, 0, sizeof(stBufBlock));
+    stBufBlock.pBufAddr = stHead.pBufAddr;
+    stBufBlock.phyAddr  = stHead.phyAddr;
+    stBufBlock.u32BufSz = stHead.u32BufSz;
+    stBufBlock.eBufType = stHead.eBufType;
+    if (stHead.CVFree(&stBufBlock) != E_MI_CV_SUCCESS)
     {
         ALG_ERR(196, "CV Free failed.\n");
     }

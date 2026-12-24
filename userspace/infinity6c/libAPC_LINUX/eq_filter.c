@@ -9,6 +9,7 @@
 #define LOG2_PER_DB   0.16611296f
 #define LN_2          0.6931471805599453
 #define LN_10         2.302585092994046
+#define EQ_GAIN_UNIT  256.0f
 #define FROM_Q8       0.00390625f
 #define BIN_SCALE     2.3842586e-07f
 #define RESPONSE_STEP 0.006135923f
@@ -60,6 +61,11 @@ ALGO_EQ_RET eq_configure(struct eq_state *eq, const AudioEqConfig *config)
     {
         ALGO_ERR("[EQ]Fail! Unsupported EQ Config user_mode %d. [0 or 1]", config->user_mode);
         return ALGO_EQ_RET_INVALID_MODE;
+    }
+    if (!config->user_mode)
+    {
+        audio_fill(eq->gain, _EQ_BAND_NUM, EQ_GAIN_UNIT);
+        return ALGO_EQ_RET_SUCCESS;
     }
     for (i = 0; i < _EQ_BAND_NUM; i++)
     {
