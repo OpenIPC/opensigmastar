@@ -15,6 +15,7 @@
 #define WEIGHT_OLD     0xcccd
 #define FULL           255
 #define IMAGES         9
+#define BORDER_SHARE   8
 
 static MI_IVE_DilateCtrl_t grow_3x3 = {{0, 0, 0, 0, 0, 0, FULL, FULL, FULL, 0, 0, FULL, FULL,
                                         FULL, 0, 0, FULL, FULL, FULL, 0, 0, 0, 0, 0, 0}};
@@ -297,18 +298,31 @@ static int accumulate_edges(struct od_object *od)
     return 0;
 }
 
-static int block_pixels(struct od_object *od, MI_IVE_Image_t *image, int column, int row)
+static int max(int a, int b)
+{
+    return a > b ? a : b;
+}
+
+static int min(int a, int b)
+{
+    return a < b ? a : b;
+}
+
+static int block_pixels(struct od_object *od, MI_IVE_Image_t *image, int column, int row, int border)
 {
     MI_IVE_Image_t part   = *image;
-    int            x      = od->window_x + column * od->block_width;
-    int            offset = (od->window_y + row * od->block_height) * od->stride + x;
+    int            left   = max(od->window_x + column * od->block_width, border);
+    int            top    = max(od->window_y + row * od->block_height, border);
+    int            right  = min(od->window_x + (column + 1) * od->block_width, od->width - border);
+    int            bottom = min(od->window_y + (row + 1) * od->block_height, od->height - border);
+    int            offset = top * od->stride + left;
 
-    if (!od->block_width || !od->block_height)
+    if (left >= right || top >= bottom)
         return 0;
     part.aphyPhyAddr[0] += offset;
     part.apu8VirAddr[0] += offset;
-    part.u16Width  = od->block_width;
-    part.u16Height = od->block_height;
+    part.u16Width  = right - left;
+    part.u16Height = bottom - top;
     if (MI_MVE_Hist(od->mve, &part, &od->hist, TRUE))
         return -1;
     return ((const uint32_t *)od->hist.pu8VirAddr)[FULL];
@@ -329,9 +343,10 @@ static int count_background(struct od_object *od)
     {
         for (column = 0; column < od->grid_width; column++, block++)
         {
-            block->background = block_pixels(od, &od->background, column, row);
+            block->background = block_pixels(od, &od->background, column, row, 0);
             if (block->background < 0)
                 return -1;
+            block->expected = block->background;
             if (block->background < feature_pixels(od))
             {
                 block->state = OD_BLOCK_NO_FEATURE;
@@ -342,21 +357,40 @@ static int count_background(struct od_object *od)
     return 0;
 }
 
+static int count_inside(struct od_object *od, int border)
+{
+    struct od_block *block = od->block;
+    int              row, column;
+
+    for (row = 0; row < od->grid_height; row++)
+    {
+        for (column = 0; column < od->grid_width; column++, block++)
+        {
+            block->expected = block_pixels(od, &od->background, column, row, border);
+            if (block->expected < 0)
+                return -1;
+        }
+    }
+    return 0;
+}
+
 static int remove_noise(struct od_object *od)
 {
+    int border = min(od->noise_margin * 2, min(od->width, od->height) / BORDER_SHARE);
     int i;
 
+    if (!od->noise_margin)
+        return 0;
+    if (count_inside(od, border))
+        return -1;
     for (i = 0; i < od->noise_margin / 2; i++)
     {
         if (MI_MVE_Dilate(od->mve, &od->background, &od->scratch, &grow_3x3, TRUE)
             || MI_MVE_Dilate(od->mve, &od->scratch, &od->background, &grow_3x3, TRUE))
             return -1;
     }
-    if (od->noise_margin)
-    {
-        clear_border(&od->background, od->noise_margin * 2);
-        od_flush_image(&od->background);
-    }
+    clear_border(&od->background, border);
+    od_flush_image(&od->background);
     return 0;
 }
 
@@ -432,20 +466,19 @@ static int learn_background(struct od_object *od)
 
 static int refresh_background(struct od_object *od)
 {
-    if (od->learn)
+    if (!od->learn)
     {
-        if (od->period >= OD_LONG_TERM)
-        {
-            average_edges(od, 0);
-        }
-        else
-        {
-            if (blend_edges(od))
-                return -1;
-            if (MI_MVE_Map(od->mve, &od->stored, od->double_table, &od->doubled, TRUE)
-                || threshold(od, &od->doubled, &od->background, od->period, 0, FULL))
-                return -1;
-        }
+        clear_accumulator(od);
+        return 0;
+    }
+    if (od->period >= OD_LONG_TERM)
+    {
+        average_edges(od, 0);
+    }
+    else if (blend_edges(od) || MI_MVE_Map(od->mve, &od->stored, od->double_table, &od->doubled, TRUE)
+             || threshold(od, &od->doubled, &od->background, od->period, 0, FULL))
+    {
+        return -1;
     }
     od_flush_image(&od->background);
     if (count_background(od))
@@ -473,12 +506,12 @@ static int count_covered(struct od_object *od)
     {
         for (column = 0; column < od->grid_width; column++, block++)
         {
-            block->visible = block_pixels(od, &od->visible, column, row);
+            block->visible = block_pixels(od, &od->visible, column, row, 0);
             if (block->visible < 0)
                 return -1;
             if (block->background < feature_pixels(od))
                 block->state = OD_BLOCK_NO_FEATURE;
-            else if (block->visible < block->background * od->tamper_thd / 10)
+            else if (block->visible < block->expected * od->tamper_thd / 10)
                 block->state = OD_BLOCK_COVERED;
             else
                 block->state = OD_BLOCK_VISIBLE;
