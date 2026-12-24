@@ -215,8 +215,9 @@ exposure, sound or real timing.
   except where a bug was fixed and for a few calls that depend on timing. Of 2784
   picture and stream checksums, 9 differ; they depend on the frame that is caught,
   and change with SigmaStar's libraries too.
-- **Motion detection:** a test with a moving square, in all three modes, prints
-  the same results with our libraries and with SigmaStar's. The exception is the
+- **Motion detection:** before the learning rate and the object limit were fixed, a
+  test with a moving square, in all three modes, printed the same results with our
+  libraries and with SigmaStar's. The exception was the
   object sizes of a frame without objects: neither library sets them, so they
   hold whatever was in memory. `libMD_LINUX` has no function-by-function match:
   it is written anew from the binary, and 8449 API cases gave the same results
