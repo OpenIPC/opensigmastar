@@ -21,7 +21,7 @@ Status:
 - kept: real, but left as it is on purpose; the note says why
 - not a bug: checked again and found intended or without effect
 
-Totals for A, B and +: fixed 222, kept 1, not a bug 9. Class C: fixed 49, not a
+Totals for A, B and +: fixed 223, kept 1, not a bug 9. Class C: fixed 49, not a
 bug 2.
 
 Many of the debug files can be written only by root. Bugs behind them are in
@@ -109,6 +109,7 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | A | fixed | `mhal/ispmid/src/linux/libcamera_module.c` `ispmid_isproot_store` | Up to one page is copied into a 128-byte path. |  |
 | A | fixed | `mhal/ispalgo/hal/infinity6c/src/camalgo/iq_api.c` `pIQ_Cali_LSC_Apply` | Calibration data with a bad header is still processed and writes past a stack array. |  |
 | A | fixed | `mhal/ispalgo/hal/infinity6c/src/camalgo/iq_api.c` `pIQ_Cali_ALSC_Apply` | The same stack overflow. |  |
+| A | fixed | `mhal/chip_common/ispmid/src/common/isp_api_iq.c` `MI_ISP_IQ_SetDayNightDetection`, `MI_ISP_IQ_QueryDayNightInfo` | Two results are combined with a bitwise AND, which can hide an error. |  |
 | A | fixed | `mhal/ispmid/src/common/isplog.c` `IspLogPrintTimeStamp` | The time log runs past its 512-byte buffer (also in the ISP scaler). | both places |
 | A | not a bug | `mhal/ispalgo/hal/infinity6c/src/camalgo/iq_api.c` `IQ_API20_SET_WDRCurveFull` | Entry 0 of the tuning tables is used for every ISO. | the entries of these tables are strength levels, not ISO steps: the dark-tone setting selects the entry, and level 0 is the "off" curve; the default values are also taken from entry 0 |
 | A | fixed | `mhal/ispalgo/hal/infinity6c/src/camalgo/iq_api.c` IQ_API20_SET_YEE, IQ_API20_SET_YEE_EX | A tuning byte indexes a 16-entry table without a check. | limited to 15 |

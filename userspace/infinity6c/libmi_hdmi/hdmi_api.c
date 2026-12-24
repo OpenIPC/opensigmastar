@@ -750,27 +750,27 @@ static inline MI_S32 _MI_HDMI_ParseAudioDataBlock(MI_U8 *pu8Data, MI_U8 u8Len, M
         {
             pSinkInfo->au32AudioSampleRateSupported[1] = 32000;
         }
-        else if (pu8Data[u8Offset + 1] & 0x02)
+        if (pu8Data[u8Offset + 1] & 0x02)
         {
             pSinkInfo->au32AudioSampleRateSupported[2] = 44100;
         }
-        else if (pu8Data[u8Offset + 1] & 0x04)
+        if (pu8Data[u8Offset + 1] & 0x04)
         {
             pSinkInfo->au32AudioSampleRateSupported[3] = 48000;
         }
-        else if (pu8Data[u8Offset + 1] & 0x08)
+        if (pu8Data[u8Offset + 1] & 0x08)
         {
             pSinkInfo->au32AudioSampleRateSupported[4] = 88200;
         }
-        else if (pu8Data[u8Offset + 1] & 0x10)
+        if (pu8Data[u8Offset + 1] & 0x10)
         {
             pSinkInfo->au32AudioSampleRateSupported[5] = 96000;
         }
-        else if (pu8Data[u8Offset + 1] & 0x20)
+        if (pu8Data[u8Offset + 1] & 0x20)
         {
             pSinkInfo->au32AudioSampleRateSupported[6] = 176400;
         }
-        else if (pu8Data[u8Offset + 1] & 0x40)
+        if (pu8Data[u8Offset + 1] & 0x40)
         {
             pSinkInfo->au32AudioSampleRateSupported[7] = 192000;
         }

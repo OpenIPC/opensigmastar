@@ -300,6 +300,12 @@ static MI_S32 _MI_IPU_DefaultReadFunc(void *dst_buf, int offset, int size, char 
     }
 
     CamFsClose(tFD);
+    if (len < size)
+    {
+        CamOsPrintf("%s is too short, %d bytes expected at offset %d, %d read\n", filename, size, offset, len);
+        return -1;
+    }
+
     return 0;
 }
 
@@ -908,7 +914,10 @@ static inline MI_S32 MI_IPU_CreateDeviceWrap(MI_U32 u32BootArg, MI_IPU_DevAttrIn
 
     s32Ret = _MI_IPU_Create_Dev(&stDevParam);
     if (s32Ret != MI_SUCCESS)
+    {
         CamOsPrintf("fail to create ipu dev(arg=0x%x), error code=%d\n", pstDevAttr->u32Ipu, s32Ret);
+        return s32Ret;
+    }
 
     _MI_IPU_SendVer2Drv(IPU_LIB_VERSION);
 
@@ -2916,7 +2925,8 @@ static inline MI_S32 _MI_IPU_GetOfflineModeStaticInfo(SerializedReadFunc pReadFu
                 CamOsPrintf("fail to allocate memory for model ext header\n");
                 return E_IPU_ERR_NOMEM;
             }
-            if (pReadFunc(pstExtHead, modelHead->u32YUV420_H_Pitch_Alignment, sizeof(SGS_ImgHdrExt_t), read_ctx) != 0)
+            if (pReadFunc(pstExtHead, modelHead->u32YUV420_H_Pitch_Alignment, offsetof(SGS_ImgHdrExt_t, au32Reserved), read_ctx)
+                != 0)
             {
                 CamOsMemRelease(modelHead);
                 CamOsMemRelease(pstExtHead);

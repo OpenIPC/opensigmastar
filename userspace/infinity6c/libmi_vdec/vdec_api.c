@@ -7,6 +7,8 @@
 #include "mi_print.h"
 #include "mi_syscall.h"
 
+#define VDEC_MAX_CHN_NUM 33
+
 typedef struct MI_VDEC_IoctlModuleInfo_s
 {
     MI_U16 u16DevUseCnt;
@@ -261,19 +263,26 @@ MI_S32 MI_VDEC_GetUserData(MI_VDEC_DEV VdecDev, MI_VDEC_CHN VdecChn, MI_VDEC_Use
                            MI_S32 s32MilliSec)
 {
     MI_S32 s32Ret = MI_SUCCESS;
-    static MI_VDEC_GetUserData_t stGetUserData;
+    static MI_VDEC_GetUserData_t astGetUserData[VDEC_MAX_CHN_NUM];
+    MI_VDEC_GetUserData_t *pstGetUserData;
 
-    memset(&stGetUserData, 0, sizeof(stGetUserData));
-    stGetUserData.VdecChn     = VdecChn;
-    stGetUserData.u16DataLen  = sizeof(stGetUserData.au8UserData);
-    stGetUserData.s32MilliSec = s32MilliSec;
-
-    s32Ret = MI_SYSCALL(0, MI_VDEC_GET_USER_DATA, &stGetUserData);
-    if ((MI_SUCCESS == s32Ret) && (stGetUserData.u16DataLen > 0))
+    if (VdecChn < 0 || VdecChn >= VDEC_MAX_CHN_NUM)
     {
-        pstUserData->pu8Addr = stGetUserData.au8UserData;
-        pstUserData->u32Len  = stGetUserData.u16DataLen;
-        pstUserData->bValid  = stGetUserData.bValid;
+        return MI_ERR_VDEC_INVALID_CHNID;
+    }
+
+    pstGetUserData = &astGetUserData[VdecChn];
+    memset(pstGetUserData, 0, sizeof(*pstGetUserData));
+    pstGetUserData->VdecChn     = VdecChn;
+    pstGetUserData->u16DataLen  = sizeof(pstGetUserData->au8UserData);
+    pstGetUserData->s32MilliSec = s32MilliSec;
+
+    s32Ret = MI_SYSCALL(0, MI_VDEC_GET_USER_DATA, pstGetUserData);
+    if ((MI_SUCCESS == s32Ret) && (pstGetUserData->u16DataLen > 0))
+    {
+        pstUserData->pu8Addr = pstGetUserData->au8UserData;
+        pstUserData->u32Len  = pstGetUserData->u16DataLen;
+        pstUserData->bValid  = pstGetUserData->bValid;
     }
     else
     {
