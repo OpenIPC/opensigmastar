@@ -9,7 +9,8 @@ I6C_LDFLAGS := -shared -Wl,--hash-style=gnu
 
 i6c_mod = $(patsubst libmi_%,%,$(1))
 
-I6C_ARCHIVES := libMVE_LINUX
+I6C_DETECTORS := libFD_ARM libFD_HC_XS_ARM libHC_XS_ARM libHC_XS_gray_ARM libfaster_HD_ARM
+I6C_ARCHIVES := libMVE_LINUX $(I6C_DETECTORS)
 
 all: $(I6C_LIBS) $(I6C_ARCHIVES)
 
@@ -80,6 +81,33 @@ I6C_A_CFLAGS_libMVE_LINUX := -ffast-math -DMVE_CHIP_ID=0xF9 -DMVE_PHY_ADDR_64 -D
 I6C_A_INC_libMVE_LINUX := -I$(I6C_MVE)/mve -I$(I6C_MVE) -I$(I6C)/libcam_os_wrapper
 I6C_A_CXXFLAGS_libMVE_LINUX := -Wno-maybe-uninitialized
 I6C_A_API_libMVE_LINUX := $(addprefix MI_MVE_,Init Uninit AllocateImage FreeImage AllocateBuffer FreeBuffer ConfigPadding Resize AlphaBlending)
+
+I6C_ST := $(I6C)/static
+I6C_NN_CORE := allocator benchmark blob cpu layer mat mat_pixel mat_pixel_resize modelbin net paramdict
+I6C_NN_LAYER := convolution dequantize eltwise input memorydata padding quantize relu split
+I6C_NN_ARM := convolution dequantize eltwise quantize relu
+I6C_NN_DECONV := deconvolution deconvolutiondepthwise
+I6C_NN_LAYER_libFD_ARM := concat pooling $(I6C_NN_DECONV)
+I6C_NN_ARM_libFD_ARM := pooling $(I6C_NN_DECONV)
+I6C_NN_LAYER_libFD_HC_XS_ARM := $(I6C_NN_LAYER_libFD_ARM) sigmoid
+I6C_NN_ARM_libFD_HC_XS_ARM := $(I6C_NN_ARM_libFD_ARM) sigmoid
+I6C_NN_LAYER_libHC_XS_ARM := pooling sigmoid
+I6C_NN_ARM_libHC_XS_ARM := pooling sigmoid
+I6C_NN_LAYER_libHC_XS_gray_ARM := pooling sigmoid
+I6C_NN_ARM_libHC_XS_gray_ARM := pooling sigmoid
+I6C_NN_LAYER_libfaster_HD_ARM := concat convolutiondepthwise shufflechannel slice $(I6C_NN_DECONV)
+I6C_NN_ARM_libfaster_HD_ARM := convolutiondepthwise $(I6C_NN_DECONV)
+
+define i6c_detector
+I6C_A_SRC_$(1) := $(I6C_NN_CORE:%=$(I6C_ST)/ncnn/%.cpp) $(wildcard $(I6C_ST)/ssnn/*.c $(I6C_ST)/ssnn/*.cpp) \
+	$(patsubst %,$(I6C_ST)/ncnn/layer/%.cpp,$(I6C_NN_LAYER) $(I6C_NN_LAYER_$(1))) \
+	$(patsubst %,$(I6C_ST)/ncnn/layer/arm/%_arm.cpp,$(I6C_NN_ARM) $(I6C_NN_ARM_$(1)))
+I6C_A_DEP_$(1) := $(wildcard $(I6C_ST)/lib*/*.h $(I6C_ST)/ssnn/*.h $(I6C_ST)/ncnn/*.h $(I6C_ST)/ncnn/layer/*.h $(I6C_ST)/ncnn/layer/arm/*.h)
+I6C_A_CFLAGS_$(1) := -marm -fvisibility=hidden
+I6C_A_INC_$(1) := -I$(I6C_ST)/$(1) -I$(I6C_ST)/ncnn -I$(I6C_ST)/ncnn/layer -I$(I6C_ST)/ssnn
+I6C_A_CXXFLAGS_$(1) := -std=c++11 -Wno-unused-function -Wno-maybe-uninitialized -Wno-unknown-pragmas
+endef
+$(foreach a,$(I6C_DETECTORS),$(eval $(call i6c_detector,$(a))))
 
 i6c_aobj = $(OUT)/obj/$(1)/$(basename $(notdir $(2))).o
 

@@ -1,0 +1,11 @@
+extern Layer* Convolution_arm_layer_creator();
+extern Layer* Eltwise_arm_layer_creator();
+extern Layer* Input_layer_creator();
+extern Layer* MemoryData_layer_creator();
+extern Layer* Pooling_arm_layer_creator();
+extern Layer* ReLU_arm_layer_creator();
+extern Layer* Sigmoid_arm_layer_creator();
+extern Layer* Split_layer_creator();
+extern Layer* Padding_layer_creator();
+extern Layer* Quantize_arm_layer_creator();
+extern Layer* Dequantize_arm_layer_creator();
