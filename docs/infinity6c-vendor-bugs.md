@@ -21,7 +21,7 @@ Status:
 - open: real, not fixed yet; the note says why if there is a reason
 - not a bug: checked again and found intended or without effect
 
-Totals for A, B and +: fixed 213, open 6, not a bug 8. Class C: 51, not fixed.
+Totals for A, B and +: fixed 217, open 1, not a bug 9. Class C: 51, not fixed.
 
 Many of the debug files can be written only by root. Bugs behind them are in
 class A because they are easy to hit, not because every user can reach them.
@@ -230,10 +230,10 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | + | fixed | `impl/ldc/src/ldc_dbin.c` `_LDC_DBIN_ParseCfg` | A channel in LDC mode without a configuration crashes. |  |
 | + | fixed | `impl/ldc/mi_ldc_genbin.c` `MI_LDC_GENBIN_UpdateCfg` | A failed update loses the library handle. |  |
 | + | fixed | `impl/ldc/mi_ldc_genbin.c` `MI_LDC_GENBIN_CheckDynamicParam` | An ISP channel with a binary map hits `BUG` on the first frame. | the map is used; its header and size are checked first, and a bad map makes the frame pass without LDC |
-| + | open | `impl/ldc/mi_ldc_internal.c` `mi_ldc_Process` | When all three frame slots are in use, the view reference stays raised. | the hardware already has the frame at that point, so the reference cannot simply be dropped |
-| + | open | `impl/ldc/mi_ldc_common.c` `MI_LDC_COMMON_Memcpy` | A failed copy from the application is ignored. | only unset data in a buffer that is checked later |
+| + | fixed | `impl/ldc/mi_ldc_internal.c` `mi_ldc_Process` | When all three frame slots are in use, the view reference stays raised. | a frame without a free slot is passed on uncorrected before the hardware gets it |
+| + | fixed | `impl/ldc/mi_ldc_common.c` `MI_LDC_COMMON_Memcpy` | A failed copy from the application is ignored. | the call returns an error; tested with a bad address |
 | + | fixed | `interface/src/ldc/cv/alg_map_gen.c` `ALG_MAP_Undist_Map_Model_1D_TestBD_Dynamic` | The crop size from the JSON text is not limited, so the table size can overflow. | the limit is 8192 grid points a side, more than a 65535-pixel picture needs |
-| + | open | `impl/ldc/src/ldc_cvlib.c` `_LDC_CVLIB_IsParamNoChanged` | New lens values with the same picture size are treated as "no change". | a correct fix changes what applications see |
+| + | fixed | `impl/ldc/src/ldc_cvlib.c` `_LDC_CVLIB_IsParamNoChanged` | New lens values with the same picture size are treated as "no change". | the lens values are compared too. SigmaStar's module ignores new distortion, focal length and shift values; tested with both modules |
 
 ## VENC and the encoder driver
 
@@ -243,7 +243,7 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | A | fixed | `impl/venc/mi_venc_impl.c` `_MI_VENC_IMPL_DequeueInputTask` | The drop path uses the task pointer before it is set. |  |
 | A | fixed | `impl/venc/mi_venc_impl.c` `_MI_VENC_IMPL_OnPreProcessInputTask` | The drop position is written through a NULL channel (also in the enqueue function). |  |
 | A | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_GetAvailableCustomMap` | The mutex is released twice on a retry and stays locked when the channel is destroyed. |  |
-| A | open | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_OnBindInputPort` | The channel comparison looks reversed. | refusing the same scaler port for two channels may be intended, and the check is per channel while the stored peer is per device. The intended rule must be decided first |
+| A | not a bug | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_OnBindInputPort` | The channel comparison looks reversed. | no effect: `mi_sys` refuses to bind an input that is already bound before this check runs |
 | A | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_SetSmartVideoCoding` | H.265 rectangles are rounded with 31 instead of 63. |  |
 | A | fixed | `impl/venc/mi_venc_impl.c` `_MI_VENC_IMPL_CheckInputTaskStatus` | A cached task is never found because the comparison is after the loop. |  |
 | A | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_ModParam_Init` | The firmware path and one test path are taken from the wrong parameter. |  |
@@ -267,7 +267,7 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | + | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_CreateChn` | User rate control without a registered callback calls address 0. | "not supported" is returned |
 | + | fixed | `mhal/vcodec/drv/sstar_v2/vpuapi/wave/wave5.c` `DrvVcodecWave5VpuEncGetResult` | A frame index from the encoder firmware is used on a table without an upper limit. |  |
 | + | fixed | `mhal/vcodec/drv/jpe/sstar_v3/drv_jpe_dev.c` `DrvJpeDevBspRingUpdateAddrInfo` | A JPEG interrupt without a running task reads through NULL. |  |
-| + | open | `mhal/vcodec/drv/sstar_v2/vpuapi/vpuapifunc.c` `DrvVcodecVpuFuncLockCore` | The loop has no limit. | the lock is shared only with a second operating system on the chip, which OpenIPC does not run; continuing without the lock would be worse than waiting |
+| + | fixed | `mhal/vcodec/drv/sstar_v2/vpuapi/vpuapifunc.c` `DrvVcodecVpuFuncLockCore` | The loop has no limit. | the wait ends after about a second with an error, and all callers check it |
 | + | fixed | `mhal/vcodec/drv/sstar_v2/vpuapi/vpuapi.c` `DrvVcodecVpuApiGetCodecInstance` | The slot stays used when the second allocation fails. | the slot is released |
 | + | fixed | `mhal/vcodec/drv/sstar_v2/venc/drv_venc_wrapper.c` `MHAL_VENC_Wrapper_CreateInstance` | Returns success when no codec instance is left, with the memory already freed. |  |
 | + | fixed | `mhal/chip_common/vcodec/drv/sstar_v2/venc/mhal_venc.c` `MHAL_VENC_Init` | When the JPEG encoder fails to start, the video encoder stays registered. |  |
