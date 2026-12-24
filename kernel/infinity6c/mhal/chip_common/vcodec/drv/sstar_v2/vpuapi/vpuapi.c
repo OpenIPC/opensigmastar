@@ -180,7 +180,14 @@ RetType DrvVcodecVpuApiGetCodecInstance(uint32 u32CoreIdx, struct CodecInst **pp
     }
     DrvVcodecVpuFuncUnlockCore(u32CoreIdx, 1);
 
-    return DrvVcodecVpuFuncAllocateCodecInfo(*ppstInst);
+    eRet = DrvVcodecVpuFuncAllocateCodecInfo(*ppstInst);
+    if (eRet != RETCODE_SUCCESS)
+    {
+        DrvVcodecVpuFuncFreeCodecInstance(*ppstInst);
+        *ppstInst = NULL;
+    }
+
+    return eRet;
 }
 
 RetType DrvVcodecVpuApiReleaseCodecInstance(struct CodecInst *pstInst)

@@ -2731,6 +2731,14 @@ MI_S32 MI_AO_IMPL_Close(MI_U16 u16DevId)
     {
         AO_ERR(4889, "MI AO device %d failed to unregister device.\n", u16DevId);
     }
+
+    CamOsRwsemDownWrite(&pDevImplStatus->stDevWriteLock);
+    if (pDevImplStatus->bDumpEnable)
+    {
+        _MI_AO_IMPL_CloseDumpPcmFile(pDevImplStatus);
+        pDevImplStatus->bDumpEnable = FALSE;
+    }
+    CamOsRwsemUpWrite(&pDevImplStatus->stDevWriteLock);
     memset(pDevImplStatus, 0, offsetof(_MI_AO_DevImplStatus_t, stDevStatusLock));
 
 EXIT:

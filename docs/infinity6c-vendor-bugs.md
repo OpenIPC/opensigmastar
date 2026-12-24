@@ -21,7 +21,7 @@ Status:
 - open: real, not fixed yet; the note says why if there is a reason
 - not a bug: checked again and found intended or without effect
 
-Totals for A, B and +: fixed 209, open 9, not a bug 8. Class C: 52, not fixed.
+Totals for A, B and +: fixed 213, open 6, not a bug 8. Class C: 52, not fixed.
 
 Many of the debug files can be written only by root. Bugs behind them are in
 class A because they are easy to hit, not because every user can reach them.
@@ -267,8 +267,9 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | + | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_CreateChn` | User rate control without a registered callback calls address 0. | "not supported" is returned |
 | + | fixed | `mhal/vcodec/drv/sstar_v2/vpuapi/wave/wave5.c` `DrvVcodecWave5VpuEncGetResult` | A frame index from the encoder firmware is used on a table without an upper limit. |  |
 | + | fixed | `mhal/vcodec/drv/jpe/sstar_v3/drv_jpe_dev.c` `DrvJpeDevBspRingUpdateAddrInfo` | A JPEG interrupt without a running task reads through NULL. |  |
-| + | open | `mhal/vcodec/drv/sstar_v2/vpuapi/vpuapifunc.c` `DrvVcodecVpuFuncLockCore` | The loop has no limit. |  |
-| + | open | `mhal/vcodec/drv/sstar_v2/vpuapi/vpuapi.c` `DrvVcodecVpuApiGetCodecInstance` | The slot stays used when the second allocation fails. |  |
+| + | open | `mhal/vcodec/drv/sstar_v2/vpuapi/vpuapifunc.c` `DrvVcodecVpuFuncLockCore` | The loop has no limit. | the lock is shared only with a second operating system on the chip, which OpenIPC does not run; continuing without the lock would be worse than waiting |
+| + | fixed | `mhal/vcodec/drv/sstar_v2/vpuapi/vpuapi.c` `DrvVcodecVpuApiGetCodecInstance` | The slot stays used when the second allocation fails. | the slot is released |
+| + | fixed | `mhal/vcodec/drv/sstar_v2/venc/drv_venc_wrapper.c` `MHAL_VENC_Wrapper_CreateInstance` | Returns success when no codec instance is left, with the memory already freed. |  |
 | + | fixed | `mhal/chip_common/vcodec/drv/sstar_v2/venc/mhal_venc.c` `MHAL_VENC_Init` | When the JPEG encoder fails to start, the video encoder stays registered. |  |
 
 ## AI
@@ -280,7 +281,7 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | A | fixed | `impl/ai/mi_ai_impl.c` `_MI_AI_IMPL_ProcDumpMhalChn` | On a parameter error a write lock is released that was never taken (also in _MI_AI_IMPL_ProcDumpMiChn). | a dump file that cannot be opened no longer crashes either |
 | A | fixed | `impl/ai/mi_ai_impl.c` `_MI_AI_IMPL_OnPollingAsyncOutputTaskConfigCb` | When the device is not started, a mutex is unlocked that was never taken (also in the enqueue callback). |  |
 | B | fixed | `impl/ai/mi_ai_impl.c` `MI_AI_IMPL_EnableChnGrp` | A channel stays enabled when its output port cannot be enabled. |  |
-| + | open | `impl/ai/mi_ai_impl.c` `MI_AI_IMPL_AttachIf` | The DMA stays open when attaching fails. |  |
+| + | fixed | `impl/ai/mi_ai_impl.c` `MI_AI_IMPL_AttachIf` | The DMA stays open when attaching fails. | the DMA is closed on every error path |
 | + | fixed | `interface/src/ai/ai_ioctl.c` `MI_AI_IOCTL_AttachIf` | More than four interfaces overflow an array on the kernel stack before the count is checked. |  |
 
 ## AO
@@ -292,7 +293,7 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | A | fixed | `impl/ao/mi_ao_impl.c` `_MI_AO_IMPL_ProcDumpPcmData` | The dump file is closed without the lock of the write path. |  |
 | B | fixed | `impl/ao/mi_ao_impl.c` `MI_AO_IMPL_Write` | The write and start loops repeat for ever with the locks held. | "busy" is returned after 3 failures |
 | B | fixed | `impl/ao/mi_ao_impl.c` `_MI_AO_IMPL_AttachIf` | The first channel stays attached when the second fails. |  |
-| + | open | `impl/ao/mi_ao_impl.c` `MI_AO_IMPL_Close` | A PCM dump file that is still open when the device closes is never closed. |  |
+| + | fixed | `impl/ao/mi_ao_impl.c` `MI_AO_IMPL_Close` | A PCM dump file that is still open when the device closes is never closed. | closed with the device |
 
 ## Audio driver
 

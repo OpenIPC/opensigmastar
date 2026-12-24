@@ -2498,6 +2498,7 @@ MS_S32 MHAL_VENC_Wrapper_CreateInstance(MHAL_VENC_DEV_HANDLE pstDevHandle, MHAL_
         != RETCODE_SUCCESS)
     {
         VEN_ERR("[%s %d] <<< DrvVcodecVpuApiGetCodecInstanceIdx fail\n", __FUNCTION__, 7040);
+        s32Ret = E_MHAL_ERR_NOBUF;
         goto fail;
     }
 
