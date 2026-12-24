@@ -282,7 +282,19 @@ streaming tests also ran with SigmaStar's module.
   of 1409 ms). At odd sizes five differ because of bugs in SigmaStar's.
 - **Motion detection:** `libmi_vdf` with `libMD_LINUX` finds the same objects in
   every frame of the moving square.
+- **A whole stream without SigmaStar's driver or libraries:** a test program
+  linked with `libmi_sys`, `libmi_common`, `libmi_sensor`, `libmi_vif`, `libmi_isp`,
+  `libmi_scl`, `libmi_venc`, `libmi_ai`, `libmi_rgn`, `libcus3a`, `libispalgo` and
+  `libcam_os_wrapper` built from source records 2592x1944 H.264 or H.265 through the
+  ring buffer, 1280x720 H.264, one JPEG a second, sound, and a picture on top of the
+  image. It loads the tuning file, and exposure and white balance run in our
+  `libcus3a`. In 40 seconds: 992 frames of each stream, no errors. All recordings
+  decode without errors, and brightness and colour are close to the same program
+  with SigmaStar's module and libraries.
+- **Closing a stream with a ring binding:** when the scaler stops before the
+  encoder is unbound, the encoder waits for the rest of the frame for ever, and
+  only a restart helps. Unbind the encoder first. Both modules do this; SigmaStar's
+  also crashes the kernel after the first second.
 
 Not tested on hardware: the sound of the output, the IPU, a sensor in HDR mode,
-other sensors, suspend and resume, a stream from start to end with our libraries,
-and all libraries and archives not named here.
+other sensors, suspend and resume, and all libraries and archives not named here.
