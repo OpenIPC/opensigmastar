@@ -76,6 +76,7 @@ MI_CV_RetCode_e MI_CV_Deinit(MI_CV_Handle_t hCv)
     {
         if (pHandle->pstMapGenPara)
         {
+            ALG_Free(pHandle->pstMapGenPara->stMap.ps16Data);
             ALG_Free(pHandle->pstMapGenPara);
         }
         if (pHandle->pstMapGenConf)

@@ -36,6 +36,7 @@ MI_CV_RetCode_e MI_CV_GenMap(MI_CV_Handle_t hCv, MI_CV_Map_Gen_Conf *pstConf)
 
     MI_CV_map_gen_getConf(hCv, pstConf);
 
+    ALG_MAP_Release(pstMapGenConf, pstMapGenPara);
     kernel_neon_begin();
     ALG_MAP_Prepare(pstMapGenConf, pstMapGenPara);
     kernel_neon_end();
@@ -57,6 +58,13 @@ MI_CV_RetCode_e MI_CV_GenBIN(MI_CV_Handle_t hCv, MI_CV_BufBlock_t *pstBinBuf)
     int16_t *           ps16Dst;
     int16_t *           ps16Src;
     int                 i;
+
+    if (pstMapGenPara->stMap.ps16Data == NULL && (s32MapNum || pstMapGenConf->moduleType == ALG_MODULE_SINGLE))
+    {
+        pstBinBuf->pBufAddr = NULL;
+        pstBinBuf->u32BufSz = 0;
+        return E_MI_CV_ERROR;
+    }
 
     pstBinBuf->u32BufSz = s32MapNum * sizeof(int16_t) + sizeof(MI_Header_t);
     pstBinBuf->pBufAddr = ALG_Malloc(pstBinBuf->u32BufSz);

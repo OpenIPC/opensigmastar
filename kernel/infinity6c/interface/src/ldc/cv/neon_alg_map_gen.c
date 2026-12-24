@@ -111,9 +111,11 @@ void ALG_MapX_Correction(int s32Rows, int s32Cols, int *ps32Map, float *pfTmp, i
             {
                 float fPos  = (fStart + (float)(j * s32Grid) * fScale) / (float)s32Grid;
                 int   s32X  = (int)fPos;
+                int   s32N  = i * s32Cols + s32X;
+                int   s32M  = s32N + 1 < s32Rows * s32Cols ? s32N + 1 : s32N;
                 float fFrac = fPos - (float)s32X;
 
-                ps32Map[i * s32Cols + j] = FloatoQ15((1.0f - fFrac) * pfTmp[i * s32Cols + s32X] + fFrac * pfTmp[i * s32Cols + s32X + 1]);
+                ps32Map[i * s32Cols + j] = FloatoQ15((1.0f - fFrac) * pfTmp[s32N] + fFrac * pfTmp[s32M]);
             }
         }
     }

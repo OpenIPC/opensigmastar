@@ -152,6 +152,7 @@ int MI_CV_ParseMapJsBuf(MI_CV_BufBlock_t *pstJsonBuf, MI_CV_Map_Gen_Conf *pConf)
         ALG_GET_ARRAY_ITEM(241, pItem, pSub, i);
         MI_CV_GetJsFloat(pItem, &stExtr.T[i]);
     }
+    stExtr.depth = 0;
     pConf->arrExtr[0] = stExtr;
 
 EXIT:
