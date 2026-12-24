@@ -3,7 +3,7 @@
 Found while rebuilding the libraries of 2024-06-18 from source
 (`userspace/infinity6c`). Exports, structures and ioctls are unchanged. The
 fixes ran in qemu-bench or were compared with SigmaStar's code in an emulator;
-none has run on a camera yet. The bugs of the kernel module are in
+[infinity6c.md](infinity6c.md#on-a-camera) says what ran on a camera. The bugs of the kernel module are in
 [infinity6c-vendor-bugs.md](infinity6c-vendor-bugs.md).
 
 "Kept" means that a fix would change what a correct program sees today.
@@ -101,6 +101,22 @@ none has run on a camera yet. The bugs of the kernel module are in
 | disp, jpd, dummy | several | `InitDev` returned a file descriptor on success; a mapping stayed after a failed destroy; uninitialised values sent to the driver |
 | fbc_decode | decoding | wrote past the row when the width is not a multiple of 8 |
 | disp, dummy, fb, gyro, hdmi, jpd, mipitx, panel, pspi, vdisp, vpe | all | crashed on NULL arguments |
+| detection archives | `Forward` | read 32 bytes past a buffer, and with musl crashed in about one run in seven |
+| detection archives | `Get_Prob`, `Get_Feature` | wrote to buffers that were never allocated |
+| detection archives | `Init_Network`, `Change_Model` | freed a bad pointer, wrote through NULL or left a changed handle when memory ran out |
+| detection archives | all | refused every chip but Mercury6, stopped after 9000 pictures, and opened `/dev/mem` |
+| MVE_LINUX, eptzLinux | first call | refused every chip but Mercury6 |
+| eptz, eptzLinux | configuration files | used the path as a format; counts, table sizes, allocations and files were not checked |
+| eptz | stitching | a map larger than its buffer overflowed; more than two frames were accepted |
+| eptzLinux | configuration files | the whole file was read into 512 bytes |
+| eptzLinux | `map2bin`, masks | overflowed the heap |
+| eptzLinux | stitching, zoom | used the wrong structure, crashed on a NULL region, read past the zoom list |
+| eptz, eptzLinux | errors | memory, files and cJSON trees were not released |
+| mi_cv, `mi.ko` | cropped maps | read one value past the map |
+| mi_cv | `MI_CV_Init` | crashed when memory ran out |
+| mi_cv | `MI_CV_ParseStaticPara` | more than 14 distortion values overflowed the stack; `depth` was returned without a value |
+| mi_cv, `mi.ko` | `MI_CV_GenMap`, `MI_CV_GenBIN` | leaked the first map, used a released one, divided by zero |
+| mi_cv, `mi.ko` | `MI_CV_GetVersion` | wrote 33 bytes into a buffer of any size |
 
 ## Kept
 
@@ -158,3 +174,14 @@ none has run on a camera yet. The bugs of the kernel module are in
 - **hdmi:** only the lowest audio rate is reported.
 - **gyro, pspi, vpe:** they use an older ioctl layout that this chip's module does
   not accept.
+- **detection archives:** boxes with equal scores never suppress each other, and
+  coordinates have 16 bits. ncnn's own 8-bit convolutions with a kernel of 6 or 7
+  and its resize of four channels are wrong; the built-in networks use neither.
+- **eptz, eptzLinux:** the table weight between 180 and 220 degrees is always 0, and
+  `bin_status` stays set after a failure.
+- **eptz:** `RSC_calculate` ignores the centre, and the reported size of a file is 16
+  bytes too small.
+- **eptzLinux:** `ParseJsonChnParam` writes one entry per view without knowing the
+  size of the caller's array. `ldc_bin_write` only writes to a file that exists.
+- **mi_cv:** the caller's allocator is used only after the handle was allocated with
+  the default one. The JSON text must end with a zero byte.

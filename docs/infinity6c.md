@@ -83,7 +83,22 @@ in the list too.
 | `libmi_disp`, `libmi_dummy`, `libmi_fb`, `libmi_gfx`, `libmi_gyro`, `libmi_hdmi`, `libmi_jpd`, `libmi_mipitx`, `libmi_panel`, `libmi_pspi`, `libmi_vdisp`, `libmi_vpe` | the SDK has them, but this family's `mi.ko` has no driver for them; `libmi_vpe` also calls `libmi_isp` |
 | `libcam_os_wrapper`, `libcam_fs_wrapper` | threads, locks and files |
 
-They have the exports of SigmaStar's 2024-06-18 libraries, the build that `mi.ko`
+The SDK has nine more libraries only as static archives. They are in
+`userspace/infinity6c/static`, except `libMVE_LINUX`, which is Mercury6's source:
+
+| Archive | What it does |
+|---------|--------------|
+| `libFD_ARM`, `libHC_XS_ARM`, `libHC_XS_gray_ARM`, `libFD_HC_XS_ARM`, `libfaster_HD_ARM` | find faces and people on the CPU, with networks that are built in |
+| `libeptz`, `libeptzLinux` | maps for the LDC: fisheye views, zoom, stitching. The second is written for the kernel: soft float calls, and the program must provide `CamOs*`, `CamFs*` and `kernel_neon_begin`/`end` |
+| `libmi_cv` | maps from a lens calibration, called as `libeptzLinux` is |
+| `libMVE_LINUX` | picture stabilisation |
+
+A program that links a detection archive also needs `libstdc++`. SigmaStar's
+detection archives and its `libeptzLinux` and `libMVE_LINUX` are Mercury6 builds
+that refuse every other chip, this one too, and the detection stops after 9000
+pictures. Ours have neither limit.
+
+The libraries have the exports of SigmaStar's 2024-06-18 libraries, the build that `mi.ko`
 is from. OpenIPC firmware ships the 2022 ones; compared with those, SigmaStar
 removed `MI_AI_Init`, `MI_AI_DeInit`, `MI_AO_Init`, `MI_AO_DeInit`,
 `MI_SYS_EnableUserPicture`, `MI_SYS_DisableUserPicture` and
@@ -94,8 +109,8 @@ The two wrapper libraries are SigmaStar's GPL-2.0 source from the kernel tree
 kernel and for SigmaStar's RTOS. Most of the others are rebuilt from SigmaStar's
 binaries in the same way as `mi.ko`: their debug information names the files,
 functions and types. `libmi_ive`, the detection libraries `libMD_LINUX`,
-`libOD_LINUX` and `libVG_LINUX`, and the audio algorithms have no debug
-information. They are written anew from the binary's behaviour, with file and
+`libOD_LINUX` and `libVG_LINUX`, the audio algorithms and SigmaStar's part of the
+five detection archives have no debug information. They are written anew from the binary's behaviour, with file and
 function names of our own.
 
 `libaudio_common`, `libSSL_common` and `libBF_common` are code that the audio
@@ -115,11 +130,15 @@ own.
 | `libBF_common` | ProjectNe10 matrix assembler, WebRTC voice detection | BSD |
 | `libg726` | spandsp G.726, from Sun's G.721 code | LGPL 2.1 |
 | `libg711` | Sun's G.711 code | unrestricted use |
+| `static/ncnn` | Tencent's ncnn of January 2019, with files by SenseNets and Julien Pommier | BSD, zlib |
+| `static/libeptzLinux` | cJSON, math-sll; a resize function of ncnn | MIT; BSD |
+| `static/libmi_cv` | the cJSON header | MIT |
 
 These tables are SigmaStar's data, taken from their libraries, because they
 cannot be derived from anything else: the network weights of `libANR_LINUX`
-(`nr_weights.c`) and `libAED_LINUX` (`aed_tables.c`, with its filters), and the
-filters of `libAPC_LINUX` (`eq_tables.c`).
+(`nr_weights.c`) and `libAED_LINUX` (`aed_tables.c`, with its filters), the
+filters of `libAPC_LINUX` (`eq_tables.c`), and the networks of the five detection
+archives.
 
 The headers of the audio and detection libraries are next to their sources. They
 are written for this repository with SigmaStar's names, values and layouts.
@@ -218,15 +237,22 @@ exposure, sound or real timing.
   compared with the structure sizes of an older chip that SigmaStar built it for;
   the version for this chip's sizes was only compiled.
 
-The libraries have not run on a camera yet, and their speed was not measured
-there.
+- **Detection archives:** ran next to SigmaStar's with an emulated Mercury6 chip
+  number, on random pictures and parameters. Boxes, integers and messages are the
+  same; some probabilities differ by up to 1.5e-6 with this toolchain. They were not
+  tried on real pictures.
+- **`libeptz`, `libeptzLinux`, `libmi_cv`:** ran next to SigmaStar's on random
+  parameters, tables and calibration files. `libeptz` is identical. With this
+  toolchain about 1 % of `libeptzLinux`'s cases differ in the last bit of a
+  number. `libmi_cv` differs only in the last row of a cropped map, where
+  SigmaStar's reads past the end.
 
 ## On a camera
 
 Tested on one SSC377D camera (IMX335, 2592x1944, OpenIPC, kernel 5.10.61). The
-module was loaded in place of SigmaStar's; the libraries, the sensor driver and
-the streaming program stayed as they were. The streaming tests also ran with
-SigmaStar's module.
+module was loaded in place of SigmaStar's; the sensor driver and the streaming
+program, which has SigmaStar's libraries built in, stayed as they were. The
+streaming tests also ran with SigmaStar's module.
 
 - **H.264, H.265, second stream, JPEG:** same frame counts and sizes. The
   bitrate, the snapshot size and the mean brightness and colour are close to
@@ -237,10 +263,26 @@ SigmaStar's module.
   started again. No crash, and no memory was lost.
 - **Unload and load again:** works. After SigmaStar's module is unloaded, the
   next load crashes the kernel, on the camera and in qemu-bench.
+- **Picture settings:** 14 set-ups with other saturation, contrast, exposure, wide
+  dynamic range, bitrate control, layers and sizes give the same number of frames
+  and close to the same brightness and colour as SigmaStar's module.
+- **API:** 15 scenarios of the test program, on the scaler, the encoders, regions,
+  LDC, sound input and memory, use pictures that the program makes itself. Every
+  checksum of a picture or stream is the same with both modules. What differs is a
+  fixed bug, an address, a time or unset memory. Sound output returns the same
+  codes, except where a bug was fixed, but nobody listened to it.
+- **Copy engine:** a fill of zero size stops SigmaStar's module for good, on the
+  camera too. Ours skips it, refuses addresses outside the memory, and goes on.
+- **Our libraries:** the same scenarios ran with `libmi_sys`, `libmi_common`,
+  `libmi_sensor`, `libmi_vif`, `libmi_isp`, `libmi_scl`, `libmi_venc`, `libmi_ai`,
+  `libmi_ao`, `libcus3a`, `libispalgo` and `libcam_os_wrapper` built from source,
+  with the same checksums.
+- **`libmi_ive`:** 105 calls at 320x240 and at 640x480 give the same pictures as
+  SigmaStar's library, in a quarter of the time (85 instead of 328 ms, 339 instead
+  of 1409 ms). At odd sizes five differ because of bugs in SigmaStar's.
+- **Motion detection:** `libmi_vdf` with `libMD_LINUX` finds the same objects in
+  every frame of the moving square.
 
-- **Copy engine:** calling the API directly showed two calls that hang the engine
-  for good, a fill of zero size and an address outside the memory. Both are now
-  refused or skipped. The fix is checked in qemu-bench only, not yet on a camera.
-
-Not tested on hardware: sound output, the IPU, LDC, HDR, other sensors, and
-suspend and resume.
+Not tested on hardware: the sound of the output, the IPU, a sensor in HDR mode,
+other sensors, suspend and resume, a stream from start to end with our libraries,
+and all libraries and archives not named here.

@@ -276,9 +276,9 @@ compared with SigmaStar's in an emulator, and it runs a sensor → VIF → ISP �
 scaler pipeline in qemu-bench's `ssc377d`
 ([docs/infinity6c.md](docs/infinity6c.md)). Then 260 of SigmaStar's own bugs
 were fixed ([list](docs/infinity6c-vendor-bugs.md)). It runs on an SSC377D
-camera with an IMX335 sensor. All 50 user-space libraries of the SDK are built
-from source too and were compared with SigmaStar's in emulators; they have not
-run on a camera yet
+camera with an IMX335 sensor. All 50 user-space libraries of the SDK and
+its nine static archives are built from source too and were compared with
+SigmaStar's in emulators; 15 of the libraries have run on a camera
 ([bugs found in SigmaStar's](docs/infinity6c-library-bugs.md)).
 
 ## License
