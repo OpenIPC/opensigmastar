@@ -1,0 +1,34 @@
+#ifndef _MI_MIPITX_H_
+#define _MI_MIPITX_H_
+
+#include "mi_common.h"
+#include "mi_mipitx_datatype.h"
+
+#define MIPITX_MAJOR_VERSION 2
+#define MIPITX_SUB_VERSION 0
+#define MACRO_TO_STR(macro) #macro
+#define MIPITX_VERSION_STR(major, sub) \
+    ((sub) >= 100 ? "mi_mipitx_version_" MACRO_TO_STR(major) "." MACRO_TO_STR(sub) \
+     : (sub) >= 10 ? "mi_mipitx_version_" MACRO_TO_STR(major) ".0" MACRO_TO_STR(sub) \
+                   : "mi_mipitx_version_" MACRO_TO_STR(major) ".00" MACRO_TO_STR(sub))
+#define MI_MIPITX_API_VERSION MIPITX_VERSION_STR(MIPITX_MAJOR_VERSION, MIPITX_SUB_VERSION)
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+MI_S32 MI_MipiTx_CreateChannel(MI_U32 u32ChannelId, MI_MipiTx_ChannelAttr_t *pstMipiTxChAttr);
+MI_S32 MI_MipiTx_DestroyChannel(MI_U32 u32ChannelId);
+MI_S32 MI_MipiTx_GetChannelAttr(MI_U32 u32ChannelId, MI_MipiTx_ChannelAttr_t *pstMipiTxChAttr);
+MI_S32 MI_MipiTx_StartChannel(MI_U32 u32ChannelId);
+MI_S32 MI_MipiTx_StopChannel(MI_U32 u32ChannelId);
+MI_S32 MI_MipiTx_SetTimingConfig(MI_U32 u32ChannelId, MI_MipiTx_TimingConfig_t *pstMipiTimingCfg);
+MI_S32 MI_MipiTx_GetTimingConfig(MI_U32 u32ChannelId, MI_MipiTx_TimingConfig_t *pstMipiTimingCfg);
+MI_S32 MI_MipiTx_InitDev(MI_MipiTx_InitParam_t *pstInitParam);
+MI_S32 MI_MipiTx_DeInitDev(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

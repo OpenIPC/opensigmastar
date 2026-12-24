@@ -1,10 +1,12 @@
 I6C := $(CURDIR)/infinity6c
 I6C_KERNEL := $(CURDIR)/../kernel/infinity6c
+I6C_PUB := $(wildcard $(addprefix $(CURDIR)/../include/infinity6c/,*.h isp/*.h isp/maruko/*.h ipu/maruko/*.h))
+I6C_INC := $(addprefix -I$(CURDIR)/../include/infinity6c,/ /isp /isp/maruko /ipu/maruko)
 
 I6C_LIBS := $(filter-out libaudio_common libSSL_common libBF_common,$(notdir $(wildcard $(I6C)/lib*)))
 I6C_AUDIO_USERS := $(sort $(notdir $(patsubst %/,%,$(dir $(shell grep -l audio_common.h $(I6C_LIBS:%=$(I6C)/%/*.[ch]))))))
 I6C_CFLAGS := -march=armv7-a+simd -mfpu=neon -O3 -ffunction-sections -fdata-sections -fPIC -DPIC -Wall \
-	-I$(I6C)/include -I$(CURDIR)/../include/infinity6c
+	-I$(I6C)/include $(I6C_INC)
 I6C_LDFLAGS := -shared -Wl,--hash-style=gnu
 
 i6c_mod = $(patsubst libmi_%,%,$(1))
@@ -61,7 +63,7 @@ $(OUT)/libAPC_LINUX.so: $(wildcard $(I6C)/libANR_LINUX/* $(I6C)/libAGC_LINUX/*)
 
 define i6c_lib
 $(1): $(OUT)/$(1).so
-$(OUT)/$(1).so: $(wildcard $(I6C)/$(1)/*.c) $(wildcard $(I6C)/$(1)/*.h) $(wildcard $(I6C)/include/*.h)
+$(OUT)/$(1).so: $(wildcard $(I6C)/$(1)/*.c) $(wildcard $(I6C)/$(1)/*.h) $(wildcard $(I6C)/include/*.h) $(I6C_PUB)
 	@mkdir -p $(OUT)
 	$(CC) $(I6C_CFLAGS) -I$(I6C)/$(1) -I$(I6C_KERNEL)/interface/src/$(call i6c_mod,$(1)) \
 		-fmacro-prefix-map=$(I6C)/$(1)/= $(I6C_LDFLAGS) -Wl,-soname,$(1).so \
@@ -147,7 +149,6 @@ I6C_SAMPLE_SO := $(foreach l,$(I6C_SAMPLE_LIBS),$(filter lib$(l) libmi_$(l),$(I6
 
 samples: $(I6C_SAMPLES:%=$(OUT)/%)
 $(I6C_SAMPLES:%=$(OUT)/%): $(OUT)/%: $(I6C)/samples/%.c $(I6C_SAMPLE_SO:%=$(OUT)/%.so)
-	$(CC) -O2 -Wall -D_GNU_SOURCE -I$(CURDIR)/../include/infinity6c -I$(CURDIR)/../include/infinity6c/isp \
-		-I$(CURDIR)/../include/infinity6c/isp/maruko -I$(CURDIR)/../include/infinity6c/ipu/maruko \
+	$(CC) -O2 -Wall -D_GNU_SOURCE $(I6C_INC) \
 		-o $@ $< -L$(OUT) $(I6C_SAMPLE_SO:lib%=-l%) -lpthread -ldl -lm
 .PHONY: samples

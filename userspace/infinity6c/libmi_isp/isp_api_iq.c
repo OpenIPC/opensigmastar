@@ -9,7 +9,10 @@
 #include "mi_isp_awb_datatype.h"
 #include "mi_isp_af_datatype.h"
 #include "mi_isp_iq.h"
-#include "mi_isp_general.h"
+#include "mi_isp_ae.h"
+#include "mi_isp_af.h"
+#include "mi_isp_awb.h"
+#include "isp_api_call.h"
 #include "isp/mi_isp_api_id.h"
 
 

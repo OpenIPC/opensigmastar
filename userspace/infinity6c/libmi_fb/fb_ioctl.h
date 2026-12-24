@@ -4,6 +4,8 @@
 #include "mi_common_datatype.h"
 #include "mi_fb_datatype.h"
 
+#define MI_ERR_FB_NULL_PTR MI_DEF_ERR(E_MI_MODULE_ID_FB, E_MI_ERR_LEVEL_ERROR, E_MI_ERR_NULL_PTR)
+
 typedef struct
 {
     MI_U8 u8FbId;
