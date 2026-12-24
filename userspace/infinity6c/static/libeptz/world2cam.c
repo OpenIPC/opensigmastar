@@ -206,7 +206,7 @@ Q15 world2cam_interpolation_LUT_0to180(LDCcurve *aptrdu0, float x)
 
 Q15 world2cam_interpolation_LUT_180to220(LDCcurve *aptrdu1, float x)
 {
-    Q15 w_Q15 = 0;
+    Q15 w_Q15;
     Q15 cur_LUT_Q15;
     Q15 nxt_LUT_Q15;
     Q15 angle_new_Q15;
@@ -215,6 +215,7 @@ Q15 world2cam_interpolation_LUT_180to220(LDCcurve *aptrdu1, float x)
     int nxt_index;
     int cindex;
     int tsize;
+    float w;
     float tru_start;
     float tru_step_inv;
     float x_float;
@@ -227,6 +228,8 @@ Q15 world2cam_interpolation_LUT_180to220(LDCcurve *aptrdu1, float x)
     tsize = aptrdu1->tsize[cindex];
     x_float = (x - tru_start) * tru_step_inv;
     x_int = (int)x_float;
+    w = x_float - x_int;
+    w_Q15 = (w > 0) ? FloatoQ15(w) : 0;
     cur_index = x_int;
     nxt_index = x_int + 1;
     cur_index = (cur_index < tsize - 1) ? cur_index : tsize - 1;
