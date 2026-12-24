@@ -45,7 +45,7 @@ their values come from the binary.
 SigmaStar's module has many bugs, and the first commit has them too. The
 ones found are listed with their status in
 [infinity6c-vendor-bugs.md](infinity6c-vendor-bugs.md). The commits after it fix
-213, among them:
+260, among them:
 
 - an application could write over kernel memory or stop the kernel with wrong
   ioctl arguments, buffer handles or debug commands
@@ -71,6 +71,14 @@ in the list too.
 | `libmi_ipu` | loads and runs neural networks |
 | `libmi_vdf` | motion detection, occlusion detection and virtual gate |
 | `libMD_LINUX` | the motion detection algorithm that `libmi_vdf` uses |
+| `libOD_LINUX`, `libVG_LINUX` | covered lens detection; virtual gate: line crossing and region entry |
+| `libmi_ive` | picture operations, on the image engine or on the CPU |
+| `libmi_sed` | passes the objects that a network finds on to the encoder |
+| `libSRC_LINUX`, `libAEC_LINUX`, `libAGC_LINUX`, `libANR_LINUX` | sample rate conversion, echo cancelling, gain control, noise reduction |
+| `libAPC_LINUX` | noise reduction, gain control, equalizer and filters in one library |
+| `libAED_LINUX` | baby cry and loud sound detection |
+| `libg711`, `libg726`, `libfbc_decode` | sound codecs, and the decoder for compressed frame buffers |
+| `libmi_disp`, `libmi_dummy`, `libmi_fb`, `libmi_gfx`, `libmi_gyro`, `libmi_hdmi`, `libmi_jpd`, `libmi_mipitx`, `libmi_panel`, `libmi_pspi`, `libmi_vdisp`, `libmi_vpe` | the SDK has them, but this family's `mi.ko` has no driver for them; `libmi_vpe` also calls `libmi_isp` |
 | `libcam_os_wrapper`, `libcam_fs_wrapper` | threads, locks and files |
 
 They have the exports of SigmaStar's 2024-06-18 libraries, the build that `mi.ko`
@@ -81,12 +89,36 @@ removed `MI_AI_Init`, `MI_AI_DeInit`, `MI_AO_Init`, `MI_AO_DeInit`,
 
 The two wrapper libraries are SigmaStar's GPL-2.0 source from the kernel tree
 (`drivers/sstar/cam_os_wrapper`, `cam_fs_wrapper`), without the parts for the
-kernel and for SigmaStar's RTOS. The others are rebuilt from SigmaStar's binaries
-in the same way as `mi.ko`: their debug information names the files, functions and
-types. `libmi_ipu` includes the Literatecode SHA-256 (ISC).
+kernel and for SigmaStar's RTOS. Most of the others are rebuilt from SigmaStar's
+binaries in the same way as `mi.ko`: their debug information names the files,
+functions and types. `libmi_ive`, the detection libraries `libMD_LINUX`,
+`libOD_LINUX` and `libVG_LINUX`, and the audio algorithms have no debug
+information. They are written anew from the binary's behaviour, with file and
+function names of our own.
 
-`libmi_ive`, the image engine library, is not rebuilt; no other library and
-nothing in OpenIPC firmware needs it.
+`libaudio_common` is the code that the audio algorithms share. It is linked into
+each of them and is not a library of its own.
+
+### Third-party code and SigmaStar's data
+
+| Where | What | Licence |
+|-------|------|---------|
+| `libmi_ipu` | Literatecode SHA-256 | ISC |
+| `libaudio_common` | ProjectNe10 FFT, from KissFFT | BSD |
+| `libAEC_LINUX` | speexdsp `mdf.c`, WebRTC `aec_core.c` | BSD |
+| `libANR_LINUX`, also in `libAPC_LINUX` | WebRTC noise suppression, RNNoise | BSD |
+| `libANR_LINUX`, also in `libAPC_LINUX` | cJSON | MIT |
+| `libAED_LINUX` | WebRTC noise suppression | BSD |
+| `libg726` | spandsp G.726, from Sun's G.721 code | LGPL 2.1 |
+| `libg711` | Sun's G.711 code | unrestricted use |
+
+These tables are SigmaStar's data, taken from their libraries, because they
+cannot be derived from anything else: the network weights of `libANR_LINUX`
+(`nr_weights.c`) and `libAED_LINUX` (`aed_tables.c`, with its filters), and the
+filters of `libAPC_LINUX` (`eq_tables.c`).
+
+The headers of the audio and detection libraries are next to their sources. They
+are written for this repository with SigmaStar's names, values and layouts.
 
 SigmaStar's bugs in the libraries are in
 [infinity6c-library-bugs.md](infinity6c-library-bugs.md).
@@ -165,7 +197,25 @@ exposure, sound or real timing.
 - **Only compared function by function:** `libmi_iqserver`, `libmi_vdec`, the
   part of `libmi_ipu` that runs a network, and reading sound.
 
-The libraries have not run on a camera yet.
+- **`libmi_ive`:** written anew. 72,000 random calls ran on both libraries, and
+  every difference was traced to a bug or an unset value in SigmaStar's. In
+  qemu-bench, with the kernel's image engine driver, 105 calls at each of five
+  picture sizes give the same pictures, except five where SigmaStar's has a bug.
+  The engine there is a model that we wrote.
+- **`libOD_LINUX`, `libVG_LINUX`:** written anew. 5,362 cases of the virtual gate
+  are identical when SigmaStar's object limits are put back, and 1,465 of 1,470
+  of the covered lens detection; in the other five SigmaStar's writes outside its
+  buffer.
+- **Audio algorithms:** written anew. The 16-bit output, return values and buffer
+  sizes are identical on synthetic signals, except where a bug was fixed. Noise
+  reduction mode 5 at 48 kHz was not compared, and no real recording was used.
+- **The libraries without a driver, the codecs and `libmi_sed`:** ran next to
+  SigmaStar's code in an emulator on random calls and data. `libmi_sed` was
+  compared with the structure sizes of an older chip that SigmaStar built it for;
+  the version for this chip's sizes was only compiled.
+
+The libraries have not run on a camera yet, and their speed was not measured
+there.
 
 ## On a camera
 

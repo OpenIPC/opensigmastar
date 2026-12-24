@@ -61,6 +61,41 @@ none has run on a camera yet. The bugs of the kernel module are in
 | MD_LINUX | `MI_MD_Init` | leaked on errors; a colour setting other than 1, a window outside the picture or an odd pixel count corrupted memory |
 | MD_LINUX | `MI_MD_CCL` | never ended with a step of 0, read outside the map when it is one block wide or high, and crashed when called before `MI_MD_Run` |
 | MD_LINUX | several | data shared between handles, missing lock and NULL checks in `MI_MD_SetParam` |
+| OD_LINUX | `MI_OD_Run` | failed when the row length differs from the width; ignored errors of the image engine; small pictures were written outside their buffer |
+| OD_LINUX | `MI_OD_Run` | a still scene raised alarms with `M` of 128 or more, and with a 1x1 grid |
+| OD_LINUX | `MI_OD_Init`, `MI_OD_ExcludeSceneChange` | leaked; a window outside the picture was accepted; a block size or duration of 0 divided by zero |
+| VG_LINUX | `MI_VG_Run` | wrong boxes for objects beyond 999 pixels; one of ten large objects was dropped; three tables could overflow |
+| VG_LINUX | `MI_VG_SetPolygonRegionAndDir` | returned 0x31C1 for a bad polygon instead of `MI_VG_RET_INVALID_POLYGON_REGION_COORDINATE` |
+| VG_LINUX | loading | needs `MI_MVE_*` functions that SigmaStar's does not name a library for; ours links `libmi_ive` |
+| ive | all operations | a negative handle damaged another handle; destroying a handle before any was created blocked the next call; NULL arguments crashed; the call counter leaked on errors |
+| ive | `Add`, `Resize`, `Gmm`, `Shift_Detector`, `LkOpticalFlow` | wrote or read outside pictures of unequal or very small size; ours refuses them or handles them. `LkOpticalFlow` also leaked on every call |
+| ive | `Filter`, `Sobel`, `MagAndAng`, `Csc`, `Lbp` | used the row length of another picture; packed colour was filtered for a third of the picture only |
+| ive | `Integ` | ignored the row length, so sums are wrong unless rows have no gaps. **Ours uses the row length of the output**, which differs when it is larger than the width |
+| ive | `FilterAndCsc` | hid errors and converted unset memory |
+| ive | `Ccl`, `CannyEdge`, `LineFilter` | endless loop with a step of 0; stack and buffer overflows |
+| ive | `YUV420Pto444` and others | need functions of the Simd library that nothing in the SDK provides, and crash when they reach them |
+| SRC_LINUX | `Run`, dump | overlapping copy; stayed busy after a dump error; dump files closed twice |
+| AEC_LINUX | echo suppression | read its smoothing table out of bounds at 32 and 48 kHz. **Ours uses the 16 kHz value, so the sound differs there** |
+| AEC_LINUX | `Reset` | ignored the sample rate and kept old data of the second channel |
+| AGC_LINUX | mode 2 | wrote past the application's buffer with 32 or 64 points |
+| AGC_LINUX, APC_LINUX | compression curve | more than 20 points overflowed; two equal points divided by zero |
+| ANR_LINUX | `Config`, `Run` | no NULL checks; bands outside the range wrote past tables; stayed busy after an error |
+| ANR_LINUX | JSON file | unchecked open, file left open, text not terminated |
+| APC_LINUX | `IaaEq_FilterApply` | had no effect |
+| APC_LINUX | `IaaApc_GetNrEqResult` | returned zeros |
+| APC_LINUX | equalizer | failed after a reset; its dump made `Run` fail or spoiled the sound |
+| APC_LINUX | mode 0 with a reference signal | played the reference on skipped frames |
+| AED_LINUX | `IaaAed_GetResult` | called before the first `Run`, blocked the detector for good |
+| AED_LINUX | detector | one state for all handles, so two handles disturbed each other |
+| AED_LINUX | `IaaAed_RunLsd` | at 48 kHz wrote past its buffer and could crash |
+| AED_LINUX | `IaaAed_Run` | a wrong point number, or a call after `Release`, ended the whole process |
+| AED_LINUX | `IaaAed_SetSampleRate` | leaked memory on every call |
+| sed | several | wrong frame rate, deadlock in `DestroyChn`, endless loop, leaks; built with the structure sizes of another chip |
+| hdmi | EDID | endless loop and reads past the end on a bad EDID; reported an error without an extension block |
+| vpe | `CreateChannel` and others | more than 6 regions overflowed the stack; went on after a failed create |
+| disp, jpd, dummy | several | `InitDev` returned a file descriptor on success; a mapping stayed after a failed destroy; uninitialised values sent to the driver |
+| fbc_decode | decoding | wrote past the row when the width is not a multiple of 8 |
+| disp, dummy, fb, gyro, hdmi, jpd, mipitx, panel, pspi, vdisp, vpe | all | crashed on NULL arguments |
 
 ## Kept
 
@@ -96,3 +131,20 @@ none has run on a camera yet. The bugs of the kernel module are in
   several devices are averaged from the wrong samples, the short exposure of HDR
   uses the long exposure's table length, and the weight of the second light source
   is ignored in two white balance functions.
+- **OD_LINUX:** on small pictures at low sensitivity a still scene can raise an
+  alarm.
+- **VG_LINUX:** the check for a polygon that crosses itself ignores its last edge.
+- **ive:** `LineFilterHor` and `LkOpticalFlow` ignore the row length. `Gmm` neither
+  checks the size of its model memory nor clears it, so the caller must.
+  `OptimalSeam`, `BGBlur` and `MatrixMultiply` only return "not supported".
+- **AEC_LINUX:** the second far-end channel and `delay_sample` are ignored.
+- **AGC_LINUX:** mode 1 does nothing with 32 or 64 points. Mode 2 never lowers the
+  gain when `attack_time` is above `release_time`.
+- **ANR_LINUX:** the energy sums of modes 1 to 4 read one band too many.
+- **APC_LINUX:** the equalizer with `user_mode` 0 mutes the sound.
+- **AED_LINUX:** the 4 kHz band is never noise-reduced.
+- **g711:** quiet A-law samples decode to 0, and the loudest µ-law samples encode as
+  near silence.
+- **hdmi:** only the lowest audio rate is reported.
+- **gyro, pspi, vpe:** they use an older ioctl layout that this chip's module does
+  not accept.
