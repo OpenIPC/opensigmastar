@@ -3,6 +3,12 @@
 
 #include "agc_internal.h"
 
+#ifdef AGC_SHORT_START
+#define START_SAMPLES(rate) 0
+#else
+#define START_SAMPLES(rate) ((unsigned int)(rate) / 2)
+#endif
+
 #define AGC_MAGIC        0x30513057
 #define AGC_BUFFER_SIZE  0xa8b4
 #define AGC_VERSION_YEAR 0x2023
@@ -52,7 +58,7 @@ static int in_range(int value, int min, int max)
     return value >= min && value <= max;
 }
 
-static ALGO_AGC_RET check_curve(const short *input, const short *output, int count)
+ALGO_AGC_RET agc_check_curve(const short *input, const short *output, int count)
 {
     int i;
 
@@ -73,7 +79,7 @@ static ALGO_AGC_RET check_curve(const short *input, const short *output, int cou
     return ALGO_AGC_RET_SUCCESS;
 }
 
-static ALGO_AGC_RET check_band_curve(const int *input, const int *output)
+ALGO_AGC_RET agc_check_band_curve(const int *input, const int *output)
 {
     int i;
 
@@ -93,7 +99,7 @@ static ALGO_AGC_RET check_band_curve(const int *input, const int *output)
     return ALGO_AGC_RET_SUCCESS;
 }
 
-static ALGO_AGC_RET check_bands(const int *frequency, unsigned int sample_rate)
+ALGO_AGC_RET agc_check_bands(const int *frequency, unsigned int sample_rate)
 {
     int max = sample_rate / 2;
     int i;
@@ -121,12 +127,12 @@ static ALGO_AGC_RET check_value(const char *name, int value, int min, int max, A
     return error;
 }
 
-static ALGO_AGC_RET check_config(const AudioAgcConfig *config)
+ALGO_AGC_RET agc_check_config(const AudioAgcConfig *config)
 {
     const AgcGainInfo *gain = &config->gain_info;
     ALGO_AGC_RET       ret;
 
-    ret = check_curve(config->compression_ratio_input, config->compression_ratio_output, _AGC_CR_NUM);
+    ret = agc_check_curve(config->compression_ratio_input, config->compression_ratio_output, _AGC_CR_NUM);
     if (!ret)
         ret = check_value("DropGainMax", config->drop_gain_max, 0, 120, ALGO_AGC_RET_INVALID_DROP_GAIN_MAX);
     if (!ret)
@@ -208,7 +214,7 @@ static void write_dump(const struct agc_object *agc, FILE *file, const short *au
         fwrite(audio, sizeof(*audio), agc->init.point_number * agc->init.channel, file);
 }
 
-static int choose_hop(const AudioAgcInit *init)
+int agc_choose_hop(const AudioAgcInit *init)
 {
     if (init->point_number != AGC_FRAME)
     {
@@ -257,7 +263,7 @@ AGC_HANDLE IaaAgc_Init(char *working_buffer_address, AudioAgcInit *agc_init)
     agc->fft.tables = (ne10_fft_r2c_cfg_float32_t)(agc + 1);
     agc->fft.points = AGC_WINDOW;
     audio_fft_init(&agc->fft);
-    hop = choose_hop(agc_init);
+    hop = agc_choose_hop(agc_init);
     for (channel = 0; channel < agc->init.channel; channel++)
     {
         agc_level_init(&agc->level[channel], hop);
@@ -292,7 +298,7 @@ ALGO_AGC_RET IaaAgc_Config(AGC_HANDLE handle, AudioAgcConfig *agc_config)
     agc->config = *agc_config;
     if (agc_config->user_mode == AGC_MODE_LEVEL || agc_config->user_mode == AGC_MODE_SPECTRUM)
     {
-        ret = check_config(agc_config);
+        ret = agc_check_config(agc_config);
         if (ret)
         {
             ALGO_ERR("[AGC]%sConfig Fail!!", agc_config->user_mode == AGC_MODE_SPECTRUM ? "Mode 2 " : "");
@@ -343,7 +349,7 @@ static ALGO_AGC_RET set_band_curve(struct agc_object *agc, int band, const int *
         ret = check_pointer(output, function);
     if (ret)
         return ret;
-    ret = check_band_curve(input, output);
+    ret = agc_check_band_curve(input, output);
     if (ret)
     {
         ALGO_ERR("[AGC]Config Fail!!");
@@ -364,7 +370,7 @@ ALGO_AGC_RET IaaAgc_SetAgcFreqBand(AGC_HANDLE handle, int *frequency_band)
         ret = check_pointer(frequency_band, __func__);
     if (ret)
         return ret;
-    ret = check_bands(frequency_band, agc->init.sample_rate);
+    ret = agc_check_bands(frequency_band, agc->init.sample_rate);
     if (ret)
     {
         ALGO_ERR("[AGC]Config Fail!!");
@@ -408,7 +414,7 @@ ALGO_AGC_RET IaaAgc_SetCompressionRatioCurve(AGC_HANDLE handle, short *input, sh
         ALGO_ERR("[%s]Fail! curve_len %d exceed %d", __func__, curve_len, AGC_CURVE_MAX);
         return ALGO_AGC_RET_INVALID_COMPRESSION_RATIO;
     }
-    ret = check_curve(input, output, curve_len);
+    ret = agc_check_curve(input, output, curve_len);
     if (ret)
         return ret;
     for (channel = 0; channel < agc->init.channel; channel++)
@@ -479,7 +485,7 @@ static void add_comfort_noise(struct agc_object *agc, unsigned int channel, shor
 
 static void count_samples(struct agc_object *agc)
 {
-    if (agc->sample_count > (unsigned int)agc->init.sample_rate / 2)
+    if (agc->sample_count > START_SAMPLES(agc->init.sample_rate))
         agc->settled = 1;
     else
         agc->sample_count += agc->init.point_number;

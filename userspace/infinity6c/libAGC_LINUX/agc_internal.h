@@ -84,6 +84,13 @@ float AGC_Process(struct agc_level *level, const int16_t *samples);
 
 #pragma GCC visibility push(hidden)
 
+int agc_choose_hop(const AudioAgcInit *init);
+
+ALGO_AGC_RET agc_check_config(const AudioAgcConfig *config);
+ALGO_AGC_RET agc_check_curve(const short *input, const short *output, int count);
+ALGO_AGC_RET agc_check_band_curve(const int *input, const int *output);
+ALGO_AGC_RET agc_check_bands(const int *frequency, unsigned int sample_rate);
+
 void agc_level_init(struct agc_level *level, int hop);
 void agc_level_config(struct agc_level *level, const AudioAgcConfig *config);
 void agc_level_run(struct agc_object *agc, unsigned int channel, int16_t *audio);
@@ -92,6 +99,7 @@ void agc_spectrum_init(struct agc_spectrum *spectrum);
 void agc_spectrum_config(struct agc_spectrum *spectrum, const AudioAgcConfig *config);
 void agc_spectrum_set_bands(struct agc_spectrum *spectrum, const int *frequency, unsigned int sample_rate);
 void agc_spectrum_set_curve(struct agc_band *band, const int *input, const int *output);
+void agc_spectrum_process(struct agc_object *agc, unsigned int channel, const int16_t *frame, float *bins);
 void agc_spectrum_run(struct agc_object *agc, unsigned int channel, int16_t *audio);
 
 #pragma GCC visibility pop

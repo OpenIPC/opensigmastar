@@ -43,6 +43,9 @@ $(foreach l,$(I6C_AUDIO_USERS),$(eval I6C_CFLAGS_$(l) += -I$(I6C)/libaudio_commo
 $(foreach l,$(I6C_AUDIO_USERS),$(eval I6C_LIBS_$(l) += -Wl,--gc-sections -lm))
 $(foreach l,$(I6C_AUDIO_USERS),$(eval $(OUT)/$(l).so: $(wildcard $(I6C)/libaudio_common/*)))
 
+I6C_CFLAGS_libAPC_LINUX += -DAGC_SHORT_START -I$(I6C)/libANR_LINUX -I$(I6C)/libAGC_LINUX $(wildcard $(I6C)/libANR_LINUX/*.c $(I6C)/libAGC_LINUX/*.c)
+$(OUT)/libAPC_LINUX.so: $(wildcard $(I6C)/libANR_LINUX/* $(I6C)/libAGC_LINUX/*)
+
 define i6c_lib
 $(1): $(OUT)/$(1).so
 $(OUT)/$(1).so: $(wildcard $(I6C)/$(1)/*.c) $(wildcard $(I6C)/$(1)/*.h) $(wildcard $(I6C)/include/*.h)

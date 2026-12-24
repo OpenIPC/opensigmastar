@@ -271,9 +271,10 @@ static int find_peak(const int16_t *samples)
     return peak;
 }
 
-static void process(struct agc_object *agc, struct agc_spectrum *spectrum, const int16_t *frame, float *bins)
+void agc_spectrum_process(struct agc_object *agc, unsigned int channel, const int16_t *frame, float *bins)
 {
-    int i;
+    struct agc_spectrum *spectrum = &agc->spectrum[channel];
+    int                  i;
 
     for (i = 0; i < AGC_WINDOW; i++)
         agc->analysis[i] = frame[i];
@@ -319,7 +320,7 @@ void agc_spectrum_run(struct agc_object *agc, unsigned int channel, int16_t *aud
         work[i] = frame[i];
     apply_window(work);
     audio_fft_forward(&agc->fft, work);
-    process(agc, spectrum, frame, work);
+    agc_spectrum_process(agc, channel, frame, work);
     audio_fft_inverse(&agc->fft, work);
     apply_window(work);
     if (points != AGC_FRAME)
