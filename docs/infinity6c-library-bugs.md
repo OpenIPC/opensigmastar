@@ -6,7 +6,8 @@ fixes ran in qemu-bench or were compared with SigmaStar's code in an emulator;
 [infinity6c.md](infinity6c.md#on-a-camera) says what ran on a camera. The bugs of the kernel module are in
 [infinity6c-vendor-bugs.md](infinity6c-vendor-bugs.md).
 
-"Kept" means that a fix would change what a correct program sees today.
+"Kept" means not fixed: the driver has no such feature, or a fix would change what a
+correct program sees today.
 
 ## Fixed
 
@@ -18,44 +19,66 @@ fixes ran in qemu-bench or were compared with SigmaStar's code in an emulator;
 | sys | `MI_SYS_ConfigPrivateMMAPool` | accepted output port 32, one too many |
 | shadow | thread start | the address of the thread handle was passed instead of the handle, so the name was never set |
 | shadow | exit call | gave a length of 24 bytes for a 4-byte object |
+| shadow | `MI_SHADOW_DisableInputPort` | waited without end on a busy port; ours returns `MI_ERR_SHADOW_BUSY` after 1000 tries |
 | venc | `MI_VENC_FreeCustomMap` | destroyed the lock of a channel still in use; the next custom map call failed |
 | venc | `MI_VENC_AllocCustomMap` | when the second buffer could not be mapped, the first stayed mapped and the next call reported success |
+| venc | `MI_VENC_FreeCustomMap` | returned "undefined" when nothing was allocated; ours returns success |
+| vdec | `MI_VDEC_GetUserData` | gave all channels one buffer; ours has one for each channel and refuses channels outside 0 to 32 |
 | venc, isp, scl, ldc, vdec | destroying a device | reported success when the driver refused and no device was left |
 | ai, ao | `GetI2SConfig` | sent the set command, so it never returned the settings and could change them |
 | ai | `SetGain`, `SetMute` | more than 8 values overflowed the stack |
 | ai | `Read` | false "buffer lost" warnings; a division by zero and a lost buffer when the buffer information call failed |
 | ai | `EnableChnGroup` | reported success without a file descriptor for the channel, so every `Read` failed |
 | ai | `DisableChnGroup`, dump files | leaked list entries and files, closed files that were not open |
+| ai | `Read` | held the channel lock while waiting, so `ReleaseData` and `DisableChnGroup` waited too, maybe for ever. In ours `DisableChnGroup` ends the wait and `Read` returns `MI_AI_ERR_NOT_ENABLED` |
+| ai | `EnableChnGroup` | a second call lost the buffers held |
 | ai, ao | first call | cleared only part of its data, overflowed the heap when the chip reports no device, and was not safe from two threads |
 | ao | `Write` | divided by zero for an unknown format or rate; the wait time overflowed above 4294 bytes |
 | ao | `SetMute` | always failed on a second SoC |
 | ao | `GetTimestamp` | ignored a failed clock call |
+| ao | `Close` | unmapped the buffer while `Write` in another thread still copied, which crashed |
 | cam_os | `CamOsThreadCreate` | returned a handle when the thread could not be created |
 | cam_os | `CamOsPrintString` | used the text as a format |
+| cam_os | timers, delayed work | did nothing; ours run on one thread that starts with the first timer |
+| cam_os | work queue | had no lock, so two threads could take one slot; a cancelled work could stop the queue |
+| cam_os | `CamOsMemFlush`, `CamOsMemInvalidate` | did nothing; ours call `MI_SYS_FlushInvCache` when the program uses `libmi_sys` |
+| cam_os | `CamOsMemVirtToPhys` | did nothing; ours reads `/proc/self/pagemap`, which needs root, and returns 0 when it cannot |
+| cam_os | `CamOsMutexTryLock` | returned a general error for a taken mutex instead of `CAM_OS_RESOURCE_BUSY` |
 | cam_fs | `CamFsOpen` | reported success when the file could not be opened |
 | ipu | `CreateCHN` | a model with more than 60 tensors or 10 dimensions overflowed the heap |
 | ipu | `CreateCHN` | tensor tables and names outside the model file were read |
 | ipu | private buffers | a failed allocation was used and released twice |
 | ipu | `PutInputTensors2`, `PutOutputTensors2` | the batch number was not checked |
 | ipu | default memory reader | the offset was added to the wrong side of the copy |
+| ipu | loading a model | accepted a file that ends early |
+| ipu | `CreateDevice` | went on after a driver error |
 | vdf | `GetChnAttr` | kept both locks when the algorithm library failed, so the next call hung |
 | vdf | `SetChnAttr` (virtual gate) | took the result size from the caller, which could overflow the result buffer |
 | vdf | `CreateChn`, `Init` | leaked a handle and a buffer on errors |
 | vdf | dump commands | path copied without a limit; endless loop when the file could not be written |
+| vdf | `SetChnAttr` | reported success when the algorithm library refused the parameters; ours returns `MI_ERR_VDF_ILLEGAL_PARAM` |
+| vdf | motion detection | delivered a result after a failed run; ours drops the frame. In the SAD and frame difference modes the result comes from a later call, so there only a failure of that call drops it |
 | isp | loading tuning and calibration files | a damaged file crashed the program or never ended |
 | isp | `IQ_ApiExecuteCmd` | more than 6 parameters overflowed a buffer |
 | isp | `Free_IQDataBuf` | gave a 4-byte object to an 8-byte call |
 | isp | `GENERAL_SetIspApiData`, `GENERAL_GetIspApiData` | the table index was not checked |
+| isp | 104 functions behind `MI_ISP_IQ_ApiCmdLoadBinFile`, `MI_ISP_IQ_ApiReset` | used a NULL pointer when memory ran out; ours return `MI_ERR_ISP_NOMEM` |
+| isp | `MI_ISP_IQ_SetDayNightDetection`, `MI_ISP_IQ_QueryDayNightInfo` | reported success when only one of the two parts failed |
 | iqserver | `SetApi`, `GetApi`, `SetIQDataPath`, serial commands | requests with wrong lengths or too many parameters overflowed buffers |
 | iqserver | `GetApi`, custom command | a wrong parameter count or length made the server read past the request |
 | iqserver | `GetJpeg`, `GetISPOutput`, `GetSCLOutput` | left encoder channels and ports open after errors |
 | iqserver | raw pictures | a count of 0 ran until the memory was used up |
+| iqserver | `GetApi` | did not check the size of the answer against its 50 KB buffer |
 | cus3a | `CUS3A_Enable...`, `CUS3A_RegInterface...` | a channel number above 7 wrote past a table |
 | cus3a | exposure start, focus, release | unchecked allocation, NULL pointer and index used before its check |
+| cus3a | statistics of a group of cameras | every camera wrote to the first entry, and the algorithm read entries that were never allocated |
 | ispalgo | loading a tuning file | read 8 bytes past a file that is too short, and leaked memory when it was refused |
 | ispalgo | several exposure, white balance and focus functions | divisions by zero at 0 fps and for empty statistics |
 | ispalgo | `pAE_SetPlainExpTbl`, `pAF_SetAccWeight`, `AE_CombineMultiDevice` | more than 16 points or windows, or too many devices, wrote past a buffer |
 | ispalgo | exposure getters | returned uninitialised values in part of the result |
+| ispalgo | short exposure of HDR, shutter-first mode | used the length of the long exposure's table. **The exposure differs when the tables have different lengths** |
+| ispalgo | `pAWB_MixDaylightGain` | divided by zero when no pixel was counted for the two strongest lights |
+| ispalgo | `pAWB_CombineMultiDevice` | did not start each average from 0; no library calls it |
 | MD_LINUX | `MI_MD_Preproc` | with a region size set, cleared the wrong blocks or crashed; ours drops the small objects, so its results differ from SigmaStar's. It returned success when the comparison failed. It also leaked 3 KB per call and divided by an alignment of 0 |
 | MD_LINUX | light switch detection | freed one buffer twice and freed the caller's buffer |
 | MD_LINUX | `MI_MD_Init` | leaked on errors; a colour setting other than 1, a window outside the picture or an odd pixel count corrupted memory |
@@ -101,9 +124,11 @@ fixes ran in qemu-bench or were compared with SigmaStar's code in an emulator;
 | sed | `MI_SED_CreateChn` | went on when the motion detection could not be set up; accepted sizes above 65535, which overflowed the picture buffer |
 | sed | several | wrong frame rate, deadlock in `DestroyChn`, endless loop, leaks; built with the structure sizes of another chip |
 | hdmi | EDID | endless loop and reads past the end on a bad EDID; reported an error without an extension block |
+| hdmi | `MI_HDMI_GetSinkInfo` | reported only the lowest audio rate |
 | vpe | `CreateChannel` and others | more than 6 regions overflowed the stack; went on after a failed create |
 | disp, jpd, dummy | several | `InitDev` returned a file descriptor on success; a mapping stayed after a failed destroy; uninitialised values sent to the driver |
 | fbc_decode | decoding | wrote past the row when the width is not a multiple of 8 |
+| g711 | decoder, encoder | quiet A-law samples decoded to 0, and the loudest µ-law samples were encoded as near silence |
 | disp, dummy, fb, gyro, hdmi, jpd, mipitx, panel, pspi, vdisp, vpe | all | crashed on NULL arguments |
 | detection archives | `Forward` | read 32 bytes past a buffer, and with musl crashed in about one run in seven |
 | detection archives | `Get_Prob`, `Get_Feature` | wrote to buffers that were never allocated |
@@ -124,38 +149,21 @@ fixes ran in qemu-bench or were compared with SigmaStar's code in an emulator;
 
 ## Kept
 
-- **sys, venc:** `MI_VENC_FreeCustomMap` returns "undefined" when nothing was allocated.
-- **ai:** `Read` holds the channel lock while it waits, so `ReleaseData` or
-  `DisableChnGroup` in another thread waits too. With no timeout and all buffers
-  taken, this never ends. Enabling a group twice loses the buffers held.
-- **ao:** `Close` can unmap the buffer while `Write` still copies.
-- **vdec:** `GetUserData` returns one buffer shared by all channels.
-- **ipu:** a model file that ends early is accepted; `CreateDevice` goes on after
-  a driver error.
-- **vdf:** `SetChnAttr` reports success when the algorithm library refuses the
-  parameters. After a failed `MI_MD_Run` it still delivers a result: in SAD mode
-  that call only updates the background, and the comparison comes after it.
 - **MD_LINUX:** light switch detection returns an error once it finds objects, and
   does not work in the SAD and frame difference modes. In SAD mode a learning rate
   whose low byte is below 20 makes every run fail. The limit on the number of
   objects is ignored. The SAD and frame difference modes use only the low byte of
   the learning rate.
-- **shadow:** `MI_SHADOW_DisableInputPort` waits as long as the port is busy.
-- **cam_os:** timers do nothing in user space, so delayed work never runs; no
-  library uses it.
-- **scl:** `MI_SCL_StretchBufOsd` returns an error, because the 2024 driver has no
-  such command.
+- **scl:** `MI_SCL_StretchBufOsd` returns an error: the 2024 driver has no such
+  command, and `MI_SCL_StretchBuf` has no field for the OSD.
 - **iqserver:** port 9876 has no authentication: whoever reaches it can change
   the picture settings, read pictures and write files. Start it only on a trusted
-  network. The size of a `GetApi` answer is not checked against its 50 KB buffer.
-- **isp:** 104 functions do not check an allocation; the day/night functions
-  combine two results in a way that can hide an error.
-- **cus3a:** with statistics grouped over several devices, the algorithm is told
-  about more entries than were allocated.
-- **ispalgo:** several formulas look wrong but decide the picture: statistics of
-  several devices are averaged from the wrong samples, the short exposure of HDR
-  uses the long exposure's table length, and the weight of the second light source
-  is ignored in two white balance functions.
+  network.
+- **ispalgo:** `pAWB_MixDaylightGain` and `pAWB_GetPreferenceGain` use only the
+  weight of the strongest light source; the Mercury6 library mixes the two
+  strongest. The mix changes normal pictures: with real tuning files for IMX335
+  and IMX415 the blue gain moves by up to 6%, and those files were tuned without
+  it.
 - **OD_LINUX:** on small pictures at low sensitivity a still scene can raise an
   alarm.
 - **VG_LINUX:** the check for a polygon that crosses itself ignores its last edge.
@@ -174,11 +182,8 @@ fixes ran in qemu-bench or were compared with SigmaStar's code in an emulator;
 - **BF:** the output wraps on overflow. Modes 2 and 4 are refused but still take
   effect, and `is_dynamic` and `vote_frame` do nothing.
 - **SSL, BF:** after an error they can stay busy until the next `Init`.
-- **g711:** quiet A-law samples decode to 0, and the loudest µ-law samples encode as
-  near silence.
-- **hdmi:** only the lowest audio rate is reported.
-- **gyro, pspi, vpe:** they use an older ioctl layout that this chip's module does
-  not accept.
+- **gyro, pspi, vpe:** they use an older ioctl layout, and the 2024 driver has no
+  such modules.
 - **detection archives:** boxes with equal scores never suppress each other, and
   coordinates have 16 bits. ncnn's own 8-bit convolutions with a kernel of 6 or 7
   and its resize of four channels are wrong; the built-in networks use neither.
