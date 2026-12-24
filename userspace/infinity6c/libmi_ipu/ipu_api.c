@@ -1199,6 +1199,12 @@ static MI_S32 MI_IPU_CreateCHNWrap(MI_IPU_CHN *ptChnId, MI_IPU_ChnAttrInternal_t
             pReadFunc = _MI_IPU_DefaultMemReadFunc;
     }
 
+    for (u32DevId = 0; u32DevId < MI_IPU_MAX_DEV_NUM; u32DevId++)
+    {
+        if (pstDev->as32RefCnt[u32DevId] == 0)
+            return E_IPU_ERR_NO_CREATED_IPU_DEVICE;
+    }
+
     if (pReadCtx == NULL)
     {
         if (pstChnAttr->u64UserModelPhyAddr == 0)
@@ -1216,12 +1222,6 @@ static MI_S32 MI_IPU_CreateCHNWrap(MI_IPU_CHN *ptChnId, MI_IPU_ChnAttrInternal_t
             return E_IPU_ERR_MAP;
         }
         pReadCtx = (char *)pModelVirAddr_AlignDown + (pstChnAttr->u64UserModelPhyAddr - u64ModelPhyAddr_AlignDown);
-    }
-
-    for (u32DevId = 0; u32DevId < MI_IPU_MAX_DEV_NUM; u32DevId++)
-    {
-        if (pstDev->as32RefCnt[u32DevId] == 0)
-            return E_IPU_ERR_NO_CREATED_IPU_DEVICE;
     }
 
     s32Ret = _MI_IPU_ModelImgCheck(pReadFunc, pReadCtx, &stModelInfo, NULL);
