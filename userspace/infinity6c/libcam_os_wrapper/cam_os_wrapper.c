@@ -1049,7 +1049,9 @@ void CamOsTsemDown(CamOsTsem_t *ptTsem)
             CamOsCallStack();
         }
 
-        sem_wait(&ptHandle->tSem);
+        while (0 != sem_wait(&ptHandle->tSem) && errno == EINTR)
+        {
+        }
     }
 }
 
@@ -1084,6 +1086,7 @@ CamOsRet_e CamOsTsemTimedDown(CamOsTsem_t *ptTsem, u32 nMsec)
     CamOsTsemLU_t * ptHandle = (CamOsTsemLU_t *)ptTsem;
     struct timespec tFinalTime;
     s64             nNanoDelay = 0;
+    s32             nRet       = 0;
 
     if (ptHandle)
     {
@@ -1101,7 +1104,12 @@ CamOsRet_e CamOsTsemTimedDown(CamOsTsem_t *ptTsem, u32 nMsec)
         tFinalTime.tv_sec += (nNanoDelay / 1000000000LL);
         tFinalTime.tv_nsec = nNanoDelay % 1000000000LL;
 
-        if (0 != sem_timedwait(&ptHandle->tSem, &tFinalTime))
+        do
+        {
+            nRet = sem_timedwait(&ptHandle->tSem, &tFinalTime);
+        } while (0 != nRet && errno == EINTR);
+
+        if (0 != nRet)
         {
             if (errno == ETIMEDOUT)
             {
@@ -1555,14 +1563,27 @@ CamOsRet_e CamOsWorkQueueCreate(CamOsWorkQueue *ptWorkQueue, const char *szName,
 {
     CamOsWorkQueuePriv_t *ptWorkQueuePriv;
     CamOsThreadAttrb_t    tAttr = {0};
+    CamOsRet_e            eRet  = CAM_OS_OK;
     u32                   i     = 0;
 
+    *ptWorkQueue = NULL;
+
     ptWorkQueuePriv = (CamOsWorkQueuePriv_t *)CamOsMemCalloc(1, sizeof(CamOsWorkQueuePriv_t));
+    if (!ptWorkQueuePriv)
+    {
+        return CAM_OS_ALLOCMEM_FAIL;
+    }
 
     CamOsSpinInit(&ptWorkQueuePriv->tLock);
 
     // Initialize works
     ptWorkQueuePriv->tWorks = (CamOsWork_t *)CamOsMemCalloc(1, nMax * sizeof(CamOsWork_t));
+    if (!ptWorkQueuePriv->tWorks)
+    {
+        CamOsSpinDeinit(&ptWorkQueuePriv->tLock);
+        CamOsMemRelease(ptWorkQueuePriv);
+        return CAM_OS_ALLOCMEM_FAIL;
+    }
     for (i = 0; i < nMax; i++)
     {
         ptWorkQueuePriv->tWorks[i].pWorkQueue     = ptWorkQueuePriv;
@@ -1584,7 +1605,15 @@ CamOsRet_e CamOsWorkQueueCreate(CamOsWorkQueue *ptWorkQueue, const char *szName,
 
     CamOsAtomicSet(&ptWorkQueuePriv->tReady, 1);
 
-    CamOsThreadCreate(&(ptWorkQueuePriv->tThread), &tAttr, (void *)_CamOsWorkQueueProcThread, ptWorkQueuePriv);
+    eRet = CamOsThreadCreate(&(ptWorkQueuePriv->tThread), &tAttr, (void *)_CamOsWorkQueueProcThread, ptWorkQueuePriv);
+    if (eRet != CAM_OS_OK)
+    {
+        CamOsTsemDeinit(&ptWorkQueuePriv->tTsem);
+        CamOsSpinDeinit(&ptWorkQueuePriv->tLock);
+        CamOsMemRelease(ptWorkQueuePriv->tWorks);
+        CamOsMemRelease(ptWorkQueuePriv);
+        return eRet;
+    }
 
     *ptWorkQueue = (void *)ptWorkQueuePriv;
 

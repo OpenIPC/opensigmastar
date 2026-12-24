@@ -41,6 +41,8 @@ correct program sees today.
 | cam_os | `CamOsPrintString` | used the text as a format |
 | cam_os | timers, delayed work | did nothing; ours run on one thread that starts with the first timer |
 | cam_os | work queue | had no lock, so two threads could take one slot; a cancelled work could stop the queue |
+| cam_os | `CamOsWorkQueueCreate` | reported success when its thread could not start or memory ran out |
+| cam_os | `CamOsTsemTimedDown`, `CamOsTsemDown` | a signal ended the wait, which also stopped the thread of a work queue for good |
 | cam_os | `CamOsMemFlush`, `CamOsMemInvalidate` | did nothing; ours call `MI_SYS_FlushInvCache` when the program uses `libmi_sys` |
 | cam_os | `CamOsMemVirtToPhys` | did nothing; ours reads `/proc/self/pagemap`, which needs root, and returns 0 when it cannot |
 | cam_os | `CamOsMutexTryLock` | returned a general error for a taken mutex instead of `CAM_OS_RESOURCE_BUSY` |
@@ -52,6 +54,7 @@ correct program sees today.
 | ipu | default memory reader | the offset was added to the wrong side of the copy |
 | ipu | loading a model | accepted a file that ends early |
 | ipu | `CreateDevice` | went on after a driver error |
+| ipu | `CreateCHNWithUserMem` | left the model mapped when a device was not open; not possible on this chip, which has one device |
 | vdf | `GetChnAttr` | kept both locks when the algorithm library failed, so the next call hung |
 | vdf | `SetChnAttr` (virtual gate) | took the result size from the caller, which could overflow the result buffer |
 | vdf | `CreateChn`, `Init` | leaked a handle and a buffer on errors |
@@ -142,6 +145,8 @@ correct program sees today.
 | sed | several | wrong frame rate, deadlock in `DestroyChn`, endless loop, leaks; built with the structure sizes of another chip |
 | hdmi | EDID | endless loop and reads past the end on a bad EDID; reported an error without an extension block |
 | hdmi | `MI_HDMI_GetSinkInfo` | reported only the lowest audio rate |
+| hdmi | `MI_HDMI_GetSinkInfo` | the number of PCM channels was one too low and came from the last entry; ours gives the largest |
+| hdmi | EDID | read into the next block when the length of an audio block is not a multiple of 3 |
 | vpe | `CreateChannel` and others | more than 6 regions overflowed the stack; went on after a failed create |
 | disp, jpd, dummy | several | `InitDev` returned a file descriptor on success; a mapping stayed after a failed destroy; uninitialised values sent to the driver |
 | fbc_decode | decoding | wrote past the row when the width is not a multiple of 8 |

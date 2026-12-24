@@ -706,14 +706,19 @@ static inline MI_S32 _MI_HDMI_ParseAudioDataBlock(MI_U8 *pu8Data, MI_U8 u8Len, M
 {
     MI_U16 u8Length = u8Len, u8Offset = 0;
     MI_U16 i = 0;
+    MI_U32 u32Channels = 0;
 
-    for (i = 0; i < u8Length; i += 3)
+    for (i = 0; i + 2 < u8Length; i += 3)
     {
         u8Offset = i;
         switch ((pu8Data[u8Offset] & 0x78) >> 3)
         {
             case 1:
-                pSinkInfo->u32MaxPcmChannels = pu8Data[u8Offset] & 0x07;
+                u32Channels = (pu8Data[u8Offset] & 0x07) + 1;
+                if (u32Channels > pSinkInfo->u32MaxPcmChannels)
+                {
+                    pSinkInfo->u32MaxPcmChannels = u32Channels;
+                }
                 pSinkInfo->abAudioFmtSupported[0] = TRUE;
                 DBG_INFO("0 output E_MI_HDMI_AUDIO_CODING_PCM");
                 break;
