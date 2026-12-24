@@ -450,6 +450,7 @@ MI_S32 MI_SHADOW_DisableInputPort(MI_HANDLE hShadow, MI_U32 u32ChnId, MI_U32 u32
             if (retry++ > 1000)
             {
                 DBG_WRN("Failed To DisableInputPort, Device Busy, Retry Count: %d\n", retry);
+                break;
             }
         }
         else
