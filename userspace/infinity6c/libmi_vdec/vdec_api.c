@@ -47,7 +47,10 @@ MI_S32 MI_VDEC_DestroyDev(MI_VDEC_DEV VdecDev)
 
     if (0 == _stVdecModuleInfo.u16DevUseCnt)
     {
-        s32Ret = MI_SYSCALL_CLOSE();
+        MI_S32 s32CloseRet = MI_SYSCALL_CLOSE();
+
+        if (s32Ret == MI_SUCCESS)
+            s32Ret = s32CloseRet;
     }
 
     return s32Ret;

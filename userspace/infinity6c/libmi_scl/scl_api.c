@@ -69,7 +69,10 @@ MI_S32 MI_SCL_DestroyDevice(MI_SCL_DEV DevId)
 
     if (g_stSclModuleInfo.u16DevUseCnt == 0)
     {
-        s32Ret = MI_SYSCALL_CLOSE();
+        MI_S32 s32CloseRet = MI_SYSCALL_CLOSE();
+
+        if (s32Ret == MI_SUCCESS)
+            s32Ret = s32CloseRet;
     }
 
     return s32Ret;

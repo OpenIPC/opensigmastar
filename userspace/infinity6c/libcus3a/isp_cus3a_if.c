@@ -204,7 +204,7 @@ int CUS3A_EnableUserspaceAE(u32 nDev, u32 nCh, u8 bEn)
     ISP_AE_INTERFACE tAeIf;
     Cus3AEnable_t tEn = {1, 1, 1};
 
-    if (nDev >= MAX_CUST_3A_DEV_NUM)
+    if (nDev >= MAX_CUST_3A_DEV_NUM || nCh >= MAX_CUST_3A_CHINFO_NUM)
         return -1;
 
     gCus3AChInfo[nDev][nCh].bChEn[E_ALGO_TYPE_AE] = bEn;
@@ -232,7 +232,7 @@ int CUS3A_EnableUserspaceAWB(u32 nDev, u32 nCh, u8 bEn)
     ISP_AWB_INTERFACE tAwbIf;
     Cus3AEnable_t tEn = {1, 1, 1};
 
-    if (nDev >= MAX_CUST_3A_DEV_NUM)
+    if (nDev >= MAX_CUST_3A_DEV_NUM || nCh >= MAX_CUST_3A_CHINFO_NUM)
         return -1;
 
     gCus3AChInfo[nDev][nCh].bChEn[E_ALGO_TYPE_AWB] = bEn;
@@ -260,7 +260,7 @@ int CUS3A_EnableUserspaceAF(u32 nDev, u32 nCh, u8 bEn)
     ISP_AF_INTERFACE tAfIf;
     Cus3AEnable_t tEn = {1, 1, 1};
 
-    if (nDev >= MAX_CUST_3A_DEV_NUM)
+    if (nDev >= MAX_CUST_3A_DEV_NUM || nCh >= MAX_CUST_3A_CHINFO_NUM)
         return -1;
 
     gCus3AChInfo[nDev][nCh].bChEn[E_ALGO_TYPE_AF] = bEn;
@@ -326,6 +326,9 @@ int CUS3A_RegInterface(CUS3A_ISP_DEV_e eDev, CUS3A_ISP_CH_e eCh, ISP_AE_INTERFAC
 int CUS3A_RegInterfaceEX(CUS3A_ISP_DEV_e eDev, CUS3A_ISP_CH_e eCh, CUS3A_ALGO_ADAPTOR_e eAdaptor,
                          CUS3A_ALGO_TYPE_e eType, void *pAlgo)
 {
+    if ((u32)eDev >= MAX_CUST_3A_DEV_NUM || (u32)eCh >= MAX_CUST_3A_CHINFO_NUM)
+        return -1;
+
     CamOsMutexLock(&gCus3AMutexLock[eDev]);
 
     if (gCus3AChInfo[eDev][eCh].nAdapSel[eType] == eAdaptor)
@@ -364,6 +367,9 @@ int CUS3A_SetAlgoAdaptor(CUS3A_ISP_DEV_e eDev, CUS3A_ISP_CH_e nCh, CUS3A_ALGO_AD
                          CUS3A_ALGO_TYPE_e eType)
 {
     ChInfo_t *pChInfo;
+
+    if ((u32)eDev >= MAX_CUST_3A_DEV_NUM || (u32)nCh >= MAX_CUST_3A_CHINFO_NUM)
+        return -1;
 
     CamOsMutexLock(&gCus3AMutexLock[eDev]);
     pChInfo = &gCus3AChInfo[eDev][nCh];

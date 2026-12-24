@@ -11,14 +11,16 @@ int IspLoadIqCfg(ISP_DBGBUF_HANDLE *pHandle, void *pCfg, unsigned int Len)
 
     Cfg_InitDbgBuf(pHandle);
     nIqSize = Cfg_GetDbgBufSize(*pHandle);
-    if (nIqSize > Len)
+    if (Len < 8 || nIqSize > Len - 8)
     {
+        IspFreeIqCfg(pHandle);
         return -1;
     }
 
     nChecksum = cfg_InitBinInfo(*pHandle, pCfg);
     if (*(int *)pCfg != nChecksum)
     {
+        IspFreeIqCfg(pHandle);
         return -1;
     }
 

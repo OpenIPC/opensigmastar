@@ -203,7 +203,7 @@ void CamOsPrintf(const char *szFmt, ...)
 
 void CamOsPrintString(const char *szStr)
 {
-    printf(szStr);
+    fputs(szStr, stdout);
 }
 
 s32 CamOsScanf(const char *szFmt, ...)
@@ -521,13 +521,26 @@ CamOsRet_e CamOsThreadCreate(CamOsThread *ptThread, CamOsThreadAttrb_t *ptAttrb,
                         break;
                     }
                 }
-                pthread_create(&ptTaskHandle->tThreadHandle, &tAttr, (void *)_CamOSThreadEntry, ptTaskHandle);
+                if (0 != pthread_create(&ptTaskHandle->tThreadHandle, &tAttr, (void *)_CamOSThreadEntry, ptTaskHandle))
+                {
+                    eRet = CAM_OS_FAIL;
+                    CAM_OS_WARN("create thread fail");
+                }
             } while (0);
             pthread_attr_destroy(&tAttr);
         }
         else
         {
-            pthread_create(&ptTaskHandle->tThreadHandle, NULL, (void *)_CamOSThreadEntry, ptTaskHandle);
+            if (0 != pthread_create(&ptTaskHandle->tThreadHandle, NULL, (void *)_CamOSThreadEntry, ptTaskHandle))
+            {
+                eRet = CAM_OS_FAIL;
+                CAM_OS_WARN("create thread fail");
+            }
+        }
+
+        if (eRet != CAM_OS_OK)
+        {
+            break;
         }
 
         if (ptAttrb && ptAttrb->szName)

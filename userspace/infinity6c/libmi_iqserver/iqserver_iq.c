@@ -540,6 +540,12 @@ MI_S32 MI_IQSERVER_GetApi(MI_U32 u32IspDev, MI_U32 u32IspChn, MI_IQSERVER_Buff_t
 
             stParam = pISPBuf->stBuffArray.pBufAddr;
             paramNum = *(MI_U16 *)(pCmdBuf->stBuffArray.pBufAddr + 2);
+            if (paramNum > API_PARAM_MAX_NUM || u32CmdLen < 4 + 4 * paramNum + sizeof(MI_U32))
+            {
+                IQSERVER_ERR("param error cmdlen = %d, paramNum = %d\n", u32CmdLen, paramNum);
+                ret = -1;
+                break;
+            }
             stParam->bEnable = E_SS_BYPASS_OFF;
             stParam->eAPIIndex = *(MI_U32 *)(pCmdBuf->stBuffArray.pBufAddr + 4 + 4 * paramNum);
             ret = MI_ISP_IQ_GetApiBypassMode(u32IspDev, u32IspChn, stParam);
@@ -552,8 +558,17 @@ MI_S32 MI_IQSERVER_GetApi(MI_U32 u32IspDev, MI_U32 u32IspChn, MI_IQSERVER_Buff_t
         case ID_API_CUS_I2C_ACCESS:
         {
             CusSensorI2cParam_t *stParam = pISPBuf->stBuffArray.pBufAddr;
-            MI_U32 *pParam = pCmdBuf->stBuffArray.pBufAddr + 4 + 4 * *(MI_U16 *)(pCmdBuf->stBuffArray.pBufAddr + 2);
+            MI_U32 *pParam;
 
+            if (u32CmdLen < 4
+                || u32CmdLen < 4 + 4 * *(MI_U16 *)(pCmdBuf->stBuffArray.pBufAddr + 2) + 6 * sizeof(MI_U32))
+            {
+                IQSERVER_ERR("param error cmdlen = %d\n", u32CmdLen);
+                ret = -1;
+                break;
+            }
+
+            pParam = pCmdBuf->stBuffArray.pBufAddr + 4 + 4 * *(MI_U16 *)(pCmdBuf->stBuffArray.pBufAddr + 2);
             stParam->u32SlaveAddr = pParam[0];
             stParam->u32RegLen = pParam[1];
             stParam->u32DataLen = pParam[2];
@@ -771,9 +786,18 @@ MI_S32 MI_IQSERVER_GetApi(MI_U32 u32IspDev, MI_U32 u32IspChn, MI_IQSERVER_Buff_t
         case ID_API_COMMON_IMAGE_RESOLUTION_ID:
         {
             MI_IQSERVER_ImageInfo_t image_info;
-            MI_U32 image_type = *(MI_U32 *)(pCmdBuf->stBuffArray.pBufAddr + 4
-                                            + 4 * *(MI_U16 *)(pCmdBuf->stBuffArray.pBufAddr + 2));
+            MI_U32 image_type;
 
+            if (u32CmdLen < 4
+                || u32CmdLen < 4 + 4 * *(MI_U16 *)(pCmdBuf->stBuffArray.pBufAddr + 2) + sizeof(MI_U32))
+            {
+                IQSERVER_ERR("param error cmdlen = %d\n", u32CmdLen);
+                ret = -1;
+                break;
+            }
+
+            image_type = *(MI_U32 *)(pCmdBuf->stBuffArray.pBufAddr + 4
+                                     + 4 * *(MI_U16 *)(pCmdBuf->stBuffArray.pBufAddr + 2));
             memset(&image_info, 0, sizeof(MI_IQSERVER_ImageInfo_t));
             ret = MI_IQSERVER_GetResolution(image_type, &image_info);
             if (ret == 0)

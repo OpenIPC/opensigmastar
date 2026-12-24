@@ -226,7 +226,10 @@ MI_S32 MI_VENC_DestroyDev(MI_VENC_DEV VeDev)
     }
     if (g_stVencModuleInfo.u16DevUseCnt == 0)
     {
-        s32Ret = MI_SYSCALL_CLOSE();
+        MI_S32 s32CloseRet = MI_SYSCALL_CLOSE();
+
+        if (s32Ret == MI_SUCCESS)
+            s32Ret = s32CloseRet;
     }
 
     return s32Ret;
@@ -1865,6 +1868,14 @@ MI_S32 MI_VENC_AllocCustomMap(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_PHY *pPhy
             else
             {
                 VENC_ERR("Mmap addr error:%x\n", s32Ret);
+                while (u32CustMapIndex--)
+                {
+                    MI_SYS_Munmap(g_astCustomMap[VeDev][VeChn].virAddr[u32CustMapIndex],
+                                  g_astCustomMap[VeDev][VeChn].u32MaxCustMapSize);
+                    g_astCustomMap[VeDev][VeChn].virAddr[u32CustMapIndex] = NULL;
+                    g_astCustomMap[VeDev][VeChn].phyAddr[u32CustMapIndex] = 0;
+                    g_astCustomMap[VeDev][VeChn].bAvailable[u32CustMapIndex] = FALSE;
+                }
                 CamOsMutexUnlock(&g_astUsrChnInfo[VeDev][VeChn].stCustomMapMutex);
                 return s32Ret;
             }

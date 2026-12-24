@@ -392,6 +392,13 @@ static inline MI_S32 _MI_IPU_ModelImgCheck(SerializedReadFunc pReadFunc, char *r
         return E_IPU_ERR_MISMATCH_MODEL;
     }
 
+    if (pstModelHead->u32ImageSize < sizeof(sgs_img_hdr))
+    {
+        CamOsPrintf("error: model size %u is too small\n", pstModelHead->u32ImageSize);
+        CamOsMemRelease(pstModelHead);
+        return E_IPU_ERR_MISMATCH_MODEL;
+    }
+
     pstModelInfo->u32NonStackSize = pstModelHead->u32BufferSize1;
     pstModelInfo->u32StackSize = pstModelHead->u32BufferSize;
     pstModelInfo->u32ModelPhyAddr = pstModelHead->u32ModelOffset;
@@ -1108,6 +1115,39 @@ static inline MI_U32 _MI_IPU_Xor(const void *pBuf, MI_U32 u32Len)
 }
 
 
+static MI_BOOL _MI_IPU_InModel(const MI_IPU_CHN_t *pstCHN, MI_U32 u32Offset, MI_U32 u32Size)
+{
+    return u32Offset <= pstCHN->modelFileSize && u32Size <= pstCHN->modelFileSize - u32Offset;
+}
+
+static MI_BOOL _MI_IPU_TensorsInModel(const MI_IPU_CHN_t *pstCHN, MI_U32 u32Offset, MI_U32 u32Count)
+{
+    const SGS_Tensor_t *pstTensor = (const SGS_Tensor_t *)((const char *)pstCHN->pVirtualAddress + u32Offset);
+    MI_U32 i, u32NameLen;
+
+    if (!_MI_IPU_InModel(pstCHN, u32Offset, u32Count * sizeof(SGS_Tensor_t)))
+        return FALSE;
+
+    for (i = 0; i < u32Count; i++)
+    {
+        u32NameLen = pstTensor[i].u32TensorNameLength < MAX_TENSOR_NAME_LEN - 1 ? pstTensor[i].u32TensorNameLength
+                                                                               : MAX_TENSOR_NAME_LEN - 1;
+        if (u32NameLen && !_MI_IPU_InModel(pstCHN, pstTensor[i].u32TensorNameOffset, u32NameLen))
+            return FALSE;
+    }
+
+    return TRUE;
+}
+
+static MI_BOOL _MI_IPU_ExtHeaderInModel(const MI_IPU_CHN_t *pstCHN, MI_U32 u32Offset, MI_U32 u32InputCount)
+{
+    const SGS_ImgHdrExt_t *pstExtHead = (const SGS_ImgHdrExt_t *)((const char *)pstCHN->pVirtualAddress + u32Offset);
+
+    return _MI_IPU_InModel(pstCHN, u32Offset, offsetof(SGS_ImgHdrExt_t, au32Reserved))
+           && _MI_IPU_InModel(pstCHN, pstExtHead->u32TensorWHAlignOffset,
+                              u32InputCount * sizeof(SGS_InputTensorAlignInfo_t));
+}
+
 static MI_S32 MI_IPU_CreateCHNWrap(MI_IPU_CHN *ptChnId, MI_IPU_ChnAttrInternal_t *pstChnAttr, SerializedReadFunc pReadFunc,
                                    char *pReadCtx)
 {
@@ -1299,6 +1339,16 @@ static MI_S32 MI_IPU_CreateCHNWrap(MI_IPU_CHN *ptChnId, MI_IPU_ChnAttrInternal_t
     {
         CamOsPrintf("tensor description is ERROR!!!InputCount:%d, OutputCount:%d\n", pstModelHead->s32InputNum,
                     pstModelHead->s32OutputNum);
+        s32Ret = E_IPU_ERR_ILLEGAL_INPUT_OUTPUT_DESC;
+        goto ERR_FREE_MODEL;
+    }
+
+    if (!_MI_IPU_TensorsInModel(pstCHN, pstModelHead->u32InputOffset, pstModelHead->s32InputNum)
+        || !_MI_IPU_TensorsInModel(pstCHN, pstModelHead->u32OutputOffset, pstModelHead->s32OutputNum)
+        || (u32ModelWithExtHeader
+            && !_MI_IPU_ExtHeaderInModel(pstCHN, pstModelHead->u32YUV420_H_Pitch_Alignment, pstModelHead->s32InputNum)))
+    {
+        CamOsPrintf("tensor description is outside the model\n");
         s32Ret = E_IPU_ERR_ILLEGAL_INPUT_OUTPUT_DESC;
         goto ERR_FREE_MODEL;
     }

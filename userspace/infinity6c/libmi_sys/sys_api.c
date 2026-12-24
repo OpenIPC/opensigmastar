@@ -77,7 +77,6 @@ MI_S32 MI_SYS_Init(MI_U16 u16SocId)
     MI_S32 s32Ret;
     MI_U32 u32Value = 0;
 
-    CamOsTsemInit(&g_mi_fd_semalock, 1);
     s32Ret = MI_SYSCALL(u16SocId, MI_SYS_INIT, &u32Value);
 
     return s32Ret;
@@ -89,7 +88,6 @@ MI_S32 MI_SYS_Exit(MI_U16 u16SocId)
     MI_U32 u32Value = 0;
 
     s32Ret = MI_SYSCALL(u16SocId, MI_SYS_EXIT, &u32Value);
-    CamOsTsemDeinit(&g_mi_fd_semalock);
 
     return s32Ret;
 }

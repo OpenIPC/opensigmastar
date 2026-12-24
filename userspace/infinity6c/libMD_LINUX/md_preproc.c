@@ -177,9 +177,11 @@ int md_preprocess(struct md_object *md, const struct md_image *image, const stru
     saved                  = (struct md_image){md->background.phys[0], md->background.virt[0]};
     md->background.phys[0] = background->phys;
     md->background.virt[0] = background->virt;
-    md_compute_sad(md, image, sad);
+    ret                    = md_compute_sad(md, image, sad);
     md->background.phys[0] = saved.phys;
     md->background.virt[0] = saved.virt;
+    if (ret)
+        return ret;
 
     result = &md->sad_mask;
     if (ctrl->u16Md_rgn_size)

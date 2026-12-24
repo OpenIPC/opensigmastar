@@ -682,8 +682,20 @@ MI_S32 MI_AI_EnableChnGroup(MI_AUDIO_DEV AiDevId, MI_U8 u8ChnGrpId)
         pChnIfStatus->u64RecordSeq = 0;
         CAM_OS_INIT_LIST_HEAD(&pChnIfStatus->stBufList);
 
-        _MI_AI_InfGetFd(u16SocId, u16DevId, u8ChnGrpId);
-        _MI_AI_OpenDumpFile(u16SocId, u16DevId, u8ChnGrpId);
+        s32Ret = _MI_AI_InfGetFd(u16SocId, u16DevId, u8ChnGrpId);
+        if (MI_SUCCESS == s32Ret)
+        {
+            _MI_AI_OpenDumpFile(u16SocId, u16DevId, u8ChnGrpId);
+        }
+        else
+        {
+            MI_AI_DisableChnGrp_t stDisableChnGrp;
+
+            memset(&stDisableChnGrp, 0, sizeof(stDisableChnGrp));
+            stDisableChnGrp.u16DevId   = u16DevId;
+            stDisableChnGrp.u8ChnGrpId = u8ChnGrpId;
+            MI_SYSCALL(u16SocId, MI_AI_DISABLE_CHN_GRP, &stDisableChnGrp);
+        }
     }
     else
     {

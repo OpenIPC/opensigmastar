@@ -56,7 +56,10 @@ MI_S32 MI_LDC_DestroyDevice(MI_LDC_DEV devId)
 
     if (g_stLdcModuleInfo.u16DevUseCnt == 0)
     {
-        s32Ret = MI_SYSCALL_CLOSE();
+        MI_S32 s32CloseRet = MI_SYSCALL_CLOSE();
+
+        if (s32Ret == MI_SUCCESS)
+            s32Ret = s32CloseRet;
     }
 
     return s32Ret;
