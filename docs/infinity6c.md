@@ -20,8 +20,12 @@ in `kernel/infinity6c/`; no SigmaStar object is linked.
 
 The public headers, `include/infinity6c/`, are generated from the module's
 debug information, with the SDK's headers as the reference for names and
-constants. They keep SigmaStar's names, values and structure layouts, so
-software written for the SDK headers builds and runs unchanged.
+constants. The function headers come from the definitions in our library sources.
+They keep SigmaStar's names, values and structure layouts, so software written for
+the SDK headers builds and runs unchanged. In a few places the SDK's headers do not
+match SigmaStar's own libraries: `MI_GFX_Opt_t` and its colour formats,
+`MI_HDMI_SinkInfo_t` and its timings, and the `MI_ERR_VPE_*` codes. There ours follow
+the libraries.
 
 ## Where the source comes from
 
@@ -247,6 +251,25 @@ exposure, sound or real timing.
   number. `libmi_cv` differs only in the last row of a cropped map, where
   SigmaStar's reads past the end.
 
+## The streaming program
+
+`userspace/infinity6c/samples/stream.c` runs the whole path from the sensor to files:
+the full picture as H.264 or H.265, 1280x720 as H.264, one JPEG a second and sound,
+with an OSD on each. `make -C userspace CHIPARCH=infinity6c samples` builds it.
+
+```
+stream [options] directory
+  -t seconds   how long to run (10)          -c h264|h265  codec of the full picture
+  -b kbps      its bit rate (4000)           -f fps        frame rate (25)
+  -q file      sensor tuning file            -H            two exposures (HDR)
+  -o           full picture to standard output
+  -r count     close and reopen the main stream while the others run
+  -x           cut the input off before stopping the encoder
+```
+
+The scaler has one overlay engine for all its outputs, so only one of them can have an
+OSD. The other streams attach theirs to the encoder channel, as the program does.
+
 ## On a camera
 
 Tested on one SSC377D camera (IMX335, 2592x1944, OpenIPC, kernel 5.10.61). The
@@ -269,8 +292,11 @@ streaming tests also ran with SigmaStar's module.
 - **API:** 15 scenarios of the test program, on the scaler, the encoders, regions,
   LDC, sound input and memory, use pictures that the program makes itself. Every
   checksum of a picture or stream is the same with both modules. What differs is a
-  fixed bug, an address, a time or unset memory. Sound output returns the same
-  codes, except where a bug was fixed, but nobody listened to it.
+  fixed bug, an address, a time or unset memory.
+- **Sound output:** a 1 kHz tone, played at 8, 16 and 48 kHz in mono and stereo, is
+  consumed at the right rate. Recorded through the chip's echo path at 16 kHz stereo
+  and at 48 kHz it comes back with the right level, at -12, 0 and +6 dB. No loudspeaker
+  was connected. With SigmaStar's module it is silent until the volume is set.
 - **Copy engine:** a fill of zero size stops SigmaStar's module for good, on the
   camera too. Ours skips it, refuses addresses outside the memory, and goes on.
 - **Our libraries:** the same scenarios ran with `libmi_sys`, `libmi_common`,
@@ -282,12 +308,12 @@ streaming tests also ran with SigmaStar's module.
   of 1409 ms). At odd sizes five differ because of bugs in SigmaStar's.
 - **Motion detection:** `libmi_vdf` with `libMD_LINUX` finds the same objects in
   every frame of the moving square.
-- **A whole stream without SigmaStar's driver or libraries:** a test program
+- **A whole stream without SigmaStar's driver or libraries:** the program `stream`
   linked with `libmi_sys`, `libmi_common`, `libmi_sensor`, `libmi_vif`, `libmi_isp`,
   `libmi_scl`, `libmi_venc`, `libmi_ai`, `libmi_rgn`, `libcus3a`, `libispalgo` and
   `libcam_os_wrapper` built from source records 2592x1944 H.264 or H.265 through the
-  ring buffer, 1280x720 H.264, one JPEG a second, sound, and a picture on top of the
-  image. It loads the tuning file, and exposure and white balance run in our
+  ring buffer, 1280x720 H.264, one JPEG a second and sound, with an OSD on each of the
+  three. It loads the tuning file, and exposure and white balance run in our
   `libcus3a`. In 40 seconds: 992 frames of each stream, no errors. All recordings
   decode without errors, and brightness and colour are close to the same program
   with SigmaStar's module and libraries.
@@ -298,5 +324,9 @@ streaming tests also ran with SigmaStar's module.
   with the main stream closed and opened again while the others ran, and with the
   application killed while streaming.
 
-Not tested on hardware: the sound of the output, the IPU, a sensor in HDR mode,
-other sensors, suspend and resume, and all libraries and archives not named here.
+- **HDR:** the IMX335 with two exposures at 2592x1944 gives about 24 frames a second
+  without errors. In a dark room the picture is noisy and purple, with SigmaStar's
+  module and libraries as well as with ours. It was not tried in good light.
+
+Not tested on hardware: the IPU, other sensors, suspend and resume, and all libraries
+and archives not named here.

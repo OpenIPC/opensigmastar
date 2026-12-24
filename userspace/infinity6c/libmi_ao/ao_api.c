@@ -757,6 +757,11 @@ MI_S32 MI_AO_SetIfVolume(MI_AO_If_e enAoIf, MI_S8 s8LeftVolume, MI_S8 s8RightVol
 
 MI_S32 MI_AO_GetIfVolume(MI_AO_If_e enAoIf, MI_S8 *ps8LeftVolume, MI_S8 *ps8RightVolume)
 {
+    MI_AO_CHECK_POINTER(ps8LeftVolume);
+    MI_AO_CHECK_POINTER(ps8RightVolume);
+    *ps8LeftVolume  = 0;
+    *ps8RightVolume = 0;
+
     return MI_SUCCESS;
 }
 
@@ -886,6 +891,27 @@ MI_S32 MI_AO_GetTimestamp(MI_AUDIO_DEV AoDevId, MI_U32 *pu32Remaining, MI_U64 *p
 
 MI_S32 MI_AO_GetLatency(MI_AUDIO_DEV AoDevId, MI_U32 *pu32Latency)
 {
+    MI_S32 s32Ret;
+    MI_U32 u32Remaining;
+    MI_U64 u64Pts;
+    MI_AO_Attr_t stAttr;
+
+    MI_AO_CHECK_POINTER(pu32Latency);
+
+    s32Ret = MI_AO_GetTimestamp(AoDevId, &u32Remaining, &u64Pts);
+    if (MI_SUCCESS != s32Ret)
+    {
+        return s32Ret;
+    }
+
+    s32Ret = MI_AO_GetAttr(AoDevId, &stAttr);
+    if (MI_SUCCESS != s32Ret)
+    {
+        return s32Ret;
+    }
+
+    *pu32Latency = u32Remaining / ((stAttr.enSoundMode == E_MI_AUDIO_SOUND_MODE_STEREO ? 4 : 2) * stAttr.enSampleRate / 1000);
+
     return MI_SUCCESS;
 }
 

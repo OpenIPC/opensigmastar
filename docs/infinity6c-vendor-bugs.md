@@ -21,7 +21,7 @@ Status:
 - kept: real, but left as it is on purpose; the note says why
 - not a bug: checked again and found intended or without effect
 
-Totals for A, B and +: fixed 220, kept 1, not a bug 9. Class C: fixed 49, not a
+Totals for A, B and +: fixed 221, kept 1, not a bug 9. Class C: fixed 49, not a
 bug 2.
 
 Many of the debug files can be written only by root. Bugs behind them are in
@@ -293,6 +293,7 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 
 | Class | Status | Location | Problem | Note |
 |---|---|---|---|---|
+| + | fixed | `impl/ao/mi_ao_impl.c` `_MI_AO_IMPL_AttachIf` | The output stays muted after the first open, while the driver reports 0 dB and not muted. | the reported volume and mute are written when the first interface is attached |
 | A | fixed | `impl/ao/mi_ao_impl.c` `MI_AO_IMPL_Write` | The byte count is not compared with the size of the output buffer. | the user library already refuses the same sizes |
 | A | fixed | `impl/ao/mi_ao_impl.c` `MI_AO_IMPL_GetIfMute` | The interface bit is used as an index into a 6-entry table. | the function now returns the value that was set |
 | A | fixed | `impl/ao/mi_ao_impl.c` `_MI_AO_IMPL_ProcDumpPcmData` | The dump file is closed without the lock of the write path. |  |
