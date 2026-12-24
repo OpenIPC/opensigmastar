@@ -21,7 +21,7 @@ Status:
 - kept: real, but left as it is on purpose; the note says why
 - not a bug: checked again and found intended or without effect
 
-Totals for A, B and +: fixed 221, kept 1, not a bug 9. Class C: fixed 49, not a
+Totals for A, B and +: fixed 222, kept 1, not a bug 9. Class C: fixed 49, not a
 bug 2.
 
 Many of the debug files can be written only by root. Bugs behind them are in
@@ -213,6 +213,7 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 |---|---|---|---|---|
 | A | fixed | `interface/src/ldc/cv/neon_MI_CV_map_gen.c` `MI_CV_ParseMapJsBuf` | More than 14 distortion values in the JSON text overflow an array on the stack. |  |
 | A | fixed | `interface/src/ldc/cv/neon_MI_CV_map_gen.c` `MI_CV_ParseMapJsBuf` | A `module` value that is not a string gives a NULL pointer. |  |
+| A | fixed | `interface/src/ldc/cv/neon_MI_CV_map_gen.c` `MI_CV_ParseMapJsBuf` | A calibration text without a zero byte at its end is read past its size. |  |
 | A | fixed | `interface/src/ldc/cv/neon_MI_CV_map_gen.c` `MI_CV_ParseMapJsBuf` | A wrong grid size loses the JSON tree. |  |
 | A | fixed | `interface/src/ldc/cv/MI_CV_map_gen.c` `MI_CV_ParseStaticPara` | Memory is allocated inside a NEON section, where sleeping is not allowed. | the NEON sections now cover only the number conversions |
 | A | fixed | `impl/ldc/mi_ldc_impl.c` `_MI_LDC_IMPL_DestroyChannelWrap` | Destroying an attached channel returns with the device lock held. |  |
