@@ -87,6 +87,7 @@ typedef struct
 {
     CamOsRwsem_t stDevRwSem;
     CamOsMutex_t stWriteMutex;
+    CamOsMutex_t stTurnMutex;
     void *pDevBuf;
     MI_U32 u32DevBufSize;
     FILE *pDumpFile;
@@ -169,6 +170,7 @@ static MI_S32 _MI_AO_InitGlobalData(void)
         {
             CamOsRwsemInit(&pIfStatus[u32DevIdx].stDevRwSem);
             CamOsMutexInit(&pIfStatus[u32DevIdx].stWriteMutex);
+            CamOsMutexInit(&pIfStatus[u32DevIdx].stTurnMutex);
         }
 
         if (!__sync_bool_compare_and_swap(&gp_pIfStatus, NULL, pIfStatus))
@@ -178,6 +180,13 @@ static MI_S32 _MI_AO_InitGlobalData(void)
     }
 
     return MI_SUCCESS;
+}
+
+static void _MI_AO_LockDev(_MI_AO_DevIfStatus_t *pDevIfStatus)
+{
+    CamOsMutexLock(&pDevIfStatus->stTurnMutex);
+    CamOsRwsemDownWrite(&pDevIfStatus->stDevRwSem);
+    CamOsMutexUnlock(&pDevIfStatus->stTurnMutex);
 }
 
 static MI_S32 _MI_AO_OpenDumpFile(MI_U16 u16SocId, MI_U16 u16DevId)
@@ -280,7 +289,7 @@ MI_S32 MI_AO_Open(MI_AUDIO_DEV AoDevId, const MI_AO_Attr_t *pstAttr)
     s32Ret = MI_SYSCALL(u16SocId, MI_AO_OPEN, &stOpenAttr);
     if (MI_SUCCESS == s32Ret && !MI_AO_IS_PASSTHROUGH_DEV(u16DevId) && NULL != gp_pIfStatus)
     {
-        CamOsRwsemDownWrite(&gp_pIfStatus[u16DevId].stDevRwSem);
+        _MI_AO_LockDev(&gp_pIfStatus[u16DevId]);
         if (NULL == gp_pIfStatus[u16DevId].pDumpFile)
         {
             _MI_AO_OpenDumpFile(u16SocId, u16DevId);
@@ -330,7 +339,7 @@ MI_S32 MI_AO_Close(MI_AUDIO_DEV AoDevId)
 
     pDevIfStatus = &gp_pIfStatus[u16DevId];
 
-    CamOsRwsemDownWrite(&pDevIfStatus->stDevRwSem);
+    _MI_AO_LockDev(pDevIfStatus);
 
     if (NULL != pDevIfStatus->pDevBuf && 0 != pDevIfStatus->u32DevBufSize)
     {
@@ -507,7 +516,7 @@ MI_S32 MI_AO_Write(MI_AUDIO_DEV AoDevId, const void *pvBuffer, MI_U32 u32Byte, M
     pDevIfStatus = &gp_pIfStatus[u16DevId];
 
     CamOsMutexLock(&pDevIfStatus->stWriteMutex);
-    CamOsRwsemDownWrite(&pDevIfStatus->stDevRwSem);
+    _MI_AO_LockDev(pDevIfStatus);
 
     s32Ret = _MI_AO_MapDevBuf(pDevIfStatus, u16SocId, u16DevId);
     if (MI_SUCCESS != s32Ret)
@@ -586,7 +595,7 @@ MI_S32 MI_AO_Write(MI_AUDIO_DEV AoDevId, const void *pvBuffer, MI_U32 u32Byte, M
         {
             CamOsRwsemUpWrite(&pDevIfStatus->stDevRwSem);
             CamOsUsSleep(u32RetryInterval * 1000);
-            CamOsRwsemDownWrite(&pDevIfStatus->stDevRwSem);
+            _MI_AO_LockDev(pDevIfStatus);
 
             s32Ret = _MI_AO_MapDevBuf(pDevIfStatus, u16SocId, u16DevId);
             if (MI_SUCCESS != s32Ret)
