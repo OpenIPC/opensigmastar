@@ -291,6 +291,7 @@ static inline MI_BOOL _LDC_CVLIB_IsParamNoChanged(LDC_CVLIB_ViewConfig_t *pstCur
 
     if (pstSetCfg)
     {
+        bNoChanged &= pstCurCfg->moduleType == pstSetCfg->moduleType;
         bNoChanged &= pstCurCfg->imgWidth == pstSetCfg->imgWidth;
         bNoChanged &= pstCurCfg->imgHeight == pstSetCfg->imgHeight;
         bNoChanged &= pstCurCfg->gridSize == pstSetCfg->gridSize;
@@ -302,6 +303,9 @@ static inline MI_BOOL _LDC_CVLIB_IsParamNoChanged(LDC_CVLIB_ViewConfig_t *pstCur
         bNoChanged &= pstCurCfg->crop_En == pstSetCfg->crop_En;
         bNoChanged &= pstCurCfg->correctAlpha == pstSetCfg->correctAlpha;
         bNoChanged &= pstCurCfg->correctBeta == pstSetCfg->correctBeta;
+        bNoChanged &= memcmp(pstCurCfg->arrIntr, pstSetCfg->arrIntr, sizeof(pstCurCfg->arrIntr)) == 0;
+        bNoChanged &= memcmp(pstCurCfg->arrExtr[0].R, pstSetCfg->arrExtr[0].R, sizeof(pstCurCfg->arrExtr[0].R)) == 0;
+        bNoChanged &= memcmp(pstCurCfg->arrExtr[0].T, pstSetCfg->arrExtr[0].T, sizeof(pstCurCfg->arrExtr[0].T)) == 0;
     }
 
     if (pstParam)

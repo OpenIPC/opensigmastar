@@ -205,6 +205,8 @@ RetType DrvVcodecVpuFuncCheckEncParam(EncHandle pstEncHandle, EncParam *pstEncPa
 
 RetType DrvVcodecVpuFuncLockCore(uint32 u32CoreIdx, uint8 HwSemLockEnable)
 {
+    uint32 u32Retry = 100000;
+
     if (DrvVcodecVdiLock(u32CoreIdx) != 0)
         return RETCODE_FAILURE;
 
@@ -215,6 +217,12 @@ RetType DrvVcodecVpuFuncLockCore(uint32 u32CoreIdx, uint8 HwSemLockEnable)
             VEN_OUTREG16(VPU_HW_SEM_LOCK_REG, VEN_INREG16(VPU_HW_SEM_LOCK_REG) | 0x1);
             if (VEN_INREG16(VPU_HW_SEM_LOCK_REG) & 0x1)
                 break;
+            if (--u32Retry == 0)
+            {
+                VEN_ERR("wait hw semaphore timeout\n");
+                DrvVcodecVdiUnlock(u32CoreIdx);
+                return RETCODE_FAILURE;
+            }
             CamOsUsDelay(10);
         }
     }

@@ -344,7 +344,12 @@ static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_
             LDC_IMPL_ERR(530, "failed to alloc mem:%s\n", "config_buf");
             goto FAIL;
         }
-        MI_LDC_COMMON_Memcpy(pstTmpInerChnAttr->stConfigBuf.pVirAddr, pConfigAddr, u32ConfigSize, bIsRtos);
+        s32Ret = MI_LDC_COMMON_Memcpy(pstTmpInerChnAttr->stConfigBuf.pVirAddr, pConfigAddr, u32ConfigSize, bIsRtos);
+        if (s32Ret != MI_SUCCESS)
+        {
+            LDC_IMPL_ERR(549, "failed to copy from user\n");
+            goto FAIL;
+        }
         ((char *)pstTmpInerChnAttr->stConfigBuf.pVirAddr)[u32ConfigSize] = 0;
     }
 
@@ -358,7 +363,12 @@ static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_
                 LDC_IMPL_ERR(535, "failed to alloc mem:%s\n", "dispmap_x");
                 goto FAIL;
             }
-            MI_LDC_COMMON_Memcpy(pstTmpInerChnAttr->stDispMapInfo_X.pVirAddr, pstDispMapInfo->pXmapAddr, pstDispMapInfo->u32XmapSize, bIsRtos);
+            s32Ret = MI_LDC_COMMON_Memcpy(pstTmpInerChnAttr->stDispMapInfo_X.pVirAddr, pstDispMapInfo->pXmapAddr, pstDispMapInfo->u32XmapSize, bIsRtos);
+            if (s32Ret != MI_SUCCESS)
+            {
+                LDC_IMPL_ERR(549, "failed to copy from user\n");
+                goto FAIL;
+            }
         }
         if (pstDispMapInfo->pYmapAddr && pstDispMapInfo->u32YmapSize)
         {
@@ -368,7 +378,12 @@ static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_
                 LDC_IMPL_ERR(537, "failed to alloc mem:%s\n", "dispmap_y");
                 goto FAIL;
             }
-            MI_LDC_COMMON_Memcpy(pstTmpInerChnAttr->stDispMapInfo_Y.pVirAddr, pstDispMapInfo->pYmapAddr, pstDispMapInfo->u32YmapSize, bIsRtos);
+            s32Ret = MI_LDC_COMMON_Memcpy(pstTmpInerChnAttr->stDispMapInfo_Y.pVirAddr, pstDispMapInfo->pYmapAddr, pstDispMapInfo->u32YmapSize, bIsRtos);
+            if (s32Ret != MI_SUCCESS)
+            {
+                LDC_IMPL_ERR(549, "failed to copy from user\n");
+                goto FAIL;
+            }
         }
     }
     else if (pstTmpInerChnAttr->eInfoType == MI_LDC_MAPINFOTYPE_SENSORCALIB)
@@ -381,7 +396,12 @@ static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_
                 LDC_IMPL_ERR(541, "failed to alloc mem:%s\n", "sensorcalib");
                 goto FAIL;
             }
-            MI_LDC_COMMON_Memcpy(pstTmpInerChnAttr->stCalibInfo.pVirAddr, pstCalibInfo->pCalibPolyBinAddr, pstCalibInfo->u32CalibPolyBinSize, bIsRtos);
+            s32Ret = MI_LDC_COMMON_Memcpy(pstTmpInerChnAttr->stCalibInfo.pVirAddr, pstCalibInfo->pCalibPolyBinAddr, pstCalibInfo->u32CalibPolyBinSize, bIsRtos);
+            if (s32Ret != MI_SUCCESS)
+            {
+                LDC_IMPL_ERR(549, "failed to copy from user\n");
+                goto FAIL;
+            }
         }
     }
     else
