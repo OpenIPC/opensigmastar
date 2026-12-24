@@ -1,7 +1,8 @@
 I6C := $(CURDIR)/infinity6c
 I6C_KERNEL := $(CURDIR)/../kernel/infinity6c
 
-I6C_LIBS := $(notdir $(wildcard $(I6C)/lib*))
+I6C_LIBS := $(filter-out libaudio_common,$(notdir $(wildcard $(I6C)/lib*)))
+I6C_AUDIO_USERS := $(sort $(notdir $(patsubst %/,%,$(dir $(shell grep -l audio_common.h $(I6C_LIBS:%=$(I6C)/%/*.[ch]))))))
 I6C_CFLAGS := -march=armv7-a+simd -mfpu=neon -O3 -ffunction-sections -fdata-sections -fPIC -DPIC -Wall \
 	-I$(I6C)/include -I$(CURDIR)/../include/infinity6c
 I6C_LDFLAGS := -shared -Wl,--hash-style=gnu
@@ -10,7 +11,7 @@ i6c_mod = $(patsubst libmi_%,%,$(1))
 
 all: $(I6C_LIBS)
 
-I6C_SYSCALL_USERS := $(filter-out libmi_sys libmi_common libcam_os_wrapper libcam_fs_wrapper libispalgo libfbc_decode libg711 libg726,$(I6C_LIBS))
+I6C_SYSCALL_USERS := $(filter-out libmi_sys libmi_common libcam_os_wrapper libcam_fs_wrapper libispalgo libfbc_decode libg711 libg726 $(I6C_AUDIO_USERS),$(I6C_LIBS))
 $(foreach l,$(I6C_SYSCALL_USERS),$(eval I6C_LIBS_$(l) += -L$(OUT) -lmi_sys))
 $(foreach l,$(I6C_SYSCALL_USERS),$(eval $(OUT)/$(l).so: $(OUT)/libmi_sys.so))
 
@@ -31,10 +32,16 @@ I6C_LIBS_libmi_ipu += -lcam_fs_wrapper
 $(OUT)/libmi_ipu.so: $(OUT)/libcam_fs_wrapper.so
 I6C_LIBS_libmi_vdf += -lmi_shadow
 $(OUT)/libmi_vdf.so: $(OUT)/libmi_shadow.so
+I6C_CFLAGS_libmi_ive := -fvisibility=hidden
+I6C_LIBS_libmi_ive += -lm
 I6C_LIBS_libmi_vpe += -lmi_isp
 $(OUT)/libmi_vpe.so: $(OUT)/libmi_isp.so
 I6C_LIBS_libmi_sed += -lmi_vdf -lmi_ive -lmi_scl -lmi_venc -lmi_ipu -lpthread
 $(OUT)/libmi_sed.so: $(foreach l,vdf ive scl venc ipu,$(OUT)/libmi_$(l).so)
+
+$(foreach l,$(I6C_AUDIO_USERS),$(eval I6C_CFLAGS_$(l) += -I$(I6C)/libaudio_common $(wildcard $(I6C)/libaudio_common/*.c)))
+$(foreach l,$(I6C_AUDIO_USERS),$(eval I6C_LIBS_$(l) += -Wl,--gc-sections -lm))
+$(foreach l,$(I6C_AUDIO_USERS),$(eval $(OUT)/$(l).so: $(wildcard $(I6C)/libaudio_common/*)))
 
 define i6c_lib
 $(1): $(OUT)/$(1).so
