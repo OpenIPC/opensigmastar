@@ -79,6 +79,20 @@ static ALGO_BF_RET check_steps(const struct bf_object *bf, const char *name, uns
     return ret;
 }
 
+static enum bf_state enter_step(struct bf_object *bf, enum bf_step step)
+{
+    enum bf_state previous = bf->state[step];
+
+    bf->state[step] = BF_STATE_BUSY;
+    return previous;
+}
+
+static ALGO_BF_RET leave_step(struct bf_object *bf, enum bf_step step, enum bf_state previous, ALGO_BF_RET ret)
+{
+    bf->state[step] = previous;
+    return ret;
+}
+
 static ALGO_BF_RET check_parameters(const AudioBfInit *init, const char *name)
 {
     switch (init->sample_rate)
@@ -288,38 +302,39 @@ static int clamp(int value, int low, int high)
 ALGO_BF_RET IaaBf_SetConfig(BF_HANDLE handle, AudioBfConfig *bf_config)
 {
     struct bf_object *bf = handle;
+    enum bf_state     state;
     ALGO_BF_RET       ret;
     int               bin;
 
     if (!bf)
         return check_handle(bf, "SetConfig");
-    bf->state[BF_STEP_CONFIG] = BF_STATE_BUSY;
+    state = enter_step(bf, BF_STEP_CONFIG);
     if (!bf_config)
     {
         BF_LOG("SetConfig", "The configuration parameter is NULL!!");
-        return ALGO_BF_RET_INVALID_CONFIG;
+        return leave_step(bf, BF_STEP_CONFIG, state, ALGO_BF_RET_INVALID_CONFIG);
     }
     if ((unsigned int)bf_config->noise_estimation > 1)
     {
         BF_LOG("SetConfig", "The Noise_estimation setting is not allowed, only for 0 or 1!!");
-        return ALGO_BF_RET_INVALID_NOISE_ESTIMATION;
+        return leave_step(bf, BF_STEP_CONFIG, state, ALGO_BF_RET_INVALID_NOISE_ESTIMATION);
     }
     if ((unsigned int)bf_config->vad_enable > 1)
     {
         BF_LOG("SetConfig", "The vad_enable setting is not allowed, only for 0 or 1!!");
-        return ALGO_BF_RET_INVALID_VAD_ENABLE;
+        return leave_step(bf, BF_STEP_CONFIG, state, ALGO_BF_RET_INVALID_VAD_ENABLE);
     }
     if (!(bf_config->output_gain >= 0.0f))
     {
         BF_LOG("SetConfig", "The output_gain setting is not allowed, it should be positive value!!");
-        return ALGO_BF_RET_INVALID_OUTPUT_GAIN;
+        return leave_step(bf, BF_STEP_CONFIG, state, ALGO_BF_RET_INVALID_OUTPUT_GAIN);
     }
     bf_config->noise_gate_dbfs = clamp(bf_config->noise_gate_dbfs, NOISE_GATE_MIN, NOISE_GATE_MAX);
     ret = check_handle(bf, "SetConfig");
     if (!ret)
         ret = check_parameters(&bf->init, "SetConfig");
     if (ret)
-        return ret;
+        return leave_step(bf, BF_STEP_CONFIG, state, ret);
     bf_config->diagonal_loading = clamp(bf_config->diagonal_loading, LOADING_MIN, LOADING_MAX);
 
     bf->config       = *bf_config;
@@ -351,17 +366,19 @@ ALGO_BF_RET IaaBf_GetConfig(BF_HANDLE handle, AudioBfConfig *bf_config)
 ALGO_BF_RET IaaBf_SetShape(BF_HANDLE handle, int shape)
 {
     struct bf_object *bf = handle;
+    enum bf_state     state;
     ALGO_BF_RET       ret;
 
-    if (bf)
-        bf->state[BF_STEP_SHAPE] = BF_STATE_BUSY;
+    if (!bf)
+        return check_handle(bf, "SetShape");
+    state = enter_step(bf, BF_STEP_SHAPE);
     ret = check_handle(bf, "SetShape");
     if (ret)
-        return ret;
+        return leave_step(bf, BF_STEP_SHAPE, state, ret);
     if ((unsigned int)shape > 1)
     {
         BF_LOG("SetShape", "The array_geometry setting is not allow, it should be 0 or 1 !!");
-        return ALGO_BF_RET_INVALID_GEOMETRY_TYPE;
+        return leave_step(bf, BF_STEP_SHAPE, state, ALGO_BF_RET_INVALID_GEOMETRY_TYPE);
     }
     bf->shape = shape;
     bf_array_set_shape(bf);
@@ -465,24 +482,26 @@ ALGO_BF_RET IaaBf_DynamicLoading(BF_HANDLE handle, int *band, int *dl_intensity,
 ALGO_BF_RET IaaBf_SetMode(BF_HANDLE handle, float choose_doa, int mode)
 {
     struct bf_object *bf = handle;
+    enum bf_state     state;
     ALGO_BF_RET       ret;
 
-    if (bf)
-        bf->state[BF_STEP_MODE] = BF_STATE_BUSY;
+    if (!bf)
+        return check_handle(bf, "SetMode");
+    state = enter_step(bf, BF_STEP_MODE);
     ret = check_steps(bf, "SetMode", STEP(CONFIG) | STEP(SHAPE));
     if (ret)
-        return ret;
+        return leave_step(bf, BF_STEP_MODE, state, ret);
     if ((unsigned int)mode >= BF_MODES)
     {
         BF_LOG("SetMode", "The mode can only be set as one of [%d,%d,%d,%d,%d]!", 0, 1, 2, 3, 4);
-        return ALGO_BF_RET_INVALID_SETMODE;
+        return leave_step(bf, BF_STEP_MODE, state, ALGO_BF_RET_INVALID_SETMODE);
     }
-    bf->mode = mode;
     if (mode == BF_MODE_2 || mode == BF_MODE_POSTFILTER2)
     {
         BF_LOG("SetMode", "The current does not support mode %d", mode);
-        return ALGO_BF_RET_INVALID_SETMODE;
+        return leave_step(bf, BF_STEP_MODE, state, ALGO_BF_RET_INVALID_SETMODE);
     }
+    bf->mode = mode;
     if (mode == BF_MODE_FIXED)
     {
         bf->fixed_direction = choose_doa + DIRECTION_OFFSET;
@@ -562,7 +581,7 @@ ALGO_BF_RET IaaBf_SetCalibration(BF_HANDLE handle, BF_CALIBRATION calibration_fl
 
 static void adapt(struct bf_object *bf, int active)
 {
-    int postfilter = bf->mode == BF_MODE_POSTFILTER || bf->mode == BF_MODE_POSTFILTER2;
+    int postfilter = bf->mode == BF_MODE_POSTFILTER;
     int noise_only;
 
     if (bf->mode != BF_MODE_ADAPTIVE && !postfilter)
@@ -621,7 +640,7 @@ ALGO_BF_RET IaaBf_Run(BF_HANDLE handle, short *microphone_input, short *micropho
     bf->direction = *microphone_doa + DIRECTION_OFFSET;
     adapt(bf, active);
     bf_combine(bf);
-    if (bf->mode == BF_MODE_POSTFILTER || bf->mode == BF_MODE_POSTFILTER2)
+    if (bf->mode == BF_MODE_POSTFILTER)
         bf_postfilter(bf);
     bf_synthesise(bf, microphone_output);
     write_dump(microphone_output, bf->dump_out);
