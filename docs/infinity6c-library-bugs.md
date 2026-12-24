@@ -212,3 +212,6 @@ fix would change what a correct program sees today.
   such modules.
 - **detection archives:** the box structure has 16-bit coordinates, so in pictures
   wider or higher than 32767 a box ends there.
+- **eptz:** it writes the map layout of older chips, as SigmaStar's does: a header of
+  60 bytes and blocks of 5821. The driver of this chip reads 96 and 5824, so make
+  maps for it with `libeptzLinux`, which writes that layout.
