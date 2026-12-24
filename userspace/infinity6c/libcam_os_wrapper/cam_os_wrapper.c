@@ -55,6 +55,11 @@
 #include <execinfo.h>
 #else
 #include <unwind.h>
+static void *_CamOsMmap(void *pAddr, size_t nLen, int nProt, int nFlags, int nFd, off_t nOffset)
+{
+    return (void *)syscall(__NR_mmap2, pAddr, nLen, nProt, nFlags, nFd, (unsigned long)nOffset >> 12);
+}
+#define mmap _CamOsMmap
 #endif
 #include "cam_os_wrapper.h"
 #include "cam_os_util.h"
