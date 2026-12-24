@@ -83,7 +83,7 @@
 #define VENC_MAX_CHN_NUM        64
 #define VENC_MAX_NALU_NUM       8
 #define VENC_MAX_NALU_PARSE_LEN 1800
-#define VENC_STOP_RECV_RETRY    100
+#define VENC_STOP_RECV_RETRY    300
 
 #define VENC_ERR(fmt, args...) CamOsPrintf(ASCII_COLOR_RED "ERR[%s %d]" fmt ASCII_COLOR_END, __FUNCTION__, __LINE__, ##args)
 #define VENC_WRN(fmt, args...) CamOsPrintf(ASCII_COLOR_YELLOW "WRN[%s %d]" fmt ASCII_COLOR_END, __FUNCTION__, __LINE__, ##args)

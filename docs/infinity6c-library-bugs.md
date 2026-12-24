@@ -188,6 +188,7 @@ fix would change what a correct program sees today.
 | mi_cv | `MI_CV_Init` | the last allocator given was used for all handles |
 | mi_cv | `MI_CV_ParseStaticPara` | read past JSON text without a zero byte |
 | ao | `MI_AO_GetLatency`, `MI_AO_GetIfVolume` | returned success without setting a value |
+| venc | `MI_VENC_StopRecvPic` | gave up after 1 second with a busy error; the driver needs 1.3 seconds to drop a frame that stopped arriving, for example when the sensor changes its frame rate |
 
 ## Kept
 
