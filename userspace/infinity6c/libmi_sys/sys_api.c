@@ -67,6 +67,11 @@ int g_last_fd_index = -1;
 
 MI_MODULE_DEFINE()
 
+__attribute__((constructor)) static void _MI_SYS_InitFdLock(void)
+{
+    CamOsTsemInit(&g_mi_fd_semalock, 1);
+}
+
 MI_S32 MI_SYS_Init(MI_U16 u16SocId)
 {
     MI_S32 s32Ret;
