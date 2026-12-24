@@ -75,10 +75,11 @@ static int lsd_init(struct md_object *md)
         lsd_free(md);
         return MI_MD_RET_MALLOC_ERROR;
     }
-    lsd->tracking   = 0;
-    lsd->level      = 1.0f;
-    lsd->last_level = 1.0f;
-    lsd->ready      = 1;
+    lsd->tracking       = 0;
+    lsd->has_background = 0;
+    lsd->level          = 1.0f;
+    lsd->last_level     = 1.0f;
+    lsd->ready          = 1;
     return 0;
 }
 
@@ -87,8 +88,13 @@ static int update_background(struct md_object *md)
     struct ive_add_ctrl add = {IVE_ADD_TRUNCATING, LSD_BACKGROUND_WEIGHT, 0x10000 - LSD_BACKGROUND_WEIGHT};
     struct md_lsd *     lsd = &md->lsd;
 
-    if (md->frame == 1)
-        return ive_thresh(md->ive, &lsd->current, &lsd->background, &copy_all);
+    if (md->frame == 1 || !lsd->has_background)
+    {
+        if (ive_thresh(md->ive, &lsd->current, &lsd->background, &copy_all))
+            return -1;
+        lsd->has_background = 1;
+        return 0;
+    }
     if (md->frame > 1)
         return ive_add(md->ive, &lsd->background, &lsd->current, &lsd->background, &add);
     return 0;

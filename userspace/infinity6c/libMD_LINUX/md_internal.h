@@ -64,6 +64,7 @@ struct md_lsd
 {
     int              ready;
     int              tracking;
+    int              has_background;
     uint8_t          open;
     float            level;
     float            last_level;
