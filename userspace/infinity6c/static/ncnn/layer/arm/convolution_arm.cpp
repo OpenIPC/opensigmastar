@@ -339,7 +339,8 @@ int Convolution_arm::forward(const Mat& bottom_blob, Mat& top_blob, const Option
     if (use_int8_inference)
     {
 #if __ARM_NEON
-        conv_int8 = conv_int8_func_table[kernel_size-1][stride-1];
+        if (kernel_size <= 5)
+            conv_int8 = conv_int8_func_table[kernel_size-1][stride-1];
         if (!conv_int8)
         {
             return Convolution::forward(bottom_blob, top_blob, opt);

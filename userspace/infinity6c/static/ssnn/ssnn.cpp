@@ -21,8 +21,8 @@ struct DetectorOutput
 {
     short type;
     short num_outputs;
-    short img_width;
-    short img_height;
+    int img_width;
+    int img_height;
     short input_height;
     short input_width;
     const short* num_boxes;
@@ -83,6 +83,15 @@ static inline int min_int(int a, int b)
 static inline int max_int(int a, int b)
 {
     return a > b ? a : b;
+}
+
+static short to_coordinate(double value)
+{
+    if (value >= SHRT_MAX)
+        return SHRT_MAX;
+    if (value <= SHRT_MIN)
+        return SHRT_MIN;
+    return (short)value;
 }
 
 static int count_candidates(const ncnn::Mat* outputs, const DetectorOutput& param, float logit)
@@ -193,10 +202,10 @@ static int decode_boxes(const ncnn::Mat* outputs, const DetectorOutput& param, f
                     const float h = expf(box[3 * cstep]) * anchor_h;
                     BBox* dst = &boxes[count++];
 
-                    dst->x_min = (int)(((double)cx - (double)w * 0.5) * (double)param.img_width + 0.5);
-                    dst->y_min = (int)(((double)cy - (double)h * 0.5) * (double)param.img_height + 0.5);
-                    dst->x_max = (int)(((double)cx + (double)w * 0.5) * (double)param.img_width + 0.5);
-                    dst->y_max = (int)(((double)cy + (double)h * 0.5) * (double)param.img_height + 0.5);
+                    dst->x_min = to_coordinate(((double)cx - (double)w * 0.5) * (double)param.img_width + 0.5);
+                    dst->y_min = to_coordinate(((double)cy - (double)h * 0.5) * (double)param.img_height + 0.5);
+                    dst->x_max = to_coordinate(((double)cx + (double)w * 0.5) * (double)param.img_width + 0.5);
+                    dst->y_max = to_coordinate(((double)cy + (double)h * 0.5) * (double)param.img_height + 0.5);
                     dst->class_idx = class_idx;
                     dst->prob = prob;
                 }
@@ -210,9 +219,9 @@ static float overlap(const BBox& a, const BBox& b)
 {
     const int w = min_int(a.x_max, b.x_max) - max_int(a.x_min, b.x_min);
     const int h = min_int(a.y_max, b.y_max) - max_int(a.y_min, b.y_min);
-    const int area_a = (a.x_max - a.x_min) * (a.y_max - a.y_min);
-    const int area_b = (b.x_max - b.x_min) * (b.y_max - b.y_min);
-    const float common = w >= 0 && h >= 0 ? (float)(w * h) : 0.f;
+    const long long area_a = (long long)(a.x_max - a.x_min) * (a.y_max - a.y_min);
+    const long long area_b = (long long)(b.x_max - b.x_min) * (b.y_max - b.y_min);
+    const float common = w >= 0 && h >= 0 ? (float)((long long)w * h) : 0.f;
 
     return common / ((float)(area_a + area_b) - common);
 }
@@ -233,7 +242,7 @@ static int suppress_overlaps(BBox* boxes, int count, float thresh)
         for (j = 0; j < count; j++)
         {
             if (i != j && boxes[i].class_idx == boxes[j].class_idx && overlap(boxes[i], boxes[j]) > thresh &&
-                boxes[i].prob < boxes[j].prob)
+                (boxes[i].prob < boxes[j].prob || (boxes[i].prob == boxes[j].prob && j < i)))
                 break;
         }
         if (j == count)
