@@ -10,7 +10,7 @@ I6C_LDFLAGS := -shared -Wl,--hash-style=gnu
 i6c_mod = $(patsubst libmi_%,%,$(1))
 
 I6C_DETECTORS := libFD_ARM libFD_HC_XS_ARM libHC_XS_ARM libHC_XS_gray_ARM libfaster_HD_ARM
-I6C_ARCHIVES := libMVE_LINUX $(I6C_DETECTORS)
+I6C_ARCHIVES := libMVE_LINUX $(I6C_DETECTORS) libeptz libeptzLinux libmi_cv
 
 all: $(I6C_LIBS) $(I6C_ARCHIVES)
 
@@ -109,13 +109,24 @@ I6C_A_CXXFLAGS_$(1) := -std=c++11 -Wno-unused-function -Wno-maybe-uninitialized 
 endef
 $(foreach a,$(I6C_DETECTORS),$(eval $(call i6c_detector,$(a))))
 
+define i6c_static
+I6C_A_SRC_$(1) := $(wildcard $(I6C_ST)/$(1)/*.c)
+I6C_A_DEP_$(1) := $(wildcard $(I6C_ST)/$(1)/*.h $(I6C)/include/*.h)
+I6C_A_INC_$(1) := -I$(I6C_ST)/$(1)
+endef
+$(foreach a,libeptz libeptzLinux libmi_cv,$(eval $(call i6c_static,$(a))))
+I6C_A_CFLAGS_libeptz := -march=armv7-a+fp -mtune=cortex-a9 -mfpu=vfpv3-d16 -mthumb -Ofast
+I6C_A_CFLAGS_libeptzLinux := -march=armv7ve -mtune=cortex-a7 -mfloat-abi=softfp -mfpu=neon-fp16 -mthumb -Ofast -fno-pic -funwind-tables
+I6C_A_CFLAGS_libmi_cv := -march=armv7-a -mfloat-abi=softfp -mthumb -fno-pic
+$(foreach f,eptz_fixedpt ldc_split mi_eptz out_set,$(eval I6C_A_CFLAGS_libeptzLinux_$(f) := -mfloat-abi=soft))
+
 i6c_aobj = $(OUT)/obj/$(1)/$(basename $(notdir $(2))).o
 
 define i6c_aobj_rule
 $(call i6c_aobj,$(1),$(2)): $(2) $(I6C_A_DEP_$(1))
 	@mkdir -p $$(@D)
 	$(if $(filter %.cpp,$(2)),$(CROSS_COMPILE)g++,$(CC)) $(I6C_A_INC_$(1)) $(I6C_ACFLAGS) $(if $(filter %.cpp,$(2)),$(I6C_ACXXFLAGS)) \
-		$(I6C_A_CFLAGS_$(1)) $(if $(filter %.cpp,$(2)),$(I6C_A_CXXFLAGS_$(1))) -c -o $$@ $$<
+		$(I6C_A_CFLAGS_$(1)) $(I6C_A_CFLAGS_$(1)_$(basename $(notdir $(2)))) $(if $(filter %.cpp,$(2)),$(I6C_A_CXXFLAGS_$(1))) -c -o $$@ $$<
 endef
 
 define i6c_archive
