@@ -192,7 +192,8 @@ static inline MI_S32 _MI_SED_VerifyAttr(MI_SED_DetectorAttr_t *pstAttr)
         return MI_ERR_SED_ILLEGAL_PARAM;
     }
 
-    if ((0 == pstAttr->stInputAttr.u32Width) || (0 == pstAttr->stInputAttr.u32Height))
+    if ((0 == pstAttr->stInputAttr.u32Width) || (0 == pstAttr->stInputAttr.u32Height)
+        || (pstAttr->stInputAttr.u32Width > 0xFFFF) || (pstAttr->stInputAttr.u32Height > 0xFFFF))
     {
         SED_ERR("Input frame resolution(%u,%u) is invalid\n", pstAttr->stInputAttr.u32Width,
                 pstAttr->stInputAttr.u32Height);
@@ -1840,7 +1841,12 @@ MI_S32 MI_SED_CreateChn(MI_SED_CHN SedChn, MI_SED_DetectorAttr_t *pstAttr)
     _stModRes.bNeedReInitVDF = TRUE;
     if (FALSE == _stModRes.bInit)
     {
-        _MI_SED_Init(pstAttr);
+        s32Ret = _MI_SED_Init(pstAttr);
+        if ((MI_SUCCESS != s32Ret) && (MI_DEF_ERR(E_MI_MODULE_ID_VDF, E_MI_ERR_LEVEL_ERROR, E_MI_ERR_INITED) != s32Ret))
+        {
+            return s32Ret;
+        }
+        s32Ret = MI_SUCCESS;
         _stModRes.bInit = TRUE;
     }
 

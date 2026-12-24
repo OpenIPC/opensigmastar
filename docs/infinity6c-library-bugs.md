@@ -70,6 +70,8 @@ fixes ran in qemu-bench or were compared with SigmaStar's code in an emulator;
 | ive | all operations | a negative handle damaged another handle; destroying a handle before any was created blocked the next call; NULL arguments crashed; the call counter leaked on errors |
 | ive | `Add`, `Resize`, `Gmm`, `Shift_Detector`, `LkOpticalFlow` | wrote or read outside pictures of unequal or very small size; ours refuses them or handles them. `LkOpticalFlow` also leaked on every call |
 | ive | `Filter`, `Sobel`, `MagAndAng`, `Csc`, `Lbp` | used the row length of another picture; packed colour was filtered for a third of the picture only |
+| ive | `Destroy` | released a handle while a call on it was running; ours returns "busy" |
+| ive | `Hist` | wrote 1024 bytes into a buffer that was given as smaller |
 | ive | `Integ` | ignored the row length, so sums are wrong unless rows have no gaps. **Ours uses the row length of the output**, which differs when it is larger than the width |
 | ive | `FilterAndCsc` | hid errors and converted unset memory |
 | ive | `Ccl`, `CannyEdge`, `LineFilter` | endless loop with a step of 0; stack and buffer overflows |
@@ -92,9 +94,11 @@ fixes ran in qemu-bench or were compared with SigmaStar's code in an emulator;
 | AED_LINUX | `IaaAed_SetSampleRate` | leaked memory on every call |
 | SSL_4MIC_LINUX | `IaaSsl_Run` | wrote past its cost table at 48 kHz with microphones 5 cm apart |
 | SSL_2MIC_LINUX, SSL_4MIC_LINUX | `IaaSsl_Get_Direction` | read outside the correlation; divided by zero without a reliable pair of microphones |
+| AED_LINUX | `IaaAed_GetResult` | crashed on a NULL result |
 | BF_2MIC_LINUX, BF_4MIC_LINUX | `IaaVad_Run` | frames above 128 points damaged its state; ours takes up to 480 |
 | SSL and BF, all | all | crashed on NULL arguments; wrote to dump files that were not open and closed them twice |
 | BF_2MIC_LINUX, BF_4MIC_LINUX | loading | needs an executable stack; ours does not |
+| sed | `MI_SED_CreateChn` | went on when the motion detection could not be set up; accepted sizes above 65535, which overflowed the picture buffer |
 | sed | several | wrong frame rate, deadlock in `DestroyChn`, endless loop, leaks; built with the structure sizes of another chip |
 | hdmi | EDID | endless loop and reads past the end on a bad EDID; reported an error without an extension block |
 | vpe | `CreateChannel` and others | more than 6 regions overflowed the stack; went on after a failed create |
@@ -113,7 +117,7 @@ fixes ran in qemu-bench or were compared with SigmaStar's code in an emulator;
 | eptzLinux | stitching, zoom | used the wrong structure, crashed on a NULL region, read past the zoom list |
 | eptz, eptzLinux | errors | memory, files and cJSON trees were not released |
 | mi_cv, `mi.ko` | cropped maps | read one value past the map |
-| mi_cv | `MI_CV_Init` | crashed when memory ran out |
+| mi_cv | `MI_CV_Init` | crashed when memory ran out; the program's own release function got memory from the default allocator |
 | mi_cv | `MI_CV_ParseStaticPara` | more than 14 distortion values overflowed the stack; `depth` was returned without a value |
 | mi_cv, `mi.ko` | `MI_CV_GenMap`, `MI_CV_GenBIN` | leaked the first map, used a released one, divided by zero |
 | mi_cv, `mi.ko` | `MI_CV_GetVersion` | wrote 33 bytes into a buffer of any size |
@@ -155,7 +159,8 @@ fixes ran in qemu-bench or were compared with SigmaStar's code in an emulator;
 - **OD_LINUX:** on small pictures at low sensitivity a still scene can raise an
   alarm.
 - **VG_LINUX:** the check for a polygon that crosses itself ignores its last edge.
-- **ive:** `LineFilterHor` and `LkOpticalFlow` ignore the row length. `Gmm` neither
+- **ive:** `LineFilterHor`, `LkOpticalFlow`, `EqualizeHist` and `Gmm` ignore the row
+  length. `Gmm` neither
   checks the size of its model memory nor clears it, so the caller must.
   `OptimalSeam`, `BGBlur` and `MatrixMultiply` only return "not supported".
 - **AEC_LINUX:** the second far-end channel and `delay_sample` are ignored.
@@ -183,5 +188,5 @@ fixes ran in qemu-bench or were compared with SigmaStar's code in an emulator;
   bytes too small.
 - **eptzLinux:** `ParseJsonChnParam` writes one entry per view without knowing the
   size of the caller's array. `ldc_bin_write` only writes to a file that exists.
-- **mi_cv:** the caller's allocator is used only after the handle was allocated with
-  the default one. The JSON text must end with a zero byte.
+- **mi_cv:** the allocator is shared by all handles. The JSON text must end with a zero
+  byte.

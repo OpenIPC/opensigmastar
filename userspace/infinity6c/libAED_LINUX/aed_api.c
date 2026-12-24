@@ -245,6 +245,11 @@ ALGO_AED_RET IaaAed_GetResult(AedHandle handle, int *aed_result)
         ALGO_ERR("[AED] Fail! Run is being called");
         return ALGO_AED_RET_API_CONFLICT;
     }
+    if (!aed_result)
+    {
+        ALGO_ERR("[AED] Fail! The result pointer is NULL.");
+        return ALGO_AED_RET_INVALID_CALLING;
+    }
     aed->result_state = STATE_BUSY;
     *aed_result       = aed->detector.detected;
     aed->result_state = STATE_DONE;

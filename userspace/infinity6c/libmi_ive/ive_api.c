@@ -9,10 +9,13 @@
 struct ive_channel
 {
     struct mve_handle *mve;
+    pthread_mutex_t    call_lock;
     int                users;
 };
 
-static struct ive_channel channels[MI_IVE_HANDLE_MAX];
+static struct ive_channel channels[MI_IVE_HANDLE_MAX] = {
+    [0 ... MI_IVE_HANDLE_MAX - 1] = {.call_lock = PTHREAD_MUTEX_INITIALIZER},
+};
 static pthread_mutex_t    channels_lock = PTHREAD_MUTEX_INITIALIZER;
 static int                channels_ready;
 
@@ -96,10 +99,16 @@ MI_S32 MI_IVE_Destroy(MI_IVE_HANDLE hHandle)
     if (channel->mve)
     {
         if (channel->users)
-            MVE_LOG("%d calls are still running on the closed handle", channel->users);
-        ret = ive_error(MI_MVE_Uninit(channel->mve));
-        if (!ret)
-            channel->mve = NULL;
+        {
+            MVE_LOG("%d calls are still running on the handle", channel->users);
+            ret = MI_IVE_ERR_BUSY;
+        }
+        else
+        {
+            ret = ive_error(MI_MVE_Uninit(channel->mve));
+            if (!ret)
+                channel->mve = NULL;
+        }
     }
     pthread_mutex_unlock(&channels_lock);
     return ret;
@@ -125,11 +134,14 @@ static MI_S32 begin_call(MI_IVE_HANDLE handle, struct mve_handle **mve)
         *mve = channels[handle].mve;
     }
     pthread_mutex_unlock(&channels_lock);
+    if (!ret)
+        pthread_mutex_lock(&channels[handle].call_lock);
     return ret;
 }
 
 static MI_S32 end_call(MI_IVE_HANDLE handle, MI_S32 mve_error)
 {
+    pthread_mutex_unlock(&channels[handle].call_lock);
     pthread_mutex_lock(&channels_lock);
     channels[handle].users--;
     pthread_mutex_unlock(&channels_lock);
@@ -440,6 +452,8 @@ MI_S32 MI_IVE_Hist(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_DstM
         return ret;
     if (!pstSrc || !pstDst)
         return end_call(hHandle, MVE_ERR_NULL_PTR);
+    if (pstDst->u32Size && pstDst->u32Size < 256 * sizeof(MI_U32))
+        return end_call(hHandle, MVE_ERR_ILLEGAL_PARAM);
 
     src = *pstSrc;
     dst = *pstDst;
