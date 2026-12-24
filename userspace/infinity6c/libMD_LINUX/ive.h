@@ -203,6 +203,15 @@ int ive_sad(struct ive_handle *ive, struct ive_image *src1, struct ive_image *sr
 int ive_ccl(struct ive_handle *ive, struct ive_image *img, struct ive_ccl_result *result,
             const struct ive_ccl_ctrl *ctrl);
 
+int ive_soft_thresh(const struct ive_image *src, struct ive_image *dst, const struct ive_thresh_ctrl *ctrl);
+int ive_soft_thresh_u16(const struct ive_image *src, struct ive_image *dst, const struct ive_thresh_u16_ctrl *ctrl);
+int ive_soft_combine(int op, const struct ive_image *src1, const struct ive_image *src2, struct ive_image *dst);
+int ive_soft_mag_and_ang(const struct ive_image *src, struct ive_image *mag, struct ive_image *ang,
+                         const struct ive_mag_ang_ctrl *ctrl);
+int ive_soft_hist(const struct ive_image *src, struct ive_mem *dst);
+int ive_soft_sad(const struct ive_image *src1, const struct ive_image *src2, struct ive_image *sad,
+                 struct ive_image *thresh, const struct ive_sad_ctrl *ctrl);
+
 int ive_add_software(const struct ive_image *src1, const struct ive_image *src2, struct ive_image *dst,
                      const struct ive_add_ctrl *ctrl);
 
