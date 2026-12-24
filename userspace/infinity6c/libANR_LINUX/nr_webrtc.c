@@ -53,6 +53,7 @@ void nr_webrtc_init(struct nr_webrtc *state)
     audio_fill(state->density, NR_BINS, 0.3f);
     audio_fill(state->log_quantile, NR_BINS, 8.0f);
     audio_fill(state->previous_gain, NR_BINS, 0.9999f);
+    audio_fill(state->gain, NR_BINS, 1.0f);
     audio_fill(state->log_ratio, NR_BINS, 0.5f);
     state->quantile_count       = QUANTILE_WINDOW;
     state->quantile_step        = 0.25f;
