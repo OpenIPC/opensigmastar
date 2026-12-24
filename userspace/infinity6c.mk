@@ -1,7 +1,7 @@
 I6C := $(CURDIR)/infinity6c
 I6C_KERNEL := $(CURDIR)/../kernel/infinity6c
 
-I6C_LIBS := $(filter-out libaudio_common,$(notdir $(wildcard $(I6C)/lib*)))
+I6C_LIBS := $(filter-out libaudio_common libSSL_common,$(notdir $(wildcard $(I6C)/lib*)))
 I6C_AUDIO_USERS := $(sort $(notdir $(patsubst %/,%,$(dir $(shell grep -l audio_common.h $(I6C_LIBS:%=$(I6C)/%/*.[ch]))))))
 I6C_CFLAGS := -march=armv7-a+simd -mfpu=neon -O3 -ffunction-sections -fdata-sections -fPIC -DPIC -Wall \
 	-I$(I6C)/include -I$(CURDIR)/../include/infinity6c
@@ -34,6 +34,10 @@ I6C_LIBS_libmi_vdf += -lmi_shadow
 $(OUT)/libmi_vdf.so: $(OUT)/libmi_shadow.so
 I6C_CFLAGS_libmi_ive := -fvisibility=hidden
 I6C_LIBS_libmi_ive += -lm
+I6C_LIBS_libOD_LINUX += -lm -lmi_ive
+$(OUT)/libOD_LINUX.so: $(OUT)/libmi_ive.so
+I6C_LIBS_libVG_LINUX += -lmi_ive
+$(OUT)/libVG_LINUX.so: $(OUT)/libmi_ive.so
 I6C_LIBS_libmi_vpe += -lmi_isp
 $(OUT)/libmi_vpe.so: $(OUT)/libmi_isp.so
 I6C_LIBS_libmi_sed += -lmi_vdf -lmi_ive -lmi_scl -lmi_venc -lmi_ipu -lpthread
