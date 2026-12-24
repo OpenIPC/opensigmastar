@@ -5,6 +5,7 @@
 #include "eptz.h"
 
 #define LDC_BIN_ALIGN(x) (((x) + 3) & ~3)
+#define LDC_BIN_SPARE    16
 #define LDC_BIN_ROUND(x) (((x) >= 0) ? ((x) + 0x4000) : ((x) - 0x4000))
 
 int ldc_bin_get_buffer_ptr(unsigned char *apucWorking_buf_ptr, int alWorking_buf_len, int blk_num, ldc_bin_mi_cfg *ptldc_bin_cfg)
@@ -313,6 +314,7 @@ int ldc_bin_gen(ldc_bin_mi_cfg *aptldc_bin, void *apteptz_data)
     ldc_split_tile *ptile;
     ldc_split_handle *pldc_splitData;
     int working_buf_len;
+    int bin_len;
     unsigned char *pWorkingBuffer;
     int err_state;
     eptz_data *teptz_data = (eptz_data *)apteptz_data;
@@ -320,11 +322,13 @@ int ldc_bin_gen(ldc_bin_mi_cfg *aptldc_bin, void *apteptz_data)
     pldc_splitData = &teptz_data->ldc_splitData;
     ldc_block_num = pldc_splitData->tile_num;
     working_buf_len = ldc_bin_get_buffer_info(ldc_block_num);
-    pWorkingBuffer = (unsigned char *)malloc(working_buf_len);
+    pWorkingBuffer = (unsigned char *)malloc(working_buf_len + LDC_BIN_SPARE);
     if (pWorkingBuffer == NULL)
     {
         return MI_EPTZ_ERR_OUT_OF_MEMORY_BIN;
     }
+    bin_len = sizeof(MHAL_MI_LDC_BIN_header_T) + sizeof(MHAL_LDC_HEADER_T) + ldc_block_num * sizeof(MHAL_LDC_BLK_CONFIG_T);
+    memset(pWorkingBuffer + bin_len, 0, working_buf_len + LDC_BIN_SPARE - bin_len);
     err_state = ldc_bin_get_buffer_ptr(pWorkingBuffer, working_buf_len, ldc_block_num, aptldc_bin);
     if (err_state != MI_EPTZ_ERR_NONE)
     {

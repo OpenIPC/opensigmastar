@@ -674,7 +674,6 @@ ALGO_SSL_RET IaaSsl_ApplyDigitalGain(SSL_HANDLE handle, short *microphone_input,
         ssl->gain    = (float)exp((double)((float)gain * 0.05f) * 2.302585092994046);
     }
     scale_samples(microphone_input, SSL_FRAME * SSL_MICS, ssl->gain);
-    ssl->state[SSL_STEP_RUN] = SSL_STATE_DONE;
     return ALGO_SSL_RET_SUCCESS;
 }
 

@@ -78,6 +78,7 @@ void aed_ns_init(struct aed_ns *ns)
     fill(ns->log_quantile, 8.0f);
     fill(ns->previous_filter, 0.9999f);
     fill(ns->log_likelihood, 0.5f);
+    fill(ns->gain, 1.0f);
     ns->quantile_count       = STARTUP_FRAMES;
     ns->speech_prior         = 0.5f;
     ns->flatness             = 0.5f;

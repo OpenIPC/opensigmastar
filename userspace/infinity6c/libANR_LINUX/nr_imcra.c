@@ -80,6 +80,7 @@ void nr_imcra_init(struct nr_imcra *state, int sample_rate)
     state->average[AVERAGE_LOW]   = (float)round(1.0 + frequency * 128000.0);
     state->average[AVERAGE_HIGH]  = (float)round(1.0 + frequency * 896000.0);
     audio_fill(state->previous, NN_BINS, 1.0f);
+    audio_fill(state->gain, NN_BINS, 1.0f);
 }
 
 static void smooth_bins(struct nr_imcra *state, const float *in, const float *filter, int taps, int lead, int skip,
