@@ -157,9 +157,11 @@ exposure, sound or real timing.
   picture and stream checksums, 9 differ; they depend on the frame that is caught,
   and change with SigmaStar's libraries too.
 - **Motion detection:** a test with a moving square, in all three modes, prints
-  the same results with our libraries and with SigmaStar's. `libMD_LINUX` has no
-  function-by-function match: it is written anew from the binary, and 8449
-  API cases gave the same results as SigmaStar's.
+  the same results with our libraries and with SigmaStar's. The exception is the
+  object sizes of a frame without objects: neither library sets them, so they
+  hold whatever was in memory. `libMD_LINUX` has no function-by-function match:
+  it is written anew from the binary, and 8449 API cases gave the same results
+  as SigmaStar's.
 - **Only compared function by function:** `libmi_iqserver`, `libmi_vdec`, the
   part of `libmi_ipu` that runs a network, and reading sound.
 
