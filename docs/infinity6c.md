@@ -293,7 +293,8 @@ streaming tests also ran with SigmaStar's module.
   with SigmaStar's module and libraries.
 - **Closing a stream with a ring binding:** when the scaler stops before the
   encoder is unbound, SigmaStar's module waits for the rest of the frame for ever.
-  Ours resets the encoder and goes on. Tested with 30 streams closed in this order,
+  Ours resets the encoder after 1.3 seconds and goes on. Tested with 33 streams closed
+  in this order (17 needed the reset),
   with the main stream closed and opened again while the others ran, and with the
   application killed while streaming.
 

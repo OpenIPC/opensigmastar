@@ -140,3 +140,14 @@ $(OUT)/$(1).a: $(foreach s,$(I6C_A_SRC_$(1)),$(call i6c_aobj,$(1),$(s)))
 endef
 $(foreach a,$(I6C_ARCHIVES),$(foreach s,$(I6C_A_SRC_$(a)),$(eval $(call i6c_aobj_rule,$(a),$(s)))))
 $(foreach a,$(I6C_ARCHIVES),$(eval $(call i6c_archive,$(a))))
+
+I6C_SAMPLES := $(basename $(notdir $(wildcard $(I6C)/samples/*.c)))
+I6C_SAMPLE_LIBS := ai cus3a isp ispalgo cam_os_wrapper common rgn scl sensor sys venc vif
+I6C_SAMPLE_SO := $(foreach l,$(I6C_SAMPLE_LIBS),$(filter lib$(l) libmi_$(l),$(I6C_LIBS)))
+
+samples: $(I6C_SAMPLES:%=$(OUT)/%)
+$(I6C_SAMPLES:%=$(OUT)/%): $(OUT)/%: $(I6C)/samples/%.c $(I6C_SAMPLE_SO:%=$(OUT)/%.so)
+	$(CC) -O2 -Wall -D_GNU_SOURCE -I$(CURDIR)/../include/infinity6c -I$(CURDIR)/../include/infinity6c/isp \
+		-I$(CURDIR)/../include/infinity6c/isp/maruko -I$(CURDIR)/../include/infinity6c/ipu/maruko \
+		-o $@ $< -L$(OUT) $(I6C_SAMPLE_SO:lib%=-l%) -lpthread -ldl -lm
+.PHONY: samples
