@@ -1,0 +1,64 @@
+#ifndef _SIGMA_ISP_GENERAL_H_
+#define _SIGMA_ISP_GENERAL_H_
+
+#include "ispalgo_types.h"
+
+typedef void *ISP_DBGBUF_HANDLE;
+
+typedef enum
+{
+    MS_FALSE,
+    MS_TRUE,
+    MS_BOOL_MAX = 2147483647,
+} MS_CAM_BOOL;
+
+typedef struct
+{
+    int x_start;
+    int y_start;
+    int width;
+    int height;
+} IspCropWin_t;
+
+typedef struct
+{
+    MS_U16 u2BlkNum_x;
+    MS_U16 u2BlkNum_y;
+    MS_U16 u2BlkVaild_x;
+    MS_U16 u2BlkVaild_y;
+    MS_U16 u2BlkValidLowLux_x;
+    MS_U16 u2BlkValidLowLux_y;
+    MS_U8 AccEnhanceRatio;
+} IspAwbWin_t;
+
+typedef struct
+{
+    MS_U16 nRgain;
+    MS_U16 nGrgain;
+    MS_U16 nGbgain;
+    MS_U16 nBgain;
+} IspAwbGain_t;
+
+typedef struct
+{
+    MS_U8 uAvgR;
+    MS_U8 uAvgG;
+    MS_U8 uAvgB;
+} ISP_AWB_AVGS;
+
+typedef struct
+{
+    ISP_AWB_AVGS Avgs[11520];
+} __attribute__((aligned(16))) IspAwbStatis_t;
+
+typedef struct
+{
+    MS_U8 high_iir[80];
+    MS_U8 low_iir[80];
+    MS_U8 luma_iir[80];
+    MS_U8 sobel_v[80];
+    MS_U8 sobel_h[80];
+    MS_U8 ysat[48];
+} ISP_AF_STATS;
+
+#endif
