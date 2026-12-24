@@ -97,8 +97,8 @@ struct md_object
     uint16_t           roi_y;
     uint16_t           roi_w;
     uint16_t           roi_h;
-    uint8_t            cols;
-    uint8_t            rows;
+    uint16_t           cols;
+    uint16_t           rows;
     uint8_t            deviation;
     uint16_t           learn_rate;
     uint16_t           fast_weight;
