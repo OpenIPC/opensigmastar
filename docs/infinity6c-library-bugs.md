@@ -90,6 +90,11 @@ none has run on a camera yet. The bugs of the kernel module are in
 | AED_LINUX | `IaaAed_RunLsd` | at 48 kHz wrote past its buffer and could crash |
 | AED_LINUX | `IaaAed_Run` | a wrong point number, or a call after `Release`, ended the whole process |
 | AED_LINUX | `IaaAed_SetSampleRate` | leaked memory on every call |
+| SSL_4MIC_LINUX | `IaaSsl_Run` | wrote past its cost table at 48 kHz with microphones 5 cm apart |
+| SSL_2MIC_LINUX, SSL_4MIC_LINUX | `IaaSsl_Get_Direction` | read outside the correlation; divided by zero without a reliable pair of microphones |
+| BF_2MIC_LINUX, BF_4MIC_LINUX | `IaaVad_Run` | frames above 128 points damaged its state; ours takes up to 480 |
+| SSL and BF, all | all | crashed on NULL arguments; wrote to dump files that were not open and closed them twice |
+| BF_2MIC_LINUX, BF_4MIC_LINUX | loading | needs an executable stack; ours does not |
 | sed | several | wrong frame rate, deadlock in `DestroyChn`, endless loop, leaks; built with the structure sizes of another chip |
 | hdmi | EDID | endless loop and reads past the end on a bad EDID; reported an error without an extension block |
 | vpe | `CreateChannel` and others | more than 6 regions overflowed the stack; went on after a failed create |
@@ -143,6 +148,11 @@ none has run on a camera yet. The bugs of the kernel module are in
 - **ANR_LINUX:** the energy sums of modes 1 to 4 read one band too many.
 - **APC_LINUX:** the equalizer with `user_mode` 0 mutes the sound.
 - **AED_LINUX:** the 4 kHz band is never noise-reduced.
+- **SSL:** `bf_mode` 1 gives nearly the same direction for every sound. The digital
+  gain wraps on overflow, and the energy uses only the first two microphones.
+- **BF:** the output wraps on overflow. Modes 2 and 4 are refused but still take
+  effect, and `is_dynamic` and `vote_frame` do nothing.
+- **SSL, BF:** after an error they can stay busy until the next `Init`.
 - **g711:** quiet A-law samples decode to 0, and the loudest µ-law samples encode as
   near silence.
 - **hdmi:** only the lowest audio rate is reported.

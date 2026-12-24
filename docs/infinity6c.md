@@ -77,6 +77,8 @@ in the list too.
 | `libSRC_LINUX`, `libAEC_LINUX`, `libAGC_LINUX`, `libANR_LINUX` | sample rate conversion, echo cancelling, gain control, noise reduction |
 | `libAPC_LINUX` | noise reduction, gain control, equalizer and filters in one library |
 | `libAED_LINUX` | baby cry and loud sound detection |
+| `libSSL_2MIC_LINUX`, `libSSL_4MIC_LINUX` | direction of a sound, with two or four microphones |
+| `libBF_2MIC_LINUX`, `libBF_4MIC_LINUX` | beamforming: keeps the sound from one direction |
 | `libg711`, `libg726`, `libfbc_decode` | sound codecs, and the decoder for compressed frame buffers |
 | `libmi_disp`, `libmi_dummy`, `libmi_fb`, `libmi_gfx`, `libmi_gyro`, `libmi_hdmi`, `libmi_jpd`, `libmi_mipitx`, `libmi_panel`, `libmi_pspi`, `libmi_vdisp`, `libmi_vpe` | the SDK has them, but this family's `mi.ko` has no driver for them; `libmi_vpe` also calls `libmi_isp` |
 | `libcam_os_wrapper`, `libcam_fs_wrapper` | threads, locks and files |
@@ -96,8 +98,9 @@ functions and types. `libmi_ive`, the detection libraries `libMD_LINUX`,
 information. They are written anew from the binary's behaviour, with file and
 function names of our own.
 
-`libaudio_common` is the code that the audio algorithms share. It is linked into
-each of them and is not a library of its own.
+`libaudio_common`, `libSSL_common` and `libBF_common` are code that the audio
+algorithms share. It is linked into each of them; they are not libraries of their
+own.
 
 ### Third-party code and SigmaStar's data
 
@@ -109,6 +112,7 @@ each of them and is not a library of its own.
 | `libANR_LINUX`, also in `libAPC_LINUX` | WebRTC noise suppression, RNNoise | BSD |
 | `libANR_LINUX`, also in `libAPC_LINUX` | cJSON | MIT |
 | `libAED_LINUX` | WebRTC noise suppression | BSD |
+| `libBF_common` | ProjectNe10 matrix assembler, WebRTC voice detection | BSD |
 | `libg726` | spandsp G.726, from Sun's G.721 code | LGPL 2.1 |
 | `libg711` | Sun's G.711 code | unrestricted use |
 

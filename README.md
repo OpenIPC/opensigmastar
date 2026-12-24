@@ -164,7 +164,7 @@ relocations are unchanged.
 | `mhal.ko`, `mi_common.ko`, `mi_sys.ko`, `mi_sensor.ko`, `mi_vif.ko`, `mi_isp.ko`, `mi_scl.ko`, `mi_rgn.ko`, `mi_ldc.ko`, `mi_shadow.ko`, `mi_venc.ko`, `mi_ai.ko`, `mi_ao.ko` | mercury6 | SigmaStar's whole Mercury6 camera media stack: the MHAL hardware layer (all 251 files: ISP and its 3A, VIF/CSI/sensor interface, scaler, encoders, display, audio, ...) and the MI modules; drop-ins for the SDK's modules, including the dewarp (ePTZ) and MVE algorithm libraries SigmaStar's `mi_ldc` linked as prebuilt archives | rebuilt in this repository from SigmaStar's 2021-11-16 Mercury6 modules, whose full debug information names every original file, function, type and line (`kernel/mercury6`); see [docs/mercury6.md](docs/mercury6.md) |
 | `mi.ko` | infinity6c | SigmaStar's whole Infinity6c camera media stack in one module: the hardware layer and all MI modules; a drop-in for the SDK's `mi.ko` | rebuilt in this repository from SigmaStar's 2024-06-18 module, which has full debug information (`kernel/infinity6c`); see [docs/infinity6c.md](docs/infinity6c.md) |
 | `libmi_*.so`, `libcus3a.so`, `libispalgo.so` | infinity6c | the SDK's user-space MI libraries, which applications link: drop-ins with the exports of SigmaStar's 2024-06-18 build | rebuilt in this repository from that build, most of it from its full debug information (`userspace/infinity6c`); see [docs/infinity6c.md](docs/infinity6c.md) |
-| `libMD_LINUX.so`, `libOD_LINUX.so`, `libVG_LINUX.so`, `libSRC_LINUX.so`, `libAEC_LINUX.so`, `libAGC_LINUX.so`, `libANR_LINUX.so`, `libAPC_LINUX.so`, `libAED_LINUX.so`, `libg711.so`, `libg726.so`, `libfbc_decode.so` | infinity6c | the SDK's detection and audio algorithms, sound codecs and frame buffer decoder | written in this repository from the behaviour of SigmaStar's build, partly on public code (`userspace/infinity6c`); see [docs/infinity6c.md](docs/infinity6c.md) |
+| `libMD_LINUX.so`, `libOD_LINUX.so`, `libVG_LINUX.so`, `libSRC_LINUX.so`, `libAEC_LINUX.so`, `libAGC_LINUX.so`, `libANR_LINUX.so`, `libAPC_LINUX.so`, `libAED_LINUX.so`, `libSSL_{2,4}MIC_LINUX.so`, `libBF_{2,4}MIC_LINUX.so`, `libg711.so`, `libg726.so`, `libfbc_decode.so` | infinity6c | the SDK's detection and audio algorithms, sound codecs and frame buffer decoder | written in this repository from the behaviour of SigmaStar's build, partly on public code (`userspace/infinity6c`); see [docs/infinity6c.md](docs/infinity6c.md) |
 | `libcam_os_wrapper.so`, `libcam_fs_wrapper.so` | infinity6c | SigmaStar's CamOs OS abstraction for user space | SigmaStar's own GPL source, from its kernel tree (`userspace/infinity6c`) |
 
 ### Libraries from source
@@ -276,8 +276,9 @@ compared with SigmaStar's in an emulator, and it runs a sensor → VIF → ISP �
 scaler pipeline in qemu-bench's `ssc377d`
 ([docs/infinity6c.md](docs/infinity6c.md)). Then 260 of SigmaStar's own bugs
 were fixed ([list](docs/infinity6c-vendor-bugs.md)). It runs on an SSC377D
-camera with an IMX335 sensor. The user-space libraries are built from source too
-and give the same results in qemu-bench; they have not run on a camera yet
+camera with an IMX335 sensor. All 50 user-space libraries of the SDK are built
+from source too and were compared with SigmaStar's in emulators; they have not
+run on a camera yet
 ([bugs found in SigmaStar's](docs/infinity6c-library-bugs.md)).
 
 ## License
