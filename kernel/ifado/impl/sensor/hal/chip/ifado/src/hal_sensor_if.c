@@ -359,7 +359,7 @@ s32 HalSnrConvertMclk(CUS_MCLK_FREQ eMclk, u32 *Mclk)
         *Mclk = 21600000;
         break;
     case CUS_CMU_CLK_12MHZ:
-        *Mclk = 120000000;
+        *Mclk = 12000000;
         break;
     case CUS_CMU_CLK_5P4MHZ:
         *Mclk = 5400000;
