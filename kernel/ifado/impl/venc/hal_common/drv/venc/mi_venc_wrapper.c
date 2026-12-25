@@ -1115,13 +1115,13 @@ MS_S32 MI_VENC_WRAPPER_DriverRemove(void)
     ST_DrvVencDev *pstDrvVencDev;
     uint32         u32DevId = 0;
 
-    DrvVencRamlogDeInit();
     pstDrvVencDev = DrvVenc50GetDev(u32DevId);
     if (pstDrvVencDev == NULL)
     {
         VenLogE("[%s %d] dev is 0\n", VENC_FILE_NAME, 1394);
         return E_CODEC_RET_FAIL;
     }
+    DrvVencRamlogDeInit();
     eRet = DrvVencDevResourceFreeIrq(&pstDrvVencDev->stDrvVencEnv, pstDrvVencDev);
     if (eRet != E_CODEC_RET_SUCCESS)
     {

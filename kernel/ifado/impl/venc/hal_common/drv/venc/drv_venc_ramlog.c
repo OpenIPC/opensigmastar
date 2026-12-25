@@ -31,7 +31,6 @@ static void *_DrvVencRamlogThread(void *pArg)
         }
         if (stDrvVencRamlog.eRamlogRun == E_DRV_RAMLOG_STATUS_JOIN)
         {
-            stDrvVencRamlog.eRamlogRun = E_DRV_RAMLOG_STATUS_DEINIT;
             return NULL;
         }
         CamOsMutexLock(&stDrvVencRamlog.stRamlogMutex);
@@ -261,10 +260,9 @@ void DrvVencStopRamlogthread(void)
     if (stDrvVencRamlog.eRamlogRun == E_DRV_RAMLOG_STATUS_RUNING)
     {
         stDrvVencRamlog.eRamlogRun = E_DRV_RAMLOG_STATUS_JOIN;
-        do
-        {
-            CamOsMsSleep(20);
-        } while (stDrvVencRamlog.eRamlogRun != E_DRV_RAMLOG_STATUS_DEINIT);
+        CamOsThreadJoin(stDrvVencRamlog.stCheckStatusThread);
+        stDrvVencRamlog.stCheckStatusThread = NULL;
+        stDrvVencRamlog.eRamlogRun          = E_DRV_RAMLOG_STATUS_DEINIT;
         VenLogOut("Deinit Ramlog Thread Done\n");
     }
     if (stDrvVencRamlog.pu8Fd)

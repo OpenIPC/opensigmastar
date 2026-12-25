@@ -403,6 +403,10 @@ void MI_VENC_Wrapper_Venc50ProcShowExlog(PROC_PRINT pFunc, void *pHandle, void *
 
 MI_S32 MI_VENC_Wrapper_Venc50ProcWriteRamlog(uint8 *u8TempTag, uint32 u328DumpRamCtrl, uint8 *u8Path)
 {
+    if (DrvVenc50GetDev(0) == NULL)
+    {
+        return E_CODEC_RET_FAIL;
+    }
     if (u328DumpRamCtrl == 1)
     {
         DrvVencStarRamlogthread(u8Path);
