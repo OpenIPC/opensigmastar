@@ -30,7 +30,7 @@ typedef struct
     u32 nDev;
 } IspIrqLink_t;
 
-static char g_IspRoot[128];
+extern char g_IspRoot[128];
 static Cus3A_FrameStart_Priv_Data_t g_stCus3aChStatus[2];
 static struct miscdevice g_stIspFeDev[2];
 static struct list_head g_stIspFeWqList[2] = {LIST_HEAD_INIT(g_stIspFeWqList[0]), LIST_HEAD_INIT(g_stIspFeWqList[1])};
