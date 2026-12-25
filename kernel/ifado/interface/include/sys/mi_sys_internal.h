@@ -292,13 +292,16 @@ struct MI_SYS_ModParaInfo_s
     MI_U32 u32IsoGain;
     MI_U32 u32SensorGain;
     MI_U32 u32IspGain;
+    MI_U32 u32Reserved0;
+    MI_U32 u32HistDelayIdx;
+    MI_U32 u32Reserved1[2];
 };
 
 typedef struct MI_SYS_ModParaInfo_s MI_SYS_ModParaInfo_t;
 
 struct MI_SYS_ModParaInfoArray_s
 {
-    MI_SYS_ModParaInfo_t stParaInfos[8];
+    MI_SYS_ModParaInfo_t stParaInfos[MI_SYS_MAX_SUB_PLANE_CNT];
     MI_U32 u8SnrNum : 8;
     MI_U32 bNIRProcessed : 1;
     MI_U32 u32Reserved : 23;
