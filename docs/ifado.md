@@ -1,0 +1,161 @@
+# Ifado (SSC373, SSC375)
+
+`CHIPARCH=ifado`. SigmaStar's SDK name for the family is Ifado, in file names
+also `i6dc`. Kernel: Linux 5.10.117, OpenIPC/linux branch `sigmastar-ifado`.
+
+| SoC | Board | Memory | Tested with |
+|-----|-------|--------|-------------|
+| SSC373 | `ssc032a`, QFN68 | 64 MB DDR2 | SC2337P sensor |
+| SSC375 | `ssc032b`, QFN88 | 64 MB DDR2 or 128 MB DDR3 | SC4336P sensor |
+
+All tests so far ran in QEMU. **Nothing here has run on a camera yet.**
+
+## What is built
+
+| Module | What it is |
+|--------|------------|
+| `mi.ko` | the whole media driver: system and memory, sensor framework, CSI, VIF, ISP, scaler, regions, H.264/H.265/JPEG encoder, audio in and out, image engine (IVE), command queue |
+| `mi_ipu.ko` | neural network unit; load it after `mi.ko`, only when needed |
+| `mi_debug.ko` | optional: fills the status files in `/proc/mi_modules` |
+
+All of it is source, in `kernel/ifado/`; no SigmaStar object is linked. Data
+from SigmaStar's module is listed [below](#sigmastars-data).
+
+| Directory | What it is |
+|-----------|------------|
+| `impl/` | the MI modules, each with its hardware layer in `hal_common/` or `hal/` |
+| `interface/` | the ioctl layer that the libraries call, and internal headers |
+| `linux/` | module entry, platform drivers, interrupts, exports |
+
+Drivers for single sensors are not part of `mi.ko`. They use its exports
+`DRV_SENSOR_IF_*`, the ones SigmaStar's module has.
+
+The public headers are in `include/ifado/`. They keep SigmaStar's names, values
+and structure layouts.
+
+## Where the source comes from
+
+It is rebuilt from SigmaStar's binary, `sstar_mi.ko` from the firmware of an
+SSC373 camera ("project_commit.b588d4f sdk_commit.10ed65c", 2025-05-09, gcc
+9.1), checked against the module of an SSC375 camera. It is not SigmaStar's
+source, and it is not an independent design: file names, function names, types
+and behaviour are SigmaStar's.
+
+That module has no debug information. File names, types and local variables come
+from the debug information of SigmaStar's module for a sister chip, Iford, and
+part of the code started from `kernel/infinity6c`. Where the chips differ, the
+machine code of the Ifado module decided: this chip has for example one input
+and three output ports for each channel, four command queue engines and 1110
+entries in a tuning file.
+
+`impl/common/cjson.c` is cJSON (MIT) and keeps its licence text.
+
+## The interface is SigmaStar's
+
+Devices, ioctls, structures, `/proc` names and exports are those of the vendor's
+module, so SigmaStar's `libmi_*.so` work on it. Four exports are new for
+programs that detect the sensor: `DRV_SENSOR_IF_SetSensorMCLK` and
+`HalSnrSet{IoPad,Pdwn,Rst}`. `MI_DEVICE_RegisterOwner` is new for `mi_ipu.ko`.
+
+Parameters that all parts of `mi.ko` share carry the name of the source file, as
+in SigmaStar's module: `insmod mi.ko common_init.g_ModParamPath=/etc/modparam.json`.
+
+## Bugs fixed
+
+SigmaStar's module has many bugs. [ifado-vendor-bugs.md](ifado-vendor-bugs.md)
+lists what was found. 301 entries are fixed, three are open. Among the fixed
+ones:
+
+- wrong arguments from an application could write over kernel memory or stop
+  the kernel
+- `rmmod` shortly after a streaming process was killed stopped the kernel; the
+  module now stays until the last user is gone
+- a sensor that asks for a 12 MHz clock got 72 MHz
+- a board without a sensor reset pin in its device tree had a data line of the
+  second SD port switched instead
+- the sensor clock of HDR sensors was not switched on
+
+Open: the colour matrix calculation described in the
+[README](../README.md#known-bugs), a detail of region alignment and one of the VIF
+clock. The last two need a camera to decide.
+
+## SigmaStar's data
+
+The source contains data taken from SigmaStar's module. Sizes are of the data in
+the finished module.
+
+**The encoder's program.** The H.264/H.265 encoder has a RISC-V processor of its
+own, and it runs SigmaStar's program. The program is machine code. It is carried
+as two arrays in
+`impl/venc/hal_common/hal/ifado/venc/inc/hal_venc50_firmware.h`:
+`g_riskBitCode` (20480 bytes) and `g_vencCtrlBitCode` (1888 bytes). This is not
+source code of ours, and there is no source for it here. Without it the encoder
+does not work.
+
+**Tables.** The rest are numbers that the code reads:
+
+| Part | About | What |
+|------|-------|------|
+| ISP | 29 KB | names, addresses and sizes of the 1110 tuning entries (11100 bytes), start values of the registers (8880), register lists, default filter curves |
+| Encoder | 3.7 KB | bitrate control curves, level limits, quantiser and scaling tables (most of them from the H.264, H.265 and JPEG standards) |
+| Regions | 2.9 KB | sine and arctangent |
+| Sensor, CSI | 1.8 KB | logarithm, pad and clock lists |
+| Scaler | 1 KB | filter coefficients |
+| Other | 1.5 KB | audio gains, clock rates, formats, command queue events |
+
+## Building
+
+```sh
+make -C kernel KDIR=<built 5.10.117 kernel> CHIPARCH=ifado \
+     ARCH=arm CROSS_COMPILE=arm-openipc-linux-musleabihf-
+make -C userspace CHIPARCH=ifado CROSS_COMPILE=arm-openipc-linux-musleabihf-
+```
+
+The kernel tree must have SigmaStar's `drivers/sstar`. `mi.ko` for `ssc032a` and
+`ssc032b` is the same file.
+
+`IFADO_STOCK=<sstar_mi.ko>` links the source over a vendor module: a function
+that is missing in the source is then taken from there. It was used to test
+single parts and is for tests only. `mi_ipu.ko` and `mi_debug.ko` are not built then.
+
+`make -C userspace CHIPARCH=ifado … tests` builds small programs for streams,
+regions, sound, IVE and IPU.
+
+## mi_debug.ko
+
+SigmaStar's module of this name fills the files below `/proc/mi_modules`.
+`mi.ko` creates them and works without it. Ours shows the state of the system
+part (buffers, channels, bindings, tasks), sensor, VIF, ISP, scaler, regions and
+encoder. Not written: the debug commands, the register files in `debug_hal`, and
+the parts of audio and IVE. SigmaStar's own `mi_debug.ko` also works on
+our `mi.ko`; several of its files stop the kernel, on SigmaStar's module as well.
+
+## How it was checked
+
+- **Exports and parameters:** every export and module parameter of the vendor's
+  modules is there with the same type.
+- **Functions:** each function was compared with the vendor's machine code when it
+  was written, before any bug fix. Many are the same instructions. The others ran next
+  to the vendor's code in an emulator with the same random inputs, comparing calls,
+  register accesses, memory and the return value. This does not reach every
+  branch of every function.
+- **Streams in QEMU (`ssc373` with SC2337P, `ssc375` with SC4336P, kernel
+  `sigmastar-ifado`):** 16 test runs on both machines and 15 on SSC373 with the
+  camera's own kernel: up to three H.264, H.265, JPEG and raw streams, starting and
+  stopping, regions, sound at 8 to 48 kHz, IVE, IPU, wrong arguments. The frame
+  counts are the same as with SigmaStar's module, the stream sizes too, to the byte
+  or within 0.01 %, and there are no new error messages.
+- **SigmaStar's `libmi_sys` and `libmi_ipu`** on our module: streams, sound,
+  regions and IPU give the same results as ours.
+- **Unloading:** load, stream, unload five times; `kill -9` of a streaming process
+  with `rmmod` right after it; an encoder that never finishes. The module refuses
+  with "busy" or unloads, nothing is left in `/dev` and `/proc`, and the next load
+  works.
+- **Memory:** the three modules and the sensor driver need about 2.4 MB, as much as
+  SigmaStar's (the picture memory is separate). Six rounds of loading, streaming and unloading leave
+  nothing behind: this was counted for memory, locks, clocks and mappings.
+
+QEMU does not show picture quality, real exposure, sound or real timing. Not tested:
+sensors with several exposures (HDR), parallel sensors, real neural networks,
+suspend and resume, picture output of the second ISP port, and everything on
+hardware.
