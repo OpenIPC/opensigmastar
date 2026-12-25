@@ -73,3 +73,19 @@ Locations are relative to `kernel/ifado/`.
 | A | fixed | `impl/common/mi_common_modparam.c` `mi_common_ModParamDelete` | The pointer to the freed settings stays set; writing a bad path to /proc/mi_modules/mi_common/modparam leaves later readers with freed memory. |  |
 | A | fixed | `impl/common/mi_common_modparam.c` `MI_COMMON_MODPARAM_GETSTRING` | The buffer size is ignored, and a value that is not a string is printed through NULL. |  |
 | A | fixed | `impl/scl/mi_scl_modparam.c`, `impl/ai/mi_ai_impl.c` | Arrays of the JSON settings are read with the size in bytes as the number of entries. |  |
+
+## VENC
+
+| Class | Status | Location | Problem | Note |
+|---|---|---|---|---|
+| A | fixed | `impl/venc/mi_venc_core.c` `MI_VENC_CORE_PreResetCodec`, `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_DestroyChn` | With `mi_timeout_reset` 0 a hung encoder is never reset, also when its application is gone: the channel and the device stay, and after `rmmod` the encoder thread runs in freed memory. | the stock module crashes in QEMU with an encoder that never finishes; the reset is always made for a channel whose owner has exited |
+| B | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_DestroyChn` | After a failed stop the use count stays 0, so the channel can never be destroyed. |  |
+| B | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_DestroyChn` | The channel stays locked when the device has no driver functions. |  |
+| B | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_DeInitDev` | A device created together with a channel is never destroyed at the last exit when its channel failed to stop. |  |
+
+## SYS
+
+| Class | Status | Location | Problem | Note |
+|---|---|---|---|---|
+| B | fixed | `impl/sys/mi_sys_impl.c` `MI_SYS_IMPL_CheckExitReady` | The device counter is not reset between rounds, so a device that goes away late is never noticed. |  |
+| B | fixed | `impl/sys/mi_sys_impl.c` `MI_SYS_IMPL_Exit` | When a device is still registered the cleanup stops half way and its threads go on in freed memory after `rmmod`. | the threads are ended now; `rmmod` waits for a task that hangs in the hardware, and the memory of such a device is not given back |

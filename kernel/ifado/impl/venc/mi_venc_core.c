@@ -3175,7 +3175,7 @@ MI_S32 MI_VENC_CORE_PreResetCodec(MI_VENC_CORE_DevRes_t *pstDevRes, MI_VENC_CORE
         return -1;
     }
     pstHalDevCb = pstDevRes->pstHalDevCb;
-    if (!g_stMiVencModParam.mi_timeout_reset || pstDevRes->bProcessTimeout == TRUE)
+    if ((!g_stMiVencModParam.mi_timeout_reset && !pstChnRes->bOwnerExit) || pstDevRes->bProcessTimeout == TRUE)
     {
         return -1;
     }
@@ -3274,6 +3274,10 @@ static MI_S32 _MI_VENC_CORE_StopMiDevice(MI_U32 u32DevId)
                     continue;
                 }
                 u32ChnId = pstChnRes->u32ChnId;
+                if (g_stModRes.bQuit)
+                {
+                    pstChnRes->bOwnerExit = TRUE;
+                }
                 MI_VENC_INFO(4312, "ms[%lld] dev%u pstChnRes:0x%px i:%u chn:%u\n", MI_VENC_BOOT_TIME_MS(), u32DevId, pstChnRes, i, u32ChnId);
                 if (pstChnRes->bStart)
                 {
@@ -3485,7 +3489,7 @@ MI_S32 MI_VENC_CORE_DeInitDev(MI_VENC_DEV VeDev)
         }
         for (i = 0; i < MI_VENC_MAX_CHN_NUM; i++)
         {
-            if (pstDevRes->pastChnRes[i] && pstDevRes->pastChnRes[i]->u8ChnInitCnt)
+            if (pstDevRes->pastChnRes[i] && pstDevRes->pastChnRes[i]->u8ChnInitCnt && !g_stModRes.bQuit)
             {
                 DBG_ERR(4589, "Dev%u Chn%u not destroyed. Deinit dev fail.\n", VeDev, i);
                 return MI_ERR_VENC_BUSY;

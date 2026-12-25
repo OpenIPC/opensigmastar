@@ -223,12 +223,19 @@ void MI_VENC_IMPL_Init(void)
 
 MI_S32 MI_VENC_IMPL_DeInitDev(MI_VENC_DEV VeDev)
 {
-    if (g_stModRes.bCreateDevInChannel[VeDev])
+    MI_S32 s32Ret;
+
+    if (g_stModRes.bCreateDevInChannel[VeDev] && !g_stModRes.bQuit)
     {
         DBG_ERR(220, "Deinit dev fail. Dev%u created in creat channel, use DestroyChn to destroy dev\n", VeDev);
         return MI_ERR_VENC_BUSY;
     }
-    return MI_VENC_CORE_DeInitDev(VeDev);
+    s32Ret = MI_VENC_CORE_DeInitDev(VeDev);
+    if (s32Ret == MI_SUCCESS)
+    {
+        g_stModRes.bCreateDevInChannel[VeDev] = FALSE;
+    }
+    return s32Ret;
 }
 
 void MI_VENC_IMPL_DeInit(void)
@@ -1026,6 +1033,7 @@ MI_S32 MI_VENC_IMPL_DestroyChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
         if (s32Ret)
         {
             DBG_ERR(1129, "dev%u chn%u stop err:0x%x\n", VeDev, VeChn, s32Ret);
+            pstChnRes->u8ChnInitCnt++;
             return s32Ret;
         }
         bNeedStartChannel = TRUE;
@@ -1042,6 +1050,9 @@ MI_S32 MI_VENC_IMPL_DestroyChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
     if (!pstHalDevCb)
     {
         DBG_ERR(1146, "%s null ptr\n", "pstHalDevCb");
+        pstChnRes->u8ChnInitCnt++;
+        CamOsMutexUnlock(&pstChnRes->semLock);
+        MI_VENC_CORE_PmTrySleep(VeDev);
         return MI_ERR_VENC_NULL_PTR;
     }
 
@@ -1115,7 +1126,8 @@ MI_S32 MI_VENC_IMPL_DestroyChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
     return MI_SUCCESS;
 
 EXIT:
-    if (bNeedStartChannel)
+    pstChnRes->u8ChnInitCnt++;
+    if (bNeedStartChannel && !pstChnRes->bOwnerExit)
     {
         MI_VENC_RecvPicParam_t stRecvPicParam;
 

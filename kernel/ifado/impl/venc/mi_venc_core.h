@@ -446,6 +446,7 @@ struct MI_VENC_CORE_ChnRes_s
     MI_BOOL bRgnAttached;
     MI_BOOL bBlockRcParam;
     CamOsTimer_t monitor_timer;
+    MI_BOOL bOwnerExit;
 };
 
 typedef struct MI_VENC_CORE_ChnRes_s MI_VENC_CORE_ChnRes_t;
