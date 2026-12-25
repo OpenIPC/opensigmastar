@@ -44,5 +44,6 @@ MI_S32 MI_VIF_IMPL_Init(void);
 MI_S32 MI_VIF_IMPL_DeInit(void);
 
 MI_S32 MI_VIF_IMPL_Insmod(void);
+MI_S32 MI_VIF_IMPL_Rmmod(void);
 
 #endif

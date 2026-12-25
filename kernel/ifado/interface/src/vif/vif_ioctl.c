@@ -344,6 +344,7 @@ static void MI_VIF_IOCTL_Insmod(const char *name)
 static void MI_VIF_IOCTL_Rmmod(const char *name)
 {
     drv_vif_module_rmmod();
+    MI_VIF_IMPL_Rmmod();
     CamOsPrintf("module [%s] exit\n", name);
 }
 

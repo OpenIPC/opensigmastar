@@ -958,6 +958,23 @@ MI_S32 MI_SENSOR_IMPL_Insmod(void)
     return MI_SUCCESS;
 }
 
+static void _MI_SENSOR_IMPL_ModDbgParams_DeInit(void)
+{
+    if (!gp_stSensorModDbgParam)
+        return;
+
+    CamOsMemRelease(gp_stSensorModDbgParam->pstSensorProcfsOps);
+    CamOsMemRelease(gp_stSensorModDbgParam);
+    gp_stSensorModDbgParam = NULL;
+}
+
+MI_S32 MI_SENSOR_IMPL_Rmmod(void)
+{
+    _MI_SENSOR_IMPL_ModDbgParams_DeInit();
+
+    return MI_SUCCESS;
+}
+
 MI_S32 MI_SENSOR_IMPL_Init(void)
 {
     MI_S32                  s32Ret     = MI_SUCCESS;
@@ -1051,9 +1068,7 @@ MI_S32 MI_SENSOR_IMPL_DeInit(void)
     g_mi_sys_internal_apis.mi_sys_UnRegisterDev(gp_ghSnrSYShandle);
     gp_ghSnrSYShandle = NULL;
 
-    CamOsMemRelease(gp_stSensorModDbgParam->pstSensorProcfsOps);
-    CamOsMemRelease(gp_stSensorModDbgParam);
-    gp_stSensorModDbgParam = NULL;
+    _MI_SENSOR_IMPL_ModDbgParams_DeInit();
 
     CamOsMemset(g_stSnrPadInfo, 0, sizeof(g_stSnrPadInfo));
 

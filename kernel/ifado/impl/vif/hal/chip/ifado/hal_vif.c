@@ -92,19 +92,27 @@ u32 *HAL_VIF_GetChnBaseAddr(u32 chn_id)
     return g_Au32VifReg[chn_id / 4];
 }
 
+static void *g_pVif0Reg;
+static void *g_pVif1Reg;
+
+int vif_unmap(void *addr);
+
 void HAL_VIF_Init(void)
 {
     VifHandle_t *handle = CamOsMemAlloc(sizeof(VifHandle_t));
     u32 chn;
 
+    g_pVif0Reg = CamOsIoremap(REG_VIF0_BASE, REG_BANK_SIZE);
+    g_pVif1Reg = CamOsIoremap(REG_VIF1_BASE, REG_BANK_SIZE);
+
     handle->isp0_cfg = CamOsIoremap(REG_ISP0_BASE, REG_BANK_SIZE);
     handle->isp1_cfg = CamOsIoremap(REG_ISP1_BASE, REG_BANK_SIZE);
-    handle->vif0_cfg = CamOsIoremap(REG_VIF0_BASE, REG_BANK_SIZE);
-    handle->vif1_cfg = CamOsIoremap(REG_VIF1_BASE, REG_BANK_SIZE);
+    handle->vif0_cfg = g_pVif0Reg;
+    handle->vif1_cfg = g_pVif1Reg;
     if (handle->vif0_cfg->reg_vif_ch0_sw_used0 == 1)
     {
-        handle->vif0_cfg = CamOsIoremap(REG_VIF1_BASE, REG_BANK_SIZE);
-        handle->vif1_cfg = CamOsIoremap(REG_VIF0_BASE, REG_BANK_SIZE);
+        handle->vif0_cfg = g_pVif1Reg;
+        handle->vif1_cfg = g_pVif0Reg;
     }
     handle->xvr_cfg     = CamOsIoremap(0x1F261800, REG_BANK_SIZE);
     handle->xvr2_cfg    = CamOsIoremap(0x1F261E00, REG_BANK_SIZE);
@@ -121,7 +129,24 @@ void HAL_VIF_Init(void)
 
 void HAL_VIF_DeInit(void)
 {
+    vif_unmap((void *)g_VifHandle->isp0_cfg);
+    vif_unmap((void *)g_VifHandle->isp1_cfg);
+    vif_unmap(g_pVif0Reg);
+    vif_unmap(g_pVif1Reg);
+    vif_unmap((void *)g_VifHandle->xvr_cfg);
+    vif_unmap((void *)g_VifHandle->xvr2_cfg);
+    vif_unmap((void *)g_VifHandle->padtop_cfg);
+    vif_unmap((void *)g_VifHandle->block_cfg);
+    vif_unmap((void *)g_VifHandle->padgpio_cfg);
+    g_pVif0Reg = NULL;
+    g_pVif1Reg = NULL;
     CamOsMemRelease(g_VifHandle);
+    g_VifHandle = NULL;
+}
+
+void *HAL_VIF_GetVif0Reg(void)
+{
+    return g_pVif0Reg;
 }
 
 void *HAL_VIF_GetHandle(VifHandleId_e handle_id)
@@ -568,7 +593,7 @@ void HAL_VIF_PatGenInit(u32 grp_id, VifPatInfoParam_t *tVifPatInfo)
 void HAL_VIF_PatternGenPclkSrc(u32 grp_id)
 {
     volatile infinity6d_reg_block *clk   = HAL_VIF_GetHandle(E_VIF_HANDLE_ISPCLKGEN);
-    volatile infinity6d_reg_isp_vif *vif = CamOsIoremap(REG_VIF0_BASE, REG_BANK_SIZE);
+    volatile infinity6d_reg_isp_vif *vif = HAL_VIF_GetVif0Reg();
 
     if (vif->reg_vif_ch0_sw_used0 == 1)
         grp_id = 1 - grp_id;
@@ -610,7 +635,7 @@ void HAL_VIF_Bt656HorizontalCropSize(void)
 void HAL_VIF_SetPclkSource(u32 chn_id, VifPclk_e eClk, u8 inverse, u8 gating)
 {
     volatile infinity6d_reg_block *clk   = HAL_VIF_GetHandle(E_VIF_HANDLE_ISPCLKGEN);
-    volatile infinity6d_reg_isp_vif *vif = CamOsIoremap(REG_VIF0_BASE, REG_BANK_SIZE);
+    volatile infinity6d_reg_isp_vif *vif = HAL_VIF_GetVif0Reg();
     u8 val                               = ((inverse & 1) << 1) | (gating & 1);
     u32 grp_id                           = chn_id / 4;
 
@@ -642,7 +667,7 @@ void HAL_VIF_SetPclkSource(u32 chn_id, VifPclk_e eClk, u8 inverse, u8 gating)
 void HAL_VIF_SetPatternGenPclkSrc(u32 grp_id)
 {
     volatile infinity6d_reg_block *clk   = HAL_VIF_GetHandle(E_VIF_HANDLE_ISPCLKGEN);
-    volatile infinity6d_reg_isp_vif *vif = CamOsIoremap(REG_VIF0_BASE, REG_BANK_SIZE);
+    volatile infinity6d_reg_isp_vif *vif = HAL_VIF_GetVif0Reg();
 
     if (vif->reg_vif_ch0_sw_used0 == 1)
         grp_id = 1 - grp_id;
@@ -885,7 +910,7 @@ void HAL_VIF_AffMerge(u32 u32AFifoId, u32 u32MergeEn)
 void HAL_VIF_FifoMuxSelect(u32 afifo_id, u32 chn_id, u32 u32AllVCEn)
 {
     volatile infinity6d_reg_isp1 *reg    = HAL_VIF_GetHandle(E_VIF_HANDLE_ISP1);
-    volatile infinity6d_reg_isp_vif *vif = CamOsIoremap(REG_VIF0_BASE, REG_BANK_SIZE);
+    volatile infinity6d_reg_isp_vif *vif = HAL_VIF_GetVif0Reg();
     u32 vif_sel                          = chn_id / 4;
 
     if (vif->reg_vif_ch0_sw_used0 == 1)
@@ -934,7 +959,7 @@ void VifRegWM(VifCmdqIf_t *handle, u32 ispDevId, void *pVirtBase, u16 nOffset, u
 void HAL_VIF_FifoMuxSelectWM(VifCmdqIf_t *handle, u32 afifo_id, u32 chn_id, u32 u32AllVCEn)
 {
     void *reg                            = HAL_VIF_GetHandle(E_VIF_HANDLE_ISP1);
-    volatile infinity6d_reg_isp_vif *vif = CamOsIoremap(REG_VIF0_BASE, REG_BANK_SIZE);
+    volatile infinity6d_reg_isp_vif *vif = HAL_VIF_GetVif0Reg();
     u32 vif_sel                          = chn_id / 4;
 
     if (vif->reg_vif_ch0_sw_used0 == 1)

@@ -79,6 +79,7 @@ Locations are relative to `kernel/ifado/`.
 | B | fixed | `interface/src/common/device.c` `MI_DEVICE_Unregister` | A file of a device that a second module registered (`mi_debug`) stays open when that module is removed; closing it later uses freed memory. | the file answers "no such device" from then on |
 | B | fixed | `interface/src/common/device.c` ioctl entry | A result that cannot be copied to the application is reported as success. | now `-EFAULT` |
 | A | fixed | `interface/src/common/common_process.c` add, delete and exit | The resource record of a process can be freed by one thread while another one still uses it, and it leaves the list outside the lock. | kept alive by a use count |
+| C | fixed | `interface/src/common/device.c` `core_module_exit` | Every load and unload of the module loses 64 bytes: a lock is not given back. |  |
 
 ## VENC
 
@@ -227,6 +228,7 @@ Locations are relative to `kernel/ifado/`.
 | C | fixed | `impl/rgn/hal_common/ifado/hal_rgn_geometry.c` | The sine and arc tangent tables are allocated and copied for every line. |  |
 | C | fixed | `impl/rgn/*.c`, `impl/ai/*.c`, `impl/ao/*.c` | Messages print code bytes instead of the function name, name the wrong setting or have no arguments, and some calls return a bare error number. |  |
 | C | open | `impl/rgn/mi_rgn_frame.c`, `impl/rgn/mi_rgn_cover.c` | The group number is passed where the type of the drawing unit is expected, so frames for the encoder are aligned to 2 pixels instead of 1. | whether the encoder draws odd positions correctly needs a camera |
+| C | fixed | `impl/rgn/mi_rgn_common.c` `MI_RGN_COMMON_Rmmod` | Unloading loses the lock of every channel that was used, 64 bytes each. |  |
 
 ## CSI
 
@@ -266,6 +268,8 @@ Locations are relative to `kernel/ifado/`.
 | B | open | `impl/vif/hal/chip/ifado/hal_vif.c` `HAL_VIF_AffClkEnable` | Switching on the clock of any line FIFO resets the first one. | may be intended: the bit names also allow that all inputs feed the first FIFO; needs two sensors on a camera |
 | C | not a bug | `impl/vif/mi/mi_vif_impl.c` `MI_VIF_IMPL_CallBackTaskRegister` | Callbacks stay registered when an application is killed. | only kernel modules register them, and they are not tied to an application |
 | B | fixed | `impl/vif/drv/src/common/drv_vif_devtree.c` `DRV_VIF_GetSubDevHandle` | Reading `/proc/mi_modules/mi_vif/debug_hal/vif0/vif_info` while no VIF device is open uses a NULL pointer and stops the kernel. | seen in QEMU with the stock module |
+| C | fixed | `impl/vif/hal/chip/ifado/hal_vif.c` `HAL_VIF_FifoMuxSelectWM` | The registers are mapped again for every frame and never unmapped. | costs nothing on these kernels, which map all registers at start |
+| C | fixed | `impl/vif/drv/src/linux/drv_vif_module.c`, `impl/vif/mi/mi_vif_impl.c` | The clock and the status table are not given back when the module is unloaded. |  |
 
 ## SCL
 
@@ -309,6 +313,7 @@ Locations are relative to `kernel/ifado/`.
 | C | fixed | `linux/init/sensor/sensor_init.c` | Register mappings are made again on every resume and never undone. |  |
 | C | fixed | `impl/sensor/drv/src/common/sensorif/sensor_drv_math.c` | The integer square root shifts by the full word width from 2^31 on. |  |
 | C | not a bug | `impl/sensor/drv/src/common/sensorif/drv_sensor_clk.c` | A sensor driver that asks for 48 MHz gets 43.2 MHz. | the chip has no such clock; a message says so now |
+| C | fixed | `impl/sensor/mi/src/mi_sensor_impl.c` | The status table is not given back when the module is unloaded without having been used. |  |
 
 ## AIO, AI, AO
 
@@ -353,3 +358,4 @@ Locations are relative to `kernel/ifado/`.
 | B | fixed | `impl/ipu/ipu_v2/src/ipu_irq.c` | A failed interrupt request is ignored, and unloading frees the interrupt after the memory it uses. |  |
 | B | fixed | `impl/ipu/ipu_v2/src/ipu_interface.c` | A run on a channel that is destroyed meanwhile leaves the run counter raised, which blocks suspend. |  |
 | C | fixed | `impl/ipu/ipu_v2/src/ifado/share/public/hal_ipu_log_public.c` | The log file reads behind the end of its text. |  |
+| C | fixed | `linux/init/ipu/ipu_init.c` | The clock and its device tree node are not given back when the module is unloaded. |  |

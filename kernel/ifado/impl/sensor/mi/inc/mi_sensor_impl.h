@@ -7,6 +7,7 @@
 MI_S32 MI_SENSOR_IMPL_LoadExternalConfig(void);
 
 MI_S32 MI_SENSOR_IMPL_Insmod(void);
+MI_S32 MI_SENSOR_IMPL_Rmmod(void);
 
 MI_S32 MI_SENSOR_IMPL_Init(void);
 

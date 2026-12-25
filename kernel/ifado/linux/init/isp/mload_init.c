@@ -18,5 +18,6 @@ void MloadWarperDeInit(void)
     if (gp_pIoBase)
     {
         iounmap(gp_pIoBase);
+        gp_pIoBase = NULL;
     }
 }

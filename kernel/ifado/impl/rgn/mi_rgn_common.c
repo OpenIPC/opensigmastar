@@ -205,6 +205,7 @@ MI_S32 MI_RGN_COMMON_Rmmod(void)
         {
             _MI_RGN_COMMON_DestroyChnPortListHead(pstHashMapHead);
             CAM_OS_HLIST_DEL(&pstHashMapHead->stHlistNode);
+            CamOsMutexDestroy(&pstHashMapHead->stChnPortHeadData.gstBlankinglock);
             CamOsMemRelease(pstHashMapHead);
         }
     }

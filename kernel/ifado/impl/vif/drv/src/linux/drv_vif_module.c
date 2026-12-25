@@ -36,6 +36,7 @@ void vif_free_irq(unsigned int virq, void *dev);
 int vif_register_misc_device(void);
 void vif_unregister_misc_device(void);
 void *sstar_clk_get(void *dev, int index);
+void sstar_clk_put(void *clk);
 
 void _vif_module_verify(const char *pCmdStr)
 {
@@ -70,6 +71,20 @@ int drv_vif_isr(u32 irq)
             DRV_VIF_EventIsr(core_id, E_VIF_IRQ_TYPE_VIF_DMA);
     }
     return 0;
+}
+
+static void vif_put_clks(void)
+{
+    u32 core_id;
+
+    for (core_id = 0; core_id < VIF_CORE_NUM; core_id++)
+    {
+        void *clk = mod_ctx->vif_clk[core_id][0];
+
+        if (clk && (u32)clk < (u32)-4095)
+            sstar_clk_put(clk);
+        mod_ctx->vif_clk[core_id][0] = NULL;
+    }
 }
 
 int drv_vif_module_insmod(void)
@@ -122,6 +137,7 @@ int drv_vif_module_insmod(void)
 fail:
     while (irq_cnt--)
         vif_free_irq(mod_ctx->vif_irq[irq_cnt / E_VIF_IRQ_TYPE_MAX][irq_cnt % E_VIF_IRQ_TYPE_MAX].irq, &mod_ctx);
+    vif_put_clks();
     CamOsMemRelease(mod_ctx);
     mod_ctx = NULL;
     return -1;
@@ -146,6 +162,7 @@ int drv_vif_module_rmmod(void)
         }
     }
     vif_unregister_misc_device();
+    vif_put_clks();
     CamOsMemRelease(mod_ctx);
     mod_ctx = NULL;
     return 0;

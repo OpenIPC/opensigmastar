@@ -61,6 +61,7 @@ int MI_IPU_GetPllClk(void **ppPll)
     }
 
     pstClk = of_clk_get(pstNode, 0);
+    of_node_put(pstNode);
     if (IS_ERR(pstClk))
     {
         CamOsPrintf("fail to get ipu pll clk\n");
@@ -68,6 +69,12 @@ int MI_IPU_GetPllClk(void **ppPll)
     }
     *ppPll = pstClk;
     return 0;
+}
+
+void MI_IPU_PutPllClk(void *pPll)
+{
+    if (pPll)
+        clk_put(pPll);
 }
 
 int MI_IPU_LinuxInit(MI_IPU_Common_Callback_t *pstCommonCallback)

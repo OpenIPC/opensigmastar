@@ -585,6 +585,8 @@ fail_chrdev:
     CamClassDestroy(device_class);
 fail_class:
     CamOsPrintf(KERN_ERR "fail create class\n");
+    CamOsConditionDeinit(&g_miTaskInExitingEvent);
+    CamOsMutexDestroy(&device_mtx);
     return err;
 }
 
@@ -605,4 +607,5 @@ void core_module_exit(void)
     CamUnRegisterChrdev(device_major, "mi");
     CamClassDestroy(device_class);
     CamOsConditionDeinit(&g_miTaskInExitingEvent);
+    CamOsMutexDestroy(&device_mtx);
 }

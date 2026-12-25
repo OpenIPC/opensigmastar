@@ -16,6 +16,7 @@ void HAL_VIF_SensorSwReset(u32 grp_id, VifOnOff_e OnOff);
 
 void HAL_VIF_SensorChannelEnable(u32 grp_id, VifOnOff_e OnOff);
 
+void *HAL_VIF_GetVif0Reg(void);
 void HAL_VIF_SetPclkSource(u32 chn_id, VifPclk_e eClk, u8 inverse, u8 gating);
 
 void HAL_VIF_SelectSource(u32 grp_id, VifGroupSource_e src);

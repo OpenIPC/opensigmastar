@@ -5,6 +5,7 @@
 #include "ipu_std_datatype.h"
 
 void Hal_Ipu_DevInit(void *pIpuBase, void *pChipTopBase);
+void Hal_Ipu_DevDeinit(void);
 
 void Hal_Ipu_ScalingFreq(void *pChipTopBase, IPU_FreqTable_t *pFreqTable);
 
