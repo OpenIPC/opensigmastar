@@ -102,6 +102,7 @@ fix would change what a correct program sees today.
 | VG_LINUX | loading | needs `MI_MVE_*` functions that SigmaStar's does not name a library for; ours links `libmi_ive` |
 | VG_LINUX | check for a polygon that crosses itself | ignored the last edge and found only some crossings; refused some simple polygons |
 | ive | all operations | a negative handle damaged another handle; destroying a handle before any was created blocked the next call; NULL arguments crashed; the call counter leaked on errors |
+| ive, MD_LINUX | pictures wider or higher than 2048 | the hardware unit counts sizes in 11 bits, so its result was wrong; SAD with 8x8 or 16x16 blocks at a width of 2048 stopped the unit. Ours computes these on the CPU |
 | ive | `Add`, `Resize`, `Gmm`, `Shift_Detector`, `LkOpticalFlow` | wrote or read outside pictures of unequal or very small size; ours refuses them or handles them. `LkOpticalFlow` also leaked on every call |
 | ive | `Filter`, `Sobel`, `MagAndAng`, `Csc`, `Lbp` | used the row length of another picture; packed colour was filtered for a third of the picture only |
 | ive | `Destroy` | released a handle while a call on it was running; ours returns "busy" |
@@ -182,6 +183,7 @@ fix would change what a correct program sees today.
 | eptz | reported size of a map | 16 bytes too small. A program that adds them itself still works: 16 spare zero bytes follow the map |
 | eptzLinux | `mi_eptz_cjson_parse` | wrote one entry per view, beyond a caller with one entry. **It now fills only the first**; read the others with `mi_eptz_cjson_fill_eptzPara` |
 | eptzLinux | `ldc_bin_write`, `ldc_bin_write_eptz` | only wrote to a file that exists, and left the end of a longer one |
+| eptz, eptzLinux | `ldc_bin_write`, `ldc_bin_write_eptz` | returned success when the file could not be written, for example on a full disk |
 | eptzLinux | stitching masks | read outside a view 1 pixel wide |
 | mi_cv, `mi.ko` | cropped maps | read one value past the map |
 | mi_cv | `MI_CV_Init` | crashed when memory ran out; the program's own release function got memory from the default allocator |

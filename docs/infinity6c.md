@@ -342,5 +342,19 @@ streaming tests also ran with SigmaStar's module.
   without errors. In a dark room the picture is noisy and purple, with SigmaStar's
   module and libraries as well as with ours. It was not tried in good light.
 
-Not tested on hardware: the IPU, other sensors, suspend and resume, and all libraries
-and archives not named here.
+- **Neural network unit:** a face detection model, compiled with SigmaStar's tools, gives
+  the same output for six pictures over ten rounds with SigmaStar's module and library,
+  with our library, and with our module and library.
+- **Detection libraries:** `libMD_LINUX`, `libOD_LINUX`, `libVG_LINUX` and `libmi_ive`
+  pass their tests with the hardware unit, up to and above its limit of 2048 pixels.
+- **Detection archives:** the five ncnn archives give the same results on the camera as
+  in the emulator, bit for bit, whole models included.
+- **Audio algorithms and lens libraries:** ten audio libraries, `libmi_cv`, `libeptz` and
+  `libeptzLinux` give the same results on the camera as in the emulator, bit for bit.
+- **Killing a program that uses the detection unit:** the kernel's own `ive` driver freed
+  memory that the unit still used, and the camera crashed. This is fixed in the
+  kernel, not in this repository. With the fix, 100 programs were killed at work and
+  another program's results stayed correct.
+
+Not tested on hardware: other sensors, HDR in good light, suspend and resume, HDMI, the
+video decoder, and all libraries and archives not named here.
