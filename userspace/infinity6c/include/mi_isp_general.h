@@ -2,6 +2,9 @@
 #define _MI_ISP_GENERAL_H_
 
 #include "isp/mi_isp_datatype.h"
+#include "mi_isp_iq.h"
+
+extern __attribute__((visibility("hidden"))) MI_ISP_IQ_ExcuteCmdArray_t g_ispCmdTbl[];
 
 MI_S32 MI_ISP_SetIQApiData(MI_ISP_IQApiHeader_t *pstIspDataHeader, void *pVirData);
 MI_S32 MI_ISP_GetIQApiData(MI_ISP_IQApiHeader_t *pstIspDataHeader, void *pVirData);
