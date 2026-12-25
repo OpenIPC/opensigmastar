@@ -4,17 +4,7 @@
 #include "../../drv/inc/csi/drv_csi.h"
 #include "cam_os_wrapper.h"
 
-struct Csi_Datalane_status_s
-{
-    u16 u16Status[8];
-    u8 u8LaneCnt;
-};
-
-typedef struct Csi_Datalane_status_s Csi_Datalane_status_t;
-
 void HalCsiAnaSkipHsInHSRXMode(u32 usmipi_pad, u32 csi_rx_clk_skip_ns, u32 csi_rx_data_skip_ns);
-
-void HalCsiAnaGetDatalaneStatus(u32 usmipi_pad, Csi_Datalane_status_t *pCfg);
 
 void HalCsiMacYuv4228bitOutMode(u32 usmipi_pad, CsiYuv4228BitOutMode_e csi_yuv422_8bit_out_mode);
 
@@ -54,9 +44,9 @@ u8 HalCsiGetLaneNum(u32 nSNRPadID);
 
 s32 HalCsiConvertCsiClk(u32 nClk, u32 *eClk);
 
-void HalCsiRegInit(u32 usmipi_pad);
+int HalCsiRegInit(void);
 
-void HalCsiRegUninit(u32 usmipi_pad);
+void HalCsiRegUninit(void);
 
 u32 HalCSISetAnaLaneSwap(u32 usmipi_pad, u32 lane_num, unsigned char *swap);
 
@@ -73,5 +63,23 @@ void HalCsiAnaSetLane(u32 usmipi_pad, u16 lane);
 void HalCsiSetPatGen(u32 u32mipi_pad, u32 u32lane_num, CsiPatGenCfg_t tCsiPatgenCfg, u8 u8Enable);
 
 s32 HalCsiConvertSnrClkId(u32 u32SnrPad, u32 *u32ClkId);
+
+void HalCsiMacUserDef(u32 id, u8 user_def_dt, u8 packet_bit);
+
+void HalCsiMacMaskRptInt(u32 usmipi_pad, u32 mask);
+
+void HalCsiMacMaskErrorInt(u32 usmipi_pad, u32 mask);
+
+void HalCsiMacForceErrorInt(u32 usmipi_pad, u32 clear);
+
+void HalCsiMipiRx22Sel(u32 usmipi_pad, u8 nNum);
+
+void HalCsiMipiSelRxClk(void);
+
+void HalCsiSetLaneNum(u32 nSNRPadID, u8 nLaneNum);
+
+s32 HalCsiDummy(void);
+
+int HalCsiShowLaneInfo(void *m, u32 nSNRPadID);
 
 #endif

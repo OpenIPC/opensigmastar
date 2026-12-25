@@ -118,12 +118,11 @@ struct MI_SCL_IMPL_CommonBuffInfo_s
     MI_SYS_WindowSize_t stPixelWHAlign;
     MI_SYS_WindowSize_t stBufferHValign;
     MI_BOOL bCrcCheck;
-    MI_SCL_IMPL_PlaneBuffInfo_t stPlaneBuffInfo[8];
+    MI_SCL_IMPL_PlaneBuffInfo_t stPlaneBuffInfo[MI_SYS_MAX_SUB_PLANE_CNT];
     MI_PHY phyFbcTableAddr[2];
     MI_U32 u32FbcTableSize[2];
     MI_SYS_RAM_e eRam;
     MI_U32 u32SequenceNumber;
-    MI_U16 u16TaskFence;
 };
 
 typedef struct MI_SCL_IMPL_CommonBuffInfo_s MI_SCL_IMPL_CommonBuffInfo_t;
@@ -157,8 +156,8 @@ struct MI_SCL_IMPL_ChnDbgInfo_s
     MI_BOOL bClearInputBuffer;
     MI_S32 s32OutbufFailRet;
     MI_S8 s8DumpFilePath[32];
-    MI_BOOL bOnlyDumpResChange;
     MI_S32 bDumpPort;
+    MI_BOOL bOnlyDumpResChange;
     MI_BOOL bAvgMode;
 };
 
@@ -269,6 +268,8 @@ struct MI_SCL_IMPL_TopRes_s
     MHalVpeSclMapConfig_t stMap;
     MHalVpeSclPatgenConfig_t stPatCfg;
     MI_BOOL bPatChange;
+    MI_BOOL bInModeChange;
+    MI_BOOL bVdaChange;
 };
 
 typedef struct MI_SCL_IMPL_TopRes_s MI_SCL_IMPL_TopRes_t;
@@ -303,6 +304,7 @@ struct MI_SCL_IMPL_PipeRes_s
     MI_BOOL bVencUnlock;
     MHalVpeDdaHvspConfig_t stDdaHvspCfg;
     HAL_SCL_COMMON_LineOffsetConfig_t stLineOffset;
+    MI_U32 au32Reserved[12];
 };
 
 typedef struct MI_SCL_IMPL_PipeRes_s MI_SCL_IMPL_PipeRes_t;
@@ -397,10 +399,10 @@ struct MI_SCL_IMPL_DevDbgAttr_s
     MI_BOOL bDoubleVsyncDrop;
     MI_U64 u64PmTimeoutLatencyNS;
     MI_U8 u8ChnDbgLv[6][2];
+    MI_BOOL bPatternEn;
     MI_U32 u32PatternMode;
     MI_SYS_WindowSize_t stPatSize;
     MI_U8 au8ChnMaxEnqTasks[6];
-    HAL_SCL_UTILITY_CmdReg_t astDebugCmd[16];
 };
 
 typedef struct MI_SCL_IMPL_DevDbgAttr_s MI_SCL_IMPL_DevDbgAttr_t;
