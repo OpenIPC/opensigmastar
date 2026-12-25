@@ -327,8 +327,10 @@ typedef struct
     unsigned int reg_sr12_mclk_mode : 2;
     unsigned int reg_sr13_mclk_mode : 2;
     unsigned int : 16;
-    unsigned int reg_sr0_mode : 2;
-    unsigned int : 30;
+    unsigned int reg_sr00_mipi_mode : 1;
+    unsigned int : 7;
+    unsigned int reg_sr01_mipi_mode : 1;
+    unsigned int : 23;
     unsigned int reg_mspi0_cz1_mode : 2;
     unsigned int : 2;
     unsigned int reg_mspi0_mode : 3;

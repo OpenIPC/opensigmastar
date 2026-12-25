@@ -31,7 +31,7 @@ struct MHAL_RGN_CmdqOps_s
 {
     void (*fpWrite2Byte)(const struct MHAL_RGN_Cmdq_s *, MS_U32, MS_U16);
     void (*fpWrite2ByteMsk)(const struct MHAL_RGN_Cmdq_s *, MS_U32, MS_U16, MS_U16);
-    void (*fpRegUpdate)(const struct MHAL_RGN_Cmdq_s *);
+    MS_S32 (*fpRegUpdate)(const struct MHAL_RGN_Cmdq_s *);
     void (*fpPollRegEq)(const struct MHAL_RGN_Cmdq_s *, MS_U32, MS_U16, MS_U16);
 };
 

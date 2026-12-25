@@ -224,7 +224,7 @@ int DRV_ISP_GetHwStatisticsBufferSize(void)
     int s32Val;
 
     s32Val = HalIspHwStatisticsMemSize();
-    return s32Val + 0x3fU & 0xffffffc0;
+    return (s32Val + 0x3fU) & 0xffffffc0;
 }
 
 int DRV_ISP_AssignHwStatisticsBuffer(DRV_ISP_HANDLE handle, ss_miu_addr_t nMiuAddr, void *pVirt, u32 nSize)
@@ -802,7 +802,7 @@ int DRV_ISP_3aStatisticConfig(DRV_ISP_HANDLE handle, IspInOutAttr_t *ptIspInOutA
         u16Val2 = s16Val * 2 - 1;
         stIspRgbirWin.blk_height = u16Val2;
         s32Val = u16Val2 + 1;
-        stIspRgbirWin.roi_div = ((0x40000) / ((u32)u16Val3 * s32Val + s32Val));
+        stIspRgbirWin.roi_div = 0x40000 / (u16Val3 * s32Val + s32Val);
         HalIspRgbirSetWins(hnd, &stIspRgbirWin);
     }
     HalIspRgbirStatsEnable(hnd, RGBIR_ID != RGBIR_NONE);
@@ -1019,7 +1019,7 @@ u32 DRV_ISP_TnrGetBufSize(IspDnrAttr_t *ptDnrAttr)
     {
         u32Val = HalIspTnrGetBufSize((u32)ptDnrAttr->u16InWidth, (u32)ptDnrAttr->u16InHeight,
                                      ptDnrAttr->eCompressLevel);
-        u32Val2 = u32Val + 0x3f & 0xffffffc0;
+        u32Val2 = (u32Val + 0x3f) & 0xffffffc0;
     }
     return u32Val2;
 }
@@ -1148,7 +1148,7 @@ u32 DRV_ISP_3dnrGetRefBufSize(IspDnrAttr_t *ptDnrAttr)
     {
         u32Val = HalIsp3dnrGetRefBufSizeByLevel((u32)ptDnrAttr->u16InWidth, (u32)ptDnrAttr->u16InHeight,
                                                 ptDnrAttr->eCompressLevel);
-        u32Val2 = u32Val + 0x3f & 0xffffffc0;
+        u32Val2 = (u32Val + 0x3f) & 0xffffffc0;
     }
     return u32Val2;
 }
@@ -1163,7 +1163,7 @@ u32 DRV_ISP_3dnrGetHistBufSize(IspDnrAttr_t *ptDnrAttr)
     {
         u32Val = HalIsp3dnrGetHistBufSize((u32)ptDnrAttr->u16InWidth, (u32)ptDnrAttr->u16InHeight,
                                           ptDnrAttr->ePreHistDS);
-        u32Val2 = u32Val + 0x3f & 0xffffffc0;
+        u32Val2 = (u32Val + 0x3f) & 0xffffffc0;
     }
     return u32Val2;
 }
@@ -1229,7 +1229,7 @@ u32 DRV_ISP_RotCalBufSize(IspRotParam_t *ptIspRotParam_t, u16 u16IsRealTimeMode,
     u32 u32Val;
 
     u32Val = HalIspRotCalBufSize(ptIspRotParam_t, u16IsRealTimeMode, u16IsCalClockCost);
-    return u32Val + 0x3f & 0xffffffc0;
+    return (u32Val + 0x3f) & 0xffffffc0;
 }
 
 void DRV_ISP_RotReleaseBufSize(IspRotParam_t *ptIspRotParam_t)
@@ -1265,7 +1265,7 @@ u32 DRV_ISP_NeCalBufSize(void)
     u32 u32Val;
 
     u32Val = HalIspNeCalRefBufSize();
-    return u32Val + 0x3f & 0xffffffc0;
+    return (u32Val + 0x3f) & 0xffffffc0;
 }
 
 int DRV_ISP_NeEngineDeInit(DRV_ISP_HANDLE handle)
@@ -1296,7 +1296,7 @@ u32 DRV_ISP_WdrGetSmallBufSize(void)
     u32 u32Val;
 
     u32Val = HalIspWdrGetSmallBufSize();
-    return u32Val + 0x3f & 0xffffffc0;
+    return (u32Val + 0x3f) & 0xffffffc0;
 }
 
 void DRV_ISP_WdrSetBigBaseAddr(DRV_ISP_HANDLE handle, ss_miu_addr_t u32Buffer)
@@ -1861,6 +1861,9 @@ int DRV_ISP_ApplyShadow(DRV_ISP_HANDLE handle, HalIspRegShadow_t *pIspShd, HalIs
     case SHAD_DOBC:
         HalIspApplyDOBC0(((DrvIspHandle_t *)handle)->hHalIspHnd, pIspShd, pIspShdPerFrame, 0);
         HalIspApplyDOBC1(((DrvIspHandle_t *)handle)->hHalIspHnd, pIspShd, pIspShdPerFrame, 0);
+        break;
+    default:
+        break;
     }
     return 0;
 }

@@ -872,7 +872,7 @@ MI_S32 MI_SCL_DRVCFG_RgnBarrier(MI_SCL_IMPL_ChnRes_t *pstChnRes, mi_sys_ChnInput
 
     if (pstInputTask->pastInputPortBufInfo[0])
     {
-        eRgnSrcType = E_MI_RGN_SRC_TYPE_SCL_VDEC;
+        eRgnSrcType = E_MI_RGN_SRC_TYPE_MAX;
         stRgnChnPort.eModId = E_MI_MODULE_ID_SCL;
         stRgnChnPort.s32ChnId = pstInputTask->u16ChnId;
         stRgnChnPort.s32PortId = 0;

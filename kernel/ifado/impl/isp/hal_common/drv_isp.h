@@ -265,6 +265,10 @@ int DRV_ISP_ModuleDown(DRV_ISP_HANDLE handle, IspPipeModule_e eIspModuleId, void
 
 MS_S32 DRV_ISP_PROXY_IpReset(MS_U32 u32DevId, MS_U32 u32Flag);
 
+int DRV_ISP_MODULE_IspDriverInit(void);
+
+void DRV_ISP_MODULE_IspDriverExit(void);
+
 int DRV_ISP_Resume(u32 nDevId);
 int DRV_ISP_Suspend(u32 nDevId);
 void DRV_ISP_WdrSetMloadBuffer(DRV_ISP_HANDLE handle, ss_miu_addr_t u32Buffer);

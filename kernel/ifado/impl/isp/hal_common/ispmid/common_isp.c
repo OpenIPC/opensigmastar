@@ -948,7 +948,7 @@ int COMMON_ISP_CmdqBuffGet(MS_U32 uDevId)
     }
     else
     {
-        u32Val2 = u32Val2 + 1 & 1;
+        u32Val2 = (u32Val2 + 1) & 1;
         stBufHandle = BufPoolForceGet(g_stCommonIspDev[uDevId].hIspCmdqBufPoolHnd);
     }
     if (stBufHandle == (BufHandle)0)
@@ -3085,7 +3085,7 @@ void COMMON_ISP_PipeActionUpdate(CommonIspChData_t *pIspChData)
     }
     else if (u32Val & 2)
     {
-        u32Val2 = u32Val & 0xfffffffd | 12;
+        u32Val2 = (u32Val & 0xfffffffd) | 12;
     }
     else
     {

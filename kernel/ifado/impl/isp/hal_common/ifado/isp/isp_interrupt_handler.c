@@ -126,9 +126,6 @@
 #define ISP_IRQ_WQ_P2_FIFO_FULL (0x1 << 26)
 #define ISP_IRQ_WQ_P3_FIFO_FULL (0x1 << 27)
 
-#define ISP_INT_GROUP_MAX 8
-#define ISP_INT_FRAME_CH_MAX 32
-
 static volatile u32 g_u32IspIrqMaskDefDisable[7] = {0xAB1F, 0xBBFF, 0x6DF0, 0xF774, 0xFFF6, 0xFFFF, 0xBFFF};
 
 IspIsrStatis_t g_stIspInts[1];
@@ -614,9 +611,11 @@ void HalIspIrqUpdateFrameIntervalInfo(u32 nDevId, unsigned int nIrqEndGroup, uns
     if (dt < 500000000)
     {
         g_stIspFrameIntervalInfo[nDevId][nIrqEndGroup][nIrqEndId].u32FrameIntervalNanoSec = dt;
+    }
 
-        if (g_stIspIrqTS[nDevId][nIrqEndGroup].ts[nIrqEndId].nNanoSec == 0)
-            g_stIspFrameIntervalInfo[nDevId][nIrqEndGroup][nIrqEndId].u32FrameIntervalNanoSec = 0;
+    if (g_stIspIrqTS[nDevId][nIrqEndGroup].ts[nIrqEndId].nNanoSec == 0)
+    {
+        g_stIspFrameIntervalInfo[nDevId][nIrqEndGroup][nIrqEndId].u32FrameIntervalNanoSec = 0;
     }
 
     g_stIspFrameIntervalInfo[nDevId][nIrqEndGroup][nIrqEndId].u32PrevTickNanoSec = g_stIspIrqTS[nDevId][nIrqEndGroup].ts[nIrqEndId].nNanoSec;

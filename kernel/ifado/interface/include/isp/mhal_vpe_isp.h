@@ -319,6 +319,7 @@ typedef struct
     MS_U32 u32CurFPS;
     MS_U32 u32Reserved;
     MS_U32 u32HistDelayIdx;
+    MS_U32 u32Reserved1[2];
 } MhalVpeIspCus3AParams_t;
 
 typedef struct

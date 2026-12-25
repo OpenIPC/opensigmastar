@@ -31,11 +31,12 @@ int DRV_ISP_ISR_Isr(u32 nDevId, void *pParam, IspIrqMode_e eMode, IspIrqStatus_e
 int DRV_ISP_ISR_ForceIpReset(u32 nDevId, DRV_ISP_HANDLE handle, u32 u32ResetFlag)
 {
     DrvIspHandle_t *isp = (DrvIspHandle_t *)handle;
-    HAL_ISP_HANDLE hal = isp->hHalIspHnd;
+    HAL_ISP_HANDLE hal;
     u32 u32TimeOut = 0;
 
-    if (isp == NULL || hal == NULL || nDevId >= 1)
+    if (isp == NULL || isp->hHalIspHnd == NULL || nDevId >= 1)
         return -1;
+    hal = isp->hHalIspHnd;
 
     if (IspLogGetEn() & 0x1)
         CamOsPrintf("ISP Reset, flag = %d\n", u32ResetFlag);

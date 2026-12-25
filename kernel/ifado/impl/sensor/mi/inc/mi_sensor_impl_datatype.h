@@ -108,7 +108,6 @@ struct MI_SENSOR_IMPL_ProcfsOps_s
     MI_S32 (*OnSENSOR_DEBUG_GetCsiInfo)(void *);
     MI_S32 (*OnSENSOR_DEBUG_SetCsiInfo)(MI_U32);
     MI_S32 (*OnSENSOR_DEBUG_GetSensorInfo)(void *);
-    MI_S32 (*OnSENSOR_DEBUG_IrControl)(MI_U32, void *);
 };
 
 typedef struct MI_SENSOR_IMPL_ProcfsOps_s MI_SENSOR_IMPL_ProcfsOps_t;

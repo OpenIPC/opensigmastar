@@ -3,6 +3,7 @@
 
 #include "../../../common/hal_common/mhal_common.h"
 #include "../mhal_rgn_datatype.h"
+#include "../mhal_rgn_internal_datatype.h"
 
 typedef enum
 {
@@ -31,5 +32,9 @@ typedef enum
 } HAL_RGN_GOP_GwinSrcFormat_e;
 
 MS_S32 HAL_RGN_GOP_GetCap(MHAL_RGN_ChipCapOps_t *pstChipCapOps);
+
+MHAL_RGN_Dev_t *HAL_RGN_GOP_Create(const MHAL_RGN_DevAttr_t *pstRgnDevAttr);
+
+void HAL_RGN_GOP_Destory(const MHAL_RGN_Dev_t *pstRgnDev);
 
 #endif
