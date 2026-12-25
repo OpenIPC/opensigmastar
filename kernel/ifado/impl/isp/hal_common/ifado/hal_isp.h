@@ -1,5 +1,5 @@
-#ifndef _IMPL_ISP_HAL_COMMON_IFADO_HAL_ISP_H_
-#define _IMPL_ISP_HAL_COMMON_IFADO_HAL_ISP_H_
+#ifndef _IMPL_ISP_HAL_COMMON_IFORD_HAL_ISP_H_
+#define _IMPL_ISP_HAL_COMMON_IFORD_HAL_ISP_H_
 
 #include "../../../common/hal_common/hal_isp_cmdq_if.h"
 #include "../../../common/hal_common/mhal_common.h"

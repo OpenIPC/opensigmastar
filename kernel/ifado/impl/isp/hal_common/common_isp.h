@@ -1,13 +1,13 @@
 #ifndef _IMPL_ISP_HAL_COMMON_COMMON_ISP_H_
 #define _IMPL_ISP_HAL_COMMON_COMMON_ISP_H_
 
+#include "mi_common_datatype.h"
 #include "../../../interface/include/isp/mhal_vpe_isp.h"
+#include "mi_isp_datatype.h"
 #include "../../common/hal_common/mhal_common.h"
 #include "../../sys/hal_common/mhal_cmdq.h"
 #include "../mi_isp_impl_datatype.h"
 #include "common_isp_datatype.h"
-#include "mi_common_datatype.h"
-#include "mi_isp_datatype.h"
 
 typedef enum
 {

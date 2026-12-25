@@ -1,5 +1,5 @@
-#ifndef _IMPL_ISP_HAL_COMMON_IFADO_IQ_STRUCT_H_
-#define _IMPL_ISP_HAL_COMMON_IFADO_IQ_STRUCT_H_
+#ifndef _IMPL_ISP_HAL_COMMON_IFORD_IQ_STRUCT_H_
+#define _IMPL_ISP_HAL_COMMON_IFORD_IQ_STRUCT_H_
 
 #include "../../../common/hal_common/mhal_common.h"
 #include "../ispalgo_types.h"

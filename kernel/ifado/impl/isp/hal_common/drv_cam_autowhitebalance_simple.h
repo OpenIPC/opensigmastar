@@ -8,8 +8,6 @@
 #include "iq_utility.h"
 #include "isp_3a_if.h"
 
-struct __cam_awb_handle_t;
-
 typedef enum
 {
     AWB_API_STATE_NORMAL = 0,

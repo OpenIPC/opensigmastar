@@ -4,8 +4,6 @@
 #include "cam_os_wrapper.h"
 #include "drv_isp.h"
 
-struct task_struct;
-
 typedef void (*ISP_DRIVER_THREAD_WORK_CALLBACK_FP)(void *, void *);
 
 typedef enum

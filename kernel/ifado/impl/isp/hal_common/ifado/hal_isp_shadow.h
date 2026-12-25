@@ -3,61 +3,61 @@
 
 #include "cam_os_wrapper.h"
 #include "hal_isp.h"
-#include "infinity6d_reg_isp0.h"
-#include "infinity6d_reg_isp1.h"
-#include "infinity6d_reg_isp2.h"
-#include "infinity6d_reg_isp_af.h"
-#include "infinity6d_reg_isp_af1.h"
-#include "infinity6d_reg_isp_alsc.h"
-#include "infinity6d_reg_isp_ci.h"
-#include "infinity6d_reg_isp_ct_spk.h"
-#include "infinity6d_reg_isp_decomp.h"
-#include "infinity6d_reg_isp_dnr00.h"
-#include "infinity6d_reg_isp_dnr01.h"
-#include "infinity6d_reg_isp_dnr02.h"
-#include "infinity6d_reg_isp_dnr03.h"
-#include "infinity6d_reg_isp_dnr04.h"
-#include "infinity6d_reg_isp_dnr05.h"
-#include "infinity6d_reg_isp_dnr06.h"
-#include "infinity6d_reg_isp_dnr07.h"
-#include "infinity6d_reg_isp_dobc.h"
-#include "infinity6d_reg_isp_dpc.h"
-#include "infinity6d_reg_isp_ee.h"
-#include "infinity6d_reg_isp_fbcd.h"
-#include "infinity6d_reg_isp_gain1.h"
-#include "infinity6d_reg_isp_hdr.h"
-#include "infinity6d_reg_isp_hdr1.h"
-#include "infinity6d_reg_isp_log.h"
-#include "infinity6d_reg_isp_lsc.h"
-#include "infinity6d_reg_isp_mlnr0.h"
-#include "infinity6d_reg_isp_mlnr1.h"
-#include "infinity6d_reg_isp_mload.h"
-#include "infinity6d_reg_isp_patgen.h"
-#include "infinity6d_reg_isp_pxl0.h"
-#include "infinity6d_reg_isp_pxl1.h"
-#include "infinity6d_reg_isp_rgbir.h"
-#include "infinity6d_reg_isp_rot.h"
-#include "infinity6d_reg_isp_shp0.h"
-#include "infinity6d_reg_isp_sta.h"
-#include "infinity6d_reg_isp_tnr.h"
-#include "infinity6d_reg_isp_tnr_log.h"
-#include "infinity6d_reg_isp_wdr0.h"
-#include "infinity6d_reg_isp_wdr1.h"
-#include "infinity6d_reg_isp_wdr2.h"
-#include "infinity6d_reg_isp_wdr3.h"
-#include "infinity6d_reg_isp_wdr4.h"
-#include "infinity6d_reg_isp_wdr5.h"
-#include "infinity6d_reg_isp_wdr6.h"
-#include "infinity6d_reg_isp_xnr.h"
-#include "infinity6d_reg_isp_xvr.h"
-#include "infinity6d_reg_isp_xvr2.h"
-#include "infinity6d_reg_isp_yee0.h"
-#include "infinity6d_reg_isp_yee1.h"
-#include "infinity6d_reg_isp_yee10.h"
-#include "infinity6d_reg_isp_yee11.h"
-#include "infinity6d_reg_isp_yee12.h"
-#include "infinity6d_reg_isp_yee2.h"
-#include "infinity6d_reg_isp_yuv0.h"
+#include "ifado_reg_isp0.h"
+#include "ifado_reg_isp1.h"
+#include "ifado_reg_isp2.h"
+#include "ifado_reg_isp_af.h"
+#include "ifado_reg_isp_af1.h"
+#include "ifado_reg_isp_alsc.h"
+#include "ifado_reg_isp_ci.h"
+#include "ifado_reg_isp_ct_spk.h"
+#include "ifado_reg_isp_decomp.h"
+#include "ifado_reg_isp_dnr00.h"
+#include "ifado_reg_isp_dnr01.h"
+#include "ifado_reg_isp_dnr02.h"
+#include "ifado_reg_isp_dnr03.h"
+#include "ifado_reg_isp_dnr04.h"
+#include "ifado_reg_isp_dnr05.h"
+#include "ifado_reg_isp_dnr06.h"
+#include "ifado_reg_isp_dnr07.h"
+#include "ifado_reg_isp_dobc.h"
+#include "ifado_reg_isp_dpc.h"
+#include "ifado_reg_isp_ee.h"
+#include "ifado_reg_isp_fbcd.h"
+#include "ifado_reg_isp_gain1.h"
+#include "ifado_reg_isp_hdr.h"
+#include "ifado_reg_isp_hdr1.h"
+#include "ifado_reg_isp_log.h"
+#include "ifado_reg_isp_lsc.h"
+#include "ifado_reg_isp_mlnr0.h"
+#include "ifado_reg_isp_mlnr1.h"
+#include "ifado_reg_isp_mload.h"
+#include "ifado_reg_isp_patgen.h"
+#include "ifado_reg_isp_pxl0.h"
+#include "ifado_reg_isp_pxl1.h"
+#include "ifado_reg_isp_rgbir.h"
+#include "ifado_reg_isp_rot.h"
+#include "ifado_reg_isp_shp0.h"
+#include "ifado_reg_isp_sta.h"
+#include "ifado_reg_isp_tnr.h"
+#include "ifado_reg_isp_tnr_log.h"
+#include "ifado_reg_isp_wdr0.h"
+#include "ifado_reg_isp_wdr1.h"
+#include "ifado_reg_isp_wdr2.h"
+#include "ifado_reg_isp_wdr3.h"
+#include "ifado_reg_isp_wdr4.h"
+#include "ifado_reg_isp_wdr5.h"
+#include "ifado_reg_isp_wdr6.h"
+#include "ifado_reg_isp_xnr.h"
+#include "ifado_reg_isp_xvr.h"
+#include "ifado_reg_isp_xvr2.h"
+#include "ifado_reg_isp_yee0.h"
+#include "ifado_reg_isp_yee1.h"
+#include "ifado_reg_isp_yee10.h"
+#include "ifado_reg_isp_yee11.h"
+#include "ifado_reg_isp_yee12.h"
+#include "ifado_reg_isp_yee2.h"
+#include "ifado_reg_isp_yuv0.h"
 #include "ms_platform.h"
 
 typedef enum
@@ -72,52 +72,52 @@ typedef enum
 
 typedef struct
 {
-    infinity6d_reg_isp0 isp0_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp1 isp1_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp2 isp2_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_af isp_af_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_af1 isp_af1_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_alsc isp_alsc_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_ci isp_ci_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_ct_spk isp_ct_spk_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_mlnr1 isp_mlnr1_cfg __attribute__((aligned(2)));
-    infinity6d_reg_isp_dnr03 isp_3dnr3_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_dnr04 isp_3dnr4_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_dnr05 isp_3dnr5_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_dnr06 isp_3dnr6_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_dnr07 isp_3dnr7_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_decomp isp_decomp_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_dpc isp_dpc_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_ee isp_ee_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_fbcd isp_fbcd0_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_fbcd isp_fbcd1_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_fbcd isp_fbcd2_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_fbcd isp_fbcd3_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_hdr isp_hdr_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_hdr1 isp_hdr1_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_lsc isp_lsc_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_mload isp_mload_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_patgen isp_patgen_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_pxl0 isp_pxl0_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_pxl1 isp_pxl1_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_rgbir isp_rgbir_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_rot isp_rot_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_shp0 isp_shp_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_sta isp_sta_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_tnr_log isp_tnr_log_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_tnr isp_tnr_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_wdr3 isp_wdr3_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_wdr4 isp_wdr4_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_wdr5 isp_wdr5_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_wdr6 isp_wdr6_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_xnr isp_xnr_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_xvr isp_xvr_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_xvr2 isp_xvr2_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_yee0 isp_yee00_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_yee1 isp_yee01_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_yee10 isp_yee10_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_yee11 isp_yee11_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_yuv0 isp_yuv_cfg __attribute__((aligned(1)));
+    ifado_reg_isp0 isp0_cfg __attribute__((aligned(1)));
+    ifado_reg_isp1 isp1_cfg __attribute__((aligned(1)));
+    ifado_reg_isp2 isp2_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_af isp_af_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_af1 isp_af1_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_alsc isp_alsc_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_ci isp_ci_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_ct_spk isp_ct_spk_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_mlnr1 isp_mlnr1_cfg __attribute__((aligned(2)));
+    ifado_reg_isp_dnr03 isp_3dnr3_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_dnr04 isp_3dnr4_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_dnr05 isp_3dnr5_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_dnr06 isp_3dnr6_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_dnr07 isp_3dnr7_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_decomp isp_decomp_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_dpc isp_dpc_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_ee isp_ee_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_fbcd isp_fbcd0_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_fbcd isp_fbcd1_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_fbcd isp_fbcd2_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_fbcd isp_fbcd3_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_hdr isp_hdr_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_hdr1 isp_hdr1_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_lsc isp_lsc_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_mload isp_mload_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_patgen isp_patgen_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_pxl0 isp_pxl0_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_pxl1 isp_pxl1_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_rgbir isp_rgbir_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_rot isp_rot_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_shp0 isp_shp_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_sta isp_sta_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_tnr_log isp_tnr_log_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_tnr isp_tnr_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_wdr3 isp_wdr3_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_wdr4 isp_wdr4_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_wdr5 isp_wdr5_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_wdr6 isp_wdr6_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_xnr isp_xnr_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_xvr isp_xvr_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_xvr2 isp_xvr2_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_yee0 isp_yee00_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_yee1 isp_yee01_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_yee10 isp_yee10_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_yee11 isp_yee11_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_yuv0 isp_yuv_cfg __attribute__((aligned(1)));
     IqWbgCfg_t wbg;
     u8 tbl_wdr[743];
     u32 isp_gain_p0;
@@ -127,19 +127,19 @@ typedef struct
 
 typedef struct
 {
-    infinity6d_reg_isp_gain1 isp_gain1_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_dobc isp_dobc0_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_dobc isp_dobc1_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_log isp_log_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_wdr0 isp_wdr0_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_wdr1 isp_wdr1_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_wdr2 isp_wdr2_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_dnr00 isp_3dnr0_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_dnr01 isp_3dnr1_cfg __attribute__((aligned(2)));
-    infinity6d_reg_isp_dnr02 isp_3dnr2_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_mlnr0 isp_mlnr0_cfg __attribute__((aligned(1)));
-    infinity6d_reg_isp_yee2 isp_yee02_cfg __attribute__((aligned(2)));
-    infinity6d_reg_isp_yee12 isp_yee12_cfg __attribute__((aligned(2)));
+    ifado_reg_isp_gain1 isp_gain1_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_dobc isp_dobc0_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_dobc isp_dobc1_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_log isp_log_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_wdr0 isp_wdr0_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_wdr1 isp_wdr1_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_wdr2 isp_wdr2_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_dnr00 isp_3dnr0_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_dnr01 isp_3dnr1_cfg __attribute__((aligned(2)));
+    ifado_reg_isp_dnr02 isp_3dnr2_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_mlnr0 isp_mlnr0_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_yee2 isp_yee02_cfg __attribute__((aligned(2)));
+    ifado_reg_isp_yee12 isp_yee12_cfg __attribute__((aligned(2)));
 } __attribute__((aligned(2))) HalIspRegShadowPerFrame_t;
 
 typedef enum

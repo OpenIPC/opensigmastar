@@ -1,8 +1,11 @@
-#ifndef _MI_ISP_IMPL_DATATYPE_H_
-#define _MI_ISP_IMPL_DATATYPE_H_
+#ifndef _IMPL_ISP_MI_ISP_IMPL_DATATYPE_H_
+#define _IMPL_ISP_MI_ISP_IMPL_DATATYPE_H_
 
+#include "mi_common_datatype.h"
 #include "../../interface/include/isp/mhal_vpe_isp.h"
+#include "mi_isp_datatype.h"
 #include "../../interface/include/isp/mi_isp_internal.h"
+#include "mi_sys_datatype.h"
 #include "../../interface/include/sys/mi_sys_internal.h"
 #include "../../interface/include/sys/mi_sys_internal_rel.h"
 #include "../common/hal_common/mhal_common.h"
@@ -15,12 +18,6 @@
 #include "hal_common/ifado/hal_mload.h"
 #include "hal_common/isp_utility.h"
 #include "hal_common/libcamera_private.h"
-#include "mi_common_datatype.h"
-#include "mi_isp_datatype.h"
-#include "mi_sys_datatype.h"
-
-struct CamOsHListNode_t;
-struct CamOsListHead_t;
 
 typedef enum
 {

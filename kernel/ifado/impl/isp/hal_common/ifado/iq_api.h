@@ -1,5 +1,5 @@
-#ifndef _IMPL_ISP_HAL_COMMON_IFADO_IQ_API_H_
-#define _IMPL_ISP_HAL_COMMON_IFADO_IQ_API_H_
+#ifndef _IMPL_ISP_HAL_COMMON_IFORD_IQ_API_H_
+#define _IMPL_ISP_HAL_COMMON_IFORD_IQ_API_H_
 
 #include "../ispalgo_types.h"
 #include "iq_regset.h"

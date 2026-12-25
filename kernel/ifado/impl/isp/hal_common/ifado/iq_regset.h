@@ -1,6 +1,7 @@
-#ifndef _IMPL_ISP_HAL_COMMON_IFADO_IQ_REGSET_H_
-#define _IMPL_ISP_HAL_COMMON_IFADO_IQ_REGSET_H_
+#ifndef _IMPL_ISP_HAL_COMMON_IFORD_IQ_REGSET_H_
+#define _IMPL_ISP_HAL_COMMON_IFORD_IQ_REGSET_H_
 
+#include "mi_isp_iq_datatype.h"
 #include "../../../common/hal_common/mhal_common.h"
 #include "../drv_isp_shadow.h"
 #include "../drv_ms_rwcfg.h"
@@ -8,9 +9,6 @@
 #include "../isp_3a_if.h"
 #include "../ispalgo_types.h"
 #include "iq_struct.h"
-#include "mi_isp_iq_datatype.h"
-
-struct __iq_handle_t;
 
 typedef enum
 {

@@ -2,10 +2,10 @@
 #define _IMPL_ISP_HAL_COMMON_DRV_MS_ISP_GENERAL_H_
 
 #include "../../../interface/include/isp/mhal_vpe_isp.h"
+#include "mi_sys_datatype.h"
 #include "../../common/hal_common/mhal_common.h"
 #include "cam_os_wrapper.h"
 #include "ifado/hal_isp_af.h"
-#include "mi_sys_datatype.h"
 
 typedef struct
 {

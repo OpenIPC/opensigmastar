@@ -2,6 +2,7 @@
 #define _IMPL_ISP_HAL_COMMON_LIBCAMERA_PRIVATE_H_
 
 #include "../../../interface/include/isp/mhal_vpe_isp.h"
+#include "mi_isp_hw_dep_datatype.h"
 #include "../../common/hal_common/hal_isp_cmdq_if.h"
 #include "../../common/hal_common/mhal_common.h"
 #include "../../sensor/drv/inc/sensorif/drv_sensor_if.h"
@@ -18,10 +19,7 @@
 #include "isp_3a_if.h"
 #include "isp_utility.h"
 #include "libcamera.h"
-#include "mi_isp_hw_dep_datatype.h"
 #include "ms_platform.h"
-
-struct MHAL_CMDQ_CmdqInterface_s;
 
 typedef struct
 {
