@@ -10,7 +10,7 @@ IFADO_LIBS := $(sort $(addprefix libmi_,common sys sensor vif isp scl rgn venc a
 
 IFADO_CFLAGS := -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -mthumb -O2 -ffunction-sections -fdata-sections \
 	-fPIC -DPIC -Wall -D_GNU_SOURCE -DCAM_OS_LINUX_USER -DMI_FD_TABLE_SIZE=46 -DMI_SYSCALL_CHECK_PID=TRUE
-IFADO_LDFLAGS := -shared -Wl,--hash-style=gnu -Wl,--gc-sections
+IFADO_LDFLAGS := -shared -static-libgcc -Wl,--exclude-libs,libgcc.a:libgcc_eh.a -Wl,--hash-style=gnu -Wl,--gc-sections
 
 ifado_src = $(wildcard $(IFADO)/$(1)/*.c) \
 	$(filter-out $(addprefix $(IFADO_BASE)/$(1)/,$(notdir $(wildcard $(IFADO)/$(1)/*.c))),$(wildcard $(IFADO_BASE)/$(1)/*.c))
@@ -30,7 +30,7 @@ $(call ifado_needs,$(call ifado_uses,'MI_COMMON_\|mi_print.h\|mi_syscall.h',libm
 $(call ifado_needs,$(call ifado_uses,'CamOs[A-Z]\|mi_syscall.h',libcam_os_wrapper),libcam_os_wrapper)
 
 IFADO_CFLAGS_libcam_os_wrapper := -Wno-sync-nand -funwind-tables -fstack-protector -DSIGMASTAR_MODULE_VERSION=OpenIPC
-IFADO_CFLAGS_libcam_fs_wrapper := -funwind-tables -fstack-protector -iquote $(IFADO_BASE)/libcam_os_wrapper \
+IFADO_CFLAGS_libcam_fs_wrapper := -fstack-protector -iquote $(IFADO_BASE)/libcam_os_wrapper \
 	-DSIGMASTAR_MODULE_VERSION=OpenIPC
 IFADO_CFLAGS_libispalgo := -O3 -DISPALGO_IFADO -I$(IFADO)/libcus3a -I$(IFADO_BASE)/libcus3a
 IFADO_LIBS_libispalgo := -lm
