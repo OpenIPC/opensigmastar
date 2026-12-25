@@ -7,33 +7,24 @@
 #include "reg_dphy_ana_common.h"
 #include "reg_dphy_dig_common.h"
 
-extern u32 g_au32OtpBanks[];
+#define CSI_PAD_NUM  3
+#define CSI_LANE_NUM 9
 
-extern u32 g_au32CsiBanks[];
+extern u32 g_au32CsiBanks[6];
 
-extern u32 g_au32CsiAtopBanks[];
+extern u32 g_au32CsiAtopBanks[1];
 
-extern u32 g_au32CsiAnaLaneSelect[3][9];
+extern u32 g_au32CsiAnaLaneSelect[CSI_PAD_NUM][CSI_LANE_NUM];
 
-extern u32 g_au32CsiAnaLanePnSwap[3][9];
+extern u32 g_au32CsiAnaLanePnSwap[CSI_PAD_NUM][CSI_LANE_NUM];
 
-extern u32 g_au32Csusmipi_padigLaneSelect[3][9];
+extern volatile MIPIGroup_t *g_ptMipiAtop[1];
 
-extern u32 g_au32Csusmipi_padigLanePnSwap[3][9];
+extern volatile DPHYAnaCommon_t *g_ptAna[2];
 
-extern volatile MIPIGroup_t *g_ptMipiAtop[];
+extern volatile DPHYdigCommon_t *g_ptDig[2];
 
-extern volatile DPHYAnaCommon_t *g_ptAna[];
-
-extern volatile DPHYdigCommon_t *g_ptDig[];
-
-extern volatile CSImacCommon_t *g_ptMac[];
-
-extern volatile void *g_ptChipTop;
-
-extern volatile u16 *g_ptOtp[];
-
-extern volatile u32 g_u32MipiMode;
+extern volatile CSImacCommon_t *g_ptMac[2];
 
 typedef enum
 {

@@ -140,8 +140,6 @@ int DRV_CSI_MacVCEn(u32 id, u8 vc_en);
 
 int DRV_CSI_AtopPdCh(u32 id, u8 nEn);
 
-void DRV_CSI_DbgSetRecvSize(u32 usmipi_pad, u32 uImgW, u32 uImgH);
-
 int DRV_CSI_DbgChkRecvSize(u32 usmipi_pad);
 
 int DRV_CSI_DbgShowRecvSize(u32 usmipi_pad, void *m);
@@ -158,7 +156,7 @@ s32 DRV_CSI_ClkInit(u32 u32SnrClkId);
 
 s32 DRV_CSI_ClkSetRate(u32 u32SnrClkId, u32 u32Rate);
 
-s32 DRV_CSI_ClkGetNodeRate(u32 u32SnrClkId, u32 *pu32Rate, void *m);
+s32 DRV_CSI_ClkGetNodeRate(u32 u32SnrClkId, u32 *pu32Rate);
 
 s32 DRV_CSI_ClkEnable(u32 u32SnrClkId);
 
@@ -169,5 +167,27 @@ void DRV_CSI_ClkDeInit(u32 u32SnrClkId);
 u32 DRV_CSI_CLK_GetRateByIdx(u32 u32SnrClkId, u32 idx);
 
 u32 DRV_CSI_CLK_GetClkDfs(u32 u32SnrClkId, u8 *u8ExtClkNumerator, u8 *u8ExtClkDenominator);
+
+int DRV_CSI_Init(void);
+
+int DRV_CSI_Deinit(void);
+
+void DRV_CSI_SetClkDivMac(u32 usmipi_pad, CsiClkDiv_e csi_mac_div, u32 gate, u32 inv);
+
+void DrvCsiSetVc0HsMode(u16 usmipi_pad, CsiVirtualChannel_e virtual_ch_num, u16 hs_mode);
+
+int DrvCsiSetClkDataSkip(u32 usmipi_pad, u8 rx_clk_skip_ns, u8 rx_data_skip_ns);
+
+s32 DRV_CSI_QueryLaneNum(u32 usmipi_pad, u8 *lane_num);
+
+s32 DRV_CSI_ClkGetRate(u32 u32SnrClkId, u32 *u32Rate);
+
+s32 DRV_CSI_CLKGetCurrentIdx(u32 u32SnrClkId);
+
+int DRV_CSI_MODULE_Init(void);
+
+void DRV_CSI_MODULE_Deinit(void);
+
+void DRV_CSI_ISR(int irq);
 
 #endif
