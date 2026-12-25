@@ -13,8 +13,8 @@
 void *MloadVA2PA(void *pVirAddr);
 
 static MloadMemAllocator_t g_stMloadMemAllocator = {0};
-static int g_s32MloadMemAllocatedCounter = 0;
-void *g_pIoBase = NULL;
+static int g_s32MloadMemAllocatedCounter;
+static void *g_pIoBase;
 
 int MloadSetMemAllocator(MloadMemAllocator_t *ptMemAllocator)
 {
@@ -211,7 +211,6 @@ void MloadRegW(u32 nDevId, MloadCmdqIf_t *pCmqInterface_t, u32 uBank, u32 uOffse
         *regAddr = regVal;
     }
 }
-EXPORT_SYMBOL(MloadRegW);
 
 void MloadRegR(u32 nDevId, MloadCmdqIf_t *pCmqInterface_t, u32 uBank, u32 uOffset, u16 *uValue)
 {
