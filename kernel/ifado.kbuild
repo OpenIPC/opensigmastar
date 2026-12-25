@@ -6,7 +6,7 @@
 IFD := ifado
 SS := $(srctree)/drivers/sstar
 
-IFD_ALL := $(patsubst $(src)/%.c,%.o,$(shell find $(src)/$(IFD) -name "*.c" | LC_ALL=C sort))
+IFD_ALL := $(patsubst $(src)/%.c,%.o,$(shell find $(src)/$(IFD) -name "*.c" ! -name stock_export.c | LC_ALL=C sort))
 IFD_IPU := $(filter $(IFD)/impl/ipu/% $(IFD)/interface/src/ipu/% $(IFD)/linux/init/ipu/%,$(IFD_ALL))
 IFD_SRC := $(filter-out $(IFD_IPU),$(IFD_ALL))
 
@@ -14,7 +14,9 @@ ccflags-y += -I$(src)/$(IFD) -I$(src)/../include/$(IFD) -I$(src)/../include/$(IF
 	-I$(src)/../include/$(IFD)/isp/$(IFD) -I$(src)/../include/$(IFD)/ipu/$(IFD) \
 	-I$(SS)/include -I$(SS)/include/$(IFD) \
 	-include $(src)/$(IFD)/param_prefix.h \
-	-Wno-strict-prototypes -Wno-declaration-after-statement -Wno-unused-variable
+	-Wno-strict-prototypes -Wno-declaration-after-statement -Wno-unused-variable -fno-inline
+
+$(foreach o,$(filter $(IFD)/linux/%,$(IFD_ALL)),$(eval CFLAGS_REMOVE_$(o) += -fno-inline))
 
 obj-m += mi.o
 
@@ -25,13 +27,21 @@ obj-m += mi_ipu.o
 mi_ipu-y := $(IFD_IPU)
 endif
 else
-IFD_OVER := $(filter-out $(IFD)/linux/module.o,$(IFD_ALL))
-ccflags-y += -D__DISABLE_EXPORTS
-mi-y := $(IFD_OVER) $(IFD)/stock.o
+IFD_OVER := $(IFD_ALL)
+ccflags-y += -D__DISABLE_EXPORTS -DIFADO_STOCK
+CFLAGS_REMOVE_$(IFD)/linux/export.o := -D__DISABLE_EXPORTS
+mi-y := $(IFD_OVER) $(IFD)/stock_export.o $(IFD)/stock.o
+CFLAGS_REMOVE_$(IFD)/stock_export.o := -D__DISABLE_EXPORTS
 
 quiet_cmd_ifd_stock = WEAKEN  $@
       cmd_ifd_stock = sh $(src)/../scripts/stock-over.sh $(NM) $(OBJCOPY) $(IFADO_STOCK) $@ $(filter %.o,$^)
-$(obj)/$(IFD)/stock.o: $(IFADO_STOCK) $(addprefix $(obj)/,$(IFD_OVER)) FORCE
+$(obj)/$(IFD)/stock.o: $(IFADO_STOCK) $(src)/../scripts/stock-over.sh $(addprefix $(obj)/,$(IFD_OVER)) FORCE
 	$(call if_changed,ifd_stock)
-targets += $(IFD)/stock.o
+
+quiet_cmd_ifd_export = EXPORT  $@
+      cmd_ifd_export = { echo '\#include <linux/export.h>'; \
+	$(READELF) -rW $(IFADO_STOCK) | awk '/^Relocation/ { t = /rel__ksymtab./ } t && $$1 ~ /^[0-9a-f]+$$/ && $$NF != "__ksymtab_strings" { print "extern int " $$NF "; EXPORT_SYMBOL(" $$NF ");" }'; } > $@
+$(obj)/$(IFD)/stock_export.c: $(IFADO_STOCK) FORCE
+	$(call if_changed,ifd_export)
+targets += $(IFD)/stock.o $(IFD)/stock_export.c
 endif
