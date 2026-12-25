@@ -17,11 +17,6 @@ static int max(int a, int b)
     return a > b ? a : b;
 }
 
-static int between(int value, int a, int b)
-{
-    return min(a, b) <= value && value <= max(a, b);
-}
-
 static MI_VG_Point_t point(int x, int y)
 {
     MI_VG_Point_t p = {x, y};
@@ -83,31 +78,31 @@ int IvaVG_RegionInfoCheck(MI_VgSet_t *user)
     return 0;
 }
 
+static int side_of(MI_VG_Point_t a, MI_VG_Point_t b, MI_VG_Point_t p)
+{
+    int64_t cross = (int64_t)(b.x - a.x) * (p.y - a.y) - (int64_t)(b.y - a.y) * (p.x - a.x);
+
+    return (cross > 0) - (cross < 0);
+}
+
 static int edges_cross(MI_VG_Point_t a1, MI_VG_Point_t a2, MI_VG_Point_t b1, MI_VG_Point_t b2)
 {
-    int adx = a1.x - a2.x, ady = a1.y - a2.y;
-    int bdx = b1.x - b2.x, bdy = b1.y - b2.y;
-    int det = bdx * ady - bdy * adx;
-    int ac, bc, x, y;
+    int64_t adx = a1.x - a2.x, ady = a1.y - a2.y;
+    int64_t bdx = b1.x - b2.x, bdy = b1.y - b2.y;
 
-    if (!det)
+    if (bdx * ady == bdy * adx)
         return 0;
-    ac = ady * a1.x - adx * a1.y;
-    bc = bdy * b1.x - bdx * b1.y;
-    x  = (ac * bdx - bc * adx) / det;
-    y  = (ac * bdy - bc * ady) / det;
-    if (!between(y, a1.y, a2.y) || !between(y, b1.y, b2.y))
-        return 0;
-    return (a1.x <= x && x <= a2.x && b1.x <= x && x <= b2.x) || (a2.x <= x && x <= a1.x && b2.x <= x && x <= b1.x);
+    return side_of(a1, a2, b1) * side_of(a1, a2, b2) <= 0 && side_of(b1, b2, a1) * side_of(b1, b2, a2) <= 0;
 }
 
 static int polygon_crosses_itself(const MI_VgSet_t *user)
 {
+    int count = user->line_number;
     int i, j;
 
-    for (i = 0; i < user->line_number; i++)
+    for (i = 0; i < count; i++)
     {
-        for (j = i + 2; j < user->line_number - 1; j++)
+        for (j = i + 2; j < count - !i; j++)
         {
             if (edges_cross(user->fp[i], user->sp[i], user->fp[j], user->sp[j]))
                 return 1;

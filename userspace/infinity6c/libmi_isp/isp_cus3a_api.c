@@ -8,7 +8,7 @@
 #include "mi_isp_hw_dep_datatype.h"
 #include "mi_isp_cus3a_api.h"
 #include "mi_isp_iq.h"
-#include "mi_isp_general.h"
+#include "isp_api_call.h"
 #include "isp/mi_isp_api_id.h"
 
 #define MI_ISP_SET(func, type)                                                             \

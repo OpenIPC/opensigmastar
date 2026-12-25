@@ -453,12 +453,6 @@ unsigned int Cus3AWaitIspFrameSync(int fd, int timeout)
 
 static int Cus3A_ProcAE(unsigned int nDev, int nCh)
 {
-    MI_ISP_AE_HW_STATISTICS_t *pgAvg = NULL;
-    MI_ISP_HISTO_HW_STATISTICS_t *pgHisto0 = NULL;
-    MI_ISP_HISTO_HW_STATISTICS_t *pgHisto1 = NULL;
-    MI_ISP_HISTO_HW_STATISTICS_t *pgHisto0_short = NULL;
-    MI_ISP_HISTO_HW_STATISTICS_t *pgHisto1_short = NULL;
-    MI_ISP_RGBIR_HISTO_HW_STATISTICS_t *pgRgbIrHisto = NULL;
     MI_ISP_AE_HW_STATISTICS_t *pAvg = NULL;
     MI_ISP_HISTO_HW_STATISTICS_t *pHisto0 = NULL;
     MI_ISP_HISTO_HW_STATISTICS_t *pHisto1 = NULL;
@@ -481,23 +475,6 @@ static int Cus3A_ProcAE(unsigned int nDev, int nCh)
         || ALGO_ADAPTOR(nDev, nCh, E_ALGO_TYPE_AE).AE.run == NULL)
         return 0;
 
-    pgAvg = CamOsMemAlloc(sizeof(MI_ISP_AE_HW_STATISTICS_t) * MAX_CUST_3A_DEV_NUM);
-    pgHisto0 = CamOsMemAlloc(sizeof(MI_ISP_HISTO_HW_STATISTICS_t) * MAX_CUST_3A_DEV_NUM);
-    pgHisto1 = CamOsMemAlloc(sizeof(MI_ISP_HISTO_HW_STATISTICS_t) * MAX_CUST_3A_DEV_NUM);
-    pgRgbIrHisto = CamOsMemAlloc(sizeof(MI_ISP_RGBIR_HISTO_HW_STATISTICS_t) * MAX_CUST_3A_DEV_NUM);
-    pgHisto0_short = CamOsMemAlloc(sizeof(MI_ISP_HISTO_HW_STATISTICS_t) * MAX_CUST_3A_DEV_NUM);
-    pgHisto1_short = CamOsMemAlloc(sizeof(MI_ISP_HISTO_HW_STATISTICS_t) * MAX_CUST_3A_DEV_NUM);
-
-    if (!pgAvg || !pgHisto0 || !pgHisto1 || !pgRgbIrHisto || !pgHisto0_short || !pgHisto1_short)
-        goto Cus3A_ProcAE_EXIT;
-
-    pAvg = &pgAvg[nDev];
-    pHisto0 = &pgHisto0[nDev];
-    pHisto1 = &pgHisto1[nDev];
-    pRgbIrHisto = &pgRgbIrHisto[nDev];
-    pHisto0_short = &pgHisto0_short[nDev];
-    pHisto1_short = &pgHisto1_short[nDev];
-
     memset(&tCusAeInfo, 0, sizeof(CusAEInfo_t));
     sret = MI_ISP_CUS3A_GetAeStatus(nDev, nCh, &tCusAeInfo);
     if (sret != MI_SUCCESS)
@@ -515,32 +492,47 @@ static int Cus3A_ProcAE(unsigned int nDev, int nCh)
             nStatisticChNum = nGroupSyncChNum > 8 ? 8 : nGroupSyncChNum;
         else
             nStatisticChNum = 1;
+    }
 
+    pAvg = CamOsMemAlloc(sizeof(MI_ISP_AE_HW_STATISTICS_t) * nStatisticChNum);
+    pHisto0 = CamOsMemAlloc(sizeof(MI_ISP_HISTO_HW_STATISTICS_t) * nStatisticChNum);
+    pHisto1 = CamOsMemAlloc(sizeof(MI_ISP_HISTO_HW_STATISTICS_t) * nStatisticChNum);
+    pRgbIrHisto = CamOsMemAlloc(sizeof(MI_ISP_RGBIR_HISTO_HW_STATISTICS_t) * nStatisticChNum);
+    pHisto0_short = CamOsMemAlloc(sizeof(MI_ISP_HISTO_HW_STATISTICS_t) * nStatisticChNum);
+    pHisto1_short = CamOsMemAlloc(sizeof(MI_ISP_HISTO_HW_STATISTICS_t) * nStatisticChNum);
+
+    if (!pAvg || !pHisto0 || !pHisto1 || !pRgbIrHisto || !pHisto0_short || !pHisto1_short)
+        goto Cus3A_ProcAE_EXIT;
+
+    if (tCusAeInfo.nChGroupID && nChSync3AType && nGroupSyncChNum)
+    {
         for (nChIdx = 0; nChIdx < nStatisticChNum; nChIdx++)
         {
             nDevId = tCusAeInfo.stSync3AChMap[nChIdx].nDevId;
             nChId = tCusAeInfo.stSync3AChMap[nChIdx].nCh;
 
-            sret = MI_ISP_AE_GetAeHwAvgStats(nDevId, nChId, &pgAvg[nDev * nChIdx]);
+            sret = MI_ISP_AE_GetAeHwAvgStats(nDevId, nChId, &pAvg[nChIdx]);
             if (sret != MI_SUCCESS)
                 goto Cus3A_ProcAE_EXIT;
 
-            sret = MI_ISP_AE_GetHisto0HwStats(nDevId, nChId, &pgHisto0[nDev * nChIdx]);
+            sret = MI_ISP_AE_GetHisto0HwStats(nDevId, nChId, &pHisto0[nChIdx]);
             if (sret != MI_SUCCESS)
                 goto Cus3A_ProcAE_EXIT;
 
-            sret = MI_ISP_AE_GetHisto1HwStats(nDevId, nChId, &pgHisto1[nDev * nChIdx]);
+            sret = MI_ISP_AE_GetHisto1HwStats(nDevId, nChId, &pHisto1[nChIdx]);
             if (sret != MI_SUCCESS)
-                memset(&pgHisto1[nDev * nChIdx], 0, sizeof(MI_ISP_HISTO_HW_STATISTICS_t));
+                memset(&pHisto1[nChIdx], 0, sizeof(MI_ISP_HISTO_HW_STATISTICS_t));
 
-            sret = MI_ISP_AE_GetHisto0HwStatsShort(nDevId, nChId, &pgHisto0_short[nDev * nChIdx]);
+            sret = MI_ISP_AE_GetHisto0HwStatsShort(nDevId, nChId, &pHisto0_short[nChIdx]);
             if (sret != MI_SUCCESS)
-                memset(&pgHisto0_short[nDev * nChIdx], 0, sizeof(MI_ISP_HISTO_HW_STATISTICS_t));
+                memset(&pHisto0_short[nChIdx], 0, sizeof(MI_ISP_HISTO_HW_STATISTICS_t));
 
-            sret = MI_ISP_AE_GetHisto1HwStatsShort(nDevId, nChId, &pgHisto1_short[nDev * nChIdx]);
+            sret = MI_ISP_AE_GetHisto1HwStatsShort(nDevId, nChId, &pHisto1_short[nChIdx]);
             if (sret != MI_SUCCESS)
-                memset(&pgHisto1_short[nDev * nChIdx], 0, sizeof(MI_ISP_HISTO_HW_STATISTICS_t));
+                memset(&pHisto1_short[nChIdx], 0, sizeof(MI_ISP_HISTO_HW_STATISTICS_t));
         }
+
+        memset(pRgbIrHisto, 0, sizeof(MI_ISP_RGBIR_HISTO_HW_STATISTICS_t));
     }
     else
     {
@@ -626,26 +618,24 @@ static int Cus3A_ProcAE(unsigned int nDev, int nCh)
     MI_ISP_CUS3A_SetAeParam(nDev, nCh, &tCusAeResult);
 
 Cus3A_ProcAE_EXIT:
-    if (pgAvg)
-        CamOsMemRelease(pgAvg);
-    if (pgHisto0)
-        CamOsMemRelease(pgHisto0);
-    if (pgHisto1)
-        CamOsMemRelease(pgHisto1);
-    if (pgRgbIrHisto)
-        CamOsMemRelease(pgRgbIrHisto);
-    if (pgHisto0_short)
-        CamOsMemRelease(pgHisto0_short);
-    if (pgHisto1_short)
-        CamOsMemRelease(pgHisto1_short);
+    if (pAvg)
+        CamOsMemRelease(pAvg);
+    if (pHisto0)
+        CamOsMemRelease(pHisto0);
+    if (pHisto1)
+        CamOsMemRelease(pHisto1);
+    if (pRgbIrHisto)
+        CamOsMemRelease(pRgbIrHisto);
+    if (pHisto0_short)
+        CamOsMemRelease(pHisto0_short);
+    if (pHisto1_short)
+        CamOsMemRelease(pHisto1_short);
 
     return 0;
 }
 
 static int Cus3A_ProcAWB(unsigned int nDev, int nCh)
 {
-    MI_ISP_AWB_HW_STATISTICS_t *pgAvg = NULL;
-    MI_ISP_AWB_HW_STATISTICS_t *pgAvgShort = NULL;
     MI_ISP_AWB_HW_STATISTICS_t *pAvg = NULL;
     MI_ISP_AWB_HW_STATISTICS_t *pAvgShort = NULL;
     CusAWBInfo_t tCusAwbInfo;
@@ -663,11 +653,9 @@ static int Cus3A_ProcAWB(unsigned int nDev, int nCh)
     if (ALGO_ADAPTOR(nDev, nCh, E_ALGO_TYPE_AWB).AWB.run == NULL)
         return 0;
 
-    pgAvg = CamOsMemAlloc(sizeof(MI_ISP_AWB_HW_STATISTICS_t) * MAX_CUST_3A_DEV_NUM);
-    if (!pgAvg)
+    pAvg = CamOsMemAlloc(sizeof(MI_ISP_AWB_HW_STATISTICS_t) * nStatisticChNum);
+    if (!pAvg)
         goto Cus3A_ProcAWB_EXIT;
-
-    pAvg = &pgAvg[nDev];
 
     memset(&tCusAwbInfo, 0, sizeof(CusAWBInfo_t));
     sret = MI_ISP_CUS3A_GetAwbStatus(nDev, nCh, &tCusAwbInfo);
@@ -684,7 +672,7 @@ static int Cus3A_ProcAWB(unsigned int nDev, int nCh)
             nDevId = tCusAwbInfo.stSync3AChMap[nChIdx].nDevId;
             nChId = tCusAwbInfo.stSync3AChMap[nChIdx].nCh;
 
-            sret = MI_ISP_AWB_GetAwbHwAvgStats(nDevId, nChId, &pgAvg[nDev * nChIdx]);
+            sret = MI_ISP_AWB_GetAwbHwAvgStats(nDevId, nChId, &pAvg[nChIdx]);
             if (sret != MI_SUCCESS)
                 goto Cus3A_ProcAWB_EXIT;
         }
@@ -709,11 +697,10 @@ static int Cus3A_ProcAWB(unsigned int nDev, int nCh)
 
     if (tCusAwbInfo.HDRMode)
     {
-        pgAvgShort = CamOsMemAlloc(sizeof(MI_ISP_AWB_HW_STATISTICS_t) * MAX_CUST_3A_DEV_NUM);
-        if (!pgAvgShort)
+        pAvgShort = CamOsMemAlloc(sizeof(MI_ISP_AWB_HW_STATISTICS_t) * nStatisticChNum);
+        if (!pAvgShort)
             goto Cus3A_ProcAWB_EXIT;
 
-        pAvgShort = &pgAvgShort[nDev];
         sret = MI_ISP_AWB_GetAwbHwAvgStatsShort(nDev, nCh, pAvgShort);
         if (sret != MI_SUCCESS)
             goto Cus3A_ProcAWB_EXIT;
@@ -743,10 +730,10 @@ static int Cus3A_ProcAWB(unsigned int nDev, int nCh)
     MI_ISP_CUS3A_SetAwbParam(nDev, nCh, &tCusAwbResult);
 
 Cus3A_ProcAWB_EXIT:
-    if (pgAvg)
-        CamOsMemRelease(pgAvg);
-    if (pgAvgShort)
-        CamOsMemRelease(pgAvgShort);
+    if (pAvg)
+        CamOsMemRelease(pAvg);
+    if (pAvgShort)
+        CamOsMemRelease(pAvgShort);
 
     return 0;
 }

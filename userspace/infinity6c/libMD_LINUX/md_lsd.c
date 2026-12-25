@@ -11,16 +11,9 @@
 #define LSD_FULL_IMAGE        0.9
 #define LSD_EDGE_MIN          10
 #define LSD_EDGE_MAX          60
-#define LSD_ANGLE_MIN         (1.8f * LSD_CELL * LSD_CELL)
+#define LSD_ANGLE_FG          (1.8f * LSD_CELL * LSD_CELL)
+#define LSD_ANGLE_SAD         (1.5f * LSD_CELL * LSD_CELL)
 #define LSD_BACKGROUND_WEIGHT 0xfbf4
-
-struct lsd_grid
-{
-    int cols;
-    int rows;
-    int block_w;
-    int block_h;
-};
 
 static const struct ive_thresh_ctrl copy_all    = {.mode = IVE_THRESH_TRUNC, .low = 0xff};
 static const struct ive_thresh_ctrl nonzero_max = {.mode = IVE_THRESH_BINARY, .max = 0xff};
@@ -41,8 +34,6 @@ void lsd_free(struct md_object *md)
 {
     struct md_lsd *lsd = &md->lsd;
 
-    lsd->current.phys[0] = lsd->current_buffer.phys[0];
-    lsd->current.virt[0] = lsd->current_buffer.virt[0];
     ive_free_image(&lsd->background);
     ive_free_image(&lsd->edges_background);
     ive_free_image(&lsd->edges_current);
@@ -53,8 +44,6 @@ void lsd_free(struct md_object *md)
     ive_free_image(&lsd->angle_background);
     ive_free_image(&lsd->angle_current);
     ive_free_image(&lsd->angle_sad);
-    ive_free_image(&lsd->current);
-    memset(&lsd->current_buffer, 0, sizeof(lsd->current_buffer));
     lsd->ready = 0;
 }
 
@@ -68,7 +57,7 @@ static int alloc_cells(const struct md_object *md, struct ive_image *img, enum i
     return ive_alloc_image(img, type, md->width / LSD_CELL, md->width / LSD_CELL, md->height / LSD_CELL, name);
 }
 
-static int lsd_init(struct md_object *md, const struct lsd_grid *grid)
+static int lsd_init(struct md_object *md)
 {
     struct md_lsd *lsd = &md->lsd;
 
@@ -81,14 +70,13 @@ static int lsd_init(struct md_object *md, const struct lsd_grid *grid)
         || alloc_frame(md, &lsd->angle_background, IVE_IMAGE_U8C1, "LSD_angle_bkg")
         || alloc_frame(md, &lsd->angle_current, IVE_IMAGE_U8C1, "LSD_angle_cur")
         || alloc_cells(md, &lsd->angle_sad, IVE_IMAGE_U16C1, "LSD_angle_sad")
-        || ive_alloc_image(&lsd->regions, IVE_IMAGE_U8C1, grid->cols, grid->cols, grid->rows, "LSDgmmoutori")
-        || alloc_frame(md, &lsd->current, IVE_IMAGE_U8C1, "uccurrent"))
+        || ive_alloc_image(&lsd->regions, IVE_IMAGE_U8C1, md->cols, md->cols, md->rows, "LSDgmmoutori"))
     {
         lsd_free(md);
         return MI_MD_RET_MALLOC_ERROR;
     }
-    lsd->current_buffer = lsd->current;
     lsd->tracking       = 0;
+    lsd->has_background = 0;
     lsd->level          = 1.0f;
     lsd->last_level     = 1.0f;
     lsd->ready          = 1;
@@ -100,8 +88,13 @@ static int update_background(struct md_object *md)
     struct ive_add_ctrl add = {IVE_ADD_TRUNCATING, LSD_BACKGROUND_WEIGHT, 0x10000 - LSD_BACKGROUND_WEIGHT};
     struct md_lsd *     lsd = &md->lsd;
 
-    if (md->frame == 1)
-        return ive_thresh(md->ive, &lsd->current, &lsd->background, &copy_all);
+    if (md->frame == 1 || !lsd->has_background)
+    {
+        if (ive_thresh(md->ive, &lsd->current, &lsd->background, &copy_all))
+            return -1;
+        lsd->has_background = 1;
+        return 0;
+    }
     if (md->frame > 1)
         return ive_add(md->ive, &lsd->background, &lsd->current, &lsd->background, &add);
     return 0;
@@ -151,7 +144,8 @@ static void drop_objects(struct md_object *md, MDOBJ_DATA_t *out)
 static int restart(struct md_object *md, MDOBJ_DATA_t *out)
 {
     md->lsd.tracking = 0;
-    memset(md->gmm.model, 0, gmm_model_size(md));
+    if (md->alg == MDALG_MODE_FG)
+        memset(md->gmm.model, 0, gmm_model_size(md));
     drop_objects(md, out);
     if (ive_thresh(md->ive, &md->lsd.current, &md->lsd.background, &copy_all))
         return -1;
@@ -159,66 +153,56 @@ static int restart(struct md_object *md, MDOBJ_DATA_t *out)
     return 0;
 }
 
-static int is_real_motion(const struct md_object *md, const struct lsd_grid *grid, const struct ive_ccl_blob *blob,
-                          uint8_t label)
+static int block_column(const struct md_object *md, int cell)
 {
-    const struct md_lsd *  lsd       = &md->lsd;
-    int                    cells     = lsd->edges_sad.width * lsd->edges_sad.height;
-    int                    row       = (grid->block_w * blob->top) / LSD_CELL;
-    int                    last      = (grid->block_h * blob->right) / LSD_CELL;
-    const uint8_t *        region    = lsd->regions.virt[0] + row * LSD_CELL / grid->block_w * grid->cols;
-    const uint8_t *        edge      = lsd->edges_sad.virt[0];
-    const uint16_t *       angle     = (const uint16_t *)lsd->angle_sad.virt[0];
-    int                    count     = 0;
-    int                    edge_sum  = 0;
-    int                    angle_sum = 0;
-    int                    x;
+    int offset = cell * LSD_CELL - md->roi_x;
 
-    for (x = (grid->block_h * blob->left) / LSD_CELL; x <= last; x++)
+    return offset > 0 ? offset / (md->roi_w / md->cols) : 0;
+}
+
+static int is_real_motion(const struct md_object *md, const struct ive_ccl_blob *blob, uint8_t label)
+{
+    const struct md_lsd *lsd       = &md->lsd;
+    int                  block_w   = md->roi_w / md->cols;
+    int                  block_h   = md->roi_h / md->rows;
+    int                  row       = (md->roi_y + block_h * blob->top) / LSD_CELL;
+    int                  last      = (md->roi_x + block_w * blob->right) / LSD_CELL;
+    const uint8_t *      region    = lsd->regions.virt[0] + blob->top * md->cols;
+    const uint8_t *      edge      = lsd->edges_sad.virt[0] + row * lsd->edges_sad.stride[0];
+    const uint16_t *     angle     = (const uint16_t *)lsd->angle_sad.virt[0] + row * lsd->angle_sad.stride[0];
+    float                angle_min = md->alg == MDALG_MODE_FG ? LSD_ANGLE_FG : LSD_ANGLE_SAD;
+    int                  count     = 0;
+    int                  edge_sum  = 0;
+    int                  angle_sum = 0;
+    int                  x;
+
+    if (row >= lsd->edges_sad.height)
+        return 0;
+    for (x = (md->roi_x + block_w * blob->left) / LSD_CELL; x <= last && x < lsd->edges_sad.width; x++)
     {
-        int cell = row * lsd->edges_sad.stride[0] + x;
-
-        if (cell < cells && region[x * LSD_CELL / grid->block_h] == label)
+        if (region[block_column(md, x)] == label)
         {
             count++;
-            edge_sum += edge[cell];
-            angle_sum += angle[cell];
+            edge_sum += edge[x];
+            angle_sum += angle[x];
         }
     }
     if (!count || edge_sum < LSD_EDGE_MIN * count)
         return 0;
     if (edge_sum == LSD_EDGE_MIN * count || edge_sum > LSD_EDGE_MAX * count)
         return 1;
-    return (float)angle_sum > LSD_ANGLE_MIN * (float)count;
+    return (float)angle_sum > angle_min * (float)count;
 }
 
-static void erase_blob(const struct md_object *md, const struct lsd_grid *grid, const struct ive_ccl_blob *blob)
+static void erase_blob(const struct md_object *md, const struct ive_ccl_blob *blob)
 {
     int y;
 
     for (y = blob->top; y <= blob->bottom; y++)
-        memset(md->lsd.regions.virt[0] + y * grid->cols + blob->left, 0, blob->right - blob->left + 1);
+        memset(md->lsd.regions.virt[0] + y * md->cols + blob->left, 0, blob->right - blob->left + 1);
 }
 
-static void report_objects(const struct md_object *md, const struct lsd_grid *grid, MDOBJ_DATA_t *out)
-{
-    const struct ive_ccl_blob *blob = md->ccl.blob;
-    MDOBJ_t *                  object;
-    int                        i;
-
-    out->u8RegionNum = md->ccl.count;
-    for (i = 0; i < md->ccl.count; i++, blob++)
-    {
-        object            = &out->astRegion[i];
-        object->u32Area   = blob->area * grid->block_w * grid->block_h;
-        object->u16Left   = blob->left * grid->block_h + md->roi_x;
-        object->u16Right  = (blob->right + 1) * grid->block_h + md->roi_x - 1;
-        object->u16Top    = blob->top * grid->block_w + md->roi_y;
-        object->u16Bottom = (blob->bottom + 1) * grid->block_w + md->roi_y - 1;
-    }
-}
-
-static int filter_objects(struct md_object *md, const struct lsd_grid *grid, MDOBJ_DATA_t *out)
+static int filter_objects(struct md_object *md, MDOBJ_DATA_t *out)
 {
     struct md_lsd *lsd   = &md->lsd;
     uint32_t       total = 0;
@@ -229,13 +213,13 @@ static int filter_objects(struct md_object *md, const struct lsd_grid *grid, MDO
         return -1;
     for (i = 0; i < md->ccl.count; i++)
         total += md->ccl.blob[i].area;
-    if (total > LSD_FULL_IMAGE * (grid->rows * grid->cols))
+    if (total > LSD_FULL_IMAGE * (md->rows * md->cols))
         return restart(md, out);
 
     for (i = 0; i < md->ccl.count; i++)
     {
-        if (!is_real_motion(md, grid, &md->ccl.blob[i], i + 1))
-            erase_blob(md, grid, &md->ccl.blob[i]);
+        if (!is_real_motion(md, &md->ccl.blob[i], i + 1))
+            erase_blob(md, &md->ccl.blob[i]);
     }
     ive_sync_image(&lsd->regions, IVE_OWNER_HW);
     lsd->regions.owner = IVE_OWNER_NONE;
@@ -247,19 +231,25 @@ static int filter_objects(struct md_object *md, const struct lsd_grid *grid, MDO
         drop_objects(md, out);
         return -1;
     }
-    report_objects(md, grid, out);
+    md_report_objects(md, out);
     return 0;
 }
 
-static int detect(struct md_object *md, const struct lsd_grid *grid, const struct md_image *image, MDOBJ_DATA_t *out)
+static struct ive_image wrap_image(const struct md_object *md, const struct md_image *image)
+{
+    struct ive_image wrapped = {.type = IVE_IMAGE_U8C1, .width = md->width, .height = md->height};
+
+    wrapped.stride[0] = md->stride;
+    wrapped.phys[0]   = image->phys;
+    wrapped.virt[0]   = image->virt;
+    return wrapped;
+}
+
+static int detect(struct md_object *md, const struct md_image *image, MDOBJ_DATA_t *out)
 {
     struct md_lsd *lsd = &md->lsd;
 
-    if (!image->phys || image->phys == (uintptr_t)image->virt)
-    {
-        lsd->current.phys[0] = (uintptr_t)image->virt;
-        lsd->current.virt[0] = image->virt;
-    }
+    lsd->current = wrap_image(md, image);
     if (update_background(md) || compare_images(md))
         return -1;
 
@@ -274,24 +264,16 @@ static int detect(struct md_object *md, const struct lsd_grid *grid, const struc
         return 0;
     if (lsd->last_level != 0.0f && fabsf(lsd->last_level - lsd->level) > LSD_LEVEL_JUMP)
         return restart(md, out);
-    return filter_objects(md, grid, out);
+    return filter_objects(md, out);
 }
 
 static int run_detection(struct md_object *md, const struct md_image *image, MDOBJ_DATA_t *out)
 {
-    struct lsd_grid grid = {md->cols, md->rows};
-    int             ret;
+    int ret;
 
-    if (md->alg == MDALG_MODE_FRAMEDIFF)
-    {
-        grid.cols = (uint8_t)(md->width >> (md->mb_size + 2));
-        grid.rows = (uint8_t)(md->height >> (md->mb_size + 2));
-    }
-    if (md->width % LSD_CELL || !grid.cols || !grid.rows)
+    if (md->width % LSD_CELL || !md->cols || !md->rows)
         return MI_MD_RET_INVALID_PARAMETER;
-    grid.block_w = md->width / grid.cols;
-    grid.block_h = md->height / grid.rows;
-    if (grid.block_w < LSD_MIN_BLOCK || grid.block_h < LSD_MIN_BLOCK)
+    if (md->roi_w / md->cols < LSD_MIN_BLOCK || md->roi_h / md->rows < LSD_MIN_BLOCK)
         return MI_MD_RET_INVALID_PARAMETER;
     if (md->lsd.open != 1)
     {
@@ -299,18 +281,13 @@ static int run_detection(struct md_object *md, const struct md_image *image, MDO
             lsd_free(md);
         return 0;
     }
-    if (md->alg != MDALG_MODE_FG)
-    {
-        md_reset_current(md);
-        return MI_MD_RET_INVALID_PARAMETER;
-    }
     if (!md->lsd.ready)
     {
-        ret = lsd_init(md, &grid);
+        ret = lsd_init(md);
         if (ret)
             return ret;
     }
-    return detect(md, &grid, image, out) ? MI_MD_RET_INVALID_PARAMETER : 0;
+    return detect(md, image, out) ? MI_MD_RET_INVALID_PARAMETER : 0;
 }
 
 int md_light_switch(struct md_object *md, const struct md_image *image, MDOBJ_DATA_t *out)

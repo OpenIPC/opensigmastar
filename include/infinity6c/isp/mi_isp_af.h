@@ -1,0 +1,70 @@
+#ifndef _MI_ISP_AF_H_
+#define _MI_ISP_AF_H_
+
+#include "mi_common_datatype.h"
+#include "mi_isp_af_datatype.h"
+#include "mi_isp_iq_datatype.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+MI_S32 MI_ISP_AF_QueryInfo(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_QueryInfoType_t *data);
+MI_S32 MI_ISP_AF_SetHwWin(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_HwWinType_t *data);
+MI_S32 MI_ISP_AF_GetHwWin(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_HwWinType_t *data);
+MI_S32 MI_ISP_AF_SetHwFilterAttr(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_HwFilterAttrType_t *data);
+MI_S32 MI_ISP_AF_GetHwFilterAttr(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_HwFilterAttrType_t *data);
+MI_S32 MI_ISP_AF_SetHwFilterSq(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_HwFilterSqType_t *data);
+MI_S32 MI_ISP_AF_GetHwFilterSq(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_HwFilterSqType_t *data);
+MI_S32 MI_ISP_AF_SetHwBnr(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_HwBnrType_t *data);
+MI_S32 MI_ISP_AF_GetHwBnr(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_HwBnrType_t *data);
+MI_S32 MI_ISP_AF_SetHwYParam(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_HwYParamType_t *data);
+MI_S32 MI_ISP_AF_GetHwYParam(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_HwYParamType_t *data);
+MI_S32 MI_ISP_AF_SetHwSource(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_HwSourceType_e *data);
+MI_S32 MI_ISP_AF_GetHwSource(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_HwSourceType_e *data);
+MI_S32 MI_ISP_AF_SetHwPreFilter(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_HwPrefilterType_t *data);
+MI_S32 MI_ISP_AF_GetHwPreFilter(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_HwPrefilterType_t *data);
+MI_S32 MI_ISP_AF_SetHwYMap(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_HwYMapType_t *data);
+MI_S32 MI_ISP_AF_GetHwYMap(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_HwYMapType_t *data);
+MI_S32 MI_ISP_AF_SetHwLdg(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_HwLdgType_t *data);
+MI_S32 MI_ISP_AF_GetHwLdg(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_HwLdgType_t *data);
+MI_S32 MI_ISP_AF_SetHwPeakMode(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_HwPeakModeType_t *data);
+MI_S32 MI_ISP_AF_GetHwPeakMode(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_HwPeakModeType_t *data);
+MI_S32 MI_ISP_AF_SetAttr(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_AttrType_t *data);
+MI_S32 MI_ISP_AF_GetAttr(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_AttrType_t *data);
+MI_S32 MI_ISP_AF_SetMotor(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_MotorType_t *data);
+MI_S32 MI_ISP_AF_GetMotor(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_MotorType_t *data);
+MI_S32 MI_ISP_AF_SetAccWeight(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_AccWeightType_t *data);
+MI_S32 MI_ISP_AF_GetAccWeight(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_AccWeightType_t *data);
+MI_S32 MI_ISP_AF_SetOneShot(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_OneShotType_t *data);
+MI_S32 MI_ISP_AF_GetOneShot(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_OneShotType_t *data);
+MI_S32 MI_ISP_AF_SetSceneChange(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_SceneChangeType_t *data);
+MI_S32 MI_ISP_AF_GetSceneChange(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_SceneChangeType_t *data);
+MI_S32 MI_ISP_AF_SetSearchStart(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_SearchStartType_t *data);
+MI_S32 MI_ISP_AF_GetSearchStart(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_SearchStartType_t *data);
+MI_S32 MI_ISP_AF_SetSearch(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_SearchType_t *data);
+MI_S32 MI_ISP_AF_GetSearch(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_SearchType_t *data);
+MI_S32 MI_ISP_AF_GetVersionInfo(MI_U32 DevId, MI_U32 Channel, MI_ISP_AF_VerInfoType_t *data);
+MI_S32 MI_ISP_AF_SetHwWinCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 MI_ISP_AF_SetHwFilterAttrCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 MI_ISP_AF_SetHwFilterSqCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 MI_ISP_AF_SetHwBnrCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 MI_ISP_AF_SetHwYParamCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 MI_ISP_AF_SetHwSourceCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 MI_ISP_AF_SetHwPreFilterCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 MI_ISP_AF_SetHwYMapCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 MI_ISP_AF_SetHwLdgCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 MI_ISP_AF_SetHwPeakModeCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 MI_ISP_AF_SetAttrCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 MI_ISP_AF_SetMotorCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 MI_ISP_AF_SetAccWeightCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 MI_ISP_AF_SetOneShotCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 MI_ISP_AF_SetSceneChangeCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 MI_ISP_AF_SetSearchStartCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 MI_ISP_AF_SetSearchCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

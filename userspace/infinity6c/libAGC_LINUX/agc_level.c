@@ -30,11 +30,11 @@ static void set_drop_threshold(struct agc_level *level, int db)
     level->peak_threshold = peak_level[index];
 }
 
-void agc_level_init(struct agc_level *level, int hop)
+void agc_level_init(struct agc_level *level, int hop, int blocks)
 {
     memset(level, 0, sizeof(*level));
     level->hop    = hop;
-    level->blocks = hop ? AGC_FRAME / hop : 0;
+    level->blocks = blocks;
     set_drop_threshold(level, -3);
     level->noise_gate    = -60.0f;
     level->attack_time   = 1;

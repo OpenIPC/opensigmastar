@@ -11,13 +11,16 @@ struct equalize_memory
     MI_U8  map[LEVELS];
 };
 
-static void count_pixels(MI_U32 *histogram, const MI_U8 *data, MI_U32 pixels)
+static void count_pixels(MI_U32 *histogram, const MI_U8 *data, int stride, int width, int height)
 {
-    MI_U32 i;
+    int x, y;
 
     memset(histogram, 0, LEVELS * sizeof(*histogram));
-    for (i = 0; i < pixels; i++)
-        histogram[data[i]]++;
+    for (y = 0; y < height; y++, data += stride)
+    {
+        for (x = 0; x < width; x++)
+            histogram[data[x]]++;
+    }
 }
 
 static int accumulate(MI_U32 *histogram)
@@ -52,7 +55,7 @@ MI_S32 MI_MVE_EqualizeHist_PureC(struct mve_handle *mve, MI_IVE_SrcImage_t *pstS
     struct equalize_memory *memory;
     const MI_U8 *           src;
     MI_U8 *                 dst;
-    MI_U32                  i, pixels;
+    int                     x, y, src_stride, dst_stride;
 
     MVE_CHECK_HANDLE(mve, MVE_ERR_NOT_INIT);
     if (!pstSrc)
@@ -63,15 +66,19 @@ MI_S32 MI_MVE_EqualizeHist_PureC(struct mve_handle *mve, MI_IVE_SrcImage_t *pstS
         !pstEqualizeHistCtrl->stMem.pu8VirAddr)
         return MVE_ERR_NOT_ALLOCATED;
 
-    memory = (struct equalize_memory *)pstEqualizeHistCtrl->stMem.pu8VirAddr;
-    pixels = pstSrc->u16Width * pstSrc->u16Height;
-    src    = pstSrc->apu8VirAddr[0];
-    dst    = pstDst->apu8VirAddr[0];
+    memory     = (struct equalize_memory *)pstEqualizeHistCtrl->stMem.pu8VirAddr;
+    src        = pstSrc->apu8VirAddr[0];
+    dst        = pstDst->apu8VirAddr[0];
+    src_stride = mve_row_length(pstSrc);
+    dst_stride = pstDst->azu16Stride[0] < pstSrc->u16Width ? pstSrc->u16Width : pstDst->azu16Stride[0];
 
-    count_pixels(memory->histogram, src, pixels);
-    build_map(memory, accumulate(memory->histogram), pixels);
-    for (i = 0; i < pixels; i++)
-        dst[i] = memory->map[src[i]];
+    count_pixels(memory->histogram, src, src_stride, pstSrc->u16Width, pstSrc->u16Height);
+    build_map(memory, accumulate(memory->histogram), pstSrc->u16Width * pstSrc->u16Height);
+    for (y = 0; y < pstSrc->u16Height; y++, src += src_stride, dst += dst_stride)
+    {
+        for (x = 0; x < pstSrc->u16Width; x++)
+            dst[x] = memory->map[src[x]];
+    }
     return MVE_OK;
 }
 

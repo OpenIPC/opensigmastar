@@ -73,7 +73,7 @@ MI_CV_RetCode_e MI_CV_GenBIN(MI_CV_Handle_t hCv, MI_CV_BufBlock_t *pstBinBuf)
     }
 
     pstBinBuf->u32BufSz = s32MapNum * sizeof(int16_t) + sizeof(MI_Header_t);
-    pstBinBuf->pBufAddr = ALG_Malloc(pstBinBuf->u32BufSz);
+    pstBinBuf->pBufAddr = ALG_MallocBy(&pHandle->stMemCb, pstBinBuf->u32BufSz);
     if (pstBinBuf->pBufAddr == NULL)
     {
         ALG_MAP_Release(pHandle->pstMapGenConf, pHandle->pstMapGenPara);

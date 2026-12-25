@@ -1553,6 +1553,19 @@ static inline MI_S32 _MI_VDF_SetReslutMd(MI_VDF_CHANNEL VdfChn, MI_U8 *pRstBuf, 
     return ret;
 }
 
+static inline MI_S32 _MI_VDF_ProcessMd(MI_VDF_CHANNEL VdfChn, MI_U8 *pRstBuf, MI_U32 u32Len, MD_HANDLE handle,
+                                       MI_VDF_MdAttr_t *pstMdAttr, MI_VDF_ImgStl_t *pstImgSTL)
+{
+    MI_S32 ret = _MI_VDF_RunMd(VdfChn, handle, (const MI_MD_IMG_t *)&pstImgSTL->image);
+
+    if (ret < 0 && MDALG_MODE_FG == pstMdAttr->stMdStaticParamsIn.md_alg_mode)
+    {
+        return ret;
+    }
+
+    return _MI_VDF_SetReslutMd(VdfChn, pRstBuf, u32Len, handle, pstMdAttr, pstImgSTL);
+}
+
 static inline MI_S32 _MI_VDF_RunOd(MI_VDF_CHANNEL VdfChn, OD_HANDLE handle, const MI_OD_IMG_t *pImage)
 {
     MI_S32 ret = MI_SUCCESS;
@@ -2107,13 +2120,12 @@ void *MI_VDF_VdfCalcRstTask(void *argu)
                         g_stVdfProcDebug.u32DumpImageNum[VdfChn]--;
                     }
 
-                    if (E_MI_VDF_WORK_MODE_MD == eWorkMode)
+                    if (E_MI_VDF_WORK_MODE_MD == eWorkMode
+                        && MI_SUCCESS == _MI_VDF_ProcessMd(VdfChn, (MI_U8 *)pVirAddr, stBufInfo.stRawData.u32BufSize,
+                                                           g_stVdfSrcMgr.stChnInfo[VdfChn].phandle,
+                                                           &g_stVdfSrcMgr.stChnInfo[VdfChn].stAttr.stMdAttr,
+                                                           pstImageStl))
                     {
-                        _MI_VDF_RunMd(VdfChn, g_stVdfSrcMgr.stChnInfo[VdfChn].phandle,
-                                       (const MI_MD_IMG_t *)&pstImageStl->image);
-                        _MI_VDF_SetReslutMd(VdfChn, (MI_U8 *)pVirAddr, stBufInfo.stRawData.u32BufSize,
-                                             g_stVdfSrcMgr.stChnInfo[VdfChn].phandle,
-                                             &g_stVdfSrcMgr.stChnInfo[VdfChn].stAttr.stMdAttr, pstImageStl);
                         _MI_VDF_FinishBuf(g_hVDFDev, hBufHandle);
                         g_stVdfSrcMgr.stChnInfo[VdfChn].u32OutDoneCnt++;
                         VDF_DBG("call _MI_VDF_FinishBuf(), vdfChn=%d, hBufHandle=%ld\n", VdfChn, hBufHandle);
@@ -2551,10 +2563,11 @@ MI_S32 MI_VDF_SetChnAttr(MI_VDF_CHANNEL VdfChn, const MI_VDF_ChnAttr_t *pstAttr)
             else
             {
                 VDF_ERR("Set MD param error! In: sensitivity=%u, learn_rate=%u, md_thr=%u, obj_num_max=%u\n",
-                        g_stVdfSrcMgr.stChnInfo[VdfChn].stAttr.stMdAttr.stMdDynamicParamsIn.sensitivity,
-                        g_stVdfSrcMgr.stChnInfo[VdfChn].stAttr.stMdAttr.stMdDynamicParamsIn.learn_rate,
-                        g_stVdfSrcMgr.stChnInfo[VdfChn].stAttr.stMdAttr.stMdDynamicParamsIn.md_thr,
-                        g_stVdfSrcMgr.stChnInfo[VdfChn].stAttr.stMdAttr.stMdDynamicParamsIn.obj_num_max);
+                        pstAttr->stMdAttr.stMdDynamicParamsIn.sensitivity,
+                        pstAttr->stMdAttr.stMdDynamicParamsIn.learn_rate,
+                        pstAttr->stMdAttr.stMdDynamicParamsIn.md_thr,
+                        pstAttr->stMdAttr.stMdDynamicParamsIn.obj_num_max);
+                ret = MI_ERR_VDF_ILLEGAL_PARAM;
             }
             break;
         }
@@ -2578,9 +2591,10 @@ MI_S32 MI_VDF_SetChnAttr(MI_VDF_CHANNEL VdfChn, const MI_VDF_ChnAttr_t *pstAttr)
             else
             {
                 VDF_ERR("Set OD param error! In: thd_tamper=%u, tamper_blk_thd=%u, min_duration=%u\n",
-                        g_stVdfSrcMgr.stChnInfo[VdfChn].stAttr.stOdAttr.stOdDynamicParamsIn.thd_tamper,
-                        g_stVdfSrcMgr.stChnInfo[VdfChn].stAttr.stOdAttr.stOdDynamicParamsIn.tamper_blk_thd,
-                        g_stVdfSrcMgr.stChnInfo[VdfChn].stAttr.stOdAttr.stOdDynamicParamsIn.min_duration);
+                        pstAttr->stOdAttr.stOdDynamicParamsIn.thd_tamper,
+                        pstAttr->stOdAttr.stOdDynamicParamsIn.tamper_blk_thd,
+                        pstAttr->stOdAttr.stOdDynamicParamsIn.min_duration);
+                ret = MI_ERR_VDF_ILLEGAL_PARAM;
             }
             break;
         }

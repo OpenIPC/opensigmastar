@@ -9,7 +9,10 @@
 #include "mi_isp_awb_datatype.h"
 #include "mi_isp_af_datatype.h"
 #include "mi_isp_iq.h"
-#include "mi_isp_general.h"
+#include "mi_isp_ae.h"
+#include "mi_isp_af.h"
+#include "mi_isp_awb.h"
+#include "isp_api_call.h"
 #include "isp/mi_isp_api_id.h"
 
 
@@ -31,6 +34,9 @@
     MI_S32 s32Ret = MI_SUCCESS;                  \
     type *stParam = calloc(1, sizeof(type));     \
                                                  \
+    if (stParam == NULL)                         \
+        return MI_ERR_ISP_NOMEM;                 \
+                                                 \
     memcpy(stParam, param_ary[0], sizeof(type)); \
     s32Ret = func(DevId, Channel, stParam);      \
     free(stParam);                               \
@@ -41,7 +47,11 @@
     {                                            \
         type *stParam = calloc(1, sizeof(type)); \
                                                  \
-        memset(stParam, 0, sizeof(type));        \
+        if (stParam == NULL)                     \
+        {                                        \
+            s32Ret = MI_ERR_ISP_NOMEM;           \
+            break;                               \
+        }                                        \
         s32Ret = func(DevId, Channel, stParam);  \
         free(stParam);                           \
     } while (0)
@@ -638,7 +648,7 @@ MI_S32 MI_ISP_IQ_SetDayNightDetection(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_Da
     s32Ret1 = MI_ISP_AE_SetDayNightDetection(DevId, Channel, (MI_ISP_AE_DaynightDetectionType_t *)data);
     s32Ret2 = MI_ISP_AWB_SetDayNightDetection(DevId, Channel, (MI_ISP_AWB_DaynightDetectionType_t *)data);
 
-    return s32Ret1 & s32Ret2;
+    return s32Ret1 != MI_SUCCESS ? s32Ret1 : s32Ret2;
 }
 
 MI_S32 MI_ISP_IQ_GetDayNightDetection(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_DaynightDetectionType_t *data)
@@ -654,7 +664,7 @@ MI_S32 MI_ISP_IQ_QueryDayNightInfo(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_Dayni
     s32Ret1 = MI_ISP_AE_QueryDayNightInfo(DevId, Channel, (MI_ISP_AE_DaynightInfoType_t *)data);
     s32Ret2 = MI_ISP_AWB_QueryDayNightInfo(DevId, Channel, (MI_ISP_AWB_DaynightInfoType_t *)data);
 
-    return s32Ret1 & s32Ret2;
+    return s32Ret1 != MI_SUCCESS ? s32Ret1 : s32Ret2;
 }
 
 MI_S32 MI_ISP_IQ_SetALSC_ADJ(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_ADJ_t *data)

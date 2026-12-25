@@ -44,6 +44,18 @@ void resize_bilinear_c4(const unsigned char* src, int srcw, int srch, unsigned c
     return resize_bilinear_c4(src, srcw, srch, srcw * 4, dst, w, h, w * 4);
 }
 
+static unsigned char* repeat_column(const unsigned char* src, int srch, int srcstride, int channels)
+{
+    unsigned char* pair = new unsigned char[srch * channels * 2];
+
+    for (int y = 0; y < srch; y++)
+    {
+        memcpy(pair + y * channels * 2, src + y * srcstride, channels);
+        memcpy(pair + y * channels * 2 + channels, src + y * srcstride, channels);
+    }
+    return pair;
+}
+
 void resize_bilinear_c1(const unsigned char* src, int srcw, int srch, int srcstride, unsigned char* dst, int w, int h, int stride)
 {
     const int INTER_RESIZE_COEF_BITS=11;
@@ -54,6 +66,14 @@ void resize_bilinear_c1(const unsigned char* src, int srcw, int srch, int srcstr
     double scale_y = (double)srch / h;
 
     int* buf = new int[w + h + w + h];
+    unsigned char* pair = 0;
+
+    if (srcw == 1)
+    {
+        pair = repeat_column(src, srch, srcstride, 1);
+        src = pair;
+        srcstride = 2;
+    }
 
     int* xofs = buf;//new int[w];
     int* yofs = buf + w;//new int[h];
@@ -81,7 +101,7 @@ void resize_bilinear_c1(const unsigned char* src, int srcw, int srch, int srcstr
         }
         if (sx >= srcw - 1)
         {
-            sx = srcw - 2;
+            sx = std::max(srcw - 2, 0);
             fx = 1.f;
         }
 
@@ -297,6 +317,7 @@ void resize_bilinear_c1(const unsigned char* src, int srcw, int srch, int srcstr
         ibeta += 2;
     }
 
+    delete[] pair;
     delete[] buf;
 }
 
@@ -310,6 +331,14 @@ void resize_bilinear_c2(const unsigned char* src, int srcw, int srch, int srcstr
     double scale_y = (double)srch / h;
 
     int* buf = new int[w + h + w + h];
+    unsigned char* pair = 0;
+
+    if (srcw == 1)
+    {
+        pair = repeat_column(src, srch, srcstride, 2);
+        src = pair;
+        srcstride = 4;
+    }
 
     int* xofs = buf;//new int[w];
     int* yofs = buf + w;//new int[h];
@@ -337,7 +366,7 @@ void resize_bilinear_c2(const unsigned char* src, int srcw, int srch, int srcstr
         }
         if (sx >= srcw - 1)
         {
-            sx = srcw - 2;
+            sx = std::max(srcw - 2, 0);
             fx = 1.f;
         }
 
@@ -608,6 +637,7 @@ void resize_bilinear_c2(const unsigned char* src, int srcw, int srch, int srcstr
         ibeta += 2;
     }
 
+    delete[] pair;
     delete[] buf;
 }
 
@@ -621,6 +651,14 @@ void resize_bilinear_c3(const unsigned char* src, int srcw, int srch, int srcstr
     double scale_y = (double)srch / h;
 
     int* buf = new int[w + h + w + h];
+    unsigned char* pair = 0;
+
+    if (srcw == 1)
+    {
+        pair = repeat_column(src, srch, srcstride, 3);
+        src = pair;
+        srcstride = 6;
+    }
 
     int* xofs = buf;//new int[w];
     int* yofs = buf + w;//new int[h];
@@ -648,7 +686,7 @@ void resize_bilinear_c3(const unsigned char* src, int srcw, int srch, int srcstr
         }
         if (sx >= srcw - 1)
         {
-            sx = srcw - 2;
+            sx = std::max(srcw - 2, 0);
             fx = 1.f;
         }
 
@@ -930,6 +968,7 @@ void resize_bilinear_c3(const unsigned char* src, int srcw, int srch, int srcstr
         ibeta += 2;
     }
 
+    delete[] pair;
     delete[] buf;
 }
 
@@ -943,6 +982,14 @@ void resize_bilinear_c4(const unsigned char* src, int srcw, int srch, int srcstr
     double scale_y = (double)srch / h;
 
     int* buf = new int[w + h + w + h];
+    unsigned char* pair = 0;
+
+    if (srcw == 1)
+    {
+        pair = repeat_column(src, srch, srcstride, 4);
+        src = pair;
+        srcstride = 8;
+    }
 
     int* xofs = buf;//new int[w];
     int* yofs = buf + w;//new int[h];
@@ -970,7 +1017,7 @@ void resize_bilinear_c4(const unsigned char* src, int srcw, int srch, int srcstr
         }
         if (sx >= srcw - 1)
         {
-            sx = srcw - 2;
+            sx = std::max(srcw - 2, 0);
             fx = 1.f;
         }
 
@@ -1027,7 +1074,7 @@ void resize_bilinear_c4(const unsigned char* src, int srcw, int srch, int srcstr
         {
             // reuse all rows
         }
-        else if (sy == prev_sy1 + 4)
+        else if (sy == prev_sy1 + 1)
         {
             // hresize one row
             short* rows0_old = rows0;
@@ -1232,6 +1279,7 @@ void resize_bilinear_c4(const unsigned char* src, int srcw, int srch, int srcstr
         ibeta += 2;
     }
 
+    delete[] pair;
     delete[] buf;
 }
 

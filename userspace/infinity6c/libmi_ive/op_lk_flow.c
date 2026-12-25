@@ -240,20 +240,28 @@ static void convolve(struct tracker *t, const struct plane *src, struct plane *d
     convolve_columns(&t->rows, dst, vertical);
 }
 
-static void load_image(const MI_U8 *src, struct plane *dst)
+static void load_row(const MI_U8 *src, float *dst, int count)
 {
-    int count = dst->width * dst->height;
     int i;
 
     for (i = 0; i + 8 <= count; i += 8)
     {
         uint16x8_t wide = vmovl_u8(vld1_u8(src + i));
 
-        vst1q_f32(dst->data + i, vcvtq_f32_u32(vmovl_u16(vget_low_u16(wide))));
-        vst1q_f32(dst->data + i + 4, vcvtq_f32_u32(vmovl_u16(vget_high_u16(wide))));
+        vst1q_f32(dst + i, vcvtq_f32_u32(vmovl_u16(vget_low_u16(wide))));
+        vst1q_f32(dst + i + 4, vcvtq_f32_u32(vmovl_u16(vget_high_u16(wide))));
     }
     for (; i < count; i++)
-        dst->data[i] = src[i];
+        dst[i] = src[i];
+}
+
+static void load_image(const MI_IVE_Image_t *src, struct plane *dst)
+{
+    int stride = mve_row_length(src);
+    int y;
+
+    for (y = 0; y < dst->height; y++)
+        load_row(src->apu8VirAddr[0] + y * stride, dst->data + y * dst->width, dst->width);
 }
 
 static void subsample(const struct plane *src, struct plane *dst)
@@ -270,13 +278,13 @@ static void subsample(const struct plane *src, struct plane *dst)
     }
 }
 
-static void build_pyramid(struct tracker *t, struct pyramid *p, const MI_U8 *pixels)
+static void build_pyramid(struct tracker *t, struct pyramid *p, const MI_IVE_Image_t *image)
 {
     int level;
 
     t->smoothed.width  = p->image[0].width;
     t->smoothed.height = p->image[0].height;
-    load_image(pixels, &t->smoothed);
+    load_image(image, &t->smoothed);
     convolve(t, &t->smoothed, &p->image[0], &t->smooth.gauss, &t->smooth.gauss);
     for (level = 1; level < PYRAMID_LEVELS; level++)
     {
@@ -566,8 +574,8 @@ MI_S32 MI_MVE_LKOpticalFlow_PureC(struct mve_handle *mve, MI_IVE_SrcImage_t *pst
         return MVE_ERR_NO_MEMORY;
     tracker.iterations = pstLkOptiFlowCtrl->u8IterCount;
     tracker.epsilon    = pstLkOptiFlowCtrl->u0q8Epsilon * (1.0f / 255.0f);
-    build_pyramid(&tracker, &tracker.previous, pstSrcPre->apu8VirAddr[0]);
-    build_pyramid(&tracker, &tracker.current, pstSrcCur->apu8VirAddr[0]);
+    build_pyramid(&tracker, &tracker.previous, pstSrcPre);
+    build_pyramid(&tracker, &tracker.current, pstSrcCur);
 
     for (i = 0; i < pstMv->u32Size / sizeof(MI_IVE_MvS9Q7_t); i++)
         store_motion(pstMv, i, STATUS_LOST, 0, 0);

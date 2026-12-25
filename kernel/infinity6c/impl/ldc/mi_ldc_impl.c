@@ -281,7 +281,12 @@ static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_
         if (pstTmpInerChnAttr->eMode != MI_LDC_WORKMODE_LDC)
         {
             LDC_IMPL_ERR(425, "chip only support ldc mode\n");
-            goto SUCCESS;
+            if (!pstUsrChnAttr->eMode)
+            {
+                goto SUCCESS;
+            }
+            s32Ret = MI_ERR_LDC_NOT_SUPPORT;
+            goto EXIT;
         }
         if (pstUsrChnAttr->eInfoType)
         {

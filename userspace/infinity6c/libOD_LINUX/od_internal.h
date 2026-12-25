@@ -22,6 +22,7 @@ struct od_block
     int state;
     int visible;
     int background;
+    int expected;
 };
 
 struct od_scene

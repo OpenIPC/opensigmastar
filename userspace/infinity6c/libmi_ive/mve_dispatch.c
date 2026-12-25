@@ -31,7 +31,8 @@ static int address_ok(MI_PHY phys, const void *virt)
 
 static int size_ok(const MI_IVE_Image_t *image)
 {
-    return image->u16Width % ENGINE_ALIGN == 0 && image->u16Height >= ENGINE_MIN_HEIGHT;
+    return image->u16Width % ENGINE_ALIGN == 0 && image->u16Width <= ENGINE_MAX_SIZE
+           && image->u16Height >= ENGINE_MIN_HEIGHT && image->u16Height <= ENGINE_MAX_SIZE;
 }
 
 static int engine_ok(const MI_IVE_Image_t *image)
@@ -520,6 +521,8 @@ static int sad_source_ok(const MI_IVE_Image_t *image, const MI_IVE_SadCtrl_t *ct
     int i;
 
     if (!planes || !size_ok(image) || ctrl->eMode >= E_MI_IVE_SAD_MODE_MAX)
+        return 0;
+    if (image->u16Width == ENGINE_MAX_SIZE && ctrl->eMode != E_MI_IVE_SAD_MODE_MB_4X4)
         return 0;
     for (i = 0; i < planes; i++)
     {

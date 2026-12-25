@@ -25,6 +25,11 @@
 #define IQSERVER_PACK_API(pBuf, id, num, offset, data, len)                  \
     do                                                                       \
     {                                                                        \
+        if ((len) + 8 > (pBuf)->stBuffArray.u32BuffSize)                     \
+        {                                                                    \
+            IQSERVER_ERR("api %d answer is too big, len = %d\n", id, len);   \
+            return -1;                                                       \
+        }                                                                    \
         (pBuf)->stBuffArray.u32ContentSize = 8 + (len);                      \
         memcpy((pBuf)->stBuffArray.pBufAddr, &(id), sizeof(MI_U16));         \
         memcpy((pBuf)->stBuffArray.pBufAddr + 2, &(num), sizeof(MI_U16));    \
@@ -502,7 +507,7 @@ MI_S32 MI_IQSERVER_GetApi(MI_U32 u32IspDev, MI_U32 u32IspChn, MI_IQSERVER_Buff_t
     MI_U32 paramOffset[API_PARAM_MAX_NUM] = {0};
     struct timeval start, end;
     MI_U32 diff = 0;
-    MI_U32 apiLen;
+    MI_U32 apiLen = 0;
 
     if (pCmdBuf == NULL || pGetBuf == NULL || pISPBuf == NULL)
     {

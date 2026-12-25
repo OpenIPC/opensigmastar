@@ -2997,7 +2997,7 @@ MS_S32 AE_CalApexTVforHDRShort(cam_ae_handle_t *handle, AE_APEX_EXPO *pOutExpo)
     MS_FLOAT f4SV;
     AE_APEX_EXPO strInputExpo;
 
-    NumPoints = handle->pAE_GetExpTblMaxIdx(handle);
+    NumPoints = handle->pAE_GetExpTblMaxIdxShort(handle);
     f4MinSSV = handle->strApexShortExpoTbl.Points[0].f4SSVxBASE;
     f4MinDSV = handle->strApexShortExpoTbl.Points[0].f4DSVxBASE;
     f4MinSV = f4MinDSV + f4MinSSV;

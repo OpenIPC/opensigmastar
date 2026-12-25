@@ -587,7 +587,8 @@ void eptz_map_save(Q15 *apfmapx_Q15, Q15 *apfmapy_Q15, unsigned int alwidth, uns
     }
     else
     {
-        fwrite(pfmapx, sizeof(float), buff_len, pFile_mapx);
+        if (fwrite(pfmapx, sizeof(float), buff_len, pFile_mapx) != (size_t)buff_len)
+            printf("ERROR: can't write mapx bin\n");
         fclose(pFile_mapx);
     }
     pFile_mapy = fopen(mapy_path, "wb");
@@ -597,7 +598,8 @@ void eptz_map_save(Q15 *apfmapx_Q15, Q15 *apfmapy_Q15, unsigned int alwidth, uns
     }
     else
     {
-        fwrite(pfmapy, sizeof(float), buff_len, pFile_mapy);
+        if (fwrite(pfmapy, sizeof(float), buff_len, pFile_mapy) != (size_t)buff_len)
+            printf("ERROR: can't write mapy bin\n");
         fclose(pFile_mapy);
     }
     free(pfmapx);
@@ -676,6 +678,13 @@ int eptz_parameter_set(int view_index, int pan, int tilt, int rotate, float zoom
     return error_state;
 }
 
+static int eptz_lib_fail(eptz_data *apteptzData, int error_state)
+{
+    apteptzData->bin_status = BIN_DONE;
+
+    return error_state;
+}
+
 int eptz_lib_parameter_set(eptz_data *apteptzData, mi_eptz_para *aptmi_erp_para)
 {
     int error_state;
@@ -715,7 +724,7 @@ int eptz_lib_parameter_set(eptz_data *apteptzData, mi_eptz_para *aptmi_erp_para)
         }
         if (error_state != MI_EPTZ_ERR_NONE)
         {
-            return error_state;
+            return eptz_lib_fail(apteptzData, error_state);
         }
         ldc_split_init(&apteptzData->ldc_splitData, apteptzData);
     }
@@ -777,21 +786,21 @@ int eptz_lib_map_gen(eptz_data *apteptzData, ldc_bin_mi_cfg *aptldc_bin_cfg, LDC
         }
         if (error_state != MI_EPTZ_ERR_NONE)
         {
-            return error_state;
+            return eptz_lib_fail(eptzData, error_state);
         }
         error_state = ldc_split_process(&eptzData->ldc_splitData, eptzData->mapx_Q15, eptzData->mapy_Q15);
         if (error_state != MI_EPTZ_ERR_NONE)
         {
-            return error_state;
+            return eptz_lib_fail(eptzData, error_state);
         }
         error_state = ldc_bin_gen(aptldc_bin_cfg, eptzData);
         if (error_state != MI_EPTZ_ERR_NONE)
         {
-            return error_state;
+            return eptz_lib_fail(eptzData, error_state);
         }
         ldc_block_num = aptldc_bin_cfg->stldc_bin.header->u32NumRuns;
         *apldc_bin = (LDC_BIN_HANDLE)aptldc_bin_cfg->pstheader;
-        *aplbin_size = sizeof(MHAL_LDC_HEADER_T) + ldc_block_num * sizeof(MHAL_LDC_BLK_CONFIG_T);
+        *aplbin_size = sizeof(MHAL_MI_LDC_BIN_header_T) + sizeof(MHAL_LDC_HEADER_T) + ldc_block_num * sizeof(MHAL_LDC_BLK_CONFIG_T);
         eptzData->bin_status = BIN_DONE;
     }
     else

@@ -72,8 +72,6 @@ int RSC_calculate(float afzoom, float afcx, float afcy, eptz_data *aptrsc_data)
     float fc;
     float fc_inv;
     float pi;
-    float cx;
-    float cy;
     float fx, fy, fr;
     unsigned int width;
     unsigned int width_half;
@@ -123,8 +121,6 @@ int RSC_calculate(float afzoom, float afcx, float afcy, eptz_data *aptrsc_data)
     fov = aptrsc_data->para.fov;
     fc = aptrsc_data->para.fc;
     pi = aptrsc_data->para.pi;
-    cx = aptrsc_data->para.cx;
-    cy = aptrsc_data->para.cy;
     width = aptrsc_data->calib_img.ulwidth;
     src_xc = aptrsc_data->calib_img.ulxc;
     src_yc = aptrsc_data->calib_img.ulyc;
@@ -178,8 +174,8 @@ int RSC_calculate(float afzoom, float afcx, float afcy, eptz_data *aptrsc_data)
             i_out = (i_out >= out_width - 1) ? out_width - 1 : i_out;
             x_temp = i_out - out_xc;
             y_temp = j_out - out_yc;
-            fx = x_temp + y_temp * cx;
-            fy = y_temp + x_temp * cy;
+            fx = x_temp + y_temp * afcx;
+            fy = y_temp + x_temp * afcy;
             x_Q15 = FloatoQ15(fx);
             y_Q15 = FloatoQ15(fy);
             fr = sqrtf(fx * fx + fy * fy);

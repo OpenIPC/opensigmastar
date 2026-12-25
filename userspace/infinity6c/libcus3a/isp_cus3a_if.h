@@ -2,7 +2,7 @@
 #define _ISP_CUS3A_IF_H_
 
 #include "cus3a_os.h"
-#include "../libmi_isp/mi_isp_datatype.h"
+#include "mi_isp_datatype.h"
 
 #define CUS3A_VER_STR "CUS3A_V1.5"
 #define CUS3A_VER_MAJOR 1

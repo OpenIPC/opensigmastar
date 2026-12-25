@@ -51,12 +51,28 @@ static void blocks_from_sad(struct md_object *md)
         memcpy(md->blocks.virt[0] + y * md->cols, from, md->cols);
 }
 
-static void report_objects(const struct md_object *md, uint32_t bw, uint32_t bh, MDOBJ_DATA_t *out)
+static int is_reported(const struct md_object *md, int index)
 {
-    const struct ive_ccl_blob *blob = md->ccl.blob;
+    const struct ive_ccl_blob *blob   = md->ccl.blob;
+    uint32_t                   larger = 0;
     int                        i;
 
-    out->u8RegionNum = md->ccl.count;
+    if (!md->obj_num_max)
+        return 1;
+    for (i = 0; i < md->ccl.count; i++)
+        larger += blob[i].area > blob[index].area || (i < index && blob[i].area == blob[index].area);
+    return larger < md->obj_num_max;
+}
+
+void md_report_objects(const struct md_object *md, MDOBJ_DATA_t *out)
+{
+    const struct ive_ccl_blob *blob  = md->ccl.blob;
+    uint32_t                   bw    = md->roi_w / md->cols;
+    uint32_t                   bh    = md->roi_h / md->rows;
+    int                        count = 0;
+    int                        i;
+
+    out->u8RegionNum = 0;
     if (!md->ccl.count)
         return;
     out->indexofmaxobj  = 0;
@@ -64,8 +80,10 @@ static void report_objects(const struct md_object *md, uint32_t bw, uint32_t bh,
     out->areaoftotalobj = 0;
     for (i = 0; i < md->ccl.count; i++, blob++)
     {
-        MDOBJ_t *object = &out->astRegion[i];
+        MDOBJ_t *object = &out->astRegion[count];
 
+        if (!is_reported(md, i))
+            continue;
         object->u32Area   = blob->area * bw * bh;
         object->u16Left   = blob->left * bw + md->roi_x;
         object->u16Right  = (blob->right + 1) * bw + md->roi_x - 1;
@@ -75,25 +93,24 @@ static void report_objects(const struct md_object *md, uint32_t bw, uint32_t bh,
         if (object->u32Area > out->areaofmaxobj)
         {
             out->areaofmaxobj  = object->u32Area;
-            out->indexofmaxobj = i;
+            out->indexofmaxobj = count;
         }
+        count++;
     }
+    out->u8RegionNum = count;
 }
 
 static int find_objects(struct md_object *md, const MDCCL_ctrl_t *ctrl, MDOBJ_DATA_t *out)
 {
     struct ive_ccl_ctrl ccl = {ctrl->u16InitAreaThr, ctrl->u16Step};
-    uint32_t            bw, bh;
 
     if (!md->cols || !md->rows || (md->alg != MDALG_MODE_FG && !md->sad_mask.virt[0]))
         return MI_MD_RET_INIT_ERROR;
     if (!md->blocks.virt[0] && ive_malloc_image(&md->blocks, IVE_IMAGE_U8C1, md->cols, md->cols, md->rows))
         return MI_MD_RET_MALLOC_ERROR;
 
-    bw = md->roi_w / md->cols;
-    bh = md->roi_h / md->rows;
     if (md->alg == MDALG_MODE_FG)
-        blocks_from_mask(md, bw, bh);
+        blocks_from_mask(md, md->roi_w / md->cols, md->roi_h / md->rows);
     else
         blocks_from_sad(md);
 
@@ -102,7 +119,7 @@ static int find_objects(struct md_object *md, const MDCCL_ctrl_t *ctrl, MDOBJ_DA
         md->ccl.count = 0;
         return MI_MD_RET_INVALID_PARAMETER;
     }
-    report_objects(md, bw, bh, out);
+    md_report_objects(md, out);
     return 0;
 }
 

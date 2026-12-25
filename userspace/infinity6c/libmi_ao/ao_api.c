@@ -86,6 +86,8 @@
 typedef struct
 {
     CamOsRwsem_t stDevRwSem;
+    CamOsMutex_t stWriteMutex;
+    CamOsMutex_t stTurnMutex;
     void *pDevBuf;
     MI_U32 u32DevBufSize;
     FILE *pDumpFile;
@@ -167,6 +169,8 @@ static MI_S32 _MI_AO_InitGlobalData(void)
         for (u32DevIdx = 0; u32DevIdx < u32DeviceNum; u32DevIdx++)
         {
             CamOsRwsemInit(&pIfStatus[u32DevIdx].stDevRwSem);
+            CamOsMutexInit(&pIfStatus[u32DevIdx].stWriteMutex);
+            CamOsMutexInit(&pIfStatus[u32DevIdx].stTurnMutex);
         }
 
         if (!__sync_bool_compare_and_swap(&gp_pIfStatus, NULL, pIfStatus))
@@ -176,6 +180,13 @@ static MI_S32 _MI_AO_InitGlobalData(void)
     }
 
     return MI_SUCCESS;
+}
+
+static void _MI_AO_LockDev(_MI_AO_DevIfStatus_t *pDevIfStatus)
+{
+    CamOsMutexLock(&pDevIfStatus->stTurnMutex);
+    CamOsRwsemDownWrite(&pDevIfStatus->stDevRwSem);
+    CamOsMutexUnlock(&pDevIfStatus->stTurnMutex);
 }
 
 static MI_S32 _MI_AO_OpenDumpFile(MI_U16 u16SocId, MI_U16 u16DevId)
@@ -276,9 +287,14 @@ MI_S32 MI_AO_Open(MI_AUDIO_DEV AoDevId, const MI_AO_Attr_t *pstAttr)
     stOpenAttr.u16DevId = u16DevId;
     stOpenAttr.stAttr   = *pstAttr;
     s32Ret = MI_SYSCALL(u16SocId, MI_AO_OPEN, &stOpenAttr);
-    if (MI_SUCCESS == s32Ret && !MI_AO_IS_PASSTHROUGH_DEV(u16DevId))
+    if (MI_SUCCESS == s32Ret && !MI_AO_IS_PASSTHROUGH_DEV(u16DevId) && NULL != gp_pIfStatus)
     {
-        _MI_AO_OpenDumpFile(u16SocId, u16DevId);
+        _MI_AO_LockDev(&gp_pIfStatus[u16DevId]);
+        if (NULL == gp_pIfStatus[u16DevId].pDumpFile)
+        {
+            _MI_AO_OpenDumpFile(u16SocId, u16DevId);
+        }
+        CamOsRwsemUpWrite(&gp_pIfStatus[u16DevId].stDevRwSem);
     }
 
     return s32Ret;
@@ -316,23 +332,29 @@ MI_S32 MI_AO_Close(MI_AUDIO_DEV AoDevId)
     _MI_AO_InitGlobalData();
     MI_AO_CHECK_DEVID(u16DevId);
 
-    if (!MI_AO_IS_PASSTHROUGH_DEV(u16DevId) && NULL != gp_pIfStatus)
+    if (MI_AO_IS_PASSTHROUGH_DEV(u16DevId) || NULL == gp_pIfStatus)
     {
-        pDevIfStatus = &gp_pIfStatus[u16DevId];
+        return MI_SYSCALL(u16SocId, MI_AO_CLOSE, &u16DevId);
+    }
 
-        if (NULL != pDevIfStatus->pDevBuf && 0 != pDevIfStatus->u32DevBufSize)
-        {
-            MI_SYS_Munmap(pDevIfStatus->pDevBuf, pDevIfStatus->u32DevBufSize);
-            pDevIfStatus->pDevBuf       = NULL;
-            pDevIfStatus->u32DevBufSize = 0;
-        }
+    pDevIfStatus = &gp_pIfStatus[u16DevId];
+
+    _MI_AO_LockDev(pDevIfStatus);
+
+    if (NULL != pDevIfStatus->pDevBuf && 0 != pDevIfStatus->u32DevBufSize)
+    {
+        MI_SYS_Munmap(pDevIfStatus->pDevBuf, pDevIfStatus->u32DevBufSize);
+        pDevIfStatus->pDevBuf       = NULL;
+        pDevIfStatus->u32DevBufSize = 0;
     }
 
     s32Ret = MI_SYSCALL(u16SocId, MI_AO_CLOSE, &u16DevId);
-    if (MI_SUCCESS == s32Ret && !MI_AO_IS_PASSTHROUGH_DEV(u16DevId))
+    if (MI_SUCCESS == s32Ret)
     {
         _MI_AO_CloseDumpFile(u16SocId, u16DevId);
     }
+
+    CamOsRwsemUpWrite(&pDevIfStatus->stDevRwSem);
 
     return s32Ret;
 }
@@ -419,11 +441,46 @@ static inline MI_S32 _MI_AO_QueryDmaBufferStatus(MI_U16 u16SocId, MI_U16 u16DevI
     return s32Ret;
 }
 
+static MI_S32 _MI_AO_MapDevBuf(_MI_AO_DevIfStatus_t *pDevIfStatus, MI_U16 u16SocId, MI_U16 u16DevId)
+{
+    MI_S32 s32Ret;
+    MI_AO_DevBuf_t stDevBuf;
+
+    if (NULL == pDevIfStatus->pDevBuf || 0 == pDevIfStatus->u32DevBufSize)
+    {
+        memset(&stDevBuf, 0, sizeof(stDevBuf));
+        stDevBuf.u16DevId = u16DevId;
+        s32Ret = MI_SYSCALL(u16SocId, MI_AO_GET_DEV_BUF, &stDevBuf);
+        if (MI_SUCCESS != s32Ret)
+        {
+            DBG_ERR("MI AO device %d failed to get device buf.\n", u16DevId);
+            return s32Ret;
+        }
+
+        if (0 == stDevBuf.u64DevBufPhyAddr || 0 == stDevBuf.u32BufferSize)
+        {
+            DBG_ERR("MI AO device %d has not been opened.\n", u16DevId);
+            return MI_AO_ERR_NOT_INIT;
+        }
+
+        s32Ret = MI_SYS_Mmap(stDevBuf.u64DevBufPhyAddr, stDevBuf.u32BufferSize, &pDevIfStatus->pDevBuf, FALSE);
+        if (MI_SUCCESS != s32Ret || NULL == pDevIfStatus->pDevBuf)
+        {
+            DBG_ERR("MI AO device %d failed to mmap memory.\n", u16DevId);
+            pDevIfStatus->pDevBuf = NULL;
+            return MI_AO_ERR_NOVASPACE;
+        }
+
+        pDevIfStatus->u32DevBufSize = stDevBuf.u32BufferSize;
+    }
+
+    return MI_SUCCESS;
+}
+
 MI_S32 MI_AO_Write(MI_AUDIO_DEV AoDevId, const void *pvBuffer, MI_U32 u32Byte, MI_U64 u64Pts, MI_S32 s32TimeoutMs)
 {
     MI_S32 s32Ret;
     _MI_AO_DevIfStatus_t *pDevIfStatus;
-    MI_AO_DevBuf_t stDevBuf;
     MI_AO_Write_t stAoWrite;
     MI_S32 s32CheckTimes   = 0;
     MI_BOOL bBlockEndless  = FALSE;
@@ -458,35 +515,13 @@ MI_S32 MI_AO_Write(MI_AUDIO_DEV AoDevId, const void *pvBuffer, MI_U32 u32Byte, M
 
     pDevIfStatus = &gp_pIfStatus[u16DevId];
 
-    CamOsRwsemDownWrite(&pDevIfStatus->stDevRwSem);
+    CamOsMutexLock(&pDevIfStatus->stWriteMutex);
+    _MI_AO_LockDev(pDevIfStatus);
 
-    if (NULL == pDevIfStatus->pDevBuf || 0 == pDevIfStatus->u32DevBufSize)
+    s32Ret = _MI_AO_MapDevBuf(pDevIfStatus, u16SocId, u16DevId);
+    if (MI_SUCCESS != s32Ret)
     {
-        memset(&stDevBuf, 0, sizeof(stDevBuf));
-        stDevBuf.u16DevId = u16DevId;
-        s32Ret = MI_SYSCALL(u16SocId, MI_AO_GET_DEV_BUF, &stDevBuf);
-        if (MI_SUCCESS != s32Ret)
-        {
-            DBG_ERR("MI AO device %d failed to get device buf.\n", u16DevId);
-            goto UNLOCK_AND_RETURN;
-        }
-
-        if (0 == stDevBuf.u64DevBufPhyAddr || 0 == stDevBuf.u32BufferSize)
-        {
-            DBG_ERR("MI AO device %d has not been opened.\n", u16DevId);
-            s32Ret = MI_AO_ERR_NOT_INIT;
-            goto UNLOCK_AND_RETURN;
-        }
-
-        s32Ret = MI_SYS_Mmap(stDevBuf.u64DevBufPhyAddr, stDevBuf.u32BufferSize, &pDevIfStatus->pDevBuf, FALSE);
-        if (MI_SUCCESS != s32Ret || NULL == pDevIfStatus->pDevBuf)
-        {
-            DBG_ERR("MI AO device %d failed to mmap memory.\n", u16DevId);
-            s32Ret = MI_AO_ERR_NOVASPACE;
-            goto UNLOCK_AND_RETURN;
-        }
-
-        pDevIfStatus->u32DevBufSize = stDevBuf.u32BufferSize;
+        goto UNLOCK_AND_RETURN;
     }
 
     if (u32Byte > pDevIfStatus->u32DevBufSize)
@@ -558,7 +593,20 @@ MI_S32 MI_AO_Write(MI_AUDIO_DEV AoDevId, const void *pvBuffer, MI_U32 u32Byte, M
 
         if (bBlockEndless || s32CheckTimes >= 0)
         {
+            CamOsRwsemUpWrite(&pDevIfStatus->stDevRwSem);
             CamOsUsSleep(u32RetryInterval * 1000);
+            _MI_AO_LockDev(pDevIfStatus);
+
+            s32Ret = _MI_AO_MapDevBuf(pDevIfStatus, u16SocId, u16DevId);
+            if (MI_SUCCESS != s32Ret)
+            {
+                goto UNLOCK_AND_RETURN;
+            }
+            if (u32Byte > pDevIfStatus->u32DevBufSize)
+            {
+                s32Ret = MI_AO_ERR_ILLEGAL_PARAM;
+                goto UNLOCK_AND_RETURN;
+            }
         }
     }
 
@@ -584,6 +632,7 @@ MI_S32 MI_AO_Write(MI_AUDIO_DEV AoDevId, const void *pvBuffer, MI_U32 u32Byte, M
 
 UNLOCK_AND_RETURN:
     CamOsRwsemUpWrite(&pDevIfStatus->stDevRwSem);
+    CamOsMutexUnlock(&pDevIfStatus->stWriteMutex);
 
     return s32Ret;
 }
@@ -757,6 +806,11 @@ MI_S32 MI_AO_SetIfVolume(MI_AO_If_e enAoIf, MI_S8 s8LeftVolume, MI_S8 s8RightVol
 
 MI_S32 MI_AO_GetIfVolume(MI_AO_If_e enAoIf, MI_S8 *ps8LeftVolume, MI_S8 *ps8RightVolume)
 {
+    MI_AO_CHECK_POINTER(ps8LeftVolume);
+    MI_AO_CHECK_POINTER(ps8RightVolume);
+    *ps8LeftVolume  = 0;
+    *ps8RightVolume = 0;
+
     return MI_SUCCESS;
 }
 
@@ -886,6 +940,27 @@ MI_S32 MI_AO_GetTimestamp(MI_AUDIO_DEV AoDevId, MI_U32 *pu32Remaining, MI_U64 *p
 
 MI_S32 MI_AO_GetLatency(MI_AUDIO_DEV AoDevId, MI_U32 *pu32Latency)
 {
+    MI_S32 s32Ret;
+    MI_U32 u32Remaining;
+    MI_U64 u64Pts;
+    MI_AO_Attr_t stAttr;
+
+    MI_AO_CHECK_POINTER(pu32Latency);
+
+    s32Ret = MI_AO_GetTimestamp(AoDevId, &u32Remaining, &u64Pts);
+    if (MI_SUCCESS != s32Ret)
+    {
+        return s32Ret;
+    }
+
+    s32Ret = MI_AO_GetAttr(AoDevId, &stAttr);
+    if (MI_SUCCESS != s32Ret)
+    {
+        return s32Ret;
+    }
+
+    *pu32Latency = u32Remaining / ((stAttr.enSoundMode == E_MI_AUDIO_SOUND_MODE_STEREO ? 4 : 2) * stAttr.enSampleRate / 1000);
+
     return MI_SUCCESS;
 }
 

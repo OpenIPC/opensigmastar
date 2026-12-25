@@ -178,8 +178,8 @@ int ALG_MAP_Undist_Map_Model_1D_TestBD_Dynamic(MI_CV_Map_Gen_Conf *pstConf, ALG_
         return -1;
     }
 
-    ps32Map = ALG_Malloc(s32Rows * s32Cols * sizeof(int));
-    pfTmp   = ALG_Malloc(s32Rows * s32Cols * sizeof(float));
+    ps32Map = ALG_MallocBy(pstMap->pstMemCb, s32Rows * s32Cols * sizeof(int));
+    pfTmp   = ALG_MallocBy(pstMap->pstMemCb, s32Rows * s32Cols * sizeof(float));
     if (ps32Map == NULL || pfTmp == NULL)
     {
         ALG_Free(ps32Map);
@@ -194,7 +194,7 @@ int ALG_MAP_Undist_Map_Model_1D_TestBD_Dynamic(MI_CV_Map_Gen_Conf *pstConf, ALG_
 
     pstMap->s32Width  = s32Stride;
     pstMap->s32Height = s32Rows;
-    pstMap->ps16Data  = ALG_Malloc(s32Stride * s32Rows * sizeof(int16_t));
+    pstMap->ps16Data  = ALG_MallocBy(pstMap->pstMemCb, s32Stride * s32Rows * sizeof(int16_t));
     ps16Data          = pstMap->ps16Data;
     if (ps16Data == NULL)
     {

@@ -1786,18 +1786,9 @@ MS_CAM_BOOL pAWB_GetPrevGain(cam_awb_handle_t *handle, MS_U32 *rgain, MS_U32 *bg
 
 void pAWB_MixDaylightGain(cam_awb_handle_t *handle, MS_U32 default_rgain, MS_U32 default_bgain, MS_U32 *rgain, MS_U32 *bgain)
 {
-    MS_U16 first_weight;
-    MS_U16 second_weight;
-    MS_U16 weight;
+    MS_U16 weight = 0;
 
-    pAWB_GetWeight(handle, handle->AwbParam.u2AwbDefaultGainPercent[handle->uLightFirst], handle->u4LvValue, &first_weight);
-    weight = first_weight;
-    if (handle->uLightSecond < 10)
-    {
-        pAWB_GetWeight(handle, handle->AwbParam.u2AwbDefaultGainPercent[handle->uLightSecond], handle->u4LvValue, &second_weight);
-        weight = pAWB_GetBlendValue(handle, handle->sLightCount[handle->uLightFirst].u4Weight, handle->sLightCount[handle->uLightSecond].u4Weight, first_weight, second_weight);
-    }
-    weight = first_weight;
+    pAWB_GetWeight(handle, handle->AwbParam.u2AwbDefaultGainPercent[handle->uLightFirst], handle->u4LvValue, &weight);
     *rgain = (*rgain * (100 - weight) + default_rgain * weight) / 100;
     *bgain = (*bgain * (100 - weight) + default_bgain * weight) / 100;
     handle->sLightGain[2].u4Rgain = *rgain;
@@ -3534,9 +3525,9 @@ MS_U32 pAWB_CombineMultiDevice(cam_awb_handle_t *handle)
     MS_U8 NumY = 90;
     MS_U8 NumTotal = handle->AwbInputParameter->nTotalStatsNum;
     MS_U16 BlockIdx;
-    MS_U16 tmpR = 0;
-    MS_U16 tmpG = 0;
-    MS_U16 tmpB = 0;
+    MS_U16 tmpR;
+    MS_U16 tmpG;
+    MS_U16 tmpB;
     MS_U32 Offset = handle->AwbInputParameter->nNextStatsOffset;
     MS_U32 a;
 
@@ -3546,6 +3537,9 @@ MS_U32 pAWB_CombineMultiDevice(cam_awb_handle_t *handle)
         {
             for (j = 0; j < NumX; j++)
             {
+                tmpR = 0;
+                tmpG = 0;
+                tmpB = 0;
                 for (k = 0; k < NumTotal; k++)
                 {
                     a = j * NumTotal + k;

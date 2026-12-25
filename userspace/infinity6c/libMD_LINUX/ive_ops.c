@@ -10,6 +10,7 @@
 #define IVE_WIDTH_ALIGN 16
 #define IVE_ADDR_ALIGN  16
 #define IVE_MIN_HEIGHT  5
+#define IVE_MAX_SIZE    2048
 
 #define SOFTWARE __attribute__((weak, visibility("default")))
 
@@ -36,6 +37,11 @@ static int addr_ok(MI_PHY phys, const uint8_t *virt)
     return phys && phys != (uintptr_t)virt && phys % IVE_ADDR_ALIGN == 0;
 }
 
+static int size_ok(const struct ive_image *img)
+{
+    return img->height >= IVE_MIN_HEIGHT && img->height <= IVE_MAX_SIZE && img->width <= IVE_MAX_SIZE;
+}
+
 static int planes_ok(const struct ive_image *img)
 {
     int i;
@@ -45,7 +51,7 @@ static int planes_ok(const struct ive_image *img)
         if (img->virt[i] && (!addr_ok(img->phys[i], img->virt[i]) || img->stride[i] % IVE_WIDTH_ALIGN))
             return 0;
     }
-    return img->height >= IVE_MIN_HEIGHT;
+    return size_ok(img);
 }
 
 static int hw_ok(const struct ive_image *img)
@@ -172,10 +178,11 @@ int ive_thresh(struct ive_handle *ive, struct ive_image *src, struct ive_image *
         config.thresh.max  = ctrl->max;
         return run_hw(ive, &config);
     }
-    if (!MI_MVE_Thresh_Neon)
-        return IVE_ERR_UNSUPPORTED;
     ive_sync_image(src, IVE_OWNER_CPU);
-    ret        = MI_MVE_Thresh_Neon(ive, src, dst, ctrl, TRUE);
+    if (MI_MVE_Thresh_Neon)
+        ret = MI_MVE_Thresh_Neon(ive, src, dst, ctrl, TRUE);
+    else
+        ret = ive_soft_thresh(src, dst, ctrl);
     dst->owner = IVE_OWNER_CPU;
     return ret;
 }
@@ -201,10 +208,11 @@ int ive_thresh_u16(struct ive_handle *ive, struct ive_image *src, struct ive_ima
         config.thresh.max  = ctrl->max;
         return run_hw(ive, &config);
     }
-    if (!MI_MVE_Thresh_U16_Neon)
-        return IVE_ERR_UNSUPPORTED;
     ive_sync_image(src, IVE_OWNER_CPU);
-    ret        = MI_MVE_Thresh_U16_Neon(ive, src, dst, ctrl, TRUE);
+    if (MI_MVE_Thresh_U16_Neon)
+        ret = MI_MVE_Thresh_U16_Neon(ive, src, dst, ctrl, TRUE);
+    else
+        ret = ive_soft_thresh_u16(src, dst, ctrl);
     dst->owner = IVE_OWNER_CPU;
     return ret;
 }
@@ -255,11 +263,12 @@ int ive_sub(struct ive_handle *ive, struct ive_image *src1, struct ive_image *sr
         config.sub.mode = ctrl->mode;
         return run_hw(ive, &config);
     }
-    if (!MI_MVE_Sub_Neon)
-        return IVE_ERR_UNSUPPORTED;
     ive_sync_image(src1, IVE_OWNER_CPU);
     ive_sync_image(src2, IVE_OWNER_CPU);
-    ret        = MI_MVE_Sub_Neon(ive, src1, src2, dst, ctrl, TRUE);
+    if (MI_MVE_Sub_Neon)
+        ret = MI_MVE_Sub_Neon(ive, src1, src2, dst, ctrl, TRUE);
+    else
+        ret = ive_soft_combine(IVE_IOC_OP_SUB, src1, src2, dst);
     dst->owner = IVE_OWNER_CPU;
     return ret;
 }
@@ -282,11 +291,9 @@ static int logic(struct ive_handle *ive, enum ive_ioc_op op, struct ive_image *s
         return run_hw(ive, &config);
     }
     software = op == IVE_IOC_OP_AND ? MI_MVE_And_Neon : MI_MVE_Or_Neon;
-    if (!software)
-        return IVE_ERR_UNSUPPORTED;
     ive_sync_image(src1, IVE_OWNER_CPU);
     ive_sync_image(src2, IVE_OWNER_CPU);
-    ret        = software(ive, src1, src2, dst, TRUE);
+    ret        = software ? software(ive, src1, src2, dst, TRUE) : ive_soft_combine(op, src1, src2, dst);
     dst->owner = IVE_OWNER_CPU;
     return ret;
 }
@@ -324,10 +331,11 @@ int ive_mag_and_ang(struct ive_handle *ive, struct ive_image *src, struct ive_im
         memcpy(config.mag_and_ang.mask, ctrl->mask, sizeof(ctrl->mask));
         return run_hw(ive, &config);
     }
-    if (!MI_MVE_MagAndAng_PureC)
-        return IVE_ERR_UNSUPPORTED;
     ive_sync_image(src, IVE_OWNER_CPU);
-    ret        = MI_MVE_MagAndAng_PureC(ive, src, mag, ang, ctrl, TRUE);
+    if (MI_MVE_MagAndAng_PureC)
+        ret = MI_MVE_MagAndAng_PureC(ive, src, mag, ang, ctrl, TRUE);
+    else
+        ret = ive_soft_mag_and_ang(src, mag, ang, ctrl);
     mag->owner = IVE_OWNER_CPU;
     ang->owner = IVE_OWNER_CPU;
     return ret;
@@ -351,10 +359,8 @@ int ive_hist(struct ive_handle *ive, struct ive_image *src, struct ive_mem *dst)
     }
     else
     {
-        if (!MI_MVE_Hist_PureC)
-            return IVE_ERR_UNSUPPORTED;
         ive_sync_image(src, IVE_OWNER_CPU);
-        ret = MI_MVE_Hist_PureC(ive, src, dst, TRUE);
+        ret = MI_MVE_Hist_PureC ? MI_MVE_Hist_PureC(ive, src, dst, TRUE) : ive_soft_hist(src, dst);
     }
     MI_SYS_FlushInvCache(dst->virt, 256 * sizeof(uint32_t));
     return ret;
@@ -366,7 +372,9 @@ static int sad_input_ok(const struct ive_image *img, const struct ive_sad_ctrl *
 
     if (ctrl->out == IVE_SAD_OUT_16BIT_SAD)
         align /= 2;
-    return img->width % IVE_WIDTH_ALIGN == 0 && img->height >= IVE_MIN_HEIGHT
+    if (img->width == IVE_MAX_SIZE && ctrl->block != IVE_SAD_BLOCK_4X4)
+        return 0;
+    return img->width % IVE_WIDTH_ALIGN == 0 && size_ok(img)
            && (!img->virt[0] || (addr_ok(img->phys[0], img->virt[0]) && img->stride[0] % align == 0));
 }
 
@@ -408,11 +416,12 @@ int ive_sad(struct ive_handle *ive, struct ive_image *src1, struct ive_image *sr
     }
     else
     {
-        if (!MI_MVE_SAD_Neon)
-            return IVE_ERR_UNSUPPORTED;
         ive_sync_image(src1, IVE_OWNER_CPU);
         ive_sync_image(src2, IVE_OWNER_CPU);
-        ret = MI_MVE_SAD_Neon(ive, src1, src2, sad, thresh, ctrl, TRUE);
+        if (MI_MVE_SAD_Neon)
+            ret = MI_MVE_SAD_Neon(ive, src1, src2, sad, thresh, ctrl, TRUE);
+        else
+            ret = ive_soft_sad(src1, src2, sad, out[1], ctrl);
         out[1] = thresh;
     }
     for (i = 0; i < 2; i++)

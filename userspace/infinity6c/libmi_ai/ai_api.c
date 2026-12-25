@@ -1,9 +1,9 @@
 #define MI_MODULE_NAME "ai"
 
+#include <poll.h>
 #include <stddef.h>
 #include <stdlib.h>
-#include <sys/select.h>
-#include <sys/time.h>
+#include <time.h>
 
 #include "mi_common_datatype.h"
 #include "mi_sys_datatype.h"
@@ -35,6 +35,7 @@
 
 #define MI_AI_MAX_IF_NUM         (4)
 #define MI_AI_INVALID_CHNGRP_NUM (0xFF)
+#define MI_AI_WAIT_SLICE_MS      (20)
 
 #define MI_AI_SOC_ID(AiDevId) ((MI_U32)(AiDevId) >> 16)
 #define MI_AI_DEV_ID(AiDevId) ((AiDevId) & 0xFF)
@@ -116,7 +117,10 @@ typedef struct
     MI_U64 u64RecordSeq;
     CamOsListHead_t stBufList;
     CamOsRwsem_t stChnRwSem;
+    CamOsMutex_t stReadMutex;
     MI_S32 s32ChnFd;
+    MI_BOOL bWaiting;
+    MI_BOOL bDisabling;
     FILE *pMicDumpFile[MI_AI_MAX_CHN_NUM];
     FILE *pEchoDumpFile[MI_AI_MAX_CHN_NUM];
     FILE *pMicDumpOutPutFile[MI_AI_MAX_CHN_NUM];
@@ -130,6 +134,7 @@ typedef struct
 
 MI_S32 MI_SYS_GetFd(MI_SYS_ChnPort_t *pstChnPort, MI_S32 *ps32Fd);
 MI_S32 MI_SYS_CloseFd(MI_S32 s32ChnPortFd);
+void CamOsUsSleep(unsigned int nUsec);
 MI_S32 MI_SYS_ChnOutputPortGetBuf(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufInfo_t *pstBufInfo,
                                   MI_SYS_BUF_HANDLE *pBufHandle);
 MI_S32 MI_SYS_ChnOutputPortPutBuf(MI_SYS_BUF_HANDLE bufHandle);
@@ -208,6 +213,7 @@ static MI_S32 _MI_AI_InitGlobalData(void)
             {
                 pChnIfStatus = &pIfStatus[u32DeviceIdx].astChnGroupIfStatus[u32ChnGrpIdx];
                 CamOsRwsemInit(&pChnIfStatus->stChnRwSem);
+                CamOsMutexInit(&pChnIfStatus->stReadMutex);
                 CAM_OS_INIT_LIST_HEAD(&pChnIfStatus->stBufList);
                 pChnIfStatus->s32ChnFd = -1;
             }
@@ -537,6 +543,59 @@ static MI_S32 _MI_AI_CloseDumpFile(MI_U16 u16SocId, MI_U16 u16DevId, MI_AI_CHN u
     return MI_SUCCESS;
 }
 
+static MI_U64 _MI_AI_GetTimeMs(void)
+{
+    struct timespec stNow;
+
+    clock_gettime(CLOCK_MONOTONIC, &stNow);
+
+    return (MI_U64)stNow.tv_sec * 1000 + stNow.tv_nsec / 1000000;
+}
+
+static MI_S32 _MI_AI_WaitData(_MI_AI_ChnGroupIfStatus_t *pChnIfStatus, MI_S32 s32TimeoutMs)
+{
+    struct pollfd stPollFd;
+    MI_U64 u64Start = _MI_AI_GetTimeMs();
+    MI_U64 u64Passed;
+    MI_S32 s32WaitMs;
+    MI_S32 s32PollRet;
+
+    stPollFd.fd     = pChnIfStatus->s32ChnFd;
+    stPollFd.events = POLLIN;
+
+    while (1)
+    {
+        s32WaitMs = MI_AI_WAIT_SLICE_MS;
+        if (-1 != s32TimeoutMs)
+        {
+            u64Passed = _MI_AI_GetTimeMs() - u64Start;
+            if (u64Passed >= s32TimeoutMs)
+            {
+                return MI_AI_ERR_NOBUF;
+            }
+            if (s32TimeoutMs - u64Passed < s32WaitMs)
+            {
+                s32WaitMs = s32TimeoutMs - u64Passed;
+            }
+        }
+
+        pChnIfStatus->bWaiting = TRUE;
+        CamOsRwsemUpWrite(&pChnIfStatus->stChnRwSem);
+        s32PollRet = poll(&stPollFd, 1, s32WaitMs);
+        CamOsRwsemDownWrite(&pChnIfStatus->stChnRwSem);
+        pChnIfStatus->bWaiting = FALSE;
+
+        if (pChnIfStatus->bDisabling)
+        {
+            return MI_AI_ERR_NOT_ENABLED;
+        }
+        if (0 != s32PollRet)
+        {
+            return s32PollRet > 0 ? MI_SUCCESS : MI_AI_ERR_NOBUF;
+        }
+    }
+}
+
 static MI_U32 _MI_AI_Foramt2Bytes(MI_AUDIO_Format_e enFormat)
 {
     MI_U32 u32Bytes;
@@ -676,9 +735,8 @@ MI_S32 MI_AI_EnableChnGroup(MI_AUDIO_DEV AiDevId, MI_U8 u8ChnGrpId)
     stEnableChnGrp.u16DevId   = u16DevId;
     stEnableChnGrp.u8ChnGrpId = u8ChnGrpId;
     s32Ret = MI_SYSCALL(u16SocId, MI_AI_ENABLE_CHN_GRP, &stEnableChnGrp);
-    if (MI_SUCCESS == s32Ret)
+    if (MI_SUCCESS == s32Ret && -1 == pChnIfStatus->s32ChnFd)
     {
-        pChnIfStatus               = &gp_pIfStatus[u16DevId].astChnGroupIfStatus[u8ChnGrpId];
         pChnIfStatus->u64RecordSeq = 0;
         CAM_OS_INIT_LIST_HEAD(&pChnIfStatus->stBufList);
 
@@ -697,7 +755,7 @@ MI_S32 MI_AI_EnableChnGroup(MI_AUDIO_DEV AiDevId, MI_U8 u8ChnGrpId)
             MI_SYSCALL(u16SocId, MI_AI_DISABLE_CHN_GRP, &stDisableChnGrp);
         }
     }
-    else
+    else if (MI_SUCCESS != s32Ret)
     {
         DBG_ERR("MI AI device %d Chn%d failed to enable channel, error number:0x%x.\n", u16DevId, u8ChnGrpId, s32Ret);
     }
@@ -737,6 +795,13 @@ MI_S32 MI_AI_DisableChnGroup(MI_AUDIO_DEV AiDevId, MI_U8 u8ChnGrpId)
     pChnIfStatus = &pDevIfStatus->astChnGroupIfStatus[u8ChnGrpId];
 
     CamOsRwsemDownWrite(&pChnIfStatus->stChnRwSem);
+    pChnIfStatus->bDisabling = TRUE;
+    while (pChnIfStatus->bWaiting)
+    {
+        CamOsRwsemUpWrite(&pChnIfStatus->stChnRwSem);
+        CamOsUsSleep(1000);
+        CamOsRwsemDownWrite(&pChnIfStatus->stChnRwSem);
+    }
 
     memset(&stDisableChnGrp, 0, sizeof(stDisableChnGrp));
     stDisableChnGrp.u16DevId   = u16DevId;
@@ -773,6 +838,7 @@ MI_S32 MI_AI_DisableChnGroup(MI_AUDIO_DEV AiDevId, MI_U8 u8ChnGrpId)
                 s32Ret);
     }
 
+    pChnIfStatus->bDisabling = FALSE;
     CamOsRwsemUpWrite(&pChnIfStatus->stChnRwSem);
 
     return s32Ret;
@@ -798,8 +864,6 @@ MI_S32 MI_AI_Read(MI_AUDIO_DEV AiDevId, MI_U8 u8ChnGrpId, MI_AI_Data_t *pstData,
     MI_AI_ChnGrpEnableStatus_t stChnGrpEnableStatus;
     MI_U16 u16SocId = MI_AI_SOC_ID(AiDevId);
     MI_U16 u16DevId = MI_AI_DEV_ID(AiDevId);
-    fd_set stReadFdSet;
-    struct timeval stTimeOut;
 
     _MI_AI_InitGlobalData();
 
@@ -824,7 +888,14 @@ MI_S32 MI_AI_Read(MI_AUDIO_DEV AiDevId, MI_U8 u8ChnGrpId, MI_AI_Data_t *pstData,
     pDevIfStatus = &gp_pIfStatus[u16DevId];
     pChnIfStatus = &pDevIfStatus->astChnGroupIfStatus[u8ChnGrpId];
 
+    CamOsMutexLock(&pChnIfStatus->stReadMutex);
     CamOsRwsemDownWrite(&pChnIfStatus->stChnRwSem);
+
+    if (pChnIfStatus->bDisabling)
+    {
+        s32Ret = MI_AI_ERR_NOT_ENABLED;
+        goto UNLOCK_AND_RETURN;
+    }
 
     memset(&stChnGrpEnableStatus, 0, sizeof(stChnGrpEnableStatus));
     stChnGrpEnableStatus.u16DevId   = u16DevId;
@@ -854,43 +925,16 @@ MI_S32 MI_AI_Read(MI_AUDIO_DEV AiDevId, MI_U8 u8ChnGrpId, MI_AI_Data_t *pstData,
     stChnPort.u32PortId = 0;
 
     memset(&stBufInfo, 0, sizeof(stBufInfo));
-    FD_ZERO(&stReadFdSet);
-    memset(&stTimeOut, 0, sizeof(stTimeOut));
 
     s32Ret = MI_SYS_ChnOutputPortGetBuf(&stChnPort, &stBufInfo, &bufHandle);
-    if (MI_SUCCESS != s32Ret)
+    if (MI_SUCCESS != s32Ret && 0 != s32TimeoutMs)
     {
-        if (0 != s32TimeoutMs)
+        s32Ret = _MI_AI_WaitData(pChnIfStatus, s32TimeoutMs);
+        if (MI_SUCCESS != s32Ret)
         {
-            FD_ZERO(&stReadFdSet);
-            FD_SET(pChnIfStatus->s32ChnFd, &stReadFdSet);
-            if (-1 != s32TimeoutMs)
-            {
-                stTimeOut.tv_sec  = s32TimeoutMs / 1000;
-                stTimeOut.tv_usec = (s32TimeoutMs % 1000) * 1000;
-                s32Ret            = select(pChnIfStatus->s32ChnFd + 1, &stReadFdSet, NULL, NULL, &stTimeOut);
-            }
-            else
-            {
-                s32Ret = select(pChnIfStatus->s32ChnFd + 1, &stReadFdSet, NULL, NULL, NULL);
-            }
-
-            if (s32Ret <= 0)
-            {
-                s32Ret = MI_AI_ERR_NOBUF;
-                goto UNLOCK_AND_RETURN;
-            }
-
-            if (FD_ISSET(pChnIfStatus->s32ChnFd, &stReadFdSet))
-            {
-                s32Ret = MI_SYS_ChnOutputPortGetBuf(&stChnPort, &stBufInfo, &bufHandle);
-            }
-            else
-            {
-                s32Ret = MI_AI_ERR_NOBUF;
-                goto UNLOCK_AND_RETURN;
-            }
+            goto UNLOCK_AND_RETURN;
         }
+        s32Ret = MI_SYS_ChnOutputPortGetBuf(&stChnPort, &stBufInfo, &bufHandle);
     }
 
     if (MI_SUCCESS == s32Ret)
@@ -1116,6 +1160,7 @@ MI_S32 MI_AI_Read(MI_AUDIO_DEV AiDevId, MI_U8 u8ChnGrpId, MI_AI_Data_t *pstData,
 
 UNLOCK_AND_RETURN:
     CamOsRwsemUpWrite(&pChnIfStatus->stChnRwSem);
+    CamOsMutexUnlock(&pChnIfStatus->stReadMutex);
 
     return s32Ret;
 }
