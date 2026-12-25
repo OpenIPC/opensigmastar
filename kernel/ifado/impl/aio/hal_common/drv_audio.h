@@ -62,4 +62,6 @@ MI_S32 DrvAudReadPcm(CHIP_AIO_DMA_e eAioDma, void *pRdBuffer, MI_U32 nSize);
 
 MI_S32 DrvAudGetBufCurrDataLen(CHIP_AIO_DMA_e eAioDma, MI_U32 *len);
 
+MI_S32 DrvAudGetDmaStatus(CHIP_AIO_DMA_e eAioDma, MI_U16 *pnStatus, MI_U16 *pnState);
+
 #endif
