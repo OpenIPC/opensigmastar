@@ -10,6 +10,7 @@
 #define IVE_WIDTH_ALIGN 16
 #define IVE_ADDR_ALIGN  16
 #define IVE_MIN_HEIGHT  5
+#define IVE_MAX_SIZE    2048
 
 #define SOFTWARE __attribute__((weak, visibility("default")))
 
@@ -36,6 +37,11 @@ static int addr_ok(MI_PHY phys, const uint8_t *virt)
     return phys && phys != (uintptr_t)virt && phys % IVE_ADDR_ALIGN == 0;
 }
 
+static int size_ok(const struct ive_image *img)
+{
+    return img->height >= IVE_MIN_HEIGHT && img->height <= IVE_MAX_SIZE && img->width <= IVE_MAX_SIZE;
+}
+
 static int planes_ok(const struct ive_image *img)
 {
     int i;
@@ -45,7 +51,7 @@ static int planes_ok(const struct ive_image *img)
         if (img->virt[i] && (!addr_ok(img->phys[i], img->virt[i]) || img->stride[i] % IVE_WIDTH_ALIGN))
             return 0;
     }
-    return img->height >= IVE_MIN_HEIGHT;
+    return size_ok(img);
 }
 
 static int hw_ok(const struct ive_image *img)
@@ -366,7 +372,9 @@ static int sad_input_ok(const struct ive_image *img, const struct ive_sad_ctrl *
 
     if (ctrl->out == IVE_SAD_OUT_16BIT_SAD)
         align /= 2;
-    return img->width % IVE_WIDTH_ALIGN == 0 && img->height >= IVE_MIN_HEIGHT
+    if (img->width == IVE_MAX_SIZE && ctrl->block != IVE_SAD_BLOCK_4X4)
+        return 0;
+    return img->width % IVE_WIDTH_ALIGN == 0 && size_ok(img)
            && (!img->virt[0] || (addr_ok(img->phys[0], img->virt[0]) && img->stride[0] % align == 0));
 }
 
