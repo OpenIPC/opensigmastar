@@ -63,7 +63,7 @@ in SigmaStar's module: `insmod mi.ko common_init.g_ModParamPath=/etc/modparam.js
 ## Bugs fixed
 
 SigmaStar's module has many bugs. [ifado-vendor-bugs.md](ifado-vendor-bugs.md)
-lists what was found. 368 entries are fixed, four are open. Among the fixed
+lists what was found. 370 entries are fixed, four are open. Among the fixed
 ones:
 
 - wrong arguments from an application could write over kernel memory or stop
@@ -170,6 +170,11 @@ printed, and pixel formats, which have one name in all files.
   with `rmmod` right after it; an encoder that never finishes. The module refuses
   with "busy" or unloads, nothing is left in `/dev` and `/proc`, and the next load
   works.
+- **Status files:** two readers go through every file below `/proc/mi_modules` while
+  streams start, stop and are killed, on a kernel that checks its memory.
+- **A late picture:** a test build held a picture back after the VIF port was
+  switched off. The call returns "busy", can be repeated, and the port, the stream,
+  `kill -9` and `rmmod` work afterwards.
 - **Memory:** the three modules and the sensor driver need about 2.4 MB, 0.1 MB
   more than SigmaStar's (the picture memory is separate). Six rounds of loading,
   streaming and unloading leave nothing behind: this was counted for memory, locks,
