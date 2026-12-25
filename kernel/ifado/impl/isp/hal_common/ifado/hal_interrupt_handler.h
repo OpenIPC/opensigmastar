@@ -83,4 +83,6 @@ u32 HalIspIsr(u32 nDevId, HAL_ISP_HANDLE hal, long unsigned int *pu32IspIsrParam
 
 unsigned int HalIspGetIrqsCnt(u32 nDevId, unsigned int nId);
 
+void HalIspMaskInt1(HAL_ISP_HANDLE hnd, u32 mask);
+
 #endif

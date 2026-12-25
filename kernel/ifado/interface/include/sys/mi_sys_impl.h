@@ -335,7 +335,6 @@ struct MI_SYS_DevPass_s
     MI_U32 u32ISRCnt;
     MI_BOOL bForceCheck;
     MI_BOOL bNewEvent;
-    MI_BOOL bDuringEnqueueTask;
     MI_BOOL bInternalInputDequeueEvent;
     MI_SYS_ThreadStatus_e eThreadStatus;
     MI_BOOL bThreadExist;
@@ -446,7 +445,6 @@ struct mi_sys_InternalChnOutputTaskInfo_s
     MI_U64 u64LastWarningJiffies;
     MI_U32 u32InferFrameNumber;
     MI_U16 u16SWKickOffFence;
-    MI_U16 u16CmdqResetCount;
     MI_U8 bFenceDone : 1;
     MI_U8 bPeerInputTaskDone : 1;
     struct MI_SYS_Cmdq_Info_s *pKickoffCmdInf;
@@ -467,7 +465,6 @@ struct mi_sys_InternalChnInputTaskInfo_s
     MI_U64 u64LastWarningJiffies;
     MI_U32 u32InferFrameNumber;
     MI_U16 u16SWKickOffFence;
-    MI_U16 u16CmdqResetCount;
     MI_BOOL bFenceDone;
     struct MI_SYS_Cmdq_Info_s *pKickoffCmdInf;
     mi_sys_ChnInputTaskInfo_t stInputTaskInfo;
@@ -569,7 +566,7 @@ MI_S32 MI_SYS_IMPL_Init(void);
 
 MI_S32 MI_SYS_IMPL_Exit(void);
 
-MI_S32 MI_SYS_IMPL_BindChnPort(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort_t *pstDstChnPort, MI_SYS_BindType_e eBindType, MI_U32 u32BindParam);
+MI_S32 MI_SYS_IMPL_BindChnPort(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort_t *pstDstChnPort, MI_SYS_BindType_e eBindType);
 
 MI_S32 MI_SYS_IMPL_SetChnOutputPortUserFrc(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_ChnPortFrcAttr_t *pstFrcAttr);
 
@@ -696,6 +693,86 @@ MI_S32 MI_SYS_IMPL_GetPeerInputPortsBufExtConf(mi_sys_BindChnPort_t *pstChnPort,
 MI_SYS_DevChn_t *MI_SYS_IMPL_GetDevChnInfo(MI_VIRTx2 v2BufInfo);
 
 MI_BOOL MI_SYS_Mprotect_IsEnableMiuProtect(void);
+
+static inline void _MI_SYS_IMPL_StaticChnPassPerf(MI_SYS_ChnPass_t *pstChnPass, MI_SYS_CHNPASS_OPS_TYPE eOps, MI_U32 u32TimeCostInNs)
+{
+    MI_SYS_ChnPass_StaticInfo_t *pstStatics;
+
+    if (!pstChnPass || pstChnPass->u32MagicNumber != 0x4d434153)
+    {
+        MI_SYS_Proc_BugOn(919);
+    }
+
+    pstStatics = &pstChnPass->stChnPassPerfStatics;
+    pstStatics->u32CurAccumFPS[eOps]++;
+    pstStatics->u32CurAccumVariance[eOps] += abs((MI_S32)(u32TimeCostInNs - pstStatics->u32LastUpdatedAverage[eOps]));
+    if (pstStatics->u32AccumMaxVal[eOps] < u32TimeCostInNs)
+    {
+        pstStatics->u32AccumMaxVal[eOps] = u32TimeCostInNs;
+    }
+    pstStatics->u32CurAccumTimeInNS[eOps] += u32TimeCostInNs;
+
+    if (CamOsJiffiesDiff(pstStatics->u64LastUpdateFPSJiffies[eOps], CamOsGetJiffies()) >= CamOsGetHz())
+    {
+        pstStatics->u32LastUpdatedFPS[eOps] = pstStatics->u32CurAccumFPS[eOps];
+        if (pstStatics->u32LastUpdatedFPS[eOps])
+        {
+            pstStatics->u32LastUpdatedVariance[eOps] = pstStatics->u32CurAccumVariance[eOps] / pstStatics->u32LastUpdatedFPS[eOps];
+            pstStatics->u32LastUpdatedAverage[eOps]  = pstStatics->u32CurAccumTimeInNS[eOps] / pstStatics->u32LastUpdatedFPS[eOps];
+        }
+        else
+        {
+            pstStatics->u32LastUpdatedVariance[eOps] = 0;
+            pstStatics->u32LastUpdatedAverage[eOps]  = 0;
+        }
+        pstStatics->u32LastUpdatedMaxVal[eOps]    = pstStatics->u32AccumMaxVal[eOps];
+        pstStatics->u32AccumMaxVal[eOps]          = 0;
+        pstStatics->u32CurAccumVariance[eOps]     = 0;
+        pstStatics->u32CurAccumFPS[eOps]          = 0;
+        pstStatics->u32CurAccumTimeInNS[eOps]     = 0;
+        pstStatics->u64LastUpdateFPSJiffies[eOps] = CamOsGetJiffies();
+    }
+}
+
+static inline void _MI_SYS_IMPL_DevChnPassPerf(MI_SYS_DevPass_t *pstDevPass, MI_SYS_DEVPASS_OPS_TYPE eOps, MI_U32 u32TimeCostInNs)
+{
+    MI_SYS_DEVPass_StaticInfo_t *pstStatics;
+
+    if (!pstDevPass || pstDevPass->u32MagicNumber != 0x4d504153)
+    {
+        MI_SYS_Proc_BugOn(959);
+    }
+
+    pstStatics = &pstDevPass->stDevPassPerfStatics;
+    pstStatics->u32CurAccumFPS[eOps]++;
+    pstStatics->u32CurAccumVariance[eOps] += abs((MI_S32)(u32TimeCostInNs - pstStatics->u32LastUpdatedAverage[eOps]));
+    if (pstStatics->u32AccumMaxVal[eOps] < u32TimeCostInNs)
+    {
+        pstStatics->u32AccumMaxVal[eOps] = u32TimeCostInNs;
+    }
+    pstStatics->u32CurAccumTimeInNS[eOps] += u32TimeCostInNs;
+
+    if (CamOsJiffiesDiff(pstStatics->u64LastUpdateFPSJiffies[eOps], CamOsGetJiffies()) >= CamOsGetHz())
+    {
+        pstStatics->u32LastUpdatedFPS[eOps] = pstStatics->u32CurAccumFPS[eOps];
+        if (pstStatics->u32LastUpdatedFPS[eOps])
+        {
+            pstStatics->u32LastUpdatedVariance[eOps] = pstStatics->u32CurAccumVariance[eOps] / pstStatics->u32LastUpdatedFPS[eOps];
+            pstStatics->u32LastUpdatedAverage[eOps]  = pstStatics->u32CurAccumTimeInNS[eOps] / pstStatics->u32LastUpdatedFPS[eOps];
+        }
+        else
+        {
+            pstStatics->u32LastUpdatedVariance[eOps] = 0;
+            pstStatics->u32LastUpdatedAverage[eOps]  = 0;
+        }
+        pstStatics->u32LastUpdatedMaxVal[eOps]    = pstStatics->u32AccumMaxVal[eOps];
+        pstStatics->u32AccumMaxVal[eOps]          = 0;
+        pstStatics->u32CurAccumVariance[eOps]     = 0;
+        pstStatics->u32CurAccumFPS[eOps]          = 0;
+        pstStatics->u32CurAccumTimeInNS[eOps]     = 0;
+        pstStatics->u64LastUpdateFPSJiffies[eOps] = CamOsGetJiffies();
+    }
+}
 
 static inline MI_U16 _MI_SYS_IMPL_Lcm(MI_U16 value1, MI_U16 value2)
 {

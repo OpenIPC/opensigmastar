@@ -156,6 +156,14 @@ static void copy_image(MI_IVE_Image_t *copy, const MI_IVE_Image_t *image)
         memset(copy, 0, sizeof(*copy));
 }
 
+static void return_owner(MI_IVE_Image_t *image, const MI_IVE_Image_t *copy)
+{
+#ifdef IVE_RETURN_OWNER
+    if (image)
+        image->u16Reserved = copy->u16Reserved;
+#endif
+}
+
 MI_S32 MI_IVE_Filter(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_DstImage_t *pstDst,
                      MI_IVE_FilterCtrl_t *pstFltCtrl, MI_BOOL bInstant)
 {
@@ -175,6 +183,7 @@ MI_S32 MI_IVE_Filter(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_Ds
     dst  = *pstDst;
     ctrl = *pstFltCtrl;
     ret  = MI_MVE_Filter(mve, &src, &dst, &ctrl, bInstant != 0);
+    return_owner(pstDst, &dst);
     return end_call(hHandle, ret);
 }
 
@@ -204,6 +213,7 @@ MI_S32 MI_IVE_Csc(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_DstIm
     dst  = *pstDst;
     ctrl = *pstCscCtrl;
     ret  = MI_MVE_CSC(mve, &src, &dst, &ctrl, bInstant != 0);
+    return_owner(pstDst, &dst);
     return end_call(hHandle, ret);
 }
 
@@ -228,6 +238,7 @@ MI_S32 MI_IVE_FilterAndCsc(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_
     dst  = *pstDst;
     ctrl = *pstFltCscCtrl;
     ret  = MI_MVE_FilterAndCSC(mve, &src, &dst, &ctrl, bInstant != 0);
+    return_owner(pstDst, &dst);
     return end_call(hHandle, ret);
 }
 
@@ -254,6 +265,8 @@ MI_S32 MI_IVE_Sobel(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_Dst
     copy_image(&dst_v, pstDstV);
     ctrl = *pstSobelCtrl;
     ret  = MI_MVE_Sobel(mve, &src, &dst_h, &dst_v, &ctrl, bInstant != 0);
+    return_owner(pstDstH, &dst_h);
+    return_owner(pstDstV, &dst_v);
     return end_call(hHandle, ret);
 }
 
@@ -281,6 +294,8 @@ MI_S32 MI_IVE_MagAndAng(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE
     ctrl       = *pstMagAndAngCtrl;
     with_angle = ctrl.eOutCtrl == E_MI_IVE_MAG_AND_ANG_OUT_CTRL_MAG_AND_ANG;
     ret        = MI_MVE_MagAndAng(mve, &src, &dst_mag, with_angle ? &dst_ang : NULL, &ctrl, bInstant != 0);
+    return_owner(pstDstMag, &dst_mag);
+    return_owner(pstDstAng, &dst_ang);
     return end_call(hHandle, ret);
 }
 
@@ -303,6 +318,7 @@ MI_S32 MI_IVE_Dilate(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_Ds
     dst  = *pstDst;
     ctrl = *pstDilateCtrl;
     ret  = MI_MVE_Dilate(mve, &src, &dst, &ctrl, bInstant != 0);
+    return_owner(pstDst, &dst);
     return end_call(hHandle, ret);
 }
 
@@ -325,6 +341,7 @@ MI_S32 MI_IVE_Erode(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_Dst
     dst  = *pstDst;
     ctrl = *pstErodeCtrl;
     ret  = MI_MVE_Erode(mve, &src, &dst, &ctrl, bInstant != 0);
+    return_owner(pstDst, &dst);
     return end_call(hHandle, ret);
 }
 
@@ -347,6 +364,7 @@ MI_S32 MI_IVE_Thresh(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_Ds
     dst  = *pstDst;
     ctrl = *pstThrCtrl;
     ret  = MI_MVE_Thresh(mve, &src, &dst, &ctrl, bInstant != 0);
+    return_owner(pstDst, &dst);
     return end_call(hHandle, ret);
 }
 
@@ -369,6 +387,7 @@ MI_S32 MI_IVE_And(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, MI_IVE_SrcI
     src2 = *pstSrc2;
     dst  = *pstDst;
     ret  = MI_MVE_And(mve, &src1, &src2, &dst, bInstant != 0);
+    return_owner(pstDst, &dst);
     return end_call(hHandle, ret);
 }
 
@@ -393,6 +412,7 @@ MI_S32 MI_IVE_Sub(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, MI_IVE_SrcI
     dst  = *pstDst;
     ctrl = *pstSubCtrl;
     ret  = MI_MVE_Sub(mve, &src1, &src2, &dst, &ctrl, bInstant != 0);
+    return_owner(pstDst, &dst);
     return end_call(hHandle, ret);
 }
 
@@ -415,6 +435,7 @@ MI_S32 MI_IVE_Or(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, MI_IVE_SrcIm
     src2 = *pstSrc2;
     dst  = *pstDst;
     ret  = MI_MVE_Or(mve, &src1, &src2, &dst, bInstant != 0);
+    return_owner(pstDst, &dst);
     return end_call(hHandle, ret);
 }
 
@@ -437,6 +458,7 @@ MI_S32 MI_IVE_Integ(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_Dst
     dst  = *pstDst;
     ctrl = *pstIntegCtrl;
     ret  = MI_MVE_Integ(mve, &src, &dst, &ctrl, bInstant != 0);
+    return_owner(pstDst, &dst);
     return end_call(hHandle, ret);
 }
 
@@ -480,6 +502,7 @@ MI_S32 MI_IVE_ThreshS16(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE
     dst  = *pstDst;
     ctrl = *pstThrS16Ctrl;
     ret  = MI_MVE_Thresh_S16(mve, &src, &dst, &ctrl, bInstant != 0);
+    return_owner(pstDst, &dst);
     return end_call(hHandle, ret);
 }
 
@@ -502,6 +525,7 @@ MI_S32 MI_IVE_ThreshU16(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE
     dst  = *pstDst;
     ctrl = *pstThrU16Ctrl;
     ret  = MI_MVE_Thresh_U16(mve, &src, &dst, &ctrl, bInstant != 0);
+    return_owner(pstDst, &dst);
     return end_call(hHandle, ret);
 }
 
@@ -524,6 +548,7 @@ MI_S32 MI_IVE_16BitTo8Bit(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_I
     dst  = *pstDst;
     ctrl = *pst16BitTo8BitCtrl;
     ret  = MI_MVE_16BitTo8Bit(mve, &src, &dst, &ctrl, bInstant != 0);
+    return_owner(pstDst, &dst);
     return end_call(hHandle, ret);
 }
 
@@ -546,6 +571,7 @@ MI_S32 MI_IVE_OrdStatFilter(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI
     dst  = *pstDst;
     ctrl = *pstOrdStatFltCtrl;
     ret  = MI_MVE_OrdStatFilter(mve, &src, &dst, &ctrl, bInstant != 0);
+    return_owner(pstDst, &dst);
     return end_call(hHandle, ret);
 }
 
@@ -568,6 +594,7 @@ MI_S32 MI_IVE_Map(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_SrcMe
     dst = *pstDst;
     memcpy(table, pstMap->pu8VirAddr, sizeof(table));
     ret = MI_MVE_Map(mve, &src, table, &dst, bInstant != 0);
+    return_owner(pstDst, &dst);
     return end_call(hHandle, ret);
 }
 
@@ -590,6 +617,7 @@ MI_S32 MI_IVE_EqualizeHist(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_
     dst  = *pstDst;
     ctrl = *pstEqualizeHistCtrl;
     ret  = MI_MVE_EqualizeHist(mve, &src, &dst, &ctrl, bInstant != 0);
+    return_owner(pstDst, &dst);
     return end_call(hHandle, ret);
 }
 
@@ -614,6 +642,7 @@ MI_S32 MI_IVE_Add(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, MI_IVE_SrcI
     dst  = *pstDst;
     ctrl = *pstAddCtrl;
     ret  = MI_MVE_Add(mve, &src1, &src2, &dst, &ctrl, bInstant != 0);
+    return_owner(pstDst, &dst);
     return end_call(hHandle, ret);
 }
 
@@ -636,6 +665,7 @@ MI_S32 MI_IVE_Xor(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, MI_IVE_SrcI
     src2 = *pstSrc2;
     dst  = *pstDst;
     ret  = MI_MVE_Xor(mve, &src1, &src2, &dst, bInstant != 0);
+    return_owner(pstDst, &dst);
     return end_call(hHandle, ret);
 }
 
@@ -681,6 +711,7 @@ MI_S32 MI_IVE_Ccl(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrcDst, MI_IVE_Ds
     image = *pstSrcDst;
     ctrl  = *pstCclCtrl;
     ret   = MI_MVE_CCL(mve, &image, &blob, &ctrl, bInstant != 0);
+    return_owner(pstSrcDst, &image);
     if (!ret)
         memcpy(pstBlob->pu8VirAddr, &blob, sizeof(blob));
     return end_call(hHandle, ret);
@@ -710,6 +741,8 @@ MI_S32 MI_IVE_Gmm(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_DstIm
     model = *pstModel;
     ctrl  = *pstGmmCtrl;
     ret   = MI_MVE_GMM(mve, &src, &fg, &bg, &model, &ctrl, bInstant != 0);
+    return_owner(pstFg, &fg);
+    return_owner(pstBg, &bg);
     return end_call(hHandle, ret);
 }
 
@@ -735,6 +768,7 @@ MI_S32 MI_IVE_CannyHysEdge(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_
     stack = *pstStack;
     ctrl  = *pstCannyHysEdgeCtrl;
     ret   = MI_MVE_CannyHysEdge(mve, &src, &edge, &stack, &ctrl, bInstant != 0);
+    return_owner(pstEdge, &edge);
     return end_call(hHandle, ret);
 }
 
@@ -755,6 +789,7 @@ MI_S32 MI_IVE_CannyEdge(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstEdge, MI_IV
     edge  = *pstEdge;
     stack = *pstStack;
     ret   = MI_MVE_CannyEdge(mve, &edge, &stack, bInstant != 0);
+    return_owner(pstEdge, &edge);
     return end_call(hHandle, ret);
 }
 
@@ -780,6 +815,7 @@ MI_S32 MI_IVE_Lbp(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, MI_IVE_SrcI
     dst  = *pstDst;
     ctrl = *pstLbpCtrl;
     ret  = MI_MVE_LBP(mve, &src1, &src2, &dst, &ctrl, bInstant != 0);
+    return_owner(pstDst, &dst);
     return end_call(hHandle, ret);
 }
 
@@ -824,6 +860,9 @@ MI_S32 MI_IVE_NormGrad(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_
     copy_image(&dst_hv, pstDstHV);
     ctrl = *pstNormGradCtrl;
     ret  = MI_MVE_NormGrad(mve, &src, &dst_h, &dst_v, &dst_hv, &ctrl, bInstant != 0);
+    return_owner(pstDstH, &dst_h);
+    return_owner(pstDstV, &dst_v);
+    return_owner(pstDstHV, &dst_hv);
     return end_call(hHandle, ret);
 }
 
@@ -893,6 +932,8 @@ MI_S32 MI_IVE_Sad(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, MI_IVE_SrcI
     copy_image(&thr, pstThr);
     ctrl = *pstSadCtrl;
     ret  = MI_MVE_SAD(mve, &src1, &src2, &sad, &thr, &ctrl, bInstant != 0);
+    return_owner(pstSad, &sad);
+    return_owner(pstThr, &thr);
     return end_call(hHandle, ret);
 }
 
@@ -915,6 +956,7 @@ MI_S32 MI_IVE_Resize(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_Ds
     dst  = *pstDst;
     ctrl = *pstResizeCtrl;
     ret  = MI_MVE_Resize(mve, &src, &dst, &ctrl, bInstant != 0);
+    return_owner(pstDst, &dst);
     return end_call(hHandle, ret);
 }
 
@@ -937,6 +979,7 @@ MI_S32 MI_IVE_Bernsen(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_D
     dst  = *pstDst;
     ctrl = *pstBernsenCtrl;
     ret  = MI_MVE_Bernsen(mve, &src, &dst, &ctrl, bInstant != 0);
+    return_owner(pstDst, &dst);
     return end_call(hHandle, ret);
 }
 
@@ -961,6 +1004,7 @@ MI_S32 MI_IVE_AdpThresh(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE
     dst   = *pstDst;
     ctrl  = *pstAdpThrCtrl;
     ret   = MI_MVE_AdpThresh(mve, &src, &integ, &dst, &ctrl, bInstant != 0);
+    return_owner(pstDst, &dst);
     return end_call(hHandle, ret);
 }
 
@@ -981,6 +1025,7 @@ MI_S32 MI_IVE_LineFilterHor(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrcDst,
     src_dst = *pstSrcDst;
     ctrl    = *pstLineFilterHorCtrl;
     ret     = MI_MVE_LineFilterHor(mve, &src_dst, &ctrl, bInstant != 0);
+    return_owner(pstSrcDst, &src_dst);
     return end_call(hHandle, ret);
 }
 
@@ -1001,6 +1046,7 @@ MI_S32 MI_IVE_LineFilterVer(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrcDst,
     src_dst = *pstSrcDst;
     ctrl    = *pstLineFilterVerCtrl;
     ret     = MI_MVE_LineFilterVer(mve, &src_dst, &ctrl, bInstant != 0);
+    return_owner(pstSrcDst, &src_dst);
     return end_call(hHandle, ret);
 }
 
@@ -1021,6 +1067,7 @@ MI_S32 MI_IVE_NoiseRemoveHor(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrcDst
     src_dst = *pstSrcDst;
     ctrl    = *pstNoiseRemoveHorCtrl;
     ret     = MI_MVE_NoiseRemoveHor(mve, &src_dst, &ctrl, bInstant != 0);
+    return_owner(pstSrcDst, &src_dst);
     return end_call(hHandle, ret);
 }
 
@@ -1041,6 +1088,7 @@ MI_S32 MI_IVE_NoiseRemoveVer(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrcDst
     src_dst = *pstSrcDst;
     ctrl    = *pstNoiseRemoveVerCtrl;
     ret     = MI_MVE_NoiseRemoveVer(mve, &src_dst, &ctrl, bInstant != 0);
+    return_owner(pstSrcDst, &src_dst);
     return end_call(hHandle, ret);
 }
 
@@ -1065,6 +1113,7 @@ MI_S32 MI_IVE_Acc(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc0, MI_IVE_SrcI
     dst  = *pstDst;
     ctrl = *pstAccCtrl;
     ret  = MI_MVE_Acc(mve, &src0, &src1, &dst, &ctrl, bInstant != 0);
+    return_owner(pstDst, &dst);
     return end_call(hHandle, ret);
 }
 
@@ -1123,6 +1172,9 @@ MI_S32 MI_IVE_Matrix_Transform(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1
     copy_image(&dst3, pstDst3);
     ctrl = *pstMatrTranfCtrl;
     ret  = MI_MVE_Matrix_Transform(mve, &src1, &src2, &src3, &dst1, &dst2, &dst3, &ctrl, bInstant != 0);
+    return_owner(pstDst1, &dst1);
+    return_owner(pstDst2, &dst2);
+    return_owner(pstDst3, &dst3);
     return end_call(hHandle, ret);
 }
 
@@ -1145,6 +1197,7 @@ MI_S32 MI_IVE_Image_Dot(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, MI_IV
     src2 = *pstSrc2;
     dst  = *pstDst;
     ret  = MI_MVE_Image_Dot(mve, &src1, &src2, &dst, bInstant != 0);
+    return_owner(pstDst, &dst);
     return end_call(hHandle, ret);
 }
 
@@ -1169,6 +1222,7 @@ MI_S32 MI_IVE_AlphaBlending(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, M
     alpha = *pstAlpha;
     dst   = *pstDst;
     ret   = MI_MVE_AlphaBlending(mve, &src1, &src2, &alpha, &dst, bInstant != 0);
+    return_owner(pstDst, &dst);
     return end_call(hHandle, ret);
 }
 
@@ -1196,5 +1250,7 @@ MI_S32 MI_IVE_Shift_Detector(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, 
     dst_y = *pstDstY;
     ctrl  = *pstCtrl;
     ret   = MI_MVE_Shift_Detector(mve, &src1, &src2, &dst_x, &dst_y, &ctrl, bInstant != 0);
+    return_owner(pstDstX, &dst_x);
+    return_owner(pstDstY, &dst_y);
     return end_call(hHandle, ret);
 }

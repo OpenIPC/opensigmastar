@@ -50,8 +50,10 @@ struct RegCmdqCtrl_s
     Reg32_t cmdqFrom0x4fTo0x4e;
     Reg32_t cmdqRoundRobinWeight01;
     Reg32_t cmdqRoundRobinWeight23;
-    Reg32_t cmdqTrigBusIrqClr;
-    Reg32_t cmdqFrom0x5fTo0x56[5];
+    Reg32_t cmdqPtsCounter;
+    Reg32_t cmdqPtsFifoCtrl;
+    Reg32_t cmdqPtsFifoValue;
+    Reg32_t cmdqFrom0x5fTo0x5a[3];
     Reg32_t cmdqTrigBusSel[4];
     Reg32_t cmdqFrom0x6fTo0x68[4];
     Reg32_t cmdqRawIrqFinalIrq2;

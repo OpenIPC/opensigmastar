@@ -2081,6 +2081,182 @@ MS_S32 DrvAlgo_IF_CALIv30_AWB_CaliApply(AwbHandle hAwb, void *pData)
     return ret;
 }
 
+#ifdef ISPALGO_IFADO
+MS_S32 DrvAlgo_IF_AE_SetConvergeSpeedEX(AeHandle hAe, MI_ISP_AE_ConvSpeed_EX_t *pstData)
+{
+    cam_ae_handle_t *pHandle = (cam_ae_handle_t *)hAe;
+
+    if (pHandle == NULL)
+    {
+        return MI_ISP_IQ_ERR_NULL_POINTER;
+    }
+
+    return pHandle->pAE_SetConvergeSpeedEX(pHandle, (pstData->bEnable == E_SS_AE_TRUE) ? MS_TRUE : MS_FALSE,
+                                           pstData->stConvSpeedEX.u32SpeedX, pstData->stConvSpeedEX.u32SpeedY);
+}
+
+MS_S32 DrvAlgo_IF_AE_GetConvergeSpeedEX(AeHandle hAe, MI_ISP_AE_ConvSpeed_EX_t *pstData)
+{
+    cam_ae_handle_t *pHandle = (cam_ae_handle_t *)hAe;
+    MS_CAM_BOOL bEnable = MS_FALSE;
+    MS_S32 ret;
+
+    if (pHandle == NULL)
+    {
+        return MI_ISP_IQ_ERR_NULL_POINTER;
+    }
+
+    ret = pHandle->pAE_GetConvergeSpeedEX(pHandle, &bEnable, pstData->stConvSpeedEX.u32SpeedX, pstData->stConvSpeedEX.u32SpeedY);
+    pstData->bEnable = (bEnable != MS_FALSE) ? E_SS_AE_TRUE : E_SS_AE_FALSE;
+    return ret;
+}
+
+MS_S32 DrvAlgo_IF_AWB_SetFewStatisStrategy(AwbHandle hAwb, MI_ISP_AWB_FwstStrategyParam_t *pstData)
+{
+    cam_awb_handle_t *pHandle = (cam_awb_handle_t *)hAwb;
+
+    if (pHandle == NULL)
+    {
+        return MI_ISP_IQ_ERR_NULL_POINTER;
+    }
+
+    return pHandle->pAWB_SetFWST_Strategy(pHandle, (AWB_FWST_STRATEGY_PARAM *)pstData);
+}
+
+MS_S32 DrvAlgo_IF_AWB_GetFewStatisStrategy(AwbHandle hAwb, MI_ISP_AWB_FwstStrategyParam_t *pstData)
+{
+    cam_awb_handle_t *pHandle = (cam_awb_handle_t *)hAwb;
+
+    if (pHandle == NULL)
+    {
+        return MI_ISP_IQ_ERR_NULL_POINTER;
+    }
+
+    return pHandle->pAWB_GetFWST_Strategy(pHandle, (AWB_FWST_STRATEGY_PARAM *)pstData);
+}
+
+MS_S32 DrvAlgo_IF_AWB_SetFdInfo(AwbHandle hAwb, MI_ISP_AWB_FdInfoType_t *pstData)
+{
+    cam_awb_handle_t *pHandle = (cam_awb_handle_t *)hAwb;
+
+    if (pHandle == NULL)
+    {
+        return MI_ISP_IQ_ERR_NULL_POINTER;
+    }
+
+    return pHandle->pAWB_SetFdInfo(pHandle, pstData);
+}
+
+MS_S32 DrvAlgo_IF_AWB_SetFdAwbParam(AwbHandle hAwb, MI_ISP_AWB_FdAwbParam_t *pstData)
+{
+    cam_awb_handle_t *pHandle = (cam_awb_handle_t *)hAwb;
+
+    if (pHandle == NULL)
+    {
+        return MI_ISP_IQ_ERR_NULL_POINTER;
+    }
+
+    return pHandle->pAWB_SetFdAwbParam(pHandle, pstData);
+}
+
+MS_S32 DrvAlgo_IF_AWB_GetFdAwbParam(AwbHandle hAwb, MI_ISP_AWB_FdAwbParam_t *pstData)
+{
+    cam_awb_handle_t *pHandle = (cam_awb_handle_t *)hAwb;
+
+    if (pHandle == NULL)
+    {
+        return MI_ISP_IQ_ERR_NULL_POINTER;
+    }
+
+    return pHandle->pAWB_GetFdAwbParam(pHandle, pstData);
+}
+
+MS_S32 DrvAlgo_IF_AWB_GetFdAwbInfo(AwbHandle hAwb, MI_ISP_AWB_FdAwbInfoType_t *pstData)
+{
+    cam_awb_handle_t *pHandle = (cam_awb_handle_t *)hAwb;
+
+    if (pHandle == NULL)
+    {
+        return MI_ISP_IQ_ERR_NULL_POINTER;
+    }
+
+    return pHandle->pAWB_GetFdAwbInfo(pHandle, pstData);
+}
+
+MS_S32 DrvAlgo_IF_AWB_SetAIAwbStatis(AwbHandle hAwb, MI_ISP_AWB_AIAwbStatisType_t *pstData)
+{
+    cam_awb_handle_t *pHandle = (cam_awb_handle_t *)hAwb;
+
+    if (pHandle == NULL)
+    {
+        return MI_ISP_IQ_ERR_NULL_POINTER;
+    }
+
+    return pHandle->pAWB_SetAIAwbStatis(pHandle, pstData);
+}
+
+MS_S32 DrvAlgo_IF_AWB_SetAIAwbAdj(AwbHandle hAwb, MI_ISP_AWB_AIAwbAdjType_t *pstData)
+{
+    cam_awb_handle_t *pHandle = (cam_awb_handle_t *)hAwb;
+
+    if (pHandle == NULL)
+    {
+        return MI_ISP_IQ_ERR_NULL_POINTER;
+    }
+
+    return pHandle->pAWB_SetAIAwbAdj(pHandle, pstData);
+}
+
+MS_S32 DrvAlgo_IF_AWB_GetAIAwbAdj(AwbHandle hAwb, MI_ISP_AWB_AIAwbAdjType_t *pstData)
+{
+    cam_awb_handle_t *pHandle = (cam_awb_handle_t *)hAwb;
+
+    if (pHandle == NULL)
+    {
+        return MI_ISP_IQ_ERR_NULL_POINTER;
+    }
+
+    return pHandle->pAWB_GetAIAwbAdj(pHandle, pstData);
+}
+
+MS_S32 DrvAlgo_IF_AWB_GetAIAwbInfo(AwbHandle hAwb, MI_ISP_AWB_AIAwbInfoType_t *pstData)
+{
+    cam_awb_handle_t *pHandle = (cam_awb_handle_t *)hAwb;
+
+    if (pHandle == NULL)
+    {
+        return MI_ISP_IQ_ERR_NULL_POINTER;
+    }
+
+    return pHandle->pAWB_GetAIAwbInfo(pHandle, pstData);
+}
+
+MS_S32 DrvAlgo_IF_AWB_SetRunPeriod(AwbHandle hAwb, MI_ISP_AWB_RunPeriodParam_t *pstData)
+{
+    cam_awb_handle_t *pHandle = (cam_awb_handle_t *)hAwb;
+
+    if (pHandle == NULL)
+    {
+        return MI_ISP_IQ_ERR_NULL_POINTER;
+    }
+
+    return pHandle->pAWB_SetRunPeriod(pHandle, pstData->u8Period);
+}
+
+MS_S32 DrvAlgo_IF_AWB_GetRunPeriod(AwbHandle hAwb, MI_ISP_AWB_RunPeriodParam_t *pstData)
+{
+    cam_awb_handle_t *pHandle = (cam_awb_handle_t *)hAwb;
+
+    if (pHandle == NULL)
+    {
+        return MI_ISP_IQ_ERR_NULL_POINTER;
+    }
+
+    return pHandle->pAWB_GetRunPeriod(pHandle, &pstData->u8Period);
+}
+
+#endif
+
 MS_S32 DrvAlgo_IF_ApiSet(MS_U32 nCtlID, AeHandle pAEHandle, AwbHandle pAWBHandle, AfHandle pAFHandle, IqCfgHandle pIQHandle, MS_U32 nSize, const void *pData)
 {
     MS_S32 ret = SUCCESS;
@@ -2253,6 +2429,29 @@ MS_S32 DrvAlgo_IF_ApiSet(MS_U32 nCtlID, AeHandle pAEHandle, AwbHandle pAWBHandle
         case ID_API_CALIBRATION_30_ApplyAWB:
             ret = DrvAlgo_IF_CALIv30_AWB_CaliApply(pAWBHandle, (void *)pData);
             break;
+#ifdef ISPALGO_IFADO
+        case ID_API_ISP_AE_CONVERGE_SPEED_EX:
+            ISP_API_CALL(DrvAlgo_IF_AE_SetConvergeSpeedEX, pAEHandle, MI_ISP_AE_ConvSpeed_EX_t);
+            break;
+        case ID_API_ISP_AWB_FWST_STRATEGY:
+            ISP_API_CALL(DrvAlgo_IF_AWB_SetFewStatisStrategy, pAWBHandle, MI_ISP_AWB_FwstStrategyParam_t);
+            break;
+        case ID_API_ISP_AWB_FD_INFO:
+            ISP_API_CALL(DrvAlgo_IF_AWB_SetFdInfo, pAWBHandle, MI_ISP_AWB_FdInfoType_t);
+            break;
+        case ID_API_ISP_AWB_FDAWB_PARAM:
+            ISP_API_CALL(DrvAlgo_IF_AWB_SetFdAwbParam, pAWBHandle, MI_ISP_AWB_FdAwbParam_t);
+            break;
+        case ID_API_ISP_AWB_UPDATE_AIAWB_STATIS:
+            ISP_API_CALL(DrvAlgo_IF_AWB_SetAIAwbStatis, pAWBHandle, MI_ISP_AWB_AIAwbStatisType_t);
+            break;
+        case ID_API_ISP_AWB_AIAWB_ADJ:
+            ISP_API_CALL(DrvAlgo_IF_AWB_SetAIAwbAdj, pAWBHandle, MI_ISP_AWB_AIAwbAdjType_t);
+            break;
+        case ID_API_ISP_AWB_RUN_PERIOD:
+            ISP_API_CALL(DrvAlgo_IF_AWB_SetRunPeriod, pAWBHandle, MI_ISP_AWB_RunPeriodParam_t);
+            break;
+#endif
         default:
             ret = MI_ISP_IQ_ERR_API_NOT_FOUND;
             CamOsPrintf("[ERROR - ISP API SET] Not support - Ctrl ID = %d\n", nCtlID);
@@ -2484,6 +2683,29 @@ MS_S32 DrvAlgo_IF_ApiGet(MS_U32 nCtlID, AeHandle pAEHandle, AwbHandle pAWBHandle
         case ID_API_ISP_AF_VERSION_INFO:
             AF_API_CALL(pAF_GetVersionInfo, MI_ISP_AF_VerInfoType_t);
             break;
+#ifdef ISPALGO_IFADO
+        case ID_API_ISP_AE_CONVERGE_SPEED_EX:
+            ISP_API_CALL(DrvAlgo_IF_AE_GetConvergeSpeedEX, pAEHandle, MI_ISP_AE_ConvSpeed_EX_t);
+            break;
+        case ID_API_ISP_AWB_FWST_STRATEGY:
+            ISP_API_CALL(DrvAlgo_IF_AWB_GetFewStatisStrategy, pAWBHandle, MI_ISP_AWB_FwstStrategyParam_t);
+            break;
+        case ID_API_ISP_AWB_FDAWB_PARAM:
+            ISP_API_CALL(DrvAlgo_IF_AWB_GetFdAwbParam, pAWBHandle, MI_ISP_AWB_FdAwbParam_t);
+            break;
+        case ID_API_ISP_AWB_FDAWB_INFO:
+            ISP_API_CALL(DrvAlgo_IF_AWB_GetFdAwbInfo, pAWBHandle, MI_ISP_AWB_FdAwbInfoType_t);
+            break;
+        case ID_API_ISP_AWB_AIAWB_ADJ:
+            ISP_API_CALL(DrvAlgo_IF_AWB_GetAIAwbAdj, pAWBHandle, MI_ISP_AWB_AIAwbAdjType_t);
+            break;
+        case ID_API_ISP_AWB_QUERY_AIAWB_INFO:
+            ISP_API_CALL(DrvAlgo_IF_AWB_GetAIAwbInfo, pAWBHandle, MI_ISP_AWB_AIAwbInfoType_t);
+            break;
+        case ID_API_ISP_AWB_RUN_PERIOD:
+            ISP_API_CALL(DrvAlgo_IF_AWB_GetRunPeriod, pAWBHandle, MI_ISP_AWB_RunPeriodParam_t);
+            break;
+#endif
         default:
             ret = MI_ISP_IQ_ERR_API_NOT_FOUND;
             CamOsPrintf("[ERROR - ISP API GET] Not support - Ctrl ID = %d\n", nCtlID);

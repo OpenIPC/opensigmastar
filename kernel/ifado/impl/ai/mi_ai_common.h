@@ -26,4 +26,12 @@ MI_S32 MI_AI_IMPL_MhalDpgaGain(MI_U16 u16DevId, MI_U8 u8ChId, MI_S16 s16Gain);
 
 MI_S32 MI_AI_IMPL_MhalDpgaMute(MI_U16 u16DevId, MI_U8 u8ChId, MI_BOOL bDpgaMute);
 
+MI_S32 MI_AI_IMPL_MhalSineGenStart(MI_U8 u8SinGenIdx, MI_AUDIO_SampleRate_e enSampleRate);
+
+MI_S32 MI_AI_IMPL_MhalSineGenStop(MI_U8 u8SinGenIdx);
+
+MI_S32 MI_AI_IMPL_MhalSetI2sRxChSwap(MI_AI_If_e enAiIf, MI_BOOL bSwap_0_2, MI_BOOL bSwap_0_4, MI_BOOL bSwap_L_R, MI_BOOL bSwap_0_8);
+
+MI_S32 MI_AI_IMPL_MhalSetDmicShareI2sClk(MI_BOOL bShareClk);
+
 #endif

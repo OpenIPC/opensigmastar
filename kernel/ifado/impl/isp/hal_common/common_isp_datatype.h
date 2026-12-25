@@ -39,4 +39,31 @@ typedef struct
     CommonIspWaitDoneNode_e eWaitNode;
 } CommonIspProcWaitDoneInfo_t;
 
+typedef enum
+{
+    E_ISP_STATE_NONE = 0,
+    E_ISP_STATE_INIT = 1,
+    E_ISP_STATE_RUNTIME = 2,
+    E_ISP_STATE_UPDATE = 4,
+    E_ISP_STATE_EXEC_SENSOR = 8,
+    E_ISP_STATE_SET_AE = 16,
+    E_ISP_STATE_SET_AWB = 32,
+} IspRunState_e;
+
+typedef enum
+{
+    E_ISP_CLOSE_STATE_NONE = 0,
+    E_ISP_CLOSE_STATE_DISABLE = 1,
+    E_ISP_CLOSE_STATE_DESTROY = 2,
+    E_ISP_CLOSE_STATE_REOPEN = 3,
+} IspCloseState_e;
+
+typedef enum
+{
+    E_ISP_CMDQ_IF_CB_RIU = 0,
+    E_ISP_CMDQ_IF_CB_CMDQ = 1,
+    E_ISP_CMDQ_IF_CB_BUF = 2,
+    E_ISP_CMDQ_IF_CB_MAX = 3,
+} CommonIspCmdqIfCb_e;
+
 #endif

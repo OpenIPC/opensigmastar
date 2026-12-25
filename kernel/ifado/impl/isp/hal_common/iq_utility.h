@@ -118,12 +118,4 @@ MS_S32 MinMaxNormalizationS32(MS_S32 inValue, MS_S32 inXMin, MS_S32 inXMax, MS_S
 
 int Ceil_Log2(int val);
 
-void FindCurveMinMax(MS_S16 *Input, MS_S16 *IndexMin, MS_S16 *IndexMax);
-
-void WDRCurve16To12(MS_S32 *Input, MS_S16 *f_curve_y, MS_U8 *f_curve_x_node);
-
-void WDRInverseDeGammaTo12(MS_S32 *Input, MS_U16 *LinearCurve);
-
-void GenerateWDRCurve(MS_S32 *Input, MS_S32 *Output, MS_S16 *f_curve_y, MS_U8 *f_curve_node);
-
 #endif

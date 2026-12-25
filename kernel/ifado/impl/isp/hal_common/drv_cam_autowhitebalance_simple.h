@@ -8,6 +8,8 @@
 #include "iq_utility.h"
 #include "isp_3a_if.h"
 
+struct __cam_awb_handle_t;
+
 typedef enum
 {
     AWB_API_STATE_NORMAL = 0,
@@ -668,5 +670,8 @@ struct __cam_awb_handle_t
 } __attribute__((aligned(16)));
 
 typedef struct __cam_awb_handle_t cam_awb_handle_t;
+
+AwbHandle DrvAwbInit(ISP_CFG_BUF_HANDLE CfgHandle, AwbInput_t *pInput, AwbOutput_t *pOutput);
+MS_S32 DrvAwbRelease(AwbHandle Handle);
 
 #endif

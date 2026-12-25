@@ -3,6 +3,11 @@
 
 #include "cam_os_wrapper.h"
 
+#define IVE_MSG_ERR "(3)"
+#define IVE_MSG_WRN "(4)"
+
+#define IVE_MSG(level, fmt, ...) CamOsPrintf("[%s, %s] " fmt, level, __FUNCTION__, ##__VA_ARGS__)
+
 extern u32 g_u32BurstOutstanding;
 
 typedef enum

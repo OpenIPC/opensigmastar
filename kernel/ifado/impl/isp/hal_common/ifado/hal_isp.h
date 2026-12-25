@@ -306,10 +306,6 @@ unsigned int HalIspHwStatisticsGetOffsetRgbir(unsigned int nRgbirIndex);
 
 unsigned int HalIspHwStatisticsGetOffsetNE(unsigned int nNeIndex);
 
-int HalIspAwbStatisticSrcConfig(HAL_ISP_HANDLE hnd, IspInOutAttr_t *ptIspInOutAttr, ISP_AWB_SOURCE_SELECT_e eAwbSrcSel, RECT_t *ptAwbCrop);
-
-int HalIspHistoStatisticSrcConfig(HAL_ISP_HANDLE hnd, IspInOutAttr_t *ptIspInOutAttr, ISP_HISTO_SOURCE_SELECT_e eHistoSrcSel, ISP_HISTO_WIN *ptHistoWin, int idx);
-
 void HalIsp3AStatisticConfig(HAL_ISP_HANDLE hnd, IspInOutAttr_t *ptIspInOutAttr, RECT_t *ptAeCrop, RECT_t *ptAwbCrop, u32 *pu32HistoInWidth, u32 *pu32HistoInHeight, u32 *pu32AfInWidth, u32 *pu32AfInHeight);
 
 int HalIspAfFilterAttrConfig(HAL_ISP_HANDLE hnd, IspInOutAttr_t *ptIspInOutAttr);
@@ -424,8 +420,6 @@ int HalIspWdmaBaseAddr(HAL_ISP_HANDLE hnd, IspDmaId_e id, ss_miu_addr_t addr);
 
 int HalIspDmaFetchRingBufferEnable(HAL_ISP_HANDLE hnd, IspDmaId_e id, MS_BOOL enable);
 
-int HalIspDmaFetchSetRingBufferSize(HAL_ISP_HANDLE hnd, IspDmaId_e id, int size);
-
 int HalIspDmaRingBufferEnable(HAL_ISP_HANDLE hnd, IspDmaId_e id, MS_BOOL enable);
 
 int HalIspDmaSetRingBufferSize(HAL_ISP_HANDLE hnd, IspDmaId_e id, int size);
@@ -459,8 +453,6 @@ int HalIspExtWdmaReset(HAL_ISP_HANDLE hnd, u32 eResetFlag);
 u16 HalIspExtWdmaGetLineCnt(HAL_ISP_HANDLE hnd);
 
 int HalIspExtWdmaActConfig(HAL_ISP_HANDLE hnd, ISP_EXT_WDMA_ATTR tIspExtWdmaAttr);
-
-void HalIspDebug(u32 uDevId);
 
 int HalIspIsSegExtDma(void);
 
@@ -678,8 +670,6 @@ int HalIspDnrReadIqNoiseEst(HAL_ISP_HANDLE hnd, u32 dnr_engine, u16 *pdnr_iq_noi
 
 int HalIspDnrCompressBitDepth(HAL_ISP_HANDLE hnd, u32 dnr_engine, Isp3dnrCompressLevel_e eDnrCompressLevel, u16 u16Width);
 
-int HalIspDnrDscConfigPPS(HAL_ISP_HANDLE hnd, u32 dnr_engine, Isp3dnrCompressLevel_e dnr_comp_level, u16 u16Width, u16 u16Height);
-
 u32 HalIspTnrGetBufSize(u32 nWidth, u32 nHeight, Isp3dnrCompressLevel_e eDnrCompressLevel);
 
 MS_BOOL HalIspTnrIsEnablePingPong(u32 u32DnrLevel);
@@ -715,8 +705,6 @@ int HalIspMotionWdmaMiuReqNum(HAL_ISP_HANDLE hnd, u8 u8ReqNum);
 int HalIspMotionWdmaMiuReqCycle(HAL_ISP_HANDLE hnd, u8 u8ReqCycle);
 
 int HalIspMotionRdmaMiuReqNum(HAL_ISP_HANDLE hnd, u8 u8ReqNum);
-
-int HalIspHandShake2LDCConfig(HAL_ISP_HANDLE hnd, u32 u32FrameIndex, u32 u32Dma420Height, u8 enable);
 
 int HalIspMotionRdmaMiuReqCycle(HAL_ISP_HANDLE hnd, u8 u8ReqCycle);
 
@@ -776,8 +764,6 @@ void HalIspInputMaskRegShadow(HAL_ISP_HANDLE hnd, u32 ch, MS_BOOL OnOff);
 
 int HalIspHdrReadDynamicAlignEst(HAL_ISP_HANDLE hnd, u32 dnr_engine, u16 *pdnr_iq_dynamic_est);
 
-int HalIspApplyHdrRatio(HAL_ISP_HANDLE hnd, u32 u32HdrRatio);
-
 u16 HalIspReadResolutionId(void);
 
 MS_BOOL HalIspCheckChipCapability(u32 u32Width, u32 u32Height);
@@ -798,15 +784,11 @@ void HalIspWdmaGetMiuReqParam(u16 nNode, u16 nIsRingMode, u16 nIsAutoMode, u8 *p
 
 u8 HalIspMotionRdmaGetMiuReqNum(void);
 
-int HalIspDatagenConfig(HAL_ISP_HANDLE hnd, u32 u32Pipe, u32 u32Width, u32 u32Height, MS_BOOL bIsSnrYuvIn, MS_BOOL bEnable, u32 u32DataOrder);
-
 int HalIspTnrWdmaSetEn(HAL_ISP_HANDLE hnd, MS_BOOL bEnable);
 
 int HalIspTnrRdmaSetEn(HAL_ISP_HANDLE hnd, MS_BOOL bEnable);
 
 int HalIspTnrEngineUpdate(HAL_ISP_HANDLE hnd, Isp3dnrCompressLevel_e eDnrCompressLevel, u32 u32FrameCount);
-
-int HalIspTnrRingFrameConfig(HAL_ISP_HANDLE hnd, ss_miu_addr_t u32WdmaBaseAddr, ss_miu_addr_t u32WdmaCurAddr, u32 u32WdmaPos, ss_miu_addr_t u32RdmaBaseAddr, ss_miu_addr_t u32RdmaCurAddr, u32 u32RdmaPos, u32 u32DataFramePitch, u32 u32DataFrameHeight);
 
 int HalIspTnrRingGetDataFramePitch(u32 u32Width, u32 u32Height, Isp3dnrCompressLevel_e eDnrCompressLevel);
 
@@ -816,25 +798,11 @@ int HalIspTnrRingRdmaSetConfig(HAL_ISP_HANDLE hnd, ss_miu_addr_t u32CurAddr, u32
 
 int HalIspTnrRingWdmaSetConfig(HAL_ISP_HANDLE hnd, ss_miu_addr_t u32CurAddr, u32 u32RingHeightTotal, u32 u32RingHeightCur, u32 u32DataFramePitch, Isp3dnrCompressLevel_e eDnrCompressLevel);
 
-int HalIspTnrRingGetResetFlag(HAL_ISP_HANDLE hnd, MS_BOOL *bReset);
-
 u32 HalIspTnrRingGetExtHeight(void);
 
 int HalIspTnrRingWdmaSetRingEn(HAL_ISP_HANDLE hnd, MS_BOOL bEnable);
 
 int HalIspTnrRingRdmaSetRingEn(HAL_ISP_HANDLE hnd, MS_BOOL bEnable);
-
-MS_BOOL HalIspDscIsUsed(Isp3dnrCompressLevel_e eDnrCompressLevel);
-
-int HalIspAeAwbIntWorkaround(HAL_ISP_HANDLE hnd, IspInOutAttr_t *ptIspInOutAttr);
-
-int HalIspPowerOnOffSram(HAL_ISP_HANDLE hnd, u32 width);
-
-void HalIspWorkingStatus(HAL_ISP_HANDLE hnd, u32 *initCnt, u32 *doneCnt);
-
-void HalIspTnrRingRdmaGetHeight(HAL_ISP_HANDLE hnd, u16 *rHeight);
-
-void HalIspTnrRingWdmaGetHeight(HAL_ISP_HANDLE hnd, u16 *wHeight);
 
 int HalIspMcgGateCtrl(HAL_ISP_HANDLE hnd, MS_U32 u32ModuleId, MS_BOOL bGating);
 
@@ -849,8 +817,6 @@ int HalIspInsideLdcSetEn(HAL_ISP_HANDLE hnd, MS_BOOL bIsEnable);
 int HalIspInsideLdcGetInfoSize(HAL_ISP_HANDLE hnd, u32 *u32Size);
 
 int HalIspInsideLdcSetSize(HAL_ISP_HANDLE hnd, IspInsideLdcInfo_t stIspLdcInfo);
-
-int HalIspInsideLdcGetParamCur(HAL_ISP_HANDLE hnd, IspInsideLdcParam_t *pstParam);
 
 int HalIspInsideLdcSetParam(HAL_ISP_HANDLE hnd, IspInsideLdcParam_t stParam);
 
@@ -980,5 +946,8 @@ int IspHalDbgRegDump(HAL_ISP_HANDLE hnd, u32 u32Mode);
 extern u32 g_u32IspHalLogFlag;
 
 extern IspHalDbgRegInfo_t g_stIspDbgRegInfo;
+
+u32 HalIsp3dnrGetBnRatio(void);
+u8 HalIspReadDramId(void);
 
 #endif

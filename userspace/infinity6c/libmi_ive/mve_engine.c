@@ -1,11 +1,15 @@
 #include <errno.h>
+#include <fcntl.h>
 #include <poll.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "cpu.h"
 #include "mve_engine.h"
 #include "mve_ioctl.h"
 
+#define IVE_DEVICE         "/dev/mstar_ive0"
+#define CHIP_ID_INFINITY6C 249
 #define ENGINE_TIMEOUT_MS 5000
 #define ENGINE_EVENTS     (POLLIN | POLLRDNORM)
 #define WEIGHT_ONE        0x10000
@@ -66,6 +70,35 @@ static const char *ioctl_error(int error)
         default:
             return "unknown error";
     }
+}
+
+int CamOsChipId(void);
+
+MI_S32 mve_engine_open(struct mve_handle *mve)
+{
+    MI_S32 ret;
+
+    if (CamOsChipId() != CHIP_ID_INFINITY6C)
+    {
+        MVE_LOG("this chip is not supported");
+        return MVE_ERR_NOT_SUPPORTED;
+    }
+    mve->fd = open(IVE_DEVICE, O_RDWR);
+    if (mve->fd < 0)
+    {
+        MVE_LOG("can't open " IVE_DEVICE);
+        return MVE_ERR_DEVICE;
+    }
+    ret = MI_MVE_AllocateBuffer(mve, &mve->work, MVE_WORK_SIZE, "IVEWorkBuff", MVE_CONTIGUOUS);
+    if (ret)
+        close(mve->fd);
+    return ret;
+}
+
+void mve_engine_close(struct mve_handle *mve)
+{
+    MI_MVE_FreeBuffer(mve, &mve->work);
+    close(mve->fd);
 }
 
 static MI_S32 reserve_engine(struct mve_handle *mve)
@@ -694,9 +727,9 @@ MI_S32 mve_engine_map(struct mve_handle *mve, MI_IVE_Image_t *src, const MI_U8 *
 
     set_images(&config.input, NULL, src, NULL);
     set_images(&config.output, dst, NULL, NULL);
-    memcpy(mve->work_virt, table, MVE_MAP_SIZE);
-    MI_SYS_FlushInvCache(mve->work_virt, MVE_MAP_SIZE);
-    config.map.table = mve->work_phys;
+    memcpy(mve->work.pu8VirAddr, table, MVE_MAP_SIZE);
+    MI_SYS_FlushInvCache(mve->work.pu8VirAddr, MVE_MAP_SIZE);
+    config.map.table = mve->work.phyPhyAddr;
 
     ret = run_reserved(mve, &config);
     release_engine(mve);
@@ -765,14 +798,14 @@ MI_S32 mve_engine_ncc(struct mve_handle *mve, MI_IVE_Image_t *src1, MI_IVE_Image
 
     set_images(&config.input, src1, src2, NULL);
     set_images(&config.output, src1, NULL, NULL);
-    config.ncc.result = mve->work_phys;
+    config.ncc.result = mve->work.phyPhyAddr;
 
     ret = run_reserved(mve, &config);
     if (!ret)
     {
-        const struct ive_ioc_ncc_result *sums = mve->work_virt;
+        const struct ive_ioc_ncc_result *sums = (const void *)mve->work.pu8VirAddr;
 
-        MI_SYS_FlushInvCache(mve->work_virt, sizeof(*sums));
+        MI_SYS_FlushInvCache(mve->work.pu8VirAddr, sizeof(*sums));
         result->u64Numerator = sums->numerator;
         result->u64QuadSum1  = sums->quad_sum1;
         result->u64QuadSum2  = sums->quad_sum2;

@@ -14,6 +14,8 @@
 #include "mi_ipu_debug.h"
 #include "mi_ipu_internal_datatype.h"
 
+#define MI_IPU_MAX_CHN 8
+
 struct CamOsListHead_t;
 
 struct lfw_ipu_riscv_irq_s
@@ -36,14 +38,14 @@ typedef struct lfw_ipu_riscv_irq_s lfw_ipu_riscv_irq_t;
 
 struct lfw_ipu_hw_semaphore_s
 {
-    volatile volatile unsigned int sem[4];
+    volatile unsigned int sem[4];
 };
 
 typedef struct lfw_ipu_hw_semaphore_s lfw_ipu_hw_semaphore_t;
 
 struct lfw_ipu_dummy_reg_s
 {
-    volatile volatile unsigned int dummy[4];
+    volatile unsigned int dummy[4];
 };
 
 typedef struct lfw_ipu_dummy_reg_s lfw_ipu_dummy_reg_t;
@@ -331,20 +333,16 @@ typedef struct
 typedef struct
 {
     void *pIpuPll;
-    void *pClkIpu;
-    void *pClkIpuff;
-    MI_U32 u32EnableCcf;
-    MI_U32 u32InitSetting;
 } MI_IPU_Pll_t;
 
 typedef struct
 {
     MI_SYS_DRV_HANDLE ipuSysDrvHandle;
     MI_IPU_Device_Thread_t stDeviceThread;
-    MI_IPU_Drv_CHN_t *pastCHN[48];
+    MI_IPU_Drv_CHN_t *pastCHN[MI_IPU_MAX_CHN];
     device_lock_struct stDeviceLock;
     MI_U32 u32IpuAliveStatus;
-    MI_BOOL baChnBeUsed[48];
+    MI_BOOL baChnBeUsed[MI_IPU_MAX_CHN];
     CamOsMutex_t stChnIdMutex;
     MI_IPU_DevInfo_t stDevInfo;
     void *paTaskStruct[1];
@@ -372,7 +370,7 @@ typedef struct
     MI_U32 u32MonitorBusClkEn;
     MI_IPU_Pll_t stPll;
     MI_IPU_CoreSem_t stCoreSem;
-    CamOsRwsem_t astChnResRWsem[48];
+    CamOsRwsem_t astChnResRWsem[MI_IPU_MAX_CHN];
     MI_IPU_ProcFs_Callback_t stProcFsCallback;
 } MI_IPU_drv_struct;
 

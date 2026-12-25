@@ -85,8 +85,11 @@ static void set_owner(MI_IVE_Image_t *const *images, int count, enum mve_image_o
 
     for (i = 0; i < count; i++)
     {
-        if (images[i])
-            images[i]->u16Reserved = owner;
+        if (!images[i])
+            continue;
+        if (owner == MVE_OWNER_ENGINE)
+            mve_image_to_engine(images[i]);
+        images[i]->u16Reserved = owner;
     }
 }
 

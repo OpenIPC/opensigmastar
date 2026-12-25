@@ -318,6 +318,7 @@ typedef struct
     MS_U32 u32IspGain;
     MS_U32 u32CurFPS;
     MS_U32 u32Reserved;
+    MS_U32 u32HistDelayIdx;
 } MhalVpeIspCus3AParams_t;
 
 typedef struct

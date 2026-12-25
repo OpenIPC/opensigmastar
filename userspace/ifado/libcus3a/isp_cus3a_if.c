@@ -93,6 +93,7 @@ CamOsMutex_t gCus3AMutexLock[MAX_CUST_3A_DEV_NUM];
 CamOsMutex_t gCusAeLock[MAX_CUST_3A_DEV_NUM];
 CamOsMutex_t gCusAwbLock[MAX_CUST_3A_DEV_NUM];
 CamOsMutex_t gCusAfLock[MAX_CUST_3A_DEV_NUM];
+static u8 gbNoRgbirHisto[MAX_CUST_3A_DEV_NUM][MAX_CUST_3A_CHINFO_NUM];
 static int g_RefCount[MAX_CUST_3A_DEV_NUM];
 
 static void _CUS3A_FreeStatsBuf(CUS3A_ISP_DEV_e eDev)
@@ -143,6 +144,7 @@ static int _DoAeInit(u32 nDev, u32 nCh, u8 bForceEn)
     if (pChInfo->bAlgoInited[E_ALGO_TYPE_AE] || pAe->init == NULL)
         return 0;
 
+    gbNoRgbirHisto[nDev][nCh] = 0;
     memset(&tAeInitParam, 0, sizeof(CusAEInitParam_t));
     if (MI_ISP_CUS3A_GetAeInitStatus(nDev, nCh, &tAeInitParam) != MI_SUCCESS && !(bForceEn & 1))
         return -1;
@@ -215,6 +217,16 @@ static int _DoAfInit(u32 nDev, u32 nCh)
     pAf->init(pAf->pdata, &tAfInitParam);
 
     return 0;
+}
+
+static CamOsMutex_t *_CUS3A_AlgoLock(CUS3A_ISP_DEV_e eDev, CUS3A_ALGO_TYPE_e eType)
+{
+    if (eType == E_ALGO_TYPE_AE)
+        return &gCusAeLock[eDev];
+    if (eType == E_ALGO_TYPE_AWB)
+        return &gCusAwbLock[eDev];
+
+    return &gCusAfLock[eDev];
 }
 
 static void _CUS3A_AlgoInit(CUS3A_ISP_DEV_e eDev, CUS3A_ISP_CH_e eCh, CUS3A_ALGO_TYPE_e eType, u8 bForceEn)
@@ -363,14 +375,24 @@ int CUS3A_RegInterface(CUS3A_ISP_DEV_e eDev, CUS3A_ISP_CH_e eCh, ISP_AE_INTERFAC
         CUS3A_SetAlgoAdaptor(eDev, eCh, E_ALGO_ADAPTOR_NATIVE, E_ALGO_TYPE_AF);
     }
 
-    CamOsMutexLock(&gCusAeLock[eDev]);
     if (pAE)
+    {
+        CamOsMutexLock(&gCusAeLock[eDev]);
         _CUS3A_AlgoInit(eDev, eCh, E_ALGO_TYPE_AE, 0);
+        CamOsMutexUnlock(&gCusAeLock[eDev]);
+    }
     if (pAWB)
+    {
+        CamOsMutexLock(&gCusAwbLock[eDev]);
         _CUS3A_AlgoInit(eDev, eCh, E_ALGO_TYPE_AWB, 0);
+        CamOsMutexUnlock(&gCusAwbLock[eDev]);
+    }
     if (pAF)
+    {
+        CamOsMutexLock(&gCusAfLock[eDev]);
         _CUS3A_AlgoInit(eDev, eCh, E_ALGO_TYPE_AF, 0);
-    CamOsMutexUnlock(&gCusAeLock[eDev]);
+        CamOsMutexUnlock(&gCusAfLock[eDev]);
+    }
 
     iret_val = MI_ISP_CUS3A_Enable(eDev, eCh, &bEn) ? CUS_3A_ERROR : CUS_3A_SUCCESS;
 
@@ -380,10 +402,15 @@ int CUS3A_RegInterface(CUS3A_ISP_DEV_e eDev, CUS3A_ISP_CH_e eCh, ISP_AE_INTERFAC
 int CUS3A_RegInterfaceEX(CUS3A_ISP_DEV_e eDev, CUS3A_ISP_CH_e eCh, CUS3A_ALGO_ADAPTOR_e eAdaptor,
                          CUS3A_ALGO_TYPE_e eType, void *pAlgo)
 {
+    CamOsMutex_t *pLock;
+
     if ((u32)eDev >= MAX_CUST_3A_DEV_NUM || (u32)eCh >= MAX_CUST_3A_CHINFO_NUM)
         return -1;
 
+    pLock = _CUS3A_AlgoLock(eDev, eType);
+
     CamOsMutexLock(&gCus3AMutexLock[eDev]);
+    CamOsMutexLock(pLock);
 
     if (gCus3AChInfo[eDev][eCh].nAdapSel[eType] == eAdaptor)
         _CUS3A_AlgoDeinit(eDev, eCh, eType);
@@ -412,6 +439,7 @@ int CUS3A_RegInterfaceEX(CUS3A_ISP_DEV_e eDev, CUS3A_ISP_CH_e eCh, CUS3A_ALGO_AD
             break;
     }
 
+    CamOsMutexUnlock(pLock);
     CamOsMutexUnlock(&gCus3AMutexLock[eDev]);
 
     return 0;
@@ -429,8 +457,10 @@ int CUS3A_SetAlgoAdaptor(CUS3A_ISP_DEV_e eDev, CUS3A_ISP_CH_e nCh, CUS3A_ALGO_AD
     pChInfo = &gCus3AChInfo[eDev][nCh];
     if (pChInfo->nAdapSel[eType] != eAdaptor)
     {
+        CamOsMutexLock(_CUS3A_AlgoLock(eDev, eType));
         _CUS3A_AlgoDeinit(eDev, nCh, eType);
         pChInfo->nAdapSel[eType] = eAdaptor;
+        CamOsMutexUnlock(_CUS3A_AlgoLock(eDev, eType));
     }
     CamOsMutexUnlock(&gCus3AMutexLock[eDev]);
 
@@ -545,6 +575,12 @@ static int Cus3A_ProcAE(unsigned int nDev, int nCh)
 
         if (MI_ISP_AE_GetHisto1HwStats(nDevId, nChId, &pStats->pAeHisto1[i]) != MI_SUCCESS)
             memset(&pStats->pAeHisto1[i], 0, sizeof(MI_ISP_HISTO_HW_STATISTICS_t));
+
+        if (!gbNoRgbirHisto[nDev][nCh]
+            && MI_ISP_AE_GetRgbIrHistoHwStats(nDevId, nChId, &pStats->pAeRgbirHisto[i]) != MI_SUCCESS)
+            gbNoRgbirHisto[nDev][nCh] = 1;
+        if (gbNoRgbirHisto[nDev][nCh])
+            memset(&pStats->pAeRgbirHisto[i], 0, sizeof(MI_ISP_RGBIR_HISTO_HW_STATISTICS_t));
 
         if (tCusAeInfo.HDRCtlMode)
         {
@@ -691,7 +727,7 @@ static int Cus3A_ProcAWB(unsigned int nDev, int nCh)
     pAwb->run(pAwb->pdata, &tAwbInfo, &tAwbResult);
 
     memset(&tCusAwbResult, 0, sizeof(CusAWBResult_t));
-    tCusAwbResult.Size = sizeof(CusAEResult_t);
+    tCusAwbResult.Size = sizeof(CusAWBResult_t);
     tCusAwbResult.Change = tAwbResult.Change;
     tCusAwbResult.R_gain = tAwbResult.R_gain;
     tCusAwbResult.G_gain = tAwbResult.G_gain;
@@ -846,15 +882,13 @@ static void _CUS3A_AckAlgo(int fd, CUS3A_ISP_CH_e eCh, CUS3A_ALGO_TYPE_e eType, 
 static void _CUS3A_FollowEnable(int fd, u32 nDev, u32 nCh, CUS3A_ALGO_TYPE_e eType, u32 bEn)
 {
     ChInfo_t *pChInfo = &gCus3AChInfo[nDev][nCh];
+    CamOsMutex_t *pLock = _CUS3A_AlgoLock(nDev, eType);
 
     if (!pChInfo->bChEn[eType])
         return;
 
     if (bEn && !pChInfo->bAlgoInited[eType] && !gCus3AProcRoutineExit[nDev])
     {
-        CamOsMutex_t *pLock = eType == E_ALGO_TYPE_AE ? &gCusAeLock[nDev]
-                              : eType == E_ALGO_TYPE_AWB ? &gCusAwbLock[nDev] : &gCusAfLock[nDev];
-
         CamOsMutexLock(pLock);
         _CUS3A_AlgoInit(nDev, nCh, eType, 0);
         CamOsMutexUnlock(pLock);
@@ -862,11 +896,9 @@ static void _CUS3A_FollowEnable(int fd, u32 nDev, u32 nCh, CUS3A_ALGO_TYPE_e eTy
     }
     else if (!bEn && pChInfo->bAlgoInited[eType])
     {
-        if (eType == E_ALGO_TYPE_AE)
-            CamOsMutexLock(&gCusAeLock[nDev]);
+        CamOsMutexLock(pLock);
         _CUS3A_AlgoDeinit(nDev, nCh, eType);
-        if (eType == E_ALGO_TYPE_AE)
-            CamOsMutexUnlock(&gCusAeLock[nDev]);
+        CamOsMutexUnlock(pLock);
         _CUS3A_AckAlgo(fd, nCh, eType, 0);
     }
 }

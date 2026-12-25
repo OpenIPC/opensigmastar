@@ -456,6 +456,8 @@ int SigmaAwbInit(void *pdata, ISP_AWB_INIT_PARAM *param)
     tAwbInput.InitGgain = param ? param->InitGgain : 1024;
     tAwbInput.InitBgain = param ? param->InitBgain : 1024;
 
+    tAwbInput.tAWBDebug = &pAwb->tAwbDbg;
+
     LoadIqFile(&CfgHandle, pstCus3a->nDev, pstCus3a->nCh);
 
     pAwb->hAwb = AwbInit(CfgHandle, &tAwbInput, &pAwb->tAwbOutput);

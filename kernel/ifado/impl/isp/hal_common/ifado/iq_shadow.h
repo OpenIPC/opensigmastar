@@ -12,13 +12,13 @@ int IspRegSetNR3D(iq_handle_t *handle, IQ_NR3D_CFG *cfg);
 
 int IspRegSetDOBC(iq_handle_t *handle, IQ_DOBC_CFG *cfg);
 
-int IspRegSetOBC_P1(iq_handle_t *handle, IQ_OBC_P1_CFG *cfg);
+int IspRegSetOBC_P1(iq_handle_t *handle, void *cfg);
 
 int IspRegSetLSC(iq_handle_t *handle, IQ_LSC_CFG *cfg);
 
 int IspRegSetALSC(iq_handle_t *handle, IQ_ALSC_CFG *cfg);
 
-int IspRegSetHDR(iq_handle_t *handle, IQ_HDR_CFG *cfg);
+int IspRegSetHDR(iq_handle_t *handle, void *cfg);
 
 int IspRegSetGAMA_16to12(iq_handle_t *handle, IQ_GAMA_16to12_CFG *cfg);
 
@@ -26,7 +26,7 @@ int IspRegSetDPC(iq_handle_t *handle, IQ_DPC_CFG *cfg);
 
 int IspRegSetANTICT(iq_handle_t *handle, IQ_ANTICT_CFG *cfg);
 
-int IspRegSetRGBIR(iq_handle_t *handle, IQ_RGBIR_CFG *cfg);
+int IspRegSetRGBIR(iq_handle_t *handle, void *cfg);
 
 int IspRegSetWDRLOC(iq_handle_t *handle, IQ_WDRLOC_CFG *cfg);
 
@@ -69,5 +69,9 @@ int IspRegSetYC_CT(iq_handle_t *handle, IQ_YC_CT_CFG *cfg);
 int IspRegSetYEE1(iq_handle_t *handle, IQ_YEE1_CFG *cfg);
 
 int IspRegSetROI(iq_handle_t *handle);
+
+void IspPerframeRegSetNR3D(iq_handle_t *handle);
+void IspRegSetWDRLOC_ef_efr(iq_handle_t *handle);
+int IspMLoadSetWDRLOC(iq_handle_t *handle);
 
 #endif

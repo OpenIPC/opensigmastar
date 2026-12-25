@@ -233,7 +233,7 @@ typedef struct
     MS_U16 GMBlendRatio;
     MS_U32 HdrRatio;
     MS_U32 HdrRatio1;
-} __attribute__((aligned(4))) AeOutput_t;
+} __attribute__((packed, aligned(4))) AeOutput_t;
 
 typedef struct
 {
@@ -375,6 +375,7 @@ typedef struct
     IQWDRDefog_t *pDefog;
     IQHDREst_t *pHDRDyn;
     MS_U8 nInit;
+    MS_U8 n3dnrBnRatio2;
 } IqInput_t;
 
 typedef struct
@@ -429,8 +430,6 @@ typedef struct IqStitchLpfType_s IqStitchLpfType_t;
 MS_S32 DoIq(IqCfgHandle pHandle, IqInput_t *input_param, IqOutput_t *output_param);
 
 MS_S32 DoIqPerFrame(IqCfgHandle pHandle, IqInput_t *input_param, IqOutput_t *output_param);
-
-MS_S32 DoIqStitchLPF(IqCfgHandle pHandle, IqStitchInput_t *input_param);
 
 IqCfgHandle IqInit(ISP_CFG_BUF_HANDLE pIqDbgBuf, IqInput_t *input_param, IqOutput_t *output_param);
 

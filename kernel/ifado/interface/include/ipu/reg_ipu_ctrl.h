@@ -46,7 +46,9 @@ struct _reg_ipu_ctrl_
             volatile uint32_t inst_dec0_single_step_mode : 1;
             volatile uint32_t inst_dec0_ctrl_rsvd_7 : 1;
             volatile uint32_t ipu_ctrl_end_task_prot : 1;
-            volatile uint32_t inst_dec0_ctrl_rsvd_9 : 24;
+            volatile uint32_t inst_dec0_ctrl_rsvd_9 : 1;
+            volatile uint32_t inst_dec0_serial_mode_ext : 1;
+            volatile uint32_t inst_dec0_ctrl_rsvd_11 : 22;
         };
         volatile uint32_t inst_dec0_ctrl;
     };
@@ -118,8 +120,8 @@ struct _reg_ipu_ctrl_
     {
         struct
         {
-            volatile uint32_t dynamic_buf_level_full_depth : 11;
-            volatile uint32_t inst_mem_level_depth_rsvd_2 : 21;
+            volatile uint32_t dynamic_buf_level_full_depth : 10;
+            volatile uint32_t inst_mem_level_depth_rsvd_2 : 22;
         };
         volatile uint32_t inst_mem_level_depth;
     };

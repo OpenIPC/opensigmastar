@@ -98,6 +98,7 @@ struct mi_sys_ChnInputTaskInfo_s
     MI_BOOL bDirectInputTask;
     MI_S64 s64TaskBufContentTimeStampInNS;
     MI_U32 u32TaskBufContentPendingInUS;
+    MI_U64 u64FencePts;
 };
 
 typedef struct mi_sys_ChnInputTaskInfo_s mi_sys_ChnInputTaskInfo_t;
@@ -132,6 +133,7 @@ struct mi_sys_ChnOutputTaskInfo_s
     MI_U32 u32RamSize;
     MI_BOOL bDirectOutputTask;
     MI_BOOL bOutputPortBufInplaceProcess[MI_SYS_MAX_OUTPUT_PORT_CNT];
+    MI_U64 u64FencePts;
 };
 
 typedef struct mi_sys_ChnOutputTaskInfo_s mi_sys_ChnOutputTaskInfo_t;
@@ -174,7 +176,6 @@ struct MI_SYS_BufferAllocation_s
     void *private1;
     void *private2;
     void *private3;
-    MI_BOOL bMmuAddr;
     MI_S32 s32DevPassIdr;
     MI_BOOL bInplaceBuf;
 };

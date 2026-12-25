@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <unistd.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -18,6 +19,7 @@
 #define ISP_API_XML_FILE "isp_api.xml"
 #define NIR_API_XML_FILE "nir_api.xml"
 #define CHIP_MACHINE_FILE "/sys/devices/soc0/machine"
+#define CHIP_FAMILY_FILE "/sys/devices/soc0/family"
 #define API_PARAM_MAX_NUM 6
 #define UART_ESCAPE_PREFIX 0x7E
 #define UART_ESCAPE_MATCH_LEN 10
@@ -579,13 +581,21 @@ MI_S32 MI_IQSERVER_GetApi(MI_U32 u32IspDev, MI_U32 u32IspChn, MI_IQSERVER_Buff_t
             IQSERVER_PACK_API(pGetBuf, apiId, paramNum, paramOffset[0], &stParam->u32Data, sizeof(MI_U32));
             break;
         }
+#ifdef IQSERVER_ISP_TYPES
+        case ID_API_CUS_AWB_HW_AVG_STATS_SHORT:
+#endif
         case ID_API_CUS_AWB_HW_AVG_STATS:
         {
             MI_ISP_AWB_HW_STATISTICS_t *pAwbHwAvgStats = pISPBuf->stBuffArray.pBufAddr;
             MI_U32 u32SkipLen = sizeof(MI_U32) * 2;
             MI_U32 u32DataLen = sizeof(MI_ISP_AWB_HW_STATISTICS_t) - u32SkipLen;
 
-            ret = MI_ISP_AWB_GetAwbHwAvgStats(u32IspDev, u32IspChn, pAwbHwAvgStats);
+#ifdef IQSERVER_ISP_TYPES
+            if (apiId == ID_API_CUS_AWB_HW_AVG_STATS_SHORT)
+                ret = MI_ISP_AWB_GetAwbHwAvgStatsShort(u32IspDev, u32IspChn, pAwbHwAvgStats);
+            else
+#endif
+                ret = MI_ISP_AWB_GetAwbHwAvgStats(u32IspDev, u32IspChn, pAwbHwAvgStats);
             if (ret == 0)
             {
                 IQSERVER_INFO("awb hw stats len is %d\n", u32DataLen);
@@ -606,6 +616,17 @@ MI_S32 MI_IQSERVER_GetApi(MI_U32 u32IspDev, MI_U32 u32IspChn, MI_IQSERVER_Buff_t
         case ID_API_COMMON_FileID:
         {
             MI_U32 file_id = 0;
+#ifdef IQSERVER_CHIP
+            char family[32] = {0};
+            FILE *fp = fopen(CHIP_FAMILY_FILE, "r");
+
+            if (fp)
+            {
+                if (fscanf(fp, "%31s", family) == 1 && strcasecmp(family, IQSERVER_CHIP) == 0)
+                    file_id = IQSERVER_CHIP_ID;
+                fclose(fp);
+            }
+#else
             FILE *fp = NULL;
             char buffer[1024] = {0};
             size_t bytes_read = 0;
@@ -662,6 +683,7 @@ MI_S32 MI_IQSERVER_GetApi(MI_U32 u32IspDev, MI_U32 u32IspChn, MI_IQSERVER_Buff_t
                 }
                 fclose(fp);
             }
+#endif
 
             if (file_id == 0)
             {

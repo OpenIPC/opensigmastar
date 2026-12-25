@@ -283,7 +283,7 @@ static MI_S32 _MI_SYS_InferGraph_OutputTaskDispatchFunc(MI_SYS_OutputPort_t *pst
     return MI_SUCCESS;
 }
 
-MI_S32 MI_SYS_InferGraph_EnsureInputPortFifoEmpty(MI_SYS_DevPass_t *pstDevPass, MI_SYS_InputPort_t *psNextInputPort)
+MI_S32 MI_SYS_InferGraph_EnsureInputPortFifoEmpty(MI_SYS_DevPass_t *pstDevPass, MI_SYS_InputPort_t *psNextInputPort, MI_BOOL bReadLock)
 {
     MI_U64 u64StartJiffies = CamOsGetJiffies();
     MI_SYS_Buf_Ref_t *pstBufRef;
@@ -363,7 +363,7 @@ static MI_S32 _MI_SYS_InferGraph_RealtimeBindProcFunc(MI_SYS_OutputPort_t *pstCu
         }
         else if (psNextInputPort->stInferDAGInfo.eInferType == E_INFER_ASYNC)
         {
-            MI_SYS_InferGraph_EnsureInputPortFifoEmpty(pstDevPass, psNextInputPort);
+            MI_SYS_InferGraph_EnsureInputPortFifoEmpty(pstDevPass, psNextInputPort, TRUE);
         }
         else
         {

@@ -7,11 +7,11 @@
 
 IVE_DRV_STATE ive_drv_isr_handler(int irq, ive_drv_handle *handle);
 
-void drv_ive_extract_request(ive_drv_handle *handle);
+ive_file_data *drv_ive_extract_request(ive_drv_handle *handle);
 
 void drv_ive_extract_request_by_chn(ive_drv_handle *handle, ive_file_data *file_data);
 
-void ive_drv_init(ive_drv_handle *handle, ss_phys_addr_t *u64BankBase);
+int ive_drv_init(ive_drv_handle *handle, ss_phys_addr_t *u64BankBase);
 
 void ive_drv_release(ive_drv_handle *handle);
 
