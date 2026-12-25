@@ -53,23 +53,33 @@ static ssize_t _SENSORIF_MODULE_FRead(struct file *fp, char *buf, size_t size, l
 static ssize_t _SENSORIF_MODULE_FWrite(struct file *fp, const char *buf, size_t size, loff_t *ppos)
 {
     char cmd[128];
-    char *pKBuf = vmalloc(size);
+    char *pKBuf;
+    ssize_t ret = size;
+
+    if (size >= PAGE_SIZE)
+        return -EINVAL;
+
+    pKBuf = vmalloc(size + 1);
+    if (!pKBuf)
+        return -ENOMEM;
 
     if (copy_from_user(pKBuf, buf, size) == 0)
     {
-        sscanf(pKBuf, "%s", cmd);
+        pKBuf[size] = '\0';
+        if (sscanf(pKBuf, "%127s", cmd) != 1)
+            cmd[0] = '\0';
         CamOsPrintf("[%s] CMD : %s\n", __FUNCTION__, cmd);
         DrvSensorIfUt(pKBuf);
     }
     else
     {
         CamOsPrintf("[%s] copy user data failed!!!\n", __FUNCTION__);
+        ret = -EFAULT;
     }
 
-    if (pKBuf)
-        vfree(pKBuf);
+    vfree(pKBuf);
 
-    return size;
+    return ret;
 }
 
 static long _SENSORIF_MODULE_Ioctl(struct file *fp, unsigned int cmd, unsigned long arg)

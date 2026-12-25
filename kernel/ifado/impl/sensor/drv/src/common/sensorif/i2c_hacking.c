@@ -9,7 +9,11 @@ MS_S32 I2C_HACKING_I2CWriteRegisterPair(s32 nr, u16 slaveAddr, u16 reg, u16 valu
     u8 data[4] = {0};
     tI2cHandle tHandle;
 
-    CamI2cOpen(&tHandle, nr);
+    if (nr < 0 || nr > 0xff || CamI2cOpen(&tHandle, nr) != 0 || !tHandle.pAdapter)
+    {
+        SNR_LOG(SNR_LOG_ERR, "i2c-%d does not exist\n", nr);
+        return -1;
+    }
 
     switch (fmt)
     {
@@ -107,10 +111,14 @@ MS_S32 I2C_HACKING_I2CWriteRegisterBurst(s32 nr, u16 slaveAddr, u16 reg, void *v
     tI2cHandle tHandle;
     u32 i;
 
-    if (len > 16)
+    if (len < 0 || len > 16)
         return -1;
 
-    CamI2cOpen(&tHandle, nr);
+    if (nr < 0 || nr > 0xff || CamI2cOpen(&tHandle, nr) != 0 || !tHandle.pAdapter)
+    {
+        SNR_LOG(SNR_LOG_ERR, "i2c-%d does not exist\n", nr);
+        return -1;
+    }
 
     switch (fmt)
     {
@@ -215,7 +223,11 @@ MS_S32 I2C_HACKING_I2CReadRegisterBurst(s32 nr, u16 slaveAddr, u16 reg, void *va
     u8 aRdReg[2];
     tI2cHandle tHandle;
 
-    CamI2cOpen(&tHandle, nr);
+    if (nr < 0 || nr > 0xff || CamI2cOpen(&tHandle, nr) != 0 || !tHandle.pAdapter)
+    {
+        SNR_LOG(SNR_LOG_ERR, "i2c-%d does not exist\n", nr);
+        return -1;
+    }
 
     switch (fmt)
     {
@@ -264,7 +276,9 @@ MS_S32 I2C_HACKING_I2CReadRegisterBurst(s32 nr, u16 slaveAddr, u16 reg, void *va
         break;
     }
     default:
-        break;
+        SNR_LOG(SNR_LOG_ERR, "burst read of 16 bit registers is not supported\n");
+        CamI2cClose(&tHandle);
+        return -1;
     }
 
     CamI2cClose(&tHandle);
@@ -276,7 +290,11 @@ MS_S32 I2C_HACKING_I2CReadRegisterPair(s32 nr, u16 slaveAddr, u16 reg, u16 *val,
     u8 data[4] = {0};
     tI2cHandle tHandle;
 
-    CamI2cOpen(&tHandle, nr);
+    if (nr < 0 || nr > 0xff || CamI2cOpen(&tHandle, nr) != 0 || !tHandle.pAdapter)
+    {
+        SNR_LOG(SNR_LOG_ERR, "i2c-%d does not exist\n", nr);
+        return -1;
+    }
 
     switch (fmt)
     {

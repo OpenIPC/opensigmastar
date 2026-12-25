@@ -133,7 +133,9 @@ u64 intsqrt(u64 x)
     if (x <= 1)
         return x;
 
-    m = 1UL << (_fls(x) & ~1UL);
+    m = 1ULL << 62;
+    while (m > x)
+        m >>= 2;
     while (m != 0)
     {
         b = y + m;
