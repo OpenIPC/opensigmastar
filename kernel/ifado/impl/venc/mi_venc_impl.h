@@ -278,6 +278,7 @@ struct MI_VENC_IMPL_EXTRA_CAPABILITY_s
     MI_BOOL bParallelChannelInqueue;
     MI_BOOL bGopSupport;
     MI_BOOL bBspRingSupport;
+    MI_BOOL bHwHandShakeSupport;
 };
 
 typedef struct MI_VENC_IMPL_EXTRA_CAPABILITY_s MI_VENC_IMPL_EXTRA_CAPABILITY_t;

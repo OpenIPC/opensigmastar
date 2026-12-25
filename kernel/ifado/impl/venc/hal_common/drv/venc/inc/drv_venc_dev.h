@@ -37,6 +37,7 @@ typedef struct
     EncMMACB stVencMmaCb;
     void (*pIsrCB)(int, void *);
     void (*pResetCB)(int, void *);
+    ST_VencBuf stDevMixBuf;
     ST_VencBuf stRegBuf;
     ST_VencBuf stDumpRegBuf;
     ST_VencBuf stFrameDumpBuf;
@@ -52,6 +53,7 @@ typedef struct
     uint64 u64TraceDumpEvent;
     uint32 u32DumpWrapEvent;
     uint8 u8TraceDumpBusEnable;
+    uint8 u8RiscvLogEnable;
     void *pstDefaultRegBuf;
     uint16 u16RegisterNum;
     uint16 u16MaxWidth[2];

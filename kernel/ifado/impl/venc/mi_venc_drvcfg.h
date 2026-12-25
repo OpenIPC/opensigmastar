@@ -17,7 +17,6 @@ struct MI_VENC_DRVCFG_DevConfig_s
 {
     MS_U32 u32MhalDevId;
     void (*IsrCB)(int, MI_VENC_IMPL_Status_t *);
-    void (*ResetCB)(int, MI_VENC_IMPL_Reset_Status_t *);
     void *pMmaHandle;
     MS_S32 (*AllocMma)(void *, MS_U32, MS_U8 *, MS_U8 *, MS_U32, MS_PHYADDR *);
     MS_S32 (*FreeMma)(void *, MS_U32, MS_PHYADDR);
@@ -96,7 +95,7 @@ void *MI_VENC_DRVCFG_GetMiDeviceConfigHandle(mi_venc_DevId_e eDevId);
 
 void *MI_VENC_DRVCFG_GetHalDevCb(mi_venc_DevId_e eDevId);
 
-MI_S32 MI_VENC_DRVCFG_MhalHwTimeout(MHAL_VENC_DEV_HANDLE hHalDev, MHAL_VENC_INST_HANDLE phInst);
+MI_S32 MI_VENC_DRVCFG_MhalVencEncodeAddOutBuff(MI_VENC_DEV VeDev, MI_VENC_IMPL_AddOutBuf_t *pstAddOutBuf);
 
 MS_S32 MI_VENC_DRVCFG_DriverProbe(void);
 

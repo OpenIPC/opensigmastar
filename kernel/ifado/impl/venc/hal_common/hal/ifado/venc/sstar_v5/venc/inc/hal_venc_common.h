@@ -204,6 +204,14 @@ typedef struct
 
 typedef struct
 {
+    ST_VencBuf stBaseBuf;
+    uint32 u32Size;
+    uint32 u32Offset;
+    uint64 u64PhyAddr;
+} ST_HalSadPicBuf;
+
+typedef struct
+{
     s8 s8PocInGop;
     s8 s8RefPoc[2];
 } ST_HalGopRefSet;
@@ -262,6 +270,8 @@ typedef struct
     uint8 u8OrderHint;
     uint16 u16RecFullBlkX[2];
     uint16 u16RecFullBlkY[2];
+    uint64 u64SadWriteStartAddr;
+    uint64 u64SadReadStartAddr;
 } ST_HalDpbBufMap;
 
 typedef struct
@@ -295,26 +305,16 @@ typedef struct
 
 typedef struct
 {
-    uint8 u8RcDefloatSensitivity;
-    uint8 u8NextHvsLevel;
+    uint8 u8IfbcLevel0Flag;
+    uint8 u8ScalingListMode;
     int8 s8QpOffset;
     uint8 u8MaxReEncodeTimes;
     uint8 u8QIndex;
-    uint8 u8IfbcLevel;
-    uint8 u8IfbcLevel0Flag;
     uint8 u8SliceQp;
     uint32 u32TargetBit;
     uint32 u32ExGrad;
-    uint32 u32GradScalingList;
-    uint32 u32HrdBufSize;
-    int32 s32HrdBufLevel;
-    ST_RiscLambdaParam stLambdaParam;
-    int32 s32BppShift;
-    uint16 u16BppLut[31];
     ST_VencBuf stReEncodeParam[4];
     ST_VencBuf stAlgLutBuf;
-    uint32 u32BwlastSrRange;
-    E_HAL_SCALING_LIST_MODE eScalingListMode;
 } ST_HalCurFrameRcInfo;
 
 typedef enum
@@ -327,13 +327,12 @@ typedef enum
 typedef struct
 {
     E_FRAME_DONE_STATUS eFrameDoneStatus;
-    int32 s32DoneAvgQp;
     int32 s32BitStreamSize;
-    int64 s64RealDist;
     uint32 u32Bw;
     uint32 u32TotalAddBufferSize;
     uint32 u32DpbLastAddr[2];
     uint32 u32IfcLastAddr[2];
+    uint32 u32SadLastAddr;
     uint64 s64Sse;
     uint32 u32AvgQp;
     uint32 u32AccQp;
@@ -341,8 +340,6 @@ typedef struct
     uint32 u32AccGmb;
     uint32 u32SkipCnt;
     uint16 u16RoiCnt;
-    uint8 u8LargeMvPercent;
-    uint8 u8NextHvsLevel;
     uint8 u8RingDropCnt;
     uint8 u8FrameBitsExceed;
     uint32 u32Intra32x32Count;
@@ -359,7 +356,9 @@ typedef struct
     uint32 u32CdefSumDist[8];
     uint8 u8ReEncodeTimes;
     uint32 u32HwEncodeFrameCycle;
-    uint16 u16SadResult[16];
+    uint16 u16SadPercent[5];
+    uint16 u16SadResult[5];
+    uint32 u32RcStatus[16];
     uint64 u64BsStartAddr;
     uint32 u32TileSize[16];
     uint32 u32TileEndAlign16Addr[16];
@@ -632,6 +631,8 @@ typedef struct
 typedef struct
 {
     int8 s8RefFrameType;
+    int8 s8LastRecPhyIdx;
+    int8 s8LastRecVirIdx;
     uint8 u8EncHeaderFlag;
     uint8 u8ForceIFlag;
     uint8 u8ForceSkip;
@@ -646,6 +647,7 @@ typedef struct
     uint8 u8SFrame;
     uint8 u8NextFrameRefLtr;
     uint8 u8NextFrameQpOffset;
+    uint8 u8FlushReg;
     uint16 u16InputRingIdx;
     uint16 u16Poc;
     uint16 u16RefPoc;
@@ -658,7 +660,7 @@ typedef struct
     uint16 u16ReserveHeaderLen;
     uint16 u16OutputWidth;
     uint16 u16OutputHeight;
-    uint16 u16CmdqHwBankBase;
+    uint16 u16ReEncodeHeaderLen[4];
     uint32 u32FrameCnt;
     uint32 u32MemCmdqStartAddr;
     uint32 u32MemCmdqEndAddr;
@@ -666,6 +668,8 @@ typedef struct
     uint32 u32IsoLevel;
     uint32 u32RecYsize;
     uint32 u32RecUvsize;
+    uint8 u8ReEncodeSliceHeaderBitCnt[4][15];
+    uint8 u8ReEncodeSliceHeader[4][15][16];
     ST_HalCurFrameRpsInfo stCurFrameRpsInfo;
     ST_HalCurFrameRcInfo stCurFrameRcInfo;
     ST_HalCurFrameMapInfo stCurFrameMapInfo;
@@ -678,6 +682,9 @@ typedef struct
     ST_VencBuf stLf0ImiBuf;
     ST_VencBuf stLf1ImiBuf;
     ST_VencBuf stLf2ImiBuf;
+    ST_VencBuf stLf3ImiBuf;
+    ST_VencBuf stLf4ImiBuf;
+    ST_VencBuf stLf5ImiBuf;
     ST_HalDpbBufMap *pstRefBufMap;
     ST_HalDpbBufMap *pstRecBufMap;
     ST_VencBuf *pstTmvpRefBuf;
@@ -686,6 +693,8 @@ typedef struct
     ST_VencBuf *pstSseRecBuf;
     ST_VencBuf *pstGopFaceFlagRefBuf;
     ST_VencBuf *pstGopFaceFlagRecBuf;
+    ST_HalSadPicBuf *pstSadRefBuf;
+    ST_HalSadPicBuf *pstSadRecBuf;
     ST_VencBuf *pstRdoCdfReadBuf;
     ST_VencBuf *pstEntropyCdfReadBuf;
     ST_VencBuf *pstRdoCdfWriteBuf;
@@ -695,7 +704,6 @@ typedef struct
     ST_HalLoopFilterParam stLoopFilterParam;
     ST_HalSFrameScaleParam stSFrmScaleParam;
     ST_HalEarlyTerminateInfo stHalEarlyTerminateInfo;
-    ST_HalHwDeflickerFrameParam stHalHwDeflickerParam;
     E_VENC_REF_TYPE eRefType;
     E_VENC_REF_TYPE eNextFrameRefType;
 } ST_HalFrameParam;
@@ -775,6 +783,10 @@ typedef struct
     uint8 u8HwThrehold3;
     uint8 u8SwThrehold0;
     uint8 u8SwThrehold1;
+    uint8 u8SwThrehold2;
+    uint8 u8SwThrehold3;
+    uint8 u8HScaleFactor;
+    uint8 u8VScaleFactor;
     E_VENC_SAD_SCALEDOWN eHScaleDownMode;
     E_VENC_SAD_SCALEDOWN eVScaleDownMode;
     uint8 u8RightFactor;
@@ -783,6 +795,20 @@ typedef struct
     uint8 u8Sad8x8DumpEnable;
     uint32 u32MaxSadBlockCnt;
 } ST_HalSadInfo;
+
+typedef struct
+{
+    uint32 u32FixedRead;
+    uint32 u32SadRead;
+    uint32 u32SadRefRead;
+    uint32 u32TmvpRead;
+    uint32 u32SseRead;
+    uint32 u32GopFlagRead;
+    uint32 u32SadWrite;
+    uint32 u32TmvpWrite;
+    uint32 u32SseWrite;
+    uint32 u32GopFlagWrite;
+} ST_HalFixedBw;
 
 typedef struct
 {
@@ -827,7 +853,6 @@ typedef struct
 
 typedef struct
 {
-    E_HAL_SCALING_LIST_MODE eScalingListMode;
     uint8 u8UserScalinglistEn;
     uint8 scalinglist_intra4x4_luma[16];
     uint8 scalinglist_inter4x4_luma[16];
@@ -913,10 +938,8 @@ typedef struct
     ST_HalDblkParam stDblkParam;
     ST_HalTransParam stTransParam;
     ST_MulitSlice stMulitSlice;
-    ST_HalPenaltyParam stPenaltyParam;
     ST_HalRcParam stRcParam;
     ST_BlockInfoParam stBlockInfoParam[7];
-    ST_HalProcAdvanceRcParam stProcAdvanceRcParam;
     uint8 u8RcChanged;
     uint8 u8RealTimeFps;
     union
@@ -944,18 +967,12 @@ typedef struct
     uint8 u8PreLoadEnable;
     uint8 u8PrevCtxId;
     uint8 u8NextCtxId;
-    uint8 u8DynamSearchEnable;
-    uint8 u8SearchRangeW;
-    uint8 u8SearchRangeH;
     uint8 u8EarlyTerminateEnable;
     uint8 u8AvcPocType;
     uint8 u8Colorbar;
-    int8 s8AvcIntra16Penalty;
-    uint8 u8SkipSaoEn;
-    uint8 u8SkipPenaltStren;
-    uint8 u8DefloatSensitivity;
-    uint8 u8DefloatInternalMvFrameCnt;
-    uint16 u16SkipSaoGradThr;
+    uint8 u8RecYRatio;
+    uint8 u8RecUvRatio;
+    uint8 u8AvcNoReorder;
     uint16 u16RegisterNum;
     uint16 u16SFramePoc;
     uint16 u16MaxFrameSizeRatio;
@@ -982,7 +999,7 @@ typedef struct
     ST_VencBuf stEntropyCdfTableBuf[2];
     ST_HalVencCmdqBufInfo stCmdqBufInfo;
     ST_HalSadInfo stSadInfo;
-    ST_VencBuf stSadPicBaseBuf;
+    ST_HalSadPicBuf stSadPicBuf[4];
     ST_VencBuf stSadResultBuf;
     ST_VencBuf stSseBuf[4];
     ST_VencBuf stGopFaceFlagBuf[4];
@@ -994,10 +1011,17 @@ typedef struct
     void *pVenSadFbcdRingBase;
     void *pVenScdnBase;
     void *pGpctrlBase;
-    ST_HalDefloatParam stVenDefloatParam;
+    void *pVenUdmaBase;
+    void *pstRcPicParam;
+    void *pstRcUpdateRegIn;
     uint8 u8DumpPath[128];
     uint8 u8SeqDumpPath[128];
     ST_HalVcodecMcg stMcg;
+    ST_HalFixedBw stFixedBw;
+    ST_VencBuf stReEncodeMixBuf;
+    ST_VencBuf stReEncodeRegMapBuf[4];
+    ST_VencBuf stReEncodeDumpBuf[4];
+    ST_VencBuf stReEncodeRiscvFrameBuf[4];
 } ST_HalSeqParam;
 
 typedef struct
@@ -1041,8 +1065,6 @@ typedef struct
     uint32 u32MaxITimeMs;
     uint32 u32MaxPTimeMs;
     uint32 u32Kbps;
-    uint32 u32FrameBitsExceedCnt;
-    uint32 u32FrameBitsExceedCntLastCalc;
     uint64 u64TotalByte;
 } VcodecCtxStatic_t;
 
@@ -1054,6 +1076,14 @@ typedef struct
     int32 s32BitStreamSize;
     int64 s64RealDist;
 } ST_CtxLastIPRcParam;
+
+typedef struct
+{
+    uint32 u32MaxRecYSize;
+    uint32 u32MaxRecUvSize;
+    uint32 u32RecYOverflowCnt;
+    uint32 u32RecUvOverflowCnt;
+} VcodecCtxRecStatic_t;
 
 typedef struct
 {
