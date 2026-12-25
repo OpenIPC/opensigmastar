@@ -6942,7 +6942,7 @@ void HalIspMaskCmdqIrq(HAL_ISP_HANDLE hnd, u32 u32Event, MS_BOOL bEn)
         nMaskGroupNo = 1;
         break;
     case E_ISP_CMDQ_IRQ_IDLE_RAW_STATE:
-        u32MaskEvent2 = 0x1000;
+        u32MaskEvent2 = 0x0800;
         nMaskGroupNo = 1;
         break;
     case E_ISP_CMDQ_IRQ_MLOAD_DONE:
@@ -6954,23 +6954,20 @@ void HalIspMaskCmdqIrq(HAL_ISP_HANDLE hnd, u32 u32Event, MS_BOOL bEn)
         nMaskGroupNo = 0;
         break;
     case E_ISP_CMDQ_IRQ_DMA420_LINE_HIT:
-        ISP_HAL_CMDQ_EVENT_ERR(13259);
+        ISP_HAL_CMDQ_EVENT_ERR(11099);
         nMaskGroupNo = 0;
         break;
     case E_ISP_CMDQ_IRQ_WDMA1_DONE:
-        u32MaskEvent1 = 0x0020;
+        u32MaskEvent1 = 0x0008;
         nMaskGroupNo = 0;
         break;
+    case E_ISP_CMDQ_IRQ_RDMA2_DONE:
     case E_ISP_CMDQ_IRQ_RDMA1_DONE:
-        u32MaskEvent1 = 0x8000;
+    case E_ISP_CMDQ_IRQ_IR_WDMA_DONE:
         nMaskGroupNo = 0;
         break;
     case E_ISP_CMDQ_IRQ_RDMA0_DONE:
         u32MaskEvent1 = 0x4000;
-        nMaskGroupNo = 0;
-        break;
-    case E_ISP_CMDQ_IRQ_IR_WDMA_DONE:
-        u32MaskEvent2 = 0x0020;
         nMaskGroupNo = 0;
         break;
     case E_ISP_CMDQ_IRQ_IDLE0:
@@ -7071,11 +7068,11 @@ void HalIspPollCmdqIrq(HAL_ISP_HANDLE hnd, u32 u32Event, u32 u32PollTime)
     }
     else if (u32Event & E_ISP_CMDQ_IRQ_DMA420_LINE_HIT)
     {
-        ISP_HAL_CMDQ_EVENT_ERR(13546);
+        ISP_HAL_CMDQ_EVENT_ERR(11370);
     }
     else if (u32Event & E_ISP_CMDQ_IRQ_IDLE_RAW_STATE)
     {
-        u32PollBit = 0x1000;
+        u32PollBit = 0x0800;
         u32PollRegOffset = 0xAE;
     }
     else if (u32Event & E_ISP_CMDQ_IRQ_MLOAD_DONE_RAW_STATE)
@@ -7085,13 +7082,12 @@ void HalIspPollCmdqIrq(HAL_ISP_HANDLE hnd, u32 u32Event, u32 u32PollTime)
     }
     else if (u32Event & E_ISP_CMDQ_IRQ_WDMA1_DONE)
     {
-        u32PollBit = 0x0020;
+        u32PollBit = 0x0008;
         u32PollRegOffset = 0xA6;
     }
     else if (u32Event & E_ISP_CMDQ_IRQ_RDMA1_DONE)
     {
-        u32PollBit = 0x8000;
-        u32PollRegOffset = 0xA6;
+        ISP_HAL_CMDQ_EVENT_ERR(11396);
     }
     else if (u32Event & E_ISP_CMDQ_IRQ_RDMA0_DONE)
     {
@@ -7107,11 +7103,6 @@ void HalIspPollCmdqIrq(HAL_ISP_HANDLE hnd, u32 u32Event, u32 u32PollTime)
     {
         u32PollBit = 0x0800;
         u32PollRegOffset = 0xC6;
-    }
-    else if (u32Event & E_ISP_CMDQ_IRQ_IR_WDMA_DONE)
-    {
-        u32PollBit = 0x0020;
-        u32PollRegOffset = 0xAE;
     }
 
     if (handle->pIspHalRegCmdQ && u32PollBit)
@@ -7147,6 +7138,7 @@ int HalIspGetIspCmdqTrigBusId(u32 nDevId, HAL_ISP_HANDLE hnd, u32 u32Event)
     case E_ISP_CMDQ_IRQ_DMA420_DONE:
     case E_ISP_CMDQ_IRQ_DMA420_LINE_HIT:
     case E_ISP_CMDQ_IRQ_WDMA1_DONE:
+    case E_ISP_CMDQ_IRQ_RDMA2_DONE:
     case E_ISP_CMDQ_IRQ_RDMA1_DONE:
     case E_ISP_CMDQ_IRQ_RDMA0_DONE:
     case E_ISP_CMDQ_IRQ_IR_WDMA_DONE:
