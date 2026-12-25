@@ -77,7 +77,7 @@ static MI_S32 _MI_ISP_EnableCus3A(MI_U32 DevId, MI_U32 ChnId, MI_BOOL bEnable)
     memset(&stIspAllMhalChnId, 0, sizeof(MI_ISP_IoctlGetAllMhalChnId_t));
     stIspAllMhalChnId.DevId = DevId;
     stIspAllMhalChnId.ChnId = ChnId;
-    stIspAllMhalChnId.u32MhalChnNum = 8;
+    stIspAllMhalChnId.u32MhalChnNum = sizeof(stIspAllMhalChnId.au32MhalChnId) / sizeof(MI_U32);
     s32Ret = MI_SYSCALL(MI_SOC_ID(DevId), MI_ISP_GET_ALL_MHALCHNID, &stIspAllMhalChnId);
     if (s32Ret == MI_SUCCESS)
     {

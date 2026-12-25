@@ -605,7 +605,6 @@ static int Cus3A_ProcAE(unsigned int nDev, int nCh)
     tCusAeResult.i4BVx16384 = tAeResult.i4BVx16384;
     tCusAeResult.AvgY = tAeResult.AvgY;
     tCusAeResult.HdrRatio = tAeResult.HdrRatio;
-    tCusAeResult.HdrRatio1 = tAeResult.HdrRatio1;
     tCusAeResult.FNx10 = tAeResult.FNx10;
     tCusAeResult.DebandFPS = tAeResult.DebandFPS;
     tCusAeResult.WeightY = tAeResult.WeightY;
