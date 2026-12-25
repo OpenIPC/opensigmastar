@@ -2,6 +2,7 @@
 #include "cam_proc_wrapper.h"
 #include "drv_gpio_io.h"
 #include "../../../../../../interface/include/sensor/drv_ss_cus_sensor.h"
+#include "../../../../drv/inc/sensorif/drv_sensor_os.h"
 #include "../../../../drv/inc/sensorif/sensorif_log.h"
 #include "../../../pub/hal_csi_pub.h"
 #include "../../../pub/hal_sensor_if_pub.h"
@@ -243,7 +244,7 @@ s32 HalSnrRegBankAddrMap(void)
 
     for (nHandleID = 0; nHandleID < E_SNR_HANDLE_ID_MAX; nHandleID++)
     {
-        if (SnrHandle[nHandleID].nBasePA)
+        if (SnrHandle[nHandleID].nBasePA && !SnrHandle[nHandleID].nHandle)
         {
             pHandle = CamOsIoremap(SnrHandle[nHandleID].nBasePA, SnrHandle[nHandleID].nSize);
             if (pHandle)
@@ -266,6 +267,20 @@ s32 HalSnrRegBankAddrMap(void)
     }
 
     return 0;
+}
+
+void HalSnrRegBankAddrUnmap(void)
+{
+    u32 nHandleID;
+
+    for (nHandleID = 0; nHandleID < E_SNR_HANDLE_ID_MAX; nHandleID++)
+    {
+        if (SnrHandle[nHandleID].nHandle)
+        {
+            SensorIoUnmap(SnrHandle[nHandleID].nHandle);
+            SnrHandle[nHandleID].nHandle = NULL;
+        }
+    }
 }
 
 s32 HalSnrSetRstGpio(u32 nSNRPadID, s32 nGpio)

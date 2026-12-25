@@ -51,6 +51,8 @@ s32 HalSensorGetI2CMaster(u32 nPad, CUS_SENIF_BUS eBusIf, u32 nNumLane);
 
 s32 HalSnrRegBankAddrMap(void);
 
+void HalSnrRegBankAddrUnmap(void);
+
 void HalSnrSetParaPinMSBShift(u32 nSNRPadID, u32 ShiftBit);
 
 u32 HalSnrGetParaPinMSBShift(u32 nSNRPadID);

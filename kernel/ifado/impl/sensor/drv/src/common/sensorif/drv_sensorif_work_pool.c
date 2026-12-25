@@ -12,15 +12,28 @@ SensorIfThreadWqPool_t g_stSensorIfThreadWqPool;
 
 int DRV_SENSORIF_WORK_ThreadWqAdd(SensorIfThreadWqPool_t *ptWorkPool, SensorIfThreadWorkCallback_fp fpCB, void *pData, u32 pDataSize)
 {
+    void *pWorkData;
+
     if (!ptWorkPool || !fpCB)
         return -1;
 
-    if (CamOsAtomicRead(&ptWorkPool->tNumWorks) >= SENSORIF_THREAD_WORK_MAX)
+    pWorkData = CamOsMemAllocAtomic(pDataSize);
+    if (!pWorkData)
         return -1;
 
+    CamOsMemcpy(pWorkData, pData, pDataSize);
+
+    CamOsSpinLockIrqSave(&ptWorkPool->tAddLock);
+
+    if (CamOsAtomicRead(&ptWorkPool->tNumWorks) >= SENSORIF_THREAD_WORK_MAX)
+    {
+        CamOsSpinUnlockIrqRestore(&ptWorkPool->tAddLock);
+        CamOsMemRelease(pWorkData);
+        return -1;
+    }
+
     ptWorkPool->tWorks[ptWorkPool->nWIdx].fpCB = fpCB;
-    ptWorkPool->tWorks[ptWorkPool->nWIdx].pData = CamOsMemAlloc(pDataSize);
-    CamOsMemcpy(ptWorkPool->tWorks[ptWorkPool->nWIdx].pData, pData, pDataSize);
+    ptWorkPool->tWorks[ptWorkPool->nWIdx].pData = pWorkData;
     ptWorkPool->tWorks[ptWorkPool->nWIdx].eStatus = E_SENSORIF_THREAD_WORK_WAIT;
 
     ptWorkPool->nWIdx++;
@@ -28,6 +41,7 @@ int DRV_SENSORIF_WORK_ThreadWqAdd(SensorIfThreadWqPool_t *ptWorkPool, SensorIfTh
         ptWorkPool->nWIdx = 0;
 
     CamOsAtomicIncReturn(&ptWorkPool->tNumWorks);
+    CamOsSpinUnlockIrqRestore(&ptWorkPool->tAddLock);
     CamOsTsemUp(&ptWorkPool->tTsem);
 
     return CamOsAtomicRead(&ptWorkPool->tNumWorks);
@@ -78,6 +92,7 @@ int DRV_SENSORIF_WORK_ThreadWqClean(SensorIfThreadWqPool_t *ptWorkPool)
         bRet = DRV_SENSORIF_WORK_ThreadWqGet(ptWorkPool, &tWork);
         if (bRet < 0)
             break;
+        CamOsMemRelease(tWork.pData);
     }
 
     return 0;
@@ -122,7 +137,11 @@ void DRV_SENSORIF_WORK_ThreadWqInit(SensorIfThreadWqPool_t *pWorkPool, u8 u8Prio
     if (CamOsMutexInit(&pWorkPool->tLock) != CAM_OS_OK)
         return;
 
+    CamOsSpinInit(&pWorkPool->tAddLock);
+
     CamOsAtomicSet(&pWorkPool->tNumWorks, 0);
+    pWorkPool->nWIdx = 0;
+    pWorkPool->nRIdx = 0;
 
     CamOsTsemInit(&pWorkPool->tTsem, 0);
 
@@ -133,8 +152,9 @@ void DRV_SENSORIF_WORK_ThreadWqInit(SensorIfThreadWqPool_t *pWorkPool, u8 u8Prio
 
         tAttr.nPriority = u8Priority;
         tAttr.szName = (char *)szName;
-        CamOsStrncpy(pWorkPool->szName, szName, CamOsStrlen(szName));
-        CamOsThreadCreate((CamOsThread *)&pWorkPool->tThread, &tAttr, DRV_SENSORIF_WORK_ThreadWqProc, pWorkPool);
+        CamOsStrncpy(pWorkPool->szName, szName, sizeof(pWorkPool->szName) - 1);
+        if (CamOsThreadCreate((CamOsThread *)&pWorkPool->tThread, &tAttr, DRV_SENSORIF_WORK_ThreadWqProc, pWorkPool) != CAM_OS_OK)
+            pWorkPool->tThread = NULL;
     }
 }
 
@@ -143,7 +163,10 @@ void DRV_SENSORIF_WORK_ThreadWqDeinit(SensorIfThreadWqPool_t *pWorkPool)
     if (!pWorkPool)
         return;
 
-    CamOsThreadStop(pWorkPool->tThread);
+    if (pWorkPool->tThread)
+        CamOsThreadStop(pWorkPool->tThread);
+    pWorkPool->tThread = NULL;
+    DRV_SENSORIF_WORK_ThreadWqClean(pWorkPool);
     CamOsTsemDeinit(&pWorkPool->tTsem);
     CamOsMutexDestroy(&pWorkPool->tLock);
 }

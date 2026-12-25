@@ -2005,6 +2005,11 @@ s32 DRV_SENSOR_IF_RegBankAddrMap(void)
     return HalSnrRegBankAddrMap();
 }
 
+void DRV_SENSOR_IF_RegBankAddrUnmap(void)
+{
+    HalSnrRegBankAddrUnmap();
+}
+
 MI_S32 DRV_SENSOR_IF_InitCommon(void)
 {
     MI_U32 u32SnrPadId, ClkCnt;

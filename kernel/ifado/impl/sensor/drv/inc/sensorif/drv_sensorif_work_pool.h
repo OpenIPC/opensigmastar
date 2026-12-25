@@ -32,6 +32,7 @@ typedef struct
     SensorIfThreadWorkHandle tThread;
     SensorIfThreadWork_t tWorks[16];
     char szName[32];
+    CamOsSpinlock_t tAddLock;
 } SensorIfThreadWqPool_t;
 
 int DRV_SENSORIF_WORK_ThreadWqAdd(SensorIfThreadWqPool_t *ptWorkPool, SensorIfThreadWorkCallback_fp fpCB, void *pData, u32 pDataSize);

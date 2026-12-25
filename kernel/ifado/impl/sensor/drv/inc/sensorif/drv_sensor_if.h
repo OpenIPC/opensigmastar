@@ -268,6 +268,8 @@ void DRV_SENSOR_IF_InitRxPadAttr(void);
 
 s32 DRV_SENSOR_IF_RegBankAddrMap(void);
 
+void DRV_SENSOR_IF_RegBankAddrUnmap(void);
+
 void DRV_SENSOR_IF_Dev2SnrPadCtxInit(void);
 
 MI_S32 DRV_SENSOR_IF_SensorHandleVer(MI_U32 version_major, MI_U32 version_minor);

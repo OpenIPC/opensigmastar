@@ -111,13 +111,21 @@ int SENSORIF_MODULE_SstarSensorIfProbe(struct platform_device *pdev)
 {
     SensorIfData_t *pdata;
     struct miscdevice *pSensorIfDev;
+    int ret;
 
     pstDevNode = pdev->dev.of_node;
 
     DRV_SENSOR_IF_InitRxPadAttr();
-    DRV_SENSOR_IF_RegBankAddrMap();
+    if (DRV_SENSOR_IF_RegBankAddrMap() != 0)
+        return -ENOMEM;
 
     pdata = CamOsMemAlloc(sizeof(SensorIfData_t));
+    if (!pdata)
+    {
+        ret = -ENOMEM;
+        goto err_unmap;
+    }
+
     CamOsMemset(pdata, 0, sizeof(SensorIfData_t));
     pdev->dev.platform_data = pdata;
 
@@ -126,13 +134,24 @@ int SENSORIF_MODULE_SstarSensorIfProbe(struct platform_device *pdev)
     pSensorIfDev->name = "sensorif";
     pSensorIfDev->fops = &g_stSensorIfFOps;
     pSensorIfDev->parent = &pdev->dev;
-    misc_register(pSensorIfDev);
 
     DRV_SENSOR_IF_CtxInit();
     DRV_SENSOR_IF_InitCommon();
     DRV_SENSOR_IF_Dev2SnrPadCtxInit();
 
+    ret = misc_register(pSensorIfDev);
+    if (ret)
+        goto err_deinit;
+
     return 0;
+
+err_deinit:
+    DRV_SENSOR_IF_DeinitCommon();
+    pdev->dev.platform_data = NULL;
+    CamOsMemRelease(pdata);
+err_unmap:
+    DRV_SENSOR_IF_RegBankAddrUnmap();
+    return ret;
 }
 
 int SENSORIF_MODULE_SstarSensorIfRemove(struct platform_device *pdev)
@@ -140,8 +159,10 @@ int SENSORIF_MODULE_SstarSensorIfRemove(struct platform_device *pdev)
     SensorIfData_t *pdata = dev_get_platdata(&pdev->dev);
     struct miscdevice *pSensorIfDev = &pdata->stSensorIfDev;
 
-    DRV_SENSOR_IF_DeinitCommon();
     misc_deregister(pSensorIfDev);
+    DRV_SENSOR_IF_DeinitCommon();
+    DRV_SENSOR_IF_RegBankAddrUnmap();
+    pdev->dev.platform_data = NULL;
     CamOsMemRelease(pdata);
 
     return 0;
