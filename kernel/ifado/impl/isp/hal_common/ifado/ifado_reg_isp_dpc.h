@@ -235,6 +235,7 @@ typedef struct
     unsigned int : 19;
     unsigned int reg_def_pix_crop_y_end : 13;
     unsigned int : 19;
+    unsigned int : 32;
 } __attribute__((packed)) ifado_reg_isp_dpc;
 
 #endif

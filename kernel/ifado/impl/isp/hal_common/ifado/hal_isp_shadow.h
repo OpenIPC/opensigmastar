@@ -80,7 +80,7 @@ typedef struct
     ifado_reg_isp_alsc isp_alsc_cfg __attribute__((aligned(1)));
     ifado_reg_isp_ci isp_ci_cfg __attribute__((aligned(1)));
     ifado_reg_isp_ct_spk isp_ct_spk_cfg __attribute__((aligned(1)));
-    ifado_reg_isp_mlnr1 isp_mlnr1_cfg __attribute__((aligned(2)));
+    ifado_reg_isp_mlnr1 isp_mlnr1_cfg __attribute__((aligned(1)));
     ifado_reg_isp_dnr03 isp_3dnr3_cfg __attribute__((aligned(1)));
     ifado_reg_isp_dnr04 isp_3dnr4_cfg __attribute__((aligned(1)));
     ifado_reg_isp_dnr05 isp_3dnr5_cfg __attribute__((aligned(1)));
@@ -89,27 +89,16 @@ typedef struct
     ifado_reg_isp_decomp isp_decomp_cfg __attribute__((aligned(1)));
     ifado_reg_isp_dpc isp_dpc_cfg __attribute__((aligned(1)));
     ifado_reg_isp_ee isp_ee_cfg __attribute__((aligned(1)));
-    ifado_reg_isp_fbcd isp_fbcd0_cfg __attribute__((aligned(1)));
-    ifado_reg_isp_fbcd isp_fbcd1_cfg __attribute__((aligned(1)));
-    ifado_reg_isp_fbcd isp_fbcd2_cfg __attribute__((aligned(1)));
-    ifado_reg_isp_fbcd isp_fbcd3_cfg __attribute__((aligned(1)));
-    ifado_reg_isp_hdr isp_hdr_cfg __attribute__((aligned(1)));
-    ifado_reg_isp_hdr1 isp_hdr1_cfg __attribute__((aligned(1)));
     ifado_reg_isp_lsc isp_lsc_cfg __attribute__((aligned(1)));
     ifado_reg_isp_mload isp_mload_cfg __attribute__((aligned(1)));
     ifado_reg_isp_patgen isp_patgen_cfg __attribute__((aligned(1)));
+    u8 reserved0[52];
     ifado_reg_isp_pxl0 isp_pxl0_cfg __attribute__((aligned(1)));
     ifado_reg_isp_pxl1 isp_pxl1_cfg __attribute__((aligned(1)));
-    ifado_reg_isp_rgbir isp_rgbir_cfg __attribute__((aligned(1)));
     ifado_reg_isp_rot isp_rot_cfg __attribute__((aligned(1)));
     ifado_reg_isp_shp0 isp_shp_cfg __attribute__((aligned(1)));
     ifado_reg_isp_sta isp_sta_cfg __attribute__((aligned(1)));
-    ifado_reg_isp_tnr_log isp_tnr_log_cfg __attribute__((aligned(1)));
     ifado_reg_isp_tnr isp_tnr_cfg __attribute__((aligned(1)));
-    ifado_reg_isp_wdr3 isp_wdr3_cfg __attribute__((aligned(1)));
-    ifado_reg_isp_wdr4 isp_wdr4_cfg __attribute__((aligned(1)));
-    ifado_reg_isp_wdr5 isp_wdr5_cfg __attribute__((aligned(1)));
-    ifado_reg_isp_wdr6 isp_wdr6_cfg __attribute__((aligned(1)));
     ifado_reg_isp_xnr isp_xnr_cfg __attribute__((aligned(1)));
     ifado_reg_isp_xvr isp_xvr_cfg __attribute__((aligned(1)));
     ifado_reg_isp_xvr2 isp_xvr2_cfg __attribute__((aligned(1)));
@@ -127,19 +116,17 @@ typedef struct
 
 typedef struct
 {
-    ifado_reg_isp_gain1 isp_gain1_cfg __attribute__((aligned(1)));
     ifado_reg_isp_dobc isp_dobc0_cfg __attribute__((aligned(1)));
     ifado_reg_isp_dobc isp_dobc1_cfg __attribute__((aligned(1)));
     ifado_reg_isp_log isp_log_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_dnr00 isp_3dnr0_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_dnr01 isp_3dnr1_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_dnr02 isp_3dnr2_cfg __attribute__((aligned(1)));
     ifado_reg_isp_wdr0 isp_wdr0_cfg __attribute__((aligned(1)));
     ifado_reg_isp_wdr1 isp_wdr1_cfg __attribute__((aligned(1)));
-    ifado_reg_isp_wdr2 isp_wdr2_cfg __attribute__((aligned(1)));
-    ifado_reg_isp_dnr00 isp_3dnr0_cfg __attribute__((aligned(1)));
-    ifado_reg_isp_dnr01 isp_3dnr1_cfg __attribute__((aligned(2)));
-    ifado_reg_isp_dnr02 isp_3dnr2_cfg __attribute__((aligned(1)));
     ifado_reg_isp_mlnr0 isp_mlnr0_cfg __attribute__((aligned(1)));
-    ifado_reg_isp_yee2 isp_yee02_cfg __attribute__((aligned(2)));
-    ifado_reg_isp_yee12 isp_yee12_cfg __attribute__((aligned(2)));
+    ifado_reg_isp_yee2 isp_yee02_cfg __attribute__((aligned(1)));
+    ifado_reg_isp_yee12 isp_yee12_cfg __attribute__((aligned(1)));
 } __attribute__((aligned(2))) HalIspRegShadowPerFrame_t;
 
 typedef enum

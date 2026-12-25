@@ -125,6 +125,7 @@ typedef struct
     unsigned int : 16;
     unsigned int reg_cdw_remap_y2 : 8;
     unsigned int : 24;
+    unsigned int : 32;
 } __attribute__((packed)) ifado_reg_isp_ci;
 
 #endif

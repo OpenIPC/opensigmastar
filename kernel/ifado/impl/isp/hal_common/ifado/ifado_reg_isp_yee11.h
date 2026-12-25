@@ -120,18 +120,6 @@ typedef struct
     unsigned int reg_yee_dist_stdv_lut_y4 : 8;
     unsigned int reg_yee_dist_stdv_lut_y5 : 8;
     unsigned int : 16;
-    unsigned int reg_yee_roi_str0 : 8;
-    unsigned int reg_yee_roi_str1 : 8;
-    unsigned int : 16;
-    unsigned int reg_yee_roi_str2 : 8;
-    unsigned int reg_yee_roi_str3 : 8;
-    unsigned int : 16;
-    unsigned int reg_yee_roi_str4 : 8;
-    unsigned int reg_yee_roi_str5 : 8;
-    unsigned int : 16;
-    unsigned int reg_yee_roi_str6 : 8;
-    unsigned int reg_yee_roi_str7 : 8;
-    unsigned int : 16;
 } __attribute__((packed)) ifado_reg_isp_yee11;
 
 #endif

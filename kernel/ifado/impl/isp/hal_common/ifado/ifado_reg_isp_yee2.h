@@ -247,6 +247,19 @@ typedef struct
     unsigned int reg_yee_gain_bymot14 : 8;
     unsigned int reg_yee_gain_bymot15 : 8;
     unsigned int : 16;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
 } __attribute__((packed, aligned(2))) ifado_reg_isp_yee2;
 
 #endif
