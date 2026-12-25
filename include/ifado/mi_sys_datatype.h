@@ -7,7 +7,7 @@
 #define MI_SYS_MAX_OUTPUT_PORT_CNT (9)
 #define MI_SYS_MAX_DEV_CHN_CNT (72)
 #define MI_SYS_INVLAID_SEQUENCE_NUM (~(MI_U32)0)
-#define MI_SYS_MAX_SUB_PLANE_CNT (8)
+#define MI_SYS_MAX_SUB_PLANE_CNT (2)
 #define MI_SYS_MAX_METADATA_CNT (4)
 #define MI_MAX_MMA_HEAP_LENGTH (32)
 #define MI_VB_POOL_LIST_MAX_CNT (8)
@@ -405,6 +405,7 @@ typedef struct MI_SYS_BufInfo_s
         MI_SYS_FrameData_t stFrameData;
         MI_SYS_RawData_t stRawData;
         MI_SYS_MetaData_t stMetaData;
+        MI_SYS_FrameDataMultiPlane_t stFrameDataMultiPlane;
         MI_SYS_FbcData_t stFbcData;
     };
     MI_ModuleId_e eDataSource;
@@ -478,6 +479,7 @@ typedef struct MI_SYS_BufConf_s
         MI_SYS_BufFrameConfig_t stFrameCfg;
         MI_SYS_BufRawConfig_t stRawCfg;
         MI_SYS_MetaDataConfig_t stMetaCfg;
+        MI_SYS_BufFrameMultiPlaneConfig_t stMultiPlaneCfg;
         MI_SYS_BufFrameMetaConfig_t stFrameMetaCfg;
         MI_SYS_FbcDataConfig_t stFbcCfg;
     };
