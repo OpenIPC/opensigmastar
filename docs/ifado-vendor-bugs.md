@@ -93,3 +93,25 @@ Locations are relative to `kernel/ifado/`.
 |---|---|---|---|---|
 | B | fixed | `impl/sys/mi_sys_impl.c` `MI_SYS_IMPL_CheckExitReady` | The device counter is not reset between rounds, so a device that goes away late is never noticed. |  |
 | B | fixed | `impl/sys/mi_sys_impl.c` `MI_SYS_IMPL_Exit` | When a device is still registered the cleanup stops half way and its threads go on in freed memory after `rmmod`. | the threads are ended now; `rmmod` waits for a task that hangs in the hardware, and the memory of such a device is not given back |
+| A | fixed | `impl/sys/mi_sys_dma.c` | Physical addresses and lengths from the application go to the DMA engine unchecked; an address outside the memory stops the kernel. | ranges that end behind the memory are refused |
+| A | fixed | `impl/sys/mi_sys_dma.c` `MI_SYS_Dma_MemcpyPaEx` | A length of 0 stops the kernel. | success, nothing copied |
+| A | fixed | `impl/sys/mi_sys_dma.c` BufFillPa, BufBlitPa | An unsupported compress mode is reported as success, the last pixels of an odd I2 or I4 rectangle are not filled, and a plane of width 0 starts an endless transfer. |  |
+| A | fixed | `impl/sys/mi_sys_buf_mgr.c` `MI_SYS_Buf_MgrGetSize` | A picture without a size stops the kernel, and a very large one overflows 32 bits, so the buffer is too small. | refused |
+| A | fixed | `impl/sys/mi_sys_buf_mgr.c` | The padding of NV21 pictures is not cleared, and the extra settings are used before the NULL check. |  |
+| B | fixed | `impl/sys/mi_sys_buf_mgr.c` `MI_SYS_Buf_CreateRealtimeBufref` | A failed size calculation and a wrong plane count are ignored. |  |
+| A | fixed | `impl/sys/mi_sys_mma.c` AllocByChn, PrivateDevChnHeapAlloc2, PrivateDevChnHeapFree2 | A size of 0, an unknown device or a channel out of range stops the kernel. |  |
+| A | fixed | `impl/sys/mi_sys_mma.c` `MI_SYS_Mma_Free` | Freeing a buffer that is still in use stops the kernel. | refused |
+| A | fixed | `impl/sys/mi_sys_mma.c` `MI_SYS_Mma_ConfigModDevRingPrivateHeap` | The module number is an array index without a check, sizes of 0 are accepted, and a heap that could not be created is entered in the list. |  |
+| B | fixed | `impl/sys/mi_sys_mma.c` `MI_SYS_Mma_PrivateDevChnHeapAlloc` | A caller without allocation settings gets an alignment of 0, and the chunk allocator stops the kernel. |  |
+| A | fixed | `impl/sys/mi_sys_mma_heap.c` | The keys of the mappings of a buffer with several planes are those of the next buffers in memory, so unmapping one buffer removes the mapping of another. |  |
+| B | fixed | `impl/sys/mi_sys_mma_heap.c` | Mapping a buffer into the kernel a second time returns the address of the table instead of the address, and the plane count is not checked. |  |
+| A | fixed | `impl/sys/mi_sys_vma.c` `MI_SYS_Vma_UserMap` | Two threads that map the same buffer at the same time stop the kernel, and so does a lack of memory. |  |
+| B | fixed | `impl/sys/mi_sys_vma.c` | A mapping that fails for one plane leaves the other planes mapped; without a cache flush the kernel address of a plane is not set. |  |
+| A | fixed | `impl/sys/mi_sys_adaptor_heap.c`, `impl/sys/mi_sys_directbuf_cust_heap.c` | Mapping a buffer of a custom heap into an application uses the address as a pointer to a table. | buffers of a direct task have no mapping and give an error |
+| A | fixed | `impl/sys/mi_sys_ringpool.c` `MI_SYS_Ringpool_Create` | The number of pools is not checked against the array, and the size overflows. |  |
+| A | fixed | `impl/sys/mi_sys_ringpool.c` | Releasing the last record takes a lock through a NULL pointer. |  |
+| A | fixed | `impl/sys/mi_sys_mprotect.c` | The number of the protection block from the command line of `/proc` is accepted one too high, and a negative one is not refused. |  |
+| B | fixed | `impl/sys/mi_sys_mprotect.c` | Growing the following range switches off the protection of the preceding one; a failed allocation leaves the hardware block on. |  |
+| B | fixed | `impl/sys/mi_sys_sram.c` | The state is not cleared after the old buffer is freed, so it is freed twice. |  |
+| B | fixed | `impl/sys/mi_sys_timer.c` | The hardware timer interrupt can use the timer data after it was freed, and registering and unregistering at the same time is not locked. |  |
+| C | fixed | `impl/sys/mi_sys_chunk.c` | The lock stays taken on the return after a chunk that is not found. | behind a call that stops the kernel |

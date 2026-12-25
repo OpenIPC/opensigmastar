@@ -36,6 +36,7 @@ struct MI_SYS_Adaptor_BufAllocation_s
     struct MI_SYS_Adaptor_Allocator_s *pstCustAllocator;
     MI_SYS_BufferAllocation_t stdBufAllocation;
     char *kern_vmap_ptr;
+    void *user_map_ptr[MI_SYS_MAX_SUB_PLANE_CNT];
 };
 
 typedef struct MI_SYS_Adaptor_BufAllocation_s MI_SYS_Adaptor_BufAllocation_t;

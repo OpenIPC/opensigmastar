@@ -260,10 +260,6 @@ static MI_SYS_Chunk_Info_t *_MI_SYS_Chunk_SplitChunk(MI_SYS_Chunk_Mgr_t *manager
                 manager->chunks = chunk;
             chunk->offset -= newchunk_tmp->length;
             chunk->length += newchunk_tmp->length;
-            if (!newchunk_tmp->prev)
-            {
-                manager->chunks = chunk;
-            }
             newchunk_tmp->magic = 0;
             CamOsMemCacheFree(&g_miSysChunkCachep, newchunk_tmp);
         }
@@ -540,6 +536,7 @@ void MI_SYS_Chunk_Free(MI_SYS_Chunk_Mgr_t *pst_chunk_mgr, long unsigned int offs
     if (!chunk)
     {
         MI_SYS_BUG(594);
+        CamOsTsemUp(&pst_chunk_mgr->semlock);
         return;
     }
 
@@ -688,6 +685,7 @@ void MI_SYS_Chunk_ExchangeBufinfo(MI_SYS_Chunk_Mgr_t *pst_chunk_mgr, MI_SYS_EXCH
         if (!chunk)
         {
             MI_SYS_BUG(767);
+            CamOsTsemUp(&pst_chunk_mgr->semlock);
             return;
         }
 

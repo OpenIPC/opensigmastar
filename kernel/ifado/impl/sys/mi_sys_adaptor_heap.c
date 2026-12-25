@@ -196,7 +196,12 @@ MI_SYS_BufferAllocation_t *MI_SYS_Adaptor_AllocatorAlloc(mi_sys_Allocator_t *pst
     }
 
     sizeToAlloc = MI_SYS_Buf_MgrGetSize(pstBufConfigToUsed, pstBufExtraConf, stFrameDataInfo, 0);
-    MI_SYS_BUG_ON(210, !sizeToAlloc);
+    if (!sizeToAlloc)
+    {
+        CamOsTsemUp(&pstCustAllocator->semlock);
+        DBG_ERR(210, " fail\n");
+        return NULL;
+    }
     sizeToAlloc = CAM_OS_ALIGN_UP(sizeToAlloc, 0x1000);
     cpuBusAddr =
         pstCustAllocator->stCustOps.alloc_cust_dma(&sizeToAlloc, pstCustAllocator->pCustPrivateData, buf_name);
@@ -326,7 +331,8 @@ static void *_MI_SYS_Adaptor_AllocatorMapUsr(MI_SYS_Adaptor_Allocator_t *    pst
         DBG_WRN(349, "fail,error\n");
         return NULL;
     }
-    return userMapPtr;
+    pst_cust_allocation->user_map_ptr[0] = userMapPtr;
+    return pst_cust_allocation->user_map_ptr;
 }
 
 static void _MI_SYS_Adaptor_AllocatorUnmapUsr(MI_SYS_Adaptor_Allocator_t *    pst_cust_allocator,

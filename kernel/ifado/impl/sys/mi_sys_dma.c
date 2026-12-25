@@ -33,6 +33,11 @@
     case RGB_BAYER_PIXEL(prec, E_MI_SYS_PIXEL_BAYERID_BG):                                                     \
     case RGB_BAYER_PIXEL(prec, E_MI_SYS_PIXEL_BAYERID_GB)
 
+static MI_U64 _MI_SYS_Dma_GetSpan(MI_U32 u32Stride, MI_U32 u32Width, MI_U32 u32Height)
+{
+    return (MI_U64)u32Stride * (u32Height - 1) + u32Width;
+}
+
 MI_S32 MI_SYS_Dma_MemsetPa(MI_PHY pa, MI_U32 u32Val, MI_U32 u32Lenth)
 {
     MI_S32             ret;
@@ -45,6 +50,12 @@ MI_S32 MI_SYS_Dma_MemsetPa(MI_PHY pa, MI_U32 u32Val, MI_U32 u32Lenth)
     if (!pa)
     {
         DBG_ERR(41, "phyPa = 0!\n");
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
+
+    if (!MI_SYS_Mma_IsDramRange(pa, u32Lenth))
+    {
+        DBG_ERR(41, "illegal range %llx, length %x\n", pa, u32Lenth);
         return MI_ERR_SYS_ILLEGAL_PARAM;
     }
 
@@ -76,9 +87,9 @@ MI_S32 MI_SYS_Dma_MemcpyPa(MI_PHY paDst, MI_PHY paSrc, MI_U32 u32Lenth)
     {
         return MI_SUCCESS;
     }
-    if (!paDst || !paSrc)
+    if (!paDst || !paSrc || !MI_SYS_Mma_IsDramRange(paDst, u32Lenth) || !MI_SYS_Mma_IsDramRange(paSrc, u32Lenth))
     {
-        DBG_ERR(79, "illegal NULL param paDst:%d paSrc:%d!\n", paDst, paSrc);
+        DBG_ERR(79, "illegal param paDst:%llx paSrc:%llx length:%x!\n", paDst, paSrc, u32Lenth);
         return MI_ERR_SYS_ILLEGAL_PARAM;
     }
 
@@ -99,7 +110,18 @@ MI_S32 MI_SYS_Dma_MemcpyPaEx(MI_PHY paDst, MI_PHY paSrc, MI_U32 u32Lenth, MI_SYS
     MI_S32        ret = -1;
     MSYS_DMA_COPY stCopyConfig;
 
-    MI_SYS_BUG_ON(118, !u32Lenth);
+    if (!u32Lenth)
+    {
+        return MI_SUCCESS;
+    }
+    if ((eDirect != E_MI_SYS_MEMCPY_PM_SRAM_TO_DRAM && eDirect != E_MI_SYS_MEMCPY_PM_PSRAM_TO_DRAM
+         && !MI_SYS_Mma_IsDramRange(paSrc, u32Lenth))
+        || (eDirect != E_MI_SYS_MEMCPY_DRAM_TO_PM_SRAM && eDirect != E_MI_SYS_MEMCPY_DRAM_TO_PM_PSRAM
+            && !MI_SYS_Mma_IsDramRange(paDst, u32Lenth)))
+    {
+        DBG_ERR(118, "illegal param paDst:%llx paSrc:%llx length:%x!\n", paDst, paSrc, u32Lenth);
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
     stCopyConfig.phyaddr_src = paSrc;
     stCopyConfig.phyaddr_dst = paDst;
     stCopyConfig.length      = u32Lenth;
@@ -402,7 +424,7 @@ MI_S32 MI_SYS_Dma_BufFillPa(MI_SYS_FrameData_t *pstBuf, MI_U32 u32Val, MI_SYS_Wi
             u16WGap                   = u16WidthAlign - u16XposAlign;
             u8UsedBufCnt              = 1;
             au32Val[0]                = u32Val;
-            u32DstWidthDataBytes[0]   = min(pstRect->u16Width, u16WGap) / 4;
+            u32DstWidthDataBytes[0]   = (min(pstRect->u16Width, u16WGap) + 3) / 4;
             u32DstWidthOffsetBytes[0] = pstRect->u16X / 4;
             u32DstWriteHeight[0]      = min(pstRect->u16Height, u16HGap);
             break;
@@ -412,7 +434,7 @@ MI_S32 MI_SYS_Dma_BufFillPa(MI_SYS_FrameData_t *pstBuf, MI_U32 u32Val, MI_SYS_Wi
             u16WGap                   = u16WidthAlign - u16XposAlign;
             u8UsedBufCnt              = 1;
             au32Val[0]                = u32Val;
-            u32DstWidthDataBytes[0]   = min(pstRect->u16Width, u16WGap) / 2;
+            u32DstWidthDataBytes[0]   = (min(pstRect->u16Width, u16WGap) + 1) / 2;
             u32DstWidthOffsetBytes[0] = pstRect->u16X / 2;
             u32DstWriteHeight[0]      = min(pstRect->u16Height, u16HGap);
             break;
@@ -421,12 +443,21 @@ MI_S32 MI_SYS_Dma_BufFillPa(MI_SYS_FrameData_t *pstBuf, MI_U32 u32Val, MI_SYS_Wi
             return MI_ERR_SYS_ILLEGAL_PARAM;
     }
 
+    if (!u8UsedBufCnt)
+    {
+        DBG_ERR(553, "Not support compress mode %d!\n", pstBuf->eCompressMode);
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
     for (i = 0; i < u8UsedBufCnt; i++)
     {
-        if (!pstBuf->phyAddr[i] || !pstBuf->u32Stride[i] || !u32DstWriteHeight[i])
+        if (!pstBuf->phyAddr[i] || !pstBuf->u32Stride[i] || !u32DstWriteHeight[i]
+            || !MI_SYS_Mma_IsDramRange(pstBuf->phyAddr[i], u32DstWidthOffsetBytes[i]
+                                                               + (MI_U64)au32Y[i] * pstBuf->u32Stride[i]
+                                                               + _MI_SYS_Dma_GetSpan(pstBuf->u32Stride[i], max(1U, u32DstWidthDataBytes[i]),
+                                                                                     u32DstWriteHeight[i])))
         {
-            DBG_ERR(561, "illegal param phyAddr[%d]:%px u32Stride[%d]:%d u32DstWriteHeight[%d]:%d\n", i,
-                    &pstBuf->phyAddr[i], i, pstBuf->u32Stride[i], i, u32DstWriteHeight[i]);
+            DBG_ERR(561, "illegal param phyAddr[%d]:%llx u32Stride[%d]:%d u32DstWriteHeight[%d]:%d\n", i,
+                    pstBuf->phyAddr[i], i, pstBuf->u32Stride[i], i, u32DstWriteHeight[i]);
             return MI_ERR_SYS_ILLEGAL_PARAM;
         }
     }
@@ -500,7 +531,7 @@ MI_S32 MI_SYS_Dma_BufBlitPa(MI_SYS_FrameData_t *pstDstBuf, MI_SYS_WindowRect_t *
         || pstSrcRect->u16Y + pstSrcRect->u16Height > pstSrcBuf->u16Height)
     {
         DBG_ERR(638, "Illegal src param:(%d, %d), (%d, %d, %d, %d).\n", pstSrcBuf->u16Width, pstSrcBuf->u16Height,
-                pstSrcRect->u16Width, pstSrcRect->u16Height, pstSrcRect->u16X, pstDstRect->u16Y);
+                pstSrcRect->u16Width, pstSrcRect->u16Height, pstSrcRect->u16X, pstSrcRect->u16Y);
         return MI_ERR_SYS_ILLEGAL_PARAM;
     }
     if (pstDstRect->u16Width > pstSrcRect->u16Width || pstDstRect->u16Height > pstSrcRect->u16Height)
@@ -735,15 +766,28 @@ MI_S32 MI_SYS_Dma_BufBlitPa(MI_SYS_FrameData_t *pstDstBuf, MI_SYS_WindowRect_t *
             return MI_ERR_SYS_ILLEGAL_PARAM;
     }
 
+    if (!u8UsedBufCnt)
+    {
+        DBG_ERR(965, "Not support compress mode %d!\n", pstSrcBuf->eCompressMode);
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
     for (i = 0; i < u8UsedBufCnt; i++)
     {
         if (!pstDstBuf->phyAddr[i] || !pstDstBuf->u32Stride[i] || !pstSrcBuf->phyAddr[i] || !pstSrcBuf->u32Stride[i]
-            || !u32WriteHeight[i])
+            || !u32WriteHeight[i]
+            || !MI_SYS_Mma_IsDramRange(pstDstBuf->phyAddr[i], u32DstWidthOffsetBytes[i]
+                                                                  + (MI_U64)au16DstY[i] * pstDstBuf->u32Stride[i]
+                                                                  + _MI_SYS_Dma_GetSpan(pstDstBuf->u32Stride[i], u32DstWidthDataBytes[i],
+                                                                                        u32WriteHeight[i]))
+            || !MI_SYS_Mma_IsDramRange(pstSrcBuf->phyAddr[i], u32SrcWidthOffsetBytes[i]
+                                                                  + (MI_U64)au16SrcY[i] * pstSrcBuf->u32Stride[i]
+                                                                  + _MI_SYS_Dma_GetSpan(pstSrcBuf->u32Stride[i], u32DstWidthDataBytes[i],
+                                                                                        u32WriteHeight[i])))
         {
             DBG_ERR(973,
-                    "illegal param dst phyAddr[%d]:%px u32Stride[%d]:%d src phyAddr[%d]:%px u32Stride[%d]:%d "
+                    "illegal param dst phyAddr[%d]:%llx u32Stride[%d]:%d src phyAddr[%d]:%llx u32Stride[%d]:%d "
                     "u32WriteHeight[%d]:%d\n",
-                    i, &pstDstBuf->phyAddr[i], i, pstDstBuf->u32Stride[i], i, &pstSrcBuf->phyAddr[i], i,
+                    i, pstDstBuf->phyAddr[i], i, pstDstBuf->u32Stride[i], i, pstSrcBuf->phyAddr[i], i,
                     pstSrcBuf->u32Stride[i], i, u32WriteHeight[i]);
             return MI_ERR_SYS_ILLEGAL_PARAM;
         }
@@ -760,6 +804,10 @@ MI_S32 MI_SYS_Dma_BufBlitPa(MI_SYS_FrameData_t *pstDstBuf, MI_SYS_WindowRect_t *
         stBlitConfig.lineofst_dst = pstDstBuf->u32Stride[i];
         stBlitConfig.width_src    = min(u32SrcWidthDataBytes[i], u32DstWidthDataBytes[i]);
         stBlitConfig.width_dst    = stBlitConfig.width_src;
+        if (!stBlitConfig.width_src)
+        {
+            continue;
+        }
         stBlitConfig.length       = u32WriteHeight[i] * stBlitConfig.width_src;
         DBG_INFO(992, "Src bytes %d src offset %d dst bytes %d dst offset %d\n", u32SrcWidthDataBytes[i],
                  u32SrcWidthOffsetBytes[i], u32DstWidthDataBytes[i], u32DstWidthOffsetBytes[i]);

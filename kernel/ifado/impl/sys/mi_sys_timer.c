@@ -22,6 +22,11 @@ void _MI_SYS_Timer_IrqHandler(void *data)
     for (i = 0; i < MI_SYS_HW_TIMER_MAX_NUM; i++)
     {
         CamOsSpinLock(&g_miHwTimerSpinlock);
+        if (!gp_stHwTimerInfo)
+        {
+            CamOsSpinUnlock(&g_miHwTimerSpinlock);
+            return;
+        }
         if (gp_stHwTimerInfo->stHwTimerRegisterInfo[i].bUsed && gp_stHwTimerInfo->stHwTimerRegisterInfo[i].bEnable)
         {
             gp_stHwTimerInfo->stHwTimerRegisterInfo[i].u32CostTimer++;
@@ -68,7 +73,7 @@ MI_S32 MI_SYS_Timer_Register(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_S32 (*hw_timer
         }
         CamOsMemset(gp_stHwTimerInfo, 0, sizeof(MI_SYS_Timer_Info_t));
         idle = sstar_timer_find_idle();
-        if (idle >= 0 && idle <= sstar_timer_device_count())
+        if (idle >= 0 && idle < sstar_timer_device_count())
         {
             gp_stHwTimerInfo->handle = sstar_timer_register(idle, 1, _MI_SYS_Timer_IrqHandler, NULL);
         }
@@ -80,7 +85,6 @@ MI_S32 MI_SYS_Timer_Register(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_S32 (*hw_timer
             return E_MI_ERR_FAILED;
         }
     }
-    CamOsTsemUp(&g_miHwTimerTsem);
 
     CamOsSpinLockIrqSave(&g_miHwTimerSpinlock);
     for (i = 0; i < MI_SYS_HW_TIMER_MAX_NUM; i++)
@@ -119,6 +123,7 @@ MI_S32 MI_SYS_Timer_Register(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_S32 (*hw_timer
 
 exit:
     CamOsSpinUnlockIrqRestore(&g_miHwTimerSpinlock);
+    CamOsTsemUp(&g_miHwTimerTsem);
     if (s32Ret != MI_SUCCESS)
     {
         DBG_WRN(137, "s32Ret = %d line_num %d\n", s32Ret, u32LineNum);
@@ -197,9 +202,11 @@ MI_S32 MI_SYS_Timer_UnRegister(MI_SYS_DRV_HANDLE miSysDrvHandle, void *pHwTimerH
 {
     int                          i;
     MI_SYS_Timer_RegisterInfo_t *pstHwTimerReigsterInfo = (MI_SYS_Timer_RegisterInfo_t *)pHwTimerHandle;
+    MI_SYS_Timer_Info_t *        pstHwTimerInfo;
 
     MI_SYS_BUG_ON(228, pstHwTimerReigsterInfo->miSysDrvHandle != miSysDrvHandle || !pstHwTimerReigsterInfo->bUsed);
 
+    CamOsTsemDown(&g_miHwTimerTsem);
     CamOsSpinLockIrqSave(&g_miHwTimerSpinlock);
     CamOsMemset(pstHwTimerReigsterInfo, 0, sizeof(MI_SYS_Timer_RegisterInfo_t));
     for (i = 0; i < MI_SYS_HW_TIMER_MAX_NUM; i++)
@@ -207,18 +214,16 @@ MI_S32 MI_SYS_Timer_UnRegister(MI_SYS_DRV_HANDLE miSysDrvHandle, void *pHwTimerH
         if (gp_stHwTimerInfo->stHwTimerRegisterInfo[i].bUsed)
         {
             CamOsSpinUnlockIrqRestore(&g_miHwTimerSpinlock);
+            CamOsTsemUp(&g_miHwTimerTsem);
             return MI_SUCCESS;
         }
     }
+    pstHwTimerInfo   = gp_stHwTimerInfo;
+    gp_stHwTimerInfo = NULL;
     CamOsSpinUnlockIrqRestore(&g_miHwTimerSpinlock);
 
-    CamOsTsemDown(&g_miHwTimerTsem);
-    if (gp_stHwTimerInfo->bTimerInit && gp_stHwTimerInfo->handle)
-    {
-        sstar_timer_unregister(gp_stHwTimerInfo->handle);
-        CamOsMemRelease(gp_stHwTimerInfo);
-        gp_stHwTimerInfo = NULL;
-    }
+    sstar_timer_unregister(pstHwTimerInfo->handle);
+    CamOsMemRelease(pstHwTimerInfo);
     CamOsTsemUp(&g_miHwTimerTsem);
     return MI_SUCCESS;
 }

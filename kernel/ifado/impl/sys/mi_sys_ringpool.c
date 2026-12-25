@@ -53,7 +53,9 @@ MI_S32 MI_SYS_Ringpool_Create(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_S16 s16ChnId,
     MI_S32 ret;
     int index;
 
-    if (!pHandle || !pstRingPoolConfig
+    if (!pHandle || !pstRingPoolConfig || !pstRingPoolConfig->u32RingPoolNum
+        || pstRingPoolConfig->u32RingPoolNum > sizeof(pstRingPoolRes->astRingPoolInfo) / sizeof(pstRingPoolRes->astRingPoolInfo[0])
+        || pstRingPoolConfig->u32SizeOfPool > 0x40000000 / pstRingPoolConfig->u32RingPoolNum
         || pstRingPoolConfig->u32SizeOfPool <= pstRingPoolConfig->u32Alignment
         || (pstRingPoolConfig->u32Alignment & (pstRingPoolConfig->u32Alignment - 1))
         || pstRingPoolConfig->u32MinAllocSize >= pstRingPoolConfig->u32SizeOfPool)
@@ -1129,10 +1131,9 @@ MI_S32 MI_SYS_Ringpool_ReleaseTailRecord(MI_SYS_RINGPOOL_HANDLE handle, MI_BOOL 
         return MI_ERR_SYS_BUF_EMPTY;
     }
 
-    _MI_SYS_Ringpool_LockRes(&pstRingPoolInfo->spinlock_of_recordlist, pstRingPoolRes->bNonIsrUsageOnly, bFromISR);
-
     pstInternalRecord = CAM_OS_LIST_LAST_ENTRY(&pstRingPoolRes->rec_info_list, MI_SYS_Ringpool_Record_t, rec_queue_node);
     pstRingPoolInfo = MI_SYS_Ringpool_FindRingPoolByRecord(pstRingPoolRes, &pstInternalRecord->stContentRecord);
+    _MI_SYS_Ringpool_LockRes(&pstRingPoolInfo->spinlock_of_recordlist, pstRingPoolRes->bNonIsrUsageOnly, bFromISR);
 
     MI_SYS_BUG_ON(1367, pstInternalRecord->stContentRecord.PA < pstRingPoolInfo->PA);
     MI_SYS_BUG_ON(1368, !pstInternalRecord->stContentRecord.VA_In_Kernel);

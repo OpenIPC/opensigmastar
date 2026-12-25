@@ -159,7 +159,7 @@ MI_S32 MI_SYS_Vma_MmapToUserVirAddr(MI_SYS_Buf_Ref_t *pstBufRef, MI_BOOL bFlushC
     ppVirAddr = pstBufRef->pstBufAllocation->ops.map_user(pstBufRef->pstBufAllocation);
     if (!ppVirAddr)
     {
-        DBG_ERR(271, "failed to map va for pid %d\n");
+        DBG_ERR(271, "failed to map va for pid %d\n", MI_SYS_GetPid());
         return MI_ERR_SYS_FAILED;
     }
 
@@ -487,6 +487,15 @@ MI_S32 MI_SYS_Vma_MmapBufToUser(MI_SYS_Buf_Ref_t *pstBufRef, MI_BOOL bCache, MI_
             if (!pMultiVirAddr[i])
             {
                 DBG_ERR(610, "pMultiVirAddr[%d] == NULL\n", i);
+                for (i = 0; i < pstBufRef->bufinfo.stFrameDataMultiPlane.u8SubPlaneNum; i++)
+                {
+                    if (pMultiVirAddr[i])
+                    {
+                        MI_SYS_Vma_Munmap(pMultiVirAddr[i], MI_SYS_ALIGN_CACHELINE(u32MultiBufSize[i]));
+                    }
+                    pstBufRef->bufinfo.stFrameDataMultiPlane.stSubPlanes[i].p64VirAddr[0] = 0;
+                    pstBufRef->bufinfo.stFrameDataMultiPlane.stSubPlanes[i].p64VirAddr[1] = 0;
+                }
                 return MI_ERR_SYS_FAILED;
             }
             if (bFlushCache)
@@ -524,7 +533,8 @@ static int _MI_SYS_Vma_AddRecord(MI_SYS_MMAP_PARAM_t *pstMmapParam)
         if (pUsrMapRecord->key == pstMmapParam->key
             && pUsrMapRecord->usr_process_ctx == MI_SYS_Buf_GetCurUserMapCtx())
         {
-            MI_SYS_BUG(650);
+            CamOsTsemUp(&g_miSysUserMapHashSemphore);
+            return MI_ERR_SYS_EXIST;
         }
     }
 
@@ -532,8 +542,7 @@ static int _MI_SYS_Vma_AddRecord(MI_SYS_MMAP_PARAM_t *pstMmapParam)
     if (!pUsrMapRecord)
     {
         CamOsTsemUp(&g_miSysUserMapHashSemphore);
-        MI_SYS_BUG(658);
-        return -1;
+        return MI_ERR_SYS_NOMEM;
     }
 
     pUsrMapRecord->u32MagicNumber = MI_SYS_USR_MAP_REC_MAGIC;
@@ -638,6 +647,7 @@ static int _MI_SYS_Vma_MapPhyAddr(MI_PHY cpu_bus_addr, MI_U32 total_len, void **
 {
     MI_SYS_MMAP_PARAM_t *stMapParam;
     MI_PHY               phy_addr;
+    int                  ret;
 
     phy_addr   = CamOsMemPhysToMiu(cpu_bus_addr);
     stMapParam = CamOsMemAlloc(sizeof(MI_SYS_MMAP_PARAM_t));
@@ -677,9 +687,14 @@ static int _MI_SYS_Vma_MapPhyAddr(MI_PHY cpu_bus_addr, MI_U32 total_len, void **
     stMapParam->vm_end             = (unsigned long)*pp_virt_addr + total_len;
     stMapParam->content_map_offset = 0;
     stMapParam->content_map_len    = total_len;
-    _MI_SYS_Vma_AddRecord(stMapParam);
+    ret = _MI_SYS_Vma_AddRecord(stMapParam);
     CamOsMemRelease(stMapParam);
-    return MI_SUCCESS;
+    if (ret != MI_SUCCESS)
+    {
+        MI_SYS_Vma_DoUnmapUser(*pp_virt_addr, total_len);
+        *pp_virt_addr = NULL;
+    }
+    return ret;
 }
 
 int MI_SYS_Vma_UserMap(MI_PHY cpu_bus_addr, MI_U32 total_len, void **pp_user_map_ptr, void *key, unsigned int ops_flag)
@@ -703,7 +718,7 @@ int MI_SYS_Vma_UserMap(MI_PHY cpu_bus_addr, MI_U32 total_len, void **pp_user_map
     if (ret != MI_SUCCESS)
     {
         ret = _MI_SYS_Vma_MapPhyAddr(cpu_bus_addr, total_len, pp_user_map_ptr, ops_flag, key);
-        if (ret != MI_SUCCESS)
+        if (ret != MI_SUCCESS && ret != MI_ERR_SYS_EXIST)
         {
             return ret;
         }
@@ -874,6 +889,7 @@ MI_S32 MI_SYS_Vma_MapKernVa(MI_SYS_BufferAllocation_t *pstBufAllocation, MI_SYS_
             {
                 if (!ppVirAddr || !ppVirAddr[i])
                 {
+                    ret = MI_ERR_SYS_FAILED;
                     goto EXIT;
                 }
             }
@@ -881,9 +897,9 @@ MI_S32 MI_SYS_Vma_MapKernVa(MI_SYS_BufferAllocation_t *pstBufAllocation, MI_SYS_
             {
                 MI_SYS_FrameDataSubPlane_t *pstSubPlane = &pstBufInfo->stFrameDataMultiPlane.stSubPlanes[i];
 
+                pstSubPlane->p64VirAddr[0] = (MI_U32)ppVirAddr[i];
                 if (bFlushCache && pstSubPlane->u32BufSize)
                 {
-                    pstSubPlane->p64VirAddr[0] = (MI_U32)ppVirAddr[i];
                     MI_SYS_Vma_FlushInvCache((void *)(MI_U32)pstSubPlane->p64VirAddr[0],
                                              MI_SYS_ALIGN_CACHELINE(pstSubPlane->u32BufSize));
                 }
