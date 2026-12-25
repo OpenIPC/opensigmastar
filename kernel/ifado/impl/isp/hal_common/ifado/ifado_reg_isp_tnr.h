@@ -32,7 +32,7 @@ typedef struct
     unsigned int reg_tnr_wdma_disable : 1;
     unsigned int reg_tnr_rdma_disable : 1;
     unsigned int : 6;
-    unsigned int reg_tnr_dbg : 2;
+    unsigned int : 2;
     unsigned int : 22;
     unsigned int reg_tnr_debug_sel : 4;
     unsigned int : 28;
@@ -113,7 +113,9 @@ typedef struct
     unsigned int : 32;
     unsigned int : 32;
     unsigned int : 32;
-    unsigned int : 32;
+    unsigned int : 8;
+    unsigned int reg_tnr_dbg : 2;
+    unsigned int : 22;
     unsigned int : 32;
     unsigned int : 32;
     unsigned int : 32;

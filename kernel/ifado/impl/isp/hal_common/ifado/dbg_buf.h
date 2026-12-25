@@ -3,6 +3,6 @@
 
 #include "../drv_ms_rwcfg.h"
 
-extern DBG_ITEM Dbg_Items[1376];
+extern DBG_ITEM Dbg_Items[1110];
 
 #endif

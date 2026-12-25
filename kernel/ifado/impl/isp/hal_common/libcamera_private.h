@@ -78,7 +78,8 @@ typedef struct
 
 typedef struct
 {
-    AfOutput_t tAfOutput __attribute__((aligned(4)));
+    AfHandle hAf;
+    AfOutput_t tAfOutput;
     AFDEBUG_t tAfDbg;
 } __attribute__((aligned(4))) AfInfo_t;
 
@@ -118,7 +119,7 @@ typedef struct
 {
     MS_BOOL bEnable;
     MS_BOOL bStarted;
-    u32 u32Reserved;
+    u32 u32Node;
     u64 u64PhysicalAddr;
 } IspCaptureInfo_t;
 
@@ -274,8 +275,8 @@ typedef struct
 
 typedef struct
 {
+    MS_U32 u32SnrFrameDoneRefCnt[12];
     ISRCB_Handle hIsrCB_SnrFrameDone_Hnd[12];
-    CommonIspSync3aInfo_t tSync3aInto[5];
 } IspMidSysInfo_t;
 
 typedef struct
@@ -333,8 +334,9 @@ int LIBCAMERA_CameraIspAlgoDoHdrLinearAeConversion(u32 nVifCh, CommonIspChData_t
 void LIBCAMERA_CameraIspAlgo3aIqInit(CommonIspChData_t *pIspChData);
 void LIBCAMERA_CameraIspAlgo3aIqDeInit(CommonIspChData_t *pIspChData);
 void LIBCAMERA_CameraIspAlgoSnrEarlyInitParam(MasterEarlyInitParam_t *pstEarlyInitParam, CommonIspChData_t *pIspChData);
-void LIBCAMERA_CameraIspAlgoDoAe(int *param_1,u32 *param_2);
-void LIBCAMERA_CameraIspAlgoDoAwb(int *param_1, int param_2);
+int ms_get_temp(void);
+void LIBCAMERA_CameraIspAlgoDoAe(CommonIspChData_t *pIspChData, IspAllStats_t *ptStats);
+void LIBCAMERA_CameraIspAlgoDoAwb(CommonIspChData_t *pIspChData, IspAllStats_t *ptStats);
 void LIBCAMERA_CameraIspAlgoDoIq(CommonIspChData_t *pIspChData, IspAllStats_t *ptStats);
 void LIBCAMERA_CameraIspAlgoDoIqPerFrame(CommonIspChData_t *pIspChData, IspAllStats_t *ptStats);
 void LIBCAMERA_CameraIspAlgoRefreshIqGainData(CommonIspChData_t *pIspChData);
@@ -344,9 +346,10 @@ IspMidWorkResult_e LIBCAMERA_IspWqAddSensorShutterGain(u32 nVifCh, CommonIspChDa
 void LIBCAMERA_IspWqAddAeOutputParam(u32 nChSerialNum, CommonIspChData_t *pIspChData, u64 uFrameID, u32 u32IspAeOutputParamFrameDiff);
 int LIBCAMERA_CameraIspImageStoreGetResolution(u32 nDevId, u32 u32channel, u32 u32Node, u32 *pu32width, u32 *pu32height, u32 *pu32PixelDepth);
 s32 LIBCAMERA_CameraIspImageStoreGetCounter(u32 nDevId, u32 nChannel, MS_U32 *data);
-u32 LIBCAMERA_ImageStoreEnable(int param_1, u32 param_2, int *param_3);
-u32 LIBCAMERA_ConfigCaptureStart(u32 *param_1);
-u32 LIBCAMERA_ConfigCaptureEnd(u32 *param_1);
+int LIBCAMERA_ImageStoreEnable(u32 nDevId, u32 nCh, MS_CAM_ISP_OUT_IMAGE *data);
+int LIBCAMERA_CameraIspAlgoGetAeHdrMode(MS_U8 *pu8hdr_mode);
+int LIBCAMERA_ConfigCaptureStart(CommonIspChData_t *pIspChData);
+int LIBCAMERA_ConfigCaptureEnd(CommonIspChData_t *pIspChData);
 int LIBCAMERA_CameraIspGetAeStats(u32 nDevId, int nCh, int nAeWinSel, uint nBufSize, MS_AE_AVGS *pAvgs, u32 *pBlkX, u32 *pBlkY);
 int LIBCAMERA_CameraIspGetAwbStats(u32 nDevId, int nCh, int nAwbSrcSel, uint nBufSize, MS_AWB_AVGS *pAvgs, u32 *pBlkX, u32 *pBlkY);
 int LIBCAMERA_CameraIspGetHistoStats(u32 nDevId, int nCh, int nHistoSel, uint nBufSize, u16 *pHisto);

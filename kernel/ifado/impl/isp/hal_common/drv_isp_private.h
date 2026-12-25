@@ -23,4 +23,6 @@ typedef struct
     DrvIspCbParam_t stDrvIspCb[E_ISP_CB_TYPE_MAX];
 } DrvIspHandle_t;
 
+extern DrvIspHandle_t g_stDrvIspHnd[1];
+
 #endif

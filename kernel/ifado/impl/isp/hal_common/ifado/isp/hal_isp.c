@@ -605,10 +605,6 @@ extern IspIsrStatis_t g_stIspInts[1];
 #define DSC_ENC0_REG_PPS_SLICE_WIDTH 0x0C, 0xFFFF
 #define DSC_ENC1_REG_DSC_SW_RSTZ 0x02, 0x0001
 #define FBCD_REG_00_10 0x00, 0x0C00
-#define FBCD_REG_00_4 0x00, 0x0010
-#define FBCD_REG_02_6 0x02, 0x00C0
-#define FBCD_REG_0C_0 0x0C, 0xFFFF
-#define FBCD_REG_0E_0 0x0E, 0xFFFF
 #define GAIN0_REG_ISP_AE0_EN 0x20, 0x0001
 #define GAIN0_REG_ISP_AE0_GAIN 0x22, 0xFFFF
 #define GAIN0_REG_ISP_AE0_GAIN_1 0x24, 0x0003
@@ -4776,11 +4772,10 @@ int HalIspRdmaBaseAddrEx(HAL_ISP_HANDLE hnd, IspDmaId_e id, ss_miu_addr_t addr, 
 
     if (frame_index < 2)
     {
-        s32Val = (id >> 2) * 10 + (id & E_ISP_DMA_PIPE3);
-        ISP_REG_WM(ISP_HND(hnd)->isp_fbcd_cfg[s32Val + -4], FBCD_REG_0C_0, ((u32)addr >> 4));
-        ISP_REG_WM(ISP_HND(hnd)->isp_fbcd_cfg[s32Val + -4], FBCD_REG_0E_0, (addr >> 0x10) >> 4 | (u16)((int)(addr >> 0x20) << 12));
-        ISP_REG_WM(ISP_HND(hnd)->isp_fbcd_cfg[s32Val + -4], FBCD_REG_02_6, 1);
-        ISP_REG_WM(ISP_HND(hnd)->isp_fbcd_cfg[s32Val + -4], FBCD_REG_00_4, 1);
+        ISP_REG_WM(ISP_SGR(hnd, id), SGDMAR_REG_RADDR0, addr >> 4);
+        ISP_REG_WM(ISP_SGR(hnd, id), SGDMAR_REG_RADDR0_1, addr >> 20);
+        ISP_REG_WM(ISP_SGR(hnd, id), SGDMAR_REG_RFIFO_NUMS, 1);
+        ISP_REG_WM(ISP_SGR(hnd, id), SGDMAR_REG_RADDR_FIFO_PUSH, 1);
         s32Val = 0;
     }
     else
@@ -7882,12 +7877,12 @@ int HalIspInit(u32 nDevId, HAL_ISP_HANDLE *p_handle)
             do
             {
                 pVal = IspSysGetRegBase();
-                pPtr->isp_fbcd_cfg[s32Val + -8] =
-                    (volatile ifado_reg_isp_fbcd *)((int)pVal + s32Val * 0x40 + 0x26c800);
+                pPtr->isp_rdma_cfg[0].dmar_chn[s32Val] =
+                    (volatile ifado_reg_isp_dmagr *)((int)pVal + s32Val * 0x40 + 0x26c800);
                 pVal = IspSysGetRegBase();
                 s32Val2 = s32Val + 1;
-                pPtr->isp_fbcd_cfg[s32Val + -4] =
-                    (volatile ifado_reg_isp_fbcd *)((int)pVal + s32Val * 0x80 + 0x26d000);
+                pPtr->isp_rdma_cfg[0].sgr_chn[s32Val] =
+                    (volatile ifado_reg_sgrdma *)((int)pVal + s32Val * 0x80 + 0x26d000);
                 s32Val = s32Val2;
             } while (s32Val2 != 4);
             pVal = IspSysGetRegBase();
@@ -7908,7 +7903,7 @@ int HalIspInit(u32 nDevId, HAL_ISP_HANDLE *p_handle)
             if (u32Val & 8)
             {
                 pVal = IspSysGetRegBase();
-                CamOsPrintf("\x014IspSysGetRegBase = 0x%lX\n", pVal);
+                CamOsPrintf(KERN_WARNING "IspSysGetRegBase = 0x%lX\n", pVal);
             }
             pPtr->pIspHalRegCmdQ = (IspCmdqIf_t *)0;
             pPtr->nDevId = 0;

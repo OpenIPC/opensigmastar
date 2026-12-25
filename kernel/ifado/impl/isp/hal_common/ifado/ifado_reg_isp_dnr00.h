@@ -95,7 +95,12 @@ typedef struct
     unsigned int : 24;
     unsigned int reg_nr_str : 7;
     unsigned int : 25;
-    unsigned int : 32;
+    unsigned int reg_bn_ratio_x_0 : 2;
+    unsigned int reg_bn_ratio_x_1 : 2;
+    unsigned int reg_bn_ratio_x_2 : 2;
+    unsigned int reg_bn_ratio_x_shift : 2;
+    unsigned int reg_bn_ratio_x_mode : 3;
+    unsigned int : 21;
     unsigned int : 32;
     unsigned int : 32;
     unsigned int : 32;

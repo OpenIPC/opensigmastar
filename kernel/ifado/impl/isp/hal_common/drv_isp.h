@@ -54,7 +54,7 @@ int DRV_ISP_InitHw(DRV_ISP_HANDLE handle);
 
 int DRV_ISP_ApplyShadow(DRV_ISP_HANDLE handle, HalIspRegShadow_t *pIspShd, HalIspRegShadowPerFrame_t *pIspShdPerFrame, ISP_SHAD_ENUM BlkInd);
 
-int DRV_ISP_ApplyDGain(DRV_ISP_HANDLE handle, u32 u32gain_p0_pre, u32 u32gain_p0, u32 u32gain_p1, u32 u32gain_post, u32 nGainGroup);
+int DRV_ISP_ApplyDGain(DRV_ISP_HANDLE handle, IqWbgCfg_t *pWbg, u32 u32gain_p0, u32 u32gain_p0_ex, u32 u32gain_p1, u32 u32gain_post, u32 nGainGroup);
 
 int DRV_ISP_ApplyAwbGain(DRV_ISP_HANDLE handle, IqWbgCfg_t *wbg, u32 nGainGroup);
 
@@ -262,5 +262,12 @@ int DRV_ISP_ModulePrepare(DRV_ISP_HANDLE handle, IspPipeModule_e eIspModuleId, v
 int DRV_ISP_ModuleConfirm(DRV_ISP_HANDLE handle, IspPipeModule_e eIspModuleId, void *pData);
 
 int DRV_ISP_ModuleDown(DRV_ISP_HANDLE handle, IspPipeModule_e eIspModuleId, void *pData);
+
+MS_S32 DRV_ISP_PROXY_IpReset(MS_U32 u32DevId, MS_U32 u32Flag);
+
+int DRV_ISP_Resume(u32 nDevId);
+int DRV_ISP_Suspend(u32 nDevId);
+void DRV_ISP_WdrSetMloadBuffer(DRV_ISP_HANDLE handle, ss_miu_addr_t u32Buffer);
+int DRV_ISP_WdrMultipleFrameEnable(DRV_ISP_HANDLE handle, MS_BOOL bEnable);
 
 #endif

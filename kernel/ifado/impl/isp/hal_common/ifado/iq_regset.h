@@ -114,27 +114,25 @@ typedef enum
     IQ_ORIT_M1F1R1 = 7,
 } IQ_ORIT;
 
+struct __iq_handle_t;
+
 typedef struct
 {
     MS_U16 chip_version;
     MS_U8 IRISOTbl[16][16];
     MS_U32 GainTbl0[16];
     MS_U32 GainTbl1[16];
-    MS_S32 BvTbl[16];
     MS_U8 Use_extend_iso_ind;
     MS_U8 present_ind;
     IQ_INIT_CFG IQ_INIT[1];
     IQ_DECOMP_CFG IQ_DECOMP[1];
     IQ_NR3D_CFG IQ_NR3D[16];
     IQ_DOBC_CFG IQ_DOBC[16];
-    IQ_OBC_P1_CFG IQ_OBC_P1[16];
     IQ_LSC_CFG IQ_LSC[3];
     IQ_ALSC_CFG IQ_ALSC[3];
-    IQ_HDR_CFG IQ_HDR[16];
     IQ_GAMA_16to12_CFG IQ_GAMA_16to12[1];
     IQ_DPC_CFG IQ_DPC[16];
     IQ_ANTICT_CFG IQ_ANTICT[16];
-    IQ_RGBIR_CFG IQ_RGBIR[16];
     IQ_WDRLOC_CFG IQ_WDRLOC[16];
     IQ_SpikeNR_CFG IQ_SpikeNR[16];
     IQ_DM_CFG IQ_DM[16];
@@ -164,14 +162,11 @@ typedef struct
     IQ_DECOMP_CFG IQ_DECOMP;
     IQ_NR3D_CFG IQ_NR3D;
     IQ_DOBC_CFG IQ_DOBC;
-    IQ_OBC_P1_CFG IQ_OBC_P1;
     IQ_LSC_CFG IQ_LSC;
     IQ_ALSC_CFG IQ_ALSC;
-    IQ_HDR_CFG IQ_HDR;
     IQ_GAMA_16to12_CFG IQ_GAMA_16to12;
     IQ_DPC_CFG IQ_DPC;
     IQ_ANTICT_CFG IQ_ANTICT;
-    IQ_RGBIR_CFG IQ_RGBIR;
     IQ_WDRLOC_CFG IQ_WDRLOC;
     IQ_SpikeNR_CFG IQ_SpikeNR;
     IQ_DM_CFG IQ_DM;
@@ -204,13 +199,10 @@ typedef struct
     IQ_DECOMP_CFG IQ_DECOMP[1];
     IQ_NR3D_CFG IQ_NR3D[16];
     IQ_DOBC_CFG IQ_DOBC[16];
-    IQ_OBC_P1_CFG IQ_OBC_P1[16];
     IQ_LSC_CFG IQ_LSC[3];
     IQ_ALSC_CFG IQ_ALSC[3];
-    IQ_HDR_CFG IQ_HDR[16];
     IQ_DPC_CFG IQ_DPC[16];
     IQ_ANTICT_CFG IQ_ANTICT[16];
-    IQ_RGBIR_CFG IQ_RGBIR[16];
     IQ_WDRLOC_CFG IQ_WDRLOC[16];
     IQ_SpikeNR_CFG IQ_SpikeNR[16];
     IQ_DM_CFG IQ_DM[16];
@@ -234,14 +226,21 @@ typedef struct
     IQ_GAMA_16to12_CFG IQ_GAMA_16to12[1];
 } API20_IQ_CFG;
 
+enum
+{
+    E_API20_DECOMPRESS = E_API20_MAX,
+    E_API20_HSV_BY_ISO,
+    E_API20_KERNEL_MAX,
+};
+
 typedef struct
 {
-    MS_U32 APICHK[73];
+    MS_U32 APICHK[E_API20_KERNEL_MAX];
 } IQAPI20_Trigger;
 
 typedef struct
 {
-    MS_U32 BypassCHK[73];
+    MS_U32 BypassCHK[E_API20_KERNEL_MAX];
 } IQAPI_Bypass;
 
 typedef struct
@@ -252,6 +251,10 @@ typedef struct
     MS_U8 uKeepColor;
     MS_U8 uKeepGray;
 } IQAPI20_CTG_Flag;
+
+typedef struct
+{
+} IQ_API_NONE;
 
 struct __IQAPI20_t
 {
@@ -285,30 +288,24 @@ struct __IQAPI20_t
     MI_ISP_IQ_DynamicDpClusterType_t DPC_CLUSTER;
     MI_ISP_IQ_HsvType_t HSV;
     MI_ISP_IQ_WdrType_t WDR;
-    MI_ISP_IQ_WdrLtmType_t WDR_LTM;
+    IQ_API_NONE WDR_LTM;
     MI_ISP_IQ_WdrNrType_t WDR_NR;
-    MI_ISP_IQ_WdrCurveAdvType_t WDRCurveAdv;
+    IQ_API_NONE WDRCurveAdv;
     MI_ISP_IQ_WdrCurveFullType_t WDRCurveFull;
-    MS_U16 u16WDRCurveAdv_Line1[256];
-    MS_U16 u16WDRCurveAdv_Line2[256];
-    MS_U16 u16WDRCurveAdv_Curve0[256];
-    MS_U16 u16WDRCurveAdv_Curvefinal[256];
-    MS_U16 u16WDRCurveAdv_BezierX[512];
-    MS_U16 u16WDRCurveAdv_BezierY[512];
-    MI_ISP_IQ_RgbirType_t RGBIR;
+    IQ_API_NONE RGBIR;
     MI_ISP_IQ_FpnType_t FPN;
     MI_ISP_IQ_FpnCtrlType_t FPN_CTRL;
     MI_ISP_IQ_DarkFrameType_t DARK_FRAME;
     MI_ISP_IQ_PfcType_t PFC;
-    MI_ISP_IQ_PfcExType_t PFC_EX;
+    IQ_API_NONE PFC_EX;
     MI_ISP_IQ_DefogType_t DEFOG;
-    MI_ISP_IQ_NrChromaType_t MXNR;
+    IQ_API_NONE MXNR;
     MI_ISP_IQ_NrChromaAdvType_t SIIR;
     MI_ISP_IQ_NrChromaPreType_t XNR;
     MI_ISP_IQ_R2YType_t R2Y;
     MI_ISP_IQ_ColorTransType_t COLORTRANS;
-    MI_ISP_IQ_HdrType_t HDR;
-    MI_ISP_IQ_HdrExType_t HDR_EX;
+    IQ_API_NONE HDR;
+    IQ_API_NONE HDR_EX;
     MI_ISP_IQ_LscType_t LSC;
     MI_ISP_IQ_LscCtrlType_t LSC_CTRL;
     MI_ISP_IQ_AlscType_t ALSC;
@@ -325,14 +322,16 @@ struct __IQAPI20_t
     MI_ISP_IQ_WdrLceType_t WDR_LCE;
     MI_ISP_IQ_YclpfType_t YCLPF;
     MI_ISP_IQ_CTExType_t COLORTRANS_EX;
-    MI_ISP_IQ_ROIType_t ROI;
+    IQ_API_NONE ROI;
     MI_ISP_IQ_AlscAdjType_t ALSC_ADJ;
     MI_ISP_IQ_ThermalIRType_t ThermalIR;
-    MI_ISP_IQ_WDRCurveAlignHDRtoLDR_TYPE_t WDRCurveAlignHDRtoLDR;
-    MI_ISP_IQ_WDRCurveAlignLDRtoHDR_TYPE_t WDRCurveAlignLDRtoHDR;
-    MI_ISP_IQ_STITCH_LPF_TYPE_t STITCH;
+    IQ_API_NONE WDRCurveAlignHDRtoLDR;
+    IQ_API_NONE WDRCurveAlignLDRtoHDR;
+    IQ_API_NONE STITCH;
     MI_ISP_IQ_WDRCurveParam_TYPE_t WDRCurveParam;
     MI_ISP_IQ_AwbAlign_t AWBALIGN;
+    MI_ISP_IQ_DecompressType_t DECOMPRESS;
+    MI_ISP_IQ_HsvByIsoType_t HSV_BY_ISO;
     IQAPI20_Trigger APITrigger;
     IQAPI_Bypass BYPASS;
     IQAPI20_CTG_Flag CTG_Flag;
@@ -340,7 +339,6 @@ struct __IQAPI20_t
     MS_U32 u32FineFoggyDensity;
     MS_U8 u8LevelDefStr[17][4];
     MS_U8 u8CoaseTMDefStr[17][4];
-    MS_U16 u16FineTMDefStr[17][4];
 };
 
 typedef struct __IQAPI20_t IQAPI20_t;
@@ -395,7 +393,6 @@ typedef struct
     MS_U32 WDRSmooth;
     IQ_PARA_MODE IQ_ParaMode;
     IQ_API_MODE IQ_ApiMode;
-    MS_U32 bv_ind_now;
 } IQ_AAA_INFO;
 
 typedef struct
@@ -491,19 +488,15 @@ typedef int (*IQ_Cali_NE_Apply)(struct __iq_handle_t *, void *);
 
 typedef int (*IQ_Cali_FPN_Apply)(struct __iq_handle_t *, void *);
 
-typedef int (*IQ_SetSceneDecision)(struct __iq_handle_t *, MI_ISP_IQ_SceneDecisionType_t *);
-
-typedef int (*IQ_GetSceneDecision)(struct __iq_handle_t *, MI_ISP_IQ_SceneDecisionType_t *);
-
-typedef int (*IQ_SetSceneInd)(struct __iq_handle_t *, MI_ISP_IQ_SceneIndType_t *);
-
-typedef int (*IQ_GetSceneInd)(struct __iq_handle_t *, MI_ISP_IQ_SceneIndType_t *);
-
-typedef int (*IQ_SetSceneAdj)(struct __iq_handle_t *, MI_ISP_IQ_SceneAdjType_t *);
-
-typedef int (*IQ_GetSceneAdj)(struct __iq_handle_t *, MI_ISP_IQ_SceneAdjType_t *);
-
-typedef int (*IQ_GetSceneCurLevel)(struct __iq_handle_t *, MS_U16 *);
+typedef struct
+{
+    MS_U16 u16FixedCurve[32];
+    MS_BOOL bFixedInit;
+    MS_U16 u16AutoCurve[32];
+    MS_BOOL bAutoInit;
+    MS_BOOL bTargetInit;
+    MS_U16 u16Target[32];
+} WDR_DEFOG_CURVE;
 
 struct __iq_handle_t
 {
@@ -514,7 +507,6 @@ struct __iq_handle_t
     IQ_AAA_INFO iq_info3a;
     IQPARA_INTERP iq_interp;
     IqInput_t *IqInput;
-    IqStitchInput_t *IqStitchInput;
     DrvIspShd_t *IspRegShd;
     DrvSclShd_t *SclRegShd;
     DrvMloadShd_t *MloadShd;
@@ -536,18 +528,10 @@ struct __iq_handle_t
     IQ_Cali_AWB_Apply pIQ_API_Cali_AWB_Apply;
     IQ_Cali_NE_Apply pIQ_API_Cali_NE_Apply;
     IQ_Cali_FPN_Apply pIQ_API_Cali_FPN_Apply;
-    IQ_SetSceneDecision pIQ_SetSceneDecision;
-    IQ_GetSceneDecision pIQ_GetSceneDecision;
-    IQ_SetSceneInd pIQ_SetSceneInd;
-    IQ_GetSceneInd pIQ_GetSceneInd;
-    IQ_SetSceneAdj pIQ_SetSceneAdj;
-    IQ_GetSceneAdj pIQ_GetSceneAdj;
-    IQ_GetSceneCurLevel pIQ_GetSceneCurLevel;
     IQ_OP iq_op;
     ISPNoiseEst_t ne0;
     GAMA_C2A_API_BUFFER GAMA_BUFF;
     MS_U8 *pInter;
-    MS_U16 *pMLTBL;
     MS_U8 *pCfgdata;
     IQ_PARA_CODE doIP[66];
     MS_U8 doALL[66];
@@ -562,8 +546,7 @@ struct __iq_handle_t
     IQ_EN doIPForce[66];
     IQ_TG doIPTrig[66];
     MS_U32 doIPStatus[66];
-    MS_U8 doIPbyBV[66];
-    IQ_EN doIPInterp[1376];
+    IQ_EN doIPInterp[1110];
     IQ_ORIT orit_cur;
     IQ_ORIT orit_pre;
     IQ_EN IspRotate_En;
@@ -591,32 +574,19 @@ struct __iq_handle_t
     MS_BOOL bIsYEEDbg;
     MS_BOOL bIsHSVDbg;
     MS_U32 VerInfo_Vendor;
-    MS_U16 bg1_boxnum;
-    MS_U16 bg2_ly2boxnum;
-    MS_U16 bg2_ly3boxnum;
     MS_U8 *pISPPosition;
     AWBCaliData AWBCalidata;
-    MS_U16 u2WDRCurveSkipCnt;
-    MS_U16 u2HDRStrIncreaseCnt;
-    MS_U16 u2HDRStrDecreaseCnt;
     MS_U8 uWDRBg1NumW;
     MS_U8 uWDRBg1NumH;
-    MS_U8 uWDRBg2Ly2NumW;
-    MS_U8 uWDRBg2Ly2NumH;
-    MS_U8 uWDRBg2Ly3NumW;
-    MS_U8 uWDRBg2Ly3NumH;
-    IqStitchLpfType_t StitchParam;
     MS_U32 YEE_FLT[81];
     MS_BOOL YEE_Copied;
     IQ_LOG_MODE uLogOutputMode;
     MS_U8 uEnLogDebugMsg;
     MS_U8 uNEHdrIsoIndexEn;
     MS_S16 u2LogOutputRatioBase;
-    MS_U8 uEnInsideWDRCurve2;
     MS_U32 nTotalGain_past;
     MS_U32 nIspGain_past;
     MS_U32 nIspGainHDR_past;
-    MS_U32 nShutter_past;
     IQ_EN bYUVGammaEnInit;
     MS_U8 D3DCount;
     MS_U8 D3DCounterThr;
@@ -634,6 +604,7 @@ struct __iq_handle_t
     IQ_autoshading R_H[64];
     IQ_autoshading B_H[64];
     IQ_autoshading_fitting UlineRatio[128];
+    WDR_DEFOG_CURVE DefogCurve;
     MS_BOOL IQGroupHold;
 };
 
