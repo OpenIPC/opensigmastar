@@ -18,9 +18,23 @@ void MI_VENC_Wrapper_Venc50ProcShowVcoreClk(PROC_PRINT pFunc, void *pHandle, voi
 
 void MI_VENC_Wrapper_Venc50ProcWriteVcoreClk(uint32 u32DevId, uint32 u32ClkRate);
 
-void MI_VENC_Wrapper_Venc50ProcShowRiscvClk(PROC_PRINT pFunc, void *pHandle, void *pPriv);
+void MI_VENC_Wrapper_Venc50ProcShowExlog(PROC_PRINT pFunc, void *pHandle, void *pPriv);
 
-void MI_VENC_Wrapper_Venc50ProcWriteRiscvClk(uint32 u32DevId, uint32 u32ClkRate);
+MI_S32 MI_VENC_Wrapper_Venc50ProcWriteRamlog(uint8 *u8TempTag, uint32 u328DumpRamCtrl, uint8 *u8Path);
+
+MI_S32 MI_VENC_Wrapper_Venc50ProcWriteRclog(uint8 *u8TempTag, uint32 u32Enable, uint32 u32RcLogCtxNum);
+
+MI_S32 MI_VENC_Wrapper_Venc50ProcWriteMultiRingEntryLog(uint8 *u8TempTag, uint32 u32Enable);
+
+void MI_VENC_Wrapper_Venc50ProcShowLogCtl(PROC_PRINT pFunc, void *pHandle, void *pPriv);
+
+void MI_VENC_Wrapper_Venc50ProcWriteLogCtl(uint32 u32LogLevel);
+
+void MI_VENC_Wrapper_Venc50ProcShowVenParaCfgPath(PROC_PRINT pFunc, void *pHandle, void *pPriv);
+
+MI_S32 MI_VENC_Wrapper_Venc50ProcWriteVenParaCfgUpdatePath(uint32 u32DevId, uint32 u32CtxId, uint8 *u8TempTag, uint8 *u8Path);
+
+MI_S32 MI_VENC_Wrapper_Venc50ProcWriteVenParaCfgOutputPath(uint32 u32DevId, uint32 u32CtxId, uint8 *u8TempTag, uint8 *u8Path);
 
 void MI_VENC_Wrapper_ShowJpeClock(PROC_PRINT pFunc, void *pHandle, void *pPriv);
 

@@ -12,6 +12,9 @@
 
 struct CamOsListHead_t;
 
+#define MI_VENC_DEBUG_DEV_NUM 10
+#define MI_VENC_DEBUG_CHN_NUM 8
+
 typedef enum
 {
     E_MI_VENC_FLOW_ID_START = 0,
@@ -146,11 +149,12 @@ struct MI_VENC_DEBUG_ProcfsOps_s
     void (*VencProcShowExlog)(PROC_PRINT, void *, void *);
     MI_S32 (*VencProcWriteRamlog)(MI_U8 *, MI_U32, MI_U8 *);
     MI_S32 (*VencProcWriteRclog)(MI_U8 *, MI_U32, MI_U32);
+    MI_S32 (*VencProcWriteMultiRingEntryLog)(MI_U8 *, MI_U32);
+    MI_S32 (*VencResetFirmware)(MHAL_VENC_DEV_HANDLE);
     void (*VencProcShowLogCtrl)(PROC_PRINT, void *, void *);
     void (*VencProcWriteLogCtrl)(MI_U32);
     void (*VencProcShowFilterTable)(PROC_PRINT, void *, void *);
     void (*VencProcWriteFilterTable)(char *, MI_U32);
-    int (*VencGetPenalty)(MI_VENC_DEV, MI_VENC_CHN, MHAL_VENC_IMPL_Penalty_t *);
     MI_S32 (*VencSetParams)(MI_VENC_DEV, MI_VENC_CHN, MI_VENC_IMPL_CmdType_e, void *);
     MI_S32 (*VencGetParams)(MI_VENC_DEV, MI_VENC_CHN, MI_VENC_IMPL_CmdType_e, void *);
 };
@@ -160,8 +164,8 @@ typedef struct MI_VENC_DEBUG_ProcfsOps_s MI_VENC_DEBUG_ProcfsOps_t;
 struct MI_VENC_DBEUG_ModuleParam_s
 {
     MI_VENC_CORE_ModRes_t *pstVencModuleRes;
-    MI_VENC_DEBUG_DbgFsDevInfo_t *pstDbgFsDevInfo[10];
-    MI_VENC_DEBUG_DbgFsChnInfo_t *pstDbgFsChnInfo[10][64];
+    MI_VENC_DEBUG_DbgFsDevInfo_t *pstDbgFsDevInfo[MI_VENC_DEBUG_DEV_NUM];
+    MI_VENC_DEBUG_DbgFsChnInfo_t *pstDbgFsChnInfo[MI_VENC_DEBUG_DEV_NUM][MI_VENC_DEBUG_CHN_NUM];
     MI_VENC_DEBUG_ProcfsOps_t *pstVencProcfsOps;
     MI_U32 u32InitCnt;
 };
@@ -180,6 +184,8 @@ void MI_VENC_DEBUG_AutoUpdateStatTimeIntvl(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn,
 
 void MI_VENC_DEBUG_UpdateStatTimeInfo(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_IMPL_CHNOPS_e eOps, MI_U32 u32PipelinelatencyInUS);
 
+void MI_VENC_DEBUG_GetStatTimeInfo(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_DEBUG_FlowId_e eFlowId, MI_VENC_DEBUG_StatTimeInfo_t *pstDstTimeInfo);
+
 void MI_VENC_DEBUG_DumpInputBufIfOutputRaised(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_IMPL_EncResult_t *pstEncResult);
 
 void MI_VENC_DEBUG_DumpInputBuf(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn);
@@ -193,8 +199,6 @@ void MI_VENC_DEBUG_UpdateForceResetFrameCount(MI_VENC_DEV VeDev, MI_VENC_CHN VeC
 MI_BOOL MI_VENC_DEBUG_NeedForceReset(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn);
 
 void MI_VENC_DEBUG_ShowOutInfo(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn);
-
-void MI_VENC_DEBUG_PrintIsrInfo(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn);
 
 MI_BOOL MI_VENC_DEBUG_IsProcfsEnableRecover(mi_venc_DevId_e eDevId);
 
