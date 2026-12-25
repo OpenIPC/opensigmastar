@@ -979,6 +979,8 @@ static MI_S32 MI_VENC_IOCTL_FreeResource(MI_COMMON_ResourceInfo_t *pstResInfo)
             pstChnRes = MI_VENC_CORE_GetChnResHandle(VeDev, VeChn);
             if (pstChnRes != NULL)
             {
+                if (pstChnRes->u8ChnInitCnt == 1)
+                    pstChnRes->bOwnerExit = TRUE;
                 if (pstChnRes->s32Pid[2] == pstResInfo->s32Pid)
                 {
                     pstChnRes->stCustMap[0].eState = 0;

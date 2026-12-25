@@ -2409,6 +2409,24 @@ exit:
     return ret;
 }
 
+static void _MI_SYS_IMPL_StopRemainingDevs(void)
+{
+    MI_SYS_ModDev_t *pstModDev;
+    MI_SYS_ModDev_t *pstNext;
+
+    CAM_OS_LIST_FOR_EACH_ENTRY_SAFE(pstModDev, pstNext, &g_stMiSysModRefDbgParam.g_miSysGlobalDevList, listModDev)
+    {
+        if (pstModDev->eModuleId == E_MI_MODULE_ID_SYS)
+            continue;
+        CamOsPrintf("mi_sys: mod%d dev%d is still busy, its threads are stopped and its memory is lost\n", pstModDev->eModuleId, pstModDev->u8DevId);
+        MI_SYS_Proc_DevCommonUnReg(pstModDev);
+        _MI_SYS_DestroyDevPassThread(pstModDev);
+        CamOsRwsemDownWrite(&g_stMiSysModRefDbgParam.g_miSysGlobalDevListRwSemlock);
+        CAM_OS_LIST_DEL(&pstModDev->listModDev);
+        CamOsRwsemUpWrite(&g_stMiSysModRefDbgParam.g_miSysGlobalDevListRwSemlock);
+    }
+}
+
 MI_S32 MI_SYS_IMPL_Exit(void)
 {
     MI_S32 ret = MI_SUCCESS;
@@ -2421,19 +2439,16 @@ MI_S32 MI_SYS_IMPL_Exit(void)
         ret = MI_SYS_IMPL_CheckExitReady();
         if (ret)
         {
-            DBG_EXIT_ERR(3357, "MI_SYS_IMPL_CheckExitReady fail\n");
-            goto exit;
+            DBG_ERR(3357, "MI_SYS_IMPL_CheckExitReady fail\n");
+            _MI_SYS_IMPL_StopRemainingDevs();
         }
         MI_SYS_Cmdq_ExitMmapInfo();
         MI_SYS_Proc_DebugUnRegister();
-        ret = _MI_SYS_IMPL_MmaHeapExit();
+        if (!ret)
+            _MI_SYS_IMPL_MmaHeapExit();
         MI_SYS_Mprotect_ExitGlobMiuKranges();
-        if (ret)
-        {
-            DBG_EXIT_ERR(3377, "mma heap exit fail\n");
-            goto exit;
-        }
-        _MI_SYS_IMPL_MemCacheDestroy();
+        if (!ret)
+            _MI_SYS_IMPL_MemCacheDestroy();
         for (j = 0; j < E_MI_MODULE_ID_MAX; j++)
         {
             CamOsMutexDestroy(&g_miSysModulePriMmaHeapDevListMute[j]);
@@ -2466,7 +2481,6 @@ MI_S32 MI_SYS_IMPL_Exit(void)
     DBG_INFO(3426, "g_sysInitCount:%d\n", g_sysInitCount);
     DBG_EXIT_OK(3429, "");
 
-exit:
     CamOsTsemUp(&g_miSysGlobalSysInit);
     if (!g_sysInitCount)
         CamOsTsemDeinit(&g_miSysGlobalSysInit);
@@ -2478,12 +2492,13 @@ MI_S32 MI_SYS_IMPL_CheckExitReady(void)
     struct CamOsListHead_t *pos;
     MI_SYS_ModDev_t *pstModDev = NULL;
     int i;
-    int miDevNum = 0;
+    int miDevNum;
 
     for (i = 0; i < 100; i++)
     {
         if (CAM_OS_LIST_EMPTY(&g_stMiSysModRefDbgParam.g_miSysGlobalDevList))
             return MI_SUCCESS;
+        miDevNum = 0;
         CAM_OS_LIST_FOR_EACH(pos, &g_stMiSysModRefDbgParam.g_miSysGlobalDevList)
         {
             pstModDev = CAM_OS_LIST_ENTRY(pos, MI_SYS_ModDev_t, listModDev);
