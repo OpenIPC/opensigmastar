@@ -1,0 +1,7 @@
+#ifndef _IMPL_VENC_HAL_COMMON_HAL_IFADO_VENC_INC_SS_RC_INTERNAL_H_
+#define _IMPL_VENC_HAL_COMMON_HAL_IFADO_VENC_INC_SS_RC_INTERNAL_H_
+
+
+extern unsigned int rc_log_ctrl;
+
+#endif

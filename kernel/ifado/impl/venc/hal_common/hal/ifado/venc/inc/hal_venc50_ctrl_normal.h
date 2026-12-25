@@ -1,0 +1,7 @@
+#ifndef _IMPL_VENC_HAL_COMMON_HAL_IFADO_VENC_INC_HAL_VENC50_CTRL_NORMAL_H_
+#define _IMPL_VENC_HAL_COMMON_HAL_IFADO_VENC_INC_HAL_VENC50_CTRL_NORMAL_H_
+
+
+static const unsigned char g_HalVenc50CtrlNormalBitcode[1888];
+
+#endif
