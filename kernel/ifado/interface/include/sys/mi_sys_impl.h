@@ -48,6 +48,7 @@ typedef struct MI_SYS_BindParam_s MI_SYS_BindParam_t;
 struct MI_SYS_InputPort_s
 {
     MI_U32 u32MagicNumber;
+    MI_BOOL bPortPrepared;
     MI_BOOL bPortEnable;
     MI_U8 u8PortId;
     MI_U64 u64SidebandMsg;
@@ -134,6 +135,7 @@ struct MI_SYS_OutputPort_s
     struct MI_SYS_DevPass_s *pstDevPass;
     CamOsTsem_t stBindedInputListSemlock;
     struct CamOsListHead_t stBindPeerInputPortList;
+    CamOsTsem_t stReservedSemlock;
     CamOsTsem_t stPortSateSemlock;
     CamOsCondition_t stTcondWaitBufClear;
     MI_COMMON_PollFile_t *pstPollFile;
@@ -305,6 +307,7 @@ struct MI_SYS_DevPass_s
     CamOsCondition_t output_thread_waitqueue;
     CamOsCondition_t input_buf_monitor_waitqueue;
     CamOsCondition_t dev_config_sync_waitqueue;
+    CamOsCondition_t dev_reset_waitqueue;
     CamOsTsem_t input_task_semlock;
     struct CamOsListHead_t input_working_tasklist;
     CamOsTsem_t lazzy_rewind_inputtask_semlock;
@@ -325,10 +328,12 @@ struct MI_SYS_DevPass_s
     struct MI_SYS_Cmdq_Info_s *pstLastCmdQ;
     MI_SYS_DevPassInferDAG_Info_t stInferDAGInfo;
     MI_SYS_ChnPass_t *pstLastNeedToBarrierChnPass;
+    CamOsTsem_t stLastBarrierSemlock;
     struct mi_sys_DevPassRTInfo_s *pstLoggedRT;
     MI_U32 u32LastBarrierInferFrameNumber;
     MI_U32 *pu32OutputPortsSequenceNumber;
     MI_U32 u32ISRCnt;
+    MI_BOOL bForceCheck;
     MI_BOOL bNewEvent;
     MI_BOOL bDuringEnqueueTask;
     MI_BOOL bInternalInputDequeueEvent;
@@ -355,6 +360,9 @@ struct MI_SYS_DevPass_s
     CamOsWorkQueue pstPmWorkQueue;
     MI_S32 s32DevPassIdr;
     MI_U64 u64DevPassTS;
+    MI_U32 u32LastResetSequenceNumber;
+    MI_U16 u16ResetCount;
+    MI_BOOL bNeedReset;
     MI_SYS_ChnPipeLatency_t stLastTaskBufLatency;
     MI_S64 s64LastEnqueTime;
     MI_S64 s64EnqueInterval;
@@ -405,9 +413,12 @@ struct MI_SYS_ModDev_s
     MI_U16 u16DevChnNum;
     MI_U8 u8DevInputPortNum;
     MI_U8 u8DevOutputPortNum;
-    MI_BOOL bEnableMmu;
     MI_BOOL bEnableChnIsrCheck;
+    MI_BOOL bCountDelayTask;
+    MI_BOOL bSchedFifo;
     MI_BOOL bUseRingHeapStride;
+    MI_U32 u32SchedRuntime;
+    MI_U32 u32SchedDeadline;
     MI_U8 u8ThreadPriority;
     MI_U16 u16CpuMaskAffinity;
     MI_U64 u64DevAddrRange;
@@ -635,5 +646,155 @@ MI_S32 MI_SYS_IMPL_ChnInputPortSetUserPicture(MI_SYS_BUF_HANDLE BufHandle, MI_SY
 MI_S32 MI_SYS_IMPL_DisableUserPicture(MI_SYS_BUF_HANDLE BufHandle);
 
 MI_S32 MI_SYS_IMPL_EnableUserPicture(MI_SYS_BUF_HANDLE BufHandle);
+
+MI_S32 MI_SYS_IMPL_EnableChannel(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U16 u16ChnId);
+
+MI_S32 MI_SYS_IMPL_GetChnBufInfo(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U16 u16ChnId, MI_U8 u8PassId, mi_sys_ChnBufInfo_t *pstChnBufInfo);
+
+MI_S32 MI_SYS_IMPL_SetInputPortUsrAllocator(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U16 u16ChnId, MI_U8 u8PassId, MI_U8 u8InputportId, mi_sys_Allocator_t *pstUserAllocator);
+
+MI_S32 MI_SYS_IMPL_SetPeerOutputPortCusAllocator(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U16 u16ChnId, MI_U8 u8PassId, MI_U8 u8InputportId, mi_sys_Allocator_t *pstUserAllocator);
+
+MI_S32 MI_SYS_IMPL_MmapBufToMultiUserVirAddr(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_SYS_BufInfo_t *pstBufInfo, void **ppBufHandle, MI_BOOL bCache, MI_BOOL bFlushCache);
+
+MI_S32 MI_SYS_IMPL_UnmapBufToMultiUserVirAddr(MI_SYS_DRV_HANDLE miSysDrvHandle, void *pBufHandle, MI_SYS_BufInfo_t **ppstBufInfo, MI_BOOL bFlushCache);
+
+MI_S32 MI_SYS_IMPL_DisableChannel(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U16 u16ChnId);
+
+MI_S32 MI_SYS_IMPL_EnableOutputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U16 u16ChnId, MI_U8 u8PassId, MI_U8 u8PortId);
+
+MI_S32 MI_SYS_IMPL_DisableOutputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U16 u16ChnId, MI_U8 u8PassId, MI_U8 u8PortId, MI_S32 s32TimeOutMs);
+
+MI_S32 MI_SYS_IMPL_SetMaxEnqueueTasks(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U8 u8PassId, MI_U16 u16ChannelId, MI_U32 u32MaxTasksNum);
+
+MI_S32 MI_SYS_IMPL_SetOutputPortBufExtConf(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U16 u16ChnId, MI_U8 u8PassId, MI_U8 u8PortId, MI_SYS_FrameBufExtraConfig_t *pstBufExtraConf);
+
+MI_S32 MI_SYS_IMPL_GetOutputPortBufExtConf(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U16 u16ChnId, MI_U8 u8PassId, MI_U8 u8PortId, MI_SYS_FrameBufExtraConfig_t *pstBufExtraConf);
+
+MI_S32 MI_SYS_IMPL_SetOutputPortBufClearConf(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U16 u16ChnId, MI_U8 u8PassId, MI_U8 u8PortId, MI_BOOL bClear);
+
+MI_S32 MI_SYS_IMPL_EnableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U16 u16ChnId, MI_U8 u8PassId, MI_U8 u8PortId);
+
+MI_S32 MI_SYS_IMPL_DisableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U16 u16ChnId, MI_U8 u8PassId, MI_U8 u8PortId, MI_S32 s32TimeOutMs);
+
+MI_S32 MI_SYS_IMPL_SetInputPortBufExtConf(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U16 u16ChnId, MI_U8 u8PassId, MI_U8 u8PortId, MI_SYS_FrameBufExtraConfig_t *pstBufExtraConf);
+
+MI_S32 MI_SYS_IMPL_GetInputPortBufExtConf(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U16 u16ChnId, MI_U8 u8PassId, MI_U8 u8PortId, MI_SYS_FrameBufExtraConfig_t *pstBufExtraConf);
+
+MI_S32 MI_SYS_IMPL_SetInputPortBufClearConf(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U16 u16ChnId, MI_U8 u8PassId, MI_U8 u8PortId, MI_BOOL bClear);
+
+MI_S32 MI_SYS_IMPL_SetInputPortSidebandMsg(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U16 u16ChnId, MI_U8 u8PassId, MI_U8 u8PortId, MI_U64 u64SidebandMsg);
+
+MI_S32 MI_SYS_IMPL_GetModuleMMaHeapName(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U8 *pu8MmaHeapName, MS_U32 u32MmaHeapNameSize, MI_U32 u32MmaSize);
+
+MI_S32 MI_SYS_IMPL_FreeMMAPReservedArea(MI_U8 *pMMAPReserverAreaName);
+
+MI_S32 MI_SYS_IMPL_GetDeviceBaseAddr(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_PHY *pphyAddr);
+
+MI_S32 MI_SYS_IMPL_GetPeerInputPortsBufExtConf(mi_sys_BindChnPort_t *pstChnPort, MI_SYS_FrameBufExtraConfig_t *pstRetConf);
+
+MI_SYS_DevChn_t *MI_SYS_IMPL_GetDevChnInfo(MI_VIRTx2 v2BufInfo);
+
+MI_BOOL MI_SYS_Mprotect_IsEnableMiuProtect(void);
+
+static inline MI_U16 _MI_SYS_IMPL_Lcm(MI_U16 value1, MI_U16 value2)
+{
+    MI_U32 num1;
+    MI_U32 num2;
+    MI_U32 r;
+
+    if (value1 == value2 || value1 == 0)
+        return value2;
+    if (value2 == 0)
+        return value1;
+    if (value1 < value2)
+    {
+        num1 = value2;
+        num2 = value1;
+    }
+    else
+    {
+        num1 = value1;
+        num2 = value2;
+    }
+    do
+    {
+        r    = num1 % num2;
+        num1 = num2;
+        num2 = r;
+    } while (num2 != 0);
+    return CamOsMathDivU64((MI_U64)value1 * value2, num1, NULL);
+}
+
+static inline void _MI_SYS_IMPL_MergeBufExtraRequirement(MI_SYS_FrameBufExtraConfig_t *pstDstConf, MI_SYS_FrameBufExtraConfig_t *pstSrcConf)
+{
+    if (!pstDstConf || !pstSrcConf)
+        MI_SYS_Proc_BugOn(1082);
+    pstDstConf->u16BufHAlignment        = _MI_SYS_IMPL_Lcm(pstDstConf->u16BufHAlignment, pstSrcConf->u16BufHAlignment);
+    pstDstConf->u16BufVAlignment        = _MI_SYS_IMPL_Lcm(pstDstConf->u16BufVAlignment, pstSrcConf->u16BufVAlignment);
+    pstDstConf->u16BufChromaAlignment   = _MI_SYS_IMPL_Lcm(pstDstConf->u16BufChromaAlignment, pstSrcConf->u16BufChromaAlignment);
+    pstDstConf->u16BufCompressAlignment = _MI_SYS_IMPL_Lcm(pstDstConf->u16BufCompressAlignment, pstSrcConf->u16BufCompressAlignment);
+    pstDstConf->u16BufExtraSize         = pstDstConf->u16BufExtraSize > pstSrcConf->u16BufExtraSize ? pstDstConf->u16BufExtraSize : pstSrcConf->u16BufExtraSize;
+    if (pstSrcConf->bClearPadding)
+        pstDstConf->bClearPadding |= 1;
+}
+
+MI_SYS_OutputPort_t *MI_SYS_Mma_GetOutputPortInfo(MI_SYS_ChnPort_t *pstChnPort, MI_BOOL bNeedDefaultPrint);
+
+static inline MI_BOOL _MI_SYS_IMPL_RejectCmdq(MI_SYS_DevPass_t *pstDevPass)
+{
+    MI_U32 u32CmdqBufSize = 0;
+
+    if (pstDevPass && pstDevPass->stPassOpsInfo.RejectCmdq)
+    {
+        return pstDevPass->stPassOpsInfo.RejectCmdq(pstDevPass, pstDevPass->u8PassId, &u32CmdqBufSize, pstDevPass->pstModDev->pUsrData) != FALSE;
+    }
+
+    return TRUE;
+}
+
+static inline MI_U32 _MI_SYS_IMPL_DevPassCmdqBufSize(MI_SYS_DevPass_t *pstDevPass)
+{
+    MI_U32 u32CmdqBufSize = 0;
+
+    if (pstDevPass && pstDevPass->stPassOpsInfo.RejectCmdq)
+    {
+        pstDevPass->stPassOpsInfo.RejectCmdq(pstDevPass, pstDevPass->u8PassId, &u32CmdqBufSize, pstDevPass->pstModDev->pUsrData);
+    }
+
+    return u32CmdqBufSize;
+}
+
+static inline const char *_MI_SYS_IMPL_ChnPass_ActionName(MI_SYS_CHNPASS_OPS_TYPE eOps)
+{
+    switch (eOps)
+    {
+        case E_MI_SYS_CHNOPS_PREPROCESS_INPUTTASK:
+            return "OnPreProcessInputTask";
+        case E_MI_SYS_CHNOPS_ENQUEUE_INPUTTASK:
+            return "EnqueueInputTask";
+        case E_MI_SYS_CHNOPS_BARRIER_INPUTTASK:
+            return "BarrierInputTask";
+        case E_MI_SYS_CHNOPS_CHECK_INPUTTASK:
+            return "CheckInputTaskStatus";
+        case E_MI_SYS_CHNOPS_DEQUEUE_INPUTTASK:
+            return "DequeueInputTask";
+        case E_MI_SYS_CHNOPS_POLL_ASYNC_OUTPUTTASK:
+            return "OnPollingAsyncOutputTaskConfig";
+        case E_MI_SYS_CHNOPS_ENQUEUE_ASYNC_OUTPUTTASK:
+            return "EnqueueAsyncOutputTask";
+        case E_MI_SYS_CHNOPS_BARRIER_ASYNC_OUTPUTTASK:
+            return "BarrierAsyncOutputTask";
+        case E_MI_SYS_CHNOPS_CHECK_OUTPUTTASK:
+            return "CheckOutputTaskStatus";
+        case E_MI_SYS_CHNOPS_DEQUEUE_OUTPUTTASK:
+            return "DequeueOutputTask";
+        case E_MI_SYS_CHNOPS_FINISH_DMA_DISPATCH:
+            return "FinDMADispatch";
+        default:
+            MI_SYS_Proc_BugOn(1022);
+            return "INVALID_CHNPASS_OPS";
+    }
+}
 
 #endif

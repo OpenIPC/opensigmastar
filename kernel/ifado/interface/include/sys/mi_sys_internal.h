@@ -292,13 +292,16 @@ struct MI_SYS_ModParaInfo_s
     MI_U32 u32IsoGain;
     MI_U32 u32SensorGain;
     MI_U32 u32IspGain;
+    MI_U32 u32Reserved0;
+    MI_U32 u32HistDelayIdx;
+    MI_U32 u32Reserved1[2];
 };
 
 typedef struct MI_SYS_ModParaInfo_s MI_SYS_ModParaInfo_t;
 
 struct MI_SYS_ModParaInfoArray_s
 {
-    MI_SYS_ModParaInfo_t stParaInfos[8];
+    MI_SYS_ModParaInfo_t stParaInfos[MI_SYS_MAX_SUB_PLANE_CNT];
     MI_U32 u8SnrNum : 8;
     MI_U32 bNIRProcessed : 1;
     MI_U32 u32Reserved : 23;
@@ -391,11 +394,12 @@ struct mi_sys_ModuleDevInfo_s
     MI_U16 u16DevChnNum;
     MI_U8 u8DevPassNum;
     MI_U8 u8ThreadPriority;
-    MI_BOOL bEnableMmu;
     MI_BOOL bEnableChnIsrCheck;
+    MI_BOOL bCountDelayTask;
+    MI_BOOL bSchedFifo;
     MI_BOOL bUseRingHeapStride;
-    MI_U8 u8Reserved;
-    MI_U64 u64DevBaseAddr;
+    MI_U32 u32SchedRuntime;
+    MI_U32 u32SchedDeadline;
     MI_U64 u64DevAddrRange;
     MI_U16 u16CpuMaskAffinity;
     mi_sys_ModuleDevOps_t astModuleDevOps;
@@ -535,12 +539,20 @@ struct mi_sys_internal_apis_s
     void *(*mi_sys_Debug_GetRefDbgParam)(void);
     void (*mi_sys_Debug_InitMod)(MI_ModuleId_e, void *);
     void (*mi_sys_Debug_OnExecCmd)(MI_ModuleId_e, MI_SYS_DEBUG_HANDLE_t, MI_U8, MI_U8, MI_U8 **, void *);
-    MI_S32 (*mi_sys_GetChnBufInfo2)(MI_ModuleId_e, MI_U8, MI_U16, MI_U8, mi_sys_ChnBufInfo_t *);
+    void (*mi_sys_NotifyWakeupForceCheck)(MI_SYS_DRV_HANDLE, MI_U8, MI_S16);
 };
 
 typedef struct mi_sys_internal_apis_s mi_sys_internal_apis_t;
 
 extern mi_sys_internal_apis_t g_mi_sys_internal_apis;
+
+static inline MI_S64 mi_sys_get_boot_time_in_ns(void)
+{
+    CamOsTimespec_t stTime;
+
+    CamOsGetMonotonicTime(&stTime);
+    return (MI_S64)stTime.nSec * 1000000000 + stTime.nNanoSec;
+}
 
 static inline char *mi_sys_GetPlatformName(void)
 {
@@ -578,5 +590,15 @@ static inline mi_sys_ChipIdx_e mi_sys_GetPlatFormIdx(void)
 
     return E_MI_SYS_CHIP_IDX_MAX;
 }
+
+MI_U32 MI_SYS_GetFrameBufSize(MI_SYS_BufFrameConfig_t *pstFrameConfig, MI_SYS_FrameBufExtraConfig_t *pstBufExtraConf, MI_SYS_Buf_FrameSpecial_t *pstFrameDataInfo, MI_BOOL bCrcCheck);
+
+MI_S32 MI_SYS_PutModParaInfoArray(MI_SYS_BufInfo_t *pstBufInfo, MI_SYS_ModParaInfoArray_t *pstArray);
+
+MI_S32 MI_SYS_GetModParaInfoArray(MI_SYS_BufInfo_t *pstBufInfo, MI_SYS_ModParaInfoArray_t *pstArray);
+
+void *MI_SYS_Debug_GetRefDbgParam(void);
+
+void MI_SYS_Proc_Debug_InitMod(MI_ModuleId_e eModuleId, void *pstModuleParam);
 
 #endif
