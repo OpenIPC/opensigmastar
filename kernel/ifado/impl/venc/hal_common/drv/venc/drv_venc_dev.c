@@ -227,8 +227,7 @@ E_CODEC_RET _DrvVencDevFirmWareInit(ST_DrvVencDev *pstDrvVencDev)
         return E_CODEC_RET_FAIL;
     }
     DRV_VENC_FLUSH(pstDrvVencDev, stRiskDtcmBuf);
-    HalVencIosFirmWareInit(pstDrvVencDev->pstVencIos, &pstDrvVencDev->stVencCtrlBuf, &pstDrvVencDev->stRiskItcmBuf, &pstDrvVencDev->stRiskDtcmBuf, &pstDrvVencDev->stRamLogBuf, pstDrvVencDev->pstDefaultRegBuf, u32LoadVencCtrlLength);
-    return E_CODEC_RET_SUCCESS;
+    return HalVencIosFirmWareInit(pstDrvVencDev->pstVencIos, &pstDrvVencDev->stVencCtrlBuf, &pstDrvVencDev->stRiskItcmBuf, &pstDrvVencDev->stRiskDtcmBuf, &pstDrvVencDev->stRamLogBuf, pstDrvVencDev->pstDefaultRegBuf, u32LoadVencCtrlLength);
 }
 
 E_CODEC_RET _DrvVencDevCdfTableInit(ST_DrvVencDev *pstDrvVencDev)
@@ -291,8 +290,7 @@ E_CODEC_RET DrvVencDev50Init(ST_DrvVencDev *pstDrvVencDev)
 {
     _DrvVencDevBankInit(pstDrvVencDev);
     _DrvVencDevEncGpCtrlInit(pstDrvVencDev);
-    _DrvVencDevFirmWareInit(pstDrvVencDev);
-    return E_CODEC_RET_FAIL;
+    return _DrvVencDevFirmWareInit(pstDrvVencDev);
 }
 
 E_CODEC_RET DrvVencDev50Release(ST_DrvVencDev *pstDrvVencDev)
@@ -310,12 +308,12 @@ E_CODEC_RET DrvVencDev50Release(ST_DrvVencDev *pstDrvVencDev)
     if (pstAttr->bMiuProtectHeapValid)
     {
         DrvVenc50FreeBuf(pstDrvVencDev, -1, &pstDrvVencDev->stDevMixBuf, pstAttr->u8MMAHeapName);
-        DrvVenc50MmaMiuProtectDisable(&pstDrvVencDev->stVencMmaCb);
     }
     else
     {
         DrvVenc50FreeBuf(pstDrvVencDev, -1, &pstDrvVencDev->stDevMixBuf, NULL);
     }
+    DrvVenc50MmaMiuProtectDisable(&pstDrvVencDev->stVencMmaCb);
     VEN_MEM_FREE(pstDrvVencDev->pstDefaultRegBuf, 583);
     CamOsMemset(&pstDrvVencDev->stDevMixBuf, 0, sizeof(ST_VencBuf));
     CamOsMemset(&pstDrvVencDev->stRegBuf, 0, sizeof(ST_VencBuf));
@@ -393,7 +391,14 @@ E_CODEC_RET DrvVencDevInit(ST_DrvVencDev *pstDrvVencDev, uint32 u32DevId)
     if (eRet != E_CODEC_RET_SUCCESS)
     {
         VenLogE("%s %d. alloc reg buffer fail\n", VENC_FILE_NAME, 682);
-        return eRet;
+        goto RELEASE_IOS;
+    }
+    VEN_MEM_ALLOC(pstDrvVencDev->pstDefaultRegBuf, DRV_VENC_REG_BUF_SIZE, 739);
+    if (pstDrvVencDev->pstDefaultRegBuf == NULL)
+    {
+        eRet = E_CODEC_RET_FAIL;
+        DrvVenc50FreeBuf(pstDrvVencDev, -1, &pstDrvVencDev->stDevMixBuf, pu8HeapName);
+        goto RELEASE_IOS;
     }
     stTempRegBuf = pstDrvVencDev->stDevMixBuf;
     CamOsMemset(stTempRegBuf.pVirtAddr, 0, stTempRegBuf.u32Size);
@@ -431,8 +436,15 @@ E_CODEC_RET DrvVencDevInit(ST_DrvVencDev *pstDrvVencDev, uint32 u32DevId)
     pstDrvVencDev->stEntropyBuf1.u64PhyAddr = u64PhyAddr;
     pstDrvVencDev->stEntropyBuf1.pVirtAddr  = pVirAddr;
 
-    VEN_MEM_ALLOC(pstDrvVencDev->pstDefaultRegBuf, DRV_VENC_REG_BUF_SIZE, 739);
     DrvVencRamlogRegist(pstDrvVencDev);
+    return eRet;
+
+RELEASE_IOS:
+    DrvVenc50MmaMiuProtectDisable(&pstDrvVencDev->stVencMmaCb);
+    HalVencIosRelease(pstDrvVencDev->pstVencIos);
+    pstDrvVencDev->pstVencIos = NULL;
+    CamOsMutexDestroy(&pstDrvVencDev->stDevUserMutex);
+    CamOsMutexDestroy(&pstDrvVencDev->stDevHwMutex);
     return eRet;
 }
 
@@ -453,8 +465,7 @@ E_CODEC_RET DrvVencDevResume(ST_DrvVencDev *pstDrvVencDev)
     DRV_VENC_FLUSH(pstDrvVencDev, stRamLogBuf);
     DrvVencRamlogRegist(pstDrvVencDev);
     _DrvVencDevEncGpCtrlInit(pstDrvVencDev);
-    HalVencIosFirmWareInit(pstDrvVencDev->pstVencIos, &pstDrvVencDev->stVencCtrlBuf, &pstDrvVencDev->stRiskItcmBuf, &pstDrvVencDev->stRiskDtcmBuf, &pstDrvVencDev->stRamLogBuf, pstDrvVencDev->pstDefaultRegBuf, u32LoadVencCtrlLength);
-    return E_CODEC_RET_SUCCESS;
+    return HalVencIosFirmWareInit(pstDrvVencDev->pstVencIos, &pstDrvVencDev->stVencCtrlBuf, &pstDrvVencDev->stRiskItcmBuf, &pstDrvVencDev->stRiskDtcmBuf, &pstDrvVencDev->stRamLogBuf, pstDrvVencDev->pstDefaultRegBuf, u32LoadVencCtrlLength);
 }
 
 E_CODEC_RET DrvVencAddOutBuffer(ST_DrvVencDev *pstDrvVencDev, ST_VencBuf *pstBspBufferInfo)
@@ -482,6 +493,10 @@ E_CODEC_RET DrvVencAbortFrame(ST_DrvVencDev *pstDrvVencDev, uint8 u8AbortFrameId
 
 E_CODEC_RET DrvVencEnableHskMode(ST_DrvVencDev *pstDrvVencDev, uint8 u8EnableHskMode)
 {
+    if (pstDrvVencDev == NULL || pstDrvVencDev->pstVencIos == NULL)
+    {
+        return E_CODEC_RET_FAIL;
+    }
     if (pstDrvVencDev->pHwTimeoutInst != NULL || pstDrvVencDev->u8PreReset == 1)
     {
         VenLogW("dev reset call hsk reg will hang\n");

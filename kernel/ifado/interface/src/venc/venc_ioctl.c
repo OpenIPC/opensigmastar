@@ -27,6 +27,8 @@ MI_BOOL IS_PRINT_MATCH_venc(int level, const char *file, const char *func);
 
 CamOsRwsem_t mi_vencApiCallRwsem;
 
+#define RINGPOOL_WAIT_SLICE_MS 10
+
 static void _AUTO_LOCK_VENC(MI_DEVICE_Context_t *env)
 {
     AUTO_LOCK(env, mi_vencApiCallRwsem);
@@ -713,14 +715,26 @@ MI_S32 MI_VENC_IOCTL_RingPoolGetHeadRecord(MI_DEVICE_Context_t *env, void *ptr)
 {
     MI_VENC_RingPoolGetHeadRecord_t *pstParam = ptr;
     MI_SYS_RingPool_Record_t stRecord;
+    MI_U32 u32LeftMs = pstParam->u32MaxMsToWait;
+    MI_U32 u32WaitMs;
     MI_S32 s32Ret;
 
     _AUTO_LOCK_VENC(env);
-    if (!MI_VENC_IMPL_IsRingPoolHandle(pstParam->hHandle))
-        return MI_ERR_VENC_ILLEGAL_PARAM;
-    CamOsMemset(&stRecord, 0, sizeof(MI_SYS_RingPool_Record_t));
-    s32Ret = g_mi_sys_internal_apis.mi_sys_RingPool_GetHeadRecordTimeout((MI_SYS_RINGPOOL_HANDLE)(unsigned long)pstParam->hHandle, pstParam->s32ChnId, &stRecord, TRUE,
-                                                                         pstParam->u32MaxMsToWait);
+    for (;;)
+    {
+        if (!MI_VENC_IMPL_IsRingPoolHandle(pstParam->hHandle))
+            return MI_ERR_VENC_ILLEGAL_PARAM;
+        CamOsMemset(&stRecord, 0, sizeof(MI_SYS_RingPool_Record_t));
+        u32WaitMs = u32LeftMs > RINGPOOL_WAIT_SLICE_MS ? RINGPOOL_WAIT_SLICE_MS : u32LeftMs;
+        s32Ret    = g_mi_sys_internal_apis.mi_sys_RingPool_GetHeadRecordTimeout((MI_SYS_RINGPOOL_HANDLE)(unsigned long)pstParam->hHandle, pstParam->s32ChnId, &stRecord,
+                                                                             TRUE, u32WaitMs);
+        u32LeftMs -= u32WaitMs;
+        if (s32Ret == MI_SUCCESS || !u32LeftMs)
+            break;
+        CamOsRwsemUpWrite(env->pstRwsem);
+        env->pstRwsem = NULL;
+        _AUTO_LOCK_VENC(env);
+    }
     pstParam->bEndOfStream = stRecord.bEndOfStream;
     pstParam->PA           = stRecord.PA;
     pstParam->u32Length    = stRecord.u32Length;

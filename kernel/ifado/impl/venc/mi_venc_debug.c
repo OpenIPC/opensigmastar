@@ -94,6 +94,10 @@ void MI_VENC_DEBUG_DeInitProcfsParam(void)
     MI_U32 u32DevId;
     MI_U32 u32ChnId;
 
+    if (!gp_stVencModuleParam)
+    {
+        return;
+    }
     gp_stVencModuleParam->u32InitCnt--;
     if (gp_stVencModuleParam->u32InitCnt)
     {
@@ -202,16 +206,21 @@ static void _VencVenParaCfgProcWrite(char *u8Buf, int nLen, void *v)
     MI_U32 u32ChnId     = 0;
     MI_S32 s32Ret;
 
-    if (CamOsStrstr(u8Buf, "default_path ") && CamOsSscanf(u8Buf, "%s %s", au8Tag, au8Path) == 2)
+    if (!u8Buf)
+    {
+        DBG_ERR(315, "ven para cfg NULL params\n");
+        return;
+    }
+    if (CamOsStrstr(u8Buf, "default_path ") && CamOsSscanf(u8Buf, "%127s %127s", au8Tag, au8Path) == 2)
     {
         MI_VENC_Wrapper_SetRcCfgPath(au8Path);
         return;
     }
-    else if (CamOsStrstr(u8Buf, "update_path ") && CamOsSscanf(u8Buf, "%s %s %u %u", au8Tag, au8Path, &u32DevId, &u32ChnId) == 4)
+    else if (CamOsStrstr(u8Buf, "update_path ") && CamOsSscanf(u8Buf, "%127s %127s %u %u", au8Tag, au8Path, &u32DevId, &u32ChnId) == 4)
     {
         s32Ret = MI_VENC_Wrapper_Venc50ProcWriteVenParaCfgUpdatePath(u32DevId, u32ChnId, au8Tag, au8Path);
     }
-    else if (CamOsStrstr(u8Buf, "output_path") && CamOsSscanf(u8Buf, "%s %s %u %u", au8Tag, au8Path, &u32DevId, &u32ChnId) == 4)
+    else if (CamOsStrstr(u8Buf, "output_path") && CamOsSscanf(u8Buf, "%127s %127s %u %u", au8Tag, au8Path, &u32DevId, &u32ChnId) == 4)
     {
         s32Ret = MI_VENC_Wrapper_Venc50ProcWriteVenParaCfgOutputPath(u32DevId, u32ChnId, au8Tag, au8Path);
     }
@@ -228,6 +237,8 @@ static void _VencVenParaCfgProcWrite(char *u8Buf, int nLen, void *v)
 
 void MI_VENC_Debug_InitProcFs(void)
 {
+    void *pProcfsParam;
+
     g_pRootHalVencDir = MI_DEVICE_GetProcHalDir_Tag(E_MI_MODULE_ID_VENC);
     if (!g_pRootHalVencDir)
     {
@@ -238,9 +249,10 @@ void MI_VENC_Debug_InitProcFs(void)
     CamProcCreate("dev_info", g_pRootHalVencDir, _VencShowDevInfo, NULL, NULL);
     CamProcCreate("ctx_info", g_pRootHalVencDir, _VencShowCtxInfo, _VencCtxInfoProcWrite, NULL);
     CamProcCreate("ven_para_cfg", g_pRootHalVencDir, _VencVenParaCfgProcShow, _VencVenParaCfgProcWrite, NULL);
-    if (MI_VENC_DEBUG_InitProcfsParam())
+    pProcfsParam = MI_VENC_DEBUG_InitProcfsParam();
+    if (pProcfsParam)
     {
-        g_mi_sys_internal_apis.mi_sys_Debug_InitMod(E_MI_MODULE_ID_VENC, MI_VENC_DEBUG_InitProcfsParam());
+        g_mi_sys_internal_apis.mi_sys_Debug_InitMod(E_MI_MODULE_ID_VENC, pProcfsParam);
     }
 }
 
@@ -250,6 +262,7 @@ void MI_VENC_Debug_DeinitProcFs(void)
     CamProcRemoveEntry("jpe_clock", g_pRootHalVencDir);
     CamProcRemoveEntry("dev_info", g_pRootHalVencDir);
     CamProcRemoveEntry("ctx_info", g_pRootHalVencDir);
+    CamProcRemoveEntry("ven_para_cfg", g_pRootHalVencDir);
     MI_VENC_DEBUG_DeInitProcfsParam();
 }
 
@@ -333,7 +346,8 @@ void MI_VENC_DEBUG_UpdateStatTimeInfo(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_V
 {
     MI_VENC_DEBUG_StatTimeInfo_t *pstStatTimeInfo;
 
-    if (eOps >= 1 || VeChn >= MI_VENC_DEBUG_CHN_NUM)
+    if (eOps >= 1 || (MI_U32)VeDev >= MI_VENC_DEBUG_DEV_NUM || (MI_U32)VeChn >= MI_VENC_DEBUG_CHN_NUM
+        || !gp_stVencModuleParam->pstDbgFsChnInfo[VeDev][VeChn])
     {
         return;
     }
@@ -389,6 +403,20 @@ void MI_VENC_DEBUG_InitStatTimeInfo(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
     }
 }
 
+static void _MI_VENC_DEBUG_DumpPhys(char *pszPath, MI_PHY phyAddr, MI_U32 u32Size)
+{
+    void *pVirtAddr = g_mi_sys_internal_apis.mi_sys_Vmap(phyAddr, u32Size, TRUE);
+
+    if (!pVirtAddr)
+    {
+        DBG_ERR(560, "map 0x%llx size 0x%x for %s failed\n", phyAddr, u32Size, pszPath);
+        return;
+    }
+    _MI_VENC_MapMemToFile(pszPath, pVirtAddr, u32Size);
+    MI_VENC_DRVCFG_MiSysVFlushInvCache(pVirtAddr, u32Size);
+    g_mi_sys_internal_apis.mi_sys_UnVmap(pVirtAddr);
+}
+
 void MI_VENC_DEBUG_DumpInputBufIfOutputRaised(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_IMPL_EncResult_t *pstEncResult)
 {
     MI_VENC_CORE_DevRes_t *pstDevRes = MI_VENC_CORE_GetDevResHandle(VeDev);
@@ -401,17 +429,13 @@ void MI_VENC_DEBUG_DumpInputBufIfOutputRaised(MI_VENC_DEV VeDev, MI_VENC_CHN VeC
     {
         char   szFn[128] = {0};
         MI_U64 u64Pts    = 0;
-        void * pVirtAddr;
 
         g_mi_sys_internal_apis.mi_sys_GetCurPts(&u64Pts);
         CamOsSnprintf(szFn, sizeof(szFn), "%s/input_big_res%dx%d_dev%dchn%02d_seq%03d_pixelFormat%u_pts%llu.yuv",
                       gp_stVencModuleParam->pstDbgFsChnInfo[VeDev][VeChn]->szDumpBigInPath, pstChnRes->stInputBufInfo.u16Width,
                       pstChnRes->stInputBufInfo.u16Height, pstDevRes->u32DevId, pstChnRes->u32ChnId,
                       (MI_U32)pstChnRes->u64SeqNum, pstChnRes->stInputBufInfo.ePixelFormat, u64Pts);
-        pVirtAddr = g_mi_sys_internal_apis.mi_sys_Vmap(pstChnRes->stInputBufInfo.phyAddr[0], pstChnRes->stInputBufInfo.u32BufSize, TRUE);
-        _MI_VENC_MapMemToFile(szFn, pVirtAddr, pstChnRes->stInputBufInfo.u32BufSize);
-        MI_VENC_DRVCFG_MiSysVFlushInvCache(pVirtAddr, pstChnRes->stInputBufInfo.u32BufSize);
-        g_mi_sys_internal_apis.mi_sys_UnVmap(pVirtAddr);
+        _MI_VENC_DEBUG_DumpPhys(szFn, pstChnRes->stInputBufInfo.phyAddr[0], pstChnRes->stInputBufInfo.u32BufSize);
         gp_stVencModuleParam->pstDbgFsChnInfo[VeDev][VeChn]->s32DumpBigIn--;
     }
 }
@@ -425,7 +449,6 @@ void MI_VENC_DEBUG_DumpInputBuf(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
     {
         char   szFn[128] = {0};
         MI_U64 u64Pts    = 0;
-        void * pVirtAddr;
 
         g_mi_sys_internal_apis.mi_sys_GetCurPts(&u64Pts);
         if (pstChnRes->stInputBufInfo.eBufType == E_MI_SYS_BUFDATA_FRAME)
@@ -434,24 +457,17 @@ void MI_VENC_DEBUG_DumpInputBuf(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
                           gp_stVencModuleParam->pstDbgFsChnInfo[VeDev][VeChn]->szDumpInPath, pstChnRes->stInputBufInfo.u16Width,
                           pstChnRes->stInputBufInfo.u16Height, pstDevRes->u32DevId, pstChnRes->u32ChnId,
                           (MI_U32)pstChnRes->u64SeqNum, pstChnRes->stInputBufInfo.ePixelFormat, u64Pts);
-            pVirtAddr = g_mi_sys_internal_apis.mi_sys_Vmap(pstChnRes->stInputBufInfo.phyAddr[0], pstChnRes->stInputBufInfo.u32BufSize, TRUE);
-            _MI_VENC_MapMemToFile(szFn, pVirtAddr, pstChnRes->stInputBufInfo.u32BufSize);
-            MI_VENC_DRVCFG_MiSysVFlushInvCache(pVirtAddr, pstChnRes->stInputBufInfo.u32BufSize);
-            g_mi_sys_internal_apis.mi_sys_UnVmap(pVirtAddr);
+            _MI_VENC_DEBUG_DumpPhys(szFn, pstChnRes->stInputBufInfo.phyAddr[0], pstChnRes->stInputBufInfo.u32BufSize);
         }
         else if (pstChnRes->stInputBufInfo.eBufType == E_MI_SYS_BUFDATA_FBC)
         {
             MI_PHY phyYPayload;
-            void * pVirYPayload;
             MI_U32 u32SizeYPayload;
             MI_PHY phyUvPayload;
-            void * pVirUvPayload;
             MI_U32 u32SizeUvPayload;
             MI_PHY phyYHeader;
-            void * pVirYHeader;
             MI_U32 u32SizeYHeader;
             MI_PHY phyUvHeader;
-            void * pVirUvHeader;
             MI_U32 u32SizeUvHeader;
 
             DBG_WRN(627,
@@ -478,37 +494,25 @@ void MI_VENC_DEBUG_DumpInputBuf(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
                           gp_stVencModuleParam->pstDbgFsChnInfo[VeDev][VeChn]->szDumpInPath, pstChnRes->stInputBufInfo.u16Width,
                           pstChnRes->stInputBufInfo.u16Height, pstDevRes->u32DevId, pstChnRes->u32ChnId,
                           (MI_U32)pstChnRes->u64SeqNum, pstChnRes->stInputBufInfo.ePixelFormat, u64Pts);
-            pVirYPayload = g_mi_sys_internal_apis.mi_sys_Vmap(phyYPayload, u32SizeYPayload, TRUE);
-            _MI_VENC_MapMemToFile(szFn, pVirYPayload, u32SizeYPayload);
-            MI_VENC_DRVCFG_MiSysVFlushInvCache(pVirYPayload, u32SizeYPayload);
-            g_mi_sys_internal_apis.mi_sys_UnVmap(pVirYPayload);
+            _MI_VENC_DEBUG_DumpPhys(szFn, phyYPayload, u32SizeYPayload);
 
             CamOsSnprintf(szFn, sizeof(szFn), "%s/uv_payload_input_res%dx%d_dev%dchn%02d_seq%03d_pixelFormat%u_pts%llu.bin",
                           gp_stVencModuleParam->pstDbgFsChnInfo[VeDev][VeChn]->szDumpInPath, pstChnRes->stInputBufInfo.u16Width,
                           pstChnRes->stInputBufInfo.u16Height, pstDevRes->u32DevId, pstChnRes->u32ChnId,
                           (MI_U32)pstChnRes->u64SeqNum, pstChnRes->stInputBufInfo.ePixelFormat, u64Pts);
-            pVirUvPayload = g_mi_sys_internal_apis.mi_sys_Vmap(phyUvPayload, u32SizeUvPayload, TRUE);
-            _MI_VENC_MapMemToFile(szFn, pVirUvPayload, u32SizeUvPayload);
-            MI_VENC_DRVCFG_MiSysVFlushInvCache(pVirUvPayload, u32SizeUvPayload);
-            g_mi_sys_internal_apis.mi_sys_UnVmap(pVirUvPayload);
+            _MI_VENC_DEBUG_DumpPhys(szFn, phyUvPayload, u32SizeUvPayload);
 
             CamOsSnprintf(szFn, sizeof(szFn), "%s/y_header_input_res%dx%d_dev%dchn%02d_seq%03d_pixelFormat%u_pts%llu.bin",
                           gp_stVencModuleParam->pstDbgFsChnInfo[VeDev][VeChn]->szDumpInPath, pstChnRes->stInputBufInfo.u16Width,
                           pstChnRes->stInputBufInfo.u16Height, pstDevRes->u32DevId, pstChnRes->u32ChnId,
                           (MI_U32)pstChnRes->u64SeqNum, pstChnRes->stInputBufInfo.ePixelFormat, u64Pts);
-            pVirYHeader = g_mi_sys_internal_apis.mi_sys_Vmap(phyYHeader, u32SizeYHeader, TRUE);
-            _MI_VENC_MapMemToFile(szFn, pVirYHeader, u32SizeYHeader);
-            MI_VENC_DRVCFG_MiSysVFlushInvCache(pVirYHeader, u32SizeYHeader);
-            g_mi_sys_internal_apis.mi_sys_UnVmap(pVirYHeader);
+            _MI_VENC_DEBUG_DumpPhys(szFn, phyYHeader, u32SizeYHeader);
 
             CamOsSnprintf(szFn, sizeof(szFn), "%s/uv_header_input_res%dx%d_dev%dchn%02d_seq%03d_pixelFormat%u_pts%llu.bin",
                           gp_stVencModuleParam->pstDbgFsChnInfo[VeDev][VeChn]->szDumpInPath, pstChnRes->stInputBufInfo.u16Width,
                           pstChnRes->stInputBufInfo.u16Height, pstDevRes->u32DevId, pstChnRes->u32ChnId,
                           (MI_U32)pstChnRes->u64SeqNum, pstChnRes->stInputBufInfo.ePixelFormat, u64Pts);
-            pVirUvHeader = g_mi_sys_internal_apis.mi_sys_Vmap(phyUvHeader, u32SizeUvHeader, TRUE);
-            _MI_VENC_MapMemToFile(szFn, pVirUvHeader, u32SizeUvHeader);
-            MI_VENC_DRVCFG_MiSysVFlushInvCache(pVirUvHeader, u32SizeUvHeader);
-            g_mi_sys_internal_apis.mi_sys_UnVmap(pVirUvHeader);
+            _MI_VENC_DEBUG_DumpPhys(szFn, phyUvHeader, u32SizeUvHeader);
         }
         gp_stVencModuleParam->pstDbgFsChnInfo[VeDev][VeChn]->s32DumpIn--;
     }
@@ -634,6 +638,7 @@ MI_BOOL MI_VENC_DEBUG_NeedForceReset(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
     pstFirstTaskInfoOfDev = CAM_OS_LIST_FIRST_ENTRY(&pstChnRes->pstDevRes->list_head_task_info_of_device, MI_VENC_CORE_TaskInfo_t,
                                                     list_entry_task_info_of_device);
     if (pstFirstTaskInfoOfChn == pstFirstTaskInfoOfDev && gp_stVencModuleParam->pstDbgFsChnInfo[VeDev][VeChn]->bForceReset
+        && gp_stVencModuleParam->pstDbgFsChnInfo[VeDev][VeChn]->u32ForceResetCriticalCount
         && gp_stVencModuleParam->pstDbgFsChnInfo[VeDev][VeChn]->u32ForceResetTotalCount
                    % gp_stVencModuleParam->pstDbgFsChnInfo[VeDev][VeChn]->u32ForceResetCriticalCount
                == 0)
@@ -713,6 +718,22 @@ MI_S32 MI_VENC_DEBUG_AllocChnDbgFsInfoHandle(MI_VENC_DEV VeDev, MI_VENC_CHN VeCh
     return MI_SUCCESS;
 }
 
+static void _MI_VENC_DEBUG_FreeBufferFullRecords(struct CamOsListHead_t *pstListHead)
+{
+    MI_VENC_CORE_BufFullRecord_t *pstRecord;
+    MI_VENC_CORE_BufFullRecord_t *pstTmpRecord;
+
+    if (!pstListHead->pNext)
+    {
+        return;
+    }
+    CAM_OS_LIST_FOR_EACH_ENTRY_SAFE(pstRecord, pstTmpRecord, pstListHead, list_entry_record_buf_full)
+    {
+        CAM_OS_LIST_DEL_INIT(&pstRecord->list_entry_record_buf_full);
+        CamOsMemRelease(pstRecord);
+    }
+}
+
 void MI_VENC_DEBUG_FreeChnDbgFsInfoHandle(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
 {
     if ((MI_U32)VeDev >= MI_VENC_DEBUG_DEV_NUM)
@@ -727,6 +748,7 @@ void MI_VENC_DEBUG_FreeChnDbgFsInfoHandle(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
     }
     if (gp_stVencModuleParam->pstDbgFsChnInfo[VeDev][VeChn])
     {
+        _MI_VENC_DEBUG_FreeBufferFullRecords(&gp_stVencModuleParam->pstDbgFsChnInfo[VeDev][VeChn]->list_head_record_buf_full);
         CamOsMemRelease(gp_stVencModuleParam->pstDbgFsChnInfo[VeDev][VeChn]);
         gp_stVencModuleParam->pstDbgFsChnInfo[VeDev][VeChn] = NULL;
     }
@@ -752,19 +774,7 @@ void MI_VENC_DEBUG_AddBufferFullRecord(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, str
 
 void MI_VENC_DEBUG_DelBufferFullRecord(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
 {
-    if (gp_stVencModuleParam->pstDbgFsChnInfo[VeDev][VeChn]->s32DumpOut > 0)
-    {
-        MI_VENC_CORE_BufFullRecord_t *pstRecord;
-        MI_VENC_CORE_BufFullRecord_t *pstTmpRecord;
-
-        CAM_OS_LIST_FOR_EACH_ENTRY_SAFE(pstRecord, pstTmpRecord,
-                                        &gp_stVencModuleParam->pstDbgFsChnInfo[VeDev][VeChn]->list_head_record_buf_full,
-                                        list_entry_record_buf_full)
-        {
-            CAM_OS_LIST_DEL_INIT(&pstRecord->list_entry_record_buf_full);
-            CamOsMemRelease(pstRecord);
-        }
-    }
+    _MI_VENC_DEBUG_FreeBufferFullRecords(&gp_stVencModuleParam->pstDbgFsChnInfo[VeDev][VeChn]->list_head_record_buf_full);
 }
 
 MI_BOOL MI_VENC_DEBUG_IsDropInputTask(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)

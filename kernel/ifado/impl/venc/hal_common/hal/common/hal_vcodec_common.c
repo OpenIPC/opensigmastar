@@ -60,7 +60,7 @@ void VenLogW(char *pu8Fmt, ...)
 void VenLogKmsg(char *pu8Fmt, ...)
 {
     if (g_u32VenLogLevel >= 2)
-        VEN_LOG("[ven-w]", pu8Fmt);
+        VEN_LOG("[ven-k]", pu8Fmt);
     else if (g_u32VenLogLevel >= 1)
         VEN_LOG("\0017[ven-k]", pu8Fmt);
 }

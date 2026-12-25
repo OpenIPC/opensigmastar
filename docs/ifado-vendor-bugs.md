@@ -111,8 +111,36 @@ Locations are relative to `kernel/ifado/`.
 | B | fixed | impl/venc/mi_venc_pass.c, OnBindInputPort, OnUnBindInputPortPost | A failed ring binding left the ring mode counted, and an unbind after the main channel was gone left the channel marked as bound |  |
 | B | fixed | impl/venc/mi_venc_pass.c, OnSuspend | The encoder stayed suspended when suspending the region drawing failed |  |
 | C | fixed | impl/venc | Log lines with missing or wrong arguments (two of them read values that were never passed), a division by zero in a log line, missing line ends |  |
-| C | open | interface/src/venc/venc_ioctl.c, RingPoolGetHeadRecord | Waits for a stream with the module's lock held, other calls wait as well | The library polls in steps of 100 ms, so a call waits at most that long |
+| C | fixed | interface/src/venc/venc_ioctl.c, RingPoolGetHeadRecord | Waits for a stream with the module's lock held, so every other call waits as well | It waits in steps of 10 ms, gives the lock up between them and checks the handle again |
 | C | not a bug | interface/src/venc/venc_ioctl.c, CreateChn, DupChn | Creating a channel that exists returns success | Programs rely on it |
+| C | fixed | impl/venc/mi_venc_debug.c, MI_VENC_DEBUG_UpdateStatTimeInfo | Device and channel come from the application and were used as indexes unchecked |  |
+| C | fixed | impl/venc/mi_venc_debug.c, MI_VENC_Debug_InitProcFs, DeinitProcFs | The parameter block is taken twice and given back once, so it is never freed; ven_para_cfg is not removed |  |
+| B | fixed | impl/venc/mi_venc_debug.c, _VencVenParaCfgProcWrite | Tag and path of any length are written into 128 byte arrays on the stack |  |
+| C | fixed | impl/venc/mi_venc_debug.c, input dumps | The result of the mapping is not checked before it is written to the file |  |
+| C | fixed | impl/venc/mi_venc_debug.c, buffer-full records | Records left when a dump ends early or the channel goes are never freed |  |
+| B | fixed | impl/venc/hal_common/drv/venc/mi_venc_wrapper.c, MI_VENC_Wrapper_SetModParam | OnlyRingBlockScl is read as 16 bits into an 8 bit variable and clears the first byte of the parameter file path behind it |  |
+| C | fixed | impl/venc/hal_common/drv/venc/mi_venc_wrapper.c, _VencWrapperIsrProcess | An interrupt for a channel that has just been destroyed uses a NULL pointer |  |
+| C | fixed | impl/venc/hal_common/drv/venc/mi_venc_wrapper.c, _VencWrapperCreateCmdq, MI_VENC_Wrapper_CreateDevice | A failed step leaves the command queue and the clocks on, a clock error is returned as success without a handle, and errors of the buffer and firmware set-up are ignored |  |
+| B | fixed | impl/venc/hal_common/drv/venc/mi_venc_wrapper.c, _VencWrapperSetMapData | H.265 regions: with an odd number of 32 pixel columns, a region at the right edge moves the right border of every region set after it by one block | The offset is worked out for each region; regions are also cut at the picture edge |
+| B | fixed | impl/venc/hal_common/drv/venc/mi_venc_wrapper.c, MI_VENC_Wrapper_SetFrameConfig | Every change of the frame size limits allocates the re-encode buffers again and loses the old ones |  |
+| B | fixed | impl/venc/hal_common/drv/venc/mi_venc_wrapper.c, MI_VENC_Wrapper_EncodeOneFrame | Refused input buffers (error codes other than 1) are not noticed and the frame is encoded from the buffers of the frame before |  |
+| B | fixed | impl/venc/hal_common/drv/venc/mi_venc_wrapper.c, MI_VENC_Wrapper_SetInputMode, StreamOff | The ring address of the last binding is kept, so a channel bound again to another ring, or to normal frames, refuses every buffer |  |
+| C | fixed | impl/venc/hal_common/drv/venc/mi_venc_wrapper.c, MI_VENC_Wrapper_EncodeAddOutBuff | The count of slice buffers is not limited to the 15 entries of the list |  |
+| C | fixed | impl/venc/hal_common/drv/venc/mi_venc_wrapper.c, MI_VENC_WRAPPER_DriverProbe | After an error it undoes steps that were never done |  |
+| C | fixed | impl/venc/hal_common/drv/venc/mi_venc_wrapper.c, Resume and DevReset | Clock and firmware errors are reported as success |  |
+| C | fixed | impl/venc/hal_common/drv/venc/drv_venc_dev.c, DrvVencDevInit | After a failed allocation the register access, the mutexes and the heap protection count stay taken |  |
+| C | fixed | impl/venc/hal_common/drv/venc/drv_venc_dev.c, DrvVencDev50Release | Without a protected heap the use count is never lowered, so the heap is never asked for again |  |
+| C | fixed | impl/venc/hal_common/drv/venc/drv_venc50_common.c, DrvVenc50AllocateBuf | After a failed mapping the freed buffer keeps the address 0xffffffff, which is then freed again |  |
+| B | fixed | impl/venc/hal_common/drv/venc/drv_venc_ctx.c, _DrvVencAllocRefBuf | When a reference buffer cannot be allocated, the others are freed by the address of their luma part and not by the start of the buffer, so they are lost |  |
+| B | fixed | impl/venc/hal_common/drv/venc/drv_venc_ctx.c, DrvVencCtxAcquire | When creating a channel fails, its tables and buffers are lost; if the register buffer is what fails, success is returned with a freed channel |  |
+| C | fixed | impl/venc/hal_common/drv/venc/drv_venc_ctx.c, DrvVencCtxStreamOn | The motion statistics buffer is lost when a later step fails |  |
+| C | fixed | impl/venc/hal_common/drv/venc/drv_venc_ctx.c, _DrvVencCtxSetScdnConfig | A scaled output wider than 2048 is refused with success, and the encoder writes with the old settings |  |
+| C | fixed | impl/venc/hal_common/drv/venc/drv_venc_ctx.c, DrvVencDumpBuffer | The motion reference is read through its offset taken as an address; more than 255 commands never end |  |
+| B | fixed | impl/venc/hal_common/drv/venc/drv_venc_ramlog.c, _DrvVencRamlogThread | Lines from the firmware's shared memory are taken apart without limits on their length and number of values, and a long line is written to the file beyond the end of its buffer |  |
+| C | fixed | impl/venc/hal_common/drv/venc/drv_venc_ramlog.c, DrvVencStarRamlogthread | A second start makes a second thread and loses the open file; an error leaves the mutex locked |  |
+| B | fixed | impl/venc/hal_common/drv/venc/proc/mi_venc50_proc.c | dev_info lists only as many channel numbers as channels exist, so channel 1 alone is not shown; ctx_info crashes when there is no device |  |
+| C | fixed | impl/venc/hal_common/drv/venc/proc/mi_venc50_proc.c | A channel can be freed while it is being printed; the channel number of ven_para_cfg is not checked; the two motion scale values are swapped; the QP of absolute regions is shown 32 too low |  |
+| C | fixed | impl/venc/hal_common/drv/venc/proc/drv_venc_sys.c | ven_clock uses the device before it checks the device number |  |
 
 ## SYS
 

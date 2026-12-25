@@ -158,9 +158,9 @@ E_CODEC_RET DrvVenc50AllocateBuf(void *pstDev, uint32 u32ChnId, ST_VencBuf *pBuf
         if (pBuf->pVirtAddr == NULL)
         {
             pMMACB->Free(pMMACB->pMmaHandle, u32ChnId, pBuf->u64PhyAddr);
-            pBuf->u64PhyAddr = 0xffffffff;
+            pBuf->u64PhyAddr = 0;
             VenLogE("cma map fail %s %d Name:%s size:0x%x\n", VENC_FILE_NAME, 235, pu8Name, pBuf->u32Size);
-            return -1;
+            return E_CODEC_RET_FAIL;
         }
         CamOsMemset(pBuf->pVirtAddr, 0, pBuf->u32Size);
         if (pMMACB->Flush != NULL)
@@ -192,6 +192,7 @@ E_CODEC_RET DrvVenc50FreeBuf(void *pstDev, uint32 u32ChnId, ST_VencBuf *pBuf, ui
     if (pBuf->pVirtAddr != NULL)
     {
         pMMACB->Unmap(pBuf->pVirtAddr);
+        pBuf->pVirtAddr = NULL;
     }
     if (pBuf->u64PhyAddr == 0)
     {

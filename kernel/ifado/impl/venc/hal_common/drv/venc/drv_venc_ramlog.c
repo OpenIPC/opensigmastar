@@ -15,6 +15,7 @@ ST_DrvVencRamlog stDrvVencRamlog;
 
 static void *_DrvVencRamlogThread(void *pArg)
 {
+    static uint8          au8Empty[4];
     ST_DrvVencRamlogUser *pstDrvVencRamlogUser;
     int                   s32DevIdx, s32Retry = 0;
     short unsigned int    u16ThisLogIdx, u16ThisLogIdxCheck;
@@ -53,47 +54,50 @@ static void *_DrvVencRamlogThread(void *pArg)
                 u16ThisLogIdxCheck = *(uint16 *)(pstDrvVencRamlogUser->pCurAddr + VENC_RAMLOG_IDX_CHECK);
                 if (u16ThisLogIdx && u16ThisLogIdxCheck == u16ThisLogIdx && pstDrvVencRamlogUser->u16LastLogCnt < u16ThisLogIdx)
                 {
-                    uint8 *                 pu8LogPos;
+                    uint8                   au8Entry[VENC_RAMLOG_ENTRY_SIZE];
                     uint8 *                 pu8ParamPos[VENC_RAMLOG_PARAM_NUM];
                     E_DRV_RAMLOG_PARAM_SIZE eParamSize[VENC_RAMLOG_PARAM_NUM];
-                    int                     s32ParamIdx;
+                    int                     s32ParamIdx = 0;
+                    int                     s32Pos      = 2;
 
                     pstDrvVencRamlogUser->u16LastLogCnt = u16ThisLogIdx == 0xffff ? 0 : u16ThisLogIdx;
-                    pu8LogPos                           = pstDrvVencRamlogUser->pCurAddr + 2;
+                    CamOsMemcpy(au8Entry, pstDrvVencRamlogUser->pCurAddr, sizeof(au8Entry));
+                    CamOsMemset(&au8Entry[VENC_RAMLOG_IDX_CHECK], 0, sizeof(au8Entry) - VENC_RAMLOG_IDX_CHECK);
                     CamOsMemset(pu8ParamPos, 0, sizeof(pu8ParamPos));
                     CamOsMemset(eParamSize, 0, sizeof(eParamSize));
-                    s32ParamIdx = 0;
-                    while (*pu8LogPos)
+                    for (; au8Entry[s32Pos]; s32Pos++)
                     {
-                        if (*pu8LogPos == '%')
+                        if (au8Entry[s32Pos] == '%')
                         {
-                            pu8LogPos++;
-                            eParamSize[s32ParamIdx++] = *pu8LogPos == 's' ? E_DRV_RAMLOG_PARAM_SIZE_STRING : E_DRV_RAMLOG_PARAM_SIZE_4BYTE;
+                            if (s32ParamIdx == VENC_RAMLOG_PARAM_NUM)
+                            {
+                                au8Entry[s32Pos] = 0;
+                                break;
+                            }
+                            s32Pos++;
+                            eParamSize[s32ParamIdx++] = au8Entry[s32Pos] == 's' ? E_DRV_RAMLOG_PARAM_SIZE_STRING : E_DRV_RAMLOG_PARAM_SIZE_4BYTE;
+                            if (!au8Entry[s32Pos])
+                            {
+                                break;
+                            }
                         }
-                        pu8LogPos++;
                     }
-                    pu8LogPos++;
-                    for (s32ParamIdx = 0; s32ParamIdx < VENC_RAMLOG_PARAM_NUM; s32ParamIdx++)
+                    s32Pos++;
+                    for (s32ParamIdx = 0; s32ParamIdx < VENC_RAMLOG_PARAM_NUM && eParamSize[s32ParamIdx] != E_DRV_RAMLOG_PARAM_SIZE_NONE; s32ParamIdx++)
                     {
-                        if (eParamSize[s32ParamIdx] == E_DRV_RAMLOG_PARAM_SIZE_STRING)
+                        if (s32Pos > VENC_RAMLOG_IDX_CHECK - 4)
                         {
-                            pu8ParamPos[s32ParamIdx] = pu8LogPos;
-                            while (*pu8LogPos++)
-                                ;
+                            pu8ParamPos[s32ParamIdx] = au8Empty;
                         }
-                        else if (eParamSize[s32ParamIdx] == E_DRV_RAMLOG_PARAM_SIZE_8BYTE)
+                        else if (eParamSize[s32ParamIdx] == E_DRV_RAMLOG_PARAM_SIZE_STRING)
                         {
-                            pu8ParamPos[s32ParamIdx] = pu8LogPos;
-                            pu8LogPos += 8;
-                        }
-                        else if (eParamSize[s32ParamIdx] == E_DRV_RAMLOG_PARAM_SIZE_4BYTE)
-                        {
-                            pu8ParamPos[s32ParamIdx] = pu8LogPos;
-                            pu8LogPos += 4;
+                            pu8ParamPos[s32ParamIdx] = &au8Entry[s32Pos];
+                            s32Pos += CamOsStrlen((char *)&au8Entry[s32Pos]) + 1;
                         }
                         else
                         {
-                            break;
+                            pu8ParamPos[s32ParamIdx] = &au8Entry[s32Pos];
+                            s32Pos += 4;
                         }
                     }
                     if (stDrvVencRamlog.u8DumpRamlog)
@@ -102,8 +106,12 @@ static void *_DrvVencRamlogThread(void *pArg)
                         int32 s32WriteLen;
                         int32 s32LogLength;
 
-                        s32LogLength = CamOsSnprintf(pu8Tempbuffer, sizeof(pu8Tempbuffer), pstDrvVencRamlogUser->pCurAddr + 2, VENC_RAMLOG_PARAM(0), VENC_RAMLOG_PARAM(1), VENC_RAMLOG_PARAM(2),
+                        s32LogLength = CamOsSnprintf(pu8Tempbuffer, sizeof(pu8Tempbuffer), (char *)&au8Entry[2], VENC_RAMLOG_PARAM(0), VENC_RAMLOG_PARAM(1), VENC_RAMLOG_PARAM(2),
                                                      VENC_RAMLOG_PARAM(3), VENC_RAMLOG_PARAM(4), VENC_RAMLOG_PARAM(5), VENC_RAMLOG_PARAM(6), VENC_RAMLOG_PARAM(7));
+                        if (s32LogLength >= (int32)sizeof(pu8Tempbuffer))
+                        {
+                            s32LogLength = sizeof(pu8Tempbuffer) - 1;
+                        }
                         pstDrvVencRamlogUser->pCurAddr += VENC_RAMLOG_ENTRY_SIZE;
                         if (pstDrvVencRamlogUser->pCurAddr >= pstDrvVencRamlogUser->pEndAddr)
                         {
@@ -117,7 +125,7 @@ static void *_DrvVencRamlogThread(void *pArg)
                     }
                     else
                     {
-                        CamOsPrintf(pstDrvVencRamlogUser->pCurAddr + 2, VENC_RAMLOG_PARAM(0), VENC_RAMLOG_PARAM(1), VENC_RAMLOG_PARAM(2), VENC_RAMLOG_PARAM(3), VENC_RAMLOG_PARAM(4), VENC_RAMLOG_PARAM(5),
+                        CamOsPrintf((char *)&au8Entry[2], VENC_RAMLOG_PARAM(0), VENC_RAMLOG_PARAM(1), VENC_RAMLOG_PARAM(2), VENC_RAMLOG_PARAM(3), VENC_RAMLOG_PARAM(4), VENC_RAMLOG_PARAM(5),
                                     VENC_RAMLOG_PARAM(6), VENC_RAMLOG_PARAM(7));
                         pstDrvVencRamlogUser->pCurAddr += VENC_RAMLOG_ENTRY_SIZE;
                         if (pstDrvVencRamlogUser->pCurAddr >= pstDrvVencRamlogUser->pEndAddr)
@@ -143,6 +151,11 @@ E_CODEC_RET DrvVencRamlogRegist(ST_DrvVencDev *pstDrvVencDev)
     ST_DrvVencRamlogUser *pstDrvVencRamlogUser;
 
     CamOsMutexLock(&stDrvVencRamlog.stRamlogMutex);
+    if (stDrvVencRamlog.u8RamlogUserCnt >= DRV_VENC_RAMLOG_USER_MAX)
+    {
+        CamOsMutexUnlock(&stDrvVencRamlog.stRamlogMutex);
+        return E_CODEC_RET_FAIL;
+    }
     u8UserIdx                           = stDrvVencRamlog.u8RamlogUserCnt++;
     pstDrvVencRamlogUser                = &stDrvVencRamlog.stDrvVencRamlogUser[u8UserIdx];
     pstDrvVencRamlogUser->u8DevId       = pstDrvVencDev->u32DevId;
@@ -165,7 +178,7 @@ E_CODEC_RET DrvVencRamlogUnRegist(ST_DrvVencDev *pstDrvVencDev)
     for (u8UserIdx = 0; u8UserIdx < DRV_VENC_RAMLOG_USER_MAX; u8UserIdx++)
     {
         pstDrvVencRamlogUser = &stDrvVencRamlog.stDrvVencRamlogUser[u8UserIdx];
-        if (pstDrvVencRamlogUser->u8DevId == pstDrvVencDev->u32DevId)
+        if (pstDrvVencRamlogUser->pStartAddr != NULL && pstDrvVencRamlogUser->u8DevId == pstDrvVencDev->u32DevId)
         {
             CamOsMemset(pstDrvVencRamlogUser, 0, sizeof(ST_DrvVencRamlogUser));
             stDrvVencRamlog.u8RamlogUserCnt--;
@@ -196,33 +209,35 @@ E_CODEC_RET DrvVencStarRamlogthread(uint8 *u8Path)
         pstDrvVencRamlogUser           = &stDrvVencRamlog.stDrvVencRamlogUser[s32DevIdx];
         pstDrvVencRamlogUser->pCurAddr = pstDrvVencRamlogUser->pStartAddr;
     }
+    stDrvVencRamlog.u8DumpRamlog = 0;
+    if (stDrvVencRamlog.pu8Fd != NULL)
+    {
+        CamFsClose(stDrvVencRamlog.pu8Fd);
+        stDrvVencRamlog.pu8Fd = NULL;
+    }
     if (u8Path != NULL)
     {
         CamOsSnprintf(u8RamlogPth, sizeof(u8RamlogPth), "%s%s", u8Path, VENC_RAMLOG_FILE_NAME);
-        stDrvVencRamlog.u8DumpRamlog = 1;
-        if (u8RamlogPth[0] == 0)
-        {
-            VenLogE("File path NULL\n");
-            CamOsMutexUnlock(&stDrvVencRamlog.stRamlogMutex);
-            return E_CODEC_RET_FAIL;
-        }
         if (CamFsOpen(&stDrvVencRamlog.pu8Fd, u8RamlogPth, CAM_FS_O_RDWR | CAM_FS_O_CREAT | CAM_FS_O_APPEND, 0644) != CAM_FS_OK)
         {
             VenLogE("Open %s FAILED\n", u8RamlogPth);
+            stDrvVencRamlog.pu8Fd = NULL;
             CamOsMutexUnlock(&stDrvVencRamlog.stRamlogMutex);
             return E_CODEC_RET_FAIL;
         }
+        stDrvVencRamlog.u8DumpRamlog = 1;
     }
-    else
+    if (stDrvVencRamlog.eRamlogRun != E_DRV_RAMLOG_STATUS_RUNING)
     {
-        stDrvVencRamlog.u8DumpRamlog = 0;
+        stDrvVencRamlog.eRamlogRun = E_DRV_RAMLOG_STATUS_INIT;
+        if (CamOsThreadCreate(&stDrvVencRamlog.stCheckStatusThread, NULL, _DrvVencRamlogThread, NULL) != CAM_OS_OK)
+        {
+            VenLogE("Creat Ramlog Thread Fail\n");
+            CamOsMutexUnlock(&stDrvVencRamlog.stRamlogMutex);
+            return E_CODEC_RET_FAIL;
+        }
+        stDrvVencRamlog.eRamlogRun = E_DRV_RAMLOG_STATUS_RUNING;
     }
-    if (CamOsThreadCreate(&stDrvVencRamlog.stCheckStatusThread, NULL, _DrvVencRamlogThread, NULL) != CAM_OS_OK)
-    {
-        VenLogE("Creat Ramlog Thread Fail\n");
-        return E_CODEC_RET_FAIL;
-    }
-    stDrvVencRamlog.eRamlogRun = E_DRV_RAMLOG_STATUS_RUNING;
     CamOsMutexUnlock(&stDrvVencRamlog.stRamlogMutex);
     return E_CODEC_RET_SUCCESS;
 }
