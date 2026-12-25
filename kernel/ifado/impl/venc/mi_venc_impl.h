@@ -413,8 +413,8 @@ struct MI_VENC_IMPL_InOutBuf_s
 {
     MI_S8 s8QpOffset;
     MI_U8 u8HskMode;
-    MI_U8 u8RgnAttached;
     MI_U8 u8HskModeWithIfc;
+    MI_BOOL bDropFrame;
     void *pCmdQ;
     MI_BOOL bRequestI;
     MI_VENC_IMPL_InputMode_e eInputMode;

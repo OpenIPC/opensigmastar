@@ -214,7 +214,7 @@ MI_S32 _MI_VENC_DRVCFG_VencCodecIsrHandle(MI_VENC_CORE_DevRes_t *pstDevRes, MI_V
             if (pstDevRes->bBspRingEnable)
             {
                 if (!pstStatus->phyCurrOutBuf && !pstStatus->u32CurrOutBufSize)
-                    DBG_KMSG(327, "ms[%lld] dev%u chn%u CurrOutBufSize: 0x%x RingBaseAddr: 0x%llx PoolSize: 0x%x\n", MI_VENC_BOOT_TIME_MS(),
+                    MI_VENC_KMSG(327, "ms[%lld] dev%u chn%u CurrOutBufSize: 0x%x RingBaseAddr: 0x%llx PoolSize: 0x%x\n", MI_VENC_BOOT_TIME_MS(),
                              pstChnRes->pstDevRes->u32DevId, pstChnRes->u32ChnId, pstStatus->u32CurrOutBufSize, pstTaskInfo->stOutputEsRringBuf.u64phyAddress,
                              pstTaskInfo->stOutputEsRringBuf.u32Size);
                 if (pstStatus->phyCurrOutBuf
@@ -288,7 +288,7 @@ MI_S32 _MI_VENC_DRVCFG_VencCodecIsrHandle(MI_VENC_CORE_DevRes_t *pstDevRes, MI_V
         pstChnRes->u32SliceDoneIsrCnt++;
         if (pstStatus->u32CurrOutBufSize == 0)
         {
-            DBG_KMSG(444, "ms[%lld] warning hw bug led to current encoder size is 0!!!\n", MI_VENC_BOOT_TIME_MS());
+            MI_VENC_KMSG(444, "ms[%lld] warning hw bug led to current encoder size is 0!!!\n", MI_VENC_BOOT_TIME_MS());
             goto ADD_BUFFER;
         }
         pstTaskInfo->stNextFreeSpace.u32Length = pstStatus->u32CurrOutBufSize;
