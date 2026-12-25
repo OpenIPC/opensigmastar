@@ -91,6 +91,8 @@ long unsigned int MI_SYS_Buf_MgrGetSize(MI_SYS_BufConf_t *pstBufConfig, MI_SYS_F
 
 MI_SYS_Buf_Ref_t *MI_SYS_Buf_CreateBufref(MI_SYS_BufferAllocation_t *pstBufAllocation, MI_SYS_BufConf_t *pstBufConfig, OnBufRefRelFunc onRelCB, void *pCBData, MI_U16 u16ChnId, MI_SYS_Buf_ParaInfo_t *pstBufParaInfo);
 
+MI_SYS_Buf_Ref_t *MI_SYS_Buf_CreateMetaBufref(MI_SYS_BufConf_t *pstBufConfig, OnBufRefRelFunc onRelCB, void *pCBData, MI_U16 u16ChnId);
+
 MI_SYS_Buf_Ref_t *MI_SYS_Buf_CreateRealtimeBufref(MI_SYS_BufConf_t *pstBufConfig, OnBufRefRelFunc onRelCB, void *pCBData, MI_U16 u16ChnId, MI_SYS_FrameBufExtraConfig_t *pstBufExtraConf, MI_SYS_Buf_ParaInfo_t *pstBufParaInfo);
 
 MI_SYS_Buf_Ref_t *MI_SYS_Buf_DupBufref(MI_SYS_Buf_Ref_t *pstBufRef, OnBufRefRelFunc onRelCB, void *pCBData, MI_U16 u16ChnId);

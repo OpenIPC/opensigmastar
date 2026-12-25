@@ -124,301 +124,306 @@ typedef struct
     MS_U8 data[1];
 } IQ_OBC_P2_CFG;
 
-static char nameINIT[91][48];
-
-static short unsigned int iq_INIT_offset[92];
-
 typedef struct
 {
-    MS_U8 data[188];
+    MS_U8 data[236];
 } IQ_INIT_CFG;
-
-static char nameDECOMP[61][48];
-
-static short unsigned int iq_DECOMP_offset[62];
 
 typedef struct
 {
     MS_U8 data[122];
 } IQ_DECOMP_CFG;
 
-static char nameNR3D[70][48];
-
-static short unsigned int iq_NR3D_offset[71];
-
 typedef struct
 {
-    MS_U8 data[1032];
+    MS_U8 data[654];
 } IQ_NR3D_CFG;
-
-static char nameDOBC[17][48];
-
-static short unsigned int iq_DOBC_offset[18];
 
 typedef struct
 {
     MS_U8 data[90];
 } IQ_DOBC_CFG;
 
-static char nameOBC_P1[10][48];
-
-static short unsigned int iq_OBC_P1_offset[11];
-
-typedef struct
-{
-    MS_U8 data[20];
-} IQ_OBC_P1_CFG;
-
-static char nameLSC[11][48];
-
-static short unsigned int iq_LSC_offset[12];
-
 typedef struct
 {
     MS_U8 data[206];
 } IQ_LSC_CFG;
-
-static char nameALSC[16][48];
-
-static short unsigned int iq_ALSC_offset[17];
 
 typedef struct
 {
     MS_U8 data[2824];
 } IQ_ALSC_CFG;
 
-static char nameHDR[90][48];
-
-static short unsigned int iq_HDR_offset[91];
-
-typedef struct
-{
-    MS_U8 data[340];
-} IQ_HDR_CFG;
-
-static char nameGAMA_16to12[5][48];
-
-static short unsigned int iq_GAMA_16to12_offset[6];
-
 typedef struct
 {
     MS_U8 data[159];
 } IQ_GAMA_16to12_CFG;
 
-static char nameDPC[40][48];
-
-static short unsigned int iq_DPC_offset[41];
-
 typedef struct
 {
-    MS_U8 data[161];
+    MS_U8 data[148];
 } IQ_DPC_CFG;
-
-static char nameANTICT[9][48];
-
-static short unsigned int iq_ANTICT_offset[10];
 
 typedef struct
 {
     MS_U8 data[26];
 } IQ_ANTICT_CFG;
 
-static char nameRGBIR[12][48];
-
-static short unsigned int iq_RGBIR_offset[13];
-
 typedef struct
 {
-    MS_U8 data[52];
-} IQ_RGBIR_CFG;
-
-static char nameWDRLOC[124][48];
-
-static short unsigned int iq_WDRLOC_offset[125];
-
-typedef struct
-{
-    MS_U8 data[1031];
+    MS_U8 data[623];
 } IQ_WDRLOC_CFG;
 
-static char nameDEFOG[8][48];
-
-static short unsigned int iq_DEFOG_offset[9];
-
 typedef struct
 {
-    MS_U8 data[33];
+    MS_U8 data[1];
 } IQ_DEFOG_CFG;
 
-static char nameSpikeNR[15][48];
-
-static short unsigned int iq_SpikeNR_offset[16];
-
 typedef struct
 {
-    MS_U8 data[63];
+    MS_U8 data[124];
 } IQ_SpikeNR_CFG;
 
-static char nameDM[25][48];
-
-static short unsigned int iq_DM_offset[26];
-
 typedef struct
 {
-    MS_U8 data[46];
+    MS_U8 data[72];
 } IQ_DM_CFG;
-
-static char nameCCM[7][48];
-
-static short unsigned int iq_CCM_offset[8];
 
 typedef struct
 {
     MS_U8 data[61];
 } IQ_CCM_CFG;
 
-static char nameHSV[66][48];
-
-static short unsigned int iq_HSV_offset[67];
-
 typedef struct
 {
-    MS_U8 data[427];
+    MS_U8 data[51];
 } IQ_HSV_CFG;
-
-static char nameGAMA_C2A_ISP[6][48];
-
-static short unsigned int iq_GAMA_C2A_ISP_offset[7];
 
 typedef struct
 {
     MS_U8 data[1542];
 } IQ_GAMA_C2A_ISP_CFG;
 
-static char nameR2Y[3][48];
-
-static short unsigned int iq_R2Y_offset[4];
-
 typedef struct
 {
     MS_U8 data[22];
 } IQ_R2Y_CFG;
 
-static char nameYEE[84][48];
-
-static short unsigned int iq_YEE_offset[85];
-
 typedef struct
 {
-    MS_U8 data[517];
+    MS_U8 data[497];
 } IQ_YEE_CFG;
-
-static char nameXNR[21][48];
-
-static short unsigned int iq_XNR_offset[22];
 
 typedef struct
 {
     MS_U8 data[50];
 } IQ_XNR_CFG;
 
-static char nameSIIR[18][48];
-
-static short unsigned int iq_SIIR_offset[19];
-
 typedef struct
 {
     MS_U8 data[86];
 } IQ_SIIR_CFG;
 
-static char namePFC[28][48];
-
-static short unsigned int iq_PFC_offset[29];
-
 typedef struct
 {
-    MS_U8 data[206];
+    MS_U8 data[207];
 } IQ_PFC_CFG;
 
-static char nameGNR[57][48];
-
-static short unsigned int iq_GNR_offset[58];
-
 typedef struct
 {
-    MS_U8 data[294];
+    MS_U8 data[281];
 } IQ_GNR_CFG;
 
-static char nameYEE1[56][48];
-
-static short unsigned int iq_YEE1_offset[57];
-
 typedef struct
 {
-    MS_U8 data[337];
+    MS_U8 data[324];
 } IQ_YEE1_CFG;
-
-static char nameDARK_SHADING[10][48];
-
-static short unsigned int iq_DARK_SHADING_offset[11];
 
 typedef struct
 {
     MS_U8 data[20];
 } IQ_DARK_SHADING_CFG;
 
-static char nameADJUV[10][48];
-
-static short unsigned int iq_ADJUV_offset[11];
-
 typedef struct
 {
     MS_U8 data[45];
 } IQ_ADJUV_CFG;
 
-static char nameYUVGAMA[10][48];
-
-static short unsigned int iq_YUVGAMA_offset[11];
-
 typedef struct
 {
-    MS_U8 data[1036];
+    MS_U8 data[1035];
 } IQ_YUVGAMA_CFG;
-
-static char nameYCUVM10[5][48];
-
-static short unsigned int iq_YCUVM10_offset[6];
 
 typedef struct
 {
     MS_U8 data[10];
 } IQ_YCUVM10_CFG;
 
-static char nameCOLORTRANS[11][48];
-
-static short unsigned int iq_COLORTRANS_offset[12];
-
 typedef struct
 {
     MS_U8 data[37];
 } IQ_COLORTRANS_CFG;
-
-static char nameYC_CT[16][48];
-
-static short unsigned int iq_YC_CT_offset[17];
 
 typedef struct
 {
     MS_U8 data[33];
 } IQ_YC_CT_CFG;
 
-static char nameITP[31][48];
-
-static short unsigned int iq_ITP_offset[32];
-
 typedef struct
 {
-    MS_U8 data[954];
+    MS_U8 data[683];
 } IQ_ITP_CFG;
+
+static const MS_U16 iq_INIT_offset[105] = {
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 17,
+    20, 22, 24, 25, 27, 28, 29, 30, 38, 46, 54, 62, 63, 64, 65, 66,
+    67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82,
+    83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 103, 111, 116,
+    124, 132, 137, 149, 161, 169, 177, 189, 194, 195, 196, 197, 198, 199, 200, 201,
+    202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217,
+    218, 219, 220, 225, 230, 231, 232, 233, 234,
+};
+
+static const MS_U16 iq_DECOMP_offset[62] = {
+    0, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29,
+    31, 33, 35, 37, 39, 41, 43, 45, 47, 49, 51, 53, 55, 57, 59, 61,
+    63, 65, 67, 69, 71, 73, 75, 77, 79, 81, 83, 85, 87, 89, 91, 93,
+    95, 97, 99, 101, 103, 105, 107, 109, 111, 113, 115, 117, 119, 120,
+};
+
+static const MS_U16 iq_NR3D_offset[67] = {
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 16, 17, 49,
+    50, 66, 81, 82, 84, 85, 87, 89, 90, 92, 94, 96, 98, 100, 108, 116,
+    117, 141, 165, 189, 213, 237, 261, 277, 293, 309, 325, 349, 373, 397, 421, 445,
+    469, 480, 481, 482, 483, 484, 485, 501, 525, 549, 573, 597, 621, 645, 646, 648,
+    649, 651, 652,
+};
+
+static const MS_U16 iq_DOBC_offset[18] = {
+    0, 1, 2, 3, 5, 7, 9, 11, 13, 15, 17, 19, 35, 51, 67, 74,
+    81, 88,
+};
+
+static const MS_U16 iq_LSC_offset[12] = {
+    0, 1, 2, 4, 6, 7, 8, 10, 12, 76, 140, 204,
+};
+
+static const MS_U16 iq_ALSC_offset[17] = {
+    0, 1, 2, 3, 5, 7, 8, 9, 10, 12, 14, 40, 66, 68, 986, 1904,
+    2822,
+};
+
+static const MS_U16 iq_GAMA_16to12_offset[6] = {
+    0, 1, 31, 61, 93, 157,
+};
+
+static const MS_U16 iq_DPC_offset[32] = {
+    0, 1, 2, 3, 4, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25,
+    35, 45, 57, 67, 77, 89, 96, 112, 113, 114, 115, 116, 117, 122, 134, 146,
+};
+
+static const MS_U16 iq_ANTICT_offset[10] = {
+    0, 1, 2, 3, 4, 5, 6, 8, 9, 24,
+};
+
+static const MS_U16 iq_WDRLOC_offset[75] = {
+    0, 1, 2, 3, 4, 5, 6, 8, 10, 11, 12, 13, 29, 45, 46, 47,
+    48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 59, 60, 62, 64, 65, 66,
+    68, 70, 72, 73, 74, 75, 76, 77, 78, 79, 80, 82, 84, 85, 87, 89,
+    90, 91, 93, 100, 116, 147, 211, 213, 228, 260, 326, 392, 394, 406, 432, 458,
+    460, 472, 498, 524, 526, 538, 564, 590, 591, 601, 621,
+};
+
+static const MS_U16 iq_SpikeNR_offset[15] = {
+    0, 1, 2, 3, 4, 15, 39, 63, 64, 79, 95, 96, 97, 98, 122,
+};
+
+static const MS_U16 iq_DM_offset[30] = {
+    0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 21, 37, 45,
+    53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 67, 70,
+};
+
+static const MS_U16 iq_CCM_offset[8] = {
+    0, 1, 19, 21, 23, 25, 27, 59,
+};
+
+static const MS_U16 iq_HSV_offset[4] = {
+    0, 1, 25, 49,
+};
+
+static const MS_U16 iq_GAMA_C2A_ISP_offset[7] = {
+    0, 1, 513, 1025, 1537, 1538, 1540,
+};
+
+static const MS_U16 iq_R2Y_offset[4] = {
+    0, 1, 19, 20,
+};
+
+static const MS_U16 iq_YEE_offset[71] = {
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 43, 75, 76, 77,
+    78, 79, 80, 81, 85, 89, 93, 97, 98, 116, 132, 141, 147, 154, 160, 167,
+    173, 187, 201, 207, 221, 235, 244, 253, 255, 264, 273, 291, 309, 317, 323, 330,
+    337, 353, 354, 355, 371, 387, 396, 397, 398, 399, 400, 407, 413, 437, 439, 441,
+    443, 445, 446, 452, 459, 477, 495,
+};
+
+static const MS_U16 iq_XNR_offset[22] = {
+    0, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 22, 24, 25, 26,
+    27, 28, 29, 31, 32, 48,
+};
+
+static const MS_U16 iq_SIIR_offset[19] = {
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 20, 28, 36, 44,
+    52, 68, 84,
+};
+
+static const MS_U16 iq_PFC_offset[30] = {
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16,
+    17, 18, 19, 20, 22, 35, 63, 91, 92, 101, 121, 141, 173, 205,
+};
+
+static const MS_U16 iq_GNR_offset[54] = {
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16,
+    32, 40, 42, 44, 46, 48, 52, 53, 54, 70, 86, 102, 106, 110, 126, 150,
+    152, 154, 156, 158, 159, 160, 161, 166, 182, 198, 200, 201, 207, 208, 209, 225,
+    232, 240, 248, 255, 263, 279,
+};
+
+static const MS_U16 iq_YEE1_offset[51] = {
+    0, 1, 2, 3, 4, 5, 6, 7, 39, 40, 41, 42, 46, 50, 66, 75,
+    80, 81, 87, 96, 105, 107, 116, 125, 127, 129, 131, 133, 138, 144, 150, 164,
+    178, 196, 214, 222, 228, 235, 242, 258, 274, 275, 276, 277, 284, 290, 314, 316,
+    318, 320, 322,
+};
+
+static const MS_U16 iq_DARK_SHADING_offset[11] = {
+    0, 1, 3, 5, 7, 9, 11, 13, 15, 17, 18,
+};
+
+static const MS_U16 iq_ADJUV_offset[11] = {
+    0, 1, 2, 3, 8, 13, 19, 25, 31, 37, 43,
+};
+
+static const MS_U16 iq_YUVGAMA_offset[10] = {
+    0, 1, 2, 514, 770, 1026, 1027, 1029, 1031, 1033,
+};
+
+static const MS_U16 iq_YCUVM10_offset[6] = {
+    0, 1, 2, 3, 4, 8,
+};
+
+static const MS_U16 iq_COLORTRANS_offset[12] = {
+    0, 1, 2, 3, 21, 23, 25, 27, 29, 31, 33, 35,
+};
+
+static const MS_U16 iq_YC_CT_offset[17] = {
+    0, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29,
+    31,
+};
+
+static const MS_U16 iq_ITP_offset[28] = {
+    0, 62, 129, 147, 159, 176, 182, 214, 224, 299, 314, 344, 352, 356, 363, 367,
+    438, 460, 479, 509, 563, 614, 625, 636, 646, 652, 664, 681,
+};
 
 #endif

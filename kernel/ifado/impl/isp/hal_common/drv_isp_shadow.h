@@ -94,8 +94,8 @@ typedef struct
 typedef struct
 {
     MLoadLoayut_t Shd __attribute__((aligned(16)));
-    u8 dirty[9];
-    u8 dirtyShd[9];
+    u8 dirty[10];
+    u8 dirtyShd[10];
 } __attribute__((aligned(16))) DrvMloadShd_t;
 
 #endif

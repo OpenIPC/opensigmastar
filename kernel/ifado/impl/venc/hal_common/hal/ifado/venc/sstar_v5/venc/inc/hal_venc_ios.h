@@ -17,6 +17,8 @@ typedef struct
     void *pVenScndBase;
     void *pChipTopBase;
     void *pMiuNormalWayBase;
+    void *pVenUdmaBase;
+    void *pVenUdmaCtrlBase;
     uint8 u8WriteIdx;
     uint8 u8AbortFrameDone;
     uint8 u8VenBlockScl;

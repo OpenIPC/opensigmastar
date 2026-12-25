@@ -252,9 +252,9 @@ int LIBCAMERA_CameraIspRawStore(u32 nDevId, u32 nSerialCh, CameraRawStoreNode_e 
 
 int LIBCAMERA_CameraIspGetAeCurStatus(u32 nDevId, int nCh, CusAEInfo_t *pStatus);
 
-int LIBCAMERA_CameraIspAlgoLoadIqFile(u32 nDevId, u32 nCh, void **hnd);
+int LIBCAMERA_CameraIspAlgoLoadIqFile(u32 nDevId, void **hnd);
 
-void LIBCAMERA_CameraIspAlgoUnloadIqFile(u32 nDevId, u32 nSensorId, void **hnd);
+void LIBCAMERA_CameraIspAlgoUnloadIqFile(u32 nDevId, void **hnd);
 
 void CameraOS_MutexLock(u32 nDevId);
 

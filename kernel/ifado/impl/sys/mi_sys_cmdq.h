@@ -52,11 +52,23 @@ static inline MI_BOOL _MI_SYS_Cmdq_IsFenceGe(MI_U16 u16FirstFence, MI_U16 u16Sec
     return (MI_U32)delta > 0x7FFF ? FALSE : TRUE;
 }
 
+static inline MI_U16 _MI_SYS_Cmdq_GetNextSwFence(MI_SYS_Cmdq_Info_t *pstCMDQ)
+{
+    return pstCMDQ->u16LastKickOffFence + 1;
+}
+
 static inline MI_U32 _MI_SYS_Cmdq_GetCmdqSWDummyRegAddr(MI_SYS_Cmdq_Info_t *pstCMDQ)
 {
     MHAL_CMDQ_CmdqInterface_t *pstOriginalCMDQ = pstCMDQ->pstInterfaceData;
 
     return pstOriginalCMDQ->MHAL_CMDQ_CmdqGetSWDummyRegAddr(pstOriginalCMDQ);
+}
+
+static inline struct MHAL_CMDQ_CmdqInterface_s *_MI_SYS_Cmdq_GetPhaseMhalcmdq(MI_SYS_Cmdq_Info_t *pstCMDQ)
+{
+    if (!pstCMDQ)
+        return NULL;
+    return pstCMDQ->pstInterfaceData;
 }
 
 MI_SYS_Cmdq_Info_t *MI_SYS_Cmdq_GetCMDQ(MI_SYS_DevPass_t *pstDevPass);
@@ -72,6 +84,8 @@ void MI_SYS_Cmdq_InitMmapInfo(void);
 void MI_SYS_Cmdq_ExitMmapInfo(void);
 
 MI_BOOL MI_SYS_Cmdq_IsSWFenceDone(MI_SYS_Cmdq_Info_t *pstCMDQ, MI_U16 u16SWFence);
+
+MI_S32 MI_SYS_Cmdq_CalculatePts(MI_SYS_Cmdq_Info_t *pstCMDQ, MI_U16 u16SWFence, MI_U64 *pu64Pts, MI_BOOL bFinalRenderRoot);
 
 MI_S32 MI_SYS_Cmdq_Reset(MI_SYS_Cmdq_Info_t *pstCMDQ);
 

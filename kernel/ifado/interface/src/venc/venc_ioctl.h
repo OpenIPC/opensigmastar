@@ -623,4 +623,13 @@ struct MI_VENC_SetInputSourceConfig_s
 
 typedef struct MI_VENC_SetInputSourceConfig_s MI_VENC_SetInputSourceConfig_t;
 
+struct MI_VENC_GetLastHistoStaticInfo_s
+{
+    MI_VENC_DEV VeDev;
+    MI_VENC_CHN VeChn;
+    MI_VENC_FrameHistoStaticInfo_t stFrameHistoStaticInfo;
+};
+
+typedef struct MI_VENC_GetLastHistoStaticInfo_s MI_VENC_GetLastHistoStaticInfo_t;
+
 #endif

@@ -441,6 +441,11 @@ MI_S32 _MI_SYS_Cmdq_RegisterIsrCallBack(MI_SYS_Cmdq_Info_t *pstCMDQ, void *pData
     return MI_SUCCESS;
 }
 
+MI_S32 MI_SYS_Cmdq_CalculatePts(MI_SYS_Cmdq_Info_t *pstCMDQ, MI_U16 u16SWFence, MI_U64 *pu64Pts, MI_BOOL bFinalRenderRoot)
+{
+    return MI_SUCCESS;
+}
+
 MI_S32 MI_SYS_Cmdq_Reset(MI_SYS_Cmdq_Info_t *pstCMDQ)
 {
     MHAL_CMDQ_CmdqInterface_t *pstOriginalCMDQ;

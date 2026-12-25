@@ -30,6 +30,8 @@ struct MI_VENC_Utilization_s
     } d;
 };
 
+void mi_venc_ResetSw(MI_VENC_Utilization_t *pstUtil);
+
 void mi_venc_InitSw(MI_VENC_Utilization_t *pstUtil, MI_U32 u32ReportCnt, MI_U32 u32ReportTime, MI_VENC_UtilizationReportFunc pfnReportFunc, void *pUser);
 
 MI_BOOL mi_venc_RecSw(MI_VENC_Utilization_t *pstUtil, MI_U32 u32EndIdx, MI_U32 u32Value);

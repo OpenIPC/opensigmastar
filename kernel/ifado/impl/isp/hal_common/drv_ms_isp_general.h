@@ -680,5 +680,6 @@ struct _IspInsideLdcInfo
 typedef struct _IspInsideLdcInfo IspInsideLdcInfo_t;
 
 #define ISP_PART(var, type, off) (*(type *)((u8 *)&(var) + (off)))
+#define ISP_REG_BYTE(cfg, off) (*((volatile u8 *)(cfg) + (off)))
 
 #endif

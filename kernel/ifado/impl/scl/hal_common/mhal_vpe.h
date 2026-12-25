@@ -166,7 +166,8 @@ typedef enum
     E_MHAL_SCL_PATGEN_TYPE_DYNAMIC = 1,
     E_MHAL_SCL_PATGEN_TYPE_STATIC_TIMEGEN = 2,
     E_MHAL_SCL_PATGEN_TYPE_DYNAMIC_TIMEGEN = 3,
-    E_MHAL_SCL_PATGEN_TYPE = 4,
+    E_MHAL_SCL_PATGEN_TYPE_TOGGLE_TIMEGEN = 4,
+    E_MHAL_SCL_PATGEN_TYPE = 5,
 } MHalVpeSclPatgenType_t;
 
 typedef struct
@@ -195,7 +196,6 @@ typedef struct
 {
     MI_BOOL bEnable;
     MHalVpeSclPatgenType_t eType;
-    MI_SYS_WindowSize_t stSize;
 } MHalVpeSclPatgenConfig_t;
 
 typedef struct

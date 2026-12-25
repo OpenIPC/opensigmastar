@@ -278,6 +278,7 @@ struct MI_VENC_IMPL_EXTRA_CAPABILITY_s
     MI_BOOL bParallelChannelInqueue;
     MI_BOOL bGopSupport;
     MI_BOOL bBspRingSupport;
+    MI_BOOL bHwHandShakeSupport;
 };
 
 typedef struct MI_VENC_IMPL_EXTRA_CAPABILITY_s MI_VENC_IMPL_EXTRA_CAPABILITY_t;
@@ -420,13 +421,10 @@ struct MI_VENC_IMPL_InOutBuf_s
     MI_U16 u16RingBufHeight;
     MI_U16 u16FrameIdx;
     MI_U32 u32SourceSeqNum;
-    MI_U16 u16RingBufStartline;
     MI_U64 phyInputYUVBuf1;
-    MI_U64 u64phyInputYUVBuf1End;
     MI_U32 u32InputYUVBuf1Size;
     MI_U32 u32InputYUVBuf1Stride;
     MI_U64 phyInputYUVBuf2;
-    MI_U64 u64phyInputYUVBuf2End;
     MI_U32 u32InputYUVBuf2Size;
     MI_U32 u32InputYUVBuf2Stride;
     MI_U64 phyOutputBuf;
@@ -553,7 +551,7 @@ MI_S32 MI_VENC_IMPL_StartRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn);
 
 MI_S32 MI_VENC_IMPL_StartRecvPicEx(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_RecvPicParam_t *pstRecvParam);
 
-MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn);
+MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32 *pu32PendingCnt);
 
 MI_S32 MI_VENC_IMPL_Query(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnStat_t *pstStat);
 

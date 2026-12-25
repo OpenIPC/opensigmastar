@@ -1,6 +1,8 @@
 #ifndef _IMPL_ISP_HAL_COMMON_DRV_CAM_AUTOEXPOSURE_SIMPLE_H_
 #define _IMPL_ISP_HAL_COMMON_DRV_CAM_AUTOEXPOSURE_SIMPLE_H_
 
+#include "isp_3a_if.h"
+
 #include "../../common/hal_common/mhal_common.h"
 #include "ifado/iq_apiset.h"
 
@@ -44,5 +46,9 @@ struct __cam_ae_handle_t
 };
 
 typedef struct __cam_ae_handle_t cam_ae_handle_t;
+
+AeHandle DrvAeInit(ISP_CFG_BUF_HANDLE CfgHandle, AeInitParam_t *init_param, AeInput_t *input_param, AeOutput_t *output_param);
+MS_S32 DrvAeRelease(AeHandle Handle);
+MS_S32 DrvAeInitParamConversion(AeHandle Handle, AeInitParam_t *init_param);
 
 #endif

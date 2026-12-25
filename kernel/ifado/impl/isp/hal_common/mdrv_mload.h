@@ -20,4 +20,8 @@ int IspMLoadSetMemAllocator(MloadMemAllocator_t *ptMemAllocator);
 
 int IspMloadCombieSet(MLOAD_HANDLE handle, void *pMloadShd, MloadCmdqIf_t *pCmdqIF, u32 nMloadIdActType);
 
+const u16 *IspMLoadTableGet(MLOAD_HANDLE handle, int id);
+int IspMLoadGetWdrSize(void);
+void *IspMLoadConvertBuffAddr(int nMloadId, void *pMloadLayoutShd);
+
 #endif
