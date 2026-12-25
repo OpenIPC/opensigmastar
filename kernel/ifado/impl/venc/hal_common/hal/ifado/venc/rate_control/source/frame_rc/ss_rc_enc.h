@@ -56,11 +56,11 @@ enum ss_cvbr_state
 
 typedef struct
 {
-    s32 pic_type;
-    s32 curr_poc;
-    s32 qp;
-    s32 temporal_id;
-    s32 ref_poc[2];
+    u8 pic_type;
+    u8 curr_poc;
+    u8 qp;
+    u8 temporal_id;
+    u8 ref_poc[2];
 } fw_gop_entry_t;
 
 typedef struct
@@ -75,11 +75,11 @@ typedef struct
     FLOAT_T prevI_gradient;
     FLOAT_T prev_gradient;
     FLOAT_T pic_gradient;
-    int currI_gradient_cond;
-    int currP_gradient_cond;
-    int curr_gradient_cond;
+    u8 currI_gradient_cond;
+    u8 currP_gradient_cond;
+    u8 curr_gradient_cond;
     void *seq_param;
-    int warn_large_error;
+    u8 warn_large_error;
 } rc_grad_iqp_model_t;
 
 #endif

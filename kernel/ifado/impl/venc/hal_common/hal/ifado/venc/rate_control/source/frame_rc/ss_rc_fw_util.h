@@ -20,6 +20,22 @@ typedef struct
     int data[16];
 } fw_util_queue_t;
 
+void fw_util_queue_init(fw_util_queue_t *queue, int size);
+
+void fw_util_queue_put(fw_util_queue_t *queue, int item);
+
+int fw_util_queue_get(fw_util_queue_t *queue);
+
+int fw_util_queue_read(fw_util_queue_t *queue, int idx);
+
+int fw_util_queue_last_idx(fw_util_queue_t *queue);
+
+int fw_util_queue_empty(fw_util_queue_t *queue);
+
+int fw_util_queue_full(fw_util_queue_t *queue);
+
+int fw_util_queue_valid(fw_util_queue_t *queue);
+
 s32 fw_util_abs(s32 x);
 
 s32 fw_util_min(s32 x, s32 y);
@@ -32,9 +48,29 @@ s32 fw_util_min_max(s32 min, s32 max, s32 x);
 
 s64 fw_util_min_64b(s64 x, s64 y);
 
+s64 fw_util_max_64b(s64 x, s64 y);
+
 s64 fw_util_min_max_64b(s64 min, s64 max, s64 x);
 
+s32 fw_util_round_divide(s32 dividend, s32 divisor);
+
+u32 fw_util_min_max_ui(u32 min, u32 max, u32 x);
+
+s32 fw_util_divide_ceil(s32 x, s32 divisor);
+
+u32 fw_util_sqrt(u32 x);
+
 s32 fw_util_msb(s32 max_bit, s32 input);
+
+s32 fw_util_msb_u64(s32 max_bit, u64 input);
+
+u32 fw_util_ceil_log2(u32 x);
+
+s32 fw_util_align_floor(s32 x, s32 align);
+
+s32 fw_util_align_ceil(s32 x, s32 align);
+
+s32 fw_util_square(s32 x);
 
 FLOAT_T SWFINIT(s32 sig, s32 exp);
 
@@ -51,6 +87,8 @@ FLOAT_T SWFLOG2_wPrecision(FLOAT_T x, const int precision);
 FLOAT_T SWFPOW2_wPrecision(FLOAT_T x, const int precision);
 
 FLOAT_T SWFSQRT(FLOAT_T x);
+
+int FCONVERTtoI(FLOAT_T x);
 
 char *FCONVERTtoS(FLOAT_T x, char *szFloat);
 
