@@ -228,6 +228,7 @@ struct DRV_VIF_ChnCfg_s
     DRV_VIF_FrameRate_e frame_rate;
     u32 fps;
     u32 mask_sel;
+    u32 mask_chn;
     u32 line_cnt;
     void *pPrivateData;
     void (*OnChnEvent)(u32, DRV_VIF_EventType_e, void *);
@@ -267,24 +268,36 @@ struct DRV_VIF_OutputStat_s
     u32 nOutputHeight;
     u32 nSubOutputWidth;
     u32 nSubOutputHeight;
+    u8 u8ValidCnt;
+    u8 u8WdmaActive;
 };
 
 typedef struct DRV_VIF_OutputStat_s DRV_VIF_OutputStat_t;
 
 struct DRV_VIF_FrameInfo_s
 {
+    u64 u64PhyAddr;
     u64 u64Pts;
     u64 u64MetaData;
-    u64 u64DoneBase;
-    u64 u64CurrentWrite;
-    u64 u64DVAddr;
-    u32 u32CurrentTime;
+    u8 bEof;
+    u8 bDoubleFrame;
+    u8 bOverWrite;
     u32 u32Custom;
-    u8 u8ValidCnt;
-    u8 u8WdmaInactive;
+    u32 u32DoneTime;
 };
 
 typedef struct DRV_VIF_FrameInfo_s DRV_VIF_FrameInfo_t;
+
+#define DRV_VIF_FRAME_INFO_MAX 4
+
+struct DRV_VIF_FrameInfoList_s
+{
+    u32 u32FrameNum;
+    u32 u32CurrentTime;
+    DRV_VIF_FrameInfo_t stFrame[DRV_VIF_FRAME_INFO_MAX];
+};
+
+typedef struct DRV_VIF_FrameInfoList_s DRV_VIF_FrameInfoList_t;
 
 struct DRV_VIF_SensorResumeParm_s
 {

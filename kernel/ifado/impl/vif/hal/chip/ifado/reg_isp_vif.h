@@ -200,10 +200,7 @@ typedef struct
     unsigned int : 16;
     unsigned int reg_vif_ch0_frame_mask_clr_all_vc : 4;
     unsigned int : 28;
-    unsigned int reg_vif_ch0_crop_en_all_vc0 : 1;
-    unsigned int reg_vif_ch0_crop_en_all_vc1 : 1;
-    unsigned int reg_vif_ch0_crop_en_all_vc2 : 1;
-    unsigned int reg_vif_ch0_crop_en_all_vc3 : 1;
+    unsigned int reg_vif_ch0_crop_en_all_vc : 4;
     unsigned int : 28;
     unsigned int : 32;
     unsigned int : 32;

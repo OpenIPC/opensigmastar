@@ -40,7 +40,7 @@ struct VifEventHandle_s
 {
     VifEventCBInfo_t *ispscl_cbs;
     VifEventCallBack_t event_cbs[8];
-    VifFrameEventCallBack_t frame_event_cbs[3];
+    VifFrameEventCallBack_t frame_event_cbs[2];
 };
 
 typedef struct VifEventHandle_s VifEventHandle_t;
@@ -61,6 +61,6 @@ s32 DRV_VIF_ShowAffIsrStat(u32 aff, void *m);
 
 s32 DRV_VIF_ShowIsrStat(u32 ch, void *m);
 
-void DRV_VIF_RunEventCb(u32 chn_id, DRV_VIF_EventType_e event_type);
+void DRV_VIF_RunEventCb(VifSubdev_t *chn_sd, DRV_VIF_EventType_e event_type);
 
 #endif
