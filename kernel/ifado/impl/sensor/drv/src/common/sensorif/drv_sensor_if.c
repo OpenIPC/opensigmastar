@@ -393,16 +393,18 @@ MI_S32 DRV_SENSOR_IF_GetInfo(MI_U32 nSNRPadID, MI_SNR_PADInfo_t *pInfo)
         return -1;
     }
 
+    CamOsMemset(pInfo, 0, sizeof(MI_SNR_PADInfo_t));
+
     switch (pSensor->sif_bus)
     {
         case CUS_SENIF_BUS_PARL:
         case CUS_SENIF_BUS_BT601:
             pInfo->eIntfMode = E_MI_SNR_MODE_DIGITAL_CAMERA;
-            pInfo->unIntfAttr.stMipiAttr.u32DataFormat = pSensor->interface_attr.attr_mipi.mipi_data_format;
-            pInfo->unIntfAttr.stMipiAttr.u32LaneNum = pSensor->interface_attr.attr_mipi.mipi_lane_num;
             break;
         case CUS_SENIF_BUS_MIPI:
             pInfo->eIntfMode = E_MI_SNR_MODE_MIPI;
+            pInfo->unIntfAttr.stMipiAttr.u32DataFormat = pSensor->interface_attr.attr_mipi.mipi_data_format;
+            pInfo->unIntfAttr.stMipiAttr.u32LaneNum = pSensor->interface_attr.attr_mipi.mipi_lane_num;
             break;
         case CUS_SENIF_BUS_BT656:
             pInfo->eIntfMode = E_MI_SNR_MODE_BT656;
@@ -421,15 +423,16 @@ MI_S32 DRV_SENSOR_IF_GetInfo(MI_U32 nSNRPadID, MI_SNR_PADInfo_t *pInfo)
             break;
     }
 
-    pInfo->u32PlaneCount++;
-
-    switch (pSensor->interface_attr.attr_mipi.mipi_hdr_mode)
+    switch (pSensor->sif_bus == CUS_SENIF_BUS_MIPI ? pSensor->interface_attr.attr_mipi.mipi_hdr_mode : CUS_HDR_MODE_NONE)
     {
         case CUS_HDR_MODE_NONE:
             pInfo->eHDRMode = E_MI_SNR_HDR_TYPE_OFF;
             break;
         case CUS_HDR_MODE_SONY_DOL:
             pInfo->eHDRMode = E_MI_SNR_HDR_TYPE_DOL;
+            break;
+        case CUS_HDR_MODE_DCG:
+            pInfo->eHDRMode = E_MI_SNR_HDR_TYPE_DCG;
             break;
         case CUS_HDR_MODE_VC:
             pInfo->eHDRMode = E_MI_SNR_HDR_TYPE_VC;
@@ -450,7 +453,7 @@ MI_S32 DRV_SENSOR_IF_GetInfo(MI_U32 nSNRPadID, MI_SNR_PADInfo_t *pInfo)
 
     if (nPlaneMode)
     {
-        if (pSensor->interface_attr.attr_mipi.mipi_hdr_fusion_type != CUS_HDR_FUSION_TYPE_NONE)
+        if (pSensor->sif_bus == CUS_SENIF_BUS_MIPI && pSensor->interface_attr.attr_mipi.mipi_hdr_fusion_type != CUS_HDR_FUSION_TYPE_NONE)
             pInfo->eHDRFusionType = (MI_SNR_HDRFusionType_e)pSensor->interface_attr.attr_mipi.mipi_hdr_fusion_type;
         else
             pInfo->eHDRFusionType = E_MI_SNR_HDR_FUSION_TYPE_2T1;
@@ -460,7 +463,6 @@ MI_S32 DRV_SENSOR_IF_GetInfo(MI_U32 nSNRPadID, MI_SNR_PADInfo_t *pInfo)
 
     pInfo->bEarlyInit = SENSORIF_EARLYINIT_IsEarlyInitEnabled(nSNRPadID) ? TRUE : FALSE;
 
-    pInfo->u32PlaneCount = 0;
     for (i = 0; i < SENSOR_IF_PLANE_NUM; i++)
     {
         if (!g_astDrvSensorCtx[nSNRPadID].pSensorHandle[i + 1])
@@ -1101,7 +1103,7 @@ MI_S32 DRV_SENSOR_IF_GetPlaneInfo(MI_U32 nSNRPadID, MI_U32 nPlaneID, MI_SNR_Plan
         return -1;
 
     CamOsMemset(pInfo, 0, sizeof(MI_SNR_PlaneInfo_t));
-    CamOsStrncpy((char *)pInfo->s8SensorName, pSensor->strSensorStreamName, CamOsStrlen(pSensor->strSensorStreamName));
+    CamOsStrncpy((char *)pInfo->s8SensorName, pSensor->strSensorStreamName, sizeof(pInfo->s8SensorName) - 1);
     pInfo->u32PlaneID = nPlaneID;
     pInfo->eHdrSrc = E_MI_SNR_HDR_SOURCE_VC0;
     pSnrRes = &pSensor->video_res_supported.res[pSensor->video_res_supported.ulcur_res];
@@ -1627,6 +1629,7 @@ MI_S32 DRV_SENSOR_IF_GetRes(MI_U32 nSNRPadID, MI_U32 res_idx, MI_SNR_Res_t *res)
 
     if (nRes)
     {
+        CamOsMemset(res, 0, sizeof(MI_SNR_Res_t));
         res->stCropRect.u16X = nRes->u16crop_start_x;
         res->stCropRect.u16Y = nRes->u16crop_start_y;
         res->stCropRect.u16Width = nRes->u16width;
@@ -1635,7 +1638,7 @@ MI_S32 DRV_SENSOR_IF_GetRes(MI_U32 nSNRPadID, MI_U32 res_idx, MI_SNR_Res_t *res)
         res->stOutputSize.u16Height = nRes->u16OutputHeight;
         res->u32MaxFps = nRes->u16max_fps;
         res->u32MinFps = nRes->u16min_fps;
-        CamOsStrncpy((char *)res->strResDesc, nRes->strResDesc, CamOsStrlen(nRes->strResDesc));
+        CamOsStrncpy((char *)res->strResDesc, nRes->strResDesc, sizeof(res->strResDesc) - 1);
         return 0;
     }
     else
@@ -1687,6 +1690,7 @@ MI_S32 DRV_SENSOR_IF_GetCurRes(MI_U32 nSNRPadID, MI_U8 *cur_idx, MI_SNR_Res_t *r
 
     if (nRes)
     {
+        CamOsMemset(res, 0, sizeof(MI_SNR_Res_t));
         *cur_idx = nIdx;
         res->stCropRect.u16X = nRes->u16crop_start_x;
         res->stCropRect.u16Y = nRes->u16crop_start_y;
@@ -1696,7 +1700,7 @@ MI_S32 DRV_SENSOR_IF_GetCurRes(MI_U32 nSNRPadID, MI_U8 *cur_idx, MI_SNR_Res_t *r
         res->stOutputSize.u16Height = nRes->u16OutputHeight;
         res->u32MaxFps = nRes->u16max_fps;
         res->u32MinFps = nRes->u16min_fps;
-        CamOsStrncpy((char *)res->strResDesc, nRes->strResDesc, CamOsStrlen(nRes->strResDesc));
+        CamOsStrncpy((char *)res->strResDesc, nRes->strResDesc, sizeof(res->strResDesc) - 1);
         return 0;
     }
     else
@@ -1821,7 +1825,7 @@ MI_S32 DRV_SENSOR_IF_GetAnadecSrcAttr(MI_U32 nSNRPadID, MI_U32 nPlaneID, MI_SNR_
             psrcAttr->eFormat = E_MI_SNR_ANADEC_FORMAT_PAL;
             break;
         default:
-            SNR_LOG(SNR_LOG_ERR, "[%s]  Error BT656 Src format err %d\n", __FUNCTION__, psrcAttr->eFormat);
+            SNR_LOG(SNR_LOG_ERR, "[%s]  Error BT656 Src format err %d\n", __FUNCTION__, stBt656SrcType.eFormat);
             psrcAttr->eFormat = E_MI_SNR_ANADEC_FORMAT_NUM;
             break;
     }
@@ -2925,6 +2929,7 @@ MI_S32 DRV_SENSOR_IF_ShowInfo(void *m)
 
         if (SENSORIF_EARLYINIT_IsEarlyInitEnabled(nSNRPadID))
         {
+            SENSORIF_EARLYINIT_GetEarlyInitInfo(nSNRPadID, &tEarlyInfo);
             if (tEarlyInfo.eIfBusType > EARLYINIT_BUS_TYPE_BT1120)
                 tEarlyInfo.eIfBusType = 5;
             if (tEarlyInfo.eBayerID > E_EARLYINIT_SNR_BAYER_GB)
@@ -2932,12 +2937,11 @@ MI_S32 DRV_SENSOR_IF_ShowInfo(void *m)
             if (tEarlyInfo.ePixelDepth > EARLYINIT_DATAPRECISION_16)
                 tEarlyInfo.ePixelDepth = 5;
 
-            SENSORIF_EARLYINIT_GetEarlyInitInfo(nSNRPadID, &tEarlyInfo);
             CamProcSeqPrintf(m, "--- Earlyinit Info (%x:%d) ---\n", tEarlyInfo.eEarlyinitType, tEarlyInfo.u8StreamOnoff);
             CamProcSeqPrintf(m, "EarlyInit:\tEnable=%d, BUS:%s ResID=%d HDR:%d W=%d, H=%d, X=%d, Y=%d Fps=%d\n",
                              SENSORIF_EARLYINIT_IsEarlyInitEnabled(nSNRPadID), _StrEarlyinitBus[tEarlyInfo.eIfBusType], tEarlyInfo.u8ResId, tEarlyInfo.u8HdrMode,
                              tEarlyInfo.u32Width, tEarlyInfo.u32Height, tEarlyInfo.u32CropX, tEarlyInfo.u32CropY, tEarlyInfo.u32FpsX1000);
-            CamProcSeqPrintf(m, "\tShutter      :\t%d us", tEarlyInfo.u32ShutterUs, tEarlyInfo.u32ShutterShortUs, tEarlyInfo.u32ShutterMedUs);
+            CamProcSeqPrintf(m, "\tShutter      :\t%d us", tEarlyInfo.u32ShutterUs);
             if (tEarlyInfo.u8HdrMode)
             {
                 CamProcSeqPrintf(m, "\tSef:%d us", tEarlyInfo.u32ShutterShortUs);
@@ -2960,6 +2964,7 @@ MI_S32 DRV_SENSOR_IF_ShowInfo(void *m)
         else
             CamProcSeqPrintf(m, "EarlyInit:\tEnable=0\n");
 
+        nVal = 0;
         DRV_SENSOR_IF_GetFPS(nSNRPadID, &nVal);
         CamProcSeqPrintf(m, "Fps x1000:\t%d\n", nVal);
         DRV_SENSOR_IF_GetPlaneMode(nSNRPadID, &nPlaneMode);
@@ -2994,6 +2999,7 @@ MI_S32 DRV_SENSOR_IF_ShowInfo(void *m)
                                      : tInfo.eBayerId == E_MI_SYS_PIXEL_RGBIR_G2   ? "RGBIR_G2"
                                      : tInfo.eBayerId == E_MI_SYS_PIXEL_RGBIR_I0   ? "RGBIR_I0"
                                      : tInfo.eBayerId == E_MI_SYS_PIXEL_RGBIR_G3   ? "RGBIR_G3"
+                                     : tInfo.eBayerId == E_MI_SYS_PIXEL_RGBIR_I1   ? "RGBIR_I1"
                                                                                    : "UNKNOWN");
                     CamProcSeqPrintf(m, "\tPixPrecision :\t%s bit (%d)\n", _StrEPixFmt[tInfo.ePixPrecision], tInfo.ePixPrecision);
                     CamProcSeqPrintf(m, "\tPixel        :\t%d (%d+ %d*%d + BId = %d)\n", tInfo.ePixel, E_MI_SYS_PIXEL_FRAME_RGB_BAYER_BASE, tInfo.ePixPrecision, E_MI_SYS_PIXEL_BAYERID_MAX,
