@@ -143,6 +143,24 @@ drives the line from the flag instead: the message is gone and the line
 fires 60 times a second (see below). Panel functions beyond init are not exercised (no panel).
 Nothing has run on hardware yet.
 
+## The decoder's channel messages
+
+`mi_vdec` prints a `[WRN]` line for every step of a decoder channel's life
+(create, start, a buffer's allocation and release, stop, destroy), a dozen for
+one picture decoded on the side. They do not follow `debug_level`: the module
+keeps a print level of its own in `_stVdecDbgInfo`, which
+`_MI_VDEC_CreateDevice` sets to 1 whenever an application opens the decoder,
+so a level set from a script lasts only until the application's next start.
+`open_mi_vdec` sets it to its parameter `print_level` there instead, 0 unless
+asked: those lines only. The module's errors, decode timeouts and a full
+stream buffer do not follow this level and are printed as before.
+
+- `insmod open_mi_vdec.ko print_level=1`, or
+  `/sys/module/open_mi_vdec/parameters/print_level`: from the application's
+  next start.
+- `echo setprint 0 1 > /proc/mi_modules/mi_vdec/mi_vdec0`: now (the first
+  number is where to: 0 `printk`, 1 `mi_sys`'s log).
+
 ## The display interrupt
 
 `fbdev` has no interrupt of its own. It asks the display HAL for display
