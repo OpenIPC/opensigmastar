@@ -14,4 +14,6 @@ E_CODEC_RET HalVencOpsEncDone(ST_HalSeqParam *pstSeqParam, ST_HalFrameParam *pst
 
 E_CODEC_RET HalVencOpsCheckStatus(ST_HalSeqParam *pstSeqParam, codec_status_e *peCodecStatus);
 
+E_CODEC_RET HalVencOpsFlushCfg(ST_HalSeqParam *pstSeqParam, ST_HalFrameParam *pstFrameParam);
+
 #endif

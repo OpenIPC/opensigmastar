@@ -48,6 +48,11 @@ typedef struct
     VcodecCtxRecStatic_t stRecStat[3];
 } ST_DrvVencCtx;
 
+typedef struct
+{
+    uint8 u8AvcNoReorder;
+} ST_DrvVencUserCfg;
+
 void DrvVencDumpBuffer(ST_DrvVencCtx *pstCtx, const uint8 *pu8Path);
 
 E_CODEC_RET DrvVencCtxInitRegMapBufAddr(ST_DrvVencCtx *pstCtx);
@@ -66,6 +71,6 @@ E_CODEC_RET DrvVencCtxStreamOn(ST_DrvVencCtx *pstCtx);
 
 E_CODEC_RET DrvVencCtxStreamOff(ST_DrvVencCtx *pstCtx);
 
-E_CODEC_RET DrvVencCtxAcquire(ST_DrvVencCtx **ppstCtx, E_VCODEC_TYPE eVencEngType);
+E_CODEC_RET DrvVencCtxAcquire(void *pstDrvVencDev, ST_DrvVencCtx **ppstCtx, E_VCODEC_TYPE eVencEngType, uint32 u32InstId, ST_DrvVencUserCfg *pstUserCfg);
 
 #endif

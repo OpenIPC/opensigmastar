@@ -94,8 +94,10 @@ typedef struct
     unsigned char u8UserInited;
     unsigned char u8MutiCmdEnable;
     unsigned char u8RamlogEnable;
+    unsigned char u8OnlyRingChnSetBlockScl;
     short unsigned int u16RegisterNum;
     unsigned int u32RamLogAddr;
+    unsigned int u32CmdqRegBase;
     unsigned int u32RiscvClk;
 } __attribute__((aligned(4))) ST_FwRiscvDev;
 

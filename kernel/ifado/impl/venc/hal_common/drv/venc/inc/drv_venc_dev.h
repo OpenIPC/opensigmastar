@@ -98,4 +98,16 @@ E_CODEC_RET DrvVencAbortFrame(ST_DrvVencDev *pstDrvVencDev, uint8 u8AbortFrameId
 
 E_CODEC_RET DrvVencEnableHskMode(ST_DrvVencDev *pstDrvVencDev, uint8 u8EnableHskMode);
 
+uint32 DrvVencDevHandle2DevId(void *pDev);
+
+E_CODEC_RET DrvVencDebugWriteDumpDbg(char *u8FileName, uint32 u32DumpLen, ST_DrvVencDev *pstVencDev, uint32 u32BaseValue);
+
+E_CODEC_RET DrvVencDebugWriteDumpRiscReg(ST_DrvVencDev *pstVencDev);
+
+E_CODEC_RET DrvVencDebugWriteDumpDebugReg(ST_DrvVencDev *pstVencDev);
+
+E_CODEC_RET DrvVencSetTraceEventDump(ST_DrvVencDev *pstVencDev, uint64 u64DumpEvent, uint32 u32DumpWrapEvent, uint64 u64DumpBufSize);
+
+E_CODEC_RET DrvVencDumpTraceToFile(ST_DrvVencDev *pstVencDev, uint8 *pu8DumpPath);
+
 #endif

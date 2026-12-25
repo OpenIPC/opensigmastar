@@ -193,10 +193,24 @@ typedef struct
 
 typedef struct
 {
+    uint8 u8BitstreamRestrictionFlag;
+    uint8 u8MvsOverPicBoundariesFlag;
+    uint32 u32MaxBytesPerPicDenom;
+    uint32 u32MaxBitsPerMbDenom;
+    uint8 u8Log2MaxMvLengthHor;
+    uint8 u8Log2MaxMvLengthVer;
+    uint8 u8MaxNumReorderFrames;
+    uint8 u8MaxDecFrameBuffering;
+} ST_HalMfeBitstreamRestriction;
+
+typedef struct
+{
     ST_HalMfeAspectRationInfo stAspectRatioInfo;
     ST_MfeOverscanInfo stOverscanInfo;
     ST_HalMfeVideoSignal stVideoSignal;
     ST_HalMfeTimingInfo stTimingInfo;
+    uint8 u8PicStructPresentFlag;
+    ST_HalMfeBitstreamRestriction stBitstreamRestriction;
 } ST_HalMfeVui;
 
 typedef struct

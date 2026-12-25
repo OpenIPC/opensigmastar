@@ -516,7 +516,6 @@ typedef struct MHAL_VENC_ProcDebugParams_s MHAL_VENC_ProcDebugParams_t;
 struct MHAL_VENC_IMPL_Scalinglist_s
 {
     MI_S32 s32Scalinglist;
-    MI_S32 s32InputRamdomScalinglist;
     unsigned char scalinglist_intra4x4_luma[16];
     unsigned char scalinglist_inter4x4_luma[16];
     unsigned char scalinglist_intra8x8_luma[64];

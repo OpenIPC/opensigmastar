@@ -11,6 +11,6 @@ E_CODEC_RET HalVencRcSetSadDefaultParameter(ST_HalSadInfo *pstSadInfo);
 
 E_CODEC_RET HalVencRcSetHalAlgDefaultParameter(ST_HalSeqParam *pstSeqParam, E_VCODEC_TYPE eVencEngType);
 
-E_CODEC_RET HalVencRcGetHalDefaultParam(void *pstVencHalParam, E_VENC_HalDefaultParamType_e eHalDefaultParamType);
+E_CODEC_RET HalVencRcGetHalDefaultParam(void *pstVencHalParam, void *pstRcSeqParam, E_VENC_HalDefaultParamType_e eHalDefaultParamType);
 
 #endif
