@@ -1057,15 +1057,11 @@ extern IspIsrStatis_t g_stIspInts[1];
 
 u8 g_u8WdrEnable = 1;
 
-u32 g_u32IspRstDelay = 2;
-
 u32 g_u32IspHalRotHblk;
 
+u32 g_u32IspRstDelay = 2;
+
 u32 g_u32IspHalTnrDscRingLines = 0x10;
-
-u16 g_u16IspHalTnrWdmaWreqth = 0x80;
-
-u16 g_u16IspHalTnrWdmaWsize = 5;
 
 u32 g_u32IspHalLogFlag;
 
@@ -1082,34 +1078,6 @@ u32 g_u32IspWdrBg2Ly2S;
 u32 g_u32IspWdrBg2Ly3S;
 
 static unsigned int g_uIspDnrBnRatio = 1;
-
-const int QuantDivisor[17] = {1, 2, 4, 8, 0x10, 0x20, 0x40, 0x80, 0x100, 0x200, 0x400, 0x800, 0x1000, 0x2000, 0x4000, 0x8000, 0x10000};
-
-const int QuantOffset[17] = {0, 0, 1, 3, 7, 0xF, 0x1F, 0x3F, 0x7F, 0xFF, 0x1FF, 0x3FF, 0x7FF, 0xFFF, 0x1FFF, 0x3FFF, 0x7FFF};
-
-int qlevel_luma_8bpc[16] = {0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 5, 6, 7};
-
-int qlevel_chroma_8bpc[16] = {0, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 8, 8, 8};
-
-int qlevel_luma_10bpc[20] = {0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 7, 8, 9};
-
-int qlevel_chroma_10bpc[20] = {0, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 0xA, 0xA, 0xA};
-
-int qlevel_luma_12bpc[24] = {0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 9, 0xA, 0xB};
-
-int qlevel_chroma_12bpc[24] = {0, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 0xA, 0xA, 0xB, 0xC, 0xC, 0xC};
-
-int qlevel_luma_14bpc[28] = {0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 0xA, 0xA, 0xB, 0xB, 0xB, 0xC, 0xD};
-
-int qlevel_chroma_14bpc[28] = {0, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 0xA, 0xA, 0xB, 0xB, 0xC, 0xC, 0xD, 0xE, 0xE, 0xE};
-
-int qlevel_luma_16bpc[32] = {0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 0xA, 0xA, 0xB, 0xB, 0xC, 0xC, 0xD, 0xD, 0xD, 0xE, 0xF};
-
-int qlevel_chroma_16bpc[32] = {0, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 0xA, 0xA, 0xB, 0xB, 0xC, 0xC, 0xD, 0xD, 0xE, 0xE, 0xF, 0x10, 0x10, 0x10};
-
-dsc_cmd_args_t g_tDscCmdArgs;
-
-dsc_cfg_t g_tDscCodec;
 
 u64 g_u64FrameClockTotalCosted;
 

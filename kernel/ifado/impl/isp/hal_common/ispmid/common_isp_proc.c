@@ -143,13 +143,6 @@ MS_BOOL MHalVpeIspGetSensorPad(MS_U32 uDevId, MS_U32 uChnId, MhalVpeIspGetSnrPad
 static IspFrameMetaData_t g_tIspFrameMetaDataPool[16];
 static IspFramePtsData_t g_tIspFramePtsData[16];
 static unsigned int g_nIspFramePtsDataIndex;
-int ispinfo_output;
-int ir_led;
-int ir_cut;
-int als_value;
-int fw_ver;
-int iq_ver;
-int hdr_dbg;
 u32 COMMON_ISP_PROC_FrameMetaDataInfoGet(int param_1, u32 param_2, int *param_3);
 
 void COMMON_ISP_PROC_Cus3aTriggerFrameEvent(CommonIspChData_t *pIspChData, u32 u3aMask)
