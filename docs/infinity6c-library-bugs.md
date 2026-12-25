@@ -175,6 +175,9 @@ fix would change what a correct program sees today.
 | eptz, eptzLinux | errors | memory, files and cJSON trees were not released |
 | eptz, eptzLinux | angles between 180 and 220 degrees | the table was read without the weight between its points, so the map had steps |
 | eptz, eptzLinux | after a failed run | every later call was refused |
+| eptzLinux | a program that asks for the size of a map and then gives up | every later call was refused |
+| eptzLinux | `region_overlap_virtical_calculation` | never found the lower end of an overlap |
+| eptzLinux | `find_horizontal_min_value_from_two_map`, `region_map_find_max_x`, `region_map_find_max_y` | checked the wrong map; checked one neighbour less than the matching minimum functions |
 | eptz | `RSC_calculate` | ignored the centre it was given |
 | eptz | reported size of a map | 16 bytes too small. A program that adds them itself still works: 16 spare zero bytes follow the map |
 | eptzLinux | `mi_eptz_cjson_parse` | wrote one entry per view, beyond a caller with one entry. **It now fills only the first**; read the others with `mi_eptz_cjson_fill_eptzPara` |

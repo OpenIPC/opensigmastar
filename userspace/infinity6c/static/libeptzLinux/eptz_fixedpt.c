@@ -276,7 +276,7 @@ int eptz_lib_parameter_set(eptz_data *apteptzData, mi_eptz_para *aptmi_erp_para)
     if (DEB_MSG_LEVL == 0)
         DEB_MSG_LEVL = DEB_LEVEL_ERR;
 
-    if (apteptzData->bin_status == BIN_RUN && apteptzData->error_state != MI_EPTZ_ERR_NONE)
+    if (apteptzData->bin_status == BIN_RUN)
     {
         apteptzData->error_state = MI_EPTZ_ERR_NONE;
         apteptzData->bin_status = BIN_DONE;
