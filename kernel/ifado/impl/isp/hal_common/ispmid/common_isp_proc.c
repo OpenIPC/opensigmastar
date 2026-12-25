@@ -123,7 +123,7 @@ MS_BOOL COMMON_ISP_PROC_ContextSwitch(MS_U32 uDevId, MS_U32 uChnId, MHAL_CMDQ_Cm
 MS_BOOL COMMON_ISP_PROC_ContextSwitchDone(MS_U32 uDevId, MS_U32 uChnId);
 void COMMON_ISP_PROC_SensorFrameDoneProc(void *pData, void *pParam);
 void COMMON_ISP_PROC_SensorFrameDoneISR(void *pData, void *pDevId);
-MS_BOOL COMMON_ISP_PROC_CheckDmaAlignment(MHalVpeIspExtDmaBufferConfig_t *pstExtDmaCfg, u8 strideCheckAligment, u32 codeLine);
+MS_BOOL COMMON_ISP_PROC_CheckDmaAlignment(const MHalVpeIspExtDmaBufferConfig_t *pstExtDmaCfg, u8 strideCheckAligment, u32 codeLine);
 MS_BOOL COMMON_ISP_PROC_FillOutDmaConfigByExtDma(u32 nIspDevId, u32 nIspCh, const MHalVpeIspExtDmaBufferConfig_t *pstDmaCfg, CameraRawStoreCfg_t *ptCfg);
 MS_BOOL COMMON_ISP_PROC_FillOutDmaConfigByIrDma(u32 nIspDevId, u32 nIspCh, const MHalVpeIspIrDmaBufferConfig_t *pstIrDmaCfg, CameraRawStoreCfg_t *ptCfg);
 MS_BOOL COMMON_ISP_PROC_ProcessOutDma(MS_U32 uDevId, MS_U32 uChnId, MHAL_CMDQ_CmdqInterface_t *pstCmdQInfo, const MHalVpeIspProcessConfig_t *pstProcessCfg);
@@ -594,7 +594,7 @@ void COMMON_ISP_PROC_SensorFrameDoneISR(void *pData, void *pDevId)
             {
                 DRV_ISP_WORK_ThreadWqAddInIsr(stMSU32s[0], COMMON_ISP_PROC_SensorFrameDoneProc,
                                               g_stCommonIspDev + stMSU32s[0],
-                                              (void *)(u32Val & 0xffff | (int)pData << 0x10));
+                                              (void *)((u32Val & 0xffff) | (int)pData << 0x10));
             }
         }
     }
@@ -987,7 +987,6 @@ MS_BOOL MHalVpeIspGetCus3AParams(MS_U32 uDevId, MS_U32 uChnId, MhalVpeIspCus3APa
 {
     MS_BOOL bVal;
     int s32Val;
-    u32 u32Val;
     MS_U32 stMSU32;
     CusAEInfo_t stCusAEInfo;
 
@@ -1000,7 +999,7 @@ MS_BOOL MHalVpeIspGetCus3AParams(MS_U32 uDevId, MS_U32 uChnId, MhalVpeIspCus3APa
         pstCus3AParams->u32SensorGain = stCusAEInfo.SensorGain;
         pstCus3AParams->u32CurFPS = stCusAEInfo.CurFPS;
         pstCus3AParams->u32IspGain = stCusAEInfo.IspGain;
-        pstCus3AParams->u32IsoGain = stCusAEInfo.SensorGain * stCusAEInfo.IspGain + 0x80000 >> 0x14;
+        pstCus3AParams->u32IsoGain = (stCusAEInfo.SensorGain * stCusAEInfo.IspGain + 0x80000) >> 0x14;
         pstCus3AParams->u32Reserved = 0x5a;
         s32Val = LIBCAMERA_CameraIspGetHistDelayIndex(uDevId, uChnId, &stMSU32);
         if (s32Val != 0)
@@ -1224,7 +1223,7 @@ MS_BOOL COMMON_ISP_PROC_FrameMetaDataInfoSetNextPts(MS_U32 uDevId, MS_U32 uChnId
     return 0;
 }
 
-MS_BOOL COMMON_ISP_PROC_CheckDmaAlignment(MHalVpeIspExtDmaBufferConfig_t *pstExtDmaCfg, u8 strideCheckAligment, u32 codeLine)
+MS_BOOL COMMON_ISP_PROC_CheckDmaAlignment(const MHalVpeIspExtDmaBufferConfig_t *pstExtDmaCfg, u8 strideCheckAligment, u32 codeLine)
 {
     if ((pstExtDmaCfg->stCropInfo.bCropEn && (pstExtDmaCfg->stCropInfo.stCropWin.u16Width & 0x1)) || pstExtDmaCfg->u32Stride[0] % strideCheckAligment || pstExtDmaCfg->u32Stride[1] % strideCheckAligment)
     {

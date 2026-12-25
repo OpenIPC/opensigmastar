@@ -2217,7 +2217,7 @@ MS_S32 IQ_API20_SET_GAMA_C2A_ISP(iq_handle_t *handle, MS_U8 isoind)
             pVal8 = &(handle->IQAPI20).GMA.stAuto;
             pVal7 = (handle->iq_api20).IQ_HSV[15].data + 0x32;
             s32Val3 = 0;
-            u32Val2 = handle->IqInput->nGMBlendRatio - 1 & 0xffff;
+            u32Val2 = (handle->IqInput->nGMBlendRatio - 1) & 0xffff;
             s32Val = 0x400 - u32Val2;
             do
             {
@@ -2690,7 +2690,7 @@ MS_S32 IQ_API20_SET_ALSC(iq_handle_t *handle, MS_U8 isoind)
                     u32Val = u32Val3 & 0xff;
                     if (u32Val3 > 12)
                     {
-                        u32Val2 = u32Val2 - 1 & 0xff;
+                        u32Val2 = (u32Val2 - 1) & 0xff;
                         *pVal = src[u32Val2];
                         goto next14;
                     }
@@ -2854,7 +2854,7 @@ MS_S32 IQ_API20_SET_ALSC(iq_handle_t *handle, MS_U8 isoind)
                     }
                     *pVal = 0x04;
                 next13:
-                    u32Val2 = u32Val2 + 1 & 0xff;
+                    u32Val2 = (u32Val2 + 1) & 0xff;
                 next14:
                     u32Val3++;
                     pVal++;
@@ -2869,7 +2869,7 @@ MS_S32 IQ_API20_SET_ALSC(iq_handle_t *handle, MS_U8 isoind)
                     u32Val = u32Val2 & 0xff;
                     if (u32Val2 > 7)
                     {
-                        u32Val3 = u32Val3 - 1 & 0xff;
+                        u32Val3 = (u32Val3 - 1) & 0xff;
                         *pVal = pVal2[u32Val3];
                         goto next21;
                     }
@@ -2953,7 +2953,7 @@ MS_S32 IQ_API20_SET_ALSC(iq_handle_t *handle, MS_U8 isoind)
                             goto next19;
                         (handle->IQAPI20).ALSC.u8DeltaLutY[6] = '\b';
                     }
-                    u32Val3 = u32Val3 + 1 & 0xff;
+                    u32Val3 = (u32Val3 + 1) & 0xff;
                 next21:
                     u32Val2++;
                     pVal++;
@@ -3584,9 +3584,9 @@ int pIQ_Cali_LSC_Apply(iq_handle_t *iq_handle, void *pData)
     {
         u32Val2 = (int)(u32) * (u8 *)(*(int *)((int)dest + 0x18) + u32Val * 0x10) >> (u32Val & 0xff) & 1;
         u8Vals[u32Val + 3] = (u8)u32Val2;
-        u32Val3 = u32Val3 + u32Val2 & 0xff;
+        u32Val3 = (u32Val3 + u32Val2) & 0xff;
     }
-    if ((u32Val3 - 1 & 0xff) < 3)
+    if (((u32Val3 - 1) & 0xff) < 3)
     {
         if (u32Val3 == 1)
         {

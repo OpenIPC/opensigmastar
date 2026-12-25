@@ -1462,6 +1462,8 @@ int LIBCAMERA_CameraIspRawFetchConfig(u32 nDevId, CameraRawFetchNode_e eRawFetch
     next:
         stIspRdmaCfg.eColorSpace = ISP_COLOR_SPACE_YUV;
         goto next3;
+    default:
+        break;
     }
 next2:
     stIspRdmaCfg.eColorSpace = ISP_COLOR_SPACE_BAYER;
@@ -2264,7 +2266,7 @@ int LIBCAMERA_CameraIspSetAfBNR(u32 nDevId, int nCh, const void *data)
     char *szFmt;
     MS_U32 stMSU32;
     CommonIspChData_t *pVal;
-    void *pVal2;
+    const void *pVal2;
 
     pVal = g_stCommonIspDev[nDevId]._pIspChDatas[nCh];
     s32Val = nCh;
@@ -2674,10 +2676,10 @@ int LIBCAMERA_CameraIspGetAfWinPixelCount(u32 nDevId, int nCh, MS_CAM_AF_WIN_PX_
                 if ((pVal->_stIspCfgAttr).u8AfSource == 0)
                 {
                 next:
-                    u32Val3 = (u32Val3 + 3 >> 2) << 1;
-                    s32Val = (u32Val7 + 3 >> 2) * 2 + -3;
-                    u32Val8 = (u32Val8 + 3 >> 2) << 1;
-                    u32Val5 = (u32Val5 + 3 >> 2) << 1;
+                    u32Val3 = ((u32Val3 + 3) >> 2) << 1;
+                    s32Val = ((u32Val7 + 3) >> 2) * 2 + -3;
+                    u32Val8 = ((u32Val8 + 3) >> 2) << 1;
+                    u32Val5 = ((u32Val5 + 3) >> 2) << 1;
                     if (s32Val == 0)
                     {
                         s32Val = 1;
@@ -2736,10 +2738,10 @@ int LIBCAMERA_CameraIspGetAfWinPixelCount(u32 nDevId, int nCh, MS_CAM_AF_WIN_PX_
                     if ((pVal->_stIspCfgAttr).u8AfSource == 0)
                     {
                     next2:
-                        u32Val7 = (u32Val7 + 3 >> 2) << 1;
-                        s32Val = (u32Val11 + 3 >> 2) * 2 + -3;
-                        u32Val9 = (u32Val9 + 3 >> 2) << 1;
-                        u32Val8 = (u32Val8 + 3 >> 2) << 1;
+                        u32Val7 = ((u32Val7 + 3) >> 2) << 1;
+                        s32Val = ((u32Val11 + 3) >> 2) * 2 + -3;
+                        u32Val9 = ((u32Val9 + 3) >> 2) << 1;
+                        u32Val8 = ((u32Val8 + 3) >> 2) << 1;
                         if (s32Val == 0)
                         {
                             s32Val = 1;
@@ -2847,7 +2849,7 @@ int LIBCAMERA_CameraIspSetAfFilterSq(u32 nDevId, int nCh, const void *data)
     int s32Val;
     MS_U32 stMSU32;
     CommonIspChData_t *pVal;
-    void *pVal2;
+    const void *pVal2;
 
     pVal = g_stCommonIspDev[nDevId]._pIspChDatas[nCh];
     s32Val = nCh;
@@ -2898,7 +2900,7 @@ int LIBCAMERA_CameraIspSetAfPreFilter(u32 nDevId, int nCh, const void *data)
     int s32Val;
     MS_U32 stMSU32;
     CommonIspChData_t *pVal;
-    void *pVal2;
+    const void *pVal2;
 
     pVal = g_stCommonIspDev[nDevId]._pIspChDatas[nCh];
     s32Val = nCh;
@@ -2949,7 +2951,7 @@ int LIBCAMERA_CameraIspSetAfFirFilter(u32 nDevId, int nCh, const void *data)
     int s32Val;
     MS_U32 stMSU32;
     CommonIspChData_t *pVal;
-    void *pVal2;
+    const void *pVal2;
 
     pVal = g_stCommonIspDev[nDevId]._pIspChDatas[nCh];
     s32Val = nCh;
@@ -3000,7 +3002,7 @@ int LIBCAMERA_CameraIspSetAfYMap(u32 nDevId, int nCh, const void *data)
     int s32Val;
     MS_U32 stMSU32;
     CommonIspChData_t *pVal;
-    void *pVal2;
+    const void *pVal2;
 
     pVal = g_stCommonIspDev[nDevId]._pIspChDatas[nCh];
     s32Val = nCh;
@@ -3051,7 +3053,7 @@ int LIBCAMERA_CameraIspSetAfLdg(u32 nDevId, int nCh, const void *data)
     int s32Val;
     MS_U32 stMSU32;
     CommonIspChData_t *pVal;
-    void *pVal2;
+    const void *pVal2;
 
     pVal = g_stCommonIspDev[nDevId]._pIspChDatas[nCh];
     s32Val = nCh;
@@ -3102,7 +3104,7 @@ int LIBCAMERA_CameraIspSetAfPeakMode(u32 nDevId, int nCh, const void *data)
     int s32Val;
     MS_U32 stMSU32;
     CommonIspChData_t *pVal;
-    void *pVal2;
+    const void *pVal2;
 
     pVal = g_stCommonIspDev[nDevId]._pIspChDatas[nCh];
     s32Val = nCh;
@@ -3155,7 +3157,7 @@ int LIBCAMERA_CameraIspSetAfGMode(u32 nDevId, int nCh, const void *data)
     char *szFmt;
     MS_U32 stMSU32;
     CommonIspChData_t *pVal;
-    void *pVal2;
+    const void *pVal2;
 
     pVal = g_stCommonIspDev[nDevId]._pIspChDatas[nCh];
     s32Val = nCh;
@@ -3494,7 +3496,7 @@ int LIBCAMERA_CameraIspSetHistoWins(u32 nDevId, int nCh, const MS_CAM_AE_HIST_WI
     int s32Val;
     MS_U32 stMSU32;
     CommonIspChData_t *pVal;
-    MS_CAM_AE_HIST_WIN *pVal2;
+    const MS_CAM_AE_HIST_WIN *pVal2;
 
     pVal = g_stCommonIspDev[nDevId]._pIspChDatas[nCh];
     s32Val = nCh;
@@ -5057,7 +5059,7 @@ int LIBCAMERA_CameraIspSetAeParam(u32 nDevId, int nCh, CusAEResult_t *pInput)
                     if (s32Val != 0)
                     {
                         pIspChData->_u64IspFrameCount = 1;
-                        pIspChData->_u32IspPipeAction = pIspChData->_u32IspPipeAction & 0xfffffff3 | 0x13;
+                        pIspChData->_u32IspPipeAction = (pIspChData->_u32IspPipeAction & 0xfffffff3) | 0x13;
                         COMMON_ISP_WdrUpdate(pIspChData);
                         COMMON_ISP_3dnrEnable(pIspChData, E_ISP_STATE_RUNTIME);
                         HalIspSetDebugFenceID(g_stDrvIspHnd[pIspChData->_uIspDevId].hHalIspHnd, 0,

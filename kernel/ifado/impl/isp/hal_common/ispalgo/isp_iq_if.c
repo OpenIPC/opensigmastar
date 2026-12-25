@@ -343,7 +343,7 @@ MS_S32 DrvAlgo_IF_IQ_SetAPIBypassMode(IqCfgHandle hIq, MI_ISP_IQ_ApiBypassType_t
     bEnable = sBypass->bEnable;
     apiID = sBypass->eAPIIndex;
 
-    if (apiID >= E_API20_KERNEL_MAX)
+    if ((u32)apiID >= E_API20_KERNEL_MAX)
     {
         return -1;
     }

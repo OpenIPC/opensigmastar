@@ -200,7 +200,7 @@ s32 LIBCAMERA_IO_CamIspSetRotate(u32 nChannel, MS_CAM_ROTATIONTYPE *RotateType)
 
 s32 LIBCAMERA_IO_CamIspGetIspRoot(u32 nChannel, char *pIspRoot, u32 u32MaxStrLen)
 {
-    char *pcVal;
+    const char *pcVal;
     s32 sts32;
     s32 sts322;
 
