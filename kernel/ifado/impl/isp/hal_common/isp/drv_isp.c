@@ -802,7 +802,7 @@ int DRV_ISP_3aStatisticConfig(DRV_ISP_HANDLE handle, IspInOutAttr_t *ptIspInOutA
         u16Val2 = s16Val * 2 - 1;
         stIspRgbirWin.blk_height = u16Val2;
         s32Val = u16Val2 + 1;
-        stIspRgbirWin.roi_div = ((0x40000) / ((u32)u16Val3 * s32Val + s32Val));
+        stIspRgbirWin.roi_div = 0x40000 / (u16Val3 * s32Val + s32Val);
         HalIspRgbirSetWins(hnd, &stIspRgbirWin);
     }
     HalIspRgbirStatsEnable(hnd, RGBIR_ID != RGBIR_NONE);

@@ -4597,15 +4597,15 @@ void LIBCAMERA_CameraIspAlgoDoIqPerFrame(CommonIspChData_t *pIspChData, IspAllSt
                 {
                     u32Val = u32Val3;
                 }
-                s32Val = ((0x7ffc00) / (u32Val));
+                s32Val = 0x7ffc00 / (int)u32Val;
             }
             pIspChData->tIq[u32Val5].tIqOutput.tIsp.Shd.wbg.r_gain = s32Val * u32Val6 >> 10;
             pIspChData->tIq[u32Val5].tIqOutput.tIsp.Shd.wbg.gr_gain =
-                s32Val * ((iq_handle_t *)stIqCfgHandle)->IQAPI20.AWBALIGN.u16Grgain >> 10;
+                (u32)s32Val * ((iq_handle_t *)stIqCfgHandle)->IQAPI20.AWBALIGN.u16Grgain >> 10;
             pIspChData->tIq[u32Val5].tIqOutput.tIsp.Shd.wbg.gb_gain =
-                s32Val * ((iq_handle_t *)stIqCfgHandle)->IQAPI20.AWBALIGN.u16Gbgain >> 10;
+                (u32)s32Val * ((iq_handle_t *)stIqCfgHandle)->IQAPI20.AWBALIGN.u16Gbgain >> 10;
             pIspChData->tIq[u32Val5].tIqOutput.tIsp.Shd.wbg.b_gain =
-                ((iq_handle_t *)stIqCfgHandle)->IQAPI20.AWBALIGN.u16Bgain * s32Val >> 10;
+                ((iq_handle_t *)stIqCfgHandle)->IQAPI20.AWBALIGN.u16Bgain * (u32)s32Val >> 10;
         }
         g_stIspAlgoInputHnd[u32Val4].iq.nSize = 0xa8;
         g_stIspAlgoInputHnd[u32Val4].iq.nBV = (pIspChData->tAe).tAeOutput.i4BVx16384;
@@ -4974,20 +4974,13 @@ int LIBCAMERA_CameraIspGetAeCurStatus(u32 nDevId, int nCh, CusAEInfo_t *pStatus)
 int LIBCAMERA_CameraIspSetAeParam(u32 nDevId, int nCh, CusAEResult_t *pInput)
 {
     u64 u64Val;
-    s64 s64Val;
     u64 u64Val2;
     MS_BOOL bVal;
     u32 u32Val;
     int s32Val;
     MS_U32 nVifCh;
     MS_U32 nSensorID;
-    u32 u32Val2;
     CommonIspChData_t *pIspChData;
-    int s32Val2;
-    u32 u32Val3;
-    u32 u32Val4;
-    MS_BOOL bVal2;
-    u64 u64Val3;
 
     pIspChData = g_stCommonIspDev[nDevId]._pIspChDatas[nCh];
     if (((nCh < 0x20) && (pIspChData != (CommonIspChData_t *)0)) && (pInput != (CusAEResult_t *)0))
@@ -5014,43 +5007,10 @@ int LIBCAMERA_CameraIspSetAeParam(u32 nDevId, int nCh, CusAEResult_t *pInput)
                         u32Val = pInput->Shutter;
                         if ((pIspChData->eAeOpMode == AE_OP_MODE_AOV_SENSOR_AE) && (pInput->Change == 2))
                         {
-                            u64Val = (u64)pInput->SensorGain * (u64)u32Val;
-                            s64Val = (u64Val & -1) * (u64)pInput->IspGain;
-                            u32Val3 = (u32)s64Val;
-                            u32Val4 = pInput->IspGain * (int)(u64Val >> 0x20) + (int)((u64)s64Val >> 0x20);
-                            u32Val2 = (pIspChData->tAe).tAeOutput.IspGain;
-                            u64Val = (u64)(pIspChData->tAe).tAeOutput.SensorGain *
-                                     (u64)(pIspChData->tAe).tAeOutput.Shutter;
-                            u64Val2 = (u64Val & -1) * (u64)u32Val2;
-                            s32Val2 = u32Val2 * (int)(u64Val >> 0x20) + (int)(u64Val2 >> 0x20);
-                            s64Val = (u64Val2 & -1) * 0x7d;
-                            u64Val3 = (((int)s64Val) / (s32Val2 * 0x7d + (int)((u64)s64Val >> 0x20)));
-                            u32Val2 = (u32)((u64)u64Val3 >> 0x20);
-                            bVal2 = u32Val4 <= u32Val2;
-                            if (u32Val2 == u32Val4)
-                            {
-                                bVal2 = u32Val3 <= (u32)u64Val3;
-                            }
-                            s32Val = 1;
-                            if (bVal2)
-                            {
-                                s64Val = (u64Val2 & -1) * 0x4b;
-                                u64Val3 = (((int)s64Val) / (s32Val2 * 0x4b + (int)((u64)s64Val >> 0x20)));
-                                u32Val2 = (u32)((u64)u64Val3 >> 0x20);
-                                bVal2 = u32Val2 <= u32Val4;
-                                if (u32Val4 == u32Val2)
-                                {
-                                    bVal2 = (u32)u64Val3 <= u32Val3;
-                                }
-                                if (bVal2)
-                                {
-                                    s32Val = 0;
-                                }
-                                else
-                                {
-                                    s32Val = 1;
-                                }
-                            }
+                            u64Val = (u64)pInput->SensorGain * u32Val * pInput->IspGain;
+                            u64Val2 = (u64)(pIspChData->tAe).tAeOutput.SensorGain * (pIspChData->tAe).tAeOutput.Shutter *
+                                      (pIspChData->tAe).tAeOutput.IspGain;
+                            s32Val = (u64Val > u64Val2 * 125 / 100) || (u64Val < u64Val2 * 75 / 100);
                         }
                         else
                         {

@@ -3663,7 +3663,7 @@ int HalIspAfSetRoiMode(HAL_ISP_HANDLE hnd, HAL_ISP_AF_ROI_MODE_e mode, u32 verti
     IspHalHandle_t *handle = (IspHalHandle_t *)hnd;
 
     if (vertical_block_number == 0)
-        ISP_HAL_LINE_ERR(6102);
+        ISP_HAL_LINE_ERR(4223);
 
     switch (mode)
     {

@@ -1492,7 +1492,7 @@ MS_S32 LutGen_GAMA_EFFECT(iq_handle_t *handle, MS_U16 *LutO, MS_U16 *LutI, MS_U1
     pu16Val2 = LutO + -1;
     do
     {
-        s32Val = (((u32)u16GamaLut[s32Val2] * 0xff + 0x1ff) / (0x3ff));
+        s32Val = (u16GamaLut[s32Val2] * 0xff + 0x1ff) / 0x3ff;
         u32Val5 = (u32)LutI[s32Val];
         if (u32Val5 > 0x3fe)
         {
@@ -3708,11 +3708,11 @@ int pIQ_Cali_AWB_Apply(iq_handle_t *iq_handle, void *pData)
         u16Val5 = *(u16 *)((int)pData + 0x36);
         (iq_handle->AWBCalidata).uBrightnessCaliMode = *(MS_U8 *)((int)pData + 0x1c);
         (iq_handle->AWBCalidata).bIsApplied = 0x01;
-        stMSU32 = (((u32)u16Val << 10) / (u16Val4));
+        stMSU32 = (u16Val << 10) / u16Val4;
         (iq_handle->AWBCalidata).u32RRatio = stMSU32;
-        stMSU32 = (((u32)u16Val2 << 10) / (u16Val6));
+        stMSU32 = (u16Val2 << 10) / u16Val6;
         (iq_handle->AWBCalidata).u32GRatio = stMSU32;
-        stMSU32 = (((u32)u16Val3 << 10) / (u16Val5));
+        stMSU32 = (u16Val3 << 10) / u16Val5;
         (iq_handle->AWBCalidata).u32BRatio = stMSU32;
         s32Val = 0;
     }
