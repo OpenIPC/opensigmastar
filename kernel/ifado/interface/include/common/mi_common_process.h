@@ -38,4 +38,6 @@ MI_S32 MI_COMMON_DelResource(MI_COMMON_ResourceInfo_t *pstResourceInfo);
 
 MI_S32 MI_COMMON_ProcessExit(MI_ModuleId_e eModId, MI_S32 s32Pid, MI_S32 (*mi_common_FreeResource)(MI_COMMON_ResourceInfo_t *));
 
+void MI_COMMON_ProcessRegisterEarlyFreeCb(MI_S32 (*pfnEarlyFree)(MI_ModuleId_e eModId, MI_U32 u32Key, void *pPrivateData));
+
 #endif
