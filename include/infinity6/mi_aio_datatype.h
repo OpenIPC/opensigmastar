@@ -28,7 +28,7 @@
 //=============================================================================
 // Macro definition
 //=============================================================================
-#define MI_AUDIO_MAX_CHN_NUM            (16)
+#define MI_AUDIO_MAX_CHN_NUM            (2)
 
 
 
@@ -45,16 +45,10 @@ typedef enum
 
 typedef enum
 {
-    E_MI_AUDIO_SAMPLE_RATE_8000 = 8000,         /* 8kHz sampling rate */
-    E_MI_AUDIO_SAMPLE_RATE_11025 = 11025,       /* 11.025kHz sampling rate */
-    E_MI_AUDIO_SAMPLE_RATE_12000 = 12000,       /* 12kHz sampling rate */
-    E_MI_AUDIO_SAMPLE_RATE_16000 = 16000,       /* 16kHz sampling rate */
-    E_MI_AUDIO_SAMPLE_RATE_22050 = 22050,       /* 22.05kHz sampling rate */
-    E_MI_AUDIO_SAMPLE_RATE_24000 = 24000,       /* 24kHz sampling rate */
-    E_MI_AUDIO_SAMPLE_RATE_32000 = 32000,       /* 32kHz sampling rate */
-    E_MI_AUDIO_SAMPLE_RATE_44100 = 44100,       /* 44.1kHz sampling rate */
-    E_MI_AUDIO_SAMPLE_RATE_48000 = 48000,       /* 48kHz sampling rate */
-    E_MI_AUDIO_SAMPLE_RATE_96000 = 96000,       /* 96kHz sampling rate */
+    E_MI_AUDIO_SAMPLE_RATE_8000 =8000, /* 8kHz sampling rate */
+    E_MI_AUDIO_SAMPLE_RATE_16000 =16000, /* 16kHz sampling rate */
+    E_MI_AUDIO_SAMPLE_RATE_32000 =32000, /* 32kHz sampling rate */
+    E_MI_AUDIO_SAMPLE_RATE_48000 =48000, /* 48kHz sampling rate */
     E_MI_AUDIO_SAMPLE_RATE_INVALID,
 }MI_AUDIO_SampleRate_e;
 
@@ -67,10 +61,9 @@ typedef enum
 
 typedef enum
 {
-    E_MI_AUDIO_MODE_I2S_MASTER,                /* I2S master mode */
-    E_MI_AUDIO_MODE_I2S_SLAVE,                 /* I2S slave mode */
-    E_MI_AUDIO_MODE_TDM_MASTER,                /* TDM master mode */
-    E_MI_AUDIO_MODE_TDM_SLAVE,                 /* TDM slave mode */
+    E_MI_AUDIO_MODE_I2S_MASTER, /* I2S master mode */
+    E_MI_AUDIO_MODE_I2S_SLAVE, /* I2S slave mode */
+    E_MI_AUDIO_MODE_TDM_MASTER, /* TDM master mode */
     E_MI_AUDIO_MODE_MAX,
 }MI_AUDIO_Mode_e;
 
@@ -103,13 +96,11 @@ typedef enum
 }MI_AUDIO_I2sFmt_e;
 
 typedef enum{
-    E_MI_AUDIO_I2S_MCLK_0,                              //not enable
-    E_MI_AUDIO_I2S_MCLK_12_288M,                        //12.288M
-    E_MI_AUDIO_I2S_MCLK_16_384M,                        //16.384M
-    E_MI_AUDIO_I2S_MCLK_18_432M,                        //18.432M
-    E_MI_AUDIO_I2S_MCLK_24_576M,                        //24.576M
-    E_MI_AUDIO_I2S_MCLK_24M,                            // 24MHz
-    E_MI_AUDIO_I2S_MCLK_48M,                            // 48MHz
+    E_MI_AUDIO_I2S_MCLK_0,         //not enable
+    E_MI_AUDIO_I2S_MCLK_12_288M,   //12.288M
+    E_MI_AUDIO_I2S_MCLK_16_384M,   //16.384M
+    E_MI_AUDIO_I2S_MCLK_18_432M,   //18.432M
+    E_MI_AUDIO_I2S_MCLK_24_576M,   //24.576M
 }MI_AUDIO_I2sMclk_e;
 
 typedef struct MI_AUDIO_I2sConfig_s

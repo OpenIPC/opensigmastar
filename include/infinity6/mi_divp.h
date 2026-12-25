@@ -21,7 +21,7 @@ extern "C" {
 #include "mi_divp_datatype.h"
 
 #define DIVP_MAJOR_VERSION 2
-#define DIVP_SUB_VERSION 4
+#define DIVP_SUB_VERSION 3
 #define MACRO_TO_STR(macro) #macro
 #define DIVP_VERSION_STR(major_version,sub_version) ({char *tmp = sub_version/100 ? \
                                     "mi_divp_version_" MACRO_TO_STR(major_version)"." MACRO_TO_STR(sub_version) : sub_version/10 ? \

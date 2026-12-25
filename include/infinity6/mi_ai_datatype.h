@@ -34,7 +34,7 @@ extern "C" {
 // Macro definition
 //=============================================================================
 #define MI_AI_DEV_NUM_MAX   4
-#define MI_AI_CHAN_NUM_MAX  4
+#define MI_AI_CHAN_NUM_MAX  2
 
 #define MI_AI_ERR_INVALID_DEVID     (MI_DEF_ERR( E_MI_MODULE_ID_AI, E_MI_ERR_LEVEL_ERROR, E_MI_ERR_INVALID_DEVID))
 #define MI_AI_ERR_ILLEGAL_PARAM     (MI_DEF_ERR( E_MI_MODULE_ID_AI, E_MI_ERR_LEVEL_ERROR, E_MI_ERR_ILLEGAL_PARAM))
@@ -64,9 +64,7 @@ typedef enum
     E_MI_AI_VQE_ERR = MI_AI_INITIAL_ERROR_CODE, /* VQE of AI error */
     E_MI_AI_AENC_ERR,
     E_MI_AI_AED_ERR,
-    E_MI_AI_SSL_ERR,
-    E_MI_AI_BF_ERR,
-} MI_AI_ErrCode_e;
+}MI_AI_ErrCode_e;
 
 typedef struct MI_AI_ChnGainConfig_s
 {

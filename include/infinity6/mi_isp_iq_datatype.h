@@ -29,10 +29,9 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
 typedef enum __attribute__ ((aligned (1)))
 {
     SS_CALI_ITEM_AWB = 0,
-    SS_CALI_ITEM_OBC = 1,
-    SS_CALI_ITEM_SDC = 2,
-    SS_CALI_ITEM_ALSC = 3,
-    SS_CALI_ITEM_LSC = 4,
+    SS_CALI_ITEM_OBC,
+    SS_CALI_ITEM_SDC,
+    SS_CALI_ITEM_ALSC,
     SS_CALI_ITEM_MAX,
 } MI_ISP_CALI_ITEM_e;
 
@@ -53,56 +52,41 @@ typedef struct
 
 typedef enum __attribute__ ((aligned (4)))
 {
-    API20_AUTO = 0,     //[00]
-    //API2.0
-    API20_FPN,          //[01]
-    API20_CCM,          //[02]
-    API20_SAT,          //[03]
-    API20_OBC,          //[04]
-    API20_OBC_P1,       //[05]
-    API20_FCOLOR,       //[06]
-    API20_CR,           //[07]
-    API20_NR_DeSpike,   //[08]
-    API20_SHP,          //[09]
-    API20_NR_3D,        //[10]
-    API20_BRI,          //[11]
-    API20_LIG,          //[12]
-    API20_CST,          //[13]
-    API20_GMA,          //[14]
-    API20_CTG,          //[15]
-    API20_NR_NLM,       //[16]
-    API20_DEFOG,        //[17]
-    API20_DRC,          //[18]
-    API20_DPC,          //[19]
-    API20_HSV,          //[20]
-    API20_WDR_LOC,      //[21]
-    API20_RGBIR,        //[22]
-    API20_YUVGMA,       //[23]
-    API20_HDR16to12,    //[24]
-    API20_COLORTRANS,   //[25]
-    API20_HDR,          //[26]
-    API20_EFFECT,       //[27]
-    API20_PFC,          //[28]
-    API20_SIIR,         //[29]
-    API20_DM,           //[30]
-    API20_NR_3D_P1,     //[31]
-    API20_WDRCurveAdv,  //[32]
-    API20_MXNR,         //[33]
-    API20_R2Y,          //[34]
-    API20_LSC,          //[35]
-    API20_LSC_CTRL,     //[36]
-    API20_ALSC,         //[37]
-    API20_ALSC_CTRL,    //[38]
-    API20_DPC_CLUSTER,  //[39]
-    API20_PFC_EX,       //[40]
-    API20_HDR_EX,       //[41]
-    API20_SHP_EX,       //[42]
-    API20_NR_3D_EX,     //[43]
-    API20_GNR,          //[44]
-    API20_DUMMY,        //[45]
-    API20_DUMMY_EX,     //[46]
-    API20_WDRCurveFull, //[47]
-    API20_MAX,        //for para reset
+        API20_AUTO = 0,   //[00]
+        //API2.0
+        API20_FPN,        //[01]
+        API20_CCM,        //[02]
+        API20_SAT,        //[03]
+        API20_OBC,        //[04]
+        API20_OBC_P1,     //[05]
+        API20_FCOLOR,     //[06]
+        API20_CR,         //[07]
+        API20_NR_DeSpike, //[08]
+        API20_SHP2,       //[09] YEE, ALUT
+        API20_NR_3D,      //[10]
+        API20_BRI,        //[11]
+        API20_LIG,        //[12]
+        API20_CST,        //[13]
+        API20_GMA,        //[14]
+        API20_CTG,        //[15]
+        API20_NR_NLM,     //[16]
+        API20_DEFOG,      //[17]
+        API20_DRC,        //[18]
+        API20_DPC,        //[19]
+        API20_HSV,        //[20]
+        API20_WDR_LOC,    //[21]
+        API20_RGBIR,      //[22]
+        API20_YUVGMA,     //[23]
+        API20_HDR16to12,  //[24]
+        API20_COLORTRANS, //[25]
+        API20_HDR,        //[26]
+        API20_EFFECT,     //[27]
+        API20_PFC,        //[28]
+        API20_NRChroma,   //[29]
+        API20_DM,         //[30]
+        API20_NR_3D_P1,   //[31]
+        API20_WDRCurveAdv,//[32]
+        API20_MAX,        //for para reset
 } MI_ISP_API_ID_e;
 
 typedef struct MI_ISP_IQ_COLORTOGRAY_TYPE_s
@@ -248,16 +232,17 @@ typedef struct MI_ISP_IQ_SATURATION_TYPE_s
     SATURATION_MANUAL_ATTR_t stManual;
 } MI_ISP_IQ_SATURATION_TYPE_t;
 
-/*
- * infinity6: the library passes 44 bytes. mhal reads bEnable and otherwise
- * only stores and returns them: nothing else in them is used, and their
- * layout is not known. The SDK header declares the enable flag alone, which
- * would let these calls overrun it.
- */
 typedef struct MI_ISP_IQ_DEFOG_TYPE_s
 {
-    MI_ISP_BOOL_e bEnable;            //0 ~ 1
-    MI_U32 au32Reserved[10];
+    MI_ISP_BOOL_e bEnable;              //0 ~ 1
+    MI_ISP_OP_TYPE_e enOpType;          //0 ~ 1  manual:fix strength without linking with defog statistics
+    MI_U8 u8FlatThrd;                   //0 ~ 255
+    MI_U8 u8DensityThrd;                //0 ~ 255
+    MI_U8 u8ColorSatByColorSatX[8];     //[0]: 0~255 [1~7]:6~12
+    MI_U8 u8ColorSatByColorSatY[8];     //0 ~ 255
+    MI_U8 u8ColorSatByDefogGainX[8];    //[0]: 0~255 [1~7]:8~14
+    MI_U8 u8ColorSatByDefogGainY[8];    //0 ~ 255
+    MI_U8 u8Strength; //0 ~ 100
 } MI_ISP_IQ_DEFOG_TYPE_t;
 
 typedef struct RGBMATRIX_PARAM_s
@@ -370,16 +355,34 @@ typedef struct MI_ISP_IQ_NR3D_EX_TYPE_s
     MI_ISP_BOOL_e bEnable;            //0 ~ 1
 } MI_ISP_IQ_NR3D_EX_TYPE_t;
 
-/*
- * infinity6: the library passes 1200 bytes. mhal reads bEnable and otherwise
- * only stores and returns them: nothing else in them is used, and their
- * layout is not known. The SDK header declares the enable flag alone, which
- * would let these calls overrun it.
- */
+typedef struct NR3D_P1_PARAM_s
+{
+    MI_U16 u16MdThd;            //0~2048
+    MI_U16 u16MdGain;           //0~2048
+    MI_U8  u8TfStr;             //0~64
+    MI_U8  u8TfStrEx;           //0~64
+    MI_U8  u8MdThdByY[16];      //0~255
+    MI_U8  u8MdGainByY[16];     //0~255
+    MI_U8  u8M2SLut[16];        //0~31
+    MI_U8  u8TfLut[16];         //0~63
+} NR3D_P1_PARAM_t;
+
+typedef struct NR3D_P1_AUTO_ATTR_s
+{
+    NR3D_P1_PARAM_t stParaAPI[MI_ISP_AUTO_NUM];
+} NR3D_P1_AUTO_ATTR_t;
+
+typedef struct NR3D_P1_MANUAL_ATTR_s
+{
+    NR3D_P1_PARAM_t stParaAPI;
+} NR3D_P1_MANUAL_ATTR_t;
+
 typedef struct MI_ISP_IQ_NR3D_P1_TYPE_s
 {
-    MI_ISP_BOOL_e bEnable;            //0 ~ 1
-    MI_U32 au32Reserved[299];
+    MI_ISP_BOOL_e bEnable;              //0 ~ 1
+    MI_ISP_OP_TYPE_e enOpType;          //M_AUTO ~ (M_MODMAX-1)
+    NR3D_P1_AUTO_ATTR_t stAuto;
+    NR3D_P1_MANUAL_ATTR_t stManual;
 } MI_ISP_IQ_NR3D_P1_TYPE_t;
 
 typedef struct NRDESPIKE_PARAM_s
@@ -569,11 +572,9 @@ typedef struct MI_ISP_IQ_OBC_TYPE_s
     OBC_MANUAL_ATTR_t stManual;
 } MI_ISP_IQ_OBC_TYPE_t;
 
-/* infinity6: 48 bytes, without bGammaSyncEn; MI_ISP_IQ_WDR_TYPE_t is 824. */
 typedef struct WDR_PARAM_s
 {
     MI_U8         u8BoxNum;                 //1 ~ 4
-    MI_U8         u8PreEnhance;             //0 ~ 6
     MI_ISP_BOOL_e bAutoDetailEnhance;       //0 ~ 1
     MI_U8         u8ManualDetailEnhance;    //0~255; default:128
     MI_U8         u8GlobalDarkToneEnhance;  //0 ~ 15
@@ -581,6 +582,7 @@ typedef struct WDR_PARAM_s
     MI_U8         u8Strength;               //0 ~ 255
     MI_U8         u8DarkLimit;              //0 ~ 255
     MI_U8         u8BrightLimit;            //0 ~ 255
+    //MI_U8         u8ColorSatByY[33];        //0 ~ 255; center:128
 } WDR_PARAM_t;
 
 typedef struct WDR_MANUAL_ATTR_s
@@ -766,28 +768,65 @@ typedef struct MI_ISP_IQ_RGBIR_TYPE_s
     RGBIR_MANUAL_ATTR_t stManual;
 } MI_ISP_IQ_RGBIR_TYPE_t;
 
-/*
- * infinity6: the library passes 348 bytes. mhal reads bEnable and otherwise
- * only stores and returns them: nothing else in them is used, and their
- * layout is not known. The SDK header declares the enable flag alone, which
- * would let these calls overrun it.
- */
+typedef struct FPN_PARAM_s
+{
+    MI_U16 u16Start_X;                  //0 ~ 4095
+    MI_U16 u16Start_Y;                  //0 ~ 4095
+    MI_U16 u16Width;                    //0 ~ 4095
+    MI_U8  u8Height;                    //1 ~ 31
+    MI_U16 u16Pre_Offset;               //0 ~ 32767
+    MI_U8  u8Pre_Offset_Sign;           //0 ~ 1
+    MI_U16 u16Diff_TH;                  //0 ~ 65535
+    MI_U16 u16Cmp_Ratio;                //0 ~ 4095
+    MI_U8  u8Frame_Num;                 //1 ~ 31
+    MI_U8  u8SW_Offset_En;              //0 ~ 1
+    MI_U16 u16SW_Cmp_Ratio;             //0 ~ 4095
+} FPN_PARAM_t;
+
+typedef struct FPN_AUTO_ATTR_s
+{
+    FPN_PARAM_t stParaAPI[MI_ISP_AUTO_NUM];
+} FPN_AUTO_ATTR_t;
+
+typedef struct FPN_MANUAL_ATTR_s
+{
+    FPN_PARAM_t stParaAPI;
+} FPN_MANUAL_ATTR_t;
+
 typedef struct MI_ISP_IQ_FPN_TYPE_s
 {
-    MI_ISP_BOOL_e bEnable;            //0 ~ 1
-    MI_U32 au32Reserved[86];
+    MI_ISP_BOOL_e bEnable;              //0 ~ 1
+    MI_ISP_OP_TYPE_e enOpType;          //M_AUTO ~ (M_MODMAX-1)
+    FPN_AUTO_ATTR_t stAuto;
+    FPN_MANUAL_ATTR_t stManual;
 } MI_ISP_IQ_FPN_TYPE_t;
 
-/*
- * infinity6: the library passes 452 bytes. mhal reads bEnable and otherwise
- * only stores and returns them: nothing else in them is used, and their
- * layout is not known. The SDK header declares the enable flag alone, which
- * would let these calls overrun it.
- */
+typedef struct PFC_PARAM_s
+{
+    MI_U8  u8Strength;         //0 ~ 128
+    MI_U16 u16HueAngleStart;   //0 ~ 359
+    MI_U16 u16HueAngleEnd;     //0 ~ 359
+    MI_U16 u16SatThreshold;    //0 ~ 1023
+    MI_U8  u8YSensitivity;     //0 ~ 100
+    MI_U16 u16StrengthByDY[8]; //0 ~ 512
+} PFC_PARAM_t;
+
+typedef struct PFC_AUTO_ATTR_s
+{
+    PFC_PARAM_t paraAPI[MI_ISP_AUTO_NUM];
+} PFC_AUTO_ATTR_t;
+
+typedef struct PFC_MANUAL_ATTR_s
+{
+    PFC_PARAM_t paraAPI;
+} PFC_MANUAL_ATTR_t;
+
 typedef struct MI_ISP_IQ_PFC_TYPE_s
 {
     MI_ISP_BOOL_e bEnable;            //0 ~ 1
-    MI_U32 au32Reserved[112];
+    MI_ISP_OP_TYPE_e enOpType;    //M_AUTO ~ (M_MODMAX-1)
+    PFC_AUTO_ATTR_t stAuto;
+    PFC_MANUAL_ATTR_t stManual;
 } MI_ISP_IQ_PFC_TYPE_t;
 
 typedef struct MI_ISP_IQ_PFC_EX_TYPE_s
@@ -804,7 +843,7 @@ typedef struct DEMOSAIC_PARAM_s
 
 typedef struct DEMOSAIC_MANUAL_ATTR_s
 {
-    DEMOSAIC_PARAM_t stParaAPI;
+    DEMOSAIC_PARAM_t paraAPI;
 } DEMOSAIC_MANUAL_ATTR_t;
 
 typedef struct MI_ISP_IQ_DEMOSAIC_TYPE_s
@@ -865,15 +904,28 @@ typedef struct MI_ISP_IQ_HDR_EX_TYPE_s
     MI_ISP_BOOL_e bEnable;            //0 ~ 1
 } MI_ISP_IQ_HDR_EX_TYPE_t;
 
-/*
- * infinity6: 88 bytes. mhal reads bEnable and the word after it as switches;
- * what the rest means is not known. The SDK header declares the enable flag
- * alone, which would let these calls overrun it.
- */
+typedef struct EFFECT_PARAM_s
+{
+    MI_ISP_BOOL_e bEn;
+    MI_U8 u8Level;
+} EFFECT_PARAM_t;
+
+typedef struct EFFECT_MANUAL_ATTR_s
+{
+    EFFECT_PARAM_t stParaColorToGrey;   //0 ~ 100
+    EFFECT_PARAM_t stParaSepia;         //0 ~ 100
+    EFFECT_PARAM_t stParaNegative;      //0 ~ 100
+    EFFECT_PARAM_t stParaSatOffset;     //0 ~ 100
+    EFFECT_PARAM_t stParaSatVivid;      //0 ~ 100
+    EFFECT_PARAM_t stParaSatPale;       //0 ~ 100
+    EFFECT_PARAM_t stParaSharpOffset;   //0 ~ 100
+} EFFECT_MANUAL_ATTR_t;
+
 typedef struct MI_ISP_IQ_EFFECT_TYPE_s
 {
-    MI_ISP_BOOL_e bEnable;            //0 ~ 1
-    MI_U32 au32Reserved[21];
+    MI_ISP_BOOL_e bEnable;              //0 ~ 1
+    MI_ISP_BOOL_e bResetFlag;           //0 ~ 1
+    EFFECT_MANUAL_ATTR_t stManual;
 } MI_ISP_IQ_EFFECT_TYPE_t;
 
 typedef struct MI_ISP_IQ_SYS_MCNR_MEMORY_TYPE_s
@@ -881,16 +933,12 @@ typedef struct MI_ISP_IQ_SYS_MCNR_MEMORY_TYPE_s
     MI_ISP_BOOL_e bEnable;              //0 ~ 1
 } MI_ISP_IQ_SYS_MCNR_MEMORY_TYPE_t;
 
-/*
- * infinity6: 1536 bytes, three tables of 255 entries (mhal's
- * DrvAlgo_IF_IQ_SetLSC).
- */
 typedef struct MI_ISP_IQ_LSC_TYPE_s
 {
-    MI_ISP_BOOL_e bEnable;            //0 ~ 1
-    MI_U16 u16RGainTable[255];
-    MI_U16 u16GGainTable[255];
-    MI_U16 u16BGainTable[255];
+    MI_ISP_BOOL_e bEnable;              //0 ~ 1
+    MI_U16 u16TableR[255];
+    MI_U16 u16TableG[255];
+    MI_U16 u16TableB[255];
 } MI_ISP_IQ_LSC_TYPE_t;
 
 typedef struct MI_ISP_IQ_LSC_CTRL_TYPE_s

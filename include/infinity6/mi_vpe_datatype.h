@@ -152,10 +152,7 @@ typedef struct MI_VPE_ChannelPara_s
    MI_VPE_PqParam_t      stPqParam; // only dvr use
    MI_VPE_HDRType_e      eHDRType;
    MI_VPE_3DNR_Level_e   e3DNRLevel;
-   MI_BOOL               bMirror;
-   MI_BOOL               bFlip;
    MI_BOOL               bWdrEn;    //Wdr on/off not use
-   MI_BOOL               bEnLdc;
 } MI_VPE_ChannelPara_t;
 
 typedef struct MI_VPE_RegionInfo_s

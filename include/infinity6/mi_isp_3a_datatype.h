@@ -63,9 +63,6 @@ typedef enum __attribute__ ((aligned (4)))
     SS_AE_FLICKER_TYPE_DISABLE = 0,
     SS_AE_FLICKER_TYPE_60HZ = 1,
     SS_AE_FLICKER_TYPE_50HZ = 2,
-    SS_AE_FLICKER_TYPE_AUTO = 3,
-    //SS_AE_FLICKER_TYPE_DETECT_60HZ = 4,
-    //SS_AE_FLICKER_TYPE_DETECT_50HZ = 5,
     SS_AE_FLICKER_TYPE_MAX
 } MI_ISP_AE_FLICKER_TYPE_e;
 
@@ -264,11 +261,9 @@ typedef struct MI_ISP_AWB_QUERY_INFO_TYPE_s
 
 typedef enum __attribute__ ((aligned (4)))
 {
-    SS_AWB_ALG_GRAYWORLD = 0,
-    SS_AWB_ALG_NORMAL    = 1,
-    SS_AWB_ALG_BALANCE   = 2,
-    SS_AWB_ALG_FOCUS     = 3,
-    SS_AWB_ALG_MAX       = 0xffffffff
+    SS_AWB_ALG_DEFAULT = 0,
+    SS_AWB_ALG_ADVANCE = 1,
+    SS_AWB_ALG_MAX
 } MI_ISP_AWB_ALG_TYPE_e;
 
 typedef enum __attribute__ ((aligned (4)))
@@ -296,26 +291,22 @@ typedef struct CT_RATIO_PARAM_s
     MI_U16 u16Ratio[MI_ISP_AWB_CT_TBL_NUM];                     //RW, CT Prefer Ratio, Range: [1, 255]
 } CT_RATIO_PARAM_t;
 
-/*
- * infinity6: 1456 bytes; MI_ISP_AWB_ATTR_TYPE_t is 1472. Offsets are those of
- * mhal's DrvAlgo_IF_AWB_SetAttr and GetAttr. The SDK's u8ConvOutThd is not
- * there. The reserved members have no known name: GetAttr always reads
- * au16Reserved as 6500, 1024 and 1024.
- */
 typedef struct AWB_ATTR_PARAM_s
 {
     MI_U8  u8Speed;                                             //RW, AWB converging speed, Range: [0x1, 0x64]
-    MI_U8  u8ConvInThd;                                         //RW, AWB converging threshold, Range:[0, 255], Recommended: [32]
-    MI_U16 au16Reserved[3];
-    MI_ISP_AWB_ALG_TYPE_e eAlgType;                             //RW, AWB 0:GrayWorld, 1:Normal, 2:Balance 3,Focus
-    MI_ISP_AWB_ADV_TYPE_e eAdvType;                             //RW, AWB advance mode type
+    MI_U8  u8Tolerance;                                         //RW, AWB converging threshold, Range:[0, 255], Recommended: [64]
+    MI_U16 u16RefColorTemp;                                     //RW, AWB calibration parameter, Color Temperature, Range:[1000, 10000]
+    MI_U16 u16RefRgain;                                         //RW, AWB calibration parameter, RGain Value, Range:[256, 4095]
+    MI_U16 u16RefBgain;                                         //RW, AWB calibration parameter, BGain Value, Range:[256, 4095]
+    MI_U16 u16ZoneSel;                                          //RW, AWB Zone Selection, 0:Global, 1:Color Temperature Area
+    MI_ISP_AWB_ALG_TYPE_e eAlgType;                             //RW, AWB algorithm type
     MI_U8  u8RGStrength;                                        //RW, AWB adjust RG ratio, Range:[0, 255]
     MI_U8  u8BGStrength;                                        //RW, AWB adjust BG ratio, Range:[0, 255]
     CT_LIMIT_PARAM_t stCTLimit;                                 //RW, AWB limitation when envirnoment ct is out of boundary
     CT_WEIGHT_PARAM_t stLvWeight[MI_ISP_AWB_LV_CT_TBL_NUM];     //RW, AWB Lv Ct Weight, Range: [0, 255]
     CT_RATIO_PARAM_t stPreferRRatio[MI_ISP_AWB_LV_CT_TBL_NUM];  //RW, AWB prefer R gain, Range: [0, 255]
     CT_RATIO_PARAM_t stPreferBRatio[MI_ISP_AWB_LV_CT_TBL_NUM];  //RW, AWB prefer B gain, Range: [0, 255]
-    MI_U32 u32Reserved;
+    MI_ISP_BOOL_e bWpWeightEnable;
     MI_U16 u16WpWeight[MI_ISP_AWB_CT_TBL_NUM];
     MI_U32 u32WeightWin[MI_ISP_AWB_WEIGHT_WIN_NUM];             //RW, AWB region gain, Range: [0, 16]
 } AWB_ATTR_PARAM_t;
@@ -344,13 +335,9 @@ typedef struct AWB_ATTR_EXTRA_LIGHTSOURCE_PARAM_s
     MI_ISP_BOOL_e bExclude;                                     //RW, Include or exclude Uaer light Area, 0: include, 1:exclude
 } AWB_ATTR_EXTRA_LIGHTSOURCE_PARAM_t;
 
-/*
- * infinity6: 56 bytes. One word, which mhal neither reads nor writes, comes
- * before the SDK's members (DrvAlgo_IF_AWB_SetAttrEx and GetAttrEx).
- */
 typedef struct MI_ISP_AWB_ATTR_EX_TYPE_s
 {
-    MI_U32 u32Reserved;
+    MI_U8 u8AreaScale;                                          //RW, Expand light area , Range: [0, 16], Default: 0
     MI_ISP_BOOL_e bExtraLightEn;
     AWB_ATTR_EXTRA_LIGHTSOURCE_PARAM_t stLightInfo[4];
 } MI_ISP_AWB_ATTR_EX_TYPE_t;

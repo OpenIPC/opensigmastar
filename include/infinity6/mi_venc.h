@@ -17,7 +17,7 @@
 #include "mi_venc_datatype.h"
 
 #define VENC_MAJOR_VERSION 2
-#define VENC_SUB_VERSION 16
+#define VENC_SUB_VERSION 6
 #define MACRO_TO_STR(macro) #macro
 #define VENC_VERSION_STR(major_version,sub_version) ({char *tmp = sub_version/100 ? \
                                     "mi_venc_version_" MACRO_TO_STR(major_version)"." MACRO_TO_STR(sub_version) : sub_version/10 ? \

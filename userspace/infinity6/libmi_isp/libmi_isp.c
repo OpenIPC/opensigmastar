@@ -2030,14 +2030,19 @@ MI_S32 MI_ISP_IQ_GetHDR(MI_U32 Channel, MI_ISP_IQ_HDR_TYPE_t *data)
 MI_S32 MI_ISP_IQ_SetEffect(MI_U32 Channel, MI_ISP_IQ_EFFECT_TYPE_t *data)
 {
 	MI_S32 s32Ret = 0;
+	MI_U32 au32Effect[22];
 	MI_VPE_IspApiHeader_t stIspApiHeader;
 
 	stIspApiHeader.u32HeadSize = 0x14;
-	stIspApiHeader.u32DataLen = 0x58;
+	stIspApiHeader.u32DataLen = sizeof(au32Effect);
 	stIspApiHeader.u32CtrlID = 0x101f;
 	stIspApiHeader.u32Channel = Channel;
 	stIspApiHeader.s32Ret = 0;
-	stIspApiHeader.s32Ret = MI_VPE_SetIspApiData(&stIspApiHeader, data);
+	s32Ret = MI_VPE_GetIspApiData(&stIspApiHeader, au32Effect);
+	if (s32Ret != 0)
+		return s32Ret;
+	memcpy(au32Effect, data, 0x40);
+	stIspApiHeader.s32Ret = MI_VPE_SetIspApiData(&stIspApiHeader, au32Effect);
 	s32Ret = stIspApiHeader.s32Ret;
 	return s32Ret;
 }
@@ -2045,14 +2050,17 @@ MI_S32 MI_ISP_IQ_SetEffect(MI_U32 Channel, MI_ISP_IQ_EFFECT_TYPE_t *data)
 MI_S32 MI_ISP_IQ_GetEffect(MI_U32 Channel, MI_ISP_IQ_EFFECT_TYPE_t *data)
 {
 	MI_S32 s32Ret = 0;
+	MI_U32 au32Effect[22];
 	MI_VPE_IspApiHeader_t stIspApiHeader;
 
 	stIspApiHeader.u32HeadSize = 0x14;
-	stIspApiHeader.u32DataLen = 0x58;
+	stIspApiHeader.u32DataLen = sizeof(au32Effect);
 	stIspApiHeader.u32CtrlID = 0x101f;
 	stIspApiHeader.u32Channel = Channel;
-	stIspApiHeader.s32Ret = MI_VPE_GetIspApiData(&stIspApiHeader, data);
+	stIspApiHeader.s32Ret = MI_VPE_GetIspApiData(&stIspApiHeader, au32Effect);
 	s32Ret = stIspApiHeader.s32Ret;
+	if (s32Ret == 0)
+		memcpy(data, au32Effect, 0x40);
 	return s32Ret;
 }
 

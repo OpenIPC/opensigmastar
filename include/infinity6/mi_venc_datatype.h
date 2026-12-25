@@ -17,7 +17,7 @@
 #include "mi_common_datatype.h"
 #include "mi_sys_datatype.h"
 
-#define MI_VENC_MAX_CHN_NUM_PER_MODULE (9)
+#define MI_VENC_MAX_CHN_NUM_PER_MODULE (8)
 #define MI_VENC_MAX_CHN_NUM_PER_DC (3)
 #define VENC_CUST_MAP_NUM    (2)
 #define VENC_MAX_SAD_RANGE_NUM (16)
@@ -167,13 +167,11 @@ typedef enum
     E_MI_VENC_RC_MODE_H264VBR,
     E_MI_VENC_RC_MODE_H264ABR,
     E_MI_VENC_RC_MODE_H264FIXQP,
-    E_MI_VENC_RC_MODE_H264AVBR,
     E_MI_VENC_RC_MODE_MJPEGCBR,
     E_MI_VENC_RC_MODE_MJPEGFIXQP,
     E_MI_VENC_RC_MODE_H265CBR,
     E_MI_VENC_RC_MODE_H265VBR,
     E_MI_VENC_RC_MODE_H265FIXQP,
-    E_MI_VENC_RC_MODE_H265AVBR,
     E_MI_VENC_RC_MODE_MAX,
 } MI_VENC_RcMode_e;
 
@@ -353,7 +351,6 @@ typedef struct MI_VENC_AttrJpeg_s
     MI_U32 u32PicWidth;
     MI_U32 u32PicHeight;
     MI_BOOL bSupportDCF;
-    MI_U32 u32RestartMakerPerRowCnt;
 } MI_VENC_AttrJpeg_t;
 
 typedef struct MI_VENC_AttrH265_s

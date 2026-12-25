@@ -62,7 +62,8 @@ and then the sensor driver. `mi_sys` runs `config_tool` from
 
 Load them on a boot where none of SigmaStar's modules was loaded. SigmaStar's
 `mi_sys` leaves a thread running when it is removed, and the kernel crashes
-when the thread wakes. Unloading the modules built here has not been tested.
+when the thread wakes. `mhal` and `mi_sys` built here cannot be removed; the
+others can be removed and loaded again.
 
 Sensor drivers, `config_tool` and the sensor tuning files are not part of this
 repository.
@@ -77,42 +78,31 @@ Use `libmi_vpe.so` from here only with `mi_vpe.ko` from here.
 ## Headers
 
 `include/infinity6/` is SigmaStar's SDK header set, keeping SigmaStar's notices,
-with the per-chip ISP headers for Macaron. The copy it comes from is not an
-official release, and it is from a later SDK (`mi_sys` 2.18, 2021) than the
-binaries (2020), so it was corrected:
+with the per-chip ISP headers for Macaron. Most of it comes from a later SDK
+(`mi_sys` 2.18, 2021) than the binaries (2020), so it was corrected, and then
+compared with the headers and the debug information of the SDK the binaries were
+built from, `develop_i6_ipc_Macaron-ALPHA023-0531`, whose modules and libraries
+have the same code as the ones OpenIPC ships:
 
-- **Types whose size or layout differs.** Each has a comment starting
-  "infinity6:" that says what the change rests on. They are the SYS frame data,
-  the sensor pad and plane information, the audio frame, the AI VQE
-  configuration, the encoder pack information and rate control parameters, the
-  VPE channel attributes, and in the ISP the CUS3A, AWB, LSC and WDR types. Where
-  only the size is known, the comment says which members were taken to be
-  missing.
-- **Types whose layout is not known.** `MI_ISP_IQ_DEFOG_TYPE_t`,
-  `FPN`, `PFC`, `EFFECT` and `NR3D_P1` have the size the library passes, with
-  `bEnable` and reserved words. The SDK headers declare only the enable flag, so
-  a call would have overrun the caller's variable. `mhal` stores and returns
-  `DEFOG`, `FPN`, `PFC` and `NR3D_P1` and uses nothing in them past `bEnable`.
-- **Field layouts of the other corrected ISP types** agree with the offsets
-  `mhal` reads and writes. The names come from SigmaStar's headers.
+- **Types, enum values and limits** are those of that SDK. A comment starting
+  "infinity6:" marks a struct that is shorter than in the later SDK.
+- **One type differs on purpose.** `MI_ISP_AWB_HW_STATISTICS_TYPE_t` has 34568
+  bytes, with the two block counts, because `mhal` writes them. The SDK's type
+  leaves them out, and the call overruns it by 8 bytes.
 - **Prototypes** of functions that the infinity6 libraries do not export are
   removed.
 - Missing `#include` lines are added, so that each header compiles on its own.
 
-Checked: every header compiles alone as C and as C++; member offsets and enum
-values agree with the types the libraries are built from, apart from two sets
-in `libmi_iqserver`: the AWB hardware statistics, which leave out the two block
-counts as its network reply does, and the encoder pack types, the larger SDK
-ones, which is harmless as it asks for one pack and reads only its address and
-length. Every ISP size agrees with the one `libmi_isp` sends.
-Types that neither a library nor a module sizes are as SigmaStar wrote them, and
-`mi_shadow.h` was not checked against `mi_shadow`. The headers have not been
-used by an application on a camera.
+Every header compiles alone as C and as C++. In `libmi_iqserver`'s own headers
+the AWB hardware statistics leave out the two block counts, as its network reply
+does, and the encoder pack types are the larger ones of the later SDK, which is
+harmless as it asks for one pack and reads only its address and length. The
+headers in `userspace/infinity6` have some enum values of the later SDK, which
+the code does not use.
 
-The libraries export 33 functions the SDK headers never declared:
+The libraries export 27 functions that have no prototype here:
 `MI_AI_Init`/`DeInit`, `MI_AO_Init`/`DeInit`/`GetAoStartPts`/`LseekAoData`/`ReadAoData`,
-16 of `MI_IQSERVER_*`, `MI_ISP_API_{CRC32,DUMP_PARAM,EXCUTE_CMD}`,
-`MI_ISP_IQ_{Get,Set}{Effect,EnSysMcnrMemory,FastMode}` and
+16 of `MI_IQSERVER_*`, `MI_ISP_API_{CRC32,DUMP_PARAM,EXCUTE_CMD}` and
 `MI_SYS_GetChnOutputPortDepth`.
 
 ## What was tested
@@ -126,3 +116,15 @@ regions, shadow and several library calls are not used by that setup.
 
 `libmi_isp` and `libmi_iqserver` were changed after that run (ISP parameter
 types and the AWB statistics calls).
+
+In QEMU (SSC325 with an IMX307), a test program built with `include/infinity6`
+ran on SigmaStar's modules and libraries, on the modules built here with
+SigmaStar's libraries, and on both built here. H.264, H.265 and JPEG streams
+encoded from the same frames are identical in all three, except H.264 at a
+constant bitrate. QEMU does not count the QPs of a picture, and SigmaStar's
+`lambda_rc_enc_done` then divides by zero and lowers the QP of frames that are
+already too large. With that one fix taken out, this stream is identical too.
+The pipeline from the sensor through VIF and VPE to H.264, H.265 and JPEG, audio
+output, the ISP calls, killing the program while it encodes, and removing and
+loading the nine upper modules again ran without a kernel oops. QEMU does not
+show picture quality.
