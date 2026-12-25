@@ -23,6 +23,7 @@ void MI_SYS_Proc_BugOn(MI_U32 u32Line);
 #define DBG_KMSG(line, fmt, args...)     MI_PRINT(4, 4, "", "\x1b[0;37m", line, fmt, ##args)
 #define DBG_INFO(line, fmt, args...)     MI_PRINT(5, 5, "", "\x1b[1;32m", line, fmt, ##args)
 #define DBG_DEBUG(line, fmt, args...)    MI_PRINT(6, 6, "", "\x1b[1;32m", line, fmt, ##args)
+#define DBG_TRACE(line, fmt, args...)    MI_PRINT(7, 7, "", "\x1b[1;32m", line, fmt, ##args)
 
 #define MI_BUG_ON(line, exp)         \
     do                               \

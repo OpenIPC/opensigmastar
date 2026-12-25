@@ -35,6 +35,7 @@ typedef enum
     E_MI_RGN_TYPE_OSD,
     E_MI_RGN_TYPE_COVER,
     E_MI_RGN_TYPE_FRAME,
+    E_MI_RGN_TYPE_LINE,
     E_MI_RGN_TYPE_MAX,
 } MI_RGN_Type_e;
 
@@ -188,10 +189,20 @@ typedef struct MI_RGN_CoverChnPortParam_s
 
 typedef struct MI_RGN_FrameChnPortParam_s
 {
-    MI_RGN_Rect_t stRect;
     MI_U32 u32Color;
     MI_U8 u8Thickness;
+    MI_RGN_Rect_t stRect;
 } MI_RGN_FrameChnPortParam_t;
+
+typedef struct MI_RGN_LineChnPortParam_s
+{
+    MI_RGN_Point_t stPointFrom;
+    MI_RGN_Point_t stPointTo;
+    MI_U32 u32LineWidth;
+    MI_U32 u32Color;
+    MI_BOOL bHollow;
+    MI_U8 u8BorderThickness;
+} MI_RGN_LineChnPortParam_t;
 
 typedef struct MI_RGN_OsdChnPortParam_s
 {
@@ -234,6 +245,7 @@ typedef struct MI_RGN_ChnPortParam_s
         MI_RGN_CoverChnPortParam_t stCoverChnPort;
         MI_RGN_OsdChnPortParam_t stOsdChnPort;
         MI_RGN_FrameChnPortParam_t stFrameChnPort;
+        MI_RGN_LineChnPortParam_t stLineChnPort;
     };
 } MI_RGN_ChnPortParam_t;
 

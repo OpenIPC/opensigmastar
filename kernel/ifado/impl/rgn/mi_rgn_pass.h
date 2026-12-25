@@ -53,4 +53,8 @@ MI_S32 MI_RGN_PASS_HoldOnBufToRefCnt(MI_RGN_PASS_BufToRefCntListData_t *pstBufTo
 
 MI_S32 MI_RGN_PASS_GiveUpBufToRefCnt(MI_RGN_PASS_BufToRefCntListData_t *pstBufToRefLd, mi_rgn_BufType_e eBufType);
 
+MI_S32 MI_RGN_PASS_RewindBufToRefCnt(MI_RGN_PASS_BufToRefCntListData_t *pstBufToRefLd, mi_rgn_BufType_e eBufType, MI_RGN_PASS_BufToRefCntListData_t *pstLastBufToRefLd, MI_BOOL bUnGet);
+
+MI_S32 MI_RGN_PASS_ExchangeBuf(MI_RGN_PASS_BufToRefCntListData_t *pstBufToRefLd, mi_rgn_BufListHeadData_t *pstDstBufLhd, mi_rgn_BufType_e eBufType);
+
 #endif

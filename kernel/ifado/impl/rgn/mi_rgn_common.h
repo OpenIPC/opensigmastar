@@ -75,12 +75,23 @@ struct MI_RGN_COMMON_MffFrameInfo_s
 
 typedef struct MI_RGN_COMMON_MffFrameInfo_s MI_RGN_COMMON_MffFrameInfo_t;
 
+struct MI_RGN_COMMON_MffLineInfo_s
+{
+    MI_RGN_COMMON_ChnPortAttachListHead_t stSolidLineList;
+    MI_RGN_COMMON_ChnPortAttachListHead_t stHollowLineList;
+    MI_RGN_DEBUG_WinInfo_t *pstDebugInfo;
+};
+
+typedef struct MI_RGN_COMMON_MffLineInfo_s MI_RGN_COMMON_MffLineInfo_t;
+
 struct MI_RGN_COMMON_MffInfo_s
 {
     MI_RGN_COMMON_MffCoverInfo_t *pstCoverInfo;
     MI_RGN_COMMON_ChnPortInfoOps_t stCoverInfoOps;
     MI_RGN_COMMON_MffFrameInfo_t *pstFrameInfo;
     MI_RGN_COMMON_ChnPortInfoOps_t stFrameInfoOps;
+    MI_RGN_COMMON_MffLineInfo_t *pstLineInfo;
+    MI_RGN_COMMON_ChnPortInfoOps_t stLineInfoOps;
     void *pMffHalIns;
     mi_rgn_BufInfo_t stMffCmdBufInfo;
     mi_rgn_BufListHeadData_t *pstMffCmdBufLhd;
@@ -128,8 +139,7 @@ struct MI_RGN_COMMON_ChnPortHeadData_s
     MI_RGN_DEBUG_WinInfo_t stDebugInfo;
     mi_rgn_TimeCntFifo_t stUpdateCnt;
     mi_rgn_TimeCntFifo_t stDoneCnt;
-    mi_rgn_ProcessSourceType_e eSourceType;
-    MI_BOOL abMaskRgn[3];
+    MI_BOOL abMaskRgn[E_MI_RGN_TYPE_MAX];
 };
 
 typedef struct MI_RGN_COMMON_ChnPortHeadData_s MI_RGN_COMMON_ChnPortHeadData_t;
@@ -145,7 +155,7 @@ typedef struct MI_RGN_COMMON_HashMapHeadData_s MI_RGN_COMMON_HashMapHeadData_t;
 
 MI_S32 mi_rgn_MemAllocCnt(MI_PHY pAddr, MI_U32 u32Size, mi_rgn_BufType_e eType, MI_U32 u32Line);
 
-MI_S32 mi_rgn_MemFreeCnt(MI_PHY addr, MI_U32 u32Line);
+MI_S32 mi_rgn_MemFreeCnt(MI_PHY addr, mi_rgn_BufType_e eType);
 
 MI_S32 MI_RGN_COMMON_GetChnPortListHead(MI_RGN_ChnPort_t *pstChnPort, MI_RGN_COMMON_ChnPortHeadData_t **ppststChnPortListHead);
 
