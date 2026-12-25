@@ -9,6 +9,8 @@ s32 DRV_VIF_DevtreeCreate(void);
 
 void DRV_VIF_DevtreeRelease(void);
 
+u32 DRV_VIF_GetModRefCnt(void);
+
 VifDevice_t *DRV_VIF_GetDevHandle(VifDeviceType_e dev_type);
 
 VifSubdev_t *DRV_VIF_GetSubDevHandle(VifDeviceType_e dev_type, u32 subdev_id);

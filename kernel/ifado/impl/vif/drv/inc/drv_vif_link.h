@@ -5,8 +5,6 @@
 #include "cam_os_wrapper.h"
 #include "drv_vif_subdev.h"
 
-struct CamOsListHead_t;
-
 struct VifOutput_s
 {
     u32 output_id;
@@ -73,6 +71,12 @@ VifLink_t *DRV_VIF_FindLinkBySubdev(VifSubdev_t *sd);
 VifLink_t *DRV_VIF_FindLinkByDestSubdev(VifSubdev_t *dest_sd);
 
 VifSubdev_t *DRV_VIF_FindSrcSubdevByDestSubdev(VifSubdev_t *dest_sd);
+
+VifSubdev_t *DRV_VIF_FindSubdevInLink(VifLink_t *link, VifDeviceType_e dev_type);
+
+VifLink_t *DRV_VIF_FindLinkBySrcSubdev(VifSubdev_t *src_sd);
+
+u32 DRV_VIF_LinkGetOutputIdBySubdev(VifSubdev_t *sd);
 
 VifSubdev_t *DRV_VIF_LinkGetSubdevByOutputId(u32 output_id);
 

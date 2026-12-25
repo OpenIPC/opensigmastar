@@ -23,6 +23,7 @@ struct VifIspWdmaInfo_s
     u32 req_wait_cnt;
     u32 req_sent_cnt;
     u32 req_valid_cnt;
+    u32 wptrm;
 };
 
 typedef struct VifIspWdmaInfo_s IspDmaInfo_u;
@@ -186,6 +187,13 @@ typedef struct
     u8 u8MiuReqMax;
 } IspWdmaCfg_t;
 
+typedef struct
+{
+    u32 sts_addr;
+    u32 sts_time;
+    IspStsWinfo_u sts_flag;
+} IspDmaStsRaw_t;
+
 volatile infinity6d_reg_isp_dmag *_HAL_VIF_WdmaBase(u32 sgdma_id);
 
 volatile infinity6d_reg_sgdma *_HAL_VIF_SgdmaBase(u32 sgdma_id);
@@ -233,6 +241,12 @@ int HAL_VIF_WdmaFbcEnable(u32 sgdma_id, u8 enable);
 int HAL_VIF_WdmaFbcWidth(u32 sgdma_id, u32 Width);
 
 int HAL_VIF_WdmaGetInfo(u32 sgdma_id, u8 sel, IspDmaInfo_u *info);
+
+int HAL_VIF_GetWdmaStsInfo(u32 sgdma_id, IspDmaStsRaw_t *info);
+
+int HAL_VIF_WInfoPop(u32 sgdma_id);
+
+int HAL_VIF_WinfoPopMode(u32 sgdma_id, u32 mode);
 
 int HAL_VIF_WdmaTimerEnable(u32 sgdma_id, u8 enable);
 

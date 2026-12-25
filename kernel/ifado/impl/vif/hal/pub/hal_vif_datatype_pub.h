@@ -198,6 +198,8 @@ typedef struct
 
 typedef struct
 {
+    u8 u8ValidCnt;
+    u8 u8WdmaInactive;
     u32 uWidth;
     u32 uHeight;
 } WdmaInfo_t;
