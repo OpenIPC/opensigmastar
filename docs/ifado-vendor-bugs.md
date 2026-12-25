@@ -34,6 +34,7 @@ Locations are relative to `kernel/ifado/`.
 | A | fixed | `impl/isp/hal_common/ifado/ispalgo/iq_api.c` `IQ_API20_SET_GAMA_C2A` | Adaptive gamma: a blend ratio of 0 (nothing reported yet) wraps to 65535 and gives a random curve. | the normal curve is used |
 | A | fixed | `impl/isp/hal_common/ispmid/isplog.c` `IspLogPrintTimeStamp` | The time log runs past its buffer. |  |
 | A | fixed | `impl/isp/hal_common/ispmid/libcamera.c` `LIBCAMERA_CameraIspGetHistoStats` | The second histogram is copied from the wrong address. |  |
+| A | fixed | `impl/isp/hal_common/ispmid/libcamera_io.c` `LIBCAMERA_IO_CamIspSetAfWindow` | The number of autofocus rows from the application is not checked. Above 16 the pixel count of the windows is written past its table; above 255 the loop never ends. | refused |
 | A | fixed | `impl/isp/hal_common/ispmid/libcamera_io.c` `MS_CAM_IspApiGet` | Reading the autofocus gamma mode writes the caller's buffer into the settings instead. |  |
 | A | fixed | `linux/init/isp/ispmid_init.c` `LIBCAMERA_MODULE_CameraReadIqData` | A root path of up to 127 characters is printed into 64 bytes. |  |
 | B | fixed | `linux/init/isp/ispmid_init.c` `LIBCAMERA_POLL_IspmidAlgoEvent` | An unknown algorithm type writes through a NULL pointer. |  |

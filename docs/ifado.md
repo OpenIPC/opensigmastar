@@ -63,7 +63,7 @@ in SigmaStar's module: `insmod mi.ko common_init.g_ModParamPath=/etc/modparam.js
 ## Bugs fixed
 
 SigmaStar's module has many bugs. [ifado-vendor-bugs.md](ifado-vendor-bugs.md)
-lists what was found. 366 entries are fixed, four are open. Among the fixed
+lists what was found. 367 entries are fixed, four are open. Among the fixed
 ones:
 
 - wrong arguments from an application could write over kernel memory or stop

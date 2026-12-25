@@ -615,6 +615,11 @@ s32 LIBCAMERA_IO_CamIspSetAfWindow(u32 nDevId, u32 nChannel, MS_CAM_AF_WINDOW_TY
     MS_CAM_AF_WINDOW_TYPE_t *pVal;
     u32 u32Val3;
 
+    if (data->mode == MS_AF_ROI_MODE_MATRIX && data->u32_vertical_block_number > ARRAY_SIZE(data->stParaAPI))
+    {
+        ISPMID_ERR("af win over range, %u rows!!\n", data->u32_vertical_block_number);
+        return MS_CAM_ERR_INVALID_PARAM;
+    }
     u32Val3 = 0;
     pVal = data;
     do
