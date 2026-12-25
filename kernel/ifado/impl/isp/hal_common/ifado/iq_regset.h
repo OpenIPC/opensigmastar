@@ -1,5 +1,5 @@
-#ifndef _IMPL_ISP_HAL_COMMON_IFORD_IQ_REGSET_H_
-#define _IMPL_ISP_HAL_COMMON_IFORD_IQ_REGSET_H_
+#ifndef _IMPL_ISP_HAL_COMMON_IFADO_IQ_REGSET_H_
+#define _IMPL_ISP_HAL_COMMON_IFADO_IQ_REGSET_H_
 
 #include "mi_isp_iq_datatype.h"
 #include "../../../common/hal_common/mhal_common.h"

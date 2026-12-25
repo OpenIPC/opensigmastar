@@ -1,5 +1,5 @@
-#ifndef _IMPL_ISP_HAL_COMMON_IFORD_HAL_REG_RW_H_
-#define _IMPL_ISP_HAL_COMMON_IFORD_HAL_REG_RW_H_
+#ifndef _IMPL_ISP_HAL_COMMON_IFADO_HAL_REG_RW_H_
+#define _IMPL_ISP_HAL_COMMON_IFADO_HAL_REG_RW_H_
 
 #include "cam_os_wrapper.h"
 #include "hal_isp_private.h"

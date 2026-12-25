@@ -4,6 +4,7 @@
 
 typedef struct
 {
+    unsigned int reg_dmag_chn[64];
     unsigned int reg_de_bypass_en : 1;
     unsigned int reg_de_disable : 1;
     unsigned int reg_de_pix_10bto8b_md : 1;

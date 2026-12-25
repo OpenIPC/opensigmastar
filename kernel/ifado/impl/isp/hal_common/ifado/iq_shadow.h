@@ -1,5 +1,5 @@
-#ifndef _IMPL_ISP_HAL_COMMON_IFORD_IQ_SHADOW_H_
-#define _IMPL_ISP_HAL_COMMON_IFORD_IQ_SHADOW_H_
+#ifndef _IMPL_ISP_HAL_COMMON_IFADO_IQ_SHADOW_H_
+#define _IMPL_ISP_HAL_COMMON_IFADO_IQ_SHADOW_H_
 
 #include "iq_regset.h"
 #include "iq_struct.h"

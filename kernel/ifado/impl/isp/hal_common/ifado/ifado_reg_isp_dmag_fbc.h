@@ -4,6 +4,7 @@
 
 typedef struct
 {
+    unsigned int reg_dmag_chn[16];
     unsigned int reg_multipush0_sel_0 : 16;
     unsigned int : 16;
     unsigned int reg_multipush0_sel_1 : 4;
