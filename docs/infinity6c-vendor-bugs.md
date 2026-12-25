@@ -21,7 +21,7 @@ Status:
 - kept: real, but left as it is on purpose; the note says why
 - not a bug: checked again and found intended or without effect
 
-Totals for A, B and +: fixed 223, kept 1, not a bug 9. Class C: fixed 49, not a
+Totals for A, B and +: fixed 225, kept 1, not a bug 9. Class C: fixed 49, not a
 bug 2.
 
 Many of the debug files can be written only by root. Bugs behind them are in
@@ -46,6 +46,8 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | B | not a bug | `interface/src/shadow/shadow_ioctl.c` `MI_SHADOW_IOCTL_ProcessInit` | A failed module start is ignored. | the start has no failing step, and the implementation refuses calls while it is not initialised |
 | B | fixed | `interface/src/rgn/rgn_ioctl.c` `MI_RGN_IOCTL_DetachFromChn` | After a failed detach the resource is recorded without its region handle. |  |
 | + | fixed | `interface/src/common/device.c` `MI_DEVICE_Ioctl` | A command number without a handler jumps to address 0. |  |
+| + | fixed | `interface/src/common/device.c`, `impl/sys/mi_sys_poll.c`, the device files of `mhal/` | The device files do not name their module, so `rmmod` succeeds while a killed process is still closing them. The cleanup then works on freed memory and the kernel stops. | reproduced in QEMU with `kill -9` of a streaming process and `rmmod` right after it; `rmmod` says "busy" now until the cleanup is done |
+| + | fixed | `interface/src/vif/vif_ioctl.c` CallBackTaskRegister, CallBackTaskUnRegister | The address of the callback record comes from the application and is read without a check; a wrong one stops the kernel. | refused from applications; the functions behind them are empty |
 
 ## sys
 
