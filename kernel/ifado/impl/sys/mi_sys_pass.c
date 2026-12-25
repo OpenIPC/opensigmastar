@@ -136,6 +136,7 @@ static MI_BOOL _MI_SYS_Pass_IsInputTaskHwringOrRealtimeType(mi_sys_InternalChnIn
 static MI_BOOL _MI_SYS_Pass_IsOutputTaskHwringOrRealtimeType(mi_sys_InternalChnOutputTaskInfo_t *pstCurOutputTask);
 static MI_BOOL _MI_SYS_Pass_InputTaskMayHang(mi_sys_InternalChnInputTaskInfo_t *pstInputTask);
 static MI_BOOL _MI_SYS_Pass_OutputTaskMayHang(mi_sys_InternalChnOutputTaskInfo_t *pstOutputTask);
+static MI_BOOL _MI_SYS_Pass_OutputTaskLostReceiver(mi_sys_InternalChnOutputTaskInfo_t *pstOutputTask);
 static MI_S64 _MI_SYS_Pass_CalcBufPending(MI_SYS_DevPass_t *pstDevPass);
 static void _MI_SYS_UpdateInterval(MI_SYS_DevPass_t *pstDevPass);
 static MI_BOOL _MI_SYS_Pass_TryDequeueInputTaskNoLock(mi_sys_DevPassRTInfo_t *pstRTInfo, MI_SYS_DevPass_t *pstDevPass, MI_BOOL bForceCheck);
@@ -2237,6 +2238,28 @@ static MI_BOOL _MI_SYS_Pass_OutputTaskMayHang(mi_sys_InternalChnOutputTaskInfo_t
     return CamOsJiffiesDiff(pstOutputTask->u64EnqueueJiffies, CamOsGetJiffies()) > u64TimeoutJiffies;
 }
 
+static MI_BOOL _MI_SYS_Pass_OutputTaskLostReceiver(mi_sys_InternalChnOutputTaskInfo_t *pstOutputTask)
+{
+    MI_SYS_BufInfo_t *pstBufInfo;
+    MI_BOOL bHasBuf = FALSE;
+    MI_U32 i;
+
+    if (pstOutputTask->pstDevPass->u8InputPortNum || CamOsJiffiesDiff(pstOutputTask->u64EnqueueJiffies, CamOsGetJiffies()) < 3 * CamOsGetHz())
+        return FALSE;
+
+    for (i = 0; i < pstOutputTask->pstDevPass->u8OutputPortNum; i++)
+    {
+        pstBufInfo = pstOutputTask->stOutputTaskInfo.pastOutputPortBufInfo[i];
+        if (!pstBufInfo)
+            continue;
+        if (pstBufInfo->eBufType != E_MI_SYS_BUFDATA_FRAME || pstBufInfo->stFrameData.ePhylayoutType != REALTIME_FRAME_DATA
+            || !CAM_OS_LIST_EMPTY(&pstOutputTask->pstChnPass->pstOutputPorts[i].stBindPeerInputPortList))
+            return FALSE;
+        bHasBuf = TRUE;
+    }
+    return bHasBuf;
+}
+
 static MI_S64 _MI_SYS_Pass_CalcBufPending(MI_SYS_DevPass_t *pstDevPass)
 {
     struct CamOsListHead_t *pos;
@@ -4084,6 +4107,13 @@ restart:
                                                                                        CamOsJiffiesToMs(CamOsJiffiesDiff(pstCurOutputTask->u64EnqueueJiffies, CamOsGetJiffies())),
                                                                                        pstDevPass->pstModDev->pUsrData));
         MI_SYS_InferGraph_RecAction(pstRTInfo, pstCurOutputTask->pstChnPass, E_MI_SYS_CHNOPS_CHECK_OUTPUTTASK, pstCurOutputTask->u32InferFrameNumber, &pstCurOutputTask->stChnPipeLatency);
+        if (eTaskStatus == E_MI_SYS_TASK_RUNING && _MI_SYS_Pass_OutputTaskLostReceiver(pstCurOutputTask))
+        {
+            DBG_WRN(0x1569, " [thread:%s] mod[%u] dev[%u] pass[%u] chn[%u] no frame for %lldms and nothing bound, drop output\n", pstRTInfo->comm_name,
+                    pstCurOutputTask->pstDevPass->pstModDev->eModuleId, pstCurOutputTask->pstDevPass->pstModDev->u8DevId, pstCurOutputTask->pstDevPass->u8PassId,
+                    pstCurOutputTask->pstChnPass->pstDevChn->u16ChannelId, CamOsJiffiesToMs(CamOsJiffiesDiff(pstCurOutputTask->u64EnqueueJiffies, CamOsGetJiffies())));
+            eTaskStatus = E_MI_SYS_TASK_DROP;
+        }
         pstCurOutputTask->pstChnPass->pstDevChn->au32CheckOutputTaskCnt[eTaskStatus % 5]++;
 
         if (eTaskStatus == E_MI_SYS_TASK_RUNING)

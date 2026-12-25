@@ -36,8 +36,6 @@ void MI_SYS_Cmdq_DoneNotify(MI_U32 u32CmdqId, MHAL_CMDQ_RunCmdIntSel_e eIntSel, 
 
 MI_S32 _MI_SYS_Cmdq_RegisterIsrCallBack(MI_SYS_Cmdq_Info_t *pstCMDQ, void *pData);
 
-void MI_SYS_Cmdq_ResetIsrNotify(MI_U32 u32CmdqId, void *pData);
-
 MI_S32 MI_SYS_Cmdq_AllocMma(MS_U8 *pu8BufName, MS_U32 u32Size, MS_PHYADDR *phyAddr, MI_VIRT *pVirAddr)
 {
     MI_S32 s32Ret;

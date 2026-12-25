@@ -89,6 +89,8 @@ MI_S32 MI_SYS_Cmdq_CalculatePts(MI_SYS_Cmdq_Info_t *pstCMDQ, MI_U16 u16SWFence, 
 
 MI_S32 MI_SYS_Cmdq_Reset(MI_SYS_Cmdq_Info_t *pstCMDQ);
 
+void MI_SYS_Cmdq_ResetIsrNotify(MI_U32 u32CmdqId, void *pData);
+
 MI_S32 MI_SYS_Cmdq_Suspend(void);
 
 MI_S32 MI_SYS_Cmdq_Resume(void);

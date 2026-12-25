@@ -4022,6 +4022,7 @@ void MI_SYS_IMPL_FlushInputPortTasks(MI_SYS_InputPort_t *pstNextInputPort, const
     MI_SYS_DevPass_t *pstDevPass;
     MI_SYS_ChnPass_t *pstChnPass;
     MI_S64 s64BegTime = mi_sys_get_boot_time_in_ns();
+    MI_S64 s64ResetTime = s64BegTime;
     MI_S64 s64CurTime;
 
     MI_SYS_BUG_ON(5550, !pstNextInputPort || pstNextInputPort->u32MagicNumber != __MI_SYS_INPUTPORT_MAGIC_NUM__);
@@ -4045,6 +4046,12 @@ void MI_SYS_IMPL_FlushInputPortTasks(MI_SYS_InputPort_t *pstNextInputPort, const
                     MI_SYS_Pass_GetLazzyRewindInputTaskCnt(pstNextInputPort), CamOsAtomicRead(&pstNextInputPort->usrInputPortBufQueuePipeInBufCnt),
                     CamOsAtomicRead(&pstNextInputPort->usrInputPortBufQueueInjectBufCnt));
             s64BegTime = s64CurTime;
+        }
+        if (s64CurTime - s64ResetTime > 5000000000LL)
+        {
+            if (pstDevPass->pstLastCmdQ)
+                MI_SYS_Cmdq_ResetIsrNotify(pstDevPass->pstLastCmdQ->s32CmdqId, pstDevPass);
+            s64ResetTime = s64CurTime;
         }
     }
 }
