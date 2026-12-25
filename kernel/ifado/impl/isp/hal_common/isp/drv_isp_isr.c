@@ -32,6 +32,7 @@ int DRV_ISP_ISR_ForceIpReset(u32 nDevId, DRV_ISP_HANDLE handle, u32 u32ResetFlag
 {
     DrvIspHandle_t *isp = (DrvIspHandle_t *)handle;
     HAL_ISP_HANDLE hal;
+    u64 u64StartMs;
     u32 u32TimeOut = 0;
 
     if (isp == NULL || isp->hHalIspHnd == NULL || nDevId >= 1)
@@ -43,10 +44,11 @@ int DRV_ISP_ISR_ForceIpReset(u32 nDevId, DRV_ISP_HANDLE handle, u32 u32ResetFlag
 
     HalIspSetIrqResetIpFlag(nDevId, u32ResetFlag & 0x7FFF);
     HalIspSetIrqResetIpStatus(nDevId, 0);
+    u64StartMs = CamOsGetTimeInMs();
     while (!HalIspGetIrqResetIpStatus(nDevId) && u32TimeOut < ISP_RESET_TIMEOUT_MS)
     {
         CamOsMsSleep(1);
-        u32TimeOut++;
+        u32TimeOut = (u32)(CamOsGetTimeInMs() - u64StartMs);
     }
 
     if (IspLogGetEn() & 0x1)
