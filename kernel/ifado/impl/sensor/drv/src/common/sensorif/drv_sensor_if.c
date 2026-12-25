@@ -95,6 +95,26 @@ static int _DRV_SENSOR_IF_SetParllelPinPol(MI_U32 nSNRPadID, MI_U32 HsyncPol, MI
     return 0;
 }
 
+static void _DRV_SENSOR_IF_GatePclk(MI_U32 nPhyPad, ss_cus_sensor *pSensor, MI_U8 bGate)
+{
+    if (!pSensor)
+        return;
+
+    switch (pSensor->sif_bus)
+    {
+        case CUS_SENIF_BUS_MIPI:
+            HalSnrSetVifPclkSource(nPhyPad, 0, 0, bGate);
+            break;
+        case CUS_SENIF_BUS_PARL:
+        case CUS_SENIF_BUS_BT656:
+        case CUS_SENIF_BUS_BT1120:
+            HalSnrSetVifPclkSource(nPhyPad, 1, 0, bGate);
+            break;
+        default:
+            break;
+    }
+}
+
 static s32 _DrvSensorNucModeCtrl(u32 idx, CUS_NUC_MODE_CTRL_ID_e eCtl, void *pParam)
 {
     return 0;
@@ -878,6 +898,7 @@ MI_S32 DRV_SENSOR_IF_Enable(MI_U32 nSNRPadID)
     MI_U8 nPlane;
     MI_U8 nStop = 0;
     MI_U8 nPhyPad;
+    ss_cus_sensor *pLast = NULL;
     MI_U32 nTimtoutCnt = 0;
     MI_SNR_PADInfo_t tInfo;
 
@@ -913,6 +934,7 @@ MI_S32 DRV_SENSOR_IF_Enable(MI_U32 nSNRPadID)
         pSensor = g_astDrvSensorCtx[nSNRPadID].pSensorHandle[nPlaneMode ? nPlane : 0];
         if (pSensor)
         {
+            pLast = pSensor;
             CamOsMutexLock(&g_astDrvSensorCtx[nSNRPadID].mutex);
             if (nStop)
                 pSensor->sensor_ae_info_cfg.enType = CUS_FASTAE_EXEC_TYPE_OFF;
@@ -926,6 +948,15 @@ MI_S32 DRV_SENSOR_IF_Enable(MI_U32 nSNRPadID)
                     {
                         SNR_LOG(SNR_LOG_ERR, "[%s] Sensor initial fail!\n", __FUNCTION__);
                         g_au8PhyPadUseCnt[nPhyPad]--;
+                        if (g_au8PhyPadUseCnt[nPhyPad] == 0)
+                        {
+                            for (; nPlane > 0; nPlane--)
+                            {
+                                pSensor = g_astDrvSensorCtx[nSNRPadID].pSensorHandle[nPlaneMode ? nPlane : 0];
+                                if (pSensor && pSensor->pCus_sensor_poweroff)
+                                    pSensor->pCus_sensor_poweroff(pSensor, nSNRPadID);
+                            }
+                        }
                         CamOsMutexUnlock(&g_astDrvSensorCtx[nSNRPadID].mutex);
                         return -1;
                     }
@@ -939,23 +970,7 @@ MI_S32 DRV_SENSOR_IF_Enable(MI_U32 nSNRPadID)
             break;
     }
 
-    if (pSensor)
-    {
-        switch (pSensor->sif_bus)
-        {
-            case CUS_SENIF_BUS_MIPI:
-                HalSnrSetVifPclkSource(nPhyPad, 0, 0, 0);
-                break;
-            case CUS_SENIF_BUS_PARL:
-            case CUS_SENIF_BUS_BT656:
-            case CUS_SENIF_BUS_BT1120:
-                HalSnrSetVifPclkSource(nPhyPad, 1, 0, 0);
-                break;
-            default:
-                break;
-        }
-    }
-
+    _DRV_SENSOR_IF_GatePclk(nPhyPad, pLast, 0);
     DRV_SNR_PWM_MulSnrRTPwmEnable(nSNRPadID);
 
     return 0;
@@ -967,11 +982,15 @@ MI_S32 DRV_SENSOR_IF_Disable(MI_U32 nSNRPadID)
     MI_U8 nPlaneMode;
     MI_U8 nPlane;
     MI_U8 nPhyPad;
+    ss_cus_sensor *pLast = NULL;
 
     SNR_PAD_CHECK(nSNRPadID);
 
     nPhyPad = g_astDrvSensorCtx[nSNRPadID].nPhyPad;
     nPlaneMode = g_astDrvSensorCtx[nSNRPadID].nPlaneMode;
+    if (g_au8PhyPadUseCnt[nPhyPad] == 0)
+        return 0;
+
     g_au8PhyPadUseCnt[nPhyPad]--;
     if (g_au8PhyPadUseCnt[nPhyPad])
         return 0;
@@ -979,6 +998,8 @@ MI_S32 DRV_SENSOR_IF_Disable(MI_U32 nSNRPadID)
     for (nPlane = 1; nPlane < SENSOR_IF_HANDLE_NUM; nPlane++)
     {
         pSensor = g_astDrvSensorCtx[nSNRPadID].pSensorHandle[nPlaneMode ? nPlane : 0];
+        if (pSensor)
+            pLast = pSensor;
         if (pSensor && pSensor->pCus_sensor_poweroff)
             pSensor->pCus_sensor_poweroff(pSensor, nSNRPadID);
         if (!nPlaneMode)
@@ -988,22 +1009,7 @@ MI_S32 DRV_SENSOR_IF_Disable(MI_U32 nSNRPadID)
     DRV_SNR_PWM_MulSnrRTPwmDisable(nSNRPadID);
     SENSORIF_EARLYINIT_ClearEarlyInitStatus(nSNRPadID);
 
-    if (pSensor)
-    {
-        switch (pSensor->sif_bus)
-        {
-            case CUS_SENIF_BUS_MIPI:
-                HalSnrSetVifPclkSource(nPhyPad, 0, 0, 1);
-                break;
-            case CUS_SENIF_BUS_PARL:
-            case CUS_SENIF_BUS_BT656:
-            case CUS_SENIF_BUS_BT1120:
-                HalSnrSetVifPclkSource(nPhyPad, 1, 0, 1);
-                break;
-            default:
-                break;
-        }
-    }
+    _DRV_SENSOR_IF_GatePclk(nPhyPad, pLast, 1);
 
     return 0;
 }
