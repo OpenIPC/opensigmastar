@@ -53,7 +53,7 @@
     {                                                                                \
         if ((id) >= MI_SENSOR_PLANE_MAX)                                             \
         {                                                                            \
-            DBG_ERR(line, "PlaneID invaild, range 0~%d !!!\n", MI_SENSOR_PLANE_MAX); \
+            DBG_ERR(line, "PlaneID invaild, range 0~%d !!!\n", MI_SENSOR_PLANE_MAX - 1); \
             return MI_ERR_SNR_INVALID_PARA;                                          \
         }                                                                            \
     } while (0)
@@ -264,6 +264,7 @@ MI_S32 MI_SENSOR_IMPL_Enable(MI_SNR_PADID ePADId)
     if (DRV_SENSOR_IF_Enable(u32SnrPadId) != 0)
     {
         DBG_EXIT_ERR(357, "SENSOR pad %d enable fail\n", ePADId);
+        MI_SENSOR_IMPL_PMVoteOff();
         return MI_ERR_SNR_FAIL;
     }
 
@@ -332,9 +333,9 @@ MI_S32 MI_SENSOR_IMPL_GetPadInfo(MI_SNR_PADID ePADId, MI_SNR_PADInfo_t *pstPadIn
 
 MI_S32 MI_SENSOR_IMPL_GetPlaneInfo(MI_SNR_PADID ePADId, MI_U32 u32PlaneID, MI_SNR_PlaneInfo_t *pstPlaneInfo)
 {
-    MI_U32 u32SnrPadId = 0xff;
+    MI_U32 u32SnrPadId;
 
-    DBG_ENTER(442, "PadId %d, planeid %d \n", u32SnrPadId, u32PlaneID);
+    DBG_ENTER(442, "PadId %d, planeid %d \n", ePADId, u32PlaneID);
     CHECK_PADID(443, ePADId);
     CHECK_PLANEID(444, u32PlaneID);
     CHECK_NULL(445, pstPlaneInfo);
@@ -520,6 +521,7 @@ MI_S32 MI_SENSOR_IMPL_GetCurRes(MI_SNR_PADID ePADId, MI_U8 *pu8CurResIdx, MI_SNR
     DBG_ENTER(727, "PadId %d\n", ePADId);
     CHECK_PADID(728, ePADId);
     CHECK_NULL(729, pstCurRes);
+    CHECK_NULL(729, pu8CurResIdx);
 
     u32SnrPadId   = _MI_SENSOR_IMPL_TransSnrPadId(ePADId);
     pstSnrPadInfo = &g_stSnrPadInfo[u32SnrPadId];
@@ -673,12 +675,17 @@ MI_S32 MI_SENSOR_IMPL_CustFunction(MI_SNR_PADID ePADId, MI_U32 u32CmdId, MI_U32 
     if (eDir > E_MI_SNR_CUSTDATA_MAX)
     {
         DBG_ERR(927, "edir %d, parame err > max %d \n", eDir, E_MI_SNR_CUSTDATA_MAX);
+        return MI_ERR_SNR_INVALID_PARA;
     }
 
     u32SnrPadId = _MI_SENSOR_IMPL_TransSnrPadId(ePADId);
 
     pDriverData = CamOsMemAlloc(u32DataSize);
-    MI_BUG_ON(955, !pDriverData);
+    if (!pDriverData)
+    {
+        DBG_ERR(955, "alloc %d bytes fail \n", u32DataSize);
+        return MI_ERR_SNR_NOMEM;
+    }
     CamOsMemset(pDriverData, 0, u32DataSize);
 
     ExecFunc(957, CamOsCopyFromUpperLayer(pDriverData, pCustData, u32DataSize), MI_SUCCESS);
@@ -719,8 +726,8 @@ MI_S32 MI_SENSOR_IMPL_ModParamPrint(void)
 
 void MI_SENSOR_IMPL_MulSnrRtParamInit(void)
 {
-    MI_U8  u8PhyPadMap[MI_SENSOR_PAD_MAX]      = {0xff};
-    MI_U8  u8VifGroupSnrId[MI_SENSOR_PAD_MAX]  = {0xff};
+    MI_U8  u8PhyPadMap[MI_SENSOR_PAD_MAX]      = {0xff, 0xff, 0xff};
+    MI_U8  u8VifGroupSnrId[MI_SENSOR_PAD_MAX]  = {0xff, 0xff, 0xff};
     MI_U32 u32PhyPadNum                        = 0;
     MI_U32 u32VifGroupNum                      = 0;
     MI_U32 u32SnrId;
@@ -748,7 +755,7 @@ void MI_SENSOR_IMPL_PwmParamInit(void)
     MI_U8  u8PwmCnt                        = 0;
     MI_U32 u32DefFps                       = 10000;
     MI_U32 u32Num                          = MI_SENSOR_PAD_MAX;
-    MI_U8  u8PwmId[MI_SENSOR_PAD_MAX]      = {0xff};
+    MI_U8  u8PwmId[MI_SENSOR_PAD_MAX]      = {0xff, 0xff, 0xff};
     MI_U8  u8PwmPol[MI_SENSOR_PAD_MAX]     = {0};
     MI_U32 u32SnrId;
 
@@ -821,7 +828,13 @@ MI_S32 _MI_SENSOR_IMPL_ModDbgParams_Init(void)
     gp_stSensorModDbgParam->pstSensorPadInfo       = &g_stSnrPadInfo;
     gp_stSensorModDbgParam->pstSensorModuleCtlAttr = &g_stModuleCtlAttr;
     gp_stSensorModDbgParam->pstSensorProcfsOps     = CamOsMemAlloc(sizeof(MI_SENSOR_IMPL_ProcfsOps_t));
-    MI_BUG_ON(1127, !gp_stSensorModDbgParam->pstSensorProcfsOps);
+    if (!gp_stSensorModDbgParam->pstSensorProcfsOps)
+    {
+        DBG_ERR(1127, "alloc fail \n");
+        CamOsMemRelease(gp_stSensorModDbgParam);
+        gp_stSensorModDbgParam = NULL;
+        return MI_ERR_SNR_NOMEM;
+    }
     CamOsMemset(gp_stSensorModDbgParam->pstSensorProcfsOps, 0, sizeof(MI_SENSOR_IMPL_ProcfsOps_t));
 
     gp_stSensorModDbgParam->pstSensorProcfsOps->OnSENSOR_IMPL_GetRes               = MI_SENSOR_IMPL_GetRes;
@@ -975,12 +988,20 @@ MI_S32 MI_SENSOR_IMPL_Init(void)
 
     if (_MI_SENSOR_IMPL_ModDbgParams_Init() != MI_SUCCESS)
     {
+        g_u8SnrInitCnt--;
         s32Ret = MI_ERR_SNR_NOT_SUPPORT;
         goto EXIT;
     }
 
     gp_ghSnrSYShandle =
         g_mi_sys_internal_apis.mi_sys_RegisterDev(pstModInfo, NULL, gp_stSensorModDbgParam, MI_DEVICE_GetSelfDir_sensor());
+    if (!gp_ghSnrSYShandle)
+    {
+        DBG_ERR(1300, "register sensor device fail \n");
+        g_u8SnrInitCnt--;
+        s32Ret = MI_ERR_SNR_FAIL;
+        goto EXIT;
+    }
 
     DRV_SNR_PWM_MulSnrRTPwmInit();
 
