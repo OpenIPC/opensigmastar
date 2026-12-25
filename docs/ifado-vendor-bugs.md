@@ -49,5 +49,9 @@ Locations are relative to `kernel/ifado/`.
 | B | fixed | `impl/isp/mi_isp_impl.c` `MI_ISP_IMPL_DestroyChannel` | The 3A group of a channel with several planes is released twice. |  |
 | B | fixed | `impl/isp/mi_isp_drvcfg.c` `_GetSensorId` | The sensor of the second plane is taken from the first plane's bits. |  |
 | B | fixed | `impl/isp/mi_isp_debug.c` | The plane count is not limited to the array, and failed mappings are used. |  |
-| A | open | `hal/ispmid/common_isp.c` `COMMON_ISP_Close` | Destroying a second channel while the first one streams in realtime mode resets the ISP, and the first channel stops for good. | same in the stock module; realtime mode has only one input, so the second channel has no use there |
+| A | fixed | `hal/ispmid/common_isp.c` `COMMON_ISP_Close` | A channel that was created and never started is not counted, so destroying it resets and switches off the ISP under the channel that streams. | the first channel stopped for good in QEMU on the stock module |
+| B | fixed | `hal/ispalgo/iq_utility.c` `Get_Uniform_Rows_average`, `Get_Color_Ratio` | Auto shading: a perfectly even picture divides by zero and gives a ratio of 0. |  |
+| B | fixed | `hal/ispalgo/iq_utility.c` `Check_Shading_Performance` | The zero check for the vertical samples looks at the horizontal ones. |  |
+| B | fixed | `hal/ifado/ispalgo/iq_api.c` `IQ_API20_SET_WDRCurveFull`, `IQ_API20_SET_WDR_LOC` | `u8GlobalDarkToneEnhance` indexes a 16-entry table without a check. | limited to 15 |
+| B | fixed | `hal/ifado/ispalgo/iq_regset.c` `IQ_Patch_WDRLOC_calc_defog`, `hal/ispalgo/drv_cam_autoexposure_simple.c` | Division by zero when there are no statistics. |  |
 | A | open | `hal/ifado/ispalgo/iq_regset.c` `IQ_CCM_SaturctionCalc` | The colour matrix is changed while it is still being read. | a fix changes the colours of existing tuning files; needs a picture comparison on a camera |

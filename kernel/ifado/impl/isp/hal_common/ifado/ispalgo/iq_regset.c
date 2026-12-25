@@ -2146,6 +2146,8 @@ int IQ_Patch_WDRLOC_calc_defog(iq_handle_t *handle)
 
     for (i = 0; i < 128; i++)
         hist_count += hist->u2HistY[i];
+    if (hist_count == 0)
+        hist_count = 1;
     for (i = 0; i < 32; i++) {
         if (i == 0) {
             u2fc_v[i] = 0;
