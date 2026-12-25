@@ -33,11 +33,6 @@ static inline int region_map_valid(float *mapx, float *mapy, int index, int src_
     return mapx[index] >= 0 && mapx[index] < src_width && mapy[index] >= 0 && mapy[index] < src_height;
 }
 
-static inline int region_map_invalid_all(float *mapx, float *mapy, int index, int src_width, int src_height)
-{
-    return mapx[index] < 0 && mapx[index] >= src_width && mapy[index] < 0 && mapy[index] >= src_height;
-}
-
 static inline int region_map_inside(float *mapx, float *mapy, int index, int src_width, int src_height)
 {
     return mapx[index] > 0 && mapx[index] < src_width && mapy[index] > 0 && mapy[index] < src_height;
@@ -66,7 +61,7 @@ int find_horizontal_min_value_from_two_map(int *pmin, int num, int y, int x, flo
     for (i = x + 1; i <= x + num; i++)
     {
         index = y * width + i;
-        if (!region_map_valid(mapx_l, mapx_r, index, src_width, src_height))
+        if (!region_map_valid(mapx_l, mapy_l, index, src_width, src_height))
             break;
         if (region_map_valid(mapx_r, mapy_r, index, src_width, src_height))
             count++;
@@ -367,11 +362,11 @@ void region_overlap_virtical_calculation(float *mapx_l, float *mapy_l, float *ma
             if (!region_map_valid(mapx_l, mapy_l, index, src_width, src_height) || !region_map_valid(mapx_r, mapy_r, index, src_width, src_height))
                 continue;
             if (!region_map_valid(mapx_l, mapy_l, index + width, src_width, src_height)
-                && !region_map_invalid_all(mapx_r, mapy_r, index + width, src_width, src_height)
+                && region_map_valid(mapx_r, mapy_r, index + width, src_width, src_height)
                 && find_virtical_max_value_from_two_map_L(&y_max_l, REGION_EDGE_NUM, j, i, mapx_l, mapy_l, mapx_r, mapy_r, src_width, src_height,
                                                           width) == 1)
                 break;
-            if (!region_map_invalid_all(mapx_l, mapy_l, index + width, src_width, src_height)
+            if (region_map_valid(mapx_l, mapy_l, index + width, src_width, src_height)
                 && !region_map_valid(mapx_r, mapy_r, index + width, src_width, src_height)
                 && find_virtical_max_value_from_two_map_R(&y_max_r, REGION_EDGE_NUM, j, i, mapx_l, mapy_l, mapx_r, mapy_r, src_width, src_height,
                                                           width) == 1)
@@ -380,7 +375,7 @@ void region_overlap_virtical_calculation(float *mapx_l, float *mapy_l, float *ma
     }
 
     *py_min = y_min_l < y_min_r ? y_min_l : y_min_r;
-    *py_max = y_max_l < y_max_r ? y_max_l : y_max_r;
+    *py_max = y_max_l > y_max_r ? y_max_l : y_max_r;
 }
 
 int region_map_find_min_x(float *mapx, float *mapy, int width, int height, int src_width, int src_height)
@@ -442,7 +437,8 @@ int region_map_find_max_x(float *mapx, float *mapy, int width, int height, int s
                      || region_map_inside(mapx, mapy, row + i + 4, src_width, src_height)
                      || !region_map_valid(mapx, mapy, row + i - 1, src_width, src_height)
                      || !region_map_valid(mapx, mapy, row + i - 2, src_width, src_height)
-                     || !region_map_valid(mapx, mapy, row + i - 3, src_width, src_height))
+                     || !region_map_valid(mapx, mapy, row + i - 3, src_width, src_height)
+                     || !region_map_valid(mapx, mapy, row + i - 4, src_width, src_height))
             {
                 edge = 0;
                 continue;
@@ -478,7 +474,8 @@ int region_map_find_max_y(float *mapx, float *mapy, int width, int height, int s
                      || region_map_inside(mapx, mapy, (j + 4) * width + i, src_width, src_height)
                      || !region_map_valid(mapx, mapy, (j - 1) * width + i, src_width, src_height)
                      || !region_map_valid(mapx, mapy, (j - 2) * width + i, src_width, src_height)
-                     || !region_map_valid(mapx, mapy, (j - 3) * width + i, src_width, src_height))
+                     || !region_map_valid(mapx, mapy, (j - 3) * width + i, src_width, src_height)
+                     || !region_map_valid(mapx, mapy, (j - 4) * width + i, src_width, src_height))
             {
                 edge = 0;
                 continue;
@@ -863,6 +860,12 @@ int region_map_find_valid_ROI(unsigned char *pmask, region_roi *aptroi)
     int err_state;
     int i, j;
 
+    if (prow_sum == NULL || pcol_sum == NULL)
+    {
+        CamOsMemRelease(prow_sum);
+        CamOsMemRelease(pcol_sum);
+        return MI_EPTZ_ERR_MEM_ALLOCATE_FAIL;
+    }
     memset(prow_sum, 0, aptroi->height * sizeof(int));
     memset(pcol_sum, 0, aptroi->width * sizeof(int));
     aptroi->x_start = 0;

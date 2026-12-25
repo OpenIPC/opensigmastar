@@ -74,7 +74,8 @@ eptz_data *eptz_get_buffer_ptr(unsigned char *pWorkingBuffer, int working_buf_le
     tbuf.working_buf_len = working_buf_len;
     memset(pWorkingBuffer, 0, working_buf_len);
 
-    buffer_malloc(&tbuf, sizeof(eptz_data), &addr);
+    if (buffer_malloc(&tbuf, sizeof(eptz_data), &addr) != 0)
+        return NULL;
     pteptzData = (eptz_data *)addr;
     buffer_malloc(&tbuf, map_size, &addr);
     pteptzData->mapx_Q15 = (Q15 *)addr;
@@ -103,6 +104,11 @@ eptz_data *eptz_get_buffer_ptr(unsigned char *pWorkingBuffer, int working_buf_le
         ptw2c->ppoly = (LDCpoly **)addr;
         buffer_malloc(&tbuf, poly_num * sizeof(LDCpoly), &addr);
         ptpoly = (LDCpoly *)addr;
+        if (ptw2c->ppoly == NULL || ptpoly == NULL)
+        {
+            pteptzData->error_state = MI_EPTZ_ERR_OUT_OF_MEMORY;
+            return pteptzData;
+        }
         for (i = 0; i < poly_num; i++)
         {
             ptw2c->ppoly[i] = &ptpoly[i];
@@ -159,7 +165,7 @@ eptz_data *eptz_get_buffer_ptr(unsigned char *pWorkingBuffer, int working_buf_le
         buffer_malloc(&tbuf, map_size, &addr);
         pteptzData->rsc_dst_mapy = (float *)addr;
     }
-    pteptzData->error_state = MI_EPTZ_ERR_NONE;
+    pteptzData->error_state = tbuf.malloc_address_now > tbuf.working_buf_len ? MI_EPTZ_ERR_OUT_OF_MEMORY : MI_EPTZ_ERR_NONE;
 
     return pteptzData;
 }
@@ -230,6 +236,13 @@ int eptz_dst_init(eptz_data *apteptzData, mi_eptz_para *apteptz_para)
     }
 }
 
+static int eptz_lib_fail(eptz_data *apteptzData, int err_state)
+{
+    apteptzData->bin_status = BIN_DONE;
+
+    return err_state;
+}
+
 int eptz_lib_parameter_set(eptz_data *apteptzData, mi_eptz_para *aptmi_erp_para)
 {
     int err_state;
@@ -238,6 +251,8 @@ int eptz_lib_parameter_set(eptz_data *apteptzData, mi_eptz_para *aptmi_erp_para)
     if (DEB_MSG_LEVL == 0)
         DEB_MSG_LEVL = DEB_LEVEL_ERR;
 
+    if (apteptzData->bin_status == BIN_RUN)
+        apteptzData->bin_status = BIN_DONE;
     if (apteptzData->bin_status != BIN_DONE)
     {
         err_state = MI_EPTZ_ERR_BIN_NOT_DONE;
@@ -316,7 +331,7 @@ int eptz_lib_parameter_set(eptz_data *apteptzData, mi_eptz_para *aptmi_erp_para)
     apteptzData->out_table.ulxc -= apteptzData->para.tconfig_para.output_offset_x;
     apteptzData->out_table.ulyc -= apteptzData->para.tconfig_para.output_offset_y;
     if (err_state != MI_EPTZ_ERR_NONE)
-        return err_state;
+        return eptz_lib_fail(apteptzData, err_state);
 
     ldc_split_init(&apteptzData->ldc_splitData, apteptzData);
     kernel_neon_begin();
@@ -399,7 +414,7 @@ int eptz_lib_map_gen(eptz_data *apteptzData, ldc_bin_mi_cfg *aptldc_bin_cfg, LDC
         apteptzData->bin_status = BIN_RUN;
         err_state = eptz_lib_mode_map_gen(apteptzData);
         if (err_state != MI_EPTZ_ERR_NONE)
-            return err_state;
+            return eptz_lib_fail(apteptzData, err_state);
 
         if (apteptzData->para.tconfig_para.crop_en)
         {
@@ -407,18 +422,18 @@ int eptz_lib_map_gen(eptz_data *apteptzData, ldc_bin_mi_cfg *aptldc_bin_cfg, LDC
             err_state = map_crop_process(apteptzData);
             kernel_neon_end();
             if (err_state != MI_EPTZ_ERR_NONE)
-                return err_state;
+                return eptz_lib_fail(apteptzData, err_state);
         }
 
         EPTZ_DBG("[DEBUG] deb_state: %d\n", 0x410);
         err_state = ldc_split_process(&apteptzData->ldc_splitData, apteptzData->mapx_Q15, apteptzData->mapy_Q15);
         if (err_state != MI_EPTZ_ERR_NONE)
-            return err_state;
+            return eptz_lib_fail(apteptzData, err_state);
 
         EPTZ_DBG("[DEBUG] deb_state: %d\n", 0x411);
         err_state = ldc_bin_gen(aptldc_bin_cfg, apteptzData);
         if (err_state != MI_EPTZ_ERR_NONE)
-            return err_state;
+            return eptz_lib_fail(apteptzData, err_state);
 
         *apldc_bin = aptldc_bin_cfg->pstheader;
         *aplbin_size = eptz_bin_size_calculate(aptldc_bin_cfg->stldc_bin.header->u32NumRuns);
@@ -441,7 +456,7 @@ int eptz_lib_bin_size(eptz_data *apteptzData, int *aplbin_size)
         apteptzData->bin_status = BIN_RUN;
         err_state = eptz_lib_mode_map_gen(apteptzData);
         if (err_state != MI_EPTZ_ERR_NONE)
-            return err_state;
+            return eptz_lib_fail(apteptzData, err_state);
 
         if (apteptzData->para.tconfig_para.crop_en)
         {
@@ -449,13 +464,15 @@ int eptz_lib_bin_size(eptz_data *apteptzData, int *aplbin_size)
             err_state = map_crop_process(apteptzData);
             kernel_neon_end();
             if (err_state != MI_EPTZ_ERR_NONE)
-                return err_state;
+                return eptz_lib_fail(apteptzData, err_state);
         }
 
         EPTZ_DBG("[DEBUG] deb_state: %d\n", 0x410);
         err_state = ldc_split_process(&apteptzData->ldc_splitData, apteptzData->mapx_Q15, apteptzData->mapy_Q15);
-        if (err_state == MI_EPTZ_ERR_NONE)
-            *aplbin_size = eptz_bin_size_calculate(apteptzData->ldc_splitData.tile_num);
+        if (err_state != MI_EPTZ_ERR_NONE)
+            return eptz_lib_fail(apteptzData, err_state);
+
+        *aplbin_size = eptz_bin_size_calculate(apteptzData->ldc_splitData.tile_num);
     }
 
     return err_state;
@@ -492,6 +509,11 @@ eptz_data *eptz_map_init(unsigned char *pWorkingBuffer, int working_buf_len, mi_
     int ldc_mode = apteptz_para->tconfig_para.ldc_mode;
     eptz_data *pteptzData = eptz_get_buffer_ptr(pWorkingBuffer, working_buf_len, apteptz_para);
 
+    if (pteptzData == NULL)
+    {
+        EPTZ_ERR("working buffer too small: %d\n", working_buf_len);
+        return NULL;
+    }
     if (pteptzData->error_state != MI_EPTZ_ERR_NONE)
     {
         EPTZ_ERR("get buffer ptr err: %d\n", pteptzData->error_state);

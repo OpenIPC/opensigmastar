@@ -2,6 +2,7 @@
 #include "buffer.h"
 #include "debug.h"
 #include "eptz.h"
+#include <linux/fcntl.h>
 #include <linux/kernel.h>
 
 #define LDC_BIN_PRE_HEADER_SIZE 0x20
@@ -58,6 +59,12 @@ int ldc_bin_concantenate(unsigned char **ppucbin_list, void **ppout_bin, int *po
     short sum;
 
     tldc_bin_buf.working_buf = CamOsMemAlloc(bin_size);
+    if (pheight_list == NULL || tldc_bin_buf.working_buf == NULL)
+    {
+        CamOsMemRelease(pheight_list);
+        CamOsMemRelease(tldc_bin_buf.working_buf);
+        return MI_EPTZ_ERR_OUT_OF_MEMORY_BIN;
+    }
     tldc_bin_buf.malloc_address_now = 0;
     tldc_bin_buf.working_buf_len = bin_size;
     rval0 = buffer_malloc(&tldc_bin_buf, LDC_BIN_PRE_HEADER_SIZE, &pre_header);
@@ -66,7 +73,11 @@ int ldc_bin_concantenate(unsigned char **ppucbin_list, void **ppout_bin, int *po
     rval2 = buffer_malloc(&tldc_bin_buf, total_blk_num * sizeof(MHAL_LDC_BLK_CONFIG_T), &address);
     ptblk = (MHAL_LDC_BLK_CONFIG_T *)address;
     if (rval0 != 0 || rval1 != 0 || rval2 != 0)
+    {
+        CamOsMemRelease(pheight_list);
+        CamOsMemRelease(tldc_bin_buf.working_buf);
         return MI_EPTZ_ERR_OUT_OF_MEMORY_BIN;
+    }
 
     *ppout_bin = pre_header;
     psrc_bin = ppucbin_list[0];
@@ -126,6 +137,7 @@ int ldc_bin_write_eptz(unsigned char *aptldc_bin, int bin_len, int tilt, int rot
     file_path_data *ptpath = aptpath;
     char *folder_path = ptpath->out_folder_path;
     char *ldc_bin_path = ptpath->ldc_bin_path;
+    int zoom_100 = (int)(zoom * 100.0f + 0.5f);
     CamFsFd fd;
 
     if (folder_path[0] == '\0')
@@ -134,8 +146,8 @@ int ldc_bin_write_eptz(unsigned char *aptldc_bin, int bin_len, int tilt, int rot
         return MI_EPTZ_ERR_LDC_BIN_OUT_WRITE;
     }
 
-    sprintf(ldc_bin_path, "%s/out_i%d_t%d_r%d_z%4.2f_rot%d.bin", folder_path, frm_indx, tilt, rot, zoom, out_r);
-    if (CamFsOpen(&fd, ldc_bin_path, 1, 0777) != CAM_FS_OK)
+    sprintf(ldc_bin_path, "%s/out_i%d_t%d_r%d_z%d.%02d_rot%d.bin", folder_path, frm_indx, tilt, rot, zoom_100 / 100, zoom_100 % 100, out_r);
+    if (CamFsOpen(&fd, ldc_bin_path, O_WRONLY | O_CREAT | O_TRUNC, 0777) != CAM_FS_OK)
     {
         EPTZ_ERR("ERROR: can't open out ldc bin, ldc_bin_path = %s\n", ldc_bin_path);
         return MI_EPTZ_ERR_LDC_BIN_OUT_WRITE;
@@ -151,7 +163,7 @@ int ldc_bin_write(unsigned char *aptldc_bin, int bin_len, char *ldc_bin_path)
 {
     CamFsFd fd;
 
-    if (CamFsOpen(&fd, ldc_bin_path, 1, 0777) != CAM_FS_OK)
+    if (CamFsOpen(&fd, ldc_bin_path, O_WRONLY | O_CREAT | O_TRUNC, 0777) != CAM_FS_OK)
     {
         EPTZ_ERR("ERROR: can't open out ldc bin\n");
         return MI_EPTZ_ERR_LDC_BIN_OUT_WRITE;
@@ -385,11 +397,18 @@ int ldc_bin_gen(ldc_bin_mi_cfg *aptldc_bin, void *apteptz_data)
     eptz_data *pteptzData = apteptz_data;
     int blk_num = pteptzData->ldc_splitData.tile_num;
     int bin_size = eptz_bin_size_calculate(blk_num);
+    unsigned char *pbin_buf = CamOsMemAlloc(bin_size);
     int err_state;
 
-    err_state = ldc_bin_get_buffer_ptr(CamOsMemAlloc(bin_size), bin_size, blk_num, aptldc_bin);
+    if (pbin_buf == NULL)
+        return MI_EPTZ_ERR_OUT_OF_MEMORY_BIN;
+
+    err_state = ldc_bin_get_buffer_ptr(pbin_buf, bin_size, blk_num, aptldc_bin);
     if (err_state != MI_EPTZ_ERR_NONE)
+    {
+        CamOsMemRelease(pbin_buf);
         return err_state;
+    }
 
     aptldc_bin->pstheader->mode = pteptzData->para.tconfig_para.ldc_mode;
     ldc_bin_header_set(aptldc_bin->stldc_bin.header, pteptzData);

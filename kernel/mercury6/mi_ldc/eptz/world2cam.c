@@ -21,6 +21,11 @@ int world2cam_init_trdu_new(CamFsFd fd, LDCcurve *aptcurve)
     short unsigned int *ptr;
 
     CamFsRead(fd, &tnum, 4);
+    if (tnum > W2C_CURVE_NUM_MAX)
+    {
+        EPTZ_ERR("ERROR: wrong rd/ru table\n");
+        return MI_EPTZ_ERR_NOT_INIT_WORLD2CAM;
+    }
     aptcurve->tnum = tnum;
     for (i = 0; i < tnum; i++)
     {
@@ -44,6 +49,11 @@ int world2cam_init_trdu_new(CamFsFd fd, LDCcurve *aptcurve)
     {
         ptr = aptcurve->ptmap + offset;
         CamFsRead(fd, &tsize, 4);
+        if (tsize < 1 || tsize > W2C_PTMAP_SIZE / 2 - offset)
+        {
+            EPTZ_ERR("ERROR: wrong rd/ru table\n");
+            return MI_EPTZ_ERR_NOT_INIT_WORLD2CAM;
+        }
         aptcurve->tsize[i] = tsize;
         aptcurve->rdru_mapping[i] = ptr;
         for (j = 0; j < tsize; j++)
@@ -112,7 +122,7 @@ static int world2cam_trdu_size_get(const int *src, int size)
     tnum = src[0];
     if (tnum < 1)
         return 8;
-    if (tnum > 4)
+    if (tnum > W2C_CURVE_NUM_MAX)
         return -1;
 
     pos = (2 * tnum + 2) * 4;
@@ -159,13 +169,7 @@ static int world2cam_poly_data_set(LDCpoly *aptpoly, int *src, int size)
 int world2cam_init_trdu(char *path, LDCcurve *aptcurve)
 {
     CamFsFd fd;
-    int tnum = 0;
-    int tprecision = 0;
-    int tsize = 0;
-    float tend = 0;
-    int i, j;
-    int offset;
-    short unsigned int *ptr;
+    int ret;
 
     if (CamFsOpen(&fd, path, 0, 0777) != CAM_FS_OK)
     {
@@ -173,42 +177,10 @@ int world2cam_init_trdu(char *path, LDCcurve *aptcurve)
         return MI_EPTZ_ERR_NOT_INIT_WORLD2CAM;
     }
 
-    CamFsRead(fd, &tnum, 4);
-    aptcurve->tnum = tnum;
-    for (i = 0; i < tnum; i++)
-    {
-        CamFsRead(fd, &tprecision, 4);
-        aptcurve->tprecision[i] = tprecision;
-    }
-    for (i = 0; i < tnum; i++)
-    {
-        CamFsRead(fd, &tend, 4);
-        aptcurve->tend[i] = tend;
-    }
-    CamFsRead(fd, &tend, 4);
-    aptcurve->tend[i] = tend;
-    if (tnum > 0)
-    {
-        world2cam_step_inv_set(aptcurve);
-
-        offset = 0;
-        for (i = 0; i < tnum; i++)
-        {
-            ptr = aptcurve->ptmap + offset;
-            CamFsRead(fd, &tsize, 4);
-            aptcurve->tsize[i] = tsize;
-            aptcurve->rdru_mapping[i] = ptr;
-            for (j = 0; j < tsize; j++)
-            {
-                CamFsRead(fd, ptr, 2);
-                ptr++;
-            }
-            offset += tsize;
-        }
-    }
+    ret = world2cam_init_trdu_new(fd, aptcurve);
     CamFsClose(fd);
 
-    return MI_EPTZ_ERR_NONE;
+    return ret;
 }
 
 float world2cam_poly_focal_cal(float fov, float rumax)
@@ -270,8 +242,9 @@ int world2cam_poly_new_init(LDCpoly *aptpoly, file_path_data *aptfile_path, int 
         CamFsRead(fd, &aptpoly->rumax, 4);
         CamFsRead(fd, &aptpoly->rdmax, 4);
         CamFsRead(fd, &aptpoly->fov, 4);
-        world2cam_init_trdu_new(fd, &aptpoly->trdu0);
-        ret = world2cam_init_trdu_new(fd, &aptpoly->trdu1);
+        ret = world2cam_init_trdu_new(fd, &aptpoly->trdu0);
+        if (ret == MI_EPTZ_ERR_NONE)
+            ret = world2cam_init_trdu_new(fd, &aptpoly->trdu1);
         CamFsClose(fd);
     }
     else
@@ -326,8 +299,9 @@ int world2cam_poly_init(LDCpoly *aptpoly, file_path_data *aptfile_path, int alin
     aptpoly->src_img_xc = alin_xc;
     aptpoly->src_img_yc = alin_yc;
     aptpoly->radius = alin_fisheye_radius;
-    world2cam_init_trdu(aptfile_path->trdu0to180_path, &aptpoly->trdu0);
-    ret = world2cam_init_trdu(aptfile_path->trdu180to220_path, &aptpoly->trdu1);
+    ret = world2cam_init_trdu(aptfile_path->trdu0to180_path, &aptpoly->trdu0);
+    if (ret == MI_EPTZ_ERR_NONE)
+        ret = world2cam_init_trdu(aptfile_path->trdu180to220_path, &aptpoly->trdu1);
     world2cam_poly_fix_set(aptpoly);
 
     return ret;
@@ -488,16 +462,27 @@ int world2cam_interpolation_LUT_find_curve1(LDCcurve *aptcurve, float ru)
     return 0;
 }
 
+static int world2cam_interpolation_LUT_index(float pos, int last)
+{
+    if (pos >= (float)last)
+        return last;
+
+    return pos > 0 ? (int)pos : 0;
+}
+
 Q15 world2cam_interpolation_LUT_0to180(LDCcurve *aptcurve, float ru)
 {
     int curve = world2cam_interpolation_LUT_find_curve0(aptcurve, ru);
     int last = aptcurve->tsize[curve] - 1;
     short unsigned int *map = aptcurve->rdru_mapping[curve];
     float pos = (ru - aptcurve->tend[curve]) * aptcurve->tru_step_inv[curve];
-    int index = (int)pos;
+    int index = world2cam_interpolation_LUT_index(pos, last);
     Q15 ratio_Q15 = FloatoQ15(pos - (float)index);
-    int lo = index < last ? index : last;
-    int hi = index + 1 <= last ? index + 1 : last;
+    int lo = index;
+    int hi = index < last ? index + 1 : last;
+
+    if (aptcurve->tnum < 1)
+        return 0;
 
     return Q15_mul(ratio_Q15, map[hi] - map[lo]) + map[lo];
 }
@@ -507,10 +492,14 @@ Q15 world2cam_interpolation_LUT_180to220(LDCcurve *aptcurve, float ru)
     int curve = world2cam_interpolation_LUT_find_curve1(aptcurve, ru);
     int last = aptcurve->tsize[curve] - 1;
     short unsigned int *map = aptcurve->rdru_mapping[curve];
-    int index = (int)((ru - aptcurve->tend[curve]) * aptcurve->tru_step_inv[curve]);
-    Q15 ratio_Q15 = 0;
-    int lo = index < last ? index : last;
-    int hi = index + 1 <= last ? index + 1 : last;
+    float pos = (ru - aptcurve->tend[curve]) * aptcurve->tru_step_inv[curve];
+    int index = world2cam_interpolation_LUT_index(pos, last);
+    Q15 ratio_Q15 = pos > (float)index ? FloatoQ15(pos - (float)index) : 0;
+    int lo = index;
+    int hi = index < last ? index + 1 : last;
+
+    if (aptcurve->tnum < 1)
+        return 0;
 
     return Q15_mul(ratio_Q15, map[hi] - map[lo]) + map[lo];
 }

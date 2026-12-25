@@ -741,7 +741,7 @@ EPTZ_DEV_HANDLE mi_eptz_runtime_init(void *pWorkingBuffer, int working_buf_len, 
     }
 
     pteptzData = eptz_map_init(pWorkingBuffer, working_buf_len, ptconfig_para);
-    if (pteptzData->error_state == MI_EPTZ_ERR_NONE)
+    if (pteptzData != NULL && pteptzData->error_state == MI_EPTZ_ERR_NONE)
         return pteptzData;
 
     return NULL;
