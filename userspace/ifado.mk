@@ -5,7 +5,7 @@ IFADO_KERNEL := $(CURDIR)/../kernel/ifado
 
 IFADO_AUDIO := $(patsubst %,lib%_LINUX,AEC AED AGC ANR APC SRC BF_2MIC BF_4MIC SSL_2MIC SSL_4MIC)
 IFADO_VISION := libMD_LINUX libOD_LINUX libVG_LINUX
-IFADO_LIBS := $(sort $(addprefix libmi_,common sys sensor vif isp scl rgn venc ai ao ipu ive) \
+IFADO_LIBS := $(sort $(addprefix libmi_,common sys sensor vif isp scl rgn venc ai ao ipu ive iqserver) \
 	libcus3a libispalgo libcam_os_wrapper libcam_fs_wrapper $(IFADO_AUDIO) $(IFADO_VISION) libg711 libg726)
 
 IFADO_CFLAGS := -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -mthumb -O2 -ffunction-sections -fdata-sections \
@@ -37,6 +37,7 @@ IFADO_LIBS_libispalgo := -lm
 $(call ifado_needs,libmi_ipu,libcam_fs_wrapper)
 IFADO_CFLAGS_libmi_ive := -fvisibility=hidden -DIVE_RETURN_OWNER
 IFADO_LIBS_libmi_ive := -lm
+IFADO_CFLAGS_libmi_iqserver := -DIQSERVER_ISP_TYPES -DIQSERVER_CHIP='"IFADO"' -DIQSERVER_CHIP_ID=ID_CHIP_IFADO -DIQSERVER_VENC_CHN_NUM=8
 IFADO_CFLAGS_libmi_isp := -I$(IFADO)/libcus3a -I$(IFADO_BASE)/libcus3a
 
 $(foreach l,$(IFADO_AUDIO) $(IFADO_VISION) libg711 libg726,$(eval IFADO_CFLAGS_$(l) := -O3))
@@ -65,7 +66,8 @@ IFADO_TEST_LIBS := $(filter libmi_% libcus3a libispalgo libcam_os_wrapper,$(IFAD
 
 define ifado_test
 $(OUT)/$(1): $(IFADO)/test/$(1).c $(IFADO_TEST_LIBS:%=$(OUT)/%.so)
-	$(CC) $(IFADO_CFLAGS) -I$(IFADO_INC) -I$(IFADO_INC)/isp -I$(IFADO_INC)/isp/ifado -o $$@ $$< -L$(OUT) \
+	$(CC) $(IFADO_CFLAGS) -I$(IFADO_INC) -I$(IFADO_INC)/isp -I$(IFADO_INC)/isp/ifado -I$(IFADO_INC)/ipu/ifado \
+		-I$(IFADO)/libmi_ipu -I$(IFADO_BASE)/libmi_ipu -I$(IFADO_BASE)/libmi_iqserver -o $$@ $$< -L$(OUT) -Wl,-rpath-link,$(OUT) \
 		$(IFADO_TEST_LIBS:lib%=-l%) -lm -lpthread
 endef
 $(foreach t,$(IFADO_TESTS),$(eval $(call ifado_test,$(t))))

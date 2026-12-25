@@ -13,9 +13,11 @@
 
 #define IQSERVER_ALIGN_UP(val, alignment) ((((val) + (alignment)-1) / (alignment)) * (alignment))
 #define IQSERVER_JPEG_DEV 8
-#define IQSERVER_JPEG_CHN 31
 #define IQSERVER_VENC_DEV_NUM 9
+#ifndef IQSERVER_VENC_CHN_NUM
 #define IQSERVER_VENC_CHN_NUM 32
+#endif
+#define IQSERVER_JPEG_CHN (IQSERVER_VENC_CHN_NUM - 1)
 #define IQSERVER_SCL_DEV_NUM 3
 #define IQSERVER_SCL_CHN_NUM 32
 #define IQSERVER_SCL_PORT_NUM 4
