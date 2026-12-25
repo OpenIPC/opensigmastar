@@ -710,6 +710,7 @@ extern IspIsrStatis_t g_stIspInts[1];
 #define ISP0_REG_P12H_RAWSTORE_MODE 0x26, 0x0010
 #define ISP0_REG_P13H_RAWSTORE_MODE 0x26, 0x0020
 #define ISP0_REG_P1H_AUTO_TRIGGER_SEL 0x22, 0x00F0
+#define ISP0_REG_P2H_AUTO_TRIGGER_SEL 0x22, 0x0F00
 #define ISP0_REG_P1H_RAWFETCH_MODE 0x20, 0x0020
 #define ISP0_REG_P1H_RAWSTORE_MODE 0x20, 0x0010
 #define ISP0_REG_P2H_RAWSTORE_MODE 0x20, 0x0100
@@ -1056,15 +1057,11 @@ extern IspIsrStatis_t g_stIspInts[1];
 
 u8 g_u8WdrEnable = 1;
 
-u32 g_u32IspRstDelay = 2;
-
 u32 g_u32IspHalRotHblk;
 
+u32 g_u32IspRstDelay = 2;
+
 u32 g_u32IspHalTnrDscRingLines = 0x10;
-
-u16 g_u16IspHalTnrWdmaWreqth = 0x80;
-
-u16 g_u16IspHalTnrWdmaWsize = 5;
 
 u32 g_u32IspHalLogFlag;
 
@@ -1081,34 +1078,6 @@ u32 g_u32IspWdrBg2Ly2S;
 u32 g_u32IspWdrBg2Ly3S;
 
 static unsigned int g_uIspDnrBnRatio = 1;
-
-const int QuantDivisor[17] = {1, 2, 4, 8, 0x10, 0x20, 0x40, 0x80, 0x100, 0x200, 0x400, 0x800, 0x1000, 0x2000, 0x4000, 0x8000, 0x10000};
-
-const int QuantOffset[17] = {0, 0, 1, 3, 7, 0xF, 0x1F, 0x3F, 0x7F, 0xFF, 0x1FF, 0x3FF, 0x7FF, 0xFFF, 0x1FFF, 0x3FFF, 0x7FFF};
-
-int qlevel_luma_8bpc[16] = {0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 5, 6, 7};
-
-int qlevel_chroma_8bpc[16] = {0, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 8, 8, 8};
-
-int qlevel_luma_10bpc[20] = {0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 7, 8, 9};
-
-int qlevel_chroma_10bpc[20] = {0, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 0xA, 0xA, 0xA};
-
-int qlevel_luma_12bpc[24] = {0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 9, 0xA, 0xB};
-
-int qlevel_chroma_12bpc[24] = {0, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 0xA, 0xA, 0xB, 0xC, 0xC, 0xC};
-
-int qlevel_luma_14bpc[28] = {0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 0xA, 0xA, 0xB, 0xB, 0xB, 0xC, 0xD};
-
-int qlevel_chroma_14bpc[28] = {0, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 0xA, 0xA, 0xB, 0xB, 0xC, 0xC, 0xD, 0xE, 0xE, 0xE};
-
-int qlevel_luma_16bpc[32] = {0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 0xA, 0xA, 0xB, 0xB, 0xC, 0xC, 0xD, 0xD, 0xD, 0xE, 0xF};
-
-int qlevel_chroma_16bpc[32] = {0, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 0xA, 0xA, 0xB, 0xB, 0xC, 0xC, 0xD, 0xD, 0xE, 0xE, 0xF, 0x10, 0x10, 0x10};
-
-dsc_cmd_args_t g_tDscCmdArgs;
-
-dsc_cfg_t g_tDscCodec;
 
 u64 g_u64FrameClockTotalCosted;
 
@@ -1753,7 +1722,8 @@ int HalIspRdmaSetPitch(HAL_ISP_HANDLE hnd, IspDmaId_e id, int width, int height,
         denomt = 16;
         width = (width + 5) / 6;
         rwidth = (width + 15) / 16 * 6;
-        height = (size + (width + 15) / 16 * 96 - 1) / ((width + 15) / 16 * 96);
+        rwidth = ((u32)rwidth >= 0x1FFF) ? 0x1FFF : rwidth;
+        height = (size + (width + 15) / 16 * 96 + 95) / ((width + 15) / 16 * 96);
         width = (width + 15) & ~0xF;
         break;
     }
@@ -2402,13 +2372,13 @@ int HalIspExtWdmaSetSize(HAL_ISP_HANDLE hnd, ISP_EXT_WDMA_ATTR tIspExtWdmaAttr)
     {
         if (stISPEXTWDMAFMTDOMAINM == ISP_DOMAIN_YUV422_PACK)
         {
-            u32Val = tIspExtWdmaAttr.width + 0x1f >> 5;
+            u32Val = (tIspExtWdmaAttr.width + 0x1f) >> 5;
         }
         else
         {
             if (stISPEXTWDMAFMTDOMAINM != ISP_DOMAIN_YUV420_SEMI_PLANNER)
                 goto next;
-            u32Val = tIspExtWdmaAttr.width + 0x3f >> 6;
+            u32Val = (tIspExtWdmaAttr.width + 0x3f) >> 6;
         }
         tIspExtWdmaAttr.width = u32Val * 3;
         goto next2;
@@ -2417,22 +2387,22 @@ int HalIspExtWdmaSetSize(HAL_ISP_HANDLE hnd, ISP_EXT_WDMA_ATTR tIspExtWdmaAttr)
     {
     case ISP_DOMAIN_YUV422_PACK:
     case ISP_DOMAIN_ARGB444_PACK:
-        tIspExtWdmaAttr.width = tIspExtWdmaAttr.width + 7 >> 3;
+        tIspExtWdmaAttr.width = (tIspExtWdmaAttr.width + 7) >> 3;
         break;
     case ISP_DOMAIN_YUV422_SEMI_PLANNER:
     case ISP_DOMAIN_YUV420_SEMI_PLANNER:
-        tIspExtWdmaAttr.width = tIspExtWdmaAttr.width + 15 >> 4;
+        tIspExtWdmaAttr.width = (tIspExtWdmaAttr.width + 15) >> 4;
         break;
     case ISP_DOMAIN_YUV422_PLANNER:
     case ISP_DOMAIN_YUV420_PLANNER:
         u32Val = tIspExtWdmaAttr.width + 0x1f;
-        tIspExtWdmaAttr.width = tIspExtWdmaAttr.width + 15 >> 4;
+        tIspExtWdmaAttr.width = (tIspExtWdmaAttr.width + 15) >> 4;
         nVal_03 = (u16)(u32Val >> 5);
         goto next3;
     case ISP_DOMAIN_ARGB8888_PACK:
     case ISP_DOMAIN_ABGR8888_PACK:
     case ISP_DOMAIN_BGRA8888_PACK:
-        tIspExtWdmaAttr.width = tIspExtWdmaAttr.width + 3 >> 2;
+        tIspExtWdmaAttr.width = (tIspExtWdmaAttr.width + 3) >> 2;
         break;
     default:
     next:
@@ -2478,7 +2448,7 @@ next3:
         ISP_REG_WM(ISP_HND(hnd)->isp_imgdma_cfg.sgw420_chn[1], SGDMAW_REG_WWIDTH_PIXELS, nVal_01);
         if (stISPEXTWDMAFMTDOMAINM == ISP_DOMAIN_YUV420_SEMI_PLANNER)
         {
-            u16Val = (u16)((tIspExtWdmaAttr.height + 1 & 0x1ffff) >> 1);
+            u16Val = (u16)(((tIspExtWdmaAttr.height + 1) & 0x1ffff) >> 1);
         }
         ISP_REG_WM(ISP_HND(hnd)->isp_imgdma_cfg.sgw420_chn[1], SGDMAW_REG_WHEIGHT, u16Val);
         pVirtBase = ISP_HND(hnd)->isp_imgdma_cfg.sgw420_chn[1];
@@ -2500,7 +2470,7 @@ next3:
         ISP_REG_WM(ISP_HND(hnd)->isp_imgdma_cfg.sgw420_chn[1], SGDMAW_REG_WWIDTH_PIXELS, nVal_01);
         if (stISPEXTWDMAFMTDOMAINM == ISP_DOMAIN_YUV420_PLANNER)
         {
-            u16Val = (u16)((tIspExtWdmaAttr.height + 1 & 0x1ffff) >> 1);
+            u16Val = (u16)(((tIspExtWdmaAttr.height + 1) & 0x1ffff) >> 1);
         }
         ISP_REG_WM(ISP_HND(hnd)->isp_imgdma_cfg.sgw420_chn[1], SGDMAW_REG_WHEIGHT, u16Val);
         ISP_REG_WM(ISP_HND(hnd)->isp_imgdma_cfg.sgw420_chn[1], SGDMAW_REG_WREQTH, 0x17);
@@ -2991,7 +2961,7 @@ int HalIspInsideLdcSetSize(HAL_ISP_HANDLE hnd, IspInsideLdcInfo_t stIspLdcInfo)
     }
     if (u32Val2 - 9 < 5)
     {
-        u32Val = ((1 << (u32Val2 + 14 & 0xff)) / (u32Val3));
+        u32Val = ((1 << ((u32Val2 + 14) & 0xff)) / (u32Val3));
         ISP_REG_WM(ISP_HND(hnd)->isp_ldc_cfg, LDC_REG_VALID_FRACTION, (u32Val2 - 1));
         ISP_REG_WM(ISP_HND(hnd)->isp_ldc_cfg, LDC_REG_WIDTH_INV, u32Val);
         s32Val = 0;
@@ -3158,7 +3128,7 @@ void _HalIspCheckRstSgdma(HAL_ISP_HANDLE hnd, u32 nMode)
             u8Sel = 0x61;
             break;
         case 5:
-            pChn = handle->isp_imgdma_cfg.sgw420_chn[0];
+            pChn = handle->isp_imgdma_cfg.sgw420_chn[2];
             pGrp = handle->isp_imgdma_cfg.grpwdma420;
             u8Sel = 0x62;
             break;
@@ -3248,8 +3218,8 @@ int HalIspRotationReset(HAL_ISP_HANDLE hnd, u32 eResetFlag)
         ISP_REG_WM(ISP_HND(hnd)->isp0_cfg, ISP0_REG_ISP_SW_ROT_RSTZ, 0);
         ISP_REG_WM(ISP_HND(hnd)->isp_rot_cfg, ROT_REG_ROT_RDMA_RREQ_RST, 1);
         ISP_REG_WM(ISP_HND(hnd)->isp_rot_cfg, ROT_REG_ROT_WDMA_RREQ_RST, 1);
-        IspRegPoll(hnd, ISP_HND(hnd)->isp_rot_cfg, 0x4e, 0, 0xff00, 40000);
-        IspRegPoll(hnd, ISP_HND(hnd)->isp_rot_cfg, 0x6e, 0, 0xff00, 40000);
+        IspRegPoll(hnd, (void *)ISP_HND(hnd)->isp_rot_cfg, 0x4e, 0, 0xff00, 40000);
+        IspRegPoll(hnd, (void *)ISP_HND(hnd)->isp_rot_cfg, 0x6e, 0, 0xff00, 40000);
     }
     if (eResetFlag & 2)
     {
@@ -3663,7 +3633,7 @@ int HalIspAfSetRoiMode(HAL_ISP_HANDLE hnd, HAL_ISP_AF_ROI_MODE_e mode, u32 verti
     IspHalHandle_t *handle = (IspHalHandle_t *)hnd;
 
     if (vertical_block_number == 0)
-        ISP_HAL_LINE_ERR(6102);
+        ISP_HAL_LINE_ERR(4223);
 
     switch (mode)
     {
@@ -4808,6 +4778,9 @@ int HalIspRdmaAutoTriggerModeSelect(HAL_ISP_HANDLE hnd, IspDmaId_e id, u16 auto_
         break;
     case E_ISP_DMA_PIPE1:
         ISP_REG_WM(handle->isp0_cfg, ISP0_REG_P1H_AUTO_TRIGGER_SEL, (auto_trigger_mode_sel > 0xF) ? 0xF : auto_trigger_mode_sel);
+        break;
+    case E_ISP_DMA_PIPE2:
+        ISP_REG_WM(handle->isp0_cfg, ISP0_REG_P2H_AUTO_TRIGGER_SEL, (auto_trigger_mode_sel > 0xF) ? 0xF : auto_trigger_mode_sel);
         break;
     default:
         ISP_HAL_LOG("ISP_DMA %d does not exist.\n", id);
@@ -6937,7 +6910,7 @@ void HalIspMaskCmdqIrq(HAL_ISP_HANDLE hnd, u32 u32Event, MS_BOOL bEn)
         nMaskGroupNo = 1;
         break;
     case E_ISP_CMDQ_IRQ_IDLE_RAW_STATE:
-        u32MaskEvent2 = 0x1000;
+        u32MaskEvent2 = 0x0800;
         nMaskGroupNo = 1;
         break;
     case E_ISP_CMDQ_IRQ_MLOAD_DONE:
@@ -6949,23 +6922,20 @@ void HalIspMaskCmdqIrq(HAL_ISP_HANDLE hnd, u32 u32Event, MS_BOOL bEn)
         nMaskGroupNo = 0;
         break;
     case E_ISP_CMDQ_IRQ_DMA420_LINE_HIT:
-        ISP_HAL_CMDQ_EVENT_ERR(13259);
+        ISP_HAL_CMDQ_EVENT_ERR(11099);
         nMaskGroupNo = 0;
         break;
     case E_ISP_CMDQ_IRQ_WDMA1_DONE:
-        u32MaskEvent1 = 0x0020;
+        u32MaskEvent1 = 0x0008;
         nMaskGroupNo = 0;
         break;
+    case E_ISP_CMDQ_IRQ_RDMA2_DONE:
     case E_ISP_CMDQ_IRQ_RDMA1_DONE:
-        u32MaskEvent1 = 0x8000;
+    case E_ISP_CMDQ_IRQ_IR_WDMA_DONE:
         nMaskGroupNo = 0;
         break;
     case E_ISP_CMDQ_IRQ_RDMA0_DONE:
         u32MaskEvent1 = 0x4000;
-        nMaskGroupNo = 0;
-        break;
-    case E_ISP_CMDQ_IRQ_IR_WDMA_DONE:
-        u32MaskEvent2 = 0x0020;
         nMaskGroupNo = 0;
         break;
     case E_ISP_CMDQ_IRQ_IDLE0:
@@ -7066,11 +7036,11 @@ void HalIspPollCmdqIrq(HAL_ISP_HANDLE hnd, u32 u32Event, u32 u32PollTime)
     }
     else if (u32Event & E_ISP_CMDQ_IRQ_DMA420_LINE_HIT)
     {
-        ISP_HAL_CMDQ_EVENT_ERR(13546);
+        ISP_HAL_CMDQ_EVENT_ERR(11370);
     }
     else if (u32Event & E_ISP_CMDQ_IRQ_IDLE_RAW_STATE)
     {
-        u32PollBit = 0x1000;
+        u32PollBit = 0x0800;
         u32PollRegOffset = 0xAE;
     }
     else if (u32Event & E_ISP_CMDQ_IRQ_MLOAD_DONE_RAW_STATE)
@@ -7080,13 +7050,12 @@ void HalIspPollCmdqIrq(HAL_ISP_HANDLE hnd, u32 u32Event, u32 u32PollTime)
     }
     else if (u32Event & E_ISP_CMDQ_IRQ_WDMA1_DONE)
     {
-        u32PollBit = 0x0020;
+        u32PollBit = 0x0008;
         u32PollRegOffset = 0xA6;
     }
     else if (u32Event & E_ISP_CMDQ_IRQ_RDMA1_DONE)
     {
-        u32PollBit = 0x8000;
-        u32PollRegOffset = 0xA6;
+        ISP_HAL_CMDQ_EVENT_ERR(11396);
     }
     else if (u32Event & E_ISP_CMDQ_IRQ_RDMA0_DONE)
     {
@@ -7102,11 +7071,6 @@ void HalIspPollCmdqIrq(HAL_ISP_HANDLE hnd, u32 u32Event, u32 u32PollTime)
     {
         u32PollBit = 0x0800;
         u32PollRegOffset = 0xC6;
-    }
-    else if (u32Event & E_ISP_CMDQ_IRQ_IR_WDMA_DONE)
-    {
-        u32PollBit = 0x0020;
-        u32PollRegOffset = 0xAE;
     }
 
     if (handle->pIspHalRegCmdQ && u32PollBit)
@@ -7142,6 +7106,7 @@ int HalIspGetIspCmdqTrigBusId(u32 nDevId, HAL_ISP_HANDLE hnd, u32 u32Event)
     case E_ISP_CMDQ_IRQ_DMA420_DONE:
     case E_ISP_CMDQ_IRQ_DMA420_LINE_HIT:
     case E_ISP_CMDQ_IRQ_WDMA1_DONE:
+    case E_ISP_CMDQ_IRQ_RDMA2_DONE:
     case E_ISP_CMDQ_IRQ_RDMA1_DONE:
     case E_ISP_CMDQ_IRQ_RDMA0_DONE:
     case E_ISP_CMDQ_IRQ_IR_WDMA_DONE:
@@ -8419,8 +8384,8 @@ int HalIspGenericWdmaReset(HAL_ISP_HANDLE hnd, IspDmaId_e id, u32 eResetFlag, vo
             nVal = 0x60;
         }
         IspRegWM(ISP_HND(hnd), (void *)(pGrpHandle), 0x32, nVal, 0xff00);
-        IspRegPoll(hnd, pGrpHandle, 0x32, 0, 0xff, 30000);
-        IspRegPoll(hnd, pGrpHandle, 0x30, 0, 0xffff, 30000);
+        IspRegPoll(hnd, (void *)pGrpHandle, 0x32, 0, 0xff, 30000);
+        IspRegPoll(hnd, (void *)pGrpHandle, 0x30, 0, 0xffff, 30000);
         IspRegWM(ISP_HND(hnd), (void *)(pChnHandle), 0, 1, 0x1000);
         IspRegWM(ISP_HND(hnd), (void *)(pChnHandle), 0, 1, 0x2000);
         IspRegWM(ISP_HND(hnd), (void *)(pChnHandle), 0, 1, 0x4000);

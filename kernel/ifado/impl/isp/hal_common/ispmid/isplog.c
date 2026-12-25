@@ -38,6 +38,10 @@ void IspLogPrintTimeStamp(char *msg)
             g_u16IspLogPrintTimeRecIndex += CamOsSnprintf(g_s8IspLogPrintTimeRecBuf + g_u16IspLogPrintTimeRecIndex,
                                                            sizeof(g_s8IspLogPrintTimeRecBuf) - g_u16IspLogPrintTimeRecIndex,
                                                            "\n%lu:%s", tRes.nSec * 1000000 + tRes.nNanoSec / 1000, msg);
+            if (g_u16IspLogPrintTimeRecIndex >= sizeof(g_s8IspLogPrintTimeRecBuf))
+            {
+                g_u16IspLogPrintTimeRecIndex = 0;
+            }
         }
         else
         {

@@ -2072,7 +2072,7 @@ int HalIspIqInitCfg(HAL_ISP_HANDLE hnd)
     ISP_REG_WM(ISP_HND(hnd)->isp_tnr_cfg, TNR_REG_EG_PMIN_LSB_UPDATE_EN, 1);
     ISP_REG_WM(ISP_HND(hnd)->isp_tnr_cfg, TNR_REG_B0_3, 1);
     ISP_REG_WM(ISP_HND(hnd)->isp_tnr_cfg, TNR_REG_B0_6, 1);
-    IspRegValueTableWM(hnd, ISP_HND(hnd)->isp_pxl1_cfg, (IspRegValueTableWM_t *)&stIqInitCfgIsp8RegTable, 0x18);
+    IspRegValueTableWM(hnd, (void *)ISP_HND(hnd)->isp_pxl1_cfg, (IspRegValueTableWM_t *)&stIqInitCfgIsp8RegTable, 0x18);
     ISP_REG_WM(ISP_HND(hnd)->isp_ee_cfg, EE_REG_444TO422_MD, 1);
     ISP_HND(hnd)->isp_ci_cfg->reg_demosaic_en = 1;
     ISP_HND(hnd)->isp_yuv0_cfg->reg_preoffset = 1;

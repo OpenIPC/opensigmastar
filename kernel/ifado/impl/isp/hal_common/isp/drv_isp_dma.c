@@ -211,7 +211,7 @@ int DRV_ISP_DMA_RawFetchPipeConfig(DRV_ISP_HANDLE handle, unsigned int nChannel,
         {
             HalIspRdmaAutoTriggerModeSelect(hnd, eIspDmaId, (u16)(ptRdmaCfg->tPipeExtCfg).nRdmaAutoTriggerModeSelect);
         }
-        if (((ptRdmaCfg->tY2bCfg).bY2bEnable == 0) || (eIspDmaId != E_ISP_PIPE_0))
+        if (((ptRdmaCfg->tY2bCfg).bY2bEnable == 0) || ((int)eIspDmaId != E_ISP_PIPE_0))
         {
             enable = 0;
         }

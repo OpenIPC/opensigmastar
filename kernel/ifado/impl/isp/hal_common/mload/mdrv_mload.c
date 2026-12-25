@@ -7,8 +7,6 @@
 #include "../mdrv_mload.h"
 #include "../drv_mload.h"
 
-#define MLOAD_MAX_HANDLE 32
-
 void IspMLoadReleaseModule(void);
 inline MloadCmdqIf_t *IspMLoadChangeCmdqIF(MLOAD_HANDLE handle, MloadCmdqIf_t *pNew);
 int IspMLoadTableSet(MLOAD_HANDLE handle, int id, void *table);
