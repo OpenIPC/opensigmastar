@@ -430,8 +430,8 @@ MI_S32 MI_SYS_ChnInputPortPutBuf(MI_SYS_BUF_HANDLE bufHandle, MI_SYS_BufInfo_t *
     MI_SYS_ChnInputPortPutBuf_t stChnPortPutBuf;
 
     stChnPortPutBuf.BufHandle = bufHandle;
-    _MI_SYS_ConvertBufInfoPtrArrayToPtr64Array(pstBufInfo);
     stChnPortPutBuf.stBufInfo = *pstBufInfo;
+    _MI_SYS_ConvertBufInfoPtrArrayToPtr64Array(&stChnPortPutBuf.stBufInfo);
     stChnPortPutBuf.bDropBuf = bDropBuf;
     s32Ret = MI_SYSCALL(0, MI_SYS_CHN_INPUT_PORT_PUT_BUF, &stChnPortPutBuf);
 
@@ -990,9 +990,9 @@ MI_S32 MI_SYS_ChnInputPortSetUserPicture(MI_SYS_BUF_HANDLE BufHandle, MI_SYS_Buf
     MI_SYS_ChnInputPortUserPicture_t stUserPicture;
 
     memset(&stUserPicture, 0, sizeof(stUserPicture));
-    _MI_SYS_ConvertBufInfoPtrArrayToPtr64Array(pstBufInfo);
     stUserPicture.BufHandle = BufHandle;
     stUserPicture.stBufInfo = *pstBufInfo;
+    _MI_SYS_ConvertBufInfoPtrArrayToPtr64Array(&stUserPicture.stBufInfo);
     stUserPicture.stUserPictureInfo = *pstUserPictureInfo;
     s32Ret = MI_SYSCALL(0, MI_SYS_CHN_INPUT_PORT_SET_USER_PICTURE, &stUserPicture);
 

@@ -6,7 +6,7 @@
 #include "cam_os_wrapper.h"
 #include "mi_common_datatype.h"
 #include "mi_sys_datatype.h"
-#include "ipu/maruko/mi_ipu_datatype.h"
+#include <ipu_chip.h>
 
 #define MI_IPU_MAX_CHN_NUM        48
 #define MI_IPU_MAX_DEV_NUM        1
@@ -83,6 +83,7 @@ struct MI_IPU_Model_Info_s
     MI_U32   u32StackSize;
     MI_U32   u32UserModelAddr;
     MI_U8    u8Classic;
+    IPU_MODEL_INFO_EXTRA
 };
 
 typedef struct MI_IPU_Model_Info_s MI_IPU_Model_Info_t;
@@ -113,6 +114,7 @@ struct MI_IPU_InOutTensorVector_s
     MI_U32                   u32VariableAddr;
     MI_U32                   u32VariableSize;
     MI_U32                   u32BatchN;
+    IPU_VECTOR_EXTRA
 };
 
 typedef struct MI_IPU_InOutTensorVector_s MI_IPU_InOutTensorVector_t;

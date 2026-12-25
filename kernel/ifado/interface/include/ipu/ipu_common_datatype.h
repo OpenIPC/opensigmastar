@@ -66,14 +66,14 @@ struct IPU_Model_Info_s
     volatile uint8_t u8HeavyTask;
     volatile uint32_t u32ModelPhyAddr;
     volatile uint32_t u32ModelSize;
-    volatile volatile uint32_t au32OfflineCmdAddr[1];
-    volatile volatile uint32_t au32OfflineCmdSize[1];
+    volatile uint32_t au32OfflineCmdAddr[1];
+    volatile uint32_t au32OfflineCmdSize[1];
     volatile uint32_t u32IpuFwPhyAddrExt;
     volatile uint32_t u32IpuFwSize;
     volatile uint32_t u32SwdispDataPhyAddr;
     volatile uint32_t u32SwdispDataSize;
-    volatile volatile uint32_t au32MmuCfgAddr[1];
-    volatile volatile uint32_t au32MmuCfgSize[1];
+    volatile uint32_t au32MmuCfgAddr[1];
+    volatile uint32_t au32MmuCfgSize[1];
 };
 
 typedef struct IPU_Model_Info_s IPU_Model_Info_t;
@@ -130,8 +130,8 @@ typedef struct
 
 typedef struct
 {
-    volatile volatile unsigned int u32DMAChannel[4][3];
-    volatile volatile unsigned int u32L3DMAChannel[8];
+    volatile unsigned int u32DMAChannel[4][3];
+    volatile unsigned int u32L3DMAChannel[8];
     volatile unsigned int u32BwRead;
     volatile unsigned int u32BwWrite;
 } IPU_DmaStat_t;
@@ -190,7 +190,7 @@ typedef struct
 
 typedef struct
 {
-    volatile volatile char version[16];
+    volatile char version[16];
     CancelTask_t stCancelTask;
 } Extension_Struct_t;
 

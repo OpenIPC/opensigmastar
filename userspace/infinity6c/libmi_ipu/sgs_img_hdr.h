@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <ipu_chip.h>
+
 #define SGS_MAX_BATCH_TYPE_NUM 10
 
 typedef enum
@@ -127,7 +129,9 @@ typedef struct sgs_img_hdr
     uint32_t u32SwdispSize;
     uint32_t u32SwdispOffset;
     uint32_t u32ImageSize;
-} __attribute__((packed)) sgs_img_hdr;
+} IPU_MODEL_HEADER_PACKING sgs_img_hdr;
+
+_Static_assert(sizeof(sgs_img_hdr) == IPU_MODEL_HEADER_SIZE, "model header");
 
 typedef struct
 {

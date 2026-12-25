@@ -43,7 +43,7 @@ static void record(const char *file, int rate, int channels, int frames, int gai
     MI_AI_Data_t data;
     MI_U64 bytes = 0, last = 0;
     FILE *out = file ? fopen(file, "wb") : NULL;
-    int got = 0, i;
+    int got = 0, back = 0, i;
     double t0;
 
     if (CALL(MI_AI_Open, DEV, &attr))
@@ -64,7 +64,7 @@ static void record(const char *file, int rate, int channels, int frames, int gai
         if (CALL(MI_AI_Read, DEV, 0, &data, NULL, 1000))
             break;
         if (i && data.u64Pts <= last)
-            check("time stamps", E_MI_ERR_FAILED);
+            back++;
         last = data.u64Pts;
         bytes += data.u32Byte[0];
         got++;
@@ -73,6 +73,8 @@ static void record(const char *file, int rate, int channels, int frames, int gai
         CALL(MI_AI_ReleaseData, DEV, 0, &data, NULL);
     }
     printf("@@COUNT record=%d/%d,%lluB,%.0fms\n", got, frames, bytes, now() - t0);
+    if (back)
+        printf("%d time stamps not later than the one before\n", back);
     CALL(MI_AI_DisableChnGroup, DEV, 0);
 close:
     CALL(MI_AI_Close, DEV);

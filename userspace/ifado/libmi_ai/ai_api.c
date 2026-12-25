@@ -30,7 +30,7 @@
 #define MI_AI_SET_IF_GAIN          _IOW('i', 12, MI_AI_IfGain_t)
 #define MI_AI_GET_IF_GAIN          _IOWR('i', 13, MI_AI_IfGain_t)
 #define MI_AI_SET_I2S_CONFIG       _IOW('i', 14, MI_AI_I2sConfig_t)
-#define MI_AI_GET_I2S_CONFIG       _IOW('i', 14, MI_AI_I2sConfig_t)
+#define MI_AI_GET_I2S_CONFIG       _IOWR('i', 15, MI_AI_I2sConfig_t)
 #define MI_AI_GET_CHN_GRP_BUF_INFO _IOWR('i', 16, MI_AI_ChnGrpBufInfo_t)
 #define MI_AI_GET_CHN_GRP_ENABLE   _IOWR('i', 17, MI_AI_ChnGrpEnableStatus_t)
 #define MI_AI_SET_IF_MUTE          _IOW('i', 18, MI_AI_IfMute_t)

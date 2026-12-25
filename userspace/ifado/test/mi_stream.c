@@ -12,6 +12,7 @@
 #include "mi_scl.h"
 #include "mi_venc.h"
 #include "mi_rgn.h"
+#include "mi_iqserver.h"
 
 static int fails;
 
@@ -28,7 +29,7 @@ struct stream {
 static const char *const ext[] = { "h264", "h265", "jpg", "nv12" };
 static const char *dir, *iq;
 static struct stream st[4];
-static int nst, frames = 30, cycles = 1, osd, nr = 1, fps = 30, res;
+static int nst, frames = 30, cycles = 1, osd, tune, nr = 1, fps = 30, res;
 static MI_SYS_ChnPort_t vif = { E_MI_MODULE_ID_VIF, 0, 0, 0 };
 static MI_SYS_ChnPort_t isp = { E_MI_MODULE_ID_ISP, 0, 0, 0 };
 static MI_U32 snr_w, snr_h;
@@ -381,13 +382,14 @@ int main(int argc, char **argv)
 	double t0, t;
 
 	setvbuf(stdout, NULL, _IOLBF, 0);
-	while ((o = getopt(argc, argv, "n:c:s:d:i:of:3:r:")) != -1) {
+	while ((o = getopt(argc, argv, "n:c:s:d:i:of:3:r:q")) != -1) {
 		switch (o) {
 		case 'n': frames = atoi(optarg); break;
 		case 'c': cycles = atoi(optarg); break;
 		case 'd': dir = optarg; break;
 		case 'i': iq = optarg; break;
 		case 'o': osd = 1; break;
+		case 'q': tune = 1; break;
 		case 'f': fps = atoi(optarg); break;
 		case '3': nr = atoi(optarg); break;
 		case 'r': res = atoi(optarg); break;
@@ -406,7 +408,7 @@ int main(int argc, char **argv)
 		}
 		default:
 			fprintf(stderr, "mi_stream [-n frames] [-c start/stop cycles] [-f fps] [-r sensor mode]\n"
-				"  [-3 3DNR level] [-o] (OSD) [-i ISP tuning .bin] [-d directory for the streams]\n"
+				"  [-3 3DNR level] [-o] (OSD) [-q] (server for the tuning tool) [-i ISP tuning .bin] [-d directory for the streams]\n"
 				"  -s h264|h265|jpeg|yuv[:WxH[:ring]] ...\n");
 			return 2;
 		}
@@ -436,6 +438,8 @@ int main(int argc, char **argv)
 		} else {
 			if (osd)
 				osd_start();
+			if (tune)
+				T(MI_IQSERVER_Open());
 			t0 = now();
 			do {
 				done = 1;
@@ -447,6 +451,10 @@ int main(int argc, char **argv)
 				}
 				t = now() - t0;
 			} while (!done && t < 10 + frames / 5);
+			if (tune) {
+				T(MI_IQSERVER_Close());
+				sleep(2);
+			}
 			if (osd)
 				osd_stop();
 			for (i = 0; i < nst; i++)
