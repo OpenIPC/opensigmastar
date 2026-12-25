@@ -8,7 +8,11 @@
 #include "../../sensor/drv/inc/sensorif/drv_sensor_if.h"
 #include "../../sys/hal_common/mhal_cmdq.h"
 #include "cam_os_wrapper.h"
+#include "../../../interface/include/cus3a/isp_cus3a_if.h"
+#include "../../common/hal_common/mhal_earlyinit_para.h"
+#include "common_isp_datatype.h"
 #include "drv_isp.h"
+#include "drv_isp_private.h"
 #include "drv_isp_shadow.h"
 #include "drv_isrcb.h"
 #include "drv_mload.h"
@@ -19,6 +23,7 @@
 #include "isp_3a_if.h"
 #include "isp_utility.h"
 #include "libcamera.h"
+#include "libcamera_module.h"
 #include "ms_platform.h"
 
 typedef struct
@@ -184,22 +189,23 @@ typedef struct
     ss_miu_addr_t nCapHdrPipeBufMiuAddr;
     u32 nIspImageStoreRdmaCounter;
     IspMidChDbgInfo_t tDbgInfo;
+    u32 u32DoAeCount;
+    u32 u32DoAwbCount;
     IQNoiseEst_t IqNE0;
     IQWDRDefog_t Defog;
     IQHDREst_t stIspIqHdr;
     DrvMloadShd_t tIqMloadPerFrame[9] __attribute__((aligned(16)));
-    u32 au32Reserved0[4];
     ISP_AWB_SOURCE_SELECT_e _eIspAwbSrcSel;
     ISP_AWB_SOURCE_SELECT_e _eIspAwbSrcSelDefSe;
     ISP_AWB_SOURCE_SELECT_e _eIspAwbSrcSelDefLe;
     ISP_AWB_SOURCE_SELECT_e _eIspAwbSrcSelDefMe;
-    u32 au32Reserved1[2];
+    u32 au32Reserved0[2];
     ISP_HISTO_SOURCE_SELECT_e _eIspHistoSrcSel;
     CameraChGroup_e eSync3aGroupId;
     CameraSync3AType_e eSync3aType;
     CameraAeStatsPostProcessing_e eAeStatsPostProcessing;
     CameraAwbStatsPostProcessing_e eAwbStatsPostProcessing;
-    u32 au32Reserved2[2];
+    u32 au32Reserved1[2];
     int nIspApplyIqResultFS;
     int nIspApplyDgainResult;
     int nIspMloadFireResult;
@@ -314,6 +320,137 @@ typedef struct
 
 extern unsigned int g_nIspDbgSkipFuncFlag;
 
+#include "common_isp.h"
+
 extern CommonIspDev_t g_stCommonIspDev[1];
+
+int CameraGetHISTO_Source(u32 nDevId, int nCh, MS_CAM_HISTO_SOURCE_e *pdata);
+void LIBCAMERA_IspMidSetHdrRingDivider(u32 nDevId, u32 nDiv);
+int CameraSetHISTO_Source(u32 nDevId, int nCh, MS_CAM_HISTO_SOURCE_e *pdata);
+void LIBCAMERA_CameraIspApplyIq(CommonIspDev_t *pIspMidHandler, u32 nChIndex, u32 nIqGroup, u32 utIq_index, u32 utIqPerFrame_index);
+int LIBCAMERA_CameraIspApplyLastDGain(u32 nSerialCh, CommonIspChData_t *pIspChData, u32 nIqGroup);
+int LIBCAMERA_CameraIspAlgoDoHdrLinearAeConversion(u32 nVifCh, CommonIspChData_t *pIspChData);
+void LIBCAMERA_CameraIspAlgo3aIqInit(CommonIspChData_t *pIspChData);
+void LIBCAMERA_CameraIspAlgo3aIqDeInit(CommonIspChData_t *pIspChData);
+void LIBCAMERA_CameraIspAlgoSnrEarlyInitParam(MasterEarlyInitParam_t *pstEarlyInitParam, CommonIspChData_t *pIspChData);
+void LIBCAMERA_CameraIspAlgoDoAe(int *param_1,u32 *param_2);
+void LIBCAMERA_CameraIspAlgoDoAwb(int *param_1, int param_2);
+void LIBCAMERA_CameraIspAlgoDoIq(CommonIspChData_t *pIspChData, IspAllStats_t *ptStats);
+void LIBCAMERA_CameraIspAlgoDoIqPerFrame(CommonIspChData_t *pIspChData, IspAllStats_t *ptStats);
+void LIBCAMERA_CameraIspAlgoRefreshIqGainData(CommonIspChData_t *pIspChData);
+IspMidWorkResult_e LIBCAMERA_IspWqAddIqShadow(u32 nSerialCh, CommonIspChData_t *pIspChData, u64 uFrameID, u32 u32IspShadowFrmCntDiff, u32 nCameraShadowGroup);
+IspMidWorkResult_e LIBCAMERA_IspWqAddDGain(u32 nSerialCh, CommonIspChData_t *pIspChData, u64 uFrameID, u32 u32Dgain_Frm_Cnt_Diff, u32 nCameraShadowGroup);
+IspMidWorkResult_e LIBCAMERA_IspWqAddSensorShutterGain(u32 nVifCh, CommonIspChData_t *pIspChData, u64 uFrameID, u32 u32Shutter_Frm_Cnt_Diff, u32 u32Gain_Frm_Cnt_Diff);
+void LIBCAMERA_IspWqAddAeOutputParam(u32 nChSerialNum, CommonIspChData_t *pIspChData, u64 uFrameID, u32 u32IspAeOutputParamFrameDiff);
+int LIBCAMERA_CameraIspImageStoreGetResolution(u32 nDevId, u32 u32channel, u32 u32Node, u32 *pu32width, u32 *pu32height, u32 *pu32PixelDepth);
+s32 LIBCAMERA_CameraIspImageStoreGetCounter(u32 nDevId, u32 nChannel, MS_U32 *data);
+u32 LIBCAMERA_ImageStoreEnable(int param_1, u32 param_2, int *param_3);
+u32 LIBCAMERA_ConfigCaptureStart(u32 *param_1);
+u32 LIBCAMERA_ConfigCaptureEnd(u32 *param_1);
+int LIBCAMERA_CameraIspGetAeStats(u32 nDevId, int nCh, int nAeWinSel, uint nBufSize, MS_AE_AVGS *pAvgs, u32 *pBlkX, u32 *pBlkY);
+int LIBCAMERA_CameraIspGetAwbStats(u32 nDevId, int nCh, int nAwbSrcSel, uint nBufSize, MS_AWB_AVGS *pAvgs, u32 *pBlkX, u32 *pBlkY);
+int LIBCAMERA_CameraIspGetHistoStats(u32 nDevId, int nCh, int nHistoSel, uint nBufSize, u16 *pHisto);
+int LIBCAMERA_CameraIspGetAfStats(u32 nDevId, int nCh, uint nBufSize, MS_CAM_AF_STATS_ONE_ROW *pAvgs, u32 row_num);
+int LIBCAMERA_CameraIspGetRgbIrHistoStats(u32 nDevId, int nCh, uint nBufSize, u16 *pHisto);
+int LIBCAMERA_CameraIspGetVipHistoStats(u32 nDevId, int nCh, uint nBufSize, u16 *pHisto);
+int LIBCAMERA_CameraIspSetAfRoiMode(u32 nDevId, int nCh, MS_CAM_AF_WINDOW_TYPE_t *pROI_data);
+int LIBCAMERA_CameraIspGetAfRoiMode(u32 nDevId, int nCh, MS_CAM_AF_WINDOW_TYPE_t *pROI_data);
+int LIBCAMERA_CameraIspSetAfBNR(u32 nDevId, int nCh, const void *data);
+int LIBCAMERA_CameraIspGetAfBNR(u32 nDevId, int nCh, void *data);
+int LIBCAMERA_CameraIspSetAfYParam(u32 nDevId, int nCh, MS_CAM_AF_YPARAM *pdata);
+int LIBCAMERA_CameraIspGetAfYParam(u32 nDevId, int nCh, MS_CAM_AF_YPARAM *pdata);
+int LIBCAMERA_CameraIspSetAfSource(u32 nDevId, int nCh, MS_CAM_AF_SOURCE_e *pdata);
+int LIBCAMERA_CameraIspGetAfSource(u32 nDevId, int nCh, MS_CAM_AF_SOURCE_e *pdata);
+int LIBCAMERA_CameraIspSetAeSource(u32 nDevId, int nCh, MS_CAM_AE_SOURCE_e *pdata);
+int LIBCAMERA_CameraIspGetAeSource(u32 nDevId, int nCh, MS_CAM_AE_SOURCE_e *pdata);
+int LIBCAMERA_CameraIspSetAwbSource(u32 nDevId, int nCh, MS_CAM_AWB_SOURCE_Exposure_t *pdata);
+int LIBCAMERA_CameraIspGetAwbSource(u32 nDevId, int nCh, MS_CAM_AWB_SOURCE_Exposure_t *pdata);
+int LIBCAMERA_CameraIspSetAfWindow(u32 nDevId, int nCh, MS_CAM_AF_WINDOW_TYPE_t *pdata);
+int LIBCAMERA_CameraIspGetAfWindow(u32 nDevId, int nCh, MS_CAM_AF_WINDOW_TYPE_t *pdata);
+int LIBCAMERA_CameraIspGetAfWinPixelCount(u32 nDevId, int nCh, MS_CAM_AF_WIN_PX_CNT_TYPE_t *pdata);
+int LIBCAMERA_CameraIspSetAfFilterAttr(u32 nDevId, int nCh, MS_CAM_AF_FILTER_ATTR *pAFFilterAttr);
+int LIBCAMERA_CameraIspGetAfFilterAttr(u32 nDevId, int nCh, MS_CAM_AF_FILTER_ATTR *pAFFilterAttr);
+int LIBCAMERA_CameraIspSetAfFilterSq(u32 nDevId, int nCh, const void *data);
+int LIBCAMERA_CameraIspGetAfFilterSq(u32 nDevId, int nCh, void *data);
+int LIBCAMERA_CameraIspSetAfPreFilter(u32 nDevId, int nCh, const void *data);
+int LIBCAMERA_CameraIspGetAfPreFilter(u32 nDevId, int nCh, void *data);
+int LIBCAMERA_CameraIspSetAfFirFilter(u32 nDevId, int nCh, const void *data);
+int LIBCAMERA_CameraIspGetAfFirFilter(u32 nDevId, int nCh, void *data);
+int LIBCAMERA_CameraIspSetAfYMap(u32 nDevId, int nCh, const void *data);
+int LIBCAMERA_CameraIspGetAfYMap(u32 nDevId, int nCh, void *data);
+int LIBCAMERA_CameraIspSetAfLdg(u32 nDevId, int nCh, const void *data);
+int LIBCAMERA_CameraIspGetAfLdg(u32 nDevId, int nCh, void *data);
+int LIBCAMERA_CameraIspSetAfPeakMode(u32 nDevId, int nCh, const void *data);
+int LIBCAMERA_CameraIspGetAfPeakMode(u32 nDevId, int nCh, void *data);
+int LIBCAMERA_CameraIspSetAfGMode(u32 nDevId, int nCh, const void *data);
+u32 LIBCAMERA_CameraIspGetHistDelayIndex(int param_1, int param_2, int *param_3);
+int LIBCAMERA_CameraIspSetAeParam(u32 nDevId, int nCh, CusAEResult_t *pInput);
+int LIBCAMERA_CameraIspGetAwbCurStatus(u32 nDevId, int nCh, CusAWBInfo_t *pStatus);
+int LIBCAMERA_CameraIspSetAwbParam(u32 nDevId, int nCh, CusAwbOutput_t *pParam);
+int LIBCAMERA_CameraIspSetAeWinBlock(u32 nDevId, int nCh, u32 nBlkNumX, u32 nBlkNumY);
+int LIBCAMERA_CameraIspSetAeWinBlockRange(u32 nDevId, int nCh, RECT_t *pstRect);
+int LIBCAMERA_CameraIspSetAwbWinBlock(u32 nDevId, int nCh, u32 nBlkNumX, u32 nBlkNumY, u8 acc_enh_ratio);
+int LIBCAMERA_CameraIspSetAwbWinBlockRange(u32 nDevId, int nCh, RECT_t *pstRect);
+int LIBCAMERA_CameraIspGetAwbWinBlock(u32 nDevId, int nCh, u32 *pnBlkNumX, u32 *pnBlkNumY, u8 *pacc_enh_ratio);
+int LIBCAMERA_CameraIspSetHistoWins(u32 nDevId, int nCh, const MS_CAM_AE_HIST_WIN *pHistoWin);
+int LIBCAMERA_CameraIspGetHistoWins(u32 nDevId, int nCh, MS_CAM_AE_HIST_WIN *pHistoWin);
+int CameraSetAeStatsPostProcessing(u32 nDevId, int nCh, CameraAeStatsPostProcessing_e eAeStatsPostProcessing);
+int CameraSetAwbStatsPostProcessing(u32 nDevId, int nCh, CameraAwbStatsPostProcessing_e eAwbStatsPostProcessing);
+int LIBCAMERA_CameraIspGetAfCurStatus(u32 nDevId, int nCh, CusAFInfo_t *pStatus);
+int LIBCAMERA_CameraIspSetAfParam(u32 nDevId, int nCh, CusAfResult_t *pInput);
+int LIBCAMERA_CameraIspGetInputSize(u32 nDevId, int nCh, MS_CAM_AE_AWB_CROP_SIZE *pSize);
+int LIBCAMERA_CameraIspSetAeOpMode(u32 nDevId, int nCh, CusAeOpMode_e eAeOpMode);
+int LIBCAMERA_CameraIspSensorI2cRead(u32 nDevId, uint nCh, CusSensorI2cParam_t *ptI2cParam);
+int LIBCAMERA_CameraIspSensorI2cWrite(u32 nDevId, uint nCh, CusSensorI2cParam_t *ptI2cParam);
+void CameraDebugSetControlFlag(u32 nDevId, int nCh, u32 nItem, unsigned char bEn);
+int LIBCAMERA_CameraIspGetAeInitStatus(u32 nDevId, int nCh, CusAeInitParam_t *pStatus);
+void LIBCAMERA_CmdqRegWM(uint nDevId, IspCmdqIf_t *pThis, uint uRiuAddr, ushort uVal, ushort nMask);
+void LIBCAMERA_CmdqRegW(uint nDevId, IspCmdqIf_t *pThis, uint uRiuAddr, ushort uVal);
+uint LIBCAMERA_CmdqRegWMaskMulti(uint nDevId, IspCmdqIf_t *pThis, void *pMultiCmdBufAddr, ushort u16Size);
+int LIBCAMERA_CmdqPollWait(uint nDevId, IspCmdqIf_t *pThis, uint uRiuAddr, ushort uVal, ushort uMask, uint u32TimeNs);
+void LIBCAMERA_CmdqDelay(uint nDevId, IspCmdqIf_t *pThis, uint uTimeNs);
+void LIBCAMERA_CmdqBufModeRegWM(uint nDevId, IspCmdqIf_t *pThis, uint uRiuAddr, ushort uVal, ushort nMask);
+void LIBCAMERA_CmdqBufModeRegW(uint nDevId, IspCmdqIf_t *pThis, uint uRiuAddr, ushort uVal);
+uint LIBCAMERA_CmdqBufModeRegWMaskMulti(uint nDevId, IspCmdqIf_t *pThis, void *pMultiCmdBufAddr, ushort u16Size);
+void LIBCAMERA_IspMidEarlyInit(void);
+void LIBCAMERA_IspMidFinalRelease(void);
+
+MS_S32 COMMON_ISP_PROC_FrameMetaDataInfoSaveToPool(CommonIspChData_t *pIspChData);
+void COMMON_ISP_PROC_Cus3aTriggerAlgoEvent(CommonIspChData_t *pIspChData, CUS3A_ALGO_TYPE_e eType, u8 bEn);
+void COMMON_ISP_PROC_Cus3aReopenEvent(CommonIspChData_t *pIspChData);
+void COMMON_ISP_PROC_FrameDoneProc(void *pData, void *pParam);
+void COMMON_ISP_PROC_FrameStartProc(void *pData, void *pParam);
+void COMMON_ISP_PROC_SensorFrameDoneISR(void *pData, void *pDevId);
+MS_BOOL COMMON_ISP_PROC_ConfigDataGen(MS_U32 uDevId, MS_U32 uChnId, MS_BOOL bEnable);
+HAL_ISP_HANDLE COMMON_ISP_GetHalHnd(MS_U32 uDevId);
+DRV_ISP_HANDLE COMMON_ISP_GetDrvHnd(MS_U32 uDevId);
+MS_BOOL COMMON_ISP_SensorBindExist(MS_U32 nSensorID);
+u32 COMMON_ISP_GetSensorFPS(MI_U32 param_1, MI_U32 *param_2);
+MS_BOOL COMMON_ISP_IsFrameMode(CameraMode_e eMode, MHalIspTopInputMode_e eInput);
+MS_BOOL COMMON_ISP_IsRealtimeMode(CameraMode_e eMode, MHalIspTopInputMode_e eInput);
+MS_BOOL COMMON_ISP_IsRgbIrType(SEN_RGBIR eRgbIrId);
+MS_BOOL COMMON_ISP_IsYuv(CameraPixelFmtDomain_e ePixelFmtDomain, CommonIspChData_t *pIspChData);
+MS_BOOL COMMON_ISP_IsRotMode(IspRotationType_e eRotType);
+MS_U32 COMMON_ISP_GetVifChBySensorId(unsigned int nSensorId);
+MS_U64 COMMON_ISP_GetSensorFrmCnt(CommonIspChData_t *pIspChData);
+void COMMON_ISP_SetSensorAeNotify(u32 nVifCh, CommonIspChData_t *pIspChData);
+MS_U32 COMMON_ISP_ChnOpenedNum(MS_U32 uDevId);
+void COMMON_ISP_CmdqAddWaitEvent(MS_U32 uIspDevId, IspCmdqIrqEvent_e eIrqEvent, MS_BOOL bIsClrBeforeAdd, MS_BOOL bIsRealtimeMode);
+void COMMON_ISP_MaskIspInput(MS_U32 uDevId, CommonIspChData_t *pIspChData, MS_U32 uIspPipe, MS_BOOL bMaskEn, MS_BOOL bShadowEn);
+void COMMON_ISP_ApplyBypassMode(CommonIspChData_t *pIspChData, MS_U16 nDgainMode);
+int COMMON_ISP_ProcFrameIQ(CommonIspChData_t *pIspChData, IspRunState_e eIspRunState);
+void COMMON_ISP_WdrUpdate(CommonIspChData_t *pIspChData);
+void COMMON_ISP_3dnrEnable(CommonIspChData_t *pIspChData, IspRunState_e eIspRunState);
+void COMMON_ISP_AckTie1Cfg(CommonIspChData_t *pIspChData, u32 nPipe, u8 u8AckTieMask);
+int COMMON_ISP_FullConfig(CommonIspChData_t *pIspChData, IspRunState_e eIspRunState);
+int COMMON_ISP_EnableCus3A(u32 nDevId, uint nSerialCh, Cus3AEnable_t *pEn);
+int COMMON_ISP_EnableInject3aProcs(u32 nDevId, u32 nSerialCh, CusInject3AEnable_t *pEn);
+int COMMON_ISP_GetIspDeviceMapByWdmaId(MS_U32 nVpeBindWdmaId, MS_U32 *pu32IspDevId);
+
+extern IspMidSysInfo_t g_stCommonIspSysInfo;
+extern MS_U32 g_u32Wdma2IspDevIdMap[12];
+extern MS_S32 g_u32IspCmdqLoaclAvailableID[1];
+extern IspAlgoInputHandle g_stIspAlgoInputHnd[1];
+extern ChipInfo_t g_stChipInfo;
 
 #endif
