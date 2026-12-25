@@ -13,7 +13,9 @@
 #include "mi_sensor.h"
 #include "mi_vif.h"
 #include "mi_isp.h"
+#ifndef IFLIEGEN
 #include "mi_isp_general.h"
+#endif
 #include "mi_isp_iq.h"
 #include "mi_isp_ae.h"
 #include "mi_isp_cus3a_api.h"
@@ -27,6 +29,14 @@
 #define OSD_W 128
 #define OSD_H 64
 #define RATE  16000
+
+#ifdef IFLIEGEN
+#define RGN_POINT stOsdChnPort.stPoint
+#define RGN_OSD   stOsdChnPort
+#else
+#define RGN_POINT stPoint
+#define RGN_OSD   unPara.stOsdChnPort
+#endif
 
 #define PORT(m, d, c, p) (MI_SYS_ChnPort_t){ E_MI_MODULE_ID_##m, d, c, p }
 #define CALL(x) call(#x, (int)(x))
@@ -363,7 +373,7 @@ static void osd_start(void)
 	static MI_RGN_PaletteTable_t palette;
 	MI_RGN_Attr_t attr = { .eType = E_MI_RGN_TYPE_OSD };
 	MI_RGN_Bitmap_t bitmap = { .ePixelFormat = E_MI_RGN_PIXEL_FORMAT_ARGB1555 };
-	MI_RGN_ChnPortParam_t param = { .bShow = TRUE, .stPoint = { 32, 32 } };
+	MI_RGN_ChnPortParam_t param = { .bShow = TRUE, .RGN_POINT = { 32, 32 } };
 	int i;
 
 	for (i = 0; i < OSD_W * OSD_H; i++)
@@ -372,7 +382,7 @@ static void osd_start(void)
 	attr.stOsdInitParam.stSize = (MI_RGN_Size_t){ OSD_W, OSD_H };
 	bitmap.stSize = attr.stOsdInitParam.stSize;
 	bitmap.pData = pixels;
-	param.unPara.stOsdChnPort.stOsdAlphaAttr.stAlphaPara.stArgb1555Alpha.u8FgAlpha = 255;
+	param.RGN_OSD.stOsdAlphaAttr.stAlphaPara.stArgb1555Alpha.u8FgAlpha = 255;
 	CALL(MI_RGN_Init(0, &palette));
 	CALL(MI_RGN_Create(0, 0, &attr));
 	CALL(MI_RGN_SetBitMap(0, 0, &bitmap));
