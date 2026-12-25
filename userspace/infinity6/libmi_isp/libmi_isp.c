@@ -432,9 +432,9 @@ MI_S32 call_MI_ISP_API_Reset(MI_U32 Channel, MI_U16 u16ApiId)
 		break;
 	}
 	case 27: {
-		MI_ISP_IQ_EFFECT_TYPE_t *data = calloc(1, 0x58);
+		MI_ISP_IQ_EFFECT_TYPE_t *data = calloc(1, 0x40);
 
-		memset(data, 0, 0x58);
+		memset(data, 0, 0x40);
 		s32Ret = MI_ISP_IQ_SetEffect(Channel, data);
 		free(data);
 		break;

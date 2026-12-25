@@ -246,7 +246,11 @@ Totals for the modules: fixed 418, open 68.
 | fixed | `IQ_Patch_NR3D_calc_motion_th_gain` | num (ctx+0x1fa), from the IQ file, was not limited to 12, so a larger value overran the tables |
 | open | `IspRegSetHDR` | the sum starts at 0x400 and that seed stays in it when the sum is divided by the number of accepted samples |
 | open | `Drv_CSISetLane` | this CSI 1 path writes the polarity through the 4-lane (CSI 0) block |
-| fixed | `cleanup_module` | the ISP threads kept running and devices stayed registered after the module was removed, and the kernel crashed in them. There is no exit function now, so the module cannot be removed |
+| fixed | `cleanup_module`, `camdriver_exit` | the ISP threads could not be stopped, and VIF, the scaler device and two kernel callbacks were left, so the kernel crashed after the module was removed |
+| fixed | `isp_remove` | the interrupt stayed requested and the `isp0` link stayed |
+| fixed | `mstar_ispmid_remove` | `isp_fe`, `ispmid_cusapi`, `ispmid0` and its link stayed |
+| fixed | `csi_remove` | the device was destroyed by a device number it does not have, and one register bank stayed mapped |
+| fixed | `mhal`, all registrations | what other modules register (the VPE allocators, the VIF callback, the sensor driver) stayed after they were removed, and a second registration was refused; the next call went into unloaded code |
 
 ## mi_common
 
@@ -354,7 +358,9 @@ Totals for the modules: fixed 418, open 68.
 | fixed | `MI_COMMON_GetPollNamedFd` | a failed anon_inode_getfile() returns an ERR_PTR, which the NULL test let through to fd_install(). The object held a pointer to its file and the file one to the object, neither with a reference: see MI_COMMON_PollRelease(), and here get_file() on a closed file. +0x2c counts who keeps the object in memory; the words from +0x30 belong to the caller |
 | fixed | `_MI_SYS_Determine_InferenceRootPassWorker` | this incremented i, so it only compared with channel 0, and ran off the end of the device when no channel shares its root |
 | fixed | `mi_sysmem_heap_alloc` | the pages are off the local list by now, so they and the scatterlist leaked |
-| fixed | `cleanup_module` | the log thread kept running and the heaps stayed after the module was removed, and the kernel crashed in the thread. There is no exit function now, so the module cannot be removed |
+| fixed | `cleanup_module` | the log thread, the work queue, the shrinker, the delayed work and the heaps were left, and the kernel crashed after the module was removed. The command queue buffers stay mapped: `mhal` keeps their address |
+| fixed | `MI_SYS_IMPL_Exit` | the video heap was released before logging had given back its two buffers, which stops the kernel. A heap with memory still allocated is now left, with a warning |
+| fixed | `_MI_SYS_IMPL_Drv_Proc_Exit` | `mi_bufqueue_status` was removed under another name and stayed, and `/proc/mi_modules`, which is `mi_common`'s, was removed |
 
 ## mi_sensor
 

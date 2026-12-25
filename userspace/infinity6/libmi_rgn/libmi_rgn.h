@@ -69,8 +69,7 @@ typedef struct MI_RGN_AttachToChnPara_s MI_RGN_AttachToChnPara_t;
 typedef enum {
 	E_MI_RGN_MODID_VPE = 0,
 	E_MI_RGN_MODID_DIVP = 1,
-	E_MI_RGN_MODID_LDC = 2,
-	E_MI_RGN_MODID_MAX = 3,
+	E_MI_RGN_MODID_MAX = 2,
 } MI_RGN_ModId_e;
 struct MI_RGN_ChnPort_s {
 	MI_RGN_ModId_e eModId;

@@ -1724,7 +1724,7 @@ int MI_IQSERVER_GetApi(int channel, char *CmdBuf, MI_U32 CmdLen, char *GetBuf, i
 			break;
 		}
 	case 0x101f: {	
-		MI_ISP_IQ_EFFECT_TYPE_t *stParam = calloc(1, 0x58);
+		MI_ISP_IQ_EFFECT_TYPE_t *stParam = calloc(1, 0x40);
 
 		ret = MI_ISP_IQ_GetEffect(channel, stParam);
 		paramNum = paramNum;
@@ -2716,14 +2716,7 @@ int MI_IQSERVER_SetApi(int channel, char *CmdBuf, MI_U32 CmdLen)
 			       apiId);
 			break;
 		}
-		{
-			/* MI_ISP_IQ_SetEffect reads 0x58 bytes, the request holds 0x40. */
-			MI_ISP_IQ_EFFECT_TYPE_t stEffect;
-
-			memset(&stEffect, 0, sizeof(stEffect));
-			memcpy(&stEffect, paramArray[0], 0x40);
-			ret = MI_ISP_IQ_SetEffect(channel, &stEffect);
-		}
+		ret = MI_ISP_IQ_SetEffect(channel, (MI_ISP_IQ_EFFECT_TYPE_t *)paramArray[0]);
 		break;
 	case 0x1020:	
 		if (paramArray[0] == NULL ||

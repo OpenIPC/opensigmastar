@@ -68,6 +68,14 @@
 #include <linux/module.h>
 #include <linux/moduleparam.h>
 
+#include <linux/notifier.h>
+
+/* What unloading has to hand back; see camdriver_exit. */
+static ISRCB_Handle mhal_ispmid_cb[2];
+static struct platform_device *mhal_vif_pdev;
+static void mhal_stop_thread(void *slot);
+int CamOsThreadShouldStop(void);
+
 struct cam_os_thread;
 
 #define NS_PER_SEC		0x3b9aca00u
@@ -54511,6 +54519,9 @@ int IspDriverThreadWqProc(void *data)
 				fn(rec[1], rec[2]);
 			}
 		}
+		/* Vendor bug, fixed: the thread could not be stopped. */
+		if (CamOsThreadShouldStop() == 0)
+			return 0;
 	} while (ret == -4);
 
 	CamOsPrintf("\n[IspDriverThreadWq] Wait Unknown, CamOsTcondTimedWaitInterruptible() = %d", ret);
@@ -54546,6 +54557,8 @@ void IspDriverThreadWqDeinit(void *ctx)
 {
 	if (!ctx)
 		return;
+	/* Vendor bug, fixed: the thread was left waiting on what is destroyed here. */
+	mhal_stop_thread((u8 *)ctx + 0x88);
 	CamOsTcondDeinit((u8 *)ctx + 0x38);
 	CamOsMutexDestroy(ctx);
 }
@@ -54753,6 +54766,10 @@ static int __used isp_remove(struct platform_device *pdev)
 	int count;
 	int i;
 
+	/* Vendor bug, fixed: the interrupt stayed requested, with its handler in
+	 * the module, and so did the link on the parent device. */
+	free_irq(irq_of_parse_and_map(pdev->dev.of_node, 0), NULL);
+	sysfs_remove_link(&pdev->dev.parent->kobj, "isp0");
 	if ((*(u32 * *)((char *)mhal_bss + 0x3848)) != NULL) {
 		DrvIsp_Close((*(u32 * *)((char *)mhal_bss + 0x3848)));
 		(*(u32 * *)((char *)mhal_bss + 0x3848)) = NULL;
@@ -65454,6 +65471,7 @@ int mstar_vif_init(struct platform_device *pdev)
 		return 0;
 
 	printk(KERN_INFO "vif driver probe\n");
+	mhal_vif_pdev = pdev;
 	DrvVif_ResetIntStats();
 
 #define VIF_MAP_HANDLE(idx, fmt)					\
@@ -71707,6 +71725,9 @@ int IspMidThreadWqProc(void *data)
 				fn(rec[1], rec[2]);
 			}
 		}
+		/* Vendor bug, fixed: the thread could not be stopped. */
+		if (CamOsThreadShouldStop() == 0)
+			return 0;
 	} while (ret == -4);
 
 	CamOsPrintf("\n[IspMidThreadWq] Wait Unknown, CamOsTcondTimedWaitInterruptible() = %d", ret);
@@ -76272,9 +76293,9 @@ void IspMidEarlyInit(void)
 	*(void **)(((u8 *)((char *)mhal_bss + 0x406c)) + 0x690) = IspFrameCtxtRingBufCreate(0x60, 0x20);
 	IspMidThreadWqInit(((u8 *)((char *)mhal_bss + 0x406c)) + 0x694);
 
-	ISRCB_RegisterCallback(eISRCB_ID_ISP_WDMA0_DONE, (ISRCB_fp)SensorFrameDoneISR,
+	mhal_ispmid_cb[0] = ISRCB_RegisterCallback(eISRCB_ID_ISP_WDMA0_DONE, (ISRCB_fp)SensorFrameDoneISR,
 			       (void *)0);
-	ISRCB_RegisterCallback(eISRCB_ID_ISP_WDMA1_DONE, (ISRCB_fp)SensorFrameDoneISR,
+	mhal_ispmid_cb[1] = ISRCB_RegisterCallback(eISRCB_ID_ISP_WDMA1_DONE, (ISRCB_fp)SensorFrameDoneISR,
 			       (void *)1);
 
 	DrvIsp_RegisterCallback(handle, 2, 0, 0);
@@ -76283,6 +76304,13 @@ void IspMidEarlyInit(void)
 
 void CameraFinalRelease(void)
 {
+	/* Vendor bugs, fixed: the callbacks stayed in the kernel's table, and the
+	 * thread went on running, also over the ring buffer released below. */
+	if (mhal_ispmid_cb[0])
+		ISRCB_UnRegisterCallback(mhal_ispmid_cb[0]);
+	if (mhal_ispmid_cb[1])
+		ISRCB_UnRegisterCallback(mhal_ispmid_cb[1]);
+	mhal_stop_thread(((u8 *)((char *)mhal_bss + 0x406c)) + 0x694 + 0x5c);
 	IspFrameCtxtRingBufRelease(*(u8 **)(((u8 *)((char *)mhal_bss + 0x406c)) + 0x690));
 	IspMidThreadWqDeinit(((u8 *)((char *)mhal_bss + 0x406c)) + 0x694);
 	CamOsMutexDestroy((struct mutex *)(((u8 *)((char *)mhal_bss + 0x406c)) + 0x624));
@@ -78370,6 +78398,11 @@ static int mstar_ispmid_remove(void *arg0)
 {
 	struct miscdevice *misc = platform_get_drvdata(arg0);
 
+	/* Vendor bug, fixed: isp_fe, ispmid_cusapi, ispmid0 and its link stayed. */
+	misc_deregister((struct miscdevice *)(((u8 *)((char *)mhal_bss + 0x4c5c)) + 0x78));
+	misc_deregister((struct miscdevice *)(((u8 *)((char *)mhal_bss + 0x4c5c)) + 0xa0));
+	sysfs_remove_link(&((struct platform_device *)arg0)->dev.parent->kobj, "ispmid0");
+	device_destroy(msys_get_sysfs_class(), MKDEV(235, 129));
 	misc_deregister(misc);
 	kfree(misc);
 	return 0;
@@ -81476,8 +81509,42 @@ void HAL_XC_DIP_SetCrop(int ctx, u8 *crop)
  * Brings up the camera blocks in the stock call order. Each block's result is
  * ignored and the function always returns 0.
  */
+/* Vendor bug, fixed: what other modules register here (mi_vpe's allocators,
+ * mi_vif's callback, the sensor driver) is never taken back when they are
+ * removed, and a second registration is refused. The next call then went into
+ * unloaded code. */
+static int mhal_module_event(struct notifier_block *nb, unsigned long state,
+			     void *data)
+{
+	struct module *mod = data;
+	u32 *word = (u32 *)mhal_bss;
+	int i;
+
+	if (state != MODULE_STATE_GOING)
+		return NOTIFY_DONE;
+	/* the sensor driver's entry points, one per plane, own a handle each */
+	for (i = 0; i < 3; i++) {
+		unsigned long fn = *(u32 *)(((u8 *)((char *)mhal_bss + 0x3e18)) + i * 4);
+
+		if (fn && within_module(fn, mod)) {
+			DrvSensorRelease(0);
+			break;
+		}
+	}
+	/* anything else that points into the module is dangling from here on */
+	for (i = 0; i < sizeof(mhal_bss) / sizeof(*word); i++)
+		if (word[i] && within_module(word[i], mod))
+			word[i] = 0;
+	return NOTIFY_DONE;
+}
+
+static struct notifier_block mhal_module_nb = {
+	.notifier_call = mhal_module_event,
+};
+
 int camdriver_init(void)
 {
+	register_module_notifier(&mhal_module_nb);
 	mstar_csi_init();
 	DrvVif_Init();
 	drv_venc_init();
@@ -81492,11 +81559,75 @@ int camdriver_init(void)
  * The last step is a tail call to libcamera_if_exit, so its r0 is what the
  * function returns. Ghidra shows void because the caller (module exit) drops it.
  */
+static void mhal_stop_thread(void *slot)
+{
+	struct cam_os_thread **thread = slot;
+
+	if (*thread) {
+		CamOsThreadStop(*thread);
+		*thread = NULL;
+	}
+}
+
+/* Vendor bug, fixed: the module exit left VIF set up. mi_vif takes it down when
+ * it is removed, but its register regions are claimed for a device no driver is
+ * bound to, so nothing releases them and the next load cannot claim them. */
+static void mhal_vif_exit(void)
+{
+	struct resource *res;
+	void *base;
+	int i;
+
+	if (((u8 *)((char *)mhal_bss + 0x3da4))[0x28])
+		mstar_vif_deinit();
+	if (!mhal_vif_pdev)
+		return;
+	for (i = 0; i < 9; i++) {
+		res = platform_get_resource(mhal_vif_pdev, IORESOURCE_MEM, i);
+		base = HalVifGetHandle(i);
+		if (!res || !res->start || IS_ERR_OR_NULL(base))
+			continue;
+		devm_iounmap(&mhal_vif_pdev->dev, (void __iomem *)base);
+		devm_release_mem_region(&mhal_vif_pdev->dev, res->start,
+					resource_size(res));
+	}
+}
+
+/* Vendor bug, fixed: the scaler device and its clocks were left. */
+static void mhal_scl_exit(void)
+{
+	u8 *scl = (u8 *)((char *)&mhal_data + 0xb8);
+	struct device **dev = (struct device **)(scl + 0x11c);
+	struct device_node **np = (struct device_node **)(scl + 0x1f0);
+
+	/* mi_vpe may have turned the clock off already; only then is it left. */
+	if (*(u32 *)(scl + 0x258) && *np) {
+		struct clk *clk = of_clk_get(*np, 0);
+
+		if (!IS_ERR(clk)) {
+			if (__clk_is_enabled(clk))
+				DrvSclSysfsCloseFclk((u8 *)((char *)&mhal_data + 0x1d8));
+			clk_put(clk);
+		}
+	}
+	if (*dev) {
+		device_unregister(*dev);
+		*dev = NULL;
+	}
+	if (*np) {
+		of_node_put(*np);
+		*np = NULL;
+	}
+}
+
 int camdriver_exit(void)
 {
+	unregister_module_notifier(&mhal_module_nb);
 	IspMid_Driver_Exit();
 	Isp_Driver_Exit();
+	mhal_scl_exit();
 	drv_venc_exit();
+	mhal_vif_exit();
 	mstar_csi_exit();
 	return libcamera_if_exit();
 }
@@ -139081,8 +139212,10 @@ static int csi_remove(struct platform_device *pdev)
 	iounmap((*(void __iomem * *)(char *)((char *)mhal_bss + 0x21b90)));
 	iounmap((*(void __iomem * *)(char *)((char *)mhal_bss + 0x21b8c)));
 	misc_deregister((struct miscdevice *)(csi + 0x74));
-	csi_remove_bin_file((u8 *)pdev + 0x10);
-	device_destroy(msys_get_sysfs_class(), (*(u32 *)((char *)mhal_bss + 0x21b7c)));
+	/* Vendor bugs, fixed: csi0 has no device number, so destroying it by number
+	 * could take another device, and the fifth bank stayed mapped. */
+	device_unregister(*(struct device **)(csi + 0x70));
+	iounmap((*(void __iomem * *)(char *)((char *)mhal_bss + 0x21ba8)));
 	kfree(csi);
 	return 0;
 }
@@ -141297,11 +141430,17 @@ void mstar_csi_exit(void)
 	printk(KERN_INFO "[CSI] exit\n");
 }
 
+
 /*
  * Vendor bug, fixed: the module exit left the ISP threads running and devices
- * registered, and the kernel crashed in them. There is no exit function, so
- * the module cannot be removed.
+ * registered, and the kernel crashed in them. camdriver_exit now takes down
+ * everything camdriver_init sets up.
  */
+void cleanup_module(void)
+{
+	printk("\0016mhal exit\n");
+	camdriver_exit();
+}
 
 int rgn_init(void)
 {

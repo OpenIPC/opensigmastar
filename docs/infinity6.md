@@ -62,8 +62,13 @@ and then the sensor driver. `mi_sys` runs `config_tool` from
 
 Load them on a boot where none of SigmaStar's modules was loaded. SigmaStar's
 `mi_sys` leaves a thread running when it is removed, and the kernel crashes
-when the thread wakes. `mhal` and `mi_sys` built here cannot be removed; the
-others can be removed and loaded again.
+when the thread wakes. The modules built here can be removed, in the reverse
+order of loading, and loaded again. `mhal` may also stay loaded while the MI
+modules are reloaded. Stop whatever uses the pipeline first.
+
+SigmaStar's sensor drivers, and those in `OpenIPC/sensors`, do not give their
+registration back when they are removed. The `mhal` built here drops it, so a
+sensor driver can be reloaded.
 
 Sensor drivers, `config_tool` and the sensor tuning files are not part of this
 repository.

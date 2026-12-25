@@ -73,6 +73,9 @@
 
 #include "mi_common.h"
 
+/* Kept so that unloading can remove it; see cleanup_module. */
+static struct shrinker *mi_sys_sysmem_shrinker;
+
 struct mi_device;
 
 #define DEVPASS_MAGIC	0x4d504153	/* __MI_SYS_DEVPASS_MAGIC_NUM__ */
@@ -8120,6 +8123,16 @@ static __always_inline void _MI_SYS_IMPL_MmaHeapExit(void)
 	up(&(*(struct semaphore *)(char *)((char *)&mi_sys_data + 0x270)));
 
 	if (alloc) {
+		/* Vendor bug, fixed: memory an application did not free stopped the
+		 * kernel here. It is left allocated instead. */
+		{
+			u32 *mgr = (u32 *)(alloc + 0x18);
+
+			if (mgr[4] != mgr[3] - mgr[2]) {
+				printk(KERN_WARNING "mi_sys: video memory is still allocated, its heap is left\n");
+				return;
+			}
+		}
 		down((struct semaphore *)(alloc + 0x84));
 		mi_sys_deinit_chunk((u32 *)(alloc + 0x18));
 		up((struct semaphore *)(alloc + 0x84));
@@ -8166,11 +8179,13 @@ u32 MI_SYS_IMPL_Exit(void)
 	down((struct semaphore *)(((u8 *)((char *)&mi_sys_data + 0x0)) + 0xf0));
 	if (*init_cnt == 1) {
 		idr_destroy((struct idr *)(((u8 *)((char *)mi_sys_bss + 0x4b8)) + 0x554));
-		_MI_SYS_IMPL_MmaHeapExit();
+		/* Vendor bug, fixed: logging holds two buffers from the video heap, and
+		 * was shut down after the heap, which stops the kernel over them. */
 		_MI_SYS_IMPL_Drv_Proc_Exit();
+		MI_SYS_LOG_IMPL_Exit();
+		_MI_SYS_IMPL_MmaHeapExit();
 		mi_sys_deinit_allocator_collection((u32 *)(((u8 *)((char *)mi_sys_bss + 0x4b8)) + 0x4f4));
 		_MI_SYS_IMPL_MemCacheDestroy();
-		MI_SYS_LOG_IMPL_Exit();
 	}
 	if (*init_cnt > 0)
 		*init_cnt = *init_cnt - 1;
@@ -25600,13 +25615,15 @@ void _MI_SYS_IMPL_Drv_Proc_Exit(void)
 	_MI_SYS_IMPL_Drv_Proc_UnRegisterParam();
 	_MI_SYS_IMPL_Proc_Sys_Debug_UnRegister();
 	idr_destroy((struct idr *)(((u8 *)((char *)mi_sys_bss + 0x6430)) + 0xc20));
+	/* Vendor bugs, fixed: the work queue was left; mi_bufqueue_status was
+	 * removed under another name, so it stayed, pointing into the module; and
+	 * /proc/mi_modules, which is mi_common's, was removed. */
+	destroy_workqueue(*(struct workqueue_struct **)(((u8 *)((char *)mi_sys_bss + 0xa810)) + 0x74));
 	remove_proc_entry("mi_dump_buffer_delay_worker",
 			  *(struct proc_dir_entry **)(((u8 *)((char *)mi_sys_bss + 0x6430)) + 0xc48));
-	remove_proc_entry("mi_protect",
-			  *(struct proc_dir_entry **)(((u8 *)((char *)mi_sys_bss + 0xa810)) + 0x6c));
-	remove_proc_entry("mi_sys_mma",
-			  *(struct proc_dir_entry **)(((u8 *)((char *)mi_sys_bss + 0x6430)) + 0xc48));
-	remove_proc_entry("mi_BufQueueStatus",
+	remove_proc_subtree("mi_sys_mma",
+			    *(struct proc_dir_entry **)(((u8 *)((char *)mi_sys_bss + 0x6430)) + 0xc48));
+	remove_proc_entry("mi_bufqueue_status",
 			  *(struct proc_dir_entry **)(((u8 *)((char *)mi_sys_bss + 0x6430)) + 0xc48));
 	remove_proc_entry("mi_log_info",
 			  *(struct proc_dir_entry **)(((u8 *)((char *)mi_sys_bss + 0x6430)) + 0xc48));
@@ -25614,12 +25631,9 @@ void _MI_SYS_IMPL_Drv_Proc_Exit(void)
 			  *(struct proc_dir_entry **)(((u8 *)((char *)mi_sys_bss + 0x6430)) + 0xc48));
 	remove_proc_entry("mi_global_info",
 			  *(struct proc_dir_entry **)(((u8 *)((char *)mi_sys_bss + 0x6430)) + 0xc48));
-	remove_proc_entry("common",
-			  *(struct proc_dir_entry **)(((u8 *)((char *)mi_sys_bss + 0xa810)) + 0x7c));
-	remove_proc_entry("mi_modules", NULL);
-	remove_proc_entry("mi_modules",
-			  *(struct proc_dir_entry **)(((u8 *)((char *)mi_sys_bss + 0xa810)) + 0x78));
-	remove_proc_entry("Sigmastar", NULL);
+	remove_proc_subtree("common",
+			    *(struct proc_dir_entry **)(((u8 *)((char *)mi_sys_bss + 0x6430)) + 0xc48));
+	remove_proc_subtree("Sigmastar", NULL);
 }
 
 /*
@@ -29759,6 +29773,7 @@ int LogUdiskWriteThread(void *data)
 			LogUdiskSave(path, buf, len, 0);
 	}
 
+	__set_current_state(TASK_RUNNING);
 	kfree(buf);
 	return 0;
 }
@@ -29843,6 +29858,16 @@ int MI_SYS_LOG_IMPL_Exit(void)
 	char prefix[10];
 	u32 id;
 
+	/* Vendor bug, fixed: the thread that writes the log to storage was left
+	 * running; it is stopped before what it reads is released. */
+	{
+		struct task_struct **task = (struct task_struct **)(((u8 *)((char *)mi_sys_bss + 0xa8a0)) + 0x18c);
+
+		if (*task) {
+			kthread_stop(*task);
+			*task = NULL;
+		}
+	}
 	memset(prefix, 0, sizeof(prefix));
 	for (id = 0; id != 0x1c; id++) {
 		_MI_SYS_IMPL_ModuleIdToPrefixName(id, prefix);
@@ -37176,6 +37201,7 @@ u32 *mi_sys_sysmem_allocator_get(void)
 		shrinker->seeks = DEFAULT_SEEKS;
 		shrinker->batch = 0;
 		register_shrinker(shrinker);
+		mi_sys_sysmem_shrinker = shrinker;
 	}
 
 	mutex_unlock(&(*(struct mutex *)((char *)&mi_sys_data + 0x658)));
@@ -37540,11 +37566,41 @@ int __init init_module(void)
 	return MI_DEVICE_Register((struct mi_device *)((u8 *)((char *)&mi_sys_data + 0xc8)));
 }
 
+
 /*
- * Vendor bug, fixed: the module exit left the log thread and the heaps in
- * place, and the kernel crashed in the thread. There is no exit function, so
- * the module cannot be removed.
+ * Vendor bug, fixed: the module exit removed the device and a few proc entries
+ * only. The log thread, the work queue, the shrinker and the heaps stayed, and
+ * the kernel crashed in them.
+ *
+ * The command queue buffers stay mapped on purpose: mhal keeps their address,
+ * and takes it only once.
  */
+void cleanup_module(void)
+{
+	proc_remove(*(struct proc_dir_entry **)(((u8 *)((char *)mi_sys_bss + 0x290)) + 0x218));
+	proc_remove(*(struct proc_dir_entry **)(((u8 *)((char *)mi_sys_bss + 0x290)) + 0x21c));
+	proc_remove(*(struct proc_dir_entry **)(((u8 *)((char *)mi_sys_bss + 0x290)) + 0x220));
+	proc_remove(*(struct proc_dir_entry **)(((u8 *)((char *)mi_sys_bss + 0x290)) + 0x224));
+	proc_remove(*(struct proc_dir_entry **)(((u8 *)((char *)&mi_sys_data + 0x0)) + 0xd0));
+	MI_DEVICE_Unregister((struct mi_device *)(((u8 *)((char *)&mi_sys_data + 0x0)) + 0xc8));
+	cancel_delayed_work_sync(&(*(struct delayed_work *)((char *)&mi_sys_data + 0x5f4)));
+	if (mi_sys_sysmem_shrinker) {
+		struct shrink_control sc = { .gfp_mask = GFP_KERNEL, .nr_to_scan = INT_MAX };
+
+		unregister_shrinker(mi_sys_sysmem_shrinker);
+		mi_sys_sysmem_shrinker->scan_objects(mi_sys_sysmem_shrinker, &sc);
+		mi_sys_sysmem_shrinker = NULL;
+	}
+	{
+		/* MI_SYS_Init from user space counts too; this is the last user. */
+		int *init_cnt = (int *)(((u8 *)((char *)mi_sys_bss + 0x4b8)) + 0x550);
+
+		if (*init_cnt > 0) {
+			*init_cnt = 1;
+			MI_SYS_IMPL_Exit();
+		}
+	}
+}
 
 /*
  * Grows the last protected block of MIU miu_idx by len bytes when that block

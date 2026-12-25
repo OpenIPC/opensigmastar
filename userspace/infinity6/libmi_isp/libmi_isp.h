@@ -196,8 +196,7 @@ typedef enum {
 	SS_AE_FLICKER_TYPE_DISABLE = 0,
 	SS_AE_FLICKER_TYPE_60HZ = 1,
 	SS_AE_FLICKER_TYPE_50HZ = 2,
-	SS_AE_FLICKER_TYPE_AUTO = 3,
-	SS_AE_FLICKER_TYPE_MAX = 4,
+	SS_AE_FLICKER_TYPE_MAX = 3,
 } MI_ISP_AE_FLICKER_TYPE_e;
 typedef struct MI_ISP_AE_HDR_TYPE_s MI_ISP_AE_HDR_TYPE_t;
 typedef unsigned short MI_U16;
@@ -229,8 +228,7 @@ typedef enum {
 	SS_CALI_ITEM_OBC = 1,
 	SS_CALI_ITEM_SDC = 2,
 	SS_CALI_ITEM_ALSC = 3,
-	SS_CALI_ITEM_LSC = 4,
-	SS_CALI_ITEM_MAX = 5,
+	SS_CALI_ITEM_MAX = 4,
 } MI_ISP_CALI_ITEM_e;
 typedef struct MI_ISP_API_PARAM_s MI_ISP_API_PARAM_t;
 typedef struct MI_ISP_CMD_HEADER_s MI_ISP_CMD_HEADER_t;
@@ -596,7 +594,6 @@ typedef struct WDR_AUTO_ATTR_s WDR_AUTO_ATTR_t;
 typedef struct WDR_PARAM_s WDR_PARAM_t;
 struct WDR_PARAM_s {
 	MI_U8 u8BoxNum;
-	MI_U8 u8PreEnhance;
 	MI_ISP_BOOL_e bAutoDetailEnhance;
 	MI_U8 u8ManualDetailEnhance;
 	MI_U8 u8GlobalDarkToneEnhance;
@@ -776,24 +773,24 @@ typedef struct PFC_AUTO_ATTR_s PFC_AUTO_ATTR_t;
 typedef struct PFC_PARAM_s PFC_PARAM_t;
 struct PFC_PARAM_s {
 	MI_U8 u8Strength;
-	MI_U8 u8UStrength;
-	MI_U8 u8VStrength;
-	MI_U8 u8StrengthByY[8];
-	MI_U8 u8FlatProtect;
-	MI_U8 u8SatByY[2];
-	MI_U8 u8SatSrcSel;
-	MI_U8 u8StrengthByContrast[8];
+	MI_U16 u16HueAngleStart;
+	MI_U16 u16HueAngleEnd;
+	MI_U16 u16SatThreshold;
+	MI_U8 u8YSensitivity;
+	MI_U16 u16StrengthByDY[8];
 };
 struct PFC_AUTO_ATTR_s {
-	PFC_PARAM_t stParaAPI[16];
+	PFC_PARAM_t paraAPI[(16)];
 };
 typedef struct PFC_MANUAL_ATTR_s PFC_MANUAL_ATTR_t;
 struct PFC_MANUAL_ATTR_s {
-	PFC_PARAM_t stParaAPI;
+	PFC_PARAM_t paraAPI;
 };
 struct MI_ISP_IQ_PFC_TYPE_s {
 	MI_ISP_BOOL_e bEnable;
-	MI_U32 au32Reserved[112];
+	MI_ISP_OP_TYPE_e enOpType;
+	PFC_AUTO_ATTR_t stAuto;
+	PFC_MANUAL_ATTR_t stManual;
 };
 typedef struct OBC_AUTO_ATTR_s OBC_AUTO_ATTR_t;
 typedef struct OBC_PARAM_s OBC_PARAM_t;
@@ -883,7 +880,31 @@ struct MI_ISP_IQ_NRChroma_TYPE_s {
 };
 struct MI_ISP_IQ_NR3D_P1_TYPE_s {
 	MI_ISP_BOOL_e bEnable;
-	MI_U32 au32Reserved[299];
+	MI_ISP_OP_TYPE_e enOpType;
+	struct {
+		struct {
+			MI_U16 u16MdThd;
+			MI_U16 u16MdGain;
+			MI_U8 u8TfStr;
+			MI_U8 u8TfStrEx;
+			MI_U8 u8MdThdByY[16];
+			MI_U8 u8MdGainByY[16];
+			MI_U8 u8M2SLut[16];
+			MI_U8 u8TfLut[16];
+		} stParaAPI[(16)];
+	} stAuto;
+	struct {
+		struct {
+			MI_U16 u16MdThd;
+			MI_U16 u16MdGain;
+			MI_U8 u8TfStr;
+			MI_U8 u8TfStrEx;
+			MI_U8 u8MdThdByY[16];
+			MI_U8 u8MdGainByY[16];
+			MI_U8 u8M2SLut[16];
+			MI_U8 u8TfLut[16];
+		} stParaAPI;
+	} stManual;
 };
 typedef struct NR3D_AUTO_ATTR_s NR3D_AUTO_ATTR_t;
 typedef struct NR3D_PARAM_s NR3D_PARAM_t;
@@ -1015,14 +1036,74 @@ struct MI_ISP_IQ_FALSECOLOR_TYPE_s {
 };
 struct MI_ISP_IQ_FPN_TYPE_s {
 	MI_ISP_BOOL_e bEnable;
-	MI_U32 au32Reserved[86];
+	MI_ISP_OP_TYPE_e enOpType;
+	struct {
+		struct {
+			MI_U16 u16Start_X;
+			MI_U16 u16Start_Y;
+			MI_U16 u16Width;
+			MI_U8 u8Height;
+			MI_U16 u16Pre_Offset;
+			MI_U8 u8Pre_Offset_Sign;
+			MI_U16 u16Diff_TH;
+			MI_U16 u16Cmp_Ratio;
+			MI_U8 u8Frame_Num;
+			MI_U8 u8SW_Offset_En;
+			MI_U16 u16SW_Cmp_Ratio;
+		} stParaAPI[(16)];
+	} stAuto;
+	struct {
+		struct {
+			MI_U16 u16Start_X;
+			MI_U16 u16Start_Y;
+			MI_U16 u16Width;
+			MI_U8 u8Height;
+			MI_U16 u16Pre_Offset;
+			MI_U8 u8Pre_Offset_Sign;
+			MI_U16 u16Diff_TH;
+			MI_U16 u16Cmp_Ratio;
+			MI_U8 u8Frame_Num;
+			MI_U8 u8SW_Offset_En;
+			MI_U16 u16SW_Cmp_Ratio;
+		} stParaAPI;
+	} stManual;
 };
 struct MI_ISP_IQ_SYS_MCNR_MEMORY_TYPE_s {
 	MI_ISP_BOOL_e bEnable;
 };
 struct MI_ISP_IQ_EFFECT_TYPE_s {
 	MI_ISP_BOOL_e bEnable;
-	MI_U32 au32Reserved[21];
+	MI_ISP_BOOL_e bResetFlag;
+	struct {
+		struct {
+			MI_ISP_BOOL_e bEn;
+			MI_U8 u8Level;
+		} stParaColorToGrey;
+		struct {
+			MI_ISP_BOOL_e bEn;
+			MI_U8 u8Level;
+		} stParaSepia;
+		struct {
+			MI_ISP_BOOL_e bEn;
+			MI_U8 u8Level;
+		} stParaNegative;
+		struct {
+			MI_ISP_BOOL_e bEn;
+			MI_U8 u8Level;
+		} stParaSatOffset;
+		struct {
+			MI_ISP_BOOL_e bEn;
+			MI_U8 u8Level;
+		} stParaSatVivid;
+		struct {
+			MI_ISP_BOOL_e bEn;
+			MI_U8 u8Level;
+		} stParaSatPale;
+		struct {
+			MI_ISP_BOOL_e bEn;
+			MI_U8 u8Level;
+		} stParaSharpOffset;
+	} stManual;
 };
 typedef struct DYNAMIC_DP_AUTO_ATTR_s DYNAMIC_DP_AUTO_ATTR_t;
 typedef struct DYNAMIC_DP_PARAM_s DYNAMIC_DP_PARAM_t;
@@ -1051,7 +1132,14 @@ struct MI_ISP_IQ_DYNAMIC_DP_TYPE_s {
 };
 struct MI_ISP_IQ_DEFOG_TYPE_s {
 	MI_ISP_BOOL_e bEnable;
-	MI_U32 au32Reserved[10];
+	MI_ISP_OP_TYPE_e enOpType;
+	MI_U8 u8FlatThrd;
+	MI_U8 u8DensityThrd;
+	MI_U8 u8ColorSatByColorSatX[8];
+	MI_U8 u8ColorSatByColorSatY[8];
+	MI_U8 u8ColorSatByDefogGainX[8];
+	MI_U8 u8ColorSatByDefogGainY[8];
+	MI_U8 u8Strength;
 };
 typedef struct DEMOSAIC_MANUAL_ATTR_s DEMOSAIC_MANUAL_ATTR_t;
 typedef struct DEMOSAIC_PARAM_s DEMOSAIC_PARAM_t;
@@ -1148,7 +1236,7 @@ typedef enum {
 	API20_FCOLOR = 6,
 	API20_CR = 7,
 	API20_NR_DeSpike = 8,
-	API20_SHP = 9,
+	API20_SHP2 = 9,
 	API20_NR_3D = 10,
 	API20_BRI = 11,
 	API20_LIG = 12,
@@ -1168,26 +1256,11 @@ typedef enum {
 	API20_HDR = 26,
 	API20_EFFECT = 27,
 	API20_PFC = 28,
-	API20_SIIR = 29,
+	API20_NRChroma = 29,
 	API20_DM = 30,
 	API20_NR_3D_P1 = 31,
 	API20_WDRCurveAdv = 32,
-	API20_MXNR = 33,
-	API20_R2Y = 34,
-	API20_LSC = 35,
-	API20_LSC_CTRL = 36,
-	API20_ALSC = 37,
-	API20_ALSC_CTRL = 38,
-	API20_DPC_CLUSTER = 39,
-	API20_PFC_EX = 40,
-	API20_HDR_EX = 41,
-	API20_SHP_EX = 42,
-	API20_NR_3D_EX = 43,
-	API20_GNR = 44,
-	API20_DUMMY = 45,
-	API20_DUMMY_EX = 46,
-	API20_WDRCurveFull = 47,
-	API20_MAX = 48,
+	API20_MAX = 33,
 } MI_ISP_API_ID_e;
 struct MI_ISP_API_BYPASS_TYPE_s {
 	MI_ISP_BYPASS_MODE_e bEnable;
@@ -1243,7 +1316,7 @@ struct AWB_ATTR_EXTRA_LIGHTSOURCE_PARAM_s {
 	MI_ISP_BOOL_e bExclude;
 };
 struct MI_ISP_AWB_ATTR_EX_TYPE_s {
-	MI_U32 u32Reserved;
+	MI_U8 u8AreaScale;
 	MI_ISP_BOOL_e bExtraLightEn;
 	AWB_ATTR_EXTRA_LIGHTSOURCE_PARAM_t stLightInfo[4];
 };
@@ -1256,11 +1329,9 @@ struct MWB_ATTR_PARAM_s {
 };
 typedef struct AWB_ATTR_PARAM_s AWB_ATTR_PARAM_t;
 typedef enum {
-	SS_AWB_ALG_GRAYWORLD = 0,
-	SS_AWB_ALG_NORMAL = 1,
-	SS_AWB_ALG_BALANCE = 2,
-	SS_AWB_ALG_FOCUS = 3,
-	SS_AWB_ALG_MAX = 0xffffffff,
+	SS_AWB_ALG_DEFAULT = 0,
+	SS_AWB_ALG_ADVANCE = 1,
+	SS_AWB_ALG_MAX = 2,
 } MI_ISP_AWB_ALG_TYPE_e;
 typedef enum {
 	SS_AWB_ADV_DEFAULT = 0,
@@ -1280,17 +1351,19 @@ struct CT_RATIO_PARAM_s {
 };
 struct AWB_ATTR_PARAM_s {
 	MI_U8 u8Speed;
-	MI_U8 u8ConvInThd;
-	MI_U16 au16Reserved[3];
+	MI_U8 u8Tolerance;
+	MI_U16 u16RefColorTemp;
+	MI_U16 u16RefRgain;
+	MI_U16 u16RefBgain;
+	MI_U16 u16ZoneSel;
 	MI_ISP_AWB_ALG_TYPE_e eAlgType;
-	MI_ISP_AWB_ADV_TYPE_e eAdvType;
 	MI_U8 u8RGStrength;
 	MI_U8 u8BGStrength;
 	CT_LIMIT_PARAM_t stCTLimit;
 	CT_WEIGHT_PARAM_t stLvWeight[(18)];
 	CT_RATIO_PARAM_t stPreferRRatio[(18)];
 	CT_RATIO_PARAM_t stPreferBRatio[(18)];
-	MI_U32 u32Reserved;
+	MI_ISP_BOOL_e bWpWeightEnable;
 	MI_U16 u16WpWeight[(10)];
 	MI_U32 u32WeightWin[(81)];
 };
