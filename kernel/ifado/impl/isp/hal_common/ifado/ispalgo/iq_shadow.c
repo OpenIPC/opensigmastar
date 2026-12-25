@@ -1506,7 +1506,7 @@ void WriteRegs(ISP_CFG_BUF_HANDLE iq_dbg, HalIspRegShadow_t *handle, HalIspRegSh
                 dst[reg_written] = src16;
                 i += 5;
             } else {
-                src16 = (src[i] & 0x7) | ((src[i + 1] & 0x7) << 3);
+                src16 = src[i] & 0x7;
                 dst[reg_written] = src16;
                 i += 2;
             }
@@ -2432,7 +2432,8 @@ int IspRegSetYEE(iq_handle_t *handle, IQ_YEE_CFG *cfg)
     }
 
     flt_choose = 0;
-    if ((handle->IQAPI20.DUMMY_EX.bEnable == E_SS_IQ_TRUE) && (handle->IQAPI20.DUMMY_EX.stManual.stParaAPI.s16DummyEx0[4] < 3))
+    if ((handle->IQAPI20.DUMMY_EX.bEnable == E_SS_IQ_TRUE) && (handle->IQAPI20.DUMMY_EX.stManual.stParaAPI.s16DummyEx0[4] >= 0) &&
+        (handle->IQAPI20.DUMMY_EX.stManual.stParaAPI.s16DummyEx0[4] < 3))
         flt_choose = handle->IQAPI20.DUMMY_EX.stManual.stParaAPI.s16DummyEx0[4];
     CamOsMemcpy((MS_U32 *)&handle->IspRegShd->Shd.isp_yee00_cfg + Regmap[DBG_IQ_INIT_YEE_FLT_H_VH_CEN].offset, &handle->YEE_FLT[flt_choose * 27 + 0], 2 * sizeof(MS_U32));
     CamOsMemcpy((MS_U32 *)&handle->IspRegShd->Shd.isp_yee00_cfg + Regmap[DBG_IQ_INIT_YEE_FLT_H_VH].offset, &handle->YEE_FLT[flt_choose * 27 + 2], 11 * sizeof(MS_U32));
@@ -2447,7 +2448,8 @@ int IspRegSetYEE(iq_handle_t *handle, IQ_YEE_CFG *cfg)
     handle->IspRegShd->Shd.isp_yee00_cfg.reg_yee_flt_h_all_gain = handle->YEE_FLT[flt_choose * 27 + 26];
 
     flt_choose = 1;
-    if ((handle->IQAPI20.DUMMY_EX.bEnable == E_SS_IQ_TRUE) && (handle->IQAPI20.DUMMY_EX.stManual.stParaAPI.s16DummyEx0[5] < 3))
+    if ((handle->IQAPI20.DUMMY_EX.bEnable == E_SS_IQ_TRUE) && (handle->IQAPI20.DUMMY_EX.stManual.stParaAPI.s16DummyEx0[5] >= 0) &&
+        (handle->IQAPI20.DUMMY_EX.stManual.stParaAPI.s16DummyEx0[5] < 3))
         flt_choose = handle->IQAPI20.DUMMY_EX.stManual.stParaAPI.s16DummyEx0[5];
     CamOsMemcpy((MS_U32 *)&handle->IspRegShd->Shd.isp_yee00_cfg + Regmap[DBG_IQ_INIT_YEE_FLT_M_VH_CEN].offset, &handle->YEE_FLT[flt_choose * 27 + 0], 2 * sizeof(MS_U32));
     CamOsMemcpy((MS_U32 *)&handle->IspRegShd->Shd.isp_yee00_cfg + Regmap[DBG_IQ_INIT_YEE_FLT_M_VH].offset, &handle->YEE_FLT[flt_choose * 27 + 2], 11 * sizeof(MS_U32));
@@ -2462,7 +2464,8 @@ int IspRegSetYEE(iq_handle_t *handle, IQ_YEE_CFG *cfg)
     handle->IspRegShd->Shd.isp_yee00_cfg.reg_yee_flt_m_all_gain = handle->YEE_FLT[flt_choose * 27 + 26];
 
     flt_choose = 2;
-    if ((handle->IQAPI20.DUMMY_EX.bEnable == E_SS_IQ_TRUE) && (handle->IQAPI20.DUMMY_EX.stManual.stParaAPI.s16DummyEx0[6] < 3))
+    if ((handle->IQAPI20.DUMMY_EX.bEnable == E_SS_IQ_TRUE) && (handle->IQAPI20.DUMMY_EX.stManual.stParaAPI.s16DummyEx0[6] >= 0) &&
+        (handle->IQAPI20.DUMMY_EX.stManual.stParaAPI.s16DummyEx0[6] < 3))
         flt_choose = handle->IQAPI20.DUMMY_EX.stManual.stParaAPI.s16DummyEx0[6];
     CamOsMemcpy((MS_U32 *)&handle->IspRegShd->Shd.isp_yee00_cfg + Regmap[DBG_IQ_INIT_YEE_FLT_ML_VH_CEN].offset, &handle->YEE_FLT[flt_choose * 27 + 0], 2 * sizeof(MS_U32));
     CamOsMemcpy((MS_U32 *)&handle->IspRegShd->Shd.isp_yee00_cfg + Regmap[DBG_IQ_INIT_YEE_FLT_ML_VH].offset, &handle->YEE_FLT[flt_choose * 27 + 2], 8 * sizeof(MS_U32));

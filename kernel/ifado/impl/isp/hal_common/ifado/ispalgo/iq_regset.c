@@ -281,7 +281,7 @@ int IQ_PARSE_CCM(iq_handle_t *handle, MS_U8 mode);
 int IQ_INTERPA_CCM(iq_handle_t *handle, INTERPA_CCM_t *pInter, MS_U8 isoind, MS_U8 cctind, MS_U8 mode);
 int IQ_DOINTER_CCM(iq_handle_t *handle, INTERPA_CCM_t *pInter, MS_U8 *doInter, IQ_CCM_CFG *para, ISP_CFG_BUF_HANDLE iq_dbg);
 int IQ_SET_CCM(iq_handle_t *handle, MS_U8 isoind, MS_U8 cctind, MS_U8 mode);
-u32 IQ_HSV_hue_inter(u32 param_1, int param_2, u32 param_3, u32 param_4, u32 param_5, u32 param_6, u32 param_7);
+u32 IQ_HSV_hue_inter(u32 u32Mode, int bInter, u32 u32X, u32 u32XL, u32 u32XR, u32 u32YL, u32 u32YR);
 int IQ_INTERPA_HSV(iq_handle_t *handle, INTERPA_HSV_t *pInter, MS_U8 isoind, MS_U8 cctind, MS_U8 mode);
 int IQ_DOINTER_HSV(iq_handle_t *handle, INTERPA_HSV_t *pInter, MS_U8 *doInter, IQ_HSV_CFG *para, ISP_CFG_BUF_HANDLE iq_dbg);
 int IQ_HSV_Update_Iqsub_ByIso(iq_handle_t *handle, INTERPA_HSV_t *pInter, MS_U8 isoind, MS_U8 cctind);
@@ -376,7 +376,6 @@ int IQ_Get_cfgcnt(int tag)
         (tag > DBG_IQ_INIT_START && tag < DBG_IQ_INIT_END) ||
         (tag > DBG_IQ_DECOMP_START && tag < DBG_IQ_DECOMP_END) ||
         (tag > DBG_IQ_GAMA_16to12_START && tag < DBG_IQ_GAMA_16to12_END) ||
-        (tag > DBG_IQ_DOBC_START && tag < DBG_IQ_DOBC_END) ||
         (tag > DBG_IQ_R2Y_START && tag < DBG_IQ_R2Y_END) ||
         (tag > DBG_IQ_COLORTRANS_START && tag < DBG_IQ_COLORTRANS_END) ||
         (tag > DBG_IQ_ITP_START && tag < DBG_IQ_ITP_END))
@@ -852,33 +851,19 @@ int IQ_SET_CCM(iq_handle_t *handle, MS_U8 isoind, MS_U8 cctind, MS_U8 mode)
     return 0;
 }
 
-u32 IQ_HSV_hue_inter(u32 param_1, int param_2, u32 param_3, u32 param_4, u32 param_5, u32 param_6, u32 param_7)
+u32 IQ_HSV_hue_inter(u32 u32Mode, int bInter, u32 u32X, u32 u32XL, u32 u32XR, u32 u32YL, u32 u32YR)
 {
-    int s32Val;
-    u32 u32Val;
-    u32 u32Val2;
+    int s32YR = (u32YR > 0x80) ? 0x80 - u32YR : u32YR;
+    int s32YL = (u32YL > 0x80) ? 0x80 - u32YL : u32YL;
+    int s32Y;
 
-    u32Val2 = param_7;
-    if (param_7 > 0x80)
-    {
-        u32Val2 = 0x80 - param_7;
-    }
-    u32Val = param_6;
-    if (param_6 > 0x80)
-    {
-        u32Val = 0x80 - param_6;
-    }
-    if ((((param_2 == 1) && (param_7 != param_6)) && (param_3 <= param_5)) &&
-        (param_7 = param_6, param_4 <= param_3))
-    {
-        s32Val = (((param_3 - param_4) * (u32Val2 - u32Val)) / (param_5 - param_4));
-        param_7 = s32Val + u32Val;
-        if ((int)param_7 < 0)
-        {
-            param_7 = -param_7 | 0x80;
-        }
-    }
-    return param_7;
+    if ((bInter != 1) || (u32YR == u32YL) || (u32X > u32XR))
+        return u32YR;
+    if (u32X < u32XL)
+        return u32YL;
+
+    s32Y = (int)((u32X - u32XL) * (s32YR - s32YL)) / (int)(u32XR - u32XL) + s32YL;
+    return (s32Y < 0) ? (-s32Y) | 0x80 : s32Y;
 }
 
 static MS_U8 IQ_HSV_HueToReg(MI_S16 s16Hue)
@@ -1697,7 +1682,7 @@ int IQ_Patch_DOBC(iq_handle_t *handle)
             {
                 u16Val = iq_DOBC_offset[s32Val];
                 s32Val++;
-                u16Val2 = (((u32) * (u16 *)((handle->iq_sub).IQ_DOBC.data + u16Val) << 10) / (u16Val4));
+                u16Val2 = (*(u16 *)((handle->iq_sub).IQ_DOBC.data + u16Val) << 10) / u16Val4;
                 *(u16 *)((handle->iq_sub).IQ_DOBC.data + u16Val) = u16Val2;
             } while (s32Val != 11);
         }
