@@ -611,9 +611,11 @@ void HalIspIrqUpdateFrameIntervalInfo(u32 nDevId, unsigned int nIrqEndGroup, uns
     if (dt < 500000000)
     {
         g_stIspFrameIntervalInfo[nDevId][nIrqEndGroup][nIrqEndId].u32FrameIntervalNanoSec = dt;
+    }
 
-        if (g_stIspIrqTS[nDevId][nIrqEndGroup].ts[nIrqEndId].nNanoSec == 0)
-            g_stIspFrameIntervalInfo[nDevId][nIrqEndGroup][nIrqEndId].u32FrameIntervalNanoSec = 0;
+    if (g_stIspIrqTS[nDevId][nIrqEndGroup].ts[nIrqEndId].nNanoSec == 0)
+    {
+        g_stIspFrameIntervalInfo[nDevId][nIrqEndGroup][nIrqEndId].u32FrameIntervalNanoSec = 0;
     }
 
     g_stIspFrameIntervalInfo[nDevId][nIrqEndGroup][nIrqEndId].u32PrevTickNanoSec = g_stIspIrqTS[nDevId][nIrqEndGroup].ts[nIrqEndId].nNanoSec;
