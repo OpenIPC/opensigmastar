@@ -16,9 +16,11 @@ struct MI_VENC_ModuleParam_s
     int max_jpe_task;
     MI_BOOL mi_timeout_reset;
     MI_BOOL jpeg_timeout_reset;
-    int thread_priority;
+    int h26x_thread_priority;
+    int jpe_thread_priority;
     int max_chn_num;
     int s32JpeHandShakeBlockEn;
+    int s32VenHandShakeBlockEn;
     int s32PreloadChnFlag;
     unsigned int u32Chn0PreloadBufSize;
     unsigned int u32Chn1PreloadBufSize;
@@ -30,6 +32,12 @@ struct MI_VENC_ModuleParam_s
     unsigned int u32VenClk;
     unsigned int u32VenRiscClk;
     unsigned int u32JpeClk;
+    unsigned int u32YBuffRatio;
+    unsigned int u32UvBuffRatio;
+    MI_BOOL use_bind_frc;
+    MI_BOOL h26x_strict_task_seq;
+    unsigned int u32H26xThreadRunTime;
+    unsigned int u32H26xThreadDeadLine;
 };
 
 typedef struct MI_VENC_ModuleParam_s MI_VENC_ModuleParam_t;

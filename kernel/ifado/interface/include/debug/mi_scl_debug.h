@@ -34,10 +34,6 @@ MI_S32 MI_SCL_DEBUG_SetLimitRange(MI_BOOL bLimitRangeEn);
 
 MI_S32 MI_SCL_DEBUG_GetLimitRange(MI_BOOL *pbLimitRangeEn);
 
-MI_S32 MI_SCL_DEBUG_SetClkCfg(MI_SCL_IMPL_ClkType_e eClkType, MI_SCL_IMPL_ClkConfig_t *pstSclClkCfg);
-
-MI_S32 MI_SCL_DEBUG_GetClkDescript(MI_SCL_IMPL_ClkType_e eClkType, MI_SCL_IMPL_ClkDescript_t **ppstSclClkDescript);
-
 MI_S32 MI_SCL_DEBUG_SetDbgReg(MI_U8 u8Dev, MI_BOOL bClear, MI_U16 u16bank, MI_U16 u16offset, MI_U16 u16Data, MI_U16 u16Mask);
 
 MI_S32 MI_SCL_DEBUG_SetDoubleVsyncDrop(MI_SCL_DEV devId, MI_BOOL bDrop);

@@ -267,7 +267,10 @@ struct MI_SCL_IMPL_TopRes_s
     MI_SYS_Rotate_e eRot;
     MHalVpeSclMapConfig_t stMap;
     MHalVpeSclPatgenConfig_t stPatCfg;
+    MI_U16 u16PatToggle;
     MI_BOOL bPatChange;
+    MI_BOOL bReserved;
+    MI_BOOL bOneLevel;
     MI_BOOL bInModeChange;
     MI_BOOL bVdaChange;
 };
@@ -295,6 +298,29 @@ struct MI_SCL_IMPL_PipeAttr_s
 
 typedef struct MI_SCL_IMPL_PipeAttr_s MI_SCL_IMPL_PipeAttr_t;
 
+struct MI_SCL_IMPL_2LVScalingCfg_s
+{
+    MI_BOOL bEn;
+    MI_U16 u16FirstInW;
+    MI_U16 u16FirstInH;
+    MI_U16 u16FirstOutW;
+    MI_U16 u16FirstOutH;
+    MI_BOOL bFirstHEn;
+    MI_BOOL bFirstVEn;
+    MI_U32 u32FirstHRatio;
+    MI_U32 u32FirstVRatio;
+    MI_U16 u16SecondInW;
+    MI_U16 u16SecondInH;
+    MI_U16 u16SecondOutW;
+    MI_U16 u16SecondOutH;
+    MI_BOOL bSecondHEn;
+    MI_BOOL bSecondVEn;
+    MI_U32 u32SecondHRatio;
+    MI_U32 u32SecondVRatio;
+};
+
+typedef struct MI_SCL_IMPL_2LVScalingCfg_s MI_SCL_IMPL_2LVScalingCfg_t;
+
 struct MI_SCL_IMPL_PipeRes_s
 {
     MI_U16 u16Plane;
@@ -304,7 +330,9 @@ struct MI_SCL_IMPL_PipeRes_s
     MI_BOOL bVencUnlock;
     MHalVpeDdaHvspConfig_t stDdaHvspCfg;
     HAL_SCL_COMMON_LineOffsetConfig_t stLineOffset;
-    MI_U32 au32Reserved[12];
+    MI_U32 u32Reserved0;
+    MI_SCL_IMPL_2LVScalingCfg_t st2LVCfg;
+    MI_BOOL bPortEn;
 };
 
 typedef struct MI_SCL_IMPL_PipeRes_s MI_SCL_IMPL_PipeRes_t;
@@ -374,9 +402,20 @@ struct MI_SCL_IMPL_HWSclDbgAttr_s
     MI_U16 u16RingLineCnt;
     MHalVpeSclFilter_e eMhalFilterType;
     MI_SCL_IMPL_ByteWriteInfo_t stByteWriteInstall;
+    MI_BOOL bHvspUp;
+    char *apHvspFilePath[2];
 };
 
 typedef struct MI_SCL_IMPL_HWSclDbgAttr_s MI_SCL_IMPL_HWSclDbgAttr_t;
+
+struct MI_SCL_IMPL_PatGenDbgAttr_s
+{
+    MI_BOOL bPatternEn;
+    MI_U32 u32PatternMode;
+    MI_SYS_WindowSize_t stPatSize;
+};
+
+typedef struct MI_SCL_IMPL_PatGenDbgAttr_s MI_SCL_IMPL_PatGenDbgAttr_t;
 
 struct MI_SCL_IMPL_DevDbgAttr_s
 {
@@ -398,11 +437,11 @@ struct MI_SCL_IMPL_DevDbgAttr_s
     MI_BOOL bUseHwReset;
     MI_BOOL bDoubleVsyncDrop;
     MI_U64 u64PmTimeoutLatencyNS;
+    MI_BOOL bEnable2LVScalingdown;
     MI_U8 u8ChnDbgLv[6][2];
-    MI_BOOL bPatternEn;
-    MI_U32 u32PatternMode;
-    MI_SYS_WindowSize_t stPatSize;
+    MI_SCL_IMPL_PatGenDbgAttr_t stPatGenAttr;
     MI_U8 au8ChnMaxEnqTasks[6];
+    MI_U32 u32MultiringPatchID;
 };
 
 typedef struct MI_SCL_IMPL_DevDbgAttr_s MI_SCL_IMPL_DevDbgAttr_t;
@@ -412,8 +451,7 @@ typedef enum
     E_MI_SCL_IMPL_IRQ_VSYNC = 0,
     E_MI_SCL_IMPL_IRQ_DONE = 1,
     E_MI_SCL_IMPL_IRQ_CRC_FAIL = 2,
-    E_MI_SCL_IMPL_IRQ_DOUBLE_VSYNC = 3,
-    E_MI_SCL_IMPL_IRQ_MAX = 4,
+    E_MI_SCL_IMPL_IRQ_MAX = 3,
 } MI_SCL_IMPL_IrqType_e;
 
 typedef enum
@@ -432,12 +470,14 @@ typedef enum
 typedef struct
 {
     MI_U16 u16ProcCnt;
-    MI_U16 u16IrqCnt[4];
+    MI_U16 u16IrqCnt[E_MI_SCL_IMPL_IRQ_MAX];
     MI_U64 u64ProcTime;
     MI_U64 u64VsyncTime;
     MI_U64 u64CurProcDiffProcTime;
     MI_U64 u64AccProcDiffProcTime;
     MI_U64 u64CurVsyncDiffDoneTime;
+    MI_U64 u64CurVsyncDiffVsyncTime;
+    MI_U64 u64CurDoneDiffVsyncTime;
     MI_U64 u64AccVsyncDiffDoneTime;
     MI_U16 u16SwFps100x;
     MI_U16 u16HwFps100x;
@@ -445,7 +485,10 @@ typedef struct
 
 struct MI_SCL_IMPL_ClkConfig_s
 {
-    MI_U32 u32CurClkRateHz;
+    MI_U32 au32ClkRateHz[8];
+    MI_U32 u32ClkIdx;
+    MI_U32 u32MaxClkIdx;
+    void *pSclClkHandle;
 };
 
 typedef struct MI_SCL_IMPL_ClkConfig_s MI_SCL_IMPL_ClkConfig_t;
@@ -464,9 +507,11 @@ struct MI_SCL_IMPL_ModuleDbgAttr_s
     MI_U8 u8HvspBypassEn;
     MI_BOOL bReqLen;
     MI_BOOL abMringFirst[11];
+    MI_U64 u64MringStartAddr;
+    MI_U64 u64MringEndAddr;
     MI_U32 u32DbgMsgLv;
     MI_BOOL bLimitRangeEn;
-    MI_SCL_IMPL_ClkConfig_t stFclk1Cfg;
+    MI_U32 u32SclClk;
 };
 
 typedef struct MI_SCL_IMPL_ModuleDbgAttr_s MI_SCL_IMPL_ModuleDbglAttr_t;
@@ -493,28 +538,15 @@ typedef enum
 {
     E_MI_SCL_IMPL_CLKTYPE_FCLK1 = 0,
     E_MI_SCL_IMPL_CLKTYPE_VEN_SC_IF = 1,
-    E_MI_SCL_IMPL_CLKTYPE_MAX_NUM = 2,
+    E_MI_SCL_IMPL_CLKTYPE_FCLK2 = 2,
+    E_MI_SCL_IMPL_CLKTYPE_MAX_NUM = 3,
 } MI_SCL_IMPL_ClkType_e;
-
-struct MI_SCL_IMPL_ClkDescript_s
-{
-    MI_BOOL bEn;
-    MI_U32 au32ClkRateHz[8];
-    MI_U32 u32MaxClkIdx;
-    void *pSclClkHandle;
-    MI_U8 u8ExtClkNumerator;
-    MI_U8 u8ExtClkDenominator;
-    MI_U32 u32CurClkSourceRateHz;
-    MI_SCL_IMPL_ClkConfig_t stSclClkCfg;
-};
-
-typedef struct MI_SCL_IMPL_ClkDescript_s MI_SCL_IMPL_ClkDescript_t;
 
 struct MI_SCL_IMPL_ModulePlatformAttr_s
 {
     void *pDevNodeHandle;
     MI_U32 au32SclIrqId[4];
-    MI_SCL_IMPL_ClkDescript_t stSclClkDescript[2];
+    MI_SCL_IMPL_ClkConfig_t astSclClkCfg[E_MI_SCL_IMPL_CLKTYPE_MAX_NUM];
 };
 
 typedef struct MI_SCL_IMPL_ModulePlatformAttr_s MI_SCL_IMPL_PlatformAttr_t;
@@ -540,7 +572,7 @@ struct MI_SCL_IMPL_ModuleRes_s
     MI_U32 u32DirectCmdqBufCnt;
     MI_U32 u32BindHwAutoSyncLdc;
     MI_BOOL abForceUp[11];
-    void *apvFilterTbl[8];
+    void *apvFilterTbl[14];
     MI_U32 au32FilterTblState[11];
     void *apvSramTblBuffer[11];
     MI_U32 au32SramTblCnt[11];
@@ -553,9 +585,17 @@ typedef struct MI_SCL_IMPL_ModuleRes_s MI_SCL_IMPL_ModuleRes_t;
 struct MI_SCL_IMPL_MultiRingInfoRes_s
 {
     MI_U16 u16LineCnt;
-    MI_U16 u16FrameIdx;
-    MI_U16 u16MultiRingFrameIdx;
-    MI_U16 u16MultiRingChnIdx;
+    MI_U32 u32Status;
+    MI_U32 u32ChnIdx;
+    MI_U32 u32FrmIdx;
+    MI_BOOL bValid;
+    MI_U32 u32EntryIdx;
+    MI_U32 u32YAddr;
+    MI_U32 u32CAddr;
+    MI_U32 u32YStart;
+    MI_U32 u32YSize;
+    MI_U32 u32CStart;
+    MI_U32 u32CSize;
 };
 
 typedef struct MI_SCL_IMPL_MultiRingInfoRes_s MI_SCL_IMPL_MultiRingInfoRes_t;
@@ -571,7 +611,6 @@ struct MI_SCL_IMPL_DebugfsOps_s
     MI_S32 (*fpDequeOutputTask)(MI_SCL_IMPL_ChnRes_t *, mi_sys_ChnOutputTaskInfo_t *);
     MI_S32 (*fpDumpCmdqTimeOutInfo)(MI_SCL_IMPL_DevRes_t *);
     MI_S32 (*fpCallBackEnterFuncDbg)(MI_SCL_IMPL_DbgCBFunc_t *);
-    MI_S32 (*fpRemoveHvspFilterTbl)(void);
 };
 
 typedef struct MI_SCL_IMPL_DebugfsOps_s MI_SCL_IMPL_DebugfsOps_t;
@@ -589,15 +628,16 @@ struct MI_SCL_IMPL_ProcfsOps_s
     MI_S32 (*OnSCL_TRANS_SysOutputTaskToCommonBufferInfo)(MI_SCL_IMPL_ChnRes_t *, mi_sys_ChnOutputTaskInfo_t *, MI_SCL_IMPL_OutputRes_t *);
     MI_U8 (*OnMHalVpeSclReset)(void *);
     MI_BOOL (*OnSCL_DRVCFG_PatgenConfig)(MI_SCL_IMPL_ChnRes_t *, const MHalVpeSclPatgenConfig_t *);
-    void (*OnSCL_HAL_GetMultiRingHwInfo)(MI_SCL_IMPL_MultiRingInfoRes_t *);
-    MI_U16 (*OnSCL_DRVCFG_ReadFence)(MHAL_CMDQ_CmdqInterface_t *);
     MS_S32 (*OnMI_SCL_RegisterDbgCb)(MI_SCL_IMPL_DebugfsOps_t *);
     MS_S32 (*OnMI_SCL_UnRegisterDbgCb)(void);
     void (*OnMI_SCL_DRVCFG_TsemUp)(void);
     void (*OnMI_SCL_DRVCFG_TsemDown)(void);
-    MI_U8 (*OnMI_SCL_DRVCFG_GetClkDescript)(MI_SCL_IMPL_ClkType_e, MI_SCL_IMPL_ClkDescript_t **);
-    MI_U32 (*OnMI_SCL_DRVCFG_SetClkCfg)(MI_SCL_IMPL_ClkType_e, MI_SCL_IMPL_ClkConfig_t *);
+    MI_SCL_IMPL_ClkConfig_t *(*OnMI_SCL_DRVCFG_GetClkCfg)(MI_SCL_IMPL_ClkType_e);
+    MI_S32 (*OnMI_SCL_DRVCFG_SetClkGear)(MI_SCL_IMPL_ClkType_e, MI_U32);
     void (*OnHAL_SCL_CHIP_GetProcessCnt)(HAL_SCL_COMMON_InModeType_e, MI_U16 *);
+    void (*OnSCL_HAL_GetMultiRingHwInfo)(MI_SCL_IMPL_MultiRingInfoRes_t *);
+    MI_U16 (*OnSCL_DRVCFG_ReadFence)(MHAL_CMDQ_CmdqInterface_t *);
+    void (*OnMI_SCL_DRVCFG_ReadHvspFilterTblByPath)(MI_U16, MI_BOOL, const char *, const char *);
     MI_S32 (*OnMI_SCL_CHECK_DevChnCreate)(MI_SCL_DEV, MI_SCL_CHANNEL);
 };
 

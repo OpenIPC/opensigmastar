@@ -15,6 +15,24 @@ typedef enum
     E_HAL_SCL_UTILITY_REG_MODE_MAX = 7,
 } HAL_SCL_UTILITY_RegModeType_e;
 
+#define HAL_SCL_UTILITY_RIU_BASE     0xFD000000
+#define HAL_SCL_UTILITY_RIU(u32Reg) (*(volatile MI_U16 *)(HAL_SCL_UTILITY_RIU_BASE + ((u32Reg) << 1)))
+
+#define HAL_SCL_DBG_LV_FLOW 0x1
+#define HAL_SCL_DBG_LV_CFG  0x2
+#define HAL_SCL_DBG_LV_BUF  0x4
+#define HAL_SCL_DBG_LV_IRQ  0x8
+
+#define HAL_SCL_DBG(lv, line, fmt, args...)                                                                     \
+    do                                                                                                          \
+    {                                                                                                           \
+        if (gp_stSclModDbgParams->pstModuleDbgAttr->u32DbgMsgLv & (lv))                                         \
+        {                                                                                                       \
+            MI_SYS_Proc_Print(4, 0, "\001" "c" "\001" "7", NULL, "[%s %d]" fmt, IS_PRINT_MATCH_scl, "", "", "", \
+                              __FUNCTION__, line, ##args);                                                      \
+        }                                                                                                       \
+    } while (0)
+
 typedef struct
 {
     MI_U32 u32Addr;
