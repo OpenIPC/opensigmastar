@@ -514,7 +514,7 @@ MS_U32 IQ_CCM_inter(MS_U32 showMSG, MS_U32 doInter, MS_U32 xin, MS_U32 xinL, MS_
     } else {
         out = (MS_S32)((xin - xinL) * (yinR2 - yinL2)) / (MS_S32)(xinR - xinL) + yinL2;
         if (out < 0)
-            out = out + 0x2000;
+            out += 0x2000;
         out2 = out;
     }
     return out2;
@@ -542,7 +542,7 @@ MS_BOOL IQ_CCM_multiplier(u16 *CcmL, u16 *CcmR, u16 *CcmOut)
     CcmOut2[6] = 1024 - (CcmOut2[8] + CcmOut2[7]);
     for (i = 0; i < 9; i++) {
         if (CcmOut2[i] < 0)
-            CcmOut2[i] = CcmOut2[i] + 0x2000;
+            CcmOut2[i] += 0x2000;
         CcmOut[i] = CcmOut2[i];
     }
     return 0;
@@ -597,7 +597,7 @@ int IQ_CCM_SaturctionCalc(IQ_CCM_CFG *ccm, MS_U16 *sat, MS_BOOL doCT)
                 SatW[i] = (w[i] * (100 - (MS_S32)newsat)) >> 10;
         } else {
             newsat = (sat2[0] * 100) >> 8;
-            if (i == 0)
+            if (!i)
                 SatW[i] = newsat + ((w[i] * (100 - (MS_S32)newsat)) >> 10);
             else
                 SatW[i] = (w[i] * (100 - (MS_S32)newsat)) >> 10;
@@ -651,7 +651,7 @@ int IQ_CCM_SaturctionCalc(IQ_CCM_CFG *ccm, MS_U16 *sat, MS_BOOL doCT)
         CMNew3[8] = 4095;
     for (i = 0; i < 9; i++) {
         if (CMNew3[i] < 0)
-            CMNew3[i] = CMNew3[i] + 8192;
+            CMNew3[i] += 8192;
         pD[i] = CMNew3[i];
     }
     return 0;
@@ -1018,7 +1018,7 @@ int IQ_HSV_Update_Iqsub_ByIso(iq_handle_t *handle, INTERPA_HSV_t *pInter, MS_U8 
 
     u32Val3 = (u32)cctind;
     u32Val2 = (u32)isoind;
-    if (u32Val2 == 0)
+    if (!u32Val2)
     {
         s32Val = 0;
     }
@@ -1026,12 +1026,12 @@ int IQ_HSV_Update_Iqsub_ByIso(iq_handle_t *handle, INTERPA_HSV_t *pInter, MS_U8 
     {
         s32Val = u32Val2 - 1;
     }
-    u32Val4 = (handle->iq_info3a).cct_newLow;
+    u32Val4 = handle->iq_info3a.cct_newLow;
     if (u32Val4 < u32Val3)
     {
         u32Val4 = u32Val3 - 1;
     }
-    if ((handle->IQAPI20).HSV.bEnable == E_SS_IQ_TRUE)
+    if (handle->IQAPI20.HSV.bEnable == E_SS_IQ_TRUE)
     {
         xinL = pInter->GainArr[0];
         xin_00 = pInter->GainArr[1];
@@ -1039,27 +1039,27 @@ int IQ_HSV_Update_Iqsub_ByIso(iq_handle_t *handle, INTERPA_HSV_t *pInter, MS_U8 
         xinL_00 = pInter->CctArr[0];
         xin_01 = pInter->CctArr[1];
         xinR_00 = pInter->CctArr[2];
-        xin = IQ_para_inter(0, 1, xin_00, xinL, xinR, (u32)(handle->iq_api20).IQ_CCM_CCMSat[s32Val],
-                            (u32)(handle->iq_api20).IQ_CCM_CCMSat[u32Val2]);
-        if ((handle->IQAPI20).HSV.enOpType == E_SS_IQ_OP_TYP_AUTO)
+        xin = IQ_para_inter(0, 1, xin_00, xinL, xinR, (u32)handle->iq_api20.IQ_CCM_CCMSat[s32Val],
+                            (u32)handle->iq_api20.IQ_CCM_CCMSat[u32Val2]);
+        if (handle->IQAPI20.HSV.enOpType == E_SS_IQ_OP_TYP_AUTO)
         {
             stMSU327 = IQ_para_inter(0, 1, xin_00, xinL, xinR,
-                                     (u32)(handle->IQAPI20).HSV.stAuto.stParaAPI[s32Val].u8GlobalSat,
-                                     (u32)(handle->IQAPI20).HSV.stAuto.stParaAPI[u32Val2].u8GlobalSat);
+                                     (u32)handle->IQAPI20.HSV.stAuto.stParaAPI[s32Val].u8GlobalSat,
+                                     (u32)handle->IQAPI20.HSV.stAuto.stParaAPI[u32Val2].u8GlobalSat);
         }
         else
         {
-            stMSU327 = (MS_U32)(handle->IQAPI20).HSV.stManual.stParaAPI.u8GlobalSat;
+            stMSU327 = (MS_U32)handle->IQAPI20.HSV.stManual.stParaAPI.u8GlobalSat;
         }
-        pVal6 = (handle->IQAPI20).HSV_BY_ISO.stParaAPI + s32Val;
-        pVal2 = &(handle->IQAPI20).HSV.stManual;
-        pVal5 = (handle->IQAPI20).HSV_BY_ISO.stParaAPI + u32Val2;
-        pVal3 = (handle->IQAPI20).HSV.stAuto.stParaAPI + u32Val3;
-        pVal4 = (handle->IQAPI20).HSV.stAuto.stParaAPI + u32Val4;
-        pVal7 = (handle->iq_sub).IQ_HSV.data + 1;
+        pVal6 = handle->IQAPI20.HSV_BY_ISO.stParaAPI + s32Val;
+        pVal2 = &handle->IQAPI20.HSV.stManual;
+        pVal5 = handle->IQAPI20.HSV_BY_ISO.stParaAPI + u32Val2;
+        pVal3 = handle->IQAPI20.HSV.stAuto.stParaAPI + u32Val3;
+        pVal4 = handle->IQAPI20.HSV.stAuto.stParaAPI + u32Val4;
+        pVal7 = handle->iq_sub.IQ_HSV.data + 1;
         do
         {
-            if ((handle->IQAPI20).HSV.enOpType == E_SS_IQ_OP_TYP_AUTO)
+            if (handle->IQAPI20.HSV.enOpType == E_SS_IQ_OP_TYP_AUTO)
             {
                 stMSU322 = (MS_U32)pVal6->s16HueLut[0];
                 if ((int)stMSU322 < -0x40)
@@ -1154,7 +1154,7 @@ int IQ_HSV_Update_Iqsub_ByIso(iq_handle_t *handle, INTERPA_HSV_t *pInter, MS_U8 
             }
             else
             {
-                stMSU328 = (MS_U32)(pVal2->stParaAPI).s16HueLut[0];
+                stMSU328 = (MS_U32)pVal2->stParaAPI.s16HueLut[0];
                 if ((int)stMSU328 < -0x40)
                 {
                     stMSU328 = 0xffffffc0;
@@ -1163,7 +1163,7 @@ int IQ_HSV_Update_Iqsub_ByIso(iq_handle_t *handle, INTERPA_HSV_t *pInter, MS_U8 
                 {
                     stMSU328 = 0x40;
                 }
-                stMSU322 = (MS_U32)(pVal2->stParaAPI).s16HueLut_ForUnitCCM[0];
+                stMSU322 = (MS_U32)pVal2->stParaAPI.s16HueLut_ForUnitCCM[0];
                 if ((int)stMSU322 < -0x40)
                 {
                     stMSU322 = 0xffffffc0;
@@ -1172,9 +1172,9 @@ int IQ_HSV_Update_Iqsub_ByIso(iq_handle_t *handle, INTERPA_HSV_t *pInter, MS_U8 
                 {
                     stMSU322 = 0x40;
                 }
-                stMSU323 = (MS_U32)(pVal2->stParaAPI).u16SatLut[0];
+                stMSU323 = (MS_U32)pVal2->stParaAPI.u16SatLut[0];
                 stMSU325 = 0x40;
-                stMSU326 = (MS_U32)(pVal2->stParaAPI).u16SatLut_ForUnitCCM[0];
+                stMSU326 = (MS_U32)pVal2->stParaAPI.u16SatLut_ForUnitCCM[0];
                 stMSU32 = 0;
                 if (stMSU323 > 0xfe)
                 {
@@ -1192,7 +1192,7 @@ int IQ_HSV_Update_Iqsub_ByIso(iq_handle_t *handle, INTERPA_HSV_t *pInter, MS_U8 
             {
                 u32Val2 = 0x40;
             }
-            pVal2 = (MI_ISP_IQ_HsvManualAttr_t *)((pVal2->stParaAPI).s16HueLut + 1);
+            pVal2 = (MI_ISP_IQ_HsvManualAttr_t *)(pVal2->stParaAPI.s16HueLut + 1);
             if ((int)u32Val2 < -0x40)
             {
                 u32Val2 = 0xffffffc0;
@@ -1234,7 +1234,7 @@ int IQ_HSV_Update_Iqsub_ByIso(iq_handle_t *handle, INTERPA_HSV_t *pInter, MS_U8 
             pVal5 = (MI_ISP_IQ_HsvByIsoParam_t *)(pVal5->s16HueLut + 1);
             pVal3 = (MI_ISP_IQ_HsvParam_t *)(pVal3->s16HueLut + 1);
             pVal7 = pVal;
-        } while (pVal != (handle->iq_sub).IQ_HSV.data + 0x19);
+        } while (pVal != handle->iq_sub.IQ_HSV.data + 0x19);
     }
     return 0;
 }
@@ -1320,19 +1320,20 @@ int IQ_Patch_NR3D_calc_noise_profile(iq_handle_t *handle, int id)
 void IQ_Patch_NR3D_calc_motion_th_gain(iq_handle_t *handle, int id, int isoind)
 {
     MS_U8 *pVal;
-    u8 u8Val;
-    u8 u8Val2;
+    u8 u8Data;
+    u8 u8Data2;
     u16 u16Val;
     u16 u16Val2;
     MS_U32 stMSU32;
     MS_U32 stMSU322;
+    u16 u16Dummy1;
     u16 u16Val3;
-    IQNoiseEst_t *pVal2;
+    IQNoiseEst_t *pNE02;
     u32 u32Val;
     u16 u16Val4;
     int s32Val;
     u32 u32Val2;
-    MS_U32 *pVal3;
+    MS_U32 *pGainTbl;
     MS_U8 *pVal4;
 
     MS_U8(*paMVar16)
@@ -1347,39 +1348,39 @@ void IQ_Patch_NR3D_calc_motion_th_gain(iq_handle_t *handle, int id, int isoind)
     u32 local_58;
     u32 local_54;
 
-    if (isoind == 0)
+    if (!isoind)
     {
         iVar17 = 0;
     }
     else
     {
-        iVar17 = isoind + -1;
+        iVar17 = isoind - 1;
     }
-    if (id == 0)
+    if (!id)
     {
-        pVal2 = handle->IqInput->pNE0;
-        u8Val = (handle->iq_sub).IQ_NR3D.data[0x288];
-        local_54 = (u32) * (u16 *)((handle->iq_sub).IQ_NR3D.data + 0x286);
-        uVar19 = (u32) * (u16 *)((handle->iq_sub).IQ_NR3D.data + 0x289);
-        local_58 = (u32)(handle->iq_sub).IQ_NR3D.data[0x285];
-        u8Val2 = (handle->iq_sub).IQ_NR3D.data[0x28b];
-        u32Val2 = (u32)u8Val2;
-        if (pVal2->dummy0 == 0xdb01)
+        pNE02 = handle->IqInput->pNE0;
+        u8Data = handle->iq_sub.IQ_NR3D.data[0x288];
+        local_54 = (u32) * (u16 *)(handle->iq_sub.IQ_NR3D.data + 0x286);
+        uVar19 = (u32) * (u16 *)(handle->iq_sub.IQ_NR3D.data + 0x289);
+        local_58 = (u32)handle->iq_sub.IQ_NR3D.data[0x285];
+        u8Data2 = handle->iq_sub.IQ_NR3D.data[0x28b];
+        u32Val2 = (u32)u8Data2;
+        if (pNE02->dummy0 == 0xdb01)
         {
-            u16Val3 = pVal2->dummy1;
-            local_58 = (u32)(u16Val3 >> 8);
-            local_54 = u16Val3 & 0xff;
+            u16Dummy1 = pNE02->dummy1;
+            local_58 = (u32)(u16Dummy1 >> 8);
+            local_54 = u16Dummy1 & 0xff;
         }
-        pVal4 = (handle->iq_sub).IQ_NR3D.data + 0x73;
-        paMVar16 = (handle->ne0).cal_motion_gain + isoind;
-        paMVar18 = (handle->ne0).cal_motion_gain + iVar17;
+        pVal4 = handle->iq_sub.IQ_NR3D.data + 0x73;
+        paMVar16 = handle->ne0.cal_motion_gain + isoind;
+        paMVar18 = handle->ne0.cal_motion_gain + iVar17;
         do
         {
-            pVal3 = (handle->iq_info3a).GainTbl;
-            stMSU32 = IQ_para_inter(0, 1, (handle->iq_info3a).iq_step_now, pVal3[iVar17], pVal3[isoind],
+            pGainTbl = handle->iq_info3a.GainTbl;
+            stMSU32 = IQ_para_inter(0, 1, handle->iq_info3a.iq_step_now, pGainTbl[iVar17], pGainTbl[isoind],
                                     (u32)paMVar18[0x10][0], (u32)paMVar16[0x10][0]);
-            pVal3 = (handle->iq_info3a).GainTbl;
-            stMSU322 = IQ_para_inter(0, 1, (handle->iq_info3a).iq_step_now, pVal3[iVar17], pVal3[isoind],
+            pGainTbl = handle->iq_info3a.GainTbl;
+            stMSU322 = IQ_para_inter(0, 1, handle->iq_info3a.iq_step_now, pGainTbl[iVar17], pGainTbl[isoind],
                                      (u32)(*paMVar18)[0], (u32)(*paMVar16)[0]);
             uVar21 = stMSU32 & 0xff;
             s32Val = uVar21 * u32Val2 * local_58;
@@ -1404,7 +1405,7 @@ void IQ_Patch_NR3D_calc_motion_th_gain(iq_handle_t *handle, int id, int isoind)
                 u16Val3 = 0x3fff;
             }
             *(u16 *)(pVal4 + 0x102) = u16Val3;
-            s32Val = uVar21 * (int)(s16)(u16)u8Val * (int)(s16)(u16)u8Val2;
+            s32Val = uVar21 * (int)(s16)(u16)u8Data * (int)(s16)(u16)u8Data2;
             u32Val = s32Val * (u32) * (u16 *)(pVal4 + 0x182);
             u16Val3 = (u16)(u32Val >> 0x11);
             if (0x3ffe < u32Val >> 0x11)
@@ -1415,7 +1416,7 @@ void IQ_Patch_NR3D_calc_motion_th_gain(iq_handle_t *handle, int id, int isoind)
             *(u16 *)pVal = u16Val3;
             u16Val3 = *(u16 *)(pVal4 + 0x1ca);
             u32Val = (u32) * (u16 *)(pVal4 + 0x1b2) * s32Val;
-            uVar21 = u8Val * uVar21 * (u32) * (u16 *)(pVal4 + 0x19a) >> 11;
+            uVar21 = u8Data * uVar21 * (u32) * (u16 *)(pVal4 + 0x19a) >> 11;
             s32Val = uVar20 * u32Val2 * local_54;
             if (uVar21 > 0x3ffe)
             {
@@ -1431,7 +1432,7 @@ void IQ_Patch_NR3D_calc_motion_th_gain(iq_handle_t *handle, int id, int isoind)
             u32Val = s32Val * (u32)u16Val3 >> 0x11;
             if (u32Val < 0x1001)
             {
-                if (u32Val == 0)
+                if (!u32Val)
                 {
                     u32Val = 1;
                 }
@@ -1446,7 +1447,7 @@ void IQ_Patch_NR3D_calc_motion_th_gain(iq_handle_t *handle, int id, int isoind)
             u32Val = (u32)u16Val4 * uVar20 * local_54 >> 11;
             if (u32Val < 0x1001)
             {
-                if (u32Val == 0)
+                if (!u32Val)
                 {
                     u32Val = 1;
                 }
@@ -1461,7 +1462,7 @@ void IQ_Patch_NR3D_calc_motion_th_gain(iq_handle_t *handle, int id, int isoind)
             u32Val = s32Val * (u32)u16Val >> 0x11;
             if (u32Val < 0x1001)
             {
-                if (u32Val == 0)
+                if (!u32Val)
                 {
                     u32Val = 1;
                 }
@@ -1476,7 +1477,7 @@ void IQ_Patch_NR3D_calc_motion_th_gain(iq_handle_t *handle, int id, int isoind)
             u32Val = (u32)u16Val3 * s32Val >> 0x11;
             if (u32Val < 0x1001)
             {
-                if (u32Val == 0)
+                if (!u32Val)
                 {
                     u32Val = 1;
                 }
@@ -1490,7 +1491,7 @@ void IQ_Patch_NR3D_calc_motion_th_gain(iq_handle_t *handle, int id, int isoind)
             u32Val = (u32)u16Val4 * uVar20 * uVar19 >> 11;
             if (u32Val < 0x1001)
             {
-                if (u32Val == 0)
+                if (!u32Val)
                 {
                     u32Val = 1;
                 }
@@ -1504,7 +1505,7 @@ void IQ_Patch_NR3D_calc_motion_th_gain(iq_handle_t *handle, int id, int isoind)
             u32Val = (u32)u16Val * s32Val >> 0x11;
             if (u32Val < 0x1001)
             {
-                if (u32Val == 0)
+                if (!u32Val)
                 {
                     u32Val = 1;
                 }
@@ -1518,9 +1519,8 @@ void IQ_Patch_NR3D_calc_motion_th_gain(iq_handle_t *handle, int id, int isoind)
             pVal4 = pVal;
             paMVar16 = (MS_U8(*)[12])(*paMVar16 + 1);
             paMVar18 = (MS_U8(*)[12])(*paMVar18 + 1);
-        } while (pVal != (handle->iq_sub).IQ_NR3D.data + 0x8b);
+        } while (pVal != handle->iq_sub.IQ_NR3D.data + 0x8b);
     }
-    return;
 }
 
 int IQ_Patch_NR3D(iq_handle_t *handle)
@@ -1566,6 +1566,7 @@ int IQ_Patch_DOBC(iq_handle_t *handle)
 {
     u16 u16Val;
     u16 u16Val2;
+    MS_U32 u32GRatio2;
     MS_U32 stMSU32;
     int s32Val;
     u32 u32Val;
@@ -1575,11 +1576,11 @@ int IQ_Patch_DOBC(iq_handle_t *handle)
     u32 u32Val2;
 
     u16Val2 = 0;
-    stMSU32 = IQ_DOINTER_TEMP(handle, (int)(handle->IQAPI20).TEMP.stAuto.stParaAPI[handle->ChipTemp_ind_L].s16ObcOffset,
-                              (int)(handle->IQAPI20).TEMP.stAuto.stParaAPI[handle->ChipTemp_ind_now].s16ObcOffset,
-                              (int)(handle->IQAPI20).TEMP.stManual.stParaAPI.s16ObcOffset, 0);
+    stMSU32 = IQ_DOINTER_TEMP(handle, (int)handle->IQAPI20.TEMP.stAuto.stParaAPI[handle->ChipTemp_ind_L].s16ObcOffset,
+                              (int)handle->IQAPI20.TEMP.stAuto.stParaAPI[handle->ChipTemp_ind_now].s16ObcOffset,
+                              (int)handle->IQAPI20.TEMP.stManual.stParaAPI.s16ObcOffset, 0);
     s32Val2 = (int)(s16)stMSU32;
-    s32Val = (int)(s16)stMSU32 + (u32) * (u16 *)((handle->iq_sub).IQ_DOBC.data + 3);
+    s32Val = (int)(s16)stMSU32 + (u32) * (u16 *)(handle->iq_sub.IQ_DOBC.data + 3);
     if (s32Val > -1)
     {
         if (s32Val > 0xfffe)
@@ -1588,8 +1589,8 @@ int IQ_Patch_DOBC(iq_handle_t *handle)
         }
         u16Val2 = (u16)s32Val;
     }
-    u16Val4 = *(u16 *)((handle->iq_sub).IQ_DOBC.data + 5);
-    *(u16 *)((handle->iq_sub).IQ_DOBC.data + 3) = u16Val2;
+    u16Val4 = *(u16 *)(handle->iq_sub.IQ_DOBC.data + 5);
+    *(u16 *)(handle->iq_sub.IQ_DOBC.data + 3) = u16Val2;
     s32Val = (u32)u16Val4 + s32Val2;
     if (s32Val < 0)
     {
@@ -1603,8 +1604,8 @@ int IQ_Patch_DOBC(iq_handle_t *handle)
         }
         u16Val2 = (u16)s32Val;
     }
-    *(u16 *)((handle->iq_sub).IQ_DOBC.data + 5) = u16Val2;
-    s32Val = (u32) * (u16 *)((handle->iq_sub).IQ_DOBC.data + 7) + s32Val2;
+    *(u16 *)(handle->iq_sub.IQ_DOBC.data + 5) = u16Val2;
+    s32Val = (u32) * (u16 *)(handle->iq_sub.IQ_DOBC.data + 7) + s32Val2;
     if (s32Val < 0)
     {
         u16Val2 = 0;
@@ -1617,8 +1618,8 @@ int IQ_Patch_DOBC(iq_handle_t *handle)
         }
         u16Val2 = (u16)s32Val;
     }
-    u16Val4 = *(u16 *)((handle->iq_sub).IQ_DOBC.data + 9);
-    *(u16 *)((handle->iq_sub).IQ_DOBC.data + 7) = u16Val2;
+    u16Val4 = *(u16 *)(handle->iq_sub.IQ_DOBC.data + 9);
+    *(u16 *)(handle->iq_sub.IQ_DOBC.data + 7) = u16Val2;
     s32Val2 = (u32)u16Val4 + s32Val2;
     if (s32Val2 < 0)
     {
@@ -1632,32 +1633,32 @@ int IQ_Patch_DOBC(iq_handle_t *handle)
         }
         u16Val2 = (u16)s32Val2;
     }
-    *(u16 *)((handle->iq_sub).IQ_DOBC.data + 9) = u16Val2;
-    if ((handle->AWBCalidata).bIsApplied == 0x01)
+    *(u16 *)(handle->iq_sub.IQ_DOBC.data + 9) = u16Val2;
+    if (handle->AWBCalidata.bIsApplied == 0x01)
     {
-        stMSU32 = (handle->AWBCalidata).u32GRatio;
-        u32Val = (u32) * (u16 *)((handle->iq_sub).IQ_DOBC.data + 11) * (handle->AWBCalidata).u32RRatio;
-        u32Val2 = (u32) * (u16 *)((handle->iq_sub).IQ_DOBC.data + 0x11) *
-                  (handle->AWBCalidata).u32BRatio;
-        if ((handle->AWBCalidata).uBrightnessCaliMode == 0x01)
+        u32GRatio2 = handle->AWBCalidata.u32GRatio;
+        u32Val = (u32) * (u16 *)(handle->iq_sub.IQ_DOBC.data + 11) * handle->AWBCalidata.u32RRatio;
+        u32Val2 = (u32) * (u16 *)(handle->iq_sub.IQ_DOBC.data + 0x11) *
+                  handle->AWBCalidata.u32BRatio;
+        if (handle->AWBCalidata.uBrightnessCaliMode == 0x01)
         {
-            u16Val4 = *(u16 *)((handle->iq_sub).IQ_DOBC.data + 13);
-            u16Val = *(u16 *)((handle->iq_sub).IQ_DOBC.data + 15);
-            *(s16 *)((handle->iq_sub).IQ_DOBC.data + 11) = (s16)(u32Val >> 10);
-            *(s16 *)((handle->iq_sub).IQ_DOBC.data + 0x11) = (s16)(u32Val2 >> 10);
-            *(s16 *)((handle->iq_sub).IQ_DOBC.data + 13) = (s16)(stMSU32 * u16Val4 >> 10);
-            *(s16 *)((handle->iq_sub).IQ_DOBC.data + 15) = (s16)(stMSU32 * u16Val >> 10);
+            u16Val4 = *(u16 *)(handle->iq_sub.IQ_DOBC.data + 13);
+            u16Val = *(u16 *)(handle->iq_sub.IQ_DOBC.data + 15);
+            *(s16 *)(handle->iq_sub.IQ_DOBC.data + 11) = (s16)(u32Val >> 10);
+            *(s16 *)(handle->iq_sub.IQ_DOBC.data + 0x11) = (s16)(u32Val2 >> 10);
+            *(s16 *)(handle->iq_sub.IQ_DOBC.data + 13) = (s16)(u32GRatio2 * u16Val4 >> 10);
+            *(s16 *)(handle->iq_sub.IQ_DOBC.data + 15) = (s16)(u32GRatio2 * u16Val >> 10);
         }
         else
         {
-            u16Val2 = ((u32Val) / (stMSU32));
-            *(u16 *)((handle->iq_sub).IQ_DOBC.data + 11) = u16Val2;
-            u16Val2 = ((u32Val2) / (stMSU32));
-            *(u16 *)((handle->iq_sub).IQ_DOBC.data + 0x11) = u16Val2;
+            u16Val2 = ((u32Val) / (u32GRatio2));
+            *(u16 *)(handle->iq_sub.IQ_DOBC.data + 11) = u16Val2;
+            u16Val2 = ((u32Val2) / (u32GRatio2));
+            *(u16 *)(handle->iq_sub.IQ_DOBC.data + 0x11) = u16Val2;
         }
-        u16Val3 = *(u16 *)((handle->iq_sub).IQ_DOBC.data + 11);
-        u16Val4 = *(u16 *)((handle->iq_sub).IQ_DOBC.data + 13);
-        u16Val = *(u16 *)((handle->iq_sub).IQ_DOBC.data + 15);
+        u16Val3 = *(u16 *)(handle->iq_sub.IQ_DOBC.data + 11);
+        u16Val4 = *(u16 *)(handle->iq_sub.IQ_DOBC.data + 13);
+        u16Val = *(u16 *)(handle->iq_sub.IQ_DOBC.data + 15);
         if (u16Val4 <= u16Val3)
         {
             u16Val3 = u16Val4;
@@ -1670,7 +1671,7 @@ int IQ_Patch_DOBC(iq_handle_t *handle)
         {
             u16Val3 = u16Val;
         }
-        u16Val4 = *(u16 *)((handle->iq_sub).IQ_DOBC.data + 0x11);
+        u16Val4 = *(u16 *)(handle->iq_sub.IQ_DOBC.data + 0x11);
         if (u16Val3 <= u16Val4)
         {
             u16Val4 = u16Val3;
@@ -1682,8 +1683,8 @@ int IQ_Patch_DOBC(iq_handle_t *handle)
             {
                 u16Val = iq_DOBC_offset[s32Val];
                 s32Val++;
-                u16Val2 = (*(u16 *)((handle->iq_sub).IQ_DOBC.data + u16Val) << 10) / u16Val4;
-                *(u16 *)((handle->iq_sub).IQ_DOBC.data + u16Val) = u16Val2;
+                u16Val2 = (*(u16 *)(handle->iq_sub.IQ_DOBC.data + u16Val) << 10) / u16Val4;
+                *(u16 *)(handle->iq_sub.IQ_DOBC.data + u16Val) = u16Val2;
             } while (s32Val != 11);
         }
     }
@@ -1867,7 +1868,7 @@ int IQ_Patch_ALSC(iq_handle_t *handle)
         ctrl->NoImproveCount = 0;
         ctrl->ALSCInit = 1;
     }
-    if (handle->IqInput->tAvgs == NULL) {
+    if (!handle->IqInput->tAvgs) {
         ctrl->ALSCState = STATE_ERR;
         if (u8DebugLevel == 1 && handle->frameCnt % 5 == 0)
             CamOsPrintf("Invalid statistic, Can't analysis \n");
@@ -1947,7 +1948,7 @@ int IQ_Patch_ALSC(iq_handle_t *handle)
         }
         break;
     case STATE_ERR:
-        if (handle->IqInput->tAvgs == NULL) {
+        if (!handle->IqInput->tAvgs) {
             ctrl->AdjustRatioR = (ctrl->AdjustRatioR * 9 + 256) / 10;
             ctrl->AdjustRatioB = (ctrl->AdjustRatioB * 9 + 256) / 10;
         } else {
@@ -2119,7 +2120,7 @@ int IQ_Patch_WDRLOC_calc_defog_FixedCurve(iq_handle_t *handle)
         u2fc_v[i] = (MS_U32)((100 - u8Strength) * pCurve->u16Target[i] + u8Strength * pCurve->u16FixedCurve[i]) / 100;
     step = 1 << pFC_CurveSft[30];
     range = 0xFFFF - s_u32DefogKnotX + step;
-    if (range == 0)
+    if (!range)
         range = 1;
     u2fc_v[31] = CamOsMathDivU64((MS_S64)(4095 - u2fc_v[30]) * step, (MS_S64)range, &nRemainder);
     CamOsMemcpy(IQ_PTR(handle->iq_sub.IQ_WDRLOC, WDRLOC, DBG_IQ_WDRLOC_FB_V), u2fc_v, sizeof(u2fc_v));
@@ -2146,7 +2147,7 @@ int IQ_Patch_WDRLOC_calc_defog(iq_handle_t *handle)
 
     for (i = 0; i < 128; i++)
         hist_count += hist->u2HistY[i];
-    if (hist_count == 0)
+    if (!hist_count)
         hist_count = 1;
     for (i = 0; i < 32; i++) {
         if (i == 0) {
@@ -2185,7 +2186,7 @@ int IQ_Patch_WDRLOC_calc_defog(iq_handle_t *handle)
         u2fc_v[i] = (MS_U32)((100 - u8Strength) * pCurve->u16Target[i] + u8Strength * pCurve->u16AutoCurve[i] + 50) / 100;
     step = 1 << pFC_CurveSft[30];
     range = step + 0xFFFF - knot_x;
-    if (range == 0)
+    if (!range)
         range = 1;
     u2fc_v[31] = CamOsMathDivU64((MS_S64)(4095 - u2fc_v[30]) * step, (MS_S64)range, &nRemainder);
     CamOsMemcpy(IQ_PTR(handle->iq_sub.IQ_WDRLOC, WDRLOC, DBG_IQ_WDRLOC_FB_V), u2fc_v, sizeof(u2fc_v));
@@ -2525,162 +2526,162 @@ int IQ_IP_Bypass_ALL(iq_handle_t *handle, MS_U8 IQ_Debug_Print_Flag, MS_U8 ENU_I
     switch (ENU_ID)
     {
     case 0:
-        cfg = &(handle->iq_sub).IQ_DECOMP;
+        cfg = &handle->iq_sub.IQ_DECOMP;
         cfg->data[0] = 0;
         IspRegSetDECOMP(handle, cfg);
         handle->doIPEn[0] = IQ_OFF;
         break;
     case 0x02:
-        (handle->iq_sub).IQ_NR3D.data[6] = 0;
-        IspRegSetNR3D(handle, &(handle->iq_sub).IQ_NR3D);
+        handle->iq_sub.IQ_NR3D.data[6] = 0;
+        IspRegSetNR3D(handle, &handle->iq_sub.IQ_NR3D);
         handle->doIPEn[2] = IQ_OFF;
         break;
     case '\n':
-        cfg_01 = &(handle->iq_sub).IQ_LSC;
+        cfg_01 = &handle->iq_sub.IQ_LSC;
         cfg_01->data[0] = 0;
         IspRegSetLSC(handle, cfg_01);
         handle->doIPEn[10] = IQ_OFF;
         break;
     case '\f':
-        cfg_02 = &(handle->iq_sub).IQ_ALSC;
+        cfg_02 = &handle->iq_sub.IQ_ALSC;
         cfg_02->data[0] = 0;
         IspRegSetALSC(handle, cfg_02);
         handle->doIPEn[12] = IQ_OFF;
         break;
     case 0x0f:
-        cfg_03 = &(handle->iq_sub).IQ_GAMA_16to12;
+        cfg_03 = &handle->iq_sub.IQ_GAMA_16to12;
         cfg_03->data[0] = 0;
         IspRegSetGAMA_16to12(handle, cfg_03);
         handle->doIPEn[15] = IQ_OFF;
         break;
     case 0x10:
-        (handle->iq_sub).IQ_DPC.data[1] = 0;
-        (handle->iq_sub).IQ_DPC.data[2] = 0;
-        IspRegSetDPC(handle, &(handle->iq_sub).IQ_DPC);
+        handle->iq_sub.IQ_DPC.data[1] = 0;
+        handle->iq_sub.IQ_DPC.data[2] = 0;
+        IspRegSetDPC(handle, &handle->iq_sub.IQ_DPC);
         handle->doIPEn[0x10] = IQ_OFF;
         break;
     case 0x12:
-        cfg_04 = &(handle->iq_sub).IQ_ANTICT;
+        cfg_04 = &handle->iq_sub.IQ_ANTICT;
         cfg_04->data[0] = 0;
         IspRegSetANTICT(handle, cfg_04);
         handle->doIPEn[0x12] = IQ_OFF;
         break;
     case 0x15:
-        (handle->iq_sub).IQ_WDRLOC.data[1] = 0;
-        IspRegSetWDRLOC(handle, &(handle->iq_sub).IQ_WDRLOC);
+        handle->iq_sub.IQ_WDRLOC.data[1] = 0;
+        IspRegSetWDRLOC(handle, &handle->iq_sub.IQ_WDRLOC);
         handle->doIPEn[0x15] = IQ_OFF;
         break;
     case 0x16:
-        cfg_05 = &(handle->iq_sub).IQ_SpikeNR;
+        cfg_05 = &handle->iq_sub.IQ_SpikeNR;
         cfg_05->data[0] = 0;
         IspRegSetSpikeNR(handle, cfg_05);
         handle->doIPEn[0x16] = IQ_OFF;
         break;
     case 0x18:
-        cfg_06 = &(handle->iq_sub).IQ_DM;
+        cfg_06 = &handle->iq_sub.IQ_DM;
         cfg_06->data[0] = 0;
         IspRegSetDM(handle, cfg_06);
         handle->doIPEn[0x18] = IQ_OFF;
         break;
     case 0x19:
-        cfg_07 = &(handle->iq_sub).IQ_CCM;
+        cfg_07 = &handle->iq_sub.IQ_CCM;
         cfg_07->data[0] = 0;
         IspRegSetCCM(handle, cfg_07);
         handle->doIPEn[0x19] = IQ_OFF;
         break;
     case 0x1a:
-        cfg_08 = &(handle->iq_sub).IQ_HSV;
+        cfg_08 = &handle->iq_sub.IQ_HSV;
         cfg_08->data[0] = 0;
         IspRegSetHSV(handle, cfg_08);
         handle->doIPEn[0x1a] = IQ_OFF;
         break;
     case 0x1b:
-        cfg_09 = &(handle->iq_sub).IQ_GAMA_C2A_ISP;
+        cfg_09 = &handle->iq_sub.IQ_GAMA_C2A_ISP;
         cfg_09->data[0] = 0;
         IspRegSetGAMA_C2A_ISP(handle, cfg_09);
         handle->doIPEn[0x1b] = IQ_OFF;
         break;
     case 0x1c:
-        cfg_10 = &(handle->iq_sub).IQ_R2Y;
+        cfg_10 = &handle->iq_sub.IQ_R2Y;
         cfg_10->data[0] = 0;
         IspRegSetR2Y(handle, cfg_10);
         handle->doIPEn[0x1c] = IQ_OFF;
         break;
     case 0x1e:
-        cfg_11 = &(handle->iq_sub).IQ_XNR;
+        cfg_11 = &handle->iq_sub.IQ_XNR;
         cfg_11->data[0] = 0;
         IspRegSetXNR(handle, cfg_11);
         handle->doIPEn[0x1e] = IQ_OFF;
         break;
     case 0x1f:
-        cfg_12 = &(handle->iq_sub).IQ_YEE;
+        cfg_12 = &handle->iq_sub.IQ_YEE;
         cfg_12->data[0] = 0;
         IspRegSetYEE(handle, cfg_12);
         handle->doIPEn[0x1f] = IQ_OFF;
         break;
     case ' ':
-        cfg_14 = &(handle->iq_sub).IQ_SIIR;
+        cfg_14 = &handle->iq_sub.IQ_SIIR;
         cfg_14->data[0] = 0;
         IspRegSetSIIR(handle, cfg_14);
         handle->doIPEn[0x20] = IQ_OFF;
         break;
     case '\"':
-        cfg_15 = &(handle->iq_sub).IQ_PFC;
+        cfg_15 = &handle->iq_sub.IQ_PFC;
         cfg_15->data[0] = 0;
         IspRegSetPFC(handle, cfg_15);
         handle->doIPEn[0x22] = IQ_OFF;
         break;
     case '#':
-        cfg_16 = &(handle->iq_sub).IQ_GNR;
+        cfg_16 = &handle->iq_sub.IQ_GNR;
         cfg_16->data[0] = 0;
         IspRegSetGNR(handle, cfg_16);
         handle->doIPEn[0x23] = IQ_OFF;
         break;
     case ',':
-        cfg_17 = &(handle->iq_sub).IQ_ADJUV;
+        cfg_17 = &handle->iq_sub.IQ_ADJUV;
         cfg_17->data[0] = 0;
-        (handle->iq_sub).IQ_ADJUV.data[1] = 0;
+        handle->iq_sub.IQ_ADJUV.data[1] = 0;
         IspRegSetADJUV(handle, cfg_17);
         handle->doIPEn[0x2c] = IQ_OFF;
         break;
     case '.':
-        cfg_18 = &(handle->iq_sub).IQ_YUVGAMA;
+        cfg_18 = &handle->iq_sub.IQ_YUVGAMA;
         cfg_18->data[0] = 0;
         IspRegSetYUVGAMA(handle, cfg_18);
         handle->doIPEn[0x2e] = IQ_OFF;
         break;
     case '/':
-        cfg_19 = &(handle->iq_sub).IQ_YCUVM10;
+        cfg_19 = &handle->iq_sub.IQ_YCUVM10;
         cfg_19->data[0] = 0;
         IspRegSetYCUVM10(handle, cfg_19);
         handle->doIPEn[0x2f] = IQ_OFF;
         break;
     case '0':
-        cfg_20 = &(handle->iq_sub).IQ_COLORTRANS;
+        cfg_20 = &handle->iq_sub.IQ_COLORTRANS;
         cfg_20->data[0] = 0;
         IspRegSetCOLORTRANS(handle, cfg_20);
         handle->doIPEn[0x30] = IQ_OFF;
         break;
     case '9':
-        cfg_13 = &(handle->iq_sub).IQ_YEE1;
+        cfg_13 = &handle->iq_sub.IQ_YEE1;
         cfg_13->data[0] = 0;
         IspRegSetYEE1(handle, cfg_13);
         handle->doIPEn[0x39] = IQ_OFF;
         break;
     case ':':
-        cfg_21 = &(handle->iq_sub).IQ_DARK_SHADING;
+        cfg_21 = &handle->iq_sub.IQ_DARK_SHADING;
         cfg_21->data[0] = 0;
         IspRegSetDARK_SHADING(handle, cfg_21);
         handle->doIPEn[0x3a] = IQ_OFF;
         break;
     case ';':
-        cfg_22 = &(handle->iq_sub).IQ_YC_CT;
+        cfg_22 = &handle->iq_sub.IQ_YC_CT;
         cfg_22->data[0] = 0;
         IspRegSetYC_CT(handle, cfg_22);
         handle->doIPEn[0x3b] = IQ_OFF;
         break;
     case '@':
-        cfg_00 = &(handle->iq_sub).IQ_DOBC;
+        cfg_00 = &handle->iq_sub.IQ_DOBC;
         cfg_00->data[0] = 0;
         IspRegSetDOBC(handle, cfg_00);
         handle->doIPEn[0x40] = IQ_OFF;
@@ -2767,11 +2768,11 @@ int hal_IQ_InitParameters(iq_handle_t *handle)
 {
     IQMode_e stIQModee;
 
-    CamOsMemset((handle->ne0).cal_motion_th, 0x40, 0xc0);
+    CamOsMemset(handle->ne0.cal_motion_th, 0x40, 0xc0);
     CamOsMemset(&handle->ne0, 0x40, 0xc0);
     handle->bIsRetrigger = 0;
     handle->bIsYEEDbg = 0;
-    (handle->DefogCurve).bAutoInit = 0;
+    handle->DefogCurve.bAutoInit = 0;
     stIQModee = handle->IqInput->nMode;
     if (stIQModee == IQ_MODE_YUV2BAYER)
     {

@@ -266,12 +266,12 @@ MS_BOOL COMMON_ISP_MODULE_GetIrqNum(MI_U32 uIspDevId, MI_U32 *puIspIrqNum)
 {
     MS_BOOL bVal;
     u32 u32Val;
-    MI_U32 stU32;
+    MI_U32 u32IrqNum;
 
-    if (uIspDevId == 0)
+    if (!uIspDevId)
     {
-        stU32 = DRV_ISP_MODULE_GetIrqNum(0);
-        *puIspIrqNum = stU32;
+        u32IrqNum = DRV_ISP_MODULE_GetIrqNum(0);
+        *puIspIrqNum = u32IrqNum;
         bVal = 0x01;
     }
     else
@@ -299,8 +299,7 @@ MS_BOOL CommonIspInit(MS_U32 uDevId)
     bVal = 0;
     if (stHALISPHANDLE != (HAL_ISP_HANDLE)0)
     {
-        u32Val = IspLogGetEn();
-        if (u32Val & 1)
+        if (IspLogGetEn() & 1)
         {
             stHALISPHANDLE = COMMON_ISP_GetHalHnd(uDevId);
             CamOsPrintf("[%d]===== [%s] ===== Hal=0x%x\n", uDevId, __FUNCTION__, stHALISPHANDLE);
@@ -314,7 +313,7 @@ MS_BOOL CommonIspInit(MS_U32 uDevId)
         do
         {
             stIspPipeModulee = eIspModuleId + E_ISP_MODULE_HDR;
-            DRV_ISP_ModuleDown(g_stDrvIspHnd + uDevId, eIspModuleId, (void *)0);
+            DRV_ISP_ModuleDown(g_stDrvIspHnd + uDevId, eIspModuleId, NULL);
             eIspModuleId = stIspPipeModulee;
         } while (stIspPipeModulee != E_ISP_MODULE_CMDQ);
         bVal = 0x01;
@@ -328,13 +327,13 @@ MS_BOOL CommonIspDeInit(MS_U32 uDevId)
     IspPipeModule_e eIspModuleId;
     IspPipeModule_e stIspPipeModulee;
 
-    if (uDevId == 0)
+    if (!uDevId)
     {
         eIspModuleId = E_ISP_MODULE_MIRROR;
         do
         {
             stIspPipeModulee = eIspModuleId + E_ISP_MODULE_HDR;
-            DRV_ISP_ModuleDown(g_stDrvIspHnd, eIspModuleId, (void *)0);
+            DRV_ISP_ModuleDown(g_stDrvIspHnd, eIspModuleId, NULL);
             eIspModuleId = stIspPipeModulee;
         } while (stIspPipeModulee != E_ISP_MODULE_CMDQ);
         DRV_ISP_CLK_DisableAll();
@@ -349,28 +348,21 @@ MS_BOOL CommonIspDeInit(MS_U32 uDevId)
 
 MS_U16 COMMON_ISP_ReadRegWithBankAddr(u32 u32BankAddr)
 {
-    u32 u32Val;
+    u32 u32RiuAddrBase;
 
-    u32Val = LIBCAMERA_MODULE_IspGetRiuAddrBase();
-    return *(MS_U16 *)((u32BankAddr & 0xffffff) * 2 + u32Val);
+    u32RiuAddrBase = LIBCAMERA_MODULE_IspGetRiuAddrBase();
+    return *(MS_U16 *)((u32BankAddr & 0xffffff) * 2 + u32RiuAddrBase);
 }
-
-
-
-
-
-
-
 
 MS_BOOL COMMON_ISP_SensorBindExist(MS_U32 nSensorID)
 {
     MS_BOOL bVal;
-    MI_S32 stS32;
+    MI_S32 s32Ret;
 
     if (nSensorID < 9)
     {
-        stS32 = (*g_mi_sensor_internal_apis.DRV_SENSOR_IF_Exist)(nSensorID);
-        bVal = stS32 == 0;
+        s32Ret = g_mi_sensor_internal_apis.DRV_SENSOR_IF_Exist(nSensorID);
+        bVal = s32Ret == 0;
     }
     else
     {
@@ -415,10 +407,10 @@ MS_BOOL COMMON_ISP_IsFrameMode(CameraMode_e eMode, MHalIspTopInputMode_e eInput)
 
 MS_BOOL COMMON_ISP_IsRealtimeMode(CameraMode_e eMode, MHalIspTopInputMode_e eInput)
 {
-    MS_BOOL bVal;
+    MS_BOOL bIsFrameMode;
 
-    bVal = COMMON_ISP_IsFrameMode(eMode, eInput);
-    return bVal == 0;
+    bIsFrameMode = COMMON_ISP_IsFrameMode(eMode, eInput);
+    return bIsFrameMode == 0;
 }
 
 MS_BOOL COMMON_ISP_IsEnableHdrPipe(CameraMode_e eMode)
@@ -435,7 +427,7 @@ MS_BOOL COMMON_ISP_IsYuv(CameraPixelFmtDomain_e ePixelFmtDomain, CommonIspChData
 {
     if (1 < (u32)(ePixelFmtDomain + ~eCameraPixelFmtDomain_Bayer16BPP))
     {
-        if (pIspChData == (CommonIspChData_t *)0)
+        if (!pIspChData)
         {
             return 0;
         }
@@ -449,10 +441,10 @@ MS_BOOL COMMON_ISP_IsYuv(CameraPixelFmtDomain_e ePixelFmtDomain, CommonIspChData
 
 MS_BOOL COMMON_ISP_IsBayer(CameraPixelFmtDomain_e ePixelFmtDomain, CommonIspChData_t *pIspChData)
 {
-    MS_BOOL bVal;
+    MS_BOOL bIsYuv;
 
-    bVal = COMMON_ISP_IsYuv(ePixelFmtDomain, pIspChData);
-    return bVal == 0;
+    bIsYuv = COMMON_ISP_IsYuv(ePixelFmtDomain, pIspChData);
+    return bIsYuv == 0;
 }
 
 MS_BOOL COMMON_ISP_IsGamma16to12(CameraMode_e eMode, CameraHdrType_e eHdrType, CameraPixelFmtDomain_e ePixelFmtDomain)
@@ -476,22 +468,22 @@ u8 COMMON_ISP_IsBypassSensorSetting(CommonIspChData_t *pIspChData)
 
 MS_U32 COMMON_ISP_GetVifChBySensorId(unsigned int nSensorId)
 {
-    MS_BOOL bVal;
-    int s32Val;
+    MS_BOOL bRet;
+    int s32Ret2;
     u32 u32Val;
     char *szFmt;
-    MI_S32 stS32;
+    MI_S32 s32Ret;
+    MI_S32 s32Ret3;
     u32 u32Val2;
 
-    bVal = COMMON_ISP_SensorBindExist(nSensorId);
-    if (bVal != 0)
+    bRet = COMMON_ISP_SensorBindExist(nSensorId);
+    if (bRet)
     {
         u32Val2 = (u32)(u8)u32Val2;
-        s32Val = (*g_mi_sensor_internal_apis.DRV_SENSOR_IF_SnrPad2GroupId)((u8)nSensorId, (u8 *)((int)&u32Val2 + 1), (u8 *)0);
-        if (s32Val == -1)
+        s32Ret2 = g_mi_sensor_internal_apis.DRV_SENSOR_IF_SnrPad2GroupId((u8)nSensorId, (u8 *)((int)&u32Val2 + 1), NULL);
+        if (s32Ret2 == -1)
         {
-            u32Val = IspLogGetEn();
-            if (!(u32Val & 2))
+            if (!(IspLogGetEn() & 2))
             {
                 return -1;
             }
@@ -500,11 +492,10 @@ MS_U32 COMMON_ISP_GetVifChBySensorId(unsigned int nSensorId)
         }
         else
         {
-            stS32 = (*g_mi_vif_internal_apis.DRV_VIF_Group2DevId)(ISP_PART(u32Val2, u8, 1), (MI_U8 *)((int)&u32Val2 + 2));
-            if (stS32 == -1)
+            s32Ret3 = g_mi_vif_internal_apis.DRV_VIF_Group2DevId(ISP_PART(u32Val2, u8, 1), (MI_U8 *)((int)&u32Val2 + 2));
+            if (s32Ret3 == -1)
             {
-                u32Val = IspLogGetEn();
-                if (!(u32Val & 2))
+                if (!(IspLogGetEn() & 2))
                 {
                     return -1;
                 }
@@ -514,13 +505,12 @@ MS_U32 COMMON_ISP_GetVifChBySensorId(unsigned int nSensorId)
             }
             else
             {
-                stS32 = (*g_mi_vif_internal_apis.DRV_VIF_Dev2ChnId)(ISP_PART(u32Val2, u8, 2), (MI_U8 *)((int)&u32Val2 + 3));
-                if (stS32 != -1)
+                s32Ret = g_mi_vif_internal_apis.DRV_VIF_Dev2ChnId(ISP_PART(u32Val2, u8, 2), (MI_U8 *)((int)&u32Val2 + 3));
+                if (s32Ret != -1)
                 {
                     return u32Val2 >> 0x18;
                 }
-                u32Val = IspLogGetEn();
-                if (!(u32Val & 2))
+                if (!(IspLogGetEn() & 2))
                 {
                     return -1;
                 }
@@ -536,64 +526,62 @@ MS_U32 COMMON_ISP_GetVifChBySensorId(unsigned int nSensorId)
 
 MS_U32 COMMON_ISP_GetMappingVifCh(CommonIspChData_t *pIspChData)
 {
-    u32 u32Val;
-    MS_U32 stMSU32;
+    u32 u32IspWdmaBindId;
+    MS_U32 u32VifChBySensorId;
 
-    if (pIspChData == (CommonIspChData_t *)0)
+    if (!pIspChData)
     {
-        u32Val = -1;
+        u32IspWdmaBindId = -1;
     }
     else
     {
-        u32Val = pIspChData->_uIspWdmaBindId;
-        if (u32Val == -1)
+        u32IspWdmaBindId = pIspChData->_uIspWdmaBindId;
+        if (u32IspWdmaBindId == -1)
         {
-            stMSU32 = COMMON_ISP_GetVifChBySensorId(pIspChData->_uIspSensorBindId);
-            return stMSU32;
+            u32VifChBySensorId = COMMON_ISP_GetVifChBySensorId(pIspChData->_uIspSensorBindId);
+            return u32VifChBySensorId;
         }
     }
-    return u32Val;
+    return u32IspWdmaBindId;
 }
 
 MS_U32 COMMON_ISP_SelectIspPipeSource(CommonIspChData_t *pIspChData)
 {
     MS_U32 stMSU32;
 
-    if ((pIspChData == (CommonIspChData_t *)0) ||
+    if ((!pIspChData) ||
         (stMSU32 = COMMON_ISP_GetVifChBySensorId(pIspChData->_uIspSensorBindId), stMSU32 == -1))
     {
         stMSU32 = 0;
     }
     else
     {
-        (*g_mi_vif_internal_apis.DRV_VIF_SwitchRealtimeVifCh)(pIspChData->_uIspDevId,
+        g_mi_vif_internal_apis.DRV_VIF_SwitchRealtimeVifCh(pIspChData->_uIspDevId,
                                                               *(void **)((int)g_stDrvIspHnd[pIspChData->_uIspDevId].hHalIspHnd + 0x1b0), 0, stMSU32);
         stMSU32 = 1;
     }
     return stMSU32;
 }
 
-
-
 CommonIspChData_t *COMMON_ISP_GetProcChData(CommonIspChData_t *pIspChData, MS_BOOL bNextChn)
 {
-    u32 u32Val;
-    CommonIspChData_t *pVal;
+    u32 u32IspDevId;
+    CommonIspChData_t *pIspChDatas;
     int s32Val;
     u32 u32Val2;
     u32 u32Val3;
 
-    u32Val = 0;
+    u32IspDevId = 0;
     u32Val2 = 0;
-    if (pIspChData != (CommonIspChData_t *)0)
+    if (pIspChData)
     {
-        u32Val = pIspChData->_uIspDevId;
+        u32IspDevId = pIspChData->_uIspDevId;
         u32Val2 = pIspChData->_uIspChnId;
     }
     s32Val = 0x20;
     do
     {
-        if (bNextChn == 0)
+        if (!bNextChn)
         {
             u32Val3 = u32Val2 + 0x1f;
         }
@@ -602,89 +590,88 @@ CommonIspChData_t *COMMON_ISP_GetProcChData(CommonIspChData_t *pIspChData, MS_BO
             u32Val3 = u32Val2 + 1;
         }
         u32Val2 = u32Val3 & 0x1f;
-        pVal = g_stCommonIspDev[u32Val]._pIspChDatas[u32Val2];
-    } while (((pVal == (CommonIspChData_t *)0) || (pVal->_bIspChnEn == 0)) &&
-             (s32Val = s32Val + -1, s32Val != 0));
-    return pVal;
+        pIspChDatas = g_stCommonIspDev[u32IspDevId]._pIspChDatas[u32Val2];
+    } while (((!pIspChDatas) || (pIspChDatas->_bIspChnEn == 0)) &&
+             (s32Val = s32Val - 1, s32Val != 0));
+    return pIspChDatas;
 }
 
 MS_U64 COMMON_ISP_GetSensorFrmCnt(CommonIspChData_t *pIspChData)
 {
-    MS_U32 stMSU32;
-    MI_U64 stU64;
+    MS_U32 u32MappingVifCh;
+    MS_U32 u32MappingVifCh2;
+    MI_U64 u64SensorFrmCnt64;
 
-    stMSU32 = COMMON_ISP_GetMappingVifCh(pIspChData);
-    if (stMSU32 != -1)
+    u32MappingVifCh2 = COMMON_ISP_GetMappingVifCh(pIspChData);
+    if (u32MappingVifCh2 != -1)
     {
-        stMSU32 = COMMON_ISP_GetMappingVifCh(pIspChData);
-        stU64 = (*g_mi_vif_internal_apis.DRV_VIF_GetSensorFrmCnt64)(stMSU32);
-        return stU64;
+        u32MappingVifCh = COMMON_ISP_GetMappingVifCh(pIspChData);
+        u64SensorFrmCnt64 = g_mi_vif_internal_apis.DRV_VIF_GetSensorFrmCnt64(u32MappingVifCh);
+        return u64SensorFrmCnt64;
     }
     return 0;
 }
 
-
-
 void COMMON_ISP_SetSensorAeNotify(u32 nVifCh, CommonIspChData_t *pIspChData)
 {
-    (*g_mi_sensor_internal_apis.DRV_SENSOR_IF_AeNotify)(nVifCh, E_SENSOR_FRAME_ACTIVE);
-    return;
+    g_mi_sensor_internal_apis.DRV_SENSOR_IF_AeNotify(nVifCh, E_SENSOR_FRAME_ACTIVE);
 }
 
 MS_U32 COMMON_ISP_ChnOpenedNum(MS_U32 uDevId)
 {
-    MS_U32 stMSU32;
-    int s32Val;
-    CommonIspChData_t **pVal;
+    MS_U32 i;
+    int j;
+    CommonIspChData_t **ppIspChDatas;
 
-    s32Val = 0;
-    stMSU32 = 0;
-    pVal = g_stCommonIspDev[uDevId]._pIspChDatas;
+    j = 0;
+    i = 0;
+    ppIspChDatas = g_stCommonIspDev[uDevId]._pIspChDatas;
     do
     {
-        if ((*pVal != (CommonIspChData_t *)0) && ((*pVal)->_bIspChnEn != 0))
+        if ((*ppIspChDatas != NULL) && ((*ppIspChDatas)->_bIspChnEn != 0))
         {
-            stMSU32++;
+            i++;
         }
-        s32Val++;
-        pVal++;
-    } while (s32Val != 0x20);
-    return stMSU32;
+        j++;
+        ppIspChDatas++;
+    } while (j != 0x20);
+    return i;
 }
 
 int COMMON_ISP_RegisterCallbackAPI(CommonIspChData_t *pIspChData)
 {
-    DRV_ISP_HANDLE stDRVISPHANDLE;
+    DRV_ISP_HANDLE stDrvHnd;
+    int s32Ret;
     int s32Val;
-    void *pData;
+    void *pIspDevId;
 
-    pData = (void *)pIspChData->_uIspDevId;
-    stDRVISPHANDLE = COMMON_ISP_GetDrvHnd((MS_U32)pData);
-    if ((stDRVISPHANDLE == (DRV_ISP_HANDLE)0) ||
-        (s32Val = DRV_ISP_RegisterCallback(g_stDrvIspHnd + (int)pData, E_ISP_CB_TYPE_FRAME_DONE,
-                                           COMMON_ISP_PROC_FrameDoneProc, pData),
+    pIspDevId = (void *)pIspChData->_uIspDevId;
+    stDrvHnd = COMMON_ISP_GetDrvHnd((MS_U32)pIspDevId);
+    if ((stDrvHnd == (DRV_ISP_HANDLE)0) ||
+        (s32Val = DRV_ISP_RegisterCallback(g_stDrvIspHnd + (int)pIspDevId, E_ISP_CB_TYPE_FRAME_DONE,
+                                           COMMON_ISP_PROC_FrameDoneProc, pIspDevId),
          s32Val != 0))
     {
         s32Val = -1;
     }
     else
     {
-        s32Val = DRV_ISP_RegisterCallback(g_stDrvIspHnd + (int)pIspChData->_uIspDevId, E_ISP_CB_TYPE_FRAME_START,
+        s32Ret = DRV_ISP_RegisterCallback(g_stDrvIspHnd + (int)pIspChData->_uIspDevId, E_ISP_CB_TYPE_FRAME_START,
                                           COMMON_ISP_PROC_FrameStartProc, (void *)pIspChData->_uIspDevId);
-        s32Val = -(u32)(s32Val != 0);
+        s32Val = -(u32)(s32Ret != 0);
     }
     return s32Val;
 }
 
 int COMMON_ISP_UnRegisterCallbackAPI(CommonIspChData_t *pIspChData)
 {
-    DRV_ISP_HANDLE stDRVISPHANDLE;
+    DRV_ISP_HANDLE stDrvHnd;
     int s32Val;
     DrvIspCbType_e eID;
     DrvIspCbType_e stDrvIspCbTypee;
 
-    stDRVISPHANDLE = COMMON_ISP_GetDrvHnd(pIspChData->_uIspDevId);
-    if (stDRVISPHANDLE == (DRV_ISP_HANDLE)0)
+    stDrvHnd = COMMON_ISP_GetDrvHnd(pIspChData->_uIspDevId);
+    if (stDrvHnd == (DRV_ISP_HANDLE)0)
     {
         s32Val = -1;
     }
@@ -694,7 +681,7 @@ int COMMON_ISP_UnRegisterCallbackAPI(CommonIspChData_t *pIspChData)
         do
         {
             stDrvIspCbTypee = eID + E_ISP_CB_TYPE_FRAME_START;
-            DRV_ISP_RegisterCallback(g_stDrvIspHnd + pIspChData->_uIspDevId, eID, (DrvIspCallback)0, (void *)0);
+            DRV_ISP_RegisterCallback(g_stDrvIspHnd + pIspChData->_uIspDevId, eID, (DrvIspCallback)0, NULL);
             eID = stDrvIspCbTypee;
         } while (stDrvIspCbTypee != E_ISP_CB_TYPE_MAX);
         s32Val = 0;
@@ -705,23 +692,22 @@ int COMMON_ISP_UnRegisterCallbackAPI(CommonIspChData_t *pIspChData)
 CommonIspIrqStatus_e CommonIspCheckIrq(MI_U32 uIspDevId, CommonIspIrqMode_e eIspIrqMode)
 {
     u32 u32Val;
-    DRV_ISP_HANDLE stDRVISPHANDLE;
-    int s32Val;
+    DRV_ISP_HANDLE stDrvHnd;
+    int s32Ret;
     CommonIspIrqStatus_e stCommonIspIrqStatuses[2];
 
     stCommonIspIrqStatuses[0] = E_COMMON_ISP_IRQ_NONE;
-    if (uIspDevId == 0)
+    if (!uIspDevId)
     {
-        stDRVISPHANDLE = COMMON_ISP_GetDrvHnd(0);
-        if (stDRVISPHANDLE != (DRV_ISP_HANDLE)0)
+        stDrvHnd = COMMON_ISP_GetDrvHnd(0);
+        if (stDrvHnd != (DRV_ISP_HANDLE)0)
         {
-            s32Val = DRV_ISP_ISR_Isr(0, g_stDrvIspHnd, eIspIrqMode, (IspIrqStatus_e *)stCommonIspIrqStatuses);
-            if (s32Val == 0)
+            s32Ret = DRV_ISP_ISR_Isr(0, g_stDrvIspHnd, eIspIrqMode, (IspIrqStatus_e *)stCommonIspIrqStatuses);
+            if (!s32Ret)
             {
                 return stCommonIspIrqStatuses[0];
             }
-            u32Val = IspLogGetEn();
-            if (u32Val & 2)
+            if (IspLogGetEn() & 2)
             {
                 CamOsPrintf("[%s] ISP device ID(%d) Line: %d Error!\n", __FUNCTION__, 0, 0x492);
                 return E_COMMON_ISP_IRQ_NONE;
@@ -737,21 +723,20 @@ CommonIspIrqStatus_e CommonIspCheckIrq(MI_U32 uIspDevId, CommonIspIrqMode_e eIsp
 
 void COMMON_ISP_CmdqReleaseService(u32 nDevId)
 {
-    HAL_CMDQ_internal_apis_t *pVal;
+    HAL_CMDQ_internal_apis_t *pInternalApis;
 
-    if (g_stCommonIspDev[nDevId]._pstIspLocalCmdqHnd != (MHAL_CMDQ_CmdqInterface_t *)0)
+    if (g_stCommonIspDev[nDevId]._pstIspLocalCmdqHnd)
     {
-        pVal = HAL_CMDQ_GetInternalApis();
-        (*pVal->mhal_cmdq_ReleaseSysCmdqService)(g_u32IspCmdqLoaclAvailableID[nDevId]);
-        g_stCommonIspDev[nDevId]._pstIspLocalCmdqHnd = (MHAL_CMDQ_CmdqInterface_t *)0;
+        pInternalApis = HAL_CMDQ_GetInternalApis();
+        pInternalApis->mhal_cmdq_ReleaseSysCmdqService(g_u32IspCmdqLoaclAvailableID[nDevId]);
+        g_stCommonIspDev[nDevId]._pstIspLocalCmdqHnd = NULL;
     }
     if (g_u32IspCmdqLoaclAvailableID[nDevId] != -1)
     {
-        pVal = HAL_CMDQ_GetInternalApis();
-        (*pVal->mhal_cmdq_ReleaseId)(g_u32IspCmdqLoaclAvailableID[nDevId]);
+        pInternalApis = HAL_CMDQ_GetInternalApis();
+        pInternalApis->mhal_cmdq_ReleaseId(g_u32IspCmdqLoaclAvailableID[nDevId]);
         g_u32IspCmdqLoaclAvailableID[nDevId] = -1;
     }
-    return;
 }
 
 int COMMON_ISP_CmdqGetService(u32 nDevId)
@@ -763,15 +748,15 @@ int COMMON_ISP_CmdqGetService(u32 nDevId)
     MHAL_CMDQ_CmdqInterface_t *pVal2;
     MHAL_CMDQ_BufDescript_t stMHALCMDQBufDescript;
 
-    if (g_stCommonIspDev[nDevId]._pstIspLocalCmdqHnd == (MHAL_CMDQ_CmdqInterface_t *)0)
+    if (!g_stCommonIspDev[nDevId]._pstIspLocalCmdqHnd)
     {
         stMHALCMDQBufDescript.u32CmdqBufSize = nDevId;
-        CamOsMemset(&stMHALCMDQBufDescript, 0, 8);
+        CamOsMemset(&stMHALCMDQBufDescript, 0, sizeof(stMHALCMDQBufDescript));
         stMHALCMDQBufDescript.u32CmdqBufSizeAlign = 0x20;
         stMHALCMDQBufDescript.u32CmdqBufSize = HalIspGetCmdqBuffSizePerFrame();
         stMHALCMDQBufDescript.u32CmdqBufSize = stMHALCMDQBufDescript.u32CmdqBufSize << 2;
         pVal = HAL_CMDQ_GetInternalApis();
-        stMSS32 = (*pVal->mhal_cmdq_GetFreeId)();
+        stMSS32 = pVal->mhal_cmdq_GetFreeId();
         g_u32IspCmdqLoaclAvailableID[nDevId] = stMSS32;
         if (stMSS32 < 0)
         {
@@ -780,12 +765,11 @@ int COMMON_ISP_CmdqGetService(u32 nDevId)
         else
         {
             pVal = HAL_CMDQ_GetInternalApis();
-            pVal2 = (*pVal->mhal_cmdq_GetSysCmdqService)(g_u32IspCmdqLoaclAvailableID[nDevId], &stMHALCMDQBufDescript, 0);
+            pVal2 = pVal->mhal_cmdq_GetSysCmdqService(g_u32IspCmdqLoaclAvailableID[nDevId], &stMHALCMDQBufDescript, 0);
             g_stCommonIspDev[nDevId]._pstIspLocalCmdqHnd = pVal2;
-            if (pVal2 != (MHAL_CMDQ_CmdqInterface_t *)0)
+            if (pVal2)
             {
-                u32Val = IspLogGetEn();
-                if ((u32Val & 1) == 0)
+                if ((IspLogGetEn() & 1) == 0)
                 {
                     return 0;
                 }
@@ -849,11 +833,11 @@ int COMMON_ISP_CmdqInit(MS_U32 uDevId)
 
 int COMMON_ISP_CmdqDeInit(MS_U32 uDevId)
 {
-    DRV_ISP_HANDLE stDRVISPHANDLE;
+    DRV_ISP_HANDLE stDrvHnd;
     int s32Val;
 
-    stDRVISPHANDLE = COMMON_ISP_GetDrvHnd(uDevId);
-    if (stDRVISPHANDLE == (DRV_ISP_HANDLE)0)
+    stDrvHnd = COMMON_ISP_GetDrvHnd(uDevId);
+    if (stDrvHnd == (DRV_ISP_HANDLE)0)
     {
         s32Val = -1;
     }
@@ -868,41 +852,27 @@ int COMMON_ISP_CmdqDeInit(MS_U32 uDevId)
 
 int COMMON_ISP_CmdqReset(MS_U32 uDevId, MS_BOOL bResetIsp)
 {
-    MS_S32 stMSS32;
-    MHAL_CMDQ_CmdqInterface_t *pVal;
+    MS_S32 s32Ret;
+    MHAL_CMDQ_CmdqInterface_t *pIspLocalCmdqHnd;
 
-    pVal = g_stCommonIspDev[uDevId]._pstIspLocalCmdqHnd;
-    if (bResetIsp != 0)
+    pIspLocalCmdqHnd = g_stCommonIspDev[uDevId]._pstIspLocalCmdqHnd;
+    if (bResetIsp)
     {
         HalIspIrqResetIp(g_stDrvIspHnd[uDevId].hHalIspHnd, 1);
     }
-    if (pVal != (MHAL_CMDQ_CmdqInterface_t *)0)
+    if (pIspLocalCmdqHnd)
     {
-        (*pVal->MHAL_CMDQ_ClearTriggerEvent)(pVal);
-        (*pVal->MHAL_CMDQ_CmdqAbortBuffer)(pVal);
-        stMSS32 = (*pVal->MHAL_CMDQ_CmdqResetEngine)(pVal);
-        if (stMSS32 != 0)
+        pIspLocalCmdqHnd->MHAL_CMDQ_ClearTriggerEvent(pIspLocalCmdqHnd);
+        pIspLocalCmdqHnd->MHAL_CMDQ_CmdqAbortBuffer(pIspLocalCmdqHnd);
+        s32Ret = pIspLocalCmdqHnd->MHAL_CMDQ_CmdqResetEngine(pIspLocalCmdqHnd);
+        if (s32Ret)
         {
             ISPMID_ERR("[%s] Reset Cmdq Fail\n", __FUNCTION__);
         }
-        (*pVal->MHAL_CMDQ_ClearTriggerEvent)(pVal);
+        pIspLocalCmdqHnd->MHAL_CMDQ_ClearTriggerEvent(pIspLocalCmdqHnd);
     }
     return 0;
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 int COMMON_ISP_CmdqBuffGet(MS_U32 uDevId)
 {
@@ -910,34 +880,34 @@ int COMMON_ISP_CmdqBuffGet(MS_U32 uDevId)
     void *dest;
     int s32Val;
     BufHandle stBufHandle;
-    u32 u32Val;
+    u32 u32IspCmdqBufWorkingWriteIndex2;
     u32 u32Val2;
 
     u32Val2 = g_stCommonIspDev[uDevId].u32IspCmdqBufWorkingHndIndex;
     stBufHandle = g_stCommonIspDev[uDevId].hIspCmdqBufWorkingHnd[u32Val2];
-    u32Val = g_stCommonIspDev[uDevId].u32IspCmdqBufWorkingWriteIndex[u32Val2];
+    u32IspCmdqBufWorkingWriteIndex2 = g_stCommonIspDev[uDevId].u32IspCmdqBufWorkingWriteIndex[u32Val2];
     if (g_stCommonIspDev[uDevId].hIspCmdqBufPoolHnd == (BufPoolHandle)0)
     {
         ISPMID_DBG("[%s] hIspCmdqBufPoolHnd == NULL\n", __FUNCTION__);
         return -1;
     }
-    if (u32Val == 0)
+    if (!u32IspCmdqBufWorkingWriteIndex2)
     {
-        src = (void *)0;
+        src = NULL;
     }
     else
     {
         if (stBufHandle == (BufHandle)0)
         {
-            u32Val = 0;
-            src = (void *)0;
+            u32IspCmdqBufWorkingWriteIndex2 = 0;
+            src = NULL;
         }
         else
         {
             src = BufGetVirtAddr(stBufHandle);
-            if (src == (void *)0)
+            if (!src)
             {
-                u32Val = 0;
+                u32IspCmdqBufWorkingWriteIndex2 = 0;
             }
         }
         g_stCommonIspDev[uDevId].u32IspCmdqBufWorkingWriteIndex[u32Val2] = 0;
@@ -954,56 +924,56 @@ int COMMON_ISP_CmdqBuffGet(MS_U32 uDevId)
     if (stBufHandle == (BufHandle)0)
     {
         s32Val = -1;
-        u32Val = 0;
+        u32IspCmdqBufWorkingWriteIndex2 = 0;
     }
     else
     {
         dest = BufGetVirtAddr(stBufHandle);
-        if (src != (void *)0)
+        if (src)
         {
             s32Val = 0;
-            if (dest == (void *)0)
+            if (!dest)
                 goto next;
-            CamOsMemcpy(dest, src, u32Val << 3);
+            CamOsMemcpy(dest, src, u32IspCmdqBufWorkingWriteIndex2 << 3);
         }
         s32Val = 0;
     }
 next:
     g_stCommonIspDev[uDevId].u32IspCmdqBufWorkingHndIndex = u32Val2;
     g_stCommonIspDev[uDevId].hIspCmdqBufWorkingHnd[u32Val2] = stBufHandle;
-    g_stCommonIspDev[uDevId].u32IspCmdqBufWorkingWriteIndex[u32Val2] = u32Val;
+    g_stCommonIspDev[uDevId].u32IspCmdqBufWorkingWriteIndex[u32Val2] = u32IspCmdqBufWorkingWriteIndex2;
     return s32Val;
 }
 
 int COMMON_ISP_CmdqBuffKick(MS_U32 uDevId)
 {
-    MHAL_CMDQ_MultiCmdBufMask_t *pVal;
-    MHAL_CMDQ_CmdqInterface_t *pVal2;
-    u32 u32Val;
-    u32 u32Val2;
+    MHAL_CMDQ_MultiCmdBufMask_t *pVirtAddr;
+    MHAL_CMDQ_CmdqInterface_t *pIspCurCmdqHnd;
+    u32 u32IspCmdqBufWorkingWriteIndex2;
+    u32 u32IspCmdqBufWorkingHndIndex2;
 
-    u32Val2 = g_stCommonIspDev[uDevId].u32IspCmdqBufWorkingHndIndex;
-    pVal2 = g_stCommonIspDev[uDevId]._pstIspCurCmdqHnd;
-    u32Val = g_stCommonIspDev[uDevId].u32IspCmdqBufWorkingWriteIndex[u32Val2];
-    if ((pVal2 != (MHAL_CMDQ_CmdqInterface_t *)0) && (u32Val != 0))
+    u32IspCmdqBufWorkingHndIndex2 = g_stCommonIspDev[uDevId].u32IspCmdqBufWorkingHndIndex;
+    pIspCurCmdqHnd = g_stCommonIspDev[uDevId]._pstIspCurCmdqHnd;
+    u32IspCmdqBufWorkingWriteIndex2 = g_stCommonIspDev[uDevId].u32IspCmdqBufWorkingWriteIndex[u32IspCmdqBufWorkingHndIndex2];
+    if (pIspCurCmdqHnd != NULL && u32IspCmdqBufWorkingWriteIndex2 != 0)
     {
-        pVal = BufGetVirtAddr(g_stCommonIspDev[uDevId].hIspCmdqBufWorkingHnd[u32Val2]);
-        (*pVal2->MHAL_CMDQ_WriteRegCmdqMaskMulti)(pVal2, pVal, (MS_U16)u32Val);
+        pVirtAddr = BufGetVirtAddr(g_stCommonIspDev[uDevId].hIspCmdqBufWorkingHnd[u32IspCmdqBufWorkingHndIndex2]);
+        pIspCurCmdqHnd->MHAL_CMDQ_WriteRegCmdqMaskMulti(pIspCurCmdqHnd, pVirtAddr, (MS_U16)u32IspCmdqBufWorkingWriteIndex2);
     }
-    g_stCommonIspDev[uDevId].u32IspCmdqBufWorkingWriteIndex[u32Val2] = 0;
-    if (g_stCommonIspDev[uDevId].u32IspDbgCmdqBufRegWriteMaxNum < u32Val)
+    g_stCommonIspDev[uDevId].u32IspCmdqBufWorkingWriteIndex[u32IspCmdqBufWorkingHndIndex2] = 0;
+    if (g_stCommonIspDev[uDevId].u32IspDbgCmdqBufRegWriteMaxNum < u32IspCmdqBufWorkingWriteIndex2)
     {
-        g_stCommonIspDev[uDevId].u32IspDbgCmdqBufRegWriteMaxNum = u32Val;
+        g_stCommonIspDev[uDevId].u32IspDbgCmdqBufRegWriteMaxNum = u32IspCmdqBufWorkingWriteIndex2;
     }
     else
     {
         g_stCommonIspDev[uDevId].u32IspDbgCmdqBufRegWriteMaxNum =
             g_stCommonIspDev[uDevId].u32IspDbgCmdqBufRegWriteMaxNum;
     }
-    if ((pVal2 != (MHAL_CMDQ_CmdqInterface_t *)0) &&
-        (g_stCommonIspDev[uDevId]._pstIspLocalCmdqHnd == pVal2))
+    if ((pIspCurCmdqHnd != NULL) &&
+        (g_stCommonIspDev[uDevId]._pstIspLocalCmdqHnd == pIspCurCmdqHnd))
     {
-        (*pVal2->MHAL_CMDQ_KickOffCmdq)(pVal2);
+        pIspCurCmdqHnd->MHAL_CMDQ_KickOffCmdq(pIspCurCmdqHnd);
     }
     return 0;
 }
@@ -1012,7 +982,7 @@ void COMMON_ISP_CmdqChangeIfCb(MS_U32 uDevId, CommonIspCmdqIfCb_e eIspCmdqIfCb)
 {
     HAL_ISP_HANDLE stHALISPHANDLE;
     IspCmdqIf_t *pNew;
-    void *pVal;
+    void *pCmdDelay;
 
     stHALISPHANDLE = COMMON_ISP_GetHalHnd(uDevId);
     if (stHALISPHANDLE == (HAL_ISP_HANDLE)0)
@@ -1026,41 +996,40 @@ void COMMON_ISP_CmdqChangeIfCb(MS_U32 uDevId, CommonIspCmdqIfCb_e eIspCmdqIfCb)
         g_stCommonIspDev[uDevId].stIspRegCmdqIf.RegWM = LIBCAMERA_CmdqRegWM;
         g_stCommonIspDev[uDevId].stIspRegCmdqIf.RegWMaskMulti = LIBCAMERA_CmdqRegWMaskMulti;
         g_stCommonIspDev[uDevId].stIspRegCmdqIf.RegPollWait = LIBCAMERA_CmdqPollWait;
-        pVal = LIBCAMERA_CmdqDelay;
+        pCmdDelay = LIBCAMERA_CmdqDelay;
     }
     else
     {
         if (eIspCmdqIfCb != E_ISP_CMDQ_IF_CB_BUF)
         {
-            CamOsMemset(pNew, 0, 0x14);
-            pNew = (IspCmdqIf_t *)0;
+            CamOsMemset(pNew, 0, sizeof(*pNew));
+            pNew = NULL;
             goto next;
         }
         g_stCommonIspDev[uDevId].stIspRegCmdqIf.RegW = LIBCAMERA_CmdqBufModeRegW;
         g_stCommonIspDev[uDevId].stIspRegCmdqIf.RegWM = LIBCAMERA_CmdqBufModeRegWM;
         g_stCommonIspDev[uDevId].stIspRegCmdqIf.RegWMaskMulti = LIBCAMERA_CmdqBufModeRegWMaskMulti;
-        pVal = NULL;
+        pCmdDelay = NULL;
         g_stCommonIspDev[uDevId].stIspRegCmdqIf.RegPollWait =
             NULL;
     }
-    g_stCommonIspDev[uDevId].stIspRegCmdqIf.CmdDelay = pVal;
+    g_stCommonIspDev[uDevId].stIspRegCmdqIf.CmdDelay = pCmdDelay;
 next:
     HalIspChangeRegCmdqIf(g_stDrvIspHnd[uDevId].hHalIspHnd, pNew);
-    return;
 }
 
 void COMMON_ISP_CmdqPreSwitchMode(MS_U32 uDevId, MHAL_CMDQ_CmdqInterface_t *pstNewCmdqHnd, CommonIspCmdqIfCb_e eIspCmdqIfCb)
 {
-    int s32Val;
+    int s32Ret;
 
-    if (pstNewCmdqHnd == (MHAL_CMDQ_CmdqInterface_t *)0)
+    if (!pstNewCmdqHnd)
     {
         eIspCmdqIfCb = E_ISP_CMDQ_IF_CB_RIU;
     }
     else if (eIspCmdqIfCb == E_ISP_CMDQ_IF_CB_BUF)
     {
-        s32Val = COMMON_ISP_CmdqBuffGet(uDevId);
-        if (s32Val == -1)
+        s32Ret = COMMON_ISP_CmdqBuffGet(uDevId);
+        if (s32Ret == -1)
         {
             ISPMID_ERR("[%s] B2C\n", __FUNCTION__);
             eIspCmdqIfCb = E_ISP_CMDQ_IF_CB_CMDQ;
@@ -1068,11 +1037,10 @@ void COMMON_ISP_CmdqPreSwitchMode(MS_U32 uDevId, MHAL_CMDQ_CmdqInterface_t *pstN
     }
     else if (eIspCmdqIfCb == E_ISP_CMDQ_IF_CB_RIU)
     {
-        pstNewCmdqHnd = (MHAL_CMDQ_CmdqInterface_t *)0;
+        pstNewCmdqHnd = NULL;
     }
     g_stCommonIspDev[uDevId]._pstIspCurCmdqHnd = pstNewCmdqHnd;
     COMMON_ISP_CmdqChangeIfCb(uDevId, eIspCmdqIfCb);
-    return;
 }
 
 void COMMON_ISP_CmdqAddWaitEvent(MS_U32 uIspDevId, IspCmdqIrqEvent_e eIrqEvent, MS_BOOL bIsClrBeforeAdd, MS_BOOL bIsRealtimeMode)
@@ -1080,11 +1048,11 @@ void COMMON_ISP_CmdqAddWaitEvent(MS_U32 uIspDevId, IspCmdqIrqEvent_e eIrqEvent, 
     HAL_ISP_HANDLE stHALISPHANDLE;
     MHAL_CMDQ_EventId_e stMHALCMDQEventIde;
     DRV_ISP_HANDLE handle;
-    int s32Val;
-    int s32Val2;
+    int s32IspCmdqTrigBusId;
+    int s32IspCmdqTrigBusId2;
     u32 u32Event;
 
-    if (g_stCommonIspDev[uIspDevId]._pstIspCurCmdqHnd != (MHAL_CMDQ_CmdqInterface_t *)0)
+    if (g_stCommonIspDev[uIspDevId]._pstIspCurCmdqHnd)
     {
         stHALISPHANDLE = COMMON_ISP_GetHalHnd(uIspDevId);
         stMHALCMDQEventIde = HalIspGetIspCmdqTrigBusId(uIspDevId, stHALISPHANDLE, eIrqEvent);
@@ -1093,7 +1061,7 @@ void COMMON_ISP_CmdqAddWaitEvent(MS_U32 uIspDevId, IspCmdqIrqEvent_e eIrqEvent, 
             stMHALCMDQEventIde = E_MHAL_CMDQEVE_ISP_TRIG;
         }
         handle = COMMON_ISP_GetDrvHnd(uIspDevId);
-        if (bIsClrBeforeAdd != 0)
+        if (bIsClrBeforeAdd)
         {
             DRV_ISP_ClrCmdqIrq(handle, eIrqEvent);
         }
@@ -1107,10 +1075,10 @@ void COMMON_ISP_CmdqAddWaitEvent(MS_U32 uIspDevId, IspCmdqIrqEvent_e eIrqEvent, 
             ((eIrqEvent == E_ISP_CMDQ_IRQ_IDLE || (eIrqEvent == E_ISP_CMDQ_IRQ_DMA420_DONE))))
         {
             stHALISPHANDLE = COMMON_ISP_GetHalHnd(uIspDevId);
-            s32Val = HalIspGetIspCmdqTrigBusId(uIspDevId, stHALISPHANDLE, 1);
+            s32IspCmdqTrigBusId = HalIspGetIspCmdqTrigBusId(uIspDevId, stHALISPHANDLE, 1);
             stHALISPHANDLE = COMMON_ISP_GetHalHnd(uIspDevId);
-            s32Val2 = HalIspGetIspCmdqTrigBusId(uIspDevId, stHALISPHANDLE, 4);
-            if (s32Val == s32Val2)
+            s32IspCmdqTrigBusId2 = HalIspGetIspCmdqTrigBusId(uIspDevId, stHALISPHANDLE, 4);
+            if (s32IspCmdqTrigBusId == s32IspCmdqTrigBusId2)
             {
                 if (eIrqEvent == E_ISP_CMDQ_IRQ_IDLE)
                 {
@@ -1125,15 +1093,14 @@ void COMMON_ISP_CmdqAddWaitEvent(MS_U32 uIspDevId, IspCmdqIrqEvent_e eIrqEvent, 
             }
         }
     }
-    return;
 }
 
 void COMMON_ISP_MaskIspInput(MS_U32 uDevId, CommonIspChData_t *pIspChData, MS_U32 uIspPipe, MS_BOOL bMaskEn, MS_BOOL bShadowEn)
 {
-    DRV_ISP_HANDLE stDRVISPHANDLE;
+    DRV_ISP_HANDLE stDrvHnd;
 
-    stDRVISPHANDLE = COMMON_ISP_GetDrvHnd(uDevId);
-    if (stDRVISPHANDLE != (DRV_ISP_HANDLE)0)
+    stDrvHnd = COMMON_ISP_GetDrvHnd(uDevId);
+    if (stDrvHnd != (DRV_ISP_HANDLE)0)
     {
         if ((uIspPipe == 1) || (uIspPipe == -1))
         {
@@ -1145,12 +1112,7 @@ void COMMON_ISP_MaskIspInput(MS_U32 uDevId, CommonIspChData_t *pIspChData, MS_U3
             return;
         }
     }
-    return;
 }
-
-
-
-
 
 int COMMON_ISP_AllocDmaBuffer(MS_U32 uDevId, void *ptMemAlloc, char *pName, MS_U32 nReqSize, ss_phys_addr_t *pPhysAddr, void **pVirtAddr, ss_miu_addr_t *pMiuAddr, MS_BOOL bCache)
 {
@@ -1161,24 +1123,23 @@ int COMMON_ISP_AllocDmaBuffer(MS_U32 uDevId, void *ptMemAlloc, char *pName, MS_U
     u64 u64Val;
 
     u64Val = 0;
-    if (uDevId == 0)
+    if (!uDevId)
     {
         sts32 = (*g_stCommonIspDev[0]._stIspMemAlloc.alloc)(0, (u8 *)pName, nReqSize, (u64 *)&u64Val);
-        if (sts32 == 0)
+        if (!sts32)
         {
             pVal = (*g_stCommonIspDev[0]._stIspMemAlloc.map)(u64Val, nReqSize, bCache);
             *pVirtAddr = pVal;
-            if (pVal != (void *)0)
+            if (pVal)
             {
                 stssphysaddr = u64Val;
                 *(u64 *)pMiuAddr = u64Val;
-                if (ptMemAlloc == (void *)0)
+                if (!ptMemAlloc)
                 {
                     stssphysaddr = CamOsMemMiuToPhys(u64Val);
                 }
                 *pPhysAddr = stssphysaddr;
-                u32Val = IspLogGetEn();
-                if (!(u32Val & 1))
+                if (!(IspLogGetEn() & 1))
                 {
                     return 0;
                 }
@@ -1200,10 +1161,6 @@ int COMMON_ISP_AllocDmaBuffer(MS_U32 uDevId, void *ptMemAlloc, char *pName, MS_U
     return -1;
 }
 
-
-
-
-
 int COMMON_ISP_FreeDmaBuffer(MS_U32 uDevId, ss_miu_addr_t nMiuAddr, void *pVirt, MS_U32 nBufSize)
 {
     (*g_stCommonIspDev[uDevId]._stIspMemAlloc.flush_cache)(pVirt, nBufSize);
@@ -1214,29 +1171,29 @@ int COMMON_ISP_FreeDmaBuffer(MS_U32 uDevId, ss_miu_addr_t nMiuAddr, void *pVirt,
 
 int COMMON_ISP_CmdqReleaseBuffer(CommonIspChData_t *pIspChData)
 {
-    ss_miu_addr_t *pVal;
+    ss_miu_addr_t *pMiuAddr;
     ss_miu_addr_t nMiuAddr;
     ss_miu_addr_t stssmiuaddr;
     int s32Val;
-    u32 u32Val;
+    u32 u32IspDevId;
 
-    u32Val = pIspChData->_uIspDevId;
-    if (g_stCommonIspDev[u32Val].hIspCmdqBufPoolHnd != (void *)0)
+    u32IspDevId = pIspChData->_uIspDevId;
+    if (g_stCommonIspDev[u32IspDevId].hIspCmdqBufPoolHnd)
     {
-        BufPoolRelease(g_stCommonIspDev[u32Val].hIspCmdqBufPoolHnd);
+        BufPoolRelease(g_stCommonIspDev[u32IspDevId].hIspCmdqBufPoolHnd);
     }
-    pVal = &g_stCommonIspDev[u32Val].stIspCmdqBufPoolInfo.nMiuAddr;
-    stssmiuaddr = *pVal;
-    s32Val = *(int *)((int)&g_stCommonIspDev[u32Val].stIspCmdqBufPoolInfo.nMiuAddr + 4);
-    nMiuAddr = *pVal;
-    g_stCommonIspDev[u32Val].hIspCmdqBufPoolHnd = (BufPoolHandle)0;
-    g_stCommonIspDev[u32Val].u32IspCmdqBufPoolUnitSize = 0;
+    pMiuAddr = &g_stCommonIspDev[u32IspDevId].stIspCmdqBufPoolInfo.nMiuAddr;
+    stssmiuaddr = *pMiuAddr;
+    s32Val = *(int *)((int)&g_stCommonIspDev[u32IspDevId].stIspCmdqBufPoolInfo.nMiuAddr + 4);
+    nMiuAddr = *pMiuAddr;
+    g_stCommonIspDev[u32IspDevId].hIspCmdqBufPoolHnd = (BufPoolHandle)0;
+    g_stCommonIspDev[u32IspDevId].u32IspCmdqBufPoolUnitSize = 0;
     if ((int)stssmiuaddr != 0 || s32Val != 0)
     {
-        COMMON_ISP_FreeDmaBuffer(pIspChData->_uIspDevId, nMiuAddr, g_stCommonIspDev[u32Val].stIspCmdqBufPoolInfo.pVirt,
-                                 g_stCommonIspDev[u32Val].stIspCmdqBufPoolInfo.nBufSize);
+        COMMON_ISP_FreeDmaBuffer(pIspChData->_uIspDevId, nMiuAddr, g_stCommonIspDev[u32IspDevId].stIspCmdqBufPoolInfo.pVirt,
+                                 g_stCommonIspDev[u32IspDevId].stIspCmdqBufPoolInfo.nBufSize);
     }
-    CamOsMemset(&g_stCommonIspDev[u32Val].stIspCmdqBufPoolInfo, 0, 0x28);
+    CamOsMemset(&g_stCommonIspDev[u32IspDevId].stIspCmdqBufPoolInfo, 0, 0x28);
     CamOsPrintf(KERN_DEBUG "[%s]:%d \n", __FUNCTION__, 0x6c9);
     return 0;
 }
@@ -1246,42 +1203,41 @@ int COMMON_ISP_CmdqAllocateBuffer(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, C
     u32 u32Val;
     u32 u32Val2;
     BufPoolHandle stBufPoolHandle;
-    MI_U32 stU32;
+    MI_U32 u32MhalDevId2;
     MS_U32 nReqSize;
-    int s32Val;
+    int s32Ret;
     MHalIspAllocPhyMem_t *ptMemAlloc;
-    void *pVal;
-    u64 u64Val;
-    u64 u64Val2;
+    void *pVirtAddr;
+    u64 u64PhysAddr;
+    u64 u64MiuAddr;
     char cVals[10];
 
-    u64Val = 0;
-    u64Val2 = 0;
-    stU32 = pstCommonIspChnRes->u32MhalDevId;
-    pVal = (void *)0;
+    u64PhysAddr = 0;
+    u64MiuAddr = 0;
+    u32MhalDevId2 = pstCommonIspChnRes->u32MhalDevId;
+    pVirtAddr = NULL;
     memcpy(cVals, "ISP0_CMDQ", 10);
-    if ((g_stCommonIspDev[stU32].stIspCmdqBufPoolInfo.nMiuAddr == 0) &&
-        (g_stCommonIspDev[stU32].hIspCmdqBufPoolHnd == (BufPoolHandle)0))
+    if ((g_stCommonIspDev[u32MhalDevId2].stIspCmdqBufPoolInfo.nMiuAddr == 0) &&
+        (g_stCommonIspDev[u32MhalDevId2].hIspCmdqBufPoolHnd == (BufPoolHandle)0))
     {
-        ptMemAlloc = (MHalIspAllocPhyMem_t *)0;
-        if (((pstCommonIspChnRes->stMhalIspAlloc).alloc !=
-             NULL) &&
-            ((pstCommonIspChnRes->stMhalIspAlloc).free != NULL))
+        ptMemAlloc = NULL;
+        if ((pstCommonIspChnRes->stMhalIspAlloc.alloc != NULL) &&
+            (pstCommonIspChnRes->stMhalIspAlloc.free != NULL))
         {
             ptMemAlloc = &pstCommonIspChnRes->stMhalIspAlloc;
         }
         u32Val = HalIspGetCmdqBuffSizePerFrame();
         nReqSize = u32Val << 1;
-        g_stCommonIspDev[stU32].u32IspCmdqBufPoolUnitSize = u32Val;
-        if (nReqSize != 0)
+        g_stCommonIspDev[u32MhalDevId2].u32IspCmdqBufPoolUnitSize = u32Val;
+        if (nReqSize)
         {
-            s32Val = COMMON_ISP_AllocDmaBuffer(pIspChData->_uIspDevId, ptMemAlloc, cVals, nReqSize,
-                                               (ss_phys_addr_t *)&u64Val, &pVal, (ss_miu_addr_t *)&u64Val2, 0x01);
-            if (s32Val == -1)
+            s32Ret = COMMON_ISP_AllocDmaBuffer(pIspChData->_uIspDevId, ptMemAlloc, cVals, nReqSize,
+                                               (ss_phys_addr_t *)&u64PhysAddr, &pVirtAddr, (ss_miu_addr_t *)&u64MiuAddr, 0x01);
+            if (s32Ret == -1)
             {
                 COMMON_ISP_CmdqReleaseBuffer(pIspChData);
                 u32Val2 = IspLogGetEn();
-                s32Val = -1;
+                s32Ret = -1;
                 if (u32Val2 & 2)
                 {
                     CamOsPrintf("Failed to allocate Cmdq-Buffer physical memory, req size = 0x%X\n",
@@ -1289,70 +1245,69 @@ int COMMON_ISP_CmdqAllocateBuffer(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, C
                 }
                 goto next;
             }
-            CamOsMemset(pVal, 0, nReqSize);
-            g_stCommonIspDev[stU32].stIspCmdqBufPoolInfo.nMiuAddr = u64Val2;
-            g_stCommonIspDev[stU32].stIspCmdqBufPoolInfo.nWidth = u32InWidth;
-            g_stCommonIspDev[stU32].stIspCmdqBufPoolInfo.nHeight = u32InHeight;
-            g_stCommonIspDev[stU32].stIspCmdqBufPoolInfo.pVirt = pVal;
-            g_stCommonIspDev[stU32].stIspCmdqBufPoolInfo.nPhysAddr = u64Val;
-            g_stCommonIspDev[stU32].stIspCmdqBufPoolInfo.nBufSize = nReqSize;
-            g_stCommonIspDev[stU32].stIspCmdqBufPoolInfo.nPitch = 0;
-            stBufPoolHandle = BufPoolInit(2, g_stCommonIspDev[stU32].u32IspCmdqBufPoolUnitSize,
-                                          u64Val, pVal, u64Val2);
-            g_stCommonIspDev[stU32].hIspCmdqBufPoolHnd = stBufPoolHandle;
+            CamOsMemset(pVirtAddr, 0, nReqSize);
+            g_stCommonIspDev[u32MhalDevId2].stIspCmdqBufPoolInfo.nMiuAddr = u64MiuAddr;
+            g_stCommonIspDev[u32MhalDevId2].stIspCmdqBufPoolInfo.nWidth = u32InWidth;
+            g_stCommonIspDev[u32MhalDevId2].stIspCmdqBufPoolInfo.nHeight = u32InHeight;
+            g_stCommonIspDev[u32MhalDevId2].stIspCmdqBufPoolInfo.pVirt = pVirtAddr;
+            g_stCommonIspDev[u32MhalDevId2].stIspCmdqBufPoolInfo.nPhysAddr = u64PhysAddr;
+            g_stCommonIspDev[u32MhalDevId2].stIspCmdqBufPoolInfo.nBufSize = nReqSize;
+            g_stCommonIspDev[u32MhalDevId2].stIspCmdqBufPoolInfo.nPitch = 0;
+            stBufPoolHandle = BufPoolInit(2, g_stCommonIspDev[u32MhalDevId2].u32IspCmdqBufPoolUnitSize,
+                                          u64PhysAddr, pVirtAddr, u64MiuAddr);
+            g_stCommonIspDev[u32MhalDevId2].hIspCmdqBufPoolHnd = stBufPoolHandle;
             if (stBufPoolHandle == (BufPoolHandle)0)
             {
-                s32Val = -1;
+                s32Ret = -1;
                 COMMON_ISP_CmdqReleaseBuffer(pIspChData);
                 goto next;
             }
         }
     }
-    s32Val = 0;
+    s32Ret = 0;
 next:
-    return s32Val;
+    return s32Ret;
 }
-
 
 int COMMON_ISP_3dnrReleaseBuffer(CommonIspChData_t *pIspChData, MS_BOOL bIs3Dnr, MS_BOOL bIsRot)
 {
-    ss_miu_addr_t *pVal;
+    ss_miu_addr_t *pMiuAddr;
 
-    if (bIs3Dnr != 0)
+    if (bIs3Dnr)
     {
-        pVal = &(pIspChData->stIsp3dnrHistBufPoolInfo).nMiuAddr;
-        if ((int)*pVal != 0 ||
-            *(int *)((int)&(pIspChData->stIsp3dnrHistBufPoolInfo).nMiuAddr + 4) != 0)
+        pMiuAddr = &pIspChData->stIsp3dnrHistBufPoolInfo.nMiuAddr;
+        if ((int)*pMiuAddr != 0 ||
+            *(int *)((int)&pIspChData->stIsp3dnrHistBufPoolInfo.nMiuAddr + 4) != 0)
         {
-            COMMON_ISP_FreeDmaBuffer(pIspChData->_uIspDevId, *pVal, (pIspChData->stIsp3dnrHistBufPoolInfo).pVirt,
-                                     (pIspChData->stIsp3dnrHistBufPoolInfo).nBufSize);
+            COMMON_ISP_FreeDmaBuffer(pIspChData->_uIspDevId, *pMiuAddr, pIspChData->stIsp3dnrHistBufPoolInfo.pVirt,
+                                     pIspChData->stIsp3dnrHistBufPoolInfo.nBufSize);
         }
         CamOsMemset(&pIspChData->stIsp3dnrHistBufPoolInfo, 0, 0x28);
-        pVal = &(pIspChData->stIsp3dnrRefBufPoolInfo).nMiuAddr;
-        if ((int)*pVal != 0 || *(int *)((int)&(pIspChData->stIsp3dnrRefBufPoolInfo).nMiuAddr + 4) != 0)
+        pMiuAddr = &pIspChData->stIsp3dnrRefBufPoolInfo.nMiuAddr;
+        if ((int)*pMiuAddr != 0 || *(int *)((int)&pIspChData->stIsp3dnrRefBufPoolInfo.nMiuAddr + 4) != 0)
         {
-            COMMON_ISP_FreeDmaBuffer(pIspChData->_uIspDevId, *pVal, (pIspChData->stIsp3dnrRefBufPoolInfo).pVirt,
-                                     (pIspChData->stIsp3dnrRefBufPoolInfo).nBufSize);
+            COMMON_ISP_FreeDmaBuffer(pIspChData->_uIspDevId, *pMiuAddr, pIspChData->stIsp3dnrRefBufPoolInfo.pVirt,
+                                     pIspChData->stIsp3dnrRefBufPoolInfo.nBufSize);
         }
         CamOsMemset(&pIspChData->stIsp3dnrRefBufPoolInfo, 0, 0x28);
         CamOsMemset(&pIspChData->_stIspDnrCfgAttr, 0, 0x58);
-        pVal = &(pIspChData->stIsp3dnrMotBufPoolInfo).nMiuAddr;
-        if ((int)*pVal != 0 || *(int *)((int)&(pIspChData->stIsp3dnrMotBufPoolInfo).nMiuAddr + 4) != 0)
+        pMiuAddr = &pIspChData->stIsp3dnrMotBufPoolInfo.nMiuAddr;
+        if ((int)*pMiuAddr != 0 || *(int *)((int)&pIspChData->stIsp3dnrMotBufPoolInfo.nMiuAddr + 4) != 0)
         {
-            COMMON_ISP_FreeDmaBuffer(pIspChData->_uIspDevId, *pVal, (pIspChData->stIsp3dnrMotBufPoolInfo).pVirt,
-                                     (pIspChData->stIsp3dnrMotBufPoolInfo).nBufSize);
+            COMMON_ISP_FreeDmaBuffer(pIspChData->_uIspDevId, *pMiuAddr, pIspChData->stIsp3dnrMotBufPoolInfo.pVirt,
+                                     pIspChData->stIsp3dnrMotBufPoolInfo.nBufSize);
         }
         CamOsMemset(&pIspChData->stIsp3dnrMotBufPoolInfo, 0, 0x28);
         CamOsMemset(&pIspChData->_stIspMotCfgAttr, 0, 0x58);
     }
-    if (bIsRot != 0)
+    if (bIsRot)
     {
-        if (*(int *)((int)&(pIspChData->stIspRotBufPoolInfo).nMiuAddr + 4) != 0 ||
-            (int)(pIspChData->stIspRotBufPoolInfo).nMiuAddr != 0)
+        if (*(int *)((int)&pIspChData->stIspRotBufPoolInfo.nMiuAddr + 4) != 0 ||
+            (int)pIspChData->stIspRotBufPoolInfo.nMiuAddr != 0)
         {
             DRV_ISP_RotReleaseBufSize(&pIspChData->_stIspRotCfgParam);
-            COMMON_ISP_FreeDmaBuffer(pIspChData->_uIspDevId, (pIspChData->stIspRotBufPoolInfo).nMiuAddr,
-                                     (pIspChData->stIspRotBufPoolInfo).pVirt, (pIspChData->stIspRotBufPoolInfo).nBufSize);
+            COMMON_ISP_FreeDmaBuffer(pIspChData->_uIspDevId, pIspChData->stIspRotBufPoolInfo.nMiuAddr,
+                                     pIspChData->stIspRotBufPoolInfo.pVirt, pIspChData->stIspRotBufPoolInfo.nBufSize);
         }
         CamOsMemset(&pIspChData->stIspRotBufPoolInfo, 0, 0x28);
         CamOsMemset(&pIspChData->_stIspRotCfgAttr, 0, 0x38);
@@ -1367,93 +1322,91 @@ int COMMON_ISP_RotAllocateBuffer(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, Co
     u8 u8Val;
     u32 u32Val;
     u32 nReqSize;
-    int s32Val;
+    int s32Ret;
     MHalIspAllocPhyMem_t *ptMemAlloc;
-    void *pVal;
-    u64 u64Val;
-    u64 u64Val2;
+    void *pVirtAddr;
+    u64 u64PhysAddr;
+    u64 u64MiuAddr;
     IspRotParam_t stIspRotParam;
     char cVals[10];
 
-    u64Val = 0;
-    u64Val2 = 0;
-    pVal = (void *)0;
+    u64PhysAddr = 0;
+    u64MiuAddr = 0;
+    pVirtAddr = NULL;
     memcpy(cVals, "ISP0_TURN", 10);
-    memset(&stIspRotParam, 0, 0x58);
-    if (*(int *)((int)&(pIspChData->stIspRotBufPoolInfo).nMiuAddr + 4) == 0 &&
-        (int)(pIspChData->stIspRotBufPoolInfo).nMiuAddr == 0)
+    memset(&stIspRotParam, 0, sizeof(stIspRotParam));
+    if (*(int *)((int)&pIspChData->stIspRotBufPoolInfo.nMiuAddr + 4) == 0 &&
+        (int)pIspChData->stIspRotBufPoolInfo.nMiuAddr == 0)
     {
-        ptMemAlloc = (MHalIspAllocPhyMem_t *)0;
-        if (((pstCommonIspChnRes->stMhalIspAlloc).alloc !=
-             NULL) &&
-            (ptMemAlloc = (MHalIspAllocPhyMem_t *)0,
-             (pstCommonIspChnRes->stMhalIspAlloc).free != NULL))
+        ptMemAlloc = NULL;
+        if ((pstCommonIspChnRes->stMhalIspAlloc.alloc != NULL) &&
+            (ptMemAlloc = NULL,
+             pstCommonIspChnRes->stMhalIspAlloc.free != NULL))
         {
             ptMemAlloc = &pstCommonIspChnRes->stMhalIspAlloc;
         }
         bVal = HalIspIsModuleAfterRot(E_ISP_MODULE_ROT);
-        if (bVal == 0)
+        if (!bVal)
         {
-            ISPMID_DBG("[%s] rot=%d\n", __FUNCTION__, (pstCommonIspChnRes->stMhalIspRotCfg).enRotType);
-            bVal = HalIspIsRotEngineType((pstCommonIspChnRes->stMhalIspRotCfg).enRotType);
+            ISPMID_DBG("[%s] rot=%d\n", __FUNCTION__, pstCommonIspChnRes->stMhalIspRotCfg.enRotType);
+            bVal = HalIspIsRotEngineType(pstCommonIspChnRes->stMhalIspRotCfg.enRotType);
             if ((bVal != 0) &&
-                (*(int *)((int)&(pIspChData->stIspRotBufPoolInfo).nMiuAddr + 4) == 0 &&
-                 (int)(pIspChData->stIspRotBufPoolInfo).nMiuAddr == 0))
+                (*(int *)((int)&pIspChData->stIspRotBufPoolInfo.nMiuAddr + 4) == 0 &&
+                 (int)pIspChData->stIspRotBufPoolInfo.nMiuAddr == 0))
             {
-                CamOsMemset(&stIspRotParam, 0, 0x58);
-                stIspRotParam.eRotType = (pstCommonIspChnRes->stMhalIspRotCfg).enRotType;
+                CamOsMemset(&stIspRotParam, 0, sizeof(stIspRotParam));
+                stIspRotParam.eRotType = pstCommonIspChnRes->stMhalIspRotCfg.enRotType;
                 stIspRotParam.u16FrameWidth = (u16)u32InWidth;
                 stIspRotParam.u16FrameHeight = (u16)u32InHeight;
-                stIspRotParam.u16ExtraEn = (u16)(pstCommonIspChnRes->stMhalIspRotCfg).u32ExtraEn;
+                stIspRotParam.u16ExtraEn = (u16)pstCommonIspChnRes->stMhalIspRotCfg.u32ExtraEn;
                 stIspRotParam.u16SliceRatio = 0x4b0;
                 stIspRotParam.u16ClockRatioBeta = 1000;
-                bVal = COMMON_ISP_IsFrameMode(~eRealTimeModeNoHDR, (pstCommonIspChnRes->stMhalIspInputCfg).eInput);
-                if (bVal == 0)
+                bVal = COMMON_ISP_IsFrameMode(~eRealTimeModeNoHDR, pstCommonIspChnRes->stMhalIspInputCfg.eInput);
+                if (!bVal)
                 {
-                    stIspRotParam.u32RotAction = stIspRotParam.u32RotAction & 0xfffffffd;
+                    stIspRotParam.u32RotAction &= 0xfffffffd;
                     stIspRotParam.u16Fps = (u16)pIspChData->_u32IspSnrFpsInfo;
                 }
                 else
                 {
-                    stIspRotParam.u32RotAction = stIspRotParam.u32RotAction | 2;
-                    stIspRotParam.u16Fps = (u16)(pstCommonIspChnRes->stMhalIspRotCfg).u32MaxFps;
+                    stIspRotParam.u32RotAction |= 2;
+                    stIspRotParam.u16Fps = (u16)pstCommonIspChnRes->stMhalIspRotCfg.u32MaxFps;
                 }
                 ISPMID_DBG("[%s] W=%d, H=%d, fps=%d, E=%d, RotAction=0x%X\n", __FUNCTION__, (u32)stIspRotParam.u16FrameWidth, (u32)stIspRotParam.u16FrameHeight, (u32)stIspRotParam.u16Fps, (u32)stIspRotParam.u16ExtraEn, stIspRotParam.u32RotAction);
-                u8Val = COMMON_ISP_IsRealtimeMode(~eRealTimeModeNoHDR, (pstCommonIspChnRes->stMhalIspInputCfg).eInput);
+                u8Val = COMMON_ISP_IsRealtimeMode(~eRealTimeModeNoHDR, pstCommonIspChnRes->stMhalIspInputCfg.eInput);
                 nReqSize = DRV_ISP_RotCalBufSize(&stIspRotParam, (u16)u8Val, 1);
-                if (nReqSize != 0)
+                if (nReqSize)
                 {
-                    s32Val = COMMON_ISP_AllocDmaBuffer(pIspChData->_uIspDevId, ptMemAlloc, cVals, nReqSize,
-                                                       (ss_phys_addr_t *)&u64Val, &pVal, (ss_miu_addr_t *)&u64Val2, 0);
-                    if (s32Val == -1)
+                    s32Ret = COMMON_ISP_AllocDmaBuffer(pIspChData->_uIspDevId, ptMemAlloc, cVals, nReqSize,
+                                                       (ss_phys_addr_t *)&u64PhysAddr, &pVirtAddr, (ss_miu_addr_t *)&u64MiuAddr, 0);
+                    if (s32Ret == -1)
                     {
-                        u32Val = IspLogGetEn();
-                        if (u32Val & 2)
+                        if (IspLogGetEn() & 2)
                         {
                             CamOsPrintf("Failed to allocate TURN physical memory, req size = 0x%X\n", nReqSize);
                         }
                         COMMON_ISP_3dnrReleaseBuffer(pIspChData, 0, 0x01);
-                        s32Val = -1;
+                        s32Ret = -1;
                         goto next;
                     }
-                    CamOsMemset(pVal, 0, nReqSize);
-                    (pIspChData->stIspRotBufPoolInfo).nBufSize = nReqSize;
-                    (pIspChData->stIspRotBufPoolInfo).nWidth = u32InWidth;
-                    (pIspChData->stIspRotBufPoolInfo).nHeight = u32InHeight;
-                    (pIspChData->stIspRotBufPoolInfo).pVirt = pVal;
-                    (pIspChData->stIspRotBufPoolInfo).nPitch = u32InWidth;
-                    (pIspChData->stIspRotBufPoolInfo).nPhysAddr = u64Val;
-                    (pIspChData->stIspRotBufPoolInfo).nMiuAddr = u64Val2;
-                    ISP_PART(stIspRotParam.u32RotBaseAddr, u32, 0) = u64Val2;
-                    ISP_PART(stIspRotParam.u32RotBaseAddr, u32, 4) = ISP_PART(u64Val2, u32, 4);
+                    CamOsMemset(pVirtAddr, 0, nReqSize);
+                    pIspChData->stIspRotBufPoolInfo.nBufSize = nReqSize;
+                    pIspChData->stIspRotBufPoolInfo.nWidth = u32InWidth;
+                    pIspChData->stIspRotBufPoolInfo.nHeight = u32InHeight;
+                    pIspChData->stIspRotBufPoolInfo.pVirt = pVirtAddr;
+                    pIspChData->stIspRotBufPoolInfo.nPitch = u32InWidth;
+                    pIspChData->stIspRotBufPoolInfo.nPhysAddr = u64PhysAddr;
+                    pIspChData->stIspRotBufPoolInfo.nMiuAddr = u64MiuAddr;
+                    ISP_PART(stIspRotParam.u32RotBaseAddr, u32, 0) = u64MiuAddr;
+                    ISP_PART(stIspRotParam.u32RotBaseAddr, u32, 4) = ISP_PART(u64MiuAddr, u32, 4);
                 }
                 CamOsMemcpy(&pIspChData->_stIspRotCfgParam, &stIspRotParam, 0x58);
             }
         }
     }
-    s32Val = 0;
+    s32Ret = 0;
 next:
-    return s32Val;
+    return s32Ret;
 }
 
 int CameraIspAlgo_FPN_AllocateBuffer(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, CommonIspChData_t *pIspChData, u32 nWidth, u32 nHeight)
@@ -1507,7 +1460,6 @@ next:
     {
         *pnDnrEngineToEnableNum = 1;
     }
-    return;
 }
 
 int COMMON_ISP_3dnrAllocateBuffer(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, CommonIspChData_t *pIspChData, MS_U32 u32InWidth, MS_U32 u32InHeight, MS_U32 u32AllocFailStatus)
@@ -1517,17 +1469,17 @@ int COMMON_ISP_3dnrAllocateBuffer(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, C
     u32 u32Val2;
     char *szFmt;
     MHalIspAllocPhyMem_t *ptMemAlloc;
-    int s32Val;
-    u32 u32Val5;
+    int s32Ret;
+    u32 u32BufSize;
     MS_U32 stMSU32;
-    void *pVal;
-    MS_U32 stMSU322;
-    u64 u64Val;
-    u64 u64Val2;
+    void *pVirtAddr;
+    MS_U32 u32PnDnrEngineToEnableNum;
+    u64 u64PhysAddr;
+    u64 u64MiuAddr;
     Isp3dnrCompressLevel_e stIsp3dnrCompressLevels[2];
     char cVals[16];
 
-    pVal = (void *)0;
+    pVirtAddr = NULL;
     cVals[0] = 0;
     cVals[1] = 0;
     cVals[2] = 0;
@@ -1544,16 +1496,15 @@ int COMMON_ISP_3dnrAllocateBuffer(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, C
     cVals[13] = 0;
     cVals[14] = 0;
     cVals[15] = 0;
-    stMSU322 = 0;
+    u32PnDnrEngineToEnableNum = 0;
     stIsp3dnrCompressLevels[0] = eIsp3DNRCompressLevel_0;
     stIsp3dnrCompressLevels[1] = 0;
-    u64Val = 0;
-    u64Val2 = 0;
-    if (((pstCommonIspChnRes->stMhalIspAlloc).alloc ==
-         NULL) ||
-        ((pstCommonIspChnRes->stMhalIspAlloc).free == NULL))
+    u64PhysAddr = 0;
+    u64MiuAddr = 0;
+    if ((!pstCommonIspChnRes->stMhalIspAlloc.alloc) ||
+        (!pstCommonIspChnRes->stMhalIspAlloc.free))
     {
-        ptMemAlloc = (MHalIspAllocPhyMem_t *)0;
+        ptMemAlloc = NULL;
     }
     else
     {
@@ -1562,158 +1513,149 @@ int COMMON_ISP_3dnrAllocateBuffer(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, C
     bVal = HalIspIsModuleAfterRot(E_ISP_MODULE_3DNR);
     stMSU32 = u32InWidth;
     if (((bVal != 0) &&
-         (bVal = COMMON_ISP_IsRotMode((pstCommonIspChnRes->stMhalIspRotCfg).enRotType), bVal != 0)) &&
+         (bVal = COMMON_ISP_IsRotMode(pstCommonIspChnRes->stMhalIspRotCfg.enRotType), bVal != 0)) &&
         (!(u32AllocFailStatus & 4)))
     {
         stMSU32 = u32InHeight;
         u32InHeight = u32InWidth;
     }
-    COMMON_ISP_3dnrGetConfigByLevel((pstCommonIspChnRes->stMhalIspInputCfg).u323DNRLevel, &stMSU322, stIsp3dnrCompressLevels);
-    if (stMSU322 == 0)
+    COMMON_ISP_3dnrGetConfigByLevel(pstCommonIspChnRes->stMhalIspInputCfg.u323DNRLevel, &u32PnDnrEngineToEnableNum, stIsp3dnrCompressLevels);
+    if (!u32PnDnrEngineToEnableNum)
     {
     next:
-        s32Val = -1;
+        s32Ret = -1;
         goto next4;
     }
     u32Val = HalIsp3dnrGetBnRatio();
     pIspChData->_uIsp3dnrBnRatio = u32Val;
-    (pIspChData->_stIspDnrCfgAttr).eCompressLevel = stIsp3dnrCompressLevels[0];
-    (pIspChData->_stIspDnrCfgAttr).u16InWidth = (u16)stMSU32;
-    (pIspChData->_stIspDnrCfgAttr).u16InHeight = (u16)u32InHeight;
-    (pIspChData->_stIspDnrCfgAttr).ePreHistDS = E_ISP_DNR_PREHIST_DS_1_8;
-    ISPMID_DBG("[%s] level=%d, w=%d, h=%d\n", __FUNCTION__, (pstCommonIspChnRes->stMhalIspInputCfg).u323DNRLevel, stMSU32, u32InHeight);
-    if ((*(int *)((int)&(pIspChData->stIsp3dnrHistBufPoolInfo).nMiuAddr + 4) == 0 &&
-         (int)(pIspChData->stIsp3dnrHistBufPoolInfo).nMiuAddr == 0) &&
+    pIspChData->_stIspDnrCfgAttr.eCompressLevel = stIsp3dnrCompressLevels[0];
+    pIspChData->_stIspDnrCfgAttr.u16InWidth = (u16)stMSU32;
+    pIspChData->_stIspDnrCfgAttr.u16InHeight = (u16)u32InHeight;
+    pIspChData->_stIspDnrCfgAttr.ePreHistDS = E_ISP_DNR_PREHIST_DS_1_8;
+    ISPMID_DBG("[%s] level=%d, w=%d, h=%d\n", __FUNCTION__, pstCommonIspChnRes->stMhalIspInputCfg.u323DNRLevel, stMSU32, u32InHeight);
+    if ((*(int *)((int)&pIspChData->stIsp3dnrHistBufPoolInfo.nMiuAddr + 4) == 0 &&
+         (int)pIspChData->stIsp3dnrHistBufPoolInfo.nMiuAddr == 0) &&
         (u32Val = DRV_ISP_3dnrGetHistBufSize(&pIspChData->_stIspDnrCfgAttr), u32Val != 0))
     {
         CamOsStrncpy(cVals, "DNR0_INFO1", 15);
-        s32Val = COMMON_ISP_AllocDmaBuffer(pIspChData->_uIspDevId, ptMemAlloc, cVals, u32Val, (ss_phys_addr_t *)&u64Val,
-                                           &pVal, (ss_miu_addr_t *)&u64Val2, 0);
-        if (s32Val != -1)
+        s32Ret = COMMON_ISP_AllocDmaBuffer(pIspChData->_uIspDevId, ptMemAlloc, cVals, u32Val, (ss_phys_addr_t *)&u64PhysAddr,
+                                           &pVirtAddr, (ss_miu_addr_t *)&u64MiuAddr, 0);
+        if (s32Ret != -1)
         {
-            CamOsMemset(pVal, 0, 4);
-            (pIspChData->stIsp3dnrHistBufPoolInfo).nWidth = stMSU32;
-            (pIspChData->stIsp3dnrHistBufPoolInfo).nHeight = u32InHeight;
-            (pIspChData->stIsp3dnrHistBufPoolInfo).pVirt = pVal;
-            (pIspChData->stIsp3dnrHistBufPoolInfo).nBufSize = u32Val;
-            (pIspChData->stIsp3dnrHistBufPoolInfo).nPitch = stMSU32;
-            (pIspChData->stIsp3dnrHistBufPoolInfo).nPhysAddr = u64Val;
-            (pIspChData->stIsp3dnrHistBufPoolInfo).nMiuAddr = u64Val2;
-            (pIspChData->_stIspDnrCfgAttr).u32HistBaseAddr = u64Val2;
+            CamOsMemset(pVirtAddr, 0, 4);
+            pIspChData->stIsp3dnrHistBufPoolInfo.nWidth = stMSU32;
+            pIspChData->stIsp3dnrHistBufPoolInfo.nHeight = u32InHeight;
+            pIspChData->stIsp3dnrHistBufPoolInfo.pVirt = pVirtAddr;
+            pIspChData->stIsp3dnrHistBufPoolInfo.nBufSize = u32Val;
+            pIspChData->stIsp3dnrHistBufPoolInfo.nPitch = stMSU32;
+            pIspChData->stIsp3dnrHistBufPoolInfo.nPhysAddr = u64PhysAddr;
+            pIspChData->stIsp3dnrHistBufPoolInfo.nMiuAddr = u64MiuAddr;
+            pIspChData->_stIspDnrCfgAttr.u32HistBaseAddr = u64MiuAddr;
             goto next3;
         }
         COMMON_ISP_3dnrReleaseBuffer(pIspChData, 0x01, 0);
-        u32Val2 = IspLogGetEn();
-        if (!(u32Val2 & 2))
+        if (!(IspLogGetEn() & 2))
             goto next;
         szFmt = "[%s] Fail to allocate HIST buffer!!!!!\n";
     next2:
-        s32Val = -1;
+        s32Ret = -1;
         CamOsPrintf(szFmt, __FUNCTION__);
     }
     else
     {
     next3:
-        if ((*(int *)((int)&(pIspChData->stIsp3dnrRefBufPoolInfo).nMiuAddr + 4) == 0 &&
-             (int)(pIspChData->stIsp3dnrRefBufPoolInfo).nMiuAddr == 0) &&
+        if ((*(int *)((int)&pIspChData->stIsp3dnrRefBufPoolInfo.nMiuAddr + 4) == 0 &&
+             (int)pIspChData->stIsp3dnrRefBufPoolInfo.nMiuAddr == 0) &&
             (u32Val = DRV_ISP_3dnrGetRefBufSize(&pIspChData->_stIspDnrCfgAttr), u32Val != 0))
         {
             CamOsStrncpy(cVals, "DNR0_INFO0", 15);
-            s32Val = COMMON_ISP_AllocDmaBuffer(pIspChData->_uIspDevId, ptMemAlloc, cVals, u32Val,
-                                               (ss_phys_addr_t *)&u64Val, &pVal, (ss_miu_addr_t *)&u64Val2, 0);
-            if (s32Val == -1)
+            s32Ret = COMMON_ISP_AllocDmaBuffer(pIspChData->_uIspDevId, ptMemAlloc, cVals, u32Val,
+                                               (ss_phys_addr_t *)&u64PhysAddr, &pVirtAddr, (ss_miu_addr_t *)&u64MiuAddr, 0);
+            if (s32Ret == -1)
             {
                 COMMON_ISP_3dnrReleaseBuffer(pIspChData, 0x01, 0);
-                u32Val2 = IspLogGetEn();
-                if (!(u32Val2 & 2))
+                if (!(IspLogGetEn() & 2))
                     goto next;
                 szFmt = "[%s] Fail to allocate REF buffer!!!!!\n";
                 goto next2;
             }
-            CamOsMemset(pVal, 0, 4);
-            (pIspChData->stIsp3dnrRefBufPoolInfo).nWidth = stMSU32;
-            (pIspChData->stIsp3dnrRefBufPoolInfo).nHeight = u32InHeight;
-            (pIspChData->stIsp3dnrRefBufPoolInfo).pVirt = pVal;
-            (pIspChData->stIsp3dnrRefBufPoolInfo).nBufSize = u32Val;
-            (pIspChData->stIsp3dnrRefBufPoolInfo).nPitch = stMSU32;
-            (pIspChData->stIsp3dnrRefBufPoolInfo).nPhysAddr = u64Val;
-            (pIspChData->stIsp3dnrRefBufPoolInfo).nMiuAddr = u64Val2;
-            *(u64 *)(pIspChData->_stIspDnrCfgAttr).u32RefBaseRdmaAddr = u64Val2;
-            *(u64 *)(pIspChData->_stIspDnrCfgAttr).u32RefBaseWdmaAddr = u64Val2;
+            CamOsMemset(pVirtAddr, 0, 4);
+            pIspChData->stIsp3dnrRefBufPoolInfo.nWidth = stMSU32;
+            pIspChData->stIsp3dnrRefBufPoolInfo.nHeight = u32InHeight;
+            pIspChData->stIsp3dnrRefBufPoolInfo.pVirt = pVirtAddr;
+            pIspChData->stIsp3dnrRefBufPoolInfo.nBufSize = u32Val;
+            pIspChData->stIsp3dnrRefBufPoolInfo.nPitch = stMSU32;
+            pIspChData->stIsp3dnrRefBufPoolInfo.nPhysAddr = u64PhysAddr;
+            pIspChData->stIsp3dnrRefBufPoolInfo.nMiuAddr = u64MiuAddr;
+            *(u64 *)(pIspChData->_stIspDnrCfgAttr).u32RefBaseRdmaAddr = u64MiuAddr;
+            *(u64 *)(pIspChData->_stIspDnrCfgAttr).u32RefBaseWdmaAddr = u64MiuAddr;
         }
-        if (*(int *)((int)&(pIspChData->stIsp3dnrMotBufPoolInfo).nMiuAddr + 4) == 0 &&
-            (int)(pIspChData->stIsp3dnrMotBufPoolInfo).nMiuAddr == 0)
+        if (*(int *)((int)&pIspChData->stIsp3dnrMotBufPoolInfo.nMiuAddr + 4) == 0 &&
+            (int)pIspChData->stIsp3dnrMotBufPoolInfo.nMiuAddr == 0)
         {
             u32Val = DRV_ISP_TnrGetBufSize(&pIspChData->_stIspDnrCfgAttr);
-            CamOsPrintf(">>>>>>>>wh %dx%d, size %d \n", (u32)(pIspChData->_stIspDnrCfgAttr).u16InWidth, (u32)(pIspChData->_stIspDnrCfgAttr).u16InHeight, u32Val);
-            bVal = COMMON_ISP_IsFrameMode(~eRealTimeModeNoHDR, (pstCommonIspChnRes->stMhalIspInputCfg).eInput);
+            CamOsPrintf(">>>>>>>>wh %dx%d, size %d \n", (u32)pIspChData->_stIspDnrCfgAttr.u16InWidth, (u32)pIspChData->_stIspDnrCfgAttr.u16InHeight, u32Val);
+            bVal = COMMON_ISP_IsFrameMode(~eRealTimeModeNoHDR, pstCommonIspChnRes->stMhalIspInputCfg.eInput);
             if ((bVal != 0) &&
-                (bVal = HalIspTnrIsEnablePingPong((pstCommonIspChnRes->stMhalIspInputCfg).u323DNRLevel),
+                (bVal = HalIspTnrIsEnablePingPong(pstCommonIspChnRes->stMhalIspInputCfg.u323DNRLevel),
                  bVal != 0))
             {
                 u32Val <<= 1;
             }
-            if (u32Val != 0)
+            if (u32Val)
             {
                 CamOsStrncpy(cVals, "DNR0_INFO2", 15);
-                s32Val = COMMON_ISP_AllocDmaBuffer(pIspChData->_uIspDevId, ptMemAlloc, cVals, u32Val,
-                                                   (ss_phys_addr_t *)&u64Val, &pVal, (ss_miu_addr_t *)&u64Val2, 0);
-                if (s32Val == -1)
+                s32Ret = COMMON_ISP_AllocDmaBuffer(pIspChData->_uIspDevId, ptMemAlloc, cVals, u32Val,
+                                                   (ss_phys_addr_t *)&u64PhysAddr, &pVirtAddr, (ss_miu_addr_t *)&u64MiuAddr, 0);
+                if (s32Ret == -1)
                 {
                     COMMON_ISP_3dnrReleaseBuffer(pIspChData, 0x01, 0);
-                    u32Val2 = IspLogGetEn();
-                    if (!(u32Val2 & 2))
+                    if (!(IspLogGetEn() & 2))
                         goto next;
                     szFmt = "[%s] Fail to allocate MOT buffer!!!!!\n";
                     goto next2;
                 }
-                CamOsMemset(pVal, 0, u32Val);
-                (pIspChData->stIsp3dnrMotBufPoolInfo).nBufSize = u32Val;
-                (pIspChData->stIsp3dnrMotBufPoolInfo).nWidth = stMSU32;
-                (pIspChData->stIsp3dnrMotBufPoolInfo).nHeight = u32InHeight;
-                (pIspChData->stIsp3dnrMotBufPoolInfo).pVirt = pVal;
-                (pIspChData->stIsp3dnrMotBufPoolInfo).nPitch = stMSU32;
-                (pIspChData->stIsp3dnrMotBufPoolInfo).nPhysAddr = u64Val;
-                (pIspChData->stIsp3dnrMotBufPoolInfo).nMiuAddr = u64Val2;
-                bVal = COMMON_ISP_IsFrameMode(~eRealTimeModeNoHDR, (pstCommonIspChnRes->stMhalIspInputCfg).eInput);
+                CamOsMemset(pVirtAddr, 0, u32Val);
+                pIspChData->stIsp3dnrMotBufPoolInfo.nBufSize = u32Val;
+                pIspChData->stIsp3dnrMotBufPoolInfo.nWidth = stMSU32;
+                pIspChData->stIsp3dnrMotBufPoolInfo.nHeight = u32InHeight;
+                pIspChData->stIsp3dnrMotBufPoolInfo.pVirt = pVirtAddr;
+                pIspChData->stIsp3dnrMotBufPoolInfo.nPitch = stMSU32;
+                pIspChData->stIsp3dnrMotBufPoolInfo.nPhysAddr = u64PhysAddr;
+                pIspChData->stIsp3dnrMotBufPoolInfo.nMiuAddr = u64MiuAddr;
+                bVal = COMMON_ISP_IsFrameMode(~eRealTimeModeNoHDR, pstCommonIspChnRes->stMhalIspInputCfg.eInput);
                 if ((bVal != 0) &&
-                    (bVal = HalIspTnrIsEnablePingPong((pstCommonIspChnRes->stMhalIspInputCfg).u323DNRLevel),
+                    (bVal = HalIspTnrIsEnablePingPong(pstCommonIspChnRes->stMhalIspInputCfg.u323DNRLevel),
                      bVal != 0))
                 {
-                    u32Val5 = u32Val >> 1;
-                    ISPMID_DBG("[%s] TNR PingPong Addr=(0x%llx,0x%llx), Size=(%d,%d)\n", __FUNCTION__, u64Val2, u64Val2 + u32Val5, DRV_ISP_TnrGetBufSize(&pIspChData->_stIspDnrCfgAttr), u32Val);
-                    (pIspChData->stIsp3dnrMotBufPoolInfo).nBufSize = u32Val5;
+                    u32BufSize = u32Val >> 1;
+                    ISPMID_DBG("[%s] TNR PingPong Addr=(0x%llx,0x%llx), Size=(%d,%d)\n", __FUNCTION__, u64MiuAddr, u64MiuAddr + u32BufSize, DRV_ISP_TnrGetBufSize(&pIspChData->_stIspDnrCfgAttr), u32Val);
+                    pIspChData->stIsp3dnrMotBufPoolInfo.nBufSize = u32BufSize;
                 }
-                *(u64 *)(pIspChData->_stIspMotCfgAttr).u32MotBaseRdmaAddr = u64Val2;
-                *(u64 *)(pIspChData->_stIspMotCfgAttr).u32MotBaseWdmaAddr = u64Val2;
+                *(u64 *)(pIspChData->_stIspMotCfgAttr).u32MotBaseRdmaAddr = u64MiuAddr;
+                *(u64 *)(pIspChData->_stIspMotCfgAttr).u32MotBaseWdmaAddr = u64MiuAddr;
             }
         }
-        s32Val = 0;
+        s32Ret = 0;
     }
 next4:
-    return s32Val;
+    return s32Ret;
 }
-
-
-
-
-
-
 
 int COMMON_ISP_WdrReleaseBuffer(CommonIspChData_t *pIspChData)
 {
-    ss_miu_addr_t *pVal;
+    ss_miu_addr_t *pMiuAddr;
 
-    if (pIspChData->hHwWdrBufPoolHandler != (void *)0)
+    if (pIspChData->hHwWdrBufPoolHandler)
     {
         BufPoolRelease(pIspChData->hHwWdrBufPoolHandler);
         pIspChData->hHwWdrBufPoolHandler = (BufPoolHandle)0;
     }
-    pVal = &(pIspChData->stIspWdrBufPoolInfo).nMiuAddr;
-    if ((int)*pVal != 0 || *(int *)((int)&(pIspChData->stIspWdrBufPoolInfo).nMiuAddr + 4) != 0)
+    pMiuAddr = &pIspChData->stIspWdrBufPoolInfo.nMiuAddr;
+    if ((int)*pMiuAddr != 0 || *(int *)((int)&pIspChData->stIspWdrBufPoolInfo.nMiuAddr + 4) != 0)
     {
-        COMMON_ISP_FreeDmaBuffer(pIspChData->_uIspDevId, *pVal, (pIspChData->stIspWdrBufPoolInfo).pVirt,
-                                 (pIspChData->stIspWdrBufPoolInfo).nBufSize);
+        COMMON_ISP_FreeDmaBuffer(pIspChData->_uIspDevId, *pMiuAddr, pIspChData->stIspWdrBufPoolInfo.pVirt,
+                                 pIspChData->stIspWdrBufPoolInfo.nBufSize);
     }
     CamOsMemset(&pIspChData->stIspWdrBufPoolInfo, 0, 0x28);
     return 0;
@@ -1726,15 +1668,15 @@ int COMMON_ISP_WdrAllocateBuffer(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, Co
     u32 u32Val;
     BufPoolHandle Handle;
     BufHandle stBufHandle;
-    int s32Val;
+    int s32Ret;
     MHalIspAllocPhyMem_t *ptMemAlloc;
     MS_U32 stMSU32;
-    void *pVal;
-    u64 u64Val;
-    u64 u64Val2;
+    void *pVirtAddr;
+    u64 u64PhysAddr;
+    u64 u64MiuAddr;
     char cVals[16];
 
-    pVal = (void *)0;
+    pVirtAddr = NULL;
     cVals[0] = 0;
     cVals[1] = 0;
     cVals[2] = 0;
@@ -1751,16 +1693,15 @@ int COMMON_ISP_WdrAllocateBuffer(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, Co
     cVals[13] = 0;
     cVals[14] = 0;
     cVals[15] = 0;
-    u64Val = 0;
-    u64Val2 = 0;
-    if (*(int *)((int)&(pIspChData->stIspWdrBufPoolInfo).nMiuAddr + 4) == 0 &&
-        (int)(pIspChData->stIspWdrBufPoolInfo).nMiuAddr == 0)
+    u64PhysAddr = 0;
+    u64MiuAddr = 0;
+    if (*(int *)((int)&pIspChData->stIspWdrBufPoolInfo.nMiuAddr + 4) == 0 &&
+        (int)pIspChData->stIspWdrBufPoolInfo.nMiuAddr == 0)
     {
-        ptMemAlloc = (MHalIspAllocPhyMem_t *)0;
-        if (((pstCommonIspChnRes->stMhalIspAlloc).alloc !=
-             NULL) &&
-            (ptMemAlloc = (MHalIspAllocPhyMem_t *)0,
-             (pstCommonIspChnRes->stMhalIspAlloc).free != NULL))
+        ptMemAlloc = NULL;
+        if ((pstCommonIspChnRes->stMhalIspAlloc.alloc != NULL) &&
+            (ptMemAlloc = NULL,
+             pstCommonIspChnRes->stMhalIspAlloc.free != NULL))
         {
             ptMemAlloc = &pstCommonIspChnRes->stMhalIspAlloc;
         }
@@ -1769,7 +1710,7 @@ int COMMON_ISP_WdrAllocateBuffer(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, Co
             bVal = HalIspIsModuleAfterRot(E_ISP_MODULE_WDR);
             stMSU32 = u32InWidth;
             if (((bVal != 0) &&
-                 (bVal = COMMON_ISP_IsRotMode((pstCommonIspChnRes->stMhalIspRotCfg).enRotType),
+                 (bVal = COMMON_ISP_IsRotMode(pstCommonIspChnRes->stMhalIspRotCfg.enRotType),
                   bVal != 0)) &&
                 (!(u32AllocFailStatus & 4)))
             {
@@ -1777,34 +1718,33 @@ int COMMON_ISP_WdrAllocateBuffer(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, Co
                 u32InHeight = u32InWidth;
             }
             nReqSize = IspMLoadGetWdrSize();
-            if (nReqSize == 0)
+            if (!nReqSize)
                 goto next;
             CamOsStrncpy(cVals, "ISP0_WDR0", 15);
-            s32Val = COMMON_ISP_AllocDmaBuffer(pIspChData->_uIspDevId, ptMemAlloc, cVals, nReqSize,
-                                               (ss_phys_addr_t *)&u64Val, &pVal, (ss_miu_addr_t *)&u64Val2, 0x01);
-            if (s32Val == -1)
+            s32Ret = COMMON_ISP_AllocDmaBuffer(pIspChData->_uIspDevId, ptMemAlloc, cVals, nReqSize,
+                                               (ss_phys_addr_t *)&u64PhysAddr, &pVirtAddr, (ss_miu_addr_t *)&u64MiuAddr, 0x01);
+            if (s32Ret == -1)
             {
                 COMMON_ISP_WdrReleaseBuffer(pIspChData);
-                u32Val = IspLogGetEn();
-                if (u32Val & 2)
+                if (IspLogGetEn() & 2)
                 {
                     CamOsPrintf("Failed to allocate WDR physical memory, req size = 0x%X\n", nReqSize);
-                    s32Val = -1;
+                    s32Ret = -1;
                     goto next2;
                 }
             }
             else
             {
-                CamOsMemset(pVal, 0, nReqSize);
-                (pIspChData->stIspWdrBufPoolInfo).nMiuAddr = u64Val2;
-                (pIspChData->stIspWdrBufPoolInfo).pVirt = pVal;
-                (pIspChData->stIspWdrBufPoolInfo).nPhysAddr = u64Val;
-                (pIspChData->stIspWdrBufPoolInfo).nBufSize = nReqSize;
-                (pIspChData->stIspWdrBufPoolInfo).nWidth = stMSU32;
-                (pIspChData->stIspWdrBufPoolInfo).nHeight = u32InHeight;
-                (pIspChData->stIspWdrBufPoolInfo).nPitch = stMSU32;
-                Handle = BufPoolInit(1, nReqSize, u64Val, pVal,
-                                     u64Val2);
+                CamOsMemset(pVirtAddr, 0, nReqSize);
+                pIspChData->stIspWdrBufPoolInfo.nMiuAddr = u64MiuAddr;
+                pIspChData->stIspWdrBufPoolInfo.pVirt = pVirtAddr;
+                pIspChData->stIspWdrBufPoolInfo.nPhysAddr = u64PhysAddr;
+                pIspChData->stIspWdrBufPoolInfo.nBufSize = nReqSize;
+                pIspChData->stIspWdrBufPoolInfo.nWidth = stMSU32;
+                pIspChData->stIspWdrBufPoolInfo.nHeight = u32InHeight;
+                pIspChData->stIspWdrBufPoolInfo.nPitch = stMSU32;
+                Handle = BufPoolInit(1, nReqSize, u64PhysAddr, pVirtAddr,
+                                     u64MiuAddr);
                 pIspChData->hHwWdrBufPoolHandler = Handle;
                 if (Handle != (BufPoolHandle)0)
                 {
@@ -1815,39 +1755,39 @@ int COMMON_ISP_WdrAllocateBuffer(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, Co
                 ISPMID_ERR("[%s] WDR BufPoolInit fail!!\n", __FUNCTION__);
             }
         }
-        s32Val = -1;
+        s32Ret = -1;
     }
     else
     {
     next:
-        s32Val = 0;
+        s32Ret = 0;
     }
 next2:
-    return s32Val;
+    return s32Ret;
 }
 
 int COMMON_ISP_StatsReleaseBuffer(CommonIspChData_t *pIspChData)
 {
-    ss_miu_addr_t *pVal;
+    ss_miu_addr_t *pMiuAddr;
     int s32Val;
 
-    if (pIspChData == (CommonIspChData_t *)0)
+    if (!pIspChData)
     {
         s32Val = -1;
     }
     else
     {
-        if (pIspChData->hIspStatsBufPoolHnd != (void *)0)
+        if (pIspChData->hIspStatsBufPoolHnd)
         {
             BufPoolRelease(pIspChData->hIspStatsBufPoolHnd);
         }
         pIspChData->hIspStatsBufPoolHnd = (BufPoolHandle)0;
         pIspChData->hIspStatsBufWorkingHnd = (BufHandle)0;
-        pVal = &(pIspChData->stIspStatsBufPoolInfo).nMiuAddr;
-        if ((int)*pVal != 0 || *(int *)((int)&(pIspChData->stIspStatsBufPoolInfo).nMiuAddr + 4) != 0)
+        pMiuAddr = &pIspChData->stIspStatsBufPoolInfo.nMiuAddr;
+        if ((int)*pMiuAddr != 0 || *(int *)((int)&pIspChData->stIspStatsBufPoolInfo.nMiuAddr + 4) != 0)
         {
-            COMMON_ISP_FreeDmaBuffer(pIspChData->_uIspDevId, *pVal, (pIspChData->stIspStatsBufPoolInfo).pVirt,
-                                     (pIspChData->stIspStatsBufPoolInfo).nBufSize);
+            COMMON_ISP_FreeDmaBuffer(pIspChData->_uIspDevId, *pMiuAddr, pIspChData->stIspStatsBufPoolInfo.pVirt,
+                                     pIspChData->stIspStatsBufPoolInfo.nBufSize);
         }
         CamOsMemset(&pIspChData->stIspStatsBufPoolInfo, 0, 0x28);
         s32Val = 0;
@@ -1869,23 +1809,22 @@ int COMMON_ISP_StatsAllocateBuffer(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, 
     MS_U32 nReqSize;
     MS_U32 stMSU32;
     int s32Val;
-    void *pVal;
-    u64 u64Val;
-    u64 u64Val2;
+    void *pVirtAddr;
+    u64 u64PhysAddr;
+    u64 u64MiuAddr;
     char cVals[11];
 
-    u64Val = 0;
-    u64Val2 = 0;
-    pVal = (void *)0;
+    u64PhysAddr = 0;
+    u64MiuAddr = 0;
+    pVirtAddr = NULL;
     memcpy(cVals, "ISP0_STATS", 11);
-    if (*(int *)((int)&(pIspChData->stIspStatsBufPoolInfo).nMiuAddr + 4) == 0 &&
-        (int)(pIspChData->stIspStatsBufPoolInfo).nMiuAddr == 0)
+    if (*(int *)((int)&pIspChData->stIspStatsBufPoolInfo.nMiuAddr + 4) == 0 &&
+        (int)pIspChData->stIspStatsBufPoolInfo.nMiuAddr == 0)
     {
-        if (((pstCommonIspChnRes->stMhalIspAlloc).alloc ==
-             NULL) ||
-            ((pstCommonIspChnRes->stMhalIspAlloc).free == NULL))
+        if ((!pstCommonIspChnRes->stMhalIspAlloc.alloc) ||
+            (!pstCommonIspChnRes->stMhalIspAlloc.free))
         {
-            ptMemAlloc = (MHalIspAllocPhyMem_t *)0;
+            ptMemAlloc = NULL;
         }
         else
         {
@@ -1894,7 +1833,7 @@ int COMMON_ISP_StatsAllocateBuffer(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, 
         bVal = HalIspIsModuleAfterRot(E_ISP_MODULE_STATS);
         stMSU32 = u32InWidth;
         if (((bVal != 0) &&
-             (bVal = COMMON_ISP_IsRotMode((pstCommonIspChnRes->stMhalIspRotCfg).enRotType),
+             (bVal = COMMON_ISP_IsRotMode(pstCommonIspChnRes->stMhalIspRotCfg.enRotType),
               bVal != 0)) &&
             (!(u32AllocFailStatus & 4)))
         {
@@ -1909,8 +1848,8 @@ int COMMON_ISP_StatsAllocateBuffer(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, 
         }
         if ((u32Val3 & 0xfffffff0) != 0)
         {
-            bVal = COMMON_ISP_IsFrameMode(~eRealTimeModeNoHDR, (pstCommonIspChnRes->stMhalIspInputCfg).eInput);
-            if (bVal == 0)
+            bVal = COMMON_ISP_IsFrameMode(~eRealTimeModeNoHDR, pstCommonIspChnRes->stMhalIspInputCfg.eInput);
+            if (!bVal)
             {
                 nReqSize = ((int)u32Val3 >> 4) << 5;
                 u32Val3 = 2;
@@ -1921,11 +1860,11 @@ int COMMON_ISP_StatsAllocateBuffer(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, 
                 u32Val3 = 8;
             }
             s32Val = COMMON_ISP_AllocDmaBuffer(pIspChData->_uIspDevId, ptMemAlloc, cVals, nReqSize,
-                                               (ss_phys_addr_t *)&u64Val, &pVal, (ss_miu_addr_t *)&u64Val2,
-                                               ptMemAlloc != (MHalIspAllocPhyMem_t *)0);
-            u32Val2 = ISP_PART(u64Val2, u32, 4);
-            u32Val = u64Val2;
-            pVirtBase = pVal;
+                                               (ss_phys_addr_t *)&u64PhysAddr, &pVirtAddr, (ss_miu_addr_t *)&u64MiuAddr,
+                                               ptMemAlloc != NULL);
+            u32Val2 = ISP_PART(u64MiuAddr, u32, 4);
+            u32Val = u64MiuAddr;
+            pVirtBase = pVirtAddr;
             if (s32Val == -1)
             {
                 COMMON_ISP_StatsReleaseBuffer(pIspChData);
@@ -1937,14 +1876,14 @@ int COMMON_ISP_StatsAllocateBuffer(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, 
                 }
                 goto next;
             }
-            PhysBase = u64Val;
-            (pIspChData->stIspStatsBufPoolInfo).nBufSize = nReqSize;
-            (pIspChData->stIspStatsBufPoolInfo).pVirt = pVal;
-            (pIspChData->stIspStatsBufPoolInfo).nPhysAddr = u64Val;
-            (pIspChData->stIspStatsBufPoolInfo).nWidth = stMSU32;
-            (pIspChData->stIspStatsBufPoolInfo).nHeight = u32InHeight;
-            (pIspChData->stIspStatsBufPoolInfo).nMiuAddr = u64Val2;
-            (pIspChData->stIspStatsBufPoolInfo).nPitch = stMSU32;
+            PhysBase = u64PhysAddr;
+            pIspChData->stIspStatsBufPoolInfo.nBufSize = nReqSize;
+            pIspChData->stIspStatsBufPoolInfo.pVirt = pVirtAddr;
+            pIspChData->stIspStatsBufPoolInfo.nPhysAddr = u64PhysAddr;
+            pIspChData->stIspStatsBufPoolInfo.nWidth = stMSU32;
+            pIspChData->stIspStatsBufPoolInfo.nHeight = u32InHeight;
+            pIspChData->stIspStatsBufPoolInfo.nMiuAddr = u64MiuAddr;
+            pIspChData->stIspStatsBufPoolInfo.nPitch = stMSU32;
             nBufSize = ((nReqSize) / (u32Val3));
             stBufPoolHandle = BufPoolInit(u32Val3, nBufSize, PhysBase, pVirtBase, ((u64)(u32Val2) << 32 | (u32)(u32Val)));
             pIspChData->hIspStatsBufPoolHnd = stBufPoolHandle;
@@ -1973,17 +1912,16 @@ int COMMON_ISP_HdrPipeAllocateBuffer(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes
 
 int COMMON_ISP_MloadInit(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, CommonIspChData_t *pIspChData)
 {
-    MS_BOOL bVal;
+    MS_BOOL bIsRealtimeMode;
     MloadMemAllocator_t *ptMemAllocator;
     MLOAD_HANDLE handle;
-    int s32Val;
+    int s32Ret;
     u32 u32Val;
 
-    ptMemAllocator = (MloadMemAllocator_t *)0;
-    if (((pstCommonIspChnRes->stMhalIspAlloc).alloc !=
-         NULL) &&
-        (ptMemAllocator = (MloadMemAllocator_t *)0,
-         (pstCommonIspChnRes->stMhalIspAlloc).free != NULL))
+    ptMemAllocator = NULL;
+    if ((pstCommonIspChnRes->stMhalIspAlloc.alloc != NULL) &&
+        (ptMemAllocator = NULL,
+         pstCommonIspChnRes->stMhalIspAlloc.free != NULL))
     {
         ptMemAllocator = (MloadMemAllocator_t *)&pstCommonIspChnRes->stMhalIspAlloc;
     }
@@ -1997,15 +1935,14 @@ int COMMON_ISP_MloadInit(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, CommonIspC
             ISPMID_ERR("Mload IspMLoadInit FAIL.\n");
             return -1;
         }
-        bVal = COMMON_ISP_IsRealtimeMode(~eRealTimeModeNoHDR, (pstCommonIspChnRes->stMhalIspInputCfg).eInput);
-        if (bVal != 0)
+        bIsRealtimeMode = COMMON_ISP_IsRealtimeMode(~eRealTimeModeNoHDR, pstCommonIspChnRes->stMhalIspInputCfg.eInput);
+        if (bIsRealtimeMode)
         {
-            s32Val = IspMLoadNextFrame(handle);
-            pIspChData->_nIspMloadBufId = s32Val;
-            if (s32Val == -1)
+            s32Ret = IspMLoadNextFrame(handle);
+            pIspChData->_nIspMloadBufId = s32Ret;
+            if (s32Ret == -1)
             {
-                u32Val = IspLogGetEn();
-                if (!(u32Val & 2))
+                if (!(IspLogGetEn() & 2))
                 {
                     return -1;
                 }
@@ -2017,18 +1954,17 @@ int COMMON_ISP_MloadInit(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, CommonIspC
     return 0;
 }
 
-
 int COMMON_ISP_MloadDeInit(CommonIspChData_t *pIspChData)
 {
     MS_BOOL bVal;
     int iToFreeFrameIndex;
 
-    if (pIspChData == (CommonIspChData_t *)0)
+    if (!pIspChData)
     {
         return -1;
     }
     bVal = COMMON_ISP_IsRealtimeMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
-    if (bVal == 0)
+    if (!bVal)
     {
         iToFreeFrameIndex = 8;
     }
@@ -2072,36 +2008,34 @@ void COMMON_ISP_IqSizeInit(CommonIspChData_t *pIspChData)
         stMSCAMMIRRORFLIPTYPEs[0].eMirrorFlip = CAMSENSOR_M0F0R0;
     }
     DrvAlgo_IF_IQ_SetMirrorFlip(pIspChData->tIq[pIspChData->_uIspIqActIndex].hIq, stMSCAMMIRRORFLIPTYPEs);
-    return;
 }
 
 void COMMON_ISP_3aIqConfig(CommonIspChData_t *pIspChData)
 {
-    MS_BOOL bVal;
-    DRV_ISP_HANDLE stDRVISPHANDLE;
+    MS_BOOL bIsRotMode;
+    MS_BOOL bIsGamma16to12;
+    DRV_ISP_HANDLE stDrvHnd;
     HAL_ISP_HANDLE stHALISPHANDLE;
     MS_U32 uDevId;
 
     uDevId = pIspChData->_uIspDevId;
-    stDRVISPHANDLE = COMMON_ISP_GetDrvHnd(uDevId);
-    if ((stDRVISPHANDLE != (DRV_ISP_HANDLE)0) &&
+    stDrvHnd = COMMON_ISP_GetDrvHnd(uDevId);
+    if ((stDrvHnd != (DRV_ISP_HANDLE)0) &&
         (stHALISPHANDLE = COMMON_ISP_GetHalHnd(uDevId), stHALISPHANDLE != (HAL_ISP_HANDLE)0))
     {
-        bVal = COMMON_ISP_IsRotMode(pIspChData->_eIspRotationType);
-        HalIspIqInitCfgCameraOpen(g_stDrvIspHnd[uDevId].hHalIspHnd, (pIspChData->_stIspCfgAttr).u16IQWidth,
-                                  (pIspChData->_stIspCfgAttr).u16IQHeight, bVal);
+        bIsRotMode = COMMON_ISP_IsRotMode(pIspChData->_eIspRotationType);
+        HalIspIqInitCfgCameraOpen(g_stDrvIspHnd[uDevId].hHalIspHnd, pIspChData->_stIspCfgAttr.u16IQWidth,
+                                  pIspChData->_stIspCfgAttr.u16IQHeight, bIsRotMode);
         DRV_ISP_3aStatisticConfig(g_stDrvIspHnd + pIspChData->_uIspDevId, &pIspChData->_stIspCfgAttr);
-        bVal = COMMON_ISP_IsGamma16to12(pIspChData->_eIspRunMode, (pIspChData->stHdrCfg).eHDRMode,
+        bIsGamma16to12 = COMMON_ISP_IsGamma16to12(pIspChData->_eIspRunMode, pIspChData->stHdrCfg.eHDRMode,
                                         pIspChData->_eIspOpenPixelFmtDomain);
-        HalIspGamma16to12Enable(g_stDrvIspHnd[pIspChData->_uIspDevId].hHalIspHnd, 0, bVal);
-        bVal = COMMON_ISP_IsGamma16to12(pIspChData->_eIspRunMode, (pIspChData->stHdrCfg).eHDRMode,
+        HalIspGamma16to12Enable(g_stDrvIspHnd[pIspChData->_uIspDevId].hHalIspHnd, 0, bIsGamma16to12);
+        bIsGamma16to12 = COMMON_ISP_IsGamma16to12(pIspChData->_eIspRunMode, pIspChData->stHdrCfg.eHDRMode,
                                         pIspChData->_eIspOpenPixelFmtDomain);
-        HalIspGamma16to12Enable(g_stDrvIspHnd[pIspChData->_uIspDevId].hHalIspHnd, 1, bVal);
+        HalIspGamma16to12Enable(g_stDrvIspHnd[pIspChData->_uIspDevId].hHalIspHnd, 1, bIsGamma16to12);
         return;
     }
-    return;
 }
-
 
 void COMMON_ISP_SwitchIqIndex(CommonIspChData_t *pIspChData)
 {
@@ -2110,7 +2044,7 @@ void COMMON_ISP_SwitchIqIndex(CommonIspChData_t *pIspChData)
 
     u32Mod0 = (u32)(pIspChData->_uIspIqActIndex + 1) % (u32)(3);
     pIspChData->_uIspIqActIndex = u32Mod0;
-    if (u32Mod0 == 0)
+    if (!u32Mod0)
     {
         src = pIspChData->tIq + 2;
     }
@@ -2119,7 +2053,6 @@ void COMMON_ISP_SwitchIqIndex(CommonIspChData_t *pIspChData)
         src = (IqInfo_t *)((int)pIspChData + (u32Mod0 - 1) * 0x7f10 + 0x1f0);
     }
     CamOsMemcpy(pIspChData->tIq + u32Mod0, src, 0x7f10);
-    return;
 }
 
 void COMMON_ISP_SwitchIqPerFrameIndex(CommonIspChData_t *pIspChData)
@@ -2129,7 +2062,7 @@ void COMMON_ISP_SwitchIqPerFrameIndex(CommonIspChData_t *pIspChData)
 
     u32Mod0 = (u32)(pIspChData->_uIspIqPerFrameActIndex + 1) % (u32)(9);
     pIspChData->_uIspIqPerFrameActIndex = u32Mod0;
-    if (u32Mod0 == 0)
+    if (!u32Mod0)
     {
         src = pIspChData->tIqShdPerFrame + 8;
     }
@@ -2138,9 +2071,7 @@ void COMMON_ISP_SwitchIqPerFrameIndex(CommonIspChData_t *pIspChData)
         src = (HalIspRegShadowPerFrame_t *)(pIspChData->tIq[2].tIqOutput.tMload.Shd.i6dc_wdr_loc + u32Mod0 * 0x938 + 0x148);
     }
     CamOsMemcpy(pIspChData->tIqShdPerFrame + u32Mod0, src, 0x1270);
-    return;
 }
-
 
 void COMMON_ISP_SyncIqShdPerFrame(CommonIspChData_t *pIspChData)
 {
@@ -2148,53 +2079,50 @@ void COMMON_ISP_SyncIqShdPerFrame(CommonIspChData_t *pIspChData)
                 &pIspChData->tIq[pIspChData->_uIspIqActIndex].tIqOutput.tIsp.ShdPerFrame, 0x1270);
     CamOsMemcpy(pIspChData->tIqMloadPerFrame + pIspChData->_uIspIqPerFrameActIndex,
                 &pIspChData->tIq[pIspChData->_uIspIqActIndex].tIqOutput.tMload, 0x36f0);
-    return;
 }
-
-
-
 
 void CameraISP_UpdateIqDirtyShd(CommonIspChData_t *pChData)
 {
-    u32 u32Val;
+    u32 u32IspIqActIndex;
     DrvMloadShd_t *dest;
 
-    u32Val = pChData->_uIspIqActIndex;
-    CamOsMemcpy(pChData->tIq[u32Val].tIqOutput.tIsp.dirtyShd,
-                pChData->tIq[u32Val].tIqOutput.tIsp.dirty, 0x3e);
-    dest = &pChData->tIq[u32Val].tIqOutput.tMload;
+    u32IspIqActIndex = pChData->_uIspIqActIndex;
+    CamOsMemcpy(pChData->tIq[u32IspIqActIndex].tIqOutput.tIsp.dirtyShd,
+                pChData->tIq[u32IspIqActIndex].tIqOutput.tIsp.dirty, 0x3e);
+    dest = &pChData->tIq[u32IspIqActIndex].tIqOutput.tMload;
     CamOsMemcpy(dest, dest, 0);
-    CamOsMemcpy(pChData->tIq[u32Val].tIqOutput.tMload.dirtyShd,
-                pChData->tIq[u32Val].tIqOutput.tMload.dirty, 10);
-    return;
+    CamOsMemcpy(pChData->tIq[u32IspIqActIndex].tIqOutput.tMload.dirtyShd,
+                pChData->tIq[u32IspIqActIndex].tIqOutput.tMload.dirty, 10);
 }
 
 void COMMON_ISP_UpdateIQ(CommonIspChData_t *pIspChData, IspRunState_e eIspRunState)
 {
     u32 u32Mod0;
     u32 u32Mod1;
-    MS_BOOL bVal;
+    MS_BOOL bIsRealtimeMode;
+    MS_BOOL bIsFrameMode;
     MS_U32 stMSU32;
-    u32 u32Val;
-    u32 u32Val2;
-    u32 u32Val3;
+    u32 u32IspCus3aFlag;
+    u32 u32IspFrameCount;
+    u32 u32Isp3aFrameCountDoAwb;
+    u32 u32Isp3aFramePeriodTotal;
     u32 u32Val4;
     IspAllStats_t *ptStats;
     MS_BOOL bVal2;
 
-    u32Val = pIspChData->_uIspCus3aFlag;
-    ptStats = (IspAllStats_t *)0;
-    if ((u32Val & 0x100) != 0)
+    u32IspCus3aFlag = pIspChData->_uIspCus3aFlag;
+    ptStats = NULL;
+    if ((u32IspCus3aFlag & 0x100) != 0)
     {
         ptStats = &pIspChData->_pstIspAllStatsRefBuf;
     }
     if (eIspRunState == E_ISP_STATE_RUNTIME)
     {
-        bVal = COMMON_ISP_IsRealtimeMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
-        if (bVal == 0)
+        bIsRealtimeMode = COMMON_ISP_IsRealtimeMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
+        if (!bIsRealtimeMode)
         {
             bVal2 = false;
-            if (u32Val & 0x20)
+            if (u32IspCus3aFlag & 0x20)
             {
                 return;
             }
@@ -2212,8 +2140,8 @@ void COMMON_ISP_UpdateIQ(CommonIspChData_t *pIspChData, IspRunState_e eIspRunSta
     else if (eIspRunState == E_ISP_STATE_SET_AWB)
     {
         bVal2 = pIspChData->eAeOpMode == AE_OP_MODE_AOV_SENSOR_AE;
-        bVal = COMMON_ISP_IsRealtimeMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
-        if ((bVal != 0) && (stMSU32 = COMMON_ISP_ChnOpenedNum(pIspChData->_uIspDevId), 1 < stMSU32))
+        bIsRealtimeMode = COMMON_ISP_IsRealtimeMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
+        if ((bIsRealtimeMode != 0) && (stMSU32 = COMMON_ISP_ChnOpenedNum(pIspChData->_uIspDevId), 1 < stMSU32))
         {
             return;
         }
@@ -2226,74 +2154,73 @@ void COMMON_ISP_UpdateIQ(CommonIspChData_t *pIspChData, IspRunState_e eIspRunSta
             return;
         }
     }
-    u32Val = (u32)pIspChData->_u64IspFrameCount;
-    u32Val3 = (pIspChData->stIsp3aFrameCntInfo).nIsp3aFramePeriodTotal;
-    if ((pIspChData->stIsp3aFrameCntInfo).nIsp3aFrameCountDoAwbPerFrame <= u32Val)
+    u32IspFrameCount = (u32)pIspChData->_u64IspFrameCount;
+    u32Isp3aFramePeriodTotal = pIspChData->stIsp3aFrameCntInfo.nIsp3aFramePeriodTotal;
+    if (pIspChData->stIsp3aFrameCntInfo.nIsp3aFrameCountDoAwbPerFrame <= u32IspFrameCount)
     {
         if (pIspChData->_bIspInject3aProc == 0x01)
         {
-            u32Val2 = 7;
+            u32Isp3aFrameCountDoAwb = 7;
         }
         else
         {
-            u32Val2 = 4;
+            u32Isp3aFrameCountDoAwb = 4;
         }
-        (pIspChData->stIsp3aFrameCntInfo).nIsp3aFrameCountDoAwb = u32Val2;
+        pIspChData->stIsp3aFrameCntInfo.nIsp3aFrameCountDoAwb = u32Isp3aFrameCountDoAwb;
     }
-    bVal = COMMON_ISP_IsFrameMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
-    u32Mod0 = (u32)(u32Val) % (u32)(u32Val3);
+    bIsFrameMode = COMMON_ISP_IsFrameMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
+    u32Mod0 = (u32)(u32IspFrameCount) % (u32)(u32Isp3aFramePeriodTotal);
     u32Val4 = 1 << (u32Mod0 & 0xff);
-    if (bVal != 0)
+    if (bIsFrameMode)
     {
-        if (((u32Val4 & (pIspChData->stIsp3aFrameCntInfo).nIsp3aFrameCountDoIq) != 0) || (bVal2))
+        if (((u32Val4 & pIspChData->stIsp3aFrameCntInfo.nIsp3aFrameCountDoIq) != 0) || (bVal2))
         {
             COMMON_ISP_SwitchIqIndex(pIspChData);
         }
         COMMON_ISP_SwitchIqPerFrameIndex(pIspChData);
     }
-    if ((u32Val4 & (pIspChData->stIsp3aFrameCntInfo).nIsp3aFrameCountDoAe) != 0)
+    if ((u32Val4 & pIspChData->stIsp3aFrameCntInfo.nIsp3aFrameCountDoAe) != 0)
     {
-        pIspChData->u32DoAeCount = pIspChData->u32DoAeCount + 1;
+        pIspChData->u32DoAeCount++;
         LIBCAMERA_CameraIspAlgoDoAe(pIspChData, ptStats);
     }
-    if ((u32Val4 & (pIspChData->stIsp3aFrameCntInfo).nIsp3aFrameCountDoAwb) != 0)
+    if ((u32Val4 & pIspChData->stIsp3aFrameCntInfo.nIsp3aFrameCountDoAwb) != 0)
     {
-        pIspChData->u32DoAwbCount = pIspChData->u32DoAwbCount + 1;
+        pIspChData->u32DoAwbCount++;
         LIBCAMERA_CameraIspAlgoDoAwb(pIspChData, ptStats);
     }
     LIBCAMERA_CameraIspAlgoRefreshIqGainData(pIspChData);
-    if (((u32Val4 & (pIspChData->stIsp3aFrameCntInfo).nIsp3aFrameCountDoIq) != 0) || (bVal2))
+    if (((u32Val4 & pIspChData->stIsp3aFrameCntInfo.nIsp3aFrameCountDoIq) != 0) || (bVal2))
     {
         LIBCAMERA_CameraIspAlgoDoIq(pIspChData, ptStats);
     }
     LIBCAMERA_CameraIspAlgoDoIqPerFrame(pIspChData, ptStats);
     CameraISP_UpdateIqDirtyShd(pIspChData);
     COMMON_ISP_SyncIqShdPerFrame(pIspChData);
-    (pIspChData->tDbgInfo).nAwbR = (u32)(pIspChData->tAwb).tAwbOutput.tGain.nRgain;
-    (pIspChData->tDbgInfo).nAwbGR = (u32)(pIspChData->tAwb).tAwbOutput.tGain.nGrgain;
-    (pIspChData->tDbgInfo).nAwbGB = (u32)(pIspChData->tAwb).tAwbOutput.tGain.nGbgain;
-    (pIspChData->tDbgInfo).nAwbB = (u32)(pIspChData->tAwb).tAwbOutput.tGain.nBgain;
-    u32Mod1 = (u32)(u32Val) % (u32)(6);
-    (pIspChData->tDbgInfo).nLastFrameIndex = u32Mod1;
-    (pIspChData->tDbgInfo).Shutter[u32Mod1] = (pIspChData->tAe).tAeOutput.Shutter;
-    (pIspChData->tDbgInfo).SensorGain[u32Mod1] = (pIspChData->tAe).tAeOutput.SensorGain;
-    (pIspChData->tDbgInfo).ColorTmp[u32Mod1] = (u32)(pIspChData->tAwb).tAwbOutput.nColorTmp;
+    pIspChData->tDbgInfo.nAwbR = (u32)pIspChData->tAwb.tAwbOutput.tGain.nRgain;
+    pIspChData->tDbgInfo.nAwbGR = (u32)pIspChData->tAwb.tAwbOutput.tGain.nGrgain;
+    pIspChData->tDbgInfo.nAwbGB = (u32)pIspChData->tAwb.tAwbOutput.tGain.nGbgain;
+    pIspChData->tDbgInfo.nAwbB = (u32)pIspChData->tAwb.tAwbOutput.tGain.nBgain;
+    u32Mod1 = (u32)(u32IspFrameCount) % (u32)(6);
+    pIspChData->tDbgInfo.nLastFrameIndex = u32Mod1;
+    pIspChData->tDbgInfo.Shutter[u32Mod1] = pIspChData->tAe.tAeOutput.Shutter;
+    pIspChData->tDbgInfo.SensorGain[u32Mod1] = pIspChData->tAe.tAeOutput.SensorGain;
+    pIspChData->tDbgInfo.ColorTmp[u32Mod1] = (u32)pIspChData->tAwb.tAwbOutput.nColorTmp;
     COMMON_ISP_PROC_FrameMetaDataInfoSaveToPool(pIspChData);
-    return;
 }
 
 int COMMON_ISP_ProcFrameIQ(CommonIspChData_t *pIspChData, IspRunState_e eIspRunState)
 {
     u32 u32Mod0;
     MS_BOOL bVal;
-    u64 u64Val;
+    u64 u64IspFrameCount;
     u8 u8Val;
     MS_BOOL bVal2;
     u8 u8Val2;
     MS_U32 stMSU32;
     HAL_ISP_HANDLE stHALISPHANDLE;
     int s32Val;
-    u32 u32Val;
+    u32 u32AEShutterDelay;
     u32 u32Val2;
     u32 u32Val3;
     u32 u32Val4;
@@ -2314,7 +2241,7 @@ int COMMON_ISP_ProcFrameIQ(CommonIspChData_t *pIspChData, IspRunState_e eIspRunS
         if (eIspRunState == E_ISP_STATE_INIT)
         {
             bVal2 = COMMON_ISP_IsRealtimeMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
-            if (bVal2 == 0)
+            if (!bVal2)
             {
                 u32Val4 = 2;
             }
@@ -2325,7 +2252,7 @@ int COMMON_ISP_ProcFrameIQ(CommonIspChData_t *pIspChData, IspRunState_e eIspRunS
             bVal = false;
             if (g_nIspDbgSkipFuncFlag & 0x10)
             {
-                if (bVal2 == 0)
+                if (!bVal2)
                 {
                     u32Val4 |= 1;
                     bVal = false;
@@ -2340,7 +2267,7 @@ int COMMON_ISP_ProcFrameIQ(CommonIspChData_t *pIspChData, IspRunState_e eIspRunS
         else if (eIspRunState == E_ISP_STATE_RUNTIME)
         {
             bVal2 = COMMON_ISP_IsFrameMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
-            if (bVal2 == 0)
+            if (!bVal2)
             {
                 u32Val4 = 0x20;
             }
@@ -2363,7 +2290,7 @@ int COMMON_ISP_ProcFrameIQ(CommonIspChData_t *pIspChData, IspRunState_e eIspRunS
         u32Val4 = (u32)(u8Val2 == 0);
         bVal = false;
         bVal2 = COMMON_ISP_IsRealtimeMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
-        if (bVal2 != 0)
+        if (bVal2)
         {
             u32Val4 |= 0x10;
             bVal = false;
@@ -2382,7 +2309,7 @@ int COMMON_ISP_ProcFrameIQ(CommonIspChData_t *pIspChData, IspRunState_e eIspRunS
             u32Val4 = 0;
         }
         bVal2 = COMMON_ISP_IsFrameMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
-        if (bVal2 == 0)
+        if (!bVal2)
         {
             u32Val4 |= 2;
             bVal = false;
@@ -2397,20 +2324,20 @@ int COMMON_ISP_ProcFrameIQ(CommonIspChData_t *pIspChData, IspRunState_e eIspRunS
     {
         COMMON_ISP_UpdateIQ(pIspChData, eIspRunState);
     }
-    u64Val = pIspChData->_u64IspFrameCount;
-    u32Val2 = (pIspChData->stIsp3aFrameCntInfo).nIsp3aFramePeriodTotal;
+    u64IspFrameCount = pIspChData->_u64IspFrameCount;
+    u32Val2 = pIspChData->stIsp3aFrameCntInfo.nIsp3aFramePeriodTotal;
     u8Val = COMMON_ISP_SensorBindExist(pIspChData->_uIspSensorBindId);
     u32Val5 = (u32)u8Val;
-    if (u32Val5 != 0)
+    if (u32Val5)
     {
         stMSU32 = COMMON_ISP_GetVifChBySensorId(pIspChData->_uIspSensorBindId);
         u32Val5 = stMSU32 & 0xff;
     }
     bVal2 = COMMON_ISP_IsRealtimeMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
-    if (bVal2 != 0)
+    if (bVal2)
     {
         uFrameID = pIspChData->_u64IspFrameCount;
-        if ((eIspRunState == E_ISP_STATE_INIT) || (pIspChData->eAeOpMode == AE_OP_MODE_AOV_SENSOR_AE))
+        if (eIspRunState == E_ISP_STATE_INIT || pIspChData->eAeOpMode == AE_OP_MODE_AOV_SENSOR_AE)
         {
             u32IspAeOutputParamFrameDiff = 0;
             u32IspShadowFrmCntDiff = u32IspAeOutputParamFrameDiff;
@@ -2419,8 +2346,8 @@ int COMMON_ISP_ProcFrameIQ(CommonIspChData_t *pIspChData, IspRunState_e eIspRunS
         else
         {
             u32IspAeOutputParamFrameDiff = 0;
-            u32IspShadowFrmCntDiff = (pIspChData->stIsp3aFrameCntInfo)._u32FrmCntDiffApplyIq;
-            u32Val2 = (pIspChData->stIsp3aFrameCntInfo)._u32FrmCntDiffIspGain;
+            u32IspShadowFrmCntDiff = pIspChData->stIsp3aFrameCntInfo._u32FrmCntDiffApplyIq;
+            u32Val2 = pIspChData->stIsp3aFrameCntInfo._u32FrmCntDiffIspGain;
             uFrameID = pIspChData->_u64IspFrameCount;
         }
         goto next3;
@@ -2429,7 +2356,7 @@ int COMMON_ISP_ProcFrameIQ(CommonIspChData_t *pIspChData, IspRunState_e eIspRunS
     if ((u32Val4 & 7) != 0)
     {
         bVal2 = COMMON_ISP_SensorBindExist(stMSU32);
-        if ((bVal2 == 0) || (pIspChData->_bIspInject3aProc != 0))
+        if (bVal2 == 0 || pIspChData->_bIspInject3aProc != 0)
         {
             bVal3 = eIspRunState != E_ISP_STATE_INIT;
             pIspChData->_uIspCurSensorFID = 0;
@@ -2459,11 +2386,11 @@ int COMMON_ISP_ProcFrameIQ(CommonIspChData_t *pIspChData, IspRunState_e eIspRunS
             stMSU64 = COMMON_ISP_GetSensorFrmCnt(pIspChData);
             pIspChData->_uIspCurSensorFID = stMSU64;
             pIspChData->_uIspLastSensorFID = stMSU64;
-            u32Val3 = (pIspChData->_stIspSnrInfo).nAEGainDelay;
-            u32Val = (pIspChData->_stIspSnrInfo).nAEShutterDelay;
-            if (u32Val3 < u32Val)
+            u32Val3 = pIspChData->_stIspSnrInfo.nAEGainDelay;
+            u32AEShutterDelay = pIspChData->_stIspSnrInfo.nAEShutterDelay;
+            if (u32Val3 < u32AEShutterDelay)
             {
-                u32Val3 = u32Val;
+                u32Val3 = u32AEShutterDelay;
             }
             uFrameID = stMSU64 + 1;
             u32IspShadowFrmCntDiff = u32Val3 + 1;
@@ -2473,9 +2400,9 @@ int COMMON_ISP_ProcFrameIQ(CommonIspChData_t *pIspChData, IspRunState_e eIspRunS
         {
             uFrameID = 1;
         }
-        u32Mod0 = (u32)((int)u64Val) % (u32)(u32Val2);
+        u32Mod0 = (u32)((int)u64IspFrameCount) % (u32)(u32Val2);
         u32Val2 = u32IspShadowFrmCntDiff;
-        if ((1 << (u32Mod0 & 0xff) & (pIspChData->stIsp3aFrameCntInfo).nIsp3aFrameCountDoAe) == 0)
+        if ((1 << (u32Mod0 & 0xff) & pIspChData->stIsp3aFrameCntInfo.nIsp3aFrameCountDoAe) == 0)
         {
             u32Val4 &= 0xfffffffa;
         }
@@ -2485,7 +2412,7 @@ int COMMON_ISP_ProcFrameIQ(CommonIspChData_t *pIspChData, IspRunState_e eIspRunS
     if (eIspRunState == E_ISP_STATE_EXEC_SENSOR)
     {
         bVal2 = COMMON_ISP_SensorBindExist(stMSU32);
-        if ((bVal2 == 0) || (pIspChData->_bIspInject3aProc != 0))
+        if (bVal2 == 0 || pIspChData->_bIspInject3aProc != 0)
         {
         next2:
             u32IspAeOutputParamFrameDiff = 0;
@@ -2498,7 +2425,7 @@ int COMMON_ISP_ProcFrameIQ(CommonIspChData_t *pIspChData, IspRunState_e eIspRunS
     else
     {
         bVal2 = COMMON_ISP_SensorBindExist(stMSU32);
-        if ((bVal2 == 0) || (pIspChData->_bIspInject3aProc != 0))
+        if (bVal2 == 0 || pIspChData->_bIspInject3aProc != 0)
             goto next2;
         uFrameID = pIspChData->_u64IspMetaInfo;
     }
@@ -2506,18 +2433,18 @@ int COMMON_ISP_ProcFrameIQ(CommonIspChData_t *pIspChData, IspRunState_e eIspRunS
     u32Val2 = u32IspShadowFrmCntDiff;
 next3:
     if (((u32Val4 & 1) && (pIspChData->_uIspCtrlFlag & 0x10)) &&
-        ((pIspChData->tAe).tAeOutput.Change != 0))
+        (pIspChData->tAe.tAeOutput.Change != 0))
     {
         LIBCAMERA_IspWqAddSensorShutterGain(u32Val5, pIspChData, uFrameID,
-                                            (pIspChData->stIsp3aFrameCntInfo)._u32FrmCntDiffSnrShutter,
-                                            (pIspChData->stIsp3aFrameCntInfo)._u32FrmCntDiffSnrGain);
+                                            pIspChData->stIsp3aFrameCntInfo._u32FrmCntDiffSnrShutter,
+                                            pIspChData->stIsp3aFrameCntInfo._u32FrmCntDiffSnrGain);
     }
     if (((u32Val4 & 3) != 0) && ((pIspChData->_uIspCtrlFlag & 0x30) != 0))
     {
         LIBCAMERA_IspWqAddDGain(pIspChData->_uIspChnId, pIspChData, uFrameID, u32Val2, 1);
     }
     if (((u32Val4 & 2) && ((pIspChData->_uIspCtrlFlag & 3) != 0)) &&
-        ((pIspChData->IqNE0).dummy2 != 0xdb))
+        (pIspChData->IqNE0.dummy2 != 0xdb))
     {
         LIBCAMERA_IspWqAddIqShadow(pIspChData->_uIspChnId, pIspChData, uFrameID, u32IspShadowFrmCntDiff, 1);
     }
@@ -2543,26 +2470,26 @@ next3:
         }
         if (u32Val4 & 0x20)
         {
-            DRV_ISP_ModulePrepare(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_WDR, (void *)0);
+            DRV_ISP_ModulePrepare(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_WDR, NULL);
             pIspChData->nIspApplyIqResultFS = -1;
             pIspChData->nIspApplyDgainResult = -1;
             IspMidWorkExecute(&pIspChData->_stIspIqWQ, uFrameID, ISPMID_WORK_PARAM_TYPE_3A, 1, 0);
             if (pIspChData->nIspApplyIqResultFS != 0)
             {
-                pIspChData->u32ApplyIQFsLostCnt = pIspChData->u32ApplyIQFsLostCnt + 1;
+                pIspChData->u32ApplyIQFsLostCnt++;
                 LIBCAMERA_CameraIspApplyIq(g_stCommonIspDev + pIspChData->_uIspDevId, pIspChData->_uIspChnId, 1,
                                            pIspChData->_uIspIqActIndex, pIspChData->_uIspIqPerFrameActIndex);
             }
             if (pIspChData->nIspApplyDgainResult != 0)
             {
-                pIspChData->u32ApplyDGainLostCnt = pIspChData->u32ApplyDGainLostCnt + 1;
+                pIspChData->u32ApplyDGainLostCnt++;
                 LIBCAMERA_CameraIspApplyLastDGain(pIspChData->_uIspChnId, pIspChData, 1);
             }
             if (g_nIspDbgSkipFuncFlag & 0x200)
             {
                 COMMON_ISP_ApplyBypassMode(pIspChData, 1);
             }
-            DRV_ISP_ModuleConfirm(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_WDR, (void *)0);
+            DRV_ISP_ModuleConfirm(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_WDR, NULL);
         }
         s32Val = 0;
         if (bVal)
@@ -2577,194 +2504,171 @@ next3:
 
 void COMMON_ISP_WdrInit(CommonIspChData_t *pIspChData, ss_miu_addr_t nWdr0Addr, ss_miu_addr_t nWdr1Addr)
 {
-    u8 u8Val;
-    DRV_ISP_HANDLE stDRVISPHANDLE;
+    u8 bIsBayer;
+    DRV_ISP_HANDLE stDrvHnd;
     MS_U32 uDevId;
 
     uDevId = pIspChData->_uIspDevId;
-    stDRVISPHANDLE = COMMON_ISP_GetDrvHnd(uDevId);
-    if ((stDRVISPHANDLE != (DRV_ISP_HANDLE)0) && (nWdr0Addr != 0))
+    stDrvHnd = COMMON_ISP_GetDrvHnd(uDevId);
+    if ((stDrvHnd != (DRV_ISP_HANDLE)0) && (nWdr0Addr != 0))
     {
-        DRV_ISP_ModulePrepare(g_stDrvIspHnd + uDevId, E_ISP_MODULE_WDR, (void *)0);
+        DRV_ISP_ModulePrepare(g_stDrvIspHnd + uDevId, E_ISP_MODULE_WDR, NULL);
         DRV_ISP_WdrSetMloadBuffer(g_stDrvIspHnd + pIspChData->_uIspDevId, nWdr0Addr);
-        DRV_ISP_WdrSetLocalSizeEX(g_stDrvIspHnd + pIspChData->_uIspDevId, (pIspChData->_stIspCfgAttr).u16IQWidth,
-                                  (pIspChData->_stIspCfgAttr).u16IQHeight, 0x03, 0x03);
+        DRV_ISP_WdrSetLocalSizeEX(g_stDrvIspHnd + pIspChData->_uIspDevId, pIspChData->_stIspCfgAttr.u16IQWidth,
+                                  pIspChData->_stIspCfgAttr.u16IQHeight, 0x03, 0x03);
         DRV_ISP_WdrMultipleFrameEnable(g_stDrvIspHnd + pIspChData->_uIspDevId, 0x01);
-        DRV_ISP_ModuleConfirm(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_WDR, (void *)0);
-        u8Val = COMMON_ISP_IsBayer(eCameraPixelFmtDomain_Invalid, pIspChData);
-        DRV_ISP_WdrClkEnable(g_stDrvIspHnd + pIspChData->_uIspDevId, (u32)u8Val);
+        DRV_ISP_ModuleConfirm(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_WDR, NULL);
+        bIsBayer = COMMON_ISP_IsBayer(eCameraPixelFmtDomain_Invalid, pIspChData);
+        DRV_ISP_WdrClkEnable(g_stDrvIspHnd + pIspChData->_uIspDevId, (u32)bIsBayer);
         return;
     }
-    return;
 }
 
 void COMMON_ISP_WdrDeInit(CommonIspChData_t *pIspChData)
 {
-    DRV_ISP_HANDLE stDRVISPHANDLE;
+    DRV_ISP_HANDLE stDrvHnd;
     MS_U32 uDevId;
 
     uDevId = pIspChData->_uIspDevId;
-    stDRVISPHANDLE = COMMON_ISP_GetDrvHnd(uDevId);
-    if (stDRVISPHANDLE != (DRV_ISP_HANDLE)0)
+    stDrvHnd = COMMON_ISP_GetDrvHnd(uDevId);
+    if (stDrvHnd != (DRV_ISP_HANDLE)0)
     {
-        DRV_ISP_ModulePrepare(g_stDrvIspHnd + uDevId, E_ISP_MODULE_WDR, (void *)0);
+        DRV_ISP_ModulePrepare(g_stDrvIspHnd + uDevId, E_ISP_MODULE_WDR, NULL);
         DRV_ISP_WdrSetMloadBuffer(g_stDrvIspHnd + pIspChData->_uIspDevId, 0);
         DRV_ISP_WdrSetLocalSizeEX(g_stDrvIspHnd + pIspChData->_uIspDevId, 0, 0, 0x03, 0x03);
         DRV_ISP_WdrMultipleFrameEnable(g_stDrvIspHnd + pIspChData->_uIspDevId, 0);
-        DRV_ISP_ModuleConfirm(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_WDR, (void *)0);
+        DRV_ISP_ModuleConfirm(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_WDR, NULL);
         return;
     }
-    return;
 }
 
 void COMMON_ISP_WdrUpdate(CommonIspChData_t *pIspChData)
 {
     MS_BOOL bVal;
-    DRV_ISP_HANDLE stDRVISPHANDLE;
+    DRV_ISP_HANDLE stDrvHnd;
 
-    stDRVISPHANDLE = COMMON_ISP_GetDrvHnd(pIspChData->_uIspDevId);
-    if (((stDRVISPHANDLE != (DRV_ISP_HANDLE)0) && (pIspChData->_u32IspPipeAction & 1)) &&
+    stDrvHnd = COMMON_ISP_GetDrvHnd(pIspChData->_uIspDevId);
+    if (((stDrvHnd != (DRV_ISP_HANDLE)0) && (pIspChData->_u32IspPipeAction & 1)) &&
         (bVal = COMMON_ISP_IsYuv(eCameraPixelFmtDomain_Invalid, pIspChData), bVal == 0))
     {
         ISPMID_DBG("Ch:%d FC:%d WDR_1st_frame\n", pIspChData->_uIspChnId, (int)pIspChData->_u64IspFrameCount);
         DRV_ISP_WdrTrigger1stFrame(g_stDrvIspHnd + pIspChData->_uIspDevId);
         return;
     }
-    return;
 }
 
 void COMMON_ISP_HdrPipeInit(CommonIspChData_t *pIspChData)
 {
     MS_BOOL bVal;
-    DRV_ISP_HANDLE stDRVISPHANDLE;
+    DRV_ISP_HANDLE stDrvHnd;
     MS_U32 uDevId;
 
     uDevId = pIspChData->_uIspDevId;
-    stDRVISPHANDLE = COMMON_ISP_GetDrvHnd(uDevId);
-    if ((stDRVISPHANDLE != (DRV_ISP_HANDLE)0) &&
+    stDrvHnd = COMMON_ISP_GetDrvHnd(uDevId);
+    if ((stDrvHnd != (DRV_ISP_HANDLE)0) &&
         (bVal = COMMON_ISP_IsRealtimeMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID),
          bVal != 0))
     {
-        DRV_ISP_ModulePrepare(g_stDrvIspHnd + uDevId, E_ISP_MODULE_RDMA, (void *)0);
-        DRV_ISP_ModulePrepare(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_WDMA, (void *)0);
+        DRV_ISP_ModulePrepare(g_stDrvIspHnd + uDevId, E_ISP_MODULE_RDMA, NULL);
+        DRV_ISP_ModulePrepare(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_WDMA, NULL);
         DRV_ISP_DMA_RawStorePipeDisable(g_stDrvIspHnd + pIspChData->_uIspDevId, 0);
         DRV_ISP_DMA_RawFetchPipeDisable(g_stDrvIspHnd + pIspChData->_uIspDevId, 0);
-        DRV_ISP_ModuleConfirm(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_RDMA, (void *)0);
-        DRV_ISP_ModuleConfirm(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_WDMA, (void *)0);
+        DRV_ISP_ModuleConfirm(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_RDMA, NULL);
+        DRV_ISP_ModuleConfirm(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_WDMA, NULL);
         return;
     }
-    return;
 }
 
 void COMMON_ISP_HdrPipeDeInit(CommonIspChData_t *pIspChData)
 {
-    MS_BOOL bVal;
-    DRV_ISP_HANDLE stDRVISPHANDLE;
+    MS_BOOL bIsRealtimeMode;
+    DRV_ISP_HANDLE stDrvHnd;
     MS_U32 uDevId;
 
     uDevId = pIspChData->_uIspDevId;
-    stDRVISPHANDLE = COMMON_ISP_GetDrvHnd(uDevId);
-    if (stDRVISPHANDLE != (DRV_ISP_HANDLE)0)
+    stDrvHnd = COMMON_ISP_GetDrvHnd(uDevId);
+    if (stDrvHnd != (DRV_ISP_HANDLE)0)
     {
         DRV_ISP_ModulePrepare(g_stDrvIspHnd + uDevId, E_ISP_MODULE_RDMA, (void *)1);
         DRV_ISP_DMA_DmaDoubleBuffEnable(g_stDrvIspHnd + pIspChData->_uIspDevId, 0, 0);
-        bVal = COMMON_ISP_IsRealtimeMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
-        if (bVal == 0)
+        bIsRealtimeMode = COMMON_ISP_IsRealtimeMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
+        if (!bIsRealtimeMode)
         {
-            DRV_ISP_ModulePrepare(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_RDMA, (void *)0);
+            DRV_ISP_ModulePrepare(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_RDMA, NULL);
             DRV_ISP_DMA_RawFetchPipeDisable(g_stDrvIspHnd + pIspChData->_uIspDevId, 0);
-            DRV_ISP_ModuleConfirm(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_RDMA, (void *)0);
+            DRV_ISP_ModuleConfirm(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_RDMA, NULL);
         }
         DRV_ISP_DMA_DmaDoubleBuffEnable(g_stDrvIspHnd + pIspChData->_uIspDevId, 0, 0x01);
         DRV_ISP_ModuleConfirm(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_RDMA, (void *)1);
         return;
     }
-    return;
 }
 
 void COMMON_ISP_InsideLdcInit(CommonIspChData_t *pIspChData)
 {
-    MS_BOOL bVal;
-    DRV_ISP_HANDLE stDRVISPHANDLE;
+    MS_BOOL bIsRotMode;
+    DRV_ISP_HANDLE stDrvHnd;
     int s32Val;
-    u32 u32Val;
-    u32 u32Val2;
+    u32 u32InHeight;
+    u32 u32Width2;
     u32 u32Val3;
     MS_U32 uDevId;
 
     uDevId = pIspChData->_uIspDevId;
-    stDRVISPHANDLE = COMMON_ISP_GetDrvHnd(uDevId);
-    if (((stDRVISPHANDLE != (DRV_ISP_HANDLE)0) && (pIspChData->bIsInsideLdcUsed != 0)) &&
+    stDrvHnd = COMMON_ISP_GetDrvHnd(uDevId);
+    if (((stDrvHnd != (DRV_ISP_HANDLE)0) && (pIspChData->bIsInsideLdcUsed != 0)) &&
         (s32Val = DRV_ISP_InsideLdcInit(g_stDrvIspHnd + uDevId, &pIspChData->stLdcInfo), s32Val != -1))
     {
-        u32Val3 = (u32)(pIspChData->_stIspCfgAttr).u16InWidth;
-        u32Val = (u32)(pIspChData->_stIspCfgAttr).u16InHeight;
-        bVal = COMMON_ISP_IsRotMode(pIspChData->_eIspRotationType);
-        u32Val2 = u32Val;
-        if (bVal == 0)
+        u32Val3 = (u32)pIspChData->_stIspCfgAttr.u16InWidth;
+        u32InHeight = (u32)pIspChData->_stIspCfgAttr.u16InHeight;
+        bIsRotMode = COMMON_ISP_IsRotMode(pIspChData->_eIspRotationType);
+        u32Width2 = u32InHeight;
+        if (!bIsRotMode)
         {
-            u32Val2 = u32Val3;
-            u32Val3 = u32Val;
+            u32Width2 = u32Val3;
+            u32Val3 = u32InHeight;
         }
-        (pIspChData->stLdcInfo).u32Width = u32Val2;
-        (pIspChData->stLdcInfo).u32Height = u32Val3;
+        pIspChData->stLdcInfo.u32Width = u32Width2;
+        pIspChData->stLdcInfo.u32Height = u32Val3;
     }
-    return;
 }
 
 void COMMON_ISP_InsideLdcDeinit(CommonIspChData_t *pIspChData)
 {
-    DRV_ISP_HANDLE stDRVISPHANDLE;
+    DRV_ISP_HANDLE stDrvHnd;
     MS_U32 uDevId;
 
     uDevId = pIspChData->_uIspDevId;
-    stDRVISPHANDLE = COMMON_ISP_GetDrvHnd(uDevId);
-    if (stDRVISPHANDLE != (DRV_ISP_HANDLE)0)
+    stDrvHnd = COMMON_ISP_GetDrvHnd(uDevId);
+    if (stDrvHnd != (DRV_ISP_HANDLE)0)
     {
         DRV_ISP_InsideLdcDeinit(g_stDrvIspHnd + uDevId, &pIspChData->stLdcInfo);
         return;
     }
-    return;
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 MS_S32 COMMON_ISP_InsideLdcConfig(MS_U32 uDevId, MS_U32 uChnId, MI_ISP_LdcAttr_t stParam)
 {
-    DRV_ISP_HANDLE stDRVISPHANDLE;
-    CommonIspChData_t *pVal;
+    DRV_ISP_HANDLE stDrvHnd;
+    CommonIspChData_t *pIspChDatas;
     IspInsideLdcParam_t stLdcParam;
 
-    if (uDevId == 0)
+    if (!uDevId)
     {
         CamOsMutexLock(&g_stCommonIspDev[0].stIspMutexLock);
-        pVal = g_stCommonIspDev[0]._pIspChDatas[uChnId];
-        if (pVal != (CommonIspChData_t *)0)
+        pIspChDatas = g_stCommonIspDev[0]._pIspChDatas[uChnId];
+        if (pIspChDatas)
         {
             stLdcParam.u0 = stParam.u32CenterXOffset;
             stLdcParam.v0 = stParam.u32CenterYOffset;
             stLdcParam.alpha = stParam.s32Alpha;
             stLdcParam.beta = stParam.s32Beta;
-            stDRVISPHANDLE = COMMON_ISP_GetDrvHnd(pVal->_uIspDevId);
-            if (stDRVISPHANDLE != (DRV_ISP_HANDLE)0)
+            stDrvHnd = COMMON_ISP_GetDrvHnd(pIspChDatas->_uIspDevId);
+            if (stDrvHnd != (DRV_ISP_HANDLE)0)
             {
-                CamOsMemcpy(&pVal->stLdcInfo.stParam, &stLdcParam, sizeof(stLdcParam));
-                (pVal->stLdcInfo).u32CropLeft = stParam.u32CropLeft;
-                (pVal->stLdcInfo).u32CropRight = stParam.u32CropRight;
+                CamOsMemcpy(&pIspChDatas->stLdcInfo.stParam, &stLdcParam, sizeof(stLdcParam));
+                pIspChDatas->stLdcInfo.u32CropLeft = stParam.u32CropLeft;
+                pIspChDatas->stLdcInfo.u32CropRight = stParam.u32CropRight;
             }
             CamOsMutexUnlock(&g_stCommonIspDev[0].stIspMutexLock);
             return 0;
@@ -2788,7 +2692,6 @@ void COMMON_ISP_InsideLdcOnline(CommonIspChData_t *pIspChData)
         DRV_ISP_InsideLdcSetEn(handle, &pIspChData->stLdcInfo, 0x01);
         return;
     }
-    return;
 }
 
 void COMMON_ISP_InsideLdcOffline(CommonIspChData_t *pIspChData)
@@ -2801,7 +2704,6 @@ void COMMON_ISP_InsideLdcOffline(CommonIspChData_t *pIspChData)
         DRV_ISP_InsideLdcSetEn(handle, &pIspChData->stLdcInfo, 0);
         return;
     }
-    return;
 }
 
 void COMMON_ISP_InsideLdcUpdate(CommonIspChData_t *pIspChData)
@@ -2814,34 +2716,33 @@ void COMMON_ISP_InsideLdcUpdate(CommonIspChData_t *pIspChData)
         DRV_ISP_InsideLdcConfig(handle, &pIspChData->stLdcInfo);
         return;
     }
-    return;
 }
 
 void COMMON_ISP_3dnrInit(CommonIspChData_t *pIspChData)
 {
-    u16 u16Val;
-    MS_BOOL bVal;
-    DRV_ISP_HANDLE stDRVISPHANDLE;
-    u32 u32Val;
-    MS_U32 stMSU32;
+    u16 u16InHeight2;
+    MS_BOOL bIsFrameMode;
+    DRV_ISP_HANDLE stDrvHnd;
+    u32 u32RotAction2;
+    MS_U32 u32PnDnrEngineToEnableNum;
     Isp3dnrCompressLevel_e stIsp3dnrCompressLevels[3];
 
-    stMSU32 = 0;
+    u32PnDnrEngineToEnableNum = 0;
     stIsp3dnrCompressLevels[0] = eIsp3DNRCompressLevel_0;
     stIsp3dnrCompressLevels[1] = 0;
-    stDRVISPHANDLE = COMMON_ISP_GetDrvHnd(pIspChData->_uIspDevId);
-    if (stDRVISPHANDLE != (DRV_ISP_HANDLE)0)
+    stDrvHnd = COMMON_ISP_GetDrvHnd(pIspChData->_uIspDevId);
+    if (stDrvHnd != (DRV_ISP_HANDLE)0)
     {
-        COMMON_ISP_3dnrGetConfigByLevel(pIspChData->_uIsp3dnrLevel, &stMSU32, stIsp3dnrCompressLevels);
-        if ((*(int *)((int)&(pIspChData->stIsp3dnrHistBufPoolInfo).nMiuAddr + 4) != 0 ||
-             (int)(pIspChData->stIsp3dnrHistBufPoolInfo).nMiuAddr != 0) &&
-            (*(int *)((int)&(pIspChData->stIsp3dnrRefBufPoolInfo).nMiuAddr + 4) != 0 ||
-             (int)(pIspChData->stIsp3dnrRefBufPoolInfo).nMiuAddr != 0))
+        COMMON_ISP_3dnrGetConfigByLevel(pIspChData->_uIsp3dnrLevel, &u32PnDnrEngineToEnableNum, stIsp3dnrCompressLevels);
+        if ((*(int *)((int)&pIspChData->stIsp3dnrHistBufPoolInfo.nMiuAddr + 4) != 0 ||
+             (int)pIspChData->stIsp3dnrHistBufPoolInfo.nMiuAddr != 0) &&
+            (*(int *)((int)&pIspChData->stIsp3dnrRefBufPoolInfo.nMiuAddr + 4) != 0 ||
+             (int)pIspChData->stIsp3dnrRefBufPoolInfo.nMiuAddr != 0))
         {
-            DRV_ISP_ModulePrepare(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_3DNR, (void *)0);
+            DRV_ISP_ModulePrepare(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_3DNR, NULL);
             DRV_ISP_DnrEngineInit(g_stDrvIspHnd + pIspChData->_uIspDevId, 0, &pIspChData->_stIspDnrCfgAttr);
-            bVal = COMMON_ISP_IsFrameMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
-            if (bVal == 0x01)
+            bIsFrameMode = COMMON_ISP_IsFrameMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
+            if (bIsFrameMode == 0x01)
             {
                 DRV_ISP_3dnrManualSwingRounderEnable(g_stDrvIspHnd + pIspChData->_uIspDevId, (u8)pIspChData->_u64IspFrameCount & 1);
             }
@@ -2850,47 +2751,46 @@ void COMMON_ISP_3dnrInit(CommonIspChData_t *pIspChData)
                 DRV_ISP_3dnrAutoSwingRounderEnable(g_stDrvIspHnd + pIspChData->_uIspDevId, 0x01);
             }
         }
-        (pIspChData->_stIspRotCfgAttr).eRotType = pIspChData->_eIspRotationType;
-        u16Val = (pIspChData->_stIspDnrCfgAttr).u16InHeight;
-        (pIspChData->_stIspRotCfgAttr).u16InWidth = (pIspChData->_stIspDnrCfgAttr).u16InWidth;
-        (pIspChData->_stIspRotCfgAttr).u16InHeight = u16Val;
-        DRV_ISP_ModulePrepare(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_ROT, (void *)0);
+        pIspChData->_stIspRotCfgAttr.eRotType = pIspChData->_eIspRotationType;
+        u16InHeight2 = pIspChData->_stIspDnrCfgAttr.u16InHeight;
+        pIspChData->_stIspRotCfgAttr.u16InWidth = pIspChData->_stIspDnrCfgAttr.u16InWidth;
+        pIspChData->_stIspRotCfgAttr.u16InHeight = u16InHeight2;
+        DRV_ISP_ModulePrepare(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_ROT, NULL);
         DRV_ISP_RotEngineInitEx(pIspChData->_uIspDevId, g_stDrvIspHnd + pIspChData->_uIspDevId,
                                 &pIspChData->_stIspRotCfgAttr, &pIspChData->_stIspRotCfgParam);
-        u32Val = (pIspChData->_stIspRotCfgParam).u32RotAction;
-        if (u32Val & 1)
+        u32RotAction2 = pIspChData->_stIspRotCfgParam.u32RotAction;
+        if (u32RotAction2 & 1)
         {
-            (pIspChData->_stIspRotCfgParam).u32RotAction = u32Val & 0xfffffffe;
+            pIspChData->_stIspRotCfgParam.u32RotAction = u32RotAction2 & 0xfffffffe;
         }
-        DRV_ISP_ModuleConfirm(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_ROT, (void *)0);
-        (pIspChData->_stIspMotCfgAttr).bDnrEnable = stMSU32 != 0;
-        (pIspChData->_stIspMotCfgAttr).eRotType = pIspChData->_eIspRotationType;
-        u16Val = (pIspChData->_stIspDnrCfgAttr).u16InHeight;
-        (pIspChData->_stIspMotCfgAttr).u16InWidth = (pIspChData->_stIspDnrCfgAttr).u16InWidth;
-        (pIspChData->_stIspMotCfgAttr).u16InHeight = u16Val;
-        DRV_ISP_ModulePrepare(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_TNR, (void *)0);
-        bVal = COMMON_ISP_IsFrameMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
+        DRV_ISP_ModuleConfirm(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_ROT, NULL);
+        pIspChData->_stIspMotCfgAttr.bDnrEnable = u32PnDnrEngineToEnableNum != 0;
+        pIspChData->_stIspMotCfgAttr.eRotType = pIspChData->_eIspRotationType;
+        u16InHeight2 = pIspChData->_stIspDnrCfgAttr.u16InHeight;
+        pIspChData->_stIspMotCfgAttr.u16InWidth = pIspChData->_stIspDnrCfgAttr.u16InWidth;
+        pIspChData->_stIspMotCfgAttr.u16InHeight = u16InHeight2;
+        DRV_ISP_ModulePrepare(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_TNR, NULL);
+        bIsFrameMode = COMMON_ISP_IsFrameMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
         DRV_ISP_TnrEngineInit(g_stDrvIspHnd + pIspChData->_uIspDevId, &pIspChData->_stIspMotCfgAttr,
-                              (pIspChData->_stIspDnrCfgAttr).eCompressLevel, bVal,
+                              pIspChData->_stIspDnrCfgAttr.eCompressLevel, bIsFrameMode,
                               (u8)pIspChData->_u32IspPipeAction & 0x20);
         if (pIspChData->_u32IspPipeAction & 0x20)
         {
-            pIspChData->_u32IspPipeAction = pIspChData->_u32IspPipeAction & 0xffffffdf;
+            pIspChData->_u32IspPipeAction &= 0xffffffdf;
         }
-        DRV_ISP_ModuleConfirm(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_TNR, (void *)0);
-        DRV_ISP_ModuleConfirm(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_3DNR, (void *)0);
+        DRV_ISP_ModuleConfirm(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_TNR, NULL);
+        DRV_ISP_ModuleConfirm(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_3DNR, NULL);
     }
-    return;
 }
 
 void COMMON_ISP_3dnrDeInit(CommonIspChData_t *pIspChData)
 {
-    DRV_ISP_HANDLE stDRVISPHANDLE;
+    DRV_ISP_HANDLE stDrvHnd;
     MS_U32 uDevId;
 
     uDevId = pIspChData->_uIspDevId;
-    stDRVISPHANDLE = COMMON_ISP_GetDrvHnd(uDevId);
-    if (stDRVISPHANDLE != (DRV_ISP_HANDLE)0)
+    stDrvHnd = COMMON_ISP_GetDrvHnd(uDevId);
+    if (stDrvHnd != (DRV_ISP_HANDLE)0)
     {
         DRV_ISP_DnrEngineDeInit(g_stDrvIspHnd + uDevId, 0);
         DRV_ISP_DnrEngineClockEnable(g_stDrvIspHnd + pIspChData->_uIspDevId, 0, 0);
@@ -2899,43 +2799,41 @@ void COMMON_ISP_3dnrDeInit(CommonIspChData_t *pIspChData)
         DRV_ISP_NeEngineDeInit(g_stDrvIspHnd + pIspChData->_uIspDevId);
         return;
     }
-    return;
 }
 
 void COMMON_ISP_3dnrSoftwareResetAfter1stFrame(CommonIspChData_t *pIspChData)
 {
     DRV_ISP_3aStatisticConfig(g_stDrvIspHnd + pIspChData->_uIspDevId, &pIspChData->_stIspCfgAttr);
-    DRV_ISP_SetAfSource(g_stDrvIspHnd + pIspChData->_uIspDevId, &(pIspChData->_stIspCfgAttr).u8AfSource);
-    return;
+    DRV_ISP_SetAfSource(g_stDrvIspHnd + pIspChData->_uIspDevId, &pIspChData->_stIspCfgAttr.u8AfSource);
 }
 
 void COMMON_ISP_3dnrEnable(CommonIspChData_t *pIspChData, IspRunState_e eIspRunState)
 {
     MS_BOOL bIsFrameMode;
-    DRV_ISP_HANDLE stDRVISPHANDLE;
-    MS_U32 stMSU32;
+    DRV_ISP_HANDLE stDrvHnd;
+    MS_U32 u32PnDnrEngineToEnableNum;
     Isp3dnrCompressLevel_e stIsp3dnrCompressLevels[3];
 
-    stMSU32 = 0;
+    u32PnDnrEngineToEnableNum = 0;
     stIsp3dnrCompressLevels[0] = eIsp3DNRCompressLevel_0;
     stIsp3dnrCompressLevels[1] = 0;
-    stDRVISPHANDLE = COMMON_ISP_GetDrvHnd(pIspChData->_uIspDevId);
-    if (stDRVISPHANDLE != (DRV_ISP_HANDLE)0)
+    stDrvHnd = COMMON_ISP_GetDrvHnd(pIspChData->_uIspDevId);
+    if (stDrvHnd != (DRV_ISP_HANDLE)0)
     {
-        COMMON_ISP_3dnrGetConfigByLevel(pIspChData->_uIsp3dnrLevel, &stMSU32, stIsp3dnrCompressLevels);
+        COMMON_ISP_3dnrGetConfigByLevel(pIspChData->_uIsp3dnrLevel, &u32PnDnrEngineToEnableNum, stIsp3dnrCompressLevels);
         DRV_ISP_DnrEngineClockEnable(g_stDrvIspHnd + pIspChData->_uIspDevId, 0, 0x01);
-        if (stMSU32 != 0)
+        if (u32PnDnrEngineToEnableNum)
         {
             if (pIspChData->_u32IspPipeAction & 2)
             {
                 ISPMID_DBG("Ch:%d FC:%d 3DNR_1st_frame\n", pIspChData->_uIspChnId, (int)pIspChData->_u64IspFrameCount);
-                DRV_ISP_DnrEngineTrigger1stFrame(g_stDrvIspHnd + pIspChData->_uIspDevId, 0, stMSU32 != 0);
-                DRV_ISP_ModulePrepare(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_TNR, (void *)0);
+                DRV_ISP_DnrEngineTrigger1stFrame(g_stDrvIspHnd + pIspChData->_uIspDevId, 0, u32PnDnrEngineToEnableNum != 0);
+                DRV_ISP_ModulePrepare(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_TNR, NULL);
                 bIsFrameMode = COMMON_ISP_IsFrameMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
                 DRV_ISP_TnrEngineInit(g_stDrvIspHnd + pIspChData->_uIspDevId, &pIspChData->_stIspMotCfgAttr,
-                                      (pIspChData->_stIspDnrCfgAttr).eCompressLevel, bIsFrameMode,
+                                      pIspChData->_stIspDnrCfgAttr.eCompressLevel, bIsFrameMode,
                                       (u8)pIspChData->_u32IspPipeAction & 2);
-                DRV_ISP_ModuleConfirm(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_TNR, (void *)0);
+                DRV_ISP_ModuleConfirm(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_TNR, NULL);
             }
             else if (pIspChData->_u32IspPipeAction & 4)
             {
@@ -2943,33 +2841,22 @@ void COMMON_ISP_3dnrEnable(CommonIspChData_t *pIspChData, IspRunState_e eIspRunS
                 COMMON_ISP_3dnrSoftwareResetAfter1stFrame(pIspChData);
             }
         }
-        DRV_ISP_DnrEngineEnable(g_stDrvIspHnd + pIspChData->_uIspDevId, 0, stMSU32 != 0);
-        DRV_ISP_TnrEngineEnable(g_stDrvIspHnd + pIspChData->_uIspDevId, stMSU32 != 0);
+        DRV_ISP_DnrEngineEnable(g_stDrvIspHnd + pIspChData->_uIspDevId, 0, u32PnDnrEngineToEnableNum != 0);
+        DRV_ISP_TnrEngineEnable(g_stDrvIspHnd + pIspChData->_uIspDevId, u32PnDnrEngineToEnableNum != 0);
         if ((pIspChData->_uIsp3dnrLevel != 0) && (pIspChData->_u32IspPipeAction & 8))
         {
             DRV_ISP_TnrEngineUpdate(g_stDrvIspHnd + pIspChData->_uIspDevId,
-                                    (pIspChData->_stIspDnrCfgAttr).eCompressLevel, (u32)pIspChData->_u64IspFrameCount);
+                                    pIspChData->_stIspDnrCfgAttr.eCompressLevel, (u32)pIspChData->_u64IspFrameCount);
         }
     }
-    return;
 }
-
-
-
-
-
-
-
-
 
 void COMMON_ISP_AwbSwitchSourceHdrPipe(CommonIspChData_t *pIspChData)
 {
-    return;
 }
 
 void COMMON_ISP_HistoSwitchSourceHdrPipe(CommonIspChData_t *pIspChData)
 {
-    return;
 }
 
 void COMMON_ISP_AckTie1Cfg(CommonIspChData_t *pIspChData, u32 nPipe, u8 u8AckTieMask)
@@ -2996,12 +2883,12 @@ void COMMON_ISP_AckTie1Cfg(CommonIspChData_t *pIspChData, u32 nPipe, u8 u8AckTie
     HalIspIcpAckTieEnable(g_stDrvIspHnd[pIspChData->_uIspDevId].hHalIspHnd, nPipe, enable);
 next:
     HalIspIsp2SclEnable(g_stDrvIspHnd[pIspChData->_uIspDevId].hHalIspHnd, u8AckTieMask | 1);
-    return;
 }
 
 void COMMON_ISP_RunModeInit(CommonIspChData_t *pIspChData)
 {
-    MS_BOOL bVal;
+    MS_BOOL bIsYuv;
+    MS_BOOL bIsRotMode;
     HAL_ISP_HANDLE stHALISPHANDLE;
     u32 Line;
     MS_U32 uDevId;
@@ -3010,8 +2897,8 @@ void COMMON_ISP_RunModeInit(CommonIspChData_t *pIspChData)
     stHALISPHANDLE = COMMON_ISP_GetHalHnd(uDevId);
     if (stHALISPHANDLE != (HAL_ISP_HANDLE)0)
     {
-        bVal = COMMON_ISP_IsYuv(eCameraPixelFmtDomain_Invalid, pIspChData);
-        if (bVal == 0)
+        bIsYuv = COMMON_ISP_IsYuv(eCameraPixelFmtDomain_Invalid, pIspChData);
+        if (!bIsYuv)
         {
             HalIspSenDataType(g_stDrvIspHnd[uDevId].hHalIspHnd, E_ISP_PIPE_0, E_SEN_DATATYPE_BAYER);
         }
@@ -3019,44 +2906,39 @@ void COMMON_ISP_RunModeInit(CommonIspChData_t *pIspChData)
         {
             HalIspSenDataType(g_stDrvIspHnd[uDevId].hHalIspHnd, E_ISP_PIPE_0, E_SEN_DATATYPE_YUV);
             HalIspSenYcOrder(g_stDrvIspHnd[pIspChData->_uIspDevId].hHalIspHnd, E_ISP_PIPE_0,
-                             (pIspChData->_stIspCfgAttr).eYuvOrder);
+                             pIspChData->_stIspCfgAttr.eYuvOrder);
         }
         HalIspSenBayerFmt(g_stDrvIspHnd[pIspChData->_uIspDevId].hHalIspHnd, E_ISP_PIPE_0,
-                          (pIspChData->_stIspCfgAttr).eSnrBayerID);
+                          pIspChData->_stIspCfgAttr.eSnrBayerID);
         HalIspInputImageResolution(g_stDrvIspHnd[pIspChData->_uIspDevId].hHalIspHnd, E_ISP_PIPE_0,
-                                   (pIspChData->_stIspCfgAttr).u16InWidth - 1,
-                                   (pIspChData->_stIspCfgAttr).u16InHeight - 1);
-        HalIspSetLineCountInt0(g_stDrvIspHnd[pIspChData->_uIspDevId].hHalIspHnd, (pIspChData->_stIspCfgAttr).tCrop.h);
-        bVal = COMMON_ISP_IsRotMode(pIspChData->_eIspRotationType);
-        if (bVal == 0)
+                                   pIspChData->_stIspCfgAttr.u16InWidth - 1,
+                                   pIspChData->_stIspCfgAttr.u16InHeight - 1);
+        HalIspSetLineCountInt0(g_stDrvIspHnd[pIspChData->_uIspDevId].hHalIspHnd, pIspChData->_stIspCfgAttr.tCrop.h);
+        bIsRotMode = COMMON_ISP_IsRotMode(pIspChData->_eIspRotationType);
+        if (!bIsRotMode)
         {
-            Line = (pIspChData->_stIspCfgAttr).tCrop.h;
+            Line = pIspChData->_stIspCfgAttr.tCrop.h;
         }
         else
         {
-            Line = (pIspChData->_stIspCfgAttr).tCrop.w;
+            Line = pIspChData->_stIspCfgAttr.tCrop.w;
         }
         HalIspSetIspOutputLineCountInt(g_stDrvIspHnd[pIspChData->_uIspDevId].hHalIspHnd, E_ISP_PIPE_0, Line);
-        COMMON_ISP_AckTie1Cfg(pIspChData, 0, (pIspChData->_stIspCfgAttr).u8IspAckTie1Mask);
-        DRV_ISP_ModulePrepare(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_HDR, (void *)0);
-        DRV_ISP_ModuleConfirm(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_HDR, (void *)0);
+        COMMON_ISP_AckTie1Cfg(pIspChData, 0, pIspChData->_stIspCfgAttr.u8IspAckTie1Mask);
+        DRV_ISP_ModulePrepare(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_HDR, NULL);
+        DRV_ISP_ModuleConfirm(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_HDR, NULL);
         return;
     }
-    return;
 }
-
-
-
-
 
 void COMMON_ISP_PipeActionUpdate(CommonIspChData_t *pIspChData)
 {
     MS_BOOL bVal;
-    u32 u32Val;
-    u32 u32Val2;
+    u32 u32IspPipeAction;
+    u32 u32IspPipeAction2;
     MS_BOOL bVal2;
 
-    if (pIspChData == (CommonIspChData_t *)0)
+    if (!pIspChData)
     {
         return;
     }
@@ -3068,48 +2950,47 @@ void COMMON_ISP_PipeActionUpdate(CommonIspChData_t *pIspChData)
                                                                                                                                   (pIspChData->_u64IspFrameCount < 3))))))
     {
         bVal2 = false;
-        pIspChData->_u32IspPipeAction = pIspChData->_u32IspPipeAction | 1;
+        pIspChData->_u32IspPipeAction |= 1;
     }
     else
     {
         bVal2 = (pIspChData->_u32IspPipeAction & 1) != 0;
         if (bVal2)
         {
-            pIspChData->_u32IspPipeAction = pIspChData->_u32IspPipeAction & 0xfffffffe;
+            pIspChData->_u32IspPipeAction &= 0xfffffffe;
         }
     }
-    u32Val = pIspChData->_u32IspPipeAction;
-    if ((u32Val & 1) || (bVal2))
+    u32IspPipeAction = pIspChData->_u32IspPipeAction;
+    if ((u32IspPipeAction & 1) || (bVal2))
     {
-        u32Val2 = u32Val | 2;
+        u32IspPipeAction2 = u32IspPipeAction | 2;
     }
-    else if (u32Val & 2)
+    else if (u32IspPipeAction & 2)
     {
-        u32Val2 = (u32Val & 0xfffffffd) | 12;
+        u32IspPipeAction2 = (u32IspPipeAction & 0xfffffffd) | 12;
     }
     else
     {
-        if (!(u32Val & 4))
+        if (!(u32IspPipeAction & 4))
             goto next;
-        u32Val2 = u32Val & 0xfffffffb;
+        u32IspPipeAction2 = u32IspPipeAction & 0xfffffffb;
     }
-    pIspChData->_u32IspPipeAction = u32Val2;
+    pIspChData->_u32IspPipeAction = u32IspPipeAction2;
 next:
-    u32Val = pIspChData->_u32IspPipeAction;
+    u32IspPipeAction = pIspChData->_u32IspPipeAction;
     if (pIspChData->_u64IspFrameCount == 1)
     {
-        u32Val2 = u32Val | 0x10;
+        u32IspPipeAction2 = u32IspPipeAction | 0x10;
     }
     else
     {
-        if (!(u32Val & 0x10))
+        if (!(u32IspPipeAction & 0x10))
         {
             return;
         }
-        u32Val2 = u32Val & 0xffffffef;
+        u32IspPipeAction2 = u32IspPipeAction & 0xffffffef;
     }
-    pIspChData->_u32IspPipeAction = u32Val2;
-    return;
+    pIspChData->_u32IspPipeAction = u32IspPipeAction2;
 }
 
 int COMMON_ISP_FullConfig(CommonIspChData_t *pIspChData, IspRunState_e eIspRunState)
@@ -3121,7 +3002,7 @@ int COMMON_ISP_FullConfig(CommonIspChData_t *pIspChData, IspRunState_e eIspRunSt
     void *pVal;
     u32 u32Val;
     IspRunMode_e eMode;
-    u32 u32Val2;
+    u32 u32IspDevId;
     MS_BOOL bVal3;
     BufPoolHandle Handle;
     BufHandle hBuf;
@@ -3135,14 +3016,14 @@ int COMMON_ISP_FullConfig(CommonIspChData_t *pIspChData, IspRunState_e eIspRunSt
     if (eIspRunState == E_ISP_STATE_RUNTIME)
     {
         bVal2 = COMMON_ISP_IsRealtimeMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
-        if ((bVal2 == 0) || (pIspChData->_u32CountSkip3a == 0))
+        if (bVal2 == 0 || pIspChData->_u32CountSkip3a == 0)
         {
             bVal = true;
         }
         else
         {
             bVal = false;
-            pIspChData->_u32CountSkip3a = pIspChData->_u32CountSkip3a - 1;
+            pIspChData->_u32CountSkip3a--;
         }
         bVal3 = true;
         COMMON_ISP_PipeActionUpdate(pIspChData);
@@ -3186,12 +3067,12 @@ int COMMON_ISP_FullConfig(CommonIspChData_t *pIspChData, IspRunState_e eIspRunSt
     {
         HalIspSetDebugFenceID(g_stDrvIspHnd[pIspChData->_uIspDevId].hHalIspHnd, 3, (u16)pIspChData->_uIspChnId);
         bVal2 = COMMON_ISP_IsRealtimeMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
-        if (bVal2 != 0)
+        if (bVal2)
         {
             COMMON_ISP_SelectIspPipeSource(pIspChData);
         }
-        COMMON_ISP_WdrInit(pIspChData, (pIspChData->stIspWdrBufPoolInfo).nMiuAddr,
-                           (pIspChData->stIspWdrSmaBufPoolInfo).nMiuAddr);
+        COMMON_ISP_WdrInit(pIspChData, pIspChData->stIspWdrBufPoolInfo.nMiuAddr,
+                           pIspChData->stIspWdrSmaBufPoolInfo.nMiuAddr);
         COMMON_ISP_RunModeInit(pIspChData);
         COMMON_ISP_HdrPipeInit(pIspChData);
         COMMON_ISP_3dnrInit(pIspChData);
@@ -3209,7 +3090,7 @@ int COMMON_ISP_FullConfig(CommonIspChData_t *pIspChData, IspRunState_e eIspRunSt
         COMMON_ISP_3dnrEnable(pIspChData, eIspRunState);
     next3:
         COMMON_ISP_3aIqConfig(pIspChData);
-        COMMON_ISP_AckTie1Cfg(pIspChData, 0, (pIspChData->_stIspCfgAttr).u8IspAckTie1Mask);
+        COMMON_ISP_AckTie1Cfg(pIspChData, 0, pIspChData->_stIspCfgAttr.u8IspAckTie1Mask);
         pIspChData->_bIsRunStateExecIspPipe = 0;
         if (bVal)
             goto next4;
@@ -3227,7 +3108,7 @@ int COMMON_ISP_FullConfig(CommonIspChData_t *pIspChData, IspRunState_e eIspRunSt
         ((pIspChData->_uIspCtrlFlag & 0x73) == 0))
         goto next6;
     bVal2 = COMMON_ISP_IsRealtimeMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
-    if ((g_stCommonIspDev[pIspChData->_uIspDevId].bIspSuspendStatus == 0x01) && (bVal2 == 0x01))
+    if (g_stCommonIspDev[pIspChData->_uIspDevId].bIspSuspendStatus == 0x01 && bVal2 == 0x01)
     {
         stMSU32 = COMMON_ISP_ChnOpenedNum(pIspChData->_uIspDevId);
         if (stMSU32 == 1)
@@ -3242,25 +3123,25 @@ int COMMON_ISP_FullConfig(CommonIspChData_t *pIspChData, IspRunState_e eIspRunSt
     }
     else
     {
-        if (bVal2 != 0)
+        if (bVal2)
             goto next5;
         hBuf = BufPoolGet(Handle);
     }
     pIspChData->hIspStatsBufWorkingHnd = hBuf;
     if (hBuf != (BufHandle)0)
     {
-        u32Val2 = pIspChData->_uIspDevId;
+        u32IspDevId = pIspChData->_uIspDevId;
         nMiuAddr = BufGetMiuAddr(hBuf);
         pVal = BufGetVirtAddr(hBuf);
         u32Val = BufPoolGetElmSize(pIspChData->hIspStatsBufPoolHnd);
-        DRV_ISP_AssignHwStatisticsBuffer(g_stDrvIspHnd + u32Val2, nMiuAddr, pVal, u32Val);
+        DRV_ISP_AssignHwStatisticsBuffer(g_stDrvIspHnd + u32IspDevId, nMiuAddr, pVal, u32Val);
         pVal = BufGetVirtAddr(hBuf);
         u32Val = BufPoolGetElmSize(pIspChData->hIspStatsBufPoolHnd);
         (*g_stCommonIspDev[pIspChData->_uIspDevId]._stIspMemAlloc.flush_cache)(pVal, u32Val);
     }
 next6:
     bVal2 = COMMON_ISP_IsRealtimeMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
-    if (bVal2 == 0)
+    if (!bVal2)
     {
         if (eIspRunState != E_ISP_STATE_RUNTIME)
         {
@@ -3273,53 +3154,51 @@ next6:
     }
     HalIspSetDebugFenceID(g_stDrvIspHnd[pIspChData->_uIspDevId].hHalIspHnd, 0, (u16)pIspChData->_u64IspFrameCount);
     bVal2 = COMMON_ISP_IsRealtimeMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
-    if ((bVal2 != 0) && (eIspRunState == E_ISP_STATE_INIT))
+    if (bVal2 != 0 && eIspRunState == E_ISP_STATE_INIT)
     {
         DRV_ISP_EnableHwRegShadow(g_stDrvIspHnd + pIspChData->_uIspDevId, 0, 0x01);
     }
     return 0;
 }
 
-
-
 void COMMON_ISP_3aFrameCntInit(CommonIspChData_t *pIspChData, u32 nSerialCh)
 {
-    MS_BOOL bVal;
-    u32 u32Val;
+    MS_BOOL bIspInject3aProc;
+    u32 u32AEGainDelay;
     u32 u32Val2;
     u32 u32Val3;
-    u32 u32Val4;
+    u32 u32AEShutterDelay;
 
-    if (pIspChData != (CommonIspChData_t *)0)
+    if (pIspChData)
     {
-        u32Val = (pIspChData->_stIspSnrInfo).nAEGainDelay;
-        u32Val4 = (pIspChData->_stIspSnrInfo).nAEShutterDelay;
-        u32Val2 = u32Val;
-        if (u32Val < u32Val4)
+        u32AEGainDelay = pIspChData->_stIspSnrInfo.nAEGainDelay;
+        u32AEShutterDelay = pIspChData->_stIspSnrInfo.nAEShutterDelay;
+        u32Val2 = u32AEGainDelay;
+        if (u32AEGainDelay < u32AEShutterDelay)
         {
-            u32Val2 = u32Val4;
+            u32Val2 = u32AEShutterDelay;
         }
-        if (u32Val2 == 0)
+        if (!u32Val2)
         {
-            (pIspChData->stIsp3aFrameCntInfo)._u32FrmCntDiffSnrShutter = 0;
-            (pIspChData->stIsp3aFrameCntInfo)._u32FrmCntDiffSnrGain = 0;
+            pIspChData->stIsp3aFrameCntInfo._u32FrmCntDiffSnrShutter = 0;
+            pIspChData->stIsp3aFrameCntInfo._u32FrmCntDiffSnrGain = 0;
             u32Val3 = 1;
         }
         else
         {
             u32Val3 = u32Val2 - 1;
-            (pIspChData->stIsp3aFrameCntInfo)._u32FrmCntDiffSnrShutter = u32Val2 - u32Val4;
-            (pIspChData->stIsp3aFrameCntInfo)._u32FrmCntDiffSnrGain = u32Val2 - u32Val;
+            pIspChData->stIsp3aFrameCntInfo._u32FrmCntDiffSnrShutter = u32Val2 - u32AEShutterDelay;
+            pIspChData->stIsp3aFrameCntInfo._u32FrmCntDiffSnrGain = u32Val2 - u32AEGainDelay;
         }
-        (pIspChData->stIsp3aFrameCntInfo).nIsp3aFramePeriodTotal = 3;
-        (pIspChData->stIsp3aFrameCntInfo).nIsp3aFrameCountDoAe = 7;
-        (pIspChData->stIsp3aFrameCntInfo).nIsp3aFrameCountDoAwb = 7;
-        (pIspChData->stIsp3aFrameCntInfo).nIsp3aFrameCountDoAwbPerFrame = 3;
-        bVal = pIspChData->_bIspInject3aProc;
-        (pIspChData->stIsp3aFrameCntInfo)._u32FrmCntDiffIspGain = u32Val3;
-        (pIspChData->stIsp3aFrameCntInfo)._u32FrmCntDiffApplyIq = 1;
-        (pIspChData->stIsp3aFrameCntInfo).nIsp3aFrameCountSetGain = 1;
-        if (bVal == 0)
+        pIspChData->stIsp3aFrameCntInfo.nIsp3aFramePeriodTotal = 3;
+        pIspChData->stIsp3aFrameCntInfo.nIsp3aFrameCountDoAe = 7;
+        pIspChData->stIsp3aFrameCntInfo.nIsp3aFrameCountDoAwb = 7;
+        pIspChData->stIsp3aFrameCntInfo.nIsp3aFrameCountDoAwbPerFrame = 3;
+        bIspInject3aProc = pIspChData->_bIspInject3aProc;
+        pIspChData->stIsp3aFrameCntInfo._u32FrmCntDiffIspGain = u32Val3;
+        pIspChData->stIsp3aFrameCntInfo._u32FrmCntDiffApplyIq = 1;
+        pIspChData->stIsp3aFrameCntInfo.nIsp3aFrameCountSetGain = 1;
+        if (!bIspInject3aProc)
         {
             u32Val3 = 1;
         }
@@ -3327,10 +3206,10 @@ void COMMON_ISP_3aFrameCntInit(CommonIspChData_t *pIspChData, u32 nSerialCh)
         {
             u32Val3 = 7;
         }
-        (pIspChData->stIsp3aFrameCntInfo).nIsp3aFrameCountDoIq = u32Val3;
-        (pIspChData->stIsp3aFrameCntInfo).nIsp3aFrameCountSetShutter = 1;
-        (pIspChData->stIsp3aFrameCntInfo).nIsp3aFrameCountShadowFrameStart = 2;
-        (pIspChData->stIsp3aFrameCntInfo).nIsp3aFrameCountShadowFrameEnd = 2;
+        pIspChData->stIsp3aFrameCntInfo.nIsp3aFrameCountDoIq = u32Val3;
+        pIspChData->stIsp3aFrameCntInfo.nIsp3aFrameCountSetShutter = 1;
+        pIspChData->stIsp3aFrameCntInfo.nIsp3aFrameCountShadowFrameStart = 2;
+        pIspChData->stIsp3aFrameCntInfo.nIsp3aFrameCountShadowFrameEnd = 2;
         pIspChData->u32ApplyIQFsCnt = 0;
         pIspChData->u32ApplyIQFsLostCnt = 0;
         pIspChData->u32ApplyDGainCnt = 0;
@@ -3338,7 +3217,6 @@ void COMMON_ISP_3aFrameCntInit(CommonIspChData_t *pIspChData, u32 nSerialCh)
         pIspChData->u32MloadProcCnt = 0;
         pIspChData->u32MloadLostCnt = 0;
     }
-    return;
 }
 
 MS_U32 COMMON_ISP_GetBypassCus3A(u32 nDevId, u32 nCh)
@@ -3350,7 +3228,7 @@ void COMMON_ISP_SetBypassCus3A(MS_U32 nDevId, MS_U32 nCh, MS_U32 u32Mode, MS_BOO
 {
     MS_U32 stMSU32;
 
-    if (bIsBypass == 0)
+    if (!bIsBypass)
     {
         stMSU32 = g_u32IspBypassCus3A[nDevId][nCh] & ~u32Mode;
     }
@@ -3361,40 +3239,37 @@ void COMMON_ISP_SetBypassCus3A(MS_U32 nDevId, MS_U32 nCh, MS_U32 u32Mode, MS_BOO
     g_u32IspBypassCus3A[nDevId][nCh] = stMSU32;
     stMSU32 = nCh;
     ISPMID_DBG("[%s][%d][%d] g_u32IspBypassCus3A = 0x%x\n", __FUNCTION__, nDevId, nCh, g_u32IspBypassCus3A[nDevId][nCh]);
-    return;
 }
-
-
 
 int COMMON_ISP_GetStatusChnCus3A(u32 nDevId, uint nSerialCh, Cus3AEnable_t *pEn)
 {
-    CommonIspChData_t *pVal;
+    CommonIspChData_t *pIspChDatas;
 
-    pVal = g_stCommonIspDev[nDevId]._pIspChDatas[nSerialCh];
-    if ((nSerialCh > 0x1f) || (pVal == (CommonIspChData_t *)0))
+    pIspChDatas = g_stCommonIspDev[nDevId]._pIspChDatas[nSerialCh];
+    if (nSerialCh > 0x1f || !pIspChDatas)
     {
         ISPMID_ERR("%s, ch:%u data:NULL\n", __FUNCTION__, nSerialCh);
         return -1;
     }
-    if ((pEn == (Cus3AEnable_t *)0) || (!(pVal->_uIspCus3aFlag & 0x10)))
+    if ((!pEn) || (!(pIspChDatas->_uIspCus3aFlag & 0x10)))
     {
         pEn->bAE = 0;
-        if (pEn != (Cus3AEnable_t *)0)
+        if (pEn)
             goto next2;
     next:
         pEn->bAWB = 0;
-        if (pEn == (Cus3AEnable_t *)0)
+        if (!pEn)
             goto next3;
     }
     else
     {
         pEn->bAE = 0x01;
     next2:
-        if (!(pVal->_uIspCus3aFlag & 0x20))
+        if (!(pIspChDatas->_uIspCus3aFlag & 0x20))
             goto next;
         pEn->bAWB = 0x01;
     }
-    if (pVal->_uIspCus3aFlag & 0x40)
+    if (pIspChDatas->_uIspCus3aFlag & 0x40)
     {
         pEn->bAF = 0x01;
         return 0;
@@ -3406,7 +3281,7 @@ next3:
 
 int COMMON_ISP_EnableChnCus3A(u32 nDevId, unsigned int nSerialCh, u32 uCus3aFlag)
 {
-    u32 u32Val;
+    u32 u32IspCus3aFlag;
     int s32Val;
     MS_U32 stMSU32;
     CommonIspChData_t *pIspChData;
@@ -3414,10 +3289,9 @@ int COMMON_ISP_EnableChnCus3A(u32 nDevId, unsigned int nSerialCh, u32 uCus3aFlag
     pIspChData = g_stCommonIspDev[nDevId]._pIspChDatas[nSerialCh];
     if (nSerialCh < 0x20)
     {
-        if (pIspChData == (CommonIspChData_t *)0)
+        if (!pIspChData)
         {
-            u32Val = IspLogGetEn();
-            if ((u32Val & 8) == 0)
+            if ((IspLogGetEn() & 8) == 0)
             {
                 return 0;
             }
@@ -3425,40 +3299,40 @@ int COMMON_ISP_EnableChnCus3A(u32 nDevId, unsigned int nSerialCh, u32 uCus3aFlag
         }
         else
         {
-            u32Val = pIspChData->_uIspCus3aFlag;
+            u32IspCus3aFlag = pIspChData->_uIspCus3aFlag;
             if ((((uCus3aFlag & 0x10) == 0) ||
                  (stMSU32 = COMMON_ISP_GetBypassCus3A(nDevId, nSerialCh), stMSU32 & 1)) ||
                 (!(pIspChData->_uIspCtrlFlag & 0x10)))
             {
-                u32Val &= 0xffffffef;
+                u32IspCus3aFlag &= 0xffffffef;
             }
             else
             {
-                u32Val |= 0x10;
+                u32IspCus3aFlag |= 0x10;
             }
-            pIspChData->_uIspCus3aFlag = u32Val;
+            pIspChData->_uIspCus3aFlag = u32IspCus3aFlag;
             if (((uCus3aFlag & 0x20) &&
                  (stMSU32 = COMMON_ISP_GetBypassCus3A(nDevId, nSerialCh), !(stMSU32 & 2))) &&
                 (pIspChData->_uIspCtrlFlag & 0x20))
             {
-                u32Val |= 0x20;
+                u32IspCus3aFlag |= 0x20;
             }
             else
             {
-                u32Val &= 0xffffffdf;
+                u32IspCus3aFlag &= 0xffffffdf;
             }
-            pIspChData->_uIspCus3aFlag = u32Val;
+            pIspChData->_uIspCus3aFlag = u32IspCus3aFlag;
             if (((uCus3aFlag & 0x40) &&
                  (stMSU32 = COMMON_ISP_GetBypassCus3A(nDevId, nSerialCh), !(stMSU32 & 4))) &&
                 (pIspChData->_uIspCtrlFlag & 0x40))
             {
-                u32Val |= 0x40;
+                u32IspCus3aFlag |= 0x40;
             }
             else
             {
-                u32Val &= 0xffffffbf;
+                u32IspCus3aFlag &= 0xffffffbf;
             }
-            pIspChData->_uIspCus3aFlag = u32Val & 0xfffffeff;
+            pIspChData->_uIspCus3aFlag = u32IspCus3aFlag & 0xfffffeff;
             COMMON_ISP_3aFrameCntInit(pIspChData, nSerialCh);
         }
         s32Val = 0;
@@ -3473,31 +3347,31 @@ int COMMON_ISP_EnableChnCus3A(u32 nDevId, unsigned int nSerialCh, u32 uCus3aFlag
 
 int COMMON_ISP_EnableCus3A(u32 nDevId, uint nSerialCh, Cus3AEnable_t *pEn)
 {
-    u32 u32Val;
+    u32 u32IspCus3aFlags;
     MS_U32 stMSU32;
     u32 uCus3aFlag;
 
-    if ((nDevId != 0) || (nSerialCh > 0x1f))
+    if (nDevId != 0 || nSerialCh > 0x1f)
     {
         ISPMID_ERR("[%s] nDevId[%d] or ch[%d] out-of-range!\n", __FUNCTION__, nDevId, nSerialCh);
         return -1;
     }
-    u32Val = g_stCommonIspDev[0]._uIspCus3aFlags[nSerialCh];
-    if (((pEn == (Cus3AEnable_t *)0) || (pEn->bAE == 0)) ||
+    u32IspCus3aFlags = g_stCommonIspDev[0]._uIspCus3aFlags[nSerialCh];
+    if (((!pEn) || (pEn->bAE == 0)) ||
         (stMSU32 = COMMON_ISP_GetBypassCus3A(0, nSerialCh), stMSU32 & 1))
     {
-        g_stCommonIspDev[0]._uIspCus3aFlags[nSerialCh] = u32Val & 0xffffffef;
-        if (pEn != (Cus3AEnable_t *)0)
+        g_stCommonIspDev[0]._uIspCus3aFlags[nSerialCh] = u32IspCus3aFlags & 0xffffffef;
+        if (pEn)
             goto next2;
     next:
         g_stCommonIspDev[0]._uIspCus3aFlags[nSerialCh] =
             g_stCommonIspDev[0]._uIspCus3aFlags[nSerialCh] & 0xffffffdf;
-        if (pEn != (Cus3AEnable_t *)0)
+        if (pEn)
             goto next3;
     }
     else
     {
-        g_stCommonIspDev[0]._uIspCus3aFlags[nSerialCh] = u32Val | 0x10;
+        g_stCommonIspDev[0]._uIspCus3aFlags[nSerialCh] = u32IspCus3aFlags | 0x10;
     next2:
         if ((pEn->bAWB == 0) ||
             (stMSU32 = COMMON_ISP_GetBypassCus3A(0, nSerialCh), stMSU32 & 2))
@@ -3516,7 +3390,7 @@ int COMMON_ISP_EnableCus3A(u32 nDevId, uint nSerialCh, Cus3AEnable_t *pEn)
 next4:
     g_stCommonIspDev[0]._uIspCus3aFlags[nSerialCh] = uCus3aFlag;
     COMMON_ISP_EnableChnCus3A(0, nSerialCh, uCus3aFlag);
-    if ((pEn != (Cus3AEnable_t *)0))
+    if ((pEn != NULL))
     {
         ISPMID_INFO(KERN_WARNING "[%d][%d] AE=%d, AWB=%d, AF=%d, nFlagCus3A = 0x%02X\n", 0, nSerialCh, (u32)pEn->bAE, (u32)pEn->bAWB, (u32)pEn->bAF, g_stCommonIspDev[0]._uIspCus3aFlags[nSerialCh]);
     }
@@ -3530,9 +3404,9 @@ int COMMON_ISP_EnableChnInject3aProc(u32 nDevId, u32 nSerialCh, MS_BOOL bInject3
     CommonIspChData_t *pIspChData;
 
     pIspChData = g_stCommonIspDev[nDevId]._pIspChDatas[nSerialCh];
-    if ((nDevId == 0) && (nSerialCh < 0x20))
+    if (nDevId == 0 && nSerialCh < 0x20)
     {
-        if (pIspChData == (CommonIspChData_t *)0)
+        if (!pIspChData)
         {
             u32Val = IspLogGetEn();
             s32Val = 0;
@@ -3563,10 +3437,10 @@ int COMMON_ISP_EnableInject3aProcs(u32 nDevId, u32 nSerialCh, CusInject3AEnable_
     int s32Val;
     MS_BOOL bInject3aEn;
 
-    if ((nDevId == 0) && (nSerialCh < 0x20))
+    if (nDevId == 0 && nSerialCh < 0x20)
     {
         bInject3aEn = 0;
-        if ((pEn != (CusInject3AEnable_t *)0) && (bInject3aEn = 0, pEn->bInject3A != 0))
+        if ((pEn != NULL) && (bInject3aEn = 0, pEn->bInject3A != 0))
         {
             bInject3aEn = 0x01;
         }
@@ -3598,22 +3472,20 @@ int COMMON_ISP_Cus3aTriggerEvent(u32 nDevId, u32 nSerialCh, CUS3A_ALGO_TYPE_e eT
 
     u32Val2 = nDevId;
     u32Val3 = nSerialCh;
-    if ((nDevId == 0) && (nSerialCh < 0x20))
+    if (nDevId == 0 && nSerialCh < 0x20)
     {
-        if (g_stCommonIspDev[0]._pIspChDatas[nSerialCh] != (CommonIspChData_t *)0)
+        if (g_stCommonIspDev[0]._pIspChDatas[nSerialCh])
         {
             u32Val2 = nSerialCh;
             COMMON_ISP_PROC_Cus3aTriggerAlgoEvent(g_stCommonIspDev[0]._pIspChDatas[nSerialCh], eType, bEn);
-            u32Val = IspLogGetEn();
-            if ((u32Val & 8) != 0)
+            if ((IspLogGetEn() & 8) != 0)
             {
                 CamOsPrintf(KERN_WARNING "[%d][%d] Trigger Algo Event, type: %u en: %d\n", 0, nSerialCh, eType, (u32)bEn);
                 return 0;
             }
             return 0;
         }
-        u32Val = IspLogGetEn();
-        if (!(u32Val & 2))
+        if (!(IspLogGetEn() & 2))
         {
             return -1;
         }
@@ -3622,8 +3494,7 @@ int COMMON_ISP_Cus3aTriggerEvent(u32 nDevId, u32 nSerialCh, CUS3A_ALGO_TYPE_e eT
     }
     else
     {
-        u32Val = IspLogGetEn();
-        if (!(u32Val & 2))
+        if (!(IspLogGetEn() & 2))
         {
             return -1;
         }
@@ -3642,7 +3513,7 @@ CameraPixelFmtDomain_e COMMON_ISP_MiPixelFormatToDomain(MI_SYS_PixelFormat_e eFm
     {
         CVar1 = eCameraPixelFmtDomain_NV12;
     next:
-        if (u32DmaFbcEn == 0)
+        if (!u32DmaFbcEn)
         {
             return CVar1;
         }
@@ -3674,7 +3545,7 @@ CameraPixelFmtDomain_e COMMON_ISP_MiPixelFormatToDomain(MI_SYS_PixelFormat_e eFm
             }
             goto next;
         }
-        if (u32DmaFbcEn == 0)
+        if (!u32DmaFbcEn)
         {
             return eCameraPixelFmtDomain_Bayer16BPP;
         }
@@ -3695,13 +3566,6 @@ next3:
     }
     return CVar1;
 }
-
-
-
-
-
-
-
 
 CameraBayerID_e COMMON_ISP_MiPixelFormatToBayerId(MI_SYS_PixelFormat_e eFmt)
 {
@@ -3726,7 +3590,7 @@ CameraYuvOrder_e COMMON_ISP_MiPixelFormatToYuvOrder(MI_SYS_PixelFormat_e eFmt, M
 
     if (eFmt == E_MI_SYS_PIXEL_FRAME_YUV422_YVYU)
     {
-        if ((pSwapYC != (MS_BOOL *)0) && (pSwapUV != (MS_BOOL *)0))
+        if (pSwapYC != NULL && pSwapUV != NULL)
         {
             *pSwapYC = 0x01;
             *pSwapUV = 0x01;
@@ -3735,7 +3599,7 @@ CameraYuvOrder_e COMMON_ISP_MiPixelFormatToYuvOrder(MI_SYS_PixelFormat_e eFmt, M
     }
     if (eFmt == E_MI_SYS_PIXEL_FRAME_YUV422_VYUY)
     {
-        if ((pSwapYC != (MS_BOOL *)0) && (pSwapUV != (MS_BOOL *)0))
+        if (pSwapYC != NULL && pSwapUV != NULL)
         {
             *pSwapYC = 0;
             *pSwapUV = 0x01;
@@ -3746,7 +3610,7 @@ CameraYuvOrder_e COMMON_ISP_MiPixelFormatToYuvOrder(MI_SYS_PixelFormat_e eFmt, M
     {
         if (eFmt == E_MI_SYS_PIXEL_FRAME_YUV422_UYVY)
         {
-            if ((pSwapYC != (MS_BOOL *)0) && (pSwapUV != (MS_BOOL *)0))
+            if (pSwapYC != NULL && pSwapUV != NULL)
             {
                 *pSwapYC = 0;
                 *pSwapUV = 0;
@@ -3754,9 +3618,9 @@ CameraYuvOrder_e COMMON_ISP_MiPixelFormatToYuvOrder(MI_SYS_PixelFormat_e eFmt, M
             return E_CAMERA_YUV422_UYVY;
         }
         stCameraYuvOrdere = E_CAMERA_YUV422_YUYV;
-        if (pSwapYC != (MS_BOOL *)0)
+        if (pSwapYC)
         {
-            if (pSwapUV != (MS_BOOL *)0)
+            if (pSwapUV)
             {
                 *pSwapYC = 0x01;
                 *pSwapUV = 0;
@@ -3789,7 +3653,7 @@ void COMMON_ISP_3aIqCreate(CommonIspChData_t *pIspChData, IspAlgoInputHandle *pA
     AeHandle stAeHandle;
     AwbHandle stAwbHandle;
     IqCfgHandle stIqCfgHandle;
-    u32 u32Val;
+    u32 u32IspIqActIndex;
     IqInfo_t *dest;
     int s32Val;
     IQDEBUG_t *dest_00;
@@ -3806,69 +3670,69 @@ void COMMON_ISP_3aIqCreate(CommonIspChData_t *pIspChData, IspAlgoInputHandle *pA
         .IQ_DEBUG_IRIDX_THRD_4 = 200,
     };
 
-    if ((pIspChData->tAe).hAe == (AeHandle)0)
+    if (pIspChData->tAe.hAe == (AeHandle)0)
     {
-        stAeHandle = DrvAeInit((ISP_CFG_BUF_HANDLE)0, (AeInitParam_t *)0, (AeInput_t *)0,
+        stAeHandle = DrvAeInit((ISP_CFG_BUF_HANDLE)0, NULL, NULL,
                                (AeOutput_t *)0);
-        (pIspChData->tAe).hAe = stAeHandle;
+        pIspChData->tAe.hAe = stAeHandle;
     }
-    if ((pIspChData->tAwb).hAwb == (AwbHandle)0)
+    if (pIspChData->tAwb.hAwb == (AwbHandle)0)
     {
-        stAwbHandle = DrvAwbInit((ISP_CFG_BUF_HANDLE)0, (AwbInput_t *)0, (AwbOutput_t *)0);
-        (pIspChData->tAwb).hAwb = stAwbHandle;
+        stAwbHandle = DrvAwbInit((ISP_CFG_BUF_HANDLE)0, NULL, NULL);
+        pIspChData->tAwb.hAwb = stAwbHandle;
     }
     dest_00 = &pIspChData->tIq[0].tIqDbg;
     CamOsMemcpy(dest_00, (void *)&tIqDbgDefault, 0x98);
-    (pAlgoInputHandle->iq).nSize = 0xa8;
-    (pAlgoInputHandle->iq).nTotalGain = 0x400;
-    (pAlgoInputHandle->iq).nShutter = 0x8235;
-    (pAlgoInputHandle->iq).nIspGain = 0x400;
-    (pAlgoInputHandle->iq).nIspGainHDR = 0x400;
-    (pAlgoInputHandle->iq).nAwbGx1024 = 0x400;
-    (pAlgoInputHandle->iq).nAwbBx1024 = 0x400;
-    (pAlgoInputHandle->iq).nChipTemp = 0x24;
-    (pAlgoInputHandle->iq).nSensorTemp = 0x24;
-    (pAlgoInputHandle->iq).nWdrRatiox1024 = 0x400;
-    (pAlgoInputHandle->iq).nColorTemp = 0x16a8;
-    (pAlgoInputHandle->iq).nAwbRx1024 = 0x400;
-    (pAlgoInputHandle->iq).nMultiLS_CaliCCM[8] = 0x400;
-    (pAlgoInputHandle->iq).nMultiLS_CaliCCM[0] = 0x400;
-    (pAlgoInputHandle->iq).nMultiLS_CaliCCM[1] = 0;
-    (pAlgoInputHandle->iq).nMultiLS_CaliCCM[2] = 0;
-    (pAlgoInputHandle->iq).nMultiLS_CaliCCM[3] = 0;
-    (pAlgoInputHandle->iq).nMultiLS_CaliCCM[4] = 0x400;
-    (pAlgoInputHandle->iq).nMultiLS_CaliCCM[5] = 0;
-    (pAlgoInputHandle->iq).nMultiLS_CaliCCM[6] = 0;
-    (pAlgoInputHandle->iq).nMultiLS_CaliCCM[7] = 0;
-    (pAlgoInputHandle->iq).nIrindex = 0;
-    (pAlgoInputHandle->iq).nCropSizeW = 0x780;
-    (pAlgoInputHandle->iq).tAvgs = (ISPAESample_t *)0;
-    (pAlgoInputHandle->iq).nCropSizeH = 0x438;
-    (pAlgoInputHandle->iq).nAvgBlkX = 0x10;
-    (pAlgoInputHandle->iq).nAvgBlkY = 0x10;
-    (pAlgoInputHandle->iq).pHdrStats = (ISP_HDR_STATS *)0;
-    (pAlgoInputHandle->iq).nMultiLS_CaliCCMUpdate = MS_FALSE;
-    (pAlgoInputHandle->iq).pNE0 = &pIspChData->IqNE0;
-    (pAlgoInputHandle->iq).tIQDebug = dest_00;
-    (pAlgoInputHandle->iq).pDefog = &pIspChData->Defog;
-    (pAlgoInputHandle->iq).pHDRDyn = &pIspChData->stIspIqHdr;
-    (pAlgoInputHandle->iq).nMode = IQ_MODE_NORMAL;
+    pAlgoInputHandle->iq.nSize = 0xa8;
+    pAlgoInputHandle->iq.nTotalGain = 0x400;
+    pAlgoInputHandle->iq.nShutter = 0x8235;
+    pAlgoInputHandle->iq.nIspGain = 0x400;
+    pAlgoInputHandle->iq.nIspGainHDR = 0x400;
+    pAlgoInputHandle->iq.nAwbGx1024 = 0x400;
+    pAlgoInputHandle->iq.nAwbBx1024 = 0x400;
+    pAlgoInputHandle->iq.nChipTemp = 0x24;
+    pAlgoInputHandle->iq.nSensorTemp = 0x24;
+    pAlgoInputHandle->iq.nWdrRatiox1024 = 0x400;
+    pAlgoInputHandle->iq.nColorTemp = 0x16a8;
+    pAlgoInputHandle->iq.nAwbRx1024 = 0x400;
+    pAlgoInputHandle->iq.nMultiLS_CaliCCM[8] = 0x400;
+    pAlgoInputHandle->iq.nMultiLS_CaliCCM[0] = 0x400;
+    pAlgoInputHandle->iq.nMultiLS_CaliCCM[1] = 0;
+    pAlgoInputHandle->iq.nMultiLS_CaliCCM[2] = 0;
+    pAlgoInputHandle->iq.nMultiLS_CaliCCM[3] = 0;
+    pAlgoInputHandle->iq.nMultiLS_CaliCCM[4] = 0x400;
+    pAlgoInputHandle->iq.nMultiLS_CaliCCM[5] = 0;
+    pAlgoInputHandle->iq.nMultiLS_CaliCCM[6] = 0;
+    pAlgoInputHandle->iq.nMultiLS_CaliCCM[7] = 0;
+    pAlgoInputHandle->iq.nIrindex = 0;
+    pAlgoInputHandle->iq.nCropSizeW = 0x780;
+    pAlgoInputHandle->iq.tAvgs = NULL;
+    pAlgoInputHandle->iq.nCropSizeH = 0x438;
+    pAlgoInputHandle->iq.nAvgBlkX = 0x10;
+    pAlgoInputHandle->iq.nAvgBlkY = 0x10;
+    pAlgoInputHandle->iq.pHdrStats = NULL;
+    pAlgoInputHandle->iq.nMultiLS_CaliCCMUpdate = MS_FALSE;
+    pAlgoInputHandle->iq.pNE0 = &pIspChData->IqNE0;
+    pAlgoInputHandle->iq.tIQDebug = dest_00;
+    pAlgoInputHandle->iq.pDefog = &pIspChData->Defog;
+    pAlgoInputHandle->iq.pHDRDyn = &pIspChData->stIspIqHdr;
+    pAlgoInputHandle->iq.nMode = IQ_MODE_NORMAL;
     if (pIspChData->tIq[0].hIq == (IqCfgHandle)0)
     {
         stIqCfgHandle = IqInit(pIspChData->_pIsp3aCfgBufHnd, &pAlgoInputHandle->iq, &pIspChData->tIq[0].tIqOutput);
         pIspChData->tIq[0].hIq = stIqCfgHandle;
     }
     CamOsMemset(&pIspChData->tIq[pIspChData->_uIspIqActIndex].tIqOutput.tIsp.Shd.wbg, 0, 0x2c);
-    u32Val = pIspChData->_uIspIqActIndex;
-    pIspChData->tIq[u32Val].tIqOutput.tIsp.Shd.wbg.r_gain =
-        (u32)(pIspChData->tAwb).tAwbOutput.tGain.nRgain;
-    pIspChData->tIq[u32Val].tIqOutput.tIsp.Shd.wbg.gr_gain =
-        (u32)(pIspChData->tAwb).tAwbOutput.tGain.nGrgain;
-    pIspChData->tIq[u32Val].tIqOutput.tIsp.Shd.wbg.gb_gain =
-        (u32)(pIspChData->tAwb).tAwbOutput.tGain.nGbgain;
-    pIspChData->tIq[u32Val].tIqOutput.tIsp.Shd.wbg.b_gain =
-        (u32)(pIspChData->tAwb).tAwbOutput.tGain.nBgain;
-    u32Mod0 = (u32)(u32Val + 1) % (u32)(3);
+    u32IspIqActIndex = pIspChData->_uIspIqActIndex;
+    pIspChData->tIq[u32IspIqActIndex].tIqOutput.tIsp.Shd.wbg.r_gain =
+        (u32)pIspChData->tAwb.tAwbOutput.tGain.nRgain;
+    pIspChData->tIq[u32IspIqActIndex].tIqOutput.tIsp.Shd.wbg.gr_gain =
+        (u32)pIspChData->tAwb.tAwbOutput.tGain.nGrgain;
+    pIspChData->tIq[u32IspIqActIndex].tIqOutput.tIsp.Shd.wbg.gb_gain =
+        (u32)pIspChData->tAwb.tAwbOutput.tGain.nGbgain;
+    pIspChData->tIq[u32IspIqActIndex].tIqOutput.tIsp.Shd.wbg.b_gain =
+        (u32)pIspChData->tAwb.tAwbOutput.tGain.nBgain;
+    u32Mod0 = (u32)(u32IspIqActIndex + 1) % (u32)(3);
     s32Val = u32Mod0;
     do
     {
@@ -3876,15 +3740,11 @@ void COMMON_ISP_3aIqCreate(CommonIspChData_t *pIspChData, IspAlgoInputHandle *pA
         s32Val++;
         CamOsMemcpy(dest, pIspChData->tIq + pIspChData->_uIspIqActIndex, 0x7f10);
     } while (s32Val != 3);
-    return;
 }
-
-
-
 
 void COMMON_ISP_InitChnSensor(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, CommonIspChData_t *pIspChData, MS_U32 u32InWidth, MS_U32 u32InHeight, CameraPixelFmtDomain_e ePixelFmtDomain, CameraBayerID_e eBayerId)
 {
-    MS_BOOL bVal;
+    MS_BOOL bRet;
     MS_U32 stMSU32;
     MI_S32 stS32;
     int s32Val;
@@ -3893,19 +3753,19 @@ void COMMON_ISP_InitChnSensor(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, Commo
     SensorDataPrec_e stSensorDataPrece;
     SensorBayerID_e stSensorBayerIDes[13];
 
-    if ((pstCommonIspChnRes != (MI_ISP_IMPL_SubChnRes_t *)0) &&
-        (pIspChData != (CommonIspChData_t *)0))
+    if ((pstCommonIspChnRes != NULL) &&
+        (pIspChData != NULL))
     {
-        stMSU32 = COMMON_ISP_MHalSensorBindIdToIspSensorBindId((pstCommonIspChnRes->stMhalIspInputCfg).eSensorBind);
+        stMSU32 = COMMON_ISP_MHalSensorBindIdToIspSensorBindId(pstCommonIspChnRes->stMhalIspInputCfg.eSensorBind);
         pIspChData->_uIspSensorBindId = stMSU32;
-        u32Val = (pstCommonIspChnRes->stMhalIspInputCfg).eBindWdma - E_MHAL_VPE_BIND_WDMA0;
+        u32Val = pstCommonIspChnRes->stMhalIspInputCfg.eBindWdma - E_MHAL_VPE_BIND_WDMA0;
         if (u32Val > 0x1f)
         {
             u32Val = -1;
         }
         pIspChData->_uIspWdmaBindId = u32Val;
-        bVal = COMMON_ISP_SensorBindExist(stMSU32);
-        if (bVal == 0)
+        bRet = COMMON_ISP_SensorBindExist(stMSU32);
+        if (!bRet)
         {
             u32Val = -1;
         }
@@ -3918,13 +3778,13 @@ void COMMON_ISP_InitChnSensor(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, Commo
         stMSU32 = COMMON_ISP_GetVifChBySensorId(pIspChData->_uIspSensorBindId);
         pIspChData->_u32IspSnrMinGainInfo = 0;
         pIspChData->_u32IspSnrMaxGainInfo = 0;
-        (pIspChData->_stIspSnrShutterInfo).length = 0;
-        (pIspChData->_stIspSnrShutterInfo).max = 0x13de4355;
+        pIspChData->_stIspSnrShutterInfo.length = 0;
+        pIspChData->_stIspSnrShutterInfo.max = 0x13de4355;
         pIspChData->_u32IspSnrFpsInfo = 0x1e;
-        (pIspChData->_stIspSnrShutterInfo).min = 0x775c;
-        (pIspChData->_stIspSnrShutterInfo).step = 0x775c;
+        pIspChData->_stIspSnrShutterInfo.min = 0x775c;
+        pIspChData->_stIspSnrShutterInfo.step = 0x775c;
         if ((stMSU32 == -1) ||
-            (bVal = COMMON_ISP_SensorBindExist(pIspChData->_uIspSensorBindId), bVal == 0))
+            (bRet = COMMON_ISP_SensorBindExist(pIspChData->_uIspSensorBindId), bRet == 0))
         {
             CamOsMemset(&pIspChData->_stIspSnrInfo, 0, 0x90);
             HalIspIsp12SclEnable(g_stDrvIspHnd[pIspChData->_uIspDevId].hHalIspHnd, 0);
@@ -3932,28 +3792,28 @@ void COMMON_ISP_InitChnSensor(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, Commo
         }
         else
         {
-            stS32 = (*g_mi_sensor_internal_apis.DRV_SENSOR_IF_GetPlaneInfoByChn)(stMSU32, &pIspChData->_stIspSnrInfo);
+            stS32 = g_mi_sensor_internal_apis.DRV_SENSOR_IF_GetPlaneInfoByChn(stMSU32, &pIspChData->_stIspSnrInfo);
             if (((stS32 != 0) ||
                  (s32Val = COMMON_ISP_GetSensorFPS(pIspChData->_uIspSensorBindId, &pIspChData->_u32IspSnrFpsInfo),
                   s32Val != 1)))
             {
                 ISPMID_DBG("[%s] Line:%d, DrvSensorGetXXX FAIL! nVifCh = %d\n", __FUNCTION__, 0x16cf, stMSU32);
             }
-            (pIspChData->_stIspSnrShutterInfo).min = (pIspChData->_stIspSnrInfo).u32AEShutter_min;
-            (pIspChData->_stIspSnrShutterInfo).max = (pIspChData->_stIspSnrInfo).u32AEShutter_max;
-            (pIspChData->_stIspSnrShutterInfo).step = (pIspChData->_stIspSnrInfo).u32AEShutter_step;
-            pIspChData->_u32IspSnrMinGainInfo = (pIspChData->_stIspSnrInfo).u32AEGain_min;
-            pIspChData->_u32IspSnrMaxGainInfo = (pIspChData->_stIspSnrInfo).u32AEGain_max;
-            ISPMID_DBG("SrInfo: PadId=%d, W=%d, H=%d, MaxF=%d, MinF=%d\n", (pIspChData->_stIspSnrInfo).nSNRPadID, (pIspChData->_stIspSnrInfo).nWidth, (pIspChData->_stIspSnrInfo).nHeight, (pIspChData->_stIspSnrInfo).nMaxFps, (pIspChData->_stIspSnrInfo).nMinFps);
-            ISPMID_DBG("SrInfo: Bayer=%d, RgbIr=%d, DataPre=%d, Shutter=%d, Gain=%d, CGain=%d\n", (pIspChData->_stIspSnrInfo).eBayerID, (pIspChData->_stIspSnrInfo).eRGBIRID, (pIspChData->_stIspSnrInfo).eDataPrec, (pIspChData->_stIspSnrInfo).u32ShutterUs, (pIspChData->_stIspSnrInfo).u32SensorGainX1024, (pIspChData->_stIspSnrInfo).u32CompGain);
-            ISPMID_DBG("SrInfo: YuvOrder=%d, RgbOrYuv=%d\n", (pIspChData->_stIspSnrInfo).eYuvOder, (u32)(pIspChData->_stIspSnrInfo).u8RgbOrYuv);
-            ISPMID_DBG("Shutter: Length=%d, Max=%d, Min=%d, Step=%d\n", (pIspChData->_stIspSnrShutterInfo).length, (pIspChData->_stIspSnrShutterInfo).max, (pIspChData->_stIspSnrShutterInfo).min, (pIspChData->_stIspSnrShutterInfo).step);
+            pIspChData->_stIspSnrShutterInfo.min = pIspChData->_stIspSnrInfo.u32AEShutter_min;
+            pIspChData->_stIspSnrShutterInfo.max = pIspChData->_stIspSnrInfo.u32AEShutter_max;
+            pIspChData->_stIspSnrShutterInfo.step = pIspChData->_stIspSnrInfo.u32AEShutter_step;
+            pIspChData->_u32IspSnrMinGainInfo = pIspChData->_stIspSnrInfo.u32AEGain_min;
+            pIspChData->_u32IspSnrMaxGainInfo = pIspChData->_stIspSnrInfo.u32AEGain_max;
+            ISPMID_DBG("SrInfo: PadId=%d, W=%d, H=%d, MaxF=%d, MinF=%d\n", pIspChData->_stIspSnrInfo.nSNRPadID, pIspChData->_stIspSnrInfo.nWidth, pIspChData->_stIspSnrInfo.nHeight, pIspChData->_stIspSnrInfo.nMaxFps, pIspChData->_stIspSnrInfo.nMinFps);
+            ISPMID_DBG("SrInfo: Bayer=%d, RgbIr=%d, DataPre=%d, Shutter=%d, Gain=%d, CGain=%d\n", pIspChData->_stIspSnrInfo.eBayerID, pIspChData->_stIspSnrInfo.eRGBIRID, pIspChData->_stIspSnrInfo.eDataPrec, pIspChData->_stIspSnrInfo.u32ShutterUs, pIspChData->_stIspSnrInfo.u32SensorGainX1024, pIspChData->_stIspSnrInfo.u32CompGain);
+            ISPMID_DBG("SrInfo: YuvOrder=%d, RgbOrYuv=%d\n", pIspChData->_stIspSnrInfo.eYuvOder, (u32)pIspChData->_stIspSnrInfo.u8RgbOrYuv);
+            ISPMID_DBG("Shutter: Length=%d, Max=%d, Min=%d, Step=%d\n", pIspChData->_stIspSnrShutterInfo.length, pIspChData->_stIspSnrShutterInfo.max, pIspChData->_stIspSnrShutterInfo.min, pIspChData->_stIspSnrShutterInfo.step);
             ISPMID_DBG("Ae: Min=%d, Max=%d, Fps=%d, uIspVifCh=%d\n", pIspChData->_u32IspSnrMinGainInfo, pIspChData->_u32IspSnrMaxGainInfo, pIspChData->_u32IspSnrFpsInfo, stMSU32);
         }
-        (pIspChData->_stIspSnrInfo).nMaxFps = 0x1e;
-        (pIspChData->_stIspSnrInfo).nMinFps = 5;
-        (pIspChData->_stIspSnrInfo).nWidth = u32InWidth;
-        (pIspChData->_stIspSnrInfo).nHeight = u32InHeight;
+        pIspChData->_stIspSnrInfo.nMaxFps = 0x1e;
+        pIspChData->_stIspSnrInfo.nMinFps = 5;
+        pIspChData->_stIspSnrInfo.nWidth = u32InWidth;
+        pIspChData->_stIspSnrInfo.nHeight = u32InHeight;
         stSensorBayerIDes[0] = E_SENSOR_BAYER_RG;
         stSensorBayerIDes[1] = 1;
         stSensorBayerIDes[2] = 2;
@@ -3974,7 +3834,7 @@ void COMMON_ISP_InitChnSensor(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, Commo
         {
             stSensorBayerIDe = stSensorBayerIDes[eBayerId];
         }
-        (pIspChData->_stIspSnrInfo).eBayerID = stSensorBayerIDe;
+        pIspChData->_stIspSnrInfo.eBayerID = stSensorBayerIDe;
         switch (ePixelFmtDomain)
         {
         case eCameraPixelFmtDomain_Bayer8BPP:
@@ -3993,7 +3853,7 @@ void COMMON_ISP_InitChnSensor(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, Commo
         default:
             goto next;
         }
-        (pIspChData->_stIspSnrInfo).eDataPrec = stSensorDataPrece;
+        pIspChData->_stIspSnrInfo.eDataPrec = stSensorDataPrece;
     }
 next:
     return;
@@ -4003,7 +3863,7 @@ int COMMON_ISP_InitChnFmt(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, CommonIsp
 {
     MS_BOOL bVal;
     u32 u32Val;
-    MI_U32 stU32;
+    MI_U32 u32AEShutterDelay;
     MHalIspTopInputMode_e stMHalIspTopInputModee;
     IspRunMode_e stIspRunModee;
     MI_ISP_HDRType_e stISPHDRTypee;
@@ -4014,16 +3874,16 @@ int COMMON_ISP_InitChnFmt(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, CommonIsp
     nDevId = pstCommonIspChnRes->u32MhalDevId;
     nCh = pstCommonIspChnRes->u32MhalChnId;
     pIspChData->_u64IspFrameCount = g_stCommonIspDev[nDevId]._bIspInject3aProcs[nCh] != 0;
-    bVal = COMMON_ISP_IsRealtimeMode(~eRealTimeModeNoHDR, (pstCommonIspChnRes->stMhalIspInputCfg).eInput);
-    if (bVal != 0)
+    bVal = COMMON_ISP_IsRealtimeMode(~eRealTimeModeNoHDR, pstCommonIspChnRes->stMhalIspInputCfg.eInput);
+    if (bVal)
     {
         pIspChData->_u64IspFrameCount = (u32)(bOthersOpened == 0);
     }
-    stMHalIspTopInputModee = (pstCommonIspChnRes->stMhalIspInputCfg).eInput;
+    stMHalIspTopInputModee = pstCommonIspChnRes->stMhalIspInputCfg.eInput;
     if (stMHalIspTopInputModee == E_MHAL_ISP_INPUT_MODE_FRAMEBUF_CAM_MODE)
     {
-        stISPHDRTypee = (pstCommonIspChnRes->stMhalIspInputCfg).stHdrCfg.eHDRMode;
-        if ((stISPHDRTypee == E_MI_ISP_HDR_TYPE_OFF) || (stISPHDRTypee == E_MI_ISP_HDR_TYPE_COMP))
+        stISPHDRTypee = pstCommonIspChnRes->stMhalIspInputCfg.stHdrCfg.eHDRMode;
+        if (stISPHDRTypee == E_MI_ISP_HDR_TYPE_OFF || stISPHDRTypee == E_MI_ISP_HDR_TYPE_COMP)
         {
             stIspRunModee = eIspRunMode_FrameModeNoHDR;
         }
@@ -4041,7 +3901,7 @@ int COMMON_ISP_InitChnFmt(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, CommonIsp
         s32Val = 0;
         if (stMHalIspTopInputModee == E_MHAL_ISP_INPUT_MODE_REALTIME_CAM_MODE)
         {
-            stISPHDRTypee = (pstCommonIspChnRes->stMhalIspInputCfg).stHdrCfg.eHDRMode;
+            stISPHDRTypee = pstCommonIspChnRes->stMhalIspInputCfg.stHdrCfg.eHDRMode;
             switch (stISPHDRTypee)
             {
             case E_MI_ISP_HDR_TYPE_OFF:
@@ -4056,7 +3916,7 @@ int COMMON_ISP_InitChnFmt(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, CommonIsp
                 goto next;
             default:
                 pIspChData->_eIspRunMode = eIspRunMode_RealTimeModeNoHDR;
-                ISPMID_ERR("HDR mode %d not supported.\n", (pstCommonIspChnRes->stMhalIspInputCfg).stHdrCfg.eHDRMode);
+                ISPMID_ERR("HDR mode %d not supported.\n", pstCommonIspChnRes->stMhalIspInputCfg.stHdrCfg.eHDRMode);
             }
         }
         else
@@ -4071,14 +3931,14 @@ int COMMON_ISP_InitChnFmt(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, CommonIsp
         s32Val = 0xff;
     }
 next3:
-    (pIspChData->stHdrCfg).eHDRMode = (pstCommonIspChnRes->stMhalIspInputCfg).stHdrCfg.eHDRMode;
-    pIspChData->_uIsp3dnrLevel = (pstCommonIspChnRes->stMhalIspInputCfg).u323DNRLevel;
+    pIspChData->stHdrCfg.eHDRMode = pstCommonIspChnRes->stMhalIspInputCfg.stHdrCfg.eHDRMode;
+    pIspChData->_uIsp3dnrLevel = pstCommonIspChnRes->stMhalIspInputCfg.u323DNRLevel;
     u32Val = pIspChData->_u32IspPipeAction;
     pIspChData->_u32IspPipeAction = u32Val | 0x22;
-    pIspChData->_eIspRotationType = (pstCommonIspChnRes->stMhalIspRotCfg).enRotType;
-    pIspChData->_u32IspRotationMaxFps = (pstCommonIspChnRes->stMhalIspRotCfg).u32MaxFps;
+    pIspChData->_eIspRotationType = pstCommonIspChnRes->stMhalIspRotCfg.enRotType;
+    pIspChData->_u32IspRotationMaxFps = pstCommonIspChnRes->stMhalIspRotCfg.u32MaxFps;
     pIspChData->_bIspRotationExtraEn = (MS_BOOL)(pstCommonIspChnRes->stMhalIspRotCfg).u32ExtraEn;
-    (pIspChData->_stIspRotCfgParam).u32RotAction = (pIspChData->_stIspRotCfgParam).u32RotAction | 1;
+    pIspChData->_stIspRotCfgParam.u32RotAction |= 1;
     pIspChData->_eIspOpenPixelFmtDomain = ePixelFmtDomain;
     pIspChData->_eIspOpenBayerId = eBayerId;
     pIspChData->_eIspOpenYuvOrder = eYuvOrder;
@@ -4095,29 +3955,29 @@ next3:
         u32Val = pIspChData->_uIspCtrlFlag;
     }
     bVal = COMMON_ISP_IsYuv(ePixelFmtDomain, pIspChData);
-    stU32 = (pIspChData->_stIspSnrInfo).nAEShutterDelay;
-    if (bVal != 0)
+    u32AEShutterDelay = pIspChData->_stIspSnrInfo.nAEShutterDelay;
+    if (bVal)
     {
         u32Val = 0;
     }
     pIspChData->_uIspCtrlFlag = u32Val;
-    if (stU32 == 0)
+    if (!u32AEShutterDelay)
     {
         pIspChData->_uIspCtrlFlag = u32Val & 0xffffffef;
     }
     bVal = COMMON_ISP_SensorBindExist(pIspChData->_uIspSensorBindId);
-    if ((bVal == 0) && (g_stCommonIspDev[nDevId]._bIspInject3aProcs[nCh] == 0))
+    if (bVal == 0 && g_stCommonIspDev[nDevId]._bIspInject3aProcs[nCh] == 0)
     {
-        pIspChData->_uIspCtrlFlag = pIspChData->_uIspCtrlFlag & 0xffffff8f;
+        pIspChData->_uIspCtrlFlag &= 0xffffff8f;
     }
-    if ((int)(pstCommonIspChnRes->stMhalIspInputCfg).eSensorBind < 0)
+    if ((int)pstCommonIspChnRes->stMhalIspInputCfg.eSensorBind < 0)
     {
-        pIspChData->_uIspCtrlFlag = pIspChData->_uIspCtrlFlag | 0x70;
+        pIspChData->_uIspCtrlFlag |= 0x70;
     }
     bVal = COMMON_ISP_IsYuv(ePixelFmtDomain, pIspChData);
     COMMON_ISP_SetBypassCus3A(nDevId, nCh, 7, bVal);
     bVal = COMMON_ISP_IsYuv(ePixelFmtDomain, pIspChData);
-    if (bVal != 0)
+    if (bVal)
     {
         g_stCommonIspDev[nDevId]._uIspCus3aFlags[nCh] = 0;
     }
@@ -4150,21 +4010,21 @@ next3:
     if ((u32AllocFailStatus & 2) != 0)
     {
         pIspChData->_eIspRunMode = eIspRunMode_RealTimeModeNoHDR;
-        (pIspChData->stHdrCfg).eHDRMode = eIspHdrType_OFF;
+        pIspChData->stHdrCfg.eHDRMode = eIspHdrType_OFF;
     }
     return s32Val;
 }
 
 int COMMON_ISP_InitIspAttr(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, CommonIspChData_t *pIspChData, MS_U32 u32InWidth, MS_U32 u32InHeight, CameraPixelFmtDomain_e ePixelFmtDomain, CameraBayerID_e eBayerId, CameraYuvOrder_e eYuvOrder, MS_U32 u32AllocFailStatus)
 {
-    Isp3aSource_t *pVal;
-    Isp3aSource_t *pVal2;
+    Isp3aSource_t *pSource;
+    Isp3aSource_t *pHistoSource;
     MS_BOOL bVal;
-    u32 u32Val;
+    u32 i;
     u32 u32Val2;
     SEN_RGBIR stSENRGBIR;
     u32 u32Val3;
-    IspAfSubWin_t *pVal3;
+    IspAfSubWin_t *pAfSubWin;
     ISP_DATAPRECISION stISPDATAPRECISION;
     RECT_t *src;
 
@@ -4186,16 +4046,16 @@ int COMMON_ISP_InitIspAttr(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, CommonIs
     CamOsMemset(&pIspChData->_stIspCfgAttr, 0, 0x2b4);
     if (eBayerId == eCamerBayerID_Invalid)
     {
-        (pIspChData->_stIspCfgAttr).eSnrBayerID = BAYER_RG;
+        pIspChData->_stIspCfgAttr.eSnrBayerID = BAYER_RG;
         stSENRGBIR = RGBIR_NONE;
     }
     else
     {
-        (pIspChData->_stIspCfgAttr).eSnrBayerID = atSensorBayer[eBayerId].eBayerId;
+        pIspChData->_stIspCfgAttr.eSnrBayerID = atSensorBayer[eBayerId].eBayerId;
         stSENRGBIR = atSensorBayer[eBayerId].eRgbIrId;
     }
-    (pIspChData->_stIspCfgAttr).eSnrRgbIrId = stSENRGBIR;
-    (pIspChData->_stIspCfgAttr).eYuvOrder =
+    pIspChData->_stIspCfgAttr.eSnrRgbIrId = stSENRGBIR;
+    pIspChData->_stIspCfgAttr.eYuvOrder =
         (u32)((eYuvOrder & ~E_CAMERA_YUV422_YVYU) == E_CAMERA_YUV422_YUYV);
     switch (ePixelFmtDomain)
     {
@@ -4219,92 +4079,86 @@ int COMMON_ISP_InitIspAttr(MI_ISP_IMPL_SubChnRes_t *pstCommonIspChnRes, CommonIs
     default:
         goto next;
     }
-    (pIspChData->_stIspCfgAttr).eIspDataPrecision = stISPDATAPRECISION;
+    pIspChData->_stIspCfgAttr.eIspDataPrecision = stISPDATAPRECISION;
 next:
     bVal = COMMON_ISP_IsRotMode(pIspChData->_eIspRotationType);
-    if (bVal == 0)
+    if (!bVal)
     {
-        (pIspChData->_stIspCfgAttr).tCrop.x = 0;
-        (pIspChData->_stIspCfgAttr).tCrop.y = 0;
-        (pIspChData->_stIspCfgAttr).tCrop.h = u32InHeight;
-        (pIspChData->_stIspCfgAttr).tCrop.w = u32InWidth;
-        (pIspChData->_stIspCfgAttr).u16IQWidth = (u16)u32InWidth;
-        (pIspChData->_stIspCfgAttr).u16IQHeight = (u16)u32InHeight;
+        pIspChData->_stIspCfgAttr.tCrop.x = 0;
+        pIspChData->_stIspCfgAttr.tCrop.y = 0;
+        pIspChData->_stIspCfgAttr.tCrop.h = u32InHeight;
+        pIspChData->_stIspCfgAttr.tCrop.w = u32InWidth;
+        pIspChData->_stIspCfgAttr.u16IQWidth = (u16)u32InWidth;
+        pIspChData->_stIspCfgAttr.u16IQHeight = (u16)u32InHeight;
     }
     else
     {
-        (pIspChData->_stIspCfgAttr).tCrop.h = u32InHeight;
-        (pIspChData->_stIspCfgAttr).tCrop.w = u32InWidth;
-        (pIspChData->_stIspCfgAttr).tCrop.x = 0;
-        (pIspChData->_stIspCfgAttr).tCrop.y = 0;
-        (pIspChData->_stIspCfgAttr).u16IQWidth = (u16)u32InHeight;
-        (pIspChData->_stIspCfgAttr).u16IQHeight = (u16)u32InWidth;
+        pIspChData->_stIspCfgAttr.tCrop.h = u32InHeight;
+        pIspChData->_stIspCfgAttr.tCrop.w = u32InWidth;
+        pIspChData->_stIspCfgAttr.tCrop.x = 0;
+        pIspChData->_stIspCfgAttr.tCrop.y = 0;
+        pIspChData->_stIspCfgAttr.u16IQWidth = (u16)u32InHeight;
+        pIspChData->_stIspCfgAttr.u16IQHeight = (u16)u32InWidth;
     }
-    src = &(pIspChData->_stIspCfgAttr).tCrop;
-    (pIspChData->_stIspCfgAttr).u16InWidth = (u16)(pIspChData->_stIspSnrInfo).nWidth;
-    (pIspChData->_stIspCfgAttr).u16InHeight = (u16)(pIspChData->_stIspSnrInfo).nHeight;
-    (pIspChData->_stIspCfgAttr).u16PdafMode =
-        (u16)(pstCommonIspChnRes->stMhalIspInputCfg).u32RdmaHwStartOffsetX;
-    (pIspChData->_stIspCfgAttr).u8IspAckTie1Mask =
-        (pstCommonIspChnRes->stMhalIspInputCfg).u8ForceIspAckTieMask;
+    src = &pIspChData->_stIspCfgAttr.tCrop;
+    pIspChData->_stIspCfgAttr.u16InWidth = (u16)pIspChData->_stIspSnrInfo.nWidth;
+    pIspChData->_stIspCfgAttr.u16InHeight = (u16)pIspChData->_stIspSnrInfo.nHeight;
+    pIspChData->_stIspCfgAttr.u16PdafMode =
+        (u16)pstCommonIspChnRes->stMhalIspInputCfg.u32RdmaHwStartOffsetX;
+    pIspChData->_stIspCfgAttr.u8IspAckTie1Mask =
+        pstCommonIspChnRes->stMhalIspInputCfg.u8ForceIspAckTieMask;
     bVal = COMMON_ISP_IsYuv(ePixelFmtDomain, pIspChData);
-    (pIspChData->_stIspCfgAttr)._bIsDomainYUV = bVal;
-    CamOsMemcpy(&(pIspChData->_stIspCfgAttr).tAeWinCrop, src, 0x10);
-    CamOsMemcpy(&(pIspChData->_stIspCfgAttr).tAwbWinCrop, src, 0x10);
+    pIspChData->_stIspCfgAttr._bIsDomainYUV = bVal;
+    CamOsMemcpy(&pIspChData->_stIspCfgAttr.tAeWinCrop, src, 0x10);
+    CamOsMemcpy(&pIspChData->_stIspCfgAttr.tAwbWinCrop, src, 0x10);
     u32Val3 = pIspChData->_uIspCtrlFlag;
-    (pIspChData->_stIspCfgAttr).bAeEnable = (u8)((u32Val3 << 0x1b) >> 0x1f);
-    (pIspChData->_stIspCfgAttr).bAwbEnable = (u8)((u32Val3 << 0x1a) >> 0x1f);
-    (pIspChData->_stIspCfgAttr).bAfEnable = (u8)((u32Val3 << 0x19) >> 0x1f);
-    ISPMID_DBG("[%s] Ae:%d, Awb:%d, Af:%d\n", __FUNCTION__, (u32)(pIspChData->_stIspCfgAttr).bAeEnable, (u32)(pIspChData->_stIspCfgAttr).bAwbEnable, (u32)(pIspChData->_stIspCfgAttr).bAfEnable);
-    ISPMID_INFO(KERN_WARNING "In(%d, %d), Crop(%d, %d), IQ(%d, %d), ROT=%d\n", (u32)(pIspChData->_stIspCfgAttr).u16InWidth, (u32)(pIspChData->_stIspCfgAttr).u16InHeight, (pIspChData->_stIspCfgAttr).tCrop.w, (pIspChData->_stIspCfgAttr).tCrop.h, (u32)(pIspChData->_stIspCfgAttr).u16IQWidth, (u32)(pIspChData->_stIspCfgAttr).u16IQHeight, pIspChData->_eIspRotationType);
-    CamOsMemset(&(pIspChData->_stIspCfgAttr).tAeWin, 0, 12);
-    (pIspChData->_stIspCfgAttr).tAeWin.u2BlkNum_x = 0x20;
-    (pIspChData->_stIspCfgAttr).tAeWin.u2BlkNum_y = 0x20;
-    CamOsMemset(&(pIspChData->_stIspCfgAttr).tAwbWin, 0, 14);
-    (pIspChData->_stIspCfgAttr).tAwbWin.u2BlkNum_x = 0x80;
-    (pIspChData->_stIspCfgAttr).tAwbWin.u2BlkNum_y = 0x5a;
-    CamOsMemset(&(pIspChData->_stIspCfgAttr).tAfWin, 0, 0x10c);
-    (pIspChData->_stIspCfgAttr).tAfWin.u16AfRoiMode = 0;
-    (pIspChData->_stIspCfgAttr).tAfWin.u16VerticalBlockNum = 1;
-    u32Val = 0;
-    pVal3 = (pIspChData->_stIspCfgAttr).tAfWin.AfSubWin;
+    pIspChData->_stIspCfgAttr.bAeEnable = (u8)((u32Val3 << 0x1b) >> 0x1f);
+    pIspChData->_stIspCfgAttr.bAwbEnable = (u8)((u32Val3 << 0x1a) >> 0x1f);
+    pIspChData->_stIspCfgAttr.bAfEnable = (u8)((u32Val3 << 0x19) >> 0x1f);
+    ISPMID_DBG("[%s] Ae:%d, Awb:%d, Af:%d\n", __FUNCTION__, (u32)pIspChData->_stIspCfgAttr.bAeEnable, (u32)pIspChData->_stIspCfgAttr.bAwbEnable, (u32)pIspChData->_stIspCfgAttr.bAfEnable);
+    ISPMID_INFO(KERN_WARNING "In(%d, %d), Crop(%d, %d), IQ(%d, %d), ROT=%d\n", (u32)pIspChData->_stIspCfgAttr.u16InWidth, (u32)pIspChData->_stIspCfgAttr.u16InHeight, pIspChData->_stIspCfgAttr.tCrop.w, pIspChData->_stIspCfgAttr.tCrop.h, (u32)pIspChData->_stIspCfgAttr.u16IQWidth, (u32)pIspChData->_stIspCfgAttr.u16IQHeight, pIspChData->_eIspRotationType);
+    CamOsMemset(&pIspChData->_stIspCfgAttr.tAeWin, 0, 12);
+    pIspChData->_stIspCfgAttr.tAeWin.u2BlkNum_x = 0x20;
+    pIspChData->_stIspCfgAttr.tAeWin.u2BlkNum_y = 0x20;
+    CamOsMemset(&pIspChData->_stIspCfgAttr.tAwbWin, 0, 14);
+    pIspChData->_stIspCfgAttr.tAwbWin.u2BlkNum_x = 0x80;
+    pIspChData->_stIspCfgAttr.tAwbWin.u2BlkNum_y = 0x5a;
+    CamOsMemset(&pIspChData->_stIspCfgAttr.tAfWin, 0, 0x10c);
+    pIspChData->_stIspCfgAttr.tAfWin.u16AfRoiMode = 0;
+    pIspChData->_stIspCfgAttr.tAfWin.u16VerticalBlockNum = 1;
+    i = 0;
+    pAfSubWin = pIspChData->_stIspCfgAttr.tAfWin.AfSubWin;
     do
     {
-        u32Val3 = (u32Val & 3) * 0x100;
-        pVal3->x_start = u32Val3;
-        pVal3->x_end = u32Val3 + 0xff;
-        u32Val2 = u32Val >> 2;
-        u32Val++;
+        u32Val3 = (i & 3) * 0x100;
+        pAfSubWin->x_start = u32Val3;
+        pAfSubWin->x_end = u32Val3 + 0xff;
+        u32Val2 = i >> 2;
+        i++;
         u32Val3 = u32Val2 * 0x100;
-        pVal3->y_start = u32Val3;
-        pVal3->y_end = u32Val3 + 0xff;
-        pVal3++;
-    } while (u32Val != 0x10);
-    CamOsMemset(&(pIspChData->_stIspCfgAttr).tAfFilterAttr, 0, 0x54);
-    CamOsMemset(&(pIspChData->_stIspCfgAttr).tAfFilterSq, 0, 0x5a);
-    CamOsMemset(&(pIspChData->_stIspCfgAttr).tAfYParam, 0, 3);
-    pVal = &(pIspChData->_stIspCfgAttr).aeSource;
-    pVal2 = &(pIspChData->_stIspCfgAttr).histoSource;
-    pVal->select = 0x05;
-    pVal->dirty = 0;
-    pVal2->select = 0x05;
-    pVal2->dirty = 0;
-    (pIspChData->_stIspCfgAttr).u8AfSource = 0;
-    pVal = &(pIspChData->_stIspCfgAttr).awbSource;
-    pVal->select = 0x04;
-    pVal->dirty = 0;
+        pAfSubWin->y_start = u32Val3;
+        pAfSubWin->y_end = u32Val3 + 0xff;
+        pAfSubWin++;
+    } while (i != 0x10);
+    CamOsMemset(&pIspChData->_stIspCfgAttr.tAfFilterAttr, 0, 0x54);
+    CamOsMemset(&pIspChData->_stIspCfgAttr.tAfFilterSq, 0, 0x5a);
+    CamOsMemset(&pIspChData->_stIspCfgAttr.tAfYParam, 0, 3);
+    pSource = &pIspChData->_stIspCfgAttr.aeSource;
+    pHistoSource = &pIspChData->_stIspCfgAttr.histoSource;
+    pSource->select = 0x05;
+    pSource->dirty = 0;
+    pHistoSource->select = 0x05;
+    pHistoSource->dirty = 0;
+    pIspChData->_stIspCfgAttr.u8AfSource = 0;
+    pSource = &pIspChData->_stIspCfgAttr.awbSource;
+    pSource->select = 0x04;
+    pSource->dirty = 0;
     pIspChData->_eIspAwbSrcSel = E_AWB_SOURCE_P0_ALSC_AF_HDR;
     pIspChData->_eIspAwbSrcSelDefSe = E_AWB_SOURCE_P0_OBC_BF_HDR;
     pIspChData->_eIspHistoSrcSel = E_HISTO_SOURCE_FROM_P0_WBG_AF_HDR;
     pIspChData->bIsInsideLdcUsed = pstCommonIspChnRes->bLdcEnable;
     return 0;
 }
-
-
-
-
-
-
 
 int COMMON_ISP_BindVifWdma2IspDevice(MS_U32 nVpeBindWdmaId, MS_U32 nIspDevId)
 {
@@ -4321,7 +4175,7 @@ int COMMON_ISP_BindVifWdma2IspDevice(MS_U32 nVpeBindWdmaId, MS_U32 nIspDevId)
             stMSU32 = nVpeBindWdmaId;
             stMSU322 = nIspDevId;
             ISPMID_DBG("[%s] BindId=%d\n", __FUNCTION__, nVpeBindWdmaId);
-            stISPSCLISRCBHandle = (*g_mi_vif_internal_apis.ISPSCL_ISRCB_RegisterCallback)(0, nVpeBindWdmaId, COMMON_ISP_PROC_SensorFrameDoneISR, (void *)nVpeBindWdmaId, (void *)nIspDevId);
+            stISPSCLISRCBHandle = g_mi_vif_internal_apis.ISPSCL_ISRCB_RegisterCallback(0, nVpeBindWdmaId, COMMON_ISP_PROC_SensorFrameDoneISR, (void *)nVpeBindWdmaId, (void *)nIspDevId);
             g_stCommonIspSysInfo.hIsrCB_SnrFrameDone_Hnd[nVpeBindWdmaId] = stISPSCLISRCBHandle;
         }
         s32Val = 0;
@@ -4334,9 +4188,6 @@ int COMMON_ISP_BindVifWdma2IspDevice(MS_U32 nVpeBindWdmaId, MS_U32 nIspDevId)
     return s32Val;
 }
 
-
-
-
 int COMMON_ISP_UnbindVifWdma2IspDevice(MS_U32 nVpeBindWdmaId)
 {
     if (nVpeBindWdmaId >= 12)
@@ -4347,7 +4198,7 @@ int COMMON_ISP_UnbindVifWdma2IspDevice(MS_U32 nVpeBindWdmaId)
     if ((int)g_stCommonIspSysInfo.u32SnrFrameDoneRefCnt[nVpeBindWdmaId] < 1)
     {
         g_u32Wdma2IspDevIdMap[nVpeBindWdmaId] = 0;
-        if (g_stCommonIspSysInfo.hIsrCB_SnrFrameDone_Hnd[nVpeBindWdmaId] != NULL)
+        if (g_stCommonIspSysInfo.hIsrCB_SnrFrameDone_Hnd[nVpeBindWdmaId])
         {
             g_mi_vif_internal_apis.ISPSCL_ISRCB_UnRegisterCallback(g_stCommonIspSysInfo.hIsrCB_SnrFrameDone_Hnd[nVpeBindWdmaId]);
             g_stCommonIspSysInfo.hIsrCB_SnrFrameDone_Hnd[nVpeBindWdmaId] = NULL;
@@ -4386,12 +4237,12 @@ void COMMON_ISP_ChnClose(CommonIspChData_t *pIspChData, IspCloseState_e eIspClos
     else if (eIspCloseState == E_ISP_CLOSE_STATE_REOPEN)
     {
         bVal = COMMON_ISP_SensorBindExist(pIspChData->_uIspSensorBindId);
-        if ((bVal != 0) && (pIspChData->_bIspInject3aProc == 0))
+        if (bVal != 0 && pIspChData->_bIspInject3aProc == 0)
         {
             nVifCh = COMMON_ISP_GetVifChBySensorId(pIspChData->_uIspSensorBindId);
             LIBCAMERA_CameraIspAlgoDoHdrLinearAeConversion(nVifCh, pIspChData);
         }
-        DrvAeInitParamConversion((pIspChData->tAe).hAe, &(pIspChData->tAe).tAeInitParam);
+        DrvAeInitParamConversion(pIspChData->tAe.hAe, &pIspChData->tAe.tAeInitParam);
         COMMON_ISP_PROC_Cus3aReopenEvent(pIspChData);
     }
     COMMON_ISP_EnableChnCus3A(pIspChData->_uIspDevId, pIspChData->_uIspChnId, 0);
@@ -4420,11 +4271,11 @@ void COMMON_ISP_ChnClose(CommonIspChData_t *pIspChData, IspCloseState_e eIspClos
         bVal = COMMON_ISP_IsFrameMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
         DRV_ISP_PowerOff(u32Val, g_stDrvIspHnd + u32Val, bVal);
     }
-    DRV_ISP_ModuleDown(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_3DNR, (void *)0);
-    DRV_ISP_ModuleDown(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_HDR, (void *)0);
-    DRV_ISP_ModuleDown(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_ROT, (void *)0);
-    DRV_ISP_ModuleDown(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_TNR, (void *)0);
-    DRV_ISP_ModuleDown(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_WDR, (void *)0);
+    DRV_ISP_ModuleDown(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_3DNR, NULL);
+    DRV_ISP_ModuleDown(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_HDR, NULL);
+    DRV_ISP_ModuleDown(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_ROT, NULL);
+    DRV_ISP_ModuleDown(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_TNR, NULL);
+    DRV_ISP_ModuleDown(g_stDrvIspHnd + pIspChData->_uIspDevId, E_ISP_MODULE_WDR, NULL);
 next:
     COMMON_ISP_MloadDeInit(pIspChData);
     COMMON_ISP_WdrReleaseBuffer(pIspChData);
@@ -4434,7 +4285,7 @@ next:
         COMMON_ISP_StatsReleaseBuffer(pIspChData);
         bVal = COMMON_ISP_SensorBindExist(pIspChData->_uIspSensorBindId);
         u32Val = 0;
-        if (bVal != 0)
+        if (bVal)
         {
             u32Val = pIspChData->_uIspSensorBindId;
         }
@@ -4450,7 +4301,7 @@ next:
         pIspChData->_bIspChnEn = 0;
         g_stCommonIspDev[pIspChData->_uIspDevId]._pIspChDatas[pIspChData->_uIspChnId] =
             (CommonIspChData_t *)0;
-        if (pIspChData != (CommonIspChData_t *)0)
+        if (pIspChData)
         {
             CamOsMemRelease(pIspChData);
             return;
@@ -4462,18 +4313,17 @@ next:
         pIspChData->hIspStatsBufWorkingHnd = (BufHandle)0;
         pIspChData->hIspStatsBufFinishedHnd = (BufHandle)0;
     }
-    return;
 }
 
 MS_BOOL COMMON_ISP_Create(struct MI_ISP_IMPL_ChnRes_s *pstCommonIspChnRes, struct MI_ISP_IMPL_SubChnRes_s *pstCommonIspSubChnRes, MI_ISP_ChannelAttr_t *pstChAttr)
 {
-    MS_BOOL bVal;
+    MS_BOOL bRet;
     u32 u32Val;
     MS_U32 nSensorId;
     MS_U32 stMSU32;
     MI_S32 stS32;
     CameraBayerID_e stCameraBayerIDe;
-    int s32Val;
+    int s32Ret;
     SEN_RGBIR stSENRGBIR;
     CommonIspChData_t *pIspChData;
     u32 nDevId;
@@ -4493,14 +4343,13 @@ MS_BOOL COMMON_ISP_Create(struct MI_ISP_IMPL_ChnRes_s *pstCommonIspChnRes, struc
         {BAYER_RG, RGBIR_I1},
     };
 
-    if (pstCommonIspSubChnRes == (MI_ISP_IMPL_SubChnRes_t *)0)
+    if (!pstCommonIspSubChnRes)
     {
         return 0;
     }
-    if ((pstCommonIspSubChnRes->u32MhalDevId != 0) || (pstCommonIspSubChnRes->u32MhalChnId > 0x1f))
+    if (pstCommonIspSubChnRes->u32MhalDevId != 0 || pstCommonIspSubChnRes->u32MhalChnId > 0x1f)
     {
-        u32Val = IspLogGetEn();
-        if (!(u32Val & 2))
+        if (!(IspLogGetEn() & 2))
         {
             return 0;
         }
@@ -4511,24 +4360,23 @@ MS_BOOL COMMON_ISP_Create(struct MI_ISP_IMPL_ChnRes_s *pstCommonIspChnRes, struc
     CamOsMutexLock(&g_stCommonIspDev[0].stIspMutexLock);
     ISPMID_DBG("[%s] DevId=%d, ChnId=%d .........>>>>>>\n", __FUNCTION__, pstCommonIspSubChnRes->u32MhalDevId, pstCommonIspSubChnRes->u32MhalChnId);
     if (g_stCommonIspDev[pstCommonIspSubChnRes->u32MhalDevId]._pIspChDatas
-            [pstCommonIspSubChnRes->u32MhalChnId] == (CommonIspChData_t *)0)
+            [pstCommonIspSubChnRes->u32MhalChnId] == NULL)
     {
         pIspChData = CamOsMemAlloc(0x41db0);
-        if (pIspChData == (CommonIspChData_t *)0)
+        if (!pIspChData)
         {
-            u32Val = IspLogGetEn();
-            if ((u32Val & 1) == 0)
+            if ((IspLogGetEn() & 1) == 0)
             {
-                bVal = 0;
+                bRet = 0;
             }
             else
             {
                 CamOsPrintf(KERN_ERR "[%s] Allocate ISP channel data failed\n", __FUNCTION__);
-                bVal = 0;
+                bRet = 0;
             }
             goto next;
         }
-        CamOsMemset(pIspChData, 0, 0x41db0);
+        CamOsMemset(pIspChData, 0, sizeof(*pIspChData));
         g_stCommonIspDev[pstCommonIspSubChnRes->u32MhalDevId]._pIspChDatas
             [pstCommonIspSubChnRes->u32MhalChnId] = pIspChData;
         ISPMID_INFO(KERN_WARNING "ChData area = %d", 0x41db0);
@@ -4542,65 +4390,65 @@ MS_BOOL COMMON_ISP_Create(struct MI_ISP_IMPL_ChnRes_s *pstCommonIspChnRes, struc
                          [pstCommonIspSubChnRes->u32MhalChnId];
     }
     pIspChData->_uIspCtrlFlag = 15;
-    nSensorId = COMMON_ISP_MHalSensorBindIdToIspSensorBindId((pstCommonIspSubChnRes->stMhalIspInputCfg).eSensorBind);
+    nSensorId = COMMON_ISP_MHalSensorBindIdToIspSensorBindId(pstCommonIspSubChnRes->stMhalIspInputCfg.eSensorBind);
     stMSU32 = COMMON_ISP_GetVifChBySensorId(nSensorId);
-    bVal = COMMON_ISP_SensorBindExist(nSensorId);
+    bRet = COMMON_ISP_SensorBindExist(nSensorId);
     nDevId = 0;
-    if (bVal != 0)
+    if (bRet)
     {
         nDevId = nSensorId;
     }
-    bVal = COMMON_ISP_SensorBindExist(nSensorId);
-    if (bVal == 0)
+    bRet = COMMON_ISP_SensorBindExist(nSensorId);
+    if (!bRet)
     {
-        if ((int)(pstCommonIspSubChnRes->stMhalIspInputCfg).eSensorBind < 0)
+        if ((int)pstCommonIspSubChnRes->stMhalIspInputCfg.eSensorBind < 0)
         {
-            pIspChData->_uIspCtrlFlag = pIspChData->_uIspCtrlFlag | 0x70;
+            pIspChData->_uIspCtrlFlag |= 0x70;
         }
     }
     else
     {
-        pIspChData->_uIspCtrlFlag = pIspChData->_uIspCtrlFlag | 0x70;
-        stS32 = (*g_mi_sensor_internal_apis.DRV_SENSOR_IF_GetPlaneInfoByChn)(stMSU32, &pIspChData->_stIspSnrInfo);
+        pIspChData->_uIspCtrlFlag |= 0x70;
+        stS32 = g_mi_sensor_internal_apis.DRV_SENSOR_IF_GetPlaneInfoByChn(stMSU32, &pIspChData->_stIspSnrInfo);
         if ((stS32 != 0))
         {
             ISPMID_DBG("[%s] Line:%d, DrvSensorGetXXX FAIL! nVifCh = %d\n", __FUNCTION__, 0x1a65, stMSU32);
         }
-        (pIspChData->_stIspSnrShutterInfo).min = (pIspChData->_stIspSnrInfo).u32AEShutter_min;
-        (pIspChData->_stIspSnrShutterInfo).max = (pIspChData->_stIspSnrInfo).u32AEShutter_max;
-        (pIspChData->_stIspSnrShutterInfo).step = (pIspChData->_stIspSnrInfo).u32AEShutter_step;
-        pIspChData->_u32IspSnrMinGainInfo = (pIspChData->_stIspSnrInfo).u32AEGain_min;
-        pIspChData->_u32IspSnrMaxGainInfo = (pIspChData->_stIspSnrInfo).u32AEGain_max;
-        stCameraBayerIDe = COMMON_ISP_MiPixelFormatToBayerId((pstCommonIspSubChnRes->stMhalIspInputCfg).ePixelFormat);
+        pIspChData->_stIspSnrShutterInfo.min = pIspChData->_stIspSnrInfo.u32AEShutter_min;
+        pIspChData->_stIspSnrShutterInfo.max = pIspChData->_stIspSnrInfo.u32AEShutter_max;
+        pIspChData->_stIspSnrShutterInfo.step = pIspChData->_stIspSnrInfo.u32AEShutter_step;
+        pIspChData->_u32IspSnrMinGainInfo = pIspChData->_stIspSnrInfo.u32AEGain_min;
+        pIspChData->_u32IspSnrMaxGainInfo = pIspChData->_stIspSnrInfo.u32AEGain_max;
+        stCameraBayerIDe = COMMON_ISP_MiPixelFormatToBayerId(pstCommonIspSubChnRes->stMhalIspInputCfg.ePixelFormat);
         if (stCameraBayerIDe == eCamerBayerID_Invalid)
         {
-            (pIspChData->_stIspCfgAttr).eSnrBayerID = BAYER_RG;
+            pIspChData->_stIspCfgAttr.eSnrBayerID = BAYER_RG;
             stSENRGBIR = RGBIR_NONE;
         }
         else
         {
-            (pIspChData->_stIspCfgAttr).eSnrBayerID = atSensorBayer[stCameraBayerIDe].eBayerId;
+            pIspChData->_stIspCfgAttr.eSnrBayerID = atSensorBayer[stCameraBayerIDe].eBayerId;
             stSENRGBIR = atSensorBayer[stCameraBayerIDe].eRgbIrId;
         }
-        (pIspChData->_stIspCfgAttr).eSnrRgbIrId = stSENRGBIR;
+        pIspChData->_stIspCfgAttr.eSnrRgbIrId = stSENRGBIR;
     }
-    s32Val = LIBCAMERA_CameraIspAlgoLoadIqFile(nDevId, &pIspChData->_pIsp3aCfgBufHnd);
-    if (s32Val == 0)
+    s32Ret = LIBCAMERA_CameraIspAlgoLoadIqFile(nDevId, &pIspChData->_pIsp3aCfgBufHnd);
+    if (!s32Ret)
     {
-        if ((pstChAttr->stIspCustIqParam).stVersion.u32Size == 0)
+        if (pstChAttr->stIspCustIqParam.stVersion.u32Size == 0)
         {
-            (pIspChData->tAe).tAeOutput.IspGain = 0x400;
-            (pIspChData->tAe).tAeOutput.Shutter = 300;
-            (pIspChData->tAe).tAeOutput.SensorGain = 0x400;
-            (pIspChData->tAe).tAeOutput.IspGainHDR = 0x400;
-            (pIspChData->tAe).tAeOutput.ShutterHDR = 0x1e;
-            (pIspChData->tAe).tAeOutput.SensorGainHDR = 0x400;
-            (pIspChData->tAwb).tAwbOutput.tGain.nRgain = 0x400;
-            (pIspChData->tAwb).tAwbOutput.tGain.nGrgain = 0x400;
-            (pIspChData->tAwb).tAwbOutput.tGain.nGbgain = 0x400;
-            (pIspChData->tAwb).tAwbOutput.tGain.nBgain = 0x400;
+            pIspChData->tAe.tAeOutput.IspGain = 0x400;
+            pIspChData->tAe.tAeOutput.Shutter = 300;
+            pIspChData->tAe.tAeOutput.SensorGain = 0x400;
+            pIspChData->tAe.tAeOutput.IspGainHDR = 0x400;
+            pIspChData->tAe.tAeOutput.ShutterHDR = 0x1e;
+            pIspChData->tAe.tAeOutput.SensorGainHDR = 0x400;
+            pIspChData->tAwb.tAwbOutput.tGain.nRgain = 0x400;
+            pIspChData->tAwb.tAwbOutput.tGain.nGrgain = 0x400;
+            pIspChData->tAwb.tAwbOutput.tGain.nGbgain = 0x400;
+            pIspChData->tAwb.tAwbOutput.tGain.nBgain = 0x400;
         }
-        else if ((pstChAttr->stIspCustIqParam).stVersion.u32Revision == 1)
+        else if (pstChAttr->stIspCustIqParam.stVersion.u32Revision == 1)
         {
             LIBCAMERA_CameraIspAlgoSnrEarlyInitParam((MasterEarlyInitParam_t *)(pstChAttr->stIspCustIqParam).stVersion.u8Data, pIspChData);
         }
@@ -4626,10 +4474,10 @@ MS_BOOL COMMON_ISP_Create(struct MI_ISP_IMPL_ChnRes_s *pstCommonIspChnRes, struc
         ISPMID_DBG(KERN_ERR "[%s] Load iq file FAIL\n", __FUNCTION__);
         CamOsPrintf("%s Load iq file FAIL\n", __FUNCTION__);
     }
-    bVal = 0x01;
+    bRet = 0x01;
 next:
     CamOsMutexUnlock(&g_stCommonIspDev[pstCommonIspSubChnRes->u32MhalDevId].stIspMutexLock);
-    return bVal;
+    return bRet;
 }
 
 MS_BOOL COMMON_ISP_Open(struct MI_ISP_IMPL_SubChnRes_s *pstCommonIspChnRes)
@@ -4645,9 +4493,9 @@ MS_BOOL COMMON_ISP_Open(struct MI_ISP_IMPL_SubChnRes_s *pstCommonIspChnRes)
     CameraBayerID_e eBayerId;
     CameraYuvOrder_e eYuvOrder;
     MI_U32 stU32;
-    CommonIspChData_t *pVal;
+    CommonIspChData_t *pIspChDatas;
     u32 u32Val2;
-    u32 u32Val3;
+    u32 u32RdmaHwStartOffsetX2;
     MS_U32 stMSU32;
     int s32Val;
     CommonIspChData_t *pIspChData;
@@ -4655,18 +4503,17 @@ MS_BOOL COMMON_ISP_Open(struct MI_ISP_IMPL_SubChnRes_s *pstCommonIspChnRes)
     MS_U32 u32AllocFailStatus;
     MHalIspAllocPhyMem_t *pstAlloc;
     u32 u32InWidth;
-    u32 u32Val4;
+    u32 u32IspSensorBindId;
     u8 u8Val;
     MI_U32 stU32s[3];
 
-    if (pstCommonIspChnRes == (MI_ISP_IMPL_SubChnRes_t *)0)
+    if (!pstCommonIspChnRes)
     {
         return false;
     }
-    if ((pstCommonIspChnRes->u32MhalDevId != 0) || (pstCommonIspChnRes->u32MhalChnId > 0x1f))
+    if (pstCommonIspChnRes->u32MhalDevId != 0 || pstCommonIspChnRes->u32MhalChnId > 0x1f)
     {
-        u32Val = IspLogGetEn();
-        if (!(u32Val & 2))
+        if (!(IspLogGetEn() & 2))
         {
             return false;
         }
@@ -4675,8 +4522,7 @@ MS_BOOL COMMON_ISP_Open(struct MI_ISP_IMPL_SubChnRes_s *pstCommonIspChnRes)
         return false;
     }
     CamOsMutexLock(&g_stCommonIspDev[0].stIspMutexLock);
-    u32Val = IspLogGetEn();
-    if (u32Val & 1)
+    if (IspLogGetEn() & 1)
     {
         stMSU32 = pstCommonIspChnRes->u32MhalDevId;
         stDRVISPHANDLE = COMMON_ISP_GetDrvHnd(stMSU32);
@@ -4688,8 +4534,7 @@ MS_BOOL COMMON_ISP_Open(struct MI_ISP_IMPL_SubChnRes_s *pstCommonIspChnRes)
     stDRVISPHANDLE = COMMON_ISP_GetDrvHnd(pstCommonIspChnRes->u32MhalDevId);
     if (stDRVISPHANDLE == (DRV_ISP_HANDLE)0)
     {
-        u32Val = IspLogGetEn();
-        if (u32Val & 2)
+        if (IspLogGetEn() & 2)
         {
             szFmt = "[%s] DrvHnd NULL\n";
         next:
@@ -4698,38 +4543,36 @@ MS_BOOL COMMON_ISP_Open(struct MI_ISP_IMPL_SubChnRes_s *pstCommonIspChnRes)
     }
     else
     {
-        bVal = HalIspCheckChipCapability((pstCommonIspChnRes->stMhalIspInputCfg).u32Width,
-                                         (pstCommonIspChnRes->stMhalIspInputCfg).u32Height);
-        if (bVal != 0)
+        bVal = HalIspCheckChipCapability(pstCommonIspChnRes->stMhalIspInputCfg.u32Width,
+                                         pstCommonIspChnRes->stMhalIspInputCfg.u32Height);
+        if (bVal)
         {
             pIspChData = g_stCommonIspDev[pstCommonIspChnRes->u32MhalDevId]._pIspChDatas
                              [pstCommonIspChnRes->u32MhalChnId];
-            if (pIspChData == (CommonIspChData_t *)0)
+            if (!pIspChData)
             {
                 ISPMID_DBG(KERN_WARNING "[%s] DevId=%d, ChnId=%d ChnData should be created at this time!\n", __FUNCTION__, pstCommonIspChnRes->u32MhalDevId, pstCommonIspChnRes->u32MhalChnId);
                 pIspChData = CamOsMemAlloc(0x41db0);
-                if (pIspChData == (CommonIspChData_t *)0)
+                if (!pIspChData)
                 {
-                    u32Val = IspLogGetEn();
-                    if (u32Val & 1)
+                    if (IspLogGetEn() & 1)
                     {
                         szFmt = KERN_ERR "[%s] Allocate ISP channel data failed\n";
                         goto next;
                     }
                     goto next3;
                 }
-                CamOsMemset(pIspChData, 0, 0x41db0);
+                CamOsMemset(pIspChData, 0, sizeof(*pIspChData));
                 g_stCommonIspDev[pstCommonIspChnRes->u32MhalDevId]._pIspChDatas
                     [pstCommonIspChnRes->u32MhalChnId] = pIspChData;
                 ISPMID_INFO(KERN_WARNING "ChData area = %d", 0x41db0);
             }
             stMSU32 = pstCommonIspChnRes->u32MhalDevId;
             stCameraPixelFmtDomain = COMMON_ISP_ChnOpenedNum(stMSU32);
-            if (stCameraPixelFmtDomain == 0)
+            if (!stCameraPixelFmtDomain)
             {
-                if (((pstCommonIspChnRes->stMhalIspAlloc).alloc ==
-                     NULL) ||
-                    ((pstCommonIspChnRes->stMhalIspAlloc).free == NULL))
+                if ((!pstCommonIspChnRes->stMhalIspAlloc.alloc) ||
+                    (!pstCommonIspChnRes->stMhalIspAlloc.free))
                 {
                     ISPMID_DBG("[%s] New MemAlloc=NULL\n", __FUNCTION__);
                 }
@@ -4737,52 +4580,52 @@ MS_BOOL COMMON_ISP_Open(struct MI_ISP_IMPL_SubChnRes_s *pstCommonIspChnRes)
                 {
                     pstAlloc = &pstCommonIspChnRes->stMhalIspAlloc;
                     CamOsMemcpy(&g_stCommonIspDev[stMSU32]._stIspMemAlloc, pstAlloc, 0x14);
-                    ISPMID_DBG("[%s] New MemAlloc=0x%x, alloc=0x%x, free=0x%x ~~~~~~\n", __FUNCTION__, pstAlloc->alloc, (pstCommonIspChnRes->stMhalIspAlloc).free, (pstCommonIspChnRes->stMhalIspAlloc).map);
+                    ISPMID_DBG("[%s] New MemAlloc=0x%x, alloc=0x%x, free=0x%x ~~~~~~\n", __FUNCTION__, pstAlloc->alloc, pstCommonIspChnRes->stMhalIspAlloc.free, pstCommonIspChnRes->stMhalIspAlloc.map);
                 }
             }
-            u32Val3 = (pstCommonIspChnRes->stMhalIspInputCfg).u32RdmaHwStartOffsetX;
-            u32Val = (pstCommonIspChnRes->stMhalIspInputCfg).u32Width;
-            eFmt = (pstCommonIspChnRes->stMhalIspInputCfg).ePixelFormat;
-            if (u32Val3 > 0x3f)
+            u32RdmaHwStartOffsetX2 = pstCommonIspChnRes->stMhalIspInputCfg.u32RdmaHwStartOffsetX;
+            u32Val = pstCommonIspChnRes->stMhalIspInputCfg.u32Width;
+            eFmt = pstCommonIspChnRes->stMhalIspInputCfg.ePixelFormat;
+            if (u32RdmaHwStartOffsetX2 > 0x3f)
             {
-                u32Val3 = 0;
+                u32RdmaHwStartOffsetX2 = 0;
             }
-            if (u32Val3 < u32Val)
+            if (u32RdmaHwStartOffsetX2 < u32Val)
             {
-                u32InWidth = (u32Val - u32Val3);
+                u32InWidth = (u32Val - u32RdmaHwStartOffsetX2);
             }
-            if (u32Val <= u32Val3)
+            if (u32Val <= u32RdmaHwStartOffsetX2)
             {
                 u32InWidth = 0;
             }
             ePixelFmtDomain =
-                COMMON_ISP_MiPixelFormatToDomain(eFmt, (pstCommonIspChnRes->stMhalIspInputCfg).eDataPrecision,
-                                                 (pstCommonIspChnRes->stMhalIspInputCfg).eInput,
-                                                 (pstCommonIspChnRes->stMhalIspInputCfg).u32DmaFbcEnable);
-            stMSU32 = (pstCommonIspChnRes->stMhalIspInputCfg).u32Height;
+                COMMON_ISP_MiPixelFormatToDomain(eFmt, pstCommonIspChnRes->stMhalIspInputCfg.eDataPrecision,
+                                                 pstCommonIspChnRes->stMhalIspInputCfg.eInput,
+                                                 pstCommonIspChnRes->stMhalIspInputCfg.u32DmaFbcEnable);
+            stMSU32 = pstCommonIspChnRes->stMhalIspInputCfg.u32Height;
             eBayerId = COMMON_ISP_MiPixelFormatToBayerId(eFmt);
-            eYuvOrder = COMMON_ISP_MiPixelFormatToYuvOrder(eFmt, (MS_BOOL *)0, (MS_BOOL *)0);
-            ISPMID_DBG("[%s][MI] Input:%d, Hdr:%d, 3dnr:%d\n", __FUNCTION__, (pstCommonIspChnRes->stMhalIspInputCfg).eInput, (pstCommonIspChnRes->stMhalIspInputCfg).stHdrCfg.eHDRMode, (pstCommonIspChnRes->stMhalIspInputCfg).u323DNRLevel);
-            ISPMID_DBG("[%s][MI] PixelFmt:%d, Data:%d, Fbc:%d\n", __FUNCTION__, (pstCommonIspChnRes->stMhalIspInputCfg).ePixelFormat, (pstCommonIspChnRes->stMhalIspInputCfg).eDataPrecision, (pstCommonIspChnRes->stMhalIspInputCfg).u32DmaFbcEnable);
+            eYuvOrder = COMMON_ISP_MiPixelFormatToYuvOrder(eFmt, NULL, NULL);
+            ISPMID_DBG("[%s][MI] Input:%d, Hdr:%d, 3dnr:%d\n", __FUNCTION__, pstCommonIspChnRes->stMhalIspInputCfg.eInput, pstCommonIspChnRes->stMhalIspInputCfg.stHdrCfg.eHDRMode, pstCommonIspChnRes->stMhalIspInputCfg.u323DNRLevel);
+            ISPMID_DBG("[%s][MI] PixelFmt:%d, Data:%d, Fbc:%d\n", __FUNCTION__, pstCommonIspChnRes->stMhalIspInputCfg.ePixelFormat, pstCommonIspChnRes->stMhalIspInputCfg.eDataPrecision, pstCommonIspChnRes->stMhalIspInputCfg.u32DmaFbcEnable);
             ISPMID_DBG("[%s] W=%d, H=%d, PixelFmtDomain=%d, BayerId=%d, YuvOrder=%d\n", __FUNCTION__, u32InWidth, stMSU32, ePixelFmtDomain, eBayerId, eYuvOrder);
             COMMON_ISP_InitChnSensor(pstCommonIspChnRes, pIspChData, u32InWidth, stMSU32, ePixelFmtDomain, eBayerId);
-            COMMON_ISP_CmdqPreSwitchMode(pIspChData->_uIspDevId, (MHAL_CMDQ_CmdqInterface_t *)0, E_ISP_CMDQ_IF_CB_RIU);
+            COMMON_ISP_CmdqPreSwitchMode(pIspChData->_uIspDevId, NULL, E_ISP_CMDQ_IF_CB_RIU);
             if (pIspChData->_bIspChnEn == 0)
             {
                 ISPMID_DBG("=== New-Open ===\n");
                 IspMidWorkCreate(&pIspChData->_stIspIqWQ);
-                bVal = COMMON_ISP_IsRealtimeMode(~eRealTimeModeNoHDR, (pstCommonIspChnRes->stMhalIspInputCfg).eInput);
+                bVal = COMMON_ISP_IsRealtimeMode(~eRealTimeModeNoHDR, pstCommonIspChnRes->stMhalIspInputCfg.eInput);
                 bOthersOpened = false;
-                if ((bVal != 0) && (stCameraPixelFmtDomain != 0))
+                if (bVal != 0 && stCameraPixelFmtDomain != 0)
                 {
                     bOthersOpened = true;
                     s32Val = 0;
                     do
                     {
-                        pVal = g_stCommonIspDev[pIspChData->_uIspDevId]._pIspChDatas[s32Val];
-                        if ((pVal != (CommonIspChData_t *)0) && (pVal->_bIspChnEn != 0))
+                        pIspChDatas = g_stCommonIspDev[pIspChData->_uIspDevId]._pIspChDatas[s32Val];
+                        if (pIspChDatas != NULL && pIspChDatas->_bIspChnEn != 0)
                         {
-                            pVal->_u64IspFrameCount = 0;
+                            pIspChDatas->_u64IspFrameCount = 0;
                             g_stCommonIspDev[pIspChData->_uIspDevId]._pIspChDatas[s32Val]->_u32IspPipeAction =
                                 0x13;
                             (g_stCommonIspDev[pIspChData->_uIspDevId]._pIspChDatas[s32Val]->_stIspRotCfgParam).u32RotAction = 3;
@@ -4822,7 +4665,7 @@ MS_BOOL COMMON_ISP_Open(struct MI_ISP_IMPL_SubChnRes_s *pstCommonIspChnRes)
                  s32Val == -1))
             {
                 bVal = HalIspIsModuleAfterRot(E_ISP_MODULE_3DNR);
-                if (bVal == 0)
+                if (!bVal)
                 {
                     u32AllocFailStatus = 0x14;
                 }
@@ -4881,42 +4724,40 @@ MS_BOOL COMMON_ISP_Open(struct MI_ISP_IMPL_SubChnRes_s *pstCommonIspChnRes)
                                              g_stCommonIspDev[pIspChData->_uIspDevId]._bIspInject3aProcs[pIspChData->_uIspChnId]);
             COMMON_ISP_EnableChnCus3A(pIspChData->_uIspDevId, pIspChData->_uIspChnId,
                                       g_stCommonIspDev[pIspChData->_uIspDevId]._uIspCus3aFlags[pIspChData->_uIspChnId]);
-            u32Val = IspLogGetEn();
-            if ((u32Val & 1) != 0)
+            if ((IspLogGetEn() & 1) != 0)
             {
                 u32Val = DRV_ISP_VifGetInputMask(g_stDrvIspHnd + pIspChData->_uIspDevId);
                 ePixelFmtDomain = stCameraPixelFmtDomain;
                 CamOsPrintf("\n===== [%s] begin ===== VifMask:%x, IspChn:%d PreOpen:%d\n", __FUNCTION__, u32Val, pIspChData->_uIspChnId, stCameraPixelFmtDomain);
             }
-            ISPMID_DBG("Mode:%d, HdrType:%d, Ack:%d\n", pIspChData->_eIspRunMode, (pIspChData->stHdrCfg).eHDRMode, (u32)(pIspChData->_stIspCfgAttr).u8IspAckTie1Mask);
-            ISPMID_DBG("3DNR=%d, Rotation=%d, YuvDomain=%d\n", pIspChData->_uIsp3dnrLevel, pIspChData->_eIspRotationType, (u32)(pIspChData->_stIspCfgAttr)._bIsDomainYUV);
-            u32Val = IspLogGetEn();
-            if ((u32Val & 1) != 0)
+            ISPMID_DBG("Mode:%d, HdrType:%d, Ack:%d\n", pIspChData->_eIspRunMode, pIspChData->stHdrCfg.eHDRMode, (u32)pIspChData->_stIspCfgAttr.u8IspAckTie1Mask);
+            ISPMID_DBG("3DNR=%d, Rotation=%d, YuvDomain=%d\n", pIspChData->_uIsp3dnrLevel, pIspChData->_eIspRotationType, (u32)pIspChData->_stIspCfgAttr._bIsDomainYUV);
+            if ((IspLogGetEn() & 1) != 0)
             {
                 eYuvOrder = (CameraYuvOrder_e)(pIspChData->_stIspCfgAttr).u16IQHeight;
                 eBayerId = (CameraBayerID_e)(pIspChData->_stIspCfgAttr).u16IQWidth;
-                ePixelFmtDomain = (pIspChData->_stIspCfgAttr).tCrop.h;
+                ePixelFmtDomain = pIspChData->_stIspCfgAttr.tCrop.h;
                 CamOsPrintf("In(%d, %d), Crop(%d, %d), IQ(%d, %d)\n",
-                            (u32)(pIspChData->_stIspCfgAttr).u16InWidth,
-                            (u32)(pIspChData->_stIspCfgAttr).u16InHeight,
-                            (pIspChData->_stIspCfgAttr).tCrop.w, ePixelFmtDomain, eBayerId, eYuvOrder);
+                            (u32)pIspChData->_stIspCfgAttr.u16InWidth,
+                            (u32)pIspChData->_stIspCfgAttr.u16InHeight,
+                            pIspChData->_stIspCfgAttr.tCrop.w, ePixelFmtDomain, eBayerId, eYuvOrder);
             }
-            ISPMID_DBG("BayerID:%d, RgbIr:%d, DataPre:%d\n", (pIspChData->_stIspCfgAttr).eSnrBayerID, (pIspChData->_stIspCfgAttr).eSnrRgbIrId, (pIspChData->_stIspCfgAttr).eIspDataPrecision);
+            ISPMID_DBG("BayerID:%d, RgbIr:%d, DataPre:%d\n", pIspChData->_stIspCfgAttr.eSnrBayerID, pIspChData->_stIspCfgAttr.eSnrRgbIrId, pIspChData->_stIspCfgAttr.eIspDataPrecision);
             ISPMID_DBG("CtrlFlag:0x%x, Cus3a:0x%x, InJect3a:%d, AllocFailFlag:0x%x\n", pIspChData->_uIspCtrlFlag, pIspChData->_uIspCus3aFlag, (u32)pIspChData->_bIspInject3aProc, u32AllocFailStatus);
-            ISPMID_DBG("CtrlNum : (Gain, Shutter) = (%d,%d)\r\n", (pIspChData->_stIspSnrInfo).nAEGainCtrlNum, (pIspChData->_stIspSnrInfo).nAEShutterCtrlNum);
+            ISPMID_DBG("CtrlNum : (Gain, Shutter) = (%d,%d)\r\n", pIspChData->_stIspSnrInfo.nAEGainCtrlNum, pIspChData->_stIspSnrInfo.nAEShutterCtrlNum);
             if (pIspChData->_bIspChnEn == 0)
             {
                 if (pIspChData->_pIsp3aCfgBufHnd == (ISP_CFG_BUF_HANDLE)0)
                 {
                     ISPMID_ERR("\n%s _pIsp3aCfgBufHnd is NULL!", __FUNCTION__);
                     bVal = COMMON_ISP_SensorBindExist(pIspChData->_uIspSensorBindId);
-                    u32Val4 = 0;
-                    if (bVal != 0)
+                    u32IspSensorBindId = 0;
+                    if (bVal)
                     {
-                        u32Val4 = pIspChData->_uIspSensorBindId;
+                        u32IspSensorBindId = pIspChData->_uIspSensorBindId;
                     }
-                    s32Val = LIBCAMERA_CameraIspAlgoLoadIqFile(u32Val4, &pIspChData->_pIsp3aCfgBufHnd);
-                    if (s32Val != 0)
+                    s32Val = LIBCAMERA_CameraIspAlgoLoadIqFile(u32IspSensorBindId, &pIspChData->_pIsp3aCfgBufHnd);
+                    if (s32Val)
                     {
                         u32Val2 = pIspChData->_uIspIqActIndex;
                         pIspChData->_uIspCtrlFlag = 0;
@@ -4927,16 +4768,16 @@ MS_BOOL COMMON_ISP_Open(struct MI_ISP_IMPL_SubChnRes_s *pstCommonIspChnRes)
                         pIspChData->tIq[u32Val2].tIqOutput.tIsp.Shd.isp_gain_p0 = 0x400;
                         pIspChData->tIq[u32Val2].tIqOutput.tIsp.Shd.isp_gain_p1 = 0x400;
                         pIspChData->tIq[u32Val2].tIqOutput.tIsp.Shd.isp_gain_post = 0x400;
-                        (pIspChData->tAe).tAeOutput.IspGain = 0x400;
-                        (pIspChData->tAe).tAeOutput.Shutter = 5000;
-                        (pIspChData->tAe).tAeOutput.SensorGain = 0xc00;
-                        (pIspChData->tAe).tAeOutput.SensorGainHDR = 0xc00;
-                        (pIspChData->tAe).tAeOutput.IspGainHDR = 0x400;
-                        (pIspChData->tAe).tAeOutput.ShutterHDR = 500;
-                        (pIspChData->tAwb).tAwbOutput.tGain.nRgain = 0x400;
-                        (pIspChData->tAwb).tAwbOutput.tGain.nBgain = 0x400;
-                        (pIspChData->tAwb).tAwbOutput.tGain.nGrgain = 0x400;
-                        (pIspChData->tAwb).tAwbOutput.tGain.nGbgain = 0x400;
+                        pIspChData->tAe.tAeOutput.IspGain = 0x400;
+                        pIspChData->tAe.tAeOutput.Shutter = 5000;
+                        pIspChData->tAe.tAeOutput.SensorGain = 0xc00;
+                        pIspChData->tAe.tAeOutput.SensorGainHDR = 0xc00;
+                        pIspChData->tAe.tAeOutput.IspGainHDR = 0x400;
+                        pIspChData->tAe.tAeOutput.ShutterHDR = 500;
+                        pIspChData->tAwb.tAwbOutput.tGain.nRgain = 0x400;
+                        pIspChData->tAwb.tAwbOutput.tGain.nBgain = 0x400;
+                        pIspChData->tAwb.tAwbOutput.tGain.nGrgain = 0x400;
+                        pIspChData->tAwb.tAwbOutput.tGain.nGbgain = 0x400;
                         ISPMID_ERR("\nLIBCAMERA_CameraIspAlgoLoadIqFile FAIL !!!!!! Line: %d", 0x1c90);
                         goto next2;
                     }
@@ -4952,20 +4793,20 @@ MS_BOOL COMMON_ISP_Open(struct MI_ISP_IMPL_SubChnRes_s *pstCommonIspChnRes)
             COMMON_ISP_IqSizeInit(pIspChData);
             COMMON_ISP_BindVifWdma2IspDevice(pIspChData->_uIspWdmaBindId, pIspChData->_uIspDevId);
             bVal = COMMON_ISP_IsFrameMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
-            if (bVal != 0)
+            if (bVal)
             {
                 stU32s[0] = 0;
                 stU32s[1] = 0;
                 u8Val = 0;
-                (*g_mi_vif_internal_apis.DRV_VIF_GetDevIDByPipeID)(pIspChData->_uIspWdmaBindId, stU32s);
-                stU32 = (*g_mi_vif_internal_apis.DRV_VIF_COMMON_ChnId2DevId)(stU32s[0]);
-                (*g_mi_vif_internal_apis.DRV_VIF_Dev2GroupId)((MI_U32)stU32, stU32s + 1);
-                (*g_mi_sensor_internal_apis.DRV_SENSOR_IF_Dev2SnrPadId)((u8)stU32s[1], (u8)stU32, (u8 *)&pIspChData->_uIspSensorBindId, &u8Val);
+                g_mi_vif_internal_apis.DRV_VIF_GetDevIDByPipeID(pIspChData->_uIspWdmaBindId, stU32s);
+                stU32 = g_mi_vif_internal_apis.DRV_VIF_COMMON_ChnId2DevId(stU32s[0]);
+                g_mi_vif_internal_apis.DRV_VIF_Dev2GroupId((MI_U32)stU32, stU32s + 1);
+                g_mi_sensor_internal_apis.DRV_SENSOR_IF_Dev2SnrPadId((u8)stU32s[1], (u8)stU32, (u8 *)&pIspChData->_uIspSensorBindId, &u8Val);
             }
             COMMON_ISP_RegisterCallbackAPI(pIspChData);
             g_stCommonIspDev[pIspChData->_uIspDevId]._uIspCurSerialCh = pIspChData->_uIspChnId;
             pIspChData->_bIspChnEn = 0x01;
-            if (stCameraPixelFmtDomain == 0)
+            if (!stCameraPixelFmtDomain)
             {
                 COMMON_ISP_CmdqReset(pIspChData->_uIspDevId, 0x01);
                 COMMON_ISP_CmdqInit(pIspChData->_uIspDevId);
@@ -4984,8 +4825,7 @@ MS_BOOL COMMON_ISP_Open(struct MI_ISP_IMPL_SubChnRes_s *pstCommonIspChnRes)
             }
             goto next4;
         }
-        u32Val = IspLogGetEn();
-        if (u32Val & 2)
+        if (IspLogGetEn() & 2)
         {
             szFmt = "[%s] Chip Capability FAIL\n";
             goto next;
@@ -4997,16 +4837,6 @@ next4:
     CamOsMutexUnlock(&g_stCommonIspDev[pstCommonIspChnRes->u32MhalDevId].stIspMutexLock);
     return s32Val == 0;
 }
-
-
-
-
-
-
-
-
-
-
 
 MS_BOOL COMMON_ISP_Close(MS_U32 uDevId, MS_U32 uChnId)
 {
@@ -5020,12 +4850,11 @@ MS_BOOL COMMON_ISP_Close(MS_U32 uDevId, MS_U32 uChnId)
     CommonIspChData_t *pIspChData;
     MS_U32 stMSU322;
 
-    if ((uDevId != 0) || (uChnId > 0x1f))
+    if (uDevId != 0 || uChnId > 0x1f)
     {
         stMSU32 = uDevId;
         stMSU322 = uChnId;
-        u32Val = IspLogGetEn();
-        if ((u32Val & 2) == 0)
+        if ((IspLogGetEn() & 2) == 0)
         {
             return 0;
         }
@@ -5037,20 +4866,19 @@ MS_BOOL COMMON_ISP_Close(MS_U32 uDevId, MS_U32 uChnId)
     if (stDRVISPHANDLE != (DRV_ISP_HANDLE)0)
     {
         pIspChData = g_stCommonIspDev[0]._pIspChDatas[uChnId];
-        if (pIspChData != (CommonIspChData_t *)0)
+        if (pIspChData)
         {
-            COMMON_ISP_CmdqPreSwitchMode(pIspChData->_uIspDevId, (MHAL_CMDQ_CmdqInterface_t *)0, E_ISP_CMDQ_IF_CB_RIU);
+            COMMON_ISP_CmdqPreSwitchMode(pIspChData->_uIspDevId, NULL, E_ISP_CMDQ_IF_CB_RIU);
             stMSU32 = COMMON_ISP_ChnOpenedNum(pIspChData->_uIspDevId);
             nOthers = stMSU32 - (pIspChData->_bIspChnEn != 0);
-            u32Val = IspLogGetEn();
-            if (u32Val & 1)
+            if (IspLogGetEn() & 1)
             {
                 u32Val = DRV_ISP_VifGetInputMask(g_stDrvIspHnd + pIspChData->_uIspDevId);
                 CamOsPrintf("\n===== [%s] begin dev%d chn%d ===== VifMask:%x, PreOpen:%d\n", __FUNCTION__, 0, uChnId, u32Val, stMSU32);
             }
             COMMON_ISP_UnRegisterCallbackAPI(pIspChData);
             bVal = COMMON_ISP_IsRealtimeMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
-            if ((nOthers != 0) && ((bVal == 0) || (pIspChData->_bIspChnEn == 0)))
+            if ((nOthers != 0) && (bVal == 0 || pIspChData->_bIspChnEn == 0))
             {
             next:
                 eIspCloseState = E_ISP_CLOSE_STATE_DISABLE;
@@ -5062,7 +4890,7 @@ MS_BOOL COMMON_ISP_Close(MS_U32 uDevId, MS_U32 uChnId)
                 COMMON_ISP_CmdqDeInit(pIspChData->_uIspDevId);
                 IspFrameCtxtRingBufFlush(g_stCommonIspDev[pIspChData->_uIspDevId].hProcFrameQueueHnd);
                 DRV_ISP_WORK_ThreadWqFlush(pIspChData->_uIspDevId);
-                if (nOthers != 0)
+                if (nOthers)
                     goto next;
                 eIspCloseState = E_ISP_CLOSE_STATE_DESTROY;
             }
@@ -5078,22 +4906,18 @@ next2:
     return s32Val == 0;
 }
 
-
-
-
-
 MS_BOOL COMMON_ISP_Reset(MS_U32 uDevId)
 {
     MS_BOOL bVal;
     u32 u32Val;
-    int s32Val;
+    int s32Ret;
 
-    if (uDevId == 0)
+    if (!uDevId)
     {
         CamOsMutexLock(&g_stCommonIspDev[0].stIspMutexLock);
-        s32Val = DRV_ISP_Reset(0);
+        s32Ret = DRV_ISP_Reset(0);
         CamOsMutexUnlock(&g_stCommonIspDev[0].stIspMutexLock);
-        bVal = (MS_BOOL)s32Val;
+        bVal = (MS_BOOL)s32Ret;
     }
     else
     {
@@ -5112,37 +4936,37 @@ MS_S32 COMMON_ISP_PmPreSuspend(MI_U32 uIspDevId, MI_BOOL bEnWaitProcDone)
 {
     MS_BOOL bVal;
     MS_S32 stMSS32;
-    int s32Val;
+    int i;
     CommonIspChData_t *pVal;
     int s32Val2;
-    CommonIspChData_t **pVal2;
+    CommonIspChData_t **ppIspChDatas;
 
-    if (uIspDevId == 0)
+    if (!uIspDevId)
     {
         CamOsMutexLock(&g_stCommonIspDev[0].stIspMutexLock);
         ISPMID_DBG("#### [%s, #%d] start ####\n", __FUNCTION__, 0x1d4d);
-        COMMON_ISP_CmdqPreSwitchMode(0, (MHAL_CMDQ_CmdqInterface_t *)0, E_ISP_CMDQ_IF_CB_RIU);
-        s32Val = 0;
-        pVal2 = g_stCommonIspDev[0]._pIspChDatas;
+        COMMON_ISP_CmdqPreSwitchMode(0, NULL, E_ISP_CMDQ_IF_CB_RIU);
+        i = 0;
+        ppIspChDatas = g_stCommonIspDev[0]._pIspChDatas;
         do
         {
-            pVal = *pVal2;
-            if ((((pVal != (CommonIspChData_t *)0) && (pVal->_bIspChnEn != 0)) &&
+            pVal = *ppIspChDatas;
+            if ((((pVal != NULL) && (pVal->_bIspChnEn != 0)) &&
                  (bVal = COMMON_ISP_IsRealtimeMode(pVal->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID),
                   bVal != 0)) &&
-                (COMMON_ISP_MaskIspInput(pVal->_uIspDevId, (CommonIspChData_t *)0, -1, 0x01, 0x01),
+                (COMMON_ISP_MaskIspInput(pVal->_uIspDevId, NULL, -1, 0x01, 0x01),
                  bEnWaitProcDone != 0))
             {
                 s32Val2 = 0x3e9;
                 while ((bVal = HalIspGetInputMask(g_stDrvIspHnd[0].hHalIspHnd, 0), bVal == 0 &&
-                                                                                       (s32Val2 = s32Val2 + -1, s32Val2 != 0)))
+                                                                                       (s32Val2 = s32Val2 - 1, s32Val2 != 0)))
                 {
                     CamOsMsSleep(1);
                 }
             }
-            s32Val++;
-            pVal2++;
-        } while (s32Val != 0x20);
+            i++;
+            ppIspChDatas++;
+        } while (i != 0x20);
         g_stCommonIspDev[0].bIspSuspendStatus = 0x01;
         ISPMID_DBG("#### [%s, #%d] end ####\n", __FUNCTION__, 0x1d6c);
         CamOsMutexUnlock(&g_stCommonIspDev[0].stIspMutexLock);
@@ -5156,32 +4980,30 @@ MS_S32 COMMON_ISP_PmPreSuspend(MI_U32 uIspDevId, MI_BOOL bEnWaitProcDone)
     return stMSS32;
 }
 
-
-
 MS_S32 COMMON_ISP_PmExitSuspend(MI_U32 uIspDevId)
 {
     MS_S32 stMSS32;
     CommonIspChData_t *pVal;
-    int s32Val;
-    CommonIspChData_t **pVal2;
+    int i;
+    CommonIspChData_t **ppIspChDatas;
 
-    if (uIspDevId == 0)
+    if (!uIspDevId)
     {
         CamOsMutexLock(&g_stCommonIspDev[0].stIspMutexLock);
         ISPMID_DBG("#### [%s] start ####\n", __FUNCTION__);
-        COMMON_ISP_CmdqPreSwitchMode(0, (MHAL_CMDQ_CmdqInterface_t *)0, E_ISP_CMDQ_IF_CB_RIU);
-        s32Val = 0;
-        pVal2 = g_stCommonIspDev[0]._pIspChDatas;
+        COMMON_ISP_CmdqPreSwitchMode(0, NULL, E_ISP_CMDQ_IF_CB_RIU);
+        i = 0;
+        ppIspChDatas = g_stCommonIspDev[0]._pIspChDatas;
         do
         {
-            pVal = *pVal2;
-            if ((pVal != (CommonIspChData_t *)0) && (pVal->_bIspChnEn != 0))
+            pVal = *ppIspChDatas;
+            if (pVal != NULL && pVal->_bIspChnEn != 0)
             {
-                COMMON_ISP_MaskIspInput(pVal->_uIspDevId, (CommonIspChData_t *)0, -1, 0, 0x01);
+                COMMON_ISP_MaskIspInput(pVal->_uIspDevId, NULL, -1, 0, 0x01);
             }
-            s32Val++;
-            pVal2++;
-        } while (s32Val != 0x20);
+            i++;
+            ppIspChDatas++;
+        } while (i != 0x20);
         g_stCommonIspDev[0].bIspSuspendStatus = 0;
         ISPMID_DBG("#### [%s] end ####\n", __FUNCTION__);
         CamOsMutexUnlock(&g_stCommonIspDev[0].stIspMutexLock);
@@ -5201,50 +5023,48 @@ MS_S32 COMMON_ISP_PmSuspend(MI_U32 uIspDevId)
     int s32Val;
     char *szFmt;
     CommonIspChData_t *pVal;
-    int s32Val2;
-    CommonIspChData_t **pVal2;
+    int i;
+    CommonIspChData_t **ppIspChDatas;
     MS_BOOL bVal;
 
-    if (uIspDevId != 0)
+    if (uIspDevId)
     {
         ISPMID_ERR("[%s] ISP device ID(%d) Error!\n", __FUNCTION__, uIspDevId);
         return 0;
     }
-    s32Val2 = 1000;
+    i = 1000;
     while (s32Val = DRV_ISP_WORK_ThreadWqStatusNumWorks(0), s32Val != 0)
     {
-        bVal = s32Val2 == 0;
-        s32Val2 = s32Val2 + -1;
+        bVal = i == 0;
+        i--;
         if (bVal)
             goto next;
         CamOsMsSleep(1);
     }
-    if (s32Val2 == 0)
+    if (!i)
     {
-        u32Val = IspLogGetEn();
-        if (!(u32Val & 2))
+        if (!(IspLogGetEn() & 2))
             goto next2;
         szFmt = "[%s] wait work E timeout\n";
     }
     else
     {
     next:
-        u32Val = IspLogGetEn();
-        if (!(u32Val & 1))
+        if (!(IspLogGetEn() & 1))
             goto next2;
         szFmt = "[%s] wait work E\n";
     }
     CamOsPrintf(szFmt, __FUNCTION__);
 next2:
     CamOsMutexLock(&g_stCommonIspDev[0].stIspMutexLock);
-    COMMON_ISP_CmdqPreSwitchMode(0, (MHAL_CMDQ_CmdqInterface_t *)0, E_ISP_CMDQ_IF_CB_RIU);
+    COMMON_ISP_CmdqPreSwitchMode(0, NULL, E_ISP_CMDQ_IF_CB_RIU);
     ISPMID_DBG("#### [%s, #%d] start ####\n", __FUNCTION__, 0x1dc1);
-    s32Val2 = 0;
-    pVal2 = g_stCommonIspDev[0]._pIspChDatas;
+    i = 0;
+    ppIspChDatas = g_stCommonIspDev[0]._pIspChDatas;
     do
     {
-        pVal = *pVal2;
-        if ((pVal != (CommonIspChData_t *)0) && (pVal->_bIspChnEn != 0))
+        pVal = *ppIspChDatas;
+        if (pVal != NULL && pVal->_bIspChnEn != 0)
         {
             pVal->_uIspCurSensorFID = 0;
             pVal->_uIspLastSensorFID = 0;
@@ -5256,11 +5076,11 @@ next2:
             pVal->u32ApplyDGainLostCnt = 0;
             pVal->u32MloadProcCnt = 0;
             pVal->u32MloadLostCnt = 0;
-            pVal->_u32IspPipeAction = pVal->_u32IspPipeAction | 0x10;
+            pVal->_u32IspPipeAction |= 0x10;
         }
-        s32Val2++;
-        pVal2++;
-    } while (s32Val2 != 0x20);
+        i++;
+        ppIspChDatas++;
+    } while (i != 0x20);
     IspFrameCtxtRingBufFlush(g_stCommonIspDev[0].hProcFrameQueueHnd);
     DRV_ISP_WORK_ThreadWqFlush(0);
     HalIspDisableInt(g_stDrvIspHnd[0].hHalIspHnd);
@@ -5280,14 +5100,14 @@ MS_S32 COMMON_ISP_PmResume(MI_U32 uIspDevId)
     u32 u32Val;
     u32 u32Rate;
     MS_U32 stMSU32;
-    int s32Val;
+    int s32Ret;
     u8 *pu8Val;
     CommonIspChData_t *pIspChData;
-    int s32Val2;
-    int s32Val3;
-    CommonIspChData_t **pVal;
+    int i;
+    int j;
+    CommonIspChData_t **ppIspChDatas;
 
-    if (uIspDevId == 0)
+    if (!uIspDevId)
     {
         CamOsMutexLock(&g_stCommonIspDev[0].stIspMutexLock);
         u32Rate = DRV_ISP_CLK_GetPreClkRate();
@@ -5295,52 +5115,52 @@ MS_S32 COMMON_ISP_PmResume(MI_U32 uIspDevId)
         DRV_ISP_CLK_ClkOnOff(0, 0x01);
         DRV_ISP_CLK_ClkOnOff(1, 0x01);
         ISPMID_INFO(KERN_WARNING "#### [%s, #%d] start ####\n", __FUNCTION__, 0x1e45);
-        COMMON_ISP_CmdqPreSwitchMode(0, (MHAL_CMDQ_CmdqInterface_t *)0, E_ISP_CMDQ_IF_CB_RIU);
+        COMMON_ISP_CmdqPreSwitchMode(0, NULL, E_ISP_CMDQ_IF_CB_RIU);
         DRV_ISP_InitHw(g_stDrvIspHnd);
         HalIspInitSwIfWdma(g_stDrvIspHnd[0].hHalIspHnd);
         HalIspEnableInt(g_stDrvIspHnd[0].hHalIspHnd);
-        s32Val2 = 0;
+        i = 0;
         DRV_ISP_ClrCmdqIrq(g_stDrvIspHnd, 1);
-        s32Val3 = 0;
+        j = 0;
         DRV_ISP_ClrCmdqIrq(g_stDrvIspHnd, 0x800);
         DRV_ISP_ClrCmdqIrq(g_stDrvIspHnd, 0x100000);
         DRV_ISP_ClrCmdqIrq(g_stDrvIspHnd, 4);
         DRV_ISP_PowerOn(0, g_stDrvIspHnd, 0);
-        pVal = g_stCommonIspDev[0]._pIspChDatas;
+        ppIspChDatas = g_stCommonIspDev[0]._pIspChDatas;
         do
         {
-            pIspChData = *pVal;
-            if ((pIspChData != (CommonIspChData_t *)0) && (pIspChData->_bIspChnEn != 0))
+            pIspChData = *ppIspChDatas;
+            if (pIspChData != NULL && pIspChData->_bIspChnEn != 0)
             {
-                s32Val = 0;
+                s32Ret = 0;
                 pu8Val = pIspChData->tIq[pIspChData->_uIspIqActIndex].tIqOutput.tIsp.dirty;
                 do
                 {
-                    s32Val++;
+                    s32Ret++;
                     *pu8Val = 0x01;
                     pu8Val++;
-                } while (s32Val != 0x3e);
-                s32Val = COMMON_ISP_FullConfig(pIspChData, E_ISP_STATE_INIT);
-                if (s32Val == -1)
+                } while (s32Ret != 0x3e);
+                s32Ret = COMMON_ISP_FullConfig(pIspChData, E_ISP_STATE_INIT);
+                if (s32Ret == -1)
                 {
-                    s32Val2 = 0xff;
+                    i = 0xff;
                     goto next;
                 }
                 bVal = COMMON_ISP_IsRealtimeMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
                 if ((bVal != 0) && (stMSU32 = COMMON_ISP_ChnOpenedNum(pIspChData->_uIspDevId), 1 < stMSU32))
                     break;
-                s32Val3++;
+                j++;
             }
-            s32Val2++;
-            pVal++;
-        } while (s32Val2 != 0x20);
-        s32Val2 = 0;
+            i++;
+            ppIspChDatas++;
+        } while (i != 0x20);
+        i = 0;
     next:
         DRV_ISP_3aStatisticDisable(g_stDrvIspHnd);
         g_stCommonIspDev[0].bIspSuspendStatus = 0;
-        ISPMID_DBG("#### [%s, #%d] Cnt=%d end ####\n", __FUNCTION__, 0x1e80, s32Val3);
+        ISPMID_DBG("#### [%s, #%d] Cnt=%d end ####\n", __FUNCTION__, 0x1e80, j);
         CamOsMutexUnlock(&g_stCommonIspDev[0].stIspMutexLock);
-        u32Val = (u32)(s32Val2 == 0);
+        u32Val = (u32)(i == 0);
     }
     else
     {
@@ -5352,38 +5172,38 @@ MS_S32 COMMON_ISP_PmResume(MI_U32 uIspDevId)
 
 MS_S32 COMMON_ISP_PmResumeNotify(MI_U32 uIspDevId, MS_U32 bUnmask)
 {
-    MS_BOOL bVal;
+    MS_BOOL bIsRealtimeMode;
     MS_S32 stMSS32;
     MS_U32 stMSU32;
     CommonIspChData_t *pIspChData;
-    int s32Val;
-    CommonIspChData_t **pVal;
+    int i;
+    CommonIspChData_t **ppIspChDatas;
 
-    if (uIspDevId == 0)
+    if (!uIspDevId)
     {
         CamOsMutexLock(&g_stCommonIspDev[0].stIspMutexLock);
         ISPMID_DBG("#### [%s] start ####\n", __FUNCTION__);
-        COMMON_ISP_CmdqPreSwitchMode(0, (MHAL_CMDQ_CmdqInterface_t *)0, E_ISP_CMDQ_IF_CB_RIU);
-        s32Val = 0;
-        pVal = g_stCommonIspDev[0]._pIspChDatas;
+        COMMON_ISP_CmdqPreSwitchMode(0, NULL, E_ISP_CMDQ_IF_CB_RIU);
+        i = 0;
+        ppIspChDatas = g_stCommonIspDev[0]._pIspChDatas;
         do
         {
-            pIspChData = *pVal;
-            if ((pIspChData != (CommonIspChData_t *)0) && (pIspChData->_bIspChnEn != 0))
+            pIspChData = *ppIspChDatas;
+            if (pIspChData != NULL && pIspChData->_bIspChnEn != 0)
             {
-                bVal = COMMON_ISP_IsRealtimeMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
-                if (bVal != 0)
+                bIsRealtimeMode = COMMON_ISP_IsRealtimeMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
+                if (bIsRealtimeMode)
                 {
                     COMMON_ISP_MaskIspInput(pIspChData->_uIspDevId, pIspChData, 0, bUnmask == 1, 1);
                 }
                 COMMON_ISP_ProcFrameIQ(pIspChData, E_ISP_STATE_SET_AE);
-                bVal = COMMON_ISP_IsRealtimeMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
-                if ((bVal != 0) && (stMSU32 = COMMON_ISP_ChnOpenedNum(pIspChData->_uIspDevId), 1 < stMSU32))
+                bIsRealtimeMode = COMMON_ISP_IsRealtimeMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
+                if ((bIsRealtimeMode != 0) && (stMSU32 = COMMON_ISP_ChnOpenedNum(pIspChData->_uIspDevId), 1 < stMSU32))
                     break;
             }
-            s32Val++;
-            pVal++;
-        } while (s32Val != 0x20);
+            i++;
+            ppIspChDatas++;
+        } while (i != 0x20);
         g_stCommonIspDev[0].bIspSuspendStatus = 0;
         ISPMID_DBG("#### [%s] end ####\n", __FUNCTION__);
         CamOsMutexUnlock(&g_stCommonIspDev[0].stIspMutexLock);
@@ -5397,17 +5217,13 @@ MS_S32 COMMON_ISP_PmResumeNotify(MI_U32 uIspDevId, MS_U32 bUnmask)
     return stMSS32;
 }
 
-
-
-
-
 u32 COMMON_ISP_GetSensorFPS(MI_U32 param_1, MI_U32 *param_2)
 {
-    MI_S32 stS32;
+    MI_S32 s32FPS;
     u32 u32Val;
 
-    stS32 = (*g_mi_sensor_internal_apis.DRV_SENSOR_IF_GetFPS)(param_1, param_2);
-    if (stS32 == 0)
+    s32FPS = g_mi_sensor_internal_apis.DRV_SENSOR_IF_GetFPS(param_1, param_2);
+    if (!s32FPS)
     {
         if (999 < *param_2)
         {
@@ -5421,7 +5237,6 @@ u32 COMMON_ISP_GetSensorFPS(MI_U32 param_1, MI_U32 *param_2)
     }
     return u32Val;
 }
-
 
 HAL_ISP_HANDLE COMMON_ISP_GetHalHnd(MS_U32 uDevId)
 {
@@ -5448,7 +5263,7 @@ void COMMON_ISP_ApplyBypassMode(CommonIspChData_t *pIspChData, MS_U16 nDgainMode
         return;
     }
     CamOsMemset(&stWbg, 0, sizeof(stWbg));
-    if (nDgainMode != 0)
+    if (nDgainMode)
     {
         u32Gain = 0x400;
         stWbg.r_gain = 0x400;
