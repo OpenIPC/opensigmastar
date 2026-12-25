@@ -58,12 +58,15 @@ typedef struct
 
 typedef struct
 {
+    AeHandle hAe;
+    AeInitParam_t tAeInitParam;
     AeOutput_t tAeOutput __attribute__((aligned(4)));
     AEDEBUG_t tAeDbg;
 } __attribute__((aligned(4))) AeInfo_t;
 
 typedef struct
 {
+    AwbHandle hAwb;
     AwbOutput_t tAwbOutput;
     AWBDEBUG_t tAwbDbg;
 } AwbInfo_t;
@@ -96,6 +99,24 @@ typedef struct
     u32 ColorTmp[6];
 } IspMidChDbgInfo_t;
 
+typedef enum
+{
+    eCameraIqGroup0_FS = 0x1,
+    eCameraIqGroup0_FE = 0x2,
+    eCameraIqSegment1 = 0x10,
+    eCameraIqSegment2 = 0x20,
+    eCameraIqSegment3 = 0x40,
+    eCameraIqSegment4 = 0x80,
+} CameraIqGroup_e;
+
+typedef struct
+{
+    MS_BOOL bEnable;
+    MS_BOOL bStarted;
+    u32 u32Reserved;
+    u64 u64PhysicalAddr;
+} IspCaptureInfo_t;
+
 typedef struct
 {
     u32 _uIspDevId;
@@ -106,14 +127,10 @@ typedef struct
     IspRunMode_e _eIspRunMode;
     IspHdrCfg_t stHdrCfg;
     u32 _uIsp3dnrLevel;
+    u32 _uIsp3dnrBnRatio;
     IspRotationType_e _eIspRotationType;
     u32 _u32IspRotationMaxFps;
     MS_BOOL _bIspRotationExtraEn;
-    MHalVpeIspPdafMode_e eIspPdafMode;
-    u32 uChWdmaPDAF;
-    u32 u32PdafWidth;
-    u32 u32PdafHeight;
-    FrameBufferInfo_t tBufInfoPDAF;
     CameraPixelFmtDomain_e _eIspOpenPixelFmtDomain;
     CameraBayerID_e _eIspOpenBayerId;
     CameraYuvOrder_e _eIspOpenYuvOrder;
@@ -171,15 +188,18 @@ typedef struct
     IQWDRDefog_t Defog;
     IQHDREst_t stIspIqHdr;
     DrvMloadShd_t tIqMloadPerFrame[9] __attribute__((aligned(16)));
+    u32 au32Reserved0[4];
     ISP_AWB_SOURCE_SELECT_e _eIspAwbSrcSel;
     ISP_AWB_SOURCE_SELECT_e _eIspAwbSrcSelDefSe;
     ISP_AWB_SOURCE_SELECT_e _eIspAwbSrcSelDefLe;
     ISP_AWB_SOURCE_SELECT_e _eIspAwbSrcSelDefMe;
+    u32 au32Reserved1[2];
     ISP_HISTO_SOURCE_SELECT_e _eIspHistoSrcSel;
     CameraChGroup_e eSync3aGroupId;
     CameraSync3AType_e eSync3aType;
     CameraAeStatsPostProcessing_e eAeStatsPostProcessing;
     CameraAwbStatsPostProcessing_e eAwbStatsPostProcessing;
+    u32 au32Reserved2[2];
     int nIspApplyIqResultFS;
     int nIspApplyDgainResult;
     int nIspMloadFireResult;
@@ -194,8 +214,7 @@ typedef struct
     MS_BOOL bIsInsideLdcUsed;
     IspInsideLdcInfo_t stLdcInfo;
     CusAeOpMode_e eAeOpMode;
-    u32 u32DoAeCount;
-    CameraDatagen_t tDataGen;
+    IspCaptureInfo_t stCaptureInfo;
 } __attribute__((aligned(16))) CommonIspChData_t;
 
 typedef struct
@@ -232,10 +251,10 @@ typedef struct
     struct MHAL_CMDQ_CmdqInterface_s *_pstIspLocalCmdqHnd;
     IspCmdqIf_t stIspRegCmdqIf;
     RingBufHandle hProcFrameQueueHnd;
-    CommonIspChData_t *_pIspChDatas[4];
-    u32 _uIspCtrlFlags[4];
-    u32 _uIspCus3aFlags[4];
-    MS_BOOL _bIspInject3aProcs[4];
+    CommonIspChData_t *_pIspChDatas[32];
+    u32 _uIspCtrlFlags[32];
+    u32 _uIspCus3aFlags[32];
+    MS_BOOL _bIspInject3aProcs[32];
     FrameBufferInfo_t stIspCmdqBufPoolInfo;
     BufPoolHandle hIspCmdqBufPoolHnd;
     u32 u32IspCmdqBufPoolUnitSize;
@@ -245,7 +264,6 @@ typedef struct
     MS_BOOL bIspCmdqBufWorkingDirtyStatus[2];
     u32 u32IspDbgCmdqBufRegWriteMaxNum;
     MS_BOOL bIspSuspendStatus;
-    FrameBufferInfo_t stBufInfoIqBin[3];
 } CommonIspDev_t;
 
 typedef struct

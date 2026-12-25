@@ -257,6 +257,7 @@ struct HalVpeIspVideoInfo_s
     MS_U32 phyMetaDataAddr[4];
     MS_U32 u32MetaDataSize[4];
     MS_U64 u64MetaInfo;
+    MS_U16 au16Reserved[25];
     MS_U16 u16CustomFlag;
     MS_U16 u16FrameIdx;
     MI_SYS_PixelFormat_e eInDataFmt;
