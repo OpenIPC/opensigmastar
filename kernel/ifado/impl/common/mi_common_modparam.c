@@ -30,6 +30,7 @@ static void mi_common_ModParamDelete(void)
     if (g_ModParam_cJSON)
     {
         mi_common_CjsonDelete(g_ModParam_cJSON);
+        g_ModParam_cJSON = NULL;
     }
 }
 
@@ -157,9 +158,9 @@ void MI_COMMON_MODPARAM_GETSTRING(const char *pModuleId, const char *pname, MI_U
 {
     cJSON *pItem = mi_common_ModParamGetCjsonObjectItem(pModuleId, pname);
 
-    if (pItem)
+    if (pItem && pItem->valuestring && u16Size)
     {
-        CamOsSprintf(pval, "%s", pItem->valuestring);
+        CamOsSnprintf(pval, u16Size, "%s", pItem->valuestring);
     }
 }
 
@@ -181,6 +182,11 @@ void MI_COMMON_MODPARAM_GETARRAY(const char *pModuleId, const char *pname, MI_CO
     for (i = 0; i < size; i++)
     {
         pItem = mi_common_CjsonGetArrayItem(pArray, i);
+        if (!pItem)
+        {
+            *p32RealSize = i;
+            return;
+        }
         switch (eType)
         {
             case E_MI_MODPARAMTYPE_MI_U16:
