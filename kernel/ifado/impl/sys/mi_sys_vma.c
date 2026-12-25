@@ -109,6 +109,11 @@ MI_S32 MI_SYS_Vma_Munmap(void *pVirtualAddress, MI_U32 u32Size)
     return MI_SUCCESS;
 }
 
+void *MI_SYS_Vma_DoGetTrueVa(void *vir_addr)
+{
+    return vir_addr;
+}
+
 MI_S32 MI_SYS_Vma_FlushInvCache(void *va, MI_U32 u32Size)
 {
     void *vir_addr;
