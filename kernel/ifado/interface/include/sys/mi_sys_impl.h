@@ -741,4 +741,60 @@ static inline void _MI_SYS_IMPL_MergeBufExtraRequirement(MI_SYS_FrameBufExtraCon
 
 MI_SYS_OutputPort_t *MI_SYS_Mma_GetOutputPortInfo(MI_SYS_ChnPort_t *pstChnPort, MI_BOOL bNeedDefaultPrint);
 
+static inline MI_BOOL _MI_SYS_IMPL_RejectCmdq(MI_SYS_DevPass_t *pstDevPass)
+{
+    MI_U32 u32CmdqBufSize = 0;
+
+    if (pstDevPass && pstDevPass->stPassOpsInfo.RejectCmdq)
+    {
+        return pstDevPass->stPassOpsInfo.RejectCmdq(pstDevPass, pstDevPass->u8PassId, &u32CmdqBufSize, pstDevPass->pstModDev->pUsrData) != FALSE;
+    }
+
+    return TRUE;
+}
+
+static inline MI_U32 _MI_SYS_IMPL_DevPassCmdqBufSize(MI_SYS_DevPass_t *pstDevPass)
+{
+    MI_U32 u32CmdqBufSize = 0;
+
+    if (pstDevPass && pstDevPass->stPassOpsInfo.RejectCmdq)
+    {
+        pstDevPass->stPassOpsInfo.RejectCmdq(pstDevPass, pstDevPass->u8PassId, &u32CmdqBufSize, pstDevPass->pstModDev->pUsrData);
+    }
+
+    return u32CmdqBufSize;
+}
+
+static inline const char *_MI_SYS_IMPL_ChnPass_ActionName(MI_SYS_CHNPASS_OPS_TYPE eOps)
+{
+    switch (eOps)
+    {
+        case E_MI_SYS_CHNOPS_PREPROCESS_INPUTTASK:
+            return "OnPreProcessInputTask";
+        case E_MI_SYS_CHNOPS_ENQUEUE_INPUTTASK:
+            return "EnqueueInputTask";
+        case E_MI_SYS_CHNOPS_BARRIER_INPUTTASK:
+            return "BarrierInputTask";
+        case E_MI_SYS_CHNOPS_CHECK_INPUTTASK:
+            return "CheckInputTaskStatus";
+        case E_MI_SYS_CHNOPS_DEQUEUE_INPUTTASK:
+            return "DequeueInputTask";
+        case E_MI_SYS_CHNOPS_POLL_ASYNC_OUTPUTTASK:
+            return "OnPollingAsyncOutputTaskConfig";
+        case E_MI_SYS_CHNOPS_ENQUEUE_ASYNC_OUTPUTTASK:
+            return "EnqueueAsyncOutputTask";
+        case E_MI_SYS_CHNOPS_BARRIER_ASYNC_OUTPUTTASK:
+            return "BarrierAsyncOutputTask";
+        case E_MI_SYS_CHNOPS_CHECK_OUTPUTTASK:
+            return "CheckOutputTaskStatus";
+        case E_MI_SYS_CHNOPS_DEQUEUE_OUTPUTTASK:
+            return "DequeueOutputTask";
+        case E_MI_SYS_CHNOPS_FINISH_DMA_DISPATCH:
+            return "FinDMADispatch";
+        default:
+            MI_SYS_Proc_BugOn(1022);
+            return "INVALID_CHNPASS_OPS";
+    }
+}
+
 #endif
