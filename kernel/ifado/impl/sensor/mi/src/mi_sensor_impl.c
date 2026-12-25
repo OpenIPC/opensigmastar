@@ -813,7 +813,6 @@ MI_S32 _MI_SENSOR_IMPL_ModDbgParams_Init(void)
 {
     if (gp_stSensorModDbgParam)
     {
-        DBG_WRN(1110, "MI_SENSOR ModDbgParam already Inited, return ok !\n");
         return MI_SUCCESS;
     }
 
@@ -1067,8 +1066,6 @@ MI_S32 MI_SENSOR_IMPL_DeInit(void)
 
     g_mi_sys_internal_apis.mi_sys_UnRegisterDev(gp_ghSnrSYShandle);
     gp_ghSnrSYShandle = NULL;
-
-    _MI_SENSOR_IMPL_ModDbgParams_DeInit();
 
     CamOsMemset(g_stSnrPadInfo, 0, sizeof(g_stSnrPadInfo));
 

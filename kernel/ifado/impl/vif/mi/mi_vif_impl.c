@@ -919,7 +919,6 @@ static void _MI_VIF_IMPL_ModDbgParams_Init(MI_VIF_IMPL_ModRes_t *pstModRest)
 {
     if (gp_stVifModDbgParams)
     {
-        DBG_WRN(1052, "MI_VIF already Inited, return ok !\n");
         gp_stVifModDbgParams->pstVifModRes = pstModRest;
         return;
     }
@@ -1173,7 +1172,7 @@ MI_S32 MI_VIF_IMPL_DeInit(void)
     CamOsMutexDestroy(&pstModRes->stUserSnrShutterGain.stMutex);
     MI_VIF_WORK_ThreadWqDeinit(&g_stVifWorkPool);
     MI_VIF_MODPARAM_ModuleCtlDeInit();
-    _MI_VIF_IMPL_ModDbgParams_DeInit();
+    _MI_VIF_IMPL_ModDbgParams_Init(NULL);
     CamOsMemRelease(gp_stVifModRes);
     gp_stVifModRes = NULL;
     MI_VIF_DEBUG_API((char *)__FUNCTION__, 1321, "<<");
