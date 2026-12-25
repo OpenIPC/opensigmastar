@@ -32,7 +32,7 @@ static void _HAL_SCL_UTILITY_GetBufInfo(void **ppvRegBuf, MI_U32 **ppu32RegBufCn
 {
     MI_U32 u32Idx;
 
-    if (enRegMd == E_HAL_SCL_UTILITY_REG_MODE_INQUIRE_BUF)
+    if (enRegMd == E_HAL_SCL_UTILITY_REG_MODE_INQUIRE_BUF && pstCtx)
     {
         *ppvRegBuf = pstCtx->stHalTopRes.pvInquireTbl;
         *ppu32RegBufCnt = &pstCtx->stHalTopRes.u32TblCnt;

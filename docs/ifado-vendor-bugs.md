@@ -127,3 +127,25 @@ Locations are relative to `kernel/ifado/`.
 | B | fixed | `impl/vif/mi/mi_vif_pass.c` | Three functions use a pointer before its NULL check. |  |
 | B | open | `impl/vif/hal/chip/ifado/hal_vif.c` `HAL_VIF_AffClkEnable` | Switching on the clock of any line FIFO resets the first one. | may be intended: the bit names also allow that all inputs feed the first FIFO; needs two sensors on a camera |
 | C | not a bug | `impl/vif/mi/mi_vif_impl.c` `MI_VIF_IMPL_CallBackTaskRegister` | Callbacks stay registered when an application is killed. | only kernel modules register them, and they are not tied to an application |
+
+## SCL
+
+| Class | Status | Location | Problem | Note |
+|---|---|---|---|---|
+| A | fixed | `impl/scl/mi_scl_impl.c` `MI_SCL_IMPL_DestroyDevice` | When a second application creates the same scaler device and releases it, the scaler hardware is switched off under the first one. | the first stream stopped for good in QEMU with the stock module |
+| A | fixed | `impl/scl/mi_scl_check.c` `MI_SCL_CHECK_DestroyDev` | A refused `DestroyDevice` has already lowered the reference count, and the module then prints messages without an end when the application exits. | seen in QEMU with the stock module |
+| A | fixed | `impl/scl/mi_scl_impl.c` `_MI_SCL_IMPL_StretchBuf` | A grey picture: when a check fails, the address of the second plane given by the application is freed. | the stock module freed the application's own buffer in QEMU |
+| A | fixed | `impl/scl/mi_scl_impl.c` `_MI_SCL_IMPL_StretchBuf` | A failed allocation for a grey picture is reported as success. |  |
+| A | fixed | `impl/scl/mi_scl_impl.c` `MI_SCL_IMPL_StretchBufOsd` | After an error in one overlay the windows of the earlier ones stay in use. |  |
+| A | fixed | `impl/scl/mi_scl_impl.c` `MI_SCL_IMPL_EnableOutputPort` | A refused call leaves the port enabled in `mi_sys`, and it cannot be disabled again. |  |
+| A | fixed | `impl/scl/mi_scl_modparam.c` | Arrays of the JSON settings are read with the size in bytes as the number of entries, and device and channel numbers from the settings are not checked. |  |
+| A | fixed | `impl/scl/mi_scl_drvcfg.c` `_MI_SCL_DRVCFG_StringTransFilterTblVal` | A filter file with too few values reads through a NULL pointer. |  |
+| A | fixed | `impl/scl/mi_scl_pass.c` `_MI_SCL_PASS_NeedDropTask` | The frame numbers are compared without their 16-bit wrap, so a wrong frame can be dropped later. |  |
+| A | fixed | `impl/scl/mi_scl_pass.c` `MI_SCL_PASS_OnBindInputPort` | The check for a realtime ISP binding uses "and" where "or" is needed. |  |
+| A | fixed | `impl/scl/mi_scl_pass.c` `MI_SCL_PASS_Lock` | A channel that is destroyed while the function waits for its lock is used after it was freed. |  |
+| A | fixed | `impl/scl/mi_scl_check.c` MI_SCL_CHECK_AddrValid, MI_SCL_CHECK_InputSizeValid | A plane with the placeholder address makes an earlier bad plane valid again; a 4:2:2 picture below the smallest size is reported as an error and still used. |  |
+| B | fixed | `impl/scl/mi_scl_impl.c` MI_SCL_IMPL_CreateDevice, MI_SCL_IMPL_CreateChannel | A failed creation loses memory, keeps the hardware counted as used, or returns 3. |  |
+| B | fixed | `impl/scl/mi_scl_impl.c` `MI_SCL_IMPL_StretchBufByVdec` | A failed task is freed while it is still in the list. | no video decoder on this chip, nothing calls it |
+| B | fixed | `impl/scl/mi_scl_drvcfg.c` | A missing clock is used through NULL, stops the setup of the clocks after it, and the clocks already found are not released. |  |
+| B | fixed | `impl/scl/mi_scl_trans.c` `MI_SCL_TRANS_SysOutputTaskToCommonBufferInfo` | The line count of the first port is used for all ports. |  |
+| C | not a bug | `interface/src/scl/scl_ioctl.c` `MI_SCL_IOCTL_FreeResource` | The bindings of a killed application are not removed here. | `mi_sys` removes them |

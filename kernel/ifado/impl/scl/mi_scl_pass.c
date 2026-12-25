@@ -9,7 +9,7 @@
 #define MI_SCL_SIDEBAND_MSG_ROOT_FRAME(bFrame)          ((5ULL << 60) | (bFrame))
 
 #define MI_SCL_PASS_GET_CHNRES(DevId, ChnId) (g_stSclModRes.stDevRes[DevId].pstChnRes[ChnId])
-#define MI_SCL_PASS_TIME_US(stTime)          ((stTime).nSec * 1000000 + (stTime).nNanoSec / 1000)
+#define MI_SCL_PASS_TIME_US(stTime)          ((MI_U64)(stTime).nSec * 1000000 + (stTime).nNanoSec / 1000)
 
 #define MI_SCL_PASS_LEVEL_LOG(eLevel, line, fmt, args...)                                 \
     do                                                                                    \
@@ -221,7 +221,7 @@ static MI_S32 _MI_SCL_PASS_StInputRectConfig(MI_SCL_IMPL_ChnRes_t *pstChnRes)
         }
         else
         {
-            DBG_WRN(305, "Dev%d chn%d inbindmode%d compress%d no support incrop\n", pstChnRes->devId, pstChnRes->chnId, pstChnRes->eSrcSelect,
+            DBG_WRN(305, "Dev%d chn%d src%d inbindmode%d compress%d no support incrop\n", pstChnRes->devId, pstChnRes->chnId, pstChnRes->eSrcSelect,
                     pstInputRes->stBindSetting.u16BindMode, pstBuffInfo->eCompressMode);
         }
     }
@@ -841,7 +841,7 @@ static MI_BOOL _MI_SCL_PASS_NeedDropTask(MI_SCL_IMPL_DevRes_t *pstDevRes, MI_SCL
 {
     MI_SCL_IMPL_IsrAttr_t *pstSclIsrAttr;
     MI_BOOL bDrop = FALSE;
-    MI_U16 u16TaskFence;
+    MI_S16 s16Diff;
     MI_U32 i;
 
     if (pstChnRes->u32ResetDropCnt)
@@ -863,17 +863,17 @@ static MI_BOOL _MI_SCL_PASS_NeedDropTask(MI_SCL_IMPL_DevRes_t *pstDevRes, MI_SCL
     }
     if (pstDevRes->pstCmdQInf)
     {
-        u16TaskFence = pstOutputTask->u16TaskFence;
         for (i = 0; i < MI_SCL_DROP_FENCE_MAX_NUM; i++)
         {
             if (pstDevRes->stSclDropFence[i].bStatus == TRUE)
             {
-                if (pstDevRes->stSclDropFence[i].u16DropFence == u16TaskFence || u16TaskFence == pstDevRes->stSclDropFence[i].u16DropFence + 1)
+                s16Diff = pstOutputTask->u16TaskFence - pstDevRes->stSclDropFence[i].u16DropFence;
+                if (s16Diff == 0 || s16Diff == 1)
                 {
                     pstDevRes->stSclDropFence[i].bStatus = FALSE;
                     return TRUE;
                 }
-                else if (pstDevRes->stSclDropFence[i].u16DropFence < u16TaskFence)
+                else if (s16Diff > 0)
                 {
                     DBG_WRN(1196, "DROP Fence %d missed, maybe picture is bad\n", pstDevRes->stSclDropFence[i].u16DropFence);
                     pstDevRes->stSclDropFence[i].bStatus = FALSE;
@@ -972,7 +972,11 @@ MI_S32 MI_SCL_PASS_Lock(MI_U32 devId, MI_U32 chnId)
     if (MI_SCL_DEV_CREATED(devId) && MI_SCL_CHN_CREATED(devId, chnId))
     {
         CamOsRwsemDownRead(g_stSclModRes.stDevRes[devId].pstChnnRwMutex[chnId]);
-        return MI_SUCCESS;
+        if (MI_SCL_CHN_CREATED(devId, chnId))
+        {
+            return MI_SUCCESS;
+        }
+        CamOsRwsemUpRead(g_stSclModRes.stDevRes[devId].pstChnnRwMutex[chnId]);
     }
     DBG_ERR(1441, "dev%d chn%d nocreate\n", devId, chnId);
 
@@ -1332,7 +1336,7 @@ MI_S32 MI_SCL_PASS_BarrierInputTask(struct MHAL_CMDQ_CmdqInterface_s *pstMHALCMD
     {
         DBG_WRN(2232, "no Scl port enable\n");
     }
-    if (pstModuleDbgAttr->u32CMDQDelayTimeNs)
+    if (pstModuleDbgAttr->u32CMDQDelayTimeNs && pstMHALCMDQ)
     {
         pstMHALCMDQ->MHAL_CMDQ_CmdDelay(pstMHALCMDQ, pstModuleDbgAttr->u32CMDQDelayTimeNs);
     }
@@ -1557,7 +1561,7 @@ MI_S32 MI_SCL_PASS_OnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChnP
             }
             else if (HAL_SCL_PLATFORM_SupportInputIspRealTime(pstChnRes->eSrcSelect) == TRUE)
             {
-                if (pstChnPeerOutputPort->eModId != E_MI_MODULE_ID_ISP && pstChnPeerOutputPort->u8PortId)
+                if (pstChnPeerOutputPort->eModId != E_MI_MODULE_ID_ISP || pstChnPeerOutputPort->u8PortId)
                 {
                     DBG_ERR(2526, "Dev%d src%d inbindmodule%d port%d only Support realtime bind from ISP port0 \n", pstDevRes->devId,
                             pstChnRes->eSrcSelect, pstChnPeerOutputPort->eModId, pstChnPeerOutputPort->u8PortId);

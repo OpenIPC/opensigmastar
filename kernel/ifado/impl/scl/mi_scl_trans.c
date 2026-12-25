@@ -177,12 +177,13 @@ MI_S32 MI_SCL_TRANS_MISclIdToMhalDmaPort(MI_SCL_IMPL_SourceSelect_e eSrcSelect, 
             *peMhalDmaPort = E_MHAL_SCL_OUTPUT_PORT8;
             break;
         default:
-            DBG_ERR(286, "MI HW SclId %d invalid, find wdma id fail \n", eMISclId);
-            s32Ret = MI_ERR_SCL_ILLEGAL_PARAM;
             if (eSrcSelect == E_MI_SCL_SRC_FROM_RDMA_ROT && (MI_U32)eMISclId == 0xffff)
             {
                 *peMhalDmaPort = E_MHAL_SCL_OUTPUT_PORTROT;
+                break;
             }
+            DBG_ERR(286, "MI HW SclId %d invalid, find wdma id fail \n", eMISclId);
+            s32Ret = MI_ERR_SCL_ILLEGAL_PARAM;
             break;
     }
 
@@ -714,8 +715,9 @@ MI_S32 MI_SCL_TRANS_SysOutputTaskToCommonBufferInfo(MI_SCL_IMPL_ChnRes_t *pstChn
             CamOsMemset(&stOutputSize, 0, sizeof(MI_SYS_WindowSize_t));
             stOutputSize.u16Width  = 0;
             stOutputSize.u16Height = pstOutputBuffInfo->stBufferRect.u16Height;
-            MI_SCL_TRANS_GetSclRamSize(pstOutputPortRes->u16RingLineCnt, pstOutputBuffInfo->ePixelFormat, &stOutputSize,
-                                       pstOutputBuffInfo->stPlaneBuffInfo[0].u32Stride[0], &pstOutputPortRes->stOutputSizeBufAlign, &u32SramSize);
+            MI_SCL_TRANS_GetSclRamSize(pstOutputPortRes[u8PortId].u16RingLineCnt, pstOutputBuffInfo->ePixelFormat, &stOutputSize,
+                                       pstOutputBuffInfo->stPlaneBuffInfo[0].u32Stride[0], &pstOutputPortRes[u8PortId].stOutputSizeBufAlign,
+                                       &u32SramSize);
             u32SramSizeOffset += u32SramSize;
         }
     }
