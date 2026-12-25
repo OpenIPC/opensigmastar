@@ -55,4 +55,6 @@ E_CODEC_RET DrvVencRamlogDeInit(void);
 
 E_CODEC_RET DrvVencStarRamlogthread(uint8 *u8Path);
 
+void DrvVencStopRamlogthread(void);
+
 #endif

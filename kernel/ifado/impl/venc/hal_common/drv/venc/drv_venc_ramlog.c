@@ -13,6 +13,8 @@
 
 ST_DrvVencRamlog stDrvVencRamlog;
 
+static CamOsMutex_t g_stRamlogCtrlMutex;
+
 static void *_DrvVencRamlogThread(void *pArg)
 {
     static uint8          au8Empty[4];
@@ -192,12 +194,13 @@ E_CODEC_RET DrvVencRamlogUnRegist(ST_DrvVencDev *pstDrvVencDev)
 E_CODEC_RET DrvVencRamlogInit(void)
 {
     CamOsMutexInit(&stDrvVencRamlog.stRamlogMutex);
+    CamOsMutexInit(&g_stRamlogCtrlMutex);
     stDrvVencRamlog.eRamlogRun = E_DRV_RAMLOG_STATUS_INIT;
     stDrvVencRamlog.pu8Fd      = NULL;
     return E_CODEC_RET_SUCCESS;
 }
 
-E_CODEC_RET DrvVencStarRamlogthread(uint8 *u8Path)
+static E_CODEC_RET _DrvVencStartRamlogThreadLocked(uint8 *u8Path)
 {
     int                   s32DevIdx;
     ST_DrvVencRamlogUser *pstDrvVencRamlogUser;
@@ -242,12 +245,19 @@ E_CODEC_RET DrvVencStarRamlogthread(uint8 *u8Path)
     return E_CODEC_RET_SUCCESS;
 }
 
-E_CODEC_RET DrvVencRamlogDeInit(void)
+E_CODEC_RET DrvVencStarRamlogthread(uint8 *u8Path)
 {
-    if (stDrvVencRamlog.u8RamlogUserCnt)
-    {
-        VenLogW("DrvVencRamlogDeInit with user:%d\n", stDrvVencRamlog.u8RamlogUserCnt);
-    }
+    E_CODEC_RET eRet;
+
+    CamOsMutexLock(&g_stRamlogCtrlMutex);
+    eRet = _DrvVencStartRamlogThreadLocked(u8Path);
+    CamOsMutexUnlock(&g_stRamlogCtrlMutex);
+    return eRet;
+}
+
+void DrvVencStopRamlogthread(void)
+{
+    CamOsMutexLock(&g_stRamlogCtrlMutex);
     if (stDrvVencRamlog.eRamlogRun == E_DRV_RAMLOG_STATUS_RUNING)
     {
         stDrvVencRamlog.eRamlogRun = E_DRV_RAMLOG_STATUS_JOIN;
@@ -257,15 +267,23 @@ E_CODEC_RET DrvVencRamlogDeInit(void)
         } while (stDrvVencRamlog.eRamlogRun != E_DRV_RAMLOG_STATUS_DEINIT);
         VenLogOut("Deinit Ramlog Thread Done\n");
     }
-    if (stDrvVencRamlog.u8DumpRamlog == 1)
+    if (stDrvVencRamlog.pu8Fd)
     {
-        if (stDrvVencRamlog.pu8Fd)
-        {
-            CamFsClose(stDrvVencRamlog.pu8Fd);
-            stDrvVencRamlog.pu8Fd = NULL;
-        }
-        stDrvVencRamlog.u8DumpRamlog = 0;
+        CamFsClose(stDrvVencRamlog.pu8Fd);
+        stDrvVencRamlog.pu8Fd = NULL;
     }
+    stDrvVencRamlog.u8DumpRamlog = 0;
+    CamOsMutexUnlock(&g_stRamlogCtrlMutex);
+}
+
+E_CODEC_RET DrvVencRamlogDeInit(void)
+{
+    if (stDrvVencRamlog.u8RamlogUserCnt)
+    {
+        VenLogW("DrvVencRamlogDeInit with user:%d\n", stDrvVencRamlog.u8RamlogUserCnt);
+    }
+    DrvVencStopRamlogthread();
     CamOsMutexDestroy(&stDrvVencRamlog.stRamlogMutex);
+    CamOsMutexDestroy(&g_stRamlogCtrlMutex);
     return E_CODEC_RET_SUCCESS;
 }

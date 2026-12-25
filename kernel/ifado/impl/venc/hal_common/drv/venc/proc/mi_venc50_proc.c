@@ -409,7 +409,7 @@ MI_S32 MI_VENC_Wrapper_Venc50ProcWriteRamlog(uint8 *u8TempTag, uint32 u328DumpRa
     }
     else if (u328DumpRamCtrl == 0)
     {
-        DrvVencRamlogDeInit();
+        DrvVencStopRamlogthread();
     }
     return 0;
 }
