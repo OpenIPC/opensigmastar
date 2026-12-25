@@ -274,7 +274,7 @@ MI_S32 MI_SYS_Chunk_ReCountMemPeak(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId
     CAM_OS_LIST_FOR_EACH_SAFE(pos, q, &g_mmaHeapList)
     {
         pstMmaAllocator = CAM_OS_LIST_ENTRY(pos, MI_SYS_Mma_Allocator_t, list);
-        if (strcmp(pstMmaAllocator->heap_name, (char *)argv[1]))
+        if (!strcmp(pstMmaAllocator->heap_name, (char *)argv[1]))
         {
             CamOsTsemDown(&pstMmaAllocator->chunk_mgr.semlock);
             CamOsAtomicSet(&pstMmaAllocator->chunk_mgr.atomHighPeakSize, 0);
@@ -906,9 +906,9 @@ void MI_SYS_Chunk_Shrink(MI_SYS_Chunk_Mgr_t *pst_chunk_mgr, long unsigned int of
 {
     MI_SYS_Chunk_Info_t *chunk;
 
-    CamOsTsemDown(&pst_chunk_mgr->semlock);
-
     MI_SYS_CHECK_MAGIC(949, pst_chunk_mgr, MI_SYS_Chunk_Mgr_t, __MI_SYS_CHUNK_MAGIC_NUM__);
+
+    CamOsTsemDown(&pst_chunk_mgr->semlock);
 
     if (offset_in_heap < pst_chunk_mgr->offset
         || offset_in_heap > pst_chunk_mgr->offset + pst_chunk_mgr->length - 1)
@@ -962,9 +962,9 @@ void MI_SYS_Chunk_Free(MI_SYS_Chunk_Mgr_t *pst_chunk_mgr, long unsigned int offs
     MI_SYS_Chunk_Info_t *chunk;
     MI_BOOL bprint = TRUE;
 
-    CamOsTsemDown(&pst_chunk_mgr->semlock);
-
     MI_SYS_CHECK_MAGIC(1020, pst_chunk_mgr, MI_SYS_Chunk_Mgr_t, __MI_SYS_CHUNK_MAGIC_NUM__);
+
+    CamOsTsemDown(&pst_chunk_mgr->semlock);
 
     if (offset_in_heap < pst_chunk_mgr->offset
         || offset_in_heap > pst_chunk_mgr->offset + pst_chunk_mgr->length - 1)
@@ -1090,9 +1090,9 @@ void MI_SYS_Chunk_ExchangeBufinfo(MI_SYS_Chunk_Mgr_t *pst_chunk_mgr, MI_SYS_EXCH
     MI_SYS_Chunk_Info_t *chunk;
     long unsigned int offset_in_heap;
 
-    CamOsTsemDown(&pst_chunk_mgr->semlock);
-
     MI_SYS_CHECK_MAGIC(1172, pst_chunk_mgr, MI_SYS_Chunk_Mgr_t, __MI_SYS_CHUNK_MAGIC_NUM__);
+
+    CamOsTsemDown(&pst_chunk_mgr->semlock);
 
     chunk = pst_chunk_mgr->chunks;
 

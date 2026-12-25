@@ -1,7 +1,19 @@
 #ifndef _MI_MVE_H_
 #define _MI_MVE_H_
 
+#ifdef __KERNEL__
 #include <linux/types.h>
+#else
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#endif
+
+#ifdef MVE_PHY_ADDR_64
+typedef uint64_t MVE_PHY_ADDR;
+#else
+typedef uint32_t MVE_PHY_ADDR;
+#endif
 
 typedef void *MVE_HANDLE;
 
@@ -63,7 +75,7 @@ typedef struct _MVE_IMG_INFO MVE_IMG_INFO;
 struct _MVE_IMAGE_S
 {
     MVE_IMAGE_TYPE_E enType;
-    void *pu32PhyAddr[3];
+    MVE_PHY_ADDR pu32PhyAddr[3];
     uint8_t *pu8Addr[3];
     uint16_t u16Stride[3];
     uint16_t u16Width;

@@ -6,6 +6,7 @@
 #define ALG_Q15_ONE        (1 << 15)
 #define ALG_CENTER_MAX_Q15 (4096 << 15)
 #define ALG_MAP_SIDE_MAX   8192
+#define ALG_CROP_MAX       (ALG_MAP_SIDE_MAX * 16)
 #define ALG_CLAMP(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
 #define ALG_SWAP(a, b) \
     do                 \
@@ -27,6 +28,12 @@ int ALG_MAP_Invert_3x3(const int *ps32Mat, int *ps32Inv)
 {
     const int *m = ps32Mat;
     int        s32Det;
+
+    if (m[0] == 0)
+    {
+        ALG_ERR(63, "matrix can not invert, first element = 0\n");
+        return -1;
+    }
 
     s32Det = Q15_sub(Q15_sub(Q15_mul(m[4], m[8]), Q15_mul(m[5], m[7])),
                      Q15_sub(Q15_mul(Q15_div(m[1], m[0]), Q15_sub(Q15_mul(m[3], m[8]), Q15_mul(m[5], m[6]))),
@@ -80,6 +87,11 @@ int ALG_MAP_Undist_Map_Model_1D_TestBD_Dynamic(MI_CV_Map_Gen_Conf *pstConf, ALG_
             s32CropW = pstConf->cropwidth;
             s32CropH = pstConf->cropheight;
             break;
+    }
+    if (s32Grid <= 0 || s32Grid > ALG_MAP_SIDE_MAX || s32CropW > ALG_CROP_MAX || s32CropH > ALG_CROP_MAX)
+    {
+        ALG_ERR(520, "invalid grid %d or crop size %d x %d\n", s32Grid, s32CropW, s32CropH);
+        return -1;
     }
     s32OutW = ALG_ALIGN_UP(s32CropW, s32Grid) + 1;
     s32OutH = ALG_ALIGN_UP(s32CropH, s32Grid) + 1;
@@ -160,6 +172,7 @@ int ALG_MAP_Undist_Map_Model_1D_TestBD_Dynamic(MI_CV_Map_Gen_Conf *pstConf, ALG_
     s32Rows   = s32OutH / s32Grid + 1;
     s32Cols   = s32OutW / s32Grid + 1;
     s32Stride = ALG_ALIGN_UP(s32Cols, 32);
+
     if (s32Rows <= 0 || s32Rows > ALG_MAP_SIDE_MAX || s32Cols <= 0 || s32Cols > ALG_MAP_SIDE_MAX)
     {
         ALG_ERR(700, "invalid map size %d x %d\n", s32Cols, s32Rows);
@@ -249,6 +262,7 @@ int ALG_MAP_Release(MI_CV_Map_Gen_Conf *pstConf, ALG_MapGenPara_t *pstPara)
     if (pstPara && pstPara->stMap.ps16Data)
     {
         ALG_Free(pstPara->stMap.ps16Data);
+        pstPara->stMap.ps16Data = NULL;
     }
     return pstConf && pstConf->moduleType != 0;
 }

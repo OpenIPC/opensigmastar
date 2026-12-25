@@ -177,7 +177,7 @@ s32 DrvCsiIsrHandler(u32 nSnrPad, void *para)
         if (u32RptStatus & (0x1 << 4))
         {
             u32RptClear |= (0x1 << 4);
-            csi_rpt_int_count[nSnrPad][3]++;
+            csi_rpt_int_count[nSnrPad][4]++;
         }
         if (u32RptStatus & (0x1 << 5))
         {

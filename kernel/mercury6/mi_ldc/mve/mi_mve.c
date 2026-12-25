@@ -19,14 +19,17 @@ MI_MVE_RET MI_MVE_AllocateImage(MVE_HANDLE pMveHandle, MVE_IMAGE_S *pstImage, MV
     {
         case MVE_IMAGE_TYPE_U8C1:
         case MVE_IMAGE_TYPE_S8C1:
-            pstImage->pu32PhyAddr[0] = pstImage->pu8Addr[0] = CamOsMemAlloc(s32Size);
+            pstImage->pu8Addr[0] = CamOsMemAlloc(s32Size);
+            pstImage->pu32PhyAddr[0] = (uintptr_t)pstImage->pu8Addr[0];
             pstImage->u16Stride[0] = u16Stride;
             if (pstImage->pu8Addr[0] == NULL)
                 goto MALLOC_FAIL;
             break;
         case MVE_IMAGE_TYPE_YUV420SP:
-            pstImage->pu32PhyAddr[0] = pstImage->pu8Addr[0] = CamOsMemAlloc(s32Size);
-            pstImage->pu32PhyAddr[1] = pstImage->pu8Addr[1] = CamOsMemAlloc(s32Size >> 1);
+            pstImage->pu8Addr[0] = CamOsMemAlloc(s32Size);
+            pstImage->pu32PhyAddr[0] = (uintptr_t)pstImage->pu8Addr[0];
+            pstImage->pu8Addr[1] = CamOsMemAlloc(s32Size >> 1);
+            pstImage->pu32PhyAddr[1] = (uintptr_t)pstImage->pu8Addr[1];
             pstImage->u16Stride[0] = u16Stride;
             pstImage->u16Stride[1] = u16Stride;
             if (pstImage->pu8Addr[0] == NULL || pstImage->pu8Addr[1] == NULL)
@@ -34,17 +37,22 @@ MI_MVE_RET MI_MVE_AllocateImage(MVE_HANDLE pMveHandle, MVE_IMAGE_S *pstImage, MV
             break;
         case MVE_IMAGE_TYPE_YUV422SP:
         case MVE_IMAGE_TYPE_S8C2_PLANAR:
-            pstImage->pu32PhyAddr[0] = pstImage->pu8Addr[0] = CamOsMemAlloc(s32Size);
-            pstImage->pu32PhyAddr[1] = pstImage->pu8Addr[1] = CamOsMemAlloc(s32Size);
+            pstImage->pu8Addr[0] = CamOsMemAlloc(s32Size);
+            pstImage->pu32PhyAddr[0] = (uintptr_t)pstImage->pu8Addr[0];
+            pstImage->pu8Addr[1] = CamOsMemAlloc(s32Size);
+            pstImage->pu32PhyAddr[1] = (uintptr_t)pstImage->pu8Addr[1];
             pstImage->u16Stride[0] = u16Stride;
             pstImage->u16Stride[1] = u16Stride;
             if (pstImage->pu8Addr[0] == NULL || pstImage->pu8Addr[1] == NULL)
                 goto MALLOC_FAIL;
             break;
         case MVE_IMAGE_TYPE_YUV420P:
-            pstImage->pu32PhyAddr[0] = pstImage->pu8Addr[0] = CamOsMemAlloc(s32Size);
-            pstImage->pu32PhyAddr[1] = pstImage->pu8Addr[1] = CamOsMemAlloc(s32Size >> 2);
-            pstImage->pu32PhyAddr[2] = pstImage->pu8Addr[2] = CamOsMemAlloc(s32Size >> 2);
+            pstImage->pu8Addr[0] = CamOsMemAlloc(s32Size);
+            pstImage->pu32PhyAddr[0] = (uintptr_t)pstImage->pu8Addr[0];
+            pstImage->pu8Addr[1] = CamOsMemAlloc(s32Size >> 2);
+            pstImage->pu32PhyAddr[1] = (uintptr_t)pstImage->pu8Addr[1];
+            pstImage->pu8Addr[2] = CamOsMemAlloc(s32Size >> 2);
+            pstImage->pu32PhyAddr[2] = (uintptr_t)pstImage->pu8Addr[2];
             pstImage->u16Stride[0] = u16Stride;
             pstImage->u16Stride[1] = u16Stride >> 1;
             pstImage->u16Stride[2] = u16Stride >> 1;
@@ -52,9 +60,12 @@ MI_MVE_RET MI_MVE_AllocateImage(MVE_HANDLE pMveHandle, MVE_IMAGE_S *pstImage, MV
                 goto MALLOC_FAIL;
             break;
         case MVE_IMAGE_TYPE_YUV422P:
-            pstImage->pu32PhyAddr[0] = pstImage->pu8Addr[0] = CamOsMemAlloc(s32Size);
-            pstImage->pu32PhyAddr[1] = pstImage->pu8Addr[1] = CamOsMemAlloc(s32Size >> 1);
-            pstImage->pu32PhyAddr[2] = pstImage->pu8Addr[2] = CamOsMemAlloc(s32Size >> 1);
+            pstImage->pu8Addr[0] = CamOsMemAlloc(s32Size);
+            pstImage->pu32PhyAddr[0] = (uintptr_t)pstImage->pu8Addr[0];
+            pstImage->pu8Addr[1] = CamOsMemAlloc(s32Size >> 1);
+            pstImage->pu32PhyAddr[1] = (uintptr_t)pstImage->pu8Addr[1];
+            pstImage->pu8Addr[2] = CamOsMemAlloc(s32Size >> 1);
+            pstImage->pu32PhyAddr[2] = (uintptr_t)pstImage->pu8Addr[2];
             pstImage->u16Stride[0] = u16Stride;
             pstImage->u16Stride[1] = u16Stride >> 1;
             pstImage->u16Stride[2] = u16Stride >> 1;
@@ -64,21 +75,26 @@ MI_MVE_RET MI_MVE_AllocateImage(MVE_HANDLE pMveHandle, MVE_IMAGE_S *pstImage, MV
         case MVE_IMAGE_TYPE_S8C2_PACKAGE:
         case MVE_IMAGE_TYPE_S16C1:
         case MVE_IMAGE_TYPE_U16C1:
-            pstImage->pu32PhyAddr[0] = pstImage->pu8Addr[0] = CamOsMemAlloc(s32Size * 2);
+            pstImage->pu8Addr[0] = CamOsMemAlloc(s32Size * 2);
+            pstImage->pu32PhyAddr[0] = (uintptr_t)pstImage->pu8Addr[0];
             pstImage->u16Stride[0] = u16Stride;
             if (pstImage->pu8Addr[0] == NULL)
                 goto MALLOC_FAIL;
             break;
         case MVE_IMAGE_TYPE_U8C3_PACKAGE:
-            pstImage->pu32PhyAddr[0] = pstImage->pu8Addr[0] = CamOsMemAlloc(s32Size * 3);
+            pstImage->pu8Addr[0] = CamOsMemAlloc(s32Size * 3);
+            pstImage->pu32PhyAddr[0] = (uintptr_t)pstImage->pu8Addr[0];
             pstImage->u16Stride[0] = u16Stride;
             if (pstImage->pu8Addr[0] == NULL)
                 goto MALLOC_FAIL;
             break;
         case MVE_IMAGE_TYPE_U8C3_PLANAR:
-            pstImage->pu32PhyAddr[0] = pstImage->pu8Addr[0] = CamOsMemAlloc(s32Size);
-            pstImage->pu32PhyAddr[1] = pstImage->pu8Addr[1] = CamOsMemAlloc(s32Size);
-            pstImage->pu32PhyAddr[2] = pstImage->pu8Addr[2] = CamOsMemAlloc(s32Size);
+            pstImage->pu8Addr[0] = CamOsMemAlloc(s32Size);
+            pstImage->pu32PhyAddr[0] = (uintptr_t)pstImage->pu8Addr[0];
+            pstImage->pu8Addr[1] = CamOsMemAlloc(s32Size);
+            pstImage->pu32PhyAddr[1] = (uintptr_t)pstImage->pu8Addr[1];
+            pstImage->pu8Addr[2] = CamOsMemAlloc(s32Size);
+            pstImage->pu32PhyAddr[2] = (uintptr_t)pstImage->pu8Addr[2];
             pstImage->u16Stride[0] = u16Stride;
             pstImage->u16Stride[1] = u16Stride;
             pstImage->u16Stride[2] = u16Stride;
@@ -87,14 +103,16 @@ MI_MVE_RET MI_MVE_AllocateImage(MVE_HANDLE pMveHandle, MVE_IMAGE_S *pstImage, MV
             break;
         case MVE_IMAGE_TYPE_S32C1:
         case MVE_IMAGE_TYPE_U32C1:
-            pstImage->pu32PhyAddr[0] = pstImage->pu8Addr[0] = CamOsMemAlloc(s32Size * 4);
+            pstImage->pu8Addr[0] = CamOsMemAlloc(s32Size * 4);
+            pstImage->pu32PhyAddr[0] = (uintptr_t)pstImage->pu8Addr[0];
             pstImage->u16Stride[0] = u16Stride;
             if (pstImage->pu8Addr[0] == NULL)
                 goto MALLOC_FAIL;
             break;
         case MVE_IMAGE_TYPE_S64C1:
         case MVE_IMAGE_TYPE_U64C1:
-            pstImage->pu32PhyAddr[0] = pstImage->pu8Addr[0] = CamOsMemAlloc(s32Size * 8);
+            pstImage->pu8Addr[0] = CamOsMemAlloc(s32Size * 8);
+            pstImage->pu32PhyAddr[0] = (uintptr_t)pstImage->pu8Addr[0];
             pstImage->u16Stride[0] = u16Stride;
             if (pstImage->pu8Addr[0] == NULL)
                 goto MALLOC_FAIL;
@@ -122,7 +140,8 @@ MI_MVE_RET MI_MVE_AllocateBuffer(MVE_HANDLE pMveHandle, MVE_MEM_INFO_S *pstBuffe
     MVE_HANDLE_CHECK(pMveHandle);
 
     pstBuffer->u32Size = u32Size;
-    pstBuffer->pu32PhyAddr = pstBuffer->pu8VirAddr = CamOsMemAlloc(u32Size);
+    pstBuffer->pu8VirAddr = CamOsMemAlloc(u32Size);
+    pstBuffer->pu32PhyAddr = (uintptr_t)pstBuffer->pu8VirAddr;
     if (pstBuffer->pu8VirAddr == NULL)
         return MI_MVE_RET_MALLOC_ERROR;
 

@@ -20,7 +20,6 @@ struct MI_SYS_Directbuf_Heap_s
 {
     MI_U32                     u32MagicNumber;
     CamOsAtomic_t              refcnt;
-    MI_SYS_BufferAllocation_t *mi_sys_mma_allocation;
     char                       current_heap_name[32];
 };
 
@@ -30,28 +29,13 @@ inline MI_S32 MI_SYS_Directbuf_HeapProcDumpAttr(MI_SYS_DEBUG_HANDLE_t handle, vo
 
 MI_PHY MI_SYS_Directbuf_HeapAlloc(unsigned long *p_size_to_alloc, void *private_data, const char *name)
 {
-    MI_PHY                   phyAddr                 = 0;
     MI_SYS_Directbuf_Heap_t *pstDirectBufWrapperHeap = (MI_SYS_Directbuf_Heap_t *)private_data;
 
     MI_SYS_BUG_ON(39, !pstDirectBufWrapperHeap
                           || pstDirectBufWrapperHeap->u32MagicNumber != __MI_SYS_DIRECTBUF_HEAP_MAGIC__);
 
-    if (pstDirectBufWrapperHeap->mi_sys_mma_allocation)
-    {
-        mi_sys_PrivateDevChnHeapAlloc(gp_hSysDrv, 0, NULL, (MI_U8 *)"DirectHeapAlloc", 4096, &phyAddr, FALSE);
-        pstDirectBufWrapperHeap->mi_sys_mma_allocation = MI_SYS_Mma_FindAllocationByPa(phyAddr);
-        if (!pstDirectBufWrapperHeap->mi_sys_mma_allocation)
-        {
-            goto failed;
-        }
-    }
-
     CamOsAtomicIncReturn(&pstDirectBufWrapperHeap->refcnt);
-    return mi_sys_Miu2Cpu_BusAddr(phyAddr);
-
-failed:
-    DBG_ERR(59, "Failed to alloc buf from %s\n", pstDirectBufWrapperHeap->current_heap_name);
-    return 0;
+    return mi_sys_Miu2Cpu_BusAddr(0);
 }
 
 static inline void _MI_SYS_Directbuf_HeapFree(MI_PHY cpu_bus_addr, void *private_data)
@@ -74,13 +58,6 @@ static inline void _MI_SYS_Directbuf_HeapDestory(void *private_data)
     MI_SYS_BUG_ON(79, !pstDirectBufWrapperHeap
                           || pstDirectBufWrapperHeap->u32MagicNumber != __MI_SYS_DIRECTBUF_HEAP_MAGIC__);
     MI_SYS_BUG_ON(82, CamOsAtomicRead(&pstDirectBufWrapperHeap->refcnt) != 0);
-
-    if (pstDirectBufWrapperHeap->mi_sys_mma_allocation)
-    {
-        mi_sys_PrivateDevChnHeapFree(gp_hSysDrv, 0,
-                                     pstDirectBufWrapperHeap->mi_sys_mma_allocation->stBufInfo.stRawData.phyAddr);
-        pstDirectBufWrapperHeap->mi_sys_mma_allocation = NULL;
-    }
 
     MI_SYS_FILL_LINE_NUM(91, pstDirectBufWrapperHeap, sizeof(MI_SYS_Directbuf_Heap_t));
     CamOsMemRelease(pstDirectBufWrapperHeap);

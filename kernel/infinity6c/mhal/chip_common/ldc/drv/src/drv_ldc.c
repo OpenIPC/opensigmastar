@@ -54,7 +54,7 @@ INT32 DrvLdcDeviceRegister(LdcDev_t *pstDev, LdcInst_t *pstInst)
     if ((pstDev == NULL) || (pstInst == NULL))
     {
         LDC_ERR(123, "NULL Pointer\r\n");
-        return LDC_ERR_NULL_POINTER;
+        return -1;
     }
 
     CamOsMutexLock(&pstDev->stDevMutex);
@@ -134,7 +134,7 @@ static inline UINT32 _DrvLdcDeviceExecuteDeWarp(LdcDev_t *pstDev, LdcInst_t *pst
 
 UINT32 DrvLdcDeviceIsrFunction(LdcDev_t *pstDev)
 {
-    UINT32     u32CurInstId = HalLdcGetCurExecInstId(pstDev->u32DevId);
+    UINT32     u32CurInstId;
     LdcInst_t *pstCurInst;
     UINT32     u32HalErr;
     UINT32     u32RetErr;
@@ -144,6 +144,8 @@ UINT32 DrvLdcDeviceIsrFunction(LdcDev_t *pstDev)
         LDC_ERR(364, "NULL Pointer\r\n");
         return LDC_ERR_NULL_POINTER;
     }
+
+    u32CurInstId = HalLdcGetCurExecInstId(pstDev->u32DevId);
 
     u32HalErr = HalLdcIsr(pstDev->u32DevId, pstDev->u32WorkMode);
 

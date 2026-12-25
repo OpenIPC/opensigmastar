@@ -216,9 +216,8 @@ static int _DrvVifInitCommon(struct platform_device *pdev)
         g_stVifDevCtx.irq_vif[u8CoreCnt] = CamIrqOfParseAndMap(pdev->dev.of_node, u8CoreCnt);
     }
 
-    CamofPropertyReadU32(pdev->dev.of_node, acBufName, &proval);
-    strcpy(acBufName, "vif_ds_rt_snr_pad");
-    CamOfPropertyReadU32Array(pdev->dev.of_node, acBufName, g_au32VifDaulSNRBindSelect, proval + 1);
+    CamOfPropertyReadU32Array(pdev->dev.of_node, "vif_ds_rt_snr_pad", g_au32VifDaulSNRBindSelect,
+                              ARRAY_SIZE(g_au32VifDaulSNRBindSelect));
 
     for (nPWMConfigID = 0; nPWMConfigID < E_VIF_DUAL_SNR_RT_MAX; nPWMConfigID++)
     {

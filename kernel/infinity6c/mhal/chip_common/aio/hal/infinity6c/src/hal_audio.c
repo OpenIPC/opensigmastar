@@ -2415,19 +2415,16 @@ int HalAudDmaGetInt(CHIP_AIO_DMA_e eAioDma, BOOL *bDatatrigger, BOOL *bDatabound
 int HalAudDmaClearInt(CHIP_AIO_DMA_e eAioDma)
 {
     U16 nRetry;
+    U16 nBit;
 
     switch (eAioDma)
     {
         case E_CHIP_AIO_DMA_AO_A:
-            HalBachWriteReg(E_BACH_REG_BANK1, 0x80, 0x0100, 0x0100);
-            _UDelay(2);
-            HalBachWriteReg(E_BACH_REG_BANK1, 0x80, 0x0100, 0x0000);
+            nBit = 0x0100;
             break;
 
         case E_CHIP_AIO_DMA_AI_A:
-            HalBachWriteReg(E_BACH_REG_BANK1, 0x80, 0x0200, 0x0200);
-            _UDelay(2);
-            HalBachWriteReg(E_BACH_REG_BANK1, 0x80, 0x0200, 0x0000);
+            nBit = 0x0200;
             break;
 
         case E_CHIP_AIO_DMA_AI_B:
@@ -2437,14 +2434,18 @@ int HalAudDmaClearInt(CHIP_AIO_DMA_e eAioDma)
             return -1;
     }
 
+    HalBachWriteReg(E_BACH_REG_BANK1, 0x80, nBit, nBit);
+    _UDelay(2);
+    HalBachWriteReg(E_BACH_REG_BANK1, 0x80, nBit, 0x0000);
+
     nRetry = 20;
     while (nRetry)
     {
-        if (!(HalBachReadReg(E_BACH_REG_BANK1, 0x80) & 0x0100))
+        if (!(HalBachReadReg(E_BACH_REG_BANK1, 0x80) & nBit))
         {
             break;
         }
-        HalBachWriteReg(E_BACH_REG_BANK1, 0x80, 0x0100, 0x0000);
+        HalBachWriteReg(E_BACH_REG_BANK1, 0x80, nBit, 0x0000);
         nRetry--;
     }
 
@@ -3250,8 +3251,6 @@ int HalAudDigMicSetGain(CHIP_AI_DMIC_e eDmic, S8 s8Gain, S8 ch)
         return -1;
     }
 
-    g_nDmicGain[E_CHIP_AI_DMIC_A][ch] = s8Gain;
-
     nGain = s8Gain;
     if (g_eDmicSmpRat[E_CHIP_AI_DMIC_A] == E_AUD_RATE_48K || g_eDmicSmpRat[E_CHIP_AI_DMIC_A] == E_AUD_RATE_32K)
     {
@@ -3299,6 +3298,7 @@ int HalAudDigMicSetGain(CHIP_AI_DMIC_e eDmic, S8 s8Gain, S8 ch)
         return -1;
     }
 
+    g_nDmicGain[E_CHIP_AI_DMIC_A][ch] = s8Gain;
     HalBachWriteReg(E_BACH_REG_BANK3, nAddr, nRegMsk, nGain << nPos);
     return 0;
 }

@@ -28,6 +28,7 @@ int GetStrLen(const char *pszStr, char cEnd)
 int MI_CV_GetVersion(char *pszVersion, int s32Size)
 {
     int s32Len = GetStrLen(ms_version + ALG_VERSION_OFFSET, '#');
+    int s32Copy;
 
     if (s32Len >= s32Size - 3)
     {
@@ -37,8 +38,9 @@ int MI_CV_GetVersion(char *pszVersion, int s32Size)
     {
         return -1;
     }
-    strcpy(pszVersion, ms_version);
-    strncpy(pszVersion + 3, ms_version + ALG_VERSION_OFFSET, s32Len);
+    s32Copy = strlen(ms_version) + 1;
+    memcpy(pszVersion, ms_version, s32Copy < s32Size ? s32Copy : s32Size);
+    memcpy(pszVersion + 3, ms_version + ALG_VERSION_OFFSET, s32Len);
     pszVersion[s32Len + 3] = '\0';
     return s32Len;
 }

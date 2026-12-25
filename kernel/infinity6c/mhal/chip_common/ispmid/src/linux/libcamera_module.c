@@ -364,9 +364,14 @@ int CameraIspCapturePicture(u32 nDevId, u32 nCh, CameraRawStoreNode_e eNode, voi
     return 0;
 }
 
+static void __iomem *g_pIspRiuBase;
+
 unsigned long IspGetRiuAddrBase(void)
 {
-    return (unsigned long)ioremap(ISP_RIU_PHYS_BASE, ISP_RIU_MAP_SIZE);
+    if (!g_pIspRiuBase)
+        g_pIspRiuBase = ioremap(ISP_RIU_PHYS_BASE, ISP_RIU_MAP_SIZE);
+
+    return (unsigned long)g_pIspRiuBase;
 }
 
 u32 GetMiuSelBoundry(void)
@@ -1117,6 +1122,11 @@ void __exit IspMid_Driver_Exit(void)
 {
     CameraFinalRelease();
     CamPlatformDriverUnregister(&mstar_ispmid_driver);
+    if (g_pIspRiuBase)
+    {
+        iounmap(g_pIspRiuBase);
+        g_pIspRiuBase = NULL;
+    }
     ISPMID_INFO(KERN_WARNING "[%s]\n", __FUNCTION__);
 }
 

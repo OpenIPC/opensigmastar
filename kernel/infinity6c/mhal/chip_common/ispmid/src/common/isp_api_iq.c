@@ -1005,7 +1005,7 @@ MI_S32 MI_ISP_IQ_SetDayNightDetection(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_Da
     s32Ret = MI_ISP_AE_SetDayNightDetection(DevId, Channel, (MI_ISP_AE_DaynightDetectionType_t *)data);
     s32Ret2 = MI_ISP_AWB_SetDayNightDetection(DevId, Channel, (MI_ISP_AWB_DaynightDetectionType_t *)data);
 
-    return s32Ret & s32Ret2;
+    return s32Ret ? s32Ret : s32Ret2;
 }
 
 MI_S32 MI_ISP_IQ_GetDayNightDetection(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_DaynightDetectionType_t *data)
@@ -1021,7 +1021,7 @@ MI_S32 MI_ISP_IQ_QueryDayNightInfo(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_Dayni
     s32Ret = MI_ISP_AE_QueryDayNightInfo(DevId, Channel, (MI_ISP_AE_DaynightInfoType_t *)data);
     s32Ret2 = MI_ISP_AWB_QueryDayNightInfo(DevId, Channel, (MI_ISP_AWB_DaynightInfoType_t *)data);
 
-    return s32Ret & s32Ret2;
+    return s32Ret ? s32Ret : s32Ret2;
 }
 
 MI_S32 MI_ISP_IQ_SetALSC_ADJ(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_ALSC_ADJ_t *data)
@@ -3053,6 +3053,11 @@ MI_S32 MI_ISP_IQ_ApiExecuteCmd(MI_U32 DevId, MI_U32 Channel, MI_U32 cmd_type, MI
     MI_U8 *pParamArray[6] = {0};
     MI_U16 i;
 
+    if (u16ParamNum > ARRAY_SIZE(pParamArray))
+    {
+        return -1;
+    }
+
     for (i = 0; i < u16ParamNum; i++)
     {
         pParamArray[i] = param_buf + sizeof(MI_U16) * 2 + sizeof(MI_U32) * u16ParamNum + pParamOffset[i];
@@ -3148,6 +3153,7 @@ MI_S32 MI_ISP_IQ_ApiCmdLoadBinFile(MI_U32 DevId, MI_U32 Channel, MI_U8 *bindata_
         else
         {
             ISPMID_DBG("Failed to Compare magic key : 0x%x\n", magicKey);
+            return -1;
         }
     }
 

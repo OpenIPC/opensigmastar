@@ -97,25 +97,13 @@ const char *MI_SYS_Proc_StripFileName(const char *file)
     return file + len;
 }
 
-static inline char *MI_SYS_Proc_Fmt(char *str, char *str1, int logv, const char *kmsgfmt, const char *color,
-                                    const char *fmt, const char *file, const char *func, MI_VIRT line)
+static MI_U32 MI_SYS_Proc_Prefix(char *str, size_t size, int logv, const char *kmsgfmt, const char *color,
+                                 const char *file, const char *func, MI_VIRT line)
 {
-    int   len;
-    int   len1;
-    char *pStr = str;
+    char fmt[64];
 
-    len = snprintf(str, MI_SYS_PROC_LINE_MAX - 7, "%s%s%s", kmsgfmt, color ? color : "", dbgStrAffix[logv]);
-    if (*func == '\0')
-    {
-        len  = snprintf(str1, MI_SYS_PROC_LINE_MAX - 7, str, MI_SYS_Proc_StripFileName(file), line);
-        pStr = str1;
-    }
-    len1 = snprintf(pStr + len, MI_SYS_PROC_LINE_MAX - 7 - len, "%s", fmt);
-    if (color)
-    {
-        snprintf(pStr + len1 + len, 7, "%s", dbgStrAffix[11]);
-    }
-    return pStr;
+    scnprintf(fmt, sizeof(fmt), "%s%s%s", kmsgfmt, color ? color : "", dbgStrAffix[logv]);
+    return scnprintf(str, size, fmt, *func ? func : MI_SYS_Proc_StripFileName(file), line);
 }
 
 MI_S32 MI_SYS_Proc_Print(int level, int logv, const char *kmsgfmt, const char *color, const char *fmt,
@@ -134,19 +122,20 @@ MI_S32 MI_SYS_Proc_Print(int level, int logv, const char *kmsgfmt, const char *c
 
     if (!fP_printMatch || ((IS_P_MATCH)fP_printMatch)(level, file, func))
     {
-        char  nLineStr[MI_SYS_PROC_LINE_MAX]  = {0};
-        char  nLineStr0[MI_SYS_PROC_LINE_MAX] = {0};
-        char  nLineStr1[MI_SYS_PROC_LINE_MAX] = {0};
-        char *pStr;
+        char nLineStr[MI_SYS_PROC_LINE_MAX] = {0};
 
-        pStr = MI_SYS_Proc_Fmt(nLineStr0, nLineStr1, logv, kmsgfmt, color, fmt, file, func, line);
-        if (*func == '\0')
+        len = MI_SYS_Proc_Prefix(nLineStr, sizeof(nLineStr), logv, kmsgfmt, color, file, func, line);
+        if (*func == '\0' || logv)
         {
-            len = vsnprintf(nLineStr, sizeof(nLineStr), pStr, args);
+            len += vsnprintf(nLineStr + len, sizeof(nLineStr) - len, fmt, args);
         }
         else
         {
-            len = vsnprintf(nLineStr, sizeof(nLineStr), pStr, argp);
+            len += vsnprintf(nLineStr + len, sizeof(nLineStr) - len, fmt, argp);
+        }
+        if (color && len < sizeof(nLineStr))
+        {
+            len += snprintf(nLineStr + len, sizeof(nLineStr) - len, "%s", dbgStrAffix[11]);
         }
         if (len >= sizeof(nLineStr))
         {

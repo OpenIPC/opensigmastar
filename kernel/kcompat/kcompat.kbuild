@@ -38,7 +38,12 @@ KC_OBJS := $(addprefix $(obj)/kcompat/obj/,$(addsuffix .o,$(KC_MODS)))
 quiet_cmd_kcobj = KCOMPAT $@
       cmd_kcobj = mkdir -p $(dir $@) && $(CONFIG_SHELL) $(src)/../scripts/kcompat-obj.sh \
 	$(OBJCOPY) $(NM) $(KC_RENAMES) $(objtree)/Module.symvers $< $@ $(@:.o=_exports.c)
-$(KC_OBJS): $(obj)/kcompat/obj/%.o: $(obj)/obj/infinity2m/%.o $(KC_RENAMES) \
+KC_VDEC := $(obj)/kcompat/obj/mi_vdec.o
+$(filter-out $(KC_VDEC),$(KC_OBJS)): $(obj)/kcompat/obj/%.o: $(obj)/obj/infinity2m/%.o \
+		$(KC_RENAMES) $(src)/../scripts/kcompat-obj.sh FORCE
+	$(call if_changed,kcobj)
+# mi_vdec: from the copy its init/infinity2m/mi_vdec_init.c is written for
+$(KC_VDEC): $(obj)/obj/infinity2m/mi_vdec-open.o $(KC_RENAMES) \
 		$(src)/../scripts/kcompat-obj.sh FORCE
 	$(call if_changed,kcobj)
 $(obj)/kcompat/obj/%_exports.c: $(obj)/kcompat/obj/%.o

@@ -11,6 +11,22 @@ MI_CV_RetCode_e MI_CV_Init(MI_CV_Handle_t *phCv, MI_CV_InitPara_t *pstInitPara)
         ALG_WRN(23, "AlgHandle is not null, this may lead to memory leak.\n");
     }
 
+    if (pstInitPara)
+    {
+        if (pstInitPara->stCVCb.CVMalloc)
+        {
+            g_memCallBacks.CVMalloc = pstInitPara->stCVCb.CVMalloc;
+        }
+        if (pstInitPara->stCVCb.CVFree)
+        {
+            g_memCallBacks.CVFree = pstInitPara->stCVCb.CVFree;
+        }
+        if (pstInitPara->stCVCb.CVFlush)
+        {
+            g_memCallBacks.CVFlush = pstInitPara->stCVCb.CVFlush;
+        }
+    }
+
     pHandle = ALG_Malloc(sizeof(ALG_Handle_t));
     if (pHandle == NULL)
     {
@@ -36,22 +52,6 @@ MI_CV_RetCode_e MI_CV_Init(MI_CV_Handle_t *phCv, MI_CV_InitPara_t *pstInitPara)
     }
     memset(pHandle->pstMapGenPara, 0, sizeof(ALG_MapGenPara_t));
 
-    if (pstInitPara)
-    {
-        if (pstInitPara->stCVCb.CVMalloc)
-        {
-            g_memCallBacks.CVMalloc = pstInitPara->stCVCb.CVMalloc;
-        }
-        if (pstInitPara->stCVCb.CVFree)
-        {
-            g_memCallBacks.CVFree = pstInitPara->stCVCb.CVFree;
-        }
-        if (pstInitPara->stCVCb.CVFlush)
-        {
-            g_memCallBacks.CVFlush = pstInitPara->stCVCb.CVFlush;
-        }
-    }
-
     *phCv = pHandle;
     return E_MI_CV_SUCCESS;
 
@@ -76,6 +76,7 @@ MI_CV_RetCode_e MI_CV_Deinit(MI_CV_Handle_t hCv)
     {
         if (pHandle->pstMapGenPara)
         {
+            ALG_Free(pHandle->pstMapGenPara->stMap.ps16Data);
             ALG_Free(pHandle->pstMapGenPara);
         }
         if (pHandle->pstMapGenConf)

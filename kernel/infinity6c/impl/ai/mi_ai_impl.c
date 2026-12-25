@@ -2710,7 +2710,7 @@ MI_S32 MI_AI_IMPL_AttachIf(MI_U16 u16DevId, MI_AI_If_e *aenAiIfs, MI_U8 u8AiIfSi
 SUB_I2S_REF:
     _MI_AI_IMPL_SubI2sRxRefCnt(bUseI2sRx, MI_AI_MAX_I2S_RX_NUM);
 CLOSE_DMA:
-    _MI_AI_IMPL_CloseDma(u16DevId);
+    MHAL_AUDIO_AI_Close(_MI_AI_IMPL_MiDevToMhalDev(u16DevId));
 FREE_TMP_BUFFER:
     _MI_AI_IMPL_FreeTmpBuffer(u16DevId);
 FREE_DMA_BUFFER:

@@ -1651,7 +1651,7 @@ static int32 _VencWrapperSetParamStreamOff(MHAL_VENC_INST_HANDLE pstInstHandle)
     if (pstCtx == NULL)
     {
         VEN_ERR("[%s %d] pstCtx == %p.\n", __FUNCTION__, 3560, pstCtx);
-        s32Ret = E_MHAL_ERR_NULL_PTR;
+        return E_MHAL_ERR_NULL_PTR;
     }
 
     if (pstCtx->eStatus > CODEC_STATE_IDLE)
@@ -2469,7 +2469,7 @@ MS_S32 MHAL_VENC_Wrapper_CreateInstance(MHAL_VENC_DEV_HANDLE pstDevHandle, MHAL_
 
     if (pstMhalCodecDev->bVpuInit == 0)
     {
-        VEN_ERR("Please call CREATE_DEVICE first!!! (bVpuInit=%d).\n", __FUNCTION__, 7017, pstMhalCodecDev->bVpuInit);
+        VEN_ERR("%s:%d Please call CREATE_DEVICE first!!! (bVpuInit=%d).\n", __FUNCTION__, 7017, pstMhalCodecDev->bVpuInit);
         return E_MHAL_ERR_NOT_CONFIG;
     }
 
@@ -2498,6 +2498,7 @@ MS_S32 MHAL_VENC_Wrapper_CreateInstance(MHAL_VENC_DEV_HANDLE pstDevHandle, MHAL_
         != RETCODE_SUCCESS)
     {
         VEN_ERR("[%s %d] <<< DrvVcodecVpuApiGetCodecInstanceIdx fail\n", __FUNCTION__, 7040);
+        s32Ret = E_MHAL_ERR_NOBUF;
         goto fail;
     }
 

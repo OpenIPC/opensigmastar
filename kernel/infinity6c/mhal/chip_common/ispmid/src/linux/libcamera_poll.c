@@ -417,6 +417,8 @@ static ssize_t IspMid_CusApi_fread(struct file *fp, char *buf, size_t size, loff
 
     IspmidCusApiLock();
     u32ApiLen = data->pdata.stHeader.u32HeadSize + data->pdata.stHeader.u32DataLen;
+    if (u32ApiLen > sizeof(data->pdata))
+        u32ApiLen = sizeof(data->pdata);
     if (copy_to_user(buf, &data->pdata, size > u32ApiLen ? u32ApiLen : size))
         size = 0;
     u32SendDone++;
@@ -432,6 +434,8 @@ static ssize_t IspMid_CusApi_fwrite(struct file *fp, const char *buf, size_t siz
 
     IspmidCusApiLock();
     u32ApiLen = data->pdata.stHeader.u32HeadSize + data->pdata.stHeader.u32DataLen;
+    if (u32ApiLen > sizeof(data->pdata))
+        u32ApiLen = sizeof(data->pdata);
     if (copy_from_user(&data->pdata, buf, size > u32ApiLen ? u32ApiLen : size))
         size = 0;
     memcpy(&g_IspApiData, &data->pdata, size > u32ApiLen ? u32ApiLen : size);
@@ -483,12 +487,16 @@ void IspmidCusApiEvent(IspMid_CusApiData_t *stIspApiData)
 {
     struct list_head *pos;
     IspCusApiLink_t *elm;
+    u32 u32ApiLen = stIspApiData->stHeader.u32HeadSize + stIspApiData->stHeader.u32DataLen;
+
+    if (u32ApiLen > sizeof(elm->pdata))
+        u32ApiLen = sizeof(elm->pdata);
 
     IspmidCusApiLock();
     list_for_each(pos, &gIspCusApiWqList)
     {
         elm = list_entry(pos, IspCusApiLink_t, list);
-        memcpy(&elm->pdata, stIspApiData, stIspApiData->stHeader.u32HeadSize + stIspApiData->stHeader.u32DataLen);
+        memcpy(&elm->pdata, stIspApiData, u32ApiLen);
         elm->ready = 1;
         wake_up_interruptible_all(&elm->waitq);
     }

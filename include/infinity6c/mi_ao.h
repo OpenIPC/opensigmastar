@@ -1,0 +1,52 @@
+#ifndef _MI_AO_H_
+#define _MI_AO_H_
+
+#include "mi_common.h"
+#include "mi_ao_datatype.h"
+
+#define AO_MAJOR_VERSION 3
+#define AO_SUB_VERSION 53
+#define MACRO_TO_STR(macro) #macro
+#define AO_VERSION_STR(major, sub) \
+    ((sub) >= 100 ? "mi_ao_version_" MACRO_TO_STR(major) "." MACRO_TO_STR(sub) \
+     : (sub) >= 10 ? "mi_ao_version_" MACRO_TO_STR(major) ".0" MACRO_TO_STR(sub) \
+                   : "mi_ao_version_" MACRO_TO_STR(major) ".00" MACRO_TO_STR(sub))
+#define MI_AO_API_VERSION AO_VERSION_STR(AO_MAJOR_VERSION, AO_SUB_VERSION)
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+MI_S32 MI_AO_Open(MI_AUDIO_DEV AoDevId, const MI_AO_Attr_t *pstAttr);
+MI_S32 MI_AO_GetAttr(MI_AUDIO_DEV AoDevId, MI_AO_Attr_t *pstAttr);
+MI_S32 MI_AO_Close(MI_AUDIO_DEV AoDevId);
+MI_S32 MI_AO_AttachIf(MI_AUDIO_DEV AoDevId, MI_AO_If_e enAoIfs, MI_U32 u32AudioDelay);
+MI_S32 MI_AO_DetachIf(MI_AUDIO_DEV AoDevId, MI_AO_If_e enAoIfs);
+MI_S32 MI_AO_SetChannelMode(MI_AUDIO_DEV AoDevId, MI_AO_ChannelMode_e enChannelMode);
+MI_S32 MI_AO_OpenWithCfgFile(MI_AUDIO_DEV AoDevId, const char *pCfgPath);
+MI_S32 MI_AO_Write(MI_AUDIO_DEV AoDevId, const void *pvBuffer, MI_U32 u32Byte, MI_U64 u64Pts, MI_S32 s32TimeoutMs);
+MI_S32 MI_AO_Start(MI_AUDIO_DEV AoDevId);
+MI_S32 MI_AO_Stop(MI_AUDIO_DEV AoDevId);
+MI_S32 MI_AO_Pause(MI_AUDIO_DEV AoDevId);
+MI_S32 MI_AO_Resume(MI_AUDIO_DEV AoDevId);
+MI_S32 MI_AO_SetVolume(MI_AUDIO_DEV AoDevId, MI_S8 s8LeftVolume, MI_S8 s8RightVolume, MI_AO_GainFading_e enFading);
+MI_S32 MI_AO_GetVolume(MI_AUDIO_DEV AoDevId, MI_S8 *ps8LeftVolume, MI_S8 *ps8RightVolume);
+MI_S32 MI_AO_SetMute(MI_AUDIO_DEV AoDevId, MI_BOOL bLeftMute, MI_BOOL bRightMute, MI_AO_GainFading_e enFading);
+MI_S32 MI_AO_GetMute(MI_AUDIO_DEV AoDevId, MI_BOOL *pbLefMute, MI_BOOL *pbRightMute);
+MI_S32 MI_AO_SetIfVolume(MI_AO_If_e enAoIf, MI_S8 s8LeftVolume, MI_S8 s8RightVolume);
+MI_S32 MI_AO_GetIfVolume(MI_AO_If_e enAoIf, MI_S8 *ps8LeftVolume, MI_S8 *ps8RightVolume);
+MI_S32 MI_AO_SetIfMute(MI_AO_If_e enAoIf, MI_BOOL bLeftMute, MI_BOOL bRightMute);
+MI_S32 MI_AO_GetIfMute(MI_AO_If_e enAoIf, MI_BOOL *pbLeftMute, MI_BOOL *pbRightMute);
+MI_S32 MI_AO_SetI2SConfig(MI_AO_If_e enAoI2sIf, const MI_AUDIO_I2sConfig_t *pstConfig);
+MI_S32 MI_AO_GetI2SConfig(MI_AO_If_e enAoI2SIf, MI_AUDIO_I2sConfig_t *pstConfig);
+MI_S32 MI_AO_AdjustSpeed(MI_AUDIO_DEV AoDevId, MI_S32 s32Speed);
+MI_S32 MI_AO_GetTimestamp(MI_AUDIO_DEV AoDevId, MI_U32 *pu32Remaining, MI_U64 *pu64TStamp);
+MI_S32 MI_AO_GetLatency(MI_AUDIO_DEV AoDevId, MI_U32 *pu32Latency);
+MI_S32 MI_AO_InitDev(MI_AO_InitParam_t *pstInitParam);
+MI_S32 MI_AO_DeInitDev(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

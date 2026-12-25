@@ -230,13 +230,6 @@ mi_sys_TaskStatus_e mi_ldc_Process(MI_U32 u32DevId, MI_U32 u32ChnId, MHAL_CMDQ_C
     stPassChnParam.eRotType    = mi_ldc_TransMhalIspRotTypeToMiLdc(pstChnParam->eRotType);
     stPassChnParam.stInputRect = pstChnParam->stInputRect;
 
-    if (MI_LDC_PASS_Process(pstDevInfo, pstChnInputTask, pstChnOutputTask, &stPassChnParam) != MI_SUCCESS)
-    {
-        LDC_IMPL_ERR(277, "ldc process error, bypass ldc dev%d chn%d.\n\n", pstDevInfo->u32DevId, pstChnInfo->u32ChnId);
-        pstChnInfo->bBypassChn = TRUE;
-        goto EXIT;
-    }
-
     for (u8FenceIdx = 0; u8FenceIdx < sizeof(pstChnInfo->as32TaskFence) / sizeof(pstChnInfo->as32TaskFence[0]); u8FenceIdx++)
     {
         if (pstChnInfo->as32TaskFence[u8FenceIdx] == -1)
@@ -248,6 +241,14 @@ mi_sys_TaskStatus_e mi_ldc_Process(MI_U32 u32DevId, MI_U32 u32ChnId, MHAL_CMDQ_C
     if (u8FenceIdx >= sizeof(pstChnInfo->as32TaskFence) / sizeof(pstChnInfo->as32TaskFence[0]))
     {
         LDC_IMPL_WARN(293, "Max enque input over record limit:%d\n\n", u8FenceIdx);
+        pstChnInfo->bBypassChn = TRUE;
+        goto EXIT;
+    }
+
+    if (MI_LDC_PASS_Process(pstDevInfo, pstChnInputTask, pstChnOutputTask, &stPassChnParam) != MI_SUCCESS)
+    {
+        LDC_IMPL_ERR(277, "ldc process error, bypass ldc dev%d chn%d.\n\n", pstDevInfo->u32DevId, pstChnInfo->u32ChnId);
+        pstChnInfo->bBypassChn = TRUE;
         goto EXIT;
     }
 

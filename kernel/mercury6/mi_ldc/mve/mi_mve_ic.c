@@ -1,7 +1,9 @@
 #include "cam_os_wrapper.h"
 #include "mi_mve_internal.h"
 
+#ifndef MVE_CHIP_ID
 #define MVE_CHIP_ID 0xF4
+#endif
 
 static int s_bChecked;
 static int s_bPlatformOk;

@@ -622,7 +622,7 @@ MS_S32 MHal_SNR_SetAnadecSrcAttr(MHal_SNR_PAD_ID_e eSNRPADId, MS_U32 u32PlaneID,
         stSrcType.eFormat = E_SENSOR_ANADEC_FORMAT_PAL;
         break;
     default:
-        psrcAttr->eFormat = MHAL_SNR_ANADEC_FORMAT_NUM;
+        stSrcType.eFormat = E_SENSOR_ANADEC_FORMAT_NUM;
         break;
     }
 

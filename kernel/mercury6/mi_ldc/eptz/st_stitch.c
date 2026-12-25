@@ -16,7 +16,7 @@ int st_stitch_get_buffer_info(st_stitch_region *aptregion)
             size += BUF_ALIGN(aptregion->overlap[i].table_width * aptregion->overlap[i].table_height * 4) * 2;
     }
 
-    return size + aptregion->stitch_map_width * aptregion->stitch_map_height * 4 * 2 + EPTZ_FIX_BUF_SIZE;
+    return size + aptregion->stitch_map_width * aptregion->stitch_map_height * 4 * 2 + 2 * BUF_ALIGN(W2C_PTMAP_SIZE) + EPTZ_FIX_BUF_SIZE;
 }
 
 eptz_data *st_stitch_get_buffer_ptr(unsigned char *pWorkingBuffer, int working_buf_len, st_stitch_region *aptregion)
@@ -31,7 +31,8 @@ eptz_data *st_stitch_get_buffer_ptr(unsigned char *pWorkingBuffer, int working_b
     tbuf.working_buf_len = working_buf_len;
     tbuf.malloc_address_now = 0;
 
-    buffer_malloc(&tbuf, sizeof(eptz_data), &addr);
+    if (buffer_malloc(&tbuf, sizeof(eptz_data), &addr) != 0)
+        return NULL;
     pteptzData = (eptz_data *)addr;
     buffer_malloc(&tbuf, aptregion->map_width * aptregion->map_height * 4, &addr);
     pteptzData->mapx_float = (float *)addr;
@@ -71,7 +72,7 @@ eptz_data *st_stitch_get_buffer_ptr(unsigned char *pWorkingBuffer, int working_b
     pteptzData->ldc_splitData.ptile = (ldc_split_tile *)addr;
     buffer_malloc(&tbuf, sizeof(file_path_data), &addr);
     pteptzData->pfile_path = (file_path_data *)addr;
-    pteptzData->error_state = MI_EPTZ_ERR_NONE;
+    pteptzData->error_state = tbuf.malloc_address_now > tbuf.working_buf_len ? MI_EPTZ_ERR_OUT_OF_MEMORY : MI_EPTZ_ERR_NONE;
 
     return pteptzData;
 }
@@ -80,7 +81,7 @@ eptz_data *st_stitch_map_init(unsigned char *pWorkingBuffer, int working_buf_len
 {
     eptz_data *pteptzData = st_stitch_get_buffer_ptr(pWorkingBuffer, working_buf_len, aptregion);
 
-    if (pteptzData->error_state != MI_EPTZ_ERR_NONE)
+    if (pteptzData == NULL || pteptzData->error_state != MI_EPTZ_ERR_NONE)
         return pteptzData;
 
     pteptzData->pstitch_region = aptregion;
@@ -118,13 +119,16 @@ int st_stitch_parameter_set(int view_index, eptz_data *StStitchData)
     return st_stitch_out_init(StStitchData, &StStitchData->para);
 }
 
-void st_stitch_map_read(eptz_data *StStitchData, int index)
+int st_stitch_map_read(eptz_data *StStitchData, int index)
 {
     int size = StStitchData->para.tconfig_para.out_width * StStitchData->para.tconfig_para.out_height * 4;
 
-    if (ldc_bin_read((unsigned char *)StStitchData->mapx_float, size, StStitchData->pfile_path->stitch_mapx_path[index]) != MI_EPTZ_ERR_NONE)
-        return;
-    ldc_bin_read((unsigned char *)StStitchData->mapy_float, size, StStitchData->pfile_path->stitch_mapy_path[index]);
+    int err_state = ldc_bin_read((unsigned char *)StStitchData->mapx_float, size, StStitchData->pfile_path->stitch_mapx_path[index]);
+
+    if (err_state != MI_EPTZ_ERR_NONE)
+        return err_state;
+
+    return ldc_bin_read((unsigned char *)StStitchData->mapy_float, size, StStitchData->pfile_path->stitch_mapy_path[index]);
 }
 
 int st_stitch_map_float2Q15(float *mapx, float *mapy, Q15 *mapx_Q15, Q15 *mapy_Q15, eptz_data *StStitchData)
@@ -211,18 +215,18 @@ int st_stitch_map_gen(eptz_data *StStitchData, ldc_bin_mi_cfg *aptldc_bin_cfg, s
                                  StStitchData->para.tconfig_para.out_width * StStitchData->para.tconfig_para.out_height * 4,
                                  StStitchData->pfile_path->stitch_mapx_path[index]);
         if (err_state != MI_EPTZ_ERR_NONE)
-            return err_state;
+            goto err;
         err_state = ldc_bin_read((unsigned char *)StStitchData->mapy_float,
                                  StStitchData->para.tconfig_para.out_width * StStitchData->para.tconfig_para.out_height * 4,
                                  StStitchData->pfile_path->stitch_mapy_path[index]);
         if (err_state != MI_EPTZ_ERR_NONE)
-            return err_state;
+            goto err;
         err_state = st_stitch_map_selection(i, StStitchData, ptview->x_start, ptview->x_end, width, ptview->y_start, ptview->y_end, height);
         if (err_state != MI_EPTZ_ERR_NONE)
-            return err_state;
+            goto err;
         err_state = ldc_split_process(&StStitchData->ldc_splitData, StStitchData->stitch_mapx_Q15[i], StStitchData->stitch_mapy_Q15[i]);
         if (err_state != MI_EPTZ_ERR_NONE)
-            return err_state;
+            goto err;
 
         StStitchData->src_img.ulwidth = StStitchData->para.tconfig_para.in_width;
         StStitchData->src_img.ulheight = StStitchData->para.tconfig_para.in_height;
@@ -247,7 +251,7 @@ int st_stitch_map_gen(eptz_data *StStitchData, ldc_bin_mi_cfg *aptldc_bin_cfg, s
 
         err_state = ldc_bin_gen(aptldc_bin_cfg, StStitchData);
         if (err_state != MI_EPTZ_ERR_NONE)
-            return err_state;
+            goto err;
 
         StStitchData->out_table.ulx_start = 0;
         StStitchData->out_table.uly_start = 0;
@@ -260,7 +264,9 @@ int st_stitch_map_gen(eptz_data *StStitchData, ldc_bin_mi_cfg *aptldc_bin_cfg, s
     }
 
     err_state = ldc_bin_concantenate(pbin_list, aptout->pbin, aptout->bin_size, ptregion->overlap_num, total_blk_num);
-    ldc_bin_free((void **)pbin_list, bin_num);
+
+err:
+    ldc_bin_free((void **)pbin_list, i);
 
     return err_state;
 }

@@ -255,7 +255,10 @@ MI_S32 MI_LDC_COMMON_Memcpy(void *pdst, void *psrc, MI_U32 u32Length, MI_BOOL bI
 
     if (CamOsMemIsUserSpace(psrc) == CAM_OS_OK)
     {
-        CamOsCopyFromUpperLayer(pdst, psrc, u32Length);
+        if (CamOsCopyFromUpperLayer(pdst, psrc, u32Length))
+        {
+            return MI_ERR_LDC_FAIL;
+        }
     }
     else
     {

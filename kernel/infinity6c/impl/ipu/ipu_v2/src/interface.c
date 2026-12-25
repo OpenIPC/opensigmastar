@@ -1048,7 +1048,7 @@ static ssize_t ipu_log_store(struct kobject *kobj, struct kobj_attribute *attr, 
             {
                 goto invalid;
             }
-            if (ctrl_size < 0)
+            if (corectrl_size < 0)
             {
                 CamOsPrintf("corectrl_size must be a positive number or 0: %s\n", cmd);
                 return -EINVAL;
@@ -1076,7 +1076,7 @@ static ssize_t ipu_log_store(struct kobject *kobj, struct kobj_attribute *attr, 
         }
     }
 
-    if (ctrl_size >= 0 && stDrvStruct.ipu_log_param.addr_param[0].size != ctrl_size)
+    if (ctrl_size >= 0 && stDrvStruct.ipu_log_param.addr_param[0].size != ctrl_size >> 5)
     {
         u64MiuAddr = 0;
         sprintf(cmd, "ipu_log_%d", 0);
@@ -1091,7 +1091,7 @@ static ssize_t ipu_log_store(struct kobject *kobj, struct kobj_attribute *attr, 
         update = 1;
     }
 
-    if (corectrl_size >= 0 && stDrvStruct.ipu_log_param.corectrl_log_param[0].size != corectrl_size)
+    if (corectrl_size >= 0 && stDrvStruct.ipu_log_param.corectrl_log_param[0].size != corectrl_size >> 5)
     {
         u64MiuAddr = 0;
         sprintf(cmd, "ipu_corectrl_log_%d", 0);

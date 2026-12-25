@@ -141,7 +141,8 @@ RetType DrvVcodecVpuApiDeInit(uint32 u32CoreIdx)
     if (u32CoreIdx >= MAX_NUM_VPU_CORE)
         VPUAPI_RETURN_ERR(415);
 
-    DrvVcodecVpuFuncLockCore(u32CoreIdx, 1);
+    if (DrvVcodecVpuFuncLockCore(u32CoreIdx, 1) != RETCODE_SUCCESS)
+        return RETCODE_FAILURE;
     if (g_pu16BitCode[u32CoreIdx])
         VEN_MEM_FREE((void *)g_pu16BitCode[u32CoreIdx]);
 
@@ -160,7 +161,8 @@ RetType DrvVcodecVpuApiSWReset(uint32 u32CoreIdx, ModeOfSWReset eResetMode)
 {
     RetType eRet;
 
-    DrvVcodecVpuFuncLockCore(u32CoreIdx, 1);
+    if (DrvVcodecVpuFuncLockCore(u32CoreIdx, 1) != RETCODE_SUCCESS)
+        return RETCODE_FAILURE;
     eRet = DrvVcodecWave5VpuReset(u32CoreIdx, eResetMode);
     DrvVcodecVpuFuncUnlockCore(u32CoreIdx, 1);
 
@@ -171,7 +173,8 @@ RetType DrvVcodecVpuApiGetCodecInstance(uint32 u32CoreIdx, struct CodecInst **pp
 {
     RetType eRet;
 
-    DrvVcodecVpuFuncLockCore(u32CoreIdx, 1);
+    if (DrvVcodecVpuFuncLockCore(u32CoreIdx, 1) != RETCODE_SUCCESS)
+        return RETCODE_FAILURE;
     eRet = DrvVcodecVpuFuncGetInstOfCodec(u32CoreIdx, ppstInst);
     if (eRet != RETCODE_SUCCESS || (*ppstInst)->instIndex >= MAX_NUM_INSTANCE)
     {
@@ -180,7 +183,14 @@ RetType DrvVcodecVpuApiGetCodecInstance(uint32 u32CoreIdx, struct CodecInst **pp
     }
     DrvVcodecVpuFuncUnlockCore(u32CoreIdx, 1);
 
-    return DrvVcodecVpuFuncAllocateCodecInfo(*ppstInst);
+    eRet = DrvVcodecVpuFuncAllocateCodecInfo(*ppstInst);
+    if (eRet != RETCODE_SUCCESS)
+    {
+        DrvVcodecVpuFuncFreeCodecInstance(*ppstInst);
+        *ppstInst = NULL;
+    }
+
+    return eRet;
 }
 
 RetType DrvVcodecVpuApiReleaseCodecInstance(struct CodecInst *pstInst)
@@ -201,7 +211,8 @@ RetType DrvVcodecVpuApiEncOpen(void *pWrapperCtx, uint32 u32InternalCodec3DevId)
     if (eRet != RETCODE_SUCCESS)
         return eRet;
 
-    DrvVcodecVpuFuncLockCore(pstEncOpenInfo->coreIdx, 1);
+    if (DrvVcodecVpuFuncLockCore(pstEncOpenInfo->coreIdx, 1) != RETCODE_SUCCESS)
+        return RETCODE_FAILURE;
 
     if (DrvVcodecVpuApiIsInit(pstEncOpenInfo->coreIdx) == 0)
     {
@@ -242,7 +253,8 @@ RetType DrvVcodecVpuApiEncClose(void *pMhalHandle, EncHandle pstEncHandle)
     pstEncInfo = &pstInst->CodecInfo->encInfo;
     pstCodec3Info = DrvVcodecVdiGetDeviceInfo(pstInst->coreIdx);
 
-    DrvVcodecVpuFuncLockCore(pstInst->coreIdx, 1);
+    if (DrvVcodecVpuFuncLockCore(pstInst->coreIdx, 1) != RETCODE_SUCCESS)
+        return RETCODE_FAILURE;
 
     if (!pstCodec3Info->bVencDevReset)
     {
@@ -300,7 +312,8 @@ RetType DrvVcodecVpuApiEncRegisterFrameBuffer(void *pMhalHandle, EncHandle pstEn
             return RETCODE_USELESS_STRIDE;
     }
 
-    DrvVcodecVpuFuncLockCore(pstInst->coreIdx, 1);
+    if (DrvVcodecVpuFuncLockCore(pstInst->coreIdx, 1) != RETCODE_SUCCESS)
+        return RETCODE_FAILURE;
 
     pstEncInfo->frmBuffersNum = s32Num;
     pstEncInfo->stride = s32Stride;
@@ -375,7 +388,8 @@ RetType DrvVcodecVpuApiBitstreamBufGet(EncHandle pstEncHandle, PhyAddr *pu64Read
     pstEncInfo = &pstInst->CodecInfo->encInfo;
     u64ReadPtr = pstEncInfo->streamReadAddr;
 
-    DrvVcodecVpuFuncLockCore(pstInst->coreIdx, 0);
+    if (DrvVcodecVpuFuncLockCore(pstInst->coreIdx, 0) != RETCODE_SUCCESS)
+        return RETCODE_FAILURE;
     DrvVcodecProductVpuEncGetRdWrPtr(pstInst, &u64ReadPtr, &u64WritePtr, bGetFromDumpReg);
     DrvVcodecVpuFuncUnlockCore(pstInst->coreIdx, 0);
 
@@ -425,7 +439,8 @@ RetType DrvVcodecVpuApiEncStartOneFrame(EncHandle pstEncHandle, EncParam *pstEnc
     if (eRet != RETCODE_SUCCESS)
         return eRet;
 
-    DrvVcodecVpuFuncLockCore(pstInst->coreIdx, 1);
+    if (DrvVcodecVpuFuncLockCore(pstInst->coreIdx, 1) != RETCODE_SUCCESS)
+        return RETCODE_FAILURE;
     eRet = DrvVcodecWave5VpuEncode(pstInst, pstEncParam);
     DrvVcodecVpuFuncUnlockCore(pstInst->coreIdx, 1);
 
@@ -446,7 +461,8 @@ RetType DrvVcodecVpuApiEncGetOutputInfo(EncHandle pstEncHandle, EncOutputInfo *p
 
     pstInst = pstEncHandle;
 
-    DrvVcodecVpuFuncLockCore(pstInst->coreIdx, 1);
+    if (DrvVcodecVpuFuncLockCore(pstInst->coreIdx, 1) != RETCODE_SUCCESS)
+        return RETCODE_FAILURE;
     eRet = DrvVcodecWave5VpuEncGetResult(pstInst, pstEncOutputInfo);
     DrvVcodecVpuFuncUnlockCore(pstInst->coreIdx, 1);
 
@@ -481,7 +497,8 @@ RetType DrvVcodecVpuApiEncGiveCommand(EncHandle pstEncHandle, CodecCommand eCmd,
         }
         break;
         case ENC_SET_SUB_FRAME_SYNC:
-            DrvVcodecVpuFuncLockCore(pstInst->coreIdx, 1);
+            if (DrvVcodecVpuFuncLockCore(pstInst->coreIdx, 1) != RETCODE_SUCCESS)
+                return RETCODE_FAILURE;
             DrvVcodecWave5VpuEncGiveCommand(pstInst, eCmd, pArgs);
             DrvVcodecVpuFuncUnlockCore(pstInst->coreIdx, 1);
             break;
@@ -489,7 +506,8 @@ RetType DrvVcodecVpuApiEncGiveCommand(EncHandle pstEncHandle, CodecCommand eCmd,
         {
             EncOpenInfo *pstEncOpenInfo = (EncOpenInfo *)pArgs;
 
-            DrvVcodecVpuFuncLockCore(pstInst->coreIdx, 1);
+            if (DrvVcodecVpuFuncLockCore(pstInst->coreIdx, 1) != RETCODE_SUCCESS)
+                return RETCODE_FAILURE;
             eRet = DrvVcodecWave5VpuEncParaChange(pstEncHandle, pstEncOpenInfo);
             DrvVcodecVpuFuncUnlockCore(pstInst->coreIdx, 1);
         }
@@ -526,7 +544,8 @@ RetType DrvVcodecVpuApiEncIssueSeqInit(EncHandle pstEncHandle)
 
     pstInst = pstEncHandle;
 
-    DrvVcodecVpuFuncLockCore(pstInst->coreIdx, 1);
+    if (DrvVcodecVpuFuncLockCore(pstInst->coreIdx, 1) != RETCODE_SUCCESS)
+        return RETCODE_FAILURE;
     eRet = DrvVcodecWave5VpuEncInitSeq(pstInst);
     DrvVcodecVpuFuncUnlockCore(pstInst->coreIdx, 1);
 
@@ -549,7 +568,8 @@ RetType DrvVcodecVpuApiEncCompleteSeqInit(EncHandle pstEncHandle, EncInitInfo *p
     pstInst = pstEncHandle;
     pstEncInfo = &pstInst->CodecInfo->encInfo;
 
-    DrvVcodecVpuFuncLockCore(pstInst->coreIdx, 1);
+    if (DrvVcodecVpuFuncLockCore(pstInst->coreIdx, 1) != RETCODE_SUCCESS)
+        return RETCODE_FAILURE;
 
     eRet = DrvVcodecWave5VpuEncGetSeqInfo(pstInst, pstEncInitInfo);
     if (eRet == RETCODE_SUCCESS)
@@ -578,6 +598,9 @@ RetType DrvVcodecVpuApiEncUpdateNewBitstreamBuffer(EncHandle pstEncHandle, PhyAd
     pstInst = pstEncHandle;
     pstEncInfo = &pstInst->CodecInfo->encInfo;
 
+    if (DrvVcodecVpuFuncLockCore(pstInst->coreIdx, 1) != RETCODE_SUCCESS)
+        return RETCODE_FAILURE;
+
     pstEncInfo->startOfStreamBufAddr = u64StartAddr;
     pstEncInfo->streamReadAddr = u64StartAddr;
     pstEncInfo->streamBufSize = s32Size;
@@ -585,7 +608,6 @@ RetType DrvVcodecVpuApiEncUpdateNewBitstreamBuffer(EncHandle pstEncHandle, PhyAd
     pstEncInfo->streamBufTobeReadSize = s32Size;
     pstEncInfo->streamBufTobeReadEndAddr = u64StartAddr + s32Size;
 
-    DrvVcodecVpuFuncLockCore(pstInst->coreIdx, 1);
     DrvVcodecWave5VpuEncUpdateBS(pstInst, 0);
     DrvVcodecVpuFuncUnlockCore(pstInst->coreIdx, 1);
 

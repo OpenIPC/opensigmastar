@@ -5,6 +5,8 @@
 #include "hal_scl_common.h"
 #include "mi_common_datatype.h"
 
+#define HAL_SCL_CTX_SRAM_TBL_CNT 336
+
 typedef enum
 {
     E_HAL_SCL_CTX_LAST_TYPE_NONE = 0,

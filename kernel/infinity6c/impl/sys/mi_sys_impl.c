@@ -778,7 +778,7 @@ MI_S32 MI_SYS_IMPL_MmapBufToMultiUserVirAddr(MI_SYS_DRV_HANDLE miSysDrvHandle, M
     pstBufRef = CAM_OS_CONTAINER_OF(pstBufInfo, MI_SYS_Buf_Ref_t, bufinfo);
     if (!pstBufRef)
     {
-        CamOsMemRelease(phBufIdrData);
+        CamOsMemCacheFree(&g_miSysBufhandledataCachep, phBufIdrData);
         DBG_ERR(882, "Get BufRef Faild\n");
         return MI_ERR_SYS_NOBUF;
     }
@@ -788,7 +788,7 @@ MI_S32 MI_SYS_IMPL_MmapBufToMultiUserVirAddr(MI_SYS_DRV_HANDLE miSysDrvHandle, M
     phBufIdrData->v2BufInfo = 0;
     if (MI_SYS_Vma_MmapBufToUser(pstBufRef, bCache, bFlushCache) != MI_SUCCESS)
     {
-        CamOsMemRelease(phBufIdrData);
+        CamOsMemCacheFree(&g_miSysBufhandledataCachep, phBufIdrData);
         DBG_ERR(895, "Mmap To User Vir Addr Faild\n");
         return MI_ERR_SYS_FAILED;
     }
@@ -1986,6 +1986,7 @@ MI_S32 _MI_SYS_IMPL_MemCacheDestroy(void)
     CamOsMemCacheDestroy(&g_miSysMmaAllocationCachep);
     CamOsMemCacheDestroy(&g_miSysChunkCachep);
     CamOsMemCacheDestroy(&g_miSysCustAllocationCachep);
+    CamOsMemCacheDestroy(&g_miSysMetaAllocationCachep);
     CamOsMemCacheDestroy(&g_miSysBufhandledataCachep);
     CamOsMemCacheDestroy(&g_miSysRingpoolRecordCachep);
     return MI_SUCCESS;
@@ -2636,8 +2637,11 @@ MI_S32 MI_SYS_IMPL_BindChnPortWithParam(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_
     }
     ret = _MI_SYS_IMPL_BindChannelPort(pstInputPort, pstOutputPort, pstBindParam, FALSE);
     if (ret != MI_SUCCESS)
+    {
         DBG_EXIT_ERR(3490, "InputPort(%d %d %d %d), OutputPort(%d %d %d %d)\n", pstDstChnPort->eModId, pstDstChnPort->u32DevId, pstDstChnPort->u32ChnId,
                      pstDstChnPort->u32PortId, pstSrcChnPort->eModId, pstSrcChnPort->u32DevId, pstSrcChnPort->u32ChnId, pstSrcChnPort->u32PortId);
+        return ret;
+    }
     DBG_EXIT_OK(3494, "");
     return ret;
 }
@@ -3179,15 +3183,15 @@ MI_S32 MI_SYS_IMPL_SetChnMMAConf(MI_ModuleId_e eModId, MI_U32 u32DevId, MI_U32 u
         MI_SYS_BUG_ON(4272, pstModDev->u32DevInputPortNum > MI_SYS_MAX_INPUT_PORT_CNT);
         MI_SYS_BUG_ON(4273, pstModDev->u32DevOutputPortNum > MI_SYS_MAX_OUTPUT_PORT_CNT);
         MI_SYS_BUG_ON(4276, pstModDev->u32DevChnNum > MI_SYS_MAX_CHN_CNT);
-        if (pstModDev->bEnableMmu)
-        {
-            CamOsTsemUp(&g_miSysGlobalDevListSemlock);
-            DBG_WRN(4304, "Mmu enable ,not support set mma heap! ModuleId:%d ChnId:%d\n", eModId, u32ChnId);
-            ret = MI_ERR_SYS_NOT_SUPPORT;
-            goto EXIT;
-        }
         if (pstModDev->eModuleId == eModId && pstModDev->u32DevId == u32DevId)
         {
+            if (pstModDev->bEnableMmu)
+            {
+                CamOsTsemUp(&g_miSysGlobalDevListSemlock);
+                DBG_WRN(4304, "Mmu enable ,not support set mma heap! ModuleId:%d ChnId:%d\n", eModId, u32ChnId);
+                ret = MI_ERR_SYS_NOT_SUPPORT;
+                goto EXIT;
+            }
             if (u32ChnId >= pstModDev->u32DevChnNum)
             {
                 DBG_EXIT_ERR(4284, "ModuleId:%d ChnId:%d, DevChnNum:%d", eModId, u32ChnId, pstModDev->u32DevChnNum);
@@ -3335,7 +3339,7 @@ MI_S32 MI_SYS_IMPL_GetChnOutputPortDepth(MI_SYS_ChnPort_t *pstChnPort, MI_U32 *p
     MI_SYS_OutputPort_t *pstOutputPort;
 
     DBG_ENTER(4488, "");
-    if (!pstChnPort || (!pu32UserFrameDepth && !pu32BufQueueDepth))
+    if (!pstChnPort || !pu32UserFrameDepth || !pu32BufQueueDepth)
     {
         DBG_EXIT_ERR(4493, "\n");
         return MI_ERR_SYS_ILLEGAL_PARAM;
@@ -3587,7 +3591,8 @@ MI_S32 MI_SYS_IMPL_ChnInputPortPutBuf(MI_SYS_BUF_HANDLE BufHandle, MI_SYS_BufInf
 
     if (bDropBuf)
     {
-        MI_SYS_Vma_UnMmapUserVirAddr(pstHandleData->pstBufRef, TRUE);
+        if (pstHandleData->u32ExtraFlags & MI_SYS_HANDLE_FLAG_USER_MAPPED)
+            MI_SYS_Vma_UnMmapUserVirAddr(pstHandleData->pstBufRef, TRUE);
         MI_SYS_Buf_ReleaseBufref(pstHandleData->pstBufRef);
         CamOsMutexLock(&g_miSysUserGetbufInfoListMute);
         if (!(pstHandleData->u32ExtraFlags & MI_SYS_HANDLE_FLAG_REMOVED))
@@ -3972,7 +3977,7 @@ MI_S32 MI_SYS_IMPL_DisableOutputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u3
                     pstOutputPort->pstDevPass->pstModDev->u32DevId, pstOutputPort->u32PortId,
                     CamOsAtomicRead(&pstOutputPort->usrOutputPortBufQueuePipeBufCnt));
             pstOutputPort->bPortEnable = TRUE;
-            ret = E_MI_ERR_BUSY;
+            ret = MI_ERR_SYS_BUSY;
         }
     }
     while ((pstBufRef = MI_SYS_Buf_RemoveFromQueueTail(&pstOutputPort->stUsrGetFifoBufQueue)) != NULL)
@@ -4257,7 +4262,7 @@ MI_S32 MI_SYS_IMPL_DisableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32
                     pstInputPort->pstDevPass->pstModDev->eModuleId, pstInputPort->pstDevPass->pstModDev->u32DevId, pstInputPort->u32PortId,
                     CamOsAtomicRead(&pstInputPort->usrInputPortBufQueueInjectBufCnt), CamOsAtomicRead(&pstInputPort->usrInputPortBufQueuePipeInBufCnt));
             pstInputPort->bPortEnable = TRUE;
-            return E_MI_ERR_BUSY;
+            return MI_ERR_SYS_BUSY;
         }
     }
     return MI_SUCCESS;

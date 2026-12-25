@@ -31,6 +31,7 @@
 #define VENC_REG_ADDR(virt, off) ((unsigned long)(virt) + (off)*4)
 
 #define VCODEC_ISR_BUS_REQ_REG 0xFD240248
+#define VCODEC_VCPU_BUS_REQ_REG 0xFD24024C
 #define VCODEC_RESET_BANK0     0xFD2CD000
 #define VCODEC_RESET_BANK1     0xFD2CD200
 
@@ -519,6 +520,18 @@ int DrvVcodecDevResume(uint32 u32InternalCodec3DevId)
     return 0;
 }
 
+static void _DrvVcodecTakeBusFromVcpu(void)
+{
+    VEN_OUTREG16(VCODEC_ISR_BUS_REQ_REG, VEN_INREG16(VCODEC_ISR_BUS_REQ_REG) | 0x1);
+    if (VEN_INREG16(VCODEC_ISR_BUS_REQ_REG) & 0x1)
+        return;
+
+    VEN_OUTREG16(VCODEC_VCPU_BUS_REQ_REG, VEN_INREG16(VCODEC_VCPU_BUS_REQ_REG) & ~0x1);
+    VEN_OUTREG16(VCODEC_ISR_BUS_REQ_REG, VEN_INREG16(VCODEC_ISR_BUS_REQ_REG) | 0x1);
+    if (!(VEN_INREG16(VCODEC_ISR_BUS_REQ_REG) & 0x1))
+        VEN_ERR("vcodec bus is not released\n");
+}
+
 int DrvVcodecDevReset(MhalCodecDev *pstMhalCodecDev, CodecResetType_e eResetType)
 {
     struct venc_device *pstVencDev = pstMhalCodecDev->pstVencDev;
@@ -555,6 +568,7 @@ int DrvVcodecDevReset(MhalCodecDev *pstMhalCodecDev, CodecResetType_e eResetType
             }
         }
 
+        _DrvVcodecTakeBusFromVcpu();
         DrvVencClkOn(pstVencDev, 1);
 
         u16Val = VEN_INREG16(VENC_REG_ADDR(pRegVirtAddr, pstVencDev->regOffset[8]));
@@ -568,6 +582,7 @@ int DrvVcodecDevReset(MhalCodecDev *pstMhalCodecDev, CodecResetType_e eResetType
             VEN_ERR(">>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n");
             VEN_ERR(">>>>>>>>>>>>>>>>>>>>venc reload firmware fail<<<<<<<<<<<<<<<<<\n");
             VEN_ERR(">>>>>>>>>>>>>>>>>>>>>>>>>>>>>>><<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n");
+            VEN_OUTREG16(VCODEC_ISR_BUS_REQ_REG, VEN_INREG16(VCODEC_ISR_BUS_REQ_REG) & ~0x1);
             return -1;
         }
 
@@ -615,6 +630,7 @@ int DrvVcodecDevReset(MhalCodecDev *pstMhalCodecDev, CodecResetType_e eResetType
 
         DrvVencClkOn(pstVencDev, 0);
         DrvVcodecResetMiu(5);
+        _DrvVcodecTakeBusFromVcpu();
 
         eRet = DrvVcodecVpuApiDeInit(u32InternalCodec3DevId);
         if (eRet != RETCODE_SUCCESS)

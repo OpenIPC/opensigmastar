@@ -252,6 +252,7 @@ MS_S32 MHal_VIF_DevSetConfig(MHal_VIF_DEV nVifDev, MHal_VIF_DevCfg_t *pstDevAttr
         }
         else
         {
+            CamOsMutexUnlock(&gVIFDevConfLock);
             return -1;
         }
 

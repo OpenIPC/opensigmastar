@@ -98,7 +98,7 @@ int st_stitch_out_init(eptz_data *apterpData, mi_eptz_para *apterp_para);
 
 int st_stitch_parameter_set(int view_index, eptz_data *StStitchData);
 
-void st_stitch_map_read(eptz_data *StStitchData, int index);
+int st_stitch_map_read(eptz_data *StStitchData, int index);
 
 int st_stitch_map_float2Q15(float *mapx, float *mapy, Q15 *mapx_Q15, Q15 *mapy_Q15, eptz_data *StStitchData);
 

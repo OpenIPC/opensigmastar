@@ -165,6 +165,9 @@ relocations are unchanged.
 | `mhal.ko`, `mi_common.ko`, `mi_sys.ko`, `mi_sensor.ko`, `mi_vif.ko`, `mi_vpe.ko`, `mi_divp.ko`, `mi_venc.ko`, `mi_rgn.ko`, `mi_shadow.ko`, `mi_ai.ko`, `mi_ao.ko` | infinity6 | SigmaStar's infinity6 camera media stack; drop-ins for the SDK's modules | rebuilt in this repository from SigmaStar's 4.9.84 modules (`kernel/infinity6`); see [docs/infinity6.md](docs/infinity6.md) |
 | `mhal.ko`, `mi_common.ko`, `mi_sys.ko`, `mi_sensor.ko`, `mi_vif.ko`, `mi_isp.ko`, `mi_scl.ko`, `mi_rgn.ko`, `mi_ldc.ko`, `mi_shadow.ko`, `mi_venc.ko`, `mi_ai.ko`, `mi_ao.ko` | mercury6 | SigmaStar's whole Mercury6 camera media stack: the MHAL hardware layer (all 251 files: ISP and its 3A, VIF/CSI/sensor interface, scaler, encoders, display, audio, ...) and the MI modules; drop-ins for the SDK's modules, including the dewarp (ePTZ) and MVE algorithm libraries SigmaStar's `mi_ldc` linked as prebuilt archives | rebuilt in this repository from SigmaStar's 2021-11-16 Mercury6 modules, whose full debug information names every original file, function, type and line (`kernel/mercury6`); see [docs/mercury6.md](docs/mercury6.md) |
 | `mi.ko` | infinity6c | SigmaStar's whole Infinity6c camera media stack in one module: the hardware layer and all MI modules; a drop-in for the SDK's `mi.ko` | rebuilt in this repository from SigmaStar's 2024-06-18 module, which has full debug information (`kernel/infinity6c`); see [docs/infinity6c.md](docs/infinity6c.md) |
+| `libmi_*.so`, `libcus3a.so`, `libispalgo.so` | infinity6c | the SDK's user-space MI libraries, which applications link: drop-ins with the exports of SigmaStar's 2024-06-18 build | rebuilt in this repository from that build, most of it from its full debug information (`userspace/infinity6c`); see [docs/infinity6c.md](docs/infinity6c.md) |
+| `libMD_LINUX.so`, `libOD_LINUX.so`, `libVG_LINUX.so`, `libSRC_LINUX.so`, `libAEC_LINUX.so`, `libAGC_LINUX.so`, `libANR_LINUX.so`, `libAPC_LINUX.so`, `libAED_LINUX.so`, `libSSL_{2,4}MIC_LINUX.so`, `libBF_{2,4}MIC_LINUX.so`, `libg711.so`, `libg726.so`, `libfbc_decode.so` | infinity6c | the SDK's detection and audio algorithms, sound codecs and frame buffer decoder | written in this repository from the behaviour of SigmaStar's build, partly on public code (`userspace/infinity6c`); see [docs/infinity6c.md](docs/infinity6c.md) |
+| `libcam_os_wrapper.so`, `libcam_fs_wrapper.so` | infinity6c | SigmaStar's CamOs OS abstraction for user space | SigmaStar's own GPL source, from its kernel tree (`userspace/infinity6c`) |
 
 ### Libraries from source
 
@@ -198,10 +201,12 @@ against OpenIPC/linux `sigmastar-infinity6`,
 mercury6 against a Mercury6 4.9.227 kernel, infinity6c against OpenIPC/linux
 `sigmastar-infinity6c`; the docs pages give the kernel configs and toolchains.
 
-mercury6's user-space libraries build with the toolchain alone:
+The user-space libraries of mercury6 and infinity6c build with the toolchain
+alone:
 
 ```sh
 make -C userspace CHIPARCH=mercury6 CROSS_COMPILE=arm-openipc-linux-gnueabihf-
+make -C userspace CHIPARCH=infinity6c CROSS_COMPILE=arm-openipc-linux-musleabihf-
 ```
 
 infinity6's build the same way with `CHIPARCH=infinity6` (GCC 12 or newer).
@@ -284,17 +289,20 @@ infinity6c: `mi.ko` builds from source, with no SigmaStar object in it. It has
 the same exports, parameters and data as SigmaStar's module, its functions were
 compared with SigmaStar's in an emulator, and it runs a sensor → VIF → ISP →
 scaler pipeline in qemu-bench's `ssc377d`
-([docs/infinity6c.md](docs/infinity6c.md)). Then 209 of SigmaStar's own bugs
+([docs/infinity6c.md](docs/infinity6c.md)). Then 260 of SigmaStar's own bugs
 were fixed ([list](docs/infinity6c-vendor-bugs.md)). It runs on an SSC377D
-camera with an IMX335 sensor.
+camera with an IMX335 sensor. All 50 user-space libraries of the SDK and
+its nine static archives are built from source too and were compared with
+SigmaStar's in emulators; 15 of the libraries have run on a camera
+([bugs found in SigmaStar's](docs/infinity6c-library-bugs.md)).
 
 ## License
 
 The repository is GPL-3.0 (`LICENSE`). `kernel/hdmi` and `kernel/kcompat`
 are GPL-2.0, as kernel modules. The vendor sources under `kernel/hdmitx`,
 `kernel/disp`, `kernel/panel`, `kernel/rgn` and `kernel/common` and the headers
-under `include/` and `userspace/mercury6/libcam_{os,fs}_wrapper` keep
-SigmaStar's own notices. The modules and libraries under `kernel/mercury6` and
+under `include/` and `userspace/{mercury6,infinity6c}/libcam_{os,fs}_wrapper`
+keep SigmaStar's own notices. The modules and libraries under `kernel/mercury6` and
 `userspace/mercury6` are rebuilt from SigmaStar's binaries, which declare
 `MODULE_LICENSE("PROPRIETARY")` for most modules; the source here is our work
 and its modules are tagged GPL. The files in `kernel/mercury6/sensordriver` are
@@ -302,9 +310,13 @@ SigmaStar's and keep their notices and their tag.
 `kernel/infinity6` and `userspace/infinity6` are rebuilt from SigmaStar's
 binaries; the module sources are marked GPL-2.0 and keep the modules'
 `MODULE_LICENSE` and `MODULE_AUTHOR` lines.
-`kernel/infinity6c` is rebuilt from SigmaStar's binary as well; the module
-declares `MODULE_LICENSE("GPL")`, and its cJSON (MIT) keeps its own licence
-header. The headers in `include/infinity6c` are generated from the module's
+`kernel/infinity6c` and `userspace/infinity6c` are rebuilt from SigmaStar's
+binaries as well, apart from the two wrapper libraries; the module
+declares `MODULE_LICENSE("GPL")`. Their third-party code (cJSON, WebRTC,
+RNNoise, speexdsp, Ne10, spandsp, Sun's G.711 and a SHA-256) keeps its own
+licence headers, and some audio libraries contain tables that are SigmaStar's
+data; [docs/infinity6c.md](docs/infinity6c.md) lists both. The headers in
+`include/infinity6c` are generated from the module's
 debug information, with the SDK's headers as the reference for names and
 constants.
 The third-party code in `kernel/mercury6/mi_ldc`

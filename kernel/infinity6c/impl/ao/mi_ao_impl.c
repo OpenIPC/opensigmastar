@@ -2034,6 +2034,23 @@ static inline MI_S32 _MI_AO_IMPL_CloseDma(MI_U16 u16DevId)
     return s32Ret;
 }
 
+static void _MI_AO_IMPL_ApplyVolume(_MI_AO_DevImplStatus_t *pDevImplStatus, MHAL_AO_Dma_e enMhalAoDma)
+{
+    MI_U8 u8Chn;
+
+    for (u8Chn = 0; u8Chn < 2; u8Chn++)
+    {
+        MHAL_AUDIO_GainFading_e enFading = _MI_AO_IMPL_GetMhalFadingFromMiFading(pDevImplStatus->astDpgaInfo[u8Chn].enFading);
+
+        if (MHAL_AUDIO_AO_Dpga_Gain(enMhalAoDma, u8Chn, pDevImplStatus->astDpgaInfo[u8Chn].s8DpgaGain, enFading) != MI_SUCCESS
+            || (pDevImplStatus->astDpgaInfo[u8Chn].bDpgaMute
+                && MHAL_AUDIO_AO_Dpga_Mute(enMhalAoDma, u8Chn, TRUE, enFading) != MI_SUCCESS))
+        {
+            AO_ERR(3560, "Dev%d failed to set the volume of channel %d.\n", enMhalAoDma, u8Chn);
+        }
+    }
+}
+
 static inline MI_S32 _MI_AO_IMPL_AttachIf(MI_U16 u16DevId, MI_AO_If_e enAoIf)
 {
     MI_S32                  s32Ret;
@@ -2091,6 +2108,10 @@ static inline MI_S32 _MI_AO_IMPL_AttachIf(MI_U16 u16DevId, MI_AO_If_e enAoIf)
         return s32Ret;
     }
     pDevImplStatus->enRightAoIf |= enMhalRightIf;
+    if (pDevImplStatus->enAoIf == E_MI_AO_IF_NONE)
+    {
+        _MI_AO_IMPL_ApplyVolume(pDevImplStatus, enMhalAoDma);
+    }
     pDevImplStatus->enAoIf |= enAoIf;
 
     if (enAoIf == E_MI_AO_IF_I2S_A)
@@ -2731,6 +2752,14 @@ MI_S32 MI_AO_IMPL_Close(MI_U16 u16DevId)
     {
         AO_ERR(4889, "MI AO device %d failed to unregister device.\n", u16DevId);
     }
+
+    CamOsRwsemDownWrite(&pDevImplStatus->stDevWriteLock);
+    if (pDevImplStatus->bDumpEnable)
+    {
+        _MI_AO_IMPL_CloseDumpPcmFile(pDevImplStatus);
+        pDevImplStatus->bDumpEnable = FALSE;
+    }
+    CamOsRwsemUpWrite(&pDevImplStatus->stDevWriteLock);
     memset(pDevImplStatus, 0, offsetof(_MI_AO_DevImplStatus_t, stDevStatusLock));
 
 EXIT:

@@ -1776,7 +1776,7 @@ MS_S32 MHAL_AUDIO_AO_Config(MHAL_AO_Dma_e enAoDma, MHAL_AUDIO_PcmCfg_t *pstDmaCo
             nBitWidth = 32;
             break;
         default:
-            return 3;
+            return -1;
     }
 
     tParam.pDmaBuf       = pstDmaConfig->pu8DmaArea;

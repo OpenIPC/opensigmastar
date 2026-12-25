@@ -3892,7 +3892,6 @@ void FrameDoneProcFrameMode(u32 nDevId, IspMidChData_t *pChData, long unsigned i
 {
     ProcFrameInfo_t tFrameInfo;
     ISP_DRV_HANDLE hIsp;
-    u32 u32Do3aEnable = 0;
     int nFenceDiff;
 
     hIsp = DrvIspGetHandle(nDevId);
@@ -3910,6 +3909,7 @@ void FrameDoneProcFrameMode(u32 nDevId, IspMidChData_t *pChData, long unsigned i
 
     while (1)
     {
+        u32 u32Do3aEnable = 0;
         u32 nFrameSerialCh;
         u8 nVifCh;
         IspMidChData_t *pFrameChData;
@@ -9066,9 +9066,9 @@ void CameraIsp_CaptureHdrRawRdmaDoneProc(void *pData, void *pParam)
         return;
     }
 
+    nDevId = pChData->nDevId;
     CamOsMutexLock(&g_tIspMidHandler[nDevId].tGlobalLock);
 
-    nDevId = pChData->nDevId;
     hIsp = DrvIspGetHandle(nDevId);
 
     if (pChData->nIspImageStoreCounter & 0x80000000)
@@ -9139,9 +9139,9 @@ inline void CameraIsp_CaptureHdrRawWdmaDoneProc(void *pData, void *pParam)
         return;
     }
 
+    nDevId = pChData->nDevId;
     CamOsMutexLock(&g_tIspMidHandler[nDevId].tGlobalLock);
 
-    nDevId = pChData->nDevId;
     hIsp = DrvIspGetHandle(nDevId);
 
     if (pChData->nIspImageStoreCounter++)
@@ -9997,7 +9997,7 @@ void IspMidEarlyInit(void)
 {
     u32 nCh, nDevId;
 
-    memset(g_u32Wdma2IspDevIdMap, 0, sizeof(g_u32Wdma2IspDevIdMap) / sizeof(u32));
+    memset(g_u32Wdma2IspDevIdMap, 0, sizeof(g_u32Wdma2IspDevIdMap));
     memset(&g_stIspMidSysInfo, 0, sizeof(g_stIspMidSysInfo));
     CamOsMutexInit(&g_stIspMidSysInfo.stIspMidSysLock);
 
@@ -10052,7 +10052,7 @@ void CameraFinalRelease(void)
     }
 
     CamOsMutexDestroy(&g_stIspMidSysInfo.stIspMidSysLock);
-    memset(g_u32Wdma2IspDevIdMap, 0, sizeof(g_u32Wdma2IspDevIdMap) / sizeof(u32));
+    memset(g_u32Wdma2IspDevIdMap, 0, sizeof(g_u32Wdma2IspDevIdMap));
     memset(&g_stIspMidSysInfo, 0, sizeof(g_stIspMidSysInfo));
 }
 
@@ -10554,7 +10554,7 @@ int CameraIsp_CheckOpenAttrParamValid(CameraOpenAttr_t *pOpenAttr)
     int nRet = 0;
     u32 nLimitWidth = 0;
 
-    if (pOpenAttr->nSerialCh > ISP_MAX_CHANNEL)
+    if (pOpenAttr->nSerialCh >= ISP_MAX_CHANNEL)
     {
         nRet = -1;
     }

@@ -1,5 +1,10 @@
+#ifdef __KERNEL__
 #include <linux/types.h>
 #include <linux/string.h>
+#else
+#include <stdint.h>
+#include <string.h>
+#endif
 
 #define MVE_MEMCPY_NEON_COPY(pld_offset)                                                                           \
     asm volatile("1:                             \n"                                                               \

@@ -1152,7 +1152,6 @@ static inline MI_S32 MI_VENC_IOCTL_FreeResource(MI_COMMON_ResourceInfo_t *pstRes
         {
             MI_VENC_IMPL_DeInit();
         }
-        printk(KERN_NOTICE "[MI_VENC] DeInit\n");
     }
 
     MI_COMMON_DelResource(pstResInfo);

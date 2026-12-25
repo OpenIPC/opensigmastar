@@ -3437,6 +3437,7 @@ void HalIspIrqResetIp(ISP_HAL_HANDLE hnd, u32 nResetIpFlag)
         bDblBufBackup = handle->isp0_cfg->reg_load_reg;
         handle->isp0_cfg->reg_load_reg = 1;
         handle->isp0_cfg->reg_isp_sw_420dma_rstz = 0;
+        handle->isp0_cfg->reg_isp_sw_420dma_rstz = 1;
         handle->isp0_cfg->reg_load_reg = bDblBufBackup;
     }
 
@@ -8970,6 +8971,8 @@ int HalIspShowInfo(ISP_HAL_HANDLE hnd, char *sBuf, unsigned int nStrLen)
     iFilled += CamOsSnprintf(sStr + iFilled, nStrLen - iFilled, "SCL ACK: %d\n", HalIspGetDbgSclAck(hnd));
     iFilled += CamOsSnprintf(sStr + iFilled, nStrLen - iFilled, "DNR/ROT Addr: %d/%x\n", HalIspGetDbg3dnrRingIndex(hnd), HalIspGetDbgRotBaseAddr(hnd));
     iFilled += CamOsSnprintf(sStr + iFilled, nStrLen - iFilled, "Misc_Done: 0x%0x\n", HalIspGetDbgMiscDone(hnd));
+    if (iFilled >= nStrLen)
+        iFilled = nStrLen - 1;
     sStr[iFilled] = '\0';
 
     return iFilled;

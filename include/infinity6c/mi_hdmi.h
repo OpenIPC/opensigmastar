@@ -1,0 +1,42 @@
+#ifndef _MI_HDMI_H_
+#define _MI_HDMI_H_
+
+#include "mi_common.h"
+#include "mi_hdmi_datatype.h"
+
+#define HDMI_MAJOR_VERSION 2
+#define HDMI_SUB_VERSION 13
+#define MACRO_TO_STR(macro) #macro
+#define HDMI_VERSION_STR(major, sub) \
+    ((sub) >= 100 ? "mi_hdmi_version_" MACRO_TO_STR(major) "." MACRO_TO_STR(sub) \
+     : (sub) >= 10 ? "mi_hdmi_version_" MACRO_TO_STR(major) ".0" MACRO_TO_STR(sub) \
+                   : "mi_hdmi_version_" MACRO_TO_STR(major) ".00" MACRO_TO_STR(sub))
+#define MI_HDMI_API_VERSION HDMI_VERSION_STR(HDMI_MAJOR_VERSION, HDMI_SUB_VERSION)
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+MI_S32 MI_HDMI_Init(MI_HDMI_InitParam_t *pstInitParam);
+MI_S32 MI_HDMI_DeInit(void);
+MI_S32 MI_HDMI_Open(MI_HDMI_DeviceId_e eHdmi);
+MI_S32 MI_HDMI_Close(MI_HDMI_DeviceId_e eHdmi);
+MI_S32 MI_HDMI_SetAttr(MI_HDMI_DeviceId_e eHdmi, MI_HDMI_Attr_t *pstAttr);
+MI_S32 MI_HDMI_GetAttr(MI_HDMI_DeviceId_e eHdmi, MI_HDMI_Attr_t *pstAttr);
+MI_S32 MI_HDMI_Start(MI_HDMI_DeviceId_e eHdmi);
+MI_S32 MI_HDMI_Stop(MI_HDMI_DeviceId_e eHdmi);
+MI_S32 MI_HDMI_ForceGetEdid(MI_HDMI_DeviceId_e eHdmi, MI_HDMI_Edid_t *pstEdidData);
+MI_S32 MI_HDMI_GetSinkInfo(MI_HDMI_DeviceId_e eHdmi, MI_HDMI_SinkInfo_t *pstSinkInfo);
+MI_S32 MI_HDMI_SetAvMute(MI_HDMI_DeviceId_e eHdmi, MI_BOOL bAvMute);
+MI_S32 MI_HDMI_SetInfoFrame(MI_HDMI_DeviceId_e eHdmi, MI_HDMI_InfoFrame_t *pstInfoFrame);
+MI_S32 MI_HDMI_GetInfoFrame(MI_HDMI_DeviceId_e eHdmi, MI_HDMI_InfoFrameType_e eInfoFrameType,
+                            MI_HDMI_InfoFrame_t *pstInfoFrame);
+MI_S32 MI_HDMI_SetAnalogDrvCurrent(MI_HDMI_DeviceId_e eHdmi, MI_HDMI_AnalogDrvCurrent_t *pstAnalogDrvCurrent);
+MI_S32 MI_HDMI_InitDev(MI_HDMI_InitParam_t *pstInitParam);
+MI_S32 MI_HDMI_DeInitDev(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

@@ -814,7 +814,7 @@ static void _HAL_SCL_CHIP_SetRdmaEn(MI_BOOL bEn, HAL_SCL_CTX_Config_t *pstCtx, H
 
     for (u16Plane = 0; u16Plane < 4; u16Plane++)
     {
-        if (u16Plane < pstCtx->au16Plane[E_MHAL_SCL_INPUT_PORT])
+        if (u16Plane < 3 && u16Plane < pstCtx->au16Plane[E_MHAL_SCL_INPUT_PORT])
         {
             u32Reg = HAL_SCL_CHIP_RDMA_DMA_REG(pstCtx->enHalInMode, u16Plane, 0x00);
             u16Val = bEn;
