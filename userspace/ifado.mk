@@ -3,7 +3,7 @@ IFADO_BASE := $(CURDIR)/infinity6c
 IFADO_INC := $(CURDIR)/../include/ifado
 IFADO_KERNEL := $(CURDIR)/../kernel/ifado
 
-IFADO_LIBS := $(sort $(addprefix libmi_,common sys sensor vif isp scl rgn venc ai ao) \
+IFADO_LIBS := $(sort $(addprefix libmi_,common sys sensor vif isp scl rgn venc ai ao ive) \
 	libcus3a libispalgo libcam_os_wrapper libcam_fs_wrapper)
 
 IFADO_CFLAGS := -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -mthumb -O2 -ffunction-sections -fdata-sections \
@@ -26,6 +26,8 @@ IFADO_CFLAGS_libcam_fs_wrapper := -funwind-tables -fstack-protector -iquote $(IF
 	-DSIGMASTAR_MODULE_VERSION=OpenIPC
 IFADO_CFLAGS_libispalgo := -O3 -DISPALGO_IFADO -I$(IFADO)/libcus3a -I$(IFADO_BASE)/libcus3a
 IFADO_LIBS_libispalgo := -lm
+IFADO_CFLAGS_libmi_ive := -fvisibility=hidden -DIVE_RETURN_OWNER
+IFADO_LIBS_libmi_ive := -lm
 IFADO_CFLAGS_libmi_isp := -I$(IFADO)/libcus3a -I$(IFADO_BASE)/libcus3a
 
 define ifado_lib

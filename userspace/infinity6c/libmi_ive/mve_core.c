@@ -1,15 +1,10 @@
-#include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 #include "mve_engine.h"
 
-#define IVE_DEVICE          "/dev/mstar_ive0"
-#define CHIP_ID_INFINITY6C  249
-#define MMA_HEAP_PREFIX     "mma_heap_name0#"
-#define MMA_NAME_SIZE       16
-#define ALLOCATE_CONTIGUOUS 1
+#define MMA_HEAP_PREFIX "mma_heap_name0#"
+#define MMA_NAME_SIZE   16
 
 enum mve_image_type
 {
@@ -49,8 +44,6 @@ static const struct plane_layout layouts[MVE_IMAGE_TYPE_COUNT] = {
     [MVE_IMAGE_TYPE_32BIT]              = {1, 4, 0, 0},
     [MVE_IMAGE_TYPE_64BIT]              = {1, 8, 0, 0},
 };
-
-int CamOsChipId(void);
 
 static const struct plane_layout *find_layout(const MI_IVE_Image_t *image)
 {
@@ -145,7 +138,7 @@ static MI_S32 free_mma(MI_PHY phys, void *virt, MI_U32 size)
 
 static MI_S32 alloc_memory(const char *name, MI_U32 size, int location, MI_PHY *phys, void **virt)
 {
-    if (location == ALLOCATE_CONTIGUOUS)
+    if (location == MVE_CONTIGUOUS)
         return alloc_mma(name, size, phys, virt);
 
     *virt = malloc(size);
@@ -163,43 +156,21 @@ static MI_S32 free_memory(MI_PHY phys, void *virt, MI_U32 size)
     return MVE_OK;
 }
 
-static int is_supported_chip(void)
-{
-    if (CamOsChipId() == CHIP_ID_INFINITY6C)
-        return 1;
-    MVE_LOG("this chip is not supported");
-    return 0;
-}
-
 struct mve_handle *MI_MVE_Init(void)
 {
     struct mve_handle *mve;
-
-    if (!is_supported_chip())
-        return NULL;
 
     mve = calloc(1, sizeof(*mve));
     if (!mve)
         return NULL;
 
-    mve->padding   = MVE_PADDING_REPLICATE;
-    mve->work_size = MVE_WORK_SIZE;
-    mve->fd        = open(IVE_DEVICE, O_RDWR);
-    if (mve->fd < 0)
+    mve->padding = MVE_PADDING_REPLICATE;
+    if (mve_engine_open(mve))
     {
-        MVE_LOG("can't open " IVE_DEVICE);
-        goto free_handle;
+        free(mve);
+        return NULL;
     }
-    if (alloc_mma("IVEWorkBuff", mve->work_size, &mve->work_phys, &mve->work_virt))
-        goto close_device;
     return mve;
-
-close_device:
-    close(mve->fd);
-free_handle:
-    mve_state_release(mve);
-    free(mve);
-    return NULL;
 }
 
 MI_S32 MI_MVE_Uninit(struct mve_handle *mve)
@@ -208,8 +179,7 @@ MI_S32 MI_MVE_Uninit(struct mve_handle *mve)
         return MVE_ERR_NULL_HANDLE;
 
     mve_state_release(mve);
-    free_mma(mve->work_phys, mve->work_virt, mve->work_size);
-    close(mve->fd);
+    mve_engine_close(mve);
     free(mve);
     return MVE_OK;
 }
