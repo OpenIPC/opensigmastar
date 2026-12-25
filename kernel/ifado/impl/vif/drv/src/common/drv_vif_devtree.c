@@ -122,10 +122,10 @@ u32 DRV_VIF_GetModRefCnt(void)
 
 VifDevice_t *DRV_VIF_GetDevHandle(VifDeviceType_e dev_type)
 {
-    return mod->vif_dev[dev_type];
+    return mod ? mod->vif_dev[dev_type] : NULL;
 }
 
 VifSubdev_t *DRV_VIF_GetSubDevHandle(VifDeviceType_e dev_type, u32 subdev_id)
 {
-    return DRV_VIF_DEVICE_GetSubdev(mod->vif_dev[dev_type], subdev_id);
+    return mod ? DRV_VIF_DEVICE_GetSubdev(mod->vif_dev[dev_type], subdev_id) : NULL;
 }

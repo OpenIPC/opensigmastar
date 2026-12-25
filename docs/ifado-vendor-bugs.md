@@ -265,6 +265,7 @@ Locations are relative to `kernel/ifado/`.
 | B | fixed | `impl/vif/mi/mi_vif_pass.c` | Three functions use a pointer before its NULL check. |  |
 | B | open | `impl/vif/hal/chip/ifado/hal_vif.c` `HAL_VIF_AffClkEnable` | Switching on the clock of any line FIFO resets the first one. | may be intended: the bit names also allow that all inputs feed the first FIFO; needs two sensors on a camera |
 | C | not a bug | `impl/vif/mi/mi_vif_impl.c` `MI_VIF_IMPL_CallBackTaskRegister` | Callbacks stay registered when an application is killed. | only kernel modules register them, and they are not tied to an application |
+| B | fixed | `impl/vif/drv/src/common/drv_vif_devtree.c` `DRV_VIF_GetSubDevHandle` | Reading `/proc/mi_modules/mi_vif/debug_hal/vif0/vif_info` while no VIF device is open uses a NULL pointer and stops the kernel. | seen in QEMU with the stock module |
 
 ## SCL
 
@@ -287,3 +288,68 @@ Locations are relative to `kernel/ifado/`.
 | B | fixed | `impl/scl/mi_scl_drvcfg.c` | A missing clock is used through NULL, stops the setup of the clocks after it, and the clocks already found are not released. |  |
 | B | fixed | `impl/scl/mi_scl_trans.c` `MI_SCL_TRANS_SysOutputTaskToCommonBufferInfo` | The line count of the first port is used for all ports. |  |
 | C | not a bug | `interface/src/scl/scl_ioctl.c` `MI_SCL_IOCTL_FreeResource` | The bindings of a killed application are not removed here. | `mi_sys` removes them |
+
+## Sensor framework
+
+| Class | Status | Location | Problem | Note |
+|---|---|---|---|---|
+| A | fixed | `impl/sensor/hal/chip/ifado/src/hal_sensor_if.c` | A sensor driver that asks for a 12 MHz clock gets 72 MHz: the table has 120000000. | QEMU: clock input 9 is selected now, the stock module selects input 1 |
+| A | fixed | `impl/sensor/drv/src/common/sensorif/drv_sensor_if.c` | A board without a reset or power-down GPIO in its device tree gets GPIO 0, so every start and stop of the sensor drives pad SD1_IO1. | the device tree of an SSC373 camera is such a case |
+| A | fixed | `impl/sensor/drv/src/common/sensorif/drv_sensor_if.c` DRV_SENSOR_IF_Enable, DRV_SENSOR_IF_Disable | The pixel clock of sensors with 2 or 3 planes (HDR) is not switched on. |  |
+| A | fixed | `impl/sensor/drv/src/common/sensorif/drv_sensor_if.c` | Pad 3 of three is accepted, and plane 0xff and group 0xff are used as indexes. |  |
+| A | fixed | `impl/sensor/drv/src/common/sensorif/drv_sensor_if.c`, GetPadInfo | The lane number and data format are filled in for parallel sensors and left unset for MIPI ones; other fields hold stack contents. |  |
+| A | fixed | `impl/sensor/drv/src/common/sensorif/sensorif_ut.c`, `linux/init/sensor/sensor_init.c` | Text written to `/dev/sensorif` is not terminated, and a word of any length goes into 128 bytes on the stack. |  |
+| A | fixed | `impl/sensor/mi/src/mi_sensor_impl.c`, CustFunction | The size comes from the application, and a failed allocation is used. |  |
+| A | fixed | `impl/sensor/mi/src/mi_sensor_cjsonparser.c` | Mistakes in `sensor_v3.json` (missing fields, long names, more than 48 entries, unknown pads) use NULL or write behind arrays. The second path, `/config/model/sensor_v3.json`, is never read. |  |
+| B | fixed | `impl/sensor/drv/src/common/sensorif/drv_sensor_if.c`, `impl/sensor/hal/chip/ifado/src/hal_sensor_if.c` | The 37.125 MHz clock is always refused: it is missing in the rate table and its device tree name is wrong. |  |
+| B | fixed | `impl/sensor/drv/src/common/sensorif/drv_sensor_if.c` | Planes stay powered when the init of the sensor fails, and SetPlaneMode keeps the new mode after an error. |  |
+| B | fixed | `impl/sensor/drv/src/common/sensorif/drv_sensorif_work_pool.c` | The queue of frame end notices uses memory without a check, and two interrupts can take the same slot. |  |
+| B | fixed | `impl/sensor/drv/src/common/sensorif/i2c_hacking.c` | A sensor on an I2C bus that does not exist uses a NULL adapter. A burst read of 16-bit registers returns success and reads nothing. |  |
+| B | fixed | `impl/sensor/mi/src/mi_sensor_impl.c` | The use counter stays raised after a failed start; for several sensors on one bus, missing entries of a module parameter send them to pad 0. |  |
+| C | fixed | `linux/init/sensor/sensor_init.c` | Register mappings are made again on every resume and never undone. |  |
+| C | fixed | `impl/sensor/drv/src/common/sensorif/sensor_drv_math.c` | The integer square root shifts by the full word width from 2^31 on. |  |
+| C | not a bug | `impl/sensor/drv/src/common/sensorif/drv_sensor_clk.c` | A sensor driver that asks for 48 MHz gets 43.2 MHz. | the chip has no such clock; a message says so now |
+
+## AIO, AI, AO
+
+| Class | Status | Location | Problem | Note |
+|---|---|---|---|---|
+| A | fixed | `interface/src/ai/ai_ioctl.c`, the attach call | Up to 1020 bytes from the application are copied into an array of 32. |  |
+| A | fixed | `impl/ai/mi_ai_impl.c` `MI_AI_IMPL_SetMute` | The group number indexes the lock array before it is checked, and failed checks return with both locks held. | as on infinity6c |
+| A | fixed | `impl/ai/mi_ai_impl.c`, the output task callbacks | While the device is stopped, a mutex is unlocked that was never taken. | as on infinity6c |
+| A | fixed | `impl/ao/mi_ao_impl.c` `MI_AO_IMPL_Write` | The byte count is not compared with the size of the buffer, and a failing write or start is repeated for ever. | gives up after three tries |
+| A | fixed | `impl/ao/mi_ao_impl.c` MI_AO_IMPL_GetIfMute, MI_AO_IMPL_SetIfMute | The interface bit is used as an index into a table of 6. | as on infinity6c |
+| A | fixed | `impl/ao/mi_ao_impl.c`, GetLatency | Division by zero on a closed device. |  |
+| A | fixed | `impl/aio/hal_common/mhal_audio.c` | Pausing or resuming a direct DMA returns with a spinlock held. |  |
+| A | fixed | `impl/aio/hal_common/mhal_audio.c` | Starting, stopping and the gain of a direct input DMA act on the output DMA. |  |
+| A | fixed | `impl/ai/mi_ai_impl.c`, `impl/ao/mi_ao_impl.c` | Setting the same I2S configuration again is refused as busy when the caller did not fill in the slot count. |  |
+| A | fixed | `impl/ao/mi_ao_impl.c` | The "double right" channel mode drives the left channel on I2S. |  |
+| A | fixed | `impl/ao/mi_ao_impl.c` | The slot count of a configuration file is read from `bSyncClock`. |  |
+| B | fixed | `impl/ai/mi_ai_impl.c`, `impl/ao/mi_ao_impl.c` | A failed attach, open or configuration file leaves the DMA open, so every later try fails; a channel stays enabled after a failed enable. |  |
+| B | fixed | `impl/aio/hal_common/mhal_audio.c`, `impl/aio/hal_common/drv_audio.c` | A failed DMA open loses memory and an interrupt, closing a DMA that never opened frees an interrupt nobody asked for, and a refused threshold is ignored. |  |
+| B | fixed | `impl/ai/mi_ai_impl.c`, resume | Attaches the wrong number of interfaces, mixes the gains of groups and interfaces, enables groups that were off, loses the mutes and the I2S settings. | compiled only: the test kernel has no suspend |
+| B | fixed | `impl/ao/mi_ao_impl.c`, resume | Skips devices without an interface, keeps the pause flag and loses the mutes. | compiled only |
+| B | fixed | `impl/ai/mi_ai_impl.c`, dump files | Closed twice after an error. |  |
+
+## IVE
+
+| Class | Status | Location | Problem | Note |
+|---|---|---|---|---|
+| A | fixed | `impl/ive/mi_ive_impl.c` | The 24 operations that the engine has no hardware for return success and leave the output as it was. | they return NOT_SUPPORT now |
+| A | fixed | `interface/src/ive/ive_ioctl.c`, `impl/ive/mi_ive_impl.c` | The channel number from the application is used as an index in every call without a check. |  |
+| A | fixed | `impl/ive/mi_ive_impl.c`, destroy | The first request of the queue is removed, which may belong to another channel, while the channel's own one can stay behind and point to freed memory. |  |
+| B | fixed | `impl/ive/mi_ive_impl.c`, create | Two callers can get the same channel; errors of the clock and of the debug memory are not handled. |  |
+| B | fixed | `impl/ive/mi_ive_impl.c`, probe and remove | A failed probe leaves a pointer to freed memory that is used later; the interrupt is requested before its work queue exists. | compiled only |
+| C | fixed | `impl/ive/mi_ive_impl.c`, suspend | Reports a timeout when the engine becomes ready on the last try. | compiled only |
+
+## IPU
+
+| Class | Status | Location | Problem | Note |
+|---|---|---|---|---|
+| A | fixed | `impl/ipu/ipu_v2/src/ifado/share` | The registers are reached through one banked window; an interrupt or a second thread can move it between the choice of the bank and the access. | every access holds one lock |
+| A | fixed | `impl/ipu/ipu_v2/src/ipu_interface.c` | The tensor counts of a run and the batch types of a new channel are copied from the application into fixed arrays without a check. |  |
+| A | fixed | `interface/src/ipu/ipu_v2/ipu_ioctl.c` | The channel number is used as an index into the lock table before it is checked. |  |
+| B | fixed | `impl/ipu/ipu_v2/src/ipu_task.c` | Without memory for the variable buffer the task queue stays stopped, with the size of the freed buffer on record. |  |
+| B | fixed | `impl/ipu/ipu_v2/src/ipu_irq.c` | A failed interrupt request is ignored, and unloading frees the interrupt after the memory it uses. |  |
+| B | fixed | `impl/ipu/ipu_v2/src/ipu_interface.c` | A run on a channel that is destroyed meanwhile leaves the run counter raised, which blocks suspend. |  |
+| C | fixed | `impl/ipu/ipu_v2/src/ifado/share/public/hal_ipu_log_public.c` | The log file reads behind the end of its text. |  |
