@@ -706,7 +706,7 @@ MS_U16 Get_Color_Ratio(MS_U16 *Ratio, MS_U8 size, MS_U8 UniformRow, char *ratioP
     MS_S32 sumX = 0;
     MS_S32 sumXX = 0;
     MS_S32 sumXY = 0;
-    MS_S32 intercept, slope, num;
+    MS_S32 intercept, slope, num, det;
     MS_U8 bad = 0;
     MS_S16 delta;
     int i;
@@ -726,8 +726,14 @@ MS_U16 Get_Color_Ratio(MS_U16 *Ratio, MS_U8 size, MS_U8 UniformRow, char *ratioP
         }
     }
     num = size - bad;
-    intercept = (sumXX * sumY - sumXY * sumX) / (sumXX * num - sumX * sumX);
-    slope = (sumXY * num - sumY * sumX) / (sumXX * num - sumX * sumX);
+    det = sumXX * num - sumX * sumX;
+    if (det == 0)
+    {
+        ratioPrint[0] = 0;
+        return 0x400;
+    }
+    intercept = (sumXX * sumY - sumXY * sumX) / det;
+    slope = (sumXY * num - sumY * sumX) / det;
     for (i = 0; i < size; i++)
     {
         if (Ratio[i] != 0)
@@ -767,7 +773,7 @@ MS_U16 Get_Uniform_Rows_average(IQ_autoshading *S_H, IQ_autoshading *S_V, MS_U8 
 {
     char ratioPrint[160];
     MS_U32 sum = 0;
-    MS_U16 weight = 0;
+    MS_U32 weight = 0;
     int i;
 
     for (i = 0; i < num; i++)
@@ -791,7 +797,15 @@ MS_U16 Get_Uniform_Rows_average(IQ_autoshading *S_H, IQ_autoshading *S_V, MS_U8 
         sum += UlineRatio[i].Diff * UlineRatio[i].Ratio;
         weight += UlineRatio[i].Diff;
     }
-    return (sum + (weight >> 1)) / weight;
+    if (weight == 0)
+    {
+        for (i = 0; i < num; i++)
+        {
+            sum += UlineRatio[i].Ratio;
+        }
+        weight = num;
+    }
+    return weight ? (sum + (weight >> 1)) / weight : 0x400;
 }
 
 MS_U8 Check_Shading_Performance(ISPAESample1_t *tAvgs, IQ_autoshading *R_V, IQ_autoshading *B_V, IQ_autoshading *R_H, IQ_autoshading *B_H, MS_U16 *RCurr, MS_U16 *BCurr, MS_U16 ComplexTH, MS_U8 SearchRange, MS_U8 DebugLevel, MS_U32 framecount, MS_U8 UniformLineTH, IQ_autoshading_fitting *UlineRatio)
@@ -834,13 +848,19 @@ MS_U8 Check_Shading_Performance(ISPAESample1_t *tAvgs, IQ_autoshading *R_V, IQ_a
                 {
                     R_H[line].ratio[i] = H->r * 0x3ff;
                     B_H[line].ratio[i] = H->b * 0x3ff;
-                    R_V[line].ratio[i] = V->r * 0x3ff;
-                    B_V[line].ratio[i] = V->b * 0x3ff;
                 }
                 else
                 {
                     R_H[line].ratio[i] = (H->r * 0x3ff + (H->g >> 1)) / H->g;
                     B_H[line].ratio[i] = (H->b * 0x3ff + (H->g >> 1)) / H->g;
+                }
+                if (V->g == 0)
+                {
+                    R_V[line].ratio[i] = V->r * 0x3ff;
+                    B_V[line].ratio[i] = V->b * 0x3ff;
+                }
+                else
+                {
                     R_V[line].ratio[i] = (V->r * 0x3ff + (V->g >> 1)) / V->g;
                     B_V[line].ratio[i] = (V->b * 0x3ff + (V->g >> 1)) / V->g;
                 }
@@ -884,7 +904,7 @@ MS_U8 Check_Shading_Performance(ISPAESample1_t *tAvgs, IQ_autoshading *R_V, IQ_a
                 Uniformline[count] = line;
                 if (DebugLevel == 1 && frame == 0)
                 {
-                    CamOsPrintf("Counter:%d, Lineindex:%d R_value:%d , B_value:%d\n", count + 1, line + 64, powRH, powBH);
+                    CamOsPrintf("Counter:%d, Lineindex:%d R_value:%d , B_value:%d\n", count + 1, line, powRH, powBH);
                 }
                 count++;
             }
@@ -893,7 +913,7 @@ MS_U8 Check_Shading_Performance(ISPAESample1_t *tAvgs, IQ_autoshading *R_V, IQ_a
                 Uniformline[count] = line + 64;
                 if (DebugLevel == 1 && frame == 0)
                 {
-                    CamOsPrintf("Counter:%d, Lineindex:%d R_value:%d , B_value:%d\n", count + 1, line + 64, powRH, powBH);
+                    CamOsPrintf("Counter:%d, Lineindex:%d R_value:%d , B_value:%d\n", count + 1, line + 64, powRV, powBV);
                 }
                 count++;
             }

@@ -2160,7 +2160,7 @@ MS_S32 IQ_API20_SET_WDRCurveFull(iq_handle_t *handle, MS_U8 isoind)
             {
                 u8Tone = (handle->IQAPI20.WDR.enOpType == E_SS_IQ_OP_TYP_AUTO) ? handle->IQAPI20.WDR.stAuto.stParaAPI[i].u8GlobalDarkToneEnhance : handle->IQAPI20.WDR.stManual.stParaAPI.u8GlobalDarkToneEnhance;
             }
-            CamOsMemcpy(IQCFG_PTR(handle->iq_api20.IQ_WDRLOC[i], IQ_WDRLOC_LINEAR_C), IQCFG_PTR(handle->iq.IQ_WDRLOC[u8Tone], IQ_WDRLOC_LINEAR_C), 66);
+            CamOsMemcpy(IQCFG_PTR(handle->iq_api20.IQ_WDRLOC[i], IQ_WDRLOC_LINEAR_C), IQCFG_PTR(handle->iq.IQ_WDRLOC[IQ_MIN(u8Tone, 15)], IQ_WDRLOC_LINEAR_C), 66);
         }
     }
 
@@ -5774,7 +5774,7 @@ MS_S32 IQ_API20_SET_WDR_LOC(iq_handle_t *handle, MS_U8 isoind)
             }
             if (handle->IQAPI20.WDRCurveFull.bEnable[2] != E_SS_IQ_TRUE)
             {
-                CamOsMemcpy(IQCFG_PTR(handle->iq_api20.IQ_WDRLOC[i], IQ_WDRLOC_LINEAR_C), IQCFG_PTR(handle->iq.IQ_WDRLOC[pPara->u8GlobalDarkToneEnhance], IQ_WDRLOC_LINEAR_C), 66);
+                CamOsMemcpy(IQCFG_PTR(handle->iq_api20.IQ_WDRLOC[i], IQ_WDRLOC_LINEAR_C), IQCFG_PTR(handle->iq.IQ_WDRLOC[IQ_MIN(pPara->u8GlobalDarkToneEnhance, 15)], IQ_WDRLOC_LINEAR_C), 66);
             }
             IQCFG_U16(handle->iq_api20.IQ_WDRLOC[i], IQ_WDRLOC_ALPHA_I) = pPara->u16WDRStrByYOft;
             IQCFG_U8(handle->iq_api20.IQ_WDRLOC[i], IQ_WDRLOC_RSV3) = handle->IQAPI20.WDR.u8BoxNum;

@@ -2146,6 +2146,8 @@ int IQ_Patch_WDRLOC_calc_defog(iq_handle_t *handle)
 
     for (i = 0; i < 128; i++)
         hist_count += hist->u2HistY[i];
+    if (hist_count == 0)
+        hist_count = 1;
     for (i = 0; i < 32; i++) {
         if (i == 0) {
             u2fc_v[i] = 0;
@@ -2299,7 +2301,7 @@ int IQ_Patch_SpikeNR(iq_handle_t *handle)
 
     u8NRDeSpikeRatio = IQ_TEMP_RATIO(handle, u8NRDeSpikeRatio, 50);
     IQ_U8(handle->iq_sub.IQ_SpikeNR, SpikeNR, DBG_IQ_SpikeNR_NR_COEF)[0] =
-        IQ_MIN(IQ_U8(handle->iq_sub.IQ_SpikeNR, SpikeNR, DBG_IQ_SpikeNR_NR_COEF)[0] * u8NRDeSpikeRatio / 50, 15);
+        IQ_MIN(IQ_U8(handle->iq_sub.IQ_SpikeNR, SpikeNR, DBG_IQ_SpikeNR_NR_COEF)[0] * u8NRDeSpikeRatio / 50, 16);
     return 0;
 }
 
