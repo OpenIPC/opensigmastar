@@ -14,7 +14,6 @@ void *MloadVA2PA(void *pVirAddr);
 
 static MloadMemAllocator_t g_stMloadMemAllocator = {0};
 static int g_s32MloadMemAllocatedCounter;
-static void *g_pIoBase;
 void *gp_pIoBase;
 
 int MloadSetMemAllocator(MloadMemAllocator_t *ptMemAllocator)
@@ -203,9 +202,9 @@ void MloadRegW(u32 nDevId, MloadCmdqIf_t *pCmqInterface_t, u32 uBank, u32 uOffse
     {
         pCmqInterface_t->RegWM(nDevId, pCmqInterface_t, ((uBank + nBankOffset) << 8) + (uOffset << 1), uVal, Mask);
     }
-    else if (g_pIoBase)
+    else if (gp_pIoBase)
     {
-        u16 *regAddr = (u16 *)(g_pIoBase + ((uBank + nBankOffset) << 9) + (uOffset << 2));
+        u16 *regAddr = (u16 *)(gp_pIoBase + ((uBank + nBankOffset) << 9) + (uOffset << 2));
         u16 regVal = *regAddr;
 
         regVal = (regVal & ~Mask) | (uVal & Mask);
@@ -221,9 +220,9 @@ void MloadRegR(u32 nDevId, MloadCmdqIf_t *pCmqInterface_t, u32 uBank, u32 uOffse
     {
         *uValue = 0;
     }
-    else if (g_pIoBase)
+    else if (gp_pIoBase)
     {
-        *uValue = *(u16 *)(g_pIoBase + ((uBank + nBankOffset) << 9) + (uOffset << 2));
+        *uValue = *(u16 *)(gp_pIoBase + ((uBank + nBankOffset) << 9) + (uOffset << 2));
     }
     else
     {
