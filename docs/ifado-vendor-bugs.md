@@ -129,3 +129,18 @@ Locations are relative to `kernel/ifado/`.
 | B | fixed | `impl/sys/mi_sys_impl.c` `ChnInputPortGetBuf` | When no buffer can be allocated the call returns success with an invalid handle. |  |
 | C | fixed | `impl/sys/mi_sys_impl.c`, `mi_sys_timer.c` | Several calls return the bare number of an error instead of the full `MI_ERR_SYS_*` code. |  |
 | B | not a bug | `impl/sys/mi_sys_impl.c` `ChnDupBufHandle` | Two buffer kinds seem to use the wrong hash key. | the code cannot be reached for these kinds |
+| A | fixed | `impl/sys/mi_sys_pass.c` InsertDirectBufinfo, GetDircetOutputPortBuf | When a buffer record of a direct task cannot be created, the allocation is lost, only the last of the inserted buffers is taken back, and the pass is woken for a task that failed. |  |
+| B | fixed | `impl/sys/mi_sys_pass.c` `MI_SYS_Pass_DoDirectBufTask` | A task without waiting that cannot be inserted stays in the list for ever. |  |
+| C | fixed | `impl/sys/mi_sys_pass.c` IsOutputTaskHwringOrRealtimeType | Goes through the output buffers with the number of input ports. |  |
+| B | fixed | `impl/sys/mi_sys_pass.c` `_MI_SYS_Pass_KickOffInputTask` | The output task is lost when power management drops the input task. |  |
+| B | fixed | `impl/sys/mi_sys_pass.c` `MI_SYS_Pass_TryProcessAsyncOutputTask` | The task of one channel is used again for the next channel. |  |
+| B | fixed | `impl/sys/mi_sys_pass.c` NotifyWakeup calls, `MI_SYS_Pass_NotifySyncDevConfig` | The pass number is accepted one too high, the channel number is an array index without a check, and a timeout is reported as success. |  |
+| C | fixed | `impl/sys/mi_sys_pass.c` | The delayed command queue reset uses the last queue without a NULL check, and a warning prints a value that was not passed. |  |
+| B | fixed | `impl/sys/hal_common/mhal_cmdq.c` | Several error returns keep a mutex locked, so the next call on the command queue hangs. |  |
+| B | fixed | `impl/sys/hal_common/mhal_cmdq.c` memory scripts | The mutex is created on first use and destroyed on last use without a lock, a failed allocation keeps the slot, and the destroy path runs without the mutex. |  |
+| B | fixed | `impl/sys/hal_common/mhal_cmdq.c` `MHal_cmdq_GetBridgeFreeId` | Looks for engines behind the four that Ifado has. |  |
+| B | fixed | `impl/sys/hal_common/mhal_cmdq.c` `MHal_cmdq_Suspend`, `MHal_cmdq_Resume` | Stop at the first engine that is not used, so the engines behind it are neither stopped nor started again. | not tested, the QEMU machine has no suspend |
+| C | fixed | `impl/sys/hal_common/drvcmdq_stat.c` `DrvCmdqStatInit` | Clears the statistics of one engine instead of all. |  |
+| A | fixed | `linux/init/sys/sys_init.c` `parese_Cmdline` | The buffer has the size of the first value; a longer second value is written past its end. A value at the end of the command line keeps the line feed. |  |
+| C | fixed | `impl/sys/mi_sys_proc.c` `MI_SYS_Proc_DrvExit` | Removes a `/proc` entry that is never created. |  |
+| C | not a bug | `impl/sys/mi_sys_sram.c` | A request for SRAM on a chip without it returns success. | the encoder and the scaler ask for it and go on with DRAM; an error would make them try for ever |
