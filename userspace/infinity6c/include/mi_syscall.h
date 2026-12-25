@@ -22,7 +22,13 @@ typedef struct mi_device_attr_s mi_device_attr_t;
 
 #define MI_SOC_ID(id) ((id) >> 16)
 
+#ifndef MI_FD_TABLE_SIZE
 #define MI_FD_TABLE_SIZE 41
+#endif
+
+#ifndef MI_SYSCALL_CHECK_PID
+#define MI_SYSCALL_CHECK_PID FALSE
+#endif
 
 extern CamOsTsem_t g_mi_fd_semalock;
 extern int         g_mi_fd_table[MI_FD_TABLE_SIZE];
@@ -85,7 +91,7 @@ static mi_device_attr_t stDeviceAttr = {-1, -1};
         __tr.__soc = (soc);                                                                                          \
         __tr.__len = sizeof(*(arg));                                                                                 \
         __tr.__ptr = (MI_U64)(long)(arg);                                                                            \
-        __rval     = ioctl(_MI_WRAPPER_DEVICE_Open(FALSE), request, &__tr);                                          \
+        __rval     = ioctl(_MI_WRAPPER_DEVICE_Open(MI_SYSCALL_CHECK_PID), request, &__tr);                           \
         if (__rval == -1)                                                                                            \
         {                                                                                                            \
             printf("[%s] failed to ioctl 0x%08lx!(%s)\n", MI_MODULE_NAME, (unsigned long)(request), strerror(errno));\
@@ -96,7 +102,7 @@ static mi_device_attr_t stDeviceAttr = {-1, -1};
 #define MI_SYSCALL_VOID(request)                                                                                     \
     ({                                                                                                               \
         int __rval;                                                                                                  \
-        __rval = ioctl(_MI_WRAPPER_DEVICE_Open(FALSE), request, NULL);                                               \
+        __rval = ioctl(_MI_WRAPPER_DEVICE_Open(MI_SYSCALL_CHECK_PID), request, NULL);                                \
         if (__rval == -1)                                                                                            \
         {                                                                                                            \
             printf("[%s] failed to ioctl 0x%08lx!(%s)\n", MI_MODULE_NAME, (unsigned long)(request), strerror(errno));\
