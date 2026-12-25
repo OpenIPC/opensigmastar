@@ -866,10 +866,9 @@ u32 IQ_HSV_hue_inter(u32 u32Mode, int bInter, u32 u32X, u32 u32XL, u32 u32XR, u3
     return (s32Y < 0) ? (-s32Y) | 0x80 : s32Y;
 }
 
-static MS_U8 IQ_HSV_HueToReg(MI_S16 s16Hue)
+static MS_U8 IQ_HSV_HueToReg(int s32Hue)
 {
-    int s32Hue = IQ_CLIP(s16Hue, -64, 64);
-
+    s32Hue = IQ_CLIP(s32Hue, -64, 64);
     return (s32Hue < 0) ? (-s32Hue) | 0x80 : s32Hue;
 }
 
@@ -983,259 +982,69 @@ int IQ_DOINTER_HSV(iq_handle_t *handle, INTERPA_HSV_t *pInter, MS_U8 *doInter, I
     return 0;
 }
 
+static MS_U32 IQ_HSV_ClampSat(MS_U32 u32Sat)
+{
+    return IQ_MIN(u32Sat, 255);
+}
+
 int IQ_HSV_Update_Iqsub_ByIso(iq_handle_t *handle, INTERPA_HSV_t *pInter, MS_U8 isoind, MS_U8 cctind)
 {
-    MS_U8 stMSU8;
-    MS_U32 xin;
-    MS_U32 stMSU32;
-    u32 u32Val;
-    MS_U32 xinL;
-    MS_U32 xin_00;
-    MS_U32 xinR;
-    MS_U32 xinL_00;
-    MS_U32 xin_01;
-    MS_U32 xinR_00;
-    MS_U32 stMSU322;
-    MS_U32 yinL;
-    u32 u32Val2;
-    MS_U8 *pVal;
-    MS_U32 stMSU323;
-    u32 u32Val3;
-    int s32Val;
-    MS_U32 stMSU324;
-    u32 u32Val4;
-    MS_U32 stMSU325;
-    MS_U32 stMSU326;
-    MS_U32 yinR;
-    MI_ISP_IQ_HsvManualAttr_t *pVal2;
-    MI_ISP_IQ_HsvParam_t *pVal3;
-    MI_ISP_IQ_HsvParam_t *pVal4;
-    MI_ISP_IQ_HsvByIsoParam_t *pVal5;
-    MI_ISP_IQ_HsvByIsoParam_t *pVal6;
-    MS_U8 *pVal7;
-    MS_U32 stMSU327;
-    MS_U32 stMSU328;
+    MI_ISP_IQ_HsvType_t *pHsv = &handle->IQAPI20.HSV;
+    const MI_ISP_IQ_HsvParam_t *pManual = &pHsv->stManual.stParaAPI;
+    u32 u32IsoPrev = isoind ? isoind - 1 : 0;
+    u32 u32CctPrev = handle->iq_info3a.cct_newLow < cctind ? cctind - 1 : handle->iq_info3a.cct_newLow;
+    const MI_ISP_IQ_HsvByIsoParam_t *pIsoL = &handle->IQAPI20.HSV_BY_ISO.stParaAPI[u32IsoPrev];
+    const MI_ISP_IQ_HsvByIsoParam_t *pIsoR = &handle->IQAPI20.HSV_BY_ISO.stParaAPI[isoind];
+    const MI_ISP_IQ_HsvParam_t *pCctL = &pHsv->stAuto.stParaAPI[u32CctPrev];
+    const MI_ISP_IQ_HsvParam_t *pCctR = &pHsv->stAuto.stParaAPI[cctind];
+    MS_U8 *pHueReg = &handle->iq_sub.IQ_HSV.data[1];
+    MS_U8 *pSatReg = &handle->iq_sub.IQ_HSV.data[1 + HSV_HUE_NUM];
+    MS_U32 u32CcmSat, u32GlobalSat;
+    int i;
 
-    u32Val3 = (u32)cctind;
-    u32Val2 = (u32)isoind;
-    if (!u32Val2)
+    if (pHsv->bEnable != E_SS_IQ_TRUE)
     {
-        s32Val = 0;
+        return 0;
+    }
+#define HSV_BY_ISO(l, r) IQ_para_inter(0, 1, pInter->GainArr[1], pInter->GainArr[0], pInter->GainArr[2], l, r)
+#define HSV_BY_CCT(l, r) IQ_para_inter(0, 1, pInter->CctArr[1], pInter->CctArr[0], pInter->CctArr[2], l, r)
+    u32CcmSat = HSV_BY_ISO(handle->iq_api20.IQ_CCM_CCMSat[u32IsoPrev], handle->iq_api20.IQ_CCM_CCMSat[isoind]);
+    if (pHsv->enOpType == E_SS_IQ_OP_TYP_AUTO)
+    {
+        u32GlobalSat = HSV_BY_ISO(pHsv->stAuto.stParaAPI[u32IsoPrev].u8GlobalSat, pHsv->stAuto.stParaAPI[isoind].u8GlobalSat);
     }
     else
     {
-        s32Val = u32Val2 - 1;
+        u32GlobalSat = pManual->u8GlobalSat;
     }
-    u32Val4 = handle->iq_info3a.cct_newLow;
-    if (u32Val4 < u32Val3)
+    for (i = 0; i < HSV_HUE_NUM; i++)
     {
-        u32Val4 = u32Val3 - 1;
-    }
-    if (handle->IQAPI20.HSV.bEnable == E_SS_IQ_TRUE)
-    {
-        xinL = pInter->GainArr[0];
-        xin_00 = pInter->GainArr[1];
-        xinR = pInter->GainArr[2];
-        xinL_00 = pInter->CctArr[0];
-        xin_01 = pInter->CctArr[1];
-        xinR_00 = pInter->CctArr[2];
-        xin = IQ_para_inter(0, 1, xin_00, xinL, xinR, (u32)handle->iq_api20.IQ_CCM_CCMSat[s32Val],
-                            (u32)handle->iq_api20.IQ_CCM_CCMSat[u32Val2]);
-        if (handle->IQAPI20.HSV.enOpType == E_SS_IQ_OP_TYP_AUTO)
+        MS_U32 u32IsoHue = 0, u32IsoSat = 64;
+        MS_U32 u32Hue, u32HueUnit, u32Sat, u32SatUnit;
+
+        if (pHsv->enOpType == E_SS_IQ_OP_TYP_AUTO)
         {
-            stMSU327 = IQ_para_inter(0, 1, xin_00, xinL, xinR,
-                                     (u32)handle->IQAPI20.HSV.stAuto.stParaAPI[s32Val].u8GlobalSat,
-                                     (u32)handle->IQAPI20.HSV.stAuto.stParaAPI[u32Val2].u8GlobalSat);
+            u32IsoHue  = HSV_BY_ISO(IQ_CLIP(pIsoL->s16HueLut[i], -64, 64), IQ_CLIP(pIsoR->s16HueLut[i], -64, 64));
+            u32Hue     = HSV_BY_CCT(IQ_CLIP(pCctL->s16HueLut[i], -64, 64), IQ_CLIP(pCctR->s16HueLut[i], -64, 64));
+            u32HueUnit = HSV_BY_CCT(IQ_CLIP(pCctL->s16HueLut_ForUnitCCM[i], -64, 64), IQ_CLIP(pCctR->s16HueLut_ForUnitCCM[i], -64, 64));
+            u32IsoSat  = HSV_BY_ISO(IQ_HSV_ClampSat(pIsoL->u16SatLut[i]), IQ_HSV_ClampSat(pIsoR->u16SatLut[i]));
+            u32Sat     = HSV_BY_CCT(IQ_HSV_ClampSat(pCctL->u16SatLut[i]), IQ_HSV_ClampSat(pCctR->u16SatLut[i]));
+            u32SatUnit = HSV_BY_CCT(IQ_HSV_ClampSat(pCctL->u16SatLut_ForUnitCCM[i]), IQ_HSV_ClampSat(pCctR->u16SatLut_ForUnitCCM[i]));
         }
         else
         {
-            stMSU327 = (MS_U32)handle->IQAPI20.HSV.stManual.stParaAPI.u8GlobalSat;
+            u32Hue     = IQ_CLIP(pManual->s16HueLut[i], -64, 64);
+            u32HueUnit = IQ_CLIP(pManual->s16HueLut_ForUnitCCM[i], -64, 64);
+            u32Sat     = IQ_HSV_ClampSat(pManual->u16SatLut[i]);
+            u32SatUnit = IQ_HSV_ClampSat(pManual->u16SatLut_ForUnitCCM[i]);
         }
-        pVal6 = handle->IQAPI20.HSV_BY_ISO.stParaAPI + s32Val;
-        pVal2 = &handle->IQAPI20.HSV.stManual;
-        pVal5 = handle->IQAPI20.HSV_BY_ISO.stParaAPI + u32Val2;
-        pVal3 = handle->IQAPI20.HSV.stAuto.stParaAPI + u32Val3;
-        pVal4 = handle->IQAPI20.HSV.stAuto.stParaAPI + u32Val4;
-        pVal7 = handle->iq_sub.IQ_HSV.data + 1;
-        do
-        {
-            if (handle->IQAPI20.HSV.enOpType == E_SS_IQ_OP_TYP_AUTO)
-            {
-                stMSU322 = (MS_U32)pVal6->s16HueLut[0];
-                if ((int)stMSU322 < -0x40)
-                {
-                    stMSU322 = 0xffffffc0;
-                }
-                else if (0x3f < (int)stMSU322)
-                {
-                    stMSU322 = 0x40;
-                }
-                stMSU325 = (MS_U32)pVal4->s16HueLut[0];
-                if ((int)stMSU325 < -0x40)
-                {
-                    stMSU325 = 0xffffffc0;
-                }
-                else if (0x3f < (int)stMSU325)
-                {
-                    stMSU325 = 0x40;
-                }
-                stMSU323 = (MS_U32)pVal4->s16HueLut_ForUnitCCM[0];
-                if ((int)stMSU323 < -0x40)
-                {
-                    stMSU323 = 0xffffffc0;
-                }
-                else if (0x3f < (int)stMSU323)
-                {
-                    stMSU323 = 0x40;
-                }
-                stMSU32 = (MS_U32)pVal5->s16HueLut[0];
-                if ((int)stMSU32 < -0x40)
-                {
-                    stMSU32 = 0xffffffc0;
-                }
-                else if (0x3f < (int)stMSU32)
-                {
-                    stMSU32 = 0x40;
-                }
-                stMSU326 = (MS_U32)pVal3->s16HueLut[0];
-                if ((int)stMSU326 < -0x40)
-                {
-                    stMSU326 = 0xffffffc0;
-                }
-                else if (0x3f < (int)stMSU326)
-                {
-                    stMSU326 = 0x40;
-                }
-                stMSU324 = (MS_U32)pVal3->s16HueLut_ForUnitCCM[0];
-                if ((int)stMSU324 < -0x40)
-                {
-                    stMSU324 = 0xffffffc0;
-                }
-                else if (0x3f < (int)stMSU324)
-                {
-                    stMSU324 = 0x40;
-                }
-                stMSU32 = IQ_para_inter(0, 1, xin_00, xinL, xinR, stMSU322, stMSU32);
-                stMSU328 = IQ_para_inter(0, 1, xin_01, xinL_00, xinR_00, stMSU325, stMSU326);
-                stMSU322 = IQ_para_inter(0, 1, xin_01, xinL_00, xinR_00, stMSU323, stMSU324);
-                stMSU323 = (MS_U32)pVal4->u16SatLut[0];
-                stMSU326 = (MS_U32)pVal4->u16SatLut_ForUnitCCM[0];
-                if (stMSU323 > 0xfe)
-                {
-                    stMSU323 = 0xff;
-                }
-                stMSU324 = (MS_U32)pVal3->u16SatLut[0];
-                if (stMSU326 > 0xfe)
-                {
-                    stMSU326 = 0xff;
-                }
-                if (stMSU324 > 0xfe)
-                {
-                    stMSU324 = 0xff;
-                }
-                yinR = (MS_U32)pVal3->u16SatLut_ForUnitCCM[0];
-                stMSU325 = (MS_U32)pVal5->u16SatLut[0];
-                if (yinR > 0xfe)
-                {
-                    yinR = 0xff;
-                }
-                if (stMSU325 > 0xfe)
-                {
-                    stMSU325 = 0xff;
-                }
-                yinL = (MS_U32)pVal6->u16SatLut[0];
-                if (yinL > 0xfe)
-                {
-                    yinL = 0xff;
-                }
-                stMSU325 = IQ_para_inter(0, 1, xin_00, xinL, xinR, yinL, stMSU325);
-                stMSU323 = IQ_para_inter(0, 1, xin_01, xinL_00, xinR_00, stMSU323, stMSU324);
-                stMSU326 = IQ_para_inter(0, 1, xin_01, xinL_00, xinR_00, stMSU326, yinR);
-            }
-            else
-            {
-                stMSU328 = (MS_U32)pVal2->stParaAPI.s16HueLut[0];
-                if ((int)stMSU328 < -0x40)
-                {
-                    stMSU328 = 0xffffffc0;
-                }
-                else if (0x3f < (int)stMSU328)
-                {
-                    stMSU328 = 0x40;
-                }
-                stMSU322 = (MS_U32)pVal2->stParaAPI.s16HueLut_ForUnitCCM[0];
-                if ((int)stMSU322 < -0x40)
-                {
-                    stMSU322 = 0xffffffc0;
-                }
-                else if (0x3f < (int)stMSU322)
-                {
-                    stMSU322 = 0x40;
-                }
-                stMSU323 = (MS_U32)pVal2->stParaAPI.u16SatLut[0];
-                stMSU325 = 0x40;
-                stMSU326 = (MS_U32)pVal2->stParaAPI.u16SatLut_ForUnitCCM[0];
-                stMSU32 = 0;
-                if (stMSU323 > 0xfe)
-                {
-                    stMSU323 = 0xff;
-                }
-                if (stMSU326 > 0xfe)
-                {
-                    stMSU326 = 0xff;
-                }
-            }
-            u32Val3 = stMSU322 + stMSU32;
-            u32Val4 = stMSU32 + stMSU328;
-            u32Val2 = u32Val3;
-            if (0x3f < (int)u32Val3)
-            {
-                u32Val2 = 0x40;
-            }
-            pVal2 = (MI_ISP_IQ_HsvManualAttr_t *)(pVal2->stParaAPI.s16HueLut + 1);
-            if ((int)u32Val2 < -0x40)
-            {
-                u32Val2 = 0xffffffc0;
-            }
-            u32Val = u32Val4;
-            if (0x3f < (int)u32Val4)
-            {
-                u32Val = 0x40;
-            }
-            if ((int)u32Val < -0x40)
-            {
-                u32Val = 0xffffffc0;
-            }
-            if ((int)u32Val3 < 0)
-            {
-                u32Val2 = -u32Val2 | 0x80;
-            }
-            if ((int)u32Val4 < 0)
-            {
-                u32Val = -u32Val | 0x80;
-            }
-            stMSU8 = IQ_HSV_hue_inter(0, 1, xin, 0, 100, u32Val2, u32Val);
-            stMSU322 = stMSU327 * stMSU323 * stMSU325 >> 12;
-            stMSU32 = stMSU327 * stMSU326 * stMSU325 >> 12;
-            if (stMSU322 > 0xfe)
-            {
-                stMSU322 = 0xff;
-            }
-            if (stMSU32 > 0xfe)
-            {
-                stMSU32 = 0xff;
-            }
-            stMSU322 = IQ_para_inter(0, 1, xin, 0, 100, stMSU32, stMSU322);
-            pVal = pVal7 + 1;
-            *pVal7 = stMSU8;
-            pVal7[0x18] = (MS_U8)stMSU322;
-            pVal6 = (MI_ISP_IQ_HsvByIsoParam_t *)(pVal6->s16HueLut + 1);
-            pVal4 = (MI_ISP_IQ_HsvParam_t *)(pVal4->s16HueLut + 1);
-            pVal5 = (MI_ISP_IQ_HsvByIsoParam_t *)(pVal5->s16HueLut + 1);
-            pVal3 = (MI_ISP_IQ_HsvParam_t *)(pVal3->s16HueLut + 1);
-            pVal7 = pVal;
-        } while (pVal != handle->iq_sub.IQ_HSV.data + 0x19);
+        u32Sat     = IQ_HSV_ClampSat(u32GlobalSat * u32Sat * u32IsoSat >> 12);
+        u32SatUnit = IQ_HSV_ClampSat(u32GlobalSat * u32SatUnit * u32IsoSat >> 12);
+        pHueReg[i] = IQ_HSV_hue_inter(0, 1, u32CcmSat, 0, 100, IQ_HSV_HueToReg(u32HueUnit + u32IsoHue), IQ_HSV_HueToReg(u32Hue + u32IsoHue));
+        pSatReg[i] = IQ_para_inter(0, 1, u32CcmSat, 0, 100, u32SatUnit, u32Sat);
     }
+#undef HSV_BY_ISO
+#undef HSV_BY_CCT
     return 0;
 }
 
@@ -1317,209 +1126,72 @@ int IQ_Patch_NR3D_calc_noise_profile(iq_handle_t *handle, int id)
     return 0;
 }
 
+static MS_U16 IQ_NR3D_MotionTh(MS_U32 u32Th)
+{
+    return IQ_MIN(u32Th, 0x3fff);
+}
+
+static MS_U16 IQ_NR3D_MotionGain(MS_U32 u32Range)
+{
+    if (u32Range > 0x1000)
+    {
+        return 1;
+    }
+    return 0x1000 / IQ_MAX(u32Range, 1);
+}
+
 void IQ_Patch_NR3D_calc_motion_th_gain(iq_handle_t *handle, int id, int isoind)
 {
-    MS_U8 *pVal;
-    u8 u8Data;
-    u8 u8Data2;
-    u16 u16Val;
-    u16 u16Val2;
-    MS_U32 stMSU32;
-    MS_U32 stMSU322;
-    u16 u16Dummy1;
-    u16 u16Val3;
-    IQNoiseEst_t *pNE02;
-    u32 u32Val;
-    u16 u16Val4;
-    int s32Val;
-    u32 u32Val2;
-    MS_U32 *pGainTbl;
-    MS_U8 *pVal4;
+    MS_U8 *pData = handle->iq_sub.IQ_NR3D.data;
+    const MS_U16 *pThSrc0   = (const MS_U16 *)(pData + 501);
+    const MS_U16 *pThSrc1   = (const MS_U16 *)(pData + 525);
+    const MS_U16 *pThSrc2   = (const MS_U16 *)(pData + 549);
+    const MS_U16 *pGainSrc0 = (const MS_U16 *)(pData + 573);
+    const MS_U16 *pGainSrc1 = (const MS_U16 *)(pData + 597);
+    const MS_U16 *pGainSrc2 = (const MS_U16 *)(pData + 621);
+    int s32IsoPrev = isoind ? isoind - 1 : 0;
+    const IQNoiseEst_t *pNE0;
+    MS_U32 u32ThC, u32ThY, u32GainC, u32GainY, u32Ratio;
+    int i;
 
-    MS_U8(*paMVar16)
-    [12];
-    int iVar17;
-    MS_U8(*paMVar18)
-    [12];
-    u32 uVar19;
-    u32 uVar20;
-    u32 uVar21;
-    u32 uVar22;
-    u32 local_58;
-    u32 local_54;
+    if (id)
+    {
+        return;
+    }
+    pNE0     = handle->IqInput->pNE0;
+    u32ThC   = pData[645];
+    u32GainC = *(MS_U16 *)(pData + 646);
+    u32ThY   = pData[648];
+    u32GainY = *(MS_U16 *)(pData + 649);
+    u32Ratio = pData[651];
+    if (pNE0->dummy0 == 0xdb01)
+    {
+        u32ThC   = pNE0->dummy1 >> 8;
+        u32GainC = pNE0->dummy1 & 0xff;
+    }
+    for (i = 0; i < 12; i++)
+    {
+        const MS_U32 *pGainTbl = handle->iq_info3a.GainTbl;
+        MS_U32 u32CalTh, u32CalGain;
 
-    if (!isoind)
-    {
-        iVar17 = 0;
-    }
-    else
-    {
-        iVar17 = isoind - 1;
-    }
-    if (!id)
-    {
-        pNE02 = handle->IqInput->pNE0;
-        u8Data = handle->iq_sub.IQ_NR3D.data[0x288];
-        local_54 = (u32) * (u16 *)(handle->iq_sub.IQ_NR3D.data + 0x286);
-        uVar19 = (u32) * (u16 *)(handle->iq_sub.IQ_NR3D.data + 0x289);
-        local_58 = (u32)handle->iq_sub.IQ_NR3D.data[0x285];
-        u8Data2 = handle->iq_sub.IQ_NR3D.data[0x28b];
-        u32Val2 = (u32)u8Data2;
-        if (pNE02->dummy0 == 0xdb01)
-        {
-            u16Dummy1 = pNE02->dummy1;
-            local_58 = (u32)(u16Dummy1 >> 8);
-            local_54 = u16Dummy1 & 0xff;
-        }
-        pVal4 = handle->iq_sub.IQ_NR3D.data + 0x73;
-        paMVar16 = handle->ne0.cal_motion_gain + isoind;
-        paMVar18 = handle->ne0.cal_motion_gain + iVar17;
-        do
-        {
-            pGainTbl = handle->iq_info3a.GainTbl;
-            stMSU32 = IQ_para_inter(0, 1, handle->iq_info3a.iq_step_now, pGainTbl[iVar17], pGainTbl[isoind],
-                                    (u32)paMVar18[0x10][0], (u32)paMVar16[0x10][0]);
-            pGainTbl = handle->iq_info3a.GainTbl;
-            stMSU322 = IQ_para_inter(0, 1, handle->iq_info3a.iq_step_now, pGainTbl[iVar17], pGainTbl[isoind],
-                                     (u32)(*paMVar18)[0], (u32)(*paMVar16)[0]);
-            uVar21 = stMSU32 & 0xff;
-            s32Val = uVar21 * u32Val2 * local_58;
-            u32Val = (u32) * (u16 *)(pVal4 + 0x182) * s32Val;
-            u16Val3 = (u16)(u32Val >> 0x11);
-            if (0x3ffe < u32Val >> 0x11)
-            {
-                u16Val3 = 0x3fff;
-            }
-            *(u16 *)(pVal4 + 0xd2) = u16Val3;
-            u32Val = (u32) * (u16 *)(pVal4 + 0x1b2) * s32Val;
-            uVar22 = (u32) * (u16 *)(pVal4 + 0x19a) * uVar21 * local_58 >> 11;
-            uVar20 = stMSU322 & 0xff;
-            if (uVar22 > 0x3ffe)
-            {
-                uVar22 = 0x3fff;
-            }
-            *(s16 *)(pVal4 + 0xea) = (s16)uVar22;
-            u16Val3 = (u16)(u32Val >> 0x11);
-            if (0x3ffe < u32Val >> 0x11)
-            {
-                u16Val3 = 0x3fff;
-            }
-            *(u16 *)(pVal4 + 0x102) = u16Val3;
-            s32Val = uVar21 * (int)(s16)(u16)u8Data * (int)(s16)(u16)u8Data2;
-            u32Val = s32Val * (u32) * (u16 *)(pVal4 + 0x182);
-            u16Val3 = (u16)(u32Val >> 0x11);
-            if (0x3ffe < u32Val >> 0x11)
-            {
-                u16Val3 = 0x3fff;
-            }
-            pVal = pVal4 + 2;
-            *(u16 *)pVal = u16Val3;
-            u16Val3 = *(u16 *)(pVal4 + 0x1ca);
-            u32Val = (u32) * (u16 *)(pVal4 + 0x1b2) * s32Val;
-            uVar21 = u8Data * uVar21 * (u32) * (u16 *)(pVal4 + 0x19a) >> 11;
-            s32Val = uVar20 * u32Val2 * local_54;
-            if (uVar21 > 0x3ffe)
-            {
-                uVar21 = 0x3fff;
-            }
-            u16Val4 = (u16)(u32Val >> 0x11);
-            *(s16 *)(pVal4 + 0x1a) = (s16)uVar21;
-            if (0x3ffe < u32Val >> 0x11)
-            {
-                u16Val4 = 0x3fff;
-            }
-            *(u16 *)(pVal4 + 0x32) = u16Val4;
-            u32Val = s32Val * (u32)u16Val3 >> 0x11;
-            if (u32Val < 0x1001)
-            {
-                if (!u32Val)
-                {
-                    u32Val = 1;
-                }
-                u16Val2 = ((0x1000) / (u32Val));
-            }
-            else
-            {
-                u16Val2 = 1;
-            }
-            u16Val4 = *(u16 *)(pVal4 + 0x1e2);
-            *(u16 *)(pVal4 + 0x11a) = u16Val2;
-            u32Val = (u32)u16Val4 * uVar20 * local_54 >> 11;
-            if (u32Val < 0x1001)
-            {
-                if (!u32Val)
-                {
-                    u32Val = 1;
-                }
-                u16Val2 = ((0x1000) / (u32Val));
-            }
-            else
-            {
-                u16Val2 = 1;
-            }
-            u16Val = *(u16 *)(pVal4 + 0x1fa);
-            *(u16 *)(pVal4 + 0x132) = u16Val2;
-            u32Val = s32Val * (u32)u16Val >> 0x11;
-            if (u32Val < 0x1001)
-            {
-                if (!u32Val)
-                {
-                    u32Val = 1;
-                }
-                u16Val2 = ((0x1000) / (u32Val));
-            }
-            else
-            {
-                u16Val2 = 1;
-            }
-            *(u16 *)(pVal4 + 0x14a) = u16Val2;
-            s32Val = uVar20 * uVar19 * u32Val2;
-            u32Val = (u32)u16Val3 * s32Val >> 0x11;
-            if (u32Val < 0x1001)
-            {
-                if (!u32Val)
-                {
-                    u32Val = 1;
-                }
-                u16Val2 = ((0x1000) / (u32Val));
-            }
-            else
-            {
-                u16Val2 = 1;
-            }
-            *(u16 *)(pVal4 + 0x4a) = u16Val2;
-            u32Val = (u32)u16Val4 * uVar20 * uVar19 >> 11;
-            if (u32Val < 0x1001)
-            {
-                if (!u32Val)
-                {
-                    u32Val = 1;
-                }
-                u16Val2 = ((0x1000) / (u32Val));
-            }
-            else
-            {
-                u16Val2 = 1;
-            }
-            *(u16 *)(pVal4 + 0x62) = u16Val2;
-            u32Val = (u32)u16Val * s32Val >> 0x11;
-            if (u32Val < 0x1001)
-            {
-                if (!u32Val)
-                {
-                    u32Val = 1;
-                }
-                u16Val2 = ((0x1000) / (u32Val));
-            }
-            else
-            {
-                u16Val2 = 1;
-            }
-            *(u16 *)(pVal4 + 0x7a) = u16Val2;
-            pVal4 = pVal;
-            paMVar16 = (MS_U8(*)[12])(*paMVar16 + 1);
-            paMVar18 = (MS_U8(*)[12])(*paMVar18 + 1);
-        } while (pVal != handle->iq_sub.IQ_NR3D.data + 0x8b);
+        u32CalTh   = IQ_para_inter(0, 1, handle->iq_info3a.iq_step_now, pGainTbl[s32IsoPrev], pGainTbl[isoind],
+                                   handle->ne0.cal_motion_th[s32IsoPrev][i], handle->ne0.cal_motion_th[isoind][i]) & 0xff;
+        u32CalGain = IQ_para_inter(0, 1, handle->iq_info3a.iq_step_now, pGainTbl[s32IsoPrev], pGainTbl[isoind],
+                                   handle->ne0.cal_motion_gain[s32IsoPrev][i], handle->ne0.cal_motion_gain[isoind][i]) & 0xff;
+
+        ((MS_U16 *)(pData + 325))[i] = IQ_NR3D_MotionTh(pThSrc0[i] * (u32CalTh * u32Ratio * u32ThC) >> 17);
+        ((MS_U16 *)(pData + 349))[i] = IQ_NR3D_MotionTh(pThSrc1[i] * u32CalTh * u32ThC >> 11);
+        ((MS_U16 *)(pData + 373))[i] = IQ_NR3D_MotionTh(pThSrc2[i] * (u32CalTh * u32Ratio * u32ThC) >> 17);
+        ((MS_U16 *)(pData + 117))[i] = IQ_NR3D_MotionTh(pThSrc0[i] * (u32CalTh * u32Ratio * u32ThY) >> 17);
+        ((MS_U16 *)(pData + 141))[i] = IQ_NR3D_MotionTh(pThSrc1[i] * u32CalTh * u32ThY >> 11);
+        ((MS_U16 *)(pData + 165))[i] = IQ_NR3D_MotionTh(pThSrc2[i] * (u32CalTh * u32Ratio * u32ThY) >> 17);
+
+        ((MS_U16 *)(pData + 397))[i] = IQ_NR3D_MotionGain(pGainSrc0[i] * (u32CalGain * u32Ratio * u32GainC) >> 17);
+        ((MS_U16 *)(pData + 421))[i] = IQ_NR3D_MotionGain(pGainSrc1[i] * u32CalGain * u32GainC >> 11);
+        ((MS_U16 *)(pData + 445))[i] = IQ_NR3D_MotionGain(pGainSrc2[i] * (u32CalGain * u32Ratio * u32GainC) >> 17);
+        ((MS_U16 *)(pData + 189))[i] = IQ_NR3D_MotionGain(pGainSrc0[i] * (u32CalGain * u32Ratio * u32GainY) >> 17);
+        ((MS_U16 *)(pData + 213))[i] = IQ_NR3D_MotionGain(pGainSrc1[i] * u32CalGain * u32GainY >> 11);
+        ((MS_U16 *)(pData + 237))[i] = IQ_NR3D_MotionGain(pGainSrc2[i] * (u32CalGain * u32Ratio * u32GainY) >> 17);
     }
 }
 
@@ -1564,128 +1236,48 @@ int IQ_Patch_FPN_P1(iq_handle_t *handle)
 
 int IQ_Patch_DOBC(iq_handle_t *handle)
 {
-    u16 u16Val;
-    u16 u16Val2;
-    MS_U32 u32GRatio2;
-    MS_U32 stMSU32;
-    int s32Val;
-    u32 u32Val;
-    u16 u16Val3;
-    int s32Val2;
-    u16 u16Val4;
-    u32 u32Val2;
+    MS_U16 *pOffset = (MS_U16 *)(handle->iq_sub.IQ_DOBC.data + 3);
+    MS_U16 *pGain   = (MS_U16 *)(handle->iq_sub.IQ_DOBC.data + 11);
+    const MI_ISP_IQ_TempType_t *pTemp = &handle->IQAPI20.TEMP;
+    u32 u32RRatio, u32GRatio, u32BRatio, u32MinGain;
+    int s32TempOffset, i;
 
-    u16Val2 = 0;
-    stMSU32 = IQ_DOINTER_TEMP(handle, (int)handle->IQAPI20.TEMP.stAuto.stParaAPI[handle->ChipTemp_ind_L].s16ObcOffset,
-                              (int)handle->IQAPI20.TEMP.stAuto.stParaAPI[handle->ChipTemp_ind_now].s16ObcOffset,
-                              (int)handle->IQAPI20.TEMP.stManual.stParaAPI.s16ObcOffset, 0);
-    s32Val2 = (int)(s16)stMSU32;
-    s32Val = (int)(s16)stMSU32 + (u32) * (u16 *)(handle->iq_sub.IQ_DOBC.data + 3);
-    if (s32Val > -1)
+    s32TempOffset = (s16)IQ_DOINTER_TEMP(handle, pTemp->stAuto.stParaAPI[handle->ChipTemp_ind_L].s16ObcOffset,
+                                         pTemp->stAuto.stParaAPI[handle->ChipTemp_ind_now].s16ObcOffset,
+                                         pTemp->stManual.stParaAPI.s16ObcOffset, 0);
+    for (i = 0; i < 4; i++)
     {
-        if (s32Val > 0xfffe)
-        {
-            s32Val = 0xffff;
-        }
-        u16Val2 = (u16)s32Val;
+        pOffset[i] = IQ_CLIP(pOffset[i] + s32TempOffset, 0, 0xffff);
     }
-    u16Val4 = *(u16 *)(handle->iq_sub.IQ_DOBC.data + 5);
-    *(u16 *)(handle->iq_sub.IQ_DOBC.data + 3) = u16Val2;
-    s32Val = (u32)u16Val4 + s32Val2;
-    if (s32Val < 0)
+    if (handle->AWBCalidata.bIsApplied != 1)
     {
-        u16Val2 = 0;
+        return 0;
     }
-    else
+    u32RRatio = handle->AWBCalidata.u32RRatio;
+    u32GRatio = handle->AWBCalidata.u32GRatio;
+    u32BRatio = handle->AWBCalidata.u32BRatio;
+    if (handle->AWBCalidata.uBrightnessCaliMode == 1)
     {
-        if (s32Val > 0xfffe)
-        {
-            s32Val = 0xffff;
-        }
-        u16Val2 = (u16)s32Val;
-    }
-    *(u16 *)(handle->iq_sub.IQ_DOBC.data + 5) = u16Val2;
-    s32Val = (u32) * (u16 *)(handle->iq_sub.IQ_DOBC.data + 7) + s32Val2;
-    if (s32Val < 0)
-    {
-        u16Val2 = 0;
+        pGain[0] = pGain[0] * u32RRatio >> 10;
+        pGain[1] = pGain[1] * u32GRatio >> 10;
+        pGain[2] = pGain[2] * u32GRatio >> 10;
+        pGain[3] = pGain[3] * u32BRatio >> 10;
     }
     else
     {
-        if (s32Val > 0xfffe)
-        {
-            s32Val = 0xffff;
-        }
-        u16Val2 = (u16)s32Val;
+        pGain[0] = pGain[0] * u32RRatio / u32GRatio;
+        pGain[3] = pGain[3] * u32BRatio / u32GRatio;
     }
-    u16Val4 = *(u16 *)(handle->iq_sub.IQ_DOBC.data + 9);
-    *(u16 *)(handle->iq_sub.IQ_DOBC.data + 7) = u16Val2;
-    s32Val2 = (u32)u16Val4 + s32Val2;
-    if (s32Val2 < 0)
+    u32MinGain = 0x400;
+    for (i = 0; i < 4; i++)
     {
-        u16Val2 = 0;
+        u32MinGain = IQ_MIN(u32MinGain, pGain[i]);
     }
-    else
+    if (u32MinGain != 0x400)
     {
-        if (s32Val2 > 0xfffe)
+        for (i = 0; i < 4; i++)
         {
-            s32Val2 = 0xffff;
-        }
-        u16Val2 = (u16)s32Val2;
-    }
-    *(u16 *)(handle->iq_sub.IQ_DOBC.data + 9) = u16Val2;
-    if (handle->AWBCalidata.bIsApplied == 0x01)
-    {
-        u32GRatio2 = handle->AWBCalidata.u32GRatio;
-        u32Val = (u32) * (u16 *)(handle->iq_sub.IQ_DOBC.data + 11) * handle->AWBCalidata.u32RRatio;
-        u32Val2 = (u32) * (u16 *)(handle->iq_sub.IQ_DOBC.data + 0x11) *
-                  handle->AWBCalidata.u32BRatio;
-        if (handle->AWBCalidata.uBrightnessCaliMode == 0x01)
-        {
-            u16Val4 = *(u16 *)(handle->iq_sub.IQ_DOBC.data + 13);
-            u16Val = *(u16 *)(handle->iq_sub.IQ_DOBC.data + 15);
-            *(s16 *)(handle->iq_sub.IQ_DOBC.data + 11) = (s16)(u32Val >> 10);
-            *(s16 *)(handle->iq_sub.IQ_DOBC.data + 0x11) = (s16)(u32Val2 >> 10);
-            *(s16 *)(handle->iq_sub.IQ_DOBC.data + 13) = (s16)(u32GRatio2 * u16Val4 >> 10);
-            *(s16 *)(handle->iq_sub.IQ_DOBC.data + 15) = (s16)(u32GRatio2 * u16Val >> 10);
-        }
-        else
-        {
-            u16Val2 = ((u32Val) / (u32GRatio2));
-            *(u16 *)(handle->iq_sub.IQ_DOBC.data + 11) = u16Val2;
-            u16Val2 = ((u32Val2) / (u32GRatio2));
-            *(u16 *)(handle->iq_sub.IQ_DOBC.data + 0x11) = u16Val2;
-        }
-        u16Val3 = *(u16 *)(handle->iq_sub.IQ_DOBC.data + 11);
-        u16Val4 = *(u16 *)(handle->iq_sub.IQ_DOBC.data + 13);
-        u16Val = *(u16 *)(handle->iq_sub.IQ_DOBC.data + 15);
-        if (u16Val4 <= u16Val3)
-        {
-            u16Val3 = u16Val4;
-        }
-        if (u16Val3 > 0x3ff)
-        {
-            u16Val3 = 0x400;
-        }
-        if (u16Val <= u16Val3)
-        {
-            u16Val3 = u16Val;
-        }
-        u16Val4 = *(u16 *)(handle->iq_sub.IQ_DOBC.data + 0x11);
-        if (u16Val3 <= u16Val4)
-        {
-            u16Val4 = u16Val3;
-        }
-        if (u16Val4 != 0x400)
-        {
-            s32Val = 7;
-            do
-            {
-                u16Val = iq_DOBC_offset[s32Val];
-                s32Val++;
-                u16Val2 = (*(u16 *)(handle->iq_sub.IQ_DOBC.data + u16Val) << 10) / u16Val4;
-                *(u16 *)(handle->iq_sub.IQ_DOBC.data + u16Val) = u16Val2;
-            } while (s32Val != 11);
+            pGain[i] = (pGain[i] << 10) / u32MinGain;
         }
     }
     return 0;

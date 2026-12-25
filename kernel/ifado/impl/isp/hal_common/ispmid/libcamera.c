@@ -2129,39 +2129,21 @@ int LIBCAMERA_CameraIspGetVipHistoStats(u32 nDevId, int nCh, uint nBufSize, u16 
 
 int LIBCAMERA_CameraIspSetAfRoiMode(u32 nDevId, int nCh, MS_CAM_AF_WINDOW_TYPE_t *pROI_data)
 {
-    DRV_ISP_HANDLE stHandle;
-    int s32Val;
-    MS_U32 u32BypassCus3A;
-    CommonIspChData_t *pIspChDatas;
-    MS_CAM_AF_WINDOW_TYPE_t *pVal2;
+    CommonIspChData_t *pIspChData = g_stCommonIspDev[nDevId]._pIspChDatas[nCh];
+    DRV_ISP_HANDLE stHandle = DRV_ISP_GetHandle(nDevId);
 
-    pIspChDatas = g_stCommonIspDev[nDevId]._pIspChDatas[nCh];
-    s32Val = nCh;
-    pVal2 = pROI_data;
-    stHandle = DRV_ISP_GetHandle(nDevId);
-    if ((((nCh < 0x20) && (pROI_data != NULL)) &&
-         (pIspChDatas != NULL)) &&
-        (stHandle != (DRV_ISP_HANDLE)0))
+    if (nCh >= 0x20 || !pROI_data || !pIspChData || !stHandle)
     {
-        u32BypassCus3A = COMMON_ISP_GetBypassCus3A(nDevId, nCh);
-        if ((u32BypassCus3A & 0x20) == 0)
-        {
-            pIspChDatas->_stIspCfgAttr.tAfWin.u16AfRoiMode = (u16)pROI_data->mode;
-            pIspChDatas->_stIspCfgAttr.tAfWin.u16VerticalBlockNum = (u16)pROI_data->u32_vertical_block_number;
-            pIspChDatas->_bIsRunStateExecIspPipe = 0x01;
-            s32Val = 0;
-        }
-        else
-        {
-            s32Val = 0;
-        }
+        ISPMID_ERR("[%s] Fail, nDevId = %u, nCh = %u, pIspChData:%p\n", __FUNCTION__, nDevId, nCh, pIspChData);
+        return -1;
     }
-    else
+    if (!(COMMON_ISP_GetBypassCus3A(nDevId, nCh) & 0x20))
     {
-        ISPMID_ERR("[%s] Fail, nDevId = %u, nCh = %u, pIspChData:%p\n", __FUNCTION__, nDevId, nCh, pIspChDatas);
-        s32Val = -1;
+        pIspChData->_stIspCfgAttr.tAfWin.u16AfRoiMode        = pROI_data->mode;
+        pIspChData->_stIspCfgAttr.tAfWin.u16VerticalBlockNum = pROI_data->u32_vertical_block_number;
+        pIspChData->_bIsRunStateExecIspPipe                  = 1;
     }
-    return s32Val;
+    return 0;
 }
 
 int LIBCAMERA_CameraIspGetAfRoiMode(u32 nDevId, int nCh, MS_CAM_AF_WINDOW_TYPE_t *pROI_data)
@@ -2528,183 +2510,82 @@ int LIBCAMERA_CameraIspGetAfWindow(u32 nDevId, int nCh, MS_CAM_AF_WINDOW_TYPE_t 
     return s32Val;
 }
 
-int LIBCAMERA_CameraIspGetAfWinPixelCount(u32 nDevId, int nCh, MS_CAM_AF_WIN_PX_CNT_TYPE_t *pdata)
+static u32 _LIBCAMERA_AfFilterStep(CommonIspChData_t *pIspChData, u32 u32FilterEn)
 {
-    u8 u8GmodeEn;
-    u16 u16AfRoiMode2;
-    u32 u32Val;
-    int s32Val;
-    u32 u32Val2;
-    int s32Val2;
-    u32 u32Val3;
-    u32 u32InHeight2;
-    u32 u32Val5;
-    int s32Val3;
-    int s32Val4;
-    u32 u32InWidth2;
-    u32 u32Val7;
-    CommonIspChData_t *pIspChDatas;
-    u32 u32Val8;
-    u32 u32Val9;
-    IspAfSubWin_t *pAfSubWin;
-    u32 u32Val10;
-    MI_U32 *pVal3;
-    u32 *pu32Val;
-    u32 u32Val11;
-    u32 i;
-    MS_CAM_AF_WIN_PX_CNT_ONE_ROW *pVal4;
+    return u32FilterEn ? (u8)(pIspChData->_stIspCfgAttr.tAfPeakMode.subsample + 1) : 1;
+}
 
-    pIspChDatas = g_stCommonIspDev[nDevId]._pIspChDatas[nCh];
-    if ((((nCh < 0x20) && (pdata != NULL)) &&
-         (pIspChDatas != NULL)) &&
-        ((pIspChDatas->_stIspSnrInfo.nWidth != 0 && (pIspChDatas->_stIspSnrInfo.nHeight != 0))))
+static u32 _LIBCAMERA_AfPixelsPerLine(u32 u32XStart, u32 u32XLast, u32 u32Step)
+{
+    return u32XLast / u32Step + 1 - (u32Step - 1 + u32XStart) / u32Step;
+}
+
+static void _LIBCAMERA_AfWinPixelCount(CommonIspChData_t *pIspChData, const IspAfSubWin_t *pColumn, const IspAfSubWin_t *pRow, MI_U32 *pu32Src1Cnt, MI_U32 *pu32Src2Cnt)
+{
+    IspAfWin_t *pAfWin = &pIspChData->_stIspCfgAttr.tAfWin;
+    u8 u8GmodeEn = pIspChData->_stIspCfgAttr.tAfGMode.gmode_en;
+    u32 u32XStart = pColumn->x_start * pAfWin->u32InWidth >> 10;
+    u32 u32XEnd   = pColumn->x_end * pAfWin->u32InWidth >> 10;
+    u32 u32YStart = pRow->y_start * pAfWin->u32InHeight >> 10;
+    u32 u32YEnd   = pRow->y_end * pAfWin->u32InHeight >> 10;
+    u32 u32XLast, u32YLast, u32Lines;
+
+    if (!pIspChData->_stIspCfgAttr.u8AfSource || u8GmodeEn > 1)
     {
-        if (pIspChDatas->_stIspCfgAttr.tAfPeakMode.iir1_en == 0)
-        {
-            u32Val = 1;
-        }
-        else
-        {
-            u32Val = (u32)(u8)(pIspChDatas->_stIspCfgAttr.tAfPeakMode.subsample + 1);
-        }
-        if (pIspChDatas->_stIspCfgAttr.tAfPeakMode.iir2_en == 0)
-        {
-            u32Val10 = 1;
-        }
-        else
-        {
-            u32Val10 = (u32)(u8)(pIspChDatas->_stIspCfgAttr.tAfPeakMode.subsample + 1);
-        }
-        u16AfRoiMode2 = pIspChDatas->_stIspCfgAttr.tAfWin.u16AfRoiMode;
-        if (!u16AfRoiMode2)
-        {
-            pAfSubWin = pIspChDatas->_stIspCfgAttr.tAfWin.AfSubWin;
-            pVal3 = pdata[-1].win_px_cnt[15].u32Src2Cnt + 15;
-            do
-            {
-                u32InHeight2 = pIspChDatas->_stIspCfgAttr.tAfWin.u32InHeight;
-                u32InWidth2 = pIspChDatas->_stIspCfgAttr.tAfWin.u32InWidth;
-                u32Val11 = pAfSubWin->x_start * u32InWidth2;
-                u32Val2 = u32InWidth2 * pAfSubWin->x_end;
-                u32Val3 = u32InHeight2 * pAfSubWin->y_start >> 10;
-                u32Val8 = u32Val11 >> 10;
-                u32Val7 = u32Val2 >> 10;
-                u32Val5 = pAfSubWin->y_end * u32InHeight2 >> 10;
-                if (pIspChDatas->_stIspCfgAttr.u8AfSource == 0)
-                {
-                next:
-                    u32Val3 = ((u32Val3 + 3) >> 2) << 1;
-                    s32Val = ((u32Val7 + 3) >> 2) * 2 - 3;
-                    u32Val8 = ((u32Val8 + 3) >> 2) << 1;
-                    u32Val5 = ((u32Val5 + 3) >> 2) << 1;
-                    if (!s32Val)
-                    {
-                        s32Val = 1;
-                    }
-                }
-                else
-                {
-                    u8GmodeEn = pIspChDatas->_stIspCfgAttr.tAfGMode.gmode_en;
-                    if (u8GmodeEn != 0x01)
-                    {
-                        if (u8GmodeEn)
-                            goto next;
-                        u32Val8 = (u32Val11 >> 12) << 1;
-                        u32Val7 = (u32Val2 >> 12) << 1;
-                    }
-                    s32Val = u32Val7 - 1;
-                    if (!s32Val)
-                    {
-                        s32Val = 1;
-                    }
-                }
-                s32Val3 = u32Val5 - 2;
-                pAfSubWin++;
-                if (!s32Val3)
-                {
-                    s32Val3 = 1;
-                }
-                s32Val4 = (s32Val3 + 1) - u32Val3;
-                s32Val3 = ((s32Val) / (u32Val));
-                s32Val2 = (((u32Val - 1) + u32Val8) / (u32Val));
-                pVal3[1] = s32Val4 * ((s32Val3 + 1) - s32Val2);
-                s32Val = ((s32Val) / (u32Val10));
-                s32Val3 = (((u32Val10 - 1) + u32Val8) / (u32Val10));
-                pVal3[0x11] = s32Val4 * ((s32Val + 1) - s32Val3);
-                pVal3++;
-            } while (&pIspChDatas->_stIspCfgAttr.tAfFilterAttr != (IspAfFilterAttr_t *)pAfSubWin);
-        }
-        else if (u16AfRoiMode2 == 1)
-        {
-            for (i = 0; u32Val2 = i & 0xff,
-                u32Val2 < pIspChDatas->_stIspCfgAttr.tAfWin.u16VerticalBlockNum;
-                 i++)
-            {
-                pu32Val = &pIspChDatas->_stIspCfgAttr.tAfWin.AfSubWin[0].x_end;
-                pVal4 = pdata->win_px_cnt + u32Val2;
-                do
-                {
-                    u32InWidth2 = pIspChDatas->_stIspCfgAttr.tAfWin.u32InWidth;
-                    u32InHeight2 = pIspChDatas->_stIspCfgAttr.tAfWin.u32InHeight;
-                    u32Val3 = u32InWidth2 * ((IspAfSubWin_t *)(pu32Val - 2))->x_start;
-                    u32Val5 = u32InWidth2 * *pu32Val;
-                    u32Val9 = u32Val3 >> 10;
-                    u32Val7 = u32InHeight2 * pIspChDatas->_stIspCfgAttr.tAfWin.AfSubWin[u32Val2].y_start >> 10;
-                    u32Val11 = u32Val5 >> 10;
-                    u32Val8 = pIspChDatas->_stIspCfgAttr.tAfWin.AfSubWin[u32Val2].y_end * u32InHeight2 >> 10;
-                    if (pIspChDatas->_stIspCfgAttr.u8AfSource == 0)
-                    {
-                    next2:
-                        u32Val7 = ((u32Val7 + 3) >> 2) << 1;
-                        s32Val = ((u32Val11 + 3) >> 2) * 2 - 3;
-                        u32Val9 = ((u32Val9 + 3) >> 2) << 1;
-                        u32Val8 = ((u32Val8 + 3) >> 2) << 1;
-                        if (!s32Val)
-                        {
-                            s32Val = 1;
-                        }
-                    }
-                    else
-                    {
-                        u8GmodeEn = pIspChDatas->_stIspCfgAttr.tAfGMode.gmode_en;
-                        if (u8GmodeEn != 0x01)
-                        {
-                            if (u8GmodeEn)
-                                goto next2;
-                            u32Val9 = (u32Val3 >> 12) << 1;
-                            u32Val11 = (u32Val5 >> 12) << 1;
-                        }
-                        s32Val = u32Val11 - 1;
-                        if (!s32Val)
-                        {
-                            s32Val = 1;
-                        }
-                    }
-                    s32Val3 = u32Val8 - 2;
-                    pu32Val += 4;
-                    if (!s32Val3)
-                    {
-                        s32Val3 = 1;
-                    }
-                    s32Val4 = (s32Val3 + 1) - u32Val7;
-                    s32Val3 = ((s32Val) / (u32Val));
-                    s32Val2 = (((u32Val - 1) + u32Val9) / (u32Val));
-                    pVal4->u32Src1Cnt[0] = s32Val4 * ((s32Val3 + 1) - s32Val2);
-                    s32Val = ((s32Val) / (u32Val10));
-                    s32Val3 = (((u32Val10 - 1) + u32Val9) / (u32Val10));
-                    pVal4->u32Src2Cnt[0] = ((s32Val + 1) - s32Val3) * s32Val4;
-                    pVal4 = (MS_CAM_AF_WIN_PX_CNT_ONE_ROW *)(pVal4->u32Src1Cnt + 1);
-                } while ((u32 *)&pIspChDatas->_stIspCfgAttr.tAfFilterAttr.iir1_b2 != pu32Val);
-            }
-        }
-        s32Val = 0;
+        u32XLast  = (u32XEnd + 3) / 4 * 2 - 3;
+        u32XStart = (u32XStart + 3) / 4 * 2;
+        u32YStart = (u32YStart + 3) / 4 * 2;
+        u32YEnd   = (u32YEnd + 3) / 4 * 2;
+    }
+    else if (!u8GmodeEn)
+    {
+        u32XLast  = u32XEnd / 4 * 2 - 1;
+        u32XStart = u32XStart / 4 * 2;
     }
     else
     {
-        ISPMID_ERR("[%s] Fail, nDevId = %u, nCh = %u, pIspChData:%p\n", __FUNCTION__, nDevId, nCh, pIspChDatas);
-        s32Val = -1;
+        u32XLast = u32XEnd - 1;
     }
-    return s32Val;
+    u32XLast = u32XLast ? u32XLast : 1;
+    u32YLast = u32YEnd == 2 ? 1 : u32YEnd - 2;
+    u32Lines = u32YLast + 1 - u32YStart;
+
+    *pu32Src1Cnt = u32Lines * _LIBCAMERA_AfPixelsPerLine(u32XStart, u32XLast, _LIBCAMERA_AfFilterStep(pIspChData, pIspChData->_stIspCfgAttr.tAfPeakMode.iir1_en));
+    *pu32Src2Cnt = u32Lines * _LIBCAMERA_AfPixelsPerLine(u32XStart, u32XLast, _LIBCAMERA_AfFilterStep(pIspChData, pIspChData->_stIspCfgAttr.tAfPeakMode.iir2_en));
+}
+
+int LIBCAMERA_CameraIspGetAfWinPixelCount(u32 nDevId, int nCh, MS_CAM_AF_WIN_PX_CNT_TYPE_t *pdata)
+{
+    CommonIspChData_t *pIspChData = g_stCommonIspDev[nDevId]._pIspChDatas[nCh];
+    IspAfWin_t *pAfWin;
+    u32 u32Row, u32Win;
+
+    if (nCh >= 0x20 || !pdata || !pIspChData || !pIspChData->_stIspSnrInfo.nWidth || !pIspChData->_stIspSnrInfo.nHeight)
+    {
+        ISPMID_ERR("[%s] Fail, nDevId = %u, nCh = %u, pIspChData:%p\n", __FUNCTION__, nDevId, nCh, pIspChData);
+        return -1;
+    }
+    pAfWin = &pIspChData->_stIspCfgAttr.tAfWin;
+    if (pAfWin->u16AfRoiMode == 0)
+    {
+        for (u32Win = 0; u32Win < ARRAY_SIZE(pAfWin->AfSubWin); u32Win++)
+        {
+            _LIBCAMERA_AfWinPixelCount(pIspChData, &pAfWin->AfSubWin[u32Win], &pAfWin->AfSubWin[u32Win], &pdata->win_px_cnt[0].u32Src1Cnt[u32Win],
+                                       &pdata->win_px_cnt[0].u32Src2Cnt[u32Win]);
+        }
+    }
+    else if (pAfWin->u16AfRoiMode == 1)
+    {
+        for (u32Row = 0; u32Row < pAfWin->u16VerticalBlockNum; u32Row++)
+        {
+            for (u32Win = 0; u32Win < ARRAY_SIZE(pAfWin->AfSubWin); u32Win++)
+            {
+                _LIBCAMERA_AfWinPixelCount(pIspChData, &pAfWin->AfSubWin[u32Win], &pAfWin->AfSubWin[u32Row], &pdata->win_px_cnt[u32Row].u32Src1Cnt[u32Win],
+                                           &pdata->win_px_cnt[u32Row].u32Src2Cnt[u32Win]);
+            }
+        }
+    }
+    return 0;
 }
 
 int LIBCAMERA_CameraIspSetAfFilterAttr(u32 nDevId, int nCh, MS_CAM_AF_FILTER_ATTR *pAFFilterAttr)
