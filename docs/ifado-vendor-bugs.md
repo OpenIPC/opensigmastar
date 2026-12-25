@@ -55,6 +55,7 @@ Locations are relative to `kernel/ifado/`.
 | B | fixed | `impl/isp/hal_common/ifado/ispalgo/iq_api.c` `IQ_API20_SET_WDRCurveFull`, `IQ_API20_SET_WDR_LOC` | `u8GlobalDarkToneEnhance` indexes a 16-entry table without a check. | limited to 15 |
 | B | fixed | `impl/isp/hal_common/ifado/ispalgo/iq_regset.c` `IQ_Patch_WDRLOC_calc_defog`, `impl/isp/hal_common/ispalgo/drv_cam_autoexposure_simple.c` | Division by zero when there are no statistics. |  |
 | A | open | `impl/isp/hal_common/ifado/ispalgo/iq_regset.c` `IQ_CCM_SaturctionCalc` | The colour matrix is changed while it is still being read. | a fix changes the colours of existing tuning files; needs a picture comparison on a camera |
+| A | fixed | `interface/src/isp/isp_ioctl.c` MI_ISP_IOCTL_CallBackTaskRegister, MI_ISP_IOCTL_CallBackTaskUnregister | An application can set the address that the kernel calls at the end of a frame. | only kernel modules may do that now, as in VIF |
 
 ## Common
 

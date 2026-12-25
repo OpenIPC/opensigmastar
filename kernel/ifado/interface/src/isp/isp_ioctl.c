@@ -345,6 +345,8 @@ MI_S32 MI_ISP_IOCTL_CallBackTaskRegister(MI_DEVICE_Context_t *env, void *ptr)
     MI_ISP_CallBackRegister_t *pstCallBackParam = (MI_ISP_CallBackRegister_t *)ptr;
     MI_ISP_IMPL_InternalCallBackParam_t stInternalCBParam;
 
+    if (env->eFrom == E_MI_COMMON_CALL_FROM_IOCTL)
+        return MI_ERR_ISP_NOT_SUPPORT;
     CamOsMemset(&stInternalCBParam, 0, sizeof(MI_ISP_IMPL_InternalCallBackParam_t));
     AUTO_LOCK(env, mi_ispApiCallRwsem);
     CamOsMemcpy(&stInternalCBParam.stCallBackParam, &pstCallBackParam->stCBParam, sizeof(MI_ISP_CallBackParam_t));
@@ -359,6 +361,8 @@ MI_S32 MI_ISP_IOCTL_CallBackTaskUnregister(MI_DEVICE_Context_t *env, void *ptr)
     MI_ISP_CallBackRegister_t *pstCallBackParam = (MI_ISP_CallBackRegister_t *)ptr;
     MI_ISP_IMPL_InternalCallBackParam_t stInternalCBParam;
 
+    if (env->eFrom == E_MI_COMMON_CALL_FROM_IOCTL)
+        return MI_ERR_ISP_NOT_SUPPORT;
     CamOsMemset(&stInternalCBParam, 0, sizeof(MI_ISP_IMPL_InternalCallBackParam_t));
     AUTO_LOCK(env, mi_ispApiCallRwsem);
     CamOsMemcpy(&stInternalCBParam.stCallBackParam, &pstCallBackParam->stCBParam, sizeof(MI_ISP_CallBackParam_t));
