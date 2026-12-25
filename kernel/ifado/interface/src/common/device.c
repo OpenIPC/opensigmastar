@@ -92,6 +92,7 @@ static MI_BOOL          g_bTaskInExiting;
 CamOsCondition_t        g_miTaskInExitingEvent;
 static struct CamClass *device_class;
 static CAM_OS_LIST_HEAD(device_list);
+static CAM_OS_LIST_HEAD(device_file_list);
 static unsigned long  device_minors[MI_DEVICE_MAX_MINOR / CAM_OS_BITS_PER_LONG];
 static struct module *device_owners[MI_DEVICE_MAX_MINOR];
 
@@ -173,7 +174,8 @@ int MI_DEVICE_Register(MI_DEVICE_Object_t *device)
 
 void MI_DEVICE_Unregister(MI_DEVICE_Object_t *device)
 {
-    int i;
+    MI_DEVICE_File_t *f;
+    int               i;
 
     if (CAM_OS_LIST_EMPTY(&device->list))
     {
@@ -184,6 +186,17 @@ void MI_DEVICE_Unregister(MI_DEVICE_Object_t *device)
     i = MI_DEVICE_MAX_MINOR - 1 - device->minor;
     CamOsMutexLock(&device_mtx);
     CAM_OS_LIST_DEL(&device->list);
+    CAM_OS_LIST_FOR_EACH_ENTRY(f, &device_file_list, list)
+    {
+        if (f->stClient.pstDevice == device)
+        {
+            if (device->disconnected)
+            {
+                device->disconnected(&f->stClient);
+            }
+            f->stClient.pstDevice = NULL;
+        }
+    }
     CamDeviceDestroy(device_class, CAM_DEVICE_MKDEV(device_major, device->minor));
     if (i < MI_DEVICE_MAX_MINOR && i >= 0)
     {
@@ -243,6 +256,7 @@ static int MI_DEVICE_Open(void *handle)
             f->stClient.tid       = MI_DEVICE_GetPid();
             f->stClient.pid       = MI_DEVICE_GetTgid();
             CamFileOpsSetPrivateDataByHandle(handle, f);
+            CAM_OS_LIST_ADD_TAIL(&f->list, &device_file_list);
             break;
         }
     }
@@ -273,8 +287,17 @@ static int MI_DEVICE_Release(void *handle)
     CamFileOpsSetPrivateDataByHandle(handle, NULL);
     if (f)
     {
+        CamOsMutexLock(&device_mtx);
+        CAM_OS_LIST_DEL(&f->list);
         o     = f->stClient.pstDevice;
         owner = f->owner;
+        CamOsMutexUnlock(&device_mtx);
+        if (!o)
+        {
+            CamOsMemRelease(f);
+            module_put(owner);
+            return 0;
+        }
 
         CamOsRwsemDownWrite(o->pstRwsem);
         MI_DEVICE_SetTaskExiting();
@@ -298,6 +321,10 @@ static long MI_DEVICE_Ioctl(unsigned int cmd, unsigned long ptr, void *handle)
     MI_DEVICE_Context_t       env;
     long                      rval;
 
+    if (!f || !f->stClient.pstDevice)
+    {
+        return -ENODEV;
+    }
     if (CAM_OS_IOC_TYPE(cmd) == MI_DEVICE_IOC_MAGIC)
     {
         if (findex >= f->stClient.pstDevice->table_size)

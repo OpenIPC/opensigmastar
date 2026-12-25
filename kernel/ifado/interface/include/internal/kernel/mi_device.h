@@ -15,8 +15,9 @@ struct MI_DEVICE_Context_s;
 
 typedef struct
 {
-    MI_COMMON_Client_t stClient;
-    struct module *    owner;
+    MI_COMMON_Client_t     stClient;
+    struct module *        owner;
+    struct CamOsListHead_t list;
 } MI_DEVICE_File_t;
 
 typedef MI_S32 (*MI_DEVICE_WrapperFunction_t)(struct MI_DEVICE_Context_s *, void *);

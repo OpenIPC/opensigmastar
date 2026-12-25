@@ -76,6 +76,7 @@ Locations are relative to `kernel/ifado/`.
 | A | fixed | `interface/src/common/device.c`, `impl/sys/mi_sys_poll.c` | An open `/dev/mi_*` or `/dev/mi_poll` does not hold the module. `rmmod` right after `kill -9` of a streaming process crashes the kernel. | each open file holds the module that registered the device (`mi_ipu.ko` too); `rmmod` answers "busy" until the last release is done |
 | A | fixed | `linux/init/isp/ispmid_init.c`, `linux/init/sensor/csi_init.c`, `linux/init/sensor/sensor_init.c` | The misc devices name no owner either. |  |
 | A | fixed | `impl/sys/mi_sys_poll.c` `MI_COMMON_GetPoll` | The private data of any file descriptor from the application is used as a poll record. | only a file of `/dev/mi_poll` is accepted |
+| B | fixed | `interface/src/common/device.c` `MI_DEVICE_Unregister` | A file of a device that a second module registered (`mi_debug`) stays open when that module is removed; closing it later uses freed memory. | the file answers "no such device" from then on |
 
 ## VENC
 
