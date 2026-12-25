@@ -77,6 +77,7 @@ int drv_vif_module_insmod(void)
     u32 core_id;
     u32 i;
     u32 irq;
+    u32 irq_cnt = 0;
     int ret;
 
     if (vif_devnode_init())
@@ -106,16 +107,24 @@ int drv_vif_module_insmod(void)
             {
                 if (DRV_VIF_GetLogLv() & 2)
                     CamOsPrintf("[VIF] failed to request vif irq #%d\n", irq);
-                return -1;
+                goto fail;
             }
+            irq_cnt++;
         }
         mod_ctx->vif_clk[core_id][0] = sstar_clk_get(vif_dev_get(), core_id);
         if (DRV_VIF_GetLogLv() & 1)
             CamOsPrintf("[VIF] clk %u\n", core_id);
     }
     if (vif_register_misc_device())
-        return -1;
+        goto fail;
     return 0;
+
+fail:
+    while (irq_cnt--)
+        vif_free_irq(mod_ctx->vif_irq[irq_cnt / E_VIF_IRQ_TYPE_MAX][irq_cnt % E_VIF_IRQ_TYPE_MAX].irq, &mod_ctx);
+    CamOsMemRelease(mod_ctx);
+    mod_ctx = NULL;
+    return -1;
 }
 
 int drv_vif_module_rmmod(void)
@@ -123,6 +132,8 @@ int drv_vif_module_rmmod(void)
     u32 core_id;
     u32 i;
 
+    if (!mod_ctx)
+        return 0;
     for (core_id = 0; core_id < VIF_CORE_NUM; core_id++)
     {
         for (i = 0; i < E_VIF_IRQ_TYPE_MAX; i++)

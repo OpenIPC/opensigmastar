@@ -355,7 +355,7 @@ void HalCsiMacYuv4228bitOutMode(u32 usmipi_pad, CsiYuv4228BitOutMode_e csi_yuv42
 
 void HalCsiMacUserDef(u32 id, u8 user_def_dt, u8 packet_bit)
 {
-    volatile CSImacCommon_t *ptMac = g_ptMac[id];
+    volatile CSImacCommon_t *ptMac = g_ptMac[_HalCsiGetBankIDbySnrPad(id)];
 
     ptMac->reg_sony_udef_raw10 = 0;
     ptMac->reg_sony_udef_raw12 = 0;

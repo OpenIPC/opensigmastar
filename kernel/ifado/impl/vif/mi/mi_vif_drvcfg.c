@@ -58,7 +58,7 @@ static MI_S32 _MI_VIF_DRVCFG_SensorSTR(MI_SNR_PMStatus_e eType, MI_VIF_GROUP gro
             MI_VIF_IMPL_StreamOnOff(pstModRes->stGroupRes[MI_VIF_GROUP_OF(devId)].stDevRes[MI_VIF_DEV_OF(devId)].u8DevId, TRUE);
             if (g_mi_sensor_internal_apis.mi_sensor_ExitPreSuspend(u8SnrPadId, FALSE))
             {
-                DBG_WRN(74, "group %d dev %d sensor %d exit presuspend fail", groupId, devId, u8SnrPadId);
+                DBG_WRN(74, "group %d dev %d sensor %d exit presuspend fail\n", groupId, devId, u8SnrPadId);
                 return E_MI_ERR_FAILED;
             }
         }
@@ -67,7 +67,7 @@ static MI_S32 _MI_VIF_DRVCFG_SensorSTR(MI_SNR_PMStatus_e eType, MI_VIF_GROUP gro
     {
         if (g_mi_sensor_internal_apis.mi_sensor_PreSuspend(u8SnrPadId))
         {
-            DBG_WRN(82, "group %d dev %d sensor %d presuspend fail", groupId, devId, u8SnrPadId);
+            DBG_WRN(82, "group %d dev %d sensor %d presuspend fail\n", groupId, devId, u8SnrPadId);
             return E_MI_ERR_FAILED;
         }
     }

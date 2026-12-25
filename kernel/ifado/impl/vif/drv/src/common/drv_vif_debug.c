@@ -13,11 +13,14 @@
 #include "../../inc/drv_vif_devtree.h"
 #include "../../../hal/chip/ifado/hal_vif.h"
 #include "../../inc/drv_vif_utils.h"
+#include "../../inc/drv_vif_virtual.h"
 #include "../../inc/drv_vif_debug.h"
 #include "../../inc/drv_vif_log.h"
 
 #define VIF_DEBUG_CMD_LEN 32
 #define VIF_CHN_NUM       8
+
+#define VIF_DEBUG_OUTPUT_NUM 4
 
 s32 DRV_VIF_ShowInfo(u32 ch, void *m)
 {
@@ -74,7 +77,8 @@ void DRV_VIF_DebugInterface(const char *pCmdStr)
 
     if (DRV_VIF_GetLogLv() & 1)
         CamOsPrintf("[%s] , arg=%s\n", __FUNCTION__, pCmdStr);
-    CamOsSscanf(pCmdStr, "%s", cmd);
+    if (CamOsSscanf(pCmdStr, "%31s", cmd) != 1)
+        return;
 
     if (!CamOsStrncmp(cmd, "vif_init", sizeof("vif_init")))
     {
@@ -91,7 +95,9 @@ void DRV_VIF_DebugInterface(const char *pCmdStr)
         u32 enable;
         DRV_VIF_InputCfg_t input_cfg;
 
-        CamOsSscanf(pCmdStr, "%s %u %u %u", cmd, &input_id, &intf, &enable);
+        memset(&input_cfg, 0, sizeof(input_cfg));
+        if (CamOsSscanf(pCmdStr, "%31s %u %u %u", cmd, &input_id, &intf, &enable) != 4 || input_id >= VIF_VIRT_INPUT_MAX)
+            return;
         input_cfg.intf_mode = intf;
         if (DRV_VIF_GetLogLv() & 1)
             CamOsPrintf("input=%u, intf=%u enable=%u\n", input_id, intf, enable);
@@ -110,15 +116,17 @@ void DRV_VIF_DebugInterface(const char *pCmdStr)
         u32 chn_id;
         u32 format;
         u32 prec;
-        u16 x;
-        u16 y;
+        u32 x;
+        u32 y;
         u32 w;
         u32 h;
         u32 enable;
         DRV_VIF_ChnCfg_t chn_cfg;
 
         memset(&chn_cfg, 0, sizeof(chn_cfg));
-        CamOsSscanf(pCmdStr, "%s %u %u %u %u %u %u %u %u", cmd, &chn_id, &format, &prec, &x, &y, &w, &h, &enable);
+        if (CamOsSscanf(pCmdStr, "%31s %u %u %u %u %u %u %u %u", cmd, &chn_id, &format, &prec, &x, &y, &w, &h, &enable) != 9
+            || chn_id >= VIF_VIRT_CHN_MAX)
+            return;
         chn_cfg.win_info.in_pix_format      = format;
         chn_cfg.win_info.out_pix_format     = format;
         chn_cfg.win_info.pixel_width        = prec;
@@ -148,15 +156,17 @@ void DRV_VIF_DebugInterface(const char *pCmdStr)
         u32 format;
         u32 prec;
         u32 compress;
-        u16 x;
-        u16 y;
-        u16 w;
-        u16 h;
+        u32 x;
+        u32 y;
+        u32 w;
+        u32 h;
         u32 enable;
         DRV_VIF_OutputCfg_t output_cfg;
 
-        CamOsSscanf(pCmdStr, "%s %u %u %u %u %u %u %u %u %u %u", cmd, &output_id, &chn_id, &format, &prec, &compress, &x, &y, &w, &h,
-                    &enable);
+        if (CamOsSscanf(pCmdStr, "%31s %u %u %u %u %u %u %u %u %u %u", cmd, &output_id, &chn_id, &format, &prec, &compress, &x, &y, &w,
+                        &h, &enable) != 11
+            || chn_id >= VIF_VIRT_CHN_MAX || output_id >= VIF_DEBUG_OUTPUT_NUM)
+            return;
         CamOsMemset(&output_cfg, 0, sizeof(output_cfg));
         output_cfg.data_type              = E_DRV_VIF_OUTPUT_TYPE_FRAME_BASE;
         output_cfg.compress_mode          = compress;
@@ -164,8 +174,8 @@ void DRV_VIF_DebugInterface(const char *pCmdStr)
         output_cfg.win.pixel_width        = prec;
         output_cfg.win.out_rect.u16X      = x;
         output_cfg.win.out_rect.u16Y      = y;
-        output_cfg.win.out_rect.u16Width  = h;
-        output_cfg.win.out_rect.u16Height = w;
+        output_cfg.win.out_rect.u16Width  = w;
+        output_cfg.win.out_rect.u16Height = h;
         output_cfg.field_en               = 0;
         if (DRV_VIF_GetLogLv() & 1)
             CamOsPrintf("output_id=%u, chn_id=%u format=%u prec=%u compress=%u x=%u y=%u w=%u h=%u enable=%u \n", output_id, chn_id,
@@ -188,7 +198,7 @@ s32 DRV_VIF_DebugHWReset(u32 ch)
     VifLink_t *link;
     VifLinkPathNode_t *node;
 
-    if (ch > VIF_CHN_NUM)
+    if (ch >= VIF_CHN_NUM)
         return -1;
     sd = DRV_VIF_GetSubDevHandle(E_VIF_DEVICE_TYPE_CHN, ch);
     if (!sd)

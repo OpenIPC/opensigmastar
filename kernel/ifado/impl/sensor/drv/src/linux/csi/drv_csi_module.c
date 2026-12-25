@@ -19,8 +19,21 @@ static CsiDevData_t g_stCsiDevData;
 void DRV_CSI_ISR(int irq)
 {
     DRV_CSI_ISR_IsrHandler(0, NULL);
-    DRV_CSI_ISR_IsrHandler(1, NULL);
     DRV_CSI_ISR_IsrHandler(2, NULL);
+}
+
+static void _DRV_CSI_MODULE_FreeIrq(void)
+{
+    u32 i;
+
+    for (i = 0; i < CSI_IRQ_NUM; i++)
+    {
+        if (!g_stCsiDevData.irq[i])
+            break;
+
+        csi_free_irq(g_stCsiDevData.irq[i], &g_stCsiDevData);
+        g_stCsiDevData.irq[i] = 0;
+    }
 }
 
 int DRV_CSI_MODULE_Init(void)
@@ -48,6 +61,11 @@ int DRV_CSI_MODULE_Init(void)
         ret = csi_of_property_read_u32(name, &u32LaneNum);
         if (ret)
             continue;
+        if (u32LaneNum >= CSI_LANE_NUM)
+        {
+            CamOsPrintf("[CSI] %s %u is too big\n", name, u32LaneNum);
+            continue;
+        }
 
         HalCsiSetLaneNum(i, u32LaneNum);
         CamOsPrintf(KERN_DEBUG "[CSI] lane num:%hhu\n", (u8)u32LaneNum);
@@ -69,6 +87,8 @@ int DRV_CSI_MODULE_Init(void)
         }
     }
 
+    DRV_CSI_Init();
+
     for (i = 0; i < CSI_IRQ_NUM; i++)
     {
         g_stCsiDevData.irq[i] = csi_irq_of_parse_and_map(i);
@@ -79,18 +99,20 @@ int DRV_CSI_MODULE_Init(void)
         if (ret)
         {
             CamOsPrintf("Failed to request IRQ[%d]#%d\n", i, g_stCsiDevData.irq[i]);
-            goto fail;
+            g_stCsiDevData.irq[i] = 0;
+            goto fail_irq;
         }
     }
 
     ret = csi_register_misc_device();
     if (ret)
-        goto fail;
-
-    DRV_CSI_Init();
+        goto fail_irq;
 
     return ret;
 
+fail_irq:
+    _DRV_CSI_MODULE_FreeIrq();
+    DRV_CSI_Deinit();
 fail:
     g_stCsiDevData.u8InitCnt--;
     return -1;
@@ -98,23 +120,12 @@ fail:
 
 void DRV_CSI_MODULE_Deinit(void)
 {
-    u32 i;
-
     if (!g_stCsiDevData.u8InitCnt)
         return;
 
     g_stCsiDevData.u8InitCnt--;
 
-    DRV_CSI_Deinit();
-
-    for (i = 0; i < CSI_IRQ_NUM; i++)
-    {
-        if (!g_stCsiDevData.irq[i])
-            break;
-
-        csi_free_irq(g_stCsiDevData.irq[i], &g_stCsiDevData);
-        g_stCsiDevData.irq[i] = 0;
-    }
-
     csi_unregister_misc_device();
+    _DRV_CSI_MODULE_FreeIrq();
+    DRV_CSI_Deinit();
 }

@@ -277,7 +277,8 @@ s32 DRV_VIF_QueryOutputInfo(u32 output_id, DRV_VIF_OutputInfoType_e info_type, v
             VifSubdev_t *dest_sd, *src_sd;
             VifInfo_t info;
 
-            CamOsMemset(stat, 0, sizeof(stat));
+            CamOsMemset(stat, 0, sizeof(*stat));
+            CamOsMemset(&info, 0, sizeof(info));
             dest_sd = DRV_VIF_LinkGetSubdevByOutputId(output_id);
             src_sd  = DRV_VIF_FindSrcSubdevByDestSubdev(dest_sd);
             if (!src_sd || !dest_sd)

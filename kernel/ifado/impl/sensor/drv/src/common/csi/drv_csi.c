@@ -207,6 +207,9 @@ int DRV_CSI_DbgShowRecvSize(u32 usmipi_pad, void *m)
     u32 u32PixCnt = 0;
     u32 u32LineCnt = 0;
 
+    if (usmipi_pad >= CSI_PAD_NUM)
+        return -2;
+
     HalCsiMacGetRecvSize(usmipi_pad, &u32PixCnt, &u32LineCnt);
 
     CamProcSeqPrintf(m, "IDEAL_RECV_SIZE = %d, %d\n", gRecvSizeCheck[usmipi_pad].uImgW, gRecvSizeCheck[usmipi_pad].uImgH);

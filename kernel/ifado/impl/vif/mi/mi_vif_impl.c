@@ -584,6 +584,10 @@ static MI_S32 _MI_VIF_IMPL_MultiChnDevCfg(MI_VIF_DEV DevId, MI_VIF_DevAttr_t *st
     MI_U32 u32ChnId;
     MI_U32 i;
 
+    if (u32HdrNum > MI_VIF_DEV_NUM_PER_GROUP)
+    {
+        return MI_ERR_VIF_INVALID_PARA;
+    }
     CAM_OS_LIST_FOR_EACH(pos, &pstGroupRes->stDrvInputListHead)
     {
         pstInputNode = CAM_OS_LIST_ENTRY(pos, MI_VIF_IMPL_InputNode_t, stInputListNode);
@@ -606,7 +610,7 @@ static MI_S32 _MI_VIF_IMPL_MultiChnDevCfg(MI_VIF_DEV DevId, MI_VIF_DevAttr_t *st
     }
     pstDevRes->u32MainChnId = DevId;
 
-    return 1;
+    return MI_SUCCESS;
 }
 
 static void _MI_VIF_IMPL_OutputNodeFree(MI_VIF_IMPL_PortRes_t *pstDevPortRes)
@@ -652,6 +656,7 @@ MI_S32 _MI_VIF_IMPL_DevCfg(MI_VIF_DEV DevId, MI_VIF_DevAttr_t *stDevAttr)
 {
     MI_VIF_IMPL_GroupRes_t *pstGroupRes = &gp_stVifModRes->stGroupRes[MI_VIF_GROUP_OF(DevId)];
     MI_VIF_IMPL_DevRes_t *pstDevRes = &pstGroupRes->stDevRes[MI_VIF_DEV_OF(DevId)];
+    MI_S32 s32Ret;
 
     _MI_VIF_IMPL_ChnNodeFree(pstDevRes);
 
@@ -661,7 +666,7 @@ MI_S32 _MI_VIF_IMPL_DevCfg(MI_VIF_DEV DevId, MI_VIF_DevAttr_t *stDevAttr)
         case E_MI_VIF_MODE_DIGITAL_CAMERA:
         case E_MI_VIF_MODE_BT1120_STANDARD:
         case E_MI_VIF_MODE_BT1120_INTERLEAVED:
-            _MI_VIF_IMPL_SingleChnDevCfg(DevId, stDevAttr);
+            s32Ret = _MI_VIF_IMPL_SingleChnDevCfg(DevId, stDevAttr);
             break;
         case E_MI_VIF_MODE_MIPI:
         case E_MI_VIF_MODE_LVDS:
@@ -671,16 +676,21 @@ MI_S32 _MI_VIF_IMPL_DevCfg(MI_VIF_DEV DevId, MI_VIF_DevAttr_t *stDevAttr)
                     || pstGroupRes->stGroupAttr.eHDRType == E_MI_VIF_HDR_TYPE_LI
                     || pstGroupRes->stGroupAttr.eHDRType == E_MI_VIF_HDR_TYPE_COMPVS))
             {
-                _MI_VIF_IMPL_MultiChnDevCfg(DevId, stDevAttr);
+                s32Ret = _MI_VIF_IMPL_MultiChnDevCfg(DevId, stDevAttr);
             }
             else
             {
-                _MI_VIF_IMPL_SingleChnDevCfg(DevId, stDevAttr);
+                s32Ret = _MI_VIF_IMPL_SingleChnDevCfg(DevId, stDevAttr);
             }
             break;
         default:
             DBG_WRN(792, "Dev %d intf mode %d error\n", DevId, pstGroupRes->stGroupAttr.eIntfMode);
-            return 1;
+            return E_MI_ERR_FAILED;
+    }
+    if (s32Ret)
+    {
+        _MI_VIF_IMPL_ChnNodeFree(pstDevRes);
+        return s32Ret;
     }
 
     return MI_VIF_DRVCFG_DevSetConfig(DevId, stDevAttr);
@@ -1040,7 +1050,7 @@ MI_S32 MI_VIF_IMPL_Init(void)
 {
     MI_VIF_IMPL_ModRes_t *pstModRes;
     MI_S32 s32Ret = MI_SUCCESS;
-    u32 u32ClkRate;
+    u32 u32ClkRate = 0;
 
     MI_VIF_DEBUG_API((char *)__FUNCTION__, 1202, ">>");
     if (!gp_stVifModRes)
@@ -1065,6 +1075,7 @@ MI_S32 MI_VIF_IMPL_Init(void)
     {
         DBG_ERR(1227, "DRV_VIF_Init failed!\n");
         MI_SYS_Proc_BugOn(1228);
+        pstModRes->u8InitCnt = 0;
         s32Ret = E_MI_ERR_FAILED;
         goto exit;
     }
@@ -1080,6 +1091,8 @@ MI_S32 MI_VIF_IMPL_Init(void)
     if (MI_VIF_MODPARAM_ModuleCtlInit())
     {
         DBG_ERR(1245, "VIF Module Control Attr init fail \n");
+        s32Ret = MI_ERR_VIF_NOMEM;
+        goto fail;
     }
     if (pstModRes->pstModuleCtlAttr->u32VifClkRate)
     {
@@ -1094,10 +1107,18 @@ MI_S32 MI_VIF_IMPL_Init(void)
     if (_MI_VIF_IMPL_DrvResInit())
     {
         s32Ret = E_MI_ERR_FAILED;
-        goto exit;
+        goto fail;
     }
     MI_VIF_WORK_ThreadWqInit(&g_stVifWorkPool, 95, "MiVifThreadWq");
     g_mi_sensor_internal_apis.DRV_SENSOR_IF_SkipFrameCbRegister(VifToSnrCb);
+    goto exit;
+
+fail:
+    MI_VIF_MODPARAM_ModuleCtlDeInit();
+    CamOsMutexDestroy(&pstModRes->stMutex);
+    CamOsMutexDestroy(&pstModRes->stUserSnrShutterGain.stMutex);
+    MI_VIF_DRVCFG_Deinit();
+    pstModRes->u8InitCnt = 0;
 
 exit:
     MI_VIF_DEBUG_API((char *)__FUNCTION__, 1272, "<<");
@@ -1110,8 +1131,7 @@ MI_S32 MI_VIF_IMPL_DeInit(void)
     MI_VIF_IMPL_ModRes_t *pstModRes = gp_stVifModRes;
 
     MI_VIF_DEBUG_API((char *)__FUNCTION__, 1281, ">>");
-    g_mi_sensor_internal_apis.DRV_SENSOR_IF_SkipFrameCbUnRegister();
-    if (!pstModRes->u8InitCnt)
+    if (!pstModRes || !pstModRes->u8InitCnt)
     {
         DBG_WRN(1287, "already DeInit\n");
         return MI_SUCCESS;
@@ -1123,6 +1143,7 @@ MI_S32 MI_VIF_IMPL_DeInit(void)
         return MI_SUCCESS;
     }
     DBG_INFO(1296, "MI_VIF_IMPL_DeInit !\n");
+    g_mi_sensor_internal_apis.DRV_SENSOR_IF_SkipFrameCbUnRegister();
     _MI_VIF_IMPL_DeInitAllGroupDevPort();
     DBG_KMSG(1299, "DRV_VIF_Deinit");
     if (MI_VIF_DRVCFG_Deinit())
@@ -1177,6 +1198,28 @@ MI_S32 MI_VIF_IMPL_UnLockDev(MI_VIF_IMPL_DevRes_t *pstDevInfo)
     return MI_SUCCESS;
 }
 
+static void _MI_VIF_IMPL_GroupDevFree(MI_VIF_IMPL_GroupRes_t *pstGroupRes)
+{
+    MI_VIF_IMPL_DevRes_t *pstDevRes;
+    MI_S32 s32Ret;
+    MI_U32 i;
+
+    for (i = 0; i < MI_VIF_DEV_NUM_PER_GROUP; i++)
+    {
+        pstDevRes = &pstGroupRes->stDevRes[i];
+        if (pstDevRes->hMiDev)
+        {
+            s32Ret = g_mi_sys_internal_apis.mi_sys_UnRegisterDev(pstDevRes->hMiDev);
+            if (s32Ret)
+            {
+                DBG_ERR(1637, "mi_sys_UnRegisterDev dev%d ret%X\n", i, s32Ret);
+            }
+        }
+        CamOsRwsemDeinit(&pstDevRes->stDevMutex);
+        CamOsMemset(pstDevRes, 0, sizeof(*pstDevRes));
+    }
+}
+
 MI_S32 MI_VIF_IMPL_CreateDevGroup(MI_VIF_GROUP GroupId, MI_VIF_GroupAttr_t *pstGroupAttr)
 {
     MI_VIF_IMPL_ModuleCtlAttr_t *pstCtlAttr = gp_stVifModRes->pstModuleCtlAttr;
@@ -1221,7 +1264,8 @@ MI_S32 MI_VIF_IMPL_CreateDevGroup(MI_VIF_GROUP GroupId, MI_VIF_GroupAttr_t *pstG
         if (!pstModuleDevInfo)
         {
             DBG_ERR(1398, "Group %d, dev %d alloc sys moduleinfo fail \n", GroupId, i);
-            continue;
+            s32Ret = MI_ERR_VIF_NOMEM;
+            goto fail;
         }
         CamOsMemset(pstModuleDevInfo, 0, sizeof(*pstModuleDevInfo));
         pstModuleDevInfo->eModuleId = E_MI_MODULE_ID_VIF;
@@ -1254,32 +1298,42 @@ MI_S32 MI_VIF_IMPL_CreateDevGroup(MI_VIF_GROUP GroupId, MI_VIF_GroupAttr_t *pstG
 
         pstDevRes->hMiDev = g_mi_sys_internal_apis.mi_sys_RegisterDev(pstModuleDevInfo, pstDevRes, gp_stVifModDbgParams,
                                                                       MI_DEVICE_GetSelfDir_vif());
+        CamOsMemRelease(pstModuleDevInfo);
         if (!pstDevRes->hMiDev)
         {
             DBG_ERR(1438, "register dev%d Fail\n", i);
+            s32Ret = E_MI_ERR_FAILED;
+            goto fail;
         }
-        else if (!pstCtlAttr->bSupportIrq)
+        if (!pstCtlAttr->bSupportIrq)
         {
             pstDevRes->bUseTimer = TRUE;
         }
-        CamOsMemRelease(pstModuleDevInfo);
     }
 
     s32Ret = _MI_VIF_IMPL_GroupCfg(GroupId, pstGroupAttr);
     if (s32Ret)
     {
-        goto exit;
+        goto fail;
     }
     s32Ret = MI_VIF_DRVCFG_GroupEnable(GroupId);
     if (s32Ret)
     {
-        goto exit;
+        pstGroupRes->bEnable = TRUE;
+        MI_VIF_DRVCFG_GroupDisable(GroupId);
+        pstGroupRes->bEnable = FALSE;
+        goto fail;
     }
     pstGroupRes->u32GroupMapCnt = pstGroupRes->u32InputNum;
     pstGroupRes->bCreate = TRUE;
     pstGroupRes->bEnable = TRUE;
     pstGroupRes->u8GroupId = GroupId;
     CamOsMemcpy(&pstGroupRes->stGroupAttr, pstGroupAttr, sizeof(pstGroupRes->stGroupAttr));
+    goto exit;
+
+fail:
+    _MI_VIF_IMPL_InputNodeFree(pstGroupRes);
+    _MI_VIF_IMPL_GroupDevFree(pstGroupRes);
 
 exit:
     MI_VIF_DEBUG_API((char *)__FUNCTION__, 1475, "<<");
@@ -1406,24 +1460,7 @@ MI_S32 MI_VIF_IMPL_DestroyDevGroup(MI_VIF_GROUP GroupId, MI_BOOL bForce)
         _MI_VIF_IMPL_InputNodeFree(pstGroupRes);
     }
 
-    for (i = 0; i < MI_VIF_DEV_NUM_PER_GROUP; i++)
-    {
-        pstDevRes = &pstGroupRes->stDevRes[i];
-        if (!pstDevRes->hMiDev)
-        {
-            DBG_ERR(1632, "NULL pointer!!!\n");
-            return MI_ERR_VIF_INVALID_NULL_PTR;
-        }
-        s32Ret = g_mi_sys_internal_apis.mi_sys_UnRegisterDev(pstDevRes->hMiDev);
-        if (s32Ret)
-        {
-            DBG_ERR(1637, "mi_sys_UnRegisterDev dev%d ret%X\n", i, s32Ret);
-        }
-        CamOsRwsemDeinit(&pstDevRes->stDevMutex);
-        CamOsMemset(pstDevRes, 0, sizeof(*pstDevRes));
-        pstDevRes->hMiDev = NULL;
-    }
-
+    _MI_VIF_IMPL_GroupDevFree(pstGroupRes);
     pstGroupRes->u8GroupId = 0xff;
     pstGroupRes->bCreate = FALSE;
     pstGroupRes->bEnable = FALSE;
@@ -1491,9 +1528,9 @@ MI_S32 MI_VIF_IMPL_SetDevAttr(MI_VIF_DEV DevId, MI_VIF_DevAttr_t *pstDevAttr)
         DBG_ERR(1717, "Device is enable status, cannot change DevAttr, need MI_VIF_DisableDevfirst \n");
         goto exit;
     }
-    if (_MI_VIF_IMPL_DevCfg(DevId, &stDevAttr))
+    s32Ret = _MI_VIF_IMPL_DevCfg(DevId, &stDevAttr);
+    if (s32Ret)
     {
-        s32Ret = E_MI_ERR_FAILED;
         goto exit;
     }
     CamOsMemcpy(&pstDevRes->stDevAttr, &stDevAttr, sizeof(stDevAttr));
@@ -1564,7 +1601,8 @@ MI_S32 MI_VIF_IMPL_EnableDev(MI_VIF_DEV DevId)
     if (!pstDevRes->hMiDev)
     {
         DBG_ERR(1806, "NULL pointer!!!\n");
-        return MI_ERR_VIF_INVALID_NULL_PTR;
+        s32Ret = MI_ERR_VIF_INVALID_NULL_PTR;
+        goto exit;
     }
     MI_BUG_ON(1807, g_mi_sys_internal_apis.mi_sys_EnableChannel(pstDevRes->hMiDev, 0));
 
@@ -1613,7 +1651,8 @@ MI_S32 MI_VIF_IMPL_DisableDev(MI_VIF_DEV DevId)
     if (!pstDevRes->hMiDev)
     {
         DBG_ERR(1861, "NULL pointer!!!\n");
-        return MI_ERR_VIF_INVALID_NULL_PTR;
+        s32Ret = MI_ERR_VIF_INVALID_NULL_PTR;
+        goto exit;
     }
     MI_BUG_ON(1862, g_mi_sys_internal_apis.mi_sys_DisableChannel(pstDevRes->hMiDev, 0));
 
@@ -1747,7 +1786,8 @@ MI_S32 MI_VIF_IMPL_EnableOutputPort(MI_VIF_DEV DevId, MI_VIF_PORT PortId)
     if (!pstDevRes->hMiDev)
     {
         DBG_ERR(2008, "NULL pointer!!!\n");
-        return MI_ERR_VIF_INVALID_NULL_PTR;
+        s32Ret = MI_ERR_VIF_INVALID_NULL_PTR;
+        goto exit;
     }
     MI_BUG_ON(2009, g_mi_sys_internal_apis.mi_sys_EnableOutputPort(pstDevRes->hMiDev, 0, 0, PortId));
     stBufExtraConfig.u16BufHAlignment = 16;
@@ -2124,8 +2164,9 @@ MI_S32 MI_VIF_IMPL_CallBackTaskUnRegister(MI_VIF_DEV DevId, MI_VIF_IMPL_Internal
             if (pstNode)
             {
                 DBG_ENTER(2433, "List CallBack func %px, Set func %px \n", pstNode->stCallBackParam.pfnCallBackFunc,
-                          pstNode->stCallBackParam.pfnCallBackFunc);
-                if (pstNode->stCallBackParam.pfnCallBackFunc == pCallBackParam->stCallBackParam.pfnCallBackFunc)
+                          pCallBackParam->stCallBackParam.pfnCallBackFunc);
+                if (pstNode->stCallBackParam.pfnCallBackFunc == pCallBackParam->stCallBackParam.pfnCallBackFunc
+                    && pstNode->stCallBackParam.u64Data == pCallBackParam->stCallBackParam.u64Data)
                 {
                     CamOsSpinLockIrqSave(pstSpinLock);
                     CAM_OS_LIST_DEL(pos);
@@ -2235,6 +2276,7 @@ static MI_S32 _MI_VIF_IMPL_SetForceFrameCntParam(MI_VIF_DEV DevId, MI_U32 u32Dat
     }
     if (!pstDevRes->stSleepModeParams.bSleepEnable)
     {
+        s32Ret = MI_ERR_VIF_NOT_SUPPORT;
         DBG_ERR(2554, "dev %d, sensor currently sleep disable, not support\n", DevId);
         goto exit;
     }

@@ -3,6 +3,7 @@
 #include "../../../inc/csi/drv_csi.h"
 #include "../../../inc/csi/drv_csi_isr.h"
 #include "../../../../hal/pub/hal_csi_pub.h"
+#include "../../../../hal/chip/ifado/inc/hal_csi.h"
 
 u32 g_csiErrIntCount[3][15];
 
@@ -10,6 +11,9 @@ u32 g_csiRptIntCount[3][7];
 
 s32 DRV_CSI_ISR_IntShow(u32 nSnrPad, void *m)
 {
+    if (nSnrPad >= CSI_PAD_NUM)
+        return -1;
+
     CamProcSeqPrintf(m, "%s\t: %d\n", "DT", g_csiErrIntCount[nSnrPad][0]);
     CamProcSeqPrintf(m, "%s\t: %d\n", "PA_LENS", g_csiErrIntCount[nSnrPad][1]);
     CamProcSeqPrintf(m, "%s\t: %d\n", "PH_LENS", g_csiErrIntCount[nSnrPad][2]);
@@ -152,7 +156,7 @@ s32 DRV_CSI_ISR_IsrHandler(u32 nSnrPad, void *para)
         if (u32RptStatus & (0x1 << 4))
         {
             u32RptClear |= (0x1 << 4);
-            g_csiRptIntCount[nSnrPad][3]++;
+            g_csiRptIntCount[nSnrPad][4]++;
         }
         if (u32RptStatus & (0x1 << 5))
         {

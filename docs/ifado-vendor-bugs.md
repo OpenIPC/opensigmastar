@@ -89,3 +89,41 @@ Locations are relative to `kernel/ifado/`.
 |---|---|---|---|---|
 | B | fixed | `impl/sys/mi_sys_impl.c` `MI_SYS_IMPL_CheckExitReady` | The device counter is not reset between rounds, so a device that goes away late is never noticed. |  |
 | B | fixed | `impl/sys/mi_sys_impl.c` `MI_SYS_IMPL_Exit` | When a device is still registered the cleanup stops half way and its threads go on in freed memory after `rmmod`. | the threads are ended now; `rmmod` waits for a task that hangs in the hardware, and the memory of such a device is not given back |
+
+## CSI
+
+| Class | Status | Location | Problem | Note |
+|---|---|---|---|---|
+| A | fixed | `impl/sensor/drv/src/common/csi/drv_csi_isr.c` `DRV_CSI_ISR_IsrHandler` | Frames of virtual channel 2 are counted for channel 3. |  |
+| A | fixed | `impl/sensor/drv/src/linux/csi/drv_csi_module.c` `DRV_CSI_ISR` | The events of the first receiver are handled a second time as those of pad 1, which has no receiver. |  |
+| B | fixed | `impl/sensor/drv/src/linux/csi/drv_csi_module.c` DRV_CSI_MODULE_Init, DRV_CSI_MODULE_Deinit | The interrupts are requested before the registers are mapped and freed after they are unmapped; a failed start keeps them. |  |
+| B | fixed | `impl/sensor/drv/src/linux/csi/drv_csi_module.c` `DRV_CSI_MODULE_Init` | The lane count from the device tree is not checked against the lane tables. |  |
+| B | fixed | `impl/sensor/hal/chip/ifado/src/hal_csi.c` `HalCsiMacUserDef` | The pad number is used as the receiver number, so pad 2 is outside the table. | nothing calls it |
+| B | fixed | `impl/sensor/drv/src/common/csi/drv_csi_clk.c` | A failed clock start leaves the earlier clocks on; the clock query does not check the pad. |  |
+
+## VIF
+
+| Class | Status | Location | Problem | Note |
+|---|---|---|---|---|
+| A | fixed | `impl/vif/mi/mi_vif_impl.c` `_MI_VIF_IMPL_GroupStitchCfg` | The stitch mask from the application is not checked; a bit above 2 uses memory behind the input table. | such a mask is refused |
+| A | fixed | `impl/vif/mi/mi_vif_impl.c` `_MI_VIF_IMPL_MultiChnDevCfg` | The HDR fusion type from the application is a loop limit without a check. |  |
+| A | fixed | `interface/src/vif/vif_ioctl.c` MI_VIF_IOCTL_CustFunction, MI_VIF_IOCTL_CallBackTaskRegister | An application can set the address that the kernel calls at the end of a frame. | only kernel modules may do that now; the user library never sends these commands |
+| A | fixed | `impl/vif/mi/mi_vif_pass.c` `MI_VIF_PASS_OnBindOutputPort` | A refused realtime binding leaves the device locked. |  |
+| A | fixed | `impl/vif/mi/mi_vif_impl.c` `MI_VIF_IMPL_DeInit` | The sensor callback is removed when the first of several applications exits. |  |
+| A | fixed | `impl/vif/mi/mi_vif_impl.c` `_MI_VIF_IMPL_SetForceFrameCntParam` | Success is returned when the sensor is not in sleep mode and nothing was set. |  |
+| A | fixed | `impl/vif/mi/mi_vif_modparam.c` | Only the first of three test pattern groups is read, only the first output number gets its default, and the group count is not set before use. |  |
+| A | fixed | `impl/vif/mi/mi_vif_pass.c` `_MI_VIF_PASS_SetMultiPlaneFrameId` | The frame number of every HDR plane is written to the first plane. |  |
+| A | fixed | `impl/vif/mi/mi_vif_debug.c` | Debug commands: the group number is not checked, a remainder is taken with a divisor that can be zero, the height of an HDR dump is halved again for every plane, and failed mappings are used. |  |
+| A | fixed | `impl/vif/drv/src/common/drv_vif_debug.c`, `linux/init/vif/vif_init.c` | Writing to `/dev/vif`: the text is not terminated, words are read into 32 bytes without a limit, 32-bit values are read into 16-bit variables, and width and height of an output are swapped. |  |
+| A | fixed | `impl/vif/hal/chip/ifado/hal_vif.c` `HAL_VIF_ShowInfo` | A register value is used as an index into 8 names without a check. |  |
+| B | fixed | `impl/vif/hal/chip/ifado/hal_vif.c` HAL_VIF_ItuTdmEnable, HAL_VIF_ItuTdmConfig | The second input uses an address behind the table of two. |  |
+| B | fixed | `impl/vif/hal/chip/ifado/hal_vif.c` `HAL_VIF_GpioSelectWM` | Without a command queue the sensor switch can be set and never cleared. |  |
+| B | fixed | `impl/vif/drv/src/common/drv_vif_virtual.c` `DRV_VIF_VirtDeInit` | The lists of 4 of the 12 virtual channels are lost. |  |
+| B | fixed | `impl/vif/drv/src/common/drv_vif_api.c` `DRV_VIF_QueryOutputInfo` | Only 4 bytes of the status are cleared. |  |
+| B | fixed | `impl/vif/drv/src/linux/drv_vif_module.c` `drv_vif_module_insmod` | A failed start keeps its interrupts and memory. |  |
+| B | fixed | `impl/vif/mi/mi_vif_impl.c` MI_VIF_IMPL_EnableDev, MI_VIF_IMPL_DisableDev, MI_VIF_IMPL_EnableOutputPort | An error returns with the device lock held. |  |
+| B | fixed | `impl/vif/mi/mi_vif_impl.c` MI_VIF_IMPL_Init, MI_VIF_IMPL_CreateDevGroup, _MI_VIF_IMPL_DevCfg | Failed steps are skipped, or their parts stay registered. |  |
+| B | fixed | `impl/vif/mi/mi_vif_workpool.c` | A failed allocation is used, two devices can take the same slot, and pending work is lost on exit. |  |
+| B | fixed | `impl/vif/mi/mi_vif_pass.c` | Three functions use a pointer before its NULL check. |  |
+| B | open | `impl/vif/hal/chip/ifado/hal_vif.c` `HAL_VIF_AffClkEnable` | Switching on the clock of any line FIFO resets the first one. | may be intended: the bit names also allow that all inputs feed the first FIFO; needs two sensors on a camera |
+| C | not a bug | `impl/vif/mi/mi_vif_impl.c` `MI_VIF_IMPL_CallBackTaskRegister` | Callbacks stay registered when an application is killed. | only kernel modules register them, and they are not tied to an application |

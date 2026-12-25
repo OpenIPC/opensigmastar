@@ -116,25 +116,22 @@ void DRV_VIF_VirtDeInit(void)
     VifVirtChnItem_t *chn, *chn_tmp;
     u32 i;
 
+    for (i = 0; i < VIF_VIRT_CHN_MAX; i++)
+    {
+        g_virt.chn_list[i].check_key = 0;
+        CAM_OS_LIST_FOR_EACH_ENTRY_SAFE(item, tmp, &g_virt.chn_list[i].check_list, list_node)
+        {
+            CAM_OS_LIST_DEL(&item->list_node);
+            CamOsMemRelease(item);
+        }
+    }
+
     for (i = 0; i < 8; i++)
     {
         VifSubdev_t *sd  = DRV_VIF_GetSubDevHandle(E_VIF_DEVICE_TYPE_CHN, i);
         chn_params *priv = sd->subdev_priv;
 
-        g_virt.chn_list[i].check_key = 0;
-        priv->virt_list.check_key    = 0;
-
-        if (!CAM_OS_LIST_EMPTY(&g_virt.chn_list[i].check_list))
-        {
-            CAM_OS_LIST_FOR_EACH_ENTRY_SAFE(item, tmp, &g_virt.chn_list[i].check_list, list_node)
-            {
-                if (item->type)
-                {
-                    CAM_OS_LIST_DEL(&item->list_node);
-                    CamOsMemRelease(item);
-                }
-            }
-        }
+        priv->virt_list.check_key = 0;
         if (!CAM_OS_LIST_EMPTY(&priv->virt_list.check_list))
         {
             CAM_OS_LIST_FOR_EACH_ENTRY_SAFE(item, tmp, &priv->virt_list.check_list, list_node)
