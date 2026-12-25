@@ -74,6 +74,15 @@ struct _reg_reg_hevc_
         uint32 hevc_4;
     };
     uint32 hevc_4_addr;
+    union
+    {
+        struct
+        {
+            uint32 reg_hevc_reserved_5 : 32;
+        };
+        uint32 hevc_5;
+    };
+    uint32 hevc_5_addr;
 };
 
 typedef struct _reg_reg_hevc_ reg_reg_hevc;

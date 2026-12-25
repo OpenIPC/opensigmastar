@@ -63,13 +63,13 @@ extern uint64 g_u64Remainder;
         if ((ptr) != NULL)                                                   \
         {                                                                    \
             CamOsMemRelease(ptr);                                            \
+            (ptr) = NULL;                                                    \
             g_s32VenMemAllcReleaseCnt--;                                     \
         }                                                                    \
         else                                                                 \
         {                                                                    \
             CamOsPrintf("[%s:%u] MemFree ERR\n", __FUNCTION__, (line));      \
         }                                                                    \
-        (ptr) = NULL;                                                        \
     } while (0)
 
 typedef enum

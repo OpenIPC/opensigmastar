@@ -195,6 +195,51 @@ struct _reg_reg_ven1_
     {
         struct
         {
+            uint32 reg_ven_emi_ext_0 : 32;
+        };
+        uint32 emi_ext_0;
+    };
+    uint32 emi_ext_0_addr;
+    union
+    {
+        struct
+        {
+            uint32 reg_ven_emi_ext_1 : 32;
+        };
+        uint32 emi_ext_1;
+    };
+    uint32 emi_ext_1_addr;
+    union
+    {
+        struct
+        {
+            uint32 reg_ven_emi_ext_2 : 32;
+        };
+        uint32 emi_ext_2;
+    };
+    uint32 emi_ext_2_addr;
+    union
+    {
+        struct
+        {
+            uint32 reg_ven_emi_ext_3 : 32;
+        };
+        uint32 emi_ext_3;
+    };
+    uint32 emi_ext_3_addr;
+    union
+    {
+        struct
+        {
+            uint32 reg_ven_emi_ext_4 : 32;
+        };
+        uint32 emi_ext_4;
+    };
+    uint32 emi_ext_4_addr;
+    union
+    {
+        struct
+        {
             uint32 reg_ven_intc_irq : 32;
         };
         uint32 irq_2;
@@ -546,6 +591,17 @@ struct _reg_reg_ven1_
     {
         struct
         {
+            uint32 reg_ven_lf_imi_3_buf_len_min1 : 12;
+            uint32 lf_lbuf_3_rsvd_2 : 4;
+            uint32 reg_ven_lf_imi_3_start_addr : 16;
+        };
+        uint32 lf_lbuf_3;
+    };
+    uint32 lf_lbuf_3_addr;
+    union
+    {
+        struct
+        {
             uint32 reg_ven_sse_load_start_addr : 32;
         };
         uint32 sse_buf_0;
@@ -594,6 +650,124 @@ struct _reg_reg_ven1_
         uint32 gop_buf_2;
     };
     uint32 gop_buf_2_addr;
+    union
+    {
+        struct
+        {
+            uint32 reg_ven_lf_imi_4_buf_len_min1 : 9;
+            uint32 lf_lbuf_4_rsvd_2 : 7;
+            uint32 reg_ven_lf_imi_4_start_addr : 16;
+        };
+        uint32 lf_lbuf_4;
+    };
+    uint32 lf_lbuf_4_addr;
+    union
+    {
+        struct
+        {
+            uint32 reg_ven_lf_imi_5_buf_len_min1 : 10;
+            uint32 lf_lbuf_5_rsvd_2 : 6;
+            uint32 reg_ven_lf_imi_5_start_addr : 16;
+        };
+        uint32 lf_lbuf_5;
+    };
+    uint32 lf_lbuf_5_addr;
+    union
+    {
+        struct
+        {
+            uint32 reg_ven_blk_sad_dump_len_min1 : 10;
+            uint32 reg_ven_blk_sad_dump_en : 1;
+            uint32 reg_ven_sad_w_en : 1;
+            uint32 reg_ven_sad_r_en : 1;
+            uint32 reg_ven_rec_mode_0 : 1;
+            uint32 reg_ven_rec_mode_1 : 1;
+            uint32 sad_buf_0_rsvd_7 : 17;
+        };
+        uint32 sad_buf_0;
+    };
+    uint32 sad_buf_0_addr;
+    union
+    {
+        struct
+        {
+            uint32 reg_ven_sad_r_ring_start : 32;
+        };
+        uint32 sad_buf_1;
+    };
+    uint32 sad_buf_1_addr;
+    union
+    {
+        struct
+        {
+            uint32 reg_ven_sad_r_ring_end : 32;
+        };
+        uint32 sad_buf_2;
+    };
+    uint32 sad_buf_2_addr;
+    union
+    {
+        struct
+        {
+            uint32 reg_ven_sad_w_ring_start : 32;
+        };
+        uint32 sad_buf_3;
+    };
+    uint32 sad_buf_3_addr;
+    union
+    {
+        struct
+        {
+            uint32 reg_ven_sad_w_ring_end : 32;
+        };
+        uint32 sad_buf_4;
+    };
+    uint32 sad_buf_4_addr;
+    union
+    {
+        struct
+        {
+            uint32 reg_ven_sad_r_start_addr : 32;
+        };
+        uint32 sad_buf_5;
+    };
+    uint32 sad_buf_5_addr;
+    union
+    {
+        struct
+        {
+            uint32 reg_ven_sad_buf_6 : 32;
+        };
+        uint32 sad_buf_6;
+    };
+    uint32 sad_buf_6_addr;
+    union
+    {
+        struct
+        {
+            uint32 reg_ven_sad_w_start_addr : 32;
+        };
+        uint32 sad_buf_7;
+    };
+    uint32 sad_buf_7_addr;
+    union
+    {
+        struct
+        {
+            uint32 reg_ven_sad_buf_8 : 32;
+        };
+        uint32 sad_buf_8;
+    };
+    uint32 sad_buf_8_addr;
+    union
+    {
+        struct
+        {
+            uint32 reg_ven_blk_sad_dump_start_addr : 32;
+        };
+        uint32 sad_buf_9;
+    };
+    uint32 sad_buf_9_addr;
     union
     {
         struct
@@ -1393,6 +1567,44 @@ struct _reg_reg_ven1_
         uint32 cmdq_irq_3;
     };
     uint32 cmdq_irq_3_addr;
+    union
+    {
+        struct
+        {
+            uint32 reg_ven_ref_buf_ext_0 : 32;
+        };
+        uint32 ref_buf_ext_0;
+    };
+    uint32 ref_buf_ext_0_addr;
+    union
+    {
+        struct
+        {
+            uint32 reg_ven_ref_y_ring_size : 24;
+            uint32 ref_buf_ext_1_rsvd_2 : 8;
+        };
+        uint32 ref_buf_ext_1;
+    };
+    uint32 ref_buf_ext_1_addr;
+    union
+    {
+        struct
+        {
+            uint32 reg_ven_ref_c_ring_size : 24;
+            uint32 ref_buf_ext_2_rsvd_2 : 8;
+        };
+        uint32 ref_buf_ext_2;
+    };
+    uint32 ref_buf_ext_2_addr;
+    union
+    {
+        struct
+        {
+            uint32 reg_ven_ref_buf_ext_3 : 32;
+        };
+        uint32 ref_buf_ext_3;
+    };
+    uint32 ref_buf_ext_3_addr;
     union
     {
         struct

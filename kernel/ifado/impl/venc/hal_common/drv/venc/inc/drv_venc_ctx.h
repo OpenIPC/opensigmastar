@@ -15,7 +15,7 @@ typedef struct
     codec_status_e eCodecStatus;
     E_DRV_INST_STATUS eInstStatus;
     void *pVencOps;
-    E_CODEC_RET (*funcHalVencOpsEncBuf)(void *);
+    E_CODEC_RET (*funcHalVencOpsEncBuf)(void *, void *);
     E_CODEC_RET (*funcHalVencOpsEncCfg)(void *);
     E_CODEC_RET (*funcHalVencOpsEncDone)(void *, ST_HalCurFrameDoneInfo *);
     E_CODEC_RET (*funcHalVencOpsRelease)(void *);
@@ -23,7 +23,7 @@ typedef struct
     E_CODEC_RET (*funcHalVencRcSeqInit)(ST_HalSeqParam *, ST_HalFrameParam *, void *, uint8, uint8 *);
     E_CODEC_RET (*funcHalVencRcFire)(ST_HalSeqParam *, ST_HalFrameParam *, void *);
     E_CODEC_RET (*funcHalVencRcDone)(ST_HalSeqParam *, ST_HalFrameParam *, void *, E_VCODEC_TYPE);
-    E_CODEC_RET (*funcHalVencRcInit)(E_VCODEC_TYPE, uint8, void **);
+    E_CODEC_RET (*funcHalVencRcInit)(E_VCODEC_TYPE, ST_HalSeqParam *, void **, ST_HalFrameParam *, uint8 *);
     ST_HalSeqParam stSeqParam;
     ST_HalFrameParam stFrameParam;
     void *pstRcSeqParam;
@@ -55,7 +55,15 @@ typedef struct
 
 void DrvVencDumpBuffer(ST_DrvVencCtx *pstCtx, const uint8 *pu8Path);
 
+E_CODEC_RET _DrvVencCtxSetDefaultSeqParam(ST_HalSeqParam *pstSeqParam, E_VCODEC_TYPE eVencEngType, ST_DrvVencUserCfg *pstUserCfg);
+
+E_CODEC_RET DrvVencCtxSetHwAdvanceConfig(ST_DrvVencCtx *pstCtx, uint8 u8RestFlag);
+
 E_CODEC_RET DrvVencCtxInitRegMapBufAddr(ST_DrvVencCtx *pstCtx);
+
+E_CODEC_RET DrvVencCtxForceIFrame(ST_DrvVencCtx *pstCtx);
+
+E_CODEC_RET DrvVencCtxIntraRefresh(ST_DrvVencCtx *pstCtx);
 
 E_CODEC_RET DrvVencCtxEncFire(ST_DrvVencCtx *pstCtx);
 
@@ -72,5 +80,9 @@ E_CODEC_RET DrvVencCtxStreamOn(ST_DrvVencCtx *pstCtx);
 E_CODEC_RET DrvVencCtxStreamOff(ST_DrvVencCtx *pstCtx);
 
 E_CODEC_RET DrvVencCtxAcquire(void *pstDrvVencDev, ST_DrvVencCtx **ppstCtx, E_VCODEC_TYPE eVencEngType, uint32 u32InstId, ST_DrvVencUserCfg *pstUserCfg);
+
+E_CODEC_RET DrvVencCtxSetVenParaCfgUpdatePath(ST_DrvVencCtx *pstCtx, uint8 *pu8Path);
+
+E_CODEC_RET DrvVencCtxOutputVenParaCfg(ST_DrvVencCtx *pstCtx, uint8 *pu8Path);
 
 #endif

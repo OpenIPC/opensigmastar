@@ -2342,22 +2342,37 @@ struct _reg_reg_ven0_
     {
         struct
         {
-            uint32 reg_ven_deflicker_sad_count : 14;
-            uint32 deflicker_3_rsvd_2 : 18;
+            uint32 reg_ven_sad_max_mode : 2;
+            uint32 reg_ven_sad_min_mode : 2;
+            uint32 sad_thr_0_rsvd_3 : 28;
         };
-        uint32 deflicker_3;
+        uint32 sad_thr_0;
     };
-    uint32 deflicker_3_addr;
+    uint32 sad_thr_0_addr;
     union
     {
         struct
         {
-            uint32 reg_ven_deflicker_sad_sum : 22;
-            uint32 deflicker_4_rsvd_2 : 10;
+            uint32 reg_ven_sad_thr_7 : 8;
+            uint32 reg_ven_sad_thr_6 : 8;
+            uint32 reg_ven_sad_thr_5 : 8;
+            uint32 reg_ven_sad_thr_4 : 8;
         };
-        uint32 deflicker_4;
+        uint32 sad_thr_1;
     };
-    uint32 deflicker_4_addr;
+    uint32 sad_thr_1_addr;
+    union
+    {
+        struct
+        {
+            uint32 reg_ven_sad_thr_3 : 8;
+            uint32 reg_ven_sad_thr_2 : 8;
+            uint32 reg_ven_sad_thr_1 : 8;
+            uint32 reg_ven_sad_thr_0 : 8;
+        };
+        uint32 sad_thr_2;
+    };
+    uint32 sad_thr_2_addr;
     union
     {
         struct
@@ -2441,6 +2456,15 @@ struct _reg_reg_ven0_
         uint32 reserved_3_sw;
     };
     uint32 reserved_3_sw_addr;
+    union
+    {
+        struct
+        {
+            uint32 reg_ven0_reserved_4_sw : 32;
+        };
+        uint32 reserved_4_sw;
+    };
+    uint32 reserved_4_sw_addr;
 };
 
 typedef struct _reg_reg_ven0_ reg_reg_ven0;

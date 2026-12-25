@@ -8,6 +8,7 @@
 #include "../../../inc/reg/reg_hevc.h"
 #include "../../../inc/reg/reg_ven0.h"
 #include "../../../inc/reg/reg_ven1.h"
+#include "../../../inc/reg/reg_ven_udma.h"
 #include "cam_os_wrapper.h"
 #include "hal_venc_extend_syntax.h"
 
@@ -1031,6 +1032,8 @@ typedef struct
     reg_reg_av1 stRegAv1;
     reg_reg_avc stRegAvc;
     reg_reg_hevc stRegHevc;
+    reg_reg_ven_udma stRegUdma;
+    reg_reg_ven_udma_ctrl stRegUdmaCtrl;
 } ST_HalVencHwReg;
 
 typedef struct

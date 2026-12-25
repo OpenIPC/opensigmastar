@@ -10,6 +10,8 @@
 
 extern uint32 g_u32ScdnMode;
 
+extern uint8 g_u8VenParaCfgPath[128];
+
 extern uint16 g_u16VenMiuPChn;
 
 typedef enum
