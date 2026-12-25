@@ -9,4 +9,6 @@ void Hal_cmdq_SetBank(halCmdqIpSupport eIpNum, long unsigned int u32BankAddr);
 
 s32 Hal_cmdq_GetBridgeGroup(MHAL_CMDQ_BridgeIP_e bridgeIp);
 
+void Hal_cmdq_ResetXiuPipe(halCmdqIpSupport eIpNum);
+
 #endif
