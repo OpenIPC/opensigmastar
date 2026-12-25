@@ -2299,7 +2299,7 @@ int IQ_Patch_SpikeNR(iq_handle_t *handle)
 
     u8NRDeSpikeRatio = IQ_TEMP_RATIO(handle, u8NRDeSpikeRatio, 50);
     IQ_U8(handle->iq_sub.IQ_SpikeNR, SpikeNR, DBG_IQ_SpikeNR_NR_COEF)[0] =
-        IQ_MIN(IQ_U8(handle->iq_sub.IQ_SpikeNR, SpikeNR, DBG_IQ_SpikeNR_NR_COEF)[0] * u8NRDeSpikeRatio / 50, 15);
+        IQ_MIN(IQ_U8(handle->iq_sub.IQ_SpikeNR, SpikeNR, DBG_IQ_SpikeNR_NR_COEF)[0] * u8NRDeSpikeRatio / 50, 16);
     return 0;
 }
 
