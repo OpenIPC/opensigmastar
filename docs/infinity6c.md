@@ -342,9 +342,9 @@ streaming tests also ran with SigmaStar's module.
   without errors. In a dark room the picture is noisy and purple, with SigmaStar's
   module and libraries as well as with ours. It was not tried in good light.
 
-- **Neural network unit:** a face detection model, compiled with SigmaStar's tools, gives
-  the same output for six pictures over ten rounds with SigmaStar's module and library,
-  with our library, and with our module and library.
+- **Neural network unit:** a face detection model and YOLOv8n, compiled with SigmaStar's
+  tools, give the same output for six pictures, over ten and three rounds, with our module
+  and either library. The first also gives it with SigmaStar's module.
 - **Detection libraries:** `libMD_LINUX`, `libOD_LINUX`, `libVG_LINUX` and `libmi_ive`
   pass their tests with the hardware unit, up to and above its limit of 2048 pixels.
 - **Detection archives:** the five ncnn archives give the same results on the camera as
