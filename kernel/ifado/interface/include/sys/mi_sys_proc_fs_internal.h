@@ -36,7 +36,7 @@ MI_S32 MI_COMMON_GetPoll(MI_COMMON_PollFile_t **ppstPollFile, MI_COMMON_PollFlag
 
 MI_S32 MI_COMMON_ReleasePollFd(MI_COMMON_PollFile_t **ppstPollFile);
 
-void *MI_SYS_FileGet(MI_S32 s32Fd);
+void *MI_SYS_FileGet(MI_S32 s32Fd, MI_U32 u32Major);
 
 void *MI_SYS_FilePrivGet(void *filp);
 

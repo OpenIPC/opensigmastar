@@ -1,3 +1,4 @@
+#include <linux/module.h>
 #include "cam_os_wrapper.h"
 #include "mi_common_datatype.h"
 #include "../../interface/include/sys/mi_sys_proc_fs_internal.h"
@@ -38,10 +39,16 @@ MI_S32 MI_COMMON_WakeUpClient(MI_COMMON_PollFile_t **ppstPollFile)
 
 static int MI_COMMON_Open(void *handle)
 {
-    MI_COMMON_PollFileWrapper_t *f = CamOsMemAlloc(sizeof(MI_COMMON_PollFileWrapper_t));
+    MI_COMMON_PollFileWrapper_t *f;
 
+    if (!try_module_get(THIS_MODULE))
+    {
+        return MI_ERR_SYS_FAILED;
+    }
+    f = CamOsMemAlloc(sizeof(MI_COMMON_PollFileWrapper_t));
     if (!f)
     {
+        module_put(THIS_MODULE);
         return MI_ERR_SYS_FAILED;
     }
     CamOsWaitInit(&f->stPollWaitQueue);
@@ -103,6 +110,7 @@ int MI_COMMON_Release(void *handle)
     CamOsWaitDestroy(&f->stPollWaitQueue);
     CamOsMemRelease(f);
     CamOsSpinUnlockIrqRestore(&g_PollSpinlock);
+    module_put(THIS_MODULE);
     return 0;
 }
 
@@ -146,7 +154,7 @@ MI_S32 MI_COMMON_GetPoll(MI_COMMON_PollFile_t **ppstPollFile, MI_COMMON_PollFlag
     {
         return MI_ERR_SYS_NULL_PTR;
     }
-    filp = MI_SYS_FileGet(s32Fd);
+    filp = MI_SYS_FileGet(s32Fd, CAM_DEVICE_MAJOR(devno));
     if (!filp)
     {
         return MI_ERR_SYS_ILLEGAL_PARAM;

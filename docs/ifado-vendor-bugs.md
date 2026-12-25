@@ -73,6 +73,9 @@ Locations are relative to `kernel/ifado/`.
 | A | fixed | `impl/common/mi_common_modparam.c` `mi_common_ModParamDelete` | The pointer to the freed settings stays set; writing a bad path to /proc/mi_modules/mi_common/modparam leaves later readers with freed memory. |  |
 | A | fixed | `impl/common/mi_common_modparam.c` `MI_COMMON_MODPARAM_GETSTRING` | The buffer size is ignored, and a value that is not a string is printed through NULL. |  |
 | A | fixed | `impl/scl/mi_scl_modparam.c`, `impl/ai/mi_ai_impl.c` | Arrays of the JSON settings are read with the size in bytes as the number of entries. |  |
+| A | fixed | `interface/src/common/device.c`, `impl/sys/mi_sys_poll.c` | An open `/dev/mi_*` or `/dev/mi_poll` does not hold the module. `rmmod` right after `kill -9` of a streaming process crashes the kernel. | each open file holds the module that registered the device (`mi_ipu.ko` too); `rmmod` answers "busy" until the last release is done |
+| A | fixed | `linux/init/isp/ispmid_init.c`, `linux/init/sensor/csi_init.c`, `linux/init/sensor/sensor_init.c` | The misc devices name no owner either. |  |
+| A | fixed | `impl/sys/mi_sys_poll.c` `MI_COMMON_GetPoll` | The private data of any file descriptor from the application is used as a poll record. | only a file of `/dev/mi_poll` is accepted |
 
 ## VENC
 

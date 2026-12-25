@@ -1,5 +1,6 @@
 #include <linux/errno.h>
 #include <linux/kernel.h>
+#include <linux/module.h>
 #include <linux/string.h>
 #include "cam_os_wrapper.h"
 #include "cam_os_condition.h"
@@ -91,7 +92,8 @@ static MI_BOOL          g_bTaskInExiting;
 CamOsCondition_t        g_miTaskInExitingEvent;
 static struct CamClass *device_class;
 static CAM_OS_LIST_HEAD(device_list);
-static unsigned long device_minors[MI_DEVICE_MAX_MINOR / CAM_OS_BITS_PER_LONG];
+static unsigned long  device_minors[MI_DEVICE_MAX_MINOR / CAM_OS_BITS_PER_LONG];
+static struct module *device_owners[MI_DEVICE_MAX_MINOR];
 
 struct CamClass *MI_DEVICE_GetClass(void)
 {
@@ -131,7 +133,7 @@ MI_S32 MI_DEVICE_RemoteWrapper(unsigned short socid, MI_ModuleId_e module_id, in
     return -EINVAL;
 }
 
-int MI_DEVICE_Register(MI_DEVICE_Object_t *device)
+int MI_DEVICE_RegisterOwner(MI_DEVICE_Object_t *device, struct module *owner)
 {
     int err;
     int i;
@@ -156,11 +158,17 @@ int MI_DEVICE_Register(MI_DEVICE_Object_t *device)
         goto out;
     }
 
+    device_owners[device->minor] = owner;
     CAM_OS_LIST_ADD(&device->list, &device_list);
     err = 0;
 out:
     CamOsMutexUnlock(&device_mtx);
     return err;
+}
+
+int MI_DEVICE_Register(MI_DEVICE_Object_t *device)
+{
+    return MI_DEVICE_RegisterOwner(device, THIS_MODULE);
 }
 
 void MI_DEVICE_Unregister(MI_DEVICE_Object_t *device)
@@ -225,7 +233,12 @@ static int MI_DEVICE_Open(void *handle)
     {
         if (pos->minor == minor)
         {
+            if (!try_module_get(device_owners[minor]))
+            {
+                break;
+            }
             o                     = pos;
+            f->owner              = device_owners[minor];
             f->stClient.pstDevice = o;
             f->stClient.tid       = MI_DEVICE_GetPid();
             f->stClient.pid       = MI_DEVICE_GetTgid();
@@ -253,22 +266,15 @@ static int MI_DEVICE_Open(void *handle)
 
 static int MI_DEVICE_Release(void *handle)
 {
-    int                 minor = CamFileOpsGetMinorByHandle(handle);
-    MI_DEVICE_File_t *  f     = CamFileOpsGetPrivateDataByHandle(handle);
+    MI_DEVICE_File_t *  f = CamFileOpsGetPrivateDataByHandle(handle);
     MI_DEVICE_Object_t *o;
+    struct module *     owner;
 
     CamFileOpsSetPrivateDataByHandle(handle, NULL);
     if (f)
     {
-        CamOsMutexLock(&device_mtx);
-        CAM_OS_LIST_FOR_EACH_ENTRY(o, &device_list, list)
-        {
-            if (o->minor == minor)
-            {
-                break;
-            }
-        }
-        CamOsMutexUnlock(&device_mtx);
+        o     = f->stClient.pstDevice;
+        owner = f->owner;
 
         CamOsRwsemDownWrite(o->pstRwsem);
         MI_DEVICE_SetTaskExiting();
@@ -279,6 +285,7 @@ static int MI_DEVICE_Release(void *handle)
         MI_DEVICE_SetTaskExitDone(f->stClient.pstDevice);
         CamOsMemRelease(f);
         CamOsRwsemUpWrite(o->pstRwsem);
+        module_put(owner);
     }
     return 0;
 }
