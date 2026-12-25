@@ -18,6 +18,19 @@
 
 void _DrvJpeRcStatic(jpe_seq_t *pstSeq, int s32RealPicBit);
 
+static int _DrvJpeRcCalcBitPerFrame(uint32 u32Bps, jpe_seq_t *pstSeq)
+{
+    u64 u64Remainder;
+    u64 u64Bit;
+
+    if (pstSeq->frameRate_v2.frameRateNum == 0)
+    {
+        return 0;
+    }
+    u64Bit = CamOsMathDivU64((u64)u32Bps * pstSeq->frameRate_v2.frameRateDen, pstSeq->frameRate_v2.frameRateNum, &u64Remainder);
+    return u64Bit > JPE_RC_MAX_BPS ? JPE_RC_MAX_BPS : u64Bit;
+}
+
 static JPE_FLOAT_T _DrvJpeRcCalcQpFromBpp(jpe_rq_model_t *pstRqModel, JPE_FLOAT_T stBpp)
 {
     JPE_FLOAT_T stQp;
@@ -243,15 +256,13 @@ void DrvJpeRcSeqInit(jpe_rc_pic_t *pstRc, jpe_seq_t *pstSeq, int s32BufLv, int s
         if (pstSeq->s32ChangePosition >= 90)
         {
             u32TargetRateCompensate = pstSeq->targetRate - s32EncBps;
-            pstRc->xMitPicBitCompensate =
-                (u32TargetRateCompensate * pstSeq->frameRate_v2.frameRateDen / pstSeq->frameRate_v2.frameRateNum) >> 1;
+            pstRc->xMitPicBitCompensate = _DrvJpeRcCalcBitPerFrame(u32TargetRateCompensate, pstSeq) >> 1;
         }
         else
         {
             u32TargetRateCompensate = pstSeq->targetRate - s32EncBps;
             u32TargetRateCompensate -= HalVcodecMathIntMin(pstSeq->targetRate, JPE_RC_MAX_BPS) / 100 * 5;
-            pstRc->xMitPicBitCompensate =
-                u32TargetRateCompensate * pstSeq->frameRate_v2.frameRateDen / pstSeq->frameRate_v2.frameRateNum;
+            pstRc->xMitPicBitCompensate = _DrvJpeRcCalcBitPerFrame(u32TargetRateCompensate, pstSeq);
         }
         pstRc->stFloatVbrAvgBppCompensate = DrvJpeRcUtilFloatDiv(DrvJpeRcUtilFinit(pstRc->xMitPicBitCompensate, 0),
                                                                  DrvJpeRcUtilFinit(pstRc->numPixelInPic, 0));
@@ -262,8 +273,8 @@ void DrvJpeRcSeqInit(jpe_rc_pic_t *pstRc, jpe_seq_t *pstSeq, int s32BufLv, int s
         s32EncBps = HalVcodecMathIntMin(pstSeq->targetRate, JPE_RC_MAX_BPS);
     }
 
-    pstRc->avgPicBit  = s32EncBps * pstSeq->frameRate_v2.frameRateDen / pstSeq->frameRate_v2.frameRateNum;
-    pstRc->xMitPicBit = s32EncBps * pstSeq->frameRate_v2.frameRateDen / pstSeq->frameRate_v2.frameRateNum;
+    pstRc->avgPicBit  = _DrvJpeRcCalcBitPerFrame(s32EncBps, pstSeq);
+    pstRc->xMitPicBit = pstRc->avgPicBit;
 
     pstRc->avgBpp =
         DrvJpeRcUtilFloatDiv(DrvJpeRcUtilFinit(pstRc->avgPicBit, 0), DrvJpeRcUtilFinit(pstRc->numPixelInPic, 0));

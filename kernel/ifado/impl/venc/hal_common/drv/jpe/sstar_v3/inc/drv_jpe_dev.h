@@ -162,6 +162,7 @@ int DrvJpeDevPowerOn(JpeDev_t *pstJpeDev, u8 u8On, u8 u8TaskDrop);
 
 int DrvJpeDevEncDone(JpeDev_t *pstJpeDev, u8 u8Cmdq, u8 u8Droped);
 
+ST_JpeEncTask *DrvJpeDevGetHwTask(JpeDev_t *pstJpeDev, u32 u32CtxId);
 int DrvJpeDevIsr(JpeDev_t *pstJpeDev, ST_JpeDevIsrInfo *pstJpeIsrInfo);
 
 int DrvJpeDevAddOutBuff(JpeDev_t *pstJpeDev, u64 u64PhyOutAddr, u32 u32PhyOutSize, u32 *pu32CtxId);

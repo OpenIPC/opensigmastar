@@ -174,12 +174,20 @@ int DrvJpeCtxStreamOn(JpeCtx_t *pstJpeCtx, u8 u8On, ST_JpeBuffer *pstInternalBuf
             if (pstInternalBuf != NULL)
             {
                 pstJpeCtx->stInternalBuf = *pstInternalBuf;
-                _DrvJpeCtxSetEncTaskBuf(pstJpeCtx, pstInternalBuf);
+                if (_DrvJpeCtxSetEncTaskBuf(pstJpeCtx, pstInternalBuf) != 0)
+                {
+                    s32Ret = -1;
+                    goto EXIT;
+                }
             }
             if (pstOutEsRingBuf != NULL && pstOutEsRingBuf->uMiuAddr != 0)
             {
                 pstBuffer = &pstJpeCtx->stBspOutputRing[0].stEntryBuffer;
-                _DrvJpeCtxSetRingEntry(pstOutEsRingBuf, &pstJpeCtx->stBspOutputRing[0]);
+                if (_DrvJpeCtxSetRingEntry(pstOutEsRingBuf, &pstJpeCtx->stBspOutputRing[0]) != 0)
+                {
+                    s32Ret = -1;
+                    goto EXIT;
+                }
                 JPE_MEM_FLUSH(pstJpeEncParams->pJpeFlushFunc, pstBuffer->pVirAddr, pstBuffer->uBufSize);
                 if (pstTmpOutEsRingBuf != NULL && pstTmpOutEsRingBuf->uMiuAddr != 0)
                 {
@@ -244,7 +252,7 @@ int DrvJpeCtxUpdateBspRingReadPtr(JpeCtx_t *pstJpeCtx, u64 u64PhyAddr, u32 u32Si
         s32Ret = -1;
         goto EXIT;
     }
-    if (pstBspRingEntry == NULL)
+    if (pstEntryBuf->pVirAddr == NULL)
     {
         VenLogW("bsp ring entry is NULL \n");
         s32Ret = -1;
@@ -355,7 +363,14 @@ JpeCtx_t *DrvJpeCtxAcquire(void *pstJpeDevHandle, u32 u32InstId)
     pstJpeCtx->eStreamOn         = E_CHANNEL_STATUS_NONE;
     CamOsMutexInit(&pstJpeCtx->stJpeCtxMutex);
     CamOsMutexInit(&pstJpeCtx->stParamsMutex);
-    DrvJpeMarkerInit(&pstJpeCtx->stJpeHeaderMarker);
+    if (DrvJpeMarkerInit(&pstJpeCtx->stJpeHeaderMarker) != 0)
+    {
+        DrvJpeDevUnregister(pstJpeDev, pstJpeCtx);
+        CamOsMutexDestroy(&pstJpeCtx->stJpeCtxMutex);
+        CamOsMutexDestroy(&pstJpeCtx->stParamsMutex);
+        VEN_MEM_FREE(pstJpeCtx, 520);
+        return NULL;
+    }
     _DrvJpeCtxInitParams(pstJpeCtx, &pstJpeCtx->stJpeEncParams);
     return pstJpeCtx;
 }
@@ -507,25 +522,25 @@ static u8 _DrvJpeCtxCaculateQFactor(JpeCtx_t *pstJpeCtx)
     ST_JpeFrameCfgParams *   pstFrameCfg      = &pstJpeCtx->stJpeEncParams.stJpeFrameCfgParams;
     int                      s32TargetQFactor = 0;
     int                      s32PicTargetBit  = 0;
-    u8                       u8Qp;
+    int                      s32Qp;
     ST_JpeRCEncParam *       pstJpeRcEncParams     = &pstJpeCtx->stRCEncParam;
     ST_JpeCtxInOutBufParams *pstJpexInOutBufParams = &pstJpeCtx->stJpeCtxInOutBufParams;
 
     if (pstRc->eRCMod == JPE_RCMOD_CQP)
     {
-        u8Qp = pstRc->u8QFactor;
+        s32Qp = pstRc->u8QFactor;
     }
     else
     {
         DrvJpeRcPicInit(&pstJpeRcEncParams->stRc, pstJpexInOutBufParams->u32Gradient, &s32TargetQFactor, &s32PicTargetBit);
-        u8Qp = 100 - s32TargetQFactor;
+        s32Qp = 100 - s32TargetQFactor;
     }
     if (pstFrameCfg->iQfOffset != 0)
     {
-        u8Qp -= pstFrameCfg->iQfOffset;
+        s32Qp -= pstFrameCfg->iQfOffset;
         pstFrameCfg->iQfOffset = 0;
     }
-    return HalVcodecMathIntClip3(1, 100, u8Qp);
+    return HalVcodecMathIntClip3(1, 100, s32Qp);
 }
 
 static ST_JpeEncTask *_DrvJpeCtxQueryUnusedEncTask(JpeCtx_t *pstJpeCtx)
@@ -769,6 +784,7 @@ s32 DrvJpeCtxEncodeFrame(JpeCtx_t *pstJpeCtx, void *pstTaskInfo)
 
     pstJpeCtx->stJpeCtxMonitor.u32FireIn++;
     CamOsMutexLock(&pstJpeCtx->stJpeCtxMutex);
+    CamOsMutexLock(&pstJpeCtx->stParamsMutex);
     u32ParamsOperation = pstParams->u32ParamsOperation;
 
     pstEncTask = _DrvJpeCtxQueryUnusedEncTask(pstJpeCtx);
@@ -785,7 +801,7 @@ s32 DrvJpeCtxEncodeFrame(JpeCtx_t *pstJpeCtx, void *pstTaskInfo)
 
     u8QFactor                         = pstJpeCtx->stRCEncParam.u8FrameQf;
     pstJpeCtx->stRCEncParam.u8FrameQf = _DrvJpeCtxCaculateQFactor(pstJpeCtx);
-    if (u8QFactor != pstJpeCtx->stRCEncParam.u8FrameQf || pstJpeCtx->u64FrameNum == 0)
+    if (u8QFactor != pstJpeCtx->stRCEncParam.u8FrameQf || pstJpeCtx->u64FrameNum == 0 || (u32ParamsOperation & JPE_PARAMS_RC))
     {
         _DrvJpeCtxSetQTable(&pstJpeCtx->stRCEncParam, &pstParams->stJpeRcParams);
         u8ReEncHeader = 1;
@@ -840,6 +856,7 @@ s32 DrvJpeCtxEncodeFrame(JpeCtx_t *pstJpeCtx, void *pstTaskInfo)
     u8Ret                         = 0;
 
 EXIT:
+    CamOsMutexUnlock(&pstJpeCtx->stParamsMutex);
     CamOsMutexUnlock(&pstJpeCtx->stJpeCtxMutex);
     pstJpeCtx->stJpeCtxMonitor.u32FireOut++;
     return u8Ret;
@@ -899,7 +916,7 @@ s32 DrvJpeCtxEncodeDone(JpeCtx_t *pstJpeCtx, ST_JpeBitStreamInfo *pstBitStreamIn
     }
     else
     {
-        VenLogE("type = 0x%x call encode done with wrong type task=0x%llx, we know that enc done only support drop and done\n", u64IrqType,
+        VenLogE("type = 0x%llx call encode done with wrong type task=0x%llx, we know that enc done only support drop and done\n", u64IrqType,
                 pstTask->u64FrmNum);
     }
 
@@ -928,14 +945,16 @@ s32 DrvJpeCtxEncodeCancel(JpeCtx_t *pstJpeCtx)
     if (pstTask == NULL)
     {
         VenLogE("call cancel with empty task \n");
-        CamOsMutexUnlock(&pstJpeCtx->stJpeCtxMutex);
-        return -1;
+        s32Ret = -1;
+        goto EXIT;
     }
     s32Ret = DrvJpeDevEncCancel(pstJpeCtx->pJpeDev, pstTask->pCmdqInterface ? 1 : 0, pstJpeCtx->iIndex, pstTask->u64FrmNum);
     if (s32Ret == 0)
     {
         pstTask->u8Droped = 1;
     }
+
+EXIT:
     CamOsMutexUnlock(&pstJpeCtx->stJpeCtxMutex);
     pstJpeCtx->stJpeCtxMonitor.u32CancelOut++;
     return s32Ret;

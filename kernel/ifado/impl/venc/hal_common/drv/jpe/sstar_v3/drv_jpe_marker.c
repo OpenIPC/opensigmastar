@@ -139,7 +139,7 @@ static drv_jpegenc_marker *_DrvJpeMarkerAlloc(u32 u32Size, const void *pData, ST
     pstHeaderObj->u32HeaderOffset += (sizeof(drv_jpegenc_marker) + u32Size + 3) & ~3;
     if (pstHeaderObj->u32HeaderOffset >= JPEG_HEADER_BUF_SIZE)
     {
-        VenLogE("Jpeg header len out of range", __func__);
+        VenLogE("Jpeg header len out of range\n");
         return NULL;
     }
 
@@ -588,7 +588,11 @@ int DrvJpeMarkerEncHeader(ST_JpeHeaderMarker *pstMarker, void *pstVirAddr, u32 u
     {
         _DrvJpeMarkerResetMarkers(pstMarker);
         CAM_OS_INIT_LIST_HEAD(&pstMarker->head);
-        _DrvJpeMarkerCreate(&pstMarker->head, pstMarker);
+        if (!_DrvJpeMarkerCreate(&pstMarker->head, pstMarker))
+        {
+            _DrvJpeMarkerResetMarkers(pstMarker);
+            return 0;
+        }
 
         u32Size  = _DrvJpeMarkerSize(&pstMarker->head);
         s32Round = 16 - (((u32)pstVirAddr + u32Size) & 0xF);
@@ -620,7 +624,8 @@ int DrvJpeMarkerEncHeader(ST_JpeHeaderMarker *pstMarker, void *pstVirAddr, u32 u
         if (!pData)
         {
             VenLogE("header marker app15 create error \n");
-            return -1;
+            _DrvJpeMarkerResetMarkers(pstMarker);
+            return 0;
         }
         CamOsMemset(pData, 0, u32Size);
 
@@ -628,14 +633,13 @@ int DrvJpeMarkerEncHeader(ST_JpeHeaderMarker *pstMarker, void *pstVirAddr, u32 u
         {
             *(int *)pData = pstMarker->u8QFactor;
         }
+    }
 
-        u32Size = _DrvJpeMarkerSize(&pstMarker->head);
-        if (u32Size > u32BufSize)
-        {
-            VenLogE("no enough outbuf for jpeg header; header size:%d; outbug size:%d \n", __func__, u32Size,
-                    u32BufSize);
-            return -1;
-        }
+    u32Size = _DrvJpeMarkerSize(&pstMarker->head);
+    if (u32Size > u32BufSize)
+    {
+        VenLogE("no enough outbuf for jpeg header; header size:%d; outbug size:%d \n", u32Size, u32BufSize);
+        return 0;
     }
 
     return _DrvJpeMarkerDump(&pstMarker->head, pstVirAddr);

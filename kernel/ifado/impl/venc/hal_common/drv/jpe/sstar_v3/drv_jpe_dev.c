@@ -211,6 +211,17 @@ int DrvJpeDevEncDone(JpeDev_t *pstJpeDev, u8 u8Cmdq, u8 u8Droped)
     return 0;
 }
 
+ST_JpeEncTask *DrvJpeDevGetHwTask(JpeDev_t *pstJpeDev, u32 u32CtxId)
+{
+    u32 u32TaskIdx = (JPE_IOS_READ(pstJpeDev->pstJpeIos->u64BaseAddr, 0x48) >> 8) & 3;
+
+    if (u32CtxId >= JPE_DEV_MAX_CTX || pstJpeDev->pJpeCtx[u32CtxId] == NULL || u32TaskIdx >= 2)
+    {
+        return NULL;
+    }
+    return &pstJpeDev->pJpeCtx[u32CtxId]->tEncTaskQueue[u32TaskIdx];
+}
+
 int DrvJpeDevIsr(JpeDev_t *pstJpeDev, ST_JpeDevIsrInfo *pstJpeIsrInfo)
 {
     HalJpeIosIsr(pstJpeDev->pstJpeIos, &pstJpeIsrInfo->u32CtxId, &pstJpeIsrInfo->eIrqSts, &pstJpeIsrInfo->u64PhyInAddr, &pstJpeIsrInfo->u64OutputStartAddr, &pstJpeIsrInfo->u32EncodeBufSize);
@@ -226,9 +237,13 @@ int DrvJpeDevIsr(JpeDev_t *pstJpeDev, ST_JpeDevIsrInfo *pstJpeIsrInfo)
     }
     if (pstJpeIsrInfo->eIrqSts == CODEC_STATE_RING_FULL || pstJpeIsrInfo->eIrqSts == CODEC_STATE_HW_TIMEOUT)
     {
-        JpeCtx_t *     pstJpeCtx = pstJpeDev->pJpeCtx[pstJpeIsrInfo->u32CtxId];
-        ST_JpeEncTask *pstTask   = &pstJpeCtx->tEncTaskQueue[(JPE_IOS_READ(pstJpeDev->pstJpeIos->u64BaseAddr, 0x48) >> 8) & 3];
+        ST_JpeEncTask *pstTask = DrvJpeDevGetHwTask(pstJpeDev, pstJpeIsrInfo->u32CtxId);
 
+        if (pstTask == NULL)
+        {
+            VenLogW("no task for ctx 0x%x\n", pstJpeIsrInfo->u32CtxId);
+            return -1;
+        }
         pstTask->u8Droped = 1;
     }
     return 0;
@@ -242,7 +257,7 @@ int DrvJpeDevAddOutBuff(JpeDev_t *pstJpeDev, u64 u64PhyOutAddr, u32 u32PhyOutSiz
     JpeCtx_t *         pstJpeCtx;
     ST_BspRingHwEntry *pstBspRingEntry;
 
-    if (u32CtxId >= JPE_DEV_MAX_CTX)
+    if (u32CtxId >= JPE_DEV_MAX_CTX || pstJpeDev->pJpeCtx[u32CtxId] == NULL)
     {
         VenLogE("add buffer use invalid ctxid(%d)\n", u32CtxId);
         return -1;

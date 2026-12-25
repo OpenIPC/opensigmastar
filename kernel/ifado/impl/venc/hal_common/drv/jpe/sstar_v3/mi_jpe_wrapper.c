@@ -62,9 +62,8 @@ JpeDev_t *DrvJpeGetDeviceHandle(uint32 u32DevId)
 static void DrvJpeIsrProcess(uint32 u32Irq, void *pPriv)
 {
     JpeDev_t *           pstJpeDev = pPriv;
-    JpeCtx_t *           pstJpeCtx;
     ST_JpeEncTask *      pstTask;
-    ST_JpeDevIsrInfo     stJpeIsrInfo;
+    ST_JpeDevIsrInfo     stJpeIsrInfo = {0};
     MI_VENC_IMPL_Status_t stStatus;
 
     stStatus.phDev             = pPriv;
@@ -73,6 +72,8 @@ static void DrvJpeIsrProcess(uint32 u32Irq, void *pPriv)
     stStatus.u32CurrOutBufSize = 0;
     stStatus.u8PicQp           = 0;
     stStatus.pstTaskInfo       = NULL;
+    stJpeIsrInfo.u32CtxId      = JPE_INVALID_CTX_ID;
+    stJpeIsrInfo.eIrqSts       = CODEC_STATE_OTHERS;
     DrvJpeDevIsr(pstJpeDev, &stJpeIsrInfo);
     pstJpeDev->stJpeDevMonitor.u32IsrCnt++;
     switch (stJpeIsrInfo.eIrqSts)
@@ -86,15 +87,13 @@ static void DrvJpeIsrProcess(uint32 u32Irq, void *pPriv)
             break;
         case CODEC_STATE_OUTBUF_FULL:
         case CODEC_STATE_SLICE_DONE:
-            if (stJpeIsrInfo.u32CtxId == JPE_INVALID_CTX_ID)
+            pstTask = DrvJpeDevGetHwTask(pstJpeDev, stJpeIsrInfo.u32CtxId);
+            if (pstTask == NULL)
             {
                 VenLogW("%s %d:get invalid CtxId 0x%x\n", __FUNCTION__, 147, stJpeIsrInfo.u32CtxId);
                 stStatus.eIrqSts = E_MI_VENC_IMPL_OTHERS;
                 break;
             }
-            pstJpeCtx = pstJpeDev->pJpeCtx[stJpeIsrInfo.u32CtxId];
-            pstTask   = &pstJpeCtx->tEncTaskQueue[(JPE_IOS_READ(pstJpeDev->pstJpeIos->u64BaseAddr, 0x48) >> 8) & 0x3];
-
             stStatus.u8PicQp           = pstTask->u8FrameQf;
             stStatus.phyCurrInBuf      = stJpeIsrInfo.u64PhyInAddr;
             stStatus.phyCurrOutBuf     = stJpeIsrInfo.u64OutputStartAddr;
@@ -160,12 +159,14 @@ MS_S32 MI_JPE_Wrapper_SetDevClk(MS_U32 u32DevId, MS_U32 u32ClkRate, MS_U32 u32Cl
     }
     pClock     = pstJpeDev->pClock;
     u32ClkRate = DrvJpeGetBestClkRate(pstJpeDev, u32ClkRate);
-    if (DrvJpeSetSStarClkRate(pClock, u32ClkRate) == 0)
+    if (DrvJpeSetSStarClkRate(pClock, u32ClkRate) != 0)
     {
-        pstJpeDev->u32ClockRate = u32ClkRate;
-        DrvJpeClkSetClock(u32DevId, u32ClkRate);
-        DrvJpeClkSetCycle(pstJpeDev, u32ClkRate);
+        VenLogE("set clock rate %d failed\n", u32ClkRate);
+        return -1;
     }
+    pstJpeDev->u32ClockRate = u32ClkRate;
+    DrvJpeClkSetClock(u32DevId, u32ClkRate);
+    DrvJpeClkSetCycle(pstJpeDev, u32ClkRate);
     return 0;
 }
 
@@ -193,6 +194,8 @@ MS_S32 MI_JPE_Wrapper_CreateDevice(MS_U32 u32DevId, MHAL_VENC_DEV_HANDLE *ppstDe
     if (DrvJpeClkInit(pstJpeDev, u32DevId) != 0)
     {
         VenLogE("jpe_dev get source clk failed!\n");
+        DrvJpeDevDestroy(pstJpeDev);
+        VEN_MEM_FREE(pstJpeDev, 323);
         return E_MHAL_ERR_ILLEGAL_PARAM;
     }
 
@@ -315,15 +318,18 @@ MS_S32 MI_JPE_WRAPPER_DriverProbe(void)
         goto PROBE_FAIL;
     }
     stRegIndex.base    = (void *)IO_ADDRESS((u32)stRegIndex.base);
-    pstJpeDev->uIrqNum = DrvVencCamOfIrqToResource(pDevNode, u32DevId, NULL);
     if (DrvJpeDevSetBank(pstJpeDev, &stRegIndex) != 0)
     {
         VenLogE("pstJpeDeviceNode set source bank failed\n");
+        s32Err = -22;
         goto PROBE_FAIL;
     }
+    pstJpeDev->uIrqNum = DrvVencCamOfIrqToResource(pDevNode, u32DevId, NULL);
     if (CamOsIrqRequest(pstJpeDev->uIrqNum, DrvJpeIsrProcess, "jpe_isr", pstJpeDev) != 0)
     {
         VenLogE("func:%s line:%d dev[%d] request_irq FAIL irqNum:%d\n", __FUNCTION__, 461, u32DevId, pstJpeDev->uIrqNum);
+        pstJpeDev->uIrqNum = 0;
+        s32Err             = -22;
         goto PROBE_FAIL;
     }
     VenLogOut("mhal module [jpeg] init\n");
@@ -385,7 +391,6 @@ MS_S32 MI_JPE_Wrapper_CreateInstance(MHAL_VENC_DEV_HANDLE pstDevHandle, MHAL_VEN
 {
     JpeDev_t *     pstJpeDev = (JpeDev_t *)pstDevHandle;
     JpeCtx_t *     pstJpeCtx;
-    MHAL_ErrCode_e eError = 0;
 
     if (pstJpeDev == NULL)
     {
@@ -395,17 +400,11 @@ MS_S32 MI_JPE_Wrapper_CreateInstance(MHAL_VENC_DEV_HANDLE pstDevHandle, MHAL_VEN
     if (pstJpeCtx == NULL)
     {
         VenLogE("%s:%d DrvJpeCtxAcquire Fail\n", __FUNCTION__, 540);
-        eError = E_MHAL_ERR_BUSY;
-        goto CREATE_FAIL;
+        return E_MHAL_ERR_BUSY;
     }
     pstJpeDev->nRefCount++;
     *ppstInstHandle = (MHAL_VENC_INST_HANDLE)pstJpeCtx;
     return 0;
-
-CREATE_FAIL:
-    DrvJpeCtxRelease(pstJpeCtx);
-    VenLogE("%s:%d\n", __FUNCTION__, 552);
-    return eError;
 }
 
 MS_S32 MI_JPE_Wrapper_DestroyInstance(MHAL_VENC_INST_HANDLE pstInstHandle)
@@ -467,12 +466,6 @@ MS_S32 MI_JPE_Wrapper_SetResolution(MHAL_VENC_INST_HANDLE pstInstHandle, MI_U32 
     s32                     s32Ret;
 
     CamOsMutexLock(&pstJpeCtx->stParamsMutex);
-    pstResolutionParams->u32CropW       = u32Width;
-    pstResolutionParams->u32CropH       = u32Height;
-    pstResolutionParams->u32CropOffsetX = 0;
-    pstResolutionParams->u32CropOffsetY = 0;
-    pstResolutionParams->u32Width       = u32Width;
-    pstResolutionParams->u32Height      = u32Height;
     switch (eInputFormat)
     {
         case E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_420:
@@ -489,8 +482,15 @@ MS_S32 MI_JPE_Wrapper_SetResolution(MHAL_VENC_INST_HANDLE pstInstHandle, MI_U32 
             break;
         default:
             DBG_ERR(656, "jpe error format:%d\n", eInputFormat);
-            break;
+            CamOsMutexUnlock(&pstJpeCtx->stParamsMutex);
+            return E_MHAL_ERR_ILLEGAL_PARAM;
     }
+    pstResolutionParams->u32CropW       = u32Width;
+    pstResolutionParams->u32CropH       = u32Height;
+    pstResolutionParams->u32CropOffsetX = 0;
+    pstResolutionParams->u32CropOffsetY = 0;
+    pstResolutionParams->u32Width       = u32Width;
+    pstResolutionParams->u32Height      = u32Height;
     pstJpeEncodeParams->u32ParamsOperation |= JPE_PARAMS_RESOLUTION;
     s32Ret = _JpeSpecForceDisable(pstJpeCtx);
     CamOsMutexUnlock(&pstJpeCtx->stParamsMutex);
@@ -817,10 +817,10 @@ MS_S32 MI_JPE_Wrapper_EncodeFrameDone(MHAL_VENC_INST_HANDLE pstInstHandle, MI_VE
 {
     JpeCtx_t *          pstJpeCtx = (JpeCtx_t *)pstInstHandle;
     MS_S32              s32Ret;
-    ST_JpeBitStreamInfo stStreamInfo;
+    ST_JpeBitStreamInfo stStreamInfo = {0};
     CamOsTimespec_t     stTimerStart;
 
-    if (pstEncRet == NULL)
+    if (pstJpeCtx == NULL || pstEncRet == NULL)
     {
         VenLogE("no ctx handle or no input ptr\n");
         return E_MHAL_ERR_NULL_PTR;

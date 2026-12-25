@@ -9,7 +9,7 @@
 #include "mi_venc.h"
 
 struct chn {
-	int used, dev, id, type, w, h, pw, ph, fd, num, rc, slice;
+	int used, den, dev, id, type, w, h, pw, ph, fd, num, rc, slice;
 	MI_U32 mode;
 	FILE *f;
 };
@@ -63,9 +63,9 @@ static void rc_attr(struct chn *c, MI_VENC_RcAttr_t *a, int v, int gop, int fps)
 	if (c->type == E_MI_VENC_MODTYPE_JPEGE) {
 		a->eRcMode = E_MI_VENC_RC_MODE_MJPEGCBR + c->rc;
 		if (c->rc == 2)
-			a->stAttrMjpegFixQp = (MI_VENC_AttrMjpegFixQp_t){ fps, 1, v };
+			a->stAttrMjpegFixQp = (MI_VENC_AttrMjpegFixQp_t){ fps, c->den, v };
 		else
-			a->stAttrMjpegCbr = (MI_VENC_AttrMjpegCbr_t){ v * 1000, fps, 1 };
+			a->stAttrMjpegCbr = (MI_VENC_AttrMjpegCbr_t){ v * 1000, fps, c->den };
 		return;
 	}
 	a->eRcMode = c->rc == 5 ? E_MI_VENC_RC_MODE_CVBR : base + c->rc;
@@ -135,7 +135,8 @@ static int create(struct chn *c, const char *a)
 	int v = 1000, gop = 10, fps = 30, i;
 	MI_VENC_ChnAttr_t at;
 
-	sscanf(a, "%7[^:]:%dx%d:%7[^:]:%d:%d:%d", k, &c->w, &c->h, rc, &v, &gop, &fps);
+	c->den = 1;
+	sscanf(a, "%7[^:]:%dx%d:%7[^:]:%d:%d:%d/%d", k, &c->w, &c->h, rc, &v, &gop, &fps, &c->den);
 	c->type = !strcmp(k, "h265") ? E_MI_VENC_MODTYPE_H265E : !strcmp(k, "jpeg") ? E_MI_VENC_MODTYPE_JPEGE :
 		  E_MI_VENC_MODTYPE_H264E;
 	c->dev = c->type == E_MI_VENC_MODTYPE_JPEGE ? 8 : 0;
@@ -485,6 +486,10 @@ static void op(char *s)
 		res(c, "GetJpegParam", MI_VENC_GetJpegParam(c->dev, c->id, &v));
 		v.u32Qfactor = a[0];
 		v.u32McuPerEcs = a[1];
+		if (a[2]) {
+			memset(v.au8YQt, a[2], sizeof(v.au8YQt));
+			memset(v.au8CbCrQt, a[2], sizeof(v.au8CbCrQt));
+		}
 		SET(c, SetJpegParam, v);
 	} else if (!strcmp(cmd, "qp")) {
 		MI_VENC_RcParam_t v;
@@ -579,9 +584,9 @@ int main(int argc, char **argv)
 		} else {
 			fprintf(stderr, "mi_venc [-d directory for the streams] [-q] COMMAND:CHANNELS[:ARGUMENTS] ...\n"
 				"feeds drawn pictures into the encoder and prints every result, so that two modules can be compared line by line\n"
-				"  new:0:h264|h265|jpeg:WxH:cbr|vbr|fixqp|avbr|ubr|cvbr:KBIT_OR_QP:GOP:FPS   create   start   stop   reset   del\n"
+				"  new:0:h264|h265|jpeg:WxH:cbr|vbr|fixqp|avbr|ubr|cvbr:KBIT_OR_QP:GOP:FPS/DEN   create   start   stop   reset   del\n"
 				"  enc:01:N   get   idr:0:INSTANT   size:0:WxH   rc:0:MODE,KBIT_OR_QP,GOP,FPS   crop:0:X,Y,W,H\n"
-				"  roi:0:IDX,ON,ABS,QP,X,Y,W,H   bg   slice   trans   entropy   dblk   vui   jpeg:0:Q,MCU   qp:0:MAX,MIN,DELTA\n"
+				"  roi:0:IDX,ON,ABS,QP,X,Y,W,H   bg   slice   trans   entropy   dblk   vui   jpeg:0:Q,MCU,TABLE   qp:0:MAX,MIN,DELTA\n"
 				"  ref   refresh   breath   lost   super   prio   maxstream   user:0:TEXT   adv   map   histo   src   stat   badargs   sleep:0:MS\n");
 			return 2;
 		}
