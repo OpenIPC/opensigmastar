@@ -1,7 +1,7 @@
 #include "cam_os_wrapper.h"
 #include "../../inc/drv_vif_log.h"
 
-static u32 log_en = 2;
+static u32 log_en = 0xb;
 
 void DRV_VIF_LogEn(int id, int en)
 {

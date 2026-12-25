@@ -23,10 +23,8 @@ struct mi_vif_internal_apis_s
     MI_BOOL (*mi_vif_GetInputMask)(MI_U32, MI_BOOL *);
     MI_BOOL (*mi_vif_InputMaskRealtime)(MI_U8, MI_BOOL);
     void (*mi_vif_FrameEndNotify)(void *);
-    void (*mi_vif_KeepUserSensorShutterGain)(MI_U32, MI_VIF_ShutterGainParams_t *);
     MI_BOOL (*mi_vif_GetUserSensorShutterGain)(MI_U32, MI_VIF_INTL_MetaData_t *);
     MI_S32 (*DRV_VIF_SwitchRealtimeVifCh)(MI_U32, void *, MI_U32, MI_U32);
-    MI_S32 (*mi_vif_GetRealtimeWorkCh)(MI_U32 *, MI_BOOL);
     ISPSCL_ISRCB_Handle (*ISPSCL_ISRCB_RegisterCallback)(u32, ISPSCL_ISRCB_ID_e, ISPSCL_ISRCB_fp, void *, void *);
     void (*ISPSCL_ISRCB_UnRegisterCallback)(ISPSCL_ISRCB_Handle);
     MI_S32 (*DRV_VIF_Group2DevId)(MI_U8, MI_U8 *);

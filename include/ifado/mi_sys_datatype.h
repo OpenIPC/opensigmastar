@@ -3,8 +3,8 @@
 
 #include "mi_common.h"
 
-#define MI_SYS_MAX_INPUT_PORT_CNT (3)
-#define MI_SYS_MAX_OUTPUT_PORT_CNT (9)
+#define MI_SYS_MAX_INPUT_PORT_CNT (1)
+#define MI_SYS_MAX_OUTPUT_PORT_CNT (3)
 #define MI_SYS_MAX_DEV_CHN_CNT (72)
 #define MI_SYS_INVLAID_SEQUENCE_NUM (~(MI_U32)0)
 #define MI_SYS_MAX_SUB_PLANE_CNT (2)

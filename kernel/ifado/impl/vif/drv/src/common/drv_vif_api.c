@@ -14,7 +14,7 @@
 #include "../../inc/drv_vif_log.h"
 #include "../../inc/drv_vif_virtual.h"
 #include "../../pub/drv_vif_api.h"
-#include "mi_sys_internal.h"
+#include "../../../../../interface/include/sys/mi_sys_internal.h"
 
 #define DRV_VIF_INPUT_CHN(input_id) ((input_id)*4)
 
