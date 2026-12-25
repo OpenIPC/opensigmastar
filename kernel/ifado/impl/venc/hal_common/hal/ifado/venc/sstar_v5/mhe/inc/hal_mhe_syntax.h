@@ -193,6 +193,8 @@ typedef struct
     ST_HalMheSps stSps;
     ST_HalMhePps stPps;
     ST_HalMheSliceHeader stSliceHeader;
+    uint8 u8ReEncodeSliceHeaderBuf[4][16];
+    uint8 u8ReEncodeSliceHeaderLen[4];
 } ST_HalMheEncSyntax;
 
 E_CODEC_RET HalMheSyntaxInit(ST_HalMheEncSyntax *pstHalMheEncSyntax);

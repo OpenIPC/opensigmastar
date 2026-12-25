@@ -859,13 +859,13 @@ E_CODEC_RET HalVencOpsCalcFixedBw(ST_HalSeqParam *pstSeqParam)
     pstFixedBw->u32SadRead     = u32BlkCnt * 32 / pstSadInfo->u8HScaleFactor * 32 / pstSadInfo->u8VScaleFactor;
     pstFixedBw->u32SadRefRead  = u32WidthBlk * 32 / pstSadInfo->u8HScaleFactor * 32 / pstSadInfo->u8VScaleFactor * (u32HeightBlk - 1) * 4;
     pstFixedBw->u32TmvpRead    = u32WidthBlk * (u32HeightBlk - 1) * 32;
-    pstFixedBw->u32SseRead     = u32BlkCnt * 2;
-    pstFixedBw->u32GopFlagRead = u32BlkCnt * 4;
+    pstFixedBw->u32GopFlagRead = u32BlkCnt * 2;
+    pstFixedBw->u32SseRead     = u32BlkCnt * 4;
 
     pstFixedBw->u32SadWrite     = pstFixedBw->u32SadRead;
     pstFixedBw->u32TmvpWrite    = u32BlkCnt * 16;
-    pstFixedBw->u32SseWrite     = u32BlkCnt * 2;
-    pstFixedBw->u32GopFlagWrite = u32BlkCnt * 4;
+    pstFixedBw->u32GopFlagWrite = u32BlkCnt * 2;
+    pstFixedBw->u32SseWrite     = u32BlkCnt * 4;
 
     return E_CODEC_RET_SUCCESS;
 }

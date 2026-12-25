@@ -803,12 +803,12 @@ typedef struct
     uint32 u32SadRead;
     uint32 u32SadRefRead;
     uint32 u32TmvpRead;
-    uint32 u32SseRead;
     uint32 u32GopFlagRead;
+    uint32 u32SseRead;
     uint32 u32SadWrite;
     uint32 u32TmvpWrite;
-    uint32 u32SseWrite;
     uint32 u32GopFlagWrite;
+    uint32 u32SseWrite;
 } ST_HalFixedBw;
 
 typedef struct
@@ -925,6 +925,9 @@ typedef struct
             uint32 u32VenLastgopldClkEnInit : 1;
             uint32 u32VenCurFaceClkEnInit : 1;
             uint32 u32VenDebugEnInit : 1;
+            uint32 u32VenSadRefldClkEnInit : 1;
+            uint32 u32VenInterFrameClkEnInit : 1;
+            uint32 u32VenRefBlockClkEnInit : 1;
         };
         uint32 u32ClkSet1;
     };
