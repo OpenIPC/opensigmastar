@@ -559,8 +559,7 @@ int core_module_init(void)
     }
 
     module_version_file = CamProcCreate("module_version_file", node, version_show, NULL,
-                                        "Sigmastar Module version: project_commit.b588d4f sdk_commit.10ed65c "
-                                        "build_time.2025-05-09_21-20-47");
+                                        "OpenIPC opensigmastar module for ifado, built from source");
     MI_COMMON_ProcessInit();
 
     g_LoadConfigJson   = !__is_space(config_json_path);
