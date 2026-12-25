@@ -33,9 +33,15 @@
 #ifdef IFLIEGEN
 #define RGN_POINT stOsdChnPort.stPoint
 #define RGN_OSD   stOsdChnPort
+#define MAIN_COMPRESS E_MI_SYS_COMPRESS_MODE_NONE
+#ifndef RING_PART
+#define RING_PART 2
+#endif
 #else
 #define RGN_POINT stPoint
 #define RGN_OSD   unPara.stOsdChnPort
+#define MAIN_COMPRESS E_MI_SYS_COMPRESS_MODE_IFC
+#define RING_PART 1
 #endif
 
 #define PORT(m, d, c, p) (MI_SYS_ChnPort_t){ E_MI_MODULE_ID_##m, d, c, p }
@@ -252,7 +258,7 @@ static int scaler_start(void)
 	MI_SCL_ChannelAttr_t chn = { 0 };
 
 	if (CALL(MI_SCL_CreateDevice(0, &dev)) || CALL(MI_SCL_CreateChannel(0, 0, &chn)) ||
-	    CALL(MI_SCL_StartChannel(0, 0)) || scaler_port(0, cap_w, cap_h, E_MI_SYS_COMPRESS_MODE_IFC) ||
+	    CALL(MI_SCL_StartChannel(0, 0)) || scaler_port(0, cap_w, cap_h, MAIN_COMPRESS) ||
 	    scaler_port(1, SUB_W, SUB_H, E_MI_SYS_COMPRESS_MODE_NONE))
 		return -1;
 	return CALL(bind_ports(PORT(ISP, 0, 0, 0), PORT(SCL, 0, 0, 0), fps, E_MI_SYS_BIND_TYPE_REALTIME, 0));
@@ -274,7 +280,7 @@ static int ring_pool(int on)
 	pool.uConfig.stpreDevPrivRingPoolConfig.eModule = E_MI_MODULE_ID_SCL;
 	pool.uConfig.stpreDevPrivRingPoolConfig.u16MaxWidth = cap_w;
 	pool.uConfig.stpreDevPrivRingPoolConfig.u16MaxHeight = cap_h;
-	pool.uConfig.stpreDevPrivRingPoolConfig.u16RingLine = cap_h;
+	pool.uConfig.stpreDevPrivRingPoolConfig.u16RingLine = cap_h / RING_PART;
 	return CALL(MI_SYS_ConfigPrivateMMAPool(0, &pool));
 }
 
@@ -331,7 +337,7 @@ static int encoder_start(struct stream *s)
 	if (encoder_create(s))
 		return -1;
 	if (s->port ? CALL(bind_ports(src, dst, s->fps, E_MI_SYS_BIND_TYPE_FRAME_BASE, 0))
-		    : CALL(bind_ports(src, dst, s->fps, E_MI_SYS_BIND_TYPE_HW_RING, cap_h)))
+		    : CALL(bind_ports(src, dst, s->fps, E_MI_SYS_BIND_TYPE_HW_RING, cap_h / RING_PART)))
 		goto destroy;
 	if (CALL(MI_VENC_StartRecvPic(s->dev, s->chn)))
 		goto unbind;
