@@ -13,7 +13,7 @@
 #define MI_SENSOR_PAD_MAX        3
 #define MI_SENSOR_EXTCFG_MAX     48
 #define MI_SENSOR_PADMUX_MAX     18
-#define MI_SENSOR_GPIO_MAX       3
+#define MI_SENSOR_GPIO_MAX       1
 #define MI_SENSOR_LANE_MAX       16
 #define MI_SENSOR_PADMUX_NAMELEN 32
 
@@ -35,7 +35,7 @@ const char *g_snrPadmuxModeStr[MI_SENSOR_PADMUX_MAX] = {
     "lvds_rst_id", "lvds_rst_mode", "lvds_mclk_id", "lvds_mclk_mode", "lvds_i2c_id",   "lvds_i2c_mode",
 };
 
-const char *g_snrGpioModeStr[1] = {"vif_sr_gpio_puse_0"};
+const char *g_snrGpioModeStr[MI_SENSOR_GPIO_MAX] = {"vif_sr_gpio_puse_0"};
 
 static MI_S32 _MI_SENSOR_CJSONPARSER_GetIntValueSafe(cJSON *js)
 {
@@ -62,9 +62,25 @@ static char *_MI_SENSOR_CJSONPARSER_GetStringValueSafe(cJSON *js)
     return NULL;
 }
 
+static void _MI_SENSOR_CJSONPARSER_GetLaneList(cJSON *js, MI_U8 *pu8Lane)
+{
+    char * pszList = _MI_SENSOR_CJSONPARSER_GetStringValueSafe(js);
+    char * token;
+    MI_S32 i;
+
+    if (!pszList || !*pszList)
+        return;
+
+    for (i = 0; i < MI_SENSOR_LANE_MAX && (token = CamOsStrsep(&pszList, ",")) != NULL; i++)
+        pu8Lane[i] = CamOsStrtol(token, NULL, 10);
+}
+
 static MI_U32 _MI_SENSOR_CJSONPARSER_GetHwclass(const char *str)
 {
     MI_U32 u32Ret;
+
+    if (!str || !*str)
+        return E_MI_SNR_EXTERNAL_CONFIG_HW_CLASS_MAX;
 
     if (CamOsStrncmp("mipi", str, CamOsStrlen(str)) == 0)
         u32Ret = E_MI_SNR_EXTERNAL_CONFIG_HW_CLASS_MIPI;
@@ -113,7 +129,6 @@ MI_S32 MI_SENSOR_CJSONPARSER_LoadExtrnalConfig(char *strPath)
     MI_S32                                 arraySize;
     MI_S32                                 s32Ret = MI_SUCCESS;
     MI_S32                                 snrIdx;
-    char *                                 token;
     cJSON *                                pJson = NULL;
     cJSON *                                jsArray;
     cJSON *                                jsArrayObj;
@@ -145,6 +160,7 @@ MI_S32 MI_SENSOR_CJSONPARSER_LoadExtrnalConfig(char *strPath)
             s32Ret = MI_SUCCESS;
             goto EXIT_FREE;
         }
+        strPath = g_custSensorCjsonPath[pathIdx];
     }
 
     pJson = mi_common_CjsonLoad(strPath);
@@ -169,7 +185,8 @@ MI_S32 MI_SENSOR_CJSONPARSER_LoadExtrnalConfig(char *strPath)
     if (arraySize > MI_SENSOR_EXTCFG_MAX)
     {
         DBG_WRN(204, "parse sensor jason get num %d over range %d \n", arraySize, MI_SENSOR_EXTCFG_MAX);
-        arraySize = MI_SENSOR_EXTCFG_MAX;
+        arraySize                   = MI_SENSOR_EXTCFG_MAX;
+        pstSnrExtCfgData->u32SnrCnt = arraySize;
     }
 
     for (snrIdx = 0; snrIdx < arraySize; snrIdx++)
@@ -231,13 +248,13 @@ MI_S32 MI_SENSOR_CJSONPARSER_LoadExtrnalConfig(char *strPath)
             subarraySize = mi_common_CjsonGetArraySize(jsSubArray);
             if (subarraySize == 0)
                 continue;
-            pstSnrCfg->uExternalConfig.tExtCfgPadmux.u32ConfigGroupNum = subarraySize;
             DBG_WRN(284, "GPIO subarraySize = %d\n", subarraySize);
             if (subarraySize > MI_SENSOR_GPIO_MAX)
             {
                 DBG_WRN(288, "parse vif GPIO groupinfo get num %d over range %d \n", subarraySize, MI_SENSOR_GPIO_MAX);
                 subarraySize = MI_SENSOR_GPIO_MAX;
             }
+            pstSnrCfg->uExternalConfig.tExtCfgGpio.u32ConfigGroupNum = subarraySize;
 
             for (i = 0; i < subarraySize; i++)
             {
@@ -262,35 +279,20 @@ MI_S32 MI_SENSOR_CJSONPARSER_LoadExtrnalConfig(char *strPath)
                 goto EXIT;
             }
 
-            jsSubObj = mi_common_CjsonGetObjectItem(jsObj, "lane_select");
-            if (jsSubObj && CamOsStrlen(jsSubObj->valuestring) > 0)
-            {
-                MI_S32 i = 0;
+            _MI_SENSOR_CJSONPARSER_GetLaneList(mi_common_CjsonGetObjectItem(jsObj, "lane_select"),
+                                               pstSnrCfg->uExternalConfig.tExtCfgMipi.u8LaneSelect);
 
-                while ((token = CamOsStrsep(&jsSubObj->valuestring, ",")) != NULL)
-                {
-                    pstSnrCfg->uExternalConfig.tExtCfgMipi.u8LaneSelect[i++] = CamOsStrtol(token, NULL, 10);
-                }
-            }
-
-            jsSubObj = mi_common_CjsonGetObjectItem(jsObj, "lane_swap");
-            if (jsSubObj && CamOsStrlen(jsSubObj->valuestring) > 0)
-            {
-                MI_S32 i = 0;
-
-                while ((token = CamOsStrsep(&jsSubObj->valuestring, ",")) != NULL)
-                {
-                    pstSnrCfg->uExternalConfig.tExtCfgMipi.u8LaneSwap[i++] = CamOsStrtol(token, NULL, 10);
-                }
-            }
+            _MI_SENSOR_CJSONPARSER_GetLaneList(mi_common_CjsonGetObjectItem(jsObj, "lane_swap"),
+                                               pstSnrCfg->uExternalConfig.tExtCfgMipi.u8LaneSwap);
         }
         else if (pstSnrCfg->eHwClass == E_MI_SNR_EXTERNAL_CONFIG_HW_CLASS_I2C)
         {
-            char str[10] = {0};
+            const char *pszSlaveId;
 
-            jsSubObj = mi_common_CjsonGetObjectItem(jsObj, "slave_id");
-            CamOsSprintf(str, "%s", _MI_SENSOR_CJSONPARSER_GetStringValueSafe(jsSubObj));
-            pstSnrCfg->uExternalConfig.tExtCfgI2c.u8SlaveId   = CamOsStrtol(str, NULL, 0);
+            jsSubObj   = mi_common_CjsonGetObjectItem(jsObj, "slave_id");
+            pszSlaveId = _MI_SENSOR_CJSONPARSER_GetStringValueSafe(jsSubObj);
+            if (pszSlaveId)
+                pstSnrCfg->uExternalConfig.tExtCfgI2c.u8SlaveId = CamOsStrtol(pszSlaveId, NULL, 0);
             jsSubObj                                          = mi_common_CjsonGetObjectItem(jsObj, "bit_rate");
             pstSnrCfg->uExternalConfig.tExtCfgI2c.u32BitRate  = _MI_SENSOR_CJSONPARSER_GetIntValueSafe(jsSubObj);
             jsSubObj                                          = mi_common_CjsonGetObjectItem(jsObj, "bus_master");
@@ -315,27 +317,11 @@ MI_S32 MI_SENSOR_CJSONPARSER_LoadExtrnalConfig(char *strPath)
                 goto EXIT;
             }
 
-            jsSubObj = mi_common_CjsonGetObjectItem(jsObj, "lane_select");
-            if (jsSubObj && CamOsStrlen(jsSubObj->valuestring) > 0)
-            {
-                MI_S32 i = 0;
+            _MI_SENSOR_CJSONPARSER_GetLaneList(mi_common_CjsonGetObjectItem(jsObj, "lane_select"),
+                                               pstSnrCfg->uExternalConfig.tExtCfgLvds.u8LaneSelect);
 
-                while ((token = CamOsStrsep(&jsSubObj->valuestring, ",")) != NULL)
-                {
-                    pstSnrCfg->uExternalConfig.tExtCfgLvds.u8LaneSelect[i++] = CamOsStrtol(token, NULL, 10);
-                }
-            }
-
-            jsSubObj = mi_common_CjsonGetObjectItem(jsObj, "lane_swap");
-            if (jsSubObj && CamOsStrlen(jsSubObj->valuestring) > 0)
-            {
-                MI_S32 i = 0;
-
-                while ((token = CamOsStrsep(&jsSubObj->valuestring, ",")) != NULL)
-                {
-                    pstSnrCfg->uExternalConfig.tExtCfgLvds.u8LaneSwap[i++] = CamOsStrtol(token, NULL, 10);
-                }
-            }
+            _MI_SENSOR_CJSONPARSER_GetLaneList(mi_common_CjsonGetObjectItem(jsObj, "lane_swap"),
+                                               pstSnrCfg->uExternalConfig.tExtCfgLvds.u8LaneSwap);
         }
     }
 
@@ -437,6 +423,9 @@ MI_S32 MI_SENSOR_CJSONPARSER_LoadExtrnalConfig(char *strPath)
 
     for (i = 0; i < pstSnrExtCfgData->u32SnrCnt; i++)
     {
+        if (pstSnrExtCfgData->stSnrExtCfg[i].u32SensorPadId >= MI_SENSOR_PAD_MAX)
+            continue;
+
         _MI_SENSOR_CJSONPARSER_TransMIExternalConfigToMhal(pstSnrExtCfgData->stSnrExtCfg[i]);
     }
 
