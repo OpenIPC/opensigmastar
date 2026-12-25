@@ -21,21 +21,28 @@ typedef enum
     E_INFO_TYPE_I2S_RX_MODE = 13,
     E_INFO_TYPE_I2S_RX_SHORT_FF_MODE = 14,
     E_INFO_TYPE_I2S_TX_SHORT_FF_MODE = 15,
-    E_INFO_TYPE_ADC_CH_INMUX = 16,
-    E_INFO_TYPE_AMP_GPIO = 17,
-    E_INFO_TYPE_I2S_RX0_TDM_CH_SWAP = 18,
-    E_INFO_TYPE_I2S_TX0_TDM_CH_SWAP = 19,
-    E_INFO_TYPE_HPF_ADC1_LEVEL = 20,
-    E_INFO_TYPE_HPF_ADC2_LEVEL = 21,
-    E_INFO_TYPE_HPF_DMIC_LEVEL = 22,
-    E_INFO_TYPE_DMIC_BCK_MODE = 23,
-    E_INFO_TYPE_ADC_OUT_SEL = 24,
+    E_INFO_TYPE_AMP_GPIO = 16,
+    E_INFO_TYPE_I2S_RX0_TDM_CH_SWAP = 17,
+    E_INFO_TYPE_I2S_TX0_TDM_CH_SWAP = 18,
+    E_INFO_TYPE_HPF_ADC1_LEVEL = 19,
+    E_INFO_TYPE_HPF_ADC2_LEVEL = 20,
+    E_INFO_TYPE_HPF_DMIC_LEVEL = 21,
+    E_INFO_TYPE_DMIC_BCK_MODE = 22,
+    E_INFO_TYPE_ADC_OUT_SEL = 23,
 } InfoType_e;
 
 MI_S32 _GetU32InfoFromDtsByType(InfoType_e eType, MI_U32 *pu32Value);
 
 MI_S32 _GetArrayInfoFromDtsByType(InfoType_e eType, MI_U32 *pau32Array, MI_U32 u32ArrayItems);
 
-MI_S32 AudClkEnable(MI_S8 clk_index, MI_S8 parent_clk_index, MI_BOOL bEn, MI_S64 nFreq);
+int _EnableClk(void);
+
+int _InitAudPll(void);
+
+int _InitClk432Pll(void);
+
+int _DeinitAudMain(void);
+
+int _SetBachPLLandMclkFreq(unsigned long nRate);
 
 #endif

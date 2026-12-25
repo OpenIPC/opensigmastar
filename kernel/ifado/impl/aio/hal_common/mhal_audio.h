@@ -60,6 +60,7 @@ typedef struct
     MI_S32 (*pMHAL_AUDIO_AO_PrepareToRestart)(MHAL_AO_Dma_e);
     MI_S32 (*pMHAL_AUDIO_AI_GetCurrDataLen)(MHAL_AI_Dma_e, MI_U32 *);
     MI_S32 (*pMHAL_AUDIO_AO_GetCurrDataLen)(MHAL_AO_Dma_e, MI_U32 *);
+    MI_S32 (*pMHAL_AUDIO_AO_GetDmaStatus)(MHAL_AO_Dma_e, MI_U16 *, MI_U16 *);
     MI_BOOL (*pMHAL_AUDIO_AI_IsDmaFree)(MHAL_AI_Dma_e);
     MI_BOOL (*pMHAL_AUDIO_AO_IsDmaFree)(MHAL_AO_Dma_e);
     MI_S32 (*pMHAL_AUDIO_AO_Pause)(MHAL_AO_Dma_e);
@@ -67,23 +68,25 @@ typedef struct
     MI_S32 (*pMHAL_AUDIO_SineGen_Start)(MHAL_SineGen_e, MHAL_SineGen_Cfg_t *);
     MI_S32 (*pMHAL_AUDIO_SineGen_Stop)(MHAL_SineGen_e);
     MI_S32 (*pMHAL_AUDIO_AO_SetChannelMode)(MHAL_AO_Dma_e, MHAL_AO_ChMode_e);
-    MI_S32 (*pMHAL_AUDIO_AO_Mixer_Setting)(MHAL_AO_Mixer_e, MHAL_AUDIO_MixerCfg_t *);
+    MI_S32 (*pMHAL_AUDIO_AI_SetIntCallBackConfig)(MHAL_AI_Dma_e, MHAL_AUDIO_IntCallBackConfig_t *);
+    MI_S32 (*pMHAL_AUDIO_AO_SetIntCallBackConfig)(MHAL_AO_Dma_e, MHAL_AUDIO_IntCallBackConfig_t *);
+    void (*pMHAL_AUDIO_Resume)(void);
+    void (*pMHAL_AUDIO_Suspend)(void);
     MI_S32 (*pMHAL_AUDIO_AI_ImiToDMAW1)(MHAL_AI_Dma_e, MI_BOOL);
     MI_S32 (*pMHAL_AUDIO_AI_GetImiStartAddr)(MHAL_AI_Dma_e, MI_U32 *);
     MI_S32 (*pMHAL_AUDIO_AI_GetImiEndAddr)(MHAL_AI_Dma_e, MI_U32 *);
     MI_S32 (*pMHAL_AUDIO_AI_DmaImiEnable)(MI_BOOL);
     MI_S32 (*pMHAL_AUDIO_AI_DmaImiInit)(MI_U64, MI_U32);
-    MI_S32 (*pMHAL_AUDIO_I2sRxChSwap)(MHAL_AI_IF_e, MI_U8, MI_U8, MI_U8, MI_U8);
-    MI_S32 (*pMHAL_AUDIO_I2sTxChSwap)(MHAL_AO_IF_e, MI_U8, MI_U8, MI_U8, MI_U8);
-    MI_S32 (*pMHAL_AUDIO_AI_SetIntCallBackConfig)(MHAL_AI_Dma_e, MHAL_AUDIO_IntCallBackConfig_t *);
-    MI_S32 (*pMHAL_AUDIO_AO_SetIntCallBackConfig)(MHAL_AO_Dma_e, MHAL_AUDIO_IntCallBackConfig_t *);
-    MI_S32 (*pMHAL_AUDIO_DmicBckExtMode)(MI_BOOL);
-    void (*pMHAL_AUDIO_Resume)(void);
-    void (*pMHAL_AUDIO_Suspend)(void);
-    void (*pMHAL_AUDIO_Module_Init)(void);
-    void (*pMHAL_AUDIO_Module_DeInit)(void);
 } MHAL_AUDIO_InternalApi_t;
 
+void MHAL_AUDIO_Module_Init(void);
+
+void MHAL_AUDIO_Module_DeInit(void);
+
 MHAL_AUDIO_InternalApi_t *MHAL_AUDIO_GetInternalApi(void);
+
+void *MHAL_AUDIO_GetAiDebugApi(void);
+
+void *MHAL_AUDIO_GetAoDebugApi(void);
 
 #endif

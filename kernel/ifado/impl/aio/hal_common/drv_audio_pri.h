@@ -38,11 +38,6 @@ struct PcmRuntimeData_s
     MI_U16 nHwFrameBits;
     MI_U16 nStatus;
     MI_S32 (*copy)(struct PcmRuntimeData_s *, MI_U32, MI_U8 *, MI_U32, MI_U32, PcmFrames_t);
-    void (*DmaThdCb)(void *);
-    void (*DmaXrunCb)(void *);
-    void *pDmaThdPar;
-    void *pDmaXrunPar;
-    MI_U16 nOriginalThdValue;
 };
 
 typedef struct PcmRuntimeData_s PcmRuntimeData_t;

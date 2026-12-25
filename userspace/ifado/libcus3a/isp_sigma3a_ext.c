@@ -175,7 +175,7 @@ int LoadIqFile(ISP_DBGBUF_HANDLE *pHandle, u32 uIspDev, u32 uIspCh)
     if (MI_ISP_GetIspRoot(uIspDev, uIspCh, &tRoot) != MI_SUCCESS)
         snprintf((char *)&tRoot, sizeof(tRoot), "%s", "/config/iqfile");
 
-    snprintf(szPath, sizeof(szPath), "%.*s/iqfile%u.bin", (int)sizeof(tRoot), (char *)&tRoot, uIspCh);
+    snprintf(szPath, sizeof(szPath), "%.*s/iqfile0.bin", (int)sizeof(tRoot), (char *)&tRoot);
     fp = fopen(szPath, "rb");
     if (fp == NULL)
     {

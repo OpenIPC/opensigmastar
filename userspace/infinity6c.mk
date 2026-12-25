@@ -31,6 +31,7 @@ I6C_CAMOS_USERS := $(filter-out libcam_os_wrapper,$(sort $(notdir $(patsubst %/,
 $(foreach l,$(I6C_CAMOS_USERS),$(eval I6C_LIBS_$(l) += -L$(OUT) -lcam_os_wrapper))
 $(foreach l,$(I6C_CAMOS_USERS),$(eval $(OUT)/$(l).so: $(OUT)/libcam_os_wrapper.so))
 
+I6C_CFLAGS_libispalgo += -iquote $(I6C)/libispalgo/include
 I6C_LIBS_libmi_ipu += -lcam_fs_wrapper
 $(OUT)/libmi_ipu.so: $(OUT)/libcam_fs_wrapper.so
 I6C_LIBS_libmi_vdf += -lmi_shadow
