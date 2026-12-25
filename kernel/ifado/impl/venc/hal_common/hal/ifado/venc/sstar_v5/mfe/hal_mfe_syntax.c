@@ -984,7 +984,7 @@ E_CODEC_RET HalMfeSyntaxEncodeReorderRef(ST_HalSeqParam *pstSeqParam, ST_HalFram
 
     for (i = 0; i < pstSliceHeader->u8NumRefIdxL0Active; i++)
     {
-        if (i > VEN_AVC_REF_LIST_NUM)
+        if (i >= VEN_AVC_REF_LIST_NUM)
         {
             VenLogE("%s %d. reorder list num %d>%d\n", VENC_FILE_NAME, 1016, i, VEN_AVC_REF_LIST_NUM);
             return E_CODEC_RET_FAIL;
@@ -1053,7 +1053,7 @@ E_CODEC_RET HalMfeSyntaxEncodeMmco(ST_HalSeqParam *pstSeqParam, ST_HalFrameParam
 
         if (!u8Stay)
         {
-            if (pstSliceHeader->u8MmcoNum > VEN_AVC_MMCO_NUM)
+            if (pstSliceHeader->u8MmcoNum >= VEN_AVC_MMCO_NUM)
             {
                 VenLogE("%s %d. mmco num %d>%d\n", VENC_FILE_NAME, 1088, pstSliceHeader->u8MmcoNum, VEN_AVC_MMCO_NUM);
                 return E_CODEC_RET_FAIL;
@@ -1068,7 +1068,7 @@ E_CODEC_RET HalMfeSyntaxEncodeMmco(ST_HalSeqParam *pstSeqParam, ST_HalFrameParam
 
     if (pstRpsInfo->u8LongTermRefUpdate)
     {
-        if (pstSliceHeader->u8MmcoNum > VEN_AVC_MMCO_NUM)
+        if (pstSliceHeader->u8MmcoNum >= VEN_AVC_MMCO_NUM)
         {
             VenLogE("%s %d. mmco num %d>%d\n", VENC_FILE_NAME, 1103, pstSliceHeader->u8MmcoNum, VEN_AVC_MMCO_NUM);
             return E_CODEC_RET_FAIL;

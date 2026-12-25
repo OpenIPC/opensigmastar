@@ -62,7 +62,8 @@ static E_HEVC_LEVEL_IDC _HalMheSyntaxCalcLevel(ST_HalSeqParam *pstSeqParam)
     uint32 u32WidthAlignMinBlock  = pstSeqParam->stResParam.u16EncWidthAlign;
     uint32 u32HeightAlignMinBlock = pstSeqParam->stResParam.u16EncHeightAlign;
     uint32 u32LumaSamples         = u32WidthAlignMinBlock * u32HeightAlignMinBlock;
-    uint32 u32SamplesPerSec       = pstSeqParam->stRcParam.u32SrcFrmRateNum * u32LumaSamples / pstSeqParam->stRcParam.u32SrcFrmRateDen;
+    uint32 u32FrmRateDen          = pstSeqParam->stRcParam.u32SrcFrmRateDen ? pstSeqParam->stRcParam.u32SrcFrmRateDen : 1;
+    uint32 u32SamplesPerSec       = (uint64)pstSeqParam->stRcParam.u32SrcFrmRateNum * u32LumaSamples / u32FrmRateDen;
 
     for (i = 0; i < VEN_HEVC_LEVEL_NUM - 1; i++)
     {
@@ -909,7 +910,7 @@ static uint32 _HalMheSyntaxWriteSliceHeader(ST_HalMheEncSyntax *pstHalMheEncSynt
     u32BitLen = _HalMheGetBits(pstBs) + (u32NalSize - u32PrevPos);
     if (u32BitLen > VEN_SLICE_HEADER_BITS_MAX)
     {
-        VenLogE("slice header size:%d>%d\n", pstHalMheEncSyntax->u8SliceHeaderLen, VEN_SLICE_HEADER_BITS_MAX);
+        VenLogE("slice header size:%d>%d\n", u32BitLen, VEN_SLICE_HEADER_BITS_MAX);
         return 0;
     }
 
@@ -1104,7 +1105,7 @@ E_CODEC_RET HalMheSyntaxEncSliceHeader(ST_HalMheEncSyntax *pstHalMheEncSyntax, S
         if (!pstRiscvFrame->u8SliceHeaderBitCnt[s8SliceIdx - 1])
         {
             VenLogE("%s %d. hevc write slice %d header error\n", VENC_FILE_NAME, 1470, s8SliceIdx);
-            break;
+            return E_CODEC_RET_FAIL;
         }
     }
 

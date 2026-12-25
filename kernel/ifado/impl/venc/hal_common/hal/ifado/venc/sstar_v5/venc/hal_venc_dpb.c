@@ -894,7 +894,7 @@ E_CODEC_RET HalVencDpbManaOneFrame(ST_HalSeqParam *pstSeqParam, ST_HalFrameParam
                 pstFrameParam->pstRecBufMap->u64IfcWriteStartAddr[0] = 0;
                 pstFrameParam->pstRecBufMap->u64IfcWriteStartAddr[1] = 0;
             }
-            pstFrameParam->pstRecBufMap->u64SadWriteStartAddr = pstFrameParam->pstSadRecBuf->u64PhyAddr;
+            pstFrameParam->pstRecBufMap->u64SadWriteStartAddr = pstFrameParam->pstSadRecBuf ? pstFrameParam->pstSadRecBuf->u64PhyAddr : 0;
         }
     }
     else
@@ -1061,8 +1061,10 @@ E_CODEC_RET HalVencDpbInit(ST_HalSeqParam *pstSeqParam)
     ST_HalDpbBufPool *pstDpbBufPool = &pstSeqParam->stDpbBufPool;
     ST_HalDpbRps     *pstRps        = &pstSeqParam->stDpbRps;
 
-    _HalVencDpbParserShorTermGop(pstRps);
-    _HalVencDpbGenShortTermRps(pstSeqParam, pstRps);
+    if (_HalVencDpbParserShorTermGop(pstRps) != E_CODEC_RET_SUCCESS || _HalVencDpbGenShortTermRps(pstSeqParam, pstRps) != E_CODEC_RET_SUCCESS)
+    {
+        return E_CODEC_RET_FAIL;
+    }
     _HalVencDpbClearBufPool(pstDpbBufPool);
 
     return E_CODEC_RET_SUCCESS;

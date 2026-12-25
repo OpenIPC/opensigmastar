@@ -141,6 +141,14 @@ Locations are relative to `kernel/ifado/`.
 | B | fixed | impl/venc/hal_common/drv/venc/proc/mi_venc50_proc.c | dev_info lists only as many channel numbers as channels exist, so channel 1 alone is not shown; ctx_info crashes when there is no device |  |
 | C | fixed | impl/venc/hal_common/drv/venc/proc/mi_venc50_proc.c | A channel can be freed while it is being printed; the channel number of ven_para_cfg is not checked; the two motion scale values are swapped; the QP of absolute regions is shown 32 too low |  |
 | C | fixed | impl/venc/hal_common/drv/venc/proc/drv_venc_sys.c | ven_clock uses the device before it checks the device number |  |
+| A | fixed | impl/venc/hal_common/hal/ifado/venc/sstar_v5/venc/hal_venc_ios.c, IsrHandlerPartB | The number of re-encode passes read from the hardware is used as an array index (times - 1) without a check; 0 reads and copies from before the array | Values outside 1..4 are ignored |
+| A | fixed | impl/venc/hal_common/hal/ifado/venc/sstar_v5/venc/hal_venc_ios.c, interrupt handler | The encoder error interrupts are enabled and reported but never acknowledged, so one error keeps the interrupt line active for ever | The error bits are acknowledged like the others |
+| B | fixed | impl/venc/hal_common/hal/ifado/venc/sstar_v5/venc/hal_venc_ios.c, HalVencIosFire | The "abort done" flag of an earlier abort is never cleared; the next abort returns at once while the hardware still runs | Cleared when a frame is started |
+| A | fixed | impl/venc/hal_common/hal/ifado/venc/sstar_v5/venc/hal_venc_dpb.c | The SAD output address is taken from the SAD buffer also when SAD output is off and there is no buffer | Checked before use |
+| B | fixed | impl/venc/hal_common/hal/ifado/venc/sstar_v5/venc/hal_venc_dpb.c, HalVencDpbInit | A failing GOP or reference set calculation is ignored; streaming starts with an empty reference set | The error is returned |
+| B | fixed | impl/venc/hal_common/hal/ifado/venc/sstar_v5/mhe/hal_mhe_syntax.c, level calculation | Luma rate times frame rate numerator overflows 32 bits for rates written as 30000/1001, and the stream gets a level that is too low | Calculated in 64 bits; a denominator of 0 is rejected |
+| C | fixed | impl/venc/hal_common/hal/ifado/venc/sstar_v5/mhe/hal_mhe_syntax.c, slice headers | A failure while writing the header of the second or later slice is ignored, and the log prints the length of the first one | The error is returned, the right length printed |
+| A | fixed | impl/venc/hal_common/hal/ifado/venc/sstar_v5/mfe/hal_mfe_syntax.c, slice header | The bounds of the reference reorder list (3 entries) and of the memory management list (4 entries) are checked with >, one entry too late | >= |
 
 ## SYS
 
