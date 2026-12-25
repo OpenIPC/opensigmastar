@@ -23,6 +23,12 @@ typedef struct
 
 typedef struct
 {
+    struct CamOsListHead_t check_list;
+    u64 check_key;
+} vif_virt_list_t;
+
+typedef struct
+{
     chn_format_t format;
     window_rect crop_rect;
     u32 fps;
@@ -30,6 +36,7 @@ typedef struct
     u8 li_ch_en;
     VifGroupSource_e source;
     subdev_isr_stat_t chn_stat;
+    vif_virt_list_t virt_list;
 } chn_params;
 
 typedef struct
@@ -61,9 +68,7 @@ typedef struct
     window_size size;
     VifSensorFormat_e data_presion;
     WdmaFifoBuffInfo_t *grp_wff_info;
-    VifFramePts_t vifPtsCalc;
     subdev_isr_stat_t wdma_stat;
-    u32 fifo_num;
 } wdma_params;
 
 typedef struct

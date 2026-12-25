@@ -28,7 +28,6 @@ typedef enum
 typedef struct
 {
     u64 u64FrameIntr;
-    u64 u64FramePeriod;
     u64 u64IsrCnt[4];
     u64 u64TimeStamp[4];
 } subdev_isr_stat_t;

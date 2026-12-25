@@ -46,6 +46,10 @@ int HAL_VIF_IrqClkEn(u32 grp_id, u32 bEn);
 
 void HAL_VIF_AffMerge(u32 u32AFifoId, u32 u32MergeEn);
 
+void HAL_VIF_GpioSelectWM(VifCmdqIf_t *handle, u32 offset, u32 mask, u32 level);
+
+void HAL_VIF_GpioRead(u32 offset, u32 mask, u32 *value);
+
 void HAL_VIF_FifoMuxSelect(u32 afifo_id, u32 chn_id, u32 u32AllVCEn);
 
 void HAL_VIF_AffReset(u32 afifo_id);
@@ -95,6 +99,8 @@ void HAL_VIF_PatDgen4PMode(u32 grp_id, u32 nEnable);
 void HAL_VIF_PatGenInit(u32 grp_id, VifPatInfoParam_t *tVifPatInfo);
 
 void HAL_VIF_PatternGenPclkSrc(u32 grp_id);
+
+void HAL_VIF_ParallelPclkSrc(u32 grp_id);
 
 void HAL_VIF_FifoMuxSelectWM(VifCmdqIf_t *handle, u32 afifo_id, u32 chn_id, u32 u32AllVCEn);
 
