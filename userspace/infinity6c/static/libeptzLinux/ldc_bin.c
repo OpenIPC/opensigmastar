@@ -156,8 +156,7 @@ int ldc_bin_write_eptz(unsigned char *aptldc_bin, int bin_len, int tilt, int rot
         return MI_EPTZ_ERR_LDC_BIN_OUT_WRITE;
     }
     written = CamFsWrite(fd, aptldc_bin, bin_len);
-    CamFsClose(fd);
-    if (written != bin_len)
+    if (CamFsClose(fd) != CAM_FS_OK || written != bin_len)
     {
         EPTZ_ERR("ERROR: can't write out ldc bin, ldc_bin_path = %s\n", ldc_bin_path);
         return MI_EPTZ_ERR_LDC_BIN_OUT_WRITE;
@@ -178,8 +177,7 @@ int ldc_bin_write(unsigned char *aptldc_bin, int bin_len, char *ldc_bin_path)
         return MI_EPTZ_ERR_LDC_BIN_OUT_WRITE;
     }
     written = CamFsWrite(fd, aptldc_bin, bin_len);
-    CamFsClose(fd);
-    if (written != bin_len)
+    if (CamFsClose(fd) != CAM_FS_OK || written != bin_len)
     {
         EPTZ_ERR("ERROR: can't write out ldc bin, ldc_bin_path = %s\n", ldc_bin_path);
         return MI_EPTZ_ERR_LDC_BIN_OUT_WRITE;
