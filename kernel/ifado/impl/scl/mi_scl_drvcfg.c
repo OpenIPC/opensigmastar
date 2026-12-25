@@ -1001,7 +1001,7 @@ MI_S32 MI_SCL_DRVCFG_RgnResume(MI_SCL_IMPL_DevRes_t *pstDevRes)
             MI_SCL_TRANS_SclSrcSelectToRgnSrcType(g_stSclModRes.stDevRes[pstDevRes->devId].pstChnRes[ChnId]->eSrcSelect, &eRgnSrcType);
             if (((mi_rgn_InternalApis_t *)mi_rgn_GetInternalApis())->fpResume(eRgnSrcType, 0) != MI_SUCCESS)
             {
-                DBG_ERR(1303, " mi_rgn_Suspend failed.\n");
+                DBG_ERR(1303, " mi_rgn_Resume failed.\n");
             }
         }
     }
@@ -1042,7 +1042,7 @@ MI_S32 MI_SCL_DRVCFG_RgnPassDeinit(MI_SCL_IMPL_ChnRes_t *pstChnRes)
     MI_SCL_TRANS_SclSrcSelectToRgnSrcType(pstChnRes->eSrcSelect, &stRgnCmd.stChnPortAttr.enType);
     if (((mi_rgn_InternalApis_t *)mi_rgn_GetInternalApis())->fpPassDeinit(&stRgnCmd, NULL) != MI_SUCCESS)
     {
-        DBG_ERR(1348, " [%d][%d] mi_rgn_PassDeinit failed.\n", 0, 0);
+        DBG_ERR(1348, " [%d][%d] mi_rgn_PassDeinit failed.\n", pstChnRes->devId, pstChnRes->chnId);
     }
 
     for (i = 0; i < MI_SCL_OUTPUT_PORT_MAX_NUM; i++)
@@ -1059,7 +1059,7 @@ MI_S32 MI_SCL_DRVCFG_RgnPassDeinit(MI_SCL_IMPL_ChnRes_t *pstChnRes)
             MI_SCL_TRANS_MhalDmaPortToRgnSclId(pstChnRes->stOutputPortRes[i].eMhalDmaPortId, &stRgnCmd.stChnPortAttr.s32ProcessSourceId);
             if (((mi_rgn_InternalApis_t *)mi_rgn_GetInternalApis())->fpPassDeinit(&stRgnCmd, NULL) != MI_SUCCESS)
             {
-                DBG_ERR(1366, " [%d][%d] mi_rgn_PassDeinit failed.\n", 0, 0);
+                DBG_ERR(1366, " [%d][%d] mi_rgn_PassDeinit failed.\n", pstChnRes->devId, pstChnRes->chnId);
             }
         }
     }
@@ -1132,7 +1132,7 @@ MI_S32 MI_SCL_DRVCFG_OsdUpdateWmFbInfo(MI_SYS_ChnPort_t *pstChnPort, MI_SCL_Dire
                  stChnPortParam.stOsdChnPort.stOsdAlphaAttr.stAlphaPara.stArgb1555Alpha.u8BgAlpha,
                  stChnPortParam.stOsdChnPort.stOsdAlphaAttr.stAlphaPara.stArgb1555Alpha.u8FgAlpha,
                  stChnPortParam.stOsdChnPort.stOsdAlphaAttr.stAlphaPara.u8ConstantAlpha);
-        DBG_INFO(1462, "FrontBufInfo(phyAddr 0x%px,stSize [%d,%d],u32Stride %d, eFmt %d)\n", stFrontBufInfo.phyAddr, stFrontBufInfo.stSize.u32Width,
+        DBG_INFO(1462, "FrontBufInfo(phyAddr 0x%llx,stSize [%d,%d],u32Stride %d, eFmt %d)\n", stFrontBufInfo.phyAddr, stFrontBufInfo.stSize.u32Width,
                  stFrontBufInfo.stSize.u32Height, stFrontBufInfo.u32Stride, stFrontBufInfo.eFmt);
         s32Ret = stWinManger.fpUpdateFbInfo(i, &stRgnChnPort, &stChnPortParam, &stFrontBufInfo);
         if (s32Ret == MI_ERR_RGN_ILLEGAL_PARAM)
@@ -1687,6 +1687,26 @@ MI_S32 MI_SCL_DRVCFG_DeInit(void)
     return MI_SUCCESS;
 }
 
+static void _MI_SCL_DRVCFG_ClkDescriptDeInit(void)
+{
+    MI_SCL_IMPL_PlatformAttr_t *pstPlatformAttr = g_stSclModRes.pstSclPlatformAttr;
+    MI_U32 i;
+
+    if (pstPlatformAttr)
+    {
+        for (i = 0; i < E_MI_SCL_IMPL_CLKTYPE_MAX_NUM; i++)
+        {
+            if (pstPlatformAttr->astSclClkCfg[i].pSclClkHandle)
+            {
+                sstar_clk_put(pstPlatformAttr->astSclClkCfg[i].pSclClkHandle);
+                pstPlatformAttr->astSclClkCfg[i].pSclClkHandle = NULL;
+            }
+        }
+        CamOsMemRelease(pstPlatformAttr);
+        g_stSclModRes.pstSclPlatformAttr = NULL;
+    }
+}
+
 MI_U8 MI_SCL_DRVCFG_AllocPlatformAttr(void)
 {
     MI_SCL_IMPL_PlatformAttr_t *pstPlatformAttr;
@@ -1701,7 +1721,7 @@ MI_U8 MI_SCL_DRVCFG_AllocPlatformAttr(void)
     if (!pstPlatformAttr)
     {
         DBG_ERR(2492, "alloc %d fail\n", (MI_U32)sizeof(MI_SCL_IMPL_PlatformAttr_t));
-        goto FAIL;
+        return 1;
     }
     pstPlatformAttr->pDevNodeHandle = HAL_SCL_MODULE_GetDevNodeHandle();
     if (!pstPlatformAttr->pDevNodeHandle)
@@ -1725,11 +1745,7 @@ MI_U8 MI_SCL_DRVCFG_AllocPlatformAttr(void)
     return 0;
 
 FAIL:
-    if (g_stSclModRes.pstSclPlatformAttr)
-    {
-        CamOsMemRelease(g_stSclModRes.pstSclPlatformAttr);
-        g_stSclModRes.pstSclPlatformAttr = NULL;
-    }
+    _MI_SCL_DRVCFG_ClkDescriptDeInit();
 
     return 1;
 }
@@ -1775,7 +1791,7 @@ static void _MI_SCL_DRVCFG_ClkDescriptInit(void)
                 {
                     DBG_ERR(2607, "NULL pointer! Set max to [%d]\n", j);
                     pstPlatformAttr->astSclClkCfg[i].u32MaxClkIdx = j;
-                    return;
+                    break;
                 }
                 pstPlatformAttr->astSclClkCfg[i].au32ClkRateHz[j] = sstar_clk_get_rate(pClk);
                 if (pstPlatformAttr->astSclClkCfg[i].au32ClkRateHz[j] == gp_stSclModDbgParams->pstModuleDbgAttr->u32SclClk)
@@ -1787,29 +1803,9 @@ static void _MI_SCL_DRVCFG_ClkDescriptInit(void)
     }
 }
 
-static void _MI_SCL_DRVCFG_ClkDescriptDeInit(void)
-{
-    MI_SCL_IMPL_PlatformAttr_t *pstPlatformAttr = g_stSclModRes.pstSclPlatformAttr;
-    MI_U32 i;
-
-    if (pstPlatformAttr)
-    {
-        for (i = 0; i < E_MI_SCL_IMPL_CLKTYPE_MAX_NUM; i++)
-        {
-            if (pstPlatformAttr->astSclClkCfg[i].pSclClkHandle)
-            {
-                sstar_clk_put(pstPlatformAttr->astSclClkCfg[i].pSclClkHandle);
-                pstPlatformAttr->astSclClkCfg[i].pSclClkHandle = NULL;
-            }
-        }
-        CamOsMemRelease(pstPlatformAttr);
-        g_stSclModRes.pstSclPlatformAttr = NULL;
-    }
-}
-
 MI_SCL_IMPL_ClkConfig_t *MI_SCL_DRVCFG_GetClkCfg(MI_SCL_IMPL_ClkType_e eClkType)
 {
-    return eClkType < E_MI_SCL_IMPL_CLKTYPE_MAX_NUM ? &g_stSclModRes.pstSclPlatformAttr->astSclClkCfg[eClkType] : NULL;
+    return eClkType < E_MI_SCL_IMPL_CLKTYPE_MAX_NUM && g_stSclModRes.pstSclPlatformAttr ? &g_stSclModRes.pstSclPlatformAttr->astSclClkCfg[eClkType] : NULL;
 }
 
 MI_S32 MI_SCL_DRVCFG_SetClkGear(MI_SCL_IMPL_ClkType_e eClkType, MI_U32 u32ClkIdx)
@@ -1819,7 +1815,7 @@ MI_S32 MI_SCL_DRVCFG_SetClkGear(MI_SCL_IMPL_ClkType_e eClkType, MI_U32 u32ClkIdx
     if (!pstClkCfg || u32ClkIdx >= pstClkCfg->u32MaxClkIdx || !pstClkCfg->pSclClkHandle)
     {
         DBG_ERR(2636, "clock Type [%d] idx [%d], over max [%d] [%d]\n", eClkType, u32ClkIdx, E_MI_SCL_IMPL_CLKTYPE_MAX_NUM,
-                pstClkCfg->u32MaxClkIdx);
+                pstClkCfg ? pstClkCfg->u32MaxClkIdx : 0);
         return 1;
     }
     if (HAL_SCL_PLATFORM_SupportClk(eClkType) != TRUE)
@@ -1837,7 +1833,7 @@ void MI_SCL_DRVCFG_ClkSetEnable(MI_SCL_IMPL_ClkType_e eClkType, MI_BOOL bEn)
 {
     MI_SCL_IMPL_ClkConfig_t *pstClkCfg = MI_SCL_DRVCFG_GetClkCfg(eClkType);
 
-    if (HAL_SCL_PLATFORM_SupportClk(eClkType) != TRUE)
+    if (!pstClkCfg || HAL_SCL_PLATFORM_SupportClk(eClkType) != TRUE)
     {
         DBG_ERR(2662, "no support clk type %d \n", eClkType);
         return;
@@ -1949,7 +1945,7 @@ static void _MI_SCL_DRVCFG_StringTransFilterTblVal(MI_SCL_DRVCFG_SplitStr_t *pst
 {
     MI_U32 i;
 
-    for (i = 0; i < u32TblLen; i++)
+    for (i = 0; i < u32TblLen && i < pstSplitStr->u32StrCnt; i++)
     {
         if (CamOsStrncmp(pstSplitStr->ppszStr[i], "", 2) == 0)
         {

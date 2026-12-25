@@ -6,6 +6,8 @@
 #include "../inc/drv_venc_ramlog.h"
 #include "cam_os_wrapper.h"
 
+#define VENC_CTX_NUM 64
+
 extern uint32 g_u32MultiEntryLogEnable;
 extern uint32 g_u32VenLogLevel;
 extern uint32 g_u32RcLogLevel;
@@ -15,11 +17,39 @@ static ST_DrvVencCtx *_DrvVencProcGetCtx(uint32 u32DevId, uint32 u32CtxId)
 {
     ST_DrvVencDev *pstDrvVencDev = DrvVenc50GetDev(u32DevId);
 
-    if (!pstDrvVencDev)
+    if (!pstDrvVencDev || !pstDrvVencDev->u8DevInited || u32CtxId >= VENC_CTX_NUM)
     {
         return NULL;
     }
     return pstDrvVencDev->pContext[u32CtxId];
+}
+
+static const char *_DrvVencProcRcModeName(E_HAL_RC_MODE eRcMode)
+{
+    static const char *const apszRcMode[] = {"CBR", "VBR", "AVBR", "UBR", "CVBR", "FIXQP"};
+
+    if (eRcMode < 1 || eRcMode > sizeof(apszRcMode) / sizeof(apszRcMode[0]))
+    {
+        return "none";
+    }
+    return apszRcMode[eRcMode - 1];
+}
+
+static void _DrvVencProcLock(ST_DrvVencDev *pstDrvVencDev, uint8 *pu8Locked)
+{
+    *pu8Locked = pstDrvVencDev->u8DevInited;
+    if (*pu8Locked)
+    {
+        CamOsMutexLock(&pstDrvVencDev->stDevUserMutex);
+    }
+}
+
+static void _DrvVencProcUnlock(ST_DrvVencDev *pstDrvVencDev, uint8 u8Locked)
+{
+    if (u8Locked)
+    {
+        CamOsMutexUnlock(&pstDrvVencDev->stDevUserMutex);
+    }
 }
 
 int _DrvVencProcShowDevInfo(PROC_PRINT pFunc, void *handle, void *pUsrData)
@@ -31,8 +61,9 @@ int _DrvVencProcShowDevInfo(PROC_PRINT pFunc, void *handle, void *pUsrData)
     u16               u16CtxCnt;
     ST_DrvVencDev *   pstDrvVencDev;
     u16               i;
-    unsigned char     u8RcMode[7][8] = {"CBR", "VBR", "AVBR", "UBR", "CVBR", "FIXQP"};
     uint32            u32DevId       = 0;
+    uint32 u32FrmRateDen;
+    uint8 u8Locked;
 
     pstDrvVencDev = DrvVenc50GetDev(u32DevId);
     if (!pstDrvVencDev)
@@ -58,7 +89,8 @@ int _DrvVencProcShowDevInfo(PROC_PRINT pFunc, void *handle, void *pUsrData)
     pFunc(handle, "%-6s:%8s %5s %5s %5s %5s %9s %5s %5s %8s %6s %5s %6s\n", "Codec", "Dev/Ctx", "W", "H", "MaxW", "MaxH",
           "Ring/Ifc", "RefR", "Scdn", "FrmCnt", "RC", "FPS", "GOP");
     pFunc(handle, "-----------------------------------------------------------------------------------------\n");
-    for (u16CtxCnt = 0; u16CtxCnt < pstDrvVencDev->u8ContextCnt; u16CtxCnt++)
+    _DrvVencProcLock(pstDrvVencDev, &u8Locked);
+    for (u16CtxCnt = 0; u16CtxCnt < VENC_CTX_NUM; u16CtxCnt++)
     {
         uint8 u8ResIdx;
 
@@ -70,6 +102,7 @@ int _DrvVencProcShowDevInfo(PROC_PRINT pFunc, void *handle, void *pUsrData)
         pstSeqParam   = &pstCtx->stSeqParam;
         pstFrameParam = &pstCtx->stFrameParam;
         pstRcParam    = &pstSeqParam->stRcParam;
+        u32FrmRateDen = pstRcParam->u32SrcFrmRateDen ? pstRcParam->u32SrcFrmRateDen : 1;
         u8ResIdx      = pstCtx->eVencEngType == 4 ? 1 : 0;
         pFunc(handle, "%-6s:%3d/%-4d %5d %5d %5d %5d %4s/%-4s %5s %5s %8d %6s %3d.%01d %6d\n",
               pstCtx->eVencEngType == 1 ? "H264" : (pstCtx->eVencEngType == 2 ? "H265" : "AV1"), pstDrvVencDev->u32DevId,
@@ -81,9 +114,9 @@ int _DrvVencProcShowDevInfo(PROC_PRINT pFunc, void *handle, void *pUsrData)
               pstFrameParam->u8OutputYuv == 1 && pstFrameParam->u8OutputEs == 0
                   ? "only"
                   : (pstFrameParam->u8OutputYuv == 1 && pstFrameParam->u8OutputEs == 1 ? "on" : "off"),
-              pstFrameParam->u32FrameCnt, u8RcMode[pstRcParam->eRcMode - 1],
-              pstRcParam->u32SrcFrmRateNum / pstRcParam->u32SrcFrmRateDen,
-              pstRcParam->u32SrcFrmRateNum * 100 / pstRcParam->u32SrcFrmRateDen % 100, pstRcParam->u32IntraPeriod);
+              pstFrameParam->u32FrameCnt, _DrvVencProcRcModeName(pstRcParam->eRcMode),
+              pstRcParam->u32SrcFrmRateNum / u32FrmRateDen,
+              pstRcParam->u32SrcFrmRateNum * 100 / u32FrmRateDen % 100, pstRcParam->u32IntraPeriod);
         switch (pstRcParam->eRcMode)
         {
             case E_HAL_RC_MODE_CBR:
@@ -123,6 +156,7 @@ int _DrvVencProcShowDevInfo(PROC_PRINT pFunc, void *handle, void *pUsrData)
                 break;
         }
     }
+    _DrvVencProcUnlock(pstDrvVencDev, u8Locked);
     return 0;
 }
 
@@ -135,15 +169,22 @@ int _DrvVencProcShowCtxInfo(PROC_PRINT pFunc, void *handle, void *pUsrData, uint
     ST_HalRcParam *     pstRcParam;
     u16                 u16CtxCnt;
     ST_HalIntraRefresh *pstIntraRefresh;
-    unsigned char       u8RcMode[7][8] = {"CBR", "VBR", "AVBR", "UBR", "CVBR", "FIXQP"};
     uint32              u32DevId       = 0;
+    uint32 u32FrmRateDen;
+    uint8 u8Locked;
 
     pstDrvVencDev = DrvVenc50GetDev(u32DevId);
-    for (u16CtxCnt = 0; u16CtxCnt < 64; u16CtxCnt++)
+    if (!pstDrvVencDev)
+    {
+        VenLogE("error devid%d \n", u32DevId);
+        return 0;
+    }
+    _DrvVencProcLock(pstDrvVencDev, &u8Locked);
+    for (u16CtxCnt = 0; u16CtxCnt < VENC_CTX_NUM; u16CtxCnt++)
     {
         u16 i;
 
-        if (u32ChannelBitMask && !(u32ChannelBitMask & (1 << u16CtxCnt)))
+        if (u32ChannelBitMask && (u16CtxCnt >= 32 || !(u32ChannelBitMask & (1U << u16CtxCnt))))
         {
             continue;
         }
@@ -155,14 +196,15 @@ int _DrvVencProcShowCtxInfo(PROC_PRINT pFunc, void *handle, void *pUsrData, uint
         pstSeqParam   = &pstCtx->stSeqParam;
         pstFrameParam = &pstCtx->stFrameParam;
         pstRcParam    = &pstSeqParam->stRcParam;
+        u32FrmRateDen = pstRcParam->u32SrcFrmRateDen ? pstRcParam->u32SrcFrmRateDen : 1;
         pFunc(handle, "-------------------------------------------------------------------------------------\n");
         pFunc(handle, "%-12s:%8s %8s %8s %8s %8s %8s %8s %8s\n", "Base", "Dev_id", "Ctx_id", "Width", "Height", "CROP_X",
               "CROP_Y", "GOP", "FPS");
         pFunc(handle, "             %8u %8u %8d %8d %8d %8d %8d %6u.%01u\n", pstDrvVencDev->u32DevId, pstSeqParam->u8CtxId,
               pstSeqParam->stResParam.u16EncWidth, pstSeqParam->stResParam.u16EncHeight, pstSeqParam->stResParam.u16CropX,
               pstSeqParam->stResParam.u16CropY, pstRcParam->u32IntraPeriod,
-              pstRcParam->u32SrcFrmRateNum / pstRcParam->u32SrcFrmRateDen,
-              pstRcParam->u32SrcFrmRateNum * 100 / pstRcParam->u32SrcFrmRateDen % 100);
+              pstRcParam->u32SrcFrmRateNum / u32FrmRateDen,
+              pstRcParam->u32SrcFrmRateNum * 100 / u32FrmRateDen % 100);
         if (pstCtx->pstPrevCtx)
         {
             ST_DrvVencCtx *pstPrevCtx = pstCtx->pstPrevCtx;
@@ -216,8 +258,8 @@ int _DrvVencProcShowCtxInfo(PROC_PRINT pFunc, void *handle, void *pUsrData, uint
         for (i = 0; i < 3; i++)
         {
             int    s32PicSize = pstSeqParam->stResParam.u16EncWidth * pstSeqParam->stResParam.u16EncHeight;
-            uint32 u32RatioY  = (uint64)pstCtx->stRecStat[i].u32MaxRecYSize * 10000 / s32PicSize;
-            uint32 u32RatioUv = (uint64)pstCtx->stRecStat[i].u32MaxRecUvSize * 10000 / (s32PicSize / 2);
+            uint32 u32RatioY  = s32PicSize ? (uint64)pstCtx->stRecStat[i].u32MaxRecYSize * 10000 / s32PicSize : 0;
+            uint32 u32RatioUv = s32PicSize ? (uint64)pstCtx->stRecStat[i].u32MaxRecUvSize * 10000 / (s32PicSize / 2) : 0;
 
             if (i == 0)
             {
@@ -244,7 +286,7 @@ int _DrvVencProcShowCtxInfo(PROC_PRINT pFunc, void *handle, void *pUsrData, uint
         pFunc(handle, "%-12s:%8s %8s %8s %14s %13s %13s %8s %8s\n", "RC", "RcMode", "SliceQp", "AveQp", "LastGOP(Byte)",
               "iQp[min:max]", "pQp[min:max]", "QPdelta", "BitRate");
         pFunc(handle, "             %8s %8d %8d %14llu     [%3d:%3d]     [%3d:%-3d] %8d  %d.%03dM\n",
-              u8RcMode[pstRcParam->eRcMode - 1], pstFrameParam->stCurFrameRcInfo.u8SliceQp,
+              _DrvVencProcRcModeName(pstRcParam->eRcMode), pstFrameParam->stCurFrameRcInfo.u8SliceQp,
               pstFrameParam->stCurFrameDoneInfo.u32AvgQp, pstCtx->stVencStat.u64GopByte, pstRcParam->u8MinIQp,
               pstRcParam->u8MaxIQp, pstRcParam->u8MinPQp, pstRcParam->u8MaxPQp, pstRcParam->s8IQPDelta,
               pstRcParam->u32BitRate / 1000000, pstRcParam->u32BitRate / 1000 % 1000);
@@ -268,7 +310,7 @@ int _DrvVencProcShowCtxInfo(PROC_PRINT pFunc, void *handle, void *pUsrData, uint
                 {
                     pstRoiIdx = &pstSeqParam->stCustomMapCfg.stRoiIndex[s32RoiIdx];
                     pFunc(handle, "             %8d:%4d %4d %4d %4d %4d\n", s32RoiIdx, pstRoiIdx->u16PosX, pstRoiIdx->u16PosY,
-                          pstRoiIdx->u16RecW, pstRoiIdx->u16RecH, pstRoiIdx->u16RoiQp - 32);
+                          pstRoiIdx->u16RecW, pstRoiIdx->u16RecH, pstRoiIdx->u16RoiQp - (pstSeqParam->stCustomMapCfg.u8AbsRoi ? 0 : 32));
                 }
             }
         }
@@ -304,7 +346,7 @@ int _DrvVencProcShowCtxInfo(PROC_PRINT pFunc, void *handle, void *pUsrData, uint
 
         pFunc(handle, "%-12s:%8s %8s %8s %8s %9s\n", "Sad/Scdn", "SadEn", "SadW", "SadH", "Scdn", "ScdnMode");
         pFunc(handle, "             %8d %8d %8d %8s   0x%x\n", pstSeqParam->stSadInfo.u8SADEnable,
-              pstSeqParam->stSadInfo.eVScaleDownMode, pstSeqParam->stSadInfo.eHScaleDownMode,
+              pstSeqParam->stSadInfo.eHScaleDownMode, pstSeqParam->stSadInfo.eVScaleDownMode,
               pstFrameParam->u8OutputYuv == 1 && pstFrameParam->u8OutputEs == 0
                   ? "only"
                   : (pstFrameParam->u8OutputYuv == 1 && pstFrameParam->u8OutputEs == 1 ? "on" : "off"),
@@ -344,6 +386,7 @@ int _DrvVencProcShowCtxInfo(PROC_PRINT pFunc, void *handle, void *pUsrData, uint
         }
         HalVencRcShowVenParaInfo(pFunc, handle, pstSeqParam, pstCtx->pstRcSeqParam);
     }
+    _DrvVencProcUnlock(pstDrvVencDev, u8Locked);
     return 0;
 }
 
@@ -408,22 +451,42 @@ void MI_VENC_Wrapper_Venc50ProcShowVenParaCfgPath(PROC_PRINT pFunc, void *pHandl
 
 MI_S32 MI_VENC_Wrapper_Venc50ProcWriteVenParaCfgUpdatePath(uint32 u32DevId, uint32 u32CtxId, uint8 *u8TempTag, uint8 *u8Path)
 {
-    ST_DrvVencCtx *pstCtx = _DrvVencProcGetCtx(u32DevId, u32CtxId);
+    ST_DrvVencDev *pstDrvVencDev = DrvVenc50GetDev(u32DevId);
+    ST_DrvVencCtx *pstCtx;
+    MI_S32         s32Ret = -1;
+    uint8          u8Locked;
 
-    if (!pstCtx)
+    if (!pstDrvVencDev)
     {
         return -1;
     }
-    return DrvVencCtxSetVenParaCfgUpdatePath(pstCtx, u8Path);
+    _DrvVencProcLock(pstDrvVencDev, &u8Locked);
+    pstCtx = _DrvVencProcGetCtx(u32DevId, u32CtxId);
+    if (pstCtx)
+    {
+        s32Ret = DrvVencCtxSetVenParaCfgUpdatePath(pstCtx, u8Path);
+    }
+    _DrvVencProcUnlock(pstDrvVencDev, u8Locked);
+    return s32Ret;
 }
 
 MI_S32 MI_VENC_Wrapper_Venc50ProcWriteVenParaCfgOutputPath(uint32 u32DevId, uint32 u32CtxId, uint8 *u8TempTag, uint8 *u8Path)
 {
-    ST_DrvVencCtx *pstCtx = _DrvVencProcGetCtx(u32DevId, u32CtxId);
+    ST_DrvVencDev *pstDrvVencDev = DrvVenc50GetDev(u32DevId);
+    ST_DrvVencCtx *pstCtx;
+    MI_S32         s32Ret = -1;
+    uint8          u8Locked;
 
-    if (!pstCtx)
+    if (!pstDrvVencDev)
     {
         return -1;
     }
-    return DrvVencCtxOutputVenParaCfg(pstCtx, u8Path);
+    _DrvVencProcLock(pstDrvVencDev, &u8Locked);
+    pstCtx = _DrvVencProcGetCtx(u32DevId, u32CtxId);
+    if (pstCtx)
+    {
+        s32Ret = DrvVencCtxOutputVenParaCfg(pstCtx, u8Path);
+    }
+    _DrvVencProcUnlock(pstDrvVencDev, u8Locked);
+    return s32Ret;
 }

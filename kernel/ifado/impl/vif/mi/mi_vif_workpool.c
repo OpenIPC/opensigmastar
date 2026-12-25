@@ -18,13 +18,20 @@ int MI_VIF_WORK_ThreadWqAdd(MI_VIF_ThreadWqPool_t *ptWorkPool, MI_VIF_ThreadWork
     {
         return -1;
     }
-    if (CamOsAtomicRead(&ptWorkPool->tNumWorks) >= MI_VIF_WORK_NUM_MAX)
+
+    pBuf = CamOsMemAlloc(pDataSize);
+    if (!pBuf)
     {
         return -1;
     }
-
-    pBuf = CamOsMemAlloc(pDataSize);
     CamOsMemcpy(pBuf, pData, pDataSize);
+    CamOsMutexLock(&ptWorkPool->tLock);
+    if (CamOsAtomicRead(&ptWorkPool->tNumWorks) >= MI_VIF_WORK_NUM_MAX)
+    {
+        CamOsMutexUnlock(&ptWorkPool->tLock);
+        CamOsMemRelease(pBuf);
+        return -1;
+    }
     nWIdx = ptWorkPool->nWIdx;
     ptWorkPool->tWorks[nWIdx].fpCB = fpCB;
     ptWorkPool->tWorks[nWIdx].pData = pBuf;
@@ -32,6 +39,7 @@ int MI_VIF_WORK_ThreadWqAdd(MI_VIF_ThreadWqPool_t *ptWorkPool, MI_VIF_ThreadWork
     ptWorkPool->tWorks[nWIdx].eStatus = E_MI_VIF_THREAD_WORK_WAIT;
     ptWorkPool->nWIdx = nWIdx + 1 >= MI_VIF_WORK_NUM_MAX ? 0 : nWIdx + 1;
     CamOsAtomicIncReturn(&ptWorkPool->tNumWorks);
+    CamOsMutexUnlock(&ptWorkPool->tLock);
     CamOsTsemUp(&ptWorkPool->tTsem);
 
     return CamOsAtomicRead(&ptWorkPool->tNumWorks);
@@ -109,6 +117,7 @@ int MI_VIF_WORK_ThreadWqClean(MI_VIF_ThreadWqPool_t *ptWorkPool)
         {
             break;
         }
+        CamOsMemRelease(stWork.pData);
     }
 
     return 0;
@@ -133,8 +142,11 @@ void MI_VIF_WORK_ThreadWqInit(MI_VIF_ThreadWqPool_t *pWorkPool, u8 u8Priority, c
     memset(&stAttr, 0, sizeof(stAttr));
     stAttr.nPriority = u8Priority;
     stAttr.szName = szName;
-    CamOsStrncpy(pWorkPool->szName, szName, CamOsStrlen(szName));
-    CamOsThreadCreate(&pWorkPool->tThread, &stAttr, MI_VIF_WORK_ThreadWqProc, pWorkPool);
+    CamOsSnprintf(pWorkPool->szName, sizeof(pWorkPool->szName), "%s", szName);
+    if (CamOsThreadCreate(&pWorkPool->tThread, &stAttr, MI_VIF_WORK_ThreadWqProc, pWorkPool))
+    {
+        pWorkPool->tThread = NULL;
+    }
 }
 
 void MI_VIF_WORK_ThreadWqDeinit(MI_VIF_ThreadWqPool_t *pWorkPool)
@@ -144,7 +156,12 @@ void MI_VIF_WORK_ThreadWqDeinit(MI_VIF_ThreadWqPool_t *pWorkPool)
         return;
     }
 
-    CamOsThreadStop(pWorkPool->tThread);
+    if (pWorkPool->tThread)
+    {
+        CamOsThreadStop(pWorkPool->tThread);
+        pWorkPool->tThread = NULL;
+    }
+    MI_VIF_WORK_ThreadWqClean(pWorkPool);
     CamOsTsemDeinit(&pWorkPool->tTsem);
     CamOsMutexDestroy(&pWorkPool->tLock);
 }

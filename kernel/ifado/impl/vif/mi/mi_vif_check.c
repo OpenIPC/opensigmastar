@@ -148,7 +148,7 @@ static MI_S32 _MI_VIF_CHECK_CapRectVaild(MI_VIF_PORT PortId, MI_SYS_WindowRect_t
     else if (PortId == 1
              && (pstCapRect->u16X + pstCapRect->u16Width > pstSrcRect->u16Width || pstCapRect->u16Y + pstCapRect->u16Height > pstSrcRect->u16Height))
     {
-        DBG_ERR(210, "dev %d port%d, caprect(%d,%d,%d,%d) > srcwin(%dx%d)\n", pstCapRect->u16X, pstCapRect->u16Y, pstCapRect->u16Width,
+        DBG_ERR(210, "port%d, caprect(%d,%d,%d,%d) > srcwin(%dx%d)\n", PortId, pstCapRect->u16X, pstCapRect->u16Y, pstCapRect->u16Width,
                 pstCapRect->u16Height, pstSrcRect->u16Width, pstSrcRect->u16Height);
         pstCapRect->u16X = 0;
         pstCapRect->u16Y = 0;
@@ -313,7 +313,17 @@ MI_S32 MI_VIF_CHECK_GroupAttr(MI_VIF_GroupAttr_t *pstGroupAttr, MI_VIF_GROUP Gro
     }
     if (_MI_VIF_CHECK_ClkEdgeValid(pstGroupAttr->eClkEdge))
     {
-        DBG_ERR(335, "group %d, ClkEdge %d invaild\n", GroupId, pstGroupAttr->eWorkMode);
+        DBG_ERR(335, "group %d, ClkEdge %d invaild\n", GroupId, pstGroupAttr->eClkEdge);
+        s32Ret = MI_ERR_VIF_INVALID_PARA;
+    }
+    if (pstGroupAttr->u32GroupStitchMask >> MI_VIF_GROUP_NUM_MAX)
+    {
+        DBG_ERR(341, "group %d, stitch mask 0x%x invaild\n", GroupId, pstGroupAttr->u32GroupStitchMask);
+        s32Ret = MI_ERR_VIF_INVALID_PARA;
+    }
+    if (pstGroupAttr->eHDRType != E_MI_VIF_HDR_TYPE_OFF && (MI_U32)pstGroupAttr->eHDRFusionTpye >= E_MI_VIF_HDR_FUSION_TYPE_MAX)
+    {
+        DBG_ERR(347, "group %d, hdr fusion %d invaild\n", GroupId, pstGroupAttr->eHDRFusionTpye);
         s32Ret = MI_ERR_VIF_INVALID_PARA;
     }
 

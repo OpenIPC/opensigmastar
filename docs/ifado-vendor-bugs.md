@@ -88,6 +88,65 @@ Locations are relative to `kernel/ifado/`.
 | B | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_DestroyChn` | After a failed stop the use count stays 0, so the channel can never be destroyed. |  |
 | B | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_DestroyChn` | The channel stays locked when the device has no driver functions. |  |
 | B | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_DeInitDev` | A device created together with a channel is never destroyed at the last exit when its channel failed to stop. |  |
+| A | fixed | interface/src/venc/venc_ioctl.c, RingPool ioctls and ReleaseFrame | The pool handle sent by the application was used as a kernel pointer, so any program could crash the kernel or read through it | Only handles of living channels are accepted. Reproduced with the stock module: a made-up handle gives an Oops |
+| A | fixed | impl/venc/mi_venc_core.c, IsFrameLost | Division by zero when two IDR frames follow each other with frame dropping on | The last known rate is used |
+| A | fixed | impl/venc/mi_venc_core.c, SetSplitInfo | A slice row count of 0xffffffff became 0 and was divided by | Rounded without overflow |
+| A | fixed | impl/venc/mi_venc_core.c, ring pool release | A pool was destroyed while poll() could still read it | The handle is cleared and the poll lock passed before the pool is freed |
+| A | fixed | impl/venc/mi_venc_core.c, AddRecordToBspRingList and mi_venc_drvcfg.c | Sleeping allocation inside a spinlock with interrupts off, unchecked allocations, and the interrupt handler changed the list without the lock |  |
+| A | fixed | impl/venc/mi_venc_pass.c, DequeueInputTask, CheckInputTaskStatus, ResetDevPass | The first waiting task was used also when the list was empty |  |
+| A | fixed | impl/venc/mi_venc_pass.c, DequeueInputTask | A device that cannot be reset was retried for ever with the locks held | Ten tries |
+| A | fixed | impl/venc/mi_venc_pass.c, CheckInputTaskStatus | Division by the source frame rate, which may be 0 |  |
+| A | fixed | impl/venc/mi_venc_impl.c, SetParams | SetMaxStreamCnt with 0 returned with the channel locked, the next call for the channel never came back |  |
+| A | fixed | impl/venc/mi_venc_impl.c, StopRecvPic | On module exit a task that never ends was waited for without limit | Gives up after 10 s |
+| A | fixed | impl/venc/mi_venc_impl.c, SetCrop, SetRoiCfgParam | Offset plus size could overflow and pass the check |  |
+| A | fixed | impl/venc/mi_venc_core.c, ValidateResolution, CalChnBufsize | Width times height and the stream buffer size could overflow, and a picture higher than the channel maximum was accepted | A rotated picture of the same area is still accepted |
+| B | fixed | impl/venc/mi_venc_impl.c, CreateChn | An error after the instance was made returned the result of the cleanup (often success), left the channel half created, or leaked its debug data |  |
+| B | fixed | impl/venc/mi_venc_impl.c, StartRecvPicEx | After a failed start the buffers were freed but not allocated again at the next start |  |
+| B | fixed | impl/venc/mi_venc_impl.c, InitDev, DeInitDev, DupChn | Device numbers were used as an index before any check, and devices that the chip does not have could be created |  |
+| B | fixed | impl/venc/mi_venc_impl.c, SetRoiCfgParam, AllocCustomMaps | A failed mapping was cleared through a NULL pointer, and a failed allocation left the region enabled without a map |  |
+| B | fixed | impl/venc/mi_venc_impl.c, SetChnAttr | JPEG attributes were accepted for an H.264 channel and the reverse |  |
+| B | fixed | impl/venc/mi_venc_impl.c, GetParamRcAdvance | CBR reported the lowest I frame QP as the lowest P frame QP |  |
+| B | fixed | impl/venc/mi_venc_impl.c, SetParams | A JPEG quality above 100 replaced the default just chosen for it, and a failed copy of user data was ignored |  |
+| B | fixed | impl/venc/mi_venc_impl.c, ApplyCustomMap | An unknown map address was reported as success |  |
+| B | fixed | impl/venc/mi_venc_impl.c, Query | The byte count of waiting streams went down by the number of packets, so it only grew | Bytes are subtracted when a record is read |
+| B | fixed | impl/venc/mi_venc_impl.c and mi_venc_pass.c, ring channel bitmaps | Bits above 31 of the 64-bit maps were set with a 32-bit shift |  |
+| B | fixed | impl/venc/mi_venc_impl.c, DeInit | Took the module semaphore twice when a channel was left over at the last exit |  |
+| B | fixed | impl/venc/mi_venc_core.c, CreateMiDevice, CreateMhalDevice, DestroyMhalDevice, DestroyMiDevice | User counts, debug data and a lock were not put back on errors |  |
+| B | fixed | impl/venc/mi_venc_core.c, DestroyDevice | The command buffer of the region drawing was freed before the device had stopped |  |
+| B | fixed | impl/venc/mi_venc_core.c, max_chn_num | 0 or a negative module parameter was taken as it is | The limit of 8 channels is used |
+| B | fixed | impl/venc/mi_venc_pass.c, OnBindInputPort, OnUnBindInputPortPost | A failed ring binding left the ring mode counted, and an unbind after the main channel was gone left the channel marked as bound |  |
+| B | fixed | impl/venc/mi_venc_pass.c, OnSuspend | The encoder stayed suspended when suspending the region drawing failed |  |
+| C | fixed | impl/venc | Log lines with missing or wrong arguments (two of them read values that were never passed), a division by zero in a log line, missing line ends |  |
+| C | fixed | interface/src/venc/venc_ioctl.c, RingPoolGetHeadRecord | Waits for a stream with the module's lock held, so every other call waits as well | It waits in steps of 10 ms, gives the lock up between them and checks the handle again |
+| C | not a bug | interface/src/venc/venc_ioctl.c, CreateChn, DupChn | Creating a channel that exists returns success | Programs rely on it |
+| C | fixed | impl/venc/mi_venc_debug.c, MI_VENC_DEBUG_UpdateStatTimeInfo | Device and channel come from the application and were used as indexes unchecked |  |
+| C | fixed | impl/venc/mi_venc_debug.c, MI_VENC_Debug_InitProcFs, DeinitProcFs | The parameter block is taken twice and given back once, so it is never freed; ven_para_cfg is not removed |  |
+| B | fixed | impl/venc/mi_venc_debug.c, _VencVenParaCfgProcWrite | Tag and path of any length are written into 128 byte arrays on the stack |  |
+| C | fixed | impl/venc/mi_venc_debug.c, input dumps | The result of the mapping is not checked before it is written to the file |  |
+| C | fixed | impl/venc/mi_venc_debug.c, buffer-full records | Records left when a dump ends early or the channel goes are never freed |  |
+| B | fixed | impl/venc/hal_common/drv/venc/mi_venc_wrapper.c, MI_VENC_Wrapper_SetModParam | OnlyRingBlockScl is read as 16 bits into an 8 bit variable and clears the first byte of the parameter file path behind it |  |
+| C | fixed | impl/venc/hal_common/drv/venc/mi_venc_wrapper.c, _VencWrapperIsrProcess | An interrupt for a channel that has just been destroyed uses a NULL pointer |  |
+| C | fixed | impl/venc/hal_common/drv/venc/mi_venc_wrapper.c, _VencWrapperCreateCmdq, MI_VENC_Wrapper_CreateDevice | A failed step leaves the command queue and the clocks on, a clock error is returned as success without a handle, and errors of the buffer and firmware set-up are ignored |  |
+| B | fixed | impl/venc/hal_common/drv/venc/mi_venc_wrapper.c, _VencWrapperSetMapData | H.265 regions: with an odd number of 32 pixel columns, a region at the right edge moves the right border of every region set after it by one block | The offset is worked out for each region; regions are also cut at the picture edge |
+| B | fixed | impl/venc/hal_common/drv/venc/mi_venc_wrapper.c, MI_VENC_Wrapper_SetFrameConfig | Every change of the frame size limits allocates the re-encode buffers again and loses the old ones |  |
+| B | fixed | impl/venc/hal_common/drv/venc/mi_venc_wrapper.c, MI_VENC_Wrapper_EncodeOneFrame | Refused input buffers (error codes other than 1) are not noticed and the frame is encoded from the buffers of the frame before |  |
+| B | fixed | impl/venc/hal_common/drv/venc/mi_venc_wrapper.c, MI_VENC_Wrapper_SetInputMode, StreamOff | The ring address of the last binding is kept, so a channel bound again to another ring, or to normal frames, refuses every buffer |  |
+| C | fixed | impl/venc/hal_common/drv/venc/mi_venc_wrapper.c, MI_VENC_Wrapper_EncodeAddOutBuff | The count of slice buffers is not limited to the 15 entries of the list |  |
+| C | fixed | impl/venc/hal_common/drv/venc/mi_venc_wrapper.c, MI_VENC_WRAPPER_DriverProbe | After an error it undoes steps that were never done |  |
+| C | fixed | impl/venc/hal_common/drv/venc/mi_venc_wrapper.c, Resume and DevReset | Clock and firmware errors are reported as success |  |
+| C | fixed | impl/venc/hal_common/drv/venc/drv_venc_dev.c, DrvVencDevInit | After a failed allocation the register access, the mutexes and the heap protection count stay taken |  |
+| C | fixed | impl/venc/hal_common/drv/venc/drv_venc_dev.c, DrvVencDev50Release | Without a protected heap the use count is never lowered, so the heap is never asked for again |  |
+| C | fixed | impl/venc/hal_common/drv/venc/drv_venc50_common.c, DrvVenc50AllocateBuf | After a failed mapping the freed buffer keeps the address 0xffffffff, which is then freed again |  |
+| B | fixed | impl/venc/hal_common/drv/venc/drv_venc_ctx.c, _DrvVencAllocRefBuf | When a reference buffer cannot be allocated, the others are freed by the address of their luma part and not by the start of the buffer, so they are lost |  |
+| B | fixed | impl/venc/hal_common/drv/venc/drv_venc_ctx.c, DrvVencCtxAcquire | When creating a channel fails, its tables and buffers are lost; if the register buffer is what fails, success is returned with a freed channel |  |
+| C | fixed | impl/venc/hal_common/drv/venc/drv_venc_ctx.c, DrvVencCtxStreamOn | The motion statistics buffer is lost when a later step fails |  |
+| C | fixed | impl/venc/hal_common/drv/venc/drv_venc_ctx.c, _DrvVencCtxSetScdnConfig | A scaled output wider than 2048 is refused with success, and the encoder writes with the old settings |  |
+| C | fixed | impl/venc/hal_common/drv/venc/drv_venc_ctx.c, DrvVencDumpBuffer | The motion reference is read through its offset taken as an address; more than 255 commands never end |  |
+| B | fixed | impl/venc/hal_common/drv/venc/drv_venc_ramlog.c, _DrvVencRamlogThread | Lines from the firmware's shared memory are taken apart without limits on their length and number of values, and a long line is written to the file beyond the end of its buffer |  |
+| C | fixed | impl/venc/hal_common/drv/venc/drv_venc_ramlog.c, DrvVencStarRamlogthread | A second start makes a second thread and loses the open file; an error leaves the mutex locked |  |
+| B | fixed | impl/venc/hal_common/drv/venc/proc/mi_venc50_proc.c | dev_info lists only as many channel numbers as channels exist, so channel 1 alone is not shown; ctx_info crashes when there is no device |  |
+| C | fixed | impl/venc/hal_common/drv/venc/proc/mi_venc50_proc.c | A channel can be freed while it is being printed; the channel number of ven_para_cfg is not checked; the two motion scale values are swapped; the QP of absolute regions is shown 32 too low |  |
+| C | fixed | impl/venc/hal_common/drv/venc/proc/drv_venc_sys.c | ven_clock uses the device before it checks the device number |  |
 
 ## SYS
 
@@ -168,3 +227,63 @@ Locations are relative to `kernel/ifado/`.
 | C | fixed | `impl/rgn/hal_common/ifado/hal_rgn_geometry.c` | The sine and arc tangent tables are allocated and copied for every line. |  |
 | C | fixed | `impl/rgn/*.c`, `impl/ai/*.c`, `impl/ao/*.c` | Messages print code bytes instead of the function name, name the wrong setting or have no arguments, and some calls return a bare error number. |  |
 | C | open | `impl/rgn/mi_rgn_frame.c`, `impl/rgn/mi_rgn_cover.c` | The group number is passed where the type of the drawing unit is expected, so frames for the encoder are aligned to 2 pixels instead of 1. | whether the encoder draws odd positions correctly needs a camera |
+
+## CSI
+
+| Class | Status | Location | Problem | Note |
+|---|---|---|---|---|
+| A | fixed | `impl/sensor/drv/src/common/csi/drv_csi_isr.c` `DRV_CSI_ISR_IsrHandler` | Frames of virtual channel 2 are counted for channel 3. |  |
+| A | fixed | `impl/sensor/drv/src/linux/csi/drv_csi_module.c` `DRV_CSI_ISR` | The events of the first receiver are handled a second time as those of pad 1, which has no receiver. |  |
+| B | fixed | `impl/sensor/drv/src/linux/csi/drv_csi_module.c` DRV_CSI_MODULE_Init, DRV_CSI_MODULE_Deinit | The interrupts are requested before the registers are mapped and freed after they are unmapped; a failed start keeps them. |  |
+| B | fixed | `impl/sensor/drv/src/linux/csi/drv_csi_module.c` `DRV_CSI_MODULE_Init` | The lane count from the device tree is not checked against the lane tables. |  |
+| B | fixed | `impl/sensor/hal/chip/ifado/src/hal_csi.c` `HalCsiMacUserDef` | The pad number is used as the receiver number, so pad 2 is outside the table. | nothing calls it |
+| B | fixed | `impl/sensor/drv/src/common/csi/drv_csi_clk.c` | A failed clock start leaves the earlier clocks on; the clock query does not check the pad. |  |
+
+## VIF
+
+| Class | Status | Location | Problem | Note |
+|---|---|---|---|---|
+| A | fixed | `impl/vif/mi/mi_vif_impl.c` `_MI_VIF_IMPL_GroupStitchCfg` | The stitch mask from the application is not checked; a bit above 2 uses memory behind the input table. | such a mask is refused |
+| A | fixed | `impl/vif/mi/mi_vif_impl.c` `_MI_VIF_IMPL_MultiChnDevCfg` | The HDR fusion type from the application is a loop limit without a check. |  |
+| A | fixed | `interface/src/vif/vif_ioctl.c` MI_VIF_IOCTL_CustFunction, MI_VIF_IOCTL_CallBackTaskRegister | An application can set the address that the kernel calls at the end of a frame. | only kernel modules may do that now; the user library never sends these commands |
+| A | fixed | `impl/vif/mi/mi_vif_pass.c` `MI_VIF_PASS_OnBindOutputPort` | A refused realtime binding leaves the device locked. |  |
+| A | fixed | `impl/vif/mi/mi_vif_impl.c` `MI_VIF_IMPL_DeInit` | The sensor callback is removed when the first of several applications exits. |  |
+| A | fixed | `impl/vif/mi/mi_vif_impl.c` `_MI_VIF_IMPL_SetForceFrameCntParam` | Success is returned when the sensor is not in sleep mode and nothing was set. |  |
+| A | fixed | `impl/vif/mi/mi_vif_modparam.c` | Only the first of three test pattern groups is read, only the first output number gets its default, and the group count is not set before use. |  |
+| A | fixed | `impl/vif/mi/mi_vif_pass.c` `_MI_VIF_PASS_SetMultiPlaneFrameId` | The frame number of every HDR plane is written to the first plane. |  |
+| A | fixed | `impl/vif/mi/mi_vif_debug.c` | Debug commands: the group number is not checked, a remainder is taken with a divisor that can be zero, the height of an HDR dump is halved again for every plane, and failed mappings are used. |  |
+| A | fixed | `impl/vif/drv/src/common/drv_vif_debug.c`, `linux/init/vif/vif_init.c` | Writing to `/dev/vif`: the text is not terminated, words are read into 32 bytes without a limit, 32-bit values are read into 16-bit variables, and width and height of an output are swapped. |  |
+| A | fixed | `impl/vif/hal/chip/ifado/hal_vif.c` `HAL_VIF_ShowInfo` | A register value is used as an index into 8 names without a check. |  |
+| B | fixed | `impl/vif/hal/chip/ifado/hal_vif.c` HAL_VIF_ItuTdmEnable, HAL_VIF_ItuTdmConfig | The second input uses an address behind the table of two. |  |
+| B | fixed | `impl/vif/hal/chip/ifado/hal_vif.c` `HAL_VIF_GpioSelectWM` | Without a command queue the sensor switch can be set and never cleared. |  |
+| B | fixed | `impl/vif/drv/src/common/drv_vif_virtual.c` `DRV_VIF_VirtDeInit` | The lists of 4 of the 12 virtual channels are lost. |  |
+| B | fixed | `impl/vif/drv/src/common/drv_vif_api.c` `DRV_VIF_QueryOutputInfo` | Only 4 bytes of the status are cleared. |  |
+| B | fixed | `impl/vif/drv/src/linux/drv_vif_module.c` `drv_vif_module_insmod` | A failed start keeps its interrupts and memory. |  |
+| B | fixed | `impl/vif/mi/mi_vif_impl.c` MI_VIF_IMPL_EnableDev, MI_VIF_IMPL_DisableDev, MI_VIF_IMPL_EnableOutputPort | An error returns with the device lock held. |  |
+| B | fixed | `impl/vif/mi/mi_vif_impl.c` MI_VIF_IMPL_Init, MI_VIF_IMPL_CreateDevGroup, _MI_VIF_IMPL_DevCfg | Failed steps are skipped, or their parts stay registered. |  |
+| B | fixed | `impl/vif/mi/mi_vif_workpool.c` | A failed allocation is used, two devices can take the same slot, and pending work is lost on exit. |  |
+| B | fixed | `impl/vif/mi/mi_vif_pass.c` | Three functions use a pointer before its NULL check. |  |
+| B | open | `impl/vif/hal/chip/ifado/hal_vif.c` `HAL_VIF_AffClkEnable` | Switching on the clock of any line FIFO resets the first one. | may be intended: the bit names also allow that all inputs feed the first FIFO; needs two sensors on a camera |
+| C | not a bug | `impl/vif/mi/mi_vif_impl.c` `MI_VIF_IMPL_CallBackTaskRegister` | Callbacks stay registered when an application is killed. | only kernel modules register them, and they are not tied to an application |
+
+## SCL
+
+| Class | Status | Location | Problem | Note |
+|---|---|---|---|---|
+| A | fixed | `impl/scl/mi_scl_impl.c` `MI_SCL_IMPL_DestroyDevice` | When a second application creates the same scaler device and releases it, the scaler hardware is switched off under the first one. | the first stream stopped for good in QEMU with the stock module |
+| A | fixed | `impl/scl/mi_scl_check.c` `MI_SCL_CHECK_DestroyDev` | A refused `DestroyDevice` has already lowered the reference count, and the module then prints messages without an end when the application exits. | seen in QEMU with the stock module |
+| A | fixed | `impl/scl/mi_scl_impl.c` `_MI_SCL_IMPL_StretchBuf` | A grey picture: when a check fails, the address of the second plane given by the application is freed. | the stock module freed the application's own buffer in QEMU |
+| A | fixed | `impl/scl/mi_scl_impl.c` `_MI_SCL_IMPL_StretchBuf` | A failed allocation for a grey picture is reported as success. |  |
+| A | fixed | `impl/scl/mi_scl_impl.c` `MI_SCL_IMPL_StretchBufOsd` | After an error in one overlay the windows of the earlier ones stay in use. |  |
+| A | fixed | `impl/scl/mi_scl_impl.c` `MI_SCL_IMPL_EnableOutputPort` | A refused call leaves the port enabled in `mi_sys`, and it cannot be disabled again. |  |
+| A | fixed | `impl/scl/mi_scl_modparam.c` | Arrays of the JSON settings are read with the size in bytes as the number of entries, and device and channel numbers from the settings are not checked. |  |
+| A | fixed | `impl/scl/mi_scl_drvcfg.c` `_MI_SCL_DRVCFG_StringTransFilterTblVal` | A filter file with too few values reads through a NULL pointer. |  |
+| A | fixed | `impl/scl/mi_scl_pass.c` `_MI_SCL_PASS_NeedDropTask` | The frame numbers are compared without their 16-bit wrap, so a wrong frame can be dropped later. |  |
+| A | fixed | `impl/scl/mi_scl_pass.c` `MI_SCL_PASS_OnBindInputPort` | The check for a realtime ISP binding uses "and" where "or" is needed. |  |
+| A | fixed | `impl/scl/mi_scl_pass.c` `MI_SCL_PASS_Lock` | A channel that is destroyed while the function waits for its lock is used after it was freed. |  |
+| A | fixed | `impl/scl/mi_scl_check.c` MI_SCL_CHECK_AddrValid, MI_SCL_CHECK_InputSizeValid | A plane with the placeholder address makes an earlier bad plane valid again; a 4:2:2 picture below the smallest size is reported as an error and still used. |  |
+| B | fixed | `impl/scl/mi_scl_impl.c` MI_SCL_IMPL_CreateDevice, MI_SCL_IMPL_CreateChannel | A failed creation loses memory, keeps the hardware counted as used, or returns 3. |  |
+| B | fixed | `impl/scl/mi_scl_impl.c` `MI_SCL_IMPL_StretchBufByVdec` | A failed task is freed while it is still in the list. | no video decoder on this chip, nothing calls it |
+| B | fixed | `impl/scl/mi_scl_drvcfg.c` | A missing clock is used through NULL, stops the setup of the clocks after it, and the clocks already found are not released. |  |
+| B | fixed | `impl/scl/mi_scl_trans.c` `MI_SCL_TRANS_SysOutputTaskToCommonBufferInfo` | The line count of the first port is used for all ports. |  |
+| C | not a bug | `interface/src/scl/scl_ioctl.c` `MI_SCL_IOCTL_FreeResource` | The bindings of a killed application are not removed here. | `mi_sys` removes them |

@@ -135,6 +135,9 @@ u32 DRV_CSI_CLK_GetRateByIdx(u32 u32SnrClkId, u32 idx)
 
 u32 DRV_CSI_CLK_GetClkDfs(u32 u32SnrClkId, u8 *u8ExtClkNumerator, u8 *u8ExtClkDenominator)
 {
+    if (u32SnrClkId >= CSI_PAD_NUM || !gCsiClkkHandler[u32SnrClkId].tClkGen[0])
+        return 0;
+
     sstar_clk_get_dfs_config(gCsiClkkHandler[u32SnrClkId].tClkGen[0], u8ExtClkNumerator, u8ExtClkDenominator);
 
     return sstar_clk_get_rate(sstar_clk_get_parent(gCsiClkkHandler[u32SnrClkId].tClkGen[0]));
@@ -172,10 +175,18 @@ s32 DRV_CSI_ClkEnable(u32 u32SnrClkId)
         if (!gCsiClkkHandler[u32SnrClkId].tClkGen[i])
         {
             CSI_MSG(CSI_LOG_ERR, "[%s](%d) clk handler clkId:%u type:%d not register \n", __FUNCTION__, 231, u32SnrClkId, i);
-            return -1;
+            break;
         }
 
-        sstar_clk_prepare_enable(gCsiClkkHandler[u32SnrClkId].tClkGen[i]);
+        if (sstar_clk_prepare_enable(gCsiClkkHandler[u32SnrClkId].tClkGen[i]))
+            break;
+    }
+
+    if (i < CSI_CLK_TYPE_NUM)
+    {
+        while (i--)
+            sstar_clk_disable_unprepare(gCsiClkkHandler[u32SnrClkId].tClkGen[i]);
+        return -1;
     }
 
     gCsiClkkHandler[u32SnrClkId].u32Enabled = 1;
@@ -210,7 +221,11 @@ void DRV_CSI_ClkDeInit(u32 u32SnrClkId)
         return;
 
     for (i = 0; i < CSI_CLK_TYPE_NUM; i++)
-        sstar_clk_put(gCsiClkkHandler[u32SnrClkId].tClkGen[i]);
+    {
+        if (gCsiClkkHandler[u32SnrClkId].tClkGen[i])
+            sstar_clk_put(gCsiClkkHandler[u32SnrClkId].tClkGen[i]);
+        gCsiClkkHandler[u32SnrClkId].tClkGen[i] = NULL;
+    }
 }
 
 void DRV_CSI_SetClkPreRate(u32 usmipi_pad, u32 clk)

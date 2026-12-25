@@ -242,13 +242,12 @@ static MI_S32 _MI_VIF_PASS_SetMultiPlaneFrameId(MI_VIF_IMPL_DevRes_t *pstDevRes,
         if (i % u32HdrNum == 0)
         {
             _MI_VIF_PASS_FindBufferByTaskId(pstPortRes, pstOutputNode->stDrvOutputRes->u32OutputId, u32TaskId, &pstBuffer);
-            if (!pstBuffer)
+            if (pstBuffer && u8PlaneId < MI_SYS_MAX_SUB_PLANE_CNT)
             {
-                continue;
+                pstBufInfo->stFrameDataMultiPlane.stSubPlanes[u8PlaneId].u64FrameId = pstBuffer->u64MetaData + pstPortRes->u32EventCnt[0];
+                MI_VIF_DEV_DBG(pstDevRes->u8DevId, MI_VIF_DBG_FLOW, 697, "Dev %d Multi Plane buff id %d meta 0x%llx \n", pstDevRes->u8DevId,
+                               u8PlaneId, pstBufInfo->stFrameDataMultiPlane.stSubPlanes[u8PlaneId].u64FrameId);
             }
-            pstBufInfo->stFrameDataMultiPlane.stSubPlanes[pstPortRes->u8PortId].u64FrameId = pstBuffer->u64MetaData + pstPortRes->u32EventCnt[0];
-            MI_VIF_DEV_DBG(pstDevRes->u8DevId, MI_VIF_DBG_FLOW, 697, "Dev %d Multi Plane buff id %d meta 0x%llx \n", pstDevRes->u8DevId,
-                           u8PlaneId, pstBufInfo->stFrameDataMultiPlane.stSubPlanes[pstPortRes->u8PortId].u64FrameId);
             u8PlaneId++;
         }
         i++;
@@ -392,7 +391,7 @@ static MI_U32 _MI_VIF_PASS_GetFrameDoneCnt(MI_VIF_IMPL_DevRes_t *pstDevRes, mi_s
 {
     MI_VIF_IMPL_PortRes_t *pstPortRes = &pstDevRes->stPortRes[0];
     MI_SYS_BufInfo_t *pstBufInfo = pstOutputTask->pastOutputPortBufInfo[0];
-    MI_U32 u32TaskId = pstBufInfo->u32SequenceNumber;
+    MI_U32 u32TaskId = pstBufInfo ? pstBufInfo->u32SequenceNumber : 0;
     MI_VIF_IMPL_BufferInfo_t *pstNode;
     MI_U32 u32Cnt = 0;
 
@@ -689,11 +688,11 @@ EXIT:
 
 MI_S32 MI_VIF_PASS_OnOutputPortBufReleaseDev(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChnPort_t *pstCurPort, MI_SYS_BufInfo_t *pstBufInfo)
 {
-    MI_VIF_DEV DevId = pstCurPort->u8DevId;
-    MI_VIF_PORT PortId = pstCurPort->u8PortId;
-    MI_VIF_GROUP GroupId = MI_VIF_GROUP_OF(DevId);
-    MI_VIF_IMPL_DevRes_t *pstDevRes = &gp_stVifModRes->stGroupRes[GroupId].stDevRes[MI_VIF_DEV_OF(DevId)];
-    MI_VIF_IMPL_PortRes_t *pstPortRes = &pstDevRes->stPortRes[PortId];
+    MI_VIF_DEV DevId;
+    MI_VIF_PORT PortId;
+    MI_VIF_GROUP GroupId;
+    MI_VIF_IMPL_DevRes_t *pstDevRes;
+    MI_VIF_IMPL_PortRes_t *pstPortRes;
     MI_BOOL bRealtime;
     MI_U8 u8SnrPad = 0;
     MI_U8 u8PlaneId = 0;
@@ -710,6 +709,11 @@ MI_S32 MI_VIF_PASS_OnOutputPortBufReleaseDev(MI_SYS_DRV_HANDLE hDrvHandle, mi_sy
         return MI_ERR_VIF_INVALID_NULL_PTR;
     }
 
+    DevId = pstCurPort->u8DevId;
+    PortId = pstCurPort->u8PortId;
+    GroupId = MI_VIF_GROUP_OF(DevId);
+    pstDevRes = &gp_stVifModRes->stGroupRes[GroupId].stDevRes[MI_VIF_DEV_OF(DevId)];
+    pstPortRes = &pstDevRes->stPortRes[PortId];
     MI_VIF_DEV_DBG(pstDevRes->u8DevId, MI_VIF_DBG_FLOW, 941, "flow dev %d\n", pstDevRes->u8DevId);
     g_mi_sensor_internal_apis.DRV_SENSOR_IF_Dev2SnrPadId(GroupId, DevId, &u8SnrPad, &u8PlaneId);
     if (!pstPortRes->bEnable)
@@ -995,8 +999,8 @@ mi_sys_TaskStatus_e MI_VIF_PASS_DequeueOutputTaskDev(MHAL_CMDQ_CmdqInterface_t *
 
     CamOsGetMonotonicTime(&stTime);
     u64Time = MI_VIF_TIME_US(stTime);
-    MI_VIF_DEV_DBG(pstDevRes->u8DevId, MI_VIF_DBG_LATENCY, 1391, "vif dev%d, dequeue time %llu, phyaddr %llu\n", pstDevRes->u8DevId, u64Time,
-                   pstOutputTask->pastOutputPortBufInfo[PortId]->stFrameData.phyAddr[0]);
+    MI_VIF_DEV_DBG(pstDevRes->u8DevId, MI_VIF_DBG_LATENCY, 1391, "vif dev%d, dequeue time %llu, phyaddr 0x%llx\n", pstDevRes->u8DevId, u64Time,
+                   pstOutputTask->pastOutputPortBufInfo[PortId] ? pstOutputTask->pastOutputPortBufInfo[PortId]->stFrameData.phyAddr[0] : 0);
 
 EXIT:
     MI_VIF_PASS_UnLock(pstDevRes);
@@ -1047,6 +1051,7 @@ MI_S32 MI_VIF_PASS_OnBindOutputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChn
         pstPortRes->u16InitAtom = 0;
         if (MI_VIF_CHECK_RealtimeBindCheck(pstDevRes, pstChnPeerInputPort->eModId))
         {
+            MI_VIF_IMPL_UnLockDev(pstDevRes);
             return MI_VIF_FAIL;
         }
     }

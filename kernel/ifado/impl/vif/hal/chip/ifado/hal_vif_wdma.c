@@ -736,7 +736,7 @@ int HAL_VIF_GetWdmaWffStart(u32 sgdma_id, u16 *u16WffStart)
             break;
         default:
             if (DRV_VIF_GetLogLv() & 2)
-                CamOsPrintf("[%s] wdma fifo buff start:%d not support\n", __FUNCTION__, u16WffStart);
+                CamOsPrintf("[%s] wdma fifo buff start:%d not support\n", __FUNCTION__, reg->reg_wfifostart);
             return -1;
     }
     return 0;
@@ -780,7 +780,7 @@ int HAL_VIF_GetWdmaWffSize(u32 sgdma_id, u16 *u16WffSize)
         default:
             *u16WffSize = 0;
             if (DRV_VIF_GetLogLv() & 2)
-                CamOsPrintf("[%s] wdma fifo buff size:%d not support ", __FUNCTION__, u16WffSize);
+                CamOsPrintf("[%s] wdma fifo buff size:%d not support\n", __FUNCTION__, reg->reg_wfifosize);
             return -1;
     }
     return 0;

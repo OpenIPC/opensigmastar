@@ -715,9 +715,10 @@ int HAL_VIF_ShowInfo(u32 chn_id, void *m)
     static const u8 pix_fmt[4]           = {8, 10, 16, 12};
     u16 dummy                            = reg->reg_vif_ch0_dummy1;
     u32 vc                               = chn_id % 4;
+    u32 src                              = reg->reg_vif_ch0_src_sel;
 
     CamProcSeqPrintf(m, "CH_EN: %d\n", reg->reg_vif_ch0_en);
-    CamProcSeqPrintf(m, "SRC: %s\n", _StrVifSrc[reg->reg_vif_ch0_src_sel]);
+    CamProcSeqPrintf(m, "SRC: %s\n", src < sizeof(_StrVifSrc) / sizeof(_StrVifSrc[0]) ? _StrVifSrc[src] : "NULL");
     CamProcSeqPrintf(m, "INPUT_FMT: %s\n", _InputFmt[reg->reg_vif_ch0_sensor_rgb_in]);
     reg->reg_vif_ch0_cfg_sel  = 1;
     reg->reg_vif_ch0_cfg_addr = vc;
@@ -798,9 +799,9 @@ void HAL_VIF_ItuTdmEnable(u32 group, VifOnOff_e OnOff)
 {
     volatile infinity6d_reg_isp_vif *reg;
 
-    if (group > 2)
+    if (group >= 2)
         return;
-    reg = (void *)g_Au32VifReg[group * 4];
+    reg = (void *)g_Au32VifReg[group];
 
     reg->reg_vif_ch0_itu_tdm_en = OnOff;
 }
@@ -809,9 +810,9 @@ void HAL_VIF_ItuTdmConfig(u32 group, u32 ch_num, u32 edge)
 {
     volatile infinity6d_reg_isp_vif *reg;
 
-    if (group > 2)
+    if (group >= 2)
         return;
-    reg = (void *)g_Au32VifReg[group * 4];
+    reg = (void *)g_Au32VifReg[group];
 
     switch (ch_num)
     {
@@ -966,10 +967,10 @@ void HAL_VIF_GpioSelectWM(VifCmdqIf_t *handle, u32 offset, u32 mask, u32 level)
     }
     else
     {
-        u16 val = reg[offset];
+        u16 val = reg[offset] & ~mask;
 
-        if (level)
-            val |= (level & 1) << 1;
+        if (level & 1)
+            val |= mask;
         reg[offset] = val;
     }
 }

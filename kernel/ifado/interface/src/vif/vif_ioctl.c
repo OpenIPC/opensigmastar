@@ -22,6 +22,7 @@
 #define MI_VIF_RES_KEY_INIT  0
 #define MI_VIF_RES_KEY_GROUP 6
 #define MI_VIF_DEV_PER_GROUP 4
+#define MI_VIF_CUST_DATA_MAX 4096
 
 #define MI_VIF_RES_KEY(func, val) (((MI_U64)(val) << 32) | (func))
 
@@ -231,7 +232,10 @@ static MI_S32 MI_VIF_IOCTL_CustFunction(MI_DEVICE_Context_t *env, void *ptr)
     if (eCmdId != 1)
         AUTO_LOCK(env, mi_vifApiCallRwsem);
 
-    if (!pCustData || !u32DataSize)
+    if (eCmdId == E_MI_VIF_CUSTCMD_FRAMEEND_NOTIFY && env->eFrom == E_MI_COMMON_CALL_FROM_IOCTL)
+        return MI_ERR_VIF_NOT_SUPPORT;
+
+    if (!pCustData || !u32DataSize || u32DataSize > MI_VIF_CUST_DATA_MAX)
     {
         DBG_ERR(283, "Dev %u pDriverData malloc fail ", DevId);
         return MI_ERR_VIF_INVALID_PARA;
@@ -265,6 +269,8 @@ MI_S32 MI_VIF_IOCTL_CallBackTaskRegister(MI_DEVICE_Context_t *env, void *ptr)
     MI_VIF_DEV DevId                            = pstParam->u32Vifdev;
     MI_VIF_IMPL_InternalCallBackParam_t stInternalParam;
 
+    if (env->eFrom == E_MI_COMMON_CALL_FROM_IOCTL)
+        return MI_ERR_VIF_NOT_SUPPORT;
     CamOsMemset(&stInternalParam, 0, sizeof(stInternalParam));
     AUTO_LOCK(env, mi_vifApiCallRwsem);
     DBG_API_ENTRY(355, "MI_VIF_IOCTL_CallBackTask_Register u32VifDev=%d\n", DevId);
@@ -278,6 +284,8 @@ MI_S32 MI_VIF_IOCTL_CallBackTaskUnRegister(MI_DEVICE_Context_t *env, void *ptr)
     MI_VIF_DEV DevId                            = pstParam->u32Vifdev;
     MI_VIF_IMPL_InternalCallBackParam_t stInternalParam;
 
+    if (env->eFrom == E_MI_COMMON_CALL_FROM_IOCTL)
+        return MI_ERR_VIF_NOT_SUPPORT;
     CamOsMemset(&stInternalParam, 0, sizeof(stInternalParam));
     AUTO_LOCK(env, mi_vifApiCallRwsem);
     CamOsMemcpy(&stInternalParam, pstParam->stCallBackParam, sizeof(MI_VIF_CallBackParam_t));

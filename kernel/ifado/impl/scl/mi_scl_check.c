@@ -64,7 +64,7 @@ MI_S32 MI_SCL_CHECK_GetPixelPlaneNum(MI_SYS_PixelFormat_e ePixelFormat, MI_U8 *p
     else
     {
         DBG_ERR(135, "no support pixel %d \n", ePixelFormat);
-        return 3;
+        return MI_ERR_SCL_NOT_SUPPORT;
     }
 
     return MI_SUCCESS;
@@ -96,7 +96,7 @@ MI_BOOL MI_SCL_CHECK_AddrValid(MI_SYS_PixelFormat_e ePixelFormat, MI_PHY *phyAdd
         }
         else if (phyTmpAddr == MI_SCL_FAKE_ADDR)
         {
-            bValid = TRUE;
+            continue;
         }
         else if (u64Remainder)
         {
@@ -193,7 +193,7 @@ static MI_S32 _MI_SCL_CHECK_CropSizeValid(MI_SYS_WindowRect_t *pstCropRect)
     {
         if (pstCropRect->u16Width < MI_SCL_CROP_MIN_WIDTH || pstCropRect->u16Height < MI_SCL_CROP_MIN_HEIGHT)
         {
-            DBG_WRN(316, "Crop size(%u, %u) larger than min size(%u, %u) \n", pstCropRect->u16Width, pstCropRect->u16Height, MI_SCL_CROP_MIN_WIDTH,
+            DBG_WRN(316, "Crop size(%u, %u) smaller than min size(%u, %u) \n", pstCropRect->u16Width, pstCropRect->u16Height, MI_SCL_CROP_MIN_WIDTH,
                     MI_SCL_CROP_MIN_HEIGHT);
             return MI_ERR_SCL_ILLEGAL_PARAM;
         }
@@ -284,7 +284,7 @@ MI_S32 MI_SCL_CHECK_InputSizeValid(MI_SCL_IMPL_SourceSelect_e eSrcSelect, MI_SYS
     }
     if (MI_SCL_CHECK_IsYUV422SampeRate(ePixelFormat) == TRUE)
     {
-        return MI_SUCCESS;
+        return s32Ret;
     }
     HAL_SCL_PLATFORM_GetInputMaxWidth(eSrcSelect, &u16InputMaxWidth);
     if (pstInputRect->u16Width > u16InputMaxWidth)
@@ -405,9 +405,9 @@ MI_S32 MI_SCL_CHECK_DestroyDev(MI_SCL_DEV DevId)
         return MI_ERR_SCL_ILLEGAL_PARAM;
     }
     pstDevRes = &g_stSclModRes.stDevRes[DevId];
-    pstDevRes->u32CreateRefCnt--;
-    if (pstDevRes->u32CreateRefCnt)
+    if (pstDevRes->u32CreateRefCnt > 1)
     {
+        pstDevRes->u32CreateRefCnt--;
         CamOsPrintf("MI_SCL Dev%d refcnt %d not destroy\n", DevId, pstDevRes->u32CreateRefCnt);
         return MI_ERR_SCL_EXIST;
     }
@@ -416,6 +416,7 @@ MI_S32 MI_SCL_CHECK_DestroyDev(MI_SCL_DEV DevId)
         DBG_ERR(710, "Dev%d, have channel count %d not destroy, can not destroy dev \n", DevId, pstDevRes->u32CreateChnNum);
         return MI_ERR_SCL_ILLEGAL_PARAM;
     }
+    pstDevRes->u32CreateRefCnt = 0;
 
     return MI_SUCCESS;
 }

@@ -66,7 +66,7 @@ void MI_VIF_MODPARAM_ModuleCtlAttrPrint(void)
         MI_VIF_ATTR_PRINT("\r");
         MI_VIF_ATTR_PRINT("%7d", DevId);
         MI_VIF_ATTR_PRINT("%15d", pstDevCtlAttr->u32DevDebugLevel);
-        MI_VIF_ATTR_PRINT("%18d", pstModuleCtlAttr->stDrvChnCtlAttr[0].u32ChnNeedUseOutputId);
+        MI_VIF_ATTR_PRINT("%18d", pstModuleCtlAttr->stDrvChnCtlAttr[DevId].u32ChnNeedUseOutputId);
         MI_VIF_ATTR_PRINT("\n");
     }
 
@@ -122,6 +122,7 @@ MI_S32 MI_VIF_MODPARAM_DevCtlAttrInit(void)
     MI_U8 au8ChnNeedUseOutputId[MI_VIF_DEV_NUM_MAX] = {0xff};
     MI_U32 i;
 
+    CamOsMemset(au8ChnNeedUseOutputId, 0xff, sizeof(au8ChnNeedUseOutputId));
     MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_VIF", "u32DevDebugLevel", E_MI_MODPARAMTYPE_MI_U32, MI_VIF_DEV_NUM_MAX, au32DevDebugLevel, &u32DebugSize);
     MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_VIF", "u32ChnNeedUseOutputId", E_MI_MODPARAMTYPE_MI_U8, MI_VIF_DEV_NUM_MAX, au8ChnNeedUseOutputId,
                                 &u32OutputSize);
@@ -140,9 +141,9 @@ MI_S32 MI_VIF_MODPARAM_DevCtlAttrInit(void)
 
 MI_S32 MI_VIF_MODPARAM_MulSnrRtCtlAttrInit(void)
 {
-    MI_U8 u8GroupCnt;
-    MI_U8 au8GroupPhyMap[MI_VIF_GROUP_NUM_MAX] = {0xff};
-    MI_U32 u32RealSize;
+    MI_U8 u8GroupCnt = 0;
+    MI_U8 au8GroupPhyMap[MI_VIF_GROUP_NUM_MAX] = {0};
+    MI_U32 u32RealSize = 0;
     MI_U32 u32Num;
     cJSON *pstArray;
     cJSON *pstItem;
@@ -175,7 +176,7 @@ MI_S32 MI_VIF_MODPARAM_MulSnrRtCtlAttrInit(void)
             if (pstGpio)
             {
                 pstGpio = mi_common_CjsonGetArrayItem(pstGpio, 0);
-                if (mi_common_CjsonGetObjectItem(pstGpio, "no") && mi_common_CjsonGetObjectItem(pstGpio, "pol"))
+                if (pstGpio && mi_common_CjsonGetObjectItem(pstGpio, "no") && mi_common_CjsonGetObjectItem(pstGpio, "pol"))
                 {
                     u32Gpio = mi_common_CjsonGetObjectItem(pstGpio, "no")->valueint;
                     u32Pol = mi_common_CjsonGetObjectItem(pstGpio, "pol")->valueint;
@@ -191,19 +192,18 @@ MI_S32 MI_VIF_MODPARAM_MulSnrRtCtlAttrInit(void)
 
 MI_S32 MI_VIF_MODPARAM_GroupCtlAttrInit(void)
 {
-    MI_U32 u32RealSize;
+    MI_U32 u32RealSize = 0;
     MI_U32 au32PatGen[MI_VIF_PATGEN_GROUP_NUM][MI_VIF_PATGEN_PARAM_NUM] = {{0}};
     DRV_VIF_PatGenCfg_t *pstPatGen;
     MI_U32 u32GroupId;
     MI_U8 u8Num;
     MI_U8 i;
 
-    u32RealSize = MI_VIF_PATGEN_GROUP_NUM;
     for (u32GroupId = 0; u32GroupId < MI_VIF_GROUP_NUM_MAX; u32GroupId++)
     {
         CamOsMemset(&gp_stVifModRes->pstModuleCtlAttr->stGroupCtlAttr[u32GroupId].stOrigVifPatGen, 0, sizeof(DRV_VIF_PatGenCfg_t));
     }
-    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_VIF", "u32PatGen", E_MI_MODPARAMTYPE_MI_U32, MI_VIF_PATGEN_PARAM_NUM, au32PatGen, &u32RealSize);
+    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_VIF", "u32PatGen", E_MI_MODPARAMTYPE_MI_U32, MI_VIF_PATGEN_GROUP_NUM * MI_VIF_PATGEN_PARAM_NUM, au32PatGen, &u32RealSize);
 
     u8Num = u32RealSize / MI_VIF_PATGEN_PARAM_NUM;
     for (i = 0; i < u8Num; i++)
@@ -278,7 +278,7 @@ MI_S32 MI_VIF_MODPARAM_ModuleCtlDeInit(void)
 
 MI_S32 MI_VIF_MODPARAM_InitExtraCtlParam(void)
 {
-    CamOsSprintf(g_pVifExternalConfig, "/config/sensor_v3.json");
+    CamOsSnprintf(g_pVifExternalConfig, sizeof(g_pVifExternalConfig), "/config/sensor_v3.json");
     MI_COMMON_MODPARAM_GETSTRING("E_MI_MODULE_ID_VIF", "VifExternalConfig", MI_VIF_EXTERNAL_CONFIG_LEN, g_pVifExternalConfig);
     MI_SYS_Proc_Print(1, 0, "\001" "7", "\x1b[0;37m", "g_pVifExternalConfig: %s \n", IS_PRINT_MATCH_vif, "", "", "", g_pVifExternalConfig);
 

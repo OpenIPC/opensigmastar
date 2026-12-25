@@ -136,21 +136,21 @@ MI_S32 MI_SCL_MODPARAM_DevDbgParamInit(MI_SCL_IMPL_ModuleDbglAttr_t *pstModuleDb
                                 &u32RealSize);
     MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_SCL", "bCmdqTimeOutDbgArray", E_MI_MODPARAMTYPE_MI_BOOL, sizeof(abCmdqTimeOutDbg), abCmdqTimeOutDbg,
                                 &u32RealSize);
-    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_SCL", "u16CpuMaskAffinityArray", E_MI_MODPARAMTYPE_MI_U16, sizeof(au16CpuMaskAffinity),
+    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_SCL", "u16CpuMaskAffinityArray", E_MI_MODPARAMTYPE_MI_U16, MI_SCL_DEV_MAX_NUM,
                                 au16CpuMaskAffinity, &u32RealSize);
-    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_SCL", "u32threadPriorityArray", E_MI_MODPARAMTYPE_MI_U32, sizeof(au32ThreadPriority),
+    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_SCL", "u32threadPriorityArray", E_MI_MODPARAMTYPE_MI_U32, MI_SCL_DEV_MAX_NUM,
                                 au32ThreadPriority, &u32RealSize);
-    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_SCL", "u32CmdqSizeArray", E_MI_MODPARAMTYPE_MI_U32, sizeof(au32CmdqSize), au32CmdqSize, &u32RealSize);
-    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_SCL", "u32PatMode", E_MI_MODPARAMTYPE_MI_U32, sizeof(au32PatMode), au32PatMode, &u32RealSize);
+    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_SCL", "u32CmdqSizeArray", E_MI_MODPARAMTYPE_MI_U32, MI_SCL_DEV_MAX_NUM, au32CmdqSize, &u32RealSize);
+    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_SCL", "u32PatMode", E_MI_MODPARAMTYPE_MI_U32, MI_SCL_DEV_MAX_NUM * 3, au32PatMode, &u32RealSize);
     MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_SCL", "bDoubleVsyncDropDbgArray", E_MI_MODPARAMTYPE_MI_BOOL, sizeof(abDoubleVsyncDrop),
                                 abDoubleVsyncDrop, &u32RealSize);
-    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_SCL", "u64PmTimeoutLatencyNS", E_MI_MODPARAMTYPE_MI_U64, sizeof(au64PmTimeoutLatencyNS),
+    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_SCL", "u64PmTimeoutLatencyNS", E_MI_MODPARAMTYPE_MI_U64, MI_SCL_DEV_MAX_NUM,
                                 au64PmTimeoutLatencyNS, &u32RealSize);
-    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_SCL", "u32BaseFrameIdxArray", E_MI_MODPARAMTYPE_MI_U32, sizeof(au32BaseFrameIdx), au32BaseFrameIdx,
+    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_SCL", "u32BaseFrameIdxArray", E_MI_MODPARAMTYPE_MI_U32, MI_SCL_DEV_MAX_NUM, au32BaseFrameIdx,
                                 &u32RealSize);
     MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_SCL", "bEnable2LVScalingdown", E_MI_MODPARAMTYPE_MI_BOOL, sizeof(abEnable2LVScalingdown),
                                 abEnable2LVScalingdown, &u32RealSize);
-    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_SCL", "u32MultiringPatchID", E_MI_MODPARAMTYPE_MI_U32, sizeof(au32MultiringPatchID),
+    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_SCL", "u32MultiringPatchID", E_MI_MODPARAMTYPE_MI_U32, MI_SCL_DEV_MAX_NUM,
                                 au32MultiringPatchID, &u32RealSize);
     for (i = 0; i < MI_SCL_DEV_MAX_NUM; i++)
     {
@@ -201,6 +201,10 @@ MI_S32 MI_SCL_MODPARAM_DevDbgParamInit(MI_SCL_IMPL_ModuleDbglAttr_t *pstModuleDb
     {
         for (i = 0; i < u32RealSize / 3; i++)
         {
+            if (au8DbgLv[i * 3] >= MI_SCL_DEV_MAX_NUM || au8DbgLv[i * 3 + 1] >= MI_SCL_MODPARAM_CHN_NUM)
+            {
+                continue;
+            }
             pstModuleDbgAttr->stDevDbgAttr[au8DbgLv[i * 3]].u8ChnDbgLv[au8DbgLv[i * 3 + 1]][0] = au8DbgLv[i * 3 + 1];
             pstModuleDbgAttr->stDevDbgAttr[au8DbgLv[i * 3]].u8ChnDbgLv[au8DbgLv[i * 3 + 1]][1] = au8DbgLv[i * 3 + 2];
         }
@@ -211,6 +215,10 @@ MI_S32 MI_SCL_MODPARAM_DevDbgParamInit(MI_SCL_IMPL_ModuleDbglAttr_t *pstModuleDb
     {
         for (i = 0; i < u32RealSize / 3; i++)
         {
+            if (au8DbgLv[i * 3] >= MI_SCL_DEV_MAX_NUM || au8DbgLv[i * 3 + 1] >= MI_SCL_MODPARAM_CHN_NUM)
+            {
+                continue;
+            }
             pstModuleDbgAttr->stDevDbgAttr[au8DbgLv[i * 3]].au8ChnMaxEnqTasks[au8DbgLv[i * 3 + 1]] = au8DbgLv[i * 3 + 2];
         }
     }

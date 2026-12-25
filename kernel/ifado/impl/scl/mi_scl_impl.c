@@ -368,7 +368,7 @@ static MI_S32 _MI_SCL_IMPL_BdmaCpyDirectOsdBuf(MI_SCL_DirectOsdBuf_t *pstDstOsdB
             s32Ret = MI_SCL_DRVCFG_BufBlitPa(&stDstFrame, &stDstRect, &stSrcFrame, &stSrcRect);
             if (s32Ret != MI_SUCCESS)
             {
-                DBG_ERR(375, "support %d, OsdNum %d BdmaCpy fail!\n", MI_SCL_PLATFORM_SUPPORT_STRETCH, pstSrcOsdBuf, pstDstOsdBuf, i);
+                DBG_ERR(375, "support %d, OsdNum %d BdmaCpy fail!\n", MI_SCL_PLATFORM_SUPPORT_STRETCH, i);
                 return s32Ret;
             }
         }
@@ -501,7 +501,7 @@ static MI_SCL_DirectOsdBuf_t *_MI_SCL_IMPL_AllocOsdValidStrideBuf(MI_SCL_DirectO
             u32AllocSize = pstDirectOsdBuf->astOsdBuf[u8OsdBufId].u32Height * pstDirectOsdBuf->astOsdBuf[u8OsdBufId].u32Stride;
             if (!u32AllocSize)
             {
-                DBG_ERR(539, "Alloc size is 0! Stride%d, Height%d", pstDirectOsdBuf->astOsdBuf[u8OsdBufId].u32Stride,
+                DBG_ERR(539, "Alloc size is 0! Stride%d, Height%d\n", pstDirectOsdBuf->astOsdBuf[u8OsdBufId].u32Stride,
                         pstDirectOsdBuf->astOsdBuf[u8OsdBufId].u32Height);
                 goto ERROR;
             }
@@ -512,7 +512,7 @@ static MI_SCL_DirectOsdBuf_t *_MI_SCL_IMPL_AllocOsdValidStrideBuf(MI_SCL_DirectO
                 goto ERROR;
             }
             aphyNeedFree[u8OsdBufId] = pstDirectOsdBuf->astOsdBuf[u8OsdBufId].phyAddr;
-            DBG_INFO(553, "u8OsdBufID %d,Alloc Size 0x%x phyAddr 0x%px\n", u8OsdBufId, u32AllocSize,
+            DBG_INFO(553, "u8OsdBufID %d,Alloc Size 0x%x phyAddr 0x%llx\n", u8OsdBufId, u32AllocSize,
                      pstDirectOsdBuf->astOsdBuf[u8OsdBufId].phyAddr);
         }
     }
@@ -573,7 +573,7 @@ static MI_SCL_DirectBuf_t *_MI_SCL_IMPL_AllocDirectValidAddrBuf(MI_SCL_DirectBuf
         goto ERROR;
     }
     pstDirectBuf->phyAddr[1] = pstDirectBuf->phyAddr[0] + pstDirectBuf->u32Height * pstDirectBuf->u32Stride[0];
-    DBG_INFO(622, "Alloc Size: 0x%x,stride %d, phyAddr 0x%px\n", u32AllocSize, pstDirectBuf->u32Stride[0], pstDirectBuf->phyAddr[0],
+    DBG_INFO(622, "Alloc Size: 0x%x,stride %d, phyAddr 0x%llx 0x%llx\n", u32AllocSize, pstDirectBuf->u32Stride[0], pstDirectBuf->phyAddr[0],
              pstDirectBuf->phyAddr[1]);
 
     return pstDirectBuf;
@@ -736,6 +736,7 @@ static MI_S32 _MI_SCL_IMPL_StretchBuf(MI_SCL_DirectBuf_t *pstSrcBuf, MI_SYS_Wind
     MI_SYS_WindowRect_t stCropRect;
     MI_S32 s32Ret = MI_SUCCESS;
     MI_U32 u32AllocSize;
+    MI_PHY phyGray8 = 0;
 
     CamOsMemset(&stOutputParam, 0, sizeof(stOutputParam));
     CamOsMemset(&stCropRect, 0, sizeof(stCropRect));
@@ -844,14 +845,15 @@ static MI_S32 _MI_SCL_IMPL_StretchBuf(MI_SCL_DirectBuf_t *pstSrcBuf, MI_SYS_Wind
         pstFrameCfg->u32Stride[0] = pstDstBuf->u32Stride[0];
         pstFrameCfg->u32Stride[1] = pstDstBuf->u32Stride[0];
         u32AllocSize = pstDstBuf->u32Stride[0] * pstDstBuf->u32Height / 2;
-        _MI_SCL_IMPL_MiSysAlloc("scl-stretch-gray8", u32AllocSize, &pstDstBuf->phyAddr[1]);
-        if (!pstDstBuf->phyAddr[1])
+        _MI_SCL_IMPL_MiSysAlloc("scl-stretch-gray8", u32AllocSize, &phyGray8);
+        if (!phyGray8)
         {
             DBG_ERR(947, "Alloc Fail! Size: 0x%x\n", u32AllocSize);
+            s32Ret = MI_ERR_SCL_NOMEM;
             goto EXIT;
         }
         pstFrameCfg->phyAddr[0] = pstDstBuf->phyAddr[0];
-        pstFrameCfg->phyAddr[1] = pstDstBuf->phyAddr[1];
+        pstFrameCfg->phyAddr[1] = phyGray8;
     }
     else
     {
@@ -868,9 +870,9 @@ static MI_S32 _MI_SCL_IMPL_StretchBuf(MI_SCL_DirectBuf_t *pstSrcBuf, MI_SYS_Wind
 
 EXIT:
     CamOsMemRelease(pstDirectBufTask);
-    if (pstDstBuf->ePixelFormat == E_MI_SYS_PIXEL_FRAME_GRAY8 && pstDstBuf->phyAddr[1])
+    if (phyGray8)
     {
-        _MI_SCL_IMPL_MiSysFree(pstDstBuf->phyAddr[1]);
+        _MI_SCL_IMPL_MiSysFree(phyGray8);
     }
 
     return s32Ret;
@@ -1100,14 +1102,13 @@ MI_S32 MI_SCL_IMPL_DeInit(void)
                 {
                     MI_SCL_IMPL_StopChannel(DevId, ChnId);
                 }
-                MI_SCL_IMPL_DestroyChannel(DevId, ChnId, FALSE);
+                MI_SCL_IMPL_DestroyChannel(DevId, ChnId, TRUE);
             }
         }
         if (pstDevRes->bCreate == TRUE)
         {
-            while (pstDevRes->u32CreateRefCnt)
+            while (pstDevRes->u32CreateRefCnt && MI_SCL_IMPL_DestroyDevice(DevId) == MI_SUCCESS)
             {
-                MI_SCL_IMPL_DestroyDevice(DevId);
             }
         }
     }
@@ -1132,6 +1133,33 @@ MI_S32 MI_SCL_IMPL_UnLockChn(MI_SCL_IMPL_ChnRes_t *pstChnnInfo)
     CamOsRwsemUpWrite(g_stSclModRes.stDevRes[pstChnnInfo->devId].pstChnnRwMutex[pstChnnInfo->chnId]);
 
     return MI_SUCCESS;
+}
+
+static void _MI_SCL_IMPL_FreeChnnMutex(MI_SCL_IMPL_DevRes_t *pstDevRes)
+{
+    MI_U32 i;
+
+    for (i = 0; i < MI_SCL_CHN_MAX_NUM; i++)
+    {
+        if (pstDevRes->pstChnnRwMutex[i])
+        {
+            CamOsRwsemDeinit(pstDevRes->pstChnnRwMutex[i]);
+            CamOsMemRelease(pstDevRes->pstChnnRwMutex[i]);
+            pstDevRes->pstChnnRwMutex[i] = NULL;
+        }
+    }
+}
+
+static void _MI_SCL_IMPL_PutDevCreateCnt(void)
+{
+    CamOsTsemDown(&g_stSclModRes.u32DevCreateCnt_semlock);
+    if (g_stSclModRes.u32DevCreateCnt == 1)
+    {
+        DBG_KMSG(1581, "MI_SCL_DRVCFG_DeInit \n");
+        MI_SCL_DRVCFG_DeInit();
+    }
+    g_stSclModRes.u32DevCreateCnt--;
+    CamOsTsemUp(&g_stSclModRes.u32DevCreateCnt_semlock);
 }
 
 MI_S32 MI_SCL_IMPL_CreateDevice(MI_SCL_DEV MultiDevId, MI_SCL_DevAttr_t *pstSclDevAttr)
@@ -1219,9 +1247,17 @@ MI_S32 MI_SCL_IMPL_CreateDevice(MI_SCL_DEV MultiDevId, MI_SCL_DevAttr_t *pstSclD
         if (!pstDevRes->hMiDev)
         {
             s32Ret = MI_ERR_SCL_NOTREADY;
-            goto EXIT;
+            goto UNDO;
         }
-        _MI_SCL_IMPL_SetDevInitParam(pstDevRes);
+        pstDevRes->devId = MultiDevId;
+        s32Ret = _MI_SCL_IMPL_SetDevInitParam(pstDevRes);
+        if (s32Ret != MI_SUCCESS)
+        {
+            g_mi_sys_internal_apis.mi_sys_UnRegisterDev(pstDevRes->hMiDev);
+            _MI_SCL_IMPL_FreeChnnMutex(pstDevRes);
+            CamOsMemset(pstDevRes, 0, sizeof(*pstDevRes));
+            goto UNDO;
+        }
         pstDevRes->multiDevId = MultiDevId;
         pstDevRes->mainDevId = MultiDevId;
         pstDevRes->bCreate = TRUE;
@@ -1249,6 +1285,10 @@ EXIT:
     CamOsMemRelease(pstModuleInfo);
 
     return s32Ret;
+
+UNDO:
+    _MI_SCL_IMPL_PutDevCreateCnt();
+    goto EXIT;
 }
 
 MI_S32 MI_SCL_IMPL_DestroyDevice(MI_SCL_DEV DevId)
@@ -1290,30 +1330,15 @@ MI_S32 MI_SCL_IMPL_DestroyDevice(MI_SCL_DEV DevId)
                 MI_SCL_DRVCFG_DisableFreeIrq(pstDevRes, i);
             }
         }
-        for (i = 0; i < MI_SCL_CHN_MAX_NUM; i++)
-        {
-            if (pstDevRes->pstChnnRwMutex[i])
-            {
-                CamOsRwsemDeinit(pstDevRes->pstChnnRwMutex[i]);
-                CamOsMemRelease(pstDevRes->pstChnnRwMutex[i]);
-                pstDevRes->pstChnnRwMutex[i] = NULL;
-            }
-        }
         DBG_KMSG(1568, "mi_sys_unregisterdev handle %px \n", g_stSclModRes.stDevRes[DevId].hMiDev);
         g_mi_sys_internal_apis.mi_sys_UnRegisterDev(g_stSclModRes.stDevRes[DevId].hMiDev);
+        _MI_SCL_IMPL_FreeChnnMutex(pstDevRes);
         for (i = 0; i < u32SubDevNum; i++)
         {
             CamOsMemset(&g_stSclModRes.stDevRes[g_stSclModRes.stDevRes[DevId].au32SubDevId[i]], 0, sizeof(MI_SCL_IMPL_DevRes_t));
         }
+        _MI_SCL_IMPL_PutDevCreateCnt();
     }
-    CamOsTsemDown(&g_stSclModRes.u32DevCreateCnt_semlock);
-    if (g_stSclModRes.u32DevCreateCnt == 1)
-    {
-        DBG_KMSG(1581, "MI_SCL_DRVCFG_DeInit \n");
-        MI_SCL_DRVCFG_DeInit();
-    }
-    g_stSclModRes.u32DevCreateCnt--;
-    CamOsTsemUp(&g_stSclModRes.u32DevCreateCnt_semlock);
     DBG_EXIT_OK(1588, "\n");
 
     return MI_SUCCESS;
@@ -1405,9 +1430,9 @@ MI_S32 MI_SCL_IMPL_CreateChannel(MI_SCL_DEV DevId, MI_SCL_CHANNEL ChnId, MI_SCL_
     }
     mainDevId = pstDevRes->mainDevId;
     pstMainChnRes = g_stSclModRes.stDevRes[mainDevId].pstChnRes[ChnId];
-    if (MI_SCL_DRVCFG_ChnInit(pstMainChnRes) != MI_SUCCESS)
+    s32Ret = MI_SCL_DRVCFG_ChnInit(pstMainChnRes);
+    if (s32Ret != MI_SUCCESS)
     {
-        s32Ret = E_MI_ERR_SCL_ILLEGAL_PARAM;
         goto EXIT;
     }
     DBG_KMSG(1723, "dev %d chn %d \n", mainDevId, ChnId);
@@ -1427,6 +1452,10 @@ MI_S32 MI_SCL_IMPL_CreateChannel(MI_SCL_DEV DevId, MI_SCL_CHANNEL ChnId, MI_SCL_
 
 EXIT:
     MI_SCL_IMPL_UnLockChn(pstChnRes);
+    if (s32Ret != MI_SUCCESS)
+    {
+        _MI_SCL_IMPL_FreeChannelMem(DevId, ChnId);
+    }
 
     return s32Ret;
 }
@@ -1570,7 +1599,7 @@ MI_S32 MI_SCL_IMPL_SetInputPortCrop(MI_SCL_DEV DevId, MI_SCL_CHANNEL ChnId, MI_S
                                              E_MI_SYS_COMPRESS_MODE_NONE)
             != TRUE)
         {
-            DBG_ERR(2003, "Dev%d chn%d inbind mode %d no support\n", DevId, ChnId, pstMainChnRes->eSrcSelect,
+            DBG_ERR(2003, "Dev%d chn%d src %d inbind mode %d no support\n", DevId, ChnId, pstMainChnRes->eSrcSelect,
                     pstMainChnRes->stInputPortRes[0].stBindSetting.u16BindMode);
             s32Ret = MI_ERR_SCL_NOT_SUPPORT;
             goto EXIT;
@@ -1796,7 +1825,6 @@ MI_S32 MI_SCL_IMPL_EnableOutputPort(MI_SCL_DEV DevId, MI_SCL_CHANNEL ChnId, MI_S
     }
     if (!pstChnRes->stOutputPortRes[PortId].bEnable)
     {
-        g_mi_sys_internal_apis.mi_sys_EnableOutputPort(pstDevRes->hMiDev, ChnId, 0, PortId);
         pstOutputRes = &g_stSclModRes.stDevRes[pstDevRes->mainDevId].pstChnRes[ChnId]->stOutputPortRes[PortId];
         if (HAL_SCL_PLATFORM_GetBufferWinAlign(pstOutputRes->stBindSetting.u16BindMode, pstOutputRes->stOrigOutPutParam.ePixelFormat,
                                                pstOutputRes->stOrigOutPutParam.eCompressMode, &stAlign)
@@ -1805,6 +1833,7 @@ MI_S32 MI_SCL_IMPL_EnableOutputPort(MI_SCL_DEV DevId, MI_SCL_CHANNEL ChnId, MI_S
             s32Ret = MI_ERR_SCL_NOT_SUPPORT;
             goto EXIT;
         }
+        g_mi_sys_internal_apis.mi_sys_EnableOutputPort(pstDevRes->hMiDev, ChnId, 0, PortId);
         pstOutputRes->OutputPortId = PortId;
         pstOutputRes->bEnable = TRUE;
         pstChnRes->astHalPipeRes[pstOutputRes->eMhalDmaPortId].bPortEn = TRUE;
@@ -2040,6 +2069,12 @@ MI_S32 MI_SCL_IMPL_StretchBufByVdec(mi_scl_DirectBuff_t *pstSrcBuf, mi_scl_Stret
     pstFrameCfg->u32Stride[1] = pstDstBuf->stFrameData.u32Stride[1];
     DBG_KMSG(2632, "mi_sys_DoDirectBufTask\n");
     s32Ret = g_mi_sys_internal_apis.mi_sys_DoDirectBufTask(pstDirectBufTask, 0);
+    if (s32Ret != MI_SUCCESS)
+    {
+        CamOsTsemDown(&g_stSclModRes.stStretchBuffer_semLock);
+        CAM_OS_LIST_DEL(&pstStretchBuffListNode->stListNode);
+        CamOsTsemUp(&g_stSclModRes.stStretchBuffer_semLock);
+    }
     DBG_EXIT_OK(2635, "\n");
 
 EXIT:
@@ -2181,7 +2216,7 @@ MI_S32 MI_SCL_IMPL_StretchBufOsd(MI_SCL_DirectBuf_t *pstSrcBuf, MI_SYS_WindowRec
         DBG_ERR(2831, "Osd support is %d,ChnPort(%d,%d,%d,%d), Update WmFbInfo Fail\n", MI_SCL_PLATFORM_SUPPORT_STRETCH, stChnPort.eModId,
                 stChnPort.u32DevId, stChnPort.u32ChnId, stChnPort.u32PortId);
         s32Ret = MI_ERR_SCL_ILLEGAL_PARAM;
-        goto EXIT;
+        goto CLEAR;
     }
     if (_MI_SCL_IMPL_StretchBuf(pstSrcBuf, pstSrcCrop, pstValidBuf, eFilterType) != MI_SUCCESS)
     {

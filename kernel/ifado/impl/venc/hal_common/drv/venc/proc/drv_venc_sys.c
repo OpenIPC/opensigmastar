@@ -19,6 +19,10 @@ static int _DrvVcodecSysClockGet(PROC_PRINT pFunc, void *pHandle, uint32 u32ClkI
     uint32 *       pu32TotalRateList;
     void *         pstClock;
 
+    if (pstDrvVencDev == NULL)
+    {
+        return -1;
+    }
     pFunc(pHandle, "\n-------VENC Device [0]---------\n");
     s32DevClkRate     = pstDrvVencEnv->u32CurClockRate[u32ClkIdx];
     u8TotalNum        = pstDrvVencEnv->u8TotalClockNum[u32ClkIdx];
@@ -55,14 +59,14 @@ static int _DrvVcodecSysClockSet(uint32 u32DevId, uint32 u32ClkRate, uint32 u32C
     ST_DrvVencDev *pstDrvVencDev = DrvVenc50GetDev(u32DevId);
     ST_DrvVencEnv *pstDrvVencEnv = &pstDrvVencDev->stDrvVencEnv;
 
+    if (pstDrvVencDev == NULL)
+    {
+        VenLogE("[%s:%d]u32DevId=%d is over max num(0x%x).\n", VENC_FILE_NAME, 96, u32DevId, VENC_DEV_NUM);
+        return -1;
+    }
     if (pstDrvVencDev->u8UserCnt)
     {
         VenLogE("%s %d. clock is in use!\n", VENC_FILE_NAME, 90);
-        return -1;
-    }
-    if (u32DevId >= VENC_DEV_NUM)
-    {
-        VenLogE("[%s:%d]u32DevId=%d is over max num(0x%x).\n", VENC_FILE_NAME, 96, u32DevId, VENC_DEV_NUM);
         return -1;
     }
     if (u32ClkRate < 1)
@@ -72,7 +76,7 @@ static int _DrvVcodecSysClockSet(uint32 u32DevId, uint32 u32ClkRate, uint32 u32C
     if (DrvVencDevResourceClkSet(pstDrvVencEnv, u32ClkIdx, u32ClkRate) != 0)
     {
         VenLogE("[%s %d] dev[%d] fail\n", VENC_FILE_NAME, 105, u32DevId);
-        return u32DevId;
+        return -1;
     }
     return 0;
 }

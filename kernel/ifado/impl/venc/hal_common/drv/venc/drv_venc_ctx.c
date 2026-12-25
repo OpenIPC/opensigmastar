@@ -602,7 +602,9 @@ static E_CODEC_RET _DrvVencCtxSetScdnConfig(ST_DrvVencCtx *pstCtx, ST_HalSeqPara
     if (u16OutputWidth > DRV_VENC_SCDN_MAX_WIDTH && !pstScdnInfo->u8ByPassMode)
     {
         VenLogW("%s %d. output yuv width:%d>%d\n", VENC_FILE_NAME, 412, u16OutputWidth, DRV_VENC_SCDN_MAX_WIDTH);
-        return eRet;
+        CamOsMemset(pstScdnInfo, 0, sizeof(ST_HalEncScdnInfo));
+        pstFrameParam->u8OutputYuv = 0;
+        return E_CODEC_RET_FAIL;
     }
     pstScdnInfo->u16InputWidth   = pstSeqParam->stResParam.u16EncWidth;
     pstScdnInfo->u16InputHeight  = pstSeqParam->stResParam.u16EncHeight;
@@ -735,7 +737,7 @@ static E_CODEC_RET _DrvVencAllocRefBuf(ST_DrvVencCtx *pstCtx, ST_HalSeqParam *ps
     u32ReconFbUvSize     = DRV_VENC_ALIGN(u32ReconFbUvSizeBuf0 + (((pstSeqParam->u8RecRefRingEnable ? 128 : 0) * (((pstResParam->u16EncWidthAlign + 63) >> 6) << 6)) >> 1), 64);
     if (u32ReconFbYSize < u32ReconFbUvSize)
     {
-        VenLogOut("u32ReconFbYSize must >= u32ReconFbUvSize, y%u vs uv%u\n", u32YRatio, u32UvRatio);
+        VenLogOut("u32ReconFbYSize must >= u32ReconFbUvSize, y%u vs uv%u\n", u32ReconFbYSize, u32ReconFbUvSize);
         return E_CODEC_RET_FAIL;
     }
     pstDpbBufPool->u32ReconFbYSizeBuf0  = u32ReconFbYSizeBuf0;
@@ -784,15 +786,7 @@ static E_CODEC_RET _DrvVencAllocRefBuf(ST_DrvVencCtx *pstCtx, ST_HalSeqParam *ps
             eRet = DrvVenc50AllocateBuf(pstCtx->pDrvVencDev, pstCtx->u8CtxId, &stRefBuf, NULL, u8BufName, 0);
             if (eRet != E_CODEC_RET_SUCCESS)
             {
-                int j;
-
-                for (j = 0; j < pstDpbBufPool->s8PhyBufNum; j++)
-                {
-                    if (pstDpbBufPool->stPhyBufMap[j].stDpbBuf[0].u64PhyAddr != 0)
-                    {
-                        DrvVenc50FreeBuf(pstCtx->pDrvVencDev, pstCtx->u8CtxId, &pstDpbBufPool->stPhyBufMap[j].stDpbBuf[0], NULL);
-                    }
-                }
+                CamOsMemset(&pstDpbBufPool->stPhyBufMap[i], 0, sizeof(pstDpbBufPool->stPhyBufMap[i]));
                 VenLogE("%s %d. alloc rec buffer fail, size %x, name %s\n", VENC_FILE_NAME, 690, stRefBuf.u32Size, u8BufName);
                 return eRet;
             }
@@ -980,7 +974,7 @@ void DrvVencDumpBuffer(ST_DrvVencCtx *pstCtx, const uint8 *pu8Path)
     ST_DrvVencDev    *pstVencDev = pstCtx->pDrvVencDev;
     EncMMACB         *pMMACB     = &pstVencDev->stVencMmaCb;
     char             u8FileName[DRV_VENC_FILE_NAME_LEN];
-    uint8            i;
+    uint32           i;
     uint64           *pu64CmdqWriteBuf;
     uint32           u32CmdqWriteCnt;
 
@@ -1061,7 +1055,7 @@ void DrvVencDumpBuffer(ST_DrvVencCtx *pstCtx, const uint8 *pu8Path)
     if (pstFrameParam->pstSadRefBuf != NULL)
     {
         CamOsSnprintf(u8FileName, DRV_VENC_PATH_LEN, "%s/%s", pu8Path, "sad_ref.bin");
-        HalVcodecDumpBuffer(u8FileName, pstFrameParam->pstSadRefBuf->u32Size, pstFrameParam->pstSadRefBuf->u64PhyAddr, (void *)pstFrameParam->pstSadRefBuf->u32Offset, pstFrameParam->pstSadRefBuf->u32Size, pMMACB);
+        HalVcodecDumpBuffer(u8FileName, pstFrameParam->pstSadRefBuf->u32Size, pstFrameParam->pstSadRefBuf->u64PhyAddr, NULL, pstFrameParam->pstSadRefBuf->u32Size, pMMACB);
     }
     if (pstFrameParam->pstGopFaceFlagRefBuf != NULL)
     {
@@ -1122,7 +1116,7 @@ E_CODEC_RET DrvVencCtxSetHwAdvanceConfig(ST_DrvVencCtx *pstCtx, uint8 u8RestFlag
         {
             VenLogE("alloc %s memory failed\n", u8BufName);
             CamOsMemset(pstSadInfo, 0, sizeof(ST_HalSadInfo));
-            return eRet;
+            return E_CODEC_RET_FAIL;
         }
         pstSeqParam->stSadPicBuf[0].stBaseBuf = stSadBuf;
         u64PhyAddr                            = stSadBuf.u64PhyAddr;
@@ -1201,7 +1195,7 @@ static E_CODEC_RET _DrvVencCtxSplitRegMapBuf(ST_DrvVencCtx *pstCtx)
         eRet = DrvVenc50AllocateBuf(pstCtx->pDrvVencDev, pstCtx->u8CtxId, &stHwMapBuf, NULL, u8BufName, 1);
         if (eRet != E_CODEC_RET_SUCCESS)
         {
-            VenLogE("%s %d. buffer fail, size %x, name %s\n", VENC_FILE_NAME, 2199, pstSeqParam->stRegMapBuf.u32Size, u8BufName);
+            VenLogE("%s %d. buffer fail, size %x, name %s\n", VENC_FILE_NAME, 2199, stHwMapBuf.u32Size, u8BufName);
             return eRet;
         }
         pstSeqParam->stHwMapBuf                   = stHwMapBuf;
@@ -1343,7 +1337,7 @@ E_CODEC_RET DrvVencCtxCheckStatus(ST_DrvVencCtx *pstCtx, codec_status_e *peCodec
         return E_CODEC_RET_FAIL;
     }
     HalVencOpsCheckStatus(&pstCtx->stSeqParam, peCodecStatus);
-    return E_CODEC_RET_FAIL;
+    return E_CODEC_RET_SUCCESS;
 }
 
 E_CODEC_RET DrvVencCtxRelease(ST_DrvVencCtx *pstCtx)
@@ -1363,8 +1357,11 @@ E_CODEC_RET DrvVencCtxRelease(ST_DrvVencCtx *pstCtx)
         DrvVenc50FreeBuf(pstCtx->pDrvVencDev, pstCtx->u8CtxId, &pstCtx->stFrameParam.stCurFrameRcInfo.stAlgLutBuf, NULL);
     }
     CamOsMemset(&pstCtx->stFrameParam.stCurFrameRcInfo.stAlgLutBuf, 0, sizeof(ST_VencBuf));
-    pstCtx->funcHalVencOpsRelease(pstCtx->pVencOps);
-    pstCtx->pVencOps = NULL;
+    if (pstCtx->pVencOps != NULL)
+    {
+        pstCtx->funcHalVencOpsRelease(pstCtx->pVencOps);
+        pstCtx->pVencOps = NULL;
+    }
     pstAttr          = DrvVenc50MmaGetST_VencMiuProtectAttr();
     if (pstSeqParam->u8CtxId >= pstAttr->u32VencMaxMiuProtectChn && pstSeqParam->stHwMapBuf.u32Size != 0)
     {
@@ -1379,9 +1376,12 @@ E_CODEC_RET DrvVencCtxRelease(ST_DrvVencCtx *pstCtx)
         DrvVenc50FreeBuf(pstCtx->pDrvVencDev, pstCtx->u8CtxId, &pstSeqParam->stReEncodeMixBuf, NULL);
     }
     CamOsMemset(&pstSeqParam->stReEncodeMixBuf, 0, sizeof(ST_VencBuf));
-    VEN_MEM_FREE(pstSeqParam->pstRcPicParam, 2036);
-    VEN_MEM_FREE(pstSeqParam->pstRcUpdateRegIn, 2037);
-    VEN_MEM_FREE(pstCtx->pstRcSeqParam, 2039);
+    if (pstCtx->pstRcSeqParam != NULL)
+    {
+        VEN_MEM_FREE(pstSeqParam->pstRcPicParam, 2036);
+        VEN_MEM_FREE(pstSeqParam->pstRcUpdateRegIn, 2037);
+        VEN_MEM_FREE(pstCtx->pstRcSeqParam, 2039);
+    }
     VEN_MEM_FREE(pstCtx, 2040);
     return E_CODEC_RET_SUCCESS;
 }
@@ -1459,6 +1459,7 @@ E_CODEC_RET DrvVencCtxStreamOn(ST_DrvVencCtx *pstCtx)
     return E_CODEC_RET_SUCCESS;
 FAIL:
     _DrvVencFreeInstBuf(pstCtx);
+    DrvVencCtxSetHwAdvanceConfig(pstCtx, 1);
     return eRet;
 }
 
@@ -1503,24 +1504,25 @@ E_CODEC_RET DrvVencCtxAcquire(void *pstDrvVencDev, ST_DrvVencCtx **ppstCtx, E_VC
     pstCtx->eInstStatus  = E_DRV_INST_STATUS_CREATE;
     pstCtx->eVencEngType = eVencEngType;
     _DrvVencCtxSetDefaultSeqParam(pstSeqParam, eVencEngType, pstUserCfg);
-    pstFrameParam->stCurFrameRcInfo.stAlgLutBuf.u32Size = DRV_VENC_ALG_LUT_SIZE;
-    CamOsSnprintf(u8BufName, sizeof(u8BufName), "%s_%d_%d", "ven_id5", pstCtx->u8VenDevId, pstSeqParam->u8CtxId);
-    eRet = DrvVenc50AllocateBuf(pstDrvVencDev, u32InstId, &pstFrameParam->stCurFrameRcInfo.stAlgLutBuf, NULL, u8BufName, 1);
-    if (eRet != E_CODEC_RET_SUCCESS)
-    {
-        VenLogE("%s %d. alloc alg lut buffer fail, size %x, name %s\n", VENC_FILE_NAME, 2256, pstFrameParam->stCurFrameRcInfo.stAlgLutBuf.u32Size, u8BufName);
-        goto FAIL;
-    }
     pstSeqParam->u8CtxId          = u32InstId;
     pstCtx->u8CtxId               = u32InstId;
     pstCtx->pDrvVencDev           = pstDev;
     pstCtx->u8VenDevId            = pstDev->u32DevId;
     pstCtx->pstDefaultRegBuf      = pstDev->pstDefaultRegBuf;
     pstSeqParam->funcFlushCacheCb = pstDev->stVencMmaCb.Flush;
-    if (_DrvVencCtxSplitRegMapBuf(pstCtx) != E_CODEC_RET_SUCCESS)
+    pstFrameParam->stCurFrameRcInfo.stAlgLutBuf.u32Size = DRV_VENC_ALG_LUT_SIZE;
+    CamOsSnprintf(u8BufName, sizeof(u8BufName), "%s_%d_%d", "ven_id5", pstCtx->u8VenDevId, pstSeqParam->u8CtxId);
+    eRet = DrvVenc50AllocateBuf(pstDrvVencDev, u32InstId, &pstFrameParam->stCurFrameRcInfo.stAlgLutBuf, NULL, u8BufName, 1);
+    if (eRet != E_CODEC_RET_SUCCESS)
+    {
+        VenLogE("%s %d. alloc alg lut buffer fail, size %x, name %s\n", VENC_FILE_NAME, 2256, pstFrameParam->stCurFrameRcInfo.stAlgLutBuf.u32Size, u8BufName);
+        pstFrameParam->stCurFrameRcInfo.stAlgLutBuf.u32Size = 0;
+        goto FAIL;
+    }
+    eRet = _DrvVencCtxSplitRegMapBuf(pstCtx);
+    if (eRet != E_CODEC_RET_SUCCESS)
     {
         VenLogE("%s %d. split reg map buffer fail\n", VENC_FILE_NAME, 2269);
-        pstCtx->pDrvVencDev = NULL;
         goto FAIL;
     }
     pstCtx->funcHalVencRcInit    = HalVencRcInit;
@@ -1563,7 +1565,7 @@ E_CODEC_RET DrvVencCtxAcquire(void *pstDrvVencDev, ST_DrvVencCtx **ppstCtx, E_VC
     *ppstCtx = pstCtx;
     return eRet;
 FAIL:
-    VEN_MEM_FREE(pstCtx, 2336);
+    DrvVencCtxRelease(pstCtx);
     return eRet;
 }
 
@@ -1681,7 +1683,7 @@ E_CODEC_RET DrvVencCtxOutputVenParaCfg(ST_DrvVencCtx *pstCtx, uint8 *pu8Path)
     }
     else
     {
-        VenLogE("open %s failed\n");
+        VenLogE("open %s failed\n", pu8Path);
     }
     return eRet;
 }

@@ -133,6 +133,15 @@ void MI_VIF_DEBUG_DumpFrame(MI_VIF_IMPL_DevRes_t *pDevCtx, mi_sys_ChnOutputTaskI
         u16PlaneNum = 0;
     }
 
+    if (u16PlaneNum > MI_SYS_MAX_SUB_PLANE_CNT)
+    {
+        u16PlaneNum = MI_SYS_MAX_SUB_PLANE_CNT;
+    }
+    if (pstGroupRes->stGroupAttr.eHDRType != E_MI_VIF_HDR_TYPE_OFF)
+    {
+        u16Height /= 2;
+    }
+
     for (i = 0; i < u16PlaneNum; i++)
     {
         CamOsGetMonotonicTime(&stTime);
@@ -147,45 +156,56 @@ void MI_VIF_DEBUG_DumpFrame(MI_VIF_IMPL_DevRes_t *pDevCtx, mi_sys_ChnOutputTaskI
             u32Len = u32BufSize;
             if (pstPortRes->stPortDbgInfo.u32DumpCnt)
             {
-                CamOsSprintf(szName, "%s/mi_vifDev%dPort%d_%dx%d_Pixel%d_stride%d.raw", pstPortRes->stPortDbgInfo.s8DumpPath, pDevCtx->u8DevId, PortId,
+                CamOsSnprintf((char *)szName, sizeof(szName), "%s/mi_vifDev%dPort%d_%dx%d_Pixel%d_stride%d.raw", pstPortRes->stPortDbgInfo.s8DumpPath, pDevCtx->u8DevId, PortId,
                              u16Width, u16Height, ePixelFormat, u32Stride);
             }
             else
             {
-                CamOsSprintf(szName, "%s/mi_vifDev%dPort%d_%dx%d_Pixel%d_stride%d_%llu.raw", pstPortRes->stPortDbgInfo.s8DumpPath, pDevCtx->u8DevId,
+                CamOsSnprintf((char *)szName, sizeof(szName), "%s/mi_vifDev%dPort%d_%dx%d_Pixel%d_stride%d_%llu.raw", pstPortRes->stPortDbgInfo.s8DumpPath, pDevCtx->u8DevId,
                              PortId, u16Width, u16Height, ePixelFormat, u32Stride, u64Time);
             }
             pu8Buf = g_mi_sys_internal_apis.mi_sys_Vmap(phyAddr, u32BufSize, FALSE);
         }
         else
         {
-            u16Height /= 2;
             u32Len = u32Stride * pstPortRes->stOutputPortAttr.stCapRect.u16Height;
             if (pstPortRes->stPortDbgInfo.u32DumpCnt)
             {
-                CamOsSprintf(szName, "%s/mi_vifDev%dPort%d_%dx%d_Pixel%d_stride%d_Hdr1.raw", pstPortRes->stPortDbgInfo.s8DumpPath, pDevCtx->u8DevId,
+                CamOsSnprintf((char *)szName, sizeof(szName), "%s/mi_vifDev%dPort%d_%dx%d_Pixel%d_stride%d_Hdr1.raw", pstPortRes->stPortDbgInfo.s8DumpPath, pDevCtx->u8DevId,
                              PortId, u16Width, u16Height, ePixelFormat, u32Stride);
             }
             else
             {
-                CamOsSprintf(szName, "%s/mi_vifDev%dPort%d_%dx%d_Pixel%d_stride%d_Hdr1_%llu.raw", pstPortRes->stPortDbgInfo.s8DumpPath,
+                CamOsSnprintf((char *)szName, sizeof(szName), "%s/mi_vifDev%dPort%d_%dx%d_Pixel%d_stride%d_Hdr1_%llu.raw", pstPortRes->stPortDbgInfo.s8DumpPath,
                              pDevCtx->u8DevId, PortId, u16Width, u16Height, ePixelFormat, u32Stride, u64Time);
             }
+            if (u32Len * 2 > u32BufSize)
+            {
+                return;
+            }
             pu8Buf = g_mi_sys_internal_apis.mi_sys_Vmap(phyAddr, u32BufSize, FALSE);
+            if (!pu8Buf)
+            {
+                return;
+            }
             MI_VIF_DEBUG_WriteFile(szName, pu8Buf, u32Len, 0);
             g_mi_sys_internal_apis.mi_sys_UnVmap(pu8Buf);
 
             if (pstPortRes->stPortDbgInfo.u32DumpCnt)
             {
-                CamOsSprintf(szName, "%s/mi_vifDev%dPort%d_%dx%d_Pixel%d_stride%d_Hdr2.raw", pstPortRes->stPortDbgInfo.s8DumpPath, pDevCtx->u8DevId,
+                CamOsSnprintf((char *)szName, sizeof(szName), "%s/mi_vifDev%dPort%d_%dx%d_Pixel%d_stride%d_Hdr2.raw", pstPortRes->stPortDbgInfo.s8DumpPath, pDevCtx->u8DevId,
                              PortId, u16Width, u16Height, ePixelFormat, u32Stride);
             }
             else
             {
-                CamOsSprintf(szName, "%s/mi_vifDev%dPort%d_%dx%d_Pixel%d_stride%d_Hdr2_%llu.raw", pstPortRes->stPortDbgInfo.s8DumpPath,
+                CamOsSnprintf((char *)szName, sizeof(szName), "%s/mi_vifDev%dPort%d_%dx%d_Pixel%d_stride%d_Hdr2_%llu.raw", pstPortRes->stPortDbgInfo.s8DumpPath,
                              pDevCtx->u8DevId, PortId, u16Width, u16Height, ePixelFormat, u32Stride, u64Time);
             }
             pu8Buf = g_mi_sys_internal_apis.mi_sys_Vmap(phyAddr + u32Len, u32Len, FALSE);
+        }
+        if (!pu8Buf)
+        {
+            return;
         }
         MI_VIF_DEBUG_WriteFile(szName, pu8Buf, u32Len, 0);
         g_mi_sys_internal_apis.mi_sys_UnVmap(pu8Buf);
@@ -251,7 +271,7 @@ void MI_VIF_DEBUG_ChangeBuf(MI_VIF_IMPL_DevRes_t *pstDevRes, mi_sys_ChnOutputTas
     }
 
     CamOsGetMonotonicTime(&stTime);
-    u64Seed = stTime.nNanoSec / (stTime.nNanoSec & 0xfff);
+    u64Seed = stTime.nNanoSec / ((stTime.nNanoSec & 0xfff) + 1);
     CamOsMathDivU64(u64Seed, u32BufSize, &u64Remainder);
     u32ChangeSize = u64Remainder;
     if (pstPortCtlAttr->u8ChangeBufMode == E_MI_VIF_MODE_ONCE_VFC_PPS)
@@ -437,12 +457,17 @@ MI_S32 MI_VIF_DEBUG_GetWdmaInt(void *m, MI_U8 u8CoreId)
 
 MI_S32 MI_VIF_DEBUG_HWReset(MI_U32 u32GroupId)
 {
-    MI_VIF_IMPL_DevRes_t *pstDevRes = MI_VIF_DEV_RES(u32GroupId);
+    MI_VIF_IMPL_DevRes_t *pstDevRes;
     MI_VIF_IMPL_PortRes_t *pstPortRes;
     MI_VIF_IMPL_BufferInfo_t *pstNode;
     MI_S32 s32Ret = MI_SUCCESS;
 
-    if (pstDevRes && pstDevRes->bEnable)
+    if (!gp_stVifModRes || u32GroupId >= MI_VIF_DEV_NUM_MAX)
+    {
+        return MI_ERR_VIF_INVALID_DEVID;
+    }
+    pstDevRes = MI_VIF_DEV_RES(u32GroupId);
+    if (pstDevRes->bEnable)
     {
         s32Ret = DRV_VIF_DebugHWReset(u32GroupId);
         pstPortRes = &pstDevRes->stPortRes[0];

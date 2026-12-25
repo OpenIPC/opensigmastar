@@ -113,21 +113,24 @@ static ssize_t vif_read(struct file *fp, char *buf, size_t size, loff_t *ppos)
 
 static ssize_t vif_write(struct file *fp, const char *buf, size_t size, loff_t *ppos)
 {
-    char cmd[32];
-    char *data = vzalloc(size);
+    char cmd[32] = "";
+    char *data;
 
+    if (!size || size > PAGE_SIZE)
+        return -EINVAL;
+    data = vzalloc(size + 1);
+    if (!data)
+        return -ENOMEM;
     if (copy_from_user(data, buf, size))
     {
         printk("[%s] copy user data failed!!!\n", __FUNCTION__);
-    }
-    else
-    {
-        sscanf(data, "%s", cmd);
-        printk("[%s] CMD : %s\n", __FUNCTION__, cmd);
-        _vif_module_verify(data);
-    }
-    if (data)
         vfree(data);
+        return -EFAULT;
+    }
+    sscanf(data, "%31s", cmd);
+    printk("[%s] CMD : %s\n", __FUNCTION__, cmd);
+    _vif_module_verify(data);
+    vfree(data);
     return size;
 }
 
