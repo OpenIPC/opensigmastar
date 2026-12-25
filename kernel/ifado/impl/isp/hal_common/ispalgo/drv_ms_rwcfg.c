@@ -1203,9 +1203,19 @@ int Cfg_InitDbgBuf(void **hnd)
     dbgbuf_handle_t *dbgbuf_handle;
 
     *hnd = dbgbuf_handle = (dbgbuf_handle_t *)CamOsMemCalloc(1, sizeof(dbgbuf_handle_t));
+    if (dbgbuf_handle == NULL)
+    {
+        return -1;
+    }
 
     dbgbuf_handle->u4DbgBufSize = Cfg_InitDbgBufInfo(NULL);
     dbgbuf_handle->pDbgBuf = (MS_U8 *)CamOsMemCalloc(1, dbgbuf_handle->u4DbgBufSize);
+    if (dbgbuf_handle->pDbgBuf == NULL)
+    {
+        CamOsMemRelease(dbgbuf_handle);
+        *hnd = NULL;
+        return -1;
+    }
 
     return 0;
 }

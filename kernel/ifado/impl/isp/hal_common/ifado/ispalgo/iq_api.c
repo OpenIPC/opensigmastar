@@ -1176,10 +1176,10 @@ static void IQ_EeDeringSum(MS_U16 *pu16Sum, MS_U8 *pu8Sft)
     MS_S32 i;
 
     pu16Sum[0] = 0;
-    pu16Sum[1] = s_u16EeSftTbl[pu8Sft[0]];
+    pu16Sum[1] = s_u16EeSftTbl[IQ_MIN(pu8Sft[0], 15)];
     for (i = 2; i < 9; i++)
     {
-        pu16Sum[i] = IQ_MIN(s_u16EeSftTbl[pu8Sft[i - 1]] + pu16Sum[i - 1], 65535);
+        pu16Sum[i] = IQ_MIN(s_u16EeSftTbl[IQ_MIN(pu8Sft[i - 1], 15)] + pu16Sum[i - 1], 65535);
     }
 }
 
@@ -2218,6 +2218,10 @@ MS_S32 IQ_API20_SET_GAMA_C2A_ISP(iq_handle_t *handle, MS_U8 isoind)
             pVal7 = (handle->iq_api20).IQ_HSV[15].data + 0x32;
             s32Val3 = 0;
             u32Val2 = (handle->IqInput->nGMBlendRatio - 1) & 0xffff;
+            if (u32Val2 > 1024)
+            {
+                u32Val2 = 512;
+            }
             s32Val = 0x400 - u32Val2;
             do
             {
@@ -2674,6 +2678,10 @@ MS_S32 IQ_API20_SET_ALSC(iq_handle_t *handle, MS_U8 isoind)
     {
         if (stISPIQBoole == E_SS_IQ_TRUE)
         {
+            if (handle->IQAPI20.ALSC.u8GridX == 0 || handle->IQAPI20.ALSC.u8GridX > 27 || handle->IQAPI20.ALSC.u8GridY == 0 || handle->IQAPI20.ALSC.u8GridY > 17)
+            {
+                return -1;
+            }
             stU8 = (handle->IQAPI20).ALSC.u8GridY;
             handle->uALSCTblW = (handle->IQAPI20).ALSC.u8GridX;
             handle->uALSCTblH = stU8;
@@ -3242,6 +3250,10 @@ int pIQ_Cali_ALSC_Apply(iq_handle_t *iq_handle, void *pData)
         ALSC_CALI_DATA_V5 *pDataPhyAddr = (ALSC_CALI_DATA_V5 *)pData;
 
         data = (ALSC_CALI_DATA_V5 *)CamOsMemCalloc(1, sizeof(ALSC_CALI_DATA_V5));
+        if (data == NULL)
+        {
+            return -1;
+        }
         u8CctNum = pDataPhyAddr->strHeader.u4Rsvd[0];
         u8GridX = pDataPhyAddr->strHeader.u4Rsvd[1] & 0xFF;
         u8GridY = (pDataPhyAddr->strHeader.u4Rsvd[1] >> 8) & 0xFF;
@@ -3264,13 +3276,32 @@ int pIQ_Cali_ALSC_Apply(iq_handle_t *iq_handle, void *pData)
         {
             ret = -1;
         }
+        if (ret != 0)
+        {
+            CamOsMemRelease(data);
+            return ret;
+        }
         data->param = (ALSC_CALI_CTRL *)CamOsMemCalloc(u8CctNum, sizeof(ALSC_CALI_CTRL));
         data->result = (ALSC_CALI_INFO_V5 *)CamOsMemCalloc(u8CctNum, sizeof(ALSC_CALI_INFO_V5));
+        if (data->param == NULL || data->result == NULL)
+        {
+            u8CctNum = 0;
+            ret = -1;
+            goto RELEASE;
+        }
         for (idx = 0; idx < u8CctNum; idx++)
         {
             data->result[idx].u2Tbl = (u16 **)Callocate2dArray(3, u32TableSize, sizeof(u16));
             data->result[idx].uDelLUT[0] = (u8 *)CamOsMemCalloc(u8DelLutSize, sizeof(u8));
             data->result[idx].uDelLUT[1] = (u8 *)CamOsMemCalloc(u8DelLutSize, sizeof(u8));
+            if (data->result[idx].u2Tbl == NULL || data->result[idx].uDelLUT[0] == NULL || data->result[idx].uDelLUT[1] == NULL)
+            {
+                ret = -1;
+            }
+        }
+        if (ret != 0)
+        {
+            goto RELEASE;
         }
 
         data->strHeader = pDataPhyAddr->strHeader;
@@ -3345,8 +3376,8 @@ int pIQ_Cali_ALSC_Apply(iq_handle_t *iq_handle, void *pData)
             iq_handle->IQAPI20.ALSC.u8DeltaMode = 0;
             CamOsMemset(iq_handle->IQAPI20.ALSC.u8DeltaLutX, 0, sizeof(iq_handle->IQAPI20.ALSC.u8DeltaLutX));
             CamOsMemset(iq_handle->IQAPI20.ALSC.u8DeltaLutY, 0, sizeof(iq_handle->IQAPI20.ALSC.u8DeltaLutY));
-            CamOsMemcpy(iq_handle->IQAPI20.ALSC.u8DeltaLutX, data->result[idx_result[0]].uDelLUT[0], u8DelLutSize);
-            CamOsMemcpy(iq_handle->IQAPI20.ALSC.u8DeltaLutY, data->result[idx_result[0]].uDelLUT[1], u8DelLutSize);
+            CamOsMemcpy(iq_handle->IQAPI20.ALSC.u8DeltaLutX, data->result[idx_result[0]].uDelLUT[0], IQ_MIN(u8DelLutSize, sizeof(iq_handle->IQAPI20.ALSC.u8DeltaLutX)));
+            CamOsMemcpy(iq_handle->IQAPI20.ALSC.u8DeltaLutY, data->result[idx_result[0]].uDelLUT[1], IQ_MIN(u8DelLutSize, sizeof(iq_handle->IQAPI20.ALSC.u8DeltaLutY)));
             for (idx = 0; idx < 3; idx++)
             {
                 CamOsMemset(iq_handle->IQAPI20.ALSC.u16TableR[idx], 0, sizeof(iq_handle->IQAPI20.ALSC.u16TableR[idx]));
@@ -3423,9 +3454,9 @@ int pIQ_Cali_ALSC_Apply(iq_handle_t *iq_handle, void *pData)
                             gainLutUnitR = ((8 - factor) * u16Unit_tbl_R[LutIdx0] + factor * u16Unit_tbl_R[LutIdx1]) >> 3;
                             gainLutUnitG = ((8 - factor) * u16Unit_tbl_G[LutIdx0] + factor * u16Unit_tbl_G[LutIdx1]) >> 3;
                             gainLutUnitB = ((8 - factor) * u16Unit_tbl_B[LutIdx0] + factor * u16Unit_tbl_B[LutIdx1]) >> 3;
-                            iq_handle->IQAPI20.ALSC.u16TableR[idx_alsc_rel_cctthr_map[idx]][index] = data->result[0].u2Tbl[0][index] * (gainLutUnitR + 256) / (gainLutGoldenR + 256);
-                            iq_handle->IQAPI20.ALSC.u16TableG[idx_alsc_rel_cctthr_map[idx]][index] = data->result[0].u2Tbl[1][index] * (gainLutUnitG + 256) / (gainLutGoldenG + 256);
-                            iq_handle->IQAPI20.ALSC.u16TableB[idx_alsc_rel_cctthr_map[idx]][index] = data->result[0].u2Tbl[2][index] * (gainLutUnitB + 256) / (gainLutGoldenB + 256);
+                            iq_handle->IQAPI20.ALSC.u16TableR[idx_alsc_rel_cctthr_map[idx]][y * 27 + x] = data->result[0].u2Tbl[0][index] * (gainLutUnitR + 256) / (gainLutGoldenR + 256);
+                            iq_handle->IQAPI20.ALSC.u16TableG[idx_alsc_rel_cctthr_map[idx]][y * 27 + x] = data->result[0].u2Tbl[1][index] * (gainLutUnitG + 256) / (gainLutGoldenG + 256);
+                            iq_handle->IQAPI20.ALSC.u16TableB[idx_alsc_rel_cctthr_map[idx]][y * 27 + x] = data->result[0].u2Tbl[2][index] * (gainLutUnitB + 256) / (gainLutGoldenB + 256);
                             index++;
                         }
                     }
@@ -3454,10 +3485,17 @@ int pIQ_Cali_ALSC_Apply(iq_handle_t *iq_handle, void *pData)
             ret = -1;
         }
 
+    RELEASE:
         for (idx = 0; idx < u8CctNum; idx++)
         {
-            CamOsMemRelease(data->result[idx].uDelLUT[1]);
-            CamOsMemRelease(data->result[idx].uDelLUT[0]);
+            if (data->result[idx].uDelLUT[1])
+            {
+                CamOsMemRelease(data->result[idx].uDelLUT[1]);
+            }
+            if (data->result[idx].uDelLUT[0])
+            {
+                CamOsMemRelease(data->result[idx].uDelLUT[0]);
+            }
             Decallocate2dArray((void **)data->result[idx].u2Tbl);
         }
         if (data->result)
@@ -3504,6 +3542,10 @@ int pIQ_Cali_LSC_Apply(iq_handle_t *iq_handle, void *pData)
         LSC_CALI_DATA_V5 *pDataPhyAddr = (LSC_CALI_DATA_V5 *)pData;
 
         data = (LSC_CALI_DATA_V5 *)CamOsMemCalloc(1, sizeof(LSC_CALI_DATA_V5));
+        if (data == NULL)
+        {
+            return -1;
+        }
         u8CctNum = pDataPhyAddr->strHeader.u4Rsvd[0];
         u8RefineDummy = (pDataPhyAddr->strHeader.u4Rsvd[1] >> 16) & 0xFF;
         u32TableSize = pDataPhyAddr->strHeader.u4Rsvd[1] & 0xFF;
@@ -3520,11 +3562,30 @@ int pIQ_Cali_LSC_Apply(iq_handle_t *iq_handle, void *pData)
         {
             ret = -1;
         }
+        if (ret != 0)
+        {
+            CamOsMemRelease(data);
+            return ret;
+        }
         data->param = (LSC_CALI_CTRL *)CamOsMemCalloc(u8CctNum, sizeof(LSC_CALI_CTRL));
         data->result = (LSC_CALI_INFO_V5 *)CamOsMemCalloc(u8CctNum, sizeof(LSC_CALI_INFO_V5));
+        if (data->param == NULL || data->result == NULL)
+        {
+            u8CctNum = 0;
+            ret = -1;
+            goto RELEASE;
+        }
         for (idx = 0; idx < u8CctNum; idx++)
         {
             data->result[idx].u2Tbl = (u16 **)Callocate2dArray(3, u32TableSize, sizeof(u16));
+            if (data->result[idx].u2Tbl == NULL)
+            {
+                ret = -1;
+            }
+        }
+        if (ret != 0)
+        {
+            goto RELEASE;
         }
 
         data->strHeader = pDataPhyAddr->strHeader;
@@ -3611,12 +3672,15 @@ int pIQ_Cali_LSC_Apply(iq_handle_t *iq_handle, void *pData)
             iq_handle->IQAPI20.LSC.u16CenterX = data->result[idx_result[0]].u2OutCenterX;
             iq_handle->IQAPI20.LSC.u16CenterY = data->result[idx_result[0]].u2OutCenterY;
             iq_handle->IQAPI20.LSC.u8Shift = data->result[idx_result[0]].uIntervalShift;
+            CamOsMemset(iq_handle->IQAPI20.LSC.u16RGainTable, 0, sizeof(iq_handle->IQAPI20.LSC.u16RGainTable));
+            CamOsMemset(iq_handle->IQAPI20.LSC.u16GGainTable, 0, sizeof(iq_handle->IQAPI20.LSC.u16GGainTable));
+            CamOsMemset(iq_handle->IQAPI20.LSC.u16BGainTable, 0, sizeof(iq_handle->IQAPI20.LSC.u16BGainTable));
             for (idx = 0; idx < 3; idx++)
             {
                 iq_handle->IQAPI20.ALSC.u16CCTthr[idx] = data->result[idx_result[idx]].u2CCT;
-                CamOsMemcpy(&iq_handle->IQAPI20.LSC.u16RGainTable[idx * 32], data->result[idx_result[idx]].u2Tbl[0], 32 * sizeof(u16));
-                CamOsMemcpy(&iq_handle->IQAPI20.LSC.u16GGainTable[idx * 32], data->result[idx_result[idx]].u2Tbl[1], 32 * sizeof(u16));
-                CamOsMemcpy(&iq_handle->IQAPI20.LSC.u16BGainTable[idx * 32], data->result[idx_result[idx]].u2Tbl[2], 32 * sizeof(u16));
+                CamOsMemcpy(&iq_handle->IQAPI20.LSC.u16RGainTable[idx * 32], data->result[idx_result[idx]].u2Tbl[0], u32TableSize * sizeof(u16));
+                CamOsMemcpy(&iq_handle->IQAPI20.LSC.u16GGainTable[idx * 32], data->result[idx_result[idx]].u2Tbl[1], u32TableSize * sizeof(u16));
+                CamOsMemcpy(&iq_handle->IQAPI20.LSC.u16BGainTable[idx * 32], data->result[idx_result[idx]].u2Tbl[2], u32TableSize * sizeof(u16));
             }
             IQ_API20_SET_LSC(iq_handle, (MS_U8)iq_handle->iq_info3a.iq_ind_now);
             iq_handle->IQAPI20.APITrigger.APICHK[E_API20_LSC] = 1;
@@ -3624,6 +3688,7 @@ int pIQ_Cali_LSC_Apply(iq_handle_t *iq_handle, void *pData)
             iq_handle->IQAPI20.APITrigger.APICHK[E_API20_ALSC] = 1;
         }
 
+    RELEASE:
         for (idx = 0; idx < u8CctNum; idx++)
         {
             Decallocate2dArray((void **)data->result[idx].u2Tbl);
@@ -3679,6 +3744,10 @@ int pIQ_Cali_AWB_Apply(iq_handle_t *iq_handle, void *pData)
         u16Val4 = *(u16 *)((int)pData + 0x32);
         u16Val6 = *(u16 *)((int)pData + 0x34);
         u16Val5 = *(u16 *)((int)pData + 0x36);
+        if (u16Val4 == 0 || u16Val5 == 0 || u16Val6 == 0)
+        {
+            return -1;
+        }
         (iq_handle->AWBCalidata).uBrightnessCaliMode = *(MS_U8 *)((int)pData + 0x1c);
         (iq_handle->AWBCalidata).bIsApplied = 0x01;
         stMSU32 = (u16Val << 10) / u16Val4;
@@ -3718,8 +3787,16 @@ int pIQ_Cali_NE_Apply(iq_handle_t *iq_handle, void *pData)
         MS_U32 u32ParamSize;
         NE_CALI_DATA *pDataPhyAddr = (NE_CALI_DATA *)pData;
 
-        data = (NE_CALI_DATA *)CamOsMemCalloc(1, sizeof(NE_CALI_DATA));
         uSegNumber = pDataPhyAddr->param.uNodeNumber;
+        if (uSegNumber > 11)
+        {
+            return -1;
+        }
+        data = (NE_CALI_DATA *)CamOsMemCalloc(1, sizeof(NE_CALI_DATA));
+        if (data == NULL)
+        {
+            return -1;
+        }
         uNodeNumber = uSegNumber + 1;
         u32ParamSize = uNodeNumber * ISO_INDMAX * sizeof(u16);
         data->result.motion_node_dist = (u8 *)CamOsMemCalloc(1, uSegNumber);
@@ -3729,6 +3806,12 @@ int pIQ_Cali_NE_Apply(iq_handle_t *iq_handle, void *pData)
         data->result.motion_gain_r = (u16 *)CamOsMemCalloc(1, u32ParamSize);
         data->result.motion_gain_g = (u16 *)CamOsMemCalloc(1, u32ParamSize);
         data->result.motion_gain_b = (u16 *)CamOsMemCalloc(1, u32ParamSize);
+        if (data->result.motion_node_dist == NULL || data->result.motion_th_r == NULL || data->result.motion_th_g == NULL || data->result.motion_th_b == NULL ||
+            data->result.motion_gain_r == NULL || data->result.motion_gain_g == NULL || data->result.motion_gain_b == NULL)
+        {
+            ret = -1;
+            goto RELEASE;
+        }
 
         data->strHeader = pDataPhyAddr->strHeader;
         data->param = pDataPhyAddr->param;
@@ -3773,6 +3856,7 @@ int pIQ_Cali_NE_Apply(iq_handle_t *iq_handle, void *pData)
             }
         }
 
+    RELEASE:
         CamOsMemRelease(data->result.motion_node_dist);
         CamOsMemRelease(data->result.motion_th_r);
         CamOsMemRelease(data->result.motion_th_g);
@@ -3781,6 +3865,10 @@ int pIQ_Cali_NE_Apply(iq_handle_t *iq_handle, void *pData)
         CamOsMemRelease(data->result.motion_gain_g);
         CamOsMemRelease(data->result.motion_gain_b);
         CamOsMemRelease(data);
+        if (ret != 0)
+        {
+            return ret;
+        }
         iq_handle->NR3D_CALI_NE_LOADED = IQ_ON;
         ret = IQ_API20_SET_NR3D(iq_handle, (MS_U8)iq_handle->iq_info3a.iq_ind_now);
         iq_handle->IQAPI20.APITrigger.APICHK[E_API20_NR_3D] = 1;

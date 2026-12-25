@@ -2023,6 +2023,14 @@ MS_S32 IspRegSetALSC_MirrorFlip(iq_handle_t *handle, char MirrorFlip)
     MS_U16 *para_u16Arr_src = CamOsMemCalloc(handle->uALSCTblW * handle->uALSCTblH, sizeof(MS_U16));
     MS_U16 *para_u16Arr_dst = CamOsMemCalloc(handle->uALSCTblW * handle->uALSCTblH, sizeof(MS_U16));
 
+    if (!para_u16Arr_src || !para_u16Arr_dst) {
+        if (para_u16Arr_src)
+            CamOsMemRelease(para_u16Arr_src);
+        if (para_u16Arr_dst)
+            CamOsMemRelease(para_u16Arr_dst);
+        return -1;
+    }
+
     if (MirrorFlip) {
         CamOsMemcpy(para_u16Arr_src, &handle->iq_sub.IQ_ALSC.data[68], handle->uALSCTblW * handle->uALSCTblH * sizeof(MS_U16));
         IspRegSetALSC_MirrorFlipTbl(para_u16Arr_src, para_u16Arr_dst, MirrorFlip, handle->uALSCTblW, handle->uALSCTblH);
@@ -2166,6 +2174,9 @@ void IspRegSetWDRLOC_LocalSizeEX(HalIspRegShadowPerFrame_t *handle, u16 u16Width
         {{4, 3}, {8, 6}, {16, 12}, {24, 18}},
         {{4, 4}, {8, 8}, {16, 16}, {24, 24}},
     };
+
+    if (u16Width < 3 || u16Height < 3)
+        return;
 
     u16BoxNum = (u16BoxNum > 0) ? (u8)(MIN(u16BoxNum, 4) - 1) : 0;
 

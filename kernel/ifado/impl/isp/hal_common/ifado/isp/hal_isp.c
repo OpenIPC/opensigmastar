@@ -3128,7 +3128,7 @@ void _HalIspCheckRstSgdma(HAL_ISP_HANDLE hnd, u32 nMode)
             u8Sel = 0x61;
             break;
         case 5:
-            pChn = handle->isp_imgdma_cfg.sgw420_chn[0];
+            pChn = handle->isp_imgdma_cfg.sgw420_chn[2];
             pGrp = handle->isp_imgdma_cfg.grpwdma420;
             u8Sel = 0x62;
             break;

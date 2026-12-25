@@ -37,7 +37,11 @@ static struct list_head g_stIspFeWqList[2] = {LIST_HEAD_INIT(g_stIspFeWqList[0])
 
 unsigned long LIBCAMERA_MODULE_IspGetRiuAddrBase(void)
 {
-    return (unsigned long)ioremap(0x1F000000, 0x400000);
+    static void __iomem *pBase;
+
+    if (!pBase)
+        pBase = ioremap(0x1F000000, 0x400000);
+    return (unsigned long)pBase;
 }
 
 u32 LIBCAMERA_MODULE_GetMiuSelBoundry(void)
@@ -53,11 +57,11 @@ const char *LIBCAMERA_MODULE_GetIspRootPath(void)
 int LIBCAMERA_MODULE_CameraReadIqData(int nCh, void *pBuf, unsigned int nBufSize)
 {
     CamFsFd fd = NULL;
-    char szPath[64];
+    char szPath[sizeof(g_IspRoot) + 24];
     int nSize;
 
     CamOsPrintf("[%s] isp root is %s, nCh = %d\n", __FUNCTION__, g_IspRoot, nCh);
-    CamOsSprintf(szPath, "%s/iqfile%d.bin", g_IspRoot, nCh);
+    CamOsSnprintf(szPath, sizeof(szPath), "%s/iqfile%d.bin", g_IspRoot, nCh);
     CamFsOpen(&fd, szPath, CAM_FS_O_RDONLY, 0);
     if (!fd)
     {
@@ -189,13 +193,19 @@ void LIBCAMERA_POLL_IspAddFeNode(void)
     g_stIspFeDev[0].name = "isp_fe";
     g_stIspFeDev[0].fops = &g_stIspFeFops;
     g_stIspFeDev[0].parent = NULL;
-    misc_register(&g_stIspFeDev[0]);
+    if (misc_register(&g_stIspFeDev[0]))
+    {
+        CamOsPrintf("[%s] register isp_fe fail\n", __FUNCTION__);
+    }
     _LIBCAMERA_POLL_IspmidFeLockInit(1);
     g_stIspFeDev[1].minor = MISC_DYNAMIC_MINOR;
     g_stIspFeDev[1].name = "isp1_fe";
     g_stIspFeDev[1].fops = &g_stIspFeFops1;
     g_stIspFeDev[1].parent = NULL;
-    misc_register(&g_stIspFeDev[1]);
+    if (misc_register(&g_stIspFeDev[1]))
+    {
+        CamOsPrintf("[%s] register isp1_fe fail\n", __FUNCTION__);
+    }
 }
 
 void LIBCAMERA_POLL_IspRemoveFeNode(void)
@@ -288,8 +298,9 @@ void LIBCAMERA_POLL_IspmidAlgoEvent(u32 nDev, u32 nCh, CUS3A_ALGO_TYPE_e eType, 
         pu32ChEn = &g_stCus3aChStatus[nDev].u32ChAfEn;
         break;
     default:
+        _LIBCAMERA_POLL_IspmidFeUnlock(nDev);
         CamOsPrintf("[%s] AlgoType Error %d\n", __FUNCTION__, eType);
-        break;
+        return;
     }
     if (bEn)
     {

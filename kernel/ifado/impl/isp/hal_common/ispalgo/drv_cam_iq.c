@@ -984,6 +984,10 @@ IqCfgHandle IqInit(ISP_CFG_BUF_HANDLE pIqDbgBuf, IqInput_t *input_param, IqOutpu
     iq_handle_t *handle;
 
     handle = CamOsMemCalloc(1, sizeof(iq_handle_t));
+    if (handle == NULL)
+    {
+        return NULL;
+    }
     handle->pCfgdata = (MS_U8 *)0;
     handle->IqInput = input_param;
     handle->IspRegShd = &output_param->tIsp;

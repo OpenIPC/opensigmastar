@@ -728,7 +728,6 @@ void LIBCAMERA_CameraIspAlgo3aIqInit(CommonIspChData_t *pIspChData)
     };
     AeInitParam_t local_98;
 
-    u32Val2 = pIspChData->_uIspDevId;
     memset(&stShutterInfo, 0, sizeof(stShutterInfo));
     if (pIspChData == (CommonIspChData_t *)0)
     {
@@ -736,6 +735,7 @@ void LIBCAMERA_CameraIspAlgo3aIqInit(CommonIspChData_t *pIspChData)
     }
     else
     {
+        u32Val2 = pIspChData->_uIspDevId;
         stMSU322 = pIspChData->_u32IspSnrMinGainInfo;
         stMSU323 = pIspChData->_u32IspSnrMaxGainInfo;
         bVal = COMMON_ISP_IsRgbIrType((pIspChData->_stIspCfgAttr).eSnrRgbIrId);
@@ -2062,7 +2062,7 @@ int LIBCAMERA_CameraIspGetHistoStats(u32 nDevId, int nCh, int nHistoSel, uint nB
     {
         if ((pVal->_pstIspAllStatsRefBuf).pHisto1 != (void *)0)
         {
-            src = (void *)((int)(pVal->_pstIspAllStatsRefBuf).pHisto0 + nBufSize);
+            src = (pVal->_pstIspAllStatsRefBuf).pHisto1;
         next:
             CamOsMemcpy(pHisto, src, nBufSize);
             return nBufSize;
@@ -3147,6 +3147,20 @@ int LIBCAMERA_CameraIspGetAfPeakMode(u32 nDevId, int nCh, void *data)
         s32Val = -1;
     }
     return s32Val;
+}
+
+int LIBCAMERA_CameraIspGetAfGMode(u32 nDevId, int nCh, void *data)
+{
+    CommonIspChData_t *pVal;
+
+    pVal = (nCh < 0x20) ? g_stCommonIspDev[nDevId]._pIspChDatas[nCh] : NULL;
+    if (data == NULL || pVal == NULL)
+    {
+        ISPMID_ERR("[%s] Fail, nDevId = %u, nCh = %u, pIspChData:%p\n", __FUNCTION__, nDevId, nCh, pVal);
+        return -1;
+    }
+    CamOsMemcpy(data, &(pVal->_stIspCfgAttr).tAfGMode, sizeof(IspAfGMode_t));
+    return 0;
 }
 
 int LIBCAMERA_CameraIspSetAfGMode(u32 nDevId, int nCh, const void *data)
@@ -4301,7 +4315,7 @@ void LIBCAMERA_IspMidEarlyInit(void)
     u32 *pu32Val;
 
     ISPMID_DBG("[%s] ==================== >>>>>>>>>>\n", __FUNCTION__);
-    CamOsMemset(g_u32Wdma2IspDevIdMap, 0, 12);
+    CamOsMemset(g_u32Wdma2IspDevIdMap, 0, sizeof(g_u32Wdma2IspDevIdMap));
     CamOsMemset(&g_stCommonIspSysInfo, 0, 0x60);
     CamOsMemset(g_stCommonIspDev, 0, 600);
     CamOsMutexInit(&g_stCommonIspDev[0].stIspMutexLock);
@@ -4331,7 +4345,7 @@ void LIBCAMERA_IspMidFinalRelease(void)
     IspFrameCtxtRingBufRelease(g_stCommonIspDev[0].hProcFrameQueueHnd);
     CamOsMutexDestroy(&g_stCommonIspDev[0].stIspMutexLock);
     g_Ispmid_globallock_Inited[0] = 0;
-    CamOsMemset(g_u32Wdma2IspDevIdMap, 0, 12);
+    CamOsMemset(g_u32Wdma2IspDevIdMap, 0, sizeof(g_u32Wdma2IspDevIdMap));
     CamOsMemset(&g_stCommonIspSysInfo, 0, 0x60);
     return;
 }
@@ -4790,7 +4804,10 @@ int LIBCAMERA_CameraIspAlgoLoadIqFile(u32 nDevId, void **hnd)
         }
         return -1;
     }
-    Cfg_InitDbgBuf(hnd);
+    if (Cfg_InitDbgBuf(hnd) != 0)
+    {
+        return -1;
+    }
     nIqBufSize = Cfg_GetDbgBufSize(*hnd);
     nIqBufAlignSize = (int)(nIqBufSize + 63) / 64 * 64;
     nIqBufPhys = CamOsContiguousMemAlloc(nIqBufAlignSize);
@@ -4822,17 +4839,12 @@ int LIBCAMERA_CameraIspAlgoLoadIqFile(u32 nDevId, void **hnd)
             nCheckSum = cfg_InitBinInfo(*hnd, pIqBuf);
         }
     }
-    if (*pIqBuf != nCheckSum)
-    {
-        nRetFileSize = IspAlgoReadIqBinH(pIqBuf, nIqBufSize);
-        nCheckSum = cfg_InitBinInfo(*hnd, pIqBuf);
-    }
     if (pIqBuf == NULL || nRetFileSize <= 0 || *pIqBuf != nCheckSum)
     {
         if (IspLogGetEn() & 2)
         {
             CamOsPrintf("%s, error!nRetFileSize = %d, checksum = 0x%x, *pIqBuf = 0x%x\n", "LIBCAMERA_CameraIspAlgoLoadIqFile", nRetFileSize,
-                        nCheckSum, *pIqBuf);
+                        nCheckSum, pIqBuf ? *pIqBuf : 0);
         }
         nRet = -1;
     }
@@ -4840,7 +4852,10 @@ int LIBCAMERA_CameraIspAlgoLoadIqFile(u32 nDevId, void **hnd)
     {
         nRet = 0;
     }
-    CamOsMemUnmap(pIqBuf, nIqBufAlignSize);
+    if (pIqBuf != NULL)
+    {
+        CamOsMemUnmap(pIqBuf, nIqBufAlignSize);
+    }
     CamOsContiguousMemRelease(nIqBufPhys);
     return nRet;
 }

@@ -386,6 +386,7 @@ int LIBCAMERA_CameraIspGetAfLdg(u32 nDevId, int nCh, void *data);
 int LIBCAMERA_CameraIspSetAfPeakMode(u32 nDevId, int nCh, const void *data);
 int LIBCAMERA_CameraIspGetAfPeakMode(u32 nDevId, int nCh, void *data);
 int LIBCAMERA_CameraIspSetAfGMode(u32 nDevId, int nCh, const void *data);
+int LIBCAMERA_CameraIspGetAfGMode(u32 nDevId, int nCh, void *data);
 u32 LIBCAMERA_CameraIspGetHistDelayIndex(int param_1, int param_2, int *param_3);
 int LIBCAMERA_CameraIspSetAeParam(u32 nDevId, int nCh, CusAEResult_t *pInput);
 int LIBCAMERA_CameraIspGetAwbCurStatus(u32 nDevId, int nCh, CusAWBInfo_t *pStatus);

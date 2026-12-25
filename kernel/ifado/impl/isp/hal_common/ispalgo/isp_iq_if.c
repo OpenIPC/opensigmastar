@@ -706,7 +706,7 @@ MS_S32 DrvAlgo_IF_IQ_SetWDRCURVE_Param(IqCfgHandle hIq, MI_ISP_IQ_WDRCurveParam_
 
     if (pIqHandle == NULL)
     {
-        ret = ISP_ERR_NULL_HANDLE;
+        return ISP_ERR_NULL_HANDLE;
     }
     CamOsMemcpy(&pIqHandle->IQAPI20.WDRCurveParam, pData, sizeof(MI_ISP_IQ_WDRCurveParam_TYPE_t));
     return ret;
