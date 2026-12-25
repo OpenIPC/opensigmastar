@@ -245,6 +245,8 @@ Locations are relative to `kernel/ifado/`.
 | A | fixed | `linux/init/sys/sys_init.c` `parese_Cmdline` | The buffer has the size of the first value; a longer second value is written past its end. A value at the end of the command line keeps the line feed. |  |
 | C | fixed | `impl/sys/mi_sys_proc.c` `MI_SYS_Proc_DrvExit` | Removes a `/proc` entry that is never created. |  |
 | C | not a bug | `impl/sys/mi_sys_sram.c` | A request for SRAM on a chip without it returns success. | the encoder and the scaler ask for it and go on with DRAM; an error would make them try for ever |
+| A | fixed | `impl/sys/mi_sys_impl.c` `MI_SYS_IMPL_FlushRealTimeOutputBuf` | Undoing a realtime binding waits without limit for the last frame. When the sensor delivers none (no clock, loose cable), the process can neither stop nor be killed, and only a restart helps. | seen on an SSC375A camera; such a frame is dropped after 3 s now |
+| A | fixed | `impl/sys/mi_sys_impl.c` `MI_SYS_IMPL_FlushInputPortTasks` | The same wait on the receiving side, when the sensor stops in the middle of a stream and the command queue does not report its 1 s timeout. | the command queue is reset after 5 s, as its timeout does |
 
 ## RGN
 
@@ -355,6 +357,7 @@ Locations are relative to `kernel/ifado/`.
 | C | fixed | `impl/sensor/drv/src/common/sensorif/sensor_drv_math.c` | The integer square root shifts by the full word width from 2^31 on. |  |
 | C | not a bug | `impl/sensor/drv/src/common/sensorif/drv_sensor_clk.c` | A sensor driver that asks for 48 MHz gets 43.2 MHz. | the chip has no such clock; a message says so now |
 | C | fixed | `impl/sensor/mi/src/mi_sensor_impl.c` | The status table is not given back when the module is unloaded without having been used. |  |
+| A | fixed | `impl/sensor/mi/src/mi_sensor_impl.c` MI_SENSOR_IMPL_Enable, MI_SENSOR_IMPL_Disable | The first process that disables the sensor switches it off, also when another one has enabled it since. A streamer that starts while its predecessor ends then gets no frames. | seen on an SSC375A camera; the last user switches the sensor off now |
 
 ## AIO, AI, AO
 

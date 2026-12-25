@@ -63,13 +63,16 @@ in SigmaStar's module: `insmod mi.ko common_init.g_ModParamPath=/etc/modparam.js
 ## Bugs fixed
 
 SigmaStar's module has many bugs. [ifado-vendor-bugs.md](ifado-vendor-bugs.md)
-lists what was found. 370 entries are fixed, four are open. Among the fixed
+lists what was found. 373 entries are fixed, four are open. Among the fixed
 ones:
 
 - wrong arguments from an application could write over kernel memory or stop
   the kernel
 - `rmmod` shortly after a streaming process was killed stopped the kernel; the
   module now stays until the last user is gone
+- a process that ended switched the sensor off under the one that had just
+  started, and a process whose sensor delivered no frames could not end or be
+  killed; both were seen on an SSC375A camera, the fix was tested in QEMU only
 - a sensor that asks for a 12 MHz clock got 72 MHz
 - a board without a sensor reset pin in its device tree had a data line of the
   second SD port switched instead
