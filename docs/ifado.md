@@ -155,10 +155,11 @@ printed, and pixel formats, which have one name in all files.
   `sigmastar-ifado`):** 16 test runs on both machines and 15 on SSC373 with the
   camera's own kernel: up to three H.264, H.265, JPEG and raw streams, starting and
   stopping, regions, sound at 8 to 48 kHz, IVE, IPU, wrong arguments. The frame
-  counts are the same as with SigmaStar's module, the stream sizes too, to the byte
-  or within 0.01 %, and there are no new error messages. In a longer test that
-  reloads the modules, sizes on SSC375 differ by up to 0.7 %: a millisecond of
-  timing changes the automatic exposure.
+  counts are the same as with SigmaStar's module, the stream sizes too, within
+  0.01 %, and there are no new error messages. Only tests that change something
+  while a stream runs, such as regions, differ by up to 2.3 %: the size depends on
+  the picture in which the change arrives. SigmaStar's module shows the same steps
+  when the change comes 10 ms earlier or later.
 - **Encoder settings:** 12 more runs on both machines change bitrate control,
   quantiser, regions of interest, cropping, reference structure and JPEG tables while
   pictures go through. Every returned value and every stream is the same as with
