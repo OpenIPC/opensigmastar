@@ -63,7 +63,7 @@ in SigmaStar's module: `insmod mi.ko common_init.g_ModParamPath=/etc/modparam.js
 ## Bugs fixed
 
 SigmaStar's module has many bugs. [ifado-vendor-bugs.md](ifado-vendor-bugs.md)
-lists what was found. 301 entries are fixed, three are open. Among the fixed
+lists what was found. 320 entries are fixed, three are open. Among the fixed
 ones:
 
 - wrong arguments from an application could write over kernel memory or stop
@@ -144,16 +144,19 @@ our `mi.ko`; several of its files stop the kernel, on SigmaStar's module as well
   camera's own kernel: up to three H.264, H.265, JPEG and raw streams, starting and
   stopping, regions, sound at 8 to 48 kHz, IVE, IPU, wrong arguments. The frame
   counts are the same as with SigmaStar's module, the stream sizes too, to the byte
-  or within 0.01 %, and there are no new error messages.
+  or within 0.01 %, and there are no new error messages. In a longer test that
+  reloads the modules, sizes on SSC375 differ by up to 0.7 %: a millisecond of
+  timing changes the automatic exposure.
 - **SigmaStar's `libmi_sys` and `libmi_ipu`** on our module: streams, sound,
   regions and IPU give the same results as ours.
 - **Unloading:** load, stream, unload five times; `kill -9` of a streaming process
   with `rmmod` right after it; an encoder that never finishes. The module refuses
   with "busy" or unloads, nothing is left in `/dev` and `/proc`, and the next load
   works.
-- **Memory:** the three modules and the sensor driver need about 2.4 MB, as much as
-  SigmaStar's (the picture memory is separate). Six rounds of loading, streaming and unloading leave
-  nothing behind: this was counted for memory, locks, clocks and mappings.
+- **Memory:** the three modules and the sensor driver need about 2.4 MB, 0.1 MB
+  more than SigmaStar's (the picture memory is separate). Six rounds of loading,
+  streaming and unloading leave nothing behind: this was counted for memory, locks,
+  clocks and mappings.
 
 QEMU does not show picture quality, real exposure, sound or real timing. Not tested:
 sensors with several exposures (HDR), parallel sensors, real neural networks,

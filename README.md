@@ -287,7 +287,7 @@ SigmaStar object in them. In qemu-bench's `ssc373` and `ssc375` machines the
 modules stream H.264, H.265, JPEG and raw pictures with regions, play and record
 sound, run IVE and IPU jobs, and give the same number of frames and the same
 stream sizes as SigmaStar's module. They can be unloaded and loaded again.
-301 of SigmaStar's own bugs were fixed
+320 of SigmaStar's own bugs were fixed
 ([list](docs/ifado-vendor-bugs.md)). **Not run on hardware.** The H.264/H.265
 encoder of this chip has a RISC-V processor of its own. It runs SigmaStar's
 program, which is carried as data in `hal_venc50_firmware.h` (22368 bytes); it is
