@@ -20,7 +20,7 @@ typedef struct
 {
     void *hHalIspHnd;
     DrvIspStatsMem_t stDrvIspStatsBuf;
-    DrvIspCbParam_t stDrvIspCb[13];
+    DrvIspCbParam_t stDrvIspCb[E_ISP_CB_TYPE_MAX];
 } DrvIspHandle_t;
 
 #endif

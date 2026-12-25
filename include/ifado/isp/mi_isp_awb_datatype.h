@@ -20,7 +20,6 @@
 #define MI_ISP_AWB_MAX_AI_STATIS_NUM 28
 #define MI_ISP_FDAWB_SKIN_NUM 8
 #define MI_ISP_FDAWB_Gray_NUM 10
-#define MI_ISP_FDAWB_NODE_NUM 4
 #define MI_ISP_AWB_SCENE_NUM 16
 #define MI_ISP_AWB_SCENE_ADJ_NUM 8
 #define MI_ISP_AWB_SCENE_PARAM_NUM 16
@@ -346,34 +345,21 @@ typedef struct MI_ISP_AWB_FdAwbParam_s
 {
     MI_ISP_AWB_Bool_e bEnable;
     MI_ISP_AWB_FdAwb_Mode_e eMode;
-    MI_U8 u8SkinAreaNum;
-    MI_U8 u8SkinAreaCntInThd;
-    MI_U16 u16SkinAreaCntOutThd;
+    MI_U16 u16SkinAreaNum;
+    MI_U16 u16SkinAreaCntThd;
     MI_U16 u16SkinAreaCT[MI_ISP_FDAWB_SKIN_NUM];
     MI_U8 u8SkinAreaCenterX[MI_ISP_FDAWB_SKIN_NUM];
     MI_U8 u8SkinAreaCenterY[MI_ISP_FDAWB_SKIN_NUM];
     MI_U8 u8SkinAreaRadius[MI_ISP_FDAWB_SKIN_NUM];
     MI_U8 u8SkinAreaSkipRadius[MI_ISP_FDAWB_SKIN_NUM];
-    MI_U16 u16SkinUnStbCntThd;
-    MI_U8 u8RefGrayNum[MI_ISP_FDAWB_SKIN_NUM];
-    MI_U8 u8RefGrayCenterX[MI_ISP_FDAWB_SKIN_NUM][MI_ISP_FDAWB_Gray_NUM];
-    MI_U8 u8RefGrayCenterY[MI_ISP_FDAWB_SKIN_NUM][MI_ISP_FDAWB_Gray_NUM];
-    MI_U8 u8RefGrayRadius[MI_ISP_FDAWB_SKIN_NUM][MI_ISP_FDAWB_Gray_NUM];
-    MI_U8 u8AsnSkinX[MI_ISP_FDAWB_SKIN_NUM];
-    MI_U8 u8AsnSkinY[MI_ISP_FDAWB_SKIN_NUM];
-    MI_U8 u8AsnSkinStbLvl;
+    MI_U16 u16UnStbCntThd;
+    MI_U8 u8GrayNum[MI_ISP_FDAWB_SKIN_NUM];
+    MI_U8 u8GrayCenterX[MI_ISP_FDAWB_SKIN_NUM][MI_ISP_FDAWB_Gray_NUM];
+    MI_U8 u8GrayCenterY[MI_ISP_FDAWB_SKIN_NUM][MI_ISP_FDAWB_Gray_NUM];
+    MI_U8 u8GrayRadius[MI_ISP_FDAWB_SKIN_NUM][MI_ISP_FDAWB_Gray_NUM];
+    MI_U8 u8AssignSkinX[MI_ISP_FDAWB_SKIN_NUM];
+    MI_U8 u8AssignSkinY[MI_ISP_FDAWB_SKIN_NUM];
     MI_ISP_AWB_Bool_e bFwstWbFromSkin;
-    MI_U8 u8Period;
-    MI_U16 u16FdRoiMin;
-    MI_U8 u8NodeNum;
-    MI_S32 s32Bv[MI_ISP_FDAWB_NODE_NUM];
-    MI_S32 s32ConvSpeed[MI_ISP_FDAWB_NODE_NUM];
-    MI_S32 s32ConvInThd[MI_ISP_FDAWB_NODE_NUM];
-    MI_S32 s32ConvOutThd[MI_ISP_FDAWB_NODE_NUM];
-    MI_S32 s32FdLumaDiffThd[MI_ISP_FDAWB_NODE_NUM];
-    MI_S32 s32FdLumaStbCntThd[MI_ISP_FDAWB_NODE_NUM];
-    MI_S32 s32FdRoiDiffThd[MI_ISP_FDAWB_NODE_NUM];
-    MI_S32 s32FdRoiStbCntThd[MI_ISP_FDAWB_NODE_NUM];
 } MI_ISP_AWB_FdAwbParam_t;
 
 typedef struct MI_ISP_AWB_FdAwbInfoType_s

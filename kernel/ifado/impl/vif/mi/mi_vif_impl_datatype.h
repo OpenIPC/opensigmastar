@@ -9,6 +9,12 @@
 #include "mi_sys_datatype.h"
 #include "mi_vif_datatype.h"
 
+#define MI_VIF_GROUP_NUM_MAX     3
+#define MI_VIF_DEV_NUM_PER_GROUP 4
+#define MI_VIF_DEV_NUM_MAX       (MI_VIF_GROUP_NUM_MAX * MI_VIF_DEV_NUM_PER_GROUP)
+#define MI_VIF_PORT_NUM_MAX      12
+#define MI_VIF_OUTPUT_NUM_MAX    5
+
 struct CamOsListHead_t;
 
 typedef enum
@@ -24,6 +30,7 @@ struct MI_VIF_IMPL_BufferInfo_s
     MI_U32 u32OutputId;
     MI_U32 u32TaskId;
     MI_U64 u64MetaData;
+    MI_U64 u64Pts;
     MI_PHY phyAddr;
     MI_BOOL bSkipFrame;
     MI_BOOL bNeedDrop;
@@ -118,9 +125,9 @@ struct MI_VIF_IMPL_PortRes_s
     struct CamOsListHead_t stDrvOutputListHead;
     MI_U32 u32OutputNum;
     MI_VIF_OutputPortAttr_t stOrgOutputPortAttr;
+    MI_U64 u64MetaInfo;
     MI_SYS_PixelFormat_e eMIPixFormat;
     MI_SYS_DataPrecision_e eMIDataPrec;
-    MI_U64 u64MetaInfo;
     MI_U64 u64SysPtsOffset;
     CamOsAtomic_t stAtomTask;
     MI_U16 u16InitAtom;
@@ -134,7 +141,6 @@ struct MI_VIF_IMPL_PortRes_s
     MI_SYS_PixelFormat_e eUserPixel;
     struct CamOsListHead_t stBufferListHead;
     CamOsSpinlock_t stBufferSpinlock;
-    MI_VIF_IMPL_DropFrame_t stDropFrameInfo[8];
     MI_U32 u32FenceID;
     MI_U32 u32EventCnt[5];
     MI_U64 u64CurFinishNum;
@@ -184,12 +190,8 @@ struct MI_VIF_DrvOutputRes_s
     MI_U64 u64FSTimestamp;
     MI_U32 u32FSInterval;
     MI_VIF_IMPL_CommonBuffInfo_t stOutputBufferInfo;
-    DRV_VIF_FrameInfo_t stDrvFrameInfoSave;
     MI_U32 u32OutputExtHeight;
     MI_U32 u32EventCnt[5];
-    MI_U64 u64DoneFence;
-    MI_U64 u64LastTimeFence;
-    MI_U64 u64MataInfo;
 };
 
 typedef struct MI_VIF_DrvOutputRes_s MI_VIF_DrvOutputRes_t;
@@ -227,6 +229,14 @@ struct MI_VIF_HDRInfo_s
 
 typedef struct MI_VIF_HDRInfo_s MI_VIF_IMPL_HDRInfo_t;
 
+struct MI_VIF_ForceFrameParams_s
+{
+    MI_U32 u32ForceFrameCnt;
+    MI_U32 u32DropCnt;
+};
+
+typedef struct MI_VIF_ForceFrameParams_s MI_VIF_ForceFrameParams_t;
+
 struct MI_VIF_IMPL_DevRes_s
 {
     MI_VIF_DEV u8DevId;
@@ -237,7 +247,7 @@ struct MI_VIF_IMPL_DevRes_s
     MI_U32 u32ChnNum;
     MI_VIF_IMPL_HDRInfo_t stHDRInfo;
     MI_U32 u32MainChnId;
-    MI_VIF_IMPL_PortRes_t stPortRes[8];
+    MI_VIF_IMPL_PortRes_t stPortRes[MI_VIF_PORT_NUM_MAX];
     CamOsRwsem_t stDevMutex;
     CamOsSpinlock_t stSpinlock;
     MI_VIF_IMPL_MutexInfo_t stDevMutexInfo[4];
@@ -261,20 +271,21 @@ struct MI_VIF_IMPL_DevRes_s
     CamOsMemCache_t stDevCachePool;
     MI_BOOL bAovLastFrame;
     MI_BOOL bStrSuspend;
-    void *pstHwTimer;
+    MI_VIF_ForceFrameParams_t stForceFrameParams;
     MI_VIF_SleepModeParams_t stSleepModeParams;
     MI_VIF_SleepModeParams_t stSleepModeParamsBackup;
     MI_VIF_FrameEndInfo_t stFrameEndInfo;
     mi_sys_BindChnPort_t stChnInputPort;
+    MI_BOOL bSensorSuspending;
 };
 
 typedef struct MI_VIF_IMPL_DevRes_s MI_VIF_IMPL_DevRes_t;
 
 struct MI_VIF_IMPL_DrvRes_s
 {
-    MI_VIF_DrvInputRes_t stDrvInputRes[2];
-    MI_VIF_DrvChnRes_t stDrvChnRes[8];
-    MI_VIF_DrvOutputRes_t stDrvOutputRes[6];
+    MI_VIF_DrvInputRes_t stDrvInputRes[MI_VIF_GROUP_NUM_MAX];
+    MI_VIF_DrvChnRes_t stDrvChnRes[MI_VIF_DEV_NUM_MAX];
+    MI_VIF_DrvOutputRes_t stDrvOutputRes[MI_VIF_OUTPUT_NUM_MAX];
 };
 
 typedef struct MI_VIF_IMPL_DrvRes_s MI_VIF_IMPL_DrvRes_t;
@@ -284,7 +295,7 @@ struct MI_VIF_IMPL_GroupRes_s
     MI_U8 u8GroupId;
     MI_BOOL bCreate;
     MI_BOOL bEnable;
-    MI_VIF_IMPL_DevRes_t stDevRes[4];
+    MI_VIF_IMPL_DevRes_t stDevRes[MI_VIF_DEV_NUM_PER_GROUP];
     MI_U32 u32InputNum;
     struct CamOsListHead_t stDrvInputListHead;
     MI_VIF_GroupAttr_t stGroupAttr;
@@ -321,7 +332,7 @@ typedef struct MI_VIF_IMPL_DrvChnCtlAttr_s MI_VIF_IMPL_DrvChnCtlAttr_t;
 
 struct MI_VIF_IMPL_GroupCtlAttr_s
 {
-    MI_VIF_IMPL_DevCtlAttr_t stDevCtlAttr[4];
+    MI_VIF_IMPL_DevCtlAttr_t stDevCtlAttr[MI_VIF_DEV_NUM_PER_GROUP];
     DRV_VIF_PatGenCfg_t stVifPatGen;
     DRV_VIF_PatGenCfg_t stOrigVifPatGen;
 };
@@ -333,21 +344,28 @@ struct MI_VIF_IMPL_ModuleCtlAttr_s
     MI_BOOL bSupportIrq;
     MI_BOOL bUseReset;
     MI_BOOL bUseFixedOutput;
-    MI_BOOL bUseHWTimer;
-    MI_BOOL bAllocBufferReferIsr;
     MI_U32 u32threadPriority;
     MI_U32 u32CpuMaskAffinity;
     MI_U32 u32VifClkRate;
-    MI_VIF_IMPL_GroupCtlAttr_t stGroupCtlAttr[2];
-    MI_VIF_IMPL_DrvChnCtlAttr_t stDrvChnCtlAttr[8];
+    MI_VIF_IMPL_GroupCtlAttr_t stGroupCtlAttr[MI_VIF_GROUP_NUM_MAX];
+    MI_VIF_IMPL_DrvChnCtlAttr_t stDrvChnCtlAttr[MI_VIF_DEV_NUM_MAX];
 };
 
 typedef struct MI_VIF_IMPL_ModuleCtlAttr_s MI_VIF_IMPL_ModuleCtlAttr_t;
 
+struct MI_VIF_IMPL_UserSnrShutterGain_s
+{
+    CamOsMutex_t stMutex;
+    MI_BOOL bValid;
+    MI_VIF_ShutterGainParams_t stShutterGain;
+};
+
+typedef struct MI_VIF_IMPL_UserSnrShutterGain_s MI_VIF_IMPL_UserSnrShutterGain_t;
+
 struct MI_VIF_IMPL_ModRes_s
 {
     MI_U8 u8InitCnt;
-    MI_VIF_IMPL_GroupRes_t stGroupRes[2];
+    MI_VIF_IMPL_GroupRes_t stGroupRes[MI_VIF_GROUP_NUM_MAX];
     CamOsMutex_t stMutex;
     mi_sys_ChipIdx_e eCurrChipIdx;
     MI_U32 u32ChipRevision;
@@ -355,6 +373,7 @@ struct MI_VIF_IMPL_ModRes_s
     MI_VIF_IMPL_ModuleCtlAttr_t *pstModuleCtlAttr;
     CamOsAtomic_t u32RealtimeBindCnt;
     MI_U32 u32DevMultiMask;
+    MI_VIF_IMPL_UserSnrShutterGain_t stUserSnrShutterGain;
 };
 
 typedef struct MI_VIF_IMPL_ModRes_s MI_VIF_IMPL_ModRes_t;
@@ -389,7 +408,6 @@ struct MI_VIF_IMPL_ProcfsOps_s
     MI_S32 (*OnVIF_DRVCFG_QueryFrameInfo)(MI_VIF_DEV, MI_U32, DRV_VIF_FrameInfo_t *);
     MI_S32 (*OnVIF_DRVCFG_PatGen)(MI_U32);
     MI_S32 (*OnVIF_DRVCFG_PortStatQuery)(MI_U32, MI_VIF_PORT, DRV_VIF_OutputStat_t *);
-    MI_S32 (*OnVIF_TRANS_PixelToString)(MI_SYS_PixelFormat_e, char *);
     MI_S32 (*OnVIF_IMPL_SetOutputPortAttr)(MI_VIF_DEV, MI_VIF_PORT, MI_VIF_OutputPortAttr_t *);
     MI_S32 (*OnVIF_IMPL_LockDev)(MI_VIF_IMPL_DevRes_t *);
     MI_S32 (*OnVIF_IMPL_UnLockDev)(MI_VIF_IMPL_DevRes_t *);
@@ -403,6 +421,7 @@ struct MI_VIF_IMPL_ProcfsOps_s
     MI_S32 (*OnVIF_DEBUG_GetInts)(void *, MI_U8);
     MI_S32 (*OnVIF_DEBUG_GetInfo)(void *, MI_U8);
     MI_S32 (*OnVIF_DEBUG_GetWdmaInt)(void *, MI_U8);
+    MI_S32 (*OnVIF_DEBUG_HWReset)(MI_U32);
 };
 
 typedef struct MI_VIF_IMPL_ProcfsOps_s MI_VIF_IMPL_ProcfsOps_t;

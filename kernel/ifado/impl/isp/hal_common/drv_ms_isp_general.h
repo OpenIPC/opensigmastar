@@ -2,10 +2,10 @@
 #define _IMPL_ISP_HAL_COMMON_DRV_MS_ISP_GENERAL_H_
 
 #include "../../../interface/include/isp/mhal_vpe_isp.h"
+#include "mi_sys_datatype.h"
 #include "../../common/hal_common/mhal_common.h"
 #include "cam_os_wrapper.h"
 #include "ifado/hal_isp_af.h"
-#include "mi_sys_datatype.h"
 
 typedef struct
 {
@@ -354,6 +354,7 @@ typedef enum
     eIsp3DNRCompressLevel_1 = 1,
     eIsp3DNRCompressLevel_2 = 2,
     eIsp3DNRCompressLevel_3 = 3,
+    eIsp3DNRCompressLevel_4 = 4,
     eIsp3DNRCompressLevel_5 = 5,
     eIsp3DNRCompressLevel_6 = 6,
     eIsp3DNRCompressLevel_7 = 7,
@@ -377,6 +378,7 @@ typedef enum
     eIspYuvCompress_None = 0,
     eIspYuvCompress_10to6 = 1,
     eIspYuvCompress_Dsc = 2,
+    eIspYuvCompress_10to8 = 3,
 } IspYuvCompressMode_e;
 
 typedef enum
@@ -518,7 +520,8 @@ typedef struct
     u16 u16ExtraEn;
     u16 u16SliceRatio;
     u16 u16ClockRatioBeta;
-    u32 u32RotFrameCount;
+    u16 u16IsMultiMode;
+    u16 u16RotFrameCount;
     u32 u32RotAction;
     ss_miu_addr_t u32RotBaseAddr;
     u16 u16_reg_rot_ofs_w_00;
@@ -576,6 +579,7 @@ typedef struct
     u16 u16InHeight;
     u16 u16IQWidth;
     u16 u16IQHeight;
+    u16 u16PdafMode;
     RECT_t tCrop;
     RECT_t tAeWinCrop;
     RECT_t tAwbWinCrop;
@@ -607,7 +611,6 @@ typedef struct
     MS_BOOL bAeEnable;
     MS_BOOL bAwbEnable;
     MS_BOOL bAfEnable;
-    IspEarly3aDone_t earlyAwbDone;
     MS_U8 u8IspAckTie1Mask;
     MS_BOOL _bIsDomainYUV;
 } IspInOutAttr_t;
@@ -675,5 +678,7 @@ struct _IspInsideLdcInfo
 };
 
 typedef struct _IspInsideLdcInfo IspInsideLdcInfo_t;
+
+#define ISP_PART(var, type, off) (*(type *)((u8 *)&(var) + (off)))
 
 #endif

@@ -33,8 +33,9 @@
 #define NR3D_EX_PR_RATIO_CONF_NUM 4
 #define NR3D_EX_PR_CONTRAST_TH_NUM 2
 #define NR3D_EX_PR_MOT_TH_NUM 2
-#define NRDESPIKE_BLEND_LUT_NUM 5
-#define NRDESPIKE_BY_Y_NUM 15
+#define NRDESPIKE_BY_Y_NUM 12
+#define NRDESPIKE_STR_BY_Y_NUM 15
+#define NRDESPIKE_BY_EDGE_NUM 16
 #define NRLUMA_ADV_PIX_NUM 4
 #define NRLUMA_ADV_BY_LUMA_NUM 8
 #define NRLUMA_ADV_LUMASFT_NUM 7
@@ -93,11 +94,13 @@
 #define WDR_CONVERT_WDR_CURVE_F_NUM 32
 #define WDR_CONVERT_WDR_CURVE_2_NUM 33
 #define DYNAMIC_DP_LUT_NUM 6
+#define DYNAMIC_DP_THD_SFT_NUM 7
+#define DYNAMIC_DP_THD_NUM 8
 #define DYNAMIC_DP_CLUSTER_CH_NUM 4
 #define DYNAMIC_DP_CLUSTER_TBL_NUM 6
-#define HSV_HUE_NUM 36
-#define HSV_SAT_NUM 9
-#define HSV_Y_NUM 9
+#define DECOMPRESS_KNEE_NUM 15
+#define HSV_HUE_NUM 24
+#define HSV_SAT_NUM 24
 #define RGBIR_BY_Y_NUM 6
 #define PFC_BY_Y_NUM 14
 #define PFC_BY_HUE_NUM 32
@@ -454,9 +457,7 @@ typedef struct MI_ISP_IQ_HueType_s
 
 typedef struct MI_ISP_IQ_DefogParam_s
 {
-    MI_U16 u16StrengthByY[7];
-    MI_U8 u8StrengthByYSft[6];
-    MI_U16 u16ATMColor[3];
+    MI_U8 u8Strength;
 } MI_ISP_IQ_DefogParam_t;
 
 typedef struct MI_ISP_IQ_DefogManualAttr_s
@@ -541,6 +542,7 @@ typedef struct MI_ISP_IQ_Nr3dParam_s
     MI_U8 u8TfStrY;
     MI_U8 u8TfStrC;
     MI_U8 u8MdThd;
+    MI_U8 u8MdSft;
     MI_U16 u16MdGain;
     MI_U16 u16MotEdgeRefineStr;
     MI_U8 u8MdThdByY[NR3D_BY_Y_NUM];
@@ -548,8 +550,16 @@ typedef struct MI_ISP_IQ_Nr3dParam_s
     MI_U8 u8MdThdByMot[NR3D_BY_MOT_NUM];
     MI_U8 u8MdGainByMot[NR3D_BY_MOT_NUM];
     MI_U16 u16M2SLut[NR3D_BY_MOT_NUM];
+    MI_U8 u8S2MLumaTh;
+    MI_U8 u8S2MLumaStep;
+    MI_U8 u8S2MLumaStr0;
+    MI_U8 u8S2MLumaStr1;
+    MI_U16 u16S2MMotTh;
+    MI_U8 u8S2MMotStep;
+    MI_U8 u8S2MMotStr0;
+    MI_U8 u8S2MMotStr1;
+    MI_U8 u8StillAreaEnhance;
     MI_U8 u8M2SHistDelayByDiff[NR3D_BY_MOT_NUM];
-    MI_U8 u8ShdMotSensitivity;
     MI_U8 u8TfLut[15];
     MI_U8 u8MotShpBlendLut[NR3D_BY_MOT_NUM];
 } MI_ISP_IQ_Nr3dParam_t;
@@ -592,14 +602,13 @@ typedef struct MI_ISP_IQ_Nr3dP1Type_s
 typedef struct MI_ISP_IQ_NrDespikeParam_s
 {
     MI_U8 u8BlendRatio;
-    MI_U8 u8StrengthCenterNeighbor;
-    MI_U8 u8StrengthMeanStd;
-    MI_U8 u8StrengthCornerCross;
-    MI_U8 u8DiffGainMeanStd;
-    MI_U8 u8DiffGainCenterNeighbor;
-    MI_U8 u8DiffThdCornerCross;
-    MI_U16 u16BlendLut[NRDESPIKE_BLEND_LUT_NUM];
-    MI_U8 u8StrengthByY[NRDESPIKE_BY_Y_NUM];
+    MI_U16 u16EdgeThByY[NRDESPIKE_BY_Y_NUM];
+    MI_U16 u16EdgeGain;
+    MI_U8 u8StrengthByEdge[NRDESPIKE_BY_EDGE_NUM];
+    MI_U8 u8NrSlope;
+    MI_U8 u8NrLowerBound;
+    MI_U16 u16NrThByY[NRDESPIKE_BY_Y_NUM];
+    MI_U8 u8StrengthByY[NRDESPIKE_STR_BY_Y_NUM];
 } MI_ISP_IQ_NrDespikeParam_t;
 
 typedef struct MI_ISP_IQ_NrDespikeManualAttr_s
@@ -615,6 +624,7 @@ typedef struct MI_ISP_IQ_NrDespikeAutoAttr_s
 typedef struct MI_ISP_IQ_NrDespikeType_s
 {
     MI_ISP_IQ_Bool_e bEnable;
+    MI_U8 u8DbgMode;
     MI_ISP_IQ_OpType_e enOpType;
     MI_ISP_IQ_NrDespikeAutoAttr_t stAuto;
     MI_ISP_IQ_NrDespikeManualAttr_t stManual;
@@ -667,6 +677,7 @@ typedef struct MI_ISP_IQ_NrLumaAdvType_s
     MI_ISP_IQ_Bool_e bEnable;
     MI_U8 u8DbgMode;
     MI_ISP_IQ_OpType_e enOpType;
+    MI_ISP_IQ_Bool_e bLowPowerModeEn;
     MI_ISP_IQ_NrLumaAdvAutoAttr_t stAuto;
     MI_ISP_IQ_NrLumaAdvManualAttr_t stManual;
 } MI_ISP_IQ_NrLumaAdvType_t;
@@ -782,6 +793,7 @@ typedef struct MI_ISP_IQ_SharpnessParam_s
     MI_U8 u8CorByY[SHARPNESS_BY_Y_NUM];
     MI_U8 u8SclByY[SHARPNESS_BY_Y_NUM];
     MI_U8 u8GainByMot[SHARPNESS_BY_MOT_NUM];
+    MI_U8 u8MotGainByY[SHARPNESS_BY_Y_NUM];
     MI_U8 u8DerRmNRCnt[SHARPNESS_DER_Y_NUM];
     MI_U8 u8DerOverShootGain[SHARPNESS_LUT_Y_NUM];
     MI_U8 u8DerUnderShootGain[SHARPNESS_LUT_Y_NUM];
@@ -792,8 +804,6 @@ typedef struct MI_ISP_IQ_SharpnessParam_s
     MI_U8 u8StrengthBySat[SHARPNESS_BY_SAT_NUM];
     MI_U8 u8BranchStrength;
     MI_U8 u8BranchGainByStd[SHARPNESS_LUT_Y_NUM];
-    MI_ISP_IQ_Bool_e bROIEn;
-    MI_U8 u8ROIStr[SHARPNESS_ROI_NUM];
 } MI_ISP_IQ_SharpnessParam_t;
 
 typedef struct MI_ISP_IQ_SharpnessManualAttr_s
@@ -809,7 +819,7 @@ typedef struct MI_ISP_IQ_SharpnessAutoAttr_s
 typedef struct MI_ISP_IQ_SharpnessType_s
 {
     MI_ISP_IQ_Bool_e bEnable;
-    MI_ISP_IQ_Bool_e bDbgEn;
+    MI_U8 u8DbgMode;
     MI_ISP_IQ_OpType_e enOpType;
     MI_ISP_IQ_SharpnessAutoAttr_t stAuto;
     MI_ISP_IQ_SharpnessManualAttr_t stManual;
@@ -840,8 +850,6 @@ typedef struct MI_ISP_IQ_SharpnessExParam_s
     MI_U8 u8EdgeKillLutSft[SHARPNESSEX_LUT_X_NUM];
     MI_U8 u8StrengthByHue[SHARPNESS_BY_HUE_NUM];
     MI_U8 u8StrengthBySat[SHARPNESS_BY_SAT_NUM];
-    MI_ISP_IQ_Bool_e bROIEn;
-    MI_U8 u8ROIStr[SHARPNESS_ROI_NUM];
 } MI_ISP_IQ_SharpnessExParam_t;
 
 typedef struct MI_ISP_IQ_SharpnessExManualAttr_s
@@ -857,7 +865,7 @@ typedef struct MI_ISP_IQ_SharpnessExAutoAttr_s
 typedef struct MI_ISP_IQ_SharpnessExType_s
 {
     MI_ISP_IQ_Bool_e bEnable;
-    MI_ISP_IQ_Bool_e bDbgEn;
+    MI_U8 u8DbgMode;
     MI_ISP_IQ_OpType_e enOpType;
     MI_ISP_IQ_SharpnessExAutoAttr_t stAuto;
     MI_ISP_IQ_SharpnessExManualAttr_t stManual;
@@ -883,7 +891,7 @@ typedef struct MI_ISP_IQ_DarkShadingType_s
 typedef struct MI_ISP_IQ_CrosstalkParam_s
 {
     MI_U8 u8Strength;
-    MI_U8 u8StrengthByY[NRDESPIKE_BY_Y_NUM];
+    MI_U8 u8StrengthByY[CROSSTALK_BY_Y_NUM];
     MI_U8 u8Threshold;
     MI_U16 u16Offset;
 } MI_ISP_IQ_CrosstalkParam_t;
@@ -967,21 +975,16 @@ typedef struct MI_ISP_IQ_ObcType_s
 
 typedef struct MI_ISP_IQ_WdrParam_s
 {
-    MI_U8 u8GlobalDarkToneEnhance;
-    MI_U16 u16WDRStrByY[WDR_BY_Y_NUM];
-    MI_U8 u8WDRStrByYSft[WDR_BY_Y_SFT_NUM];
-    MI_U16 u16WDRStrByYOft;
     MI_U8 u8Strength;
+    MI_U8 u8LocalStrength;
+    MI_U8 u8LevelStrength;
+    MI_U8 u8GlobalDarkToneEnhance;
+    MI_ISP_IQ_Bool_e bDetailEnhance;
+    MI_U16 u16WDRStrByY[WDR_BY_Y_NUM];
+    MI_U16 u16WDRStrByYOft;
+    MI_U8 u8WDRStrByYSft[WDR_BY_Y_SFT_NUM];
     MI_U8 u8DarkLimit;
     MI_U8 u8BrightLimit;
-    MI_U8 u8DeSatSrcSel;
-    MI_U8 u8DeSatYMode;
-    MI_ISP_IQ_Bool_e bDeSatCrEn;
-    MI_U8 u8DeSatCbLut[WDR_BY_Y_NUM];
-    MI_U8 u8DeSatCrLut[WDR_BY_Y_NUM];
-    MI_U8 u8DeSatSft[WDR_BY_Y_SFT_NUM];
-    MI_U16 u16DeSatOft;
-    MI_U8 u8DeSatBlendV;
 } MI_ISP_IQ_WdrParam_t;
 
 typedef struct MI_ISP_IQ_WdrManualAttr_s
@@ -997,7 +1000,9 @@ typedef struct MI_ISP_IQ_WdrAutoAttr_s
 typedef struct MI_ISP_IQ_WdrType_s
 {
     MI_ISP_IQ_Bool_e bEnable;
+    MI_ISP_IQ_Bool_e bDbgEn;
     MI_ISP_IQ_OpType_e enOpType;
+    MI_U8 u8BoxNum;
     MI_ISP_IQ_WdrAutoAttr_t stAuto;
     MI_ISP_IQ_WdrManualAttr_t stManual;
 } MI_ISP_IQ_WdrType_t;
@@ -1043,11 +1048,6 @@ typedef struct MI_ISP_IQ_WdrNrParam_s
     MI_U8 u8NoiseLevelLut_X[WDR_NOISE_LEVEL_NUM];
     MI_U16 u16NoiseLevelLut_Y[WDR_NOISE_LEVEL_NUM];
     MI_U8 u8NoiseLevelMot[WDR_BY_MOT_NUM];
-    MI_U8 u8VNDNosMot[WDR_BY_MOT_NUM];
-    MI_U8 u8VNDSft[WDR_VND_LUT_X_NUM];
-    MI_U16 u16VNDThd[WDR_VND_LUT_Y_NUM];
-    MI_U16 u16VNDGain[WDR_VND_LUT_Y_NUM];
-    MI_ISP_IQ_Bool_e bVNDByPass;
 } MI_ISP_IQ_WdrNrParam_t;
 
 typedef struct MI_ISP_IQ_WdrNrManualAttr_s
@@ -1185,7 +1185,8 @@ typedef struct MI_ISP_IQ_DynamicDpParam_s
     MI_U16 u16HotPixCompSlpoe;
     MI_ISP_IQ_Bool_e bDarkPixEn;
     MI_U16 u16DarkPixCompSlpoe;
-    MI_U16 u16DPCTH;
+    MI_U8 u8DpcThSft[DYNAMIC_DP_THD_SFT_NUM];
+    MI_U16 u16DpcThLut[DYNAMIC_DP_THD_NUM];
     MI_ISP_IQ_Bool_e bBlendEn;
     MI_U16 u16DiffLut[DYNAMIC_DP_LUT_NUM];
     MI_U16 u16YLut[DYNAMIC_DP_LUT_NUM];
@@ -1211,15 +1212,10 @@ typedef struct MI_ISP_IQ_DynamicDpType_s
 
 typedef struct MI_ISP_IQ_DynamicDpClusterAttr_s
 {
-    MI_ISP_IQ_Bool_e bEdgeMode;
-    MI_U16 u16NeiDeltaTh;
-    MI_U8 u8NeiSmooth;
     MI_ISP_IQ_Bool_e bSortEn;
     MI_ISP_IQ_Bool_e bSortRGGBEn[DYNAMIC_DP_CLUSTER_CH_NUM];
-    MI_ISP_IQ_Bool_e bSort1x3ModeEn;
     MI_U16 u16SortLumTblL[DYNAMIC_DP_CLUSTER_TBL_NUM];
     MI_U16 u16SortLumTblD[DYNAMIC_DP_CLUSTER_TBL_NUM];
-    MI_U16 u16SortLumTblS[DYNAMIC_DP_CLUSTER_TBL_NUM];
 } MI_ISP_IQ_DynamicDpClusterAttr_t;
 
 typedef struct MI_ISP_IQ_DynamicDpClusterManualAttr_s
@@ -1242,29 +1238,11 @@ typedef struct MI_ISP_IQ_DynamicDpClusterType_s
 
 typedef struct MI_ISP_IQ_HsvParam_s
 {
-    MI_S16 s16HueByHueLut[HSV_HUE_NUM];
-    MI_U16 u16HueBySatLut[HSV_SAT_NUM];
-    MI_U16 u16HueByYLut[HSV_Y_NUM];
-    MI_U16 u16SatByHueLut[HSV_HUE_NUM];
-    MI_S16 s16SatBySatLut[HSV_SAT_NUM];
-    MI_U16 u16SatByYLut[HSV_Y_NUM];
-    MI_S16 s16SatBySYLut[HSV_Y_NUM];
-    MI_S16 s16YByHueLut[HSV_HUE_NUM];
-    MI_U16 u16YBySatLut[HSV_SAT_NUM];
-    MI_U16 u16YByYLut[HSV_Y_NUM];
-    MI_S16 s16HueByHueLut_ByIso[HSV_HUE_NUM];
-    MI_U16 u16HueBySatLut_ByIso[HSV_SAT_NUM];
-    MI_U16 u16HueByYLut_ByIso[HSV_Y_NUM];
-    MI_U16 u16SatByHueLut_ByIso[HSV_HUE_NUM];
-    MI_S16 s16SatBySatLut_ByIso[HSV_SAT_NUM];
-    MI_U16 u16SatByYLut_ByIso[HSV_Y_NUM];
-    MI_S16 s16SatBySYLut_ByIso[HSV_Y_NUM];
-    MI_S16 s16YByHueLut_ByIso[HSV_HUE_NUM];
-    MI_U16 u16YBySatLut_ByIso[HSV_SAT_NUM];
-    MI_U16 u16YByYLut_ByIso[HSV_Y_NUM];
-    MI_ISP_IQ_Bool_e bVibranceEn;
-    MI_U8 u8GrayProtectStrength;
-    MI_U16 u16GrayProtectTh;
+    MI_S16 s16HueLut[HSV_HUE_NUM];
+    MI_U16 u16SatLut[HSV_SAT_NUM];
+    MI_S16 s16HueLut_ForUnitCCM[HSV_HUE_NUM];
+    MI_U16 u16SatLut_ForUnitCCM[HSV_SAT_NUM];
+    MI_U8 u8GlobalSat;
 } MI_ISP_IQ_HsvParam_t;
 
 typedef struct MI_ISP_IQ_HsvManualAttr_s
@@ -1280,11 +1258,35 @@ typedef struct MI_ISP_IQ_HsvAutoAttr_s
 typedef struct MI_ISP_IQ_HsvType_s
 {
     MI_ISP_IQ_Bool_e bEnable;
-    MI_U8 u8DebugMode;
     MI_ISP_IQ_OpType_e enOpType;
     MI_ISP_IQ_HsvAutoAttr_t stAuto;
     MI_ISP_IQ_HsvManualAttr_t stManual;
 } MI_ISP_IQ_HsvType_t;
+
+typedef struct MI_ISP_IQ_HsvByIsoParam_s
+{
+    MI_S16 s16HueLut[HSV_HUE_NUM];
+    MI_U16 u16SatLut[HSV_SAT_NUM];
+} MI_ISP_IQ_HsvByIsoParam_t;
+
+typedef struct MI_ISP_IQ_HsvByIsoType_s
+{
+    MI_ISP_IQ_HsvByIsoParam_t stParaAPI[MI_ISP_AUTO_NUM];
+} MI_ISP_IQ_HsvByIsoType_t;
+
+typedef struct MI_ISP_IQ_DecompressKnee_s
+{
+    MI_U16 u16Offset;
+    MI_S16 s16Shift;
+    MI_U16 u16Ratio;
+    MI_U16 u16NextTh;
+} MI_ISP_IQ_DecompressKnee_t;
+
+typedef struct MI_ISP_IQ_DecompressType_s
+{
+    MI_ISP_IQ_Bool_e bEnable;
+    MI_ISP_IQ_DecompressKnee_t stKnee[DECOMPRESS_KNEE_NUM];
+} MI_ISP_IQ_DecompressType_t;
 
 typedef struct MI_ISP_IQ_RgbirParam_s
 {
@@ -1385,11 +1387,12 @@ typedef struct MI_ISP_IQ_DemosaicParam_s
     MI_U8 u8GradientTh;
     MI_ISP_IQ_Bool_e bDetailIntpEn;
     MI_U8 u8BRatio;
-    MI_ISP_IQ_Bool_e bSmoEn;
+    MI_ISP_IQ_Bool_e bSmoEn2;
     MI_U8 u8SmoRange;
     MI_U8 u8SmoStrength;
     MI_U8 u8VarThX[8];
-    MI_U8 u8VarThY[8];
+    MI_U16 u16VarThY[8];
+    MI_ISP_IQ_Bool_e bSmoEn1;
 } MI_ISP_IQ_DemosaicParam_t;
 
 typedef struct MI_ISP_IQ_DemosaicManualAttr_s

@@ -21,4 +21,17 @@ typedef struct
     ISP_HISTO_SOURCE_SELECT_e eProcFrmHistoSrcSel;
 } CommonIspProcFrameInfo_t;
 
+typedef struct
+{
+    MS_U32 u32Shutter;
+    MS_U32 u32SensorGain;
+    MS_U32 u32ColorTmp;
+} IspFrameMetaData_t;
+
+typedef struct
+{
+    MS_U64 u64FramePts;
+    MS_U32 u32FenceID;
+} IspFramePtsData_t;
+
 #endif

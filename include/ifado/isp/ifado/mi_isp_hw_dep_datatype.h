@@ -227,7 +227,6 @@ typedef struct
     MI_S32 i4BVx16384;
     MI_U32 AvgY;
     MI_U32 HdrRatio;
-    MI_U32 HdrRatio1;
     MI_U32 FNx10;
     MI_U32 DebandFPS;
     MI_U32 WeightY;
@@ -247,7 +246,6 @@ typedef struct
     MI_S32 i4BVx16384;
     MI_U32 AvgY;
     MI_U32 HdrRatio;
-    MI_U32 HdrRatio1;
     MI_U32 FNx10;
     MI_U32 DebandFPS;
     MI_U32 WeightY;

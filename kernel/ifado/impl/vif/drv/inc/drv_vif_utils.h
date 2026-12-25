@@ -2,6 +2,7 @@
 #define _IMPL_VIF_DRV_INC_DRV_VIF_UTILS_H_
 
 #include "../../hal/pub/hal_vif_datatype_pub.h"
+#include "../pub/drv_vif_datatype.h"
 #include "cam_os_wrapper.h"
 
 int vif_inirq(void);
@@ -41,5 +42,7 @@ s32 DRV_VIF_SwIdMappingPhyId(u32 id, u32 grp_num, u32 num_per_grp, u32 maskbits)
 s32 DRV_VIF_PhyIdMappingSwId(u32 id, u32 grp_num, u32 num_per_grp, u32 maskbits);
 
 u64 DRV_VIF_GetUsTimeStamp(void);
+
+void DRV_VIF_FrameCalculatePts(DRV_VIF_FrameInfoList_t *frame_list, u64 pts_before, u64 pts_after);
 
 #endif

@@ -14,6 +14,9 @@ struct mi_sensor_internal_apis_s
     MI_S32 (*mi_sensor_SwitchSensor)(MI_U32, MI_U32);
     MI_S32 (*mi_sensor_GetCurRes)(MI_U32, MI_U8 *, MI_SNR_Res_t *);
     MI_S32 (*mi_sensor_GetSnrInfo)(MI_U32, MI_SNR_INTERNAL_Info_t *);
+    MI_S32 (*mi_sensor_GetSnrPmStatus)(MI_SNR_PADID, MI_U32 *);
+    MI_S32 (*mi_sensor_PreSuspend)(MI_SNR_PADID);
+    MI_S32 (*mi_sensor_ExitPreSuspend)(MI_SNR_PADID, MI_BOOL);
     MI_S32 (*DRV_SENSOR_IF_Exist)(MI_U32);
     MI_S32 (*DRV_SENSOR_IF_Init)(MI_U32);
     MI_S32 (*DRV_SENSOR_IF_DeInit)(MI_U32);
@@ -36,7 +39,6 @@ struct mi_sensor_internal_apis_s
     MI_S32 (*DRV_SENSOR_IF_I2cRead)(MI_U32, SensorI2cParam_t *);
     MI_S32 (*DRV_SENSOR_IF_I2cWrite)(MI_U32, const SensorI2cParam_t *);
     MI_S32 (*DRV_SENSOR_IF_EarlyInitSync)(MI_U32);
-    MI_S32 (*DRV_SENSOR_IF_EarlyInitStreamOn)(MI_U32);
     MI_S32 (*DRV_SENSOR_IF_ShowInfo)(void *);
     MI_S32 (*DRV_SENSOR_IF_ExSensorConvertMclk)(MI_U32);
     int (*DRV_SENSOR_IF_SetAnaLaneSelect)(MI_U32, MI_U32, unsigned char *);
@@ -46,20 +48,11 @@ struct mi_sensor_internal_apis_s
     u32 (*DRV_SENSOR_IF_GetParallelPinMsbShift)(u32);
     int (*DRV_SENSOR_IF_SetDev2SnrPadMap)(u8, u8, u8, u8);
     int (*DRV_SENSOR_IF_Dev2SnrPadId)(u8, u8, u8 *, u8 *);
-    u32 (*DRV_SENSOR_IF_GetDevIdBySnrPadId)(u32);
     int (*DRV_SENSOR_IF_SnrPad2GroupId)(u8, u8 *, u8 *);
-    int (*DRV_SENSOR_IF_SetVifSetIoPad)(u32, CUS_SENIF_BUS, u32);
     void (*DRV_SENSOR_IF_SkipFrameCbRegister)(vif_to_sensorif_callback_t);
     void (*DRV_SENSOR_IF_SkipFrameCbUnRegister)(void);
-    MI_S32 (*mi_sensor_GetSnrPmStatus)(MI_SNR_PADID, MI_U32 *);
-    MI_S32 (*mi_sensor_PreSuspend)(MI_SNR_PADID);
-    MI_S32 (*mi_sensor_ExitPreSuspend)(MI_SNR_PADID, MI_BOOL);
     MI_S32 (*DRV_SENSOR_IF_GetUserDefInfo)(MI_U32, CUS_UserDefSnrInfo_t *);
-    MI_S32 (*DRV_SENSOR_IF_SetISPConverStatus)(MI_U32, MI_BOOL);
-    MI_S32 (*DRV_SENSOR_IF_VcmSetPos)(MI_U32, MI_U32);
-    MI_S32 (*DRV_SENSOR_IF_VcmGetCurPos)(MI_U32, MI_U32 *);
-    MI_S32 (*DRV_SENSOR_IF_VcmGetMinMaxPos)(MI_U32, MI_U32 *, MI_U32 *);
-    void (*DRV_SENSOR_IF_FrameStartNotify)(MI_U32, void *);
+    MI_S32 (*DRV_SENSOR_IF_ResumeEarly)(void);
 };
 
 typedef struct mi_sensor_internal_apis_s mi_sensor_internal_apis_t;

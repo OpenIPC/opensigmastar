@@ -3,8 +3,8 @@
 
 #include "mi_common_datatype.h"
 #include "mi_isp_datatype.h"
-#include "mi_isp_impl_datatype.h"
 #include "mi_sys_datatype.h"
+#include "mi_isp_impl_datatype.h"
 
 MI_S32 MI_ISP_IMPL_Insmod(void);
 

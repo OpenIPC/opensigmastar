@@ -230,6 +230,38 @@ typedef void *HAL_ISP_HANDLE;
 
 MS_BOOL HalIspIsPreRotMode(IspRotationType_e eRotType);
 
+typedef enum
+{
+    E_ISP_DMA_RESET_ON = 0x1,
+    E_ISP_DMA_RESET_OFF = 0x2,
+} IspDmaResetFlag_e;
+
+typedef enum
+{
+    E_ISP_DBG_REG_LOG_ONCE = 0,
+    E_ISP_DBG_REG_LOG = 1,
+    E_ISP_DBG_REG_LOG_MAIN_ONCE = 2,
+    E_ISP_DBG_REG_LOG_MAIN = 3,
+    E_ISP_DBG_REG_FILE_ONCE = 4,
+    E_ISP_DBG_REG_FILE = 5,
+} IspDbgRegMode_e;
+
+typedef struct
+{
+    u32 u32Bank;
+    u32 au32Reg[128];
+} IspHalDbgRegBank_t;
+
+typedef struct
+{
+    u32 u32Enable;
+    u32 u32DumpCnt;
+    u32 eMode;
+    char szPath[64];
+    u32 u32BankNum;
+    IspHalDbgRegBank_t *pRegs;
+} IspHalDbgRegInfo_t;
+
 int HalIspIsHwPost3DNR(void);
 
 u32 HalIsp3dnrGetHistBufSize(u32 nWidth, u32 nHeight, IspDNRPreHistDS_e ePreHistDS);
@@ -936,5 +968,17 @@ typedef struct
     int dpxWForcePacking;
     int dpxWByteSwap;
 } dsc_cmd_args_t;
+
+void HalIspPrintDebugInfo(HAL_ISP_HANDLE hnd);
+
+int IspHalDbgRegtoStr(IspHalDbgRegBank_t *pstBank, char *szStr);
+
+void IspHalDbgRegRelease(IspHalDbgRegInfo_t *pstRegInfo);
+
+int IspHalDbgRegDump(HAL_ISP_HANDLE hnd, u32 u32Mode);
+
+extern u32 g_u32IspHalLogFlag;
+
+extern IspHalDbgRegInfo_t g_stIspDbgRegInfo;
 
 #endif

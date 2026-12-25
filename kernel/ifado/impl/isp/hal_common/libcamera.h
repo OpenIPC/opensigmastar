@@ -2,10 +2,10 @@
 #define _IMPL_ISP_HAL_COMMON_LIBCAMERA_H_
 
 #include "../../../interface/include/isp/mhal_vpe_isp.h"
-#include "../../common/hal_common/mhal_common.h"
-#include "cam_os_wrapper.h"
 #include "mi_isp_hw_dep_datatype.h"
 #include "mi_sys_datatype.h"
+#include "../../common/hal_common/mhal_common.h"
+#include "cam_os_wrapper.h"
 #include "ms_platform.h"
 
 typedef enum

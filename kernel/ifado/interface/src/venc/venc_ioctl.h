@@ -82,6 +82,7 @@ struct MI_VENC_StopRecvPic_s
 {
     MI_VENC_DEV VeDev;
     MI_VENC_CHN VeChn;
+    MI_U32 u32PendingCnt;
 };
 
 typedef struct MI_VENC_StopRecvPic_s MI_VENC_StopRecvPic_t;
@@ -594,5 +595,32 @@ struct MI_VENC_IOCTL_DeBreathCfg_s
 };
 
 typedef struct MI_VENC_IOCTL_DeBreathCfg_s MI_VENC_IOCTL_DeBreathCfg_t;
+
+struct MI_VENC_SetH264Entropy_s
+{
+    MI_VENC_DEV VeDev;
+    MI_VENC_CHN VeChn;
+    MI_VENC_ParamH264Entropy_t stH264EntropyEnc;
+};
+
+typedef struct MI_VENC_SetH264Entropy_s MI_VENC_SetH264Entropy_t;
+
+struct MI_VENC_GetH264Entropy_s
+{
+    MI_VENC_DEV VeDev;
+    MI_VENC_CHN VeChn;
+    MI_VENC_ParamH264Entropy_t stH264EntropyEnc;
+};
+
+typedef struct MI_VENC_GetH264Entropy_s MI_VENC_GetH264Entropy_t;
+
+struct MI_VENC_SetInputSourceConfig_s
+{
+    MI_VENC_DEV VeDev;
+    MI_VENC_CHN VeChn;
+    MI_VENC_InputSourceConfig_t stInputSourceConfig;
+};
+
+typedef struct MI_VENC_SetInputSourceConfig_s MI_VENC_SetInputSourceConfig_t;
 
 #endif
