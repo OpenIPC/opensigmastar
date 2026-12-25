@@ -1,4 +1,3 @@
-
 #ifdef MI_ISP_IMPL_C
 
 #define MI_ISP_CHECK_PARAM_MAX(line, value, min, max)                      \
@@ -10,8 +9,6 @@
             return MI_ERR_ISP_ILLEGAL_PARAM;                               \
         }                                                                  \
     } while (0)
-
-#endif
 
 MI_S32 MI_ISP_CHECK_ModuleOutputParamValid(MI_ISP_IMPL_ChnRes_t *pstChnRes, MI_ISP_PORT portId, MI_ISP_OutPortParam_t *pstOutPortParam);
 static MI_S32 _MI_ISP_CHECK_ExposureTypeMaskRelyonFusionType(MI_ISP_HDRFusionType_e eHDRFusionType, MI_U16 u16HDRExposureTypeMask)
@@ -778,3 +775,4 @@ MI_BOOL MI_ISP_CHECK_SensorPadIsValid(MI_ISP_IMPL_ChnRes_t *pstChnRes, MI_ISP_IM
     return bRet;
 }
 
+#endif

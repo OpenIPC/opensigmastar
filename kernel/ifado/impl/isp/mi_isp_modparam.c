@@ -1,3 +1,5 @@
+#ifdef MI_ISP_IMPL_C
+
 void MI_ISP_MODPARAM_ModuleDbgParamPrint(MI_ISP_IMPL_ModuleDbglAttr_t *pstModuleDbgAttr)
 {
     MI_U32                        u32DevId = 0;
@@ -251,3 +253,4 @@ MI_S32 MI_ISP_MODPARAM_ModuleDbgDeInit(void)
     return s32Ret;
 }
 
+#endif

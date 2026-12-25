@@ -1,4 +1,3 @@
-
 #ifdef MI_ISP_IMPL_C
 
 #define MI_ISP_PASS_CHECK_NULL(line, ptr, ret)          \
@@ -17,8 +16,6 @@
      && g_stIspModRes.stDevRes[(pstBindPort)->u8DevId].pstChnRes[(pstBindPort)->u16ChnId] != NULL                      \
      && g_stIspModRes.stDevRes[(pstBindPort)->u8DevId].pstChnRes[(pstBindPort)->u16ChnId]->bCreate == TRUE             \
      && (pstBindPort)->u8PortId < (maxPort))
-
-#endif
 
 static MI_S32 _MI_ISP_PASS_GetDiParam(MI_ISP_IMPL_BuffInfo_t *pstInputBuffInfo, MI_ISP_IMPL_SubChnRes_t *pstSubChnRes)
 {
@@ -2350,3 +2347,5 @@ EXIT:
     MI_ISP_PASS_UnLock(pstDevRes->devId, pstInputTask->u16ChnId);
     return ePrePareTaskStatus;
 }
+
+#endif

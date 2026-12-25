@@ -1,4 +1,3 @@
-
 #ifdef MI_ISP_IMPL_C
 
 #define MI_ISP_CHIP_IN(pstModuRes, from, to) \
@@ -7,8 +6,6 @@
 #define MI_ISP_PIXEL_IS_BAYER(ePixelFormat)                       \
     ((ePixelFormat) >= E_MI_SYS_PIXEL_FRAME_RGB_BAYER_BASE        \
      && (ePixelFormat) <= E_MI_SYS_PIXEL_FRAME_RGB_BAYER_NUM)
-
-#endif
 
 static MI_BOOL _MI_ISP_PLATFORM_DMA420OutputSupportPixel(MI_SYS_PixelFormat_e ePixelFormat)
 {
@@ -773,3 +770,4 @@ MI_BOOL MI_ISP_PLATFORM_InputCERelayOnPixel(MI_SYS_CompressMode_e eCompressMode,
     return bSupport;
 }
 
+#endif

@@ -1,3 +1,5 @@
+#ifdef MI_ISP_IMPL_C
+
 static MHalVpeIspExtDmaBufferConfig_t *_MI_ISP_DRVCFG_GetMhalExtDmaConfig(MHalVpeIspProcessConfig_t *pstIspProcessCfg,
                                                                                 MHalIspSegPos_e eToSeg)
 {
@@ -767,3 +769,4 @@ MI_S32 MI_ISP_DRVCFG_SetModParamsToSys(MI_ISP_IMPL_ChnRes_t *pstChnRes, MI_ISP_I
     return s32Ret;
 }
 
+#endif

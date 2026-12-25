@@ -1,9 +1,6 @@
-
 #ifdef MI_ISP_IMPL_C
 
 static CAM_OS_LIST_HEAD(gDumpTaskList);
-
-#endif
 
 static void _MI_ISP_DEBUG_GetBufCnt(MI_ISP_IMPL_PassCommonRes_t *pstPassCommonRes, mi_sys_ChnOutputTaskInfo_t *pstOutputTask)
 {
@@ -553,3 +550,5 @@ MI_S32 MI_ISP_DEBUG_CheckOutputTask(MI_ISP_IMPL_PassCommonRes_t *pstPassCommonRe
 
     return MI_SUCCESS;
 }
+
+#endif

@@ -1,7 +1,4 @@
-
 #ifdef MI_ISP_IMPL_C
-
-#endif
 
 MI_S32 MI_ISP_TRANS_MiSegToMhal(MI_ISP_InternalSeg_e eMiSeg, MHalIspSegPos_e *peMhalSeg);
 MI_S32 MI_ISP_TRANS_FindSnrFlagAndId(MI_U32 u32OrgSensorBindId, MI_U32 *pu32OrgSensorBindId, MI_U32 *pu32SnrFlag);
@@ -123,7 +120,6 @@ static MI_S32 _MI_ISP_TRANS_ParseInPutPortSideBandMsg(MI_ISP_IMPL_ChnRes_t *pstC
 
     return MI_SUCCESS;
 }
-
 
 MI_S32 MI_ISP_TRANS_SegToFuncNodeMaskAndSkipPass(MHalIspSegPos_e eFromSeg, MHalIspSegPos_e eToSeg, MI_ISP_CustSegMode_e eSegMode,
                                                  MI_ISP_IMPL_ChnRes_t *pstChnRes)
@@ -926,3 +922,4 @@ MI_S32 MI_ISP_TRANS_MhalChnIdToSubChnId(MI_ISP_IMPL_ChnRes_t *pstMainChnRes, MI_
     return MI_SUCCESS;
 }
 
+#endif
