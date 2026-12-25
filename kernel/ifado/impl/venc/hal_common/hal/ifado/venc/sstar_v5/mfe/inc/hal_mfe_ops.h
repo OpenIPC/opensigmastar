@@ -12,6 +12,16 @@ typedef struct
     ST_HalMfeEncSyntax stHalMfeEncSyntax;
 } ST_HalMfeOps;
 
+E_CODEC_RET HalMfeOpsEncBuf(void *pVencOps, void *pstRcSeqParam);
+
+E_CODEC_RET HalMfeOpsEncCfg(void *pVencOps);
+
+E_CODEC_RET HalMfeOpsEncDone(void *pVencOps, ST_HalCurFrameDoneInfo *pstFrmDoneInfo);
+
+E_CODEC_RET HalMfeOpsStreamOn(void *pVencOps);
+
+E_CODEC_RET HalMfeOpsRelease(void *pVencOps);
+
 E_CODEC_RET HalMfeOpsAcquire(void **ppVencOps, ST_HalSeqParam *pstSeqParam, ST_HalFrameParam *pstFrameParam);
 
 #endif

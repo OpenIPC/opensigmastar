@@ -1,6 +1,8 @@
 #include "cam_os_wrapper.h"
 #include "inc/hal_math.h"
 
+uint64 g_u64Remainder;
+
 int64 HalVcodecMathI64Clip3(int64 s64Min, int64 s64Max, int64 S64Value);
 uint64 HalVcodecMathU64Clip3(uint64 u64Min, uint64 u64Max, uint64 u64Value);
 

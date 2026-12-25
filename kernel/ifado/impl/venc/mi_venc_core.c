@@ -929,7 +929,7 @@ static MI_S32 _MI_VENC_CORE_SetBspRingBuffer(MI_VENC_CORE_ChnRes_t *pstChnRes, M
         pstBspRingBuffer->u64phyAddress   = stRecord.PA;
         pstBspRingBuffer->pVirtualAddress = stRecord.VA_In_Kernel;
         pstBspRingBuffer->u32Size         = stRecord.u32Length;
-        DBG_KMSG(1344, "ms[%lld] dev%u chn%u bsp ring info: 0x%llx 0x%px 0x%x\n", MI_VENC_BOOT_TIME_MS(), pstChnRes->pstDevRes->u32DevId,
+        MI_VENC_KMSG(1344, "ms[%lld] dev%u chn%u bsp ring info: 0x%llx 0x%px 0x%x\n", MI_VENC_BOOT_TIME_MS(), pstChnRes->pstDevRes->u32DevId,
                  pstChnRes->u32ChnId, pstBspRingBuffer->u64phyAddress, pstBspRingBuffer->pVirtualAddress, pstBspRingBuffer->u32Size);
     }
     else
@@ -3843,7 +3843,7 @@ static MI_S32 _MI_VENC_CORE_CreateMiDevice(MI_U32 u32DevId)
     CAM_OS_INIT_LIST_HEAD(&pstDevRes->list_head_task_info_of_device);
     pstDevRes->bInit   = TRUE;
     pstDevRes->bStart  = TRUE;
-    pstDevRes->u32NewA = 8;
+    pstDevRes->u32LastEnqChnId = MI_VENC_MAX_CHN_NUM;
     return MI_SUCCESS;
 }
 

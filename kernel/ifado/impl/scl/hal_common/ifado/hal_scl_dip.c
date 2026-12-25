@@ -186,7 +186,7 @@ static MI_U16 _HAL_SCL_DIP_GetPixelReg(MI_SYS_PixelFormat_e ePixel, MI_BOOL bOut
         }
         else
         {
-            DBG_ERR(191, "scl dip no support input pixel %d,default use 422 (reg 0)\n", ePixel);
+            DBG_ERR(191, "scl dip no support input pixel %d, default use 422 (reg 0)\n", ePixel);
         }
     }
     else
@@ -209,7 +209,7 @@ static MI_U16 _HAL_SCL_DIP_GetPixelReg(MI_SYS_PixelFormat_e ePixel, MI_BOOL bOut
         }
         else
         {
-            DBG_ERR(216, "scl dip no support output pixel %d,default use 422 (reg 0)\n", ePixel);
+            DBG_ERR(216, "scl dip no support output pixel %d, default use 422 (reg 0)\n", ePixel);
         }
     }
     return u16Val;

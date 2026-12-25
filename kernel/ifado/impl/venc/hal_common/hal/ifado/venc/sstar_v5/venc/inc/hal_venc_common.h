@@ -8,6 +8,7 @@
 #include "../../../inc/reg/reg_hevc.h"
 #include "../../../inc/reg/reg_ven0.h"
 #include "../../../inc/reg/reg_ven1.h"
+#include "../../../inc/reg/reg_ven_udma.h"
 #include "cam_os_wrapper.h"
 #include "hal_venc_extend_syntax.h"
 
@@ -802,12 +803,12 @@ typedef struct
     uint32 u32SadRead;
     uint32 u32SadRefRead;
     uint32 u32TmvpRead;
-    uint32 u32SseRead;
     uint32 u32GopFlagRead;
+    uint32 u32SseRead;
     uint32 u32SadWrite;
     uint32 u32TmvpWrite;
-    uint32 u32SseWrite;
     uint32 u32GopFlagWrite;
+    uint32 u32SseWrite;
 } ST_HalFixedBw;
 
 typedef struct
@@ -924,6 +925,9 @@ typedef struct
             uint32 u32VenLastgopldClkEnInit : 1;
             uint32 u32VenCurFaceClkEnInit : 1;
             uint32 u32VenDebugEnInit : 1;
+            uint32 u32VenSadRefldClkEnInit : 1;
+            uint32 u32VenInterFrameClkEnInit : 1;
+            uint32 u32VenRefBlockClkEnInit : 1;
         };
         uint32 u32ClkSet1;
     };
@@ -1031,6 +1035,8 @@ typedef struct
     reg_reg_av1 stRegAv1;
     reg_reg_avc stRegAvc;
     reg_reg_hevc stRegHevc;
+    reg_reg_ven_udma stRegUdma;
+    reg_reg_ven_udma_ctrl stRegUdmaCtrl;
 } ST_HalVencHwReg;
 
 typedef struct

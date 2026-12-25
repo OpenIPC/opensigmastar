@@ -17,6 +17,7 @@
 #include "mi_venc_impl.h"
 
 #define MI_VENC_INFO(line, fmt, args...) MI_PRINT(5, 5, KERN_DEBUG, "", line, fmt, ##args)
+#define MI_VENC_KMSG(line, fmt, args...) MI_PRINT(4, 4, KERN_DEBUG, "", line, fmt, ##args)
 
 #define MI_VENC_PARAM_STREAM           (1 << 0)
 #define MI_VENC_PARAM_RESOLUTION       (1 << 1)
@@ -419,7 +420,7 @@ struct MI_VENC_CORE_ChnRes_s
     MI_U8 u8ProcDropInputPos;
     MI_U8 u8ProcDropOutputPos;
     MI_U8 u8ProcRewindPos;
-    MI_BOOL bPrevDrop;
+    MI_U8 u8ProcBlockPos;
     MI_U32 u32ExceptionFlag;
     MI_U32 u32DropForOflow;
     MI_U32 u32DropForBufFull;
@@ -508,8 +509,8 @@ struct MI_VENC_CORE_DevRes_s
     MI_U32 u32HwTimeoutIsrCnt;
     MI_U32 u32OtherIsrCnt;
     MI_U32 u32DuringJpeResetIsrCnt;
-    MI_U32 u32NewA;
-    MI_U32 u32NewB;
+    MI_U32 u32LastEnqChnId;
+    MI_U32 u32ContinuousEnqCnt;
     CamOsAtomic_t stAtomNumRealtimeBind;
     MI_U32 u32RealtimeBindDevId;
     MI_U32 u32RealtimeBindPortId;

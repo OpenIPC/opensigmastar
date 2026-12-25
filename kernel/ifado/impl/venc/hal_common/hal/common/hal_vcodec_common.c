@@ -2,6 +2,9 @@
 #include "cam_fs_wrapper.h"
 #include "inc/hal_vcodec_common.h"
 
+int g_s32VenMemProbeAllcCnt;
+int g_s32VenMemAllcReleaseCnt;
+
 #define VEN_LOG_LEN 256
 
 #define VCODEC_REG16(base, reg) (*(volatile uint16 *)((char *)(base) + ((reg) << 2)))

@@ -413,8 +413,8 @@ struct MI_VENC_IMPL_InOutBuf_s
 {
     MI_S8 s8QpOffset;
     MI_U8 u8HskMode;
-    MI_U8 u8RgnAttached;
     MI_U8 u8HskModeWithIfc;
+    MI_BOOL bDropFrame;
     void *pCmdQ;
     MI_BOOL bRequestI;
     MI_VENC_IMPL_InputMode_e eInputMode;
@@ -516,7 +516,6 @@ typedef struct MHAL_VENC_ProcDebugParams_s MHAL_VENC_ProcDebugParams_t;
 struct MHAL_VENC_IMPL_Scalinglist_s
 {
     MI_S32 s32Scalinglist;
-    MI_S32 s32InputRamdomScalinglist;
     unsigned char scalinglist_intra4x4_luma[16];
     unsigned char scalinglist_inter4x4_luma[16];
     unsigned char scalinglist_intra8x8_luma[64];
@@ -574,5 +573,9 @@ MI_S32 MI_VENC_IMPL_SetParams(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_IMPL
 MI_S32 MI_VENC_IMPL_GetParams(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_IMPL_CmdType_e eType, void *pstParams);
 
 MI_S32 MI_VENC_IMPL_GetPollData(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, void **pPrivate, MI_S32 s32Fd);
+
+MI_S32 MI_VENC_IMPL_GetDefaultDevMaxResolution(MI_VENC_DEV VeDev, MI_U32 *pu32MaxWidth, MI_U32 *pu32MaxHeight);
+
+MI_S32 MI_VENC_IMPL_GetParamRcAdvance(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_RcMode_e eRcMode, MI_VENC_RcParam_t *pstRcParam);
 
 #endif
