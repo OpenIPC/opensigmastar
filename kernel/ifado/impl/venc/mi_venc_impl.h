@@ -572,6 +572,10 @@ MI_S32 MI_VENC_IMPL_SetParams(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_IMPL
 
 MI_S32 MI_VENC_IMPL_GetParams(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_IMPL_CmdType_e eType, void *pstParams);
 
+MI_S32 MI_VENC_IMPL_SetParamScalinglist(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MHAL_VENC_IMPL_Scalinglist_t *pstScalinglist);
+
+MI_S32 MI_VENC_IMPL_SetParamDumpBuffer(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MHAL_VENC_IMPL_DumpBuffer_t *pstDumpBuffer);
+
 MI_S32 MI_VENC_IMPL_GetPollData(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, void **pPrivate, MI_S32 s32Fd);
 
 MI_S32 MI_VENC_IMPL_GetDefaultDevMaxResolution(MI_VENC_DEV VeDev, MI_U32 *pu32MaxWidth, MI_U32 *pu32MaxHeight);

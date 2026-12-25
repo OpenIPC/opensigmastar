@@ -3462,3 +3462,37 @@ MI_S32 MI_VENC_IMPL_InitDev(MI_VENC_DEV VeDev, MI_VENC_InitParam_t *pstInitParam
     CamOsTsemUp(&g_stModRes.semLock);
     return s32Ret;
 }
+
+MI_S32 MI_VENC_IMPL_SetParamScalinglist(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MHAL_VENC_IMPL_Scalinglist_t *pstScalinglist)
+{
+    MI_VENC_CORE_ChnRes_t *     pstChnRes   = MI_VENC_CORE_GetChnResHandle(VeDev, VeChn);
+    MI_VENC_DRVCFG_HalDevCb_t *pstHalDevCb = pstChnRes->pstDevRes->pstHalDevCb;
+
+    if (!pstHalDevCb)
+    {
+        DBG_ERR(3995, "%s null ptr\n", "pstHalDevCb");
+        return MI_ERR_VENC_NULL_PTR;
+    }
+    if (pstHalDevCb->SetParamScalinglist)
+    {
+        return pstHalDevCb->SetParamScalinglist(pstChnRes->hInst, pstScalinglist);
+    }
+    return MI_SUCCESS;
+}
+
+MI_S32 MI_VENC_IMPL_SetParamDumpBuffer(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MHAL_VENC_IMPL_DumpBuffer_t *pstDumpBuffer)
+{
+    MI_VENC_CORE_ChnRes_t *     pstChnRes   = MI_VENC_CORE_GetChnResHandle(VeDev, VeChn);
+    MI_VENC_DRVCFG_HalDevCb_t *pstHalDevCb = pstChnRes->pstDevRes->pstHalDevCb;
+
+    if (!pstHalDevCb)
+    {
+        DBG_ERR(4017, "%s null ptr\n", "pstHalDevCb");
+        return MI_ERR_VENC_NULL_PTR;
+    }
+    if (pstHalDevCb->SetParamDumpBuffer)
+    {
+        return pstHalDevCb->SetParamDumpBuffer(pstChnRes->hInst, pstDumpBuffer);
+    }
+    return MI_SUCCESS;
+}
