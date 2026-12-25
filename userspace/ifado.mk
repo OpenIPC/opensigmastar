@@ -5,7 +5,7 @@ IFADO_KERNEL := $(CURDIR)/../kernel/ifado
 
 IFADO_AUDIO := $(patsubst %,lib%_LINUX,AEC AED AGC ANR APC SRC BF_2MIC BF_4MIC SSL_2MIC SSL_4MIC)
 IFADO_VISION := libMD_LINUX libOD_LINUX libVG_LINUX
-IFADO_LIBS := $(sort $(addprefix libmi_,common sys sensor vif isp scl rgn venc ai ao ive) \
+IFADO_LIBS := $(sort $(addprefix libmi_,common sys sensor vif isp scl rgn venc ai ao ipu ive) \
 	libcus3a libispalgo libcam_os_wrapper libcam_fs_wrapper $(IFADO_AUDIO) $(IFADO_VISION) libg711 libg726)
 
 IFADO_CFLAGS := -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -mthumb -O2 -ffunction-sections -fdata-sections \
@@ -34,6 +34,7 @@ IFADO_CFLAGS_libcam_fs_wrapper := -funwind-tables -fstack-protector -iquote $(IF
 	-DSIGMASTAR_MODULE_VERSION=OpenIPC
 IFADO_CFLAGS_libispalgo := -O3 -DISPALGO_IFADO -I$(IFADO)/libcus3a -I$(IFADO_BASE)/libcus3a
 IFADO_LIBS_libispalgo := -lm
+$(call ifado_needs,libmi_ipu,libcam_fs_wrapper)
 IFADO_CFLAGS_libmi_ive := -fvisibility=hidden -DIVE_RETURN_OWNER
 IFADO_LIBS_libmi_ive := -lm
 IFADO_CFLAGS_libmi_isp := -I$(IFADO)/libcus3a -I$(IFADO_BASE)/libcus3a
