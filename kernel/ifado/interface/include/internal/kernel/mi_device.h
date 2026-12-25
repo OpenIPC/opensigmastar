@@ -62,4 +62,12 @@ struct CamClass *MI_DEVICE_GetClass(void);
 
 void MI_DEVICE_NotifyMiSysExit(void);
 
+CamProcEntry_t *MI_DEVICE_GetProcModuleDir(void);
+
+CamProcEntry_t *MI_DEVICE_GetProcCommonModuleDir(void);
+
+CamProcEntry_t *MI_DEVICE_GetProcHalDir_Tag(int module_id);
+
+void MI_DEVICE_SetProcHalDir_Tag(int module_id, CamProcEntry_t *pEntry);
+
 #endif
