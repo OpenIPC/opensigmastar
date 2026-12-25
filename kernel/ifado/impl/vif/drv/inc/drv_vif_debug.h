@@ -3,8 +3,6 @@
 
 #include "cam_os_wrapper.h"
 
-u64 DRV_VIF_GetUsTimeStamp(void);
-
 s32 DRV_VIF_ShowInfo(u32 ch, void *m);
 
 void DRV_VIF_DebugInterface(const char *pCmdStr);
