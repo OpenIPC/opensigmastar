@@ -1753,7 +1753,8 @@ int HalIspRdmaSetPitch(HAL_ISP_HANDLE hnd, IspDmaId_e id, int width, int height,
         denomt = 16;
         width = (width + 5) / 6;
         rwidth = (width + 15) / 16 * 6;
-        height = (size + (width + 15) / 16 * 96 - 1) / ((width + 15) / 16 * 96);
+        rwidth = ((u32)rwidth >= 0x1FFF) ? 0x1FFF : rwidth;
+        height = (size + (width + 15) / 16 * 96 + 95) / ((width + 15) / 16 * 96);
         width = (width + 15) & ~0xF;
         break;
     }
