@@ -52,9 +52,9 @@ u8 SensorI2cPadMux[SNR_I2C_BUS_NUM] = {0xf, 0xf, 0x1, 0xf};
 
 u32 g_u8VcmI2cMaster[SNR_PAD_NUM] = {0, 1, 2};
 
-s32 SnrRstGpio[SNR_PAD_NUM] = {-1, 0, 0};
+s32 SnrRstGpio[SNR_PAD_NUM] = {-1, -1, -1};
 
-s32 SnrPdnGpio[SNR_PAD_NUM] = {-1, 0, 0};
+s32 SnrPdnGpio[SNR_PAD_NUM] = {-1, -1, -1};
 
 static u32 SnrGroupId[SNR_PAD_NUM] = {0, 0xff, 1};
 

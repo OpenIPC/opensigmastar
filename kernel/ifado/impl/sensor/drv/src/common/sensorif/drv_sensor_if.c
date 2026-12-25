@@ -1926,7 +1926,7 @@ void DRV_SENSOR_IF_InitRxPadAttr(void)
             CamOsPrintf("%s = %d\n", acBufName, proval);
         }
         else
-            HalSnrSetRstGpio(nSnrCnt, 0);
+            HalSnrSetRstGpio(nSnrCnt, -1);
     }
 
     for (nSnrCnt = 0; nSnrCnt < SENSOR_IF_SNRPAD_NUM; nSnrCnt++)
@@ -1950,7 +1950,7 @@ void DRV_SENSOR_IF_InitRxPadAttr(void)
             CamOsPrintf("%s = %d\n", acBufName, proval);
         }
         else
-            HalSnrSetPdnGpio(nSnrCnt, 0);
+            HalSnrSetPdnGpio(nSnrCnt, -1);
     }
 
     for (nSnrCnt = 0; nSnrCnt < SENSOR_IF_SNRPAD_NUM; nSnrCnt++)
