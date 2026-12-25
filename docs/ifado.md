@@ -147,6 +147,11 @@ our `mi.ko`; several of its files stop the kernel, on SigmaStar's module as well
   or within 0.01 %, and there are no new error messages. In a longer test that
   reloads the modules, sizes on SSC375 differ by up to 0.7 %: a millisecond of
   timing changes the automatic exposure.
+- **Encoder settings:** 12 more runs on both machines change bitrate control,
+  quantiser, regions of interest, cropping, reference structure and JPEG tables while
+  pictures go through. Every returned value and every stream is the same as with
+  SigmaStar's module, except where a bug was fixed (JPEG at 30000/1001 pictures a
+  second, new JPEG tables, one value of `GetRcParam`).
 - **SigmaStar's `libmi_sys` and `libmi_ipu`** on our module: streams, sound,
   regions and IPU give the same results as ours.
 - **Unloading:** load, stream, unload five times; `kill -9` of a streaming process
