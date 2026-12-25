@@ -385,6 +385,9 @@ s32 HalSnrConvertMclk(CUS_MCLK_FREQ eMclk, u32 *Mclk)
     case CUS_CMU_CLK_24MHZ:
         *Mclk = 24000000;
         break;
+    case CUS_CMU_CLK_37P125MHZ:
+        *Mclk = 37125000;
+        break;
     default:
         *Mclk = 0;
         CamOsPrintf("Unsupported Mclk value(%d)!\n", eMclk);

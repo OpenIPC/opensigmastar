@@ -122,16 +122,24 @@ s32 DRV_SENSOR_IF_SetSensorMCLK(u32 nSNRPadID, u8 bONOFF, CUS_MCLK_FREQ eMclk)
     u32 u32ClkRate;
     u32 u32ClkId;
 
+    SNR_PAD_CHECK(nSNRPadID);
+
     if (HalSnrConvertMclk(eMclk, &u32ClkRate) != 0)
         return -1;
+
+    if (eMclk == CUS_CMU_CLK_37P125MHZ && !SnrMclkSupport37125[nSNRPadID])
+    {
+        SNR_LOG(SNR_LOG_ERR, "[%s] sensor pad %d has no 37.125 MHz clock\n", __FUNCTION__, nSNRPadID);
+        return -1;
+    }
 
     if (HalSensorGetMclkId(nSNRPadID, g_astDrvSensorCtx[nSNRPadID].SensorIF_Inf, &u32ClkId) != 0)
         return -1;
 
     if (bONOFF)
     {
-        DRV_SENSOR_ClkEnable(u32ClkId);
-        DRV_SENSOR_ClkSetRate(u32ClkId, u32ClkRate);
+        if (DRV_SENSOR_ClkEnable(u32ClkId) != 0 || DRV_SENSOR_ClkSetRate(u32ClkId, u32ClkRate) != 0)
+            return -1;
     }
     else
     {
@@ -1901,7 +1909,7 @@ void DRV_SENSOR_IF_InitRxPadAttr(void)
 
     for (nSnrCnt = 0; nSnrCnt < SENSOR_IF_SNRPAD_NUM; nSnrCnt++)
     {
-        CamOsSprintf(acBufName, "snr%d_mclk_37p125", nSnrCnt);
+        CamOsSprintf(acBufName, "snr_sr%d_mclk_37p125", nSnrCnt);
         if (SensorOfPropertyReadU32(acBufName, &proval) == 0)
         {
             SnrMclkSupport37125[nSnrCnt] = proval;
