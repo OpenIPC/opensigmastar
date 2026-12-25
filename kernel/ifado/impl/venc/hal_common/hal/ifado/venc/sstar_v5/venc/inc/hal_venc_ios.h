@@ -57,7 +57,9 @@ E_CODEC_RET HalVencIosAcquire(ST_HalVencIos **ppstVencIos);
 
 E_CODEC_RET HalVencIsrHandlerPartA(ST_HalVencIos *pstVencIos, ST_HalVencIsrStatus *pstStatus);
 
-E_CODEC_RET HalVencIsrHandlerPartB(ST_HalVencIos *pstVencIos, ST_HalVencIsrStatus stStatus);
+E_CODEC_RET HalVencIsrHandlerPartB(ST_HalVencIos *pstVencIos, ST_HalVencIsrStatus stStatus, ST_VencBuf *pstReEncodeRegMapBuf);
+
+E_CODEC_RET HalVencIosResetMiu(ST_HalVencIos *pstVencIos);
 
 E_CODEC_RET HalVencIosAddOutBuffer(ST_HalVencIos *pstVencIos, ST_VencBuf *pstBspBufferInfo);
 
@@ -72,11 +74,5 @@ E_CODEC_RET HalVencIosDebugDumpDbgWriteFile(char *u8FileName, uint32 u32DumpLen,
 E_CODEC_RET HalVencIosDebugDumpDebugReg(ST_HalVencIos *pstVencIos);
 
 E_CODEC_RET HalVencIosDebugDumpRiscReg(ST_HalVencIos *pstVencIos);
-
-E_CODEC_RET HalVencIosSetTraceDumpParams(ST_HalVencIos *pstVencIos, uint8 u8DumpBusEnable, uint64 u64Event, uint32 u32WrapEvent, ST_VencBuf *pstBusDumpBuf, ST_VencBuf *pstEventDumpBuf, void *pDefRegBuf);
-
-E_CODEC_RET HalVencIosDumpBufToFile(ST_HalVencIos *pstVencIos, char *u8FileName, void *pStartVirAddr, uint32 u32Size);
-
-E_CODEC_RET HalVencIosGetTraceDumpReg(ST_HalVencIos *pstVencIos, char *u8FileName);
 
 #endif

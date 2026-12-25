@@ -329,7 +329,8 @@ struct _reg_reg_ven0_
         struct
         {
             uint32 reg_ven_frame_initial_mode : 1;
-            uint32 ctrl_0_rsvd_2 : 3;
+            uint32 ctrl_0_rsvd_2 : 1;
+            uint32 reg_ven_ctrl_0_mode : 2;
             uint32 reg_ven_enc_mode : 2;
             uint32 ctrl_0_rsvd_4 : 2;
             uint32 reg_ven_frame_id : 8;

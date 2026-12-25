@@ -127,6 +127,7 @@ static void _VencWrapperIsrProcess(int32 s32Irq, void *pPriv)
     ST_HalVencIsrStatus   stIsrStatus;
     ST_DrvVencCtx *       pstCtx;
     ST_HalFrameParam *    pstFrameParam;
+    ST_VencBuf *          pstReEncodeRegMapBuf = NULL;
 
     CamOsMemset(&stIsrStatus, 0, sizeof(stIsrStatus));
     if (pstDrvVencDev == NULL)
@@ -188,6 +189,7 @@ static void _VencWrapperIsrProcess(int32 s32Irq, void *pPriv)
             pstCtx->eInstStatus        = E_DRV_INST_STATUS_RE_ENCODE;
             stStatus.eIrqSts           = E_MI_VENC_IMPL_RE_ENCODE;
             stStatus.pstTaskInfo       = pstCtx->pstTaskInfo;
+            pstReEncodeRegMapBuf       = pstCtx->stSeqParam.stReEncodeRegMapBuf;
             pstCtx->u32ReencodeIsrCnt++;
             break;
         default:
@@ -198,7 +200,7 @@ static void _VencWrapperIsrProcess(int32 s32Irq, void *pPriv)
 
     stStatus.phDev = pstDrvVencDev;
     pstDrvVencDev->pIsrCB(s32Irq, &stStatus);
-    HalVencIsrHandlerPartB(pstDrvVencDev->pstVencIos, stIsrStatus);
+    HalVencIsrHandlerPartB(pstDrvVencDev->pstVencIos, stIsrStatus, pstReEncodeRegMapBuf);
 }
 
 static int32 _VencWrapperCreateCmdq(ST_DrvVencDev *pstDrvVencDev)

@@ -71,7 +71,8 @@ typedef struct
             unsigned int u32CtxFrames : 2;
             unsigned int u32SclChannelIdx : 6;
             unsigned int u32CtxIdx : 6;
-            unsigned int u32Reserved : 2;
+            unsigned int u32FlushReg : 1;
+            unsigned int u32Reserved : 1;
         };
         unsigned int u32EncBasicInfo;
     };
@@ -218,15 +219,10 @@ typedef union
     struct
     {
         unsigned int u32BlockSclEn : 1;
-        unsigned int u32YPayloadSafetySize : 12;
-        unsigned int u32YHeaderSafetySize : 8;
-        unsigned int u32CHeaderSafetySize : 6;
         unsigned int u32RingChnIfc : 1;
-        unsigned int u32Reserved : 4;
+        unsigned int u32Reserved : 30;
     };
     unsigned int u32Data;
 } U_VEN_BLOCK_SCL_REG;
-
-static const short unsigned int g_u16MutiCmdRegOffset[8];
 
 #endif
