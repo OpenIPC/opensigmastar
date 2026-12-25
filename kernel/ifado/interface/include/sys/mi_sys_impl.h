@@ -741,4 +741,28 @@ static inline void _MI_SYS_IMPL_MergeBufExtraRequirement(MI_SYS_FrameBufExtraCon
 
 MI_SYS_OutputPort_t *MI_SYS_Mma_GetOutputPortInfo(MI_SYS_ChnPort_t *pstChnPort, MI_BOOL bNeedDefaultPrint);
 
+static inline MI_BOOL _MI_SYS_IMPL_RejectCmdq(MI_SYS_DevPass_t *pstDevPass)
+{
+    MI_U32 u32CmdqBufSize = 0;
+
+    if (pstDevPass && pstDevPass->stPassOpsInfo.RejectCmdq)
+    {
+        return pstDevPass->stPassOpsInfo.RejectCmdq(pstDevPass, pstDevPass->u8PassId, &u32CmdqBufSize, pstDevPass->pstModDev->pUsrData) != FALSE;
+    }
+
+    return TRUE;
+}
+
+static inline MI_U32 _MI_SYS_IMPL_DevPassCmdqBufSize(MI_SYS_DevPass_t *pstDevPass)
+{
+    MI_U32 u32CmdqBufSize = 0;
+
+    if (pstDevPass && pstDevPass->stPassOpsInfo.RejectCmdq)
+    {
+        pstDevPass->stPassOpsInfo.RejectCmdq(pstDevPass, pstDevPass->u8PassId, &u32CmdqBufSize, pstDevPass->pstModDev->pUsrData);
+    }
+
+    return u32CmdqBufSize;
+}
+
 #endif

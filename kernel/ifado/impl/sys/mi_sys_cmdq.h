@@ -15,7 +15,9 @@ struct MI_SYS_Cmdq_Info_s
     MI_U16 u16CmdqResetCount;
     MI_BOOL bDelayReset;
     MI_BOOL bOnRuning;
+    MI_BOOL bPollNextFence;
     CamOsAtomic_t refCnt;
+    MI_U32 au32Reserved[4];
     MI_U32 u32TotalKickoffCnt;
     MI_U32 u32TotalIdleBeforeKickoffCnt;
     MI_S64 s64StartResetTimeInNS;
@@ -37,6 +39,25 @@ struct MI_SYS_CmdqBufferInfo_s
 };
 
 typedef struct MI_SYS_CmdqBufferInfo_s MI_SYS_CmdqBufferInfo_t;
+
+static inline MI_BOOL _MI_SYS_Cmdq_IsFenceGe(MI_U16 u16FirstFence, MI_U16 u16SecondFence)
+{
+    int delta = u16FirstFence - u16SecondFence;
+
+    if (u16FirstFence < u16SecondFence)
+    {
+        delta += 0x10000;
+    }
+
+    return (MI_U32)delta > 0x7FFF ? FALSE : TRUE;
+}
+
+static inline MI_U32 _MI_SYS_Cmdq_GetCmdqSWDummyRegAddr(MI_SYS_Cmdq_Info_t *pstCMDQ)
+{
+    MHAL_CMDQ_CmdqInterface_t *pstOriginalCMDQ = pstCMDQ->pstInterfaceData;
+
+    return pstOriginalCMDQ->MHAL_CMDQ_CmdqGetSWDummyRegAddr(pstOriginalCMDQ);
+}
 
 MI_SYS_Cmdq_Info_t *MI_SYS_Cmdq_GetCMDQ(MI_SYS_DevPass_t *pstDevPass);
 
