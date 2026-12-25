@@ -9,8 +9,8 @@ void MI_ISP_MODPARAM_ModuleDbgParamPrint(MI_ISP_IMPL_ModuleDbglAttr_t *pstModule
     MI_ISP_IMPL_HWOutPortDbgAttr_t *pstPortDbgAttr;
 
     MI_ISP_KMSG("\n\r--------------------- start dump isp ModuleDbgAttr info -----------------------\n");
-    MI_ISP_KMSG("\n\r%9s%11s%15s%13s%13s%11s%15s%10s%18s\n", "ModuleId", "Seg1Hdrout", "DefaultDropNum", "ForceOverlap", "RotExtraBuf",
-                "BufLayout", "bDropFifoBuff", "FlushBuff", "ModuleTotalPlanenum");
+    MI_ISP_KMSG("\n\r%9s%11s%15s%13s%13s%11s%15s%10s%18s%22s%22s\n", "ModuleId", "Seg1Hdrout", "DefaultDropNum", "ForceOverlap", "RotExtraBuf",
+                "BufLayout", "bDropFifoBuff", "FlushBuff", "ModuleTotalPlanenum", "SuspendWaitDone", "IspPerframeMask");
     MI_ISP_KMSG("\r");
     MI_ISP_KMSG("%9d", E_MI_MODULE_ID_ISP);
     MI_ISP_KMSG("%11d", pstModuleDbgAttr->bSeg1Hdrout);
@@ -21,8 +21,8 @@ void MI_ISP_MODPARAM_ModuleDbgParamPrint(MI_ISP_IMPL_ModuleDbglAttr_t *pstModule
     MI_ISP_KMSG("%15d", pstModuleDbgAttr->bDefaultDropFifoBuffer);
     MI_ISP_KMSG("%10d", pstModuleDbgAttr->bFlushBuffer);
     MI_ISP_KMSG("%18d", pstModuleDbgAttr->s32ModuleTotalPlanenum);
-    MI_ISP_KMSG("%11d", pstModuleDbgAttr->bEnableSuspendWaitDone);
-    MI_ISP_KMSG("%11d", pstModuleDbgAttr->bEnableIspPerframeMask);
+    MI_ISP_KMSG("%22d", pstModuleDbgAttr->bEnableSuspendWaitDone);
+    MI_ISP_KMSG("%22d", pstModuleDbgAttr->bEnableIspPerframeMask);
     MI_ISP_KMSG("\n");
 
     MI_ISP_KMSG("\n\r%7s%11s%15s%16s%15s%10s%9s%22s\n", "devId", "UseHwReset", "CmdqTimeoutDbg", "CpuMaskAffinity", "threadPriority",
@@ -81,8 +81,8 @@ MI_S32 MI_ISP_MODPARAM_HWOutPortDbgParamInit(MI_ISP_IMPL_ModuleDbglAttr_t *pstMo
     MI_U32  au32BaseFrameIdx[MI_ISP_MAX_PORT_NUM] = {0};
     MI_U32  u32PortId                            = 0;
 
-    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_ISP", "bCrcEnableArray", E_MI_MODPARAMTYPE_MI_BOOL, sizeof(abCrcEnable), abCrcEnable, &u32RealSize);
-    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_ISP", "u32BaseFrameIdxArray", E_MI_MODPARAMTYPE_MI_U32, sizeof(au32BaseFrameIdx), au32BaseFrameIdx,
+    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_ISP", "bCrcEnableArray", E_MI_MODPARAMTYPE_MI_BOOL, MI_ISP_ARRAY_SIZE(abCrcEnable), abCrcEnable, &u32RealSize);
+    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_ISP", "u32BaseFrameIdxArray", E_MI_MODPARAMTYPE_MI_U32, MI_ISP_ARRAY_SIZE(au32BaseFrameIdx), au32BaseFrameIdx,
                                 &u32RealSize);
     for (u32PortId = 0; u32PortId < MI_ISP_MAX_PORT_NUM; u32PortId++)
     {
@@ -110,17 +110,17 @@ MI_S32 MI_ISP_MODPARAM_DevDbgParamInit(MI_ISP_IMPL_ModuleDbglAttr_t *pstModuleDb
     MI_U32                    j                                              = 0;
     MI_ISP_IMPL_DevDbgAttr_t *pstDevDbgAttr;
 
-    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_ISP", "bUseHwResetArray", E_MI_MODPARAMTYPE_MI_BOOL, sizeof(abUseHwReset), abUseHwReset,
+    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_ISP", "bUseHwResetArray", E_MI_MODPARAMTYPE_MI_BOOL, MI_ISP_ARRAY_SIZE(abUseHwReset), abUseHwReset,
                                 &u32RealSize);
-    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_ISP", "bCmdqTimeOutDbgArray", E_MI_MODPARAMTYPE_MI_BOOL, sizeof(abCmdqTimeOutDbg),
+    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_ISP", "bCmdqTimeOutDbgArray", E_MI_MODPARAMTYPE_MI_BOOL, MI_ISP_ARRAY_SIZE(abCmdqTimeOutDbg),
                                 abCmdqTimeOutDbg, &u32RealSize);
-    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_ISP", "u16CpuMaskAffinityArray", E_MI_MODPARAMTYPE_MI_U16, sizeof(au16CpuMaskAffinity),
+    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_ISP", "u16CpuMaskAffinityArray", E_MI_MODPARAMTYPE_MI_U16, MI_ISP_ARRAY_SIZE(au16CpuMaskAffinity),
                                 au16CpuMaskAffinity, &u32RealSize);
-    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_ISP", "u32threadPriorityArray", E_MI_MODPARAMTYPE_MI_U32, sizeof(au32ThreadPriority),
+    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_ISP", "u32threadPriorityArray", E_MI_MODPARAMTYPE_MI_U32, MI_ISP_ARRAY_SIZE(au32ThreadPriority),
                                 au32ThreadPriority, &u32RealSize);
-    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_ISP", "u32ChnMaxNumArray", E_MI_MODPARAMTYPE_MI_U32, sizeof(au32ChnMaxNum), au32ChnMaxNum,
+    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_ISP", "u32ChnMaxNumArray", E_MI_MODPARAMTYPE_MI_U32, MI_ISP_ARRAY_SIZE(au32ChnMaxNum), au32ChnMaxNum,
                                 &u32RealSize);
-    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_ISP", "u64PmTimeoutLatencyNS", E_MI_MODPARAMTYPE_MI_U64, sizeof(au64PmTimeoutLatencyNS),
+    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_ISP", "u64PmTimeoutLatencyNS", E_MI_MODPARAMTYPE_MI_U64, MI_ISP_ARRAY_SIZE(au64PmTimeoutLatencyNS),
                                 au64PmTimeoutLatencyNS, &u32RealSize);
     for (u32DevId = 0; u32DevId < MI_ISP_MAX_DEVICE_NUM; u32DevId++)
     {
@@ -149,7 +149,7 @@ MI_S32 MI_ISP_MODPARAM_DevDbgParamInit(MI_ISP_IMPL_ModuleDbglAttr_t *pstModuleDb
     u32RealSize = 0;
     MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_ISP", "u32DevDbgLv", E_MI_MODPARAMTYPE_MI_U32, MI_ISP_ARRAY_SIZE(au32Value), au32Value,
                                 &u32RealSize);
-    if (u32RealSize == 2)
+    if (u32RealSize == 2 && au32Value[0] < MI_ISP_MAX_DEVICE_NUM)
     {
         pstModuleDbgAttr->stDevDbgAttr[au32Value[0]].u32Dbglev = au32Value[1];
     }
@@ -161,21 +161,29 @@ MI_S32 MI_ISP_MODPARAM_DevDbgParamInit(MI_ISP_IMPL_ModuleDbglAttr_t *pstModuleDb
     {
         for (i = 0; i < u32RealSize / 4; i++)
         {
-            u32DevId                                                          = au32Value[i * 4];
-            u32ChnId                                                          = au32Value[i * 4 + 1];
+            u32DevId = au32Value[i * 4];
+            u32ChnId = au32Value[i * 4 + 1];
+            if (u32DevId >= MI_ISP_MAX_DEVICE_NUM || u32ChnId >= MI_ISP_MAX_CHN_NUM)
+            {
+                continue;
+            }
             pstModuleDbgAttr->stDevDbgAttr[u32DevId].u32ChnDbgLv[u32ChnId][0] = u32ChnId;
             pstModuleDbgAttr->stDevDbgAttr[u32DevId].u32ChnDbgLv[u32ChnId][1] = au32Value[i * 4 + 2];
             pstModuleDbgAttr->stDevDbgAttr[u32DevId].u32ChnDbgLv[u32ChnId][2] = au32Value[i * 4 + 3];
         }
     }
 
-    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_ISP", "setsnrpadsort", E_MI_MODPARAMTYPE_MI_U8, 10, au8SnrSort, &u32SnrSortSize);
+    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_ISP", "setsnrpadsort", E_MI_MODPARAMTYPE_MI_U8, MI_ISP_ARRAY_SIZE(au8SnrSort), au8SnrSort, &u32SnrSortSize);
     if (u32SnrSortSize && u32SnrSortSize % 10 == 0)
     {
         for (i = 0; i < u32SnrSortSize / 10; i++)
         {
             u32DevId = au8SnrSort[i * 10];
-            u32ChnId = au32Value[i * 10 + 1];
+            u32ChnId = au8SnrSort[i * 10 + 1];
+            if (u32DevId >= MI_ISP_MAX_DEVICE_NUM || u32ChnId >= MI_ISP_MAX_CHN_NUM)
+            {
+                continue;
+            }
             for (j = 0; j < 8; j++)
             {
                 pstModuleDbgAttr->stDevDbgAttr[u32DevId].au8SensorPadMap[u32ChnId][j] = au8SnrSort[i * 10 + 2 + j];
@@ -190,7 +198,13 @@ MI_S32 MI_ISP_MODPARAM_DevDbgParamInit(MI_ISP_IMPL_ModuleDbglAttr_t *pstModuleDb
     {
         for (i = 0; i < u32RealSize / 3; i++)
         {
-            pstModuleDbgAttr->stDevDbgAttr[au32Value[i * 3]].au8ChnMaxEnqTasks[au32Value[i * 3 + 1]] = au32Value[i * 3 + 2];
+            u32DevId = au32Value[i * 3];
+            u32ChnId = au32Value[i * 3 + 1];
+            if (u32DevId >= MI_ISP_MAX_DEVICE_NUM || u32ChnId >= MI_ISP_MAX_CHN_NUM)
+            {
+                continue;
+            }
+            pstModuleDbgAttr->stDevDbgAttr[u32DevId].au8ChnMaxEnqTasks[u32ChnId] = au32Value[i * 3 + 2];
         }
     }
     return MI_SUCCESS;

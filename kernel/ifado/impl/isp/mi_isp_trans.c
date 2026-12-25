@@ -498,6 +498,7 @@ MI_S32 MI_ISP_TRANS_SysInputTaskToCommonBufferInfo(MI_ISP_IMPL_ChnRes_t *pstChnR
     MI_U8                    u8PlaneId    = 0;
     MI_U16                   u16Height    = 0;
     MI_U32                   u32OverlapOffset = 0;
+    MI_U32                   i            = 0;
     MI_ISP_IMPL_SubChnRes_t *pstSubChnRes = &pstChnRes->stSubChnRes[0];
     MI_SYS_BufInfo_t *       pstBufInfo   = pstInputTask->pastInputPortBufInfo[0];
 
@@ -532,7 +533,10 @@ MI_S32 MI_ISP_TRANS_SysInputTaskToCommonBufferInfo(MI_ISP_IMPL_ChnRes_t *pstChnR
             if (pstInputTask->pastInputPortBufInfo[0]->eDataSource == E_MI_MODULE_ID_VIF)
             {
                 pstPlaneBuff->u32MetaDataTypeMask = pstFrameData->u32MetaDataTypeMask;
-                CamOsMemcpy(pstPlaneBuff->phyMetaDataAddr, pstFrameData->phyMetaDataAddr, sizeof(pstPlaneBuff->phyMetaDataAddr));
+                for (i = 0; i < MI_ISP_ARRAY_SIZE(pstPlaneBuff->phyMetaDataAddr); i++)
+                {
+                    pstPlaneBuff->phyMetaDataAddr[i] = pstFrameData->phyMetaDataAddr[i];
+                }
                 CamOsMemcpy(pstPlaneBuff->u32MetaDataSize, pstFrameData->u32MetaDataSize, sizeof(pstPlaneBuff->u32MetaDataSize));
             }
             CamOsMemcpy(pstPlaneBuff->u32Stride, pstFrameData->u32Stride, sizeof(pstPlaneBuff->u32Stride));

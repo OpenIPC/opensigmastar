@@ -330,7 +330,7 @@ MI_U32 MI_ISP_PASS_OnPmResumeNotify(MI_SYS_DRV_HANDLE hDrvHandle, MI_U8 u8PassId
     MI_ISP_PASS_CHECK_NULL(2773, pUsrData, MI_ERR_ISP_NULL_PTR);
     pstDevDbgAttr = &pstModuleDbgAttr->stDevDbgAttr[pstDevRes->devId];
     MI_BUG_ON(2777, u8PassId >= E_MI_ISP_PASS_MAXNUM);
-    MI_ISP_DBG(pstDevDbgAttr->u32Dbglev, 2, 2778, "dev%d Pass %d flow \n", u8PassId, pstDevRes->devId);
+    MI_ISP_DBG(pstDevDbgAttr->u32Dbglev, 2, 2778, "dev%d Pass %d flow \n", pstDevRes->devId, u8PassId);
     COMMON_ISP_PmResumeNotify(pstDevRes->devId, pstModuleDbgAttr->bEnableIspPerframeMask);
 
     return MI_SUCCESS;
@@ -351,7 +351,7 @@ MI_U32 MI_ISP_PASS_OnPmSuspendNotify(MI_SYS_DRV_HANDLE hDrvHandle, MI_U8 u8PassI
     MI_ISP_PASS_CHECK_NULL(2803, pUsrData, MI_ERR_ISP_NULL_PTR);
     pstDevDbgAttr = &pstModuleDbgAttr->stDevDbgAttr[pstDevRes->devId];
     MI_BUG_ON(2807, ePassId >= E_MI_ISP_PASS_MAXNUM);
-    MI_ISP_DBG(pstDevDbgAttr->u32Dbglev, 2, 2808, "dev%d Pass %d flow \n", ePassId, pstDevRes->devId);
+    MI_ISP_DBG(pstDevDbgAttr->u32Dbglev, 2, 2808, "dev%d Pass %d flow \n", pstDevRes->devId, ePassId);
 
     for (chnId = 0; chnId < MI_ISP_MAX_CHN_NUM; chnId++)
     {
@@ -425,7 +425,7 @@ MI_S32 MI_ISP_PASS_OnResume(MI_SYS_DRV_HANDLE hDrvHandle, MI_U8 u8PassId, MHAL_C
     MI_ISP_PASS_CHECK_NULL(2907, pUsrData, MI_ERR_ISP_NULL_PTR);
     pstDevDbgAttr = &pstModuleDbgAttr->stDevDbgAttr[pstDevRes->devId];
     MI_BUG_ON(2910, u8PassId >= E_MI_ISP_PASS_MAXNUM);
-    MI_ISP_DBG(pstDevDbgAttr->u32Dbglev, 2, 2911, "dev%d Pass %d flow \n", u8PassId, pstDevRes->devId);
+    MI_ISP_DBG(pstDevDbgAttr->u32Dbglev, 2, 2911, "dev%d Pass %d flow \n", pstDevRes->devId, u8PassId);
 
     if (pstDevRes->devId >= MI_ISP_MAX_DEVICE_NUM || g_stIspModRes.stDevRes[pstDevRes->devId].bCreate != TRUE)
     {
@@ -468,6 +468,7 @@ MI_S32 MI_ISP_PASS_OnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChnP
                 || (pstDevRes->bInputHaveRealtimeBind == TRUE && CamOsAtomicRead(&pstDevRes->stDevAtomRealtimeBind) == 1))
             {
                 s32Ret = MI_ERR_ISP_ILLEGAL_PARAM;
+                CamOsAtomicDecReturn(&pstDevRes->stDevAtomRealtimeBind);
                 DBG_ERR(2376, "isp dev%d,chn %d, pass %d, only Support realtime bind from vif, bInputHaveRealtimeBind %d \n",
                         pstChnCurInputPort->u8DevId, pstChnCurInputPort->u16ChnId, pstChnCurInputPort->u8PassId,
                         pstDevRes->bInputHaveRealtimeBind);
@@ -508,7 +509,10 @@ MI_S32 MI_ISP_PASS_OnUnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindCh
         pstInputPortRes = &MI_ISP_PASS_GetPassCommonRes(pstChnRes, pstChnCurInputPort->u8PassId)->stInputPortRes[0];
 
         MI_ISP_IMPL_LockChn(pstChnRes);
-        CamOsAtomicDecReturn(&pstDevRes->stDevAtomRealtimeBind);
+        if (pstInputPortRes->stBindSetting.u16BindMode == E_MI_SYS_BIND_TYPE_REALTIME)
+        {
+            CamOsAtomicDecReturn(&pstDevRes->stDevAtomRealtimeBind);
+        }
         pstDevRes->bInputHaveRealtimeBind = CamOsAtomicRead(&pstDevRes->stDevAtomRealtimeBind) > 1 ? TRUE : FALSE;
         CamOsMemset(&pstInputPortRes->stBindModeInfo, 0, sizeof(mi_sys_BindChnPort_t));
         CamOsMemset(&pstInputPortRes->stBindSetting, 0, sizeof(mi_sys_BindSetting_t));

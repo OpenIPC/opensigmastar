@@ -128,7 +128,7 @@ static MI_S32 _MI_ISP_DRVCFG_RequestIrq(MI_U32 u32IrqNum, CamOsIrqHandler pfnIsr
 
 static MI_S32 _MI_ISP_DRVCFG_GetSensorId(MI_U64 u64MetaInfo, MI_U32 u32PlaneIndex, MI_U8 *pu8SensorPadId)
 {
-    *pu8SensorPadId = u64MetaInfo & (0xf << (u32PlaneIndex * 4));
+    *pu8SensorPadId = (u64MetaInfo >> (u32PlaneIndex * 4)) & 0xf;
     return MI_SUCCESS;
 }
 

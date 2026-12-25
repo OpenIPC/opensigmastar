@@ -47,7 +47,7 @@ static void _MI_ISP_DEBUG_WriteInTaskFile(MI_ISP_IMPL_PassCommonRes_t *pstPassCo
     MI_ISP_IMPL_DumpTaskList_t *pstDumpTask = NULL;
     MI_SYS_BufInfo_t *          pstBufInfo  = NULL;
     MI_U64                      u64Ts       = 0;
-    MI_PHY                      phyBuffer[2];
+    MI_PHY                      phyBuffer[MI_ISP_ARRAY_SIZE(pstBufInfo->stFrameDataMultiPlane.stSubPlanes)];
     MI_U32                      u32BufSize = 0;
     MI_U16                      u16Height  = 0;
     MI_U32                      u32Stride  = 0;
@@ -74,7 +74,7 @@ static void _MI_ISP_DEBUG_WriteInTaskFile(MI_ISP_IMPL_PassCommonRes_t *pstPassCo
             ePixel     = pstBufInfo->stFrameDataMultiPlane.stSubPlanes[0].ePixelFormat;
             u32BufSize = pstBufInfo->stFrameDataMultiPlane.stSubPlanes[0].u32BufSize;
             u32Stride  = pstBufInfo->stFrameDataMultiPlane.stSubPlanes[0].u16Stride[0];
-            u8PlaneNum = pstBufInfo->stFrameDataMultiPlane.u8SubPlaneNum;
+            u8PlaneNum = min_t(MI_U32, pstBufInfo->stFrameDataMultiPlane.u8SubPlaneNum, MI_ISP_ARRAY_SIZE(phyBuffer));
             for (i = 0; i < u8PlaneNum; i++)
             {
                 phyBuffer[i] = pstBufInfo->stFrameDataMultiPlane.stSubPlanes[i].phyAddr[0];
@@ -159,8 +159,11 @@ void *MI_ISP_DEBUG_DumpTaskThread(void *param)
                 MI_ISP_IMPL_DumpTaskList_t *pstDumpTask = CAM_OS_LIST_ENTRY(pstPos, MI_ISP_IMPL_DumpTaskList_t, stDumpTaskList);
 
                 pBuffer = MI_ISP_IMPL_MiSysMap(pstDumpTask->phyBuffAddr, pstDumpTask->u32BufSize, FALSE);
-                _MI_ISP_DEBUG_WriteFile(pstDumpTask->FileName, pBuffer, pstDumpTask->u32BufSize, 0);
-                MI_ISP_IMPL_MiSysUnMap(pBuffer);
+                if (pBuffer)
+                {
+                    _MI_ISP_DEBUG_WriteFile(pstDumpTask->FileName, pBuffer, pstDumpTask->u32BufSize, 0);
+                    MI_ISP_IMPL_MiSysUnMap(pBuffer);
+                }
                 CamOsTsemDown(&g_stIspModRes.stDumpTask_semlock);
                 CAM_OS_LIST_DEL(&pstDumpTask->stDumpTaskList);
                 CamOsTsemUp(&g_stIspModRes.stDumpTask_semlock);
@@ -247,8 +250,11 @@ MI_S32 MI_ISP_DEBUG_PrepareInputTask(MI_ISP_IMPL_DevRes_t *pstDevRes, MI_ISP_IMP
     {
         u32Size = pstInputTask->pastInputPortBufInfo[0]->stFrameData.u32BufSize >> 2;
         pBuffer = g_mi_sys_internal_apis.mi_sys_Vmap(pstInputTask->pastInputPortBufInfo[0]->stFrameData.phyAddr[0], u32Size, FALSE);
-        CamOsMemset(pBuffer, 0xff, u32Size);
-        g_mi_sys_internal_apis.mi_sys_UnVmap(pBuffer);
+        if (pBuffer)
+        {
+            CamOsMemset(pBuffer, 0xff, u32Size);
+            g_mi_sys_internal_apis.mi_sys_UnVmap(pBuffer);
+        }
     }
 
     if (*pePrePareTaskStatus == E_MI_SYS_TASK_PREPARE_DROP)
