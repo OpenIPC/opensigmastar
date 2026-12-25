@@ -104,8 +104,7 @@ typedef enum
     E_MI_RGN_SRC_TYPE_SCL_VIF0 = 14,
     E_MI_RGN_SRC_TYPE_SCL_VIF1 = 15,
     E_MI_RGN_SRC_TYPE_SCL_HVP0 = 16,
-    E_MI_RGN_SRC_TYPE_SCL_VDEC = 17,
-    E_MI_RGN_SRC_TYPE_MAX = 18,
+    E_MI_RGN_SRC_TYPE_MAX = 17,
 } mi_rgn_ProcessSourceType_e;
 
 typedef enum
@@ -167,6 +166,7 @@ struct mi_rgn_TimeCntFifo_s
     MI_S64 s64CostMin;
     MI_S64 s64FpsMax;
     MI_S64 s64FpsMin;
+    MI_U64 u64Cnt;
 };
 
 typedef struct mi_rgn_TimeCntFifo_s mi_rgn_TimeCntFifo_t;
@@ -256,10 +256,19 @@ struct mi_rgn_BufListOps_s
     MI_S32 (*fpDecHwRef)(struct mi_rgn_BufListHeadData_s *);
     MI_S32 (*fpPreviewBuf)(struct mi_rgn_BufListHeadData_s *, mi_rgn_BufInfo_t *);
     MI_S32 (*fpHoldOnBuf)(struct mi_rgn_BufListHeadData_s *, MI_BOOL, mi_rgn_BufListData_t **);
+    MI_S32 (*fpHoldOnTheBuf)(struct mi_rgn_BufListHeadData_s *, mi_rgn_BufListData_t *, MI_BOOL);
     MI_S32 (*fpGiveUpBuf)(struct mi_rgn_BufListHeadData_s *, mi_rgn_BufListData_t *);
+    MI_S32 (*fpSetWaitEmpty)(struct mi_rgn_BufListHeadData_s *, MI_BOOL, MI_U32);
 };
 
 typedef struct mi_rgn_BufListOps_s mi_rgn_BufListOps_t;
+
+struct mi_rgn_BufWaitEmpty_s
+{
+    CamOsCondition_t stCondition;
+    MI_U32 u32TimeoutMs;
+};
+typedef struct mi_rgn_BufWaitEmpty_s mi_rgn_BufWaitEmpty_t;
 
 struct mi_rgn_BufListHeadData_s
 {
@@ -270,9 +279,11 @@ struct mi_rgn_BufListHeadData_s
     mi_rgn_BufType_e eBufType;
     MI_U16 u16UserBufCnt;
     MI_U16 u16UserBufDepth;
-    MI_U16 u16BufCnt;
+    CamOsAtomic_t stBufCnt;
     MI_U16 u16MaxBufNum;
     MI_U16 u16HwRefCnt;
+    mi_rgn_BufWaitEmpty_t *pstWaitEmpty;
+    MI_U32 u32RefCnt;
 };
 
 typedef struct mi_rgn_BufListHeadData_s mi_rgn_BufListHeadData_t;

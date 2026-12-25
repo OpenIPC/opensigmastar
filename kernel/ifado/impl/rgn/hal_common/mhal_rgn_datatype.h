@@ -168,14 +168,6 @@ typedef struct
     MS_U16 u16TimeoutCnt;
 } MHAL_RGN_GopIrqConfig_t;
 
-typedef struct
-{
-    MS_BOOL bEn;
-    MI_U16 u16Mode;
-    MI_U16 u16Select;
-    MI_U16 u16ConstAlphaValue;
-} MHAL_RGN_PatternGenConfig_t;
-
 struct MHAL_RGN_ChipCapOps_s
 {
     MS_U32 (*fpGetGopGwinCnt)(MHAL_RGN_TargetType_e);
@@ -188,8 +180,6 @@ struct MHAL_RGN_ChipCapOps_s
     MS_S32 (*fpSetGopIrq)(MHAL_RGN_TargetType_e, MS_U32, MHAL_RGN_GopIrqConfig_t *);
     MS_S32 (*fpClearGopIrq)(MHAL_RGN_TargetType_e, MS_U32, MHAL_RGN_GopIrqType_e);
     MS_BOOL (*fpIsSupportGopIrq)(MHAL_RGN_TargetType_e);
-    MS_BOOL (*fpIsSupportGopPatgen)(MHAL_RGN_TargetType_e);
-    MS_S32 (*fpSetGopPatgen)(MHAL_RGN_TargetType_e, MI_U8, MHAL_RGN_PatternGenConfig_t *);
     MS_BOOL (*fpIsSupportGopFmt)(MHAL_RGN_TargetType_e, MHAL_RGN_GopPixelFormat_e);
     MS_BOOL (*fpIsSupportGopDiffFmt)(MHAL_RGN_TargetType_e);
     MS_BOOL (*fpIsSupportGopColorkey)(MHAL_RGN_TargetType_e);
@@ -204,7 +194,7 @@ struct MHAL_RGN_ChipCapOps_s
     MS_U32 (*fpGetMffPaletteNum)(MHAL_RGN_TargetType_e, MS_U32);
     MS_U32 (*fpGetMffHAlign)(MHAL_RGN_TargetType_e, MHAL_RGN_MffType_e, MHAL_RGN_MffBlockSize_e);
     MS_U32 (*fpGetMffVAlign)(MHAL_RGN_TargetType_e, MHAL_RGN_MffType_e, MHAL_RGN_MffBlockSize_e);
-    MS_U32 (*fpGetMffFrameMaxBorderSize)(MHAL_RGN_TargetType_e);
+    MS_U32 (*fpGetMffFrameMaxBorderSize)(void);
     MS_U32 (*fpGetMffWinBufferSize)(MHAL_RGN_TargetType_e);
     MS_U32 (*fpGetMffMapPitchAlign)(void);
     MS_BOOL (*fpIsSupportMffMosaicBlockSize)(MHAL_RGN_TargetType_e, MHAL_RGN_MffBlockSize_e);
@@ -562,9 +552,6 @@ struct MHAL_RGN_InternalApis_s
     MS_S32 (*fpColorInvertSetThreshold)(const void *, const MHAL_RGN_ColorInvertThresholdConfig_t *);
     MS_S32 (*fpColorInvertSetBuffer)(const void *, const MHAL_RGN_ColorInvertBufferConfig_t *);
     MS_S32 (*fpColorInvertSetOnOff)(const void *, const MHAL_RGN_ColorInvertOnOffConfig_t *);
-    MS_S32 (*fpIfcdSetAttr)(const void *, const MHAL_RGN_IfcdAttrConfig_t *);
-    MS_S32 (*fpIfcdSetBuffer)(const void *, const MHAL_RGN_IfcdBufferConfig_t *);
-    MS_S32 (*fpIfcdSetOnOff)(const void *, const MHAL_RGN_IfcdOnOffConfig_t *);
 };
 
 typedef struct MHAL_RGN_InternalApis_s MHAL_RGN_InternalApis_t;

@@ -32,11 +32,11 @@ MI_S32 MI_SCL_MODPARAM_HWSclDbgParamInit(MI_SCL_IMPL_ModuleDbglAttr_t *pstModule
     MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_SCL", "bCrcEnableArray", E_MI_MODPARAMTYPE_MI_BOOL, sizeof(abCrcEnable), abCrcEnable, &u32RealSize);
     MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_SCL", "bEnableTileModeArray", E_MI_MODPARAMTYPE_MI_BOOL, sizeof(abEnableTileMode), abEnableTileMode,
                                 &u32RealSize);
-    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_SCL", "u16ByteWriteArray", E_MI_MODPARAMTYPE_MI_U16, sizeof(au16ByteWrite), au16ByteWrite,
+    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_SCL", "u16ByteWriteArray", E_MI_MODPARAMTYPE_MI_U16, sizeof(au16ByteWrite) / sizeof(au16ByteWrite[0]), au16ByteWrite,
                                 &u32RealSize);
-    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_SCL", "u16FilterTypeArray", E_MI_MODPARAMTYPE_MI_U16, sizeof(au16FilterType), au16FilterType,
+    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_SCL", "u16FilterTypeArray", E_MI_MODPARAMTYPE_MI_U16, sizeof(au16FilterType) / sizeof(au16FilterType[0]), au16FilterType,
                                 &u32RealSize);
-    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_SCL", "u16RingLineCntArray", E_MI_MODPARAMTYPE_MI_U16, sizeof(au16RingLineCnt), au16RingLineCnt,
+    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_SCL", "u16RingLineCntArray", E_MI_MODPARAMTYPE_MI_U16, sizeof(au16RingLineCnt) / sizeof(au16RingLineCnt[0]), au16RingLineCnt,
                                 &u32RealSize);
     ps8FilePath = CamOsMemAlloc(MI_SCL_MODPARAM_PATH_LEN);
     for (i = 0; i < MI_SCL_HWSCL_MAX_NUM; i++)

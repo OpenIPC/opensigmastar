@@ -71,7 +71,8 @@ typedef struct
             unsigned int u32CtxFrames : 2;
             unsigned int u32SclChannelIdx : 6;
             unsigned int u32CtxIdx : 6;
-            unsigned int u32Reserved : 2;
+            unsigned int u32FlushReg : 1;
+            unsigned int u32Reserved : 1;
         };
         unsigned int u32EncBasicInfo;
     };
@@ -94,8 +95,10 @@ typedef struct
     unsigned char u8UserInited;
     unsigned char u8MutiCmdEnable;
     unsigned char u8RamlogEnable;
+    unsigned char u8OnlyRingChnSetBlockScl;
     short unsigned int u16RegisterNum;
     unsigned int u32RamLogAddr;
+    unsigned int u32CmdqRegBase;
     unsigned int u32RiscvClk;
 } __attribute__((aligned(4))) ST_FwRiscvDev;
 
@@ -147,20 +150,66 @@ typedef struct
     short unsigned int u16BppLut[31];
 } __attribute__((aligned(4))) ST_ReEncodeRegParam;
 
+typedef union
+{
+    struct
+    {
+        unsigned int u32Reserved0 : 11;
+        unsigned int reg_wdma_cnt_done_clr : 1;
+        unsigned int reg_wdma_cnt_mode : 2;
+        unsigned int reg_dma_curr_read_sel : 2;
+        unsigned int u32Reserved1 : 2;
+        unsigned int reg_wdma_cnt_trig : 1;
+        unsigned int reg_ven_block_scl_en : 1;
+        unsigned int reg_ring_entry_sel : 2;
+        unsigned int reg_entry_curr_r_idx : 2;
+        unsigned int reg_ring_entry_mode : 1;
+        unsigned int reg_overflow_chk_en : 1;
+        unsigned int reg_overflow_chk_rst : 1;
+        unsigned int reg_scdn_frame_start : 1;
+        unsigned int u32Reserved2 : 4;
+    };
+    unsigned int u32Value;
+} U_RING_ENTRY_CTRL_REG;
+
+typedef union
+{
+    struct
+    {
+        unsigned int reg_ro_wdma_frame_idx : 8;
+        unsigned int reg_ro_wdma_chn_idx : 8;
+        unsigned int reg_ro_overflow_status : 4;
+        unsigned int reg_ro_wdma_status : 2;
+        unsigned int reg_ro_entry_curr_w_idx : 2;
+        unsigned int reg_ro_same_frame : 1;
+        unsigned int u32Reserved0 : 1;
+        unsigned int reg_wdma_cnt_done : 1;
+        unsigned int u32Reserved1 : 5;
+    };
+    unsigned int u32Value;
+} U_RING_ENTRY_STATUS_REG;
+
 typedef struct
 {
-    unsigned char u8LargeMvPercent;
-    unsigned char u8NextHvsLevel;
+    unsigned int u32RcStatus[16];
     unsigned char u8ReEncodeTimes;
     unsigned char u8DropCnt;
     unsigned char u8WaitCmdqFailed;
     unsigned char u8HwBufStatus;
     unsigned char u8RdmaInvalid;
-    short unsigned int u16EntryModeStatus[4];
-    short unsigned int u16EntryHeaderWdmaStatus[4];
-    short unsigned int u16EntryFrmChnIdx[4];
-    short unsigned int u16SclLLineCnt;
     short unsigned int u16RegVenRoiCnt;
+    short unsigned int u16RingStartLine;
+    short unsigned int u16RingEndLine;
+    U_RING_ENTRY_CTRL_REG uEntryCtrl[8];
+    U_RING_ENTRY_STATUS_REG uEntryStatus[8];
+    unsigned int u32WdmaYStart[8];
+    unsigned int u32WdmaYSize[8];
+    unsigned int u32WdmaCStart[8];
+    unsigned int u32WdmaCSize[8];
+    unsigned int u32WdmaCurrAddrY[8];
+    unsigned int u32RdmaCurrAddrY[8];
+    unsigned int u32WdmaCurrAddrC[8];
+    unsigned int u32RdmaCurrAddrC[8];
     E_FRAME_STATUS eFrameStatus;
     unsigned int u32FrameCycle;
 } __attribute__((aligned(4))) ST_FwRiscvFrameDump;
@@ -170,15 +219,10 @@ typedef union
     struct
     {
         unsigned int u32BlockSclEn : 1;
-        unsigned int u32YPayloadSafetySize : 12;
-        unsigned int u32YHeaderSafetySize : 8;
-        unsigned int u32CHeaderSafetySize : 6;
         unsigned int u32RingChnIfc : 1;
-        unsigned int u32Reserved : 4;
+        unsigned int u32Reserved : 30;
     };
     unsigned int u32Data;
 } U_VEN_BLOCK_SCL_REG;
-
-static const short unsigned int g_u16MutiCmdRegOffset[8];
 
 #endif

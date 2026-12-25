@@ -479,6 +479,7 @@ struct __ISensorIfAPI
     int (*SetCSI_Clk)(u32, CUS_CSI_CLK);
     int (*SetCSI_Lane)(u32, u16, u8);
     int (*SetCSI_LongPacketType)(u32, u16, u16, u16);
+    int (*SetCSI_clk_data_skip)(u32, u8, u8);
     int (*SetCSI_hdr_mode)(u32, CUS_HDR_MODE, u8);
     int (*SetCSI_yuv_order_swap)(u32, u8);
     int (*SetCSI_waveform_calib)(u32, u8, u32);
@@ -502,7 +503,6 @@ struct __ISensorIfAPI
     s32 (*SlaveModeCtrl)(u32, CUS_SLAVE_MODE_CTRL_ID_e, void *);
     s32 (*NucModeCtrl)(u32, CUS_NUC_MODE_CTRL_ID_e, void *);
     s32 (*CsiCtrl)(u32, CUS_CSI_CTRL_ID_e, void *);
-    s32 (*SensorIrCtrl)(u32, CUS_SNR_IR_Attr_t *);
 } __attribute__((aligned(4)));
 
 typedef struct __ISensorIfAPI ISensorIfAPI;
@@ -575,12 +575,6 @@ struct __ss_cus_sensor
     InterfaceAttr_u interface_attr;
     CUS_SLAVE_MODE_ATTR_t slave_mode_attr;
     int mclk;
-    u64 nPwmPeriod;
-    u32 nCurTotalVertLine;
-    u8 nExtraVertLine;
-    u8 bChangeVTS;
-    u8 bEarlyinitStreamOnoff;
-    u8 bEarlyinitEnable;
     int (*pCus_sensor_poweron)(struct __ss_cus_sensor *, u32);
     int (*pCus_sensor_poweroff)(struct __ss_cus_sensor *, u32);
     int (*pCus_sensor_str)(struct __ss_cus_sensor *, u32, CUS_SENSOR_STR_MODE);
@@ -619,7 +613,7 @@ struct __ss_cus_sensor
     int (*pCus_sensor_SetSyncCode)(struct __ss_cus_sensor *, CUS_SYNCCODE_TBALE_t);
     int (*pCus_sensor_SetISPConverStatus)(struct __ss_cus_sensor *, u8);
     int (*pCus_sensor_WarmBootInit)(struct __ss_cus_sensor *, u32);
-} __attribute__((aligned(8)));
+} __attribute__((aligned(4)));
 
 typedef struct __ss_cus_sensor ss_cus_sensor;
 

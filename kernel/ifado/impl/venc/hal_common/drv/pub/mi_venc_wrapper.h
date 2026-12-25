@@ -122,4 +122,14 @@ MS_S32 MI_VENC_Wrapper_SetCompRatio(MHAL_VENC_INST_HANDLE, MS_U32, MS_U32);
 
 MS_S32 MI_VENC_Wrapper_GetHalDefaultParam(MHAL_VENC_INST_HANDLE, void *, E_VENC_HalDefaultParamType_e);
 
+MS_S32 MI_VENC_Wrapper_SetRcCfgPath(char *pu8Path);
+
+MS_S32 MI_VENC_Wrapper_ResetFwFirmwave(MHAL_VENC_DEV_HANDLE);
+
+extern uint32 g_u32CustAvcSps;
+
+extern uint16 g_u16FullRangRoiQpMap;
+
+extern uint8 g_u16OnlyRingChnSetBlockScl;
+
 #endif

@@ -21,11 +21,24 @@ typedef struct
     u32 nSize;
 } SnrHandle_t;
 
-extern SnrPadConfig_t SnrPadModeAttr[8];
+typedef enum
+{
+    E_SNR_PADMODE_SR0_PAR = 0,
+    E_SNR_PADMODE_SR0_PAR_RST = 1,
+    E_SNR_PADMODE_SR0_PAR_PDN = 2,
+    E_SNR_PADMODE_SR0_PAR_MCLK = 3,
+    E_SNR_PADMODE_SR0_MIPI = 4,
+    E_SNR_PADMODE_SR0_MIPI_RST = 5,
+    E_SNR_PADMODE_SR0_MIPI_PDN = 6,
+    E_SNR_PADMODE_SR0_MIPI_MCLK = 7,
+    E_SNR_PADMODE_SR2_MIPI = 8,
+    E_SNR_PADMODE_SR2_MIPI_RST = 9,
+    E_SNR_PADMODE_SR2_MIPI_PDN = 10,
+    E_SNR_PADMODE_SR2_MIPI_MCLK = 11,
+    E_SNR_PADMODE_MAX = 12,
+} SnrPadMode_e;
 
-extern u32 g_au32DaulSnrBindSelect[2];
-
-extern DualSnrPwmConfig_t g_asDualSnrPWMConfig[3];
+extern SnrPadConfig_t SnrPadModeAttr[E_SNR_PADMODE_MAX];
 
 extern u32 SnrMclkSupport37125[3];
 

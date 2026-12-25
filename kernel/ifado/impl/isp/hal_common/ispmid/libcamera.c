@@ -245,6 +245,8 @@ void LIBCAMERA_IspMidEarlyInit(void);
 void LIBCAMERA_IspMidFinalRelease(void);
 
 u16 g_Ispmid_globallock_Inited[1];
+CommonIspDev_t g_stCommonIspDev[1];
+unsigned int g_nIspDbgSkipFuncFlag;
 IspAlgoInputHandle g_stIspAlgoInputHnd[1];
 ChipInfo_t g_stChipInfo;
 static u32 g_nHdrRingDivider[1];

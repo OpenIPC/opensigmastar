@@ -15,6 +15,7 @@ void *MloadVA2PA(void *pVirAddr);
 static MloadMemAllocator_t g_stMloadMemAllocator = {0};
 static int g_s32MloadMemAllocatedCounter;
 static void *g_pIoBase;
+void *gp_pIoBase;
 
 int MloadSetMemAllocator(MloadMemAllocator_t *ptMemAllocator)
 {

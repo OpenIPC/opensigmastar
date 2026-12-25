@@ -272,7 +272,7 @@ MI_S32 MI_SCL_TRANS_SclSrcSelectToRgnSrcType(MI_SCL_IMPL_SourceSelect_e eSrcSele
             *peSrcType = E_MI_RGN_SRC_TYPE_SCL_HVP0;
             break;
         default:
-            *peSrcType = E_MI_RGN_SRC_TYPE_SCL_VDEC;
+            *peSrcType = E_MI_RGN_SRC_TYPE_MAX;
             break;
     }
 

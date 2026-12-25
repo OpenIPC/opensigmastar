@@ -7,8 +7,7 @@
 #include "../../interface/include/common/cjson.h"
 #include "../../interface/include/common/mi_common_cjson.h"
 
-#define JSON_PATH_SIZE     128
-#define JSON_NEW_PATH_SIZE 64
+#define JSON_PATH_SIZE 128
 
 typedef struct MI_COMMON_CusJson_s
 {
@@ -46,14 +45,10 @@ static char *_getAllPath(const char *path, char *pNewPath)
     {
         return NULL;
     }
-    if (*path == '/')
+    if (CamOsSnprintf(pNewPath, JSON_PATH_SIZE, "%s%s", *path == '/' ? "" : gp_jsonPath, path) >= JSON_PATH_SIZE)
     {
-        CamOsStrncpy(pNewPath, path, CamOsStrlen(path) + 1);
-    }
-    else
-    {
-        CamOsStrncpy(pNewPath, gp_jsonPath, CamOsStrlen(gp_jsonPath) + 1);
-        CamOsStrcat(pNewPath, path);
+        CamOsPrintf("json path %s is too long\n", path);
+        return NULL;
     }
     return pNewPath;
 }
@@ -62,7 +57,7 @@ cJSON *mi_common_CjsonGetCustomerCjson(const char *path)
 {
     MI_COMMON_CusJson_t *pCusJson;
     MI_COMMON_CusJson_t *pNext;
-    char                 aNewPath[JSON_NEW_PATH_SIZE] = {0};
+    char                 aNewPath[JSON_PATH_SIZE] = {0};
     char *               pAllPath                     = _getAllPath(path, aNewPath);
 
     CAM_OS_LIST_FOR_EACH_ENTRY_SAFE(pCusJson, pNext, &g_miCommonGlobalCusJsonList, list)
@@ -83,9 +78,13 @@ cJSON *mi_common_CjsonAddCustomerCjson(const char *path)
 {
     MI_COMMON_CusJson_t *pCusJson;
     cJSON *              p_cjson;
-    char                 aNewPath[JSON_NEW_PATH_SIZE] = {0};
+    char                 aNewPath[JSON_PATH_SIZE] = {0};
     char *               pAllPath                     = _getAllPath(path, aNewPath);
 
+    if (!pAllPath)
+    {
+        return NULL;
+    }
     p_cjson = mi_common_CjsonLoad(pAllPath);
     if (!p_cjson)
     {
@@ -96,6 +95,7 @@ cJSON *mi_common_CjsonAddCustomerCjson(const char *path)
     if (!pCusJson)
     {
         CamOsPrintf("CamOsMemAlloc(sizeof(MI_COMMON_CusJson_t)) NULL!\n");
+        mi_common_CjsonDelete(p_cjson);
         return NULL;
     }
     CamOsStrncpy(pCusJson->aJsonPath, pAllPath, CamOsStrlen(pAllPath) + 1);
@@ -108,7 +108,7 @@ void mi_common_CjsonFreeCustomerCjson(const char *path)
 {
     MI_COMMON_CusJson_t *pCusJson;
     MI_COMMON_CusJson_t *pNext;
-    char                 aNewPath[JSON_NEW_PATH_SIZE] = {0};
+    char                 aNewPath[JSON_PATH_SIZE] = {0};
     char *               pAllPath;
 
     if (!path)
@@ -117,6 +117,10 @@ void mi_common_CjsonFreeCustomerCjson(const char *path)
         return;
     }
     pAllPath = _getAllPath(path, aNewPath);
+    if (!pAllPath)
+    {
+        return;
+    }
     CAM_OS_LIST_FOR_EACH_ENTRY_SAFE(pCusJson, pNext, &g_miCommonGlobalCusJsonList, list)
     {
         if (!CamOsStrncmp(pCusJson->aJsonPath, pAllPath, CamOsStrlen(pAllPath) + 1))
@@ -217,9 +221,11 @@ cJSON *mi_common_CjsonLoad(const char *filename)
     if (s32Ret != CAM_FS_OK)
     {
         CamOsPrintf("cjson: Open[%s] error\n", filename);
+        CamOsMemRelease(pBuf);
+        return NULL;
     }
     s32ReadSize = CamFsRead(fd, pBuf, s32Size);
-    if (s32ReadSize == 0 || s32ReadSize == -1)
+    if (s32ReadSize <= 0)
     {
         CamOsPrintf("cjson: read[%s] error, s32ReadSize:%d.\n", filename, s32ReadSize);
         goto out;
@@ -231,10 +237,7 @@ cJSON *mi_common_CjsonLoad(const char *filename)
     }
 out:
     CamOsMemRelease(pBuf);
-    if (s32Ret != -1)
-    {
-        CamFsClose(fd);
-    }
+    CamFsClose(fd);
     return p_cjson;
 }
 

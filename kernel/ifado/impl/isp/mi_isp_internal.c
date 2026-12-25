@@ -182,3 +182,8 @@ MI_S32 mi_isp_UnRegisterLdcFuncCB(MI_U32 u8DevId, mi_isp_CBFuncType_e eFuncType)
     DBG_EXIT_OK(111, "\n");
     return MI_SUCCESS;
 }
+
+mi_isp_internal_api_t g_mi_isp_internal_api = {
+    .mi_isp_RegisterLdcFuncCB   = mi_isp_RegisterLdcFuncCB,
+    .mi_isp_UnRegisterLdcFuncCB = mi_isp_UnRegisterLdcFuncCB,
+};

@@ -144,9 +144,11 @@ typedef struct
     ST_HalMfeSps stSps;
     ST_HalMfePps stPps;
     ST_HalMfeSliceHeader stSliceHeader;
+    uint8 u8ReEncodeSliceHeaderBuf[4][16];
+    uint8 u8ReEncodeSliceHeaderLen[4];
 } ST_HalMfeEncSyntax;
 
-E_CODEC_RET HalMfeSyntaxInit(ST_HalMfeEncSyntax *pstHalMfeEncSyntax);
+E_CODEC_RET HalMfeSyntaxInit(ST_HalMfeEncSyntax *pstHalMfeEncSyntax, ST_HalSeqParam *pstSeqParam);
 
 E_CODEC_RET HalMfeSyntaxSeqCfg(ST_HalMfeEncSyntax *pstHalMfeEncSyntax, ST_HalSeqParam *pstSeqParam);
 

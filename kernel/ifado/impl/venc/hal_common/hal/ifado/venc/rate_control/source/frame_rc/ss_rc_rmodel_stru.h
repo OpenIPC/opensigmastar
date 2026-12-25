@@ -61,7 +61,7 @@ typedef struct
     rdq_model_t inter_model;
     rdq_model_t *curr_model;
     rdq_model_const_param_t rdq_lambda;
-    int cur_lambda_cal_alg;
+    u8 cur_lambda_cal_alg;
 } rdq_model_group_t;
 
 typedef struct
@@ -101,7 +101,7 @@ typedef struct
     QP_filt_t QPfilt;
     int model_qp_offset;
     FLOAT_T curr_qp;
-    int qp_lambda_offset;
+    s16 qp_lambda_offset;
 } r_model_group_t;
 
 #endif

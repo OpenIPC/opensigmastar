@@ -11,6 +11,10 @@ void reset_r_model_seq_param(seq_param_t *seq_param);
 
 void update_rc_models(seq_param_t *seq_param, FLOAT_T bpp, FLOAT_T dpp, FLOAT_T avg_qp, int pic_grad_ex_curr, FLOAT_T skip_rate);
 
+void init_qp_filter(seq_param_t *seq_param);
+
+void update_qp_filter(seq_param_t *seq_param, FLOAT_T avg_qp);
+
 void reset_r_model_bpp_dqp(seq_param_t *seq_param);
 
 void alloc_gop_bit(seq_param_t *seq_param, pic_param_t *pic_param);

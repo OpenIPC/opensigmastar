@@ -5,6 +5,8 @@
 #include "ss_rc_fw_util.h"
 #include "ss_rc_rmodel_stru.h"
 
+void rc_reset_rdq_model(rdq_model_group_t *rdq_model_group);
+
 void rc_init_rdq_model(rdq_model_group_t *rdq_model_group, int codec_type, int lambda_cal_alg);
 
 void rc_change_rdq_model_status(rdq_model_group_t *rdq_model_group, int lambda_cal_alg);
@@ -12,9 +14,5 @@ void rc_change_rdq_model_status(rdq_model_group_t *rdq_model_group, int lambda_c
 void rc_update_rdq_model(rdq_model_group_t *rdq_model_group, FLOAT_T dpp, FLOAT_T bpp, FLOAT_T qstep, int codec_type, int qp);
 
 int rc_calc_lambda_from_rdq_model(rdq_model_group_t *rdq_model_group, int codec_type, int qp, int low_precision);
-
-static const int quantizer_to_qindex[52];
-
-static const s16 QP_to_QStep_AV1_Tbl[52];
 
 #endif

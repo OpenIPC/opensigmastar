@@ -42,6 +42,36 @@ extern int g_s32VenMemProbeAllcCnt;
 
 extern uint64 g_u64Remainder;
 
+#define VEN_MEM_ALLOC(ptr, size, line)                                       \
+    do                                                                       \
+    {                                                                        \
+        (ptr) = CamOsMemCalloc(1, (size));                                   \
+        if ((ptr) == NULL)                                                   \
+        {                                                                    \
+            CamOsPrintf("[%s:%u] MemAlloc ERR\n", __FUNCTION__, (line));     \
+        }                                                                    \
+        else                                                                 \
+        {                                                                    \
+            g_s32VenMemAllcReleaseCnt++;                                     \
+            CamOsMemset((ptr), 0, (size));                                   \
+        }                                                                    \
+    } while (0)
+
+#define VEN_MEM_FREE(ptr, line)                                              \
+    do                                                                       \
+    {                                                                        \
+        if ((ptr) != NULL)                                                   \
+        {                                                                    \
+            CamOsMemRelease(ptr);                                            \
+            (ptr) = NULL;                                                    \
+            g_s32VenMemAllcReleaseCnt--;                                     \
+        }                                                                    \
+        else                                                                 \
+        {                                                                    \
+            CamOsPrintf("[%s:%u] MemFree ERR\n", __FUNCTION__, (line));      \
+        }                                                                    \
+    } while (0)
+
 typedef enum
 {
     E_CODEC_RET_SUCCESS = 0,
