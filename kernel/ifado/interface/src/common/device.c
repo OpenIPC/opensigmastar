@@ -152,6 +152,7 @@ int MI_DEVICE_Register(MI_DEVICE_Object_t *device)
     if (CAM_OS_IS_ERR(device->this_device))
     {
         err = (int)device->this_device;
+        CAM_OS_CLEAR_BIT(i, device_minors);
         goto out;
     }
 
@@ -204,7 +205,8 @@ void MI_DEVICE_SetTaskExitDone(MI_DEVICE_Object_t *device)
 static int MI_DEVICE_Open(void *handle)
 {
     int                 minor = CamFileOpsGetMinorByHandle(handle);
-    MI_DEVICE_Object_t *o;
+    MI_DEVICE_Object_t *o     = NULL;
+    MI_DEVICE_Object_t *pos;
     MI_DEVICE_File_t *  f;
 
     if (!CamFileOpsIsReadable(handle) || !CamFileOpsIsWritable(handle))
@@ -219,10 +221,11 @@ static int MI_DEVICE_Open(void *handle)
     }
 
     CamOsMutexLock(&device_mtx);
-    CAM_OS_LIST_FOR_EACH_ENTRY(o, &device_list, list)
+    CAM_OS_LIST_FOR_EACH_ENTRY(pos, &device_list, list)
     {
-        if (o->minor == minor)
+        if (pos->minor == minor)
         {
+            o                     = pos;
             f->stClient.pstDevice = o;
             f->stClient.tid       = MI_DEVICE_GetPid();
             f->stClient.pid       = MI_DEVICE_GetTgid();
@@ -231,6 +234,11 @@ static int MI_DEVICE_Open(void *handle)
         }
     }
     CamOsMutexUnlock(&device_mtx);
+    if (!o)
+    {
+        CamOsMemRelease(f);
+        return -ENODEV;
+    }
 
     CamOsConditionTimedWait(&g_miTaskInExitingEvent, !g_bTaskInExiting, MI_DEVICE_EXIT_TIMEOUT_MS);
 
@@ -277,10 +285,11 @@ static int MI_DEVICE_Release(void *handle)
 
 static long MI_DEVICE_Ioctl(unsigned int cmd, unsigned long ptr, void *handle)
 {
-    MI_DEVICE_File_t *  f      = CamFileOpsGetPrivateDataByHandle(handle);
-    int                 findex = CAM_OS_IOC_NR(cmd);
-    MI_DEVICE_Context_t env;
-    long                rval;
+    MI_DEVICE_File_t *        f      = CamFileOpsGetPrivateDataByHandle(handle);
+    int                       findex = CAM_OS_IOC_NR(cmd);
+    MI_DEVICE_IoctlWrapper_t *pstEntry;
+    MI_DEVICE_Context_t       env;
+    long                      rval;
 
     if (CAM_OS_IOC_TYPE(cmd) == MI_DEVICE_IOC_MAGIC)
     {
@@ -288,6 +297,7 @@ static long MI_DEVICE_Ioctl(unsigned int cmd, unsigned long ptr, void *handle)
         {
             return -EIO;
         }
+        pstEntry = &f->stClient.pstDevice->ioctl_table[findex];
     }
     else if (CAM_OS_IOC_TYPE(cmd) == MI_DEVICE_UT_IOC_MAGIC)
     {
@@ -295,8 +305,13 @@ static long MI_DEVICE_Ioctl(unsigned int cmd, unsigned long ptr, void *handle)
         {
             return -EIO;
         }
+        pstEntry = &f->stClient.pstDevice->ut_ioctl_table[findex];
     }
     else
+    {
+        return -EIO;
+    }
+    if (!pstEntry->ioctl_func)
     {
         return -EIO;
     }
@@ -313,7 +328,10 @@ static long MI_DEVICE_Ioctl(unsigned int cmd, unsigned long ptr, void *handle)
         } tr;
         void *arg;
 
-        CamOsCopyFromUpperLayer(&tr, (void *)ptr, sizeof(tr));
+        if (CamOsCopyFromUpperLayer(&tr, (void *)ptr, sizeof(tr)))
+        {
+            return -EFAULT;
+        }
         if (tr.len > CAM_OS_IOC_SIZE(cmd))
         {
             CamOsPrintf(KERN_ERR "write cmd(0x%08x) overflow!", cmd);
@@ -345,7 +363,7 @@ static long MI_DEVICE_Ioctl(unsigned int cmd, unsigned long ptr, void *handle)
         }
         else if (CAM_OS_IOC_DIR(cmd) & CAM_OS_IOC_READ)
         {
-            arg = CamOsMemAlloc(tr.len);
+            arg = CamOsMemCalloc(1, tr.len);
             if (!arg)
             {
                 return -ENOMEM;
@@ -357,47 +375,19 @@ static long MI_DEVICE_Ioctl(unsigned int cmd, unsigned long ptr, void *handle)
             return -EINVAL;
         }
 
-        if (CAM_OS_IOC_TYPE(cmd) == MI_DEVICE_IOC_MAGIC)
+        if (pstEntry->u32IoctlSize && pstEntry->u32IoctlSize != tr.len)
         {
-            if (f->stClient.pstDevice->ioctl_table[findex].u32IoctlSize
-                && f->stClient.pstDevice->ioctl_table[findex].u32IoctlSize != tr.len)
-            {
-                CamOsPrintf(KERN_ERR "[%s][%d]:[%s] tr.len:%d, but ioctl_table[%d].u32IoctlSize:%d.\n", __FUNCTION__,
-                            504, f->stClient.pstDevice->name, tr.len, findex,
-                            f->stClient.pstDevice->ioctl_table[findex].u32IoctlSize);
-                CamOsMemRelease(arg);
-                return -EINVAL;
-            }
-        }
-        else if (CAM_OS_IOC_TYPE(cmd) == MI_DEVICE_UT_IOC_MAGIC)
-        {
-            if (f->stClient.pstDevice->ut_ioctl_table[findex].u32IoctlSize
-                && f->stClient.pstDevice->ut_ioctl_table[findex].u32IoctlSize != tr.len)
-            {
-                CamOsPrintf(KERN_ERR "[%s][%d]:[%s] tr.len:%d, but ioctl_table[%d].u32IoctlSize:%d.\n", __FUNCTION__,
-                            519, f->stClient.pstDevice->name, tr.len, findex,
-                            f->stClient.pstDevice->ut_ioctl_table[findex].u32IoctlSize);
-                CamOsMemRelease(arg);
-                return -EINVAL;
-            }
+            CamOsPrintf(KERN_ERR "[%s]:[%s] tr.len:%d, but ioctl_table[%d].u32IoctlSize:%d.\n", __FUNCTION__,
+                        f->stClient.pstDevice->name, tr.len, findex, pstEntry->u32IoctlSize);
+            CamOsMemRelease(arg);
+            return -EINVAL;
         }
 
         if (tr.socid == 0)
         {
             env.strModuleName = "common";
             env.pstClient     = &f->stClient;
-            if (CAM_OS_IOC_TYPE(cmd) == MI_DEVICE_IOC_MAGIC)
-            {
-                rval = f->stClient.pstDevice->ioctl_table[findex].ioctl_func(&env, arg);
-            }
-            else if (CAM_OS_IOC_TYPE(cmd) == MI_DEVICE_UT_IOC_MAGIC)
-            {
-                rval = f->stClient.pstDevice->ut_ioctl_table[findex].ioctl_func(&env, arg);
-            }
-            else
-            {
-                rval = -EIO;
-            }
+            rval              = pstEntry->ioctl_func(&env, arg);
         }
         else
         {
@@ -413,9 +403,13 @@ static long MI_DEVICE_Ioctl(unsigned int cmd, unsigned long ptr, void *handle)
     }
     else
     {
+        if (pstEntry->u32IoctlSize)
+        {
+            return -EINVAL;
+        }
         env.strModuleName = "common";
         env.pstClient     = &f->stClient;
-        rval              = f->stClient.pstDevice->ioctl_table[findex].ioctl_func(&env, NULL);
+        rval              = pstEntry->ioctl_func(&env, NULL);
     }
 
     if (env.pstRwsem)

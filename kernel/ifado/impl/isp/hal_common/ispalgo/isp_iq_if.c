@@ -372,7 +372,7 @@ MS_S32 DrvAlgo_IF_IQ_GetAPIBypassMode(IqCfgHandle hIq, MI_ISP_IQ_ApiBypassType_t
         return ISP_ERR_NULL_HANDLE;
     }
 
-    if (sBypass->eAPIIndex >= E_API20_MAX)
+    if ((u32)sBypass->eAPIIndex >= E_API20_KERNEL_MAX)
     {
         return -1;
     }

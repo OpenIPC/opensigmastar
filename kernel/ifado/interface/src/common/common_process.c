@@ -283,6 +283,7 @@ MI_S32 MI_COMMON_AddResource(MI_COMMON_ResourceInfo_t *pstResourceInfo)
         if (!pstProcessResourceInfo)
         {
             CamOsPrintf(KERN_ERR "memory not enough to add process resource\n");
+            CamOsTsemUp(&g_ProcessResSemlock);
             return E_MI_ERR_NOMEM;
         }
         CamOsMemset(pstProcessResourceInfo, 0, sizeof(MI_COMMON_ProcessResourceInfo_t));

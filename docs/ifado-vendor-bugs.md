@@ -49,5 +49,27 @@ Locations are relative to `kernel/ifado/`.
 | B | fixed | `impl/isp/mi_isp_impl.c` `MI_ISP_IMPL_DestroyChannel` | The 3A group of a channel with several planes is released twice. |  |
 | B | fixed | `impl/isp/mi_isp_drvcfg.c` `_GetSensorId` | The sensor of the second plane is taken from the first plane's bits. |  |
 | B | fixed | `impl/isp/mi_isp_debug.c` | The plane count is not limited to the array, and failed mappings are used. |  |
-| A | open | `hal/ispmid/common_isp.c` `COMMON_ISP_Close` | Destroying a second channel while the first one streams in realtime mode resets the ISP, and the first channel stops for good. | same in the stock module; realtime mode has only one input, so the second channel has no use there |
+| A | fixed | `hal/ispmid/common_isp.c` `COMMON_ISP_Close` | A channel that was created and never started is not counted, so destroying it resets and switches off the ISP under the channel that streams. | the first channel stopped for good in QEMU on the stock module |
+| B | fixed | `hal/ispalgo/iq_utility.c` `Get_Uniform_Rows_average`, `Get_Color_Ratio` | Auto shading: a perfectly even picture divides by zero and gives a ratio of 0. |  |
+| B | fixed | `hal/ispalgo/iq_utility.c` `Check_Shading_Performance` | The zero check for the vertical samples looks at the horizontal ones. |  |
+| B | fixed | `hal/ifado/ispalgo/iq_api.c` `IQ_API20_SET_WDRCurveFull`, `IQ_API20_SET_WDR_LOC` | `u8GlobalDarkToneEnhance` indexes a 16-entry table without a check. | limited to 15 |
+| B | fixed | `hal/ifado/ispalgo/iq_regset.c` `IQ_Patch_WDRLOC_calc_defog`, `hal/ispalgo/drv_cam_autoexposure_simple.c` | Division by zero when there are no statistics. |  |
 | A | open | `hal/ifado/ispalgo/iq_regset.c` `IQ_CCM_SaturctionCalc` | The colour matrix is changed while it is still being read. | a fix changes the colours of existing tuning files; needs a picture comparison on a camera |
+
+## Common
+
+| Class | Status | Location | Problem | Note |
+|---|---|---|---|---|
+| A | fixed | `interface/src/common/device.c` `MI_DEVICE_Ioctl` | A failed copy of the ioctl header is ignored, and the stack contents are used as address and length. |  |
+| A | fixed | `interface/src/common/device.c` `MI_DEVICE_Ioctl` | A test ioctl without an argument runs the entry of the normal table, and an entry without a function is called. |  |
+| A | fixed | `interface/src/common/device.c` `MI_DEVICE_Ioctl` | An ioctl that needs a structure is run with a NULL pointer when the caller passes none. | -EINVAL now |
+| A | fixed | `interface/src/common/device.c` `MI_DEVICE_Ioctl` | The buffer of a read ioctl is not cleared, so kernel heap contents reach the application when the call fails. |  |
+| B | fixed | `interface/src/common/device.c` `MI_DEVICE_Open` | Opening a minor number without a device uses the list head as a device. |  |
+| B | fixed | `interface/src/common/device.c` `MI_DEVICE_Register` | The minor number stays taken when the device node cannot be created. |  |
+| B | fixed | `interface/src/common/common_process.c` `MI_COMMON_AddResource` | The process list stays locked when an allocation fails. |  |
+| A | fixed | `impl/common/mi_common_cjson.c` `_getAllPath` | Paths of up to 128 characters are copied into 64 bytes on the stack. |  |
+| B | fixed | `impl/common/mi_common_cjson.c` `mi_common_CjsonLoad` | A file that cannot be opened is still read and closed. |  |
+| B | fixed | `impl/common/mi_common_cjson.c` `mi_common_CjsonAddCustomerCjson` | The parsed file is lost when the list entry cannot be allocated. |  |
+| A | fixed | `impl/common/mi_common_modparam.c` `mi_common_ModParamDelete` | The pointer to the freed settings stays set; writing a bad path to /proc/mi_modules/mi_common/modparam leaves later readers with freed memory. |  |
+| A | fixed | `impl/common/mi_common_modparam.c` `MI_COMMON_MODPARAM_GETSTRING` | The buffer size is ignored, and a value that is not a string is printed through NULL. |  |
+| A | fixed | `impl/scl/mi_scl_modparam.c`, `impl/ai/mi_ai_impl.c` | Arrays of the JSON settings are read with the size in bytes as the number of entries. |  |

@@ -5014,6 +5014,7 @@ MS_BOOL COMMON_ISP_Close(MS_U32 uDevId, MS_U32 uChnId)
     u32 u32Val;
     DRV_ISP_HANDLE stDRVISPHANDLE;
     MS_U32 stMSU32;
+    MS_U32 nOthers;
     IspCloseState_e eIspCloseState;
     int s32Val;
     CommonIspChData_t *pIspChData;
@@ -5040,6 +5041,7 @@ MS_BOOL COMMON_ISP_Close(MS_U32 uDevId, MS_U32 uChnId)
         {
             COMMON_ISP_CmdqPreSwitchMode(pIspChData->_uIspDevId, (MHAL_CMDQ_CmdqInterface_t *)0, E_ISP_CMDQ_IF_CB_RIU);
             stMSU32 = COMMON_ISP_ChnOpenedNum(pIspChData->_uIspDevId);
+            nOthers = stMSU32 - (pIspChData->_bIspChnEn != 0);
             u32Val = IspLogGetEn();
             if (u32Val & 1)
             {
@@ -5048,7 +5050,7 @@ MS_BOOL COMMON_ISP_Close(MS_U32 uDevId, MS_U32 uChnId)
             }
             COMMON_ISP_UnRegisterCallbackAPI(pIspChData);
             bVal = COMMON_ISP_IsRealtimeMode(pIspChData->_eIspRunMode, ~E_MHAL_ISP_INPUT_MODE_INVALID);
-            if ((bVal == 0) && (stMSU32 > 1))
+            if ((nOthers != 0) && ((bVal == 0) || (pIspChData->_bIspChnEn == 0)))
             {
             next:
                 eIspCloseState = E_ISP_CLOSE_STATE_DISABLE;
@@ -5060,7 +5062,7 @@ MS_BOOL COMMON_ISP_Close(MS_U32 uDevId, MS_U32 uChnId)
                 COMMON_ISP_CmdqDeInit(pIspChData->_uIspDevId);
                 IspFrameCtxtRingBufFlush(g_stCommonIspDev[pIspChData->_uIspDevId].hProcFrameQueueHnd);
                 DRV_ISP_WORK_ThreadWqFlush(pIspChData->_uIspDevId);
-                if (stMSU32 > 1)
+                if (nOthers != 0)
                     goto next;
                 eIspCloseState = E_ISP_CLOSE_STATE_DESTROY;
             }

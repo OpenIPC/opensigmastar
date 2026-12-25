@@ -43,7 +43,10 @@ MS_S32 DrvDoAe(AeHandle _handle, AeInput_t *input_param, AeOutput_t *output_para
     {
         avg += input_param->avgs[n].y;
     }
-    avg /= max;
+    if (max != 0)
+    {
+        avg /= max;
+    }
 
     output_param->AvgYx10 = avg * 10;
     output_param->SensorGain = input_param->SensorGain;

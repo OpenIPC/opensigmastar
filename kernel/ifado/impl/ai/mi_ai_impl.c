@@ -1165,7 +1165,7 @@ MI_S32 MI_AI_IMPL_CheckAndPrintModulePara(void)
     MI_COMMON_MODPARAM_GETVALUE("E_MI_MODULE_ID_AI", "bUsedDmaInterrupt", E_MI_MODPARAMTYPE_MI_BOOL, &bUsedDmaInterrupt);
     MI_COMMON_MODPARAM_GETVALUE("E_MI_MODULE_ID_AI", "ThreadPriority", E_MI_MODPARAMTYPE_MI_S32, &ThreadPriority);
     MI_COMMON_MODPARAM_GETVALUE("E_MI_MODULE_ID_AI", "DmaBufferSize", E_MI_MODPARAMTYPE_MI_S32, &DmaBufferSize);
-    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_AI", "TriggerIntervalMs", E_MI_MODPARAMTYPE_MI_U32, sizeof(TriggerIntervalMs), TriggerIntervalMs, &u32ArraySize);
+    MI_COMMON_MODPARAM_GETARRAY("E_MI_MODULE_ID_AI", "TriggerIntervalMs", E_MI_MODPARAMTYPE_MI_U32, sizeof(TriggerIntervalMs) / sizeof(TriggerIntervalMs[0]), TriggerIntervalMs, &u32ArraySize);
     MI_BUG_ON(1815, u32ArraySize > AI_MAX_DEV_NUM);
     if (u32ArraySize == 0)
     {
