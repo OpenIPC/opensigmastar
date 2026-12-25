@@ -16,6 +16,12 @@ void HAL_SCL_IRQ_ForceCmdqIrqEn(MI_BOOL bEn, void *pvCtx, HAL_SCL_UTILITY_RegMod
 
 void HAL_SCL_IRQ_CmdqIntMskEn(MI_BOOL bEn, HAL_SCL_COMMON_InModeType_e enHalInMode, void *pvCtx, HAL_SCL_UTILITY_RegModeType_e enRegMd);
 
+void HAL_SCL_IRQ_CmdqIrqClear(HAL_SCL_COMMON_InModeType_e enHalInMode, void *pvCtx, HAL_SCL_UTILITY_RegModeType_e enRegMd);
+
+void HAL_SCL_IRQ_CmdqMaskAll(void);
+
+MI_U16 HAL_SCL_IRQ_GetFenceId(MHalVpeSclIrq_t *pstIrq);
+
 MI_U64 HAL_SCL_IRQ_GetFlag(HAL_SCL_COMMON_InModeType_e enHalInMode);
 
 void HAL_SCL_IRQ_Init(void);
