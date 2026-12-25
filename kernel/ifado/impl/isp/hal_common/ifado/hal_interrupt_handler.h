@@ -6,6 +6,27 @@
 #include "hal_isp.h"
 #include "ms_platform.h"
 
+typedef enum
+{
+    E_INT_P0_VIF_FS_RISING = 0,
+    E_INT_P0_VIF_FS_FALLING = 1,
+    E_INT_P1_VIF_FS_RISING = 2,
+    E_INT_P1_VIF_FS_FALLING = 3,
+    E_INT_P2_VIF_FS_RISING = 4,
+    E_INT_P2_VIF_FS_FALLING = 5,
+    E_INT_P0_FIFO_FULL = 6,
+    E_INT_P1_FIFO_FULL = 7,
+    E_INT_P2_FIFO_FULL = 8,
+    E_INT_ISP_BUSY_RISING_EDGE = 9,
+    E_INT_ISP_BUSY_FALLING_EDGE = 10,
+    E_INT_P3_FIFO_FULL = 11,
+    E_INT_P0_ISPIF_VSYNC = 12,
+    E_INT_P1_ISPIF_VSYNC = 13,
+    E_INT_P0_VSYNC_ERR = 14,
+    E_INT_P1_VSYNC_ERR = 15,
+    E_ISP_INT_MAX = 16,
+} ISP_INT_STATUS_e;
+
 typedef struct
 {
     u32 nIspIntCnt[16];

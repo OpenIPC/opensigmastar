@@ -233,7 +233,7 @@ typedef struct
     MS_U16 GMBlendRatio;
     MS_U32 HdrRatio;
     MS_U32 HdrRatio1;
-} __attribute__((packed, aligned(4))) AeOutput_t;
+} __attribute__((aligned(4))) AeOutput_t;
 
 typedef struct
 {

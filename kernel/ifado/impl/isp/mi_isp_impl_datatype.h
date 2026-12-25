@@ -1,8 +1,11 @@
-#ifndef _MI_ISP_IMPL_DATATYPE_H_
-#define _MI_ISP_IMPL_DATATYPE_H_
+#ifndef _IMPL_ISP_MI_ISP_IMPL_DATATYPE_H_
+#define _IMPL_ISP_MI_ISP_IMPL_DATATYPE_H_
 
+#include "mi_common_datatype.h"
 #include "../../interface/include/isp/mhal_vpe_isp.h"
+#include "mi_isp_datatype.h"
 #include "../../interface/include/isp/mi_isp_internal.h"
+#include "mi_sys_datatype.h"
 #include "../../interface/include/sys/mi_sys_internal.h"
 #include "../../interface/include/sys/mi_sys_internal_rel.h"
 #include "../common/hal_common/mhal_common.h"
@@ -15,12 +18,6 @@
 #include "hal_common/ifado/hal_mload.h"
 #include "hal_common/isp_utility.h"
 #include "hal_common/libcamera_private.h"
-#include "mi_common_datatype.h"
-#include "mi_isp_datatype.h"
-#include "mi_sys_datatype.h"
-
-struct CamOsHListNode_t;
-struct CamOsListHead_t;
 
 typedef enum
 {
@@ -115,7 +112,7 @@ struct MI_ISP_IMPL_BuffInfo_s
     MI_SYS_FrameScanMode_e eFrameScanMode;
     MI_BOOL bCrcCheck;
     MI_SYS_PixelFormat_e ePixelFormat;
-    MI_ISP_IMPL_PlaneBuffInfo_t stPlaneBuffInfo[8];
+    MI_ISP_IMPL_PlaneBuffInfo_t stPlaneBuffInfo[MI_SYS_MAX_SUB_PLANE_CNT];
     MI_SYS_WindowSize_t stInputWinAlign;
     MI_U16 u16InputStrideAlign;
     MI_U32 u32SequenceNumber;
@@ -154,7 +151,6 @@ struct MI_ISP_IMPL_IsrAttr_s
     MI_U32 u323DNRVFCFailCnt;
     MI_U32 u32FifoFullCnt;
     MI_U64 u64FrameDoneTime;
-    MI_U64 u64LastFrameDoneTime;
     MHalVpeIspIrqStatus_e eIspIrqStatus;
 };
 
@@ -325,7 +321,7 @@ struct MI_ISP_IMPL_PassRes_s
     MI_ISP_CHANNEL chnId;
     MI_ISP_IMPL_PassId_e ePassId;
     MI_ISP_IMPL_PassInputRes_t stInputPortRes[1];
-    MI_ISP_IMPL_PassOutputRes_t stOutputPortRes[4];
+    MI_ISP_IMPL_PassOutputRes_t stOutputPortRes[2];
     MI_ISP_IMPL_PassSeg_t stPassSeg;
     MHalIspWaitDoneNode_e eWaitNode;
     MI_U32 u32PassSegFuncMask;
@@ -401,10 +397,10 @@ struct MI_ISP_IMPL_SubChnRes_s
     MI_BOOL bNeedIspInputCfg;
     MI_BOOL bNeedIspSTACfg;
     MI_BOOL bNeedIspPDAFCfg;
-    MI_BOOL bNeedIspHdrCfg;
     MI_BOOL bNeedIspAckTieCfg;
     MI_BOOL bDiEnable;
     MI_BOOL bLdcEnable;
+    MI_U32 au32Reserved0[6];
     MI_U16 u16RdmaStartX;
     MHalVpeBindWdmaID_e eWdmaId;
     MI_SYS_CompressMode_e eCompressMode;
@@ -421,7 +417,6 @@ struct MI_ISP_IMPL_SubChnRes_s
     MI_U32 u32PlaneIndexShift;
     MI_BOOL bHwReset;
     MHalIspAllocPhyMem_t stMhalIspAlloc;
-    MI_U64 u64RotPtsSave;
 };
 
 typedef struct MI_ISP_IMPL_SubChnRes_s MI_ISP_IMPL_SubChnRes_t;
@@ -448,13 +443,12 @@ struct MI_ISP_IMPL_ChnRes_s
     MI_ISP_Overlap_e eOverlap;
     MI_ISP_IMPL_ChnMutexInfo_t stChnMutexInfo[4];
     MI_ISP_IMPL_PortRes_t stInPortRes[1];
-    MI_ISP_IMPL_PortRes_t stOutPortRes[4];
+    MI_ISP_IMPL_PortRes_t stOutPortRes[2];
     MI_ISP_IMPL_PrePassRes_t stIspPrePassRes;
     MI_ISP_IMPL_UserPassRes_t stIspUserPassRes;
     MI_ISP_IMPL_PostPassRes_t stIspPostPassRes;
     MI_U32 u32TotalMultiChnNum;
     MI_U32 u32SnrFlag;
-    MI_U16 u16IrFlagSave;
     MI_ISP_IMPL_ZoomInfo_t stZoomInfo;
     MI_ISP_CustSegAttr_t stCustSegAttr;
     MI_U32 u32SkipPass;
@@ -462,7 +456,7 @@ struct MI_ISP_IMPL_ChnRes_s
     MI_ISP_IMPL_PassId_e eLastPass;
     MI_ISP_IMPL_PassId_e eFirstConfigPass;
     MI_ISP_IMPL_PassId_e eLastConfigPass;
-    MI_ISP_IMPL_PlaneRes_t stPlaneRes[8];
+    MI_ISP_IMPL_PlaneRes_t stPlaneRes[2];
     MI_U32 u32MultidevTotalPlanenum;
     MI_U8 u8SensorPadMap[8];
 };
@@ -493,8 +487,8 @@ typedef struct MI_ISP_IMPL_LdcFuncCB_s MI_ISP_IMPL_LdcFuncCB_t;
 struct MI_ISP_IMPL_DevRes_s
 {
     MI_ISP_IMPL_CallBackList_t stCallBackListHead[2];
-    MI_ISP_IMPL_IqApiData_t stSetIqApiData[8];
-    MI_ISP_IMPL_IqApiData_t stGetIqApiData[8];
+    MI_ISP_IMPL_IqApiData_t stSetIqApiData[7];
+    MI_ISP_IMPL_IqApiData_t stGetIqApiData[7];
     MI_BOOL bCreate;
     MI_ISP_DEV devId;
     MI_SYS_DRV_HANDLE hMiDev;
@@ -516,9 +510,9 @@ struct MI_ISP_IMPL_DevRes_s
     MI_BOOL bEnableRTPMSTR;
     MI_ISP_DEV mainDevId;
     MI_U32 au32SubDevId[1];
-    MI_ISP_IMPL_ChnRes_t *pstChnRes[4];
-    CamOsRwsem_t *pstIspChnnRwMutex[4];
-    MI_ISP_IMPL_MhalIspChnRes_t stMhalIspChnRes[8];
+    MI_ISP_IMPL_ChnRes_t *pstChnRes[3];
+    CamOsRwsem_t *pstIspChnnRwMutex[3];
+    MI_ISP_IMPL_MhalIspChnRes_t stMhalIspChnRes[7];
 };
 
 typedef struct MI_ISP_IMPL_DevRes_s MI_ISP_IMPL_DevRes_t;
@@ -548,9 +542,9 @@ struct MI_ISP_IMPL_DevDbgAttr_s
     MI_U32 u32ChnMaxNumber;
     MI_ISP_IMPL_CallusermodeCfg_t stCmdqTimeoutDbgCfg[1];
     MI_U64 u64PmTimeoutLatencyNS;
-    MI_U8 au8SensorPadMap[4][8];
-    MI_U32 u32ChnDbgLv[4][3];
-    MI_U8 au8ChnMaxEnqTasks[4];
+    MI_U8 au8SensorPadMap[3][8];
+    MI_U32 u32ChnDbgLv[3][3];
+    MI_U8 au8ChnMaxEnqTasks[3];
 };
 
 typedef struct MI_ISP_IMPL_DevDbgAttr_s MI_ISP_IMPL_DevDbgAttr_t;
@@ -585,7 +579,6 @@ struct MI_ISP_IMPL_ModuleRes_s
     CamOsTsem_t stDumpTask_semlock;
     CamOsThread hDumptaskThread;
     CamOsTsem_t stIqApiData_hash_semphore;
-    CamOsMemCache_t stBuffInfoCachep;
     MI_ISP_IMPL_LdcFuncCB_t stLdcFuncCB[1];
 };
 
