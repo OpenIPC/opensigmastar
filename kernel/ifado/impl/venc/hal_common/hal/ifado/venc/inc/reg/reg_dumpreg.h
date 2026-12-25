@@ -16,7 +16,7 @@ struct _reg_reg_ven_dumpreg_
     uint8 reg_ven_frame_channel;
     uint8 reg_ven_cur_buf_mode;
     uint8 reg_ven_cur_frm_idx;
-    uint8 reg_scl_frm_idx;
+    uint8 reg_ven_dump_done;
     uint32 reg_ven_frame_type;
     uint32 reg_ven_enc_blk_cnt;
     uint32 reg_ven_intc_irq;

@@ -6,6 +6,8 @@
 
 E_CODEC_RET HalVencDpbManaOneFrame(ST_HalSeqParam *pstSeqParam, ST_HalFrameParam *pstFrameParam);
 
+E_CODEC_RET HalVencDpbUpdateFrame(ST_HalSeqParam *pstSeqParam, ST_HalFrameParam *pstFrameParam);
+
 E_CODEC_RET HalVencDpbDoneFrame(ST_HalSeqParam *pstSeqParam, ST_HalFrameParam *pstFrameParam, ST_HalCurFrameDoneInfo *pstFrmDoneInfo);
 
 E_CODEC_RET HalVencDpbInit(ST_HalSeqParam *pstSeqParam);

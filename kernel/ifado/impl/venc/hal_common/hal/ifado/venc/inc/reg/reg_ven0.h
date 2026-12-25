@@ -1947,7 +1947,11 @@ struct _reg_reg_ven0_
             uint32 reg_ven_sad_en : 1;
             uint32 reg_ven_mc_en : 1;
             uint32 reg_ven_cur_face_en : 1;
-            uint32 module_en_rsvd_12 : 20;
+            uint32 reg_ven_sad_ld_en : 1;
+            uint32 reg_ven_inter_frame_en : 1;
+            uint32 reg_ven_ref_block_en : 1;
+            uint32 reg_ven_ref_ld_en : 1;
+            uint32 module_en_rsvd_16 : 16;
         };
         uint32 module_en;
     };

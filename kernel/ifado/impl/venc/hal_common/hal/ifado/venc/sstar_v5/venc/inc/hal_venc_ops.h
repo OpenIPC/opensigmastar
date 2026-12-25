@@ -4,6 +4,8 @@
 #include "../../../../../common/inc/mhve_def.h"
 #include "hal_venc_common.h"
 
+E_CODEC_RET HalVencOpsCalcFixedBw(ST_HalSeqParam *pstSeqParam);
+
 E_CODEC_RET HalVenOpsCaculateTmvpScale(ST_HalSeqParam *pstSeqParam, ST_HalFrameParam *pstFrameParam);
 
 E_CODEC_RET HalVencOpsVenCfg(ST_HalSeqParam *pstHalSeqParams, ST_HalFrameParam *pstHalFrameParams);
