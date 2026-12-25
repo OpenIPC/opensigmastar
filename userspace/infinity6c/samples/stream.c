@@ -295,23 +295,10 @@ static int encoder_create(struct stream *s)
 	}
 	if (CALL(MI_VENC_CreateChn(s->dev, s->chn, &attr)))
 		return -1;
-	return s->port ? 0 : CALL(MI_VENC_SetInputSourceConfig(s->dev, s->chn, &source));
-}
-
-static int encoder_start(struct stream *s)
-{
-	MI_SYS_ChnPort_t src = PORT(SCL, 0, 0, s->port), dst = PORT(VENC, s->dev, s->chn, 0);
-
-	if (encoder_create(s))
-		return -1;
-	if (s->port ? CALL(bind_ports(src, dst, s->fps, E_MI_SYS_BIND_TYPE_FRAME_BASE, 0))
-		    : CALL(bind_ports(src, dst, s->fps, E_MI_SYS_BIND_TYPE_HW_RING, cap_h)))
-		return -1;
-	if (CALL(MI_VENC_StartRecvPic(s->dev, s->chn)))
-		return -1;
-	s->stop = 0;
-	s->on = !pthread_create(&s->thread, NULL, pull, s);
-	return s->on ? 0 : -1;
+	if (s->port || !CALL(MI_VENC_SetInputSourceConfig(s->dev, s->chn, &source)))
+		return 0;
+	CALL(MI_VENC_DestroyChn(s->dev, s->chn));
+	return -1;
 }
 
 static void encoder_halt(struct stream *s)
@@ -325,6 +312,29 @@ static void encoder_halt(struct stream *s)
 		usleep(10000);
 	}
 	call("MI_VENC_StopRecvPic", ret);
+}
+
+static int encoder_start(struct stream *s)
+{
+	MI_SYS_ChnPort_t src = PORT(SCL, 0, 0, s->port), dst = PORT(VENC, s->dev, s->chn, 0);
+
+	if (encoder_create(s))
+		return -1;
+	if (s->port ? CALL(bind_ports(src, dst, s->fps, E_MI_SYS_BIND_TYPE_FRAME_BASE, 0))
+		    : CALL(bind_ports(src, dst, s->fps, E_MI_SYS_BIND_TYPE_HW_RING, cap_h)))
+		goto destroy;
+	if (CALL(MI_VENC_StartRecvPic(s->dev, s->chn)))
+		goto unbind;
+	s->stop = 0;
+	s->on = !pthread_create(&s->thread, NULL, pull, s);
+	if (s->on)
+		return 0;
+	encoder_halt(s);
+unbind:
+	CALL(unbind_ports(src, dst));
+destroy:
+	CALL(MI_VENC_DestroyChn(s->dev, s->chn));
+	return -1;
 }
 
 static void encoder_stop(struct stream *s)
@@ -508,7 +518,10 @@ int main(int argc, char **argv)
 			continue;
 		next += (double)seconds / (restarts + 1);
 		encoder_stop(&streams[MAIN]);
-		encoder_start(&streams[MAIN]);
+		if (encoder_start(&streams[MAIN])) {
+			streams[MAIN].errors++;
+			next = end;
+		}
 	}
 	end = now();
 
