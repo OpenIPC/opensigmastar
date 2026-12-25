@@ -39,8 +39,6 @@ struct MI_IVE_DEBUG_ModDbgParam_s
     MI_IVE_DEBUG_StatParam_t stDbgStat;
     MI_U32 u32TimeoutCnt;
     ive_ioc_config stTimeoutCfg[8];
-    MI_PHY u64DebugMemPa[256];
-    void *pDebugMemUsrVa[256];
     void *pDebugMemKnlVa[256];
     CamOsMutex_t stChnMutex[256];
     MI_IVE_DEBUG_ProcfsOps_t *pstIveProcfsOps;
