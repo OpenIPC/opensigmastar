@@ -70,7 +70,7 @@ static MI_S32 _DRV_SENSOR_IF_SetCsiPatGen(MI_U32 nSNRPadID, MI_U16 lane, u8 u8En
 #define SNR_PAD_CHECK(pad) \
     do \
     { \
-        if ((pad) > SENSOR_IF_SNRPAD_NUM) \
+        if ((MI_U32)(pad) >= SENSOR_IF_SNRPAD_NUM) \
         { \
             SNR_LOG(SNR_LOG_ERR, "SNRPAD over range 0~%d!!\n", SENSOR_IF_SNRPAD_NUM - 1); \
             return -1; \
@@ -87,8 +87,15 @@ static MI_S32 _DRV_SENSOR_IF_SetCsiPatGen(MI_U32 nSNRPadID, MI_U16 lane, u8 u8En
         } \
     } while (0)
 
+static ss_cus_sensor *_DRV_SENSOR_IF_GetPlaneHandle(MI_U32 nSNRPadID, MI_U32 nPlaneID)
+{
+    return nPlaneID < SENSOR_IF_PLANE_NUM ? g_astDrvSensorCtx[nSNRPadID].pSensorHandle[nPlaneID + 1] : NULL;
+}
+
 static int _DRV_SENSOR_IF_SetParllelPinPol(MI_U32 nSNRPadID, MI_U32 HsyncPol, MI_U32 VsyncPol)
 {
+    SNR_PAD_CHECK(nSNRPadID);
+
     g_astDrvSensorCtx[nSNRPadID].tSyncAttr.HsyncPol = HsyncPol;
     g_astDrvSensorCtx[nSNRPadID].tSyncAttr.VsyncPol = VsyncPol;
 
@@ -122,6 +129,8 @@ static s32 _DrvSensorNucModeCtrl(u32 idx, CUS_NUC_MODE_CTRL_ID_e eCtl, void *pPa
 
 MI_S32 _DRV_SENSOR_IF_SetUserDefInfo(u32 idx, CUS_UserDefSnrInfo_t stUserDefInfo)
 {
+    SNR_PAD_CHECK(idx);
+
     CamOsMemcpy(&g_stUserDefInfo[idx], &stUserDefInfo, sizeof(CUS_UserDefSnrInfo_t));
 
     return 0;
@@ -350,6 +359,8 @@ static MI_S32 _DRV_SENSOR_IF_SetCsiClk(MI_U32 idx, CUS_CSI_CLK eClk)
 
 MI_S32 DRV_SENSOR_IF_GetUserDefInfo(u32 idx, CUS_UserDefSnrInfo_t *pstUserDefInfo)
 {
+    SNR_PAD_CHECK(idx);
+
     CamOsMemcpy(pstUserDefInfo, &g_stUserDefInfo[idx], sizeof(CUS_UserDefSnrInfo_t));
 
     return 0;
@@ -668,6 +679,8 @@ int DRV_SENSOR_IF_SetExternalConfig(int u32SnrPad, int eHwClass, MI_SYSCFG_SENSO
     MI_SYSCFG_SENSOR_ExternalPadMuxConfig_t *pstPadMuxConfig;
     u32 i;
     u32 nPadModeID;
+
+    SNR_PAD_CHECK(u32SnrPad);
 
     switch (eHwClass)
     {
@@ -1071,15 +1084,13 @@ MI_S32 DRV_SENSOR_IF_GetPlaneInfo(MI_U32 nSNRPadID, MI_U32 nPlaneID, MI_SNR_Plan
 {
     ss_cus_sensor *pSensor;
     cus_camsensor_res *pSnrRes;
-    MI_U32 nOffset;
     MI_U8 nPlaneMode;
     MI_U8 bSetPixel = 1;
 
     SNR_PAD_CHECK(nSNRPadID);
 
     nPlaneMode = g_astDrvSensorCtx[nSNRPadID].nPlaneMode;
-    nOffset = nPlaneMode ? nPlaneID + 1 : 0;
-    pSensor = g_astDrvSensorCtx[nSNRPadID].pSensorHandle[nOffset];
+    pSensor = nPlaneMode ? _DRV_SENSOR_IF_GetPlaneHandle(nSNRPadID, nPlaneID) : g_astDrvSensorCtx[nSNRPadID].pSensorHandle[0];
     if (!pSensor)
     {
         SNR_LOG(SNR_LOG_ERR, "[%s] No Sensor handle at plane %d\n", __FUNCTION__, nPlaneID);
@@ -1253,6 +1264,8 @@ MI_S32 DRV_SENSOR_IF_Release(MI_U32 nSNRPadID)
 {
     MI_U32 i;
     MI_U32 nOffset;
+
+    SNR_PAD_CHECK(nSNRPadID);
 
     if (g_astDrvSensorCtx[nSNRPadID].pSensorHandle[0])
     {
@@ -1745,7 +1758,7 @@ MI_S32 DRV_SENSOR_IF_GetAnadecSrcAttr(MI_U32 nSNRPadID, MI_U32 nPlaneID, MI_SNR_
 
     nPlaneMode = g_astDrvSensorCtx[nSNRPadID].nPlaneMode;
     if (nPlaneMode)
-        pSensor = g_astDrvSensorCtx[nSNRPadID].pSensorHandle[nPlaneID + 1];
+        pSensor = _DRV_SENSOR_IF_GetPlaneHandle(nSNRPadID, nPlaneID);
     else
         pSensor = g_astDrvSensorCtx[nSNRPadID].pSensorHandle[0];
 
@@ -1867,7 +1880,7 @@ MI_S32 DRV_SENSOR_IF_SetAnadecSrcAttr(MI_U32 nSNRPadID, MI_U32 nPlaneID, MI_SNR_
     nPlaneMode = g_astDrvSensorCtx[nSNRPadID].nPlaneMode;
     if (nPlaneMode)
     {
-        pSensor = g_astDrvSensorCtx[nSNRPadID].pSensorHandle[nPlaneID + 1];
+        pSensor = _DRV_SENSOR_IF_GetPlaneHandle(nSNRPadID, nPlaneID);
         if (pSensor && pSensor->pCus_sensor_SetSrcAttr)
         {
             if (pSensor->pCus_sensor_SetSrcAttr(pSensor, nPlaneID, &stBt656SrcType) != 0)
@@ -2025,6 +2038,7 @@ MI_S32 DRV_SENSOR_IF_I2cRead(MI_U32 eSNRPADId, SensorI2cParam_t *pParam)
     MI_U16 u16Data = 0;
     i2c_handle_t tHnd;
     app_i2c_cfg tCfg;
+    MI_S32 nRet;
 
     tCfg.mode = I2C_NORMAL_MODE;
     tCfg.speed = pParam->u32I2cSpeed;
@@ -2045,20 +2059,26 @@ MI_S32 DRV_SENSOR_IF_I2cRead(MI_U32 eSNRPADId, SensorI2cParam_t *pParam)
             tCfg.fmt = I2C_FMT_A16D16;
     }
 
-    tHnd.pdata = g_astDrvSensorCtx[eSNRPADId].pSensorHandle[0];
+    SNR_PAD_CHECK(eSNRPADId);
+
+    tHnd.pdata = g_astDrvSensorCtx[eSNRPADId].pSensorHandle[0] ? g_astDrvSensorCtx[eSNRPADId].pSensorHandle[0] : g_astDrvSensorCtx[eSNRPADId].pSensorHandle[1];
+    if (!tHnd.pdata)
+        return -1;
+
     DRV_SENSOR_I2C_Attach(eSNRPADId, &tHnd);
     tHnd.i2c_open(&tHnd, &tCfg);
-    tHnd.i2c_rx(&tHnd, &tCfg, pParam->u32Reg, &u16Data);
+    nRet = tHnd.i2c_rx(&tHnd, &tCfg, pParam->u32Reg, &u16Data);
     tHnd.i2c_close(&tHnd);
     pParam->u32Data = u16Data;
 
-    return 0;
+    return nRet;
 }
 
 MI_S32 DRV_SENSOR_IF_I2cWrite(MI_U32 eSNRPADId, const SensorI2cParam_t *pParam)
 {
     i2c_handle_t tHnd;
     app_i2c_cfg tCfg;
+    MI_S32 nRet;
 
     tCfg.mode = I2C_NORMAL_MODE;
     tCfg.speed = pParam->u32I2cSpeed;
@@ -2079,13 +2099,18 @@ MI_S32 DRV_SENSOR_IF_I2cWrite(MI_U32 eSNRPADId, const SensorI2cParam_t *pParam)
             tCfg.fmt = I2C_FMT_A16D16;
     }
 
-    tHnd.pdata = g_astDrvSensorCtx[eSNRPADId].pSensorHandle[0];
+    SNR_PAD_CHECK(eSNRPADId);
+
+    tHnd.pdata = g_astDrvSensorCtx[eSNRPADId].pSensorHandle[0] ? g_astDrvSensorCtx[eSNRPADId].pSensorHandle[0] : g_astDrvSensorCtx[eSNRPADId].pSensorHandle[1];
+    if (!tHnd.pdata)
+        return -1;
+
     DRV_SENSOR_I2C_Attach(eSNRPADId, &tHnd);
     tHnd.i2c_open(&tHnd, &tCfg);
-    tHnd.i2c_tx(&tHnd, &tCfg, pParam->u32Reg, pParam->u32Data);
+    nRet = tHnd.i2c_tx(&tHnd, &tCfg, pParam->u32Reg, pParam->u32Data);
     tHnd.i2c_close(&tHnd);
 
-    return 0;
+    return nRet;
 }
 
 s32 DrvSensorSetEarlyInitSetting(u32 nSNRPadID, EarlyInitSensorInfo_t *tEarlyInfo)
@@ -2165,7 +2190,7 @@ MI_S32 DRV_SENSOR_IF_GetSnrInfo(MI_U32 eSNRPADId, MI_SNR_INTERNAL_Info_t *pstSnr
     SensorInfo_t tInfo;
     MI_SNR_Res_t res;
     cus_camsensor_res *nRes = NULL;
-    MI_U8 nPlaneMode = g_astDrvSensorCtx[eSNRPADId].nPlaneMode;
+    MI_U8 nPlaneMode;
     MI_U8 nPlane;
     ss_cus_sensor *pSensor;
     MI_U32 u32fps = 0;
@@ -2180,6 +2205,7 @@ MI_S32 DRV_SENSOR_IF_GetSnrInfo(MI_U32 eSNRPADId, MI_SNR_INTERNAL_Info_t *pstSnr
         return -1;
     }
 
+    nPlaneMode = g_astDrvSensorCtx[eSNRPADId].nPlaneMode;
     if (nPlaneMode)
     {
         for (nPlane = 0; nPlane < SENSOR_IF_PLANE_NUM; nPlane++)
@@ -2209,7 +2235,7 @@ MI_S32 DRV_SENSOR_IF_GetSnrInfo(MI_U32 eSNRPADId, MI_SNR_INTERNAL_Info_t *pstSnr
         }
     }
 
-    if (DRV_SENSOR_IF_GetFPS(eSNRPADId, &u32fps) != 0)
+    if (!nRes || DRV_SENSOR_IF_GetFPS(eSNRPADId, &u32fps) != 0)
         return -1;
 
     pstSnrInfo->stActiveRect.u16X = nRes->u16crop_start_x;
@@ -2243,6 +2269,12 @@ int DRV_SENSOR_IF_SetDev2SnrPadMap(u8 nVifGroup, u8 nVifDev, u8 nSnrPad, u8 nPla
 
     SNR_LOG(SNR_LOG_DBG, "[%s]VIFGroup%d VIFDev%d to SnrPad[%d], plane%d\n", __FUNCTION__, nVifGroup, nVifDev, nSnrPad, nPlaneId);
 
+    if (nVifGroup >= SENSOR_IF_SNRPAD_NUM)
+    {
+        SNR_LOG(SNR_LOG_ERR, "[%s] pad %d has no VIF group\n", __FUNCTION__, nSnrPad);
+        return -1;
+    }
+
     nVifSubDev = nVifDev % SENSOR_IF_DEV_PER_GROUP;
     g_astDrvSnrVifDev2SnrPadMap[nVifGroup].snr_pad = nSnrPad;
     g_astDrvSnrVifDev2SnrPadMap[nVifGroup].plane_id[nVifSubDev] = nPlaneId;
@@ -2252,7 +2284,7 @@ int DRV_SENSOR_IF_SetDev2SnrPadMap(u8 nVifGroup, u8 nVifDev, u8 nSnrPad, u8 nPla
 
 int DRV_SENSOR_IF_Dev2SnrPadId(u8 nVifGroup, u8 nVifDev, u8 *nSnrPad, u8 *nPlaneId)
 {
-    if (g_astDrvSnrVifDev2SnrPadMap[nVifGroup].snr_pad == 0xff)
+    if (nVifGroup >= SENSOR_IF_SNRPAD_NUM || g_astDrvSnrVifDev2SnrPadMap[nVifGroup].snr_pad >= SENSOR_IF_SNRPAD_NUM)
     {
         *nSnrPad = 0xff;
         *nPlaneId = 0xff;
@@ -2270,7 +2302,6 @@ MI_S32 DRV_SENSOR_IF_GetPlaneInfoByChn(MI_U32 nChn, SensorPlaneInfo_t *pInfo)
 {
     ss_cus_sensor *pSensor;
     cus_camsensor_res *pSnrRes;
-    MI_U32 nOffset;
     MI_S32 ret = 0;
     MI_U8 nPlaneID;
     MI_U8 nSNRPadID;
@@ -2285,8 +2316,7 @@ MI_S32 DRV_SENSOR_IF_GetPlaneInfoByChn(MI_U32 nChn, SensorPlaneInfo_t *pInfo)
     }
 
     nPlaneMode = g_astDrvSensorCtx[nSNRPadID].nPlaneMode;
-    nOffset = nPlaneMode ? nPlaneID + 1 : 0;
-    pSensor = g_astDrvSensorCtx[nSNRPadID].pSensorHandle[nOffset];
+    pSensor = nPlaneMode ? _DRV_SENSOR_IF_GetPlaneHandle(nSNRPadID, nPlaneID) : g_astDrvSensorCtx[nSNRPadID].pSensorHandle[0];
     if (!pSensor)
     {
         SNR_LOG(SNR_LOG_ERR, "[%s] No Sensor handle at plane %d\n", __FUNCTION__, nPlaneID);
@@ -2462,14 +2492,13 @@ MI_U32 DRV_SENSOR_IF_TryShutter(MI_U32 nChn, MI_U32 us)
     MI_U32 nActualShutter = us;
     MI_U8 nDevID = nChn;
 
-    DRV_SENSOR_IF_Dev2SnrPadId(nDevID >> 2, nDevID, &nSNRPadID, &nPlane);
-
-    SNR_PAD_CHECK(nSNRPadID);
+    if (DRV_SENSOR_IF_Dev2SnrPadId(nDevID >> 2, nDevID, &nSNRPadID, &nPlane) != 0)
+        return us;
 
     nPlaneMode = g_astDrvSensorCtx[nSNRPadID].nPlaneMode;
     if (nPlaneMode)
     {
-        pSensor = g_astDrvSensorCtx[nSNRPadID].pSensorHandle[nPlane + 1];
+        pSensor = _DRV_SENSOR_IF_GetPlaneHandle(nSNRPadID, nPlane);
         if (pSensor && pSensor->pCus_sensor_TryAEShutter)
         {
             CamOsMutexLock(&g_astDrvSensorCtx[nSNRPadID].mutex);
@@ -2506,7 +2535,7 @@ MI_S32 DRV_SENSOR_IF_SetUs(MI_U32 nChn, MI_U32 us)
     nPlaneMode = g_astDrvSensorCtx[nSNRPadID].nPlaneMode;
     if (nPlaneMode)
     {
-        pSensor = g_astDrvSensorCtx[nSNRPadID].pSensorHandle[nPlane + 1];
+        pSensor = _DRV_SENSOR_IF_GetPlaneHandle(nSNRPadID, nPlane);
         if (pSensor && pSensor->pCus_sensor_SetAEUSecs)
         {
             CamOsMutexLock(&g_astDrvSensorCtx[nSNRPadID].mutex);
@@ -2553,7 +2582,7 @@ MI_S32 DRV_SENSOR_IF_GetUs(MI_U32 nChn, MI_U32 *us)
 
     nPlaneMode = g_astDrvSensorCtx[nSNRPadID].nPlaneMode;
     if (nPlaneMode)
-        pSensor = g_astDrvSensorCtx[nSNRPadID].pSensorHandle[nPlane + 1];
+        pSensor = _DRV_SENSOR_IF_GetPlaneHandle(nSNRPadID, nPlane);
     else
         pSensor = g_astDrvSensorCtx[nSNRPadID].pSensorHandle[0];
 
@@ -2589,7 +2618,7 @@ MI_S32 DRV_SENSOR_IF_SetGain(MI_U32 nChn, MI_U32 gain)
     nPlaneMode = g_astDrvSensorCtx[nSNRPadID].nPlaneMode;
     if (nPlaneMode)
     {
-        pSensor = g_astDrvSensorCtx[nSNRPadID].pSensorHandle[nPlane + 1];
+        pSensor = _DRV_SENSOR_IF_GetPlaneHandle(nSNRPadID, nPlane);
         if (pSensor && pSensor->pCus_sensor_SetAEGain)
         {
             CamOsMutexLock(&g_astDrvSensorCtx[nSNRPadID].mutex);
@@ -2630,14 +2659,13 @@ MI_U32 DRV_SENSOR_IF_TryGain(MI_U32 nChn, MI_U32 gain)
     MI_U32 nActualGain = gain;
     MI_U8 nDevID = nChn;
 
-    DRV_SENSOR_IF_Dev2SnrPadId(nDevID >> 2, nDevID, &nSNRPadID, &nPlane);
-
-    SNR_PAD_CHECK(nSNRPadID);
+    if (DRV_SENSOR_IF_Dev2SnrPadId(nDevID >> 2, nDevID, &nSNRPadID, &nPlane) != 0)
+        return gain;
 
     nPlaneMode = g_astDrvSensorCtx[nSNRPadID].nPlaneMode;
     if (nPlaneMode)
     {
-        pSensor = g_astDrvSensorCtx[nSNRPadID].pSensorHandle[nPlane + 1];
+        pSensor = _DRV_SENSOR_IF_GetPlaneHandle(nSNRPadID, nPlane);
         if (pSensor && pSensor->pCus_sensor_TryAEGain)
         {
             CamOsMutexLock(&g_astDrvSensorCtx[nSNRPadID].mutex);
@@ -2674,7 +2702,7 @@ MI_S32 DRV_SENSOR_IF_GetGain(MI_U32 nChn, MI_U32 *gain)
 
     nPlaneMode = g_astDrvSensorCtx[nSNRPadID].nPlaneMode;
     if (nPlaneMode)
-        pSensor = g_astDrvSensorCtx[nSNRPadID].pSensorHandle[nPlane + 1];
+        pSensor = _DRV_SENSOR_IF_GetPlaneHandle(nSNRPadID, nPlane);
     else
         pSensor = g_astDrvSensorCtx[nSNRPadID].pSensorHandle[0];
 
@@ -2713,7 +2741,7 @@ MI_S32 DRV_SENSOR_IF_AeNotify(MI_U32 nChn, SensorNotifyType_e eStage)
     nPlaneMode = g_astDrvSensorCtx[nSNRPadID].nPlaneMode;
     if (nPlaneMode)
     {
-        pSensor = g_astDrvSensorCtx[nSNRPadID].pSensorHandle[nPlane + 1];
+        pSensor = _DRV_SENSOR_IF_GetPlaneHandle(nSNRPadID, nPlane);
         if (pSensor && pSensor->pCus_sensor_AEStatusNotify)
         {
             CamOsMutexLock(&g_astDrvSensorCtx[nSNRPadID].mutex);
@@ -2766,7 +2794,7 @@ static void _DRV_SENSOR_IF_FrameEndProc(void *pData)
 
 u32 DRV_SENSOR_IF_GetGroupIdBySnrPadId(u32 nSNRPadID)
 {
-    u32 nGroupID;
+    u32 nGroupID = 0xff;
 
     HalSnrGetGroupIdBySnrPadId(nSNRPadID, &nGroupID);
 
@@ -2777,13 +2805,26 @@ MI_S32 DRV_SENSOR_IF_SetPlaneMode(MI_U32 nSNRPadID, MI_U8 nEnable)
 {
     MI_SNR_PADInfo_t tInfo;
     MI_U32 nDevID, nGroupID;
+    MI_U8 nOldMode;
 
+    SNR_PAD_CHECK(nSNRPadID);
+
+    nGroupID = DRV_SENSOR_IF_GetGroupIdBySnrPadId(nSNRPadID);
+    if (nGroupID >= SENSOR_IF_SNRPAD_NUM)
+    {
+        SNR_LOG(SNR_LOG_ERR, "[%s] pad %d has no VIF group\n", __FUNCTION__, nSNRPadID);
+        return -1;
+    }
+
+    nOldMode = g_astDrvSensorCtx[nSNRPadID].nPlaneMode;
     g_astDrvSensorCtx[nSNRPadID].nPlaneMode = nEnable;
 
     if (DRV_SENSOR_IF_GetInfo(nSNRPadID, &tInfo) != 0)
+    {
+        g_astDrvSensorCtx[nSNRPadID].nPlaneMode = nOldMode;
         return -1;
+    }
 
-    nGroupID = DRV_SENSOR_IF_GetGroupIdBySnrPadId(nSNRPadID);
     nDevID = nGroupID * SENSOR_IF_DEV_PER_GROUP;
 
     switch (tInfo.eIntfMode)
@@ -2842,7 +2883,7 @@ int DRV_SENSOR_IF_SnrPad2GroupId(u8 u8SNRPadID, u8 *u8GroupID, u8 *u8PlaneID)
 {
     *u8GroupID = DRV_SENSOR_IF_GetGroupIdBySnrPadId(u8SNRPadID);
 
-    return 0;
+    return *u8GroupID < SENSOR_IF_SNRPAD_NUM ? 0 : -1;
 }
 
 MI_S32 _DRV_SENSOR_IF_SetSkipFrame(MI_U32 idx, MI_U32 fps, MI_U32 cnt)
@@ -2970,6 +3011,9 @@ MI_S32 DRV_SENSOR_IF_ShowInfo(void *m)
 
 s32 DRV_SENSOR_IF_SetPhyPadBySnrId(u32 nSNRPadID, u32 nPhyPadID)
 {
+    SNR_PAD_CHECK(nSNRPadID);
+    SNR_PAD_CHECK(nPhyPadID);
+
     g_astDrvSensorCtx[nSNRPadID].nPhyPad = nPhyPadID;
 
     return 0;

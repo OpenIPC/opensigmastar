@@ -166,7 +166,7 @@ s32 HalSnrSetPadMode(u8 nModeId, u32 mode)
 
 s32 HalSensorSetI2CMaster(u32 nPad, CUS_SENIF_BUS eBusIf, u32 nI2CMaster, u32 nNumLane)
 {
-    if (nPad >= SNR_PAD_NUM)
+    if (nPad >= SNR_PAD_NUM || eBusIf >= CUS_SENIF_BUS_MAX)
         return -1;
 
     SensorI2cMaster[eBusIf][nPad] = nI2CMaster;
@@ -176,12 +176,15 @@ s32 HalSensorSetI2CMaster(u32 nPad, CUS_SENIF_BUS eBusIf, u32 nI2CMaster, u32 nN
 
 s32 HalSensorGetI2CMaster(u32 nPad, CUS_SENIF_BUS eBusIf, u32 nNumLane)
 {
+    if (nPad >= SNR_PAD_NUM || eBusIf >= CUS_SENIF_BUS_MAX)
+        return -1;
+
     return SensorI2cMaster[eBusIf][nPad];
 }
 
 s32 HalSensorSetI2CPadmux(s32 nI2C_Bus, u8 nI2CPadmux)
 {
-    if (nI2C_Bus >= SNR_I2C_BUS_NUM)
+    if (nI2C_Bus < 0 || nI2C_Bus >= SNR_I2C_BUS_NUM)
         return -1;
 
     SensorI2cPadMux[nI2C_Bus] = nI2CPadmux;
@@ -191,7 +194,7 @@ s32 HalSensorSetI2CPadmux(s32 nI2C_Bus, u8 nI2CPadmux)
 
 s8 HalSensorGetI2CPadmux(s32 nI2C_Bus)
 {
-    if (nI2C_Bus >= SNR_I2C_BUS_NUM)
+    if (nI2C_Bus < 0 || nI2C_Bus >= SNR_I2C_BUS_NUM)
         return -1;
 
     return SensorI2cPadMux[nI2C_Bus];
@@ -199,7 +202,7 @@ s8 HalSensorGetI2CPadmux(s32 nI2C_Bus)
 
 s32 HalSensorSetI2CSpeed(s32 nI2C_Bus, u32 nI2CSpeed)
 {
-    if (nI2C_Bus >= SNR_I2C_BUS_NUM)
+    if (nI2C_Bus < 0 || nI2C_Bus >= SNR_I2C_BUS_NUM)
         return -1;
 
     SensorI2cSpeed[nI2C_Bus] = nI2CSpeed;
@@ -209,7 +212,7 @@ s32 HalSensorSetI2CSpeed(s32 nI2C_Bus, u32 nI2CSpeed)
 
 u32 HalSensorGetI2CSpeed(s32 nI2C_Bus)
 {
-    if (nI2C_Bus >= SNR_I2C_BUS_NUM)
+    if (nI2C_Bus < 0 || nI2C_Bus >= SNR_I2C_BUS_NUM)
         return -1;
 
     return SensorI2cSpeed[nI2C_Bus];
@@ -227,6 +230,9 @@ s32 HalVcmSetI2CMaster(u32 nGroup, u32 nI2CMaster)
 
 s32 HalVcmGetI2CMaster(u32 nGroup)
 {
+    if (nGroup >= SNR_PAD_NUM)
+        return -1;
+
     return g_u8VcmI2cMaster[nGroup];
 }
 
@@ -322,6 +328,9 @@ void HalSnrSetParaPinMSBShift(u32 nSNRPadID, u32 ShiftBit)
 {
     SensorPixelBitShift_e ePixelBitShift;
 
+    if (nSNRPadID >= SNR_PAD_NUM)
+        return;
+
     switch (ShiftBit)
     {
     case 2:
@@ -343,7 +352,7 @@ void HalSnrSetParaPinMSBShift(u32 nSNRPadID, u32 ShiftBit)
 
 u32 HalSnrGetParaPinMSBShift(u32 nSNRPadID)
 {
-    return SnrParallelMsbShift[nSNRPadID];
+    return nSNRPadID < SNR_PAD_NUM ? SnrParallelMsbShift[nSNRPadID] : E_SENSOR_PIXEL_SHIFT_OFF;
 }
 
 s32 HalSnrConvertMclk(CUS_MCLK_FREQ eMclk, u32 *Mclk)
