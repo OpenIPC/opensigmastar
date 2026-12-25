@@ -710,6 +710,7 @@ extern IspIsrStatis_t g_stIspInts[1];
 #define ISP0_REG_P12H_RAWSTORE_MODE 0x26, 0x0010
 #define ISP0_REG_P13H_RAWSTORE_MODE 0x26, 0x0020
 #define ISP0_REG_P1H_AUTO_TRIGGER_SEL 0x22, 0x00F0
+#define ISP0_REG_P2H_AUTO_TRIGGER_SEL 0x22, 0x0F00
 #define ISP0_REG_P1H_RAWFETCH_MODE 0x20, 0x0020
 #define ISP0_REG_P1H_RAWSTORE_MODE 0x20, 0x0010
 #define ISP0_REG_P2H_RAWSTORE_MODE 0x20, 0x0100
@@ -4809,6 +4810,9 @@ int HalIspRdmaAutoTriggerModeSelect(HAL_ISP_HANDLE hnd, IspDmaId_e id, u16 auto_
         break;
     case E_ISP_DMA_PIPE1:
         ISP_REG_WM(handle->isp0_cfg, ISP0_REG_P1H_AUTO_TRIGGER_SEL, (auto_trigger_mode_sel > 0xF) ? 0xF : auto_trigger_mode_sel);
+        break;
+    case E_ISP_DMA_PIPE2:
+        ISP_REG_WM(handle->isp0_cfg, ISP0_REG_P2H_AUTO_TRIGGER_SEL, (auto_trigger_mode_sel > 0xF) ? 0xF : auto_trigger_mode_sel);
         break;
     default:
         ISP_HAL_LOG("ISP_DMA %d does not exist.\n", id);
