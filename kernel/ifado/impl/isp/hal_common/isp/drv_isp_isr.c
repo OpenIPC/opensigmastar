@@ -19,7 +19,7 @@ extern DRV_ISP_HANDLE g_pDrvIspHandle[];
 #define ISP_IRQ_WQ_OUT_DMA_DONE 0x00000040
 #define ISP_IRQ_WQ_OUT_DMA_LINE_CNT0_HIT 0x00000080
 
-#define ISP_RESET_TIMEOUT 1000000000
+#define ISP_RESET_TIMEOUT_MS 200
 
 int DRV_ISP_ISR_ForceIpReset(u32 nDevId, DRV_ISP_HANDLE handle, u32 u32ResetFlag);
 MS_S32 DRV_ISP_PROXY_IpReset(MS_U32 u32DevId, MS_U32 u32Flag);
@@ -43,17 +43,16 @@ int DRV_ISP_ISR_ForceIpReset(u32 nDevId, DRV_ISP_HANDLE handle, u32 u32ResetFlag
 
     HalIspSetIrqResetIpFlag(nDevId, u32ResetFlag & 0x7FFF);
     HalIspSetIrqResetIpStatus(nDevId, 0);
-    do
+    while (!HalIspGetIrqResetIpStatus(nDevId) && u32TimeOut < ISP_RESET_TIMEOUT_MS)
     {
+        CamOsMsSleep(1);
         u32TimeOut++;
-        if (HalIspGetIrqResetIpStatus(nDevId))
-            break;
-    } while (u32TimeOut != ISP_RESET_TIMEOUT);
+    }
 
     if (IspLogGetEn() & 0x1)
         CamOsPrintf("[%s] TimeOut = %d, status = %d\n", __FUNCTION__, u32TimeOut, HalIspGetIrqResetIpStatus(nDevId));
 
-    if (u32TimeOut == ISP_RESET_TIMEOUT)
+    if (!HalIspGetIrqResetIpStatus(nDevId))
         HalIspIrqResetIpByFlag(nDevId, hal, HalIspGetIrqResetIpFlag(nDevId));
 
     return 0;
