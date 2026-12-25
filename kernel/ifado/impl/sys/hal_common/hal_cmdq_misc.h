@@ -2,14 +2,12 @@
 #define _IMPL_SYS_HAL_COMMON_HAL_CMDQ_MISC_H_
 
 #include "cam_os_wrapper.h"
-#include "hashtable.h"
 #include "mhal_cmdq.h"
 #include "ms_platform.h"
 
 struct MhalCmdqMemScriptCtx_s
 {
     unsigned char bUsed;
-    HasSsHtable_t hHsTable;
     MHAL_CMDQ_CmdqInterface_t CmdqInterface;
 };
 
@@ -66,7 +64,6 @@ struct CmdqInterfacePriv_s
     CmdqQueInfor_t tCmdqInfo;
     MHAL_CMDQ_CmdqIsrCallBack pCmdqIsrCallBack;
     void *pIsrCbData;
-    HasSsHtable_t *phHsTable;
     u8 bPartialUpdate;
     u8 bBufSource;
     u16 u16Sequence;

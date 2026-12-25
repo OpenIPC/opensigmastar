@@ -45,12 +45,15 @@ struct DrvCmdqStatInfo_s
 
 typedef struct DrvCmdqStatInfo_s DrvCmdqStatInfo_t;
 
+#define DRVCMDQ_IP_MAX 4
+#define DRVCMDQSTAT_HIST_MAX 10
+
 struct CmdqDbgParam_s
 {
-    DrvCmdqStatInfo_t g_drvCmdqStatInfo[8];
-    CmdqInterfacePriv_t g_drvCmdPriv[8];
-    RegCmdqCtrl_t *g_cmdqCtrl[8];
-    u32 g_u32PeakCmdNum[8];
+    DrvCmdqStatInfo_t g_drvCmdqStatInfo[DRVCMDQ_IP_MAX];
+    CmdqInterfacePriv_t g_drvCmdPriv[DRVCMDQ_IP_MAX];
+    RegCmdqCtrl_t *g_cmdqCtrl[DRVCMDQ_IP_MAX];
+    u32 g_u32PeakCmdNum[DRVCMDQ_IP_MAX];
     u32 g_cmdqDbgLvl;
     u32 g_u32McuClk;
 };

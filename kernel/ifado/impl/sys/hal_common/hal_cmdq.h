@@ -2,6 +2,7 @@
 #define _IMPL_SYS_HAL_COMMON_HAL_CMDQ_H_
 
 #include "cam_os_wrapper.h"
+#include "hal_cmdq_reg.h"
 
 typedef unsigned int halCmdqIpSupport;
 
@@ -23,9 +24,32 @@ struct CmdqDynamicTriggerEvent_s
 
 typedef struct CmdqDynamicTriggerEvent_s CmdqDynamicTriggerEvent_t;
 
+#define HAL_CMDQ_IP_MAX       4
+#define HAL_CMDQ_IP_PER_GROUP 4
+#define HAL_CMDQ_GROUP_MAX    1
+#define HAL_CMDQ_TRIG_BUS_MAX 16
+#define HAL_CMDQ_TRIG_EVT_MAX 11
+
+#define REG32_W(reg, value)             \
+    do                                  \
+    {                                   \
+        (reg)->H = ((value) >> 16);     \
+        (reg)->L = ((value) & 0xFFFF);  \
+    } while (0)
+
+extern u32 g_halRegCmdCtlBase[HAL_CMDQ_IP_MAX];
+
+extern unsigned int g_noJumpTimeout;
+
+extern const CmdqMappingTriggerEven_t g_stCmdMappingTrigEvt[HAL_CMDQ_TRIG_EVT_MAX];
+
+u32 CmdqReg32R(Reg32_t *reg);
+
 void Hal_cmdq_GetBank(halCmdqIpSupport eIpNum, u32 *pu32BankAddr);
 
 u8 Hal_cmdq_SetEngineNumber(u32 nCmdqNum);
+
+u8 Hal_cmdq_GetEngineNumber(void);
 
 void Hal_cmdq_Enable(halCmdqIpSupport eIpNum);
 
@@ -99,10 +123,24 @@ int Hal_cmdq_GetPhyTrigEvnt(halCmdqIpSupport eIpNum, u8 EnumTrigEvnt);
 
 s32 Hal_cmdq_ReleaseTrigBus(halCmdqIpSupport eIpNum);
 
+int Hal_cmdq_GetDyTrigEventUsedNum(int group);
+
 u8 *Hal_cmdq_GetTrigEventStr(halCmdqIpSupport eIpNum, u32 u32TrigBit);
 
 int Hal_cmdq_EnableRunCmdInt(halCmdqIpSupport eIpNum, u8 bEn);
 
 s32 Hal_cmdq_SetImiMode(halCmdqIpSupport eIpNum, u8 bEn);
+
+void Hal_cmdq_ResetPtsFifo(halCmdqIpSupport eIpNum);
+
+void Hal_cmdq_EnablePtsCounter(halCmdqIpSupport eIpNum);
+
+u32 Hal_cmdq_GetPtsCounterVal(halCmdqIpSupport eIpNum);
+
+s32 Hal_cmdq_GetPtsFifoItem(halCmdqIpSupport eIpNum, u32 *pu32Pts, u8 *pu8FrameIdx);
+
+s32 Hal_cmdq_PopPtsFifoItem(halCmdqIpSupport eIpNum);
+
+u32 Hal_cmdq_GetFrameIdxRegisterRiuAddr(halCmdqIpSupport eIpNum);
 
 #endif
