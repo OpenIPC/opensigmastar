@@ -57,7 +57,6 @@
 #include "ifado_reg_sgwgrp.h"
 #include "ms_platform.h"
 
-#define ISP_REG_BYTE(cfg, off) (*((volatile u8 *)(cfg) + (off)))
 
 typedef struct
 {

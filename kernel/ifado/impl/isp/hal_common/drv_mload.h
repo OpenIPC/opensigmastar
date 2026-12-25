@@ -59,4 +59,6 @@ int DrvMloadConvertIDs(int nMloadShdEnumId);
 
 void *DrvMloadConvertBuffAddr(int nMloadId, void *pMloadLayoutShd);
 
+int DrvIspMloadRead(u32 nDevId, int nDataWidth, int id, int sram_offset, ISP_MLOAD_OUTPUT *output);
+
 #endif

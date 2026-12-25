@@ -139,4 +139,6 @@ IspMidWorkResult_e IspMidWorkFlush(IspMIdWorkQueue_t *pWQ);
 
 IspMidWorkResult_e IspMidWorkExecute(IspMIdWorkQueue_t *pWQ, u64 nFrameID, IspMidWorkParamType_e ParamType, u32 u32ForceRun, u32 nIqGroup);
 
+unsigned int BufPoolGetMaxUsed(BufPoolHandle Handle);
+
 #endif

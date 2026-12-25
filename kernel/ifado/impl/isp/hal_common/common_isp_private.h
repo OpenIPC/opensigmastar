@@ -8,6 +8,12 @@
 
 typedef struct
 {
+    SEN_BAYER eBayerId;
+    SEN_RGBIR eRgbIrId;
+} IspSensorBayer_t;
+
+typedef struct
+{
     u32 uProcFrmChn;
     u64 uProcFrmFrameId;
     u64 uProcMetaInfo;

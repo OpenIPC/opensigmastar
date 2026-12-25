@@ -10,6 +10,6 @@ typedef struct
     u32 mask;
 } Reginfo;
 
-extern Reginfo Regmap[1376];
+extern Reginfo Regmap[1110];
 
 #endif
