@@ -289,7 +289,11 @@ MI_BOOL MI_SYS_Buf_IsBufInfoMeetBufExtraConfigRequire(MI_SYS_BufConf_t *pstBufCo
 {
     MI_BOOL ret = FALSE;
 
-    if (!pstFrameBufExtraConfig || (!pstFrameBufExtraConfig->u16BufHAlignment && !pstFrameBufExtraConfig->u16BufVAlignment))
+    if (!pstFrameBufExtraConfig)
+    {
+        return TRUE;
+    }
+    if (!pstFrameBufExtraConfig->u16BufHAlignment && !pstFrameBufExtraConfig->u16BufVAlignment)
     {
         ret = TRUE;
     }
@@ -406,7 +410,12 @@ MI_SYS_Buf_Ref_t *MI_SYS_Buf_CreateRealtimeBufref(MI_SYS_BufConf_t *pstBufConfig
     {
         MI_SYS_Buf_FrameSpecial_t stFrameDataInfo;
 
-        _MI_SYS_Buf_CalcFrameSize(pstBufConfig, pstBufConfig->stFrameCfg, pstBufExtraConf, &stFrameDataInfo);
+        if (!_MI_SYS_Buf_CalcFrameSize(pstBufConfig, pstBufConfig->stFrameCfg, pstBufExtraConf, &stFrameDataInfo))
+        {
+            CamOsMemCacheFree(&g_miSysBufAllocationCachep, pstBufAllocation);
+            CamOsMemCacheFree(&g_miSysBufrefCachep, pstBufRef);
+            return NULL;
+        }
         pstBufRef->bufinfo.eBufType = E_MI_SYS_BUFDATA_FRAME;
         pstBufRef->bufinfo.stFrameData.eTileMode = E_MI_SYS_FRAME_TILE_MODE_NONE;
         pstBufRef->bufinfo.stFrameData.ePixelFormat = pstBufConfig->stFrameCfg.eFormat;
@@ -438,6 +447,12 @@ MI_SYS_Buf_Ref_t *MI_SYS_Buf_CreateRealtimeBufref(MI_SYS_BufConf_t *pstBufConfig
     {
         int i;
 
+        if (pstBufConfig->stMultiPlaneCfg.u8SubPlaneNum > MI_SYS_MAX_SUB_PLANE_CNT)
+        {
+            CamOsMemCacheFree(&g_miSysBufAllocationCachep, pstBufAllocation);
+            CamOsMemCacheFree(&g_miSysBufrefCachep, pstBufRef);
+            return NULL;
+        }
         pstBufRef->bufinfo.eBufType = E_MI_SYS_BUFDATA_MULTIPLANE;
         pstBufRef->bufinfo.stFrameDataMultiPlane.u8SubPlaneNum = pstBufConfig->stMultiPlaneCfg.u8SubPlaneNum;
         for (i = 0; i < pstBufConfig->stMultiPlaneCfg.u8SubPlaneNum; i++)
@@ -1050,7 +1065,11 @@ static long unsigned int _MI_SYS_Buf_CalcFrameSize(MI_SYS_BufConf_t *pstBufConfi
         return 0;
     }
 
-    MI_SYS_BUG_ON(1138, !size);
+    if (!size || (MI_U64)pstFrameDataInfo->u32Stride[0] * u16Height * 2 > 0xffffffffULL)
+    {
+        DBG_ERR(1138, "stFrameConfig u16Width:%d, u16Height:%d !\n", stFrameConfig.u16Width, stFrameConfig.u16Height);
+        return 0;
+    }
 
     if (pstBufConfig->bCrcCheck)
     {
@@ -1097,6 +1116,11 @@ static long unsigned int _MI_SYS_Buf_CalcFrameSize(MI_SYS_BufConf_t *pstBufConfi
                 if (!stFrameConfig.u32MetaDataSize[i])
                 {
                     DBG_ERR(1187, "u32MetaDataSize[%d] is 0", i);
+                }
+                if (size + stFrameConfig.u32MetaDataSize[i] < size)
+                {
+                    DBG_ERR(1187, "u32MetaDataSize[%d] is %u", i, stFrameConfig.u32MetaDataSize[i]);
+                    return 0;
                 }
                 size += stFrameConfig.u32MetaDataSize[i];
             }
@@ -1148,8 +1172,7 @@ static MI_S32 _MI_SYS_Buf_CalcIfcFrameSize(MI_SYS_BufConf_t *pstBufConfig, MI_SY
             break;
         default:
             DBG_WRN(1252, "not support %d\n", pstBufConfig->stFbcCfg.ePixelFormat);
-            MI_SYS_BUG(1253);
-            break;
+            return 0;
     }
 
     u32BufSize = u32YSize + u32UvSize + u32YHeadSize + u32UvHeadSize;
@@ -1327,6 +1350,7 @@ MI_U32 MI_SYS_Buf_ClearFramebufPadingArea(MI_SYS_FrameData_t *pstFrameData, MI_S
             _MI_SYS_Buf_ClearPadding(&stFrameCfg1, pstBufExtraConf, pstFrameData->phyAddr[1], pstFrameData->u32Stride[1], 0x80808080);
             break;
         case E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_420:
+        case E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_420_NV21:
         case E_MI_SYS_PIXEL_FRAME_GRAY8:
             stFrameCfg0.u16Width = pstFrameCfg->u16Width;
             stFrameCfg0.u16Height = pstFrameCfg->u16Height;

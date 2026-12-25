@@ -31,6 +31,11 @@
 #define MI_SYS_HEAP_NAME_LEN(a, b) (CamOsStrlen(a) >= CamOsStrlen(b) ? CamOsStrlen(a) : CamOsStrlen(b))
 
 
+extern struct MMA_BootArgs_Config mma_config[];
+extern int                        mstar_driver_boot_mma_buffer_num;
+
+extern phys_addr_t lx_mem2_addr;
+extern phys_addr_t lx_mem3_addr;
 extern phys_addr_t lx_mem2_size;
 extern phys_addr_t lx_mem3_size;
 
@@ -80,6 +85,35 @@ MI_U64 MI_SYS_Mma_MmapTotalSize(void)
     DBG_INFO(113, "u64RetTotalSize = %llx\n", u64RetTotalSize);
 
     return u64RetTotalSize;
+}
+
+static MI_U64 _MI_SYS_Mma_GetRegionEnd(MI_PHY cpuBusAddr, MI_U64 u64Length)
+{
+    if (!u64Length || u64Length == 0xffffffff || cpuBusAddr == 0xffffffff)
+    {
+        return 0;
+    }
+    return CamOsMemPhysToMiu(cpuBusAddr) + u64Length;
+}
+
+MI_BOOL MI_SYS_Mma_IsDramRange(MI_PHY pa, MI_U64 u64Size)
+{
+    MI_U64 u64End;
+    MI_U64 u64Limit = 1;
+    int    i;
+
+    u64End = _MI_SYS_Mma_GetRegionEnd(lx_mem_addr, lx_mem_size);
+    u64End = max(u64End, _MI_SYS_Mma_GetRegionEnd(lx_mem2_addr, lx_mem2_size));
+    u64End = max(u64End, _MI_SYS_Mma_GetRegionEnd(lx_mem3_addr, lx_mem3_size));
+    for (i = 0; i < mstar_driver_boot_mma_buffer_num; i++)
+    {
+        u64End = max(u64End, _MI_SYS_Mma_GetRegionEnd(mma_config[i].reserved_start, mma_config[i].size));
+    }
+    while (u64Limit < u64End)
+    {
+        u64Limit <<= 1;
+    }
+    return u64Size <= u64Limit && pa <= u64Limit - u64Size;
 }
 
 MI_SYS_Mma_Allocator_t *MI_SYS_Mma_AllocatorCreate(const char *mma_heap_name, long long unsigned int cpu_bus_addr, long unsigned int length)
@@ -223,7 +257,7 @@ static void _MI_SYS_Mma_AllocatorFreeAllocation(MI_SYS_Mma_Allocator_t *pst_mma_
     {
         if (pstMmaAllocation->user_map_ptr[u8bufcnt])
         {
-            ret = MI_SYS_Vma_UserUnmap((void *)(pstMmaAllocation + u8bufcnt), TRUE);
+            ret = MI_SYS_Vma_UserUnmap((void *)((char *)pstMmaAllocation + u8bufcnt), TRUE);
             if (ret)
                 DBG_INFO(297, "%s %d\n", __FUNCTION__, 297);
         }
@@ -349,6 +383,12 @@ MI_SYS_BufferAllocation_t *MI_SYS_Mma_AllocatorAlloc(mi_sys_Allocator_t *pstAllo
     MI_SYS_BUG_ON(449, !pstBufExtraConf);
 
     CamOsMemset(&stAllocInfo, 0, sizeof(stAllocInfo));
+    if (pstBufConfig->eBufType == E_MI_SYS_BUFDATA_MULTIPLANE
+        && (!pstBufConfig->stMultiPlaneCfg.u8SubPlaneNum || pstBufConfig->stMultiPlaneCfg.u8SubPlaneNum > MI_SYS_MAX_SUB_PLANE_CNT))
+    {
+        DBG_ERR(449, "illegal sub plane number %d\n", pstBufConfig->stMultiPlaneCfg.u8SubPlaneNum);
+        return NULL;
+    }
     if (pstAllocInfo)
         stAllocInfo = *pstAllocInfo;
     if (!stAllocInfo.u32Align)
@@ -540,13 +580,13 @@ static void *_MI_SYS_Mma_AllocatorMapUsr(MI_SYS_Mma_Allocator_t *pst_mma_allocat
         length = pstMmaAllocation->length[u8FrameCnt];
         MI_SYS_BUG_ON(708, cpuBusAddr & MI_SYS_BUS_ALIGN_MASK || length & MI_SYS_BUS_ALIGN_MASK);
 
-        ret = MI_SYS_Vma_UserMap(cpuBusAddr, length, &userMapPtr, (void *)(pstMmaAllocation + u8FrameCnt), 0);
+        ret = MI_SYS_Vma_UserMap(cpuBusAddr, length, &userMapPtr, (void *)((char *)pstMmaAllocation + u8FrameCnt), 0);
         if (ret)
         {
             DBG_WRN(713, "fail,error\n");
             for (i = 0; i < u8FrameCnt; i++)
             {
-                MI_SYS_Vma_UserUnmap((void *)(pstMmaAllocation + i), FALSE);
+                MI_SYS_Vma_UserUnmap((void *)((char *)pstMmaAllocation + i), FALSE);
                 pstMmaAllocation->user_map_ptr[i] = 0;
             }
             return NULL;
@@ -566,7 +606,7 @@ static void _MI_SYS_Mma_AllocatorUnmapUsr(MI_SYS_Mma_Allocator_t *pst_mma_alloca
     MI_SYS_BUG_ON(736, !pstMmaAllocation);
     MI_SYS_BUG_ON(737, pst_mma_allocator->u32MagicNumber != __MI_SYS_MMA_ALLOCATOR_MAGIC_NUM__);
     for (i = 0; i < pstMmaAllocation->bufCnt; i++)
-        MI_SYS_Vma_UserUnmap((void *)(pstMmaAllocation + i), FALSE);
+        MI_SYS_Vma_UserUnmap((void *)((char *)pstMmaAllocation + i), FALSE);
 }
 
 void *MI_SYS_Mma_AllocationMapUser(MI_SYS_BufferAllocation_t *pstAllocation)
@@ -670,7 +710,7 @@ static void *_MI_SYS_Mma_AllocatorVmapKern(MI_SYS_Mma_Allocator_t *pst_mma_alloc
     MI_SYS_BUG_ON(861, !pst_mma_allocator);
     MI_SYS_BUG_ON(862, !pstMmaAllocation);
     if (pstMmaAllocation->kern_vmap_ptr[0])
-        return (void *)pstMmaAllocation->kern_vmap_ptr;
+        return pstMmaAllocation->bufCnt == 1 ? (void *)pstMmaAllocation->kern_vmap_ptr[0] : (void *)pstMmaAllocation->kern_vmap_ptr;
 
     do
     {

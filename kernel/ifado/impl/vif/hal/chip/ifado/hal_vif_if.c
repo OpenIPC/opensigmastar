@@ -573,7 +573,7 @@ static s32 HAL_VIF_IF_AfifoGetSelChn(VifSubdev_t *sd, u32 *chn_id)
 {
     u32 afifo_id                         = sd->subdev_id;
     volatile infinity6d_reg_isp1 *reg    = HAL_VIF_GetHandle(E_VIF_HANDLE_ISP1);
-    volatile infinity6d_reg_isp_vif *vif = CamOsIoremap(0x1F261000, 0x200);
+    volatile infinity6d_reg_isp_vif *vif = HAL_VIF_GetVif0Reg();
     u32 vif_sel;
 
     switch (afifo_id)

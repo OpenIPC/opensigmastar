@@ -77,6 +77,10 @@ MI_S32 MI_SYS_Sram_PreAllocBuf(MI_SYS_ModDev_t *pCurModDev, MI_U32 u32RamSize, M
             return MI_ERR_SYS_FAILED;
         }
         MI_SYS_Mma_Free(pCurModDev->stDevRamInfo.phyRamAddr);
+        pCurModDev->stDevRamInfo.eRam        = E_MI_SYS_NONE;
+        pCurModDev->stDevRamInfo.phyRamAddr  = (MI_PHY)-1;
+        pCurModDev->stDevRamInfo.u32RamSize  = 0;
+        pCurModDev->stDevRamInfo.bIsAllocDev = FALSE;
     }
 
     if (eRamTypeCfg == E_MI_SYS_NEND_DRAM)

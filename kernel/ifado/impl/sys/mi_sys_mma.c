@@ -53,6 +53,10 @@ MI_S32 MI_SYS_Mma_ConfigModDevRingPrivateHeap(MI_ModuleId_e eModule, MI_U8 u8Dev
     MI_SYS_RingConfig_t            stRingConfig;
     MI_SYS_Ringbuf_Heap_t *        pstRingHeap;
 
+    if ((MI_U32)eModule >= E_MI_MODULE_ID_MAX)
+    {
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
     CamOsMutexLock(&g_miSysModulePriMmaHeapDevListMute[eModule]);
     CAM_OS_LIST_FOR_EACH(pos, &g_miSysModulePriMmaHeapDevList[eModule])
     {
@@ -90,6 +94,10 @@ MI_S32 MI_SYS_Mma_ConfigModDevRingPrivateHeap(MI_ModuleId_e eModule, MI_U8 u8Dev
     {
         return MI_ERR_SYS_ILLEGAL_PARAM;
     }
+    if (!u16MaxWidth || !u16MaxHeight || !u16RingLine)
+    {
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
     pstDevChnPriMMAHeap = (MI_SYS_DevChnPrivateMMAHeap_t *)CamOsMemAlloc(sizeof(MI_SYS_DevChnPrivateMMAHeap_t));
     if (!pstDevChnPriMMAHeap)
     {
@@ -112,6 +120,11 @@ MI_S32 MI_SYS_Mma_ConfigModDevRingPrivateHeap(MI_ModuleId_e eModule, MI_U8 u8Dev
     stRingConfig.u16RingLineCnt = u16RingLine;
     pstDevChnPriMMAHeap->pstCustAlloc =
         mi_sys_ringheap_allocator_create((char *)u8MMAHeapName, (char *)(nameBuf + 3), &stRingConfig);
+    if (!pstDevChnPriMMAHeap->pstCustAlloc)
+    {
+        CamOsMemRelease(pstDevChnPriMMAHeap);
+        return MI_ERR_SYS_NOMEM;
+    }
     pstModuleDev = _MI_SYS_IMPL_GetModDevInfoById(eModule, u8DevId);
     if (pstModuleDev)
     {
@@ -152,6 +165,10 @@ MI_S32 MI_SYS_Mma_ConfigDevChnPrivateHeap(MI_ModuleId_e eModule, MI_U8 u8DevId, 
     {
         szBufName = strtoken + 1;
         *strtoken = '\0';
+        if (!szBufName[0])
+        {
+            return MI_ERR_SYS_ILLEGAL_PARAM;
+        }
     }
     if ((MI_U32)eModule >= E_MI_MODULE_ID_MAX)
     {
@@ -649,9 +666,12 @@ MI_S32 MI_SYS_Mma_PrivateDevChnHeapAlloc(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_S1
                  * gstMiSysModParam.g_memAllocAlignSize;
     if (bFind)
     {
+        MI_SYS_AllocInfo_t stAllocInfo = {0};
+
+        stAllocInfo.u32Align                              = pstDevChnPriMMAHeap->privheap_chunk_mgr.u32BaseAlign;
         pstDevChnPriMMAHeap->privheap_chunk_mgr.v2Private = v2BufInfo;
         ret = MI_SYS_Chunk_Alloc(&pstDevChnPriMMAHeap->privheap_chunk_mgr, u32blkSize, &offsetInHeap,
-                                 (char *)u8BufName, pstAllocInfo);
+                                 (char *)u8BufName, pstAllocInfo && pstAllocInfo->u32Align ? pstAllocInfo : &stAllocInfo);
         if (ret == MI_SUCCESS)
         {
             *phyAddr = pstDevChnPriMMAHeap->u64DevPrivHeapBasePA + offsetInHeap;
@@ -703,6 +723,10 @@ MI_S32 MI_SYS_Mma_PrivateDevChnHeapAlloc2(MI_ModuleId_e eModule, MI_U8 u8DevId, 
 {
     MI_SYS_ModDev_t *pstModDev = _MI_SYS_IMPL_GetModDevInfoById(eModule, u8DevId);
 
+    if (!pstModDev || s16ChnId < -1 || (s16ChnId != -1 && s16ChnId >= pstModDev->u16DevChnNum))
+    {
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
     MI_SYS_BUG_ON(873, pstModDev->u32MagicNumber != __MI_SYS_MAGIC_NUM__);
     return MI_SYS_Mma_PrivateDevChnHeapAlloc(pstModDev, s16ChnId, u8MmaName, u8BufName, u32blkSize, phyAddr,
                                              pstAllocInfo);
@@ -779,6 +803,10 @@ MI_S32 MI_SYS_Mma_PrivateDevChnHeapFree2(MI_ModuleId_e eModule, MI_U8 u8DevId, M
 {
     MI_SYS_ModDev_t *pstModDev = _MI_SYS_IMPL_GetModDevInfoById(eModule, u8DevId);
 
+    if (!pstModDev)
+    {
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
     MI_SYS_BUG_ON(953, pstModDev->u32MagicNumber != __MI_SYS_MAGIC_NUM__);
     return MI_SYS_Mma_PrivateDevChnHeapFree(pstModDev, phyAddr);
 }
@@ -794,6 +822,7 @@ MI_S32 MI_SYS_Mma_AllocByChn(MI_U8 *u8MMAHeapName, MI_U8 *u8BufName, MI_U32 u32b
     if (u32blkSize <= 0)
     {
         DBG_ERR(968, "error:u32blkSize <= 0\n");
+        return MI_ERR_SYS_ILLEGAL_PARAM;
     }
     MI_SYS_BUG_ON(971, !phyAddr);
     CamOsMemset(&pstBufConfig, 0, sizeof(pstBufConfig));
@@ -915,7 +944,11 @@ MI_S32 MI_SYS_Mma_Free(MI_PHY phyAddr)
     tmp = MI_SYS_Mma_FindAllocationByPa(phyAddr);
     if (tmp)
     {
-        MI_SYS_BUG_ON(1120, CamOsAtomicRead(&tmp->ref_cnt) != 0);
+        if (CamOsAtomicRead(&tmp->ref_cnt) != 0)
+        {
+            DBG_ERR(1120, "phyAddr=0x%llx is in use\n", phyAddr);
+            return MI_ERR_SYS_ILLEGAL_PARAM;
+        }
         MI_SYS_BUG_ON(1121, !tmp->ops.OnRelease);
         tmp->ops.OnRelease(tmp);
         return MI_SUCCESS;

@@ -1266,7 +1266,7 @@ static MI_S32 _MI_SYS_Pass_InsertDirectBufinfo(MI_SYS_ChnPass_t *pstChnPass, MI_
     MI_SYS_BufferAllocation_t *pBufAllocation;
     MI_SYS_InputPort_t *pstInputPort;
     MI_SYS_Buf_Ref_t *pstBufRef;
-    MI_SYS_Buf_Ref_t *pstLastBufRef = NULL;
+    MI_SYS_Buf_Ref_t *apstBufRef[MI_SYS_MAX_INPUT_PORT_CNT] = {NULL};
     MI_U32 u32InputPortId;
     MI_S32 s32Ret = MI_ERR_SYS_FAILED;
 
@@ -1287,17 +1287,24 @@ static MI_S32 _MI_SYS_Pass_InsertDirectBufinfo(MI_SYS_ChnPass_t *pstChnPass, MI_
         if (!pstBufRef)
         {
             DBG_ERR(0x602, "create bufref fail\n");
-            if (pstLastBufRef)
+            pBufAllocation->ops.OnRelease(pBufAllocation);
+            CamOsAtomicIncReturn(&pstDirectBufInfo->s32DirectBufInfoRefCnt);
+            while (u32InputPortId--)
             {
-                CAM_OS_LIST_DEL(&pstLastBufRef->list_in_pass);
-                CAM_OS_LIST_DEL(&pstLastBufRef->list_in_port);
-                MI_SYS_Buf_ReleaseBufref(pstLastBufRef);
+                pstBufRef = apstBufRef[u32InputPortId];
+                if (pstBufRef)
+                {
+                    CAM_OS_LIST_DEL(&pstBufRef->list_in_pass);
+                    CAM_OS_LIST_DEL(&pstBufRef->list_in_port);
+                    MI_SYS_Buf_ReleaseBufref(pstBufRef);
+                }
             }
+            CamOsAtomicDecReturn(&pstDirectBufInfo->s32DirectBufInfoRefCnt);
             CamOsTsemUp(&pstDevPass->input_workingqueue_semlock);
             return MI_ERR_SYS_FAILED;
         }
 
-        pstLastBufRef = pstBufRef;
+        apstBufRef[u32InputPortId] = pstBufRef;
         _MI_SYS_Pass_FillDirectBufinfo(&pstBufRef->bufinfo, TRUE, &pstDirectBufInfo->stDirectBufTask, u32InputPortId);
         pstBufRef->bufinfo.u32SequenceNumber = pstDirectBufInfo->u32SequenceNumber;
         pstBufRef->uTimeStamp.s64FireTimeStampInNS = mi_sys_get_boot_time_in_ns();
@@ -1309,7 +1316,7 @@ static MI_S32 _MI_SYS_Pass_InsertDirectBufinfo(MI_SYS_ChnPass_t *pstChnPass, MI_
     }
     CamOsTsemUp(&pstDevPass->input_workingqueue_semlock);
 
-    if (CamOsAtomicRead(&pstDirectBufInfo->s32DirectBufInfoRefCnt) > 0)
+    if (s32Ret == MI_SUCCESS)
     {
         pstDevPass->bNewEvent = TRUE;
         CamOsConditionWakeUpAll(&pstDevPass->input_thread_waitqueue);
@@ -1339,7 +1346,10 @@ static MI_SYS_BufInfo_t *_MI_SYS_Pass_GetDircetOutputPortBuf(MI_SYS_OutputPort_t
     pstBufRef = MI_SYS_Buf_CreateBufref(pBufAllocation, &pstDirectBufInfo->stDirectBufTask.stOutputPortBufConf[u32OutputPortId], _MI_SYS_Pass_OutputPortDirectBufRefRelFunc,
                                         pstOutputPort, pstOutputPort->pstChnPass->pstDevChn->u16ChannelId, NULL);
     if (!pstBufRef)
+    {
+        pBufAllocation->ops.OnRelease(pBufAllocation);
         return NULL;
+    }
 
     _MI_SYS_Pass_FillDirectBufinfo(&pstBufRef->bufinfo, FALSE, &pstDirectBufInfo->stDirectBufTask, u32OutputPortId);
     pstBufRef->bufinfo.u32SequenceNumber = pstDirectBufInfo->u32SequenceNumber;
@@ -1403,7 +1413,7 @@ MI_S32 MI_SYS_Pass_DoDirectBufTask(MI_SYS_DirectBufTask_t *pstDirectBufTask, MI_
             ret = MI_ERR_SYS_FAILED;
     }
 
-    if (pstDirectBufInfo->bBlock)
+    if (ret != MI_SUCCESS || s32TimeOutMs)
     {
         MI_SYS_BUG_ON(0x6ba, CamOsAtomicDecReturn(&pstChnPass->atomDoDirectCnt) < 0);
         CamOsMutexLock(&g_miSysDirectBufInfoListMute);
@@ -2167,7 +2177,7 @@ static MI_BOOL _MI_SYS_Pass_IsOutputTaskHwringOrRealtimeType(mi_sys_InternalChnO
     if (!pstCurOutputTask)
         return FALSE;
 
-    for (i = 0; i < pstCurOutputTask->pstDevPass->u8InputPortNum; i++)
+    for (i = 0; i < pstCurOutputTask->pstDevPass->u8OutputPortNum; i++)
     {
         pstBufInfo = pstCurOutputTask->stOutputTaskInfo.pastOutputPortBufInfo[i];
         if (pstBufInfo && pstBufInfo->eBufType == E_MI_SYS_BUFDATA_FRAME && pstBufInfo->stFrameData.ePhylayoutType <= RINGBUF_FRAME_DATA)
@@ -2317,7 +2327,7 @@ static MI_BOOL _MI_SYS_Pass_TryDequeueInputTaskNoLock(mi_sys_DevPassRTInfo_t *ps
             {
                 if (!pstCurInputTask->bFenceDone)
                 {
-                    DBG_WRN(0xbf8, " [thread:%s] mod[%u] dev[%u] pass[%u] chn[%u] inputtask CheckInputTaskStatus failed more than %dllms,total pending task%d\n", pstRTInfo->comm_name,
+                    DBG_WRN(0xbf8, " [thread:%s] mod[%u] dev[%u] pass[%u] chn[%u] inputtask CheckInputTaskStatus failed more than %llums\n", pstRTInfo->comm_name,
                             pstCurInputTask->pstDevPass->pstModDev->eModuleId, pstCurInputTask->pstDevPass->pstModDev->u8DevId, pstCurInputTask->pstDevPass->u8PassId,
                             pstCurInputTask->pstChnPass->pstDevChn->u16ChannelId, CamOsJiffiesToMs(CamOsJiffiesDiff(pstCurInputTask->u64EnqueueJiffies, CamOsGetJiffies())));
                 }
@@ -2714,6 +2724,8 @@ static mi_sys_TaskStatus_e _MI_SYS_Pass_KickOffInputTask(mi_sys_DevPassRTInfo_t 
         CamOsTsemUp(&pstDevPass->PmStatusSemlock);
         DBG_WRN(0xe0e, "pm drop task for eModuleId%d, DevId%d, PassId%d, ChnId%d\n", pstInputTask->pstChnPass->pstDevChn->pstModDev->eModuleId, pstDevPass->pstModDev->u8DevId,
                 pstDevPass->u8PassId, pstInputTask->pstChnPass->pstDevChn->u16ChannelId);
+        if (pstOutputTask)
+            MI_SYS_Pass_DropAndReleaseOutputTask(pstRTInfo, pstOutputTask);
         eTaskStatus = E_MI_SYS_TASK_DROP;
         goto exit;
     }
@@ -3377,6 +3389,7 @@ MI_BOOL MI_SYS_Pass_TryProcessAsyncOutputTask(mi_sys_DevPassRTInfo_t *pstRTInfo,
         if (!pstModDev->astDevChn[u32CurLoopCnt].bChnEnable)
             continue;
 
+        pstAsyncOutputTask = NULL;
         u32MinVirtRunCount = 2;
         for (u32CurChnIdx = 0; u32CurChnIdx < pstModDev->u16DevChnNum; u32CurChnIdx++)
         {
@@ -3462,7 +3475,7 @@ MI_BOOL MI_SYS_Pass_TryProcessAsyncOutputTask(mi_sys_DevPassRTInfo_t *pstRTInfo,
                 if (MI_SYS_Sram_PreAllocBuf(pstDevPass->pstModDev, stRamBufCfg.u32RamSize, stRamBufCfg.eRamTypeCfg) != MI_SUCCESS)
                 {
                     CamOsMemCacheFree(&g_miSysOutputtaskinfoCachep, pstAsyncOutputTask);
-                    DBG_INFO(0x1213, "_MI_SYS_Pass_PrepareOutputTaskBuf() Faild in[%d]n", CamOsThreadGetID());
+                    DBG_INFO(0x1213, "_MI_SYS_Pass_PrepareOutputTaskBuf() Faild in[%d]\n", CamOsThreadGetID());
                     pstAsyncOutputTask = NULL;
                     eTaskStatus = E_MI_SYS_TASK_RETRY_LATER;
                     goto kickoff;
@@ -3569,7 +3582,7 @@ MI_BOOL MI_SYS_Pass_TryProcessAsyncOutputTask(mi_sys_DevPassRTInfo_t *pstRTInfo,
         else
         {
             CamOsMemCacheFree(&g_miSysOutputtaskinfoCachep, pstAsyncOutputTask);
-            DBG_INFO(0x1294, "_MI_SYS_Pass_PrepareOutputTaskBuf() Faild in[%d]n", CamOsThreadGetID());
+            DBG_INFO(0x1294, "_MI_SYS_Pass_PrepareOutputTaskBuf() Faild in[%d]\n", CamOsThreadGetID());
             pstAsyncOutputTask = NULL;
             eTaskStatus = E_MI_SYS_TASK_RETRY_LATER;
         }
@@ -3745,7 +3758,7 @@ void MI_SYS_Pass_NotifyWakeupForceCheck(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U8 
     MI_SYS_DevPass_t *pstDevPass = &pstModDev->pstDevPasses[u8PassId];
 
     MI_SYS_BUG_ON(0x1686, pstModDev->u32MagicNumber != __MI_SYS_MAGIC_NUM__);
-    MI_SYS_BUG_ON(0x1687, u8PassId > pstModDev->u8DevPassNum);
+    MI_SYS_BUG_ON(0x1687, u8PassId >= pstModDev->u8DevPassNum);
     pstDevPass->bForceCheck = TRUE;
     MI_SYS_Pass_NotifyWakeupISREvent(miSysDrvHandle, u8PassId, s16ChnId, TRUE);
 }
@@ -3954,7 +3967,7 @@ void *MI_SYS_Pass_InternalMainWorkerThread(void *pstDevParam)
         }
 
         _MI_SYS_Pass_ProcessDelayTasksnKickOff(&stRTInfo, NULL);
-        if (pstDevPass->u16DelayCmdqResetMs != 0xffff)
+        if (pstDevPass->u16DelayCmdqResetMs != 0xffff && pstDevPass->pstLastCmdQ)
         {
             pstDevPass->pstLastCmdQ->s64StartResetTimeInNS = mi_sys_get_boot_time_in_ns();
             CamOsMsDelay(pstDevPass->u16DelayCmdqResetMs);
@@ -4217,7 +4230,7 @@ MI_S32 MI_SYS_Pass_NotifySyncDevConfig(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U8 u
 
     enterJiffies = CamOsGetJiffies();
     MI_SYS_BUG_ON(0x1642, pstModDev->u32MagicNumber != __MI_SYS_MAGIC_NUM__);
-    MI_SYS_BUG_ON(0x1643, u8PassId > pstModDev->u8DevPassNum);
+    MI_SYS_BUG_ON(0x1643, u8PassId >= pstModDev->u8DevPassNum);
     pstDevPass = &pstModDev->pstDevPasses[u8PassId];
 
     CamOsTsemDown(&pstDevPass->stSyncDevSemlock);
@@ -4242,6 +4255,8 @@ MI_S32 MI_SYS_Pass_NotifySyncDevConfig(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U8 u
         exitJiffies = CamOsJiffiesToMs(CamOsJiffiesDiff(enterJiffies, CamOsGetJiffies()));
         if (exitJiffies > s32TmpTimeOutMs)
             DBG_WRN(0x1662, "NotifySync mod%u dev%u pass%d timeout for %llums\n", pstDevPass->pstModDev->eModuleId, pstDevPass->pstModDev->u8DevId, pstDevPass->u8PassId, exitJiffies);
+        if (pstDevPass->bWaitCmdqDone)
+            return MI_ERR_SYS_FAILED;
     }
     return MI_SUCCESS;
 }
@@ -4252,13 +4267,13 @@ void MI_SYS_Pass_NotifyWakeupISREvent(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U8 u8
     MI_SYS_DevPass_t *pstDevPass;
 
     MI_SYS_BUG_ON(0x166d, pstModDev->u32MagicNumber != __MI_SYS_MAGIC_NUM__);
-    MI_SYS_BUG_ON(0x166e, u8PassId > pstModDev->u8DevPassNum);
+    MI_SYS_BUG_ON(0x166e, u8PassId >= pstModDev->u8DevPassNum);
     pstDevPass = &pstModDev->pstDevPasses[u8PassId];
 
     if (!pstDevPass->pstLastCmdQ
         || (pstDevPass->stPassOpsInfo.WakeUpBySelf && pstDevPass->stPassOpsInfo.WakeUpBySelf(pstDevPass->pstModDev, pstDevPass->u8PassId, pstDevPass->pstModDev->pUsrData)) || bForceWakeup)
     {
-        if (pstDevPass->pstModDev->bEnableChnIsrCheck)
+        if (pstDevPass->pstModDev->bEnableChnIsrCheck && s16ChnId >= 0 && s16ChnId < pstModDev->u16DevChnNum)
             CamOsAtomicIncReturn(&pstDevPass->pstModDev->astDevChn[s16ChnId].chnIsrDone);
         pstDevPass->last_async_wakeup_event_NS = mi_sys_get_boot_time_in_ns();
         pstDevPass->u32ISRCnt++;

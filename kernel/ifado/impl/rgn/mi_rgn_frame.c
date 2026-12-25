@@ -63,6 +63,11 @@ static MI_S32 _MI_RGN_FRAME_CreateFrameInfo(MI_RGN_COMMON_ChnPortHeadData_t *pst
         return MI_ERR_RGN_NOT_SUPPORT;
     }
     pstChnPortListHead->pstMffInfo->pstFrameInfo = CamOsMemAlloc(sizeof(MI_RGN_COMMON_MffFrameInfo_t));
+    if (!pstChnPortListHead->pstMffInfo->pstFrameInfo)
+    {
+        CamOsMutexUnlock(&pstChnPortListHead->gstBlankinglock);
+        return MI_ERR_RGN_NOMEM;
+    }
     CamOsMemset(pstChnPortListHead->pstMffInfo->pstFrameInfo, 0, sizeof(MI_RGN_COMMON_MffFrameInfo_t));
     pstFrameInfo = pstChnPortListHead->pstMffInfo->pstFrameInfo;
     pstFrameInfo->stFrameList.u32DevGroupId = u32GroupId;

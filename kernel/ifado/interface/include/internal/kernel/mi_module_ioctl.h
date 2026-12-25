@@ -103,7 +103,7 @@ void AddUTIoctlTable(void);
         AddUTIoctlTable();                                                                                                    \
         if (mod##__Insmod)                                                                                                    \
             mod##__Insmod(#mod);                                                                                              \
-        return MI_DEVICE_Register(&mod##__midevice);                                                                          \
+        return MI_DEVICE_RegisterOwner(&mod##__midevice, CAM_THIS_MODULE);                                                    \
     }                                                                                                                         \
     void mod##__module_exit(void)                                                                                             \
     {                                                                                                                         \

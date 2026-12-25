@@ -62,6 +62,7 @@ MI_S32 MI_SYS_Mma_ExchangeBufInfo(MI_SYS_BufferAllocation_t *pstBufferAllocation
 MI_SYS_Mma_Allocator_t *MI_SYS_Mma_FindAllocatorByPa(MI_PHY phy_addr);
 
 MI_U64 MI_SYS_Mma_MmapTotalSize(void);
+MI_BOOL MI_SYS_Mma_IsDramRange(MI_PHY pa, MI_U64 u64Size);
 
 void MI_SYS_Mma_AllocatorAssignEarlyInitOps(MI_SYS_Mma_Allocator_t *pstMmaAllocator);
 

@@ -824,7 +824,7 @@ static inline MI_BOOL _MI_SYS_IMPL_RejectCmdq(MI_SYS_DevPass_t *pstDevPass)
 
     if (pstDevPass && pstDevPass->stPassOpsInfo.RejectCmdq)
     {
-        return pstDevPass->stPassOpsInfo.RejectCmdq(pstDevPass, pstDevPass->u8PassId, &u32CmdqBufSize, pstDevPass->pstModDev->pUsrData) != FALSE;
+        return pstDevPass->stPassOpsInfo.RejectCmdq(pstDevPass->pstModDev, pstDevPass->u8PassId, &u32CmdqBufSize, pstDevPass->pstModDev->pUsrData) != FALSE;
     }
 
     return TRUE;
@@ -836,7 +836,7 @@ static inline MI_U32 _MI_SYS_IMPL_DevPassCmdqBufSize(MI_SYS_DevPass_t *pstDevPas
 
     if (pstDevPass && pstDevPass->stPassOpsInfo.RejectCmdq)
     {
-        pstDevPass->stPassOpsInfo.RejectCmdq(pstDevPass, pstDevPass->u8PassId, &u32CmdqBufSize, pstDevPass->pstModDev->pUsrData);
+        pstDevPass->stPassOpsInfo.RejectCmdq(pstDevPass->pstModDev, pstDevPass->u8PassId, &u32CmdqBufSize, pstDevPass->pstModDev->pUsrData);
     }
 
     return u32CmdqBufSize;

@@ -10,11 +10,14 @@
 struct CamClass;
 struct CamDevice;
 struct CamOsListHead_t;
+struct module;
 struct MI_DEVICE_Context_s;
 
 typedef struct
 {
-    MI_COMMON_Client_t stClient;
+    MI_COMMON_Client_t     stClient;
+    struct module *        owner;
+    struct CamOsListHead_t list;
 } MI_DEVICE_File_t;
 
 typedef MI_S32 (*MI_DEVICE_WrapperFunction_t)(struct MI_DEVICE_Context_s *, void *);
@@ -55,6 +58,8 @@ struct MI_DEVICE_Object_s
 typedef struct MI_DEVICE_Object_s MI_DEVICE_Object_t;
 
 int MI_DEVICE_Register(MI_DEVICE_Object_t *device);
+
+int MI_DEVICE_RegisterOwner(MI_DEVICE_Object_t *device, struct module *owner);
 
 void MI_DEVICE_Unregister(MI_DEVICE_Object_t *device);
 

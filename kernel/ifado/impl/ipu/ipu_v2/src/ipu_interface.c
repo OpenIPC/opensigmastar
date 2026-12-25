@@ -1691,6 +1691,8 @@ MI_S32 MI_IPU_Deinit(ipu_dev_t **ppstIpuDev)
     CamOsTsemDeinit(&stDrvStruct.stDeviceLock.stDeviceTsem);
     CamOsMutexDestroy(&stDrvStruct.stDeviceThread.stThreadMutex);
     MI_IPU_Unmap_ChipTop_IPU_Space(ppstIpuDev, &stDrvStruct);
+    MI_IPU_PutPllClk(stDrvStruct.stPll.pIpuPll);
+    stDrvStruct.stPll.pIpuPll = NULL;
     CamOsTsemDeinit(&stDrvStruct.stFreqInfo.freq_scaling_sem);
     CamOsSpinDeinit(&stDrvStruct.st_task_rq.stSpinlock);
 

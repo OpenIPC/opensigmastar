@@ -52,6 +52,7 @@ static int _DRV_CSI_MODULE_Release(struct inode *inode, struct file *fp)
 }
 
 struct file_operations g_stCsiFOps = {
+    .owner = THIS_MODULE,
     .open = _DRV_CSI_MODULE_Open,
     .release = _DRV_CSI_MODULE_Release,
     .read = _DRV_CSI_MODULE_FRread,

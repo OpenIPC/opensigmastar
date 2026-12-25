@@ -88,6 +88,7 @@ static long _SENSORIF_MODULE_Ioctl(struct file *fp, unsigned int cmd, unsigned l
 }
 
 struct file_operations g_stSensorIfFOps = {
+    .owner = THIS_MODULE,
     .open = _SENSORIF_MODULE_Open,
     .release = _SENSORIF_MODULE_Release,
     .read = _SENSORIF_MODULE_FRead,

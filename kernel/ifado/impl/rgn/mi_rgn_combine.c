@@ -12,8 +12,6 @@
 #include "mi_rgn_state.h"
 #include "mi_rgn_sys.h"
 
-#define MI_RGN_COMBINE_RECT_POOL_SIZE 0x8000
-
 #define MI_RGN_COMBINE_IS_OVERLAP(pos1, size1, pos2, size2) \
     ((pos2) <= (size1) - 1 + (pos1) && (pos1) <= (size2) - 1 + (pos2))
 
@@ -126,16 +124,6 @@ struct MI_RGN_COMBINE_BufBlendOptData_s
 
 typedef struct MI_RGN_COMBINE_BufBlendOptData_s MI_RGN_COMBINE_BufBlendOptData_t;
 
-struct MI_RGN_COMBINE_RectListData_s
-{
-    struct CamOsListHead_t stRectList;
-    MI_BOOL bRefer;
-    MI_RGN_Rect_t stRect;
-    mi_rgn_BufInfo_t stBufInfo;
-};
-
-typedef struct MI_RGN_COMBINE_RectListData_s MI_RGN_COMBINE_RectListData_t;
-
 struct MI_RGN_COMBINE_OverlayMsg_s
 {
     MI_RGN_COMBINE_ChnPortListData_t *pstChnPortLdTop;
@@ -225,23 +213,15 @@ static MI_S32 _MI_RGN_COMBINE_EnqueueBufBlitOpt(mi_rgn_BufInfo_t *pstBufInfoTo, 
 
 static void _MI_RGN_COMBINE_EnqueueBufOpts(mi_rgn_BufListData_t *pstBufLd, MI_RGN_COMBINE_FrontBufDescListHeadData_t *pstFrontBufDescLhd, MI_RGN_COMBINE_BufDrawWork_t *pstBufDrawWork)
 {
-    struct CamOsListHead_t                 stRectListHead = {NULL, NULL};
     MI_RGN_Point_t                         stPoint        = {0, 0};
     mi_rgn_BufInfo_t                       stBufInfo;
     MI_RGN_COMBINE_FrontBufDescListData_t *pstFrontBufDescLd;
-    MI_RGN_COMBINE_RectListData_t         *pstRectLd;
-    MI_RGN_COMBINE_RectListData_t         *pstRectLdNext;
-    void                                  *pRectPool;
 
     if (!CAM_OS_LIST_EMPTY(&pstBufLd->stBufList))
     {
         _MI_RGN_COMBINE_EnqueueBufInitOpt(&pstBufLd->stBufInfo, g_u32ColorKeyMask,
                                           &pstBufDrawWork->stDrawWorkData.stBufOptList);
     }
-    CAM_OS_INIT_LIST_HEAD(&stRectListHead);
-    pRectPool = CamOsMemAlloc(MI_RGN_COMBINE_RECT_POOL_SIZE);
-    mi_rgn_MemAllocCnt((MI_U32)pRectPool, MI_RGN_COMBINE_RECT_POOL_SIZE, E_MI_RGN_BUF_TYPE_MAX, 764);
-    CamOsMemset(pRectPool, 0, MI_RGN_COMBINE_RECT_POOL_SIZE);
     if (CAM_OS_LIST_EMPTY(&pstFrontBufDescLhd->stBlendingList))
     {
         CAM_OS_LIST_FOR_EACH_ENTRY(pstFrontBufDescLd, &pstFrontBufDescLhd->stFrontBufDescList, stFrontBufDescList)
@@ -259,16 +239,6 @@ static void _MI_RGN_COMBINE_EnqueueBufOpts(mi_rgn_BufListData_t *pstBufLd, MI_RG
             }
         }
     }
-    CAM_OS_LIST_FOR_EACH_ENTRY_SAFE(pstRectLd, pstRectLdNext, &stRectListHead, stRectList)
-    {
-        stPoint.u32X = pstRectLd->stRect.s32X - pstFrontBufDescLhd->stPoint.u32X;
-        stPoint.u32Y = pstRectLd->stRect.s32Y - pstFrontBufDescLhd->stPoint.u32Y;
-        _MI_RGN_COMBINE_EnqueueBufBlitOpt(&pstBufLd->stBufInfo, &pstRectLd->stBufInfo, &stPoint,
-                                          &pstBufDrawWork->stDrawWorkData.stBufOptList);
-        CAM_OS_LIST_DEL(&pstRectLd->stRectList);
-    }
-    mi_rgn_MemFreeCnt((MI_U32)pRectPool, E_MI_RGN_BUF_TYPE_MAX);
-    CamOsMemRelease(pRectPool);
 }
 
 static MI_S32 _MI_RGN_COMBINE_DiscardDrawWork(MI_RGN_COMBINE_BufDrawWork_t *pstBufDrawWork)
@@ -547,7 +517,9 @@ static MI_S32 _MI_RGN_COMBINE_CalFrontBuf(MI_U32 u32FreeGwinCnt, MI_RGN_COMBINE_
     }
     if (!pstTargetLhd)
     {
-        DBG_WRN(1447, "[%d-%d-%d-%d-%d] Too many different format OSD\n");
+        DBG_WRN(1447, "[%d-%d-%d-%d-%d] Too many different format OSD\n", pstChnPortListData->stAttachedChnPort.eModId,
+                pstChnPortListData->stAttachedChnPort.s32DevId, pstChnPortListData->stAttachedChnPort.s32ChnId,
+                pstChnPortListData->stAttachedChnPort.s32PortId, pstChnPortListData->stAttachedChnPort.bInputPort);
         return MI_ERR_RGN_EXIST;
     }
     DBG_INFO(1450, "Reason > Buffer Empty ? %c, Idx %d\n",
@@ -648,7 +620,7 @@ static void _MI_RGN_COMBINE_ValHolderDoUpdateSwGwinPointer(void **ppLeftKey, voi
     CAM_OS_LIST_FOR_EACH_ENTRY_SAFE(pstFrontBufDescLd, pstFrontBufDescLdNext, &pstFrontBufDescLhd->stFrontBufDescList,
                                     stFrontBufDescList)
     {
-        if (!pstFrontBufDescLd->pstChnPortLd && pVal)
+        if (!pstFrontBufDescLd->pstChnPortLd->pstSwBufInfo && pVal)
         {
             pstFrontBufDescLd->pstChnPortLd->pstBufLhd->stBufListOps.fpDecHwRef(
                 pstFrontBufDescLd->pstChnPortLd->pstBufLhd);
@@ -884,7 +856,7 @@ static MI_S32 _MI_RGN_COMBINE_DoOsdCombineWork(MI_RGN_COMBINE_ChnPortSwBufInfo_t
     _MI_RGN_COMBINE_EnqueueDrawWork(pstBufDrawWork, pstChnPortSwBufInfo, pstChnPortMutex);
     MI_RGN_STATE_CHECKOUT(1790, pstChnPortSwBufInfo->eState, E_MI_RGN_STATE_REBUILD, E_MI_RGN_STATE_DRAW_WORK);
     _MI_RGN_COMBINE_ClearFrontBufferDescs(pstFrontBufDescLhd, u32FreeGwinCnt);
-    DBG_INFO(1792, "############################End Mod %d Dev %d Chn %d &s Port %d############################\n",
+    DBG_INFO(1792, "############################End Mod %d Dev %d Chn %d %s Port %d############################\n",
              pstChnPort->eModId, pstChnPort->s32DevId, pstChnPort->s32ChnId, pstChnPort->bInputPort ? "In" : "Out",
              pstChnPort->s32PortId);
     return MI_SUCCESS;

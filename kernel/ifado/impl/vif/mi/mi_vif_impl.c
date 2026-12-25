@@ -1046,6 +1046,23 @@ MI_S32 MI_VIF_IMPL_Insmod(void)
     return MI_SUCCESS;
 }
 
+static void _MI_VIF_IMPL_ModDbgParams_DeInit(void)
+{
+    if (!gp_stVifModDbgParams)
+        return;
+
+    CamOsMemRelease(gp_stVifModDbgParams->pstVifProcfsOps);
+    CamOsMemRelease(gp_stVifModDbgParams);
+    gp_stVifModDbgParams = NULL;
+}
+
+MI_S32 MI_VIF_IMPL_Rmmod(void)
+{
+    _MI_VIF_IMPL_ModDbgParams_DeInit();
+
+    return MI_SUCCESS;
+}
+
 MI_S32 MI_VIF_IMPL_Init(void)
 {
     MI_VIF_IMPL_ModRes_t *pstModRes;
@@ -1156,9 +1173,7 @@ MI_S32 MI_VIF_IMPL_DeInit(void)
     CamOsMutexDestroy(&pstModRes->stUserSnrShutterGain.stMutex);
     MI_VIF_WORK_ThreadWqDeinit(&g_stVifWorkPool);
     MI_VIF_MODPARAM_ModuleCtlDeInit();
-    CamOsMemRelease(gp_stVifModDbgParams->pstVifProcfsOps);
-    CamOsMemRelease(gp_stVifModDbgParams);
-    gp_stVifModDbgParams = NULL;
+    _MI_VIF_IMPL_ModDbgParams_DeInit();
     CamOsMemRelease(gp_stVifModRes);
     gp_stVifModRes = NULL;
     MI_VIF_DEBUG_API((char *)__FUNCTION__, 1321, "<<");

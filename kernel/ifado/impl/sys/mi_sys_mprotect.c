@@ -85,7 +85,7 @@ int MI_SYS_Mprotect_SetMiuProtectIdList(unsigned char miu_number, unsigned char 
     unsigned int             index;
     unsigned short           au16ClearProId[1] = {0};
 
-    if (!pu16ProtectId || miu_block_id > MIU_BLOCK_NUM || miu_number >= MIU_NUM)
+    if (!pu16ProtectId || miu_block_id >= MIU_BLOCK_NUM || miu_number >= MIU_NUM)
     {
         return MI_ERR_SYS_ILLEGAL_PARAM;
     }
@@ -126,7 +126,7 @@ int MI_SYS_Mprotect_SetMiuProtectIdList(unsigned char miu_number, unsigned char 
         }
         start = MIU_PROTECT_ALIGN_UP(start);
         end   = MIU_PROTECT_ALIGN_DOWN(end);
-        if (_MI_SYS_Mprotect_SetMiuProtect(miu_block_id, pu16ProtectId, start, end, 1))
+        if (start >= end)
         {
             goto FAILED;
         }
@@ -136,6 +136,11 @@ int MI_SYS_Mprotect_SetMiuProtectIdList(unsigned char miu_number, unsigned char 
             CamOsPrintf("\nno memory\n");
             CamOsMutexUnlock(&g_miuKranges.lock);
             return MI_ERR_SYS_NOBUF;
+        }
+        if (_MI_SYS_Mprotect_SetMiuProtect(miu_block_id, pu16ProtectId, start, end, 1))
+        {
+            CamOsMemRelease(range);
+            goto FAILED;
         }
         CamOsMemset(range, 0, sizeof(MI_SYS_Mprotect_Range_t));
         range->miuBlockIndex    = miu_block_id;
@@ -171,7 +176,7 @@ MI_S32 MI_SYS_Mprotect_SetMiuProtect(unsigned char miu_number, unsigned char miu
     {
         return MI_SUCCESS;
     }
-    if (!pu8ProtectId || !CamOsStrlen(pu8ProtectId) || miu_block_id > MIU_BLOCK_NUM || miu_number >= MIU_NUM)
+    if (!pu8ProtectId || !CamOsStrlen(pu8ProtectId) || miu_block_id >= MIU_BLOCK_NUM || miu_number >= MIU_NUM)
     {
         return MI_ERR_SYS_ILLEGAL_PARAM;
     }
@@ -278,7 +283,7 @@ MI_S32 MI_SYS_Mprotect_setMiuProtectMMa(MI_U8 *pu8MmaHeapName, MI_U32 *au32Clien
             }
             miuBlockIndex = MI_SYS_Mprotect_GetIdleBlockIndx(miuIndex, FALSE);
         }
-        if (miuBlockIndex > MIU_BLOCK_NUM)
+        if (miuBlockIndex < 0 || miuBlockIndex >= MIU_BLOCK_NUM)
         {
             return MI_ERR_SYS_FAILED;
         }
@@ -382,7 +387,7 @@ int MI_SYS_Mprotect_DeleteKRange(unsigned long long start_cpu_bus_pa, unsigned l
     else
     {
         miuBlockIndex = MI_SYS_Mprotect_GetIdleBlockIndx(miuIndex, FALSE);
-        if (miuBlockIndex < 0)
+        if (miuBlockIndex < 0 || miuBlockIndex >= MIU_BLOCK_NUM)
         {
             CamOsPrintf("no idle miu protect block in miu %d\n", miuIndex);
             ret = MI_ERR_SYS_UNEXIST;
@@ -491,19 +496,19 @@ int MI_SYS_Mprotect_AddKRange(unsigned long long start_cpu_bus_pa, unsigned long
     }
     else if (rNext && start_cpu_bus_pa + length == rNext->start_cpu_bus_pa)
     {
-        ret = _MI_SYS_Mprotect_SetMiuProtect(rPrev->miuBlockIndex, gp_kernelProtectClientId, rPrev->start_cpu_bus_pa,
-                                          rPrev->start_cpu_bus_pa + rPrev->length, 0);
+        ret = _MI_SYS_Mprotect_SetMiuProtect(rNext->miuBlockIndex, gp_kernelProtectClientId, rNext->start_cpu_bus_pa,
+                                          rNext->start_cpu_bus_pa + rNext->length, 0);
         MI_SYS_BUG_ON(686, ret);
         rNext->start_cpu_bus_pa = start_cpu_bus_pa;
         rNext->length += length;
-        ret = _MI_SYS_Mprotect_SetMiuProtect(rPrev->miuBlockIndex, gp_kernelProtectClientId, rPrev->start_cpu_bus_pa,
-                                          rPrev->start_cpu_bus_pa + rPrev->length, 1);
+        ret = _MI_SYS_Mprotect_SetMiuProtect(rNext->miuBlockIndex, gp_kernelProtectClientId, rNext->start_cpu_bus_pa,
+                                          rNext->start_cpu_bus_pa + rNext->length, 1);
         MI_SYS_BUG_ON(693, ret);
     }
     else
     {
         miuBlockIndex = MI_SYS_Mprotect_GetIdleBlockIndx(miuIndex, FALSE);
-        if (miuBlockIndex < 0)
+        if (miuBlockIndex < 0 || miuBlockIndex >= MIU_BLOCK_NUM)
         {
             CamOsPrintf("no idle miu protect block in miu %d\n", miuIndex);
             ret = MI_ERR_SYS_UNEXIST;

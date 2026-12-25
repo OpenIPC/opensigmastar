@@ -199,14 +199,14 @@ void HAL_RGN_IF_Destory(const MHAL_RGN_Dev_t *pstRgnDev)
 {
     MHAL_RGN_Dev_t **ppstDevItem = _HAL_RGN_IF_GetDevItem(&pstRgnDev->stRgnDevAttr);
 
-    if (*ppstDevItem == pstRgnDev)
+    if (ppstDevItem && *ppstDevItem == pstRgnDev)
     {
         pstRgnDev->pstOps->fpReset(pstRgnDev, E_MHAL_RESET_MD_HW_INIT | E_MHAL_RESET_MD_SW_INIT | E_MHAL_RESET_MD_REG_SYNC);
         pstRgnDev->pstOps->fpProcess(pstRgnDev);
         HAL_RGN_CMDQ_Destory(pstRgnDev->pstRgnCmdq);
+        RGN_INFO(0x13f, "Dev %d-%d-%d", pstRgnDev->stRgnDevAttr.eDevType, pstRgnDev->stRgnDevAttr.eTargetType, pstRgnDev->stRgnDevAttr.u32Id);
         G_ST_DEV_OPS_MAP[pstRgnDev->stRgnDevAttr.eDevType].fpDestory(pstRgnDev);
         *ppstDevItem = NULL;
-        RGN_INFO(0x13f, "Dev %d-%d-%d", pstRgnDev->stRgnDevAttr.eDevType, pstRgnDev->stRgnDevAttr.eTargetType, pstRgnDev->stRgnDevAttr.u32Id);
     }
 }
 

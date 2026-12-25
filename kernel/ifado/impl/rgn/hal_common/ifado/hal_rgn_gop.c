@@ -473,7 +473,7 @@ MS_S32 HAL_RGN_GOP_SetContrast(const MHAL_RGN_GopDev_t *pstRgnGopDev, const MHAL
 
     pstGopDev->stContrastCfg = *pstContrastCfg;
     _HAL_RGN_GOP_SetContrast(pstGopDev);
-    RGN_DBG(RGN_DBG_GOP, 0x336, "%d, %d, %d", pstContrastCfg->u8Gain_B, pstContrastCfg->u8Gain_G, pstContrastCfg->u8Gain_B);
+    RGN_DBG(RGN_DBG_GOP, 0x336, "%d, %d, %d", pstContrastCfg->u8Gain_R, pstContrastCfg->u8Gain_G, pstContrastCfg->u8Gain_B);
     return 0;
 }
 
@@ -520,7 +520,7 @@ MS_S32 HAL_RGN_GOP_GwinSetPixelFormatForVenc(const MHAL_RGN_GopDev_t *pstRgnGopD
         RGN_ERR(0x35e, "gwin %d out of range.", pstPixelFmtCfg->u32GwinId);
         return -1;
     }
-    if (pstPixelFmtCfg->ePixelFormat >= E_MHAL_GOP_PIXEL_FORMAT_MAX)
+    if (pstPixelFmtCfg->ePixelFormat >= sizeof(aeFmt) / sizeof(aeFmt[0]))
     {
         RGN_ERR(0x360, "pixel fmt %d out of range", pstPixelFmtCfg->ePixelFormat);
         return -1;
@@ -549,7 +549,7 @@ MS_S32 HAL_RGN_GOP_GwinSetPixelFormat(const MHAL_RGN_GopDev_t *pstRgnGopDev, con
         RGN_ERR(0x377, "gwin %d out of range.", pstPixelFmtCfg->u32GwinId);
         return -1;
     }
-    if (pstPixelFmtCfg->ePixelFormat >= E_MHAL_GOP_PIXEL_FORMAT_MAX)
+    if (pstPixelFmtCfg->ePixelFormat >= sizeof(aeFmt) / sizeof(aeFmt[0]))
     {
         RGN_ERR(0x379, "pixel fmt %d out of range", pstPixelFmtCfg->ePixelFormat);
         return -1;

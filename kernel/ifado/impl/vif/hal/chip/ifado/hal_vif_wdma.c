@@ -610,26 +610,28 @@ int HAL_VIF_WdmaEventClr(u32 sgdma_id, VifIspWdmaEvent_e event)
     return 0;
 }
 
+int vif_unmap(void *addr);
+
 int HAL_VIF_WdmaInit(void)
 {
     VifWdmaHandle_t *handle = CamOsMemAlloc(sizeof(VifWdmaHandle_t));
 
     handle->wdma_cfg[0]  = CamOsIoremap(REG_ISP_DMAG0_BASE, REG_BANK_SIZE);
-    handle->wdma_cfg[1]  = CamOsIoremap(REG_ISP_DMAG0_BASE, REG_BANK_SIZE) + 0x8;
-    handle->wdma_cfg[2]  = CamOsIoremap(REG_ISP_DMAG0_BASE, REG_BANK_SIZE) + 0x10;
-    handle->wdma_cfg[3]  = CamOsIoremap(REG_ISP_DMAG0_BASE, REG_BANK_SIZE) + 0x18;
+    handle->wdma_cfg[1]  = (void *)handle->wdma_cfg[0] + 0x8;
+    handle->wdma_cfg[2]  = (void *)handle->wdma_cfg[0] + 0x10;
+    handle->wdma_cfg[3]  = (void *)handle->wdma_cfg[0] + 0x18;
     handle->wdma_cfg[4]  = CamOsIoremap(REG_ISP_DMAG1_BASE, REG_BANK_SIZE);
-    handle->wdma_cfg[5]  = CamOsIoremap(REG_ISP_DMAG1_BASE, REG_BANK_SIZE) + 0x8;
-    handle->wdma_cfg[6]  = CamOsIoremap(REG_ISP_DMAG1_BASE, REG_BANK_SIZE) + 0x10;
-    handle->wdma_cfg[7]  = CamOsIoremap(REG_ISP_DMAG1_BASE, REG_BANK_SIZE) + 0x18;
+    handle->wdma_cfg[5]  = (void *)handle->wdma_cfg[4] + 0x8;
+    handle->wdma_cfg[6]  = (void *)handle->wdma_cfg[4] + 0x10;
+    handle->wdma_cfg[7]  = (void *)handle->wdma_cfg[4] + 0x18;
     handle->sgdma_cfg[0] = CamOsIoremap(REG_SGDMA0_BASE, REG_BANK_SIZE);
-    handle->sgdma_cfg[1] = CamOsIoremap(REG_SGDMA0_BASE, REG_BANK_SIZE) + 0x80;
-    handle->sgdma_cfg[2] = CamOsIoremap(REG_SGDMA0_BASE, REG_BANK_SIZE) + 0x100;
-    handle->sgdma_cfg[3] = CamOsIoremap(REG_SGDMA0_BASE, REG_BANK_SIZE) + 0x180;
+    handle->sgdma_cfg[1] = (void *)handle->sgdma_cfg[0] + 0x80;
+    handle->sgdma_cfg[2] = (void *)handle->sgdma_cfg[0] + 0x100;
+    handle->sgdma_cfg[3] = (void *)handle->sgdma_cfg[0] + 0x180;
     handle->sgdma_cfg[4] = CamOsIoremap(REG_SGDMA1_BASE, REG_BANK_SIZE);
-    handle->sgdma_cfg[5] = CamOsIoremap(REG_SGDMA1_BASE, REG_BANK_SIZE) + 0x80;
-    handle->sgdma_cfg[6] = CamOsIoremap(REG_SGDMA1_BASE, REG_BANK_SIZE) + 0x100;
-    handle->sgdma_cfg[7] = CamOsIoremap(REG_SGDMA1_BASE, REG_BANK_SIZE) + 0x180;
+    handle->sgdma_cfg[5] = (void *)handle->sgdma_cfg[4] + 0x80;
+    handle->sgdma_cfg[6] = (void *)handle->sgdma_cfg[4] + 0x100;
+    handle->sgdma_cfg[7] = (void *)handle->sgdma_cfg[4] + 0x180;
     g_VifWdmaHandle      = handle;
     return 0;
 }
@@ -644,7 +646,12 @@ void HAL_VIF_WdmaGetSizeInfo(u32 sgdma_id, WdmaInfo_t *info)
 
 int HAL_VIF_WdmaDeinit(void)
 {
+    vif_unmap((void *)g_VifWdmaHandle->wdma_cfg[0]);
+    vif_unmap((void *)g_VifWdmaHandle->wdma_cfg[4]);
+    vif_unmap((void *)g_VifWdmaHandle->sgdma_cfg[0]);
+    vif_unmap((void *)g_VifWdmaHandle->sgdma_cfg[4]);
     CamOsMemRelease(g_VifWdmaHandle);
+    g_VifWdmaHandle = NULL;
     return 0;
 }
 

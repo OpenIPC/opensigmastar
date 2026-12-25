@@ -173,6 +173,7 @@ static unsigned int _LIBCAMERA_POLL_IspFePoll(struct file *fp, poll_table *wait)
 }
 
 static const struct file_operations g_stIspFeFops = {
+    .owner = THIS_MODULE,
     .open = _LIBCAMERA_POLL_IspFeOpen,
     .release = _LIBCAMERA_POLL_IspFeRelease,
     .read = _LIBCAMERA_POLL_IspFeFread,
@@ -180,6 +181,7 @@ static const struct file_operations g_stIspFeFops = {
 };
 
 static const struct file_operations g_stIspFeFops1 = {
+    .owner = THIS_MODULE,
     .open = _LIBCAMERA_POLL_IspFeOpen1,
     .release = _LIBCAMERA_POLL_IspFeRelease,
     .read = _LIBCAMERA_POLL_IspFeFread,

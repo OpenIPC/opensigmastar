@@ -15,7 +15,7 @@ MI_BOOL IS_PRINT_MATCH_rgn(int level, const char *file, const char *func);
     {                                                                                                    \
         if (NULL == (ptr))                                                                               \
         {                                                                                                \
-            DBG_EXIT_ERR(line, "parameter pointer is null.[%s,%d]\n", MI_SYS_Proc_FuncName(), line);     \
+            DBG_EXIT_ERR(line, "parameter pointer is null.[%s,%d]\n", __FUNCTION__, line);     \
             MI_SYS_Proc_BugOn(line);                                                                     \
         }                                                                                                \
     } while (0)
@@ -290,7 +290,7 @@ extern MI_U32 g_u32ColorKeyMask;
     {                                                                                                    \
         if (NULL == (ptr))                                                                               \
         {                                                                                                \
-            DBG_EXIT_ERR(line, "parameter pointer is null.[%s,%d]\n", MI_SYS_Proc_FuncName(), line);     \
+            DBG_EXIT_ERR(line, "parameter pointer is null.[%s,%d]\n", __FUNCTION__, line);     \
             return ret;                                                                                  \
         }                                                                                                \
     } while (0)

@@ -47,7 +47,7 @@
     {                                                                                                                \
         if ((dev) >= AI_MAX_DEV_NUM && !AI_IS_PASSTHROUGH_DEV(dev))                                                  \
         {                                                                                                            \
-            DBG_ERR(line, "[%s:%d] invalid device id[%d], support device id[0, %d].\n", MI_SYS_Proc_FuncName(), line, \
+            DBG_ERR(line, "[%s:%d] invalid device id[%d], support device id[0, %d].\n", __FUNCTION__, line, \
                     dev, AI_MAX_DEV_NUM - 1);                                                                        \
             return MI_AI_ERR_INVALID_DEVID;                                                                          \
         }                                                                                                            \
@@ -58,7 +58,7 @@
     {                                                                                \
         if ((ptr) == NULL)                                                           \
         {                                                                            \
-            DBG_ERR(line, "[%s:%d] null pointer.\n", MI_SYS_Proc_FuncName(), line);  \
+            DBG_ERR(line, "[%s:%d] null pointer.\n", __FUNCTION__, line);  \
             return MI_AI_ERR_NULL_PTR;                                               \
         }                                                                            \
     } while (0)
@@ -68,7 +68,7 @@
     {                                                                                                \
         if ((aiIf) <= E_MI_AI_IF_NONE || (aiIf) >= E_MI_AI_IF_MAX)                                   \
         {                                                                                            \
-            DBG_ERR(line, "[%s:%d] invalid interface[%d].\n", MI_SYS_Proc_FuncName(), line, aiIf);   \
+            DBG_ERR(line, "[%s:%d] invalid interface[%d].\n", __FUNCTION__, line, aiIf);   \
             return MI_AI_ERR_ILLEGAL_PARAM;                                                          \
         }                                                                                            \
     } while (0)
@@ -93,7 +93,7 @@
     {                                                                                                                 \
         if ((grp) >= g_pImplStatus[dev].u8ChnGrpCnt)                                                                  \
         {                                                                                                             \
-            DBG_ERR(line, "[%s:%d] invalid channel group id[%d], support device id[0, %d].\n", MI_SYS_Proc_FuncName(), \
+            DBG_ERR(line, "[%s:%d] invalid channel group id[%d], support device id[0, %d].\n", __FUNCTION__, \
                     line, grp, g_pImplStatus[dev].u8ChnGrpCnt - 1);                                                   \
             return MI_AI_ERR_INVALID_CHNGRPID;                                                                        \
         }                                                                                                             \
@@ -105,7 +105,7 @@
         if ((grp) >= g_pImplStatus[dev].u8ChnGrpCnt && (grp) != MI_AI_ECHO_CHN_GROUP_ID)                 \
         {                                                                                                \
             DBG_ERR(line, "[%s:%d] invalid channel group id[%d], support device id[0, %d] or [%d].\n",   \
-                    MI_SYS_Proc_FuncName(), line, grp, g_pImplStatus[dev].u8ChnGrpCnt - 1,               \
+                    __FUNCTION__, line, grp, g_pImplStatus[dev].u8ChnGrpCnt - 1,               \
                     MI_AI_ECHO_CHN_GROUP_ID);                                                            \
             return MI_AI_ERR_INVALID_CHNGRPID;                                                           \
         }                                                                                                \
@@ -116,7 +116,7 @@
     {                                                                                              \
         if ((val) != E_MI_AUDIO_FORMAT_PCM_S16_LE)                                                 \
         {                                                                                          \
-            DBG_ERR(line, "[%s:%d] invalid format[%d].\n", MI_SYS_Proc_FuncName(), line, val);     \
+            DBG_ERR(line, "[%s:%d] invalid format[%d].\n", __FUNCTION__, line, val);     \
             return MI_AI_ERR_ILLEGAL_PARAM;                                                        \
         }                                                                                          \
     } while (0)
@@ -151,7 +151,7 @@
             DBG_ERR(line,                                                                                            \
                     "[%s:%d] invalid I2s format enum value[%d], only supports "                                      \
                     "i2s-master/i2s-slave/tdm-master/tdm-slave mode.\n",                                             \
-                    MI_SYS_Proc_FuncName(), line, val);                                                              \
+                    __FUNCTION__, line, val);                                                              \
             return MI_AI_ERR_ILLEGAL_PARAM;                                                                          \
         }                                                                                                            \
     } while (0)
@@ -172,7 +172,7 @@
         if ((val) > E_MI_AUDIO_I2S_FMT_LEFT_JUSTIFY_MSB)                                                             \
         {                                                                                                            \
             DBG_ERR(line, "[%s:%d] invalid I2s format enum value[%d], only support I2S-MSB/LEFT-JUSTIFY-MSB.\n",     \
-                    MI_SYS_Proc_FuncName(), line, val);                                                              \
+                    __FUNCTION__, line, val);                                                              \
             return MI_AI_ERR_ILLEGAL_PARAM;                                                                          \
         }                                                                                                            \
     } while (0)
@@ -183,7 +183,7 @@
         if ((val) > E_MI_AUDIO_BIT_WIDTH_32)                                                             \
         {                                                                                                \
             DBG_ERR(line, "[%s:%d] invalid I2s bit width enum value[%d], only support 16/32bit.\n",      \
-                    MI_SYS_Proc_FuncName(), line, val);                                                  \
+                    __FUNCTION__, line, val);                                                  \
             return MI_AI_ERR_ILLEGAL_PARAM;                                                              \
         }                                                                                                \
     } while (0)
@@ -1004,7 +1004,7 @@ MI_S32 _MI_AI_IMPL_Suspend(MI_SYS_DRV_HANDLE hDrvHandle, MI_U8 u8PassId, struct 
     MI_U16 u16DevId = _MI_AI_IMPL_GetDevFromDevImplStatus(pUsrData);
     MI_S32 s32Ret;
 
-    CamOsPrintf("Enter %s.", MI_SYS_Proc_FuncName());
+    CamOsPrintf("Enter %s.", __FUNCTION__);
     MHAL_AUDIO_GetInternalApi()->pMHAL_AUDIO_Suspend();
     s32Ret = _MI_AI_IMPL_DeinitTimer(u16DevId);
     if (s32Ret != MI_SUCCESS)
@@ -2116,7 +2116,7 @@ MI_S32 MI_AI_IMPL_Open(MI_U16 u16DevId, MI_AI_Attr_t *pstAttr)
     MI_S32                  s32Ret;
     MI_U8                   i;
 
-    DBG_ENTER(3310, "Enter %s", MI_SYS_Proc_FuncName());
+    DBG_ENTER(3310, "Enter %s", __FUNCTION__);
     AI_CHECK_DEV(3313, u16DevId);
     AI_CHECK_PTR(3314, pstAttr);
     AI_CHECK_FORMAT(3315, pstAttr->enFormat);
@@ -2125,7 +2125,7 @@ MI_S32 MI_AI_IMPL_Open(MI_U16 u16DevId, MI_AI_Attr_t *pstAttr)
     if (pstAttr->u32PeriodSize == 0)
     {
         DBG_ERR(3321, "The period size of MI AI device %d is invalid.\n", u16DevId);
-        DBG_EXIT_ERR(3322, "Exit %s", MI_SYS_Proc_FuncName());
+        DBG_EXIT_ERR(3322, "Exit %s", __FUNCTION__);
         return MI_AI_ERR_ILLEGAL_PARAM;
     }
     pDevImplStatus = &g_pImplStatus[u16DevId];
@@ -2166,7 +2166,7 @@ MI_S32 MI_AI_IMPL_Open(MI_U16 u16DevId, MI_AI_Attr_t *pstAttr)
     DBG_INFO(3376, "MI AI device %d open successfully. \n", u16DevId);
     pDevImplStatus->u8RefCnt++;
     CamOsRwsemUpWrite(&pDevImplStatus->stDevApiLock);
-    DBG_EXIT_OK(3381, "Exit %s", MI_SYS_Proc_FuncName());
+    DBG_EXIT_OK(3381, "Exit %s", __FUNCTION__);
     return MI_SUCCESS;
 
 exit:
@@ -2181,13 +2181,13 @@ MI_S32 MI_AI_IMPL_AttachIf(MI_U16 u16DevId, MI_AI_If_e *aenAiIfs, MI_U8 u8AiIfSi
     MI_BOOL                 bNormalDev;
     MI_S32                  s32Ret;
 
-    DBG_ENTER(3406, "Enter %s", MI_SYS_Proc_FuncName());
+    DBG_ENTER(3406, "Enter %s", __FUNCTION__);
     AI_CHECK_DEV(3408, u16DevId);
     AI_CHECK_PTR(3409, aenAiIfs);
     if (u8AiIfSize == 0 || u8AiIfSize > AI_MAX_IF_SLOT)
     {
         DBG_ERR(3413, "invalid u8AiIfSize[%d].\n", u8AiIfSize);
-        DBG_EXIT_ERR(3414, "Exit %s", MI_SYS_Proc_FuncName());
+        DBG_EXIT_ERR(3414, "Exit %s", __FUNCTION__);
         return MI_AI_ERR_ILLEGAL_PARAM;
     }
     pDevImplStatus = &g_pImplStatus[u16DevId];
@@ -2302,7 +2302,7 @@ MI_S32 MI_AI_IMPL_AttachIf(MI_U16 u16DevId, MI_AI_If_e *aenAiIfs, MI_U8 u8AiIfSi
     pDevImplStatus->eDevStatus = E_MI_AI_STATUS_ATTACHED;
     _MI_AI_IMPL_UpdateIfAttachStatus(u16DevId, aenAiIfs, u8AiIfSize, TRUE);
     CamOsRwsemUpWrite(&pDevImplStatus->stDevApiLock);
-    DBG_EXIT_OK(3572, "Exit %s", MI_SYS_Proc_FuncName());
+    DBG_EXIT_OK(3572, "Exit %s", __FUNCTION__);
     return MI_SUCCESS;
 
 sub_ref:
@@ -2315,7 +2315,7 @@ free_dma_buffer:
     _MI_AI_IMPL_FreeDmaBuffer(u16DevId);
 exit:
     CamOsRwsemUpWrite(&pDevImplStatus->stDevApiLock);
-    DBG_EXIT_ERR(3595, "Exit %s", MI_SYS_Proc_FuncName());
+    DBG_EXIT_ERR(3595, "Exit %s", __FUNCTION__);
     return s32Ret;
 }
 

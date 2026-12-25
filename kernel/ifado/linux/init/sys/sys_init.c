@@ -133,7 +133,7 @@ void MI_SYS_ShowAllTask(void)
 
 char *parese_Cmdline(char *str)
 {
-    static char *pCmd_Section;
+    static char  pCmd_Section[32];
     CamFsFd      fd;
     char         buf[CMDLINE_BUF_SIZE];
     char *       pStart;
@@ -150,11 +150,11 @@ read_fail:
     CamFsSeek(fd, 0, 0);
     len = CamFsRead(fd, buf, sizeof(buf) - 1);
     CamFsClose(fd);
-    if (!len)
+    if (len <= 0)
     {
         goto read_fail;
     }
-    buf[sizeof(buf) - 1] = '\0';
+    buf[len] = '\0';
 
     pStart = strstr(buf, str);
     if (!pStart)
@@ -163,20 +163,20 @@ read_fail:
         return NULL;
     }
     pValue = strchr(pStart, '=');
-    while (pValue[i] != ' ' && pValue[i] != '\0')
+    if (!pValue)
+    {
+        CamOsPrintf("\x1b[0;36m Can't find str:%s in cmdline failed!\n", str);
+        return NULL;
+    }
+    while (pValue[i] != ' ' && pValue[i] != '\n' && pValue[i] != '\0')
     {
         i++;
     }
-    if (!pCmd_Section)
-    {
-        pCmd_Section = CamOsMemAlloc(i);
-        if (!pCmd_Section)
-        {
-            CamOsPrintf("\x1b[0;36m malloc fail.. str:%s in cmdline failed!\n", str);
-            return NULL;
-        }
-    }
     i--;
+    if (i >= sizeof(pCmd_Section))
+    {
+        i = sizeof(pCmd_Section) - 1;
+    }
     strncpy(pCmd_Section, pValue + 1, i);
     pCmd_Section[i] = '\0';
     CamOsPrintf("function:%s,pCmd_Section:%s\n", __FUNCTION__, pCmd_Section);

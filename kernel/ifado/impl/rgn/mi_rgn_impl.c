@@ -43,7 +43,7 @@
     {                                                                                   \
         if (!g_stRegionList.bUsrInitFlag)                                               \
         {                                                                               \
-            DBG_EXIT_ERR(line, "RGN did not init\n", MI_SYS_Proc_FuncName(), line);     \
+            DBG_EXIT_ERR(line, "RGN did not init\n");     \
             return MI_ERR_RGN_NOTREADY;                                                 \
         }                                                                               \
     } while (0)
@@ -322,7 +322,7 @@ static MI_S32 _MI_RGN_IMPL_CheckPolyAttr(MI_RGN_ChnPort_t *pstChnPort, MI_RGN_Po
             else if (!bPositive)
             {
                 DBG_ERR(0x103, "This polygon is not a convex polygon\n");
-                return E_MI_ERR_ILLEGAL_PARAM;
+                return MI_ERR_RGN_ILLEGAL_PARAM;
             }
         }
     }
@@ -474,6 +474,10 @@ MI_S32 MI_RGN_IMPL_Init(MI_RGN_PaletteTable_t *pstPaletteTable)
     {
         pstTmpPaletteTable = CamOsMemAlloc(sizeof(MI_RGN_PaletteTable_t));
         mi_rgn_MemAllocCnt((MI_U32)pstTmpPaletteTable, sizeof(MI_RGN_PaletteTable_t), E_MI_RGN_BUF_TYPE_MAX, 0x1b1);
+        if (!pstTmpPaletteTable)
+        {
+            return MI_ERR_RGN_NOMEM;
+        }
         CamOsMemset(pstTmpPaletteTable, 0, sizeof(MI_RGN_PaletteTable_t));
         if (g_stRegionList.stWinManger.fpGetPalette)
         {
@@ -494,7 +498,13 @@ MI_S32 MI_RGN_IMPL_Init(MI_RGN_PaletteTable_t *pstPaletteTable)
     if (!g_stRegionList.bUsrInitFlag)
     {
         _MI_RGN_IMPL_AccessDevice();
-        MI_RGN_DRV_InitBufWork();
+        s32Ret = MI_RGN_DRV_InitBufWork();
+        if (s32Ret)
+        {
+            _MI_RGN_IMPL_LeaveDevice();
+            CamOsAtomicDecReturn(&g_stRegionList.stInitCnt);
+            return s32Ret;
+        }
         if (g_stRegionList.stWinManger.fpSetPalette)
         {
             g_stRegionList.stWinManger.fpSetPalette(pstPaletteTable);
@@ -542,7 +552,7 @@ MI_S32 MI_RGN_IMPL_Create(MI_RGN_HANDLE hHandle, MI_RGN_Attr_t *pstRegion)
     mi_rgn_MemAllocCnt((MI_U32)pstHandleListData, sizeof(mi_rgn_HandleListData_t), E_MI_RGN_BUF_TYPE_MAX, 0x1fb);
     if (!pstHandleListData)
     {
-        DBG_EXIT_ERR(0x1fc, "parameter pointer is null.[%s,%d]\n", MI_SYS_Proc_FuncName(), 0x1fc);
+        DBG_EXIT_ERR(0x1fc, "parameter pointer is null.[%s,%d]\n", __FUNCTION__, 0x1fc);
         s32Ret = MI_ERR_RGN_NOMEM;
         goto EXIT;
     }
@@ -560,10 +570,10 @@ MI_S32 MI_RGN_IMPL_Create(MI_RGN_HANDLE hHandle, MI_RGN_Attr_t *pstRegion)
                 s32Ret = MI_ERR_RGN_ILLEGAL_PARAM;
                 goto EXIT;
             }
-            pstHandleListData->pstBufListHeadData = MI_RGN_BUFQ_CreateBufListHead(E_MI_RGN_BUF_TYPE_OSD, 1, pstRegion->stOsdInitParam.stSize.u32Height);
+            pstHandleListData->pstBufListHeadData = MI_RGN_BUFQ_CreateBufListHead(E_MI_RGN_BUF_TYPE_OSD, 1, pstRegion->stOsdInitParam.u16MaxCanvasNum);
             if (!pstHandleListData->pstBufListHeadData)
             {
-                DBG_EXIT_ERR(0x20e, "parameter pointer is null.[%s,%d]\n", MI_SYS_Proc_FuncName(), 0x20e);
+                DBG_EXIT_ERR(0x20e, "parameter pointer is null.[%s,%d]\n", __FUNCTION__, 0x20e);
                 mi_rgn_MemFreeCnt((MI_U32)pstHandleListData, E_MI_RGN_BUF_TYPE_MAX);
                 CamOsMemRelease(pstHandleListData);
                 s32Ret = MI_ERR_RGN_NOMEM;
@@ -627,6 +637,10 @@ MI_S32 MI_RGN_IMPL_Destroy(MI_RGN_HANDLE hHandle)
     switch (pstHandleListData->stRegAttr.eType)
     {
         case E_MI_RGN_TYPE_OSD:
+            if (pstHandleListData->pstBufInfo)
+            {
+                MI_RGN_SYS_Munmap(pstHandleListData->pstBufInfo);
+            }
             pstHandleListData->pstBufListHeadData->stBufListOps.fpDestroyUnusedBuf(pstHandleListData->pstBufListHeadData);
             MI_RGN_BUFQ_DestroyBufListHead(pstHandleListData->pstBufListHeadData);
             break;
@@ -719,17 +733,12 @@ MI_S32 MI_RGN_IMPL_SetBitMap(MI_RGN_HANDLE hHandle, MI_RGN_Bitmap_t *pstBitmap)
         DBG_WRN(0x2b2, "Warning! GetCavas by another process, so ignore SetBitMap\n");
         goto EXIT;
     }
-    if (!CamOsAccessOk(pstBitmap->pData, 0))
-    {
-        DBG_EXIT_ERR(0x2b9, "User data error.\n");
-        s32Ret = MI_ERR_RGN_ILLEGAL_PARAM;
-        goto EXIT;
-    }
     MI_RGN_CONVERT_BUF_FORMAT(pstBitmap->ePixelFormat, eFmt);
     MI_RGN_IMPL_BUF_FMT_TO_BIT(0x2c0, eFmt, pstBitmap->stSize.u32Width, u32Bit);
     if (!u32Bit)
     {
         DBG_EXIT_ERR(0x2c3, "ePixelFmt not support %d!\n", pstBitmap->ePixelFormat);
+        s32Ret = MI_ERR_RGN_ILLEGAL_PARAM;
         goto EXIT;
     }
     stUserBufInfo.u32Stride = (u32Bit + 7) / 8;
@@ -741,6 +750,12 @@ MI_S32 MI_RGN_IMPL_SetBitMap(MI_RGN_HANDLE hHandle, MI_RGN_Bitmap_t *pstBitmap)
     if (s32Ret)
     {
         DBG_EXIT_ERR(0x2ce, "pstBitmap error!\n");
+        goto EXIT;
+    }
+    if (!CamOsAccessOk(pstBitmap->pData, stUserBufInfo.u32Stride * stUserBufInfo.stSize.u32Height))
+    {
+        DBG_EXIT_ERR(0x2b9, "User data error.\n");
+        s32Ret = MI_ERR_RGN_ILLEGAL_PARAM;
         goto EXIT;
     }
     CamOsSprintf((char *)au8Name, "rgn_cvs_%d", pstHandleListData->hHandle);
@@ -817,17 +832,35 @@ MI_S32 MI_RGN_IMPL_SetBitMap(MI_RGN_HANDLE hHandle, MI_RGN_Bitmap_t *pstBitmap)
                     DBG_EXIT_ERR(0x321, "fpUnholdFrontBuffer null\n");
                 }
             }
+            MI_RGN_SYS_UnVmap(&stBufInfo);
             pstHandleListData->pstBufListHeadData->stBufListOps.fpDiscardUserBuf(pstHandleListData->pstBufListHeadData);
             goto EXIT;
         }
     }
     for (i = 0; i < u32Height; i++)
     {
-        CamOsCopyFromUpperLayer((void *)(stBufInfo.virtAddr + u32Offset), (void *)(stUserBufInfo.virtAddr + u32UserOffset), (u32Bit + 7) / 8);
+        if (CamOsCopyFromUpperLayer((void *)(stBufInfo.virtAddr + u32Offset), (void *)(stUserBufInfo.virtAddr + u32UserOffset), (u32Bit + 7) / 8))
+        {
+            s32Ret = MI_ERR_RGN_BADADDR;
+            break;
+        }
         u32UserOffset += stUserBufInfo.u32Stride;
         u32Offset += stBufInfo.u32Stride;
     }
     MI_RGN_SYS_UnVmap(&stBufInfo);
+    if (s32Ret)
+    {
+        DBG_EXIT_ERR(0x2b9, "User data error.\n");
+        CAM_OS_LIST_FOR_EACH_ENTRY(pstPos, &pstHandleListData->handleToWinHandler, handleToWinHandler)
+        {
+            if (g_stRegionList.stWinManger.fpUnholdFrontBuffer)
+            {
+                g_stRegionList.stWinManger.fpUnholdFrontBuffer(pstPos->hWinHandler);
+            }
+        }
+        pstHandleListData->pstBufListHeadData->stBufListOps.fpDiscardUserBuf(pstHandleListData->pstBufListHeadData);
+        goto EXIT;
+    }
     pstHandleListData->pstBufListHeadData->stBufListOps.fpUpdateBuf(pstHandleListData->pstBufListHeadData);
     CAM_OS_LIST_FOR_EACH_ENTRY(pstPos, &pstHandleListData->handleToWinHandler, handleToWinHandler)
     {
@@ -934,6 +967,7 @@ MI_S32 MI_RGN_IMPL_GetCanvasInfo(MI_RGN_HANDLE hHandle, MI_RGN_CanvasInfo_t *pst
                     DBG_EXIT_ERR(0x3a3, "fpUnholdFrontBuffer null\n");
                 }
             }
+            MI_RGN_SYS_Munmap(&pstBufLd->stBufInfo);
             pstHandleListData->pstBufListHeadData->stBufListOps.fpDiscardUserBuf(pstHandleListData->pstBufListHeadData);
             goto EXIT;
         }
@@ -1151,7 +1185,7 @@ MI_S32 MI_RGN_IMPL_AttachToChn(MI_RGN_HANDLE hHandle, MI_RGN_ChnPort_t *pstChnPo
     mi_rgn_MemAllocCnt((MI_U32)pstWinHandler, sizeof(mi_rgn_WindowHandler_t), E_MI_RGN_BUF_TYPE_MAX, 0x4a2);
     if (!pstWinHandler)
     {
-        DBG_EXIT_ERR(0x4a3, "parameter pointer is null.[%s,%d]\n", MI_SYS_Proc_FuncName(), 0x4a3);
+        DBG_EXIT_ERR(0x4a3, "parameter pointer is null.[%s,%d]\n", __FUNCTION__, 0x4a3);
         s32Ret = MI_ERR_RGN_NOMEM;
         goto EXIT;
     }
@@ -1380,7 +1414,7 @@ MI_S32 MI_RGN_IMPL_GetDisplayAttr(MI_RGN_HANDLE hHandle, MI_RGN_ChnPort_t *pstCh
     }
     else
     {
-        DBG_EXIT_ERR(0x5a0, "fpCreate null\n");
+        DBG_EXIT_ERR(0x5a0, "fpGetAttr null\n");
     }
 
 EXIT:
@@ -1445,15 +1479,18 @@ MI_BOOL MI_RGN_IMPL_GetInitState(void)
 
 MI_S32 mi_rgn_MemAllocCnt(MI_PHY pAddr, MI_U32 u32Size, mi_rgn_BufType_e eType, MI_U32 u32Line)
 {
-    MI_BUG_ON(0x685, !pAddr);
+    if (!pAddr)
+    {
+        return MI_ERR_RGN_NOMEM;
+    }
     DBG_TRACE(0x686, "Alloc phy:%llx type:%d size:%d line:%d\n", pAddr, eType, u32Size, u32Line);
     return MI_SUCCESS;
 }
 
 MI_S32 mi_rgn_MemFreeCnt(MI_PHY addr, mi_rgn_BufType_e eType)
 {
-    DBG_TRACE(0x6ae, "Free phy:%llx line:%d\n", addr, eType);
-    return MI_ERR_RGN_BADADDR;
+    DBG_TRACE(0x6ae, "Free phy:%llx type:%d\n", addr, eType);
+    return MI_SUCCESS;
 }
 
 #define MI_RGN_IMPL_CHECK_INSTANCE(enType, bExist)                      \
@@ -1553,7 +1590,7 @@ static MI_S32 _MI_RGN_IMPL_Online(MI_RGN_ChnPort_t *pstChnPort, mi_rgn_ProcessSo
     {
         if (g_stRegionList.stWinManger.fpOnline(pstChnPort, enType, s32ProcessSourceId, cmdinf))
         {
-            DBG_EXIT_ERR(0x73a, "Offline error.\n");
+            DBG_EXIT_ERR(0x73a, "Online error.\n");
             return MI_ERR_RGN_ILLEGAL_PARAM;
         }
     }

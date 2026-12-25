@@ -151,6 +151,11 @@ void Hal_Ipu_DevInit(void *pIpuBase, void *pChipTopBase)
     CamOsSpinInit(&_stRegLock);
 }
 
+void Hal_Ipu_DevDeinit(void)
+{
+    CamOsSpinDeinit(&_stRegLock);
+}
+
 void Hal_Ipu_ClearL2Mem(uint32_t u32DevId)
 {
     _Hal_Ipu_ClearSram(_gpstDev->reg_l2mem_ctrl[u32DevId], IPU_L2MEM_SIZE);

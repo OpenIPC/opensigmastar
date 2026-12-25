@@ -384,7 +384,6 @@ void MI_SYS_Proc_DrvExit(void)
 {
     CamOsTsemDeinit(&s_proc_mutex_lock);
     CamOsTsemDeinit(&s_allocator_proc_mutex_lock);
-    CamProcRemoveEntry("miu_protect", g_pMma_proc);
     CamProcRemoveEntry("mi_sys_mma", g_pCMPI_proc);
     CamProcRemoveEntry("Sigmastar", NULL);
 }

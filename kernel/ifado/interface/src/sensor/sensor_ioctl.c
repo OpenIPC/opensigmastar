@@ -257,6 +257,7 @@ static void MI_SENSOR_IOCTL_Insmod(const char *name)
 static void MI_SENSOR_IOCTL_Rmmod(const char *name)
 {
     drv_sensor_rmmod();
+    MI_SENSOR_IMPL_Rmmod();
     CamOsPrintf("module [%s] exit\n", name);
 }
 

@@ -121,9 +121,18 @@ static MI_S32 _MI_RGN_MFF_CreateMffInfo(MI_RGN_COMMON_ChnPortHeadData_t *pstChnP
     }
     u32GroupNum = g_stMhalChipCapOps.fpGetMffGroupNum(eMhalTargetType);
     pstChnPortListHead->pstMffInfo = CamOsMemAlloc(sizeof(MI_RGN_COMMON_MffInfo_t));
+    if (!pstChnPortListHead->pstMffInfo)
+    {
+        CamOsMutexUnlock(&pstChnPortListHead->gstBlankinglock);
+        return MI_ERR_RGN_NOMEM;
+    }
     CamOsMemset(pstChnPortListHead->pstMffInfo, 0, sizeof(MI_RGN_COMMON_MffInfo_t));
     pstMffInfo = pstChnPortListHead->pstMffInfo;
     pstMffInfo->pstMffCmdBufLhd = MI_RGN_BUFQ_CreateBufListHead(E_MI_RGN_BUF_TYPE_MFF_CMDQ, 0xffff, 0xffff);
+    if (!pstMffInfo->pstMffCmdBufLhd)
+    {
+        goto EXIT_FREE;
+    }
     pstMffInfo->u32HalMffGroupNum = u32GroupNum;
     CamOsMemset(pstMffInfo->astHalMffCntData, 0, sizeof(pstMffInfo->astHalMffCntData));
     for (i = 0; i < pstMffInfo->u32HalMffGroupNum; i++)
@@ -132,6 +141,10 @@ static MI_S32 _MI_RGN_MFF_CreateMffInfo(MI_RGN_COMMON_ChnPortHeadData_t *pstChnP
         {
             pstMffInfo->pastHalMffPalette[i] =
                 CamOsMemAlloc(g_stMhalChipCapOps.fpGetMffPaletteNum(eMhalTargetType, i) * sizeof(MI_RGN_HAL_YUVPaletteEntry_t));
+            if (!pstMffInfo->pastHalMffPalette[i])
+            {
+                goto EXIT_FREE;
+            }
             CamOsMemset(pstMffInfo->pastHalMffPalette[i], 0,
                         g_stMhalChipCapOps.fpGetMffPaletteNum(eMhalTargetType, i) * sizeof(MI_RGN_HAL_YUVPaletteEntry_t));
         }
@@ -143,6 +156,11 @@ static MI_S32 _MI_RGN_MFF_CreateMffInfo(MI_RGN_COMMON_ChnPortHeadData_t *pstChnP
     pstChnPortListHead->stMffInfoOps.fpDestroy = _MI_RGN_MFF_DestroyMffInfo;
     CamOsMutexUnlock(&pstChnPortListHead->gstBlankinglock);
     return MI_SUCCESS;
+
+EXIT_FREE:
+    _MI_RGN_MFF_DestroyMffInfo(pstChnPortListHead);
+    CamOsMutexUnlock(&pstChnPortListHead->gstBlankinglock);
+    return MI_ERR_RGN_NOMEM;
 }
 
 static MI_BOOL _MI_RGN_MFF_MffNeedEnable(MI_RGN_COMMON_MffInfo_t *pstMffInfo, mi_rgn_ProcessCmdInfo_t *pstCmdInfo)
@@ -277,6 +295,11 @@ static MI_S32 _MI_RGN_MFF_HalConfigMff(MI_RGN_COMMON_ChnPortHeadData_t *pstChnPo
         u32Size = g_stMhalChipCapOps.fpGetMffWinCnt(eMhalTargetType, i) * sizeof(MI_RGN_MFF_ConfigListData_t);
         pstConfigLd = CamOsMemAlloc(u32Size);
         mi_rgn_MemAllocCnt((MI_U32)pstConfigLd, u32Size, E_MI_RGN_BUF_TYPE_MAX, 0x13a);
+        if (!pstConfigLd)
+        {
+            MI_RGN_HAL_DisableMff(eMhalTargetType, pstMffInfo->pMffHalIns);
+            return MI_ERR_RGN_NOMEM;
+        }
         CamOsMemset(pstConfigLd, 0, u32Size);
         if (!pstChnPortListHead->abMaskRgn[E_MI_RGN_TYPE_COVER] && pstMffInfo->pstCoverInfo && pstMffInfo->pstCoverInfo->stCoverList.u32DevGroupId == i)
         {
@@ -453,7 +476,7 @@ static MI_S32 _MI_RGN_MFF_BufDeinit(MI_RGN_COMMON_MffInfo_t *pstMffInfo)
 {
     if (!pstMffInfo)
     {
-        return E_MI_ERR_NOT_SUPPORT;
+        return MI_ERR_RGN_NOT_SUPPORT;
     }
     pstMffInfo->pstMffCmdBufLhd->stBufListOps.fpDestroyUnusedBuf(pstMffInfo->pstMffCmdBufLhd);
     MI_RGN_COVER_BufDeinit(pstMffInfo->pstCoverInfo);

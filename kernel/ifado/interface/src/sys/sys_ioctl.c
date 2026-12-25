@@ -1,4 +1,5 @@
 #include <linux/string.h>
+#include <linux/uaccess.h>
 #include "cam_os_wrapper.h"
 #include "ms_platform.h"
 #include "mi_common_datatype.h"
@@ -247,7 +248,7 @@ static MI_S32 MI_SYS_IOCTL_GetCurPts(MI_DEVICE_Context_t *env, void *ptr)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_U64 *arg = (MI_U64 *)ptr;
-    MI_U64 u64Pts;
+    MI_U64 u64Pts = 0;
 
     AUTO_READ_LOCK(env, mi_sysApiCallRwsem);
     s32Ret = MI_SYS_IMPL_GetCurPts(&u64Pts);
@@ -278,7 +279,7 @@ static MI_S32 MI_SYS_IOCTL_Mmap(MI_DEVICE_Context_t *env, void *ptr)
     MI_PHY phyAddr = arg->phyAddr;
     MI_U32 u32Size = arg->u32Size;
     MI_BOOL bCache = arg->bCache;
-    void *pVirtualAddress;
+    void *pVirtualAddress = NULL;
 
     if (env->eFrom == E_MI_COMMON_CALL_FROM_API)
     {
@@ -312,7 +313,7 @@ static MI_S32 MI_SYS_IOCTL_Va2Pa(MI_DEVICE_Context_t *env, void *ptr)
     MI_S32 s32Ret = MI_SUCCESS;
     MI_SYS_VA2PA_t *arg = (MI_SYS_VA2PA_t *)ptr;
     void *pVirtualAddress = (void *)(MI_VIRT)arg->p64VirtualAddress;
-    MI_PHY phyAddr;
+    MI_PHY phyAddr = 0;
 
     s32Ret = MI_SYS_IMPL_Va2Pa(pVirtualAddress, &phyAddr);
     arg->phyAddr = phyAddr;
@@ -345,6 +346,7 @@ static MI_S32 MI_SYS_IOCTL_SetChnMMAConf(MI_DEVICE_Context_t *env, void *ptr)
 {
     MI_SYS_SetChnPortMMAConf_t *arg = (MI_SYS_SetChnPortMMAConf_t *)ptr;
 
+    arg->u8MMAHeapName[sizeof(arg->u8MMAHeapName) - 1] = '\0';
     AUTO_READ_LOCK(env, mi_sysApiCallRwsem);
     return MI_SYS_IMPL_SetChnMMAConf(arg->eModId, arg->u8DevId, arg->u16ChnId, arg->u8MMAHeapName);
 }
@@ -538,7 +540,7 @@ static MI_S32 MI_SYS_IOCTL_ChnPortInjectBuf(MI_DEVICE_Context_t *env, void *ptr)
         if (s32Ret == MI_SUCCESS)
         {
             s32Ret = MI_SYS_IMPL_InjectBuf(hBufHandle, &arg->stChnPort);
-            if (s32Ret != MI_SUCCESS)
+            if (s32Ret != MI_SUCCESS && MI_SYS_IMPL_ChnGetBufHandleType(hBufHandle, env->pstClient->pid, &bufType) == MI_SUCCESS)
             {
                 MI_COMMON_AddResource(&stResInfo);
             }
@@ -552,8 +554,8 @@ static MI_S32 MI_SYS_IOCTL_MmaAlloc(MI_DEVICE_Context_t *env, void *ptr)
     MI_S32 s32Ret = MI_SUCCESS;
     MI_SYS_Mma_Alloc_t *pstMmaAlloc = (MI_SYS_Mma_Alloc_t *)ptr;
 
-    pstMmaAlloc->szBufName = (MI_PTR64)(MI_VIRT)"app-mmaAlloc";
-    s32Ret = MI_SYS_Mma_AllocByChn((MI_U8 *)pstMmaAlloc->szMMAHeapName, (MI_U8 *)(MI_VIRT)pstMmaAlloc->szBufName,
+    pstMmaAlloc->szMMAHeapName[sizeof(pstMmaAlloc->szMMAHeapName) - 1] = '\0';
+    s32Ret = MI_SYS_Mma_AllocByChn((MI_U8 *)pstMmaAlloc->szMMAHeapName, (MI_U8 *)"app-mmaAlloc",
                                    pstMmaAlloc->blkSize, &pstMmaAlloc->PhyAddr, NULL, MI_SYS_USER_CALLER);
     if (s32Ret == MI_SUCCESS)
     {
@@ -620,7 +622,7 @@ static MI_S32 MI_SYS_IOCTL_GetPollPrivatePoll(MI_DEVICE_Context_t *env, void *pt
     MI_S32 s32Ret = MI_SUCCESS;
     MI_SYS_GetPollData_t *arg = (MI_SYS_GetPollData_t *)ptr;
     MI_SYS_ChnPort_t *pstChnPort = &arg->stChnPort;
-    void *pPrivateData;
+    void *pPrivateData = NULL;
 
     AUTO_READ_LOCK(env, mi_sysApiCallRwsem);
     s32Ret = MI_SYS_IMPL_GetPollData(pstChnPort, &pPrivateData, arg->s32Fd);
@@ -634,6 +636,7 @@ static MI_S32 MI_SYS_IOCTL_ConfigPrivateMMAHeap(MI_DEVICE_Context_t *env, void *
     MI_SYS_GlobalPrivPoolConfig_t stGlobalPrivPoolConfig;
     MI_SYS_ConfigPrivateHeap_t *pstGlobalPrivPoolConf = (MI_SYS_ConfigPrivateHeap_t *)ptr;
 
+    pstGlobalPrivPoolConf->u8MMAHeapName[sizeof(pstGlobalPrivPoolConf->u8MMAHeapName) - 1] = '\0';
     AUTO_READ_LOCK(env, mi_sysApiCallRwsem);
     CamOsMemset(&stGlobalPrivPoolConfig, 0, sizeof(stGlobalPrivPoolConfig));
     stGlobalPrivPoolConfig.bCreate = pstGlobalPrivPoolConf->bCreate;
@@ -769,19 +772,31 @@ static MI_S32 MI_SYS_IOCTL_PrivateDevChnHeapAlloc(MI_DEVICE_Context_t *env, void
     MI_S32 s32Ret = MI_SUCCESS;
     MI_SYS_PrivateDevChnHeapAlloc_t *pstPrivHeapAlloc = (MI_SYS_PrivateDevChnHeapAlloc_t *)ptr;
     char *strtoken = NULL;
+    MI_U8 *pu8MmaName = NULL;
+    MI_U8 u8MmaName[MI_MAX_MMA_HEAP_LENGTH];
     MI_SYS_AllocInfo_t stAllocInfo;
 
+    if (pstPrivHeapAlloc->szMmaName)
+    {
+        if (strncpy_from_user((char *)u8MmaName, (const char __user *)(MI_VIRT)pstPrivHeapAlloc->szMmaName, sizeof(u8MmaName)) < 0)
+        {
+            return MI_ERR_SYS_ILLEGAL_PARAM;
+        }
+        u8MmaName[sizeof(u8MmaName) - 1] = '\0';
+        pu8MmaName = u8MmaName;
+    }
+    pstPrivHeapAlloc->pu8BufName[sizeof(pstPrivHeapAlloc->pu8BufName) - 1] = '\0';
     AUTO_READ_LOCK(env, mi_sysApiCallRwsem);
     strtoken = CamOsStrstr((char *)pstPrivHeapAlloc->pu8BufName, "#");
     if (strtoken && strtoken != (char *)pstPrivHeapAlloc->pu8BufName + sizeof(pstPrivHeapAlloc->pu8BufName))
     {
-        pstPrivHeapAlloc->szMmaName = (MI_PTR64)(MI_VIRT)strtoken + 1;
+        pu8MmaName = (MI_U8 *)strtoken + 1;
         *strtoken = '\0';
     }
     stAllocInfo.bTail = pstPrivHeapAlloc->bTailAlloc;
     stAllocInfo.u32Align = 64;
     s32Ret = MI_SYS_Mma_PrivateDevChnHeapAlloc2(pstPrivHeapAlloc->eModule, pstPrivHeapAlloc->u8DevId, pstPrivHeapAlloc->s16ChnId,
-                                                (MI_U8 *)(MI_VIRT)pstPrivHeapAlloc->szMmaName, pstPrivHeapAlloc->pu8BufName,
+                                                pu8MmaName, pstPrivHeapAlloc->pu8BufName,
                                                 pstPrivHeapAlloc->u32BlkSize, &pstPrivHeapAlloc->phyAddr, &stAllocInfo);
     if (s32Ret == MI_SUCCESS)
     {

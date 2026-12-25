@@ -595,6 +595,7 @@ void MI_IPU_Mapping_Riu_ChipTop_IPU_Space(ipu_dev_t **ppstIpuDev, IPU_Task_Struc
 
 void MI_IPU_Unmap_ChipTop_IPU_Space(ipu_dev_t **ppstIpuDev, MI_IPU_drv_struct *pstDrvStruct)
 {
+    Hal_Ipu_DevDeinit();
     MI_IPU_Iounmap_Wrapper(pstDrvStruct->pChipTopSpace);
     *ppstIpuDev = &gstIpuDev;
 }

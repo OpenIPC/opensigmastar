@@ -64,13 +64,26 @@ static MI_S32 _MI_RGN_COVER_CreateCoverInfo(MI_RGN_COMMON_ChnPortHeadData_t *pst
         return MI_ERR_RGN_NOT_SUPPORT;
     }
     pstChnPortListHead->pstMffInfo->pstCoverInfo = CamOsMemAlloc(sizeof(MI_RGN_COMMON_MffCoverInfo_t));
+    if (!pstChnPortListHead->pstMffInfo->pstCoverInfo)
+    {
+        CamOsMutexUnlock(&pstChnPortListHead->gstBlankinglock);
+        return MI_ERR_RGN_NOMEM;
+    }
     CamOsMemset(pstChnPortListHead->pstMffInfo->pstCoverInfo, 0, sizeof(MI_RGN_COMMON_MffCoverInfo_t));
     pstCoverInfo = pstChnPortListHead->pstMffInfo->pstCoverInfo;
     pstCoverInfo->stCoverChnPortSwBufInfo.eState = E_MI_RGN_STATE_HW_MODE;
     pstCoverInfo->stCoverChnPortSwBufInfo.u8Num = 1;
     pstCoverInfo->stCoverChnPortSwBufInfo.pastSwBufInfo = CamOsMemAlloc(sizeof(MI_RGN_COMBINE_SwBufInfo_t));
+    if (!pstCoverInfo->stCoverChnPortSwBufInfo.pastSwBufInfo)
+    {
+        goto EXIT_FREE;
+    }
     CamOsMemset(pstCoverInfo->stCoverChnPortSwBufInfo.pastSwBufInfo, 0, sizeof(MI_RGN_COMBINE_SwBufInfo_t));
     pstCoverInfo->stCoverChnPortSwBufInfo.pastSwBufInfo->pstBufLhd = MI_RGN_BUFQ_CreateBufListHead(E_MI_RGN_BUF_TYPE_COVER_MAP, 1, 0xffff);
+    if (!pstCoverInfo->stCoverChnPortSwBufInfo.pastSwBufInfo->pstBufLhd)
+    {
+        goto EXIT_FREE;
+    }
     if (u32CoverGroupId < pstChnPortListHead->pstMffInfo->u32HalMffGroupNum)
     {
         pstCoverInfo->stCoverList.u32DevGroupId = u32CoverGroupId;
@@ -90,6 +103,13 @@ static MI_S32 _MI_RGN_COVER_CreateCoverInfo(MI_RGN_COMMON_ChnPortHeadData_t *pst
     pstChnPortListHead->pstMffInfo->stCoverInfoOps.fpDestroy = _MI_RGN_COVER_DestroyCoverInfo;
     CamOsMutexUnlock(&pstChnPortListHead->gstBlankinglock);
     return MI_SUCCESS;
+
+EXIT_FREE:
+    CamOsMemRelease(pstCoverInfo->stCoverChnPortSwBufInfo.pastSwBufInfo);
+    CamOsMemRelease(pstCoverInfo);
+    pstChnPortListHead->pstMffInfo->pstCoverInfo = NULL;
+    CamOsMutexUnlock(&pstChnPortListHead->gstBlankinglock);
+    return MI_ERR_RGN_NOMEM;
 }
 
 static MI_S32 _MI_RGN_COVER_CalMffCoverWin(MI_RGN_COMMON_MffCoverInfo_t *pstCoverInfo, MI_RGN_HAL_MffWinInfo_t *pstWinInfo, MI_RGN_CoverChnPortParam_t *pstCoverChnPort, MI_U32 u32GroupId, mi_rgn_ProcessCmdInfo_t *pstCmdInfo)
@@ -361,7 +381,7 @@ MI_S32 MI_RGN_COVER_BufDeinit(MI_RGN_COMMON_MffCoverInfo_t *pstCoverInfo)
 
     if (!pstCoverInfo)
     {
-        return E_MI_ERR_NOT_SUPPORT;
+        return MI_ERR_RGN_NOT_SUPPORT;
     }
     MI_RGN_STATE_CHECKOUT(0x486, pstCoverInfo->stCoverChnPortSwBufInfo.eState, E_MI_RGN_STATE_REBUILD, E_MI_RGN_STATE_HW_MODE);
     pstCoverInfo->stCoverChnPortSwBufInfo.u32RewindCnt = 0;

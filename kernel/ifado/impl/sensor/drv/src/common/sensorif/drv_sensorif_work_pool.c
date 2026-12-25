@@ -168,6 +168,7 @@ void DRV_SENSORIF_WORK_ThreadWqDeinit(SensorIfThreadWqPool_t *pWorkPool)
     pWorkPool->tThread = NULL;
     DRV_SENSORIF_WORK_ThreadWqClean(pWorkPool);
     CamOsTsemDeinit(&pWorkPool->tTsem);
+    CamOsSpinDeinit(&pWorkPool->tAddLock);
     CamOsMutexDestroy(&pWorkPool->tLock);
 }
 

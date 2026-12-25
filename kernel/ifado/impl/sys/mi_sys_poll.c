@@ -1,3 +1,4 @@
+#include <linux/module.h>
 #include "cam_os_wrapper.h"
 #include "mi_common_datatype.h"
 #include "../../interface/include/sys/mi_sys_proc_fs_internal.h"
@@ -12,6 +13,7 @@ static dev_t devno;
 static CamOsSpinlock_t g_PollSpinlock;
 static struct CamClass *cdev_class;
 struct CamOsListHead_t g_PollFileList = CAM_OS_LIST_HEAD_INIT(g_PollFileList);
+static CAM_OS_LIST_HEAD(g_PollOpenList);
 
 static long int MI_COMMON_Ioctl(unsigned int cmd, long unsigned int ptr, void *handle)
 {
@@ -38,16 +40,26 @@ MI_S32 MI_COMMON_WakeUpClient(MI_COMMON_PollFile_t **ppstPollFile)
 
 static int MI_COMMON_Open(void *handle)
 {
-    MI_COMMON_PollFileWrapper_t *f = CamOsMemAlloc(sizeof(MI_COMMON_PollFileWrapper_t));
+    MI_COMMON_PollFileWrapper_t *f;
 
+    if (!try_module_get(THIS_MODULE))
+    {
+        return MI_ERR_SYS_FAILED;
+    }
+    f = CamOsMemAlloc(sizeof(MI_COMMON_PollFileWrapper_t));
     if (!f)
     {
+        module_put(THIS_MODULE);
         return MI_ERR_SYS_FAILED;
     }
     CamOsWaitInit(&f->stPollWaitQueue);
     CAM_OS_INIT_LIST_HEAD(&f->list_in_pollfile);
     f->pstPollFile = NULL;
+    f->handle      = handle;
     CamFileOpsSetPrivateDataByHandle(handle, f);
+    CamOsSpinLockIrqSave(&g_PollSpinlock);
+    CAM_OS_LIST_ADD(&f->list_in_open, &g_PollOpenList);
+    CamOsSpinUnlockIrqRestore(&g_PollSpinlock);
     return 0;
 }
 
@@ -89,6 +101,7 @@ int MI_COMMON_Release(void *handle)
     MI_COMMON_PollFile_t *       pstPollFile;
 
     CamOsSpinLockIrqSave(&g_PollSpinlock);
+    CAM_OS_LIST_DEL(&f->list_in_open);
     CAM_OS_LIST_DEL_INIT(&f->list_in_pollfile);
     pstPollFile = f->pstPollFile;
     if (pstPollFile && CAM_OS_LIST_EMPTY(&pstPollFile->list_of_filewrapper))
@@ -103,6 +116,7 @@ int MI_COMMON_Release(void *handle)
     CamOsWaitDestroy(&f->stPollWaitQueue);
     CamOsMemRelease(f);
     CamOsSpinUnlockIrqRestore(&g_PollSpinlock);
+    module_put(THIS_MODULE);
     return 0;
 }
 
@@ -136,7 +150,8 @@ MI_S32 MI_COMMON_ReleasePollFd(MI_COMMON_PollFile_t **ppstPollFile)
 MI_S32 MI_COMMON_GetPoll(MI_COMMON_PollFile_t **ppstPollFile, MI_COMMON_PollFlag_e (*fState)(MI_COMMON_PollFile_t *),
                          void (*fRelease)(MI_COMMON_PollFile_t *), void *private, MI_S32 s32Fd)
 {
-    MI_COMMON_PollFileWrapper_t *f;
+    MI_COMMON_PollFileWrapper_t *f = NULL;
+    MI_COMMON_PollFileWrapper_t *pstOpen;
     MI_COMMON_PollFile_t *       pstPollFile;
     MI_COMMON_PollFile_t *       pos;
     void *                       filp;
@@ -151,14 +166,22 @@ MI_S32 MI_COMMON_GetPoll(MI_COMMON_PollFile_t **ppstPollFile, MI_COMMON_PollFlag
     {
         return MI_ERR_SYS_ILLEGAL_PARAM;
     }
-    f = CamFileOpsGetPrivateDataByHandle(MI_SYS_FilePrivGet(filp));
+
+    CamOsSpinLockIrqSave(&g_PollSpinlock);
+    CAM_OS_LIST_FOR_EACH_ENTRY(pstOpen, &g_PollOpenList, list_in_open)
+    {
+        if (pstOpen->handle == MI_SYS_FilePrivGet(filp))
+        {
+            f = pstOpen;
+            break;
+        }
+    }
     if (!f)
     {
+        CamOsSpinUnlockIrqRestore(&g_PollSpinlock);
         s32Ret = MI_ERR_SYS_ILLEGAL_PARAM;
         goto exit;
     }
-
-    CamOsSpinLockIrqSave(&g_PollSpinlock);
     pstPollFile = f->pstPollFile;
     if (!pstPollFile)
     {
