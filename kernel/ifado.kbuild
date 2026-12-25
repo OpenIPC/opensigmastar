@@ -1,4 +1,4 @@
-# ifado (SSC373, SSC375): mi.ko and mi_ipu.ko from source
+# ifado (SSC373, SSC375): mi.ko, mi_ipu.ko and mi_debug.ko from source
 #
 # IFADO_STOCK=<sstar_mi.ko of a stock firmware> links the sources over that module, for tests.
 # The stock module has its own IPU driver, so mi_ipu.ko is not built then.
@@ -8,7 +8,8 @@ SS := $(srctree)/drivers/sstar
 
 IFD_ALL := $(patsubst $(src)/%.c,%.o,$(shell find $(src)/$(IFD) -name "*.c" ! -name stock_export.c | LC_ALL=C sort))
 IFD_IPU := $(filter $(IFD)/impl/ipu/% $(IFD)/interface/src/ipu/% $(IFD)/linux/init/ipu/%,$(IFD_ALL))
-IFD_SRC := $(filter-out $(IFD_IPU),$(IFD_ALL))
+IFD_DBG := $(filter $(IFD)/impl/debug/%,$(IFD_ALL))
+IFD_SRC := $(filter-out $(IFD_IPU) $(IFD_DBG),$(IFD_ALL))
 
 ccflags-y += -I$(src)/$(IFD) -I$(src)/../include/$(IFD) -I$(src)/../include/$(IFD)/isp \
 	-I$(src)/../include/$(IFD)/isp/$(IFD) -I$(src)/../include/$(IFD)/ipu/$(IFD) \
@@ -26,8 +27,12 @@ ifneq ($(IFD_IPU),)
 obj-m += mi_ipu.o
 mi_ipu-y := $(IFD_IPU)
 endif
+ifneq ($(IFD_DBG),)
+obj-m += mi_debug.o
+mi_debug-y := $(IFD_DBG)
+endif
 else
-IFD_OVER := $(IFD_ALL)
+IFD_OVER := $(filter-out $(IFD_DBG),$(IFD_ALL))
 ccflags-y += -D__DISABLE_EXPORTS -DIFADO_STOCK
 CFLAGS_REMOVE_$(IFD)/linux/export.o := -D__DISABLE_EXPORTS
 mi-y := $(IFD_OVER) $(IFD)/stock_export.o $(IFD)/stock.o
