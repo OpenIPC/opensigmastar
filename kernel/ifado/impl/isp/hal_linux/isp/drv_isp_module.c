@@ -6,7 +6,7 @@
 #include "../../hal_common/ifado/hal_isp.h"
 #include "../../hal_common/isplog.h"
 
-static DRV_ISP_HANDLE g_pDrvIspHandle[1];
+DRV_ISP_HANDLE g_pDrvIspHandle[1];
 
 MS_S32 DRV_ISP_PROXY_TopIsp0Isr(int num, void *priv)
 {
