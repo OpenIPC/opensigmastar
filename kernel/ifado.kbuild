@@ -8,7 +8,7 @@ SS := $(srctree)/drivers/sstar
 
 IFD_ALL := $(patsubst $(src)/%.c,%.o,$(shell find $(src)/$(IFD) -name "*.c" ! -name stock_export.c | LC_ALL=C sort))
 IFD_IPU := $(filter $(IFD)/impl/ipu/% $(IFD)/interface/src/ipu/% $(IFD)/linux/init/ipu/%,$(IFD_ALL))
-IFD_DBG := $(filter $(IFD)/impl/debug/%,$(IFD_ALL))
+IFD_DBG := $(filter $(IFD)/impl/debug/% $(IFD)/interface/src/debug/% $(IFD)/linux/init/debug/%,$(IFD_ALL))
 IFD_SRC := $(filter-out $(IFD_IPU) $(IFD_DBG),$(IFD_ALL))
 
 ccflags-y += -I$(src)/$(IFD) -I$(src)/../include/$(IFD) -I$(src)/../include/$(IFD)/isp \

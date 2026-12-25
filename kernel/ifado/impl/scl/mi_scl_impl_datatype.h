@@ -156,9 +156,8 @@ struct MI_SCL_IMPL_ChnDbgInfo_s
     MI_BOOL bClearInputBuffer;
     MI_S32 s32OutbufFailRet;
     MI_S8 s8DumpFilePath[32];
-    MI_S32 bDumpPort;
     MI_BOOL bOnlyDumpResChange;
-    MI_BOOL bAvgMode;
+    MI_S32 bDumpPort;
 };
 
 typedef struct MI_SCL_IMPL_ChnDbgInfo_s MI_SCL_IMPL_ChnDbgInfo_t;
