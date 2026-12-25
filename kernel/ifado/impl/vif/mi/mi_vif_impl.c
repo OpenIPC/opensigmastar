@@ -1830,6 +1830,7 @@ static MI_S32 _MI_VIF_IMPL_DisableAllOutputPort(MI_VIF_DEV DevId)
     MI_VIF_IMPL_DevRes_t *pstDevRes;
     MI_BOOL bAllPortDisable = TRUE;
     MI_S32 s32Ret = MI_SUCCESS;
+    MI_S32 s32PortRet;
 
     MI_VIF_DEBUG_API((char *)__FUNCTION__, 2041, "Dev%d, disable all port \n", DevId);
     if (MI_VIF_CHECK_GroupCreateDevSupport(DevId))
@@ -1869,7 +1870,12 @@ static MI_S32 _MI_VIF_IMPL_DisableAllOutputPort(MI_VIF_DEV DevId)
         DBG_ERR(2096, "NULL pointer!!!\n");
         return MI_ERR_VIF_INVALID_NULL_PTR;
     }
-    MI_BUG_ON(2097, g_mi_sys_internal_apis.mi_sys_DisableOutputPort(pstDevRes->hMiDev, 0, 0, 0, 1000));
+    s32PortRet = g_mi_sys_internal_apis.mi_sys_DisableOutputPort(pstDevRes->hMiDev, 0, 0, 0, 1000);
+    if (s32PortRet)
+    {
+        DBG_ERR(2097, "Dev%d disable port fail, ret 0x%x\n", DevId, s32PortRet);
+        return s32PortRet;
+    }
     MI_VIF_DEBUG_API((char *)__FUNCTION__, 2100, "<<");
 
     return s32Ret;
@@ -1887,6 +1893,7 @@ MI_S32 MI_VIF_IMPL_DisableOutputPort(MI_VIF_DEV DevId, MI_VIF_PORT PortId)
     MI_U64 u64Start;
     MI_U64 u64Mask = 0;
     MI_U64 u64Done;
+    MI_S32 s32Ret;
 
     MI_VIF_DEBUG_API((char *)__FUNCTION__, 2115, "Dev%d, port %d \n", DevId, PortId);
     if (MI_VIF_CHECK_GroupCreateDevPortSupport(DevId, PortId))
@@ -1938,7 +1945,12 @@ MI_S32 MI_VIF_IMPL_DisableOutputPort(MI_VIF_DEV DevId, MI_VIF_PORT PortId)
         DBG_ERR(2173, "NULL pointer!!!\n");
         return MI_ERR_VIF_INVALID_NULL_PTR;
     }
-    MI_BUG_ON(2174, g_mi_sys_internal_apis.mi_sys_DisableOutputPort(pstDevRes->hMiDev, 0, 0, PortId, 1000));
+    s32Ret = g_mi_sys_internal_apis.mi_sys_DisableOutputPort(pstDevRes->hMiDev, 0, 0, PortId, 1000);
+    if (s32Ret)
+    {
+        DBG_ERR(2174, "Dev%d port%d disable fail, ret 0x%x\n", DevId, PortId, s32Ret);
+        return s32Ret;
+    }
     MI_VIF_DEBUG_API((char *)__FUNCTION__, 2176, "maskvif time %llu, waitdone %llu \n", u64Mask - u64Start, u64Done - u64Mask);
 
     return MI_SUCCESS;
