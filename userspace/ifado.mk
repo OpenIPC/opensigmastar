@@ -39,3 +39,15 @@ $(OUT)/$(1).so: $(call ifado_src,$(1)) $(IFADO_DEPS_$(1):%=$(OUT)/%.so) $(wildca
 .PHONY: $(1)
 endef
 $(foreach l,$(IFADO_LIBS),$(eval $(call ifado_lib,$(l))))
+
+IFADO_TESTS := $(notdir $(basename $(wildcard $(IFADO)/test/*.c)))
+IFADO_TEST_LIBS := $(filter-out libcam_fs_wrapper,$(IFADO_LIBS))
+
+define ifado_test
+$(OUT)/$(1): $(IFADO)/test/$(1).c $(IFADO_TEST_LIBS:%=$(OUT)/%.so)
+	$(CC) $(IFADO_CFLAGS) -I$(IFADO_INC) -I$(IFADO_INC)/isp -I$(IFADO_INC)/isp/ifado -o $$@ $$< -L$(OUT) \
+		$(IFADO_TEST_LIBS:lib%=-l%) -lm -lpthread
+endef
+$(foreach t,$(IFADO_TESTS),$(eval $(call ifado_test,$(t))))
+tests: $(IFADO_TESTS:%=$(OUT)/%)
+.PHONY: tests
