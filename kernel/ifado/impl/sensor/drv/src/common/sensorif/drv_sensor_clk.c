@@ -85,6 +85,9 @@ s32 DRV_SENSOR_ClkSetRate(u32 u32ClkHanlerID, u32 u32Rate)
         return -1;
     }
 
+    if (sstar_clk_get_rate(gSnrClkHandler[u32ClkHanlerID].tClkGen) != u32Rate)
+        SNR_LOG(SNR_LOG_ERR, "Clk:%u has no rate %u, got %u!\n", u32ClkHanlerID, u32Rate, sstar_clk_get_rate(gSnrClkHandler[u32ClkHanlerID].tClkGen));
+
     gSnrClkHandler[u32ClkHanlerID].u32CurRate = u32Rate;
     SNR_LOG(SNR_LOG_DBG, "set_rate Clk:%u  rate:%u\n", u32ClkHanlerID, u32Rate);
 
