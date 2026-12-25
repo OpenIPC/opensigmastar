@@ -30,13 +30,15 @@ typedef struct
     MI_COMMON_PollFile_t *pstPollFile;
     struct CamOsListHead_t list_in_pollfile;
     CamOsWait_t stPollWaitQueue;
+    void *handle;
+    struct CamOsListHead_t list_in_open;
 } MI_COMMON_PollFileWrapper_t;
 
 MI_S32 MI_COMMON_GetPoll(MI_COMMON_PollFile_t **ppstPollFile, MI_COMMON_PollFlag_e (*fState)(MI_COMMON_PollFile_t *), void (*fRelease)(MI_COMMON_PollFile_t *), void *private, MI_S32 s32Fd);
 
 MI_S32 MI_COMMON_ReleasePollFd(MI_COMMON_PollFile_t **ppstPollFile);
 
-void *MI_SYS_FileGet(MI_S32 s32Fd, MI_U32 u32Major);
+void *MI_SYS_FileGet(MI_S32 s32Fd);
 
 void *MI_SYS_FilePrivGet(void *filp);
 

@@ -21,6 +21,7 @@ struct MI_COMMON_ProcessResourceInfo_s
 {
     MI_S32                  s32Pid;
     MI_U32                  u32ResCount;
+    MI_U32                  u32UseCnt;
     CamOsTsem_t             resource_semlock;
     struct CamOsHListHead_t resource_hashlist[1 << MI_COMMON_RESOURCE_HASH_BITS];
     struct CamOsListHead_t  process_list;
@@ -270,6 +271,13 @@ MI_S32 MI_COMMON_CheckResourceExist(MI_ModuleId_e eModId, MI_U64 u64Key, MI_S32 
     return E_MI_ERR_UNEXIST;
 }
 
+static void PutProcessResourceInfo(MI_COMMON_ProcessResourceInfo_t *pstProcessResourceInfo)
+{
+    CamOsTsemDown(&g_ProcessResSemlock);
+    pstProcessResourceInfo->u32UseCnt--;
+    CamOsTsemUp(&g_ProcessResSemlock);
+}
+
 MI_S32 MI_COMMON_AddResource(MI_COMMON_ResourceInfo_t *pstResourceInfo)
 {
     MI_COMMON_ProcessResourceInfo_t *pstProcessResourceInfo = NULL;
@@ -293,6 +301,7 @@ MI_S32 MI_COMMON_AddResource(MI_COMMON_ResourceInfo_t *pstResourceInfo)
         CAM_OS_LIST_ADD_TAIL(&pstProcessResourceInfo->process_list, &g_ProcessResList);
         CamOsTsemInit(&pstProcessResourceInfo->resource_semlock, 1);
     }
+    pstProcessResourceInfo->u32UseCnt++;
     CamOsTsemUp(&g_ProcessResSemlock);
 
     CamOsTsemDown(&pstProcessResourceInfo->resource_semlock);
@@ -329,10 +338,12 @@ MI_S32 MI_COMMON_AddResource(MI_COMMON_ResourceInfo_t *pstResourceInfo)
         pstResCollect->u32RefCnt++;
     }
     CamOsTsemUp(&pstProcessResourceInfo->resource_semlock);
+    PutProcessResourceInfo(pstProcessResourceInfo);
     return MI_SUCCESS;
 
 fail:
     CamOsTsemUp(&pstProcessResourceInfo->resource_semlock);
+    PutProcessResourceInfo(pstProcessResourceInfo);
     return E_MI_ERR_NOMEM;
 }
 
@@ -349,6 +360,7 @@ MI_S32 MI_COMMON_DelResource(MI_COMMON_ResourceInfo_t *pstResourceInfo)
         CamOsTsemUp(&g_ProcessResSemlock);
         return E_MI_ERR_UNEXIST;
     }
+    pstProcessResourceInfo->u32UseCnt++;
     CamOsTsemUp(&g_ProcessResSemlock);
 
     CamOsTsemDown(&pstProcessResourceInfo->resource_semlock);
@@ -359,6 +371,7 @@ MI_S32 MI_COMMON_DelResource(MI_COMMON_ResourceInfo_t *pstResourceInfo)
         CamOsPrintf(KERN_ERR "current process %d have not find the resource eMod=%d, key=%llx\n",
                     pstProcessResourceInfo->s32Pid, pstResourceInfo->eModuleId, pstResourceInfo->u64Key);
         CamOsTsemUp(&pstProcessResourceInfo->resource_semlock);
+        PutProcessResourceInfo(pstProcessResourceInfo);
         return E_MI_ERR_UNEXIST;
     }
     pstResCollect->u32RefCnt--;
@@ -375,6 +388,7 @@ MI_S32 MI_COMMON_DelResource(MI_COMMON_ResourceInfo_t *pstResourceInfo)
         CamOsMemCacheFree(&g_ProcessResCachep, pstResCollect);
     }
     CamOsTsemUp(&pstProcessResourceInfo->resource_semlock);
+    PutProcessResourceInfo(pstProcessResourceInfo);
     return MI_SUCCESS;
 }
 
@@ -399,6 +413,7 @@ MI_S32 MI_COMMON_ProcessExit(MI_ModuleId_e eModId, MI_S32 s32Pid,
         CamOsTsemUp(&g_ProcessResSemlock);
         return E_MI_ERR_UNEXIST;
     }
+    pstProcessResourceInfo->u32UseCnt++;
     CamOsTsemUp(&g_ProcessResSemlock);
 
     CAM_OS_HASH_FOR_EACH_POSSIBLE_SAFE(pstProcessResourceInfo->resource_hashlist, pstResCollect, pos, list,
@@ -430,13 +445,14 @@ MI_S32 MI_COMMON_ProcessExit(MI_ModuleId_e eModId, MI_S32 s32Pid,
         }
     }
 
-    if (CAM_OS_HLIST_EMPTY(pstProcessResourceInfo->resource_hashlist) && !pstProcessResourceInfo->u32ResCount)
+    CamOsTsemDown(&g_ProcessResSemlock);
+    pstProcessResourceInfo->u32UseCnt--;
+    if (!pstProcessResourceInfo->u32UseCnt && !pstProcessResourceInfo->u32ResCount)
     {
-        CamOsTsemDown(&g_ProcessResSemlock);
         CAM_OS_LIST_DEL(&pstProcessResourceInfo->process_list);
-        CamOsTsemUp(&g_ProcessResSemlock);
         CamOsTsemDeinit(&pstProcessResourceInfo->resource_semlock);
         CamOsMemRelease(pstProcessResourceInfo);
     }
+    CamOsTsemUp(&g_ProcessResSemlock);
     return MI_SUCCESS;
 }

@@ -96,7 +96,7 @@ MI_S32 MI_SYS_Timer_Register(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_S32 (*hw_timer
                 && gp_stHwTimerInfo->stHwTimerRegisterInfo[i].pUsrData == pUsrData)
             {
                 u32LineNum = 107;
-                s32Ret     = E_MI_ERR_BUSY;
+                s32Ret     = MI_ERR_SYS_BUSY;
                 goto exit;
             }
         }

@@ -54,7 +54,7 @@ MI_BOOL MI_SYS_Is_KernVa_Invalid(void *va, MI_U32 u32Size);
 MI_BOOL MI_SYS_Pass_IsUnmapVmallocAddr(void *pVirtAddr);
 MI_S32  MI_SYS_IMPL_Va2Pa(void *pVirAddr, MI_PHY *pPhyAddr);
 MI_S32  MI_SYS_GetIrqNum(const char *irqName, MI_U32 *pu32IrqNum);
-void *  MI_SYS_FileGet(MI_S32 s32Fd, MI_U32 u32Major);
+void *  MI_SYS_FileGet(MI_S32 s32Fd);
 void *  MI_SYS_FilePrivGet(void *filp);
 void    MI_SYS_FilePut(void *filp);
 
@@ -396,16 +396,9 @@ MI_S32 MI_SYS_GetIrqNum(const char *irqName, MI_U32 *pu32IrqNum)
     return MI_SUCCESS;
 }
 
-void *MI_SYS_FileGet(MI_S32 s32Fd, MI_U32 u32Major)
+void *MI_SYS_FileGet(MI_S32 s32Fd)
 {
-    struct file *filp = fget(s32Fd);
-
-    if (filp && (!S_ISCHR(file_inode(filp)->i_mode) || imajor(file_inode(filp)) != u32Major))
-    {
-        fput(filp);
-        return NULL;
-    }
-    return filp;
+    return fget(s32Fd);
 }
 
 void *MI_SYS_FilePrivGet(void *filp)

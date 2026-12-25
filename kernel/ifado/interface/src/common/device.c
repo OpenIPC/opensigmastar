@@ -431,7 +431,10 @@ static long MI_DEVICE_Ioctl(unsigned int cmd, unsigned long ptr, void *handle)
 
         if (CAM_OS_IOC_DIR(cmd) & CAM_OS_IOC_READ)
         {
-            CamOsCopyToUpperLayer((void *)(unsigned long)tr.ptr, arg, tr.len);
+            if (CamOsCopyToUpperLayer((void *)(unsigned long)tr.ptr, arg, tr.len))
+            {
+                rval = -EFAULT;
+            }
         }
         CamOsMemRelease(arg);
     }

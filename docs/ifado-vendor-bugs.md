@@ -77,6 +77,8 @@ Locations are relative to `kernel/ifado/`.
 | A | fixed | `linux/init/isp/ispmid_init.c`, `linux/init/sensor/csi_init.c`, `linux/init/sensor/sensor_init.c` | The misc devices name no owner either. |  |
 | A | fixed | `impl/sys/mi_sys_poll.c` `MI_COMMON_GetPoll` | The private data of any file descriptor from the application is used as a poll record. | only a file of `/dev/mi_poll` is accepted |
 | B | fixed | `interface/src/common/device.c` `MI_DEVICE_Unregister` | A file of a device that a second module registered (`mi_debug`) stays open when that module is removed; closing it later uses freed memory. | the file answers "no such device" from then on |
+| B | fixed | `interface/src/common/device.c` ioctl entry | A result that cannot be copied to the application is reported as success. | now `-EFAULT` |
+| A | fixed | `interface/src/common/common_process.c` add, delete and exit | The resource record of a process can be freed by one thread while another one still uses it, and it leaves the list outside the lock. | kept alive by a use count |
 
 ## VENC
 
@@ -115,3 +117,15 @@ Locations are relative to `kernel/ifado/`.
 | B | fixed | `impl/sys/mi_sys_sram.c` | The state is not cleared after the old buffer is freed, so it is freed twice. |  |
 | B | fixed | `impl/sys/mi_sys_timer.c` | The hardware timer interrupt can use the timer data after it was freed, and registering and unregistering at the same time is not locked. |  |
 | C | fixed | `impl/sys/mi_sys_chunk.c` | The lock stays taken on the return after a chunk that is not found. | behind a call that stops the kernel |
+| A | fixed | `impl/sys/mi_sys_poll.c` `MI_SYS_FileGet` | Any file descriptor passed as a poll handle is taken for an open `/dev/mi_poll`; its private data is then used as an address. | only files opened through our own `open` are accepted |
+| A | fixed | `interface/src/sys/sys_ioctl.c` several commands | Outputs of failed calls carry old kernel stack contents, and `PrivateDevChnHeapAlloc` and `MmaAlloc` hand kernel addresses to the application. |  |
+| A | fixed | `interface/src/sys/sys_ioctl.c` heap names | Names from the application are used without a terminating zero; `PrivateDevChnHeapAlloc` reads the name directly from user memory. |  |
+| A | fixed | `interface/src/sys/sys_ioctl.c` `InjectBuf` | After a failed injection the buffer is put back on the resource list even if its handle is already gone. |  |
+| A | fixed | `impl/sys/mi_sys_impl.c` `ChnDupBufHandle`, `MmapBufToMultiUser` | The reference is counted after the mapping, so an unmap in between frees the buffer; an error path returns the record to the wrong cache. |  |
+| B | fixed | `impl/sys/mi_sys_impl.c` `BindChannelPort` | When a module refuses the bind, the port keeps the new bind type and frame rate control, and the input side stays bound if the output side refuses. |  |
+| B | fixed | `impl/sys/mi_sys_impl.c` `InitChannel`, device pass setup | A failed pass setup is ignored or keeps its pass number for ever. |  |
+| A | fixed | `impl/sys/mi_sys_impl.c` `parse_miuprotect_file` | Reads up to 100 bytes into a 100 byte buffer, then writes a zero behind it, frees a moved pointer and copies the path into a buffer that is too small. |  |
+| A | fixed | `impl/sys/mi_sys_impl.c` `GetChnMMAConf`, `SetUserPicture`, `SetMaxEnqueueTasks`, `RegisterDev` | Length 0, frame rate 0, channel number and module number are not checked before they are used. |  |
+| B | fixed | `impl/sys/mi_sys_impl.c` `ChnInputPortGetBuf` | When no buffer can be allocated the call returns success with an invalid handle. |  |
+| C | fixed | `impl/sys/mi_sys_impl.c`, `mi_sys_timer.c` | Several calls return the bare number of an error instead of the full `MI_ERR_SYS_*` code. |  |
+| B | not a bug | `impl/sys/mi_sys_impl.c` `ChnDupBufHandle` | Two buffer kinds seem to use the wrong hash key. | the code cannot be reached for these kinds |
