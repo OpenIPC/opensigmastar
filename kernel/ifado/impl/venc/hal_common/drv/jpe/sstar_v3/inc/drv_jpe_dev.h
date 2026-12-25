@@ -87,10 +87,6 @@ struct JpeDev_t
     u32 u32DevId;
     u32 u32ClockRate;
     u32 u32ClockCycle[2];
-    u32 u32DfsClock[8];
-    u32 u32TotalClock[16];
-    u32 u32DfsClockNum;
-    u32 u32TotalClockNum;
     int nRefCount;
     unsigned int uIrqNum;
     unsigned int uClkEnabled;
@@ -126,6 +122,20 @@ typedef struct
     u32 u32CtxId;
 } ST_JpeDevIsrInfo;
 
+uint32 DrvJpeGetBestClkRate(JpeDev_t *pstJpeDev, uint32 u32Rate);
+
+uint32 DrvJpeClkGetClock(uint32 u32DevId);
+
+void DrvJpeClkSetClock(uint32 u32DevId, uint32 u32Clk);
+
+int DrvJpeClkSetCycle(JpeDev_t *pstJpeDev, uint32 u32Rate);
+
+int DrvJpeSetDefaultClkAttribute(JpeDev_t *pstJpeDev, uint32 u32DevId);
+
+int DrvJpeClkGetResourceMem(uint32 uDevId, void **ppBase, int *ps32Size);
+
+int DrvJpeClkGetResourceIrq(uint32 u32DevId, int *ps32Irq);
+
 int DrvJpeClkEnableClock(JpeDev_t *pstJpeDev, int s32On);
 
 int DrvJpeClkInit(JpeDev_t *pstJpeDev, uint32 u32DevId);
@@ -134,7 +144,7 @@ int DrvJpeClkDeinit(JpeDev_t *pstJpeDev);
 
 JpeDev_t *DrvJpeGetDeviceHandle(uint32 u32DevId);
 
-int DrvJpeSetSStarClkRate(JpeDev_t *pstJpeDev, uint32 u32Rate);
+int DrvJpeSetSStarClkRate(void *pstClock, uint32 u32Rate);
 
 JpeDev_t *DrvJpeDevCreate(u32 u32DevId);
 
@@ -161,5 +171,9 @@ int DrvJpeDevEncCancel(JpeDev_t *pstJpeDev, u8 u8Cmdq, s32 s32CtxId, u64 u64Fram
 int DrvJpeDevEncFire(JpeDev_t *pstJpeDev, ST_JpeRegParams *pstJpeRegParams, ST_JpeEncTask *pstEncTask);
 
 int DrvJpeDevSetBank(JpeDev_t *pstJpeDev, JpeRegIndex_t *pstJpeRegIndex);
+
+int DrvJpeDevClkForceSetBit(u8 u8On);
+
+void DrvJpeDevDebugDump(JpeDev_t *pstJpeDev);
 
 #endif
