@@ -144,7 +144,7 @@ void MI_SYS_InferGraph_OnBind(struct MI_SYS_InputPort_s *pstInputPort, struct MI
 
 void MI_SYS_InferGraph_OnUnBind(struct MI_SYS_InputPort_s *pstInputPort, struct MI_SYS_OutputPort_s *pstOutputPort);
 
-MI_S32 MI_SYS_InferGraph_EnsureInputPortFifoEmpty(struct MI_SYS_DevPass_s *pstDevPass, struct MI_SYS_InputPort_s *psNextInputPort);
+MI_S32 MI_SYS_InferGraph_EnsureInputPortFifoEmpty(struct MI_SYS_DevPass_s *pstDevPass, struct MI_SYS_InputPort_s *psNextInputPort, MI_BOOL bReadLock);
 
 void MI_SYS_InferGraph_InitStaticInfo(struct MI_SYS_ChnPass_s *pstChnPass);
 
