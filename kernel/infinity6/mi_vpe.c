@@ -7318,8 +7318,9 @@ static u32 mi_vpe_IspUserBuf_Size(u32 uservaddr)
  *
  * Vendor bugs, fixed: the caller's length was not bounded by the 0x14000 bytes
  * of the bounce buffer, nor by the size of a mapped buffer; the bounce buffer
- * was not zeroed, so a failed read gave kernel heap to user space; and neither
- * copy was checked.
+ * was not zeroed, so a failed read gave kernel heap to user space, and
+ * MI_ISP_IQ_GetParaInitStatus, where mhal writes one byte of four, never
+ * read as 1; and neither copy was checked.
  *
  * Returns MHalIspApiGet's result, 0xa007800c when the bounce buffer cannot be
  * allocated, 0xa0078004 for a NULL header or a channel above 1, or 0xa0078003
@@ -7400,6 +7401,8 @@ u32 MI_VPE_IMPL_GetIspApiData(u32 isp_data, u32 user_data)
 							*(u32 *)(hdr + 0xc) * 0x1c));
 				return 0xa0078003;
 			}
+		} else {
+			memset(*(void **)(rec + 0x7bc), 0, *(u32 *)(hdr + 0x4));
 		}
 		kdata = *(void **)(rec + 0x7bc);
 	}

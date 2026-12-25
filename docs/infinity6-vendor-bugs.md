@@ -11,7 +11,7 @@ The module tables are taken from the "Vendor bug" comments in
 function the comment belongs to. The bugs are not rated by severity, and most
 of the fixed failure paths have not been run.
 
-Totals for the modules: fixed 416, open 68.
+Totals for the modules: fixed 418, open 68.
 
 ## mhal
 
@@ -246,6 +246,7 @@ Totals for the modules: fixed 416, open 68.
 | fixed | `IQ_Patch_NR3D_calc_motion_th_gain` | num (ctx+0x1fa), from the IQ file, was not limited to 12, so a larger value overran the tables |
 | open | `IspRegSetHDR` | the sum starts at 0x400 and that seed stays in it when the sum is divided by the number of accepted samples |
 | open | `Drv_CSISetLane` | this CSI 1 path writes the polarity through the 4-lane (CSI 0) block |
+| fixed | `cleanup_module` | the ISP threads kept running and devices stayed registered after the module was removed, and the kernel crashed in them. There is no exit function now, so the module cannot be removed |
 
 ## mi_common
 
@@ -353,6 +354,7 @@ Totals for the modules: fixed 416, open 68.
 | fixed | `MI_COMMON_GetPollNamedFd` | a failed anon_inode_getfile() returns an ERR_PTR, which the NULL test let through to fd_install(). The object held a pointer to its file and the file one to the object, neither with a reference: see MI_COMMON_PollRelease(), and here get_file() on a closed file. +0x2c counts who keeps the object in memory; the words from +0x30 belong to the caller |
 | fixed | `_MI_SYS_Determine_InferenceRootPassWorker` | this incremented i, so it only compared with channel 0, and ran off the end of the device when no channel shares its root |
 | fixed | `mi_sysmem_heap_alloc` | the pages are off the local list by now, so they and the scatterlist leaked |
+| fixed | `cleanup_module` | the log thread kept running and the heaps stayed after the module was removed, and the kernel crashed in the thread. There is no exit function now, so the module cannot be removed |
 
 ## mi_sensor
 
@@ -429,7 +431,7 @@ Totals for the modules: fixed 416, open 68.
 | fixed | `MI_VPE_IMPL_Alloc_IspDataBuf` | mi_sys hits a BUG() for a size of 0 or above 1 MiB, its largest buffer |
 | fixed | `MI_VPE_IMPL_Alloc_IspDataBuf` | A process that unmapped its buffer without freeing it could get the same address for the next one, which was a BUG() here. The old entry has lost its user mapping in that case, so it is released. The entry got a word at +0x18 for the mapped size, which mi_vpe_IspUserBuf_Size() reads |
 | fixed | `MI_VPE_IMPL_Free_IspDataBuf` | after a match the entry was unlinked, poisoned and freed, and the loop then read its next pointer from the freed (poisoned) node instead of ending |
-| fixed | `MI_VPE_IMPL_GetIspApiData` | the caller's length was not bounded by the 0x14000 bytes of the bounce buffer, nor by the size of a mapped buffer; the bounce buffer was not zeroed, so a failed read gave kernel heap to user space; and neither copy was checked |
+| fixed | `MI_VPE_IMPL_GetIspApiData` | the caller's length was not bounded by the 0x14000 bytes of the bounce buffer, nor by the size of a mapped buffer; the bounce buffer was not zeroed, so a failed read gave kernel heap to user space, and `MI_ISP_IQ_GetParaInitStatus`, where mhal writes one byte of four, never read as 1; and neither copy was checked |
 | fixed | `MI_VPE_IMPL_SetIspApiData` | the caller's length was not bounded by the 0x14000 bytes of the bounce buffer, nor by the size of a mapped buffer, and the copy was not checked |
 
 ## mi_rgn
@@ -587,7 +589,7 @@ modules run with SigmaStar's libraries too.
 | libmi_isp | `MI_ISP_API_EXCUTE_CMD`, `CmdLoadBinFile`, `call_MI_ISP_API_CmdLoadBinFile` | parameter counts and record lengths from the tuning file are not checked |
 | libmi_isp | `MI_ISP_API_CmdLoadCaliData` | errors are not reported and a failed allocation is used |
 | libmi_isp | `MI_ISP_AWB_GetHWStats` | a failed call returns 0, and the SDK's struct is 8 bytes short of the 34568 the driver writes; `include/infinity6` adds the two block counts |
-| libmi_isp | `MI_ISP_IQ_SetEffect`, `GetEffect` | 64 bytes are sent where `mhal` takes only 88, so both calls always fail. The type in `include/infinity6` is 88 bytes now; a program built with a smaller one is overrun |
+| libmi_isp | `MI_ISP_IQ_SetEffect`, `GetEffect` | 64 bytes, the size of the type, are sent where `mhal` takes only 88, so both calls always fail. The library now sends 88 from a buffer of its own and copies 64 from and to the caller |
 | libmi_rgn | `MI_RGN_UpdateCanvas` | the region handle is not range checked |
 | libmi_sensor | `MI_SNR_GetCurRes` | the result is written when the call failed |
 | libmi_sys | `MI_SYS_Mmap`, `GetReg`, `GetFd`, `ChnInputPortGetBuf`, `ChnOutputPortGetBuf`, `GetChnOutputPortDepth`, `GetChnMMAConf` | uninitialised values are sent or returned, or results are used after a failed call |

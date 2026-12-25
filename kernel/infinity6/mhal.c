@@ -4271,7 +4271,6 @@ int libcamera_if_exit(void);
 void IspMid_Driver_Exit(void);
 void venc_drv_exit(void);
 void mstar_csi_exit(void);
-void cleanup_module(void);
 int rgn_init(void);
 int Isp_Driver_Init(void);
 int mstar_vif_init_driver(void);
@@ -141298,11 +141297,11 @@ void mstar_csi_exit(void)
 	printk(KERN_INFO "[CSI] exit\n");
 }
 
-void cleanup_module(void)
-{
-	printk("\0016mhal exit\n");
-	camdriver_exit();
-}
+/*
+ * Vendor bug, fixed: the module exit left the ISP threads running and devices
+ * registered, and the kernel crashed in them. There is no exit function, so
+ * the module cannot be removed.
+ */
 
 int rgn_init(void)
 {

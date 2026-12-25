@@ -1561,7 +1561,6 @@ void _calc_sysmem_pool_size(u8 *heap, unsigned long *total, unsigned long *pool_
 void _dump_sysmem_pool(mma_printf_fn printf_fn, void *arg2, u8 *heap);
 int mi_sysmem_proc_dump_attr(mma_printf_fn printf_fn, void *arg2, u8 *pst_sysmem_allocator);
 int __init init_module(void);
-void cleanup_module(void);
 int _insertKRange(int miu_idx, u32 start, u32 len);
 void _MI_RingBufferIsEmpty_part_3(void *arg1, u32 arg2, u32 arg3);
 int MI_SYSCFG_SetMmap_part_1(void);
@@ -37542,19 +37541,10 @@ int __init init_module(void)
 }
 
 /*
- * Module exit. Removes the four proc entries kept at +0x218..+0x224 of the
- * .bss object, then the proc entry at +0xd0 of the .data object, then
- * unregisters the MI device at +0xc8 of the .data object.
+ * Vendor bug, fixed: the module exit left the log thread and the heaps in
+ * place, and the kernel crashed in the thread. There is no exit function, so
+ * the module cannot be removed.
  */
-void cleanup_module(void)
-{
-	proc_remove(*(struct proc_dir_entry **)(((u8 *)((char *)mi_sys_bss + 0x290)) + 0x218));
-	proc_remove(*(struct proc_dir_entry **)(((u8 *)((char *)mi_sys_bss + 0x290)) + 0x21c));
-	proc_remove(*(struct proc_dir_entry **)(((u8 *)((char *)mi_sys_bss + 0x290)) + 0x220));
-	proc_remove(*(struct proc_dir_entry **)(((u8 *)((char *)mi_sys_bss + 0x290)) + 0x224));
-	proc_remove(*(struct proc_dir_entry **)(((u8 *)((char *)&mi_sys_data + 0x0)) + 0xd0));
-	MI_DEVICE_Unregister((struct mi_device *)(((u8 *)((char *)&mi_sys_data + 0x0)) + 0xc8));
-}
 
 /*
  * Grows the last protected block of MIU miu_idx by len bytes when that block
