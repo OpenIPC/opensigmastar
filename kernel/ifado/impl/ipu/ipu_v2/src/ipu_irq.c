@@ -8,6 +8,7 @@
 int hal_ipudone_to_riscv_isr(uint32_t dev_id);
 
 static IPU_Task_Struct_t *pgastTaskStruct;
+static MI_BOOL            _bIrqRequested;
 
 static int _MI_IPU_Parse_Virq(MI_U32 *pu32Virq)
 {
@@ -49,13 +50,16 @@ int MI_IPU_CCIF_dev_init(ipu_dev_t *pstIpuDev, IPU_Task_Struct_t **ppastTaskStru
 
     ret = _MI_IPU_Parse_Virq(pstIpuDev->au32Virq);
     if (!ret)
-        _MI_IPU_RequestIrq(pstDrvStruct, pstIpuDev->au32Virq[0]);
+        ret = _MI_IPU_RequestIrq(pstDrvStruct, pstIpuDev->au32Virq[0]);
+    _bIrqRequested = !ret;
 
     return ret;
 }
 
 int MI_IPU_CCIF_dev_deinit(ipu_dev_t *pstIpuDev)
 {
-    CamOsIrqFree(pstIpuDev->au32Virq[0], &pgastTaskStruct);
+    if (_bIrqRequested)
+        CamOsIrqFree(pstIpuDev->au32Virq[0], &pgastTaskStruct);
+    _bIrqRequested = 0;
     return 0;
 }

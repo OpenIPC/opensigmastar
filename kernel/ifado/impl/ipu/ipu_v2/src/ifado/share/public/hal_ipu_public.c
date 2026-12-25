@@ -47,9 +47,8 @@ static void _updateBr(ipu_dev_param *pdev_param, int offset, uint32_t u32Addr)
 
 void Hal_Ipu_SetIO(ipu_dev_param *pdev_param, uint32_t u32OfflineEntry, uint32_t u32VarBuf, uint32_t u32VarBufStack, IPU_Task_t *pstTask)
 {
-    uint32_t au32SRBits[32];
     uint32_t total;
-    int cnt, i;
+    uint32_t i;
 
     _updateBr(pdev_param, 0, u32OfflineEntry);
     _updateBr(pdev_param, 1, u32VarBuf);
@@ -57,11 +56,8 @@ void Hal_Ipu_SetIO(ipu_dev_param *pdev_param, uint32_t u32OfflineEntry, uint32_t
 
     total = pstTask->stInOutTensor.u32InputTensorCount;
     total += pstTask->stInOutTensor.u32OutputTensorCount;
-    for (cnt = 0; cnt != total; cnt++)
-        au32SRBits[cnt] = pstTask->stInOutTensor.astArrayTensors[cnt].u32PhyTensorAddr;
-
-    for (i = 0; i != cnt; i++)
-        _updateBr(pdev_param, i + 4, au32SRBits[i]);
+    for (i = 0; i < total; i++)
+        _updateBr(pdev_param, i + 4, pstTask->stInOutTensor.astArrayTensors[i].u32PhyTensorAddr);
 }
 
 void Hal_Ipu_MiuMonitorInit(unsigned long ulChipTopBase)
@@ -74,17 +70,17 @@ void Hal_Ipu_MiuMonitorInit(unsigned long ulChipTopBase)
 
 static void Hal_Ipu_TurnOnInternalClk(uint32_t u32DevId)
 {
-    HAL_IPU_REG(_gpstDev->ipu_global_ctrl[u32DevId], clk_en)->clk_en = IPU_CLK_ALL;
+    HAL_IPU_SET(_gpstDev->ipu_global_ctrl[u32DevId], clk_en, clk_en, IPU_CLK_ALL);
 }
 
 static void Hal_Ipu_EnableDecode(uint32_t u32DevId)
 {
-    HAL_IPU_REG(_gpstDev->ipu_ctrl[u32DevId], inst_dec0_ctrl)->inst_dec0_en = 1;
+    HAL_IPU_SET(_gpstDev->ipu_ctrl[u32DevId], inst_dec0_ctrl, inst_dec0_en, 1);
 }
 
 static void Hal_Ipu_DisableDecode(uint32_t u32DevId)
 {
-    HAL_IPU_REG(_gpstDev->ipu_ctrl[u32DevId], inst_dec0_ctrl)->inst_dec0_en = 0;
+    HAL_IPU_SET(_gpstDev->ipu_ctrl[u32DevId], inst_dec0_ctrl, inst_dec0_en, 0);
 }
 
 void Hal_Ipu_DisableIpu(uint32_t u32DevId)
@@ -92,8 +88,8 @@ void Hal_Ipu_DisableIpu(uint32_t u32DevId)
     ipu_dev *pDev = _gpstDev;
 
     Hal_Ipu_DisableDecode(u32DevId);
-    HAL_IPU_REG(pDev->ipu_ctrl[u32DevId], sw_reset)->sw_reset_used = 1;
-    HAL_IPU_REG(pDev->ipu_ctrl[u32DevId], sw_reset)->sw_reset_used = 0;
+    HAL_IPU_SET(pDev->ipu_ctrl[u32DevId], sw_reset, sw_reset_used, 1);
+    HAL_IPU_SET(pDev->ipu_ctrl[u32DevId], sw_reset, sw_reset_used, 0);
 }
 
 void Hal_Ipu_MaskDlaIrq(uint32_t u32DevId, long unsigned int ulChipTopBase)
@@ -107,7 +103,7 @@ static void Hal_Ipu_ConfigIrq(uint32_t u32DevId, long unsigned int ulChipTopBase
 
     Hal_Ipu_UnmaskIpuDoneIrq(u32DevId);
     Hal_Ipu_UnmaskEndTaskIrq(u32DevId);
-    HAL_IPU_REG(pDev->ipu_global_ctrl[u32DevId], ipu_int_irq_mask)->ipu_int_irq_mask = IPU_INT_IRQ_MASK;
+    HAL_IPU_SET(pDev->ipu_global_ctrl[u32DevId], ipu_int_irq_mask, ipu_int_irq_mask, IPU_INT_IRQ_MASK);
     Hal_Ipu_WriteReg(HAL_IPU_CHIPTOP(ulChipTopBase, 0x2a604c), 0x100e, HAL_IPU_REG_COPY, HAL_IPU_REG_16BIT);
 }
 

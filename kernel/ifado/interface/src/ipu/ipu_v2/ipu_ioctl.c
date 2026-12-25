@@ -12,6 +12,7 @@
 #include "../../../include/internal/kernel/mi_module_ioctl.h"
 
 static CamOsRwsem_t mi_ipuApiCallRwsem;
+static ipu_dev_t *  g_pstIpuDev;
 
 static MI_S32 MI_IPU_IOCTL_GetChannelId(MI_DEVICE_Context_t *env, void *ptr)
 {
@@ -112,21 +113,19 @@ static MI_DEVICE_IoctlWrapper_t ioctl_table[] = {
 
 static void mi_ipu_insmod(const char *name)
 {
-    ipu_dev_t *        pstIpuDev;
     IPU_Task_Struct_t *pastTaskStruct;
     MI_IPU_drv_struct *pstDrvStruct;
 
-    MI_IPU_Init(&pstIpuDev, &pastTaskStruct, &pstDrvStruct);
-    MI_IPU_CCIF_dev_init(pstIpuDev, &pastTaskStruct, pstDrvStruct);
+    MI_IPU_Init(&g_pstIpuDev, &pastTaskStruct, &pstDrvStruct);
+    if (MI_IPU_CCIF_dev_init(g_pstIpuDev, &pastTaskStruct, pstDrvStruct))
+        CamOsPrintf("module [%s] works without interrupt, no model can run\n", name);
     CamOsPrintf("module [%s] init\n", name);
 }
 
 static void mi_ipu_rmmod(const char *name)
 {
-    ipu_dev_t *pstIpuDev;
-
-    MI_IPU_Deinit(&pstIpuDev);
-    MI_IPU_CCIF_dev_deinit(pstIpuDev);
+    MI_IPU_CCIF_dev_deinit(g_pstIpuDev);
+    MI_IPU_Deinit(&g_pstIpuDev);
     CamOsPrintf("module [%s] deinit\n", name);
 }
 

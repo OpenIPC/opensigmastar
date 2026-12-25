@@ -22,6 +22,7 @@
 #define IPU_VAR_GROUP_NUM 4
 #define IPU_BATCH_MAX     10
 #define IPU_TENSOR_MAX    60
+#define IPU_TASK_MAX      1024
 #define IPU_TASK_DEPTH    3
 #define IPU_TASK_DEPTH_RT 2
 #define IPU_DEFAULT_FREQ  600
@@ -33,12 +34,14 @@
 #define E_IPU_ERR_CHN_NOT_EXIST    3
 #define E_IPU_ERR_NO_MEMORY        4
 #define E_IPU_ERR_INTER_PROCESS    5
+#define E_IPU_ERR_INVALID_TENSOR   12
 #define E_IPU_ERR_MAP_FAILED       13
 #define E_IPU_ERR_DEV_NOT_LOCKED   21
 #define E_IPU_ERR_COPY_FROM_USER   25
 #define E_IPU_ERR_SUSPENDED        32
 #define E_IPU_ERR_RESET_OFF        36
 #define E_IPU_ERR_TASK_CNT         37
+#define E_IPU_ERR_BATCH_TYPE_NUM   38
 #define E_IPU_ERR_NO_RESET_IPU     42
 #define E_IPU_ERR_VARIABLE_ADDR    45
 #define E_IPU_ERR_NOT_SHARED       59
@@ -224,6 +227,15 @@ MI_S32 MI_IPU_IMPL_PutChannelId(MI_IPU_CHN *ptChnId, pid_t tgid)
     return 0;
 }
 
+static __always_inline void _MI_IPU_PowerOff(void)
+{
+    stDrvStruct.bIpuTopInit         = FALSE;
+    stDrvStruct.bIpuSchedPolicyInit = FALSE;
+    stDrvStruct.bIpuHwSemInit       = FALSE;
+    MI_IPU_Shutdown_SysTop();
+    MI_IPU_PllDeInit();
+}
+
 MI_S32 MI_IPU_IMPL_CreateDev(MI_IPU_DevParam_t *pstDevParam, pid_t tgid)
 {
     MI_IPU_InitParam_t    stInitParam;
@@ -255,6 +267,8 @@ MI_S32 MI_IPU_IMPL_CreateDev(MI_IPU_DevParam_t *pstDevParam, pid_t tgid)
         s32Ret = MI_IPU_Create_Dev(i, &stInitParam, IPU_TASK_DEPTH, IPU_TASK_DEPTH_RT);
         if (s32Ret)
         {
+            if (!stDrvStruct.u32IpuAliveStatus)
+                _MI_IPU_PowerOff();
             _MI_IPU_UnlockAll();
             return s32Ret;
         }
@@ -268,15 +282,6 @@ MI_S32 MI_IPU_IMPL_CreateDev(MI_IPU_DevParam_t *pstDevParam, pid_t tgid)
     MI_IPU_IMPL_CreateDeviceRecord(&stLockedIpu);
 
     return 0;
-}
-
-static __always_inline void _MI_IPU_PowerOff(void)
-{
-    stDrvStruct.bIpuTopInit         = FALSE;
-    stDrvStruct.bIpuSchedPolicyInit = FALSE;
-    stDrvStruct.bIpuHwSemInit       = FALSE;
-    MI_IPU_Shutdown_SysTop();
-    MI_IPU_PllDeInit();
 }
 
 MI_S32 MI_IPU_IMPL_DestroyDev(MI_IPU_DestroyParam_t *pstDestroyParam, pid_t tgid)
@@ -577,6 +582,9 @@ unlock:
 
 MI_S32 MI_IPU_IMPL_SyncInterProcessRes(MI_IPU_SyncInterProcessRes_t *pstSyncRes)
 {
+    if (pstSyncRes->u32ChnId >= MI_IPU_MAX_CHN)
+        return E_IPU_ERR_ILLEGAL_CHN;
+
     if (pstSyncRes->eResType == E_InterProcess_ChnId)
         return _MI_IPU_SyncInterProcessChn(pstSyncRes);
 
@@ -597,6 +605,12 @@ MI_S32 MI_IPU_IMPL_CreateCHN(MI_IPU_Model_Info_t *pstInfo, pid_t tgid)
     s32Ret = _MI_IPU_CreateChannelCheck(u32ChnId);
     if (s32Ret)
         return s32Ret;
+
+    if (pstInfo->u32TotalBatchTypes > IPU_BATCH_MAX)
+    {
+        CamOsPrintf("channel%u has too many batch types: %u\n", u32ChnId, pstInfo->u32TotalBatchTypes);
+        return E_IPU_ERR_BATCH_TYPE_NUM;
+    }
 
     pstCHN = CamOsMemCalloc(1, sizeof(MI_IPU_Drv_CHN_t));
     if (!pstCHN)
@@ -675,6 +689,9 @@ MI_S32 MI_IPU_IMPL_DestroyCHN(MI_IPU_CHN *pu32ChnId, pid_t tgid)
 {
     MI_S32 s32Ret;
     int    i;
+
+    if (*pu32ChnId >= MI_IPU_MAX_CHN)
+        return E_IPU_ERR_ILLEGAL_CHN;
 
     CamOsRwsemDownWrite(&stDrvStruct.astChnResRWsem[*pu32ChnId]);
 
@@ -772,6 +789,41 @@ static MI_S32 MI_IPU_ThreadDestroyCHN(MI_IPU_CHN u32ChnId)
     return 0;
 }
 
+static MI_S32 _MI_IPU_CheckTensorCount(MI_IPU_InOutTensorVector_t *pstVector)
+{
+    MI_U64 u64TaskCnt   = 0;
+    MI_U64 u64TensorCnt = 0;
+    MI_U32 u32Tensors;
+    MI_U32 u32Tasks;
+    int    i;
+
+    for (i = 0; i < IPU_BATCH_MAX; i++)
+    {
+        u32Tasks = pstVector->au32BatchGroup[i];
+        if (!u32Tasks)
+            continue;
+
+        if (pstVector->au32InputTensorCnt[i] > IPU_TENSOR_MAX || pstVector->au32OutputTensorCnt[i] > IPU_TENSOR_MAX
+            || pstVector->au32BatchModeIndex[i] >= IPU_BATCH_MAX)
+            return -1;
+        u32Tensors = pstVector->au32InputTensorCnt[i] + pstVector->au32OutputTensorCnt[i];
+        if (u32Tensors > IPU_TENSOR_MAX)
+            return -1;
+
+        u64TaskCnt += u32Tasks;
+        u64TensorCnt += (MI_U64)u32Tasks * u32Tensors;
+    }
+
+    if (u64TaskCnt != pstVector->u32TaskCnt || u64TaskCnt > IPU_TASK_MAX)
+        return -1;
+    if (pstVector->u32TotalInputTensors > IPU_TASK_MAX * IPU_TENSOR_MAX || pstVector->u32TotalOutputTensors > IPU_TASK_MAX * IPU_TENSOR_MAX)
+        return -1;
+    if (u64TensorCnt != pstVector->u32TotalInputTensors + pstVector->u32TotalOutputTensors)
+        return -1;
+
+    return 0;
+}
+
 MI_S32 MI_IPU_IMPL_Invoke(MI_IPU_InOutTensorVector_t *pstVector)
 {
     MI_IPU_TensorInternal_t    astTensors[IPU_TENSOR_MAX];
@@ -791,10 +843,6 @@ MI_S32 MI_IPU_IMPL_Invoke(MI_IPU_InOutTensorVector_t *pstVector)
         return E_IPU_ERR_SUSPENDED;
     }
 
-    s32Ret = _MI_IPU_CheckChannel(pstVector->u32Chn);
-    if (s32Ret)
-        return s32Ret;
-
     if (!pstVector->u32TaskCnt)
     {
         CamOsPrintf("Error: invalid task count: %u\n", pstVector->u32TaskCnt);
@@ -809,6 +857,15 @@ MI_S32 MI_IPU_IMPL_Invoke(MI_IPU_InOutTensorVector_t *pstVector)
                     pstVector->u32VariableSize);
         _MI_IPU_DecreaseInvokeCnt();
         return E_IPU_ERR_VARIABLE_ADDR;
+    }
+
+    memcpy(&stVector, pstVector, sizeof(stVector));
+    if (_MI_IPU_CheckTensorCount(&stVector))
+    {
+        CamOsPrintf("Error: invalid tensor count or batch group, count: %u + %u\n", stVector.u32TotalInputTensors,
+                    stVector.u32TotalOutputTensors);
+        _MI_IPU_DecreaseInvokeCnt();
+        return E_IPU_ERR_INVALID_TENSOR;
     }
 
     if (pstVector->u32TaskCnt == 1)
@@ -826,7 +883,6 @@ MI_S32 MI_IPU_IMPL_Invoke(MI_IPU_InOutTensorVector_t *pstVector)
         }
     }
 
-    memcpy(&stVector, pstVector, sizeof(stVector));
     u32Size = (stVector.u32TotalInputTensors + stVector.u32TotalOutputTensors) * sizeof(MI_IPU_TensorInternal_t);
 
     if (pstVector->u32TaskCnt == 1)
@@ -1153,14 +1209,14 @@ static int ipu_log_store(const char *buf, int n)
     int            pos = 0;
     int            len;
 
-    while (buf[pos] && pos < n)
+    while (pos < n && buf[pos])
     {
         len = 0;
-        while (1)
+        while (pos < n && buf[pos])
         {
             char c = buf[pos++];
 
-            if (c == ' ' || len == sizeof(cmd) - 1)
+            if (c == ' ' || c == '\n' || len == sizeof(cmd) - 1)
                 break;
             cmd[len++] = c;
         }
@@ -1213,7 +1269,7 @@ static int ipu_log_store(const char *buf, int n)
         }
     }
 
-    if (s32CtrlSize != -1 && pstLog->addr_param[0].size != s32CtrlSize)
+    if (s32CtrlSize != -1 && pstLog->addr_param[0].size != s32CtrlSize >> 4)
     {
         if (pstLog->addr_param[0].addr)
         {
@@ -1235,7 +1291,7 @@ static int ipu_log_store(const char *buf, int n)
         bSize = TRUE;
     }
 
-    if (s32CoreCtrlSize != -1 && pstLog->corectrl_log_param[0].size != s32CoreCtrlSize)
+    if (s32CoreCtrlSize != -1 && pstLog->corectrl_log_param[0].size != s32CoreCtrlSize >> 4)
     {
         if (pstLog->corectrl_log_param[0].addr)
         {

@@ -1,4 +1,5 @@
 #include <linux/stddef.h>
+#include "cam_os_wrapper.h"
 
 #include "../../../../../../../interface/include/ipu/hal_ipu_common.h"
 #include "../../../../../../../interface/include/ipu/hal_ipu_private.h"
@@ -28,6 +29,7 @@
 typedef void (*reg_write_fn)(volatile void *pReg, uint32_t u32Value, int s32Width);
 
 static void *_gpChipTopBase;
+static CamOsSpinlock_t _stRegLock;
 
 static void _reg_copy_by_width(volatile void *pReg, uint32_t u32Value, int s32Width)
 {
@@ -83,9 +85,11 @@ static const reg_write_fn _gafnRegWrite[] = {
     [HAL_IPU_REG_OR]   = _reg_or_by_width,
 };
 
-void *Hal_Get_Reg_Addr(volatile void *pReg)
+void *Hal_Ipu_LockReg(volatile void *pReg)
 {
     unsigned long ulAddr = (unsigned long)pReg;
+
+    CamOsSpinLockIrqSave(&_stRegLock);
 
     if (ulAddr - IPU_REG_START < IPU_REG_SIZE)
     {
@@ -96,9 +100,15 @@ void *Hal_Get_Reg_Addr(volatile void *pReg)
     return (void *)ulAddr;
 }
 
+void Hal_Ipu_UnlockReg(void)
+{
+    CamOsSpinUnlockIrqRestore(&_stRegLock);
+}
+
 void Hal_Ipu_WriteReg(volatile void *pReg, uint32_t u32Value, int s32Op, int s32Width)
 {
-    _gafnRegWrite[s32Op](Hal_Get_Reg_Addr(pReg), u32Value, s32Width);
+    _gafnRegWrite[s32Op](Hal_Ipu_LockReg(pReg), u32Value, s32Width);
+    Hal_Ipu_UnlockReg();
 }
 
 static void _Hal_Ipu_ClearSram(volatile void *dst, unsigned int count)
@@ -117,7 +127,10 @@ static void _Hal_Ipu_ClearSram(volatile void *dst, unsigned int count)
 
 uint32_t Hal_Ipu_ReadReg32(volatile void *pReg)
 {
-    return *(volatile uint32_t *)Hal_Get_Reg_Addr(pReg);
+    uint32_t u32Value = *(volatile uint32_t *)Hal_Ipu_LockReg(pReg);
+
+    Hal_Ipu_UnlockReg();
+    return u32Value;
 }
 
 void Hal_Ipu_DevInit(void *pIpuBase, void *pChipTopBase)
@@ -135,6 +148,7 @@ void Hal_Ipu_DevInit(void *pIpuBase, void *pChipTopBase)
     pDev->mmu_ctrl[0] = pIpuBase + IPU_MMU_CTRL_OFFSET;
     pDev->ipu_debug = pIpuBase + IPU_DEBUG_OFFSET;
     _gpChipTopBase = pChipTopBase;
+    CamOsSpinInit(&_stRegLock);
 }
 
 void Hal_Ipu_ClearL2Mem(uint32_t u32DevId)

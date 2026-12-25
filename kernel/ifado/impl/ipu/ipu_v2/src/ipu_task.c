@@ -263,6 +263,17 @@ static MI_S32 _MI_IPU_IncreaseVariable(MI_IPU_VarParam_t *pstVarParam)
         {
             CamOsPrintf("Error: out of memory when increase variable, size %u %u\n", pstDevInfo->au32MaxVariableSize[u32DevId],
                         u32MaxVariableBufSize);
+            u64PhyAddr = 0;
+            if (pstDevInfo->au32MaxVariableSize[u32DevId]
+                && g_mi_sys_internal_apis.mi_sys_PrivateDevChnHeapAlloc(pgstDrvStruct->ipuSysDrvHandle, -1, NULL, au8Str,
+                                                                        pstDevInfo->au32MaxVariableSize[u32DevId], &u64PhyAddr, TRUE))
+            {
+                u64PhyAddr                                = 0;
+                pstDevInfo->au32MaxVariableSize[u32DevId] = 0;
+            }
+            pstDevInfo->astVariableGroupInfo[u32CurrentOwner].astVarInfo[u32DevId].u64VariableAddr       = u64PhyAddr;
+            pstDevInfo->astVariableGroupInfo[u32CurrentOwner].astVarInfo[u32DevId].u32MaxVariableBufSize = pstDevInfo->au32MaxVariableSize[u32DevId];
+            _MI_IPU_Resume_IpuTask(u32DevId);
             return E_IPU_ERR_VARIABLE_MEMORY;
         }
 
@@ -346,6 +357,9 @@ static MI_S32 _MI_IPU_DecreaseVariable(MI_IPU_VarParam_t *pstVarParam)
         if (!u32Try)
         {
             CamOsPrintf("Error: out of memory when decrease variable, size %u %u\n", pstDevInfo->au32MaxVariableSize[u32DevId], u32MaxSize);
+            pstDevInfo->au32MaxVariableSize[u32DevId] = 0;
+            pstDevInfo->au32VariableOwner[u32DevId]   = u32VariableGroup;
+            _MI_IPU_Resume_IpuTask(u32DevId);
             return E_IPU_ERR_VARIABLE_MEMORY;
         }
     }
@@ -698,6 +712,7 @@ MI_S32 MI_IPU_Create_Dev(MI_U32 u32DevId, MI_IPU_InitParam_t *pstInitParam, MI_U
 {
     MI_IPU_LFW_Dev_t *pstLfwDev = g_pstLfwDev[u32DevId];
     MI_IPU_VarParam_t stVarParam;
+    MI_S32            s32Ret;
 
     CamOsMemset(&stVarParam, 0, sizeof(stVarParam));
     stVarParam.u32VariableGroup      = pstInitParam->u32VariableGroup;
@@ -752,7 +767,11 @@ MI_S32 MI_IPU_Create_Dev(MI_U32 u32DevId, MI_IPU_InitParam_t *pstInitParam, MI_U
     g_pstLfwDev[u32DevId] = pstLfwDev;
     _MI_IPU_Enable_IpuTask(u32DevId);
 
-    return _MI_IPU_ScaleVariable(&stVarParam);
+    s32Ret = _MI_IPU_ScaleVariable(&stVarParam);
+    if (s32Ret)
+        MI_IPU_Destroy_Dev(u32DevId, pstInitParam->u32VariableGroup, E_DestroyDev_Shutdown);
+
+    return s32Ret;
 }
 
 MI_S32 MI_IPU_Destroy_Dev(MI_U32 u32DevId, MI_U32 u32VariableGroup, E_DestroyDev_Type type)
@@ -1563,6 +1582,7 @@ void MI_IPU_CancelTaskDone(MI_U32 u32DevId)
 {
     Riscv_Msg_t msg;
 
+    CamOsMemset(&msg, 0, sizeof(msg));
     Hal_Ipu_FinishEndTask(u32DevId);
     CamOsTsemUp(&g_stGlobalVar.astCancelTask.tWaitRiscvDone[u32DevId]);
 
