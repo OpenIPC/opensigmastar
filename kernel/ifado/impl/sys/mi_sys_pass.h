@@ -22,6 +22,8 @@ void MI_SYS_Pass_DequeueInputOutputTasks(mi_sys_DevPassRTInfo_t *pstRTInfo, MI_S
 
 void MI_SYS_Pass_FinishOutputTasks(mi_sys_DevPassRTInfo_t *pstRTInfo, MI_SYS_DevPass_t *pstDevPass, MI_U32 u32TargetChannelId);
 
+void MI_SYS_Pass_RescursivelyResetDropInputOutputTasks(mi_sys_DevPassRTInfo_t *pstRTInfo, MI_SYS_ChnPass_t *pstChnPass);
+
 MI_U32 MI_SYS_Pass_GetCurWorkingFifoInputQueueCnt(MI_SYS_InputPort_t *pstInputPort);
 
 MI_U32 MI_SYS_Pass_GetWorkingInputTaskCnt(MI_SYS_InputPort_t *pstInputPort);

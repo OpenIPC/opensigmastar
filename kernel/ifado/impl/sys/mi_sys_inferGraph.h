@@ -5,7 +5,6 @@
 #include "mi_common_datatype.h"
 
 struct CamOsListHead_t;
-struct MI_SYS_PmSyncInfo_s;
 
 struct MI_SYS_ChnPass_s;
 struct MI_SYS_DevPass_s;
@@ -139,13 +138,17 @@ void MI_SYS_InferGraph_DeInitChnPassDAGInfo(struct MI_SYS_ChnPass_s *pstChnPass)
 
 void MI_SYS_InferGraph_InitInputPortDAGInfo(struct MI_SYS_InputPort_s *pstInputPort);
 
+void MI_SYS_InferGraph_DeInitInputPortDAGInfo(struct MI_SYS_InputPort_s *pstInputPort);
+
 void MI_SYS_InferGraph_OnBind(struct MI_SYS_InputPort_s *pstInputPort, struct MI_SYS_OutputPort_s *pstOutputPort);
 
 void MI_SYS_InferGraph_OnUnBind(struct MI_SYS_InputPort_s *pstInputPort, struct MI_SYS_OutputPort_s *pstOutputPort);
 
-MI_S32 MI_SYS_InferGraph_EnsureInputPortFifoEmpty(struct MI_SYS_DevPass_s *pstDevPass, struct MI_SYS_InputPort_s *psNextInputPort, MI_BOOL bReadLock);
+MI_S32 MI_SYS_InferGraph_EnsureInputPortFifoEmpty(struct MI_SYS_DevPass_s *pstDevPass, struct MI_SYS_InputPort_s *psNextInputPort);
 
-void MI_SYS_InferGraph_PmSyncChnPassDescent(struct MI_SYS_PmSyncInfo_s *pstPmSyncInfo, struct MI_SYS_ChnPass_s *pstChnPass);
+void MI_SYS_InferGraph_InitStaticInfo(struct MI_SYS_ChnPass_s *pstChnPass);
+
+void MI_SYS_InferGraph_ProcessChnPassNotifyReset(struct mi_sys_DevPassRTInfo_s *pstRTInfo, struct MI_SYS_ChnPass_s *pstChnPass);
 
 MI_S32 _MI_SYS_InferGraph_PosInList(struct CamOsListHead_t *pos, struct CamOsListHead_t *plist_head);
 

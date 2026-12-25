@@ -765,4 +765,36 @@ static inline MI_U32 _MI_SYS_IMPL_DevPassCmdqBufSize(MI_SYS_DevPass_t *pstDevPas
     return u32CmdqBufSize;
 }
 
+static inline const char *_MI_SYS_IMPL_ChnPass_ActionName(MI_SYS_CHNPASS_OPS_TYPE eOps)
+{
+    switch (eOps)
+    {
+        case E_MI_SYS_CHNOPS_PREPROCESS_INPUTTASK:
+            return "OnPreProcessInputTask";
+        case E_MI_SYS_CHNOPS_ENQUEUE_INPUTTASK:
+            return "EnqueueInputTask";
+        case E_MI_SYS_CHNOPS_BARRIER_INPUTTASK:
+            return "BarrierInputTask";
+        case E_MI_SYS_CHNOPS_CHECK_INPUTTASK:
+            return "CheckInputTaskStatus";
+        case E_MI_SYS_CHNOPS_DEQUEUE_INPUTTASK:
+            return "DequeueInputTask";
+        case E_MI_SYS_CHNOPS_POLL_ASYNC_OUTPUTTASK:
+            return "OnPollingAsyncOutputTaskConfig";
+        case E_MI_SYS_CHNOPS_ENQUEUE_ASYNC_OUTPUTTASK:
+            return "EnqueueAsyncOutputTask";
+        case E_MI_SYS_CHNOPS_BARRIER_ASYNC_OUTPUTTASK:
+            return "BarrierAsyncOutputTask";
+        case E_MI_SYS_CHNOPS_CHECK_OUTPUTTASK:
+            return "CheckOutputTaskStatus";
+        case E_MI_SYS_CHNOPS_DEQUEUE_OUTPUTTASK:
+            return "DequeueOutputTask";
+        case E_MI_SYS_CHNOPS_FINISH_DMA_DISPATCH:
+            return "FinDMADispatch";
+        default:
+            MI_SYS_Proc_BugOn(1022);
+            return "INVALID_CHNPASS_OPS";
+    }
+}
+
 #endif
