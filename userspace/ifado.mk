@@ -35,7 +35,7 @@ IFADO_CFLAGS_libcam_fs_wrapper := -funwind-tables -fstack-protector -iquote $(IF
 IFADO_CFLAGS_libispalgo := -O3 -DISPALGO_IFADO -I$(IFADO)/libcus3a -I$(IFADO_BASE)/libcus3a
 IFADO_LIBS_libispalgo := -lm
 $(call ifado_needs,libmi_ipu,libcam_fs_wrapper)
-IFADO_CFLAGS_libmi_ive := -fvisibility=hidden -DIVE_RETURN_OWNER
+IFADO_CFLAGS_libmi_ive := -fvisibility=hidden -DIVE_RETURN_OWNER -DIVE_METHODS
 IFADO_LIBS_libmi_ive := -lm
 IFADO_CFLAGS_libmi_iqserver := -DIQSERVER_ISP_TYPES -DIQSERVER_CHIP='"IFADO"' -DIQSERVER_CHIP_ID=ID_CHIP_IFADO -DIQSERVER_VENC_CHN_NUM=8
 IFADO_CFLAGS_libmi_isp := -I$(IFADO)/libcus3a -I$(IFADO_BASE)/libcus3a

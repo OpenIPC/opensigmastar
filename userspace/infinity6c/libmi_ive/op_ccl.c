@@ -11,6 +11,14 @@
 #define CCL_EMPTY_START 9999
 #define CCL_CORNERS     4
 
+#ifdef IVE_METHODS
+#define CCL_KNOWN_MODE(ctrl)     ((MI_U32)(ctrl)->eCclMode < E_MI_IVE_CCL_MODE_MAX)
+#define CCL_FOUR_CONNECTED(ctrl) ((ctrl)->eCclMode == E_MI_IVE_CCL_MODE_4C)
+#else
+#define CCL_KNOWN_MODE(ctrl)     1
+#define CCL_FOUR_CONNECTED(ctrl) 0
+#endif
+
 struct ccl
 {
     int              width;
@@ -141,6 +149,25 @@ static void label_edges(struct ccl *c, const MI_U8 *data)
             set_label(c, w - 1, y,
                       choose_label(c, label_at(c, w - 2, y), edge_label_at(c, w - 1, y - 1),
                                    label_at(c, w - 2, y - 1), label_at(c, w - 2, y + 1)));
+    }
+}
+
+static void label_four_connected(struct ccl *c, const MI_U8 *data)
+{
+    int x, y;
+
+    for (y = 0; y < c->height; y++)
+    {
+        for (x = 0; x < c->width; x++)
+        {
+            MI_U32 above, left;
+
+            if (data[y * c->width + x] != FOREGROUND)
+                continue;
+            above = label_at(c, x, y - 1);
+            left  = label_at(c, x - 1, y);
+            set_label(c, x, y, connects(c, above, left) ? merge(c, above, left) : choose_label(c, above, left, 0, 0));
+        }
     }
 }
 
@@ -308,6 +335,8 @@ static MI_S32 label_components(struct mve_handle *mve, const MI_IVE_Image_t *img
         return MVE_ERR_NOT_ALLOCATED;
     if (img->eType != E_MI_IVE_IMAGE_TYPE_U8C1)
         return MVE_ERR_NOT_SUPPORTED;
+    if (!CCL_KNOWN_MODE(ctrl))
+        return MVE_ERR_ILLEGAL_PARAM;
     if (img->u16Width > CCL_MAX_WIDTH || img->u16Height > CCL_MAX_HEIGHT)
     {
         MVE_LOG("%dx%d image is larger than the %dx%d limit", img->u16Width, img->u16Height, CCL_MAX_WIDTH,
@@ -324,7 +353,11 @@ static MI_S32 label_components(struct mve_handle *mve, const MI_IVE_Image_t *img
         result->astRegion[i] = (MI_IVE_Region_t){.u16Left = CCL_EMPTY_START, .u16Top = CCL_EMPTY_START};
 
     data = img->apu8VirAddr[0];
-    if (c.pixels)
+    if (CCL_FOUR_CONNECTED(ctrl))
+    {
+        label_four_connected(&c, data);
+    }
+    else if (c.pixels)
     {
         label_inside(&c, data);
         label_edges(&c, data);
