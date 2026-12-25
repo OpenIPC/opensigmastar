@@ -2145,6 +2145,7 @@ MS_S32 MI_VENC_Wrapper_CreateInstance(MHAL_VENC_DEV_HANDLE pstDevHandle, MHAL_VE
     E_VCODEC_TYPE     eVencEngType;
     ST_DrvVencCtx *   pstCtx = NULL;
     ST_DrvVencUserCfg stUserCfg;
+    E_CODEC_RET       eRet;
 
     if (pstDrvVencDev == NULL)
     {
@@ -2179,7 +2180,10 @@ MS_S32 MI_VENC_Wrapper_CreateInstance(MHAL_VENC_DEV_HANDLE pstDevHandle, MHAL_VE
     }
     CamOsMemset(&stUserCfg, 0, sizeof(stUserCfg));
     _VencWrapperSetModuleParam(&stUserCfg);
-    if (DrvVencCtxAcquire(pstDrvVencDev, &pstCtx, eVencEngType, u32InstId, &stUserCfg) != E_CODEC_RET_SUCCESS)
+    CamOsMutexLock(&pstDrvVencDev->stDevUserMutex);
+    eRet = DrvVencCtxAcquire(pstDrvVencDev, &pstCtx, eVencEngType, u32InstId, &stUserCfg);
+    CamOsMutexUnlock(&pstDrvVencDev->stDevUserMutex);
+    if (eRet != E_CODEC_RET_SUCCESS)
     {
         VenLogE("[%s_%d]MheCtxAcquire fail\n", __FUNCTION__, 2840);
         eErrCode = E_MHAL_ERR_INVALID_CHNID;

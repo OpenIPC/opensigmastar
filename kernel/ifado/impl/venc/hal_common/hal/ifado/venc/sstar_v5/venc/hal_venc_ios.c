@@ -38,6 +38,7 @@
 #define VEN_IRQ_RE_ENCODE         (1 << 25)
 #define VEN_IRQ_OTP_HEVC          (1 << 26)
 #define VEN_IRQ_ERROR             0xf8000000
+#define VEN_RE_ENCODE_TIMES       4
 #define VEN_RING_HSK_EN           (1 << 19)
 #define VEN_RING_WAIT_SCL         (1 << 24)
 
@@ -459,6 +460,7 @@ E_CODEC_RET HalVencIosFire(ST_HalVencIos *pstVencIos, ST_HalSeqParam *pstSeqPara
     eRet = _HalVencIosGetRegMapEntry(pstVencIos, &u8ValidWriteIdx);
     if (eRet == E_CODEC_RET_SUCCESS)
     {
+        pstVencIos->u8AbortFrameDone = 0;
         _HalVencSetRiskCmd(&stRiskCmd, pstSeqParam, pstFrameParam, pstVencIos, pstHwReg);
         if (!pstFrameParam->u8FlushReg)
         {
@@ -596,6 +598,7 @@ E_CODEC_RET HalVencIsrHandlerPartA(ST_HalVencIos *pstVencIos, ST_HalVencIsrStatu
     else if (u32RegValue & VEN_IRQ_ERROR)
     {
         VenLogE("%s %d. error interrupt %d\n", VENC_FILE_NAME, 1309, u32RegValue);
+        VEN_WRITE_REG(pstVencIos->pVen1BankBase, 0x64, u32RegValue & VEN_IRQ_ERROR);
         eRet = E_CODEC_RET_FAIL;
     }
     u32RegValue = VEN_READ_REG(pstVencIos->pEncGpCtrlBase, 0x8c);
@@ -614,7 +617,7 @@ E_CODEC_RET HalVencIsrHandlerPartB(ST_HalVencIos *pstVencIos, ST_HalVencIsrStatu
 
         stFwRiscStatus.u32Value     = VEN_READ_REG(pstVencIos->pVen0BankBase, 0x78);
         stFwRiscStatus.u8StatusSync = 1;
-        if (pstReEncodeRegMapBuf != NULL)
+        if (pstReEncodeRegMapBuf != NULL && stFwRiscStatus.u8ReEncodeTimes >= 1 && stFwRiscStatus.u8ReEncodeTimes <= VEN_RE_ENCODE_TIMES)
         {
             VEN_WRITE_REG(pstVencIos->pVen0BankBase, 0x6c, VEN_ADDR_LOW(pstReEncodeRegMapBuf[stFwRiscStatus.u8ReEncodeTimes - 1].u64PhyAddr));
         }

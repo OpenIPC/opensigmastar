@@ -1667,8 +1667,7 @@ E_CODEC_RET DrvVencCtxEncFire(ST_DrvVencCtx *pstCtx)
 
 E_CODEC_RET DrvVencCtxSetVenParaCfgUpdatePath(ST_DrvVencCtx *pstCtx, uint8 *pu8Path)
 {
-    HalVencRcSetVenParaCfgUpdatePath(&pstCtx->stSeqParam, pstCtx->pstRcSeqParam, &pstCtx->stFrameParam, pu8Path);
-    return E_CODEC_RET_SUCCESS;
+    return HalVencRcSetVenParaCfgUpdatePath(&pstCtx->stSeqParam, pstCtx->pstRcSeqParam, &pstCtx->stFrameParam, pu8Path);
 }
 
 E_CODEC_RET DrvVencCtxOutputVenParaCfg(ST_DrvVencCtx *pstCtx, uint8 *pu8Path)

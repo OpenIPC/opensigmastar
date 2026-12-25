@@ -566,7 +566,7 @@ u32 ss_rc_cvbr_longterm_init(seq_param_t *seq_param)
     rc_cvbr_group->long_term_max_pic_bit = fw_util_min_64b(
         (u64)seq_param->seq.gop_param.frame_rate.den * cvbr_param->long_term_max_bitrate / seq_param->seq.gop_param.frame_rate.num, RC_S32_MAX);
     rc_cvbr_group->long_term_period =
-        seq_param->seq.gop_param.frame_rate.num * cvbr_param->long_term_stats_time * 60 / seq_param->seq.gop_param.frame_rate.den;
+        (u64)seq_param->seq.gop_param.frame_rate.num * cvbr_param->long_term_stats_time * 60 / seq_param->seq.gop_param.frame_rate.den;
     rc_cvbr_group->short_term_period =
         seq_param->seq.gop_param.frame_rate.num * cvbr_param->short_term_stats_time / seq_param->seq.gop_param.frame_rate.den;
     rc_cvbr_group->long_term_buf_size            = (u64)cvbr_param->long_term_stats_time * cvbr_param->max_bit_rate * 60;
@@ -2595,6 +2595,7 @@ int ss_rc_get_bpp_lut(seq_param_t *seq_param, int frame_type, int pic_qp, int ct
 
     min_qp  = pic_qp - 15 > ctu_pic_min_qp ? pic_qp - 15 : ctu_pic_min_qp;
     max_qp  = pic_qp + 15 < ctu_pic_max_qp ? pic_qp + 15 : ctu_pic_max_qp;
+    max_qp  = max_qp < min_qp ? min_qp : max_qp;
     bpp     = rc_calc_bpp_from_qp(seq_param, seq_param->temp.r_model_group.curr_model, min_qp);
     shift   = bpp.exp + 16;
     bpp_32b = shift >= 0 ? bpp.sig << shift : bpp.sig >> fw_util_abs(shift);
