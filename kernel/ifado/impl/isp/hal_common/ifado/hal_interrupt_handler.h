@@ -6,6 +6,9 @@
 #include "hal_isp.h"
 #include "ms_platform.h"
 
+#define ISP_INT_GROUP_MAX    8
+#define ISP_INT_FRAME_CH_MAX 32
+
 typedef enum
 {
     E_INT_P0_VIF_FS_RISING = 0,
@@ -84,5 +87,15 @@ u32 HalIspIsr(u32 nDevId, HAL_ISP_HANDLE hal, long unsigned int *pu32IspIsrParam
 unsigned int HalIspGetIrqsCnt(u32 nDevId, unsigned int nId);
 
 void HalIspMaskInt1(HAL_ISP_HANDLE hnd, u32 mask);
+
+extern IspIsrStatis_t g_stIspInts[1];
+extern u32 g_u32IspFrameDoneIntCnt[1][ISP_INT_FRAME_CH_MAX];
+extern u32 g_u32IspFrameDonePeriod[1][ISP_INT_FRAME_CH_MAX];
+extern u16 g_u16IspFrameModeEn[1];
+extern u16 g_u16IspChMap[1];
+extern IspIrqTimeStamp_t g_stIspIrqTS[1][ISP_INT_GROUP_MAX];
+extern IspFrameIntervalInfo_t g_stIspFrameIntervalInfo[1][ISP_INT_GROUP_MAX][16];
+extern u32 g_u32IspIrqLineCnt[1][ISP_INT_GROUP_MAX][16];
+extern u32 g_u32IspIrqLineCntStats[1][ISP_INT_GROUP_MAX][16][16];
 
 #endif

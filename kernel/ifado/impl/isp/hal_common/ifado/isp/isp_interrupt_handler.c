@@ -126,9 +126,6 @@
 #define ISP_IRQ_WQ_P2_FIFO_FULL (0x1 << 26)
 #define ISP_IRQ_WQ_P3_FIFO_FULL (0x1 << 27)
 
-#define ISP_INT_GROUP_MAX 8
-#define ISP_INT_FRAME_CH_MAX 32
-
 static volatile u32 g_u32IspIrqMaskDefDisable[7] = {0xAB1F, 0xBBFF, 0x6DF0, 0xF774, 0xFFF6, 0xFFFF, 0xBFFF};
 
 IspIsrStatis_t g_stIspInts[1];

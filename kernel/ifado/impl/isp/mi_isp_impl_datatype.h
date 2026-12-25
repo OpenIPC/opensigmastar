@@ -18,6 +18,7 @@
 #include "hal_common/ifado/hal_mload.h"
 #include "hal_common/isp_utility.h"
 #include "hal_common/libcamera_private.h"
+#include "hal_common/mdrv_mload.h"
 
 typedef enum
 {
@@ -400,7 +401,7 @@ struct MI_ISP_IMPL_SubChnRes_s
     MI_BOOL bNeedIspAckTieCfg;
     MI_BOOL bDiEnable;
     MI_BOOL bLdcEnable;
-    MI_U32 au32Reserved0[6];
+    MI_ISP_LdcAttr_t stLdcAttr;
     MI_U16 u16RdmaStartX;
     MHalVpeBindWdmaID_e eWdmaId;
     MI_SYS_CompressMode_e eCompressMode;
@@ -497,9 +498,10 @@ struct MI_ISP_IMPL_DevRes_s
     MI_U32 u32MultiDevNum;
     MI_U32 u32CreateRefCnt;
     MI_ISP_DevAttr_t stIspDevAttr;
+    MI_U32 u32Reserved0;
     CamOsAtomic_t stDevAtomRealtimeBind;
     CamOsAtomic_t stDevStartAtom;
-    CamOsAtomic_t stDevEnqAtom[4];
+    CamOsAtomic_t stDevEnqAtom[3];
     MI_BOOL bMultiSnrDrop;
     MI_ISP_IMPL_IsrAttr_t stIspIsrAttr;
     MI_ISP_IMPL_DropFenceInfo_t stIspDropFence[8];
@@ -560,8 +562,9 @@ struct MI_ISP_IMPL_ModuleDbgAttr_s
     MI_BOOL bFlushBuffer;
     MI_S32 s32ModuleTotalPlanenum;
     MI_BOOL bEnableSuspendWaitDone;
+    MI_BOOL bEnableIspPerframeMask;
     MI_ISP_IMPL_DevDbgAttr_t stDevDbgAttr[1];
-    MI_ISP_IMPL_HWOutPortDbgAttr_t stHWOutPortDbgAttr[3];
+    MI_ISP_IMPL_HWOutPortDbgAttr_t stHWOutPortDbgAttr[2];
 };
 
 typedef struct MI_ISP_IMPL_ModuleDbgAttr_s MI_ISP_IMPL_ModuleDbglAttr_t;
@@ -603,8 +606,6 @@ struct MI_ISP_ProcfsOps_s
     MS_BOOL (*OnCOMMON_ISP_Close)(MI_ISP_DEV, MI_ISP_CHANNEL);
     MS_BOOL (*OnCOMMON_ISP_PROC_ConfigDataGen)(MI_ISP_DEV, MI_ISP_CHANNEL, MS_BOOL);
     MI_U32 (*DRV_ISP_CLK_GetClkRate)(MI_U32);
-    MI_U32 (*DRV_ISP_CLK_GetRateByIdx)(MI_U32, MI_U32, MI_U32);
-    MI_U32 (*DRV_ISP_CLK_GetClkDfs)(MI_U32, MI_U32, MI_U8 *, MI_U8 *);
     void (*DRV_ISP_CLK_SetClkRate)(MI_U32, MI_U32);
     MI_S32 (*DRV_ISP_PROXY_IpReset)(MI_U32, MI_U32);
     MI_U32 (*LIBCAMERA_IspMidGetHdrRingDivider)(MI_U32);
@@ -615,6 +616,9 @@ struct MI_ISP_ProcfsOps_s
     void (*CameraDebugSetControlFlag)(u32, int, u32, unsigned char);
     void (*HalIspMaskIntAll)(HAL_ISP_HANDLE);
     int (*DrvIspMloadRead)(u32, int, int, int, ISP_MLOAD_OUTPUT *);
+    int (*IspHalDbgRegtoStr)(IspHalDbgRegBank_t *, char *);
+    int (*IspHalDbgRegDump)(HAL_ISP_HANDLE, u32);
+    void (*IspHalDbgRegRelease)(IspHalDbgRegInfo_t *);
 };
 
 typedef struct MI_ISP_ProcfsOps_s MI_ISP_ProcfsOps_t;
@@ -627,18 +631,19 @@ struct MI_ISP_ModDbgParams_s
     ChipInfo_t *pstChipInfo;
     char *pIspRoot;
     MI_U32 *pu32IspHalLogFlag;
-    MLOAD_HANDLE (*ptBakMloadHandle)[32];
+    MLOAD_HANDLE (*ptBakMloadHandle)[MLOAD_MAX_HANDLE];
     MI_U32 *pnIspDbgSkipFuncFlag;
     CommonIspDev_t *pstCommonIspDev;
     IspIsrStatis_t *pstIspInts;
-    IspFrameIntervalInfo_t (*pstIspFrameIntervalInfo)[1][7][16];
-    IspIrqTimeStamp_t (*pstIspIrqTS)[1][7];
-    MI_U32 (*pu32IspIrqLineCnt)[1][7][16];
-    MI_U32 (*pu32IspIrqLineCntStats)[1][7][16][16];
+    IspFrameIntervalInfo_t (*pstIspFrameIntervalInfo)[1][ISP_INT_GROUP_MAX][16];
+    IspIrqTimeStamp_t (*pstIspIrqTS)[1][ISP_INT_GROUP_MAX];
+    MI_U32 (*pu32IspIrqLineCnt)[1][ISP_INT_GROUP_MAX][16];
+    MI_U32 (*pu32IspIrqLineCntStats)[1][ISP_INT_GROUP_MAX][16][16];
     MI_U16 *pu16IspFrameModeEn;
     MI_U16 *pu16IspChMap;
-    MI_U32 (*pu32IspFrameDoneIntCnt)[1][4];
-    MI_U32 (*pu32IspFrameDonePeriod)[1][4];
+    MI_U32 (*pu32IspFrameDoneIntCnt)[1][ISP_INT_FRAME_CH_MAX];
+    MI_U32 (*pu32IspFrameDonePeriod)[1][ISP_INT_FRAME_CH_MAX];
+    IspHalDbgRegInfo_t *pstIspDbgRegInfo;
 };
 
 typedef struct MI_ISP_ModDbgParams_s MI_ISP_ModDbgParams_t;
