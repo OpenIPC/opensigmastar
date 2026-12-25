@@ -646,15 +646,28 @@ static void _CmdqPeakCmdShow(CamProcSeqFile_t *m, void *pPrivData)
     }
 }
 
+#define CMDQ_LOCKED_SHOW(pfnShow)                                     \
+    static void pfnShow##Locked(CamProcSeqFile_t *m, void *pPrivData) \
+    {                                                                 \
+        HAL_CMDQ_GetInternalApis()->drv_cmdq_LockBuf(TRUE);           \
+        pfnShow(m, pPrivData);                                        \
+        HAL_CMDQ_GetInternalApis()->drv_cmdq_LockBuf(FALSE);          \
+    }
+
+CMDQ_LOCKED_SHOW(_CmdqFiredCmdShow)
+CMDQ_LOCKED_SHOW(_CmdqAllCmdShow)
+CMDQ_LOCKED_SHOW(_CmdqStatShow)
+CMDQ_LOCKED_SHOW(_CmdqRunPosShow)
+
 static const MI_DEBUG_ProcFile_t g_astCmdqFile[] = {
     {"dbglvl", _CmdqDbglvlShow, _CmdqDbglvlWrite},
     {"engdump", _CmdqContextShow, NULL},
     {"finalcmd", _CmdqFinalCmdShow, NULL},
-    {"dumpcmd", _CmdqFiredCmdShow, _CmdqSelectWrite},
+    {"dumpcmd", _CmdqFiredCmdShowLocked, _CmdqSelectWrite},
     {"irqevt", _CmdqIrqEvtShow, _CmdqIrqEvtWrite},
-    {"stat", _CmdqStatShow, _CmdqStatWrite},
-    {"dumpall", _CmdqAllCmdShow, _CmdqSelectWrite},
-    {"runpos", _CmdqRunPosShow, _CmdqRunPosWrite},
+    {"stat", _CmdqStatShowLocked, _CmdqStatWrite},
+    {"dumpall", _CmdqAllCmdShowLocked, _CmdqSelectWrite},
+    {"runpos", _CmdqRunPosShowLocked, _CmdqRunPosWrite},
     {"timeout", _CmdqTimeoutShow, _CmdqTimeoutWrite},
     {"peakcmd", _CmdqPeakCmdShow, _CmdqSelectWrite},
 };

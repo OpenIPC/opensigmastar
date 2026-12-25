@@ -1335,9 +1335,11 @@ MS_S32 MHal_cmdq_ServiceAllocBuf(CmdqInterfacePriv_t *pCmdqPriv, MHAL_CMDQ_BufDe
         return s32Ret;
     }
 
+    DrvCmdqLockBuf(1);
     pCmdqPriv->tCmdqBuf.BufPhy = phyAddr;
     pCmdqPriv->tCmdqBuf.BufVir = (void *)virAddr;
     pCmdqPriv->tCmdqBuf.nBufSize = u32AllocSize;
+    DrvCmdqLockBuf(0);
     pCmdqPriv->nCmdqPhyBase = phyAddr;
     pCmdqPriv->pCmdqVirBase = (unsigned long *)virAddr;
     g_cmdBufferHead.u32ListAllocCnt++;
@@ -1358,6 +1360,9 @@ static void MHal_cmdq_ServiceReleaseBuf(CmdqInterfacePriv_t *pCmdqPriv)
     CMDQ_DBG(1368, CMDQ_DBG_LVL_IRQ, "CMDQ_FREE phybase: %llx, virbase: %lx, phy: %llx, vir: %lx, cnt: %d\n",
              pCmdqPriv->nCmdqPhyBase, (unsigned long)pCmdqPriv->pCmdqVirBase, pCmdqPriv->tCmdqBuf.BufPhy,
              (unsigned long)pCmdqPriv->tCmdqBuf.BufVir, g_cmdBufferHead.u32ListAllocCnt - 1);
+    DrvCmdqLockBuf(1);
+    pCmdqPriv->tCmdqBuf.BufVir = NULL;
+    DrvCmdqLockBuf(0);
     g_cmdBufferHead.FreeMma(pCmdqPriv->nCmdqPhyBase, pCmdqPriv->pCmdqVirBase);
     g_cmdBufferHead.u32ListAllocCnt--;
 }
@@ -2647,8 +2652,8 @@ void MHal_cmdq_ReleaseSysCmdqService(MS_S32 nCmdqId)
     CamOsMutexUnlock(&g_tCmdqDyTrigEvtMutex);
     CamOsMutexUnlock(&pCmdqPriv->tCmdqMutex);
 
-    MHal_cmdq_ServiceReleaseBuf(pCmdqPriv);
     _MHal_cmdq_DeInitPrivData(pCmdqPriv);
+    MHal_cmdq_ServiceReleaseBuf(pCmdqPriv);
 
     for (i = 0; i < HAL_CMDQ_IP_MAX; i++)
     {

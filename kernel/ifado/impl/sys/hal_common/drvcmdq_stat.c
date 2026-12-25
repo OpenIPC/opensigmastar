@@ -1,3 +1,4 @@
+#include <linux/mutex.h>
 #include "cam_os_wrapper.h"
 #include "../../common/hal_common/mhal_common.h"
 #include "hal_cmdq_reg.h"
@@ -21,6 +22,20 @@
 #include "../mi_sys_common_param.h"
 
 DrvCmdqDbgParam_t g_tCmdqDbgParam;
+
+static DEFINE_MUTEX(g_stCmdqBufLock);
+
+void DrvCmdqLockBuf(MS_BOOL bLock)
+{
+    if (bLock)
+    {
+        mutex_lock(&g_stCmdqBufLock);
+    }
+    else
+    {
+        mutex_unlock(&g_stCmdqBufLock);
+    }
+}
 
 u32 DrvCmdqStatInit(void)
 {

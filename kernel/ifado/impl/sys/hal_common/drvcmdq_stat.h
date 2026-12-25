@@ -62,6 +62,8 @@ typedef struct CmdqDbgParam_s DrvCmdqDbgParam_t;
 
 extern DrvCmdqDbgParam_t g_tCmdqDbgParam;
 
+void DrvCmdqLockBuf(MS_BOOL bLock);
+
 u32 DrvCmdqStatInit(void);
 
 u32 DrvCmdqStatClear(u32 u32CmdId);

@@ -43,6 +43,7 @@ struct HAL_CMDQ_internal_apis_s
     u32 (*hal_cmdq_GetPtsCounterVal)(u32);
     s32 (*hal_cmdq_GetPtsFifoItem)(u32, u32 *, u8 *);
     s32 (*hal_cmdq_PopPtsFifoItem)(u32);
+    void (*drv_cmdq_LockBuf)(MS_BOOL);
 };
 
 typedef struct HAL_CMDQ_internal_apis_s HAL_CMDQ_internal_apis_t;

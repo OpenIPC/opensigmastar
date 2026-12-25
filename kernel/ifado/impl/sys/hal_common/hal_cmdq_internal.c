@@ -3,6 +3,7 @@
 #include "mhal_cmdq.h"
 #include "hal_cmdq.h"
 #include "hal_cmdq_internal.h"
+#include "drvcmdq_stat.h"
 
 HAL_CMDQ_internal_apis_t g_cmdq_internal_apis = {
     .mhal_cmdq_GetEarlyRunStatus = MHal_cmdq_GetEarlyRunStatus,
@@ -41,6 +42,7 @@ HAL_CMDQ_internal_apis_t g_cmdq_internal_apis = {
     .hal_cmdq_GetPtsCounterVal = Hal_cmdq_GetPtsCounterVal,
     .hal_cmdq_GetPtsFifoItem = Hal_cmdq_GetPtsFifoItem,
     .hal_cmdq_PopPtsFifoItem = Hal_cmdq_PopPtsFifoItem,
+    .drv_cmdq_LockBuf = DrvCmdqLockBuf,
 };
 
 HAL_CMDQ_internal_apis_t *HAL_CMDQ_GetInternalApis(void)
