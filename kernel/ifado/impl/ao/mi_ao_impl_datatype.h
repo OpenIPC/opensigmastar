@@ -64,7 +64,6 @@ typedef struct
     _MI_AO_MmaBufInfo_t stTmpBufInfo;
     MI_U32 u32MmaBufSize;
     MI_SYS_DRV_HANDLE hDevSysHandle;
-    MI_U64 u64WriteSizeBeforeStartDma;
     MI_U64 u64WriteTotalFrmCnt;
     MI_BOOL bDumpEnable;
     CamFsFd stDumpFile;
@@ -135,6 +134,7 @@ typedef struct
     MI_S32 (*MhalGetLeftIfToStr)(_MI_AO_DevImplStatus_t *, char *, MI_U32);
     MI_S32 (*MhalGetRightIfToStr)(_MI_AO_DevImplStatus_t *, char *, MI_U32);
     MI_S32 (*MhalGetCurrDataLen)(MI_U16, MI_U32 *);
+    MI_S32 (*MhalGetDmaStatus)(MI_U16, MI_U16 *, MI_U16 *);
     MI_S32 (*MhalDpgaMute)(MI_U16, MI_U8, MI_BOOL, MI_AO_GainFading_e);
     MI_S32 (*MhalDpgaGain)(MI_U16, MI_U8, MI_S16, MI_AO_GainFading_e);
     MI_S32 (*MhalSetIfMute)(MI_AO_If_e, MI_BOOL, MI_BOOL);
@@ -153,6 +153,7 @@ typedef struct
     _MI_AO_DevImplStatus_t *pDevImplStatus;
     _MI_AO_IfInfo_t (*pIfImplInfo)[6];
     _MI_AUDIO_I2sInfo_t (*pI2sTxConfig)[2];
+    void *pAudioDebugApi;
 } _MI_AO_ModRefOpsParam_t;
 
 #endif

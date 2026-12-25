@@ -165,6 +165,7 @@ typedef struct
     _MI_AI_DevImplStatus_t *pDevImplStatus;
     _MI_AI_IMPL_IfInfo_t (*pIfImplInfo)[41];
     _MI_AUDIO_I2sInfo_t (*pI2sRxConfig)[4];
+    void *pAudioDebugApi;
 } _MI_AI_ModRefOpsParam_t;
 
 #endif
