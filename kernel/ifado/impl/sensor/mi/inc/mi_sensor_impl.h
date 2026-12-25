@@ -3,6 +3,7 @@
 
 #include "mi_common_datatype.h"
 #include "mi_sensor_datatype.h"
+#include "../../../../interface/include/internal/kernel/mi_common_internal.h"
 
 MI_S32 MI_SENSOR_IMPL_LoadExternalConfig(void);
 
@@ -13,9 +14,11 @@ MI_S32 MI_SENSOR_IMPL_Init(void);
 
 MI_S32 MI_SENSOR_IMPL_DeInit(void);
 
-MI_S32 MI_SENSOR_IMPL_Enable(MI_SNR_PADID ePADId);
+MI_S32 MI_SENSOR_IMPL_Enable(MI_SNR_PADID ePADId, const MI_COMMON_Client_t *pstClient);
 
-MI_S32 MI_SENSOR_IMPL_Disable(MI_SNR_PADID ePADId);
+MI_S32 MI_SENSOR_IMPL_Disable(MI_SNR_PADID ePADId, const MI_COMMON_Client_t *pstClient);
+
+void MI_SENSOR_IMPL_ClientExit(const MI_COMMON_Client_t *pstClient);
 
 MI_S32 MI_SENSOR_IMPL_GetPadInfo(MI_SNR_PADID ePADId, MI_SNR_PADInfo_t *pstPadInfo);
 

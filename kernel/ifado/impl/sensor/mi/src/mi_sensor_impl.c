@@ -94,6 +94,8 @@ static MI_SENSOR_IMPL_PadInfo_t g_stSnrPadInfo[MI_SENSOR_PAD_MAX];
 
 static MI_U8 g_u8SnrInitCnt;
 
+static CAM_OS_LIST_HEAD(g_stSnrUserList);
+
 static MI_SYS_DRV_HANDLE gp_ghSnrSYShandle;
 
 static void _MI_SENSOR_IMPL_SetBackupParam(MI_U32 nSNRPadID, MI_SNR_PMBackupType_e eBackupType, MI_U32 param)
@@ -233,8 +235,65 @@ void MI_SENSOR_IMPL_PMVoteOff(void)
     g_mi_sys_internal_apis.mi_sys_PmTrySleep(gp_ghSnrSYShandle, 0);
 }
 
-MI_S32 MI_SENSOR_IMPL_Enable(MI_SNR_PADID ePADId)
+static MI_SENSOR_IMPL_User_t *_MI_SENSOR_IMPL_FindUser(MI_U32 u32SnrPadId, MI_S32 s32Pid)
 {
+    MI_SENSOR_IMPL_User_t *pstUser;
+
+    CAM_OS_LIST_FOR_EACH_ENTRY(pstUser, &g_stSnrUserList, stList)
+    {
+        if (pstUser->u32SnrPadId == u32SnrPadId && (s32Pid < 0 || pstUser->pstClient->pid == s32Pid))
+        {
+            return pstUser;
+        }
+    }
+
+    return NULL;
+}
+
+static MI_S32 _MI_SENSOR_IMPL_AddUser(MI_U32 u32SnrPadId, const MI_COMMON_Client_t *pstClient)
+{
+    MI_SENSOR_IMPL_User_t *pstUser;
+
+    if (_MI_SENSOR_IMPL_FindUser(u32SnrPadId, pstClient->pid))
+    {
+        return MI_SUCCESS;
+    }
+
+    pstUser = CamOsMemAlloc(sizeof(*pstUser));
+    if (!pstUser)
+    {
+        DBG_ERR(333, "alloc sensor user fail \n");
+        return MI_ERR_SNR_NOMEM;
+    }
+    pstUser->u32SnrPadId = u32SnrPadId;
+    pstUser->pstClient   = pstClient;
+    CAM_OS_LIST_ADD_TAIL(&pstUser->stList, &g_stSnrUserList);
+
+    return MI_SUCCESS;
+}
+
+static void _MI_SENSOR_IMPL_DelUser(MI_SENSOR_IMPL_User_t *pstUser)
+{
+    CAM_OS_LIST_DEL(&pstUser->stList);
+    CamOsMemRelease(pstUser);
+}
+
+static MI_S32 _MI_SENSOR_IMPL_PowerOff(MI_U32 u32SnrPadId)
+{
+    if (DRV_SENSOR_IF_Disable(u32SnrPadId) != 0)
+    {
+        DBG_EXIT_ERR(382, "SENSOR pad %d disable fail\n", u32SnrPadId);
+        return MI_ERR_SNR_FAIL;
+    }
+    MI_SENSOR_IMPL_PMVoteOff();
+    g_stSnrPadInfo[u32SnrPadId].bEnable = FALSE;
+
+    return MI_SUCCESS;
+}
+
+MI_S32 MI_SENSOR_IMPL_Enable(MI_SNR_PADID ePADId, const MI_COMMON_Client_t *pstClient)
+{
+    MI_S32                          s32Ret;
     MI_U32                          u32SnrPadId;
     MI_SENSOR_IMPL_PadInfo_t *      pstSnrPadInfo    = NULL;
     MI_SENSOR_IMPL_ModuleCtlAttr_t *pstModuleCtlAttr = &g_stModuleCtlAttr;
@@ -250,7 +309,13 @@ MI_S32 MI_SENSOR_IMPL_Enable(MI_SNR_PADID ePADId)
     if (pstSnrPadInfo->bEnable == TRUE)
     {
         DBG_ERR(343, "Padid %d, have init\n", u32SnrPadId);
-        return MI_SUCCESS;
+        return _MI_SENSOR_IMPL_AddUser(u32SnrPadId, pstClient);
+    }
+
+    s32Ret = _MI_SENSOR_IMPL_AddUser(u32SnrPadId, pstClient);
+    if (s32Ret != MI_SUCCESS)
+    {
+        return s32Ret;
     }
 
     MI_SENSOR_IMPL_PMVoteOn();
@@ -265,6 +330,7 @@ MI_S32 MI_SENSOR_IMPL_Enable(MI_SNR_PADID ePADId)
     {
         DBG_EXIT_ERR(357, "SENSOR pad %d enable fail\n", ePADId);
         MI_SENSOR_IMPL_PMVoteOff();
+        _MI_SENSOR_IMPL_DelUser(_MI_SENSOR_IMPL_FindUser(u32SnrPadId, pstClient->pid));
         return MI_ERR_SNR_FAIL;
     }
 
@@ -275,9 +341,11 @@ MI_S32 MI_SENSOR_IMPL_Enable(MI_SNR_PADID ePADId)
     return MI_SUCCESS;
 }
 
-MI_S32 MI_SENSOR_IMPL_Disable(MI_SNR_PADID ePADId)
+MI_S32 MI_SENSOR_IMPL_Disable(MI_SNR_PADID ePADId, const MI_COMMON_Client_t *pstClient)
 {
+    MI_S32                    s32Ret;
     MI_U32                    u32SnrPadId;
+    MI_SENSOR_IMPL_User_t *   pstUser;
     MI_SENSOR_IMPL_PadInfo_t *pstSnrPadInfo = NULL;
 
     DBG_ENTER(372, "PadId %d\n", ePADId);
@@ -288,13 +356,24 @@ MI_S32 MI_SENSOR_IMPL_Disable(MI_SNR_PADID ePADId)
 
     if (pstSnrPadInfo->bEnable == TRUE)
     {
-        if (DRV_SENSOR_IF_Disable(u32SnrPadId) != 0)
+        pstUser = _MI_SENSOR_IMPL_FindUser(u32SnrPadId, pstClient->pid);
+        if (pstUser)
         {
-            DBG_EXIT_ERR(382, "SENSOR pad %d disable fail\n", ePADId);
-            return MI_ERR_SNR_FAIL;
+            _MI_SENSOR_IMPL_DelUser(pstUser);
         }
-        MI_SENSOR_IMPL_PMVoteOff();
-        pstSnrPadInfo->bEnable = FALSE;
+
+        pstUser = _MI_SENSOR_IMPL_FindUser(u32SnrPadId, -1);
+        if (pstUser)
+        {
+            DBG_WRN(378, "PadId %d stays on, process %d uses it\n", u32SnrPadId, pstUser->pstClient->pid);
+            return MI_SUCCESS;
+        }
+
+        s32Ret = _MI_SENSOR_IMPL_PowerOff(u32SnrPadId);
+        if (s32Ret != MI_SUCCESS)
+        {
+            return s32Ret;
+        }
     }
     else
     {
@@ -304,6 +383,29 @@ MI_S32 MI_SENSOR_IMPL_Disable(MI_SNR_PADID ePADId)
     DBG_EXIT_OK(393, "");
 
     return MI_SUCCESS;
+}
+
+void MI_SENSOR_IMPL_ClientExit(const MI_COMMON_Client_t *pstClient)
+{
+    MI_U32                 u32SnrPadId;
+    MI_SENSOR_IMPL_User_t *pstUser;
+    MI_SENSOR_IMPL_User_t *pstNext;
+
+    CAM_OS_LIST_FOR_EACH_ENTRY_SAFE(pstUser, pstNext, &g_stSnrUserList, stList)
+    {
+        if (pstUser->pstClient != pstClient)
+        {
+            continue;
+        }
+
+        u32SnrPadId = pstUser->u32SnrPadId;
+        _MI_SENSOR_IMPL_DelUser(pstUser);
+        if (g_u8SnrInitCnt > 1 && g_stSnrPadInfo[u32SnrPadId].bEnable == TRUE && !_MI_SENSOR_IMPL_FindUser(u32SnrPadId, -1))
+        {
+            DBG_WRN(396, "snr padid %d, last user has gone, disable\n", u32SnrPadId);
+            _MI_SENSOR_IMPL_PowerOff(u32SnrPadId);
+        }
+    }
 }
 
 MI_S32 MI_SENSOR_IMPL_GetPadInfo(MI_SNR_PADID ePADId, MI_SNR_PADInfo_t *pstPadInfo)
@@ -1059,7 +1161,7 @@ MI_S32 MI_SENSOR_IMPL_DeInit(void)
         if (pstSnrPadInfo->bEnable == TRUE)
         {
             DBG_WRN(1342, "snr padid %d, force disable\n", eSnrPadId);
-            MI_SENSOR_IMPL_Disable(eSnrPadId);
+            _MI_SENSOR_IMPL_PowerOff(eSnrPadId);
             pstSnrPadInfo->bEnable = FALSE;
         }
     }

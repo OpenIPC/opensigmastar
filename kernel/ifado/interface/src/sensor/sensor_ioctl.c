@@ -39,7 +39,7 @@ static MI_S32 MI_SENSOR_IOCTL_Enable(MI_DEVICE_Context_t *env, void *ptr)
 
     AUTO_LOCK(env, mi_sensorApiCallRwsem);
 
-    return MI_SENSOR_IMPL_Enable(eSnrPadId);
+    return MI_SENSOR_IMPL_Enable(eSnrPadId, env->pstClient);
 }
 
 static MI_S32 MI_SENSOR_IOCTL_Disable(MI_DEVICE_Context_t *env, void *ptr)
@@ -49,7 +49,7 @@ static MI_S32 MI_SENSOR_IOCTL_Disable(MI_DEVICE_Context_t *env, void *ptr)
 
     AUTO_LOCK(env, mi_sensorApiCallRwsem);
 
-    return MI_SENSOR_IMPL_Disable(eSnrPadId);
+    return MI_SENSOR_IMPL_Disable(eSnrPadId, env->pstClient);
 }
 
 static MI_S32 MI_SENSOR_IOCTL_GetPadInfo(MI_DEVICE_Context_t *env, void *ptr)
@@ -270,6 +270,7 @@ static void MI_SENSOR_IOCTL_ProcessInit(MI_COMMON_Client_t *client)
 static void MI_SENSOR_IOCTL_ProcessExit(MI_COMMON_Client_t *client)
 {
     CamOsPrintf("\0015client [%d] disconnected, module:%s\n", client->pid, client->pstDevice->name);
+    MI_SENSOR_IMPL_ClientExit(client);
     MI_SENSOR_IMPL_DeInit();
 }
 

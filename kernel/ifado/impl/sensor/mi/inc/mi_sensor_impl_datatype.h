@@ -5,6 +5,7 @@
 #include "cam_os_wrapper.h"
 #include "mi_common_datatype.h"
 #include "mi_sensor_datatype.h"
+#include "../../../../interface/include/internal/kernel/mi_common_internal.h"
 
 struct MI_SENSOR_IMPL_TriggerDv_s
 {
@@ -73,6 +74,15 @@ struct MI_SENSOR_IMPL_PadInfo_s
 } __attribute__((aligned(8)));
 
 typedef struct MI_SENSOR_IMPL_PadInfo_s MI_SENSOR_IMPL_PadInfo_t;
+
+struct MI_SENSOR_IMPL_User_s
+{
+    struct CamOsListHead_t stList;
+    MI_U32 u32SnrPadId;
+    const MI_COMMON_Client_t *pstClient;
+};
+
+typedef struct MI_SENSOR_IMPL_User_s MI_SENSOR_IMPL_User_t;
 
 struct MI_SENSOR_IMPL_ModuleCtlAttr_s
 {
