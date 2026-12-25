@@ -407,7 +407,6 @@ typedef struct
     uint8 u8MinPQp;
     int8 s8IQPDelta;
     uint16 u16MaxIPProp;
-    uint16 u16IsoLevel;
     uint32 u32MaxISize;
     uint32 u32MaxPSize;
     uint8 u8AttrMaxQp;

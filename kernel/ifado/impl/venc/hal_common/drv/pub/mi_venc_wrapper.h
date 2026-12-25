@@ -24,4 +24,6 @@ void MI_VENC_Wrapper_ShowJpeClock(PROC_PRINT pFunc, void *pHandle, void *pPriv);
 
 void MI_VENC_Wrapper_SetJpeClock(uint32 u32DevId, uint32 u32Rate);
 
+void MI_VENC_Wrapper_SetModParam(void);
+
 #endif

@@ -4,6 +4,8 @@
 #include "../../../../common/hal_common/mhal_common.h"
 #include "../../hal/common/inc/mhve_def.h"
 
+void MI_JPE_Wrapper_SetModParam(void);
+
 MS_S32 MI_JPE_WRAPPER_DriverProbe(void);
 
 MS_S32 MI_JPE_WRAPPER_DriverRemove(void);

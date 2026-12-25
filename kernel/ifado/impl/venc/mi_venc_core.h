@@ -389,13 +389,13 @@ struct MI_VENC_CORE_ChnRes_s
     MI_VENC_CORE_CommonBufInfo_t stInputBufInfo;
     MI_SYS_CompressMode_e eInputCompressMode;
     MI_VENC_IMPL_InstanceStatus_e eInstanceStatus;
-    MI_VENC_IMPL_InOutBuf_t stEncBuf;
     ST_HalIntraRefresh stCoreFrameIntraFresh;
     MI_U32 u32MhalDropCnt;
     MI_U8 u8SclFrmIdx;
     MI_U8 u8ProcDropInputPos;
     MI_U8 u8ProcDropOutputPos;
     MI_U8 u8ProcRewindPos;
+    MI_BOOL bPrevDrop;
     MI_U32 u32ExceptionFlag;
     MI_U32 u32DropForOflow;
     MI_U32 u32DropForBufFull;
@@ -406,6 +406,8 @@ struct MI_VENC_CORE_ChnRes_s
     MI_U32 u32DropForUserFlow;
     MI_U32 u32DropForDrvFlow;
     MI_U32 u32DropForTaskInfo;
+    MI_U32 u32UserFrcNum;
+    MI_U32 u32UserFrcDen;
     MI_U32 u32LastFrcNum;
     MI_U32 u32LastFrcDen;
     MI_VENC_IMPL_InternalBuf_t stVencInternalBuf;
@@ -418,7 +420,6 @@ struct MI_VENC_CORE_ChnRes_s
     MI_BOOL bRgnNeedReset;
     MI_BOOL bRgnAttached;
     MI_BOOL bBlockRcParam;
-    MI_VENC_DEBUG_ProcSet_t *pstDebugProcSet;
     CamOsTimer_t monitor_timer;
 };
 
@@ -452,9 +453,15 @@ struct MI_VENC_CORE_DevRes_s
     MI_SYS_DRV_HANDLE hMiDev;
     MI_U32 u32MaxChnNum;
     MI_VENC_CORE_DevPassRes_t stDevPassRes;
-    MI_VENC_CORE_ChnRes_t *pastChnRes[64];
+    MI_VENC_CORE_ChnRes_t *pastChnRes[8];
     MHAL_VENC_DEV_HANDLE hHalDev;
     MI_VENC_DRVCFG_HalDevCb_t *pstHalDevCb;
+    MI_BOOL bSetDefaultRc;
+    union
+    {
+        ST_HalRcParam stVencRc;
+        ST_JpeRcParams stJpeRc;
+    } stDefaultRc;
     MI_VENC_IMPL_ResolutionAlign_t stAlign;
     MI_VENC_IMPL_ResolutionSpec_t astSpec[4];
     MI_VENC_IMPL_EXTRA_CAPABILITY_t stExtraCaps;
@@ -477,6 +484,8 @@ struct MI_VENC_CORE_DevRes_s
     MI_U32 u32HwTimeoutIsrCnt;
     MI_U32 u32OtherIsrCnt;
     MI_U32 u32DuringJpeResetIsrCnt;
+    MI_U32 u32NewA;
+    MI_U32 u32NewB;
     CamOsAtomic_t stAtomNumRealtimeBind;
     MI_U32 u32RealtimeBindDevId;
     MI_U32 u32RealtimeBindPortId;
@@ -509,8 +518,6 @@ struct MI_VENC_CORE_DevRes_s
     struct CamOsListHead_t list_head_task_info_of_device;
     MI_U32 u32DevMaxWidth;
     MI_U32 u32DevMaxHeight;
-    MI_U32 u32CmdqResetCount;
-    MI_BOOL bWaitCmdqReset;
     mi_sys_BindChnPort_t stChnPeerOutputPort;
     MI_U16 u16SubChannelMaxStride;
     MI_BOOL bBspRingEnable;

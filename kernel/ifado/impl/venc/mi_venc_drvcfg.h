@@ -49,7 +49,6 @@ struct MI_VENC_DRVCFG_HalDevCb_s
     MS_S32 (*SetDevMmaCb)(MS_U32, MI_VENC_DRVCFG_DevConfig_t *);
     MS_S32 (*SetDevIsrCb)(MHAL_VENC_DEV_HANDLE, void *);
     MS_S32 (*SetDevClk)(MS_U32, MS_U32, MS_U32);
-    MS_S32 (*ForcePower)(MHAL_VENC_DEV_HANDLE, MI_U8);
     MS_S32 (*GetDevHwResSpec)(MI_VENC_IMPL_ResolutionSpec_t *);
     MS_S32 (*GetDevCmdqBufLen)(MS_U32 *);
     MS_S32 (*StreamOn)(MHAL_VENC_INST_HANDLE, MI_VENC_IMPL_InternalBuf_t *);
@@ -75,18 +74,15 @@ struct MI_VENC_DRVCFG_HalDevCb_s
     MI_S32 (*SetUserData)(MHAL_VENC_INST_HANDLE, MI_VENC_IMPL_UserData_t *);
     MI_S32 (*SetBindNextInst)(MHAL_VENC_INST_HANDLE, MS_BOOL, MHAL_VENC_INST_HANDLE);
     MS_S32 (*SetParamDeflicker)(MHAL_VENC_INST_HANDLE, MI_VENC_DeBreathCfg_t *);
-    MS_S32 (*SetParamDefloat)(MHAL_VENC_INST_HANDLE, MS_U8);
     MS_S32 (*GetResolution)(MHAL_VENC_INST_HANDLE, MI_U32 *, MI_U32 *);
     MS_S32 (*GetNextFrameAttr)(MHAL_VENC_INST_HANDLE, MI_VENC_IMPL_NextFrameAttr_t *);
-    MS_S32 (*SetDevResetCb)(MHAL_VENC_DEV_HANDLE, void *);
     MS_S32 (*SetDevMaxRes)(MS_U32, MI_VENC_IMPL_Dev_e, MS_U32, MS_U32);
     MS_S32 (*DevPreReset)(MHAL_VENC_DEV_HANDLE, MI_VENC_IMPL_PreResetResult_e *);
     MS_S32 (*DevReset)(MHAL_VENC_DEV_HANDLE, MI_VENC_IMPL_ResetResult_e *);
     MS_S32 (*SetParamDumpBuffer)(MHAL_VENC_INST_HANDLE, MHAL_VENC_IMPL_DumpBuffer_t *);
-    MS_S32 (*SetParamPenalty)(MHAL_VENC_INST_HANDLE, MHAL_VENC_IMPL_Penalty_t *);
     MS_S32 (*SetParamScalinglist)(MHAL_VENC_INST_HANDLE, MHAL_VENC_IMPL_Scalinglist_t *);
     MS_S32 (*SetHskMode)(MS_U32, uint8);
-    MS_S32 (*SetProcRcParams)(MHAL_VENC_INST_HANDLE, MHAL_VENC_ProcDebugParams_t *);
+    MS_S32 (*SetCompRatio)(MHAL_VENC_INST_HANDLE, MS_U32, MS_U32);
     MS_S32 (*GetHalDefaultParams)(MHAL_VENC_INST_HANDLE, void *, E_VENC_HalDefaultParamType_e);
     MI_S32 (*SetJpeParamRc)(MHAL_VENC_INST_HANDLE, ST_JpeEncParams *);
     MI_S32 (*SetRestartInterval)(MHAL_VENC_INST_HANDLE, ST_JpeEncParams *);
