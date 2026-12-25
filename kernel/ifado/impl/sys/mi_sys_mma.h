@@ -27,4 +27,6 @@ MI_S32 MI_SYS_Mma_Free(MI_PHY phyAddr);
 
 MI_S32 MI_SYS_Mma_AllocSubHeap(MI_SYS_ModDev_t *pstModDev, MI_U8 *pu8MmaHeapName, MS_U32 u32MmaHeapNameSize, MI_U32 u32MmaSize);
 
+MI_BOOL MI_SYS_Mma_PhyAddrIsInMmaHeapRange(MI_PHY phyAddr, MI_U32 u32Size);
+
 #endif

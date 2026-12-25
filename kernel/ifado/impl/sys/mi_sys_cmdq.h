@@ -58,4 +58,6 @@ MI_S32 MI_SYS_Cmdq_Suspend(void);
 
 MI_S32 MI_SYS_Cmdq_Resume(void);
 
+void MI_SYS_Cmdq_GetBufMap(MI_U32 *u32Size, MI_PHY *phyAddr);
+
 #endif
