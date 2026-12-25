@@ -40,7 +40,8 @@ $(obj)/$(IFD)/stock.o: $(IFADO_STOCK) $(src)/../scripts/stock-over.sh $(addprefi
 
 quiet_cmd_ifd_export = EXPORT  $@
       cmd_ifd_export = { echo '\#include <linux/export.h>'; \
-	$(READELF) -rW $(IFADO_STOCK) | awk '/^Relocation/ { t = /rel__ksymtab./ } t && $$1 ~ /^[0-9a-f]+$$/ && $$NF != "__ksymtab_strings" { print "extern int " $$NF "; EXPORT_SYMBOL(" $$NF ");" }'; } > $@
+	$(READELF) -rW $(IFADO_STOCK) | awk '/^Relocation/ { t = /rel__ksymtab./ } t && $$1 ~ /^[0-9a-f]+$$/ && $$NF != "__ksymtab_strings" { print "extern int " $$NF "; EXPORT_SYMBOL(" $$NF ");" }' \
+	| grep -vF "$$(echo ';;'; sed -n 's/^EXPORT_SYMBOL/; EXPORT_SYMBOL/p' $(src)/$(IFD)/linux/export.c 2>/dev/null)"; } > $@
 $(obj)/$(IFD)/stock_export.c: $(IFADO_STOCK) FORCE
 	$(call if_changed,ifd_export)
 targets += $(IFD)/stock.o $(IFD)/stock_export.c
