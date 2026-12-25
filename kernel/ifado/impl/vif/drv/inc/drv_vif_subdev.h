@@ -114,8 +114,6 @@ void DRV_VIF_SUBDEV_Disable(VifSubdev_t *sd);
 
 s32 DRV_VIF_SUBDEV_Reset(VifSubdev_t *sd);
 
-static void DRV_VIF_SUBDEV_SetId(VifSubdev_t *sd, u32 id);
-
 void DRV_VIF_SUBDEV_ChnSetStreamSel(VifSubdev_t *sd, u32 sel_en, u32 sel_chn_id);
 
 void DRV_VIF_SUBDEV_ChnSetFps(VifSubdev_t *sd, u32 fps);

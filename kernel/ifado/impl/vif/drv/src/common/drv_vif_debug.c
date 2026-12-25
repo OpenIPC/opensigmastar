@@ -19,14 +19,6 @@
 #define VIF_DEBUG_CMD_LEN 32
 #define VIF_CHN_NUM       8
 
-u64 DRV_VIF_GetUsTimeStamp(void)
-{
-    CamOsTimespec_t ts;
-
-    CamOsGetMonotonicTime(&ts);
-    return (u64)ts.nSec * 1000000 + (u64)ts.nNanoSec / 1000;
-}
-
 s32 DRV_VIF_ShowInfo(u32 ch, void *m)
 {
     VifSubdev_t *sd;
