@@ -3485,197 +3485,170 @@ int pIQ_Cali_ALSC_Apply(iq_handle_t *iq_handle, void *pData)
 
 int pIQ_Cali_LSC_Apply(iq_handle_t *iq_handle, void *pData)
 {
-    MS_U32 stMSU32;
-    void *dest;
-    void *pVal;
-    MI_U16 *dest_00;
-    void **pVal2;
-    u32 u32Val;
-    u32 u32Val2;
-    int s32Val;
-    MI_U16 *dest_01;
-    u32 nNum;
-    int s32Val2;
-    u32 u32Val3;
-    MI_U16 *pVal3;
-    int s32Val3;
-    u8 u8Val;
-    u8 u8Vals[10];
+    MS_S32 ret = 0;
+    ISP_CALI_HEADER *pHeader = (ISP_CALI_HEADER *)pData;
+    MS_U8 calibration_version = pHeader->u4Version;
 
-    if (*(char *)pData != 0x05)
+    if (calibration_version == 5)
     {
-        return -1;
-    }
-    u8Vals[2] = 0;
-    u8Vals[5] = 0;
-    u8Vals[0] = 0;
-    u8Vals[1] = 0;
-    u8Vals[3] = 0;
-    u8Vals[4] = 0;
-    dest = CamOsMemCalloc(1, 0x1c);
-    nNum = (u32) * (u8 *)((int)pData + 12);
-    u32Val3 = *(u32 *)((int)pData + 0x10) & 0xff;
-    u32Val = (*(u32 *)((int)pData + 0x10) & 0xffffff) >> 0x10;
-    if (u32Val3 - 1 < 0x20)
-    {
-        s32Val2 = -1;
-        if (nNum < 4)
+        LSC_CALI_DATA_V5 *data;
+        MS_U8 idx;
+        MS_U8 idx_total = 0;
+        MS_U8 idx_result[3] = {0};
+        MS_U8 ind;
+        MS_U32 offset;
+        MS_U8 flag[3] = {0};
+        MS_U32 u32TableSize;
+        MS_U8 u8CctNum;
+        MS_U8 u8RefineDummy;
+        LSC_CALI_DATA_V5 *pDataPhyAddr = (LSC_CALI_DATA_V5 *)pData;
+
+        data = (LSC_CALI_DATA_V5 *)CamOsMemCalloc(1, sizeof(LSC_CALI_DATA_V5));
+        u8CctNum = pDataPhyAddr->strHeader.u4Rsvd[0];
+        u8RefineDummy = (pDataPhyAddr->strHeader.u4Rsvd[1] >> 16) & 0xFF;
+        u32TableSize = pDataPhyAddr->strHeader.u4Rsvd[1] & 0xFF;
+
+        if (u8CctNum > 3)
         {
-            s32Val2 = 0;
+            ret = -1;
         }
-    }
-    else
-    {
-        s32Val2 = -1;
-    }
-    pVal = CamOsMemCalloc(nNum, 0x3c);
-    *(void **)((int)dest + 0x14) = pVal;
-    pVal = CamOsMemCalloc(nNum, 0x10);
-    *(void **)((int)dest + 0x18) = pVal;
-    for (u32Val2 = 0; (u32Val2 & 0xff) < nNum; u32Val2++)
-    {
-        s32Val = *(int *)((int)dest + 0x18);
-        pVal2 = Callocate2dArray(3, u32Val3, 2);
-        *(void ***)(s32Val + u32Val2 * 0x10 + 12) = pVal2;
-    }
-    CamOsMemcpy(dest, pData, 0x14);
-    pVal = (void *)((int)pData + 0x14);
-    for (u32Val2 = 0; (u32Val2 & 0xff) < nNum; u32Val2++)
-    {
-        CamOsMemcpy((void *)(u32Val2 * 0x3c + *(int *)((int)dest + 0x14)), pVal, 0x3c);
-        pVal = (void *)((int)pVal + 0x3c);
-    }
-    s32Val = nNum * 0x3c + 0x14;
-    for (u32Val2 = 0; (u32Val2 & 0xff) < nNum; u32Val2++)
-    {
-        s32Val3 = u32Val2 * 0x10;
-        CamOsMemcpy((void *)(*(int *)((int)dest + 0x18) + u32Val2 * 0x10), (void *)((int)pData + s32Val), 1);
-        CamOsMemcpy((void *)(*(int *)((int)dest + 0x18) + s32Val3 + 1),
-                    (void *)(s32Val + 1 + (int)pData), 1);
-        CamOsMemcpy((void *)(*(int *)((int)dest + 0x18) + s32Val3 + 2),
-                    (void *)(s32Val + 2 + (int)pData), 1);
-        if (u32Val == 1)
+        if (u32TableSize == 0)
         {
-            s32Val += 4;
+            ret = -1;
+        }
+        else if (u32TableSize > 32)
+        {
+            ret = -1;
+        }
+        data->param = (LSC_CALI_CTRL *)CamOsMemCalloc(u8CctNum, sizeof(LSC_CALI_CTRL));
+        data->result = (LSC_CALI_INFO_V5 *)CamOsMemCalloc(u8CctNum, sizeof(LSC_CALI_INFO_V5));
+        for (idx = 0; idx < u8CctNum; idx++)
+        {
+            data->result[idx].u2Tbl = (u16 **)Callocate2dArray(3, u32TableSize, sizeof(u16));
+        }
+
+        data->strHeader = pDataPhyAddr->strHeader;
+        offset = sizeof(ISP_CALI_HEADER);
+        for (idx = 0; idx < u8CctNum; idx++)
+        {
+            data->param[idx] = *(LSC_CALI_CTRL *)((MS_U8 *)pData + offset);
+            offset += sizeof(LSC_CALI_CTRL);
+        }
+        for (idx = 0; idx < u8CctNum; idx++)
+        {
+            data->result[idx].uFlag = *((MS_U8 *)pData + offset);
+            offset += 1;
+            data->result[idx].uIntervalShift = *((MS_U8 *)pData + offset);
+            offset += 1;
+            data->result[idx].uOutOrientation = *((MS_U8 *)pData + offset);
+            offset += 1;
+            if (u8RefineDummy == 1)
+            {
+                offset += 1;
+            }
+            data->result[idx].u2OutCenterX = *(u16 *)((MS_U8 *)pData + offset);
+            offset += 2;
+            data->result[idx].u2OutCenterY = *(u16 *)((MS_U8 *)pData + offset);
+            offset += 2;
+            data->result[idx].u2CCT = *(u16 *)((MS_U8 *)pData + offset);
+            offset += 2;
+            CamOsMemcpy(data->result[idx].u2Tbl[0], (MS_U8 *)pData + offset, u32TableSize * 3 * sizeof(u16));
+            offset += u32TableSize * 3 * sizeof(u16);
+            if (u8RefineDummy == 1)
+            {
+                offset += 2;
+            }
+            else if (u8RefineDummy == 0)
+            {
+                offset += 3;
+            }
+        }
+
+        for (idx = 0; idx < u8CctNum; idx++)
+        {
+            flag[idx] = (data->result[idx].uFlag >> idx) & 0x1;
+            idx_total += flag[idx];
+        }
+
+        if (idx_total < 1 || idx_total > 3)
+        {
+            ret = -1;
+        }
+
+        if (idx_total == 1)
+        {
+            ind = 0;
+            if (flag[1] == 1)
+            {
+                ind = 1;
+            }
+            if (flag[2] == 1)
+            {
+                ind = 2;
+            }
+            idx_result[0] = ind;
+            idx_result[1] = ind;
+            idx_result[2] = ind;
+        }
+        else if (idx_total == 2)
+        {
+            if (flag[0] == 0)
+            {
+                idx_result[0] = 1;
+            }
+            idx_result[1] = (flag[1] == 0) ? 2 : 1;
+            idx_result[2] = (flag[2] == 0) ? 1 : 2;
         }
         else
         {
-            s32Val += 3;
+            idx_result[1] = 1;
+            idx_result[2] = 2;
         }
-        CamOsMemcpy((void *)(*(int *)((int)dest + 0x18) + s32Val3 + 4), (void *)((int)pData + s32Val), 2);
-        CamOsMemcpy((void *)(*(int *)((int)dest + 0x18) + s32Val3 + 6),
-                    (void *)(s32Val + 2 + (int)pData), 2);
-        CamOsMemcpy((void *)(*(int *)((int)dest + 0x18) + s32Val3 + 8),
-                    (void *)(s32Val + 4 + (int)pData), 2);
-        CamOsMemcpy((void *)**(u32 **)(*(int *)((int)dest + 0x18) + s32Val3 + 12),
-                    (void *)((int)pData + s32Val + 6), u32Val3 * 6);
-        s32Val = s32Val + 6 + u32Val3 * 6;
-        if (u32Val == 1)
+
+        if (ret == 0)
         {
-            s32Val += 2;
-        }
-        else if (u32Val == 0)
-        {
-            s32Val += 3;
-        }
-    }
-    u32Val3 = 0;
-    for (u32Val = 0; (u32Val & 0xff) < nNum; u32Val++)
-    {
-        u32Val2 = (int)(u32) * (u8 *)(*(int *)((int)dest + 0x18) + u32Val * 0x10) >> (u32Val & 0xff) & 1;
-        u8Vals[u32Val + 3] = (u8)u32Val2;
-        u32Val3 = (u32Val3 + u32Val2) & 0xff;
-    }
-    if (((u32Val3 - 1) & 0xff) < 3)
-    {
-        if (u32Val3 == 1)
-        {
-            u8Val = u8Vals[4] == 0x01;
-            if (u8Vals[5] == 0x01)
+            iq_handle->IQAPI20.LSC.bEnable = E_SS_IQ_TRUE;
+            iq_handle->IQAPI20.LSC.u16CenterX = data->result[idx_result[0]].u2OutCenterX;
+            iq_handle->IQAPI20.LSC.u16CenterY = data->result[idx_result[0]].u2OutCenterY;
+            iq_handle->IQAPI20.LSC.u8Shift = data->result[idx_result[0]].uIntervalShift;
+            for (idx = 0; idx < 3; idx++)
             {
-                u8Val = 2;
+                iq_handle->IQAPI20.ALSC.u16CCTthr[idx] = data->result[idx_result[idx]].u2CCT;
+                CamOsMemcpy(&iq_handle->IQAPI20.LSC.u16RGainTable[idx * 32], data->result[idx_result[idx]].u2Tbl[0], 32 * sizeof(u16));
+                CamOsMemcpy(&iq_handle->IQAPI20.LSC.u16GGainTable[idx * 32], data->result[idx_result[idx]].u2Tbl[1], 32 * sizeof(u16));
+                CamOsMemcpy(&iq_handle->IQAPI20.LSC.u16BGainTable[idx * 32], data->result[idx_result[idx]].u2Tbl[2], 32 * sizeof(u16));
             }
-            else if (!(MS_BOOL)u8Val && u8Vals[3] != 0x01)
-                goto next3;
-            u8Vals[1] = u8Val;
-            u8Vals[0] = u8Val;
-            u8Vals[2] = u8Val;
-            goto next3;
+            IQ_API20_SET_LSC(iq_handle, (MS_U8)iq_handle->iq_info3a.iq_ind_now);
+            iq_handle->IQAPI20.APITrigger.APICHK[E_API20_LSC] = 1;
+            IQ_API20_SET_ALSC(iq_handle, (MS_U8)iq_handle->iq_info3a.iq_ind_now);
+            iq_handle->IQAPI20.APITrigger.APICHK[E_API20_ALSC] = 1;
         }
-        if (u32Val3 != 2)
-            goto next;
-        if (u8Vals[3] == 0)
+
+        for (idx = 0; idx < u8CctNum; idx++)
         {
-            u8Vals[0] = 1;
-            u8Vals[1] = 0;
+            Decallocate2dArray((void **)data->result[idx].u2Tbl);
         }
-        u8Val = 2;
-        if (u8Vals[4] != 0)
+        if (data->result)
         {
-            u8Val = 1;
+            CamOsMemRelease(data->result);
+            data->result = NULL;
         }
-        u8Vals[1] = u8Val;
-        if (u8Vals[5] != 0)
-            goto next2;
-        u8Vals[2] = 1;
+        if (data->param)
+        {
+            CamOsMemRelease(data->param);
+            data->param = NULL;
+        }
+        if (data)
+        {
+            CamOsMemRelease(data);
+        }
     }
     else
     {
-        s32Val2 = -1;
-    next:
-        u8Vals[1] = 1;
-    next2:
-        u8Vals[2] = 2;
+        ret = -1;
     }
-next3:
-    if (s32Val2 == 0)
-    {
-        u32Val = (u32)u8Vals[0];
-        (iq_handle->IQAPI20).LSC.bEnable = E_SS_IQ_TRUE;
-        dest_01 = (iq_handle->IQAPI20).LSC.u16RGainTable;
-        (iq_handle->IQAPI20).LSC.u16CenterX = *(MI_U16 *)(*(int *)((int)dest + 0x18) + u32Val * 0x10 + 4);
-        (iq_handle->IQAPI20).LSC.u16CenterY = *(MI_U16 *)(*(int *)((int)dest + 0x18) + u32Val * 0x10 + 6);
-        (iq_handle->IQAPI20).LSC.u8Shift = *(MI_U8 *)(*(int *)((int)dest + 0x18) + u32Val * 0x10 + 1);
-        s32Val = 0;
-        pVal3 = (iq_handle->IQAPI20).ALSC.u16CCTthr;
-        do
-        {
-            u32Val = (u32)u8Vals[s32Val];
-            s32Val++;
-            *pVal3 = *(MI_U16 *)(*(int *)((int)dest + 0x18) + u32Val * 0x10 + 8);
-            CamOsMemcpy(dest_01, (void *)**(u32 **)(*(int *)((int)dest + 0x18) + u32Val * 0x10 + 12), 0x40);
-            CamOsMemcpy(dest_01 + 0x60,
-                        *(void **)(*(int *)(*(int *)((int)dest + 0x18) + u32Val * 0x10 + 12) + 4), 0x40);
-            dest_00 = dest_01 + 0xc0;
-            dest_01 += 0x20;
-            CamOsMemcpy(dest_00, *(void **)(*(int *)(*(int *)((int)dest + 0x18) + u32Val * 0x10 + 12) + 8), 0x40);
-            pVal3++;
-        } while (s32Val != 3);
-        IQ_API20_SET_LSC(iq_handle, (MS_U8)(iq_handle->iq_info3a).iq_ind_now);
-        stMSU32 = (iq_handle->iq_info3a).iq_ind_now;
-        (iq_handle->IQAPI20).APITrigger.APICHK[0x23] = 1;
-        IQ_API20_SET_ALSC(iq_handle, (MS_U8)stMSU32);
-        (iq_handle->IQAPI20).APITrigger.APICHK[0x25] = 1;
-    }
-    for (u32Val = 0; pVal = *(void **)((int)dest + 0x18), (u32Val & 0xff) < nNum; u32Val++)
-    {
-        Decallocate2dArray(*(void ***)((int)pVal + u32Val * 0x10 + 12));
-    }
-    if (pVal != (void *)0)
-    {
-        CamOsMemRelease(pVal);
-        *(u32 *)((int)dest + 0x18) = 0;
-    }
-    if (*(void **)((int)dest + 0x14) != (void *)0)
-    {
-        CamOsMemRelease(*(void **)((int)dest + 0x14));
-        *(u32 *)((int)dest + 0x14) = 0;
-    }
-    if (dest != (void *)0)
-    {
-        CamOsMemRelease(dest);
-    }
-    return s32Val2;
+
+    return ret;
 }
 
 inline int pIQ_Cali_SDC_Apply(iq_handle_t *iq_handle, void *pData)
