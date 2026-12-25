@@ -34,7 +34,7 @@ Locations are relative to `kernel/ifado/`.
 | A | fixed | `impl/isp/hal_common/ifado/ispalgo/iq_api.c` `IQ_API20_SET_GAMA_C2A` | Adaptive gamma: a blend ratio of 0 (nothing reported yet) wraps to 65535 and gives a random curve. | the normal curve is used |
 | A | fixed | `impl/isp/hal_common/ispmid/isplog.c` `IspLogPrintTimeStamp` | The time log runs past its buffer. |  |
 | A | fixed | `impl/isp/hal_common/ispmid/libcamera.c` `LIBCAMERA_CameraIspGetHistoStats` | The second histogram is copied from the wrong address. |  |
-| A | fixed | `impl/isp/hal_common/ispmid/libcamera_io.c` `LIBCAMERA_IO_CamIspSetAfWindow` | The number of autofocus rows from the application is not checked. Above 16 the pixel count of the windows is written past its table; above 255 the loop never ends. | refused |
+| A | fixed | `impl/isp/hal_common/ispmid/libcamera_io.c` `LIBCAMERA_IO_CamIspSetAfWindow` | The number of autofocus rows from the application is not checked. Above 16 the pixel count of the windows is written past its table; above 255 the loop never ends. The mode is not checked either. | refused |
 | A | fixed | `impl/isp/hal_common/ispmid/libcamera_io.c` `MS_CAM_IspApiGet` | Reading the autofocus gamma mode writes the caller's buffer into the settings instead. |  |
 | A | fixed | `linux/init/isp/ispmid_init.c` `LIBCAMERA_MODULE_CameraReadIqData` | A root path of up to 127 characters is printed into 64 bytes. |  |
 | B | fixed | `linux/init/isp/ispmid_init.c` `LIBCAMERA_POLL_IspmidAlgoEvent` | An unknown algorithm type writes through a NULL pointer. |  |
@@ -414,7 +414,7 @@ The debug files and commands of `mi_debug.ko`. Only root can write to them.
 | A | fixed | `impl/debug/mi_debug_*.c`, commands | Most commands read their arguments before they count them and use device, channel and port numbers without a check. | one table per module with the number of arguments; every number has a range |
 | A | fixed | `impl/debug/mi_debug_{isp,scl,vif,rgn,venc,sys}.c`, paths | Directory names are copied without a limit, or lose the zero at their end. | a path that is too long is refused |
 | A | fixed | `impl/debug/mi_debug_vif.c` resethw, changebuf | For a device that was never enabled a lock is taken that does not exist, and the kernel stops. | refused |
-| A | fixed | `impl/vif/mi/mi_vif_impl.c` `MI_VIF_IMPL_DisableOutputPort` | The kernel stops on purpose when the module behind the port does not give its picture back within a second. | an error is returned |
+| A | fixed | `impl/vif/mi/mi_vif_impl.c` `MI_VIF_IMPL_DisableOutputPort` | The kernel stops on purpose when the module behind the port does not give its picture back within a second. | an error is returned, and the call can be repeated |
 | A | fixed | `impl/isp/hal_common/isp/drv_isp_isr.c` `DRV_ISP_ISR_ForceIpReset` | A reset without a running stream polls a variable a thousand million times. | waits up to 200 ms |
 | A | fixed | `impl/debug/mi_debug_sys.c` free_buf | The list is walked on from a chunk that was just freed, and the offset is ignored. |  |
 | A | fixed | `impl/debug/mi_debug_sys.c` alloc_buf | The names of the heap and the buffer are copied into 32 bytes without a limit. |  |
@@ -451,5 +451,6 @@ The debug files and commands of `mi_debug.ko`. Only root can write to them.
 | C | fixed | `impl/debug/mi_debug_{sensor,isp,rgn,scl,sys}.c`, messages | Several messages print a number that was never passed. |  |
 | B | fixed | `impl/debug/hal_*_debug.c`, unloading | Files that were never created are removed. |  |
 | A | fixed | `impl/venc/hal_common/drv/venc/drv_venc_ramlog.c` | `ramlog 0` destroys the lock of the encoder log. The next `ramlog 1`, or the end of the encoder, stops the kernel. | seen in QEMU |
+| C | fixed | `impl/venc/hal_common/drv/venc/drv_venc_ramlog.c`, `mi_venc_wrapper.c` | Every `ramlog 0` leaves a sleeping kernel thread behind, and unloading does not wait for it. After a failed start of the encoder driver the log uses and destroys locks that were never made. | the thread is ended; the log is refused without the encoder |
 | A | fixed | `impl/debug/hal_venc_debug.c` `ex_log` | The context number of `rclog` is used as the address of a path. |  |
 | A | open | `impl/debug/mi_debug_venc.c` loop_output_reg | The two register dumps of the ring entries use different addresses for the same register, and the status of one entry is written back as its control value. | kept as SigmaStar has it; needs the chip |
