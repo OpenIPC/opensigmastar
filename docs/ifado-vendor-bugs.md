@@ -82,6 +82,37 @@ Locations are relative to `kernel/ifado/`.
 | B | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_DestroyChn` | After a failed stop the use count stays 0, so the channel can never be destroyed. |  |
 | B | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_DestroyChn` | The channel stays locked when the device has no driver functions. |  |
 | B | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_DeInitDev` | A device created together with a channel is never destroyed at the last exit when its channel failed to stop. |  |
+| A | fixed | interface/src/venc/venc_ioctl.c, RingPool ioctls and ReleaseFrame | The pool handle sent by the application was used as a kernel pointer, so any program could crash the kernel or read through it | Only handles of living channels are accepted. Reproduced with the stock module: a made-up handle gives an Oops |
+| A | fixed | impl/venc/mi_venc_core.c, IsFrameLost | Division by zero when two IDR frames follow each other with frame dropping on | The last known rate is used |
+| A | fixed | impl/venc/mi_venc_core.c, SetSplitInfo | A slice row count of 0xffffffff became 0 and was divided by | Rounded without overflow |
+| A | fixed | impl/venc/mi_venc_core.c, ring pool release | A pool was destroyed while poll() could still read it | The handle is cleared and the poll lock passed before the pool is freed |
+| A | fixed | impl/venc/mi_venc_core.c, AddRecordToBspRingList and mi_venc_drvcfg.c | Sleeping allocation inside a spinlock with interrupts off, unchecked allocations, and the interrupt handler changed the list without the lock |  |
+| A | fixed | impl/venc/mi_venc_pass.c, DequeueInputTask, CheckInputTaskStatus, ResetDevPass | The first waiting task was used also when the list was empty |  |
+| A | fixed | impl/venc/mi_venc_pass.c, DequeueInputTask | A device that cannot be reset was retried for ever with the locks held | Ten tries |
+| A | fixed | impl/venc/mi_venc_pass.c, CheckInputTaskStatus | Division by the source frame rate, which may be 0 |  |
+| A | fixed | impl/venc/mi_venc_impl.c, SetParams | SetMaxStreamCnt with 0 returned with the channel locked, the next call for the channel never came back |  |
+| A | fixed | impl/venc/mi_venc_impl.c, StopRecvPic | On module exit a task that never ends was waited for without limit | Gives up after 10 s |
+| A | fixed | impl/venc/mi_venc_impl.c, SetCrop, SetRoiCfgParam | Offset plus size could overflow and pass the check |  |
+| A | fixed | impl/venc/mi_venc_core.c, ValidateResolution, CalChnBufsize | Width times height and the stream buffer size could overflow, and a picture higher than the channel maximum was accepted | A rotated picture of the same area is still accepted |
+| B | fixed | impl/venc/mi_venc_impl.c, CreateChn | An error after the instance was made returned the result of the cleanup (often success), left the channel half created, or leaked its debug data |  |
+| B | fixed | impl/venc/mi_venc_impl.c, StartRecvPicEx | After a failed start the buffers were freed but not allocated again at the next start |  |
+| B | fixed | impl/venc/mi_venc_impl.c, InitDev, DeInitDev, DupChn | Device numbers were used as an index before any check, and devices that the chip does not have could be created |  |
+| B | fixed | impl/venc/mi_venc_impl.c, SetRoiCfgParam, AllocCustomMaps | A failed mapping was cleared through a NULL pointer, and a failed allocation left the region enabled without a map |  |
+| B | fixed | impl/venc/mi_venc_impl.c, SetChnAttr | JPEG attributes were accepted for an H.264 channel and the reverse |  |
+| B | fixed | impl/venc/mi_venc_impl.c, GetParamRcAdvance | CBR reported the lowest I frame QP as the lowest P frame QP |  |
+| B | fixed | impl/venc/mi_venc_impl.c, SetParams | A JPEG quality above 100 replaced the default just chosen for it, and a failed copy of user data was ignored |  |
+| B | fixed | impl/venc/mi_venc_impl.c, ApplyCustomMap | An unknown map address was reported as success |  |
+| B | fixed | impl/venc/mi_venc_impl.c, Query | The byte count of waiting streams went down by the number of packets, so it only grew | Bytes are subtracted when a record is read |
+| B | fixed | impl/venc/mi_venc_impl.c and mi_venc_pass.c, ring channel bitmaps | Bits above 31 of the 64-bit maps were set with a 32-bit shift |  |
+| B | fixed | impl/venc/mi_venc_impl.c, DeInit | Took the module semaphore twice when a channel was left over at the last exit |  |
+| B | fixed | impl/venc/mi_venc_core.c, CreateMiDevice, CreateMhalDevice, DestroyMhalDevice, DestroyMiDevice | User counts, debug data and a lock were not put back on errors |  |
+| B | fixed | impl/venc/mi_venc_core.c, DestroyDevice | The command buffer of the region drawing was freed before the device had stopped |  |
+| B | fixed | impl/venc/mi_venc_core.c, max_chn_num | 0 or a negative module parameter was taken as it is | The limit of 8 channels is used |
+| B | fixed | impl/venc/mi_venc_pass.c, OnBindInputPort, OnUnBindInputPortPost | A failed ring binding left the ring mode counted, and an unbind after the main channel was gone left the channel marked as bound |  |
+| B | fixed | impl/venc/mi_venc_pass.c, OnSuspend | The encoder stayed suspended when suspending the region drawing failed |  |
+| C | fixed | impl/venc | Log lines with missing or wrong arguments (two of them read values that were never passed), a division by zero in a log line, missing line ends |  |
+| C | open | interface/src/venc/venc_ioctl.c, RingPoolGetHeadRecord | Waits for a stream with the module's lock held, other calls wait as well | The library polls in steps of 100 ms, so a call waits at most that long |
+| C | not a bug | interface/src/venc/venc_ioctl.c, CreateChn, DupChn | Creating a channel that exists returns success | Programs rely on it |
 
 ## SYS
 

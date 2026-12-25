@@ -447,6 +447,7 @@ struct MI_VENC_CORE_ChnRes_s
     MI_BOOL bBlockRcParam;
     CamOsTimer_t monitor_timer;
     MI_BOOL bOwnerExit;
+    MI_VENC_CORE_TaskInfo_t stDropTaskInfo;
 };
 
 typedef struct MI_VENC_CORE_ChnRes_s MI_VENC_CORE_ChnRes_t;
@@ -584,6 +585,12 @@ static inline MI_BOOL MI_VENC_CORE_IsJpegDevice(mi_venc_DevId_e eDevId)
     return eDevId >= E_MI_VENC_DEV_ID_JPEG && eDevId <= E_MI_VENC_DEV_ID_JPEG_MAX;
 }
 
+MI_BOOL MI_VENC_CORE_IsChipDevice(MI_VENC_DEV VeDev);
+
+void MI_VENC_CORE_InitDropTaskInfo(MI_VENC_CORE_ChnRes_t *pstChnRes);
+
+MI_VENC_CORE_TaskInfo_t *MI_VENC_CORE_GetFirstTaskInfo(MI_VENC_CORE_ChnRes_t *pstChnRes);
+
 MI_S32 MI_VENC_CORE_IsFrameLost(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_IMPL_EncResult_t *pstEncResult);
 
 MI_BOOL MI_VENC_CORE_IsSuperFrame(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_IMPL_EncResult_t *pstEncResult);
@@ -601,6 +608,8 @@ MI_S32 MI_VENC_CORE_CheckYuvOutputBufSize(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, 
 void MI_VENC_CORE_SetPollState(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn);
 
 MI_S32 MI_VENC_CORE_CreateRingPool(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn);
+
+MI_S32 MI_VENC_CORE_DestroyRingPool(MI_VENC_CORE_ChnRes_t *pstChnRes, MI_SYS_RINGPOOL_HANDLE *phRingPoolHandle);
 
 MS_S32 MI_VENC_CORE_MhalReleaseFrame(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_IMPL_Buffer_t *pstBuffer);
 

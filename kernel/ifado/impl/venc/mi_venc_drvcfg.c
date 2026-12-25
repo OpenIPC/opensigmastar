@@ -198,9 +198,12 @@ MI_S32 _MI_VENC_DRVCFG_VencCodecIsrHandle(MI_VENC_CORE_DevRes_t *pstDevRes, MI_V
         {
             MI_VENC_CORE_BufFullRecord_t *pstRecord = CamOsMemAllocAtomic(sizeof(MI_VENC_CORE_BufFullRecord_t));
 
-            pstRecord->VA_In_Kernel = pstTaskInfo->stNextFreeSpace.VA_In_Kernel;
-            pstRecord->u32Length    = pstTaskInfo->stNextFreeSpace.u32Length;
-            MI_VENC_DEBUG_AddBufferFullRecord(pstDevRes->u32DevId, pstChnRes->u32ChnId, &pstRecord->list_entry_record_buf_full);
+            if (pstRecord)
+            {
+                pstRecord->VA_In_Kernel = pstTaskInfo->stNextFreeSpace.VA_In_Kernel;
+                pstRecord->u32Length    = pstTaskInfo->stNextFreeSpace.u32Length;
+                MI_VENC_DEBUG_AddBufferFullRecord(pstDevRes->u32DevId, pstChnRes->u32ChnId, &pstRecord->list_entry_record_buf_full);
+            }
         }
         if (pstDevRes->bBspRingEnable)
         {
@@ -231,7 +234,8 @@ MI_S32 _MI_VENC_DRVCFG_VencCodecIsrHandle(MI_VENC_CORE_DevRes_t *pstDevRes, MI_V
                 }
                 else
                 {
-                    if (pstTaskInfo->bFakeBufferFull)
+                    CamOsSpinLockIrqSave(&pstChnRes->spinlock_of_bsp_ring_list);
+                    if (pstTaskInfo->bFakeBufferFull && !CAM_OS_LIST_EMPTY(&pstTaskInfo->list_entry_record_of_bsp_ring))
                     {
                         struct CamOsListHead_t *       pstListTail = pstTaskInfo->list_entry_record_of_bsp_ring.pPrev;
                         MI_VENC_CORE_BspRingRecord_t *pstRecord   = CAM_OS_LIST_ENTRY(pstListTail, MI_VENC_CORE_BspRingRecord_t, record_for_bsp_ring);
@@ -242,6 +246,7 @@ MI_S32 _MI_VENC_DRVCFG_VencCodecIsrHandle(MI_VENC_CORE_DevRes_t *pstDevRes, MI_V
                         _CAM_OS_LIST_DEL(pstListTail->pPrev, pstListTail->pNext);
                         CamOsMemRelease(pstRecord);
                     }
+                    CamOsSpinUnlockIrqRestore(&pstChnRes->spinlock_of_bsp_ring_list);
                     pstChnRes->u32BufFullIsrCnt++;
                     pstTaskInfo->eBufState       = E_MI_VENC_BUFSTATE_BUF_FULL;
                     pstTaskInfo->bFakeBufferFull = FALSE;
@@ -406,7 +411,7 @@ static void _MI_VENC_DRVCFG_VCodecIsr(int s32Irq, MI_VENC_IMPL_Status_t *pstStat
             }
             else
             {
-                DBG_ERR(622, "reencode in jpeg mode, dev%u chn%u", pstChnRes->pstDevRes->u32DevId, pstChnRes->u32ChnId);
+                DBG_ERR(622, "reencode in jpeg mode, dev%u chn%u\n", pstChnRes->pstDevRes->u32DevId, pstChnRes->u32ChnId);
             }
             pstChnRes->u32ReEncIsrCnt++;
             pstDevRes->u32ReEncIsrCnt++;
@@ -490,7 +495,7 @@ MI_S32 MI_VENC_DRVCFG_MhalVencEncDone(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_V
         if (s32Ret != MI_SUCCESS)
             DBG_ERR(721, "err:0x%x\n", s32Ret);
     }
-    pstTaskInfo = CAM_OS_LIST_FIRST_ENTRY(&pstChnRes->list_head_task_info, MI_VENC_CORE_TaskInfo_t, list_entry_task_info);
+    pstTaskInfo = MI_VENC_CORE_GetFirstTaskInfo(pstChnRes);
     if (pstTaskInfo->bOutputEs)
     {
         mi_venc_RecSw(&pstChnRes->stFps1s, 0, pstEncRet->u32OutputBufUsed);

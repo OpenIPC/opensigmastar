@@ -248,7 +248,8 @@ MI_S32 MI_VENC_IOCTL_ReleaseStream(MI_DEVICE_Context_t *env, void *ptr)
         pstChnRes = MI_VENC_CORE_GetChnResHandle(VeDev, VeChn);
         if (pstChnRes != NULL)
         {
-            pstChnRes->u8PidGetStreamCnt--;
+            if (pstChnRes->u8PidGetStreamCnt)
+                pstChnRes->u8PidGetStreamCnt--;
             if (pstChnRes->u8PidGetStreamCnt == 0)
                 pstChnRes->s32Pid[1] = 0;
         }
@@ -692,6 +693,8 @@ MI_S32 MI_VENC_IOCTL_RingPoolGetRingPoolInfo(MI_DEVICE_Context_t *env, void *ptr
     MI_S32 s32Ret;
 
     _AUTO_LOCK_VENC(env);
+    if (!MI_VENC_IMPL_IsRingPoolHandle(pstParam->hHandle))
+        return MI_ERR_VENC_ILLEGAL_PARAM;
     s32Ret = g_mi_sys_internal_apis.mi_sys_RingPool_GetRingPoolTotalSpace((MI_SYS_RINGPOOL_HANDLE)(unsigned long)pstParam->hHandle, &stRecord);
     if (s32Ret == MI_SUCCESS)
     {
@@ -713,6 +716,8 @@ MI_S32 MI_VENC_IOCTL_RingPoolGetHeadRecord(MI_DEVICE_Context_t *env, void *ptr)
     MI_S32 s32Ret;
 
     _AUTO_LOCK_VENC(env);
+    if (!MI_VENC_IMPL_IsRingPoolHandle(pstParam->hHandle))
+        return MI_ERR_VENC_ILLEGAL_PARAM;
     CamOsMemset(&stRecord, 0, sizeof(MI_SYS_RingPool_Record_t));
     s32Ret = g_mi_sys_internal_apis.mi_sys_RingPool_GetHeadRecordTimeout((MI_SYS_RINGPOOL_HANDLE)(unsigned long)pstParam->hHandle, pstParam->s32ChnId, &stRecord, TRUE,
                                                                          pstParam->u32MaxMsToWait);
@@ -726,7 +731,10 @@ MI_S32 MI_VENC_IOCTL_RingPoolGetHeadRecord(MI_DEVICE_Context_t *env, void *ptr)
     pstParam->s32PocNum    = stRecord.s32PocNum;
     pstParam->u32Gradient  = stRecord.u32Gradient;
     if (s32Ret == MI_SUCCESS)
+    {
+        MI_VENC_IMPL_StreamTaken(pstParam->VeDev, pstParam->s32ChnId, stRecord.u32Length);
         MI_VENC_IMPL_UpdateStatTimeInfo(pstParam->VeDev, pstParam->s32ChnId, E_MI_VENC_CHNOPS_GET_STREAM, 0);
+    }
     return s32Ret;
 }
 
@@ -745,6 +753,8 @@ MI_S32 MI_VENC_IOCTL_RingPoolReleaseHeadRecord(MI_DEVICE_Context_t *env, void *p
     MI_VENC_RingPoolReleaseHeadRecord_t *pstParam = ptr;
 
     _AUTO_LOCK_VENC(env);
+    if (!MI_VENC_IMPL_IsRingPoolHandle(pstParam->hHandle))
+        return MI_ERR_VENC_ILLEGAL_PARAM;
     return g_mi_sys_internal_apis.mi_sys_RingPool_ReleaseHeadRecord((MI_SYS_RINGPOOL_HANDLE)(unsigned long)pstParam->hHandle, pstParam->s32ChnId, FALSE);
 }
 
@@ -966,6 +976,7 @@ static MI_S32 MI_VENC_IOCTL_FreeResource(MI_COMMON_ResourceInfo_t *pstResInfo)
     MI_VENC_DEV VeDev;
     MI_VENC_CHN VeChn;
     MI_S32 s32Ret;
+    MI_U32 i;
 
     if (pstResInfo->eModuleId != E_MI_MODULE_ID_VENC)
         return MI_ERR_VENC_ILLEGAL_PARAM;
@@ -983,9 +994,12 @@ static MI_S32 MI_VENC_IOCTL_FreeResource(MI_COMMON_ResourceInfo_t *pstResInfo)
                     pstChnRes->bOwnerExit = TRUE;
                 if (pstChnRes->s32Pid[2] == pstResInfo->s32Pid)
                 {
-                    pstChnRes->stCustMap[0].eState = 0;
-                    pstChnRes->stCustMap[1].eState = 0;
-                    pstChnRes->s32Pid[2]           = 0;
+                    for (i = 0; i < 3; i++)
+                    {
+                        if (pstChnRes->stCustMap[i].eState == E_MI_VENC_CUSTOM_MAP_BUFSTATE_USER_USE)
+                            pstChnRes->stCustMap[i].eState = E_MI_VENC_CUSTOM_MAP_BUFSTATE_IDLE;
+                    }
+                    pstChnRes->s32Pid[2] = 0;
                 }
                 if (pstChnRes->s32Pid[1] == pstResInfo->s32Pid)
                 {
@@ -1029,7 +1043,6 @@ static MI_S32 MI_VENC_IOCTL_FreeResource(MI_COMMON_ResourceInfo_t *pstResInfo)
     {
         if ((MI_U32)pstResInfo->u64Key == MI_VENC_RES_KEY_INIT)
             MI_VENC_IMPL_DeInit();
-        CamOsPrintf("\0015[MI_VENC] DeInit\n");
     }
     MI_COMMON_DelResource(pstResInfo);
     CamOsPrintf("\0015[MI_VENC] Free Resource Process\n");

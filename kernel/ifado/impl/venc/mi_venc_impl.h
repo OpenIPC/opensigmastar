@@ -562,6 +562,10 @@ MI_S32 MI_VENC_IMPL_ReleaseStream(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_
 
 MI_S32 MI_VENC_IMPL_ReleaseFrame(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_HANDLE hHandle);
 
+MI_BOOL MI_VENC_IMPL_IsRingPoolHandle(MI_HANDLE hHandle);
+
+void MI_VENC_IMPL_StreamTaken(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32 u32Length);
+
 MI_S32 MI_VENC_IMPL_InitDev(MI_VENC_DEV VeDev, MI_VENC_InitParam_t *pstInitParam);
 
 MI_S32 MI_VENC_IMPL_DeInitDev(MI_VENC_DEV VeDev);

@@ -27,6 +27,7 @@ extern MI_VENC_CORE_ModRes_t g_stModRes;
 
 #define MI_VENC_MAX_DEV_NUM          10
 #define MI_VENC_MAX_CHN_NUM          8
+#define MI_VENC_STOP_TIMEOUT_MS      10000
 #define MI_VENC_MAX_ROI_NUM          16
 #define MI_VENC_MAX_CUSTMAP_NUM      3
 #define MI_VENC_MAX_GOP              0xffff
@@ -225,6 +226,10 @@ MI_S32 MI_VENC_IMPL_DeInitDev(MI_VENC_DEV VeDev)
 {
     MI_S32 s32Ret;
 
+    if (!MI_VENC_CORE_IsChipDevice(VeDev))
+    {
+        return MI_ERR_VENC_INVALID_DEVID;
+    }
     if (g_stModRes.bCreateDevInChannel[VeDev] && !g_stModRes.bQuit)
     {
         DBG_ERR(220, "Deinit dev fail. Dev%u created in creat channel, use DestroyChn to destroy dev\n", VeDev);
@@ -250,11 +255,14 @@ void MI_VENC_IMPL_DeInit(void)
     else
     {
         g_stModRes.bQuit = TRUE;
+        CamOsTsemUp(&g_stModRes.semLock);
         for (i = 0; i < MI_VENC_MAX_DEV_NUM; i++)
         {
             MI_VENC_IMPL_DeInitDev(i);
         }
+        CamOsTsemDown(&g_stModRes.semLock);
         g_stModRes.bQuit = FALSE;
+        CamOsPrintf("\0015[MI_VENC] DeInit\n");
     }
     CamOsTsemUp(&g_stModRes.semLock);
 }
@@ -700,13 +708,14 @@ static MI_S32 _MI_VENC_IMPL_SetRcAttr(MI_VENC_CHN VeChn, MI_VENC_RcAttr_t stRcAt
 MI_S32 MI_VENC_IMPL_CreateChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr)
 {
     MI_S32                 s32Ret;
+    MI_S32                 s32DestroyRet;
     MI_VENC_CORE_DevRes_t *pstDevRes;
     MI_VENC_CORE_ChnRes_t *pstChnRes;
     MI_VENC_IMPL_Dev_e     eDevType;
     MI_U32                 u32UserFrcNum;
     MI_U32                 u32UserFrcDen;
 
-    if ((MI_U32)VeDev >= MI_VENC_MAX_DEV_NUM || (MI_U32)VeChn >= MI_VENC_MAX_CHN_NUM || !pstAttr)
+    if (!MI_VENC_CORE_IsChipDevice(VeDev) || (MI_U32)VeChn >= MI_VENC_MAX_CHN_NUM || !pstAttr)
     {
         DBG_ERR(753, "dev%u chn%u %s invalid\n", VeDev, VeChn, "pstAttr");
         return MI_ERR_VENC_ILLEGAL_PARAM;
@@ -839,6 +848,7 @@ MI_S32 MI_VENC_IMPL_CreateChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnA
     if (VeChn >= pstDevRes->u32MaxChnNum)
     {
         DBG_ERR(892, "dev:%d chn id:%d need < max chn num:%d\n", VeDev, VeChn, pstDevRes->u32MaxChnNum);
+        s32Ret = MI_ERR_VENC_INVALID_CHNID;
         goto FREE_CHN_RES;
     }
     s32Ret = MI_VENC_DEBUG_AllocChnDbgFsInfoHandle(VeDev, VeChn);
@@ -873,6 +883,7 @@ MI_S32 MI_VENC_IMPL_CreateChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnA
         if (s32Ret)
         {
             DBG_ERR(933, "dev%u chn%u ConfigFrcPort err\n", VeDev, VeChn);
+            goto DESTROY_INSTANCE;
         }
         pstChnRes->u32LastFrcNum = u32UserFrcNum;
         pstChnRes->u32LastFrcDen = u32UserFrcDen;
@@ -888,6 +899,16 @@ MI_S32 MI_VENC_IMPL_CreateChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnA
         && (pstChnRes->stChnAttr.stVeAttr.eType == E_MI_VENC_MODTYPE_H264E || pstChnRes->stChnAttr.stVeAttr.eType == E_MI_VENC_MODTYPE_H265E))
     {
         s32Ret = MI_VENC_CORE_EnableSliceIrq(VeDev, VeChn);
+        if (s32Ret)
+        {
+            goto DESTROY_INSTANCE;
+        }
+    }
+    pstChnRes->pstTaskInfoPool = CamOsMemAlloc(sizeof(MI_VENC_CORE_TaskInfo_t) * pstDevRes->stExtraCaps.u8MaxCountPerChn);
+    if (!pstChnRes->pstTaskInfoPool)
+    {
+        s32Ret = MI_ERR_VENC_NOMEM;
+        goto DESTROY_INSTANCE;
     }
 
     pstChnRes->u32UpdateAttrCnt     = 1;
@@ -910,10 +931,10 @@ MI_S32 MI_VENC_IMPL_CreateChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnA
     _MI_VENC_InitSwGop(pstChnRes);
     MI_VENC_DEBUG_InitBufferFullRecordList(VeDev, VeChn);
     pstChnRes->u8MaxTaskCnt    = MI_VENC_MIN(pstDevRes->stExtraCaps.u8MaxCountPerChn, pstDevRes->u8MaxTaskCnt);
-    pstChnRes->pstTaskInfoPool = CamOsMemAlloc(sizeof(MI_VENC_CORE_TaskInfo_t) * pstDevRes->stExtraCaps.u8MaxCountPerChn);
     CamOsMemset(pstChnRes->pstTaskInfoPool, 0, sizeof(MI_VENC_CORE_TaskInfo_t) * pstDevRes->stExtraCaps.u8MaxCountPerChn);
     MI_VENC_CORE_EncodeSmoothWindowInit(VeDev, VeChn);
     CAM_OS_INIT_LIST_HEAD(&pstChnRes->list_head_task_info);
+    MI_VENC_CORE_InitDropTaskInfo(pstChnRes);
     CamOsSpinInit(&pstChnRes->spinlock_of_bsp_ring_list);
     CAM_OS_INIT_LIST_HEAD(&pstChnRes->list_entry_jpe_drop_record);
     CamOsMutexInit(&pstChnRes->stJpeRecordMutex);
@@ -927,12 +948,13 @@ MI_S32 MI_VENC_IMPL_CreateChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnA
     return s32Ret;
 
 DESTROY_INSTANCE:
-    s32Ret = pstDevRes->pstHalDevCb->DestroyInstance(pstChnRes->hInst);
-    if (s32Ret)
+    s32DestroyRet = pstDevRes->pstHalDevCb->DestroyInstance(pstChnRes->hInst);
+    if (s32DestroyRet)
     {
-        DBG_ERR(1009, "Unable to destroy instance err:0x%x\n", s32Ret);
+        DBG_ERR(1009, "Unable to destroy instance err:0x%x\n", s32DestroyRet);
     }
 FREE_CHN_RES:
+    MI_VENC_DEBUG_FreeChnDbgFsInfoHandle(VeDev, VeChn);
     MI_VENC_CORE_FreeChnResHandle(VeDev, VeChn);
     MI_VENC_CORE_DeinitDevInChannel(VeDev);
     MI_VENC_CORE_PmTrySleep(VeDev);
@@ -945,6 +967,10 @@ MI_S32 MI_VENC_IMPL_DupChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
 {
     MI_VENC_CORE_DevRes_t *pstDevRes;
 
+    if (!MI_VENC_CORE_IsChipDevice(VeDev) || (MI_U32)VeChn >= MI_VENC_MAX_CHN_NUM)
+    {
+        return MI_ERR_VENC_ILLEGAL_PARAM;
+    }
     MI_VENC_INFO(1027, "ms[%lld] dev%u chn%u\n", MI_VENC_BOOT_TIME_MS(), VeDev, VeChn);
     if (!g_stModRes.u8InitDev[VeDev])
     {
@@ -1183,13 +1209,10 @@ MI_S32 MI_VENC_IMPL_ResetChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
         }
         if (pstChnRes->b2PoolExistandSwitchedto2nd)
         {
-            s32Ret = g_mi_sys_internal_apis.mi_sys_RingPool_Destroy(pstChnRes->pstDevRes->hMiDev, pstChnRes->u32ChnId, pstChnRes->htmpRingPoolHandle);
-            if (s32Ret)
-            {
-                DBG_ERR(1290, "mi_sys_RingPool_Destroy error %x\n", s32Ret);
-            }
-            pstChnRes->htmpRingPoolHandle          = 0;
+            CamOsTsemDown(&pstChnRes->stPollSemlock);
+            s32Ret                                 = MI_VENC_CORE_DestroyRingPool(pstChnRes, &pstChnRes->htmpRingPoolHandle);
             pstChnRes->b2PoolExistandSwitchedto2nd = FALSE;
+            CamOsTsemUp(&pstChnRes->stPollSemlock);
         }
     }
     CamOsMutexUnlock(&pstChnRes->semLock);
@@ -1233,6 +1256,7 @@ MI_S32 MI_VENC_IMPL_StartRecvPicEx(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC
     if (!pstHalDevCb)
     {
         DBG_ERR(1344, "%s null ptr\n", "pstHalDevCb");
+        MI_VENC_CORE_PmTrySleep(VeDev);
         return MI_ERR_VENC_NULL_PTR;
     }
     MI_VENC_DEBUG_EndRecordStatTimeIntvl(VeDev, VeChn, E_MI_VENC_FLOW_ID_STOP_TO_START);
@@ -1339,7 +1363,7 @@ MI_S32 MI_VENC_IMPL_StartRecvPicEx(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC
     }
     if (pstChnRes->bBind && pstChnRes->eBindType == E_MI_SYS_BIND_TYPE_HW_RING && !pstChnRes->pstPrevChnRes)
     {
-        pstChnRes->pstDevRes->u64SclRingChnBitmap |= 1 << pstChnRes->u8SclChnId;
+        pstChnRes->pstDevRes->u64SclRingChnBitmap |= 1ULL << pstChnRes->u8SclChnId;
     }
     pstChnRes->bStart              = TRUE;
     pstChnRes->bUseReceiveFrameCnt = !!pstRecvParam->s32RecvPicNum;
@@ -1352,6 +1376,7 @@ MI_S32 MI_VENC_IMPL_StartRecvPicEx(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC
 FREE_MEMORY:
     MI_VENC_CORE_FreeChnMemory(VeDev, VeChn);
     MI_VENC_CORE_FreeRingPool(VeDev, VeChn);
+    pstChnRes->bAllocBuffer = TRUE;
 EXIT:
     CamOsMutexUnlock(&pstChnRes->semLock);
     MI_VENC_DEV_UNLOCK(pstChnRes->pstDevRes);
@@ -1403,6 +1428,7 @@ MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32 *pu
     if (!pstHalDevCb)
     {
         DBG_ERR(1554, "%s null ptr\n", "pstHalDevCb");
+        MI_VENC_CORE_PmTrySleep(VeDev);
         return MI_ERR_VENC_NULL_PTR;
     }
     MI_VENC_DEBUG_EndRecordStatTimeIntvl(VeDev, VeChn, E_MI_VENC_FLOW_ID_START_TO_STOP);
@@ -1419,7 +1445,7 @@ MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32 *pu
             MI_VENC_DEV_LOCK(pstChnRes->pstDevRes);
             if (pstChnRes->bBind && pstChnRes->eBindType == E_MI_SYS_BIND_TYPE_HW_RING && !pstChnRes->pstPrevChnRes)
             {
-                pstChnRes->pstDevRes->u64SclRingChnBitmap &= ~(1 << pstChnRes->u8SclChnId);
+                pstChnRes->pstDevRes->u64SclRingChnBitmap &= ~(1ULL << pstChnRes->u8SclChnId);
             }
             if (pstHalDevCb->SetHskMode && !pstChnRes->pstDevRes->u64SclRingChnBitmap)
             {
@@ -1479,6 +1505,11 @@ MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32 *pu
     {
         CamOsMutexUnlock(&pstChnRes->semLock);
         MI_VENC_DEV_UNLOCK(pstChnRes->pstDevRes);
+        if (u32CheckTime >= MI_VENC_STOP_TIMEOUT_MS)
+        {
+            MI_VENC_CORE_PmTrySleep(VeDev);
+            return MI_ERR_VENC_NOTREADY;
+        }
         goto RECHECK;
     }
     if (pstChnRes->pstDevRes && (pstChnRes->pstDevRes->bProcessTimeout == TRUE || pstChnRes->pstDevRes->bWaitSmallReset == TRUE))
@@ -1515,7 +1546,7 @@ MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32 *pu
         pstChnRes->bStart              = FALSE;
         pstChnRes->bUseReceiveFrameCnt = FALSE;
         pstChnRes->u32ReceiveFrameCnt  = 0;
-        pstChnRes->pstDevRes->u64VencIfcRingChnBitmap &= ~(1 << VeChn);
+        pstChnRes->pstDevRes->u64VencIfcRingChnBitmap &= ~(1ULL << VeChn);
         CamOsTimerDeleteSync(&pstChnRes->monitor_timer);
         CamOsTimerDeinit(&pstChnRes->monitor_timer);
     }
@@ -1596,6 +1627,10 @@ MI_S32 MI_VENC_IMPL_Query(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnStat_
     }
     pstStat->u32LeftRecvPics       = 0;
     pstStat->u32LeftEncPics        = 0;
+    if (!pstStat->u32LeftStreamFrames)
+    {
+        pstChnRes->u32LeftStreamBytes = 0;
+    }
     pstStat->u32LeftStreamBytes    = pstChnRes->u32LeftStreamBytes;
     pstStat->u32LeftStreamMillisec = pstStat->u32LeftStreamFrames * pstChnRes->stCtx.u32SrcFrmRateDen * 1000 / pstChnRes->stCtx.u32SrcFrmRateNum;
     pstStat->u32FrmRateNum         = pstChnRes->stStat1s.u16Fps * 0x10001 + pstChnRes->stStat1s.u16FpsFrac * 0x10001 / 100;
@@ -1833,7 +1868,8 @@ MI_S32 MI_VENC_IMPL_SetParams(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_IMPL
             if (!*pu32MaxStrmCnt)
             {
                 DBG_ERR(2049, "Max stream cnt need > 0\n");
-                return MI_ERR_VENC_ILLEGAL_PARAM;
+                s32Ret = MI_ERR_VENC_ILLEGAL_PARAM;
+                break;
             }
             if (pstChnRes->htmpRingPoolHandle && pstChnRes->u32GetStreamCnt && !pstChnRes->b2PoolSwitchto2nd)
             {
@@ -1901,7 +1937,11 @@ MI_S32 MI_VENC_IMPL_SetParams(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_IMPL
                     break;
                 }
             }
-            CamOsCopyFromUpperLayer(pstChnRes->stUserData.pu8Data, pstUserData->pu8Data, pstUserData->u32Len);
+            if (CamOsCopyFromUpperLayer(pstChnRes->stUserData.pu8Data, pstUserData->pu8Data, pstUserData->u32Len))
+            {
+                s32Ret = MI_ERR_VENC_ILLEGAL_PARAM;
+                break;
+            }
             pstChnRes->stUserData.u32Len = pstUserData->u32Len;
             pstChnRes->u32SetParam |= MI_VENC_PARAM_USER_DATA;
             break;
@@ -2112,7 +2152,10 @@ MI_S32 MI_VENC_IMPL_SetParams(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_IMPL
                     DBG_ERR(2343, "Qf need [%d,%d], set qfactor 75 as default\n", MI_VENC_MIN_QFACTOR, MI_VENC_MAX_QFACTOR);
                     pstJpeRcParams->u8QFactor = 75;
                 }
-                pstJpeRcParams->u8QFactor = pstJpegParam->u32Qfactor;
+                else
+                {
+                    pstJpeRcParams->u8QFactor = pstJpegParam->u32Qfactor;
+                }
             }
             CamOsMemcpy(pstJpeRcParams->u8YQTable, pstJpegParam->au8YQt, sizeof(pstJpeRcParams->u8YQTable));
             CamOsMemcpy(pstJpeRcParams->u8CQTable, pstJpegParam->au8CbCrQt, sizeof(pstJpeRcParams->u8CQTable));
@@ -2125,7 +2168,7 @@ MI_S32 MI_VENC_IMPL_SetParams(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_IMPL
 
             if (pstH264Trans->s32ChromaQpIndexOffset < -12 || pstH264Trans->s32ChromaQpIndexOffset > 12)
             {
-                DBG_ERR(2360, "ChromaQpIndexOffset:%d out of[-12, 12]\n", pstChnRes->stH264Trans.s32ChromaQpIndexOffset);
+                DBG_ERR(2360, "ChromaQpIndexOffset:%d out of[-12, 12]\n", pstH264Trans->s32ChromaQpIndexOffset);
                 s32Ret = MI_ERR_VENC_NOT_SUPPORT;
                 break;
             }
@@ -2327,7 +2370,7 @@ MI_S32 MI_VENC_IMPL_GetParamRcAdvance(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_V
             MI_VENC_ParamCbr_t *pstParamCbr = &pstRcParam->stParamCbr;
 
             pstParamCbr->u32MaxQp     = pstHalRcParam->u8MaxPQp;
-            pstParamCbr->u32MinQp     = pstHalRcParam->u8MinIQp;
+            pstParamCbr->u32MinQp     = pstHalRcParam->u8MinPQp;
             pstParamCbr->s32IPQPDelta = pstHalRcParam->s8IQPDelta;
             pstParamCbr->u32MaxIQp    = pstHalRcParam->u8MaxIQp;
             pstParamCbr->u32MinIQp    = pstHalRcParam->u8MinIQp;
@@ -2740,6 +2783,11 @@ MI_S32 MI_VENC_IMPL_SetChnAttr(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_Chn
     }
 
     CamOsMutexLock(&pstChnRes->semLock);
+    s32Ret = MI_VENC_CORE_CheckChnAttr(VeDev, VeChn, pstAttr);
+    if (s32Ret)
+    {
+        goto EXIT;
+    }
     s32Ret = MI_VENC_CORE_ValidateResolution(VeDev, VeChn, pstAttr);
     if (s32Ret)
     {
@@ -2916,7 +2964,6 @@ MI_S32 MI_VENC_IMPL_GetStream(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_Stre
             goto EXIT;
     }
     CamOsAtomicIncReturn(&pstChnRes->StreamRefCnt);
-    pstChnRes->u32LeftStreamBytes -= pstStream->u32PackCount;
     pstChnRes->u32GetStreamCnt++;
 
 EXIT:
@@ -2960,14 +3007,9 @@ MI_S32 MI_VENC_IMPL_ReleaseStream(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_
         &pstChnRes->u32RingBufTotalCount);
     if (!pstChnRes->u32RingBufTotalCount && pstChnRes->htmpRingPoolHandle && pstChnRes->b2PoolExistandSwitchedto2nd && !pstChnRes->ref_cnt)
     {
-        s32Ret = g_mi_sys_internal_apis.mi_sys_RingPool_Destroy(pstChnRes->pstDevRes->hMiDev, pstChnRes->u32ChnId, pstChnRes->htmpRingPoolHandle);
-        if (s32Ret)
-        {
-            DBG_ERR(3388, "mi_sys_RingPool_Destroy error %x\n", s32Ret);
-        }
         CamOsTsemDown(&pstChnRes->stPollSemlock);
+        s32Ret                                 = MI_VENC_CORE_DestroyRingPool(pstChnRes, &pstChnRes->htmpRingPoolHandle);
         pstChnRes->b2PoolExistandSwitchedto2nd = FALSE;
-        pstChnRes->htmpRingPoolHandle          = 0;
         CamOsTsemUp(&pstChnRes->stPollSemlock);
     }
     pstChnRes->u32RlsStreamCnt++;
@@ -2986,6 +3028,7 @@ static MI_S32 _MI_VENC_IMPL_SetRoiCfgParam(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn,
     char                            szBufName[32] = {0};
     MI_U32                          u32PicWidth;
     MI_U32                          u32PicHeight;
+    void                           *pVirAddr;
     MI_VENC_CORE_CustomerMapInfo_t  stCustomerMapInfo;
     MI_VENC_IMPL_Dev_e              eDevType;
     MI_VENC_CORE_DevRes_t          *pstDevRes;
@@ -3012,8 +3055,8 @@ static MI_S32 _MI_VENC_IMPL_SetRoiCfgParam(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn,
         u32PicWidth  = pstChnRes->stCtx.u32EncW;
         u32PicHeight = pstChnRes->stCtx.u32EncH;
         if (pstMiRoi->stRect.u32Left > u32PicWidth || pstMiRoi->stRect.u32Top > u32PicHeight
-            || pstMiRoi->stRect.u32Left + pstMiRoi->stRect.u32Width > u32PicWidth
-            || pstMiRoi->stRect.u32Top + pstMiRoi->stRect.u32Height > u32PicHeight || !pstMiRoi->stRect.u32Width || !pstMiRoi->stRect.u32Height)
+            || pstMiRoi->stRect.u32Width > u32PicWidth - pstMiRoi->stRect.u32Left
+            || pstMiRoi->stRect.u32Height > u32PicHeight - pstMiRoi->stRect.u32Top || !pstMiRoi->stRect.u32Width || !pstMiRoi->stRect.u32Height)
         {
             DBG_ERR(3452, "dev%u chn%u ROI(x:%u, y:%u, w:%u, h:%u) out range of picture resolution(%ux%u)\n", VeDev, VeChn,
                     pstMiRoi->stRect.u32Left, pstMiRoi->stRect.u32Top, pstMiRoi->stRect.u32Width, pstMiRoi->stRect.u32Height, u32PicWidth,
@@ -3066,18 +3109,6 @@ static MI_S32 _MI_VENC_IMPL_SetRoiCfgParam(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn,
                     pstChnRes->stUserDynamicParam.stUserRoi.u8AbsRoi, pstMiRoi->bAbsQp);
             return MI_ERR_VENC_ILLEGAL_PARAM;
         }
-        pstChnRes->stUserDynamicParam.stUserRoi.u32RoiIndexNumberEnableFlag |= 1 << pstMiRoi->u32Index;
-    }
-    else
-    {
-        pstChnRes->stUserDynamicParam.stUserRoi.u32RoiIndexNumberEnableFlag &= ~(1 << pstMiRoi->u32Index);
-    }
-    pstChnRes->stUserDynamicParam.stUserRoi.u8AbsRoi                      = pstMiRoi->bAbsQp;
-    pstChnRes->stUserDynamicParam.stUserRoi.astRoiCfg[pstMiRoi->u32Index] = *pstMiRoi;
-    pstChnRes->stUserDynamicParam.stUserRoi.u32RoiIndexNumberTobeSetFlag |= 1 << pstMiRoi->u32Index;
-    if (!pstChnRes->stUserDynamicParam.bSetRes)
-    {
-        pstChnRes->u32SetParam |= MI_VENC_PARAM_ROI_AREA;
     }
 
     if (!pstChnRes->stCustMap[0].phyAddr)
@@ -3099,11 +3130,32 @@ static MI_S32 _MI_VENC_IMPL_SetRoiCfgParam(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn,
             DBG_ERR(3554, "dev%u chn%u AllocChnHeap err:0x%x\n", VeDev, VeChn, s32Ret);
             return MI_ERR_VENC_ILLEGAL_PARAM;
         }
+        pVirAddr = g_mi_sys_internal_apis.mi_sys_Vmap(phyAddr, stCustomerMapInfo.u32CustmapSize, FALSE);
+        if (!pVirAddr)
+        {
+            g_mi_sys_internal_apis.mi_sys_PrivateDevChnHeapFree(pstChnRes->pstDevRes->hMiDev, VeChn, phyAddr);
+            return MI_ERR_VENC_NOMEM;
+        }
         pstChnRes->stCustMap[0].phyAddr  = phyAddr;
-        pstChnRes->stCustMap[0].pVirAddr = g_mi_sys_internal_apis.mi_sys_Vmap(phyAddr, stCustomerMapInfo.u32CustmapSize, FALSE);
+        pstChnRes->stCustMap[0].pVirAddr = pVirAddr;
         pstChnRes->stCustMap[0].eState   = E_MI_VENC_CUSTOM_MAP_BUFSTATE_WAIT_TO_SET;
         CamOsMemset(pstChnRes->stCustMap[0].pVirAddr, MI_VENC_CUSTMAP_DEFAULT_QP, stCustomerMapInfo.u32CustmapSize);
         pstChnRes->u32SetParam |= MI_VENC_PARAM_CUST_MAP;
+    }
+    if (pstMiRoi->bEnable)
+    {
+        pstChnRes->stUserDynamicParam.stUserRoi.u32RoiIndexNumberEnableFlag |= 1 << pstMiRoi->u32Index;
+    }
+    else
+    {
+        pstChnRes->stUserDynamicParam.stUserRoi.u32RoiIndexNumberEnableFlag &= ~(1 << pstMiRoi->u32Index);
+    }
+    pstChnRes->stUserDynamicParam.stUserRoi.u8AbsRoi                      = pstMiRoi->bAbsQp;
+    pstChnRes->stUserDynamicParam.stUserRoi.astRoiCfg[pstMiRoi->u32Index] = *pstMiRoi;
+    pstChnRes->stUserDynamicParam.stUserRoi.u32RoiIndexNumberTobeSetFlag |= 1 << pstMiRoi->u32Index;
+    if (!pstChnRes->stUserDynamicParam.bSetRes)
+    {
+        pstChnRes->u32SetParam |= MI_VENC_PARAM_ROI_AREA;
     }
     return MI_SUCCESS;
 }
@@ -3162,14 +3214,16 @@ static MI_S32 _MI_VENC_IMPL_SetCrop(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VEN
             return MI_ERR_VENC_ILLEGAL_PARAM;
         }
         if (stRect.u32Width < pstDevRes->astSpec[eDevType].u32MinWidth
-            || stRect.u32Width + stRect.u32Left > pstChnRes->stUserDynamicParam.u32SourceW)
+            || stRect.u32Width > pstChnRes->stUserDynamicParam.u32SourceW
+            || stRect.u32Left > pstChnRes->stUserDynamicParam.u32SourceW - stRect.u32Width)
         {
             DBG_ERR(3645, "dev%u chn%u set crop param illegal.u32Width:%d u32Left:%d u32MinWidth:%d PicWidth:%d\n", VeDev, VeChn, stRect.u32Width,
                     stRect.u32Left, pstDevRes->astSpec[eDevType].u32MinWidth, pstChnRes->stUserDynamicParam.u32SourceW);
             return MI_ERR_VENC_ILLEGAL_PARAM;
         }
         if (stRect.u32Height < pstDevRes->astSpec[eDevType].u32MinHeight
-            || stRect.u32Height + stRect.u32Top > pstChnRes->stUserDynamicParam.u32SourceH)
+            || stRect.u32Height > pstChnRes->stUserDynamicParam.u32SourceH
+            || stRect.u32Top > pstChnRes->stUserDynamicParam.u32SourceH - stRect.u32Height)
         {
             DBG_ERR(3654, "dev%u chn%u set crop param illegal.u32Height:%d u32Top:%d u32MinHeight:%d PicHeight:%d\n", VeDev, VeChn,
                     stRect.u32Height, stRect.u32Top, pstDevRes->astSpec[eDevType].u32MinHeight, pstChnRes->stUserDynamicParam.u32SourceH);
@@ -3306,7 +3360,7 @@ static MI_S32 _MI_VENC_IMPL_ApplyCustomMap(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn,
     {
         DBG_ERR(3813, "dev%u chn%u apply addr invalid:%llx, cust map (%d):%llx\n", VeDev, VeChn, phyAddr, i, pstChnRes->stCustMap[i].phyAddr);
     }
-    return MI_SUCCESS;
+    return MI_ERR_VENC_ILLEGAL_PARAM;
 }
 
 static MI_S32 _MI_VENC_IMPL_AllocCustomMaps(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_CORE_ChnRes_t *pstChnRes, MI_PHY *pPhyAddr,
@@ -3315,6 +3369,7 @@ static MI_S32 _MI_VENC_IMPL_AllocCustomMaps(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn
     MI_S32                         s32Ret;
     MI_VENC_CORE_CustomerMapInfo_t stCustomerMapInfo;
     MI_U32                         u32CustMapIndex;
+    void                          *pVirAddr;
     MI_PHY                         phyAddr       = 0;
     char                           szBufName[32] = {0};
 
@@ -3356,8 +3411,14 @@ static MI_S32 _MI_VENC_IMPL_AllocCustomMaps(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn
                 DBG_ERR(3868, "dev%u chn%u mi_sys_MMA_Alloc err:0x%x\n", VeDev, VeChn, s32Ret);
                 return MI_ERR_VENC_NOT_CONFIG;
             }
+            pVirAddr = g_mi_sys_internal_apis.mi_sys_Vmap(phyAddr, stCustomerMapInfo.u32CustmapSize, FALSE);
+            if (!pVirAddr)
+            {
+                g_mi_sys_internal_apis.mi_sys_PrivateDevChnHeapFree(pstChnRes->pstDevRes->hMiDev, VeChn, phyAddr);
+                return MI_ERR_VENC_NOMEM;
+            }
             pstChnRes->stCustMap[u32CustMapIndex].phyAddr  = phyAddr;
-            pstChnRes->stCustMap[u32CustMapIndex].pVirAddr = g_mi_sys_internal_apis.mi_sys_Vmap(phyAddr, stCustomerMapInfo.u32CustmapSize, FALSE);
+            pstChnRes->stCustMap[u32CustMapIndex].pVirAddr = pVirAddr;
             pstChnRes->stCustMap[u32CustMapIndex].eState   = E_MI_VENC_CUSTOM_MAP_BUFSTATE_IDLE;
             pPhyAddr[u32CustMapIndex]                      = phyAddr;
             CamOsMemset(pstChnRes->stCustMap[u32CustMapIndex].pVirAddr, MI_VENC_CUSTMAP_DEFAULT_QP, stCustomerMapInfo.u32CustmapSize);
@@ -3388,6 +3449,11 @@ MI_S32 MI_VENC_IMPL_ReleaseFrame(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_HANDLE
         return MI_ERR_VENC_UNEXIST;
     }
     CamOsMutexLock(&pstChnRes->semLock);
+    if (hHandle != (MI_HANDLE)(MI_VIRT)pstChnRes->hRingPoolHandle && hHandle != (MI_HANDLE)(MI_VIRT)pstChnRes->htmpRingPoolHandle)
+    {
+        CamOsMutexUnlock(&pstChnRes->semLock);
+        return MI_ERR_VENC_ILLEGAL_PARAM;
+    }
     if (pstChnRes->pstDevRes->bBspRingEnable)
     {
         CamOsMemset(&stRingPoolRecord, 0, sizeof(stRingPoolRecord));
@@ -3398,8 +3464,52 @@ MI_S32 MI_VENC_IMPL_ReleaseFrame(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_HANDLE
     return MI_SUCCESS;
 }
 
+MI_BOOL MI_VENC_IMPL_IsRingPoolHandle(MI_HANDLE hHandle)
+{
+    MI_VENC_CORE_ChnRes_t *pstChnRes;
+    MI_U32                 u32DevId;
+    MI_U32                 u32ChnId;
+
+    if (!hHandle)
+    {
+        return FALSE;
+    }
+    for (u32DevId = 0; u32DevId < MI_VENC_MAX_DEV_NUM; u32DevId++)
+    {
+        for (u32ChnId = 0; g_stModRes.pastDevRes[u32DevId] && u32ChnId < MI_VENC_MAX_CHN_NUM; u32ChnId++)
+        {
+            pstChnRes = g_stModRes.pastDevRes[u32DevId]->pastChnRes[u32ChnId];
+            if (pstChnRes && pstChnRes->bCreate
+                && (hHandle == (MI_HANDLE)(MI_VIRT)pstChnRes->hRingPoolHandle || hHandle == (MI_HANDLE)(MI_VIRT)pstChnRes->htmpRingPoolHandle))
+            {
+                return TRUE;
+            }
+        }
+    }
+    return FALSE;
+}
+
+void MI_VENC_IMPL_StreamTaken(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32 u32Length)
+{
+    MI_VENC_CORE_ChnRes_t *pstChnRes;
+
+    if ((MI_U32)VeDev >= MI_VENC_MAX_DEV_NUM || (MI_U32)VeChn >= MI_VENC_MAX_CHN_NUM || !g_stModRes.pastDevRes[VeDev])
+    {
+        return;
+    }
+    pstChnRes = g_stModRes.pastDevRes[VeDev]->pastChnRes[VeChn];
+    if (!pstChnRes || !pstChnRes->bCreate)
+    {
+        return;
+    }
+    CamOsMutexLock(&pstChnRes->semLock);
+    pstChnRes->u32LeftStreamBytes -= MI_VENC_MIN(u32Length, pstChnRes->u32LeftStreamBytes);
+    CamOsMutexUnlock(&pstChnRes->semLock);
+}
+
 MI_S32 MI_VENC_IMPL_InitDev(MI_VENC_DEV VeDev, MI_VENC_InitParam_t *pstInitParam)
 {
+    MI_U64                 u64InitPixel;
     MI_S32                 s32Ret;
     MI_VENC_CORE_DevRes_t *pstDevRes;
     MI_U32                 u32DevSpecMaxWidth;
@@ -3416,6 +3526,11 @@ MI_S32 MI_VENC_IMPL_InitDev(MI_VENC_DEV VeDev, MI_VENC_InitParam_t *pstInitParam
         return MI_ERR_VENC_NOT_SUPPORT;
     }
 
+    if (!MI_VENC_CORE_IsChipDevice(VeDev))
+    {
+        return MI_ERR_VENC_INVALID_DEVID;
+    }
+
     CamOsTsemDown(&g_stModRes.semLock);
     if (g_stModRes.u8InitDev[VeDev])
     {
@@ -3426,6 +3541,11 @@ MI_S32 MI_VENC_IMPL_InitDev(MI_VENC_DEV VeDev, MI_VENC_InitParam_t *pstInitParam
     }
 
     pstDevRes = MI_VENC_CORE_AllocDevResHandle(VeDev);
+    if (!pstDevRes)
+    {
+        CamOsTsemUp(&g_stModRes.semLock);
+        return MI_ERR_VENC_NOMEM;
+    }
     CamOsMemset(pstDevRes, 0, sizeof(MI_VENC_CORE_DevRes_t));
     MI_VENC_IMPL_GetDefaultDevMaxResolution(VeDev, &pstDevRes->u32DevMaxWidth, &pstDevRes->u32DevMaxHeight);
     if (MI_VENC_CORE_IsJpegDevice(VeDev))
@@ -3438,8 +3558,8 @@ MI_S32 MI_VENC_IMPL_InitDev(MI_VENC_DEV VeDev, MI_VENC_InitParam_t *pstInitParam
         u32DevSpecMaxWidth = 2560;
         u32DevSpecMaxPixel = 2560 * 2560;
     }
-    if (pstInitParam->u32MaxWidth * pstInitParam->u32MaxHeight < MI_VENC_MIN_INIT_PIXEL || pstInitParam->u32MaxWidth > u32DevSpecMaxWidth
-        || pstInitParam->u32MaxWidth * pstInitParam->u32MaxHeight > u32DevSpecMaxPixel)
+    u64InitPixel = (MI_U64)pstInitParam->u32MaxWidth * pstInitParam->u32MaxHeight;
+    if (u64InitPixel < MI_VENC_MIN_INIT_PIXEL || pstInitParam->u32MaxWidth > u32DevSpecMaxWidth || u64InitPixel > u32DevSpecMaxPixel)
     {
         DBG_WRN(3962, "dev%d init W/H Invalid(%dx%d) min:(1280x720) max(%dx%d) use default(%dx%d)\n", VeDev, pstInitParam->u32MaxWidth,
                 pstInitParam->u32MaxHeight, u32DevSpecMaxWidth, u32DevSpecMaxPixel / u32DevSpecMaxWidth, pstDevRes->u32DevMaxWidth,

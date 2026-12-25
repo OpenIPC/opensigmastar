@@ -3,6 +3,8 @@
 #include <string.h>
 #include <unistd.h>
 #include <poll.h>
+#include <fcntl.h>
+#include <sys/ioctl.h>
 #include "mi_sys.h"
 #include "mi_venc.h"
 
@@ -303,6 +305,57 @@ static void destroy(struct chn *c)
 	c->used = 0;
 }
 
+struct head {
+	MI_S32 dev, chn;
+	MI_U64 handle;
+	MI_U64 flags, pts, seq, eos, pa;
+	MI_U32 len, wait;
+	MI_U8 qp;
+	MI_S32 poc;
+	MI_U32 gradient;
+};
+
+static int raw(struct chn *c, const char *name, int fd, unsigned long nr, void *arg)
+{
+	struct { MI_U16 soc; MI_S32 size; MI_U64 arg; } w = { 0, nr >> 16 & 0x3fff, (unsigned long)arg };
+
+	return res(c, name, ioctl(fd, nr, &w));
+}
+
+static void badargs(struct chn *c)
+{
+	static const int dev[] = { 1, 3, 9, 10, 1000, -1 };
+	MI_VENC_InitParam_t ip = { 640, 480 }, huge = { 0x10000, 0x10000 };
+	MI_VENC_RoiCfg_t roi = { 2, TRUE, FALSE, -8, { 0xffffffc0, 0, 128, 64 } };
+	MI_VENC_CropCfg_t crop = { TRUE, { 0xffffff00, 0, 512, 480 } };
+	struct head h = { c->dev, c->id, 0x1000 };
+	struct { MI_S32 dev, chn; MI_U64 handle; } rel = { c->dev, c->id, 0x1000 };
+	MI_VENC_ChnAttr_t at;
+	MI_U32 i;
+	int fd;
+
+	for (i = 0; i < sizeof(dev) / sizeof(dev[0]); i++) {
+		printf("VENC dev %d create 0x%x", dev[i], MI_VENC_CreateDev(dev[i], &ip));
+		printf(" destroy 0x%x\n", MI_VENC_DestroyDev(dev[i]));
+	}
+	res(c, "huge CreateDev", MI_VENC_CreateDev(8, &huge));
+	res(c, "crop overflow", MI_VENC_SetCrop(c->dev, c->id, &crop));
+	res(c, "roi overflow", MI_VENC_SetRoiCfg(c->dev, c->id, &roi));
+	res(c, "max stream 0", MI_VENC_SetMaxStreamCnt(c->dev, c->id, 0));
+	if (!MI_VENC_GetChnAttr(c->dev, c->id, &at)) {
+		at.stVeAttr.stAttrH264e.u32PicWidth = 0x10000;
+		at.stVeAttr.stAttrH264e.u32PicHeight = 0x10000;
+		res(c, "huge picture", MI_VENC_SetChnAttr(c->dev, c->id, &at));
+		MI_VENC_GetChnAttr(c->dev, c->id, &at);
+		at.stVeAttr.stAttrH264e.u32PicHeight = c->h * 2;
+		res(c, "high picture", MI_VENC_SetChnAttr(c->dev, c->id, &at));
+	}
+	fd = open("/dev/mi_venc", O_RDWR);
+	raw(c, "head of no pool", fd, _IOWR('i', 57, struct head), &h);
+	raw(c, "release of no pool", fd, _IOW('i', 60, rel), &rel);
+	raw(c, "frame of no pool", fd, _IOW('i', 69, rel), &rel);
+}
+
 static void op(char *s)
 {
 	char *cmd = s, *arg, *val;
@@ -504,6 +557,8 @@ static void op(char *s)
 		res(c, "Query", MI_VENC_Query(c->dev, c->id, &v));
 		printf("VENC c%d left %u %u %u packs %u\n", c->id, v.u32LeftPics, v.u32LeftStreamBytes, v.u32LeftStreamFrames,
 		       v.u32CurPacks);
+	} else if (!strcmp(cmd, "badargs")) {
+		badargs(c);
 	} else if (!strcmp(cmd, "sleep")) {
 		usleep(a[0] * 1000);
 	} else {
@@ -527,7 +582,7 @@ int main(int argc, char **argv)
 				"  new:0:h264|h265|jpeg:WxH:cbr|vbr|fixqp|avbr|ubr|cvbr:KBIT_OR_QP:GOP:FPS   create   start   stop   reset   del\n"
 				"  enc:01:N   get   idr:0:INSTANT   size:0:WxH   rc:0:MODE,KBIT_OR_QP,GOP,FPS   crop:0:X,Y,W,H\n"
 				"  roi:0:IDX,ON,ABS,QP,X,Y,W,H   bg   slice   trans   entropy   dblk   vui   jpeg:0:Q,MCU   qp:0:MAX,MIN,DELTA\n"
-				"  ref   refresh   breath   lost   super   prio   maxstream   user:0:TEXT   adv   map   histo   src   stat   sleep:0:MS\n");
+				"  ref   refresh   breath   lost   super   prio   maxstream   user:0:TEXT   adv   map   histo   src   stat   badargs   sleep:0:MS\n");
 			return 2;
 		}
 	}

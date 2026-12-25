@@ -30,6 +30,7 @@ MI_BOOL IS_PRINT_MATCH_venc(int level, const char *file, const char *func);
 #define MI_VENC_MAX(a, b) ((a) > (b) ? (a) : (b))
 
 #define MI_VENC_MAX_CHN_NUM         8
+#define MI_VENC_RESET_TRY_CNT       10
 #define MI_VENC_H26X_TIMEOUT_MS     1000
 #define MI_VENC_JPEG_TIMEOUT_MS     800
 #define MI_VENC_DEFAULT_GRADIENT    0x40000
@@ -998,6 +999,7 @@ DROP:
         CamOsMemset(pstEncBufs, 0, sizeof(MI_VENC_IMPL_InOutBuf_t));
         pstEncBufs->bDropFrame  = TRUE;
         pstEncBufs->u16FrameIdx = (pstInputTask->pastInputPortBufInfo[0]->u32SequenceNumber & 0xFF) | (pstChnRes->u8SclChnId << 8);
+        MI_VENC_CORE_InitDropTaskInfo(pstChnRes);
         pstDevRes->pstHalDevCb->EncodeOneFrame(pstChnRes->hInst, pstEncBufs);
         CamOsAtomicIncReturn(&pstChnRes->stAtomTaskCnt);
         CamOsAtomicIncReturn(&pstDevRes->stAtomTaskCnt);
@@ -1054,7 +1056,7 @@ MI_S32 MI_VENC_PASS_BarrierInputTask(MHAL_CMDQ_CmdqInterface_t *pstMHALCMDQ, mi_
     MI_VENC_CORE_ChnRes_t *pstChnRes;
     MI_VENC_CORE_DevRes_t *pstDevRes = (MI_VENC_CORE_DevRes_t *)pUsrData;
     MI_S32                 s32ChnTaskCnt;
-    MI_U32                 u32ChnId = pstInputTask->u16ChnId;
+    MI_U32                 u32ChnId;
 
     s32Ret = _MI_VENC_PASS_CheckInputTaskParam(pstMHALCMDQ, pstInputTask, pstDevRes, pstDevRes);
     if (s32Ret)
@@ -1062,6 +1064,7 @@ MI_S32 MI_VENC_PASS_BarrierInputTask(MHAL_CMDQ_CmdqInterface_t *pstMHALCMDQ, mi_
         DBG_ERR(1343, "Invalid InputParam 0x%x\n", s32Ret);
         return s32Ret;
     }
+    u32ChnId  = pstInputTask->u16ChnId;
     pstChnRes = MI_VENC_CORE_GetChnResHandle(pstDevRes->u32DevId, u32ChnId);
     MI_VENC_DEBUG_EndRecordStatTimeIntvl(pstDevRes->u32DevId, u32ChnId, E_MI_VENC_FLOW_ID_ENQUEUE_TO_BARRIER);
     MI_VENC_DEBUG_AutoUpdateStatTimeIntvl(pstDevRes->u32DevId, u32ChnId, E_MI_VENC_FLOW_ID_BARRIER_TO_BARRIER);
@@ -1107,6 +1110,7 @@ mi_sys_TaskStatus_e MI_VENC_PASS_CheckInputTaskStatus(MHAL_CMDQ_CmdqInterface_t 
     CamOsTimespec_t                stCheckTime;
     MI_U64                         u64RunningMillsec;
     MI_U32                         u32SmoothTimeoutMS;
+    MI_U32                         u32FrameTimeoutMS;
     MI_SYS_FrameData_PhySignalType ePhylayoutType;
 
     s32Ret = _MI_VENC_PASS_CheckInputTaskParam(pstMHALCMDQ, pstInputTask, pstDevRes, pstDevRes);
@@ -1127,7 +1131,7 @@ mi_sys_TaskStatus_e MI_VENC_PASS_CheckInputTaskStatus(MHAL_CMDQ_CmdqInterface_t 
     MI_VENC_DEBUG_StartRecordStatTimeIntvl(pstDevRes->u32DevId, u32ChnId, E_MI_VENC_FLOW_ID_CHECK);
     MI_VENC_DEV_LOCK(pstDevRes);
     CamOsMutexLock(&pstChnRes->semLock);
-    pstTaskInfo = CAM_OS_LIST_ENTRY(pstChnRes->list_head_task_info.pNext, MI_VENC_CORE_TaskInfo_t, list_entry_task_info);
+    pstTaskInfo = MI_VENC_CORE_GetFirstTaskInfo(pstChnRes);
     if (pstChnRes->bStart != TRUE)
     {
         goto DROP;
@@ -1138,6 +1142,9 @@ mi_sys_TaskStatus_e MI_VENC_PASS_CheckInputTaskStatus(MHAL_CMDQ_CmdqInterface_t 
         goto DROP;
     }
     u32InputTaskTimeOutMS = MI_VENC_CORE_IsH26xDevice(pstDevRes->u32DevId) ? MI_VENC_H26X_TIMEOUT_MS : MI_VENC_JPEG_TIMEOUT_MS;
+    u32FrameTimeoutMS     = pstChnRes->stFrcStat.stFrmRate.u32Num
+                                ? pstChnRes->stFrcStat.stFrmRate.u32Den * 8000 / pstChnRes->stFrcStat.stFrmRate.u32Num
+                                : 0;
     u32SmoothTimeoutMS    = MI_VENC_CORE_GetSmoothEncodeTime(pstChnRes) ? MI_VENC_CORE_GetSmoothEncodeTime(pstChnRes) * 2 : u32InputTaskTimeOutMS;
     CamOsGetMonotonicTime(&stCheckTime);
     u64RunningMillsec = CamOsTimeDiff(&pstTaskInfo->stEnqueTime, &stCheckTime, CAM_OS_TIME_DIFF_MS);
@@ -1184,8 +1191,7 @@ mi_sys_TaskStatus_e MI_VENC_PASS_CheckInputTaskStatus(MHAL_CMDQ_CmdqInterface_t 
             MI_VENC_DEBUG_UpdateForceResetFrameCount(pstDevRes->u32DevId, pstChnRes->u32ChnId);
 
             if ((u64RunningMillsec >= MI_VENC_MAX(u32InputTaskTimeOutMS, u32SmoothTimeoutMS) && ePhylayoutType == NORMAL_FRAME_DATA)
-                || u64RunningMillsec >= MI_VENC_MAX(pstChnRes->stFrcStat.stFrmRate.u32Den * 8000 / pstChnRes->stFrcStat.stFrmRate.u32Num,
-                                                    MI_VENC_MAX(u32InputTaskTimeOutMS, u32SmoothTimeoutMS))
+                || u64RunningMillsec >= MI_VENC_MAX(u32FrameTimeoutMS, MI_VENC_MAX(u32InputTaskTimeOutMS, u32SmoothTimeoutMS))
                 || MI_VENC_DEBUG_NeedForceReset(pstDevRes->u32DevId, pstChnRes->u32ChnId))
             {
                 DBG_WRN(1520,
@@ -1234,7 +1240,7 @@ mi_sys_TaskStatus_e MI_VENC_PASS_CheckInputTaskStatus(MHAL_CMDQ_CmdqInterface_t 
         pstTaskInfo->eBufState = E_MI_VENC_BUFSTATE_RECOVER;
         goto CANCEL_RECORD;
     }
-    DBG_WRN(1609, "dev%u chn%u wait process done MillsecAfterTaskEnqueued[%llu, %u]\n", pstDevRes->u32DevId, u32ChnId, u64RunningMillsec,
+    DBG_WRN(1609, "dev%u chn%u wait process done MillsecAfterTaskEnqueued[%llu, %llu]\n", pstDevRes->u32DevId, u32ChnId, u64RunningMillsec,
             u64MillsecAfterTaskEnqueued);
 RUNNING:
     eTaskStatus = E_MI_SYS_TASK_RUNING;
@@ -1298,6 +1304,7 @@ mi_sys_TaskStatus_e MI_VENC_PASS_DequeueInputTask(MHAL_CMDQ_CmdqInterface_t *pst
     MI_VENC_CORE_TaskInfo_t *     n;
     MI_BOOL                       bAfterCurrentTask = FALSE;
     MI_S32                        s32DevTaskCnt;
+    MI_U32                        u32ResetTry;
     MI_VENC_DRVCFG_HalDevCb_t *   pstHalDevCb;
     MI_VENC_IMPL_InstanceStatus_e eInstanceStatus = E_MI_VENC_IMPL_TASK_IDLE;
 
@@ -1315,11 +1322,16 @@ mi_sys_TaskStatus_e MI_VENC_PASS_DequeueInputTask(MHAL_CMDQ_CmdqInterface_t *pst
     MI_VENC_DEBUG_StartRecordStatTimeIntvl(pstDevRes->u32DevId, u32ChnId, E_MI_VENC_FLOW_ID_DEQUEUE);
     MI_VENC_DEV_LOCK(pstDevRes);
     CamOsMutexLock(&pstChnRes->semLock);
+    pstTaskInfo = MI_VENC_CORE_GetFirstTaskInfo(pstChnRes);
     if (pstChnRes->bStart != TRUE)
     {
         MI_VENC_INFO(1716, "ms[%lld] dev%u chn%u stop\n", MI_VENC_BOOT_TIME_MS(), pstDevRes->u32DevId, u32ChnId);
         pstChnRes->u8ProcRewindPos = 1;
         goto DROP;
+    }
+    if (pstChnRes->u8ProcDropInputPos == 1 && (pstDevRes->bProcessTimeout == TRUE || pstDevRes->bWaitSmallReset == TRUE))
+    {
+        pstChnRes->u8ProcDropInputPos = 0;
     }
     if (pstChnRes->u8ProcDropInputPos == 1)
     {
@@ -1332,7 +1344,6 @@ mi_sys_TaskStatus_e MI_VENC_PASS_DequeueInputTask(MHAL_CMDQ_CmdqInterface_t *pst
         MI_VENC_DEV_UNLOCK(pstDevRes);
         return E_MI_SYS_TASK_DROP;
     }
-    pstTaskInfo = CAM_OS_LIST_ENTRY(pstChnRes->list_head_task_info.pNext, MI_VENC_CORE_TaskInfo_t, list_entry_task_info);
     if (pstTaskInfo->eBufState == E_MI_VENC_BUFSTATE_RECOVER || pstDevRes->bWaitSmallReset == TRUE || pstDevRes->bProcessTimeout == TRUE
         || pstDevRes->bWaitBigReset == TRUE)
     {
@@ -1601,16 +1612,16 @@ DROP:
                 {
                     MI_VENC_CORE_StreamOffAllChannel(pstDevRes, pstChnRes);
                 }
-                if (pstHalDevCb->DevReset)
+                for (u32ResetTry = 0; pstHalDevCb->DevReset && u32ResetTry < MI_VENC_RESET_TRY_CNT; u32ResetTry++)
                 {
                     s32Ret = pstHalDevCb->DevReset(pstDevRes->hHalDev, &eResetResult);
-                }
-                if (s32Ret)
-                {
+                    if (!s32Ret)
+                    {
+                        break;
+                    }
                     DBG_ERR(2126, "unable to reset HW, error code:0x%x, try again\n", s32Ret);
                     CamOsMsSleepInterruptible(MI_VENC_RESET_RETRY_WAIT_MS);
                     pstChnRes->u8ProcRewindPos = 11;
-                    goto DROP;
                 }
                 if (s32DevTaskCnt == 1 && pstDevRes->bProcessTimeout == TRUE)
                 {
@@ -1769,6 +1780,7 @@ MI_S32 MI_VENC_PASS_OnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChn
     MI_SYS_BindType_e          eBindType;
     MI_S32                     s32NumRealtimeBind;
     MI_S32                     s32NumFrameBaseBind;
+    MI_BOOL                    bRingCounted = FALSE;
 
     if (pstChnCurInputPort->u16ChnId >= MI_VENC_MAX_CHN_NUM)
     {
@@ -1806,7 +1818,8 @@ MI_S32 MI_VENC_PASS_OnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChn
         else if ((eBindType != E_MI_SYS_BIND_TYPE_FRAME_BASE && s32NumFrameBaseBind)
                  || (eBindType != E_MI_SYS_BIND_TYPE_REALTIME && s32NumRealtimeBind))
         {
-            DBG_ERR(2403, "dev%u mix bind error(frame%d, realtime%d),bindtype%d\n", pstChnCurInputPort->u8DevId, eBindType);
+            DBG_ERR(2403, "dev%u mix bind error(frame%d, realtime%d),bindtype%d\n", pstChnCurInputPort->u8DevId, s32NumFrameBaseBind,
+                    s32NumRealtimeBind, eBindType);
             goto EXIT_ERR;
         }
     }
@@ -1842,6 +1855,12 @@ MI_S32 MI_VENC_PASS_OnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChn
             DBG_ERR(2443, "jpeg device don't support ring bind\n");
             goto EXIT_ERR;
         }
+        if ((pstChnRes->u32SetParam & MI_VENC_PARAM_CROP) || pstChnRes->stCrop.bEnable)
+        {
+            DBG_ERR(2536, "dev%u chn%u don't support crop in bindtype:%u\n", pstChnCurInputPort->u8DevId, pstChnCurInputPort->u16ChnId,
+                    eBindType);
+            goto EXIT_ERR;
+        }
         if (pstChnPeerOutputPort->eModId == E_MI_MODULE_ID_SCL)
         {
             MI_VENC_DEV_LOCK(pstDevRes);
@@ -1850,7 +1869,7 @@ MI_S32 MI_VENC_PASS_OnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChn
                     || pstChnPeerOutputPort->u8DevId != pstDevRes->stChnPeerOutputPort.u8DevId
                     || pstChnPeerOutputPort->u8PassId != pstDevRes->stChnPeerOutputPort.u8PassId
                     || pstChnPeerOutputPort->u8PortId != pstDevRes->stChnPeerOutputPort.u8PortId
-                    || (pstDevRes->u64SclRingChnBitmap & (1 << pstChnPeerOutputPort->u16ChnId))))
+                    || (pstDevRes->u64SclRingChnBitmap & (1ULL << pstChnPeerOutputPort->u16ChnId))))
             {
                 DBG_ERR(2458,
                         "need to hw ring with same device, cur:mod%u dev%u chn%u pass%u port%u prev:mod%u dev%u chn%u pass%u port%u  "
@@ -1869,9 +1888,10 @@ MI_S32 MI_VENC_PASS_OnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChn
             pstChnRes->u8SclChnId          = pstChnPeerOutputPort->u16ChnId;
             pstDevRes->stChnPeerOutputPort = *pstChnPeerOutputPort;
             CamOsAtomicIncReturn(&pstDevRes->stAtomRingMode);
+            bRingCounted = TRUE;
             if (pstChnRes->bStart)
             {
-                pstDevRes->u64SclRingChnBitmap |= 1 << pstChnPeerOutputPort->u16ChnId;
+                pstDevRes->u64SclRingChnBitmap |= 1ULL << pstChnPeerOutputPort->u16ChnId;
             }
             MI_VENC_DEV_UNLOCK(pstDevRes);
         }
@@ -1908,12 +1928,6 @@ MI_S32 MI_VENC_PASS_OnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChn
         else
         {
             DBG_ERR(2529, "don't support hw ring with mod%u\n", pstChnPeerOutputPort->eModId);
-            goto EXIT_ERR;
-        }
-        if ((pstChnRes->u32SetParam & MI_VENC_PARAM_CROP) || pstChnRes->stCrop.bEnable)
-        {
-            DBG_ERR(2536, "dev%u chn%u don't support crop in bindtype:%u\n", pstChnCurInputPort->u8DevId, pstChnCurInputPort->u16ChnId,
-                    eBindType);
             goto EXIT_ERR;
         }
     }
@@ -1971,6 +1985,17 @@ MI_S32 MI_VENC_PASS_OnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChn
     return s32Ret;
 
 EXIT_ERR:
+    if (bRingCounted)
+    {
+        MI_VENC_DEV_LOCK(pstDevRes);
+        CamOsAtomicDecReturn(&pstDevRes->stAtomRingMode);
+        pstDevRes->u64SclRingChnBitmap &= ~(1ULL << pstChnPeerOutputPort->u16ChnId);
+        if (pstHalDevCb->SetInputMode)
+        {
+            pstHalDevCb->SetInputMode(pstChnRes->hInst, E_MI_VENC_IMPL_INPUT_NORMAL);
+        }
+        MI_VENC_DEV_UNLOCK(pstDevRes);
+    }
     CamOsMutexUnlock(&pstChnRes->semLock);
     return E_MI_ERR_FAILED;
 }
@@ -2026,7 +2051,7 @@ MI_S32 MI_VENC_PASS_OnUnBindInputPortPost(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_B
         }
         MI_VENC_DEV_LOCK(pstDevRes);
         CamOsAtomicDecReturn(&pstDevRes->stAtomRingMode);
-        pstDevRes->u64SclRingChnBitmap &= ~(1 << pstChnPeerOutputPort->u16ChnId);
+        pstDevRes->u64SclRingChnBitmap &= ~(1ULL << pstChnPeerOutputPort->u16ChnId);
         if (!pstDevRes->u64SclRingChnBitmap)
         {
             CamOsMemset(&pstDevRes->stChnPeerOutputPort, 0, sizeof(pstDevRes->stChnPeerOutputPort));
@@ -2043,18 +2068,21 @@ MI_S32 MI_VENC_PASS_OnUnBindInputPortPost(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_B
         if (!pstPrevChnRes || !pstPrevChnRes->bCreate)
         {
             DBG_ERR(2708, "dev%u chn%u has not created\n", pstChnPeerOutputPort->u8DevId, pstChnPeerOutputPort->u16ChnId);
-            goto EXIT;
+            pstChnRes->pstPrevChnRes = NULL;
         }
-        CamOsMutexUnlock(&pstChnRes->semLock);
-        CamOsMutexLock(&pstPrevChnRes->semLock);
-        CamOsMutexLock(&pstChnRes->semLock);
-        pstChnRes->pstPrevChnRes     = NULL;
-        pstPrevChnRes->pstNextChnRes = NULL;
-        if (pstHalDevCb->SetBindNextInst)
+        else
         {
-            pstHalDevCb->SetBindNextInst(pstPrevChnRes->hInst, FALSE, pstChnRes->hInst);
+            CamOsMutexUnlock(&pstChnRes->semLock);
+            CamOsMutexLock(&pstPrevChnRes->semLock);
+            CamOsMutexLock(&pstChnRes->semLock);
+            pstChnRes->pstPrevChnRes     = NULL;
+            pstPrevChnRes->pstNextChnRes = NULL;
+            if (pstHalDevCb->SetBindNextInst)
+            {
+                pstHalDevCb->SetBindNextInst(pstPrevChnRes->hInst, FALSE, pstChnRes->hInst);
+            }
+            CamOsMutexUnlock(&pstPrevChnRes->semLock);
         }
-        CamOsMutexUnlock(&pstPrevChnRes->semLock);
     }
     if (MI_VENC_CORE_IsJpegDevice(pstDevRes->u32DevId) && !CamOsAtomicRead(&pstChnRes->pstDevRes->stAtomNumRealtimeBind))
     {
@@ -2064,7 +2092,6 @@ MI_S32 MI_VENC_PASS_OnUnBindInputPortPost(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_B
     }
     pstChnRes->bBind     = FALSE;
     pstChnRes->eBindType = E_MI_SYS_BIND_TYPE_FRAME_BASE;
-EXIT:
     CamOsMutexUnlock(&pstChnRes->semLock);
     return MI_SUCCESS;
 }
@@ -2105,7 +2132,7 @@ MI_U32 MI_VENC_PASS_OnInputPortFrcChanged(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_B
     CamOsMutexLock(&pstChnRes->semLock);
     MI_VENC_INFO(2820, "ms[%lld] InputPort(%d %d %d %d %d) frc:(num:%d den:%d div:%d)\n", MI_VENC_BOOT_TIME_MS(), pstChnCurInputPort->eModId,
                  pstChnCurInputPort->u8DevId, pstChnCurInputPort->u16ChnId, pstChnCurInputPort->u8PassId, pstChnCurInputPort->u8PortId,
-                 pstFRC->u32Num, pstFRC->u32Den, pstFRC->u32Num / pstFRC->u32Den);
+                 pstFRC->u32Num, pstFRC->u32Den, pstFRC->u32Den ? pstFRC->u32Num / pstFRC->u32Den : 0);
     if (!MI_VENC_DEBUG_IsFrcChangedDumpMode(pstChnCurInputPort->u8DevId, pstChnCurInputPort->u16ChnId) && pstFRC->u32Den && pstFRC->u32Num)
     {
         MI_U32 u32InputFps;
@@ -2214,6 +2241,7 @@ MI_S32 MI_VENC_PASS_OnSuspend(MI_SYS_DRV_HANDLE hDrvHandle, MI_U8 u8PassId, MHAL
         if (s32Ret)
         {
             DBG_ERR(2965, "dev:%u rgn suspend failed, return 0x%x\n", pstDevRes->u32DevId, s32Ret);
+            pstDevRes->pstHalDevCb->Resume(pstDevRes->hHalDev);
             goto EXIT;
         }
     }
@@ -2313,9 +2341,13 @@ MI_U32 MI_VENC_PASS_ResetDevPass(MI_SYS_DRV_HANDLE hDrvHandle, MHAL_CMDQ_CmdqInt
     MI_VENC_CORE_DevRes_t *    pstDevRes = (MI_VENC_CORE_DevRes_t *)pUsrData;
     MI_VENC_DRVCFG_HalDevCb_t *pstHalDevCb;
     MI_VENC_IMPL_ResetResult_e eResetResult;
-    MI_VENC_CORE_TaskInfo_t *  pstTaskInfo =
-        CAM_OS_LIST_ENTRY(pstDevRes->list_head_task_info_of_device.pNext, MI_VENC_CORE_TaskInfo_t, list_entry_task_info_of_device);
+    MI_VENC_CORE_TaskInfo_t *  pstTaskInfo;
 
+    if (CAM_OS_LIST_EMPTY(&pstDevRes->list_head_task_info_of_device))
+    {
+        return MI_SUCCESS;
+    }
+    pstTaskInfo = CAM_OS_LIST_ENTRY(pstDevRes->list_head_task_info_of_device.pNext, MI_VENC_CORE_TaskInfo_t, list_entry_task_info_of_device);
     s32Ret = _MI_VENC_PASS_CheckTaskInfoParam(pstMHALCMDQ, pstTaskInfo, pstDevRes, pstDevRes);
     if (s32Ret)
     {
