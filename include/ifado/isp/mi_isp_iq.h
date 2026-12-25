@@ -81,6 +81,10 @@ MI_S32 MI_ISP_IQ_SetSaturation(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_Saturatio
 MI_S32 MI_ISP_IQ_GetSaturation(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_SaturationType_t *data);
 MI_S32 MI_ISP_IQ_SetHue(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_HueType_t *data);
 MI_S32 MI_ISP_IQ_GetHue(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_HueType_t *data);
+MI_S32 MI_ISP_IQ_SetDecompress(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_DecompressType_t *data);
+MI_S32 MI_ISP_IQ_GetDecompress(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_DecompressType_t *data);
+MI_S32 MI_ISP_IQ_SetHsvByIso(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_HsvByIsoType_t *data);
+MI_S32 MI_ISP_IQ_GetHsvByIso(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_HsvByIsoType_t *data);
 MI_S32 MI_ISP_IQ_SetDefog(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_DefogType_t *data);
 MI_S32 MI_ISP_IQ_GetDefog(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_DefogType_t *data);
 MI_S32 MI_ISP_IQ_SetRgbMatrix(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_RgbMatrixType_t *data);
@@ -227,6 +231,8 @@ MI_S32 MI_ISP_IQ_SetDarkFrameCall(MI_U32 DevId, MI_U32 Channel, MI_U8 *param_ary
 MI_S32 MI_ISP_IQ_SetDynamicDpCall(MI_U32 DevId, MI_U32 Channel, MI_U8 *param_ary[], MI_U8 param_num);
 MI_S32 MI_ISP_IQ_SetDynamicDpClusterCall(MI_U32 DevId, MI_U32 Channel, MI_U8 *param_ary[], MI_U8 param_num);
 MI_S32 MI_ISP_IQ_SetCrossTalkCall(MI_U32 DevId, MI_U32 Channel, MI_U8 *param_ary[], MI_U8 param_num);
+MI_S32 MI_ISP_IQ_SetDecompressCall(MI_U32 DevId, MI_U32 Channel, MI_U8 *param_ary[], MI_U8 param_num);
+MI_S32 MI_ISP_IQ_SetHsvByIsoCall(MI_U32 DevId, MI_U32 Channel, MI_U8 *param_ary[], MI_U8 param_num);
 MI_S32 MI_ISP_IQ_SetFalseColorCall(MI_U32 DevId, MI_U32 Channel, MI_U8 *param_ary[], MI_U8 param_num);
 MI_S32 MI_ISP_IQ_SetDobcCall(MI_U32 DevId, MI_U32 Channel, MI_U8 *param_ary[], MI_U8 param_num);
 MI_S32 MI_ISP_IQ_SetObcCall(MI_U32 DevId, MI_U32 Channel, MI_U8 *param_ary[], MI_U8 param_num);

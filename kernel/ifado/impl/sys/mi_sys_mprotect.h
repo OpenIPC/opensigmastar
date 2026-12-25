@@ -22,7 +22,7 @@ struct MI_SYS_Mprotect_Range_s
     long long unsigned int start_cpu_bus_pa;
     long long unsigned int length;
     struct CamOsListHead_t list_node;
-    MI_U16 au16ProtectId[65];
+    MI_U16 au16ProtectId[17];
 };
 
 typedef struct MI_SYS_Mprotect_Range_s MI_SYS_Mprotect_Range_t;
@@ -52,5 +52,13 @@ int MI_SYS_Mprotect_ResumeMiuProtect(void);
 int MI_SYS_Mprotect_GetIdleBlockIndx(int miu_index, MI_BOOL bNeedMmuBlock);
 
 MI_BOOL MI_SYS_Mprotect_SetAccessFromVpaOnly(int miu_block_id, long long unsigned int start, long long unsigned int end, int flag);
+
+MI_S32 MI_SYS_Mprotect_setMiuProtectMMa(MI_U8 *pu8MmaHeapName, MI_U32 *au32ClientId, MI_U32 u32ClientIdNum, int flag);
+
+MI_S32 MI_SYS_Mprotect_SetMiuProtect(unsigned char miu_number, unsigned char miu_block_id, char *pu8ProtectId, long long unsigned int start, long long unsigned int end, int flag);
+
+void MI_SYS_MProtect_GetMiuInfo(MI_BOOL *bMiuProtectEnabled, MI_BOOL *bKprotectEnabled, MI_SYS_Mprotect_Ranges_t **pstKranges);
+
+void MI_SYS_Mprotect_CpuBusAddrToMiuOffset(long long unsigned int cpu_bus_addr, unsigned int *miu, long unsigned int *offset);
 
 #endif

@@ -73,6 +73,16 @@ struct MI_SYS_Buf_Queue_s
 
 typedef struct MI_SYS_Buf_Queue_s MI_SYS_Buf_Queue_t;
 
+MI_SYS_USER_MAP_CTX MI_SYS_Buf_GetCurUserMapCtx(void);
+
+void generic_allocation_on_ref(struct MI_SYS_BufferAllocation_s *pstBufAllocation);
+
+void generic_allocation_on_unref(struct MI_SYS_BufferAllocation_s *pstBufAllocation);
+
+MI_S32 generic_allocator_on_ref(struct mi_sys_Allocator_s *pstAllocator);
+
+MI_S32 generic_allocator_on_unref(struct mi_sys_Allocator_s *pstAllocator);
+
 void generic_allocation_init(MI_SYS_BufferAllocation_t *pstBufAllocation, buf_allocation_ops_t *ops);
 
 void generic_allocator_init(mi_sys_Allocator_t *pstAllocator, buf_allocator_ops_t *ops);

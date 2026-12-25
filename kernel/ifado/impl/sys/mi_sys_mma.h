@@ -27,4 +27,14 @@ MI_S32 MI_SYS_Mma_Free(MI_PHY phyAddr);
 
 MI_S32 MI_SYS_Mma_AllocSubHeap(MI_SYS_ModDev_t *pstModDev, MI_U8 *pu8MmaHeapName, MS_U32 u32MmaHeapNameSize, MI_U32 u32MmaSize);
 
+MI_BOOL MI_SYS_Mma_PhyAddrIsInMmaHeapRange(MI_PHY phyAddr, MI_U32 u32Size);
+
+MI_S32 MI_SYS_Mma_ConfigChnPortBufPrivateHeap(MI_ModuleId_e eModule, MI_U8 u8DevId, MI_U16 u16ChnId, MI_U8 u8Port, MI_U8 *u8MMAHeapName, MI_U32 u32PrivateHeapSize);
+
+MI_S32 MI_SYS_Mma_ConfigEarlyInitPrivateHeap(MI_ModuleId_e eModule, MI_U8 u8DevId, MI_U16 u16ChnId, MI_U8 u8Port, MI_U8 *u8MMAHeapName, MI_U32 u32PrivateHeapSize);
+
+MI_S32 MI_SYS_Mma_ConfigEarlyInitChnPortBufPrivateHeap(MI_ModuleId_e eModule, MI_U8 u8DevId, MI_U16 u16ChnId, MI_U8 u8Port);
+
+MI_S32 MI_SYS_Mma_ConfigModDevRingPrivateHeap(MI_ModuleId_e eModule, MI_U8 u8DevId, MI_U8 *u8MMAHeapName, MI_BOOL bCreate, MI_U16 u16MaxWidth, MI_U16 u16MaxHeight, MI_U16 u16RingLine);
+
 #endif

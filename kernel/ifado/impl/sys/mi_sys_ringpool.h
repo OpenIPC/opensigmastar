@@ -53,4 +53,44 @@ struct MI_SYS_Ringpool_Res_s
 
 typedef struct MI_SYS_Ringpool_Res_s MI_SYS_Ringpool_Res_t;
 
+MI_S32 MI_SYS_Ringpool_Create(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_S16 s16ChnId, MI_U8 *strMMAHeapName, MI_U8 *strRingPoolName, MI_SYS_RingPool_Config_t *pstRingPoolConfig, MI_SYS_RINGPOOL_HANDLE *pHandle);
+
+MI_S32 MI_SYS_Ringpool_Destory(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_S16 s16ChnId, MI_SYS_RINGPOOL_HANDLE handle);
+
+MI_S32 MI_SYS_Ringpool_EnsureTailSpaceInISR(MI_SYS_RINGPOOL_HANDLE handle, MI_SYS_RingPool_Record_t *pNextFreeSpace, MI_SYS_RingPool_Record_t *pPrevFreeSpace, MI_BOOL bPosRest);
+
+MI_S32 MI_SYS_Ringpool_EnsureTailSpaceTimeout(MI_SYS_RINGPOOL_HANDLE handle, MI_U32 u32MaxMsToWait, MI_SYS_RingPool_Record_t *pNextFreeSpace, MI_SYS_RingPool_Record_t *pPrevFreeSpace, MI_BOOL bPosRest);
+
+MI_S32 MI_SYS_Ringpool_GetHeadRecordInISR(MI_SYS_RINGPOOL_HANDLE handle, MI_S16 s16ChnId, MI_SYS_RingPool_Record_t *pNextContentRecord, MI_BOOL bReadFlag);
+
+MI_S32 MI_SYS_Ringpool_GetHeadRecordTimeout(MI_SYS_RINGPOOL_HANDLE handle, MI_S16 s16ChnId, MI_SYS_RingPool_Record_t *pNextContentRecord, MI_BOOL bReadFlag, MI_U32 u32MaxMsToWait);
+
+MI_S32 MI_SYS_Ringpool_PutHeadRecordTimeout(MI_SYS_RINGPOOL_HANDLE handle, MI_S16 s16ChnId, MI_SYS_RingPool_Record_t *pNextContentRecord, MI_BOOL bReadFlag, MI_U32 u32MaxMsToWait);
+
+MI_S32 MI_SYS_Ringpool_PutHeadRecordWithPATimeout(MI_SYS_RINGPOOL_HANDLE handle, MI_S16 s16ChnId, MI_U64 PA, MI_BOOL bReadFlag, MI_U32 u32MaxMsToWait);
+
+MI_S32 MI_SYS_Ringpool_GetHeadRecordUnrelease(MI_SYS_RINGPOOL_HANDLE handle, MI_S16 s16ChnId, MI_SYS_RingPool_Record_t *pNextContentRecord, MI_BOOL bReadFlag, MI_U32 u32MaxMsToWait);
+
+MI_S32 MI_SYS_Ringpool_ReleaseHeadRecord(MI_SYS_RINGPOOL_HANDLE handle, MI_S16 s16ChnId, MI_BOOL bFromISR);
+
+MI_S32 MI_SYS_Ringpool_GetRecordTotalNum(MI_SYS_RINGPOOL_HANDLE handle, MI_S16 s16ChnId, MI_BOOL bFromISR, MI_U32 *pu32Num);
+
+MI_S32 MI_SYS_Ringpool_GetRecordUnreadNum(MI_SYS_RINGPOOL_HANDLE handle, MI_S16 s16ChnId, MI_BOOL bFromISR, MI_U32 *pu32Num);
+
+MI_S32 MI_SYS_Ringpool_GetHeadRecordTotalNum(MI_SYS_RINGPOOL_HANDLE handle, MI_S16 s16ChnId, MI_BOOL bFromISR, MI_U32 *pu32Num);
+
+MI_S32 MI_SYS_Ringpool_AppendTailContentTailRecord(MI_SYS_RINGPOOL_HANDLE handle, MI_S16 s16ChnId, MI_BOOL bFromISR, MI_BOOL bContentClosed, MI_SYS_RingPool_Record_t *pNextContentRecord);
+
+MI_S32 MI_SYS_Ringpool_CancelUnFinishedTailRecord(MI_SYS_RINGPOOL_HANDLE handle, MI_SYS_RingPool_Record_t *pNextFreeSpace, MI_BOOL bFromISR, MI_BOOL bLock);
+
+MI_S32 MI_SYS_Ringpool_ReleaseTailRecord(MI_SYS_RINGPOOL_HANDLE handle, MI_BOOL bFromISR);
+
+MI_S32 MI_SYS_Ringpool_GetTotalSpace(MI_SYS_RINGPOOL_HANDLE handle, MI_SYS_RingPool_Record_t *pNextFreeSpace);
+
+MI_S32 MI_SYS_Ringpool_DumpRecordInfo(MI_SYS_RINGPOOL_HANDLE handle);
+
+MI_S32 MI_SYS_Ringpool_SetRecordMinAllocSize(MI_SYS_RINGPOOL_HANDLE handle, MI_U32 u32MinAllocSize);
+
+MI_S32 MI_SYS_Ringpool_ModifyStreamStartPa(MI_SYS_RINGPOOL_HANDLE handle, MI_PHY phyStreamStartPa, MI_PHY phyNewPa);
+
 #endif

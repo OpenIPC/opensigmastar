@@ -162,7 +162,7 @@ struct MI_ISP_IoctlGetAllMhalChnId_s
     MI_ISP_DEV DevId;
     MI_ISP_CHANNEL ChnId;
     MI_U32 u32MhalChnNum;
-    MI_U32 au32MhalChnId[8];
+    MI_U32 au32MhalChnId[2];
 };
 
 typedef struct MI_ISP_IoctlGetAllMhalChnId_s MI_ISP_IoctlGetAllMhalChnId_t;

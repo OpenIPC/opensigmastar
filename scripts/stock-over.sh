@@ -11,8 +11,6 @@ here=$(dirname "$0")
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-mod=$(basename "$IN" .ko)
 sh "$here/ko2obj.sh" "$OBJCOPY" stock "$IN" "$tmp/a.o"
-"$OBJCOPY" --redefine-sym "_stock_${mod}_init=init_module" \
-	--redefine-sym "_stock_${mod}_exit=cleanup_module" "$tmp/a.o" "$tmp/b.o"
+"$OBJCOPY" -R __ksymtab -R .rel__ksymtab -R __ksymtab_strings -R __param -R .rel__param -w -N '__ksymtab_*' -N '__crc_*' "$tmp/a.o" "$tmp/b.o"
 sh "$here/weaken.sh" "$NM" "$OBJCOPY" "$tmp/b.o" "$OUT" "$@"
