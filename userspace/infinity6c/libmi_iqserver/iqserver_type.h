@@ -3,6 +3,9 @@
 
 #include "mi_common_datatype.h"
 #include "mi_sys_datatype.h"
+#ifdef IQSERVER_ISP_TYPES
+#include "mi_isp_hw_dep_datatype.h"
+#endif
 
 typedef enum
 {
@@ -92,6 +95,7 @@ typedef enum
     E_MI_IQSERVER_PROTOCOL_UART,
 } MI_IQSERVER_ProtocolType_e;
 
+#ifndef IQSERVER_ISP_TYPES
 typedef enum
 {
     eRawStoreNode_P0HEAD,
@@ -103,6 +107,7 @@ typedef enum
     eRawStoreNode_ISPOUT_BEFORE_YEE,
     eRawStoreNode_RGBIR_IR_ONLY,
 } CameraRawStoreNode_e;
+#endif
 
 typedef struct MI_IQSERVER_CmdResponse_s
 {
@@ -178,6 +183,7 @@ typedef struct MI_IQSERVER_SensorInfo_s
     MI_SYS_DataPrecision_e precision;
 } MI_IQSERVER_SensorInfo_t;
 
+#ifndef IQSERVER_ISP_TYPES
 typedef struct MI_ISP_API_CHANNEL_ID_TYPE_s
 {
     MI_U32 u32ChannelID;
@@ -187,6 +193,7 @@ typedef struct MI_ISP_API_DEVICE_ID_TYPE_s
 {
     MI_U32 u32DeviceID;
 } MI_ISP_API_DEVICE_ID_TYPE_t;
+#endif
 
 typedef struct MI_IQSERVER_VifInfo_s
 {

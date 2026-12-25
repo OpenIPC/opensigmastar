@@ -16,6 +16,31 @@
 #include "mi_venc_datatype.h"
 #include "mi_venc_impl.h"
 
+#define MI_VENC_INFO(line, fmt, args...) MI_PRINT(5, 5, KERN_DEBUG, "", line, fmt, ##args)
+
+#define MI_VENC_PARAM_STREAM           (1 << 0)
+#define MI_VENC_PARAM_RESOLUTION       (1 << 1)
+#define MI_VENC_PARAM_H264_PROFILE     (1 << 2)
+#define MI_VENC_PARAM_RESTART_INTERVAL (1 << 3)
+#define MI_VENC_PARAM_REF_PARAM        (1 << 4)
+#define MI_VENC_PARAM_CROP             (1 << 5)
+#define MI_VENC_PARAM_VUI              (1 << 6)
+#define MI_VENC_PARAM_ROI_AREA         (1 << 7)
+#define MI_VENC_PARAM_ROI_QPMAP        (1 << 8)
+#define MI_VENC_PARAM_CUST_MAP         (1 << 9)
+#define MI_VENC_PARAM_ROI_BG_FPS       (1 << 10)
+#define MI_VENC_PARAM_DBLK             (1 << 11)
+#define MI_VENC_PARAM_RC_ATTR          (1 << 12)
+#define MI_VENC_PARAM_RC_PARAM         (1 << 13)
+#define MI_VENC_PARAM_JPEG_PARAM       (1 << 14)
+#define MI_VENC_PARAM_INTRA_REFRESH    (1 << 15)
+#define MI_VENC_PARAM_H264_TRANS       (1 << 16)
+#define MI_VENC_PARAM_H265_TRANS       (1 << 17)
+#define MI_VENC_PARAM_SPLIT            (1 << 18)
+#define MI_VENC_PARAM_DEFLICKER        (1 << 19)
+#define MI_VENC_PARAM_USER_DATA        (1 << 20)
+#define MI_VENC_PARAM_INPUT_COMPRESS   (1 << 21)
+
 struct CamOsListHead_t;
 struct MI_VENC_CORE_DevRes_s;
 struct MI_VENC_DRVCFG_HalDevCb_s;
@@ -376,7 +401,6 @@ struct MI_VENC_CORE_ChnRes_s
     MI_VENC_CORE_TaskInfo_t *pstTaskInfoPool;
     struct CamOsListHead_t list_head_task_info;
     MI_VENC_CORE_SmoothWindowEncodeInfo_t stSmoothWindowEncodeInfo;
-    MI_BOOL bTaskTimeout;
     MI_BOOL bSetSlice;
     MI_VENC_IMPL_ParamSplit_t stSplit;
     MI_U32 u32SliceRowCnt;
@@ -389,13 +413,13 @@ struct MI_VENC_CORE_ChnRes_s
     MI_VENC_CORE_CommonBufInfo_t stInputBufInfo;
     MI_SYS_CompressMode_e eInputCompressMode;
     MI_VENC_IMPL_InstanceStatus_e eInstanceStatus;
-    MI_VENC_IMPL_InOutBuf_t stEncBuf;
     ST_HalIntraRefresh stCoreFrameIntraFresh;
     MI_U32 u32MhalDropCnt;
     MI_U8 u8SclFrmIdx;
     MI_U8 u8ProcDropInputPos;
     MI_U8 u8ProcDropOutputPos;
     MI_U8 u8ProcRewindPos;
+    MI_BOOL bPrevDrop;
     MI_U32 u32ExceptionFlag;
     MI_U32 u32DropForOflow;
     MI_U32 u32DropForBufFull;
@@ -406,6 +430,8 @@ struct MI_VENC_CORE_ChnRes_s
     MI_U32 u32DropForUserFlow;
     MI_U32 u32DropForDrvFlow;
     MI_U32 u32DropForTaskInfo;
+    MI_U32 u32UserFrcNum;
+    MI_U32 u32UserFrcDen;
     MI_U32 u32LastFrcNum;
     MI_U32 u32LastFrcDen;
     MI_VENC_IMPL_InternalBuf_t stVencInternalBuf;
@@ -418,7 +444,6 @@ struct MI_VENC_CORE_ChnRes_s
     MI_BOOL bRgnNeedReset;
     MI_BOOL bRgnAttached;
     MI_BOOL bBlockRcParam;
-    MI_VENC_DEBUG_ProcSet_t *pstDebugProcSet;
     CamOsTimer_t monitor_timer;
 };
 
@@ -452,9 +477,15 @@ struct MI_VENC_CORE_DevRes_s
     MI_SYS_DRV_HANDLE hMiDev;
     MI_U32 u32MaxChnNum;
     MI_VENC_CORE_DevPassRes_t stDevPassRes;
-    MI_VENC_CORE_ChnRes_t *pastChnRes[64];
+    MI_VENC_CORE_ChnRes_t *pastChnRes[8];
     MHAL_VENC_DEV_HANDLE hHalDev;
     MI_VENC_DRVCFG_HalDevCb_t *pstHalDevCb;
+    MI_BOOL bSetDefaultRc;
+    union
+    {
+        ST_HalRcParam stVencRc;
+        ST_JpeRcParams stJpeRc;
+    } stDefaultRc;
     MI_VENC_IMPL_ResolutionAlign_t stAlign;
     MI_VENC_IMPL_ResolutionSpec_t astSpec[4];
     MI_VENC_IMPL_EXTRA_CAPABILITY_t stExtraCaps;
@@ -477,6 +508,8 @@ struct MI_VENC_CORE_DevRes_s
     MI_U32 u32HwTimeoutIsrCnt;
     MI_U32 u32OtherIsrCnt;
     MI_U32 u32DuringJpeResetIsrCnt;
+    MI_U32 u32NewA;
+    MI_U32 u32NewB;
     CamOsAtomic_t stAtomNumRealtimeBind;
     MI_U32 u32RealtimeBindDevId;
     MI_U32 u32RealtimeBindPortId;
@@ -493,12 +526,9 @@ struct MI_VENC_CORE_DevRes_s
     CamOsTimespec_t stResetTimeStart;
     CamOsTimespec_t stResetTimeEnd;
     MI_BOOL bProcessTimeout;
+    MI_U32 u32PreResetCount;
     MI_BOOL bWaitSmallReset;
     MI_U32 u32SmallResetCount;
-    MI_BOOL bDevHangNoHandshakeWithVdec;
-    MI_BOOL bDevHangHandshakeWithVdec;
-    MI_BOOL bWaitVCodecPreReset;
-    CamOsCondition_t MiTimeoutWaitqueue;
     MI_BOOL bWaitBigReset;
     MI_U32 u32BigResetCount;
     MI_BOOL bRingOverflowForSubStream;
@@ -509,13 +539,12 @@ struct MI_VENC_CORE_DevRes_s
     struct CamOsListHead_t list_head_task_info_of_device;
     MI_U32 u32DevMaxWidth;
     MI_U32 u32DevMaxHeight;
-    MI_U32 u32CmdqResetCount;
-    MI_BOOL bWaitCmdqReset;
     mi_sys_BindChnPort_t stChnPeerOutputPort;
     MI_U16 u16SubChannelMaxStride;
     MI_BOOL bBspRingEnable;
     MI_BOOL bStopEnqueue;
     MI_BOOL bUseAntiTamper;
+    MI_VENC_IMPL_InOutBuf_t stInOutBuf;
 };
 
 typedef struct MI_VENC_CORE_DevRes_s MI_VENC_CORE_DevRes_t;
@@ -541,11 +570,17 @@ struct MI_VENC_CORE_CustomerMapInfo_s
 
 typedef struct MI_VENC_CORE_CustomerMapInfo_s MI_VENC_CORE_CustomerMapInfo_t;
 
-MI_BOOL MI_VENC_CORE_IsMiTimeout(MI_VENC_DEV VeDev);
+extern MI_VENC_UserRcCallback_t g_stVencUserCb;
 
-MI_BOOL MI_VENC_CORE_IsJpegTimeout(MI_VENC_DEV VeDev);
+static inline MI_BOOL MI_VENC_CORE_IsH26xDevice(mi_venc_DevId_e eDevId)
+{
+    return eDevId <= E_MI_VENC_DEV_ID_H26X_MAX;
+}
 
-MI_BOOL MI_VENC_CORE_IsHwTimeout(MI_VENC_DEV VeDev);
+static inline MI_BOOL MI_VENC_CORE_IsJpegDevice(mi_venc_DevId_e eDevId)
+{
+    return eDevId >= E_MI_VENC_DEV_ID_JPEG && eDevId <= E_MI_VENC_DEV_ID_JPEG_MAX;
+}
 
 MI_S32 MI_VENC_CORE_IsFrameLost(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_IMPL_EncResult_t *pstEncResult);
 
@@ -633,11 +668,11 @@ MI_S32 MI_VENC_CORE_ConfigFrcPort(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32 u
 
 MI_S32 MI_VENC_CORE_TransSysInputTaskToCommonBufferInfo(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, mi_sys_ChnInputTaskInfo_t *pstInputTask, MI_VENC_CORE_CommonBufInfo_t *pstInputBufInfo);
 
-MI_S32 MI_VENC_CORE_PreResetCodec(MI_VENC_DEV VeDev);
+MI_S32 MI_VENC_CORE_PreResetCodec(MI_VENC_CORE_DevRes_t *pstDevRes, MI_VENC_CORE_ChnRes_t *pstChnRes);
 
-void MI_VENC_CORE_StreamOnAllChannel(MI_VENC_DEV VeDev);
+void MI_VENC_CORE_StreamOnAllChannel(MI_VENC_CORE_DevRes_t *pstDevRes, MI_VENC_CORE_ChnRes_t *pstLockedChnRes);
 
-void MI_VENC_CORE_StreamOffAllChannel(MI_VENC_DEV VeDev);
+void MI_VENC_CORE_StreamOffAllChannel(MI_VENC_CORE_DevRes_t *pstDevRes, MI_VENC_CORE_ChnRes_t *pstLockedChnRes);
 
 void MI_VENC_CORE_InitModRes(void);
 
@@ -686,5 +721,23 @@ MI_S32 MI_VENC_CORE_SetCustomMap(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn);
 MI_S32 _MI_VENC_CORE_CalculateVuiTimingInfo(MI_VENC_CORE_ChnRes_t *pstChnRes);
 
 MI_S32 MI_VENC_CORE_DeInitDev(MI_VENC_DEV VeDev);
+
+MI_BOOL MI_VENC_CORE_GopSupport(MI_VENC_DEV VeDev);
+
+void MI_VENC_CORE_ReportChnFps(MI_VENC_Utilization_t *pstUtil, void *pUser);
+
+MI_S32 MI_VENC_CORE_SetResolution(MI_VENC_ChnAttr_t *pstAttr, MI_U32 u32PicWidth, MI_U32 u32PicHeight);
+
+void MI_VENC_CORE_ReleaseFd(MI_COMMON_PollFile_t *c);
+
+MI_COMMON_PollFlag_e MI_VENC_CORE_PollFdState(MI_COMMON_PollFile_t *c);
+
+MI_VENC_IMPL_Buffer_t *MI_VENC_CORE_GetBspRingBuffer(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_SYS_RingPool_Record_t *pstRingPoolRecord);
+
+MI_S32 MI_VENC_CORE_SetRestartInterval(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr);
+
+void MI_VENC_CORE_WorkerThreadTimeoutMonitor(void *data);
+
+MI_S32 MI_VENC_CORE_FreeDevResHandle(MI_VENC_DEV VeDev);
 
 #endif

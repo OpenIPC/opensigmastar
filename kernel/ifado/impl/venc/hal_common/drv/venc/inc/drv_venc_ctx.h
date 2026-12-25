@@ -8,10 +8,10 @@
 
 typedef struct
 {
+    uint8 u8VenDevId;
     uint8 u8CtxId;
     E_VCODEC_TYPE eVencEngType;
     void *pDrvVencDev;
-    uint8 u8VenDevId;
     codec_status_e eCodecStatus;
     E_DRV_INST_STATUS eInstStatus;
     void *pVencOps;
@@ -45,6 +45,7 @@ typedef struct
     uint32 u32FireoutCnt;
     void *pstDefaultRegBuf;
     void *pstTaskInfo;
+    VcodecCtxRecStatic_t stRecStat[3];
 } ST_DrvVencCtx;
 
 void DrvVencDumpBuffer(ST_DrvVencCtx *pstCtx, const uint8 *pu8Path);
@@ -66,7 +67,5 @@ E_CODEC_RET DrvVencCtxStreamOn(ST_DrvVencCtx *pstCtx);
 E_CODEC_RET DrvVencCtxStreamOff(ST_DrvVencCtx *pstCtx);
 
 E_CODEC_RET DrvVencCtxAcquire(ST_DrvVencCtx **ppstCtx, E_VCODEC_TYPE eVencEngType);
-
-E_CODEC_RET DrvVencCtxSetSplitPenalty(ST_HalPenaltyParam *pstPenaltyParam);
 
 #endif

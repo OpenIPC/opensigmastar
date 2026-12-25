@@ -64,8 +64,6 @@ MI_BOOL HAL_SCL_PLATFORM_SupportInputLowlatency(MI_SCL_IMPL_SourceSelect_e eSrcS
 
 MI_BOOL HAL_SCL_PLATFORM_SupportMirrorPixel(MI_BOOL bMirror, MI_SYS_PixelFormat_e ePixelFormat);
 
-MI_S32 HAL_SCL_PLATFORM_GetOutputByteWriteAlign(MI_SYS_PixelFormat_e ePixelFormat, MI_U32 *pHwLimitByteAlign);
-
 MI_BOOL HAL_SCL_PLATFORM_SupportOutputRing(MHalVpeDmaPort_e eSclId);
 
 MI_BOOL HAL_SCL_PLATFORM_MultiDevIdSupport(MI_SCL_DEV MultiDevId);
@@ -75,8 +73,6 @@ MI_BOOL HAL_SCL_PLATFORM_SupportJpeRealTimePixel(MI_SYS_PixelFormat_e eLockPixel
 MI_S32 HAL_SCL_PLATFORM_GetOsdHwLimitStride(MI_U32 *pOsdHwLimitStride);
 
 MI_S32 HAL_SCL_PLATFORM_GetFrameIndex(MHalVpeWDMAType_e enWdmaType, MI_U32 u32SequenceNumber, MI_U32 *pu32FrameIndex);
-
-MI_S32 HAL_SCL_PLATFORM_GetInputWHAlign(MI_SYS_BindType_e eBindType, MI_SYS_PixelFormat_e ePixelFormat, MI_SYS_CompressMode_e eCompressMode, MI_SCL_IMPL_SourceSelect_e eSrcSelect, MI_SYS_WindowSize_t *pstWinAlign);
 
 MI_S32 HAL_SCL_PLATFORM_GetBufferWinAlign(MI_SYS_BindType_e eBindType, MI_SYS_PixelFormat_e ePixelFormat, MI_SYS_CompressMode_e eCompressMode, MI_SYS_WindowSize_t *pstBufferWinAlign);
 
@@ -94,8 +90,6 @@ MI_BOOL HAL_SCL_PLATFORM_SupportDDALineBufMd(void);
 
 MI_BOOL HAL_SCL_PLATFORM_SupportMultiRing(void);
 
-MI_BOOL HAL_SCL_PLATFORM_SupportDfsClk(void);
-
 MI_BOOL HAL_SCL_PLATFORM_SupportMultiRingMirror(MI_BOOL bMirror);
 
 MI_BOOL HAL_SCL_PLATFORM_SupportMultiRingFlip(MI_BOOL bFlip);
@@ -103,5 +97,23 @@ MI_BOOL HAL_SCL_PLATFORM_SupportMultiRingFlip(MI_BOOL bFlip);
 MI_BOOL HAL_SCL_PLATFORM_SupportMultiRingPixel(MI_SYS_PixelFormat_e ePixelFormat);
 
 MI_S32 HAL_SCL_PLATFORM_GetHvspInWidthPixelAlign(MI_U16 *u16WAlign);
+
+MI_BOOL HAL_SCL_PLATFORM_SupportOutputTileMode(MI_SCL_HWSclId_e eHWSclId);
+
+MI_BOOL HAL_SCL_PLATFORM_SupportInputPixel(MI_SCL_DEV devId, MI_SYS_Rotate_e eRot, MI_SYS_CompressMode_e eCompressMode, MI_SYS_PixelFormat_e ePixelFormat);
+
+MI_BOOL HAL_SCL_PLATFORM_SupportOutputPixel(MI_SCL_HWSclId_e eHWSclId, MI_SYS_CompressMode_e eCompressMode, MI_SYS_PixelFormat_e ePixelFormat);
+
+MI_BOOL HAL_SCL_PLATFORM_SupportClk(MI_U32 u32ClkIdx);
+
+MI_S32 HAL_SCL_PLATFORM_GetInWidthPixelAlign(MI_SYS_BindType_e eBindType, MI_SYS_PixelFormat_e ePixelFormat, MI_SYS_CompressMode_e eCompressMode, MI_SCL_IMPL_SourceSelect_e eSrcSelect, MI_SYS_WindowSize_t *pstWinAlign);
+
+MI_S32 HAL_SCL_PLATFORM_GetOutWidthPixelAlign(MI_SCL_HWSclId_e eHWSclId, MI_SYS_PixelFormat_e ePixelFormat, MI_U16 *pu16WidthAlign);
+
+MI_S32 HAL_SCL_PLATFORM_GetScalingdownMaxMultiples(MI_U16 *pu16Multiples);
+
+MI_S32 HAL_SCL_PLATFORM_GetInputMinSize(MI_U16 *pu16Width, MI_U16 *pu16Height);
+
+MI_S32 HAL_SCL_PLATFORM_GetOutputMinSize(MI_U16 *pu16Width, MI_U16 *pu16Height);
 
 #endif

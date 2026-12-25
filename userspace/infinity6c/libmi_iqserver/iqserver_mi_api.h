@@ -8,6 +8,9 @@
 #include "mi_vif_datatype.h"
 #include "mi_isp_cus3a_api.h"
 #include "mi_isp_iq.h"
+#ifdef IQSERVER_ISP_TYPES
+#include "mi_sys.h"
+#endif
 
 MI_S32 MI_ISP_Alloc_IQDataBuf(MI_U32 u32Size, void **pUserVirAddr);
 MI_S32 MI_ISP_DisableOutputPort(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_PORT PortId);

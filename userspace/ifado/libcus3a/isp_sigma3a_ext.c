@@ -175,7 +175,7 @@ int LoadIqFile(ISP_DBGBUF_HANDLE *pHandle, u32 uIspDev, u32 uIspCh)
     if (MI_ISP_GetIspRoot(uIspDev, uIspCh, &tRoot) != MI_SUCCESS)
         snprintf((char *)&tRoot, sizeof(tRoot), "%s", "/config/iqfile");
 
-    snprintf(szPath, sizeof(szPath), "%.*s/iqfile%u.bin", (int)sizeof(tRoot), (char *)&tRoot, uIspCh);
+    snprintf(szPath, sizeof(szPath), "%.*s/iqfile0.bin", (int)sizeof(tRoot), (char *)&tRoot);
     fp = fopen(szPath, "rb");
     if (fp == NULL)
     {
@@ -455,6 +455,8 @@ int SigmaAwbInit(void *pdata, ISP_AWB_INIT_PARAM *param)
     tAwbInput.InitRgain = param ? param->InitRgain : 1024;
     tAwbInput.InitGgain = param ? param->InitGgain : 1024;
     tAwbInput.InitBgain = param ? param->InitBgain : 1024;
+
+    tAwbInput.tAWBDebug = &pAwb->tAwbDbg;
 
     LoadIqFile(&CfgHandle, pstCus3a->nDev, pstCus3a->nCh);
 

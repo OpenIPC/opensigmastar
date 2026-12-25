@@ -7,9 +7,11 @@
 
 void Hal_Ipu_TimerInit(ipu_dev_param *pdev_param);
 
+void Hal_Ipu_MiuMonitorInit(long unsigned int ulChipTopBase);
+
 void Hal_Ipu_WorkModeInit(ipu_dev_param *pdev_param);
 
-void Hal_Ipu_Get_Br(uint32_t u32DevId, uint32_t u32Index, uint32_t *pu32Addr);
+void Hal_Ipu_Get_Br(uint32_t u32DevId, uint32_t u32Index, uint64_t *pu64Addr);
 
 void Hal_Ipu_SetIO(ipu_dev_param *pdev_param, uint32_t u32OfflineEntry, uint32_t u32VarBuf, uint32_t u32VarBufStack, IPU_Task_t *pstTask);
 
@@ -29,9 +31,9 @@ void Hal_Ipu_DisableIpu(uint32_t u32DevId);
 
 void Hal_Ipu_PowerOffByCore(uint32_t u32DevId, long unsigned int ulChipTopBase, int DestroyDev);
 
-void Hal_Ipu_TopClockOn(uint32_t u32DevId, long unsigned int ulChipTopBase);
+void Hal_Ipu_TopClockOn(long unsigned int ulChipTopBase);
 
-void Hal_Ipu_TopClockOff(uint32_t u32DevId, long unsigned int ulChipTopBase);
+void Hal_Ipu_TopClockOff(long unsigned int ulChipTopBase);
 
 void Hal_Ipu_MtcmosPowerOn(long unsigned int ulChipTopBase);
 

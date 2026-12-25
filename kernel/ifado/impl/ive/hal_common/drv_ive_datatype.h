@@ -35,8 +35,7 @@ typedef struct
 {
     ive_hal_handle hal_handle;
     CamOsAtomic_t dev_state;
-    IVE_IOC_TASK_PRIORITY_E eDrvPriority;
-    struct CamOsListHead_t request_list[2];
+    struct CamOsListHead_t request_list[1];
 } ive_drv_handle;
 
 typedef struct

@@ -306,6 +306,7 @@ struct mi_rgn_WindowManger_s
     MI_S32 (*fpSetMaxCanvasNum)(MI_RGN_ChnPort_t *, MI_U16);
     MI_S32 (*fpOnline)(MI_RGN_ChnPort_t *, mi_rgn_ProcessSourceType_e, MI_S32, MHAL_CMDQ_CmdqInterface_t *);
     MI_S32 (*fpOffline)(MI_RGN_ChnPort_t *, mi_rgn_ProcessSourceType_e, MI_S32, MHAL_CMDQ_CmdqInterface_t *);
+    void *pReserved;
     MI_S32 (*fpPassDeinit)(mi_rgn_ProcessCmdInfo_t *, MHAL_CMDQ_CmdqInterface_t *);
     MI_S32 (*fpUpdateFbInfo)(MI_U8, MI_RGN_ChnPort_t *, MI_RGN_ChnPortParam_t *, mi_rgn_BufInfo_t *);
     MI_S32 (*fpClearFbInfo)(MI_U8, MI_RGN_ChnPort_t *);
@@ -321,6 +322,8 @@ struct mi_rgn_WindowManger_s
     MI_S32 (*fpHalReset)(mi_rgn_ProcessCmdInfo_t *);
     MI_S32 (*fpSetOverlayBlending)(MI_RGN_ChnPort_t *, MI_BOOL);
     MI_S32 (*fpMaskChnPortRgn)(MI_RGN_ChnPort_t *, MI_RGN_Type_e, MI_BOOL);
+    void *fpSetRecorderInfo;
+    void *fpGetRecorderInfo;
 };
 
 typedef struct mi_rgn_WindowManger_s mi_rgn_WindowManger_t;

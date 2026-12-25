@@ -22,10 +22,13 @@
 #include "mi_sys_datatype.h"
 #include "../common/common_print.h"
 
-#define CMDLINE_BUF_SIZE 512
+#define CMDLINE_BUF_SIZE  512
+#define MIU_PROTECT_ALIGN 0x2000
 
 typedef void (*process_func)(void *);
 
+extern struct MMA_BootArgs_Config mma_config[];
+extern int                        mstar_driver_boot_mma_buffer_num;
 extern struct MMA_BootArgs_Config mmap_reserved_config[];
 extern int                        mstar_driver_boot_mmap_reserved_buffer_num;
 extern pgd_t *                    msys_get_pgd_offset_k(unsigned long addr);
@@ -408,4 +411,36 @@ void MI_SYS_FilePut(void *filp)
     fput(filp);
 }
 
-MI_MODULE_DEFINE(sys, sys__module_init, sys__module_exit);
+static int sys_heap_check(void)
+{
+    unsigned long long start;
+    unsigned long long end;
+    int                i;
+
+    for (i = 0; i < mstar_driver_boot_mma_buffer_num; i++)
+    {
+        if (!mma_config[i].size)
+        {
+            continue;
+        }
+        start = mma_config[i].reserved_start;
+        end   = start + mma_config[i].size;
+        if (start == (phys_addr_t)-1 || ((start | end) & (MIU_PROTECT_ALIGN - 1)))
+        {
+            CamOsPrintf(KERN_ERR "mi: heap %s at 0x%llx-0x%llx cannot be used: start and end must be multiples of %d KiB, "
+                                 "check mma_heap= and mmap_reserved= on the kernel command line\n",
+                        mma_config[i].name, start, end, MIU_PROTECT_ALIGN / 1024);
+            return -EINVAL;
+        }
+    }
+    return 0;
+}
+
+static int sys_checked_init(void)
+{
+    int ret = sys_heap_check();
+
+    return ret ? ret : sys__module_init();
+}
+
+MI_MODULE_DEFINE(sys, sys_checked_init, sys__module_exit);

@@ -344,7 +344,9 @@ AeHandle AeInit(ISP_DBGBUF_HANDLE CfgHandle, AeInitParam_t *init_param, AeInput_
     handle->AeOutputParameter->DebandFPS = handle->AeInitParameter->fps;
     handle->u4CurFPS = handle->AeInitParameter->fps;
     handle->u4DebandFPS = handle->AeInitParameter->fps;
+#ifndef ISPALGO_IFADO
     handle->u4SensorDelayFrame = CAM_OS_MAX(handle->AeInitParameter->u32SensorDelayValidStatsFrame, 3);
+#endif
 
     CamOsPrintf("[%10s] FPS (Init, Input, Output, Cur, Deband) = (%5u,%5u,%5u,%5u,%5u)\n", __FUNCTION__, handle->AeInitParameter->fps, handle->AeInputParameter->CurFPS,
                 handle->AeOutputParameter->DebandFPS, handle->u4CurFPS, handle->u4DebandFPS);
@@ -559,6 +561,10 @@ MS_S32 DoAe(AeHandle _handle, AeInput_t *input_param, AeOutput_t *output_param)
                                                                   * handle->AeInputParameter->ShutterHDR,
                                                                   (MS_U64)AE_FNX10(handle, handle->AeInputParameter->FNx10) * AE_FNX10(handle, handle->AeInputParameter->FNx10),
                                                                   &nRemainder);
+
+#ifdef ISPALGO_IFADO
+    handle->u4SensorDelayFrame = CAM_OS_MAX(input_param->u32SensorDelayValidStatsFrame, 3);
+#endif
 
     handle->u4CurFPS = (handle->AeInputParameter->CurFPS >= 3000) ? handle->AeInputParameter->CurFPS
                                                                  : handle->AeInputParameter->CurFPS * 1000;
