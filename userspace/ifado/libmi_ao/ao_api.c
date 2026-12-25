@@ -34,7 +34,7 @@
 #define MI_AO_SET_IF_MUTE             _IOW('i', 20, MI_AO_IfMute_t)
 #define MI_AO_GET_IF_MUTE             _IOWR('i', 21, MI_AO_IfMute_t)
 #define MI_AO_SET_I2S_CONFIG          _IOW('i', 22, MI_AO_I2sConfig_t)
-#define MI_AO_GET_I2S_CONFIG          _IOW('i', 22, MI_AO_I2sConfig_t)
+#define MI_AO_GET_I2S_CONFIG          _IOWR('i', 23, MI_AO_I2sConfig_t)
 #define MI_AO_ADJUST_SPEED            _IOW('i', 24, MI_AO_AdjustSpeed_t)
 #define MI_AO_GET_LATENCY             _IOWR('i', 25, MI_AO_Latency_t)
 #define MI_AO_OPEN_WITH_CFG_FILE      _IOW('i', 26, MI_AO_DevConfigFilePath_t)
@@ -526,7 +526,7 @@ MI_S32 MI_AO_Write(MI_AUDIO_DEV AoDevId, const void *pvBuffer, MI_U32 u32Byte, M
         goto UNLOCK_AND_RETURN;
     }
 
-    u32RetryInterval = u32Byte * 1000000 / stGetDevAttr.stAttr.enSampleRate / stGetDevAttr.stAttr.enSoundMode;
+    u32RetryInterval = (MI_U64)u32Byte * 1000000 / stGetDevAttr.stAttr.enSampleRate / stGetDevAttr.stAttr.enSoundMode;
     if (E_MI_AUDIO_FORMAT_PCM_S16_LE == stGetDevAttr.stAttr.enFormat)
     {
         u32RetryInterval /= 2;

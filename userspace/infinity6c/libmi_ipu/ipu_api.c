@@ -65,6 +65,7 @@ static MI_DBG_LEVEL_e g_eDebugLevel = MI_DBG_WRN;
 void __attribute__((constructor)) __MI_IPU_LibInit__(void)
 {
     memset(&g_stDev, 0, sizeof(g_stDev));
+    CamOsMutexInit(&g_stDev.CHNLock);
     _MI_IPU_InitDeviceLock();
 }
 
@@ -889,10 +890,7 @@ static inline MI_S32 MI_IPU_CreateDeviceExt(MI_IPU_DevAttrInternal_t *pstDevAttr
     }
 
     if (u32TotalRef == 0)
-    {
-        CamOsMutexInit(&pstDev->CHNLock);
         _MI_IPU_DeviceCreated(&pstDev->stFwInfo);
-    }
 
     IPU_PRINT(MI_DBG_API, "client [%d] Create IPU device, reference = ", _MI_IPU_GetPid());
     for (u32DevId = 0; u32DevId < MI_IPU_MAX_DEV_NUM; u32DevId++)
@@ -926,7 +924,6 @@ static MI_S32 _MI_IPU_DestroyDeviceExt(MI_IPU_DestroyDevAttr_t *pstDestroyDevAtt
 {
     MI_S32 s32Ret;
     MI_U32 u32DevId;
-    MI_U32 u32Valid = 0;
     MI_IPU_Dev_t *pstDev = &g_stDev;
     MI_IPU_DestroyParam_t stDestroyParam;
 
@@ -935,10 +932,7 @@ static MI_S32 _MI_IPU_DestroyDeviceExt(MI_IPU_DestroyDevAttr_t *pstDestroyDevAtt
     for (u32DevId = 0; u32DevId < MI_IPU_MAX_DEV_NUM; u32DevId++)
     {
         if (pstDev->as32RefCnt[u32DevId] > 0)
-        {
             pstDev->as32RefCnt[u32DevId]--;
-            u32Valid = pstDev->as32RefCnt[u32DevId] == 0;
-        }
         if (pstDev->astVariableSizeInfo[pstDestroyDevAttr->u32VariableGroup].as32VariableRefCnt[u32DevId] > 0)
         {
             pstDev->astVariableSizeInfo[pstDestroyDevAttr->u32VariableGroup].as32VariableRefCnt[u32DevId]--;
@@ -950,8 +944,6 @@ static MI_S32 _MI_IPU_DestroyDeviceExt(MI_IPU_DestroyDevAttr_t *pstDestroyDevAtt
     stDestroyParam.u32Ipu = IPU_ALL_CORES;
     stDestroyParam.u32VariableGroup = pstDestroyDevAttr->u32VariableGroup;
     s32Ret = MI_IPU_DestroyDeviceWrap(&stDestroyParam);
-    if (u32Valid)
-        CamOsMutexDestroy(&pstDev->CHNLock);
 
     IPU_PRINT(MI_DBG_API, "client [%d] Destroy IPU device, reference = ", _MI_IPU_GetPid());
     for (u32DevId = 0; u32DevId < MI_IPU_MAX_DEV_NUM; u32DevId++)
