@@ -169,20 +169,18 @@ MI_S32 MI_IVE_DEBUG_InitChnDbgInfo(MI_IVE_HANDLE hHandle, void **ppDebugMemUsrVa
     return MI_SUCCESS;
 
 UNMAP:
-    s32Ret = g_mi_sys_internal_apis.mi_sys_Munmap(g_apDebugMemUsrVa[hHandle], u32Len);
-    if (s32Ret != MI_SUCCESS)
+    s32Ret = MI_IVE_ERR_NOMEM;
+    if (g_mi_sys_internal_apis.mi_sys_Munmap(g_apDebugMemUsrVa[hHandle], u32Len) != MI_SUCCESS)
     {
         DBG_ERR(192, "usr unmap failed\n");
-        return s32Ret;
     }
     g_apDebugMemUsrVa[hHandle] = NULL;
 
 FREE:
-    s32Ret = g_mi_sys_internal_apis.mi_sys_MMA_Free(g_au64DebugMemPa[hHandle]);
-    if (s32Ret != MI_SUCCESS)
+    *ppDebugMemUsrVa = NULL;
+    if (g_mi_sys_internal_apis.mi_sys_MMA_Free(g_au64DebugMemPa[hHandle]) != MI_SUCCESS)
     {
         DBG_ERR(199, "free failed\n");
-        return s32Ret;
     }
     g_au64DebugMemPa[hHandle] = 0;
     return s32Ret;

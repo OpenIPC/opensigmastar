@@ -46,4 +46,6 @@ MI_S32 MI_SYS_Pass_NotifySyncDevConfig(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U8 u
 
 MI_S32 MI_SYS_Pass_DoDirectBufTask(MI_SYS_DirectBufTask_t *pstDirectBufTask, MI_S32 s32TimeOutMs);
 
+MI_S32 MI_SYS_Pass_ExchangeBufInfo(MI_SYS_EXCHANGE_BUFINFO_TYPE_e eBufInfoType, MI_U64 u64Data, MI_VIRTx2 v2Private);
+
 #endif

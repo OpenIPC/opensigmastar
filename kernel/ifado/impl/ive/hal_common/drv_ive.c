@@ -63,7 +63,6 @@ void drv_ive_extract_request_by_chn(ive_drv_handle *handle, ive_file_data *file_
             return;
         }
     }
-    IVE_MSG(IVE_MSG_WRN, "can't find indicated request:%p \n", file_data);
 }
 
 ive_file_data *drv_ive_get_request(ive_drv_handle *handle)

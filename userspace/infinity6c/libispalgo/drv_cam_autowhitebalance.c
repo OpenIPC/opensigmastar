@@ -1154,8 +1154,183 @@ void pAWB_StatisSmooth(cam_awb_handle_t *handle)
     }
 }
 
+#ifdef ISPALGO_IFADO
+static MS_CAM_BOOL pAWB_isInCircle(MS_S32 x, MS_S32 y, MS_S32 center_x, MS_S32 center_y, MS_S32 radius)
+{
+    return ((x - center_x) * (x - center_x) + (y - center_y) * (y - center_y) <= radius * radius) ? MS_TRUE : MS_FALSE;
+}
+
+static void pAWB_FaceSkinSelect(cam_awb_handle_t *handle)
+{
+    AWB_FACE *pFace = &handle->sFace;
+    MI_ISP_AWB_FdAwbParam_t *pParam = &pFace->strParam;
+    MI_ISP_AWB_FdAwbInfoType_t *pInfo = &pFace->strInfo;
+    MS_U32 min_dist = 0;
+    MS_U32 dist;
+    MS_S32 diff_x;
+    MS_S32 diff_y;
+    MS_U16 select = 0;
+    MS_U16 i;
+
+    for (i = 0; i < pParam->u16SkinAreaNum; i++)
+    {
+        diff_x = (MS_S32)pInfo->u32FaceAvgX - pParam->u8SkinAreaCenterX[i];
+        diff_y = (MS_S32)pInfo->u32FaceAvgY - pParam->u8SkinAreaCenterY[i];
+        dist = diff_x * diff_x + diff_y * diff_y;
+        if (i == 0 || dist <= min_dist)
+        {
+            min_dist = dist;
+            select = i;
+        }
+    }
+
+    if (pInfo->u16FaceSkinInd != pParam->u16SkinAreaNum && pInfo->u16FaceSkinInd != select && pFace->u2UnStbCnt < pParam->u16UnStbCntThd)
+    {
+        pFace->u2UnStbCnt++;
+        return;
+    }
+    pInfo->u16FaceSkinInd = select;
+    pFace->u2UnStbCnt = 0;
+}
+
+static void pAWB_FaceStatis(cam_awb_handle_t *handle)
+{
+    AWB_FACE *pFace = &handle->sFace;
+    MI_ISP_AWB_FdAwbParam_t *pParam = &pFace->strParam;
+    MI_ISP_AWB_FdAwbInfoType_t *pInfo = &pFace->strInfo;
+    AWB_LIGHT_COUNT half[2];
+    MS_S32 avg_x[2];
+    MS_S32 avg_y[2];
+    MS_S32 x;
+    MS_S32 y;
+    MS_U32 rg_ratio;
+    MS_U32 bg_ratio;
+    MS_U32 u4Sum;
+    MS_U8 i;
+
+    memset(half, 0, sizeof(half));
+    if (pInfo->u8FaceNum)
+    {
+        for (y = pInfo->u8FaceCor[1]; y <= pInfo->u8FaceCor[3]; y++)
+        {
+            for (x = pInfo->u8FaceCor[0]; x <= pInfo->u8FaceCor[2]; x++)
+            {
+                MS_U8 uAvgR = handle->AwbStatisLong.Avgs[y * 128 + x].uAvgR;
+                MS_U8 uAvgG = handle->AwbStatisLong.Avgs[y * 128 + x].uAvgG;
+                MS_U8 uAvgB = handle->AwbStatisLong.Avgs[y * 128 + x].uAvgB;
+
+                if (CAM_OS_MAX(CAM_OS_MAX(uAvgR, uAvgG), uAvgB) >= handle->AwbParam.u2LumMax || CAM_OS_MIN(CAM_OS_MIN(uAvgR, uAvgG), uAvgB) <= handle->AwbParam.u2LumMin)
+                    continue;
+
+                rg_ratio = (DivGTbl[uAvgG] * uAvgR) >> 8;
+                bg_ratio = (DivGTbl[uAvgG] * uAvgB) >> 8;
+                for (i = 0; i < pParam->u16SkinAreaNum; i++)
+                {
+                    if (pAWB_isInCircle(rg_ratio, bg_ratio, pParam->u8SkinAreaCenterX[i], pParam->u8SkinAreaCenterY[i], pParam->u8SkinAreaRadius[i]) == MS_TRUE)
+                    {
+                        AWB_LIGHT_COUNT *pHalf = &half[(y < (pInfo->u8FaceCor[1] + pInfo->u8FaceCor[3]) / 2) ? 0 : 1];
+
+                        pHalf->u4Count++;
+                        pHalf->u4SumR += uAvgR;
+                        pHalf->u4SumG += uAvgG;
+                        pHalf->u4SumB += uAvgB;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    if (half[0].u4Count > 5)
+    {
+        for (i = 0; i < 2; i++)
+        {
+            u4Sum = CAM_OS_MAX(half[i].u4SumG, 1);
+            avg_x[i] = half[i].u4SumR * 100 / u4Sum;
+            avg_y[i] = half[i].u4SumB * 100 / u4Sum;
+        }
+        if (half[1].u4Count > 5 && abs(avg_x[0] - avg_x[1]) <= 3 && abs(avg_y[0] - avg_y[1]) <= 3)
+        {
+            u4Sum = half[0].u4SumG + half[1].u4SumG;
+            avg_x[0] = (half[0].u4SumR + half[1].u4SumR) * 100 / u4Sum;
+            avg_y[0] = (half[0].u4SumB + half[1].u4SumB) * 100 / u4Sum;
+        }
+        pInfo->u32FaceAvgX = avg_x[0];
+        pInfo->u32FaceAvgY = avg_y[0];
+
+        if (pInfo->bEffective)
+        {
+            pInfo->u32EffectiveCnt = pParam->u16SkinAreaCntThd + 1;
+        }
+        else
+        {
+            pInfo->u32EffectiveCnt++;
+            if (pInfo->u32EffectiveCnt > pParam->u16SkinAreaCntThd)
+                pInfo->bEffective = MS_TRUE;
+        }
+    }
+    else if (pInfo->bEffective)
+    {
+        if (pInfo->u32EffectiveCnt)
+            pInfo->u32EffectiveCnt--;
+        if (pInfo->u32EffectiveCnt == 0)
+            pInfo->bEffective = MS_FALSE;
+    }
+    else
+    {
+        pInfo->u32EffectiveCnt = 0;
+    }
+
+    if (pInfo->bEffective)
+    {
+        pAWB_FaceSkinSelect(handle);
+        pInfo->u32FaceTarRgain = (pParam->u8AssignSkinX[pInfo->u16FaceSkinInd] << 10) / CAM_OS_MAX(pInfo->u32FaceAvgX, 1);
+        pInfo->u32FaceTarBgain = (pParam->u8AssignSkinY[pInfo->u16FaceSkinInd] << 10) / CAM_OS_MAX(pInfo->u32FaceAvgY, 1);
+    }
+
+    if (handle->AwbParam.uDbgLevel == 11)
+    {
+        CamOsPrintf("[AWB_FD] num %u, area %u,%u..%u,%u, effective %u (%u), average %u,%u, skin %u (%u), gain %u,%u\n",
+                    pInfo->u8FaceNum, pInfo->u8FaceCor[0], pInfo->u8FaceCor[1], pInfo->u8FaceCor[2], pInfo->u8FaceCor[3],
+                    pInfo->bEffective, pInfo->u32EffectiveCnt, pInfo->u32FaceAvgX, pInfo->u32FaceAvgY,
+                    pInfo->u16FaceSkinInd, pFace->u2UnStbCnt, pInfo->u32FaceTarRgain, pInfo->u32FaceTarBgain);
+    }
+}
+
+static AWB_BLOCK_USE pAWB_GetBlockUse(cam_awb_handle_t *handle, MS_S32 x, MS_S32 y, MS_U32 weight)
+{
+    AWB_FACE *pFace = &handle->sFace;
+    MI_ISP_AWB_FdAwbParam_t *pParam = &pFace->strParam;
+    MI_ISP_AWB_FdAwbInfoType_t *pInfo = &pFace->strInfo;
+    MS_U16 ind = pInfo->u16FaceSkinInd;
+    MS_U8 i;
+
+    if (weight == 0)
+        return AWB_BLOCK_SKIP;
+    if (!pParam->bEnable || pParam->eMode != E_SS_FDAWB_REFER_TO_SKIN || !pInfo->bEffective)
+        return AWB_BLOCK_ALL;
+    if (ind < MI_ISP_FDAWB_SKIN_NUM && pAWB_isInCircle(x, y, pInfo->u32FaceAvgX, pInfo->u32FaceAvgY, pParam->u8SkinAreaSkipRadius[ind]) == MS_TRUE)
+        return AWB_BLOCK_USER_AREA;
+    if (ind < pParam->u16SkinAreaNum)
+    {
+        for (i = 0; i < pParam->u8GrayNum[ind]; i++)
+        {
+            if (pAWB_isInCircle(x, y, pParam->u8GrayCenterX[ind][i], pParam->u8GrayCenterY[ind][i], pParam->u8GrayRadius[ind][i]) == MS_TRUE)
+                return AWB_BLOCK_ALL;
+        }
+    }
+    return AWB_BLOCK_SKIP;
+}
+#else
+static inline AWB_BLOCK_USE pAWB_GetBlockUse(cam_awb_handle_t *handle, MS_S32 x, MS_S32 y, MS_U32 weight)
+{
+    return AWB_BLOCK_ALL;
+}
+#endif
+
 MS_S32 pAWB_GetStatisticsExt(cam_awb_handle_t *handle)
 {
+    AWB_BLOCK_USE eBlockUse;
     MS_U32 rg_ratio;
     MS_U32 bg_ratio;
     MS_U32 lightsource;
@@ -1209,8 +1384,9 @@ MS_S32 pAWB_GetStatisticsExt(cam_awb_handle_t *handle)
                 handle->sGrayWorldCount.u4Count++;
                 rg_ratio = (DivGTbl[handle->AwbStatisLong.Avgs[index].uAvgG] * handle->AwbStatisLong.Avgs[index].uAvgR) >> 8;
                 bg_ratio = (DivGTbl[handle->AwbStatisLong.Avgs[index].uAvgG] * handle->AwbStatisLong.Avgs[index].uAvgB) >> 8;
+                eBlockUse = pAWB_GetBlockUse(handle, rg_ratio, bg_ratio, handle->AwbParam.Awb.u4WeightWin[MapY_Tbl[y]][MapX_Tbl[x]]);
 
-                if (handle->AwbParam.Awb.eAdvType == AWB_ADV_ADVANCE && handle->AwbParam.Adv.bEnable)
+                if (eBlockUse != AWB_BLOCK_SKIP && handle->AwbParam.Awb.eAdvType == AWB_ADV_ADVANCE && handle->AwbParam.Adv.bEnable)
                 {
                     pAWB_GetLightAreaUser(handle, rg_ratio, bg_ratio, &user_idx, &bExclude);
                     if (user_idx < 4 && bExclude == MS_FALSE)
@@ -1222,7 +1398,7 @@ MS_S32 pAWB_GetStatisticsExt(cam_awb_handle_t *handle)
                         handle->sUserCount[user_idx].u4SumB += handle->AwbParam.Awb.u4WeightWin[MapY_Tbl[y]][MapX_Tbl[x]] * handle->AwbStatisLong.Avgs[index].uAvgB;
                     }
                 }
-                else if (handle->AwbParam.Awb.eAdvType == AWB_ADV_PRO)
+                else if (eBlockUse != AWB_BLOCK_SKIP && handle->AwbParam.Awb.eAdvType == AWB_ADV_PRO)
                 {
                     for (user_idx = 0; user_idx < 8; user_idx++)
                     {
@@ -1253,7 +1429,7 @@ MS_S32 pAWB_GetStatisticsExt(cam_awb_handle_t *handle)
                     }
                 }
 
-                if (bExclude == MS_FALSE)
+                if (bExclude == MS_FALSE && eBlockUse == AWB_BLOCK_ALL)
                 {
                     lightsource = pAWB_GetLightArea(handle, handle->pLightArea, 10, rg_ratio, bg_ratio, handle->AwbParam.u2LightStart, handle->AwbParam.u2LightEnd, NULL);
                     if (lightsource < 10)
@@ -1307,8 +1483,9 @@ MS_S32 pAWB_GetStatisticsExt(cam_awb_handle_t *handle)
                     handle->sGrayWorldCount.u4Count++;
                     rg_ratio = (DivGTbl[handle->AwbStatisShort.Avgs[index].uAvgG] * handle->AwbStatisShort.Avgs[index].uAvgR) >> 8;
                     bg_ratio = (DivGTbl[handle->AwbStatisShort.Avgs[index].uAvgG] * handle->AwbStatisShort.Avgs[index].uAvgB) >> 8;
+                    eBlockUse = pAWB_GetBlockUse(handle, rg_ratio, bg_ratio, handle->AwbParam.Awb.u4WeightWin[MapY_Tbl[y]][MapX_Tbl[x]]);
 
-                    if (handle->AwbParam.Awb.eAdvType == AWB_ADV_ADVANCE && handle->AwbParam.Adv.bEnable)
+                    if (eBlockUse != AWB_BLOCK_SKIP && handle->AwbParam.Awb.eAdvType == AWB_ADV_ADVANCE && handle->AwbParam.Adv.bEnable)
                     {
                         pAWB_GetLightAreaUser(handle, rg_ratio, bg_ratio, &user_idx, &bExclude);
                         if (user_idx < 4 && bExclude == MS_FALSE)
@@ -1320,7 +1497,7 @@ MS_S32 pAWB_GetStatisticsExt(cam_awb_handle_t *handle)
                             handle->sUserCount[user_idx].u4SumB += handle->AwbParam.Awb.u4WeightWin[MapY_Tbl[y]][MapX_Tbl[x]] * handle->AwbStatisShort.Avgs[index].uAvgB;
                         }
                     }
-                    else if (handle->AwbParam.Awb.eAdvType == AWB_ADV_PRO)
+                    else if (eBlockUse != AWB_BLOCK_SKIP && handle->AwbParam.Awb.eAdvType == AWB_ADV_PRO)
                     {
                         for (user_idx = 0; user_idx < 8; user_idx++)
                         {
@@ -1352,7 +1529,7 @@ MS_S32 pAWB_GetStatisticsExt(cam_awb_handle_t *handle)
                         }
                     }
 
-                    if (bExclude == MS_FALSE)
+                    if (bExclude == MS_FALSE && eBlockUse == AWB_BLOCK_ALL)
                     {
                         lightsource = pAWB_GetLightArea(handle, handle->pLightArea, 10, rg_ratio, bg_ratio, handle->AwbParam.u2LightStart, handle->AwbParam.u2LightEnd, NULL);
                         if (lightsource < 10)
@@ -1891,6 +2068,28 @@ void pAWB_MixUserProGain(cam_awb_handle_t *handle, MS_U32 *rgain, MS_U32 *bgain)
     }
 }
 
+#ifdef ISPALGO_IFADO
+static MS_U16 pAWB_BlendPreference(cam_awb_handle_t *handle, MS_U16 first, MS_U16 second)
+{
+    MS_U32 weight1;
+    MS_U32 weight2;
+    MS_U64 nRemainder = 0;
+
+    if (handle->uLightSecond >= 10 || first == second)
+        return first;
+    weight1 = handle->sLightCount[handle->uLightFirst].u4Weight;
+    weight2 = handle->sLightCount[handle->uLightSecond].u4Weight;
+    if (weight1 + weight2 == 0)
+        return first;
+    return CamOsMathDivU64((MS_U64)weight1 * first + (MS_U64)weight2 * second + ((weight1 + weight2) >> 2), weight1 + weight2, &nRemainder);
+}
+#else
+static inline MS_U16 pAWB_BlendPreference(cam_awb_handle_t *handle, MS_U16 first, MS_U16 second)
+{
+    return first;
+}
+#endif
+
 void pAWB_GetPreferenceGain(cam_awb_handle_t *handle, MS_U32 *rgain, MS_U32 *bgain)
 {
     MS_U16 first_weight = 0;
@@ -1902,7 +2101,7 @@ void pAWB_GetPreferenceGain(cam_awb_handle_t *handle, MS_U32 *rgain, MS_U32 *bga
     {
         pAWB_GetWeight(handle, handle->AwbParam.Awb.u2PreferRRatio[handle->uLightSecond], handle->u4LvValue, &second_weight);
     }
-    weight = first_weight;
+    weight = pAWB_BlendPreference(handle, first_weight, second_weight);
     if (weight != 100)
         *rgain = (weight * *rgain) / 100;
 
@@ -1911,13 +2110,84 @@ void pAWB_GetPreferenceGain(cam_awb_handle_t *handle, MS_U32 *rgain, MS_U32 *bga
     {
         pAWB_GetWeight(handle, handle->AwbParam.Awb.u2PreferBRatio[handle->uLightSecond], handle->u4LvValue, &second_weight);
     }
-    weight = first_weight;
+    weight = pAWB_BlendPreference(handle, first_weight, second_weight);
     if (weight != 100)
         *bgain = (weight * *bgain) / 100;
 
     handle->sLightGain[4].u4Rgain = *rgain;
     handle->sLightGain[4].u4Bgain = *bgain;
 }
+
+#ifdef ISPALGO_IFADO
+static MS_CAM_BOOL pAWB_isEffectStatisEnough(cam_awb_handle_t *handle)
+{
+    MS_U16 i;
+
+    handle->sFWST.u4EffectCount = 0;
+    for (i = handle->AwbParam.u2LightStart; i <= handle->AwbParam.u2LightEnd && i < 10; i++)
+        handle->sFWST.u4EffectCount += handle->sLightCount[i].u4Count;
+
+    return (handle->uLightFirst < 10 && handle->sFWST.u4EffectCount >= handle->sFWST.strParam.u4CntThd) ? MS_TRUE : MS_FALSE;
+}
+
+static void pAWB_FWST_Strategy_Check(cam_awb_handle_t *handle, MS_U32 *rgain, MS_U32 *bgain)
+{
+    AWB_FWST_STRATEGY_PARAM *pParam = &handle->sFWST.strParam;
+    MS_U32 mix_rgain;
+    MS_U32 mix_bgain;
+    MS_U32 total = CAM_OS_MAX(pParam->u4SmoothWidth, 1);
+    MS_U32 weight = 0;
+
+    if (handle->sFace.strInfo.bEffective && handle->sFace.strParam.bFwstWbFromSkin)
+    {
+        mix_rgain = handle->sFace.strInfo.u32FaceTarRgain;
+        mix_bgain = handle->sFace.strInfo.u32FaceTarBgain;
+    }
+    else if (pParam->eAlgType == AWB_FWST_MIX_PREFERGAIN)
+    {
+        pAWB_ColorTempToGain(handle, pParam->u4PreferCT, &mix_rgain, &mix_bgain);
+    }
+    else if (pParam->eAlgType == AWB_FWST_MIX_GRAYWORLD)
+    {
+        mix_rgain = handle->sStabilizer.strInfo.CurGW.u4Rgain;
+        mix_bgain = handle->sStabilizer.strInfo.CurGW.u4Bgain;
+    }
+    else
+    {
+        return;
+    }
+
+    if (handle->sFWST.u4EffectCount > pParam->u4CntThd)
+        weight = CAM_OS_MIN(handle->sFWST.u4EffectCount - pParam->u4CntThd, total);
+    *rgain = (*rgain * weight + mix_rgain * (total - weight) + (total >> 1)) / total;
+    *bgain = (*bgain * weight + mix_bgain * (total - weight) + (total >> 1)) / total;
+}
+
+static void pAWB_AIAwbUpdateInfo(cam_awb_handle_t *handle, MS_U32 rgain, MS_U32 bgain)
+{
+    MI_ISP_AWB_AIAwbAdjType_t *pAdj = &handle->sAIAwb.strAdj;
+    MI_ISP_AWB_AIAwbInfoType_t *pInfo = &handle->sAIAwb.strInfo;
+
+    INTP_LUT_P lut;
+
+    pInfo->u2CurWeight = 0;
+    if (pAdj->u32NodeNum)
+    {
+        lut.u2NumOfPoints = pAdj->u32NodeNum;
+        lut.i4X = pAdj->s32LutX_BV;
+        lut.i4Y = pAdj->s32LutY_AIAwbWeight;
+        pInfo->u2CurWeight = clamp(Interp_LUT_P(lut, handle->AwbInputParameter->nBV), 0, 64);
+    }
+    pInfo->u16NormalRgain = rgain;
+    pInfo->u16NormalGgain = 1024;
+    pInfo->u16NormalBgain = bgain;
+}
+#else
+static inline MS_CAM_BOOL pAWB_isEffectStatisEnough(cam_awb_handle_t *handle)
+{
+    return (handle->uLightFirst < 10) ? MS_TRUE : MS_FALSE;
+}
+#endif
 
 MS_CAM_BOOL pAWB_CalcGain(cam_awb_handle_t *handle)
 {
@@ -1929,6 +2199,7 @@ MS_CAM_BOOL pAWB_CalcGain(cam_awb_handle_t *handle)
     MS_U32 all_bgain;
     MS_U16 diff_frame;
     MS_S32 i;
+    MS_CAM_BOOL bIsStatisEnough = pAWB_isEffectStatisEnough(handle);
 
     handle->u2PreColorTemp = handle->u2ColorTemp;
     pAWB_GetDaylightGain(handle, &default_rgain, &default_bgain);
@@ -1939,7 +2210,7 @@ MS_CAM_BOOL pAWB_CalcGain(cam_awb_handle_t *handle)
     {
         pAWB_GetLightGain_GrayWorld(handle, &rgain, &bgain);
     }
-    else if (handle->uLightFirst < 10)
+    else if (bIsStatisEnough == MS_TRUE)
     {
         if (handle->AwbParam.Awb.eAlgType == AWB_ALG_BALANCE)
         {
@@ -2035,6 +2306,17 @@ MS_CAM_BOOL pAWB_CalcGain(cam_awb_handle_t *handle)
             pAWB_GetUserGain(handle, &rgain, &bgain);
     }
 
+#ifdef ISPALGO_IFADO
+    if (bIsStatisEnough == MS_TRUE && handle->AwbParam.Awb.eAlgType != AWB_ALG_GRAYWORLD
+        && handle->sFace.strInfo.bEffective && handle->sFace.strParam.eMode == E_SS_FDAWB_ASSIGN_SKIN_COLOR)
+    {
+        rgain = handle->sFace.strInfo.u32FaceTarRgain;
+        bgain = handle->sFace.strInfo.u32FaceTarBgain;
+    }
+    pAWB_FWST_Strategy_Check(handle, &rgain, &bgain);
+    if (!handle->sFace.strParam.bEnable)
+        pAWB_AIAwbUpdateInfo(handle, rgain, bgain);
+#endif
     if (rgain > handle->AwbParam.Awb.stCTLimit.u2MaxRgain)
         rgain = handle->AwbParam.Awb.stCTLimit.u2MaxRgain;
     if (rgain < handle->AwbParam.Awb.stCTLimit.u2MinRgain)
@@ -3041,6 +3323,102 @@ static MS_S32 pAWB_SetStabilizer(cam_awb_handle_t *handle, AWB_STABILIZER_PARAM 
     return 0;
 }
 
+#ifdef ISPALGO_IFADO
+static MS_S32 pAWB_SetFWST_Strategy(cam_awb_handle_t *handle, AWB_FWST_STRATEGY_PARAM *pFWST)
+{
+    handle->sFWST.strParam = *pFWST;
+    handle->bForceUpdate = MS_TRUE;
+    return 0;
+}
+
+static MS_S32 pAWB_GetFWST_Strategy(cam_awb_handle_t *handle, AWB_FWST_STRATEGY_PARAM *pFWST)
+{
+    *pFWST = handle->sFWST.strParam;
+    return 0;
+}
+
+static MS_S32 pAWB_SetFdInfo(cam_awb_handle_t *handle, MI_ISP_AWB_FdInfoType_t *pInfo)
+{
+    AWB_FACE *pFace = &handle->sFace;
+    MS_U16 u2FaceNum = CAM_OS_MIN(pInfo->u16FDNum, sizeof(pInfo->stFDCor) / sizeof(pInfo->stFDCor[0]));
+
+    pFace->strInfo.u8FaceNum = u2FaceNum;
+    if (u2FaceNum)
+    {
+        MI_ISP_AWB_FdCorParam_t *pCor = &pInfo->stFDCor[u2FaceNum - 1];
+
+        pFace->strInfo.u8FaceCor[0] = CAM_OS_MIN(pCor->u16MinX, 255);
+        pFace->strInfo.u8FaceCor[1] = CAM_OS_MIN(pCor->u16MinY, 255);
+        pFace->strInfo.u8FaceCor[2] = CAM_OS_MIN(pCor->u16MaxX, 127);
+        pFace->strInfo.u8FaceCor[3] = CAM_OS_MIN(pCor->u16MaxY, 89);
+    }
+    return 0;
+}
+
+static MS_S32 pAWB_SetFdAwbParam(cam_awb_handle_t *handle, MI_ISP_AWB_FdAwbParam_t *pParam)
+{
+    AWB_FACE *pFace = &handle->sFace;
+    MS_U8 i;
+
+    pFace->strParam = *pParam;
+    pFace->strParam.u16SkinAreaNum = CAM_OS_MIN(pParam->u16SkinAreaNum, MI_ISP_FDAWB_SKIN_NUM);
+    for (i = 0; i < MI_ISP_FDAWB_SKIN_NUM; i++)
+        pFace->strParam.u8GrayNum[i] = CAM_OS_MIN(pParam->u8GrayNum[i], MI_ISP_FDAWB_Gray_NUM);
+    pFace->strInfo.u16FaceSkinInd = pFace->strParam.u16SkinAreaNum;
+    handle->bForceUpdate = MS_TRUE;
+    return 0;
+}
+
+static MS_S32 pAWB_GetFdAwbParam(cam_awb_handle_t *handle, MI_ISP_AWB_FdAwbParam_t *pParam)
+{
+    *pParam = handle->sFace.strParam;
+    return 0;
+}
+
+static MS_S32 pAWB_GetFdAwbInfo(cam_awb_handle_t *handle, MI_ISP_AWB_FdAwbInfoType_t *pInfo)
+{
+    *pInfo = handle->sFace.strInfo;
+    return 0;
+}
+
+static MS_S32 pAWB_SetAIAwbStatis(cam_awb_handle_t *handle, MI_ISP_AWB_AIAwbStatisType_t *pStatis)
+{
+    handle->sAIAwb.strStatis = *pStatis;
+    return 0;
+}
+
+static MS_S32 pAWB_SetAIAwbAdj(cam_awb_handle_t *handle, MI_ISP_AWB_AIAwbAdjType_t *pAdj)
+{
+    handle->sAIAwb.strAdj = *pAdj;
+    handle->sAIAwb.strAdj.u32NodeNum = CAM_OS_MIN(pAdj->u32NodeNum, MI_ISP_AWB_AIAWB_ADJ_NUM);
+    return 0;
+}
+
+static MS_S32 pAWB_GetAIAwbAdj(cam_awb_handle_t *handle, MI_ISP_AWB_AIAwbAdjType_t *pAdj)
+{
+    *pAdj = handle->sAIAwb.strAdj;
+    return 0;
+}
+
+static MS_S32 pAWB_GetAIAwbInfo(cam_awb_handle_t *handle, MI_ISP_AWB_AIAwbInfoType_t *pInfo)
+{
+    *pInfo = handle->sAIAwb.strInfo;
+    return 0;
+}
+
+static MS_S32 pAWB_SetRunPeriod(cam_awb_handle_t *handle, MS_U8 uPeriod)
+{
+    handle->uRunPeriod = uPeriod;
+    return 0;
+}
+
+static MS_S32 pAWB_GetRunPeriod(cam_awb_handle_t *handle, MS_U8 *pPeriod)
+{
+    *pPeriod = handle->uRunPeriod;
+    return 0;
+}
+#endif
+
 static MS_S32 pAWB_GetStabilizer(cam_awb_handle_t *handle, AWB_STABILIZER_PARAM *pStabilizer)
 {
     memcpy(pStabilizer, &handle->sStabilizer.strParam, sizeof(AWB_STABILIZER_PARAM));
@@ -3580,6 +3958,12 @@ MS_S32 DoAwb(AwbHandle _handle, AwbInput_t *input_param, AwbOutput_t *output_par
         awbhandle->u4InitFrameCnt = awbhandle->AwbInputParameter->nFrameCount;
         awbhandle->bDoInitFrameCnt = MS_FALSE;
     }
+#ifdef ISPALGO_IFADO
+    else if ((awbhandle->AwbInputParameter->nFrameCount - awbhandle->u4InitFrameCnt) % CAM_OS_MAX(awbhandle->uRunPeriod, 1))
+    {
+        return 0;
+    }
+#endif
     awbhandle->u4SyncFrameCnt = awbhandle->AwbInputParameter->nFrameCount;
     awbhandle->u4LvValue = clamp((awbhandle->AwbInputParameter->nBV * 10 + 8192) / 16384 + 50, 0, 200);
     pAWB_SetBlockValidSize(awbhandle);
@@ -3591,6 +3975,17 @@ MS_S32 DoAwb(AwbHandle _handle, AwbInput_t *input_param, AwbOutput_t *output_par
             if (bAwbEnable == MS_TRUE)
             {
                 pAWB_UpdateStatisFilterThd(awbhandle);
+#ifdef ISPALGO_IFADO
+                if (awbhandle->sFace.strParam.bEnable)
+                {
+                    pAWB_FaceStatis(awbhandle);
+                }
+                else
+                {
+                    awbhandle->sFace.strInfo.bEffective = MS_FALSE;
+                    awbhandle->sFace.strInfo.u32EffectiveCnt = 0;
+                }
+#endif
                 pAWB_GetStatisticsExt(awbhandle);
                 pAWB_CheckSpecialCaseRatio(awbhandle);
                 pAWB_Process(awbhandle);
@@ -3700,6 +4095,20 @@ void pAWB_InitFuncPtr(cam_awb_handle_t *handle)
     handle->pAWB_GetCTStatistics = pAWB_GetCTStatistics;
     handle->pAWB_GetStabilizer = pAWB_GetStabilizer;
     handle->pAWB_SetStabilizer = pAWB_SetStabilizer;
+#ifdef ISPALGO_IFADO
+    handle->pAWB_SetFWST_Strategy = pAWB_SetFWST_Strategy;
+    handle->pAWB_GetFWST_Strategy = pAWB_GetFWST_Strategy;
+    handle->pAWB_SetFdInfo = pAWB_SetFdInfo;
+    handle->pAWB_SetFdAwbParam = pAWB_SetFdAwbParam;
+    handle->pAWB_GetFdAwbParam = pAWB_GetFdAwbParam;
+    handle->pAWB_GetFdAwbInfo = pAWB_GetFdAwbInfo;
+    handle->pAWB_SetAIAwbStatis = pAWB_SetAIAwbStatis;
+    handle->pAWB_SetAIAwbAdj = pAWB_SetAIAwbAdj;
+    handle->pAWB_GetAIAwbAdj = pAWB_GetAIAwbAdj;
+    handle->pAWB_GetAIAwbInfo = pAWB_GetAIAwbInfo;
+    handle->pAWB_SetRunPeriod = pAWB_SetRunPeriod;
+    handle->pAWB_GetRunPeriod = pAWB_GetRunPeriod;
+#endif
     handle->pAWB_SetSpecialCase = pAWB_SetSpecialCase;
     handle->pAWB_GetSpecialCase = pAWB_GetSpecialCase;
     handle->pAWB_GetSpecialCaseInfo = pAWB_GetSpecialCaseInfo;
@@ -3805,6 +4214,17 @@ MS_U32 pAWB_InitParameters(cam_awb_handle_t *handle)
     handle->sDNDetection.strInfo.bNight2Day = MS_FALSE;
     handle->sDNDetection.strInfo.u4N2D_VsbLtScore = 0;
 
+#ifdef ISPALGO_IFADO
+    handle->sFWST.strParam.eAlgType = AWB_FWST_KEEP;
+    handle->sFWST.strParam.u4CntThd = 200;
+    handle->sFWST.strParam.u4SmoothWidth = 400;
+    handle->sFWST.strParam.u4PreferCT = 5000;
+    handle->sFWST.u4EffectCount = 0;
+    handle->uRunPeriod = 3;
+    memset(&handle->sFace, 0, sizeof(handle->sFace));
+    handle->sFace.strParam.u16UnStbCntThd = 10;
+    memset(&handle->sAIAwb, 0, sizeof(handle->sAIAwb));
+#endif
     handle->sStabilizer.strParam.bEnable = MS_FALSE;
     handle->sStabilizer.strParam.u2GlbGainThd = 64;
     handle->sStabilizer.strParam.u2CountThd = 2;
@@ -3882,7 +4302,11 @@ MS_U32 pAWB_InitParameters(cam_awb_handle_t *handle)
     handle->bDoInitFrameCnt = MS_TRUE;
     handle->AwbParam.uDoFastAWBThr = 1;
     handle->AwbParam.u2SubSampleX = 2;
+#ifdef ISPALGO_IFADO
+    handle->AwbParam.u2SubSampleY = 1;
+#else
     handle->AwbParam.u2SubSampleY = 2;
+#endif
     handle->u4LvValue = 100;
     handle->bForceUpdate = MS_TRUE;
     handle->IsStable = 0;
