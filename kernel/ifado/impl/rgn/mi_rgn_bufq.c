@@ -83,6 +83,11 @@ static MI_S32 _MI_RGN_BUFQ_SetWaitEmpty(mi_rgn_BufListHeadData_t *pstBufLhd, MI_
         if (!pstWaitEmpty)
         {
             pstWaitEmpty = CamOsMemAlloc(sizeof(mi_rgn_BufWaitEmpty_t));
+            if (!pstWaitEmpty)
+            {
+                CamOsTsemUp(&pstBufLhd->stBufListSem);
+                return MI_ERR_RGN_NOMEM;
+            }
             CamOsMemset(pstWaitEmpty, 0, sizeof(mi_rgn_BufWaitEmpty_t));
             CamOsConditionInit(&pstWaitEmpty->stCondition);
             pstBufLhd->pstWaitEmpty = pstWaitEmpty;
@@ -107,7 +112,10 @@ static MI_S32 _MI_RGN_BUFQ_AllocBuf(mi_rgn_BufInitParam_t *pstInitParam, MI_U8 *
 
     pstBufLd = CamOsMemAlloc(sizeof(mi_rgn_BufListData_t));
     mi_rgn_MemAllocCnt((MI_U32)pstBufLd, sizeof(mi_rgn_BufListData_t), E_MI_RGN_BUF_TYPE_MAX, 187);
-    MI_BUG_ON(188, !pstBufLd);
+    if (!pstBufLd)
+    {
+        return MI_ERR_RGN_NOMEM;
+    }
     CamOsMemset(pstBufLd, 0, sizeof(mi_rgn_BufListData_t));
     CAM_OS_INIT_LIST_HEAD(&pstBufLd->stBufList);
     pstBufLd->stBufInfo.stSize.u32Width  = pstInitParam->stSize.u32Width;
@@ -212,6 +220,12 @@ static MI_S32 _MI_RGN_BUFQ_GetBuf(mi_rgn_BufListHeadData_t *pstBufLhd, mi_rgn_Bu
             {
                 pstUserBufLd = CamOsMemAlloc(sizeof(mi_rgn_UserBufListData_t));
                 mi_rgn_MemAllocCnt((MI_U32)pstUserBufLd, sizeof(mi_rgn_UserBufListData_t), E_MI_RGN_BUF_TYPE_MAX, 256);
+                if (!pstUserBufLd)
+                {
+                    CamOsTsemUp(&pstBufLhd->stBufListSem);
+                    *ppstBufLd = NULL;
+                    return MI_ERR_RGN_NOMEM;
+                }
                 CamOsMemset(pstUserBufLd, 0, sizeof(mi_rgn_UserBufListData_t));
                 pstUserBufLd->bNeedSync = TRUE;
                 if (CAM_OS_LIST_IS_LAST(&pstBufLd->stBufList, &pstBufLhd->stBufList))
@@ -246,6 +260,13 @@ static MI_S32 _MI_RGN_BUFQ_GetBuf(mi_rgn_BufListHeadData_t *pstBufLhd, mi_rgn_Bu
     }
     pstUserBufLd = CamOsMemAlloc(sizeof(mi_rgn_UserBufListData_t));
     mi_rgn_MemAllocCnt((MI_U32)pstUserBufLd, sizeof(mi_rgn_UserBufListData_t), E_MI_RGN_BUF_TYPE_MAX, 287);
+    if (!pstUserBufLd)
+    {
+        _MI_RGN_BUFQ_DelBuf(pstBufLd, pstBufLhd->eBufType);
+        CamOsTsemUp(&pstBufLhd->stBufListSem);
+        *ppstBufLd = NULL;
+        return MI_ERR_RGN_NOMEM;
+    }
     CamOsMemset(pstUserBufLd, 0, sizeof(mi_rgn_UserBufListData_t));
     pstUserBufLd->pstBufLd  = pstBufLd;
     pstUserBufLd->bNeedSync = TRUE;
@@ -637,8 +658,13 @@ mi_rgn_BufListHeadData_t *MI_RGN_BUFQ_CreateBufListHead(mi_rgn_BufType_e eType, 
                                                         MI_U16 u16MaxCanvasNum)
 {
     mi_rgn_BufListHeadNode_t *pstNode   = CamOsMemAlloc(sizeof(mi_rgn_BufListHeadNode_t));
-    mi_rgn_BufListHeadData_t *pstBufLhd = &pstNode->stBufLhd;
+    mi_rgn_BufListHeadData_t *pstBufLhd;
 
+    if (!pstNode)
+    {
+        return NULL;
+    }
+    pstBufLhd = &pstNode->stBufLhd;
     CamOsMemset(pstNode, 0, sizeof(mi_rgn_BufListHeadNode_t));
     CAM_OS_INIT_LIST_HEAD(&pstBufLhd->stBufList);
     CAM_OS_INIT_LIST_HEAD(&pstBufLhd->stUserBufList);

@@ -858,7 +858,7 @@ MHAL_RGN_Dev_t *HAL_RGN_MFF_Create(const MHAL_RGN_DevAttr_t *pstRgnDevAttr)
     for (i = 0; i < pstMffDev->u32GroupNum; i++)
     {
         ppstWin[i] = CamOsMemAlloc(HAL_RGN_MFF_GetWinCnt(pstRgnDevAttr->eTargetType, i) * sizeof(HAL_RGN_MFF_Win_t));
-        if (!ppstWin)
+        if (!ppstWin[i])
         {
             RGN_ERR(0x444, "Win Alloc.");
             goto FREE_WIN;
@@ -867,6 +867,11 @@ MHAL_RGN_Dev_t *HAL_RGN_MFF_Create(const MHAL_RGN_DevAttr_t *pstRgnDevAttr)
         if (HAL_RGN_MFF_GetPaletteNum(pstRgnDevAttr->eTargetType, i))
         {
             pstMffDev->pastPalette[i] = CamOsMemAlloc(HAL_RGN_MFF_GetPaletteNum(pstRgnDevAttr->eTargetType, i) * sizeof(MHAL_RGN_YUVPaletteEntry_t));
+            if (!pstMffDev->pastPalette[i])
+            {
+                RGN_ERR(0x444, "Palette Alloc.");
+                goto FREE_WIN;
+            }
             CamOsMemset(pstMffDev->pastPalette[i], 0, HAL_RGN_MFF_GetPaletteNum(pstRgnDevAttr->eTargetType, i) * sizeof(MHAL_RGN_YUVPaletteEntry_t));
         }
     }

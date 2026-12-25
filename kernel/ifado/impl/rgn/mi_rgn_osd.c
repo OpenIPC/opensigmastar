@@ -129,7 +129,7 @@ static void _MI_RGN_OSD_DestroyOsdInfo(void *pData)
     MI_RGN_COMMON_ChnPortHeadData_t *pstChnPortListHead = (MI_RGN_COMMON_ChnPortHeadData_t *)pData;
     MI_U32 i;
 
-    for (i = 0; i < pstChnPortListHead->pstOsdInfo->u8GopHwGwinCnt; i++)
+    for (i = 0; pstChnPortListHead->pstOsdInfo->stOsdChnPortSwBufInfo.pastSwBufInfo && i < pstChnPortListHead->pstOsdInfo->u8GopHwGwinCnt; i++)
     {
         MI_RGN_BUFQ_DestroyBufListHead(pstChnPortListHead->pstOsdInfo->stOsdChnPortSwBufInfo.pastSwBufInfo[i].pstBufLhd);
     }
@@ -168,6 +168,11 @@ static MI_S32 _MI_RGN_OSD_CreateOsdInfo(MI_RGN_COMMON_ChnPortHeadData_t *pstChnP
         return MI_ERR_RGN_NOT_SUPPORT;
     }
     pstChnPortListHead->pstOsdInfo = CamOsMemAlloc(sizeof(MI_RGN_COMMON_OsdInfo_t));
+    if (!pstChnPortListHead->pstOsdInfo)
+    {
+        CamOsMutexUnlock(&pstChnPortListHead->gstBlankinglock);
+        return MI_ERR_RGN_NOMEM;
+    }
     CamOsMemset(pstChnPortListHead->pstOsdInfo, 0, sizeof(MI_RGN_COMMON_OsdInfo_t));
     pstOsdInfo = pstChnPortListHead->pstOsdInfo;
     pstOsdInfo->u8GopHwGwinCnt = g_stMhalChipCapOps.fpGetGopGwinCnt(eMhalTargetType);
@@ -177,6 +182,10 @@ static MI_S32 _MI_RGN_OSD_CreateOsdInfo(MI_RGN_COMMON_ChnPortHeadData_t *pstChnP
         pstOsdInfo->eGopCommonPixelFmt = E_MI_RGN_PIXEL_FORMAT_MAX;
     }
     pstOsdInfo->stOverlayList.pDevCntData = CamOsMemAlloc(sizeof(MI_RGN_HAL_DevCntData_t));
+    if (!pstOsdInfo->stOverlayList.pDevCntData)
+    {
+        goto EXIT_FREE;
+    }
     CamOsMemset(pstOsdInfo->stOverlayList.pDevCntData, 0, sizeof(MI_RGN_HAL_DevCntData_t));
     ((MI_RGN_HAL_DevCntData_t *)pstOsdInfo->stOverlayList.pDevCntData)->u32MaxCnt = MI_RGN_OSD_CNT_MAX;
     pstOsdInfo->stOverlayList.pPaletteEntry = g_astRgnGopPlaletteEntry;
@@ -185,13 +194,25 @@ static MI_S32 _MI_RGN_OSD_CreateOsdInfo(MI_RGN_COMMON_ChnPortHeadData_t *pstChnP
     pstOsdInfo->u32ColorKeyVal = g_u32ColorKeyMask;
     pstOsdInfo->bOverlay = g_bSupportOsdBlending;
     pstOsdInfo->pastGwinInfo = CamOsMemAlloc(pstOsdInfo->u8GopHwGwinCnt * sizeof(MI_RGN_HAL_GwinInfo_t));
+    if (!pstOsdInfo->pastGwinInfo)
+    {
+        goto EXIT_FREE;
+    }
     CamOsMemset(pstOsdInfo->pastGwinInfo, 0, pstOsdInfo->u8GopHwGwinCnt * sizeof(MI_RGN_HAL_GwinInfo_t));
     pstOsdInfo->stOsdChnPortSwBufInfo.u8Num = pstOsdInfo->u8GopHwGwinCnt;
     pstOsdInfo->stOsdChnPortSwBufInfo.pastSwBufInfo = CamOsMemAlloc(pstOsdInfo->u8GopHwGwinCnt * sizeof(MI_RGN_COMBINE_SwBufInfo_t));
+    if (!pstOsdInfo->stOsdChnPortSwBufInfo.pastSwBufInfo)
+    {
+        goto EXIT_FREE;
+    }
     CamOsMemset(pstOsdInfo->stOsdChnPortSwBufInfo.pastSwBufInfo, 0, pstOsdInfo->u8GopHwGwinCnt * sizeof(MI_RGN_COMBINE_SwBufInfo_t));
     for (i = 0; i < pstOsdInfo->u8GopHwGwinCnt; i++)
     {
         pstOsdInfo->stOsdChnPortSwBufInfo.pastSwBufInfo[i].pstBufLhd = MI_RGN_BUFQ_CreateBufListHead(i, 1, 0xffff);
+        if (!pstOsdInfo->stOsdChnPortSwBufInfo.pastSwBufInfo[i].pstBufLhd)
+        {
+            goto EXIT_FREE;
+        }
     }
     CAM_OS_INIT_LIST_HEAD(&pstOsdInfo->stOverlayList.stChnPortList);
     pstOsdInfo->stOsdChnPortSwBufInfo.eState = E_MI_RGN_STATE_HW_MODE;
@@ -200,6 +221,11 @@ static MI_S32 _MI_RGN_OSD_CreateOsdInfo(MI_RGN_COMMON_ChnPortHeadData_t *pstChnP
     pstChnPortListHead->stOsdInfoOps.fpDestroy = _MI_RGN_OSD_DestroyOsdInfo;
     CamOsMutexUnlock(&pstChnPortListHead->gstBlankinglock);
     return MI_SUCCESS;
+
+EXIT_FREE:
+    _MI_RGN_OSD_DestroyOsdInfo(pstChnPortListHead);
+    CamOsMutexUnlock(&pstChnPortListHead->gstBlankinglock);
+    return MI_ERR_RGN_NOMEM;
 }
 
 static MI_S32 _MI_RGN_OSD_WindowGetPalette(MI_RGN_PaletteTable_t *pstPaletteTable)
@@ -531,9 +557,13 @@ static MI_S32 _MI_RGN_OSD_UpdateFrontBufferInfo(MI_RGN_COMMON_ChnPortHeadData_t 
     i = 0;
     CAM_OS_LIST_FOR_EACH_ENTRY(pstFrontLd, &stFrontListHead, stFrontList)
     {
-        if (pstChnPortListHead->pstOsdInfo->pastGwinInfo[i].stFront.bBufSetbyFb)
+        while (i < pstChnPortListHead->pstOsdInfo->u8GopHwGwinCnt && pstChnPortListHead->pstOsdInfo->pastGwinInfo[i].stFront.bBufSetbyFb)
         {
             i++;
+        }
+        if (i >= pstChnPortListHead->pstOsdInfo->u8GopHwGwinCnt)
+        {
+            break;
         }
         MI_RGN_PASS_HoldOnBufToRefCnt(pstBufToRefCntLd, i, pstFrontLd->pstBufLhd, FALSE, &pstBufLd);
         if (pstBufLd)
@@ -787,6 +817,7 @@ static MI_S32 _MI_RGN_OSD_GetFrontBufferInfo(MI_U8 idx, MI_RGN_ChnPort_t *pstChn
     CamOsMutexLock(&pstChnPortListHead->gstBlankinglock);
     if (idx >= pstChnPortListHead->pstOsdInfo->u8GopHwGwinCnt)
     {
+        CamOsMutexUnlock(&pstChnPortListHead->gstBlankinglock);
         DBG_EXIT_ERR(0x3d9, "Index illegal.\n");
         return MI_ERR_RGN_ILLEGAL_PARAM;
     }
@@ -865,7 +896,7 @@ static MI_S32 _MI_RGN_OSD_UpdateFrontBuffer(MI_U8 u8Idx, MI_RGN_ChnPort_t *pstCh
     }
     MI_RGN_OSD_PIXEL_TO_BIT(0x435, pstFrontBufInfo->eFmt, pstFrontBufInfo->stSize.u32Width, u32Bit);
     if (pstFrontBufInfo->u32Stride
-        != (u32Bit / 8 + g_stMhalChipCapOps.fpGetGopPitchAlign() - 1) / g_stMhalChipCapOps.fpGetGopPitchAlign() * g_stMhalChipCapOps.fpGetGopPitchAlign())
+        != ((u32Bit + 7) / 8 + g_stMhalChipCapOps.fpGetGopPitchAlign() - 1) / g_stMhalChipCapOps.fpGetGopPitchAlign() * g_stMhalChipCapOps.fpGetGopPitchAlign())
     {
         DBG_EXIT_ERR(0x439, "Frontbuf stride error.\n");
         return MI_ERR_RGN_ILLEGAL_PARAM;

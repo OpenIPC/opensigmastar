@@ -59,6 +59,11 @@ static MI_S32 _MI_RGN_LINE_CreateLineInfo(MI_RGN_COMMON_ChnPortHeadData_t *pstCh
         return MI_ERR_RGN_NOT_SUPPORT;
     }
     pstChnPortListHead->pstMffInfo->pstLineInfo = CamOsMemAlloc(sizeof(MI_RGN_COMMON_MffLineInfo_t));
+    if (!pstChnPortListHead->pstMffInfo->pstLineInfo)
+    {
+        CamOsMutexUnlock(&pstChnPortListHead->gstBlankinglock);
+        return MI_ERR_RGN_NOMEM;
+    }
     CamOsMemset(pstChnPortListHead->pstMffInfo->pstLineInfo, 0, sizeof(MI_RGN_COMMON_MffLineInfo_t));
     pstLineInfo = pstChnPortListHead->pstMffInfo->pstLineInfo;
     if (u32SolidGroupId < pstChnPortListHead->pstMffInfo->u32HalMffGroupNum && g_stMhalChipCapOps.fpIsSupportMffRotate(eMhalTargetType, u32SolidGroupId))
@@ -153,7 +158,7 @@ static MI_S32 _MI_RGN_LINE_WindowSetAttr(MI_RGN_WIN_HANDLER hHandle, MI_RGN_ChnP
         }
         MI_RGN_DEV_CNT_INC(pstOldList->pDevCntData);
     }
-    if (pstChnAttr->stLineChnPort.u32Color != pstChnPortListData->stAttachedChnPortPara.stLineChnPort.u32Color)
+    if (pstNewList->pPaletteEntry != pstOldList->pPaletteEntry || pstChnAttr->stLineChnPort.u32Color != pstChnPortListData->stAttachedChnPortPara.stLineChnPort.u32Color)
     {
         MI_RGN_HAL_DecColorRef(pstOldList->pPaletteEntry, pstOldList->u32PaletteNum, pstChnPortListData->stAttachedChnPortPara.stLineChnPort.u32Color);
         if (MI_RGN_HAL_IncColorRef(pstNewList->pPaletteEntry, pstNewList->u32PaletteNum, pstChnAttr->stLineChnPort.u32Color))

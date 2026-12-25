@@ -44,7 +44,6 @@ void DRV_RGN_MoudleDeviceInit(void)
             return;
         }
     }
-    g_tRgnDevice.refCnt++;
     for (i = 0; i < MHAL_RGN_GetTargetMax(); i++)
     {
         for (j = 0; j < MHAL_RGN_GetGopNumByType(i); j++)
@@ -61,6 +60,7 @@ void DRV_RGN_MoudleDeviceInit(void)
             }
         }
     }
+    g_tRgnDevice.refCnt++;
 }
 
 void DRV_RGN_ModuleDeviceDeinit(void)

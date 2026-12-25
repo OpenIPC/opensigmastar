@@ -11,8 +11,6 @@
 #include "mi_rgn_pass.h"
 #include "mi_rgn_state.h"
 
-#define MI_RGN_COMMON_CHN_NUM 64
-
 struct MI_RGN_COMMON_HashMapHeadListData_s
 {
     struct CamOsListHead_t           stList;
@@ -22,6 +20,7 @@ typedef struct MI_RGN_COMMON_HashMapHeadListData_s MI_RGN_COMMON_HashMapHeadList
 
 #define MI_RGN_COMMON_MATCH_CHNPORT(chnport, head)                                                 \
     ((chnport)->eModId == (head)->stChnPort.eModId && (chnport)->s32DevId == (head)->stChnPort.s32DevId \
+     && (chnport)->s32ChnId == (head)->stChnPort.s32ChnId                                          \
      && ((chnport)->eModId != E_MI_MODULE_ID_SCL                                                   \
          || ((chnport)->s32PortId == (head)->stChnPort.s32PortId                                   \
              && (chnport)->bInputPort == (head)->stChnPort.bInputPort)))
@@ -72,7 +71,11 @@ MI_S32 MI_RGN_COMMON_GetChnPortListHead(MI_RGN_ChnPort_t *pstChnPort, MI_RGN_COM
         }
     }
     pstHashMapHead = CamOsMemAlloc(sizeof(MI_RGN_COMMON_HashMapHeadData_t));
-    MI_BUG_ON(96, !pstHashMapHead);
+    if (!pstHashMapHead)
+    {
+        CamOsRwsemUpWrite(&gp_stHeadDataSem);
+        return MI_ERR_RGN_NOMEM;
+    }
     CamOsMemset(pstHashMapHead, 0, sizeof(MI_RGN_COMMON_HashMapHeadData_t));
     CamOsMutexInit(&pstHashMapHead->stChnPortHeadData.gstBlankinglock);
     pstHashMapHead->stChnPort = *pstChnPort;
@@ -121,23 +124,20 @@ MI_S32 MI_RGN_COMMON_ForEachHashMapHead(MI_S32 (*fpDoHashMapHeadNormal)(MI_RGN_C
     MI_RGN_COMMON_HashMapHeadListData_t *pstListData;
     MI_RGN_COMMON_HashMapHeadListData_t *pstListDataNext;
     struct CamOsListHead_t               stListHead;
-    MI_U32                               u32ChnId;
+    MI_U32                               u32Bkt;
 
     MI_BUG_ON(155, !fpDoHashMapHeadNormal);
     CAM_OS_INIT_LIST_HEAD(&stListHead);
     CamOsRwsemDownRead(&gp_stHeadDataSem);
-    for (u32ChnId = 0; u32ChnId < MI_RGN_COMMON_CHN_NUM; u32ChnId++)
+    CAM_OS_HASH_FOR_EACH(g_rgnChnHashMap, u32Bkt, pstHashMapHead, stHlistNode)
     {
-        CAM_OS_HASH_FOR_EACH_POSSIBLE(g_rgnChnHashMap, pstHashMapHead, stHlistNode, u32ChnId)
-        {
-            pstListData = CamOsMemAlloc(sizeof(MI_RGN_COMMON_HashMapHeadListData_t));
-            mi_rgn_MemAllocCnt((MI_U32)pstListData, sizeof(MI_RGN_COMMON_HashMapHeadListData_t), E_MI_RGN_BUF_TYPE_MAX,
-                               162);
-            MI_BUG_ON(163, !pstListData);
-            CamOsMemset(pstListData, 0, sizeof(MI_RGN_COMMON_HashMapHeadListData_t));
-            pstListData->pstHashMapHead = pstHashMapHead;
-            CAM_OS_LIST_ADD_TAIL(&pstListData->stList, &stListHead);
-        }
+        pstListData = CamOsMemAlloc(sizeof(MI_RGN_COMMON_HashMapHeadListData_t));
+        mi_rgn_MemAllocCnt((MI_U32)pstListData, sizeof(MI_RGN_COMMON_HashMapHeadListData_t), E_MI_RGN_BUF_TYPE_MAX,
+                           162);
+        MI_BUG_ON(163, !pstListData);
+        CamOsMemset(pstListData, 0, sizeof(MI_RGN_COMMON_HashMapHeadListData_t));
+        pstListData->pstHashMapHead = pstHashMapHead;
+        CAM_OS_LIST_ADD_TAIL(&pstListData->stList, &stListHead);
     }
     CamOsRwsemUpRead(&gp_stHeadDataSem);
     CAM_OS_LIST_FOR_EACH_ENTRY_SAFE(pstListData, pstListDataNext, &stListHead, stList)
@@ -196,12 +196,12 @@ MI_S32 MI_RGN_COMMON_Rmmod(void)
 {
     MI_RGN_COMMON_HashMapHeadData_t *pstHashMapHead;
     struct CamOsHListNode_t         *pstTmp;
-    MI_U32                           u32ChnId;
+    MI_U32                           u32Bkt;
 
     CamOsRwsemDownWrite(&gp_stHeadDataSem);
-    for (u32ChnId = 0; u32ChnId < MI_RGN_COMMON_CHN_NUM; u32ChnId++)
+    for (u32Bkt = 0; u32Bkt < CAM_OS_HASH_SIZE(g_rgnChnHashMap); u32Bkt++)
     {
-        CAM_OS_HASH_FOR_EACH_POSSIBLE_SAFE(g_rgnChnHashMap, pstHashMapHead, pstTmp, stHlistNode, u32ChnId)
+        CAM_OS_HLIST_FOR_EACH_ENTRY_SAFE(pstHashMapHead, pstTmp, &g_rgnChnHashMap[u32Bkt], stHlistNode)
         {
             _MI_RGN_COMMON_DestroyChnPortListHead(pstHashMapHead);
             CAM_OS_HLIST_DEL(&pstHashMapHead->stHlistNode);

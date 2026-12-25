@@ -8,6 +8,7 @@
 #define HAL_RGN_CMDQ_BANK(reg) (((reg) >> 8) & 0xffff)
 #define HAL_RGN_CMDQ_OFFSET(reg) (((reg) & 0xff) >> 1)
 
+#define HAL_RGN_CMDQ_POLL_TIMEOUT_US 100000
 #define HAL_RGN_CMDQ_NORMAL_SIZE 0x82e
 #define HAL_RGN_CMDQ_MEM_SIZE 0x6ce
 
@@ -104,6 +105,7 @@ MS_S32 HAL_RGN_CMDQ_NormalRegUpdate(const struct MHAL_RGN_Cmdq_s *pstRgnCmdq)
     MHAL_CMDQ_CmdqInterface_t *pstCmdqInf;
     MS_U32 i;
     MS_U32 u32Start;
+    MS_U32 u32Wait;
 
     if (!pstNormalCmdq || !pstNormalCmdq->astBuf)
     {
@@ -151,8 +153,15 @@ MS_S32 HAL_RGN_CMDQ_NormalRegUpdate(const struct MHAL_RGN_Cmdq_s *pstRgnCmdq)
                                                                            | (pstNormalCmdq->astBuf[i].u16RegValue & pstNormalCmdq->astBuf[i].u16Mask);
                     break;
                 case E_HAL_RGN_CMDQ_CMDQ_TYPE_POLLEQ:
+                    u32Wait = 0;
                     while ((HAL_RGN_CMDQ_REG(pstNormalCmdq->astBuf[i].u32RegAddr) & pstNormalCmdq->astBuf[i].u16Mask) != pstNormalCmdq->astBuf[i].u16RegValue)
                     {
+                        if (++u32Wait > HAL_RGN_CMDQ_POLL_TIMEOUT_US)
+                        {
+                            RGN_ERR(0xb3, "Poll 0x%x timeout", pstNormalCmdq->astBuf[i].u32RegAddr);
+                            break;
+                        }
+                        CamOsUsDelay(1);
                     }
                     break;
                 default:
@@ -298,19 +307,39 @@ MHAL_RGN_Cmdq_t *HAL_RGN_CMDQ_Create(MHAL_RGN_TargetType_e eTargetType)
     switch (eTargetType)
     {
         case E_MHAL_RGN_TARGET_TYPE_VENC:
-            pstMemCmdq = CamOsMemAlloc(sizeof(HAL_RGN_CMDQ_Normal_t));
+            pstMemCmdq = CamOsMemAlloc(sizeof(HAL_RGN_CMDQ_Mem_t));
+            if (!pstMemCmdq)
+            {
+                return NULL;
+            }
             pstMemCmdq->stRgnCmdq.eCmdqType = E_HAL_RGN_CMDQ_MD_MEM;
             pstMemCmdq->stRgnCmdq.pstOps = &g_stMemCmdqOps;
             pstMemCmdq->astBuf = CamOsMemAlloc(HAL_RGN_CMDQ_MEM_SIZE * sizeof(MHAL_CMDQ_MultiCmdBufMask_t));
+            if (!pstMemCmdq->astBuf)
+            {
+                CamOsMemRelease(pstMemCmdq);
+                return NULL;
+            }
             pstMemCmdq->u32Cnt = 0;
             pstMemCmdq->u32Size = HAL_RGN_CMDQ_MEM_SIZE;
             return &pstMemCmdq->stRgnCmdq;
         case E_MHAL_RGN_TARGET_TYPE_SCL:
             pstNormalCmdq = CamOsMemAlloc(sizeof(HAL_RGN_CMDQ_Normal_t));
+            if (!pstNormalCmdq)
+            {
+                return NULL;
+            }
             pstNormalCmdq->stRgnCmdq.eCmdqType = E_HAL_RGN_CMDQ_MD_NORMAL;
             pstNormalCmdq->stRgnCmdq.pstOps = &g_stNormalCmdqOps;
             pstNormalCmdq->astBuf = CamOsMemAlloc(HAL_RGN_CMDQ_NORMAL_SIZE * sizeof(MHAL_CMDQ_MultiCmdBufMask_t));
             pstNormalCmdq->aeType = CamOsMemAlloc(HAL_RGN_CMDQ_NORMAL_SIZE * sizeof(HAL_RGN_CMDQ_CmdType_e));
+            if (!pstNormalCmdq->astBuf || !pstNormalCmdq->aeType)
+            {
+                CamOsMemRelease(pstNormalCmdq->astBuf);
+                CamOsMemRelease(pstNormalCmdq->aeType);
+                CamOsMemRelease(pstNormalCmdq);
+                return NULL;
+            }
             pstNormalCmdq->u32Cnt = 0;
             pstNormalCmdq->u32Size = HAL_RGN_CMDQ_NORMAL_SIZE;
             return &pstNormalCmdq->stRgnCmdq;

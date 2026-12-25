@@ -317,7 +317,7 @@ static MI_S32 _MI_RGN_DRV_WindowCreate(MI_RGN_WIN_HANDLER *pHandle, MI_RGN_ChnPo
     mi_rgn_MemAllocCnt((MI_U32)pstChnPortListData, sizeof(MI_RGN_COMBINE_ChnPortListData_t), E_MI_RGN_BUF_TYPE_MAX, 0x162);
     if (NULL == pstChnPortListData)
     {
-        DBG_EXIT_ERR(0x163, "parameter pointer is null.[%s,%d]\n", MI_SYS_Proc_FuncName(), 0x163);
+        DBG_EXIT_ERR(0x163, "parameter pointer is null.[%s,%d]\n", __FUNCTION__, 0x163);
         s32Ret = MI_ERR_RGN_NOMEM;
         goto EXIT_FREE;
     }

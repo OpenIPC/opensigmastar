@@ -175,7 +175,6 @@ static MI_S32 MI_RGN_IOCTL_DetachFromChn(MI_DEVICE_Context_t *env, void *ptr)
             stAttachResInfo.stChnPort = *pstChnPort;
             stResInfo.pPrivateData    = &stAttachResInfo;
             stResInfo.u32DataSize     = sizeof(stAttachResInfo);
-            CamOsMemcpy(&stAttachResInfo, pstChnPort, sizeof(MI_RGN_ChnPort_t));
             MI_COMMON_AddResource(&stResInfo);
         }
     }

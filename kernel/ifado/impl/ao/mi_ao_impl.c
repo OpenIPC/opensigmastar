@@ -47,7 +47,7 @@
     {                                                                                                                      \
         if ((dev) >= AO_MAX_DEV_NUM && !AO_IS_PASSTHROUGH_DEV(dev))                                                        \
         {                                                                                                                  \
-            DBG_ERR(line, "[%s:%d] invalid device id[%d], support device id[0, %d].\n", MI_SYS_Proc_FuncName(), line, dev, \
+            DBG_ERR(line, "[%s:%d] invalid device id[%d], support device id[0, %d].\n", __FUNCTION__, line, dev, \
                     AO_MAX_DEV_NUM - 1);                                                                                   \
             return MI_AO_ERR_INVALID_DEVID;                                                                                \
         }                                                                                                                  \
@@ -68,7 +68,7 @@
     {                                                                                              \
         if (!AO_IS_VALID_IF(aoIf))                                                                 \
         {                                                                                          \
-            DBG_ERR(line, "[%s:%d] invalid interface[%d].\n", MI_SYS_Proc_FuncName(), line, aoIf); \
+            DBG_ERR(line, "[%s:%d] invalid interface[%d].\n", __FUNCTION__, line, aoIf); \
             return MI_AO_ERR_ILLEGAL_PARAM;                                                        \
         }                                                                                          \
     } while (0)
@@ -80,7 +80,7 @@
         if (((aoIf) != E_MI_AO_IF_I2S_A && (aoIf) != E_MI_AO_IF_I2S_B)                                 \
             || (_s32I2sSet = MI_AO_IMPL_I2sIfToI2sSet(aoIf)) == -1 || _s32I2sSet >= AO_MAX_I2S_TX_NUM) \
         {                                                                                              \
-            DBG_ERR(line, "[%s:%d] invalid i2s interface[%d].\n", MI_SYS_Proc_FuncName(), line, aoIf); \
+            DBG_ERR(line, "[%s:%d] invalid i2s interface[%d].\n", __FUNCTION__, line, aoIf); \
             return MI_AO_ERR_ILLEGAL_PARAM;                                                            \
         }                                                                                              \
     } while (0)
@@ -90,7 +90,7 @@
     {                                                                                          \
         if ((val) != E_MI_AUDIO_FORMAT_PCM_S16_LE)                                             \
         {                                                                                      \
-            DBG_ERR(line, "[%s:%d] invalid format[%d].\n", MI_SYS_Proc_FuncName(), line, val); \
+            DBG_ERR(line, "[%s:%d] invalid format[%d].\n", __FUNCTION__, line, val); \
             return MI_AO_ERR_ILLEGAL_PARAM;                                                    \
         }                                                                                      \
     } while (0)
@@ -100,7 +100,7 @@
     {                                                                                              \
         if ((val) != E_MI_AUDIO_SOUND_MODE_MONO && (val) != E_MI_AUDIO_SOUND_MODE_STEREO)          \
         {                                                                                          \
-            DBG_ERR(line, "[%s:%d] invalid sound mode[%d].\n", MI_SYS_Proc_FuncName(), line, val); \
+            DBG_ERR(line, "[%s:%d] invalid sound mode[%d].\n", __FUNCTION__, line, val); \
             return MI_AO_ERR_ILLEGAL_PARAM;                                                        \
         }                                                                                          \
     } while (0)
@@ -125,7 +125,7 @@
     {                                                                                                \
         if ((val) > E_MI_AO_CHANNEL_MODE_ONLY_RIGHT)                                                 \
         {                                                                                            \
-            DBG_ERR(line, "[%s:%d] invalid channel mode[%d].\n", MI_SYS_Proc_FuncName(), line, val); \
+            DBG_ERR(line, "[%s:%d] invalid channel mode[%d].\n", __FUNCTION__, line, val); \
             return MI_AO_ERR_ILLEGAL_PARAM;                                                          \
         }                                                                                            \
     } while (0)
@@ -164,7 +164,7 @@
             DBG_ERR(line,                                                       \
                     "[%s:%d] invalid I2s format enum value[%d], only supports " \
                     "i2s-master/i2s-slave/tdm-master/tdm-slave mode.\n",        \
-                    MI_SYS_Proc_FuncName(), line, val);                         \
+                    __FUNCTION__, line, val);                         \
             return MI_AO_ERR_ILLEGAL_PARAM;                                     \
         }                                                                       \
     } while (0)
@@ -185,7 +185,7 @@
         if ((val) > E_MI_AUDIO_BIT_WIDTH_32)                                                        \
         {                                                                                           \
             DBG_ERR(line, "[%s:%d] invalid I2s bit width enum value[%d], only support 16/32bit.\n", \
-                    MI_SYS_Proc_FuncName(), line, val);                                             \
+                    __FUNCTION__, line, val);                                             \
             return MI_AO_ERR_ILLEGAL_PARAM;                                                         \
         }                                                                                           \
     } while (0)
@@ -205,7 +205,7 @@
     {                                                                                             \
         if ((val) < AO_MIN_DPGA_GAIN || (val) > AO_MAX_DPGA_GAIN)                                 \
         {                                                                                         \
-            DBG_ERR(line, "[%s:%d] invalid dpga gain[%d].\n", MI_SYS_Proc_FuncName(), line, val); \
+            DBG_ERR(line, "[%s:%d] invalid dpga gain[%d].\n", __FUNCTION__, line, val); \
             return MI_AO_ERR_ILLEGAL_PARAM;                                                       \
         }                                                                                         \
     } while (0)
@@ -215,7 +215,7 @@
     {                                                                                                    \
         if ((val) > E_MI_AO_GAIN_FADING_64_SAMPLE)                                                       \
         {                                                                                                \
-            DBG_ERR(line, "[%s:%d] invalid dpga gain fading[%d].\n", MI_SYS_Proc_FuncName(), line, val); \
+            DBG_ERR(line, "[%s:%d] invalid dpga gain fading[%d].\n", __FUNCTION__, line, val); \
             return MI_AO_ERR_ILLEGAL_PARAM;                                                              \
         }                                                                                                \
     } while (0)
@@ -2575,7 +2575,7 @@ MI_S32 MI_AO_IMPL_Write(MI_U16 u16DevId, MI_U32 u32Size)
         }
         pDevImplStatus->bXrun     = FALSE;
         pDevImplStatus->bStartDma = TRUE;
-        DBG_INFO(3755, "[%s:%d] start DMA%d success.\n", MI_SYS_Proc_FuncName(), 3755, u16DevId);
+        DBG_INFO(3755, "[%s:%d] start DMA%d success.\n", __FUNCTION__, 3755, u16DevId);
     }
     if (pDevImplStatus->bDumpEnable)
     {

@@ -186,7 +186,7 @@ static MHAL_AUDIO_GainFading_e _MI_AO_IMPL_GetMhalFadingFromMiFading(MI_AO_GainF
 {
     if (enFading > E_MI_AO_GAIN_FADING_64_SAMPLE)
     {
-        DBG_ERR(245, "[%s:%d] invalid dpga gain fading[%d].\n", MI_SYS_Proc_FuncName(), 245, enFading);
+        DBG_ERR(245, "[%s:%d] invalid dpga gain fading[%d].\n", __FUNCTION__, 245, enFading);
         return MI_AO_ERR_ILLEGAL_PARAM;
     }
     switch (enFading)

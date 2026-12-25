@@ -123,12 +123,12 @@ MI_S32 MI_AI_IMPL_IfToStr(MI_AI_If_e enAiIf, char *ifStr, MI_U32 u32StrBufSize)
 {
     if (enAiIf <= E_MI_AI_IF_NONE || enAiIf >= E_MI_AI_IF_MAX)
     {
-        DBG_ERR(254, "[%s:%d] invalid interface[%d].\n", MI_SYS_Proc_FuncName(), 254, enAiIf);
+        DBG_ERR(254, "[%s:%d] invalid interface[%d].\n", __FUNCTION__, 254, enAiIf);
         return MI_AI_ERR_ILLEGAL_PARAM;
     }
     if (ifStr == NULL)
     {
-        DBG_ERR(255, "[%s:%d] null pointer.\n", MI_SYS_Proc_FuncName(), 255);
+        DBG_ERR(255, "[%s:%d] null pointer.\n", __FUNCTION__, 255);
         return MI_AI_ERR_NULL_PTR;
     }
     if (u32StrBufSize == 0)

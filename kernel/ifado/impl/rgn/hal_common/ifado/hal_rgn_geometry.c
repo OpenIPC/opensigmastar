@@ -15,7 +15,7 @@
 
 typedef struct ALG_GE_AtanCtx_s
 {
-    MS_S32 *ps32Lut;
+    const MS_S32 *ps32Lut;
     MI_S64 s64Pi;
     MI_S64 s64HalfPi;
     MI_S64 s64One;
@@ -23,7 +23,7 @@ typedef struct ALG_GE_AtanCtx_s
 
 typedef struct ALG_GE_SineCtx_s
 {
-    MS_S32 *ps32Lut;
+    const MS_S32 *ps32Lut;
     MI_S64 s64Pi;
     MI_S64 s64OneOverPi;
     MI_S64 s64Deg90;
@@ -34,10 +34,8 @@ typedef struct ALG_GE_SineCtx_s
 
 typedef struct ALG_GE_TriangleLut_s
 {
-    ALG_GE_AtanCtx_t *pstAtanCtx;
-    ALG_GE_SineCtx_t *pstSineCtx;
-    MS_S32 *ps32AtanLut;
-    MS_S32 *ps32SineLut;
+    ALG_GE_AtanCtx_t stAtanCtx;
+    ALG_GE_SineCtx_t stSineCtx;
 } ALG_GE_TriangleLut_t;
 
 static const MS_S32 G_AS32_ATAN_LUT[HAL_RGN_GEOMETRY_LUT_NUM] = {
@@ -170,7 +168,7 @@ MI_S64 Q15_div(MI_S64 s64A, MI_S64 s64B)
     return s64Val / s64B;
 }
 
-void atan2_init(ALG_GE_AtanCtx_t *pstCtx, MS_S32 *ps32Lut)
+void atan2_init(ALG_GE_AtanCtx_t *pstCtx, const MS_S32 *ps32Lut)
 {
     pstCtx->ps32Lut = ps32Lut;
     pstCtx->s64Pi = Q25_PI;
@@ -180,7 +178,7 @@ void atan2_init(ALG_GE_AtanCtx_t *pstCtx, MS_S32 *ps32Lut)
 
 MI_S64 atan_linear_interpolation(ALG_GE_AtanCtx_t *pstCtx, MI_S64 s64Val)
 {
-    MS_S32 *ps32Lut = pstCtx->ps32Lut;
+    const MS_S32 *ps32Lut = pstCtx->ps32Lut;
     MI_S64 s64Pos = s64Val * HAL_RGN_GEOMETRY_LUT_LAST;
     MS_S32 s32Idx = Q15toInt(s64Pos);
     MI_S64 s64Frac = Q15_sub(s64Pos, IntoQ15(s32Idx));
@@ -253,7 +251,7 @@ MI_S64 atan2_LUT(ALG_GE_AtanCtx_t *pstCtx, MI_S64 s64Y, MI_S64 s64X)
     return arctangent2_cal(pstCtx, s64Y, s64X, s64Atan);
 }
 
-void sine_init(ALG_GE_SineCtx_t *pstCtx, MS_S32 *ps32Lut)
+void sine_init(ALG_GE_SineCtx_t *pstCtx, const MS_S32 *ps32Lut)
 {
     pstCtx->ps32Lut = ps32Lut;
     pstCtx->s64Pi = Q25_PI;
@@ -280,7 +278,7 @@ MI_S64 sine_linear_interpolation(ALG_GE_SineCtx_t *pstCtx, MI_S64 s64Deg)
 
 MI_S64 sine_cal(ALG_GE_SineCtx_t *pstCtx, MI_S64 s64Deg)
 {
-    static MI_S64 s64Result;
+    MI_S64 s64Result;
     MI_S64 s64Deg90 = pstCtx->s64Deg90;
     MI_S64 s64Abs = s64Deg < 0 ? -s64Deg : s64Deg;
     MI_S64 s64Rem = s64Abs % pstCtx->s64Deg360;
@@ -317,77 +315,6 @@ MI_S64 sine_LUT(ALG_GE_SineCtx_t *pstCtx, MI_S64 s64Rad)
 MI_S64 cosine_LUT(ALG_GE_SineCtx_t *pstCtx, MI_S64 s64Rad)
 {
     return sine_cal(pstCtx, Q15_add(Q15_mul(s64Rad, pstCtx->s64OneOverPi * 180), pstCtx->s64Deg90));
-}
-
-void *mem_malloc(MS_U32 u32Size)
-{
-    return CamOsMemAlloc(u32Size);
-}
-
-void mem_free(void *pAddr)
-{
-    if (pAddr)
-    {
-        CamOsMemRelease(pAddr);
-    }
-}
-
-MS_S32 ALG_GE_InitTriangleLut(ALG_GE_TriangleLut_t *pstLut)
-{
-    int i;
-
-    if (!pstLut->pstAtanCtx)
-    {
-        pstLut->pstAtanCtx = mem_malloc(sizeof(ALG_GE_AtanCtx_t));
-        CamOsMemset(pstLut->pstAtanCtx, 0, sizeof(ALG_GE_AtanCtx_t));
-    }
-    if (!pstLut->ps32AtanLut)
-    {
-        pstLut->ps32AtanLut = mem_malloc(sizeof(G_AS32_ATAN_LUT));
-        CamOsMemset(pstLut->ps32AtanLut, 0, sizeof(G_AS32_ATAN_LUT));
-    }
-    for (i = 0; i < HAL_RGN_GEOMETRY_LUT_NUM; i++)
-    {
-        pstLut->ps32AtanLut[i] = G_AS32_ATAN_LUT[i];
-    }
-    atan2_init(pstLut->pstAtanCtx, pstLut->ps32AtanLut);
-    if (!pstLut->pstSineCtx)
-    {
-        pstLut->pstSineCtx = mem_malloc(sizeof(ALG_GE_SineCtx_t));
-        CamOsMemset(pstLut->pstSineCtx, 0, sizeof(ALG_GE_SineCtx_t));
-    }
-    if (!pstLut->ps32SineLut)
-    {
-        pstLut->ps32SineLut = mem_malloc(sizeof(G_AS32_SINE_LUT));
-        CamOsMemset(pstLut->ps32SineLut, 0, sizeof(G_AS32_SINE_LUT));
-    }
-    for (i = 0; i < HAL_RGN_GEOMETRY_LUT_NUM; i++)
-    {
-        pstLut->ps32SineLut[i] = G_AS32_SINE_LUT[i];
-    }
-    sine_init(pstLut->pstSineCtx, pstLut->ps32SineLut);
-    return 0;
-}
-
-MS_S32 ALG_GE_DeInitTriangleLut(ALG_GE_TriangleLut_t *pstLut)
-{
-    if (pstLut->pstAtanCtx)
-    {
-        mem_free(pstLut->pstAtanCtx);
-    }
-    if (pstLut->ps32AtanLut)
-    {
-        mem_free(pstLut->ps32AtanLut);
-    }
-    if (pstLut->pstSineCtx)
-    {
-        mem_free(pstLut->pstSineCtx);
-    }
-    if (pstLut->ps32SineLut)
-    {
-        mem_free(pstLut->ps32SineLut);
-    }
-    return 0;
 }
 
 static inline MS_S32 _ALG_GE_RoundQ15(MI_S64 s64Val)
@@ -429,17 +356,18 @@ MS_S32 HAL_RGN_CFF_ConvertCoordAlg(const MHAL_RGN_PointS16_t *pastCoord, HAL_RGN
     s32Len2 = abs(s32Dx2) + abs(s32Dy2);
     s64Slope1 = (s32Dx1 && s32Dy1) ? ((MI_S64)s32Dy1 << Q25_SHIFT) / s32Dx1 : 0;
     s64Slope2 = (s32Dx2 && s32Dy2) ? ((MI_S64)s32Dy2 << Q25_SHIFT) / s32Dx2 : 0;
-    ALG_GE_InitTriangleLut(&stLut);
+    atan2_init(&stLut.stAtanCtx, G_AS32_ATAN_LUT);
+    sine_init(&stLut.stSineCtx, G_AS32_SINE_LUT);
     if (s32Len1 < s32Len2)
     {
-        s64Angle = atan2_LUT(stLut.pstAtanCtx, s64Slope2, stLut.pstAtanCtx->s64One);
+        s64Angle = atan2_LUT(&stLut.stAtanCtx, s64Slope2, stLut.stAtanCtx.s64One);
     }
     else
     {
-        s64Angle = atan2_LUT(stLut.pstAtanCtx, s64Slope1, stLut.pstAtanCtx->s64One);
+        s64Angle = atan2_LUT(&stLut.stAtanCtx, s64Slope1, stLut.stAtanCtx.s64One);
     }
-    s64Cos = GEOMETRY_MAX(GEOMETRY_MIN(GEOMETRY_TO_Q15(cosine_LUT(stLut.pstSineCtx, s64Angle)), 0x7fff), -0x7fff);
-    s64Sin = GEOMETRY_MAX(GEOMETRY_MIN(GEOMETRY_TO_Q15(sine_LUT(stLut.pstSineCtx, s64Angle)), 0x7fff), -0x7fff);
+    s64Cos = GEOMETRY_MAX(GEOMETRY_MIN(GEOMETRY_TO_Q15(cosine_LUT(&stLut.stSineCtx, s64Angle)), 0x7fff), -0x7fff);
+    s64Sin = GEOMETRY_MAX(GEOMETRY_MIN(GEOMETRY_TO_Q15(sine_LUT(&stLut.stSineCtx, s64Angle)), 0x7fff), -0x7fff);
     pstOut->s16CosVal = s64Cos;
     pstOut->s16SinVal = s64Sin;
     s64NegSin = -s64Sin;
@@ -451,7 +379,6 @@ MS_S32 HAL_RGN_CFF_ConvertCoordAlg(const MHAL_RGN_PointS16_t *pastCoord, HAL_RGN
     pstOut->u16YStart = GEOMETRY_MIN(s32Y0, s32Y2);
     pstOut->u16XEnd = GEOMETRY_MAX(s32X2, s32X0);
     pstOut->u16YEnd = GEOMETRY_MAX(s32Y2, s32Y0);
-    ALG_GE_DeInitTriangleLut(&stLut);
     return 0;
 }
 
