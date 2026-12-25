@@ -1184,4 +1184,4 @@ Found by the automated review of the pull requests, after the list above was mad
 | 5 | fixed | `mi_ldc/eptz/ldc_bin.c, region.c` | `ldc_bin_gen` and `region_map_find_valid_ROI` use their allocations unchecked | crash | error path |
 | 5 | fixed | `mi_ldc/eptz/eptz_fixedpt.c, st_stitch.c` | the parts of the work buffer are handed out without checking that they fit; the stitching size leaves out the two calibration tables | memory corruption | unreachable |
 | 6 | fixed | `mi_ldc/eptz/st_stitch.c` | `st_stitch_map_gen` leaks the finished bins when a later one fails | leak | unreachable |
-| 6 | fixed | `mi_ldc/eptz/ldc_bin.c` | `ldc_bin_write` and `ldc_bin_write_eptz` open the file without creating it, and the name uses `%4.2f`, which the kernel does not print | wrong data | unreachable |
+| 6 | fixed | `mi_ldc/eptz/ldc_bin.c` | `ldc_bin_write` and `ldc_bin_write_eptz` open the file without creating it, and the name uses `%4.2f`, which the kernel does not print. Both return success when the write fails | wrong data | unreachable |

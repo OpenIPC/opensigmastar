@@ -139,6 +139,7 @@ int ldc_bin_write_eptz(unsigned char *aptldc_bin, int bin_len, int tilt, int rot
     char *ldc_bin_path = ptpath->ldc_bin_path;
     int zoom_100 = (int)(zoom * 100.0f + 0.5f);
     CamFsFd fd;
+    int written;
 
     if (folder_path[0] == '\0')
     {
@@ -152,8 +153,13 @@ int ldc_bin_write_eptz(unsigned char *aptldc_bin, int bin_len, int tilt, int rot
         EPTZ_ERR("ERROR: can't open out ldc bin, ldc_bin_path = %s\n", ldc_bin_path);
         return MI_EPTZ_ERR_LDC_BIN_OUT_WRITE;
     }
-    CamFsWrite(fd, aptldc_bin, bin_len);
+    written = CamFsWrite(fd, aptldc_bin, bin_len);
     CamFsClose(fd);
+    if (written != bin_len)
+    {
+        EPTZ_ERR("ERROR: can't write out ldc bin, ldc_bin_path = %s\n", ldc_bin_path);
+        return MI_EPTZ_ERR_LDC_BIN_OUT_WRITE;
+    }
     frm_indx++;
 
     return MI_EPTZ_ERR_NONE;
@@ -162,14 +168,20 @@ int ldc_bin_write_eptz(unsigned char *aptldc_bin, int bin_len, int tilt, int rot
 int ldc_bin_write(unsigned char *aptldc_bin, int bin_len, char *ldc_bin_path)
 {
     CamFsFd fd;
+    int written;
 
     if (CamFsOpen(&fd, ldc_bin_path, O_WRONLY | O_CREAT | O_TRUNC, 0777) != CAM_FS_OK)
     {
         EPTZ_ERR("ERROR: can't open out ldc bin\n");
         return MI_EPTZ_ERR_LDC_BIN_OUT_WRITE;
     }
-    CamFsWrite(fd, aptldc_bin, bin_len);
+    written = CamFsWrite(fd, aptldc_bin, bin_len);
     CamFsClose(fd);
+    if (written != bin_len)
+    {
+        EPTZ_ERR("ERROR: can't write out ldc bin, ldc_bin_path = %s\n", ldc_bin_path);
+        return MI_EPTZ_ERR_LDC_BIN_OUT_WRITE;
+    }
 
     return MI_EPTZ_ERR_NONE;
 }
