@@ -31,7 +31,6 @@ typedef struct MI_COMMON_ProcessResourceInfo_s MI_COMMON_ProcessResourceInfo_t;
 CamProcEntry_t *MI_DEVICE_GetProcCommonModuleDir(void);
 MI_S32          MI_COMMON_ProcessInit(void);
 MI_S32          MI_COMMON_ProcessDeInit(void);
-void MI_COMMON_ProcessRegisterEarlyFreeCb(MI_S32 (*pfnEarlyFree)(MI_ModuleId_e eModId, MI_U32 u32Key, void *pPrivateData));
 
 static CamOsTsem_t            g_ProcessResSemlock;
 static struct CamOsListHead_t g_ProcessResList;
