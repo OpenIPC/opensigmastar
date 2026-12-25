@@ -26,7 +26,7 @@ u32 DrvCmdqStatInit(void)
 {
     int i;
 
-    CamOsMemset(g_tCmdqDbgParam.g_drvCmdqStatInfo, 0, sizeof(DrvCmdqStatInfo_t));
+    CamOsMemset(g_tCmdqDbgParam.g_drvCmdqStatInfo, 0, sizeof(g_tCmdqDbgParam.g_drvCmdqStatInfo));
     for (i = 0; i < DRVCMDQ_IP_MAX; i++)
     {
         g_tCmdqDbgParam.g_drvCmdqStatInfo[i].stKickHist.nMaxHistCount = DRVCMDQSTAT_HIST_MAX;

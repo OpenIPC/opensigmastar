@@ -72,7 +72,6 @@ static unsigned int g_CmdqIrqMsk[HAL_CMDQ_IP_MAX];
 static unsigned int g_CmdqDummy[HAL_CMDQ_IP_MAX];
 
 CamOsMutex_t g_initMemBufMutex;
-unsigned int g_initMemBufMutexDone = 0;
 MhalCmdqMemScriptCtx_t g_cmdqMemScriptCtx[CMDQ_MEMSCRIPT_MAX];
 CmdqInterfacePriv_t g_cmdqMemScriptPriv[CMDQ_MEMSCRIPT_MAX];
 
@@ -874,6 +873,7 @@ static MS_S32 _MHal_cmdq_ByIdClrGroupIrq2(MHAL_CMDQ_CmdqInterface_t *pCmdinf)
     CamOsMutexLock(&pCmdqPriv->tCmdqMutex);
     if (Hal_cmdq_ByIdClrGroupIrq2(pCmdqPriv->CmdqIpId) < 0)
     {
+        CamOsMutexUnlock(&pCmdqPriv->tCmdqMutex);
         return -1;
     }
     CamOsMutexUnlock(&pCmdqPriv->tCmdqMutex);
@@ -892,6 +892,7 @@ static MS_S32 _MHal_cmdq_EnableIdleNotifyCmdq(MHAL_CMDQ_CmdqInterface_t *pCmdinf
     CamOsMutexLock(&pCmdqPriv->tCmdqMutex);
     if (Hal_cmdq_EnableIdleNotify(pCmdqPriv->CmdqIpId, bEnable) < 0)
     {
+        CamOsMutexUnlock(&pCmdqPriv->tCmdqMutex);
         return -1;
     }
     CamOsMutexUnlock(&pCmdqPriv->tCmdqMutex);
@@ -1321,6 +1322,11 @@ MS_S32 MHal_cmdq_ServiceAllocBuf(CmdqInterfacePriv_t *pCmdqPriv, MHAL_CMDQ_BufDe
         return -1;
     }
 
+    if (!g_cmdBufferHead.AllocMma)
+    {
+        CamOsPrintf("[CMDQ]%d alloc callback is not init \n", pCmdqPriv->CmdqIpId);
+        return -1;
+    }
     CamOsSnprintf(aName, CMDQ_BUF_NAME_LEN, "cmdq%d", pCmdqPriv->CmdqIpId);
     s32Ret = g_cmdBufferHead.AllocMma((MS_U8 *)aName, u32AllocSize, &phyAddr, &virAddr);
     if (s32Ret)
@@ -1548,7 +1554,7 @@ MS_S32 MHal_cmdq_GetBridgeFreeId(MHAL_CMDQ_BridgeIP_e bridgeIp)
         return -1;
     }
     nGroup = Hal_cmdq_GetBridgeGroup(bridgeIp);
-    if (nGroup <= 0)
+    if (nGroup <= 0 || (nGroup + 1) * HAL_CMDQ_IP_PER_GROUP > HAL_CMDQ_IP_MAX)
     {
         return -1;
     }
@@ -1581,7 +1587,7 @@ void MHal_cmdq_ReleaseId(MS_S32 nCmdqId)
     }
 
     CamOsMutexLock(&g_tCmdqHalMutex);
-    if (nCmdqId < HAL_CMDQ_IP_MAX)
+    if (nCmdqId >= 0 && nCmdqId < HAL_CMDQ_IP_MAX)
     {
         g_cmdqFreeIdList &= ~(1 << nCmdqId);
     }
@@ -1598,6 +1604,7 @@ MS_S32 MHal_cmdq_InitCmdqMmapInfo(MHAL_CMDQ_Mmap_Info_t *pCmdqMmapInfo)
         CamOsMutexInit(&g_initBufMutex);
         CamOsMutexInit(&g_tCmdqHalMutex);
         CamOsMutexInit(&g_initSTRMutex);
+        CamOsMutexInit(&g_initMemBufMutex);
         g_cmdqBufferInitDone = 1;
     }
     CLRREG16(GET_BASE_ADDR_BY_BANK(CMDQ_RIU_PHY_BASE, 0x103884), 0x100);
@@ -1625,6 +1632,7 @@ MS_S32 MHal_cmdq_DeinitCmdqMmapInfo(void)
         }
         g_cmdBufferHead.AllocMma = NULL;
         g_cmdBufferHead.FreeMma = NULL;
+        CamOsMutexDestroy(&g_initMemBufMutex);
         CamOsMutexDestroy(&g_initSTRMutex);
         CamOsMutexDestroy(&g_tCmdqHalMutex);
         CamOsMutexDestroy(&g_initBufMutex);
@@ -2491,7 +2499,7 @@ MHAL_CMDQ_CmdqInterface_t *MHal_cmdq_GetSysCmdqService(MS_S32 nCmdqId, MHAL_CMDQ
         return NULL;
     }
 
-    if (nCmdqId >= HAL_CMDQ_IP_MAX)
+    if (nCmdqId < 0 || nCmdqId >= HAL_CMDQ_IP_MAX)
     {
         CamOsPrintf("%s priv data error, CMD%d not support\n", __FUNCTION__, nCmdqId);
         CamOsMutexUnlock(&g_initBufMutex);
@@ -2564,7 +2572,7 @@ MHAL_CMDQ_CmdqInterface_t *MHal_cmdq_GetSysCmdqServiceBufferDirectMode(MS_S32 nC
         CamOsPrintf("%s No Init CMDQ MMap (%d)\n", __FUNCTION__, nCmdqId);
         return NULL;
     }
-    if (nCmdqId >= HAL_CMDQ_IP_MAX)
+    if (nCmdqId < 0 || nCmdqId >= HAL_CMDQ_IP_MAX)
     {
         CamOsPrintf("%s priv data error, CMD%d not support\n", __FUNCTION__, nCmdqId);
         return NULL;
@@ -2611,7 +2619,7 @@ void MHal_cmdq_ReleaseSysCmdqService(MS_S32 nCmdqId)
     int i;
     CmdqInterfacePriv_t *pCmdqPriv;
 
-    if (nCmdqId >= HAL_CMDQ_IP_MAX)
+    if (nCmdqId < 0 || nCmdqId >= HAL_CMDQ_IP_MAX)
     {
         CamOsPrintf("%s priv data error(%d)\n", __FUNCTION__, nCmdqId);
         return;
@@ -2633,6 +2641,7 @@ void MHal_cmdq_ReleaseSysCmdqService(MS_S32 nCmdqId)
         CamOsPrintf("%s ReleaseTrigBus fail ! nCmdqId=%d\n", __FUNCTION__, pCmdqPriv->CmdqIpId);
         CamOsMutexUnlock(&g_tCmdqDyTrigEvtMutex);
         CamOsMutexUnlock(&pCmdqPriv->tCmdqMutex);
+        CamOsMutexUnlock(&g_initBufMutex);
         return;
     }
     CamOsMutexUnlock(&g_tCmdqDyTrigEvtMutex);
@@ -2672,12 +2681,6 @@ MHAL_CMDQ_CmdqInterface_t *MHal_cmdq_CreateMemoryScriptCmdq(MHAL_CMDQ_BufDescrip
         CamOsPrintf("%s No Init CMDQ MMap\n", __FUNCTION__);
         return NULL;
     }
-    if (!g_initMemBufMutexDone)
-    {
-        g_initMemBufMutexDone = 1;
-        CamOsMutexInit(&g_initMemBufMutex);
-    }
-
     CamOsMutexLock(&g_initMemBufMutex);
     for (i = 0; i < CMDQ_MEMSCRIPT_MAX; i++)
     {
@@ -2711,6 +2714,7 @@ MHAL_CMDQ_CmdqInterface_t *MHal_cmdq_CreateMemoryScriptCmdq(MHAL_CMDQ_BufDescrip
     if (pCmdqPriv->bUsed)
     {
         CamOsPrintf("%s private data have allocated(%d)\n", __FUNCTION__, i);
+        g_cmdqMemScriptCtx[i].bUsed = 0;
         CamOsMutexUnlock(&g_initMemBufMutex);
         return NULL;
     }
@@ -2718,6 +2722,7 @@ MHAL_CMDQ_CmdqInterface_t *MHal_cmdq_CreateMemoryScriptCmdq(MHAL_CMDQ_BufDescrip
     if (MHal_cmdq_ServiceAllocBuf(pCmdqPriv, pCmdqBufDesp) < 0)
     {
         CamOsPrintf("%s MEMCmdqServiceAllocBuf fail!\n", __FUNCTION__);
+        g_cmdqMemScriptCtx[i].bUsed = 0;
         CamOsMutexUnlock(&g_initMemBufMutex);
         return NULL;
     }
@@ -2753,6 +2758,7 @@ MS_S32 MHal_cmdq_DestoryMemoryScriptCmdq(MHAL_CMDQ_CmdqInterface_t *pCmdqMemScri
         return -1;
     }
 
+    CamOsMutexLock(&g_initMemBufMutex);
     for (i = 0; i < CMDQ_MEMSCRIPT_MAX; i++)
     {
         if (g_cmdqMemScriptCtx[i].CmdqInterface.pCtx == ptCmdMemScriptPriv)
@@ -2763,6 +2769,7 @@ MS_S32 MHal_cmdq_DestoryMemoryScriptCmdq(MHAL_CMDQ_CmdqInterface_t *pCmdqMemScri
     if (i == CMDQ_MEMSCRIPT_MAX)
     {
         CamOsPrintf("%s Not found memscript CMDQ interface!\n", __FUNCTION__);
+        CamOsMutexUnlock(&g_initMemBufMutex);
         return -1;
     }
 
@@ -2780,18 +2787,7 @@ MS_S32 MHal_cmdq_DestoryMemoryScriptCmdq(MHAL_CMDQ_CmdqInterface_t *pCmdqMemScri
     CamOsMemset(&g_cmdqMemScriptCtx[i], 0, sizeof(MhalCmdqMemScriptCtx_t));
     CamOsMemset(&g_cmdqMemScriptPriv[i], 0, sizeof(CmdqInterfacePriv_t));
 
-    for (i = 0; i < CMDQ_MEMSCRIPT_MAX; i++)
-    {
-        if (g_cmdqMemScriptCtx[i].bUsed == 1)
-        {
-            break;
-        }
-    }
-    if (i == CMDQ_MEMSCRIPT_MAX && g_initMemBufMutexDone)
-    {
-        g_initMemBufMutexDone = 0;
-        CamOsMutexDestroy(&g_initMemBufMutex);
-    }
+    CamOsMutexUnlock(&g_initMemBufMutex);
     return 0;
 }
 
@@ -2813,7 +2809,7 @@ void MHal_cmdq_ReleaseSysCmdqServiceBufferDirectMode(MS_S32 nCmdqId)
     int i;
     CmdqInterfacePriv_t *pCmdqPriv;
 
-    if (nCmdqId >= HAL_CMDQ_IP_MAX)
+    if (nCmdqId < 0 || nCmdqId >= HAL_CMDQ_IP_MAX)
     {
         CamOsPrintf("%s priv data error(%d)\n", __FUNCTION__, nCmdqId);
         return;
@@ -2835,6 +2831,7 @@ void MHal_cmdq_ReleaseSysCmdqServiceBufferDirectMode(MS_S32 nCmdqId)
         CamOsPrintf("%s ReleaseTrigBus fail ! nCmdqId=%d\n", __FUNCTION__, pCmdqPriv->CmdqIpId);
         CamOsMutexUnlock(&g_tCmdqDyTrigEvtMutex);
         CamOsMutexUnlock(&pCmdqPriv->tCmdqMutex);
+        CamOsMutexUnlock(&g_initBufMutex);
         return;
     }
     CamOsMutexUnlock(&g_tCmdqDyTrigEvtMutex);
@@ -3004,7 +3001,7 @@ MS_S32 MHal_cmdq_DirectModeEarlyRun(MS_S32 nCmdqId, MHAL_CMDQ_Mmap_Info_t *pCmdq
     static u8 bInited = 0;
     u32 i;
 
-    if (nCmdqId >= HAL_CMDQ_IP_MAX)
+    if (nCmdqId < 0 || nCmdqId >= HAL_CMDQ_IP_MAX)
     {
         CamOsPrintf("%s CMD%d not support\n", __FUNCTION__, nCmdqId);
         return -1;
@@ -3068,7 +3065,7 @@ MS_S32 MHal_cmdq_DirectModeEarlyRunStop(MS_S32 nCmdqId)
     static u8 bInited = 0;
     u32 i;
 
-    if (nCmdqId >= HAL_CMDQ_IP_MAX)
+    if (nCmdqId < 0 || nCmdqId >= HAL_CMDQ_IP_MAX)
     {
         CamOsPrintf("%s CMD%d not support\n", __FUNCTION__, nCmdqId);
         return -1;
@@ -3096,7 +3093,7 @@ MS_S32 MHal_cmdq_DirectModeByteModeCmd(MS_S32 nCmdqId, MHAL_CMDQ_ByteSel_e eByte
     u32 nRegAddr;
     u16 nRegVal;
 
-    if (nCmdqId >= HAL_CMDQ_IP_MAX)
+    if (nCmdqId < 0 || nCmdqId >= HAL_CMDQ_IP_MAX)
     {
         CamOsPrintf("%s CMD%d not support\n", __FUNCTION__, nCmdqId);
         return -1;
@@ -3423,8 +3420,7 @@ MS_S32 MHal_cmdq_Suspend(void)
         if (!pCmdqPriv->bUsed || pCmdqPriv->CmdqIpId != i)
         {
             CMDQ_DBG(4861, CMDQ_DBG_LVL_CMD, "%s Unused CMDQ_%d \n", __FUNCTION__, i);
-            ret = 0;
-            break;
+            continue;
         }
         if (pCmdqPriv->bFirstFireDone && !Hal_cmdq_ReadIdleDone(i))
         {
@@ -3480,8 +3476,7 @@ MS_S32 MHal_cmdq_Resume(void)
         if (pCmdqPriv->CmdqIpId != i)
         {
             CMDQ_DBG(4928, CMDQ_DBG_LVL_CMD, "%s Unused CMDQ_%d \n", __FUNCTION__, i);
-            ret = 0;
-            break;
+            continue;
         }
         Hal_cmdq_Enable(i);
         if (!Hal_cmdq_SetMode(pCmdqPriv->CmdqIpId, pCmdqPriv->nCmdMode))
