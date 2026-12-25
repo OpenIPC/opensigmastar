@@ -32,7 +32,8 @@ typedef enum
     E_MI_SYS_CHIP_IDX_OPERA = 10,
     E_MI_SYS_CHIP_IDX_SOUFFLE = 11,
     E_MI_SYS_CHIP_IDX_IFORD = 12,
-    E_MI_SYS_CHIP_IDX_MAX = 13,
+    E_MI_SYS_CHIP_IDX_IFADO = 13,
+    E_MI_SYS_CHIP_IDX_MAX = 14,
 } mi_sys_ChipIdx_e;
 
 typedef enum
@@ -89,7 +90,7 @@ struct mi_sys_ChnInputTaskInfo_s
     MI_U16 u16ChnId;
     MI_U16 u16MaxValidInputPortNum;
     void *pInputTaskDrvPrivData;
-    MI_SYS_BufInfo_t *pastInputPortBufInfo[3];
+    MI_SYS_BufInfo_t *pastInputPortBufInfo[MI_SYS_MAX_INPUT_PORT_CNT];
     MI_U16 u16TaskFence;
     MI_SYS_RAM_e eRam;
     MI_PHY phyRamAddr;
@@ -105,10 +106,10 @@ struct mi_sys_ChnTaskOutBufConfig_s
 {
     MI_U16 u16ChnId;
     MI_BOOL bAllocModParaInfo;
-    MI_BOOL bNeedAllocOutputBuf[9];
-    MI_BOOL bSupportInplaceProcess[9];
-    MI_U8 u8DupMultiPlaneMask[9];
-    MI_SYS_BufConf_t astOutputPortPerfBufConfig[9];
+    MI_BOOL bNeedAllocOutputBuf[MI_SYS_MAX_OUTPUT_PORT_CNT];
+    MI_BOOL bSupportInplaceProcess[MI_SYS_MAX_OUTPUT_PORT_CNT];
+    MI_U8 u8DupMultiPlaneMask[MI_SYS_MAX_OUTPUT_PORT_CNT];
+    MI_SYS_BufConf_t astOutputPortPerfBufConfig[MI_SYS_MAX_OUTPUT_PORT_CNT];
 };
 
 typedef struct mi_sys_ChnTaskOutBufConfig_s mi_sys_ChnTaskOutBufConfig_t;
@@ -119,18 +120,18 @@ struct mi_sys_ChnOutputTaskInfo_s
     MI_U16 u16ChnId;
     MI_U16 u16MaxValidOutputPortNum;
     void *pOutputTaskDrvPrivData;
-    MI_U32 au32LowLatenyParam[9];
-    MI_BOOL bOutputPortMaskedByFrmrateCtrl[9];
-    MI_SYS_BufInfo_t *pastOutputPortBufInfo[9];
+    MI_U32 au32LowLatenyParam[MI_SYS_MAX_OUTPUT_PORT_CNT];
+    MI_BOOL bOutputPortMaskedByFrmrateCtrl[MI_SYS_MAX_OUTPUT_PORT_CNT];
+    MI_SYS_BufInfo_t *pastOutputPortBufInfo[MI_SYS_MAX_OUTPUT_PORT_CNT];
     MI_U16 u16TaskFence;
-    MI_BOOL bRewindOutputPortBuf[9];
-    MI_BOOL bOutputPortBufPartialDone[9];
+    MI_BOOL bRewindOutputPortBuf[MI_SYS_MAX_OUTPUT_PORT_CNT];
+    MI_BOOL bOutputPortBufPartialDone[MI_SYS_MAX_OUTPUT_PORT_CNT];
     long unsigned int bPartialDone[1];
     MI_SYS_RAM_e eRam;
     MI_PHY phyRamAddr;
     MI_U32 u32RamSize;
     MI_BOOL bDirectOutputTask;
-    MI_BOOL bOutputPortBufInplaceProcess[9];
+    MI_BOOL bOutputPortBufInplaceProcess[MI_SYS_MAX_OUTPUT_PORT_CNT];
 };
 
 typedef struct mi_sys_ChnOutputTaskInfo_s mi_sys_ChnOutputTaskInfo_t;
@@ -139,13 +140,13 @@ struct mi_sys_ChnBufInfo_s
 {
     MI_U16 u16ChannelId;
     MI_U8 u8InputPortNum;
-    MI_U16 au16InputPortBufPendingCnt[3];
+    MI_U16 au16InputPortBufPendingCnt[MI_SYS_MAX_INPUT_PORT_CNT];
     MI_U8 u8OutputPortNum;
-    MI_U16 au16OutputPortBufUsrLockedNum[9];
-    MI_U16 au16OutputPortBufInUsrFIFONum[9];
-    MI_U16 au16OutputPortBufHoldbySelf[9];
-    MI_U16 au16OutputPortBufHoldByDrv[9];
-    MI_U16 au16OutputPortBufTotalInUsedNum[9];
+    MI_U16 au16OutputPortBufUsrLockedNum[MI_SYS_MAX_OUTPUT_PORT_CNT];
+    MI_U16 au16OutputPortBufInUsrFIFONum[MI_SYS_MAX_OUTPUT_PORT_CNT];
+    MI_U16 au16OutputPortBufHoldbySelf[MI_SYS_MAX_OUTPUT_PORT_CNT];
+    MI_U16 au16OutputPortBufHoldByDrv[MI_SYS_MAX_OUTPUT_PORT_CNT];
+    MI_U16 au16OutputPortBufTotalInUsedNum[MI_SYS_MAX_OUTPUT_PORT_CNT];
 };
 
 typedef struct mi_sys_ChnBufInfo_s mi_sys_ChnBufInfo_t;
@@ -375,8 +376,8 @@ struct MI_SYS_DirectBufTask_s
     MI_U16 u16ChnId;
     MI_U8 u8InputPortCnt;
     MI_U8 u8OutputPortCnt;
-    MI_SYS_BufConf_t stInputPortBufConf[3];
-    MI_SYS_BufConf_t stOutputPortBufConf[9];
+    MI_SYS_BufConf_t stInputPortBufConf[MI_SYS_MAX_INPUT_PORT_CNT];
+    MI_SYS_BufConf_t stOutputPortBufConf[MI_SYS_MAX_OUTPUT_PORT_CNT];
 };
 
 typedef struct MI_SYS_DirectBufTask_s MI_SYS_DirectBufTask_t;
@@ -389,10 +390,12 @@ struct mi_sys_ModuleDevInfo_s
     MI_U8 u8DevOutputPortNum;
     MI_U16 u16DevChnNum;
     MI_U8 u8DevPassNum;
-    MI_BOOL bEnableMmu;
     MI_U8 u8ThreadPriority;
+    MI_BOOL bEnableMmu;
     MI_BOOL bEnableChnIsrCheck;
     MI_BOOL bUseRingHeapStride;
+    MI_U8 u8Reserved;
+    MI_U64 u64DevBaseAddr;
     MI_U64 u64DevAddrRange;
     MI_U16 u16CpuMaskAffinity;
     mi_sys_ModuleDevOps_t astModuleDevOps;
@@ -538,5 +541,42 @@ struct mi_sys_internal_apis_s
 typedef struct mi_sys_internal_apis_s mi_sys_internal_apis_t;
 
 extern mi_sys_internal_apis_t g_mi_sys_internal_apis;
+
+static inline char *mi_sys_GetPlatformName(void)
+{
+    return "IFADO";
+}
+
+static inline mi_sys_ChipIdx_e mi_sys_GetPlatFormIdx(void)
+{
+    struct
+    {
+        mi_sys_ChipIdx_e eChipIdx;
+        char *szName;
+    } astPlatform[E_MI_SYS_CHIP_IDX_MAX] = {
+        {E_MI_SYS_CHIP_IDX_PRETZEL, "PRETZEL"},   {E_MI_SYS_CHIP_IDX_MACARON, "MACARON"},
+        {E_MI_SYS_CHIP_IDX_TAIYAKI, "TAIYAKI"},   {E_MI_SYS_CHIP_IDX_PUDDING, "PUDDING"},
+        {E_MI_SYS_CHIP_IDX_ISPAHAN, "ISPAHAN"},   {E_MI_SYS_CHIP_IDX_TIRAMISU, "TIRAMISU"},
+        {E_MI_SYS_CHIP_IDX_IKAYAKI, "IKAYAKI"},   {E_MI_SYS_CHIP_IDX_MUFFIN, "MUFFIN"},
+        {E_MI_SYS_CHIP_IDX_MOCHI, "MOCHI"},       {E_MI_SYS_CHIP_IDX_MARUKO, "MARUKO"},
+        {E_MI_SYS_CHIP_IDX_OPERA, "OPERA"},       {E_MI_SYS_CHIP_IDX_SOUFFLE, "SOUFFLE"},
+        {E_MI_SYS_CHIP_IDX_IFORD, "IFORD"},       {E_MI_SYS_CHIP_IDX_IFADO, "IFADO"},
+    };
+    char *szName = mi_sys_GetPlatformName();
+    MI_U32 i;
+
+    for (i = 0; i < E_MI_SYS_CHIP_IDX_MAX; i++)
+    {
+        if (!CamOsStrncasecmp(astPlatform[i].szName, szName,
+                              CamOsStrlen(CamOsStrlen(astPlatform[i].szName) > CamOsStrlen(szName) ? astPlatform[i].szName
+                                                                                                    : szName)))
+        {
+            return i;
+        }
+    }
+    CamOsPrintf("can't find valid platform id\n");
+
+    return E_MI_SYS_CHIP_IDX_MAX;
+}
 
 #endif

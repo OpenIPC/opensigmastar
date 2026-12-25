@@ -42,4 +42,8 @@ typedef void *ISPSCL_ISRCB_Handle;
 
 typedef void (*ISPSCL_ISRCB_fp)(void *, void *);
 
+ISPSCL_ISRCB_Handle ISPSCL_ISRCB_RegisterCallback(u32 core_id, ISPSCL_ISRCB_ID_e eID, ISPSCL_ISRCB_fp fpCB, void *pData, void *pDevId);
+
+void ISPSCL_ISRCB_UnRegisterCallback(ISPSCL_ISRCB_Handle hHnd);
+
 #endif

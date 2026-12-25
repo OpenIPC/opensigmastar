@@ -3,8 +3,6 @@
 
 #include "cam_os_wrapper.h"
 
-struct task_struct;
-
 typedef void (*MI_VIF_ThreadWorkCallback_fp)(void *, int);
 
 typedef enum
@@ -23,7 +21,7 @@ struct MI_VIF_ThreadWork_s
 
 typedef struct MI_VIF_ThreadWork_s MI_VIF_ThreadWork_t;
 
-typedef struct task_struct *MI_VIF_ThreadWorkHandle;
+typedef CamOsThread MI_VIF_ThreadWorkHandle;
 
 struct MI_VIF_ThreadWqPool_s
 {
