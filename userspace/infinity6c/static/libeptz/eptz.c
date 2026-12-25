@@ -587,7 +587,8 @@ void eptz_map_save(Q15 *apfmapx_Q15, Q15 *apfmapy_Q15, unsigned int alwidth, uns
     }
     else
     {
-        fwrite(pfmapx, sizeof(float), buff_len, pFile_mapx);
+        if (fwrite(pfmapx, sizeof(float), buff_len, pFile_mapx) != (size_t)buff_len)
+            printf("ERROR: can't write mapx bin\n");
         fclose(pFile_mapx);
     }
     pFile_mapy = fopen(mapy_path, "wb");
@@ -597,7 +598,8 @@ void eptz_map_save(Q15 *apfmapx_Q15, Q15 *apfmapy_Q15, unsigned int alwidth, uns
     }
     else
     {
-        fwrite(pfmapy, sizeof(float), buff_len, pFile_mapy);
+        if (fwrite(pfmapy, sizeof(float), buff_len, pFile_mapy) != (size_t)buff_len)
+            printf("ERROR: can't write mapy bin\n");
         fclose(pFile_mapy);
     }
     free(pfmapx);
