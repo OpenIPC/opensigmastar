@@ -697,4 +697,48 @@ MI_SYS_DevChn_t *MI_SYS_IMPL_GetDevChnInfo(MI_VIRTx2 v2BufInfo);
 
 MI_BOOL MI_SYS_Mprotect_IsEnableMiuProtect(void);
 
+static inline MI_U16 _MI_SYS_IMPL_Lcm(MI_U16 value1, MI_U16 value2)
+{
+    MI_U32 num1;
+    MI_U32 num2;
+    MI_U32 r;
+
+    if (value1 == value2 || value1 == 0)
+        return value2;
+    if (value2 == 0)
+        return value1;
+    if (value1 < value2)
+    {
+        num1 = value2;
+        num2 = value1;
+    }
+    else
+    {
+        num1 = value1;
+        num2 = value2;
+    }
+    do
+    {
+        r    = num1 % num2;
+        num1 = num2;
+        num2 = r;
+    } while (num2 != 0);
+    return CamOsMathDivU64((MI_U64)value1 * value2, num1, NULL);
+}
+
+static inline void _MI_SYS_IMPL_MergeBufExtraRequirement(MI_SYS_FrameBufExtraConfig_t *pstDstConf, MI_SYS_FrameBufExtraConfig_t *pstSrcConf)
+{
+    if (!pstDstConf || !pstSrcConf)
+        MI_SYS_Proc_BugOn(1082);
+    pstDstConf->u16BufHAlignment        = _MI_SYS_IMPL_Lcm(pstDstConf->u16BufHAlignment, pstSrcConf->u16BufHAlignment);
+    pstDstConf->u16BufVAlignment        = _MI_SYS_IMPL_Lcm(pstDstConf->u16BufVAlignment, pstSrcConf->u16BufVAlignment);
+    pstDstConf->u16BufChromaAlignment   = _MI_SYS_IMPL_Lcm(pstDstConf->u16BufChromaAlignment, pstSrcConf->u16BufChromaAlignment);
+    pstDstConf->u16BufCompressAlignment = _MI_SYS_IMPL_Lcm(pstDstConf->u16BufCompressAlignment, pstSrcConf->u16BufCompressAlignment);
+    pstDstConf->u16BufExtraSize         = pstDstConf->u16BufExtraSize > pstSrcConf->u16BufExtraSize ? pstDstConf->u16BufExtraSize : pstSrcConf->u16BufExtraSize;
+    if (pstSrcConf->bClearPadding)
+        pstDstConf->bClearPadding |= 1;
+}
+
+MI_SYS_OutputPort_t *MI_SYS_Mma_GetOutputPortInfo(MI_SYS_ChnPort_t *pstChnPort, MI_BOOL bNeedDefaultPrint);
+
 #endif

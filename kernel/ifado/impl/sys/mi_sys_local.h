@@ -44,4 +44,6 @@ extern MI_SYS_DRV_HANDLE gp_hSysDrv;
 
 MI_BOOL IS_PRINT_MATCH_sys(int level, const char *file, const char *func);
 
+MI_S32 MI_SYS_GetPid(void);
+
 #endif

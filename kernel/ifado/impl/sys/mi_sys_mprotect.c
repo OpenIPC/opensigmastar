@@ -27,7 +27,6 @@
 #include "mi_sys_mprotect.h"
 #include "mi_sys_local.h"
 
-#define __MI_SYS_MMA_ALLOCATOR_MAGIC_NUM__ 0x484d4d41
 #define INVALID_PHY_ADDR                   0xFFFFFFFFUL
 #define ARM_MIU0_BUS_BASE                  0x20000000
 #define MIU_NUM                            1
@@ -36,7 +35,6 @@
 #define MIU_PROTECT_ALIGN_UP(x)            (((x) + 0x1fffULL) & ~0x1fffULL)
 #define MIU_PROTECT_ALIGN_DOWN(x)          ((x) & ~0x1fffULL)
 
-extern struct CamOsListHead_t g_mmaHeapList;
 
 int g_kprotectEnabled = 1;
 
