@@ -25,8 +25,8 @@ static E_CODEC_RET _HalVencRcGetRcDefaultParameter(ST_HalRcParam *pstVencRcParam
     pstVencRcParam->u8MaxPQp             = pRcFrameLvAdvParam->max_qp;
     pstVencRcParam->s8IQPDelta           = pRcFrameLvAdvParam->ip_qp_delta;
     pstVencRcParam->u16MaxIPProp         = pRcFrameLvAdvParam->max_ip_prop;
-    pstVencRcParam->u32MaxISize          = pRcFrameLvAdvParam->max_i_size_bit;
-    pstVencRcParam->u32MaxPSize          = pRcFrameLvAdvParam->max_i_size_bit;
+    pstVencRcParam->u32MaxISize          = pRcFrameLvAdvParam->max_i_size_bit / 8;
+    pstVencRcParam->u32MaxPSize          = pRcFrameLvAdvParam->max_p_size_bit / 8;
     pstVencRcParam->u8AttrMaxQp          = pRcFrameLvAdvParam->max_qp;
     pstVencRcParam->u8AttrMinQp          = pRcFrameLvAdvParam->min_qp;
     pstVencRcParam->u8ChangePos          = pRcFrameLvParam->avbr_param.change_pos;
@@ -441,8 +441,13 @@ static E_CODEC_RET _HalVencRcReadCfg(uint8 *pu8CfgPath, char **ppCfgBuf)
         return E_CODEC_RET_FAIL;
     }
     VEN_MEM_ALLOC(pCfgBuf, s32FileSize + 1, 579);
+    if (!pCfgBuf)
+    {
+        CamFsClose(tFd);
+        return E_CODEC_RET_FAIL;
+    }
     CamFsSeek(tFd, 0, CAM_FS_SEEK_SET);
-    if (CamFsRead(tFd, pCfgBuf, s32FileSize) == 0)
+    if (CamFsRead(tFd, pCfgBuf, s32FileSize) <= 0)
     {
         VenLogE("read rc config %s fail\n", pu8CfgPath);
         VEN_MEM_FREE(pCfgBuf, 585);
@@ -524,22 +529,9 @@ free_seq:
     return E_CODEC_RET_FAIL;
 }
 
-E_CODEC_RET HalVencRcSetVenParaCfgUpdatePath(ST_HalSeqParam *pstSeqParam, void *pstRcSeqAttr, ST_HalFrameParam *pstFrameParam, uint8 *pu8CfgPath)
+static uint8 _HalVencRcCfgMatchHeader(ST_HalSeqParam *pstSeqParam, int s32CodecType, seq_reg_t *pstSeqReg)
 {
-    venc_rc_seq_param_t *pstRcSeqParam = pstRcSeqAttr;
-    seq_reg_t *          pstSeqReg     = &pstRcSeqParam->seq_param.seq_reg;
-    ST_HalVencHwReg *    pstHwReg      = pstSeqParam->stRegMapBuf.pVirtAddr;
-    uint8                u8CtxId       = pstSeqParam->u8CtxId;
-    char *               pCfgBuf       = NULL;
-
-    if (_HalVencRcReadCfg(pu8CfgPath, &pCfgBuf) != E_CODEC_RET_SUCCESS)
-    {
-        return E_CODEC_RET_FAIL;
-    }
-    pstRcSeqParam->seq_reg_param.p_frame_param = pstFrameParam->stCurFrameRcInfo.stAlgLutBuf.pVirtAddr;
-    ss_config_get_default_params(&pstRcSeqParam->seq_param, &pstRcSeqParam->seq_reg_param, pstHwReg, pCfgBuf, u8CtxId, 0);
-    VEN_MEM_FREE(pCfgBuf, 721);
-    if (pstRcSeqParam->seq_param.temp.codec_type == 1)
+    if (s32CodecType == 1)
     {
         if (pstSeqReg->hevc_param.reg_hevc_dbf_en != !pstSeqParam->stDblkParam.u8DisableDblk
             || pstSeqReg->hevc_param.reg_hevc_dbf_tc_div2 != pstSeqParam->stDblkParam.s8AlphaOffsetDiv2
@@ -551,10 +543,10 @@ E_CODEC_RET HalVencRcSetVenParaCfgUpdatePath(ST_HalSeqParam *pstSeqParam, void *
             || pstSeqReg->hevc_param.reg_hevc_sao_en != pstSeqParam->u8SaoEnFlag)
         {
             VenLogE("Hevc reg set conflict with header, set rc cfg fail.\n");
-            return E_CODEC_RET_FAIL;
+            return 0;
         }
     }
-    else if (pstRcSeqParam->seq_param.temp.codec_type == 2)
+    else if (s32CodecType == 2)
     {
         if (pstSeqReg->avc_param.reg_avc_dbf_idc != pstSeqParam->stDblkParam.u8DblkFilterIdc
             || pstSeqReg->avc_param.reg_avc_dbf_alpha_div2 != pstSeqParam->stDblkParam.s8AlphaOffsetDiv2
@@ -562,10 +554,55 @@ E_CODEC_RET HalVencRcSetVenParaCfgUpdatePath(ST_HalSeqParam *pstSeqParam, void *
             || pstSeqReg->ven_lambda.reg_ven_chroma_qp_offset != pstSeqParam->stTransParam.s8ChromaQpOffset)
         {
             VenLogE("Avc reg set conflict with header, set rc cfg fail.\n");
-            return E_CODEC_RET_FAIL;
+            return 0;
         }
     }
-    return E_CODEC_RET_SUCCESS;
+    return 1;
+}
+
+E_CODEC_RET HalVencRcSetVenParaCfgUpdatePath(ST_HalSeqParam *pstSeqParam, void *pstRcSeqAttr, ST_HalFrameParam *pstFrameParam, uint8 *pu8CfgPath)
+{
+    venc_rc_seq_param_t *pstOldRcSeqParam;
+    frame_param_t *      pstOldFrameParam;
+    ST_HalVencHwReg *    pstOldHwReg;
+    frame_param_t *      pstRcFrameParam = pstFrameParam->stCurFrameRcInfo.stAlgLutBuf.pVirtAddr;
+    E_CODEC_RET          eRet            = E_CODEC_RET_SUCCESS;
+    venc_rc_seq_param_t *pstRcSeqParam = pstRcSeqAttr;
+    seq_reg_t *          pstSeqReg     = &pstRcSeqParam->seq_param.seq_reg;
+    ST_HalVencHwReg *    pstHwReg      = pstSeqParam->stRegMapBuf.pVirtAddr;
+    uint8                u8CtxId       = pstSeqParam->u8CtxId;
+    char *               pCfgBuf       = NULL;
+
+    if (_HalVencRcReadCfg(pu8CfgPath, &pCfgBuf) != E_CODEC_RET_SUCCESS)
+    {
+        return E_CODEC_RET_FAIL;
+    }
+    VEN_MEM_ALLOC(pstOldRcSeqParam, sizeof(venc_rc_seq_param_t) + sizeof(frame_param_t) + sizeof(ST_HalVencHwReg), 716);
+    if (!pstOldRcSeqParam)
+    {
+        VEN_MEM_FREE(pCfgBuf, 721);
+        return E_CODEC_RET_FAIL;
+    }
+    pstOldFrameParam  = (frame_param_t *)(pstOldRcSeqParam + 1);
+    pstOldHwReg       = (ST_HalVencHwReg *)(pstOldFrameParam + 1);
+    *pstOldRcSeqParam = *pstRcSeqParam;
+    CamOsMemcpy(pstOldFrameParam, pstRcFrameParam, sizeof(frame_param_t));
+    CamOsMemcpy(pstOldHwReg, pstHwReg, sizeof(ST_HalVencHwReg));
+
+    pstRcSeqParam->seq_reg_param.p_frame_param = pstRcFrameParam;
+    ss_config_get_default_params(&pstRcSeqParam->seq_param, &pstRcSeqParam->seq_reg_param, pstHwReg, pCfgBuf, u8CtxId, 0);
+    VEN_MEM_FREE(pCfgBuf, 721);
+    if (!_HalVencRcCfgMatchHeader(pstSeqParam, pstRcSeqParam->seq_param.temp.codec_type, pstSeqReg))
+    {
+        pstRcSeqParam->seq_param.seq = pstOldRcSeqParam->seq_param.seq;
+        *pstSeqReg                   = pstOldRcSeqParam->seq_param.seq_reg;
+        pstRcSeqParam->seq_reg_param = pstOldRcSeqParam->seq_reg_param;
+        CamOsMemcpy(pstRcFrameParam, pstOldFrameParam, sizeof(frame_param_t));
+        CamOsMemcpy(pstHwReg, pstOldHwReg, sizeof(ST_HalVencHwReg));
+        eRet = E_CODEC_RET_FAIL;
+    }
+    VEN_MEM_FREE(pstOldRcSeqParam, 748);
+    return eRet;
 }
 
 E_CODEC_RET HalVencRcOutputVenParaCfg(ST_HalSeqParam *pstSeqParam, void *pstRcSeqAttr, void *pFd)
@@ -588,9 +625,10 @@ E_CODEC_RET HalVencRcOutputVenParaCfg(ST_HalSeqParam *pstSeqParam, void *pstRcSe
         VenLogE("dump rc params failed, ret=%d, len=%d\n", s32Ret, s32Len);
         eRet = E_CODEC_RET_FAIL;
     }
-    else
+    else if (CamFsWrite(*(CamFsFd *)pFd, pDumpBuf, s32Len) != s32Len)
     {
-        CamFsWrite(*(CamFsFd *)pFd, pDumpBuf, s32Len);
+        VenLogE("write rc params failed\n");
+        eRet = E_CODEC_RET_FAIL;
     }
     VEN_MEM_FREE(pDumpBuf, 781);
     return eRet;
@@ -634,7 +672,7 @@ E_CODEC_RET HalVencRcEncode(ST_HalSeqParam *pstSeqParam, ST_HalFrameParam *pstFr
             {
                 pstReEncodeHwReg->stRegVen0.reg_ven_header_init_adr      = pstSeqParam->stReEncodeDumpBuf[i].u64PhyAddr >> 4;
                 pstReEncodeHwReg->stRegVen0.reg_ven_header_init_len_min1 = pstFrameParam->u16ReEncodeHeaderLen[i] - 1;
-                if (eVencEngType == E_VCODEC_TYPE_ENC_AVC && pstSeqParam->stProfileFeature.u8EntropyMode != 1 && pstFrameParam->u16ReEncodeHeaderLen[i] % 8 == 0)
+                if (eVencEngType == E_VCODEC_TYPE_ENC_AVC && pstSeqParam->stProfileFeature.u8EntropyMode != 1 && pstFrameParam->u16ReEncodeHeaderLen[i] % 8 != 0)
                 {
                     pstReEncodeHwReg->stRegVen0.reg_ven_header_bit_len_rbsp = pstFrameParam->u16ReEncodeHeaderLen[i] / 8 * 8 - 16;
                 }

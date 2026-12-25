@@ -108,7 +108,7 @@ typedef struct
 
 typedef struct
 {
-    u8 long_term_stats_time;
+    u32 long_term_stats_time;
     u32 long_term_max_bitrate;
     u32 long_term_min_bitrate;
     u8 short_term_stats_time;

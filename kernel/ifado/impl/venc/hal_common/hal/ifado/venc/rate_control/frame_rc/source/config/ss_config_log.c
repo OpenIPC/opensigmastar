@@ -6,7 +6,6 @@
 
 #define VEN_ALG_TAG "2.9.2-20250208"
 
-#define CFG_MAX_ITEMS_TO_PARSE 512
 #define CFG_LINE_SIZE          128
 
 static void hevccfg2hwreg(ST_HalVencHwReg *hw_reg, seq_reg_t *seq_reg)
@@ -278,6 +277,17 @@ static void config_save_seq_reg_cfg(seq_reg_param_t *seq_reg_param)
     CamOsMemcpy(seq_reg_cfg->seq_motion_sad_level_lut_32x, app_regcfg.motion_sad_level_lut_32x, sizeof(seq_reg_cfg->seq_motion_sad_level_lut_32x));
 }
 
+static void config_load_seq_reg_cfg(seq_reg_param_t *seq_reg_param)
+{
+    seq_reg_cfg_t *seq_reg_cfg = &seq_reg_param->seq_reg_cfg;
+
+    regparam.ctufw_rc_param.reg_ven_rc_ifbc_level     = seq_reg_cfg->seq_ifbc_level;
+    regparam.ctufw_rc_param.fw_rc_defloat_sensitivity = seq_reg_cfg->seq_defloat_sensitivity;
+    app_regcfg.bandwidth_level                        = seq_reg_cfg->bandwidth_level;
+    CamOsMemcpy(app_regcfg.motion_sad_level_lut_1x, seq_reg_cfg->seq_motion_sad_level_lut_1x, sizeof(app_regcfg.motion_sad_level_lut_1x));
+    CamOsMemcpy(app_regcfg.motion_sad_level_lut_32x, seq_reg_cfg->seq_motion_sad_level_lut_32x, sizeof(app_regcfg.motion_sad_level_lut_32x));
+}
+
 static void config_init_defloat_param(void)
 {
     if (regcfg.ven_defloat.reg_ven_defloat_strength > 0 && regcfg.ven_defloat.reg_ven_defloat_strength <= 7)
@@ -417,14 +427,10 @@ static void vencfg2hwreg(ST_HalVencHwReg *hw_reg, seq_reg_t *seq_reg)
     reg->reg_ven_rc_hvs_en  = cturc_param->reg_ven_rc_hvs_en;
 }
 
-static void config_update_lambda(seq_param_t *seq_param, int is_lambda_adapt, int codec_type, int is_intra, int qp, int chroma_weight_percent, int chroma_qp_offset, ST_HalVencHwReg *hw_reg)
+static void config_update_lambda(seq_param_t *seq_param, int codec_type, int is_intra, int qp, int chroma_weight_percent, int chroma_qp_offset, ST_HalVencHwReg *hw_reg)
 {
     ven_lambda_t *lambda_param = &seq_param->seq_reg.ven_lambda;
 
-    if (!is_lambda_adapt)
-    {
-        seq_param->seq.enc_advance_param.lambda_cal_alg = LAMBDA_FIXED;
-    }
     if (codec_type == 2)
     {
         ss_rc_get_avc_lambda_setting(seq_param, is_intra, qp, chroma_weight_percent, chroma_qp_offset, lambda_param);
@@ -447,11 +453,24 @@ void regcfg2hwreg(ST_HalVencHwReg *hw_reg, seq_reg_t *seq_reg)
     avccfg2hwreg(hw_reg, seq_reg);
 }
 
+static enc_advance_param_t *config_get_lambda_factor(int codec_type)
+{
+    if (codec_type == 0)
+    {
+        return &lambda_factor_params[0];
+    }
+    if (codec_type == 1)
+    {
+        return &lambda_factor_params[1];
+    }
+    return &lambda_factor_params[2];
+}
+
 void ss_config_get_rc_default_params(seq_param_t *seq_param, char *buf, int buf_size, int is_init)
 {
     s8                   codec_type        = seq_param->temp.codec_type;
     enc_advance_param_t *enc_advance_param = &seq_param->seq.enc_advance_param;
-    enc_advance_param_t *lambda_factor;
+    enc_advance_param_t *lambda_factor     = config_get_lambda_factor(codec_type);
 
     if (is_init)
     {
@@ -459,7 +478,8 @@ void ss_config_get_rc_default_params(seq_param_t *seq_param, char *buf, int buf_
     }
     else
     {
-        seqparams = seq_param->seq;
+        seqparams      = seq_param->seq;
+        *lambda_factor = seq_param->seq.enc_advance_param;
         if (!buf)
         {
             return;
@@ -468,18 +488,6 @@ void ss_config_get_rc_default_params(seq_param_t *seq_param, char *buf, int buf_
     config_parse_content(rc_param_map, buf, buf_size, 0);
     config_test_params(rc_param_map);
     seq_param->seq = seqparams;
-    if (codec_type == 0)
-    {
-        lambda_factor = &lambda_factor_params[0];
-    }
-    else if (codec_type == 1)
-    {
-        lambda_factor = &lambda_factor_params[1];
-    }
-    else
-    {
-        lambda_factor = &lambda_factor_params[2];
-    }
     enc_advance_param->lambda_factor_i       = lambda_factor->lambda_factor_i;
     enc_advance_param->lambda_factor_p       = lambda_factor->lambda_factor_p;
     enc_advance_param->chroma_weight_percent = lambda_factor->chroma_weight_percent;
@@ -498,6 +506,7 @@ void ss_config_get_reg_default_params(ST_HalVencHwReg *hw_reg, seq_reg_t *seq_re
     {
         regcfg   = *seq_reg;
         regparam = *frame_param;
+        config_load_seq_reg_cfg(seq_reg_param);
         if (!buf)
         {
             return;
@@ -518,11 +527,17 @@ void ss_config_get_default_params(seq_param_t *seq_param, seq_reg_param_t *seq_r
 
     if (buf)
     {
-        buf_size = CamOsStrlen(buf);
+        buf_size         = CamOsStrlen(buf);
+        g_seq_channel_id = -1;
         config_parse_content(rc_param_map, buf, buf_size, 1);
         if (g_seq_channel_id != -1 && g_seq_channel_id != channel_id)
         {
-            return;
+            if (!is_init)
+            {
+                return;
+            }
+            buf      = NULL;
+            buf_size = 0;
         }
     }
     else if (!is_init)
@@ -602,7 +617,6 @@ void ss_config_update_reg_params(seq_param_t *seq_param, ST_HalVencHwReg *hw_reg
     frame_lv_param_t *        frame_lv_param         = &seq_param->seq.frame_lv_param;
     frame_lv_advance_param_t *frame_lv_advance_param = &seq_param->seq.frame_lv_advance_param;
     int                       rc_mode                = frame_lv_param->rc_mode;
-    int                       is_lambda_adapt        = rc_mode != FIXQP;
     int                       codec_type             = seq_param->temp.codec_type;
     int                       chroma_qp_offset       = seq_param->seq_reg.ven_lambda.reg_ven_chroma_qp_offset;
     int                       is_intra               = reg_in->is_intra ? 1 : 0;
@@ -649,7 +663,7 @@ void ss_config_update_reg_params(seq_param_t *seq_param, ST_HalVencHwReg *hw_reg
     ss_rc_get_lambda_lut(seq_param, is_intra, pic_qp, ctufw_rc_param->reg_ven_rc_cu_inc_delta_qp, ctufw_rc_param->reg_ven_rc_cu_dec_delta_qp, frame_param->ctufw_lut.lambda_lut);
     config_update_dynamic_reg_params(seq_param, hw_reg, seq_reg_param, init_out, reg_in, p_rc_fw_frame_dump);
     config_set_reg_with_user_params(seq_param, hw_reg);
-    config_update_lambda(seq_param, is_lambda_adapt, codec_type, is_intra, pic_qp, seq_param->seq.enc_advance_param.chroma_weight_percent, chroma_qp_offset, hw_reg);
+    config_update_lambda(seq_param, codec_type, is_intra, pic_qp, seq_param->seq.enc_advance_param.chroma_weight_percent, chroma_qp_offset, hw_reg);
 }
 
 int ss_config_show_ven_para_info(ss_config_print_func print_func, void *fd, venc_rc_seq_param_t *rc_seq_param, ST_HalVencHwReg *hw_reg)
@@ -684,10 +698,12 @@ int ss_config_dump_params(seq_param_t *seq_param, seq_reg_param_t *seq_reg_param
     {
         regcfg    = seq_param->seq_reg;
         seqparams = seq_param->seq;
+        *config_get_lambda_factor(seq_param->temp.codec_type) = seq_param->seq.enc_advance_param;
     }
     if (seq_reg_param)
     {
         regparam = *(frame_param_t *)seq_reg_param->p_frame_param;
+        config_load_seq_reg_cfg(seq_reg_param);
     }
     if (config_dump_params_to_buf(rc_param_map, buf, SS_CONFIG_DUMP_BUF_SIZE, 0))
     {
@@ -709,7 +725,7 @@ static void config_parse_array(void *array, char *str, int max_count, int bits)
     {
         return;
     }
-    while (*p && count <= max_count)
+    while (*p && count < max_count)
     {
         if (*p >= '0' && *p <= '9')
         {
@@ -736,7 +752,10 @@ static void config_parse_array(void *array, char *str, int max_count, int bits)
                 count++;
             }
         }
-        p++;
+        else
+        {
+            p++;
+        }
     }
 }
 
@@ -785,6 +804,35 @@ static void config_dump_array(char *buf, void *array, int count, int type)
     CamOsStrcat(buf, "]\n");
 }
 
+static void config_set_value(config_mapping_t *item, int value)
+{
+    if (item->type == CFG_TYPE_BOOL || item->type == CFG_TYPE_U8 || item->type == CFG_TYPE_S8)
+    {
+        *(u8 *)item->place = value;
+    }
+    else if (item->type == CFG_TYPE_U16 || item->type == CFG_TYPE_S16)
+    {
+        *(u16 *)item->place = value;
+    }
+    else if (item->type == CFG_TYPE_U32 || item->type == CFG_TYPE_S32)
+    {
+        *(u32 *)item->place = value;
+    }
+}
+
+static int config_value_in_range(config_mapping_t *item, int value)
+{
+    if (item->param_limits != 1)
+    {
+        return 1;
+    }
+    if (item->type == CFG_TYPE_U32)
+    {
+        return (u32)value >= (u32)item->min_limit && (u32)value <= (u32)item->max_limit;
+    }
+    return value >= item->min_limit && value <= item->max_limit;
+}
+
 void config_parse_content(config_mapping_t *map, char *buf, int buf_size, int only_channel_id)
 {
     char **items;
@@ -798,7 +846,7 @@ void config_parse_content(config_mapping_t *map, char *buf, int buf_size, int on
     int    content;
     int    is_equal;
 
-    items = CamOsMemAlloc(CFG_MAX_ITEMS_TO_PARSE * sizeof(char *));
+    items = CamOsMemAlloc((buf_size + 1) * sizeof(char *));
     if (!items)
     {
         return;
@@ -873,7 +921,7 @@ void config_parse_content(config_mapping_t *map, char *buf, int buf_size, int on
     }
     item--;
 
-    for (i = 0; i < item; i += 3)
+    for (i = 0; i + 2 <= item; i += 3)
     {
         map_idx = config_param_name_to_index(map, items[i]);
         if (map_idx < 0)
@@ -891,27 +939,21 @@ void config_parse_content(config_mapping_t *map, char *buf, int buf_size, int on
             case CFG_TYPE_BOOL:
             case CFG_TYPE_U8:
             case CFG_TYPE_S8:
-                if (CamOsSscanf(items[i + 2], "%d", &content) != 1)
-                {
-                    CamOsPrintf(" Parsing error: Expected numerical value for Parameter of %s, found '%s'.", items[i], items[i + 2]);
-                }
-                *(u8 *)map[map_idx].place = content;
-                break;
             case CFG_TYPE_U16:
             case CFG_TYPE_S16:
-                if (CamOsSscanf(items[i + 2], "%d", &content) != 1)
-                {
-                    CamOsPrintf(" Parsing error: Expected numerical value for Parameter of %s, found '%s'.", items[i], items[i + 2]);
-                }
-                *(u16 *)map[map_idx].place = content;
-                break;
             case CFG_TYPE_U32:
             case CFG_TYPE_S32:
                 if (CamOsSscanf(items[i + 2], "%d", &content) != 1)
                 {
                     CamOsPrintf(" Parsing error: Expected numerical value for Parameter of %s, found '%s'.", items[i], items[i + 2]);
+                    break;
                 }
-                *(u32 *)map[map_idx].place = content;
+                if (!config_value_in_range(&map[map_idx], content))
+                {
+                    CamOsPrintf("Error in input parameter %s. Value should be in [%d, %d] range.", items[i], map[map_idx].min_limit, map[map_idx].max_limit);
+                    break;
+                }
+                config_set_value(&map[map_idx], content);
                 break;
             case CFG_TYPE_U8_ARRAY:
                 if (items[i + 2])
@@ -945,18 +987,7 @@ int config_init_params(config_mapping_t *map)
 
     while (map[i].name)
     {
-        if (map[i].type == CFG_TYPE_BOOL || map[i].type == CFG_TYPE_U8 || map[i].type == CFG_TYPE_S8)
-        {
-            *(u8 *)map[i].place = map[i].default_value;
-        }
-        else if (map[i].type == CFG_TYPE_U16 || map[i].type == CFG_TYPE_S16)
-        {
-            *(u16 *)map[i].place = map[i].default_value;
-        }
-        else if (map[i].type == CFG_TYPE_U32 || map[i].type == CFG_TYPE_S32)
-        {
-            *(u32 *)map[i].place = map[i].default_value;
-        }
+        config_set_value(&map[i], map[i].default_value);
         i++;
     }
     return -1;
