@@ -5,6 +5,30 @@
 #include "cam_os_wrapper.h"
 #include "hal_jpe_reg.h"
 
+#define JPE_PARAMS_RESOLUTION    (1 << 1)
+#define JPE_PARAMS_RC            (1 << 2)
+#define JPE_PARAMS_FRAME_CFG     (1 << 3)
+#define JPE_PARAMS_RST_INTERVAL  (1 << 4)
+#define JPE_PARAMS_FLUSH_FUNC    (1 << 5)
+#define JPE_PARAMS_HEADER_REMOVE (1 << 6)
+#define JPE_PARAMS_USER_DATA     (1 << 7)
+#define JPE_PARAMS_COMPRESS      (1 << 8)
+
+#define JPE_MEM_ALLOC(ptr, size, line)                                       \
+    do                                                                       \
+    {                                                                        \
+        (ptr) = CamOsMemAlloc(size);                                         \
+        if ((ptr) != NULL)                                                   \
+        {                                                                    \
+            g_s32VenMemAllcReleaseCnt++;                                     \
+            CamOsMemset((ptr), 0, (size));                                   \
+        }                                                                    \
+        else                                                                 \
+        {                                                                    \
+            CamOsPrintf("[%s:%u] MemAlloc ERR\n", __FUNCTION__, (line));     \
+        }                                                                    \
+    } while (0)
+
 typedef enum
 {
     JPE_RAW_YUYV = 0,

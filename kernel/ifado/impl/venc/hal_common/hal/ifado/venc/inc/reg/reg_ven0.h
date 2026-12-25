@@ -1732,9 +1732,8 @@ struct _reg_reg_ven0_
         struct
         {
             uint32 reg_ven_bpp_shift : 5;
-            uint32 bpp_15_rsvd_2 : 3;
+            uint32 bpp_15_rsvd_2 : 11;
             uint32 reg_ven_bpp_table_30 : 16;
-            uint32 bpp_15_rsvd_4 : 8;
         };
         uint32 bpp_15;
     };
@@ -1944,9 +1943,9 @@ struct _reg_reg_ven0_
             uint32 reg_ven_scdn_mode : 2;
             uint32 reg_ven_md_wait_sub_idle_en : 1;
             uint32 reg_ven_prmd_en : 1;
-            uint32 reg_ven_sad_en : 1;
             uint32 reg_ven_mc_en : 1;
             uint32 reg_ven_cur_face_en : 1;
+            uint32 reg_ven_es_out_en : 1;
             uint32 reg_ven_sad_ld_en : 1;
             uint32 reg_ven_inter_frame_en : 1;
             uint32 reg_ven_ref_block_en : 1;
@@ -2209,18 +2208,14 @@ struct _reg_reg_ven0_
     {
         struct
         {
-            uint32 reg_ven_blk32et_en : 1;
-            uint32 early_termiate_0_rsvd_2 : 3;
-            uint32 reg_ven_blk8et_en : 1;
-            uint32 early_termiate_0_rsvd_4 : 3;
-            uint32 reg_ven_et_target_cycle : 12;
-            uint32 reg_ven_et_intra8_penalty : 8;
-            uint32 reg_ven_avc_et_en : 1;
-            uint32 early_termiate_0_rsvd_8 : 3;
+            uint32 reg_ven_intra_dc_fast_penalty : 5;
+            uint32 intra_dc_penalty_rsvd_2 : 3;
+            uint32 reg_ven_intra_dc_full_penalty : 5;
+            uint32 intra_dc_penalty_rsvd_4 : 19;
         };
-        uint32 early_termiate_0;
+        uint32 intra_dc_penalty;
     };
-    uint32 early_termiate_0_addr;
+    uint32 intra_dc_penalty_addr;
     union
     {
         struct
@@ -2429,11 +2424,13 @@ struct _reg_reg_ven0_
     {
         struct
         {
-            uint32 reg_ven0_reserved_0_sw : 32;
+            uint32 reg_ven_md_throughput_ctrl_en : 1;
+            uint32 reg_ven_md_throughput_thrd : 14;
+            uint32 md_throughput_rsvd_3 : 17;
         };
-        uint32 reserved_0_sw;
+        uint32 md_throughput;
     };
-    uint32 reserved_0_sw_addr;
+    uint32 md_throughput_addr;
     union
     {
         struct

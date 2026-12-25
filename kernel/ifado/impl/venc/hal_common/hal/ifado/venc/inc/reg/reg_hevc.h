@@ -21,8 +21,8 @@ struct _reg_reg_hevc_
             uint32 reg_hevc_sao_en : 1;
             uint32 hevc_1_rsvd_2 : 3;
             uint32 reg_hevc_tmv_scale_factor : 16;
-            uint32 reg_hevc_strong_filter_en : 1;
-            uint32 hevc_1_rsvd_5 : 3;
+            uint32 reg_hevc_strong_filter_en : 2;
+            uint32 hevc_1_rsvd_5 : 2;
             uint32 reg_hevc_intra_dm_en : 1;
             uint32 hevc_1_rsvd_7 : 3;
             uint32 reg_hevc_transform_skip_en : 1;
@@ -78,7 +78,13 @@ struct _reg_reg_hevc_
     {
         struct
         {
-            uint32 reg_hevc_reserved_5 : 32;
+            uint32 reg_hevc_dc_planar_grad_thr_max : 10;
+            uint32 hevc_5_rsvd_2 : 2;
+            uint32 reg_hevc_dc_planar_grad_thr_min : 8;
+            uint32 reg_hevc_prior_dc_planar_by_grad_en : 1;
+            uint32 reg_hevc_zero_residual_candidate_en : 1;
+            uint32 reg_hevc_split_use_around_info_en : 1;
+            uint32 hevc_5_rsvd_7 : 9;
         };
         uint32 hevc_5;
     };

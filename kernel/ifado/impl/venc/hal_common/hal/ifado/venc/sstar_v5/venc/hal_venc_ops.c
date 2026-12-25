@@ -95,11 +95,11 @@ static E_CODEC_RET _HalVencOpsVencCfg(ST_HalSeqParam *pstSeqParam, ST_HalFramePa
 
         if (pstFrameParam->u8OutputEs == 1)
         {
-            pstRegVen0->reg_ven_cur_face_en = 1;
+            pstRegVen0->reg_ven_es_out_en = 1;
         }
         else if (pstFrameParam->u8OutputYuv == 1)
         {
-            pstRegVen0->reg_ven_cur_face_en = 0;
+            pstRegVen0->reg_ven_es_out_en = 0;
         }
 
         pstRegVen0->reg_ven_dtcm0_init_emi_adr  = VEN_ADDR_LOW(pstSeqParam->stRiscvFrameBuf.u64PhyAddr);
@@ -227,7 +227,7 @@ static E_CODEC_RET _HalVencOpsVencCfg(ST_HalSeqParam *pstSeqParam, ST_HalFramePa
         pstRegVen0->reg_ven_fme_en = 1;
         pstRegVen0->reg_ven_ref_en = 1;
         pstRegVen0->reg_ven_tmv_en = 1;
-        pstRegVen0->reg_ven_sad_en = 1;
+        pstRegVen0->reg_ven_mc_en = 1;
     }
     else
     {
@@ -236,9 +236,9 @@ static E_CODEC_RET _HalVencOpsVencCfg(ST_HalSeqParam *pstSeqParam, ST_HalFramePa
         pstRegVen0->reg_ven_fme_en = 0;
         pstRegVen0->reg_ven_ref_en = pstCurFrameRcInfo->u8IfbcLevel0Flag;
         pstRegVen0->reg_ven_tmv_en = 0;
-        pstRegVen0->reg_ven_sad_en = 0;
+        pstRegVen0->reg_ven_mc_en = 0;
     }
-    pstRegVen0->reg_ven_mc_en = 1;
+    pstRegVen0->reg_ven_cur_face_en = 1;
 
     pstRegVen0->reg_ven_rec_fbc_en = (pstFrameParam->pstRecBufMap && pstFrameParam->pstRecBufMap->stIfcHeaderBuf[0].u64PhyAddr)
                                      || (pstFrameParam->pstRefBufMap && pstFrameParam->pstRefBufMap->stIfcHeaderBuf[0].u64PhyAddr);

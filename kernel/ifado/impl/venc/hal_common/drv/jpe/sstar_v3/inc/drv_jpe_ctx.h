@@ -131,12 +131,13 @@ typedef struct
     ST_BspOutputRing stBspOutputRing[2];
     ST_JpeBuffer stJpeQnsBuffer;
     ST_JpeBuffer stInternalBuf;
+    u64 u64Reserved[2];
     u64 u64OutMiuAddrFrameEnd;
-    u8 u8UseTmpBspRing;
-    u8 u8IsTmpBspRingEmpty;
 } JpeCtx_t;
 
 JpeCtx_t *DrvJpeCtxAcquire(void *pstJpeDevHandle, u32 u32InstId);
+
+ST_JpeEncTask *DrvJpeCtxGetCurrEncTask(JpeCtx_t *pstJpeCtx);
 
 s32 DrvJpeCtxRelease(JpeCtx_t *pstJpeCtx);
 
