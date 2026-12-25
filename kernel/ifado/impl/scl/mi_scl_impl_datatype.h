@@ -267,7 +267,10 @@ struct MI_SCL_IMPL_TopRes_s
     MI_SYS_Rotate_e eRot;
     MHalVpeSclMapConfig_t stMap;
     MHalVpeSclPatgenConfig_t stPatCfg;
+    MI_U16 u16PatToggle;
     MI_BOOL bPatChange;
+    MI_BOOL bReserved;
+    MI_BOOL bOneLevel;
     MI_BOOL bInModeChange;
     MI_BOOL bVdaChange;
 };
@@ -329,7 +332,7 @@ struct MI_SCL_IMPL_PipeRes_s
     HAL_SCL_COMMON_LineOffsetConfig_t stLineOffset;
     MI_U32 u32Reserved0;
     MI_SCL_IMPL_2LVScalingCfg_t st2LVCfg;
-    MI_U32 u32Reserved1;
+    MI_BOOL bPortEn;
 };
 
 typedef struct MI_SCL_IMPL_PipeRes_s MI_SCL_IMPL_PipeRes_t;
@@ -405,6 +408,15 @@ struct MI_SCL_IMPL_HWSclDbgAttr_s
 
 typedef struct MI_SCL_IMPL_HWSclDbgAttr_s MI_SCL_IMPL_HWSclDbgAttr_t;
 
+struct MI_SCL_IMPL_PatGenDbgAttr_s
+{
+    MI_BOOL bPatternEn;
+    MI_U32 u32PatternMode;
+    MI_SYS_WindowSize_t stPatSize;
+};
+
+typedef struct MI_SCL_IMPL_PatGenDbgAttr_s MI_SCL_IMPL_PatGenDbgAttr_t;
+
 struct MI_SCL_IMPL_DevDbgAttr_s
 {
     MI_U32 u32Dbglev;
@@ -427,9 +439,7 @@ struct MI_SCL_IMPL_DevDbgAttr_s
     MI_U64 u64PmTimeoutLatencyNS;
     MI_BOOL bEnable2LVScalingdown;
     MI_U8 u8ChnDbgLv[6][2];
-    MI_BOOL bPatternEn;
-    MI_U32 u32PatternMode;
-    MI_SYS_WindowSize_t stPatSize;
+    MI_SCL_IMPL_PatGenDbgAttr_t stPatGenAttr;
     MI_U8 au8ChnMaxEnqTasks[6];
     MI_U32 u32MultiringPatchID;
 };
@@ -601,7 +611,6 @@ struct MI_SCL_IMPL_DebugfsOps_s
     MI_S32 (*fpDequeOutputTask)(MI_SCL_IMPL_ChnRes_t *, mi_sys_ChnOutputTaskInfo_t *);
     MI_S32 (*fpDumpCmdqTimeOutInfo)(MI_SCL_IMPL_DevRes_t *);
     MI_S32 (*fpCallBackEnterFuncDbg)(MI_SCL_IMPL_DbgCBFunc_t *);
-    MI_S32 (*fpRemoveHvspFilterTbl)(void);
 };
 
 typedef struct MI_SCL_IMPL_DebugfsOps_s MI_SCL_IMPL_DebugfsOps_t;
@@ -628,7 +637,7 @@ struct MI_SCL_IMPL_ProcfsOps_s
     void (*OnHAL_SCL_CHIP_GetProcessCnt)(HAL_SCL_COMMON_InModeType_e, MI_U16 *);
     void (*OnSCL_HAL_GetMultiRingHwInfo)(MI_SCL_IMPL_MultiRingInfoRes_t *);
     MI_U16 (*OnSCL_DRVCFG_ReadFence)(MHAL_CMDQ_CmdqInterface_t *);
-    MI_S32 (*OnMI_SCL_DRVCFG_ReadHvspFilterTblByPath)(MI_U16, MI_BOOL, const char *, const char *);
+    void (*OnMI_SCL_DRVCFG_ReadHvspFilterTblByPath)(MI_U16, MI_BOOL, const char *, const char *);
     MI_S32 (*OnMI_SCL_CHECK_DevChnCreate)(MI_SCL_DEV, MI_SCL_CHANNEL);
 };
 

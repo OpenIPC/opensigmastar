@@ -320,17 +320,17 @@ void HAL_SCL_DIP_CmdqIrqMskEn(MI_BOOL bEn, void *pvCtx, HAL_SCL_UTILITY_RegModeT
     W2B(0x123bd0, bEn ? 0xfe : 0xff, 0xff, pvCtx, enRegMd);
 }
 
-MI_U8 HAL_SCL_DIP_GetIrqFlag(void)
+MI_U8 HAL_SCL_DIP_GetIrqFlag(HAL_SCL_COMMON_InModeType_e enHalInMode)
 {
     return HAL_SCL_UTILITY_RIU(0x123bb4);
 }
 
-MI_BOOL HAL_SCL_DIP_GetIrqBit(HAL_SCL_COMMON_InModeType_e enHalInMode)
+MI_U16 HAL_SCL_DIP_GetIrqBit(HAL_SCL_COMMON_InModeType_e enHalInMode)
 {
     return enHalInMode == E_HAL_SCL_COMMON_INMODE_RDMA;
 }
 
-void HAL_SCL_DIP_SetIrqMask(MI_BOOL bEn)
+void HAL_SCL_DIP_SetIrqMask(MI_BOOL bEn, HAL_SCL_COMMON_InModeType_e enHalInMode)
 {
     W2B(0x123bb0, bEn ? 0 : 0x1, 0x1, NULL, MD_RIU);
 }
@@ -343,7 +343,7 @@ void HAL_SCL_DIP_SetIrqClear(void)
 void HAL_SCL_DIP_IrqDeInit(void)
 {
     HAL_SCL_DIP_CmdqIrqMskEn(FALSE, NULL, MD_RIU);
-    HAL_SCL_DIP_SetIrqMask(FALSE);
+    HAL_SCL_DIP_SetIrqMask(FALSE, E_HAL_SCL_COMMON_INMODE_RDMA);
 }
 
 void HAL_SCL_DIP_Reset(MI_SCL_IMPL_ChnRes_t *pstCtx, HAL_SCL_UTILITY_RegModeType_e enRegMd)

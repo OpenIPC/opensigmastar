@@ -196,7 +196,6 @@ typedef struct
 {
     MI_BOOL bEnable;
     MHalVpeSclPatgenType_t eType;
-    MI_SYS_WindowSize_t stSize;
 } MHalVpeSclPatgenConfig_t;
 
 typedef struct

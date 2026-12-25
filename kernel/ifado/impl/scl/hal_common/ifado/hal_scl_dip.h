@@ -18,11 +18,11 @@ void HAL_SCL_DIP_CmdqIrqClear(void *pvCtx, HAL_SCL_UTILITY_RegModeType_e enRegMd
 
 void HAL_SCL_DIP_CmdqIrqMskEn(MI_BOOL bEn, void *pvCtx, HAL_SCL_UTILITY_RegModeType_e enRegMd);
 
-MI_U8 HAL_SCL_DIP_GetIrqFlag(void);
+MI_U8 HAL_SCL_DIP_GetIrqFlag(HAL_SCL_COMMON_InModeType_e enHalInMode);
 
-MI_BOOL HAL_SCL_DIP_GetIrqBit(HAL_SCL_COMMON_InModeType_e enHalInMode);
+MI_U16 HAL_SCL_DIP_GetIrqBit(HAL_SCL_COMMON_InModeType_e enHalInMode);
 
-void HAL_SCL_DIP_SetIrqMask(MI_BOOL bEn);
+void HAL_SCL_DIP_SetIrqMask(MI_BOOL bEn, HAL_SCL_COMMON_InModeType_e enHalInMode);
 
 void HAL_SCL_DIP_SetIrqClear(void);
 

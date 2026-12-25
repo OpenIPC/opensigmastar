@@ -100,7 +100,7 @@ MI_S32 HAL_SCL_PLATFORM_GetHvspInWidthPixelAlign(MI_U16 *u16WAlign);
 
 MI_BOOL HAL_SCL_PLATFORM_SupportOutputTileMode(MI_SCL_HWSclId_e eHWSclId);
 
-MI_BOOL HAL_SCL_PLATFORM_SupportInputPixel(MI_SCL_DEV devId, MI_BOOL bRot, MI_SYS_CompressMode_e eCompressMode, MI_SYS_PixelFormat_e ePixelFormat);
+MI_BOOL HAL_SCL_PLATFORM_SupportInputPixel(MI_SCL_DEV devId, MI_SYS_Rotate_e eRot, MI_SYS_CompressMode_e eCompressMode, MI_SYS_PixelFormat_e ePixelFormat);
 
 MI_BOOL HAL_SCL_PLATFORM_SupportOutputPixel(MI_SCL_HWSclId_e eHWSclId, MI_SYS_CompressMode_e eCompressMode, MI_SYS_PixelFormat_e ePixelFormat);
 

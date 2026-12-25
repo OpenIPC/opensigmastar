@@ -38,7 +38,7 @@ void HAL_SCL_CHIP_HwInit(void);
 
 void HAL_SCL_CHIP_HwDeinit(void);
 
-void HAL_SCL_CHIP_SetPatGen(MI_SCL_IMPL_ChnRes_t *pstCtx, const MHalVpeSclPatgenConfig_t *pPtgenCfg);
+void HAL_SCL_CHIP_SetPatGen(MI_SCL_IMPL_ChnRes_t *pstCtx);
 
 void HAL_SCL_CHIP_GetProcessCnt(HAL_SCL_COMMON_InModeType_e enHalInMode, MI_U16 *pu16ProcessCnt);
 

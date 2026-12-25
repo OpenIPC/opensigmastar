@@ -146,9 +146,9 @@ MI_BOOL HAL_SCL_PLATFORM_SupportJpeRealTimePixel(MI_SYS_PixelFormat_e eLockPixel
     return TRUE;
 }
 
-MI_BOOL HAL_SCL_PLATFORM_SupportInputPixel(MI_SCL_DEV devId, MI_BOOL bRot, MI_SYS_CompressMode_e eCompressMode, MI_SYS_PixelFormat_e ePixelFormat)
+MI_BOOL HAL_SCL_PLATFORM_SupportInputPixel(MI_SCL_DEV devId, MI_SYS_Rotate_e eRot, MI_SYS_CompressMode_e eCompressMode, MI_SYS_PixelFormat_e ePixelFormat)
 {
-    if (bRot || eCompressMode != E_MI_SYS_COMPRESS_MODE_NONE)
+    if (eRot || eCompressMode != E_MI_SYS_COMPRESS_MODE_NONE)
     {
         DBG_ERR(252, "input not support rotate and compress mode \n");
         return FALSE;

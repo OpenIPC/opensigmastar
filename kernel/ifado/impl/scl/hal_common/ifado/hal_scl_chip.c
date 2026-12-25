@@ -399,8 +399,8 @@ static void _HAL_SCL_CHIP_SetRegFlip(MI_SCL_IMPL_ChnRes_t *pstCtx)
     {
         if (pstCtx->stHalTopRes.stPatCfg.eType == E_MHAL_SCL_PATGEN_TYPE_TOGGLE_TIMEGEN)
         {
-            W2B(0x121880, pstCtx->stHalTopRes.stPatCfg.stSize.u16Width ? 0x3 : 0x2, 0x3, pstCtx, MD_CMDQ);
-            pstCtx->stHalTopRes.stPatCfg.stSize.u16Width = !pstCtx->stHalTopRes.stPatCfg.stSize.u16Width;
+            W2B(0x121880, pstCtx->stHalTopRes.u16PatToggle ? 0x3 : 0x2, 0x3, pstCtx, MD_CMDQ);
+            pstCtx->stHalTopRes.u16PatToggle = !pstCtx->stHalTopRes.u16PatToggle;
         }
         W2B(0x1218e0,
             (pstCtx->stHalTopRes.stPatCfg.bEnable &&
@@ -718,13 +718,13 @@ static void _HAL_SCL_CHIP_SetMirrorCfg(MHalVpeDmaPort_e enPortId, MI_SCL_IMPL_Ch
 
 static void _HAL_SCL_CHIP_SetScalingLevel(MI_BOOL bOneLevel, MI_SCL_IMPL_ChnRes_t *pstCtx)
 {
-    pstCtx->stHalTopRes.bPatChange = bOneLevel;
+    pstCtx->stHalTopRes.bOneLevel = bOneLevel;
     W2B(0x121806, bOneLevel ? 0x8000 : 0, 0x8000, pstCtx, MD_INQ);
 }
 
 MI_BOOL HAL_SCL_CHIP_Check2LVScalingdownCfg(MI_SCL_IMPL_ChnRes_t *pstCtx)
 {
-    return pstCtx->astHalPipeRes[E_MHAL_SCL_OUTPUT_PORT2].st2LVCfg.bEn == TRUE && pstCtx->stHalTopRes.bPatChange == FALSE &&
+    return pstCtx->astHalPipeRes[E_MHAL_SCL_OUTPUT_PORT2].st2LVCfg.bEn == TRUE && pstCtx->stHalTopRes.bOneLevel == FALSE &&
            pstCtx->stHalTopRes.bVdaChange == TRUE && !pstCtx->astHalPipeRes[E_MHAL_SCL_OUTPUT_PORT1].stAttr.bCropEn;
 }
 
@@ -856,11 +856,11 @@ static void _HAL_SCL_CHIP_SetCropCfg(MHalVpeDmaPort_e enPortId, MI_SCL_IMPL_ChnR
     {
         u32Ofs = 0;
     }
-    else if (enPortId == E_MHAL_SCL_OUTPUT_PORT1 && pstCtx->stHalTopRes.bPatChange == TRUE)
+    else if (enPortId == E_MHAL_SCL_OUTPUT_PORT1 && pstCtx->stHalTopRes.bOneLevel == TRUE)
     {
         u32Ofs = 0x20;
     }
-    else if (enPortId == E_MHAL_SCL_OUTPUT_PORT1 && pstCtx->stHalTopRes.bPatChange == FALSE)
+    else if (enPortId == E_MHAL_SCL_OUTPUT_PORT1 && pstCtx->stHalTopRes.bOneLevel == FALSE)
     {
         u32Ofs = 0x10;
     }
@@ -1261,7 +1261,7 @@ void HAL_SCL_CHIP_HwDeinit(void)
 {
 }
 
-void HAL_SCL_CHIP_SetPatGen(MI_SCL_IMPL_ChnRes_t *pstCtx, const MHalVpeSclPatgenConfig_t *pPtgenCfg)
+void HAL_SCL_CHIP_SetPatGen(MI_SCL_IMPL_ChnRes_t *pstCtx)
 {
     MHalVpeSclPatgenConfig_t *pstCfg = &pstCtx->stHalTopRes.stPatCfg;
     MI_U16 u16Width;
