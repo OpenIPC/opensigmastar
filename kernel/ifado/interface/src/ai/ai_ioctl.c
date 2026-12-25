@@ -81,6 +81,11 @@ static MI_S32 MI_AI_IOCTL_AttachIf(MI_DEVICE_Context_t *env, void *ptr)
     MI_U16     u16DevId   = pstArg->u16DevId;
     MI_U8      u8AiIfSize = pstArg->u8AiIfSize;
 
+    if (u8AiIfSize > sizeof(aenAiIfs) / sizeof(aenAiIfs[0]))
+    {
+        return MI_AI_ERR_ILLEGAL_PARAM;
+    }
+
     CamOsMemset(aenAiIfs, 0, sizeof(aenAiIfs));
     CamOsMemcpy(aenAiIfs, pstArg->aenAiIfs, u8AiIfSize * sizeof(MI_AI_If_e));
 

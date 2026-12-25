@@ -542,11 +542,15 @@ MI_S32 DrvAudConfigDmaParam(CHIP_AIO_DMA_e eAioDma, DmaParam_t *ptParam)
 
     if (eAioDma < E_CHIP_AIO_DMA_AO_START)
     {
-        HalAudDmaAiSetThreshold(eAioDma, nPeriodSize);
+        ret = nPeriodSize ? HalAudDmaAiSetThreshold(eAioDma, nPeriodSize) : 0;
     }
     else
     {
-        HalAudDmaAoSetThreshold(eAioDma, nBufferSize - nPeriodSize);
+        ret = HalAudDmaAoSetThreshold(eAioDma, nBufferSize - nPeriodSize);
+    }
+    if (ret != 0)
+    {
+        return -1;
     }
 
     g_aRuntimeData[eAioDma].bEnableIrq = TRUE;
@@ -577,35 +581,6 @@ MI_S32 DrvAudOpenDma(CHIP_AIO_DMA_e eAioDma)
     if (g_aRuntimeData[eAioDma].nStatus != PCM_STATUS_SETUP)
     {
         return -1;
-    }
-
-    ptPcmData = (PcmDmaData_t *)CamOsMemCalloc(1, sizeof(PcmDmaData_t));
-    if (ptPcmData == NULL)
-    {
-        return -1;
-    }
-
-    CamOsSnprintf((char *)szName, sizeof(szName), "aio_dma%d", (MI_S16)eAioDma);
-    CamOsMemcpy(ptPcmData->szName, szName, CamOsStrlen((char *)szName));
-    ptPcmData->nChnId      = eAioDma;
-    ptPcmData->pDmaArea    = g_aDmaParam[eAioDma].pDmaBuf;
-    ptPcmData->tDmaAddr    = g_aDmaParam[eAioDma].nPhysDmaAddr;
-    ptPcmData->nBufBytes   = g_aDmaParam[eAioDma].nBufferSize;
-    ptPcmData->tBufSize    = _BytesToHwFrames(&g_aRuntimeData[eAioDma], g_aDmaParam[eAioDma].nBufferSize);
-    ptPcmData->tPeriodSize = _BytesToHwFrames(&g_aRuntimeData[eAioDma], g_aDmaParam[eAioDma].nPeriodSize);
-    ptPcmData->tApplPtr    = 0;
-    CamOsMemset(ptPcmData->pDmaArea, 0, ptPcmData->nBufBytes);
-    CamOsSpinInit(&ptPcmData->tLock);
-
-    g_aRuntimeData[eAioDma].pPrivateData = ptPcmData;
-
-    if (g_aRuntimeData[eAioDma].bEnableIrq)
-    {
-        ret = DrvAudApiIrqRequest((char *)ptPcmData->szName, &g_aRuntimeData[eAioDma]);
-        if (ret != 0)
-        {
-            return -1;
-        }
     }
 
     switch (g_aDmaParam[eAioDma].nSampleRate)
@@ -643,9 +618,48 @@ MI_S32 DrvAudOpenDma(CHIP_AIO_DMA_e eAioDma)
             return -1;
     }
 
+    ptPcmData = (PcmDmaData_t *)CamOsMemCalloc(1, sizeof(PcmDmaData_t));
+    if (ptPcmData == NULL)
+    {
+        return -1;
+    }
+
+    CamOsSnprintf((char *)szName, sizeof(szName), "aio_dma%d", (MI_S16)eAioDma);
+    CamOsMemcpy(ptPcmData->szName, szName, CamOsStrlen((char *)szName));
+    ptPcmData->nChnId      = eAioDma;
+    ptPcmData->pDmaArea    = g_aDmaParam[eAioDma].pDmaBuf;
+    ptPcmData->tDmaAddr    = g_aDmaParam[eAioDma].nPhysDmaAddr;
+    ptPcmData->nBufBytes   = g_aDmaParam[eAioDma].nBufferSize;
+    ptPcmData->tBufSize    = _BytesToHwFrames(&g_aRuntimeData[eAioDma], g_aDmaParam[eAioDma].nBufferSize);
+    ptPcmData->tPeriodSize = _BytesToHwFrames(&g_aRuntimeData[eAioDma], g_aDmaParam[eAioDma].nPeriodSize);
+    ptPcmData->tApplPtr    = 0;
+    CamOsMemset(ptPcmData->pDmaArea, 0, ptPcmData->nBufBytes);
+    CamOsSpinInit(&ptPcmData->tLock);
+
+    g_aRuntimeData[eAioDma].pPrivateData = ptPcmData;
+
+    if (g_aRuntimeData[eAioDma].bEnableIrq)
+    {
+        ret = DrvAudApiIrqRequest((char *)ptPcmData->szName, &g_aRuntimeData[eAioDma]);
+        if (ret != 0)
+        {
+            g_aRuntimeData[eAioDma].pPrivateData = NULL;
+            CamOsSpinDeinit(&ptPcmData->tLock);
+            CamOsMemRelease(ptPcmData);
+            return -1;
+        }
+    }
+
     ret = _DrvAudDmaSetRate(eAioDma, eSampleRate);
     if (ret != 0)
     {
+        if (g_aRuntimeData[eAioDma].bEnableIrq)
+        {
+            DrvAudApiIrqFree(&g_aRuntimeData[eAioDma]);
+        }
+        g_aRuntimeData[eAioDma].pPrivateData = NULL;
+        CamOsSpinDeinit(&ptPcmData->tLock);
+        CamOsMemRelease(ptPcmData);
         return -1;
     }
 
@@ -781,12 +795,17 @@ MI_S32 DrvAudPauseDma(CHIP_AIO_DMA_e eAioDma)
     int           status;
     PcmDmaData_t *ptDmaData = (PcmDmaData_t *)g_aRuntimeData[eAioDma].pPrivateData;
 
-    CamOsSpinLockIrqSave(&ptDmaData->tLock);
-
     if (eAioDma == E_CHIP_AIO_DMA_AI_DIRECT_A || eAioDma == E_CHIP_AIO_DMA_AO_DIRECT_A)
     {
         return 0;
     }
+
+    if (ptDmaData == NULL)
+    {
+        return -1;
+    }
+
+    CamOsSpinLockIrqSave(&ptDmaData->tLock);
 
     status = g_aRuntimeData[eAioDma].nStatus;
     if (!(status & (PCM_STATUS_RUNNING | PCM_STATUS_XRUN | PCM_STATUS_PAUSED)))
@@ -812,12 +831,17 @@ MI_S32 DrvAudResumeDma(CHIP_AIO_DMA_e eAioDma)
     int           ret;
     PcmDmaData_t *ptDmaData = (PcmDmaData_t *)g_aRuntimeData[eAioDma].pPrivateData;
 
-    CamOsSpinLockIrqSave(&ptDmaData->tLock);
-
     if (eAioDma == E_CHIP_AIO_DMA_AI_DIRECT_A || eAioDma == E_CHIP_AIO_DMA_AO_DIRECT_A)
     {
         return 0;
     }
+
+    if (ptDmaData == NULL)
+    {
+        return -1;
+    }
+
+    CamOsSpinLockIrqSave(&ptDmaData->tLock);
 
     if (g_aRuntimeData[eAioDma].nStatus != PCM_STATUS_PAUSED)
     {
@@ -842,14 +866,14 @@ MI_S32 DrvAudCloseDma(CHIP_AIO_DMA_e eAioDma)
     int           ret = 0;
     PcmDmaData_t *ptPcmData;
 
-    if (g_aRuntimeData[eAioDma].bEnableIrq)
-    {
-        DrvAudApiIrqFree(&g_aRuntimeData[eAioDma]);
-    }
-
     ptPcmData = (PcmDmaData_t *)g_aRuntimeData[eAioDma].pPrivateData;
     if (ptPcmData != NULL)
     {
+        if (g_aRuntimeData[eAioDma].bEnableIrq)
+        {
+            DrvAudApiIrqFree(&g_aRuntimeData[eAioDma]);
+        }
+
         ret = CamOsSpinDeinit(&ptPcmData->tLock);
         CamOsMemRelease(g_aRuntimeData[eAioDma].pPrivateData);
         g_aRuntimeData[eAioDma].pPrivateData = NULL;

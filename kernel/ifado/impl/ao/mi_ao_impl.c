@@ -21,6 +21,7 @@
 #include "mi_common_datatype.h"
 #include "mi_sys_datatype.h"
 
+#define AO_MAX_RETRY 3
 #define MI_PRINT_MATCH IS_PRINT_MATCH_ao
 
 #define AO_MAX_DEV_NUM     1
@@ -515,8 +516,8 @@ static void _MI_AO_IMPL_GetMhalDoubleRightIf(MI_AO_If_e enAoIf, MHAL_AO_IF_e *pe
             *penMhalRightIf = E_MHAL_AO_IF_DAC_C_0 | E_MHAL_AO_IF_DAC_D_0;
             break;
         case E_MI_AO_IF_I2S_A:
-            *penMhalLeftIf  = E_MHAL_AO_IF_I2S_TX_A_0 | E_MHAL_AO_IF_I2S_TX_A_1;
-            *penMhalRightIf = E_MHAL_AO_IF_NONE;
+            *penMhalLeftIf  = E_MHAL_AO_IF_NONE;
+            *penMhalRightIf = E_MHAL_AO_IF_I2S_TX_A_0 | E_MHAL_AO_IF_I2S_TX_A_1;
             break;
         case E_MI_AO_IF_I2S_B:
             *penMhalLeftIf  = E_MHAL_AO_IF_NONE;
@@ -717,32 +718,67 @@ MI_S32 _MI_AO_IMPL_Resume(MI_SYS_DRV_HANDLE hDrvHandle, MI_U8 u8PassId, struct M
     static const MI_AO_If_e aenResumeIfs[] = {E_MI_AO_IF_DAC_AB, E_MI_AO_IF_I2S_A, E_MI_AO_IF_ECHO_A};
     _MI_AO_DevImplStatus_t *pDevImplStatus = pUsrData;
     MI_U16                  u16DevId       = _MI_AO_IMPL_GetDevFromDevImplStatus(pDevImplStatus);
+    MI_AUDIO_I2sConfig_t    stI2sConfig;
+    MI_BOOL                 bLeftMute;
+    MI_BOOL                 bRightMute;
     MI_S32                  s32IfIdx;
+    MI_S32                  s32Ret;
+    MI_U8                   u8RefCnt;
     MI_U8                   i;
 
     MHAL_AUDIO_GetInternalApi()->pMHAL_AUDIO_Resume();
-    if (pDevImplStatus->enAoIf != E_MI_AO_IF_NONE)
+    if (pDevImplStatus->eDevStatus != E_MI_AO_STATUS_OPENED)
     {
-        pDevImplStatus->bResume = TRUE;
-        _MI_AO_IMPL_OpenDma(u16DevId);
-        pDevImplStatus->u64WriteTotalFrmCnt = 0;
-        pDevImplStatus->eDevStatus          = E_MI_AO_STATUS_OPENED;
-        pDevImplStatus->bDumpEnable         = FALSE;
-        pDevImplStatus->bStartDma           = FALSE;
-        for (i = 0; i < sizeof(aenResumeIfs) / sizeof(aenResumeIfs[0]); i++)
+        return MI_SUCCESS;
+    }
+    pDevImplStatus->bResume = TRUE;
+    s32Ret                  = _MI_AO_IMPL_OpenDma(u16DevId);
+    if (s32Ret != MI_SUCCESS)
+    {
+        pDevImplStatus->bResume = FALSE;
+        return s32Ret;
+    }
+    pDevImplStatus->u64WriteTotalFrmCnt = 0;
+    pDevImplStatus->u64WriteTotalSize   = 0;
+    pDevImplStatus->bStartDma           = FALSE;
+    pDevImplStatus->bPauseDma           = FALSE;
+    for (i = 0; i < sizeof(aenResumeIfs) / sizeof(aenResumeIfs[0]); i++)
+    {
+        if (!(pDevImplStatus->enAoIf & aenResumeIfs[i]))
         {
-            if (pDevImplStatus->enAoIf & aenResumeIfs[i])
-            {
-                pDevImplStatus->enAoIf &= ~aenResumeIfs[i];
-                MI_AO_IMPL_AttachIf(u16DevId, aenResumeIfs[i], 0);
-                s32IfIdx = MI_AO_IMPL_GetIfIndex(aenResumeIfs[i]);
-                MI_AO_IMPL_SetIfVolume(aenResumeIfs[i], g_aIfInfo[s32IfIdx].stGain.s16LeftIfGain, g_aIfInfo[s32IfIdx].stGain.s16RightIfGain);
-            }
+            continue;
         }
-        MI_AO_IMPL_SetVolume(u16DevId, pDevImplStatus->astDpgaInfo[0].s16DpgaGain, pDevImplStatus->astDpgaInfo[1].s16DpgaGain, pDevImplStatus->astDpgaInfo[0].enFading);
+        u8RefCnt = 0;
+        if (aenResumeIfs[i] == E_MI_AO_IF_I2S_A)
+        {
+            u8RefCnt            = g_au8I2sTxRefCnt[0];
+            stI2sConfig         = g_aI2sTxConfig[0].stExteCfg;
+            g_au8I2sTxRefCnt[0] = 0;
+            MI_AO_IMPL_SetI2sConfig(E_MI_AO_IF_I2S_A, &stI2sConfig);
+        }
+        pDevImplStatus->enAoIf &= ~aenResumeIfs[i];
+        s32Ret = MI_AO_IMPL_AttachIf(u16DevId, aenResumeIfs[i], 0);
+        if (aenResumeIfs[i] == E_MI_AO_IF_I2S_A)
+        {
+            g_au8I2sTxRefCnt[0] = s32Ret == MI_SUCCESS ? u8RefCnt : u8RefCnt - 1;
+        }
+        if (s32Ret != MI_SUCCESS)
+        {
+            DBG_ERR(1012, "MI AO device %d failed to attach interface %d again.\n", u16DevId, aenResumeIfs[i]);
+            continue;
+        }
+        s32IfIdx = MI_AO_IMPL_GetIfIndex(aenResumeIfs[i]);
+        MI_AO_IMPL_SetIfVolume(aenResumeIfs[i], g_aIfInfo[s32IfIdx].stGain.s16LeftIfGain, g_aIfInfo[s32IfIdx].stGain.s16RightIfGain);
+    }
+    bLeftMute  = pDevImplStatus->astDpgaInfo[0].bDpgaMute;
+    bRightMute = pDevImplStatus->astDpgaInfo[1].bDpgaMute;
+    s32Ret     = MI_AO_IMPL_SetVolume(u16DevId, pDevImplStatus->astDpgaInfo[0].s16DpgaGain, pDevImplStatus->astDpgaInfo[1].s16DpgaGain, pDevImplStatus->astDpgaInfo[0].enFading);
+    if (bLeftMute || bRightMute)
+    {
+        s32Ret = MI_AO_IMPL_SetMute(u16DevId, bLeftMute, bRightMute, pDevImplStatus->astDpgaInfo[0].enFading);
     }
     pDevImplStatus->bResume = FALSE;
-    return MI_SUCCESS;
+    return s32Ret;
 }
 
 static MI_S32 _MI_AO_IMPL_RegisterDevice(MI_U16 u16DevId)
@@ -1650,12 +1686,12 @@ static inline MI_S32 _MI_AO_IMPL_ParseI2sTxAttrFromCfgFile(cJSON *pRootObj, MI_U
         return MI_AO_ERR_ILLEGAL_PARAM;
     }
     pstI2sConfig->bSyncClock = mi_common_CjsonGetObjectItem(pI2sObj, "bSyncClock")->valueint ? TRUE : FALSE;
-    if (mi_common_CjsonGetObjectItem(pI2sObj, "bSyncClock") == NULL)
+    if (mi_common_CjsonGetObjectItem(pI2sObj, "u32TdmSlots") == NULL)
     {
         DBG_INFO(2454, "Failed to find \"%s:u32TdmSlots\" in config file.\n", szNode);
         return MI_AO_ERR_ILLEGAL_PARAM;
     }
-    pstI2sConfig->u32TdmSlots = mi_common_CjsonGetObjectItem(pI2sObj, "bSyncClock")->valueint;
+    pstI2sConfig->u32TdmSlots = mi_common_CjsonGetObjectItem(pI2sObj, "u32TdmSlots")->valueint;
     AO_CHECK_I2S_SAMPLE_RATE(2458, pstI2sConfig->enSampleRate);
     AO_CHECK_I2S_MODE(2459, pstI2sConfig->enMode);
     AO_CHECK_I2S_SLOTS(2473, pstI2sConfig);
@@ -2012,14 +2048,14 @@ MI_S32 MI_AO_IMPL_Open(MI_U16 u16DevId, MI_AO_Attr_t *pstAttr)
     if (s32Ret != MI_SUCCESS)
     {
         DBG_ERR(3034, "MI AO device %d failed to open dma.\n", u16DevId);
-        goto free_dma;
+        goto close_dma;
     }
     DBG_INFO(3039, "MI AO device %d open dma successfully.\n", u16DevId);
     s32Ret = g_mi_sys_internal_apis.mi_sys_EnableChannel(pDevImplStatus->hDevSysHandle, 0);
     if (s32Ret != MI_SUCCESS)
     {
         DBG_ERR(3047, "MI AO device %d failed to enable chn.\n", u16DevId);
-        goto free_dma;
+        goto close_dma;
     }
     pDevImplStatus->eDevStatus          = E_MI_AO_STATUS_OPENED;
     pDevImplStatus->bDumpEnable         = FALSE;
@@ -2030,7 +2066,12 @@ MI_S32 MI_AO_IMPL_Open(MI_U16 u16DevId, MI_AO_Attr_t *pstAttr)
     pDevImplStatus->u8RefCnt++;
     goto exit;
 
-free_dma:
+close_dma:
+    _MI_AO_IMPL_CloseDma(u16DevId);
+    if (AO_IS_PASSTHROUGH_DEV(u16DevId))
+    {
+        goto unregister;
+    }
     _MI_AO_IMPL_FreeMmaBuffer(u16DevId, E_MI_AO_DMA_BUF);
 free_tmp:
     _MI_AO_IMPL_FreeMmaBuffer(u16DevId, E_MI_AO_TMP_BUF);
@@ -2445,6 +2486,7 @@ MI_S32 MI_AO_IMPL_Write(MI_U16 u16DevId, MI_U32 u32Size)
     MHAL_AO_Dma_e           enAoDma;
     MI_S32                  s32Ret = MI_SUCCESS;
     MI_S32                  s32WriteSize;
+    MI_U32                  i;
     MI_U8                   u8Bytes;
     MI_U8                   u8ChnCnt;
 
@@ -2470,6 +2512,12 @@ MI_S32 MI_AO_IMPL_Write(MI_U16 u16DevId, MI_U32 u32Size)
     enAoDma                             = _MI_AO_IMPL_MiDevToMhalDev(u16DevId);
     u8Bytes                             = _MI_AO_IMPL_FormatToBytes(pDevImplStatus->stDevAttr.enFormat);
     u8ChnCnt                            = _MI_AO_IMPL_SoundModeToChannelCount(pDevImplStatus->stDevAttr.enSoundMode);
+    if (u32Size > pDevImplStatus->stTmpBufInfo.u32BufSize)
+    {
+        DBG_ERR(3710, "MI AO device %d, data size[%d] is larger than the buffer[%d].\n", u16DevId, u32Size, pDevImplStatus->stTmpBufInfo.u32BufSize);
+        s32Ret = MI_AO_ERR_ILLEGAL_PARAM;
+        goto exit;
+    }
     if (u32Size % (u8Bytes * u8ChnCnt) != 0)
     {
         DBG_ERR(3715, "MI AO device %d, amount of data without sample alignment, data size[%d], sample alignment[%d].\n", u16DevId, u32Size, u8Bytes * u8ChnCnt);
@@ -2489,7 +2537,7 @@ MI_S32 MI_AO_IMPL_Write(MI_U16 u16DevId, MI_U32 u32Size)
         }
         pDevImplStatus->bStartDma = FALSE;
     }
-    while (1)
+    for (i = 0;; i++)
     {
         DBG_INFO(3737, "MHAL_AUDIO_AO_Write_Data enAoDma[%d] pWrBuffer[%p] u32Size[%d].\n", enAoDma, pDevImplStatus->stTmpBufInfo.pBufVirAddr, u32Size);
         s32WriteSize = MHAL_AUDIO_GetInternalApi()->pMHAL_AUDIO_AO_Write_Data(enAoDma, pDevImplStatus->stTmpBufInfo.pBufVirAddr, u32Size);
@@ -2506,14 +2554,25 @@ MI_S32 MI_AO_IMPL_Write(MI_U16 u16DevId, MI_U32 u32Size)
             goto exit;
         }
         pDevImplStatus->bStartDma = FALSE;
+        if (i == AO_MAX_RETRY)
+        {
+            DBG_ERR(3780, "MI AO device %d failed to write data.\n", u16DevId);
+            s32Ret = MI_AO_ERR_BUSY;
+            goto exit;
+        }
     }
     pDevImplStatus->u64WriteTotalSize += s32WriteSize;
     if (pDevImplStatus->stDevAttr.u32PeriodSize != 0 && pDevImplStatus->u64WriteTotalSize >= u8Bytes * u8ChnCnt * pDevImplStatus->stDevAttr.u32PeriodSize && !pDevImplStatus->bStartDma)
     {
+        i = 0;
         do
         {
             s32Ret = _MI_AO_IMPL_StartDma(u16DevId);
-        } while (s32Ret != MI_SUCCESS);
+        } while (s32Ret != MI_SUCCESS && ++i < AO_MAX_RETRY);
+        if (s32Ret != MI_SUCCESS)
+        {
+            goto exit;
+        }
         pDevImplStatus->bXrun     = FALSE;
         pDevImplStatus->bStartDma = TRUE;
         DBG_INFO(3755, "[%s:%d] start DMA%d success.\n", MI_SYS_Proc_FuncName(), 3755, u16DevId);
@@ -2866,7 +2925,12 @@ MI_S32 MI_AO_IMPL_SetIfMute(MI_AO_If_e enAoIf, MI_BOOL bLeftMute, MI_BOOL bRight
         return MI_AO_ERR_BUSY;
     }
     DBG_INFO(4292, "MI AO device call MI_AO_IMPL_MhalSetIfMute successfully.\n");
-    s8IfIdx                              = MI_AO_IMPL_GetIfIndex(enAoIf);
+    s8IfIdx = MI_AO_IMPL_GetIfIndex(enAoIf);
+    if (s8IfIdx == -1)
+    {
+        DBG_ERR(4296, "MI AO device can not identify this interface[%d].\n", enAoIf);
+        return MI_AO_ERR_ILLEGAL_PARAM;
+    }
     g_aIfInfo[s8IfIdx].stMute.bLeftMute  = bLeftMute;
     g_aIfInfo[s8IfIdx].stMute.bRightMute = bRightMute;
     return MI_SUCCESS;
@@ -2874,11 +2938,19 @@ MI_S32 MI_AO_IMPL_SetIfMute(MI_AO_If_e enAoIf, MI_BOOL bLeftMute, MI_BOOL bRight
 
 MI_S32 MI_AO_IMPL_GetIfMute(MI_AO_If_e enAoIf, MI_BOOL *pbLeftMute, MI_BOOL *pbRightMute)
 {
+    MI_S8 s8IfIdx;
+
     AO_CHECK_IF(4308, enAoIf);
     AO_CHECK_PTR(4309, pbLeftMute);
     AO_CHECK_PTR(4310, pbRightMute);
-    *pbLeftMute  = g_aIfInfo[enAoIf].stMute.bLeftMute;
-    *pbRightMute = g_aIfInfo[enAoIf].stMute.bRightMute;
+    s8IfIdx = MI_AO_IMPL_GetIfIndex(enAoIf);
+    if (s8IfIdx == -1)
+    {
+        DBG_ERR(4312, "MI AO device can not identify this interface[%d].\n", enAoIf);
+        return MI_AO_ERR_ILLEGAL_PARAM;
+    }
+    *pbLeftMute  = g_aIfInfo[s8IfIdx].stMute.bLeftMute;
+    *pbRightMute = g_aIfInfo[s8IfIdx].stMute.bRightMute;
     return MI_SUCCESS;
 }
 
@@ -2899,6 +2971,10 @@ MI_S32 MI_AO_IMPL_SetI2sConfig(MI_AO_If_e enAoIf, MI_AUDIO_I2sConfig_t *pstConfi
     AO_CHECK_I2S_BITWIDTH(4369, pstConfig->enBitWidth);
     AO_CHECK_I2S_MCLK(4370, pstConfig->enMclk);
     s32I2sSet = MI_AO_IMPL_I2sIfToI2sSet(enAoIf);
+    if (pstConfig->enMode <= E_MI_AUDIO_I2S_MODE_I2S_SLAVE)
+    {
+        pstConfig->u32TdmSlots = 2;
+    }
     if (g_au8I2sTxRefCnt[s32I2sSet])
     {
         if (CamOsMemcmp(pstConfig, &g_aI2sTxConfig[s32I2sSet].stExteCfg, sizeof(*pstConfig)) != 0)
@@ -2916,10 +2992,6 @@ MI_S32 MI_AO_IMPL_SetI2sConfig(MI_AO_If_e enAoIf, MI_AUDIO_I2sConfig_t *pstConfi
     stI2sCfg.enRate      = _MI_AO_IMPL_MiSampleRateToMhalSampleRate(pstConfig->enSampleRate);
     stI2sCfg.enMck       = _MI_AO_IMPL_MiI2sMclkToMhalI2sMclk(pstConfig->enMclk);
     stI2sCfg.en4WireMode = pstConfig->bSyncClock ? E_MHAL_AUDIO_4WIRE_OFF : E_MHAL_AUDIO_4WIRE_ON;
-    if (pstConfig->enMode <= E_MI_AUDIO_I2S_MODE_I2S_SLAVE)
-    {
-        pstConfig->u32TdmSlots = 2;
-    }
     stI2sCfg.u16Channels = pstConfig->u32TdmSlots;
     DBG_INFO(4402, "MHAL_AUDIO_AO_If_Setting enAoIf[%d] enMode[%d] enWidth[%d] enFmt[%d] enRate[%d]    enMck[%d] en4WireMode[%d] u16Channels[%d].\n", enLeftIf, stI2sCfg.enMode, stI2sCfg.enWidth,
              stI2sCfg.enFmt, stI2sCfg.enRate, stI2sCfg.enMck, stI2sCfg.en4WireMode, stI2sCfg.u16Channels);
@@ -2963,10 +3035,24 @@ MI_S32 MI_AO_IMPL_AdjustSpeed(MI_U16 u16DevId, MI_S32 s32Speed)
 
 MI_S32 MI_AO_IMPL_GetLatency(MI_U16 u16DevId, MI_U32 *pu32Latency)
 {
+    _MI_AO_DevImplStatus_t *pDevImplStatus;
+    MI_S32                  s32Ret = MI_SUCCESS;
+
     AO_CHECK_DEV(4478, u16DevId);
     AO_CHECK_PTR(4479, pu32Latency);
-    *pu32Latency = gp_pImplStatus[u16DevId].stDevAttr.u32PeriodSize * 1000 / gp_pImplStatus[u16DevId].stDevAttr.enSampleRate;
-    return MI_SUCCESS;
+    pDevImplStatus = &gp_pImplStatus[u16DevId];
+    CamOsRwsemDownRead(&pDevImplStatus->stDevStatusLock);
+    if (pDevImplStatus->eDevStatus == E_MI_AO_STATUS_UNINIT)
+    {
+        DBG_ERR(4484, "The status of MI AO device %d is not opened.\n", u16DevId);
+        s32Ret = MI_AO_ERR_NOT_PERM;
+    }
+    else
+    {
+        *pu32Latency = pDevImplStatus->stDevAttr.u32PeriodSize * 1000 / pDevImplStatus->stDevAttr.enSampleRate;
+    }
+    CamOsRwsemUpRead(&pDevImplStatus->stDevStatusLock);
+    return s32Ret;
 }
 
 MI_S32 MI_AO_IMPL_OpenWithCfgFile(MI_U16 u16DevId, MI_U8 *pu8Path)
@@ -3027,6 +3113,7 @@ MI_S32 MI_AO_IMPL_OpenWithCfgFile(MI_U16 u16DevId, MI_U8 *pu8Path)
         if (s32I2sRet != MI_SUCCESS)
         {
             DBG_ERR(4620, "MI AO I2S TX %d attr Check failure.\n", 0);
+            MI_AO_IMPL_Close(u16DevId);
             s32Ret = MI_AO_ERR_ILLEGAL_PARAM;
             goto exit;
         }
@@ -3036,6 +3123,7 @@ MI_S32 MI_AO_IMPL_OpenWithCfgFile(MI_U16 u16DevId, MI_U8 *pu8Path)
         if (s32Ret != MI_SUCCESS)
         {
             DBG_ERR(4614, "MI AO device %d failed to set I2s config to interface %d.\n", u16DevId, E_MI_AO_IF_I2S_A);
+            MI_AO_IMPL_Close(u16DevId);
             goto exit;
         }
     }

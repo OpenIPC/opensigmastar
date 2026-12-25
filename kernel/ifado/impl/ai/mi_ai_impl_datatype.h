@@ -99,6 +99,7 @@ typedef struct
     CamOsRwsem_t stMiChnGrpFileLock;
     MI_U8 u8RefCnt;
     _MI_AI_UserCfgMiscInfo_t stUserCfgMiscInfo;
+    MI_U8 u8AttachedIfCnt;
 } _MI_AI_DevImplStatus_t;
 
 typedef struct

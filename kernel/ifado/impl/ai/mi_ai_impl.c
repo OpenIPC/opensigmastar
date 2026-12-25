@@ -520,6 +520,7 @@ fail:
         if (pDevImplStatus->astMhalChnFile[i] != NULL)
         {
             CamFsClose(pDevImplStatus->astMhalChnFile[i]);
+            pDevImplStatus->astMhalChnFile[i] = NULL;
         }
     }
     return MI_AI_ERR_BUSY;
@@ -583,6 +584,7 @@ fail:
         if (pDevImplStatus->astChnGrpImplStatus[s8ChnGrpId].astMiChnFile[i] != NULL)
         {
             CamFsClose(pDevImplStatus->astChnGrpImplStatus[s8ChnGrpId].astMiChnFile[i]);
+            pDevImplStatus->astChnGrpImplStatus[s8ChnGrpId].astMiChnFile[i] = NULL;
         }
     }
     return MI_AI_ERR_BUSY;
@@ -845,8 +847,7 @@ static mi_sys_TaskStatus_e _MI_AI_IMPL_EnqueueAsyncOutputTaskCb(struct MHAL_CMDQ
     if (pDevImplStatus->eDevStatus != E_MI_AI_STATUS_STARTED)
     {
         DBG_INFO(1360, "MI AI device %d has not start dma.\n", u16DevId);
-        eStatus = E_MI_SYS_TASK_DROP;
-        goto exit;
+        return E_MI_SYS_TASK_DROP;
     }
     CamOsMutexLock(&pDevImplStatus->stResourceLock);
     if (pDevImplStatus->ps16TmpBufAddr == NULL)
@@ -908,8 +909,7 @@ static MI_S32 _MI_AI_IMPL_OnPollingAsyncOutputTaskConfigCb(MHAL_CMDQ_CmdqInterfa
     if (pDevImplStatus->eDevStatus != E_MI_AI_STATUS_STARTED)
     {
         DBG_INFO(1457, "MI AI device %d has not enable dma.\n", u16DevId);
-        s32Ret = E_MI_ERR_NOT_ENABLE;
-        goto exit;
+        return E_MI_ERR_NOT_ENABLE;
     }
     u32Bytes = _MI_AI_IMPL_FormatToBytes(pDevImplStatus->stDevAttr.enFormat);
     CamOsMutexLock(&pDevImplStatus->stResourceLock);
@@ -996,6 +996,9 @@ exit:
     return s32Ret;
 }
 
+static inline MI_AI_If_e _MI_AI_IMPL_GetI2sRxIfFromI2sRxSet(MI_U8 u8I2sRxIdx);
+static MI_S32            _MI_AI_IMPL_StartDma(MI_U16 u16DevId);
+
 MI_S32 _MI_AI_IMPL_Suspend(MI_SYS_DRV_HANDLE hDrvHandle, MI_U8 u8PassId, struct MHAL_CMDQ_CmdqInterface_s *pstMHALCMDQ, MI_SYS_PmMode_e ePmMode, void *pUsrData)
 {
     MI_U16 u16DevId = _MI_AI_IMPL_GetDevFromDevImplStatus(pUsrData);
@@ -1015,42 +1018,66 @@ MI_S32 _MI_AI_IMPL_Resume(MI_SYS_DRV_HANDLE hDrvHandle, MI_U8 u8PassId, struct M
 {
     _MI_AI_DevImplStatus_t *pDevImplStatus = (_MI_AI_DevImplStatus_t *)pUsrData;
     MI_U16                  u16DevId       = _MI_AI_IMPL_GetDevFromDevImplStatus(pDevImplStatus);
-    MI_U8                   u8ChnGrpId;
+    _MI_AI_Dev_Status_e     eDevStatus     = pDevImplStatus->eDevStatus;
+    MI_AUDIO_I2sConfig_t    stI2sConfig;
+    MI_S32                  s32Ret;
+    MI_U8                   u8ChnCnt;
+    MI_U8                   u8RefCnt;
     MI_U8                   i;
     MI_AI_If_e              enAiIf;
 
     MHAL_AUDIO_GetInternalApi()->pMHAL_AUDIO_Resume();
-    if (pDevImplStatus->eDevStatus == E_MI_AI_STATUS_STARTED)
+    if (!AI_IS_ATTACHED(eDevStatus))
     {
-        pDevImplStatus->eDevStatus = E_MI_AI_STATUS_OPENED;
-        pDevImplStatus->bResume    = TRUE;
-        MI_AI_IMPL_AttachIf(u16DevId, pDevImplStatus->aenAiIfs, pDevImplStatus->u8ChnGrpCnt / AI_CHN_PER_IF);
-        for (u8ChnGrpId = 0; u8ChnGrpId < pDevImplStatus->u8ChnGrpCnt; u8ChnGrpId++)
+        return MI_SUCCESS;
+    }
+    for (i = 0; i < AI_MAX_I2S_RX_NUM; i++)
+    {
+        if (g_au8I2sRxRefCnt[i])
         {
-            for (i = 0; i < AI_MAX_IF_SLOT; i++)
-            {
-                enAiIf = pDevImplStatus->aenAiIfs[i];
-                if (enAiIf == E_MI_AI_IF_NONE)
-                {
-                    continue;
-                }
-                if (enAiIf == E_MI_AI_IF_ECHO_A)
-                {
-                    MI_AI_IMPL_SetDpgaGain(u16DevId, MI_AI_ECHO_CHN_GROUP_ID, pDevImplStatus->as16EchoDpgaGain, AI_ECHO_CHN_NUM);
-                }
-                else
-                {
-                    MI_AI_IMPL_SetIfGain(enAiIf, g_aIfInfo[enAiIf].stGain.s16LeftGain, g_aIfInfo[enAiIf].stGain.s16RightGain);
-                    MI_AI_IMPL_SetDpgaGain(u16DevId, u8ChnGrpId, pDevImplStatus->astChnGrpImplStatus[i].as16DpgaGain + i,
-                                           MI_AI_IMPL_SoundModeToChannelCount(pDevImplStatus->stDevAttr.enSoundMode));
-                }
-                pDevImplStatus->astChnGrpImplStatus[u8ChnGrpId].u8RefCnt = 0;
-                MI_AI_IMPL_EnableChnGrp(u16DevId, u8ChnGrpId);
-            }
+            u8RefCnt            = g_au8I2sRxRefCnt[i];
+            stI2sConfig         = g_aI2sRxConfig[i].stExteCfg;
+            g_au8I2sRxRefCnt[i] = 0;
+            MI_AI_IMPL_SetI2sConfig(_MI_AI_IMPL_GetI2sRxIfFromI2sRxSet(i), &stI2sConfig);
+            g_au8I2sRxRefCnt[i] = u8RefCnt;
         }
     }
-    pDevImplStatus->bResume = FALSE;
-    return MI_SUCCESS;
+    pDevImplStatus->eDevStatus = E_MI_AI_STATUS_OPENED;
+    pDevImplStatus->bResume    = TRUE;
+    s32Ret                     = MI_AI_IMPL_AttachIf(u16DevId, pDevImplStatus->aenAiIfs, pDevImplStatus->u8AttachedIfCnt);
+    pDevImplStatus->bResume    = FALSE;
+    if (s32Ret != MI_SUCCESS)
+    {
+        DBG_ERR(1640, "MI AI device %d failed to attach interfaces again.\n", u16DevId);
+        return s32Ret;
+    }
+    for (i = 0; i < AI_MAX_IF_SLOT; i++)
+    {
+        enAiIf = pDevImplStatus->aenAiIfs[i];
+        if (enAiIf == E_MI_AI_IF_ECHO_A)
+        {
+            MI_AI_IMPL_SetDpgaGain(u16DevId, MI_AI_ECHO_CHN_GROUP_ID, pDevImplStatus->as16EchoDpgaGain, AI_ECHO_CHN_NUM);
+        }
+        else if (enAiIf != E_MI_AI_IF_NONE)
+        {
+            MI_AI_IMPL_SetIfGain(enAiIf, g_aIfInfo[enAiIf].stGain.s16LeftGain, g_aIfInfo[enAiIf].stGain.s16RightGain);
+        }
+    }
+    u8ChnCnt = MI_AI_IMPL_SoundModeToChannelCount(pDevImplStatus->stDevAttr.enSoundMode);
+    for (i = 0; i < pDevImplStatus->u8ChnGrpCnt; i++)
+    {
+        MI_AI_IMPL_SetDpgaGain(u16DevId, i, pDevImplStatus->astChnGrpImplStatus[i].as16DpgaGain, u8ChnCnt);
+        MI_AI_IMPL_SetMute(u16DevId, i, pDevImplStatus->astChnGrpImplStatus[i].abMutes, u8ChnCnt);
+    }
+    if (eDevStatus == E_MI_AI_STATUS_STARTED)
+    {
+        s32Ret = _MI_AI_IMPL_StartDma(u16DevId);
+        if (s32Ret == MI_SUCCESS)
+        {
+            pDevImplStatus->eDevStatus = E_MI_AI_STATUS_STARTED;
+        }
+    }
+    return s32Ret;
 }
 
 static MI_BOOL _MI_AI_IMPL_IsNormalDevice(MI_U16 u16DevId)
@@ -1896,43 +1923,43 @@ static inline MI_S32 _MI_AI_IMPL_ParseI2sRxAttrFromCfgFile(cJSON *pRootObj, MI_U
     }
     if (mi_common_CjsonGetObjectItem(pI2sObj, "enMode") == NULL)
     {
-        DBG_INFO(2961, "Failed to find \"%s:enMode\" in config file.\n");
+        DBG_INFO(2961, "Failed to find \"%s:enMode\" in config file.\n", szNode);
         return MI_AI_ERR_ILLEGAL_PARAM;
     }
     pstI2sConfig->enMode = mi_common_CjsonGetObjectItem(pI2sObj, "enMode")->valueint;
     if (mi_common_CjsonGetObjectItem(pI2sObj, "enBitWidth") == NULL)
     {
-        DBG_INFO(2971, "Failed to find \"%s:enBitWidth\" in config file.\n");
+        DBG_INFO(2971, "Failed to find \"%s:enBitWidth\" in config file.\n", szNode);
         return MI_AI_ERR_ILLEGAL_PARAM;
     }
     pstI2sConfig->enBitWidth = mi_common_CjsonGetObjectItem(pI2sObj, "enBitWidth")->valueint;
     if (mi_common_CjsonGetObjectItem(pI2sObj, "enFormat") == NULL)
     {
-        DBG_INFO(2981, "Failed to find \"%s:enFormat\" in config file.\n");
+        DBG_INFO(2981, "Failed to find \"%s:enFormat\" in config file.\n", szNode);
         return MI_AI_ERR_ILLEGAL_PARAM;
     }
     pstI2sConfig->enFormat = mi_common_CjsonGetObjectItem(pI2sObj, "enFormat")->valueint;
     if (mi_common_CjsonGetObjectItem(pI2sObj, "enSampleRate") == NULL)
     {
-        DBG_INFO(2991, "Failed to find \"%s:enSampleRate\" in config file.\n");
+        DBG_INFO(2991, "Failed to find \"%s:enSampleRate\" in config file.\n", szNode);
         return MI_AI_ERR_ILLEGAL_PARAM;
     }
     pstI2sConfig->enSampleRate = mi_common_CjsonGetObjectItem(pI2sObj, "enSampleRate")->valueint;
     if (mi_common_CjsonGetObjectItem(pI2sObj, "enMclk") == NULL)
     {
-        DBG_INFO(3001, "Failed to find \"%s:enMclk\" in config file[%s].\n");
+        DBG_INFO(3001, "Failed to find \"%s:enMclk\" in config file.\n", szNode);
         return MI_AI_ERR_ILLEGAL_PARAM;
     }
     pstI2sConfig->enMclk = mi_common_CjsonGetObjectItem(pI2sObj, "enMclk")->valueint;
     if (mi_common_CjsonGetObjectItem(pI2sObj, "bSyncClock") == NULL)
     {
-        DBG_INFO(3011, "Failed to find \"%s:bSyncClock\" in config file[%s].\n");
+        DBG_INFO(3011, "Failed to find \"%s:bSyncClock\" in config file.\n", szNode);
         return MI_AI_ERR_ILLEGAL_PARAM;
     }
     pstI2sConfig->bSyncClock = mi_common_CjsonGetObjectItem(pI2sObj, "bSyncClock")->valueint ? TRUE : FALSE;
     if (mi_common_CjsonGetObjectItem(pI2sObj, "u32TdmSlots") == NULL)
     {
-        DBG_INFO(3021, "Failed to find \"%s:u32TdmSlots\" in config file[%s].\n");
+        DBG_INFO(3021, "Failed to find \"%s:u32TdmSlots\" in config file.\n", szNode);
         return MI_AI_ERR_ILLEGAL_PARAM;
     }
     pstI2sConfig->u32TdmSlots = mi_common_CjsonGetObjectItem(pI2sObj, "u32TdmSlots")->valueint;
@@ -2130,11 +2157,11 @@ MI_S32 MI_AI_IMPL_Open(MI_U16 u16DevId, MI_AI_Attr_t *pstAttr)
     pDevImplStatus->u64ReadDataFromMhalCount = 0;
     pDevImplStatus->u8CurProcessChnGrpIdx    = 0;
     pDevImplStatus->bDumpMhalChnEnable       = FALSE;
-    pDevImplStatus->astMhalChnFile[0]        = NULL;
+    CamOsMemset(pDevImplStatus->astMhalChnFile, 0, sizeof(pDevImplStatus->astMhalChnFile));
     for (i = 0; i < AI_MAX_CHNGRP_NUM; i++)
     {
         pDevImplStatus->astChnGrpImplStatus[i].bDumpMiChnEnable = FALSE;
-        pDevImplStatus->astChnGrpImplStatus[i].astMiChnFile[i]  = NULL;
+        CamOsMemset(pDevImplStatus->astChnGrpImplStatus[i].astMiChnFile, 0, sizeof(pDevImplStatus->astChnGrpImplStatus[i].astMiChnFile));
     }
     DBG_INFO(3376, "MI AI device %d open successfully. \n", u16DevId);
     pDevImplStatus->u8RefCnt++;
@@ -2197,7 +2224,8 @@ MI_S32 MI_AI_IMPL_AttachIf(MI_U16 u16DevId, MI_AI_If_e *aenAiIfs, MI_U8 u8AiIfSi
         goto exit;
     }
     CamOsMemcpy(pDevImplStatus->aenAiIfs, aenAiIfs, u8AiIfSize * sizeof(*aenAiIfs));
-    pDevImplStatus->u8MhalChnCnt = u8AiIfSize * AI_CHN_PER_IF;
+    pDevImplStatus->u8AttachedIfCnt = u8AiIfSize;
+    pDevImplStatus->u8MhalChnCnt    = u8AiIfSize * AI_CHN_PER_IF;
     if (pDevImplStatus->u8MhalChnCnt == 6)
     {
         pDevImplStatus->aenAiIfs[3]  = E_MI_AI_IF_ECHO_A;
@@ -2257,7 +2285,10 @@ MI_S32 MI_AI_IMPL_AttachIf(MI_U16 u16DevId, MI_AI_If_e *aenAiIfs, MI_U8 u8AiIfSi
         DBG_ERR(3549, "MI AI device %d failed to attach dma. \n", u16DevId);
         goto close_dma;
     }
-    _MI_AI_IMPL_AddI2sRxRefCnt(abUseI2sRx, AI_I2S_SET_NUM);
+    if (!pDevImplStatus->bResume)
+    {
+        _MI_AI_IMPL_AddI2sRxRefCnt(abUseI2sRx, AI_I2S_SET_NUM);
+    }
     if (bNormalDev)
     {
         DBG_INFO(3558, "Used HW timer interrupt!\n");
@@ -2277,7 +2308,7 @@ MI_S32 MI_AI_IMPL_AttachIf(MI_U16 u16DevId, MI_AI_If_e *aenAiIfs, MI_U8 u8AiIfSi
 sub_ref:
     _MI_AI_IMPL_SubI2sRxRefCnt(abUseI2sRx, AI_I2S_SET_NUM);
 close_dma:
-    _MI_AI_IMPL_CloseDma(u16DevId);
+    MHAL_AUDIO_GetInternalApi()->pMHAL_AUDIO_AI_Close(_MI_AI_IMPL_MiDevToMhalDev(u16DevId));
 free_tmp_buffer:
     _MI_AI_IMPL_FreeTmpBuffer(u16DevId);
 free_dma_buffer:
@@ -2484,6 +2515,7 @@ MI_S32 MI_AI_IMPL_EnableChnGrp(MI_U16 u16DevId, MI_U8 u8ChnGrpId)
     if (s32Ret != MI_SUCCESS)
     {
         DBG_ERR(3879, "MI AI device %d Chn %d failed to enable output port.\n", u16DevId, u8ChnGrpId);
+        g_mi_sys_internal_apis.mi_sys_DisableChannel(pDevImplStatus->hDevSysHandle, u8ChnGrpId);
         goto exit;
     }
     pChnGrpStatus->u8RefCnt++;
@@ -2567,6 +2599,8 @@ MI_S32 MI_AI_IMPL_SetMute(MI_U16 u16DevId, MI_U8 u8ChnGrpIdx, const MI_BOOL *abM
     MI_U8                   i;
 
     AI_CHECK_DEV(4006, u16DevId);
+    AI_CHECK_CHNGRP(4022, u16DevId, u8ChnGrpIdx);
+    AI_CHECK_PTR(4023, abMutes);
     pDevImplStatus = &g_pImplStatus[u16DevId];
     CamOsRwsemDownRead(&pDevImplStatus->stDevApiLock);
     CamOsRwsemDownWrite(&pDevImplStatus->stChnGrpApiLock[u8ChnGrpIdx]);
@@ -2576,8 +2610,6 @@ MI_S32 MI_AI_IMPL_SetMute(MI_U16 u16DevId, MI_U8 u8ChnGrpIdx, const MI_BOOL *abM
         s32Ret = MI_AI_ERR_NOT_PERM;
         goto exit;
     }
-    AI_CHECK_CHNGRP(4022, u16DevId, u8ChnGrpIdx);
-    AI_CHECK_PTR(4023, abMutes);
     s8ChnCnt = MI_AI_IMPL_SoundModeToChannelCount(pDevImplStatus->stDevAttr.enSoundMode);
     s8Size   = (MI_U8)s8ChnCnt > u8MuteSize ? u8MuteSize : (MI_U8)s8ChnCnt;
     CamOsMemcpy(pDevImplStatus->astChnGrpImplStatus[u8ChnGrpIdx].abMutes, abMutes, s8Size);
@@ -2859,6 +2891,10 @@ MI_S32 MI_AI_IMPL_SetI2sConfig(MI_AI_If_e enAiIf, MI_AUDIO_I2sConfig_t *pstConfi
         DBG_ERR(4444, "MI AI device can not identify this interface[%d].\n", enAiIf);
         return MI_AI_ERR_ILLEGAL_PARAM;
     }
+    if (pstConfig->enMode <= E_MI_AUDIO_I2S_MODE_I2S_SLAVE)
+    {
+        pstConfig->u32TdmSlots = 2;
+    }
     if (g_au8I2sRxRefCnt[s32I2sSet])
     {
         if (CamOsMemcmp(pstConfig, &g_aI2sRxConfig[s32I2sSet].stExteCfg, sizeof(*pstConfig)) == 0)
@@ -2876,10 +2912,6 @@ MI_S32 MI_AI_IMPL_SetI2sConfig(MI_AI_If_e enAiIf, MI_AUDIO_I2sConfig_t *pstConfi
     stI2sCfg.enRate      = _MI_AI_IMPL_MiSampleRateToMhalSampleRate(pstConfig->enSampleRate);
     stI2sCfg.enMck       = _MI_AI_IMPL_MiI2sMclkToMhalI2sMclk(pstConfig->enMclk);
     stI2sCfg.en4WireMode = pstConfig->bSyncClock ? E_MHAL_AUDIO_4WIRE_OFF : E_MHAL_AUDIO_4WIRE_ON;
-    if (pstConfig->enMode <= E_MI_AUDIO_I2S_MODE_I2S_SLAVE)
-    {
-        pstConfig->u32TdmSlots = 2;
-    }
     stI2sCfg.u16Channels = pstConfig->u32TdmSlots;
     DBG_INFO(4478, "MHAL_AUDIO_AI_If_Setting enAiIf[%d] enMode[%d] enWidth[%d] enFmt[%d] enRate[%d] enMck[%d] en4WireMode[%d] u16Channels[%d].\n", enMhalIf, stI2sCfg.enMode, stI2sCfg.enWidth,
              stI2sCfg.enFmt, stI2sCfg.enRate, stI2sCfg.enMck, stI2sCfg.en4WireMode, stI2sCfg.u16Channels);
@@ -3050,7 +3082,7 @@ MI_S32 MI_AI_IMPL_OpenWithCfgFile(MI_U16 u16DevId, MI_U8 *pu8Path)
     s32Ret = MI_AI_IMPL_Open(u16DevId, &stAttr);
     if (s32Ret != MI_SUCCESS)
     {
-        return s32Ret;
+        goto exit;
     }
     for (i = 0; i < u8AiIfCnt; i++)
     {
@@ -3071,11 +3103,16 @@ MI_S32 MI_AI_IMPL_OpenWithCfgFile(MI_U16 u16DevId, MI_U8 *pu8Path)
             s32Ret = MI_AI_IMPL_SetI2sConfig(_MI_AI_IMPL_GetI2sRxIfFromI2sRxSet(j), &astI2sConfig[j]);
             if (s32Ret != MI_SUCCESS)
             {
+                MI_AI_IMPL_Close(u16DevId);
                 goto exit;
             }
         }
     }
     s32Ret = MI_AI_IMPL_AttachIf(u16DevId, aenAiIfs, u8AiIfCnt);
+    if (s32Ret != MI_SUCCESS)
+    {
+        MI_AI_IMPL_Close(u16DevId);
+    }
 
 exit:
     mi_common_CjsonDelete(pRootObj);

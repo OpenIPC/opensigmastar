@@ -21,7 +21,7 @@
 
 #define AI_CHANNEL_MASK ((1 << 1) | (1 << 2) | (1 << 4) | (1 << 8) | (1 << 16))
 
-#define AI_DMA_TO_CHIP(_dma) ((CHIP_AIO_DMA_e)((_dma) < E_MHAL_AI_DMA_DIRECT_A ? (_dma) : (_dma) + 2))
+#define AI_DMA_TO_CHIP(_dma) ((CHIP_AIO_DMA_e)(_dma))
 #define AO_DMA_TO_CHIP(_dma) ((CHIP_AIO_DMA_e)((_dma) + E_CHIP_AIO_DMA_AO_START))
 
 #define AI_DMA_IS_ATTACHED(_dma) ((_dma) < E_MHAL_AI_DMA_TOTAL && g_pAiDmaStatusList[(_dma)].bIsAttached)
@@ -625,6 +625,7 @@ static MI_S32 _MhalAudioConfigI2s(MI_U8 u8AioDev, MHAL_AUDIO_I2sCfg_t *pstI2sCon
         eI2s = (CHIP_AIO_I2S_e)(u8AioDev - AO_DEV_I2S_TX_A + E_CHIP_AIO_I2S_TX_A);
     }
 
+    CamOsMemset(&tI2sCfg, 0, sizeof(tI2sCfg));
     tI2sCfg.enI2sWidth = (AudBitWidth_e)pstI2sConfig->enWidth;
     tI2sCfg.eFormat    = (AudI2sFmt_e)pstI2sConfig->enFmt;
     tI2sCfg.eWireMode  = (AudWireMode_e)pstI2sConfig->en4WireMode;
@@ -2383,7 +2384,7 @@ static void MhalAudioSuspend(void)
         {
             if (g_aRuntimeData[i].nStatus >= PCM_STATUS_OPEN)
             {
-                if (g_aRuntimeData[i].nStatus == PCM_STATUS_RUNNING)
+                if (g_aRuntimeData[i].nStatus >= PCM_STATUS_RUNNING)
                 {
                     MhalAiStop(i);
                 }
@@ -2395,7 +2396,7 @@ static void MhalAudioSuspend(void)
         {
             if (g_aRuntimeData[i].nStatus >= PCM_STATUS_OPEN)
             {
-                if (g_aRuntimeData[i].nStatus == PCM_STATUS_RUNNING)
+                if (g_aRuntimeData[i].nStatus >= PCM_STATUS_RUNNING)
                 {
                     MhalAoStop(i - E_CHIP_AIO_DMA_AO_START);
                 }
