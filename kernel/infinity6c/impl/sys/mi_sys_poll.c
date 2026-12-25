@@ -201,6 +201,7 @@ MI_S32 MI_SYS_Poll_CreatePoll(MI_COMMON_PollFile_t **ppstPollFile,
 }
 
 static const struct file_operations _stPoll = {
+    .owner          = THIS_MODULE,
     .poll           = (void *)MI_COMMON_Poll,
     .unlocked_ioctl = MI_COMMON_Ioctl,
     .open           = MI_COMMON_Open,
