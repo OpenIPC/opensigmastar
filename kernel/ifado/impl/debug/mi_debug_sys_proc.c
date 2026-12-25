@@ -1,5 +1,6 @@
 #include <linux/kernel.h>
 #include <linux/seq_file.h>
+#include <linux/string.h>
 #include "cam_fs_wrapper.h"
 #include "cam_os_wrapper.h"
 #include "../sys/mi_sys_local.h"
@@ -32,6 +33,7 @@
 #include "../../interface/include/internal/kernel/mi_common_internal.h"
 #include "drv_miu.h"
 #include "hal_debug.h"
+#include "mi_debug_util.h"
 #include "mi_debug_sys_proc.h"
 
 #define SYS_PROC_LINE_LEN      256
@@ -39,8 +41,9 @@
 #define SYS_PROC_META_SIZE     0x100
 #define SYS_PROC_META_COUNT    0x80
 #define SYS_PROC_MIU_ARG_NUM   7
-#define SYS_PROC_MIU_LINE_LEN  150
+#define SYS_PROC_MIU_LINE_LEN  256
 #define SYS_PROC_CACHE_LINE    64
+#define SYS_PROC_FILE_NAME_LEN 80
 #define SYS_PROC_DUMP_FLAGS    (CAM_FS_O_WRONLY | CAM_FS_O_CREAT | CAM_FS_O_TRUNC)
 #define SYS_PROC_CHUNK_DASHES  "          ------------------------------------------------------------------------------------------------------------------"
 
@@ -55,7 +58,6 @@ typedef struct
     char *cmd;
     MI_U8 arg_num;
     FreeMemFunc freeMemFunc;
-    MI_U8 *arg[3];
 } MI_SYS_FreeLxMem_Cmd_t;
 
 typedef struct
@@ -87,9 +89,10 @@ static char g_mmaHeapFile[SYS_PROC_LINE_LEN];
 
 MI_S32 MI_SYS_Proc_Debug_Register(MI_ModuleId_e eModuleId, mi_sys_ModuleDevProcfsOps_t *pRegFunc, void ***pModParam)
 {
-    mi_sys_ModuleDevDbgParamOps_t *pstParam = &g_stModDebugParam[eModuleId];
+    mi_sys_ModuleDevDbgParamOps_t *pstParam;
 
     MI_BUG_ON(78, eModuleId >= E_MI_MODULE_ID_MAX);
+    pstParam = &g_stModDebugParam[eModuleId];
     if (pModParam)
         *pModParam = &g_pstSysModRefDbgParam->pModParam[eModuleId];
     if (!pRegFunc)
@@ -113,9 +116,10 @@ MI_S32 MI_SYS_Proc_Debug_Register(MI_ModuleId_e eModuleId, mi_sys_ModuleDevProcf
 
 void MI_SYS_Proc_Debug_UnRegister(MI_ModuleId_e eModuleId)
 {
-    mi_sys_ModuleDevDbgParamOps_t *pstParam = &g_stModDebugParam[eModuleId];
+    mi_sys_ModuleDevDbgParamOps_t *pstParam;
 
     MI_BUG_ON(111, eModuleId >= E_MI_MODULE_ID_MAX);
+    pstParam = &g_stModDebugParam[eModuleId];
     if (pstParam->bInitFlag == TRUE)
     {
         if (pstParam->Ops->OnDbgHalDeInit)
@@ -154,7 +158,7 @@ MI_S32 MI_SYS_Proc_DevOnPrintOutVprintk(MI_SYS_DEBUG_HANDLE_t handle, char *data
         szLine[SYS_PROC_LINE_LEN - 5] = '.';
     }
     va_end(args);
-    CamOsPrintf(szLine);
+    CamOsPrintf("%s", szLine);
     return MI_SUCCESS;
 }
 
@@ -167,88 +171,6 @@ static MI_S32 MI_SYS_Proc_DevOnPrintOutSeqWrite(MI_SYS_DEBUG_HANDLE_t handle, ch
     seq_vprintf(handle.file, data, args);
     va_end(args);
     return MI_SUCCESS;
-}
-
-static inline MI_BOOL _MI_SYS_DEBUG_IsArgEnd(MI_U8 u8Char)
-{
-    return u8Char == '\0' || u8Char == ' ' || u8Char == '\t' || u8Char == '\n' || u8Char == '\r';
-}
-
-static MI_S32 _MI_SYS_Proc_DevParseStringsStart(MI_U8 *pStr, MI_U8 **argv)
-{
-    MI_U8 *pu8End;
-    MI_U8 u8Len;
-    MI_U8 argc = 0;
-
-    MI_BUG_ON(222, !pStr);
-    for (;;)
-    {
-        while (*pStr == ' ')
-            pStr++;
-        for (pu8End = pStr; !_MI_SYS_DEBUG_IsArgEnd(*pu8End); pu8End++)
-            ;
-        u8Len = pu8End - pStr;
-        if (!u8Len)
-            return argc;
-        argv[argc] = CamOsMemAlloc(u8Len + 1);
-        MI_BUG_ON(241, !argv[argc]);
-        CamOsStrncpy((char *)argv[argc], (char *)pStr, u8Len);
-        argv[argc][u8Len] = '\0';
-        argc++;
-        pStr = pu8End;
-    }
-}
-
-static MI_S32 _MI_SYS_Proc_DevParseStringsEnd(MI_U8 argc, MI_U8 **argv)
-{
-    MI_U32 i;
-
-    MI_BUG_ON(261, !argc);
-    for (i = 0; i < argc; i++)
-    {
-        MI_BUG_ON(265, !argv[i]);
-        CamOsMemRelease(argv[i]);
-    }
-    return MI_SUCCESS;
-}
-
-static int str2val(char *str, unsigned int str_len, unsigned int *data)
-{
-    unsigned int base = 10;
-    unsigned int value = 0;
-    unsigned int i = 0;
-    unsigned int digit;
-
-    if (str[0] == '0' && (str[1] == 'x' || str[1] == 'X'))
-    {
-        base = 16;
-        i = 2;
-    }
-    for (; i < str_len && (MI_U8)str[i] >= ' '; i++)
-    {
-        digit = (MI_U8)str[i];
-        if (base == 16 && digit >= 'a')
-        {
-            if (digit > 'f')
-                return -1;
-            digit -= 'a' - 10;
-        }
-        else if (base == 16 && digit >= 'A')
-        {
-            if (digit > 'F')
-                return -1;
-            digit -= 'A' - 10;
-        }
-        else
-        {
-            if (digit < '0' || digit > '9')
-                return -1;
-            digit -= '0';
-        }
-        value = value * base + digit;
-    }
-    *data = value;
-    return 0;
 }
 
 static MI_S32 _MI_SYS_DEBUG_DumpModule(CamProcSeqFile_t *q, mi_sys_ModuleDevProcfsOps_t *pstOps, MI_SYS_ModDev_t *pstModDev)
@@ -300,25 +222,46 @@ static void _MI_SYS_Proc_DevCommonRead(CamProcSeqFile_t *q, void *pData)
         CamProcSeqPrintf(q, "debug code in %s:%d  ret=0x%x\n", __FUNCTION__, 422, s32Ret);
 }
 
+static void _MI_SYS_DEBUG_RunCmd(DRV_PROC_ITEM_S *pstItem, char *szLine)
+{
+    mi_sys_ModuleDevProcfsOps_t *pstOps = g_stModDebugParam[pstItem->pstModDev->eModuleId].Ops;
+    MI_SYS_DEBUG_HANDLE_t handle        = {MI_SYS_Proc_DevOnPrintOutVprintk, pstItem};
+    char szNone[1]                      = "";
+    char *argv[SYS_PROC_ARG_MAX + 1];
+    MI_U32 argc;
+    MI_U32 i;
+
+    argc = MI_DEBUG_SplitLine(szLine, argv, ARRAY_SIZE(argv));
+    if (argc == 0 || argc > SYS_PROC_ARG_MAX)
+    {
+        DBG_ERR(222, "a command has 1 to %d words\n", SYS_PROC_ARG_MAX);
+        return;
+    }
+    for (i = argc; i < ARRAY_SIZE(argv); i++)
+        argv[i] = szNone;
+    if (!strncmp(argv[0], "dump_buffer", strlen("dump_buffer")))
+        return;
+    if (!pstOps || !pstOps->OnExecCmd)
+        DBG_WRN(476, "The eModuleId is %d,The OnExecCmd is NULL,please check if mi_debug.ko has been insmod or whether enable debug config or not\n", pstItem->pstModDev->eModuleId);
+    else
+        pstOps->OnExecCmd(handle, pstItem->pstModDev->u8DevId, argc, (MI_U8 **)argv, pstItem->pstModDev->pUsrData);
+}
+
 static void _MI_SYS_Proc_DevCommonWrite(char *pBuf, int nLen, void *pData)
 {
-    DRV_PROC_ITEM_S *pstItem = pData;
-    mi_sys_ModuleDevProcfsOps_t *pstOps = g_stModDebugParam[pstItem->pstModDev->eModuleId].Ops;
-    MI_SYS_DEBUG_HANDLE_t handle = {MI_SYS_Proc_DevOnPrintOutVprintk, pData};
-    MI_U8 *argv[SYS_PROC_ARG_MAX];
-    MI_U8 argc;
+    char *szLine;
 
-    argc = _MI_SYS_Proc_DevParseStringsStart((MI_U8 *)pBuf, argv);
-    if (CamOsStrncmp((char *)argv[0], "dump_buffer", CamOsStrlen("dump_buffer")))
+    if (nLen <= 0)
+        return;
+    szLine = CamOsMemAlloc(nLen + 1);
+    if (!szLine)
     {
-        if (!pstOps)
-            DBG_WRN(476, "The eModuleId is %d,The pstModuleProcfsOps is NULL,please check if mi_debug.ko has been insmod or whether enable debug config or not\n", pstItem->pstModDev->eModuleId);
-        else if (!pstOps->OnExecCmd)
-            DBG_WRN(467, "The eModuleId is %d,The pstModuleProcfsOps->OnExecCmd is NULL,please check if mi_debug.ko has been insmod or whether enable debug config or not\n", pstItem->pstModDev->eModuleId);
-        else
-            pstOps->OnExecCmd(handle, pstItem->pstModDev->u8DevId, argc, argv, pstItem->pstModDev->pUsrData);
+        DBG_ERR(241, "fail to alloc mem\n");
+        return;
     }
-    _MI_SYS_Proc_DevParseStringsEnd(argc, argv);
+    MI_DEBUG_CopyLine(szLine, nLen + 1, pBuf, nLen);
+    _MI_SYS_DEBUG_RunCmd(pData, szLine);
+    CamOsMemRelease(szLine);
 }
 
 static COMMON_PROC_PARAM_S s_stCommonProc = {
@@ -495,9 +438,10 @@ static MI_BOOL _MI_SYS_DEBUG_IsMmuUsed(void)
 
 static MI_SYS_DEBUG_CmdqBuf_t *_MI_SYS_DEBUG_NewCmdqBuf(void)
 {
-    MI_SYS_DEBUG_CmdqBuf_t *pstBuf = CamOsMemAlloc(sizeof(*pstBuf));
+    MI_SYS_DEBUG_CmdqBuf_t *pstBuf = CamOsMemCalloc(1, sizeof(*pstBuf));
 
-    CamOsMemset(pstBuf, 0, sizeof(*pstBuf));
+    if (!pstBuf)
+        DBG_ERR(780, "fail to alloc mem\n");
     return pstBuf;
 }
 
@@ -505,6 +449,8 @@ static MI_SYS_DEBUG_CmdqBuf_t *_MI_SYS_DEBUG_NewCmdqHole(MI_PHY phyAddr, MI_U32 
 {
     MI_SYS_DEBUG_CmdqBuf_t *pstBuf = _MI_SYS_DEBUG_NewCmdqBuf();
 
+    if (!pstBuf)
+        return NULL;
     pstBuf->bUsed = FALSE;
     pstBuf->phyAddr = phyAddr;
     pstBuf->u32Size = u32Size;
@@ -551,6 +497,8 @@ static void _MI_SYS_DEBUG_CollectCmdqBufs(MI_SYS_DEBUG_CmdqBuf_t *pstHead, MI_U3
             }
             pstCmdqIf = ((MHAL_CMDQ_CmdqInterface_t *)pstDevPass->pstLastCmdQ->pstInterfaceData)->pCtx;
             pstBuf = _MI_SYS_DEBUG_NewCmdqBuf();
+            if (!pstBuf)
+                break;
             MI_COMMON_ModuleIdToPrefixName(pstModDev->eModuleId, szModName);
             CamOsStrncpy(pstBuf->szModName, szModName, sizeof(pstBuf->szModName));
             if (pstDevPass->pstLastNeedToBarrierChnPass)
@@ -603,32 +551,28 @@ static void _MI_SYS_DEBUG_SortCmdqBufs(MI_SYS_DEBUG_CmdqBuf_t *pstHead)
 
 static void _MI_SYS_DEBUG_FillCmdqHoles(MI_SYS_DEBUG_CmdqBuf_t *pstHead, MI_PHY phyBase, MI_U32 u32Length)
 {
-    MI_SYS_DEBUG_CmdqBuf_t *pstBuf = pstHead->pstNext;
+    MI_SYS_DEBUG_CmdqBuf_t *pstPrev = pstHead;
     MI_SYS_DEBUG_CmdqBuf_t *pstHole;
+    MI_PHY phyNext = phyBase;
+    MI_PHY phyEnd;
 
-    while (pstBuf && pstBuf->pstNext)
+    if (!pstHead->pstNext)
+        return;
+    for (;;)
     {
-        if (phyBase < pstHead->pstNext->phyAddr)
+        phyEnd = pstPrev->pstNext ? pstPrev->pstNext->phyAddr : phyBase + u32Length;
+        if (phyNext < phyEnd)
         {
-            pstHole = _MI_SYS_DEBUG_NewCmdqHole(phyBase, pstHead->pstNext->phyAddr - phyBase);
-            _MI_SYS_DEBUG_InsertCmdqBuf(pstHead, pstHole);
+            pstHole = _MI_SYS_DEBUG_NewCmdqHole(phyNext, phyEnd - phyNext);
+            if (!pstHole)
+                return;
+            _MI_SYS_DEBUG_InsertCmdqBuf(pstPrev, pstHole);
+            pstPrev = pstHole;
         }
-        else if (pstBuf->phyAddr + pstBuf->u32Size < pstBuf->pstNext->phyAddr)
-        {
-            pstHole = _MI_SYS_DEBUG_NewCmdqHole(pstBuf->phyAddr + pstBuf->u32Size, pstBuf->pstNext->phyAddr - pstBuf->phyAddr - pstBuf->u32Size);
-            _MI_SYS_DEBUG_InsertCmdqBuf(pstBuf, pstHole);
-            pstBuf = pstHole->pstNext;
-        }
-        else
-        {
-            pstBuf = pstBuf->pstNext;
-        }
-        if (!pstBuf->pstNext)
-        {
-            pstHole = _MI_SYS_DEBUG_NewCmdqHole(pstBuf->phyAddr + pstBuf->u32Size, phyBase + u32Length - pstBuf->u32Size - pstBuf->phyAddr);
-            _MI_SYS_DEBUG_InsertCmdqBuf(pstBuf, pstHole);
-            pstBuf = pstHole;
-        }
+        pstPrev = pstPrev->pstNext;
+        if (!pstPrev)
+            return;
+        phyNext = max_t(MI_PHY, phyNext, pstPrev->phyAddr + pstPrev->u32Size);
     }
 }
 
@@ -651,6 +595,8 @@ static MI_S32 MI_SYS_Cmd_CmdqMemDumpInfo(MI_SYS_DEBUG_HANDLE_t handle)
     u32Avail = u32Length;
 
     pstHead = _MI_SYS_DEBUG_NewCmdqBuf();
+    if (!pstHead)
+        return MI_ERR_SYS_FAILED;
     _MI_SYS_DEBUG_CollectCmdqBufs(pstHead, &u32Avail);
     _MI_SYS_DEBUG_SortCmdqBufs(pstHead);
     _MI_SYS_DEBUG_FillCmdqHoles(pstHead, phyBase, u32Length);
@@ -707,7 +653,7 @@ static MI_S32 _MI_SYS_DEBUG_WriteChunks(CamFsFd fd, MI_SYS_Mma_Allocator_t *pstA
         if (u32Offset < pstChunk->offset || u32Offset > u32End)
             continue;
         pu8Data = pu8VirAddr + (u32Offset - cmd_info->offset);
-        if (u32Offset + u32Length <= u32End)
+        if (u32Length <= u32End - u32Offset)
             return CamFsWrite(fd, pu8Data, u32Length) == u32Length ? MI_SUCCESS : MI_ERR_SYS_FAILED;
         u32Size = u32End - u32Offset;
         if (CamFsWrite(fd, pu8Data, u32Size) != u32Size)
@@ -726,20 +672,17 @@ static MI_S32 MI_SYS_Mma_AllocatorProcExecCmd(MI_SYS_DEBUG_HANDLE_t handle, allo
     CamFsFd fd;
     MI_S32 s32Ret = MI_ERR_SYS_FAILED;
 
-    if (cmd_info->offset >= pstAllocator->length || cmd_info->offset + cmd_info->length > pstAllocator->length)
+    if (cmd_info->offset >= pstAllocator->length || !cmd_info->length || cmd_info->length > pstAllocator->length - cmd_info->offset)
     {
         DBG_ERR(1060, "invalid offset or length,offset=%u,length=%u   max_offset=%u\n", cmd_info->offset, cmd_info->length, (MI_U32)pstAllocator->length);
         return MI_ERR_SYS_FAILED;
     }
     if (((pstAllocator->heap_base_cpu_bus_addr + cmd_info->offset) & (SYS_PROC_CACHE_LINE - 1)) || (cmd_info->length & (SYS_PROC_CACHE_LINE - 1)))
     {
-        DBG_ERR(1068, "fail,error!Not allowed vmap kern,both start addr 0x%llx and length  %x should  be  0x%xBytes aligned!!!\n", pstAllocator->heap_base_cpu_bus_addr + cmd_info->offset, cmd_info->length, 0x1000);
+        DBG_ERR(1068, "fail,error!Not allowed vmap kern,both start addr 0x%llx and length  %x should  be  0x%xBytes aligned!!!\n", pstAllocator->heap_base_cpu_bus_addr + cmd_info->offset, cmd_info->length, SYS_PROC_CACHE_LINE);
         return MI_ERR_SYS_FAILED;
     }
-    if (cmd_info->dir_name[cmd_info->dir_size - 1] == '/')
-        CamOsSprintf((char *)&cmd_info->dir_name[cmd_info->dir_size], "mma__%s__%u__%u.bin", pstAllocator->heap_name, cmd_info->offset, cmd_info->length);
-    else
-        CamOsSprintf((char *)&cmd_info->dir_name[cmd_info->dir_size], "/mma__%s__%u__%u.bin", pstAllocator->heap_name, cmd_info->offset, cmd_info->length);
+    CamOsSnprintf((char *)&cmd_info->dir_name[cmd_info->dir_size], sizeof(cmd_info->dir_name) - cmd_info->dir_size, "%smma__%s__%u__%u.bin", cmd_info->dir_name[cmd_info->dir_size - 1] == '/' ? "" : "/", pstAllocator->heap_name, cmd_info->offset, cmd_info->length);
     CamOsPrintf("%s %d  dir_and_file_name  is %s\n", __FUNCTION__, 1086, cmd_info->dir_name);
     if (CamFsOpen(&fd, (char *)cmd_info->dir_name, SYS_PROC_DUMP_FLAGS, 0777) != CAM_FS_OK)
     {
@@ -834,7 +777,7 @@ static MI_S32 MI_SYS_Meta_AllocatorProcDumpAttr(MI_SYS_DEBUG_HANDLE_t handle, vo
     CAM_OS_LIST_FOR_EACH(pstNode, &pstAllocator->list_of_all_allocations)
     {
         pstBuf = CAM_OS_CONTAINER_OF(pstNode, MI_SYS_Meta_BufAllocation_t, list_in_all_list);
-        handle.OnPrintOut(handle, "0x%lx        0x%lx         0x%llx      %px             ", pstBuf->offset_in_pool, pstBuf->length, pstBuf->cpu_bus_addr, pstBuf->va_in_kern);
+        handle.OnPrintOut(handle, "0x%lx        0x%lx         0x%llx      %p             ", pstBuf->offset_in_pool, pstBuf->length, pstBuf->cpu_bus_addr, pstBuf->va_in_kern);
         handle.OnPrintOut(handle, CAM_OS_LIST_EMPTY(&pstBuf->list_in_free_list) ? "1\n" : "0\n");
     }
     CamOsTsemUp(&pstAllocator->semlock);
@@ -860,7 +803,7 @@ static MI_S32 _MI_SYS_DEBUG_WriteMeta(CamFsFd fd, MI_SYS_Meta_Allocator_t *pstAl
         if (u32Offset < pstBuf->offset_in_pool || u32Offset > u32End)
             continue;
         pu8Data = (MI_U8 *)pstBuf->va_in_kern + (u32Offset - pstBuf->offset_in_pool);
-        if (u32Offset + u32Length <= u32End)
+        if (u32Length <= u32End - u32Offset)
         {
             s32Ret = CamFsWrite(fd, pu8Data, u32Length);
             if (s32Ret == u32Length)
@@ -889,15 +832,12 @@ static MI_S32 MI_SYS_Meta_AllocatorProcExecCmd(MI_SYS_DEBUG_HANDLE_t handle, all
     CamFsFd fd;
     MI_S32 s32Ret;
 
-    if (cmd_info->offset >= u32PoolSize || cmd_info->offset + cmd_info->length > u32PoolSize)
+    if (cmd_info->offset >= u32PoolSize || !cmd_info->length || cmd_info->length > u32PoolSize - cmd_info->offset)
     {
         DBG_ERR(1294, "invalid offset or length,offset=%u,length=%u   max_offset=%u\n", cmd_info->offset, cmd_info->length, u32PoolSize);
         return E_MI_ERR_FAILED;
     }
-    if (cmd_info->dir_name[cmd_info->dir_size - 1] == '/')
-        CamOsSprintf((char *)&cmd_info->dir_name[cmd_info->dir_size], "meta__%u__%u.bin", cmd_info->offset, cmd_info->length);
-    else
-        CamOsSprintf((char *)&cmd_info->dir_name[cmd_info->dir_size], "/meta__%u__%u.bin", cmd_info->offset, cmd_info->length);
+    CamOsSnprintf((char *)&cmd_info->dir_name[cmd_info->dir_size], sizeof(cmd_info->dir_name) - cmd_info->dir_size, "%smeta__%u__%u.bin", cmd_info->dir_name[cmd_info->dir_size - 1] == '/' ? "" : "/", cmd_info->offset, cmd_info->length);
     if (CamFsOpen(&fd, (char *)cmd_info->dir_name, SYS_PROC_DUMP_FLAGS, 0777) != CAM_FS_OK)
         return E_MI_ERR_FAILED;
     CamOsTsemDown(&pstAllocator->semlock);
@@ -936,88 +876,61 @@ static void _MI_SYS_Proc_DevAllocatorWriteHelp(MI_SYS_DEBUG_HANDLE_t handle)
     handle.OnPrintOut(handle, "       modulename like vpe,disp ; deviceid like 0,1,2 .\n");
 }
 
-static inline char *_MI_SYS_DEBUG_SkipSpaces(char *szText)
+static MI_BOOL _MI_SYS_DEBUG_ParseAllocatorCmd(char **apcArg, allocator_echo_cmd_info_t *pstCmd)
 {
-    while (*szText == ' ')
-        szText++;
-    return szText;
+    pstCmd->dir_size = strlen(apcArg[0]);
+    if (apcArg[0][0] != '/' || pstCmd->dir_size > sizeof(pstCmd->dir_name) - SYS_PROC_FILE_NAME_LEN)
+    {
+        DBG_ERR(1540, "need an absolute path of up to %d characters! you can \"echo help >\" for help \n", (int)sizeof(pstCmd->dir_name) - SYS_PROC_FILE_NAME_LEN);
+        return FALSE;
+    }
+    CamOsMemcpy(pstCmd->dir_name, apcArg[0], pstCmd->dir_size + 1);
+    if (!MI_DEBUG_ParseNum(apcArg[1], U32_MAX, &pstCmd->offset) || !MI_DEBUG_ParseNum(apcArg[2], U32_MAX, &pstCmd->length))
+    {
+        DBG_ERR(1565, "offset or length is invalid! you can \"echo help >\" for help \n");
+        return FALSE;
+    }
+    return TRUE;
 }
 
-static inline MI_U32 _MI_SYS_DEBUG_WordLen(char *szText)
+static void _MI_SYS_DEBUG_RunAllocatorCmd(ALLOCATOR_PROC_ITEM_S *pstItem, char *szLine, allocator_echo_cmd_info_t *pstCmd)
 {
-    MI_U32 u32Len = 0;
+    MI_SYS_DEBUG_HANDLE_t handle = {MI_SYS_Proc_DevOnPrintOutVprintk, pstItem};
+    char *apcArg[3];
 
-    while (szText[u32Len] != '\0' && szText[u32Len] != ' ')
-        u32Len++;
-    return u32Len;
-}
-
-static MI_S32 _MI_SYS_DEBUG_ParseAllocatorCmd(char *szText, allocator_echo_cmd_info_t *pstCmd)
-{
-    MI_U32 u32Len;
-
-    DBG_INFO(1530, "curr tmp_pcBuf  is %s\n", szText);
-    pstCmd->dir_size = _MI_SYS_DEBUG_WordLen(szText);
-    if (!pstCmd->dir_size)
+    if (MI_DEBUG_SplitLine(szLine, apcArg, ARRAY_SIZE(apcArg)) != ARRAY_SIZE(apcArg))
     {
-        DBG_ERR(1540, "dir is invalid! you can \"echo help >\" for help \n");
-        return MI_ERR_SYS_ILLEGAL_PARAM;
+        _MI_SYS_Proc_DevAllocatorWriteHelp(handle);
+        return;
     }
-    CamOsMemcpy(pstCmd->dir_name, szText, pstCmd->dir_size);
-    DBG_INFO(1545, "dir_name  is %s\n", pstCmd->dir_name);
-
-    szText = _MI_SYS_DEBUG_SkipSpaces(szText + pstCmd->dir_size);
-    DBG_INFO(1548, "curr tmp_pcBuf  is %s\n", szText);
-    u32Len = _MI_SYS_DEBUG_WordLen(szText);
-    if (!u32Len)
-    {
-        DBG_ERR(1558, "offset is invalid  you can \"echo help >\" for help \n");
-        return MI_ERR_SYS_ILLEGAL_PARAM;
-    }
-    if (str2val(szText, u32Len, &pstCmd->offset))
-    {
-        DBG_ERR(1565, "get offset fail  you can \"echo help >\" for help \n");
-        return MI_ERR_SYS_ILLEGAL_PARAM;
-    }
-    DBG_INFO(1569, "offset is %u\n", pstCmd->offset);
-
-    szText = _MI_SYS_DEBUG_SkipSpaces(szText + u32Len);
-    DBG_INFO(1572, "curr tmp_pcBuf  is %s\n", szText);
-    u32Len = _MI_SYS_DEBUG_WordLen(szText);
-    if (!u32Len)
-    {
-        DBG_ERR(1582, "length is invalid   you can \"echo help >\" for help \n");
-        return MI_ERR_SYS_ILLEGAL_PARAM;
-    }
-    if (str2val(szText, u32Len, &pstCmd->length))
-    {
-        DBG_ERR(1589, "get length fail   you can \"echo help >\" for help \n");
-        return MI_ERR_SYS_ILLEGAL_PARAM;
-    }
-    DBG_INFO(1593, "length is %u\n", pstCmd->length);
-    return MI_SUCCESS;
+    if (_MI_SYS_DEBUG_ParseAllocatorCmd(apcArg, pstCmd))
+        g_AllocatorProcOps[pstItem->eAllocatorProcType].OnAllocatorExecCmd(handle, pstCmd, pstItem->allocator_private_data);
 }
 
 static void _MI_SYS_Proc_DevAllocatorWrite(char *pBuf, int nLen, void *pData)
 {
     ALLOCATOR_PROC_ITEM_S *pstItem = pData;
-    MI_SYS_DEBUG_HANDLE_t handle = {MI_SYS_Proc_DevOnPrintOutVprintk, pData};
     allocator_echo_cmd_info_t *pstCmd;
+    char *szLine;
 
     MI_BUG_ON(1511, pstItem->eAllocatorProcType >= E_ALLOCATOR_PROC_MAX);
-    pstCmd = CamOsMemAlloc(sizeof(*pstCmd));
-    if (!pstCmd)
-    {
-        DBG_ERR(1517, "%s:%d  CamOsMemAlloc fail\n", __FUNCTION__, 1517);
+    if (nLen <= 0)
         return;
+    pstCmd = CamOsMemCalloc(1, sizeof(*pstCmd));
+    szLine = CamOsMemAlloc(nLen + 1);
+    if (pstCmd && szLine)
+    {
+        MI_DEBUG_CopyLine(szLine, nLen + 1, pBuf, nLen);
+        _MI_SYS_DEBUG_RunAllocatorCmd(pstItem, szLine, pstCmd);
     }
-    DBG_INFO(1520, "tmp_pcBuf  is %s\n", pBuf);
-    pBuf = _MI_SYS_DEBUG_SkipSpaces(pBuf);
-    if (CamOsStrncmp(pBuf, "help", CamOsStrlen("help")) == 0)
-        _MI_SYS_Proc_DevAllocatorWriteHelp(handle);
-    else if (_MI_SYS_DEBUG_ParseAllocatorCmd(pBuf, pstCmd) == MI_SUCCESS)
-        g_AllocatorProcOps[pstItem->eAllocatorProcType].OnAllocatorExecCmd(handle, pstCmd, pstItem->allocator_private_data);
-    CamOsMemRelease(pstCmd);
+    else
+    {
+        DBG_ERR(1517, "fail to alloc mem\n");
+    }
+    if (szLine)
+        CamOsMemRelease(szLine);
+    if (pstCmd)
+        CamOsMemRelease(pstCmd);
 }
 
 static COMMON_PROC_PARAM_S s_stAllocatorProc = {
@@ -1027,6 +940,9 @@ static COMMON_PROC_PARAM_S s_stAllocatorProc = {
 
 static void _MI_SYS_DEBUG_MiuProtectHelp(void)
 {
+    CamOsPrintf("\n====================================================================================\n");
+    CamOsPrintf("Usage:  ------------------------------------------------------------------------------\n");
+    CamOsPrintf("set_miu_block3_status miu_number miu_block_id ProtectId Start_address End_address 1/0-\n");
     CamOsPrintf("Parameters:\n");
     CamOsPrintf("miu_number:                0,1,2\n");
     CamOsPrintf("miu_block_id:              miu: (%d...%d) mmu: (%d...%d)\n", 0, 4, 0, -1);
@@ -1035,58 +951,39 @@ static void _MI_SYS_DEBUG_MiuProtectHelp(void)
     CamOsPrintf("\n=======================================================================\n");
 }
 
+static MI_BOOL _MI_SYS_DEBUG_ParseAddr(char *szText, MI_U64 *pu64Addr)
+{
+    char *szEnd = NULL;
+
+    *pu64Addr = CamOsStrtoull(szText, &szEnd, 0);
+    return szEnd != szText && *szEnd == '\0';
+}
+
 static void _MI_SYS_Mprotect_MiuProtectWrite(char *pBuf, int nLen, void *pData)
 {
     MI_BOOL bMiuProtect = FALSE;
     MI_BOOL bKprotect = FALSE;
     char szLine[SYS_PROC_MIU_LINE_LEN];
     char *argv[SYS_PROC_MIU_ARG_NUM];
-    char *szText = szLine;
-    char *szEnd = NULL;
-    MI_U8 u8Miu, u8Block;
+    MI_U32 u32Miu, u32Block, u32Enable;
     MI_U64 u64Start, u64End;
-    MI_U8 argc = 0;
     MI_S32 s32Ret;
 
     g_pstSysModRefDbgParam->MI_SYS_Debug_MProtect_GetMiuInfo(&bMiuProtect, &bKprotect, NULL);
     if (!bMiuProtect)
         return;
-    if (!CamOsMemcpy(szLine, pBuf, min_t(MI_U32, nLen, sizeof(szLine) - 1)))
+    MI_DEBUG_CopyLine(szLine, sizeof(szLine), pBuf, nLen);
+    if (MI_DEBUG_SplitLine(szLine, argv, ARRAY_SIZE(argv)) != ARRAY_SIZE(argv) || strcmp(argv[0], "set_miu_block3_status")
+        || !MI_DEBUG_ParseNum(argv[1], U8_MAX, &u32Miu) || !MI_DEBUG_ParseNum(argv[2], U8_MAX, &u32Block)
+        || !_MI_SYS_DEBUG_ParseAddr(argv[4], &u64Start) || !_MI_SYS_DEBUG_ParseAddr(argv[5], &u64End) || u64End <= u64Start
+        || !MI_DEBUG_ParseNum(argv[6], 1, &u32Enable))
     {
-        DBG_ERR(1630, "%s :%d \n", __FUNCTION__, 1630);
-        return;
-    }
-    if (nLen <= 1)
-    {
-        CamOsPrintf("\n====================================================================================\n");
-        CamOsPrintf("Usage:  ------------------------------------------------------------------------------\n");
-        CamOsPrintf("set_miu_block_status miu_number miu_block_id ProtectId Start_address End_address 1/0-\n");
         _MI_SYS_DEBUG_MiuProtectHelp();
         return;
     }
-    do
-        argv[argc] = CamOsStrsep(&szText, " ");
-    while (++argc < SYS_PROC_MIU_ARG_NUM && argv[argc - 1]);
-    if (CamOsStrncmp(argv[0], "set_miu_block3_status", sizeof("set_miu_block3_status")))
-    {
-        CamOsPrintf("\n================================================================================\n");
-        CamOsPrintf("Usage:  --------------------------------------------------------------------------\n");
-        CamOsPrintf("set_miu_block_status miu_number Block_id ProtectId Start_address End_address 1/0-\n");
-        _MI_SYS_DEBUG_MiuProtectHelp();
-        return;
-    }
-    if (!argv[SYS_PROC_MIU_ARG_NUM - 1])
-    {
-        CamOsPrintf("Too few arguments!!!\n");
-        return;
-    }
-    u8Miu = CamOsStrtoul(argv[1], &szEnd, 0);
-    u8Block = CamOsStrtoul(argv[2], &szEnd, 0);
-    u64Start = CamOsStrtoull(argv[4], &szEnd, 0);
-    u64End = CamOsStrtoull(argv[5], &szEnd, 0);
-    s32Ret = g_mi_sys_internal_apis.mi_sys_SetMiuProtect(u8Miu, u8Block, argv[3], u64Start, u64End, CamOsStrtoul(argv[6], &szEnd, 0));
+    s32Ret = g_mi_sys_internal_apis.mi_sys_SetMiuProtect(u32Miu, u32Block, argv[3], u64Start, u64End, u32Enable);
     if (s32Ret)
-        CamOsPrintf("\nSet miu Fail!!! ret =:%d\n", s32Ret);
+        CamOsPrintf("\nSet miu Fail!!! ret =:0x%x\n", s32Ret);
     else
         CamOsPrintf("\nSet miu Success!!!\n");
 }
@@ -1179,73 +1076,34 @@ static MI_SYS_FreeLxMem_Cmd_t g_pstFreeLxMemCmdTbl[] = {
     {"logo2free", 1, _MI_SYS_Mma_FreeLogoMem},
 };
 
-static void _MI_SYS_DEBUG_SqueezeSpaces(char *szText)
-{
-    MI_U8 u8Src, u8Dst = 0;
-    MI_U8 u8Spaces = 0;
-
-    for (u8Src = 0; szText[u8Src]; u8Src++)
-    {
-        if (szText[u8Src] == ' ')
-            u8Spaces++;
-        else
-            u8Spaces = 0;
-        if (u8Spaces > 1 || (u8Src == 0 && szText[0] == ' '))
-            continue;
-        szText[u8Dst++] = szText[u8Src];
-    }
-    if (u8Dst && szText[u8Dst - 1] == ' ')
-        u8Dst--;
-    szText[u8Dst] = '\0';
-}
-
-static MI_BOOL _MI_SYS_DEBUG_FreeLxMem(char *szCmd, char **pszText)
+static MI_BOOL _MI_SYS_DEBUG_FreeLxMem(char **argv, MI_U32 argc)
 {
     MI_SYS_FreeLxMem_Cmd_t *pstCmd;
     MI_U32 u32FreedPages = 0;
-    MI_BOOL bMissing = FALSE;
-    MI_U8 *pu8Arg;
+    MI_S32 s32Ret;
     MI_U32 i;
-    MI_U8 u8Arg;
 
-    for (i = 0; i < ARRAY_SIZE(g_pstFreeLxMemCmdTbl); i++)
+    for (i = 0; argc > 0 && i < ARRAY_SIZE(g_pstFreeLxMemCmdTbl); i++)
     {
         pstCmd = &g_pstFreeLxMemCmdTbl[i];
-        DBG_INFO(1916, "pszMemName size:%d, cmd[%d] size:%d\n", CamOsStrlen(szCmd), i, CamOsStrlen(pstCmd->cmd));
-        if (CamOsStrncmp(szCmd, pstCmd->cmd, CamOsStrlen(pstCmd->cmd)))
+        if (strcmp(argv[0], pstCmd->cmd) || argc != pstCmd->arg_num + 1)
             continue;
-        for (u8Arg = 0; u8Arg < pstCmd->arg_num; u8Arg++)
-        {
-            pu8Arg = (MI_U8 *)CamOsStrsep(pszText, " ");
-            if (!pu8Arg)
-            {
-                bMissing = TRUE;
-                break;
-            }
-            pstCmd->arg[u8Arg] = pu8Arg;
-            CamOsPrintf("arg[%d]:%s.\n", u8Arg, pu8Arg);
-        }
-        pstCmd->freeMemFunc(pstCmd->arg, &u32FreedPages);
-        CamOsPrintf("free mem page num:0x%x.\n", u32FreedPages);
-        return !bMissing;
+        s32Ret = pstCmd->freeMemFunc((MI_U8 **)&argv[1], &u32FreedPages);
+        CamOsPrintf("free mem page num:0x%x, ret 0x%x.\n", u32FreedPages, s32Ret);
+        return TRUE;
     }
     return FALSE;
 }
 
 static void _MI_SYS_IMPL_FreeLxMem_write(char *pBuf, int nLen, void *pData)
 {
-    char *szText = pData;
-    char *szCmd;
+    char szLine[SYS_PROC_LINE_LEN];
+    char *argv[2];
 
-    if (nLen > SYS_PROC_LINE_LEN)
-        nLen = SYS_PROC_LINE_LEN;
-    CamOsMemcpy(szText, pBuf, nLen - 1);
-    szText[nLen - 1] = '\0';
-    _MI_SYS_DEBUG_SqueezeSpaces(szText);
-    DBG_INFO(1908, "received cmd:%s, cmdTblNum:%d.\n", szText, ARRAY_SIZE(g_pstFreeLxMemCmdTbl));
-    szCmd = CamOsStrsep(&szText, " ");
-    CamOsPrintf("cmd:%s.\n", szCmd);
-    if (!szCmd || !_MI_SYS_DEBUG_FreeLxMem(szCmd, &szText))
+    MI_DEBUG_CopyLine(szLine, sizeof(szLine), pBuf, nLen);
+    CamOsStrncpy(pData, szLine, sizeof(szLine));
+    CamOsPrintf("cmd:%s.\n", szLine);
+    if (!_MI_SYS_DEBUG_FreeLxMem(argv, MI_DEBUG_SplitLine(szLine, argv, ARRAY_SIZE(argv))))
         CamOsPrintf("Please echo vaild cmd: [mmaheap2free], [logo2free memName].\n");
 }
 
@@ -1286,12 +1144,20 @@ MI_S32 MI_SYS_Proc_Debug_WriteFile(MI_U8 *pu8Name, MI_U8 *pu8Buf, MI_U32 u32Len,
     CamFsRet_e eRet = CamFsOpen(&fd, (char *)pu8Name, CAM_FS_O_RDWR | CAM_FS_O_CREAT, 0777);
 
     if (eRet != CAM_FS_OK)
+    {
         DBG_ERR(2010, "Open %s Faild\n", pu8Name);
+        return eRet;
+    }
     CamFsSeek(fd, u32Offset, CAM_FS_SEEK_SET);
     if (CamFsWrite(fd, pu8Buf, u32Len) == u32Len)
+    {
         DBG_WRN(2019, "dump file %s ok len%d offset%d\n", pu8Name, u32Len, u32Offset);
+    }
     else
+    {
         DBG_ERR(2015, "fwrite %s fail\n", pu8Name);
+        eRet = CAM_FS_FAIL;
+    }
     CamFsClose(fd);
     return eRet;
 }

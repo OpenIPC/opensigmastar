@@ -1,8 +1,7 @@
 #include <linux/kernel.h>
-#include "cam_fs_wrapper.h"
-#include "mi_common_datatype.h"
+#include <linux/string.h>
 #include "cam_os_wrapper.h"
-#include "mi_debug.h"
+#include "mi_sys_datatype.h"
 #include "../common/hal_common/mhal_common.h"
 #include "../sys/hal_common/mhal_cmdq.h"
 #include "mi_sys_datatype.h"
@@ -101,759 +100,49 @@
 #include "../isp/hal_common/ifado/hal_interrupt_handler.h"
 #include "../isp/mi_isp_impl_datatype.h"
 #include "../../interface/include/internal/kernel/mi_common_internal.h"
+#include "mi_debug.h"
+#include "mi_debug_util.h"
 #include "hal_debug.h"
+
+#define ISP_DEV_ID       0
+#define ISP_CHN_NUM      ARRAY_SIZE(((CommonIspDev_t *)0)->_pIspChDatas)
+#define ISP_LINE_LEN     128
+#define ISP_BANK_LEN     1024
+#define ISP_MAX_ARGS     5
+#define ISP_RESET_MASK   0x7FFF
+#define ISP_RING_DIV_MAX 16
+#define ISP_UNITY_GAIN   0x400
+#define ISP_DEFAULT_BV   (-5 * 16384)
+#define ISP_BUILD_TIME   "2025-04-01_17-24-47"
+
+#define ISP_BORDER                                                                                                                         \
+    " ==================================================================================================================================" \
+    "========\n"
+#define ISP_RULE                                                                                                                           \
+    " ----------------------------------------------------------------------------------------------------------------------------------" \
+    "--------\n"
 
 extern MI_ISP_ModDbgParams_t **g_pstIspModDbgParam;
 
-static void _HAL_ISP_DEBUG_RegInfoRead(CamProcSeqFile_t *m, void *v);
-MS_S32 _HAL_ISP_COMMON_RegInfoShow(CamProcSeqFile_t *m, MS_U32 uDevId);
-static void _HAL_ISP_DEBUG_RegInfoWrite(char *u8Buf, int nLen, void *v);
-MS_S32 _HAL_ISP_COMMON_RegInfoStore(MS_U32 uDevId, char *pBuf);
-MS_S32 HalIspIntsProcShow(CamProcSeqFile_t *m, MS_U32 uDevId);
-MS_S32 _HAL_ISP_COMMON_IspInfoShow(CamProcSeqFile_t *m, MS_U32 uDevId);
-MS_S32 _HAL_ISP_COMMON_IspClkShow(CamProcSeqFile_t *m, MS_U32 uDevId);
-MS_S32 _HAL_ISP_COMMON_IspClkStore(MS_U32 uDevId, MS_U32 uClkRate);
-MS_S32 _HAL_ISP_COMMON_IspResetShow(CamProcSeqFile_t *m, MS_U32 uDevId);
-MS_S32 _HAL_ISP_COMMON_IspResetStore(MS_U32 uDevId, MS_U32 uFlag);
-MS_S32 _HAL_ISP_COMMON_IspFileWriteStore(MS_U32 uDevId, char *buf);
-MS_S32 _HAL_ISP_COMMON_IspRootShow(CamProcSeqFile_t *m, MS_U32 uDevId);
-MS_S32 _HAL_ISP_COMMON_IspRootStore(MS_U32 uDevId, char *pu8Path);
-MS_S32 _HAL_ISP_COMMON_MloadInfoShow(CamProcSeqFile_t *m, MS_U32 uDevId);
-MS_S32 _HAL_ISP_COMMON_MloadFileWriteStore(MS_U32 uDevId, char *buf);
-static void _HAL_ISP_DEBUG_IspIntsRead(CamProcSeqFile_t *m, void *v);
-static void _HAL_ISP_DEBUG_IspmidInfoRead(CamProcSeqFile_t *m, void *v);
-static void _HAL_ISP_DEBUG_IspClkRead(CamProcSeqFile_t *m, void *v);
-static void _HAL_ISP_DEBUG_IspClkWrite(char *u8Buf, int nLen, void *v);
-static void _HAL_ISP_DEBUG_IspResetRead(CamProcSeqFile_t *m, void *v);
-static void _HAL_ISP_DEBUG_IspResetWrite(char *u8Buf, int nLen, void *v);
-static void _HAL_ISP_DEBUG_IspFileWrite(char *u8Buf, int nLen, void *v);
-static void _HAL_ISP_DEBUG_IspRootRead(CamProcSeqFile_t *m, void *v);
-static void _HAL_ISP_DEBUG_IspRootWrite(char *u8Buf, int nLen, void *v);
-static void _HAL_ISP_DEBUG_MloadInfoRead(CamProcSeqFile_t *m, void *v);
-static void _HAL_ISP_DEBUG_MloadFileWrite(char *u8Buf, int nLen, void *v);
+static CamOsMutex_t g_stRegInfoLock;
 
-MI_U32 g_initHalIspProc;
-
-CamProcEntry_t *g_pRootIspHalDir;
-
-MS_S32 _HAL_ISP_COMMON_IspInfoShow(CamProcSeqFile_t *m, MS_U32 uDevId)
+static MI_ISP_ProcfsOps_t *_HAL_ISP_DEBUG_GetOps(void)
 {
-    u32 u32Mod0;
-    u32 u32Val;
-    MI_U32 stU32;
-    CommonIspChData_t *pVal;
-    u32 u32Val2;
-    IspRotationType_e stIspRotationTypee;
-    u64 u64Val;
-    u32 u32Val3;
-    MI_ISP_ModDbgParams_t *pVal2;
-    MS_U32 stMSU32;
-    MS_U32 stMSU322;
-    IspRunMode_e stIspRunModee;
-    IspHdrType_e stIspHdrTypee;
-    u32 u32Val4;
-    ISP_DATAPRECISION stISPDATAPRECISION;
-    SEN_BAYER stSENBAYER;
-    SEN_RGBIR stSENRGBIR;
-    MI_U32 stU322;
-    MI_U32 stU323;
-    u32 u32Val6;
-    u32 u32Val7;
-    u32 u32Val8;
-    CommonIspDev_t *pVal3;
-    ChipInfo_t *pVal4;
-    int s32Val;
-    CommonIspChData_t **pVal5;
-
-    pVal2 = *g_pstIspModDbgParam;
-    pVal4 = pVal2->pstChipInfo;
-    pVal3 = pVal2->pstCommonIspDev;
-    if ((((uDevId == 0) && (pVal4 != (ChipInfo_t *)0)) && (pVal3 != (CommonIspDev_t *)0)) && ((pVal2->pstIspProcfsOps->LIBCAMERA_IspMidGetHdrRingDivider != (void *)0 && (pVal2->pstIspProcfsOps->BufPoolGetMaxUsed != (void *)0))))
-    {
-        CamProcSeqPrintf(m, "Build Info\t: [%s]\n", "2025-04-01_17-24-47");
-        CamProcSeqPrintf(m, "ChipRev: %d, Bus: %d, ResId: %d\n", pVal4->u32ChipRevision, (u32)(pVal4->tDramInfo).nBusWidth, (u32)pVal4->u16ResolutionId);
-        CamProcSeqPrintf(m, "Dev ID = %d\n", 0);
-        CamProcSeqPrintf(m, " ==========================================================================================================================================\n");
-        CamProcSeqPrintf(m, "  Ch  InW  InH Mod HDR 3DNR Rot Fmt BayID RGBIR SnrID WdmaID ShDly GnDly ShDiff GnDiff CtrlFlag  Cus3A  nFrmCnt MaxUse\n");
-        CamProcSeqPrintf(m, " ------------------------------------------------------------------------------------------------------------------------------------------\n");
-        s32Val = 0;
-        pVal5 = pVal3->_pIspChDatas;
-        do
-        {
-            pVal = *pVal5;
-            if ((pVal != (CommonIspChData_t *)0) && (pVal->_bIspChnEn != 0))
-            {
-                u32Val = pVal->_uIspSensorBindId;
-                stMSU32 = (pVal->_stIspCfgAttr).tCrop.w;
-                stMSU322 = (pVal->_stIspCfgAttr).tCrop.h;
-                stIspRunModee = pVal->_eIspRunMode;
-                stIspHdrTypee = (pVal->stHdrCfg).eHDRMode;
-                u32Val4 = pVal->_uIsp3dnrLevel;
-                stIspRotationTypee = pVal->_eIspRotationType;
-                stISPDATAPRECISION = (pVal->_stIspCfgAttr).eIspDataPrecision;
-                stSENBAYER = (pVal->_stIspCfgAttr).eSnrBayerID;
-                stSENRGBIR = (pVal->_stIspCfgAttr).eSnrRgbIrId;
-                u32Val3 = pVal->_uIspWdmaBindId;
-                stU322 = (pVal->_stIspSnrInfo).nAEShutterDelay;
-                stU323 = (pVal->_stIspSnrInfo).nAEGainDelay;
-                u32Val6 = (pVal->stIsp3aFrameCntInfo)._u32FrmCntDiffSnrShutter;
-                u32Val7 = (pVal->stIsp3aFrameCntInfo)._u32FrmCntDiffSnrGain;
-                u32Val8 = pVal->_uIspCtrlFlag;
-                u32Val2 = pVal->_uIspCus3aFlag;
-                u64Val = pVal->_u64IspFrameCount;
-                stU32 = (*g_pstIspModDbgParam)->pstIspProcfsOps->BufPoolGetMaxUsed(pVal->hIspStatsBufPoolHnd);
-                CamProcSeqPrintf(m, "  %2d %4d %4d   %d   %d    %d   %d  %2d     %d     %d 0x%03x 0x%04x     %d     %d      %d      %d     0x%02x  0x%02x %8lld      %d\n", s32Val, stMSU32, stMSU322, stIspRunModee, stIspHdrTypee, u32Val4, stIspRotationTypee, stISPDATAPRECISION, stSENBAYER, stSENRGBIR, u32Val & 0xfff, (u32)(u16)u32Val3, stU322, stU323, u32Val6, u32Val7, u32Val8, u32Val2, u64Val, stU32);
-            }
-            s32Val++;
-            pVal5++;
-        } while (s32Val != 0x20);
-        CamProcSeqPrintf(m, " ==========================================================================================================================================\n");
-        CamProcSeqPrintf(m, " ==========================================================================================================================================\n");
-        CamProcSeqPrintf(m, "  Ch  VifDoneCnt  IQFsCnt(Lost)  DGainCnt(Lost)  MLost  AeCnt  AwbCnt  Shutter  SnrGain  ColorTmp  AwbR  AwbGR  AwbRB  AwbB\n");
-        CamProcSeqPrintf(m, " ------------------------------------------------------------------------------------------------------------------------------------------\n");
-        s32Val = 0;
-        pVal5 = pVal3->_pIspChDatas;
-        do
-        {
-            pVal = *pVal5;
-            if ((pVal != (CommonIspChData_t *)0) && (pVal->_bIspChnEn != 0))
-            {
-                u32Val3 = (pVal->tDbgInfo).nLastFrameIndex;
-                u32Mod0 = (u32)pVal->_uIspLastSensorFID % 10000;
-                CamProcSeqPrintf(m, "  %2u  %10u  %7u(%4u)  %8u(%4u)  %5u  %5u  %6u  %7u  %7u  %8u  %4u  %5u  %5u  %4u\n", s32Val, u32Mod0, pVal->u32ApplyIQFsCnt, pVal->u32ApplyIQFsLostCnt, pVal->u32ApplyDGainCnt, pVal->u32ApplyDGainLostCnt, pVal->u32MloadLostCnt, pVal->u32DoAeCount, pVal->u32DoAwbCount, (pVal->tDbgInfo).Shutter[u32Val3], (pVal->tDbgInfo).SensorGain[u32Val3], (pVal->tDbgInfo).ColorTmp[u32Val3], (pVal->tDbgInfo).nAwbR, (pVal->tDbgInfo).nAwbGR, (pVal->tDbgInfo).nAwbGB, (pVal->tDbgInfo).nAwbB);
-            }
-            s32Val++;
-            pVal5++;
-        } while (s32Val != 0x20);
-        CamProcSeqPrintf(m, " ==========================================================================================================================================\n");
-        stU32 = (*g_pstIspModDbgParam)->pstIspProcfsOps->LIBCAMERA_IspMidGetHdrRingDivider(0);
-        CamProcSeqPrintf(m, "HdrRing   : %d\n", stU32);
-        CamProcSeqPrintf(m, "MaxCmdQWr : %d\n", pVal3->u32IspDbgCmdqBufRegWriteMaxNum);
-    }
-    else
-    {
-        DBG_ERR(635, "%s, ISP device ID(%d) pstChipInfo %p pstCommonIspDev %p LIBCAMERA_IspMidGetHdrRingDividerError %p BufPoolGetMaxUsed %p err !\n", __FUNCTION__, uDevId, pVal4, pVal3, (*g_pstIspModDbgParam)->pstIspProcfsOps->LIBCAMERA_IspMidGetHdrRingDivider, (*g_pstIspModDbgParam)->pstIspProcfsOps->BufPoolGetMaxUsed);
-    }
-    return 0;
+    return (*g_pstIspModDbgParam)->pstIspProcfsOps;
 }
 
-static void _HAL_ISP_DEBUG_IspmidInfoRead(CamProcSeqFile_t *m, void *v)
+static CommonIspChData_t *_HAL_ISP_DEBUG_GetChn(MI_U32 u32Chn)
 {
-    _HAL_ISP_COMMON_IspInfoShow(m, 0);
+    CommonIspChData_t *pstChn = NULL;
+
+    if (u32Chn < ISP_CHN_NUM)
+    {
+        pstChn = (*g_pstIspModDbgParam)->pstCommonIspDev[ISP_DEV_ID]._pIspChDatas[u32Chn];
+    }
+    return pstChn && pstChn->_bIspChnEn ? pstChn : NULL;
 }
 
-MS_S32 _HAL_ISP_COMMON_IspClkShow(CamProcSeqFile_t *m, MS_U32 uDevId)
-{
-    MS_S32 stMSS32;
-    MI_U32 stU32;
-
-    if ((*g_pstIspModDbgParam)->pstIspProcfsOps->DRV_ISP_CLK_GetClkRate == (void *)0)
-    {
-        DBG_ERR(726, "DRV_ISP_MODULE_GetClkRate %p err \n", (*g_pstIspModDbgParam)->pstIspProcfsOps->DRV_ISP_CLK_GetClkRate);
-        stMSS32 = -1;
-    }
-    else
-    {
-        stU32 = (*g_pstIspModDbgParam)->pstIspProcfsOps->DRV_ISP_CLK_GetClkRate(uDevId);
-        CamProcSeqPrintf(m, "%lu\n", stU32);
-        stMSS32 = 0;
-    }
-    return stMSS32;
-}
-
-static void _HAL_ISP_DEBUG_IspClkRead(CamProcSeqFile_t *m, void *v)
-{
-    _HAL_ISP_COMMON_IspClkShow(m, 0);
-}
-
-MS_S32 _HAL_ISP_COMMON_IspClkStore(MS_U32 uDevId, MS_U32 uClkRate)
-{
-    MS_S32 stMSS32;
-    MI_U32 stU32;
-
-    if (((*g_pstIspModDbgParam)->pstIspProcfsOps->DRV_ISP_CLK_SetClkRate == (void *)0) || ((*g_pstIspModDbgParam)->pstIspProcfsOps->DRV_ISP_CLK_GetClkRate == (void *)0))
-    {
-        DBG_ERR(740, "DRV_ISP_MODULE_SetClkRate %p DRV_ISP_MODULE_SetClkRate %p err\n", (*g_pstIspModDbgParam)->pstIspProcfsOps->DRV_ISP_CLK_SetClkRate, (*g_pstIspModDbgParam)->pstIspProcfsOps->DRV_ISP_CLK_GetClkRate);
-        stMSS32 = -1;
-    }
-    else
-    {
-        (*g_pstIspModDbgParam)->pstIspProcfsOps->DRV_ISP_CLK_SetClkRate(uDevId, uClkRate);
-        stU32 = (*g_pstIspModDbgParam)->pstIspProcfsOps->DRV_ISP_CLK_GetClkRate(uDevId);
-        if (stU32 == uClkRate)
-        {
-            CamOsPrintf("Set ISP clock:%lu SUCCESS!\n", stU32);
-        }
-        else
-        {
-            DBG_ERR(749, "Set ISP clock:%lu FAIL!\n", uClkRate);
-        }
-        stMSS32 = 0;
-    }
-    return stMSS32;
-}
-
-static void _HAL_ISP_DEBUG_IspClkWrite(char *u8Buf, int nLen, void *v)
-{
-    s32 sts32;
-    MS_U32 stMSU32;
-    char cVals[128];
-
-    cVals[0] = 0;
-    cVals[1] = 0;
-    cVals[2] = 0;
-    cVals[3] = 0;
-    memset(cVals + 4, 0, 0x7c);
-    if (nLen > 0x7e)
-    {
-        nLen = 0x7f;
-    }
-    CamOsMemcpy(cVals, u8Buf, nLen);
-    cVals[nLen] = 0;
-    sts32 = CamOsSscanf(cVals, "%u", &stMSU32);
-    if (sts32 == 1)
-    {
-        _HAL_ISP_COMMON_IspClkStore(0, stMSU32);
-    }
-    else
-    {
-        CamOsPrintf(": %s is not in hex or decimal form.\n", cVals);
-    }
-    return;
-}
-
-MS_S32 _HAL_ISP_COMMON_IspResetShow(CamProcSeqFile_t *m, MS_U32 uDevId)
-{
-    CamProcSeqPrintf(m, "1: ISP All reset\n2: ISP channel 1 reset\n4: ISP 3DNR reset\n8: ISP ROT reset\n");
-    return 0;
-}
-
-static void _HAL_ISP_DEBUG_IspResetRead(CamProcSeqFile_t *m, void *v)
-{
-    _HAL_ISP_COMMON_IspResetShow(m, 0);
-}
-
-MS_S32 _HAL_ISP_COMMON_IspResetStore(MS_U32 uDevId, MS_U32 uFlag)
-{
-    MS_S32 stMSS32;
-
-    if ((*g_pstIspModDbgParam)->pstIspProcfsOps->DRV_ISP_PROXY_IpReset == (void *)0)
-    {
-        DBG_ERR(765, "DRV_ISP_PROXY_IpReset %p err \n", (*g_pstIspModDbgParam)->pstIspProcfsOps->DRV_ISP_PROXY_IpReset);
-        stMSS32 = -1;
-    }
-    else
-    {
-        (*g_pstIspModDbgParam)->pstIspProcfsOps->DRV_ISP_PROXY_IpReset(uDevId, uFlag);
-        stMSS32 = 0;
-    }
-    return stMSS32;
-}
-
-static void _HAL_ISP_DEBUG_IspResetWrite(char *u8Buf, int nLen, void *v)
-{
-    s32 sts32;
-    MS_U32 stMSU32;
-    char cVals[128];
-
-    cVals[0] = 0;
-    cVals[1] = 0;
-    cVals[2] = 0;
-    cVals[3] = 0;
-    memset(cVals + 4, 0, 0x7c);
-    if (nLen > 0x7e)
-    {
-        nLen = 0x7f;
-    }
-    CamOsMemcpy(cVals, u8Buf, nLen);
-    cVals[nLen] = 0;
-    sts32 = CamOsSscanf(cVals, "%u", &stMSU32);
-    if (sts32 == 1)
-    {
-        _HAL_ISP_COMMON_IspResetStore(0, stMSU32);
-    }
-    else
-    {
-        CamOsPrintf(": %s is not in hex or decimal form.\n", cVals);
-    }
-    return;
-}
-
-
-static void _HAL_ISP_DEBUG_IspFileWrite(char *u8Buf, int nLen, void *v)
-{
-    u32 num;
-    char cVals[128];
-
-    cVals[0] = 0;
-    cVals[1] = 0;
-    cVals[2] = 0;
-    cVals[3] = 0;
-    memset(cVals + 4, 0, 0x7c);
-    num = nLen;
-    if (nLen > 0x7e)
-    {
-        num = 0x7f;
-    }
-    CamOsMemcpy(cVals, u8Buf, num);
-    cVals[num] = 0;
-    if (nLen < 1)
-    {
-        CamOsPrintf(": %s parse fail.\n", cVals);
-    }
-    else
-    {
-        _HAL_ISP_COMMON_IspFileWriteStore(0, cVals);
-    }
-    return;
-}
-
-MS_S32 _HAL_ISP_COMMON_IspRootShow(CamProcSeqFile_t *m, MS_U32 uDevId)
-{
-    if ((*g_pstIspModDbgParam)->pIspRoot == (char *)0)
-    {
-        DBG_ERR(1023, "ps8IspRoot %p \n", 0);
-    }
-    else
-    {
-        CamProcSeqPrintf(m, "%s\n", (*g_pstIspModDbgParam)->pIspRoot);
-    }
-    return 0;
-}
-
-static void _HAL_ISP_DEBUG_IspRootRead(CamProcSeqFile_t *m, void *v)
-{
-    _HAL_ISP_COMMON_IspRootShow(m, 0);
-}
-
-MS_S32 _HAL_ISP_COMMON_IspRootStore(MS_U32 uDevId, char *pu8Path)
-{
-    s32 sts32;
-    char *dest;
-
-    dest = (*g_pstIspModDbgParam)->pIspRoot;
-    if (dest == (char *)0)
-    {
-        DBG_ERR(1038, "ps8IspRoot %p \n", 0);
-    }
-    else
-    {
-        sts32 = CamOsStrlen(pu8Path);
-        CamOsStrncpy(dest, pu8Path, sts32 + 1);
-        CamOsPrintf("%s Set isp root: %s\n", __FUNCTION__, dest);
-    }
-    return 0;
-}
-
-static void _HAL_ISP_DEBUG_IspRootWrite(char *u8Buf, int nLen, void *v)
-{
-    u32 num;
-    char cVals[128];
-
-    cVals[0] = 0;
-    cVals[1] = 0;
-    cVals[2] = 0;
-    cVals[3] = 0;
-    memset(cVals + 4, 0, 0x7c);
-    num = nLen;
-    if (nLen > 0x7e)
-    {
-        num = 0x7f;
-    }
-    CamOsMemcpy(cVals, u8Buf, num);
-    cVals[num] = 0;
-    if (nLen < 1)
-    {
-        CamOsPrintf(": %s parse fail.\n", cVals);
-    }
-    else
-    {
-        _HAL_ISP_COMMON_IspRootStore(0, cVals);
-    }
-    return;
-}
-
-MS_S32 _HAL_ISP_COMMON_MloadInfoShow(CamProcSeqFile_t *m, MS_U32 uDevId)
-{
-    MS_S32 stMSS32;
-    MLOAD_HANDLE stMLOADHANDLE;
-    int s32Val;
-
-    MLOAD_HANDLE(*papvVar5)
-    [32];
-    papvVar5 = (*g_pstIspModDbgParam)->ptBakMloadHandle;
-    if (papvVar5 == (MLOAD_HANDLE(*)[32])0)
-    {
-        DBG_ERR(1050, "ptBakMloadHandle %p err \n", 0);
-        stMSS32 = -1;
-    }
-    else
-    {
-        s32Val = 0;
-        do
-        {
-            stMLOADHANDLE = (*papvVar5)[s32Val];
-            if (stMLOADHANDLE != (MLOAD_HANDLE)0)
-            {
-                CamProcSeqPrintf(m, "\n[Mload] Index = %d, handle = %p", s32Val, stMLOADHANDLE);
-                CamProcSeqPrintf(m, "\nWorking = %d", *(u32 *)((int)stMLOADHANDLE + 0x2c));
-                CamProcSeqPrintf(m, "\nAvailable = %d", *(u32 *)((int)stMLOADHANDLE + 0x30));
-                CamProcSeqPrintf(m, "\nAllocated = %d", *(u32 *)((int)stMLOADHANDLE + 0x34));
-                CamProcSeqPrintf(m, "\niDbgMaxAllocated = %d", *(u32 *)((int)stMLOADHANDLE + 0x40));
-                CamProcSeqPrintf(m, "\niDbgErrorFlag = 0x%x\n", *(u32 *)((int)stMLOADHANDLE + 0x48));
-            }
-            s32Val++;
-        } while (s32Val != 0x20);
-        stMSS32 = 0;
-    }
-    return stMSS32;
-}
-
-static void _HAL_ISP_DEBUG_MloadInfoRead(CamProcSeqFile_t *m, void *v)
-{
-    _HAL_ISP_COMMON_MloadInfoShow(m, 0);
-    return;
-}
-
-MS_S32 _HAL_ISP_COMMON_MloadFileWriteStore(MS_U32 uDevId, char *buf)
-{
-    u32 num;
-    s32 sts32;
-    int s32Val;
-    int s32Val2;
-    ISP_MLOAD_OUTPUT stISPMLOADOUTPUT;
-    int s32Val3;
-    int s32Val4;
-    int s32Vals[4];
-    char cVals[32];
-
-    memset(&s32Val3, 0, 0x18);
-    CamOsSscanf(buf, "%s", cVals);
-    num = CamOsStrlen("isp_read");
-    sts32 = CamOsStrncmp(cVals, "isp_read", num);
-    if (sts32 == 0)
-    {
-        CamOsSscanf(buf, "%s %d %d %d", cVals, &s32Val3, &s32Val4, s32Vals);
-        CamOsPrintf("[isp_read] DevId:%d isp_read fmt=%dBytes, size=%d, id=%d\n", uDevId, s32Val3, s32Val4, s32Vals[0]);
-        for (s32Val2 = 0; s32Val2 < s32Val4; s32Val2++)
-        {
-            s32Val = (*g_pstIspModDbgParam)->pstIspProcfsOps->DrvIspMloadRead(uDevId, s32Val3, s32Vals[0], s32Val2, &stISPMLOADOUTPUT);
-            if (s32Val == 0)
-            {
-                CamOsPrintf("%.3d:0x%.4X,0x%.4X,0x%.4X\n", s32Val2, (u32)(u16)stISPMLOADOUTPUT.mload_rdata[0], (u32)(u16)stISPMLOADOUTPUT.mload_rdata[1], (u32)(u16)stISPMLOADOUTPUT.mload_rdata[2]);
-            }
-            else
-            {
-                CamOsPrintf("\nDrvIsp_MLoadRead FAIL\n");
-            }
-        }
-    }
-    else
-    {
-        CamOsPrintf("Unknown:%s\n", cVals);
-    }
-    return 0;
-}
-
-static void _HAL_ISP_DEBUG_MloadFileWrite(char *u8Buf, int nLen, void *v)
-{
-    u32 num;
-    char cVals[128];
-
-    cVals[0] = 0;
-    cVals[1] = 0;
-    cVals[2] = 0;
-    cVals[3] = 0;
-    memset(cVals + 4, 0, 0x7c);
-    num = nLen;
-    if (nLen > 0x7e)
-    {
-        num = 0x7f;
-    }
-    CamOsMemcpy(cVals, u8Buf, num);
-    cVals[num] = 0;
-    if (nLen < 1)
-    {
-        CamOsPrintf(": %s parse fail.\n", cVals);
-    }
-    else
-    {
-        _HAL_ISP_COMMON_MloadFileWriteStore(0, cVals);
-    }
-    return;
-}
-
-MS_S32 _HAL_ISP_COMMON_RegInfoStore(MS_U32 uDevId, char *pBuf)
-{
-    u32 u32Val;
-    s32 sts32;
-    char *szFmt;
-    IspHalDbgRegInfo_t *pVal;
-    HAL_ISP_HANDLE stHALISPHANDLE;
-    u32 u32Val2;
-    char cVals[32];
-    char cVals2[32];
-    char cVals3[32];
-
-    u32Val2 = 0;
-    pVal = (*g_pstIspModDbgParam)->pstIspDbgRegInfo;
-    stHALISPHANDLE = (*g_pstIspModDbgParam)->pstDrvIspHnd[uDevId][0].hHalIspHnd;
-    CamOsSscanf(pBuf, "%s", cVals);
-    u32Val = CamOsStrlen("dump");
-    sts32 = CamOsStrncmp(cVals, "dump", u32Val);
-    if (sts32 == 0)
-    {
-        if (pVal->pRegs == (IspHalDbgRegBank_t *)0)
-        {
-            CamOsSscanf(pBuf, "%s %d", cVals, &u32Val2);
-            (*g_pstIspModDbgParam)->pstIspProcfsOps->IspHalDbgRegDump(stHALISPHANDLE, u32Val2);
-            return 0;
-        }
-        szFmt = "buffer is not empty, please run clear first\n";
-    }
-    else
-    {
-        u32Val = CamOsStrlen("clear");
-        sts32 = CamOsStrncmp(cVals, "clear", u32Val);
-        if (sts32 != 0)
-        {
-            u32Val = CamOsStrlen("mode");
-            sts32 = CamOsStrncmp(cVals, "mode", u32Val);
-            if (sts32 != 0)
-            {
-                return 0;
-            }
-            sts32 = CamOsSscanf(pBuf, "%s %s %s", cVals, cVals2, cVals3);
-            if (sts32 != 3)
-            {
-                return -1;
-            }
-            u32Val = CamOsStrlen("direct");
-            sts32 = CamOsStrncmp(cVals2, "direct", u32Val);
-            if (sts32 == 0)
-            {
-                pVal->eMode = 0;
-            }
-            else
-            {
-                u32Val = CamOsStrlen("buffer");
-                sts32 = CamOsStrncmp(cVals2, "buffer", u32Val);
-                if (sts32 == 0)
-                {
-                    pVal->eMode = 2;
-                }
-                else
-                {
-                    u32Val = CamOsStrlen("file");
-                    sts32 = CamOsStrncmp(cVals2, "file", u32Val);
-                    if (sts32 != 0)
-                    {
-                        return -1;
-                    }
-                    pVal->eMode = 4;
-                    sts32 = CamOsSscanf(pBuf, "%s %s %s %s", cVals, cVals2, cVals3, pVal->szPath);
-                    if (sts32 != 4)
-                    {
-                        return -1;
-                    }
-                }
-            }
-            u32Val = CamOsStrlen("last");
-            sts32 = CamOsStrncmp(cVals3, "last", u32Val);
-            if (sts32 == 0)
-            {
-                pVal->eMode = pVal->eMode + 1;
-            }
-            else
-            {
-                u32Val = CamOsStrlen("first");
-                sts32 = CamOsStrncmp(cVals3, "first", u32Val);
-                if (sts32 != 0)
-                {
-                    return -1;
-                }
-            }
-            (*g_pstIspModDbgParam)->pstIspProcfsOps->IspHalDbgRegRelease(pVal);
-            pVal->u32DumpCnt = 0;
-            CamOsPrintf("Set Mode [%s %s] success\n", cVals2, cVals3);
-            return 0;
-        }
-        (*g_pstIspModDbgParam)->pstIspProcfsOps->IspHalDbgRegRelease(pVal);
-        szFmt = "clear buffer success\n";
-        pVal->u32DumpCnt = 0;
-    }
-    CamOsPrintf(szFmt);
-    return 0;
-}
-
-static void _HAL_ISP_DEBUG_RegInfoWrite(char *u8Buf, int nLen, void *v)
-{
-    MI_S32 stS32;
-    char cVals[128];
-
-    cVals[0] = 0;
-    cVals[1] = 0;
-    cVals[2] = 0;
-    cVals[3] = 0;
-    memset(cVals + 4, 0, 0x7c);
-    if (nLen > -1)
-    {
-        if (nLen > 0x7e)
-        {
-            nLen = 0x7f;
-        }
-        CamOsMemcpy(cVals, u8Buf, nLen);
-        cVals[nLen] = 0;
-        stS32 = _HAL_ISP_COMMON_RegInfoStore(0, cVals);
-        if (stS32 < 0)
-        {
-            CamOsPrintf("Command Error!\n");
-        }
-    }
-    return;
-}
-
-MS_S32 _HAL_ISP_COMMON_RegInfoShow(CamProcSeqFile_t *m, MS_U32 uDevId)
-{
-    char *pcVal;
-    u32 u32Val;
-    IspHalDbgRegInfo_t *pVal;
-
-    pVal = (*g_pstIspModDbgParam)->pstIspDbgRegInfo;
-    if (pVal->pRegs == (IspHalDbgRegBank_t *)0)
-    {
-        pcVal = "buffer is empty\n";
-    }
-    else
-    {
-        pcVal = CamOsMemAlloc(0x400);
-        if (pcVal != (char *)0)
-        {
-            for (u32Val = 0; u32Val < pVal->u32BankNum; u32Val++)
-            {
-                (*g_pstIspModDbgParam)->pstIspProcfsOps->IspHalDbgRegtoStr(pVal->pRegs + u32Val, pcVal);
-                CamProcSeqPrintf(m, "%s", pcVal);
-            }
-            return 0;
-        }
-        pcVal = "alloc bankStr failed\n";
-    }
-    CamProcSeqPrintf(m, pcVal);
-    return 0;
-}
-
-static void _HAL_ISP_DEBUG_RegInfoRead(CamProcSeqFile_t *m, void *v)
-{
-    _HAL_ISP_COMMON_RegInfoShow(m, 0);
-}
-
-void HalIspProcInit(void)
-{
-    CamProcEntry_t *pVal;
-
-    g_pRootIspHalDir = MI_DEVICE_GetProcHalDir_Tag(0x21);
-    if ((g_initHalIspProc == 0) && (g_pRootIspHalDir != (CamProcEntry_t *)0))
-    {
-        pVal = CamProcCreate("isp_ints", g_pRootIspHalDir, _HAL_ISP_DEBUG_IspIntsRead, (CamProcWriteCb)0, (void *)0);
-        if (pVal != (CamProcEntry_t *)0)
-        {
-            pVal = CamProcCreate("ispmid_info", g_pRootIspHalDir, _HAL_ISP_DEBUG_IspmidInfoRead, (CamProcWriteCb)0, (void *)0);
-            if (pVal == (CamProcEntry_t *)0)
-            {
-                DBG_ERR(1371, "%s L:%d, Create entry fail in CamProcCreate\n", __FUNCTION__, 0x55b);
-            }
-            else
-            {
-                pVal = CamProcCreate("isp_clk", g_pRootIspHalDir, _HAL_ISP_DEBUG_IspClkRead, _HAL_ISP_DEBUG_IspClkWrite, (void *)0);
-                if (pVal == (CamProcEntry_t *)0)
-                {
-                    DBG_ERR(1379, "%s L:%d, Create entry fail in CamProcCreate\n", __FUNCTION__, 0x563);
-                }
-                else
-                {
-                    pVal = CamProcCreate("isp_reset", g_pRootIspHalDir, _HAL_ISP_DEBUG_IspResetRead, _HAL_ISP_DEBUG_IspResetWrite, (void *)0);
-                    if (pVal == (CamProcEntry_t *)0)
-                    {
-                        DBG_ERR(1386, "%s L:%d, Create entry fail in CamProcCreate\n", __FUNCTION__, 0x56a);
-                    }
-                    else
-                    {
-                        pVal = CamProcCreate("isp", g_pRootIspHalDir, (CamProcReadCb)0, _HAL_ISP_DEBUG_IspFileWrite, (void *)0);
-                        if (pVal == (CamProcEntry_t *)0)
-                        {
-                            DBG_ERR(1393, "%s L:%d, Create entry fail in CamProcCreate\n", __FUNCTION__, 0x571);
-                        }
-                        else
-                        {
-                            pVal = CamProcCreate("isproot", g_pRootIspHalDir, _HAL_ISP_DEBUG_IspRootRead, _HAL_ISP_DEBUG_IspRootWrite, (void *)0);
-                            if (pVal == (CamProcEntry_t *)0)
-                            {
-                                DBG_ERR(1400, "%s L:%d, Create entry fail in CamProcCreate\n", __FUNCTION__, 0x578);
-                            }
-                            else
-                            {
-                                pVal = CamProcCreate("mload_info", g_pRootIspHalDir, _HAL_ISP_DEBUG_MloadInfoRead, (CamProcWriteCb)0, (void *)0);
-                                if (pVal == (CamProcEntry_t *)0)
-                                {
-                                    DBG_ERR(1407, "%s L:%d, Create entry fail in CamProcCreate\n", __FUNCTION__, 0x57f);
-                                }
-                                else
-                                {
-                                    pVal = CamProcCreate("mload", g_pRootIspHalDir, (CamProcReadCb)0, _HAL_ISP_DEBUG_MloadFileWrite, (void *)0);
-                                    if (pVal == (CamProcEntry_t *)0)
-                                    {
-                                        DBG_ERR(1414, "%s L:%d, Create entry fail in CamProcCreate\n", __FUNCTION__, 0x586);
-                                    }
-                                    else
-                                    {
-                                        pVal = CamProcCreate("reg_info", g_pRootIspHalDir, _HAL_ISP_DEBUG_RegInfoRead, _HAL_ISP_DEBUG_RegInfoWrite, (void *)0);
-                                        if (pVal != (CamProcEntry_t *)0)
-                                        {
-                                            g_initHalIspProc = 1;
-                                            return;
-                                        }
-                                        DBG_ERR(1421, "%s L:%d, Create entry fail in CamProcCreate\n", __FUNCTION__, 0x58d);
-                                        CamProcRemoveEntry("mload", g_pRootIspHalDir);
-                                    }
-                                    CamProcRemoveEntry("mload_info", g_pRootIspHalDir);
-                                }
-                                CamProcRemoveEntry("isproot", g_pRootIspHalDir);
-                            }
-                            CamProcRemoveEntry("isp", g_pRootIspHalDir);
-                        }
-                        CamProcRemoveEntry("isp_reset", g_pRootIspHalDir);
-                    }
-                    CamProcRemoveEntry("isp_clk", g_pRootIspHalDir);
-                }
-                CamProcRemoveEntry("ispmid_info", g_pRootIspHalDir);
-            }
-            CamProcRemoveEntry("isp_ints", g_pRootIspHalDir);
-            return;
-        }
-        DBG_ERR(1363, "%s L:%d, Create entry fail in CamProcCreate\n", __FUNCTION__, 0x553);
-    }
-    return;
-}
-
-void HalIspProcDeInit(void)
-{
-    if (g_initHalIspProc != 0)
-    {
-        CamProcRemoveEntry("reg_info", g_pRootIspHalDir);
-        CamProcRemoveEntry("mload", g_pRootIspHalDir);
-        CamProcRemoveEntry("mload_info", g_pRootIspHalDir);
-        CamProcRemoveEntry("isproot", g_pRootIspHalDir);
-        CamProcRemoveEntry("isp", g_pRootIspHalDir);
-        CamProcRemoveEntry("isp_reset", g_pRootIspHalDir);
-        CamProcRemoveEntry("isp_clk", g_pRootIspHalDir);
-        CamProcRemoveEntry("ispmid_info", g_pRootIspHalDir);
-        CamProcRemoveEntry("isp_ints", g_pRootIspHalDir);
-        g_initHalIspProc = 0;
-    }
-    return;
-}
-
-MS_S32 HalIspIntsProcShow(CamProcSeqFile_t *m, MS_U32 uDevId)
+static void _HAL_ISP_DEBUG_IntsShow(CamProcSeqFile_t *m, void *pPrivData)
 {
     MI_ISP_ModDbgParams_t *pstParam = *g_pstIspModDbgParam;
     IspIsrStatis_t *pstInts = pstParam->pstIspInts;
@@ -867,12 +156,6 @@ MS_S32 HalIspIntsProcShow(CamProcSeqFile_t *m, MS_U32 uDevId)
     MI_U32(*paFrameDonePeriod)[1][32] = pstParam->pu32IspFrameDonePeriod;
     CamOsTimespec_t *pstTime;
     MI_U32 i;
-
-    if (uDevId != 0 || !pstInts || !paInterval || !paLineCnt || !paLineCntStats || !pu16FrameModeEn || !pu16ChMap || !paFrameDoneCnt || !paFrameDonePeriod)
-    {
-        DBG_ERR(456, "devid %d pstIspInts %p, pstIspFrameIntervalInfo %p pu32IspIrqLineCnt %p pu32IspIrqLineCntStats %p pu16IspFrameModeEn %p pu16IspChMap %p pu32IspFrameDoneIntCnt %p pu32IspFrameDonePeriod %p err \n", uDevId, pstInts, paInterval, paLineCnt, paLineCntStats, pu16FrameModeEn, pu16ChMap, paFrameDoneCnt, paFrameDonePeriod);
-        return -1;
-    }
 
     CamProcSeqPrintf(m, " === ISP Core %d int info ==================================\n", 0);
     CamProcSeqPrintf(m, "%s\t\t\t: %d\n", "frame_count", pstInts->nFrameCount);
@@ -931,12 +214,358 @@ MS_S32 HalIspIntsProcShow(CamProcSeqFile_t *m, MS_U32 uDevId)
     }
     CamProcSeqPrintf(m, "\n");
     CamProcSeqPrintf(m, " ===========================================================\n");
-    return 0;
 }
 
-static void _HAL_ISP_DEBUG_IspIntsRead(CamProcSeqFile_t *m, void *v)
+static void _HAL_ISP_DEBUG_ShowChnCfg(CamProcSeqFile_t *m, MI_U32 u32Chn, CommonIspChData_t *pstChn)
 {
-    HalIspIntsProcShow(m, 0);
+    CamProcSeqPrintf(m,
+                     "  %2d %4d %4d   %d   %d    %d   %d  %2d     %d     %d 0x%03x 0x%04x     %d     %d      %d      %d     0x%02x  0x%02x %8lld "
+                     "     %d\n",
+                     u32Chn, pstChn->_stIspCfgAttr.tCrop.w, pstChn->_stIspCfgAttr.tCrop.h, pstChn->_eIspRunMode, pstChn->stHdrCfg.eHDRMode,
+                     pstChn->_uIsp3dnrLevel, pstChn->_eIspRotationType, pstChn->_stIspCfgAttr.eIspDataPrecision,
+                     pstChn->_stIspCfgAttr.eSnrBayerID, pstChn->_stIspCfgAttr.eSnrRgbIrId, pstChn->_uIspSensorBindId & 0xFFF,
+                     pstChn->_uIspWdmaBindId & 0xFFFF, pstChn->_stIspSnrInfo.nAEShutterDelay, pstChn->_stIspSnrInfo.nAEGainDelay,
+                     pstChn->stIsp3aFrameCntInfo._u32FrmCntDiffSnrShutter, pstChn->stIsp3aFrameCntInfo._u32FrmCntDiffSnrGain,
+                     pstChn->_uIspCtrlFlag, pstChn->_uIspCus3aFlag, pstChn->_u64IspFrameCount,
+                     _HAL_ISP_DEBUG_GetOps()->BufPoolGetMaxUsed(pstChn->hIspStatsBufPoolHnd));
+}
+
+static void _HAL_ISP_DEBUG_ShowChnStat(CamProcSeqFile_t *m, MI_U32 u32Chn, CommonIspChData_t *pstChn)
+{
+    MI_U32 u32Last = pstChn->tDbgInfo.nLastFrameIndex % ARRAY_SIZE(pstChn->tDbgInfo.Shutter);
+
+    CamProcSeqPrintf(m, "  %2u  %10u  %7u(%4u)  %8u(%4u)  %5u  %5u  %6u  %7u  %7u  %8u  %4u  %5u  %5u  %4u\n", u32Chn,
+                     (MI_U32)pstChn->_uIspLastSensorFID % 10000, pstChn->u32ApplyIQFsCnt, pstChn->u32ApplyIQFsLostCnt,
+                     pstChn->u32ApplyDGainCnt, pstChn->u32ApplyDGainLostCnt, pstChn->u32MloadLostCnt, pstChn->u32DoAeCount,
+                     pstChn->u32DoAwbCount, pstChn->tDbgInfo.Shutter[u32Last], pstChn->tDbgInfo.SensorGain[u32Last],
+                     pstChn->tDbgInfo.ColorTmp[u32Last], pstChn->tDbgInfo.nAwbR, pstChn->tDbgInfo.nAwbGR, pstChn->tDbgInfo.nAwbGB,
+                     pstChn->tDbgInfo.nAwbB);
+}
+
+static void _HAL_ISP_DEBUG_InfoShow(CamProcSeqFile_t *m, void *pPrivData)
+{
+    MI_ISP_ModDbgParams_t *pstParam = *g_pstIspModDbgParam;
+    CommonIspChData_t *pstChn;
+    MI_U32 i;
+
+    CamProcSeqPrintf(m, "Build Info\t: [%s]\n", ISP_BUILD_TIME);
+    CamProcSeqPrintf(m, "ChipRev: %d, Bus: %d, ResId: %d\n", pstParam->pstChipInfo->u32ChipRevision, pstParam->pstChipInfo->tDramInfo.nBusWidth,
+                     pstParam->pstChipInfo->u16ResolutionId);
+    CamProcSeqPrintf(m, "Dev ID = %d\n", ISP_DEV_ID);
+    CamProcSeqPrintf(m, ISP_BORDER);
+    CamProcSeqPrintf(m, "  Ch  InW  InH Mod HDR 3DNR Rot Fmt BayID RGBIR SnrID WdmaID ShDly GnDly ShDiff GnDiff CtrlFlag  Cus3A  nFrmCnt MaxUse\n");
+    CamProcSeqPrintf(m, ISP_RULE);
+    for (i = 0; i < ISP_CHN_NUM; i++)
+    {
+        pstChn = _HAL_ISP_DEBUG_GetChn(i);
+        if (pstChn)
+        {
+            _HAL_ISP_DEBUG_ShowChnCfg(m, i, pstChn);
+        }
+    }
+    CamProcSeqPrintf(m, ISP_BORDER);
+    CamProcSeqPrintf(m, ISP_BORDER);
+    CamProcSeqPrintf(m, "  Ch  VifDoneCnt  IQFsCnt(Lost)  DGainCnt(Lost)  MLost  AeCnt  AwbCnt  Shutter  SnrGain  ColorTmp  AwbR  AwbGR  AwbRB  AwbB\n");
+    CamProcSeqPrintf(m, ISP_RULE);
+    for (i = 0; i < ISP_CHN_NUM; i++)
+    {
+        pstChn = _HAL_ISP_DEBUG_GetChn(i);
+        if (pstChn)
+        {
+            _HAL_ISP_DEBUG_ShowChnStat(m, i, pstChn);
+        }
+    }
+    CamProcSeqPrintf(m, ISP_BORDER);
+    CamProcSeqPrintf(m, "HdrRing   : %d\n", pstParam->pstIspProcfsOps->LIBCAMERA_IspMidGetHdrRingDivider(ISP_DEV_ID));
+    CamProcSeqPrintf(m, "MaxCmdQWr : %d\n", pstParam->pstCommonIspDev[ISP_DEV_ID].u32IspDbgCmdqBufRegWriteMaxNum);
+}
+
+static void _HAL_ISP_DEBUG_ClkShow(CamProcSeqFile_t *m, void *pPrivData)
+{
+    CamProcSeqPrintf(m, "%u\n", _HAL_ISP_DEBUG_GetOps()->DRV_ISP_CLK_GetClkRate(ISP_DEV_ID));
+}
+
+static void _HAL_ISP_DEBUG_ClkWrite(char *pBuf, int nLen, void *pPrivData)
+{
+    MI_ISP_ProcfsOps_t *pstOps = _HAL_ISP_DEBUG_GetOps();
+    MI_U32 u32Rate;
+    MI_U32 u32Now;
+
+    if (!MI_DEBUG_ReadNum(pBuf, nLen, U32_MAX, &u32Rate))
+    {
+        return;
+    }
+    pstOps->DRV_ISP_CLK_SetClkRate(ISP_DEV_ID, u32Rate);
+    u32Now = pstOps->DRV_ISP_CLK_GetClkRate(ISP_DEV_ID);
+    if (u32Now != u32Rate)
+    {
+        DBG_ERR(749, "Set ISP clock:%u FAIL, it runs at %u\n", u32Rate, u32Now);
+        return;
+    }
+    CamOsPrintf("Set ISP clock:%u SUCCESS!\n", u32Rate);
+}
+
+static void _HAL_ISP_DEBUG_ResetShow(CamProcSeqFile_t *m, void *pPrivData)
+{
+    CamProcSeqPrintf(m, "1: ISP All reset\n2: ISP channel 1 reset\n4: ISP 3DNR reset\n8: ISP ROT reset\n");
+}
+
+static void _HAL_ISP_DEBUG_ResetWrite(char *pBuf, int nLen, void *pPrivData)
+{
+    MI_U32 u32Flag;
+
+    if (MI_DEBUG_ReadNum(pBuf, nLen, ISP_RESET_MASK, &u32Flag))
+    {
+        _HAL_ISP_DEBUG_GetOps()->DRV_ISP_PROXY_IpReset(ISP_DEV_ID, u32Flag);
+    }
+}
+
+static void _HAL_ISP_DEBUG_RootShow(CamProcSeqFile_t *m, void *pPrivData)
+{
+    CamProcSeqPrintf(m, "%s\n", (*g_pstIspModDbgParam)->pIspRoot);
+}
+
+static void _HAL_ISP_DEBUG_RootWrite(char *pBuf, int nLen, void *pPrivData)
+{
+    char *pIspRoot = (*g_pstIspModDbgParam)->pIspRoot;
+    char szPath[ISP_LINE_LEN];
+
+    MI_DEBUG_CopyLine(szPath, sizeof(szPath), pBuf, nLen);
+    if (szPath[0] == '\0')
+    {
+        CamOsPrintf("need a path\n");
+        return;
+    }
+    CamOsStrncpy(pIspRoot, szPath, sizeof(szPath));
+    CamOsPrintf("Set isp root: %s\n", pIspRoot);
+}
+
+static void _HAL_ISP_DEBUG_MloadInfoShow(CamProcSeqFile_t *m, void *pPrivData)
+{
+    MloadHandle_t *pstMload;
+    MI_U32 i;
+
+    for (i = 0; i < MLOAD_MAX_HANDLE; i++)
+    {
+        pstMload = (*(*g_pstIspModDbgParam)->ptBakMloadHandle)[i];
+        if (!pstMload)
+        {
+            continue;
+        }
+        CamProcSeqPrintf(m, "\n[Mload] Index = %d, handle = %p", i, pstMload);
+        CamProcSeqPrintf(m, "\nWorking = %d", pstMload->iMloadWorkingQueueIndex);
+        CamProcSeqPrintf(m, "\nAvailable = %d", pstMload->iMloadAvailableCounter);
+        CamProcSeqPrintf(m, "\nAllocated = %d", pstMload->iMloadAllocatedCounter);
+        CamProcSeqPrintf(m, "\niDbgMaxAllocated = %d", pstMload->iDbgMaxAllocated);
+        CamProcSeqPrintf(m, "\niDbgErrorFlag = 0x%x\n", pstMload->iDbgErrorFlag);
+    }
+}
+
+static MI_U32 _HAL_ISP_DEBUG_MloadEntryNum(MI_U32 u32Bytes, MI_U32 u32Id)
+{
+    static const MI_U32 au32Size[E_I6DC_MAX_MLOAD_ID_NUM] = {
+        [E_I6DC_MLOAD_ID_ALSC_H]   = sizeof(((I6DCMLoadLayout_t *)0)->i6dc_alsc_h),
+        [E_I6DC_MLOAD_ID_ALSC_V]   = sizeof(((I6DCMLoadLayout_t *)0)->i6dc_alsc_v),
+        [E_I6DC_MLOAD_ID_ALSC_P0]  = sizeof(((I6DCMLoadLayout_t *)0)->i6dc_alsc_p0),
+        [E_I6DC_MLOAD_ID_YUV_GM]   = sizeof(((I6DCMLoadLayout_t *)0)->i6dc_yuv_gm),
+        [E_I6DC_MLOAD_ID_ROI_GM]   = sizeof(((I6DCMLoadLayout_t *)0)->i6dc_roi_gm),
+        [E_I6DC_MLOAD_ID_WDR_LOC]  = sizeof(((I6DCMLoadLayout_t *)0)->i6dc_wdr_loc),
+        [E_I6DC_MLOAD_ID_WDR_TBL0] = sizeof(((I6DCMLoadLayout_t *)0)->i6dc_wdr_tbl0),
+        [E_I6DC_MLOAD_ID_WDR_TBL1] = sizeof(((I6DCMLoadLayout_t *)0)->i6dc_wdr_tbl1),
+        [E_I6DC_MLOAD_ID_WDR_TBL2] = sizeof(((I6DCMLoadLayout_t *)0)->i6dc_wdr_tbl2),
+        [E_I6DC_MLOAD_ID_GM12TO10] = sizeof(((I6DCMLoadLayout_t *)0)->i6dc_gm12to10),
+    };
+
+    if ((u32Bytes != 2 && u32Bytes != 4 && u32Bytes != 8) || u32Id >= E_I6DC_MAX_MLOAD_ID_NUM)
+    {
+        return 0;
+    }
+    return au32Size[u32Id] / u32Bytes;
+}
+
+static MI_BOOL _HAL_ISP_DEBUG_CheckMload(MI_U32 u32Bytes, MI_U32 u32Num, MI_U32 u32Id)
+{
+    MI_U32 u32Max = _HAL_ISP_DEBUG_MloadEntryNum(u32Bytes, u32Id);
+
+    if (u32Max == 0)
+    {
+        CamOsPrintf("table %u has no entries of %u bytes\n", u32Id, u32Bytes);
+        return FALSE;
+    }
+    if (u32Num > u32Max)
+    {
+        CamOsPrintf("table %u has only %u entries of %u bytes\n", u32Id, u32Max, u32Bytes);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+static void _HAL_ISP_DEBUG_MloadWrite(char *pBuf, int nLen, void *pPrivData)
+{
+    static const MI_U32 au32Max[] = {8, U16_MAX, E_I6DC_MAX_MLOAD_ID_NUM - 1};
+    MI_U32 au32Val[ARRAY_SIZE(au32Max)];
+    char *apcArg[ARRAY_SIZE(au32Max) + 1];
+    char szLine[ISP_LINE_LEN];
+    ISP_MLOAD_OUTPUT stOutput;
+    MI_U32 i;
+
+    MI_DEBUG_CopyLine(szLine, sizeof(szLine), pBuf, nLen);
+    if (MI_DEBUG_SplitLine(szLine, apcArg, ARRAY_SIZE(apcArg)) != ARRAY_SIZE(apcArg) || strcmp(apcArg[0], "isp_read"))
+    {
+        CamOsPrintf("echo isp_read [bytes per entry] [entries] [table]\n");
+        return;
+    }
+    if (!(*g_pstIspModDbgParam)->pstDrvIspHnd[ISP_DEV_ID][0].hHalIspHnd)
+    {
+        CamOsPrintf("the ISP is not open\n");
+        return;
+    }
+    if (!MI_DEBUG_ParseNums((MI_U8 **)&apcArg[1], ARRAY_SIZE(au32Max), au32Max, au32Val)
+        || !_HAL_ISP_DEBUG_CheckMload(au32Val[0], au32Val[1], au32Val[2]))
+    {
+        return;
+    }
+    CamOsPrintf("[isp_read] DevId:%d isp_read fmt=%dBytes, size=%d, id=%d\n", ISP_DEV_ID, au32Val[0], au32Val[1], au32Val[2]);
+    for (i = 0; i < au32Val[1]; i++)
+    {
+        if (_HAL_ISP_DEBUG_GetOps()->DrvIspMloadRead(ISP_DEV_ID, au32Val[0], au32Val[2], i, &stOutput))
+        {
+            CamOsPrintf("\nDrvIsp_MLoadRead FAIL\n");
+            return;
+        }
+        CamOsPrintf("%.3d:0x%.4X,0x%.4X,0x%.4X\n", i, (MI_U16)stOutput.mload_rdata[0], (MI_U16)stOutput.mload_rdata[1],
+                    (MI_U16)stOutput.mload_rdata[2]);
+    }
+}
+
+static void _HAL_ISP_DEBUG_RegInfoShow(CamProcSeqFile_t *m, void *pPrivData)
+{
+    IspHalDbgRegInfo_t *pstRegInfo = (*g_pstIspModDbgParam)->pstIspDbgRegInfo;
+    char *szBank                   = CamOsMemAlloc(ISP_BANK_LEN);
+    MI_U32 i;
+
+    if (!szBank)
+    {
+        CamProcSeqPrintf(m, "alloc bankStr failed\n");
+        return;
+    }
+    CamOsMutexLock(&g_stRegInfoLock);
+    if (!pstRegInfo->pRegs)
+    {
+        CamProcSeqPrintf(m, "buffer is empty\n");
+    }
+    for (i = 0; pstRegInfo->pRegs && i < pstRegInfo->u32BankNum; i++)
+    {
+        _HAL_ISP_DEBUG_GetOps()->IspHalDbgRegtoStr(&pstRegInfo->pRegs[i], szBank);
+        CamProcSeqPrintf(m, "%s", szBank);
+    }
+    CamOsMutexUnlock(&g_stRegInfoLock);
+    CamOsMemRelease(szBank);
+}
+
+static void _HAL_ISP_DEBUG_RegClear(void)
+{
+    IspHalDbgRegInfo_t *pstRegInfo = (*g_pstIspModDbgParam)->pstIspDbgRegInfo;
+
+    _HAL_ISP_DEBUG_GetOps()->IspHalDbgRegRelease(pstRegInfo);
+    pstRegInfo->u32DumpCnt = 0;
+}
+
+static MI_BOOL _HAL_ISP_DEBUG_RegDump(char **apcArg, MI_U32 u32Argc)
+{
+    MI_ISP_ModDbgParams_t *pstParam = *g_pstIspModDbgParam;
+    HAL_ISP_HANDLE hHalIsp          = pstParam->pstDrvIspHnd[ISP_DEV_ID][0].hHalIspHnd;
+    MI_U32 u32MainOnly              = 0;
+
+    if (u32Argc > 1 && !MI_DEBUG_ParseNum(apcArg[1], 1, &u32MainOnly))
+    {
+        return FALSE;
+    }
+    if (!hHalIsp)
+    {
+        CamOsPrintf("the ISP is not open\n");
+        return TRUE;
+    }
+    if (pstParam->pstIspDbgRegInfo->pRegs)
+    {
+        CamOsPrintf("buffer is not empty, please run clear first\n");
+        return TRUE;
+    }
+    pstParam->pstIspProcfsOps->IspHalDbgRegDump(hHalIsp, u32MainOnly);
+    return TRUE;
+}
+
+static MI_BOOL _HAL_ISP_DEBUG_RegMode(char **apcArg, MI_U32 u32Argc)
+{
+    static const struct
+    {
+        const char *szName;
+        IspDbgRegMode_e eMode;
+        MI_U32 u32Argc;
+    } astMode[] = {
+        {"direct", E_ISP_DBG_REG_LOG_ONCE, 3},
+        {"buffer", E_ISP_DBG_REG_LOG_MAIN_ONCE, 3},
+        {"file", E_ISP_DBG_REG_FILE_ONCE, 4},
+    };
+    IspHalDbgRegInfo_t *pstRegInfo = (*g_pstIspModDbgParam)->pstIspDbgRegInfo;
+    MI_U32 i;
+
+    for (i = 0; i < ARRAY_SIZE(astMode); i++)
+    {
+        if (u32Argc != astMode[i].u32Argc || strcmp(apcArg[1], astMode[i].szName))
+        {
+            continue;
+        }
+        if (strcmp(apcArg[2], "last") && strcmp(apcArg[2], "first"))
+        {
+            return FALSE;
+        }
+        if (u32Argc == 4 && CamOsStrlen(apcArg[3]) >= sizeof(pstRegInfo->szPath))
+        {
+            CamOsPrintf("the path is too long\n");
+            return FALSE;
+        }
+        if (u32Argc == 4)
+        {
+            CamOsStrncpy(pstRegInfo->szPath, apcArg[3], sizeof(pstRegInfo->szPath));
+        }
+        pstRegInfo->eMode = astMode[i].eMode + (strcmp(apcArg[2], "last") == 0);
+        _HAL_ISP_DEBUG_RegClear();
+        CamOsPrintf("Set Mode [%s %s] success\n", apcArg[1], apcArg[2]);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static void _HAL_ISP_DEBUG_RegInfoWrite(char *pBuf, int nLen, void *pPrivData)
+{
+    char szLine[ISP_LINE_LEN];
+    char *apcArg[ISP_MAX_ARGS];
+    MI_BOOL bOk = FALSE;
+    MI_U32 u32Argc;
+
+    MI_DEBUG_CopyLine(szLine, sizeof(szLine), pBuf, nLen);
+    u32Argc = MI_DEBUG_SplitLine(szLine, apcArg, ARRAY_SIZE(apcArg));
+    CamOsMutexLock(&g_stRegInfoLock);
+    if (u32Argc > 0 && strcmp(apcArg[0], "dump") == 0)
+    {
+        bOk = _HAL_ISP_DEBUG_RegDump(apcArg, u32Argc);
+    }
+    else if (u32Argc > 0 && strcmp(apcArg[0], "clear") == 0)
+    {
+        _HAL_ISP_DEBUG_RegClear();
+        CamOsPrintf("clear buffer success\n");
+        bOk = TRUE;
+    }
+    else if (u32Argc > 0 && strcmp(apcArg[0], "mode") == 0)
+    {
+        bOk = _HAL_ISP_DEBUG_RegMode(apcArg, u32Argc);
+    }
+    CamOsMutexUnlock(&g_stRegInfoLock);
+    if (!bOk)
+    {
+        CamOsPrintf("echo dump [0/1] | clear | mode direct [first/last] | mode buffer [first/last] | mode file [first/last] [directory]\n");
+    }
 }
 
 static const struct
@@ -964,152 +593,218 @@ static const struct
     {0x80000, "ISP_SKIP_ISP_RESET"},
 };
 
-static const char *_HAL_ISP_COMMON_SkipFuncName(MI_U32 u32Flag)
+static const char *_HAL_ISP_DEBUG_SkipFuncName(MI_U32 u32Flag)
 {
     MI_U32 i;
 
     for (i = 0; i < ARRAY_SIZE(g_astIspSkipFuncName); i++)
     {
         if (g_astIspSkipFuncName[i].u32Flag == u32Flag)
+        {
             return g_astIspSkipFuncName[i].szName;
+        }
     }
     return "Unknown";
 }
 
-static MI_BOOL _HAL_ISP_COMMON_IsCmd(char *szCmd, char *szName)
+static void _HAL_ISP_DEBUG_LogHalEn(MI_U32 *pu32Val, char **apcArg)
 {
-    return CamOsStrncmp(szCmd, szName, CamOsStrlen(szName)) == 0;
+    CamOsPrintf("[log_hal_en] 0x%x\n", pu32Val[0]);
+    *(*g_pstIspModDbgParam)->pu32IspHalLogFlag = pu32Val[0];
 }
 
-static MS_S32 _HAL_ISP_COMMON_MloadRead(CommonIspDev_t *pstIspDev, char *szCmd, char *buf)
+static void _HAL_ISP_DEBUG_LogEn(MI_U32 *pu32Val, char **apcArg)
 {
-    CommonIspChData_t *pstChData;
-    MI_U16 *pu16Table;
-    MI_S32 s32Bytes = 0, s32Count = 0, s32TableId = 0, s32Ch = 0;
-    MI_S32 i;
+    CamOsPrintf("[log_en] id:%d en:%d\n", pu32Val[0], pu32Val[1]);
+    _HAL_ISP_DEBUG_GetOps()->IspLogSetEn(pu32Val[0], pu32Val[1]);
+}
 
-    CamOsSscanf(buf, "%s %d %d %d %d", szCmd, &s32Bytes, &s32Count, &s32TableId, &s32Ch);
-    CamOsPrintf("[isp_mload_read] fmt=%dBytes, size=%d, id=%d, ch=%d\n", s32Bytes, s32Count, s32TableId, s32Ch);
-    pstChData = pstIspDev->_pIspChDatas[s32Ch];
-    if (!pstChData || !pstChData->_hIspMloadHnd)
+static void _HAL_ISP_DEBUG_IrqMask(MI_U32 *pu32Val, char **apcArg)
+{
+    HAL_ISP_HANDLE hHalIsp = (*g_pstIspModDbgParam)->pstDrvIspHnd[ISP_DEV_ID][0].hHalIspHnd;
+
+    CamOsPrintf("[isp_irq_mask]\n");
+    if (hHalIsp)
     {
-        CamOsPrintf("ChData or Mload handle is NULL!\n");
-        return 0;
+        _HAL_ISP_DEBUG_GetOps()->HalIspMaskIntAll(hHalIsp);
     }
-    pu16Table = (MI_U16 *)(*g_pstIspModDbgParam)->pstIspProcfsOps->IspMLoadTableGet(pstChData->_hIspMloadHnd, s32TableId);
+}
+
+static void _HAL_ISP_DEBUG_CtlFlag(MI_U32 *pu32Val, char **apcArg)
+{
+    _HAL_ISP_DEBUG_GetOps()->CameraDebugSetControlFlag(ISP_DEV_ID, pu32Val[0], pu32Val[1], pu32Val[2]);
+    CamOsPrintf("[ctlflag] DevId:%d Ch:%d Flag:0x%X En:%d\n", ISP_DEV_ID, pu32Val[0], pu32Val[1], pu32Val[2]);
+}
+
+static void _HAL_ISP_DEBUG_HdrRing(MI_U32 *pu32Val, char **apcArg)
+{
+    _HAL_ISP_DEBUG_GetOps()->LIBCAMERA_IspMidSetHdrRingDivider(pu32Val[0], pu32Val[1]);
+    CamOsPrintf("[hdr_ring_cfg] %d\n", pu32Val[1]);
+}
+
+static void _HAL_ISP_DEBUG_SkipFunc(MI_U32 *pu32Val, char **apcArg)
+{
+    MI_U32 *pu32Skip = (*g_pstIspModDbgParam)->pnIspDbgSkipFuncFlag;
+
+    CamOsPrintf("[skip_func] 0x%x\n", pu32Val[0]);
+    CamOsPrintf("Cmd[%s]\n", _HAL_ISP_DEBUG_SkipFuncName(pu32Val[0]));
+    *pu32Skip = pu32Val[0] ? *pu32Skip | pu32Val[0] : 0;
+}
+
+static void _HAL_ISP_DEBUG_AeGain(MI_U32 *pu32Val, char **apcArg)
+{
+    CommonIspChData_t *pstChn = _HAL_ISP_DEBUG_GetChn(pu32Val[0]);
+    MI_S32 s32Bv;
+
+    if (!pstChn || !MI_DEBUG_ParseInt(apcArg[3], S32_MIN, S32_MAX, &s32Bv))
+    {
+        CamOsPrintf("no such channel, or a wrong brightness value\n");
+        return;
+    }
+    pstChn->tAe.tAeOutput.SensorGain = pu32Val[1] ? pu32Val[1] : ISP_UNITY_GAIN;
+    pstChn->tAe.tAeOutput.IspGain    = pu32Val[2] ? pu32Val[2] : ISP_UNITY_GAIN;
+    pstChn->tAe.tAeOutput.i4BVx16384 = s32Bv ? s32Bv : ISP_DEFAULT_BV;
+    CamOsPrintf("SensorGain=%d, IspGain=%d, i4BVx16384=%d\n", pstChn->tAe.tAeOutput.SensorGain, pstChn->tAe.tAeOutput.IspGain,
+                pstChn->tAe.tAeOutput.i4BVx16384);
+}
+
+static void _HAL_ISP_DEBUG_AwbGain(MI_U32 *pu32Val, char **apcArg)
+{
+    CommonIspChData_t *pstChn = _HAL_ISP_DEBUG_GetChn(pu32Val[0]);
+
+    if (!pstChn)
+    {
+        CamOsPrintf("no such channel\n");
+        return;
+    }
+    pstChn->tAwb.tAwbOutput.tGain.nRgain = pu32Val[1] ? pu32Val[1] : ISP_UNITY_GAIN;
+    pstChn->tAwb.tAwbOutput.tGain.nBgain = pu32Val[2] ? pu32Val[2] : ISP_UNITY_GAIN;
+    CamOsPrintf("AWB Gain R=%d, B=%d\n", pstChn->tAwb.tAwbOutput.tGain.nRgain, pstChn->tAwb.tAwbOutput.tGain.nBgain);
+}
+
+static void _HAL_ISP_DEBUG_MloadTable(MI_U32 *pu32Val, char **apcArg)
+{
+    CommonIspChData_t *pstChn = _HAL_ISP_DEBUG_GetChn(pu32Val[3]);
+    const MI_U16 *pu16Table;
+    MI_U32 u32Step = pu32Val[0] / sizeof(*pu16Table);
+    MI_U32 i;
+
+    if (!_HAL_ISP_DEBUG_CheckMload(pu32Val[0], pu32Val[1], pu32Val[2]))
+    {
+        return;
+    }
+    CamOsPrintf("[isp_mload_read] fmt=%dBytes, size=%d, id=%d, ch=%d\n", pu32Val[0], pu32Val[1], pu32Val[2], pu32Val[3]);
+    pu16Table = pstChn && pstChn->_hIspMloadHnd ? _HAL_ISP_DEBUG_GetOps()->IspMLoadTableGet(pstChn->_hIspMloadHnd, pu32Val[2]) : NULL;
     if (!pu16Table)
     {
-        CamOsPrintf("Mload bffer is NULL!\n");
-        return 0;
+        CamOsPrintf("the channel or its table does not exist\n");
+        return;
     }
-    for (i = 0; i < s32Count; i++)
+    for (i = 0; i < pu32Val[1]; i++, pu16Table += u32Step)
     {
-        switch (s32Bytes)
+        if (u32Step == 1)
         {
-            case 2:
-                CamOsPrintf("%d:0x%.4X\n", i, pu16Table[0]);
-                pu16Table++;
-                break;
-            case 4:
-                CamOsPrintf("%d:0x%.4X,0x%.4X\n", i, pu16Table[0], pu16Table[1]);
-                pu16Table += 2;
-                break;
-            case 8:
-                CamOsPrintf("%d:0x%.4X,0x%.4X,0x%.4X\n", i, pu16Table[0], pu16Table[1], pu16Table[2]);
-                pu16Table += 4;
-                break;
-            default:
-                break;
+            CamOsPrintf("%d:0x%.4X\n", i, pu16Table[0]);
+        }
+        else if (u32Step == 2)
+        {
+            CamOsPrintf("%d:0x%.4X,0x%.4X\n", i, pu16Table[0], pu16Table[1]);
+        }
+        else
+        {
+            CamOsPrintf("%d:0x%.4X,0x%.4X,0x%.4X\n", i, pu16Table[0], pu16Table[1], pu16Table[2]);
         }
     }
-    return 0;
 }
 
-MS_S32 _HAL_ISP_COMMON_IspFileWriteStore(MS_U32 uDevId, char *buf)
+typedef struct
 {
-    MI_ISP_ModDbgParams_t *pstParam = *g_pstIspModDbgParam;
-    CommonIspDev_t *pstIspDev = pstParam->pstCommonIspDev;
-    MI_U32 *pu32LogFlag = pstParam->pu32IspHalLogFlag;
-    MI_U32 *pu32SkipFlag = pstParam->pnIspDbgSkipFuncFlag;
-    MI_U32 au32Val[4] = {0};
-    char szCmd[32];
+    const char *szName;
+    const char *szUsage;
+    void (*pfnRun)(MI_U32 *pu32Val, char **apcArg);
+    MI_U32 u32Args;
+    MI_U32 u32Nums;
+    MI_U32 au32Max[ISP_MAX_ARGS - 1];
+} HAL_ISP_DebugCmd_t;
 
-    if (!pu32LogFlag || !pu32SkipFlag || !pstIspDev || !pstParam->pstIspProcfsOps->LIBCAMERA_IspMidSetHdrRingDivider || !pstParam->pstIspProcfsOps->IspMLoadTableGet)
-    {
-        DBG_ERR(784, "pu32IspHalLogFlag %p  pnIspDbgSkipFuncFlag %p pstCommonIspDev %p LIBCAMERA_IspMidSetHdrRingDivider %p IspMLoadTableGet %p err \n", pu32LogFlag, pu32SkipFlag, pstIspDev, pstParam->pstIspProcfsOps->LIBCAMERA_IspMidSetHdrRingDivider, pstParam->pstIspProcfsOps->IspMLoadTableGet);
-        return -1;
-    }
-    pstIspDev += uDevId;
-    CamOsSscanf(buf, "%s", szCmd);
-    if (_HAL_ISP_COMMON_IsCmd(szCmd, "log_hal_en"))
-    {
-        CamOsSscanf(buf, "%s %d", szCmd, &au32Val[0]);
-        CamOsPrintf("[log_hal_en] 0x%x\n", au32Val[0]);
-        *pu32LogFlag = au32Val[0];
-    }
-    else if (_HAL_ISP_COMMON_IsCmd(szCmd, "log_en"))
-    {
-        CamOsSscanf(buf, "%s %d %d", szCmd, &au32Val[0], &au32Val[1]);
-        CamOsPrintf("[log_en] id:%d en:%d\n", au32Val[0], au32Val[1]);
-        (*g_pstIspModDbgParam)->pstIspProcfsOps->IspLogSetEn(au32Val[0], au32Val[1]);
-    }
-    else if (_HAL_ISP_COMMON_IsCmd(szCmd, "isp_irq_mask"))
-    {
-        HAL_ISP_HANDLE hHalIsp;
+static const HAL_ISP_DebugCmd_t g_astIspCmd[] = {
+    {"log_hal_en", "[flags]", _HAL_ISP_DEBUG_LogHalEn, 1, 1, {U32_MAX}},
+    {"log_en", "[flags] [0/1]", _HAL_ISP_DEBUG_LogEn, 2, 2, {U32_MAX, 1}},
+    {"isp_irq_mask", "", _HAL_ISP_DEBUG_IrqMask, 0, 0, {0}},
+    {"ctlflag", "[chn] [bit] [0/1]", _HAL_ISP_DEBUG_CtlFlag, 3, 3, {ISP_CHN_NUM - 1, 30, 1}},
+    {"hdr_ring_cfg", "[dev] [divider 1..16]", _HAL_ISP_DEBUG_HdrRing, 2, 2, {ISP_DEV_ID, ISP_RING_DIV_MAX}},
+    {"skip_func", "[flag, 0 clears all]", _HAL_ISP_DEBUG_SkipFunc, 1, 1, {U32_MAX}},
+    {"ae_gain", "[chn] [sensor gain] [isp gain] [bv]", _HAL_ISP_DEBUG_AeGain, 4, 3, {ISP_CHN_NUM - 1, U32_MAX, U32_MAX}},
+    {"awb_gain", "[chn] [r gain] [b gain]", _HAL_ISP_DEBUG_AwbGain, 3, 3, {ISP_CHN_NUM - 1, U16_MAX, U16_MAX}},
+    {"isp_mload_read",
+     "[bytes per entry] [entries] [table] [chn]",
+     _HAL_ISP_DEBUG_MloadTable,
+     4,
+     4,
+     {8, U16_MAX, E_I6DC_MAX_MLOAD_ID_NUM - 1, ISP_CHN_NUM - 1}},
+};
 
-        CamOsPrintf("[isp_irq_mask]\n");
-        hHalIsp = (*g_pstIspModDbgParam)->pstDrvIspHnd[uDevId][0].hHalIspHnd;
-        if (hHalIsp)
-            (*g_pstIspModDbgParam)->pstIspProcfsOps->HalIspMaskIntAll(hHalIsp);
-    }
-    else if (_HAL_ISP_COMMON_IsCmd(szCmd, "ctlflag"))
-    {
-        CamOsSscanf(buf, "%s %d %d %d %d", szCmd, &au32Val[0], &au32Val[1], &au32Val[2], &au32Val[3]);
-        (*g_pstIspModDbgParam)->pstIspProcfsOps->CameraDebugSetControlFlag(au32Val[3], au32Val[0], au32Val[1], (u8)au32Val[2]);
-        CamOsPrintf("[ctlflag] DevId:%d Ch:%d Flag:0x%X En:%d\n", au32Val[3], au32Val[0], au32Val[1], au32Val[2]);
-    }
-    else if (_HAL_ISP_COMMON_IsCmd(szCmd, "hdr_ring_cfg"))
-    {
-        CamOsSscanf(buf, "%s %d %d", szCmd, &au32Val[0], &au32Val[1]);
-        if ((MI_S32)au32Val[1] <= 16 && au32Val[1])
-            (*g_pstIspModDbgParam)->pstIspProcfsOps->LIBCAMERA_IspMidSetHdrRingDivider(au32Val[0], au32Val[1]);
-        CamOsPrintf("[hdr_ring_cfg] %d\n", au32Val[1]);
-    }
-    else if (_HAL_ISP_COMMON_IsCmd(szCmd, "skip_func"))
-    {
-        CamOsSscanf(buf, "%s %d", szCmd, &au32Val[0]);
-        CamOsPrintf("[skip_func] 0x%x\n", au32Val[0]);
-        CamOsPrintf("Cmd[%s]\n", _HAL_ISP_COMMON_SkipFuncName(au32Val[0]));
-        *pu32SkipFlag = au32Val[0] ? *pu32SkipFlag | au32Val[0] : 0;
-    }
-    else if (_HAL_ISP_COMMON_IsCmd(szCmd, "ae_gain"))
-    {
-        CommonIspChData_t *pstChData;
+static void _HAL_ISP_DEBUG_CmdWrite(char *pBuf, int nLen, void *pPrivData)
+{
+    char szLine[ISP_LINE_LEN];
+    char *apcArg[ISP_MAX_ARGS] = {NULL};
+    MI_U32 au32Val[ISP_MAX_ARGS - 1] = {0};
+    const HAL_ISP_DebugCmd_t *pstCmd;
+    MI_U32 u32Argc;
+    MI_U32 i;
 
-        CamOsSscanf(buf, "%s %d %d %d %d", szCmd, &au32Val[0], &au32Val[1], &au32Val[2], &au32Val[3]);
-        pstChData = pstIspDev->_pIspChDatas[au32Val[0]];
-        pstChData->tAe.tAeOutput.SensorGain = au32Val[1] ? au32Val[1] : 0x400;
-        pstChData->tAe.tAeOutput.IspGain = au32Val[2] ? au32Val[2] : 0x400;
-        pstChData->tAe.tAeOutput.i4BVx16384 = au32Val[3] ? (MI_S32)au32Val[3] : -5 * 16384;
-        CamOsPrintf("\n------> SensorGain=%d, IspGain=%d, i4BVx16384=%d.-", pstChData->tAe.tAeOutput.SensorGain, pstChData->tAe.tAeOutput.IspGain, pstChData->tAe.tAeOutput.i4BVx16384);
-    }
-    else if (_HAL_ISP_COMMON_IsCmd(szCmd, "awb_gain"))
+    MI_DEBUG_CopyLine(szLine, sizeof(szLine), pBuf, nLen);
+    u32Argc = MI_DEBUG_SplitLine(szLine, apcArg, ARRAY_SIZE(apcArg));
+    for (i = 0; u32Argc > 0 && i < ARRAY_SIZE(g_astIspCmd); i++)
     {
-        CommonIspChData_t *pstChData;
+        pstCmd = &g_astIspCmd[i];
+        if (strcmp(apcArg[0], pstCmd->szName))
+        {
+            continue;
+        }
+        if (u32Argc != pstCmd->u32Args + 1)
+        {
+            CamOsPrintf("echo %s %s\n", pstCmd->szName, pstCmd->szUsage);
+        }
+        else if (MI_DEBUG_ParseNums((MI_U8 **)&apcArg[1], pstCmd->u32Nums, pstCmd->au32Max, au32Val))
+        {
+            pstCmd->pfnRun(au32Val, &apcArg[1]);
+        }
+        return;
+    }
+    CamOsPrintf("Unknown:%s\n", u32Argc ? apcArg[0] : "");
+}
 
-        CamOsSscanf(buf, "%s %d %d %d", szCmd, &au32Val[0], &au32Val[1], &au32Val[2]);
-        pstChData = pstIspDev->_pIspChDatas[au32Val[0]];
-        pstChData->tAwb.tAwbOutput.tGain.nRgain = au32Val[1] ? au32Val[1] : 0x400;
-        pstChData->tAwb.tAwbOutput.tGain.nBgain = au32Val[2] ? au32Val[2] : 0x400;
-        CamOsPrintf("\n------> AWB Gain R=%d, B=%d.-", pstChData->tAwb.tAwbOutput.tGain.nRgain, pstChData->tAwb.tAwbOutput.tGain.nBgain);
-    }
-    else if (_HAL_ISP_COMMON_IsCmd(szCmd, "isp_mload_read"))
+static const MI_DEBUG_ProcFile_t g_astIspFile[] = {
+    {"isp_ints", _HAL_ISP_DEBUG_IntsShow, NULL},
+    {"ispmid_info", _HAL_ISP_DEBUG_InfoShow, NULL},
+    {"isp_clk", _HAL_ISP_DEBUG_ClkShow, _HAL_ISP_DEBUG_ClkWrite},
+    {"isp_reset", _HAL_ISP_DEBUG_ResetShow, _HAL_ISP_DEBUG_ResetWrite},
+    {"isp", NULL, _HAL_ISP_DEBUG_CmdWrite},
+    {"isproot", _HAL_ISP_DEBUG_RootShow, _HAL_ISP_DEBUG_RootWrite},
+    {"mload_info", _HAL_ISP_DEBUG_MloadInfoShow, NULL},
+    {"mload", NULL, _HAL_ISP_DEBUG_MloadWrite},
+    {"reg_info", _HAL_ISP_DEBUG_RegInfoShow, _HAL_ISP_DEBUG_RegInfoWrite},
+};
+
+static MI_DEBUG_ProcDir_t g_stIspDir = MI_DEBUG_PROC_DIR(g_astIspFile);
+
+void HalIspProcInit(void)
+{
+    if (!g_pstIspModDbgParam || !*g_pstIspModDbgParam || g_stIspDir.pstDir)
     {
-        return _HAL_ISP_COMMON_MloadRead(pstIspDev, szCmd, buf);
+        return;
     }
-    else
+    CamOsMutexInit(&g_stRegInfoLock);
+    MI_DEBUG_CreateFiles(&g_stIspDir, MI_DEVICE_GetProcHalDir_Tag(E_MI_MODULE_ID_ISP));
+}
+
+void HalIspProcDeInit(void)
+{
+    if (!g_stIspDir.pstDir)
     {
-        CamOsPrintf("Unknown:%s\n", szCmd);
+        return;
     }
-    return 0;
+    MI_DEBUG_RemoveFiles(&g_stIspDir);
+    CamOsMutexDestroy(&g_stRegInfoLock);
 }

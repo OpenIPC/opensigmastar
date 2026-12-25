@@ -1,10 +1,12 @@
 #include <linux/kernel.h>
 #include <linux/math64.h>
+#include <linux/string.h>
 #include "cam_fs_wrapper.h"
 #include "cam_os_wrapper.h"
 #include "mi_common_datatype.h"
 #include "../sys/mi_sys_local.h"
 #include "mi_debug.h"
+#include "mi_debug_util.h"
 #include "../../interface/include/internal/kernel/mi_print.h"
 #include "mi_sys_datatype.h"
 #include "../common/hal_common/mhal_common.h"
@@ -33,12 +35,14 @@
 #include "hal_debug.h"
 
 #define SYS_DEBUG_NAME_LEN       32
-#define SYS_DEBUG_FRAME_SIZE     0x1000
-#define SYS_DEBUG_MIU_BIST_SIZE  0x100000
+#define SYS_DEBUG_MIU_BIST_MB    512
+#define SYS_DEBUG_IRQ_OFF_US_MAX 1000000
+#define SYS_DEBUG_OPS_DELAY_MS   10000
+#define SYS_DEBUG_PORT_ARGS      5
+#define SYS_DEBUG_MOD_NAME_LEN   20
 #define SYS_DEBUG_MMU_LOG_ENABLE 0x1
 #define SYS_DEBUG_MMU_LOG_FREE   0x2
 #define SYS_DEBUG_MMU_LOG_ALLOC  0x4
-#define SYS_DEBUG_MMU_MOD_MAX    16
 
 extern MI_SYS_ModRefDbgParam_t *g_pstSysModRefDbgParam;
 
@@ -55,10 +59,10 @@ typedef struct
 
 typedef struct
 {
-    MI_U32 u32Ref;
     CamOsThread stThread;
     struct CamOsListHead_t stHead;
     CamOsAtomic_t bWakeUp;
+    CamOsMutex_t stStateLock;
     CamOsMutex_t stLock;
     CamOsCondition_t stCond;
     void *pHwTimerHandle;
@@ -74,274 +78,312 @@ static MI_U32 g_u32MiuBistSize;
 
 static MI_U32 g_u32AllocBufCnt;
 
-static inline MI_U32 _MI_SYS_DEBUG_ArgToU32(MI_U8 *pu8Arg)
-{
-    return CamOsStrtoul((char *)pu8Arg, NULL, 10);
-}
-
-static inline MI_BOOL _MI_SYS_DEBUG_ArgIs(MI_U8 *pu8Arg, const char *szName)
-{
-    return CamOsMemcmp(pu8Arg, szName, CamOsStrlen(szName)) == 0;
-}
-
-static inline void _MI_SYS_DEBUG_CopyArg(MI_U8 *pu8Dst, MI_U8 *pu8Arg)
-{
-    CamOsStrncpy((char *)pu8Dst, (char *)pu8Arg, CamOsStrlen((char *)pu8Arg) + 1);
-}
-
 static inline MI_SYS_ModDev_t *_MI_SYS_DEBUG_NodeToModDev(struct CamOsListHead_t *pstNode)
 {
     return CAM_OS_CONTAINER_OF(pstNode, MI_SYS_ModDev_t, listModDev);
 }
 
-static MI_SYS_ModDev_t *_MI_SYS_DEBUG_GetModDevInfoById(MI_ModuleId_e eModId, MI_U8 u8DevId)
+static MI_SYS_ModDev_t *_MI_SYS_DEBUG_GetModDev(MI_ModuleId_e eModId, MI_U32 u32DevId)
 {
-    struct CamOsListHead_t *pstNode;
+    MI_SYS_ModDev_t *pstFound = NULL;
     MI_SYS_ModDev_t *pstModDev;
+    struct CamOsListHead_t *pstNode;
 
     CamOsRwsemDownRead(&g_pstSysModRefDbgParam->g_miSysGlobalDevListRwSemlock);
     CAM_OS_LIST_FOR_EACH(pstNode, &g_pstSysModRefDbgParam->g_miSysGlobalDevList)
     {
         pstModDev = _MI_SYS_DEBUG_NodeToModDev(pstNode);
-        if (!pstModDev)
-            continue;
         MI_BUG_ON(199, pstModDev->u32MagicNumber != __MI_SYS_MAGIC_NUM__);
-        if (pstModDev->eModuleId == eModId && pstModDev->u8DevId == u8DevId)
+        if (pstModDev->eModuleId == eModId && pstModDev->u8DevId == u32DevId)
         {
-            CamOsRwsemUpRead(&g_pstSysModRefDbgParam->g_miSysGlobalDevListRwSemlock);
-            return pstModDev;
+            pstFound = pstModDev;
+            break;
         }
     }
     CamOsRwsemUpRead(&g_pstSysModRefDbgParam->g_miSysGlobalDevListRwSemlock);
+    return pstFound;
+}
+
+static MI_SYS_ModDev_t *_MI_SYS_DEBUG_ArgModDev(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 **argv)
+{
+    static const MI_U32 au32Max[] = {E_MI_MODULE_ID_MAX - 1, U8_MAX};
+    MI_SYS_ModDev_t *pstModDev;
+    MI_U32 au32Val[ARRAY_SIZE(au32Max)];
+
+    pstModDev = MI_DEBUG_ParseNums(argv, ARRAY_SIZE(au32Max), au32Max, au32Val) ? _MI_SYS_DEBUG_GetModDev(au32Val[0], au32Val[1]) : NULL;
+    if (!pstModDev)
+    {
+        handle.OnPrintOut(handle, "there is no module [%s] device [%s]\n", argv[0], argv[1]);
+    }
+    return pstModDev;
+}
+
+static MI_SYS_DevPass_t *_MI_SYS_DEBUG_ArgDevPass(MI_SYS_DEBUG_HANDLE_t handle, MI_SYS_ModDev_t *pstModDev, MI_U8 *pu8Pass)
+{
+    MI_U32 u32Pass;
+
+    if (pstModDev && MI_DEBUG_ParseNum((char *)pu8Pass, U8_MAX, &u32Pass) && u32Pass < pstModDev->u8DevPassNum)
+    {
+        return &pstModDev->pstDevPasses[u32Pass];
+    }
+    handle.OnPrintOut(handle, "there is no pass [%s]\n", pu8Pass);
     return NULL;
 }
 
-static MI_S32 _MI_SYS_Cmd_SetBufAlign(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+static MI_SYS_ChnPass_t *_MI_SYS_DEBUG_ArgChnPass(MI_SYS_DEBUG_HANDLE_t handle, MI_SYS_ModDev_t *pstModDev, MI_U8 *pu8Chn, MI_U8 *pu8Pass)
 {
-    MI_ModuleId_e eModId;
-    MI_U32 u32DevId, u32ChnId, u32PassId, u32PortId;
-    MI_U8 bInput;
-    MI_U16 u16BufHAlign, u16BufVAlign;
-    MI_SYS_ModDev_t *pstModDev;
-    MI_SYS_ChnPass_t *pstChnPass;
-    MI_SYS_FrameBufExtraConfig_t *pstBufExtra;
+    MI_U32 u32Chn;
+    MI_U32 u32Pass;
 
-    if (argc < 9)
-        goto usage;
-    eModId = _MI_SYS_DEBUG_ArgToU32(argv[1]);
-    u32DevId = _MI_SYS_DEBUG_ArgToU32(argv[2]);
-    u32ChnId = _MI_SYS_DEBUG_ArgToU32(argv[3]);
-    u32PassId = _MI_SYS_DEBUG_ArgToU32(argv[4]);
-    u32PortId = _MI_SYS_DEBUG_ArgToU32(argv[5]);
-    bInput = _MI_SYS_DEBUG_ArgToU32(argv[6]);
-    u16BufHAlign = _MI_SYS_DEBUG_ArgToU32(argv[7]);
-    u16BufVAlign = _MI_SYS_DEBUG_ArgToU32(argv[8]);
-
-    if (eModId >= E_MI_MODULE_ID_MAX)
-        goto usage;
-    pstModDev = _MI_SYS_DEBUG_GetModDevInfoById(eModId, u32DevId);
-    if (!pstModDev || u32ChnId >= pstModDev->u16DevChnNum || u32PassId >= pstModDev->u8DevPassNum)
-        goto usage;
-    pstChnPass = &pstModDev->astDevChn[u32ChnId].astChnPass[u32PassId];
-    if (bInput)
+    if (pstModDev && MI_DEBUG_ParseNum((char *)pu8Chn, U16_MAX, &u32Chn) && MI_DEBUG_ParseNum((char *)pu8Pass, U8_MAX, &u32Pass)
+        && u32Chn < pstModDev->u16DevChnNum && u32Pass < pstModDev->u8DevPassNum)
     {
-        if (u32PortId >= pstChnPass->u8InputPortNum)
-            goto usage;
-        pstBufExtra = &pstChnPass->pstInputPorts[u32PortId].stInputBufExtraConf;
+        return &pstModDev->astDevChn[u32Chn].astChnPass[u32Pass];
     }
-    else
-    {
-        if (u32PortId >= pstChnPass->u8OutputPortNum)
-            goto usage;
-        pstBufExtra = &pstChnPass->pstOutputPorts[u32PortId].stOutputBufExtraRequirements;
-    }
-    pstBufExtra->u16BufHAlignment = u16BufHAlign;
-    pstBufExtra->u16BufVAlignment = u16BufVAlign;
-    handle.OnPrintOut(handle, "Success! BufExtraCfg:\n [BufHalignment = %d, BufValignment = %d\n", u16BufHAlign, u16BufVAlign);
-    return MI_SUCCESS;
-
-usage:
-    handle.OnPrintOut(handle, "\n Parameter Error! \n Set Buf Alignment:echo set_buf_align [Modid] [Devid] [Chnid] [PassId] [Portid] [in/out]\n [BufHalignment] [BufValignment] > /proc/mi_modules/mi_sys0\n");
-    return MI_ERR_SYS_ILLEGAL_PARAM;
+    handle.OnPrintOut(handle, "there is no channel [%s] pass [%s]\n", pu8Chn, pu8Pass);
+    return NULL;
 }
 
-MI_SYS_InputPort_t *_MI_SYS_Cmd_GetInputPortFromArg(MI_U8 argc, MI_U8 **argv, MI_SYS_ChnPort_t *pstChnPort, MI_BOOL onlyGetChnPort)
+static MI_BOOL _MI_SYS_DEBUG_ArgPort(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 *pu8Port, MI_U32 u32PortNum, MI_U32 *pu32Port)
 {
-    MI_SYS_ChnPort_t stChnPort = {0};
-    MI_U32 u32PassId;
-    MI_SYS_ModDev_t *pstModDev;
-    MI_SYS_InputPort_t *pstInputPort = NULL;
-
-    if (argc < 5)
+    if (MI_DEBUG_ParseNum((char *)pu8Port, U8_MAX, pu32Port) && *pu32Port < u32PortNum)
     {
-        DBG_ERR(391, "input parameters are wrong!\ncat\'t get inputPort\n");
-        return NULL;
+        return TRUE;
     }
-    stChnPort.u32PortId = _MI_SYS_DEBUG_ArgToU32(argv[argc]);
-    u32PassId = _MI_SYS_DEBUG_ArgToU32(argv[argc - 1]);
-    stChnPort.u32ChnId = _MI_SYS_DEBUG_ArgToU32(argv[argc - 2]);
-    stChnPort.u32DevId = _MI_SYS_DEBUG_ArgToU32(argv[argc - 3]);
-    stChnPort.eModId = _MI_SYS_DEBUG_ArgToU32(argv[argc - 4]);
-    if (pstChnPort)
-        CamOsMemcpy(pstChnPort, &stChnPort, sizeof(stChnPort));
-    if (onlyGetChnPort)
-        return NULL;
-
-    pstModDev = _MI_SYS_DEBUG_GetModDevInfoById(stChnPort.eModId, stChnPort.u32DevId);
-    if (pstModDev)
-        pstInputPort = &pstModDev->astDevChn[stChnPort.u32ChnId].astChnPass[u32PassId].pstInputPorts[stChnPort.u32PortId];
-    if (!pstInputPort || pstInputPort->u32MagicNumber != __MI_SYS_INPUTPORT_MAGIC_NUM__)
-        DBG_ERR(418, "InputPort(%d %d %d %d) not exits\n", stChnPort.eModId, stChnPort.u32DevId, stChnPort.u32ChnId, stChnPort.u32PortId);
-    return pstInputPort;
+    handle.OnPrintOut(handle, "there is no port [%s]\n", pu8Port);
+    return FALSE;
 }
 
-static MI_S32 _MI_SYS_Cmd_FrameRateEnableFrc(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+static MI_SYS_InputPort_t *_MI_SYS_DEBUG_ArgInputPort(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 **argv)
 {
-    g_stDebugFrc.eModId = -1;
-    g_stDebugFrc.u8DevId = 0xff;
-    g_stDebugFrc.u8PassId = 0xff;
-    g_stDebugFrc.u16ChnId = 0xffff;
-    g_stDebugFrc.u8PortId = 0xff;
-    g_stDebugFrc.u32BufType = -1;
+    MI_SYS_ChnPass_t *pstChnPass = _MI_SYS_DEBUG_ArgChnPass(handle, _MI_SYS_DEBUG_ArgModDev(handle, argv), argv[2], argv[3]);
+    MI_U32 u32Port;
 
-    if (argc < 2 || argc > 8)
+    if (!pstChnPass || !_MI_SYS_DEBUG_ArgPort(handle, argv[4], pstChnPass->u8InputPortNum, &u32Port))
     {
-        handle.OnPrintOut(handle, "input parameters are wrong!\nSwitch enable debug FRC:echo debug_frc on [Modid] [Devid] [Chnid] [Passid] [Portid] \"in/out\" > /proc/mi_modules/mi_sys0 \nSwitch disable debug FRC:echo debug_frc \"off\" > /proc/mi_modules/mi_sys0 \n");
-        return MI_SUCCESS;
+        return NULL;
     }
+    return &pstChnPass->pstInputPorts[u32Port];
+}
 
-    for (; argc; argc--)
+static MI_SYS_OutputPort_t *_MI_SYS_DEBUG_ArgOutputPort(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 **argv)
+{
+    MI_SYS_ChnPass_t *pstChnPass = _MI_SYS_DEBUG_ArgChnPass(handle, _MI_SYS_DEBUG_ArgModDev(handle, argv), argv[2], argv[3]);
+    MI_U32 u32Port;
+
+    if (!pstChnPass || !_MI_SYS_DEBUG_ArgPort(handle, argv[4], pstChnPass->u8OutputPortNum, &u32Port))
     {
-        switch (argc)
+        return NULL;
+    }
+    return &pstChnPass->pstOutputPorts[u32Port];
+}
+
+static MI_BOOL _MI_SYS_DEBUG_ArgSize(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 *pu8Arg, MI_U32 *pu32Size)
+{
+    char szNum[16];
+    MI_U32 u32Len = CamOsSnprintf(szNum, sizeof(szNum), "%s", pu8Arg);
+    MI_U32 u32Shift = 0;
+
+    if (u32Len > 1 && u32Len < sizeof(szNum))
+    {
+        switch (szNum[u32Len - 1])
         {
-            case 8:
-                if (_MI_SYS_DEBUG_ArgIs(argv[7], "in"))
-                    g_stDebugFrc.u32BufType = 0;
-                else if (_MI_SYS_DEBUG_ArgIs(argv[7], "out"))
-                    g_stDebugFrc.u32BufType = 1;
-                else
-                    g_stDebugFrc.u32BufType = -1;
+            case 'k':
+            case 'K':
+                u32Shift = 10;
                 break;
-            case 7:
-                g_stDebugFrc.u8PortId = _MI_SYS_DEBUG_ArgToU32(argv[6]);
-                break;
-            case 6:
-                g_stDebugFrc.u8PassId = _MI_SYS_DEBUG_ArgToU32(argv[5]);
-                break;
-            case 5:
-                g_stDebugFrc.u16ChnId = _MI_SYS_DEBUG_ArgToU32(argv[4]);
-                break;
-            case 4:
-                g_stDebugFrc.u8DevId = _MI_SYS_DEBUG_ArgToU32(argv[3]);
-                break;
-            case 3:
-                g_stDebugFrc.eModId = _MI_SYS_DEBUG_ArgToU32(argv[2]);
-                break;
-            case 2:
-                if (_MI_SYS_DEBUG_ArgIs(argv[1], "off"))
-                {
-                    g_stDebugFrc.bEnableDebugFRC = FALSE;
-                    handle.OnPrintOut(handle, "Switch disbable debug FRC\n");
-                }
-                else if (_MI_SYS_DEBUG_ArgIs(argv[1], "on"))
-                {
-                    g_stDebugFrc.bEnableDebugFRC = TRUE;
-                    handle.OnPrintOut(handle, "Switch enable debug FRC, Modid:%d, Dev:%d, Chn:%d, Pass:%d, Port:%d, BufType:%d\n", g_stDebugFrc.eModId, g_stDebugFrc.u8DevId, g_stDebugFrc.u16ChnId, g_stDebugFrc.u8PassId, g_stDebugFrc.u8PortId, g_stDebugFrc.u32BufType);
-                }
+            case 'm':
+            case 'M':
+                u32Shift = 20;
                 break;
             default:
                 break;
         }
+        szNum[u32Len - (u32Shift ? 1 : 0)] = '\0';
     }
-    return MI_SUCCESS;
+    if (u32Len >= sizeof(szNum) || !MI_DEBUG_ParseNum(szNum, S32_MAX >> u32Shift, pu32Size) || !*pu32Size)
+    {
+        handle.OnPrintOut(handle, "[%s] is not a size\n", pu8Arg);
+        return FALSE;
+    }
+    *pu32Size <<= u32Shift;
+    return TRUE;
 }
 
-static MI_S32 _MI_SYS_DEBUG_SwitchInputPortFrc(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 argc, MI_U8 **argv)
+static MI_BOOL _MI_SYS_DEBUG_ArgName(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 *pu8Arg, MI_U8 *pu8Name)
 {
-    MI_SYS_ChnPort_t stChnPort = {0};
-    MI_SYS_InputPort_t *pstInputPort;
-
-    pstInputPort = _MI_SYS_Cmd_GetInputPortFromArg(argc - 1, argv, &stChnPort, FALSE);
-    if (!pstInputPort || argc != 7)
+    if (CamOsSnprintf((char *)pu8Name, SYS_DEBUG_NAME_LEN, "%s", pu8Arg) < SYS_DEBUG_NAME_LEN)
     {
-        handle.OnPrintOut(handle, "input parameters are wrong!\nSwitch disable/enable inputPort Src FRC:echo debug_frc \"disable/enable\"  [Modid] [Devid] [Chnid] [Passid] [Portid]  > /proc/mi_modules/mi_sys0 \n");
-        return MI_SUCCESS;
+        return TRUE;
     }
-    if (_MI_SYS_DEBUG_ArgIs(argv[1], "enable"))
+    handle.OnPrintOut(handle, "a name has up to %d characters\n", SYS_DEBUG_NAME_LEN - 1);
+    return FALSE;
+}
+
+static MI_S32 _MI_SYS_Cmd_SetBufAlign(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    static const MI_U32 au32Max[] = {1, U16_MAX, U16_MAX};
+    MI_SYS_FrameBufExtraConfig_t *pstBufExtra;
+    MI_SYS_OutputPort_t *pstOutput;
+    MI_SYS_InputPort_t *pstInput;
+    MI_U32 au32Val[ARRAY_SIZE(au32Max)];
+
+    if (!MI_DEBUG_ParseNums(&argv[1 + SYS_DEBUG_PORT_ARGS], ARRAY_SIZE(au32Max), au32Max, au32Val))
     {
-        pstInputPort->bDisableFrc = FALSE;
-        handle.OnPrintOut(handle, "enable inputPort Src FRC\n");
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
+    if (au32Val[0])
+    {
+        pstInput    = _MI_SYS_DEBUG_ArgInputPort(handle, &argv[1]);
+        pstBufExtra = pstInput ? &pstInput->stInputBufExtraConf : NULL;
     }
     else
     {
-        pstInputPort->bDisableFrc = TRUE;
-        handle.OnPrintOut(handle, "disable inputPort Src FRC, Modid:%d, Dev:%d, Chn:%d, Port:%d\n", stChnPort.eModId, stChnPort.u32DevId, stChnPort.u32ChnId, stChnPort.u32PortId);
+        pstOutput   = _MI_SYS_DEBUG_ArgOutputPort(handle, &argv[1]);
+        pstBufExtra = pstOutput ? &pstOutput->stOutputBufExtraRequirements : NULL;
     }
+    if (!pstBufExtra)
+    {
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
+    pstBufExtra->u16BufHAlignment = au32Val[1];
+    pstBufExtra->u16BufVAlignment = au32Val[2];
+    handle.OnPrintOut(handle, "Success! BufExtraCfg:\n [BufHalignment = %d, BufValignment = %d]\n", au32Val[1], au32Val[2]);
+    return MI_SUCCESS;
+}
+
+static MI_S32 _MI_SYS_DEBUG_SwitchDebugFrc(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 argc, MI_U8 **argv)
+{
+    static const MI_U32 au32Max[] = {E_MI_MODULE_ID_MAX - 1, U8_MAX, U16_MAX, U8_MAX, U8_MAX};
+    MI_SYS_Frc_Debug_t stFrc      = {.u32BufType = U32_MAX, .bEnableDebugFRC = TRUE};
+    MI_U32 au32Val[ARRAY_SIZE(au32Max)];
+
+    if (!strcmp((char *)argv[1], "off"))
+    {
+        g_stDebugFrc.bEnableDebugFRC = FALSE;
+        handle.OnPrintOut(handle, "Switch disbable debug FRC\n");
+        return MI_SUCCESS;
+    }
+    if (strcmp((char *)argv[1], "on") || argc < 7 || !MI_DEBUG_ParseNums(&argv[2], ARRAY_SIZE(au32Max), au32Max, au32Val))
+    {
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
+    if (argc > 7)
+    {
+        stFrc.u32BufType = !strcmp((char *)argv[7], "in") ? 0 : !strcmp((char *)argv[7], "out") ? 1 : U32_MAX;
+    }
+    stFrc.eModId   = au32Val[0];
+    stFrc.u8DevId  = au32Val[1];
+    stFrc.u16ChnId = au32Val[2];
+    stFrc.u8PassId = au32Val[3];
+    stFrc.u8PortId = au32Val[4];
+    g_stDebugFrc   = stFrc;
+    handle.OnPrintOut(handle, "Switch enable debug FRC, Modid:%d, Dev:%d, Chn:%d, Pass:%d, Port:%d, BufType:%d\n", stFrc.eModId,
+                      stFrc.u8DevId, stFrc.u16ChnId, stFrc.u8PassId, stFrc.u8PortId, stFrc.u32BufType);
+    return MI_SUCCESS;
+}
+
+static MI_S32 _MI_SYS_DEBUG_SwitchInputPortFrc(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 argc, MI_U8 **argv, MI_BOOL bDisable)
+{
+    MI_SYS_InputPort_t *pstInputPort = argc == 2 + SYS_DEBUG_PORT_ARGS ? _MI_SYS_DEBUG_ArgInputPort(handle, &argv[2]) : NULL;
+
+    if (!pstInputPort)
+    {
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
+    pstInputPort->bDisableFrc = bDisable;
+    handle.OnPrintOut(handle, "%s inputPort Src FRC, Modid:%s, Dev:%s, Chn:%s, Port:%s\n", bDisable ? "disable" : "enable", argv[2], argv[3],
+                      argv[4], argv[6]);
     return MI_SUCCESS;
 }
 
 static MI_S32 _MI_SYS_DEBUG_SetFrcAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 argc, MI_U8 **argv)
 {
-    MI_SYS_ChnPort_t stChnPort = {0};
+    static const MI_U32 au32PortMax[] = {E_MI_MODULE_ID_MAX - 1, U8_MAX, U16_MAX, U8_MAX, U8_MAX};
+    static const MI_U32 au32AttrMax[] = {E_MI_SYS_FRC_TYPE_MAX - 1, E_MI_SYS_FRC_STRATEGY_MAX - 1, U32_MAX, U32_MAX};
     MI_SYS_ChnPortFrcAttr_t stFrcAttr = {0};
+    MI_SYS_ChnPort_t stChnPort        = {0};
+    MI_U32 au32Port[ARRAY_SIZE(au32PortMax)];
+    MI_U32 au32Attr[ARRAY_SIZE(au32AttrMax)];
+    MI_BOOL bInput = !strcmp((char *)argv[2], "in");
     MI_S32 s32Ret;
 
-    _MI_SYS_Cmd_GetInputPortFromArg(argc - 5, argv, &stChnPort, TRUE);
-    if (argc != 12)
+    if (argc != 12 || (!bInput && strcmp((char *)argv[2], "out"))
+        || !MI_DEBUG_ParseNums(&argv[3], ARRAY_SIZE(au32PortMax), au32PortMax, au32Port)
+        || !MI_DEBUG_ParseNums(&argv[8], ARRAY_SIZE(au32AttrMax), au32AttrMax, au32Attr)
+        || (bInput ? !_MI_SYS_DEBUG_ArgInputPort(handle, &argv[3]) : !_MI_SYS_DEBUG_ArgOutputPort(handle, &argv[3])))
     {
-        handle.OnPrintOut(handle, "input parameters are wrong!\nSet inputPort/outputPort FRC Attr:echo debug_frc attr \"in/out\" [Modid] [Devid] [Chnid] [Passid] [Portid] [eType] [eStrategy] [u32SrcFrameRate] [u32DstFrameRate] > /proc/mi_modules/mi_sys0 \n");
-        return MI_SUCCESS;
+        return MI_ERR_SYS_ILLEGAL_PARAM;
     }
-    stFrcAttr.eType = _MI_SYS_DEBUG_ArgToU32(argv[8]);
-    stFrcAttr.eStrategy = _MI_SYS_DEBUG_ArgToU32(argv[9]);
-    stFrcAttr.u32SrcFrameRate = _MI_SYS_DEBUG_ArgToU32(argv[10]);
-    stFrcAttr.u32DstFrameRate = _MI_SYS_DEBUG_ArgToU32(argv[11]);
-    if (_MI_SYS_DEBUG_ArgIs(argv[2], "in"))
-        s32Ret = g_pstSysModRefDbgParam->MI_SYS_Debug_SetInputPortFrc(&stChnPort, &stFrcAttr);
-    else
-        s32Ret = g_pstSysModRefDbgParam->MI_SYS_Debug_SetChnOutputPortUserFrc(&stChnPort, &stFrcAttr);
-    handle.OnPrintOut(handle, "set %sputPort FRC, Modid:%d, Dev:%d, Chn:%d, Port:%d, eType:%d, eStrategy:%d, u32SrcFrameRate:%d, u32DstFrameRate:%d %s\n", argv[2], stChnPort.eModId, stChnPort.u32DevId, stChnPort.u32ChnId, stChnPort.u32PortId, stFrcAttr.eType, stFrcAttr.eStrategy, stFrcAttr.u32SrcFrameRate, stFrcAttr.u32DstFrameRate, s32Ret ? "fail" : "success");
+    stChnPort.eModId          = au32Port[0];
+    stChnPort.u32DevId        = au32Port[1];
+    stChnPort.u32ChnId        = au32Port[2];
+    stChnPort.u32PortId       = au32Port[4];
+    stFrcAttr.eType           = au32Attr[0];
+    stFrcAttr.eStrategy       = au32Attr[1];
+    stFrcAttr.u32SrcFrameRate = au32Attr[2];
+    stFrcAttr.u32DstFrameRate = au32Attr[3];
+    s32Ret = bInput ? g_pstSysModRefDbgParam->MI_SYS_Debug_SetInputPortFrc(&stChnPort, &stFrcAttr)
+                    : g_pstSysModRefDbgParam->MI_SYS_Debug_SetChnOutputPortUserFrc(&stChnPort, &stFrcAttr);
+    handle.OnPrintOut(handle, "set %sputPort FRC, Modid:%d, Dev:%d, Chn:%d, Port:%d, eType:%d, eStrategy:%d, u32SrcFrameRate:%d, "
+                      "u32DstFrameRate:%d %s\n", argv[2], stChnPort.eModId, stChnPort.u32DevId, stChnPort.u32ChnId, stChnPort.u32PortId,
+                      stFrcAttr.eType, stFrcAttr.eStrategy, stFrcAttr.u32SrcFrameRate, stFrcAttr.u32DstFrameRate,
+                      s32Ret ? "fail" : "success");
     return s32Ret;
 }
 
-MI_S32 _MI_SYS_Cmd_DebugFrc(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+static MI_S32 _MI_SYS_Cmd_DebugFrc(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    if (_MI_SYS_DEBUG_ArgIs(argv[1], "disable") || _MI_SYS_DEBUG_ArgIs(argv[1], "enable"))
-        return _MI_SYS_DEBUG_SwitchInputPortFrc(handle, argc, argv);
-    if (_MI_SYS_DEBUG_ArgIs(argv[1], "attr"))
-        return _MI_SYS_DEBUG_SetFrcAttr(handle, argc, argv);
-    return _MI_SYS_Cmd_FrameRateEnableFrc(handle, u8DevId, argc, argv, pUsrData);
+    MI_BOOL bDisable = !strcmp((char *)argv[1], "disable");
+    MI_S32 s32Ret;
+
+    if (bDisable || !strcmp((char *)argv[1], "enable"))
+    {
+        s32Ret = _MI_SYS_DEBUG_SwitchInputPortFrc(handle, argc, argv, bDisable);
+    }
+    else if (!strcmp((char *)argv[1], "attr"))
+    {
+        s32Ret = _MI_SYS_DEBUG_SetFrcAttr(handle, argc, argv);
+    }
+    else
+    {
+        s32Ret = _MI_SYS_DEBUG_SwitchDebugFrc(handle, argc, argv);
+    }
+    if (s32Ret)
+    {
+        handle.OnPrintOut(handle, "one of these is needed:\n"
+                          " debug_frc on [Modid] [Devid] [Chnid] [Passid] [Portid] [in/out]\n"
+                          " debug_frc off\n"
+                          " debug_frc disable/enable [Modid] [Devid] [Chnid] [Passid] [Portid]\n"
+                          " debug_frc attr in/out [Modid] [Devid] [Chnid] [Passid] [Portid] [eType] [eStrategy] [SrcFrameRate] [DstFrameRate]\n");
+    }
+    return s32Ret;
 }
 
 static MI_S32 _MI_SYS_Cmd_ProcShowThreads(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    if (argc != 1)
-    {
-        handle.OnPrintOut(handle, "input parameters are wrong!\nShow thread info:echo show_threads > /proc/mi_modules/mi_sys/mi_sys0\n");
-        return MI_ERR_SYS_ILLEGAL_PARAM;
-    }
     MI_SYS_ShowAllTask();
     return MI_SUCCESS;
 }
 
 static MI_S32 _MI_SYS_Cmd_MaskLocalIrq(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_U32 u32DelayUs;
+    CamOsTimespec_t stStart;
+    CamOsTimespec_t stNow;
     CamOsSpinlock_t stLock;
-    CamOsTimespec_t stStart, stNow;
+    MI_U32 u32DelayUs;
 
-    if (argc < 2)
+    if (!MI_DEBUG_ParseNum((char *)argv[1], SYS_DEBUG_IRQ_OFF_US_MAX, &u32DelayUs))
     {
-        handle.OnPrintOut(handle, "input parameters are wrong!\nEx:echo mask_local_irq [DelayTimeUs] > /proc/mi_modules/mi_sys/mi_sys0\n");
         return MI_ERR_SYS_ILLEGAL_PARAM;
     }
-    u32DelayUs = _MI_SYS_DEBUG_ArgToU32(argv[1]);
     CamOsSpinInit(&stLock);
     CamOsGetMonotonicTime(&stStart);
     CamOsSpinLockIrqSave(&stLock);
     do
+    {
         CamOsGetMonotonicTime(&stNow);
-    while ((MI_U32)((MI_S32)(stNow.nSec - stStart.nSec) * 1000000 + (MI_S32)div64_s64(stNow.nNanoSec, 1000) - (MI_S32)div64_s64(stStart.nNanoSec, 1000)) <= u32DelayUs);
+    } while (CamOsTimeDiff(&stStart, &stNow, CAM_OS_TIME_DIFF_US) <= u32DelayUs);
     CamOsSpinUnlockIrqRestore(&stLock);
     return MI_SUCCESS;
 }
@@ -351,7 +393,7 @@ static MI_S32 _MI_SYS_Cmd_SramInfo(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, 
     struct CamOsListHead_t *pstNode;
     MI_SYS_ModDev_t *pstModDev;
     MI_SYS_DevRamInfo_t *pstRam;
-    char szModName[24];
+    char szModName[SYS_DEBUG_MOD_NAME_LEN];
 
     CamOsRwsemDownRead(&g_pstSysModRefDbgParam->g_miSysGlobalDevListRwSemlock);
     handle.OnPrintOut(handle, "Dump Sram Info:\n");
@@ -359,7 +401,6 @@ static MI_S32 _MI_SYS_Cmd_SramInfo(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, 
     CAM_OS_LIST_FOR_EACH(pstNode, &g_pstSysModRefDbgParam->g_miSysGlobalDevList)
     {
         pstModDev = _MI_SYS_DEBUG_NodeToModDev(pstNode);
-        MI_BUG_ON(591, !pstModDev);
         pstRam = &pstModDev->stDevRamInfo;
         if (pstRam->phyRamAddr == (MI_PHY)-1)
             continue;
@@ -373,7 +414,6 @@ static MI_S32 _MI_SYS_Cmd_SramInfo(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, 
     CAM_OS_LIST_FOR_EACH(pstNode, &g_pstSysModRefDbgParam->g_miSysGlobalDevList)
     {
         pstModDev = _MI_SYS_DEBUG_NodeToModDev(pstNode);
-        MI_BUG_ON(610, !pstModDev);
         pstRam = &pstModDev->stDevRamInfo;
         if (pstRam->stUsePreDevRaminfo.phyRamAddr == (MI_PHY)-1)
             continue;
@@ -388,135 +428,109 @@ static MI_S32 _MI_SYS_Cmd_SramInfo(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, 
 
 static MI_S32 _MI_SYS_Cmd_SetOuputPortDepth(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_U8 u8ModId = E_MI_MODULE_ID_MAX;
-    MI_U32 u32DevId = 0, u32ChnId = 0, u32PassId = 0, u32PortId = 0;
-    MI_U32 u32UserFrameDepth = 0, u32BufQueueDepth = 0;
-    MI_SYS_ModDev_t *pstModDev;
-    MI_SYS_ChnPass_t *pstChnPass;
+    static const MI_U32 au32Max[]   = {U8_MAX, U8_MAX};
+    MI_SYS_OutputPort_t *pstOutput = _MI_SYS_DEBUG_ArgOutputPort(handle, &argv[1]);
+    MI_U32 au32Val[ARRAY_SIZE(au32Max)];
 
-    if (argc < 8)
-        goto usage;
-    u8ModId = _MI_SYS_DEBUG_ArgToU32(argv[1]);
-    u32DevId = _MI_SYS_DEBUG_ArgToU32(argv[2]);
-    u32ChnId = _MI_SYS_DEBUG_ArgToU32(argv[3]);
-    u32PassId = _MI_SYS_DEBUG_ArgToU32(argv[4]);
-    u32PortId = _MI_SYS_DEBUG_ArgToU32(argv[5]);
-    u32UserFrameDepth = _MI_SYS_DEBUG_ArgToU32(argv[6]);
-    u32BufQueueDepth = _MI_SYS_DEBUG_ArgToU32(argv[7]);
-
-    if (u8ModId >= E_MI_MODULE_ID_MAX)
-        goto usage;
-    pstModDev = _MI_SYS_DEBUG_GetModDevInfoById(u8ModId, u32DevId);
-    if (!pstModDev || u32ChnId >= pstModDev->u16DevChnNum || u32PassId >= pstModDev->u8DevPassNum)
-        goto usage;
-    pstChnPass = &pstModDev->astDevChn[u32ChnId].astChnPass[u32PassId];
-    if (u32PortId >= pstChnPass->u8OutputPortNum)
-        goto usage;
-    pstChnPass->pstOutputPorts[u32PortId].u8UsrFifoCount = u32UserFrameDepth;
-    pstChnPass->pstOutputPorts[u32PortId].u8OutputPortBufCntQuota = u32BufQueueDepth;
+    if (!pstOutput || !MI_DEBUG_ParseNums(&argv[1 + SYS_DEBUG_PORT_ARGS], ARRAY_SIZE(au32Max), au32Max, au32Val))
+    {
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
+    pstOutput->u8UsrFifoCount          = au32Val[0];
+    pstOutput->u8OutputPortBufCntQuota = au32Val[1];
     return MI_SUCCESS;
-
-usage:
-    handle.OnPrintOut(handle, "input parameters are wrong!\narg[1] = %d ,arg[2] = %d , arg[3] = %d , arg[4] = %d , arg[5] = %d , arg[6] = %d , arg[7] = %d \nEx:echo set_ouputport_depth [Modid] [Devid] [Chnid] [Passid] [Portid] u32UserFrameDepth u32BufQueueDepth > /proc/mi_modules/mi_sys/mi_sys0 \n", u8ModId, u32DevId, u32ChnId, u32PassId, u32PortId, u32UserFrameDepth, u32BufQueueDepth);
-    return MI_ERR_SYS_ILLEGAL_PARAM;
 }
 
 static MI_S32 _MI_SYS_Cmd_SetModuleDevWorkThreadPriority(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_U8 u8ModId = E_MI_MODULE_ID_MAX;
-    MI_U32 u32DevId = 0;
-    MI_U32 u32Priority = 0;
+    static const MI_U32 au32Max[] = {E_MI_MODULE_ID_MAX - 1, S32_MAX, 100};
     MI_SYS_ModDev_t *pstModDev;
     MI_SYS_DevPass_t *pstDevPass;
-    MI_S32 i;
+    MI_U32 au32Val[ARRAY_SIZE(au32Max)];
+    MI_U32 i;
 
-    if (argc < 4)
-        goto usage;
-    u8ModId = _MI_SYS_DEBUG_ArgToU32(argv[1]);
-    u32DevId = _MI_SYS_DEBUG_ArgToU32(argv[2]);
-    u32Priority = _MI_SYS_DEBUG_ArgToU32(argv[3]);
-
-    if (u8ModId >= E_MI_MODULE_ID_MAX)
-        goto usage;
-    if (u8ModId == E_MI_MODULE_ID_SYS)
+    if (!MI_DEBUG_ParseNums(&argv[1], ARRAY_SIZE(au32Max), au32Max, au32Val))
     {
-        CamOsThreadChangePriorityByPid(u32DevId, u32Priority);
-        return MI_SUCCESS;
+        return MI_ERR_SYS_ILLEGAL_PARAM;
     }
-    pstModDev = _MI_SYS_DEBUG_GetModDevInfoById(u8ModId, u32DevId);
-    if (!pstModDev)
-        goto usage;
-    if (u32Priority >= 100)
-        u32Priority = 100;
-    for (i = 0; i < pstModDev->u8DevPassNum; i++)
+    if (au32Val[0] == E_MI_MODULE_ID_SYS)
+    {
+        return CamOsThreadChangePriorityByPid(au32Val[1], au32Val[2]) == CAM_OS_OK ? MI_SUCCESS : MI_ERR_SYS_ILLEGAL_PARAM;
+    }
+    pstModDev = _MI_SYS_DEBUG_ArgModDev(handle, &argv[1]);
+    for (i = 0; pstModDev && i < pstModDev->u8DevPassNum; i++)
     {
         pstDevPass = &pstModDev->pstDevPasses[i];
         if (pstDevPass->main_worker_thread_handle)
-            CamOsThreadChangePriority(pstDevPass->main_worker_thread_handle, u32Priority);
-        pstDevPass = &pstModDev->pstDevPasses[i];
+        {
+            CamOsThreadChangePriority(pstDevPass->main_worker_thread_handle, au32Val[2]);
+        }
         if (pstDevPass->async_output_thread_handle)
-            CamOsThreadChangePriority(pstDevPass->async_output_thread_handle, u32Priority);
+        {
+            CamOsThreadChangePriority(pstDevPass->async_output_thread_handle, au32Val[2]);
+        }
     }
     return MI_SUCCESS;
-
-usage:
-    handle.OnPrintOut(handle, "input parameters are wrong!\narg[1] = %d ,arg[2] = %d , arg[3] = %d \nEx :echo set_thread_priority [Modid] [Devid] [u32Priority] > /proc/mi_modules/mi_sys/mi_sys0 \n", u8ModId, u32DevId, u32Priority);
-    return MI_ERR_SYS_ILLEGAL_PARAM;
 }
 
-static MI_U64 _MI_SYS_DEBUG_ParseModuleMask(MI_U8 *pu8List)
+static MI_BOOL _MI_SYS_DEBUG_ParseModuleMask(MI_U8 *pu8List, MI_U64 *pu64Mask)
 {
     char *szList = (char *)pu8List;
     char *szItem;
-    char *szEnd = NULL;
-    MI_U64 u64Mask = 0;
-    MI_U64 u64ModId;
-    MI_S32 i;
+    MI_U32 u32ModId;
 
-    for (i = 0; i < SYS_DEBUG_MMU_MOD_MAX; i++)
+    *pu64Mask = 0;
+    while ((szItem = CamOsStrsep(&szList, ",")) != NULL)
     {
-        szItem = CamOsStrsep(&szList, ",");
-        if (!szItem)
-            break;
-        u64ModId = CamOsStrtoul(szItem, &szEnd, 0);
-        CamOsPrintf("index: %d module_id :%llu\n", i, u64ModId);
-        if (u64ModId < E_MI_MODULE_ID_MAX)
-            u64Mask |= 1ULL << u64ModId;
+        if (!MI_DEBUG_ParseNum(szItem, E_MI_MODULE_ID_MAX - 1, &u32ModId))
+        {
+            return FALSE;
+        }
+        *pu64Mask |= 1ULL << u32ModId;
     }
-    return u64Mask;
+    return TRUE;
 }
 
 static MI_S32 _MI_SYS_Cmd_DebugMmu(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_U32 u32Flag = 0;
+    static const MI_U32 au32Max[] = {1, 1, 1};
+    MI_U32 au32Val[]              = {0, 1, 1};
+    MI_U64 u64Mask                = U32_MAX;
+    MI_U32 u32Flag                = 0;
 
-    if (argc < 3)
+    if (strcmp((char *)argv[1], "debug_log")
+        || !MI_DEBUG_ParseNums(&argv[2], min_t(MI_U32, argc - 2, ARRAY_SIZE(au32Max)), au32Max, au32Val)
+        || (argc > 5 && !_MI_SYS_DEBUG_ParseModuleMask(argv[5], &u64Mask)))
     {
-        handle.OnPrintOut(handle, "input parameters are wrong!\nEx :echo debug_mmu debug_log [enable/disable] [enable/disable free] [enable/disable alloc] [module id list] > /proc/mi_modules/mi_sys/mi_sys0\n");
         return MI_ERR_SYS_ILLEGAL_PARAM;
     }
-    if (CamOsStrncmp((char *)argv[1], "debug_log", sizeof("debug_log")))
-        return MI_SUCCESS;
-
-    if (CamOsStrtoul((char *)argv[2], NULL, 0))
-        u32Flag = SYS_DEBUG_MMU_LOG_ENABLE | SYS_DEBUG_MMU_LOG_FREE | SYS_DEBUG_MMU_LOG_ALLOC;
-    g_pstSysModRefDbgParam->g_u64ModulePrintLog = u32Flag ? 0xffffffff : 0;
-    if (u32Flag)
+    if (au32Val[0])
     {
-        if (argc > 3 && !CamOsStrtoul((char *)argv[3], NULL, 0))
-            u32Flag &= ~SYS_DEBUG_MMU_LOG_FREE;
-        if (argc > 4 && !CamOsStrtoul((char *)argv[4], NULL, 0))
-            u32Flag &= ~SYS_DEBUG_MMU_LOG_ALLOC;
-        if (argc > 5)
-            g_pstSysModRefDbgParam->g_u64ModulePrintLog = _MI_SYS_DEBUG_ParseModuleMask(argv[5]);
+        u32Flag = SYS_DEBUG_MMU_LOG_ENABLE | (au32Val[1] ? SYS_DEBUG_MMU_LOG_FREE : 0) | (au32Val[2] ? SYS_DEBUG_MMU_LOG_ALLOC : 0);
     }
+    g_pstSysModRefDbgParam->g_u64ModulePrintLog = u32Flag ? u64Mask : 0;
     CamOsAtomicSet(&g_pstSysModRefDbgParam->g_atomMmuPrintLog, u32Flag);
     return MI_SUCCESS;
 }
 
-static inline MI_BOOL _MI_SYS_DEBUG_IsChunkNamed(MI_SYS_Chunk_Info_t *pstChunk, char *bufName)
+static MI_BOOL _MI_SYS_DEBUG_FindChunk(MI_SYS_Chunk_Mgr_t *pstMgr, const char *szName, const MI_U32 *pu32Offset, MI_U32 u32Skip,
+                                       unsigned long *pulOffset)
 {
-    return pstChunk->used && CamOsStrncmp(pstChunk->buf_name, bufName, CamOsStrlen(bufName) + 1) == 0;
+    MI_SYS_Chunk_Info_t *pstChunk;
+    MI_BOOL bFound = FALSE;
+
+    CamOsTsemDown(&pstMgr->semlock);
+    for (pstChunk = pstMgr->chunks; pstChunk && !bFound; pstChunk = pstChunk->next)
+    {
+        if (!pstChunk->used || strcmp(pstChunk->buf_name, szName) || (pu32Offset && pstChunk->offset != *pu32Offset) || u32Skip-- > 0)
+        {
+            continue;
+        }
+        *pulOffset = pstChunk->offset;
+        bFound     = TRUE;
+    }
+    CamOsTsemUp(&pstMgr->semlock);
+    return bFound;
 }
 
 static void _MI_SYS_DEBUG_DropPoolBufHandle(MI_SYS_DevChnPrivateMMAHeap_t *pstHeap, MI_PHY phyAddr)
@@ -536,295 +550,236 @@ static void _MI_SYS_DEBUG_DropPoolBufHandle(MI_SYS_DevChnPrivateMMAHeap_t *pstHe
     }
 }
 
-static MI_S32 _FreeFromChunkMgr(MI_SYS_Chunk_Mgr_t *pst_chunk_mgr, char *bufName, MI_BOOL bDevChnPool)
+static MI_U32 _MI_SYS_DEBUG_FreeFromPool(MI_SYS_Chunk_Mgr_t *pstMgr, const char *szName, const MI_U32 *pu32Offset)
 {
-    MI_SYS_Chunk_Info_t *pstChunk;
+    MI_SYS_DevChnPrivateMMAHeap_t *pstHeap = CAM_OS_CONTAINER_OF(pstMgr, MI_SYS_DevChnPrivateMMAHeap_t, privheap_chunk_mgr);
+    unsigned long ulOffset;
+    MI_U32 u32Cnt;
 
-    if (bDevChnPool)
+    for (u32Cnt = 0; _MI_SYS_DEBUG_FindChunk(pstMgr, szName, pu32Offset, 0, &ulOffset); u32Cnt++)
     {
-        for (pstChunk = pst_chunk_mgr->chunks; pstChunk; pstChunk = pstChunk->next)
-        {
-            MI_SYS_DevChnPrivateMMAHeap_t *pstHeap = CAM_OS_CONTAINER_OF(pst_chunk_mgr, MI_SYS_DevChnPrivateMMAHeap_t, privheap_chunk_mgr);
-            MI_PHY phyAddr;
-
-            if (!_MI_SYS_DEBUG_IsChunkNamed(pstChunk, bufName))
-                continue;
-            phyAddr = pstHeap->u64DevPrivHeapBasePA + pstChunk->offset;
-            _MI_SYS_DEBUG_DropPoolBufHandle(pstHeap, phyAddr);
-            g_pstSysModRefDbgParam->MI_SYS_Debug_Chunk_Free(pst_chunk_mgr, phyAddr - pstHeap->u64DevPrivHeapBasePA);
-        }
+        _MI_SYS_DEBUG_DropPoolBufHandle(pstHeap, pstHeap->u64DevPrivHeapBasePA + ulOffset);
+        g_pstSysModRefDbgParam->MI_SYS_Debug_Chunk_Free(pstMgr, ulOffset);
     }
-    else
-    {
-        for (pstChunk = pst_chunk_mgr->chunks; pstChunk; pstChunk = pstChunk->next)
-        {
-            MI_SYS_Mma_Allocator_t *pstAllocator = CAM_OS_CONTAINER_OF(pst_chunk_mgr, MI_SYS_Mma_Allocator_t, chunk_mgr);
-            MI_PHY phyAddr;
-
-            if (!_MI_SYS_DEBUG_IsChunkNamed(pstChunk, bufName))
-                continue;
-            phyAddr = CamOsMemPhysToMiu(pstAllocator->heap_base_cpu_bus_addr + pstChunk->offset);
-            DBG_INFO(859, "ready to free:phyAddr = 0x%llx, chunk->offset = 0x%lx.\n", phyAddr, pstChunk->offset);
-            g_mi_sys_internal_apis.mi_sys_MMA_Free(phyAddr);
-            DBG_ENTER(861, "");
-        }
-    }
-    return MI_SUCCESS;
+    return u32Cnt;
 }
 
-static MI_S32 _FreeFromAllocator(MI_SYS_Mma_Allocator_t *pst_mma_allocator, char *bufName)
+static MI_U32 _MI_SYS_DEBUG_FreeFromHeap(MI_SYS_Mma_Allocator_t *pstAllocator, const char *szName, const MI_U32 *pu32Offset)
 {
-    struct CamOsListHead_t *pstNode;
     MI_SYS_Chunk_Mgr_t *pstChildMgr;
+    struct CamOsListHead_t *pstNode;
+    unsigned long ulOffset;
+    MI_U32 u32Failed = 0;
+    MI_U32 u32Cnt    = 0;
 
-    DBG_INFO(906, "heap_name:%s.\n", pst_mma_allocator->heap_name);
-    _FreeFromChunkMgr(&pst_mma_allocator->chunk_mgr, bufName, FALSE);
-    CAM_OS_LIST_FOR_EACH(pstNode, &pst_mma_allocator->chunk_mgr.children_list)
+    while (_MI_SYS_DEBUG_FindChunk(&pstAllocator->chunk_mgr, szName, pu32Offset, u32Failed, &ulOffset))
+    {
+        if (g_mi_sys_internal_apis.mi_sys_MMA_Free(CamOsMemPhysToMiu(pstAllocator->heap_base_cpu_bus_addr + ulOffset)))
+        {
+            u32Failed++;
+            continue;
+        }
+        u32Cnt++;
+    }
+    CAM_OS_LIST_FOR_EACH(pstNode, &pstAllocator->chunk_mgr.children_list)
     {
         pstChildMgr = CAM_OS_CONTAINER_OF(pstNode, MI_SYS_Chunk_Mgr_t, children_list);
         MI_BUG_ON(911, pstChildMgr->magic != __MI_SYS_CHUNK_MAGIC_NUM__);
-        MI_BUG_ON(912, !pstChildMgr->length);
-        _FreeFromChunkMgr(pstChildMgr, bufName, TRUE);
+        u32Cnt += _MI_SYS_DEBUG_FreeFromPool(pstChildMgr, szName, pu32Offset);
     }
-    return MI_SUCCESS;
-}
-
-static MI_S32 _MI_SYS_Cmd_FreeBufFromMma(char *bufName, long unsigned int offset)
-{
-    struct CamOsListHead_t *pstNode, *pstNext, *pstChild;
-    MI_SYS_Mma_Allocator_t *pstAllocator;
-
-    CamOsTsemDown(&g_pstSysModRefDbgParam->g_mmaListSemlock);
-    DBG_INFO(924, "free buf[%s].\n", bufName);
-    CAM_OS_LIST_FOR_EACH_SAFE(pstNode, pstNext, g_pstSysModRefDbgParam->p_stmmaHeapList)
-    {
-        pstAllocator = CAM_OS_CONTAINER_OF(pstNode, MI_SYS_Mma_Allocator_t, list);
-        MI_BUG_ON(928, !pstAllocator);
-        DBG_INFO(929, "%s %d, %s\n", __FUNCTION__, 929, pstAllocator->heap_name);
-        _FreeFromAllocator(pstAllocator, bufName);
-        CAM_OS_LIST_FOR_EACH(pstChild, &pstAllocator->children_list)
-            _FreeFromAllocator(CAM_OS_CONTAINER_OF(pstChild, MI_SYS_Mma_Allocator_t, list), bufName);
-    }
-    CamOsTsemUp(&g_pstSysModRefDbgParam->g_mmaListSemlock);
-    return MI_SUCCESS;
+    return u32Cnt;
 }
 
 static MI_S32 _MI_SYS_Cmd_FreeBuf(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    unsigned long offset = 0;
+    const char *szName = (char *)argv[1];
+    MI_SYS_Mma_Allocator_t *pstAllocator;
+    struct CamOsListHead_t *pstNode;
+    struct CamOsListHead_t *pstChild;
+    MI_U32 *pu32Offset = NULL;
+    MI_U32 u32Cnt      = 0;
+    MI_U32 u32Offset;
 
-    if (argc != 2 && argc != 3)
+    if (argc > 2)
     {
-        handle.OnPrintOut(handle, "input parameters are wrong!\nargc : %d\nEx :\n1. echo free_buf CmdBuf@0 > /proc/mi_modules/mi_sys/mi_sys0 \n2. echo echo free_buf CmdBuf@0  0x341000 > /proc/mi_modules/mi_sys/mi_sys0\n", argc);
-        return MI_SUCCESS;
+        if (!MI_DEBUG_ParseNum((char *)argv[2], U32_MAX, &u32Offset))
+        {
+            return MI_ERR_SYS_ILLEGAL_PARAM;
+        }
+        pu32Offset = &u32Offset;
     }
-    if (argc == 3)
+    CamOsTsemDown(&g_pstSysModRefDbgParam->g_mmaListSemlock);
+    CAM_OS_LIST_FOR_EACH(pstNode, g_pstSysModRefDbgParam->p_stmmaHeapList)
     {
-        offset = CamOsStrtoul((char *)argv[2], NULL, 0);
-        DBG_INFO(962, "offset:0x%lx.\n", offset);
+        pstAllocator = CAM_OS_CONTAINER_OF(pstNode, MI_SYS_Mma_Allocator_t, list);
+        u32Cnt += _MI_SYS_DEBUG_FreeFromHeap(pstAllocator, szName, pu32Offset);
+        CAM_OS_LIST_FOR_EACH(pstChild, &pstAllocator->children_list)
+        {
+            u32Cnt += _MI_SYS_DEBUG_FreeFromHeap(CAM_OS_CONTAINER_OF(pstChild, MI_SYS_Mma_Allocator_t, list), szName, pu32Offset);
+        }
     }
-    return _MI_SYS_Cmd_FreeBufFromMma((char *)argv[1], offset);
+    CamOsTsemUp(&g_pstSysModRefDbgParam->g_mmaListSemlock);
+    handle.OnPrintOut(handle, "%d buffers freed\n", u32Cnt);
+    return MI_SUCCESS;
 }
 
-static MI_U32 _AllocSzie_Change(MI_U32 u32AllocSize, char c)
+static MI_S32 _MI_SYS_DEBUG_AllocFromHeap(MI_SYS_DEBUG_HANDLE_t handle, MI_SYS_ModDev_t *pstModDev, MI_S32 s32ChnId, MI_U8 *pu8Heap,
+                                          MI_U8 *pu8Name, MI_U8 *pu8Size)
 {
-    if (c == 'k' || c == 'K')
-        return u32AllocSize << 10;
-    if (c == 'm' || c == 'M')
-        return u32AllocSize << 20;
-    return u32AllocSize;
-}
+    MI_SYS_AllocInfo_t stAllocInfo;
+    MI_U8 au8Heap[SYS_DEBUG_NAME_LEN];
+    MI_U8 au8Name[SYS_DEBUG_NAME_LEN];
+    MI_BOOL bAnyHeap = !strcmp((char *)pu8Heap, "NULL");
+    MI_PHY phyAddr   = 0;
+    MI_U32 u32Size;
+    MI_S32 s32Ret;
 
-static inline MI_U32 _MI_SYS_DEBUG_ArgToSize(MI_U8 *pu8Arg)
-{
-    char *szEnd = NULL;
-    MI_U32 u32Size = CamOsStrtoul((char *)pu8Arg, &szEnd, 0);
-
-    return _AllocSzie_Change(u32Size, *szEnd);
-}
-
-static MI_S32 _MI_SYS_Mma_PrivateDevChnHeapAlloc2(MI_ModuleId_e eModule, MI_U8 u8DevId, MI_S32 s32ChnId, MI_U8 *u8MmaName, MI_U8 *u8BufName, MI_U32 u32blkSize, MI_PHY *phyAddr, MI_SYS_AllocInfo_t *pstAllocInfo)
-{
-    MI_SYS_ModDev_t *pstModDev = _MI_SYS_DEBUG_GetModDevInfoById(eModule, u8DevId);
-
-    if (!pstModDev)
+    if (!pstModDev || !_MI_SYS_DEBUG_ArgName(handle, pu8Heap, au8Heap) || !_MI_SYS_DEBUG_ArgName(handle, pu8Name, au8Name)
+        || !_MI_SYS_DEBUG_ArgSize(handle, pu8Size, &u32Size))
     {
-        DBG_ERR(1002, "The pstModDev is NULL!!!\n");
-        return MI_ERR_SYS_UNEXIST;
+        return MI_ERR_SYS_ILLEGAL_PARAM;
     }
-    MI_BUG_ON(1005, pstModDev->u32MagicNumber != __MI_SYS_MAGIC_NUM__);
-    return g_mi_sys_internal_apis.mi_sys_PrivateDevChnHeapAlloc2(pstModDev, s32ChnId, u8MmaName, u8BufName, u32blkSize, phyAddr, pstAllocInfo);
+    CamOsMemset(&stAllocInfo, 0, sizeof(stAllocInfo));
+    stAllocInfo.u32Align = 0x1000;
+    s32Ret = g_mi_sys_internal_apis.mi_sys_PrivateDevChnHeapAlloc2(pstModDev, s32ChnId, bAnyHeap ? NULL : au8Heap, au8Name, u32Size, &phyAddr,
+                                                                  &stAllocInfo);
+    if (s32Ret)
+    {
+        handle.OnPrintOut(handle, "buf alloc error:%x.\n", s32Ret);
+    }
+    return s32Ret;
 }
 
 static MI_S32 _MI_SYS_Cmd_AllocBuf(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_U8 au8BufName[SYS_DEBUG_NAME_LEN] = {0};
-    MI_U8 au8MmaName[SYS_DEBUG_NAME_LEN] = {0};
+    MI_U8 au8Name[SYS_DEBUG_NAME_LEN];
     MI_PHY phyAddr = 0;
-    char *szEnd = NULL;
-    MI_SYS_AllocInfo_t stAllocInfo;
-    MI_U32 u32AllocSize;
+    MI_U32 u32Size;
     MI_S32 s32Ret;
 
-    CamOsMemset(&stAllocInfo, 0, sizeof(stAllocInfo));
-    stAllocInfo.u32Align = 0x1000;
-    switch (argc)
+    if (argc > 3)
     {
-        case 2:
-            u32AllocSize = CamOsStrtoul((char *)argv[1], &szEnd, 0);
-            u32AllocSize = _AllocSzie_Change(u32AllocSize, *szEnd);
-            DBG_INFO(1037, "u32AllocSize = 0x%lx, endptr[0] = %d.\n", (unsigned long)u32AllocSize, *szEnd);
-            CamOsSprintf((char *)au8BufName, "%s%d", "DebugBuf_", g_u32AllocBufCnt);
-            s32Ret = g_mi_sys_internal_apis.mi_sys_MMA_Alloc(NULL, au8BufName, u32AllocSize, &phyAddr);
-            if (s32Ret)
-                handle.OnPrintOut(handle, "buf alloc error:%lx.\n", (unsigned long)s32Ret);
-            else
-                g_u32AllocBufCnt++;
-            return s32Ret;
-        case 3:
-            if (CamOsStrlen((char *)argv[1]) > SYS_DEBUG_NAME_LEN)
-                return MI_SUCCESS;
-            _MI_SYS_DEBUG_CopyArg(au8BufName, argv[1]);
-            u32AllocSize = _MI_SYS_DEBUG_ArgToSize(argv[2]);
-            s32Ret = g_mi_sys_internal_apis.mi_sys_MMA_Alloc(NULL, au8BufName, u32AllocSize, &phyAddr);
-            if (s32Ret)
-                handle.OnPrintOut(handle, "buf alloc error:%lx.\n", (unsigned long)s32Ret);
-            return s32Ret;
-        case 4:
-            if (CamOsStrlen((char *)argv[1]) > SYS_DEBUG_NAME_LEN || CamOsStrlen((char *)argv[2]) > SYS_DEBUG_NAME_LEN)
-                return MI_SUCCESS;
-            _MI_SYS_DEBUG_CopyArg(au8MmaName, argv[1]);
-            _MI_SYS_DEBUG_CopyArg(au8BufName, argv[2]);
-            u32AllocSize = _MI_SYS_DEBUG_ArgToSize(argv[3]);
-            s32Ret = _MI_SYS_Mma_PrivateDevChnHeapAlloc2(E_MI_MODULE_ID_SYS, 0, 0, au8MmaName, au8BufName, u32AllocSize, &phyAddr, &stAllocInfo);
-            if (s32Ret)
-                handle.OnPrintOut(handle, "buf alloc error:%d.\n", s32Ret);
-            return s32Ret;
-        default:
-            handle.OnPrintOut(handle, "input parameters are wrong!\nargc : %d\nEx :\n1. echo alloc_buf 1024 > /proc/mi_modules/mi_sys/mi_sys0 \n2. echo alloc_buf CmdBuf@0 1024 > /proc/mi_modules/mi_sys/mi_sys0\n3. echo alloc_buf mma_heap_name0 CmdBuf@0 1024 > /proc/mi_modules/mi_sys/mi_sys0\n", argc);
-            return MI_SUCCESS;
+        return _MI_SYS_DEBUG_AllocFromHeap(handle, _MI_SYS_DEBUG_GetModDev(E_MI_MODULE_ID_SYS, 0), 0, argv[1], argv[2], argv[3]);
     }
+    CamOsSnprintf((char *)au8Name, sizeof(au8Name), "DebugBuf_%d", g_u32AllocBufCnt);
+    if (!_MI_SYS_DEBUG_ArgSize(handle, argv[argc - 1], &u32Size) || (argc == 3 && !_MI_SYS_DEBUG_ArgName(handle, argv[1], au8Name)))
+    {
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
+    s32Ret = g_mi_sys_internal_apis.mi_sys_MMA_Alloc(NULL, au8Name, u32Size, &phyAddr);
+    if (s32Ret)
+    {
+        handle.OnPrintOut(handle, "buf alloc error:%x.\n", s32Ret);
+        return s32Ret;
+    }
+    if (argc == 2)
+    {
+        g_u32AllocBufCnt++;
+    }
+    return MI_SUCCESS;
 }
 
 static MI_S32 _MI_SYS_Cmd_PrivateDevChnHeapAlloc(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_PHY phyAddr = 0;
-    char *szEnd = NULL;
-    MI_U8 au8BufName[SYS_DEBUG_NAME_LEN] = {0};
-    MI_U8 au8MmaName[SYS_DEBUG_NAME_LEN] = {0};
-    MI_SYS_AllocInfo_t stAllocInfo;
-    MI_ModuleId_e eModId;
-    MI_U8 u8Dev;
-    MI_S16 s16ChnId;
-    MI_U32 u32AllocSize;
+    MI_SYS_ModDev_t *pstModDev = _MI_SYS_DEBUG_ArgModDev(handle, &argv[1]);
+    MI_S32 s32ChnId;
 
-    if (argc != 7)
-        return E_MI_ERR_FAILED;
-    eModId = CamOsStrtoul((char *)argv[1], &szEnd, 0);
-    u8Dev = CamOsStrtoul((char *)argv[2], &szEnd, 0);
-    s16ChnId = CamOsStrtoul((char *)argv[3], &szEnd, 0);
-    if (CamOsStrncmp((char *)argv[4], "NULL", sizeof("NULL")) && CamOsStrlen((char *)argv[4]) < SYS_DEBUG_NAME_LEN)
-        _MI_SYS_DEBUG_CopyArg(au8MmaName, argv[4]);
-    if (CamOsStrlen((char *)argv[5]) > SYS_DEBUG_NAME_LEN)
-        return E_MI_ERR_FAILED;
-    _MI_SYS_DEBUG_CopyArg(au8BufName, argv[5]);
-    u32AllocSize = CamOsStrtoul((char *)argv[6], &szEnd, 0);
-    u32AllocSize = _AllocSzie_Change(u32AllocSize, *szEnd);
-    CamOsMemset(&stAllocInfo, 0, sizeof(stAllocInfo));
-    stAllocInfo.u32Align = 0x1000;
-    DBG_INFO(1132, "eModuleId: %d, u8Devid: %d, s16ChnId:%d, phyAddr:0x%llx\n", eModId, u8Dev, s16ChnId, phyAddr);
-    DBG_INFO(1133, "MMAHeapName: %s, BufName: %s, u32AllocSize:%d.\n", au8MmaName, au8BufName, u32AllocSize);
-    return _MI_SYS_Mma_PrivateDevChnHeapAlloc2(eModId, u8Dev, s16ChnId, au8MmaName[0] ? au8MmaName : NULL, au8BufName, u32AllocSize, &phyAddr, &stAllocInfo);
+    if (!pstModDev || !MI_DEBUG_ParseInt((char *)argv[3], -1, pstModDev->u16DevChnNum - 1, &s32ChnId))
+    {
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
+    return _MI_SYS_DEBUG_AllocFromHeap(handle, pstModDev, s32ChnId, argv[4], argv[5], argv[6]);
 }
 
 static MI_S32 _MI_SYS_Chunk_ReCountMemPeak(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    struct CamOsListHead_t *pstNode, *pstNext;
+    static const MI_U32 au32Max[] = {S32_MAX, S32_MAX};
     MI_SYS_Mma_Allocator_t *pstAllocator;
+    struct CamOsListHead_t *pstNode;
     MI_SYS_Chunk_Mgr_t *pstMgr;
-    MI_U32 u32LowPeak = CamOsStrtoul((char *)argv[2], NULL, 0);
-    MI_U32 u32HighPeak = CamOsStrtoul((char *)argv[3], NULL, 0);
+    MI_BOOL bFound = FALSE;
+    MI_U32 au32Peak[ARRAY_SIZE(au32Max)];
 
+    if (!MI_DEBUG_ParseNums(&argv[2], ARRAY_SIZE(au32Max), au32Max, au32Peak))
+    {
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
     CamOsTsemDown(&g_pstSysModRefDbgParam->g_mmaListSemlock);
-    CAM_OS_LIST_FOR_EACH_SAFE(pstNode, pstNext, g_pstSysModRefDbgParam->p_stmmaHeapList)
+    CAM_OS_LIST_FOR_EACH(pstNode, g_pstSysModRefDbgParam->p_stmmaHeapList)
     {
         pstAllocator = CAM_OS_CONTAINER_OF(pstNode, MI_SYS_Mma_Allocator_t, list);
-        if (CamOsStrncmp(pstAllocator->heap_name, (char *)argv[1], CamOsStrlen((char *)argv[1]) + 1) == 0)
+        if (strcmp(pstAllocator->heap_name, (char *)argv[1]))
+        {
             continue;
+        }
+        bFound = TRUE;
         pstMgr = &pstAllocator->chunk_mgr;
         CamOsTsemDown(&pstMgr->semlock);
         CamOsAtomicSet(&pstMgr->atomHighPeakSize, 0);
         CamOsAtomicSet(&pstMgr->atomLowPeakSize, 0);
-        if (u32LowPeak)
+        if (au32Peak[0])
         {
-            CamOsAtomicSet(&pstMgr->atomUserPrintLowPeakSize, u32LowPeak);
+            CamOsAtomicSet(&pstMgr->atomUserPrintLowPeakSize, au32Peak[0]);
             pstMgr->bPrintLowPeakInfo = TRUE;
         }
-        if (u32HighPeak)
+        if (au32Peak[1])
         {
-            CamOsAtomicSet(&pstMgr->atomUserPrintHighPeakSize, u32HighPeak);
+            CamOsAtomicSet(&pstMgr->atomUserPrintHighPeakSize, au32Peak[1]);
             pstMgr->bPrintHighPeakInfo = TRUE;
         }
         CamOsTsemUp(&pstMgr->semlock);
         break;
     }
     CamOsTsemUp(&g_pstSysModRefDbgParam->g_mmaListSemlock);
-    return MI_SUCCESS;
+    if (!bFound)
+    {
+        handle.OnPrintOut(handle, "there is no heap [%s]\n", argv[1]);
+    }
+    return bFound ? MI_SUCCESS : MI_ERR_SYS_ILLEGAL_PARAM;
 }
 
 static MI_S32 _MI_SYS_Cmd_EnablePrintBacktrace(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    if (argc != 2)
+    MI_U32 u32Enable;
+
+    if (!MI_DEBUG_ParseNum((char *)argv[1], 1, &u32Enable))
     {
-        handle.OnPrintOut(handle, "input parameters are wrong!\nargc : %d\nEx :echo enable_backtrace 1 or 0 > /proc/mi_modules/mi_sys/mi_sys0 \n", argc);
         return MI_ERR_SYS_ILLEGAL_PARAM;
     }
-    g_pstSysModRefDbgParam->g_bEnablePrintBacktrace = _MI_SYS_DEBUG_ArgToU32(argv[1]) ? TRUE : FALSE;
+    g_pstSysModRefDbgParam->g_bEnablePrintBacktrace = u32Enable;
     return MI_SUCCESS;
 }
 
 static MI_S32 _MI_SYS_Cmd_SetInputPortPatternMode(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_U8 u8ModId = E_MI_MODULE_ID_MAX;
-    MI_U32 u32DevId = 0, u32ChnId = 0, u32PassId = 0, u32PortId = 0;
-    MI_U8 bEnable = FALSE;
-    MI_SYS_ModDev_t *pstModDev;
+    MI_SYS_InputPort_t *pstInputPort = _MI_SYS_DEBUG_ArgInputPort(handle, &argv[1]);
+    MI_U32 u32Enable;
 
-    if (argc >= 7)
+    if (!pstInputPort || !MI_DEBUG_ParseNum((char *)argv[6], 1, &u32Enable))
     {
-        u8ModId = _MI_SYS_DEBUG_ArgToU32(argv[1]);
-        u32DevId = _MI_SYS_DEBUG_ArgToU32(argv[2]);
-        u32ChnId = _MI_SYS_DEBUG_ArgToU32(argv[3]);
-        u32PassId = _MI_SYS_DEBUG_ArgToU32(argv[4]);
-        u32PortId = _MI_SYS_DEBUG_ArgToU32(argv[5]);
-        bEnable = _MI_SYS_DEBUG_ArgToU32(argv[6]);
-        pstModDev = _MI_SYS_DEBUG_GetModDevInfoById(u8ModId, u32DevId);
-        if (pstModDev)
-        {
-            pstModDev->astDevChn[u32ChnId].astChnPass[u32PassId].pstInputPorts[u32PortId].bEnablePattern = bEnable ? TRUE : FALSE;
-            return MI_SUCCESS;
-        }
+        return MI_ERR_SYS_ILLEGAL_PARAM;
     }
-    handle.OnPrintOut(handle, "input parameters are wrong argc num =%d!\narg[1] = %d ,arg[2] = %d , arg[3] = %d ,arg[4] = %d,arg[5] = %d,arg[6] = %d \nEx :echo set_inputport_pattern [Modid] [Devid] [ChnId] [PassId] [InputPortId] [bEnable] > /proc/mi_modules/mi_sys/mi_sys0 \n", argc, u8ModId, u32DevId, u32ChnId, u32PassId, u32PortId, bEnable);
-    return MI_ERR_SYS_ILLEGAL_PARAM;
+    pstInputPort->bEnablePattern = u32Enable;
+    return MI_SUCCESS;
 }
 
 static MI_S32 _MI_SYS_Cmd_ShowPrivMmaChunk(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    if (argc != 2)
+    MI_U32 u32Enable;
+
+    if (!MI_DEBUG_ParseNum((char *)argv[1], 1, &u32Enable))
     {
-        handle.OnPrintOut(handle, "input parameters are wrong!\nargc : %d\nEx :echo show_privMma 1 or 0 > /proc/mi_modules/mi_sys/mi_sys0 \n", argc);
         return MI_ERR_SYS_ILLEGAL_PARAM;
     }
-    g_pstSysModRefDbgParam->g_bShowPrivMmaChunk = _MI_SYS_DEBUG_ArgToU32(argv[1]) ? TRUE : FALSE;
+    g_pstSysModRefDbgParam->g_bShowPrivMmaChunk = u32Enable;
     return MI_SUCCESS;
 }
 
-static MI_BOOL _MI_SYS_DEBUG_TimeoutCmdqById(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8CmdqId)
+static MI_BOOL _MI_SYS_DEBUG_TimeoutCmdqById(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32CmdqId)
 {
     struct CamOsListHead_t *pstNode;
-    MI_SYS_ModDev_t *pstModDev;
     struct MI_SYS_Cmdq_Info_s *pstCmdq;
+    MI_SYS_ModDev_t *pstModDev;
     MI_BOOL bFound = FALSE;
     MI_U32 i;
 
@@ -832,211 +787,153 @@ static MI_BOOL _MI_SYS_DEBUG_TimeoutCmdqById(MI_SYS_DEBUG_HANDLE_t handle, MI_U8
     CAM_OS_LIST_FOR_EACH(pstNode, &g_pstSysModRefDbgParam->g_miSysGlobalDevList)
     {
         pstModDev = _MI_SYS_DEBUG_NodeToModDev(pstNode);
-        MI_BUG_ON(1334, !pstModDev);
-        for (i = 0; i < pstModDev->u8DevPassNum; i++)
+        for (i = 0; i < pstModDev->u8DevPassNum && !bFound; i++)
         {
             pstCmdq = pstModDev->pstDevPasses[i].pstLastCmdQ;
-            if (pstCmdq && pstCmdq->s32CmdqId == u8CmdqId)
+            if (pstCmdq && pstCmdq->s32CmdqId == u32CmdqId)
             {
                 pstCmdq->bPollNextFence = TRUE;
                 handle.OnPrintOut(handle, "Mod %d Dev %d Pass %d will cause CMDQ Timeout\n", pstModDev->eModuleId, pstModDev->u8DevId, i);
                 bFound = TRUE;
-                goto out;
             }
         }
+        if (bFound)
+        {
+            break;
+        }
     }
-out:
     CamOsRwsemUpRead(&g_pstSysModRefDbgParam->g_miSysGlobalDevListRwSemlock);
     return bFound;
 }
 
 static MI_S32 _MI_SYS_Cmd_SetCmdqTimeout(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_SYS_ModDev_t *pstModDev;
-    struct MI_SYS_Cmdq_Info_s *pstCmdq;
+    MI_SYS_DevPass_t *pstDevPass;
+    MI_U32 u32CmdqId;
 
-    if (argc == 4)
+    if (argc < 4)
     {
-        MI_U8 u8ModId = _MI_SYS_DEBUG_ArgToU32(argv[1]);
-        MI_U8 u8Dev = _MI_SYS_DEBUG_ArgToU32(argv[2]);
-        MI_U8 u8PassId = _MI_SYS_DEBUG_ArgToU32(argv[3]);
-
-        pstModDev = _MI_SYS_DEBUG_GetModDevInfoById(u8ModId, u8Dev);
-        if (!pstModDev)
+        if (MI_DEBUG_ParseNum((char *)argv[1], U8_MAX, &u32CmdqId) && _MI_SYS_DEBUG_TimeoutCmdqById(handle, u32CmdqId))
         {
-            DBG_WRN(1311, "Not found Mod %d Dev %d\n", u8ModId, u8Dev);
-            goto usage;
-        }
-        pstCmdq = pstModDev->pstDevPasses[u8PassId].pstLastCmdQ;
-        if (!pstCmdq)
-        {
-            DBG_ERR(1318, "Mod %d Dev %d Pass %d does not use CMDQ, or maybe it shares CMDQ with other modules\n", u8ModId, u8Dev, u8PassId);
-            goto usage;
-        }
-        pstCmdq->bPollNextFence = TRUE;
-        handle.OnPrintOut(handle, "Mod %d Dev %d Pass %d will cause CMDQ Timeout\n", u8ModId, u8Dev, u8PassId);
-        return MI_SUCCESS;
-    }
-    if (argc == 2)
-    {
-        MI_U8 u8CmdqId = _MI_SYS_DEBUG_ArgToU32(argv[1]);
-
-        if (_MI_SYS_DEBUG_TimeoutCmdqById(handle, u8CmdqId))
             return MI_SUCCESS;
-        DBG_ERR(1358, "Not found CMDQ %d\n", u8CmdqId);
+        }
+        handle.OnPrintOut(handle, "Not found CMDQ [%s]\n", argv[1]);
+        return MI_ERR_SYS_ILLEGAL_PARAM;
     }
-
-usage:
-    handle.OnPrintOut(handle, "input parameters are wrong!\nargc : %d\nEx0 :echo set_cmdq_timeout [Mod ID] [Dev ID] [Pass ID] > /proc/mi_modules/mi_sys/mi_sys0 \nEx1 :echo set_cmdq_timeout [Cmdq ID] > /proc/mi_modules/mi_sys/mi_sys0 \n", argc);
-    return MI_ERR_SYS_ILLEGAL_PARAM;
+    pstDevPass = _MI_SYS_DEBUG_ArgDevPass(handle, _MI_SYS_DEBUG_ArgModDev(handle, &argv[1]), argv[3]);
+    if (!pstDevPass)
+    {
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
+    if (!pstDevPass->pstLastCmdQ)
+    {
+        handle.OnPrintOut(handle, "Mod %s Dev %s Pass %s does not use CMDQ, or maybe it shares CMDQ with other modules\n", argv[1], argv[2],
+                          argv[3]);
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
+    pstDevPass->pstLastCmdQ->bPollNextFence = TRUE;
+    handle.OnPrintOut(handle, "Mod %s Dev %s Pass %s will cause CMDQ Timeout\n", argv[1], argv[2], argv[3]);
+    return MI_SUCCESS;
 }
 
-static void _MI_SYS_DEBUG_StartMiuBist(MI_U8 argc, MI_U8 **argv)
+static void _MI_SYS_DEBUG_RunMiuBist(const char *szCmd)
 {
-    char *szCmd;
-
-    if (!g_phyMiuBistAddr && !g_u32MiuBistSize)
-    {
-        g_u32MiuBistSize = SYS_DEBUG_MIU_BIST_SIZE;
-        if (argc > 3)
-            g_u32MiuBistSize *= _MI_SYS_DEBUG_ArgToU32(argv[3]);
-        g_mi_sys_internal_apis.mi_sys_MMA_Alloc(NULL, (MI_U8 *)"miu_bist", g_u32MiuBistSize, &g_phyMiuBistAddr);
-    }
-    if (!g_phyMiuBistAddr)
-    {
-        g_u32MiuBistSize = 0;
-        CamOsPrintf("alloc buf %s, size:%x fail\n", "miu_bist", g_u32MiuBistSize);
-        return;
-    }
-    szCmd = argc == 2 ? "MIU_BIST_ALL" : (char *)argv[2];
-    msys_set_miubist("MIU_BIST_OFF", CamOsMemMiuToPhys(g_phyMiuBistAddr), g_u32MiuBistSize);
     msys_set_miubist(szCmd, CamOsMemMiuToPhys(g_phyMiuBistAddr), g_u32MiuBistSize);
     CamOsPrintf("msys_set_miubist(%s, %llx, %x)\n", szCmd, (MI_U64)CamOsMemMiuToPhys(g_phyMiuBistAddr), g_u32MiuBistSize);
 }
 
+static MI_S32 _MI_SYS_DEBUG_StartMiuBist(MI_SYS_DEBUG_HANDLE_t handle, const char *szCmd, MI_U32 u32Size)
+{
+    if (!g_u32MiuBistSize)
+    {
+        if (g_mi_sys_internal_apis.mi_sys_MMA_Alloc(NULL, (MI_U8 *)"miu_bist", u32Size, &g_phyMiuBistAddr))
+        {
+            handle.OnPrintOut(handle, "alloc buf %s, size:%x fail\n", "miu_bist", u32Size);
+            return MI_ERR_SYS_NOMEM;
+        }
+        g_u32MiuBistSize = u32Size;
+    }
+    _MI_SYS_DEBUG_RunMiuBist("MIU_BIST_OFF");
+    _MI_SYS_DEBUG_RunMiuBist(szCmd);
+    return MI_SUCCESS;
+}
+
+static void _MI_SYS_DEBUG_StopMiuBist(void)
+{
+    if (!g_u32MiuBistSize)
+    {
+        return;
+    }
+    _MI_SYS_DEBUG_RunMiuBist("MIU_BIST_OFF");
+    g_mi_sys_internal_apis.mi_sys_MMA_Free(g_phyMiuBistAddr);
+    g_u32MiuBistSize = 0;
+}
+
 static MI_S32 _MI_SYS_Cmd_MiuBist(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_BOOL bOn;
+    MI_U32 u32Mb = 1;
 
-    if (argc < 2)
+    if (!strcmp((char *)argv[1], "off"))
     {
-        handle.OnPrintOut(handle, "input parameters are wrong!\nargc : %d\n", argc);
-        handle.OnPrintOut(handle, "command: echo miu_bist on/off MIU_BIST_CMD [size(MB)] > /proc/mi_modules/mi_sys/mi_sys0\n");
-        handle.OnPrintOut(handle, "Ex :echo miu_bist on MIU_BIST_ALL 16 > /proc/mi_modules/mi_sys/mi_sys0 \n");
-        handle.OnPrintOut(handle, "Ex :echo miu_bist on MIU_BIST_ALL  > /proc/mi_modules/mi_sys/mi_sys0 \n");
-        handle.OnPrintOut(handle, "Ex :echo miu_bist off > /proc/mi_modules/mi_sys/mi_sys0 \n");
-        return MI_ERR_SYS_ILLEGAL_PARAM;
-    }
-    bOn = CamOsStrncmp((char *)argv[1], "on", sizeof("on")) == 0;
-    MI_BUG_ON(1401, (g_phyMiuBistAddr != 0) != (g_u32MiuBistSize != 0));
-    if (bOn)
-    {
-        _MI_SYS_DEBUG_StartMiuBist(argc, argv);
+        _MI_SYS_DEBUG_StopMiuBist();
         return MI_SUCCESS;
     }
-    MI_BUG_ON(1437, (g_phyMiuBistAddr != 0) != (g_u32MiuBistSize != 0));
-    if (g_phyMiuBistAddr && g_u32MiuBistSize)
+    if (strcmp((char *)argv[1], "on") || (argc > 3 && !MI_DEBUG_ParseNum((char *)argv[3], SYS_DEBUG_MIU_BIST_MB, &u32Mb)) || !u32Mb)
     {
-        msys_set_miubist("MIU_BIST_OFF", CamOsMemMiuToPhys(g_phyMiuBistAddr), g_u32MiuBistSize);
-        g_mi_sys_internal_apis.mi_sys_MMA_Free(g_phyMiuBistAddr);
-        CamOsPrintf("msys_set_miubist(%s, %llx, %x)\n", "MIU_BIST_OFF", (MI_U64)CamOsMemMiuToPhys(g_phyMiuBistAddr), g_u32MiuBistSize);
-        g_phyMiuBistAddr = 0;
-        g_u32MiuBistSize = 0;
+        return MI_ERR_SYS_ILLEGAL_PARAM;
     }
-    return MI_SUCCESS;
+    return _MI_SYS_DEBUG_StartMiuBist(handle, argc > 2 ? (char *)argv[2] : "MIU_BIST_ALL", u32Mb << 20);
 }
 
 static MI_S32 _MI_SYS_Cmd_SetDevWorkThreadAffinityByPid(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
+    MI_U32 au32Max[] = {S32_MAX, (1U << CONFIG_NR_CPUS) - 1};
     CamOsCpuMask_t stCpuMask;
-    MI_U32 u32Pid;
-    MI_U16 u16CpuMask;
-    MI_U16 u16Cpu;
+    MI_U32 au32Val[ARRAY_SIZE(au32Max)];
+    MI_U32 i;
 
-    if (argc < 3)
+    if (!MI_DEBUG_ParseNums(&argv[1], ARRAY_SIZE(au32Max), au32Max, au32Val) || !au32Val[1])
     {
-        handle.OnPrintOut(handle, "input parameters are wrong!\narg[1] = %d ,arg[2] = %d \nEx :echo set_thread_affinity [pid] [u16cpuMask] > /proc/mi_modules/mi_sys/mi_sys0 \n", 0, 0);
         return MI_ERR_SYS_ILLEGAL_PARAM;
     }
-    u32Pid = _MI_SYS_DEBUG_ArgToU32(argv[1]);
-    u16CpuMask = _MI_SYS_DEBUG_ArgToU32(argv[2]);
-    if (!u16CpuMask)
-        return MI_SUCCESS;
     CamOsCpumaskClearAll(&stCpuMask);
-    for (u16Cpu = 0; u16CpuMask; u16Cpu++, u16CpuMask >>= 1)
+    for (i = 0; i < CONFIG_NR_CPUS; i++)
     {
-        if (u16CpuMask & 1)
-            CamOsCpumaskSetCpu(u16Cpu, &stCpuMask);
+        if (au32Val[1] & BIT(i))
+        {
+            CamOsCpumaskSetCpu(i, &stCpuMask);
+        }
     }
-    CamOsThreadSetAffinityByPid(u32Pid, &stCpuMask);
-    return MI_SUCCESS;
+    return CamOsThreadSetAffinityByPid(au32Val[0], &stCpuMask) ? MI_ERR_SYS_ILLEGAL_PARAM : MI_SUCCESS;
 }
 
 static MI_S32 _MI_SYS_Cmd_MprotectSetBugon(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    if (argc == 3)
-    {
-        MI_U8 u8Cmd = _MI_SYS_DEBUG_ArgToU32(argv[1]);
-        MI_U8 bBugOn = _MI_SYS_DEBUG_ArgToU32(argv[2]);
+    static const MI_U32 au32Max[] = {1, 1};
+    MI_U32 au32Val[ARRAY_SIZE(au32Max)];
 
-        if (u8Cmd == 1)
-        {
-            handle.OnPrintOut(handle, "\nmiu protect Bugon %s.\n", bBugOn ? "on" : "off");
-            sstar_miu_protect_set_panic(bBugOn);
-            return MI_SUCCESS;
-        }
+    if (!MI_DEBUG_ParseNums(&argv[1], ARRAY_SIZE(au32Max), au32Max, au32Val) || !au32Val[0])
+    {
+        return MI_ERR_SYS_ILLEGAL_PARAM;
     }
-    handle.OnPrintOut(handle, "input parameters are wrong!\nargc : %d\nEx disable miu protect bug on :echo mprotect_setBugOn 1 0 > /proc/mi_modules/mi_sys/mi_sys0 \n", argc);
-    return MI_ERR_SYS_ILLEGAL_PARAM;
+    handle.OnPrintOut(handle, "\nmiu protect Bugon %s.\n", au32Val[1] ? "on" : "off");
+    sstar_miu_protect_set_panic(au32Val[1]);
+    return MI_SUCCESS;
 }
 
-static MI_BOOL _MI_SYS_DEBUG_SetMaxEnqTasks(MI_ModuleId_e eModId, MI_U8 u8DevId, MI_U8 u8PassId, MI_U16 u16ChnId, MI_U8 u8Tasks)
+static MI_S32 _MI_SYS_Cmd_SetMaxEnqueueTasks(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    struct CamOsListHead_t *pstNode;
-    MI_SYS_ModDev_t *pstModDev;
-    MI_SYS_ChnPass_t *pstChnPass;
-    MI_BOOL bFound = FALSE;
+    MI_SYS_ChnPass_t *pstChnPass = _MI_SYS_DEBUG_ArgChnPass(handle, _MI_SYS_DEBUG_ArgModDev(handle, &argv[1]), argv[4], argv[3]);
+    MI_U32 u32Tasks;
 
-    CamOsRwsemDownRead(&g_pstSysModRefDbgParam->g_miSysGlobalDevListRwSemlock);
-    CAM_OS_LIST_FOR_EACH(pstNode, &g_pstSysModRefDbgParam->g_miSysGlobalDevList)
+    if (!pstChnPass || !MI_DEBUG_ParseNum((char *)argv[5], U8_MAX, &u32Tasks))
     {
-        pstModDev = _MI_SYS_DEBUG_NodeToModDev(pstNode);
-        if (!pstModDev || pstModDev->eModuleId != eModId || pstModDev->u8DevId != u8DevId)
-            continue;
-        if (u16ChnId >= pstModDev->u16DevChnNum || u8PassId >= pstModDev->u8DevPassNum)
-            continue;
-        pstChnPass = &pstModDev->astDevChn[u16ChnId].astChnPass[u8PassId];
-        pstChnPass->u8MaxEnqueueTasks = u8Tasks;
-        CamOsPrintf("found module id[%u] dev id[%u] pass id[%u] channel id[%d] u8MaxEnqueueTasks[%u]\n", pstChnPass->pstDevPass->pstModDev->eModuleId, pstChnPass->pstDevPass->pstModDev->u8DevId, pstChnPass->pstDevPass->u8PassId, pstChnPass->pstDevChn->u16ChannelId, u8Tasks);
-        bFound = TRUE;
-        break;
+        return MI_ERR_SYS_ILLEGAL_PARAM;
     }
-    CamOsRwsemUpRead(&g_pstSysModRefDbgParam->g_miSysGlobalDevListRwSemlock);
-    return bFound;
-}
-
-static MI_S32 _MI_SYS_Cmd_SetMaxEnqueueTasks(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevIdd, MI_U8 argc, MI_U8 **argv, void *pUsrData)
-{
-    if (argc == 6)
-    {
-        MI_ModuleId_e eModId = _MI_SYS_DEBUG_ArgToU32(argv[1]);
-        MI_U8 u8DevId = _MI_SYS_DEBUG_ArgToU32(argv[2]);
-        MI_U8 u8PassId = _MI_SYS_DEBUG_ArgToU32(argv[3]);
-        MI_U16 u16ChnId = _MI_SYS_DEBUG_ArgToU32(argv[4]);
-        MI_U32 u32Value = _MI_SYS_DEBUG_ArgToU32(argv[5]);
-        MI_BOOL bFound = _MI_SYS_DEBUG_SetMaxEnqTasks(eModId, u8DevId, u8PassId, u16ChnId, u32Value);
-
-        handle.OnPrintOut(handle, "eModuleId: %u.\n", eModId);
-        handle.OnPrintOut(handle, "u8DevId: %u.\n", u8DevId);
-        handle.OnPrintOut(handle, "u8PassId: %u.\n", u8PassId);
-        handle.OnPrintOut(handle, "u16ChannelId: %u.\n", u16ChnId);
-        handle.OnPrintOut(handle, "u32Value: %u.\n", u32Value);
-        if (bFound)
-            return MI_SUCCESS;
-        handle.OnPrintOut(handle, "not found chnpass.\n");
-    }
-    handle.OnPrintOut(handle, "input parameters are wrong!\nargc : %d\nEx :echo set_Max_EnqTasks <eModuleId> <u8DevId> <u8PassId> <u16ChannelId> <EnqTasksNum> > /proc/mi_modules/mi_sys/mi_sys0 \n", argc);
-    return MI_ERR_SYS_ILLEGAL_PARAM;
+    pstChnPass->u8MaxEnqueueTasks = u32Tasks;
+    handle.OnPrintOut(handle, "eModuleId: %s.\nu8DevId: %s.\nu8PassId: %s.\nu16ChannelId: %s.\nu32Value: %u.\n", argv[1], argv[2], argv[3],
+                      argv[4], u32Tasks);
+    return MI_SUCCESS;
 }
 
 static inline MI_BOOL _MI_SYS_DEBUG_HasPrefix(const char *szName, const char *szPrefix)
@@ -1101,7 +998,6 @@ static MI_U64 _MI_SYS_DEBUG_StatModule(MI_SYS_DEBUG_HANDLE_t handle, MI_ModuleId
     CAM_OS_LIST_FOR_EACH(pstNode, g_pstSysModRefDbgParam->p_stmmaHeapList)
     {
         pstAllocator = CAM_OS_CONTAINER_OF(pstNode, MI_SYS_Mma_Allocator_t, list);
-        MI_BUG_ON(1665, !pstAllocator);
         if (_MI_SYS_DEBUG_HasPrefix(pstAllocator->heap_name, "imi_mma_heap"))
             continue;
         for (pstChunk = pstAllocator->chunk_mgr.chunks; pstChunk; pstChunk = pstChunk->next)
@@ -1135,7 +1031,7 @@ static MI_U64 _MI_SYS_DEBUG_StatModule(MI_SYS_DEBUG_HANDLE_t handle, MI_ModuleId
 
 static MI_S32 _MI_SYS_Chunk_StatMemoryUsage(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    char szModName[16] = "mi_sys";
+    char szModName[SYS_DEBUG_MOD_NAME_LEN] = "mi_sys";
     MI_ModuleId_e eOwner = E_MI_MODULE_ID_MAX;
     MI_ModuleId_e eModId;
     MI_U64 u64Total = 0;
@@ -1153,74 +1049,45 @@ static MI_S32 _MI_SYS_Chunk_StatMemoryUsage(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 
 
 static MI_S32 _MI_SYS_Cmd_SetCmdqDelayReset(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_SYS_ModDev_t *pstModDev;
-    MI_SYS_DevPass_t *pstDevPass;
+    static const MI_U32 au32Max[] = {U16_MAX - 1, 1};
+    MI_SYS_DevPass_t *pstDevPass  = _MI_SYS_DEBUG_ArgDevPass(handle, _MI_SYS_DEBUG_ArgModDev(handle, &argv[1]), argv[3]);
+    MI_U32 au32Val[ARRAY_SIZE(au32Max)];
 
-    if (argc >= 6)
+    if (!pstDevPass || !MI_DEBUG_ParseNums(&argv[4], ARRAY_SIZE(au32Max), au32Max, au32Val))
     {
-        MI_U8 u8ModId = _MI_SYS_DEBUG_ArgToU32(argv[1]);
-        MI_U8 u8Dev = _MI_SYS_DEBUG_ArgToU32(argv[2]);
-        MI_U8 u8PassId = _MI_SYS_DEBUG_ArgToU32(argv[3]);
-        MI_U8 u8DelayMs = _MI_SYS_DEBUG_ArgToU32(argv[4]);
-        MI_U8 bEnable = _MI_SYS_DEBUG_ArgToU32(argv[5]);
-
-        pstModDev = _MI_SYS_DEBUG_GetModDevInfoById(u8ModId, u8Dev);
-        if (!pstModDev)
-        {
-            DBG_WRN(1787, "Not Found pstModDev.\n");
-            goto usage;
-        }
-        pstDevPass = &pstModDev->pstDevPasses[u8PassId];
-        if (pstDevPass->u32MagicNumber != __MI_SYS_DEVPASS_MAGIC_NUM__)
-        {
-            DBG_WRN(1793, "pstDevPass magic num not match.\n");
-            goto usage;
-        }
-        pstDevPass->u16DelayCmdqResetMs = bEnable ? u8DelayMs : 0xffff;
+        return MI_ERR_SYS_ILLEGAL_PARAM;
     }
-
-usage:
-    handle.OnPrintOut(handle, "input parameters are wrong!\nEx:echo cmdq_reset_delay [ModId] [DevId] [PassId] [DelayTime] [1/0] > /proc/mi_modules/mi_sys/mi_sys0\n");
-    return MI_ERR_SYS_ILLEGAL_PARAM;
+    pstDevPass->u16DelayCmdqResetMs = au32Val[1] ? au32Val[0] : U16_MAX;
+    return MI_SUCCESS;
 }
 
 static MI_S32 _MI_SYS_Cmd_SetModuleOpsDelay(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
+    static const MI_U32 au32Max[] = {SYS_DEBUG_OPS_DELAY_MS, SYS_DEBUG_OPS_DELAY_MS};
     MI_SYS_ModDev_t *pstModDev;
+    MI_U32 au32Val[ARRAY_SIZE(au32Max)];
 
-    if (argc >= 5)
-    {
-        MI_U8 u8ModId = _MI_SYS_DEBUG_ArgToU32(argv[1]);
-        MI_U8 u8Dev = _MI_SYS_DEBUG_ArgToU32(argv[2]);
-        MI_U16 u16DelayMsMin = _MI_SYS_DEBUG_ArgToU32(argv[3]);
-        MI_U16 u16DelayMsMax = _MI_SYS_DEBUG_ArgToU32(argv[4]);
-
-        if (u8ModId >= E_MI_MODULE_ID_MAX && u16DelayMsMin > u16DelayMsMax)
-            goto usage;
-        pstModDev = _MI_SYS_DEBUG_GetModDevInfoById(u8ModId, u8Dev);
-        if (!pstModDev)
-            goto usage;
-        pstModDev->stModuleOpsDelay.u16DelayMsMin = u16DelayMsMin;
-        pstModDev->stModuleOpsDelay.u16DelayMsMax = u16DelayMsMax;
-        CamOsAtomicSet(&g_pstSysModRefDbgParam->g_Inited, 1);
-        return MI_SUCCESS;
-    }
-    if (argc == 2)
+    if (!strcmp((char *)argv[1], "close"))
     {
         CamOsAtomicSet(&g_pstSysModRefDbgParam->g_Inited, 0);
         return MI_SUCCESS;
     }
-
-usage:
-    handle.OnPrintOut(handle, "input parameters are wrong!\nEx:echo module_ops_delay [Modid] [Devid] [DelayMsMin] [DelayMsMax] > /proc/mi_modules/mi_sys/mi_sys0\nor\nEx:echo module_ops_delay close > /proc/mi_modules/mi_sys/mi_sys0\n");
-    return MI_ERR_SYS_ILLEGAL_PARAM;
+    pstModDev = argc > 4 ? _MI_SYS_DEBUG_ArgModDev(handle, &argv[1]) : NULL;
+    if (!pstModDev || !MI_DEBUG_ParseNums(&argv[3], ARRAY_SIZE(au32Max), au32Max, au32Val) || au32Val[0] > au32Val[1])
+    {
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
+    pstModDev->stModuleOpsDelay.u16DelayMsMin = au32Val[0];
+    pstModDev->stModuleOpsDelay.u16DelayMsMax = au32Val[1];
+    CamOsAtomicSet(&g_pstSysModRefDbgParam->g_Inited, 1);
+    return MI_SUCCESS;
 }
 
 static MI_S32 _MI_SYS_Debug_OnHelp(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     DRV_PROC_ITEM_S *pstItem = handle.file;
     MI_SYS_ModDev_t *pstModDev = pstItem->pstModDev;
-    char szModName[20];
+    char szModName[SYS_DEBUG_MOD_NAME_LEN];
 
     MI_COMMON_ModuleIdToPrefixName(pstModDev->eModuleId, szModName);
     handle.OnPrintOut(handle, "-------------------------------%s start----------------------------------\n", __FUNCTION__);
@@ -1242,38 +1109,14 @@ static MI_S32 _MI_SYS_Debug_OnHelp(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, 
 
 static MI_S32 _MI_SYS_Debug_ClearStatTimeInfo(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_SYS_ModDev_t *pstModDev;
-    MI_SYS_ChnPass_t *pstChnPass;
+    MI_SYS_ChnPass_t *pstChnPass = _MI_SYS_DEBUG_ArgChnPass(handle, _MI_SYS_DEBUG_ArgModDev(handle, &argv[1]), argv[3], argv[4]);
 
-    if (argc != 5)
+    if (!pstChnPass)
     {
-        handle.OnPrintOut(handle, "argc must be 5\n");
+        return MI_ERR_SYS_ILLEGAL_PARAM;
     }
-    else
-    {
-        MI_ModuleId_e eModId = _MI_SYS_DEBUG_ArgToU32(argv[1]);
-        MI_U8 u8Dev = _MI_SYS_DEBUG_ArgToU32(argv[2]);
-        MI_U16 u16ChnId = _MI_SYS_DEBUG_ArgToU32(argv[3]);
-        MI_U8 u8PassId = _MI_SYS_DEBUG_ArgToU32(argv[4]);
-
-        pstModDev = _MI_SYS_DEBUG_GetModDevInfoById(eModId, u8Dev);
-        if (!pstModDev)
-        {
-            handle.OnPrintOut(handle, "ModDev not found\n");
-        }
-        else
-        {
-            pstChnPass = &pstModDev->astDevChn[u16ChnId].astChnPass[u8PassId];
-            if (pstChnPass)
-            {
-                CamOsMemset(pstChnPass->stChnPassPerfStatics.astContentPipeDelayInUS, 0, sizeof(pstChnPass->stChnPassPerfStatics.astContentPipeDelayInUS));
-                return MI_SUCCESS;
-            }
-            handle.OnPrintOut(handle, "ChnPass not found\n");
-        }
-    }
-    handle.OnPrintOut(handle, "Usage:echo clear_stattime [module] [dev] [chn] [pass] > /proc/mi_modules/mi_sys/mi_sys0\n");
-    return MI_ERR_SYS_ILLEGAL_PARAM;
+    CamOsMemset(pstChnPass->stChnPassPerfStatics.astContentPipeDelayInUS, 0, sizeof(pstChnPass->stChnPassPerfStatics.astContentPipeDelayInUS));
+    return MI_SUCCESS;
 }
 
 static MI_S32 _MI_SYS_Debug_DmaFillInfo(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
@@ -1282,52 +1125,40 @@ static MI_S32 _MI_SYS_Debug_DmaFillInfo(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8De
     return MI_SUCCESS;
 }
 
-static mi_sys_ModuleDevProcDbgFsCmd_t g_astSysDbgFsCmds[] = {
-    {"set_buf_align", _MI_SYS_Cmd_SetBufAlign},
-    {"debug_frc", _MI_SYS_Cmd_DebugFrc},
-    {"show_sram", _MI_SYS_Cmd_SramInfo},
-    {"show_threads", _MI_SYS_Cmd_ProcShowThreads},
-    {"mask_local_irq", _MI_SYS_Cmd_MaskLocalIrq},
-    {"set_ouputport_depth", _MI_SYS_Cmd_SetOuputPortDepth},
-    {"set_thread_priority", _MI_SYS_Cmd_SetModuleDevWorkThreadPriority},
-    {"debug_mmu", _MI_SYS_Cmd_DebugMmu},
-    {"free_buf", _MI_SYS_Cmd_FreeBuf},
-    {"alloc_buf", _MI_SYS_Cmd_AllocBuf},
-    {"alloc_buf2", _MI_SYS_Cmd_PrivateDevChnHeapAlloc},
-    {"debug_mem_peak", _MI_SYS_Chunk_ReCountMemPeak},
-    {"enable_backtrace", _MI_SYS_Cmd_EnablePrintBacktrace},
-    {"set_inputport_pattern", _MI_SYS_Cmd_SetInputPortPatternMode},
-    {"show_privMma", _MI_SYS_Cmd_ShowPrivMmaChunk},
-    {"set_cmdq_timeout", _MI_SYS_Cmd_SetCmdqTimeout},
-    {"miu_bist", _MI_SYS_Cmd_MiuBist},
-    {"set_thread_affinity", _MI_SYS_Cmd_SetDevWorkThreadAffinityByPid},
-    {"mprotect_setBugOn", _MI_SYS_Cmd_MprotectSetBugon},
-    {"set_Max_EnqTasks", _MI_SYS_Cmd_SetMaxEnqueueTasks},
-    {"mem_stat", _MI_SYS_Chunk_StatMemoryUsage},
-    {"cmdq_reset_delay", _MI_SYS_Cmd_SetCmdqDelayReset},
-    {"module_ops_delay", _MI_SYS_Cmd_SetModuleOpsDelay},
-    {"clear_stattime", _MI_SYS_Debug_ClearStatTimeInfo},
-    {"dma_fill_conut", _MI_SYS_Debug_DmaFillInfo},
-    {"help", _MI_SYS_Debug_OnHelp},
+#define SYS_PORT_USAGE "[Modid] [Devid] [Chnid] [Passid] [Portid]"
+
+static const MI_DEBUG_Cmd_t g_astSysCmd[] = {
+    {"set_buf_align", SYS_PORT_USAGE " [in(1)/out(0)] [BufHalignment] [BufValignment]", 8, _MI_SYS_Cmd_SetBufAlign},
+    {"debug_frc", "[on/off/disable/enable/attr] ...", 1, _MI_SYS_Cmd_DebugFrc},
+    {"show_sram", "", 0, _MI_SYS_Cmd_SramInfo},
+    {"show_threads", "", 0, _MI_SYS_Cmd_ProcShowThreads},
+    {"mask_local_irq", "[DelayTimeUs]", 1, _MI_SYS_Cmd_MaskLocalIrq},
+    {"set_ouputport_depth", SYS_PORT_USAGE " [UserFrameDepth] [BufQueueDepth]", 7, _MI_SYS_Cmd_SetOuputPortDepth},
+    {"set_thread_priority", "[Modid] [Devid, or the pid for Modid 0] [Priority]", 3, _MI_SYS_Cmd_SetModuleDevWorkThreadPriority},
+    {"debug_mmu", "debug_log [enable] [log free] [log alloc] [module id,module id,...]", 2, _MI_SYS_Cmd_DebugMmu},
+    {"free_buf", "[BufName] [offset]", 1, _MI_SYS_Cmd_FreeBuf},
+    {"alloc_buf", "[[HeapName] BufName] [size, k or m may follow]", 1, _MI_SYS_Cmd_AllocBuf},
+    {"alloc_buf2", "[Modid] [Devid] [Chnid] [HeapName/NULL] [BufName] [size, k or m may follow]", 6, _MI_SYS_Cmd_PrivateDevChnHeapAlloc},
+    {"debug_mem_peak", "[HeapName] [LowPeak] [HighPeak]", 3, _MI_SYS_Chunk_ReCountMemPeak},
+    {"enable_backtrace", "[1/0]", 1, _MI_SYS_Cmd_EnablePrintBacktrace},
+    {"set_inputport_pattern", SYS_PORT_USAGE " [bEnable]", 6, _MI_SYS_Cmd_SetInputPortPatternMode},
+    {"show_privMma", "[1/0]", 1, _MI_SYS_Cmd_ShowPrivMmaChunk},
+    {"set_cmdq_timeout", "[Modid] [Devid] [Passid], or [Cmdqid]", 1, _MI_SYS_Cmd_SetCmdqTimeout},
+    {"miu_bist", "[on/off] [MIU_BIST_ALL] [size(MB)]", 1, _MI_SYS_Cmd_MiuBist},
+    {"set_thread_affinity", "[pid] [cpuMask]", 2, _MI_SYS_Cmd_SetDevWorkThreadAffinityByPid},
+    {"mprotect_setBugOn", "1 [1/0]", 2, _MI_SYS_Cmd_MprotectSetBugon},
+    {"set_Max_EnqTasks", "[Modid] [Devid] [Passid] [Chnid] [EnqTasksNum]", 5, _MI_SYS_Cmd_SetMaxEnqueueTasks},
+    {"mem_stat", "", 0, _MI_SYS_Chunk_StatMemoryUsage},
+    {"cmdq_reset_delay", "[Modid] [Devid] [Passid] [DelayTime] [1/0]", 5, _MI_SYS_Cmd_SetCmdqDelayReset},
+    {"module_ops_delay", "[Modid] [Devid] [DelayMsMin] [DelayMsMax], or close", 1, _MI_SYS_Cmd_SetModuleOpsDelay},
+    {"clear_stattime", "[Modid] [Devid] [Chnid] [Passid]", 4, _MI_SYS_Debug_ClearStatTimeInfo},
+    {"dma_fill_conut", "", 0, _MI_SYS_Debug_DmaFillInfo},
+    {"help", "", 0, _MI_SYS_Debug_OnHelp},
 };
 
 static MI_S32 _MI_SYS_DEBUG_ProcOnExecCmd(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    mi_sys_ModuleDevProcDbgFsCmd_t *pstCmd;
-    MI_U32 i;
-
-    for (i = 0; i < ARRAY_SIZE(g_astSysDbgFsCmds); i++)
-    {
-        pstCmd = &g_astSysDbgFsCmds[i];
-        if (pstCmd->fpExecCmd && CamOsStrncmp((char *)argv[0], pstCmd->pu8Cmd, CamOsStrlen(pstCmd->pu8Cmd) + 1) == 0)
-        {
-            pstCmd->fpExecCmd(handle, u8DevId, argc, argv, pUsrData);
-            return MI_SUCCESS;
-        }
-    }
-    DBG_ERR(2019, "no parsed cmd \n");
-    _MI_SYS_Debug_OnHelp(handle, u8DevId, argc, argv, pUsrData);
-    return MI_SUCCESS;
+    return MI_DEBUG_RunCmd(g_astSysCmd, ARRAY_SIZE(g_astSysCmd), handle, u8DevId, argc, argv, pUsrData);
 }
 
 static MI_S32 _MI_SYS_Cmd_DumpAllModuleInfo(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, void *private)
@@ -1352,7 +1183,7 @@ static MI_S32 _MI_SYS_Cmd_DumpAllModuleInfo(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 
                 continue;
             if (bFirst)
             {
-                char szModName[12] = "";
+                char szModName[SYS_DEBUG_MOD_NAME_LEN] = "";
 
                 MI_COMMON_ModuleIdToPrefixName(pstModDev->eModuleId, szModName);
                 DBG_BANNER_WIDTH(handle, 128, '-', "module: %s   devId:%d", szModName, pstModDev->u8DevId);
@@ -1380,143 +1211,183 @@ static MI_S32 MI_DEBUG_TimerMoniter(void *pData)
     return MI_SUCCESS;
 }
 
-static void *MI_DEBUG_ThreadMoniter(void *pData)
+static void _MI_DEBUG_RunMoniters(MI_DEBUG_MoniterCbList_t *pstList)
 {
-    MI_DEBUG_MoniterCbList_t *pstList = pData;
     MI_DEBUG_MoniterCbNode_t *pstCbNode;
     struct CamOsListHead_t *pstNode;
 
-    CamOsConditionInit(&pstList->stCond);
-    if (g_mi_sys_internal_apis.mi_sys_RegisterHwTimer(NULL, MI_DEBUG_TimerMoniter, pstList, 1, &pstList->pHwTimerHandle))
+    CamOsMutexLock(&pstList->stLock);
+    CAM_OS_LIST_FOR_EACH(pstNode, &pstList->stHead)
     {
-        DBG_ERR(83, "mi_sys_RegisterHwTimer failed");
-        return NULL;
+        pstCbNode = CAM_OS_CONTAINER_OF(pstNode, MI_DEBUG_MoniterCbNode_t, stNode);
+        if (++pstCbNode->u32Tick % pstCbNode->u32Msec == 0)
+        {
+            pstCbNode->pCb(pstCbNode->pData);
+        }
     }
-    if (g_mi_sys_internal_apis.mi_sys_EnableTimer(NULL, pstList->pHwTimerHandle))
-    {
-        DBG_ERR(89, "mi_sys_EnableTimer failed");
-        g_mi_sys_internal_apis.mi_sys_UnRegisterHwTimer(NULL, pstList->pHwTimerHandle);
-        return NULL;
-    }
+    CamOsMutexUnlock(&pstList->stLock);
+}
+
+static void *MI_DEBUG_ThreadMoniter(void *pData)
+{
+    MI_DEBUG_MoniterCbList_t *pstList = pData;
+
     while (CamOsThreadShouldStop() != CAM_OS_OK)
     {
         if (CamOsAtomicRead(&pstList->bWakeUp))
         {
             CamOsAtomicSet(&pstList->bWakeUp, FALSE);
-            CamOsMutexLock(&pstList->stLock);
-            CAM_OS_LIST_FOR_EACH(pstNode, &pstList->stHead)
-            {
-                pstCbNode = CAM_OS_CONTAINER_OF(pstNode, MI_DEBUG_MoniterCbNode_t, stNode);
-                if (++pstCbNode->u32Tick % pstCbNode->u32Msec == 0)
-                    pstCbNode->pCb(pstCbNode->pData);
-            }
-            CamOsMutexUnlock(&pstList->stLock);
+            _MI_DEBUG_RunMoniters(pstList);
         }
         CamOsConditionTimedWait(&pstList->stCond, CamOsAtomicRead(&pstList->bWakeUp), 1000);
     }
+    return NULL;
+}
+
+static MI_S32 _MI_DEBUG_StartMoniter(MI_DEBUG_MoniterCbList_t *pstList)
+{
+    CamOsThreadAttrb_t stAttr = {.nPriority = 95, .szName = "debug_moniter"};
+
+    if (g_mi_sys_internal_apis.mi_sys_RegisterHwTimer(NULL, MI_DEBUG_TimerMoniter, pstList, 1, &pstList->pHwTimerHandle))
+    {
+        DBG_ERR(83, "mi_sys_RegisterHwTimer failed\n");
+        return MI_ERR_SYS_FAILED;
+    }
+    if (CamOsThreadCreate(&pstList->stThread, &stAttr, MI_DEBUG_ThreadMoniter, pstList) != CAM_OS_OK)
+    {
+        DBG_ERR(155, "debug moniter thread create fail\n");
+        g_mi_sys_internal_apis.mi_sys_UnRegisterHwTimer(NULL, pstList->pHwTimerHandle);
+        return MI_ERR_SYS_FAILED;
+    }
+    if (g_mi_sys_internal_apis.mi_sys_EnableTimer(NULL, pstList->pHwTimerHandle))
+    {
+        DBG_ERR(89, "mi_sys_EnableTimer failed\n");
+        CamOsThreadStop(pstList->stThread);
+        g_mi_sys_internal_apis.mi_sys_UnRegisterHwTimer(NULL, pstList->pHwTimerHandle);
+        return MI_ERR_SYS_FAILED;
+    }
+    return MI_SUCCESS;
+}
+
+static void _MI_DEBUG_StopMoniter(MI_DEBUG_MoniterCbList_t *pstList)
+{
     g_mi_sys_internal_apis.mi_sys_DisableTimer(NULL, pstList->pHwTimerHandle);
     g_mi_sys_internal_apis.mi_sys_UnRegisterHwTimer(NULL, pstList->pHwTimerHandle);
-    CamOsConditionDeinit(&pstList->stCond);
+    CamOsThreadStop(pstList->stThread);
+}
+
+static MI_DEBUG_MoniterCbNode_t *_MI_DEBUG_FindMoniter(MI_DEBUG_MoniterCbList_t *pstList, MI_DEBUG_MoniterCbFunc_t pCb)
+{
+    MI_DEBUG_MoniterCbNode_t *pstCbNode;
+    struct CamOsListHead_t *pstNode;
+
+    CAM_OS_LIST_FOR_EACH(pstNode, &pstList->stHead)
+    {
+        pstCbNode = CAM_OS_CONTAINER_OF(pstNode, MI_DEBUG_MoniterCbNode_t, stNode);
+        if (pstCbNode->pCb == pCb)
+        {
+            return pstCbNode;
+        }
+    }
     return NULL;
 }
 
 MI_U32 MI_DEBUG_RegisterMoniter(MI_DEBUG_MoniterCbFunc_t pCb, void *pData, MI_U32 u32Msec)
 {
+    MI_DEBUG_MoniterCbList_t *pstList = g_pstMoniterCbList;
     MI_DEBUG_MoniterCbNode_t *pstCbNode;
-    CamOsThreadAttrb_t stAttr = {0};
-    MI_U32 u32Ret = MI_SUCCESS;
+    MI_BOOL bFirst;
 
-    if (!u32Msec || !pCb)
+    if (!u32Msec || !pCb || !pstList)
     {
-        DBG_ERR(129, "invalid parameter\n");
         return MI_ERR_SYS_FAILED;
     }
-    CamOsMutexLock(&g_pstMoniterCbList->stLock);
-    pstCbNode = CamOsMemAlloc(sizeof(*pstCbNode));
+    pstCbNode = CamOsMemCalloc(1, sizeof(*pstCbNode));
     if (!pstCbNode)
     {
-        DBG_ERR(137, "fail to alloc mem\n");
-        u32Ret = MI_ERR_SYS_NOMEM;
-        goto out;
+        return MI_ERR_SYS_NOMEM;
     }
-    CamOsMemset(pstCbNode, 0, sizeof(*pstCbNode));
-    pstCbNode->pCb = pCb;
-    pstCbNode->pData = pData;
+    pstCbNode->pCb     = pCb;
+    pstCbNode->pData   = pData;
     pstCbNode->u32Msec = u32Msec;
-    CAM_OS_LIST_ADD_TAIL(&pstCbNode->stNode, &g_pstMoniterCbList->stHead);
-    if (++g_pstMoniterCbList->u32Ref == 1)
+    CamOsMutexLock(&pstList->stStateLock);
+    bFirst = CAM_OS_LIST_EMPTY(&pstList->stHead);
+    if (_MI_DEBUG_FindMoniter(pstList, pCb) || (bFirst && _MI_DEBUG_StartMoniter(pstList)))
     {
-        stAttr.nPriority = 95;
-        stAttr.szName = "debug_moniter";
-        if (CamOsThreadCreate(&g_pstMoniterCbList->stThread, &stAttr, MI_DEBUG_ThreadMoniter, g_pstMoniterCbList) != CAM_OS_OK)
-        {
-            DBG_ERR(155, "debug moniter thread create fail\n");
-            u32Ret = MI_ERR_SYS_FAILED;
-        }
+        CamOsMutexUnlock(&pstList->stStateLock);
+        CamOsMemRelease(pstCbNode);
+        return MI_ERR_SYS_FAILED;
     }
-out:
-    CamOsMutexUnlock(&g_pstMoniterCbList->stLock);
-    return u32Ret;
+    CamOsMutexLock(&pstList->stLock);
+    CAM_OS_LIST_ADD_TAIL(&pstCbNode->stNode, &pstList->stHead);
+    CamOsMutexUnlock(&pstList->stLock);
+    CamOsMutexUnlock(&pstList->stStateLock);
+    return MI_SUCCESS;
 }
 
 MI_U32 MI_DEBUG_UnRegisterMoniter(MI_DEBUG_MoniterCbFunc_t pCb)
 {
+    MI_DEBUG_MoniterCbList_t *pstList = g_pstMoniterCbList;
     MI_DEBUG_MoniterCbNode_t *pstCbNode;
-    struct CamOsListHead_t *pstNode, *pstNext;
 
-    CamOsMutexLock(&g_pstMoniterCbList->stLock);
-    CAM_OS_LIST_FOR_EACH_SAFE(pstNode, pstNext, &g_pstMoniterCbList->stHead)
+    if (!pstList)
     {
-        pstCbNode = CAM_OS_CONTAINER_OF(pstNode, MI_DEBUG_MoniterCbNode_t, stNode);
-        if (pstCbNode->pCb == pCb)
+        return MI_ERR_SYS_FAILED;
+    }
+    CamOsMutexLock(&pstList->stStateLock);
+    pstCbNode = _MI_DEBUG_FindMoniter(pstList, pCb);
+    if (pstCbNode)
+    {
+        CamOsMutexLock(&pstList->stLock);
+        CAM_OS_LIST_DEL(&pstCbNode->stNode);
+        CamOsMutexUnlock(&pstList->stLock);
+        CamOsMemRelease(pstCbNode);
+        if (CAM_OS_LIST_EMPTY(&pstList->stHead))
         {
-            CAM_OS_LIST_DEL(&pstCbNode->stNode);
-            CamOsMemRelease(pstCbNode);
-            break;
+            _MI_DEBUG_StopMoniter(pstList);
         }
     }
-    if (--g_pstMoniterCbList->u32Ref == 0)
-        CamOsThreadStop(g_pstMoniterCbList->stThread);
-    CamOsMutexUnlock(&g_pstMoniterCbList->stLock);
+    CamOsMutexUnlock(&pstList->stStateLock);
     return MI_SUCCESS;
 }
 
+static const mi_sys_ModuleDevProcfsOps_t g_stSysOps = {
+    .OnDumpDevAttr  = _MI_SYS_Cmd_DumpAllModuleInfo,
+    .OnExecCmd      = _MI_SYS_DEBUG_ProcOnExecCmd,
+    .OnDbgHalInit   = CmdqProcInit,
+    .OnDbgHalDeInit = CmdqProcDeInit,
+};
+
 void MI_DEBUG_Sys_Init(void)
 {
-    mi_sys_ModuleDevProcfsOps_t *pstOps = CamOsMemAlloc(sizeof(*pstOps));
+    MI_DEBUG_MoniterCbList_t *pstList = CamOsMemCalloc(1, sizeof(*pstList));
 
-    if (!pstOps)
-    {
-        DBG_ERR(2091, "fail to alloc mem\n");
-        return;
-    }
-    CamOsMemset(pstOps, 0, sizeof(*pstOps));
-    pstOps->OnDumpDevAttr = _MI_SYS_Cmd_DumpAllModuleInfo;
-    pstOps->OnExecCmd = _MI_SYS_DEBUG_ProcOnExecCmd;
-    pstOps->OnDbgHalInit = CmdqProcInit;
-    pstOps->OnDbgHalDeInit = CmdqProcDeInit;
-    if (MI_SYS_Proc_Debug_Register(E_MI_MODULE_ID_SYS, pstOps, NULL) != MI_SUCCESS)
-    {
-        CamOsMemRelease(pstOps);
-        DBG_ERR(2118, "sys debug ops register fail\n");
-        return;
-    }
-    CamOsMemRelease(pstOps);
-    g_pstMoniterCbList = CamOsMemAlloc(sizeof(*g_pstMoniterCbList));
-    if (!g_pstMoniterCbList)
+    MI_DEBUG_RegisterModule(E_MI_MODULE_ID_SYS, "sys", &g_stSysOps, NULL);
+    if (!pstList)
     {
         DBG_ERR(2129, "fail to alloc mem\n");
         return;
     }
-    CamOsMutexInit(&g_pstMoniterCbList->stLock);
-    CAM_OS_INIT_LIST_HEAD(&g_pstMoniterCbList->stHead);
-    CamOsPrintf("mi sys debug init success\n");
+    CamOsMutexInit(&pstList->stLock);
+    CamOsMutexInit(&pstList->stStateLock);
+    CamOsConditionInit(&pstList->stCond);
+    CAM_OS_INIT_LIST_HEAD(&pstList->stHead);
+    g_pstMoniterCbList = pstList;
 }
 
 void MI_DEBUG_Sys_DeInit(void)
 {
-    CamOsMutexDestroy(&g_pstMoniterCbList->stLock);
-    CamOsMemRelease(g_pstMoniterCbList);
+    MI_DEBUG_MoniterCbList_t *pstList = g_pstMoniterCbList;
+
     MI_SYS_Proc_Debug_UnRegister(E_MI_MODULE_ID_SYS);
+    _MI_SYS_DEBUG_StopMiuBist();
+    g_pstMoniterCbList = NULL;
+    if (pstList)
+    {
+        CamOsConditionDeinit(&pstList->stCond);
+        CamOsMutexDestroy(&pstList->stStateLock);
+        CamOsMutexDestroy(&pstList->stLock);
+        CamOsMemRelease(pstList);
+    }
     CamOsPrintf("mi sys debug deinit success\n");
 }

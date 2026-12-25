@@ -21,14 +21,6 @@ void HAL_SCL_DEBUG_Init(void);
 
 void HAL_SCL_DEBUG_DeInit(void);
 
-void HAL_AI_Debug_Init(void);
-
-void HAL_AI_Debug_Deinit(void);
-
-void HAL_AO_Debug_Init(void);
-
-void HAL_AO_Debug_Deinit(void);
-
 void HAL_RGN_Debug_Init(void);
 
 void HAL_RGN_Debug_Deinit(void);

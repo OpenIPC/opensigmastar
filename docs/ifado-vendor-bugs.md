@@ -399,3 +399,56 @@ Locations are relative to `kernel/ifado/`.
 | B | fixed | `impl/ipu/ipu_v2/src/ipu_interface.c` | A run on a channel that is destroyed meanwhile leaves the run counter raised, which blocks suspend. |  |
 | C | fixed | `impl/ipu/ipu_v2/src/ifado/share/public/hal_ipu_log_public.c` | The log file reads behind the end of its text. |  |
 | C | fixed | `linux/init/ipu/ipu_init.c` | The clock and its device tree node are not given back when the module is unloaded. |  |
+
+## Debug module
+
+The debug files and commands of `mi_debug.ko`. Only root can write to them.
+
+| Class | Status | Location | Problem | Note |
+|---|---|---|---|---|
+| A | fixed | `impl/debug/hal_vif_debug.c` `debug_hal/vif0/vif_info`, `impl/vif` `DRV_VIF_ShowInfo` | Reading the file before the VIF was opened uses a NULL pointer and stops the kernel. | seen in QEMU with both of SigmaStar's modules; `mi.ko` checks it now, so SigmaStar's `mi_debug.ko` can be read on it too |
+| A | fixed | `impl/debug/hal_isp_debug.c`, `hal_scl_debug.c`, `hal_venc_debug.c` | Words from the written text are copied into arrays of 32 to 128 bytes with an unlimited `%s`. |  |
+| A | fixed | `impl/debug/hal_*_debug.c` | Channel, pad, table and queue numbers from the text are used as an index without a check. |  |
+| A | fixed | `impl/debug/mi_debug_sys_proc.c`, command line | A line with more than 20 words writes past the argument table, and an empty line runs a command without a name. |  |
+| A | fixed | `impl/debug/mi_debug_*.c`, commands | Most commands read their arguments before they count them and use device, channel and port numbers without a check. | one table per module with the number of arguments; every number has a range |
+| A | fixed | `impl/debug/mi_debug_{isp,scl,vif,rgn,venc,sys}.c`, paths | Directory names are copied without a limit, or lose the zero at their end. | a path that is too long is refused |
+| A | fixed | `impl/debug/mi_debug_vif.c` resethw, changebuf | For a device that was never enabled a lock is taken that does not exist, and the kernel stops. | refused |
+| A | fixed | `impl/vif/mi/mi_vif_impl.c` `MI_VIF_IMPL_DisableOutputPort` | The kernel stops on purpose when the module behind the port does not give its picture back within a second. | an error is returned |
+| A | fixed | `impl/isp/hal_common/isp/drv_isp_isr.c` `DRV_ISP_ISR_ForceIpReset` | A reset without a running stream polls a variable a thousand million times. | waits up to 200 ms |
+| A | fixed | `impl/debug/mi_debug_sys.c` free_buf | The list is walked on from a chunk that was just freed, and the offset is ignored. |  |
+| A | fixed | `impl/debug/mi_debug_sys.c` alloc_buf | The names of the heap and the buffer are copied into 32 bytes without a limit. |  |
+| A | fixed | `impl/debug/mi_debug_sys.c` mask_local_irq | Interrupts stay off for any time that is asked for. | one second at most |
+| A | fixed | `impl/debug/mi_debug_sys.c`, monitor thread | Removing the last monitor waits for the thread while holding the lock that the thread needs. |  |
+| B | fixed | `impl/debug/mi_debug_sys.c`, monitor thread | A thread that ended early is stopped again, and removing an unknown monitor lowers the counter. |  |
+| A | fixed | `impl/debug/mi_debug_sys.c` module_ops_delay, cmdq_reset_delay, debug_mem_peak | The range checks accept every value, success is reported as an error, and the test of the heap name is inverted. |  |
+| B | fixed | `impl/debug/mi_debug_sys.c` miu_bist | The memory is not limited and stays allocated after unloading. |  |
+| A | fixed | `impl/debug/mi_debug_sys_proc.c` `miu_protect` | The start and size of the protected memory are printed with the wrong width, and the written text is not ended. |  |
+| A | fixed | `impl/debug/mi_debug_sys_proc.c` `mma_heap_name0` | A name from the written text can overflow the array of the test allocator. |  |
+| A | fixed | `impl/debug/mi_debug_sys_proc.c`, `reserve_2_free` | Writing an empty text uses memory that is not there. |  |
+| B | fixed | `impl/debug/mi_debug_sys_proc.c` | Failed allocations and files that did not open are used; freed values are printed. |  |
+| A | fixed | `impl/debug/mi_sys_dump_common_info.c` | Division by zero for a frame rate with denominator 0. |  |
+| A | fixed | `impl/debug/mi_debug_ai.c` dump_mi_chn, dump_mhal_chn | Wrong arguments release a lock that was not taken. |  |
+| A | fixed | `impl/debug/mi_debug_ai.c` set_dpga_gain | The echo gain is set on channel 0 when there is no echo input. |  |
+| C | fixed | `impl/debug/mi_debug_ao.c` | Only the first of two I2S outputs is shown, and two commands name each other in their errors. |  |
+| A | fixed | `impl/debug/mi_debug_isp.c` setsnrpadsort | The channel is not checked and is multiplied with the wrong size. |  |
+| A | fixed | `impl/debug/hal_isp_debug.c` ae_gain, awb_gain | Written to an older layout, eight bytes off the fields they name. |  |
+| C | fixed | `impl/debug/hal_isp_debug.c` `isp_ints`, `ispmid_info` | Time stamps are read past their tables; rotation and frame count come from an older layout. |  |
+| A | fixed | `impl/debug/hal_isp_debug.c` `reg_info` | Every read loses 1024 bytes of memory. |  |
+| A | fixed | `impl/debug/mi_debug_scl.c` dumptaskfile | The file name is not ended when it has 128 characters, and a second dump frees the file handle while the thread still writes to it. |  |
+| A | fixed | `impl/debug/mi_debug_scl.c` clearbuf, ptsth | The buffers of channel 0 are cleared whichever channel is named; the threshold keeps only 8 bits. |  |
+| C | fixed | `impl/debug/mi_debug_scl.c`, `dumptaskfile` text | The bind settings of all ports are written to entry 0, and the number of arguments is printed in place of the values. |  |
+| A | fixed | `impl/debug/mi_debug_rgn.c` dumpRgnBuf | The buffer lock stays taken when there is no picture to write. |  |
+| A | fixed | `impl/debug/mi_debug_rgn.c` | Two readers share one list, so one can use entries that the other has just freed. |  |
+| B | fixed | `impl/debug/mi_debug_rgn.c` setRecorder | A different function pointer is tested than the one called. |  |
+| A | fixed | `impl/debug/hal_rgn_debug.c` `gop_irq` | The interrupt entry is used before it is filled, and interrupts that were switched on stay after unloading. |  |
+| A | fixed | `impl/debug/mi_debug_vif.c` devmask | The mark to start again always goes to device 0. |  |
+| A | fixed | `impl/debug/mi_debug_venc.c`, rate control | When the parameters cannot be read, old stack contents are printed. |  |
+| A | fixed | `impl/debug/mi_debug_venc.c` loop_output_reg | Selecting a ring entry waits for the hardware without an end. | 1 ms at most |
+| C | fixed | `impl/debug/mi_debug_venc.c` show_all | 0 hides the device table completely, and two drop counters are printed in each other's column. |  |
+| A | fixed | `impl/debug/hal_sys_debug.c`, command queue | The ring index and the end of the buffer are wrong, so entries behind the buffer are shown; a reset can set the length of the history to zero. |  |
+| A | fixed | `impl/debug/mi_debug_{isp,scl}.c`, `mi_debug_sys_proc.c` | Kernel addresses are printed into files that every user can read. | yes or no is printed for the command queue |
+| C | fixed | `impl/debug/mi_debug_{sensor,isp,rgn,scl,sys}.c`, messages | Several messages print a number that was never passed. |  |
+| B | fixed | `impl/debug/hal_*_debug.c`, unloading | Files that were never created are removed. |  |
+| A | fixed | `impl/venc/hal_common/drv/venc/drv_venc_ramlog.c` | `ramlog 0` destroys the lock of the encoder log. The next `ramlog 1`, or the end of the encoder, stops the kernel. | seen in QEMU |
+| A | fixed | `impl/debug/hal_venc_debug.c` `ex_log` | The context number of `rclog` is used as the address of a path. |  |
+| A | open | `impl/debug/mi_debug_venc.c` loop_output_reg | The two register dumps of the ring entries use different addresses for the same register, and the status of one entry is written back as its control value. | kept as SigmaStar has it; needs the chip |

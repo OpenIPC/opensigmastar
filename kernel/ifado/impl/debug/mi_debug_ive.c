@@ -13,200 +13,9 @@
 #include "../ive/hal_common/drv_ive_st.h"
 #include "../ive/mi_ive_debug.h"
 #include "../../interface/include/debug/mi_ive_debug_interspace.h"
-#include "hal_debug.h"
-
-static MI_IVE_DEBUG_Op_e _MI_IVE_DEBUG_IocOp2DebugOp(IVE_IOC_OP_TYPE eIocOp);
-static void _MI_IVE_DEBUG_Op2Str(MI_SYS_DEBUG_HANDLE_t handle, MI_IVE_DEBUG_Op_e eOp);
-static void _MI_IVE_DEBUG_PrintfDevInfo(MI_SYS_DEBUG_HANDLE_t handle, void *pDevData);
-static void _MI_IVE_DEBUG_PrintfRequestListInfo(MI_SYS_DEBUG_HANDLE_t handle, void *pDevData);
-static void _MI_IVE_DEBUG_PrintfConfigInfo(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8Idx, ive_ioc_config *pstConfig);
-static void _MI_IVE_DEBUG_PrintfTimeoutInfo(MI_SYS_DEBUG_HANDLE_t handle, void *pDevData);
-static void _MI_IVE_DEBUG_PrintfChnsUsrInfo(MI_SYS_DEBUG_HANDLE_t handle, void *pDevData);
-static MI_S32 _MI_IVE_DEBUG_OnDumpDevAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, void *pUsrData);
-static MI_S32 _MI_IVE_DEBUG_OnDumpChannelAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, void *pUsrData);
-void MI_DEBUG_Ive_Init(void);
-void MI_DEBUG_Ive_DeInit(void);
+#include "mi_debug_util.h"
 
 MI_IVE_DEBUG_ModDbgParam_t **g_ppstIveModDbgParam;
-
-
-
-static void _MI_IVE_DEBUG_PrintfRequestListInfo(MI_SYS_DEBUG_HANDLE_t handle, void *pDevData)
-{
-    MI_U8 au8TaskCnt[4];
-    MI_S8 s8State;
-    MI_U8 i;
-
-    if (!*g_ppstIveModDbgParam || !(*g_ppstIveModDbgParam)->pstIveProcfsOps || !(*g_ppstIveModDbgParam)->pstIveProcfsOps->mi_ive_debug_GetRequestListStatus)
-    {
-        return;
-    }
-    handle.OnPrintOut(handle, "------------------------------MI_IVE Reqeust List Info--------------------------------\n");
-    handle.OnPrintOut(handle, "%3s%13s%13s%13s%12s%11s\n", "No.", "1stTaskState", "ReadyTaskCnt", "DoingTaskCnt", "DoneTaskCnt", "InQTaskCnt");
-    for (i = 0; i < (*g_ppstIveModDbgParam)->u8RequestListNum; i++)
-    {
-        s8State = -1;
-        CamOsMemset(au8TaskCnt, 0, sizeof(au8TaskCnt));
-        (*g_ppstIveModDbgParam)->pstIveProcfsOps->mi_ive_debug_GetRequestListStatus(i, pDevData, &s8State, au8TaskCnt);
-        handle.OnPrintOut(handle, "%3d%13d%13d%13d%12d%11d\n", i, s8State, au8TaskCnt[0], au8TaskCnt[1], au8TaskCnt[2], au8TaskCnt[3]);
-    }
-}
-
-
-static void _MI_IVE_DEBUG_PrintfChnsUsrInfo(MI_SYS_DEBUG_HANDLE_t handle, void *pDevData)
-{
-    MI_IVE_UserDebugInfo_t *pstInfo;
-    MI_BOOL bTitle = TRUE;
-    MI_BOOL bFirst;
-    int s32Chn;
-    int i;
-
-    for (s32Chn = 0; s32Chn < 256; s32Chn++)
-    {
-        CamOsMutexLock(&(*g_ppstIveModDbgParam)->stChnMutex[s32Chn]);
-        pstInfo = (*g_ppstIveModDbgParam)->pDebugMemKnlVa[s32Chn];
-        if (pstInfo)
-        {
-            if (bTitle)
-            {
-                handle.OnPrintOut(handle, "-----------------------------------MI_IVE Chns Info-----------------------------------\n");
-                handle.OnPrintOut(handle, "%6s%13s%9s%10s%13s%12s%12s%12s%16s\n", "ChnId", "CurOp", "CurWidth", "CurHeight", "OpHistroy", "LastApiCost", "HwCallTimes", "SwCallTimes", "HwSwitchSwTimes");
-                bTitle = FALSE;
-            }
-            handle.OnPrintOut(handle, "%6d", s32Chn);
-            _MI_IVE_DEBUG_Op2Str(handle, pstInfo->eCurOp);
-            handle.OnPrintOut(handle, "%9d%10d", pstInfo->u16CurWidth, pstInfo->u16CurHeight);
-            bFirst = TRUE;
-            for (i = 0; i < 8; i++)
-            {
-                if (pstInfo->u32HwCallTimes[i] == 0 && pstInfo->u32SwCallTimes[i] == 0)
-                {
-                    continue;
-                }
-                if (!bFirst)
-                {
-                    handle.OnPrintOut(handle, "%38s", "");
-                }
-                _MI_IVE_DEBUG_Op2Str(handle, pstInfo->u8RecordOpArr[i]);
-                handle.OnPrintOut(handle, "%10uus%12u%12u%16u\n", pstInfo->u32ApiTimeCostNs[i] / 1000, pstInfo->u32HwCallTimes[i], pstInfo->u32SwCallTimes[i], pstInfo->u32HwSwitchSwTimes[i]);
-                bFirst = FALSE;
-            }
-        }
-        CamOsMutexUnlock(&(*g_ppstIveModDbgParam)->stChnMutex[s32Chn]);
-    }
-}
-
-static MI_S32 _MI_IVE_DEBUG_OnDumpChannelAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, void *pUsrData)
-{
-    if (!g_ppstIveModDbgParam)
-    {
-        DBG_ERR(627, "%s is null pointer\n", "g_ppstIveModDbgParam");
-        return MI_IVE_ERR_NULL_PTR;
-    }
-    if (!*g_ppstIveModDbgParam)
-    {
-        DBG_ERR(628, "%s is null pointer\n", "*g_ppstIveModDbgParam");
-        return MI_IVE_ERR_NULL_PTR;
-    }
-    _MI_IVE_DEBUG_PrintfChnsUsrInfo(handle, pUsrData);
-    return MI_SUCCESS;
-}
-
-static void _MI_IVE_DEBUG_PrintfTimeoutInfo(MI_SYS_DEBUG_HANDLE_t handle, void *pDevData)
-{
-    MI_U32 u32Total;
-    MI_U8 u8Last;
-    MI_U8 i;
-
-    if (!*g_ppstIveModDbgParam || (*g_ppstIveModDbgParam)->u32TimeoutCnt == 0)
-    {
-        return;
-    }
-    u32Total = (*g_ppstIveModDbgParam)->u32TimeoutCnt;
-    u8Last = u32Total - 1;
-    handle.OnPrintOut(handle, "---------------------------------MI_IVE Timeout Info----------------------------------\n");
-    handle.OnPrintOut(handle, "%3s%13s%4s%5s%5s%4s%5s%5s%4s%9s\n", "No.", "Op", "Pri", "inW", "inH", "Fmt", "OutW", "OutH", "Fmt", "OpConfig");
-    for (i = 0; i < (u32Total < 8 ? u32Total : 8); i++)
-    {
-        _MI_IVE_DEBUG_PrintfConfigInfo(handle, i, &(*g_ppstIveModDbgParam)->stTimeoutCfg[(u8Last - i) & 7]);
-    }
-}
-
-static void _MI_IVE_DEBUG_PrintfDevInfo(MI_SYS_DEBUG_HANDLE_t handle, void *pDevData)
-{
-    char *pcVal;
-    MI_IVE_DEBUG_ModDbgParam_t *pVal;
-
-    pVal = *g_ppstIveModDbgParam;
-    if (pVal != (MI_IVE_DEBUG_ModDbgParam_t *)0)
-    {
-        handle.OnPrintOut(handle, "----------------------------------MI_IVE Dev Info-------------------------------------\n");
-        handle.OnPrintOut(handle, "%9s%10s%7s%11s%11s%11s%15s%12s%11s\n", "DevState", "ClkRate", "IrqNum", "TaskCnt", "FireCnt", "IsrDoneCnt", "IsrBackPresCnt", "IsrOtherCnt", "ResetCnt");
-        pcVal = (char *)CamOsAtomicRead((*g_ppstIveModDbgParam)->pstDevState);
-        handle.OnPrintOut(handle, "%9d%10u%7u%11u%11u%11u%15u%12u%11u\n", pcVal, *(*g_ppstIveModDbgParam)->pu32ClkRate, *(*g_ppstIveModDbgParam)->pu32IrqNum, (pVal->stDbgStat).u32TaskCnt, (pVal->stDbgStat).u32FireCnt, (pVal->stDbgStat).u32IsrCnt[0], (pVal->stDbgStat).u32IsrCnt[1], (pVal->stDbgStat).u32IsrCnt[2], (pVal->stDbgStat).u32ResetCnt);
-    }
-    return;
-}
-
-static MI_S32 _MI_IVE_DEBUG_OnDumpDevAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, void *pUsrData)
-{
-    if (!g_ppstIveModDbgParam)
-    {
-        DBG_ERR(611, "%s is null pointer\n", "g_ppstIveModDbgParam");
-        return MI_IVE_ERR_NULL_PTR;
-    }
-    if (!*g_ppstIveModDbgParam)
-    {
-        DBG_ERR(612, "%s is null pointer\n", "*g_ppstIveModDbgParam");
-        return MI_IVE_ERR_NULL_PTR;
-    }
-    _MI_IVE_DEBUG_PrintfDevInfo(handle, pUsrData);
-    _MI_IVE_DEBUG_PrintfRequestListInfo(handle, pUsrData);
-    _MI_IVE_DEBUG_PrintfTimeoutInfo(handle, pUsrData);
-    return MI_SUCCESS;
-}
-
-void MI_DEBUG_Ive_Init(void)
-{
-    mi_sys_ModuleDevProcfsOps_t *pRegFunc;
-    MI_S32 stS32;
-    char *szFmt;
-
-    pRegFunc = CamOsMemAlloc(0x20);
-    if (pRegFunc == (mi_sys_ModuleDevProcfsOps_t *)0)
-    {
-        DBG_ERR(645, "fail to alloc mem\n");
-        return;
-    }
-    CamOsMemset(pRegFunc, 0, 0x20);
-    pRegFunc->OnDumpInputPortAttr = (void *)0;
-    pRegFunc->OnDumpOutPortAttr = (void *)0;
-    pRegFunc->OnDumpDevAttr = _MI_IVE_DEBUG_OnDumpDevAttr;
-    pRegFunc->OnExecCmd = (void *)0;
-    pRegFunc->OnDbgHalInit = NULL;
-    pRegFunc->OnDbgHalDeInit = NULL;
-    pRegFunc->OnDumpChannelAttr = _MI_IVE_DEBUG_OnDumpChannelAttr;
-    stS32 = MI_SYS_Proc_Debug_Register(E_MI_MODULE_ID_IVE, pRegFunc, (void ***)&g_ppstIveModDbgParam);
-    if (stS32 == 0)
-    {
-        CamOsMemRelease(pRegFunc);
-        szFmt = KERN_NOTICE "mi ive debug init success\n";
-    }
-    else
-    {
-        CamOsMemRelease(pRegFunc);
-        szFmt = "ive debug register fail\n";
-    }
-    CamOsPrintf(szFmt);
-    return;
-}
-
-void MI_DEBUG_Ive_DeInit(void)
-{
-    MI_SYS_Proc_Debug_UnRegister(E_MI_MODULE_ID_IVE);
-    CamOsPrintf(KERN_NOTICE "mi ive debug deinit success\n");
-    return;
-}
 
 static MI_IVE_DEBUG_Op_e _MI_IVE_DEBUG_IocOp2DebugOp(IVE_IOC_OP_TYPE eIocOp)
 {
@@ -387,4 +196,151 @@ static void _MI_IVE_DEBUG_PrintfConfigInfo(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u
             handle.OnPrintOut(handle, "na, unknown op type=%d\n", pstConfig->op_type);
             break;
     }
+}
+
+static void _MI_IVE_DEBUG_PrintfRequestListInfo(MI_SYS_DEBUG_HANDLE_t handle, void *pDevData)
+{
+    MI_U8 au8TaskCnt[4];
+    MI_S8 s8State;
+    MI_U8 i;
+
+    if (!*g_ppstIveModDbgParam || !(*g_ppstIveModDbgParam)->pstIveProcfsOps || !(*g_ppstIveModDbgParam)->pstIveProcfsOps->mi_ive_debug_GetRequestListStatus)
+    {
+        return;
+    }
+    handle.OnPrintOut(handle, "------------------------------MI_IVE Reqeust List Info--------------------------------\n");
+    handle.OnPrintOut(handle, "%3s%13s%13s%13s%12s%11s\n", "No.", "1stTaskState", "ReadyTaskCnt", "DoingTaskCnt", "DoneTaskCnt", "InQTaskCnt");
+    for (i = 0; i < (*g_ppstIveModDbgParam)->u8RequestListNum; i++)
+    {
+        s8State = -1;
+        CamOsMemset(au8TaskCnt, 0, sizeof(au8TaskCnt));
+        (*g_ppstIveModDbgParam)->pstIveProcfsOps->mi_ive_debug_GetRequestListStatus(i, pDevData, &s8State, au8TaskCnt);
+        handle.OnPrintOut(handle, "%3d%13d%13d%13d%12d%11d\n", i, s8State, au8TaskCnt[0], au8TaskCnt[1], au8TaskCnt[2], au8TaskCnt[3]);
+    }
+}
+
+static void _MI_IVE_DEBUG_PrintfChnsUsrInfo(MI_SYS_DEBUG_HANDLE_t handle, void *pDevData)
+{
+    MI_IVE_UserDebugInfo_t *pstInfo;
+    MI_BOOL bTitle = TRUE;
+    MI_BOOL bFirst;
+    int s32Chn;
+    int i;
+
+    for (s32Chn = 0; s32Chn < 256; s32Chn++)
+    {
+        CamOsMutexLock(&(*g_ppstIveModDbgParam)->stChnMutex[s32Chn]);
+        pstInfo = (*g_ppstIveModDbgParam)->pDebugMemKnlVa[s32Chn];
+        if (pstInfo)
+        {
+            if (bTitle)
+            {
+                handle.OnPrintOut(handle, "-----------------------------------MI_IVE Chns Info-----------------------------------\n");
+                handle.OnPrintOut(handle, "%6s%13s%9s%10s%13s%12s%12s%12s%16s\n", "ChnId", "CurOp", "CurWidth", "CurHeight", "OpHistroy", "LastApiCost", "HwCallTimes", "SwCallTimes", "HwSwitchSwTimes");
+                bTitle = FALSE;
+            }
+            handle.OnPrintOut(handle, "%6d", s32Chn);
+            _MI_IVE_DEBUG_Op2Str(handle, pstInfo->eCurOp);
+            handle.OnPrintOut(handle, "%9d%10d", pstInfo->u16CurWidth, pstInfo->u16CurHeight);
+            bFirst = TRUE;
+            for (i = 0; i < 8; i++)
+            {
+                if (pstInfo->u32HwCallTimes[i] == 0 && pstInfo->u32SwCallTimes[i] == 0)
+                {
+                    continue;
+                }
+                if (!bFirst)
+                {
+                    handle.OnPrintOut(handle, "%38s", "");
+                }
+                _MI_IVE_DEBUG_Op2Str(handle, pstInfo->u8RecordOpArr[i]);
+                handle.OnPrintOut(handle, "%10uus%12u%12u%16u\n", pstInfo->u32ApiTimeCostNs[i] / 1000, pstInfo->u32HwCallTimes[i], pstInfo->u32SwCallTimes[i], pstInfo->u32HwSwitchSwTimes[i]);
+                bFirst = FALSE;
+            }
+        }
+        CamOsMutexUnlock(&(*g_ppstIveModDbgParam)->stChnMutex[s32Chn]);
+    }
+}
+
+static MI_S32 _MI_IVE_DEBUG_OnDumpChannelAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, void *pUsrData)
+{
+    if (!g_ppstIveModDbgParam)
+    {
+        DBG_ERR(627, "%s is null pointer\n", "g_ppstIveModDbgParam");
+        return MI_IVE_ERR_NULL_PTR;
+    }
+    if (!*g_ppstIveModDbgParam)
+    {
+        DBG_ERR(628, "%s is null pointer\n", "*g_ppstIveModDbgParam");
+        return MI_IVE_ERR_NULL_PTR;
+    }
+    _MI_IVE_DEBUG_PrintfChnsUsrInfo(handle, pUsrData);
+    return MI_SUCCESS;
+}
+
+static void _MI_IVE_DEBUG_PrintfTimeoutInfo(MI_SYS_DEBUG_HANDLE_t handle, void *pDevData)
+{
+    MI_U32 u32Total;
+    MI_U8 u8Last;
+    MI_U8 i;
+
+    if (!*g_ppstIveModDbgParam || (*g_ppstIveModDbgParam)->u32TimeoutCnt == 0)
+    {
+        return;
+    }
+    u32Total = (*g_ppstIveModDbgParam)->u32TimeoutCnt;
+    u8Last = u32Total - 1;
+    handle.OnPrintOut(handle, "---------------------------------MI_IVE Timeout Info----------------------------------\n");
+    handle.OnPrintOut(handle, "%3s%13s%4s%5s%5s%4s%5s%5s%4s%9s\n", "No.", "Op", "Pri", "inW", "inH", "Fmt", "OutW", "OutH", "Fmt", "OpConfig");
+    for (i = 0; i < (u32Total < 8 ? u32Total : 8); i++)
+    {
+        _MI_IVE_DEBUG_PrintfConfigInfo(handle, i, &(*g_ppstIveModDbgParam)->stTimeoutCfg[(u8Last - i) & 7]);
+    }
+}
+
+static void _MI_IVE_DEBUG_PrintfDevInfo(MI_SYS_DEBUG_HANDLE_t handle)
+{
+    MI_IVE_DEBUG_ModDbgParam_t *pstParam = *g_ppstIveModDbgParam;
+
+    handle.OnPrintOut(handle, "----------------------------------MI_IVE Dev Info-------------------------------------\n");
+    handle.OnPrintOut(handle, "%9s%10s%7s%11s%11s%11s%15s%12s%11s\n", "DevState", "ClkRate", "IrqNum", "TaskCnt", "FireCnt", "IsrDoneCnt",
+                      "IsrBackPresCnt", "IsrOtherCnt", "ResetCnt");
+    handle.OnPrintOut(handle, "%9d%10u%7u%11u%11u%11u%15u%12u%11u\n", CamOsAtomicRead(pstParam->pstDevState), *pstParam->pu32ClkRate,
+                      *pstParam->pu32IrqNum, pstParam->stDbgStat.u32TaskCnt, pstParam->stDbgStat.u32FireCnt,
+                      pstParam->stDbgStat.u32IsrCnt[0], pstParam->stDbgStat.u32IsrCnt[1], pstParam->stDbgStat.u32IsrCnt[2],
+                      pstParam->stDbgStat.u32ResetCnt);
+}
+
+static MI_S32 _MI_IVE_DEBUG_OnDumpDevAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, void *pUsrData)
+{
+    if (!g_ppstIveModDbgParam)
+    {
+        DBG_ERR(611, "%s is null pointer\n", "g_ppstIveModDbgParam");
+        return MI_IVE_ERR_NULL_PTR;
+    }
+    if (!*g_ppstIveModDbgParam)
+    {
+        DBG_ERR(612, "%s is null pointer\n", "*g_ppstIveModDbgParam");
+        return MI_IVE_ERR_NULL_PTR;
+    }
+    _MI_IVE_DEBUG_PrintfDevInfo(handle);
+    _MI_IVE_DEBUG_PrintfRequestListInfo(handle, pUsrData);
+    _MI_IVE_DEBUG_PrintfTimeoutInfo(handle, pUsrData);
+    return MI_SUCCESS;
+}
+
+static const mi_sys_ModuleDevProcfsOps_t g_stIveOps = {
+    .OnDumpDevAttr     = _MI_IVE_DEBUG_OnDumpDevAttr,
+    .OnDumpChannelAttr = _MI_IVE_DEBUG_OnDumpChannelAttr,
+};
+
+void MI_DEBUG_Ive_Init(void)
+{
+    MI_DEBUG_RegisterModule(E_MI_MODULE_ID_IVE, "ive", &g_stIveOps, (void ***)&g_ppstIveModDbgParam);
+}
+
+void MI_DEBUG_Ive_DeInit(void)
+{
+    MI_SYS_Proc_Debug_UnRegister(E_MI_MODULE_ID_IVE);
+    CamOsPrintf(KERN_NOTICE "mi ive debug deinit success\n");
 }

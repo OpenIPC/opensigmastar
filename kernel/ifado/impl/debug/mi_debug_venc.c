@@ -1,5 +1,6 @@
+#include <linux/kernel.h>
+#include <linux/string.h>
 #include "cam_os_wrapper.h"
-#include "mi_debug.h"
 #include "mi_sys_datatype.h"
 #include "../../interface/include/sys/mi_sys_internal.h"
 #include "mi_venc_datatype.h"
@@ -10,6 +11,8 @@
 #include "../venc/mi_venc_core.h"
 #include "../venc/mi_venc_debug.h"
 #include "../venc/hal_common/hal/ifado/venc/inc/fwRiscvIf.h"
+#include "mi_debug.h"
+#include "mi_debug_util.h"
 #include "hal_debug.h"
 
 #define VENC_DBG_PATH_LEN 0x80
@@ -28,6 +31,10 @@
 #define REG_RING_ENTRY_STATUS 0x03
 
 #define RING_ENTRY_NUM 4
+#define RING_POLL_MAX  1000
+
+#define VENC_MONITER_MS_MAX  10000
+#define VENC_FORCE_RESET_CNT 30
 
 typedef enum
 {
@@ -47,26 +54,6 @@ typedef enum
 static MI_S32 g_s32ShowAllDev = 1;
 
 MI_VENC_DEBUG_ModuleParam_t **g_ppstVencModuleParam;
-
-static mi_sys_ModuleDevProcfsOps_t *g_pstVencDevProcfsOps;
-
-static MI_VENC_DEBUG_DbgFsCmd_t *gp_stProcDumpIn;
-static MI_VENC_DEBUG_DbgFsCmd_t *gp_stProcDumpInBig;
-static MI_VENC_DEBUG_DbgFsCmd_t *gp_stProcDumpOut;
-static MI_VENC_DEBUG_DbgFsCmd_t *gp_stProcShowAll;
-static MI_VENC_DEBUG_DbgFsCmd_t *gp_stProcDropOut;
-static MI_VENC_DEBUG_DbgFsCmd_t *gp_stProcDropIn;
-static MI_VENC_DEBUG_DbgFsCmd_t *gp_stProcDbgSupFrm;
-static MI_VENC_DEBUG_DbgFsCmd_t *gp_stProcDbgFrmLost;
-static MI_VENC_DEBUG_DbgFsCmd_t *gp_stProcDumpCustMap;
-static MI_VENC_DEBUG_DbgFsCmd_t *gp_stProcEnableRunShellScirpt;
-static MI_VENC_DEBUG_DbgFsCmd_t *gp_stProcEnableRecover;
-static MI_VENC_DEBUG_DbgFsCmd_t *gp_stProcShowOutInfo;
-static MI_VENC_DEBUG_DbgFsCmd_t *gp_stProcFlowStat;
-static MI_VENC_DEBUG_DbgFsCmd_t *gp_stProcForceReset;
-static MI_VENC_DEBUG_DbgFsCmd_t *gp_stProcUseRingRef;
-static MI_VENC_DEBUG_DbgFsCmd_t *gp_stProcLoadModParam;
-static MI_VENC_DEBUG_DbgFsCmd_t *gp_stOutDebugReg;
 
 static const MI_VENC_IMPL_FlowInfo_t g_astFlowInfo[] = {
     {E_MI_VENC_FLOW_ID_START, "MI_VENC_IMPL_StartRecvPic"},
@@ -103,7 +90,7 @@ static const MI_VENC_IMPL_FlowInfo_t g_astFlowInfo[] = {
     {E_MI_VENC_FLOW_ID_CHECK_TO_CHECK, "CHECK_TO_CHECK"},
     {E_MI_VENC_FLOW_ID_DEQUEUE_TO_DEQUEUE, "DEQUEUE_TO_DEQUEUE"},
     {E_MI_VENC_FLOW_ID_ENQUEUE_TO_DEQUEUE, "ENQUEUE_TO_DEQUEUE"},
-    {E_MI_VENC_FLOW_ID_START, NULL},
+    {E_MI_VENC_FLOW_ID_ENQUEUE_TO_ISR, "ENQUEUE_TO_ISR"},
 };
 
 static const MI_U8 g_au8RcGroup[E_MI_VENC_RC_MODE_MAX] = {
@@ -121,130 +108,9 @@ static const MI_U8 g_au8RcGroup[E_MI_VENC_RC_MODE_MAX] = {
     [E_MI_VENC_RC_MODE_CVBR] = E_VENC_DBG_RC_CVBR,             [E_MI_VENC_RC_MODE_FIXQP] = E_VENC_DBG_RC_FIXQP,
 };
 
-static const char g_szHelpLoadModParam[] =
-    "\nuse to load module params\n";
-
-static const char g_szHelpUseRingRef[] =
-    "\nuse to set on/off mhal inplace mode\n"
-    "param: use_ring_ref on/off\n"
-    "For example:\n"
-    "enable:echo use_ring_ref on > /proc/mi_modules/mi_venc/mi_venc0\n"
-    "disable:echo use_ring_ref off > /proc/mi_modules/mi_venc/mi_venc0\n";
-
-static const char g_szHelpOutReg[] =
-    "\n output debug reg will create a thread loop output cowork register value\n"
-    "param:loop_output_reg $num $ms_interval\n"
-    "$num = 0 means stop all monitor\n"
-    "$num = 1 means multi ring\n"
-    "$num = 2 means riscv stop then output entry info\n"
-    "$num = ? TODO\n"
-    "For example:\n"
-    "echo loop_output_reg 1 300 > /proc/mi_modules/mi_venc/mi_venc0\n";
-
-static const char g_szHelpForceReset[] =
-    "\nforce to reset for trigger mi timeout reset flow each specified frame count\n"
-    "param: force_reset $channel $enable $frame_cnt\n"
-    "For example:\n"
-    "enable:echo force_reset 0 1 30 > /proc/mi_modules/mi_venc/mi_venc0\n"
-    "disable:echo force_reset 0 0 > /proc/mi_modules/mi_venc/mi_venc0\n";
-
-static const char g_szHelpFlowStat[] =
-    "\ncontrol channel function stat info\n"
-    "param: flow_stat $channel_num $enable\n"
-    "$enable range:0->disable 1->enable\n"
-    "For example:\n"
-    "echo flow_stat 0 1 > /proc/mi_modules/mi_venc/mi_venc0\n";
-
-static const char g_szHelpShowOut[] =
-    "\nshow output stream info\n"
-    "param:show_out $channel_num [$enable]\n"
-    "For example:\n"
-    "echo show_out 0 > /proc/mi_modules/mi_venc/mi_venc0\n"
-    "echo show_out 0 1 > /proc/mi_modules/mi_venc/mi_venc0\n";
-
-static const char g_szHelpRecover[] =
-    "\nEnable to recover when hang\n"
-    "param: en_recover $is_enable\n"
-    "For example:\n"
-    "enable:echo en_recover 1 > /proc/mi_modules/mi_venc/mi_venc0\n"
-    "disable:echo en_recover 0 > /proc/mi_modules/mi_venc/mi_venc0\n"
-    "show:echo en_recover 2 > /proc/mi_modules/mi_venc/mi_venc0\n";
-
-static const char g_szHelpFrmLost[] =
-    "\nSet debug level for frame lost flow\n"
-    "param: dbg_frmlost $channel_num $debug_level\n"
-    "$debug_level range:0.none 1.warn 2.info\n"
-    "For example:\n"
-    "echo dbg_frmlost 0 2 > /proc/mi_modules/mi_venc/mi_venc0\n";
-
-static const char g_szHelpSupFrm[] =
-    "\nSet debug level for super frame flow\n"
-    "param: dbg_supfrm $channel_num $debug_level\n"
-    "$debug_level range:0.none 1.warn 2.info\n"
-    "For example:\n"
-    "echo dbg_supfrm 0 2 > /proc/mi_modules/mi_venc/mi_venc0\n";
-
-static const char g_szHelpDropIn[] =
-    "\ndrop the corresponding channel input task: drop_in $channel_num d\n"
-    "For example:echo drop_in 0 d > /proc/mi_modules/mi_venc/mi_venc0\n"
-    "\nrelease the corresponding channel input task: drop_in $channel_num r\n"
-    "For example:echo drop_in 0 r > /proc/mi_modules/mi_venc/mi_venc0\n"
-    "\ndrop the whole channel input task: drop_in a d\n"
-    "For example:echo drop_in a d > /proc/mi_modules/mi_venc/mi_venc0\n"
-    "\nrelease the whole channel input task: drop_in a r\n"
-    "For example:echo drop_in a r > /proc/mi_modules/mi_venc/mi_venc0\n";
-
-static const char g_szHelpDropOut[] =
-    "\ndrop the corresponding channel output task: drop_stream $channel_num d\n"
-    "For example:echo drop_out 0 d > /proc/mi_modules/mi_venc/mi_venc0\n"
-    "\nrelease the corresponding channel output task: drop_out $channel_num r\n"
-    "For example:echo drop_out 0 r > /proc/mi_modules/mi_venc/mi_venc0\n"
-    "\ndrop the whole channel output task: drop_out a d\n"
-    "For example:echo drop_out a d > /proc/mi_modules/mi_venc/mi_venc0\n"
-    "\nrelease the whole channel output task: drop_out a r\n"
-    "For example:echo drop_out a r > /proc/mi_modules/mi_venc/mi_venc0\n";
-
-static const char g_szHelpRunSh[] =
-    "\nEnable to run shell scripts when hang\n"
-    "param: run_sh $is_enable $sh_path\n"
-    "For example:\n"
-    "enable:echo run_sh 1 /mnt/dump_mhal_venc_status_hook.sh > /proc/mi_modules/mi_venc/mi_venc0\n"
-    "disable:echo run_sh 0 /mnt/dump_mhal_venc_status_hook.sh > /proc/mi_modules/mi_venc/mi_venc0\n";
-
-static const char g_szHelpCustMap[] =
-    "\nparam:dump_map $channel_num $dump_times $dump_path\n"
-    "For example:\n"
-    "echo dump_map 0 1 /mnt > /proc/mi_modules/mi_venc/mi_venc0\n";
-
-static const char g_szHelpDumpIn[] =
-    "\ndump input buffer\n"
-    "param:dump_in $channel_num $frame_num $dump_path\n"
-    "For example:\n"
-    "echo dump_in 0 10 /mnt > /proc/mi_modules/mi_venc/mi_venc0\n";
-
-static const char g_szHelpDumpOut[] =
-    "\ndump output stream\n"
-    "param:dump_out $channel_num $frame_num $dump_path [$dump_from_idr]\n"
-    "For example:\n"
-    "h264/h265:echo dump_out 0 100 /mnt > /proc/mi_modules/mi_venc/mi_venc0\n"
-    "jpeg:echo dump_out 0 100 /mnt > /proc/mi_modules/mi_venc/mi_venc8\n";
-
-static const char g_szHelpDumpInBig[] =
-    "\nparam:dump_in_big $channel_num $frame_num $dump_path [$enc_size_threshold]\n"
-    "For example:\n"
-    "echo dump_in_big 0 10 /mnt > /proc/mi_modules/mi_venc/mi_venc0\n"
-    "or echo dump_in_big 0 10 /mnt 100000 > /proc/mi_modules/mi_venc/mi_venc0\n";
-
-static const char g_szHelpShowAll[] =
-    "param:show_all [0-1]\n"
-    "\t 0:Show only requested device info.\n"
-    "\t 1:Show all used device info. (with created channels)\n"
-    "For example:\n"
-    "echo show_all 1 > /proc/mi_modules/mi_venc/mi_venc0\n";
-
 static MI_VENC_CORE_DevRes_t *_MI_VENC_DEBUG_GetDevRes(MI_U32 u32DevId)
 {
-    return (*g_ppstVencModuleParam)->pstVencModuleRes->pastDevRes[u32DevId];
+    return u32DevId < MI_VENC_DEBUG_DEV_NUM ? (*g_ppstVencModuleParam)->pstVencModuleRes->pastDevRes[u32DevId] : NULL;
 }
 
 static MI_VENC_DEBUG_DbgFsDevInfo_t *_MI_VENC_DEBUG_GetDevInfo(MI_U32 u32DevId)
@@ -283,27 +149,36 @@ static void _MI_VENC_DEBUG_UnlockChn(MI_VENC_CORE_ChnRes_t *pstChnRes)
     CamOsMutexUnlock(&pstChnRes->semLock);
 }
 
+static MI_U32 _MI_VENC_DEBUG_MultiRingWaitIdle(void)
+{
+    U_RING_ENTRY_STATUS_REG uStatus;
+    MI_U32                  i;
+
+    for (i = 0; i < RING_POLL_MAX; i++)
+    {
+        uStatus.u32Value = VENC_DBG_REG32(BANK_VEN_RING1, REG_RING_ENTRY_STATUS);
+        if (!uStatus.reg_wdma_cnt_done)
+        {
+            break;
+        }
+        CamOsUsDelay(1);
+    }
+    return uStatus.u32Value;
+}
+
 static void _MI_VENC_DEBUG_MultiRingSelectEntry(MI_U32 u32Entry)
 {
-    U_RING_ENTRY_CTRL_REG   uCtrl;
-    U_RING_ENTRY_STATUS_REG uStatus;
+    U_RING_ENTRY_CTRL_REG uCtrl;
 
     uCtrl.u32Value              = VENC_DBG_REG32(BANK_VEN_RING1, REG_RING_ENTRY_CTRL);
     uCtrl.reg_ring_entry_sel    = u32Entry;
     uCtrl.reg_wdma_cnt_done_clr = 1;
     VENC_DBG_REG32(BANK_VEN_RING1, REG_RING_ENTRY_CTRL) = uCtrl.u32Value;
-    do
-    {
-        uStatus.u32Value = VENC_DBG_REG32(BANK_VEN_RING1, REG_RING_ENTRY_STATUS);
-    } while (uStatus.reg_wdma_cnt_done);
 
-    uCtrl.u32Value          = uStatus.u32Value;
+    uCtrl.u32Value          = _MI_VENC_DEBUG_MultiRingWaitIdle();
     uCtrl.reg_wdma_cnt_trig = 1;
     VENC_DBG_REG32(BANK_VEN_RING1, REG_RING_ENTRY_CTRL) = uCtrl.u32Value;
-    do
-    {
-        uStatus.u32Value = VENC_DBG_REG32(BANK_VEN_RING1, REG_RING_ENTRY_STATUS);
-    } while (uStatus.reg_wdma_cnt_done);
+    _MI_VENC_DEBUG_MultiRingWaitIdle();
 }
 
 static void _MI_VENC_DEBUG_MultiRingDumpWdma(MI_U32 u32Reg)
@@ -440,13 +315,7 @@ static const char *_MI_VENC_IMPL_ActionName(void)
 
 static const char *_MI_VENC_IMPL_GetFlowNameById(MI_VENC_DEBUG_FlowId_e eFlowId)
 {
-    if (eFlowId >= ARRAY_SIZE(g_astFlowInfo))
-    {
-        DBG_ERR(120, "invalid flow id:%d\n", eFlowId);
-        MI_SYS_Proc_BugOn(121);
-        return NULL;
-    }
-    return g_astFlowInfo[eFlowId].szName;
+    return eFlowId < ARRAY_SIZE(g_astFlowInfo) ? g_astFlowInfo[eFlowId].szName : "ERROR";
 }
 
 static MI_S32 _MI_VENC_DEBUG_OnDumpDevAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, void *pUsrData)
@@ -464,6 +333,7 @@ static MI_S32 _MI_VENC_DEBUG_OnDumpDevAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u
         abUsed[i] = FALSE;
         if (!g_s32ShowAllDev)
         {
+            abUsed[i] = i == u8DevId;
             continue;
         }
         pstDevRes = _MI_VENC_DEBUG_GetDevRes(i);
@@ -498,7 +368,7 @@ static MI_S32 _MI_VENC_DEBUG_OnDumpDevAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u
         handle.OnPrintOut(handle, "%7d", pstDevRes->u32DevId);
         handle.OnPrintOut(handle, "%12d", pstDevRes->u32IsrCnt);
         handle.OnPrintOut(handle, "%15d", pstDevRes->u32FrmDoneIsrCnt);
-        handle.OnPrintOut(handle, "%9d", pstDevRes->u32BufFullIsrCnt);
+        handle.OnPrintOut(handle, "%15d", pstDevRes->u32BufFullIsrCnt);
         handle.OnPrintOut(handle, "%16d", pstDevRes->u32SliceDoneIsrCnt);
         handle.OnPrintOut(handle, "%15d", pstDevRes->u32RingFullIsrCnt);
         handle.OnPrintOut(handle, "%12d", pstDevRes->u32ReEncIsrCnt);
@@ -729,6 +599,7 @@ static void _MI_VENC_DEBUG_DumpChnRc(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32Chn
     MI_VENC_RcParam_t stRcParam;
     MI_S32            s32Ret;
 
+    CamOsMemset(&stRcParam, 0, sizeof(stRcParam));
     if (eGroup == E_VENC_DBG_RC_FIXQP)
     {
         _MI_VENC_DEBUG_DumpFixQp(handle, u32ChnId, pstRcAttr, bHead);
@@ -1019,7 +890,7 @@ static MI_S32 _MI_VENC_DEBUG_OnDumpInputPortAttr(MI_SYS_DEBUG_HANDLE_t handle, M
         handle.OnPrintOut(handle, "%5d%9d%7d%9d%8u%9u%8u%9u%10u%8u%8u%12u%13u%10u%9u%5u/%3u\n", i, pstChnRes->u32InFrameCnt,
                           pstChnRes->u32InYuvCnt, pstChnRes->u32InTotalCnt, pstChnRes->u32InDropCnt, pstChnRes->u32DropForUserFlow,
                           pstChnRes->u32DropForDrvFlow, pstChnRes->u32DropForTaskInfo, pstChnRes->u32DropForOflow,
-                          pstChnRes->u32DropForBufFull, pstChnRes->u32DropForFrc, pstChnRes->u32DropForNoYuv, pstChnRes->u32DropForNoEs,
+                          pstChnRes->u32DropForBufFull, pstChnRes->u32DropForFrc, pstChnRes->u32DropForNoEs, pstChnRes->u32DropForNoYuv,
                           pstChnRes->u32DropForDebug, pstChnRes->u32InBlockCnt, pstChnRes->u8ProcDropOutputPos,
                           pstChnRes->u8ProcBlockPos);
         _MI_VENC_DEBUG_UnlockChn(pstChnRes);
@@ -1083,639 +954,428 @@ static MI_S32 _MI_VENC_DEBUG_OnDumpOutPortAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_
     return MI_SUCCESS;
 }
 
-static MI_BOOL _MI_VENC_DEBUG_IsHelp(MI_U8 *szArg1)
+static MI_VENC_CORE_ChnRes_t *_MI_VENC_DEBUG_ArgChn(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 *pu8Arg)
 {
-    if (szArg1 == NULL)
+    MI_VENC_CORE_ChnRes_t *pstChnRes = NULL;
+    MI_U32                 u32ChnId;
+
+    if (MI_DEBUG_ParseNum((char *)pu8Arg, MI_VENC_DEBUG_CHN_NUM - 1, &u32ChnId))
     {
-        return FALSE;
+        pstChnRes = _MI_VENC_DEBUG_GetDevRes(u8DevId)->pastChnRes[u32ChnId];
     }
-    return CamOsStrncmp("-h", (char *)szArg1, 3) == 0 || CamOsStrncmp("help", (char *)szArg1, 5) == 0;
+    if (pstChnRes == NULL || !pstChnRes->bCreate || _MI_VENC_DEBUG_GetChnInfo(u8DevId, u32ChnId) == NULL)
+    {
+        handle.OnPrintOut(handle, "[ERROR] dev:%d chn:%s not created error\n", u8DevId, pu8Arg);
+        return NULL;
+    }
+    return pstChnRes;
 }
 
-static MI_BOOL _MI_VENC_DEBUG_NeedHelp(MI_VENC_DEBUG_DbgFsCmd_t *pstCmd, MI_U8 u8OptArgc, MI_U8 argc, MI_U8 **argv)
+static MI_VENC_DEBUG_DbgFsChnInfo_t *_MI_VENC_DEBUG_ArgChnInfo(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 *pu8Arg)
 {
-    MI_U8 u8MaxArgc = pstCmd != NULL ? pstCmd->u8MaxArgc : 1;
+    MI_VENC_CORE_ChnRes_t *pstChnRes = _MI_VENC_DEBUG_ArgChn(handle, u8DevId, pu8Arg);
 
-    if (argc != u8MaxArgc && argc != u8MaxArgc - u8OptArgc)
-    {
-        return TRUE;
-    }
-    return argc > 1 && _MI_VENC_DEBUG_IsHelp(argv[1]);
-}
-
-static MI_S32 _MI_VENC_DEBUG_ParseChn(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 *szArg, MI_U32 *pu32ChnId,
-                                      MI_VENC_CORE_ChnRes_t **ppstChnRes)
-{
-    CamOsSscanf((char *)szArg, "%d", pu32ChnId);
-    if (*pu32ChnId >= MI_VENC_DEBUG_CHN_NUM)
-    {
-        handle.OnPrintOut(handle, "[ERROR] dev:%d chn:%d error\n", u8DevId, *pu32ChnId);
-        return MI_ERR_VENC_ILLEGAL_PARAM;
-    }
-    *ppstChnRes = _MI_VENC_DEBUG_GetDevRes(u8DevId)->pastChnRes[*pu32ChnId];
-    if (*ppstChnRes == NULL || !(*ppstChnRes)->bCreate)
-    {
-        handle.OnPrintOut(handle, "[ERROR] dev:%d chn:%d not created error\n", u8DevId, *pu32ChnId);
-        return MI_ERR_VENC_UNEXIST;
-    }
-    return MI_SUCCESS;
+    return pstChnRes != NULL ? _MI_VENC_DEBUG_GetChnInfo(u8DevId, pstChnRes->u32ChnId) : NULL;
 }
 
 static MI_S32 _MI_VENC_DEBUG_ProcDumpIn(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_VENC_DEBUG_DbgFsChnInfo_t *pstChnInfo;
-    MI_VENC_CORE_ChnRes_t *       pstChnRes;
-    MI_U32                        u32ChnId;
-    MI_S32                        s32Ret;
+    MI_VENC_DEBUG_DbgFsChnInfo_t *pstChnInfo = _MI_VENC_DEBUG_ArgChnInfo(handle, u8DevId, argv[1]);
+    MI_U32 u32Num;
 
-    if (_MI_VENC_DEBUG_NeedHelp(gp_stProcDumpIn, 0, argc, argv))
+    if (pstChnInfo == NULL || !MI_DEBUG_ParseNum((char *)argv[2], S32_MAX, &u32Num))
     {
-        handle.OnPrintOut(handle, g_szHelpDumpIn);
-        return MI_SUCCESS;
+        return MI_ERR_VENC_ILLEGAL_PARAM;
     }
-    s32Ret = _MI_VENC_DEBUG_ParseChn(handle, u8DevId, argv[1], &u32ChnId, &pstChnRes);
-    if (s32Ret != MI_SUCCESS)
+    pstChnInfo->s32DumpIn = 0;
+    if (!MI_DEBUG_CopyPath(pstChnInfo->szDumpInPath, VENC_DBG_PATH_LEN, (char *)argv[3]))
     {
-        return s32Ret;
+        return MI_ERR_VENC_ILLEGAL_PARAM;
     }
-    pstChnInfo = _MI_VENC_DEBUG_GetChnInfo(u8DevId, u32ChnId);
-    CamOsSscanf((char *)argv[2], "%d", &pstChnInfo->s32DumpIn);
-    if (pstChnInfo->s32DumpIn > 0)
-    {
-        CamOsPrintf("[%s %d]dump chn%d %d input frames\n", __FUNCTION__, 1283, u32ChnId, pstChnInfo->s32DumpIn);
-    }
-    CamOsMemset(pstChnInfo->szDumpInPath, 0, VENC_DBG_PATH_LEN);
-    CamOsSnprintf(pstChnInfo->szDumpInPath, VENC_DBG_PATH_LEN, "%s", argv[3]);
-    CamOsPrintf("[%s %d]dump dev%d chn%d output path[%s]\n", __FUNCTION__, 1288, u8DevId, u32ChnId, pstChnInfo->szDumpInPath);
+    pstChnInfo->s32DumpIn = u32Num;
+    CamOsPrintf("dump dev%d chn%s %d input frames to %s\n", u8DevId, argv[1], u32Num, pstChnInfo->szDumpInPath);
     return MI_SUCCESS;
 }
 
 static MI_S32 _MI_VENC_DEBUG_ProcDumpInBig(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_VENC_DEBUG_DbgFsChnInfo_t *pstChnInfo;
-    MI_VENC_CORE_ChnRes_t *       pstChnRes;
-    MI_U32                        u32ChnId;
-    MI_S32                        s32Ret;
+    MI_VENC_DEBUG_DbgFsChnInfo_t *pstChnInfo = _MI_VENC_DEBUG_ArgChnInfo(handle, u8DevId, argv[1]);
+    MI_U32 u32EncSize = 0;
+    MI_U32 u32Num;
 
-    if (_MI_VENC_DEBUG_NeedHelp(gp_stProcDumpInBig, 1, argc, argv))
+    if (pstChnInfo == NULL || !MI_DEBUG_ParseNum((char *)argv[2], S32_MAX, &u32Num)
+        || (argc > 4 && !MI_DEBUG_ParseNum((char *)argv[4], U32_MAX, &u32EncSize)))
     {
-        handle.OnPrintOut(handle, g_szHelpDumpInBig);
-        return MI_SUCCESS;
+        return MI_ERR_VENC_ILLEGAL_PARAM;
     }
-    s32Ret = _MI_VENC_DEBUG_ParseChn(handle, u8DevId, argv[1], &u32ChnId, &pstChnRes);
-    if (s32Ret != MI_SUCCESS)
+    pstChnInfo->s32DumpBigIn = 0;
+    if (!MI_DEBUG_CopyPath(pstChnInfo->szDumpBigInPath, VENC_DBG_PATH_LEN, (char *)argv[3]))
     {
-        return s32Ret;
+        return MI_ERR_VENC_ILLEGAL_PARAM;
     }
-    pstChnInfo = _MI_VENC_DEBUG_GetChnInfo(u8DevId, u32ChnId);
-    CamOsSscanf((char *)argv[2], "%d", &pstChnInfo->s32DumpBigIn);
-    if (pstChnInfo->s32DumpBigIn > 0)
-    {
-        CamOsPrintf("[%s %d]dump chn%d %d big input frames\n", __FUNCTION__, 1704, u32ChnId, pstChnInfo->s32DumpBigIn);
-    }
-    CamOsMemset(pstChnInfo->szDumpBigInPath, 0, VENC_DBG_PATH_LEN);
-    CamOsSnprintf(pstChnInfo->szDumpBigInPath, VENC_DBG_PATH_LEN, "%s", argv[3]);
-    CamOsPrintf("[%s %d]dump chn%d output path:%s\n", __FUNCTION__, 1712, u32ChnId, pstChnInfo->szDumpBigInPath);
     if (argc > 4)
     {
-        CamOsSscanf((char *)argv[4], "%d", &pstChnInfo->u32DumpBigInEncSize);
-        CamOsPrintf("[%s %d]dump chn%d big input enc size:%d\n", __FUNCTION__, 1718, u32ChnId, pstChnInfo->u32DumpBigInEncSize);
+        pstChnInfo->u32DumpBigInEncSize = u32EncSize;
     }
+    pstChnInfo->s32DumpBigIn = u32Num;
+    CamOsPrintf("dump dev%d chn%s %d input frames with more than %d encoded bytes to %s\n", u8DevId, argv[1], u32Num,
+                pstChnInfo->u32DumpBigInEncSize, pstChnInfo->szDumpBigInPath);
     return MI_SUCCESS;
 }
 
 static MI_S32 _MI_VENC_DEBUG_ProcDumpOut(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
+    MI_VENC_CORE_ChnRes_t *       pstChnRes = _MI_VENC_DEBUG_ArgChn(handle, u8DevId, argv[1]);
     MI_VENC_DEBUG_DbgFsChnInfo_t *pstChnInfo;
-    MI_VENC_CORE_ChnRes_t *       pstChnRes;
-    MI_U8                         u8FromIdr = 1;
-    MI_U64                        u64Pts    = 0;
-    MI_U32                        u32ChnId;
-    MI_S32                        s32Ret;
+    MI_U64                        u64Pts     = 0;
+    MI_U32                        u32FromIdr = 1;
+    MI_U32                        u32Num;
+    MI_S32                        s32Len;
 
-    if (_MI_VENC_DEBUG_NeedHelp(gp_stProcDumpOut, 1, argc, argv))
+    if (pstChnRes == NULL || argv[3][0] != '/' || !MI_DEBUG_ParseNum((char *)argv[2], S32_MAX, &u32Num)
+        || (argc > 4 && !MI_DEBUG_ParseNum((char *)argv[4], 1, &u32FromIdr)))
     {
-        handle.OnPrintOut(handle, g_szHelpDumpOut);
-        return MI_SUCCESS;
+        return MI_ERR_VENC_ILLEGAL_PARAM;
     }
-    s32Ret = _MI_VENC_DEBUG_ParseChn(handle, u8DevId, argv[1], &u32ChnId, &pstChnRes);
-    if (s32Ret != MI_SUCCESS)
+    pstChnInfo             = _MI_VENC_DEBUG_GetChnInfo(u8DevId, pstChnRes->u32ChnId);
+    pstChnInfo->s32DumpOut = 0;
+    s32Len = CamOsSnprintf(pstChnInfo->szDumpOutPath, VENC_DBG_PATH_LEN, "%s/output_dev%dchn%02d_fmt%u_pts", argv[3], u8DevId,
+                           pstChnRes->u32ChnId, pstChnRes->eInputFormat);
+    if (s32Len < VENC_DBG_PATH_LEN && _MI_VENC_DEBUG_GetOps()->mi_venc_impl_IsH26xDevice(u8DevId))
     {
-        return s32Ret;
+        g_mi_sys_internal_apis.mi_sys_GetCurPts(&u64Pts);
+        s32Len += CamOsSnprintf(&pstChnInfo->szDumpOutPath[s32Len], VENC_DBG_PATH_LEN - s32Len, "%llu.es", u64Pts);
     }
-    pstChnInfo = _MI_VENC_DEBUG_GetChnInfo(u8DevId, u32ChnId);
-    CamOsSscanf((char *)argv[2], "%d", &pstChnInfo->s32DumpOut);
-    if (pstChnInfo->s32DumpOut > 0)
+    if (s32Len >= VENC_DBG_PATH_LEN)
     {
-        DBG_WRN(1624, "dev%u chn%d dump %d output frames\n", u8DevId, u32ChnId, pstChnInfo->s32DumpOut);
+        handle.OnPrintOut(handle, "[ERROR] the path is too long\n");
+        return MI_ERR_VENC_ILLEGAL_PARAM;
     }
-    CamOsMemset(pstChnInfo->szDumpOutPath, 0, VENC_DBG_PATH_LEN);
-    g_mi_sys_internal_apis.mi_sys_GetCurPts(&u64Pts);
-    if (_MI_VENC_DEBUG_GetOps()->mi_venc_impl_IsH26xDevice(u8DevId))
-    {
-        CamOsSnprintf(pstChnInfo->szDumpOutPath, VENC_DBG_PATH_LEN, "%s/output_dev%dchn%02d_fmt%u_pts%llu.es", argv[3], u8DevId, u32ChnId,
-                      pstChnRes->eInputFormat, u64Pts);
-    }
-    else
-    {
-        CamOsSnprintf(pstChnInfo->szDumpOutPath, VENC_DBG_PATH_LEN, "%s/output_dev%dchn%02d_fmt%u_pts", argv[3], u8DevId, u32ChnId,
-                      pstChnRes->eInputFormat);
-    }
-    CamOsPrintf("[%s %d]dev%u chn%d dump output path:%s\n", __FUNCTION__, 1641, u8DevId, u32ChnId, pstChnInfo->szDumpOutPath);
-    if (argc > 4)
-    {
-        CamOsSscanf((char *)argv[4], "%hhd", &u8FromIdr);
-    }
-    if (u8FromIdr)
-    {
-        CamOsPrintf("[%s %d]dev%u chn%u start to dump output until meet IDR\n", __FUNCTION__, 1650, u8DevId, u32ChnId);
-        return MI_SUCCESS;
-    }
-    CamOsPrintf("[%s %d]dev%u chn%u start to dump output now\n", __FUNCTION__, 1654, u8DevId, u32ChnId);
-    pstChnInfo->bStartDumpOut = TRUE;
+    pstChnInfo->bStartDumpOut = !u32FromIdr;
+    pstChnInfo->s32DumpOut    = u32Num;
+    CamOsPrintf("dump dev%d chn%d %d output frames %s to %s\n", u8DevId, pstChnRes->u32ChnId, u32Num, u32FromIdr ? "from the next IDR" : "now",
+                pstChnInfo->szDumpOutPath);
     return MI_SUCCESS;
 }
 
 static MI_S32 _MI_VENC_DEBUG_ProcDumpCustMap(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_VENC_DEBUG_DbgFsChnInfo_t *pstChnInfo;
-    MI_VENC_CORE_ChnRes_t *       pstChnRes;
-    MI_U32                        u32ChnId;
-    MI_S32                        s32DumpCnt;
-    MI_S32                        s32Ret;
+    MI_VENC_DEBUG_DbgFsChnInfo_t *pstChnInfo = _MI_VENC_DEBUG_ArgChnInfo(handle, u8DevId, argv[1]);
+    MI_U32 u32Num;
 
-    if (_MI_VENC_DEBUG_NeedHelp(gp_stProcDumpCustMap, 0, argc, argv))
-    {
-        handle.OnPrintOut(handle, g_szHelpCustMap);
-        return MI_SUCCESS;
-    }
-    s32Ret = _MI_VENC_DEBUG_ParseChn(handle, u8DevId, argv[1], &u32ChnId, &pstChnRes);
-    if (s32Ret != MI_SUCCESS)
-    {
-        return s32Ret;
-    }
     if (!_MI_VENC_DEBUG_GetOps()->mi_venc_impl_IsH26xDevice(u8DevId))
     {
         handle.OnPrintOut(handle, "[ERROR] u32DevId:%d is not support QpMap\n", u8DevId);
         return MI_ERR_VENC_NOT_SUPPORT;
     }
-    CamOsSscanf((char *)argv[2], "%d", &s32DumpCnt);
-    if (s32DumpCnt <= 0)
+    if (pstChnInfo == NULL || !MI_DEBUG_ParseNum((char *)argv[2], S32_MAX, &u32Num))
     {
-        handle.OnPrintOut(handle, "[ERROR] s32DumpCnt:%d is not support for dump QpMap\n", s32DumpCnt);
-        return MI_ERR_VENC_NOT_SUPPORT;
+        return MI_ERR_VENC_ILLEGAL_PARAM;
     }
-    pstChnInfo = _MI_VENC_DEBUG_GetChnInfo(u8DevId, u32ChnId);
-    CamOsSnprintf(pstChnInfo->szDumpCustMapPath, VENC_DBG_PATH_LEN, "%s", argv[3]);
-    pstChnInfo->s32DumpCustMap = s32DumpCnt;
-    CamOsPrintf("[%s %d]dump chn[%u] QpMap path[%s], times:%d\n", __FUNCTION__, 1774, u32ChnId, pstChnInfo->szDumpCustMapPath, s32DumpCnt);
+    pstChnInfo->s32DumpCustMap = 0;
+    if (!MI_DEBUG_CopyPath(pstChnInfo->szDumpCustMapPath, VENC_DBG_PATH_LEN, (char *)argv[3]))
+    {
+        return MI_ERR_VENC_ILLEGAL_PARAM;
+    }
+    pstChnInfo->s32DumpCustMap = u32Num;
+    CamOsPrintf("dump dev%d chn%s QpMap path[%s], times:%d\n", u8DevId, argv[1], pstChnInfo->szDumpCustMapPath, u32Num);
+    return MI_SUCCESS;
+}
+
+static MI_S32 _MI_VENC_DEBUG_SetDrop(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 **argv, MI_BOOL bInput)
+{
+    MI_BOOL                       bAll  = !strcmp((char *)argv[1], "a");
+    MI_BOOL                       bDrop = !strcmp((char *)argv[2], "d");
+    MI_VENC_DEBUG_DbgFsChnInfo_t *pstChnInfo;
+    MI_VENC_CORE_ChnRes_t *       pstChnRes;
+    MI_U32                        i;
+
+    if (!bDrop && strcmp((char *)argv[2], "r"))
+    {
+        handle.OnPrintOut(handle, "[ERROR] [%s] is not d (drop) or r (release)\n", argv[2]);
+        return MI_ERR_VENC_ILLEGAL_PARAM;
+    }
+    pstChnRes = bAll ? NULL : _MI_VENC_DEBUG_ArgChn(handle, u8DevId, argv[1]);
+    if (!bAll && pstChnRes == NULL)
+    {
+        return MI_ERR_VENC_ILLEGAL_PARAM;
+    }
+    for (i = 0; i < MI_VENC_DEBUG_CHN_NUM; i++)
+    {
+        pstChnInfo = _MI_VENC_DEBUG_GetChnInfo(u8DevId, i);
+        if (pstChnInfo == NULL || (!bAll && i != pstChnRes->u32ChnId))
+        {
+            continue;
+        }
+        if (bInput)
+        {
+            pstChnInfo->bDropInputTask = bDrop;
+        }
+        else
+        {
+            pstChnInfo->bDropOutputTask = bDrop;
+        }
+    }
+    CamOsPrintf("dev%d chn[%s] %s %s\n", u8DevId, argv[1], bInput ? "input" : "stream", bDrop ? "droped" : "released");
     return MI_SUCCESS;
 }
 
 static MI_S32 _MI_VENC_DEBUG_ProcDropOut(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_VENC_CORE_ChnRes_t *pstChnRes;
-    MI_BOOL                bDrop;
-    MI_U32                 u32ChnId;
-    MI_S32                 s32Ret;
-
-    if (_MI_VENC_DEBUG_NeedHelp(gp_stProcDropOut, 0, argc, argv))
-    {
-        handle.OnPrintOut(handle, g_szHelpDropOut);
-        return MI_SUCCESS;
-    }
-    bDrop = argv[2][0] == 'd';
-    if (CamOsStrncmp("a", (char *)argv[1], 1) == 0)
-    {
-        for (u32ChnId = 0; u32ChnId < MI_VENC_DEBUG_CHN_NUM; u32ChnId++)
-        {
-            pstChnRes = _MI_VENC_DEBUG_GetDevRes(u8DevId)->pastChnRes[u32ChnId];
-            if (pstChnRes != NULL && pstChnRes->bCreate)
-            {
-                _MI_VENC_DEBUG_GetChnInfo(u8DevId, u32ChnId)->bDropOutputTask = bDrop;
-            }
-        }
-        CamOsPrintf("[%s %d]All channel stream %s \n", __FUNCTION__, 1824, bDrop ? "droped" : "released");
-        return MI_SUCCESS;
-    }
-    s32Ret = _MI_VENC_DEBUG_ParseChn(handle, u8DevId, argv[1], &u32ChnId, &pstChnRes);
-    if (s32Ret != MI_SUCCESS)
-    {
-        return s32Ret;
-    }
-    _MI_VENC_DEBUG_GetChnInfo(u8DevId, u32ChnId)->bDropOutputTask = bDrop;
-    CamOsPrintf("[%s %d]chn%d stream %s \n", __FUNCTION__, 1843, u32ChnId, bDrop ? "droped" : "released");
-    return MI_SUCCESS;
+    return _MI_VENC_DEBUG_SetDrop(handle, u8DevId, argv, FALSE);
 }
 
 static MI_S32 _MI_VENC_DEBUG_ProcDropIn(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_VENC_CORE_ChnRes_t *pstChnRes;
-    MI_BOOL                bDrop;
-    MI_U32                 u32ChnId;
-    MI_S32                 s32Ret;
-
-    if (_MI_VENC_DEBUG_NeedHelp(gp_stProcDropIn, 0, argc, argv))
-    {
-        handle.OnPrintOut(handle, g_szHelpDropIn);
-        return MI_SUCCESS;
-    }
-    bDrop = argv[2][0] == 'd';
-    if (CamOsStrncmp("a", (char *)argv[1], 1) == 0)
-    {
-        for (u32ChnId = 0; u32ChnId < MI_VENC_DEBUG_CHN_NUM; u32ChnId++)
-        {
-            pstChnRes = _MI_VENC_DEBUG_GetDevRes(u8DevId)->pastChnRes[u32ChnId];
-            if (pstChnRes != NULL && pstChnRes->bCreate)
-            {
-                _MI_VENC_DEBUG_GetChnInfo(u8DevId, u32ChnId)->bDropInputTask = bDrop;
-            }
-        }
-        CamOsPrintf("[%s %d]All channel input %s\n", __FUNCTION__, 1893, bDrop ? "droped" : "released");
-        return MI_SUCCESS;
-    }
-    s32Ret = _MI_VENC_DEBUG_ParseChn(handle, u8DevId, argv[1], &u32ChnId, &pstChnRes);
-    if (s32Ret != MI_SUCCESS)
-    {
-        return s32Ret;
-    }
-    _MI_VENC_DEBUG_GetChnInfo(u8DevId, u32ChnId)->bDropInputTask = bDrop;
-    CamOsPrintf("[%s %d]chn%d stream %s \n", __FUNCTION__, 1912, u32ChnId, bDrop ? "droped" : "released");
-    return MI_SUCCESS;
+    return _MI_VENC_DEBUG_SetDrop(handle, u8DevId, argv, TRUE);
 }
 
 static MI_S32 _MI_VENC_DEBUG_ProcDbgSupFrm(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_VENC_DEBUG_DbgFsChnInfo_t *pstChnInfo;
-    MI_VENC_CORE_ChnRes_t *       pstChnRes;
-    MI_U32                        u32ChnId;
-    MI_S32                        s32Ret;
+    MI_VENC_DEBUG_DbgFsChnInfo_t *pstChnInfo = _MI_VENC_DEBUG_ArgChnInfo(handle, u8DevId, argv[1]);
+    MI_U32 u32Level;
 
-    if (_MI_VENC_DEBUG_NeedHelp(gp_stProcDbgSupFrm, 0, argc, argv))
+    if (pstChnInfo == NULL || !MI_DEBUG_ParseNum((char *)argv[2], 2, &u32Level))
     {
-        handle.OnPrintOut(handle, g_szHelpSupFrm);
-        return MI_SUCCESS;
+        return MI_ERR_VENC_ILLEGAL_PARAM;
     }
-    s32Ret = _MI_VENC_DEBUG_ParseChn(handle, u8DevId, argv[1], &u32ChnId, &pstChnRes);
-    if (s32Ret != MI_SUCCESS)
-    {
-        return s32Ret;
-    }
-    pstChnInfo = _MI_VENC_DEBUG_GetChnInfo(u8DevId, u32ChnId);
-    CamOsSscanf((char *)argv[2], "%d", &pstChnInfo->s32DbgSupFrm);
-    CamOsPrintf("[%s %d]chn%d set super frame debug level: %d\n", __FUNCTION__, 1955, u32ChnId, pstChnInfo->s32DbgSupFrm);
+    pstChnInfo->s32DbgSupFrm = u32Level;
+    CamOsPrintf("chn%s set super frame debug level: %d\n", argv[1], u32Level);
     return MI_SUCCESS;
 }
 
 static MI_S32 _MI_VENC_DEBUG_ProcDbgFrmLost(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_VENC_DEBUG_DbgFsChnInfo_t *pstChnInfo;
-    MI_VENC_CORE_ChnRes_t *       pstChnRes;
-    MI_U32                        u32ChnId;
-    MI_S32                        s32Ret;
+    MI_VENC_DEBUG_DbgFsChnInfo_t *pstChnInfo = _MI_VENC_DEBUG_ArgChnInfo(handle, u8DevId, argv[1]);
+    MI_U32 u32Level;
 
-    if (_MI_VENC_DEBUG_NeedHelp(gp_stProcDbgFrmLost, 0, argc, argv))
+    if (pstChnInfo == NULL || !MI_DEBUG_ParseNum((char *)argv[2], 2, &u32Level))
     {
-        handle.OnPrintOut(handle, g_szHelpFrmLost);
-        return MI_SUCCESS;
+        return MI_ERR_VENC_ILLEGAL_PARAM;
     }
-    s32Ret = _MI_VENC_DEBUG_ParseChn(handle, u8DevId, argv[1], &u32ChnId, &pstChnRes);
-    if (s32Ret != MI_SUCCESS)
-    {
-        return s32Ret;
-    }
-    pstChnInfo = _MI_VENC_DEBUG_GetChnInfo(u8DevId, u32ChnId);
-    CamOsSscanf((char *)argv[2], "%d", &pstChnInfo->s32DbgFrmLost);
-    CamOsPrintf("[%s %d]chn%d set frame lost debug level: %d\n", __FUNCTION__, 1997, u32ChnId, pstChnInfo->s32DbgFrmLost);
+    pstChnInfo->s32DbgFrmLost = u32Level;
+    CamOsPrintf("chn%s set frame lost debug level: %d\n", argv[1], u32Level);
     return MI_SUCCESS;
 }
 
 static MI_S32 _MI_VENC_DEBUG_ProcEnableRunSh(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_VENC_DEBUG_DbgFsDevInfo_t *pstDevInfo;
+    MI_VENC_DEBUG_DbgFsDevInfo_t *pstDevInfo = _MI_VENC_DEBUG_GetDevInfo(u8DevId);
+    MI_U32 u32Enable;
 
-    if (_MI_VENC_DEBUG_NeedHelp(gp_stProcEnableRunShellScirpt, 0, argc, argv))
+    if (pstDevInfo == NULL || !MI_DEBUG_ParseNum((char *)argv[1], 1, &u32Enable) || (u32Enable && argc < 3))
     {
-        handle.OnPrintOut(handle, g_szHelpRunSh);
-        return MI_SUCCESS;
+        return MI_ERR_VENC_ILLEGAL_PARAM;
     }
-    pstDevInfo = _MI_VENC_DEBUG_GetDevInfo(u8DevId);
-    CamOsSscanf((char *)argv[1], "%d", &pstDevInfo->s32EnableRunShellScriptWhenHang);
-    CamOsPrintf("[%s %d]s32EnableRunShellScriptWhenHang[%u]\n", __FUNCTION__, 2026, pstDevInfo->s32EnableRunShellScriptWhenHang);
-    if (pstDevInfo->s32EnableRunShellScriptWhenHang)
+    pstDevInfo->s32EnableRunShellScriptWhenHang = 0;
+    if (u32Enable && !MI_DEBUG_CopyPath(pstDevInfo->szShellScriptAbsolutePath, VENC_DBG_PATH_LEN, (char *)argv[2]))
     {
-        CamOsSnprintf(pstDevInfo->szShellScriptAbsolutePath, VENC_DBG_PATH_LEN, "%s", argv[2]);
-        CamOsPrintf("[%s %d]shell script absolute path[%s]\n", __FUNCTION__, 2031, pstDevInfo->szShellScriptAbsolutePath);
+        return MI_ERR_VENC_ILLEGAL_PARAM;
     }
+    pstDevInfo->s32EnableRunShellScriptWhenHang = u32Enable;
+    CamOsPrintf("s32EnableRunShellScriptWhenHang[%u] path[%s]\n", u32Enable, pstDevInfo->szShellScriptAbsolutePath);
     return MI_SUCCESS;
 }
 
 static MI_S32 _MI_VENC_DEBUG_ProcEnableRecover(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_VENC_DEBUG_DbgFsDevInfo_t *pstDevInfo;
-    MI_S32                        s32Enable = 0;
+    MI_VENC_DEBUG_DbgFsDevInfo_t *pstDevInfo = _MI_VENC_DEBUG_GetDevInfo(u8DevId);
+    MI_U32 u32Enable;
 
-    if (_MI_VENC_DEBUG_NeedHelp(gp_stProcEnableRecover, 0, argc, argv))
+    if (pstDevInfo == NULL || !MI_DEBUG_ParseNum((char *)argv[1], 2, &u32Enable))
     {
-        handle.OnPrintOut(handle, g_szHelpRecover);
-        return MI_SUCCESS;
+        return MI_ERR_VENC_ILLEGAL_PARAM;
     }
-    CamOsSscanf((char *)argv[1], "%d", &s32Enable);
-    pstDevInfo = _MI_VENC_DEBUG_GetDevInfo(u8DevId);
-    if (s32Enable < 2)
+    if (u32Enable < 2)
     {
-        pstDevInfo->s32EnableRecover = s32Enable;
+        pstDevInfo->s32EnableRecover = u32Enable;
     }
-    CamOsPrintf("[%s %d]s32EnableRecover[%u]\n", __FUNCTION__, 2067, pstDevInfo->s32EnableRecover);
+    CamOsPrintf("s32EnableRecover[%u]\n", pstDevInfo->s32EnableRecover);
     return MI_SUCCESS;
 }
 
 static MI_S32 _MI_VENC_DEBUG_ProcForceReset(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_VENC_DEBUG_DbgFsChnInfo_t *pstChnInfo;
-    MI_VENC_CORE_ChnRes_t *       pstChnRes;
-    MI_U32                        u32ChnId = 0;
-    MI_S32                        s32Value;
-    MI_S32                        s32Ret;
+    MI_VENC_DEBUG_DbgFsChnInfo_t *pstChnInfo = _MI_VENC_DEBUG_ArgChnInfo(handle, u8DevId, argv[1]);
+    MI_U32 u32Count = VENC_FORCE_RESET_CNT;
+    MI_U32 u32Enable;
 
-    if (_MI_VENC_DEBUG_NeedHelp(gp_stProcForceReset, 1, argc, argv))
+    if (pstChnInfo == NULL || !MI_DEBUG_ParseNum((char *)argv[2], 1, &u32Enable)
+        || (argc > 3 && (!MI_DEBUG_ParseNum((char *)argv[3], S32_MAX, &u32Count) || !u32Count)))
     {
-        handle.OnPrintOut(handle, g_szHelpForceReset);
-        return MI_SUCCESS;
+        return MI_ERR_VENC_ILLEGAL_PARAM;
     }
-    s32Ret = _MI_VENC_DEBUG_ParseChn(handle, u8DevId, argv[1], &u32ChnId, &pstChnRes);
-    if (s32Ret != MI_SUCCESS)
+    if (argc > 3 || !pstChnInfo->u32ForceResetCriticalCount)
     {
-        return s32Ret;
+        pstChnInfo->u32ForceResetCriticalCount = u32Count;
     }
-    pstChnInfo = _MI_VENC_DEBUG_GetChnInfo(u8DevId, u32ChnId);
-    CamOsSscanf((char *)argv[2], "%d", &s32Value);
-    if (s32Value < 2)
-    {
-        pstChnInfo->bForceReset = s32Value;
-    }
-    CamOsPrintf("[%s %d]dev%u chn%u force_reset:%u\n", __FUNCTION__, 2120, u8DevId, pstChnRes->u32ChnId, pstChnInfo->bForceReset);
-    if (argc > 3)
-    {
-        CamOsSscanf((char *)argv[3], "%d", &s32Value);
-        pstChnInfo->u32ForceResetCriticalCount = s32Value > 0 ? s32Value : 30;
-        CamOsPrintf("[%s %d]dev%u chn%u frame_cnt:%u\n", __FUNCTION__, 2132, u8DevId, pstChnRes->u32ChnId,
-                    pstChnInfo->u32ForceResetCriticalCount);
-    }
+    pstChnInfo->bForceReset = u32Enable;
+    CamOsPrintf("dev%u chn%s force_reset:%u frame_cnt:%u\n", u8DevId, argv[1], u32Enable, pstChnInfo->u32ForceResetCriticalCount);
     return MI_SUCCESS;
 }
 
 static MI_S32 _MI_VENC_DEBUG_ProcUseRingRef(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_VENC_ModuleParam_t *pstModParam;
+    MI_VENC_ModuleParam_t *pstModParam = _MI_VENC_DEBUG_GetOps()->mi_venc_impl_ModuleParamGetHandle();
+    MI_BOOL                bOn         = FALSE;
 
-    if (_MI_VENC_DEBUG_NeedHelp(gp_stProcUseRingRef, 0, argc, argv))
+    if (!MI_DEBUG_ParseOnOff((char *)argv[1], &bOn))
     {
-        handle.OnPrintOut(handle, g_szHelpUseRingRef);
-        return MI_SUCCESS;
+        handle.OnPrintOut(handle, "[ERROR] unsupport use_ring_ref param:%s\n", argv[1]);
+        return MI_ERR_VENC_ILLEGAL_PARAM;
     }
-    pstModParam = _MI_VENC_DEBUG_GetOps()->mi_venc_impl_ModuleParamGetHandle();
-    if (CamOsStrncmp("on", (char *)argv[1], 3) == 0)
-    {
-        pstModParam->use_ring_ref = 1;
-        return MI_SUCCESS;
-    }
-    if (CamOsStrncmp("off", (char *)argv[1], 4) == 0)
-    {
-        pstModParam->use_ring_ref = 0;
-        return MI_SUCCESS;
-    }
-    handle.OnPrintOut(handle, "[ERROR] unsupport use_ring_ref param:%s\n", argv[1]);
-    return MI_ERR_VENC_ILLEGAL_PARAM;
+    pstModParam->use_ring_ref = bOn;
+    return MI_SUCCESS;
 }
 
 static MI_S32 _MI_VENC_DEBUG_ProcLoadModParam(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    if (_MI_VENC_DEBUG_NeedHelp(gp_stProcLoadModParam, 0, argc, argv))
-    {
-        handle.OnPrintOut(handle, g_szHelpLoadModParam);
-        return MI_SUCCESS;
-    }
     _MI_VENC_DEBUG_GetOps()->mi_venc_impl_ModuleParamInit();
     return MI_SUCCESS;
 }
 
 static MI_S32 _MI_VENC_DEBUG_ProcShowOutInfo(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
+    MI_VENC_CORE_ChnRes_t *       pstChnRes = _MI_VENC_DEBUG_ArgChn(handle, u8DevId, argv[1]);
     MI_VENC_DEBUG_DbgFsChnInfo_t *pstChnInfo;
-    MI_VENC_CORE_ChnRes_t *       pstChnRes;
-    MI_U32                        u32ChnId;
-    MI_S32                        s32Ret;
+    MI_U32                        u32Enable;
 
-    if (_MI_VENC_DEBUG_NeedHelp(gp_stProcShowOutInfo, 1, argc, argv))
+    if (pstChnRes == NULL || (argc > 2 && !MI_DEBUG_ParseNum((char *)argv[2], 1, &u32Enable)))
     {
-        handle.OnPrintOut(handle, g_szHelpShowOut);
-        return MI_SUCCESS;
+        return MI_ERR_VENC_ILLEGAL_PARAM;
     }
-    s32Ret = _MI_VENC_DEBUG_ParseChn(handle, u8DevId, argv[1], &u32ChnId, &pstChnRes);
-    if (s32Ret != MI_SUCCESS)
-    {
-        return s32Ret;
-    }
-    pstChnInfo = _MI_VENC_DEBUG_GetChnInfo(u8DevId, u32ChnId);
+    pstChnInfo = _MI_VENC_DEBUG_GetChnInfo(u8DevId, pstChnRes->u32ChnId);
     if (argc > 2)
     {
-        CamOsSscanf((char *)argv[2], "%hhd", &pstChnInfo->bEnableDumpRecordInfo);
+        pstChnInfo->bEnableDumpRecordInfo = u32Enable;
     }
-    CamOsPrintf("[%s %d]show dev%u chn%u bEnableDumpRecordInfo:%u output stream info\n", __FUNCTION__, 2264, u8DevId, pstChnRes->u32ChnId,
+    CamOsPrintf("show dev%u chn%u bEnableDumpRecordInfo:%u output stream info\n", u8DevId, pstChnRes->u32ChnId,
                 pstChnInfo->bEnableDumpRecordInfo);
-    g_mi_sys_internal_apis.mi_sys_RingPool_DumpRecordInfo(pstChnRes->hRingPoolHandle);
+    if (pstChnRes->hRingPoolHandle != NULL)
+    {
+        g_mi_sys_internal_apis.mi_sys_RingPool_DumpRecordInfo(pstChnRes->hRingPoolHandle);
+    }
     return MI_SUCCESS;
 }
 
 static MI_S32 _MI_VENC_DEBUG_ProcFlowStat(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_VENC_DEBUG_DbgFsChnInfo_t *pstChnInfo;
-    MI_VENC_CORE_ChnRes_t *       pstChnRes;
-    MI_U32                        u32ChnId = 0;
-    MI_S32                        s32Enable;
-    MI_S32                        s32Ret;
+    MI_VENC_DEBUG_DbgFsChnInfo_t *pstChnInfo = _MI_VENC_DEBUG_ArgChnInfo(handle, u8DevId, argv[1]);
+    MI_U32 u32Enable;
 
-    if (_MI_VENC_DEBUG_NeedHelp(gp_stProcFlowStat, 0, argc, argv))
+    if (pstChnInfo == NULL || !MI_DEBUG_ParseNum((char *)argv[2], 1, &u32Enable))
     {
-        handle.OnPrintOut(handle, g_szHelpFlowStat);
-        return MI_SUCCESS;
+        return MI_ERR_VENC_ILLEGAL_PARAM;
     }
-    s32Ret = _MI_VENC_DEBUG_ParseChn(handle, u8DevId, argv[1], &u32ChnId, &pstChnRes);
-    if (s32Ret != MI_SUCCESS)
-    {
-        return s32Ret;
-    }
-    CamOsSscanf((char *)argv[2], "%d", &s32Enable);
-    pstChnInfo                  = _MI_VENC_DEBUG_GetChnInfo(u8DevId, u32ChnId);
-    pstChnInfo->bEnableFlowStat = s32Enable;
-    CamOsPrintf("[%s %d]chn%d set flow stat:%d\n", __FUNCTION__, 2311, u32ChnId, pstChnInfo->bEnableFlowStat);
+    pstChnInfo->bEnableFlowStat = u32Enable;
+    CamOsPrintf("chn%s set flow stat:%d\n", argv[1], u32Enable);
     return MI_SUCCESS;
 }
 
 static MI_S32 _MI_VENC_DEBUG_ProcShowAll(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_VENC_DEBUG_DbgFsCmd_t *pstCmd = gp_stProcShowAll;
-    MI_S32                    s32Value;
+    MI_U32 u32Value;
 
-    if (pstCmd == NULL)
+    if (!strcmp("-g", (char *)argv[1]) || !strcmp("get", (char *)argv[1]))
     {
-        return MI_ERR_VENC_NULL_PTR;
-    }
-    if (_MI_VENC_DEBUG_NeedHelp(pstCmd, 0, argc, argv))
-    {
-        handle.OnPrintOut(handle, "\n%s %s", pstCmd->szName, g_szHelpShowAll);
-        return MI_ERR_VENC_UNDEFINED;
-    }
-    if (CamOsStrncmp("-g", (char *)argv[1], 3) == 0 || CamOsStrncmp("get", (char *)argv[1], 4) == 0)
-    {
-        handle.OnPrintOut(handle, "dev:%d %s=%d\n", u8DevId, pstCmd->szName, g_s32ShowAllDev);
+        handle.OnPrintOut(handle, "dev:%d show_all=%d\n", u8DevId, g_s32ShowAllDev);
         return MI_SUCCESS;
     }
-    if (CamOsSscanf((char *)argv[1], "%d", &s32Value) != 1)
+    if (!MI_DEBUG_ParseNum((char *)argv[1], 1, &u32Value))
     {
-        handle.OnPrintOut(handle, "[ERROR] dev:%d argc:%d, argument error\n", u8DevId, argc);
-        return MI_SUCCESS;
+        return MI_ERR_VENC_ILLEGAL_PARAM;
     }
-    g_s32ShowAllDev = s32Value > 0;
-    handle.OnPrintOut(handle, "dev:%d set %s to %d\n", u8DevId, pstCmd->szName, g_s32ShowAllDev);
+    g_s32ShowAllDev = u32Value;
+    handle.OnPrintOut(handle, "dev:%d set show_all to %d\n", u8DevId, g_s32ShowAllDev);
     return MI_SUCCESS;
 }
 
 static MI_S32 _MI_VENC_DEBUG_OutputDebugReg(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_U32 u32Task;
-    MI_U32 u32Msec;
-    MI_U32 i;
+    static const MI_U32    au32Max[] = {2, VENC_MONITER_MS_MAX};
+    MI_VENC_CORE_DevRes_t *pstDevRes = _MI_VENC_DEBUG_GetDevRes(0);
+    MI_U32                 au32Val[ARRAY_SIZE(au32Max)];
+    MI_U32                 i;
 
-    if (_MI_VENC_DEBUG_NeedHelp(gp_stOutDebugReg, 0, argc, argv))
+    if (!MI_DEBUG_ParseNums(&argv[1], ARRAY_SIZE(au32Max), au32Max, au32Val))
     {
-        handle.OnPrintOut(handle, g_szHelpOutReg);
+        return MI_ERR_VENC_ILLEGAL_PARAM;
+    }
+    if (au32Val[0] && (pstDevRes == NULL || !pstDevRes->bInit))
+    {
+        handle.OnPrintOut(handle, "[ERROR] dev:0 not created error\n");
+        return MI_ERR_VENC_UNEXIST;
+    }
+    if (au32Val[0] == 2)
+    {
+        _MI_VENC_DEBUG_GetOps()->VencResetFirmware(pstDevRes->hHalDev);
+        for (i = 1; i <= 4; i++)
+        {
+            CamOsPrintf(KERN_DEBUG "%d times\n", i);
+            _MI_VENC_DEBUG_MultiRingDumpEntry();
+        }
         return MI_SUCCESS;
     }
-    CamOsSscanf((char *)argv[1], "%d", &u32Task);
-    CamOsSscanf((char *)argv[2], "%d", &u32Msec);
-    switch (u32Task)
+    MI_DEBUG_UnRegisterMoniter(_MI_VENC_DEBUG_MultiRingDebugRegOutput);
+    if (au32Val[0] && MI_DEBUG_RegisterMoniter(_MI_VENC_DEBUG_MultiRingDebugRegOutput, NULL, au32Val[1]))
     {
-        case 0:
-            MI_DEBUG_UnRegisterMoniter(_MI_VENC_DEBUG_MultiRingDebugRegOutput);
-            break;
-        case 1:
-            MI_DEBUG_RegisterMoniter(_MI_VENC_DEBUG_MultiRingDebugRegOutput, NULL, u32Msec);
-            break;
-        case 2:
-            _MI_VENC_DEBUG_GetOps()->VencResetFirmware(_MI_VENC_DEBUG_GetDevRes(0)->hHalDev);
-            for (i = 1; i <= 4; i++)
-            {
-                CamOsPrintf(KERN_DEBUG "%d times\n", i);
-                _MI_VENC_DEBUG_MultiRingDumpEntry();
-            }
-            return MI_SUCCESS;
-        default:
-            DBG_ERR(1576, " invalid task id %d\n", u32Task);
-            return MI_SUCCESS;
+        handle.OnPrintOut(handle, "[ERROR] the monitor did not start\n");
+        return MI_ERR_VENC_ILLEGAL_PARAM;
     }
-    _MI_VENC_DEBUG_GetOps()->VencProcWriteMultiRingEntryLog(NULL, u32Task);
+    _MI_VENC_DEBUG_GetOps()->VencProcWriteMultiRingEntryLog(NULL, au32Val[0]);
     return MI_SUCCESS;
 }
 
-static MI_VENC_DEBUG_DbgFsCmd_t g_astDbgFsCmds[] = {
-    {"dump_in", 4, _MI_VENC_DEBUG_ProcDumpIn, &gp_stProcDumpIn},
-    {"dump_in_big", 5, _MI_VENC_DEBUG_ProcDumpInBig, &gp_stProcDumpInBig},
-    {"dump_out", 5, _MI_VENC_DEBUG_ProcDumpOut, &gp_stProcDumpOut},
-    {"show_all", 2, _MI_VENC_DEBUG_ProcShowAll, &gp_stProcShowAll},
-    {"drop_out", 3, _MI_VENC_DEBUG_ProcDropOut, &gp_stProcDropOut},
-    {"drop_in", 3, _MI_VENC_DEBUG_ProcDropIn, &gp_stProcDropIn},
-    {"dbg_supfrm", 3, _MI_VENC_DEBUG_ProcDbgSupFrm, &gp_stProcDbgSupFrm},
-    {"dbg_frmlost", 3, _MI_VENC_DEBUG_ProcDbgFrmLost, &gp_stProcDbgFrmLost},
-    {"dump_map", 4, _MI_VENC_DEBUG_ProcDumpCustMap, &gp_stProcDumpCustMap},
-    {"run_sh", 3, _MI_VENC_DEBUG_ProcEnableRunSh, &gp_stProcEnableRunShellScirpt},
-    {"en_recover", 2, _MI_VENC_DEBUG_ProcEnableRecover, &gp_stProcEnableRecover},
-    {"show_out", 3, _MI_VENC_DEBUG_ProcShowOutInfo, &gp_stProcShowOutInfo},
-    {"flow_stat", 3, _MI_VENC_DEBUG_ProcFlowStat, &gp_stProcFlowStat},
-    {"force_reset", 4, _MI_VENC_DEBUG_ProcForceReset, &gp_stProcForceReset},
-    {"use_ring_ref", 2, _MI_VENC_DEBUG_ProcUseRingRef, &gp_stProcUseRingRef},
-    {"load_modparam", 1, _MI_VENC_DEBUG_ProcLoadModParam, &gp_stProcLoadModParam},
-    {"loop_output_reg", 3, _MI_VENC_DEBUG_OutputDebugReg, &gp_stOutDebugReg},
+static const MI_DEBUG_Cmd_t g_astVencCmd[] = {
+    {"dump_in", "[chn] [frame_num] [path]", 3, _MI_VENC_DEBUG_ProcDumpIn},
+    {"dump_in_big", "[chn] [frame_num] [path] [enc_size_threshold]", 3, _MI_VENC_DEBUG_ProcDumpInBig},
+    {"dump_out", "[chn] [frame_num] [path] [from_idr]", 3, _MI_VENC_DEBUG_ProcDumpOut},
+    {"show_all", "[0/1/get](0:only this device, 1:all devices)", 1, _MI_VENC_DEBUG_ProcShowAll},
+    {"drop_out", "[chn, or a for all] [d(drop)/r(release)]", 2, _MI_VENC_DEBUG_ProcDropOut},
+    {"drop_in", "[chn, or a for all] [d(drop)/r(release)]", 2, _MI_VENC_DEBUG_ProcDropIn},
+    {"dbg_supfrm", "[chn] [level](0:none 1:warn 2:info)", 2, _MI_VENC_DEBUG_ProcDbgSupFrm},
+    {"dbg_frmlost", "[chn] [level](0:none 1:warn 2:info)", 2, _MI_VENC_DEBUG_ProcDbgFrmLost},
+    {"dump_map", "[chn] [times] [path]", 3, _MI_VENC_DEBUG_ProcDumpCustMap},
+    {"run_sh", "[enable] [script path](run the script when the encoder hangs)", 1, _MI_VENC_DEBUG_ProcEnableRunSh},
+    {"en_recover", "[0/1, 2 to show](recover when the encoder hangs)", 1, _MI_VENC_DEBUG_ProcEnableRecover},
+    {"show_out", "[chn] [enable]", 1, _MI_VENC_DEBUG_ProcShowOutInfo},
+    {"flow_stat", "[chn] [enable]", 2, _MI_VENC_DEBUG_ProcFlowStat},
+    {"force_reset", "[chn] [enable] [frame_cnt]", 2, _MI_VENC_DEBUG_ProcForceReset},
+    {"use_ring_ref", "[on/off]", 1, _MI_VENC_DEBUG_ProcUseRingRef},
+    {"load_modparam", "", 0, _MI_VENC_DEBUG_ProcLoadModParam},
+    {"loop_output_reg", "[0:stop 1:multi ring 2:stop riscv and show the entries] [interval ms]", 2, _MI_VENC_DEBUG_OutputDebugReg},
 };
-
-static MI_S32 _MI_VENC_DEBUG_OnHelp(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
-{
-    MI_U8 *apszArgv[4] = {NULL, (MI_U8 *)"-h", NULL, NULL};
-    MI_U32 i;
-
-    handle.OnPrintOut(handle, "\n====================== MI_VENC Help =====================\n");
-    for (i = 0; i < ARRAY_SIZE(g_astDbgFsCmds); i++)
-    {
-        apszArgv[0] = (MI_U8 *)g_astDbgFsCmds[i].szName;
-        handle.OnPrintOut(handle, "\n\x1b[1;33m%s\x1b[0m usage: ", g_astDbgFsCmds[i].szName);
-        g_astDbgFsCmds[i].fpExecCmd(handle, u8DevId, ARRAY_SIZE(apszArgv), apszArgv, pUsrData);
-    }
-    return MI_SUCCESS;
-}
 
 static MI_S32 _MI_VENC_DEBUG_ExecDbgCmd(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     MI_VENC_CORE_DevRes_t *pstDevRes = _MI_VENC_DEBUG_GetDevRes(u8DevId);
-    MI_U32                 i;
 
-    MI_BUG_ON(2366, pstDevRes == NULL);
-    for (i = 0; i < ARRAY_SIZE(g_astDbgFsCmds); i++)
+    if (pstDevRes == NULL || !pstDevRes->bInit)
     {
-        if (!pstDevRes->bInit || CamOsStrncmp((char *)argv[0], g_astDbgFsCmds[i].szName, CamOsStrlen((char *)argv[0]) + 1) != 0)
-        {
-            continue;
-        }
-        if (g_astDbgFsCmds[i].ppstSelf != NULL)
-        {
-            *g_astDbgFsCmds[i].ppstSelf = &g_astDbgFsCmds[i];
-        }
-        if (g_astDbgFsCmds[i].fpExecCmd != NULL)
-        {
-            g_astDbgFsCmds[i].fpExecCmd(handle, u8DevId, argc, argv, pUsrData);
-        }
-        return MI_SUCCESS;
+        handle.OnPrintOut(handle, "[ERROR] dev:%d not created error\n", u8DevId);
+        return MI_ERR_VENC_UNEXIST;
     }
-    DBG_ERR(2389, "no parsed cmd\n");
-    _MI_VENC_DEBUG_OnHelp(handle, u8DevId, argc, argv, pUsrData);
-    return MI_SUCCESS;
+    return MI_DEBUG_RunCmd(g_astVencCmd, ARRAY_SIZE(g_astVencCmd), handle, u8DevId, argc, argv, pUsrData);
 }
+
+static const mi_sys_ModuleDevProcfsOps_t g_stVencOps = {
+    .OnDumpDevAttr       = _MI_VENC_DEBUG_OnDumpDevAttr,
+    .OnDumpChannelAttr   = _MI_VENC_DEBUG_OnDumpChannelAttr,
+    .OnDumpInputPortAttr = _MI_VENC_DEBUG_OnDumpInputPortAttr,
+    .OnDumpOutPortAttr   = _MI_VENC_DEBUG_OnDumpOutPortAttr,
+    .OnExecCmd           = _MI_VENC_DEBUG_ExecDbgCmd,
+    .OnDbgHalInit        = HalVencProcInit,
+    .OnDbgHalDeInit      = HalVencProcDeInit,
+};
 
 void MI_DEBUG_Venc_Init(void)
 {
-    mi_sys_ModuleDevProcfsOps_t *pstOps = CamOsMemAlloc(sizeof(mi_sys_ModuleDevProcfsOps_t));
-
-    if (pstOps == NULL)
-    {
-        DBG_ERR(2403, "fail to alloc mem\n");
-        return;
-    }
-    g_pstVencDevProcfsOps = pstOps;
-    CamOsMemset(pstOps, 0, sizeof(mi_sys_ModuleDevProcfsOps_t));
-    pstOps->OnDumpDevAttr       = _MI_VENC_DEBUG_OnDumpDevAttr;
-    pstOps->OnDumpChannelAttr   = _MI_VENC_DEBUG_OnDumpChannelAttr;
-    pstOps->OnDumpInputPortAttr = _MI_VENC_DEBUG_OnDumpInputPortAttr;
-    pstOps->OnDumpOutPortAttr   = _MI_VENC_DEBUG_OnDumpOutPortAttr;
-    pstOps->OnExecCmd           = _MI_VENC_DEBUG_ExecDbgCmd;
-    pstOps->OnDbgHalInit        = HalVencProcInit;
-    pstOps->OnDbgHalDeInit      = HalVencProcDeInit;
-    if (MI_SYS_Proc_Debug_Register(E_MI_MODULE_ID_VENC, pstOps, (void ***)&g_ppstVencModuleParam) != MI_SUCCESS)
-    {
-        CamOsMemRelease(pstOps);
-        g_pstVencDevProcfsOps = NULL;
-        DBG_ERR(2433, "shadow debug ops register fail\n");
-        return;
-    }
-    CamOsPrintf("mi venc debug init success\n");
+    MI_DEBUG_RegisterModule(E_MI_MODULE_ID_VENC, "venc", &g_stVencOps, (void ***)&g_ppstVencModuleParam);
 }
 
 void MI_DEBUG_Venc_DeInit(void)
 {
+    MI_DEBUG_UnRegisterMoniter(_MI_VENC_DEBUG_MultiRingDebugRegOutput);
     MI_SYS_Proc_Debug_UnRegister(E_MI_MODULE_ID_VENC);
-    if (g_pstVencDevProcfsOps != NULL)
-    {
-        CamOsMemRelease(g_pstVencDevProcfsOps);
-        g_pstVencDevProcfsOps = NULL;
-    }
     CamOsPrintf("mi venc debug deinit success\n");
 }

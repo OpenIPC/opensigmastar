@@ -63,7 +63,7 @@ in SigmaStar's module: `insmod mi.ko common_init.g_ModParamPath=/etc/modparam.js
 ## Bugs fixed
 
 SigmaStar's module has many bugs. [ifado-vendor-bugs.md](ifado-vendor-bugs.md)
-lists what was found. 321 entries are fixed, three are open. Among the fixed
+lists what was found. 366 entries are fixed, four are open. Among the fixed
 ones:
 
 - wrong arguments from an application could write over kernel memory or stop
@@ -124,11 +124,23 @@ regions, sound, IVE and IPU.
 ## mi_debug.ko
 
 SigmaStar's module of this name fills the files below `/proc/mi_modules`.
-`mi.ko` creates them and works without it. Ours shows the state of the system
-part (buffers, channels, bindings, tasks), sensor, VIF, ISP, scaler, regions and
-encoder. Not written: the debug commands, the register files in `debug_hal`, and
-the parts of audio and IVE. SigmaStar's own `mi_debug.ko` also works on
-our `mi.ko`; several of its files stop the kernel, on SigmaStar's module as well.
+`mi.ko` creates them and works without it. Ours has every file and command of
+SigmaStar's: the state of all parts (buffers, channels, bindings, tasks), the
+debug commands, and the hardware files in `debug_hal`.
+
+`echo help > /proc/mi_modules/mi_isp/mi_isp0` prints the commands of a part to the
+kernel log. A command is one line with up to 20 words. The numbers are checked:
+a device, channel or port that does not exist is refused, and so is a path that is
+too long. All files are read-only for users; root can write.
+
+SigmaStar's own `mi_debug.ko` also works on our `mi.ko`. With SigmaStar's
+`sstar_mi.ko`, reading `mi_vif/debug_hal/vif0/vif_info` before the VIF was opened
+stops the kernel.
+
+The output is the same as SigmaStar's, with these exceptions: values that
+SigmaStar's module prints wrong
+([list](ifado-vendor-bugs.md#debug-module)), kernel addresses, which are not
+printed, and pixel formats, which have one name in all files.
 
 ## How it was checked
 
