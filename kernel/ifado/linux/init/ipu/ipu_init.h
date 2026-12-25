@@ -21,7 +21,7 @@ typedef struct MI_IPU_Common_Callback_s MI_IPU_Common_Callback_t;
 
 int MI_IPU_ParseIrq(unsigned int *pu32Virq, int len);
 
-int MI_IPU_GetPllClk(void **ppPll, int index);
+int MI_IPU_GetPllClk(void **ppPll);
 
 int MI_IPU_LinuxInit(MI_IPU_Common_Callback_t *pstCommonCallback);
 
