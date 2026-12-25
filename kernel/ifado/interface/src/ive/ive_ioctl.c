@@ -398,7 +398,7 @@ static MI_DEVICE_IoctlWrapper_t g_ioctlTable[] = {
 
 static MI_S32 MI_IVE_IOCTL_FreeResource(MI_COMMON_ResourceInfo_t *pstResInfo)
 {
-    MI_U8 u8Handle;
+    MI_IVE_HANDLE hHandle;
 
     if (pstResInfo->eModuleId != E_MI_MODULE_ID_IVE)
     {
@@ -407,14 +407,14 @@ static MI_S32 MI_IVE_IOCTL_FreeResource(MI_COMMON_ResourceInfo_t *pstResInfo)
 
     if (pstResInfo->eProcessLevel == E_MI_COMMON_RESOURCE_LEVEL_1 && (MI_U32)pstResInfo->u64Key == MI_IVE_RES_KEY_CHN)
     {
-        u8Handle = pstResInfo->u64Key >> 32;
-        if (MI_IVE_IMPL_ForceDestroy(u8Handle) != MI_SUCCESS)
+        hHandle = pstResInfo->u64Key >> 32;
+        if (MI_IVE_IMPL_ForceDestroy(hHandle) != MI_SUCCESS)
         {
-            CamOsPrintf("\0015[MI_IVE] chn%u MI_IVE_IMPL_ForceDestroy fail\n", u8Handle);
+            CamOsPrintf("\0015[MI_IVE] chn%d MI_IVE_IMPL_ForceDestroy fail\n", hHandle);
         }
         else
         {
-            CamOsPrintf("\0015[MI_IVE] DestroyChn: %d\n", u8Handle);
+            CamOsPrintf("\0015[MI_IVE] DestroyChn: %d\n", hHandle);
         }
     }
 

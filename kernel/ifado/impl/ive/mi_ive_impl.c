@@ -35,6 +35,17 @@ ive_dev_data *dev_data;
 
 ive_file_data *g_pstFileData[IVE_CHN_NUM];
 
+static CamOsMutex_t g_stChnMutex;
+
+static inline ive_file_data *_MI_IVE_IMPL_GetFileData(MI_IVE_HANDLE hHandle)
+{
+    if (hHandle < 0 || hHandle >= IVE_CHN_NUM)
+    {
+        return NULL;
+    }
+    return g_pstFileData[hHandle];
+}
+
 static void _MI_IVE_IMPL_DriverProbe(void)
 {
     ss_phys_addr_t u64BankBase[2] = {0};
@@ -68,20 +79,21 @@ static void _MI_IVE_IMPL_DriverProbe(void)
         goto RELEASE;
     }
 
+    CamOsWorkQueueCreate(&dev_data->work_queue, "ive_queue", IVE_WORK_QUEUE_DEPTH);
     ret = CamOsIrqRequest(dev_data->irq, drv_ive_isr, "ive_isr", dev_data);
     if (ret)
     {
         IVE_MSG(IVE_MSG_ERR, "register ive isr failed(irq:%d, errno:%d)\n", dev_data->irq, ret);
         goto RELEASE_CLK;
     }
-
-    CamOsWorkQueueCreate(&dev_data->work_queue, "ive_queue", IVE_WORK_QUEUE_DEPTH);
     return;
 
 RELEASE_CLK:
+    CamOsWorkQueueDestroy(dev_data->work_queue);
     drv_ive_clock_release(dev_data);
 RELEASE:
     CamOsMemRelease(dev_data);
+    dev_data = NULL;
 }
 
 static inline void _MI_IVE_IMPL_DriverRemove(void)
@@ -98,12 +110,13 @@ static inline void _MI_IVE_IMPL_DriverRemove(void)
         }
     }
 
-    drv_ive_clock_release(dev_data);
     CamOsIrqFree(dev_data->irq, dev_data);
-    CamOsMutexDestroy(&dev_data->mutex);
     CamOsWorkQueueDestroy(dev_data->work_queue);
+    drv_ive_clock_release(dev_data);
+    CamOsMutexDestroy(&dev_data->mutex);
     ive_drv_release(&dev_data->drv_handle);
     CamOsMemRelease(dev_data);
+    dev_data = NULL;
 }
 
 static void MI_IVE_IMPL_RegisterDev(void)
@@ -133,18 +146,31 @@ static void MI_IVE_IMPL_UnregisterDev(void)
 
 void MI_IVE_IMPL_Insmod(void)
 {
+    CamOsMutexInit(&g_stChnMutex);
     _MI_IVE_IMPL_DriverProbe();
-    MI_IVE_DEBUG_InitProcFs(dev_data);
+    if (dev_data)
+    {
+        MI_IVE_DEBUG_InitProcFs(dev_data);
+    }
 }
 
 void MI_IVE_IMPL_Rmmod(void)
 {
-    MI_IVE_DEBUG_DeinitProcFs();
-    _MI_IVE_IMPL_DriverRemove();
+    if (dev_data)
+    {
+        MI_IVE_DEBUG_DeinitProcFs();
+        _MI_IVE_IMPL_DriverRemove();
+    }
+    CamOsMutexDestroy(&g_stChnMutex);
 }
 
 MI_S32 MI_IVE_IMPL_Resume(void)
 {
+    if (!dev_data)
+    {
+        return MI_SUCCESS;
+    }
+
     CamOsMutexLock(&dev_data->mutex);
     if (CamOsAtomicRead(&dev_data->drv_handle.dev_state) != IVE_DRV_STATE_SUSPEND)
     {
@@ -162,6 +188,11 @@ MI_S32 MI_IVE_IMPL_Resume(void)
 MI_S32 MI_IVE_IMPL_Suspend(void)
 {
     u16 u16Times = 0;
+
+    if (!dev_data)
+    {
+        return MI_SUCCESS;
+    }
 
     CamOsMutexLock(&dev_data->mutex);
     if (CamOsAtomicRead(&dev_data->drv_handle.dev_state) == IVE_DRV_STATE_SUSPEND)
@@ -181,7 +212,7 @@ MI_S32 MI_IVE_IMPL_Suspend(void)
             CamOsUsDelay(1000);
         }
 
-        if (u16Times >= IVE_SUSPEND_WAIT_TIMES)
+        if (CamOsAtomicRead(&dev_data->drv_handle.dev_state) != IVE_DRV_STATE_READY)
         {
             IVE_MSG(IVE_MSG_ERR, "wait done timeout, dev state=%d\n", CamOsAtomicRead(&dev_data->drv_handle.dev_state));
             CamOsMutexUnlock(&dev_data->mutex);
@@ -199,9 +230,22 @@ MI_S32 MI_IVE_IMPL_Create(MI_IVE_HANDLE hHandle, void **ppDebugMemUsrVa)
 {
     ive_file_data *file_data;
 
+    if (hHandle < 0 || hHandle >= IVE_CHN_NUM)
+    {
+        IVE_MSG(IVE_MSG_ERR, "invalid chn %d\n", hHandle);
+        return MI_IVE_ERR_INVALID_CHNID;
+    }
+
+    if (!dev_data)
+    {
+        return MI_IVE_ERR_FAILED;
+    }
+
+    CamOsMutexLock(&g_stChnMutex);
     if (g_pstFileData[hHandle])
     {
         IVE_MSG(IVE_MSG_ERR, "chn %d file data exist %p\n", hHandle, g_pstFileData[hHandle]);
+        CamOsMutexUnlock(&g_stChnMutex);
         return MI_IVE_ERR_EXIST;
     }
 
@@ -209,6 +253,7 @@ MI_S32 MI_IVE_IMPL_Create(MI_IVE_HANDLE hHandle, void **ppDebugMemUsrVa)
     if (!file_data)
     {
         IVE_MSG(IVE_MSG_ERR, "error: can't allocate buffer\n");
+        CamOsMutexUnlock(&g_stChnMutex);
         return MI_IVE_ERR_NOMEM;
     }
 
@@ -217,8 +262,10 @@ MI_S32 MI_IVE_IMPL_Create(MI_IVE_HANDLE hHandle, void **ppDebugMemUsrVa)
         MI_IVE_IMPL_RegisterDev();
         if (drv_ive_clock_enable(dev_data))
         {
+            MI_IVE_IMPL_UnregisterDev();
             CamOsAtomicSubReturn(&dev_data->stChnCnt, 1);
             CamOsMemRelease(file_data);
+            CamOsMutexUnlock(&g_stChnMutex);
             return MI_IVE_ERR_FAILED;
         }
     }
@@ -233,8 +280,9 @@ MI_S32 MI_IVE_IMPL_Create(MI_IVE_HANDLE hHandle, void **ppDebugMemUsrVa)
     file_data->eTaskResult           = E_IVE_TASK_INIT;
     file_data->bUseMiPoll            = 0;
     file_data->ioc_config.pvFileData = file_data;
-    g_pstFileData[hHandle]           = file_data;
     CamOsConditionInit(&file_data->wait_queue);
+    g_pstFileData[hHandle] = file_data;
+    CamOsMutexUnlock(&g_stChnMutex);
     return MI_SUCCESS;
 }
 
@@ -242,6 +290,8 @@ static inline void _MI_IVE_DestroyChnRes(MI_IVE_HANDLE hHandle)
 {
     ive_file_data *file_data = g_pstFileData[hHandle];
 
+    CamOsMutexLock(&g_stChnMutex);
+    g_pstFileData[hHandle] = NULL;
     CamOsConditionDeinit(&file_data->wait_queue);
     if (file_data->bUseMiPoll && file_data->pstPollFile)
     {
@@ -255,12 +305,12 @@ static inline void _MI_IVE_DestroyChnRes(MI_IVE_HANDLE hHandle)
     }
 
     CamOsMemRelease(file_data);
-    g_pstFileData[hHandle] = NULL;
+    CamOsMutexUnlock(&g_stChnMutex);
 }
 
 MI_S32 MI_IVE_IMPL_Destroy(MI_IVE_HANDLE hHandle)
 {
-    ive_file_data *file_data = g_pstFileData[hHandle];
+    ive_file_data *file_data = _MI_IVE_IMPL_GetFileData(hHandle);
 
     if (!file_data)
     {
@@ -280,7 +330,7 @@ MI_S32 MI_IVE_IMPL_Destroy(MI_IVE_HANDLE hHandle)
     }
 
     CamOsMutexLock(&dev_data->mutex);
-    drv_ive_extract_request(&dev_data->drv_handle);
+    drv_ive_extract_request_by_chn(&dev_data->drv_handle, file_data);
     CamOsMutexUnlock(&dev_data->mutex);
 
     _MI_IVE_DestroyChnRes(hHandle);
@@ -289,7 +339,7 @@ MI_S32 MI_IVE_IMPL_Destroy(MI_IVE_HANDLE hHandle)
 
 MI_S32 MI_IVE_IMPL_ForceDestroy(MI_IVE_HANDLE hHandle)
 {
-    ive_file_data *file_data = g_pstFileData[hHandle];
+    ive_file_data *file_data = _MI_IVE_IMPL_GetFileData(hHandle);
     MI_BOOL        bWaitDone = FALSE;
     u16            u16Times  = IVE_DONE_WAIT_TIMES;
 
@@ -306,7 +356,7 @@ MI_S32 MI_IVE_IMPL_ForceDestroy(MI_IVE_HANDLE hHandle)
     CamOsMutexLock(&dev_data->mutex);
     if (file_data->state == IVE_FILE_STATE_READY || file_data->state == IVE_FILE_STATE_DONE)
     {
-        drv_ive_extract_request(&dev_data->drv_handle);
+        drv_ive_extract_request_by_chn(&dev_data->drv_handle, file_data);
     }
     else if (file_data->state == IVE_FILE_STATE_IN_QUEUE)
     {
@@ -328,7 +378,7 @@ MI_S32 MI_IVE_IMPL_ForceDestroy(MI_IVE_HANDLE hHandle)
         if (file_data->state == IVE_FILE_STATE_DONE)
         {
             CamOsMutexLock(&dev_data->mutex);
-            drv_ive_extract_request(&dev_data->drv_handle);
+            drv_ive_extract_request_by_chn(&dev_data->drv_handle, file_data);
             CamOsMutexUnlock(&dev_data->mutex);
         }
         else
@@ -390,7 +440,7 @@ static MI_COMMON_PollFlag_e MI_IVE_IMPL_PollFdState(MI_COMMON_PollFile_t *c)
 
 MI_S32 MI_IVE_IMPL_GetPollData(MI_IVE_HANDLE hHandle, void **pPrivate, MI_S32 s32Fd)
 {
-    ive_file_data *file_data = g_pstFileData[hHandle];
+    ive_file_data *file_data = _MI_IVE_IMPL_GetFileData(hHandle);
 
     if (!file_data || !pPrivate)
     {
@@ -412,7 +462,7 @@ MI_S32 MI_IVE_IMPL_GetPollData(MI_IVE_HANDLE hHandle, void **pPrivate, MI_S32 s3
 MI_S32 MI_IVE_IMPL_Reset(MI_IVE_HANDLE hHandle)
 {
     MI_IVE_DEBUG_ModDbgParam_t *pstDbgParam;
-    ive_file_data *             file_data = g_pstFileData[hHandle];
+    ive_file_data *             file_data = _MI_IVE_IMPL_GetFileData(hHandle);
 
     if (!file_data)
     {
@@ -443,7 +493,7 @@ MI_S32 MI_IVE_IMPL_Reset(MI_IVE_HANDLE hHandle)
 
 MI_S32 MI_IVE_IMPL_Poll(MI_IVE_HANDLE hHandle)
 {
-    ive_file_data *file_data = g_pstFileData[hHandle];
+    ive_file_data *file_data = _MI_IVE_IMPL_GetFileData(hHandle);
     MI_S32         s32Ret;
 
     if (!file_data)
@@ -543,42 +593,42 @@ static MI_S32 _MI_IVE_IMPL_ConfigSinglePlane(ive_ioc_image *pstIocImage, MI_IVE_
 
 MI_S32 MI_IVE_IMPL_Filter(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_DstImage_t *pstDst, MI_IVE_FilterCtrl_t *pstCtrl, MI_U8 u8TaskPriority)
 {
-    return MI_SUCCESS;
+    return MI_IVE_ERR_NOT_SUPPORT;
 }
 
 MI_S32 MI_IVE_IMPL_CSC(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_DstImage_t *pstDst, MI_IVE_CscCtrl_t *pstCtrl, MI_U8 u8TaskPriority)
 {
-    return MI_SUCCESS;
+    return MI_IVE_ERR_NOT_SUPPORT;
 }
 
 MI_S32 MI_IVE_IMPL_FilterAndCSC(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_DstImage_t *pstDst, MI_IVE_FilterAndCscCtrl_t *pstCtrl, MI_U8 u8TaskPriority)
 {
-    return MI_SUCCESS;
+    return MI_IVE_ERR_NOT_SUPPORT;
 }
 
 MI_S32 MI_IVE_IMPL_Sobel(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_DstImage_t *pstDstH, MI_IVE_DstImage_t *pstDstV, MI_IVE_SobelCtrl_t *pstCtrl, MI_U8 u8TaskPriority)
 {
-    return MI_SUCCESS;
+    return MI_IVE_ERR_NOT_SUPPORT;
 }
 
 MI_S32 MI_IVE_IMPL_MagAndAng(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_DstImage_t *pstDstMag, MI_IVE_DstImage_t *pstDstAng, MI_IVE_MagAndAngCtrl_t *pstCtrl, MI_U8 u8TaskPriority)
 {
-    return MI_SUCCESS;
+    return MI_IVE_ERR_NOT_SUPPORT;
 }
 
 MI_S32 MI_IVE_IMPL_Dilate(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_DstImage_t *pstDst, MI_IVE_DilateCtrl_t *pstCtrl, MI_U8 u8TaskPriority)
 {
-    return MI_SUCCESS;
+    return MI_IVE_ERR_NOT_SUPPORT;
 }
 
 MI_S32 MI_IVE_IMPL_Erode(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_DstImage_t *pstDst, MI_IVE_ErodeCtrl_t *pstCtrl, MI_U8 u8TaskPriority)
 {
-    return MI_SUCCESS;
+    return MI_IVE_ERR_NOT_SUPPORT;
 }
 
 MI_S32 MI_IVE_IMPL_Thresh(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_DstImage_t *pstDst, MI_IVE_ThreshCtrl_t *pstCtrl, MI_U8 u8TaskPriority)
 {
-    ive_file_data *file_data = g_pstFileData[hHandle];
+    ive_file_data *file_data = _MI_IVE_IMPL_GetFileData(hHandle);
     MI_S32         s32Ret;
 
     if (!file_data)
@@ -619,7 +669,7 @@ MI_S32 MI_IVE_IMPL_Thresh(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_I
 
 MI_S32 MI_IVE_IMPL_And(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, MI_IVE_SrcImage_t *pstSrc2, MI_IVE_DstImage_t *pstDst, MI_U8 u8TaskPriority)
 {
-    ive_file_data *file_data = g_pstFileData[hHandle];
+    ive_file_data *file_data = _MI_IVE_IMPL_GetFileData(hHandle);
     MI_S32         s32Ret;
 
     if (!file_data)
@@ -653,7 +703,7 @@ MI_S32 MI_IVE_IMPL_And(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, MI_IVE
 
 MI_S32 MI_IVE_IMPL_Sub(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, MI_IVE_SrcImage_t *pstSrc2, MI_IVE_DstImage_t *pstDst, MI_IVE_SubCtrl_t *pstCtrl, MI_U8 u8TaskPriority)
 {
-    ive_file_data *file_data = g_pstFileData[hHandle];
+    ive_file_data *file_data = _MI_IVE_IMPL_GetFileData(hHandle);
     MI_S32         s32Ret;
 
     if (!file_data)
@@ -689,7 +739,7 @@ MI_S32 MI_IVE_IMPL_Sub(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, MI_IVE
 
 MI_S32 MI_IVE_IMPL_Or(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, MI_IVE_SrcImage_t *pstSrc2, MI_IVE_DstImage_t *pstDst, MI_U8 u8TaskPriority)
 {
-    ive_file_data *file_data = g_pstFileData[hHandle];
+    ive_file_data *file_data = _MI_IVE_IMPL_GetFileData(hHandle);
     MI_S32         s32Ret;
 
     if (!file_data)
@@ -723,17 +773,17 @@ MI_S32 MI_IVE_IMPL_Or(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, MI_IVE_
 
 MI_S32 MI_IVE_IMPL_Integ(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_DstImage_t *pstDst, MI_IVE_IntegCtrl_t *pstCtrl, MI_U8 u8TaskPriority)
 {
-    return MI_SUCCESS;
+    return MI_IVE_ERR_NOT_SUPPORT;
 }
 
 MI_S32 MI_IVE_IMPL_Hist(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_DstMemInfo_t *pstDst, MI_U8 u8TaskPriority)
 {
-    return MI_SUCCESS;
+    return MI_IVE_ERR_NOT_SUPPORT;
 }
 
 MI_S32 MI_IVE_IMPL_ThreshS16(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_DstImage_t *pstDst, MI_IVE_ThreshS16Ctrl_t *pstCtrl, MI_U8 u8TaskPriority)
 {
-    ive_file_data *file_data = g_pstFileData[hHandle];
+    ive_file_data *file_data = _MI_IVE_IMPL_GetFileData(hHandle);
     MI_S32         s32Ret;
 
     if (!file_data)
@@ -774,7 +824,7 @@ MI_S32 MI_IVE_IMPL_ThreshS16(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, M
 
 MI_S32 MI_IVE_IMPL_ThreshU16(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_DstImage_t *pstDst, MI_IVE_ThreshU16Ctrl_t *pstCtrl, MI_U8 u8TaskPriority)
 {
-    ive_file_data *file_data = g_pstFileData[hHandle];
+    ive_file_data *file_data = _MI_IVE_IMPL_GetFileData(hHandle);
     MI_S32         s32Ret;
 
     if (!file_data)
@@ -815,22 +865,22 @@ MI_S32 MI_IVE_IMPL_ThreshU16(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, M
 
 MI_S32 MI_IVE_IMPL_16To8Bit(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_DstImage_t *pstDst, MI_IVE_16bitTo8BitCtrl_t *pstCtrl, MI_U8 u8TaskPriority)
 {
-    return MI_SUCCESS;
+    return MI_IVE_ERR_NOT_SUPPORT;
 }
 
 MI_S32 MI_IVE_IMPL_OrdStatFilter(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_DstImage_t *pstDst, MI_IVE_OrdStatFilter_t *pstCtrl, MI_U8 u8TaskPriority)
 {
-    return MI_SUCCESS;
+    return MI_IVE_ERR_NOT_SUPPORT;
 }
 
 MI_S32 MI_IVE_IMPL_Map(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_SrcMemInfo_t *pstMap, MI_IVE_DstImage_t *pstDst, MI_U8 u8TaskPriority)
 {
-    return MI_SUCCESS;
+    return MI_IVE_ERR_NOT_SUPPORT;
 }
 
 MI_S32 MI_IVE_IMPL_Add(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, MI_IVE_SrcImage_t *pstSrc2, MI_IVE_DstImage_t *pstDst, MI_IVE_AddCtrl_t *pstCtrl, MI_U8 u8TaskPriority)
 {
-    ive_file_data *file_data = g_pstFileData[hHandle];
+    ive_file_data *file_data = _MI_IVE_IMPL_GetFileData(hHandle);
     MI_S32         s32Ret;
 
     if (!file_data)
@@ -868,7 +918,7 @@ MI_S32 MI_IVE_IMPL_Add(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, MI_IVE
 
 MI_S32 MI_IVE_IMPL_Xor(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, MI_IVE_SrcImage_t *pstSrc2, MI_IVE_DstImage_t *pstDst, MI_U8 u8TaskPriority)
 {
-    ive_file_data *file_data = g_pstFileData[hHandle];
+    ive_file_data *file_data = _MI_IVE_IMPL_GetFileData(hHandle);
     MI_S32         s32Ret;
 
     if (!file_data)
@@ -902,27 +952,27 @@ MI_S32 MI_IVE_IMPL_Xor(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, MI_IVE
 
 MI_S32 MI_IVE_IMPL_Ncc(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, MI_IVE_SrcImage_t *pstSrc2, MI_IVE_DstMemInfo_t *pstDst, MI_U8 u8TaskPriority)
 {
-    return MI_SUCCESS;
+    return MI_IVE_ERR_NOT_SUPPORT;
 }
 
 MI_S32 MI_IVE_IMPL_Ccl(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrcDst, MI_IVE_CclCtrl_t *pstCtrl, MI_PHY u64PhyMidMem, MI_U8 u8TaskPriority)
 {
-    return MI_SUCCESS;
+    return MI_IVE_ERR_NOT_SUPPORT;
 }
 
 MI_S32 MI_IVE_IMPL_Gmm(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_DstImage_t *pstFg, MI_IVE_DstImage_t *pstBg, MI_IVE_MemInfo_t *pstModel, MI_IVE_GmmCtrl_t *pstCtrl, MI_U8 bRestartLearning, MI_U8 u8TaskPriority)
 {
-    return MI_SUCCESS;
+    return MI_IVE_ERR_NOT_SUPPORT;
 }
 
 MI_S32 MI_IVE_IMPL_Lbp(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, MI_IVE_SrcImage_t *pstSrc2, MI_IVE_DstImage_t *pstDst, MI_IVE_LbpCtrrl_t *pstCtrl, MI_U8 u8TaskPriority)
 {
-    return MI_SUCCESS;
+    return MI_IVE_ERR_NOT_SUPPORT;
 }
 
 MI_S32 MI_IVE_IMPL_Sad(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, MI_IVE_SrcImage_t *pstSrc2, MI_IVE_DstImage_t *pstSad, MI_IVE_DstImage_t *pstThr, MI_IVE_SadCtrl_t *pstCtrl, MI_U8 u8TaskPriority)
 {
-    ive_file_data * file_data = g_pstFileData[hHandle];
+    ive_file_data * file_data = _MI_IVE_IMPL_GetFileData(hHandle);
     MI_IVE_Image_t *pstOut0   = pstSad;
     MI_IVE_Image_t *pstOut1   = pstThr;
     MI_S32          s32Ret;
@@ -974,40 +1024,40 @@ MI_S32 MI_IVE_IMPL_Sad(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, MI_IVE
 
 MI_S32 MI_IVE_IMPL_Resize(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_DstImage_t *pstDst, MVE_IVE_ResizeCtrl_t *pstCtrl, MI_U8 u8TaskPriority)
 {
-    return MI_SUCCESS;
+    return MI_IVE_ERR_NOT_SUPPORT;
 }
 
 MI_S32 MI_IVE_IMPL_Bernsen(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_DstImage_t *pstDst, MVE_IVE_BernsenCtrl_t *pstCtrl, MI_U8 u8TaskPriority)
 {
-    return MI_SUCCESS;
+    return MI_IVE_ERR_NOT_SUPPORT;
 }
 
 MI_S32 MI_IVE_IMPL_AdpThresh(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_SrcImage_t *pstInteg, MI_IVE_DstImage_t *pstDst, MVE_IVE_AdpThreshCtrl_t *pstCtrl, MI_U8 u8TaskPriority)
 {
-    return MI_SUCCESS;
+    return MI_IVE_ERR_NOT_SUPPORT;
 }
 
 MI_S32 MI_IVE_IMPL_Bat(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, MI_IVE_DstMemInfo_t *pstDstH, MI_IVE_DstMemInfo_t *pstDstV, MVE_IVE_BatCtrl_t *pstCtrl, MI_U8 u8TaskPriority)
 {
-    return MI_SUCCESS;
+    return MI_IVE_ERR_NOT_SUPPORT;
 }
 
 MI_S32 MI_IVE_IMPL_MatrixTransform(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, MI_IVE_SrcImage_t *pstSrc2, MI_IVE_SrcImage_t *pstSrc3, MI_IVE_DstImage_t *pstDst1, MI_IVE_DstImage_t *pstDst2, MI_IVE_DstImage_t *pstDst3, MI_IVE_MatrTranfCtrl_t *pstCtrl, MI_U8 u8TaskPriority)
 {
-    return MI_SUCCESS;
+    return MI_IVE_ERR_NOT_SUPPORT;
 }
 
 MI_S32 MI_IVE_IMPL_ImageDot(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, MI_IVE_SrcImage_t *pstSrc2, MI_IVE_DstImage_t *pstDst, MI_U8 u8TaskPriority)
 {
-    return MI_SUCCESS;
+    return MI_IVE_ERR_NOT_SUPPORT;
 }
 
 MI_S32 MI_IVE_IMPL_AlphaBlending(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc1, MI_IVE_SrcImage_t *pstSrc2, MI_IVE_SrcImage_t *pstAlpha, MI_IVE_DstImage_t *pstDst, MI_U8 u8TaskPriority)
 {
-    return MI_SUCCESS;
+    return MI_IVE_ERR_NOT_SUPPORT;
 }
 
 MI_S32 MI_IVE_IMPL_Bgblur(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrcYMask, MI_IVE_SrcImage_t *pstSrcUvMask, MI_IVE_SrcImage_t *pstSrcOri, MI_IVE_SrcImage_t *pstSrcRepBg, MI_IVE_DstImage_t *pstDst, MI_IVE_BgBlurCtrl_t *pstCtrl, MI_PHY u64PhyMidMem, MI_U8 u8TaskPriority)
 {
-    return MI_SUCCESS;
+    return MI_IVE_ERR_NOT_SUPPORT;
 }

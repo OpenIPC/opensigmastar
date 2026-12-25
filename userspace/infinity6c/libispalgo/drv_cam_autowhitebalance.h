@@ -476,6 +476,13 @@ typedef struct
     MS_U8 uExcludeBvRatio;
 } AWB_PROATTR_INFO;
 
+typedef enum
+{
+    AWB_BLOCK_ALL,
+    AWB_BLOCK_USER_AREA,
+    AWB_BLOCK_SKIP,
+} AWB_BLOCK_USE;
+
 typedef MS_S32 (*AWB_SetApiState)(struct __cam_awb_handle_t *, AWB_API_STATE);
 
 typedef MS_S32 (*AWB_GetApiState)(struct __cam_awb_handle_t *, AWB_API_STATE *);
@@ -551,6 +558,67 @@ typedef MS_S32 (*AWB_GetGoldenLightArea)(struct __cam_awb_handle_t *, AWB_CT_CAL
 typedef MS_S32 (*AWB_GetCurLightArea)(struct __cam_awb_handle_t *, AWB_CT_PARAMS_S *);
 
 typedef MS_S32 (*AWB_GetCTStatistics)(struct __cam_awb_handle_t *, MS_U16 *, MS_U16 *, MS_U16 *, MS_U16 *);
+
+typedef enum
+{
+    AWB_FWST_KEEP,
+    AWB_FWST_MIX_PREFERGAIN,
+    AWB_FWST_MIX_GRAYWORLD,
+} AWB_FWST_ALG_TYPE;
+
+typedef struct
+{
+    AWB_FWST_ALG_TYPE eAlgType;
+    MS_U32 u4CntThd;
+    MS_U32 u4SmoothWidth;
+    MS_U32 u4PreferCT;
+} AWB_FWST_STRATEGY_PARAM;
+
+typedef struct
+{
+    AWB_FWST_STRATEGY_PARAM strParam;
+    MS_U32 u4EffectCount;
+} AWB_FWST_STRATEGY;
+
+typedef MS_S32 (*AWB_SetFWST_Strategy)(struct __cam_awb_handle_t *, AWB_FWST_STRATEGY_PARAM *);
+
+typedef MS_S32 (*AWB_GetFWST_Strategy)(struct __cam_awb_handle_t *, AWB_FWST_STRATEGY_PARAM *);
+
+#ifdef ISPALGO_IFADO
+typedef struct
+{
+    MI_ISP_AWB_FdAwbParam_t strParam;
+    MI_ISP_AWB_FdAwbInfoType_t strInfo;
+    MS_U16 u2UnStbCnt;
+} AWB_FACE;
+
+typedef struct
+{
+    MI_ISP_AWB_AIAwbStatisType_t strStatis;
+    MI_ISP_AWB_AIAwbAdjType_t strAdj;
+    MI_ISP_AWB_AIAwbInfoType_t strInfo;
+} AWB_AIAWB;
+
+typedef MS_S32 (*AWB_SetFdInfo)(struct __cam_awb_handle_t *, MI_ISP_AWB_FdInfoType_t *);
+
+typedef MS_S32 (*AWB_SetFdAwbParam)(struct __cam_awb_handle_t *, MI_ISP_AWB_FdAwbParam_t *);
+
+typedef MS_S32 (*AWB_GetFdAwbParam)(struct __cam_awb_handle_t *, MI_ISP_AWB_FdAwbParam_t *);
+
+typedef MS_S32 (*AWB_GetFdAwbInfo)(struct __cam_awb_handle_t *, MI_ISP_AWB_FdAwbInfoType_t *);
+
+typedef MS_S32 (*AWB_SetAIAwbStatis)(struct __cam_awb_handle_t *, MI_ISP_AWB_AIAwbStatisType_t *);
+
+typedef MS_S32 (*AWB_SetAIAwbAdj)(struct __cam_awb_handle_t *, MI_ISP_AWB_AIAwbAdjType_t *);
+
+typedef MS_S32 (*AWB_GetAIAwbAdj)(struct __cam_awb_handle_t *, MI_ISP_AWB_AIAwbAdjType_t *);
+
+typedef MS_S32 (*AWB_GetAIAwbInfo)(struct __cam_awb_handle_t *, MI_ISP_AWB_AIAwbInfoType_t *);
+#endif
+
+typedef MS_S32 (*AWB_SetRunPeriod)(struct __cam_awb_handle_t *, MS_U8);
+
+typedef MS_S32 (*AWB_GetRunPeriod)(struct __cam_awb_handle_t *, MS_U8 *);
 
 typedef MS_S32 (*AWB_SetStabilizer)(struct __cam_awb_handle_t *, AWB_STABILIZER_PARAM *);
 
@@ -630,6 +698,20 @@ struct __cam_awb_handle_t
     AWB_GetGoldenLightArea pAWB_GetGoldenLightArea;
     AWB_GetCurLightArea pAWB_GetCurLightArea;
     AWB_SetStabilizer pAWB_SetStabilizer;
+#ifdef ISPALGO_IFADO
+    AWB_SetFWST_Strategy pAWB_SetFWST_Strategy;
+    AWB_GetFWST_Strategy pAWB_GetFWST_Strategy;
+    AWB_SetFdInfo pAWB_SetFdInfo;
+    AWB_SetFdAwbParam pAWB_SetFdAwbParam;
+    AWB_GetFdAwbParam pAWB_GetFdAwbParam;
+    AWB_GetFdAwbInfo pAWB_GetFdAwbInfo;
+    AWB_SetAIAwbStatis pAWB_SetAIAwbStatis;
+    AWB_SetAIAwbAdj pAWB_SetAIAwbAdj;
+    AWB_GetAIAwbAdj pAWB_GetAIAwbAdj;
+    AWB_GetAIAwbInfo pAWB_GetAIAwbInfo;
+    AWB_SetRunPeriod pAWB_SetRunPeriod;
+    AWB_GetRunPeriod pAWB_GetRunPeriod;
+#endif
     AWB_GetStabilizer pAWB_GetStabilizer;
     AWB_GetStatisLong pAWB_GetStatisLong;
     AWB_GetStatisShort pAWB_GetStatisShort;
@@ -694,6 +776,12 @@ struct __cam_awb_handle_t
     AWB_MULTI_LS sMultiLS;
     AWB_DAYNIGHT_DETECTION sDNDetection;
     AWB_STABILIZER sStabilizer;
+#ifdef ISPALGO_IFADO
+    AWB_FWST_STRATEGY sFWST;
+    MS_U8 uRunPeriod;
+    AWB_FACE sFace;
+    AWB_AIAWB sAIAwb;
+#endif
     AWB_SPECIAL sSpecial;
     AWB_PROATTR_INFO sProInfo;
     AWB_STATIS_FILTER sStatisFilter;
