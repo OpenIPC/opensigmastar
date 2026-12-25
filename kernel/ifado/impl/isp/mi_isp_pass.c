@@ -1193,7 +1193,7 @@ void MI_ISP_PASS_SetEnqueueMsg(MI_ISP_DEV devId, MI_ISP_CHANNEL chnId, MI_ISP_IM
     MI_ISP_IMPL_DevRes_t *pstDevRes  = &g_stIspModRes.stDevRes[devId];
     MI_U32 u32Enqueue = bEnqueue ? 1 : 0;
 
-    g_mi_sys_internal_apis.mi_sys_SetInputPortSidebandMsg(pstDevRes->hMiDev, chnId, ePassId, 0, (MI_U64)u32Enqueue | 0x8000000000000000ULL);
+    g_mi_sys_internal_apis.mi_sys_SetInputPortSidebandMsg(pstDevRes->hMiDev, chnId, ePassId, 0, (MI_U64)u32Enqueue | 0x4000000000000000ULL);
 }
 
 MI_S32 MI_ISP_PASS_GetPassOutPortRes(MI_ISP_IMPL_ChnRes_t *pstChnRes, MI_ISP_PORT portId, MI_ISP_IMPL_PassOutputRes_t **pstPassOutputPortRes)
