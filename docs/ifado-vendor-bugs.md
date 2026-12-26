@@ -412,6 +412,7 @@ Locations are relative to `kernel/ifado/`.
 | B | fixed | `impl/ipu/ipu_v2/src/ipu_interface.c` `MI_IPU_IMPL_CreateDev` | Starting the device again marks the numbers of live channels as free, so releasing them later fails. | the numbers stay taken |
 | B | fixed | `impl/ipu/ipu_v2/src/ipu_task.c` `MI_IPU_PostTask` | A job that times out waits for a lock that creating and destroying the device hold while they wait for this job. Both hang for good, and every later job too. | the job gives the IPU back without that lock |
 | A | fixed | `impl/ipu/ipu_v2/src/ipu_task.c` `MI_IPU_PostTask`, _MI_IPU_ResumeTaskEntity | A job of several runs stops between two of them when the variable buffer has to change. It wakes the other side and waits with the same semaphore, so it can take its own wake-up. Then the buffer changes while the IPU uses it, or both hang. | a second semaphore for the way back |
+| A | fixed | `impl/ipu/ipu_v2/src/ipu_task.c` `MI_IPU_PostTask` | A job of several runs takes the lock of the device again before each run. Creating and destroying the device hold it while they wait for the job, so both can hang. | the job keeps the IPU between its runs and needs the lock only for the first |
 | C | fixed | `impl/ipu/ipu_v2/src/ifado/share/public/hal_ipu_log_public.c` | The log file reads behind the end of its text. |  |
 | C | fixed | `linux/init/ipu/ipu_init.c` | The clock and its device tree node are not given back when the module is unloaded. |  |
 
