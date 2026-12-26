@@ -14687,6 +14687,11 @@ MI_S32 MI_VENC_IMPL_SetMaxStreamCnt(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32
         return MI_ERR_VENC_UNEXIST;
     }
 
+    if (u32MaxStrmCnt == 0)
+    {
+        return MI_ERR_VENC_ILLEGAL_PARAM;
+    }
+
     CamOsRtMutexLock(&pstChnRes->stRtMutexLock);
     pstChnRes->u32MaxStrmCnt = u32MaxStrmCnt;
     CamOsRtMutexUnlock(&pstChnRes->stRtMutexLock);

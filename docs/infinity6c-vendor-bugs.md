@@ -21,7 +21,7 @@ Status:
 - kept: real, but left as it is on purpose; the note says why
 - not a bug: checked again and found intended or without effect
 
-Totals for A, B and +: fixed 241, kept 1, not a bug 9. Class C: fixed 49, not a
+Totals for A, B and +: fixed 242, kept 1, not a bug 9. Class C: fixed 49, not a
 bug 2.
 
 Many of the debug files can be written only by root. Bugs behind them are in
@@ -256,6 +256,7 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | A | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_SetSmartVideoCoding` | H.265 rectangles are rounded with 31 instead of 63. |  |
 | A | fixed | `impl/venc/mi_venc_impl.c` `_MI_VENC_IMPL_CheckInputTaskStatus` | A cached task is never found because the comparison is after the loop. |  |
 | A | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_ModParam_Init` | The firmware path and one test path are taken from the wrong parameter. |  |
+| A | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_SetMaxStreamCnt` | A stream count of 0, which only the library refuses, ends in BUG() at the first start of the channel. |  |
 | B | fixed | `impl/venc/mi_venc_impl.c` `_MI_VENC_IMPL_DequeueInputTask` | After a failed hardware reset the drop path runs a second time. |  |
 | B | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_CreateChn` | The new channel is cleared before the allocation is checked (also the device structure). |  |
 | B | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_StartRecvPicEx` | A failed start frees the buffers but does not mark them as missing. |  |
