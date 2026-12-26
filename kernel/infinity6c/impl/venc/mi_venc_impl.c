@@ -721,6 +721,8 @@ struct MI_VENC_IMPL_ModRes_s
     MI_U32 u32InitDev[10];
     MI_VENC_IMPL_DevRes_t *pastDevRes[10];
     MI_BOOL bCreateDevInChannel[10];
+    MI_BOOL bLeftOver[10];
+    MI_BOOL bModuleHeld;
 };
 
 typedef struct MI_VENC_IMPL_ModRes_s MI_VENC_IMPL_ModRes_t;
@@ -12865,6 +12867,7 @@ static inline MI_S32 _MI_VENC_IMPL_DeinitDevInChannel(MI_U32 u32DevId)
 void MI_VENC_IMPL_DeInit(void)
 {
     MI_U32 i;
+    MI_BOOL bLive = FALSE;
 
     DBG_ENTER(15689, "\n");
 
@@ -12880,10 +12883,19 @@ void MI_VENC_IMPL_DeInit(void)
         if (g_stModRes.u32InitDev[i])
         {
             DBG_ERR(15697, "dev%u is still in use, the module stays loaded\n", i);
-            __module_get(THIS_MODULE);
-            break;
+            g_stModRes.bLeftOver[i] = TRUE;
+            bLive = TRUE;
         }
     }
+    if (bLive && !g_stModRes.bModuleHeld)
+    {
+        __module_get(THIS_MODULE);
+    }
+    else if (!bLive && g_stModRes.bModuleHeld)
+    {
+        module_put(THIS_MODULE);
+    }
+    g_stModRes.bModuleHeld = bLive;
     CamOsTsemUp(&g_stModRes.semLock);
     printk(KERN_NOTICE "[MI_VENC] DeInit\n");
 
@@ -13346,7 +13358,7 @@ MI_S32 MI_VENC_IMPL_CreateChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnA
         return s32Ret;
     }
 
-    if (!g_stModRes.u32InitDev[VeDev])
+    if (!g_stModRes.u32InitDev[VeDev] || g_stModRes.bLeftOver[VeDev])
     {
         MI_VENC_InitParam_t stInitParam;
 
@@ -17718,7 +17730,15 @@ MI_S32 MI_VENC_IMPL_InitDev(MI_VENC_DEV VeDev, MI_VENC_InitParam_t *pstInitParam
     if (g_stModRes.u32InitDev[VeDev])
     {
         DBG_WRN(21411, "dev%d has already init\n", VeDev);
-        g_stModRes.u32InitDev[VeDev]++;
+        if (g_stModRes.bLeftOver[VeDev])
+        {
+            g_stModRes.bLeftOver[VeDev] = FALSE;
+            g_stModRes.bCreateDevInChannel[VeDev] = FALSE;
+        }
+        else
+        {
+            g_stModRes.u32InitDev[VeDev]++;
+        }
         CamOsTsemUp(&g_stModRes.semLock);
         return MI_SUCCESS;
     }
