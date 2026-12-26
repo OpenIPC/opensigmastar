@@ -382,6 +382,7 @@ struct MI_VENC_ChnRes_s
 {
     MI_BOOL bCreate;
     MI_BOOL bStart;
+    MI_BOOL bPortsOff;
     MI_BOOL bStreamOn;
     MI_U32 u32ChnId;
     CamOsTsem_t semLock;

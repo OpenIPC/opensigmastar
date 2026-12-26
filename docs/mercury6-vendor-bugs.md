@@ -10,7 +10,7 @@ paths, debug output, cosmetic, dead code) are listed and still open. Status:
 - deferred: real, but the fix needs a design decision (reason given)
 - open: not fixed (severity 4-6)
 
-Totals, all tables: deferred 8, fixed 415, open 392, skipped 31, not a bug 2
+Totals, all tables: deferred 8, fixed 417, open 391, skipped 31, not a bug 2
 
 Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common/`).
 
@@ -330,7 +330,7 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 4 | open | `mi_venc/mi_venc_impl.c` | `_MI_VENC_SetRefParam` on any failure destroys the channel via `MI_VENC_IMPL_DestroyChn` and returns that result (normally success), so the caller continues configuring a destroyed channel and the user sees success | wrong data | error path |
 | 4 | open | `mi_venc/mi_venc_impl.c mi_venc/mi_venc_impl.c` | `_MI_VENC_HandleIsr` and `_VENC_Codec_IsrHandle` write through the buf-full record from `CamOsMemAlloc` without a NULL check (only when `dump_out` is active) | crash | debug proc only |
 | 4 | open | `mi_venc/mi_venc_impl.c mi_venc/mi_venc_impl.c mi_venc/mi_venc_impl.c mi_venc/mi_venc_impl.c mi_venc/mi_venc_impl.c mi_venc/mi_venc_impl.c mi_venc/mi_venc_impl.c mi_venc/mi_venc_impl.c` | Many venc debug-proc handlers (`ProcDumpInBig`, `ProcDbgSupFrm`/`DbgFrmLost`/`DbgGetStream`, `ProcSetSrchWin`, `ProcEnableRunSh`, `ProcEnableRecover`, `ProcForceReset`, `DebugSedInfo`, `DebugSramInfo`) read `argv[1..3]` without checking `argc`; mi_sys passes an uninitialised `pu8Argv[20]`, so too few arguments dereference stack garbage. `DebugSramInfo` also falls through to parsing after printing help | crash | debug proc only |
-| 4 | open | `mi_venc/mi_venc_impl_2.inc` | `MI_VENC_IMPL_StartRecvPicEx` only warns when `mi_sys_EnableInputPort`/`EnableChannel` fail, then sets `bStart = TRUE` and returns that error code | wrong data | error path |
+| 4 | fixed | `mi_venc/mi_venc_impl_2.inc` | `MI_VENC_IMPL_StartRecvPicEx` only warns when `mi_sys_EnableInputPort`/`EnableChannel` fail, then sets `bStart = TRUE` and returns that error code | wrong data | error path |
 | 4 | open | `mi_venc/mi_venc_impl_2.inc mi_venc/mi_venc_impl_2.inc` | `MI_VENC_IMPL_SetRoiCfg` alignment check joins the four rect members with `&&`, so an ROI is rejected only when all four are misaligned | wrong data | error path |
 | 4 | open | `mi_venc/mi_venc_impl_2.inc mi_venc/mi_venc_impl_2.inc mi_venc/mi_venc_impl_2.inc` | `MI_VENC_IMPL_StartRecvPicEx` ring-mode errors (input source not set, ring height 0, coherence check) `goto fail` with `s32Ret` still `MI_SUCCESS`, so the call reports success while the channel is not started | wrong data | error path |
 | 5 | open | `mi_venc/mi_venc_impl.c` | `_MI_VENC_ProcDumpDram` input-yuv dump sets `phyAddr = 0, u32BufSize = 0` and maps/dumps/unmaps that, so the dump is always empty and `mi_sys_UnVmap` is called on the failed map | wrong data | debug proc only |
@@ -365,6 +365,7 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 6 | open | `mi_venc/mi_venc_impl_2.inc mi_venc/mi_venc_impl_2.inc mi_venc/mi_venc_impl.c mi_venc/mi_venc_impl.c mi_venc/mi_venc_impl_2.inc mi_venc/mi_venc_impl.c` | Misspelt/ill-formed log strings: "destroy chu%u", "higer", "dismatched", "mi_sys_RingPool_CannelUnFinishedTailRecord" (5 sites), "chn% u32Index" in SetRoiCfg ENTER/EXIT, and `_MI_VENC_AppendSmoothWindowValue` trace without `\n` | cosmetic | normal use |
 | 2 | fixed | `mi_venc/mi_venc_impl_2.inc` | `MI_VENC_IMPL_SetMaxStreamCnt` accepts counts below 2, which only the library refuses; with 0 the first start of the channel ends in BUG() | crash | bad argument |
 | 3 | fixed | `mi_venc/mi_venc_impl_2.inc` | `MI_VENC_IMPL_DestroyChn` waits for pictures the application still holds, gives up after a second and leaves the channel; the next recording on it gets no pictures | no pictures | channel destroyed with a picture held |
+| 3 | fixed | `mi_venc/mi_venc_impl_2.inc` | `MI_VENC_IMPL_StopRecvPic` disables the ports before it returns busy; `MI_VENC_IMPL_StartRecvPicEx` then only finds the channel started and returns success with the ports off | no pictures | start after a stop with a picture held |
 
 ## mi_vif
 
