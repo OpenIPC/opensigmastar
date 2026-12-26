@@ -1067,6 +1067,7 @@ MI_S32 MI_VENC_IMPL_DestroyChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bBl
 MI_S32 MI_VENC_IMPL_ResetChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn);
 MI_S32 MI_VENC_IMPL_StartRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn);
 MI_S32 MI_VENC_IMPL_StartRecvPicEx(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_RecvPicParam_t *pstRecvParam);
+static MI_S32 _MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bBlock, MI_BOOL bIgnoreHeld);
 MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bBlock);
 MI_S32 MI_VENC_IMPL_Query(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnStat_t *pstStat);
 MI_S32 MI_VENC_IMPL_SetChnAttr(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr);
@@ -13574,17 +13575,10 @@ MI_S32 MI_VENC_IMPL_DestroyChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bBl
     MI_U32 u32TryCnt = 101;
 
     DBG_ENTER(16526, "dev%u chn%u\n", VeDev, VeChn);
-    VENC_CHECK_DEV(16526, VeDev);
-    VENC_CHECK_CHN_ID(16526, VeChn);
 
-    pstChnRes = _MI_VENC_IMPL_GetChnResHandle(VeDev, VeChn);
     do
     {
-        if (pstChnRes && pstChnRes->bCreate)
-        {
-            CamOsAtomicSet(&pstChnRes->StreamRefCnt, 0);
-        }
-        s32Ret = MI_VENC_IMPL_StopRecvPic(VeDev, VeChn, bBlock);
+        s32Ret = _MI_VENC_IMPL_StopRecvPic(VeDev, VeChn, bBlock, TRUE);
         if (s32Ret != MI_ERR_VENC_BUSY)
         {
             break;
@@ -14082,7 +14076,7 @@ exit:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bBlock)
+static MI_S32 _MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bBlock, MI_BOOL bIgnoreHeld)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_IMPL_ChnRes_t *pstChnRes = NULL;
@@ -14154,7 +14148,7 @@ MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bB
             }
 
             refCnt = CamOsAtomicRead(&pstChnRes->StreamRefCnt);
-            if (refCnt <= 0
+            if ((bIgnoreHeld || refCnt <= 0)
                 && !(stChnBufInfo.au16InputPortBindConnectBufPendingCnt[0] + stChnBufInfo.au16InputPortUserBufPendingCnt[0]
                       + stChnBufInfo.au16InputPortBufHoldByDrv[0])
                 && !CamOsAtomicRead(&pstChnRes->stAtomTaskCnt))
@@ -14231,6 +14225,11 @@ exit:
     MI_VENC_FLOW_STAT_START(pstChnRes, E_MI_VENC_FLOW_ID_STOP_TO_START);
     DBG_EXIT(17281, "dev%u chn%u s32Ret:0x%x\n", VeDev, VeChn, s32Ret);
     return s32Ret;
+}
+
+MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bBlock)
+{
+    return _MI_VENC_IMPL_StopRecvPic(VeDev, VeChn, bBlock, FALSE);
 }
 
 MI_S32 MI_VENC_IMPL_Query(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnStat_t *pstStat)
