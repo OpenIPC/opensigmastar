@@ -21,7 +21,7 @@ Status:
 - kept: real, but left as it is on purpose; the note says why
 - not a bug: checked again and found intended or without effect
 
-Totals for A, B and +: fixed 238, kept 1, not a bug 9. Class C: fixed 49, not a
+Totals for A, B and +: fixed 242, kept 1, not a bug 9. Class C: fixed 49, not a
 bug 2.
 
 Many of the debug files can be written only by root. Bugs behind them are in
@@ -272,7 +272,11 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | B | fixed | `mhal/vcodec/drv/sstar_v2/venc/drv_venc_wrapper.c` `MHAL_VENC_Wrapper_DestroyDevice` | A failed stop leaves the device half removed. |  |
 | B | fixed | `mhal/vcodec/drv/common/linux/drv_venc_sys.c` `_DrvVcodecSysClockGet` | The clock list loop does not move on when it skips an entry. |  |
 | B | fixed | `mhal/vcodec/drv/jpe/sstar_v3/mhal_jpe.c` `MHAL_JPE_CreateInstance` | The release function is called with NULL when no instance can be created. |  |
-| + | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_DeInitDev` | When stopping the device failed, it was already marked as gone, so its thread stayed alive and the kernel crashed after the module was unloaded. |  |
+| A | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_DestroyChn` | A channel cannot be destroyed while the application holds one of its pictures. The library has then already removed their memory from the program, and releasing them no longer reaches the driver: the channel and the device stay, and later recordings get no pictures. | held pictures no longer stop the channel from being destroyed; tested in QEMU only |
+| A | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_StartRecvPicEx` | A stop that ends with "busy" has already switched off the channel's ports, but the channel still counts as started. The next start does nothing and no more pictures come. | the start switches the ports on again, or returns the error and tries again at the next start; tested in QEMU only |
+| A | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_StopRecvPic`, `MI_VENC_IMPL_DestroyChn`, `_MI_VENC_IMPL_StopMiDevice` | The waits for a running picture end at once when a signal is pending. After `kill -9` the limit of 10 s is over in no time, so the device stays, the next recording gets no pictures and unloading the module crashes the kernel. | the waits cannot be interrupted; tested in QEMU only |
+| B | fixed | `impl/venc/mi_venc_impl.c` `_MI_VENC_IMPL_DequeueInputTask` | The time of a dropped picture counts as encoding time. The time limit is made from that average, so it doubles with every picture that the encoder does not finish. | only finished pictures count; tested in QEMU only |
+| + | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_DeInitDev` | When stopping the device failed, it was already marked as gone, so its thread stayed alive and the kernel crashed after the module was unloaded. | when a device cannot be stopped, the module refuses to be unloaded until a later program has stopped it; tested in QEMU only |
 | + | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_InitDev` | A device number that the chip does not have stops the kernel. | an error is returned |
 | + | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_CreateChn` | User rate control without a registered callback calls address 0. | "not supported" is returned |
 | + | fixed | `mhal/vcodec/drv/sstar_v2/vpuapi/wave/wave5.c` `DrvVcodecWave5VpuEncGetResult` | A frame index from the encoder firmware is used on a table without an upper limit. |  |

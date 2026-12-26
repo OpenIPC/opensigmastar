@@ -576,6 +576,7 @@ struct MI_VENC_IMPL_ChnRes_s
     CamOsSpinlock_t spinlock_of_task_info_list;
     MI_BOOL bTaskTimeout;
     MI_BOOL bStopping;
+    MI_BOOL bPortsOff;
     MI_BOOL bSetSlice;
     MI_U8 u8SclFrmIdx;
     MI_U8 u8SclChnId;
@@ -720,6 +721,8 @@ struct MI_VENC_IMPL_ModRes_s
     MI_U32 u32InitDev[10];
     MI_VENC_IMPL_DevRes_t *pastDevRes[10];
     MI_BOOL bCreateDevInChannel[10];
+    MI_BOOL bLeftOver[10];
+    MI_BOOL bModuleHeld;
 };
 
 typedef struct MI_VENC_IMPL_ModRes_s MI_VENC_IMPL_ModRes_t;
@@ -1066,6 +1069,7 @@ MI_S32 MI_VENC_IMPL_DestroyChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bBl
 MI_S32 MI_VENC_IMPL_ResetChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn);
 MI_S32 MI_VENC_IMPL_StartRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn);
 MI_S32 MI_VENC_IMPL_StartRecvPicEx(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_RecvPicParam_t *pstRecvParam);
+static MI_S32 _MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bBlock, MI_BOOL bIgnoreHeld);
 MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bBlock);
 MI_S32 MI_VENC_IMPL_Query(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnStat_t *pstStat);
 MI_S32 MI_VENC_IMPL_SetChnAttr(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr);
@@ -8770,7 +8774,10 @@ RELEASE:
     CamOsAtomicDecReturn(&pstChnRes->stAtomTaskCnt);
     CamOsAtomicDecReturn(&pstDevRes->stAtomTaskCnt);
     CamOsTimerDeleteSync(&pstTaskInfo->monitor_timer);
-    _MI_VENC_IMPL_EncodeTimeRecordEnd(pstTaskInfo);
+    if (E_MI_VENC_BUFSTATE_DONE == pstTaskInfo->eBufState)
+    {
+        _MI_VENC_IMPL_EncodeTimeRecordEnd(pstTaskInfo);
+    }
     _MI_VENC_IMPL_PutTaskInfo(pstChnRes, pstTaskInfo);
 
     for (index = 0; index < VENC_CUST_MAP_NUM; index++)
@@ -12667,7 +12674,7 @@ static inline MI_S32 _MI_VENC_IMPL_StopMiDevice(MI_U32 u32DevId, MI_BOOL bBlock)
                 break;
             }
             DBG_ERR(15480, "Sleep 1000\n");
-            CamOsMsSleepInterruptible(1000);
+            CamOsMsSleep(1000);
         }
         if (!bAllClear)
         {
@@ -12859,6 +12866,9 @@ static inline MI_S32 _MI_VENC_IMPL_DeinitDevInChannel(MI_U32 u32DevId)
 
 void MI_VENC_IMPL_DeInit(void)
 {
+    MI_U32 i;
+    MI_BOOL bLive = FALSE;
+
     DBG_ENTER(15689, "\n");
 
     CamOsTsemDown(&g_stModRes.semLock);
@@ -12868,6 +12878,24 @@ void MI_VENC_IMPL_DeInit(void)
         CamOsTsemUp(&g_stModRes.semLock);
         return;
     }
+    for (i = 0; i < E_MI_VENC_DEV_ID_MAX; i++)
+    {
+        if (g_stModRes.u32InitDev[i])
+        {
+            DBG_ERR(15697, "dev%u is still in use, the module stays loaded\n", i);
+            g_stModRes.bLeftOver[i] = TRUE;
+            bLive = TRUE;
+        }
+    }
+    if (bLive && !g_stModRes.bModuleHeld)
+    {
+        __module_get(THIS_MODULE);
+    }
+    else if (!bLive && g_stModRes.bModuleHeld)
+    {
+        module_put(THIS_MODULE);
+    }
+    g_stModRes.bModuleHeld = bLive;
     CamOsTsemUp(&g_stModRes.semLock);
     printk(KERN_NOTICE "[MI_VENC] DeInit\n");
 
@@ -13330,7 +13358,7 @@ MI_S32 MI_VENC_IMPL_CreateChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnA
         return s32Ret;
     }
 
-    if (!g_stModRes.u32InitDev[VeDev])
+    if (!g_stModRes.u32InitDev[VeDev] || g_stModRes.bLeftOver[VeDev])
     {
         MI_VENC_InitParam_t stInitParam;
 
@@ -13562,12 +13590,12 @@ MI_S32 MI_VENC_IMPL_DestroyChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bBl
 
     do
     {
-        s32Ret = MI_VENC_IMPL_StopRecvPic(VeDev, VeChn, bBlock);
+        s32Ret = _MI_VENC_IMPL_StopRecvPic(VeDev, VeChn, bBlock, TRUE);
         if (s32Ret != MI_ERR_VENC_BUSY)
         {
             break;
         }
-        CamOsMsSleepInterruptible(10);
+        CamOsMsSleep(10);
     } while (--u32TryCnt);
 
     if (s32Ret != MI_SUCCESS)
@@ -13745,6 +13773,54 @@ MI_S32 MI_VENC_IMPL_StartRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
     return s32Ret;
 }
 
+static MI_S32 _MI_VENC_IMPL_EnablePorts(MI_VENC_IMPL_ChnRes_t *pstChnRes, MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
+{
+    MI_S32 s32Ret = MI_SUCCESS;
+    MI_BOOL bPort0Off = FALSE;
+
+    if (pstChnRes->pstDevRes && pstChnRes->pstDevRes->hMiDev)
+    {
+        s32Ret = mi_sys_EnableInputPort(pstChnRes->pstDevRes->hMiDev, VeChn, 0, 0);
+        if (s32Ret != MI_SUCCESS)
+        {
+            DBG_WRN(17027, "dev%u chn%u unable enable input port err:0x%x\n", VeDev, VeChn, s32Ret);
+            goto port_done;
+        }
+
+        if (_MI_VENC_IMPL_IsChipV6() && _MI_VENC_IMPL_IsH26xDevice(VeDev))
+        {
+            s32Ret = mi_sys_EnableOutputPort(pstChnRes->pstDevRes->hMiDev, VeChn, 0, 0);
+            if (s32Ret != MI_SUCCESS)
+            {
+                DBG_WRN(17037, "dev%u chn%u unable enable output port err:0x%x", VeDev, VeChn, s32Ret);
+                bPort0Off = TRUE;
+            }
+
+            s32Ret = mi_sys_EnableOutputPort(pstChnRes->pstDevRes->hMiDev, VeChn, 0, 1);
+            if (s32Ret != MI_SUCCESS)
+            {
+                DBG_WRN(17044, "dev%u chn%u unable enable output port err:0x%x", VeDev, VeChn, s32Ret);
+                goto port_done;
+            }
+        }
+
+        s32Ret = mi_sys_EnableChannel(pstChnRes->pstDevRes->hMiDev, VeChn);
+        if (s32Ret != MI_SUCCESS)
+        {
+            DBG_WRN(17054, "dev%u chn%u unable enable output err:0x%x", VeDev, VeChn, s32Ret);
+        }
+
+    port_done:
+        if (s32Ret != MI_SUCCESS)
+        {
+            DBG_WRN(17060, "Unable to enable ports for dev%u chn%u err:0x%x\n", VeDev, VeChn, s32Ret);
+        }
+    }
+    pstChnRes->bPortsOff = bPort0Off || s32Ret != MI_SUCCESS;
+
+    return s32Ret;
+}
+
 MI_S32 MI_VENC_IMPL_StartRecvPicEx(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_RecvPicParam_t *pstRecvParam)
 {
     MI_S32 s32Ret = MI_SUCCESS;
@@ -13792,6 +13868,14 @@ MI_S32 MI_VENC_IMPL_StartRecvPicEx(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC
         {
             pstChnRes->bUseReceiveFrameCnt = FALSE;
             DBG_WRN(16776, "dev%u chn%u is already started.\n", VeDev, VeChn);
+        }
+        if (pstChnRes->bPortsOff)
+        {
+            s32Ret = _MI_VENC_IMPL_EnablePorts(pstChnRes, VeDev, VeChn);
+            if (s32Ret == MI_SUCCESS && pstChnRes->bPortsOff)
+            {
+                s32Ret = MI_ERR_VENC_NOTREADY;
+            }
         }
         goto exit;
     }
@@ -13956,43 +14040,7 @@ MI_S32 MI_VENC_IMPL_StartRecvPicEx(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC
         }
     }
 
-    if (pstChnRes->pstDevRes && pstChnRes->pstDevRes->hMiDev)
-    {
-        s32Ret = mi_sys_EnableInputPort(pstChnRes->pstDevRes->hMiDev, VeChn, 0, 0);
-        if (s32Ret != MI_SUCCESS)
-        {
-            DBG_WRN(17027, "dev%u chn%u unable enable input port err:0x%x\n", VeDev, VeChn, s32Ret);
-            goto port_done;
-        }
-
-        if (_MI_VENC_IMPL_IsChipV6() && _MI_VENC_IMPL_IsH26xDevice(VeDev))
-        {
-            s32Ret = mi_sys_EnableOutputPort(pstChnRes->pstDevRes->hMiDev, VeChn, 0, 0);
-            if (s32Ret != MI_SUCCESS)
-            {
-                DBG_WRN(17037, "dev%u chn%u unable enable output port err:0x%x", VeDev, VeChn, s32Ret);
-            }
-
-            s32Ret = mi_sys_EnableOutputPort(pstChnRes->pstDevRes->hMiDev, VeChn, 0, 1);
-            if (s32Ret != MI_SUCCESS)
-            {
-                DBG_WRN(17044, "dev%u chn%u unable enable output port err:0x%x", VeDev, VeChn, s32Ret);
-                goto port_done;
-            }
-        }
-
-        s32Ret = mi_sys_EnableChannel(pstChnRes->pstDevRes->hMiDev, VeChn);
-        if (s32Ret != MI_SUCCESS)
-        {
-            DBG_WRN(17054, "dev%u chn%u unable enable output err:0x%x", VeDev, VeChn, s32Ret);
-        }
-
-    port_done:
-        if (s32Ret != MI_SUCCESS)
-        {
-            DBG_WRN(17060, "Unable to enable ports for dev%u chn%u err:0x%x\n", VeDev, VeChn, s32Ret);
-        }
-    }
+    s32Ret = _MI_VENC_IMPL_EnablePorts(pstChnRes, VeDev, VeChn);
 
     if (!pstChnRes->bBind && pstChnRes->stInputSourceConfig.eInputSrcBufferMode == E_MI_VENC_INPUT_MODE_NORMAL_FRMBASE)
     {
@@ -14040,7 +14088,7 @@ exit:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bBlock)
+static MI_S32 _MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bBlock, MI_BOOL bIgnoreHeld)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_IMPL_ChnRes_t *pstChnRes = NULL;
@@ -14068,6 +14116,7 @@ MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bB
     MI_VENC_FLOW_STAT_AUTO(pstChnRes, E_MI_VENC_FLOW_ID_STOP_TO_STOP);
     MI_VENC_FLOW_STAT_START(pstChnRes, E_MI_VENC_FLOW_ID_STOP);
     pstChnRes->bStopping = TRUE;
+    pstChnRes->bPortsOff = TRUE;
 
     if (pstChnRes->pstDevRes && pstChnRes->pstDevRes->hMiDev)
     {
@@ -14111,7 +14160,7 @@ MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bB
             }
 
             refCnt = CamOsAtomicRead(&pstChnRes->StreamRefCnt);
-            if (refCnt <= 0
+            if ((bIgnoreHeld || refCnt <= 0)
                 && !(stChnBufInfo.au16InputPortBindConnectBufPendingCnt[0] + stChnBufInfo.au16InputPortUserBufPendingCnt[0]
                       + stChnBufInfo.au16InputPortBufHoldByDrv[0])
                 && !CamOsAtomicRead(&pstChnRes->stAtomTaskCnt))
@@ -14125,7 +14174,7 @@ MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bB
             }
 
             u32CheckTime += 100;
-            CamOsMsSleepInterruptible(100);
+            CamOsMsSleep(100);
         } while (u32CheckTime < 1000);
     }
 
@@ -14188,6 +14237,11 @@ exit:
     MI_VENC_FLOW_STAT_START(pstChnRes, E_MI_VENC_FLOW_ID_STOP_TO_START);
     DBG_EXIT(17281, "dev%u chn%u s32Ret:0x%x\n", VeDev, VeChn, s32Ret);
     return s32Ret;
+}
+
+MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bBlock)
+{
+    return _MI_VENC_IMPL_StopRecvPic(VeDev, VeChn, bBlock, FALSE);
 }
 
 MI_S32 MI_VENC_IMPL_Query(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnStat_t *pstStat)
@@ -17681,7 +17735,15 @@ MI_S32 MI_VENC_IMPL_InitDev(MI_VENC_DEV VeDev, MI_VENC_InitParam_t *pstInitParam
     if (g_stModRes.u32InitDev[VeDev])
     {
         DBG_WRN(21411, "dev%d has already init\n", VeDev);
-        g_stModRes.u32InitDev[VeDev]++;
+        if (g_stModRes.bLeftOver[VeDev])
+        {
+            g_stModRes.bLeftOver[VeDev] = FALSE;
+            g_stModRes.bCreateDevInChannel[VeDev] = FALSE;
+        }
+        else
+        {
+            g_stModRes.u32InitDev[VeDev]++;
+        }
         CamOsTsemUp(&g_stModRes.semLock);
         return MI_SUCCESS;
     }

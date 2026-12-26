@@ -49,7 +49,7 @@ their values come from the binary.
 SigmaStar's module has many bugs, and the first commit has them too. The
 ones found are listed with their status in
 [infinity6c-vendor-bugs.md](infinity6c-vendor-bugs.md). The commits after it fix
-274, among them:
+291, among them:
 
 - an application could write over kernel memory or stop the kernel with wrong
   ioctl arguments, buffer handles or debug commands
