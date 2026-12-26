@@ -21,7 +21,7 @@ Status:
 - kept: real, but left as it is on purpose; the note says why
 - not a bug: checked again and found intended or without effect
 
-Totals for A, B and +: fixed 225, kept 1, not a bug 9. Class C: fixed 49, not a
+Totals for A, B and +: fixed 227, kept 1, not a bug 9. Class C: fixed 49, not a
 bug 2.
 
 Many of the debug files can be written only by root. Bugs behind them are in
@@ -316,6 +316,7 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 
 | Class | Status | Location | Problem | Note |
 |---|---|---|---|---|
+| A | fixed | `impl/ipu/ipu_v2/src/interface.c` `MI_IPU_IMPL_CreateDev`, `MI_IPU_IMPL_DestroyDev` | The number of the variable group from the application is not checked, so a number above 3 writes behind two tables. | creating and destroying the device then return an error; tested in QEMU only |
 | B | fixed | `impl/ipu/ipu_v2/src/task.c` _MI_IPU_IncreaseVariable, _MI_IPU_DecreaseVariable | Without memory the task queue stays stopped. | the queue always starts again; the old size is allocated again if possible, otherwise inferences return an error |
 | B | fixed | `impl/ipu/ipu_v2/src/interface.c` `ipu_log_store` | The old log buffer is freed while the hardware still uses it. |  |
 | B | not a bug | `impl/ipu/ipu_v2/src/interface.c` `MI_IPU_TrackThreadInit` | A failed allocation counts the thread without a record. | the exit function lowers the counter with or without a record |

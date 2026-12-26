@@ -37,6 +37,7 @@
 #define IPU_DEFAULT_FREQ      800
 #define IPU_DEFAULT_TIMERANGE 1000
 #define IPU_MAX_TENSOR_NUM    60
+#define IPU_VAR_GROUP_NUM     4
 
 #define E_IPU_ERR_CHN_INVALID    1
 #define E_IPU_ERR_CHN_EXIST      2
@@ -45,6 +46,8 @@
 #define E_IPU_ERR_MAP_FAILED     13
 #define E_IPU_ERR_DEV_NOT_LOCKED 21
 #define E_IPU_ERR_COPY_FROM_USER 25
+#define E_IPU_ERR_BOOT_PARAM     28
+#define E_IPU_ERR_SHUTDOWN_PARAM 29
 #define E_IPU_ERR_RESET_OFF      36
 #define E_IPU_ERR_TASK_CNT       37
 #define E_IPU_ERR_NO_RESET_IPU   42
@@ -235,6 +238,12 @@ MI_S32 MI_IPU_IMPL_CreateDev(MI_IPU_DevParam_t *pstDevParam, pid_t tgid)
     MI_IPU_InitParam_t    stInitParam;
     MI_IPU_RecLockedIpu_t stLockedIpu;
 
+    if (pstDevParam->u32VariableGroup >= IPU_VAR_GROUP_NUM)
+    {
+        CamOsPrintf("Error: invalid variable group: %u\n", pstDevParam->u32VariableGroup);
+        return E_IPU_ERR_BOOT_PARAM;
+    }
+
     if (!stDrvStruct.u32IpuAliveStatus)
     {
         memset(stDrvStruct.baChnBeUsed, 0, sizeof(stDrvStruct.baChnBeUsed));
@@ -300,6 +309,12 @@ MI_S32 MI_IPU_IMPL_DestroyDev(MI_IPU_DestroyParam_t *pstDestroyParam, pid_t tgid
     MI_U32                  u32ShutdownArg = pstDestroyParam->u32Ipu;
     MI_IPU_RecUnlockedIpu_t stUnlockedIpu;
     MI_U32                  u32IpuAliveStatusTemp;
+
+    if (pstDestroyParam->u32VariableGroup >= IPU_VAR_GROUP_NUM)
+    {
+        CamOsPrintf("Error: invalid variable group: %u\n", pstDestroyParam->u32VariableGroup);
+        return E_IPU_ERR_SHUTDOWN_PARAM;
+    }
 
     for (i = 0; i < E_DevInUse_Max; i++)
     {
