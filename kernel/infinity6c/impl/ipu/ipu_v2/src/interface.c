@@ -37,6 +37,8 @@
 #define IPU_DEFAULT_FREQ      800
 #define IPU_DEFAULT_TIMERANGE 1000
 #define IPU_MAX_TENSOR_NUM    60
+#define IPU_MAX_BATCH_TYPES   10
+#define IPU_MAX_TASK_NUM      1024
 #define IPU_VAR_GROUP_NUM     4
 
 #define E_IPU_ERR_CHN_INVALID    1
@@ -44,6 +46,7 @@
 #define E_IPU_ERR_CHN_NOT_EXIST  3
 #define E_IPU_ERR_NO_MEMORY      4
 #define E_IPU_ERR_TENSOR_ADDR    6
+#define E_IPU_ERR_TENSOR_CNT     12
 #define E_IPU_ERR_MAP_FAILED     13
 #define E_IPU_ERR_DEV_NOT_LOCKED 21
 #define E_IPU_ERR_COPY_FROM_USER 25
@@ -51,6 +54,7 @@
 #define E_IPU_ERR_SHUTDOWN_PARAM 29
 #define E_IPU_ERR_RESET_OFF      36
 #define E_IPU_ERR_TASK_CNT       37
+#define E_IPU_ERR_BATCH_TYPE     38
 #define E_IPU_ERR_NO_RESET_IPU   42
 #define E_IPU_ERR_MODEL_ADDR     44
 #define E_IPU_ERR_VARIABLE_ADDR  45
@@ -584,6 +588,12 @@ static MI_S32 _MI_IPU_CreateChannel(MI_IPU_Model_Info_t *pstInfo)
         return s32Ret;
     }
 
+    if (pstInfo->u32TotalBatchTypes > IPU_MAX_BATCH_TYPES)
+    {
+        CamOsPrintf("channel%u has too many batch types: %u\n", u32ChnId, pstInfo->u32TotalBatchTypes);
+        return E_IPU_ERR_BATCH_TYPE;
+    }
+
     if (pstInfo->u32UserModelAddr)
     {
         if (!_MI_IPU_IsMmaRange(pstInfo->u32UserModelAddr, pstInfo->u32ImgSize))
@@ -782,6 +792,33 @@ static inline MI_S32 MI_IPU_ThreadDestroyCHN(MI_IPU_CHN u32ChnId)
     return 0;
 }
 
+static MI_BOOL _MI_IPU_IsTaskValid(MI_IPU_InOutTensorVector_t *pstVector)
+{
+    MI_U64 u64Tasks   = 0;
+    MI_U64 u64Tensors = 0;
+    MI_U64 u64InTask;
+    MI_U32 i;
+
+    for (i = 0; i < IPU_MAX_BATCH_TYPES; i++)
+    {
+        if (!pstVector->au32BatchGroup[i])
+        {
+            continue;
+        }
+
+        u64InTask = (MI_U64)pstVector->au32InputTensorCnt[i] + pstVector->au32OutputTensorCnt[i];
+        if (u64InTask > IPU_MAX_TENSOR_NUM || pstVector->au32BatchModeIndex[i] >= IPU_MAX_BATCH_TYPES)
+        {
+            return FALSE;
+        }
+        u64Tasks += pstVector->au32BatchGroup[i];
+        u64Tensors += pstVector->au32BatchGroup[i] * u64InTask;
+    }
+
+    return u64Tasks == pstVector->u32TaskCnt && u64Tasks <= IPU_MAX_TASK_NUM
+           && u64Tensors == (MI_U64)pstVector->u32TotalInputTensors + pstVector->u32TotalOutputTensors;
+}
+
 static MI_S32 _MI_IPU_CheckTensorAddr(MI_IPU_InOutTensorVector_t *pstVector)
 {
     MI_U32 i;
@@ -819,6 +856,13 @@ MI_S32 MI_IPU_IMPL_Invoke(MI_IPU_InOutTensorVector_t *pstVector, pid_t tgid)
     {
         CamOsPrintf("Error: invalid task count: %u\n", pstVector->u32TaskCnt);
         return E_IPU_ERR_TASK_CNT;
+    }
+
+    if (!_MI_IPU_IsTaskValid(pstVector))
+    {
+        CamOsPrintf("Error: invalid number of tensors or tasks: %u + %u, %u\n", pstVector->u32TotalInputTensors,
+                    pstVector->u32TotalOutputTensors, pstVector->u32TaskCnt);
+        return E_IPU_ERR_TENSOR_CNT;
     }
 
     if (pstVector->u32VariableSize)
