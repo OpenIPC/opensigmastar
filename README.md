@@ -138,16 +138,16 @@ in `/config` they find elsewhere:
 
 ### iford and ifliegen
 
-These SDKs ship each MI kernel module as an object plus its init and export
-glue in source (`sdk/linux`), which they link against the kernel at build
-time. The same is done here in plain Kbuild, with the SDK's names, so the
-modules are drop-in replacements for the SDK's `mi_*.ko`.
+The modules have the SDK's names and are drop-in replacements for its
+`mi_*.ko`. The Iford SDK ships each MI kernel module as an object plus its
+init and export glue in source (`sdk/linux`), which it links against the
+kernel at build time; the same is done here in plain Kbuild. The ifliegen
+modules are built from source.
 
 | Modules | CHIPARCH | Notes |
 |---------|----------|-------|
 | `mi_common`, `mi_sys`, `mi_sensor`, `mi_rgn`, `mi_disp`, `mi_fb`, `mi_dummy`, `mi_aio`, `mi_vif`, `mi_isp`, `mi_scl`, `mi_ive`, `mi_ai`, `mi_ao`, `mi_ldc`, `mi_shadow`, `mi_venc`, `mi_vdisp`, `mi_ipu`, `mi_debug` | iford | Objects from the SDK's `obj/uclibc/9.1.0` set. The kernel must be built with GCC plugins off (those objects use the global stack canary). See [docs/iford.md](docs/iford.md). |
 | `mi_common`, `mi_sys`, `mi_rgn`, `mi_sensor`, `mi_vif`, `mi_scl`, `mi_isp`, `mi_venc`, `mi_ive`, `mi_ipu`, `mi_vdf`, `mi_vdisp`, `mi_disp`, `mi_fb`, `mi_aio`, `mi_ai`, `mi_ao`, `mi_dummy`, `mi_debug` | ifliegen | See [docs/ifliegen.md](docs/ifliegen.md). |
-| `bf3901.ko`, `gc032a.ko` | ifliegen | PSPI sensor drivers, full source (`sdk/driver/PspiDriver`). They need `mi_pspi.ko`, which the SDK does not build for Ifliegen, so they build but do not load (nor do the SDK's). |
 
 The vendor objects are kept without their debug sections; symbols, code and
 relocations are unchanged.
@@ -237,11 +237,11 @@ of the modules for a 5.10 kernel with `open_kcompat.ko`.
 
 `include/<CHIPARCH>/` holds the MI headers (`mi_*.h`) that match the
 family's libraries: for infinity2m with `sstarFb.h`, the ones OpenIPC
-firmware ships; for iford and ifliegen, the SDK's `release/include` as
-shipped, which their module builds use too; for mercury6, the
+firmware ships; for iford, the SDK's `release/include` as
+shipped, which its module build uses too; for mercury6, the
 `release/include` of the Tapo H500 GPL package (its `isp/` and `ipu/`
-symlinks resolved to the Mercury6 `tiramisu` copies); for infinity6c and
-ifado, our own headers with SigmaStar's names and layouts; for infinity6,
+symlinks resolved to the Mercury6 `tiramisu` copies); for infinity6c, ifado
+and ifliegen, our own headers with SigmaStar's names and layouts; for infinity6,
 SigmaStar's SDK headers corrected to the layouts of the infinity6 binaries
 ([docs/infinity6.md](docs/infinity6.md#headers)). For
 infinity2m they match the i2m NVR SDK (2020-03). That SDK's `libmi_vdec`
@@ -268,13 +268,20 @@ The display, panel and region parts of `open_mhal.ko` come from source
 are combined with the SDK's `mhal` (2020-03) and what was checked is in
 [docs/infinity2m.md](docs/infinity2m.md).
 
-iford and ifliegen build against the SDK kernels and match the SDK's
-prebuilt modules (exported and undefined symbols, vermagic, parameters). In
-qemu-bench's `ssc029` the Iford set runs the SDK's `preview` (sensor, VIF,
-ISP, scaler, H.264) to RTSP with the same decoded frames as SigmaStar's own
-modules; in `ssc034a`/`ssc034b` the Ifliegen set gives byte-identical
-`venc_demo` H.264 and H.265 output, and loads and unloads cleanly. Not run on
+iford builds against the SDK kernel and matches the SDK's prebuilt modules
+(exported and undefined symbols, vermagic, parameters). In qemu-bench's
+`ssc029` the set runs the SDK's `preview` (sensor, VIF, ISP, scaler, H.264) to
+RTSP with the same decoded frames as SigmaStar's own modules. Not run on
 hardware.
+
+ifliegen: all 19 modules and 39 of the SDK's 47 shared libraries build from source,
+with the exported symbols and parameters of SigmaStar's. On an SSC385 camera with an SC535HAI
+sensor 14 of the modules record video, pictures and sound with our libraries.
+SigmaStar's bugs found on the way are fixed
+([list](docs/ifliegen-vendor-bugs.md)). As on ifado, the processor in the
+H.264/H.265 encoder runs SigmaStar's program, which is carried as data in
+`hal_venc50_topFirmware.h` (186796 bytes); it is not source code of ours
+([docs/ifliegen.md](docs/ifliegen.md)).
 
 mercury6: all eleven kernel modules build from source against a Mercury6
 4.9.227 kernel. In qemu-bench's `ssc359g` machine they run a sensor → VIF →
