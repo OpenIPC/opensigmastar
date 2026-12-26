@@ -1,5 +1,6 @@
 #define MI_MODULE_NAME "rgn"
 
+#include <pthread.h>
 #include "cam_os_wrapper.h"
 #include "mi_common_datatype.h"
 #include "mi_syscall.h"
@@ -18,6 +19,22 @@ MI_MODULE_DEFINE(rgn)
 
 static MI_RGN_CanvasUserAddr_t _gstCanvasUsrAddr[MI_RGN_MAX_HANDLE];
 static CamOsTsem_t _gstCanvasAddrMutex;
+static pthread_mutex_t _gstRegionLock = PTHREAD_MUTEX_INITIALIZER;
+
+static void _MI_RGN_UnmapCanvas(MI_U32 u32First, MI_U32 u32End)
+{
+    CamOsTsemDown(&_gstCanvasAddrMutex);
+    for (; u32First < u32End; u32First++)
+    {
+        if (_gstCanvasUsrAddr[u32First].pUsrAddr != NULL)
+        {
+            MI_SYS_Munmap(_gstCanvasUsrAddr[u32First].pUsrAddr, _gstCanvasUsrAddr[u32First].u32Size);
+        }
+        _gstCanvasUsrAddr[u32First].pUsrAddr = NULL;
+        _gstCanvasUsrAddr[u32First].u32Size = 0;
+    }
+    CamOsTsemUp(&_gstCanvasAddrMutex);
+}
 
 static inline MI_S32 _MI_RGN_Internal_Init(MI_RGN_PaletteTable_t *pstPaletteTable)
 {
@@ -34,7 +51,10 @@ static inline MI_S32 _MI_RGN_Internal_DeInit(void)
 {
     MI_S32 s32Ret;
 
+    pthread_mutex_lock(&_gstRegionLock);
     s32Ret = MI_SYSCALL_VOID(MI_RGN_DEINIT);
+    _MI_RGN_UnmapCanvas(0, MI_RGN_MAX_HANDLE);
+    pthread_mutex_unlock(&_gstRegionLock);
     CamOsTsemDeinit(&_gstCanvasAddrMutex);
 
     return s32Ret;
@@ -66,7 +86,13 @@ MI_S32 MI_RGN_Destroy(MI_U16 u16SocId, MI_RGN_HANDLE hHandle)
 {
     MI_S32 s32Ret;
 
+    pthread_mutex_lock(&_gstRegionLock);
     s32Ret = MI_SYSCALL(MI_RGN_DESTROY, &hHandle);
+    if (s32Ret == MI_RGN_OK && hHandle < MI_RGN_MAX_HANDLE)
+    {
+        _MI_RGN_UnmapCanvas(hHandle, hHandle + 1);
+    }
+    pthread_mutex_unlock(&_gstRegionLock);
 
     return s32Ret;
 }
@@ -157,7 +183,7 @@ MI_S32 MI_RGN_GetDisplayAttr(MI_U16 u16SocId, MI_RGN_HANDLE hHandle, MI_RGN_ChnP
     return s32Ret;
 }
 
-MI_S32 MI_RGN_GetCanvasInfo(MI_U16 u16SocId, MI_RGN_HANDLE hHandle, MI_RGN_CanvasInfo_t *pstCanvasInfo)
+static MI_S32 _MI_RGN_GetCanvasInfo(MI_RGN_HANDLE hHandle, MI_RGN_CanvasInfo_t *pstCanvasInfo)
 {
     MI_S32 s32Ret;
     MI_RGN_GetCanvasInfoPara_t stGetCanvasInfo;
@@ -191,6 +217,17 @@ MI_S32 MI_RGN_GetCanvasInfo(MI_U16 u16SocId, MI_RGN_HANDLE hHandle, MI_RGN_Canva
         CamOsTsemUp(&_gstCanvasAddrMutex);
         *pstCanvasInfo = stGetCanvasInfo.stCanvasInfo;
     }
+
+    return s32Ret;
+}
+
+MI_S32 MI_RGN_GetCanvasInfo(MI_U16 u16SocId, MI_RGN_HANDLE hHandle, MI_RGN_CanvasInfo_t *pstCanvasInfo)
+{
+    MI_S32 s32Ret;
+
+    pthread_mutex_lock(&_gstRegionLock);
+    s32Ret = _MI_RGN_GetCanvasInfo(hHandle, pstCanvasInfo);
+    pthread_mutex_unlock(&_gstRegionLock);
 
     return s32Ret;
 }
