@@ -576,6 +576,7 @@ struct MI_VENC_IMPL_ChnRes_s
     CamOsSpinlock_t spinlock_of_task_info_list;
     MI_BOOL bTaskTimeout;
     MI_BOOL bStopping;
+    MI_BOOL bPortsOff;
     MI_BOOL bSetSlice;
     MI_U8 u8SclFrmIdx;
     MI_U8 u8SclChnId;
@@ -13752,6 +13753,52 @@ MI_S32 MI_VENC_IMPL_StartRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
     return s32Ret;
 }
 
+static MI_S32 _MI_VENC_IMPL_EnablePorts(MI_VENC_IMPL_ChnRes_t *pstChnRes, MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
+{
+    MI_S32 s32Ret = MI_SUCCESS;
+
+    if (pstChnRes->pstDevRes && pstChnRes->pstDevRes->hMiDev)
+    {
+        s32Ret = mi_sys_EnableInputPort(pstChnRes->pstDevRes->hMiDev, VeChn, 0, 0);
+        if (s32Ret != MI_SUCCESS)
+        {
+            DBG_WRN(17027, "dev%u chn%u unable enable input port err:0x%x\n", VeDev, VeChn, s32Ret);
+            goto port_done;
+        }
+
+        if (_MI_VENC_IMPL_IsChipV6() && _MI_VENC_IMPL_IsH26xDevice(VeDev))
+        {
+            s32Ret = mi_sys_EnableOutputPort(pstChnRes->pstDevRes->hMiDev, VeChn, 0, 0);
+            if (s32Ret != MI_SUCCESS)
+            {
+                DBG_WRN(17037, "dev%u chn%u unable enable output port err:0x%x", VeDev, VeChn, s32Ret);
+            }
+
+            s32Ret = mi_sys_EnableOutputPort(pstChnRes->pstDevRes->hMiDev, VeChn, 0, 1);
+            if (s32Ret != MI_SUCCESS)
+            {
+                DBG_WRN(17044, "dev%u chn%u unable enable output port err:0x%x", VeDev, VeChn, s32Ret);
+                goto port_done;
+            }
+        }
+
+        s32Ret = mi_sys_EnableChannel(pstChnRes->pstDevRes->hMiDev, VeChn);
+        if (s32Ret != MI_SUCCESS)
+        {
+            DBG_WRN(17054, "dev%u chn%u unable enable output err:0x%x", VeDev, VeChn, s32Ret);
+        }
+
+    port_done:
+        if (s32Ret != MI_SUCCESS)
+        {
+            DBG_WRN(17060, "Unable to enable ports for dev%u chn%u err:0x%x\n", VeDev, VeChn, s32Ret);
+        }
+    }
+    pstChnRes->bPortsOff = FALSE;
+
+    return s32Ret;
+}
+
 MI_S32 MI_VENC_IMPL_StartRecvPicEx(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_RecvPicParam_t *pstRecvParam)
 {
     MI_S32 s32Ret = MI_SUCCESS;
@@ -13799,6 +13846,10 @@ MI_S32 MI_VENC_IMPL_StartRecvPicEx(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC
         {
             pstChnRes->bUseReceiveFrameCnt = FALSE;
             DBG_WRN(16776, "dev%u chn%u is already started.\n", VeDev, VeChn);
+        }
+        if (pstChnRes->bPortsOff)
+        {
+            _MI_VENC_IMPL_EnablePorts(pstChnRes, VeDev, VeChn);
         }
         goto exit;
     }
@@ -13963,43 +14014,7 @@ MI_S32 MI_VENC_IMPL_StartRecvPicEx(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC
         }
     }
 
-    if (pstChnRes->pstDevRes && pstChnRes->pstDevRes->hMiDev)
-    {
-        s32Ret = mi_sys_EnableInputPort(pstChnRes->pstDevRes->hMiDev, VeChn, 0, 0);
-        if (s32Ret != MI_SUCCESS)
-        {
-            DBG_WRN(17027, "dev%u chn%u unable enable input port err:0x%x\n", VeDev, VeChn, s32Ret);
-            goto port_done;
-        }
-
-        if (_MI_VENC_IMPL_IsChipV6() && _MI_VENC_IMPL_IsH26xDevice(VeDev))
-        {
-            s32Ret = mi_sys_EnableOutputPort(pstChnRes->pstDevRes->hMiDev, VeChn, 0, 0);
-            if (s32Ret != MI_SUCCESS)
-            {
-                DBG_WRN(17037, "dev%u chn%u unable enable output port err:0x%x", VeDev, VeChn, s32Ret);
-            }
-
-            s32Ret = mi_sys_EnableOutputPort(pstChnRes->pstDevRes->hMiDev, VeChn, 0, 1);
-            if (s32Ret != MI_SUCCESS)
-            {
-                DBG_WRN(17044, "dev%u chn%u unable enable output port err:0x%x", VeDev, VeChn, s32Ret);
-                goto port_done;
-            }
-        }
-
-        s32Ret = mi_sys_EnableChannel(pstChnRes->pstDevRes->hMiDev, VeChn);
-        if (s32Ret != MI_SUCCESS)
-        {
-            DBG_WRN(17054, "dev%u chn%u unable enable output err:0x%x", VeDev, VeChn, s32Ret);
-        }
-
-    port_done:
-        if (s32Ret != MI_SUCCESS)
-        {
-            DBG_WRN(17060, "Unable to enable ports for dev%u chn%u err:0x%x\n", VeDev, VeChn, s32Ret);
-        }
-    }
+    s32Ret = _MI_VENC_IMPL_EnablePorts(pstChnRes, VeDev, VeChn);
 
     if (!pstChnRes->bBind && pstChnRes->stInputSourceConfig.eInputSrcBufferMode == E_MI_VENC_INPUT_MODE_NORMAL_FRMBASE)
     {
@@ -14075,6 +14090,7 @@ MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bB
     MI_VENC_FLOW_STAT_AUTO(pstChnRes, E_MI_VENC_FLOW_ID_STOP_TO_STOP);
     MI_VENC_FLOW_STAT_START(pstChnRes, E_MI_VENC_FLOW_ID_STOP);
     pstChnRes->bStopping = TRUE;
+    pstChnRes->bPortsOff = TRUE;
 
     if (pstChnRes->pstDevRes && pstChnRes->pstDevRes->hMiDev)
     {
