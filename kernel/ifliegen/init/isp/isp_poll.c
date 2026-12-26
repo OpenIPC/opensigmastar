@@ -1,24 +1,20 @@
-/* Sgs trade secret */
-/* Copyright (c) [2019~2025] Sgs Technology Ltd.
-All rights reserved.
-
-Unless otherwise stipulated in writing, any and all information contained
-herein regardless in any format shall remain the sole proprietary of
-Sgs and be kept in strict confidence
-(Sgs Confidential Information) by the recipient.
-Any unauthorized act including without limitation unauthorized disclosure,
-copying, use, reproduction, sale, distribution, modification, disassembling,
-reverse engineering and compiling of the contents of Sgs Confidential
-Information is unlawful and strictly prohibited. Sgs hereby reserves the
-rights to any and all damages, losses, costs and expenses resulting therefrom.
-*/
-#include <linux/miscdevice.h>
-#include <linux/workqueue.h>
 #include <linux/poll.h>
 #include <linux/wait.h>
-#include <cam_os_wrapper.h>
+#include "cam_os_wrapper.h"
 #include "isp_poll.h"
-#include <isp_cus3a_if.h>
+#include "mi_miscdev.h"
+
+#define ISP_POLL_DEVS     1
+#define ISP_POLL_CHANNELS 16
+
+enum
+{
+    ISP_ALGO_AE,
+    ISP_ALGO_AWB,
+    ISP_ALGO_AF,
+    ISP_ALGO_AE_USER,
+    ISP_ALGO_MAX,
+};
 
 typedef struct
 {
@@ -29,244 +25,142 @@ typedef struct
     u32 reOpen;
     u32 resume;
     u64 dbgCmd;
-    u32 mask3a[E_ALGO_TYPE_MAX]; //0:AE , 1:AWB, 2:AF, 3:user snr ae
-}ISP_PollCus3aData_t;
-
-typedef struct
-{
-    CamOsMutex_t lock;
-    wait_queue_head_t  waitq;
-    ISP_PollCus3aData_t data;
-    bool ready;
-    bool open;
-}ISP_PollPrivate_t;
+    u32 mask3a[ISP_ALGO_MAX];
+} ISP_PollCus3aData_t;
 
 typedef struct
 {
     u16 chn;
     u16 ctrl;
     u32 param;
-}ISP_PollDbgParam_t;
+} ISP_PollDbgParam_t;
 
-ISP_PollPrivate_t *pg_ispPollData[1];
+static ISP_PollCus3aData_t poll_data;
+static CamOsMutex_t        poll_lock;
+static DECLARE_WAIT_QUEUE_HEAD(poll_queue);
+static bool                poll_pending;
+static bool                poll_open;
 
-#define _ISP_POLL_DATA_PTR(dev) (pg_ispPollData[0])
-
-static int _DVR_ISP_PollFeOpen(struct inode *inode, struct file *fp)
+static int isp_poll_open(struct inode *inode, struct file *file)
 {
-    ISP_PollPrivate_t *pData = _ISP_POLL_DATA_PTR(0);
-    if(NULL == pData)
-    {
-        return -1;
-    }
-
-    init_waitqueue_head(&pData->waitq);
-
-    pData->open = 1;
-
+    poll_open = true;
     return 0;
 }
 
-static int _DRV_ISP_PollFeRelease(struct inode *inode, struct file *fp)
+static int isp_poll_release(struct inode *inode, struct file *file)
 {
-    ISP_PollPrivate_t *pData = _ISP_POLL_DATA_PTR(0);
-    pData->open = 0;
+    poll_open = false;
     return 0;
 }
 
-static ssize_t _DRV_ISP_PollFeRead(struct file *fp, char __user *buf, size_t size, loff_t *ppos)
+static ssize_t isp_poll_read(struct file *file, char __user *buf, size_t size, loff_t *pos)
 {
-    u32 dataSize = 0;
-    ISP_PollPrivate_t *pData = _ISP_POLL_DATA_PTR(0);
-    if(NULL == pData)
-    {
-        return -1;
-    }
-
-    CamOsMutexLock(&pData->lock);
-
-    dataSize = sizeof(ISP_PollCus3aData_t);
-    if(CamOsCopyToUpperLayer(buf, &pData->data, (size > dataSize  ? dataSize : size)))
-    {
+    CamOsMutexLock(&poll_lock);
+    size = min(size, sizeof(poll_data));
+    if (copy_to_user(buf, &poll_data, size))
         size = 0;
-    }
-
-    pData->data.status = 0;
-    pData->data.reOpen = 0;
-    pData->data.resume = 0;
-    pData->data.dbgCmd = 0;
-    CamOsMemset(pData->data.mask3a, 0, sizeof(pData->data.mask3a));
-
-    CamOsMutexUnlock(&pData->lock);
-
+    poll_data.status = 0;
+    poll_data.reOpen = 0;
+    poll_data.resume = 0;
+    poll_data.dbgCmd = 0;
+    memset(poll_data.mask3a, 0, sizeof(poll_data.mask3a));
+    CamOsMutexUnlock(&poll_lock);
     return size;
 }
 
-static u32 _DRV_ISP_PollFe(struct file *fp, poll_table *wait)
+static unsigned int isp_poll_wait(struct file *file, poll_table *wait)
 {
-    u32 mask = 0;
-    ISP_PollPrivate_t *pData = _ISP_POLL_DATA_PTR(0);
-    if(NULL == pData)
-    {
-        return -1;
-    }
+    unsigned int mask = 0;
 
-    CamOsMutexLock(&pData->lock);
-
-    poll_wait(fp, &pData->waitq, wait);
-    if(pData->ready)
-    {
-        pData->ready = 0;
-        mask |= POLLIN | POLLRDNORM;
-    }
-
-    CamOsMutexUnlock(&pData->lock);
-
+    poll_wait(file, &poll_queue, wait);
+    CamOsMutexLock(&poll_lock);
+    if (poll_pending)
+        mask = POLLIN | POLLRDNORM;
+    poll_pending = false;
+    CamOsMutexUnlock(&poll_lock);
     return mask;
 }
 
-struct file_operations g_ispFeOps = {
-    .owner = THIS_MODULE,
-    .open = _DVR_ISP_PollFeOpen,
-    .release = _DRV_ISP_PollFeRelease,
-    .read = _DRV_ISP_PollFeRead,
-    .write = 0,
-    .poll = _DRV_ISP_PollFe,
+static const struct file_operations isp_poll_fops = {
+    .owner   = THIS_MODULE,
+    .open    = isp_poll_open,
+    .release = isp_poll_release,
+    .read    = isp_poll_read,
+    .poll    = isp_poll_wait,
 };
 
-struct miscdevice g_ispFeDev[1];
+static struct miscdevice isp_poll_misc;
 
 int DRV_ISP_PollInit(u32 dev)
 {
-    ISP_PollPrivate_t *pData = NULL;
+    int ret;
 
-    pData = CamOsMemAlloc(sizeof(ISP_PollPrivate_t));
-    if(NULL == pData)
-    {
-        return -1;
-    }
-
-    CamOsMemset(pData, 0, sizeof(ISP_PollPrivate_t));
-
-    g_ispFeDev[0].minor = MISC_DYNAMIC_MINOR;
-    g_ispFeDev[0].name = "isp_fe";
-    g_ispFeDev[0].fops = &g_ispFeOps;
-    g_ispFeDev[0].parent = NULL;
-    misc_register(&g_ispFeDev[0]);
-
-    CamOsMutexInit(&pData->lock);
-
-    _ISP_POLL_DATA_PTR(0) = pData;
-
-    return 0;
+    memset(&poll_data, 0, sizeof(poll_data));
+    poll_pending = false;
+    CamOsMutexInit(&poll_lock);
+    ret = mi_miscdev_register(&isp_poll_misc, "isp_fe", &isp_poll_fops, NULL);
+    if (ret)
+        CamOsMutexDestroy(&poll_lock);
+    return ret;
 }
 
 int DRV_ISP_PollDeinit(u32 dev)
 {
-    ISP_PollPrivate_t *pData = _ISP_POLL_DATA_PTR(0);
-
-    CamOsMutexDestroy(&pData->lock);
-
-    CamOsMemRelease(pData);
-
-    misc_deregister(&g_ispFeDev[0]);
-
+    misc_deregister(&isp_poll_misc);
+    CamOsMutexDestroy(&poll_lock);
     return 0;
 }
 
-/**
-* set trigger event flag then wake up the poll
-* @data: cus3a enable or not by bit,
-* bit0-ae, bit1-awb, bit2-af, 0-disable, 1-enable
-*/
+static void isp_poll_set(u32 *mask, u32 channel, bool on)
+{
+    if (on)
+        *mask |= channel;
+    else
+        *mask &= ~channel;
+}
+
 int DRV_ISP_PollTriggerEvent(u32 dev, u32 chn, u32 eventType, u32 data, u8 enable)
 {
-    ISP_PollPrivate_t *pData = _ISP_POLL_DATA_PTR(dev);
-    u32 n = 0;
+    ISP_PollDbgParam_t debug;
+    u32                channel = 1U << chn;
+    int                i;
 
-    if (MAX_CUST_3A_DEV_NUM <= dev)
+    if (dev >= ISP_POLL_DEVS || chn >= ISP_POLL_CHANNELS || !poll_open)
         return -1;
-
-    if (MAX_CUST_3A_CHINFO_NUM <= chn)
-        return -1;
-
-    if(NULL == pData)
-    {
-        return -1;
-    }
-
-    if(0 == pData->open)
-    {
-        return -1;
-    }
-
-    CamOsMutexLock(&pData->lock);
-
-    switch(eventType)
+    CamOsMutexLock(&poll_lock);
+    switch (eventType)
     {
         case E_ISP_POLL_EVENT_FRAME:
-           pData->data.status |= 0x1 << chn;
-           for(n=0; n<E_ALGO_TYPE_MAX; ++n)
-                pData->data.mask3a[n] |= ((data&(0x1<<n))>>n) << chn;
-        break;
+            poll_data.status |= channel;
+            for (i = 0; i < ISP_ALGO_MAX; i++)
+            {
+                if (data & (1U << i))
+                    poll_data.mask3a[i] |= channel;
+            }
+            break;
         case E_ISP_POLL_EVENT_REOPEN:
-            pData->data.reOpen |= 0x1 << chn;
-        break;
+            poll_data.reOpen |= channel;
+            break;
         case E_ISP_POLL_EVENT_RESUME:
-            pData->data.resume |= 0x1 << chn;
-        break;
+            poll_data.resume |= channel;
+            break;
         case E_ISP_POLL_EVENT_ALGO:
-            if(data & 0x1)
-            {
-                if (enable)
-                {
-                    pData->data.aeEn |= (0x1 << chn);
-                }
-                else
-                {
-                    pData->data.aeEn &= ~(0x1 << chn);
-                }
-            }
-
-            if(data & 0x2)
-            {
-                if (enable)
-                {
-                    pData->data.awbEn |= (0x1 << chn);
-                }
-                else
-                {
-                    pData->data.awbEn &= ~(0x1 << chn);
-                }
-            }
-
-            if(data & 0x4)
-            {
-                if (enable)
-                {
-                    pData->data.afEn |= (0x1 << chn);
-                }
-                else
-                {
-                    pData->data.afEn &= ~(0x1 << chn);
-                }
-            }
-        break;
+            if (data & (1U << ISP_ALGO_AE))
+                isp_poll_set(&poll_data.aeEn, channel, enable);
+            if (data & (1U << ISP_ALGO_AWB))
+                isp_poll_set(&poll_data.awbEn, channel, enable);
+            if (data & (1U << ISP_ALGO_AF))
+                isp_poll_set(&poll_data.afEn, channel, enable);
+            break;
         case E_ISP_POLL_EVENT_DBG:
-            {
-                ISP_PollDbgParam_t *pDbgParam;
-                pDbgParam = (ISP_PollDbgParam_t*) &pData->data.dbgCmd;
-                pDbgParam->chn = chn;
-                pDbgParam->ctrl = (u16)(data >> 16); // high word
-                pDbgParam->param = (u32)(data & 0xffff); // low word
-            }
-        break;
+            debug.chn   = chn;
+            debug.ctrl  = data >> 16;
+            debug.param = data & 0xffff;
+            memcpy(&poll_data.dbgCmd, &debug, sizeof(poll_data.dbgCmd));
+            break;
     }
-
-    pData->ready = 1;
-    wake_up_interruptible_all(&pData->waitq);
-
-    CamOsMutexUnlock(&pData->lock);
-
+    poll_pending = true;
+    wake_up_interruptible_all(&poll_queue);
+    CamOsMutexUnlock(&poll_lock);
     return 0;
 }

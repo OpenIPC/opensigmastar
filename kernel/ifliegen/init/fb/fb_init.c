@@ -1,829 +1,489 @@
-/* Sgs trade secret */
-/* Copyright (c) [2019~2025] Sgs Technology Ltd.
-All rights reserved.
-
-Unless otherwise stipulated in writing, any and all information contained
-herein regardless in any format shall remain the sole proprietary of
-Sgs and be kept in strict confidence
-(Sgs Confidential Information) by the recipient.
-Any unauthorized act including without limitation unauthorized disclosure,
-copying, use, reproduction, sale, distribution, modification, disassembling,
-reverse engineering and compiling of the contents of Sgs Confidential
-Information is unlawful and strictly prohibited. Sgs hereby reserves the
-rights to any and all damages, losses, costs and expenses resulting therefrom.
-*/
-
-//=============================================================================
-// Include Files
-//=============================================================================
-#include <linux/module.h>
-#include <linux/kernel.h>
-#include <asm/uaccess.h>
-#include <linux/fs.h>
-#include <asm/io.h>
-#include <asm/string.h>
-#include <linux/cdev.h>
-#include <linux/interrupt.h>
-#include <linux/slab.h>
-#include <linux/platform_device.h>
 #include <linux/fb.h>
-#include <linux/pfn.h>
-#include <linux/delay.h>
-#include <linux/compat.h>
-#include <linux/version.h>
-#include <linux/string.h>
 #include <linux/mm.h>
-#include <linux/uaccess.h>
-#include <linux/ioctl.h>
-#include <linux/compiler.h>
 #include <linux/proc_fs.h>
-
+#include <linux/uaccess.h>
 #include "cam_os_wrapper.h"
-#include "cam_device_wrapper.h"
 #include "cam_proc_wrapper.h"
 #include "mi_fb.h"
+#include "mi_module.h"
 
-#define ASCII_COLOR_CYAN   "\033[1;36m"
-#define ASCII_COLOR_YELLOW "\033[1;33m"
-#define ASCII_COLOR_RED    "\033[1;31m"
-#define ASCII_COLOR_END    "\033[0m"
-#define DBG_INFO(fmt, args...)                                                                                         \
-    (                                                                                                                  \
-        {                                                                                                              \
-            do                                                                                                         \
-            {                                                                                                          \
-                if (g_debugSwitch)                                                                                     \
-                {                                                                                                      \
-                    printk(KERN_DEBUG ASCII_COLOR_CYAN "%s[%d] " fmt ASCII_COLOR_END, __FUNCTION__, __LINE__, ##args); \
-                }                                                                                                      \
-            } while (0);                                                                                               \
-        })
-#define DBG_WRN(fmt, args...) \
-    printk(KERN_WARNING ASCII_COLOR_YELLOW "%s[%d] " fmt ASCII_COLOR_END, __FUNCTION__, __LINE__, ##args);
-#define DBG_ERR(fmt, args...) \
-    printk(KERN_ERR ASCII_COLOR_RED "%s[%d] " fmt ASCII_COLOR_END, __FUNCTION__, __LINE__, ##args);
+#define FB_LAYERS_MAX 16
+#define FB_CMAP_LEN   256
+#define FB_PROC_DIR   "sgs_fb"
 
-#define FB_NUM_MAX 16
+#define fb_debug(fmt, args...)                                             \
+    do                                                                     \
+    {                                                                      \
+        if (fb_debug_switch)                                               \
+            printk(KERN_DEBUG "%s[%d] " fmt, __func__, __LINE__, ##args);  \
+    } while (0)
 
-#define FBDEV_MIU_TO_CPU_BUS_ADDR(miu_phy_addr) CamOsMemMiuToPhys((ss_miu_addr_t)miu_phy_addr)
+void MI_FB_IOCTL_Insmod(const char *name);
+void MI_FB_IOCTL_Rmmod(const char *name);
 
-static MI_U32                 g_u32FirstFbNode = 0;
-static MI_U32                 g_u32LayerCnt    = 0;
-static struct fb_info *       g_pastFbInfo[FB_NUM_MAX];
-static int                    g_debugSwitch = 0;
-static struct proc_dir_entry *gp_stFbDir;
-
-static void _MDRV_FB_RecvVarScreenInfo(MI_FB_VarScreenInfo_t *pstVarScreenInfo, struct fb_var_screeninfo *var)
+union fb_attr
 {
-    pstVarScreenInfo->u32Xres         = var->xres;
-    pstVarScreenInfo->u32Yres         = var->yres;
-    pstVarScreenInfo->u32Xres_virtual = var->xres_virtual;
-    pstVarScreenInfo->u32Yres_virtual = var->yres_virtual;
-    pstVarScreenInfo->u32Xoffset      = var->xoffset;
-    pstVarScreenInfo->u32Yoffset      = var->yoffset;
-    pstVarScreenInfo->u32BitsPerPixel = var->bits_per_pixel;
-    pstVarScreenInfo->u32Grayscale    = var->grayscale;
+    MI_FB_Rectangle_t        location;
+    MI_BOOL                  shown;
+    MI_FB_GlobalAlpha_t      alpha;
+    MI_FB_ColorKey_t         key;
+    MI_FB_DisplayLayerAttr_t layer;
+    MI_FB_CursorAttr_t       cursor;
+    MI_FB_Compression_t      compression;
+};
 
-    pstVarScreenInfo->stBitFieldRed.u32Offset      = var->red.offset;
-    pstVarScreenInfo->stBitFieldRed.u32Length      = var->red.length;
-    pstVarScreenInfo->stBitFieldRed.u32MsbRight    = var->red.msb_right;
-    pstVarScreenInfo->stBitFieldGreen.u32Offset    = var->green.offset;
-    pstVarScreenInfo->stBitFieldGreen.u32Length    = var->green.length;
-    pstVarScreenInfo->stBitFieldGreen.u32MsbRight  = var->green.msb_right;
-    pstVarScreenInfo->stBitFieldBlue.u32Offset     = var->blue.offset;
-    pstVarScreenInfo->stBitFieldBlue.u32Length     = var->blue.length;
-    pstVarScreenInfo->stBitFieldBlue.u32MsbRight   = var->blue.msb_right;
-    pstVarScreenInfo->stBitFieldTransp.u32Offset   = var->transp.offset;
-    pstVarScreenInfo->stBitFieldTransp.u32Length   = var->transp.length;
-    pstVarScreenInfo->stBitFieldTransp.u32MsbRight = var->transp.msb_right;
+static struct fb_info *fb_layers[FB_LAYERS_MAX];
+static int             fb_layer_count;
+static int             fb_first_node;
+static int             fb_debug_switch;
 
-    pstVarScreenInfo->u32Nonstd = var->nonstd;
-    pstVarScreenInfo->u32Rotate = var->rotate;
+static MI_U8 fb_id(const struct fb_info *info)
+{
+    return info->node - fb_first_node;
 }
 
-#if 0
-static void _MDRV_FB_RecvFixScreenInfo(MI_FB_FixScreenInfo_t *pstFixScreenInfo, struct fb_fix_screeninfo *fix)
+static void fb_field_to_mi(MI_FB_BitField_t *to, const struct fb_bitfield *from)
 {
-    strncpy(pstFixScreenInfo->u8Id, fix->id, sizeof(pstFixScreenInfo->u8Id));
-    pstFixScreenInfo->phySmemStart   = fix->smem_start;
-    pstFixScreenInfo->u32SmemLen     = fix->smem_len;
-    pstFixScreenInfo->u32Type        = fix->type;
-    pstFixScreenInfo->u32TypeAux     = fix->type_aux;
-    pstFixScreenInfo->u32Visual      = fix->visual;
-    pstFixScreenInfo->u16XpanStep    = fix->xpanstep;
-    pstFixScreenInfo->u16YpanStep    = fix->ypanstep;
-    pstFixScreenInfo->u16YwrapStep   = fix->ywrapstep;
-    pstFixScreenInfo->u32LineLength  = fix->line_length;
-    pstFixScreenInfo->phyMmioStart   = fix->mmio_start;
-    pstFixScreenInfo->u32MmioLen     = fix->mmio_len;
-    pstFixScreenInfo->u32Accel       = fix->accel;
-}
-#endif
-
-static void _MDRV_FB_TranVarScreenInfo(struct fb_var_screeninfo *var, MI_FB_VarScreenInfo_t *pstVarScreenInfo)
-{
-    var->xres           = pstVarScreenInfo->u32Xres;
-    var->yres           = pstVarScreenInfo->u32Yres;
-    var->xres_virtual   = pstVarScreenInfo->u32Xres_virtual;
-    var->yres_virtual   = pstVarScreenInfo->u32Yres_virtual;
-    var->xoffset        = pstVarScreenInfo->u32Xoffset;
-    var->yoffset        = pstVarScreenInfo->u32Yoffset;
-    var->bits_per_pixel = pstVarScreenInfo->u32BitsPerPixel;
-    var->grayscale      = pstVarScreenInfo->u32Grayscale;
-
-    var->red.offset       = pstVarScreenInfo->stBitFieldRed.u32Offset;
-    var->red.length       = pstVarScreenInfo->stBitFieldRed.u32Length;
-    var->red.msb_right    = pstVarScreenInfo->stBitFieldRed.u32MsbRight;
-    var->green.offset     = pstVarScreenInfo->stBitFieldGreen.u32Offset;
-    var->green.length     = pstVarScreenInfo->stBitFieldGreen.u32Length;
-    var->green.msb_right  = pstVarScreenInfo->stBitFieldGreen.u32MsbRight;
-    var->blue.offset      = pstVarScreenInfo->stBitFieldBlue.u32Offset;
-    var->blue.length      = pstVarScreenInfo->stBitFieldBlue.u32Length;
-    var->blue.msb_right   = pstVarScreenInfo->stBitFieldBlue.u32MsbRight;
-    var->transp.offset    = pstVarScreenInfo->stBitFieldTransp.u32Offset;
-    var->transp.length    = pstVarScreenInfo->stBitFieldTransp.u32Length;
-    var->transp.msb_right = pstVarScreenInfo->stBitFieldTransp.u32MsbRight;
-
-    var->nonstd = pstVarScreenInfo->u32Nonstd;
-    var->rotate = pstVarScreenInfo->u32Rotate;
+    to->u32Offset   = from->offset;
+    to->u32Length   = from->length;
+    to->u32MsbRight = from->msb_right;
 }
 
-static void _MDRV_FB_TranFixScreenInfo(struct fb_fix_screeninfo *fix, MI_FB_FixScreenInfo_t *pstFixScreenInfo)
+static void fb_field_from_mi(struct fb_bitfield *to, const MI_FB_BitField_t *from)
 {
-    strncpy(fix->id, (char *)pstFixScreenInfo->u8Id, sizeof(fix->id) - 1);
-    fix->id[sizeof(fix->id) - 1] = '\0';
-    fix->smem_start              = pstFixScreenInfo->phySmemStart;
-    fix->smem_len                = pstFixScreenInfo->u32SmemLen;
-    fix->type                    = pstFixScreenInfo->u32Type;
-    fix->type_aux                = pstFixScreenInfo->u32TypeAux;
-    fix->visual                  = pstFixScreenInfo->u32Visual;
-    fix->xpanstep                = pstFixScreenInfo->u16XpanStep;
-    fix->ypanstep                = pstFixScreenInfo->u16YpanStep;
-    fix->ywrapstep               = pstFixScreenInfo->u16YwrapStep;
-    fix->line_length             = pstFixScreenInfo->u32LineLength;
-    fix->mmio_start              = pstFixScreenInfo->phyMmioStart;
-    fix->mmio_len                = pstFixScreenInfo->u32MmioLen;
-    fix->accel                   = pstFixScreenInfo->u32Accel;
+    to->offset    = from->u32Offset;
+    to->length    = from->u32Length;
+    to->msb_right = from->u32MsbRight;
 }
 
-static void _MDRV_FB_PrintDisplayAttrInfo(MI_U8 u8FbId, MI_FB_DisplayLayerAttr_t *pstDisplayLayerAttr, MI_BOOL bIsSet)
+static void fb_var_to_mi(MI_FB_VarScreenInfo_t *to, const struct fb_var_screeninfo *from)
 {
-    DBG_INFO(
-        "[fb:%d] %s display attr => "
-        "(x:%d,y:%d,dstw:%d,dsth:%d,buffw:%d,buffh:%d,timing:(%dx%d),premul:%d,fmt:%d,outclr:%d,dstplane:%d,mask:0x%x)"
-        "\n",
-        u8FbId, (bIsSet ? "set" : "get"), pstDisplayLayerAttr->u32Xpos, pstDisplayLayerAttr->u32YPos,
-        pstDisplayLayerAttr->u32dstWidth, pstDisplayLayerAttr->u32dstHeight, pstDisplayLayerAttr->u32DisplayWidth,
-        pstDisplayLayerAttr->u32DisplayHeight, pstDisplayLayerAttr->u32ScreenWidth,
-        pstDisplayLayerAttr->u32ScreenHeight, pstDisplayLayerAttr->bPreMul, pstDisplayLayerAttr->eFbColorFmt,
-        pstDisplayLayerAttr->eFbOutputColorSpace, pstDisplayLayerAttr->eFbDestDisplayPlane,
-        pstDisplayLayerAttr->u32SetAttrMask);
+    memset(to, 0, sizeof(*to));
+    to->u32Xres         = from->xres;
+    to->u32Yres         = from->yres;
+    to->u32Xres_virtual = from->xres_virtual;
+    to->u32Yres_virtual = from->yres_virtual;
+    to->u32Xoffset      = from->xoffset;
+    to->u32Yoffset      = from->yoffset;
+    to->u32BitsPerPixel = from->bits_per_pixel;
+    to->u32Grayscale    = from->grayscale;
+    to->u32Nonstd       = from->nonstd;
+    to->u32Rotate       = from->rotate;
+    fb_field_to_mi(&to->stBitFieldRed, &from->red);
+    fb_field_to_mi(&to->stBitFieldGreen, &from->green);
+    fb_field_to_mi(&to->stBitFieldBlue, &from->blue);
+    fb_field_to_mi(&to->stBitFieldTransp, &from->transp);
 }
 
-static void _MDRV_FB_PrintCursorAttrInfo(MI_U8 u8FbId, MI_FB_CursorAttr_t *pstCursorAttr, MI_BOOL bIsSet)
+static void fb_var_from_mi(struct fb_var_screeninfo *to, const MI_FB_VarScreenInfo_t *from)
 {
-    DBG_INFO(
-        "[fb:%d] %s cursor info => (xpos:%d,ypos:%d,hotspotx:%d,hotspoty:%d, "
-        "alpha(mode:%d,alpha0:%d,alpha1:%d,galpha:%d,planealpha:%d), "
-        "clrkey(en:%d,r:%d,g:%d,b:%d), bshown:%d, "
-        "image(w:%d,h:%d,pitch:%d,fmt:%d,data:%p),mask:0x%x)\n",
-        u8FbId, (bIsSet ? "set" : "get"), pstCursorAttr->u32XPos, pstCursorAttr->u32YPos, pstCursorAttr->u32HotSpotX,
-        pstCursorAttr->u32HotSpotY, pstCursorAttr->stAlpha.u8AlphaMode, pstCursorAttr->stAlpha.u8Alpha0,
-        pstCursorAttr->stAlpha.u8Alpha1, pstCursorAttr->stAlpha.u8GlobalAlpha, pstCursorAttr->stAlpha.u16PlaneAlpha,
-        pstCursorAttr->stColorKey.bKeyEnable, pstCursorAttr->stColorKey.u8Red, pstCursorAttr->stColorKey.u8Green,
-        pstCursorAttr->stColorKey.u8Blue, pstCursorAttr->bShown, pstCursorAttr->stCursorImageInfo.u32Width,
-        pstCursorAttr->stCursorImageInfo.u32Height, pstCursorAttr->stCursorImageInfo.u32Pitch,
-        pstCursorAttr->stCursorImageInfo.eColorFmt, pstCursorAttr->stCursorImageInfo.data,
-        pstCursorAttr->u16CursorAttrMask);
+    to->xres           = from->u32Xres;
+    to->yres           = from->u32Yres;
+    to->xres_virtual   = from->u32Xres_virtual;
+    to->yres_virtual   = from->u32Yres_virtual;
+    to->xoffset        = from->u32Xoffset;
+    to->yoffset        = from->u32Yoffset;
+    to->bits_per_pixel = from->u32BitsPerPixel;
+    to->grayscale      = from->u32Grayscale;
+    to->nonstd         = from->u32Nonstd;
+    to->rotate         = from->u32Rotate;
+    fb_field_from_mi(&to->red, &from->stBitFieldRed);
+    fb_field_from_mi(&to->green, &from->stBitFieldGreen);
+    fb_field_from_mi(&to->blue, &from->stBitFieldBlue);
+    fb_field_from_mi(&to->transp, &from->stBitFieldTransp);
 }
 
-static int _MDRV_FB_SetPar(struct fb_info *info)
+static void fb_fix_from_mi(struct fb_fix_screeninfo *to, const MI_FB_FixScreenInfo_t *from)
 {
-    MI_U8                 u8FbId = info->node - g_u32FirstFbNode;
-    MI_FB_VarScreenInfo_t stVarScreenInfo;
-    MI_FB_FixScreenInfo_t stFixScreenInfo;
+    strlcpy(to->id, (const char *)from->u8Id, sizeof(to->id));
+    to->smem_start  = from->phySmemStart;
+    to->smem_len    = from->u32SmemLen;
+    to->type        = from->u32Type;
+    to->type_aux    = from->u32TypeAux;
+    to->visual      = from->u32Visual;
+    to->xpanstep    = from->u16XpanStep;
+    to->ypanstep    = from->u16YpanStep;
+    to->ywrapstep   = from->u16YwrapStep;
+    to->line_length = from->u32LineLength;
+    to->mmio_start  = from->phyMmioStart;
+    to->mmio_len    = from->u32MmioLen;
+    to->accel       = from->u32Accel;
+}
 
-    memset(&stVarScreenInfo, 0, sizeof(MI_FB_VarScreenInfo_t));
-    memset(&stFixScreenInfo, 0, sizeof(MI_FB_FixScreenInfo_t));
-    _MDRV_FB_RecvVarScreenInfo(&stVarScreenInfo, &info->var);
+static int fb_read_screen(MI_U8 id, struct fb_info *info)
+{
+    MI_FB_VarScreenInfo_t var;
+    MI_FB_FixScreenInfo_t fix;
 
-    if (MI_SUCCESS != MI_FB_SetVarScreenInfo(u8FbId, &stVarScreenInfo))
-    {
+    memset(&var, 0, sizeof(var));
+    memset(&fix, 0, sizeof(fix));
+    if (MI_FB_GetVarScreenInfo(id, &var) || MI_FB_GetFixScreenInfo(id, &fix))
         return -EINVAL;
-    }
+    fb_var_from_mi(&info->var, &var);
+    fb_fix_from_mi(&info->fix, &fix);
+    return 0;
+}
 
-    if (MI_SUCCESS != MI_FB_GetVarScreenInfo(u8FbId, &stVarScreenInfo)
-        || MI_SUCCESS != MI_FB_GetFixScreenInfo(u8FbId, &stFixScreenInfo))
-    {
+static int fb_layer_open(struct fb_info *info, int user)
+{
+    MI_U8 id = fb_id(info);
+
+    if (MI_FB_Open(id))
         return -EINVAL;
-    }
-    _MDRV_FB_TranVarScreenInfo(&info->var, &stVarScreenInfo);
-    _MDRV_FB_TranFixScreenInfo(&info->fix, &stFixScreenInfo);
-
+    if (!fb_read_screen(id, info) && info->fix.smem_start && info->fix.smem_len && !info->screen_base)
+        info->screen_base =
+            CamOsMemMap(CamOsMemMiuToPhys(info->fix.smem_start), PAGE_ALIGN(info->fix.smem_len), FALSE);
+    fb_debug("[fb:%d] open\n", id);
     return 0;
 }
 
-static int _MDRV_FB_PanDisplay(struct fb_var_screeninfo *var, struct fb_info *info)
+static int fb_layer_release(struct fb_info *info, int user)
 {
-    MI_U8                 u8FbId = info->node - g_u32FirstFbNode;
-    MI_FB_VarScreenInfo_t stVarScreenInfo;
-
-    memset(&stVarScreenInfo, 0, sizeof(MI_FB_VarScreenInfo_t));
-    _MDRV_FB_RecvVarScreenInfo(&stVarScreenInfo, var);
-
-    DBG_INFO(
-        "[fb:%d] pan display var info => (xres:%d,yres:%d,xvir:%d,yvir:%d,xoffset:%d,yoffset:%d,bits_per_pixel:%d)\n",
-        u8FbId, stVarScreenInfo.u32Xres, stVarScreenInfo.u32Yres, stVarScreenInfo.u32Xres_virtual,
-        stVarScreenInfo.u32Yres_virtual, stVarScreenInfo.u32Xoffset, stVarScreenInfo.u32Yoffset,
-        stVarScreenInfo.u32BitsPerPixel);
-    if (MI_SUCCESS != MI_FB_PanDisplay(u8FbId, &stVarScreenInfo))
-    {
-        return -EINVAL;
-    }
-
-    return 0;
+    fb_debug("[fb:%d] release\n", fb_id(info));
+    return MI_FB_Close(fb_id(info)) ? -EINVAL : 0;
 }
 
-static int _MDRV_FB_CheckVar(struct fb_var_screeninfo *var, struct fb_info *info)
+static void fb_layer_destroy(struct fb_info *info)
 {
-    UNUSED(var);
-    UNUSED(info);
-    return 0;
-}
-
-static int _MDRV_FB_SetCmap(struct fb_cmap *cmap, struct fb_info *info)
-{
-    MI_U8        u8FbId = info->node - g_u32FirstFbNode;
-    MI_FB_Cmap_t stCmap;
-
-    stCmap.u32Start   = cmap->start;
-    stCmap.u32Len     = cmap->len;
-    stCmap.pu16Red    = cmap->red;
-    stCmap.pu16Green  = cmap->green;
-    stCmap.pu16Blue   = cmap->blue;
-    stCmap.pu16Transp = cmap->transp;
-
-    DBG_INFO("[fb:%d] cmap:(start:%d, len:%d, r:%p, g:%p, b:%p, transp:%p)\n", u8FbId, stCmap.u32Start, stCmap.u32Len,
-             stCmap.pu16Red, stCmap.pu16Green, stCmap.pu16Blue, stCmap.pu16Transp);
-    if (MI_SUCCESS != MI_FB_SetCmap(u8FbId, &stCmap))
-    {
-        DBG_ERR("[fb:%d] set cmap failed\n", u8FbId);
-        return -EINVAL;
-    }
-    return 0;
-}
-
-static int _MDRV_FB_Mmap(struct fb_info *info, struct vm_area_struct *vma)
-{
-    size_t size = 0;
-
-    if (NULL == info)
-    {
-        return -ENOTTY;
-    }
-
-    if (NULL == vma)
-    {
-        return -ENOTTY;
-    }
-
-    if (0 == info->fix.smem_start)
-    {
-        return -ENOTTY;
-    }
-
-    size = vma->vm_end - vma->vm_start;
-
-    // Do not known what's mean, comment but keep this statement.
-    // vma->vm_pgoff = FBDEV_MIU_TO_CPU_BUS_ADDR(info->fix.smem_start) >> PAGE_SHIFT;
-
-    vma->vm_pgoff = FBDEV_MIU_TO_CPU_BUS_ADDR(info->fix.smem_start) >> PAGE_SHIFT;
-    // set page to no cache
-#if defined(CONFIG_MIPS)
-    {
-        pgprot_val(vma->vm_page_prot) &= ~_CACHE_MASK;
-        pgprot_val(vma->vm_page_prot) |= _CACHE_UNCACHED;
-    }
-#elif defined(CONFIG_ARM)
-    {
-        vma->vm_page_prot = pgprot_noncached(vma->vm_page_prot);
-    }
-#elif defined(CONFIG_ARM64)
-    {
-        vma->vm_page_prot = pgprot_writecombine(vma->vm_page_prot);
-    }
-#endif
-    // Remap-pfn-range will mark the range VM_IO and VM_RESERVED
-    if (remap_pfn_range(vma, vma->vm_start, vma->vm_pgoff, size, vma->vm_page_prot))
-    {
-        return -EAGAIN;
-    }
-    DBG_INFO("_MDRV_FB_Mmap vma->vm_start=%x\n vma->vm_end=%x\n vma->vm_pgoff =%x\n", (unsigned int)vma->vm_start,
-             (unsigned int)vma->vm_end, (unsigned int)vma->vm_pgoff);
-
-    return 0;
-}
-static int _MDRV_FB_Open(struct fb_info *info, int user)
-{
-    int   retval = 0;
-    MI_U8 u8FbId = info->node - g_u32FirstFbNode;
-    UNUSED(user);
-
-    retval = MI_FB_Open(u8FbId);
-    if (!retval)
-    {
-        MI_FB_VarScreenInfo_t stVarScreenInfo;
-        MI_FB_FixScreenInfo_t stFixScreenInfo;
-
-        memset(&stVarScreenInfo, 0, sizeof(MI_FB_VarScreenInfo_t));
-        memset(&stFixScreenInfo, 0, sizeof(MI_FB_FixScreenInfo_t));
-
-        if (MI_FB_GetVarScreenInfo(u8FbId, &stVarScreenInfo) == MI_SUCCESS
-            && MI_FB_GetFixScreenInfo(u8FbId, &stFixScreenInfo) == MI_SUCCESS)
-        {
-            _MDRV_FB_TranVarScreenInfo(&info->var, &stVarScreenInfo);
-            _MDRV_FB_TranFixScreenInfo(&info->fix, &stFixScreenInfo);
-            if (info->fix.smem_start && info->fix.smem_len && !info->screen_base)
-            {
-                MI_U32 u32MemLen     = info->fix.smem_len;
-                MI_PHY phyMiuBusAddr = CamOsMemMiuToPhys(info->fix.smem_start);
-                info->screen_base    = CamOsMemMap(phyMiuBusAddr, CAM_OS_ALIGN_UP(u32MemLen, PAGE_SIZE), FALSE);
-            }
-        }
-        DBG_INFO("[fb:%d] open success\n", u8FbId);
-    }
-
-    return retval;
-}
-static int _MDRV_FB_Release(struct fb_info *info, int user)
-{
-    int   retval = 0;
-    MI_U8 u8FbId = info->node - g_u32FirstFbNode;
-    UNUSED(user);
-
-    retval = MI_FB_Close(u8FbId);
-    if (!retval)
-    {
-        DBG_INFO("[fb:%d] release success\n", u8FbId);
-    }
-
-    return retval;
-}
-static void _MDRV_FB_Destroy(struct fb_info *info)
-{
-    MI_U8 u8FbId = info->node - g_u32FirstFbNode;
     if (info->screen_base)
-    {
         CamOsMemUnmap(info->screen_base, info->fix.smem_len);
-        info->screen_base = NULL;
-    }
-    DBG_INFO("[fb:%d] destroy success\n", u8FbId);
+    info->screen_base = NULL;
 }
-static int _MDRV_FB_Ioctl(struct fb_info *info, unsigned int cmd, unsigned long arg)
+
+static int fb_layer_check_var(struct fb_var_screeninfo *var, struct fb_info *info)
 {
-    int          retval = 0;
-    unsigned int dir;
-    MI_U8        u8FbId = info->node - g_u32FirstFbNode;
-
-    union
-    {
-        MI_FB_Rectangle_t        stRecTangle;
-        MI_FB_GlobalAlpha_t      stGlobalAlpha;
-        MI_FB_ColorKey_t         stColorKey;
-        MI_FB_DisplayLayerAttr_t stDisplayLayerAttr;
-        MI_FB_CursorAttr_t       stCursorAttr;
-        MI_FB_Compression_t      stCompression;
-        MI_BOOL                  bShown;
-    } data;
-
-    memset(&data, 0, sizeof(data));
-    if (_IOC_TYPE(cmd) != FB_IOC_MAGIC)
-    {
-        return -ENOTTY;
-    }
-
-    if (_IOC_SIZE(cmd) > sizeof(data))
-    {
-        return -EINVAL;
-    }
-
-    dir = _IOC_DIR(cmd);
-
-    if ((dir & _IOC_WRITE) && cmd != FBIO_WAITFORVSYNC)
-    {
-        if (copy_from_user(&data, (void __user *)arg, _IOC_SIZE(cmd)))
-        {
-            return -EFAULT;
-        }
-    }
-
-    switch (cmd)
-    {
-        case FBIO_WAITFORVSYNC:
-        {
-            if (MI_SUCCESS != MI_FB_WaitForVsync(u8FbId))
-            {
-                retval = -EINVAL;
-            }
-        }
-        break;
-        case FBIOGET_SCREEN_LOCATION:
-        {
-            if (MI_SUCCESS == MI_FB_GetScreenLocation(u8FbId, &data.stRecTangle))
-            {
-                DBG_INFO("[fb:%d] get screen location => (x:%d,y:%d,w:%d,h:%d)\n", u8FbId, data.stRecTangle.u16Xpos,
-                         data.stRecTangle.u16Ypos, data.stRecTangle.u16Width, data.stRecTangle.u16Height);
-                retval = copy_to_user((MI_FB_Rectangle_t __user *)arg, &data.stRecTangle, sizeof(MI_FB_Rectangle_t));
-            }
-            else
-            {
-                retval = -EINVAL;
-            }
-        }
-        break;
-        case FBIOSET_SCREEN_LOCATION:
-        {
-            DBG_INFO("[fb:%d] set screen location => (x:%d,y:%d,w:%d,h:%d)\n", u8FbId, data.stRecTangle.u16Xpos,
-                     data.stRecTangle.u16Ypos, data.stRecTangle.u16Width, data.stRecTangle.u16Height);
-            if (MI_SUCCESS != MI_FB_SetScreenLocation(u8FbId, &data.stRecTangle))
-            {
-                retval = -EINVAL;
-            }
-        }
-        break;
-        case FBIOGET_SHOW:
-        {
-            if (MI_SUCCESS == MI_FB_GetShow(u8FbId, &data.bShown))
-            {
-                retval = copy_to_user((MI_BOOL __user *)arg, &data.bShown, sizeof(MI_BOOL));
-            }
-            else
-            {
-                retval = -EINVAL;
-            }
-        }
-        break;
-        case FBIOSET_SHOW:
-        {
-            if (MI_SUCCESS != MI_FB_SetShow(u8FbId, data.bShown))
-            {
-                retval = -EINVAL;
-            }
-        }
-        break;
-        case FBIOGET_GLOBAL_ALPHA:
-        {
-            if (MI_SUCCESS == MI_FB_GetAlpha(u8FbId, &data.stGlobalAlpha))
-            {
-                DBG_INFO("[fb:%d] get alpha => (mode:%d,alpha0:%d,alpha1:%d,galpha:%d,planealpha:%d)\n", u8FbId,
-                         data.stGlobalAlpha.u8AlphaMode, data.stGlobalAlpha.u8Alpha0, data.stGlobalAlpha.u8Alpha1,
-                         data.stGlobalAlpha.u8GlobalAlpha, data.stGlobalAlpha.u16PlaneAlpha);
-                retval =
-                    copy_to_user((MI_FB_GlobalAlpha_t __user *)arg, &data.stGlobalAlpha, sizeof(MI_FB_GlobalAlpha_t));
-            }
-            else
-            {
-                retval = -EINVAL;
-            }
-        }
-        break;
-        case FBIOSET_GLOBAL_ALPHA:
-        {
-            DBG_INFO("[fb:%d] set alpha => (mode:%d,alpha0:%d,alpha1:%d,galpha:%d,planealpha:%d)\n", u8FbId,
-                     data.stGlobalAlpha.u8AlphaMode, data.stGlobalAlpha.u8Alpha0, data.stGlobalAlpha.u8Alpha1,
-                     data.stGlobalAlpha.u8GlobalAlpha, data.stGlobalAlpha.u16PlaneAlpha);
-            if (MI_SUCCESS != MI_FB_SetAlpha(u8FbId, &data.stGlobalAlpha))
-            {
-                retval = -EINVAL;
-            }
-        }
-        break;
-        case FBIOGET_COLORKEY:
-        {
-            if (MI_SUCCESS == MI_FB_GetColorKey(u8FbId, &data.stColorKey))
-            {
-                DBG_INFO("[fb:%d] get colorkey => (en:%d,r:%d,g:%d,b:%d)\n", u8FbId, data.stColorKey.bKeyEnable,
-                         data.stColorKey.u8Red, data.stColorKey.u8Green, data.stColorKey.u8Blue);
-                retval = copy_to_user((MI_FB_ColorKey_t __user *)arg, &data.stColorKey, sizeof(MI_FB_ColorKey_t));
-            }
-            else
-            {
-                retval = -EINVAL;
-            }
-        }
-        break;
-        case FBIOSET_COLORKEY:
-        {
-            DBG_INFO("[fb:%d] set colorkey => (en:%d,r:%d,g:%d,b:%d)\n", u8FbId, data.stColorKey.bKeyEnable,
-                     data.stColorKey.u8Red, data.stColorKey.u8Green, data.stColorKey.u8Blue);
-            if (MI_SUCCESS != MI_FB_SetColorKey(u8FbId, &data.stColorKey))
-            {
-                retval = -EINVAL;
-            }
-        }
-        break;
-        case FBIOGET_DISPLAYLAYER_ATTRIBUTES:
-        {
-            if (MI_SUCCESS == MI_FB_GetDisplayLayerAttr(u8FbId, &data.stDisplayLayerAttr))
-            {
-                _MDRV_FB_PrintDisplayAttrInfo(u8FbId, &data.stDisplayLayerAttr, FALSE);
-                retval = copy_to_user((MI_FB_DisplayLayerAttr_t __user *)arg, &data.stDisplayLayerAttr,
-                                      sizeof(MI_FB_DisplayLayerAttr_t));
-            }
-            else
-            {
-                retval = -EINVAL;
-            }
-        }
-        break;
-        case FBIOSET_DISPLAYLAYER_ATTRIBUTES:
-        {
-            _MDRV_FB_PrintDisplayAttrInfo(u8FbId, &data.stDisplayLayerAttr, TRUE);
-            if (MI_SUCCESS == MI_FB_SetDisplayLayerAttr(u8FbId, &data.stDisplayLayerAttr))
-            {
-                if (data.stDisplayLayerAttr.u32SetAttrMask
-                    & (E_MI_FB_DISPLAYLAYER_ATTR_MASK_BUFFER_SIZE | E_MI_FB_DISPLAYLAYER_ATTR_MASK_COLOR_FMB))
-                {
-                    MI_FB_VarScreenInfo_t stVarScreenInfo;
-                    MI_FB_FixScreenInfo_t stFixScreenInfo;
-
-                    memset(&stVarScreenInfo, 0, sizeof(MI_FB_VarScreenInfo_t));
-                    memset(&stFixScreenInfo, 0, sizeof(MI_FB_FixScreenInfo_t));
-
-                    if (MI_FB_GetVarScreenInfo(u8FbId, &stVarScreenInfo) == MI_SUCCESS
-                        && MI_FB_GetFixScreenInfo(u8FbId, &stFixScreenInfo) == MI_SUCCESS)
-                    {
-                        _MDRV_FB_TranVarScreenInfo(&info->var, &stVarScreenInfo);
-                        _MDRV_FB_TranFixScreenInfo(&info->fix, &stFixScreenInfo);
-                    }
-                }
-            }
-        }
-        break;
-        case FBIOGET_CURSOR_ATTRIBUTE:
-        {
-            if (MI_SUCCESS == MI_FB_GetCursorAttr(u8FbId, &data.stCursorAttr))
-            {
-                _MDRV_FB_PrintCursorAttrInfo(u8FbId, &data.stCursorAttr, FALSE);
-                retval = copy_to_user((MI_FB_CursorAttr_t __user *)arg, &data.stCursorAttr, sizeof(MI_FB_CursorAttr_t));
-            }
-            else
-            {
-                retval = -EINVAL;
-            }
-        }
-        break;
-        case FBIOSET_CURSOR_ATTRIBUTE:
-        {
-            _MDRV_FB_PrintCursorAttrInfo(u8FbId, &data.stCursorAttr, TRUE);
-            if (MI_SUCCESS != MI_FB_SetCursorAttr(u8FbId, &data.stCursorAttr))
-            {
-                retval = -EINVAL;
-            }
-        }
-        break;
-        case FBIOGET_COMPRESSIONINFO:
-        {
-            if (MI_SUCCESS == MI_FB_GetCompressionInfo(u8FbId, &data.stCompression))
-            {
-                DBG_INFO(
-                    "[fb:%d] get compression info => ( en:%d, split:%d, colorTransform:%d, fmt:%d, w:%d, h%d )\n",
-                    u8FbId, data.stCompression.bEnable, data.stCompression.bBlockSplit,
-                    data.stCompression.bColorTransform, data.stCompression.eColorFmt, data.stCompression.u16Width,
-                    data.stCompression.u16Height);
-                retval =
-                    copy_to_user((MI_FB_Compression_t __user *)arg, &data.stCursorAttr, sizeof(MI_FB_Compression_t));
-            }
-            else
-            {
-                retval = -EINVAL;
-            }
-        }
-        break;
-        case FBIOSET_COMPRESSIONINFO:
-        {
-            DBG_INFO("[fb:%d] set compression info => ( en:%d, split:%d, colorTransform:%d, fmt:%d, w:%d, h%d )\n",
-                       u8FbId, data.stCompression.bEnable, data.stCompression.bBlockSplit,
-                       data.stCompression.bColorTransform, data.stCompression.eColorFmt, data.stCompression.u16Width,
-                       data.stCompression.u16Height);
-            if (MI_SUCCESS != MI_FB_SetCompressionInfo(u8FbId, &data.stCompression))
-            {
-                retval = -EINVAL;
-            }
-        }
-        break;
-        default:
-        {
-            retval = -EINVAL;
-            break;
-        }
-    }
-
-    return retval;
+    return 0;
 }
 
-static void _MDRV_FB_FillRect(struct fb_info *info, const struct fb_fillrect *rect)
+static int fb_layer_set_par(struct fb_info *info)
+{
+    MI_FB_VarScreenInfo_t var;
+
+    fb_var_to_mi(&var, &info->var);
+    if (MI_FB_SetVarScreenInfo(fb_id(info), &var))
+        return -EINVAL;
+    return fb_read_screen(fb_id(info), info);
+}
+
+static int fb_layer_pan(struct fb_var_screeninfo *var, struct fb_info *info)
+{
+    MI_FB_VarScreenInfo_t mi_var;
+
+    fb_debug("[fb:%d] pan %ux%u of %ux%u at %u,%u, %u bpp\n", fb_id(info), var->xres, var->yres, var->xres_virtual,
+             var->yres_virtual, var->xoffset, var->yoffset, var->bits_per_pixel);
+    fb_var_to_mi(&mi_var, var);
+    return MI_FB_PanDisplay(fb_id(info), &mi_var) ? -EINVAL : 0;
+}
+
+static int fb_layer_set_cmap(struct fb_cmap *cmap, struct fb_info *info)
+{
+    MI_FB_Cmap_t mi_cmap = {
+        .u32Start   = cmap->start,
+        .u32Len     = cmap->len,
+        .pu16Red    = cmap->red,
+        .pu16Green  = cmap->green,
+        .pu16Blue   = cmap->blue,
+        .pu16Transp = cmap->transp,
+    };
+
+    fb_debug("[fb:%d] cmap %u+%u\n", fb_id(info), cmap->start, cmap->len);
+    if (!MI_FB_SetCmap(fb_id(info), &mi_cmap))
+        return 0;
+    printk(KERN_ERR "mi_fb: [fb:%d] set cmap failed\n", fb_id(info));
+    return -EINVAL;
+}
+
+static int fb_layer_mmap(struct fb_info *info, struct vm_area_struct *vma)
+{
+    if (!info->fix.smem_start)
+        return -ENOTTY;
+    fb_debug("[fb:%d] mmap %lx-%lx page %lx\n", fb_id(info), vma->vm_start, vma->vm_end, vma->vm_pgoff);
+    vma->vm_page_prot = pgprot_noncached(vma->vm_page_prot);
+    return vm_iomap_memory(vma, CamOsMemMiuToPhys(info->fix.smem_start), info->fix.smem_len);
+}
+
+static void fb_layer_fillrect(struct fb_info *info, const struct fb_fillrect *rect)
 {
 #ifdef CONFIG_FB_VIRTUAL
     sys_fillrect(info, rect);
 #endif
 }
 
-static void _MDRV_FB_CopyArea(struct fb_info *info, const struct fb_copyarea *area)
+static void fb_layer_copyarea(struct fb_info *info, const struct fb_copyarea *area)
 {
 #ifdef CONFIG_FB_VIRTUAL
     sys_copyarea(info, area);
 #endif
 }
 
-static void _MDRV_FB_ImageBlit(struct fb_info *info, const struct fb_image *image)
+static void fb_layer_imageblit(struct fb_info *info, const struct fb_image *image)
 {
 #ifdef CONFIG_FB_VIRTUAL
     sys_imageblit(info, image);
 #endif
 }
 
-static struct fb_ops g_stFbOps = {
+static void fb_print_attr(MI_U8 id, unsigned int cmd, const union fb_attr *attr)
+{
+    const char *op = (_IOC_DIR(cmd) & _IOC_WRITE) ? "set" : "get";
+
+    switch (cmd)
+    {
+        case FBIOGET_SCREEN_LOCATION:
+        case FBIOSET_SCREEN_LOCATION:
+            fb_debug("[fb:%d] %s location %ux%u at %u,%u\n", id, op, attr->location.u16Width,
+                     attr->location.u16Height, attr->location.u16Xpos, attr->location.u16Ypos);
+            break;
+        case FBIOGET_SHOW:
+        case FBIOSET_SHOW:
+            fb_debug("[fb:%d] %s show %d\n", id, op, attr->shown);
+            break;
+        case FBIOGET_GLOBAL_ALPHA:
+        case FBIOSET_GLOBAL_ALPHA:
+            fb_debug("[fb:%d] %s alpha mode %u alpha0 %u alpha1 %u global %u plane %u\n", id, op,
+                     attr->alpha.u8AlphaMode, attr->alpha.u8Alpha0, attr->alpha.u8Alpha1, attr->alpha.u8GlobalAlpha,
+                     attr->alpha.u16PlaneAlpha);
+            break;
+        case FBIOGET_COLORKEY:
+        case FBIOSET_COLORKEY:
+            fb_debug("[fb:%d] %s color key %d rgb %u,%u,%u\n", id, op, attr->key.bKeyEnable, attr->key.u8Red,
+                     attr->key.u8Green, attr->key.u8Blue);
+            break;
+        case FBIOGET_DISPLAYLAYER_ATTRIBUTES:
+        case FBIOSET_DISPLAYLAYER_ATTRIBUTES:
+            fb_debug("[fb:%d] %s layer %ux%u at %u,%u buffer %ux%u screen %ux%u\n", id, op, attr->layer.u32dstWidth,
+                     attr->layer.u32dstHeight, attr->layer.u32Xpos, attr->layer.u32YPos, attr->layer.u32DisplayWidth,
+                     attr->layer.u32DisplayHeight, attr->layer.u32ScreenWidth, attr->layer.u32ScreenHeight);
+            fb_debug("[fb:%d] %s layer premul %d format %d output %d plane %d mask 0x%x\n", id, op,
+                     attr->layer.bPreMul, attr->layer.eFbColorFmt, attr->layer.eFbOutputColorSpace,
+                     attr->layer.eFbDestDisplayPlane, attr->layer.u32SetAttrMask);
+            break;
+        case FBIOGET_CURSOR_ATTRIBUTE:
+        case FBIOSET_CURSOR_ATTRIBUTE:
+            fb_debug("[fb:%d] %s cursor at %u,%u hot spot %u,%u shown %d mask 0x%x\n", id, op, attr->cursor.u32XPos,
+                     attr->cursor.u32YPos, attr->cursor.u32HotSpotX, attr->cursor.u32HotSpotY, attr->cursor.bShown,
+                     attr->cursor.u16CursorAttrMask);
+            fb_debug("[fb:%d] %s cursor image %ux%u pitch %u format %d\n", id, op,
+                     attr->cursor.stCursorImageInfo.u32Width, attr->cursor.stCursorImageInfo.u32Height,
+                     attr->cursor.stCursorImageInfo.u32Pitch, attr->cursor.stCursorImageInfo.eColorFmt);
+            break;
+        case FBIOGET_COMPRESSIONINFO:
+        case FBIOSET_COMPRESSIONINFO:
+            fb_debug("[fb:%d] %s compression %d split %d transform %d format %d %ux%u\n", id, op,
+                     attr->compression.bEnable, attr->compression.bBlockSplit, attr->compression.bColorTransform,
+                     attr->compression.eColorFmt, attr->compression.u16Width, attr->compression.u16Height);
+            break;
+    }
+}
+
+static MI_S32 fb_get_attr(MI_U8 id, unsigned int cmd, union fb_attr *attr)
+{
+    switch (cmd)
+    {
+        case FBIOGET_SCREEN_LOCATION:
+            return MI_FB_GetScreenLocation(id, &attr->location);
+        case FBIOGET_SHOW:
+            return MI_FB_GetShow(id, &attr->shown);
+        case FBIOGET_GLOBAL_ALPHA:
+            return MI_FB_GetAlpha(id, &attr->alpha);
+        case FBIOGET_COLORKEY:
+            return MI_FB_GetColorKey(id, &attr->key);
+        case FBIOGET_DISPLAYLAYER_ATTRIBUTES:
+            return MI_FB_GetDisplayLayerAttr(id, &attr->layer);
+        case FBIOGET_CURSOR_ATTRIBUTE:
+            return MI_FB_GetCursorAttr(id, &attr->cursor);
+        case FBIOGET_COMPRESSIONINFO:
+            return MI_FB_GetCompressionInfo(id, &attr->compression);
+    }
+    return MI_ERR_FB_NOT_SUPPORT;
+}
+
+static MI_S32 fb_set_layer(struct fb_info *info, MI_FB_DisplayLayerAttr_t *layer)
+{
+    const MI_U32 screen = E_MI_FB_DISPLAYLAYER_ATTR_MASK_BUFFER_SIZE | E_MI_FB_DISPLAYLAYER_ATTR_MASK_COLOR_FMB;
+
+    if (!MI_FB_SetDisplayLayerAttr(fb_id(info), layer) && (layer->u32SetAttrMask & screen))
+        fb_read_screen(fb_id(info), info);
+    return MI_SUCCESS;
+}
+
+static MI_S32 fb_set_attr(struct fb_info *info, unsigned int cmd, union fb_attr *attr)
+{
+    switch (cmd)
+    {
+        case FBIOSET_SCREEN_LOCATION:
+            return MI_FB_SetScreenLocation(fb_id(info), &attr->location);
+        case FBIOSET_SHOW:
+            return MI_FB_SetShow(fb_id(info), attr->shown);
+        case FBIOSET_GLOBAL_ALPHA:
+            return MI_FB_SetAlpha(fb_id(info), &attr->alpha);
+        case FBIOSET_COLORKEY:
+            return MI_FB_SetColorKey(fb_id(info), &attr->key);
+        case FBIOSET_DISPLAYLAYER_ATTRIBUTES:
+            return fb_set_layer(info, &attr->layer);
+        case FBIOSET_CURSOR_ATTRIBUTE:
+            return MI_FB_SetCursorAttr(fb_id(info), &attr->cursor);
+        case FBIOSET_COMPRESSIONINFO:
+            return MI_FB_SetCompressionInfo(fb_id(info), &attr->compression);
+    }
+    return MI_ERR_FB_NOT_SUPPORT;
+}
+
+static int fb_layer_ioctl(struct fb_info *info, unsigned int cmd, unsigned long arg)
+{
+    union fb_attr attr;
+    void __user * user = (void __user *)arg;
+
+    if (cmd == FBIO_WAITFORVSYNC)
+        return MI_FB_WaitForVsync(fb_id(info)) ? -EINVAL : 0;
+    if (_IOC_TYPE(cmd) != FB_IOC_MAGIC)
+        return -ENOTTY;
+    if (_IOC_SIZE(cmd) > sizeof(attr))
+        return -EINVAL;
+    memset(&attr, 0, sizeof(attr));
+    if (_IOC_DIR(cmd) & _IOC_WRITE)
+    {
+        if (copy_from_user(&attr, user, _IOC_SIZE(cmd)))
+            return -EFAULT;
+        fb_print_attr(fb_id(info), cmd, &attr);
+        return fb_set_attr(info, cmd, &attr) ? -EINVAL : 0;
+    }
+    if (fb_get_attr(fb_id(info), cmd, &attr))
+        return -EINVAL;
+    fb_print_attr(fb_id(info), cmd, &attr);
+    return copy_to_user(user, &attr, _IOC_SIZE(cmd)) ? -EFAULT : 0;
+}
+
+static struct fb_ops fb_layer_ops = {
     .owner           = THIS_MODULE,
-    .fb_open         = _MDRV_FB_Open,
-    .fb_release      = _MDRV_FB_Release,
-    .fb_mmap         = _MDRV_FB_Mmap,
-    .fb_set_par      = _MDRV_FB_SetPar,
-    .fb_check_var    = _MDRV_FB_CheckVar,
-    .fb_pan_display  = _MDRV_FB_PanDisplay,
-    .fb_setcmap      = _MDRV_FB_SetCmap,
-    .fb_fillrect     = _MDRV_FB_FillRect,
-    .fb_copyarea     = _MDRV_FB_CopyArea,
-    .fb_imageblit    = _MDRV_FB_ImageBlit,
-    .fb_destroy      = _MDRV_FB_Destroy,
-    .fb_ioctl        = _MDRV_FB_Ioctl,
-    .fb_compat_ioctl = _MDRV_FB_Ioctl
+    .fb_open         = fb_layer_open,
+    .fb_release      = fb_layer_release,
+    .fb_destroy      = fb_layer_destroy,
+    .fb_check_var    = fb_layer_check_var,
+    .fb_set_par      = fb_layer_set_par,
+    .fb_pan_display  = fb_layer_pan,
+    .fb_setcmap      = fb_layer_set_cmap,
+    .fb_mmap         = fb_layer_mmap,
+    .fb_fillrect     = fb_layer_fillrect,
+    .fb_copyarea     = fb_layer_copyarea,
+    .fb_imageblit    = fb_layer_imageblit,
+    .fb_ioctl        = fb_layer_ioctl,
+    .fb_compat_ioctl = fb_layer_ioctl,
 };
 
-static void _MDRV_FB_ProcFileShow(CamProcSeqFile_t *m, void *pData)
+static void fb_debug_show(CamProcSeqFile_t *file, void *data)
 {
-    CamProcSeqPrintf(m, "debug_switch=%d\nPlease input `echo 1/0 > /proc/sgs_fb/debug_switch` to on/off debug.\n",
-                     *((int *)pData));
+    CamProcSeqPrintf(file,
+                     "debug_switch=%d\n"
+                     "Please input `echo 1/0 > /proc/" FB_PROC_DIR "/debug_switch` to on/off debug.\n",
+                     fb_debug_switch);
 }
 
-static void _MDRV_FB_ProcDebugWrite(char __user *pBuf, int nLen, void *pData)
+static void fb_debug_write(char __user *buf, int len, void *data)
 {
-    int *debugSwitch = (int *)pData;
-    UNUSED(nLen);
+    if (buf)
+        fb_debug_switch = CamOsStrtoul(buf, NULL, 10) != 0;
+}
 
-    if (pBuf == NULL)
+static int fb_add_layer(MI_U8 id)
+{
+    struct fb_info *info = framebuffer_alloc(0, NULL);
+    int             ret;
+
+    if (!info)
+        return -ENOMEM;
+    info->fbops = &fb_layer_ops;
+    info->flags = FBINFO_FLAG_DEFAULT;
+    ret         = fb_read_screen(id, info);
+    if (ret)
+        goto release;
+    ret = fb_alloc_cmap(&info->cmap, FB_CMAP_LEN, 0);
+    if (ret)
+        goto release;
+    ret = register_framebuffer(info);
+    if (ret)
+        goto free_cmap;
+    if (id == 0)
+        fb_first_node = info->node;
+    fb_layers[id] = info;
+    return 0;
+
+free_cmap:
+    fb_dealloc_cmap(&info->cmap);
+release:
+    framebuffer_release(info);
+    return ret;
+}
+
+void MI_FB_IOCTL_Insmod(const char *name)
+{
+    struct proc_dir_entry *dir;
+    int                    ret = 0;
+
+    CamOsPrintf("module [%s] init\n", name);
+    if (MI_FB_Init())
     {
+        printk(KERN_ERR "mi_fb: init failed\n");
         return;
     }
-    *debugSwitch = CamOsStrtoul(pBuf, NULL, 10);
-    if (*debugSwitch > 1)
+    while (!ret && fb_layer_count < FB_LAYERS_MAX)
     {
-        *debugSwitch = 1;
+        ret = fb_add_layer(fb_layer_count);
+        if (!ret)
+            fb_layer_count++;
     }
+    if (!fb_layer_count)
+    {
+        printk(KERN_ERR "mi_fb: no layer: %d\n", ret);
+        return;
+    }
+    dir = CamProcMkdir(FB_PROC_DIR, NULL);
+    if (!dir || !CamProcCreate("debug_switch", dir, fb_debug_show, fb_debug_write, NULL))
+        printk(KERN_ERR "mi_fb: no /proc/" FB_PROC_DIR "/debug_switch\n");
 }
 
-int MDRV_FB_Probe(struct device *dev)
+void MI_FB_IOCTL_Rmmod(const char *name)
 {
-    int                    retval = 0;
-    MI_U8                  u8FbId = 0;
-    MI_U8                  i      = 0;
-    MI_FB_VarScreenInfo_t  stVarScreenInfo;
-    MI_FB_FixScreenInfo_t  stFixScreenInfo;
-    struct proc_dir_entry *pstFbFile = NULL;
+    struct fb_info *info;
 
-    memset(&stVarScreenInfo, 0, sizeof(MI_FB_VarScreenInfo_t));
-    memset(&stFixScreenInfo, 0, sizeof(MI_FB_FixScreenInfo_t));
-
-    if (MI_SUCCESS != MI_FB_Init())
-    {
-        DBG_ERR("mi_fb init failed\n");
-        return -EINVAL;
-    }
-
-    for (u8FbId = 0; u8FbId < FB_NUM_MAX; u8FbId++)
-    {
-        if (MI_SUCCESS != MI_FB_GetVarScreenInfo(u8FbId, &stVarScreenInfo)
-            || MI_SUCCESS != MI_FB_GetFixScreenInfo(u8FbId, &stFixScreenInfo))
-        {
-            if (u8FbId == 0)
-            {
-                retval = -EINVAL;
-                DBG_ERR("no found fb ini param\n");
-                goto get_screen_info_err;
-            }
-            break;
-        }
-
-        g_pastFbInfo[u8FbId] = framebuffer_alloc(0, dev);
-        if (!g_pastFbInfo[u8FbId])
-        {
-            retval = -ENOMEM;
-            goto alloc_fb_info_err;
-        }
-
-        g_pastFbInfo[u8FbId]->fbops = &g_stFbOps;
-        g_pastFbInfo[u8FbId]->flags = FBINFO_FLAG_DEFAULT;
-        _MDRV_FB_TranVarScreenInfo(&g_pastFbInfo[u8FbId]->var, &stVarScreenInfo);
-        _MDRV_FB_TranFixScreenInfo(&g_pastFbInfo[u8FbId]->fix, &stFixScreenInfo);
-
-        retval = fb_alloc_cmap(&g_pastFbInfo[u8FbId]->cmap, 256, 0);
-        if (retval < 0)
-        {
-            goto alloc_cmap_err;
-        }
-
-        retval = register_framebuffer(g_pastFbInfo[u8FbId]);
-        if (retval < 0)
-        {
-            goto register_framebuffer_err;
-        }
-
-        if (dev)
-        {
-            dev_set_drvdata(dev, g_pastFbInfo);
-        }
-        if (u8FbId == 0)
-        {
-            g_u32FirstFbNode = g_pastFbInfo[u8FbId]->node;
-        }
-
-        g_u32LayerCnt++;
-    }
-
-    if (gp_stFbDir == NULL)
-    {
-        gp_stFbDir = CamProcMkdir("sgs_fb", 0);
-        if (gp_stFbDir == NULL)
-        {
-            return -EPERM;
-        }
-        if (pstFbFile == NULL)
-        {
-            pstFbFile = CamProcCreate("debug_switch", gp_stFbDir, _MDRV_FB_ProcFileShow, _MDRV_FB_ProcDebugWrite,
-                                      &g_debugSwitch);
-            if (pstFbFile == NULL)
-            {
-                CamProcRemoveEntry("sgs_fb", NULL);
-                return -EPERM;
-            }
-        }
-    }
-    return 0;
-
-get_screen_info_err:
-    return retval;
-register_framebuffer_err:
-    u8FbId++;
-alloc_cmap_err:
-alloc_fb_info_err:
-    for (i = 0; i < u8FbId; i++)
-    {
-        fb_dealloc_cmap(&g_pastFbInfo[i]->cmap);
-    }
-    for (i = 0; i < FB_NUM_MAX; i++)
-    {
-        if (g_pastFbInfo[i])
-        {
-            framebuffer_release(g_pastFbInfo[i]);
-            g_pastFbInfo[i] = NULL;
-        }
-    }
-    return retval;
-}
-
-int MDRV_FB_Remove(struct device *dev)
-{
-    MI_U8 u8FbId = 0;
-
-    remove_proc_subtree("sgs_fb", NULL);
-    gp_stFbDir = NULL;
-
-    for (u8FbId = 0; u8FbId < g_u32LayerCnt; u8FbId++)
-    {
-        unregister_framebuffer(g_pastFbInfo[u8FbId]);
-        fb_dealloc_cmap(&g_pastFbInfo[u8FbId]->cmap);
-        framebuffer_release(g_pastFbInfo[u8FbId]);
-        g_pastFbInfo[u8FbId] = NULL;
-    }
-
-    if (dev)
-    {
-        dev_set_drvdata(dev, NULL);
-    }
-
-    MI_FB_DeInit();
-
-    return 0;
-}
-
-void MI_FB_IOCTL_Insmod(const char *name) {
-    CamOsPrintf("module [%s] init\n", name);
-    MDRV_FB_Probe(NULL);
-}
-void MI_FB_IOCTL_Rmmod(const char *name) {
     CamOsPrintf("module [%s] deinit\n", name);
-    MDRV_FB_Remove(NULL);
+    remove_proc_subtree(FB_PROC_DIR, NULL);
+    while (fb_layer_count)
+    {
+        info = fb_layers[--fb_layer_count];
+        unregister_framebuffer(info);
+        fb_dealloc_cmap(&info->cmap);
+        framebuffer_release(info);
+    }
+    MI_FB_DeInit();
 }
 
-MODULE_DESCRIPTION("GRAPHIC ioctrl driver");
-MODULE_AUTHOR("Sgs");
+EXPORT_SYMBOL(MI_FB_Init);
+EXPORT_SYMBOL(MI_FB_DeInit);
+EXPORT_SYMBOL(MI_FB_Open);
+EXPORT_SYMBOL(MI_FB_Close);
+EXPORT_SYMBOL(MI_FB_Mmap);
+EXPORT_SYMBOL(MI_FB_Munmap);
+EXPORT_SYMBOL(MI_FB_PanDisplay);
+EXPORT_SYMBOL(MI_FB_WaitForVsync);
+EXPORT_SYMBOL(MI_FB_GetVarScreenInfo);
+EXPORT_SYMBOL(MI_FB_SetVarScreenInfo);
+EXPORT_SYMBOL(MI_FB_GetFixScreenInfo);
+EXPORT_SYMBOL(MI_FB_GetScreenLocation);
+EXPORT_SYMBOL(MI_FB_SetScreenLocation);
+EXPORT_SYMBOL(MI_FB_GetDisplayLayerAttr);
+EXPORT_SYMBOL(MI_FB_SetDisplayLayerAttr);
+EXPORT_SYMBOL(MI_FB_GetCursorAttr);
+EXPORT_SYMBOL(MI_FB_SetCursorAttr);
+EXPORT_SYMBOL(MI_FB_GetAlpha);
+EXPORT_SYMBOL(MI_FB_SetAlpha);
+EXPORT_SYMBOL(MI_FB_GetColorKey);
+EXPORT_SYMBOL(MI_FB_SetColorKey);
+EXPORT_SYMBOL(MI_FB_GetCmap);
+EXPORT_SYMBOL(MI_FB_SetCmap);
+EXPORT_SYMBOL(MI_FB_GetShow);
+EXPORT_SYMBOL(MI_FB_SetShow);
+EXPORT_SYMBOL(MI_FB_GetCompressionInfo);
+EXPORT_SYMBOL(MI_FB_SetCompressionInfo);
+
+MI_MODULE(fb);

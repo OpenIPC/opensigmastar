@@ -1,11 +1,3 @@
-/*
- * Ifliegen (SSC034A/B) MI modules: the SDK's sdk/linux/module.lds, with
- * which link_modules.mk relinks each mi_<x>.o with --gc-sections, roots
- * init_module and cleanup_module. link_modules.mk then adds one
- * KEEP(*(___ksymtab+<sym>)) per symbol in the first pass's Module.symvers;
- * keeping every ___ksymtab+* and ___ksymtab_gpl+* input section here keeps
- * the same set in one pass.
- */
 SECTIONS {
     /DISCARD/ : {
         *(.discard)

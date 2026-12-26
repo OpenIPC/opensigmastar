@@ -1,0 +1,104 @@
+#ifndef _HAL_REG_ISP_FBCD_H_
+#define _HAL_REG_ISP_FBCD_H_
+
+
+
+typedef struct
+{
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int reg_compress_enable : 1;
+    unsigned int : 31;
+    unsigned int reg_comp_enc_trun_rnd : 1;
+    unsigned int reg_comp_de_tr_round_md : 1;
+    unsigned int reg_comp_de_tr_round_zero : 1;
+    unsigned int reg_compress_edgefisrt_enable : 1;
+    unsigned int : 1;
+    unsigned int reg_dpcm_stepsize_expansion_en : 2;
+    unsigned int reg_dpcm_pmin_lsb_update_en : 1;
+    unsigned int reg_dpcm_swing_rounder_en : 1;
+    unsigned int reg_tr_ext_en : 1;
+    unsigned int : 22;
+    unsigned int reg_compress_edgefisrt_finalth : 12;
+    unsigned int : 20;
+    unsigned int reg_compress_edgemin_th : 12;
+    unsigned int : 20;
+    unsigned int reg_compress_edgemin_ratio : 8;
+    unsigned int : 24;
+    unsigned int reg_edge_diffmin_th : 12;
+    unsigned int : 20;
+    unsigned int reg_mode_en0 : 1;
+    unsigned int reg_mode_en1 : 1;
+    unsigned int reg_mode_en2 : 1;
+    unsigned int reg_mode_en3 : 1;
+    unsigned int reg_mode_en4 : 1;
+    unsigned int reg_mode_en5 : 1;
+    unsigned int reg_mode_en6 : 1;
+    unsigned int reg_mode_en7 : 1;
+    unsigned int reg_mode_en8 : 1;
+    unsigned int reg_mode_en9 : 1;
+    unsigned int : 2;
+    unsigned int reg_tr_ext_rb : 1;
+    unsigned int : 19;
+    unsigned int reg_mode_definition0 : 4;
+    unsigned int reg_mode_definition1 : 4;
+    unsigned int reg_mode_definition2 : 4;
+    unsigned int reg_mode_definition3 : 4;
+    unsigned int : 16;
+    unsigned int reg_mode_definition4 : 4;
+    unsigned int reg_mode_definition5 : 4;
+    unsigned int reg_mode_definition6 : 4;
+    unsigned int reg_mode_definition7 : 4;
+    unsigned int : 16;
+    unsigned int reg_mode_definition8 : 4;
+    unsigned int reg_mode_definition9 : 4;
+    unsigned int : 24;
+} __attribute__((packed)) hal_reg_isp_fbcd;
+
+#endif

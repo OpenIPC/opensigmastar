@@ -1,23 +1,8 @@
-/* Sgs trade secret */
-/* Copyright (c) [2019~2025] Sgs Technology Ltd.
-All rights reserved.
+#ifndef _IVE_INIT_H_
+#define _IVE_INIT_H_
 
-Unless otherwise stipulated in writing, any and all information contained
-herein regardless in any format shall remain the sole proprietary of
-Sgs and be kept in strict confidence
-(Sgs Confidential Information) by the recipient.
-Any unauthorized act including without limitation unauthorized disclosure,
-copying, use, reproduction, sale, distribution, modification, disassembling,
-reverse engineering and compiling of the contents of Sgs Confidential
-Information is unlawful and strictly prohibited. Sgs hereby reserves the
-rights to any and all damages, losses, costs and expenses resulting therefrom.
-*/
+void *DrvIveOfFindCompatibleNode(void *pDevNode, const char *pu8Type, const char *pu8Compat);
+int   DrvIveCamOfAddressToResource(void *pDevNode, int s32ResourceIdx, unsigned long long *pBankBase);
+int   DrvIveCamOfIrqToResource(void *pDevNode, int s32ResourceIdx, void *pRes);
 
-#ifndef __IVE_INIT_H__
-#define __IVE_INIT_H__
-
-// for irq/bankbase
-void* DrvIveOfFindCompatibleNode(void *pDevNode, const char *pu8Type, const char *pu8Compat);
-int DrvIveCamOfAddressToResource(void *pDevNode, int s32ResourceIdx, unsigned long long *pBankBase);
-int DrvIveCamOfIrqToResource(void *pDevNode, int s32ResourceIdx, void *pRes);
-#endif // __IVE_INIT_H__
+#endif

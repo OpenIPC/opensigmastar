@@ -1,0 +1,97 @@
+#ifndef _DRV_JPE_MARKER_H_
+#define _DRV_JPE_MARKER_H_
+
+typedef struct DRV_JPE_MARKER_S_s DRV_JPE_MARKER_S_t;
+struct CamOsListHead_t;
+
+#include "cam_os_wrapper.h"
+#include "drv_types.h"
+#include "mhve_def.h"
+
+typedef enum
+{
+    E_JPEG_MARKER_SOF0 = 65472,
+    E_JPEG_MARKER_SOF1 = 65473,
+    E_JPEG_MARKER_SOF2 = 65474,
+    E_JPEG_MARKER_SOF3 = 65475,
+    E_JPEG_MARKER_SOF5 = 65477,
+    E_JPEG_MARKER_SOF6 = 65478,
+    E_JPEG_MARKER_SOF7 = 65479,
+    E_JPEG_MARKER_JPG = 65480,
+    E_JPEG_MARKER_SOF9 = 65481,
+    E_JPEG_MARKER_SOF10 = 65482,
+    E_JPEG_MARKER_SOF11 = 65483,
+    E_JPEG_MARKER_SOF13 = 65485,
+    E_JPEG_MARKER_SOF14 = 65486,
+    E_JPEG_MARKER_SOF15 = 65487,
+    E_JPEG_MARKER_DHT = 65476,
+    E_JPEG_MARKER_DAC = 65484,
+    E_JPEG_MARKER_RST0 = 65488,
+    E_JPEG_MARKER_RST1 = 65489,
+    E_JPEG_MARKER_RST2 = 65490,
+    E_JPEG_MARKER_RST3 = 65491,
+    E_JPEG_MARKER_RST4 = 65492,
+    E_JPEG_MARKER_RST5 = 65493,
+    E_JPEG_MARKER_RST6 = 65494,
+    E_JPEG_MARKER_RST7 = 65495,
+    E_JPEG_MARKER_SOI = 65496,
+    E_JPEG_MARKER_EOI = 65497,
+    E_JPEG_MARKER_SOS = 65498,
+    E_JPEG_MARKER_DQT = 65499,
+    E_JPEG_MARKER_DNL = 65500,
+    E_JPEG_MARKER_DRI = 65501,
+    E_JPEG_MARKER_DHP = 65502,
+    E_JPEG_MARKER_EXP = 65503,
+    E_JPEG_MARKER_APP0 = 65504,
+    E_JPEG_MARKER_APP1 = 65505,
+    E_JPEG_MARKER_APP2 = 65506,
+    E_JPEG_MARKER_APP3 = 65507,
+    E_JPEG_MARKER_APP4 = 65508,
+    E_JPEG_MARKER_APP5 = 65509,
+    E_JPEG_MARKER_APP6 = 65510,
+    E_JPEG_MARKER_APP7 = 65511,
+    E_JPEG_MARKER_APP8 = 65512,
+    E_JPEG_MARKER_APP9 = 65513,
+    E_JPEG_MARKER_APP10 = 65514,
+    E_JPEG_MARKER_APP11 = 65515,
+    E_JPEG_MARKER_APP12 = 65516,
+    E_JPEG_MARKER_APP13 = 65517,
+    E_JPEG_MARKER_APP14 = 65518,
+    E_JPEG_MARKER_APP15 = 65519,
+    E_JPEG_MARKER_JPG0 = 65520,
+    E_JPEG_MARKER_JPG8 = 65528,
+    E_JPEG_MARKER_JPG13 = 65533,
+    E_JPEG_MARKER_COM = 65534,
+} JPEG_MARKER_TYPE;
+
+struct DRV_JPE_MARKER_S_s
+{
+    void *pJpeHeader;
+    uint32 u32HeaderOffset;
+    struct CamOsListHead_t head;
+    u32 u32Width;
+    u32 u32Height;
+    u8 u8Fmt;
+    u8 u8RcMode;
+    u8 u8QFactor;
+    u8 bDefaultDriEnable;
+    u32 u32RestartInterval;
+    u32 u32UserDataSize;
+    void *pUserData;
+    u8 *pu8YQTable;
+    u8 *pu8CQTable;
+    u32 JpeDpiWidth;
+    u32 JpeDpiHeight;
+    u8 JpeDpiDensityUnit;
+    u32 JpeDpiValue;
+};
+
+typedef struct DRV_JPE_MARKER_S_s DRV_JPE_MARKER_S_t;
+
+int DRV_JPE_MARKER_Init(DRV_JPE_MARKER_S_t *pstHeaderObj);
+
+void DRV_JPE_MARKER_Release(DRV_JPE_MARKER_S_t *pstHeaderObj);
+
+int DRV_JPE_MARKER_EncHeader(DRV_JPE_MARKER_S_t *pstMarker, void *pstVirAddr, u32 u32BufSize, u8 u8ReEnc);
+
+#endif

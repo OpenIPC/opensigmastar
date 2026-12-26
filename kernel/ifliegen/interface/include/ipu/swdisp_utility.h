@@ -1,0 +1,21 @@
+#ifndef _SWDISP_UTILITY_H_
+#define _SWDISP_UTILITY_H_
+
+
+#include "swdisp_task_datatype.h"
+
+typedef struct
+{
+    union
+    {
+        struct
+        {
+            SGS_U32 swDispCallbackType : 16;
+            SGS_U32 u32RegisterOrderWithSameCallbackType : 16;
+        };
+        SGS_U32 u32TaskId;
+    };
+    SGS_U32 u32FuncParamOffsetInZone;
+} ST_SwDispOfflineFuncParamInfoEntry_t;
+
+#endif

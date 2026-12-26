@@ -1,0 +1,260 @@
+#ifndef _HAL_ISP_ISR_H_
+#define _HAL_ISP_ISR_H_
+
+
+#include "cam_os_wrapper.h"
+#include "hal_isp_datatype.h"
+
+typedef enum
+{
+    E_INT1_P0_VIF_FS_RISING = 0,
+    E_INT1_P0_VIF_FS_FALLING = 1,
+    E_INT1_P1_VIF_FS_RISING = 2,
+    E_INT1_P1_VIF_FS_FALLING = 3,
+    E_INT1_P2_VIF_FS_RISING = 4,
+    E_INT1_ISP_FRAME_DONE = 5,
+    E_INT1_P0_FIFO_FULL = 6,
+    E_INT1_P1_FIFO_FULL = 7,
+    E_INT1_P2_FIFO_FULL = 8,
+    E_INT1_ISP_BUSY_RISING_EDGE = 9,
+    E_INT1_ISP_BUSY_FALLING_EDGE = 10,
+    E_INT1_P3_FIFO_FULL = 11,
+    E_INT1_P0_ISPIF_VSYNC = 12,
+    E_INT1_P1_ISPIF_VSYNC = 13,
+    E_INT1_P0_VSYNC_ERR = 14,
+    E_INT1_P1_VSYNC_ERR = 15,
+    E_INT2_P0_HIT_LINE_COUNT1 = 16,
+    E_INT2_P0_HIT_LINE_COUNT2 = 17,
+    E_INT2_P0_HIT_LINE_COUNT3 = 18,
+    E_INT2_P1_HIT_LINE_COUNT1 = 19,
+    E_INT2_P1_HIT_LINE_COUNT2 = 20,
+    E_INT2_P1_HIT_LINE_COUNT3 = 21,
+    E_INT2_ISP_FE_FRAME_DONE = 22,
+    E_INT2_ROT_WDMA_DONE = 23,
+    E_INT2_HDR_FRAME_DONE = 24,
+    E_INT2_CI_FRAME_DONE = 25,
+    E_INT2_ROT_RDMA_DONE = 26,
+    E_INT2_ROT_ERR = 27,
+    E_INT2_ISP_BE_FRAME_DONE = 28,
+    E_INT2_P0_INPUT_HIT_LINE_COUNT = 29,
+    E_INT2_P0_OUTPUT_HIT_LINE_COUNT = 30,
+    E_INT2_P1_INPUT_HIT_LINE_COUNT = 31,
+    E_ISP_INT2_MAX = 32,
+    E_INT3_3DNR0_DONE = 32,
+    E_INT3_3DNR0_WDMA_REF_DONE = 33,
+    E_INT3_3DNR0_WDMA_HIST_DONE = 34,
+    E_INT3_RDMA0_DONE = 35,
+    E_INT3_RDMA1_DONE = 36,
+    E_INT3_RESERVED5 = 37,
+    E_INT3_DPC_OUT_PATH_STA_ALL_DONE = 38,
+    E_INT3_3DNR0_RDMA_MISC = 39,
+    E_INT3_3DNR0_WDMA_MISC = 40,
+    E_INT3_TNR_DONE = 41,
+    E_INT3_TNR_RDMA_MISC = 42,
+    E_INT3_TNR_WDMA_MISC = 43,
+    E_INT3_RDMA0_MISC = 44,
+    E_INT3_RDMA1_MISC = 45,
+    E_INT3_RESERVED14 = 46,
+    E_INT3_LDC_FRAME_DONE = 47,
+    E_INT4_MENULOAD_DONE = 48,
+    E_INT4_AE_DONE = 49,
+    E_INT4_AE_BLK_ROW_INT_DONE = 50,
+    E_INT4_AWB_DONE = 51,
+    E_INT4_AWB_ROW_DONE = 52,
+    E_INT4_AE_WIN0_DONE = 53,
+    E_INT4_AE_WIN1_DONE = 54,
+    E_INT4_AF_DONE = 55,
+    E_INT4_AF_ROW_DONE = 56,
+    E_INT4_AF_DMA_ERR_ST = 57,
+    E_INT4_RGBIR_HISTO_DONE = 58,
+    E_INT4_WDR_FRAME_DONE = 59,
+    E_INT4_WDR_WDMA_MISC = 60,
+    E_INT4_WDR_RDMA_MISC = 61,
+    E_INT4_ISP_FE_IDLE = 62,
+    E_INT4_ISP_BE_IDLE = 63,
+    E_INT5_WDMA0_DONE = 64,
+    E_INT5_WDMA0_HIT_LINE_COUNT0 = 65,
+    E_INT5_RESERVED2 = 66,
+    E_INT5_WDMA1_DONE = 67,
+    E_INT5_WDMA1_HIT_LINE_COUNT0 = 68,
+    E_INT5_RESERVED5 = 69,
+    E_INT5_WDMA2_DONE = 70,
+    E_INT5_WDMA2_HIT_LINE_COUNT0 = 71,
+    E_INT5_RESERVED8 = 72,
+    E_INT5_WDMA3_DONE = 73,
+    E_INT5_WDMA3_HIT_LINE_COUNT0 = 74,
+    E_INT5_RESERVED11 = 75,
+    E_INT5_MENULOAD1_DONE = 76,
+    E_INT5_RESERVED13 = 77,
+    E_INT5_RESERVED14 = 78,
+    E_INT5_RESERVED15 = 79,
+    E_INT6_WDMA4_DONE = 80,
+    E_INT6_WDMA4_HIT_LINE_COUNT0 = 81,
+    E_INT6_RESERVED2 = 82,
+    E_INT6_WDMA5_DONE = 83,
+    E_INT6_WDMA5_HIT_LINE_COUNT0 = 84,
+    E_INT6_RESERVED5 = 85,
+    E_INT6_WDMA6_DONE = 86,
+    E_INT6_WDMA6_HIT_LINE_COUNT0 = 87,
+    E_INT6_RESERVED8 = 88,
+    E_INT6_WDMA7_DONE = 89,
+    E_INT6_WDMA7_HIT_LINE_COUNT0 = 90,
+    E_INT6_RESERVED11 = 91,
+    E_INT6_RESERVED12 = 92,
+    E_INT6_RESERVED13 = 93,
+    E_INT6_RESERVED14 = 94,
+    E_INT6_RESERVED15 = 95,
+    E_INT7_ISP_FE_FRAME_START = 96,
+    E_INT7_ISP_BE_FRAME_START = 97,
+    E_INT7_2ND_LOAD_ISP1 = 98,
+    E_INT7_ISP1_FRAME_ST = 99,
+    E_INT7_ISP1_DONE = 100,
+    E_INT7_ISP1_INPUT_HIT_LINE_COUNT = 101,
+    E_INT7_ISP1_OUTPUT_HIT_LINE_COUNT = 102,
+    E_INT7_ISP_FRAME_ST = 103,
+    E_INT7_ISP_FRAME_ST_P1 = 104,
+    E_INT7_RESERVED9 = 105,
+    E_INT7_FROTATE_WDMA_DONE = 106,
+    E_INT7_FROTATE_RDMA_DONE = 107,
+    E_INT7_FROTATE_RDMA_ERR = 108,
+    E_INT7_PTS_OVERFLOW = 109,
+    E_INT7_WDMA_IMG_DONE = 110,
+    E_INT7_WDMA_IMG_MISC = 111,
+    E_INT8_VIF_STA_P3_AE_DONE = 112,
+    E_INT8_VIF_STA_P3_AF_DONE = 113,
+    E_INT8_VIF_STA_P7_AE_DONE = 114,
+    E_INT8_VIF_STA_P7_AF_DONE = 115,
+    E_INT8_RESERVED4 = 116,
+    E_INT8_RESERVED5 = 117,
+    E_INT8_AI_WDMA_MISC = 118,
+    E_INT8_AI_RDMA_MISC = 119,
+    E_INT8_AI_WDMA0_DONE = 120,
+    E_INT8_AI_WDMA1_DONE = 121,
+    E_INT8_AI_WDMA2_DONE = 122,
+    E_INT8_RESERVED11 = 123,
+    E_INT8_AI_RDMA0_DONE = 124,
+    E_INT8_AI_RDMA1_DONE = 125,
+    E_INT8_AI_RDMA2_DONE = 126,
+    E_INT8_RESERVED15 = 127,
+    E_INT9_LDC_FRAME_DONE = 128,
+    E_INT9_RESERVED1 = 129,
+    E_INT9_RESERVED2 = 130,
+    E_INT9_LDC_WITH_VSYNC = 131,
+    E_INT9_RESERVED4 = 132,
+    E_INT9_RESERVED5 = 133,
+    E_INT9_RESERVED6 = 134,
+    E_INT9_RESERVED7 = 135,
+    E_INT9_RESERVED8 = 136,
+    E_INT9_RESERVED9 = 137,
+    E_INT9_RESERVED10 = 138,
+    E_INT9_RESERVED11 = 139,
+    E_INT9_RESERVED12 = 140,
+    E_INT9_RESERVED13 = 141,
+    E_INT9_RESERVED14 = 142,
+    E_INT9_RESERVED15 = 143,
+    E_INT10_IPU_TO_BE_WAIT_FRAME = 144,
+    E_INT10_IPU_TO_BE_SKIP_FRAME = 145,
+    E_INT10_IPU_TO_BE_RX_ST_NOT_EQ_IDLE = 146,
+    E_INT10_IPU_TO_BE_OVERFLOW = 147,
+    E_INT10_IPU_TO_BE_RDY_FALLING = 148,
+    E_INT10_BE_NO_ACK_TO_FE0 = 149,
+    E_INT10_IPU_NO_ACK_TO_FE0 = 150,
+    E_INT10_IPU_NO_ACK_TO_FE1 = 151,
+    E_INT10_FE_TO_BE_WAIT_FRAME = 152,
+    E_INT10_FE_TO_BE_SKIP_FRAME = 153,
+    E_INT10_FE_TO_BE_RX_ST_NOT_EQ_IDLE = 154,
+    E_INT10_FE_TO_BE_OVERFLOW = 155,
+    E_INT10_FE_TO_BE_RDY_FALLING = 156,
+    E_INT10_RESERVED13 = 157,
+    E_INT10_RESERVED14 = 158,
+    E_INT10_BE_ISP_FIRE = 159,
+    E_INT10_FE0_FRAME_DONE = 160,
+    E_INT10_FE0_BE_RDY_FALLING = 161,
+    E_INT10_FE0_IPU_RDY_FALLING = 162,
+    E_INT10_FE0_FRAME_DONE_DV = 163,
+    E_INT10_FE0_RING_OVER_BUF_SIZE = 164,
+    E_INT10_FE0_TO_IPU_TOG = 165,
+    E_INT10_FE0_HOLD_WDMA = 166,
+    E_INT10_ISP_FRAME_DONE = 167,
+    E_INT10_FE1_FRAME_DONE = 168,
+    E_INT10_FE1_BE_RDY_FALLING = 169,
+    E_INT10_FE1_IPU_RDY_FALLING = 170,
+    E_INT10_FE1_FRAME_DONE_DV = 171,
+    E_INT10_FE1_RING_OVER_BUF_SIZE = 172,
+    E_INT10_FE1_TO_IPU_TOG = 173,
+    E_INT10_FE1_HOLD_WDMA = 174,
+    E_INT10_ISP_FE_ACK = 175,
+    E_ISP_INT_INVALID = 176,
+} ISP_IrqBit_e;
+
+typedef int (*ISP_IRQ_CALLBACK_FP)(void *, void *);
+
+typedef struct
+{
+    volatile u16 *mask_addr[11];
+    volatile u16 *force_addr[11];
+    volatile u16 *clear_addr[11];
+    volatile u16 *status_addr[11];
+} ISP_IrqRegAddr_t;
+
+typedef struct
+{
+    u32 count;
+    CamOsTimespec_t prevTimeStamp;
+    CamOsTimespec_t curTimeStamp;
+    u32 frameInterval;
+    u32 lineCount;
+} ISP_IrqStatistic_t;
+
+typedef struct
+{
+    char *pName;
+    ISP_IrqBit_e bit;
+    ISP_IrqBit_e bitPre;
+    ISP_IRQ_CALLBACK_FP fp;
+} ISP_IrqItem_t;
+
+typedef struct
+{
+    u32 dev;
+    ISP_IrqItem_t *irqList;
+    ISP_IrqRegAddr_t reg;
+    ISP_IrqStatistic_t *irqStatis;
+    u16 status[11];
+    ISP_IrqBit_e map[177];
+    u32 frameCount;
+    u32 frameDoneCount[8];
+    u32 frameDonePeriod[8];
+} ISP_IrqHandle_t;
+
+typedef struct
+{
+    u32 dev;
+    HAL_ISP_HANDLE hnd;
+    ISP_IrqHandle_t *irqHandle;
+    u64 *isrResultWq;
+    u32 *isrMapStatus;
+    long unsigned int *isrParamWq;
+} ISP_IrqArgs_t;
+
+typedef struct
+{
+    u32 value[0];
+    u32 skipType : 3;
+    u32 fifoFullType : 3;
+    u32 idle : 2;
+    u32 curChn : 3;
+    u32 doneChn : 3;
+    u32 runMode : 2;
+    u32 feLine : 12;
+    u32 reserved : 4;
+} ISP_IrqParam_t;
+
+typedef union
+{
+    void *pParam;
+    long unsigned int value;
+    ISP_IrqParam_t field;
+} ISP_IrqWqParam_t;
+
+#endif
