@@ -636,8 +636,9 @@ static MI_S32 _MI_IPU_CreateChannel(MI_IPU_Model_Info_t *pstInfo)
         pstCHN->stModelInfo.au32MmuCfgSize[i]     = pstInfo->au32MmuCfgSize[i];
     }
 
-    pstCHN->u32NonStackSize = pstInfo->u32NonStackSize;
-    pstCHN->u32StackSize    = pstInfo->u32StackSize;
+    pstCHN->u32TotalBatchTypes = pstInfo->u32TotalBatchTypes;
+    pstCHN->u32NonStackSize    = pstInfo->u32NonStackSize;
+    pstCHN->u32StackSize       = pstInfo->u32StackSize;
 
     if (pstCHN->stModelInfo.u32SwdispDataSize)
     {
@@ -807,7 +808,7 @@ static MI_BOOL _MI_IPU_IsTaskValid(MI_IPU_InOutTensorVector_t *pstVector)
         }
 
         u64InTask = (MI_U64)pstVector->au32InputTensorCnt[i] + pstVector->au32OutputTensorCnt[i];
-        if (u64InTask > IPU_MAX_TENSOR_NUM || pstVector->au32BatchModeIndex[i] >= IPU_MAX_BATCH_TYPES)
+        if (u64InTask > IPU_MAX_TENSOR_NUM)
         {
             return FALSE;
         }
@@ -817,6 +818,24 @@ static MI_BOOL _MI_IPU_IsTaskValid(MI_IPU_InOutTensorVector_t *pstVector)
 
     return u64Tasks == pstVector->u32TaskCnt && u64Tasks <= IPU_MAX_TASK_NUM
            && u64Tensors == (MI_U64)pstVector->u32TotalInputTensors + pstVector->u32TotalOutputTensors;
+}
+
+static MI_S32 _MI_IPU_CheckBatchType(MI_IPU_InOutTensorVector_t *pstVector)
+{
+    MI_U32 u32BatchTypes = stDrvStruct.pastCHN[pstVector->u32Chn]->u32TotalBatchTypes;
+    MI_U32 i;
+
+    for (i = 0; i < IPU_MAX_BATCH_TYPES; i++)
+    {
+        if (pstVector->au32BatchGroup[i] && pstVector->au32BatchModeIndex[i] >= u32BatchTypes)
+        {
+            CamOsPrintf("Error: channel%u has %u batch types, not type %u\n", pstVector->u32Chn, u32BatchTypes,
+                        pstVector->au32BatchModeIndex[i]);
+            return E_IPU_ERR_BATCH_TYPE;
+        }
+    }
+
+    return 0;
 }
 
 static MI_S32 _MI_IPU_CheckTensorAddr(MI_IPU_InOutTensorVector_t *pstVector)
@@ -944,6 +963,10 @@ MI_S32 MI_IPU_IMPL_Invoke(MI_IPU_InOutTensorVector_t *pstVector, pid_t tgid)
     if (!s32Ret)
     {
         s32Ret = _MI_IPU_CheckChannel(stVector.u32Chn);
+    }
+    if (!s32Ret)
+    {
+        s32Ret = _MI_IPU_CheckBatchType(&stVector);
     }
     if (!s32Ret)
     {

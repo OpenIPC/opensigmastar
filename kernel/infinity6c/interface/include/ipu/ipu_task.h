@@ -257,6 +257,7 @@ typedef struct
 struct MI_IPU_Drv_CHN_s
 {
     MI_IPU_Drv_Model_Info_t stModelInfo;
+    MI_U32 u32TotalBatchTypes;
     MI_U32 u32NonStackSize;
     MI_U32 u32StackSize;
     MI_IPU_SwdispInfo_t stSwdispMem;
