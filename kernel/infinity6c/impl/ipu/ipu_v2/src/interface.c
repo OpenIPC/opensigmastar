@@ -1491,36 +1491,50 @@ static inline MI_S32 MI_IPU_SysFsInit(void)
     return CamSysfsCreateFiles(dla_kobj, dla_g);
 }
 
+static MI_IPU_Task_t *_MI_IPU_Track_Find(pid_t tgid)
+{
+    MI_IPU_Task_t *task;
+
+    CAM_OS_LIST_FOR_EACH_ENTRY(task, &stDrvStruct.stDeviceThread.stThreadListHead, entry)
+    {
+        if (tgid == task->tgid)
+        {
+            return task;
+        }
+    }
+
+    return NULL;
+}
+
 static inline MI_S32 _MI_IPU_Track_Get_CHN(MI_IPU_CHN channel, pid_t tgid)
 {
     MI_IPU_Task_t *    task;
     MI_IPU_CHN_List_t *chn_list;
 
-    CamOsMutexLock(&stDrvStruct.stDeviceThread.stThreadMutex);
-    CAM_OS_LIST_FOR_EACH_ENTRY(task, &stDrvStruct.stDeviceThread.stThreadListHead, entry)
+    chn_list = CamOsMemAlloc(sizeof(MI_IPU_CHN_List_t));
+    if (!chn_list)
     {
-        if (tgid == task->tgid)
-        {
-            CamOsMutexUnlock(&stDrvStruct.stDeviceThread.stThreadMutex);
+        CamOsPrintf("no enough memory to allocate channel_list\n");
+        return E_IPU_ERR_NO_MEMORY;
+    }
+    chn_list->channel = channel;
 
-            chn_list = CamOsMemAlloc(sizeof(MI_IPU_CHN_List_t));
-            if (!chn_list)
-            {
-                CamOsPrintf("no enough memory to allocate channel_list\n");
-                return E_IPU_ERR_NO_MEMORY;
-            }
-
-            chn_list->channel = channel;
-            CamOsMutexLock(&task->chn_mutex);
-            CAM_OS_LIST_ADD_TAIL(&chn_list->entry, &task->chn_list_head);
-            CamOsMutexUnlock(&task->chn_mutex);
-            return 0;
-        }
+    CamOsMutexLock(&stDrvStruct.stDeviceThread.stThreadMutex);
+    task = _MI_IPU_Track_Find(tgid);
+    if (task)
+    {
+        CAM_OS_LIST_ADD_TAIL(&chn_list->entry, &task->chn_list_head);
     }
     CamOsMutexUnlock(&stDrvStruct.stDeviceThread.stThreadMutex);
-    CamOsPrintf("no find matched task_list when get channel, pid=%d\n", tgid);
 
-    return -1;
+    if (!task)
+    {
+        CamOsMemRelease(chn_list);
+        CamOsPrintf("no find matched task_list when get channel, pid=%d\n", tgid);
+        return -1;
+    }
+
+    return 0;
 }
 
 static inline MI_S32 _MI_IPU_Track_Put_CHN(MI_IPU_CHN channel, pid_t tgid)
@@ -1529,30 +1543,26 @@ static inline MI_S32 _MI_IPU_Track_Put_CHN(MI_IPU_CHN channel, pid_t tgid)
     MI_IPU_CHN_List_t *chn_list;
 
     CamOsMutexLock(&stDrvStruct.stDeviceThread.stThreadMutex);
-    CAM_OS_LIST_FOR_EACH_ENTRY(task, &stDrvStruct.stDeviceThread.stThreadListHead, entry)
+    task = _MI_IPU_Track_Find(tgid);
+    if (!task)
     {
-        if (tgid == task->tgid)
-        {
-            CamOsMutexUnlock(&stDrvStruct.stDeviceThread.stThreadMutex);
+        CamOsMutexUnlock(&stDrvStruct.stDeviceThread.stThreadMutex);
+        CamOsPrintf("no find matched task_list when put channel, pid=%d\n", tgid);
+        return -1;
+    }
 
-            CamOsMutexLock(&task->chn_mutex);
-            CAM_OS_LIST_FOR_EACH_ENTRY(chn_list, &task->chn_list_head, entry)
-            {
-                if (channel == chn_list->channel)
-                {
-                    CAM_OS_LIST_DEL(&chn_list->entry);
-                    CamOsMutexUnlock(&task->chn_mutex);
-                    CamOsMemRelease(chn_list);
-                    return 0;
-                }
-            }
-            CamOsMutexUnlock(&task->chn_mutex);
-            CamOsPrintf("no find matched chn_list in task(%d) list\n", tgid);
-            return -1;
+    CAM_OS_LIST_FOR_EACH_ENTRY(chn_list, &task->chn_list_head, entry)
+    {
+        if (channel == chn_list->channel)
+        {
+            CAM_OS_LIST_DEL(&chn_list->entry);
+            CamOsMutexUnlock(&stDrvStruct.stDeviceThread.stThreadMutex);
+            CamOsMemRelease(chn_list);
+            return 0;
         }
     }
     CamOsMutexUnlock(&stDrvStruct.stDeviceThread.stThreadMutex);
-    CamOsPrintf("no find matched task_list when put channel, pid=%d\n", tgid);
+    CamOsPrintf("no find matched chn_list in task(%d) list\n", tgid);
 
     return -1;
 }
@@ -1562,25 +1572,30 @@ MI_S32 MI_IPU_TrackThreadInit(pid_t tgid)
     MI_S32         s32Ret = 0;
     MI_IPU_Task_t *task;
 
-    task = CamOsMemCalloc(1, sizeof(MI_IPU_Task_t));
-    if (!task)
-    {
-        CamOsPrintf("no enough memory to allocate track_task\n");
-        s32Ret = E_IPU_ERR_NO_MEMORY;
-    }
-    else
-    {
-        task->tgid = tgid;
-        CAM_OS_INIT_LIST_HEAD(&task->chn_list_head);
-        CamOsMutexInit(&task->chn_mutex);
-    }
-
     CamOsMutexLock(&stDrvStruct.stDeviceThread.stThreadMutex);
     mi_ipu_register();
     stDrvStruct.stDeviceThread.s32Threads++;
+
+    task = _MI_IPU_Track_Find(tgid);
+    if (!task)
+    {
+        task = CamOsMemCalloc(1, sizeof(MI_IPU_Task_t));
+        if (task)
+        {
+            task->tgid = tgid;
+            CAM_OS_INIT_LIST_HEAD(&task->chn_list_head);
+            CAM_OS_LIST_ADD_TAIL(&task->entry, &stDrvStruct.stDeviceThread.stThreadListHead);
+        }
+    }
+
     if (task)
     {
-        CAM_OS_LIST_ADD_TAIL(&task->entry, &stDrvStruct.stDeviceThread.stThreadListHead);
+        task->u32OpenCnt++;
+    }
+    else
+    {
+        CamOsPrintf("no enough memory to allocate track_task\n");
+        s32Ret = E_IPU_ERR_NO_MEMORY;
     }
     CamOsMutexUnlock(&stDrvStruct.stDeviceThread.stThreadMutex);
 
@@ -1594,38 +1609,39 @@ MI_S32 MI_IPU_TrackThreadExit(pid_t tgid)
     MI_IPU_CHN_List_t *tmp;
 
     CamOsMutexLock(&stDrvStruct.stDeviceThread.stThreadMutex);
-    CAM_OS_LIST_FOR_EACH_ENTRY(task, &stDrvStruct.stDeviceThread.stThreadListHead, entry)
+    task = _MI_IPU_Track_Find(tgid);
+    if (task && --task->u32OpenCnt)
     {
-        if (task->tgid == tgid)
-        {
-            CAM_OS_LIST_DEL(&task->entry);
-            CamOsMutexUnlock(&stDrvStruct.stDeviceThread.stThreadMutex);
-
-            CamOsMutexLock(&task->chn_mutex);
-            CAM_OS_LIST_FOR_EACH_ENTRY_SAFE(chn_list, tmp, &task->chn_list_head, entry)
-            {
-                CamOsPrintf("collect channel%u's resource\n", chn_list->channel);
-                MI_IPU_ThreadDestroyCHN(chn_list->channel);
-                CAM_OS_LIST_DEL(&chn_list->entry);
-                CamOsMemRelease(chn_list);
-            }
-            CamOsMutexUnlock(&task->chn_mutex);
-            CamOsMutexDestroy(&task->chn_mutex);
-
-            if (stDrvStruct.stDeviceLock.pid != tgid)
-            {
-                MI_IPU_IMPL_DeviceLock(tgid);
-            }
-            _MI_IPU_ThreadDestroyDevice(task);
-            MI_IPU_IMPL_DeviceUnlock();
-
-            CamOsMemRelease(task);
-            goto task_done;
-        }
+        stDrvStruct.stDeviceThread.s32Threads--;
+        CamOsMutexUnlock(&stDrvStruct.stDeviceThread.stThreadMutex);
+        return 0;
+    }
+    if (task)
+    {
+        CAM_OS_LIST_DEL(&task->entry);
     }
     CamOsMutexUnlock(&stDrvStruct.stDeviceThread.stThreadMutex);
 
-task_done:
+    if (task)
+    {
+        CAM_OS_LIST_FOR_EACH_ENTRY_SAFE(chn_list, tmp, &task->chn_list_head, entry)
+        {
+            CamOsPrintf("collect channel%u's resource\n", chn_list->channel);
+            MI_IPU_ThreadDestroyCHN(chn_list->channel);
+            CAM_OS_LIST_DEL(&chn_list->entry);
+            CamOsMemRelease(chn_list);
+        }
+
+        if (stDrvStruct.stDeviceLock.pid != tgid)
+        {
+            MI_IPU_IMPL_DeviceLock(tgid);
+        }
+        _MI_IPU_ThreadDestroyDevice(task);
+        MI_IPU_IMPL_DeviceUnlock();
+
+        CamOsMemRelease(task);
+    }
+
     CamOsMutexLock(&stDrvStruct.stDeviceThread.stThreadMutex);
     stDrvStruct.stDeviceThread.s32Threads--;
     mi_ipu_unregister();
