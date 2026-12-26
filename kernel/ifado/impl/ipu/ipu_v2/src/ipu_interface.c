@@ -1825,6 +1825,7 @@ MI_S32 MI_IPU_Init(ipu_dev_t **ppstIpuDev, IPU_Task_Struct_t **ppastTaskStruct, 
     for (i = 0; i < IPU_CORE_NUM; i++)
     {
         CamOsTsemInit(&stDrvStruct.stCoreSem.astVariablesem[i], 0);
+        CamOsTsemInit(&stDrvStruct.stCoreSem.astResumeSem[i], 0);
         CamOsTsemInit(&stDrvStruct.stCoreSem.astTaskSem[i], 0);
     }
 
@@ -1861,6 +1862,7 @@ MI_S32 MI_IPU_Deinit(ipu_dev_t **ppstIpuDev)
     for (i = 0; i < IPU_CORE_NUM; i++)
     {
         CamOsTsemDeinit(&stDrvStruct.stCoreSem.astVariablesem[i]);
+        CamOsTsemDeinit(&stDrvStruct.stCoreSem.astResumeSem[i]);
         CamOsTsemDeinit(&stDrvStruct.stCoreSem.astTaskSem[i]);
     }
 
