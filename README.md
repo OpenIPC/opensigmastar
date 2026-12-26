@@ -290,7 +290,7 @@ infinity6c: `mi.ko` builds from source, with no SigmaStar object in it. It has
 the same exports, parameters and data as SigmaStar's module, its functions were
 compared with SigmaStar's in an emulator, and it runs a sensor → VIF → ISP →
 scaler pipeline in qemu-bench's `ssc377d`
-([docs/infinity6c.md](docs/infinity6c.md)). Then 279 of SigmaStar's own bugs
+([docs/infinity6c.md](docs/infinity6c.md)). Then 280 of SigmaStar's own bugs
 were fixed ([list](docs/infinity6c-vendor-bugs.md)). It runs on an SSC377D
 camera with an IMX335 sensor. All 50 user-space libraries of the SDK and
 its nine static archives are built from source too and were compared with
