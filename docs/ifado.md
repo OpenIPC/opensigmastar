@@ -63,7 +63,7 @@ in SigmaStar's module: `insmod mi.ko common_init.g_ModParamPath=/etc/modparam.js
 ## Bugs fixed
 
 SigmaStar's module has many bugs. [ifado-vendor-bugs.md](ifado-vendor-bugs.md)
-lists what was found. 386 entries are fixed, five are open. Among the fixed
+lists what was found. 387 entries are fixed, five are open. Among the fixed
 ones:
 
 - wrong arguments from an application could write over kernel memory or stop
@@ -74,6 +74,8 @@ ones:
   started, and a process whose sensor delivered no frames could not end or be
   killed; both were seen on an SSC375A camera, the first fix
   was tested in QEMU only
+- a program that stopped or destroyed an encoder channel while it still held a
+  picture got no pictures from its next recordings
 - a sensor that asks for a 12 MHz clock got 72 MHz
 - a board without a sensor reset pin in its device tree had a data line of the
   second SD port switched instead

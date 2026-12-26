@@ -1283,6 +1283,14 @@ MI_S32 MI_VENC_IMPL_StartRecvPicEx(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC
             pstChnRes->bUseReceiveFrameCnt = FALSE;
             DBG_WRN(1369, "dev%u chn%u is already started.\n", VeDev, VeChn);
         }
+        if (pstChnRes->bPortsOff)
+        {
+            s32Ret = MI_VENC_CORE_EnableChannel(VeDev, VeChn);
+            if (s32Ret == MI_SUCCESS && pstChnRes->bBind && pstChnRes->eBindType == E_MI_SYS_BIND_TYPE_HW_RING && !pstChnRes->pstPrevChnRes)
+            {
+                pstChnRes->pstDevRes->u64SclRingChnBitmap |= 1ULL << pstChnRes->u8SclChnId;
+            }
+        }
         goto EXIT;
     }
 

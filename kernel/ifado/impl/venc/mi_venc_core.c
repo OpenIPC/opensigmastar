@@ -2890,6 +2890,7 @@ void MI_VENC_CORE_DisableChannel(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
     MI_S32                 s32Ret;
     MI_VENC_CORE_ChnRes_t *pstChnRes = MI_VENC_CORE_GetChnResHandle(VeDev, VeChn);
 
+    pstChnRes->bPortsOff = TRUE;
     s32Ret = g_mi_sys_internal_apis.mi_sys_DisableInputPort(pstChnRes->pstDevRes->hMiDev, VeChn, 0, 0, 1500);
     if (s32Ret)
     {
@@ -2915,16 +2916,17 @@ void MI_VENC_CORE_DisableChannel(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
     }
 }
 
-void MI_VENC_CORE_EnableChannel(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
+MI_S32 MI_VENC_CORE_EnableChannel(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
 {
     MI_S32                 s32Ret;
     MI_VENC_CORE_ChnRes_t *pstChnRes = MI_VENC_CORE_GetChnResHandle(VeDev, VeChn);
 
+    pstChnRes->bPortsOff = TRUE;
     s32Ret = g_mi_sys_internal_apis.mi_sys_EnableInputPort(pstChnRes->pstDevRes->hMiDev, VeChn, 0, 0);
     if (s32Ret)
     {
         DBG_WRN(3773, "dev%u chn%u unable enable input port err:0x%x\n", VeDev, VeChn, s32Ret);
-        return;
+        return s32Ret;
     }
     if (MI_VENC_CORE_IsH26xDevice(VeDev))
     {
@@ -2932,13 +2934,13 @@ void MI_VENC_CORE_EnableChannel(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
         if (s32Ret)
         {
             DBG_WRN(3782, "dev%u chn%u unable enable output port err:0x%x\n", VeDev, VeChn, s32Ret);
-            return;
+            return s32Ret;
         }
         s32Ret = g_mi_sys_internal_apis.mi_sys_EnableOutputPort(pstChnRes->pstDevRes->hMiDev, VeChn, 0, 1);
         if (s32Ret)
         {
             DBG_WRN(3789, "dev%u chn%u unable enable output port err:0x%x\n", VeDev, VeChn, s32Ret);
-            return;
+            return s32Ret;
         }
     }
     s32Ret = g_mi_sys_internal_apis.mi_sys_EnableChannel(pstChnRes->pstDevRes->hMiDev, VeChn);
@@ -2946,6 +2948,11 @@ void MI_VENC_CORE_EnableChannel(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
     {
         DBG_WRN(3797, "dev%u chn%u unable enable output err:0x%x\n", VeDev, VeChn, s32Ret);
     }
+    else
+    {
+        pstChnRes->bPortsOff = FALSE;
+    }
+    return s32Ret;
 }
 
 MI_S32 MI_VENC_CORE_EnableSliceIrq(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)

@@ -448,6 +448,7 @@ struct MI_VENC_CORE_ChnRes_s
     CamOsTimer_t monitor_timer;
     MI_BOOL bOwnerExit;
     MI_VENC_CORE_TaskInfo_t stDropTaskInfo;
+    MI_BOOL bPortsOff;
 };
 
 typedef struct MI_VENC_CORE_ChnRes_s MI_VENC_CORE_ChnRes_t;
@@ -695,7 +696,7 @@ MI_S32 MI_VENC_CORE_DestroyDevice(MI_VENC_DEV VeDev);
 
 MI_S32 MI_VENC_CORE_DeinitDevInChannel(MI_VENC_DEV u32DevId);
 
-void MI_VENC_CORE_EnableChannel(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn);
+MI_S32 MI_VENC_CORE_EnableChannel(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn);
 
 void MI_VENC_CORE_DisableChannel(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn);
 
