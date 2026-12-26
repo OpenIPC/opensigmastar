@@ -210,7 +210,7 @@ MI_S32 MI_IPU_IMPL_GetChannelId(MI_IPU_CHN *ptChnId, pid_t tgid)
     CamOsMutexLock(&stDrvStruct.stChnIdMutex);
     for (id = 0; id < MI_IPU_MAX_CHN; id++)
     {
-        if (!stDrvStruct.baChnBeUsed[id])
+        if (!stDrvStruct.baChnBeUsed[id] && !stDrvStruct.pastCHN[id])
         {
             stDrvStruct.baChnBeUsed[id]  = TRUE;
             stDrvStruct.as32ChnOwner[id] = tgid;
