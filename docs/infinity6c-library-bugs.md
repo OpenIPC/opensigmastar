@@ -196,6 +196,7 @@ fix would change what a correct program sees today.
 | ao | `MI_AO_GetLatency`, `MI_AO_GetIfVolume` | returned success without setting a value |
 | venc | `MI_VENC_StopRecvPic` | gave up after 1 second with a busy error; the driver needs 1.3 seconds to drop a frame that stopped arriving, for example when the sensor changes its frame rate |
 | venc | `MI_VENC_ReleaseStream` | released records behind the end of the frame when `u32PackCount` was larger than the number of packets, and then did not give the frame back; the stop returned "busy" and the next recording got no pictures |
+| venc | `MI_VENC_DestroyChn` | destroyed the locks of the channel also when the driver was busy and kept it; trying again failed, and then waited forever |
 
 ## Kept
 

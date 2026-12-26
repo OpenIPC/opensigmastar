@@ -375,6 +375,10 @@ MI_S32 MI_VENC_DestroyChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
     }
     s32Ret = MI_SYSCALL(MI_SOC_ID(VeDev), MI_VENC_DESTROY_CHN, &stDestroyChn);
     CamOsMutexUnlock(&g_astUsrChnInfo[VeDev][VeChn].stMutex);
+    if (s32Ret == MI_ERR_VENC_BUSY)
+    {
+        return s32Ret;
+    }
     CamOsMutexDestroy(&g_astUsrChnInfo[VeDev][VeChn].stFrameHistoMutex);
     CamOsMutexDestroy(&g_astUsrChnInfo[VeDev][VeChn].stCustomMapMutex);
     CamOsMutexDestroy(&g_astUsrChnInfo[VeDev][VeChn].stMutex);
