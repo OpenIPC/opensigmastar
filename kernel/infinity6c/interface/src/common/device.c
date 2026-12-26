@@ -365,6 +365,7 @@ static long MI_DEVICE_Ioctl(struct file *filp, unsigned int cmd, unsigned long p
 }
 
 static const struct file_operations fops = {
+    .owner          = THIS_MODULE,
     .llseek         = noop_llseek,
     .unlocked_ioctl = MI_DEVICE_Ioctl,
     .open           = MI_DEVICE_Open,

@@ -1,3 +1,4 @@
+#include <linux/module.h>
 #include <linux/kernel.h>
 #include <linux/fs.h>
 #include <linux/miscdevice.h>
@@ -76,6 +77,7 @@ struct miscdevice g_stVifDev;
 struct device *g_pstSysFsDev[1];
 
 struct file_operations g_stVifFOps = {
+    .owner = THIS_MODULE,
     .read = _VifFRead,
     .write = _VifFWrite,
     .unlocked_ioctl = _VifIoctl,
