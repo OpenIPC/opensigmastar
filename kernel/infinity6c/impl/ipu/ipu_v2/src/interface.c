@@ -66,6 +66,7 @@ static inline MI_S32 _MI_IPU_Track_Put_CHN(MI_IPU_CHN channel, pid_t tgid);
 static MI_IPU_drv_struct stDrvStruct;
 static MI_IPU_drv_struct *pstDrvStruct = &stDrvStruct;
 static CamOsRwsem_t       astChnRwsem[IPU_MAX_CHN_NUM];
+static pid_t              atChnOwner[IPU_MAX_CHN_NUM];
 
 int perfMonitor;
 module_param(perfMonitor, int, 0644);
@@ -186,8 +187,9 @@ MI_S32 MI_IPU_IMPL_GetChannelId(MI_IPU_CHN *ptChnId, pid_t tgid)
         if (!stDrvStruct.baChnBeUsed[id])
         {
             stDrvStruct.baChnBeUsed[id] = TRUE;
+            atChnOwner[id]              = tgid;
             *ptChnId                    = id;
-            _MI_IPU_Track_Get_CHN(id, current->tgid);
+            _MI_IPU_Track_Get_CHN(id, tgid);
             s32Ret = 0;
             break;
         }
@@ -197,9 +199,20 @@ MI_S32 MI_IPU_IMPL_GetChannelId(MI_IPU_CHN *ptChnId, pid_t tgid)
     return s32Ret;
 }
 
+static MI_S32 _MI_IPU_CheckOwner(MI_U32 u32ChnId, pid_t tgid)
+{
+    if (stDrvStruct.baChnBeUsed[u32ChnId] && atChnOwner[u32ChnId] != tgid)
+    {
+        CamOsPrintf("channel%u belongs to process %d, not to %d\n", u32ChnId, atChnOwner[u32ChnId], tgid);
+        return E_IPU_ERR_CHN_INVALID;
+    }
+
+    return 0;
+}
+
 MI_S32 MI_IPU_IMPL_PutChannelId(MI_IPU_CHN *ptChnId, pid_t tgid)
 {
-    MI_S32 s32Ret = 0;
+    MI_S32 s32Ret;
 
     if (*ptChnId >= IPU_MAX_CHN_NUM)
     {
@@ -208,20 +221,22 @@ MI_S32 MI_IPU_IMPL_PutChannelId(MI_IPU_CHN *ptChnId, pid_t tgid)
 
     CamOsRwsemDownWrite(&astChnRwsem[*ptChnId]);
     CamOsMutexLock(&stDrvStruct.stChnIdMutex);
-    if (!stDrvStruct.baChnBeUsed[*ptChnId])
+    s32Ret = _MI_IPU_CheckOwner(*ptChnId, tgid);
+    if (!s32Ret && !stDrvStruct.baChnBeUsed[*ptChnId])
     {
         CamOsPrintf("channel%u is not exist\n", *ptChnId);
         s32Ret = E_IPU_ERR_CHN_NOT_EXIST;
     }
-    else if (stDrvStruct.pastCHN[*ptChnId])
+    else if (!s32Ret && stDrvStruct.pastCHN[*ptChnId])
     {
         CamOsPrintf("channel%u is not destroyed yet\n", *ptChnId);
         s32Ret = E_IPU_ERR_CHN_EXIST;
     }
-    else
+
+    if (!s32Ret)
     {
         stDrvStruct.baChnBeUsed[*ptChnId] = FALSE;
-        _MI_IPU_Track_Put_CHN(*ptChnId, current->tgid);
+        _MI_IPU_Track_Put_CHN(*ptChnId, tgid);
     }
     CamOsMutexUnlock(&stDrvStruct.stChnIdMutex);
     CamOsRwsemUpWrite(&astChnRwsem[*ptChnId]);
@@ -656,7 +671,7 @@ static MI_S32 _MI_IPU_CreateChannel(MI_IPU_Model_Info_t *pstInfo)
     return 0;
 }
 
-MI_S32 MI_IPU_IMPL_CreateCHN(MI_IPU_Model_Info_t *pstInfo)
+MI_S32 MI_IPU_IMPL_CreateCHN(MI_IPU_Model_Info_t *pstInfo, pid_t tgid)
 {
     MI_U32 u32ChnId = pstInfo->u8ChnId;
     MI_S32 s32Ret;
@@ -668,7 +683,11 @@ MI_S32 MI_IPU_IMPL_CreateCHN(MI_IPU_Model_Info_t *pstInfo)
     }
 
     CamOsRwsemDownWrite(&astChnRwsem[u32ChnId]);
-    s32Ret = _MI_IPU_CreateChannel(pstInfo);
+    s32Ret = _MI_IPU_CheckOwner(u32ChnId, tgid);
+    if (!s32Ret)
+    {
+        s32Ret = _MI_IPU_CreateChannel(pstInfo);
+    }
     CamOsRwsemUpWrite(&astChnRwsem[u32ChnId]);
 
     return s32Ret;
@@ -724,7 +743,7 @@ static MI_S32 _MI_IPU_DestroyChannel(MI_U32 u32ChnId)
     return 0;
 }
 
-MI_S32 MI_IPU_IMPL_DestroyCHN(MI_IPU_CHN *pu32ChnId)
+MI_S32 MI_IPU_IMPL_DestroyCHN(MI_IPU_CHN *pu32ChnId, pid_t tgid)
 {
     MI_S32 s32Ret;
 
@@ -735,7 +754,11 @@ MI_S32 MI_IPU_IMPL_DestroyCHN(MI_IPU_CHN *pu32ChnId)
     }
 
     CamOsRwsemDownWrite(&astChnRwsem[*pu32ChnId]);
-    s32Ret = _MI_IPU_DestroyChannel(*pu32ChnId);
+    s32Ret = _MI_IPU_CheckOwner(*pu32ChnId, tgid);
+    if (!s32Ret)
+    {
+        s32Ret = _MI_IPU_DestroyChannel(*pu32ChnId);
+    }
     CamOsRwsemUpWrite(&astChnRwsem[*pu32ChnId]);
 
     return s32Ret;
@@ -777,7 +800,7 @@ static MI_S32 _MI_IPU_CheckTensorAddr(MI_IPU_InOutTensorVector_t *pstVector)
     return 0;
 }
 
-MI_S32 MI_IPU_IMPL_Invoke(MI_IPU_InOutTensorVector_t *pstVector)
+MI_S32 MI_IPU_IMPL_Invoke(MI_IPU_InOutTensorVector_t *pstVector, pid_t tgid)
 {
     MI_BOOL                     bVaild;
     MI_S32                      s32Ret;
@@ -874,7 +897,11 @@ MI_S32 MI_IPU_IMPL_Invoke(MI_IPU_InOutTensorVector_t *pstVector)
     }
 
     CamOsRwsemDownRead(&astChnRwsem[stVector.u32Chn]);
-    s32Ret = _MI_IPU_CheckChannel(stVector.u32Chn);
+    s32Ret = _MI_IPU_CheckOwner(stVector.u32Chn, tgid);
+    if (!s32Ret)
+    {
+        s32Ret = _MI_IPU_CheckChannel(stVector.u32Chn);
+    }
     if (!s32Ret)
     {
         s32Ret = _MI_IPU_CheckTensorAddr(&stVector);

@@ -30,11 +30,11 @@ MI_S32 MI_IPU_IMPL_ResetDev(MI_U32 u32ResetIpu);
 
 MI_S32 MI_IPU_IMPL_RecoverDevStat(MI_U32 u32ResetIpu);
 
-MI_S32 MI_IPU_IMPL_CreateCHN(MI_IPU_Model_Info_t *pstInfo);
+MI_S32 MI_IPU_IMPL_CreateCHN(MI_IPU_Model_Info_t *pstInfo, pid_t tgid);
 
-MI_S32 MI_IPU_IMPL_DestroyCHN(MI_IPU_CHN *pu32ChnId);
+MI_S32 MI_IPU_IMPL_DestroyCHN(MI_IPU_CHN *pu32ChnId, pid_t tgid);
 
-MI_S32 MI_IPU_IMPL_Invoke(MI_IPU_InOutTensorVector_t *pstVector);
+MI_S32 MI_IPU_IMPL_Invoke(MI_IPU_InOutTensorVector_t *pstVector, pid_t tgid);
 
 MI_S32 MI_IPU_IMPL_SetLibVer(MI_IPU_LibVer_t *pstLibVer);
 
