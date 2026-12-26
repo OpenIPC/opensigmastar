@@ -193,6 +193,7 @@ Locations are relative to `kernel/ifado/`.
 | A | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_StartRecvPicEx` | A stop that ends with "busy" has already switched off the ports of the channel, but the channel still counts as started. The next start does nothing and no more pictures come. |  |
 | B | fixed | `impl/venc/mi_venc_impl.c` StopRecvPic, DestroyChn, `impl/venc/mi_venc_core.c` `_MI_VENC_CORE_StopMiDevice` | The waits for a running picture end at once when a signal is pending, as after `kill -9`, so their time limits do not hold. | no device stayed behind because of this in QEMU, also not with an encoder that never finishes |
 | B | fixed | `impl/venc/mi_venc_pass.c` | The time of a dropped picture goes into the average encoding time. The time limit is made from that average, so it grows with every picture that the encoder does not finish. |  |
+| A | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_DeInit` | A device that cannot be stopped at the last exit keeps its thread, and unloading the module then crashes the kernel. A device with more than one user is not stopped at the last exit. | seen in QEMU with a failure built into the driver; the module now refuses to be unloaded until a later exit has stopped the device |
 
 ## SYS
 

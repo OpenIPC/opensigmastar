@@ -1,3 +1,4 @@
+#include <linux/module.h>
 #include "cam_os_wrapper.h"
 #include "cam_os_util_list.h"
 #include "mi_common_datatype.h"
@@ -245,7 +246,8 @@ MI_S32 MI_VENC_IMPL_DeInitDev(MI_VENC_DEV VeDev)
 
 void MI_VENC_IMPL_DeInit(void)
 {
-    MI_U8 i;
+    MI_U8   i;
+    MI_BOOL bLive = FALSE;
 
     CamOsTsemDown(&g_stModRes.semLock);
     if (--g_stModRes.u32InitCnt)
@@ -258,10 +260,30 @@ void MI_VENC_IMPL_DeInit(void)
         CamOsTsemUp(&g_stModRes.semLock);
         for (i = 0; i < MI_VENC_MAX_DEV_NUM; i++)
         {
-            MI_VENC_IMPL_DeInitDev(i);
+            while (MI_VENC_IMPL_DeInitDev(i) == MI_ERR_VENC_EXIST)
+            {
+            }
         }
         CamOsTsemDown(&g_stModRes.semLock);
         g_stModRes.bQuit = FALSE;
+        for (i = 0; i < MI_VENC_MAX_DEV_NUM; i++)
+        {
+            if (g_stModRes.u8InitDev[i])
+            {
+                DBG_ERR(262, "dev%u is still in use, the module stays loaded\n", i);
+                g_stModRes.bCreateDevInChannel[i] = FALSE;
+                bLive = TRUE;
+            }
+        }
+        if (bLive && !g_stModRes.bModuleHeld)
+        {
+            __module_get(THIS_MODULE);
+        }
+        else if (!bLive && g_stModRes.bModuleHeld)
+        {
+            module_put(THIS_MODULE);
+        }
+        g_stModRes.bModuleHeld = bLive;
         CamOsPrintf("\0015[MI_VENC] DeInit\n");
     }
     CamOsTsemUp(&g_stModRes.semLock);

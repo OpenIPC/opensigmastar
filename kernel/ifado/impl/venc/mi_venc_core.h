@@ -561,6 +561,7 @@ struct MI_VENC_CORE_ModRes_s
     MI_U8 u8InitDev[10];
     MI_VENC_CORE_DevRes_t *pastDevRes[10];
     MI_BOOL bCreateDevInChannel[10];
+    MI_BOOL bModuleHeld;
 };
 
 typedef struct MI_VENC_CORE_ModRes_s MI_VENC_CORE_ModRes_t;
