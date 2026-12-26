@@ -30,6 +30,7 @@ fix would change what a correct program sees today.
 | ai | `SetGain`, `SetMute` | more than 8 values overflowed the stack |
 | ai | `Read` | false "buffer lost" warnings; a division by zero and a lost buffer when the buffer information call failed |
 | ai | `EnableChnGroup` | reported success without a file descriptor for the channel, so every `Read` failed |
+| ai | `DisableChnGroup` | buffers that were read but not released stayed with the kernel until the process ended; with all of them held, `Read` got no more data after the next `EnableChnGroup`. Tested in QEMU only |
 | ai | `DisableChnGroup`, dump files | leaked list entries and files, closed files that were not open |
 | ai | `Read` | held the channel lock while waiting, so `ReleaseData` and `DisableChnGroup` waited too, maybe for ever. In ours `DisableChnGroup` ends the wait and `Read` returns `MI_AI_ERR_NOT_ENABLED` |
 | ai | `EnableChnGroup` | a second call lost the buffers held |

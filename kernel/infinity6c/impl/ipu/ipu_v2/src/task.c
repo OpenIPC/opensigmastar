@@ -622,7 +622,7 @@ static inline void _MI_IPU_ResumeTaskEntity(MI_U32 u32DevId)
     MI_IPU_DevInfo_t *pstDevInfo = &pgstDrvStruct->stDevInfo;
 
     CAM_OS_WRITE_ONCE(pstDevInfo->abResumeTask[u32DevId], FALSE);
-    _MI_IPU_Resume_UpdateVariable(u32DevId);
+    CamOsTsemUp(&pgstDrvStruct->stCoreSem.astResumeSem[u32DevId]);
 }
 
 static void _MI_IPU_Suspend_IpuTask(MI_U32 u32DevId)
@@ -1152,7 +1152,6 @@ MI_S32 MI_IPU_PostTask(MI_IPU_InOutTensorVector_t *pstVector, void *pInvokeGrp, 
     MI_IPU_TensorInternal_t *    pstIO;
     MI_IPU_TensorInternal_Lfw_t *pstTaskTensor;
     MI_U32                       u32StackAddr;
-    MI_U32                       u32LockCore;
     MI_U32                       u32CoreMask;
     MI_U32                       u32OfflineAddr;
     MI_IPU_Invoke_t *            pstInvokeGrp = pInvokeGrp;
@@ -1181,10 +1180,6 @@ restart:
 wait_schedule:
     CamOsTsemDown(&stCurrTask.stTsem);
     pstCurInvoke = &pstInvokeGrp[u32PostCnt];
-    u32LockCore  = 0;
-
-next_task:
-    CAM_OS_WRITE_ONCE(u32WakeupCnt, 1);
 
     MI_IPU_DevInUse_Lock(E_DevInUse_Invoke);
 
@@ -1223,50 +1218,50 @@ next_task:
         return E_IPU_ERR_NO_AVAILABLE_IPU;
     }
 
-    u32Choose = 0;
-    if (!u32LockCore)
+    u32Choose          = 0;
+    bVariableAvailable = TRUE;
+    if (get_core_mask_of_queue(pst_task_rq) & u32CoreMask)
     {
-        bVariableAvailable = TRUE;
-        if (get_core_mask_of_queue(pst_task_rq) & u32CoreMask)
+        u32Choose = IPU_CORE_NUM;
+    }
+    else if (!pstVector->u32VariableSize
+             && pstDrvDevInfo->au32MaxVariableSize[0] < pstCHN->u32NonStackSize + pstCHN->u32StackSize)
+    {
+        u32Choose          = IPU_CORE_NUM;
+        bVariableAvailable = FALSE;
+    }
+
+    if (u32Choose == IPU_CORE_NUM)
+    {
+        MI_IPU_DevInUse_Unlock(E_DevInUse_Invoke);
+        if (!bVariableAvailable)
         {
-            u32Choose = IPU_CORE_NUM;
-        }
-        else if (!pstVector->u32VariableSize
-                 && pstDrvDevInfo->au32MaxVariableSize[0] < pstCHN->u32NonStackSize + pstCHN->u32StackSize)
-        {
-            u32Choose          = IPU_CORE_NUM;
-            bVariableAvailable = FALSE;
+            dequeue_task(pst_task_rq, &stCurrTask);
+            return E_IPU_ERR_VARIABLE_SIZE;
         }
 
-        if (u32Choose == IPU_CORE_NUM)
+        if (wake_up_first_task(pst_task_rq, &stCurrTask))
         {
-            MI_IPU_DevInUse_Unlock(E_DevInUse_Invoke);
-            if (!bVariableAvailable)
-            {
-                dequeue_task(pst_task_rq, &stCurrTask);
-                return E_IPU_ERR_VARIABLE_SIZE;
-            }
-
-            if (wake_up_first_task(pst_task_rq, &stCurrTask))
-            {
-                give_up_task(pst_task_rq, &stCurrTask);
-            }
-            goto wait_schedule;
+            give_up_task(pst_task_rq, &stCurrTask);
         }
+        goto wait_schedule;
+    }
 
-        s32QueueStatus = update_core_stat_of_queue(pst_task_rq, u32Choose, 1);
-        if (s32QueueStatus & CORE_STAT_SUSPEND)
+    s32QueueStatus = update_core_stat_of_queue(pst_task_rq, u32Choose, 1);
+    if (s32QueueStatus & CORE_STAT_SUSPEND)
+    {
+        MI_IPU_DevInUse_Unlock(E_DevInUse_Invoke);
+        if (wake_up_next_task(pst_task_rq, u32Choose, 0, &stCurrTask))
         {
-            MI_IPU_DevInUse_Unlock(E_DevInUse_Invoke);
-            if (wake_up_next_task(pst_task_rq, u32Choose, 0, &stCurrTask))
-            {
-                give_up_task(pst_task_rq, &stCurrTask);
-            }
-            goto wait_schedule;
+            give_up_task(pst_task_rq, &stCurrTask);
         }
+        goto wait_schedule;
     }
 
     MI_IPU_DevInUse_Unlock(E_DevInUse_Invoke);
+
+next_task:
+    CAM_OS_WRITE_ONCE(u32WakeupCnt, 1);
 
     pstLfwDev  = g_pstLfwDev[u32Choose];
     pstDevInfo = pastDevInfo[u32Choose];
@@ -1451,7 +1446,6 @@ next_task:
             CamOsPrintf("Error: ipu timeout when wait previous batch task, timeout ipu:0x%x ", u32Ipu);
         }
 
-        MI_IPU_DevInUse_Lock(E_DevInUse_ProcessErr);
         for (i = 0; i < IPU_CORE_NUM; i++)
         {
             if (u32Ipu & (1 << i))
@@ -1467,7 +1461,6 @@ next_task:
                 }
             }
         }
-        MI_IPU_DevInUse_Unlock(E_DevInUse_ProcessErr);
 
         MI_IPU_SaveDevPower(u32Ipu);
 
@@ -1585,7 +1578,7 @@ next_task:
         {
             _MI_IPU_Need_ResumeTaskEntity(u32Choose);
             _MI_IPU_Resume_UpdateVariable(u32Choose);
-            _MI_IPU_Suspend_UpdateVariable(u32Choose);
+            CamOsTsemDown(&pgstDrvStruct->stCoreSem.astResumeSem[u32Choose]);
         }
         if (s32QueueStatus & CORE_STAT_OFFLINE)
         {
@@ -1597,7 +1590,6 @@ next_task:
         }
 
         pstCurInvoke++;
-        u32LockCore = u32CoreMask;
         goto next_task;
     }
 
