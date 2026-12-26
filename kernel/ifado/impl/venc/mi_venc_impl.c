@@ -1,3 +1,4 @@
+#include <linux/module.h>
 #include "cam_os_wrapper.h"
 #include "cam_os_util_list.h"
 #include "mi_common_datatype.h"
@@ -245,7 +246,8 @@ MI_S32 MI_VENC_IMPL_DeInitDev(MI_VENC_DEV VeDev)
 
 void MI_VENC_IMPL_DeInit(void)
 {
-    MI_U8 i;
+    MI_U8   i;
+    MI_BOOL bLive = FALSE;
 
     CamOsTsemDown(&g_stModRes.semLock);
     if (--g_stModRes.u32InitCnt)
@@ -258,10 +260,30 @@ void MI_VENC_IMPL_DeInit(void)
         CamOsTsemUp(&g_stModRes.semLock);
         for (i = 0; i < MI_VENC_MAX_DEV_NUM; i++)
         {
-            MI_VENC_IMPL_DeInitDev(i);
+            while (MI_VENC_IMPL_DeInitDev(i) == MI_ERR_VENC_EXIST)
+            {
+            }
         }
         CamOsTsemDown(&g_stModRes.semLock);
         g_stModRes.bQuit = FALSE;
+        for (i = 0; i < MI_VENC_MAX_DEV_NUM; i++)
+        {
+            if (g_stModRes.u8InitDev[i])
+            {
+                DBG_ERR(262, "dev%u is still in use, the module stays loaded\n", i);
+                g_stModRes.bCreateDevInChannel[i] = FALSE;
+                bLive = TRUE;
+            }
+        }
+        if (bLive && !g_stModRes.bModuleHeld)
+        {
+            __module_get(THIS_MODULE);
+        }
+        else if (!bLive && g_stModRes.bModuleHeld)
+        {
+            module_put(THIS_MODULE);
+        }
+        g_stModRes.bModuleHeld = bLive;
         CamOsPrintf("\0015[MI_VENC] DeInit\n");
     }
     CamOsTsemUp(&g_stModRes.semLock);
@@ -995,6 +1017,8 @@ MI_S32 MI_VENC_IMPL_DupChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
     return MI_SUCCESS;
 }
 
+static MI_S32 _MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32 *pu32PendingCnt, MI_BOOL bIgnoreHeld);
+
 MI_S32 MI_VENC_IMPL_DestroyChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
 {
     MI_S32                    s32Ret = MI_SUCCESS;
@@ -1046,10 +1070,10 @@ MI_S32 MI_VENC_IMPL_DestroyChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
     {
         do
         {
-            s32Ret = MI_VENC_IMPL_StopRecvPic(VeDev, VeChn, NULL);
+            s32Ret = _MI_VENC_IMPL_StopRecvPic(VeDev, VeChn, NULL, TRUE);
             if (s32Ret == MI_ERR_VENC_BUSY)
             {
-                CamOsMsSleepInterruptible(10);
+                CamOsMsSleep(10);
             }
             else
             {
@@ -1281,6 +1305,14 @@ MI_S32 MI_VENC_IMPL_StartRecvPicEx(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC
             pstChnRes->bUseReceiveFrameCnt = FALSE;
             DBG_WRN(1369, "dev%u chn%u is already started.\n", VeDev, VeChn);
         }
+        if (pstChnRes->bPortsOff)
+        {
+            s32Ret = MI_VENC_CORE_EnableChannel(VeDev, VeChn);
+            if (s32Ret == MI_SUCCESS && pstChnRes->bBind && pstChnRes->eBindType == E_MI_SYS_BIND_TYPE_HW_RING && !pstChnRes->pstPrevChnRes)
+            {
+                pstChnRes->pstDevRes->u64SclRingChnBitmap |= 1ULL << pstChnRes->u8SclChnId;
+            }
+        }
         goto EXIT;
     }
 
@@ -1393,7 +1425,7 @@ EXIT:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32 *pu32PendingCnt)
+static MI_S32 _MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32 *pu32PendingCnt, MI_BOOL bIgnoreHeld)
 {
     MI_S32                    s32Ret = MI_SUCCESS;
     MI_VENC_CORE_ChnRes_t    *pstChnRes;
@@ -1465,7 +1497,7 @@ MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32 *pu
                 return MI_ERR_VENC_NOTREADY;
             }
             refCnt = CamOsAtomicRead(&pstChnRes->StreamRefCnt);
-            if (refCnt <= 0 && !stChnBufInfo.au16InputPortBufPendingCnt[0] && !CamOsAtomicRead(&pstChnRes->stAtomTaskCnt))
+            if ((bIgnoreHeld || refCnt <= 0) && !stChnBufInfo.au16InputPortBufPendingCnt[0] && !CamOsAtomicRead(&pstChnRes->stAtomTaskCnt))
             {
                 break;
             }
@@ -1480,7 +1512,7 @@ MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32 *pu
                 return MI_ERR_VENC_BUSY;
             }
             u32CheckTime += 100;
-            CamOsMsSleepInterruptible(100);
+            CamOsMsSleep(100);
             if (u32CheckTime >= 2000)
             {
                 DBG_WRN(1614, "Dev%u Chn%d stop failed, BufPendingCnt:%u StreamCnt:%u WorkingTask:%u\n", VeDev, VeChn,
@@ -1560,6 +1592,11 @@ MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32 *pu
     MI_VENC_DEBUG_StartRecordStatTimeIntvl(pstChnRes->pstDevRes->u32DevId, pstChnRes->u32ChnId, E_MI_VENC_FLOW_ID_STOP_TO_START);
     MI_VENC_CORE_PmTrySleep(VeDev);
     return s32Ret;
+}
+
+MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32 *pu32PendingCnt)
+{
+    return _MI_VENC_IMPL_StopRecvPic(VeDev, VeChn, pu32PendingCnt, FALSE);
 }
 
 MI_S32 MI_VENC_IMPL_Query(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnStat_t *pstStat)
