@@ -10,7 +10,7 @@ paths, debug output, cosmetic, dead code) are listed and still open. Status:
 - deferred: real, but the fix needs a design decision (reason given)
 - open: not fixed (severity 4-6)
 
-Totals, all tables: deferred 8, fixed 417, open 391, skipped 31, not a bug 2
+Totals, all tables: deferred 8, fixed 418, open 391, skipped 31, not a bug 2
 
 Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common/`).
 
@@ -366,6 +366,7 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 2 | fixed | `mi_venc/mi_venc_impl_2.inc` | `MI_VENC_IMPL_SetMaxStreamCnt` accepts counts below 2, which only the library refuses; with 0 the first start of the channel ends in BUG() | crash | bad argument |
 | 3 | fixed | `mi_venc/mi_venc_impl_2.inc` | `MI_VENC_IMPL_DestroyChn` waits for pictures the application still holds, gives up after a second and leaves the channel; the next recording on it gets no pictures | no pictures | channel destroyed with a picture held |
 | 3 | fixed | `mi_venc/mi_venc_impl_2.inc` | `MI_VENC_IMPL_StopRecvPic` disables the ports before it returns busy; `MI_VENC_IMPL_StartRecvPicEx` then only finds the channel started and returns success with the ports off | no pictures | start after a stop with a picture held |
+| 4 | fixed | `mi_venc/mi_venc_impl.c` | `_MI_VENC_DequeueInputTask` adds the time of pictures that were dropped or cut off by the time limit to the smoothed encoding time, and the limit is twice that value | a stalled encoder is noticed later each time | source below 8 fps, error path |
 
 ## mi_vif
 
