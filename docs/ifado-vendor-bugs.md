@@ -406,6 +406,7 @@ Locations are relative to `kernel/ifado/`.
 | A | fixed | `impl/ipu/ipu_v2/src/ipu_interface.c`, create a channel, run | The addresses of the model, its commands and the tensors go to the hardware unchecked. | they have to lie in an MMA heap, like the variable buffer |
 | B | fixed | `impl/ipu/ipu_v2/src/ipu_interface.c` | A process can release, destroy or run the channel of another one. | "permission denied", as `MI_IPU_DupCHN` answers |
 | B | fixed | `impl/ipu/ipu_v2/src/ipu_interface.c`, GetChannelId | After a new start of the device the number of a live channel is given out again. |  |
+| A | fixed | `impl/ipu/ipu_v2/src/ipu_interface.c`, run | The batch type of a job is not compared with the number of types that the model has. For a type that is missing the IPU starts with commands at address 0. | such a job returns an error |
 | C | fixed | `impl/ipu/ipu_v2/src/ifado/share/public/hal_ipu_log_public.c` | The log file reads behind the end of its text. |  |
 | C | fixed | `linux/init/ipu/ipu_init.c` | The clock and its device tree node are not given back when the module is unloaded. |  |
 

@@ -704,9 +704,10 @@ MI_S32 MI_IPU_IMPL_CreateCHN(MI_IPU_Model_Info_t *pstInfo, pid_t tgid)
         pstModelInfo->au32MmuCfgSize[i]     = pstInfo->au32MmuCfgSize[i];
     }
 
-    pstCHN->u32NonStackSize  = pstInfo->u32NonStackSize;
-    pstCHN->u32NonStackAlign = pstInfo->u32NonStackAlign;
-    pstCHN->u32StackSize     = pstInfo->u32StackSize;
+    pstCHN->u32TotalBatchTypes = pstInfo->u32TotalBatchTypes;
+    pstCHN->u32NonStackSize    = pstInfo->u32NonStackSize;
+    pstCHN->u32NonStackAlign   = pstInfo->u32NonStackAlign;
+    pstCHN->u32StackSize       = pstInfo->u32StackSize;
 
     if (pstInfo->pstCHNShare)
         pstCHN->s32SharedOwnerTgid = tgid;
@@ -870,8 +871,7 @@ static MI_S32 _MI_IPU_CheckTensorCount(MI_IPU_InOutTensorVector_t *pstVector)
         if (!u32Tasks)
             continue;
 
-        if (pstVector->au32InputTensorCnt[i] > IPU_TENSOR_MAX || pstVector->au32OutputTensorCnt[i] > IPU_TENSOR_MAX
-            || pstVector->au32BatchModeIndex[i] >= IPU_BATCH_MAX)
+        if (pstVector->au32InputTensorCnt[i] > IPU_TENSOR_MAX || pstVector->au32OutputTensorCnt[i] > IPU_TENSOR_MAX)
             return -1;
         u32Tensors = pstVector->au32InputTensorCnt[i] + pstVector->au32OutputTensorCnt[i];
         if (u32Tensors > IPU_TENSOR_MAX)
@@ -887,6 +887,23 @@ static MI_S32 _MI_IPU_CheckTensorCount(MI_IPU_InOutTensorVector_t *pstVector)
         return -1;
     if (u64TensorCnt != pstVector->u32TotalInputTensors + pstVector->u32TotalOutputTensors)
         return -1;
+
+    return 0;
+}
+
+static MI_S32 _MI_IPU_CheckBatchType(MI_IPU_InOutTensorVector_t *pstVector)
+{
+    MI_U32 u32BatchTypes = stDrvStruct.pastCHN[pstVector->u32Chn]->u32TotalBatchTypes;
+    int    i;
+
+    for (i = 0; i < IPU_BATCH_MAX; i++)
+    {
+        if (pstVector->au32BatchGroup[i] && pstVector->au32BatchModeIndex[i] >= u32BatchTypes)
+        {
+            CamOsPrintf("Error: channel%u has %u batch types, not type %u\n", pstVector->u32Chn, u32BatchTypes, pstVector->au32BatchModeIndex[i]);
+            return E_IPU_ERR_BATCH_TYPE_NUM;
+        }
+    }
 
     return 0;
 }
@@ -1001,6 +1018,8 @@ MI_S32 MI_IPU_IMPL_Invoke(MI_IPU_InOutTensorVector_t *pstVector, pid_t tgid)
 
     CamOsRwsemDownRead(&stDrvStruct.astChnResRWsem[pstVector->u32Chn]);
     s32Ret = _MI_IPU_CheckChannel(pstVector->u32Chn);
+    if (!s32Ret)
+        s32Ret = _MI_IPU_CheckBatchType(&stVector);
     if (!s32Ret)
         s32Ret = _MI_IPU_CheckTensorAddr(&stVector);
     if (!s32Ret)
