@@ -203,7 +203,8 @@ static MI_S32 _MI_IPU_CheckOwner(MI_IPU_CHN u32ChnId, pid_t tgid)
 
 MI_S32 MI_IPU_IMPL_GetChannelId(MI_IPU_CHN *ptChnId, pid_t tgid)
 {
-    int id;
+    MI_S32 s32Ret = 0;
+    int    id;
 
     *ptChnId = 256;
 
@@ -212,40 +213,54 @@ MI_S32 MI_IPU_IMPL_GetChannelId(MI_IPU_CHN *ptChnId, pid_t tgid)
     {
         if (!stDrvStruct.baChnBeUsed[id] && !stDrvStruct.pastCHN[id])
         {
-            stDrvStruct.baChnBeUsed[id]  = TRUE;
-            stDrvStruct.as32ChnOwner[id] = tgid;
-            *ptChnId                     = id;
-            _MI_IPU_Track_Get_CHN(id, CamOsThreadGetPID());
+            s32Ret = _MI_IPU_Track_Get_CHN(id, tgid);
+            if (!s32Ret)
+            {
+                stDrvStruct.baChnBeUsed[id]  = TRUE;
+                stDrvStruct.as32ChnOwner[id] = tgid;
+                *ptChnId                     = id;
+            }
             break;
         }
     }
     CamOsMutexUnlock(&stDrvStruct.stChnIdMutex);
 
-    return 0;
+    return s32Ret;
 }
 
 MI_S32 MI_IPU_IMPL_PutChannelId(MI_IPU_CHN *ptChnId, pid_t tgid)
 {
+    MI_S32 s32Ret;
+
     if (*ptChnId >= MI_IPU_MAX_CHN)
         return E_IPU_ERR_ILLEGAL_CHN;
 
+    CamOsRwsemDownWrite(&stDrvStruct.astChnResRWsem[*ptChnId]);
     CamOsMutexLock(&stDrvStruct.stChnIdMutex);
     if (!stDrvStruct.baChnBeUsed[*ptChnId])
     {
-        CamOsMutexUnlock(&stDrvStruct.stChnIdMutex);
         CamOsPrintf("channel%u is not exist\n", *ptChnId);
-        return E_IPU_ERR_CHN_NOT_EXIST;
+        s32Ret = E_IPU_ERR_CHN_NOT_EXIST;
     }
-    if (_MI_IPU_CheckOwner(*ptChnId, tgid))
+    else
     {
-        CamOsMutexUnlock(&stDrvStruct.stChnIdMutex);
-        return E_IPU_ERR_NOT_SHARED;
+        s32Ret = _MI_IPU_CheckOwner(*ptChnId, tgid);
+        if (!s32Ret && stDrvStruct.pastCHN[*ptChnId])
+        {
+            CamOsPrintf("channel%u is not destroyed yet\n", *ptChnId);
+            s32Ret = E_IPU_ERR_CHN_EXIST;
+        }
     }
-    stDrvStruct.baChnBeUsed[*ptChnId] = FALSE;
-    _MI_IPU_Track_Put_CHN(*ptChnId, CamOsThreadGetPID());
-    CamOsMutexUnlock(&stDrvStruct.stChnIdMutex);
 
-    return 0;
+    if (!s32Ret)
+    {
+        stDrvStruct.baChnBeUsed[*ptChnId] = FALSE;
+        _MI_IPU_Track_Put_CHN(*ptChnId, tgid);
+    }
+    CamOsMutexUnlock(&stDrvStruct.stChnIdMutex);
+    CamOsRwsemUpWrite(&stDrvStruct.astChnResRWsem[*ptChnId]);
+
+    return s32Ret;
 }
 
 static __always_inline void _MI_IPU_PowerOff(void)
@@ -275,7 +290,6 @@ MI_S32 MI_IPU_IMPL_CreateDev(MI_IPU_DevParam_t *pstDevParam, pid_t tgid)
     if (!stDrvStruct.u32IpuAliveStatus)
     {
         MI_IPU_PllInit();
-        CamOsMemset(stDrvStruct.baChnBeUsed, 0, sizeof(stDrvStruct.baChnBeUsed));
         CamOsMemset(&stDrvStruct.stIpuLibVer, 0, sizeof(stDrvStruct.stIpuLibVer));
         CamOsMemset(stDrvStruct.lfw_ver, 0, sizeof(stDrvStruct.lfw_ver));
         CamOsMemset(&stDrvStruct.stDevInfo, 0, sizeof(stDrvStruct.stDevInfo));
@@ -651,7 +665,7 @@ static MI_S32 _MI_IPU_CheckModelAddr(MI_IPU_Model_Info_t *pstInfo)
     return 0;
 }
 
-MI_S32 MI_IPU_IMPL_CreateCHN(MI_IPU_Model_Info_t *pstInfo, pid_t tgid)
+static MI_S32 _MI_IPU_CreateChannel(MI_IPU_Model_Info_t *pstInfo, pid_t tgid)
 {
     MI_U32                   u32ChnId = pstInfo->u8ChnId;
     MI_IPU_Drv_CHN_t *       pstCHN;
@@ -662,6 +676,11 @@ MI_S32 MI_IPU_IMPL_CreateCHN(MI_IPU_Model_Info_t *pstInfo, pid_t tgid)
     s32Ret = _MI_IPU_CreateChannelCheck(u32ChnId);
     if (!s32Ret)
         s32Ret = _MI_IPU_CheckOwner(u32ChnId, tgid);
+    if (!s32Ret && !stDrvStruct.baChnBeUsed[u32ChnId])
+    {
+        CamOsPrintf("channel%u is not exist\n", u32ChnId);
+        s32Ret = E_IPU_ERR_CHN_NOT_EXIST;
+    }
     if (s32Ret)
         return s32Ret;
 
@@ -704,9 +723,10 @@ MI_S32 MI_IPU_IMPL_CreateCHN(MI_IPU_Model_Info_t *pstInfo, pid_t tgid)
         pstModelInfo->au32MmuCfgSize[i]     = pstInfo->au32MmuCfgSize[i];
     }
 
-    pstCHN->u32NonStackSize  = pstInfo->u32NonStackSize;
-    pstCHN->u32NonStackAlign = pstInfo->u32NonStackAlign;
-    pstCHN->u32StackSize     = pstInfo->u32StackSize;
+    pstCHN->u32TotalBatchTypes = pstInfo->u32TotalBatchTypes;
+    pstCHN->u32NonStackSize    = pstInfo->u32NonStackSize;
+    pstCHN->u32NonStackAlign   = pstInfo->u32NonStackAlign;
+    pstCHN->u32StackSize       = pstInfo->u32StackSize;
 
     if (pstInfo->pstCHNShare)
         pstCHN->s32SharedOwnerTgid = tgid;
@@ -746,6 +766,24 @@ MI_S32 MI_IPU_IMPL_CreateCHN(MI_IPU_Model_Info_t *pstInfo, pid_t tgid)
         CamOsTsemUp(&stDrvStruct.stChnTsem);
 
     g_mi_sys_internal_apis.mi_sys_EnableChannel(stDrvStruct.ipuSysDrvHandle, u32ChnId);
+
+    return s32Ret;
+}
+
+MI_S32 MI_IPU_IMPL_CreateCHN(MI_IPU_Model_Info_t *pstInfo, pid_t tgid)
+{
+    MI_U32 u32ChnId = pstInfo->u8ChnId;
+    MI_S32 s32Ret;
+
+    if (u32ChnId >= MI_IPU_MAX_CHN)
+    {
+        CamOsPrintf("channel%u exceed max channel limit:%d\n", u32ChnId, MI_IPU_MAX_CHN);
+        return E_IPU_ERR_ILLEGAL_CHN;
+    }
+
+    CamOsRwsemDownWrite(&stDrvStruct.astChnResRWsem[u32ChnId]);
+    s32Ret = _MI_IPU_CreateChannel(pstInfo, tgid);
+    CamOsRwsemUpWrite(&stDrvStruct.astChnResRWsem[u32ChnId]);
 
     return s32Ret;
 }
@@ -807,6 +845,11 @@ static MI_S32 MI_IPU_ThreadDestroyCHN(MI_IPU_CHN u32ChnId)
     MI_S32 s32Ret;
     int    i;
 
+    if (u32ChnId >= MI_IPU_MAX_CHN)
+        return E_IPU_ERR_ILLEGAL_CHN;
+
+    CamOsRwsemDownWrite(&stDrvStruct.astChnResRWsem[u32ChnId]);
+
     s32Ret = _MI_IPU_CheckChannel(u32ChnId);
     if (!s32Ret)
     {
@@ -838,20 +881,18 @@ static MI_S32 MI_IPU_ThreadDestroyCHN(MI_IPU_CHN u32ChnId)
 
         g_mi_sys_internal_apis.mi_sys_DisableChannel(stDrvStruct.ipuSysDrvHandle, u32ChnId);
     }
-    else if (s32Ret != E_IPU_ERR_CHN_NOT_EXIST)
-    {
-        return s32Ret;
-    }
 
     CamOsMutexLock(&stDrvStruct.stChnIdMutex);
     if (!stDrvStruct.baChnBeUsed[u32ChnId])
     {
         CamOsMutexUnlock(&stDrvStruct.stChnIdMutex);
+        CamOsRwsemUpWrite(&stDrvStruct.astChnResRWsem[u32ChnId]);
         CamOsPrintf("channel id%u is not exist\n", u32ChnId);
         return E_IPU_ERR_CHN_NOT_EXIST;
     }
     stDrvStruct.baChnBeUsed[u32ChnId] = FALSE;
     CamOsMutexUnlock(&stDrvStruct.stChnIdMutex);
+    CamOsRwsemUpWrite(&stDrvStruct.astChnResRWsem[u32ChnId]);
 
     return 0;
 }
@@ -870,8 +911,7 @@ static MI_S32 _MI_IPU_CheckTensorCount(MI_IPU_InOutTensorVector_t *pstVector)
         if (!u32Tasks)
             continue;
 
-        if (pstVector->au32InputTensorCnt[i] > IPU_TENSOR_MAX || pstVector->au32OutputTensorCnt[i] > IPU_TENSOR_MAX
-            || pstVector->au32BatchModeIndex[i] >= IPU_BATCH_MAX)
+        if (pstVector->au32InputTensorCnt[i] > IPU_TENSOR_MAX || pstVector->au32OutputTensorCnt[i] > IPU_TENSOR_MAX)
             return -1;
         u32Tensors = pstVector->au32InputTensorCnt[i] + pstVector->au32OutputTensorCnt[i];
         if (u32Tensors > IPU_TENSOR_MAX)
@@ -887,6 +927,23 @@ static MI_S32 _MI_IPU_CheckTensorCount(MI_IPU_InOutTensorVector_t *pstVector)
         return -1;
     if (u64TensorCnt != pstVector->u32TotalInputTensors + pstVector->u32TotalOutputTensors)
         return -1;
+
+    return 0;
+}
+
+static MI_S32 _MI_IPU_CheckBatchType(MI_IPU_InOutTensorVector_t *pstVector)
+{
+    MI_U32 u32BatchTypes = stDrvStruct.pastCHN[pstVector->u32Chn]->u32TotalBatchTypes;
+    int    i;
+
+    for (i = 0; i < IPU_BATCH_MAX; i++)
+    {
+        if (pstVector->au32BatchGroup[i] && pstVector->au32BatchModeIndex[i] >= u32BatchTypes)
+        {
+            CamOsPrintf("Error: channel%u has %u batch types, not type %u\n", pstVector->u32Chn, u32BatchTypes, pstVector->au32BatchModeIndex[i]);
+            return E_IPU_ERR_BATCH_TYPE_NUM;
+        }
+    }
 
     return 0;
 }
@@ -1001,6 +1058,8 @@ MI_S32 MI_IPU_IMPL_Invoke(MI_IPU_InOutTensorVector_t *pstVector, pid_t tgid)
 
     CamOsRwsemDownRead(&stDrvStruct.astChnResRWsem[pstVector->u32Chn]);
     s32Ret = _MI_IPU_CheckChannel(pstVector->u32Chn);
+    if (!s32Ret)
+        s32Ret = _MI_IPU_CheckBatchType(&stVector);
     if (!s32Ret)
         s32Ret = _MI_IPU_CheckTensorAddr(&stVector);
     if (!s32Ret)
@@ -1535,34 +1594,23 @@ static int monitor_bus_clk_store(const char *buf, int n)
     return _MI_IPU_ParseSwitch(buf, &stDrvStruct.u32MonitorBusClkEn) ? -EINVAL : n;
 }
 
-static __always_inline MI_IPU_Task_t *_MI_IPU_Track_Find(pid_t tgid)
+static MI_IPU_Task_t *_MI_IPU_Track_Find(pid_t tgid)
 {
     MI_IPU_Task_t *task;
 
-    CamOsMutexLock(&stDrvStruct.stDeviceThread.stThreadMutex);
     CAM_OS_LIST_FOR_EACH_ENTRY(task, &stDrvStruct.stDeviceThread.stThreadListHead, entry)
     {
         if (task->tgid == tgid)
-        {
-            CamOsMutexUnlock(&stDrvStruct.stDeviceThread.stThreadMutex);
             return task;
-        }
     }
-    CamOsMutexUnlock(&stDrvStruct.stDeviceThread.stThreadMutex);
 
     return NULL;
 }
 
 static MI_S32 _MI_IPU_Track_Get_CHN(MI_IPU_CHN channel, pid_t tgid)
 {
-    MI_IPU_Task_t *    task = _MI_IPU_Track_Find(tgid);
+    MI_IPU_Task_t *    task;
     MI_IPU_CHN_List_t *pstChn;
-
-    if (!task)
-    {
-        CamOsPrintf("no find matched task_list when get channel, pid=%d\n", tgid);
-        return 1;
-    }
 
     pstChn = CamOsMemAlloc(sizeof(MI_IPU_CHN_List_t));
     if (!pstChn)
@@ -1570,38 +1618,49 @@ static MI_S32 _MI_IPU_Track_Get_CHN(MI_IPU_CHN channel, pid_t tgid)
         CamOsPrintf("no enough memory to allocate channel_list\n");
         return E_IPU_ERR_NO_MEMORY;
     }
-
     pstChn->channel = channel;
-    CamOsMutexLock(&task->chn_mutex);
-    CAM_OS_LIST_ADD_TAIL(&pstChn->entry, &task->chn_list_head);
-    CamOsMutexUnlock(&task->chn_mutex);
+
+    CamOsMutexLock(&stDrvStruct.stDeviceThread.stThreadMutex);
+    task = _MI_IPU_Track_Find(tgid);
+    if (task)
+        CAM_OS_LIST_ADD_TAIL(&pstChn->entry, &task->chn_list_head);
+    CamOsMutexUnlock(&stDrvStruct.stDeviceThread.stThreadMutex);
+
+    if (!task)
+    {
+        CamOsMemRelease(pstChn);
+        CamOsPrintf("no find matched task_list when get channel, pid=%d\n", tgid);
+        return 1;
+    }
 
     return 0;
 }
 
 static MI_S32 _MI_IPU_Track_Put_CHN(MI_IPU_CHN channel, pid_t tgid)
 {
-    MI_IPU_Task_t *    task = _MI_IPU_Track_Find(tgid);
+    MI_IPU_Task_t *    task;
     MI_IPU_CHN_List_t *pstChn;
 
+    CamOsMutexLock(&stDrvStruct.stDeviceThread.stThreadMutex);
+    task = _MI_IPU_Track_Find(tgid);
     if (!task)
     {
+        CamOsMutexUnlock(&stDrvStruct.stDeviceThread.stThreadMutex);
         CamOsPrintf("no find matched task_list when put channel, pid=%d\n", tgid);
         return 1;
     }
 
-    CamOsMutexLock(&task->chn_mutex);
     CAM_OS_LIST_FOR_EACH_ENTRY(pstChn, &task->chn_list_head, entry)
     {
         if (pstChn->channel == channel)
         {
             CAM_OS_LIST_DEL(&pstChn->entry);
-            CamOsMutexUnlock(&task->chn_mutex);
+            CamOsMutexUnlock(&stDrvStruct.stDeviceThread.stThreadMutex);
             CamOsMemRelease(pstChn);
             return 0;
         }
     }
-    CamOsMutexUnlock(&task->chn_mutex);
+    CamOsMutexUnlock(&stDrvStruct.stDeviceThread.stThreadMutex);
     CamOsPrintf("no find matched chn_list in task(%d) list\n", tgid);
 
     return 1;
@@ -1612,25 +1671,32 @@ MI_S32 MI_IPU_TrackThreadInit(pid_t tgid)
     MI_IPU_Task_t *task;
     MI_S32         s32Ret = 0;
 
-    task = CamOsMemCalloc(1, sizeof(MI_IPU_Task_t));
+    CamOsMutexLock(&stDrvStruct.stDeviceThread.stThreadMutex);
+    if (!stDrvStruct.stDeviceThread.s32Threads)
+        mi_ipu_register();
+    stDrvStruct.stDeviceThread.s32Threads++;
+
+    task = _MI_IPU_Track_Find(tgid);
+    if (!task)
+    {
+        task = CamOsMemCalloc(1, sizeof(MI_IPU_Task_t));
+        if (task)
+        {
+            task->tgid = tgid;
+            CAM_OS_INIT_LIST_HEAD(&task->chn_list_head);
+            CAM_OS_LIST_ADD_TAIL(&task->entry, &stDrvStruct.stDeviceThread.stThreadListHead);
+        }
+    }
+
     if (task)
     {
-        task->tgid = tgid;
-        CAM_OS_INIT_LIST_HEAD(&task->chn_list_head);
-        CamOsMutexInit(&task->chn_mutex);
+        task->u32OpenCnt++;
     }
     else
     {
         CamOsPrintf("no enough memory to allocate track_task\n");
         s32Ret = E_IPU_ERR_NO_MEMORY;
     }
-
-    CamOsMutexLock(&stDrvStruct.stDeviceThread.stThreadMutex);
-    if (!stDrvStruct.stDeviceThread.s32Threads)
-        mi_ipu_register();
-    stDrvStruct.stDeviceThread.s32Threads++;
-    if (task)
-        CAM_OS_LIST_ADD_TAIL(&task->entry, &stDrvStruct.stDeviceThread.stThreadListHead);
     CamOsMutexUnlock(&stDrvStruct.stDeviceThread.stThreadMutex);
 
     return s32Ret;
@@ -1643,17 +1709,18 @@ MI_S32 MI_IPU_TrackThreadExit(pid_t tgid)
     MI_IPU_CHN_List_t *pstNext;
 
     CamOsMutexLock(&stDrvStruct.stDeviceThread.stThreadMutex);
-    CAM_OS_LIST_FOR_EACH_ENTRY(task, &stDrvStruct.stDeviceThread.stThreadListHead, entry)
+    task = _MI_IPU_Track_Find(tgid);
+    if (task && --task->u32OpenCnt)
     {
-        if (task->tgid == tgid)
-        {
-            CAM_OS_LIST_DEL(&task->entry);
-            break;
-        }
+        stDrvStruct.stDeviceThread.s32Threads--;
+        CamOsMutexUnlock(&stDrvStruct.stDeviceThread.stThreadMutex);
+        return 0;
     }
+    if (task)
+        CAM_OS_LIST_DEL(&task->entry);
     CamOsMutexUnlock(&stDrvStruct.stDeviceThread.stThreadMutex);
 
-    if (&task->entry != &stDrvStruct.stDeviceThread.stThreadListHead)
+    if (task)
     {
         CAM_OS_LIST_FOR_EACH_ENTRY_SAFE(pstChn, pstNext, &task->chn_list_head, entry)
         {
@@ -1662,7 +1729,6 @@ MI_S32 MI_IPU_TrackThreadExit(pid_t tgid)
             CAM_OS_LIST_DEL(&pstChn->entry);
             CamOsMemRelease(pstChn);
         }
-        CamOsMutexDestroy(&task->chn_mutex);
 
         if (stDrvStruct.stDeviceLock.pid != tgid)
             MI_IPU_IMPL_DeviceLock(tgid);
@@ -1763,6 +1829,7 @@ MI_S32 MI_IPU_Init(ipu_dev_t **ppstIpuDev, IPU_Task_Struct_t **ppastTaskStruct, 
     for (i = 0; i < IPU_CORE_NUM; i++)
     {
         CamOsTsemInit(&stDrvStruct.stCoreSem.astVariablesem[i], 0);
+        CamOsTsemInit(&stDrvStruct.stCoreSem.astResumeSem[i], 0);
         CamOsTsemInit(&stDrvStruct.stCoreSem.astTaskSem[i], 0);
     }
 
@@ -1799,6 +1866,7 @@ MI_S32 MI_IPU_Deinit(ipu_dev_t **ppstIpuDev)
     for (i = 0; i < IPU_CORE_NUM; i++)
     {
         CamOsTsemDeinit(&stDrvStruct.stCoreSem.astVariablesem[i]);
+        CamOsTsemDeinit(&stDrvStruct.stCoreSem.astResumeSem[i]);
         CamOsTsemDeinit(&stDrvStruct.stCoreSem.astTaskSem[i]);
     }
 

@@ -194,7 +194,7 @@ struct MI_IPU_Task_s
     struct CamOsListHead_t entry;
     pid_t tgid;
     struct CamOsListHead_t chn_list_head;
-    CamOsMutex_t chn_mutex;
+    MI_U32 u32OpenCnt;
     MI_IPU_VariableRef_t astVariableRef[4];
 };
 
@@ -278,6 +278,7 @@ typedef struct
 struct MI_IPU_Drv_CHN_s
 {
     MI_IPU_Drv_Model_Info_t stModelInfo;
+    MI_U32 u32TotalBatchTypes;
     MI_U32 u32NonStackSize;
     MI_U32 u32NonStackAlign;
     MI_U32 u32StackSize;
@@ -327,6 +328,7 @@ typedef struct
 typedef struct
 {
     CamOsTsem_t astVariablesem[1];
+    CamOsTsem_t astResumeSem[1];
     CamOsTsem_t astTaskSem[1];
 } MI_IPU_CoreSem_t;
 

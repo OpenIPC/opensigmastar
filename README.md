@@ -302,7 +302,7 @@ SigmaStar object in them. In qemu-bench's `ssc373` and `ssc375` machines the
 modules stream H.264, H.265, JPEG and raw pictures with regions, play and record
 sound, run IVE and IPU jobs, and give the same number of frames and the same
 stream sizes as SigmaStar's module. They can be unloaded and loaded again.
-377 of SigmaStar's own bugs were fixed
+385 of SigmaStar's own bugs were fixed
 ([list](docs/ifado-vendor-bugs.md)). On a camera with an SSC375A and an SC431HAI
 sensor two streams run at once (H.265 or H.264 at 2560x1440 and a smaller H.264
 one) without a lost picture; the other parts have run in QEMU only. The
