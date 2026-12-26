@@ -203,7 +203,8 @@ static MI_S32 _MI_IPU_CheckOwner(MI_IPU_CHN u32ChnId, pid_t tgid)
 
 MI_S32 MI_IPU_IMPL_GetChannelId(MI_IPU_CHN *ptChnId, pid_t tgid)
 {
-    int id;
+    MI_S32 s32Ret = 0;
+    int    id;
 
     *ptChnId = 256;
 
@@ -212,16 +213,19 @@ MI_S32 MI_IPU_IMPL_GetChannelId(MI_IPU_CHN *ptChnId, pid_t tgid)
     {
         if (!stDrvStruct.baChnBeUsed[id] && !stDrvStruct.pastCHN[id])
         {
-            stDrvStruct.baChnBeUsed[id]  = TRUE;
-            stDrvStruct.as32ChnOwner[id] = tgid;
-            *ptChnId                     = id;
-            _MI_IPU_Track_Get_CHN(id, CamOsThreadGetPID());
+            s32Ret = _MI_IPU_Track_Get_CHN(id, tgid);
+            if (!s32Ret)
+            {
+                stDrvStruct.baChnBeUsed[id]  = TRUE;
+                stDrvStruct.as32ChnOwner[id] = tgid;
+                *ptChnId                     = id;
+            }
             break;
         }
     }
     CamOsMutexUnlock(&stDrvStruct.stChnIdMutex);
 
-    return 0;
+    return s32Ret;
 }
 
 MI_S32 MI_IPU_IMPL_PutChannelId(MI_IPU_CHN *ptChnId, pid_t tgid)
@@ -251,7 +255,7 @@ MI_S32 MI_IPU_IMPL_PutChannelId(MI_IPU_CHN *ptChnId, pid_t tgid)
     if (!s32Ret)
     {
         stDrvStruct.baChnBeUsed[*ptChnId] = FALSE;
-        _MI_IPU_Track_Put_CHN(*ptChnId, CamOsThreadGetPID());
+        _MI_IPU_Track_Put_CHN(*ptChnId, tgid);
     }
     CamOsMutexUnlock(&stDrvStruct.stChnIdMutex);
     CamOsRwsemUpWrite(&stDrvStruct.astChnResRWsem[*ptChnId]);
