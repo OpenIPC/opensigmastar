@@ -142,6 +142,7 @@ EXPORT_SYMBOL(MI_COMMON_CreatePoll);
 EXPORT_SYMBOL(MI_COMMON_PollRelease);
 
 static const struct file_operations _stPoll = {
+    .owner = THIS_MODULE,
     .poll = MI_COMMON_Poll,
     .unlocked_ioctl = MI_COMMON_Ioctl,
     .open = MI_COMMON_Open,

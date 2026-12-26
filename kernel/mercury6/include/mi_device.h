@@ -14,6 +14,7 @@ typedef struct
     struct list_head list;
     struct signal_struct *pstOwner;
     MI_BOOL bExiting;
+    struct module *pstModule;
 } MI_DEVICE_File_t;
 
 typedef MI_S32 (*MI_DEVICE_WrapperFunction_t)(struct MI_DEVICE_Context_s *, void *);

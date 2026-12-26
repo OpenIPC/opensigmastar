@@ -382,6 +382,7 @@ struct MI_VENC_ChnRes_s
 {
     MI_BOOL bCreate;
     MI_BOOL bStart;
+    MI_BOOL bPortsOff;
     MI_BOOL bStreamOn;
     MI_U32 u32ChnId;
     CamOsTsem_t semLock;
@@ -932,6 +933,7 @@ MI_S32 MI_VENC_IMPL_DestroyChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn);
 MI_S32 MI_VENC_IMPL_ResetChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn);
 MI_S32 MI_VENC_IMPL_StartRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn);
 MI_S32 MI_VENC_IMPL_StartRecvPicEx(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_RecvPicParam_t *pstRecvParam);
+static MI_S32 _MI_VENC_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bIgnoreHeld);
 MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn);
 MI_S32 MI_VENC_IMPL_Query(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnStat_t *pstStat);
 MI_S32 MI_VENC_IMPL_SetChnAttr(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr);
@@ -6817,7 +6819,8 @@ release:
     CamOsAtomicDecReturn(&pstChnRes->stAtomTaskCnt);
     CamOsAtomicDecReturn(&pstDevRes->stAtomTaskCnt);
     CamOsTimerDelete(&pstTaskInfo->monitor_timer);
-    _MI_VENC_EncodeTimeRecordEnd(pstTaskInfo);
+    if (E_MI_VENC_BUFSTATE_DONE == pstTaskInfo->eBufState)
+        _MI_VENC_EncodeTimeRecordEnd(pstTaskInfo);
     _MI_VENC_PutTaskInfo(pstTaskInfo);
 
     for (index = 0; index < VENC_CUST_MAP_NUM; index++)
