@@ -344,7 +344,9 @@ AeHandle AeInit(ISP_DBGBUF_HANDLE CfgHandle, AeInitParam_t *init_param, AeInput_
     handle->AeOutputParameter->DebandFPS = handle->AeInitParameter->fps;
     handle->u4CurFPS = handle->AeInitParameter->fps;
     handle->u4DebandFPS = handle->AeInitParameter->fps;
+#ifndef CHIP_IFADO
     handle->u4SensorDelayFrame = CAM_OS_MAX(handle->AeInitParameter->u32SensorDelayValidStatsFrame, 3);
+#endif
 
     CamOsPrintf("[%10s] FPS (Init, Input, Output, Cur, Deband) = (%5u,%5u,%5u,%5u,%5u)\n", __FUNCTION__, handle->AeInitParameter->fps, handle->AeInputParameter->CurFPS,
                 handle->AeOutputParameter->DebandFPS, handle->u4CurFPS, handle->u4DebandFPS);
@@ -559,6 +561,10 @@ MS_S32 DoAe(AeHandle _handle, AeInput_t *input_param, AeOutput_t *output_param)
                                                                   * handle->AeInputParameter->ShutterHDR,
                                                                   (MS_U64)AE_FNX10(handle, handle->AeInputParameter->FNx10) * AE_FNX10(handle, handle->AeInputParameter->FNx10),
                                                                   &nRemainder);
+
+#ifdef CHIP_IFADO
+    handle->u4SensorDelayFrame = CAM_OS_MAX(input_param->u32SensorDelayValidStatsFrame, 3);
+#endif
 
     handle->u4CurFPS = (handle->AeInputParameter->CurFPS >= 3000) ? handle->AeInputParameter->CurFPS
                                                                  : handle->AeInputParameter->CurFPS * 1000;
@@ -1948,9 +1954,20 @@ MS_S32 pAE_CalSmoothExpo(cam_ae_handle_t *handle)
     u4TargetYx10 = CAM_OS_MIN(handle->u4EVTargetx10, 2550);
     u4CurYx10 = handle->u4CurYx10[0][handle->uCurYSyncIdx];
 
-    handle->strConvRatioLut.i4X[1] = u4TargetYx10;
-    handle->strConvRatioLut.i4X[2] = u4TargetYx10;
-    handle->u2CnvgRatio = CAM_OS_MAX(Interp_LUT(handle->strConvRatioLut, u4CurYx10), 10);
+#ifdef CHIP_IFADO
+    if (handle->strUserParam.strConvSpeedEx.bEnable != MS_FALSE)
+    {
+        MS_U32 u4NormYx10 = u4CurYx10 * CAM_OS_MIN(handle->u4EVTargetx10, handle->u4Targetx10) / CAM_OS_MAX(CAM_OS_MAX(handle->u4EVTargetx10, handle->u4Targetx10), 1);
+
+        handle->u2CnvgRatio = CAM_OS_MAX(Interp_LUT(handle->strConvRatioLut, u4NormYx10), 10);
+    }
+    else
+#endif
+    {
+        handle->strConvRatioLut.i4X[1] = u4TargetYx10;
+        handle->strConvRatioLut.i4X[2] = u4TargetYx10;
+        handle->u2CnvgRatio = CAM_OS_MAX(Interp_LUT(handle->strConvRatioLut, u4CurYx10), 10);
+    }
 
     i4Min = (handle->u2CnvgRatio * CAM_OS_MAX(handle->u2ConvOutStableThd, handle->u2ConvIntoStableThd)) >> 10;
     i4Min = CAM_OS_MAX(i4Min, 3);
@@ -3959,6 +3976,83 @@ MS_S32 pAE_SetConvergeSpeed(cam_ae_handle_t *handle, MS_U32 *speed_X, MS_U32 *sp
     return 0;
 }
 
+#ifdef CHIP_IFADO
+static MS_S32 pAE_SetConvergeSpeedEX(cam_ae_handle_t *handle, MS_CAM_BOOL bEnable, MS_U32 *speed_X, MS_U32 *speed_Y)
+{
+    AE_CONVSPEEDEX_PARAM *pParam = &handle->strUserParam.strConvSpeedEx;
+    MS_U8 i;
+
+    for (i = 0; i < 16; i++)
+    {
+        if (speed_Y[i] > 1024)
+        {
+            CamOsPrintf("[%s] Ratio should <= 1024!!\n", __FUNCTION__);
+            return -1;
+        }
+    }
+
+    pParam->strConvRatio.u2NumOfPoints = 16;
+    memcpy(pParam->strConvRatio.i4X, speed_X, sizeof(pParam->strConvRatio.i4X));
+    memcpy(pParam->strConvRatio.i4Y, speed_Y, sizeof(pParam->strConvRatio.i4Y));
+    pParam->bEnable = (bEnable != MS_FALSE) ? MS_TRUE : MS_FALSE;
+    handle->strUserParam.bIsChanged = MS_TRUE;
+
+    if (handle->u2DbgLevel & 0x20)
+        CamOsPrintf("[%24s] Enable:%d\n", __FUNCTION__, pParam->bEnable);
+
+    return 0;
+}
+
+static MS_S32 pAE_GetConvergeSpeedEX(cam_ae_handle_t *handle, MS_CAM_BOOL *pEnable, MS_U32 *speed_X, MS_U32 *speed_Y)
+{
+    AE_CONVSPEEDEX_PARAM *pParam = &handle->strUserParam.strConvSpeedEx;
+
+    *pEnable = pParam->bEnable;
+    memcpy(speed_X, pParam->strConvRatio.i4X, sizeof(pParam->strConvRatio.i4X));
+    memcpy(speed_Y, pParam->strConvRatio.i4Y, sizeof(pParam->strConvRatio.i4Y));
+
+    return 0;
+}
+
+static void AE_InitBvAxis(cam_ae_handle_t *handle)
+{
+    INTP_LUT *pLut[8] = {
+        &handle->strStrategyEx.strParam.strBTThdY,
+        &handle->strStrategyEx.strParam.strBTPercentx10,
+        &handle->strStrategyEx.strParam.strBTTargetx10,
+        &handle->strStrategyEx.strParam.strLowerBound,
+        &handle->strStrategyEx.strParam.strDTThdY,
+        &handle->strStrategyEx.strParam.strDTPercentx10,
+        &handle->strStrategyEx.strParam.strDTTargetx10,
+        &handle->strStrategyEx.strParam.strUpperBound,
+    };
+    MS_U8 i, j;
+
+    for (i = 0; i < 8; i++)
+    {
+        for (j = 0; j < 16; j++)
+            pLut[i]->i4X[j] = (j - 5) * 16384;
+    }
+
+    for (i = 0; i < 16; i++)
+    {
+        handle->strAeHdrLut.i4X[i] = (i + 1) * 1024;
+        handle->strAeHdrLut.i4Y[i] = 16384;
+    }
+}
+
+static void AE_InitConvergeSpeedEX(AE_CONVSPEEDEX_PARAM *pParam)
+{
+    static const MS_S32 i4Luma[16] = {100, 200, 300, 450, 530, 550, 570, 700, 900, 1100, 1400, 1800, 2000, 2400, 2500, 2550};
+    static const MS_S32 i4Ratio[16] = {100, 100, 100, 100, 150, 200, 250, 300, 350, 400, 450, 500, 550, 600, 750, 1000};
+
+    pParam->bEnable = MS_FALSE;
+    pParam->strConvRatio.u2NumOfPoints = 16;
+    memcpy(pParam->strConvRatio.i4X, i4Luma, sizeof(i4Luma));
+    memcpy(pParam->strConvRatio.i4Y, i4Ratio, sizeof(i4Ratio));
+}
+#endif
+
 MS_S32 pAE_GetConvergeSpeed(cam_ae_handle_t *handle, MS_U32 *speed_X, MS_U32 *speed_Y)
 {
     memcpy(speed_X, handle->strUserParam.strConvRatio.i4X, sizeof(MS_U32) * 4);
@@ -5201,6 +5295,10 @@ void AE_InitFuncPtr(cam_ae_handle_t *handle)
     handle->pAE_SetConvergeThd = pAE_SetConvergeThd;
     handle->pAE_GetConvergeThd = pAE_GetConvergeThd;
     handle->pAE_SetConvergeSpeed = pAE_SetConvergeSpeed;
+#ifdef CHIP_IFADO
+    handle->pAE_SetConvergeSpeedEX = pAE_SetConvergeSpeedEX;
+    handle->pAE_GetConvergeSpeedEX = pAE_GetConvergeSpeedEX;
+#endif
     handle->pAE_GetConvergeSpeed = pAE_GetConvergeSpeed;
     handle->pAE_SetMinMaxShutterUS = pAE_SetMinMaxShutterUS;
     handle->pAE_GetMinMaxShutterUS = pAE_GetMinMaxShutterUS;
@@ -5837,6 +5935,9 @@ void AE_InitParameters(cam_ae_handle_t *handle)
     handle->strStrategyEx.strParam.strUpperBound.i4X[13] = 124840;
     handle->strStrategyEx.strParam.strUpperBound.i4X[14] = 141224;
     handle->strStrategyEx.strParam.strUpperBound.i4X[15] = 157608;
+#ifdef CHIP_IFADO
+    AE_InitBvAxis(handle);
+#endif
     handle->strStrategyEx.strParam.u2WeightRatio1 = 512;
     handle->strStrategyEx.strParam.u2WeightRatio2 = 0;
     handle->strStrategyEx.strInfo.u2GMBlendRatio = 512;
@@ -5882,7 +5983,11 @@ void AE_InitParameters(cam_ae_handle_t *handle)
 
     handle->eHistType = AE_HIST_RGB;
 
+#ifdef CHIP_IFADO
+    handle->bOneShot = MS_FALSE;
+#else
     handle->bOneShot = MS_TRUE;
+#endif
     handle->eFPSCtrl = eFPS_FIX;
     handle->eShutterCompGain = COMP_BY_ISP_GAIN;
     handle->u4CurFPS = 30000;
@@ -5998,6 +6103,9 @@ void AE_InitParameters(cam_ae_handle_t *handle)
     handle->strUserParam.u2ConvOutStableThd = handle->u2ConvOutStableThd;
     handle->strUserParam.u2ConvIntoStableThd = handle->u2ConvIntoStableThd;
     memcpy(&handle->strUserParam.strConvRatio, &handle->strConvRatioLut, sizeof(INTP_LUT));
+#ifdef CHIP_IFADO
+    AE_InitConvergeSpeedEX(&handle->strUserParam.strConvSpeedEx);
+#endif
 
     handle->strUserParam.strFlickerEx.bEnable = MS_FALSE;
     handle->strUserParam.strFlickerEx.enOpType = OP_TYP_MANUAL;
@@ -6204,6 +6312,10 @@ MS_S32 AE_ProcessAPI(cam_ae_handle_t *handle)
         handle->i4EVComp = handle->strUserParam.i4EVComp;
         handle->eExpMode = handle->strUserParam.eExpMode;
         memcpy(&handle->strConvRatioLut, &handle->strUserParam.strConvRatio, sizeof(INTP_LUT));
+#ifdef CHIP_IFADO
+        if (handle->strUserParam.strConvSpeedEx.bEnable != MS_FALSE)
+            memcpy(&handle->strConvRatioLut, &handle->strUserParam.strConvSpeedEx.strConvRatio, sizeof(INTP_LUT));
+#endif
         handle->u2ConvIntoStableThd = handle->strUserParam.u2ConvIntoStableThd;
         handle->u2ConvOutStableThd = handle->strUserParam.u2ConvOutStableThd;
 

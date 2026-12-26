@@ -25,6 +25,7 @@
     *ApiLen = sizeof(type);                                                                \
     ret = func(DevId, Channel, (type *)pApiBuf);
 
+#ifndef CHIP_IFADO
 MI_S32 MI_ISP_AE_GetAeHwAvgStats(MI_U32 DevId, MI_U32 Channel, MI_ISP_AE_HW_STATISTICS_t *data)
 {
     MI_GETAPI(DevId, Channel, ID_API_CUS_AE_HW_AVG_STATS, MI_ISP_AE_HW_STATISTICS_t, data);
@@ -533,6 +534,8 @@ MI_S32 MI_ISP_GetAll(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 *ApiLen,
 
     return ret;
 }
+
+#endif
 
 MI_S32 MI_ISP_ApiCmdLoadBinFile(MI_U32 DevId, MI_U32 Channel, char *filepath, MI_U32 user_key)
 {

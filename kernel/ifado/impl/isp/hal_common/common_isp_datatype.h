@@ -1,0 +1,69 @@
+#ifndef _IMPL_ISP_HAL_COMMON_COMMON_ISP_DATATYPE_H_
+#define _IMPL_ISP_HAL_COMMON_COMMON_ISP_DATATYPE_H_
+
+
+typedef enum
+{
+    E_COMMON_ISP_IRQ_NONE = 0,
+    E_COMMON_ISP_IRQ_FRAMEDONE = 1,
+    E_COMMON_ISP_IRQ_FRAMEDROP = 2,
+    E_COMMON_ISP_IRQ_VSYNC = 4,
+    E_COMMON_ISP_IRQ_CRC_FAIL = 16,
+    E_COMMON_ISP_IRQ_RDMAVFC_FAIL = 32,
+    E_COMMON_ISP_IRQ_3DNRVFC_FAIL = 64,
+    E_COMMON_ISP_IRQ_FIFOFULL = 128,
+} CommonIspIrqStatus_e;
+
+typedef enum
+{
+    E_COMMON_ISP_IRQ_WDMA420 = 1,
+    E_COMMON_ISP_IRQ_DSP_SEG1 = 2,
+    E_COMMON_ISP_IRQ_DSP_SEG2 = 4,
+    E_COMMON_ISP_IRQ_DSP_SEG3 = 8,
+    E_COMMON_ISP_IRQ_DSP_SEG4 = 16,
+} CommonIspIrqMode_e;
+
+typedef enum
+{
+    E_COMMON_ISP_EVENT_NODE_NONE = 0,
+    E_COMMON_ISP_EVENT_NODE_ISPOUT = 1,
+    E_COMMON_ISP_EVENT_NODE_IR = 2,
+    E_COMMON_ISP_EVENT_NODE_HDROUT = 4,
+    E_COMMON_ISP_EVENT_NODE_BF_3DNR = 8,
+    E_COMMON_ISP_EVENT_NODE_BF_WDR = 16,
+    E_COMMON_ISP_EVENT_NODE_BF_RGB2YUV = 32,
+} CommonIspWaitDoneNode_e;
+
+typedef struct
+{
+    CommonIspWaitDoneNode_e eWaitNode;
+} CommonIspProcWaitDoneInfo_t;
+
+typedef enum
+{
+    E_ISP_STATE_NONE = 0,
+    E_ISP_STATE_INIT = 1,
+    E_ISP_STATE_RUNTIME = 2,
+    E_ISP_STATE_UPDATE = 4,
+    E_ISP_STATE_EXEC_SENSOR = 8,
+    E_ISP_STATE_SET_AE = 16,
+    E_ISP_STATE_SET_AWB = 32,
+} IspRunState_e;
+
+typedef enum
+{
+    E_ISP_CLOSE_STATE_NONE = 0,
+    E_ISP_CLOSE_STATE_DISABLE = 1,
+    E_ISP_CLOSE_STATE_DESTROY = 2,
+    E_ISP_CLOSE_STATE_REOPEN = 3,
+} IspCloseState_e;
+
+typedef enum
+{
+    E_ISP_CMDQ_IF_CB_RIU = 0,
+    E_ISP_CMDQ_IF_CB_CMDQ = 1,
+    E_ISP_CMDQ_IF_CB_BUF = 2,
+    E_ISP_CMDQ_IF_CB_MAX = 3,
+} CommonIspCmdqIfCb_e;
+
+#endif

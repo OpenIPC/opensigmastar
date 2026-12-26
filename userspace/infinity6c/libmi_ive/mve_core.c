@@ -163,6 +163,7 @@ static MI_S32 free_memory(MI_PHY phys, void *virt, MI_U32 size)
     return MVE_OK;
 }
 
+#ifndef CHIP_IFADO
 static int is_supported_chip(void)
 {
     if (CamOsChipId() == CHIP_ID_INFINITY6C)
@@ -213,6 +214,8 @@ MI_S32 MI_MVE_Uninit(struct mve_handle *mve)
     free(mve);
     return MVE_OK;
 }
+
+#endif
 
 MI_S32 MI_MVE_ConfigPadding(struct mve_handle *mve, int mode)
 {

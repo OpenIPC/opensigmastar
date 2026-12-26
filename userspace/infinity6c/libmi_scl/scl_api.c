@@ -23,6 +23,16 @@
 #define MI_SCL_STRETCH_BUF          _IOW('i', 14, MI_SCL_StretchBuff_t)
 #define MI_SCL_STRETCH_BUF_OSD      _IOW('i', 15, MI_SCL_StretchBuffOsd_t)
 
+#ifdef CHIP_IFADO
+#define SCL_CHECK_PTR(cond)             \
+    do                                  \
+    {                                   \
+        if (!(cond))                    \
+            return MI_ERR_SCL_NULL_PTR; \
+    } while (0)
+#else
+#define SCL_CHECK_PTR(cond)
+
 typedef struct MI_SCL_StretchBuffOsd_s
 {
     MI_SCL_DirectBuf_t stSrcBuf;
@@ -31,6 +41,7 @@ typedef struct MI_SCL_StretchBuffOsd_s
     MI_SCL_DirectOsdBuf_t stDstOsdBuf;
     MI_SCL_FilterType_e eFilterType;
 } MI_SCL_StretchBuffOsd_t;
+#endif
 
 typedef struct MI_SCL_IoctlModuleInfo_s
 {
@@ -45,6 +56,8 @@ MI_S32 MI_SCL_CreateDevice(MI_SCL_DEV DevId, MI_SCL_DevAttr_t *pstSclDevAttr)
 {
     MI_S32 s32Ret;
     MI_SCL_IoctlDevAttr_t stCreateDev;
+
+    SCL_CHECK_PTR(pstSclDevAttr);
 
     stCreateDev.DevId = DevId;
     stCreateDev.stDevAttr = *pstSclDevAttr;
@@ -83,6 +96,8 @@ MI_S32 MI_SCL_CreateChannel(MI_SCL_DEV DevId, MI_SCL_CHANNEL ChnId, MI_SCL_Chann
     MI_S32 s32Ret;
     MI_SCL_IoctlChnAttr_t stCreateChn;
 
+    SCL_CHECK_PTR(pstChnAttr);
+
     stCreateChn.DevId = DevId;
     stCreateChn.ChnId = ChnId;
     stCreateChn.stChAttr = *pstChnAttr;
@@ -108,6 +123,8 @@ MI_S32 MI_SCL_SetChnParam(MI_SCL_DEV DevId, MI_SCL_CHANNEL ChnId, MI_SCL_ChnPara
     MI_S32 s32Ret;
     MI_SCL_IoctlChnParam_t stChnParam;
 
+    SCL_CHECK_PTR(pstChnParam);
+
     stChnParam.DevId = DevId;
     stChnParam.ChnId = ChnId;
     memcpy(&stChnParam.stChnParam, pstChnParam, sizeof(stChnParam.stChnParam));
@@ -120,6 +137,8 @@ MI_S32 MI_SCL_GetChnParam(MI_SCL_DEV DevId, MI_SCL_CHANNEL ChnId, MI_SCL_ChnPara
 {
     MI_S32 s32Ret;
     MI_SCL_IoctlChnParam_t stChnParam;
+
+    SCL_CHECK_PTR(pstChnParam);
 
     memset(&stChnParam, 0, sizeof(MI_SCL_IoctlChnParam_t));
     stChnParam.DevId = DevId;
@@ -135,6 +154,8 @@ MI_S32 MI_SCL_SetInputPortCrop(MI_SCL_DEV DevId, MI_SCL_CHANNEL ChnId, MI_SYS_Wi
     MI_S32 s32Ret;
     MI_SCL_IoctlInputPortCrop_t stInputCrop;
 
+    SCL_CHECK_PTR(pstCropInfo);
+
     stInputCrop.DevId = DevId;
     stInputCrop.ChnId = ChnId;
     stInputCrop.stCropInfo = *pstCropInfo;
@@ -147,6 +168,8 @@ MI_S32 MI_SCL_GetInputPortCrop(MI_SCL_DEV DevId, MI_SCL_CHANNEL ChnId, MI_SYS_Wi
 {
     MI_S32 s32Ret;
     MI_SCL_IoctlInputPortCrop_t stInputCrop;
+
+    SCL_CHECK_PTR(pstCropInfo);
 
     memset(&stInputCrop, 0, sizeof(MI_SCL_IoctlInputPortCrop_t));
     stInputCrop.DevId = DevId;
@@ -187,6 +210,8 @@ MI_S32 MI_SCL_SetOutputPortParam(MI_SCL_DEV DevId, MI_SCL_CHANNEL ChnId, MI_SCL_
     MI_S32 s32Ret;
     MI_SCL_IoctlSetOutputPortParam_t stOutputParam;
 
+    SCL_CHECK_PTR(pstOutPortParam);
+
     stOutputParam.stDevChnPortId.DevId = DevId;
     stOutputParam.stDevChnPortId.ChnId = ChnId;
     stOutputParam.stDevChnPortId.PortId = PortId;
@@ -201,6 +226,8 @@ MI_S32 MI_SCL_GetOutputPortParam(MI_SCL_DEV DevId, MI_SCL_CHANNEL ChnId, MI_SCL_
 {
     MI_S32 s32Ret;
     MI_SCL_IoctlSetOutputPortParam_t stOutputParam;
+
+    SCL_CHECK_PTR(pstOutPortParam);
 
     memset(&stOutputParam, 0, sizeof(MI_SCL_IoctlSetOutputPortParam_t));
     stOutputParam.stDevChnPortId.DevId = DevId;
@@ -244,6 +271,8 @@ MI_S32 MI_SCL_StretchBuf(MI_SCL_DirectBuf_t *pstSrcBuf, MI_SYS_WindowRect_t *pst
     MI_S32 s32Ret;
     MI_SCL_StretchBuff_t stSclStretchBuff;
 
+    SCL_CHECK_PTR(pstSrcBuf && pstSrcCrop && pstDstBuf);
+
     memset(&stSclStretchBuff, 0, sizeof(MI_SCL_StretchBuff_t));
     memcpy(&stSclStretchBuff.stSrcBuf, pstSrcBuf, sizeof(stSclStretchBuff.stSrcBuf));
     memcpy(&stSclStretchBuff.stSrcCrop, pstSrcCrop, sizeof(stSclStretchBuff.stSrcCrop));
@@ -259,6 +288,8 @@ MI_S32 MI_SCL_StretchBufOsd(MI_SCL_DirectBuf_t *pstSrcBuf, MI_SYS_WindowRect_t *
 {
     MI_S32 s32Ret;
     MI_SCL_StretchBuffOsd_t stSclStretchBuffOsd;
+
+    SCL_CHECK_PTR(pstSrcBuf && pstSrcCrop && pstDstBuf && pstDstOsdBuf);
 
     memcpy(&stSclStretchBuffOsd.stSrcBuf, pstSrcBuf, sizeof(stSclStretchBuffOsd.stSrcBuf));
     memcpy(&stSclStretchBuffOsd.stSrcCrop, pstSrcCrop, sizeof(stSclStretchBuffOsd.stSrcCrop));

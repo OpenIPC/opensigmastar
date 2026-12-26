@@ -1,0 +1,29 @@
+# ifado (SSC373, SSC375): mi.ko, mi_ipu.ko and mi_debug.ko from source
+
+IFD := ifado
+SS := $(srctree)/drivers/sstar
+
+IFD_ALL := $(patsubst $(src)/%.c,%.o,$(shell find $(src)/$(IFD) -name "*.c" | LC_ALL=C sort))
+IFD_IPU := $(filter $(IFD)/impl/ipu/% $(IFD)/interface/src/ipu/% $(IFD)/linux/init/ipu/%,$(IFD_ALL))
+IFD_DBG := $(filter $(IFD)/impl/debug/% $(IFD)/interface/src/debug/% $(IFD)/linux/init/debug/%,$(IFD_ALL))
+IFD_SRC := $(filter-out $(IFD_IPU) $(IFD_DBG),$(IFD_ALL))
+
+ccflags-y += -I$(src)/$(IFD) -I$(src)/../include/$(IFD) -I$(src)/../include/$(IFD)/isp \
+	-I$(src)/../include/$(IFD)/isp/$(IFD) -I$(src)/../include/$(IFD)/ipu/$(IFD) \
+	-I$(SS)/include -I$(SS)/include/$(IFD) \
+	-include $(src)/$(IFD)/param_prefix.h \
+	-Wno-strict-prototypes -Wno-declaration-after-statement -Wno-unused-variable -fno-inline
+
+$(foreach o,$(filter $(IFD)/linux/%,$(IFD_ALL)),$(eval CFLAGS_REMOVE_$(o) += -fno-inline))
+
+obj-m += mi.o
+
+mi-y := $(IFD_SRC)
+ifneq ($(IFD_IPU),)
+obj-m += mi_ipu.o
+mi_ipu-y := $(IFD_IPU)
+endif
+ifneq ($(IFD_DBG),)
+obj-m += mi_debug.o
+mi_debug-y := $(IFD_DBG)
+endif

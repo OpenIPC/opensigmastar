@@ -1,0 +1,186 @@
+#ifndef _IMPL_ISP_HAL_COMMON_IFADO_HAL_ISP_PRIVATE_H_
+#define _IMPL_ISP_HAL_COMMON_IFADO_HAL_ISP_PRIVATE_H_
+
+#include "../../../common/hal_common/hal_isp_cmdq_if.h"
+#include "ifado_reg_isp0.h"
+#include "ifado_reg_isp1.h"
+#include "ifado_reg_isp2.h"
+#include "ifado_reg_isp_af.h"
+#include "ifado_reg_isp_af1.h"
+#include "ifado_reg_isp_alsc.h"
+#include "ifado_reg_isp_ci.h"
+#include "ifado_reg_isp_ct_spk.h"
+#include "ifado_reg_isp_decomp.h"
+#include "ifado_reg_isp_dmag_fbc.h"
+#include "ifado_reg_isp_dmag_fbd.h"
+#include "ifado_reg_isp_dmagr.h"
+#include "ifado_reg_isp_dmagw.h"
+#include "ifado_reg_isp_dnr00.h"
+#include "ifado_reg_isp_dnr01.h"
+#include "ifado_reg_isp_dnr02.h"
+#include "ifado_reg_isp_dnr03.h"
+#include "ifado_reg_isp_dobc.h"
+#include "ifado_reg_isp_dpc.h"
+#include "ifado_reg_isp_ee.h"
+#include "ifado_reg_isp_fbcd.h"
+#include "ifado_reg_isp_gain0.h"
+#include "ifado_reg_isp_ldc.h"
+#include "ifado_reg_isp_log.h"
+#include "ifado_reg_isp_lsc.h"
+#include "ifado_reg_isp_mlnr0.h"
+#include "ifado_reg_isp_mlnr1.h"
+#include "ifado_reg_isp_mload.h"
+#include "ifado_reg_isp_patgen.h"
+#include "ifado_reg_isp_pxl0.h"
+#include "ifado_reg_isp_pxl1.h"
+#include "ifado_reg_isp_rot.h"
+#include "ifado_reg_isp_shp0.h"
+#include "ifado_reg_isp_sta.h"
+#include "ifado_reg_isp_tnr.h"
+#include "ifado_reg_isp_vif.h"
+#include "ifado_reg_isp_wdma420.h"
+#include "ifado_reg_isp_wdr0.h"
+#include "ifado_reg_isp_wdr1.h"
+#include "ifado_reg_isp_xnr.h"
+#include "ifado_reg_isp_xvr.h"
+#include "ifado_reg_isp_xvr2.h"
+#include "ifado_reg_isp_yee0.h"
+#include "ifado_reg_isp_yee1.h"
+#include "ifado_reg_isp_yee10.h"
+#include "ifado_reg_isp_yee11.h"
+#include "ifado_reg_isp_yee12.h"
+#include "ifado_reg_isp_yee2.h"
+#include "ifado_reg_isp_yuv0.h"
+#include "ifado_reg_sgrdma.h"
+#include "ifado_reg_sgrgrp.h"
+#include "ifado_reg_sgwdma.h"
+#include "ifado_reg_sgwgrp.h"
+#include "ms_platform.h"
+
+
+typedef struct
+{
+    char ae0[4096] __attribute__((aligned(16)));
+    char awb[34560] __attribute__((aligned(16)));
+    char histo0[512] __attribute__((aligned(16)));
+    char histo1[512] __attribute__((aligned(16)));
+    char af[7168] __attribute__((aligned(16)));
+    char awb_short_frame[34560] __attribute__((aligned(16)));
+    char histo0_short_frame[512] __attribute__((aligned(16)));
+    char rgbir[512] __attribute__((aligned(16)));
+} __attribute__((aligned(16))) HalIspStaticMem_t;
+
+typedef struct
+{
+    volatile ifado_reg_sgwgrp *sgwgrp_cfg;
+    volatile ifado_reg_isp_dmag_fbc *dmaw_top_cfg;
+    volatile ifado_reg_isp_dmagw *dmaw_chn[4];
+    volatile ifado_reg_sgwdma *sgw_chn[4];
+} IspRegWdmaCfg_t;
+
+typedef struct
+{
+    volatile ifado_reg_sgrgrp *sgrgrp_cfg;
+    volatile ifado_reg_isp_dmag_fbd *dmar_top_cfg;
+    volatile ifado_reg_isp_dmagr *dmar_chn[4];
+    volatile ifado_reg_sgrdma *sgr_chn[4];
+} IspRegRdmaCfg_t;
+
+typedef struct
+{
+    volatile ifado_reg_sgwgrp *grpwdma420;
+    volatile ifado_reg_sgwdma *sgw420_chn[4];
+    volatile ifado_reg_isp_wdma420 *dma420_cfg;
+} IspRegImgdmaCfg_t;
+
+typedef struct
+{
+    volatile ifado_reg_sgwgrp *sgwgrp_cfg;
+    volatile ifado_reg_sgwdma *sgw_chn[4];
+    volatile ifado_reg_sgrgrp *sgrgrp_cfg;
+    volatile ifado_reg_sgrdma *sgr_chn[4];
+} IspReg3dnrDmaCfg_t;
+
+typedef struct
+{
+    volatile ifado_reg_sgwgrp *sgwgrp_cfg;
+    volatile ifado_reg_sgwdma *sgw_chn[4];
+    volatile ifado_reg_sgrgrp *sgrgrp_cfg;
+    volatile ifado_reg_sgrdma *sgr_chn[4];
+} IspRegWdrDmaCfg_t;
+
+typedef struct
+{
+    volatile ifado_reg_sgwgrp *sgwgrp_cfg;
+    volatile ifado_reg_sgwdma *sgw_chn[4];
+    volatile ifado_reg_sgrgrp *sgrgrp_cfg;
+    volatile ifado_reg_sgrdma *sgr_chn[4];
+} IspRegTnrDmaCfg_t;
+
+typedef struct
+{
+    volatile ifado_reg_isp0 *isp0_cfg;
+    volatile ifado_reg_isp1 *isp1_cfg;
+    volatile ifado_reg_isp2 *isp2_cfg;
+    volatile ifado_reg_isp_vif *isp_vif_cfg[4];
+    volatile ifado_reg_isp_xvr *isp_xvr_cfg;
+    volatile ifado_reg_isp_xvr2 *isp_xvr2_cfg;
+    volatile ifado_reg_isp_mload *mload_cfg;
+    volatile ifado_reg_isp_rot *isp_rot_cfg;
+    volatile ifado_reg_isp_decomp *isp_decomp_cfg;
+    volatile ifado_reg_isp_gain0 *isp_gain0_cfg;
+    volatile ifado_reg_isp_dobc *isp_dobc0_cfg;
+    volatile ifado_reg_isp_dobc *isp_dobc1_cfg;
+    volatile ifado_reg_isp_dpc *isp_dpc_cfg;
+    volatile ifado_reg_isp_ct_spk *isp_ct_spk_cfg;
+    volatile ifado_reg_isp_lsc *isp_lsc_cfg;
+    volatile ifado_reg_isp_alsc *isp_alsc_cfg;
+    volatile ifado_reg_isp_af *isp_af_cfg;
+    volatile ifado_reg_isp_af1 *isp_af1_cfg;
+    volatile ifado_reg_isp_sta *isp_sta_cfg;
+    volatile ifado_reg_isp_log *isp_log_cfg;
+    volatile ifado_reg_isp_ci *isp_ci_cfg;
+    volatile ifado_reg_isp_wdr0 *isp_wdr0_cfg;
+    volatile ifado_reg_isp_wdr1 *isp_wdr1_cfg;
+    volatile IspRegWdrDmaCfg_t isp_wdr_dma_cfg;
+    volatile ifado_reg_isp_dnr00 *isp_3dnr0_cfg;
+    volatile ifado_reg_isp_dnr01 *isp_3dnr1_cfg;
+    volatile ifado_reg_isp_dnr02 *isp_3dnr2_cfg;
+    volatile ifado_reg_isp_dnr03 *isp_3dnr3_cfg;
+    volatile IspReg3dnrDmaCfg_t isp_3dnr_dma_cfg;
+    volatile ifado_reg_isp_mlnr0 *isp_mlnr0_cfg;
+    volatile ifado_reg_isp_mlnr1 *isp_mlnr1_cfg;
+    volatile ifado_reg_isp_yee0 *isp_yee0_cfg;
+    volatile ifado_reg_isp_yee1 *isp_yee1_cfg;
+    volatile ifado_reg_isp_yee2 *isp_yee2_cfg;
+    volatile ifado_reg_isp_yee10 *isp_yee10_cfg;
+    volatile ifado_reg_isp_yee11 *isp_yee11_cfg;
+    volatile ifado_reg_isp_yee12 *isp_yee12_cfg;
+    volatile ifado_reg_isp_pxl0 *isp_pxl0_cfg;
+    volatile ifado_reg_isp_pxl1 *isp_pxl1_cfg;
+    volatile ifado_reg_isp_shp0 *isp_shp0_cfg;
+    volatile ifado_reg_isp_ee *isp_ee_cfg;
+    volatile ifado_reg_isp_xnr *isp_xnr_cfg;
+    volatile ifado_reg_isp_yuv0 *isp_yuv0_cfg;
+    volatile ifado_reg_isp_ldc *isp_ldc_cfg;
+    volatile ifado_reg_isp_patgen *isp_patgen_cfg[5];
+    volatile IspRegImgdmaCfg_t isp_imgdma_cfg;
+    volatile IspRegWdmaCfg_t isp_wdma_cfg[1];
+    volatile IspRegRdmaCfg_t isp_rdma_cfg[1];
+    volatile ifado_reg_isp_fbcd *isp_fbcd_cfg[1];
+    volatile ifado_reg_isp_tnr *isp_tnr_cfg;
+    volatile IspRegTnrDmaCfg_t isp_tnr_dma_cfg;
+    IspCmdqIf_t *pIspHalRegCmdQ;
+    unsigned int nDevId;
+    HalIspStaticMem_t *ptHwStatisticsIpMemLayout;
+} IspHalHandle_t;
+
+struct _IspHalInsideLdcInfo
+{
+    u32 u32WidthInvFixed;
+    u32 u32FiexdPointFractation;
+};
+
+typedef struct _IspHalInsideLdcInfo IspHalInsideLdcInfo;
+
+#endif

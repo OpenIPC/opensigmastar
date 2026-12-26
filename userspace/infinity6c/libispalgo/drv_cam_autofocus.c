@@ -1708,6 +1708,20 @@ MS_S32 pAF_Trigger(cam_af_handle_t *handle)
     return 0;
 }
 
+static void AF_ApplyHWSetting(cam_af_handle_t *handle)
+{
+    handle->pAF_SetHWWin(handle, &handle->UserSetting.strHWWin);
+    handle->pAF_SetHWFilterAttr(handle, &handle->UserSetting.strHWFilterAttr);
+    handle->pAF_SetHWFilterSq(handle, &handle->UserSetting.strHWFilterSq);
+    handle->pAF_SetHWBNR(handle, &handle->UserSetting.strHWBNR);
+    handle->pAF_SetHWYParam(handle, &handle->UserSetting.strHWYParam);
+    handle->pAF_SetHWSource(handle, &handle->UserSetting.strHWSource);
+    handle->pAF_SetHWPreFilter(handle, &handle->UserSetting.strHWPreFilter);
+    handle->pAF_SetHWYMap(handle, &handle->UserSetting.strHWYMap);
+    handle->pAF_SetHWLdg(handle, &handle->UserSetting.strHWLdg);
+    handle->pAF_SetHWPeakMode(handle, &handle->UserSetting.strHWPeakMode);
+}
+
 void AF_InitParameters(cam_af_handle_t *handle)
 {
     MS_U16 i;
@@ -1747,16 +1761,9 @@ void AF_InitParameters(cam_af_handle_t *handle)
     hal_AF_InitParameters_HWLdg(&handle->UserSetting.strHWLdg);
     hal_AF_InitParameters_HWPeakMode(&handle->UserSetting.strHWPeakMode);
 
-    handle->pAF_SetHWWin(handle, &handle->UserSetting.strHWWin);
-    handle->pAF_SetHWFilterAttr(handle, &handle->UserSetting.strHWFilterAttr);
-    handle->pAF_SetHWFilterSq(handle, &handle->UserSetting.strHWFilterSq);
-    handle->pAF_SetHWBNR(handle, &handle->UserSetting.strHWBNR);
-    handle->pAF_SetHWYParam(handle, &handle->UserSetting.strHWYParam);
-    handle->pAF_SetHWSource(handle, &handle->UserSetting.strHWSource);
-    handle->pAF_SetHWPreFilter(handle, &handle->UserSetting.strHWPreFilter);
-    handle->pAF_SetHWYMap(handle, &handle->UserSetting.strHWYMap);
-    handle->pAF_SetHWLdg(handle, &handle->UserSetting.strHWLdg);
-    handle->pAF_SetHWPeakMode(handle, &handle->UserSetting.strHWPeakMode);
+#ifndef CHIP_IFADO
+    AF_ApplyHWSetting(handle);
+#endif
 
     handle->Info.strQueryInfo.bIsStable = E_SS_AF_FALSE;
     handle->Info.strQueryInfo.u16CurMotorPos = 320;
@@ -1963,6 +1970,13 @@ MS_S32 DoAf(AfHandle Handle, AfInput_t *input_param, AfOutput_t *output_param)
 
     if (input_param->tAFDebug->AF_DEBUG_ENABLE_AF)
     {
+#ifdef CHIP_IFADO
+        if (handle->bHWSettingDone == MS_FALSE)
+        {
+            handle->bHWSettingDone = MS_TRUE;
+            AF_ApplyHWSetting(handle);
+        }
+#endif
         if (handle->u8InitialSkipFrames > 0)
         {
             handle->u8InitialSkipFrames--;

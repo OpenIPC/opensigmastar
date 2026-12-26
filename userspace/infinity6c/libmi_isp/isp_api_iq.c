@@ -80,6 +80,7 @@ MI_U32 MI_ISP_IQ_ApiCrc32(MI_U8 *data, MI_U32 len)
     return ~crc;
 }
 
+#ifndef CHIP_IFADO
 MI_S32 MI_ISP_IQ_GetVersionInfo(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_VersionInfoType_t *data)
 {
     MI_GETAPI(DevId, Channel, ID_API_ISP_IQ_VERSION_INFO, MI_ISP_IQ_VersionInfoType_t, data);
@@ -2680,6 +2681,10 @@ static MI_ISP_IQ_ExcuteCmdArray_t g_ispCmdTbl[] = {
     {0xFFFFFFFF, 0xFFFF, NULL},
 };
 
+#else
+extern __attribute__((visibility("hidden"))) MI_ISP_IQ_ExcuteCmdArray_t g_ispCmdTbl[];
+#endif
+
 void MI_ISP_IQ_ApiDumpParam(MI_ISP_IQ_ApiParam_t param)
 {
 }
@@ -2769,6 +2774,11 @@ MI_S32 MI_ISP_IQ_ApiCmdLoadBinFile(MI_U32 DevId, MI_U32 Channel, MI_U8 *bindata_
 
     if (ret == MI_SUCCESS)
     {
+#ifdef CHIP_IFADO
+        MI_ISP_IQ_Bool_e GroupHold = E_SS_IQ_TRUE;
+
+        MI_ISP_IQ_SetGroupHold(DevId, Channel, &GroupHold);
+#endif
         while (datalen > 0)
         {
             memcpy(&sParam, pPacket, sizeof(MI_ISP_IQ_ApiParam_t));
@@ -2777,13 +2787,17 @@ MI_S32 MI_ISP_IQ_ApiCmdLoadBinFile(MI_U32 DevId, MI_U32 Channel, MI_U8 *bindata_
             if (sParam.u32MagicKey != magicKey)
             {
                 printf("Failed to Compare magic key : 0x%x\n", magicKey);
-                return -1;
+                ret = -1;
+                break;
             }
             else
             {
                 if (datalen < sizeof(MI_U32) + sizeof(MI_ISP_IQ_CmdHeader_t)
                     || (MI_U32)sParam.sCmdheader.CmdLen > datalen - sizeof(MI_U32) - sizeof(MI_ISP_IQ_CmdHeader_t))
-                    return -1;
+                {
+                    ret = -1;
+                    break;
+                }
 
                 ret = MI_ISP_IQ_ApiExecuteCmd(DevId, Channel, sParam.sCmdheader.CmdType,
                                               pPacket + sizeof(MI_U32) + sizeof(MI_ISP_IQ_CmdHeader_t));
@@ -2791,11 +2805,16 @@ MI_S32 MI_ISP_IQ_ApiCmdLoadBinFile(MI_U32 DevId, MI_U32 Channel, MI_U8 *bindata_
                 pPacket += sizeof(MI_U32) + sizeof(MI_ISP_IQ_CmdHeader_t) + sParam.sCmdheader.CmdLen;
             }
         }
+#ifdef CHIP_IFADO
+        GroupHold = E_SS_IQ_FALSE;
+        MI_ISP_IQ_SetGroupHold(DevId, Channel, &GroupHold);
+#endif
     }
 
     return ret;
 }
 
+#ifndef CHIP_IFADO
 MI_S32 MI_ISP_IQ_ApiReset(MI_U32 DevId, MI_U32 Channel, MI_U16 APIID)
 {
     MI_S32 s32Ret = MI_SUCCESS;
@@ -2903,6 +2922,8 @@ MI_S32 MI_ISP_IQ_ApiReset(MI_U32 DevId, MI_U32 Channel, MI_U16 APIID)
 
     return s32Ret;
 }
+
+#endif
 
 MI_S32 MI_ISP_IQ_ApiDisableAll(MI_U32 DevId, MI_U32 Channel)
 {

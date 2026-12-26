@@ -144,6 +144,27 @@ static void label_edges(struct ccl *c, const MI_U8 *data)
     }
 }
 
+#ifdef CHIP_IFADO
+static void label_four_connected(struct ccl *c, const MI_U8 *data)
+{
+    int x, y;
+
+    for (y = 0; y < c->height; y++)
+    {
+        for (x = 0; x < c->width; x++)
+        {
+            MI_U32 above, left;
+
+            if (data[y * c->width + x] != FOREGROUND)
+                continue;
+            above = label_at(c, x, y - 1);
+            left  = label_at(c, x - 1, y);
+            set_label(c, x, y, connects(c, above, left) ? merge(c, above, left) : choose_label(c, above, left, 0, 0));
+        }
+    }
+}
+#endif
+
 static void label_corner(struct ccl *c, const MI_U8 *data, int x, int y, MI_U32 first, MI_U32 second,
                          MI_U32 third)
 {
@@ -308,6 +329,10 @@ static MI_S32 label_components(struct mve_handle *mve, const MI_IVE_Image_t *img
         return MVE_ERR_NOT_ALLOCATED;
     if (img->eType != E_MI_IVE_IMAGE_TYPE_U8C1)
         return MVE_ERR_NOT_SUPPORTED;
+#ifdef CHIP_IFADO
+    if ((MI_U32)ctrl->eCclMode >= E_MI_IVE_CCL_MODE_MAX)
+        return MVE_ERR_ILLEGAL_PARAM;
+#endif
     if (img->u16Width > CCL_MAX_WIDTH || img->u16Height > CCL_MAX_HEIGHT)
     {
         MVE_LOG("%dx%d image is larger than the %dx%d limit", img->u16Width, img->u16Height, CCL_MAX_WIDTH,
@@ -324,6 +349,11 @@ static MI_S32 label_components(struct mve_handle *mve, const MI_IVE_Image_t *img
         result->astRegion[i] = (MI_IVE_Region_t){.u16Left = CCL_EMPTY_START, .u16Top = CCL_EMPTY_START};
 
     data = img->apu8VirAddr[0];
+#ifdef CHIP_IFADO
+    if (ctrl->eCclMode == E_MI_IVE_CCL_MODE_4C)
+        label_four_connected(&c, data);
+    else
+#endif
     if (c.pixels)
     {
         label_inside(&c, data);

@@ -127,7 +127,13 @@ typedef struct sgs_img_hdr
     uint32_t u32SwdispSize;
     uint32_t u32SwdispOffset;
     uint32_t u32ImageSize;
+#ifndef CHIP_IFADO
 } __attribute__((packed)) sgs_img_hdr;
+#else
+} sgs_img_hdr;
+
+_Static_assert(sizeof(sgs_img_hdr) == 448, "model header");
+#endif
 
 typedef struct
 {

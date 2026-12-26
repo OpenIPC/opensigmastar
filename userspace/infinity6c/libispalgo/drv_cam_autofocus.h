@@ -178,6 +178,9 @@ struct __cam_af_handle_t
     AF_SetSearch pAF_SetSearch;
     AF_GetSearch pAF_GetSearch;
     AF_GetVersionInfo pAF_GetVersionInfo;
+#ifdef CHIP_IFADO
+    MS_CAM_BOOL bHWSettingDone;
+#endif
     MS_U8 u8InitialSkipFrames;
     MS_CAM_BOOL bFirstSearch;
     AF_FSM_STATE eFSMState;

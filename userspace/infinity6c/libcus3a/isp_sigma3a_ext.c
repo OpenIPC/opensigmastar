@@ -8,6 +8,7 @@
 #include "isp_3a_if.h"
 #include "isp/mi_isp_api_id.h"
 
+#ifndef CHIP_IFADO
 int LoadIqFile(ISP_DBGBUF_HANDLE *pHandle, u32 nSensorID, u32 uIspDev, u32 uIspCh);
 void FreeIqFile(ISP_DBGBUF_HANDLE *pHandle);
 int SigmaAeInit(void *pdata, ISP_AE_INIT_PARAM *init_state);
@@ -26,6 +27,7 @@ int SigmaAfCtrl(void *pdata, ISP_AF_CTRL_CMD cmd, void *param);
 int Sigma3AGetAeInterface(unsigned int nDev, unsigned int nCh, ISP_AE_INTERFACE *pAeIf);
 int Sigma3AGetAwbInterface(unsigned int nDev, unsigned int nCh, ISP_AWB_INTERFACE *pAwbIf);
 int Sigma3AGetAfInterface(unsigned int nDev, unsigned int nCh, ISP_AF_INTERFACE *pAfIf);
+#endif
 
 MI_S32 Cus3A_SetIspApiData(MI_ISP_IQApiHeader_t *pCmd, void *pstData)
 {
@@ -193,6 +195,7 @@ MI_S32 Cus3A_GetIspApiData(MI_ISP_IQApiHeader_t *pCmd, void *pstData)
     return s32Ret;
 }
 
+#ifndef CHIP_IFADO
 typedef struct
 {
     AeHandle hAe;
@@ -872,3 +875,4 @@ int Sigma3AGetAfInterface(unsigned int nDev, unsigned int nCh, ISP_AF_INTERFACE 
     pAfIf->ctrl = SigmaAfCtrl;
     return 0;
 }
+#endif

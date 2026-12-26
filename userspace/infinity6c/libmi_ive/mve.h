@@ -39,6 +39,9 @@ enum mve_padding
 struct mve_handle
 {
     int     fd;
+#ifdef CHIP_IFADO
+    int     channel;
+#endif
     int     busy;
     MI_PHY  work_phys;
     void   *work_virt;

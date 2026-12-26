@@ -2,6 +2,9 @@
 #include <string.h>
 
 #include "mve_extra.h"
+#ifdef CHIP_IFADO
+#include "mve_resize_area.h"
+#endif
 
 #define WEIGHT_ONE  2048
 #define ROW_SHIFT   4
@@ -228,6 +231,12 @@ static MI_S32 resize(const MI_IVE_Image_t *src, const MI_IVE_Image_t *dst, const
         MVE_LOG("image stride is smaller than image width");
         return MVE_ERR_ILLEGAL_PARAM;
     }
+#ifdef CHIP_IFADO
+    if ((MI_U32)ctrl->eResizeMethod >= E_MI_IVE_RESIZE_METHOD_MAX)
+        return MVE_ERR_ILLEGAL_PARAM;
+    if (ctrl->eResizeMethod == E_MI_IVE_RESIZE_METHOD_AREA)
+        return mve_resize_area(src, dst, ctrl->eMode);
+#endif
     switch (ctrl->eMode)
     {
     case E_MI_IVE_RESIZE_TYPE_U8C1:

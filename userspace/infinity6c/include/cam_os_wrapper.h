@@ -57,6 +57,7 @@ void CamOsRwsemUpWrite(CamOsRwsem_t *ptRwsem);
 void CamOsRwsemDownRead(CamOsRwsem_t *ptRwsem);
 void CamOsRwsemDownWrite(CamOsRwsem_t *ptRwsem);
 void CamOsMsSleep(unsigned int nMsec);
+void CamOsUsSleep(unsigned int nUsec);
 unsigned int CamOsMsSleepInterruptible(unsigned int nMsec);
 CamOsRet_e CamOsThreadCreate(CamOsThread *ptThread, CamOsThreadAttrb_t *ptAttrb, void *(*pfnStartRoutine)(void *),
                              void *pArg);

@@ -1,0 +1,1738 @@
+#include <linux/kernel.h>
+#include <linux/string.h>
+#include <linux/umh.h>
+#include "cam_fs_wrapper.h"
+#include "cam_os_wrapper.h"
+#include "mi_common_datatype.h"
+#include "mi_debug.h"
+#include "mi_debug_util.h"
+#include "../../interface/include/internal/kernel/mi_print.h"
+#include "mi_sys_datatype.h"
+#include "../common/hal_common/mhal_common.h"
+#include "../sys/hal_common/mhal_cmdq.h"
+#include "../../interface/include/sys/mi_sys_internal_rel.h"
+#include "../../interface/include/sys/mi_sys_internal.h"
+#include "../scl/hal_common/mhal_vpe.h"
+#include "mi_scl_datatype.h"
+#include "../../interface/include/scl/mi_scl_internal_datatype.h"
+#include "../scl/hal_common/ifado/hal_scl_platform.h"
+#include "../scl/hal_common/ifado/hal_scl_utility.h"
+#include "../../linux/init/scl/scl_init.h"
+#include "../scl/mi_scl_impl_datatype.h"
+#include "mi_rgn_datatype.h"
+#include "hal_debug.h"
+
+struct MI_DEBUG_SCL_DumpTask_s
+{
+    struct CamOsListHead_t DumpTaskList;
+    CamOsTsem_t stDumpTask_semlock;
+    CamOsThread hDumptaskThread;
+};
+
+typedef struct MI_DEBUG_SCL_DumpTask_s MI_DEBUG_SCL_DumpTask_t;
+
+#define SCL_DUMP_NAME_LEN 128
+#define SCL_DUMP_ALL_PORTS 0x7fffffff
+
+typedef struct
+{
+    struct CamOsListHead_t stList;
+    char szFileName[SCL_DUMP_NAME_LEN];
+    MI_PHY phyAddr;
+    MI_U32 u32Size;
+    MI_SCL_DEV devId;
+} MI_DEBUG_SCL_DumpFile_t;
+
+#define SCL_CMDQ_DELAY_NS_MAX 10000000
+#define SCL_MONITER_MS_MAX    10000
+#define SCL_PREPARE_RET_MAX   E_MI_SYS_TASK_PREPARE_DROP
+
+#define SCL_DBGLV_BUF  0x1
+#define SCL_DBGLV_DROP 0x2
+#define SCL_DBGLV_PTS  0x4
+#define SCL_DBGLV_TIME 0x10
+
+MI_SCL_IMPL_ModDbgParams_t **g_pstSclModDbgParam;
+static MI_DEBUG_SCL_DumpTask_t *gp_stDbgSclDumpTask;
+static MI_BOOL g_bMultiringMoniter;
+
+static inline MI_U64 _MI_SCL_DEBUG_GetTimeUs(void)
+{
+    CamOsTimespec_t stTime;
+
+    CamOsGetMonotonicTime(&stTime);
+    return stTime.nSec * 1000000 + stTime.nNanoSec / 1000;
+}
+
+static inline MI_U64 _MI_SCL_DEBUG_DiffUs(MI_U64 u64A, MI_U64 u64B)
+{
+    return u64A < u64B ? u64B - u64A : u64A - u64B;
+}
+
+static inline MI_BOOL _MI_SCL_DEBUG_IsDevCreated(MI_SCL_DEV devId)
+{
+    return devId < ARRAY_SIZE((*g_pstSclModDbgParam)->pstSclModRes->stDevRes)
+           && (*g_pstSclModDbgParam)->pstSclModRes->stDevRes[devId].bCreate == TRUE;
+}
+
+static inline MI_SCL_IMPL_ChnRes_t *_MI_SCL_DEBUG_GetChn(MI_SCL_DEV devId, MI_SCL_CHANNEL chnId)
+{
+    MI_SCL_IMPL_ChnRes_t *pstChnRes;
+
+    if (!_MI_SCL_DEBUG_IsDevCreated(devId) || chnId >= (*g_pstSclModDbgParam)->pstModuleDbgAttr->u32MaxChnNum + 2)
+    {
+        return NULL;
+    }
+    pstChnRes = (*g_pstSclModDbgParam)->pstSclModRes->stDevRes[devId].pstChnRes[chnId];
+    return pstChnRes && pstChnRes->bCreate == TRUE ? pstChnRes : NULL;
+}
+
+static MI_SCL_IMPL_ProcfsOps_t *MI_SCL_DEBUG_GetHalProcfsOps(void)
+{
+    if (!g_pstSclModDbgParam || !*g_pstSclModDbgParam || !(*g_pstSclModDbgParam)->pstSclProcfsOps)
+    {
+        DBG_WRN(95, "proc ops is NULL\n");
+        return NULL;
+    }
+    return (*g_pstSclModDbgParam)->pstSclProcfsOps;
+}
+
+static MS_S32 _MI_SCL_DEBUG_MiSysAllocByDev(MI_SCL_DEV devId, MS_U8 *pu8Name, MS_U32 u32Size, MS_PHYADDR *phyAddr)
+{
+    MI_SCL_IMPL_DevRes_t *   pstDevRes  = &(*g_pstSclModDbgParam)->pstSclModRes->stDevRes[devId];
+    MI_SCL_IMPL_DevDbgAttr_t *pstDbgAttr = &(*g_pstSclModDbgParam)->pstModuleDbgAttr->stDevDbgAttr[devId];
+    MS_S32                    s32Ret;
+
+    MI_BUG_ON(112, !phyAddr);
+    if (!pstDevRes->bCreate)
+    {
+        DBG_ERR(116, "Dev %d, not Create cannot alloc \n", devId);
+        return -1;
+    }
+    s32Ret = g_mi_sys_internal_apis.mi_sys_PrivateDevChnHeapAlloc(pstDevRes->hMiDev, 0, NULL, pu8Name, u32Size, phyAddr, FALSE);
+    if (pstDbgAttr->bProtectBuff == TRUE
+        && !CamOsStrncmp(pu8Name, pstDbgAttr->s8ProtectBuffName, CamOsStrlen(pu8Name) + 1))
+    {
+        g_mi_sys_internal_apis.mi_sys_SetMiuProtect(0, 3, pstDbgAttr->s8IPClientId, (*phyAddr + 0x1fff) & ~0x1fffULL,
+                                                    (*phyAddr + u32Size) & ~0x1fffULL, 1);
+        pstDbgAttr->u32ProtectBuffSize = u32Size;
+        pstDbgAttr->phyProtectBuff     = *phyAddr;
+    }
+    return s32Ret;
+}
+
+static MS_S32 _MI_SCL_DEBUG_MiSysFreeByDev(MI_SCL_DEV devId, MS_PHYADDR phyAddr)
+{
+    MI_SCL_IMPL_DevRes_t *   pstDevRes  = &(*g_pstSclModDbgParam)->pstSclModRes->stDevRes[devId];
+    MI_SCL_IMPL_DevDbgAttr_t *pstDbgAttr = &(*g_pstSclModDbgParam)->pstModuleDbgAttr->stDevDbgAttr[devId];
+
+    if (!pstDevRes->bCreate)
+    {
+        DBG_ERR(157, "Dev %d, not Create cannot alloc \n", devId);
+        return -1;
+    }
+    if (pstDbgAttr->bProtectBuff == TRUE && phyAddr == pstDbgAttr->phyProtectBuff)
+    {
+        g_mi_sys_internal_apis.mi_sys_SetMiuProtect(0, 3, pstDbgAttr->s8IPClientId, (phyAddr + 0x1fff) & ~0x1fffULL,
+                                                    (phyAddr + pstDbgAttr->u32ProtectBuffSize) & ~0x1fffULL, 0);
+    }
+    return g_mi_sys_internal_apis.mi_sys_PrivateDevChnHeapFree(pstDevRes->hMiDev, 0, phyAddr);
+}
+
+static void *_MI_SCL_DEBUG_MiSysMap(MS_PHYADDR u64PhyAddr, MS_U32 u32Size, MS_BOOL bCache)
+{
+    return g_mi_sys_internal_apis.mi_sys_Vmap(u64PhyAddr, u32Size, FALSE);
+}
+
+static void _MI_SCL_DEBUG_MiSysUnMap(void *pVirtAddr)
+{
+    MI_BUG_ON(185, !pVirtAddr);
+    g_mi_sys_internal_apis.mi_sys_UnVmap(pVirtAddr);
+}
+
+static void _MI_SCL_DEBUG_WriteFile(char *szName, void *pBuf, MI_U32 u32Len)
+{
+    CamFsFd fd;
+
+    if (CamFsOpen(&fd, szName, CAM_FS_O_RDWR | CAM_FS_O_CREAT, 0600) != CAM_FS_OK)
+    {
+        DBG_ERR(197, "Open %s Faild\n", szName);
+        return;
+    }
+    if (CamFsWrite(fd, pBuf, u32Len) != u32Len)
+    {
+        DBG_ERR(204, "fwrite %s fail\n", szName);
+    }
+    else
+    {
+        DBG_WRN(208, "dump file %s ok len%d\n", szName, u32Len);
+    }
+    CamFsClose(fd);
+}
+
+static void _MI_SCL_DEBUG_AddWriteFileList(MI_SCL_DEV DevId, const char *szName, MI_U32 u32BuffSize, MI_PHY phyAddr)
+{
+    MI_DEBUG_SCL_DumpTask_t *pstTask = gp_stDbgSclDumpTask;
+    MI_DEBUG_SCL_DumpFile_t *pstFile;
+
+    if (!pstTask || !phyAddr || !u32BuffSize)
+    {
+        return;
+    }
+    pstFile = CamOsMemCalloc(1, sizeof(*pstFile));
+    if (!pstFile)
+    {
+        DBG_ERR(230, "alloc fail \n");
+        return;
+    }
+    pstFile->u32Size = u32BuffSize;
+    pstFile->devId   = DevId;
+    CamOsSnprintf(pstFile->szFileName, sizeof(pstFile->szFileName), "%s", szName);
+    if (_MI_SCL_DEBUG_MiSysAllocByDev(DevId, "mi_scl_dumptaskbuffer", u32BuffSize, &pstFile->phyAddr))
+    {
+        DBG_ERR(253, "alloc fail \n");
+        CamOsMemRelease(pstFile);
+        return;
+    }
+    g_mi_sys_internal_apis.mi_sys_MemcpyPa(pstFile->phyAddr, phyAddr, u32BuffSize);
+    CamOsTsemDown(&pstTask->stDumpTask_semlock);
+    CAM_OS_LIST_ADD_TAIL(&pstFile->stList, &pstTask->DumpTaskList);
+    CamOsTsemUp(&pstTask->stDumpTask_semlock);
+}
+
+#define SCL_DUMP_INFO_SIZE 0x1000
+#define SCL_DUMP_INFO(szBuf, fmt, ...) \
+    CamOsSnprintf(szBuf + CamOsStrlen(szBuf), SCL_DUMP_INFO_SIZE - CamOsStrlen(szBuf), fmt, ##__VA_ARGS__)
+
+static MI_S32 _MI_SCL_DEBUG_WriteMapConvert(MI_SCL_DEV devId, mi_sys_ChnInputTaskInfo_t *pstInputTask,
+                                            MI_SCL_IMPL_ChnDbgInfo_t *pstChnDebugInfo)
+{
+    MI_PHY             phyInfo = 0;
+    MI_U64             u64Time = _MI_SCL_DEBUG_GetTimeUs();
+    MI_SYS_FbcData_t * pstFbc  = &pstInputTask->pastInputPortBufInfo[0]->stFbcData;
+    MI_U32             u32Lines;
+    char *             szName;
+    char *             szBuf;
+    int                i;
+
+    u32Lines = pstFbc->ePhylayoutType == NORMAL_FRAME_DATA ? pstFbc->u16Height : pstFbc->u16RingHeapTotalLines;
+    szName  = CamOsMemAlloc(SCL_DUMP_NAME_LEN);
+    if (!szName)
+    {
+        DBG_ERR(288, "alloc  file name buffer %d fail \n", SCL_DUMP_NAME_LEN);
+        return MI_ERR_SCL_NOMEM;
+    }
+    for (i = 0; i < 2; i++)
+    {
+        CamOsSnprintf(szName, SCL_DUMP_NAME_LEN, "%s/scl_chn%dinport_map_comp_data_%s_%llu.yuv", pstChnDebugInfo->s8DumpFilePath,
+                     pstInputTask->u16ChnId, i ? "c" : "y", u64Time);
+        _MI_SCL_DEBUG_AddWriteFileList(devId, szName, u32Lines * pstFbc->u32Stride[i], pstFbc->phyAddr[i]);
+        CamOsSnprintf(szName, SCL_DUMP_NAME_LEN, "%s/scl_chn%dinport_map_offset_table_%s_%llu.bin", pstChnDebugInfo->s8DumpFilePath,
+                     pstInputTask->u16ChnId, i ? "c" : "y", u64Time);
+        _MI_SCL_DEBUG_AddWriteFileList(devId, szName, pstFbc->u32FbcTableSize[i], pstFbc->phyFbcTableAddr[i]);
+    }
+    if (_MI_SCL_DEBUG_MiSysAllocByDev(devId, "mi_scl_dumpAddrInfo", SCL_DUMP_INFO_SIZE, &phyInfo))
+    {
+        DBG_ERR(313, "alloc mi_scl_dumpAddrInfo fail \n");
+        CamOsMemRelease(szName);
+        return MI_ERR_SCL_NOMEM;
+    }
+    CamOsSnprintf(szName, SCL_DUMP_NAME_LEN, "%s/scl_chn%dinport_addr_info_%llu.txt", pstChnDebugInfo->s8DumpFilePath, pstInputTask->u16ChnId,
+                 u64Time);
+    szBuf = _MI_SCL_DEBUG_MiSysMap(phyInfo, SCL_DUMP_INFO_SIZE, FALSE);
+    if (!szBuf)
+    {
+        _MI_SCL_DEBUG_MiSysFreeByDev(devId, phyInfo);
+        CamOsMemRelease(szName);
+        return MI_ERR_SCL_NOMEM;
+    }
+    CamOsSnprintf(szBuf, SCL_DUMP_INFO_SIZE, "ePhylayoutType: %d\n", pstFbc->ePhylayoutType);
+    SCL_DUMP_INFO(szBuf, "width: %u\n", pstFbc->u16Width);
+    SCL_DUMP_INFO(szBuf, "height: %u\n", pstFbc->u16Height);
+    SCL_DUMP_INFO(szBuf, "stride: %u, %u\n", pstFbc->u32Stride[0], pstFbc->u32Stride[1]);
+    SCL_DUMP_INFO(szBuf, "bufSize: %u\n", pstFbc->u32BufSize);
+    SCL_DUMP_INFO(szBuf, "data y c size: (%u, %u)\n", pstFbc->u32Stride[0] * u32Lines, pstFbc->u32Stride[1] * u32Lines);
+    SCL_DUMP_INFO(szBuf, "offset y c size: (%u, %u)\n", pstFbc->u32FbcTableSize[0], pstFbc->u32FbcTableSize[1]);
+    SCL_DUMP_INFO(szBuf, "u16RingBufStartLine: %u\n", pstFbc->u16RingBufStartLine);
+    SCL_DUMP_INFO(szBuf, "u16RingBufEndLine: %u\n", pstFbc->u16RingBufEndLine);
+    SCL_DUMP_INFO(szBuf, "u16RingHeapTotalLines: %u\n", pstFbc->u16RingHeapTotalLines);
+    _MI_SCL_DEBUG_AddWriteFileList(devId, szName, CamOsStrlen(szBuf), phyInfo);
+    _MI_SCL_DEBUG_MiSysUnMap(szBuf);
+    _MI_SCL_DEBUG_MiSysFreeByDev(devId, phyInfo);
+    CamOsMemRelease(szName);
+    return MI_SUCCESS;
+}
+
+static void _MI_SCL_DEBUG_WriteInTaskFile(MI_SCL_DEV devId, mi_sys_ChnInputTaskInfo_t *pstInputTask)
+{
+    MI_SCL_IMPL_ModuleRes_t *pstModRes = (*g_pstSclModDbgParam)->pstSclModRes;
+    MI_SCL_IMPL_ChnRes_t *   pstChnRes = pstModRes->stDevRes[pstModRes->stDevRes[devId].devId].pstChnRes[pstInputTask->u16ChnId];
+    MI_SYS_BufInfo_t *       pstBuf;
+    CamOsTimespec_t          stTime;
+    MI_PHY                   phyAddr[2];
+    MI_U32                   u32Planes, u32Stride, u32Height, u32Pixel, u32Size, i;
+    MI_U64                   u64Time;
+    char *                   szName;
+
+    CamOsGetMonotonicTime(&stTime);
+    szName = CamOsMemAlloc(SCL_DUMP_NAME_LEN);
+    if (!szName)
+    {
+        DBG_ERR(372, "alloc  file name buffer %d fail \n", SCL_DUMP_NAME_LEN);
+        goto EXIT;
+    }
+    pstBuf = pstInputTask->pastInputPortBufInfo[0];
+    if (!pstBuf)
+    {
+        DBG_KMSG(379, "chn%d has no input buffer\n", pstInputTask->u16ChnId);
+        goto RELEASE;
+    }
+    switch (pstBuf->eBufType)
+    {
+        case E_MI_SYS_BUFDATA_FRAME:
+            u32Planes  = 1;
+            u32Height  = pstBuf->stFrameData.u16Height;
+            u32Pixel   = pstBuf->stFrameData.ePixelFormat;
+            u32Size    = pstBuf->stFrameData.u32BufSize;
+            u32Stride  = pstBuf->stFrameData.u32Stride[0];
+            phyAddr[0] = pstBuf->stFrameData.phyAddr[0];
+            break;
+        case E_MI_SYS_BUFDATA_MULTIPLANE:
+            u32Planes = min_t(MI_U32, pstBuf->stFrameDataMultiPlane.u8SubPlaneNum, ARRAY_SIZE(phyAddr));
+            u32Height = pstBuf->stFrameDataMultiPlane.stSubPlanes[0].u16Height;
+            u32Pixel  = pstBuf->stFrameDataMultiPlane.stSubPlanes[0].ePixelFormat;
+            u32Size   = pstBuf->stFrameDataMultiPlane.stSubPlanes[0].u32BufSize;
+            u32Stride = pstBuf->stFrameDataMultiPlane.stSubPlanes[0].u16Stride[0];
+            for (i = 0; i < u32Planes; i++)
+            {
+                phyAddr[i] = pstBuf->stFrameDataMultiPlane.stSubPlanes[i].phyAddr[0];
+            }
+            break;
+        case E_MI_SYS_BUFDATA_FBC:
+            _MI_SCL_DEBUG_WriteMapConvert(devId, pstInputTask, &pstChnRes->stChnDbgInfo);
+            goto RELEASE;
+        default:
+            DBG_ERR(415, "buffer type %d not support \n", pstBuf->eBufType);
+            goto RELEASE;
+    }
+    u64Time = stTime.nSec * 1000000 + stTime.nNanoSec / 1000;
+    for (i = 0; i < u32Planes; i++)
+    {
+        CamOsSnprintf(szName, SCL_DUMP_NAME_LEN, "%s/scl_chn%dinport%dPlane%d_%dx%d_pixel%d_fence%d_%llu.yuv", pstChnRes->stChnDbgInfo.s8DumpFilePath,
+                     pstInputTask->u16ChnId, 0, i, u32Stride, u32Height, u32Pixel, pstInputTask->u16TaskFence, u64Time);
+        _MI_SCL_DEBUG_AddWriteFileList(devId, szName, u32Size, phyAddr[i]);
+    }
+RELEASE:
+    CamOsMemRelease(szName);
+EXIT:
+    pstChnRes->stChnDbgInfo.u16DumpTaskFileNum--;
+}
+
+static void _MI_SCL_DEBUG_WriteOutTaskFile(MI_SCL_DEV devId, mi_sys_ChnOutputTaskInfo_t *pstChnTask)
+{
+    MI_SCL_IMPL_ModuleDbglAttr_t *pstDbgAttr = (*g_pstSclModDbgParam)->pstModuleDbgAttr;
+    MI_SCL_IMPL_ModuleRes_t *     pstModRes  = (*g_pstSclModDbgParam)->pstSclModRes;
+    MI_SCL_IMPL_ChnRes_t *        pstChnRes  = pstModRes->stDevRes[pstModRes->stDevRes[devId].devId].pstChnRes[pstChnTask->u16ChnId];
+    MI_SCL_IMPL_ChnDbgInfo_t *    pstDbgInfo = &pstChnRes->stChnDbgInfo;
+    MI_SCL_IMPL_OutputRes_t *     pstOutRes;
+    MI_BOOL                       bDumped = FALSE;
+    MI_U64                        u64Time;
+    MI_U32                        i, j;
+
+    pstOutRes = CamOsMemAlloc(sizeof(pstChnRes->stOutputPortRes));
+    if (!pstOutRes)
+    {
+        DBG_WRN(446, "CamOsMemAlloc fail size %d \n", sizeof(pstChnRes->stOutputPortRes));
+        bDumped = TRUE;
+        goto EXIT;
+    }
+    CamOsMemset(pstOutRes, 0, sizeof(pstChnRes->stOutputPortRes));
+    for (i = 0; i < ARRAY_SIZE(pstChnRes->stOutputPortRes); i++)
+    {
+        if (pstChnTask->pastOutputPortBufInfo[i])
+        {
+            pstOutRes[i].stBindSetting.u16BindMode = pstChnRes->stOutputPortRes[i].stBindSetting.u16BindMode;
+            pstOutRes[i].stBindModeInfo            = pstChnRes->stOutputPortRes[i].stBindModeInfo;
+        }
+    }
+    u64Time = _MI_SCL_DEBUG_GetTimeUs();
+    (*g_pstSclModDbgParam)->pstSclProcfsOps->OnSCL_TRANS_SysOutputTaskToCommonBufferInfo(pstChnRes, pstChnTask, pstOutRes);
+    for (i = 0; i < ARRAY_SIZE(pstChnRes->stOutputPortRes); i++)
+    {
+        MI_SCL_IMPL_CommonBuffInfo_t *pstBuf         = &pstOutRes[i].stOutputBufferInfo;
+        MI_SCL_IMPL_PortDebugInfo_t * pstPortDbg     = &pstChnRes->stOutputPortRes[i].stPortDebugInfo;
+        MI_BOOL                       bRealtime      = pstBuf->ePhylayoutType == REALTIME_FRAME_DATA;
+        MI_U16                        u16Height      = pstBuf->stBufferRect.u16Height;
+        char                          szName[SCL_DUMP_NAME_LEN] = {0};
+        static const char *const      aszPart[]      = {"Ydata", "Cdata", "YHeader", "CHeader"};
+        MI_U32                        au32Size[4];
+        MI_PHY                        aphyAddr[4];
+
+        if ((!pstChnTask->pastOutputPortBufInfo[i] || !pstBuf->stPlaneBuffInfo[0].phyAddr[0]) && !bRealtime)
+        {
+            continue;
+        }
+        if (bRealtime && pstBuf->eRam != E_MI_SYS_DRAM)
+        {
+            continue;
+        }
+        if (pstBuf->ePhylayoutType == RINGBUF_FRAME_DATA && !pstDbgAttr->bEnableMultiRing)
+        {
+            u16Height = pstBuf->u16RingBufRealTotalHeight;
+        }
+        if (pstDbgInfo->bOnlyDumpResChange && pstPortDbg->u16DumpLastW == pstBuf->stBufferRect.u16Width
+            && pstPortDbg->u16DumpLastH == u16Height)
+        {
+            continue;
+        }
+        if (pstDbgInfo->bDumpPort != SCL_DUMP_ALL_PORTS && pstDbgInfo->bDumpPort != i)
+        {
+            continue;
+        }
+        pstPortDbg->u16DumpLastW = pstBuf->stBufferRect.u16Width;
+        pstPortDbg->u16DumpLastH = u16Height;
+        if (pstBuf->eBufType == E_MI_SYS_BUFDATA_FRAME)
+        {
+            CamOsSnprintf(szName, sizeof(szName), "%s/scl_chn%doutport%d_%dx%d_pixel%d_compress%d_fence%d_%llu.yuv", pstDbgInfo->s8DumpFilePath,
+                         pstChnTask->u16ChnId, i, pstBuf->stPlaneBuffInfo[0].u32Stride[0], pstBuf->stBufferRect.u16Height,
+                         pstBuf->ePixelFormat, pstBuf->eCompressMode, pstChnTask->u16TaskFence, u64Time);
+            _MI_SCL_DEBUG_AddWriteFileList(devId, szName, pstBuf->u32BufSize, pstBuf->stPlaneBuffInfo[0].phyAddr[0]);
+        }
+        else if (pstBuf->eBufType == E_MI_SYS_BUFDATA_FBC)
+        {
+            au32Size[0] = pstBuf->u32BufSize * 2 / 3;
+            au32Size[1] = pstBuf->u32BufSize / 3;
+            au32Size[2] = pstBuf->u32FbcTableSize[0];
+            au32Size[3] = pstBuf->u32FbcTableSize[1];
+            aphyAddr[0] = pstBuf->stPlaneBuffInfo[0].phyAddr[0];
+            aphyAddr[1] = pstBuf->stPlaneBuffInfo[0].phyAddr[1];
+            aphyAddr[2] = pstBuf->phyFbcTableAddr[0];
+            aphyAddr[3] = pstBuf->phyFbcTableAddr[1];
+            for (j = 0; j < ARRAY_SIZE(aszPart); j++)
+            {
+                CamOsSnprintf(szName, sizeof(szName), "%s/scl_chn%doutport%d_%dx%d_pixel%d_compress%d_fence%d_%s_%llu.yuv",
+                             pstDbgInfo->s8DumpFilePath, pstChnTask->u16ChnId, i, pstBuf->stPlaneBuffInfo[0].u32Stride[0],
+                             pstBuf->stBufferRect.u16Height, pstBuf->ePixelFormat, pstBuf->eCompressMode,
+                             pstChnTask->u16TaskFence, aszPart[j], u64Time);
+                _MI_SCL_DEBUG_AddWriteFileList(devId, szName, au32Size[j], aphyAddr[j]);
+            }
+        }
+        bDumped = TRUE;
+    }
+EXIT:
+    if (bDumped)
+    {
+        pstDbgInfo->u16DumpTaskFileNum--;
+    }
+    if (!pstDbgInfo->u16DumpTaskFileNum)
+    {
+        pstDbgInfo->bOnlyDumpResChange = FALSE;
+        pstDbgInfo->bDumpPort          = SCL_DUMP_ALL_PORTS;
+    }
+    if (pstOutRes)
+    {
+        CamOsMemRelease(pstOutRes);
+    }
+}
+
+static void _MI_SCL_DEBUG_GetBufCnt(MI_SCL_IMPL_ChnRes_t *pstChnInfo, mi_sys_ChnOutputTaskInfo_t *pstChnTask)
+{
+    MI_SCL_IMPL_PortDebugInfo_t *pstDbg;
+    MI_U64                       u64Interval;
+    MI_U32                       u32Cnt;
+    MI_U32                       i;
+
+    for (i = 0; i < ARRAY_SIZE(pstChnInfo->stOutputPortRes); i++)
+    {
+        pstDbg = &pstChnInfo->stOutputPortRes[i].stPortDebugInfo;
+        if (!pstChnTask->pastOutputPortBufInfo[i])
+        {
+            continue;
+        }
+        if (++pstDbg->u64FinishOutputBufferCnt == 1)
+        {
+            g_mi_sys_internal_apis.mi_sys_RecodeTimeStamp(586, "scl_FirstFrameDone");
+        }
+        pstDbg->u32FrameCntpers++;
+        pstDbg->u64DoneFramePts = _MI_SCL_DEBUG_GetTimeUs();
+        if (CamOsJiffiesDiff(pstDbg->u64PerFramePts, pstDbg->u64DoneFramePts) <= 1000000)
+        {
+            continue;
+        }
+        u32Cnt                  = pstDbg->u32FrameCntpers * 1000000;
+        u64Interval             = pstDbg->u64DoneFramePts - pstDbg->u64PerFramePts;
+        pstDbg->u64PerFramePts  = pstDbg->u64DoneFramePts;
+        pstDbg->u16PortFps      = (MI_U64)u32Cnt / u64Interval;
+        pstDbg->u16FloatFps     = (u32Cnt - pstDbg->u16PortFps * u64Interval) * 100 / u64Interval;
+        pstDbg->u32FrameCntpers = 0;
+        if (pstDbg->u16PortFps * 1000 + pstDbg->u16FloatFps < pstDbg->u16FpsTh * 1000 + pstDbg->u16FpsFloatTh)
+        {
+            DBG_WRN(607, "chn%d, port %d, curfps %5d.%02d < threshold %5d.%02d\n", pstChnTask->u16ChnId, i, pstDbg->u16PortFps,
+                    pstDbg->u16FloatFps, pstDbg->u16FpsTh, pstDbg->u16FpsFloatTh);
+        }
+    }
+}
+
+MI_S32 MI_SCL_DEBUG_CallBackEnterFuncDbg(MI_SCL_IMPL_DbgCBFunc_t *pstPerfStatInfo)
+{
+    pstPerfStatInfo->u64Cnt++;
+    if (!pstPerfStatInfo->u64CntJiffiesLast)
+    {
+        pstPerfStatInfo->u64CntJiffiesLast         = CamOsGetJiffies();
+        pstPerfStatInfo->u64LastEnterTime          = _MI_SCL_DEBUG_GetTimeUs();
+        pstPerfStatInfo->u64MaxIntervalEnterTime[1] = 0;
+        pstPerfStatInfo->u64MinIntervalEnterTime[1] = 0xffffffff;
+        return MI_SUCCESS;
+    }
+    pstPerfStatInfo->u64EnterTime               = _MI_SCL_DEBUG_GetTimeUs();
+    pstPerfStatInfo->u64MinIntervalEnterTime[1] = pstPerfStatInfo->u64EnterTime - pstPerfStatInfo->u64LastEnterTime;
+    pstPerfStatInfo->u64MaxIntervalEnterTime[1] =
+        max(pstPerfStatInfo->u64MaxIntervalEnterTime[1], pstPerfStatInfo->u64MinIntervalEnterTime[1]);
+    pstPerfStatInfo->u64LastEnterTime = pstPerfStatInfo->u64EnterTime;
+    if (CamOsJiffiesDiff(pstPerfStatInfo->u64CntJiffiesLast, CamOsGetJiffies()) >= CamOsGetHz())
+    {
+        pstPerfStatInfo->u64CntJiffiesLast          = CamOsGetJiffies();
+        pstPerfStatInfo->u64MinIntervalEnterTime[0] = pstPerfStatInfo->u64MinIntervalEnterTime[1];
+        pstPerfStatInfo->u64MaxIntervalEnterTime[0] = pstPerfStatInfo->u64MaxIntervalEnterTime[1];
+        pstPerfStatInfo->u64MinIntervalEnterTime[1] = 0xffffffff;
+        pstPerfStatInfo->u64MaxIntervalEnterTime[1] = 0;
+    }
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_PrepareInputTask(MI_SCL_IMPL_ChnRes_t *pstChnRes, mi_sys_ChnInputTaskInfo_t *pstInputTask,
+                                            mi_sys_TaskPrepareRes_e *pePrePareTaskStatus)
+{
+    MI_SCL_IMPL_ChnDbgInfo_t *pstDbg = &pstChnRes->stChnDbgInfo;
+    MI_SYS_BufInfo_t *        pstBuf;
+    void *                    pVirt;
+
+    if (pstDbg->bClearBindQ == TRUE)
+    {
+        if (pstDbg->u32Dbglev & SCL_DBGLV_DROP)
+        {
+            DBG_CONT("[%s %d]bClearBindQ %d Drop input\n", __FUNCTION__, 777, 1);
+        }
+        *pePrePareTaskStatus = E_MI_SYS_TASK_PREPARE_DROP;
+    }
+    pstDbg->stPrePareFuncDbg.u64DoneTime = _MI_SCL_DEBUG_GetTimeUs();
+    if (pstDbg->u32Dbglev & SCL_DBGLV_TIME)
+    {
+        DBG_CONT("[%s %d]Prepare CostTime %llu, Isr->Prepare time %llu \n", __FUNCTION__, 784,
+                 _MI_SCL_DEBUG_DiffUs(pstDbg->stPrePareFuncDbg.u64EnterTime, pstDbg->stPrePareFuncDbg.u64DoneTime),
+                 _MI_SCL_DEBUG_DiffUs(pstDbg->stPrePareFuncDbg.u64EnterTime,
+                                      (*g_pstSclModDbgParam)->pstSclModRes->stSclIsrAttr[pstChnRes->eSrcSelect].u64FrameDoneTime));
+    }
+    if (*pePrePareTaskStatus == E_MI_SYS_TASK_PREPARE_SUCCESS)
+    {
+        pstBuf = pstInputTask->pastInputPortBufInfo[0];
+        if (pstChnRes->stInputPortRes[0].stBindSetting.u16BindMode == E_MI_SYS_BIND_TYPE_FRAME_BASE
+            && pstDbg->bClearInputBuffer == TRUE && pstBuf->eBufType == E_MI_SYS_BUFDATA_FRAME)
+        {
+            pVirt = g_mi_sys_internal_apis.mi_sys_Vmap(pstBuf->stFrameData.phyAddr[0], pstBuf->stFrameData.u32BufSize, FALSE);
+            CamOsMemset(pVirt, 0, pstBuf->stFrameData.u32BufSize);
+            g_mi_sys_internal_apis.mi_sys_UnVmap(pVirt);
+        }
+    }
+    if (*pePrePareTaskStatus == E_MI_SYS_TASK_PREPARE_DROP)
+    {
+        pstDbg->u64DropTaskCnt++;
+        if (pstDbg->u32Dbglev & SCL_DBGLV_DROP)
+        {
+            DBG_CONT("[%s %d]drop task cnt %llu \n", __FUNCTION__, 807, pstDbg->u64DropTaskCnt);
+        }
+    }
+    pstBuf = pstInputTask->pastInputPortBufInfo[0];
+    if (pstBuf && pstDbg->u32Dbglev & SCL_DBGLV_PTS)
+    {
+        DBG_CONT("[%s %d][SCL Input PTS] DevId = %d, ChnId= %d, PortId=%d, PTS = %llu\n", __FUNCTION__, 814, pstChnRes->devId,
+                 pstInputTask->u16ChnId, 0, pstBuf->u64Pts);
+    }
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_PrepareOutTaskMetaInfo(MI_SCL_IMPL_ChnRes_t *pstChnRes, mi_sys_ChnOutputTaskInfo_t *pstOutputTask,
+                                                  mi_sys_TaskPrepareRes_e *pePrePareTaskStatus)
+{
+    if (*pePrePareTaskStatus == E_MI_SYS_TASK_PREPARE_DROP)
+    {
+        pstChnRes->stChnDbgInfo.u64DropTaskCnt++;
+        if (pstChnRes->stChnDbgInfo.u32Dbglev & SCL_DBGLV_DROP)
+        {
+            DBG_CONT("[%s %d]drop task cnt %llu \n", __FUNCTION__, 846, pstChnRes->stChnDbgInfo.u64DropTaskCnt);
+        }
+    }
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_EnqueOutputTask(MI_SCL_IMPL_ChnRes_t *pstChnRes, mi_sys_TaskStatus_e eTaskStatus)
+{
+    MI_SCL_IMPL_ChnDbgInfo_t *pstDbg = &pstChnRes->stChnDbgInfo;
+
+    pstDbg->stEnqueFuncDbg.u64DoneTime = _MI_SCL_DEBUG_GetTimeUs();
+    if (pstDbg->u32Dbglev & SCL_DBGLV_TIME)
+    {
+        DBG_CONT("[%s %d]enque %llu, Prepare->Enque time %llu \n", __FUNCTION__, 863,
+                 _MI_SCL_DEBUG_DiffUs(pstDbg->stEnqueFuncDbg.u64EnterTime, pstDbg->stEnqueFuncDbg.u64DoneTime),
+                 _MI_SCL_DEBUG_DiffUs(pstDbg->stEnqueFuncDbg.u64EnterTime, pstDbg->stPrePareFuncDbg.u64DoneTime));
+    }
+    if (eTaskStatus == E_MI_SYS_TASK_DROP)
+    {
+        pstDbg->u64DropTaskCnt++;
+        if (pstDbg->u32Dbglev & SCL_DBGLV_DROP)
+        {
+            DBG_CONT("[%s %d]drop task cnt %llu \n", __FUNCTION__, 870, pstDbg->u64DropTaskCnt);
+        }
+    }
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_BarrierInputTask(MI_SCL_IMPL_ChnRes_t *pstChnRes)
+{
+    MI_SCL_IMPL_ChnDbgInfo_t *pstDbg = &pstChnRes->stChnDbgInfo;
+
+    pstDbg->stBarierFuncDbg.u64DoneTime = _MI_SCL_DEBUG_GetTimeUs();
+    if (pstDbg->u32Dbglev & SCL_DBGLV_TIME)
+    {
+        DBG_CONT("[%s %d]Barrier CostTime %llu, Enque->Barrier time %llu \n", __FUNCTION__, 887,
+                 _MI_SCL_DEBUG_DiffUs(pstDbg->stBarierFuncDbg.u64EnterTime, pstDbg->stBarierFuncDbg.u64DoneTime),
+                 _MI_SCL_DEBUG_DiffUs(pstDbg->stBarierFuncDbg.u64EnterTime, pstDbg->stEnqueFuncDbg.u64DoneTime));
+    }
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_DequeInputTask(MI_SCL_IMPL_ChnRes_t *pstChnRes, mi_sys_ChnInputTaskInfo_t *pstInputTask)
+{
+    MI_U16 u16BindMode = pstChnRes->stInputPortRes[0].stBindSetting.u16BindMode;
+
+    if ((u16BindMode == E_MI_SYS_BIND_TYPE_FRAME_BASE || u16BindMode == E_MI_SYS_BIND_TYPE_HW_AUTOSYNC
+         || u16BindMode == E_MI_SYS_BIND_TYPE_HW_RING)
+        && pstChnRes->stChnDbgInfo.u16DumpTaskFileNum)
+    {
+        _MI_SCL_DEBUG_WriteInTaskFile(pstChnRes->devId, pstInputTask);
+    }
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_CheckOutputTask(MI_SCL_IMPL_ChnRes_t *pstChnRes, mi_sys_ChnOutputTaskInfo_t *pstOutputTask,
+                                           mi_sys_TaskStatus_e eStatus)
+{
+    if (eStatus == E_MI_SYS_TASK_DONE)
+    {
+        if (pstChnRes->stChnDbgInfo.u16DumpTaskFileNum)
+        {
+            _MI_SCL_DEBUG_WriteOutTaskFile(pstChnRes->devId, pstOutputTask);
+        }
+    }
+    else if (eStatus == E_MI_SYS_TASK_DROP)
+    {
+        pstChnRes->stChnDbgInfo.u64DropTaskCnt++;
+        if (pstChnRes->stChnDbgInfo.u32Dbglev & SCL_DBGLV_DROP)
+        {
+            DBG_CONT("[%s %d]Drop task cnt %llu \n", __FUNCTION__, 938, pstChnRes->stChnDbgInfo.u64DropTaskCnt);
+        }
+    }
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_DequeOutputTask(MI_SCL_IMPL_ChnRes_t *pstChnRes, mi_sys_ChnOutputTaskInfo_t *pstOutputTask)
+{
+    MI_SCL_IMPL_ChnDbgInfo_t *   pstDbg = &pstChnRes->stChnDbgInfo;
+    MI_SCL_IMPL_PortDebugInfo_t *pstPortDbg;
+    MI_SYS_BufInfo_t *           pstBuf;
+    MI_U64                       u64Interval;
+    MI_U32                       i;
+
+    _MI_SCL_DEBUG_GetBufCnt(pstChnRes, pstOutputTask);
+    for (i = 0; i < ARRAY_SIZE(pstChnRes->stOutputPortRes); i++)
+    {
+        pstPortDbg = &pstChnRes->stOutputPortRes[i].stPortDebugInfo;
+        pstBuf     = pstOutputTask->pastOutputPortBufInfo[i];
+        if (!pstBuf || pstOutputTask->bRewindOutputPortBuf[i] || pstBuf->eBufType != E_MI_SYS_BUFDATA_FRAME)
+        {
+            continue;
+        }
+        u64Interval = pstBuf->u64Pts - pstPortDbg->u64LastPts;
+        if ((pstPortDbg->u64PtsIntervalMaxUs && u64Interval > pstPortDbg->u64PtsIntervalMaxUs)
+            || u64Interval < pstPortDbg->u64PtsIntervalMinUs)
+        {
+            DBG_WRN(974, "Dev %d chn%d port %d, Pts IntervalTh(%llu, %llu), cur Pts %llu, over range \n", pstChnRes->devId,
+                    pstOutputTask->u16ChnId, i, pstPortDbg->u64PtsIntervalMaxUs, pstPortDbg->u64PtsIntervalMinUs, u64Interval);
+        }
+        pstPortDbg->u64LastPts = pstBuf->u64Pts;
+        if (pstDbg->u32Dbglev & SCL_DBGLV_PTS)
+        {
+            DBG_CONT("[%s %d][SCL Output PTS] DevId = %d,ChnId = %d,PortId = %d, PTS = %llu\n", __FUNCTION__, 980,
+                     pstChnRes->devId, pstOutputTask->u16ChnId, i, pstBuf->u64Pts);
+        }
+        if (pstDbg->u32Dbglev & SCL_DBGLV_BUF)
+        {
+            DBG_CONT("[%s %d]scl realpass free port %d, addr[0x%llx, 0x%llx, 0x%llx] \n", __FUNCTION__, 989, i,
+                     pstBuf->stFrameData.phyAddr[0], pstBuf->stFrameData.phyAddr[1], pstBuf->stFrameData.phyAddr[2]);
+        }
+    }
+    pstDbg->stDequeFuncDbg.u64DoneTime = _MI_SCL_DEBUG_GetTimeUs();
+    if (pstDbg->u32Dbglev & SCL_DBGLV_TIME)
+    {
+        DBG_CONT("[%s %d]deque output CostTime %llu, Barrier->Deque time %llu \n", __FUNCTION__, 997,
+                 _MI_SCL_DEBUG_DiffUs(pstDbg->stDequeFuncDbg.u64EnterTime, pstDbg->stDequeFuncDbg.u64DoneTime),
+                 _MI_SCL_DEBUG_DiffUs(pstDbg->stDequeFuncDbg.u64EnterTime, pstDbg->stBarierFuncDbg.u64DoneTime));
+    }
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_DumpCmdqTimeOutInfo(MI_SCL_IMPL_DevRes_t *pstDevRes)
+{
+    MI_SCL_IMPL_CallusermodeCfg_t *pstCfg =
+        &(*g_pstSclModDbgParam)->pstModuleDbgAttr->stDevDbgAttr[pstDevRes->devId].stCmdqTimeoutDbgCfg[0];
+    char  szShell[128] = {0};
+    char  szCmd[128]   = {0};
+    char *argv[]       = {szShell, "-c", szCmd, NULL};
+    char *envp[]       = {"HOME=/", "TERM=linux", "PATH=/sbin:/usr/sbin:/bin:/usr/bin", "LD_LIBRARY_PATH=/lib", NULL};
+    int   s32Ret;
+
+    if (pstCfg->bEnable != TRUE)
+    {
+        return MI_SUCCESS;
+    }
+    CamOsSnprintf(szShell, sizeof(szShell), "%s", "/bin/sh");
+    if (CamOsSnprintf(szCmd, sizeof(szCmd), "%s %s >> %s", pstCfg->s8KeyWord, pstCfg->s8CmdLine, pstCfg->s8DumpInfoPath) >= sizeof(szCmd))
+    {
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    DBG_CONT("[%s][%d] Dev %d, cmdindex%d[%s %s %s], dump info... \n", __FUNCTION__, 1032, pstDevRes->devId, 0, argv[0], argv[1],
+             argv[2]);
+    s32Ret = call_usermodehelper(argv[0], argv, envp, UMH_WAIT_EXEC);
+    DBG_CONT("[%s][%d] Dev %d, cmdindex%d[%s %s %s], result %d, dump end \n", __FUNCTION__, 1037, pstDevRes->devId, 0, argv[0],
+             argv[1], argv[2], s32Ret);
+    return s32Ret;
+}
+
+static MI_S32 MI_SCL_DEBUG_OnDumpDevAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, void *pUsrData)
+{
+    MI_SCL_IMPL_ModuleRes_t *pstModRes = (*g_pstSclModDbgParam)->pstSclModRes;
+    MI_SCL_IMPL_DevRes_t *   pstDevRes;
+    MI_U32                   i;
+
+    handle.OnPrintOut(handle, "\r\n-------------------------- start dump SCL module info --------------------------------\n");
+    handle.OnPrintOut(handle, "%9s%6s%9s%12s\n", "InitCnt", "chip", "version", "UseSclMask");
+    handle.OnPrintOut(handle, "%9d", pstModRes->u32InitCnt);
+    handle.OnPrintOut(handle, "%6d", pstModRes->eCurrChipIdx);
+    handle.OnPrintOut(handle, "%9d", pstModRes->u32ChipRevision);
+    handle.OnPrintOut(handle, "0x%10x\n", pstModRes->u32HaveUsedHWScl);
+    handle.OnPrintOut(handle, "\r\n-------------------------- end dump SCL module info --------------------------------\n");
+    handle.OnPrintOut(handle, "\r\n-------------------------- end dump SCL Dev info --------------------------------\n");
+    handle.OnPrintOut(handle, "%7s%8s%5s%10s%11s%7s%9s%8s%10s%12s%7s%9s%8s%7s%8s\n", "DevID", "refcnt", "src", "sclmask", "cmdq",
+                      "IrqEn", "IrqMode", "Irqnum", "VsyncCnt", "CrcFailCnt", "FDCnt", "DropCnt", "LdCnt", "DVCnt", "rstcnt");
+    for (i = 0; i < ARRAY_SIZE(pstModRes->stSclIsrAttr); i++)
+    {
+        MI_SCL_IMPL_IsrAttr_t *pstIsr = &pstModRes->stSclIsrAttr[i];
+
+        if (!_MI_SCL_DEBUG_IsDevCreated(pstIsr->devId))
+        {
+            continue;
+        }
+        pstDevRes = &pstModRes->stDevRes[pstIsr->devId];
+        handle.OnPrintOut(handle, "%7d", pstIsr->devId);
+        handle.OnPrintOut(handle, "%8d", pstDevRes->u32CreateRefCnt);
+        handle.OnPrintOut(handle, "%5d", i);
+        handle.OnPrintOut(handle, "0x%7x", pstDevRes->stSclDevAttr.u32NeedUseHWOutPortMask);
+        handle.OnPrintOut(handle, "%11s", pstDevRes->pstCmdQInf ? "yes" : "no");
+        handle.OnPrintOut(handle, "%7d", pstIsr->stMhalIrqCfg.u8En);
+        handle.OnPrintOut(handle, "%9d", pstIsr->stMhalIrqCfg.enIrqMode);
+        handle.OnPrintOut(handle, "%8d", pstIsr->u32IrqNum);
+        handle.OnPrintOut(handle, "%10d", pstIsr->u32VsyncCnt);
+        handle.OnPrintOut(handle, "%12d", pstIsr->u32CrcFailCnt);
+        handle.OnPrintOut(handle, "%7d", pstIsr->u32FrameDoneCnt);
+        handle.OnPrintOut(handle, "%9d", pstIsr->u32FrameDropCnt);
+        handle.OnPrintOut(handle, "%2d,%2d,%2d", pstIsr->u32LowLatencyIsrCnt[0], pstIsr->u32LowLatencyIsrCnt[1],
+                          pstIsr->u32LowLatencyIsrCnt[2]);
+        handle.OnPrintOut(handle, "%7d", pstIsr->u32DoubleVsyncCnt);
+        handle.OnPrintOut(handle, "%8d\n", (*g_pstSclModDbgParam)->pstModuleDbgAttr->stDevDbgAttr[pstIsr->devId].u32Resetcnt);
+    }
+    handle.OnPrintOut(handle, "-------------------------- End dump SCL dev %d info--------------------------------\n", u8DevId);
+    return MI_SUCCESS;
+}
+
+static void _MI_SCL_DEBUG_PrintCbStat(MI_SYS_DEBUG_HANDLE_t handle, char *szFmt, MI_SCL_IMPL_DbgCBFunc_t *pstStat)
+{
+    handle.OnPrintOut(handle, szFmt, pstStat->u64Cnt, pstStat->u64MaxIntervalEnterTime[0], pstStat->u64MinIntervalEnterTime[0]);
+}
+
+static MI_S32 MI_SCL_DEBUG_OnDumpChannelAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, void *pUsrData)
+{
+    MI_SCL_IMPL_DevRes_t *pstDevRes;
+    MI_SCL_IMPL_ChnRes_t *pstChnRes;
+    char                  szPixel[MI_DEBUG_PIXEL_NAME_LEN];
+    MI_U32                i, j;
+
+    handle.OnPrintOut(handle, "\r\n-------------------------- start dump SCL CHN info --------------------------------\n");
+    handle.OnPrintOut(handle, "%7s%7s%7s%21s%5s%11s%10s%10s%8s%6s%7s\n", "devId", "chnId", "start", "Crop", "rot", "Size", "pixel",
+                      "compress", "Stride", "Atom", "Atom0");
+    for (i = 0; i < ARRAY_SIZE((*g_pstSclModDbgParam)->pstSclModRes->stDevRes); i++)
+    {
+        pstDevRes = &(*g_pstSclModDbgParam)->pstSclModRes->stDevRes[i];
+        for (j = 0; pstDevRes->bCreate == TRUE && j < (*g_pstSclModDbgParam)->pstModuleDbgAttr->u32MaxChnNum + 2; j++)
+        {
+            MHalVpeSclOutputBufferConfig_t *pstBufCfg;
+            MI_SCL_IMPL_PipeAttr_t *        pstAttr;
+
+            pstChnRes = _MI_SCL_DEBUG_GetChn(pstDevRes->devId, j);
+            if (!pstChnRes)
+            {
+                continue;
+            }
+            pstAttr   = &pstChnRes->astHalPipeRes[10].stAttr;
+            pstBufCfg = pstChnRes->pstSclOutBuffConfig;
+            MI_DEBUG_PixelName(pstAttr->eFormat == E_MI_SYS_PIXEL_FRAME_FORMAT_MAX ? 0 : pstAttr->eFormat, szPixel);
+            handle.OnPrintOut(handle, "%7d", i);
+            handle.OnPrintOut(handle, "%7d", j);
+            handle.OnPrintOut(handle, "%7d", pstChnRes->bStart);
+            handle.OnPrintOut(handle, "(%4d,%4d,%4d,%4d)", pstChnRes->stInputPortRes[0].stInputRect.u16X,
+                              pstChnRes->stInputPortRes[0].stInputRect.u16Y, pstChnRes->stInputPortRes[0].stInputRect.u16Width,
+                              pstChnRes->stInputPortRes[0].stInputRect.u16Height);
+            handle.OnPrintOut(handle, "%5d", pstChnRes->stSclChnParam.eRot);
+            handle.OnPrintOut(handle, "(%4d,%4d)", pstAttr->stSize.u16Width, pstAttr->stSize.u16Height);
+            handle.OnPrintOut(handle, "%10s", szPixel);
+            handle.OnPrintOut(handle, "%10d", pstAttr->eCompress);
+            handle.OnPrintOut(handle, "%8d", pstBufCfg->stCfg[10].stBufferInfo.u32Stride[0]);
+            handle.OnPrintOut(handle, "%6d", CamOsAtomicRead(&pstChnRes->stAtomTask));
+            handle.OnPrintOut(handle, "%7d\n", pstChnRes->stChnDbgInfo.u32Atom0Cnt);
+        }
+    }
+    handle.OnPrintOut(handle, "\r\n %7s%7s%10s%20s%20s%20s%21s%22s%20s%9s%11s\n", "devId", "chnId", "PTMax/Cur",
+                      "PreCnt/MaxIv/MinIv", "EnqCnt/MaxIv/MinIv", "BarCnt/MaxIv/MinIv", "checkin/MaxIv/MinIv",
+                      "checkout/MaxIv/MinIv", "DeqCnt/MaxIv/MinIv", "DropCnt", "EnqOTNull");
+    for (i = 0; i < ARRAY_SIZE((*g_pstSclModDbgParam)->pstSclModRes->stDevRes); i++)
+    {
+        pstDevRes = &(*g_pstSclModDbgParam)->pstSclModRes->stDevRes[i];
+        for (j = 0; pstDevRes->bCreate == TRUE && j < (*g_pstSclModDbgParam)->pstModuleDbgAttr->u32MaxChnNum + 2; j++)
+        {
+            MI_SCL_IMPL_ChnDbgInfo_t *pstDbg;
+
+            pstChnRes = _MI_SCL_DEBUG_GetChn(pstDevRes->devId, j);
+            if (!pstChnRes)
+            {
+                continue;
+            }
+            pstDbg = &pstChnRes->stChnDbgInfo;
+            handle.OnPrintOut(handle, "%7d", i);
+            handle.OnPrintOut(handle, "%7d", j);
+            handle.OnPrintOut(handle, "%5llu/%4llu", pstDbg->u64SclProcessMaxTime, pstDbg->u64SclProcessCurTime);
+            _MI_SCL_DEBUG_PrintCbStat(handle, "%6llu/%6llu/%6llu", &pstDbg->stPrePareFuncDbg);
+            _MI_SCL_DEBUG_PrintCbStat(handle, "%6llu/%6llu/%6llu", &pstDbg->stEnqueFuncDbg);
+            _MI_SCL_DEBUG_PrintCbStat(handle, "%6llu/%6llu/%6llu", &pstDbg->stBarierFuncDbg);
+            _MI_SCL_DEBUG_PrintCbStat(handle, "%7llu/%6llu/%6llu", &pstDbg->stCheckInFuncDbg);
+            _MI_SCL_DEBUG_PrintCbStat(handle, "%8llu/%6llu/%6llu", &pstDbg->stCheckOutFuncDbg);
+            _MI_SCL_DEBUG_PrintCbStat(handle, "%6llu/%6llu/%6llu", &pstDbg->stDequeFuncDbg);
+            handle.OnPrintOut(handle, "%9llu", pstDbg->u64DropTaskCnt);
+            handle.OnPrintOut(handle, "%11d\n", pstDbg->u32EnqueOutTaskNullCnt);
+        }
+    }
+    handle.OnPrintOut(handle, "-------------------------- End dump SCL CHN info -------------------------------\n");
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_OnDumpInputPortAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, void *pUsrData)
+{
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_OnDumpOutPortAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, void *pUsrData)
+{
+    MI_SCL_IMPL_DevRes_t *pstDevRes;
+    MI_SCL_IMPL_ChnRes_t *pstChnRes;
+    char                  szPixel[MI_DEBUG_PIXEL_NAME_LEN];
+    MI_U32                i, j, k;
+
+    handle.OnPrintOut(handle, "\r\n-------------------------- start dump scl OUTPUT PORT info -----------------------\n");
+    handle.OnPrintOut(handle, "%7s%7s%8s%7s%9s%8s%11s%12s%10s%19s%9s%9s%11s%11s%8s%8s%9s%11s%5s\n", "devId", "chnId", "portId", "sclid",
+                      "bindtype", "Enable", "Pixel", "bMirr/flip", "Compress", "PortCrop", "OutputW", "OutputH", "Histogram",
+                      "MatchLine", "Stride", "GetCnt", "FailCnt", "FinishCnt", "fps");
+    for (i = 0; i < ARRAY_SIZE((*g_pstSclModDbgParam)->pstSclModRes->stDevRes); i++)
+    {
+        pstDevRes = &(*g_pstSclModDbgParam)->pstSclModRes->stDevRes[i];
+        for (j = 0; pstDevRes->bCreate == TRUE && j < (*g_pstSclModDbgParam)->pstModuleDbgAttr->u32MaxChnNum + 2; j++)
+        {
+            if (!_MI_SCL_DEBUG_GetChn(pstDevRes->devId, j))
+            {
+                continue;
+            }
+            pstChnRes = pstDevRes->pstChnRes[j];
+            for (k = 0; k < ARRAY_SIZE(pstChnRes->stOutputPortRes); k++)
+            {
+                MI_SCL_IMPL_OutputRes_t *pstPort = &pstChnRes->stOutputPortRes[k];
+                MI_SCL_IMPL_PipeAttr_t * pstAttr;
+
+                if (!pstPort->bEnable)
+                {
+                    continue;
+                }
+                pstAttr = &pstChnRes->astHalPipeRes[pstPort->eMhalDmaPortId].stAttr;
+                handle.OnPrintOut(handle, "%7d", i);
+                handle.OnPrintOut(handle, "%7d", j);
+                handle.OnPrintOut(handle, "%8d", k);
+                handle.OnPrintOut(handle, "%7d", pstPort->eMhalDmaPortId);
+                handle.OnPrintOut(handle, "%9s", MI_DEBUG_BindTypeName(pstPort->stBindSetting.u16BindMode));
+                handle.OnPrintOut(handle, "%8d", pstPort->bEnable);
+                MI_DEBUG_PixelName(pstPort->stOutPutParam.ePixelFormat, szPixel);
+                handle.OnPrintOut(handle, "%11s", szPixel);
+                handle.OnPrintOut(handle, "(%4d,%5d)", pstAttr->bMirror, pstAttr->bFlip);
+                handle.OnPrintOut(handle, "%10d", pstPort->stOutPutParam.eCompressMode);
+                handle.OnPrintOut(handle, "%4d,%4d,%4d,%4d", pstAttr->stPreCrop.u16X, pstAttr->stPreCrop.u16Y,
+                                  pstAttr->stPreCrop.u16Width, pstAttr->stPreCrop.u16Height);
+                handle.OnPrintOut(handle, "%9d", pstAttr->stSize.u16Width);
+                handle.OnPrintOut(handle, "%9d", pstAttr->stSize.u16Height);
+                handle.OnPrintOut(handle, "%11d", pstPort->u32QpHistogram);
+                handle.OnPrintOut(handle, "%11d", pstAttr->u16MatchLine);
+                handle.OnPrintOut(handle, "%8d", pstPort->stOutputBufferInfo.stPlaneBuffInfo[0].u32Stride[0]);
+                handle.OnPrintOut(handle, "%8llu", pstPort->stPortDebugInfo.u64GetOutputBufferCnt);
+                handle.OnPrintOut(handle, "%9llu", pstPort->stPortDebugInfo.u64GetOutputBuffFailCnt);
+                handle.OnPrintOut(handle, "%11llu", pstPort->stPortDebugInfo.u64FinishOutputBufferCnt);
+                handle.OnPrintOut(handle, "%6d.%02d\n", pstPort->stPortDebugInfo.u16PortFps, pstPort->stPortDebugInfo.u16FloatFps);
+            }
+        }
+    }
+    handle.OnPrintOut(handle, "-------------------------- End dump SCL OUTPUT PORT info -------------------------\n");
+    return MI_SUCCESS;
+}
+
+static MI_BOOL _MI_SCL_DEBUG_ArgDev(MI_SYS_DEBUG_HANDLE_t handle, MI_SCL_IMPL_DevRes_t *pstDevRes)
+{
+    if (pstDevRes && _MI_SCL_DEBUG_IsDevCreated(pstDevRes->devId))
+    {
+        return TRUE;
+    }
+    handle.OnPrintOut(handle, "this device is not created.\n");
+    return FALSE;
+}
+
+static MI_SCL_IMPL_ChnRes_t *_MI_SCL_DEBUG_ArgChn(MI_SYS_DEBUG_HANDLE_t handle, MI_SCL_IMPL_DevRes_t *pstDevRes, MI_U8 *pu8Arg)
+{
+    MI_SCL_IMPL_ChnRes_t *pstChnRes;
+    MI_U32 u32Chn;
+
+    if (!_MI_SCL_DEBUG_ArgDev(handle, pstDevRes))
+    {
+        return NULL;
+    }
+    pstChnRes = MI_DEBUG_ParseNum((char *)pu8Arg, U16_MAX, &u32Chn) ? _MI_SCL_DEBUG_GetChn(pstDevRes->devId, u32Chn) : NULL;
+    if (!pstChnRes)
+    {
+        handle.OnPrintOut(handle, "channel [%s] is not created.\n", pu8Arg);
+    }
+    return pstChnRes;
+}
+
+static MI_BOOL _MI_SCL_DEBUG_ArgPort(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 *pu8Arg, MI_U32 *pu32Port)
+{
+    if (MI_DEBUG_ParseNum((char *)pu8Arg, ARRAY_SIZE(((MI_SCL_IMPL_ChnRes_t *)0)->stOutputPortRes) - 1, pu32Port))
+    {
+        return TRUE;
+    }
+    handle.OnPrintOut(handle, "there is no port [%s].\n", pu8Arg);
+    return FALSE;
+}
+
+static MI_SCL_IMPL_OutputRes_t *_MI_SCL_DEBUG_ArgOutput(MI_SYS_DEBUG_HANDLE_t handle, MI_SCL_IMPL_DevRes_t *pstDevRes, MI_U8 **argv)
+{
+    MI_SCL_IMPL_ChnRes_t *pstChnRes = _MI_SCL_DEBUG_ArgChn(handle, pstDevRes, argv[0]);
+    MI_U32 u32Port;
+
+    return pstChnRes && _MI_SCL_DEBUG_ArgPort(handle, argv[1], &u32Port) ? &pstChnRes->stOutputPortRes[u32Port] : NULL;
+}
+
+static MI_SCL_IMPL_DevDbgAttr_t *_MI_SCL_DEBUG_GetDevDbg(MI_SCL_IMPL_DevRes_t *pstDevRes)
+{
+    return &(*g_pstSclModDbgParam)->pstModuleDbgAttr->stDevDbgAttr[pstDevRes->devId];
+}
+
+static MI_S32 MI_SCL_DEBUG_StopChnl(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    MI_SCL_IMPL_DevRes_t *pstDevRes = pUsrData;
+    MI_SCL_IMPL_ProcfsOps_t *pstOps = (*g_pstSclModDbgParam)->pstSclProcfsOps;
+    MI_SCL_IMPL_ChnRes_t *pstChnRes = _MI_SCL_DEBUG_ArgChn(handle, pstDevRes, argv[1]);
+    MI_U32 u32Chn;
+    MI_S32 s32Ret;
+
+    if (!pstOps->OnSCL_IMPL_StopChannel || !pstOps->OnSCL_IMPL_StartChannel)
+    {
+        return MI_ERR_SCL_NOT_SUPPORT;
+    }
+    if (!pstChnRes || !MI_DEBUG_ParseNum((char *)argv[1], U16_MAX, &u32Chn))
+    {
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    if (!strcmp((char *)argv[2], "ON"))
+    {
+        s32Ret = pstOps->OnSCL_IMPL_StopChannel(pstDevRes->devId, u32Chn);
+    }
+    else if (!strcmp((char *)argv[2], "OFF"))
+    {
+        s32Ret = pstOps->OnSCL_IMPL_StartChannel(pstDevRes->devId, u32Chn);
+    }
+    else
+    {
+        handle.OnPrintOut(handle, "[%s] is not ON or OFF\n", argv[2]);
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    handle.OnPrintOut(handle, "chnId %d set stop %s, ret 0x%x\n", u32Chn, argv[2], s32Ret);
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_DumpTaskFile(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    static const MI_U32 au32Max[] = {1, ARRAY_SIZE(((MI_SCL_IMPL_ChnRes_t *)0)->stOutputPortRes) - 1};
+    MI_SCL_IMPL_ChnRes_t *pstChnRes = _MI_SCL_DEBUG_ArgChn(handle, pUsrData, argv[1]);
+    MI_U32 au32Val[]              = {FALSE, SCL_DUMP_ALL_PORTS};
+    MI_SCL_IMPL_ChnDbgInfo_t *pstDbg;
+    MI_U32 u32FileNum;
+
+    if (!pstChnRes || !MI_DEBUG_ParseNum((char *)argv[2], U16_MAX - 1, &u32FileNum)
+        || !MI_DEBUG_ParseNums(&argv[4], min_t(MI_U32, argc - 4, ARRAY_SIZE(au32Max)), au32Max, au32Val))
+    {
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    pstDbg                     = &pstChnRes->stChnDbgInfo;
+    pstDbg->u16DumpTaskFileNum = 0;
+    if (!MI_DEBUG_CopyPath((char *)pstDbg->s8DumpFilePath, sizeof(pstDbg->s8DumpFilePath), (char *)argv[3]))
+    {
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    pstDbg->bOnlyDumpResChange = au32Val[0];
+    pstDbg->bDumpPort          = au32Val[1];
+    pstDbg->u16DumpTaskFileNum = u32FileNum;
+    handle.OnPrintOut(handle, "channel %s: dump %u tasks to %s\n", argv[1], u32FileNum, pstDbg->s8DumpFilePath);
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_SetInitAtom(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    MI_SCL_IMPL_DevRes_t *pstDevRes = pUsrData;
+    MI_U32 u32Atom;
+
+    if (!_MI_SCL_DEBUG_ArgDev(handle, pstDevRes) || !MI_DEBUG_ParseNum((char *)argv[1], U8_MAX, &u32Atom) || !u32Atom)
+    {
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    pstDevRes->u8InitAtomValue = u32Atom;
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_ClearBuf(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    static const MI_U32 au32Max[] = {1, 1};
+    MI_SCL_IMPL_DevRes_t *pstDevRes = pUsrData;
+    MI_SCL_IMPL_ChnRes_t *pstChnRes = _MI_SCL_DEBUG_ArgChn(handle, pUsrData, argv[1]);
+    MI_U32 au32Val[ARRAY_SIZE(au32Max)];
+    MI_U32 u32Chn;
+    MI_U32 u32Port;
+
+    if (!pstChnRes || !MI_DEBUG_ParseNum((char *)argv[1], U16_MAX, &u32Chn) || !_MI_SCL_DEBUG_ArgPort(handle, argv[2], &u32Port)
+        || !MI_DEBUG_ParseNums(&argv[3], ARRAY_SIZE(au32Max), au32Max, au32Val))
+    {
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    pstChnRes->stChnDbgInfo.bClearInputBuffer = au32Val[0];
+    g_mi_sys_internal_apis.mi_sys_SetOutputPortBufClearConf(pstDevRes->hMiDev, u32Chn, 0, u32Port, au32Val[1]);
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_Level(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    MI_SCL_IMPL_DevRes_t *pstDevRes = pUsrData;
+    MI_SCL_IMPL_ChnRes_t *pstChnRes;
+    MI_U32 u32Level;
+
+    if (!_MI_SCL_DEBUG_ArgDev(handle, pstDevRes) || !MI_DEBUG_ParseNum((char *)argv[argc > 2 ? 2 : 1], U32_MAX, &u32Level))
+    {
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    if (argc == 2)
+    {
+        _MI_SCL_DEBUG_GetDevDbg(pstDevRes)->u32Dbglev = u32Level;
+        handle.OnPrintOut(handle, "Set Dev Dbg level %u\n", u32Level);
+        return MI_SUCCESS;
+    }
+    pstChnRes = _MI_SCL_DEBUG_ArgChn(handle, pstDevRes, argv[1]);
+    if (!pstChnRes)
+    {
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    pstChnRes->stChnDbgInfo.u32Dbglev = u32Level;
+    handle.OnPrintOut(handle, "ChanID %s set u32DbgLv %u\n", argv[1], u32Level);
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_EnablePort(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    MI_SCL_IMPL_DevRes_t *pstDevRes = pUsrData;
+    MI_SCL_IMPL_ProcfsOps_t *pstOps = (*g_pstSclModDbgParam)->pstSclProcfsOps;
+    MI_SCL_IMPL_ChnRes_t *pstChnRes = _MI_SCL_DEBUG_ArgChn(handle, pUsrData, argv[1]);
+    MI_U32 u32Enable;
+    MI_U32 u32Port;
+    MI_U32 u32Chn;
+
+    if (!pstOps->OnSCL_IMPL_EnableOutputPort || !pstOps->OnSCL_IMPL_DisableOutputPort)
+    {
+        return MI_ERR_SCL_NOT_SUPPORT;
+    }
+    if (!pstChnRes || !MI_DEBUG_ParseNum((char *)argv[1], U16_MAX, &u32Chn) || !_MI_SCL_DEBUG_ArgPort(handle, argv[2], &u32Port)
+        || !MI_DEBUG_ParseNum((char *)argv[3], 1, &u32Enable))
+    {
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    if (u32Enable)
+    {
+        pstOps->OnSCL_IMPL_EnableOutputPort(pstDevRes->devId, u32Chn, u32Port);
+    }
+    else
+    {
+        pstOps->OnSCL_IMPL_DisableOutputPort(pstDevRes->devId, u32Chn, u32Port);
+    }
+    handle.OnPrintOut(handle, "ChanID %d port %d, enable %d\n", u32Chn, u32Port, pstChnRes->stOutputPortRes[u32Port].bEnable);
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_ClearBindQ(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    MI_SCL_IMPL_ChnRes_t *pstChnRes = _MI_SCL_DEBUG_ArgChn(handle, pUsrData, argv[1]);
+    MI_U32 u32Clear;
+
+    if (!pstChnRes || !MI_DEBUG_ParseNum((char *)argv[2], 1, &u32Clear))
+    {
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    pstChnRes->stChnDbgInfo.bClearBindQ = u32Clear;
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_SetFpsThreshold(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    static const MI_U32 au32Max[]    = {U16_MAX, 99};
+    MI_SCL_IMPL_OutputRes_t *pstPort = _MI_SCL_DEBUG_ArgOutput(handle, pUsrData, &argv[1]);
+    MI_U32 au32Val[ARRAY_SIZE(au32Max)];
+
+    if (!pstPort || !MI_DEBUG_ParseNums(&argv[3], ARRAY_SIZE(au32Max), au32Max, au32Val))
+    {
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    pstPort->stPortDebugInfo.u16FpsTh      = au32Val[0];
+    pstPort->stPortDebugInfo.u16FpsFloatTh = au32Val[1];
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_SetPtsThreshold(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    static const MI_U32 au32Max[]    = {U32_MAX, U32_MAX};
+    MI_SCL_IMPL_OutputRes_t *pstPort = _MI_SCL_DEBUG_ArgOutput(handle, pUsrData, &argv[1]);
+    MI_U32 au32Val[ARRAY_SIZE(au32Max)];
+
+    if (!pstPort || !MI_DEBUG_ParseNums(&argv[3], ARRAY_SIZE(au32Max), au32Max, au32Val))
+    {
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    pstPort->stPortDebugInfo.u64PtsIntervalMinUs = au32Val[0];
+    pstPort->stPortDebugInfo.u64PtsIntervalMaxUs = au32Val[1];
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_ResetDev(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    MI_SCL_IMPL_ProcfsOps_t *pstOps = (*g_pstSclModDbgParam)->pstSclProcfsOps;
+    MI_SCL_IMPL_ChnRes_t *pstChnRes = _MI_SCL_DEBUG_ArgChn(handle, pUsrData, argv[1]);
+
+    if (!pstOps->OnSCL_IMPL_LockChn || !pstOps->OnSCL_IMPL_UnLockChn || !pstOps->OnMHalVpeSclReset)
+    {
+        return MI_ERR_SCL_NOT_SUPPORT;
+    }
+    if (!pstChnRes)
+    {
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    handle.OnPrintOut(handle, "scl channelID[%s] resethw.\n", argv[1]);
+    pstOps->OnSCL_IMPL_LockChn(pstChnRes);
+    pstOps->OnMHalVpeSclReset(pstChnRes);
+    pstOps->OnSCL_IMPL_UnLockChn(pstChnRes);
+    _MI_SCL_DEBUG_GetDevDbg(pUsrData)->u32Resetcnt++;
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_CMDQDelay(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    MI_U32 u32DelayNs;
+
+    if (!MI_DEBUG_ParseNum((char *)argv[1], SCL_CMDQ_DELAY_NS_MAX, &u32DelayNs))
+    {
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    (*g_pstSclModDbgParam)->pstModuleDbgAttr->u32CMDQDelayTimeNs = u32DelayNs;
+    handle.OnPrintOut(handle, "scl cmdq delay enable, delay time %u ns\n", u32DelayNs);
+    return MI_SUCCESS;
+}
+
+static MI_BOOL _MI_SCL_DEBUG_ParseOutput(MI_U8 argc, MI_U8 **argv, MI_SCL_OutPortParam_t *pstParam)
+{
+    enum
+    {
+        PIXEL,
+        COMPRESS,
+        MIRROR,
+        FLIP,
+        CROP_X,
+        CROP_Y,
+        CROP_W,
+        CROP_H,
+        SIZE_W,
+        SIZE_H,
+        VAL_NUM,
+    };
+    static const MI_U32 au32Max[VAL_NUM] = {
+        E_MI_SYS_PIXEL_FRAME_FORMAT_MAX - 1, E_MI_SYS_COMPRESS_MODE_BUTT - 1, 1, 1, U16_MAX, U16_MAX, U16_MAX, U16_MAX, U16_MAX, U16_MAX,
+    };
+    static const struct
+    {
+        const char *szName;
+        MI_U32 u32First;
+        MI_U32 u32Num;
+    } astGroup[] = {
+        {"pixel", PIXEL, 1}, {"compress", COMPRESS, 1}, {"mirrorflip", MIRROR, 2},
+        {"crop", CROP_X, 4}, {"size", SIZE_W, 2},       {"all", PIXEL, VAL_NUM},
+    };
+    MI_U32 au32Val[VAL_NUM] = {
+        pstParam->ePixelFormat,           pstParam->eCompressMode,         pstParam->bMirror,
+        pstParam->bFlip,                  pstParam->stSCLOutCropRect.u16X, pstParam->stSCLOutCropRect.u16Y,
+        pstParam->stSCLOutCropRect.u16Width, pstParam->stSCLOutCropRect.u16Height, pstParam->stSCLOutputSize.u16Width,
+        pstParam->stSCLOutputSize.u16Height,
+    };
+    MI_U32 i;
+
+    for (i = 0; i < ARRAY_SIZE(astGroup) && strcmp((char *)argv[1], astGroup[i].szName); i++)
+    {
+    }
+    if (i == ARRAY_SIZE(astGroup) || argc < 4 + astGroup[i].u32Num
+        || !MI_DEBUG_ParseNums(&argv[4], astGroup[i].u32Num, &au32Max[astGroup[i].u32First], &au32Val[astGroup[i].u32First]))
+    {
+        return FALSE;
+    }
+    pstParam->ePixelFormat               = au32Val[PIXEL];
+    pstParam->eCompressMode              = au32Val[COMPRESS];
+    pstParam->bMirror                    = au32Val[MIRROR];
+    pstParam->bFlip                      = au32Val[FLIP];
+    pstParam->stSCLOutCropRect.u16X      = au32Val[CROP_X];
+    pstParam->stSCLOutCropRect.u16Y      = au32Val[CROP_Y];
+    pstParam->stSCLOutCropRect.u16Width  = au32Val[CROP_W];
+    pstParam->stSCLOutCropRect.u16Height = au32Val[CROP_H];
+    pstParam->stSCLOutputSize.u16Width   = au32Val[SIZE_W];
+    pstParam->stSCLOutputSize.u16Height  = au32Val[SIZE_H];
+    return TRUE;
+}
+
+static MI_S32 MI_SCL_DEBUG_OutputParam(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    MI_SCL_IMPL_DevRes_t *pstDevRes = pUsrData;
+    MI_SCL_IMPL_ProcfsOps_t *pstOps = (*g_pstSclModDbgParam)->pstSclProcfsOps;
+    MI_SCL_OutPortParam_t stParam;
+    MI_U32 u32Port;
+    MI_U32 u32Chn;
+    MI_S32 s32Ret;
+
+    if (!pstOps->OnSCL_IMPL_GetOutputPortParam || !pstOps->OnSCL_IMPL_DisableOutputPort || !pstOps->OnSCL_IMPL_SetOutputPortParam
+        || !pstOps->OnSCL_IMPL_EnableOutputPort)
+    {
+        return MI_ERR_SCL_NOT_SUPPORT;
+    }
+    if (!_MI_SCL_DEBUG_ArgChn(handle, pstDevRes, argv[2]) || !MI_DEBUG_ParseNum((char *)argv[2], U16_MAX, &u32Chn)
+        || !_MI_SCL_DEBUG_ArgPort(handle, argv[3], &u32Port))
+    {
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    CamOsMemset(&stParam, 0, sizeof(stParam));
+    s32Ret = pstOps->OnSCL_IMPL_GetOutputPortParam(pstDevRes->devId, u32Chn, u32Port, &stParam);
+    if (s32Ret)
+    {
+        handle.OnPrintOut(handle, "chn %d port %d is not configured\n", u32Chn, u32Port);
+        return s32Ret;
+    }
+    if (!_MI_SCL_DEBUG_ParseOutput(argc, argv, &stParam))
+    {
+        handle.OnPrintOut(handle, "need pixel/compress/mirrorflip/crop/size/all and all its values\n");
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    pstOps->OnSCL_IMPL_DisableOutputPort(pstDevRes->devId, u32Chn, u32Port);
+    s32Ret = pstOps->OnSCL_IMPL_SetOutputPortParam(pstDevRes->devId, u32Chn, u32Port, &stParam);
+    pstOps->OnSCL_IMPL_EnableOutputPort(pstDevRes->devId, u32Chn, u32Port);
+    handle.OnPrintOut(handle, "set chn %d port %d output, ret 0x%x\n", u32Chn, u32Port, s32Ret);
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_SetOutputCRCEn(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    MI_SCL_IMPL_OutputRes_t *pstPort = _MI_SCL_DEBUG_ArgOutput(handle, pUsrData, &argv[1]);
+    MI_U32 u32Crc;
+
+    if (!pstPort || !MI_DEBUG_ParseNum((char *)argv[3], 1, &u32Crc))
+    {
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    pstPort->stPortDebugInfo.bCrcCheck = u32Crc;
+    handle.OnPrintOut(handle, "set chn %s,port %s,crcmode %d\n", argv[1], argv[2], u32Crc);
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_SetByteWrite(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    static const MI_U32 au32Max[]    = {2, U16_MAX};
+    MI_SCL_IMPL_OutputRes_t *pstPort = _MI_SCL_DEBUG_ArgOutput(handle, pUsrData, &argv[1]);
+    MI_U32 au32Val[ARRAY_SIZE(au32Max)];
+    MI_SCL_IMPL_ByteWriteInfo_t *pstInfo;
+
+    if (!pstPort || !MI_DEBUG_ParseNums(&argv[3], ARRAY_SIZE(au32Max), au32Max, au32Val))
+    {
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    pstInfo                 = &pstPort->stPortDebugInfo.stByteWriteDbgInfo;
+    pstInfo->u8Enable       = au32Val[0];
+    pstInfo->u16PixelOffset = au32Val[0] == 1 ? au32Val[1] : 0;
+    handle.OnPrintOut(handle, "set chn %s, port %s, bytewrite(%d,%d)\n", argv[1], argv[2], pstInfo->u8Enable, pstInfo->u16PixelOffset);
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_DebugPatenGen(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    static const MI_U32 au32Max[]   = {1, 1};
+    MI_SCL_IMPL_ChnRes_t *pstChnRes = _MI_SCL_DEBUG_ArgChn(handle, pUsrData, argv[1]);
+    MI_U32 au32Val[ARRAY_SIZE(au32Max)];
+
+    if (!pstChnRes || !MI_DEBUG_ParseNums(&argv[2], ARRAY_SIZE(au32Max), au32Max, au32Val))
+    {
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    pstChnRes->stHalTopRes.stPatCfg.bEnable = au32Val[0];
+    pstChnRes->stHalTopRes.stPatCfg.eType   = au32Val[1];
+    pstChnRes->stHalTopRes.bPatChange       = TRUE;
+    handle.OnPrintOut(handle, "set chn %s,patenGen enable %d,eType %d\n", argv[1], au32Val[0], au32Val[1]);
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_SetCmdqTimeOutInfo(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    MI_SCL_IMPL_DevRes_t *pstDevRes = pUsrData;
+    MI_SCL_IMPL_CallusermodeCfg_t *pstCfg;
+    MI_U32 u32Enable;
+
+    if (!_MI_SCL_DEBUG_ArgDev(handle, pstDevRes) || !MI_DEBUG_ParseNum((char *)argv[1], 1, &u32Enable))
+    {
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    pstCfg          = &_MI_SCL_DEBUG_GetDevDbg(pstDevRes)->stCmdqTimeoutDbgCfg[0];
+    pstCfg->bEnable = FALSE;
+    if (strlen((char *)argv[2]) >= sizeof(pstCfg->s8KeyWord) || strlen((char *)argv[3]) >= sizeof(pstCfg->s8CmdLine)
+        || !MI_DEBUG_CopyPath(pstCfg->s8DumpInfoPath, sizeof(pstCfg->s8DumpInfoPath), (char *)argv[4]))
+    {
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    CamOsSnprintf(pstCfg->s8KeyWord, sizeof(pstCfg->s8KeyWord), "%s", argv[2]);
+    CamOsSnprintf(pstCfg->s8CmdLine, sizeof(pstCfg->s8CmdLine), "%s", argv[3]);
+    pstCfg->bEnable = u32Enable;
+    handle.OnPrintOut(handle, "dev[%d] cmdqtimeout debug enable [%d], cmd([%s]\t[%s]\t[%s]). \n", pstDevRes->devId, pstCfg->bEnable,
+                      pstCfg->s8KeyWord, pstCfg->s8CmdLine, pstCfg->s8DumpInfoPath);
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_SetOutputFilterType(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    MI_SCL_IMPL_OutputRes_t *pstPort = _MI_SCL_DEBUG_ArgOutput(handle, pUsrData, &argv[1]);
+    MI_U32 u32Type;
+
+    if (!pstPort || !MI_DEBUG_ParseNum((char *)argv[3], E_MHAL_VPE_SCL_FILTER_BICUBIC, &u32Type))
+    {
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    pstPort->eMhalFilterType = u32Type;
+    handle.OnPrintOut(handle, "set chn %s, port %s, eMhalFilterType %d\n", argv[1], argv[2], u32Type);
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_DoubleVsyncDrop(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    MI_SCL_IMPL_DevRes_t *pstDevRes = pUsrData;
+    MI_U32 u32Enable;
+
+    if (!_MI_SCL_DEBUG_ArgDev(handle, pstDevRes) || !MI_DEBUG_ParseNum((char *)argv[1], 1, &u32Enable))
+    {
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    _MI_SCL_DEBUG_GetDevDbg(pstDevRes)->bDoubleVsyncDrop = u32Enable;
+    handle.OnPrintOut(handle, "scl dev%d Double Vsync Drop benable %d \n", pstDevRes->devId, u32Enable);
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_SetOutbufFailRet(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    MI_SCL_IMPL_ChnRes_t *pstChnRes = _MI_SCL_DEBUG_ArgChn(handle, pUsrData, argv[1]);
+    MI_U32 u32Ret;
+
+    if (!pstChnRes || !MI_DEBUG_ParseNum((char *)argv[2], SCL_PREPARE_RET_MAX, &u32Ret))
+    {
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    pstChnRes->stChnDbgInfo.s32OutbufFailRet = u32Ret;
+    handle.OnPrintOut(handle, "chn: %s, s32OutbufFailRet: %d\n", argv[1], u32Ret);
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_SetRingLineCnt(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    MI_SCL_IMPL_OutputRes_t *pstPort = _MI_SCL_DEBUG_ArgOutput(handle, pUsrData, &argv[1]);
+    MI_U32 u32LineCnt;
+
+    if (!pstPort || !MI_DEBUG_ParseNum((char *)argv[3], U16_MAX, &u32LineCnt))
+    {
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    pstPort->u16RingLineCnt = u32LineCnt;
+    handle.OnPrintOut(handle, "set chn %s, port %s, sclID %d RingLineCnt %d\n", argv[1], argv[2], pstPort->u8SclId, u32LineCnt);
+    return MI_SUCCESS;
+}
+
+static void MI_SCL_DEBUG_PrintMultringInfo(void *pUsrData)
+{
+    MI_SCL_IMPL_DevRes_t *         pstDevRes = pUsrData;
+    MI_SCL_IMPL_MultiRingInfoRes_t stInfo;
+    CamOsTimespec_t                stTime;
+    MI_U64                         u64Ms;
+    MI_U32                         u32Fence;
+
+    CamOsMemset(&stInfo, 0, sizeof(stInfo));
+    CamOsGetMonotonicTime(&stTime);
+    u64Ms = (MI_U64)stTime.nNanoSec / 1000000;
+    (*g_pstSclModDbgParam)->pstSclProcfsOps->OnSCL_HAL_GetMultiRingHwInfo(&stInfo);
+    u32Fence = pstDevRes->pstCmdQInf ? (*g_pstSclModDbgParam)->pstSclProcfsOps->OnSCL_DRVCFG_ReadFence(pstDevRes->pstCmdQInf) : 0xffff;
+    if (stInfo.bValid == TRUE)
+    {
+        CamOsPrintf(KERN_DEBUG KERN_DEBUG
+                    "[%llu.%llu]SCL Dev%d, Fence %u, entryIdx %d, chnIdx 0x%x, FrmIdx 0x%x, Status 0x%x, CurYAddr 0x%x, CurCAddr 0x%x, "
+                    "CurYStart 0x%x, CurYSize 0x%x, CurCStart 0x%x, CurCSize 0x%x, LineCnt %d",
+                    stTime.nSec, u64Ms, pstDevRes->devId, u32Fence, stInfo.u32EntryIdx, stInfo.u32ChnIdx, stInfo.u32FrmIdx,
+                    stInfo.u32Status, stInfo.u32YAddr, stInfo.u32CAddr, stInfo.u32YStart, stInfo.u32YSize, stInfo.u32CStart,
+                    stInfo.u32CSize, stInfo.u16LineCnt);
+    }
+    else
+    {
+        CamOsPrintf(KERN_DEBUG KERN_DEBUG "[%llu.%llu]SCL Dev%d, Fence %u, Lct: 0x%x, MFidx: 0x%x, MChnId: 0x%x", stTime.nSec, u64Ms,
+                    pstDevRes->devId, u32Fence, stInfo.u16LineCnt, stInfo.u32FrmIdx, stInfo.u32ChnIdx);
+    }
+}
+
+static void _MI_SCL_DEBUG_StopMoniter(void)
+{
+    if (g_bMultiringMoniter)
+    {
+        MI_DEBUG_UnRegisterMoniter(MI_SCL_DEBUG_PrintMultringInfo);
+        g_bMultiringMoniter = FALSE;
+    }
+}
+
+static MI_S32 MI_SCL_DEBUG_MultiringDbgEn(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    static const MI_U32 au32Max[] = {1, SCL_MONITER_MS_MAX};
+    MI_U32 au32Val[]              = {0, 5};
+
+    if (!_MI_SCL_DEBUG_ArgDev(handle, pUsrData)
+        || !MI_DEBUG_ParseNums(&argv[1], min_t(MI_U32, argc - 1, ARRAY_SIZE(au32Max)), au32Max, au32Val) || !au32Val[1])
+    {
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    if (!(*g_pstSclModDbgParam)->pstSclProcfsOps->OnSCL_HAL_GetMultiRingHwInfo || !(*g_pstSclModDbgParam)->pstSclProcfsOps->OnSCL_DRVCFG_ReadFence)
+    {
+        return MI_ERR_SCL_NOT_SUPPORT;
+    }
+    _MI_SCL_DEBUG_StopMoniter();
+    if (!au32Val[0])
+    {
+        handle.OnPrintOut(handle, "UnRegisterMoniter!\n");
+        return MI_SUCCESS;
+    }
+    if (MI_DEBUG_RegisterMoniter(MI_SCL_DEBUG_PrintMultringInfo, pUsrData, au32Val[1]))
+    {
+        handle.OnPrintOut(handle, "RegisterMoniter FAIl !\n");
+        return MI_ERR_SCL_NOT_SUPPORT;
+    }
+    g_bMultiringMoniter = TRUE;
+    handle.OnPrintOut(handle, "intervalTime:%u\n", au32Val[1]);
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_SCL_DEBUG_MultiringPatch(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    MI_SCL_IMPL_DevRes_t *pstDevRes = pUsrData;
+    MI_U32 u32PatchId;
+
+    if (!_MI_SCL_DEBUG_ArgDev(handle, pstDevRes) || !MI_DEBUG_ParseNum((char *)argv[1], 3, &u32PatchId))
+    {
+        return MI_ERR_SCL_ILLEGAL_PARAM;
+    }
+    _MI_SCL_DEBUG_GetDevDbg(pstDevRes)->u32MultiringPatchID = u32PatchId;
+    handle.OnPrintOut(handle, "set dev %d, use multiring patch id %d \n", pstDevRes->devId, u32PatchId);
+    return MI_SUCCESS;
+}
+
+MI_S32 MI_SCL_DEBUG_GetProcessCnt(HAL_SCL_COMMON_InModeType_e enHalInMode, MI_U16 *pu16ProcessCnt)
+{
+    (*g_pstSclModDbgParam)->pstSclProcfsOps->OnMI_SCL_DRVCFG_TsemDown();
+    (*g_pstSclModDbgParam)->pstSclProcfsOps->OnHAL_SCL_CHIP_GetProcessCnt(enHalInMode, pu16ProcessCnt);
+    (*g_pstSclModDbgParam)->pstSclProcfsOps->OnMI_SCL_DRVCFG_TsemUp();
+    return 0;
+}
+
+MI_S32 MI_SCL_DEBUG_GetIrqStat(HAL_SCL_COMMON_InModeType_e enHalInMode, MI_SCL_IMPL_IrqStat_t **ppstIrqStat)
+{
+    (*g_pstSclModDbgParam)->pstSclProcfsOps->OnMI_SCL_DRVCFG_TsemDown();
+    *ppstIrqStat = &(*g_pstSclModDbgParam)->pstSclModRes->astIrqInfo[enHalInMode].stIrqSt;
+    (*g_pstSclModDbgParam)->pstSclProcfsOps->OnMI_SCL_DRVCFG_TsemUp();
+    return 0;
+}
+
+MI_S32 MI_SCL_DEBUG_GetFuncVal(MI_SCL_IMPL_FuncType_e eFuncType, MI_U8 *pu8FuncVal)
+{
+    (*g_pstSclModDbgParam)->pstSclProcfsOps->OnMI_SCL_DRVCFG_TsemDown();
+    *pu8FuncVal = (*g_pstSclModDbgParam)->pstModuleDbgAttr->au8Func[eFuncType];
+    (*g_pstSclModDbgParam)->pstSclProcfsOps->OnMI_SCL_DRVCFG_TsemUp();
+    return 0;
+}
+
+MI_S32 MI_SCL_DEBUG_GetDbgMsgLv(MI_U32 *pu32DbgMsgLv)
+{
+    (*g_pstSclModDbgParam)->pstSclProcfsOps->OnMI_SCL_DRVCFG_TsemDown();
+    *pu32DbgMsgLv = (*g_pstSclModDbgParam)->pstModuleDbgAttr->u32DbgMsgLv;
+    (*g_pstSclModDbgParam)->pstSclProcfsOps->OnMI_SCL_DRVCFG_TsemUp();
+    return 0;
+}
+
+MI_S32 MI_SCL_DEBUG_GetLimitRange(MI_BOOL *pbLimitRangeEn)
+{
+    (*g_pstSclModDbgParam)->pstSclProcfsOps->OnMI_SCL_DRVCFG_TsemDown();
+    *pbLimitRangeEn = (*g_pstSclModDbgParam)->pstModuleDbgAttr->bLimitRangeEn;
+    (*g_pstSclModDbgParam)->pstSclProcfsOps->OnMI_SCL_DRVCFG_TsemUp();
+    return 0;
+}
+
+MI_S32 MI_SCL_DEBUG_SetFuncVal(MI_SCL_IMPL_FuncType_e eFuncType, MI_U8 u8FuncVal)
+{
+    (*g_pstSclModDbgParam)->pstSclProcfsOps->OnMI_SCL_DRVCFG_TsemDown();
+    (*g_pstSclModDbgParam)->pstModuleDbgAttr->au8Func[eFuncType] = u8FuncVal;
+    (*g_pstSclModDbgParam)->pstSclProcfsOps->OnMI_SCL_DRVCFG_TsemUp();
+    return MI_SUCCESS;
+}
+
+MI_S32 MI_SCL_DEBUG_SetDbgMsgLv(MI_U32 u32DbgMsgLv)
+{
+    (*g_pstSclModDbgParam)->pstSclProcfsOps->OnMI_SCL_DRVCFG_TsemDown();
+    (*g_pstSclModDbgParam)->pstModuleDbgAttr->u32DbgMsgLv = u32DbgMsgLv;
+    (*g_pstSclModDbgParam)->pstSclProcfsOps->OnMI_SCL_DRVCFG_TsemUp();
+    return MI_SUCCESS;
+}
+
+MI_S32 MI_SCL_DEBUG_SetLimitRange(MI_BOOL bLimitRangeEn)
+{
+    (*g_pstSclModDbgParam)->pstSclProcfsOps->OnMI_SCL_DRVCFG_TsemDown();
+    (*g_pstSclModDbgParam)->pstModuleDbgAttr->bLimitRangeEn = bLimitRangeEn;
+    (*g_pstSclModDbgParam)->pstSclProcfsOps->OnMI_SCL_DRVCFG_TsemUp();
+    return MI_SUCCESS;
+}
+
+MI_S32 MI_SCL_DEBUG_SetClk(MI_SCL_IMPL_ClkType_e eClkType, MI_U32 u32ClkIdx)
+{
+    (*g_pstSclModDbgParam)->pstSclProcfsOps->OnMI_SCL_DRVCFG_TsemDown();
+    (*g_pstSclModDbgParam)->pstSclProcfsOps->OnMI_SCL_DRVCFG_SetClkGear(eClkType, u32ClkIdx);
+    (*g_pstSclModDbgParam)->pstSclProcfsOps->OnMI_SCL_DRVCFG_TsemUp();
+    return MI_SUCCESS;
+}
+
+MI_S32 MI_SCL_DEBUG_GetClkCfg(MI_SCL_IMPL_ClkType_e eClkType, MI_SCL_IMPL_ClkConfig_t **ppstClkCfg)
+{
+    (*g_pstSclModDbgParam)->pstSclProcfsOps->OnMI_SCL_DRVCFG_TsemDown();
+    *ppstClkCfg = (*g_pstSclModDbgParam)->pstSclProcfsOps->OnMI_SCL_DRVCFG_GetClkCfg(eClkType);
+    (*g_pstSclModDbgParam)->pstSclProcfsOps->OnMI_SCL_DRVCFG_TsemUp();
+    return MI_SUCCESS;
+}
+
+static const MI_DEBUG_Cmd_t g_astSclCmd[] = {
+    {"stopchnl", "[chnid ON/OFF]", 2, MI_SCL_DEBUG_StopChnl},
+    {"dumptaskfile", "[chnid Cnt /path bOnlyDumpResChange dumpport]", 3, MI_SCL_DEBUG_DumpTaskFile},
+    {"setatom", "[AtomValue](1 or more)", 1, MI_SCL_DEBUG_SetInitAtom},
+    {"clearbuf", "[chnid portid bClearInput bclearoutput]", 4, MI_SCL_DEBUG_ClearBuf},
+    {"debuglv", "[level](2:flow,4:irq done) or [chnid level](1:buffer,2:drop,4:frame pts,8:fence done,16:func time,32:sidebandmsg)", 1,
+     MI_SCL_DEBUG_Level},
+    {"enableport", "[chnid portid bEn]", 3, MI_SCL_DEBUG_EnablePort},
+    {"clearbindq", "[chnid bclear]", 2, MI_SCL_DEBUG_ClearBindQ},
+    {"fpsth", "[chnid portid fpsint fpsfloat]", 4, MI_SCL_DEBUG_SetFpsThreshold},
+    {"ptsth", "[chnid portid minptsinterval maxptsinterval]", 4, MI_SCL_DEBUG_SetPtsThreshold},
+    {"resethw", "[chnid]", 1, MI_SCL_DEBUG_ResetDev},
+    {"cmdqdelay", "[delaytimes(ns)]", 1, MI_SCL_DEBUG_CMDQDelay},
+    {"outputparam",
+     "[pixel chnid portid pixelmode] [compress chnid portid compressmode] [mirrorflip chnid portid bmirror bflip] "
+     "[crop chnid portid X Y W H] [size chnid portid W H] [all chnid portid pixel compress mirror flip cropX cropY cropW cropH W H]",
+     4, MI_SCL_DEBUG_OutputParam},
+    {"crcmode", "[chnid portid crcmode](0:not used, 1:used)", 3, MI_SCL_DEBUG_SetOutputCRCEn},
+    {"bytewrite", "[chnid portid En pixeloffset](0:disable, 1:enable, 2:use internal calculation)", 4, MI_SCL_DEBUG_SetByteWrite},
+    {"patengen", "[chnid bEn patengenmode](0:static 1:dynamic)", 3, MI_SCL_DEBUG_DebugPatenGen},
+    {"cmdqtimeout", "[bEn keyword cmdline dumppath]", 4, MI_SCL_DEBUG_SetCmdqTimeOutInfo},
+    {"outputfilter", "[chnid portid filtertype](0:auto 1:Bilinear 2:Bicubic)", 3, MI_SCL_DEBUG_SetOutputFilterType},
+    {"doublevsyncdrop", "[bEnable]", 1, MI_SCL_DEBUG_DoubleVsyncDrop},
+    {"setoutbuffailret", "[chnid ret]", 2, MI_SCL_DEBUG_SetOutbufFailRet},
+    {"ringlinecnt", "[chnid portid ringlinecnt]", 3, MI_SCL_DEBUG_SetRingLineCnt},
+    {"multiringdbg", "[bEnable interval(ms)]", 1, MI_SCL_DEBUG_MultiringDbgEn},
+    {"multiringpatch", "[patchid]", 1, MI_SCL_DEBUG_MultiringPatch},
+};
+
+static MI_S32 MI_SCL_DEBUG_ProcOnExecCmd(MI_SYS_DEBUG_HANDLE_t handle, MI_U8 u8DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    return MI_DEBUG_RunCmd(g_astSclCmd, ARRAY_SIZE(g_astSclCmd), handle, u8DevId, argc, argv, pUsrData);
+}
+
+static MI_DEBUG_SCL_DumpFile_t *_MI_SCL_DEBUG_TakeFile(MI_DEBUG_SCL_DumpTask_t *pstTask)
+{
+    MI_DEBUG_SCL_DumpFile_t *pstFile = NULL;
+
+    CamOsTsemDown(&pstTask->stDumpTask_semlock);
+    if (!CAM_OS_LIST_EMPTY(&pstTask->DumpTaskList))
+    {
+        pstFile = CAM_OS_CONTAINER_OF(pstTask->DumpTaskList.pNext, MI_DEBUG_SCL_DumpFile_t, stList);
+        CAM_OS_LIST_DEL(&pstFile->stList);
+    }
+    CamOsTsemUp(&pstTask->stDumpTask_semlock);
+    return pstFile;
+}
+
+static void _MI_SCL_DEBUG_FreeFile(MI_DEBUG_SCL_DumpFile_t *pstFile)
+{
+    _MI_SCL_DEBUG_MiSysFreeByDev(pstFile->devId, pstFile->phyAddr);
+    CamOsMemRelease(pstFile);
+}
+
+static void *MI_SCL_DEBUG_DumpTaskThread(void *param)
+{
+    MI_DEBUG_SCL_DumpTask_t *pstTask = param;
+    MI_DEBUG_SCL_DumpFile_t *pstFile;
+    void *                   pVirt;
+
+    while (CamOsThreadShouldStop() != CAM_OS_OK)
+    {
+        pstFile = _MI_SCL_DEBUG_TakeFile(pstTask);
+        if (!pstFile)
+        {
+            CamOsMsSleepInterruptible(100);
+            continue;
+        }
+        pVirt = _MI_SCL_DEBUG_MiSysMap(pstFile->phyAddr, pstFile->u32Size, FALSE);
+        if (pVirt)
+        {
+            _MI_SCL_DEBUG_WriteFile(pstFile->szFileName, pVirt, pstFile->u32Size);
+            _MI_SCL_DEBUG_MiSysUnMap(pVirt);
+        }
+        _MI_SCL_DEBUG_FreeFile(pstFile);
+    }
+    return NULL;
+}
+
+static MI_S32 _MI_SCL_DEBUG_DumpTaskInit(void)
+{
+    MI_DEBUG_SCL_DumpTask_t *pstTask;
+    CamOsThreadAttrb_t stAttr = {
+        .szName     = "SCL_DumpTaskThread",
+        .nPriority  = 30,
+        .nStackSize = 0x800,
+    };
+
+    pstTask = CamOsMemCalloc(1, sizeof(*pstTask));
+    if (!pstTask)
+    {
+        return MI_ERR_SCL_NOMEM;
+    }
+    CamOsTsemInit(&pstTask->stDumpTask_semlock, 1);
+    CAM_OS_INIT_LIST_HEAD(&pstTask->DumpTaskList);
+    if (CamOsThreadCreate(&pstTask->hDumptaskThread, &stAttr, MI_SCL_DEBUG_DumpTaskThread, pstTask) != CAM_OS_OK)
+    {
+        CamOsTsemDeinit(&pstTask->stDumpTask_semlock);
+        CamOsMemRelease(pstTask);
+        return MI_ERR_SCL_NOTREADY;
+    }
+    gp_stDbgSclDumpTask = pstTask;
+    return MI_SUCCESS;
+}
+
+static void _MI_SCL_DEBUG_DumpTaskDeInit(void)
+{
+    MI_DEBUG_SCL_DumpTask_t *pstTask = gp_stDbgSclDumpTask;
+    MI_DEBUG_SCL_DumpFile_t *pstFile;
+
+    if (!pstTask)
+    {
+        return;
+    }
+    gp_stDbgSclDumpTask = NULL;
+    CamOsThreadStop(pstTask->hDumptaskThread);
+    while ((pstFile = _MI_SCL_DEBUG_TakeFile(pstTask)) != NULL)
+    {
+        _MI_SCL_DEBUG_FreeFile(pstFile);
+    }
+    CamOsTsemDeinit(&pstTask->stDumpTask_semlock);
+    CamOsMemRelease(pstTask);
+}
+
+static const mi_sys_ModuleDevProcfsOps_t g_stSclOps = {
+    .OnDumpDevAttr       = MI_SCL_DEBUG_OnDumpDevAttr,
+    .OnDumpChannelAttr   = MI_SCL_DEBUG_OnDumpChannelAttr,
+    .OnDumpInputPortAttr = MI_SCL_DEBUG_OnDumpInputPortAttr,
+    .OnDumpOutPortAttr   = MI_SCL_DEBUG_OnDumpOutPortAttr,
+    .OnExecCmd           = MI_SCL_DEBUG_ProcOnExecCmd,
+    .OnDbgHalInit        = HAL_SCL_DEBUG_Init,
+    .OnDbgHalDeInit      = HAL_SCL_DEBUG_DeInit,
+};
+
+void MI_DEBUG_Scl_Init(void)
+{
+    MI_SCL_IMPL_DebugfsOps_t stDebugOps = {
+        .fpPrepareInputTask       = MI_SCL_DEBUG_PrepareInputTask,
+        .fpPrepareOutTaskMetaInfo = MI_SCL_DEBUG_PrepareOutTaskMetaInfo,
+        .fpEnqueOutputTask        = MI_SCL_DEBUG_EnqueOutputTask,
+        .fpBarrierInputTask       = MI_SCL_DEBUG_BarrierInputTask,
+        .fpDequeInputTask         = MI_SCL_DEBUG_DequeInputTask,
+        .fpCheckOutputTask        = MI_SCL_DEBUG_CheckOutputTask,
+        .fpDequeOutputTask        = MI_SCL_DEBUG_DequeOutputTask,
+        .fpDumpCmdqTimeOutInfo    = MI_SCL_DEBUG_DumpCmdqTimeOutInfo,
+        .fpCallBackEnterFuncDbg   = MI_SCL_DEBUG_CallBackEnterFuncDbg,
+    };
+    MI_SCL_IMPL_ProcfsOps_t *pstOps;
+
+    MI_DEBUG_RegisterModule(E_MI_MODULE_ID_SCL, "scl", &g_stSclOps, (void ***)&g_pstSclModDbgParam);
+    pstOps = MI_SCL_DEBUG_GetHalProcfsOps();
+    if (!pstOps || !pstOps->OnMI_SCL_RegisterDbgCb)
+    {
+        return;
+    }
+    if (_MI_SCL_DEBUG_DumpTaskInit())
+    {
+        DBG_ERR(3010, "scl DumpTaskInit fail\n");
+    }
+    if (pstOps->OnMI_SCL_RegisterDbgCb(&stDebugOps))
+    {
+        DBG_ERR(3003, "scl pDebugCb register fail\n");
+    }
+}
+
+void MI_DEBUG_Scl_DeInit(void)
+{
+    MI_SCL_IMPL_ProcfsOps_t *pstOps = MI_SCL_DEBUG_GetHalProcfsOps();
+
+    _MI_SCL_DEBUG_StopMoniter();
+    if (pstOps && pstOps->OnMI_SCL_UnRegisterDbgCb)
+    {
+        pstOps->OnMI_SCL_UnRegisterDbgCb();
+    }
+    _MI_SCL_DEBUG_DumpTaskDeInit();
+    MI_SYS_Proc_Debug_UnRegister(E_MI_MODULE_ID_SCL);
+    CamOsPrintf("mi scl debug deinit success\n");
+}

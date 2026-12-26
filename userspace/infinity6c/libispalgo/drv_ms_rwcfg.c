@@ -3,6 +3,10 @@
 #include "drv_ms_rwcfg.h"
 #include "dbg_buf.h"
 #include "cam_os_wrapper.h"
+#ifdef CHIP_IFADO
+extern DBG_ITEM Dbg_Items[];
+extern const unsigned int Dbg_ItemNum;
+#else
 DBG_ITEM Dbg_Items[1398] =
 {
     {DBG_VERSION_START, 0x16, 1, 1, 0},
@@ -1416,10 +1420,13 @@ int cfg_setcfgbyenum(ISP_DBGBUF_HANDLE hnd, DBG_TAG dbg_item_tag, void *buf);
 int cfg_getcfgbyenum(ISP_DBGBUF_HANDLE hnd, DBG_TAG dbg_item_tag, void *buf);
 int cfg_getcfgbyenum_ptr(ISP_DBGBUF_HANDLE hnd, DBG_TAG dbg_item_tag, void **buf);
 
+#define Dbg_ItemNum (sizeof(Dbg_Items) / sizeof(DBG_ITEM))
+#endif
+
 long unsigned int Cfg_InitDbgBufInfo(DBG_ITEM **pDbgItems)
 {
     long unsigned int u4BufferLength = 0;
-    long unsigned int u4ItemNumber = sizeof(Dbg_Items) / sizeof(DBG_ITEM);
+    long unsigned int u4ItemNumber = Dbg_ItemNum;
     long unsigned int u4HeaderSize = sizeof(long unsigned int);
     long unsigned int u4TagSize = sizeof(DBG_DATABUFFER_ITEM);
     int datatype;
@@ -1537,7 +1544,6 @@ int cfg_ReleaseDBGInfo(ISP_DBGBUF_HANDLE **hnd)
 
 int cfg_getcfg_info_byenum(ISP_DBGBUF_HANDLE hnd, DBG_TAG dbg_item_tag, void *buf, iq_cfg_info *info)
 {
-    extern DBG_ITEM Dbg_Items[1398];
     DBG_ITEM item;
 
     item = Dbg_Items[dbg_item_tag];
@@ -1553,7 +1559,6 @@ int cfg_getcfg_info_byenum(ISP_DBGBUF_HANDLE hnd, DBG_TAG dbg_item_tag, void *bu
 int cfg_setcfgbyenum(ISP_DBGBUF_HANDLE hnd, DBG_TAG dbg_item_tag, void *buf)
 {
     dbgbuf_handle_t *camerainfo = (dbgbuf_handle_t *)hnd;
-    extern DBG_ITEM Dbg_Items[1398];
     DBG_ITEM item;
     long unsigned int u4TagSize;
     unsigned char *pDbgData;
@@ -1570,10 +1575,14 @@ int cfg_setcfgbyenum(ISP_DBGBUF_HANDLE hnd, DBG_TAG dbg_item_tag, void *buf)
 int cfg_getcfgbyenum(ISP_DBGBUF_HANDLE hnd, DBG_TAG dbg_item_tag, void *buf)
 {
     dbgbuf_handle_t *camerainfo = (dbgbuf_handle_t *)hnd;
-    extern DBG_ITEM Dbg_Items[1398];
     DBG_ITEM item;
     long unsigned int u4TagSize;
     unsigned char *pDbgData;
+
+#ifdef CHIP_IFADO
+    if (camerainfo == NULL)
+        return -1;
+#endif
 
     item = Dbg_Items[dbg_item_tag];
 
@@ -1587,7 +1596,6 @@ int cfg_getcfgbyenum(ISP_DBGBUF_HANDLE hnd, DBG_TAG dbg_item_tag, void *buf)
 int cfg_getcfgbyenum_ptr(ISP_DBGBUF_HANDLE hnd, DBG_TAG dbg_item_tag, void **buf)
 {
     dbgbuf_handle_t *camerainfo = (dbgbuf_handle_t *)hnd;
-    extern DBG_ITEM Dbg_Items[1398];
     DBG_ITEM item;
 
     item = Dbg_Items[dbg_item_tag];

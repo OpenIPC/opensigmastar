@@ -20,6 +20,7 @@ so it can be fixed and does not depend on a blob built for one kernel.
 | ifliegen | SSC034A, SSC034B | `ifliegen` | SigmaStar's Ifliegen SDK ILSSV01C12 kernel (4.9.84); no OpenIPC kernel yet |
 | mercury6 | SSC359G, MSC359G, SSD268G, SSC8836 | `mercury6` | [`sigmastar-mercury6`](https://github.com/OpenIPC/linux/tree/sigmastar-mercury6) (4.9.227), SigmaStar's Mercury6 kernel from the Tapo H500 GPL package |
 | infinity6c | SSC377, SSC377D, SSC377DE, SSC377QE, SSC378DE, SSC378QE | `infinity6c` | [`sigmastar-infinity6c`](https://github.com/OpenIPC/linux/tree/sigmastar-infinity6c) (5.10.61) |
+| ifado | SSC373, SSC375 | `ifado` | OpenIPC/linux `sigmastar-ifado` (5.10.117), SigmaStar's Ifado kernel |
 
 ## SigmaStar families in OpenIPC
 
@@ -60,8 +61,7 @@ the [openipc.org SigmaStar catalogue](https://openipc.org/cameras/vendors/sigmas
 | infinity6d | Iford | — | SSC029A, SSC029B, SSC029C (SDK board `ssz029c`); and others | — (SDK kernel 5.10.117) | — | `iford` |
 | infinity6g (probably) | Ifliegen | — | SSC385 (`ssc034a`, QFN128); `ssc034b` (QFN88); SSC385D, SSC387 (probably); and others | — (SDK kernel 4.9.84) | — | `ifliegen` |
 | M6P (Mercury6P) | Mochi | — | — | — | — | — |
-| — | Ifado | — | SSC373 (`ssc032b`); and others | — | — | — |
-| — | — | — | SSC375 | — | — | — |
+| — | Ifado | 0xFF (255) | SSC373 (`ssc032a`, QFN68), SSC375 (`ssc032b`, QFN88); and others | `sigmastar-ifado` (5.10.117) | — | `ifado` |
 | — | Muffin | — | — | — | — | — |
 | — | Opera | — | — | — | — | — |
 | — | Pcupid | — | — | — | — | — |
@@ -83,8 +83,6 @@ comes in:
   names (the Iford SDK's config is `iford_ssz029c_s01b_nor_demo_defconfig`);
   the Iford part names are not known. The OpenIPC/u-boot `sigmastar` release
   lists SSC029A/B/C and SSC034A/B among its SoCs too.
-- SSC375 is in the OpenIPC/u-boot `sigmastar` release; its family is not
-  known.
 - Mochi is M6P (Mercury6P) as one source recalls it; its chip ID and parts
   are not known.
 - Muffin, Opera, Pcupid, Ibopper, Ifackel and Jaguar1: family, chip ID and
@@ -165,6 +163,8 @@ relocations are unchanged.
 | `mhal.ko`, `mi_common.ko`, `mi_sys.ko`, `mi_sensor.ko`, `mi_vif.ko`, `mi_vpe.ko`, `mi_divp.ko`, `mi_venc.ko`, `mi_rgn.ko`, `mi_shadow.ko`, `mi_ai.ko`, `mi_ao.ko` | infinity6 | SigmaStar's infinity6 camera media stack; drop-ins for the SDK's modules | rebuilt in this repository from SigmaStar's 4.9.84 modules (`kernel/infinity6`); see [docs/infinity6.md](docs/infinity6.md) |
 | `mhal.ko`, `mi_common.ko`, `mi_sys.ko`, `mi_sensor.ko`, `mi_vif.ko`, `mi_isp.ko`, `mi_scl.ko`, `mi_rgn.ko`, `mi_ldc.ko`, `mi_shadow.ko`, `mi_venc.ko`, `mi_ai.ko`, `mi_ao.ko` | mercury6 | SigmaStar's whole Mercury6 camera media stack: the MHAL hardware layer (all 251 files: ISP and its 3A, VIF/CSI/sensor interface, scaler, encoders, display, audio, ...) and the MI modules; drop-ins for the SDK's modules, including the dewarp (ePTZ) and MVE algorithm libraries SigmaStar's `mi_ldc` linked as prebuilt archives | rebuilt in this repository from SigmaStar's 2021-11-16 Mercury6 modules, whose full debug information names every original file, function, type and line (`kernel/mercury6`); see [docs/mercury6.md](docs/mercury6.md) |
 | `mi.ko` | infinity6c | SigmaStar's whole Infinity6c camera media stack in one module: the hardware layer and all MI modules; a drop-in for the SDK's `mi.ko` | rebuilt in this repository from SigmaStar's 2024-06-18 module, which has full debug information (`kernel/infinity6c`); see [docs/infinity6c.md](docs/infinity6c.md) |
+| `mi.ko`, `mi_ipu.ko`, `mi_debug.ko` | ifado | SigmaStar's whole Ifado camera media stack: `mi.ko` has the hardware layer and all MI modules, `mi_ipu.ko` the neural network unit, `mi_debug.ko` the optional status files | rebuilt in this repository from the `sstar_mi.ko` of an SSC373 camera's firmware (`kernel/ifado`); the encoder's own processor runs SigmaStar's program, which is included as data, not as source; see [docs/ifado.md](docs/ifado.md) |
+| `libmi_*.so`, `libcus3a.so`, `libispalgo.so` and the detection, audio and codec libraries | ifado | the 32 user-space libraries for it | the infinity6c sources, with what differs on this chip in `userspace/ifado`; see [docs/ifado.md](docs/ifado.md) |
 | `libmi_*.so`, `libcus3a.so`, `libispalgo.so` | infinity6c | the SDK's user-space MI libraries, which applications link: drop-ins with the exports of SigmaStar's 2024-06-18 build | rebuilt in this repository from that build, most of it from its full debug information (`userspace/infinity6c`); see [docs/infinity6c.md](docs/infinity6c.md) |
 | `libMD_LINUX.so`, `libOD_LINUX.so`, `libVG_LINUX.so`, `libSRC_LINUX.so`, `libAEC_LINUX.so`, `libAGC_LINUX.so`, `libANR_LINUX.so`, `libAPC_LINUX.so`, `libAED_LINUX.so`, `libSSL_{2,4}MIC_LINUX.so`, `libBF_{2,4}MIC_LINUX.so`, `libg711.so`, `libg726.so`, `libfbc_decode.so` | infinity6c | the SDK's detection and audio algorithms, sound codecs and frame buffer decoder | written in this repository from the behaviour of SigmaStar's build, partly on public code (`userspace/infinity6c`); see [docs/infinity6c.md](docs/infinity6c.md) |
 | `libcam_os_wrapper.so`, `libcam_fs_wrapper.so` | infinity6c | SigmaStar's CamOs OS abstraction for user space | SigmaStar's own GPL source, from its kernel tree (`userspace/infinity6c`) |
@@ -199,14 +199,15 @@ make -C kernel KDIR=<kernel> CHIPARCH=infinity2m \
 iford and ifliegen build the same way against their SDK kernels, infinity6
 against OpenIPC/linux `sigmastar-infinity6`,
 mercury6 against a Mercury6 4.9.227 kernel, infinity6c against OpenIPC/linux
-`sigmastar-infinity6c`; the docs pages give the kernel configs and toolchains.
+`sigmastar-infinity6c`, ifado against `sigmastar-ifado`; the docs pages give the kernel configs and toolchains.
 
-The user-space libraries of mercury6 and infinity6c build with the toolchain
+The user-space libraries of mercury6, infinity6c and ifado build with the toolchain
 alone:
 
 ```sh
 make -C userspace CHIPARCH=mercury6 CROSS_COMPILE=arm-openipc-linux-gnueabihf-
 make -C userspace CHIPARCH=infinity6c CROSS_COMPILE=arm-openipc-linux-musleabihf-
+make -C userspace CHIPARCH=ifado CROSS_COMPILE=arm-openipc-linux-musleabihf-
 ```
 
 infinity6's build the same way with `CHIPARCH=infinity6` (GCC 12 or newer).
@@ -239,9 +240,9 @@ family's libraries: for infinity2m with `sstarFb.h`, the ones OpenIPC
 firmware ships; for iford and ifliegen, the SDK's `release/include` as
 shipped, which their module builds use too; for mercury6, the
 `release/include` of the Tapo H500 GPL package (its `isp/` and `ipu/`
-symlinks resolved to the Mercury6 `tiramisu` copies); for infinity6c, our own
-headers with SigmaStar's names and layouts; for infinity6, SigmaStar's SDK
-headers corrected to the layouts of the infinity6 binaries
+symlinks resolved to the Mercury6 `tiramisu` copies); for infinity6c and
+ifado, our own headers with SigmaStar's names and layouts; for infinity6,
+SigmaStar's SDK headers corrected to the layouts of the infinity6 binaries
 ([docs/infinity6.md](docs/infinity6.md#headers)). For
 infinity2m they match the i2m NVR SDK (2020-03). That SDK's `libmi_vdec`
 has no `stErrHandlePolicy` in `MI_VDEC_VideoAttr_t` (4 bytes, from its
@@ -296,6 +297,36 @@ its nine static archives are built from source too and were compared with
 SigmaStar's in emulators; 15 of the libraries have run on a camera
 ([bugs found in SigmaStar's](docs/infinity6c-library-bugs.md)).
 
+ifado: `mi.ko`, `mi_ipu.ko` and the libraries build from source, with no
+SigmaStar object in them. In qemu-bench's `ssc373` and `ssc375` machines the
+modules stream H.264, H.265, JPEG and raw pictures with regions, play and record
+sound, run IVE and IPU jobs, and give the same number of frames and the same
+stream sizes as SigmaStar's module. They can be unloaded and loaded again.
+377 of SigmaStar's own bugs were fixed
+([list](docs/ifado-vendor-bugs.md)). On a camera with an SSC375A and an SC431HAI
+sensor two streams run at once (H.265 or H.264 at 2560x1440 and a smaller H.264
+one) without a lost picture; the other parts have run in QEMU only. The
+H.264/H.265 encoder of this chip has a RISC-V processor of its own. It runs
+SigmaStar's program, which is carried as data in `hal_venc50_firmware.h` (22368 bytes); it is
+not source code of ours ([docs/ifado.md](docs/ifado.md)).
+
+### Known bugs
+
+**ifado and infinity6c: colours with a saturation other than neutral.**
+`IQ_CCM_SaturctionCalc` in `iq_regset.c` changes the colour matrix while it is
+still reading it. The rows calculated later use values that were already changed,
+so colours can be off. It happens when the saturation of the colour matrix, which
+is the value in the tuning file times the correction that an application can set
+for a hot or cold chip (`u8ColorToneRatio`), is not exactly 100 %. At 100 % the
+matrix stays as it is and there is no error.
+
+This is SigmaStar's behaviour and is kept on purpose: the tuning files were made
+with it, so a fix changes their colours and first needs a comparison of pictures on
+a camera. It is open in the lists of
+[ifado](docs/ifado-vendor-bugs.md) and
+[infinity6c](docs/infinity6c-vendor-bugs.md). On mercury6 it is fixed
+([list](docs/mercury6-vendor-bugs.md)).
+
 ## License
 
 The repository is GPL-3.0 (`LICENSE`). `kernel/hdmi` and `kernel/kcompat`
@@ -318,7 +349,11 @@ licence headers, and some audio libraries contain tables that are SigmaStar's
 data; [docs/infinity6c.md](docs/infinity6c.md) lists both. The headers in
 `include/infinity6c` are generated from the module's
 debug information, with the SDK's headers as the reference for names and
-constants.
+constants. `kernel/ifado` and `userspace/ifado` are rebuilt from SigmaStar's
+binaries too. Their modules declare `MODULE_LICENSE("GPL")`, and
+`kernel/ifado/impl/common/cjson.c` keeps the MIT licence of cJSON. The program
+of the encoder's processor and the tables listed in
+[docs/ifado.md](docs/ifado.md) are SigmaStar's data.
 The third-party code in `kernel/mercury6/mi_ldc`
 (cJSON, math-sll and the Simd Library, MIT; ncnn, BSD-3) keeps its own
 licence headers.

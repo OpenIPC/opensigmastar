@@ -12,6 +12,7 @@
 #include "isp_cus3a_if_private.h"
 #include "isp/mi_isp_api_id.h"
 
+#ifndef CHIP_IFADO
 #define CUS3A_DBG_CTRL_PAUSE 3
 
 typedef enum
@@ -1265,6 +1266,8 @@ int CUS3A_RunOnce(CUS3A_ISP_DEV_e eDev, CUS3A_ISP_CH_e eCh)
     return 0;
 }
 
+#endif
+
 int CUS3A_AeAvgDownSample(const ISP_AE_SAMPLE *pInBuf, ISP_AE_SAMPLE *pOutBuf, unsigned int nInBlkX,
                           unsigned int nInBlkY, unsigned int nOutBlkX, unsigned int nOutBlkY)
 {
@@ -1343,6 +1346,7 @@ int CUS3A_AeAvgDownSample(const ISP_AE_SAMPLE *pInBuf, ISP_AE_SAMPLE *pOutBuf, u
     return 0;
 }
 
+#ifndef CHIP_IFADO
 unsigned int CUS3A_SetAlgoPause(CUS3A_ISP_DEV_e eDev, CUS3A_ISP_CH_e eIspCh, u8 uFlag)
 {
     gCus3AChInfo[eDev][eIspCh].bAlgoPause = uFlag;
@@ -1363,3 +1367,4 @@ static inline void _Cus3A_ProcDbgCmd(CUS3A_ISP_DEV_e eDev, u64 uDbgCmd)
             break;
     }
 }
+#endif
