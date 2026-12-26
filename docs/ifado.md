@@ -63,7 +63,7 @@ in SigmaStar's module: `insmod mi.ko common_init.g_ModParamPath=/etc/modparam.js
 ## Bugs fixed
 
 SigmaStar's module has many bugs. [ifado-vendor-bugs.md](ifado-vendor-bugs.md)
-lists what was found. 373 entries are fixed, four are open. Among the fixed
+lists what was found. 377 entries are fixed, five are open. Among the fixed
 ones:
 
 - wrong arguments from an application could write over kernel memory or stop
@@ -81,7 +81,9 @@ ones:
 
 Open: the colour matrix calculation described in the
 [README](../README.md#known-bugs), a detail of region alignment and one of the VIF
-clock. The last two need a camera to decide.
+clock. These two need a camera to decide. The GPIO, I2C bus and I2C speed in
+`sensor_v3.json` have no effect, as in SigmaStar's module; `mi.ko` prints a line
+about it.
 
 ## SigmaStar's data
 

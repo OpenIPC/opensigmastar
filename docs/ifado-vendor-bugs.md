@@ -196,7 +196,7 @@ Locations are relative to `kernel/ifado/`.
 |---|---|---|---|---|
 | B | fixed | `impl/sys/mi_sys_impl.c` `MI_SYS_IMPL_CheckExitReady` | The device counter is not reset between rounds, so a device that goes away late is never noticed. |  |
 | B | fixed | `impl/sys/mi_sys_impl.c` `MI_SYS_IMPL_Exit` | When a device is still registered the cleanup stops half way and its threads go on in freed memory after `rmmod`. | the threads are ended now; `rmmod` waits for a task that hangs in the hardware, and the memory of such a device is not given back |
-| A | fixed | `impl/sys/mi_sys_dma.c` | Physical addresses and lengths from the application go to the DMA engine unchecked; an address outside the memory stops the kernel. | ranges that end behind the memory are refused |
+| A | fixed | `impl/sys/mi_sys_dma.c` | Physical addresses and lengths from the application go to the DMA engine unchecked; an address outside the memory stops the kernel. | the whole range has to lie in the memory of the kernel or in an MMA heap |
 | A | fixed | `impl/sys/mi_sys_dma.c` `MI_SYS_Dma_MemcpyPaEx` | A length of 0 stops the kernel. | success, nothing copied |
 | A | fixed | `impl/sys/mi_sys_dma.c` BufFillPa, BufBlitPa | An unsupported compress mode is reported as success, the last pixels of an odd I2 or I4 rectangle are not filled, and a plane of width 0 starts an endless transfer. |  |
 | A | fixed | `impl/sys/mi_sys_buf_mgr.c` `MI_SYS_Buf_MgrGetSize` | A picture without a size stops the kernel, and a very large one overflows 32 bits, so the buffer is too small. | refused |
@@ -358,6 +358,7 @@ Locations are relative to `kernel/ifado/`.
 | C | not a bug | `impl/sensor/drv/src/common/sensorif/drv_sensor_clk.c` | A sensor driver that asks for 48 MHz gets 43.2 MHz. | the chip has no such clock; a message says so now |
 | C | fixed | `impl/sensor/mi/src/mi_sensor_impl.c` | The status table is not given back when the module is unloaded without having been used. |  |
 | A | fixed | `impl/sensor/mi/src/mi_sensor_impl.c` MI_SENSOR_IMPL_Enable, MI_SENSOR_IMPL_Disable | The first process that disables the sensor switches it off, also when another one has enabled it since. A streamer that starts while its predecessor ends then gets no frames. | seen on an SSC375A camera; the last user switches the sensor off now |
+| C | open | `impl/sensor/drv/src/common/sensorif/drv_sensor_if.c` `DRV_SENSOR_IF_SetExternalConfig` | The GPIO, I2C bus and I2C speed of a sensor in `sensor_v3.json` have no effect; the device tree is used. | kept, because cameras run with files whose values were never tried; a line is printed |
 
 ## AIO, AI, AO
 
@@ -401,6 +402,10 @@ Locations are relative to `kernel/ifado/`.
 | B | fixed | `impl/ipu/ipu_v2/src/ipu_task.c` | Without memory for the variable buffer the task queue stays stopped, with the size of the freed buffer on record. |  |
 | B | fixed | `impl/ipu/ipu_v2/src/ipu_irq.c` | A failed interrupt request is ignored, and unloading frees the interrupt after the memory it uses. |  |
 | B | fixed | `impl/ipu/ipu_v2/src/ipu_interface.c` | A run on a channel that is destroyed meanwhile leaves the run counter raised, which blocks suspend. |  |
+| A | fixed | `impl/ipu/ipu_v2/src/ipu_interface.c`, create and destroy a device | The number of the variable group from the application is used as an index into tables of four. | seen in QEMU: the next IPU program stops the kernel |
+| A | fixed | `impl/ipu/ipu_v2/src/ipu_interface.c`, create a channel, run | The addresses of the model, its commands and the tensors go to the hardware unchecked. | they have to lie in an MMA heap, like the variable buffer |
+| B | fixed | `impl/ipu/ipu_v2/src/ipu_interface.c` | A process can release, destroy or run the channel of another one. | "permission denied", as `MI_IPU_DupCHN` answers |
+| B | fixed | `impl/ipu/ipu_v2/src/ipu_interface.c`, GetChannelId | After a new start of the device the number of a live channel is given out again. |  |
 | C | fixed | `impl/ipu/ipu_v2/src/ifado/share/public/hal_ipu_log_public.c` | The log file reads behind the end of its text. |  |
 | C | fixed | `linux/init/ipu/ipu_init.c` | The clock and its device tree node are not given back when the module is unloaded. |  |
 
