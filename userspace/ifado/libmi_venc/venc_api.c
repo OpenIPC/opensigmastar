@@ -439,6 +439,10 @@ MI_S32 MI_VENC_DestroyChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
         s32Ret = MI_SUCCESS;
     }
     CamOsMutexUnlock(&pstChnInfo->stMutex);
+    if (s32Ret == MI_ERR_VENC_BUSY || s32Ret == MI_ERR_VENC_NOTREADY || s32Ret == MI_ERR_VENC_CHN_NOT_STOPPED)
+    {
+        return s32Ret;
+    }
     CamOsMutexDestroy(&pstChnInfo->stMutex);
     CamOsMutexDestroy(&pstChnInfo->stCustomMapMutex);
     memset(pstChnInfo, 0, sizeof(*pstChnInfo));
