@@ -1,36 +1,22 @@
-/* Sgs trade secret */
-/* Copyright (c) [2019~2025] Sgs Technology Ltd.
-All rights reserved.
-
-Unless otherwise stipulated in writing, any and all information contained
-herein regardless in any format shall remain the sole proprietary of
-Sgs and be kept in strict confidence
-(Sgs Confidential Information) by the recipient.
-Any unauthorized act including without limitation unauthorized disclosure,
-copying, use, reproduction, sale, distribution, modification, disassembling,
-reverse engineering and compiling of the contents of Sgs Confidential
-Information is unlawful and strictly prohibited. Sgs hereby reserves the
-rights to any and all damages, losses, costs and expenses resulting therefrom.
-*/
 #ifndef _MI_SED_H_
 #define _MI_SED_H_
-#ifdef __cplusplus
-extern "C"
-{
-#endif
 
 #include "mi_sed_datatype.h"
 
 #define SED_MAJOR_VERSION 2
 #define SED_SUB_VERSION 1
 #define MACRO_TO_STR(macro) #macro
-#define SED_VERSION_STR(major_version,sub_version) ({char *tmp = sub_version/100 ? \
-                                    "mi_sed_version_" MACRO_TO_STR(major_version)"." MACRO_TO_STR(sub_version) : sub_version/10 ? \
-                                    "mi_sed_version_" MACRO_TO_STR(major_version)".0" MACRO_TO_STR(sub_version) : \
-                                    "mi_sed_version_" MACRO_TO_STR(major_version)".00" MACRO_TO_STR(sub_version);tmp;})
+#define SED_VERSION_STR(major, sub) \
+    ((sub) >= 100 ? "mi_sed_version_" MACRO_TO_STR(major) "." MACRO_TO_STR(sub) \
+     : (sub) >= 10 ? "mi_sed_version_" MACRO_TO_STR(major) ".0" MACRO_TO_STR(sub) \
+                   : "mi_sed_version_" MACRO_TO_STR(major) ".00" MACRO_TO_STR(sub))
 #define MI_SED_API_VERSION SED_VERSION_STR(SED_MAJOR_VERSION, SED_SUB_VERSION)
 
-MI_S32 MI_SED_CreateChn(MI_SED_CHN SedChn, MI_SED_DetectorAttr_t* pstAttr);
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+MI_S32 MI_SED_CreateChn(MI_SED_CHN SedChn, MI_SED_DetectorAttr_t *pstAttr);
 MI_S32 MI_SED_DestroyChn(MI_SED_CHN SedChn);
 MI_S32 MI_SED_StartDetector(MI_SED_CHN SedChn);
 MI_S32 MI_SED_StopDetector(MI_SED_CHN SedChn);
