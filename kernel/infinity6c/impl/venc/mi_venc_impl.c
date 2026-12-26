@@ -13559,15 +13559,22 @@ MI_S32 MI_VENC_IMPL_DestroyChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bBl
     MI_U32 u32TryCnt = 101;
 
     DBG_ENTER(16526, "dev%u chn%u\n", VeDev, VeChn);
+    VENC_CHECK_DEV(16526, VeDev);
+    VENC_CHECK_CHN_ID(16526, VeChn);
 
+    pstChnRes = _MI_VENC_IMPL_GetChnResHandle(VeDev, VeChn);
     do
     {
+        if (pstChnRes && pstChnRes->bCreate)
+        {
+            CamOsAtomicSet(&pstChnRes->StreamRefCnt, 0);
+        }
         s32Ret = MI_VENC_IMPL_StopRecvPic(VeDev, VeChn, bBlock);
         if (s32Ret != MI_ERR_VENC_BUSY)
         {
             break;
         }
-        CamOsMsSleepInterruptible(10);
+        CamOsMsSleep(10);
     } while (--u32TryCnt);
 
     if (s32Ret != MI_SUCCESS)
