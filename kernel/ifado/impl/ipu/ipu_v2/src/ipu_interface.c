@@ -286,7 +286,6 @@ MI_S32 MI_IPU_IMPL_CreateDev(MI_IPU_DevParam_t *pstDevParam, pid_t tgid)
     if (!stDrvStruct.u32IpuAliveStatus)
     {
         MI_IPU_PllInit();
-        CamOsMemset(stDrvStruct.baChnBeUsed, 0, sizeof(stDrvStruct.baChnBeUsed));
         CamOsMemset(&stDrvStruct.stIpuLibVer, 0, sizeof(stDrvStruct.stIpuLibVer));
         CamOsMemset(stDrvStruct.lfw_ver, 0, sizeof(stDrvStruct.lfw_ver));
         CamOsMemset(&stDrvStruct.stDevInfo, 0, sizeof(stDrvStruct.stDevInfo));
