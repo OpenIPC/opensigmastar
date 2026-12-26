@@ -37,6 +37,8 @@
 #define E_IPU_ERR_INVALID_TENSOR   12
 #define E_IPU_ERR_MAP_FAILED       13
 #define E_IPU_ERR_DEV_NOT_LOCKED   21
+#define E_IPU_ERR_BOOT_PARAM       28
+#define E_IPU_ERR_SHUTDOWN_PARAM   29
 #define E_IPU_ERR_COPY_FROM_USER   25
 #define E_IPU_ERR_SUSPENDED        32
 #define E_IPU_ERR_RESET_OFF        36
@@ -243,6 +245,12 @@ MI_S32 MI_IPU_IMPL_CreateDev(MI_IPU_DevParam_t *pstDevParam, pid_t tgid)
     MI_S32                s32Ret;
     int                   i;
 
+    if (pstDevParam->u32VariableGroup >= IPU_VAR_GROUP_NUM)
+    {
+        CamOsPrintf("Error: invalid variable group: %u\n", pstDevParam->u32VariableGroup);
+        return E_IPU_ERR_BOOT_PARAM;
+    }
+
     _MI_IPU_LockAll();
 
     if (!stDrvStruct.u32IpuAliveStatus)
@@ -291,6 +299,12 @@ MI_S32 MI_IPU_IMPL_DestroyDev(MI_IPU_DestroyParam_t *pstDestroyParam, pid_t tgid
     MI_IPU_RecUnlockedIpu_t stUnlockedIpu;
     MI_U32                  u32AliveStatus;
     int                     i;
+
+    if (pstDestroyParam->u32VariableGroup >= IPU_VAR_GROUP_NUM)
+    {
+        CamOsPrintf("Error: invalid variable group: %u\n", pstDestroyParam->u32VariableGroup);
+        return E_IPU_ERR_SHUTDOWN_PARAM;
+    }
 
     _MI_IPU_LockAll();
 
