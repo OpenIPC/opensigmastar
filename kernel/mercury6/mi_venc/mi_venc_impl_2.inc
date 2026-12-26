@@ -506,7 +506,7 @@ static inline MI_S32 _MI_VENC_StopMiDevice(MI_U32 u32DevId)
             if (pstChnRes->bStart)
             {
                 DBG_WRN(10587, "chn%u is still running!\n", u32ChnId);
-                s32Ret = MI_VENC_IMPL_StopRecvPic(u32DevId, u32ChnId);
+                s32Ret = _MI_VENC_StopRecvPic(u32DevId, u32ChnId, TRUE);
                 if (s32Ret != MI_SUCCESS)
                 {
                     DBG_ERR(10591, "Unable to stop chn%u\n", u32ChnId);
@@ -1337,7 +1337,7 @@ MI_S32 MI_VENC_IMPL_DestroyChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
 
     do
     {
-        s32Ret = MI_VENC_IMPL_StopRecvPic(VeDev, VeChn);
+        s32Ret = _MI_VENC_StopRecvPic(VeDev, VeChn, TRUE);
         if (s32Ret == MI_ERR_VENC_BUSY)
         {
             CamOsMsSleep(10);
@@ -1716,7 +1716,7 @@ exit:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
+static MI_S32 _MI_VENC_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bIgnoreHeld)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
@@ -1773,7 +1773,7 @@ MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
                          CamOsAtomicRead(&pstChnRes->stAtomTaskCnt), _stModRes.bQuit);
 
                 refCnt = CamOsAtomicRead(&pstChnRes->StreamRefCnt);
-                if (refCnt <= 0
+                if ((bIgnoreHeld || refCnt <= 0)
                     && stChnBufInfo.au16InputPortBindConnectBufPendingCnt[0] + stChnBufInfo.au16InputPortBufHoldByDrv[0]
                                + stChnBufInfo.au16InputPortUserBufPendingCnt[0]
                            == 0
@@ -1849,6 +1849,11 @@ MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
     }
 
     return s32Ret;
+}
+
+MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
+{
+    return _MI_VENC_StopRecvPic(VeDev, VeChn, FALSE);
 }
 
 MI_S32 MI_VENC_IMPL_Query(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnStat_t *pstStat)

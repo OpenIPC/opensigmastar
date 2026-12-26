@@ -10,7 +10,7 @@ paths, debug output, cosmetic, dead code) are listed and still open. Status:
 - deferred: real, but the fix needs a design decision (reason given)
 - open: not fixed (severity 4-6)
 
-Totals, all tables: deferred 8, fixed 414, open 392, skipped 31, not a bug 2
+Totals, all tables: deferred 8, fixed 415, open 392, skipped 31, not a bug 2
 
 Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common/`).
 
@@ -364,6 +364,7 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 6 | open | `mi_venc/mi_venc_impl_2.inc mi_venc/mi_venc_impl_2.inc` | `MI_VENC_IMPL_SetRoiCfg` pre-I6E branch swaps the absolute/relative QP messages and the ranges they print; not reached on M6 | cosmetic | dead code |
 | 6 | open | `mi_venc/mi_venc_impl_2.inc mi_venc/mi_venc_impl_2.inc mi_venc/mi_venc_impl.c mi_venc/mi_venc_impl.c mi_venc/mi_venc_impl_2.inc mi_venc/mi_venc_impl.c` | Misspelt/ill-formed log strings: "destroy chu%u", "higer", "dismatched", "mi_sys_RingPool_CannelUnFinishedTailRecord" (5 sites), "chn% u32Index" in SetRoiCfg ENTER/EXIT, and `_MI_VENC_AppendSmoothWindowValue` trace without `\n` | cosmetic | normal use |
 | 2 | fixed | `mi_venc/mi_venc_impl_2.inc` | `MI_VENC_IMPL_SetMaxStreamCnt` accepts counts below 2, which only the library refuses; with 0 the first start of the channel ends in BUG() | crash | bad argument |
+| 3 | fixed | `mi_venc/mi_venc_impl_2.inc` | `MI_VENC_IMPL_DestroyChn` waits for pictures the application still holds, gives up after a second and leaves the channel; the next recording on it gets no pictures | no pictures | channel destroyed with a picture held |
 
 ## mi_vif
 
