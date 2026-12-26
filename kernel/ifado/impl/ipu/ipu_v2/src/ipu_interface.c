@@ -226,26 +226,37 @@ MI_S32 MI_IPU_IMPL_GetChannelId(MI_IPU_CHN *ptChnId, pid_t tgid)
 
 MI_S32 MI_IPU_IMPL_PutChannelId(MI_IPU_CHN *ptChnId, pid_t tgid)
 {
+    MI_S32 s32Ret;
+
     if (*ptChnId >= MI_IPU_MAX_CHN)
         return E_IPU_ERR_ILLEGAL_CHN;
 
+    CamOsRwsemDownWrite(&stDrvStruct.astChnResRWsem[*ptChnId]);
     CamOsMutexLock(&stDrvStruct.stChnIdMutex);
     if (!stDrvStruct.baChnBeUsed[*ptChnId])
     {
-        CamOsMutexUnlock(&stDrvStruct.stChnIdMutex);
         CamOsPrintf("channel%u is not exist\n", *ptChnId);
-        return E_IPU_ERR_CHN_NOT_EXIST;
+        s32Ret = E_IPU_ERR_CHN_NOT_EXIST;
     }
-    if (_MI_IPU_CheckOwner(*ptChnId, tgid))
+    else
     {
-        CamOsMutexUnlock(&stDrvStruct.stChnIdMutex);
-        return E_IPU_ERR_NOT_SHARED;
+        s32Ret = _MI_IPU_CheckOwner(*ptChnId, tgid);
+        if (!s32Ret && stDrvStruct.pastCHN[*ptChnId])
+        {
+            CamOsPrintf("channel%u is not destroyed yet\n", *ptChnId);
+            s32Ret = E_IPU_ERR_CHN_EXIST;
+        }
     }
-    stDrvStruct.baChnBeUsed[*ptChnId] = FALSE;
-    _MI_IPU_Track_Put_CHN(*ptChnId, CamOsThreadGetPID());
-    CamOsMutexUnlock(&stDrvStruct.stChnIdMutex);
 
-    return 0;
+    if (!s32Ret)
+    {
+        stDrvStruct.baChnBeUsed[*ptChnId] = FALSE;
+        _MI_IPU_Track_Put_CHN(*ptChnId, CamOsThreadGetPID());
+    }
+    CamOsMutexUnlock(&stDrvStruct.stChnIdMutex);
+    CamOsRwsemUpWrite(&stDrvStruct.astChnResRWsem[*ptChnId]);
+
+    return s32Ret;
 }
 
 static __always_inline void _MI_IPU_PowerOff(void)
@@ -651,7 +662,7 @@ static MI_S32 _MI_IPU_CheckModelAddr(MI_IPU_Model_Info_t *pstInfo)
     return 0;
 }
 
-MI_S32 MI_IPU_IMPL_CreateCHN(MI_IPU_Model_Info_t *pstInfo, pid_t tgid)
+static MI_S32 _MI_IPU_CreateChannel(MI_IPU_Model_Info_t *pstInfo, pid_t tgid)
 {
     MI_U32                   u32ChnId = pstInfo->u8ChnId;
     MI_IPU_Drv_CHN_t *       pstCHN;
@@ -662,6 +673,11 @@ MI_S32 MI_IPU_IMPL_CreateCHN(MI_IPU_Model_Info_t *pstInfo, pid_t tgid)
     s32Ret = _MI_IPU_CreateChannelCheck(u32ChnId);
     if (!s32Ret)
         s32Ret = _MI_IPU_CheckOwner(u32ChnId, tgid);
+    if (!s32Ret && !stDrvStruct.baChnBeUsed[u32ChnId])
+    {
+        CamOsPrintf("channel%u is not exist\n", u32ChnId);
+        s32Ret = E_IPU_ERR_CHN_NOT_EXIST;
+    }
     if (s32Ret)
         return s32Ret;
 
@@ -747,6 +763,24 @@ MI_S32 MI_IPU_IMPL_CreateCHN(MI_IPU_Model_Info_t *pstInfo, pid_t tgid)
         CamOsTsemUp(&stDrvStruct.stChnTsem);
 
     g_mi_sys_internal_apis.mi_sys_EnableChannel(stDrvStruct.ipuSysDrvHandle, u32ChnId);
+
+    return s32Ret;
+}
+
+MI_S32 MI_IPU_IMPL_CreateCHN(MI_IPU_Model_Info_t *pstInfo, pid_t tgid)
+{
+    MI_U32 u32ChnId = pstInfo->u8ChnId;
+    MI_S32 s32Ret;
+
+    if (u32ChnId >= MI_IPU_MAX_CHN)
+    {
+        CamOsPrintf("channel%u exceed max channel limit:%d\n", u32ChnId, MI_IPU_MAX_CHN);
+        return E_IPU_ERR_ILLEGAL_CHN;
+    }
+
+    CamOsRwsemDownWrite(&stDrvStruct.astChnResRWsem[u32ChnId]);
+    s32Ret = _MI_IPU_CreateChannel(pstInfo, tgid);
+    CamOsRwsemUpWrite(&stDrvStruct.astChnResRWsem[u32ChnId]);
 
     return s32Ret;
 }
