@@ -10,7 +10,7 @@ paths, debug output, cosmetic, dead code) are listed and still open. Status:
 - deferred: real, but the fix needs a design decision (reason given)
 - open: not fixed (severity 4-6)
 
-Totals, all tables: deferred 8, fixed 418, open 391, skipped 31, not a bug 2
+Totals, all tables: deferred 8, fixed 419, open 391, skipped 31, not a bug 2
 
 Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common/`).
 
@@ -1162,6 +1162,7 @@ Found by the automated review of the pull requests, after the list above was mad
 | 2 | fixed | `mi_ao/mi_ao_impl.c` | `MI_AO_IMPL_SendFrame` repeats a failed DMA write or start forever inside the ioctl | hang | error path |
 | 3 | fixed | `mi_sys/mi_sys_impl_2.inc` | the worker threads delete the monitor timer on their stack without waiting for its function, which starts it again | memory corruption | thread ends after a 10 s stall |
 | 2 | fixed | `mi_common/device.c` | `MI_DEVICE_Ioctl` ignores a failed copy of the call envelope, passes `memdup_user`'s error pointer on to the handler and `kfree`, and gives handlers a buffer of the caller's stated length while they use the whole struct | memory corruption | any MI ioctl |
+| 2 | fixed | `mi_common/device.c`, `mi_sys/poll.c` | the devices of all MI modules belong to mi_common and `/dev/mi_poll` to nobody, so an open device does not hold the module behind it: `rmmod` succeeds while a program uses the module, also between looking up the device and opening it | crash | rmmod while in use |
 | 2 | fixed | `mi_sys/mi_syscfg_config.c`, `mi_sys/mi_syscfg_mmap.c`, `mi_sys/linux.c` | `MI_SYSCFG_ConfigGet`/`ConfigSet` copy at any offset and length past `g_stConfig` through the world-readable `config_info` entry; `MI_SYSCFG_ShowMmap` `sprintf`s into a buffer of the reader's size and `commonraw_proc_read` returns uninitialised heap | kernel memory read, memory corruption | proc read (any user), proc write |
 | 2 | fixed | `mi_ldc/eptz/mi_eptz.c` | `mi_eptz_config_parse` reads the whole config file into 512 bytes and runs `strlen` on it unterminated | memory corruption | file-based EPTZ config |
 | 2 | fixed | `mi_ldc/eptz/mi_eptz.c` | `mi_eptz_path_copy` bounds each path by 0x3ff in 512-byte slots; the last slot runs into `path_name_len` | memory corruption | EPTZ config text |

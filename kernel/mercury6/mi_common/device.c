@@ -135,11 +135,23 @@ static int MI_DEVICE_Flush(struct file *filp, fl_owner_t id)
     return 0;
 }
 
+static bool MI_DEVICE_GetModule(MI_DEVICE_Object_t *o, struct module **ppstModule)
+{
+    bool ret;
+
+    preempt_disable();
+    *ppstModule = __module_address((unsigned long)o);
+    ret = try_module_get(*ppstModule);
+    preempt_enable();
+    return ret;
+}
+
 static int MI_DEVICE_Open(struct inode *inode, struct file *filp)
 {
     int minor = iminor(inode);
     MI_DEVICE_Object_t *o;
     MI_DEVICE_File_t *f = kzalloc(sizeof(*f), GFP_KERNEL);
+    bool found = false;
 
     if (!f)
         return -ENOMEM;
@@ -150,6 +162,7 @@ static int MI_DEVICE_Open(struct inode *inode, struct file *filp)
     {
         if (o->minor == minor)
         {
+            found = MI_DEVICE_GetModule(o, &f->pstModule);
             f->stClient.pstDevice = o;
             f->stClient.pid = current->tgid;
             f->stClient.tid = current->pid;
@@ -159,7 +172,7 @@ static int MI_DEVICE_Open(struct inode *inode, struct file *filp)
     }
     CamOsMutexUnlock(&device_mtx);
 
-    if (&o->list == &device_list)
+    if (!found)
     {
         kfree(f);
         return -ENODEV;
@@ -170,6 +183,7 @@ static int MI_DEVICE_Open(struct inode *inode, struct file *filp)
 
     if (fatal_signal_pending(current))
     {
+        module_put(f->pstModule);
         kfree(f);
         return -EINTR;
     }
@@ -196,6 +210,7 @@ static int MI_DEVICE_Release(struct inode *inode, struct file *filp)
     list_del(&f->list);
     spin_unlock(&file_lock);
     wake_up_all(&file_released);
+    module_put(f->pstModule);
     kfree(f);
     return 0;
 }
