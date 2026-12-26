@@ -403,6 +403,7 @@ static struct platform_driver mstar_ispmid_driver = {
 };
 
 struct file_operations ispmid_fops = {
+    .owner          = THIS_MODULE,
     .read           = ispmid_fread,
     .write          = ispmid_fwrite,
     .unlocked_ioctl = ispmid_ioctl,

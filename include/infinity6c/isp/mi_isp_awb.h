@@ -1,0 +1,61 @@
+#ifndef _MI_ISP_AWB_H_
+#define _MI_ISP_AWB_H_
+
+#include "mi_common_datatype.h"
+#include "mi_isp_awb_datatype.h"
+#include "mi_isp_iq_datatype.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+MI_S32 MI_ISP_AWB_QueryInfo(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_QueryInfoType_t *data);
+MI_S32 MI_ISP_AWB_SetAttr(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_AttrType_t *data);
+MI_S32 MI_ISP_AWB_GetAttr(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_AttrType_t *data);
+MI_S32 MI_ISP_AWB_SetAttrEx(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_AttrExType_t *data);
+MI_S32 MI_ISP_AWB_GetAttrEx(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_AttrExType_t *data);
+MI_S32 MI_ISP_AWB_SetMultiLsAttr(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_MultiLsType_t *data);
+MI_S32 MI_ISP_AWB_GetMultiLsAttr(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_MultiLsType_t *data);
+MI_S32 MI_ISP_AWB_SetCtWeight(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_CtWeightType_t *data);
+MI_S32 MI_ISP_AWB_GetCtWeight(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_CtWeightType_t *data);
+MI_S32 MI_ISP_AWB_SetCtCaliAttr(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_CtCaliType_t *data);
+MI_S32 MI_ISP_AWB_GetCtCaliAttr(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_CtCaliType_t *data);
+MI_S32 MI_ISP_AWB_GetCurCtCaliAttr(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_CurCtCaliType_t *data);
+MI_S32 MI_ISP_AWB_GetCtStats(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_CtStatisticsType_t *data);
+MI_S32 MI_ISP_AWB_SetCtMwbAttr(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_CtmwbParam_t *data);
+MI_S32 MI_ISP_AWB_GetCtMwbAttr(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_CtmwbParam_t *data);
+MI_S32 MI_ISP_AWB_SetDayNightDetection(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_DaynightDetectionType_t *data);
+MI_S32 MI_ISP_AWB_GetDayNightDetection(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_DaynightDetectionType_t *data);
+MI_S32 MI_ISP_AWB_QueryDayNightInfo(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_DaynightInfoType_t *data);
+MI_S32 MI_ISP_AWB_SetStabilizer(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_StabilizerType_t *data);
+MI_S32 MI_ISP_AWB_GetStabilizer(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_StabilizerType_t *data);
+MI_S32 MI_ISP_AWB_SetSpecialCase(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_SpecialCaseType_t *data);
+MI_S32 MI_ISP_AWB_GetSpecialCase(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_SpecialCaseType_t *data);
+MI_S32 MI_ISP_AWB_QuerySpecialCaseInfo(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_SpecialCaseInfoType_t *data);
+MI_S32 MI_ISP_AWB_SetStatisFilter(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_StatisFilterType_t *data);
+MI_S32 MI_ISP_AWB_GetStatisFilter(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_StatisFilterType_t *data);
+MI_S32 MI_ISP_AWB_GetVersionInfo(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_VerInfoType_t *data);
+MI_S32 MI_ISP_AWB_SetStatisNr(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_StatisNrType_t *data);
+MI_S32 MI_ISP_AWB_GetStatisNr(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_StatisNrType_t *data);
+MI_S32 MI_ISP_AWB_SetIncludeArea(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_IncludeAreaType_t *data);
+MI_S32 MI_ISP_AWB_GetIncludeArea(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_IncludeAreaType_t *data);
+MI_S32 MI_ISP_AWB_SetExcludeArea(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_ExcludeAreaType_t *data);
+MI_S32 MI_ISP_AWB_GetExcludeArea(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_ExcludeAreaType_t *data);
+MI_S32 MI_ISP_AWB_QueryProAttrInfo(MI_U32 DevId, MI_U32 Channel, MI_ISP_AWB_ProAttrInfoType_t *data);
+MI_S32 MI_ISP_AWB_SetAttrCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 MI_ISP_AWB_SetAttrExCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 MI_ISP_AWB_SetMultiLsAttrCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 MI_ISP_AWB_SetCtCaliAttrCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 MI_ISP_AWB_SetCtMwbAttrCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 MI_ISP_AWB_SetStabilizerCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 MI_ISP_AWB_SetSpecialCaseCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 MI_ISP_AWB_SetStatisFilterCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 MI_ISP_AWB_SetStatisNrCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 MI_ISP_AWB_SetIncludeAreaCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+MI_S32 MI_ISP_AWB_SetExcludeAreaCall(MI_U32 DevId, MI_U32 Channel, MI_U8 **param_ary, MI_U8 param_num);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

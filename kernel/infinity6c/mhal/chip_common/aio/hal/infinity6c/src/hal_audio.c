@@ -2415,19 +2415,16 @@ int HalAudDmaGetInt(CHIP_AIO_DMA_e eAioDma, BOOL *bDatatrigger, BOOL *bDatabound
 int HalAudDmaClearInt(CHIP_AIO_DMA_e eAioDma)
 {
     U16 nRetry;
+    U16 nBit;
 
     switch (eAioDma)
     {
         case E_CHIP_AIO_DMA_AO_A:
-            HalBachWriteReg(E_BACH_REG_BANK1, 0x80, 0x0100, 0x0100);
-            _UDelay(2);
-            HalBachWriteReg(E_BACH_REG_BANK1, 0x80, 0x0100, 0x0000);
+            nBit = 0x0100;
             break;
 
         case E_CHIP_AIO_DMA_AI_A:
-            HalBachWriteReg(E_BACH_REG_BANK1, 0x80, 0x0200, 0x0200);
-            _UDelay(2);
-            HalBachWriteReg(E_BACH_REG_BANK1, 0x80, 0x0200, 0x0000);
+            nBit = 0x0200;
             break;
 
         case E_CHIP_AIO_DMA_AI_B:
@@ -2437,14 +2434,18 @@ int HalAudDmaClearInt(CHIP_AIO_DMA_e eAioDma)
             return -1;
     }
 
+    HalBachWriteReg(E_BACH_REG_BANK1, 0x80, nBit, nBit);
+    _UDelay(2);
+    HalBachWriteReg(E_BACH_REG_BANK1, 0x80, nBit, 0x0000);
+
     nRetry = 20;
     while (nRetry)
     {
-        if (!(HalBachReadReg(E_BACH_REG_BANK1, 0x80) & 0x0100))
+        if (!(HalBachReadReg(E_BACH_REG_BANK1, 0x80) & nBit))
         {
             break;
         }
-        HalBachWriteReg(E_BACH_REG_BANK1, 0x80, 0x0100, 0x0000);
+        HalBachWriteReg(E_BACH_REG_BANK1, 0x80, nBit, 0x0000);
         nRetry--;
     }
 

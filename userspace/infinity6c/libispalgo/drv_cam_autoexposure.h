@@ -526,7 +526,7 @@ typedef struct
     INTP_LUT strAeHdr;
     AE_POWERLINE_FLICKER_PARAM strPLParam;
     AE_IRISAE_TYPE_t strIrisAE;
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
     AE_CONVSPEEDEX_PARAM strConvSpeedEx;
 #endif
 } AE_USER_SETTING;
@@ -899,7 +899,7 @@ struct __cam_ae_handle_t
     AE_GetVersionInfo pAE_GetVersionInfo;
     AE_SetIrisAE pAE_SetIrisAE;
     AE_GetIrisAE pAE_GetIrisAE;
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
     AE_SetConvergeSpeedEX pAE_SetConvergeSpeedEX;
     AE_GetConvergeSpeedEX pAE_GetConvergeSpeedEX;
 #endif

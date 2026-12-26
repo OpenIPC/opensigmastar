@@ -14,6 +14,7 @@ so it can be fixed and does not depend on a blob built for one kernel.
 
 | Family | SoCs | CHIPARCH | Kernel |
 |--------|------|----------|--------|
+| infinity6 | SSC323, SSC325 and others (below) | `infinity6` | [`sigmastar-infinity6`](https://github.com/OpenIPC/linux/tree/sigmastar-infinity6) (4.9.84) |
 | infinity2m | SSD201, SSD202D, SSR621Q | `infinity2m` | [OpenIPC/linux `sigmastar-infinity2m`](https://github.com/OpenIPC/linux/tree/sigmastar-infinity2m) (4.9.84) |
 | iford | SSC029A, SSC029B, SSC029C | `iford` | SigmaStar's Iford SDK IMD00V2.1.0 kernel (5.10.117); no OpenIPC kernel yet |
 | ifliegen | SSC034A, SSC034B | `ifliegen` | SigmaStar's Ifliegen SDK ILSSV01C12 kernel (4.9.84); no OpenIPC kernel yet |
@@ -49,7 +50,7 @@ the [openipc.org SigmaStar catalogue](https://openipc.org/cameras/vendors/sigmas
 | infinity3 | — | 0xC2 (194) | MSC313E, MSC316DC, MSC316DM; and others | [`sigmastar-infinity3`](https://github.com/OpenIPC/linux/tree/sigmastar-infinity3) (3.18.30) | [`sigmastar-osdrv-msc313e`](https://github.com/OpenIPC/firmware/tree/master/general/package/legacy/sigmastar-osdrv-msc313e) | — |
 | infinity5 | Pretzel | 0xED (237) | SSC326D, SSC328Q, SSC329Q; and others | — | — | — |
 | mercury5 | — | 0xEE (238) | — | — | — | — |
-| infinity6 | Macaron | 0xEF (239) | SSC325 (`ssc009a`), SSC325DE (`ssc009b`); SSC323, SSC325D, SSC327, SSC327D, SSC327DE, SSC327Q; and others | [`sigmastar-infinity6`](https://github.com/OpenIPC/linux/tree/sigmastar-infinity6) (4.9.84) | [`sigmastar-osdrv-infinity6`](https://github.com/OpenIPC/firmware/tree/master/general/package/sigmastar-osdrv-infinity6) | — |
+| infinity6 | Macaron | 0xEF (239) | SSC325 (`ssc009a`), SSC325DE (`ssc009b`); SSC323, SSC325D, SSC327, SSC327D, SSC327DE, SSC327Q; and others | [`sigmastar-infinity6`](https://github.com/OpenIPC/linux/tree/sigmastar-infinity6) (4.9.84) | [`sigmastar-osdrv-infinity6`](https://github.com/OpenIPC/firmware/tree/master/general/package/sigmastar-osdrv-infinity6) | `infinity6` |
 | infinity2m | Taiyaki | 0xF0 (240) | SSR621Q (`ssc010a`); SSD201, SSD202D; and others | [`sigmastar-infinity2m`](https://github.com/OpenIPC/linux/tree/sigmastar-infinity2m) (4.9.84) | [`sigmastar-osdrv-infinity2m`](https://github.com/OpenIPC/firmware/tree/master/general/package/sigmastar-osdrv-infinity2m), [`sigmastar-opensdk`](https://github.com/OpenIPC/firmware/tree/master/general/package/sigmastar-opensdk) | `infinity2m` |
 | infinity6e | Pudding | 0xF1 (241) | SSC30KD, SSC30KQ, SSC338Q (`ssc012b`); SSC336D, SSC336Q, SSC338D, SSC338G, SSC339G (also marked MSC339G); and others | [`sigmastar-infinity6e`](https://github.com/OpenIPC/linux/tree/sigmastar-infinity6e) (4.9.84) | [`sigmastar-osdrv-infinity6e`](https://github.com/OpenIPC/firmware/tree/master/general/package/sigmastar-osdrv-infinity6e) | — |
 | infinity6b0 | Ispahan | 0xF2 (242) | SSC333, SSC335, SSC337 (`ssc009a`); SSC335DE, SSC337DE (`ssc009b`); SSC333DE; and others | [`sigmastar-infinity6b0`](https://github.com/OpenIPC/linux/tree/sigmastar-infinity6b0) (4.9.84) | [`sigmastar-osdrv-infinity6b0`](https://github.com/OpenIPC/firmware/tree/master/general/package/sigmastar-osdrv-infinity6b0) | — |
@@ -159,6 +160,7 @@ relocations are unchanged.
 | `open_mhal.ko` (part) | infinity2m | Display (`MHAL_DISP_*`), panel (`MhalPnl*`) and regions/GOP (`MHAL_RGN_*`) HALs with their Linux OS layers, linked into the relinked `mhal` in place of the SDK's own copies; see [docs/infinity2m.md](docs/infinity2m.md). | SigmaStar, `boot_621_release_20200522` `drivers/mstar/{disp,panel,rgn,common}` (`kernel/disp`, `kernel/panel`, `kernel/rgn`, `kernel/common`) |
 | `open_hdmi.ko` | infinity2m | Switches the HDMI output on through that API, from sysfs: `/sys/kernel/open_hdmi/output` (write `1080p60`, `1080p50`, `720p60`, `720p50`, `1024x768p60`, `1280x1024p60`, `1440x900p60` or `off`), `hpd`, `edid`. Parameters `output=` (on at load) and `color=rgb444\|yuv444` (RGB 4:4:4 by default, as the display hands the transmitter RGB; `yuv444` has the transmitter convert to YCbCr). | this repository (`kernel/hdmi`) |
 
+| `mhal.ko`, `mi_common.ko`, `mi_sys.ko`, `mi_sensor.ko`, `mi_vif.ko`, `mi_vpe.ko`, `mi_divp.ko`, `mi_venc.ko`, `mi_rgn.ko`, `mi_shadow.ko`, `mi_ai.ko`, `mi_ao.ko` | infinity6 | SigmaStar's infinity6 camera media stack; drop-ins for the SDK's modules | rebuilt in this repository from SigmaStar's 4.9.84 modules (`kernel/infinity6`); see [docs/infinity6.md](docs/infinity6.md) |
 | `mhal.ko`, `mi_common.ko`, `mi_sys.ko`, `mi_sensor.ko`, `mi_vif.ko`, `mi_isp.ko`, `mi_scl.ko`, `mi_rgn.ko`, `mi_ldc.ko`, `mi_shadow.ko`, `mi_venc.ko`, `mi_ai.ko`, `mi_ao.ko` | mercury6 | SigmaStar's whole Mercury6 camera media stack: the MHAL hardware layer (all 251 files: ISP and its 3A, VIF/CSI/sensor interface, scaler, encoders, display, audio, ...) and the MI modules; drop-ins for the SDK's modules, including the dewarp (ePTZ) and MVE algorithm libraries SigmaStar's `mi_ldc` linked as prebuilt archives | rebuilt in this repository from SigmaStar's 2021-11-16 Mercury6 modules, whose full debug information names every original file, function, type and line (`kernel/mercury6`); see [docs/mercury6.md](docs/mercury6.md) |
 | `mi.ko` | infinity6c | SigmaStar's whole Infinity6c camera media stack in one module: the hardware layer and all MI modules; a drop-in for the SDK's `mi.ko` | rebuilt in this repository from SigmaStar's 2024-06-18 module, which has full debug information (`kernel/infinity6c`); see [docs/infinity6c.md](docs/infinity6c.md) |
 | `mi.ko`, `mi_ipu.ko`, `mi_debug.ko` | ifado | SigmaStar's whole Ifado camera media stack: `mi.ko` has the hardware layer and all MI modules, `mi_ipu.ko` the neural network unit, `mi_debug.ko` the optional status files | rebuilt in this repository from the `sstar_mi.ko` of an SSC373 camera's firmware (`kernel/ifado`); the encoder's own processor runs SigmaStar's program, which is included as data, not as source; see [docs/ifado.md](docs/ifado.md) |
@@ -171,6 +173,7 @@ relocations are unchanged.
 
 | Libraries | CHIPARCH | What they are | Source |
 |-----------|----------|---------------|--------|
+| `libmi_*.so` (ai, ao, divp, iqserver, isp, rgn, sensor, sys, venc, vif, vpe) | infinity6 | the SDK's user-space MI libraries: drop-ins with the same exports | rebuilt in this repository from SigmaStar's libraries (`userspace/infinity6`); see [docs/infinity6.md](docs/infinity6.md) |
 | `libmi_*.so` (ai, ao, common, disp, divp, gfx, gyro, hdmi, ipu, iqserver, isp, jpd, ldc, mipitx, panel, rgn, scl, sed, sensor, shadow, sys, vdec, vdf, vdisp, venc, vif, vpe), `libcus3a.so`, `libispalgo.so` | mercury6 | the SDK's user-space MI libraries, which applications link: drop-ins with the same exports and ioctls | rebuilt in this repository from SigmaStar's 2021-11-16 Mercury6 libraries, which carry full debug information (`userspace/mercury6`); see [docs/mercury6.md](docs/mercury6.md) |
 | `libcam_os_wrapper.so`, `libcam_fs_wrapper.so` | mercury6 | SigmaStar's CamOs OS abstraction for user space | SigmaStar's own source, at the revision the SDK's libraries were built from (`userspace/mercury6`) |
 | `libsigma3a.so` | infinity6e | SigmaStar's 3A algorithm library | rebuilt in this repository from the Infinity6E build that SigmaStar's 2021-11-16 Mercury6 release also ships, with full debug information (`userspace/infinity6e`); not checked against an Infinity6E SDK |
@@ -193,7 +196,8 @@ make -C kernel KDIR=<kernel> CHIPARCH=infinity2m \
      ARCH=arm CROSS_COMPILE=arm-openipc-linux-gnueabihf-
 ```
 
-iford and ifliegen build the same way against their SDK kernels, and
+iford and ifliegen build the same way against their SDK kernels, infinity6
+against OpenIPC/linux `sigmastar-infinity6`,
 mercury6 against a Mercury6 4.9.227 kernel, infinity6c against OpenIPC/linux
 `sigmastar-infinity6c`, ifado against `sigmastar-ifado`; the docs pages give the kernel configs and toolchains.
 
@@ -205,6 +209,8 @@ make -C userspace CHIPARCH=mercury6 CROSS_COMPILE=arm-openipc-linux-gnueabihf-
 make -C userspace CHIPARCH=infinity6c CROSS_COMPILE=arm-openipc-linux-musleabihf-
 make -C userspace CHIPARCH=ifado CROSS_COMPILE=arm-openipc-linux-musleabihf-
 ```
+
+infinity6's build the same way with `CHIPARCH=infinity6` (GCC 12 or newer).
 
 OpenIPC firmware builds it as the `sigmastar-opensdk` package.
 
@@ -235,12 +241,21 @@ firmware ships; for iford and ifliegen, the SDK's `release/include` as
 shipped, which their module builds use too; for mercury6, the
 `release/include` of the Tapo H500 GPL package (its `isp/` and `ipu/`
 symlinks resolved to the Mercury6 `tiramisu` copies); for infinity6c and
-ifado, our own headers with SigmaStar's names and layouts. For
+ifado, our own headers with SigmaStar's names and layouts; for infinity6,
+SigmaStar's SDK headers corrected to the layouts of the infinity6 binaries
+([docs/infinity6.md](docs/infinity6.md#headers)). For
 infinity2m they match the i2m NVR SDK (2020-03). That SDK's `libmi_vdec`
 has no `stErrHandlePolicy` in `MI_VDEC_VideoAttr_t` (4 bytes, from its
 DWARF), so the header leaves it out.
 
 ## Status
+
+infinity6: the twelve modules and eleven libraries build from source. Built
+from these sources, they ran on an SSC323 camera with a GC2053 sensor (video,
+snapshots and audio capture over repeated restarts, and invalid ioctl input)
+without a kernel oops; `libmi_isp` and `libmi_iqserver` changed after that
+run, and most fixed failure paths were never reached
+([docs/infinity6.md](docs/infinity6.md), [bugs](docs/infinity6-vendor-bugs.md)).
 
 infinity2m: the whole set builds against OpenIPC/linux `sigmastar-infinity2m`
 and runs in qemu-bench's `ssr621q` machine on an OpenIPC firmware image,
@@ -275,7 +290,7 @@ infinity6c: `mi.ko` builds from source, with no SigmaStar object in it. It has
 the same exports, parameters and data as SigmaStar's module, its functions were
 compared with SigmaStar's in an emulator, and it runs a sensor → VIF → ISP →
 scaler pipeline in qemu-bench's `ssc377d`
-([docs/infinity6c.md](docs/infinity6c.md)). Then 260 of SigmaStar's own bugs
+([docs/infinity6c.md](docs/infinity6c.md)). Then 274 of SigmaStar's own bugs
 were fixed ([list](docs/infinity6c-vendor-bugs.md)). It runs on an SSC377D
 camera with an IMX335 sensor. All 50 user-space libraries of the SDK and
 its nine static archives are built from source too and were compared with
@@ -321,6 +336,9 @@ keep SigmaStar's own notices. The modules and libraries under `kernel/mercury6` 
 `MODULE_LICENSE("PROPRIETARY")` for most modules; the source here is our work
 and its modules are tagged GPL. The files in `kernel/mercury6/sensordriver` are
 SigmaStar's and keep their notices and their tag.
+`kernel/infinity6` and `userspace/infinity6` are rebuilt from SigmaStar's
+binaries; the module sources are marked GPL-2.0 and keep the modules'
+`MODULE_LICENSE` and `MODULE_AUTHOR` lines.
 `kernel/infinity6c` and `userspace/infinity6c` are rebuilt from SigmaStar's
 binaries as well, apart from the two wrapper libraries; the module
 declares `MODULE_LICENSE("GPL")`. Their third-party code (cJSON, WebRTC,

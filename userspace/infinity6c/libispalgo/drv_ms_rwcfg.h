@@ -28,9 +28,6 @@ typedef struct
     unsigned int uBufferOffset;
 } __attribute__((packed)) DBG_ITEM;
 
-extern DBG_ITEM Dbg_Items[];
-extern const unsigned int Dbg_ItemNum;
-
 typedef struct
 {
     DBG_ITEM *pDbgItems;

@@ -64,6 +64,7 @@ int resize_bilinear(const unsigned char *src, int srcstride, int srcw, int srch,
     short *rowsbuf0;
     short *rowsbuf1;
     int prev_sy1;
+    int next = srcw > 1;
     int dx, dy;
 
     if (buf == NULL)
@@ -88,7 +89,7 @@ int resize_bilinear(const unsigned char *src, int srcstride, int srcw, int srch,
         }
         if (sx >= srcw - 1)
         {
-            sx = srcw - 2;
+            sx = next ? srcw - 2 : 0;
             fx = 1.f;
         }
 
@@ -135,7 +136,12 @@ int resize_bilinear(const unsigned char *src, int srcstride, int srcw, int srch,
     rowsbuf0 = CamOsMemAlloc(w * sizeof(short));
     rowsbuf1 = CamOsMemAlloc(w * sizeof(short));
     if (rowsbuf0 == NULL || rowsbuf1 == NULL)
+    {
+        CamOsMemRelease(rowsbuf0);
+        CamOsMemRelease(rowsbuf1);
+        CamOsMemRelease(buf);
         return MI_EPTZ_ERR_MEM_ALLOCATE_FAIL;
+    }
     rows0 = rowsbuf0;
     rows1 = rowsbuf1;
 
@@ -170,7 +176,7 @@ int resize_bilinear(const unsigned char *src, int srcstride, int srcw, int srch,
                 a1 = ialphap[1];
 
                 S1p = S1 + sx;
-                rows1p[dx] = (S1p[0] * a0 + S1p[1] * a1) >> 4;
+                rows1p[dx] = (S1p[0] * a0 + S1p[next] * a1) >> 4;
 
                 ialphap += 2;
             }
@@ -196,8 +202,8 @@ int resize_bilinear(const unsigned char *src, int srcstride, int srcw, int srch,
 
                 S0p = S0 + sx;
                 S1p = S1 + sx;
-                rows0p[dx] = (S0p[0] * a0 + S0p[1] * a1) >> 4;
-                rows1p[dx] = (S1p[0] * a0 + S1p[1] * a1) >> 4;
+                rows0p[dx] = (S0p[0] * a0 + S0p[next] * a1) >> 4;
+                rows1p[dx] = (S1p[0] * a0 + S1p[next] * a1) >> 4;
 
                 ialphap += 2;
             }
@@ -283,17 +289,18 @@ int mask_stitch_generate_mask(st_stitch_layout *aptlayout, int view_total, int l
         ptview = &aptlayout->view[half + 1 + k];
         gradient_len = ptview->width * 5 / 100;
         pmask = CamOsMemAlloc(ptview->height * ptview->width);
-        if (pmask == NULL)
-            return MI_EPTZ_ERR_MEM_ALLOCATE_FAIL;
         pgradient = CamOsMemAlloc(ptview->width);
-        if (pgradient == NULL)
-            return MI_EPTZ_ERR_MEM_ALLOCATE_FAIL;
+        if (pmask == NULL || pgradient == NULL)
+        {
+            err_state = MI_EPTZ_ERR_MEM_ALLOCATE_FAIL;
+            goto err;
+        }
         memset(pmask, 0, ptview->width * ptview->height);
         memset(pgradient, 0, gradient_len);
 
         err_state = mask_gradient_generate(pgradient, gradient_len, gradient_len);
         if (err_state != MI_EPTZ_ERR_NONE)
-            return err_state;
+            goto err;
 
         for (y = 0; y < ptview->height; y++)
         {
@@ -305,7 +312,7 @@ int mask_stitch_generate_mask(st_stitch_layout *aptlayout, int view_total, int l
         aptlayout->mask[k].level[0] = 0;
         err_state = mask_table_resize(pmask, ptview->width, ptview->width, ptview->height, aptlayout->mask[k].table[0]);
         if (err_state != MI_EPTZ_ERR_NONE)
-            return err_state;
+            goto err;
 
         if (aptlayout->blend_mode == 1)
         {
@@ -344,7 +351,7 @@ int mask_stitch_generate_mask(st_stitch_layout *aptlayout, int view_total, int l
                 aptlayout->mask[k].level[index] = i;
                 err_state = mask_table_resize(pmask, ptview->width, ptview->width, ptview->height, aptlayout->mask[k].table[index]);
                 if (err_state != MI_EPTZ_ERR_NONE)
-                    return err_state;
+                    goto err;
             }
         }
 
@@ -353,4 +360,10 @@ int mask_stitch_generate_mask(st_stitch_layout *aptlayout, int view_total, int l
     }
 
     return MI_EPTZ_ERR_NONE;
+
+err:
+    CamOsMemRelease(pmask);
+    CamOsMemRelease(pgradient);
+
+    return err_state;
 }

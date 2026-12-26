@@ -5,11 +5,6 @@
 
 #define IPU_LIB_VERSION   "v1.0.0"
 #define IPU_MODEL_VERSION "L10"
-#define IPU_MODEL_HEADER_PACKING
-#define IPU_MODEL_HEADER_SIZE 448
-
-#define IPU_CHANNEL_POOL  0
-#define IPU_HAS_CANCEL
 
 #define IPU_MODEL_INFO_EXTRA \
     MI_U32 u32NonStackAlign; \

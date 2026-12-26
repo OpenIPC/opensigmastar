@@ -11,14 +11,6 @@
 #define CCL_EMPTY_START 9999
 #define CCL_CORNERS     4
 
-#ifdef IVE_METHODS
-#define CCL_KNOWN_MODE(ctrl)     ((MI_U32)(ctrl)->eCclMode < E_MI_IVE_CCL_MODE_MAX)
-#define CCL_FOUR_CONNECTED(ctrl) ((ctrl)->eCclMode == E_MI_IVE_CCL_MODE_4C)
-#else
-#define CCL_KNOWN_MODE(ctrl)     1
-#define CCL_FOUR_CONNECTED(ctrl) 0
-#endif
-
 struct ccl
 {
     int              width;
@@ -152,6 +144,7 @@ static void label_edges(struct ccl *c, const MI_U8 *data)
     }
 }
 
+#ifdef CHIP_IFADO
 static void label_four_connected(struct ccl *c, const MI_U8 *data)
 {
     int x, y;
@@ -170,6 +163,7 @@ static void label_four_connected(struct ccl *c, const MI_U8 *data)
         }
     }
 }
+#endif
 
 static void label_corner(struct ccl *c, const MI_U8 *data, int x, int y, MI_U32 first, MI_U32 second,
                          MI_U32 third)
@@ -335,8 +329,10 @@ static MI_S32 label_components(struct mve_handle *mve, const MI_IVE_Image_t *img
         return MVE_ERR_NOT_ALLOCATED;
     if (img->eType != E_MI_IVE_IMAGE_TYPE_U8C1)
         return MVE_ERR_NOT_SUPPORTED;
-    if (!CCL_KNOWN_MODE(ctrl))
+#ifdef CHIP_IFADO
+    if ((MI_U32)ctrl->eCclMode >= E_MI_IVE_CCL_MODE_MAX)
         return MVE_ERR_ILLEGAL_PARAM;
+#endif
     if (img->u16Width > CCL_MAX_WIDTH || img->u16Height > CCL_MAX_HEIGHT)
     {
         MVE_LOG("%dx%d image is larger than the %dx%d limit", img->u16Width, img->u16Height, CCL_MAX_WIDTH,
@@ -353,11 +349,12 @@ static MI_S32 label_components(struct mve_handle *mve, const MI_IVE_Image_t *img
         result->astRegion[i] = (MI_IVE_Region_t){.u16Left = CCL_EMPTY_START, .u16Top = CCL_EMPTY_START};
 
     data = img->apu8VirAddr[0];
-    if (CCL_FOUR_CONNECTED(ctrl))
-    {
+#ifdef CHIP_IFADO
+    if (ctrl->eCclMode == E_MI_IVE_CCL_MODE_4C)
         label_four_connected(&c, data);
-    }
-    else if (c.pixels)
+    else
+#endif
+    if (c.pixels)
     {
         label_inside(&c, data);
         label_edges(&c, data);

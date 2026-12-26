@@ -179,6 +179,7 @@ static long int _CsiIoCtl(struct file *fp, unsigned int cmd, long unsigned int a
 }
 
 struct file_operations g_stCsiFOps = {
+    .owner = THIS_MODULE,
     .open = _CsiOpen,
     .release = _CsiRelease,
     .read = _CsiFRread,

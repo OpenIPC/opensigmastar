@@ -8,7 +8,7 @@
 #include "mi_isp_hw_dep_datatype.h"
 #include "mi_isp_cus3a_api.h"
 #include "mi_isp_iq.h"
-#include "mi_isp_general.h"
+#include "isp_api_call.h"
 #include "isp/mi_isp_api_id.h"
 
 #define MI_ISP_SET(func, type)                                                             \
@@ -25,6 +25,7 @@
     *ApiLen = sizeof(type);                                                                \
     ret = func(DevId, Channel, (type *)pApiBuf);
 
+#ifndef CHIP_IFADO
 MI_S32 MI_ISP_AE_GetAeHwAvgStats(MI_U32 DevId, MI_U32 Channel, MI_ISP_AE_HW_STATISTICS_t *data)
 {
     MI_GETAPI(DevId, Channel, ID_API_CUS_AE_HW_AVG_STATS, MI_ISP_AE_HW_STATISTICS_t, data);
@@ -532,4 +533,140 @@ MI_S32 MI_ISP_GetAll(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 *ApiLen,
     }
 
     return ret;
+}
+
+#endif
+
+MI_S32 MI_ISP_ApiCmdLoadBinFile(MI_U32 DevId, MI_U32 Channel, char *filepath, MI_U32 user_key)
+{
+    MI_S32 s32Ret = MI_SUCCESS;
+    MI_U32 binBufMaxLen;
+    char *binDataBuf;
+    FILE *iqfp;
+
+    iqfp = fopen(filepath, "rb");
+    if (iqfp == NULL)
+    {
+        printf("[%s][%s] File path does not exist. %s not found!\n", __FILE__, __FUNCTION__, filepath);
+        return -1;
+    }
+
+    fseek(iqfp, 0, SEEK_END);
+    binBufMaxLen = ftell(iqfp);
+    binDataBuf = calloc(binBufMaxLen, 1);
+    if (binDataBuf == NULL)
+    {
+        fclose(iqfp);
+        return -1;
+    }
+    fseek(iqfp, 0, SEEK_SET);
+    memset(binDataBuf, 0, binBufMaxLen);
+    fread(binDataBuf, 1, binBufMaxLen, iqfp);
+
+    if (binBufMaxLen < sizeof(MI_ISP_IQ_ApiBinFile_t)
+        || ((MI_ISP_IQ_ApiBinFile_t *)binDataBuf)->u32DataLen > binBufMaxLen - sizeof(MI_ISP_IQ_ApiBinFile_t))
+    {
+        free(binDataBuf);
+        fclose(iqfp);
+        return -1;
+    }
+
+    MI_ISP_IQ_ApiDisableAll(DevId, Channel);
+    s32Ret = MI_ISP_IQ_ApiCmdLoadBinFile(DevId, Channel, (MI_U8 *)binDataBuf, user_key);
+    if (s32Ret != MI_SUCCESS)
+        printf("******************** Load api bin Fail - ERROR CODE (0x%x) ********************\n", s32Ret);
+    else
+        printf("******************** Load api bin Success - %s ********************\n", filepath);
+
+    free(binDataBuf);
+    fclose(iqfp);
+
+    return s32Ret;
+}
+
+MI_S32 MI_ISP_ApiCmdLoadCaliData(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_CaliItem_e eCaliItem, char *filepath)
+{
+    MI_S32 s32Ret = MI_SUCCESS;
+    MI_U32 binBufMaxLen;
+    char *binDataBuf;
+    FILE *iqfp;
+
+    iqfp = fopen(filepath, "rb");
+    if (iqfp == NULL)
+    {
+        printf("[%s][%s] File path does not exist. %s not found!\n", __FILE__, __FUNCTION__, filepath);
+        return -1;
+    }
+
+    fseek(iqfp, 0, SEEK_END);
+    binBufMaxLen = ftell(iqfp);
+    binDataBuf = calloc(binBufMaxLen, 1);
+    if (binDataBuf == NULL)
+    {
+        fclose(iqfp);
+        return -1;
+    }
+    fseek(iqfp, 0, SEEK_SET);
+    memset(binDataBuf, 0, binBufMaxLen);
+    fread(binDataBuf, 1, binBufMaxLen, iqfp);
+
+    s32Ret = MI_ISP_IQ_ApiCmdLoadCaliData(DevId, Channel, (MI_U8 *)binDataBuf, binBufMaxLen, eCaliItem);
+    if (s32Ret != MI_SUCCESS)
+        printf("******************** Load calibration bin Fail - ERROR CODE (0x%x) ********************\n", s32Ret);
+    else
+        printf("******************** Load calibration bin Success - %s  ********************\n", filepath);
+
+    free(binDataBuf);
+    fclose(iqfp);
+
+    return s32Ret;
+}
+
+MI_ISP_API_AGENT_FP g_fpGetIspApiData[2][16];
+MI_ISP_API_AGENT_FP g_fpSetIspApiData[2][16];
+
+MI_S32 MI_ISP_RegisterIspApiAgent(MI_U32 Dev, MI_U32 Channel, MI_ISP_API_AGENT_FP fpApiSet,
+                                  MI_ISP_API_AGENT_FP fpApiGet)
+{
+    if (Channel < 16 && Dev < 2)
+    {
+        g_fpSetIspApiData[Dev][Channel] = fpApiSet;
+        g_fpGetIspApiData[Dev][Channel] = fpApiGet;
+        return 0;
+    }
+
+    printf("[%s] error , Channel %d out of range.\n", __FUNCTION__, Channel);
+    return 6;
+}
+
+MI_S32 MI_ISP_GENERAL_SetIspApiData(MI_ISP_IQApiHeader_t *pstIspDataHeader, void *pVirData)
+{
+    MI_S32 s32Ret = MI_SUCCESS;
+
+    if (pstIspDataHeader->u32DevId < 2 && pstIspDataHeader->u32Channel < 16
+        && g_fpSetIspApiData[pstIspDataHeader->u32DevId][pstIspDataHeader->u32Channel])
+    {
+        s32Ret = g_fpSetIspApiData[pstIspDataHeader->u32DevId][pstIspDataHeader->u32Channel](pstIspDataHeader,
+                                                                                             pVirData);
+        if (s32Ret != MI_ERR_ISP_NOT_SUPPORT)
+            return s32Ret;
+    }
+
+    return MI_ISP_SetIQApiData(pstIspDataHeader, pVirData);
+}
+
+MI_S32 MI_ISP_GENERAL_GetIspApiData(MI_ISP_IQApiHeader_t *pstIspDataHeader, void *pVirData)
+{
+    MI_S32 s32Ret = MI_SUCCESS;
+
+    if (pstIspDataHeader->u32DevId < 2 && pstIspDataHeader->u32Channel < 16
+        && g_fpGetIspApiData[pstIspDataHeader->u32DevId][pstIspDataHeader->u32Channel])
+    {
+        s32Ret = g_fpGetIspApiData[pstIspDataHeader->u32DevId][pstIspDataHeader->u32Channel](pstIspDataHeader,
+                                                                                             pVirData);
+        if (s32Ret != MI_ERR_ISP_NOT_SUPPORT)
+            return s32Ret;
+    }
+
+    return MI_ISP_GetIQApiData(pstIspDataHeader, pVirData);
 }

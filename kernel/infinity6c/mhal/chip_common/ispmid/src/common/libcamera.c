@@ -3892,7 +3892,6 @@ void FrameDoneProcFrameMode(u32 nDevId, IspMidChData_t *pChData, long unsigned i
 {
     ProcFrameInfo_t tFrameInfo;
     ISP_DRV_HANDLE hIsp;
-    u32 u32Do3aEnable = 0;
     int nFenceDiff;
 
     hIsp = DrvIspGetHandle(nDevId);
@@ -3910,6 +3909,7 @@ void FrameDoneProcFrameMode(u32 nDevId, IspMidChData_t *pChData, long unsigned i
 
     while (1)
     {
+        u32 u32Do3aEnable = 0;
         u32 nFrameSerialCh;
         u8 nVifCh;
         IspMidChData_t *pFrameChData;

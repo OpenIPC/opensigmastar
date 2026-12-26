@@ -9,6 +9,7 @@
 
 #include "mi_ipu.h"
 #include "mi_sys.h"
+#include "ipu_chip.h"
 #include "sgs_img_hdr.h"
 
 #define SIDE 32

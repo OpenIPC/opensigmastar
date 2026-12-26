@@ -1154,7 +1154,7 @@ void pAWB_StatisSmooth(cam_awb_handle_t *handle)
     }
 }
 
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
 static MS_CAM_BOOL pAWB_isInCircle(MS_S32 x, MS_S32 y, MS_S32 center_x, MS_S32 center_y, MS_S32 radius)
 {
     return ((x - center_x) * (x - center_x) + (y - center_y) * (y - center_y) <= radius * radius) ? MS_TRUE : MS_FALSE;
@@ -1963,18 +1963,9 @@ MS_CAM_BOOL pAWB_GetPrevGain(cam_awb_handle_t *handle, MS_U32 *rgain, MS_U32 *bg
 
 void pAWB_MixDaylightGain(cam_awb_handle_t *handle, MS_U32 default_rgain, MS_U32 default_bgain, MS_U32 *rgain, MS_U32 *bgain)
 {
-    MS_U16 first_weight;
-    MS_U16 second_weight;
-    MS_U16 weight;
+    MS_U16 weight = 0;
 
-    pAWB_GetWeight(handle, handle->AwbParam.u2AwbDefaultGainPercent[handle->uLightFirst], handle->u4LvValue, &first_weight);
-    weight = first_weight;
-    if (handle->uLightSecond < 10)
-    {
-        pAWB_GetWeight(handle, handle->AwbParam.u2AwbDefaultGainPercent[handle->uLightSecond], handle->u4LvValue, &second_weight);
-        weight = pAWB_GetBlendValue(handle, handle->sLightCount[handle->uLightFirst].u4Weight, handle->sLightCount[handle->uLightSecond].u4Weight, first_weight, second_weight);
-    }
-    weight = first_weight;
+    pAWB_GetWeight(handle, handle->AwbParam.u2AwbDefaultGainPercent[handle->uLightFirst], handle->u4LvValue, &weight);
     *rgain = (*rgain * (100 - weight) + default_rgain * weight) / 100;
     *bgain = (*bgain * (100 - weight) + default_bgain * weight) / 100;
     handle->sLightGain[2].u4Rgain = *rgain;
@@ -2068,7 +2059,7 @@ void pAWB_MixUserProGain(cam_awb_handle_t *handle, MS_U32 *rgain, MS_U32 *bgain)
     }
 }
 
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
 static MS_U16 pAWB_BlendPreference(cam_awb_handle_t *handle, MS_U16 first, MS_U16 second)
 {
     MS_U32 weight1;
@@ -2118,7 +2109,7 @@ void pAWB_GetPreferenceGain(cam_awb_handle_t *handle, MS_U32 *rgain, MS_U32 *bga
     handle->sLightGain[4].u4Bgain = *bgain;
 }
 
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
 static MS_CAM_BOOL pAWB_isEffectStatisEnough(cam_awb_handle_t *handle)
 {
     MS_U16 i;
@@ -2182,11 +2173,6 @@ static void pAWB_AIAwbUpdateInfo(cam_awb_handle_t *handle, MS_U32 rgain, MS_U32 
     pInfo->u16NormalGgain = 1024;
     pInfo->u16NormalBgain = bgain;
 }
-#else
-static inline MS_CAM_BOOL pAWB_isEffectStatisEnough(cam_awb_handle_t *handle)
-{
-    return (handle->uLightFirst < 10) ? MS_TRUE : MS_FALSE;
-}
 #endif
 
 MS_CAM_BOOL pAWB_CalcGain(cam_awb_handle_t *handle)
@@ -2199,7 +2185,9 @@ MS_CAM_BOOL pAWB_CalcGain(cam_awb_handle_t *handle)
     MS_U32 all_bgain;
     MS_U16 diff_frame;
     MS_S32 i;
+#ifdef CHIP_IFADO
     MS_CAM_BOOL bIsStatisEnough = pAWB_isEffectStatisEnough(handle);
+#endif
 
     handle->u2PreColorTemp = handle->u2ColorTemp;
     pAWB_GetDaylightGain(handle, &default_rgain, &default_bgain);
@@ -2210,7 +2198,11 @@ MS_CAM_BOOL pAWB_CalcGain(cam_awb_handle_t *handle)
     {
         pAWB_GetLightGain_GrayWorld(handle, &rgain, &bgain);
     }
+#ifdef CHIP_IFADO
     else if (bIsStatisEnough == MS_TRUE)
+#else
+    else if (handle->uLightFirst < 10)
+#endif
     {
         if (handle->AwbParam.Awb.eAlgType == AWB_ALG_BALANCE)
         {
@@ -2306,7 +2298,7 @@ MS_CAM_BOOL pAWB_CalcGain(cam_awb_handle_t *handle)
             pAWB_GetUserGain(handle, &rgain, &bgain);
     }
 
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
     if (bIsStatisEnough == MS_TRUE && handle->AwbParam.Awb.eAlgType != AWB_ALG_GRAYWORLD
         && handle->sFace.strInfo.bEffective && handle->sFace.strParam.eMode == E_SS_FDAWB_ASSIGN_SKIN_COLOR)
     {
@@ -3323,7 +3315,7 @@ static MS_S32 pAWB_SetStabilizer(cam_awb_handle_t *handle, AWB_STABILIZER_PARAM 
     return 0;
 }
 
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
 static MS_S32 pAWB_SetFWST_Strategy(cam_awb_handle_t *handle, AWB_FWST_STRATEGY_PARAM *pFWST)
 {
     handle->sFWST.strParam = *pFWST;
@@ -3912,9 +3904,9 @@ MS_U32 pAWB_CombineMultiDevice(cam_awb_handle_t *handle)
     MS_U8 NumY = 90;
     MS_U8 NumTotal = handle->AwbInputParameter->nTotalStatsNum;
     MS_U16 BlockIdx;
-    MS_U16 tmpR = 0;
-    MS_U16 tmpG = 0;
-    MS_U16 tmpB = 0;
+    MS_U16 tmpR;
+    MS_U16 tmpG;
+    MS_U16 tmpB;
     MS_U32 Offset = handle->AwbInputParameter->nNextStatsOffset;
     MS_U32 a;
 
@@ -3924,6 +3916,9 @@ MS_U32 pAWB_CombineMultiDevice(cam_awb_handle_t *handle)
         {
             for (j = 0; j < NumX; j++)
             {
+                tmpR = 0;
+                tmpG = 0;
+                tmpB = 0;
                 for (k = 0; k < NumTotal; k++)
                 {
                     a = j * NumTotal + k;
@@ -3958,7 +3953,7 @@ MS_S32 DoAwb(AwbHandle _handle, AwbInput_t *input_param, AwbOutput_t *output_par
         awbhandle->u4InitFrameCnt = awbhandle->AwbInputParameter->nFrameCount;
         awbhandle->bDoInitFrameCnt = MS_FALSE;
     }
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
     else if ((awbhandle->AwbInputParameter->nFrameCount - awbhandle->u4InitFrameCnt) % CAM_OS_MAX(awbhandle->uRunPeriod, 1))
     {
         return 0;
@@ -3975,7 +3970,7 @@ MS_S32 DoAwb(AwbHandle _handle, AwbInput_t *input_param, AwbOutput_t *output_par
             if (bAwbEnable == MS_TRUE)
             {
                 pAWB_UpdateStatisFilterThd(awbhandle);
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
                 if (awbhandle->sFace.strParam.bEnable)
                 {
                     pAWB_FaceStatis(awbhandle);
@@ -4095,7 +4090,7 @@ void pAWB_InitFuncPtr(cam_awb_handle_t *handle)
     handle->pAWB_GetCTStatistics = pAWB_GetCTStatistics;
     handle->pAWB_GetStabilizer = pAWB_GetStabilizer;
     handle->pAWB_SetStabilizer = pAWB_SetStabilizer;
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
     handle->pAWB_SetFWST_Strategy = pAWB_SetFWST_Strategy;
     handle->pAWB_GetFWST_Strategy = pAWB_GetFWST_Strategy;
     handle->pAWB_SetFdInfo = pAWB_SetFdInfo;
@@ -4214,7 +4209,7 @@ MS_U32 pAWB_InitParameters(cam_awb_handle_t *handle)
     handle->sDNDetection.strInfo.bNight2Day = MS_FALSE;
     handle->sDNDetection.strInfo.u4N2D_VsbLtScore = 0;
 
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
     handle->sFWST.strParam.eAlgType = AWB_FWST_KEEP;
     handle->sFWST.strParam.u4CntThd = 200;
     handle->sFWST.strParam.u4SmoothWidth = 400;
@@ -4302,7 +4297,7 @@ MS_U32 pAWB_InitParameters(cam_awb_handle_t *handle)
     handle->bDoInitFrameCnt = MS_TRUE;
     handle->AwbParam.uDoFastAWBThr = 1;
     handle->AwbParam.u2SubSampleX = 2;
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
     handle->AwbParam.u2SubSampleY = 1;
 #else
     handle->AwbParam.u2SubSampleY = 2;

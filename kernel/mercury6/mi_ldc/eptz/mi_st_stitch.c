@@ -11,7 +11,7 @@ EPTZ_DEV_HANDLE mi_st_stitch_runtime_init(unsigned char *pWorkingBuffer, int wor
 {
     eptz_data *pteptzData = st_stitch_map_init(pWorkingBuffer, working_buf_len, apteptz_para, aptregion);
 
-    if (pteptzData->error_state != MI_EPTZ_ERR_NONE)
+    if (pteptzData == NULL || pteptzData->error_state != MI_EPTZ_ERR_NONE)
         return NULL;
 
     return pteptzData;

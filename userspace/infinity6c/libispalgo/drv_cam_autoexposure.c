@@ -344,7 +344,7 @@ AeHandle AeInit(ISP_DBGBUF_HANDLE CfgHandle, AeInitParam_t *init_param, AeInput_
     handle->AeOutputParameter->DebandFPS = handle->AeInitParameter->fps;
     handle->u4CurFPS = handle->AeInitParameter->fps;
     handle->u4DebandFPS = handle->AeInitParameter->fps;
-#ifndef ISPALGO_IFADO
+#ifndef CHIP_IFADO
     handle->u4SensorDelayFrame = CAM_OS_MAX(handle->AeInitParameter->u32SensorDelayValidStatsFrame, 3);
 #endif
 
@@ -562,7 +562,7 @@ MS_S32 DoAe(AeHandle _handle, AeInput_t *input_param, AeOutput_t *output_param)
                                                                   (MS_U64)AE_FNX10(handle, handle->AeInputParameter->FNx10) * AE_FNX10(handle, handle->AeInputParameter->FNx10),
                                                                   &nRemainder);
 
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
     handle->u4SensorDelayFrame = CAM_OS_MAX(input_param->u32SensorDelayValidStatsFrame, 3);
 #endif
 
@@ -1954,7 +1954,7 @@ MS_S32 pAE_CalSmoothExpo(cam_ae_handle_t *handle)
     u4TargetYx10 = CAM_OS_MIN(handle->u4EVTargetx10, 2550);
     u4CurYx10 = handle->u4CurYx10[0][handle->uCurYSyncIdx];
 
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
     if (handle->strUserParam.strConvSpeedEx.bEnable != MS_FALSE)
     {
         MS_U32 u4NormYx10 = u4CurYx10 * CAM_OS_MIN(handle->u4EVTargetx10, handle->u4Targetx10) / CAM_OS_MAX(CAM_OS_MAX(handle->u4EVTargetx10, handle->u4Targetx10), 1);
@@ -3014,7 +3014,7 @@ MS_S32 AE_CalApexTVforHDRShort(cam_ae_handle_t *handle, AE_APEX_EXPO *pOutExpo)
     MS_FLOAT f4SV;
     AE_APEX_EXPO strInputExpo;
 
-    NumPoints = handle->pAE_GetExpTblMaxIdx(handle);
+    NumPoints = handle->pAE_GetExpTblMaxIdxShort(handle);
     f4MinSSV = handle->strApexShortExpoTbl.Points[0].f4SSVxBASE;
     f4MinDSV = handle->strApexShortExpoTbl.Points[0].f4DSVxBASE;
     f4MinSV = f4MinDSV + f4MinSSV;
@@ -3976,7 +3976,7 @@ MS_S32 pAE_SetConvergeSpeed(cam_ae_handle_t *handle, MS_U32 *speed_X, MS_U32 *sp
     return 0;
 }
 
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
 static MS_S32 pAE_SetConvergeSpeedEX(cam_ae_handle_t *handle, MS_CAM_BOOL bEnable, MS_U32 *speed_X, MS_U32 *speed_Y)
 {
     AE_CONVSPEEDEX_PARAM *pParam = &handle->strUserParam.strConvSpeedEx;
@@ -5295,7 +5295,7 @@ void AE_InitFuncPtr(cam_ae_handle_t *handle)
     handle->pAE_SetConvergeThd = pAE_SetConvergeThd;
     handle->pAE_GetConvergeThd = pAE_GetConvergeThd;
     handle->pAE_SetConvergeSpeed = pAE_SetConvergeSpeed;
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
     handle->pAE_SetConvergeSpeedEX = pAE_SetConvergeSpeedEX;
     handle->pAE_GetConvergeSpeedEX = pAE_GetConvergeSpeedEX;
 #endif
@@ -5935,7 +5935,7 @@ void AE_InitParameters(cam_ae_handle_t *handle)
     handle->strStrategyEx.strParam.strUpperBound.i4X[13] = 124840;
     handle->strStrategyEx.strParam.strUpperBound.i4X[14] = 141224;
     handle->strStrategyEx.strParam.strUpperBound.i4X[15] = 157608;
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
     AE_InitBvAxis(handle);
 #endif
     handle->strStrategyEx.strParam.u2WeightRatio1 = 512;
@@ -5983,7 +5983,7 @@ void AE_InitParameters(cam_ae_handle_t *handle)
 
     handle->eHistType = AE_HIST_RGB;
 
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
     handle->bOneShot = MS_FALSE;
 #else
     handle->bOneShot = MS_TRUE;
@@ -6103,7 +6103,7 @@ void AE_InitParameters(cam_ae_handle_t *handle)
     handle->strUserParam.u2ConvOutStableThd = handle->u2ConvOutStableThd;
     handle->strUserParam.u2ConvIntoStableThd = handle->u2ConvIntoStableThd;
     memcpy(&handle->strUserParam.strConvRatio, &handle->strConvRatioLut, sizeof(INTP_LUT));
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
     AE_InitConvergeSpeedEX(&handle->strUserParam.strConvSpeedEx);
 #endif
 
@@ -6312,7 +6312,7 @@ MS_S32 AE_ProcessAPI(cam_ae_handle_t *handle)
         handle->i4EVComp = handle->strUserParam.i4EVComp;
         handle->eExpMode = handle->strUserParam.eExpMode;
         memcpy(&handle->strConvRatioLut, &handle->strUserParam.strConvRatio, sizeof(INTP_LUT));
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
         if (handle->strUserParam.strConvSpeedEx.bEnable != MS_FALSE)
             memcpy(&handle->strConvRatioLut, &handle->strUserParam.strConvSpeedEx.strConvRatio, sizeof(INTP_LUT));
 #endif

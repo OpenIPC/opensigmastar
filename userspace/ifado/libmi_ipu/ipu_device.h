@@ -22,8 +22,6 @@ _Static_assert(sizeof(MI_IPU_InOutTensorVector_t) == 280, "invoke parameters");
 
 static CamOsMutex_t g_stDevLock;
 
-static MI_S32 _MI_IPU_SendVer2Drv(char *lib_ver);
-
 static inline void _MI_IPU_InitDeviceLock(void)
 {
     CamOsMutexInit(&g_stDevLock);
@@ -42,16 +40,6 @@ static inline void _MI_IPU_DeviceLock(void)
 static inline void _MI_IPU_DeviceUnlock(void)
 {
     CamOsMutexUnlock(&g_stDevLock);
-}
-
-static inline MI_S32 _MI_IPU_PrepareDevice(MI_U32 u32UserBootArg)
-{
-    return MI_SUCCESS;
-}
-
-static inline void _MI_IPU_DeviceCreated(MI_IPU_Fw_Info_t *pstFwInfo)
-{
-    _MI_IPU_SendVer2Drv(IPU_LIB_VERSION);
 }
 
 static MI_S32 _MI_IPU_Invoke(MI_IPU_InOutTensorVector_t *pstVector)

@@ -10,7 +10,7 @@ paths, debug output, cosmetic, dead code) are listed and still open. Status:
 - deferred: real, but the fix needs a design decision (reason given)
 - open: not fixed (severity 4-6)
 
-Totals, all tables: deferred 9, fixed 377, open 402, skipped 39
+Totals, all tables: deferred 8, fixed 411, open 392, skipped 31, not a bug 2
 
 Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common/`).
 
@@ -71,12 +71,12 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 2 | fixed | `mi_ldc/eptz/mi_eptz.c` | `mi_eptz_get_buffer_info` in ST_STITCH mode passes the `mi_eptz_para` to `st_stitch_get_buffer_info` as a `st_stitch_region`, so the folder path string is read as `overlap_num` and the loop walks far past the struct; `mi_eptz_runtime_init` lays out the generic buffer anyway | crash | normal use |
 | 2 | fixed | `mi_ldc/eptz/mi_st_stitch.c` | `mi_st_stitch_config_parse` passes the config folder path to `sprintf` as the format string; a `%` in the path reads missing varargs (`%s` dereferences garbage) | crash | normal use |
 | 5 | fixed | `mi_ldc/eptz/json_parser_api.c, 271, 276` | `MI_LDC_ParseJsonChnParam` returns -1 on bad array size / missing item / bad entry without `cJSON_Delete(pJsonRoot)` | leak | error path |
-| 6 | skipped (sev 6, dead code) | `mi_ldc/eptz/mask.c, 138` | `mask_stitch_generate_mask` leaks `pmask` when the `pgradient` allocation fails, and `resize_bilinear` leaks `buf`/the other row on allocation failure; only reached via `mi_st_stitch_runtime_map_gen` (never called) | leak | dead code |
+| 6 | fixed | `mi_ldc/eptz/mask.c, 138` | `mask_stitch_generate_mask` leaks `pmask` when the `pgradient` allocation fails, and `resize_bilinear` leaks `buf`/the other row on allocation failure; only reached via `mi_st_stitch_runtime_map_gen` (never called) | leak | dead code |
 | 6 | skipped (sev 6, cosmetic) | `mi_ldc/eptz/mi_eptz.c, 263` | `mi_eptz_config_set` (and `config_parse`) print the "-s expects 2 values - tilt_min, tilt_max" message for the -a/-r options too | cosmetic | error path |
-| 6 | skipped (sev 6, dead code) | `mi_ldc/eptz/region.c` | `find_horizontal_min_value_from_two_map` second loop tests `region_map_valid(mapx_l, mapx_r, ...)` (right map x as left map y); the float region-overlap functions are never called in mi_ldc.ko | wrong data | dead code |
-| 6 | skipped (sev 6, dead code) | `mi_ldc/eptz/region.c` | `region_map_find_max_x` / `region_map_find_max_y` check only 3 neighbours on one side (i-1..i-3) against 5 on the other; never called in mi_ldc.ko | wrong data | dead code |
-| 6 | skipped (sev 6, dead code) | `mi_ldc/eptz/region.c, 383` | `region_overlap_virtical_calculation` tests `!region_map_invalid_all(...)` in the max loops, which is always true there, and returns the smaller of the two maxima for `py_max`; never called in mi_ldc.ko | wrong data | dead code |
-| 6 | skipped (sev 6, dead code) | `mi_ldc/eptz/st_stitch.c` | `st_stitch_map_gen` passes `overlap_num` as the bin count to `ldc_bin_concantenate` although it generated `2*overlap_num+1` bins; only reached via `mi_st_stitch_runtime_map_gen`, which nothing in mi_ldc.ko calls | wrong data | dead code |
+| 6 | fixed | `mi_ldc/eptz/region.c` | `find_horizontal_min_value_from_two_map` second loop tests `region_map_valid(mapx_l, mapx_r, ...)` (right map x as left map y); the float region-overlap functions are never called in mi_ldc.ko | wrong data | dead code |
+| 6 | fixed | `mi_ldc/eptz/region.c` | `region_map_find_max_x` / `region_map_find_max_y` check only 3 neighbours on one side (i-1..i-3) against 5 on the other; never called in mi_ldc.ko | wrong data | dead code |
+| 6 | fixed | `mi_ldc/eptz/region.c, 383` | `region_overlap_virtical_calculation` tests `!region_map_invalid_all(...)` in the max loops, which is always true there, and returns the smaller of the two maxima for `py_max`; never called in mi_ldc.ko | wrong data | dead code |
+| 6 | not a bug (`ldc_bin_concantenate` takes the overlap count and copies the other bins in its second loop) | `mi_ldc/eptz/st_stitch.c` | `st_stitch_map_gen` passes `overlap_num` as the bin count to `ldc_bin_concantenate` although it generated `2*overlap_num+1` bins; only reached via `mi_st_stitch_runtime_map_gen`, which nothing in mi_ldc.ko calls | wrong data | dead code |
 
 ## mi_ldc/mve
 
@@ -84,9 +84,9 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 |---|---|---|---|---|---|
 | 3 | fixed | `mi_ldc/mve/Simd/SimdEnable.h, mi_ldc/mve/Simd/SimdLib.cpp` | The SimdLib.cpp translation unit initialises its copies of `Neon::Enable` and `ALIGNMENT` (SimdEnable.h) from a static constructor (`_GLOBAL__sub_I_SimdReduceGray2x1`) that the kernel never runs (no CONFIG_CONSTRUCTORS), so `Neon::Enable` stays 0: every Simd dispatcher (`SimdReduceGray2x1`, `SimdAlphaBlending` used per frame by mi_ldc blending, ...) takes the C path, `SimdLbpEstimate` always fails, `SimdAlignment` returns 0 | wrong data | normal use |
 | 3 | fixed | `mi_ldc/mve/mve_mat_pixel_resize.cpp, 115, 416, 442, 732, 758` | `MVE_ResizeBilinearC1/C2/C3` truncate the source coordinate with `(int)` where ncnn uses `floor()`, so for upscales the first output columns/rows get fx/fy < 0 (weights >2048 and <0); the horizontal sum can overflow `short` and the C tail clamps only at 255 | wrong data | normal use |
-| 5 | skipped (sev 5 (leak on allocation failure)) | `mi_ldc/mve/mve_mat_pixel_resize.cpp, 467, 783` | `MVE_ResizeBilinearC1/C2/C3` return on a failed `fastMalloc` of rows0/rows1 without freeing `buf` and the other row buffer | leak | error path |
+| 5 | fixed | `mi_ldc/mve/mve_mat_pixel_resize.cpp, 467, 783` | `MVE_ResizeBilinearC1/C2/C3` return on a failed `fastMalloc` of rows0/rows1 without freeing `buf` and the other row buffer | leak | error path |
 | 6 | skipped (sev 6: no assertion reachable from MI_MVE_AlphaBlending/Resize can fail) | `mi_ldc/mve/compat/assert.h` | `assert(expr)` is `while (!(expr))`, so a failing Simd assertion spins forever instead of failing; no assertion reachable from `MI_MVE_AlphaBlending`/`MI_MVE_Resize` can fail (dispatchers check width, alignment asserts are guarded) | hang | dead code |
-| 6 | skipped (sev 6, dead code (mi_ldc resizes a 36-wide row); the reported 1-pixel-high row-before read does not happen (emu bounds hook)) | `mi_ldc/mve/mve_mat_pixel_resize.cpp, 423, 739` | `MVE_ResizeBilinearC1/C2/C3` with a 1-pixel-wide source set `sx = srcw - 2 = -1` and read one pixel before each source row (weight 0); a 1-pixel-high source is fine (the one-row path reads only row 0) | crash | dead code |
+| 6 | fixed | `mi_ldc/mve/mve_mat_pixel_resize.cpp, 423, 739` | `MVE_ResizeBilinearC1/C2/C3` with a 1-pixel-wide source set `sx = srcw - 2 = -1` and read one pixel before each source row (weight 0); a 1-pixel-high source is fine (the one-row path reads only row 0) | crash | dead code |
 
 ## mi_rgn
 
@@ -1176,4 +1176,12 @@ Found by the automated review of the pull requests, after the list above was mad
 | 3 | deferred | `mi_ldc/mi_ldc_impl.c` | `MI_LDC_IMPL_Memcpy` copies from a caller pointer at a kernel address with plain `memcpy`; in-kernel callers rely on it, so telling them apart from ioctl callers needs a flag through the call chain | kernel memory read | root (device node) |
 | 5 | open | `userspace/mercury6/libmi_iqserver/iqserver_api.c` | an upload's declared length is not limited; the data goes to `/tmp/raw_data.raw` in RAM | resource exhaustion | IQ tool connection |
 | 5 | open | `userspace/mercury6/libmi_iqserver/iqserver_api.c` | a custom-command `length` that does not match the packet is only logged and still passed to the app's callback | wrong data | IQ tool connection |
-| 6 | skipped | `mi_ldc/eptz/ldc_bin.c` | `ldc_bin_concantenate` uses its two allocations unchecked; nothing in mi_ldc calls it | crash | unreachable |
+| 6 | fixed | `mi_ldc/eptz/ldc_bin.c` | `ldc_bin_concantenate` uses its two allocations unchecked; nothing in mi_ldc calls it | crash | unreachable |
+| 3 | fixed | `mi_ldc/eptz/world2cam.c` | `world2cam_interpolation_LUT_180to220` multiplies the step between two table entries by 0, so for angles over 180 degrees it returns the lower entry; effect: the map moves in steps there (worst error 1243 of 65535 on random test tables, 1.5 after the fix) | wrong data | fisheye lens over 180 degrees |
+| 3 | fixed | `mi_ldc/eptz/eptz_fixedpt.c` | a failed map leaves the handle in `BIN_RUN`, and so does a caller that asks for the size and then gives up; effect: every later map on that view is refused with "bin not done" | wrong data | error path |
+| 3 | fixed | `mi_ldc/eptz/world2cam.c` | the calibration files are read with the curve count and the table sizes stored in them, unchecked | memory corruption | bad calibration file |
+| 5 | fixed | `mi_ldc/eptz/world2cam.c` | a failed read of the first calibration curve is overwritten by the result of the second | wrong data | bad calibration file |
+| 5 | fixed | `mi_ldc/eptz/ldc_bin.c, region.c` | `ldc_bin_gen` and `region_map_find_valid_ROI` use their allocations unchecked | crash | error path |
+| 5 | fixed | `mi_ldc/eptz/eptz_fixedpt.c, st_stitch.c` | the parts of the work buffer are handed out without checking that they fit; the stitching size leaves out the two calibration tables | memory corruption | unreachable |
+| 6 | fixed | `mi_ldc/eptz/st_stitch.c` | `st_stitch_map_gen` leaks the finished bins when a later one fails | leak | unreachable |
+| 6 | fixed | `mi_ldc/eptz/ldc_bin.c` | `ldc_bin_write` and `ldc_bin_write_eptz` open the file without creating it, and the name uses `%4.2f`, which the kernel does not print. Both return success when the write fails | wrong data | unreachable |

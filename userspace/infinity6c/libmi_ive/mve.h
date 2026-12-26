@@ -38,12 +38,16 @@ enum mve_padding
 
 struct mve_handle
 {
-    int              fd;
-    int              channel;
-    int              busy;
-    MI_IVE_MemInfo_t work;
-    int              padding;
-    void            *state;
+    int     fd;
+#ifdef CHIP_IFADO
+    int     channel;
+#endif
+    int     busy;
+    MI_PHY  work_phys;
+    void   *work_virt;
+    MI_U32  work_size;
+    int     padding;
+    void   *state;
 };
 
 void mve_state_release(struct mve_handle *mve);

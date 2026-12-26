@@ -112,6 +112,16 @@ typedef struct
 
 typedef struct
 {
+    struct CamOsListHead_t tList;
+    CamOsTimer_t *         ptTimer;
+    CamOsTimerCallback     pfnFunc;
+    void *                 pDataPtr;
+    s64                    nExpireNs;
+    u8                     bPending;
+} CamOsTimerEntry_t;
+
+typedef struct
+{
     void **        ppEntryPtr;
     unsigned long *pBitmap;
     unsigned long  entry_num;
@@ -120,6 +130,15 @@ typedef struct
 static pthread_mutex_t _gtMemLock        = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t _gtThreadListLock = PTHREAD_MUTEX_INITIALIZER;
 CAM_OS_LIST_HEAD(_gtThreadList);
+
+static pthread_mutex_t _gtTimerLock   = PTHREAD_MUTEX_INITIALIZER;
+static pthread_once_t  _gtTimerOnce   = PTHREAD_ONCE_INIT;
+static pthread_cond_t  _gtTimerWakeUp;
+static pthread_cond_t  _gtTimerDone   = PTHREAD_COND_INITIALIZER;
+static pthread_t       _gtTimerThread;
+static u8              _gbTimerThreadRun;
+static CamOsTimer_t *  _gptTimerRunning;
+static CAM_OS_LIST_HEAD(_gtTimerList);
 
 _Static_assert(sizeof(CamOsMutex_t) >= sizeof(CamOsMutexLU_t), "CamOsMutex_t size define not enough!");
 _Static_assert(sizeof(CamOsTsem_t) >= sizeof(CamOsTsemLU_t), "CamOsTsem_t size define not enough!");
@@ -146,6 +165,9 @@ char cam_os_wrapper_version_string[] = MACRO_TO_STRING(SIGMASTAR_MODULE_VERSION)
 #else
 #define CAM_OS_WARN(x) CamOsPrintf("%s " x "\n", __FUNCTION__)
 #endif
+
+#define PAGEMAP_PRESENT  (1ULL << 63)
+#define PAGEMAP_PFN_MASK ((1ULL << 55) - 1)
 
 typedef struct ContMemoryList_t
 {
@@ -911,7 +933,7 @@ CamOsRet_e CamOsMutexTryLock(CamOsMutex_t *ptMutex)
 
         if (0 != (nErr = pthread_mutex_trylock(&ptHandle->tMutex)))
         {
-            if (nErr == EAGAIN)
+            if (nErr == EBUSY)
             {
                 eRet = CAM_OS_RESOURCE_BUSY;
             }
@@ -1027,7 +1049,9 @@ void CamOsTsemDown(CamOsTsem_t *ptTsem)
             CamOsCallStack();
         }
 
-        sem_wait(&ptHandle->tSem);
+        while (0 != sem_wait(&ptHandle->tSem) && errno == EINTR)
+        {
+        }
     }
 }
 
@@ -1062,6 +1086,7 @@ CamOsRet_e CamOsTsemTimedDown(CamOsTsem_t *ptTsem, u32 nMsec)
     CamOsTsemLU_t * ptHandle = (CamOsTsemLU_t *)ptTsem;
     struct timespec tFinalTime;
     s64             nNanoDelay = 0;
+    s32             nRet       = 0;
 
     if (ptHandle)
     {
@@ -1079,7 +1104,12 @@ CamOsRet_e CamOsTsemTimedDown(CamOsTsem_t *ptTsem, u32 nMsec)
         tFinalTime.tv_sec += (nNanoDelay / 1000000000LL);
         tFinalTime.tv_nsec = nNanoDelay % 1000000000LL;
 
-        if (0 != sem_timedwait(&ptHandle->tSem, &tFinalTime))
+        do
+        {
+            nRet = sem_timedwait(&ptHandle->tSem, &tFinalTime);
+        } while (0 != nRet && errno == EINTR);
+
+        if (0 != nRet)
         {
             if (errno == ETIMEDOUT)
             {
@@ -1395,18 +1425,12 @@ CamOsRet_e CamOsSpinUnlock(CamOsSpinlock_t *ptSpinlock)
 
 CamOsRet_e CamOsSpinLockIrqSave(CamOsSpinlock_t *ptSpinlock)
 {
-    CamOsRet_e eRet = CAM_OS_OK;
-    CAM_OS_WARN("not support in " OS_NAME);
-    eRet = CAM_OS_FAIL;
-    return eRet;
+    return CamOsSpinLock(ptSpinlock);
 }
 
 CamOsRet_e CamOsSpinUnlockIrqRestore(CamOsSpinlock_t *ptSpinlock)
 {
-    CamOsRet_e eRet = CAM_OS_OK;
-    CAM_OS_WARN("not support in " OS_NAME);
-    eRet = CAM_OS_FAIL;
-    return eRet;
+    return CamOsSpinUnlock(ptSpinlock);
 }
 
 CamOsRet_e CamOsRtMutexInit(CamOsRtMutex_t *ptRtMutex)
@@ -1456,6 +1480,10 @@ static CamOsWork_t *_CamOsWorkDeQueue(CamOsWorkQueuePriv_t *ptWorkQueuePriv)
             }
         }
     }
+    if (ptWork)
+    {
+        ptWork->eStatus = CAM_OS_WORKQUEUE_EXECUTING;
+    }
     CamOsSpinUnlockIrqRestore(&ptWorkQueuePriv->tLock);
 
     return ptWork;
@@ -1466,10 +1494,14 @@ static void _CmaOsWorkQurueDelayCb(void *nDataAddr)
     CamOsWork_t *         tWork           = (CamOsWork_t *)nDataAddr;
     CamOsWorkQueuePriv_t *ptWorkQueuePriv = (CamOsWorkQueuePriv_t *)tWork->pWorkQueue;
 
+    CamOsTimerDelete(&tWork->tTimer);
+
     CamOsSpinLockIrqSave(&ptWorkQueuePriv->tLock);
     if (tWork->eStatus == CAM_OS_WORKQUEUE_WAIT_DELAY)
     {
-        tWork->eStatus = CAM_OS_WORKQUEUE_WAIT;
+        ptWorkQueuePriv->nWorkSerialNumMax++;
+        tWork->nWorkSerialNum = ptWorkQueuePriv->nWorkSerialNumMax;
+        tWork->eStatus        = CAM_OS_WORKQUEUE_WAIT;
     }
     else
     {
@@ -1478,7 +1510,6 @@ static void _CmaOsWorkQurueDelayCb(void *nDataAddr)
     }
     CamOsSpinUnlockIrqRestore(&ptWorkQueuePriv->tLock);
 
-    CamOsTimerDelete(&tWork->tTimer);
     CamOsTsemUp(&ptWorkQueuePriv->tTsem);
 
     return;
@@ -1503,13 +1534,6 @@ static s32 _CamOsWorkQueueProcThread(void *pArg)
                 tWork = _CamOsWorkDeQueue(ptWorkQueuePriv);
                 if (tWork)
                 {
-                    CamOsSpinLockIrqSave(&ptWorkQueuePriv->tLock);
-                    if (tWork->eStatus == CAM_OS_WORKQUEUE_WAIT)
-                    {
-                        tWork->eStatus = CAM_OS_WORKQUEUE_EXECUTING;
-                    }
-                    CamOsSpinUnlockIrqRestore(&ptWorkQueuePriv->tLock);
-
                     if (tWork->pfnFunc)
                     {
                         tWork->pfnFunc(tWork->pData);
@@ -1539,14 +1563,27 @@ CamOsRet_e CamOsWorkQueueCreate(CamOsWorkQueue *ptWorkQueue, const char *szName,
 {
     CamOsWorkQueuePriv_t *ptWorkQueuePriv;
     CamOsThreadAttrb_t    tAttr = {0};
+    CamOsRet_e            eRet  = CAM_OS_OK;
     u32                   i     = 0;
 
+    *ptWorkQueue = NULL;
+
     ptWorkQueuePriv = (CamOsWorkQueuePriv_t *)CamOsMemCalloc(1, sizeof(CamOsWorkQueuePriv_t));
+    if (!ptWorkQueuePriv)
+    {
+        return CAM_OS_ALLOCMEM_FAIL;
+    }
 
     CamOsSpinInit(&ptWorkQueuePriv->tLock);
 
     // Initialize works
     ptWorkQueuePriv->tWorks = (CamOsWork_t *)CamOsMemCalloc(1, nMax * sizeof(CamOsWork_t));
+    if (!ptWorkQueuePriv->tWorks)
+    {
+        CamOsSpinDeinit(&ptWorkQueuePriv->tLock);
+        CamOsMemRelease(ptWorkQueuePriv);
+        return CAM_OS_ALLOCMEM_FAIL;
+    }
     for (i = 0; i < nMax; i++)
     {
         ptWorkQueuePriv->tWorks[i].pWorkQueue     = ptWorkQueuePriv;
@@ -1563,12 +1600,20 @@ CamOsRet_e CamOsWorkQueueCreate(CamOsWorkQueue *ptWorkQueue, const char *szName,
 
     /* Create thread */
     tAttr.nPriority  = 50;
-    tAttr.nStackSize = 2048;
+    tAttr.nStackSize = 0;
     tAttr.szName     = (char *)szName;
 
-    CamOsThreadCreate(&(ptWorkQueuePriv->tThread), &tAttr, (void *)_CamOsWorkQueueProcThread, ptWorkQueuePriv);
-
     CamOsAtomicSet(&ptWorkQueuePriv->tReady, 1);
+
+    eRet = CamOsThreadCreate(&(ptWorkQueuePriv->tThread), &tAttr, (void *)_CamOsWorkQueueProcThread, ptWorkQueuePriv);
+    if (eRet != CAM_OS_OK)
+    {
+        CamOsTsemDeinit(&ptWorkQueuePriv->tTsem);
+        CamOsSpinDeinit(&ptWorkQueuePriv->tLock);
+        CamOsMemRelease(ptWorkQueuePriv->tWorks);
+        CamOsMemRelease(ptWorkQueuePriv);
+        return eRet;
+    }
 
     *ptWorkQueue = (void *)ptWorkQueuePriv;
 
@@ -1586,15 +1631,12 @@ CamOsRet_e CamOsWorkQueueDestroy(CamOsWorkQueue ptWorkQueue)
         CamOsTsemUp(&ptWorkQueuePriv->tTsem);
 
         CamOsThreadJoin(ptWorkQueuePriv->tThread);
-        CamOsTsemDeinit(&ptWorkQueuePriv->tTsem);
         for (i = 0; i < ptWorkQueuePriv->nMax; i++)
         {
-            if (ptWorkQueuePriv->tWorks[i].eStatus == CAM_OS_WORKQUEUE_WAIT_DELAY)
-            {
-                CamOsTimerDeleteSync(&ptWorkQueuePriv->tWorks[i].tTimer);
-            }
+            CamOsTimerDeleteSync(&ptWorkQueuePriv->tWorks[i].tTimer);
         }
 
+        CamOsTsemDeinit(&ptWorkQueuePriv->tTsem);
         CamOsSpinDeinit(&ptWorkQueuePriv->tLock);
 
         CamOsMemRelease(ptWorkQueuePriv->tWorks);
@@ -1622,7 +1664,19 @@ CamOsRet_e CamOsWorkQueueAdd(CamOsWorkQueue ptWorkQueue, void (*pfnFunc)(void *)
     {
         if (ptWorkQueuePriv->tWorks[i].eStatus == CAM_OS_WORKQUEUE_AVAILABLE)
         {
-            ptWork = &ptWorkQueuePriv->tWorks[i];
+            ptWork          = &ptWorkQueuePriv->tWorks[i];
+            ptWork->pfnFunc = pfnFunc;
+            ptWork->pData   = pData;
+            if (!nDelay)
+            {
+                ptWorkQueuePriv->nWorkSerialNumMax++;
+                ptWork->nWorkSerialNum = ptWorkQueuePriv->nWorkSerialNumMax;
+                ptWork->eStatus        = CAM_OS_WORKQUEUE_WAIT;
+            }
+            else
+            {
+                ptWork->eStatus = CAM_OS_WORKQUEUE_WAIT_DELAY;
+            }
             break;
         }
     }
@@ -1630,21 +1684,21 @@ CamOsRet_e CamOsWorkQueueAdd(CamOsWorkQueue ptWorkQueue, void (*pfnFunc)(void *)
 
     if (ptWork)
     {
-        ptWork->pfnFunc = pfnFunc;
-        ptWork->pData   = pData;
-
         if (!nDelay)
         {
-            ptWork->eStatus = CAM_OS_WORKQUEUE_WAIT;
-            ptWorkQueuePriv->nWorkSerialNumMax++;
-            ptWork->nWorkSerialNum = ptWorkQueuePriv->nWorkSerialNumMax;
             CamOsTsemUp(&ptWorkQueuePriv->tTsem);
         }
         else
         {
-            ptWork->eStatus = CAM_OS_WORKQUEUE_WAIT_DELAY;
             CamOsTimerInit(&ptWork->tTimer);
-            CamOsTimerAdd(&ptWork->tTimer, nDelay, ptWork, _CmaOsWorkQurueDelayCb);
+            if (CamOsTimerAdd(&ptWork->tTimer, nDelay, ptWork, _CmaOsWorkQurueDelayCb) != CAM_OS_OK)
+            {
+                CamOsSpinLockIrqSave(&ptWorkQueuePriv->tLock);
+                ptWork->pfnFunc = NULL;
+                ptWork->eStatus = CAM_OS_WORKQUEUE_AVAILABLE;
+                CamOsSpinUnlockIrqRestore(&ptWorkQueuePriv->tLock);
+                return CAM_OS_FAIL;
+            }
         }
 
         return CAM_OS_OK;
@@ -1676,9 +1730,11 @@ CamOsRet_e CamOsWorkQueueCancel(CamOsWorkQueue ptWorkQueue, void *pData)
         if (ptWorkQueuePriv->tWorks[i].pData == pData
             && ptWorkQueuePriv->tWorks[i].eStatus == CAM_OS_WORKQUEUE_WAIT_DELAY)
         {
-            CamOsTimerDeleteSync(&ptWorkQueuePriv->tWorks[i].tTimer);
             ptWorkQueuePriv->tWorks[i].pfnFunc = NULL;
-            ptWorkQueuePriv->tWorks[i].eStatus = CAM_OS_WORKQUEUE_AVAILABLE;
+            if (CamOsTimerDelete(&ptWorkQueuePriv->tWorks[i].tTimer))
+            {
+                ptWorkQueuePriv->tWorks[i].eStatus = CAM_OS_WORKQUEUE_AVAILABLE;
+            }
         }
     }
     CamOsSpinUnlockIrqRestore(&ptWorkQueuePriv->tLock);
@@ -1757,16 +1813,30 @@ void CamOsMemRelease(void *pPtr)
     }
 }
 
+extern s32 MI_SYS_FlushInvCache(void *pVirtualAddress, u32 u32Length) __attribute__((weak));
+
+static void _CamOsMemFlushInv(void *pPtr, u32 nSize)
+{
+    if (!MI_SYS_FlushInvCache)
+    {
+        CAM_OS_WARN("needs libmi_sys");
+        return;
+    }
+
+    if (MI_SYS_FlushInvCache(pPtr, nSize) != 0)
+    {
+        CAM_OS_WARN("fail");
+    }
+}
+
 void CamOsMemFlush(void *pPtr, u32 nSize)
 {
-    // TODO: implement cache flush in linux user space.
-    CAM_OS_WARN("not support in " OS_NAME);
+    _CamOsMemFlushInv(pPtr, nSize);
 }
 
 void CamOsMemFlushExt(void *pVa, ss_phys_addr_t pPa, u32 nSize)
 {
-    // TODO: implement cache flush in linux user space.
-    CAM_OS_WARN("not support in " OS_NAME);
+    _CamOsMemFlushInv(pVa, nSize);
 }
 
 void CamOSMemTraceSort(int (*pfnFunc)(CamOsMemTraceInfo_t *, void *), void *pData)
@@ -1794,8 +1864,7 @@ void CamOSMemTraceSort(int (*pfnFunc)(CamOsMemTraceInfo_t *, void *), void *pDat
 
 void CamOsMemInvalidate(void *pPtr, u32 nSize)
 {
-    // TODO: implement cache flush in linux user space.
-    CAM_OS_WARN("not support in " OS_NAME);
+    _CamOsMemFlushInv(pPtr, nSize);
 }
 
 void CamOsMiuPipeFlush(void)
@@ -2057,9 +2126,30 @@ ss_phys_addr_t CamOsMemMiuToPhys(ss_miu_addr_t pPtr)
 
 ss_phys_addr_t CamOsMemVirtToPhys(void *pPtr)
 {
-    // TODO: implement VirtToPhys in linux user space.
-    CAM_OS_WARN("not support in " OS_NAME);
-    return 0;
+    unsigned long  nAddr     = (unsigned long)pPtr;
+    unsigned long  nPageSize = sysconf(_SC_PAGESIZE);
+    u64            nEntry    = 0;
+    u64            nPfn      = 0;
+    ss_phys_addr_t nPhys     = 0;
+    s32            nFd       = open("/proc/self/pagemap", O_RDONLY | O_CLOEXEC);
+
+    if (nFd < 0)
+    {
+        CAM_OS_WARN("open pagemap fail");
+        return 0;
+    }
+
+    if (pread(nFd, &nEntry, sizeof(nEntry), (off_t)(nAddr / nPageSize) * sizeof(nEntry)) == sizeof(nEntry))
+    {
+        nPfn = nEntry & PAGEMAP_PFN_MASK;
+        if ((nEntry & PAGEMAP_PRESENT) && nPfn)
+        {
+            nPhys = nPfn * nPageSize + nAddr % nPageSize;
+        }
+    }
+    close(nFd);
+
+    return nPhys;
 }
 
 void *CamOsMemMap(ss_phys_addr_t pPhyPtr, u32 nSize, u8 bCache)
@@ -2176,46 +2266,242 @@ u32 CamOsCopyToUpperLayer(void *pTo, const void *pFrom, u32 nLen)
     return 0;
 }
 
+static s64 _CamOsTimerNow(void)
+{
+    struct timespec tNow = {0};
+
+    clock_gettime(CLOCK_MONOTONIC, &tNow);
+
+    return tNow.tv_sec * 1000000000LL + tNow.tv_nsec;
+}
+
+static void _CamOsTimerOnce(void)
+{
+    pthread_condattr_t tAttr;
+
+    pthread_condattr_init(&tAttr);
+    pthread_condattr_setclock(&tAttr, CLOCK_MONOTONIC);
+    pthread_cond_init(&_gtTimerWakeUp, &tAttr);
+    pthread_condattr_destroy(&tAttr);
+}
+
+static CamOsTimerEntry_t *_CamOsTimerFind(CamOsTimer_t *ptTimer)
+{
+    CamOsTimerEntry_t *ptEntry = NULL;
+
+    CAM_OS_LIST_FOR_EACH_ENTRY(ptEntry, &_gtTimerList, tList)
+    {
+        if (ptEntry->ptTimer == ptTimer)
+        {
+            return ptEntry;
+        }
+    }
+
+    return NULL;
+}
+
+static u32 _CamOsTimerRemove(CamOsTimer_t *ptTimer)
+{
+    CamOsTimerEntry_t *ptEntry = _CamOsTimerFind(ptTimer);
+    u32                nPending = 0;
+
+    if (ptEntry)
+    {
+        nPending = ptEntry->bPending;
+        CAM_OS_LIST_DEL(&ptEntry->tList);
+        free(ptEntry);
+    }
+
+    return nPending;
+}
+
+static void *_CamOsTimerProcThread(void *pArg)
+{
+    CamOsTimerEntry_t *ptEntry  = NULL;
+    CamOsTimerEntry_t *ptNext   = NULL;
+    CamOsTimerCallback pfnFunc  = NULL;
+    void *             pDataPtr = NULL;
+    struct timespec    tExpire;
+
+    pthread_mutex_lock(&_gtTimerLock);
+    while (1)
+    {
+        ptNext = NULL;
+        CAM_OS_LIST_FOR_EACH_ENTRY(ptEntry, &_gtTimerList, tList)
+        {
+            if (ptEntry->bPending && (!ptNext || ptEntry->nExpireNs < ptNext->nExpireNs))
+            {
+                ptNext = ptEntry;
+            }
+        }
+
+        if (!ptNext)
+        {
+            pthread_cond_wait(&_gtTimerWakeUp, &_gtTimerLock);
+        }
+        else if (ptNext->nExpireNs > _CamOsTimerNow())
+        {
+            tExpire.tv_sec  = ptNext->nExpireNs / 1000000000LL;
+            tExpire.tv_nsec = ptNext->nExpireNs % 1000000000LL;
+            pthread_cond_timedwait(&_gtTimerWakeUp, &_gtTimerLock, &tExpire);
+        }
+        else
+        {
+            ptNext->bPending = 0;
+            pfnFunc          = ptNext->pfnFunc;
+            pDataPtr         = ptNext->pDataPtr;
+            _gptTimerRunning = ptNext->ptTimer;
+            pthread_mutex_unlock(&_gtTimerLock);
+
+            pfnFunc(pDataPtr);
+
+            pthread_mutex_lock(&_gtTimerLock);
+            _gptTimerRunning = NULL;
+            pthread_cond_broadcast(&_gtTimerDone);
+        }
+    }
+
+    return NULL;
+}
+
+static CamOsRet_e _CamOsTimerStart(CamOsTimerEntry_t *ptEntry, u32 nMsec)
+{
+    pthread_attr_t tAttr;
+    sigset_t       tAll, tOld;
+
+    if (!_gbTimerThreadRun)
+    {
+        pthread_once(&_gtTimerOnce, _CamOsTimerOnce);
+        pthread_attr_init(&tAttr);
+        pthread_attr_setdetachstate(&tAttr, PTHREAD_CREATE_DETACHED);
+        sigfillset(&tAll);
+        pthread_sigmask(SIG_SETMASK, &tAll, &tOld);
+        _gbTimerThreadRun = (0 == pthread_create(&_gtTimerThread, &tAttr, _CamOsTimerProcThread, NULL));
+        pthread_sigmask(SIG_SETMASK, &tOld, NULL);
+        pthread_attr_destroy(&tAttr);
+        if (!_gbTimerThreadRun)
+        {
+            CAM_OS_WARN("create thread fail");
+            return CAM_OS_FAIL;
+        }
+    }
+
+    CAM_OS_LIST_DEL(&ptEntry->tList);
+    CAM_OS_LIST_ADD_TAIL(&ptEntry->tList, &_gtTimerList);
+    ptEntry->nExpireNs = _CamOsTimerNow() + nMsec * 1000000LL;
+    ptEntry->bPending  = 1;
+    pthread_cond_signal(&_gtTimerWakeUp);
+
+    return CAM_OS_OK;
+}
+
 CamOsRet_e CamOsTimerInit(CamOsTimer_t *ptTimer)
 {
-    CamOsRet_e eRet = CAM_OS_OK;
-    // TODO: implement timer in linux user space.
-    CAM_OS_WARN("not support in " OS_NAME);
-    eRet = CAM_OS_FAIL;
-    return eRet;
+    if (!ptTimer)
+    {
+        return CAM_OS_PARAM_ERR;
+    }
+
+    pthread_mutex_lock(&_gtTimerLock);
+    _CamOsTimerRemove(ptTimer);
+    pthread_mutex_unlock(&_gtTimerLock);
+    memset(ptTimer, 0, sizeof(CamOsTimer_t));
+
+    return CAM_OS_OK;
 }
 
 u32 CamOsTimerDelete(CamOsTimer_t *ptTimer)
 {
-    // TODO: implement timer in linux user space.
-    CAM_OS_WARN("not support in " OS_NAME);
-    return 0;
-    return 0;
+    u32 nPending = 0;
+
+    if (ptTimer)
+    {
+        pthread_mutex_lock(&_gtTimerLock);
+        nPending = _CamOsTimerRemove(ptTimer);
+        pthread_mutex_unlock(&_gtTimerLock);
+    }
+
+    return nPending;
 }
 
 u32 CamOsTimerDeleteSync(CamOsTimer_t *ptTimer)
 {
-    // TODO: implement timer in linux user space.
-    CAM_OS_WARN("not support in " OS_NAME);
-    return 0;
-    return 0;
+    u32 nPending = 0;
+
+    if (ptTimer)
+    {
+        pthread_mutex_lock(&_gtTimerLock);
+        nPending = _CamOsTimerRemove(ptTimer);
+        while (_gptTimerRunning == ptTimer && !pthread_equal(pthread_self(), _gtTimerThread))
+        {
+            pthread_cond_wait(&_gtTimerDone, &_gtTimerLock);
+            nPending |= _CamOsTimerRemove(ptTimer);
+        }
+        pthread_mutex_unlock(&_gtTimerLock);
+    }
+
+    return nPending;
 }
 
 CamOsRet_e CamOsTimerAdd(CamOsTimer_t *ptTimer, u32 nMsec, void *pDataPtr, CamOsTimerCallback pfnFunc)
 {
-    CamOsRet_e eRet = CAM_OS_OK;
-    // TODO: implement timer in linux user space.
-    CAM_OS_WARN("not support in " OS_NAME);
-    eRet = CAM_OS_FAIL;
+    CamOsRet_e         eRet    = CAM_OS_OK;
+    CamOsTimerEntry_t *ptEntry = NULL;
+
+    if (!ptTimer || !pfnFunc)
+    {
+        return CAM_OS_PARAM_ERR;
+    }
+
+    pthread_mutex_lock(&_gtTimerLock);
+    ptEntry = _CamOsTimerFind(ptTimer);
+    if (!ptEntry)
+    {
+        ptEntry = calloc(1, sizeof(CamOsTimerEntry_t));
+        if (ptEntry)
+        {
+            ptEntry->ptTimer = ptTimer;
+            CAM_OS_LIST_ADD_TAIL(&ptEntry->tList, &_gtTimerList);
+        }
+    }
+
+    if (ptEntry)
+    {
+        ptEntry->pfnFunc  = pfnFunc;
+        ptEntry->pDataPtr = pDataPtr;
+        eRet              = _CamOsTimerStart(ptEntry, nMsec);
+        if (eRet != CAM_OS_OK)
+        {
+            _CamOsTimerRemove(ptTimer);
+        }
+    }
+    else
+    {
+        eRet = CAM_OS_ALLOCMEM_FAIL;
+    }
+    pthread_mutex_unlock(&_gtTimerLock);
+
     return eRet;
 }
 
 CamOsRet_e CamOsTimerModify(CamOsTimer_t *ptTimer, u32 nMsec)
 {
-    CamOsRet_e eRet = CAM_OS_OK;
-    // TODO: implement timer in linux user space.
-    CAM_OS_WARN("not support in " OS_NAME);
-    eRet                   = CAM_OS_FAIL;
+    CamOsRet_e         eRet    = CAM_OS_FAIL;
+    CamOsTimerEntry_t *ptEntry = NULL;
+
+    if (!ptTimer)
+    {
+        return CAM_OS_PARAM_ERR;
+    }
+
+    pthread_mutex_lock(&_gtTimerLock);
+    ptEntry = _CamOsTimerFind(ptTimer);
+    if (ptEntry)
+    {
+        eRet = _CamOsTimerStart(ptEntry, nMsec);
+    }
+    pthread_mutex_unlock(&_gtTimerLock);
+
     return eRet;
 }
 

@@ -167,7 +167,7 @@ static void init_parts(struct apc_object *apc)
             eq_init(&apc->eq[channel], apc->init.sample_rate);
         if (apc->agc)
         {
-            agc_level_init(&apc->agc->level[channel], hop);
+            agc_level_init(&apc->agc->level[channel], hop, apc->init.point_number / hop);
             agc_spectrum_init(&apc->agc->spectrum[channel]);
         }
     }

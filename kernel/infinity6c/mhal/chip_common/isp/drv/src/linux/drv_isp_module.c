@@ -171,6 +171,7 @@ static struct platform_driver g_stIsp0Driver = {
 };
 
 struct file_operations g_stIsp0FileOps = {
+    .owner = THIS_MODULE,
     .open = _Isp0Open,
     .release = _Isp0Release,
     .read = _Isp0Fread,

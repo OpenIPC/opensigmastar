@@ -52,7 +52,7 @@ static MI_S32 create_channel(struct mve_handle *mve)
     return engine_result(ret);
 }
 
-MI_S32 mve_engine_open(struct mve_handle *mve)
+static MI_S32 mve_engine_open(struct mve_handle *mve)
 {
     MI_IVE_GetPollData_t poll_data = {0};
     MI_S32               ret       = create_channel(mve);
@@ -78,10 +78,37 @@ destroy:
     return MVE_ERR_DEVICE;
 }
 
-void mve_engine_close(struct mve_handle *mve)
+static void mve_engine_close(struct mve_handle *mve)
 {
     close(mve->fd);
     engine_result(MI_SYSCALL(0, MI_IVE_DESTROY, &mve->channel));
+}
+
+struct mve_handle *MI_MVE_Init(void)
+{
+    struct mve_handle *mve = calloc(1, sizeof(*mve));
+
+    if (!mve)
+        return NULL;
+
+    mve->padding = MVE_PADDING_REPLICATE;
+    if (mve_engine_open(mve))
+    {
+        free(mve);
+        return NULL;
+    }
+    return mve;
+}
+
+MI_S32 MI_MVE_Uninit(struct mve_handle *mve)
+{
+    if (!mve)
+        return MVE_ERR_NULL_HANDLE;
+
+    mve_state_release(mve);
+    mve_engine_close(mve);
+    free(mve);
+    return MVE_OK;
 }
 
 static MI_S32 wait_engine(struct mve_handle *mve)

@@ -52,6 +52,8 @@ struct gmm_adaptive
 struct mve_gmm
 {
     enum gmm_kind kind;
+    int           width;
+    int           height;
     int           pixels;
     int           channels;
     int           modes;
@@ -83,6 +85,12 @@ static float from_q10(MI_U32 value)
 {
     return (float)(value / 1024.0);
 }
+
+struct plane
+{
+    MI_U8 *data;
+    int    stride;
+};
 
 static MI_U8 to_byte(float value)
 {
@@ -311,37 +319,50 @@ static inline MI_U8 update_adaptive(struct mve_gmm *gmm, float *model, MI_U8 *us
     return result;
 }
 
-static inline void run_fixed(struct mve_gmm *gmm, const MI_U8 *src, MI_U8 *fg, MI_U8 *bg, float *model, int channels)
+static inline void run_fixed(struct mve_gmm *gmm, struct plane src, struct plane fg, struct plane bg, float *model,
+                             int channels)
 {
     int step = gmm->modes * (channels + 2);
-    int i;
+    int x, y, i;
 
-    for (i = 0; i < gmm->pixels; i++)
+    for (i = 0, y = 0; y < gmm->height; y++, src.data += src.stride, fg.data += fg.stride)
     {
-        struct sample x = load_sample(src + i * channels, channels);
+        for (x = 0; x < gmm->width; x++, i++)
+        {
+            struct sample s = load_sample(src.data + x * channels, channels);
 
-        fg[i] = update_fixed(gmm, model + i * step, gmm->keys + i * gmm->modes, &x, channels);
+            fg.data[x] = update_fixed(gmm, model + i * step, gmm->keys + i * gmm->modes, &s, channels);
+        }
     }
-    for (i = 0; i < gmm->pixels; i++)
-        write_background(bg + i * channels, model + i * step, gmm->modes, gmm->fixed.bg_ratio, channels);
+    for (i = 0, y = 0; y < gmm->height; y++, bg.data += bg.stride)
+    {
+        for (x = 0; x < gmm->width; x++, i++)
+            write_background(bg.data + x * channels, model + i * step, gmm->modes, gmm->fixed.bg_ratio, channels);
+    }
 }
 
-static inline void run_adaptive(struct mve_gmm *gmm, const MI_U8 *src, MI_U8 *fg, MI_U8 *bg, float *model,
+static inline void run_adaptive(struct mve_gmm *gmm, struct plane src, struct plane fg, struct plane bg, float *model,
                                 int channels)
 {
     int step = gmm->modes * (channels + 2);
-    int i;
+    int x, y, i;
 
-    for (i = 0; i < gmm->pixels; i++)
+    for (i = 0, y = 0; y < gmm->height; y++, src.data += src.stride, fg.data += fg.stride)
     {
-        struct sample x = load_sample(src + i * channels, channels);
+        for (x = 0; x < gmm->width; x++, i++)
+        {
+            struct sample s = load_sample(src.data + x * channels, channels);
 
-        fg[i] = update_adaptive(gmm, model + i * step, &gmm->used[i], &x, channels);
+            fg.data[x] = update_adaptive(gmm, model + i * step, &gmm->used[i], &s, channels);
+        }
+        if (gmm->frames == 1)
+            memset(fg.data, BACKGROUND, gmm->width);
     }
-    for (i = 0; i < gmm->pixels; i++)
-        write_background(bg + i * channels, model + i * step, gmm->used[i], gmm->adaptive.bg_ratio, channels);
-    if (gmm->frames == 1)
-        memset(fg, BACKGROUND, gmm->pixels);
+    for (i = 0, y = 0; y < gmm->height; y++, bg.data += bg.stride)
+    {
+        for (x = 0; x < gmm->width; x++, i++)
+            write_background(bg.data + x * channels, model + i * step, gmm->used[i], gmm->adaptive.bg_ratio, channels);
+    }
 }
 
 static void configure_fixed(struct mve_gmm *gmm, const MI_IVE_GmmCtrl_t *ctrl)
@@ -386,34 +407,54 @@ static int choose_modes(const MI_IVE_GmmCtrl_t *ctrl)
     return ctrl->u8ModelNum == 3 ? 3 : 5;
 }
 
-static struct mve_gmm *find_or_create(struct mve_handle *mve, enum gmm_kind kind, int pixels, int channels,
-                                      const MI_IVE_GmmCtrl_t *ctrl)
+static size_t model_size(int pixels, int channels, int modes)
+{
+    return (size_t)pixels * modes * (channels + 2) * sizeof(float);
+}
+
+static MI_S32 find_or_create(struct mve_handle *mve, enum gmm_kind kind, const MI_IVE_Image_t *image, int channels,
+                             const MI_IVE_GmmCtrl_t *ctrl, const MI_IVE_MemInfo_t *model, struct mve_gmm **found)
 {
     struct mve_state *state = mve_state_get(mve);
     struct mve_gmm *  gmm;
-    int               modes = choose_modes(ctrl);
+    int               pixels = image->u16Width * image->u16Height;
+    int               modes  = choose_modes(ctrl);
+    int               fits;
 
     if (!state)
-        return NULL;
-    gmm = state->gmm;
-    if (gmm && gmm->kind == kind && gmm->pixels == pixels && gmm->channels == channels &&
-        (kind == GMM_ADAPTIVE || gmm->modes == modes))
-        return gmm;
+        return MVE_ERR_NO_MEMORY;
+    gmm  = state->gmm;
+    fits = gmm && gmm->kind == kind && gmm->pixels == pixels && gmm->channels == channels &&
+           (kind == GMM_ADAPTIVE || gmm->modes == modes);
+    if (fits)
+        modes = gmm->modes;
+    if (model->u32Size && model->u32Size < model_size(pixels, channels, modes))
+    {
+        MVE_LOG("%u bytes are too small for the model", model->u32Size);
+        return MVE_ERR_ILLEGAL_PARAM;
+    }
 
-    free(gmm);
-    gmm        = calloc(1, sizeof(*gmm) + pixels * (kind == GMM_FIXED ? modes * sizeof(float) : sizeof(MI_U8)));
-    state->gmm = gmm;
-    if (!gmm)
-        return NULL;
-    gmm->kind     = kind;
-    gmm->pixels   = pixels;
-    gmm->channels = channels;
-    gmm->modes    = modes;
-    if (kind == GMM_FIXED)
-        configure_fixed(gmm, ctrl);
-    else
-        configure_adaptive(gmm, ctrl);
-    return gmm;
+    if (!fits)
+    {
+        free(gmm);
+        gmm = calloc(1, sizeof(*gmm) + pixels * (kind == GMM_FIXED ? modes * sizeof(float) : sizeof(MI_U8)));
+        state->gmm = gmm;
+        if (!gmm)
+            return MVE_ERR_NO_MEMORY;
+        gmm->kind     = kind;
+        gmm->pixels   = pixels;
+        gmm->channels = channels;
+        gmm->modes    = modes;
+        if (kind == GMM_FIXED)
+            configure_fixed(gmm, ctrl);
+        else
+            configure_adaptive(gmm, ctrl);
+        memset(model->pu8VirAddr, 0, model_size(pixels, channels, modes));
+    }
+    gmm->width  = image->u16Width;
+    gmm->height = image->u16Height;
+    *found      = gmm;
+    return MVE_OK;
 }
 
 static void advance_frame(struct mve_gmm *gmm, MI_U16 learn_rate)
@@ -428,6 +469,13 @@ static void advance_frame(struct mve_gmm *gmm, MI_U16 learn_rate)
         gmm->rate = from_q16(learn_rate);
     else
         gmm->rate = 1.0f / (float)(frames < history ? frames : history);
+}
+
+static struct plane image_plane(const MI_IVE_Image_t *image, int channels)
+{
+    struct plane plane = {image->apu8VirAddr[0], mve_row_length(image) * channels};
+
+    return plane;
 }
 
 static MI_S32 check_images(const MI_IVE_Image_t *src, const MI_IVE_Image_t *fg, const MI_IVE_Image_t *bg)
@@ -469,9 +517,7 @@ MI_S32 MI_MVE_GMM_PureC(struct mve_handle *mve, MI_IVE_SrcImage_t *pstSrc, MI_IV
 {
     enum gmm_kind   kind = GMM_FIXED;
     struct mve_gmm *gmm;
-    const MI_U8 *   src;
-    MI_U8 *         fg;
-    MI_U8 *         bg;
+    struct plane    src, fg, bg;
     float *         model;
     MI_S32          ret;
     int             channels;
@@ -492,14 +538,14 @@ MI_S32 MI_MVE_GMM_PureC(struct mve_handle *mve, MI_IVE_SrcImage_t *pstSrc, MI_IV
         kind = GMM_ADAPTIVE;
         order_variances(pstGmmCtrl);
     }
-    gmm = find_or_create(mve, kind, pstSrc->u16Width * pstSrc->u16Height, channels, pstGmmCtrl);
-    if (!gmm)
-        return MVE_ERR_NO_MEMORY;
+    ret = find_or_create(mve, kind, pstSrc, channels, pstGmmCtrl, pstModel, &gmm);
+    if (ret)
+        return ret;
     advance_frame(gmm, pstGmmCtrl->u0q16LearnRate);
 
-    src   = pstSrc->apu8VirAddr[0];
-    fg    = pstFg->apu8VirAddr[0];
-    bg    = pstBg->apu8VirAddr[0];
+    src   = image_plane(pstSrc, channels);
+    fg    = image_plane(pstFg, GRAY);
+    bg    = image_plane(pstBg, channels);
     model = (float *)pstModel->pu8VirAddr;
     if (kind == GMM_FIXED && channels == GRAY)
         run_fixed(gmm, src, fg, bg, model, GRAY);

@@ -1761,7 +1761,7 @@ void AF_InitParameters(cam_af_handle_t *handle)
     hal_AF_InitParameters_HWLdg(&handle->UserSetting.strHWLdg);
     hal_AF_InitParameters_HWPeakMode(&handle->UserSetting.strHWPeakMode);
 
-#ifndef ISPALGO_IFADO
+#ifndef CHIP_IFADO
     AF_ApplyHWSetting(handle);
 #endif
 
@@ -1970,7 +1970,7 @@ MS_S32 DoAf(AfHandle Handle, AfInput_t *input_param, AfOutput_t *output_param)
 
     if (input_param->tAFDebug->AF_DEBUG_ENABLE_AF)
     {
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
         if (handle->bHWSettingDone == MS_FALSE)
         {
             handle->bHWSettingDone = MS_TRUE;

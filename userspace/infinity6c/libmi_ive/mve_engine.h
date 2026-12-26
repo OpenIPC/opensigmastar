@@ -10,7 +10,6 @@
 #define MVE_MAP_SIZE       256
 #define MVE_HISTOGRAM_SIZE 1024
 #define MVE_IMAGE_PLANES   3
-#define MVE_CONTIGUOUS     1
 
 #define MVE_LOG(fmt, ...) printf("[ALGO_MSG_ERR] " fmt "\n", ##__VA_ARGS__)
 
@@ -27,8 +26,6 @@ static inline int mve_same_size(const MI_IVE_Image_t *a, const MI_IVE_Image_t *b
     return a->u16Width == b->u16Width && a->u16Height == b->u16Height;
 }
 
-MI_S32 mve_engine_open(struct mve_handle *mve);
-void mve_engine_close(struct mve_handle *mve);
 MI_S32 mve_engine_filter(struct mve_handle *mve, MI_IVE_Image_t *src, MI_IVE_Image_t *dst, const MI_IVE_FilterCtrl_t *ctrl);
 MI_S32 mve_engine_csc(struct mve_handle *mve, MI_IVE_Image_t *src, MI_IVE_Image_t *dst, const MI_IVE_CscCtrl_t *ctrl);
 MI_S32 mve_engine_filter_and_csc(struct mve_handle *mve, MI_IVE_Image_t *src, MI_IVE_Image_t *dst,

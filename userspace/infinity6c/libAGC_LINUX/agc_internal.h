@@ -91,7 +91,7 @@ ALGO_AGC_RET agc_check_curve(const short *input, const short *output, int count)
 ALGO_AGC_RET agc_check_band_curve(const int *input, const int *output);
 ALGO_AGC_RET agc_check_bands(const int *frequency, unsigned int sample_rate);
 
-void agc_level_init(struct agc_level *level, int hop);
+void agc_level_init(struct agc_level *level, int hop, int blocks);
 void agc_level_config(struct agc_level *level, const AudioAgcConfig *config);
 void agc_level_run(struct agc_object *agc, unsigned int channel, int16_t *audio);
 

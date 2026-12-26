@@ -69,6 +69,7 @@ static struct platform_device *g_apstIspSclDevice[ISPSCL_DEV_MAX];
 
 struct file_operations ispscl_fops =
 {
+    .owner = THIS_MODULE,
     .open = ispscl_open,
     .release = ispscl_release,
     .read = ispscl_fread,

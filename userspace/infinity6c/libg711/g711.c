@@ -30,6 +30,7 @@
 
 #define G711_ULAW_BIAS 0x84
 #define G711_SEGMENTS  8
+#define G711_ULAW_MAX  (0x7FFF - G711_ULAW_BIAS)
 
 unsigned char _u2a[128] = {
     1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8,
@@ -95,9 +96,9 @@ static short _af_alaw2linear(unsigned char aval)
     int t;
 
     aval ^= 0x55;
-    t = ((aval & 0xF) << 4) + 0x108;
+    t = (aval & 0xF) << 4;
     seg = (aval & 0x70) >> 4;
-    t = (0 == seg) ? 0 : t << (seg - 1);
+    t = (0 == seg) ? t + 8 : (t + 0x108) << (seg - 1);
 
     return (aval & 0x80) ? t : -t;
 }
@@ -106,20 +107,23 @@ static unsigned char _af_linear2ulaw(short pcm)
 {
     unsigned char mask = 0xFF;
     unsigned char uval;
+    int val = pcm;
     int seg;
 
-    if (pcm < 0)
+    if (val < 0)
     {
         mask = 0x7F;
-        pcm = G711_ULAW_BIAS - pcm;
-    }
-    else
-    {
-        pcm = pcm + G711_ULAW_BIAS;
+        val = -val;
     }
 
-    seg = search(pcm, seg_end, G711_SEGMENTS);
-    uval = (seg << 4) | ((pcm >> (seg + 3)) & 0xF);
+    if (val > G711_ULAW_MAX)
+    {
+        val = G711_ULAW_MAX;
+    }
+    val += G711_ULAW_BIAS;
+
+    seg = search(val, seg_end, G711_SEGMENTS);
+    uval = (seg << 4) | ((val >> (seg + 3)) & 0xF);
 
     return uval ^ mask;
 }

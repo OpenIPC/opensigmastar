@@ -4,6 +4,8 @@
 #include "mi_common_datatype.h"
 #include "mi_panel_datatype.h"
 
+#define MI_ERR_PANEL_NULL_PTR MI_DEF_ERR(E_MI_MODULE_ID_PANEL, E_MI_ERR_LEVEL_ERROR, E_MI_ERR_NULL_PTR)
+
 typedef struct MI_PANEL_GetTotalNum_s
 {
     MI_U32 u32TotalNum;

@@ -2081,7 +2081,7 @@ MS_S32 DrvAlgo_IF_CALIv30_AWB_CaliApply(AwbHandle hAwb, void *pData)
     return ret;
 }
 
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
 MS_S32 DrvAlgo_IF_AE_SetConvergeSpeedEX(AeHandle hAe, MI_ISP_AE_ConvSpeed_EX_t *pstData)
 {
     cam_ae_handle_t *pHandle = (cam_ae_handle_t *)hAe;
@@ -2429,7 +2429,7 @@ MS_S32 DrvAlgo_IF_ApiSet(MS_U32 nCtlID, AeHandle pAEHandle, AwbHandle pAWBHandle
         case ID_API_CALIBRATION_30_ApplyAWB:
             ret = DrvAlgo_IF_CALIv30_AWB_CaliApply(pAWBHandle, (void *)pData);
             break;
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
         case ID_API_ISP_AE_CONVERGE_SPEED_EX:
             ISP_API_CALL(DrvAlgo_IF_AE_SetConvergeSpeedEX, pAEHandle, MI_ISP_AE_ConvSpeed_EX_t);
             break;
@@ -2683,7 +2683,7 @@ MS_S32 DrvAlgo_IF_ApiGet(MS_U32 nCtlID, AeHandle pAEHandle, AwbHandle pAWBHandle
         case ID_API_ISP_AF_VERSION_INFO:
             AF_API_CALL(pAF_GetVersionInfo, MI_ISP_AF_VerInfoType_t);
             break;
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
         case ID_API_ISP_AE_CONVERGE_SPEED_EX:
             ISP_API_CALL(DrvAlgo_IF_AE_GetConvergeSpeedEX, pAEHandle, MI_ISP_AE_ConvSpeed_EX_t);
             break;

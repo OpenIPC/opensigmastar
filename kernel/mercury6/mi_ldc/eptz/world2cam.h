@@ -7,6 +7,7 @@
 #include "q15.h"
 
 #define W2C_PTMAP_SIZE 0x5002
+#define W2C_CURVE_NUM_MAX 4
 
 struct _pointQ15
 {

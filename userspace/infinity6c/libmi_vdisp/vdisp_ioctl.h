@@ -4,6 +4,8 @@
 #include "mi_common_datatype.h"
 #include "mi_vdisp_datatype.h"
 
+#define MI_ERR_VDISP_NULL_PTR MI_DEF_ERR(E_MI_MODULE_ID_VDISP, E_MI_ERR_LEVEL_ERROR, E_MI_ERR_NULL_PTR)
+
 typedef struct MI_VDISP_SetOutputPortAttr_s
 {
     MI_VDISP_DEV DevId;

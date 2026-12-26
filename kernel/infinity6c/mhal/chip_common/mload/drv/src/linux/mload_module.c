@@ -97,6 +97,7 @@ int mload_release(struct inode *inode, struct file *filp)
 }
 
 struct file_operations fops = {
+    .owner = THIS_MODULE,
     .read = mload_fread,
     .write = mload_fwrite,
     .unlocked_ioctl = mload_ioctl,

@@ -261,6 +261,13 @@ int eptz_dst_init(eptz_data *apteptzData, mi_eptz_para *apteptz_para)
     }
 }
 
+static int eptz_lib_fail(eptz_data *apteptzData, int err_state)
+{
+    apteptzData->bin_status = BIN_DONE;
+
+    return err_state;
+}
+
 int eptz_lib_parameter_set(eptz_data *apteptzData, mi_eptz_para *aptmi_erp_para)
 {
     int err_state;
@@ -269,6 +276,11 @@ int eptz_lib_parameter_set(eptz_data *apteptzData, mi_eptz_para *aptmi_erp_para)
     if (DEB_MSG_LEVL == 0)
         DEB_MSG_LEVL = DEB_LEVEL_ERR;
 
+    if (apteptzData->bin_status == BIN_RUN)
+    {
+        apteptzData->error_state = MI_EPTZ_ERR_NONE;
+        apteptzData->bin_status = BIN_DONE;
+    }
     if (apteptzData->bin_status != BIN_DONE)
     {
         err_state = MI_EPTZ_ERR_BIN_NOT_DONE;
@@ -346,7 +358,7 @@ int eptz_lib_parameter_set(eptz_data *apteptzData, mi_eptz_para *aptmi_erp_para)
     apteptzData->out_table.ulxc -= apteptzData->para.tconfig_para.output_offset_x;
     apteptzData->out_table.ulyc -= apteptzData->para.tconfig_para.output_offset_y;
     if (err_state != MI_EPTZ_ERR_NONE)
-        return err_state;
+        return eptz_lib_fail(apteptzData, err_state);
 
     ldc_split_init(&apteptzData->ldc_splitData, apteptzData);
     kernel_neon_begin();
@@ -429,7 +441,7 @@ int eptz_lib_map_gen(eptz_data *apteptzData, ldc_bin_mi_cfg *aptldc_bin_cfg, LDC
         apteptzData->bin_status = BIN_RUN;
         err_state = eptz_lib_mode_map_gen(apteptzData);
         if (err_state != MI_EPTZ_ERR_NONE)
-            return err_state;
+            return eptz_lib_fail(apteptzData, err_state);
 
         if (apteptzData->para.tconfig_para.crop_en)
         {
@@ -437,18 +449,18 @@ int eptz_lib_map_gen(eptz_data *apteptzData, ldc_bin_mi_cfg *aptldc_bin_cfg, LDC
             err_state = map_crop_process(apteptzData);
             kernel_neon_end();
             if (err_state != MI_EPTZ_ERR_NONE)
-                return err_state;
+                return eptz_lib_fail(apteptzData, err_state);
         }
 
         EPTZ_DBG("[DEBUG] deb_state: %d\n", 0x410);
         err_state = ldc_split_process(&apteptzData->ldc_splitData, apteptzData->mapx_Q15, apteptzData->mapy_Q15);
         if (err_state != MI_EPTZ_ERR_NONE)
-            return err_state;
+            return eptz_lib_fail(apteptzData, err_state);
 
         EPTZ_DBG("[DEBUG] deb_state: %d\n", 0x411);
         err_state = ldc_bin_gen(aptldc_bin_cfg, apteptzData);
         if (err_state != MI_EPTZ_ERR_NONE)
-            return err_state;
+            return eptz_lib_fail(apteptzData, err_state);
 
         *apldc_bin = aptldc_bin_cfg->pstheader;
         *aplbin_size = eptz_bin_size_calculate(aptldc_bin_cfg->stldc_bin.header->u32NumRuns);
@@ -471,7 +483,7 @@ int eptz_lib_bin_size(eptz_data *apteptzData, int *aplbin_size)
         apteptzData->bin_status = BIN_RUN;
         err_state = eptz_lib_mode_map_gen(apteptzData);
         if (err_state != MI_EPTZ_ERR_NONE)
-            return err_state;
+            return eptz_lib_fail(apteptzData, err_state);
 
         if (apteptzData->para.tconfig_para.crop_en)
         {
@@ -479,13 +491,15 @@ int eptz_lib_bin_size(eptz_data *apteptzData, int *aplbin_size)
             err_state = map_crop_process(apteptzData);
             kernel_neon_end();
             if (err_state != MI_EPTZ_ERR_NONE)
-                return err_state;
+                return eptz_lib_fail(apteptzData, err_state);
         }
 
         EPTZ_DBG("[DEBUG] deb_state: %d\n", 0x410);
         err_state = ldc_split_process(&apteptzData->ldc_splitData, apteptzData->mapx_Q15, apteptzData->mapy_Q15);
-        if (err_state == MI_EPTZ_ERR_NONE)
-            *aplbin_size = eptz_bin_size_calculate(apteptzData->ldc_splitData.tile_num);
+        if (err_state != MI_EPTZ_ERR_NONE)
+            return eptz_lib_fail(apteptzData, err_state);
+
+        *aplbin_size = eptz_bin_size_calculate(apteptzData->ldc_splitData.tile_num);
     }
 
     return err_state;
@@ -503,6 +517,7 @@ int eptz_lib_bin_gen(eptz_data *apteptzData, ldc_bin_mi_cfg *aptldc_bin_cfg, voi
         kernel_neon_begin();
         err_state = ldc_bin_gen_with_ptr(aptldc_bin_cfg, apteptzData, *ppbin_buf, eptz_bin_size_calculate(tile_num));
         kernel_neon_end();
+        apteptzData->error_state = err_state;
         if (err_state != MI_EPTZ_ERR_NONE)
             return err_state;
 

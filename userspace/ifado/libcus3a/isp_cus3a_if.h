@@ -4,6 +4,8 @@
 #include "cus3a_os.h"
 #include "mi_isp_datatype.h"
 
+typedef int s32;
+
 #define CUS3A_VER_STR "CUS3A_V1.5"
 #define CUS3A_VER_MAJOR 1
 #define CUS3A_VER_MINOR 1

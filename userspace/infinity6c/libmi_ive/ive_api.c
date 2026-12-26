@@ -158,7 +158,7 @@ static void copy_image(MI_IVE_Image_t *copy, const MI_IVE_Image_t *image)
 
 static void return_owner(MI_IVE_Image_t *image, const MI_IVE_Image_t *copy)
 {
-#ifdef IVE_RETURN_OWNER
+#ifdef CHIP_IFADO
     if (image)
         image->u16Reserved = copy->u16Reserved;
 #endif

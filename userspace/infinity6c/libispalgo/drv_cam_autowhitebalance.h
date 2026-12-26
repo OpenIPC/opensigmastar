@@ -584,7 +584,7 @@ typedef MS_S32 (*AWB_SetFWST_Strategy)(struct __cam_awb_handle_t *, AWB_FWST_STR
 
 typedef MS_S32 (*AWB_GetFWST_Strategy)(struct __cam_awb_handle_t *, AWB_FWST_STRATEGY_PARAM *);
 
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
 typedef struct
 {
     MI_ISP_AWB_FdAwbParam_t strParam;
@@ -698,7 +698,7 @@ struct __cam_awb_handle_t
     AWB_GetGoldenLightArea pAWB_GetGoldenLightArea;
     AWB_GetCurLightArea pAWB_GetCurLightArea;
     AWB_SetStabilizer pAWB_SetStabilizer;
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
     AWB_SetFWST_Strategy pAWB_SetFWST_Strategy;
     AWB_GetFWST_Strategy pAWB_GetFWST_Strategy;
     AWB_SetFdInfo pAWB_SetFdInfo;
@@ -776,7 +776,7 @@ struct __cam_awb_handle_t
     AWB_MULTI_LS sMultiLS;
     AWB_DAYNIGHT_DETECTION sDNDetection;
     AWB_STABILIZER sStabilizer;
-#ifdef ISPALGO_IFADO
+#ifdef CHIP_IFADO
     AWB_FWST_STRATEGY sFWST;
     MS_U8 uRunPeriod;
     AWB_FACE sFace;

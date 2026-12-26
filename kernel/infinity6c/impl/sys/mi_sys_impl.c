@@ -3183,15 +3183,15 @@ MI_S32 MI_SYS_IMPL_SetChnMMAConf(MI_ModuleId_e eModId, MI_U32 u32DevId, MI_U32 u
         MI_SYS_BUG_ON(4272, pstModDev->u32DevInputPortNum > MI_SYS_MAX_INPUT_PORT_CNT);
         MI_SYS_BUG_ON(4273, pstModDev->u32DevOutputPortNum > MI_SYS_MAX_OUTPUT_PORT_CNT);
         MI_SYS_BUG_ON(4276, pstModDev->u32DevChnNum > MI_SYS_MAX_CHN_CNT);
-        if (pstModDev->bEnableMmu)
-        {
-            CamOsTsemUp(&g_miSysGlobalDevListSemlock);
-            DBG_WRN(4304, "Mmu enable ,not support set mma heap! ModuleId:%d ChnId:%d\n", eModId, u32ChnId);
-            ret = MI_ERR_SYS_NOT_SUPPORT;
-            goto EXIT;
-        }
         if (pstModDev->eModuleId == eModId && pstModDev->u32DevId == u32DevId)
         {
+            if (pstModDev->bEnableMmu)
+            {
+                CamOsTsemUp(&g_miSysGlobalDevListSemlock);
+                DBG_WRN(4304, "Mmu enable ,not support set mma heap! ModuleId:%d ChnId:%d\n", eModId, u32ChnId);
+                ret = MI_ERR_SYS_NOT_SUPPORT;
+                goto EXIT;
+            }
             if (u32ChnId >= pstModDev->u32DevChnNum)
             {
                 DBG_EXIT_ERR(4284, "ModuleId:%d ChnId:%d, DevChnNum:%d", eModId, u32ChnId, pstModDev->u32DevChnNum);

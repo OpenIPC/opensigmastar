@@ -18,6 +18,7 @@
 #include <arm_neon.h>
 #endif // __ARM_NEON
 #include <math.h>
+#include <algorithm>
 
 #include "cpu.h"
 
@@ -446,8 +447,32 @@ void copy_cut_border(const Mat& src, Mat& dst, int top, int bottom, int left, in
     }
 }
 
+static Mat repeat_single(const Mat& src)
+{
+    if (src.w > 1 && src.h > 1)
+        return src;
+
+    Mat pair(std::max(src.w, 2), std::max(src.h, 2), src.elemsize);
+    if (pair.empty())
+        return pair;
+
+    for (int y = 0; y < pair.h; y++)
+    {
+        const float* from = src.row(std::min(y, src.h - 1));
+        float* to = pair.row(y);
+
+        for (int x = 0; x < pair.w; x++)
+            to[x] = from[std::min(x, src.w - 1)];
+    }
+    return pair;
+}
+
 static void resize_bilinear_image(const Mat& src, Mat& dst, int w, int h)
 {
+    const Mat from = repeat_single(src);
+    if (from.empty())
+        return;
+
     double scale_x = (double)src.w / w;
     double scale_y = (double)src.h / h;
 
@@ -477,7 +502,7 @@ static void resize_bilinear_image(const Mat& src, Mat& dst, int w, int h)
         }
         if (sx >= src.w - 1)
         {
-            sx = src.w - 2;
+            sx = std::max(src.w - 2, 0);
             fx = 1.f;
         }
 
@@ -500,7 +525,7 @@ static void resize_bilinear_image(const Mat& src, Mat& dst, int w, int h)
         }
         if (sy >= src.h - 1)
         {
-            sy = src.h - 2;
+            sy = std::max(src.h - 2, 0);
             fy = 1.f;
         }
 
@@ -528,7 +553,7 @@ static void resize_bilinear_image(const Mat& src, Mat& dst, int w, int h)
             float* rows0_old = rows0;
             rows0 = rows1;
             rows1 = rows0_old;
-            const float* S1 = src.row(sy+1);
+            const float* S1 = from.row(sy+1);
 
             const float* alphap = alpha;
             float* rows1p = rows1;
@@ -569,8 +594,8 @@ static void resize_bilinear_image(const Mat& src, Mat& dst, int w, int h)
         else
         {
             // hresize two rows
-            const float* S0 = src.row(sy);
-            const float* S1 = src.row(sy+1);
+            const float* S0 = from.row(sy);
+            const float* S1 = from.row(sy+1);
 
             const float* alphap = alpha;
             float* rows0p = rows0;

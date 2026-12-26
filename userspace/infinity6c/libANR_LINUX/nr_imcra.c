@@ -14,6 +14,7 @@
 #define DECIBEL_LOW    (-10.0f)
 #define DECIBEL_HIGH   (-5.0f)
 #define FARFIELD_POWER 0.0001304
+#define INPUT_SCALE    (1.0f / 16777216)
 
 #define WORK_SIZE(taps) (NR_BINS + 2 * (taps) - 2)
 
@@ -79,6 +80,7 @@ void nr_imcra_init(struct nr_imcra *state, int sample_rate)
     state->average[AVERAGE_LOW]   = (float)round(1.0 + frequency * 128000.0);
     state->average[AVERAGE_HIGH]  = (float)round(1.0 + frequency * 896000.0);
     audio_fill(state->previous, NN_BINS, 1.0f);
+    audio_fill(state->gain, NN_BINS, 1.0f);
 }
 
 static void smooth_bins(struct nr_imcra *state, const float *in, const float *filter, int taps, int lead, int skip,
@@ -725,31 +727,6 @@ static void apply_gain(struct nr_state *nr)
         mask_quiet_bins(nr);
 }
 
-static float32x4_t even_bin_energy(const float *spectrum)
-{
-    const float   scale = 1.0f / 16777216;
-    float32x4x4_t x     = vld4q_f32(spectrum);
-    float32x4_t   re    = vmulq_n_f32(x.val[0], scale);
-    float32x4_t   im    = vmulq_n_f32(x.val[1], scale);
-
-    return vmlaq_f32(vmulq_f32(im, im), re, re);
-}
-
-static int input_present(const struct nr_state *nr)
-{
-    const float scale    = 1.0f / 16777216;
-    float32x4_t sums     = vdupq_n_f32(0);
-    float       last[16] = {nr->input[2 * NR_BINS - 2], nr->input[2 * NR_BINS - 1]};
-    float       re       = nr->output[0] * scale;
-    float       im       = nr->output[1] * scale;
-    int         i;
-
-    for (i = 0; i < 2 * NR_BINS - 2; i += 16)
-        sums = vaddq_f32(sums, even_bin_energy(nr->input + i));
-    sums = vaddq_f32(sums, even_bin_energy(last));
-    return im * im + re * re + audio_sum_lanes(sums) != 0.0f;
-}
-
 static void estimate_speech(struct nr_imcra *state)
 {
     float exponential[NR_BINS];
@@ -798,7 +775,7 @@ void nr_imcra_run(struct nr_state *nr, float *spectrum)
     struct nr_imcra *state = &nr->imcra;
     int              run   = nr_next_frame(nr);
 
-    if (!input_present(nr))
+    if (nr_energy(nr->input, NR_BINS, INPUT_SCALE) == 0.0f)
         return;
     nr_copy_input(nr);
     if (run)

@@ -274,6 +274,11 @@ MI_S32 MI_VIF_IOCTL_CallBackTaskRegister(MI_DEVICE_Context_t *env, void *ptr)
     MI_VIF_DEV u32VifDev = pstInternalCBParamcfg->u32Vifdev;
     MI_VIF_IMPL_InternalCallBackParam_t pstInternalCBParam;
 
+    if (env->eFrom == E_MI_COMMON_CALL_FROM_IOCTL)
+    {
+        return MI_ERR_VIF_NOT_SUPPORT;
+    }
+
     memset(&pstInternalCBParam, 0, sizeof(MI_VIF_IMPL_InternalCallBackParam_t));
     AUTO_LOCK(env, mi_vifApiCallRwsem);
     DBG_API_INFO(288, "MI_VIF_IOCTL_CallBackTask_Register u32VifDev=%d\n", u32VifDev);
@@ -289,6 +294,11 @@ MI_S32 MI_VIF_IOCTL_CallBackTaskUnRegister(MI_DEVICE_Context_t *env, void *ptr)
     MI_VIF_InternalCallBackParamCfg_t *pstInternalCBParamcfg = (MI_VIF_InternalCallBackParamCfg_t *)ptr;
     MI_VIF_DEV u32Vifdev = pstInternalCBParamcfg->u32Vifdev;
     MI_VIF_IMPL_InternalCallBackParam_t pstInternalCBParam;
+
+    if (env->eFrom == E_MI_COMMON_CALL_FROM_IOCTL)
+    {
+        return MI_ERR_VIF_NOT_SUPPORT;
+    }
 
     memset(&pstInternalCBParam, 0, sizeof(MI_VIF_IMPL_InternalCallBackParam_t));
     AUTO_LOCK(env, mi_vifApiCallRwsem);

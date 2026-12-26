@@ -80,7 +80,7 @@ static ALGO_APC_RET configure_eq(struct apc_object *apc, const AudioEqConfig *co
         return ALGO_APC_RET_SUCCESS;
     }
     apc->eq_config = *config;
-    if (!config->eq_enable || !config->user_mode)
+    if (!config->eq_enable)
         return ALGO_APC_RET_SUCCESS;
     for (channel = 0; channel < apc->init.channel; channel++)
     {
@@ -164,7 +164,10 @@ static ALGO_APC_RET configure_network(struct apc_object *apc, const AudioEqConfi
     }
     if (eq_config && apc->eq_config.eq_enable)
     {
-        set_equalizer_gains(apc->eq_config.eq_gain_db, network->extra_gains);
+        if (apc->eq_config.user_mode)
+            set_equalizer_gains(apc->eq_config.eq_gain_db, network->extra_gains);
+        else
+            audio_fill(network->extra_gains, NN_BINS, 1.0f);
         network->has_extra_gains = 1;
     }
     if (hpf_config && apc->hpf_config.hpf_enable)

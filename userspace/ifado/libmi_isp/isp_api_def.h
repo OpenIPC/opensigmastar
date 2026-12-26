@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "mi_isp_general.h"
+#include "isp_api_call.h"
 
 #define MI_ISP_API_SET(func, type, id)                      \
     MI_S32 func(MI_U32 DevId, MI_U32 Channel, type *data)   \

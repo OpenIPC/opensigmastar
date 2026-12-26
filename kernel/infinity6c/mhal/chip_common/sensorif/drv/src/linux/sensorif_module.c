@@ -42,6 +42,7 @@ static struct platform_driver g_stSstarSensorIfDriver = {
 };
 
 struct file_operations g_stSensorIfFOps = {
+    .owner = THIS_MODULE,
     .open = _SensorIfOpen,
     .release = _SensorIfRelease,
     .read = _SensorIfFRead,

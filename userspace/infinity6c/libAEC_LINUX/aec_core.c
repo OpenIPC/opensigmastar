@@ -162,20 +162,24 @@ void aec_estimate_noise(struct aec_object *aec)
     aec->noise_power = aec->noise_start;
 }
 
+static void mix_channels(float *left, const float *right)
+{
+    int i;
+
+    for (i = 0; i < AEC_FRAME; i += 4)
+        vst1q_f32(left + i, vmulq_n_f32(vaddq_f32(vld1q_f32(left + i), vld1q_f32(right + i)), 0.5f));
+}
+
 void aec_cancel_echo(struct aec_object *aec, float *echo)
 {
     float *near_frame = aec->near_frame[0];
     float  error[AEC_FRAME];
-    int    i;
 
     aec->clipped_now = aec->clipped_hold;
     if (aec->near_channels == 2)
-        for (i = 0; i < AEC_WINDOW; i += 4)
-        {
-            float32x4_t sum = vaddq_f32(vld1q_f32(near_frame + i), vld1q_f32(aec->near_frame[1] + i));
-
-            vst1q_f32(near_frame + i, vmulq_n_f32(sum, 0.5f));
-        }
+        mix_channels(near_frame + AEC_FRAME, aec->near_frame[1] + AEC_FRAME);
+    if (aec->far_channels == 2)
+        mix_channels(aec->far[0] + AEC_FRAME, aec->far[1] + AEC_FRAME);
     if (aec->comfort_noise == 1)
         aec_estimate_noise(aec);
     aec_mdf_run(aec, near_frame + AEC_FRAME, aec->far[0] + AEC_FRAME, error, echo);

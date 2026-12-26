@@ -27,6 +27,11 @@
 #define IQSERVER_PACK_API(pBuf, id, num, offset, data, len)                  \
     do                                                                       \
     {                                                                        \
+        if ((len) + 8 > (pBuf)->stBuffArray.u32BuffSize)                     \
+        {                                                                    \
+            IQSERVER_ERR("api %d answer is too big, len = %d\n", id, len);   \
+            return -1;                                                       \
+        }                                                                    \
         (pBuf)->stBuffArray.u32ContentSize = 8 + (len);                      \
         memcpy((pBuf)->stBuffArray.pBufAddr, &(id), sizeof(MI_U16));         \
         memcpy((pBuf)->stBuffArray.pBufAddr + 2, &(num), sizeof(MI_U16));    \
@@ -504,7 +509,7 @@ MI_S32 MI_IQSERVER_GetApi(MI_U32 u32IspDev, MI_U32 u32IspChn, MI_IQSERVER_Buff_t
     MI_U32 paramOffset[API_PARAM_MAX_NUM] = {0};
     struct timeval start, end;
     MI_U32 diff = 0;
-    MI_U32 apiLen;
+    MI_U32 apiLen = 0;
 
     if (pCmdBuf == NULL || pGetBuf == NULL || pISPBuf == NULL)
     {
@@ -581,7 +586,7 @@ MI_S32 MI_IQSERVER_GetApi(MI_U32 u32IspDev, MI_U32 u32IspChn, MI_IQSERVER_Buff_t
             IQSERVER_PACK_API(pGetBuf, apiId, paramNum, paramOffset[0], &stParam->u32Data, sizeof(MI_U32));
             break;
         }
-#ifdef IQSERVER_ISP_TYPES
+#ifdef CHIP_IFADO
         case ID_API_CUS_AWB_HW_AVG_STATS_SHORT:
 #endif
         case ID_API_CUS_AWB_HW_AVG_STATS:
@@ -590,7 +595,7 @@ MI_S32 MI_IQSERVER_GetApi(MI_U32 u32IspDev, MI_U32 u32IspChn, MI_IQSERVER_Buff_t
             MI_U32 u32SkipLen = sizeof(MI_U32) * 2;
             MI_U32 u32DataLen = sizeof(MI_ISP_AWB_HW_STATISTICS_t) - u32SkipLen;
 
-#ifdef IQSERVER_ISP_TYPES
+#ifdef CHIP_IFADO
             if (apiId == ID_API_CUS_AWB_HW_AVG_STATS_SHORT)
                 ret = MI_ISP_AWB_GetAwbHwAvgStatsShort(u32IspDev, u32IspChn, pAwbHwAvgStats);
             else

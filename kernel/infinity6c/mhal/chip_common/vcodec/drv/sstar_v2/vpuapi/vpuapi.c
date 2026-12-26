@@ -598,6 +598,9 @@ RetType DrvVcodecVpuApiEncUpdateNewBitstreamBuffer(EncHandle pstEncHandle, PhyAd
     pstInst = pstEncHandle;
     pstEncInfo = &pstInst->CodecInfo->encInfo;
 
+    if (DrvVcodecVpuFuncLockCore(pstInst->coreIdx, 1) != RETCODE_SUCCESS)
+        return RETCODE_FAILURE;
+
     pstEncInfo->startOfStreamBufAddr = u64StartAddr;
     pstEncInfo->streamReadAddr = u64StartAddr;
     pstEncInfo->streamBufSize = s32Size;
@@ -605,8 +608,6 @@ RetType DrvVcodecVpuApiEncUpdateNewBitstreamBuffer(EncHandle pstEncHandle, PhyAd
     pstEncInfo->streamBufTobeReadSize = s32Size;
     pstEncInfo->streamBufTobeReadEndAddr = u64StartAddr + s32Size;
 
-    if (DrvVcodecVpuFuncLockCore(pstInst->coreIdx, 1) != RETCODE_SUCCESS)
-        return RETCODE_FAILURE;
     DrvVcodecWave5VpuEncUpdateBS(pstInst, 0);
     DrvVcodecVpuFuncUnlockCore(pstInst->coreIdx, 1);
 

@@ -575,6 +575,7 @@ struct MI_VENC_IMPL_ChnRes_s
     struct CamOsListHead_t list_head_task_info;
     CamOsSpinlock_t spinlock_of_task_info_list;
     MI_BOOL bTaskTimeout;
+    MI_BOOL bStopping;
     MI_BOOL bSetSlice;
     MI_U8 u8SclFrmIdx;
     MI_U8 u8SclChnId;
@@ -8305,7 +8306,8 @@ static mi_sys_TaskStatus_e _MI_VENC_IMPL_CheckInputTaskStatus(MHAL_CMDQ_CmdqInte
 
                     if (_MI_VENC_IMPL_IsAfterChipV3() && _MI_VENC_IMPL_IsH26xDevice(pstDevRes->u32DevId))
                     {
-                        if (g_stMiVencModParam.mi_timeout_reset && !_MI_VENC_IMPL_IsMiTimeout(pstDevRes))
+                        if ((g_stMiVencModParam.mi_timeout_reset || pstChnRes->bStopping)
+                            && !_MI_VENC_IMPL_IsMiTimeout(pstDevRes))
                         {
                             CamOsRtMutexUnlock(&pstChnRes->stRtMutexLock);
                             if (pstDevRes)
@@ -8967,6 +8969,7 @@ RESET:
     }
 
     pstChnRes->u32OutDropCnt++;
+    pstChnRes->eInstanceStatus = E_MHAL_VENC_TASK_DROP;
     eTaskStatus = E_MI_SYS_TASK_DROP;
     goto RELEASE;
 
@@ -9451,6 +9454,21 @@ FAILED:
     return E_MI_ERR_FAILED;
 }
 
+static MI_S32 _MI_VENC_IMPL_OnUnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChnPort_t *pstChnCurInputPort,
+                                             mi_sys_BindChnPort_t *pstChnPeerOutputPort, void *pUsrData)
+{
+    MI_VENC_IMPL_ChnRes_t *pstChnRes;
+
+    VENC_CHECK_CHN_ID(11569, pstChnCurInputPort->u32ChnId);
+    pstChnRes = _MI_VENC_IMPL_GetChnResHandle(pstChnCurInputPort->u32DevId, pstChnCurInputPort->u32ChnId);
+    if (!pstChnRes || !pstChnRes->bCreate)
+    {
+        return MI_ERR_VENC_UNEXIST;
+    }
+    pstChnRes->bStopping = TRUE;
+    return MI_SUCCESS;
+}
+
 MI_S32 MI_VENC_IMPL_OnUnBindInputPortPost(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChnPort_t *pstChnCurInputPort,
                                           mi_sys_BindChnPort_t *pstChnPeerOutputPort, void *pUsrData)
 {
@@ -9520,6 +9538,7 @@ MI_S32 MI_VENC_IMPL_OnUnBindInputPortPost(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_B
         CamOsRtMutexUnlock(&pstPrevChnRes->stRtMutexLock);
     }
     pstChnRes->bBind = FALSE;
+    pstChnRes->bStopping = FALSE;
 
 EXIT:
     CamOsRtMutexUnlock(&pstChnRes->stRtMutexLock);
@@ -12114,6 +12133,7 @@ static inline MI_S32 _MI_VENC_IMPL_CreateMiDevice(MI_U32 u32DevId, mi_venc_Dev_e
     pstDevPassRes->stDevPassOpsInfo.OnGetOutputPortBindCapability = MI_VENC_IMPL_OnGetOutputPortBindCapability;
     pstDevPassRes->stDevPassOpsInfo.NeedIndividualWorkThread = MI_VENC_IMPL_NeedIndividualWorkThread;
     pstDevPassRes->stDevPassOpsInfo.OnBindInputPort = MI_VENC_IMPL_OnBindInputPort;
+    pstDevPassRes->stDevPassOpsInfo.OnUnBindInputPort = _MI_VENC_IMPL_OnUnBindInputPort;
     pstDevPassRes->stDevPassOpsInfo.OnUnBindInputPortPost = MI_VENC_IMPL_OnUnBindInputPortPost;
     pstDevPassRes->stDevPassOpsInfo.OnBindOutputPort = MI_VENC_IMPL_OnBindOutputPort;
     pstDevPassRes->stDevPassOpsInfo.OnUnBindOutputPort = MI_VENC_IMPL_OnUnBindOutputPort;
@@ -13755,6 +13775,7 @@ MI_S32 MI_VENC_IMPL_StartRecvPicEx(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC
     if (pstChnRes->pstDevRes)
         CamOsRtMutexLock(&pstChnRes->pstDevRes->stRtMutexLock);
     CamOsRtMutexLock(&pstChnRes->stRtMutexLock);
+    pstChnRes->bStopping = FALSE;
 
     if (TRUE == pstChnRes->bStart)
     {
@@ -14046,6 +14067,7 @@ MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bB
     MI_VENC_FLOW_STAT_END(pstChnRes, E_MI_VENC_FLOW_ID_START_TO_STOP);
     MI_VENC_FLOW_STAT_AUTO(pstChnRes, E_MI_VENC_FLOW_ID_STOP_TO_STOP);
     MI_VENC_FLOW_STAT_START(pstChnRes, E_MI_VENC_FLOW_ID_STOP);
+    pstChnRes->bStopping = TRUE;
 
     if (pstChnRes->pstDevRes && pstChnRes->pstDevRes->hMiDev)
     {

@@ -43,6 +43,11 @@ static inline int mve_lacks_data(const MI_IVE_Image_t *image, int planes)
     return 0;
 }
 
+static inline int mve_row_length(const MI_IVE_Image_t *image)
+{
+    return image->azu16Stride[0] < image->u16Width ? image->u16Width : image->azu16Stride[0];
+}
+
 void mve_reduce_gray_2x2(const MI_U8 *src, int src_stride, int src_width, int src_height, MI_U8 *dst, int dst_stride);
 
 #pragma GCC visibility push(default)

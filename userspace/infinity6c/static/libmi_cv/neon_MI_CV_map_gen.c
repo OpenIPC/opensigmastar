@@ -52,11 +52,27 @@ int MI_CV_ParseMapJsBuf(MI_CV_BufBlock_t *pstJsonBuf, MI_CV_Map_Gen_Conf *pConf)
     cJSON *    pItem;
     cJSON *    pArray;
     cJSON *    pSub;
+    char *     pszText = NULL;
     float *    pfDist = stIntr.D;
     int        s32Num;
     int        i, j;
 
-    pRoot = cJSON_Parse(pstJsonBuf->pBufAddr);
+    if (pstJsonBuf->pBufAddr && pstJsonBuf->u32BufSz && memchr(pstJsonBuf->pBufAddr, 0, pstJsonBuf->u32BufSz) == NULL)
+    {
+        pszText = CamOsMemAlloc(pstJsonBuf->u32BufSz + 1);
+        if (pszText == NULL)
+        {
+            ALG_ERR(156, "Malloc %s failed.\n", "pszText");
+            return E_MI_CV_ERROR;
+        }
+        memcpy(pszText, pstJsonBuf->pBufAddr, pstJsonBuf->u32BufSz);
+        pszText[pstJsonBuf->u32BufSz] = '\0';
+    }
+    pRoot = cJSON_Parse(pszText ? pszText : pstJsonBuf->pBufAddr);
+    if (pszText)
+    {
+        CamOsMemRelease(pszText);
+    }
     ALG_GET_OBJECT(156, pCalib, pRoot, "CalibInfo");
     ALG_GET_OBJECT(157, pItem, pCalib, "module");
     if (pItem->valuestring == NULL)

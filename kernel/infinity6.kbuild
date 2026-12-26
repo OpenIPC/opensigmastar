@@ -1,0 +1,33 @@
+# infinity6 (SSC323, SSC325): MI modules from source (docs/infinity6.md)
+
+I6 := infinity6
+
+I6_MODULES := mhal mi_common mi_sys mi_sensor mi_shadow mi_divp mi_vif mi_vpe mi_rgn mi_venc mi_ai mi_ao
+
+define i6_module
+obj-m += $(1).o
+$(1)-y := $(I6)/$(1).o
+endef
+$(foreach m,$(I6_MODULES),$(eval $(call i6_module,$(m))))
+
+# The sources are rebuilt from SigmaStar's binaries, one file to a module, and
+# rely on these: without them gcc decides that some calls are pure and drops
+# them, or folds and reorders what has to stay apart.
+ccflags-y += -fno-ipa-icf -fno-toplevel-reorder -fno-ipa-pure-const
+NOIPA := -fno-inline -fno-ipa-pure-const -fno-ipa-sra -fno-ipa-cp -fno-ipa-modref -fno-ipa-vrp -fno-ipa-bit-cp
+
+CFLAGS_mhal.o += -fstack-protector $(NOIPA)
+CFLAGS_mi_ai.o += -fstack-protector $(NOIPA)
+# mi_ao and mi_sys ignore down_interruptible() and kstrtouint() results.
+CFLAGS_mi_ao.o += -fstack-protector -Wno-unused-result $(NOIPA)
+CFLAGS_mi_rgn.o += -fstack-protector $(NOIPA)
+CFLAGS_mi_shadow.o += -fstack-protector $(NOIPA)
+CFLAGS_mi_sys.o += -fstack-protector -Wno-restrict -Wno-unused-result $(NOIPA)
+CFLAGS_mi_venc.o += -fstack-protector $(NOIPA)
+CFLAGS_mi_sensor.o += -fstack-protector
+CFLAGS_mi_vif.o += -fstack-protector -fno-inline
+# mi_vpe's .bss stands in for several objects, so gcc cannot tell that the
+# source and destination of its sprintf calls are different fields of it.
+CFLAGS_mi_vpe.o += -fstack-protector -fno-inline -Wno-restrict
+# mi_divp is built without a stack protector, as SigmaStar's is.
+CFLAGS_mi_divp.o += -fno-inline -fno-stack-protector

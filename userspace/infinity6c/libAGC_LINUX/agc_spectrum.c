@@ -138,7 +138,7 @@ static void update_gain(struct agc_band *band, const AudioAgcConfig *config)
     else if (delta < 0.0f)
     {
         band->rise_count = 0;
-        if (band->fall_count <= config->release_time)
+        if (band->fall_count <= config->release_time || band->fall_count <= config->attack_time)
             band->fall_count++;
         if (band->fall_count <= config->attack_time)
             return;

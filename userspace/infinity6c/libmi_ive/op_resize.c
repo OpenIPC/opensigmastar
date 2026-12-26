@@ -2,19 +2,14 @@
 #include <string.h>
 
 #include "mve_extra.h"
+#ifdef CHIP_IFADO
+#include "mve_resize_area.h"
+#endif
 
 #define WEIGHT_ONE  2048
 #define ROW_SHIFT   4
 #define BLEND_SHIFT 16
 #define TAPS        2
-
-#ifdef IVE_METHODS
-#define RESIZE_KNOWN_METHOD(ctrl) ((MI_U32)(ctrl)->eResizeMethod < E_MI_IVE_RESIZE_METHOD_MAX)
-#define RESIZE_BY_AREA(ctrl)      ((ctrl)->eResizeMethod == E_MI_IVE_RESIZE_METHOD_AREA)
-#else
-#define RESIZE_KNOWN_METHOD(ctrl) 1
-#define RESIZE_BY_AREA(ctrl)      0
-#endif
 
 struct sample
 {
@@ -33,7 +28,6 @@ struct plane
     int          dst_width;
     int          dst_height;
     int          channels;
-    int          area;
 };
 
 static void compute_samples(struct sample *samples, int dst_size, int src_size)
@@ -107,52 +101,6 @@ static void blend_rows(MI_U8 *dst, const MI_S16 *upper, const MI_S16 *lower, con
         dst[i] = ((upper[i] * upper_weight >> BLEND_SHIFT) + (lower[i] * lower_weight >> BLEND_SHIFT) + 2) >> 2;
 }
 
-static MI_U32 overlap(int src, int dst, int src_size, int dst_size)
-{
-    int start = src * dst_size > dst * src_size ? src * dst_size : dst * src_size;
-    int end   = (src + 1) * dst_size < (dst + 1) * src_size ? (src + 1) * dst_size : (dst + 1) * src_size;
-
-    return end - start;
-}
-
-static MI_U8 average_area(const struct plane *p, int x, int y, int channel)
-{
-    int    first_x = x * p->src_width / p->dst_width;
-    int    last_x  = ((x + 1) * p->src_width - 1) / p->dst_width;
-    int    first_y = y * p->src_height / p->dst_height;
-    int    last_y  = ((y + 1) * p->src_height - 1) / p->dst_height;
-    MI_U64 total   = (MI_U64)p->src_width * p->src_height;
-    MI_U64 sum     = total / 2;
-    int    i, j;
-
-    for (j = first_y; j <= last_y; j++)
-    {
-        const MI_U8 *pixel = p->src + j * p->src_stride + first_x * p->channels + channel;
-        MI_U32       row   = 0;
-
-        for (i = first_x; i <= last_x; i++, pixel += p->channels)
-            row += *pixel * overlap(i, x, p->src_width, p->dst_width);
-        sum += (MI_U64)row * overlap(j, y, p->src_height, p->dst_height);
-    }
-    return sum / total;
-}
-
-static void average_plane(const struct plane *p)
-{
-    int x, y, c;
-
-    for (y = 0; y < p->dst_height; y++)
-    {
-        MI_U8 *out = p->dst + y * p->dst_stride;
-
-        for (x = 0; x < p->dst_width; x++)
-        {
-            for (c = 0; c < p->channels; c++)
-                *out++ = average_area(p, x, y, c);
-        }
-    }
-}
-
 static MI_S32 resize_plane(const struct plane *p)
 {
     int            count = p->dst_width * p->channels;
@@ -169,11 +117,6 @@ static MI_S32 resize_plane(const struct plane *p)
         return MVE_ERR_ILLEGAL_PARAM;
     if (!p->src || !p->dst)
         return MVE_ERR_NOT_ALLOCATED;
-    if (p->area)
-    {
-        average_plane(p);
-        return MVE_OK;
-    }
 
     memory = malloc((p->dst_width + p->dst_height) * sizeof(struct sample) + TAPS * count * sizeof(MI_S16));
     if (!memory)
@@ -214,8 +157,7 @@ static MI_S32 resize_plane(const struct plane *p)
     return MVE_OK;
 }
 
-static struct plane describe_plane(const MI_IVE_Image_t *src, const MI_IVE_Image_t *dst, int index, int channels,
-                                   int area)
+static struct plane describe_plane(const MI_IVE_Image_t *src, const MI_IVE_Image_t *dst, int index, int channels)
 {
     struct plane p = {
         .src        = src->apu8VirAddr[index],
@@ -227,7 +169,6 @@ static struct plane describe_plane(const MI_IVE_Image_t *src, const MI_IVE_Image
         .dst_width  = dst->u16Width,
         .dst_height = dst->u16Height,
         .channels   = channels,
-        .area       = area,
     };
 
     return p;
@@ -238,32 +179,32 @@ static int is_even(const MI_IVE_Image_t *image)
     return !((image->u16Width | image->u16Height | image->azu16Stride[0]) & 1);
 }
 
-static MI_S32 resize_planar(const MI_IVE_Image_t *src, const MI_IVE_Image_t *dst, int planes, int area)
+static MI_S32 resize_planar(const MI_IVE_Image_t *src, const MI_IVE_Image_t *dst, int planes)
 {
     MI_S32 ret = MVE_OK;
     int    i;
 
     for (i = 0; !ret && i < planes; i++)
     {
-        struct plane p = describe_plane(src, dst, i, 1, area);
+        struct plane p = describe_plane(src, dst, i, 1);
 
         ret = resize_plane(&p);
     }
     return ret;
 }
 
-static MI_S32 resize_package(const MI_IVE_Image_t *src, const MI_IVE_Image_t *dst, int area)
+static MI_S32 resize_package(const MI_IVE_Image_t *src, const MI_IVE_Image_t *dst)
 {
-    struct plane p = describe_plane(src, dst, 0, 3, area);
+    struct plane p = describe_plane(src, dst, 0, 3);
 
     p.src_stride *= p.channels;
     p.dst_stride *= p.channels;
     return resize_plane(&p);
 }
 
-static MI_S32 resize_yuv420sp(const MI_IVE_Image_t *src, const MI_IVE_Image_t *dst, int area)
+static MI_S32 resize_yuv420sp(const MI_IVE_Image_t *src, const MI_IVE_Image_t *dst)
 {
-    struct plane chroma = describe_plane(src, dst, 1, 2, area);
+    struct plane chroma = describe_plane(src, dst, 1, 2);
     MI_S32       ret;
 
     if (!is_even(src) || !is_even(dst))
@@ -271,7 +212,7 @@ static MI_S32 resize_yuv420sp(const MI_IVE_Image_t *src, const MI_IVE_Image_t *d
         MVE_LOG("width, height and stride of a YUV420SP image must be even");
         return MVE_ERR_ILLEGAL_PARAM;
     }
-    ret = resize_planar(src, dst, 1, area);
+    ret = resize_planar(src, dst, 1);
     if (ret)
         return ret;
     chroma.src_width /= 2;
@@ -283,33 +224,29 @@ static MI_S32 resize_yuv420sp(const MI_IVE_Image_t *src, const MI_IVE_Image_t *d
 
 static MI_S32 resize(const MI_IVE_Image_t *src, const MI_IVE_Image_t *dst, const MVE_IVE_ResizeCtrl_t *ctrl)
 {
-    int area;
-
     if (!src || !dst || !ctrl)
         return MVE_ERR_NOT_ALLOCATED;
-    if (!RESIZE_KNOWN_METHOD(ctrl))
-        return MVE_ERR_ILLEGAL_PARAM;
-    area = RESIZE_BY_AREA(ctrl);
-    if (area && (dst->u16Width > src->u16Width || dst->u16Height > src->u16Height))
-    {
-        MVE_LOG("%dx%d can't be enlarged to %dx%d by area", src->u16Width, src->u16Height, dst->u16Width, dst->u16Height);
-        return MVE_ERR_ILLEGAL_PARAM;
-    }
     if (src->azu16Stride[0] < src->u16Width || dst->azu16Stride[0] < dst->u16Width)
     {
         MVE_LOG("image stride is smaller than image width");
         return MVE_ERR_ILLEGAL_PARAM;
     }
+#ifdef CHIP_IFADO
+    if ((MI_U32)ctrl->eResizeMethod >= E_MI_IVE_RESIZE_METHOD_MAX)
+        return MVE_ERR_ILLEGAL_PARAM;
+    if (ctrl->eResizeMethod == E_MI_IVE_RESIZE_METHOD_AREA)
+        return mve_resize_area(src, dst, ctrl->eMode);
+#endif
     switch (ctrl->eMode)
     {
     case E_MI_IVE_RESIZE_TYPE_U8C1:
-        return resize_planar(src, dst, 1, area);
+        return resize_planar(src, dst, 1);
     case E_MI_IVE_RESIZE_TYPE_U8C3_PLANAR:
-        return resize_planar(src, dst, 3, area);
+        return resize_planar(src, dst, 3);
     case E_MI_IVE_RESIZE_TYPE_U8C3_PACKAGE:
-        return resize_package(src, dst, area);
+        return resize_package(src, dst);
     case E_MI_IVE_RESIZE_TYPE_YUV420SP:
-        return resize_yuv420sp(src, dst, area);
+        return resize_yuv420sp(src, dst);
     default:
         MVE_LOG("resize mode %d is not supported", ctrl->eMode);
         return MVE_ERR_ILLEGAL_PARAM;

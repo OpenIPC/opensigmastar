@@ -1,3 +1,4 @@
+#include <linux/module.h>
 #include <linux/fs.h>
 #include <linux/list.h>
 #include <linux/miscdevice.h>
@@ -218,6 +219,7 @@ unsigned int isp_fe_poll(struct file *fp, poll_table *wait)
 
 struct file_operations isp_fe_fops =
 {
+    .owner = THIS_MODULE,
     .read = isp_fe_fread,
     .poll = isp_fe_poll,
     .open = isp_fe_open,
@@ -226,6 +228,7 @@ struct file_operations isp_fe_fops =
 
 struct file_operations isp_fe_fops_1 =
 {
+    .owner = THIS_MODULE,
     .read = isp_fe_fread,
     .poll = isp_fe_poll,
     .open = isp_fe_open1,
@@ -461,6 +464,7 @@ unsigned int IspMid_CusApi_poll(struct file *fp, poll_table *wait)
 
 struct file_operations ispmid_cusapi_fops =
 {
+    .owner = THIS_MODULE,
     .read = IspMid_CusApi_fread,
     .write = IspMid_CusApi_fwrite,
     .poll = IspMid_CusApi_poll,

@@ -52,6 +52,17 @@ static inline void fastFree(void* ptr)
     }
 }
 
+static unsigned char* repeatColumn(const unsigned char* src, int srcstride, int srch, int channels)
+{
+    unsigned char* pair = (unsigned char*)CamOsMemAlloc(srch * channels * 2);
+    if (pair == NULL)
+        return NULL;
+
+    for (int i = 0; i < srch * channels * 2; i++)
+        pair[i] = src[i / (channels * 2) * srcstride + i % channels];
+    return pair;
+}
+
 extern "C"
 {
 int MVE_ResizeBilinearC3(const unsigned char* src, int srcstride, int srcw, int srch, unsigned char* dst, int stride, int w, int h)
@@ -66,6 +77,19 @@ int MVE_ResizeBilinearC3(const unsigned char* src, int srcstride, int srcw, int 
     int* buf = (int*)CamOsMemAlloc((w + h + w + h) * sizeof(int));
     if (buf == NULL)
         return MVE_RESIZE_MALLOC_ERROR;
+
+    unsigned char* pair = NULL;
+    if (srcw == 1)
+    {
+        pair = repeatColumn(src, srcstride, srch, 3);
+        if (pair == NULL)
+        {
+            CamOsMemRelease(buf);
+            return MVE_RESIZE_MALLOC_ERROR;
+        }
+        src = pair;
+        srcstride = 6;
+    }
 
     int* xofs = buf;     //new int[w];
     int* yofs = buf + w; //new int[h];
@@ -93,7 +117,7 @@ int MVE_ResizeBilinearC3(const unsigned char* src, int srcstride, int srcw, int 
         }
         if (sx >= srcw - 1)
         {
-            sx = srcw - 2;
+            sx = MVE_MAX(srcw - 2, 0);
             fx = 1.f;
         }
 
@@ -138,7 +162,13 @@ int MVE_ResizeBilinearC3(const unsigned char* src, int srcstride, int srcw, int 
     short* rows0 = (short*)fastMalloc((w * 3 + 1) * 2u);
     short* rows1 = (short*)fastMalloc((w * 3 + 1) * 2u);
     if (rows0 == NULL || rows1 == NULL)
+    {
+        fastFree(rows0);
+        fastFree(rows1);
+        CamOsMemRelease(pair);
+        CamOsMemRelease(buf);
         return MVE_RESIZE_MALLOC_ERROR;
+    }
 
     int prev_sy1 = -2;
 
@@ -376,6 +406,7 @@ int MVE_ResizeBilinearC3(const unsigned char* src, int srcstride, int srcw, int 
 
     fastFree(rows0);
     fastFree(rows1);
+    CamOsMemRelease(pair);
     CamOsMemRelease(buf);
 
     return 0;
@@ -393,6 +424,19 @@ int MVE_ResizeBilinearC2(const unsigned char* src, int srcstride, int srcw, int 
     int* buf = (int*)CamOsMemAlloc((w + h + w + h) * sizeof(int));
     if (buf == NULL)
         return MVE_RESIZE_MALLOC_ERROR;
+
+    unsigned char* pair = NULL;
+    if (srcw == 1)
+    {
+        pair = repeatColumn(src, srcstride, srch, 2);
+        if (pair == NULL)
+        {
+            CamOsMemRelease(buf);
+            return MVE_RESIZE_MALLOC_ERROR;
+        }
+        src = pair;
+        srcstride = 4;
+    }
 
     int* xofs = buf;     //new int[w];
     int* yofs = buf + w; //new int[h];
@@ -420,7 +464,7 @@ int MVE_ResizeBilinearC2(const unsigned char* src, int srcstride, int srcw, int 
         }
         if (sx >= srcw - 1)
         {
-            sx = srcw - 2;
+            sx = MVE_MAX(srcw - 2, 0);
             fx = 1.f;
         }
 
@@ -465,7 +509,13 @@ int MVE_ResizeBilinearC2(const unsigned char* src, int srcstride, int srcw, int 
     short* rows0 = (short*)fastMalloc((w * 2 + 2) * 2u);
     short* rows1 = (short*)fastMalloc((w * 2 + 2) * 2u);
     if (rows0 == NULL || rows1 == NULL)
+    {
+        fastFree(rows0);
+        fastFree(rows1);
+        CamOsMemRelease(pair);
+        CamOsMemRelease(buf);
         return MVE_RESIZE_MALLOC_ERROR;
+    }
 
     int prev_sy1 = -2;
 
@@ -692,6 +742,7 @@ int MVE_ResizeBilinearC2(const unsigned char* src, int srcstride, int srcw, int 
 
     fastFree(rows0);
     fastFree(rows1);
+    CamOsMemRelease(pair);
     CamOsMemRelease(buf);
 
     return 0;
@@ -709,6 +760,19 @@ int MVE_ResizeBilinearC1(const unsigned char* src, int srcstride, int srcw, int 
     int* buf = (int*)CamOsMemAlloc((w + h + w + h) * sizeof(int));
     if (buf == NULL)
         return MVE_RESIZE_MALLOC_ERROR;
+
+    unsigned char* pair = NULL;
+    if (srcw == 1)
+    {
+        pair = repeatColumn(src, srcstride, srch, 1);
+        if (pair == NULL)
+        {
+            CamOsMemRelease(buf);
+            return MVE_RESIZE_MALLOC_ERROR;
+        }
+        src = pair;
+        srcstride = 2;
+    }
 
     int* xofs = buf;     //new int[w];
     int* yofs = buf + w; //new int[h];
@@ -736,7 +800,7 @@ int MVE_ResizeBilinearC1(const unsigned char* src, int srcstride, int srcw, int 
         }
         if (sx >= srcw - 1)
         {
-            sx = srcw - 2;
+            sx = MVE_MAX(srcw - 2, 0);
             fx = 1.f;
         }
 
@@ -781,7 +845,13 @@ int MVE_ResizeBilinearC1(const unsigned char* src, int srcstride, int srcw, int 
     short* rows0 = (short*)fastMalloc((w) * 2u);
     short* rows1 = (short*)fastMalloc((w) * 2u);
     if (rows0 == NULL || rows1 == NULL)
+    {
+        fastFree(rows0);
+        fastFree(rows1);
+        CamOsMemRelease(pair);
+        CamOsMemRelease(buf);
         return MVE_RESIZE_MALLOC_ERROR;
+    }
 
     int prev_sy1 = -2;
 
@@ -953,6 +1023,7 @@ int MVE_ResizeBilinearC1(const unsigned char* src, int srcstride, int srcw, int 
 
     fastFree(rows0);
     fastFree(rows1);
+    CamOsMemRelease(pair);
     CamOsMemRelease(buf);
 
     return 0;

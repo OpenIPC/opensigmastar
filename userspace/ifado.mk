@@ -9,7 +9,7 @@ IFADO_LIBS := $(sort $(addprefix libmi_,common sys sensor vif isp scl rgn venc a
 	libcus3a libispalgo libcam_os_wrapper libcam_fs_wrapper $(IFADO_AUDIO) $(IFADO_VISION) libg711 libg726)
 
 IFADO_CFLAGS := -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -mthumb -O2 -ffunction-sections -fdata-sections \
-	-fPIC -DPIC -Wall -D_GNU_SOURCE -DCAM_OS_LINUX_USER -DMI_FD_TABLE_SIZE=46 -DMI_SYSCALL_CHECK_PID=TRUE
+	-fPIC -DPIC -Wall -D_GNU_SOURCE -DCAM_OS_LINUX_USER -DCHIP_IFADO -DMI_FD_TABLE_SIZE=46 -DMI_SYSCALL_CHECK_PID=TRUE
 IFADO_LDFLAGS := -shared -static-libgcc -Wl,--exclude-libs,libgcc.a:libgcc_eh.a -Wl,--hash-style=gnu -Wl,--gc-sections
 
 ifado_src = $(wildcard $(IFADO)/$(1)/*.c) \
@@ -32,12 +32,14 @@ $(call ifado_needs,$(call ifado_uses,'CamOs[A-Z]\|mi_syscall.h',libcam_os_wrappe
 IFADO_CFLAGS_libcam_os_wrapper := -Wno-sync-nand -funwind-tables -fstack-protector -DSIGMASTAR_MODULE_VERSION=OpenIPC
 IFADO_CFLAGS_libcam_fs_wrapper := -fstack-protector -iquote $(IFADO_BASE)/libcam_os_wrapper \
 	-DSIGMASTAR_MODULE_VERSION=OpenIPC
-IFADO_CFLAGS_libispalgo := -O3 -DISPALGO_IFADO -I$(IFADO)/libcus3a -I$(IFADO_BASE)/libcus3a
+IFADO_CFLAGS_libispalgo := -O3 -I$(IFADO)/libcus3a -I$(IFADO_BASE)/libcus3a \
+	$(addprefix -include $(IFADO_INC)/isp/,mi_isp_af_datatype.h ifado/mi_isp_hw_dep_datatype.h \
+	mi_isp_ae_datatype.h mi_isp_awb_datatype.h mi_isp_cus3a_api.h) -include $(IFADO)/libcus3a/isp_3a_if.h
 IFADO_LIBS_libispalgo := -lm
 $(call ifado_needs,libmi_ipu,libcam_fs_wrapper)
-IFADO_CFLAGS_libmi_ive := -fvisibility=hidden -DIVE_RETURN_OWNER -DIVE_METHODS
+IFADO_CFLAGS_libmi_ive := -fvisibility=hidden
 IFADO_LIBS_libmi_ive := -lm
-IFADO_CFLAGS_libmi_iqserver := -DIQSERVER_ISP_TYPES -DIQSERVER_CHIP='"IFADO"' -DIQSERVER_CHIP_ID=ID_CHIP_IFADO -DIQSERVER_VENC_CHN_NUM=8
+IFADO_CFLAGS_libmi_iqserver := -include $(IFADO_INC)/mi_sys.h -DIQSERVER_CHIP='"IFADO"' -DIQSERVER_CHIP_ID=ID_CHIP_IFADO -DIQSERVER_VENC_CHN_NUM=8
 IFADO_CFLAGS_libmi_isp := -I$(IFADO)/libcus3a -I$(IFADO_BASE)/libcus3a
 
 $(foreach l,$(IFADO_AUDIO) $(IFADO_VISION) libg711 libg726,$(eval IFADO_CFLAGS_$(l) := -O3))

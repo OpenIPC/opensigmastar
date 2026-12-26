@@ -74,13 +74,4 @@ struct MI_SCL_StretchBuff_s
 
 typedef struct MI_SCL_StretchBuff_s MI_SCL_StretchBuff_t;
 
-typedef struct MI_SCL_StretchBuffOsd_s
-{
-    MI_SCL_DirectBuf_t stSrcBuf;
-    MI_SYS_WindowRect_t stSrcCrop;
-    MI_SCL_DirectBuf_t stDstBuf;
-    MI_SCL_DirectOsdBuf_t stDstOsdBuf;
-    MI_SCL_FilterType_e eFilterType;
-} MI_SCL_StretchBuffOsd_t;
-
 #endif

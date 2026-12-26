@@ -2,7 +2,7 @@
 #define _ISP_CUS3A_IF_PRIVATE_H_
 
 #include "mi_isp_cus3a_api.h"
-#include "mi_isp_general.h"
+#include "../libmi_isp/isp_api_call.h"
 #include "isp_cus3a_if.h"
 #include "mi_sys_datatype.h"
 
