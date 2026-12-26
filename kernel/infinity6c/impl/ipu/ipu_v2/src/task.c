@@ -622,7 +622,7 @@ static inline void _MI_IPU_ResumeTaskEntity(MI_U32 u32DevId)
     MI_IPU_DevInfo_t *pstDevInfo = &pgstDrvStruct->stDevInfo;
 
     CAM_OS_WRITE_ONCE(pstDevInfo->abResumeTask[u32DevId], FALSE);
-    _MI_IPU_Resume_UpdateVariable(u32DevId);
+    CamOsTsemUp(&pgstDrvStruct->stCoreSem.astResumeSem[u32DevId]);
 }
 
 static void _MI_IPU_Suspend_IpuTask(MI_U32 u32DevId)
@@ -1583,7 +1583,7 @@ next_task:
         {
             _MI_IPU_Need_ResumeTaskEntity(u32Choose);
             _MI_IPU_Resume_UpdateVariable(u32Choose);
-            _MI_IPU_Suspend_UpdateVariable(u32Choose);
+            CamOsTsemDown(&pgstDrvStruct->stCoreSem.astResumeSem[u32Choose]);
         }
         if (s32QueueStatus & CORE_STAT_OFFLINE)
         {

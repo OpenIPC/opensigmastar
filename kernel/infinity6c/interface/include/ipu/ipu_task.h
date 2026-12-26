@@ -305,6 +305,7 @@ typedef struct
 typedef struct
 {
     CamOsTsem_t astVariablesem[1];
+    CamOsTsem_t astResumeSem[1];
     CamOsTsem_t astTaskSem[1];
 } MI_IPU_CoreSem_t;
 

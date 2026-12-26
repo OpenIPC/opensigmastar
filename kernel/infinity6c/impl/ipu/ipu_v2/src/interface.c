@@ -1752,6 +1752,7 @@ MI_S32 MI_IPU_Init(ipu_dev_t **ppstIpuDev, IPU_Task_Struct_t **ppastTaskStruct, 
     for (i = 0; i < 1; i++)
     {
         CamOsTsemInit(&stDrvStruct.stCoreSem.astVariablesem[i], 0);
+        CamOsTsemInit(&stDrvStruct.stCoreSem.astResumeSem[i], 0);
         CamOsTsemInit(&stDrvStruct.stCoreSem.astTaskSem[i], 0);
     }
 
