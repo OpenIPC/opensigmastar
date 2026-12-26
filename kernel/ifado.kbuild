@@ -1,12 +1,9 @@
 # ifado (SSC373, SSC375): mi.ko, mi_ipu.ko and mi_debug.ko from source
-#
-# IFADO_STOCK=<sstar_mi.ko of a stock firmware> links the sources over that module, for tests.
-# The stock module has its own IPU driver, so mi_ipu.ko is not built then.
 
 IFD := ifado
 SS := $(srctree)/drivers/sstar
 
-IFD_ALL := $(patsubst $(src)/%.c,%.o,$(shell find $(src)/$(IFD) -name "*.c" ! -name stock_export.c | LC_ALL=C sort))
+IFD_ALL := $(patsubst $(src)/%.c,%.o,$(shell find $(src)/$(IFD) -name "*.c" | LC_ALL=C sort))
 IFD_IPU := $(filter $(IFD)/impl/ipu/% $(IFD)/interface/src/ipu/% $(IFD)/linux/init/ipu/%,$(IFD_ALL))
 IFD_DBG := $(filter $(IFD)/impl/debug/% $(IFD)/interface/src/debug/% $(IFD)/linux/init/debug/%,$(IFD_ALL))
 IFD_SRC := $(filter-out $(IFD_IPU) $(IFD_DBG),$(IFD_ALL))
@@ -21,7 +18,6 @@ $(foreach o,$(filter $(IFD)/linux/%,$(IFD_ALL)),$(eval CFLAGS_REMOVE_$(o) += -fn
 
 obj-m += mi.o
 
-ifeq ($(IFADO_STOCK),)
 mi-y := $(IFD_SRC)
 ifneq ($(IFD_IPU),)
 obj-m += mi_ipu.o
@@ -30,24 +26,4 @@ endif
 ifneq ($(IFD_DBG),)
 obj-m += mi_debug.o
 mi_debug-y := $(IFD_DBG)
-endif
-else
-IFD_OVER := $(filter-out $(IFD_DBG),$(IFD_ALL))
-ccflags-y += -D__DISABLE_EXPORTS -DIFADO_STOCK
-CFLAGS_REMOVE_$(IFD)/linux/export.o := -D__DISABLE_EXPORTS
-mi-y := $(IFD_OVER) $(IFD)/stock_export.o $(IFD)/stock.o
-CFLAGS_REMOVE_$(IFD)/stock_export.o := -D__DISABLE_EXPORTS
-
-quiet_cmd_ifd_stock = WEAKEN  $@
-      cmd_ifd_stock = sh $(src)/../scripts/stock-over.sh $(NM) $(OBJCOPY) $(IFADO_STOCK) $@ $(filter %.o,$^)
-$(obj)/$(IFD)/stock.o: $(IFADO_STOCK) $(src)/../scripts/stock-over.sh $(addprefix $(obj)/,$(IFD_OVER)) FORCE
-	$(call if_changed,ifd_stock)
-
-quiet_cmd_ifd_export = EXPORT  $@
-      cmd_ifd_export = { echo '\#include <linux/export.h>'; \
-	$(READELF) -rW $(IFADO_STOCK) | awk '/^Relocation/ { t = /rel__ksymtab./ } t && $$1 ~ /^[0-9a-f]+$$/ && $$NF != "__ksymtab_strings" { print "extern int " $$NF "; EXPORT_SYMBOL(" $$NF ");" }' \
-	| grep -vF "$$(echo ';;'; sed -n 's/^EXPORT_SYMBOL/; EXPORT_SYMBOL/p' $(src)/$(IFD)/linux/export.c 2>/dev/null)"; } > $@
-$(obj)/$(IFD)/stock_export.c: $(IFADO_STOCK) FORCE
-	$(call if_changed,ifd_export)
-targets += $(IFD)/stock.o $(IFD)/stock_export.c
 endif

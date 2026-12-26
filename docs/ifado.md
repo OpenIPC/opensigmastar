@@ -117,10 +117,6 @@ make -C userspace CHIPARCH=ifado CROSS_COMPILE=arm-openipc-linux-musleabihf-
 The kernel tree must have SigmaStar's `drivers/sstar`. `mi.ko` for `ssc032a` and
 `ssc032b` is the same file.
 
-`IFADO_STOCK=<sstar_mi.ko>` links the source over a vendor module: a function
-that is missing in the source is then taken from there. It was used to test
-single parts and is for tests only. `mi_ipu.ko` and `mi_debug.ko` are not built then.
-
 `make -C userspace CHIPARCH=ifado … tests` builds small programs for streams,
 regions, sound, IVE and IPU.
 

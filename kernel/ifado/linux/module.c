@@ -1,12 +1,6 @@
 #include <linux/kernel.h>
 #include <linux/module.h>
 
-#ifdef IFADO_STOCK
-#define MI_MODULE_IPU(X) X(ipu)
-#else
-#define MI_MODULE_IPU(X)
-#endif
-
 #define MI_MODULES(X) \
     X(common)         \
     X(sys)            \
@@ -14,7 +8,6 @@
     X(aio)            \
     X(ai)             \
     X(ive)            \
-    MI_MODULE_IPU(X)  \
     X(vif)            \
     X(scl)            \
     X(isp)            \

@@ -1,4 +1,3 @@
-#ifndef IFADO_STOCK
 #include <linux/module.h>
 
 int  ipu_mod_init(void);
@@ -20,4 +19,3 @@ module_init(mi_ipu_init);
 module_exit(mi_ipu_exit);
 MODULE_DESCRIPTION("SigmaStar Ifado neural network driver, rebuilt from the vendor's binary");
 MODULE_LICENSE("GPL");
-#endif
