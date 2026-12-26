@@ -34,6 +34,7 @@
 #define E_IPU_ERR_CHN_NOT_EXIST    3
 #define E_IPU_ERR_NO_MEMORY        4
 #define E_IPU_ERR_INTER_PROCESS    5
+#define E_IPU_ERR_TENSOR_ADDR      6
 #define E_IPU_ERR_INVALID_TENSOR   12
 #define E_IPU_ERR_MAP_FAILED       13
 #define E_IPU_ERR_DEV_NOT_LOCKED   21
@@ -45,6 +46,7 @@
 #define E_IPU_ERR_TASK_CNT         37
 #define E_IPU_ERR_BATCH_TYPE_NUM   38
 #define E_IPU_ERR_NO_RESET_IPU     42
+#define E_IPU_ERR_MODEL_ADDR       44
 #define E_IPU_ERR_VARIABLE_ADDR    45
 #define E_IPU_ERR_NOT_SHARED       59
 
@@ -608,6 +610,30 @@ MI_S32 MI_IPU_IMPL_SyncInterProcessRes(MI_IPU_SyncInterProcessRes_t *pstSyncRes)
     return 1;
 }
 
+static MI_BOOL _MI_IPU_IsMmaRange(MI_U32 u32Addr, MI_U32 u32Size)
+{
+    return g_mi_sys_internal_apis.mi_sys_PhyAddrIsInMmaHeapRange((MI_PHY)u32Addr << 4, max(1U, u32Size));
+}
+
+static MI_S32 _MI_IPU_CheckModelAddr(MI_IPU_Model_Info_t *pstInfo)
+{
+    MI_U32 i;
+
+    if (!_MI_IPU_IsMmaRange(pstInfo->u32ModelPhyAddr, pstInfo->u32ModelSize)
+        || (pstInfo->u32SwdispDataSize && !_MI_IPU_IsMmaRange(pstInfo->u32SwdispDataPhyAddr, pstInfo->u32SwdispDataSize))
+        || (pstInfo->u32IpuFwPhyAddrExt && !_MI_IPU_IsMmaRange(pstInfo->u32IpuFwPhyAddrExt, pstInfo->u32IpuFwSize)))
+        return -1;
+
+    for (i = 0; i < pstInfo->u32TotalBatchTypes; i++)
+    {
+        if (!_MI_IPU_IsMmaRange(pstInfo->au32OfflineCmdAddr[i], pstInfo->au32OfflineCmdSize[i])
+            || (pstInfo->au32MmuCfgSize[i] && !_MI_IPU_IsMmaRange(pstInfo->au32MmuCfgAddr[i], pstInfo->au32MmuCfgSize[i])))
+            return -1;
+    }
+
+    return 0;
+}
+
 MI_S32 MI_IPU_IMPL_CreateCHN(MI_IPU_Model_Info_t *pstInfo, pid_t tgid)
 {
     MI_U32                   u32ChnId = pstInfo->u8ChnId;
@@ -624,6 +650,12 @@ MI_S32 MI_IPU_IMPL_CreateCHN(MI_IPU_Model_Info_t *pstInfo, pid_t tgid)
     {
         CamOsPrintf("channel%u has too many batch types: %u\n", u32ChnId, pstInfo->u32TotalBatchTypes);
         return E_IPU_ERR_BATCH_TYPE_NUM;
+    }
+
+    if (_MI_IPU_CheckModelAddr(pstInfo))
+    {
+        CamOsPrintf("channel%u: the model or its commands are outside of the MMA heaps\n", u32ChnId);
+        return E_IPU_ERR_MODEL_ADDR;
     }
 
     pstCHN = CamOsMemCalloc(1, sizeof(MI_IPU_Drv_CHN_t));
@@ -838,6 +870,23 @@ static MI_S32 _MI_IPU_CheckTensorCount(MI_IPU_InOutTensorVector_t *pstVector)
     return 0;
 }
 
+static MI_S32 _MI_IPU_CheckTensorAddr(MI_IPU_InOutTensorVector_t *pstVector)
+{
+    MI_U32 i;
+
+    for (i = 0; i < pstVector->u32TotalInputTensors + pstVector->u32TotalOutputTensors; i++)
+    {
+        if (!_MI_IPU_IsMmaRange(pstVector->pstArrayTensors[i].u32PhyTensorAddr, pstVector->pstArrayTensors[i].u32TensorSize))
+        {
+            CamOsPrintf("Error: tensor %u is outside of the MMA heaps: %llx, %u\n", i, (MI_PHY)pstVector->pstArrayTensors[i].u32PhyTensorAddr << 4,
+                        pstVector->pstArrayTensors[i].u32TensorSize);
+            return E_IPU_ERR_TENSOR_ADDR;
+        }
+    }
+
+    return 0;
+}
+
 MI_S32 MI_IPU_IMPL_Invoke(MI_IPU_InOutTensorVector_t *pstVector)
 {
     MI_IPU_TensorInternal_t    astTensors[IPU_TENSOR_MAX];
@@ -929,6 +978,8 @@ MI_S32 MI_IPU_IMPL_Invoke(MI_IPU_InOutTensorVector_t *pstVector)
 
     CamOsRwsemDownRead(&stDrvStruct.astChnResRWsem[pstVector->u32Chn]);
     s32Ret = _MI_IPU_CheckChannel(pstVector->u32Chn);
+    if (!s32Ret)
+        s32Ret = _MI_IPU_CheckTensorAddr(&stVector);
     if (!s32Ret)
     {
         s32Ret                   = MI_IPU_PostTask(&stVector, pstInvoke, stDrvStruct.pastCHN[pstVector->u32Chn]);
