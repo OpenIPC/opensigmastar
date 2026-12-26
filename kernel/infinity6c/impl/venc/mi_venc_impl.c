@@ -8771,7 +8771,10 @@ RELEASE:
     CamOsAtomicDecReturn(&pstChnRes->stAtomTaskCnt);
     CamOsAtomicDecReturn(&pstDevRes->stAtomTaskCnt);
     CamOsTimerDeleteSync(&pstTaskInfo->monitor_timer);
-    _MI_VENC_IMPL_EncodeTimeRecordEnd(pstTaskInfo);
+    if (E_MI_VENC_BUFSTATE_DONE == pstTaskInfo->eBufState)
+    {
+        _MI_VENC_IMPL_EncodeTimeRecordEnd(pstTaskInfo);
+    }
     _MI_VENC_IMPL_PutTaskInfo(pstChnRes, pstTaskInfo);
 
     for (index = 0; index < VENC_CUST_MAP_NUM; index++)
