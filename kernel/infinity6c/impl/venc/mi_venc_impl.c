@@ -12863,6 +12863,8 @@ static inline MI_S32 _MI_VENC_IMPL_DeinitDevInChannel(MI_U32 u32DevId)
 
 void MI_VENC_IMPL_DeInit(void)
 {
+    MI_U32 i;
+
     DBG_ENTER(15689, "\n");
 
     CamOsTsemDown(&g_stModRes.semLock);
@@ -12871,6 +12873,15 @@ void MI_VENC_IMPL_DeInit(void)
     {
         CamOsTsemUp(&g_stModRes.semLock);
         return;
+    }
+    for (i = 0; i < E_MI_VENC_DEV_ID_MAX; i++)
+    {
+        if (g_stModRes.u32InitDev[i])
+        {
+            DBG_ERR(15697, "dev%u is still in use, the module stays loaded\n", i);
+            __module_get(THIS_MODULE);
+            break;
+        }
     }
     CamOsTsemUp(&g_stModRes.semLock);
     printk(KERN_NOTICE "[MI_VENC] DeInit\n");
