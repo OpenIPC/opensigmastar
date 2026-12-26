@@ -191,6 +191,7 @@ Locations are relative to `kernel/ifado/`.
 | C | fixed | impl/venc/hal_common/drv/jpe/sstar_v3/drv_jpe_marker.c, DrvJpeMarkerEncHeader and _DrvJpeMarkerAlloc | Two error messages print a pointer where a number belongs | Arguments corrected |
 | A | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_DestroyChn` | A channel cannot be destroyed while the application holds one of its pictures. The library has then already removed their memory from the program, and later recordings of the same process get no pictures. | a stop still returns "busy" while pictures are held |
 | A | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_StartRecvPicEx` | A stop that ends with "busy" has already switched off the ports of the channel, but the channel still counts as started. The next start does nothing and no more pictures come. |  |
+| B | fixed | `impl/venc/mi_venc_impl.c` StopRecvPic, DestroyChn, `impl/venc/mi_venc_core.c` `_MI_VENC_CORE_StopMiDevice` | The waits for a running picture end at once when a signal is pending, as after `kill -9`, so their time limits do not hold. | no device stayed behind because of this in QEMU, also not with an encoder that never finishes |
 
 ## SYS
 

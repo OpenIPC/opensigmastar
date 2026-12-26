@@ -1051,7 +1051,7 @@ MI_S32 MI_VENC_IMPL_DestroyChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
             s32Ret = _MI_VENC_IMPL_StopRecvPic(VeDev, VeChn, NULL, TRUE);
             if (s32Ret == MI_ERR_VENC_BUSY)
             {
-                CamOsMsSleepInterruptible(10);
+                CamOsMsSleep(10);
             }
             else
             {
@@ -1490,7 +1490,7 @@ static MI_S32 _MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI
                 return MI_ERR_VENC_BUSY;
             }
             u32CheckTime += 100;
-            CamOsMsSleepInterruptible(100);
+            CamOsMsSleep(100);
             if (u32CheckTime >= 2000)
             {
                 DBG_WRN(1614, "Dev%u Chn%d stop failed, BufPendingCnt:%u StreamCnt:%u WorkingTask:%u\n", VeDev, VeChn,

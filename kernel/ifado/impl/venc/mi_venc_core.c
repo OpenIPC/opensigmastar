@@ -3389,7 +3389,7 @@ static MI_S32 _MI_VENC_CORE_StopMiDevice(MI_U32 u32DevId)
                 break;
             }
             DBG_ERR(4343, "Sleep 1000\n");
-            CamOsMsSleepInterruptible(1000);
+            CamOsMsSleep(1000);
         }
         if (!u32Retry)
         {
