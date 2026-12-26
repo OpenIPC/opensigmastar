@@ -121,6 +121,11 @@ modules and with the libraries they need. What worked there, without an error:
 - the image operations of `mi_ive`: 0 differences from a calculation on the
   processor, except `Add` (off by one) and a few pixels of `ThreshU16`;
   SigmaStar's library differs in more of the operations
+- the neural network unit with the SDK's seven models (face and licence plate
+  detection and recognition): the same results as SigmaStar's modules and
+  libraries, at the same speed, also after `kill -9` in the middle of a
+  calculation. Models have to be converted for this chip (they begin with
+  `IG02`); those for infinity6c (`SGSI`) are refused
 - stopping and starting single streams, `kill -9` while recording, unloading
   and loading the modules, light sleep, also while recording
 
@@ -142,8 +147,6 @@ Two things are needed on this chip, with SigmaStar's modules too:
 
 ## Not verified
 
-- the neural network unit with a real model; only its errors and the handling of
-  channels ran on the camera
 - the display, the frame buffer and the virtual display: the camera has none
 - how sound recorded and played with these modules sounds
 - deep sleep with these modules
