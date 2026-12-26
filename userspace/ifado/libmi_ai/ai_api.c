@@ -785,6 +785,7 @@ MI_S32 MI_AI_DisableChnGroup(MI_AUDIO_DEV AiDevId, MI_U8 u8ChnGrpId)
                 DBG_WRN("MI AI device %d ChnGrp %d, buf seq[%llx], buf handle[%lx], buf vir addr[%p].\n", u16DevId,
                         u8ChnGrpId, pRecordBuf->u64BufSeq, (unsigned long)pRecordBuf->bufHandle,
                         pRecordBuf->pBufVirAddr);
+                MI_SYS_ChnOutputPortPutBuf(pRecordBuf->bufHandle);
                 CAM_OS_LIST_DEL(&pRecordBuf->bufListEntry);
                 CamOsMemRelease(pRecordBuf);
             }
