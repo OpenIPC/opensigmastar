@@ -2914,9 +2914,8 @@ int MI_VIF_IMPL_Query(u32 arg0, int arg1, u8 *arg2)
 
 	if (ret != 0) {
 		*(u32 *)(arg2 + 0x10) = 0;
-		printk("[%s][%s][%d]Case %s BUG ON!!!\n",
-		       MI_VIF_IMPL_C_FILE, "MI_VIF_IMPL_Query", 0x6b3, "1");
-		BUG();
+		/* Vendor bug, fixed: this was a BUG(). */
+		return 0xa006200c;
 	}
 
 	*(u32 *)(arg2 + 0x10) = stat.w[0];

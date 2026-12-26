@@ -1430,8 +1430,8 @@ u32 MI_RGN_IMPL_SetBitMap(u32 handle, u32 *bitmap)
 		if (RGN_BITMAP_LOG_ENABLED(name, 0))
 			MI_SYS_LOG_IMPL_PrintLog("\033[1;31m[MI ERR ]: %s[%d]: Err format!!\n\033[0m",
 						 name, 0x557);
-		printk("[%s][%s][%d]Case %s BUG ON!!!\n", file, name, 0x557, "TRUE");
-		BUG();
+		/* Vendor bug, fixed: this was a BUG(). */
+		goto unlock;
 	}
 	if (height < *(u16 *)(((u8 *)((char *)mi_rgn_bss + 0x2210)) + 0x1a) ||
 	    height > *(u16 *)(((u8 *)((char *)mi_rgn_bss + 0x2210)) + 0x1e)) {

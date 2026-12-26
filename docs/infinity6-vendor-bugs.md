@@ -11,7 +11,7 @@ The module tables are taken from the "Vendor bug" comments in
 function the comment belongs to. The bugs are not rated by severity, and most
 of the fixed failure paths have not been run.
 
-Totals for the modules: fixed 418, open 68.
+Totals for the modules: fixed 432, open 68.
 
 ## mhal
 
@@ -251,6 +251,7 @@ Totals for the modules: fixed 418, open 68.
 | fixed | `mstar_ispmid_remove` | `isp_fe`, `ispmid_cusapi`, `ispmid0` and its link stayed |
 | fixed | `csi_remove` | the device was destroyed by a device number it does not have, and one register bank stayed mapped |
 | fixed | `mhal`, all registrations | what other modules register (the VPE allocators, the VIF callback, the sensor driver) stayed after they were removed, and a second registration was refused; the next call went into unloaded code |
+| fixed | `rgn_exit`, `RgnSysfsDeInit` | nothing called it, so the region device stayed once overlays had been used, and the kernel crashed when they were used after the module was loaded again; its device number stayed taken too |
 
 ## mi_common
 
@@ -376,6 +377,7 @@ Totals for the modules: fixed 418, open 68.
 | Status | Location | Problem |
 |---|---|---|
 | fixed | `_MI_SHADOW_OnHelp` | each line of the dump was the format string |
+| fixed | `MI_SHADOW_IMPL_SetChannelStatus`, `_MI_SHADOW_IMPL_GetPortBuf` | the channel number was not checked against the number of channels |
 
 ## mi_divp
 
@@ -408,6 +410,7 @@ Totals for the modules: fixed 418, open 68.
 | fixed | `MI_VIF_IMPL_DeInit` | port 1 was flushed according to the enable flag of port 0 (+0x18, not +0x98) |
 | fixed | `MI_VIF_IMPL_Query` | the HAL looks the channel up in a table that only has entries for 0 and 1, and any other channel made it follow a NULL pointer |
 | fixed | `MI_VIF_IMPL_SetDev2SnrPadMux` | a failed copy_from_user() was only logged, and the zero-filled entries were still stored and applied; count was not checked against the four devices, so a larger count wrote past the device records |
+| fixed | `MI_VIF_IMPL_Query` | a refusal by the HAL ended in BUG() |
 
 ## mi_vpe
 
@@ -447,6 +450,7 @@ Totals for the modules: fixed 418, open 68.
 | fixed | `_MI_RGN_IMPL_DumpFrontBufToFile` | a long directory name overran the buffer |
 | fixed | `_MI_RGN_IMPL_DumpRgnBufToFile` | this error path leaked the path buffer |
 | fixed | `_MI_RGN_IMPL_DumpRgnBufToFile` | a long directory name overran the buffer |
+| fixed | `MI_RGN_IMPL_SetBitMap` | an unknown pixel format from the application ended in BUG() |
 
 ## mi_venc
 
@@ -551,6 +555,7 @@ Totals for the modules: fixed 418, open 68.
 | fixed | `MI_VENC_IMPL_SetRcPriority` | negative channels passed this signed test |
 | fixed | `MI_VENC_IMPL_GetRcPriority` | negative channels passed this signed test |
 | fixed | `MI_VENC_IMPL_GetChnDevid` | the channel was not checked at all |
+| fixed | `MI_VENC_IMPL_SetMaxStreamCnt` | only the function for other modules refused counts below 2 |
 
 ## mi_ai
 
@@ -558,12 +563,15 @@ Totals for the modules: fixed 418, open 68.
 |---|---|---|
 | fixed | `MI_AI_GetFrame` | with AED enabled and a sample rate or bit width it does not know, the block size is 0 and the AED loop never ended |
 | fixed | `_MI_AI_ProcDumpPcm` | a path longer than the buffer overran the stack |
+| fixed | `MI_AI_IMPL_Disable`, `DisableChn`, `SetExtAecChn`, `MuteChn` | device and channel numbers from the application were not checked, so a wrong one read or wrote outside the device table |
 
 ## mi_ao
 
 | Status | Location | Problem |
 |---|---|---|
 | fixed | `_MI_AO_ProcDumpPcm` | a path longer than the buffer overran the stack |
+| fixed | `MI_AO_IMPL_SendFrame` | a frame larger than the buffer overran it, and the device was read before its number was checked |
+| fixed | `MI_AO_IMPL_Disable`, `UpdateQueueStatus` | device and channel numbers were not checked |
 
 ## Libraries
 
@@ -610,3 +618,4 @@ modules run with SigmaStar's libraries too.
 | libmi_vif | `MI_VIF_Query` | the ioctl number lacks the read direction, so no result comes back |
 | libmi_vpe | `MI_VPE_GetChannelRegionLuma` | more than six regions overflow the request |
 | libmi_vpe | `MI_VPE_Free_IspDataBuf` | one byte of the buffer's address is sent. Needs `mi_vpe.ko` from this repository: with SigmaStar's, sending the whole address leads into a use after free in the driver |
+| libmi_rgn | `MI_RGN_Destroy`, `MI_RGN_DeInit` | the canvas stayed mapped, and a new region with the same handle got the old address |

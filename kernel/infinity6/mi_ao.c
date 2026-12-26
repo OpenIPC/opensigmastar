@@ -2821,6 +2821,11 @@ u32 MI_AO_IMPL_UpdateQueueStatus(int device, int channel, const u32 *status)
 {
 	u32 offset = (u32)device * 0x240 + (u32)channel * 0x1b0;
 
+	/* Vendor bug, fixed: the numbers were not checked. */
+	if ((u32)device > 3)
+		return 0xa0052001;
+	if (channel)
+		return 0xa0052002;
 	memcpy(((u8 *)((char *)mi_ao_bss + 0x210)) + offset + 0x1d0, status, 6 * sizeof(*status));
 	return 0;
 }
@@ -3138,6 +3143,9 @@ int _MI_AO_DeInit(void)
 
 u32 MI_AO_IMPL_Disable(u32 ao_dev_id)
 {
+	/* Vendor bug, fixed: the number was not checked. */
+	if (ao_dev_id > 3)
+		return 0xa0052001;
 	if (((u8 *)((char *)mi_ao_bss + 0x210))[ao_dev_id * 0x240] == 1)
 		return _MI_AO_IMPL_Disable(ao_dev_id);
 	return 0;
@@ -3439,25 +3447,6 @@ u32 MI_AO_IMPL_SendFrame(u32 ao_dev_id, u32 channel, u32 *frame)
 	int written;
 	u16 pcm_device = (u16)ao_dev_id;
 
-	/* The stock routine reads the device state before validating its ID. */
-	buffer = READ_ONCE(*(void **)(device + 0x208));
-	bit_width = READ_ONCE(*(u32 *)(device + 0xc));
-	if (bit_width == 0) {
-		sample_bytes = 2;
-	} else if (bit_width == 1) {
-		sample_bytes = 4;
-	} else {
-		if (MI_DEVICE_GetDebugLevel() ||
-		    MI_DEVICE_IsDebugFuncMatch(func) ||
-		    MI_DEVICE_IsDebugFileMatch(file))
-			MI_SYS_LOG_IMPL_PrintLog(
-				"\033[1;31m[MI ERR ]: %s[%d]: BitWidth is illegal = %u.\n\033[0m",
-				func, 0x695, *(u32 *)(device + 0xc));
-		sample_bytes = 0;
-	}
-
-	channels = READ_ONCE(*(u32 *)(device + 0x24));
-	samples_per_frame = READ_ONCE(*(u32 *)(device + 0x1c));
 	if (ao_dev_id > 3) {
 		if (MI_DEVICE_GetDebugLevel() ||
 		    MI_DEVICE_IsDebugFuncMatch(func) ||
@@ -3476,6 +3465,24 @@ u32 MI_AO_IMPL_SendFrame(u32 ao_dev_id, u32 channel, u32 *frame)
 				func, 0x699, channel);
 		return 0xa0052002;
 	}
+	buffer = READ_ONCE(*(void **)(device + 0x208));
+	bit_width = READ_ONCE(*(u32 *)(device + 0xc));
+	if (bit_width == 0) {
+		sample_bytes = 2;
+	} else if (bit_width == 1) {
+		sample_bytes = 4;
+	} else {
+		if (MI_DEVICE_GetDebugLevel() ||
+		    MI_DEVICE_IsDebugFuncMatch(func) ||
+		    MI_DEVICE_IsDebugFileMatch(file))
+			MI_SYS_LOG_IMPL_PrintLog(
+				"\033[1;31m[MI ERR ]: %s[%d]: BitWidth is illegal = %u.\n\033[0m",
+				func, 0x695, *(u32 *)(device + 0xc));
+		sample_bytes = 0;
+	}
+
+	channels = READ_ONCE(*(u32 *)(device + 0x24));
+	samples_per_frame = READ_ONCE(*(u32 *)(device + 0x1c));
 	if (!device[0] || !device[0x38])
 		return 0xa0052017;
 	if (!buffer) {
@@ -3490,6 +3497,9 @@ u32 MI_AO_IMPL_SendFrame(u32 ao_dev_id, u32 channel, u32 *frame)
 
 	samples = (const void *)frame[2];
 	size = frame[7];
+	/* Vendor bug, fixed: a frame larger than the buffer overran it. */
+	if (size > *(u32 *)(device + 0x1fc))
+		return 0xa0052003;
 	if ((unsigned long)samples < 0xc0000000UL) {
 		/* Playback continues with the tail zeroed on a short copy. */
 		unsigned long uncopied __maybe_unused =

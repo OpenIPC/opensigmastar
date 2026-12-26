@@ -4252,6 +4252,9 @@ u32 MI_AI_IMPL_Enable(u32 ai_dev_id)
 
 int MI_AI_IMPL_Disable(u32 ai_dev_id)
 {
+	/* Vendor bug, fixed: the number was not checked, here and below. */
+	if (ai_dev_id > 3)
+		return 0xa0042001;
 	if (((u8 *)((char *)mi_ai_bss + 0x210))[ai_dev_id * 0x568] == 1)
 		return _MI_AI_IMPL_Disable(ai_dev_id);
 
@@ -4291,6 +4294,10 @@ u32 MI_AI_IMPL_EnableChn(u32 ai_dev_id, u32 ai_chn)
 
 u32 MI_AI_IMPL_DisableChn(u32 ai_dev_id, u32 ai_chn)
 {
+	if (ai_dev_id > 3)
+		return 0xa0042001;
+	if (ai_chn > 1)
+		return 0xa0042002;
 	if (((u8 *)((char *)mi_ai_bss + 0x210))[ai_dev_id * 0x568 + ai_chn * 0x218 + 0x38] == 1)
 		return _MI_AI_IMPL_DisableChn(ai_dev_id, ai_chn);
 	return 0;
@@ -4701,6 +4708,10 @@ int MI_AI_IMPL_SetExtAecChn(int ai_dev_id, int channel, int ext_channel)
 	u8 *input = device + (u32)channel * 0x218;
 	u8 *external = device + (u32)ext_channel * 0x218;
 
+	if ((u32)ai_dev_id > 3)
+		return 0xa0042001;
+	if ((u32)channel > 1 || (u32)ext_channel > 1)
+		return 0xa0042002;
 	*(int *)(input + 0x244) = ext_channel;
 	input[0x240] = 1;
 	external[0x248] = 1;
@@ -4709,6 +4720,10 @@ int MI_AI_IMPL_SetExtAecChn(int ai_dev_id, int channel, int ext_channel)
 
 u32 MI_AI_IMPL_MuteChn(int arg1, int arg2, u8 mute)
 {
+    if ((u32)arg1 > 3)
+        return 0xa0042001;
+    if ((u32)arg2 > 1)
+        return 0xa0042002;
     *(u8 *)((unsigned long)&(*(u8 *)((char *)mi_ai_bss + 0x458)) + arg2 * 0x218 + arg1 * 0x568 + 1) = mute;
     return 0;
 }

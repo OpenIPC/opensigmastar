@@ -9550,6 +9550,9 @@ u32 MI_VENC_IMPL_SetMaxStreamCnt(int channel, u32 max_stream_count)
     /* Vendor bug, fixed: negative channels passed this signed test. */
     if ((u32)channel >= 0x10)
         return 0xa0022002;
+    /* Vendor bug, fixed: only the function for other modules checked this. */
+    if (max_stream_count < 2)
+        return 0xa0022003;
     channel_state = ((u8 *)((char *)mi_venc_bss + 0x458)) + channel * 0x908;
     lock = (struct semaphore *)(channel_state + 0x10);
     down(lock);

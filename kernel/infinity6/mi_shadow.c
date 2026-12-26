@@ -2039,6 +2039,9 @@ u32 MI_SHADOW_IMPL_SetChannelStatus(u32 dev_id, u32 channel, u32 port, u8 enable
   return 0x1f;
  }
  if (INFO) MI_SYS_LOG_IMPL_PrintLog("\033[1;32m[MI INFO]:%s[%d]: ChnID %d ,PortId %d ChnDis%d ,Enable%d\n\033[0m", name, 0x3ee, channel, port, channel_disable, enable);
+ /* Vendor bug, fixed: the channel number was not checked. */
+ if (channel >= *(u32 *)(dev + 0x20))
+  return 0x1f;
  channels = *(u8 **)(dev + 0xa4); record = channels + channel * 100;
  if (channel_disable) {
   if (enable) result = mi_sys_EnableChannel((void *)dev_id, channel);
@@ -2094,6 +2097,9 @@ u32 _MI_SHADOW_IMPL_GetPortBuf(u32 dev_id, u32 channel, u32 port,
 		MI_SYS_LOG_IMPL_PrintLog("\033[1;32m[MI INFO]:%s[%d]: ChnId%u\n\033[0m",
 					 name, 0x4d3, channel);
 
+	/* Vendor bug, fixed: the channel number was not checked. */
+	if (channel >= *(u32 *)(dev_info + 0x20))
+		return 0x1f;
 	channel_info = *(u8 **)(dev_info + 0xa4) + channel * 0x64;
 	if (!handle || !info) {
 		if (MI_DEVICE_GetDebugLevel() ||

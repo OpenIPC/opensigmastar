@@ -24,12 +24,24 @@ int _MI_WRAPPER_DEVICE_Open(void)
 	return midev_fd;
 }
 
+static void unmap_canvas(MI_U32 u32First, MI_U32 u32End)
+{
+	pthread_mutex_lock(&_gstCanvasAddrMutex);
+	for (; u32First < u32End; u32First++) {
+		if (_gstCanvasUsrAddr[u32First].pUsrAddr != NULL)
+			MI_SYS_Munmap(_gstCanvasUsrAddr[u32First].pUsrAddr, _gstCanvasUsrAddr[u32First].u32Size);
+		_gstCanvasUsrAddr[u32First].pUsrAddr = NULL;
+		_gstCanvasUsrAddr[u32First].u32Size = 0;
+	}
+	pthread_mutex_unlock(&_gstCanvasAddrMutex);
+}
+
 MI_S32 MI_RGN_Init(MI_RGN_PaletteTable_t *pstPaletteTable)
 {
 	MI_S32 s32Ret = 0xa0032012;
 
 	s32Ret = MI_IOCTL(_MI_WRAPPER_DEVICE_Open(), 0x40046900, sizeof(pstPaletteTable), &pstPaletteTable, "rgn");
-	memset(_gstCanvasUsrAddr, 0, sizeof(_gstCanvasUsrAddr));
+	unmap_canvas(0, 1024);
 	return s32Ret;
 }
 
@@ -43,6 +55,7 @@ MI_S32 MI_RGN_DeInit(void)
 			printf("[%s] failed to ioctl 0x%08x!(%s)\n", "rgn", 0x6901, strerror(errno));
 		__rval;
 	});
+	unmap_canvas(0, 1024);
 	return s32Ret;
 }
 
@@ -63,6 +76,8 @@ MI_S32 MI_RGN_Destroy(MI_RGN_HANDLE hHandle)
 	MI_S32 s32Ret = 0xa0032012;
 
 	s32Ret = MI_IOCTL(_MI_WRAPPER_DEVICE_Open(), 0x40046903, sizeof(hHandle), &hHandle, "rgn");
+	if (s32Ret == 0 && hHandle < 1024)
+		unmap_canvas(hHandle, hHandle + 1);
 	return s32Ret;
 }
 

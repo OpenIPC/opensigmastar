@@ -36829,6 +36829,8 @@ void RgnSysfsDeInit(void)
 	((u8 *)((char *)mhal_bss + 0xa14))[0] = 0;
 	(*(u8 *)(char *)((char *)mhal_bss + 0xb49)) = 0;
 	device_unregister(dev);
+	/* Vendor bug, fixed: the device number stayed taken. */
+	unregister_chrdev_region((dev_t)0x08700066, 1);
 }
 
 /* Tail-position call with r0 passed through unchanged; the result is discarded. */
@@ -81625,6 +81627,8 @@ int camdriver_exit(void)
 	unregister_module_notifier(&mhal_module_nb);
 	IspMid_Driver_Exit();
 	Isp_Driver_Exit();
+	/* Vendor bug, fixed: the region device stayed, see RgnSysfsInit. */
+	RgnSysfsDeInit();
 	mhal_scl_exit();
 	drv_venc_exit();
 	mhal_vif_exit();
