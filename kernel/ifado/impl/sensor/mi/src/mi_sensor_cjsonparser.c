@@ -249,6 +249,7 @@ MI_S32 MI_SENSOR_CJSONPARSER_LoadExtrnalConfig(char *strPath)
             if (subarraySize == 0)
                 continue;
             DBG_WRN(284, "GPIO subarraySize = %d\n", subarraySize);
+            CamOsPrintf("sensor pad %d: gpio settings in the json file are not used, see the device tree\n", pstSnrCfg->u32SensorPadId);
             if (subarraySize > MI_SENSOR_GPIO_MAX)
             {
                 DBG_WRN(288, "parse vif GPIO groupinfo get num %d over range %d \n", subarraySize, MI_SENSOR_GPIO_MAX);
@@ -297,6 +298,8 @@ MI_S32 MI_SENSOR_CJSONPARSER_LoadExtrnalConfig(char *strPath)
             pstSnrCfg->uExternalConfig.tExtCfgI2c.u32BitRate  = _MI_SENSOR_CJSONPARSER_GetIntValueSafe(jsSubObj);
             jsSubObj                                          = mi_common_CjsonGetObjectItem(jsObj, "bus_master");
             pstSnrCfg->uExternalConfig.tExtCfgI2c.u8BusMaster = _MI_SENSOR_CJSONPARSER_GetIntValueSafe(jsSubObj);
+            if (mi_common_CjsonHasObjectItem(jsObj, "bit_rate") || mi_common_CjsonHasObjectItem(jsObj, "bus_master"))
+                CamOsPrintf("sensor pad %d: bit_rate and bus_master in the json file are not used, see the device tree\n", pstSnrCfg->u32SensorPadId);
         }
         else if (pstSnrCfg->eHwClass == E_MI_SNR_EXTERNAL_CONFIG_HW_CLASS_CLOCK)
         {
