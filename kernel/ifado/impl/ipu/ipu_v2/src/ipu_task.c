@@ -1255,7 +1255,6 @@ next_task:
         else
             CamOsPrintf("[%d]Error: ipu timeout when wait previous batch task, timeout ipu:0x%x\n", CamOsThreadGetID(), u32Ipu);
 
-        MI_IPU_DevInUse_Lock(E_DevInUse_ProcessErr);
         for (i = 0; i < IPU_CORE_NUM; i++)
         {
             if (!(u32Ipu & (1 << i)))
@@ -1266,7 +1265,6 @@ next_task:
             if (!g_pstLfwDev[i])
                 CamOsPrintf("[%d]core%d has been shutdown\n", CamOsThreadGetID(), i);
         }
-        MI_IPU_DevInUse_Unlock(E_DevInUse_ProcessErr);
 
         MI_IPU_SaveDevPower(u32Ipu, FALSE);
 

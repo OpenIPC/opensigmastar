@@ -410,6 +410,7 @@ Locations are relative to `kernel/ifado/`.
 | A | fixed | `impl/ipu/ipu_v2/src/ipu_interface.c` `MI_IPU_TrackThreadExit` | A process that opens the device twice loses all its channels and the device when it closes one of the two. The channels are freed without their lock, also while another thread or process uses them. | the cleanup now comes with the last close of the process and takes the locks |
 | A | fixed | `impl/ipu/ipu_v2/src/ipu_interface.c`, release a number, create a channel | The number of a live channel can be released, and a channel can be created on a number that was released. The real owner of the number then gets errors. | both return an error |
 | B | fixed | `impl/ipu/ipu_v2/src/ipu_interface.c` `MI_IPU_IMPL_CreateDev` | Starting the device again marks the numbers of live channels as free, so releasing them later fails. | the numbers stay taken |
+| B | fixed | `impl/ipu/ipu_v2/src/ipu_task.c` `MI_IPU_PostTask` | A job that times out waits for a lock that creating and destroying the device hold while they wait for this job. Both hang for good, and every later job too. | the job gives the IPU back without that lock |
 | C | fixed | `impl/ipu/ipu_v2/src/ifado/share/public/hal_ipu_log_public.c` | The log file reads behind the end of its text. |  |
 | C | fixed | `linux/init/ipu/ipu_init.c` | The clock and its device tree node are not given back when the module is unloaded. |  |
 
