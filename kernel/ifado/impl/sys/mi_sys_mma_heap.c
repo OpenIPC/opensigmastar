@@ -87,33 +87,41 @@ MI_U64 MI_SYS_Mma_MmapTotalSize(void)
     return u64RetTotalSize;
 }
 
-static MI_U64 _MI_SYS_Mma_GetRegionEnd(MI_PHY cpuBusAddr, MI_U64 u64Length)
+static MI_U64 _MI_SYS_Mma_SkipRegion(MI_U64 u64Pos, MI_PHY cpuBusAddr, MI_U64 u64Length)
 {
+    MI_U64 u64Start;
+
     if (!u64Length || u64Length == 0xffffffff || cpuBusAddr == 0xffffffff)
     {
-        return 0;
+        return u64Pos;
     }
-    return CamOsMemPhysToMiu(cpuBusAddr) + u64Length;
+    u64Start = CamOsMemPhysToMiu(cpuBusAddr);
+    return u64Pos >= u64Start && u64Pos - u64Start < u64Length ? u64Start + u64Length : u64Pos;
 }
 
 MI_BOOL MI_SYS_Mma_IsDramRange(MI_PHY pa, MI_U64 u64Size)
 {
-    MI_U64 u64End;
-    MI_U64 u64Limit = 1;
+    MI_U64 u64Pos = pa;
+    MI_U64 u64End = pa + u64Size;
+    MI_U64 u64Last;
     int    i;
 
-    u64End = _MI_SYS_Mma_GetRegionEnd(lx_mem_addr, lx_mem_size);
-    u64End = max(u64End, _MI_SYS_Mma_GetRegionEnd(lx_mem2_addr, lx_mem2_size));
-    u64End = max(u64End, _MI_SYS_Mma_GetRegionEnd(lx_mem3_addr, lx_mem3_size));
-    for (i = 0; i < mstar_driver_boot_mma_buffer_num; i++)
+    if (u64End < pa)
     {
-        u64End = max(u64End, _MI_SYS_Mma_GetRegionEnd(mma_config[i].reserved_start, mma_config[i].size));
+        return FALSE;
     }
-    while (u64Limit < u64End)
+    do
     {
-        u64Limit <<= 1;
-    }
-    return u64Size <= u64Limit && pa <= u64Limit - u64Size;
+        u64Last = u64Pos;
+        u64Pos  = _MI_SYS_Mma_SkipRegion(u64Pos, lx_mem_addr, lx_mem_size);
+        u64Pos  = _MI_SYS_Mma_SkipRegion(u64Pos, lx_mem2_addr, lx_mem2_size);
+        u64Pos  = _MI_SYS_Mma_SkipRegion(u64Pos, lx_mem3_addr, lx_mem3_size);
+        for (i = 0; i < mstar_driver_boot_mma_buffer_num; i++)
+        {
+            u64Pos = _MI_SYS_Mma_SkipRegion(u64Pos, mma_config[i].reserved_start, mma_config[i].size);
+        }
+    } while (u64Pos < u64End && u64Pos != u64Last);
+    return u64Pos >= u64End;
 }
 
 MI_SYS_Mma_Allocator_t *MI_SYS_Mma_AllocatorCreate(const char *mma_heap_name, long long unsigned int cpu_bus_addr, long unsigned int length)
