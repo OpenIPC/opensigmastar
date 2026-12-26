@@ -1451,7 +1451,6 @@ next_task:
             CamOsPrintf("Error: ipu timeout when wait previous batch task, timeout ipu:0x%x ", u32Ipu);
         }
 
-        MI_IPU_DevInUse_Lock(E_DevInUse_ProcessErr);
         for (i = 0; i < IPU_CORE_NUM; i++)
         {
             if (u32Ipu & (1 << i))
@@ -1467,7 +1466,6 @@ next_task:
                 }
             }
         }
-        MI_IPU_DevInUse_Unlock(E_DevInUse_ProcessErr);
 
         MI_IPU_SaveDevPower(u32Ipu);
 
