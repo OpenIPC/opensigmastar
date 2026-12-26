@@ -10,7 +10,7 @@ paths, debug output, cosmetic, dead code) are listed and still open. Status:
 - deferred: real, but the fix needs a design decision (reason given)
 - open: not fixed (severity 4-6)
 
-Totals, all tables: deferred 8, fixed 411, open 392, skipped 31, not a bug 2
+Totals, all tables: deferred 8, fixed 414, open 392, skipped 31, not a bug 2
 
 Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common/`).
 
@@ -181,6 +181,7 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 5 | open | `mi_shadow/mi_shadow_impl.c` | `MI_SHADOW_IMPL_RegisterDev` failure path leaks `pDumpBuf`, registers its debug commands with a NULL handle (2090) before checking it, and deinits the queues with `hShadow` 0; effect: leak on registration failure | leak | error path |
 | 5 | open | `mi_shadow/mi_shadow_impl.c` | `MI_SHADOW_IMPL_WaitCallBack` returns the event code `MI_SHADOW_CALLBACK_EVENT_TIMEOUT` (20) as its status and leaves `*peCallbackEvent` unset on timeout; effect: caller sees a non-MI error code and a stale event | wrong data | error path |
 | 5 | open | `mi_shadow/mi_shadow_impl.c` | `_MI_SHADOW_BufQueue_Reset` counts only UNCONFIG buffers, so any PREPARED/DONE/USING buffer turned DONE makes it return failure; effect: reset reports failure after a normal reset | wrong data | error path |
+| 2 | fixed | `mi_shadow/mi_shadow_impl.c` | `MI_SHADOW_IMPL_SetChannelStatus` and `_MI_SHADOW_IMPL_GetPortBuf` use the channel number from the application without comparing it with the number of channels | memory corruption | bad argument |
 
 ## mi_sys
 
@@ -362,6 +363,7 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 6 | open | `mi_venc/mi_venc_impl_2.inc` | `MI_VENC_IMPL_SetCrop` DBG_ENTER format "chn%u bEnable stRect:(%u %u %u %u)" has 5 conversions for 6 arguments, so every rect value is shifted | cosmetic | normal use |
 | 6 | open | `mi_venc/mi_venc_impl_2.inc mi_venc/mi_venc_impl_2.inc` | `MI_VENC_IMPL_SetRoiCfg` pre-I6E branch swaps the absolute/relative QP messages and the ranges they print; not reached on M6 | cosmetic | dead code |
 | 6 | open | `mi_venc/mi_venc_impl_2.inc mi_venc/mi_venc_impl_2.inc mi_venc/mi_venc_impl.c mi_venc/mi_venc_impl.c mi_venc/mi_venc_impl_2.inc mi_venc/mi_venc_impl.c` | Misspelt/ill-formed log strings: "destroy chu%u", "higer", "dismatched", "mi_sys_RingPool_CannelUnFinishedTailRecord" (5 sites), "chn% u32Index" in SetRoiCfg ENTER/EXIT, and `_MI_VENC_AppendSmoothWindowValue` trace without `\n` | cosmetic | normal use |
+| 2 | fixed | `mi_venc/mi_venc_impl_2.inc` | `MI_VENC_IMPL_SetMaxStreamCnt` accepts counts below 2, which only the library refuses; with 0 the first start of the channel ends in BUG() | crash | bad argument |
 
 ## mi_vif
 
@@ -1050,6 +1052,7 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 |---|---|---|---|---|---|
 | 2 | fixed | `userspace/mercury6/libmi_rgn/rgn_api.c` | `MI_RGN_GetCanvasInfo` and `MI_RGN_UpdateCanvas` (line 198) index `_gstCanvasUsrAddr[hHandle]` without checking `hHandle < MI_RGN_MAX_HANDLE` (UpdateCanvas does so before the kernel validates the handle) | crash | error path |
 | 6 | open | `userspace/mercury6/libmi_rgn/rgn_api.c` | `_MI_RGN_Internal_Init` passes `&pstPaletteTable` (a 4-byte pointer) to `MI_RGN_INIT`, which is declared with an 8-byte `MI_U64` size, so the kernel copies 4 extra bytes of user stack (it only uses the low 4) | cosmetic | normal use |
+| 2 | fixed | `userspace/mercury6/libmi_rgn/rgn_api.c` | `MI_RGN_Destroy` and `MI_RGN_DeInit` leave the canvas mapped, and a new region with the same handle gets the old address | wrong data | normal use |
 
 ## libmi_scl
 

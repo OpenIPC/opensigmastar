@@ -19,6 +19,21 @@ MI_MODULE_DEFINE(rgn)
 static MI_RGN_CanvasUserAddr_t _gstCanvasUsrAddr[MI_RGN_MAX_HANDLE];
 static CamOsTsem_t _gstCanvasAddrMutex;
 
+static void _MI_RGN_UnmapCanvas(MI_U32 u32First, MI_U32 u32End)
+{
+    CamOsTsemDown(&_gstCanvasAddrMutex);
+    for (; u32First < u32End; u32First++)
+    {
+        if (_gstCanvasUsrAddr[u32First].pUsrAddr != NULL)
+        {
+            MI_SYS_Munmap(_gstCanvasUsrAddr[u32First].pUsrAddr, _gstCanvasUsrAddr[u32First].u32Size);
+        }
+        _gstCanvasUsrAddr[u32First].pUsrAddr = NULL;
+        _gstCanvasUsrAddr[u32First].u32Size = 0;
+    }
+    CamOsTsemUp(&_gstCanvasAddrMutex);
+}
+
 static inline MI_S32 _MI_RGN_Internal_Init(MI_RGN_PaletteTable_t *pstPaletteTable)
 {
     MI_S32 s32Ret;
@@ -35,6 +50,7 @@ static inline MI_S32 _MI_RGN_Internal_DeInit(void)
     MI_S32 s32Ret;
 
     s32Ret = MI_SYSCALL_VOID(MI_RGN_DEINIT);
+    _MI_RGN_UnmapCanvas(0, MI_RGN_MAX_HANDLE);
     CamOsTsemDeinit(&_gstCanvasAddrMutex);
 
     return s32Ret;
@@ -67,6 +83,10 @@ MI_S32 MI_RGN_Destroy(MI_U16 u16SocId, MI_RGN_HANDLE hHandle)
     MI_S32 s32Ret;
 
     s32Ret = MI_SYSCALL(MI_RGN_DESTROY, &hHandle);
+    if (s32Ret == MI_RGN_OK && hHandle < MI_RGN_MAX_HANDLE)
+    {
+        _MI_RGN_UnmapCanvas(hHandle, hHandle + 1);
+    }
 
     return s32Ret;
 }

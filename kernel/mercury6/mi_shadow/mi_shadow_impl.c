@@ -847,6 +847,13 @@ MI_S32 MI_SHADOW_IMPL_SetChannelStatus(MI_HANDLE hShadow, MI_U32 u32ChnId, MI_U3
         goto EXIT;
     }
 
+    if (u32ChnId >= pstDevInfo->u32DevChnNum
+        || (!bChn && u32PortId >= (bInputPort ? pstDevInfo->u32DevInputPortNum : pstDevInfo->u32DevOutputPortNum)))
+    {
+        s32Ret = MI_ERR_SHADOW_ILLEGAL_PARAM;
+        goto EXIT;
+    }
+
     DBG_INFO(1028, "ChnID %d ,PortId %d ChnDis%d ,Enable%d\n", u32ChnId, u32PortId, bChn, bEnable);
 
     pstChnRes = pstDevInfo->pstChnRes;
@@ -1004,6 +1011,12 @@ MI_S32 _MI_SHADOW_IMPL_GetPortBuf(MI_HANDLE hShadow, MI_U32 u32ChnId, MI_U32 u32
     }
 
     DBG_INFO(1221, "ChnId%u\n", u32ChnId);
+
+    if (u32ChnId >= pstDevInfo->u32DevChnNum)
+    {
+        s32Ret = MI_ERR_SHADOW_ILLEGAL_PARAM;
+        goto EXIT_UNLOCKED;
+    }
 
     pstChnRes = &pstDevInfo->pstChnRes[u32ChnId];
     if (!phBufHandle || !pstBufInfo)

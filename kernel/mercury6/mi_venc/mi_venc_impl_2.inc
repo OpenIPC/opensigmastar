@@ -2290,6 +2290,11 @@ MI_S32 MI_VENC_IMPL_SetMaxStreamCnt(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32
         return MI_ERR_VENC_UNEXIST;
     }
 
+    if (u32MaxStrmCnt < 2)
+    {
+        return MI_ERR_VENC_ILLEGAL_PARAM;
+    }
+
     CamOsTsemDown(&pstChnRes->semLock);
     pstChnRes->u32MaxStrmCnt = u32MaxStrmCnt;
     CamOsTsemUp(&pstChnRes->semLock);
