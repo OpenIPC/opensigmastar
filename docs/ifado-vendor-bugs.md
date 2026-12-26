@@ -189,6 +189,7 @@ Locations are relative to `kernel/ifado/`.
 | B | fixed | impl/venc/hal_common/drv/jpe/sstar_v3/drv_jpe_marker.c, DrvJpeMarkerEncHeader | Errors are returned as -1 while the caller tests for 0, so a failed header is taken as 4 GB long; a partly built header stays cached | 0 is returned and the partial header dropped |
 | B | fixed | impl/venc/hal_common/drv/jpe/sstar_v3/drv_jpe_marker.c, DrvJpeMarkerEncHeader | The size of the output buffer is only checked when the header is built, not when the cached one is copied | Checked for every picture |
 | C | fixed | impl/venc/hal_common/drv/jpe/sstar_v3/drv_jpe_marker.c, DrvJpeMarkerEncHeader and _DrvJpeMarkerAlloc | Two error messages print a pointer where a number belongs | Arguments corrected |
+| A | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_DestroyChn` | A channel cannot be destroyed while the application holds one of its pictures. The library has then already removed their memory from the program, and later recordings of the same process get no pictures. | a stop still returns "busy" while pictures are held |
 
 ## SYS
 

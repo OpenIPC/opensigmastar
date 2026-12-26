@@ -995,6 +995,8 @@ MI_S32 MI_VENC_IMPL_DupChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
     return MI_SUCCESS;
 }
 
+static MI_S32 _MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32 *pu32PendingCnt, MI_BOOL bIgnoreHeld);
+
 MI_S32 MI_VENC_IMPL_DestroyChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
 {
     MI_S32                    s32Ret = MI_SUCCESS;
@@ -1046,7 +1048,7 @@ MI_S32 MI_VENC_IMPL_DestroyChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
     {
         do
         {
-            s32Ret = MI_VENC_IMPL_StopRecvPic(VeDev, VeChn, NULL);
+            s32Ret = _MI_VENC_IMPL_StopRecvPic(VeDev, VeChn, NULL, TRUE);
             if (s32Ret == MI_ERR_VENC_BUSY)
             {
                 CamOsMsSleepInterruptible(10);
@@ -1393,7 +1395,7 @@ EXIT:
     return s32Ret;
 }
 
-MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32 *pu32PendingCnt)
+static MI_S32 _MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32 *pu32PendingCnt, MI_BOOL bIgnoreHeld)
 {
     MI_S32                    s32Ret = MI_SUCCESS;
     MI_VENC_CORE_ChnRes_t    *pstChnRes;
@@ -1465,7 +1467,7 @@ MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32 *pu
                 return MI_ERR_VENC_NOTREADY;
             }
             refCnt = CamOsAtomicRead(&pstChnRes->StreamRefCnt);
-            if (refCnt <= 0 && !stChnBufInfo.au16InputPortBufPendingCnt[0] && !CamOsAtomicRead(&pstChnRes->stAtomTaskCnt))
+            if ((bIgnoreHeld || refCnt <= 0) && !stChnBufInfo.au16InputPortBufPendingCnt[0] && !CamOsAtomicRead(&pstChnRes->stAtomTaskCnt))
             {
                 break;
             }
@@ -1560,6 +1562,11 @@ MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32 *pu
     MI_VENC_DEBUG_StartRecordStatTimeIntvl(pstChnRes->pstDevRes->u32DevId, pstChnRes->u32ChnId, E_MI_VENC_FLOW_ID_STOP_TO_START);
     MI_VENC_CORE_PmTrySleep(VeDev);
     return s32Ret;
+}
+
+MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U32 *pu32PendingCnt)
+{
+    return _MI_VENC_IMPL_StopRecvPic(VeDev, VeChn, pu32PendingCnt, FALSE);
 }
 
 MI_S32 MI_VENC_IMPL_Query(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnStat_t *pstStat)
