@@ -12668,7 +12668,7 @@ static inline MI_S32 _MI_VENC_IMPL_StopMiDevice(MI_U32 u32DevId, MI_BOOL bBlock)
                 break;
             }
             DBG_ERR(15480, "Sleep 1000\n");
-            CamOsMsSleepInterruptible(1000);
+            CamOsMsSleep(1000);
         }
         if (!bAllClear)
         {
@@ -14148,7 +14148,7 @@ MI_S32 MI_VENC_IMPL_StopRecvPic(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bB
             }
 
             u32CheckTime += 100;
-            CamOsMsSleepInterruptible(100);
+            CamOsMsSleep(100);
         } while (u32CheckTime < 1000);
     }
 

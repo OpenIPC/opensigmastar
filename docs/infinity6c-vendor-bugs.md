@@ -21,7 +21,7 @@ Status:
 - kept: real, but left as it is on purpose; the note says why
 - not a bug: checked again and found intended or without effect
 
-Totals for A, B and +: fixed 239, kept 1, not a bug 9. Class C: fixed 49, not a
+Totals for A, B and +: fixed 240, kept 1, not a bug 9. Class C: fixed 49, not a
 bug 2.
 
 Many of the debug files can be written only by root. Bugs behind them are in
@@ -273,6 +273,7 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | B | fixed | `mhal/vcodec/drv/jpe/sstar_v3/mhal_jpe.c` `MHAL_JPE_CreateInstance` | The release function is called with NULL when no instance can be created. |  |
 | A | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_DestroyChn` | A channel cannot be destroyed while the application holds one of its pictures. The library has then already removed their memory from the program, so they can never be given back: the channel and the device stay, and later recordings get no pictures. | pictures that are still held are given back when the channel is destroyed; tested in QEMU only |
 | A | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_StartRecvPicEx` | A stop that ends with "busy" has already switched off the channel's ports, but the channel still counts as started. The next start does nothing and no more pictures come. | the start switches the ports on again; tested in QEMU only |
+| A | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_StopRecvPic`, `MI_VENC_IMPL_DestroyChn`, `_MI_VENC_IMPL_StopMiDevice` | The waits for a running picture end at once when a signal is pending. After `kill -9` the limit of 10 s is over in no time, so the device stays, the next recording gets no pictures and unloading the module crashes the kernel. | the waits cannot be interrupted; tested in QEMU only |
 | + | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_DeInitDev` | When stopping the device failed, it was already marked as gone, so its thread stayed alive and the kernel crashed after the module was unloaded. |  |
 | + | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_InitDev` | A device number that the chip does not have stops the kernel. | an error is returned |
 | + | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_CreateChn` | User rate control without a registered callback calls address 0. | "not supported" is returned |
