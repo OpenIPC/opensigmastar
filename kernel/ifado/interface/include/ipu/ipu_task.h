@@ -194,7 +194,7 @@ struct MI_IPU_Task_s
     struct CamOsListHead_t entry;
     pid_t tgid;
     struct CamOsListHead_t chn_list_head;
-    CamOsMutex_t chn_mutex;
+    MI_U32 u32OpenCnt;
     MI_IPU_VariableRef_t astVariableRef[4];
 };
 
