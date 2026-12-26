@@ -1562,7 +1562,10 @@ EXIT:
     CamOsAtomicDecReturn(&pstChnRes->stAtomTaskCnt);
     CamOsAtomicDecReturn(&pstDevRes->stAtomTaskCnt);
     CamOsTimerModify(&pstChnRes->monitor_timer, MI_VENC_MONITOR_TIMEOUT);
-    MI_VENC_CORE_EncodeTimeRecordEnd(pstChnRes);
+    if (pstTaskInfo->eBufState == E_MI_VENC_BUFSTATE_DONE)
+    {
+        MI_VENC_CORE_EncodeTimeRecordEnd(pstChnRes);
+    }
     MI_VENC_CORE_PutTaskInfo(pstDevRes->u32DevId, pstChnRes->u32ChnId, pstTaskInfo);
     s32Ret = MI_VENC_CORE_SetCustomMap(pstDevRes->u32DevId, pstChnRes->u32ChnId);
     if (s32Ret)
