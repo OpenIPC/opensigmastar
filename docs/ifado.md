@@ -72,7 +72,8 @@ ones:
   module now stays until the last user is gone
 - a process that ended switched the sensor off under the one that had just
   started, and a process whose sensor delivered no frames could not end or be
-  killed; both were seen on an SSC375A camera, the fix was tested in QEMU only
+  killed; both were seen on an SSC375A camera, the first fix
+  was tested in QEMU only
 - a sensor that asks for a 12 MHz clock got 72 MHz
 - a board without a sensor reset pin in its device tree had a data line of the
   second SD port switched instead
@@ -180,7 +181,12 @@ printed, and pixel formats, which have one name in all files.
   streaming and unloading leave nothing behind: this was counted for memory, locks,
   clocks and mappings.
 
-QEMU does not show picture quality, real exposure, sound or real timing. Not tested:
-sensors with several exposures (HDR), parallel sensors, real neural networks,
-suspend and resume, picture output of the second ISP port, and everything on
-hardware.
+- **On a camera with an SSC375A** (SC431HAI sensor, kernel `sigmastar-ifado`): H.265
+  and H.264 at 2560x1440 together with a second, smaller H.264 stream. With the
+  sensor stopped over I2C during a stream, the process can be killed and the next
+  stream is complete.
+
+QEMU does not show picture quality, real exposure, sound or real timing. Sound,
+regions, JPEG, IVE and IPU have not run on a camera, and neither has the SSC373. Not
+tested at all: sensors with several exposures (HDR), parallel sensors, real neural
+networks, suspend and resume, and picture output of the second ISP port.

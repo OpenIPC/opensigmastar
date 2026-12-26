@@ -20,7 +20,7 @@ so it can be fixed and does not depend on a blob built for one kernel.
 | ifliegen | SSC034A, SSC034B | `ifliegen` | SigmaStar's Ifliegen SDK ILSSV01C12 kernel (4.9.84); no OpenIPC kernel yet |
 | mercury6 | SSC359G, MSC359G, SSD268G, SSC8836 | `mercury6` | [`sigmastar-mercury6`](https://github.com/OpenIPC/linux/tree/sigmastar-mercury6) (4.9.227), SigmaStar's Mercury6 kernel from the Tapo H500 GPL package |
 | infinity6c | SSC377, SSC377D, SSC377DE, SSC377QE, SSC378DE, SSC378QE | `infinity6c` | [`sigmastar-infinity6c`](https://github.com/OpenIPC/linux/tree/sigmastar-infinity6c) (5.10.61) |
-| ifado | SSC373, SSC375 | `ifado` | OpenIPC/linux `sigmastar-ifado` (5.10.117) |
+| ifado | SSC373, SSC375 | `ifado` | OpenIPC/linux `sigmastar-ifado` (5.10.117), SigmaStar's Ifado kernel |
 
 ## SigmaStar families in OpenIPC
 
@@ -302,10 +302,12 @@ SigmaStar object in them. In qemu-bench's `ssc373` and `ssc375` machines the
 modules stream H.264, H.265, JPEG and raw pictures with regions, play and record
 sound, run IVE and IPU jobs, and give the same number of frames and the same
 stream sizes as SigmaStar's module. They can be unloaded and loaded again.
-370 of SigmaStar's own bugs were fixed
-([list](docs/ifado-vendor-bugs.md)). **Not run on hardware.** The H.264/H.265
-encoder of this chip has a RISC-V processor of its own. It runs SigmaStar's
-program, which is carried as data in `hal_venc50_firmware.h` (22368 bytes); it is
+373 of SigmaStar's own bugs were fixed
+([list](docs/ifado-vendor-bugs.md)). On a camera with an SSC375A and an SC431HAI
+sensor two streams run at once (H.265 or H.264 at 2560x1440 and a smaller H.264
+one) without a lost picture; the other parts have run in QEMU only. The
+H.264/H.265 encoder of this chip has a RISC-V processor of its own. It runs
+SigmaStar's program, which is carried as data in `hal_venc50_firmware.h` (22368 bytes); it is
 not source code of ours ([docs/ifado.md](docs/ifado.md)).
 
 ### Known bugs
