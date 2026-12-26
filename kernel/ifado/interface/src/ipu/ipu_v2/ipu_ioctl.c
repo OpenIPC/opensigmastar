@@ -67,7 +67,7 @@ static MI_S32 MI_IPU_IOCTL_DestroyCHN(MI_DEVICE_Context_t *env, void *ptr)
 
 static MI_S32 MI_IPU_IOCTL_Invoke(MI_DEVICE_Context_t *env, void *ptr)
 {
-    return MI_IPU_IMPL_Invoke((MI_IPU_InOutTensorVector_t *)ptr);
+    return MI_IPU_IMPL_Invoke((MI_IPU_InOutTensorVector_t *)ptr, env->pstClient->pid);
 }
 
 static MI_S32 MI_IPU_IOCTL_SetLibVer(MI_DEVICE_Context_t *env, void *ptr)

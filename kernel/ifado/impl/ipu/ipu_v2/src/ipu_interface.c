@@ -190,6 +190,17 @@ static MI_S32 MI_IPU_IMPL_DestroyDeviceRecord(MI_IPU_RecUnlockedIpu_t *pstUnlock
     return bFailed ? -1 : 0;
 }
 
+static MI_S32 _MI_IPU_CheckOwner(MI_IPU_CHN u32ChnId, pid_t tgid)
+{
+    if (stDrvStruct.as32ChnOwner[u32ChnId] != tgid)
+    {
+        CamOsPrintf("channel%u does not belong to process %d\n", u32ChnId, tgid);
+        return E_IPU_ERR_NOT_SHARED;
+    }
+
+    return 0;
+}
+
 MI_S32 MI_IPU_IMPL_GetChannelId(MI_IPU_CHN *ptChnId, pid_t tgid)
 {
     int id;
@@ -201,8 +212,9 @@ MI_S32 MI_IPU_IMPL_GetChannelId(MI_IPU_CHN *ptChnId, pid_t tgid)
     {
         if (!stDrvStruct.baChnBeUsed[id])
         {
-            stDrvStruct.baChnBeUsed[id] = TRUE;
-            *ptChnId                    = id;
+            stDrvStruct.baChnBeUsed[id]  = TRUE;
+            stDrvStruct.as32ChnOwner[id] = tgid;
+            *ptChnId                     = id;
             _MI_IPU_Track_Get_CHN(id, CamOsThreadGetPID());
             break;
         }
@@ -223,6 +235,11 @@ MI_S32 MI_IPU_IMPL_PutChannelId(MI_IPU_CHN *ptChnId, pid_t tgid)
         CamOsMutexUnlock(&stDrvStruct.stChnIdMutex);
         CamOsPrintf("channel%u is not exist\n", *ptChnId);
         return E_IPU_ERR_CHN_NOT_EXIST;
+    }
+    if (_MI_IPU_CheckOwner(*ptChnId, tgid))
+    {
+        CamOsMutexUnlock(&stDrvStruct.stChnIdMutex);
+        return E_IPU_ERR_NOT_SHARED;
     }
     stDrvStruct.baChnBeUsed[*ptChnId] = FALSE;
     _MI_IPU_Track_Put_CHN(*ptChnId, CamOsThreadGetPID());
@@ -643,6 +660,8 @@ MI_S32 MI_IPU_IMPL_CreateCHN(MI_IPU_Model_Info_t *pstInfo, pid_t tgid)
     MI_U32                   i;
 
     s32Ret = _MI_IPU_CreateChannelCheck(u32ChnId);
+    if (!s32Ret)
+        s32Ret = _MI_IPU_CheckOwner(u32ChnId, tgid);
     if (s32Ret)
         return s32Ret;
 
@@ -742,6 +761,8 @@ MI_S32 MI_IPU_IMPL_DestroyCHN(MI_IPU_CHN *pu32ChnId, pid_t tgid)
     CamOsRwsemDownWrite(&stDrvStruct.astChnResRWsem[*pu32ChnId]);
 
     s32Ret = _MI_IPU_CheckChannel(*pu32ChnId);
+    if (!s32Ret)
+        s32Ret = _MI_IPU_CheckOwner(*pu32ChnId, tgid);
     if (s32Ret)
     {
         CamOsRwsemUpWrite(&stDrvStruct.astChnResRWsem[*pu32ChnId]);
@@ -887,7 +908,7 @@ static MI_S32 _MI_IPU_CheckTensorAddr(MI_IPU_InOutTensorVector_t *pstVector)
     return 0;
 }
 
-MI_S32 MI_IPU_IMPL_Invoke(MI_IPU_InOutTensorVector_t *pstVector)
+MI_S32 MI_IPU_IMPL_Invoke(MI_IPU_InOutTensorVector_t *pstVector, pid_t tgid)
 {
     MI_IPU_TensorInternal_t    astTensors[IPU_TENSOR_MAX];
     MI_IPU_InOutTensorVector_t stVector;
@@ -897,6 +918,8 @@ MI_S32 MI_IPU_IMPL_Invoke(MI_IPU_InOutTensorVector_t *pstVector)
     MI_S32                     s32Ret;
 
     s32Ret = _MI_IPU_CheckChannel(pstVector->u32Chn);
+    if (!s32Ret)
+        s32Ret = _MI_IPU_CheckOwner(pstVector->u32Chn, tgid);
     if (s32Ret)
         return s32Ret;
 

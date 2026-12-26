@@ -343,6 +343,7 @@ typedef struct
     device_lock_struct stDeviceLock;
     MI_U32 u32IpuAliveStatus;
     MI_BOOL baChnBeUsed[MI_IPU_MAX_CHN];
+    pid_t as32ChnOwner[MI_IPU_MAX_CHN];
     CamOsMutex_t stChnIdMutex;
     MI_IPU_DevInfo_t stDevInfo;
     void *paTaskStruct[1];
