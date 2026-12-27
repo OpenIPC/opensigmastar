@@ -1044,8 +1044,10 @@ MI_S32 MI_AI_Read(MI_AUDIO_DEV AiDevId, MI_U8 u8ChnGrpId, MI_AI_Data_t *pstData,
                         {
                             for (u32SampleIdx = 0; u32SampleIdx < u32SampleCountPerPhyChn; u32SampleIdx++)
                             {
-                                ((MI_S16 *)stBufInfo.stRawData
-                                     .pVirAddr)[u32SampleIdx * stChnGrpBufInfo.u8IfChnCntOfBuf + u8PhyChnIdx] = 0;
+                                memset((MI_U8 *)stBufInfo.stRawData.pVirAddr
+                                           + (u32SampleIdx * stChnGrpBufInfo.u8IfChnCntOfBuf + u8PhyChnIdx)
+                                                 * u32FormatBytes,
+                                       0, u32FormatBytes);
                             }
                         }
                     }

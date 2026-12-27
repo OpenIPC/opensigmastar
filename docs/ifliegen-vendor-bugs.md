@@ -453,6 +453,12 @@ minus one. One row gave 0 bytes: the DMA of the statistics kept its old
 address and was started. No rows gave 255 rows, 118320 bytes, which mi_isp
 copies into the 7424 bytes it has for them.
 
+### Find the link of the right kind of output
+
+The link of an output was looked up by its number alone, and an output to memory
+and a direct one to the ISP can have the same number. Enabling or disabling one
+could reach the other.
+
 ## ISP (`mi_isp`)
 
 ### Fix the vendor's mistakes in the MI layer
@@ -1575,6 +1581,21 @@ a new delay left them at a wrong place of the ring, or past its end.
 In filter mode 5 each IaaApc_Config multiplied the high-pass once more with
 the gains of the last one, and neither the equaliser nor the high-pass could
 be turned off again.
+
+### Stop at the end of a frame when a stream is released
+
+`MI_VENC_GetStream` stops at the end of a frame, also when the application has
+room for more packs. `MI_VENC_ReleaseStream` went through all of them and gave
+back old entries once more.
+
+### Refuse a model that is cut off or points outside itself
+
+A model file that ended too early was loaded as if it were complete. Of a model
+in memory, two offsets were followed without comparing them with its size.
+
+### Mute whole samples of 24 and 32 bits
+
+With interleaved channels only the first two bytes of a sample were cleared.
 
 ## Known and left unchanged
 

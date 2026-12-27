@@ -259,6 +259,11 @@ static MI_S32 _MI_IPU_DefaultReadFunc(void *dst_buf, int offset, int size, char 
     }
 
     CamFsClose(tFD);
+    if (len < size)
+    {
+        CamOsPrintf("%s ends after %d of %d bytes\n", filename, len, size);
+        return E_IPU_ERR_FILE_OPERATION;
+    }
     return 0;
 }
 
@@ -437,6 +442,11 @@ static MI_S32 _MI_IPU_ReadRuntimeInfo(SerializedReadFunc pReadFunc, char *read_c
     return s32Ret == MI_SUCCESS ? MI_SUCCESS : E_IPU_ERR_FAILED;
 }
 
+static MI_BOOL _MI_IPU_IsInImage(const sgs_img_hdr *pstModelHead, MI_U64 u64Offset, MI_U32 u32Size)
+{
+    return u32Size <= pstModelHead->u64ImageSize && u64Offset <= pstModelHead->u64ImageSize - u32Size;
+}
+
 static MI_S32 _MI_IPU_CheckModelHead(const sgs_img_hdr *pstModelHead)
 {
     if (!_MI_IPU_IsSGSModel(pstModelHead->au8Magic))
@@ -457,6 +467,14 @@ static MI_S32 _MI_IPU_CheckModelHead(const sgs_img_hdr *pstModelHead)
     if (pstModelHead->u64ImageSize && pstModelHead->u64ImageSize < sizeof(sgs_img_hdr))
     {
         CamOsPrintf("error: model size %llu is too small\n", pstModelHead->u64ImageSize);
+        return E_IPU_ERR_MISMATCH_MODEL;
+    }
+
+    if (pstModelHead->u64ImageSize
+        && (!_MI_IPU_IsInImage(pstModelHead, pstModelHead->u64ModelPrivateOffset, sizeof(SGS_AICommonMultiGraphInfo_t))
+            || !_MI_IPU_IsInImage(pstModelHead, pstModelHead->u64RunTimeConfigOffset, sizeof(SGS_ImgRuntimeContext_t))))
+    {
+        CamOsPrintf("error: model header points outside the model\n");
         return E_IPU_ERR_MISMATCH_MODEL;
     }
 

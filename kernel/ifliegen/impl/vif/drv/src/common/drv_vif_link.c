@@ -440,7 +440,8 @@ VifLink_t *DRV_VIF_FindLinkByDestSubdev(VifSubdev_t *dest_sd)
         pathNode = CAM_OS_LIST_LAST_ENTRY(&linkTemp->path_list_head, VifLinkPathNode_t, path_list_node);
         if (!pathNode)
             goto EXIT;
-        if (pathNode->sd_node->subdev_id == dest_sd->subdev_id)
+        if (pathNode->sd_node->owner->device_type == dest_sd->owner->device_type
+            && pathNode->sd_node->subdev_id == dest_sd->subdev_id)
             return linkTemp;
     }
 EXIT:

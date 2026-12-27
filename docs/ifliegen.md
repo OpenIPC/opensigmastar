@@ -129,6 +129,13 @@ modules and with the libraries they need. What worked there, without an error:
 - stopping and starting single streams, `kill -9` while recording, unloading
   and loading the modules, light sleep, also while recording
 
+## Tuning over the network
+
+`MI_IQSERVER_Open` lets SigmaStar's tuning program connect on TCP port 9876. The
+protocol has no login: whoever reaches the port can change picture settings and
+sensor registers and send files to `/tmp`. Open it only while tuning, in a
+network you trust. Nothing in this repository opens it by itself.
+
 ## HDR
 
 HDR with the SC535HAI (two exposures) records at 15 frames per second without
