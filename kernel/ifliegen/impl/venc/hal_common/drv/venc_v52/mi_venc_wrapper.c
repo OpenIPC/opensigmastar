@@ -1398,8 +1398,7 @@ MS_S32 MI_VENC_WRAPPER_DevReset(MHAL_VENC_DEV_HANDLE pstDevHandle, MI_VENC_IMPL_
     if (pstReset->u8ForceTimeout)
     {
         DRV_VENC_DEV_TrigHwTimeOut(pstVencDev);
-        DRV_VENC_DEV_FlushAllTask(pstVencDev);
-        *peResetResult = E_MI_VENC_IMPL_RESET_SMALL_SUCCEED;
+        *peResetResult = DRV_VENC_DEV_FlushAllTask(pstVencDev) == E_CODEC_RET_SUCCESS ? E_MI_VENC_IMPL_RESET_SMALL_SUCCEED : E_MI_VENC_IMPL_RESET_FAIL;
         return 0;
     }
     if (!pstVencDev->u8ResetFlag)

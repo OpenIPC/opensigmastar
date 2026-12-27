@@ -37,7 +37,7 @@
 #define DRV_VENC_TOP_RISC_CMD_NUM    6
 #define DRV_VENC_TOP_RISC_MAGIC      0xf1f2f3fa
 #define DRV_VENC_AXI_RETRY           1000
-#define DRV_VENC_FLUSH_RETRY         600
+#define DRV_VENC_FLUSH_RETRY         10
 
 #define DRV_VENC_BANK_CHIPTOP   0x101e
 #define DRV_VENC_BANK_IMI       0x1121
@@ -604,8 +604,8 @@ E_CODEC_RET DRV_VENC_DEV_FlushAllTask(DRV_VENC_DEV_S_t *pstDrvVencDev)
     {
         if (++s32CheckTimes >= DRV_VENC_FLUSH_RETRY)
         {
-            HAL_VCODEC_COMMON_VenLogE("%s %d; dev cmd wait timeout 2\n", __FUNCTION__, 803);
-            break;
+            HAL_VCODEC_COMMON_VenLogW("%s %d; dev cmd wait timeout 2\n", __FUNCTION__, 803);
+            return E_CODEC_RET_FAIL;
         }
         CamOsMsSleep(20);
         stDevExtraCmd.u32Val = VENC_REG_READ(DRV_VENC_BANK_VEN0, 0x07);

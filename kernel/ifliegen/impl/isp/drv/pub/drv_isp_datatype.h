@@ -690,6 +690,7 @@ typedef struct
     ISP_FifoFullStatus_t fifofullStatus;
     ISP_DumpTaskList_t dumpTaskList;
     ISP_AiBnrRingBuf_t aibnrRingBuf[3];
+    u16 awaitedFence;
 } ISP_Device_t;
 
 typedef struct

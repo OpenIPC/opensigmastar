@@ -105,6 +105,7 @@ bool HAL_ISP_IsPipeRunning(HAL_ISP_HANDLE hnd);
 
 void HAL_ISP_ShowDebugLog(HAL_ISP_HANDLE hnd);
 
+int HAL_ISP_AfifoMask(HAL_ISP_HANDLE hnd, int afifoId, bool mask);
 int HAL_ISP_FifoFullReset(HAL_ISP_HANDLE hnd, int afifoId, ISP_ChnData_t *pChnData);
 
 int HAL_ISP_DatagenConfig(HAL_ISP_HANDLE hnd, ISP_ChnData_t *pChnData);

@@ -205,6 +205,7 @@ static MI_S32 _MI_SYS_INFERGRAPH_NotifyResetProcFunc(MI_SYS_IMPL_OutputPort_t *p
                     psNextInputPort->pstDevPass->u8PassId,
                     psNextInputPort->pstChnPass->pstDevChn->u16ChannelId,
                     psNextInputPort->u8PortId);
+            pstDevPass->u32LastResetSequenceNumber = 0;
             MI_SYS_PASS_RescursivelyResetDropInputOutputTasks((MI_SYS_IMPL_DevPassRTInfo_t *)private_data, psNextInputPort->pstChnPass);
         }
     }

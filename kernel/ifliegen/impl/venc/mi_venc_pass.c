@@ -2799,6 +2799,12 @@ MI_U32 MI_VENC_PASS_ResetDevPass(MI_SYS_DRV_HANDLE hDrvHandle, MHAL_CMDQ_CmdqInt
             MI_VENC_IMPL_Reset_t stReset = {.u8ForceTimeout = TRUE, .eResetResult = 0};
 
             s32Ret = pstHalDevCb->DevReset(pstDevRes->hHalDev, &stReset);
+            if (!s32Ret && stReset.eResetResult == E_MI_VENC_IMPL_RESET_FAIL)
+            {
+                CamOsMutexLock(&pstChnRes->stMutexLock);
+                MI_VENC_CORE_PreResetCodec(pstDevRes, pstChnRes);
+                CamOsMutexUnlock(&pstChnRes->stMutexLock);
+            }
         }
         MI_VENC_DEV_UNLOCK(pstDevRes);
     }

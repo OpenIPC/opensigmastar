@@ -618,6 +618,27 @@ int DRV_ISP_CloseChannel(u32 dev, u32 chn, ISP_CloseState_e state)
     return -1;
 }
 
+static void DRV_ISP_WaitFrameFence(ISP_Device_t *pDev, u16 fence)
+{
+    pDev->awaitedFence = fence;
+    HAL_ISP_PollingDebugFenceId(pDev->halHnd, 10, fence, 10000000);
+}
+
+static void DRV_ISP_ReleaseFrameFence(ISP_Device_t *pDev)
+{
+    u16 count = pDev->awaitedFence - HAL_ISP_GetDebugFenceId(pDev->halHnd, 10);
+
+    if (count > 0x7fff)
+    {
+        return;
+    }
+    for (count = count > 4 ? 4 : count; count > 0; count--)
+    {
+        HAL_ISP_SetDebugFenceId(pDev->halHnd, 10, pDev->awaitedFence - count + 1);
+        CamOsUsDelay(100);
+    }
+}
+
 int DRV_ISP_ResetChannel(u32 dev, u32 chn)
 {
     int i;
@@ -647,10 +668,21 @@ int DRV_ISP_ResetChannel(u32 dev, u32 chn)
         {
             ISP_ERR(711, "Chn:%d cmdq reset. Current wait enevts: %#x\n", chn, HAL_ISP_CmdqGetWaitEvents(gp_ispModule->ispHwDev[0]->halHnd));
             DRV_ISP_CmdqSwitchMode(0, E_ISP_CMDQ_MODE_RIU, NULL);
+            if (pChnData->inputMode == E_ISP_INPUT_MODE_REALTIME_RAW_MODE || pChnData->inputMode == E_ISP_INPUT_MODE_REALTIME_YUV_MODE)
+            {
+                HAL_ISP_AfifoMask(gp_ispModule->ispHwDev[0]->halHnd, -1, true);
+                CamOsMsSleep(40);
+                HAL_ISP_AfifoMask(gp_ispModule->ispHwDev[0]->halHnd, -1, true);
+            }
             DRV_ISP_MaskIspInput(0, -1, true, false);
             HAL_ISP_IspEnable(gp_ispModule->ispHwDev[0]->halHnd, -1, false);
             DRV_ISP_SwReset(0);
             HAL_ISP_IspEnable(gp_ispModule->ispHwDev[0]->halHnd, -1, true);
+            DRV_ISP_ReleaseFrameFence(pDev);
+            if (pChnData->inputMode == E_ISP_INPUT_MODE_REALTIME_RAW_MODE || pChnData->inputMode == E_ISP_INPUT_MODE_REALTIME_YUV_MODE)
+            {
+                HAL_ISP_AfifoMask(gp_ispModule->ispHwDev[0]->halHnd, -1, false);
+            }
             for (i = 0; num = HAL_ISP_RdmaGetNum(), i < num; i++)
             {
                 DRV_ISP_DmaFetchDisable(0, E_ISP_DMA_FETCH_NODE_RDMA, i);
@@ -1260,7 +1292,7 @@ int DRV_ISP_ProcessWaitDoneEx(u32 dev, u32 chn, ISP_ChnConfig_t *pChnCfg, MHAL_C
             return -1;
         }
         DRV_ISP_CmdqSwitchMode(0, E_ISP_CMDQ_MODE_CMD, pCmdQInfo);
-        HAL_ISP_PollingDebugFenceId(gp_ispModule->ispHwDev[0]->halHnd, 10, pChnCfg->sequenceNum, 10000000);
+        DRV_ISP_WaitFrameFence(pDev, pChnCfg->sequenceNum);
         CamOsMutexUnlock(&pDev->devLock);
         return 0;
     }
@@ -3438,7 +3470,7 @@ int DRV_ISP_ProcessSegIpuWaitDone(u32 dev, u32 chn, ISP_ChnConfig_t *pChnCfg, MH
         DRV_ISP_CmdqSwitchMode(0, E_ISP_CMDQ_MODE_CMD, pCmdQInfo);
         if (DRV_ISP_AiBnrRingBypassIpu(pChnData))
         {
-            HAL_ISP_PollingDebugFenceId(gp_ispModule->ispHwDev[0]->halHnd, 10, pChnCfg->sequenceNum, 10000000);
+            DRV_ISP_WaitFrameFence(pDev, pChnCfg->sequenceNum);
         }
         else
         {

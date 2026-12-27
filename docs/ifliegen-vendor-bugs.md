@@ -915,6 +915,36 @@ short by a signal, which left the device half closed after a kill.
 libmi_venc gives back a stream up to its last pack and keeps its channel
 when the driver refuses to destroy it.
 
+### Recover when the picture path stops
+
+The ISP, the scaler and the encoder pass lines to each other without a frame
+buffer. At 30 frames per second an SSC385 with an SC535HAI has less than a
+millisecond between two frames, and settings that arrive late can stop all
+three, mostly in the first second of a stream. The recovery never finished:
+
+- The encoder's own program no longer answers in that state, and the reset
+  waited 12 seconds for it. It now waits 0.2 seconds and then restarts the
+  program.
+- A module that had got no new work since its last reset was left out of the
+  next one. The scaler could have taken half a frame in between and then
+  waited for the rest for ever. `mi_sys` now resets every module that is
+  linked directly to the one being reset.
+- The ISP was reset in the middle of a frame, while the sensor kept sending,
+  and often stopped again at once. With a sensor linked directly to it, the
+  input is now closed first, for 40 ms, and opened again at the start of a
+  frame.
+- Two of the ISP's three stages wait until the hardware has finished a frame.
+  After a reset nothing finishes the frame that stopped, so they gave up 0.7
+  seconds later and reset the ISP once more, now while new frames came in. The
+  reset now lets them go on.
+
+The stream comes back after about 1.9 seconds.
+
+### Printing the encoder's log no longer stops the kernel
+
+The log of the encoder's program holds addresses of texts in the program's own
+memory. Those for `%s` were used as kernel addresses, and none were checked.
+
 ## Overlays (`mi_rgn`)
 
 ### Check allocations, set colours and buffers correctly
