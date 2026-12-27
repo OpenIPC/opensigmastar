@@ -351,10 +351,49 @@ void DRV_VENC_RAMLOG_DumplogCtrl(uint8 u8UartEn, uint8 u8DumpLogEn)
 
 char g_charFloatStr[5][64];
 
+static uint32 _DRV_VENC_RAMLOG_RiscStr(uint32 u32Addr, int s32CharBaseAddr, uint32 u32Size)
+{
+    if (u32Addr - VENC_RISC_MIU_BASE < u32Size)
+    {
+        return u32Addr + s32CharBaseAddr;
+    }
+    return (uint32) "?";
+}
+
+static void _DRV_VENC_RAMLOG_FixStrParam(const char *pFmt, uint32 *pu32Param, int s32CharBaseAddr, uint32 u32Size)
+{
+    int s32Arg = -2;
+
+    for (; *pFmt && s32Arg < VENC_RAMLOG_PARAM_NUM; pFmt++)
+    {
+        if (*pFmt != '%')
+        {
+            continue;
+        }
+        for (pFmt++; *pFmt && !(*pFmt >= 'a' && *pFmt <= 'z' && *pFmt != 'l' && *pFmt != 'h' && *pFmt != 'z') && *pFmt != 'X' && *pFmt != '%'; pFmt++)
+        {
+        }
+        if (!*pFmt)
+        {
+            return;
+        }
+        if (*pFmt == '%')
+        {
+            continue;
+        }
+        if (*pFmt == 's' && s32Arg >= 0)
+        {
+            pu32Param[s32Arg] = _DRV_VENC_RAMLOG_RiscStr(pu32Param[s32Arg], s32CharBaseAddr, u32Size);
+        }
+        s32Arg++;
+    }
+}
+
 static void _DRV_VENC_RAMLOG_DumpLogThread(void *args)
 {
     ST_DUMP_LOG_ENTRY *pstDumpLogEntry = &g_stDrvVencDumplog.stDumpLogEntry;
     int                pu8CharBaseAddr = (int)g_stDrvVencDumplog.pstDrvVencDev->stInitParam.stTopRiscBuf.pVirtAddr - VENC_RISC_MIU_BASE;
+    uint32             u32RiscSize     = g_stDrvVencDumplog.pstDrvVencDev->stInitParam.stTopRiscBuf.u32Size;
 
     while (pstDumpLogEntry->u32DumpLogEn)
     {
@@ -369,15 +408,21 @@ static void _DRV_VENC_RAMLOG_DumpLogThread(void *args)
             while (pstDumpLogEntry->u32ReadPtr != pstDumpLogEntry->u32WritePtr)
             {
                 ST_DUMP_LOG_FORMAT *pstDumpLogFormat;
+                uint32              u32Param[VENC_RAMLOG_PARAM_NUM];
+                const char *        pFmt;
+                const char *        pFunc;
 
                 if (pstDumpLogEntry->u32ReadPtr >= pstDumpLogEntry->u32LaterWritePtr)
                 {
                     pstDumpLogEntry->u32ReadPtr = pstDumpLogEntry->u32BaseAddr;
                 }
                 pstDumpLogFormat = (ST_DUMP_LOG_FORMAT *)((char *)pstDumpLogEntry->pVirBaseAddr + (pstDumpLogEntry->u32ReadPtr - pstDumpLogEntry->u32BaseAddr));
-                CamOsPrintf(pstDumpLogFormat->pu8Fmt + pu8CharBaseAddr, pstDumpLogFormat->pu8Func + pu8CharBaseAddr, pstDumpLogFormat->u32Line,
-                            pstDumpLogFormat->u32Param[0], pstDumpLogFormat->u32Param[1], pstDumpLogFormat->u32Param[2], pstDumpLogFormat->u32Param[3],
-                            pstDumpLogFormat->u32Param[4], pstDumpLogFormat->u32Param[5], pstDumpLogFormat->u32Param[6], pstDumpLogFormat->u32Param[7],
+                pFmt  = (const char *)_DRV_VENC_RAMLOG_RiscStr((uint32)pstDumpLogFormat->pu8Fmt, pu8CharBaseAddr, u32RiscSize);
+                pFunc = (const char *)_DRV_VENC_RAMLOG_RiscStr((uint32)pstDumpLogFormat->pu8Func, pu8CharBaseAddr, u32RiscSize);
+                CamOsMemcpy(u32Param, pstDumpLogFormat->u32Param, sizeof(u32Param));
+                _DRV_VENC_RAMLOG_FixStrParam(pFmt, u32Param, pu8CharBaseAddr, u32RiscSize);
+                CamOsPrintf(pFmt, pFunc, pstDumpLogFormat->u32Line, u32Param[0], u32Param[1], u32Param[2], u32Param[3], u32Param[4], u32Param[5],
+                            u32Param[6], u32Param[7],
                             FCONVERTItoS(pstDumpLogFormat->u32FloatParam[0], g_charFloatStr[0], 64), FCONVERTItoS(pstDumpLogFormat->u32FloatParam[1], g_charFloatStr[1], 64),
                             FCONVERTItoS(pstDumpLogFormat->u32FloatParam[2], g_charFloatStr[2], 64), FCONVERTItoS(pstDumpLogFormat->u32FloatParam[3], g_charFloatStr[3], 64),
                             FCONVERTItoS(pstDumpLogFormat->u32FloatParam[4], g_charFloatStr[4], 64));
