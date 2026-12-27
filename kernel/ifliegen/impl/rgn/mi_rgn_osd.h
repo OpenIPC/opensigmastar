@@ -1,0 +1,15 @@
+#ifndef _MI_RGN_OSD_H_
+#define _MI_RGN_OSD_H_
+
+typedef struct MI_RGN_COMBINE_ChnPortListData_s MI_RGN_COMBINE_ChnPortListData_t;
+typedef struct MI_RGN_COMMON_ChnPortHeadData_s MI_RGN_COMMON_ChnPortHeadData_t;
+typedef struct MI_RGN_COMMON_WindowOps_s MI_RGN_COMMON_WindowOps_t;
+typedef struct mi_rgn_BufListHeadData_s mi_rgn_BufListHeadData_t;
+
+#include "mi_common_datatype.h"
+
+MI_S32 MI_RGN_OSD_WindowCreate(MI_RGN_COMMON_ChnPortHeadData_t *pstChnPortListHead, MI_RGN_COMBINE_ChnPortListData_t *pstChnPortListData, mi_rgn_BufListHeadData_t *pstBufLhd);
+
+void MI_RGN_OSD_SetEnv(MI_RGN_COMMON_WindowOps_t *pstOps);
+
+#endif

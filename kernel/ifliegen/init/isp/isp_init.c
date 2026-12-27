@@ -1,217 +1,129 @@
-/* Sgs trade secret */
-/* Copyright (c) [2019~2025] Sgs Technology Ltd.
-All rights reserved.
-
-Unless otherwise stipulated in writing, any and all information contained
-herein regardless in any format shall remain the sole proprietary of
-Sgs and be kept in strict confidence
-(Sgs Confidential Information) by the recipient.
-Any unauthorized act including without limitation unauthorized disclosure,
-copying, use, reproduction, sale, distribution, modification, disassembling,
-reverse engineering and compiling of the contents of Sgs Confidential
-Information is unlawful and strictly prohibited. Sgs hereby reserves the
-rights to any and all damages, losses, costs and expenses resulting therefrom.
-*/
-
-#include <linux/module.h>
-#include <linux/fs.h>
-#include <linux/init.h>
-#include <linux/interrupt.h>
-#include <linux/irq.h>
-#include <linux/types.h>
-#include <linux/platform_device.h>
-#include <linux/debugfs.h>
-#include <linux/sysfs.h>
-#include <linux/vmalloc.h>
-#include <linux/device.h>
-#include <linux/of.h>
-#include <linux/of_irq.h>
-#include <linux/of_address.h>
-#include <linux/miscdevice.h>
-#include <linux/slab.h>
-
-#include <mi_common_internal.h>
-#include <ms_msys.h>
+#include <linux/io.h>
 #include "cam_sysfs.h"
+#include "drv_isp_flow.h"
+#include "drv_isp_interface.h"
+#include "hal_isp_datatype.h"
 #include "isp_init.h"
 #include "isp_poll.h"
+#include "mi_isp_internal.h"
+#include "mi_module.h"
+#include "mi_of.h"
 
-MODULE_LICENSE("GPL");
-MODULE_AUTHOR("sgs");
+#define ISP_RIU_BASE     0x1F000000
+#define ISP_RIU_SIZE     0x400000
+#define ISP_ROOT_LEN     128
+#define ISP_DEFAULT_ROOT "/config/iqfile"
 
-typedef struct
-{
-    //struct miscdevice isp_dev;
-    //struct  CamDevice *   sysfs_dev;
-    int irq_num;
-} ISP_ModuleData_t;
-
-ISP_ModuleData_t *pg_ispModuledata;
-#define _ISP_MODULE_DATA_PTR(dev) (pg_ispModuledata)  //current only support single dev
-static unsigned long g_ispRegVirtBase = 0;  // virt base for riu
-
-#define ISP_MAX_ROOT_PATH_LENGTH (128)
-static char g_ispRoot[ISP_MAX_ROOT_PATH_LENGTH];
-
-static struct platform_device *g_ispDevice[1];
+static struct device_node *isp_node;
+static void __iomem *      isp_regs;
+static int                 isp_irq = -1;
+static bool                isp_ready;
+static char                isp_root[ISP_ROOT_LEN];
 
 char *DRV_ISP_ModuleGetIspRoot(u32 dev)
 {
-    UNUSED(dev);
-    return g_ispRoot;
+    return isp_root;
 }
 
-int DRV_ISP_ModuleSetIspRoot(u32 dev, const char* pIspRoot)
+int DRV_ISP_ModuleSetIspRoot(u32 dev, const char *pIspRoot)
 {
-    UNUSED(dev);
-    if (CamOsStrlen(pIspRoot) >= sizeof(g_ispRoot))
-    {
+    if (strlen(pIspRoot) >= sizeof(isp_root))
         return -1;
-    }
-
-    CamOsStrncpy(g_ispRoot, pIspRoot, CamOsStrlen(pIspRoot) + 1);
-
-    return 0;
-}
-
-static int _DRV_ISP_ModuleProbe(struct platform_device *pdev)
-{
-    u32 clkIdx = 0;
-    s32 curClkIdx = -1;
-    ISP_ModuleData_t *pData = NULL;
-
-    /* module device */
-    _ISP_MODULE_DATA_PTR(0) = kzalloc(sizeof(ISP_ModuleData_t), GFP_KERNEL);
-    pData = _ISP_MODULE_DATA_PTR(0);
-    if (NULL == pData)
-    {
-        CamOsPrintf("%s, line:%d error!\n", __FUNCTION__, __LINE__);
-        return -ENOENT;
-    }
-
-    g_ispDevice[0] = pdev;
-
-    /* clk */
-    if (0 == CamofPropertyReadU32(pdev->dev.of_node, "clock-frequency-index", &clkIdx))
-    {
-        // clk init
-        curClkIdx = clkIdx;
-    }
-    DRV_ISP_ClkInit(0, curClkIdx);
-
-    /* interrupt */
-    pData->irq_num = CamIrqOfParseAndMap(pdev->dev.of_node, 0);
-    CamOsPrintf("[ISP] Request irq num: %d\n", pData->irq_num);
-
-    /* reg base */
-    g_ispRegVirtBase = (unsigned long)ioremap(0x1F000000, 0x400000);
-
-    return 0;
-}
-
-static int _DRV_ISP_ModuleRemove(struct platform_device *pdev)
-{
-    ISP_ModuleData_t *pData = _ISP_MODULE_DATA_PTR(0);
-
-    DRV_ISP_ClkDeInit(0);
-
-    if(NULL != pData)
-    {
-        kfree(pData);
-    }
-
-    return 0;
-}
-
-static int _DRV_ISP_ModuleSuspend(struct platform_device *pdev, pm_message_t state)
-{
-    return 0;
-}
-
-static int _DRV_ISP_ModuleResume(struct platform_device *pdev)
-{
-    return 0;
-}
-
-static struct of_device_id g_ispModuleDeviceTableIds[] = {{.compatible = "isp"}, {}};
-MODULE_DEVICE_TABLE(of, g_ispModuleDeviceTableIds);
-
-static struct platform_driver  g_ispDriver = {
-    .probe   = _DRV_ISP_ModuleProbe,
-    .remove  = _DRV_ISP_ModuleRemove,
-    .suspend = _DRV_ISP_ModuleSuspend,
-    .resume  = _DRV_ISP_ModuleResume,
-    .driver =
-        {
-            .name           = "isp",
-            .owner          = THIS_MODULE,
-            .of_match_table = of_match_ptr(g_ispModuleDeviceTableIds),
-        },
-};
-
-int DRV_ISP_ModuleDriverInit(void)
-{
-    int ret = 0;
-
-    ret = CamPlatformDriverRegister(&g_ispDriver);
-    if (ret)
-    {
-        CamOsPrintf("[%s] ISP Driver register fail !!!\n", __FUNCTION__);
-        return ret;
-    }
-
-    ret = DRV_ISP_PollInit(0);
-    if (ret)
-    {
-        CamOsPrintf("[%s] ISP fe register fail !!!\n", __FUNCTION__);
-        return ret;
-    }
-
-    ret = DRV_ISP_ModuleSetIspRoot(0, "/config/iqfile");
-    if (ret)
-    {
-         CamOsPrintf("[%s] ISP set root fail !!!\n", __FUNCTION__);
-        return ret;
-    }
-
-    return 0;
-}
-
-int DRV_ISP_ModuleDriverExit(void)
-{
-    CamPlatformDriverUnregister(&g_ispDriver);
-
-    DRV_ISP_PollDeinit(0);
-
+    strcpy(isp_root, pIspRoot);
     return 0;
 }
 
 int DRV_ISP_ModuleGetIrqNum(u32 dev)
 {
-    ISP_ModuleData_t *pData = _ISP_MODULE_DATA_PTR(0);
-    UNUSED(dev);
-
-    return pData->irq_num;
-}
-
-void *HAL_ISP_SysGetRegBase(void)
-{
-    return (void*)g_ispRegVirtBase;
-}
-
-inline u32 HAL_ISP_SysRegV2R(void *virt)
-{
-    return (u32)((unsigned long)virt - g_ispRegVirtBase);
+    return isp_irq;
 }
 
 void *DRV_ISP_ModuleGetClkDev(u32 dev)
 {
-    struct device_node *pstDevNode = NULL;
-
-    pstDevNode = (g_ispDevice[0] != NULL) ? ((struct platform_device *)g_ispDevice[0])->dev.of_node : NULL;
-
-    return pstDevNode;
+    return isp_node;
 }
 
-#pragma message("compile mi-lite")
-DECLEAR_MODULE_INIT_EXIT
+void *HAL_ISP_SysGetRegBase(void)
+{
+    return isp_regs;
+}
+
+u32 HAL_ISP_SysRegV2R(volatile void *virt)
+{
+    return (void __force *)virt - (void *)isp_regs;
+}
+
+static int isp_probe(struct platform_device *pdev)
+{
+    u32 clock;
+    s32 index = -1;
+
+    isp_regs = ioremap(ISP_RIU_BASE, ISP_RIU_SIZE);
+    if (!isp_regs)
+        return -ENOMEM;
+    isp_node = pdev->dev.of_node;
+    if (!CamofPropertyReadU32(isp_node, "clock-frequency-index", &clock))
+        index = clock;
+    DRV_ISP_ClkInit(0, index);
+    isp_irq = CamIrqOfParseAndMap(isp_node, 0);
+    CamOsPrintf("[ISP] Request irq num: %d\n", isp_irq);
+    return 0;
+}
+
+static int isp_remove(struct platform_device *pdev)
+{
+    DRV_ISP_ClkDeInit(0);
+    isp_irq  = -1;
+    isp_node = NULL;
+    iounmap(isp_regs);
+    isp_regs = NULL;
+    return 0;
+}
+
+static const struct of_device_id isp_match[] = {
+    {.compatible = "isp"},
+    {},
+};
+MODULE_DEVICE_TABLE(of, isp_match);
+
+static struct platform_driver isp_driver = {
+    .probe  = isp_probe,
+    .remove = isp_remove,
+    .driver =
+        {
+            .name           = "isp",
+            .of_match_table = isp_match,
+        },
+};
+
+int DRV_ISP_ModuleDriverInit(void)
+{
+    int ret = CamPlatformDriverRegister(&isp_driver);
+
+    if (ret)
+        return ret;
+    ret = isp_node ? DRV_ISP_PollInit(0) : -ENODEV;
+    if (ret)
+    {
+        CamOsPrintf("mi_isp: the driver does not start: %d\n", ret);
+        CamPlatformDriverUnregister(&isp_driver);
+        return ret;
+    }
+    DRV_ISP_ModuleSetIspRoot(0, ISP_DEFAULT_ROOT);
+    isp_ready = true;
+    return 0;
+}
+
+int DRV_ISP_ModuleDriverExit(void)
+{
+    if (!isp_ready)
+        return 0;
+    isp_ready = false;
+    DRV_ISP_PollDeinit(0);
+    CamPlatformDriverUnregister(&isp_driver);
+    return 0;
+}
+
+EXPORT_SYMBOL(g_miIspInternalApi);
+
+MI_MODULE(isp);

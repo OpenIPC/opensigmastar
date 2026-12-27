@@ -1,54 +1,32 @@
-/* Sgs trade secret */
-/* Copyright (c) [2019~2025] Sgs Technology Ltd.
-All rights reserved.
-
-Unless otherwise stipulated in writing, any and all information contained
-herein regardless in any format shall remain the sole proprietary of
-Sgs and be kept in strict confidence
-(Sgs Confidential Information) by the recipient.
-Any unauthorized act including without limitation unauthorized disclosure,
-copying, use, reproduction, sale, distribution, modification, disassembling,
-reverse engineering and compiling of the contents of Sgs Confidential
-Information is unlawful and strictly prohibited. Sgs hereby reserves the
-rights to any and all damages, losses, costs and expenses resulting therefrom.
-*/
-#include <linux/module.h>
-#include "mi_common_internal.h"
-#include "cam_sysfs.h"
+#include "mi_module.h"
+#include "mi_of.h"
 #include "scl_init.h"
 
-#define HAL_SCL_MODULE_DEVICE_COMP_NAME "sgs,scl"
+MI_BOOL MI_SCL_CHECK_InputModeValid(HAL_SCL_COMMON_InModeType_e eInModeType);
 
-extern MI_BOOL MI_SCL_CHECK_InputModeValid(HAL_SCL_COMMON_InModeType_e eInModeType);
-
-void * HAL_SCL_MODULE_GetDevNodeHandle(void)
+void *HAL_SCL_MODULE_GetDevNodeHandle(void)
 {
-    return (void *)of_find_compatible_node(NULL, NULL, HAL_SCL_MODULE_DEVICE_COMP_NAME);
+    return mi_of_find("sgs,scl");
 }
 
-void HAL_SCL_MODULE_MatchIrqID(void *pDevNodeHandle,MI_U32 *pu32IrqID)
+void HAL_SCL_MODULE_MatchIrqID(void *pDevNodeHandle, MI_U32 *pu32IrqID)
 {
-    HAL_SCL_COMMON_InModeType_e enHalInMode = E_HAL_SCL_COMMON_INMODE_ISP;
-    MI_U8                       u8Idx       = 0;
-    MI_U32                      u32IrqId    = 0;
+    HAL_SCL_COMMON_InModeType_e mode;
+    MI_U32                      irq;
+    int                         index = 0;
 
-    // Initial IRQ setting
-    for (enHalInMode = E_HAL_SCL_COMMON_INMODE_ISP; enHalInMode < E_HAL_SCL_COMMON_INMODE_MAX; enHalInMode++)
+    for (mode = E_HAL_SCL_COMMON_INMODE_ISP; mode < E_HAL_SCL_COMMON_INMODE_MAX; mode++)
     {
-        if (MI_SCL_CHECK_InputModeValid(enHalInMode))
+        if (!MI_SCL_CHECK_InputModeValid(mode))
+            continue;
+        irq = CamOfIrqToResource(pDevNodeHandle, index++, NULL);
+        if (!irq)
         {
-            u32IrqId = CamOfIrqToResource(pDevNodeHandle, u8Idx, NULL);
-            if (!u32IrqId)
-            {
-                printk("[%s @ %d] Can't get scl IRQ number\n", __FUNCTION__, __LINE__);
-                return;
-            }
-            pu32IrqID[enHalInMode] = u32IrqId;
-            u8Idx++;
+            pr_err("mi_scl: no interrupt for input %d\n", mode);
+            return;
         }
+        pu32IrqID[mode] = irq;
     }
 }
 
-DECLEAR_MODULE_INIT_EXIT
-MI_MODULE_LICENSE();
-MODULE_AUTHOR("Sgs");
+MI_MODULE(scl);

@@ -1,28 +1,28 @@
-/* Sgs trade secret */
-/* Copyright (c) [2019~2025] Sgs Technology Ltd.
-All rights reserved.
-
-Unless otherwise stipulated in writing, any and all information contained
-herein regardless in any format shall remain the sole proprietary of
-Sgs and be kept in strict confidence
-(Sgs Confidential Information) by the recipient.
-Any unauthorized act including without limitation unauthorized disclosure,
-copying, use, reproduction, sale, distribution, modification, disassembling,
-reverse engineering and compiling of the contents of Sgs Confidential
-Information is unlawful and strictly prohibited. Sgs hereby reserves the
-rights to any and all damages, losses, costs and expenses resulting therefrom.
-*/
-
 #ifndef _MI_GFX_DATATYPE_H_
 #define _MI_GFX_DATATYPE_H_
-#ifdef __cplusplus
-extern "C" {
-#endif
+
 #include "mi_common.h"
+
+#define MI_ERR_GFX_INVALID_PARAM MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_ERR_ILLEGAL_PARAM)
+#define MI_ERR_GFX_INVALID_DEVID MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_ERR_INVALID_DEVID)
+#define MI_ERR_GFX_DEV_BUSY MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_ERR_BUSY)
+#define MI_ERR_GFX_NOT_INIT MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_GFX_ERR_NOT_INIT)
+#define MI_ERR_GFX_DRV_NOT_SUPPORT MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_GFX_ERR_GFX_DRV_NOT_SUPPORT)
+#define MI_ERR_GFX_DRV_FAIL_FORMAT MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_GFX_ERR_GFX_DRV_FAIL_FORMAT)
+#define MI_ERR_GFX_NON_ALIGN_ADDRESS MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_GFX_ERR_GFX_NON_ALIGN_ADDRESS)
+#define MI_ERR_GFX_NON_ALIGN_PITCH MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_GFX_ERR_GFX_NON_ALIGN_PITCH)
+#define MI_ERR_GFX_DRV_FAIL_OVERLAP MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_GFX_ERR_GFX_DRV_FAIL_OVERLAP)
+#define MI_ERR_GFX_DRV_FAIL_STRETCH MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_GFX_ERR_GFX_DRV_FAIL_STRETCH)
+#define MI_ERR_GFX_DRV_FAIL_ITALIC MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_GFX_ERR_GFX_DRV_FAIL_ITALIC)
+#define MI_ERR_GFX_DRV_FAIL_LOCKED MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_GFX_ERR_GFX_DRV_FAIL_LOCKED)
+#define MI_ERR_GFX_DRV_FAIL_BLTADDR MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_GFX_ERR_GFX_DRV_FAIL_BLTADDR)
+#define MI_ERR_GFX_DRV_FAIL_INIT MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_GFX_ERR_GFX_DRV_FAIL_INIT)
+#define MI_ERR_GFX_DRV_FAIL_SET_PARAM MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_GFX_ERR_GFX_DRV_FAIL_SET_PARAM)
+#define MI_ERR_GFX_DRV_FAIL_GET_PARAM MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_GFX_ERR_GFX_DRV_FAIL_GET_PARAM)
 
 typedef enum
 {
-    E_MI_GFX_FMT_I1 = 0, /* MS_ColorFormat */
+    E_MI_GFX_FMT_I1,
     E_MI_GFX_FMT_I2,
     E_MI_GFX_FMT_I4,
     E_MI_GFX_FMT_I8,
@@ -47,12 +47,12 @@ typedef enum
     E_MI_GFX_FMT_YUV422_YVYU,
     E_MI_GFX_FMT_YUV422_UYVY,
     E_MI_GFX_FMT_YUV422_VYUY,
-    E_MI_GFX_FMT_MAX
+    E_MI_GFX_FMT_MAX,
 } MI_GFX_ColorFmt_e;
 
 typedef enum
 {
-    E_MI_GFX_RGB_OP_EQUAL = 0,
+    E_MI_GFX_RGB_OP_EQUAL,
     E_MI_GFX_RGB_OP_NOT_EQUAL,
     E_MI_GFX_ALPHA_OP_EQUAL,
     E_MI_GFX_ALPHA_OP_NOT_EQUAL,
@@ -63,7 +63,7 @@ typedef enum
 
 typedef enum
 {
-    E_MI_GFX_DFB_BLD_ZERO = 0,
+    E_MI_GFX_DFB_BLD_ZERO,
     E_MI_GFX_DFB_BLD_ONE,
     E_MI_GFX_DFB_BLD_SRCCOLOR,
     E_MI_GFX_DFB_BLD_INVSRCCOLOR,
@@ -79,25 +79,25 @@ typedef enum
 
 typedef enum
 {
-    E_MI_GFX_MIRROR_NONE = 0,
+    E_MI_GFX_MIRROR_NONE,
     E_MI_GFX_MIRROR_HORIZONTAL,
     E_MI_GFX_MIRROR_VERTICAL,
     E_MI_GFX_MIRROR_BOTH,
-    E_MI_GFX_MIRROR_MAX
+    E_MI_GFX_MIRROR_MAX,
 } MI_GFX_Mirror_e;
 
 typedef enum
 {
-    E_MI_GFX_ROTATE_0 = 0,
+    E_MI_GFX_ROTATE_0,
     E_MI_GFX_ROTATE_90,
     E_MI_GFX_ROTATE_180,
     E_MI_GFX_ROTATE_270,
-    E_MI_GFX_ROTATE_MAX
+    E_MI_GFX_ROTATE_MAX,
 } MI_GFX_Rotate_e;
 
 typedef enum
 {
-    E_MI_GFX_ERR_NOT_INIT = MI_GFX_INITIAL_ERROR_CODE,
+    E_MI_GFX_ERR_NOT_INIT = 544,
     E_MI_GFX_ERR_GFX_DRV_NOT_SUPPORT,
     E_MI_GFX_ERR_GFX_DRV_FAIL_FORMAT,
     E_MI_GFX_ERR_GFX_NON_ALIGN_ADDRESS,
@@ -110,38 +110,12 @@ typedef enum
     E_MI_GFX_ERR_GFX_DRV_FAIL_INIT,
     E_MI_GFX_ERR_GFX_DRV_FAIL_SET_PARAM,
     E_MI_GFX_ERR_GFX_DRV_FAIL_GET_PARAM,
-    E_MI_GFX_ERR_MAX
+    E_MI_GFX_ERR_MAX,
 } MI_GFX_ErrCode_e;
 
-
-/* GFX Module ErrorCode */
-#define MI_ERR_GFX_INVALID_PARAM MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_ERR_ILLEGAL_PARAM)
-#define MI_ERR_GFX_INVALID_DEVID MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_ERR_INVALID_DEVID)
-#define MI_ERR_GFX_DEV_BUSY MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_ERR_BUSY)
-
-#define MI_ERR_GFX_NOT_INIT MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_GFX_ERR_NOT_INIT)
-#define MI_ERR_GFX_DRV_NOT_SUPPORT MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_GFX_ERR_GFX_DRV_NOT_SUPPORT)
-#define MI_ERR_GFX_DRV_FAIL_FORMAT MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_GFX_ERR_GFX_DRV_FAIL_FORMAT)
-#define MI_ERR_GFX_NON_ALIGN_ADDRESS MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_GFX_ERR_GFX_NON_ALIGN_ADDRESS)
-#define MI_ERR_GFX_NON_ALIGN_PITCH MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_GFX_ERR_GFX_NON_ALIGN_PITCH)
-#define MI_ERR_GFX_DRV_FAIL_OVERLAP MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_GFX_ERR_GFX_DRV_FAIL_OVERLAP)
-#define MI_ERR_GFX_DRV_FAIL_STRETCH MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_GFX_ERR_GFX_DRV_FAIL_STRETCH)
-#define MI_ERR_GFX_DRV_FAIL_ITALIC MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_GFX_ERR_GFX_DRV_FAIL_ITALIC)
-#define MI_ERR_GFX_DRV_FAIL_LOCKED MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_GFX_ERR_GFX_DRV_FAIL_LOCKED)
-#define MI_ERR_GFX_DRV_FAIL_BLTADDR MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_GFX_ERR_GFX_DRV_FAIL_BLTADDR)
-
-#define MI_ERR_GFX_DRV_FAIL_INIT MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_GFX_ERR_GFX_DRV_FAIL_INIT)
-#define MI_ERR_GFX_DRV_FAIL_SET_PARAM MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_GFX_ERR_GFX_DRV_FAIL_SET_PARAM)
-#define MI_ERR_GFX_DRV_FAIL_GET_PARAM MI_DEF_ERR(E_MI_MODULE_ID_GFX, E_MI_ERR_LEVEL_ERROR, E_MI_GFX_ERR_GFX_DRV_FAIL_GET_PARAM)
-
-//=============================================================================
-// GFX point
-//=============================================================================
 typedef struct MI_GFX_Point_s
 {
-    /// x coordinate
     MI_S16 s16x;
-    /// y coordinate
     MI_S16 s16y;
 } MI_GFX_Point_t;
 
@@ -153,33 +127,18 @@ typedef struct MI_GFX_Rect_s
     MI_U32 u32Height;
 } MI_GFX_Rect_t;
 
-//=============================================================================
-// GFX line pattern infomation struct
-//=============================================================================
 typedef struct MI_GFX_Line_s
 {
-    /// start point of line
     MI_GFX_Point_t stPointFrom;
-    /// end point of line
     MI_GFX_Point_t stPointTo;
-    /// line width in pixel
     MI_U16 u16Width;
-    /// Constant color or  Gradient color
     MI_BOOL bColorGradient;
-    /// color range from start to end
     MI_U32 u32ColorFrom;
-    ///
     MI_U32 u32ColorTo;
 } MI_GFX_Line_t;
 
-
-//=============================================================================
-// GFX palette information
-//=============================================================================
-
 typedef union
 {
-    /// ARGB8888 byte order
     struct
     {
         MI_U8 u8A;
@@ -187,30 +146,21 @@ typedef union
         MI_U8 u8G;
         MI_U8 u8B;
     } RGB;
-    // u8Data[0] = u8A
-    // u8Data[1] = u8R
-    // u8Data[2] = u8G
-    // u8Data[3] = u8B
     MI_U8 u8Data[4];
 } MI_GFX_PaletteEntry_t;
 
 typedef struct MI_GFX_Palette_s
 {
-    /// array subscripts are indentical to value of Index Color
     MI_GFX_PaletteEntry_t aunPalette[256];
-    /// Starting Index in palette to config
     MI_U16 u16PalStart;
-    /// Ending Index in palette to config
     MI_U16 u16PalEnd;
 } MI_GFX_Palette_t;
-
 
 typedef struct MI_GFX_ColorKey_s
 {
     MI_U32 u32ColorStart;
     MI_U32 u32ColorEnd;
 } MI_GFX_ColorKeyValue_t;
-
 
 typedef struct MI_GFX_ColorKeyInfo_s
 {
@@ -231,18 +181,18 @@ typedef struct MI_GFX_Surface_s
 
 typedef enum
 {
-    E_MI_GFX_DFB_BLEND_NOFX = 0x00000000,
-    E_MI_GFX_DFB_BLEND_COLORALPHA = 0x00000001,
-    E_MI_GFX_DFB_BLEND_ALPHACHANNEL = 0x00000002,
-    E_MI_GFX_DFB_BLEND_COLORIZE = 0x00000004,
-    E_MI_GFX_DFB_BLEND_SRC_PREMULTIPLY = 0x00000008,
-    E_MI_GFX_DFB_BLEND_SRC_PREMULTCOLOR = 0x00000010,
-    E_MI_GFX_DFB_BLEND_DST_PREMULTIPLY = 0x00000020,
-    E_MI_GFX_DFB_BLEND_XOR = 0x00000040,
-    E_MI_GFX_DFB_BLEND_DEMULTIPLY = 0x00000080,
-    E_MI_GFX_DFB_BLEND_SRC_COLORKEY = 0x00000100,
-    E_MI_GFX_DFB_BLEND_DST_COLORKEY = 0x00000200,
-    E_MI_GFX_DFB_BLEND_MAX = 0x3FF
+    E_MI_GFX_DFB_BLEND_NOFX,
+    E_MI_GFX_DFB_BLEND_COLORALPHA,
+    E_MI_GFX_DFB_BLEND_ALPHACHANNEL,
+    E_MI_GFX_DFB_BLEND_COLORIZE = 4,
+    E_MI_GFX_DFB_BLEND_SRC_PREMULTIPLY = 8,
+    E_MI_GFX_DFB_BLEND_SRC_PREMULTCOLOR = 16,
+    E_MI_GFX_DFB_BLEND_DST_PREMULTIPLY = 32,
+    E_MI_GFX_DFB_BLEND_XOR = 64,
+    E_MI_GFX_DFB_BLEND_DEMULTIPLY = 128,
+    E_MI_GFX_DFB_BLEND_SRC_COLORKEY = 256,
+    E_MI_GFX_DFB_BLEND_DST_COLORKEY = 512,
+    E_MI_GFX_DFB_BLEND_MAX = 1023,
 } MI_Gfx_DfbBlendFlags_e;
 
 typedef enum
@@ -274,8 +224,4 @@ typedef struct MI_GFX_DevAttr_s
 
 typedef MI_S32 MI_GFX_DEV;
 
-#ifdef __cplusplus
-}
 #endif
-
-#endif///_MI_GFX_DATATYPE_H_

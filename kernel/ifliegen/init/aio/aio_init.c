@@ -1,421 +1,102 @@
-/* Sgs trade secret */
-/* Copyright (c) [2019~2025] Sgs Technology Ltd.
-All rights reserved.
-
-Unless otherwise stipulated in writing, any and all information contained
-herein regardless in any format shall remain the sole proprietary of
-Sgs and be kept in strict confidence
-(Sgs Confidential Information) by the recipient.
-Any unauthorized act including without limitation unauthorized disclosure,
-copying, use, reproduction, sale, distribution, modification, disassembling,
-reverse engineering and compiling of the contents of Sgs Confidential
-Information is unlawful and strictly prohibited. Sgs hereby reserves the
-rights to any and all damages, losses, costs and expenses resulting therefrom.
-*/
-
-//#include <linux/module.h>
-//#include <linux/interrupt.h>
-//#include <linux/of_irq.h>
-//#include <linux/gpio.h>
-//#include <linux/clk.h>
-//#include <linux/proc_fs.h>
-//#include <linux/seq_file.h>
-//#include <linux/uaccess.h>
-//#include <asm/uaccess.h>
-//#include <linux/mutex.h>
-//#include <linux/of_platform.h>
-//#include <linux/kernel.h>
-
-
-#include "cam_clkgen.h"
-#include "cam_sysfs.h"
-#include "mi_common_internal.h"
+#include <linux/clk.h>
 #include "aio_init.h"
+#include "cam_os_wrapper.h"
 #include "drv_clock.h"
+#include "mhal_audio.h"
+#include "mi_module.h"
+#include "mi_of.h"
 
-struct MHAL_AUDIO_InternalApi_t;
-struct MHAL_AUDIO_AiDebugApi_t;
-struct MHAL_AUDIO_AoDebugApi_t;
-
-
-struct MHAL_AUDIO_InternalApi_t * MHAL_AUDIO_GetInternalApi(void);
-struct MHAL_AUDIO_AiDebugApi_t * MHAL_AUDIO_GetAiDebugApi(void);
-struct MHAL_AUDIO_AoDebugApi_t * MHAL_AUDIO_GetAoDebugApi(void);
-
-MI_S32 _GetU32InfoFromDtsByKey(const char *pKey, MI_U32 *pu32Value)
-{
-    MI_S32              s32Ret = AIO_INIT_OK;
-    struct device_node *pDevNode = NULL;
-    MI_U32              u32Value = 0;
-
-    if (!pu32Value)
-    {
-        CamOsPrintf("[%s:%d] null pointer.pu32Value[%px].\n", __func__, __LINE__, pu32Value);
-        return E_MI_ERR_NULL_PTR;
-    }
-
-    pDevNode = of_find_compatible_node(NULL, NULL, "sgs,audio");
-    if (pDevNode)
-    {
-        if(CamOsStrncmp(pKey, "irq", CamOsStrlen("irq")) == 0)
-        {
-            *pu32Value = CamOfIrqToResource(of_node_get(pDevNode), 0, NULL);
-        }
-        else
-        {
-            s32Ret = CamofPropertyReadU32(pDevNode, pKey, &u32Value);
-            if (s32Ret == 0)
-            {
-                *pu32Value = u32Value;
-            }
-            else
-            {
-                CamOsPrintf("[%s:%d] Failed to get %s from dts!\n", __func__, __LINE__, pKey);
-                s32Ret = AIO_INIT_NG;
-            }
-        }
-
-        of_node_put(pDevNode);
-    }
-    else
-    {
-        CamOsPrintf("[%s:%d] null pointer.pDevNode[%px].\n", __func__, __LINE__, pDevNode);
-        s32Ret = AIO_INIT_NG;
-    }
-
-    return s32Ret;
-}
-
-MI_S32 _GetArrayInfoFromDtsByKey(const char *pKey, MI_U32 *pau32Array, MI_U32 u32ArrayItems)
-{
-    MI_S32              s32Ret = AIO_INIT_OK;
-    struct device_node *pDevNode;
-
-    if (!pau32Array || 0 == u32ArrayItems)
-    {
-        CamOsPrintf("[%s:%d] null pointer or array size is 0. pau32Array[%px] u32ArrayItems[%d]\n",
-            __func__, __LINE__, pau32Array, u32ArrayItems);
-        return AIO_INIT_NG;
-    }
-
-    pDevNode = of_find_compatible_node(NULL, NULL, "sgs,audio");
-    if (pDevNode)
-    {
-        s32Ret = CamOfPropertyReadU32Array(pDevNode, pKey, pau32Array, u32ArrayItems);
-        if (s32Ret)
-        {
-            CamOsPrintf("[%s:%d] Failed to get %s from dts.\n", __func__, __LINE__, pKey);
-            s32Ret = AIO_INIT_NG;
-        }
-        of_node_put(pDevNode);
-    }
-    else
-    {
-        CamOsPrintf("[%s:%d] null pointer.pDevNode[%px].\n", __func__, __LINE__, pDevNode);
-        s32Ret = AIO_INIT_NG;
-    }
-
-    return s32Ret;
-}
-
-MI_S32 _GetU32InfoFromDtsByType(InfoType_e eType, MI_U32 *pu32Value)
-{
-    MI_S32              s32Ret = AIO_INIT_OK;
-    struct device_node *pDevNode = NULL;
-    MI_U32              u32Value = 0;
-    char                *pKey = NULL;
-
-    if (!pu32Value)
-    {
-        CamOsPrintf("[%s:%d] null pointer.pu32Value[%px].\n", __func__, __LINE__, pu32Value);
-        return E_MI_ERR_NULL_PTR;
-    }
-
-    pDevNode = of_find_compatible_node(NULL, NULL, "sgs,audio");
-    if (pDevNode)
-    {
-        switch (eType)
-        {
-            case E_INFO_TYPE_IRQ_NUM:
-            {
-                *pu32Value = CamOfIrqToResource(of_node_get(pDevNode), 0, NULL);
-            }
-            break;
-
-            case E_INFO_TYPE_I2S_RX0_TDM_WS_PGM ... E_INFO_TYPE_I2S_TX_SHORT_FF_MODE:
-            {
-                if (E_INFO_TYPE_I2S_RX0_TDM_WS_PGM == eType)
-                {
-                    pKey = "i2s-rx0-tdm-ws-pgm";
-                }
-                else if (E_INFO_TYPE_I2S_RX0_TDM_WS_WIDTH == eType)
-                {
-                    pKey = "i2s-rx0-tdm-ws-width";
-                }
-                else if (E_INFO_TYPE_I2S_RX0_TDM_WS_INV == eType)
-                {
-                    pKey = "i2s-rx0-tdm-ws-inv";
-                }
-                else if (E_INFO_TYPE_I2S_RX0_TDM_BCK_INV == eType)
-                {
-                    pKey = "i2s-rx0-tdm-bck-inv";
-                }
-                else if (E_INFO_TYPE_I2S_TX0_TDM_WS_PGM == eType)
-                {
-                    pKey = "i2s-tx0-tdm-ws-pgm";
-                }
-                else if (E_INFO_TYPE_I2S_TX0_TDM_WS_WIDTH == eType)
-                {
-                    pKey = "i2s-tx0-tdm-ws-width";
-                }
-                else if (E_INFO_TYPE_I2S_TX0_TDM_WS_INV == eType)
-                {
-                    pKey = "i2s-tx0-tdm-ws-inv";
-                }
-                else if (E_INFO_TYPE_I2S_TX0_TDM_BCK_INV == eType)
-                {
-                    pKey = "i2s-tx0-tdm-bck-inv";
-                }
-                else if (E_INFO_TYPE_I2S_TX0_TDM_ACTIVE_SLOT == eType)
-                {
-                    pKey = "i2s-tx0-tdm-active-slot";
-                }
-                else if (E_INFO_TYPE_DMIC_BCK_EXT_MODE == eType)
-                {
-                    pKey = "dmic-bck-ext-mode";
-                }
-                else if (E_INFO_TYPE_KEEP_ADC_POWER_ON == eType)
-                {
-                    pKey = "keep_adc_power_on";
-                }
-                else if (E_INFO_TYPE_KEEP_DAC_POWER_ON == eType)
-                {
-                    pKey = "keep_dac_power_on";
-                }
-                else if (E_INFO_TYPE_I2S_RX_MODE == eType)
-                {
-                    pKey = "i2s-rx-mode";
-                }
-                else if (E_INFO_TYPE_I2S_RX_SHORT_FF_MODE == eType)
-                {
-                    pKey = "i2s-rx-short-ff-mode";
-                }
-                else if (E_INFO_TYPE_I2S_TX_SHORT_FF_MODE == eType)
-                {
-                    pKey = "i2s-tx-short-ff-mode";
-                }
-                else if (E_INFO_TYPE_DMIC_DELAY_TIME == eType)
-                {
-                    pKey = "dmic-delay";
-                }
-
-                s32Ret = CamofPropertyReadU32(pDevNode, pKey, &u32Value);
-                if (s32Ret == 0)
-                {
-                    *pu32Value = u32Value;
-                }
-                else
-                {
-                    CamOsPrintf("[%s:%d] Failed to get %s from dts!\n", __func__, __LINE__, pKey);
-                    s32Ret = AIO_INIT_NG;
-                }
-            }
-            break;
-
-            default:
-                CamOsPrintf("[%s:%d] Unknown info type %d!\n", __func__, __LINE__, eType);
-                s32Ret = AIO_INIT_NG;
-                break;
-        }
-
-        of_node_put(pDevNode);
-    }
-    else
-    {
-        CamOsPrintf("[%s:%d] null pointer.pDevNode[%px].\n", __func__, __LINE__, pDevNode);
-        s32Ret = AIO_INIT_NG;
-    }
-
-    return s32Ret;
-}
-
-MI_S32 _GetArrayInfoFromDtsByType(InfoType_e eType, MI_U32 *pau32Array, MI_U32 u32ArrayItems)
-{
-    MI_S32              s32Ret = AIO_INIT_OK;
-    struct device_node *pDevNode;
-    char               *pKey = NULL;
-
-    if (!pau32Array || 0 == u32ArrayItems)
-    {
-        CamOsPrintf("[%s:%d] null pointer or array size is 0. pau32Array[%px] u32ArrayItems[%d]\n",
-            __func__, __LINE__, pau32Array, u32ArrayItems);
-        return AIO_INIT_NG;
-    }
-
-    pDevNode = of_find_compatible_node(NULL, NULL, "sgs,audio");
-    if (pDevNode)
-    {
-        switch (eType)
-        {
-            case E_INFO_TYPE_AMP_GPIO:
-            {
-                pKey = "amp-pad";
-            }
-            break;
-
-            case E_INFO_TYPE_I2S_RX0_TDM_CH_SWAP:
-            {
-                pKey = "i2s-rx0-tdm-ch-swap";
-            }
-            break;
-
-            case E_INFO_TYPE_I2S_TX0_TDM_CH_SWAP:
-            {
-                pKey = "i2s-tx0-tdm-ch-swap";
-            }
-            break;
-
-            case E_INFO_TYPE_HPF_ADC1_LEVEL:
-            {
-                pKey = "hpf-adc1-level";
-            }
-            break;
-
-            case E_INFO_TYPE_HPF_ADC2_LEVEL:
-            {
-                pKey = "hpf-adc2-level";
-            }
-            break;
-
-            case E_INFO_TYPE_HPF_DMIC_LEVEL:
-            {
-                pKey = "hpf-dmic-level";
-            }
-            break;
-
-            case E_INFO_TYPE_DMIC_BCK_MODE:
-            {
-                pKey = "dmic-bck-mode";
-            }
-            break;
-
-            case E_INFO_TYPE_ADC_OUT_SEL:
-            {
-                pKey = "adc-out-sel";
-            }
-            break;
-
-            default:
-            return AIO_INIT_NG;
-        }
-
-        s32Ret = CamOfPropertyReadU32Array(pDevNode, pKey, pau32Array, u32ArrayItems);
-        if (s32Ret)
-        {
-            CamOsPrintf("[%s:%d] Failed to get %s from dts.\n", __func__, __LINE__, pKey);
-            s32Ret = AIO_INIT_NG;
-        }
-        of_node_put(pDevNode);
-    }
-    else
-    {
-        CamOsPrintf("[%s:%d] null pointer.pDevNode[%px].\n", __func__, __LINE__, pDevNode);
-        s32Ret = AIO_INIT_NG;
-    }
-
-    return s32Ret;
-}
-
-MI_S32 AudClkEnable(MI_S8 clk_index, MI_S8 parent_clk_index, MI_BOOL bEn, MI_S64 nFreq)
-{
-    struct device_node *pDevNode;
-    void *              parent_clk = NULL;
-    struct clk *        clk;
-    const char *        dtsCompatibleStr = NULL;
-
-    dtsCompatibleStr = "sgs,audio";
-
-    pDevNode = of_find_compatible_node(NULL, NULL, dtsCompatibleStr);
-
-    if (!pDevNode)
-    {
-        CamOsPrintf("Get audio pDevNode fail!");
-        return AIO_INIT_NG;
-    }
-
-    clk = of_clk_get(pDevNode, clk_index);
-    if (IS_ERR(clk))
-    {
-        CamOsPrintf("Get audio clock[%d] fail!", clk_index);
-        of_node_put(pDevNode);
-        return AIO_INIT_NG;
-    }
-
-    if (bEn)
-    {
-        if (parent_clk_index >= 0)
-        {
-            parent_clk = drv_clk_get_parent_by_index(clk, parent_clk_index);
-        }
-        if (parent_clk != NULL)
-        {
-            drv_clk_set_parent(clk, parent_clk);
-        }
-        drv_clk_prepare_enable(clk);
-        if (nFreq >= 0)
-        {
-            drv_clk_set_rate(parent_clk, nFreq);
-        }
-    }
-    else
-    {
-        if (drv_clk_is_enabled(clk))
-        {
-            if (parent_clk_index >= 0)
-            {
-                parent_clk = drv_clk_get_parent_by_index(clk, parent_clk_index);
-            }
-
-            if (parent_clk != NULL)
-            {
-                drv_clk_set_parent(clk, parent_clk);
-                if (nFreq >= 0)
-                {
-                    drv_clk_set_rate(parent_clk, nFreq);
-                }
-            }
-            drv_clk_disable_unprepare(clk);
-        }
-    }
-
-    of_node_put(pDevNode);
-    drv_clk_put(clk);
-    return AIO_INIT_OK;
-}
+#define AIO_COMPATIBLE "sgs,audio"
 
 void MHAL_AUDIO_ModuleInit(void);
 void MHAL_AUDIO_ModuleDeInit(void);
 
-static int mi_aio_insmod(void)
+static MI_S32 aio_read_property(const char *key, MI_U32 *value, MI_U32 count)
 {
-    CamOsPrintf("module [%s] init\n", "aio");
+    struct device_node *node = mi_of_find(AIO_COMPATIBLE);
+    int                 ret;
+
+    if (!node)
+    {
+        CamOsPrintf("mi_aio: no " AIO_COMPATIBLE " in the device tree\n");
+        return -1;
+    }
+    ret = CamOfPropertyReadU32Array(node, key, value, count);
+    of_node_put(node);
+    if (!ret)
+        return 0;
+    CamOsPrintf("mi_aio: %s is not in the device tree\n", key);
+    return -1;
+}
+
+MI_S32 _GetArrayInfoFromDtsByKey(const char *pKey, MI_U32 *pau32Array, MI_U32 u32ArrayItems)
+{
+    if (!pau32Array || !u32ArrayItems)
+        return -1;
+    return aio_read_property(pKey, pau32Array, u32ArrayItems);
+}
+
+MI_S32 _GetU32InfoFromDtsByKey(const char *pKey, MI_U32 *pu32Value)
+{
+    struct device_node *node;
+
+    if (!pu32Value)
+        return E_MI_ERR_NULL_PTR;
+    if (strncmp(pKey, "irq", 3))
+        return aio_read_property(pKey, pu32Value, 1);
+    node = mi_of_find(AIO_COMPATIBLE);
+    if (!node)
+        return -1;
+    *pu32Value = CamOfIrqToResource(node, 0, NULL);
+    of_node_put(node);
+    return 0;
+}
+
+MI_S32 AudClkEnable(MI_S8 clk_index, MI_S8 parent_clk_index, MI_BOOL bEn, MI_S64 nFreq)
+{
+    struct device_node *node   = mi_of_find(AIO_COMPATIBLE);
+    void *              parent = NULL;
+    struct clk *        clk;
+
+    clk = node ? of_clk_get(node, clk_index) : ERR_PTR(-ENODEV);
+    of_node_put(node);
+    if (IS_ERR(clk))
+    {
+        CamOsPrintf("mi_aio: no clock %d in the device tree\n", clk_index);
+        return -1;
+    }
+    if (bEn || drv_clk_is_enabled(clk))
+    {
+        if (parent_clk_index >= 0)
+            parent = drv_clk_get_parent_by_index(clk, parent_clk_index);
+        if (parent)
+            drv_clk_set_parent(clk, parent);
+        if (bEn)
+            drv_clk_prepare_enable(clk);
+        if (parent && nFreq >= 0)
+            drv_clk_set_rate(parent, nFreq);
+        if (!bEn)
+            drv_clk_disable_unprepare(clk);
+    }
+    drv_clk_put(clk);
+    return 0;
+}
+
+static int aio_start(void)
+{
+    CamOsPrintf("module [aio] init\n");
     MHAL_AUDIO_ModuleInit();
     return 0;
 }
 
-static void mi_aio_rmmod(void)
+static void aio_stop(void)
 {
-    CamOsPrintf("module [%s] deinit\n", "aio");
+    CamOsPrintf("module [aio] deinit\n");
     MHAL_AUDIO_ModuleDeInit();
 }
 
-DECLEAR_MODULE_INIT_EXIT_EXTRA(mi_aio_insmod, mi_aio_rmmod);
-
 EXPORT_SYMBOL(MHAL_AUDIO_GetInternalApi);
-#ifndef COMBINE_MI_MODULE
 EXPORT_SYMBOL(MHAL_AUDIO_GetAiDebugApi);
 EXPORT_SYMBOL(MHAL_AUDIO_GetAoDebugApi);
-#endif
 
-MI_MODULE_LICENSE();
-MODULE_AUTHOR("Sgs");
+MI_MODULE_ENTRY(aio_start, aio_stop);

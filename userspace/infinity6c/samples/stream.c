@@ -13,7 +13,9 @@
 #include "mi_sensor.h"
 #include "mi_vif.h"
 #include "mi_isp.h"
+#ifndef IFLIEGEN
 #include "mi_isp_general.h"
+#endif
 #include "mi_isp_iq.h"
 #include "mi_isp_ae.h"
 #include "mi_isp_cus3a_api.h"
@@ -27,6 +29,24 @@
 #define OSD_W 128
 #define OSD_H 64
 #define RATE  16000
+
+#ifdef IFLIEGEN
+#define RGN_POINT stOsdChnPort.stPoint
+#define RGN_OSD   stOsdChnPort
+#define MAIN_COMPRESS E_MI_SYS_COMPRESS_MODE_NONE
+#define HDR_BIND E_MI_SYS_BIND_TYPE_FRAME_BASE
+#define HDR_3DNR E_MI_ISP_3DNR_LEVEL_OFF
+#ifndef RING_PART
+#define RING_PART 2
+#endif
+#else
+#define RGN_POINT stPoint
+#define RGN_OSD   unPara.stOsdChnPort
+#define MAIN_COMPRESS E_MI_SYS_COMPRESS_MODE_IFC
+#define HDR_BIND E_MI_SYS_BIND_TYPE_REALTIME
+#define HDR_3DNR E_MI_ISP_3DNR_LEVEL2
+#define RING_PART 1
+#endif
 
 #define PORT(m, d, c, p) (MI_SYS_ChnPort_t){ E_MI_MODULE_ID_##m, d, c, p }
 #define CALL(x) call(#x, (int)(x))
@@ -147,10 +167,10 @@ static int unbind_ports(MI_SYS_ChnPort_t src, MI_SYS_ChnPort_t dst)
 static int camera_start(void)
 {
 	MI_SNR_PlaneInfo_t plane = { 0 };
+	MI_SNR_PADInfo_t pad = { 0 };
 	MI_VIF_GroupAttr_t group = {
 		.eIntfMode = E_MI_VIF_MODE_MIPI,
 		.eWorkMode = E_MI_VIF_WORK_MODE_1MULTIPLEX,
-		.eHDRType = hdr ? E_MI_VIF_HDR_TYPE_DOL : E_MI_VIF_HDR_TYPE_OFF,
 		.eClkEdge = E_MI_VIF_CLK_EDGE_DOUBLE,
 		.u32GroupStitchMask = E_MI_VIF_GROUPMASK_ID0,
 	};
@@ -159,14 +179,17 @@ static int camera_start(void)
 	MI_ISP_DevAttr_t isp_dev = { E_MI_ISP_DEVICEMASK_ID0 };
 	MI_ISP_ChannelAttr_t isp = { .u32SensorBindId = E_MI_ISP_SENSOR0 };
 	MI_ISP_ChnParam_t param = {
-		.eHDRType = hdr ? E_MI_ISP_HDR_TYPE_DOL : E_MI_ISP_HDR_TYPE_OFF,
-		.e3DNRLevel = E_MI_ISP_3DNR_LEVEL2,
+		.e3DNRLevel = hdr ? HDR_3DNR : E_MI_ISP_3DNR_LEVEL2,
 	};
 	MI_ISP_OutPortParam_t out = { .ePixelFormat = E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_420 };
 
 	if (CALL(MI_SNR_SetPlaneMode(0, hdr)) || CALL(MI_SNR_SetRes(0, 0)) || CALL(MI_SNR_SetFps(0, fps)) ||
-	    CALL(MI_SNR_Enable(0)) || CALL(MI_SNR_GetPlaneInfo(0, 0, &plane)))
+	    CALL(MI_SNR_Enable(0)) || CALL(MI_SNR_GetPlaneInfo(0, 0, &plane)) || CALL(MI_SNR_GetPadInfo(0, &pad)))
 		return -1;
+	if (hdr) {
+		group.eHDRType = (MI_VIF_HDRType_e)pad.eHDRMode;
+		param.eHDRType = (MI_ISP_HDRType_e)pad.eHDRMode;
+	}
 	cap_w = plane.stCapRect.u16Width;
 	cap_h = plane.stCapRect.u16Height;
 	dev.eInputPixel = RGB_BAYER_PIXEL(plane.ePixPrecision, plane.eBayerId);
@@ -182,7 +205,8 @@ static int camera_start(void)
 	    CALL(MI_ISP_SetChnParam(0, 0, &param)) || CALL(MI_ISP_StartChannel(0, 0)) ||
 	    CALL(MI_ISP_SetOutputPortParam(0, 0, 0, &out)) || CALL(MI_ISP_EnableOutputPort(0, 0, 0)))
 		return -1;
-	return CALL(bind_ports(PORT(VIF, 0, 0, 0), PORT(ISP, 0, 0, 0), fps, E_MI_SYS_BIND_TYPE_REALTIME, 0));
+	return CALL(bind_ports(PORT(VIF, 0, 0, 0), PORT(ISP, 0, 0, 0), fps,
+			       hdr ? HDR_BIND : E_MI_SYS_BIND_TYPE_REALTIME, 0));
 }
 
 static void camera_stop(void)
@@ -242,7 +266,7 @@ static int scaler_start(void)
 	MI_SCL_ChannelAttr_t chn = { 0 };
 
 	if (CALL(MI_SCL_CreateDevice(0, &dev)) || CALL(MI_SCL_CreateChannel(0, 0, &chn)) ||
-	    CALL(MI_SCL_StartChannel(0, 0)) || scaler_port(0, cap_w, cap_h, E_MI_SYS_COMPRESS_MODE_IFC) ||
+	    CALL(MI_SCL_StartChannel(0, 0)) || scaler_port(0, cap_w, cap_h, MAIN_COMPRESS) ||
 	    scaler_port(1, SUB_W, SUB_H, E_MI_SYS_COMPRESS_MODE_NONE))
 		return -1;
 	return CALL(bind_ports(PORT(ISP, 0, 0, 0), PORT(SCL, 0, 0, 0), fps, E_MI_SYS_BIND_TYPE_REALTIME, 0));
@@ -264,7 +288,7 @@ static int ring_pool(int on)
 	pool.uConfig.stpreDevPrivRingPoolConfig.eModule = E_MI_MODULE_ID_SCL;
 	pool.uConfig.stpreDevPrivRingPoolConfig.u16MaxWidth = cap_w;
 	pool.uConfig.stpreDevPrivRingPoolConfig.u16MaxHeight = cap_h;
-	pool.uConfig.stpreDevPrivRingPoolConfig.u16RingLine = cap_h;
+	pool.uConfig.stpreDevPrivRingPoolConfig.u16RingLine = cap_h / RING_PART;
 	return CALL(MI_SYS_ConfigPrivateMMAPool(0, &pool));
 }
 
@@ -321,7 +345,7 @@ static int encoder_start(struct stream *s)
 	if (encoder_create(s))
 		return -1;
 	if (s->port ? CALL(bind_ports(src, dst, s->fps, E_MI_SYS_BIND_TYPE_FRAME_BASE, 0))
-		    : CALL(bind_ports(src, dst, s->fps, E_MI_SYS_BIND_TYPE_HW_RING, cap_h)))
+		    : CALL(bind_ports(src, dst, s->fps, E_MI_SYS_BIND_TYPE_HW_RING, cap_h / RING_PART)))
 		goto destroy;
 	if (CALL(MI_VENC_StartRecvPic(s->dev, s->chn)))
 		goto unbind;
@@ -363,7 +387,7 @@ static void osd_start(void)
 	static MI_RGN_PaletteTable_t palette;
 	MI_RGN_Attr_t attr = { .eType = E_MI_RGN_TYPE_OSD };
 	MI_RGN_Bitmap_t bitmap = { .ePixelFormat = E_MI_RGN_PIXEL_FORMAT_ARGB1555 };
-	MI_RGN_ChnPortParam_t param = { .bShow = TRUE, .stPoint = { 32, 32 } };
+	MI_RGN_ChnPortParam_t param = { .bShow = TRUE, .RGN_POINT = { 32, 32 } };
 	int i;
 
 	for (i = 0; i < OSD_W * OSD_H; i++)
@@ -372,7 +396,7 @@ static void osd_start(void)
 	attr.stOsdInitParam.stSize = (MI_RGN_Size_t){ OSD_W, OSD_H };
 	bitmap.stSize = attr.stOsdInitParam.stSize;
 	bitmap.pData = pixels;
-	param.unPara.stOsdChnPort.stOsdAlphaAttr.stAlphaPara.stArgb1555Alpha.u8FgAlpha = 255;
+	param.RGN_OSD.stOsdAlphaAttr.stAlphaPara.stArgb1555Alpha.u8FgAlpha = 255;
 	CALL(MI_RGN_Init(0, &palette));
 	CALL(MI_RGN_Create(0, 0, &attr));
 	CALL(MI_RGN_SetBitMap(0, 0, &bitmap));

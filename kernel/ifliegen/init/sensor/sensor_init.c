@@ -1,157 +1,33 @@
-/* Sgs trade secret */
-/* Copyright (c) [2019~2025] Sgs Technology Ltd.
-All rights reserved.
-
-Unless otherwise stipulated in writing, any and all information contained
-herein regardless in any format shall remain the sole proprietary of
-Sgs and be kept in strict confidence
-(Sgs Confidential Information) by the recipient.
-Any unauthorized act including without limitation unauthorized disclosure,
-copying, use, reproduction, sale, distribution, modification, disassembling,
-reverse engineering and compiling of the contents of Sgs Confidential
-Information is unlawful and strictly prohibited. Sgs hereby reserves the
-rights to any and all damages, losses, costs and expenses resulting therefrom.
-*/
-
-#include <linux/module.h>
-#include <linux/moduleparam.h>
-#include <linux/kernel.h>
-#include <linux/fs.h>
-#include <linux/errno.h>
-#include <linux/kdev_t.h>
 #include <linux/interrupt.h>
-#include <linux/irq.h>
-#include <linux/cdev.h>
-#include <linux/platform_device.h>
-#include <linux/of_device.h>
-#include <linux/of.h>
-#include <linux/of_irq.h>
-#include <linux/miscdevice.h>
-#include <asm/string.h>
-#include <asm/uaccess.h>
+#include <linux/io.h>
+#include "cam_sysfs.h"
+#include "drv_sensor_if.h"
+#include "drv_sensor_os.h"
+#include "mi_miscdev.h"
+#include "mi_module.h"
+#include "mi_of.h"
+#include "sensorif_ut.h"
 
-#include <ms_msys.h>
+#define SENSORIF_COMPATIBLE "sgs,sensorif"
 
-#include <cam_sysfs.h>
-#include <cam_clkgen.h>
-#include <cam_os_wrapper.h>
-#include <drv_ss_cus_sensor.h>
-#include <mi_common_internal.h>
+int  MI_SENSOR_IOCTL_SgsSensorIfInitDriver(void);
+void MI_SENSOR_IOCTL_SgsSensorIfExitDriver(void);
 
-void DrvSensorIfUt(const char *pCmdStr);
-s32  HAL_SENSOR_SetI2CMaster(u32 nGroup, CUS_SENIF_BUS eBusIf, u32 nI2CMaster, u32 nNumLane);
-void DRV_SENSOR_IfCtxInit(void);
-void DRV_SENSOR_IfInitRxPadAttr(void);
-s32  DRV_SENSOR_IfRegBankAddrMap(void);
-void DRV_SENSOR_IfDev2SnrPadCtxInit(void);
-s32  DRV_SENSOR_IfInitCommon(void);
-s32  DRV_SENSOR_IfDeinitCommon(void);
-
-
-static struct device_node *pstDevNode = NULL;
-
-int DRV_SENSOR_OfPropertyReadU32(const char *propname, u32 *out_value)
-{
-    if (pstDevNode == NULL)
-    {
-        printk("[%s %d]ERROR: SNR pstDevNode is NULL!\n", __func__, __LINE__);
-        return -1;
-    }
-    else
-    {
-        return CamofPropertyReadU32(pstDevNode, propname, out_value);
-    }
-}
-
-int DRV_SENSOR_OfPropertyReadU32Array(const char *propname, u32 *out_values, size_t sz)
-{
-    if (pstDevNode == NULL)
-    {
-        printk("[%s %d]ERROR: SNR pstDevNode is NULL!\n", __func__, __LINE__);
-        return -1;
-    }
-    else
-    {
-        return CamOfPropertyReadU32Array(pstDevNode, propname, out_values, sz);
-    }
-}
+static struct device_node *sensorif_node;
+static struct miscdevice   sensorif_misc;
+static bool                sensorif_misc_ready;
 
 void *DRV_SENSOR_IfModuleGetDev(void)
 {
-    return (void *)pstDevNode;
+    return sensorif_node;
 }
 
-static int _SENSORIF_MODULE_Open(struct inode *inode, struct file *fp)
+int DRV_SENSOR_OfPropertyReadU32(const char *propname, u32 *out_value)
 {
-    return 0;
-}
-
-static int _SENSORIF_MODULE_Release(struct inode *inode, struct file *fp)
-{
-    return 0;
-}
-
-static ssize_t _SENSORIF_MODULE_FRead(struct file *fp, char __user *buf, size_t size, loff_t *ppos)
-{
-    return 0;
-}
-
-static ssize_t _SENSORIF_MODULE_FWrite(struct file *fp, const char __user *buf, size_t size, loff_t *ppos)
-{
-    char  cmd[128];
-    char *pKBuf = NULL;
-    int res = 0;
-
-    pKBuf = vmalloc(size);
-    if(pKBuf == NULL)
-    {
-        goto SENSORIF_WRITE_EXIT;
-    }
-    if (!copy_from_user((void *)pKBuf, (void __user *)buf, size))
-    {
-        res = sscanf(pKBuf, "%s", cmd);
-        if(res != 1)
-        {
-            printk("[%s %d]Error: Failed to read the command!\n", __func__, __LINE__);
-            goto SENSORIF_WRITE_EXIT;
-        }
-        CamOsPrintf("[%s] CMD : %s\n", __FUNCTION__, cmd);
-    }
-    else
-    {
-        CamOsPrintf("[%s] copy user data failed!!!\n", __FUNCTION__);
-        goto SENSORIF_WRITE_EXIT;
-    }
-
-    DrvSensorIfUt(pKBuf); // TODO: how to delete
-
-SENSORIF_WRITE_EXIT:
-    if (pKBuf)
-    {
-        vfree(pKBuf);
-        pKBuf = NULL;
-    }
-
-    return size;
-}
-
-static long _SENSORIF_MODULE_Ioctl(struct file *fp, unsigned int cmd, unsigned long arg)
-{
-    return 0;
-}
-
-struct file_operations g_stSensorIfFOps = {
-    .owner          = THIS_MODULE,
-    .open           = _SENSORIF_MODULE_Open,
-    .release        = _SENSORIF_MODULE_Release,
-    .read           = _SENSORIF_MODULE_FRead,
-    .write          = _SENSORIF_MODULE_FWrite,
-    .unlocked_ioctl = _SENSORIF_MODULE_Ioctl,
-};
-
-void SensorWARN_ON(void)
-{
-    WARN_ON(1);
+    if (sensorif_node)
+        return CamofPropertyReadU32(sensorif_node, propname, out_value);
+    printk("mi_sensor: %s is read before the device is there\n", propname);
+    return -1;
 }
 
 void *DRV_CSI_SensorIoremap(u32 addr, u32 size)
@@ -174,99 +50,74 @@ void DRV_SENSOR_SensorifFreeIrq(unsigned int virq, void *dev)
     free_irq(virq, dev);
 }
 
-typedef struct
+void SensorWARN_ON(void)
 {
-    struct miscdevice stSensorIfDev;
-    dev_t             g_stDevNo;   // for dynamic major number allocation
-    dev_t             dev;         // for dynamic major number allocation
-} SensorIfData_t;
+    WARN_ON(1);
+}
 
-int SENSORIF_MODULE_SgsSensorIfProbe(struct platform_device *pdev)
+static ssize_t sensorif_write(struct file *file, const char __user *buf, size_t size, loff_t *pos)
 {
-    SensorIfData_t    *pdata;
-    struct miscdevice *pSensorIfDev;
-    u32                proval;
-    char               aBufName[48];
-    u32                nSnrCnt;
+    return mi_miscdev_command("sensorif", buf, size, DrvSensorIfUt);
+}
 
+static long sensorif_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
+{
+    return 0;
+}
+
+static const struct file_operations sensorif_fops = {
+    .owner          = THIS_MODULE,
+    .read           = mi_miscdev_read,
+    .write          = sensorif_write,
+    .unlocked_ioctl = sensorif_ioctl,
+};
+
+static int sensorif_probe(struct platform_device *pdev)
+{
     DRV_SENSOR_IfCtxInit();
     DRV_SENSOR_IfRegBankAddrMap();
-
-    // init Rx pad info
-    pstDevNode = pdev->dev.of_node;
+    sensorif_node = pdev->dev.of_node;
     DRV_SENSOR_IfInitRxPadAttr();
-
-    pdata = CamOsMemAlloc(sizeof(SensorIfData_t));
-    if (!pdata)
-    {
-        printk("[%s] mem alloc failed !\n", __FUNCTION__);
-        return -1;
-    }
-    CamOsMemset(pdata, 0, sizeof(SensorIfData_t));
-    pdev->dev.platform_data = (void *)pdata;
-
-    pSensorIfDev         = &pdata->stSensorIfDev;
-    pSensorIfDev->minor  = MISC_DYNAMIC_MINOR;
-    pSensorIfDev->name   = "sensorif";
-    pSensorIfDev->fops   = &g_stSensorIfFOps;
-    pSensorIfDev->parent = &pdev->dev;
-    misc_register(pSensorIfDev);
-
     DRV_SENSOR_IfInitCommon();
-
     DRV_SENSOR_IfDev2SnrPadCtxInit();
-
-    // skip frame status init
-    // DRV_SENSOR_IF_SkipframeInit();
-
+    sensorif_misc_ready = !mi_miscdev_register(&sensorif_misc, "sensorif", &sensorif_fops, &pdev->dev);
+    if (!sensorif_misc_ready)
+        printk("mi_sensor: no /dev/sensorif\n");
     return 0;
 }
 
-int SENSORIF_MODULE_SgsSensorIfRemove(struct platform_device *pdev)
+static int sensorif_remove(struct platform_device *pdev)
 {
-    SensorIfData_t    *pdata        = dev_get_platdata(&pdev->dev);
-    struct miscdevice *pSensorIfDev = &pdata->stSensorIfDev;
-
-    /*replace device_remove_file -> CamDeviceRemoveFile*/
-
+    if (sensorif_misc_ready)
+        misc_deregister(&sensorif_misc);
     DRV_SENSOR_IfDeinitCommon();
-
-    misc_deregister(pSensorIfDev);
-
-    CamOsMemRelease(pdata);
     return 0;
 }
 
-/* Match table for of_platform binding */
-static const struct of_device_id G_ST_SGS_SENSOR_IF_MATCH[] = {
-    {.compatible = "sgs,sensorif", 0},
+static const struct of_device_id sensorif_match[] = {
+    {.compatible = SENSORIF_COMPATIBLE},
     {},
 };
-MODULE_DEVICE_TABLE(of, G_ST_SGS_SENSOR_IF_MATCH);
+MODULE_DEVICE_TABLE(of, sensorif_match);
 
-static struct platform_driver g_stSgsSensorIfDriver = {
-    .probe  = SENSORIF_MODULE_SgsSensorIfProbe,
-    .remove = SENSORIF_MODULE_SgsSensorIfRemove,
+static struct platform_driver sensorif_driver = {
+    .probe  = sensorif_probe,
+    .remove = sensorif_remove,
     .driver =
         {
-            .name           = "sgs,sensorif",
-            .owner          = THIS_MODULE,
-            .of_match_table = G_ST_SGS_SENSOR_IF_MATCH,
+            .name           = SENSORIF_COMPATIBLE,
+            .of_match_table = sensorif_match,
         },
 };
 
 int MI_SENSOR_IOCTL_SgsSensorIfInitDriver(void)
 {
-    return CamPlatformDriverRegister(&g_stSgsSensorIfDriver);
+    return CamPlatformDriverRegister(&sensorif_driver);
 }
 
 void MI_SENSOR_IOCTL_SgsSensorIfExitDriver(void)
 {
-    CamPlatformDriverUnregister(&g_stSgsSensorIfDriver);
+    CamPlatformDriverUnregister(&sensorif_driver);
 }
 
-#pragma message("compile mi and mhal")
-DECLEAR_MODULE_INIT_EXIT
-
-MI_MODULE_LICENSE();
-
+MI_MODULE(sensor);
