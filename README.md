@@ -17,7 +17,7 @@ so it can be fixed and does not depend on a blob built for one kernel.
 | infinity6 | SSC323, SSC325 and others (below) | `infinity6` | [`sigmastar-infinity6`](https://github.com/OpenIPC/linux/tree/sigmastar-infinity6) (4.9.84) |
 | infinity2m | SSD201, SSD202D, SSR621Q | `infinity2m` | [OpenIPC/linux `sigmastar-infinity2m`](https://github.com/OpenIPC/linux/tree/sigmastar-infinity2m) (4.9.84) |
 | iford | SSC029A, SSC029B, SSC029C | `iford` | SigmaStar's Iford SDK IMD00V2.1.0 kernel (5.10.117); no OpenIPC kernel yet |
-| ifliegen | SSC034A, SSC034B | `ifliegen` | SigmaStar's Ifliegen SDK ILSSV01C12 kernel (4.9.84); no OpenIPC kernel yet |
+| ifliegen | SSC385, SSC385D, SSC387 (SSC034A, SSC034B) | `ifliegen` | [`sigmastar-ifliegen`](https://github.com/OpenIPC/linux/tree/sigmastar-ifliegen) (4.9.84), SigmaStar's Ifliegen kernel |
 | mercury6 | SSC359G, MSC359G, SSD268G, SSC8836 | `mercury6` | [`sigmastar-mercury6`](https://github.com/OpenIPC/linux/tree/sigmastar-mercury6) (4.9.227), SigmaStar's Mercury6 kernel from the Tapo H500 GPL package |
 | infinity6c | SSC377, SSC377D, SSC377DE, SSC377QE, SSC378DE, SSC378QE | `infinity6c` | [`sigmastar-infinity6c`](https://github.com/OpenIPC/linux/tree/sigmastar-infinity6c) (5.10.61) |
 | ifado | SSC373, SSC375 | `ifado` | OpenIPC/linux `sigmastar-ifado` (5.10.117), SigmaStar's Ifado kernel |
@@ -59,7 +59,7 @@ the [openipc.org SigmaStar catalogue](https://openipc.org/cameras/vendors/sigmas
 | infinity6c | Maruko | 0xF9 (249) | SSC377, SSC377D (`ssc027a`); SSC377DE, SSC377QE, SSC378DE, SSC378QE (`ssc027d`); and others | [`sigmastar-infinity6c`](https://github.com/OpenIPC/linux/tree/sigmastar-infinity6c) (5.10.61) | [`sigmastar-osdrv-infinity6c`](https://github.com/OpenIPC/firmware/tree/master/general/package/sigmastar-osdrv-infinity6c) | `infinity6c` |
 | infinity6f | Souffle | 0xFB (251) | — | — | — | — |
 | infinity6d | Iford | — | SSC029A, SSC029B, SSC029C (SDK board `ssz029c`); and others | — (SDK kernel 5.10.117) | — | `iford` |
-| infinity6g (probably) | Ifliegen | — | SSC385 (`ssc034a`, QFN128); `ssc034b` (QFN88); SSC385D, SSC387 (probably); and others | — (SDK kernel 4.9.84) | — | `ifliegen` |
+| infinity6g (probably) | Ifliegen | — | SSC385 (`ssc034a`, QFN128); `ssc034b` (QFN88); SSC385D, SSC387; and others | `sigmastar-ifliegen` (4.9.84) | — | `ifliegen` |
 | M6P (Mercury6P) | Mochi | — | — | — | — | — |
 | — | Ifado | 0xFF (255) | SSC373 (`ssc032a`, QFN68), SSC375 (`ssc032b`, QFN88); and others | `sigmastar-ifado` (5.10.117) | — | `ifado` |
 | — | Muffin | — | — | — | — | — |
