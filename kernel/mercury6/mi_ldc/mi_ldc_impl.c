@@ -2268,7 +2268,7 @@ retry:
 }
 
 #define LDC_FREE_MMA_BUF(line, chn, buf)                                       \
-    while ((buf)->phyAddr && (buf)->pVirAddr)                                   \
+    while ((buf)->phyAddr && (buf)->u32BufSize)                                 \
     {                                                                           \
         LDC_FLOW(line, "free mem:%s", #buf);                                    \
         MI_LDC_IMPL_MemFree(chn, buf, TRUE);                                    \
@@ -2478,14 +2478,14 @@ static MI_S32 _MI_LDC_IMPL_SetChnAttr(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_
             if (pstUsrChnAttr->bUseProjection3x3Matrix)
                 memcpy(pstTmpInerChnAttr->as32Projection3x3Matrix, pstUsrChnAttr->as32Projection3x3Matrix,
                        sizeof(pstTmpInerChnAttr->as32Projection3x3Matrix));
-        }
-        LDC_SET_IF_VALID(3407, pstTmpInerChnAttr->bUseProjection3x3Matrix, pstUsrChnAttr->bUseProjection3x3Matrix);
-        LDC_SET_IF_VALID(3408, pstTmpInerChnAttr->u16UserSliceNum, pstUsrChnAttr->u16UserSliceNum);
-        LDC_SET_IF_VALID(3409, pstTmpInerChnAttr->u32FocalLengthX, pstUsrChnAttr->u32FocalLengthX);
-        LDC_SET_IF_VALID(3410, pstTmpInerChnAttr->u32FocalLengthY, pstUsrChnAttr->u32FocalLengthY);
-        pstTmpInerChnAttr->bBypass = pstUsrChnAttr->bBypass;
+            LDC_SET_IF_VALID(3407, pstTmpInerChnAttr->bUseProjection3x3Matrix, pstUsrChnAttr->bUseProjection3x3Matrix);
+            LDC_SET_IF_VALID(3408, pstTmpInerChnAttr->u16UserSliceNum, pstUsrChnAttr->u16UserSliceNum);
+            LDC_SET_IF_VALID(3409, pstTmpInerChnAttr->u32FocalLengthX, pstUsrChnAttr->u32FocalLengthX);
+            LDC_SET_IF_VALID(3410, pstTmpInerChnAttr->u32FocalLengthY, pstUsrChnAttr->u32FocalLengthY);
 
-        pstChnInfo->stDebug.bUseHardEIS = FALSE;
+            pstChnInfo->stDebug.bUseHardEIS = FALSE;
+        }
+        pstTmpInerChnAttr->bBypass = pstUsrChnAttr->bBypass;
 
         LDC_SET_IF_VALID(3416, pstTmpInerChnAttr->eInfoType, pstUsrChnAttr->eInfoType);
         pstDispMapInfo = &pstUsrChnAttr->stDispMapInfo;
@@ -3417,7 +3417,7 @@ static MI_S32 _MI_LDC_IMPL_ProcSetBin(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32De
     s32RetryCnt = LDC_SET_CFG_RETRY_CNT + 1;
 retry:
     LDC_CHN_WLOCK(4554, pstChnInfo);
-    s32Ret = _MI_LDC_IMPL_UpdateViewRes(pstChnInfo, &stCfg, 1, TRUE);
+    s32Ret = _MI_LDC_IMPL_UpdateViewRes(pstChnInfo, &stCfg, 1, FALSE);
     if (s32Ret == MI_ERR_LDC_BUSY && --s32RetryCnt)
     {
         LDC_CHN_WUNLOCK(4558, pstChnInfo);
