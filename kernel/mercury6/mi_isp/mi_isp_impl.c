@@ -751,9 +751,9 @@ static inline MI_S32 _MI_ISP_IMPL_SetPortSmoothZoom(MI_ISP_DEV devId, MI_ISP_CHA
     MI_U32 u32NextIndex = 0;
     MI_U8 u8SensorId = 0;
 
-    for (u8SensorId = 0; u8SensorId < MI_ISP_MAX_SENSOR_NUM; u8SensorId++)
+    while (u8SensorId < MI_ISP_MAX_SENSOR_NUM)
     {
-        if ((1 << u8SensorId) & pstChnRes->stIspChnAttr.u32SensorBindId)
+        if ((1 << u8SensorId++) & pstChnRes->stIspChnAttr.u32SensorBindId)
         {
             break;
         }
