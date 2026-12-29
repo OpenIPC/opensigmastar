@@ -2154,7 +2154,7 @@ static inline void _MI_SCL_IMPL_SetProcessHandShakeCfg(MHalVideoBufferInfo_t *pV
     pVideoBufIno->u64PhyEndAddr[1] =
         _MI_SCL_IMPL_IsYuv422(pstFrameData->ePixelFormat)
             ? pstFrameData->phyAddr[0] + pstFrameData->u32Stride[0] * pstFrameData->u16Height
-            : pstFrameData->phyAddr[0] + pstFrameData->u32Stride[0] * pstFrameData->u16Height / 2;
+            : pstFrameData->phyAddr[1] + pstFrameData->u32Stride[0] * pstFrameData->u16Height / 2;
 }
 
 static MI_S32 _MI_SCL_IMPL_Process(MI_SCL_DEV devId, MI_SCL_CHANNEL chnId, MI_SYS_BufInfo_t *pstInputBuffInfo,
