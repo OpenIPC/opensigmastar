@@ -918,7 +918,10 @@ static void GetDecSequenceResult(CodecInst *instance, DecInitParam *info)
 
     regVal = VpuReadReg(instance->coreIdx, W5_RET_DEC_SEQ_PARAM);
     info->level = regVal & 0xff;
+    interlacedFlag = (regVal >> 10) & 0x1;
+    progressiveFlag = (regVal >> 11) & 0x1;
     profileCompatibilityFlag = (regVal >> 12) & 0xff;
+    outputBitDepthMinus8 = (regVal >> 30) & 0x3;
     info->profile = (regVal >> 24) & 0x1f;
     info->tier = (regVal >> 29) & 0x01;
     info->maxSubLayers = (regVal >> 21) & 0x07;
@@ -959,8 +962,6 @@ static void GetDecSequenceResult(CodecInst *instance, DecInitParam *info)
                 info->profile = 1;
         }
 
-        progressiveFlag = (regVal >> 11) & 0x1;
-        interlacedFlag = (regVal >> 10) & 0x1;
         if (progressiveFlag == 1 && interlacedFlag == 0)
             info->interlace = 0;
         else
@@ -968,13 +969,11 @@ static void GetDecSequenceResult(CodecInst *instance, DecInitParam *info)
     }
     else if (instance->codecMode == W_AVS2_DEC)
     {
-        outputBitDepthMinus8 = (regVal >> 30) & 0x3;
         if ((info->lumaBitdepth == 10) && (outputBitDepthMinus8 == 2))
             info->outputBitDepth = 10;
         else
             info->outputBitDepth = 8;
 
-        progressiveFlag = (regVal >> 11) & 0x1;
         if (progressiveFlag == 1)
             info->interlace = 0;
         else

@@ -233,7 +233,7 @@ static inline s32 DrvSensorPdwn(u32 nSNRPadID, u32 ePOL)
 {
     if (DrvSensorIsEarlyInitEnabled(nSNRPadID))
     {
-        SNRIF_DMSG(SNRIF_LOG_DBG, "[%s] skip reset\n", __FUNCTION__);
+        SNRIF_DMSG(SNRIF_LOG_DBG, "[%s] skip pdwn\n", __FUNCTION__);
         return -1;
     }
 

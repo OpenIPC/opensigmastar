@@ -10,7 +10,7 @@
 #define PRINT_NONE  "\33[m"
 #define PRINT_RED   "\33[1;31m"
 
-#define HDMITX_DBG_LEVEL_HAL_IF     0x00000020
+#define HDMITX_DBG_LEVEL_HAL_IF     0x00020000
 
 #define HDMITX_MSG(dbglv, _fmt, _args...)                   \
     do                                                      \

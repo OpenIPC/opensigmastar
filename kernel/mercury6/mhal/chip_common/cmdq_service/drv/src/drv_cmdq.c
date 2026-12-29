@@ -597,7 +597,8 @@ s32 _MDrvCmdqInsertOneCommand(void *pPriv, u32 a, u32 b, u32 c, u32 d, u32 e, u3
     {
         if (gCmdqDbgLvl & CMDQ_DBG_LVL_BUF)
         {
-            CamOsPrintf(" cmdq write >= cmdq end(0x%08x-0x%08x)\n");
+            CamOsPrintf(" cmdq write >= cmdq end(0x%08x-0x%08x)\n", (u32)pPrivData->tCmdqInfo.pBufWrite,
+                        (u32)pPrivData->tCmdqInfo.pBufEnd);
         }
         pPrivData->tCmdqInfo.pBufWrite = pPrivData->tCmdqInfo.pBufStart;
     }

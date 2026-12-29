@@ -4466,7 +4466,7 @@ MS_S32 MHAL_VENC_Wrapper_SetParam(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_IDX eTy
         {
             MHAL_VENC_IntraRefresh_t *pVEncIntraRefreshCfg = (MHAL_VENC_IntraRefresh_t *)pstParam;
             int intraRefreshMode;
-            int intraMbRefreshArg;
+            unsigned int intraMbRefreshArg;
 
             if (VEN_CHECK_VERSION(pVEncIntraRefreshCfg, MHAL_VENC_IntraRefresh_t, 1))
             {

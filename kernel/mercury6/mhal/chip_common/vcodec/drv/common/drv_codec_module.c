@@ -301,7 +301,7 @@ struct MhalCodecDev_t *codec_irq_handler(int irq, MHAL_VCODEC_Status_t *pstStatu
             if (pEncCtx)
             {
                 if (pEncCtx->eStatus != CODEC_STATE_BUSY)
-                    VEN_KMSG("inst[%d] going wrong INT_BSBUF_FULL at status:%x !\n", intr_inst_index);
+                    VEN_KMSG("inst[%d] going wrong INT_BSBUF_FULL at status:%x !\n", intr_inst_index, pEncCtx->eStatus);
 
                 pstStatus->eIrqSts = E_MHAL_VCODEC_BUF_RDY_UNDER_RUN;
                 pEncCtx->eStatus = CODEC_STATE_OUTBUF_FULL;
@@ -322,7 +322,7 @@ struct MhalCodecDev_t *codec_irq_handler(int irq, MHAL_VCODEC_Status_t *pstStatu
             else if (pDecCtx)
             {
                 if (pDecCtx->eStatus != CODEC_STATE_BUSY && pDecCtx->eStatus != CODEC_STATE_BSBUF_EMPTY)
-                    VEN_KMSG("inst[%d] going wrong INT_BSBUF_FULL at status:%x !\n", intr_inst_index);
+                    VEN_KMSG("inst[%d] going wrong INT_BSBUF_FULL at status:%x !\n", intr_inst_index, pDecCtx->eStatus);
 
                 pstStatus->eIrqSts = E_MHAL_VCODEC_BUF_RDY_UNDER_RUN;
                 *penStatus = CODEC_STATE_BSBUF_EMPTY;

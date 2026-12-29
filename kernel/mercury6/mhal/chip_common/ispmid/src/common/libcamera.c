@@ -5687,7 +5687,7 @@ int CameraRawFetch(u32 nSerialCh, CameraRawFetchNode_e eRawFetchNode, CameraRawF
         static int nTempDebugFetchCounter = 0;
 
         if (nTempDebugFetchCounter++ < 3)
-            CamOsPrintf("\n[%s] Ch=%d, Force to 0x%x", __FUNCTION__, nSerialCh);
+            CamOsPrintf("\n[%s] Ch=%d, Force to 0x%x", __FUNCTION__, nSerialCh, g_tIspMidHandler.tP1Buf.nMiuAddr);
         ptRawFetchCfg->nPhysAddr = g_tIspMidHandler.tP1Buf.nMiuAddr;
     }
 
