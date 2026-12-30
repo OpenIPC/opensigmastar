@@ -204,6 +204,7 @@ MI_SYS_BufferAllocation_t *MI_SYS_Adaptor_AllocatorAlloc(mi_sys_Allocator_t *pst
     }
     CamOsTsemUp(&pstCustAllocator->semlock);
 
+    memset(pstCustAllocation, 0, sizeof(MI_SYS_Adaptor_BufAllocation_t));
     pstCustAllocation->cpu_bus_addr     = cpuBusAddr;
     pstCustAllocation->length           = sizeToAlloc;
     pstCustAllocation->pstCustAllocator = pstCustAllocator;
@@ -311,6 +312,11 @@ static inline void *_MI_SYS_Adaptor_AllocatorMapUsr(MI_SYS_Adaptor_Allocator_t *
     {
         DBG_WRN(344, "fail,error\n");
         return NULL;
+    }
+    pst_cust_allocation->user_map_ptr[0] = (long unsigned int)userMapPtr;
+    if (pst_cust_allocation->stdBufAllocation.stBufInfo.eBufType == E_MI_SYS_BUFDATA_MULTIPLANE)
+    {
+        return pst_cust_allocation->user_map_ptr;
     }
     return userMapPtr;
 }

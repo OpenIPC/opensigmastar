@@ -21,7 +21,7 @@ Status:
 - kept: real, but left as it is on purpose; the note says why
 - not a bug: checked again and found intended or without effect
 
-Totals for A, B and +: fixed 242, kept 1, not a bug 9. Class C: fixed 49, not a
+Totals for A, B and +: fixed 243, kept 1, not a bug 9. Class C: fixed 50, not a
 bug 2.
 
 Many of the debug files can be written only by root. Bugs behind them are in
@@ -68,6 +68,7 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | A | fixed | `impl/sys/mi_sys_impl.c` `_MI_SYS_IMPL_FreeLxMem_write` | The free function runs with missing arguments. |  |
 | A | fixed | `impl/sys/mi_sys_mprotect.c` `MI_SYS_Mprotect_AddKRange` | The wrong neighbour range is used and can be NULL. |  |
 | A | fixed | `impl/sys/mi_sys_mprotect.c` `_MI_SYS_Mprotect_CpuBusAddrToMiuOffset` | An unknown address gives an array index of 255. | checked in the three callers |
+| C | fixed | `impl/sys/mi_sys_adaptor_heap.c`, `impl/sys/mi_sys_directbuf_cust_heap.c` | Mapping a buffer with several planes of a custom heap into an application uses the user address as a pointer to a table in the kernel. Mapping a buffer of a direct task maps the start of the memory. | such a buffer has its table now, as in the MMA heap; buffers of a direct task have no mapping and give an error; nothing in the module maps one today |
 | B | fixed | `impl/sys/mi_sys_pass.c` `_MI_SYS_Pass_InsertDirectBufinfo` | The rollback loop never ends. |  |
 | B | fixed | `impl/sys/mi_sys_pass.c` `_MI_SYS_Pass_GetDircetOutputPortBuf` | The buffer is lost when its reference cannot be created. | also for inputs |
 | B | fixed | `impl/sys/mi_sys_pass.c` `MI_SYS_Pass_DoDirectBufTask` | A failed task leaves its entry, memory and counter. |  |
@@ -264,6 +265,7 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | B | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_SetSmartVideoCoding` | The result of the memory mapping is not checked. |  |
 | B | fixed | `mhal/vcodec/drv/common/drv_codec_module.c` `DrvVcodecIrqHandler` | With no matching instance the interrupt is not cleared, and the instance number is used before its check. | the normal clear sequence runs |
 | B | fixed | `mhal/vcodec/drv/common/drv_codec_module.c` `DrvVcodecIrqHandler` | The wait for the bus has no limit. | about 10 ms |
+| A | fixed | `mhal/vcodec/drv/sstar_v2/vdi/vdi.c` `DrvVcodecVdiFioWriteRegister` | The value is used as the register number, so the bus of the encoder is not stopped before a reset and not released after it. | the mercury6 module uses the register number |
 | B | fixed | `mhal/vcodec/drv/sstar_v2/vdi/vdi.c` `DrvVcodecVdiWaitBusBusy` | Three wait functions do not use their timeout. |  |
 | B | fixed | `mhal/vcodec/drv/sstar_v2/vpuapi/vpuapi.c` `_DrvVcodecVpuApiInitializeVpu` | The semaphore loop has no limit. |  |
 | B | fixed | `mhal/vcodec/drv/sstar_v2/vpuapi/vpuapifunc.c` `DrvVcodecVpuFuncGetInstOfCodec` | The slot stays used when an instance cannot be opened. |  |
