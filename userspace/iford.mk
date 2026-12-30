@@ -5,7 +5,7 @@ IFORD_LIKE_IFLIEGEN := libmi_rgn
 iford_dirs = $(IFORD) $(CURDIR)/$(if $(filter $(1),$(IFORD_LIKE_IFLIEGEN)),ifliegen,ifado) $(IFORD_BASE)
 IFORD_DIRS := $(call iford_dirs)
 IFORD_INC := $(CURDIR)/../include/iford
-IFORD_KERNEL := $(CURDIR)/../kernel/ifado
+IFORD_KERNEL := $(addprefix $(CURDIR)/../kernel/,ifado infinity6c)
 
 IFORD_AUDIO := $(patsubst %,lib%_LINUX,AEC AED AGC ANR APC SRC BF_2MIC BF_4MIC SSL_2MIC SSL_4MIC)
 IFORD_VISION := libMD_LINUX libOD_LINUX libVG_LINUX
@@ -42,6 +42,7 @@ IFORD_CFLAGS_libispalgo := -O3 $(IFORD_DIRS:%=-I%/libcus3a) \
 	-include $(IFORD_INC)/mi_common_datatype.h $(addprefix -include $(IFORD_INC)/isp/,mi_isp_af_datatype.h iford/mi_isp_hw_dep_datatype.h \
 	mi_isp_ae_datatype.h mi_isp_awb_datatype.h mi_isp_cus3a_api.h) -include $(CURDIR)/ifado/libcus3a/isp_3a_if.h
 IFORD_LIBS_libispalgo := -lm
+IFORD_CFLAGS_libmi_ipu := -I$(IFORD)/libcam_fs_wrapper
 IFORD_CFLAGS_libmi_ive := -fvisibility=hidden
 IFORD_LIBS_libmi_ive := -lm
 IFORD_CFLAGS_libmi_iqserver := -include $(IFORD_INC)/mi_sys.h -DIQSERVER_CHIP='"IFORD"' -DIQSERVER_CHIP_ID=ID_CHIP_IFORD -DIQSERVER_VENC_CHN_NUM=8
@@ -57,7 +58,7 @@ $(foreach n,2 4,$(eval IFORD_CFLAGS_libBF_$(n)MIC_LINUX += -Wa,--noexecstack -I$
 IFORD_CFLAGS_libAPC_LINUX += -DAGC_SHORT_START
 
 IFORD_FLAGS = $(IFORD_CFLAGS) $(iford_inc) $(IFORD_CFLAGS_$(1)) $(IFORD_DIRS:%=-I%/include) -I$(IFORD_INC) -I$(IFORD_INC)/isp \
-	-I$(IFORD_INC)/isp/iford -I$(IFORD_INC)/ipu/iford -I$(IFORD_KERNEL)/interface/src/$(patsubst libmi_%,%,$(1)) \
+	-I$(IFORD_INC)/isp/iford -I$(IFORD_INC)/ipu/iford $(IFORD_KERNEL:%=-I%/interface/src/$(patsubst libmi_%,%,$(1))) \
 	$(foreach d,$(call iford_dirs,$(1)),-fmacro-prefix-map=$(d)/$(1)/=)
 
 define iford_lib
