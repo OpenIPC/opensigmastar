@@ -153,6 +153,9 @@ struct aed
     float                frame[AED_FFT_POINTS + 2];
     float                time[AED_FFT_POINTS];
     int16_t              resampled[AED_HOP];
+    int                  dump;
+    FILE *               dump_in;
+    FILE *               dump_out;
 };
 
 static inline float sum_lanes(float32x4_t v)

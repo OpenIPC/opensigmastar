@@ -137,6 +137,8 @@ fix would change what a correct program sees today.
 | AED_LINUX | `IaaAed_RunLsd` | at 48 kHz wrote past its buffer and could crash |
 | AED_LINUX | `IaaAed_Run` | a wrong point number, or a call after `Release`, ended the whole process |
 | AED_LINUX | `IaaAed_SetSampleRate` | leaked memory on every call |
+| AED_LINUX | `IaaAed_SetSampleRate` | with `AUDIO_SRC_DUMP=1` and a folder in `AUDIO_DUMP_PATH` that does not exist, crashed in the first `Run` |
+| ANR_LINUX, APC_LINUX | `AUDIO_SRC_DUMP=1` | created two recordings of the sample rate conversion that always stayed empty. Ours leaves this out; AED_LINUX and SRC_LINUX do record |
 | SSL_4MIC_LINUX | `IaaSsl_Run` | wrote past its cost table at 48 kHz with microphones 5 cm apart |
 | SSL_2MIC_LINUX, SSL_4MIC_LINUX | `IaaSsl_Get_Direction` | read outside the correlation; divided by zero without a reliable pair of microphones |
 | AED_LINUX | `IaaAed_GetResult` | crashed on a NULL result |
