@@ -216,9 +216,18 @@ MI_S32 MI_MVE_ConfigPadding(struct mve_handle *mve, int mode)
     return mve_call_ConfigPadding(mve, mode);
 }
 
-MI_S32 MI_MVE_OptimalSeam(struct mve_handle *mve)
+MI_S32 MI_MVE_OptimalSeam(struct mve_handle *mve, const struct mve_image *pstSrc1, const struct mve_image *pstDst,
+                          const struct mve_image *pstSrc2, const struct mve_memory *pstMem,
+                          MVE_IVE_OptimalSeamCtrl_t *pstCtrl, MI_BOOL bInstant)
 {
-    return mve_call_OptimalSeam(mve);
+    MI_IVE_Image_t   pstSrc1_wide;
+    MI_IVE_Image_t   pstDst_wide;
+    MI_IVE_Image_t   pstSrc2_wide;
+    MI_IVE_MemInfo_t pstMem_wide;
+
+    return mve_call_OptimalSeam(mve, widen_image(&pstSrc1_wide, pstSrc1), widen_image(&pstDst_wide, pstDst),
+                                widen_image(&pstSrc2_wide, pstSrc2), widen_memory(&pstMem_wide, pstMem), pstCtrl,
+                                bInstant);
 }
 
 MI_S32 MI_MVE_AllocateImage(struct mve_handle *mve, struct mve_image *image, MI_IVE_ImageType_e type, MI_U32 stride,
