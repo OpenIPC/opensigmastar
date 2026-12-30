@@ -113,6 +113,9 @@ typedef struct MI_IQSERVER_ImageInfo_s
     MI_U32 u32ImageType;
     MI_U32 u32BindType;
     MI_U32 u32PixelPrecision;
+#ifdef CHIP_IFADO
+    MI_U32 u32HDRExposureMask;
+#endif
 } MI_IQSERVER_ImageInfo_t;
 
 typedef struct
@@ -183,5 +186,12 @@ typedef struct MI_IQSERVER_VifDevStatus_s
     MI_U32 u32Num;
     MI_IQSERVER_VifInfo_t stVifInfo[4];
 } MI_IQSERVER_VifDevStatus_t;
+
+#ifdef CHIP_IFADO
+#include "iqserver_hdr.h"
+#else
+#define IQSERVER_HDR_COUNT(mask) 2
+#define IQSERVER_SET_HDR(info, mode, mask) (info).u32HdrMode = (mode)
+#endif
 
 #endif
