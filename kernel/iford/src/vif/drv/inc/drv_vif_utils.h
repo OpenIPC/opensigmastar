@@ -43,6 +43,4 @@ s32 DRV_VIF_PhyIdMappingSwId(u32 id, u32 grp_num, u32 num_per_grp, u32 maskbits)
 
 u64 DRV_VIF_GetUsTimeStamp(void);
 
-void DRV_VIF_FrameCalculatePts(DRV_VIF_FrameInfoList_t *frame_list, u64 pts_before, u64 pts_after);
-
 #endif

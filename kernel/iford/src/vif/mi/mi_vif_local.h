@@ -9,14 +9,21 @@
 #include "mi_vif_impl_datatype.h"
 #include "mi_vif_workpool.h"
 
+#undef MI_PRINT_MATCH
 #define MI_PRINT_MATCH             IS_PRINT_MATCH_vif
 #define MI_VIF_EXTERNAL_CONFIG_LEN 128
 
+#define MI_VIF_DBG_MSG(fmt, args...) \
+    MI_SYS_Proc_Print(4, 0, "\001" "c" "\001" "7", "\x1b[1;37m", fmt, IS_PRINT_MATCH_vif, "", "", "", ##args)
+
 extern MI_VIF_IMPL_ModRes_t *gp_stVifModRes;
 extern MI_VIF_IMPL_ModDbgParams_t *gp_stVifModDbgParams;
+extern MI_VIF_INTL_MetaData_t *g_pVifInternalMetaDataPtr;
 extern MI_VIF_ThreadWqPool_t g_stVifWorkPool;
 extern MI_VIF_ThreadWqPool_t g_stVifThreadWqPool;
 extern char g_pVifExternalConfig[MI_VIF_EXTERNAL_CONFIG_LEN];
+
+MI_S32 mi_vif_GetRealtimeWorkCh(u32 *u32VifCh, MI_BOOL bNext);
 
 void MI_VIF_PASS_FifoFullForceDrop(MI_VIF_DEV u32DevId, MI_VIF_PORT u32PortId);
 
@@ -58,7 +65,7 @@ MI_S32 MI_VIF_PASS_OnResume(MI_SYS_DRV_HANDLE hDrvHandle, MI_U8 u8PassId, MHAL_C
 
 MI_U8 MI_VIF_DEBUG_GetDevDebugLevel(MI_VIF_DEV DevId);
 
-void MI_VIF_DEBUG_WriteFile(MI_U8 *pu8Name, MI_U8 *pu8Buf, MI_U32 u32Len, MI_U32 u32Offset);
+void MI_VIF_DEBUG_WriteFile(char *pszName, MI_U8 *pu8Buf, MI_U32 u32Len, MI_U32 u32Offset);
 
 void MI_VIF_DEBUG_DumpFrame(MI_VIF_IMPL_DevRes_t *pDevCtx, mi_sys_ChnOutputTaskInfo_t *pstOutputTask, mi_sys_TaskStatus_e eStatus);
 
@@ -86,11 +93,7 @@ MI_S32 MI_VIF_DEBUG_GetInfo(void *m, MI_U8 u8CoreId);
 
 MI_S32 MI_VIF_DEBUG_GetWdmaInt(void *m, MI_U8 u8CoreId);
 
-MI_S32 MI_VIF_DEBUG_HWReset(MI_U32 u32GroupId);
-
-MI_S32 MI_VIF_DEBUG_API(char *func, MI_U16 Line, ...);
-
-MI_BOOL MI_VIF_CHECK_CompressValid(MI_SYS_CompressMode_e eCompressMode);
+MI_S32 MI_VIF_DEBUG_API(const char *func, MI_U16 Line, ...);
 
 MI_BOOL MI_VIF_CHECK_IsYuv422(MI_SYS_PixelFormat_e ePixelFormat);
 
@@ -188,7 +191,6 @@ MI_BOOL MI_VIF_PLATFORM_DevPixelSupport(MI_SYS_PixelFormat_e ePixel);
 
 MI_BOOL MI_VIF_PLATFORM_OutputPortPixelSupport(MI_VIF_PORT PortId, MI_SYS_PixelFormat_e ePixel);
 
-MI_S32 MI_VIF_CJSONPARSER_LoadExternalConfig(char *pszConfigPath);
 
 void MI_VIF_MODPARAM_ModuleCtlAttrPrint(void);
 
@@ -214,7 +216,7 @@ MI_S32 MI_VIF_TRANS_PixelFormatToDataPrec(MI_SYS_PixelFormat_e eSysPixelFormat, 
 
 MI_S32 MI_VIF_TRANS_SysOutputTaskToCommonBufferInfo(mi_sys_ChnOutputTaskInfo_t *pstOutputTask, MI_VIF_IMPL_DevRes_t *pstDevRes);
 
-MI_S32 MI_VIF_TRANS_OutputEventTypeToInfo(DRV_VIF_FrameEventType_e eType, char *pszInfo, MI_U32 *pu32EventCnt, MI_VIF_DrvOutputRes_t *pstDrvOutputRes);
+MI_S32 MI_VIF_TRANS_OuputEventTypeToInfo(DRV_VIF_FrameEventType_e eType, char *pszInfo, MI_U32 *pu32EventCnt, MI_VIF_DrvOutputRes_t *pstDrvOutputRes);
 
 MI_S32 MI_VIF_TRANS_IspDevToVifRealtimeDev(MI_U8 u8IspDevId, MI_U8 *u8VifDevId);
 
@@ -231,6 +233,14 @@ void MI_VIF_WORK_ThreadWqInit(MI_VIF_ThreadWqPool_t *pWorkPool, u8 u8Priority, c
 void MI_VIF_WORK_ThreadWqDeinit(MI_VIF_ThreadWqPool_t *pWorkPool);
 
 void MI_VIF_WORK_ThreadWqFlush(void);
+
+MI_S32 MI_VIF_TRANS_PixelToString(MI_SYS_PixelFormat_e ePixel, char *sPixel);
+
+MI_S32 MI_VIF_IMPL_HwTimerHandler(void *pData);
+
+MI_S32 MI_VIF_IMPL_EnableHwTimer(MI_U8 u8DevId);
+
+MI_S32 MI_VIF_IMPL_DisableHwTimer(MI_U32 u32DevId);
 
 MI_S32 MI_VIF_IMPL_LockDev(MI_VIF_IMPL_DevRes_t *pstDevInfo);
 

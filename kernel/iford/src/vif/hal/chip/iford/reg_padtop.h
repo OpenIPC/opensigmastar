@@ -1,7 +1,6 @@
 #ifndef _IMPL_VIF_HAL_CHIP_IFORD_REG_PADTOP_H_
 #define _IMPL_VIF_HAL_CHIP_IFORD_REG_PADTOP_H_
 
-
 typedef struct
 {
     unsigned int reg_test_out : 16;

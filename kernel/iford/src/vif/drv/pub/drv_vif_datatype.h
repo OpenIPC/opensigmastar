@@ -286,17 +286,6 @@ struct DRV_VIF_FrameInfo_s
 
 typedef struct DRV_VIF_FrameInfo_s DRV_VIF_FrameInfo_t;
 
-#define DRV_VIF_FRAME_INFO_MAX 4
-
-struct DRV_VIF_FrameInfoList_s
-{
-    u32 u32FrameNum;
-    u32 u32CurrentTime;
-    DRV_VIF_FrameInfo_t stFrame[DRV_VIF_FRAME_INFO_MAX];
-};
-
-typedef struct DRV_VIF_FrameInfoList_s DRV_VIF_FrameInfoList_t;
-
 struct DRV_VIF_SensorResumeParm_s
 {
     MI_U8 u8SnrPad;

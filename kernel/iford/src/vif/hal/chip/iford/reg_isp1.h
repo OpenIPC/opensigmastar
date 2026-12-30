@@ -1,7 +1,6 @@
 #ifndef _IMPL_VIF_HAL_CHIP_IFORD_REG_ISP1_H_
 #define _IMPL_VIF_HAL_CHIP_IFORD_REG_ISP1_H_
 
-
 typedef struct
 {
     unsigned int reg_sfifo0_2in1_en : 1;

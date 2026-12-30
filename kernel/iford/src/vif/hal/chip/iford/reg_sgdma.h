@@ -1,7 +1,6 @@
 #ifndef _IMPL_VIF_HAL_CHIP_IFORD_REG_SGDMA_H_
 #define _IMPL_VIF_HAL_CHIP_IFORD_REG_SGDMA_H_
 
-
 typedef struct
 {
     unsigned int reg_wdma_en : 1;

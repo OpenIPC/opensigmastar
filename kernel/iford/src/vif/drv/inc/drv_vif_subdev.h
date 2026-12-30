@@ -113,7 +113,13 @@ void DRV_VIF_SUBDEV_Disable(VifSubdev_t *sd);
 
 s32 DRV_VIF_SUBDEV_Reset(VifSubdev_t *sd);
 
-void DRV_VIF_SUBDEV_ChnSetStreamSel(VifSubdev_t *sd, u32 sel_en, u32 sel_chn_id);
+void DRV_VIF_SUBDEV_ChnSetFormat(VifSubdev_t *sd, chn_format_t format);
+
+void DRV_VIF_SUBDEV_ChnSetCrop(VifSubdev_t *sd, u8 enable, window_rect rect);
+
+void DRV_VIF_SUBDEV_ChnSetCount(VifSubdev_t *sd, u32 line_cnt0, u32 line_cnt1, u32 pixel_cnt);
+
+void DRV_VIF_SUBDEV_ChnSetStreamSel(VifSubdev_t *sd, u32 sel_chn_id);
 
 void DRV_VIF_SUBDEV_ChnSetFps(VifSubdev_t *sd, u32 fps);
 

@@ -8,6 +8,9 @@
 #include "mi_common_datatype.h"
 #include "mi_sys_datatype.h"
 #include "sys/mi_sys_internal_rel.h"
+#ifdef MI_PRINT_MATCH
+#include "internal/kernel/mi_print.h"
+#endif
 
 struct CamOsListHead_t;
 struct MHAL_CMDQ_CmdqInterface_s;
@@ -579,7 +582,11 @@ static inline mi_sys_ChipIdx_e mi_sys_GetPlatFormIdx(void)
             return i;
         }
     }
+#ifdef MI_PRINT_MATCH
+    DBG_ERR(752, "can't find valid platform id\n");
+#else
     CamOsPrintf("can't find valid platform id\n");
+#endif
 
     return E_MI_SYS_CHIP_IDX_MAX;
 }

@@ -1,7 +1,6 @@
 #ifndef _IMPL_VIF_HAL_CHIP_IFORD_REG_ISP_DMAG_H_
 #define _IMPL_VIF_HAL_CHIP_IFORD_REG_ISP_DMAG_H_
 
-
 typedef struct
 {
     unsigned int reg_isp_wdma_mode_ch0 : 4;

@@ -1,7 +1,6 @@
 #ifndef _IMPL_VIF_HAL_CHIP_IFORD_REG_BLOCK_H_
 #define _IMPL_VIF_HAL_CHIP_IFORD_REG_BLOCK_H_
 
-
 typedef struct
 {
     unsigned int : 32;

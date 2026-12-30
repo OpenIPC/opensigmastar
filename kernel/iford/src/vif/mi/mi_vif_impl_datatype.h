@@ -9,11 +9,11 @@
 #include "mi_sys_datatype.h"
 #include "mi_vif_datatype.h"
 
-#define MI_VIF_GROUP_NUM_MAX     3
+#define MI_VIF_GROUP_NUM_MAX     2
 #define MI_VIF_DEV_NUM_PER_GROUP 4
 #define MI_VIF_DEV_NUM_MAX       (MI_VIF_GROUP_NUM_MAX * MI_VIF_DEV_NUM_PER_GROUP)
 #define MI_VIF_PORT_NUM_MAX      12
-#define MI_VIF_OUTPUT_NUM_MAX    5
+#define MI_VIF_OUTPUT_NUM_MAX    6
 
 struct CamOsListHead_t;
 
@@ -233,14 +233,6 @@ struct MI_VIF_HDRInfo_s
 
 typedef struct MI_VIF_HDRInfo_s MI_VIF_IMPL_HDRInfo_t;
 
-struct MI_VIF_ForceFrameParams_s
-{
-    MI_U32 u32ForceFrameCnt;
-    MI_U32 u32DropCnt;
-};
-
-typedef struct MI_VIF_ForceFrameParams_s MI_VIF_ForceFrameParams_t;
-
 struct MI_VIF_IMPL_DevRes_s
 {
     MI_VIF_DEV u8DevId;
@@ -357,15 +349,6 @@ struct MI_VIF_IMPL_ModuleCtlAttr_s
 };
 
 typedef struct MI_VIF_IMPL_ModuleCtlAttr_s MI_VIF_IMPL_ModuleCtlAttr_t;
-
-struct MI_VIF_IMPL_UserSnrShutterGain_s
-{
-    CamOsMutex_t stMutex;
-    MI_BOOL bValid;
-    MI_VIF_ShutterGainParams_t stShutterGain;
-};
-
-typedef struct MI_VIF_IMPL_UserSnrShutterGain_s MI_VIF_IMPL_UserSnrShutterGain_t;
 
 struct MI_VIF_IMPL_ModRes_s
 {
