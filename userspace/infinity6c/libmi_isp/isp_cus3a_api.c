@@ -639,10 +639,47 @@ MI_S32 MI_ISP_RegisterIspApiAgent(MI_U32 Dev, MI_U32 Channel, MI_ISP_API_AGENT_F
     return 6;
 }
 
+#ifdef CHIP_IFADO
+#include "mi_isp.h"
+#include "mi_sys_share.h"
+
+typedef MI_S32 (*MI_ISP_IQApiData_FP)(MI_ISP_IQApiHeader_t *pstIspDataHeader, void *pVirData);
+
+/* An RTOS beside Linux reaches the data only in a buffer of the driver. */
+static MI_S32 _MI_ISP_RtosApiData(MI_ISP_IQApiData_FP fpApiData, MI_ISP_IQApiHeader_t *pstIspDataHeader, void *pVirData,
+                                  MI_BOOL bGet)
+{
+    MI_S32 s32Ret;
+    MI_U32 u32Size = (pstIspDataHeader->u32DataLen + 63) & ~63u;
+    void *pBuffer = NULL;
+
+    s32Ret = MI_ISP_Alloc_IQDataBuf(u32Size, &pBuffer);
+    if (s32Ret != MI_SUCCESS)
+    {
+        printf("[%s] no buffer of %u bytes\n", __FUNCTION__, u32Size);
+        return s32Ret;
+    }
+
+    memcpy(pBuffer, pVirData, pstIspDataHeader->u32DataLen);
+    MI_SYS_FlushInvCache(pBuffer, u32Size);
+    s32Ret = fpApiData(pstIspDataHeader, pBuffer);
+    if (bGet)
+        memcpy(pVirData, pBuffer, pstIspDataHeader->u32DataLen);
+    MI_ISP_Free_IQDataBuf(pBuffer);
+
+    return s32Ret;
+}
+#endif
+
 MI_S32 MI_ISP_GENERAL_SetIspApiData(MI_ISP_IQApiHeader_t *pstIspDataHeader, void *pVirData)
 {
     MI_S32 s32Ret = MI_SUCCESS;
 
+#ifdef CHIP_IFADO
+    if (MI_SYS_IsBesideRtos())
+        return _MI_ISP_RtosApiData(MI_ISP_SetIQApiData, pstIspDataHeader, pVirData, FALSE);
+
+#endif
     if (pstIspDataHeader->u32DevId < 2 && pstIspDataHeader->u32Channel < 16
         && g_fpSetIspApiData[pstIspDataHeader->u32DevId][pstIspDataHeader->u32Channel])
     {
@@ -659,6 +696,11 @@ MI_S32 MI_ISP_GENERAL_GetIspApiData(MI_ISP_IQApiHeader_t *pstIspDataHeader, void
 {
     MI_S32 s32Ret = MI_SUCCESS;
 
+#ifdef CHIP_IFADO
+    if (MI_SYS_IsBesideRtos())
+        return _MI_ISP_RtosApiData(MI_ISP_GetIQApiData, pstIspDataHeader, pVirData, TRUE);
+
+#endif
     if (pstIspDataHeader->u32DevId < 2 && pstIspDataHeader->u32Channel < 16
         && g_fpGetIspApiData[pstIspDataHeader->u32DevId][pstIspDataHeader->u32Channel])
     {
