@@ -4,8 +4,10 @@
 #include "mi_sys_datatype.h"
 #include "mi_sys.h"
 #include "mi_rgn_datatype.h"
+#include "mi_rgn.h"
 #include "rgn_ioctl.h"
 #include "mi_print.h"
+#include "mi_sys_share.h"
 #include "mi_syscall.h"
 
 #define MI_RGN_INIT             _IOW('i', 0, MI_RGN_PaletteTable_t)
@@ -115,6 +117,69 @@ MI_S32 MI_RGN_GetAttr(MI_U16 u16SocId, MI_RGN_HANDLE hHandle, MI_RGN_Attr_t *pst
     return s32Ret;
 }
 
+static MI_U32 _MI_RGN_GetLineByte(MI_RGN_PixelFormat_e ePixelFormat, MI_U32 u32Width)
+{
+    switch (ePixelFormat)
+    {
+        case E_MI_RGN_PIXEL_FORMAT_I2:
+            return (u32Width * 2 + 7) / 8;
+        case E_MI_RGN_PIXEL_FORMAT_I4:
+            return (u32Width * 4 + 7) / 8;
+        case E_MI_RGN_PIXEL_FORMAT_I8:
+            return u32Width;
+        case E_MI_RGN_PIXEL_FORMAT_ARGB8888:
+            return u32Width * 4;
+        default:
+            return u32Width * 2;
+    }
+}
+
+/* Draw the bitmap from here: the RTOS side cannot read it, but the canvas is mapped. */
+static MI_S32 _MI_RGN_CopyBitMap(MI_U16 u16SocId, MI_RGN_HANDLE hHandle, const MI_RGN_Bitmap_t *pstBitmap)
+{
+    MI_S32 s32Ret;
+    MI_U32 i, u32Height, u32SrcStride, u32LineByte;
+    MI_RGN_CanvasInfo_t stCanvas;
+
+    if (!pstBitmap->pData)
+    {
+        DBG_ERR("parameter pointer is null.");
+        return MI_ERR_RGN_ILLEGAL_PARAM;
+    }
+
+    s32Ret = MI_RGN_GetCanvasInfo(u16SocId, hHandle, &stCanvas);
+    if (s32Ret != MI_RGN_OK)
+    {
+        return s32Ret;
+    }
+
+    if (pstBitmap->ePixelFormat != stCanvas.ePixelFmt)
+    {
+        DBG_ERR("bitmap and canvas have different formats.");
+        MI_RGN_UpdateCanvas(u16SocId, hHandle);
+        return MI_ERR_RGN_ILLEGAL_PARAM;
+    }
+
+    u32SrcStride = _MI_RGN_GetLineByte(stCanvas.ePixelFmt, pstBitmap->stSize.u32Width);
+    u32LineByte = _MI_RGN_GetLineByte(stCanvas.ePixelFmt, stCanvas.stSize.u32Width);
+    if (u32LineByte > u32SrcStride)
+    {
+        u32LineByte = u32SrcStride;
+    }
+    u32Height = pstBitmap->stSize.u32Height;
+    if (u32Height > stCanvas.stSize.u32Height)
+    {
+        u32Height = stCanvas.stSize.u32Height;
+    }
+    for (i = 0; i < u32Height; i++)
+    {
+        memcpy((MI_U8 *)stCanvas.virtAddr + i * stCanvas.u32Stride, (const MI_U8 *)pstBitmap->pData + i * u32SrcStride,
+               u32LineByte);
+    }
+
+    return MI_RGN_UpdateCanvas(u16SocId, hHandle);
+}
+
 MI_S32 MI_RGN_SetBitMap(MI_U16 u16SocId, MI_RGN_HANDLE hHandle, MI_RGN_Bitmap_t *pstBitmap)
 {
     MI_S32 s32Ret;
@@ -122,6 +187,11 @@ MI_S32 MI_RGN_SetBitMap(MI_U16 u16SocId, MI_RGN_HANDLE hHandle, MI_RGN_Bitmap_t 
 
     CHECK_HANDLE(hHandle);
     CHECK_PTR(pstBitmap);
+
+    if (MI_SYS_IsBesideRtos())
+    {
+        return _MI_RGN_CopyBitMap(u16SocId, hHandle, pstBitmap);
+    }
 
     stSetBitMap.hHandle = hHandle;
     memcpy(&stSetBitMap.stBitmap, pstBitmap, sizeof(stSetBitMap.stBitmap));

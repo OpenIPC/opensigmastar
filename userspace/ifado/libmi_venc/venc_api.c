@@ -7,6 +7,7 @@
 #include "mi_venc.h"
 #include "venc_ioctl.h"
 #include "mi_print.h"
+#include "mi_sys_share.h"
 #include "mi_syscall.h"
 
 #define MI_VENC_CREATE_CHN              _IOW('i', 0, MI_VENC_CreateChn_t)
@@ -1141,6 +1142,7 @@ MI_S32 MI_VENC_InsertUserData(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U8 *pu8Da
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_InsertUserData_t stInsertUserData;
+    MI_SYS_Share_t stShare;
 
     MI_VENC_CHECK_PARAM(VeDev, VeChn, pu8Data);
 
@@ -1148,7 +1150,14 @@ MI_S32 MI_VENC_InsertUserData(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U8 *pu8Da
     stInsertUserData.VeChn = VeChn;
     stInsertUserData.u8Data = pu8Data;
     stInsertUserData.u32Len = u32Len;
+    if (!u32Len || !MI_SYS_IsBesideRtos())
+        return MI_SYSCALL(MI_SOC_ID(VeDev), MI_VENC_INSERT_USER_DATA, &stInsertUserData);
+
+    if (MI_SYS_ShareData(&stShare, pu8Data, u32Len) != E_MI_SYS_SHARE_OK)
+        return MI_ERR_VENC_ILLEGAL_PARAM;
+    stInsertUserData.u8Data = (MI_U8 *)(MI_VIRT)stShare.phyAddr;
     s32Ret = MI_SYSCALL(MI_SOC_ID(VeDev), MI_VENC_INSERT_USER_DATA, &stInsertUserData);
+    MI_SYS_UnshareData(&stShare);
 
     return s32Ret;
 }

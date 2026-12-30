@@ -4,6 +4,7 @@
 #include "mi_sys_datatype.h"
 #include "mi_vif_datatype.h"
 #include "vif_ioctl.h"
+#include "mi_sys_share.h"
 #include "mi_syscall.h"
 
 #define MI_VIF_CREATE_DEV_GROUP      _IOW('i', 0, MI_VIF_GroupDevAttr_t)
@@ -240,11 +241,22 @@ MI_S32 MI_VIF_CallBackTask_UnRegister(MI_VIF_DEV DevId, MI_VIF_CallBackParam_t *
 
 MI_S32 MI_VIF_CustFunction(MI_VIF_DEV u32VifDev, MI_VIF_CustCmd_e eCmdId, MI_U32 u32DataSize, void *pCustData)
 {
+    MI_S32 s32Ret;
     MI_VIF_CustFunc_t stCustFunc;
+    MI_SYS_Share_t stShare;
 
     stCustFunc.u32VifDev = u32VifDev;
     stCustFunc.eCmdId = eCmdId;
     stCustFunc.u32DataSize = u32DataSize;
     stCustFunc.pCustData = pCustData;
-    return MI_SYSCALL(MI_SOC_ID(u32VifDev), MI_VIF_CUST_FUNCTION, &stCustFunc);
+    if (!pCustData || !u32DataSize || !MI_SYS_IsBesideRtos())
+        return MI_SYSCALL(MI_SOC_ID(u32VifDev), MI_VIF_CUST_FUNCTION, &stCustFunc);
+
+    if (MI_SYS_ShareData(&stShare, pCustData, u32DataSize) != E_MI_SYS_SHARE_OK)
+        return MI_ERR_VIF_NOMEM;
+    stCustFunc.pCustData = (void *)(MI_VIRT)stShare.phyAddr;
+    s32Ret = MI_SYSCALL(MI_SOC_ID(u32VifDev), MI_VIF_CUST_FUNCTION, &stCustFunc);
+    MI_SYS_UnshareData(&stShare);
+
+    return s32Ret;
 }
