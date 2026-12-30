@@ -43,16 +43,18 @@ The modules, against a built kernel tree:
 
 ```sh
 make -C kernel KDIR=<kernel> CHIPARCH=infinity6e \
-     ARCH=arm CROSS_COMPILE=arm-openipc-linux-musleabihf-
+     ARCH=arm CROSS_COMPILE=arm-openipc-linux-gnueabihf-
 ```
 
 The libraries, with the toolchain alone, into `userspace/out/`:
 
 ```sh
-make -C userspace CHIPARCH=infinity6e CROSS_COMPILE=arm-openipc-linux-musleabihf-
+make -C userspace CHIPARCH=infinity6e CROSS_COMPILE=arm-openipc-linux-gnueabihf-
 ```
 
-Both were built with GCC 13.3.
+Both were built with GCC 13.3. The OpenIPC firmware for these chips uses glibc, so
+the libraries for it need the `gnueabihf` toolchain, as above. Built with
+`arm-openipc-linux-musleabihf-` they work only in a system with musl.
 
 ## Loading
 
@@ -69,6 +71,13 @@ insmod mi_venc.ko fw_path=/etc/firmware/chagall.bin
 ```
 
 and then the sensor driver, with `chmap=1`.
+
+The neural network unit is not needed for video. Its module comes last, and only
+where its firmware, `/etc/firmware/ipu_firmware.bin`, is installed:
+
+```sh
+insmod mi_ipu.ko
+```
 
 Do not unload `mhal`, `mi_sys` or `mi_ipu`: like SigmaStar's, they leave a thread,
 device nodes or an interrupt behind, and the kernel crashes later. Do not unload

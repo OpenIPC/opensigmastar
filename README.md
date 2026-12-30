@@ -210,7 +210,7 @@ alone:
 ```sh
 make -C userspace CHIPARCH=mercury6 CROSS_COMPILE=arm-openipc-linux-gnueabihf-
 make -C userspace CHIPARCH=infinity6c CROSS_COMPILE=arm-openipc-linux-musleabihf-
-make -C userspace CHIPARCH=infinity6e CROSS_COMPILE=arm-openipc-linux-musleabihf-
+make -C userspace CHIPARCH=infinity6e CROSS_COMPILE=arm-openipc-linux-gnueabihf-
 make -C userspace CHIPARCH=ifado CROSS_COMPILE=arm-openipc-linux-musleabihf-
 ```
 
