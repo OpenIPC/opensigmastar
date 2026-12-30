@@ -114,6 +114,15 @@ typedef struct
     MI_U8  au8Tail[24];
 } MVE_IVE_AnnMlpModel_t;
 
+typedef struct
+{
+    MI_U0Q16 u0q16Difference; /* weight of the difference; both weights together are 1 */
+    MI_U0Q16 u0q16Prior;
+    MI_BOOL  bPrior;          /* add the U8 image that lies width * height bytes into the memory */
+    MI_U16   u16EndX;         /* result: where the seam leaves the last row */
+    MI_U16   u16EndY;
+} MVE_IVE_OptimalSeamCtrl_t;
+
 #pragma GCC visibility push(default)
 MI_S32 MI_MVE_ANN_CreateTable(void);
 MI_S32 MI_MVE_ANN_MLP_LoadModel(const char *pFileName, MVE_IVE_AnnMlpModel_t *pstModel);
@@ -187,7 +196,9 @@ MI_S32 MI_MVE_MultibandBlending(struct mve_handle *mve, MI_IVE_SrcImage_t *pstSr
                                 MVE_IVE_MultibandCtrl_t *pstCtrl);
 MI_S32 MI_MVE_YUV420Pto444(struct mve_handle *mve, MI_IVE_SrcImage_t *pstSrc, MI_IVE_DstImage_t *pstDst);
 MI_S32 MI_MVE_YUV444to420P(struct mve_handle *mve, MI_IVE_SrcImage_t *pstSrc, MI_IVE_DstImage_t *pstDst);
-MI_S32 MI_MVE_OptimalSeam(struct mve_handle *mve);
+MI_S32 MI_MVE_OptimalSeam(struct mve_handle *mve, MI_IVE_SrcImage_t *pstSrc1, MI_IVE_DstImage_t *pstDst,
+                          MI_IVE_SrcImage_t *pstSrc2, MI_IVE_MemInfo_t *pstMem, MVE_IVE_OptimalSeamCtrl_t *pstCtrl,
+                          MI_BOOL bInstant);
 
 #pragma GCC visibility pop
 #pragma GCC visibility pop
