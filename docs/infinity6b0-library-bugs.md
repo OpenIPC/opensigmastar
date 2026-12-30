@@ -16,7 +16,7 @@ Severity:
   leaks on error paths (1: seen when SigmaStar's code ran)
 - 4-6: rare settings and error paths, messages, limits, dead code
 
-Fixed: 57 (severity 1: 11, severity 2: 15, severity 3: 22, severity 4: 9). Kept: 83 (severity 2: 12, severity 3: 19, severity 4: 38, severity 5: 11, severity 6: 3).
+Fixed: 57 (severity 1: 11, severity 2: 15, severity 3: 22, severity 4: 9). Kept: 92 (severity 2: 14, severity 3: 20, severity 4: 43, severity 5: 11, severity 6: 4).
 
 ## Fixed
 
@@ -100,10 +100,14 @@ Fixed: 57 (severity 1: 11, severity 2: 15, severity 3: 22, severity 4: 9). Kept:
 | 2 | ai, ao, vdf, sed | device, channel and attribute checks | a value outside its range ends the whole process: `libmi_ai` writes to address 0 on purpose, the others call `__assert_fail` |
 | 2 | vdf | `MI_VDF_GetChnAttr` | returns with the module lock and the channel lock held when the algorithm library fails, so the next call hangs |
 | 4 | vdf | `MI_VDF_SetChnAttr` | reports success when the algorithm library refused the parameters |
+| 4 | vdf | detection | the functions of the detection libraries are weak symbols and are called without a check: a program that is not linked with the library crashes when it enables the feature |
 | 3 | isp | `MI_ISP_CUS3A_SetAECropSize`, `MI_ISP_CUS3A_SetAWBCropSize` | copy 12 bytes from a structure of 8 |
-| 2 | iqserver | `MI_IQSERVER_SetApi` | the number of parameters and their offsets come from the request and are not checked: more than 6 overflow the stack, and the copy reads outside the request |
+| 2 | iqserver | `MI_IQSERVER_SetApi`, `MI_IQSERVER_UploadFile`, `MI_IQSERVER_DownloadFile` | the number of parameters and their offsets come from the request and are not checked: more than 6 overflow the stack, and the copy reads outside the request |
 | 2 | iqserver | `MI_IQSERVER_SetApi` | some malformed requests never end. Seen with SigmaStar's code |
+| 2 | iqserver | `MI_IQSERVER_GetApi` | the number of parameters comes from the request and is not checked: some commands read their values up to 256 KB behind the request, and the answer to one of them sends up to 256 KB from a buffer of 50 KB, so the client gets other memory of the process |
 | 2 | iqserver | port 9876 | has no authentication: whoever reaches it can change the picture settings, read pictures and send the requests above. Start it only on a trusted network |
+| 2 | iqserver | command size | the size in the header of a request is not limited, and that much memory is allocated |
+| 4 | iqserver | connections | one client at a time and no time limit for a silent one, so it keeps all others out |
 | 5 | cus3a | `CUS3A_Init` | sets the priority of the thread also when it could not be created |
 | 5 | cus3a | focus, white balance | a wrong structure size is written into the `Size` field: that of a pointer, or of the exposure result |
 | 2 | cus3a | adapters and buffers | the results of `calloc` and `malloc` are not checked |
@@ -134,14 +138,17 @@ Fixed: 57 (severity 1: 11, severity 2: 15, severity 3: 22, severity 4: 9). Kept:
 | 4 | cam_fs | `CamFsOpen` | compares a pointer with 0, so it reports success when the file cannot be opened |
 | 3 | ive | `Filter` and Bernsen threshold | with `bInstant` 0 the result is the absolute value, and 0xff instead of 1, also with the default padding. Kept because programs may count on it |
 | 3 | ive | `Otsu`, `Radon` | ignore the row length |
+| 3 | ive | `Otsu` | divides zero by zero as long as no pixel was counted, so a picture without the value 0 gives the threshold 0 |
 | 4 | ive | `ANN_MLP_LoadModel` | always fails and leaks the file and the memory; a missing file crashes. `CreateTable` and `Predict` return "not supported" |
 | 4 | ive | `Sobel` | an output choice above 2 returns success and writes nothing |
 | 4 | ive | `Shift_Detector` | returns success for a block size of 0 |
+| 4 | MD_LINUX | `MI_MD_Run`, `MI_MD_ComputeImageSAD`, `MI_MD_Preproc` | a NULL picture or background crashes |
 | 5 | SSL, AEC, APC | spectrum | the top frequency bin is always 0. Kept on purpose, measured with the right value alone: SSL finds the angle no better (mean error 14.6 instead of 14.5 degrees), AEC removes no more echo (+0.1 dB on average, better in 15 and worse in 21 of 48 recordings), and APC removes 2.1 dB less noise and leaves about 4 dB more in the top 2 % of the band |
 | 5 | AED_LINUX | noise suppression | does not write the top frequency bin (4 kHz) back, so noise there is not reduced. Kept on purpose: with the bin written back the detector finds the same sounds (none of 160 recordings differs) |
 | 4 | SSL_LINUX | `IaaSsl_Config` | a new temperature changes the largest delay, but not the delays that it is compared with |
 | 4 | SSL_LINUX | `IaaSsl_Get_Direction` | an unclear result reads as 0 degrees, straight ahead; the votes are only cleared by `IaaSsl_Reset`; after a quiet result the next energy starts from a value in decibels |
 | 5 | SSL_LINUX | analysis | uses a full sine period as the window, so half of it is negative |
+| 4 | SSL_LINUX | analysis | the first half of each frame has been multiplied by the window already when it was the second half of the frame before, so it is multiplied twice |
 | 4 | AEC_LINUX | echo canceller restart | the last 16 values of a buffer stay |
 | 4 | AEC_LINUX | `delay_sample` | is stored and not used |
 | 4 | AEC_LINUX | `IaaAec_Run` | NULL sound buffers crash |
@@ -159,6 +166,7 @@ Fixed: 57 (severity 1: 11, severity 2: 15, severity 3: 22, severity 4: 9). Kept:
 | 4 | APC_LINUX | gain control, stereo | the level is measured on the first half of the samples only |
 | 4 | APC_LINUX | gain control | `noise_gate_attenuation_db` is divided by 100 as an integer, so it acts only from 100 on |
 | 4 | APC_LINUX | `IaaApc_GetVadOut` | returns 1 before anything is configured |
+| 4 | APC_LINUX | `IaaApc_Run`, `IaaAgc_Run` | a NULL sound buffer crashes |
 | 4 | APC_LINUX | high-pass filter | refused at 48 kHz |
 | 6 | APC_LINUX | dereverberation, voice detectors, adaptive smoothing | cannot be enabled; ours leaves the unreachable code out |
 | 3 | AED_LINUX | `MI_AED_RunLsd` | does nothing for the first 62 calls, reads the same samples for every block of 256, and makes stereo quieter with every block |
@@ -167,6 +175,7 @@ Fixed: 57 (severity 1: 11, severity 2: 15, severity 3: 22, severity 4: 9). Kept:
 | 2 | SRC_LINUX | `IaaSrc_Run` | more than 1536 samples overflow its buffers |
 | 2 | panel | `MI_PANEL_SetBackLight` | sends the command that shuts the panel down |
 | 4 | common | `MI_OS_WaitCond`, `MI_OS_WaitCondTimed` | wait on a condition without holding its lock; a timeout is reported as a failure |
+| 6 | headers | `INIT_ST`, `MI_*_API_VERSION` | `INIT_ST` needs `string.h`, which its header does not include, and sets a field that no structure has; the version macros use a GNU extension and a `char *` to constant text, so strict C++ refuses them |
 
 ## Libraries that do not fit together
 

@@ -24,7 +24,7 @@ Evidence:
   run in a CPU emulator with chosen inputs
 - read: found by reading the code; the failure itself was not triggered
 
-Totals: high 33, medium 122, low 56; 7 of 211 proven by a run.
+Totals: high 36, medium 130, low 56; 7 of 222 proven by a run.
 One entry can cover several functions with the same fault.
 
 ## High
@@ -59,6 +59,9 @@ One entry can cover several functions with the same fault.
 | `mi_sys/mi_syscfg_config.c` | `MI_SYSCFG_ConfigSet` | `memcpy` into `_stConfig` with unchecked offset and length | read |
 | `mi_sys/mi_sys_impl.c` | `MI_SYS_IMPL_GetBindbyDest` | a port that is not bound reaches a `BUG`, so user space can stop the kernel | read |
 | `mi_vif/mi_vif_impl.c` | `MI_VIF_IMPL_SetDev2SnrPadMux` | `u8Length` is not checked against the 2 devices, and a failed copy from user space is only logged | read |
+| `mi_common/device.c` | `MI_DEVICE_Ioctl` | the handler is found by the command number alone, and the data size is checked only against the size inside the command that the caller sent: a handler reads and writes past a short buffer, or gets NULL for an empty one | read |
+| `mi_sys/mi_sys_buf_mgr.c` | `mi_sys_check_page_range_mapable` | every page that is not RAM is accepted, so a caller with access to the device can map registers and other physical addresses that belong to no MI buffer | read |
+| `mi_sys/mi_sys_impl.c` | `MI_SYS_IMPL_Munmap` | the result of `find_vma` is used without a NULL check: an address behind the last mapping stops with a kernel oops | read |
 | `mhal/.../venc/drv/common/linux/drv_venc_sys.c` | `venc_sys_clock_get` | loops for ever when `CamClkRoundRate` returns 1 or less; the PLL parent and `venc_dev->clocks` are used before their NULL checks | read |
 | `mhal/.../ispalgo/drv/src/camalgo/drv_cam_autoexposure.c` | `pAE_StrategyEX_GetCntPcntx10` | the 8-bit counter wraps when half the bright threshold is 0 or the dark one is 255 or more: endless loop | read |
 | `mhal/.../ispmid/src/common/libcamera.c` | `CameraSetEarlyAeDone`, `CameraGetAeInitStatus` | `pChData` is indexed with the channel before the channel is checked; many other `Camera*` functions in this file do the same | read |
@@ -70,7 +73,11 @@ One entry can cover several functions with the same fault.
 | File | Function | Problem | Evidence |
 |---|---|---|---|
 | `mi_common/device.c` | `MI_DEVICE_Open` | an unknown minor number leaves the loop with the list head, which is then used as a device object | read |
-| `mi_common/device.c` | `MI_DEVICE_Ioctl` | the `copy_from_user` result is ignored, and an error pointer from `memdup_user` is passed on as the argument | read |
+| `mi_common/device.c` | `MI_DEVICE_Ioctl` | the `copy_from_user` result is ignored, and an error pointer from `memdup_user` is passed on as the argument. The result is copied back also when the handler failed, and a failing `copy_to_user` is not reported | read |
+| `mi_common/device.c` | `MI_DEVICE_Open` | keeps a pointer to the module's device and takes no reference on that module: unloading an MI module while its device is open leaves a stale pointer | read |
+| `mi_common/device.c` | `MI_DEVICE_Register` | the minor number stays taken when the device node cannot be created | read |
+| `include/mi_module.h` | common `module_init` | the proc files are created first and are not removed when `MI_DEVICE_Register` fails: they point into the module after it was freed | read |
+| `mi_sys/poll.c` | `mi_poll` device | unloading never calls `MI_COMMON_DestoryPollDev`, and the file operations name no owner: after `rmmod mi_sys` the device still points into freed module memory | read |
 | `mi_sys/drv_proc_ext_k.c` | `MI_SYS_IMPL_DumpChnCommonInfo` | the pass loop is bounded by the pass's input port number | read |
 | `mi_sys/linux.c` | `MI_COMMON_UnloadDebugFile` | "not found" releases `s_commonraw_proc_mutex_lock`, not `s_commoninfo_proc_mutex_lock` which it took: the next user of the latter blocks for ever | read |
 | `mi_sys/mi_sys_buf_mgr.c` | `_mi_calc_sys_frame_size` | 8-bit Bayer aligns the height with the horizontal alignment | read |
@@ -167,13 +174,17 @@ One entry can cover several functions with the same fault.
 | `mhal/.../ispmid/src/common/libcamera.c` | `CameraSetAwbWinBlockRange`, `CameraSetAeWinBlockRange` | work only when the channel is not enabled: the test is inverted | read |
 | `mhal/.../ispmid/src/common/mhal_vpe_isp.c` | `_MHalVpeIspProcessYUV420` | empty function that reports success: YUV 4:2:0 input from memory is accepted, but this function never starts the read. Refusing 4:2:0 would not prevent the crash under `HalSclHwClose`: 4:2:2 input stalled in the same way on a camera | read |
 | `mhal/.../ispmid/src/linux/libcamera_module.c` | `ispmid_fwrite` | "wdma_config" passes a RawFetch structure as a RawStore one, with swapped fields; "ae_done_*" and "rdma_config" use `pChData[0]` unchecked | read |
+| `mhal/.../init/hal/src/infinity6b0/module_camdriver.c` | `camdriver_init` | the results of the 14 drivers that it starts are ignored and 0 is returned: the module loads although a driver is missing, and the MI modules call into it | read |
 | `mhal/.../mload/drv/src/common/drv_mload.c` | `_DrvIsp_MLoadNewCfg` | locks through `ptMloadHandle` before its NULL check | read |
+| `mhal/.../mload/drv/src/linux/mload_module.c` | `mload_combie_call_show` | prints up to 60 entries of 15 numbers with `sprintf`, more than the 4096 bytes of the sysfs buffer when most entries are full | read |
 | `mhal/.../panel/drv/pnl/src/drv_pnl_ctx.c` | `DrvPnlCtxInit` | a failing second allocation releases NULL and leaks the first | read |
 | `mhal/.../panel/drv/pnl/src/linux/pnl_sysfs.c` | `_PnlClkStore` | `kstrtol` writes a long into a one-byte variable (rebuilt with a long) | read |
 | `mhal/.../sensorif/drv/src/common/drv_sensor_if.c` | `DrvSensorShowInfo` | prints an unset fps when `DrvSensorGetFPS` fails | read |
 | `mhal/.../sensorif/drv/src/common/drv_sensor_if.c` | `DrvRegisterSensorDriverEx`, `DrvRegisterPlaneDriverEx` | the error path frees static buffers (not reachable now) | read |
 | `mhal/.../sensorif/drv/src/common/drv_sensor_if.c` | `DrvSensorGetPlaneInfo` | `eYuvOder` stays unset for sensors that are not MIPI | read |
 | `mhal/.../sensorif/drv/src/linux/i2c_hacking.c` | `ReadRegisterBurst` | every format but A8D8 returns zeros and success | read |
+| `mhal/.../sensorif/drv/src/linux/i2c_hacking.c` | `WriteRegisterPair`, `ReadRegisterPair`, `WriteRegisterBurst`, `ReadRegisterBurst` | the I2C adapter is never returned: one reference is lost per access | read |
+| `mhal/.../sensorif/drv/src/linux/i2c_hacking.c` | `WriteRegisterBurst`, `ReadRegisterBurst` | only the upper limit of the signed length is checked: a sensor driver that gives a negative one overflows the stack | read |
 | `mhal/.../venc/drv/jpe/sstar_v2/mhal_jpe.c` | `MHAL_JPE_EncodeOneFrame` | the IMI max-width error prints the raw format instead of the width; when all command queue retries fail the counter is -1, not 0, so the failure is not noticed | read |
 | `mhal/.../venc/drv/jpe/sstar_v2/mhal_jpe.c` | `MHAL_JPE_SetParam` | the frame settings (0x8003000c) are sent once before the fields are filled in | read |
 | `mhal/.../venc/drv/sstar_v2/drv_venc_wrapper.c` | `MHAL_VENC_LoadFirmware` | a firmware of another version gives only a warning | read |
