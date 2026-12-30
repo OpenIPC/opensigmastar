@@ -4685,7 +4685,7 @@ MI_S32 MI_SYS_IMPL_GetSidebandData(MI_SYS_BUF_HANDLE handle, MI_U32 u32DataType,
             break;
         case 2:
             targetAddr = stModParainfoArray.stAeInfo;
-            u32TargetSize = sizeof(stModParainfoArray.stAeInfo);
+            u32TargetSize = sizeof(stModParainfoArray.stAeInfo[0]);
             break;
         case 3:
             targetAddr = &stModParainfoArray.u64FrameStartPts;
