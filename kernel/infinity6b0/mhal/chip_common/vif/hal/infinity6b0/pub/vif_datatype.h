@@ -1,0 +1,223 @@
+#ifndef _MHAL_CHIP_COMMON_VIF_HAL_INFINITY6B0_PUB_VIF_DATATYPE_H_
+#define _MHAL_CHIP_COMMON_VIF_HAL_INFINITY6B0_PUB_VIF_DATATYPE_H_
+
+
+typedef enum
+{
+    eVIF_CKGGEN_ISP_IMG_123M = 0,
+    eVIF_CKGGEN_ISP_IMG_86M = 1,
+    eVIF_CKGGEN_ISP_IMG_72M = 2,
+    eVIF_CKGGEN_ISP_IMG_216M = 3,
+    eVIF_CKGGEN_ISP_IMG_172M = 4,
+    eVIF_CKGGEN_ISP_IMG_192M = 5,
+    eVIF_CKGGEN_ISP_IMG_240M = 6,
+} VifClkgenIsp_e;
+
+typedef enum
+{
+    VIF_CHANNEL_0 = 0,
+    VIF_CHANNEL_1 = 1,
+    VIF_CHANNEL_NUM = 2,
+} VIF_CHANNEL_e;
+
+typedef enum
+{
+    VIF_DISABLE = 0,
+    VIF_ENABLE = 1,
+} VIF_ONOFF_e;
+
+typedef enum
+{
+    VIF_CH_SRC_MIPI_0 = 0,
+    VIF_CH_SRC_MIPI_1 = 1,
+    VIF_CH_SRC_MIPI_2 = 2,
+    VIF_CH_SRC_PARALLEL_SENSOR_0 = 3,
+    VIF_CH_SRC_PARALLEL_SENSOR_1 = 4,
+    VIF_CH_SRC_BT656 = 5,
+    VIF_CH_SRC_NONE = 6,
+    VIF_CH_SRC_PATTERN_GEN = 31,
+} VIF_CHANNEL_SOURCE_e;
+
+typedef enum
+{
+    VIF_HDR_VC0 = 0,
+    VIF_HDR_VC1 = 1,
+    VIF_HDR_VC2 = 2,
+    VIF_HDR_VC3 = 3,
+} VIF_HDR_SOURCE_e;
+
+typedef enum
+{
+    VIF_STROBE_POLARITY_HIGH_ACTIVE = 0,
+    VIF_STROBE_POLARITY_LOW_ACTIVE = 1,
+} VIF_STROBE_POLARITY_e;
+
+typedef enum
+{
+    VIF_STROBE_VERTICAL_ACTIVE_START = 0,
+    VIF_STROBE_VERTICAL_BLANKING_START = 1,
+} VIF_STROBE_VERTICAL_START_e;
+
+typedef enum
+{
+    VIF_STROBE_SHORT = 0,
+    VIF_STROBE_LONG = 1,
+} VIF_STROBE_MODE_e;
+
+typedef enum
+{
+    VIF_SENSOR_POLARITY_HIGH_ACTIVE = 0,
+    VIF_SENSOR_POLARITY_LOW_ACTIVE = 1,
+} VIF_SENSOR_POLARITY_e;
+
+typedef enum
+{
+    VIF_SENSOR_FORMAT_8BIT = 0,
+    VIF_SENSOR_FORMAT_10BIT = 1,
+    VIF_SENSOR_FORMAT_16BIT = 2,
+    VIF_SENSOR_FORMAT_12BIT = 3,
+} VIF_SENSOR_FORMAT_e;
+
+typedef enum
+{
+    VIF_SENSOR_INPUT_FORMAT_YUV422 = 0,
+    VIF_SENSOR_INPUT_FORMAT_RGB = 1,
+} VIF_SENSOR_INPUT_FORMAT_e;
+
+typedef enum
+{
+    VIF_SENSOR_BIT_MODE_0 = 0,
+    VIF_SENSOR_BIT_MODE_1 = 1,
+    VIF_SENSOR_BIT_MODE_2 = 2,
+    VIF_SENSOR_BIT_MODE_3 = 3,
+} VIF_SENSOR_BIT_MODE_e;
+
+typedef enum
+{
+    VIF_SENSOR_YC_SEPARATE = 0,
+    VIF_SENSOR_YC_16BIT = 1,
+} VIF_SENSOR_YC_INPUT_FORMAT_e;
+
+typedef enum
+{
+    VIF_SENSOR_VS_FALLING_EDGE = 0,
+    VIF_SENSOR_VS_FALLING_EDGE_DELAY_2_LINE = 1,
+    VIF_SENSOR_VS_FALLING_EDGE_DELAY_1_LINE = 2,
+    VIF_SENSOR_VS_RISING_EDGE = 3,
+} VIF_SENSOR_VS_DELAY_e;
+
+typedef enum
+{
+    VIF_SENSOR_HS_RISING_EDGE = 0,
+    VIF_SENSOR_HS_FALLING_EDGE = 1,
+} VIF_SENSOR_HS_DELAY_e;
+
+typedef enum
+{
+    VIF_SENSOR_BT656_YC = 0,
+    VIF_SENSOR_BT656_CY = 1,
+} VIF_SENSOR_BT656_FORMAT_e;
+
+typedef enum
+{
+    VIF_RGRG_GBGB = 0,
+    VIF_GRGR_BGBG = 1,
+    VIF_GBGB_RGRG = 2,
+    VIF_BGBG_GRGR = 3,
+} VIF_BAYER_MODE_e;
+
+typedef enum
+{
+    VIF_BT656_EAV_DETECT = 0,
+    VIF_BT656_SAV_DETECT = 1,
+} VIF_BT656_CHANNEL_SELECT_e;
+
+typedef enum
+{
+    VIF_BT656_VSYNC_DELAY_1LINE = 0,
+    VIF_BT656_VSYNC_DELAY_2LINE = 1,
+    VIF_BT656_VSYNC_DELAY_0LINE = 2,
+    VIF_BT656_VSYNC_DELAY_BT656 = 3,
+} VIF_BT656_VSYNC_DELAY_e;
+
+struct VifPatGenCfg_s
+{
+    unsigned int nWidth;
+    unsigned int nHeight;
+    unsigned int nFps;
+};
+
+typedef struct VifPatGenCfg_s VifPatGenCfg_t;
+
+typedef enum
+{
+    VIF_CLK_POL_POS = 0,
+    VIF_CLK_POL_NEG = 1,
+} VIF_CLK_POL;
+
+typedef enum
+{
+    VIF_PIN_POL_POS = 0,
+    VIF_PIN_POL_NEG = 1,
+} VIF_PIN_POL;
+
+typedef enum
+{
+    VIF_PCLK_MIPI_0 = 0,
+    VIF_PCLK_MIPI_1 = 1,
+    VIF_PLCK_BT656_P0_0 = 2,
+    VIF_PLCK_BT656_P0_1 = 3,
+    VIF_PLCK_BT656_P1_0 = 4,
+    VIF_PLCK_BT656_P1_1 = 5,
+    VIF_PLCK_SENSOR = 6,
+} VifPclk_e;
+
+typedef enum
+{
+    VIF_MCLK_27M = 0,
+    VIF_MCLK_72M = 1,
+    VIF_MCLK_61P7M = 2,
+    VIF_MCLK_54M = 3,
+    VIF_MCLK_48M = 4,
+    VIF_MCLK_43P2M = 5,
+    VIF_MCLK_36M = 6,
+    VIF_MCLK_24M = 7,
+    VIF_MCLK_21P6M = 8,
+    VIF_MCLK_12M = 9,
+    VIF_MCLK_5P4M = 10,
+    VIF_MCLK_LPLL = 11,
+    VIF_MCLK_LPLL_DIV2 = 12,
+    VIF_MCLK_LPLL_DIV4 = 13,
+    VIF_MCLK_LPLL_DIV8 = 14,
+} VifMclk_e;
+
+typedef struct
+{
+    unsigned int uReceiveWidth;
+    unsigned int uReceiveHeight;
+} VifInfo_t;
+
+typedef struct
+{
+    unsigned char nPadConfigMode;
+    char nPadConfigName[32];
+} VifPadConfig_t;
+
+typedef struct
+{
+    unsigned char bEn;
+    unsigned char nSrc;
+    unsigned char nInputFmt;
+    unsigned char nPixelFmt;
+    unsigned char bHDR;
+    unsigned char nVC;
+    unsigned char bCrop;
+    unsigned int nCropW;
+    unsigned int nCropH;
+    unsigned int nRecvW;
+    unsigned int nRecvH;
+    unsigned int nCropX;
+    unsigned int nCropY;
+} HalVifInfo_t;
+
+#endif
