@@ -198,6 +198,11 @@ The libraries land in `userspace/out/`.
 - Twelve libraries call CamOs without listing `libcam_os_wrapper` as
   `NEEDED`, as in SigmaStar's build; ours list it, so a program that links
   only `libmi_venc` (for example) loads.
+- `libmi_venc` needs `mi_venc.ko` from this repository: it passes the device
+  number first, and its commands from 66 on are one higher than in the
+  2021-11-16 library. The module tells the two apart by the size of the
+  arguments, so SigmaStar's library works with it too; ours does not work with
+  SigmaStar's module.
 - qemu-bench `ssc359g` with the 2023 encoder firmware (`23090516`), GC5623
   on both pads, `mi_sys` loaded with `cmdQBufSize=3072 logBufSize=256` as
   SigmaStar's loader does: H.265, H.264 and JPEG, 30 frames each, decode
