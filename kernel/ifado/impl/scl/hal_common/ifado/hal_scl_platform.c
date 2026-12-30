@@ -348,7 +348,10 @@ MI_S32 HAL_SCL_PLATFORM_GetBufferWinAlign(MI_SYS_BindType_e eBindType, MI_SYS_Pi
             return MI_ERR_SCL_NOT_SUPPORT;
         }
 
-        pstBufferWinAlign->u16Width = 16;
+        if (ePixelFormat == E_MI_SYS_PIXEL_FRAME_YUV422_PLANAR || ePixelFormat == E_MI_SYS_PIXEL_FRAME_YUV420_PLANAR)
+            pstBufferWinAlign->u16Width = 32;
+        else
+            pstBufferWinAlign->u16Width = 16;
     }
     else if (eBindType == E_MI_SYS_BIND_TYPE_HW_AUTOSYNC)
     {

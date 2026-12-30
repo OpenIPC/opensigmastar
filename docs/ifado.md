@@ -8,7 +8,7 @@ also `i6dc`. Kernel: Linux 5.10.117, OpenIPC/linux branch `sigmastar-ifado`.
 | SSC373 | `ssc032a`, QFN68 | 64 MB DDR2 | SC2337P sensor |
 | SSC375 | `ssc032b`, QFN88 | 64 MB DDR2 or 128 MB DDR3 | SC4336P sensor |
 
-All tests so far ran in QEMU. **Nothing here has run on a camera yet.**
+Most tests ran in QEMU. What has run on a camera is listed at the end of the tests.
 
 ## What is built
 
@@ -189,8 +189,11 @@ printed, and pixel formats, which have one name in all files.
   and H.264 at 2560x1440 together with a second, smaller H.264 stream. With the
   sensor stopped over I2C during a stream, the process can be killed and the next
   stream is complete.
+- **On a camera with an SSC373** (CV2003 sensor, 1920x1080 at 30 fps): H.264, H.265
+  and JPEG, three streams at once, and H.265 through a hardware ring. Every frame
+  arrives, and stopping the encoder behind the ring does not wait for a timeout.
 
 QEMU does not show picture quality, real exposure, sound or real timing. Sound,
-regions, JPEG, IVE and IPU have not run on a camera, and neither has the SSC373. Not
-tested at all: sensors with several exposures (HDR), parallel sensors, real neural
-networks, suspend and resume, and picture output of the second ISP port.
+regions, IVE and IPU have not run on a camera. Not tested at all: sensors with
+several exposures (HDR), 14-bit and parallel sensors, real neural networks, suspend
+and resume, and picture output of the second ISP port.

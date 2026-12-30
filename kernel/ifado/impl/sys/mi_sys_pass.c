@@ -343,7 +343,7 @@ static MI_BOOL _MI_SYS_Pass_IsOutputPortBindEnabled(MI_SYS_OutputPort_t *pstOutp
         if (pstPeerInputPort->eBindType == E_MI_SYS_BIND_TYPE_HW_RING)
         {
             CamOsTsemDown(&pstPeerInputPort->stPortSateSemlock);
-            bPeerEnable = pstPeerInputPort->bPortEnable & pstPeerInputPort->bBindValid;
+            bPeerEnable = pstPeerInputPort->bPortPrepared & pstPeerInputPort->bBindValid;
             CamOsTsemUp(&pstPeerInputPort->stPortSateSemlock);
             break;
         }
