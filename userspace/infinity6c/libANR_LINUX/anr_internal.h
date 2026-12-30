@@ -280,6 +280,9 @@ struct anr_object
     FILE *             dump_out;
     short              frame[ANR_CHANNEL_MAX][2 * ANR_POINTS];
     short              processed[ANR_CHANNEL_MAX][2 * ANR_POINTS];
+#ifdef CHIP_IFORD
+    short              reference[ANR_CHANNEL_MAX][2 * ANR_POINTS];
+#endif
     float              overlap[ANR_CHANNEL_MAX][ANR_POINTS];
     float              work[2 * NR_BINS];
     float              noise_power[ANR_CHANNEL_MAX][NR_BINS];

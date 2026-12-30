@@ -12,7 +12,7 @@ IFORD_INC := $(CURDIR)/../include/iford
 IFORD_KERNEL := $(addprefix $(CURDIR)/../kernel/,ifado infinity6c)
 iford_interface = $(if $(filter $(1),$(IFORD_IFLIEGEN)),$(CURDIR)/../kernel/ifliegen/interface,$(IFORD_KERNEL:%=%/interface))
 
-IFORD_AUDIO := $(patsubst %,lib%_LINUX,ANR AGC SRC AEC)
+IFORD_AUDIO := $(patsubst %,lib%_LINUX,ANR AGC SRC AEC APC)
 IFORD_VISION :=
 IFORD_LIBS := $(sort $(addprefix libmi_,common sys sensor vif isp scl rgn venc ai ao shadow ipu ive iqserver disp fb vdisp vdf dummy) \
 	libcus3a libispalgo libfbc_decode libcam_os_wrapper libcam_fs_wrapper $(IFORD_AUDIO) $(IFORD_VISION) libg711 libg726)

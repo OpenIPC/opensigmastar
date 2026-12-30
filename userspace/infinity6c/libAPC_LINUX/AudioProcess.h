@@ -10,7 +10,11 @@ extern "C"
 {
 #endif
 
+#ifdef CHIP_IFORD
+#define APC_API_VERSION {'2', '5'}
+#else
 #define APC_API_VERSION {'2', '3'}
+#endif
 
 typedef void *APC_HANDLE;
 typedef void *APC_BF_HANDLE;
@@ -133,6 +137,45 @@ ALGO_APC_RET IaaApc_FilterFreqz(APC_HANDLE handle, float *frequency_response);
 ALGO_APC_RET IaaApc_ApplyDigitalGain(APC_HANDLE handle, short *pss_audio_in, float gain_value);
 ALGO_APC_RET IaaApc_EnableComfortNoise(APC_HANDLE handle, int enable, int dB);
 ALGO_APC_RET IaaApc_ApplyComfortNoise(CngStruct cng_para, short *pss_audio_in);
+
+#ifdef CHIP_IFORD
+ALGO_APC_RET IaaApc_EnableAutoSmooth(APC_HANDLE handle, int enable);
+ALGO_APC_RET IaaApc_SwitchReadFromJson(AudioApcBufferConfig *apc_switch, char *jsonBuffer, char *jsonfile,
+                                       unsigned int buffSize);
+ALGO_APC_RET IaaApc_InitReadFromJson(AudioProcessInit *audio_process_init, char *jsonBuffer, char *jsonfile,
+                                     unsigned int buffSize);
+ALGO_APC_RET IaaApc_ConfigReadFromJson(AudioAnrConfig *anr_config, AudioEqConfig *eq_config, AudioHpfConfig *hpf_config,
+                                       AudioAgcConfig *agc_config, char *jsonBuffer, char *jsonfile,
+                                       unsigned int buffSize);
+ALGO_APC_RET IaaApc_SetAgcReadFromJson(int *freqBand, int *compressionRatioArrayLowInput,
+                                       int *compressionRatioArrayLowOutput, int *compressionRatioArrayMidInput,
+                                       int *compressionRatioArrayMidOutput, int *compressionRatioArrayHighInput,
+                                       int *compressionRatioArrayHighOutput, char *jsonBuffer, char *jsonfile,
+                                       unsigned int buffSize);
+ALGO_APC_RET IaaApc_FilterDesignReadFromJson(APC_HANDLE handle, char *jsonBuffer, char *jsonfile,
+                                             unsigned int buffSize);
+
+ALGO_ANR_RET IaaAnr_InitReadFromJson(AudioAnrInit *anr_init, char *jsonBuffer, char *jsonfile, unsigned int buffSize);
+ALGO_ANR_RET IaaAnr_ConfigReadFromJson(AudioAnrConfig *anr_config, char *jsonBuffer, char *jsonfile,
+                                       unsigned int buffSize);
+ALGO_ANR_RET IaaAnr_NrEstimateReferAec(ANR_HANDLE handle, short *aec_in);
+
+unsigned int IaaEq_GetJsonFileSize(char *jsonfile);
+ALGO_EQ_RET  IaaEq_InitReadFromJson(AudioEqInit *eq_init, char *jsonBuffer, char *jsonfile, unsigned int buffSize);
+ALGO_EQ_RET  IaaEq_ConfigReadFromJson(AudioEqConfig *eq_config, AudioHpfConfig *hpf_config, char *jsonBuffer,
+                                      char *jsonfile, unsigned int buffSize);
+ALGO_EQ_RET  IaaEq_FilterDesignReadFromJson(EQ_HANDLE handle, char *jsonBuffer, char *jsonfile, unsigned int buffSize);
+
+unsigned int IaaAgc_GetJsonFileSize(char *jsonfile);
+ALGO_AGC_RET IaaAgc_InitReadFromJson(AudioAgcInit *agc_init, char *jsonBuffer, char *jsonfile, unsigned int buffSize);
+ALGO_AGC_RET IaaAgc_ConfigReadFromJson(AudioAgcConfig *agc_config, char *jsonBuffer, char *jsonfile,
+                                       unsigned int buffSize);
+ALGO_AGC_RET IaaAgc_SetAgcReadFromJson(int *freqBand, int *compressionRatioArrayLowInput,
+                                       int *compressionRatioArrayLowOutput, int *compressionRatioArrayMidInput,
+                                       int *compressionRatioArrayMidOutput, int *compressionRatioArrayHighInput,
+                                       int *compressionRatioArrayHighOutput, char *jsonBuffer, char *jsonfile,
+                                       unsigned int buffSize);
+#endif
 
 #ifdef __cplusplus
 }
