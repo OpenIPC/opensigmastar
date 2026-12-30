@@ -333,7 +333,7 @@ E_CODEC_RET HalVencIosFirmWareInit(ST_HalVencIos *pstVencIos, ST_VencBuf *pstVen
     {
         VEN_WRITE_REG(pstVencIos->pVen0BankBase, i * 4, 0);
     }
-    pstVen0Reg->reg_ven_ctrl_0_mode = 2;
+    pstVen0Reg->reg_ven_enc_mode = 2;
     VEN_WRITE_REG(pstVencIos->pVen0BankBase, 0x88, pstVen0Reg->ctrl_0);
 
     pstVen0Reg->reg_ven_inst_init_adr = VEN_ADDR_LOW(pstVencCtrlBuf->u64PhyAddr);
