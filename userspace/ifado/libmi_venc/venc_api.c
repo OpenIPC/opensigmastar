@@ -942,7 +942,7 @@ MI_S32 MI_VENC_GetStream(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_Stream_t 
     }
     if (pstStream->pstPack == NULL || pstStream->u32PackCount == 0)
     {
-        pstStream->u32Seq = __LINE__;
+        pstStream->u32Seq = 1013;
         return MI_ERR_VENC_ILLEGAL_PARAM;
     }
     if (CamOsMutexLock(&pstChnInfo->stMutex) != CAM_OS_OK)
@@ -953,7 +953,7 @@ MI_S32 MI_VENC_GetStream(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_Stream_t 
     pstRingPoolInfo = &pstChnInfo->stRingPoolInfo;
     if (_MI_VENC_InitRingPool(VeDev, VeChn, pstRingPoolInfo) != MI_SUCCESS)
     {
-        pstStream->u32Seq = __LINE__;
+        pstStream->u32Seq = 1028;
         CamOsMutexUnlock(&pstChnInfo->stMutex);
         return MI_ERR_VENC_ILLEGAL_PARAM;
     }
@@ -1088,7 +1088,7 @@ MI_S32 MI_VENC_ReleaseStream(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_Strea
     stReleaseRecord.hHandle  = pstChnInfo->stRingPoolInfo.hHandle;
     if (stReleaseRecord.hHandle == 0)
     {
-        pstStream->u32Seq = __LINE__;
+        pstStream->u32Seq = 1230;
         CamOsMutexUnlock(&pstChnInfo->stMutex);
         return MI_SUCCESS;
     }
