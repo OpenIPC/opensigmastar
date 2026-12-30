@@ -3,7 +3,7 @@ IFORD_BASE := $(CURDIR)/infinity6c
 # Files come from iford, then from ifado (or from ifliegen, where that is the closer relative), then from infinity6c
 IFORD_LIKE_IFLIEGEN := libmi_rgn libmi_ive
 # From iford and ifliegen only
-IFORD_IFLIEGEN := libmi_disp libmi_fb libmi_vdisp
+IFORD_IFLIEGEN := libmi_disp libmi_fb libmi_vdisp libfbc_decode
 iford_dirs = $(IFORD) $(CURDIR)/$(if $(filter $(1),$(IFORD_LIKE_IFLIEGEN) $(IFORD_IFLIEGEN)),ifliegen,ifado) \
 	$(if $(filter $(1),$(IFORD_IFLIEGEN)),,$(IFORD_BASE))
 IFORD_DIRS := $(call iford_dirs)
@@ -14,7 +14,7 @@ iford_interface = $(if $(filter $(1),$(IFORD_IFLIEGEN)),$(CURDIR)/../kernel/ifli
 IFORD_AUDIO := $(patsubst %,lib%_LINUX,AEC AED AGC ANR APC SRC BF_2MIC BF_4MIC SSL_2MIC SSL_4MIC)
 IFORD_VISION := libMD_LINUX libOD_LINUX libVG_LINUX
 IFORD_LIBS := $(sort $(addprefix libmi_,common sys sensor vif isp scl rgn venc ai ao shadow ipu ive iqserver disp fb vdisp vdf dummy) \
-	libcus3a libispalgo libcam_os_wrapper libcam_fs_wrapper $(IFORD_AUDIO) $(IFORD_VISION) libg711 libg726)
+	libcus3a libispalgo libfbc_decode libcam_os_wrapper libcam_fs_wrapper $(IFORD_AUDIO) $(IFORD_VISION) libg711 libg726)
 
 IFORD_CFLAGS := -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -mthumb -O2 -ffunction-sections -fdata-sections \
 	-fPIC -DPIC -Wall -D_GNU_SOURCE -DCAM_OS_LINUX_USER -DCHIP_IFADO -DCHIP_IFORD
@@ -50,6 +50,7 @@ IFORD_CFLAGS_libmi_ipu := -I$(IFORD)/libcam_fs_wrapper
 IFORD_CFLAGS_libmi_ive := -fvisibility=hidden $(IFORD_KERNEL:%=-I%/interface/include/debug)
 IFORD_WITHOUT_libmi_ive := ive_check.c ive_device.c ive_memory.c mve_engine.c op_box_avg.c
 IFORD_LIBS_libmi_ive := -lm
+IFORD_CFLAGS_libfbc_decode := -DINI_BUFFERSIZE=4096
 IFORD_SRCS_libmi_fb := $(CURDIR)/../kernel/ifliegen/interface/src/fb/fb_api.c
 IFORD_CFLAGS_libmi_iqserver := -include $(IFORD_INC)/mi_sys.h -DIQSERVER_VENC_CHN_NUM=8
 # These files include the shared files of the same name
