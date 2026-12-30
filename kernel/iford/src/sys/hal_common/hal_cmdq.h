@@ -24,11 +24,11 @@ struct CmdqDynamicTriggerEvent_s
 
 typedef struct CmdqDynamicTriggerEvent_s CmdqDynamicTriggerEvent_t;
 
-#define HAL_CMDQ_IP_MAX       4
+#define HAL_CMDQ_IP_MAX       8
 #define HAL_CMDQ_IP_PER_GROUP 4
-#define HAL_CMDQ_GROUP_MAX    1
+#define HAL_CMDQ_GROUP_MAX    2
 #define HAL_CMDQ_TRIG_BUS_MAX 16
-#define HAL_CMDQ_TRIG_EVT_MAX 11
+#define HAL_CMDQ_TRIG_EVT_MAX 16
 
 #define REG32_W(reg, value)             \
     do                                  \
@@ -130,17 +130,5 @@ u8 *Hal_cmdq_GetTrigEventStr(halCmdqIpSupport eIpNum, u32 u32TrigBit);
 int Hal_cmdq_EnableRunCmdInt(halCmdqIpSupport eIpNum, u8 bEn);
 
 s32 Hal_cmdq_SetImiMode(halCmdqIpSupport eIpNum, u8 bEn);
-
-void Hal_cmdq_ResetPtsFifo(halCmdqIpSupport eIpNum);
-
-void Hal_cmdq_EnablePtsCounter(halCmdqIpSupport eIpNum);
-
-u32 Hal_cmdq_GetPtsCounterVal(halCmdqIpSupport eIpNum);
-
-s32 Hal_cmdq_GetPtsFifoItem(halCmdqIpSupport eIpNum, u32 *pu32Pts, u8 *pu8FrameIdx);
-
-s32 Hal_cmdq_PopPtsFifoItem(halCmdqIpSupport eIpNum);
-
-u32 Hal_cmdq_GetFrameIdxRegisterRiuAddr(halCmdqIpSupport eIpNum);
 
 #endif

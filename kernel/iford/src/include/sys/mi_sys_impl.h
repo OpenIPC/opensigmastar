@@ -640,6 +640,7 @@ MI_S32 MI_SYS_IMPL_EnableUserPicture(MI_SYS_BUF_HANDLE BufHandle);
 MI_S32 MI_SYS_IMPL_EnableChannel(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U16 u16ChnId);
 
 MI_S32 MI_SYS_IMPL_GetChnBufInfo(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U16 u16ChnId, MI_U8 u8PassId, mi_sys_ChnBufInfo_t *pstChnBufInfo);
+MI_S32 MI_SYS_IMPL_GetChnBufInfo2(MI_ModuleId_e eModuleId, MI_U8 u8DevId, MI_U16 u16ChnId, MI_U8 u8PassId, mi_sys_ChnBufInfo_t *pstChnBufInfo);
 
 MI_S32 MI_SYS_IMPL_SetInputPortUsrAllocator(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U16 u16ChnId, MI_U8 u8PassId, MI_U8 u8InputportId, mi_sys_Allocator_t *pstUserAllocator);
 
@@ -699,10 +700,8 @@ static inline void _MI_SYS_IMPL_StaticChnPassPerf(MI_SYS_ChnPass_t *pstChnPass, 
     pstStatics = &pstChnPass->stChnPassPerfStatics;
     pstStatics->u32CurAccumFPS[eOps]++;
     pstStatics->u32CurAccumVariance[eOps] += abs((MI_S32)(u32TimeCostInNs - pstStatics->u32LastUpdatedAverage[eOps]));
-    if (pstStatics->u32AccumMaxVal[eOps] < u32TimeCostInNs)
-    {
-        pstStatics->u32AccumMaxVal[eOps] = u32TimeCostInNs;
-    }
+    pstStatics->u32AccumMaxVal[eOps] =
+        pstStatics->u32AccumMaxVal[eOps] < u32TimeCostInNs ? u32TimeCostInNs : pstStatics->u32AccumMaxVal[eOps];
     pstStatics->u32CurAccumTimeInNS[eOps] += u32TimeCostInNs;
 
     if (CamOsJiffiesDiff(pstStatics->u64LastUpdateFPSJiffies[eOps], CamOsGetJiffies()) >= CamOsGetHz())
@@ -739,10 +738,8 @@ static inline void _MI_SYS_IMPL_DevChnPassPerf(MI_SYS_DevPass_t *pstDevPass, MI_
     pstStatics = &pstDevPass->stDevPassPerfStatics;
     pstStatics->u32CurAccumFPS[eOps]++;
     pstStatics->u32CurAccumVariance[eOps] += abs((MI_S32)(u32TimeCostInNs - pstStatics->u32LastUpdatedAverage[eOps]));
-    if (pstStatics->u32AccumMaxVal[eOps] < u32TimeCostInNs)
-    {
-        pstStatics->u32AccumMaxVal[eOps] = u32TimeCostInNs;
-    }
+    pstStatics->u32AccumMaxVal[eOps] =
+        pstStatics->u32AccumMaxVal[eOps] < u32TimeCostInNs ? u32TimeCostInNs : pstStatics->u32AccumMaxVal[eOps];
     pstStatics->u32CurAccumTimeInNS[eOps] += u32TimeCostInNs;
 
     if (CamOsJiffiesDiff(pstStatics->u64LastUpdateFPSJiffies[eOps], CamOsGetJiffies()) >= CamOsGetHz())

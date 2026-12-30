@@ -23,6 +23,8 @@ struct MI_SYS_Meta_BufAllocation_s
 
 typedef struct MI_SYS_Meta_BufAllocation_s MI_SYS_Meta_BufAllocation_t;
 
+extern CamOsMemCache_t g_miSysMetaAllocationCachep;
+
 struct MI_SYS_Meta_Allocator_s
 {
     long unsigned int u32MagicNumber;

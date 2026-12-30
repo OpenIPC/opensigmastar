@@ -4,6 +4,8 @@
 #include "cam_os_wrapper.h"
 #include "mi_common_datatype.h"
 
+struct MI_SYS_PmSyncInfo_s;
+
 struct CamOsListHead_t;
 
 struct MI_SYS_ChnPass_s;
@@ -148,12 +150,12 @@ MI_S32 MI_SYS_InferGraph_EnsureInputPortFifoEmpty(struct MI_SYS_DevPass_s *pstDe
 
 void MI_SYS_InferGraph_InitStaticInfo(struct MI_SYS_ChnPass_s *pstChnPass);
 
-void MI_SYS_InferGraph_ProcessChnPassNotifyReset(struct mi_sys_DevPassRTInfo_s *pstRTInfo, struct MI_SYS_ChnPass_s *pstChnPass);
-
 MI_S32 _MI_SYS_InferGraph_PosInList(struct CamOsListHead_t *pos, struct CamOsListHead_t *plist_head);
 
 void MI_SYS_InferGraph_RecAction(struct mi_sys_DevPassRTInfo_s *pstRTInfo, struct MI_SYS_ChnPass_s *pstChnPass, MI_SYS_CHNPASS_OPS_TYPE eOps, MI_U32 u32InferFrameNumber, MI_SYS_ChnPipeLatency_t *pstChnPipeLatency);
 
 void MI_SYS_InferGraph_UpdateStatTimeInfo(MI_SYS_StatTimeInfo_t *pstStatTimeInfo, MI_U32 u32PipelinelatencyInUS);
+
+void MI_SYS_InferGraph_PmSyncChnPassDescent(struct MI_SYS_PmSyncInfo_s *pstPmSyncInfo, struct MI_SYS_ChnPass_s *pstChnPass);
 
 #endif

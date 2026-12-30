@@ -45,7 +45,7 @@ struct DrvCmdqStatInfo_s
 
 typedef struct DrvCmdqStatInfo_s DrvCmdqStatInfo_t;
 
-#define DRVCMDQ_IP_MAX 4
+#define DRVCMDQ_IP_MAX 8
 #define DRVCMDQSTAT_HIST_MAX 10
 
 struct CmdqDbgParam_s

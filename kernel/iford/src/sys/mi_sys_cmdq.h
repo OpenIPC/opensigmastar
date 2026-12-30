@@ -47,7 +47,7 @@ static inline MI_BOOL _MI_SYS_Cmdq_IsFenceGe(MI_U16 u16FirstFence, MI_U16 u16Sec
         delta += 0x10000;
     }
 
-    return (MI_U32)delta > 0x7FFF ? FALSE : TRUE;
+    return delta >= 0 && delta <= 0x7FFF ? TRUE : FALSE;
 }
 
 static inline MI_U16 _MI_SYS_Cmdq_GetNextSwFence(MI_SYS_Cmdq_Info_t *pstCMDQ)
@@ -82,8 +82,6 @@ void MI_SYS_Cmdq_InitMmapInfo(void);
 void MI_SYS_Cmdq_ExitMmapInfo(void);
 
 MI_BOOL MI_SYS_Cmdq_IsSWFenceDone(MI_SYS_Cmdq_Info_t *pstCMDQ, MI_U16 u16SWFence);
-
-MI_S32 MI_SYS_Cmdq_CalculatePts(MI_SYS_Cmdq_Info_t *pstCMDQ, MI_U16 u16SWFence, MI_U64 *pu64Pts, MI_BOOL bFinalRenderRoot);
 
 MI_S32 MI_SYS_Cmdq_Reset(MI_SYS_Cmdq_Info_t *pstCMDQ);
 

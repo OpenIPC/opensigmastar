@@ -101,6 +101,4 @@ s32 MHal_cmdq_SetTimeoutByPriv(void *pPriv, u32 nTimeNs);
 
 void MHal_cmdq_AnalysisCrashCommand(void *pPriv, u32 command_63_56_bit, u32 command_55_32_bit, u32 command_31_16_bit, u32 command_15_0_bit, u8 dump_mode);
 
-MS_S32 MHal_cmdq_SetPtsFrameIdx(MHAL_CMDQ_CmdqInterface_t *pCmdinf, MS_U8 u8FrameIdx);
-
 #endif

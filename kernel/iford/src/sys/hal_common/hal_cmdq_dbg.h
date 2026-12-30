@@ -7,12 +7,12 @@
 #define CMDQ_DBG_LVL_BUF 0x2
 #define CMDQ_DBG_LVL_IRQ 0x4
 
-#define CMDQ_DBG(line, lvl, fmt, args...)  \
+#define CMDQ_DBG(lvl, fmt, args...)        \
     do                                     \
     {                                      \
         if (CMDQ_Log_Get() & (lvl))        \
         {                                  \
-            DBG_DEBUG(line, fmt, ##args);  \
+            CamOsPrintf(fmt, ##args);      \
         }                                  \
     } while (0)
 

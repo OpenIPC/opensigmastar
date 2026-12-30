@@ -8,6 +8,8 @@
 #include "mi_sys_chunk.h"
 #include "mi_sys_datatype.h"
 
+#define MI_SYS_MMU_BASE_ADDR 0x40000000
+
 #define __MI_SYS_MMA_ALLOCATOR_MAGIC_NUM__ 0x484d4d41
 
 struct CamOsHListNode_t;
@@ -91,5 +93,21 @@ MI_SYS_Mma_Allocator_t *MI_SYS_Mma_FindAllocatorByPa(MI_PHY phy_addr, MI_BOOL bV
 MI_U64 MI_SYS_Mma_MmapTotalSize(void);
 
 void MI_SYS_Mma_AllocatorAssignEarlyInitOps(MI_SYS_Mma_Allocator_t *pstMmaAllocator);
+
+extern MI_BOOL g_bHwSupportMmu;
+
+extern MI_BOOL g_mmuMmaEnable;
+
+extern MI_U16 g_u16PageMode;
+
+extern unsigned int g_mmu_entry_real_num;
+
+void MI_SYS_Mma_MmuCallback(unsigned int status, unsigned short u16PhyAddrEntry, unsigned short u16ClientId, unsigned char u8IsWriteCmd);
+
+MI_BOOL MI_SYS_Mma_IsEnableMMU(void);
+MI_BOOL MI_SYS_Mma_IsEnableDebugMMU(void);
+MI_SYS_Mma_Allocator_t *MI_SYS_Mma_GetMainMmuAllocator(void);
+MI_S32 MI_SYS_Mma_MapVpaToPa(MI_PHY VpaAddr, MI_U32 u32Size);
+MI_S32 MI_SYS_Mma_UnMapVpaToPa(MI_PHY VpaAddr, MI_U32 u32Size);
 
 #endif
