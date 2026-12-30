@@ -33,7 +33,7 @@ $(call iford_needs,$(filter-out libmi_sys libmi_common,$(filter libmi_% libcus3a
 $(call iford_needs,libOD_LINUX libVG_LINUX,libmi_ive)
 $(call iford_needs,$(call iford_uses,'MI_COMMON_\|mi_print.h\|mi_syscall.h',libmi_common),libmi_common)
 $(call iford_needs,$(call iford_uses,'CamOs[A-Z]\|mi_syscall.h',libcam_os_wrapper),libcam_os_wrapper)
-$(call iford_needs,libmi_ipu,libcam_fs_wrapper)
+$(call iford_needs,libmi_ipu libmi_isp,libcam_fs_wrapper)
 
 IFORD_CFLAGS_libcam_os_wrapper := -Wno-sync-nand -funwind-tables -fstack-protector -DSIGMASTAR_MODULE_VERSION=OpenIPC
 IFORD_CFLAGS_libcam_fs_wrapper := -fstack-protector -iquote $(IFORD)/libcam_os_wrapper \
@@ -48,7 +48,8 @@ IFORD_LIBS_libmi_ive := -lm
 IFORD_CFLAGS_libmi_iqserver := -include $(IFORD_INC)/mi_sys.h -DIQSERVER_CHIP='"IFORD"' -DIQSERVER_CHIP_ID=ID_CHIP_IFORD -DIQSERVER_VENC_CHN_NUM=8
 # These files include the shared files of the same name
 $(OUT)/libmi_iqserver.so: $(addprefix $(IFORD_BASE)/libmi_iqserver/iqserver_,api.c common.c iq.c)
-IFORD_CFLAGS_libmi_isp := $(IFORD_DIRS:%=-I%/libcus3a)
+IFORD_CFLAGS_libmi_isp := -I$(IFORD)/libcam_fs_wrapper $(IFORD_DIRS:%=-I%/libcus3a) \
+	-DENABLE_EARLY_AWB_DONE -DID_API_CUS_EARLY_AWB_DONE=ID_API_CUS_ERALY_AWB_DONE
 
 $(foreach l,$(IFORD_AUDIO) $(IFORD_VISION) libg711 libg726,$(eval IFORD_CFLAGS_$(l) := -O3))
 $(foreach l,$(IFORD_AUDIO) libOD_LINUX,$(eval IFORD_LIBS_$(l) := -lm))

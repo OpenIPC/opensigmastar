@@ -19,7 +19,7 @@ typedef struct MI_SYS_Share_s
     MI_U32 u32Size;
 } MI_SYS_Share_t;
 
-static inline MI_S32 MI_SYS_ShareData(MI_SYS_Share_t *pstShare, const void *pData, MI_U32 u32Size)
+static inline MI_S32 _MI_SYS_ShareData(MI_SYS_Share_t *pstShare, const void *pData, MI_U32 u32Size, MI_BOOL bCache)
 {
     MI_S32 s32Ret;
 
@@ -30,7 +30,7 @@ static inline MI_S32 MI_SYS_ShareData(MI_SYS_Share_t *pstShare, const void *pDat
     if (s32Ret != MI_SUCCESS)
         return s32Ret;
 
-    s32Ret = MI_SYS_Mmap(pstShare->phyAddr, u32Size, &pstShare->pVirAddr, TRUE);
+    s32Ret = MI_SYS_Mmap(pstShare->phyAddr, u32Size, &pstShare->pVirAddr, bCache);
     if (s32Ret != MI_SUCCESS)
     {
         MI_SYS_MMA_Free(0, pstShare->phyAddr);
@@ -38,9 +38,20 @@ static inline MI_S32 MI_SYS_ShareData(MI_SYS_Share_t *pstShare, const void *pDat
     }
 
     CamOsMemcpy(pstShare->pVirAddr, pData, u32Size);
-    MI_SYS_FlushInvCache(pstShare->pVirAddr, u32Size);
+    if (bCache)
+        MI_SYS_FlushInvCache(pstShare->pVirAddr, u32Size);
 
     return MI_SUCCESS;
+}
+
+static inline MI_S32 MI_SYS_ShareData(MI_SYS_Share_t *pstShare, const void *pData, MI_U32 u32Size)
+{
+    return _MI_SYS_ShareData(pstShare, pData, u32Size, TRUE);
+}
+
+static inline MI_S32 MI_SYS_ShareUncached(MI_SYS_Share_t *pstShare, const void *pData, MI_U32 u32Size)
+{
+    return _MI_SYS_ShareData(pstShare, pData, u32Size, FALSE);
 }
 
 static inline void MI_SYS_UnshareData(MI_SYS_Share_t *pstShare)

@@ -8,7 +8,14 @@
 #include "mi_sys_share.h"
 #include "mi_isp_cus3a_api.h"
 #include "isp_cus3a_if.h"
+#ifdef CHIP_IFORD
+#include "isp_cmd.h"
+#define MI_ISP_IoctlGetAllMhalChnId_t MI_ISP_IoctlAllMhalChnId_t
+#define MI_ISP_SHARE_TABLE            MI_SYS_ShareUncached
+#else
 #include "isp_rtos_3a.h"
+#define MI_ISP_SHARE_TABLE MI_SYS_ShareData
+#endif
 
 #define MI_ISP_CREATE_DEVICE       _IOW('i', 0, MI_ISP_IoctlDevAttr_t)
 #define MI_ISP_DESTROY_DEVICE      _IOW('i', 1, MI_ISP_DEV)
@@ -39,6 +46,7 @@
 #define MI_ISP_GET_ALL_MHALCHNID   _IOWR('i', 35, MI_ISP_IoctlGetAllMhalChnId_t)
 #define MI_ISP_SET_LDC_ATTR        _IOW('i', 36, MI_ISP_IoctlChnLdcAttr_t)
 
+#ifndef CHIP_IFORD
 /*
  * Commands of a driver that runs on an RTOS beside Linux, with exposure, white
  * balance and focus on its side. mi.ko on Linux alone has no handlers for them.
@@ -70,9 +78,11 @@ typedef struct MI_ISP_IoctlCus3ACondWait_s
     MI_U8          bEnable;
     MI_U32         u32TimeWait;
 } MI_ISP_IoctlCus3ACondWait_t;
+#endif
 
 MI_MODULE_DEFINE()
 
+#ifndef CHIP_IFORD
 MI_S32 _MI_ISP_DisableRtos3A(MI_U32 DevId, MI_U32 ChnId)
 {
     MI_ISP_IoctlCus3AChEn_t stEnable = {DevId, ChnId, FALSE};
@@ -115,14 +125,27 @@ MI_S32 _MI_ISP_EnableRtos3A(MI_U32 DevId, MI_U32 ChnId)
 
     return s32Ret;
 }
+#endif
 
 MI_S32 MI_ISP_CreateDevice(MI_ISP_DEV DevId, MI_ISP_DevAttr_t *pstDevAttr)
 {
     MI_S32 s32Ret;
     MI_ISP_IoctlDevAttr_t stIspCreateDev;
 
+#ifdef CHIP_IFORD
+    MI_SYS_RunEnv_e eRunEnv = E_MI_SYS_RUN_ENV_INVALID;
+
+    if (MI_SYS_GetRunEnvOnce(0, &eRunEnv) != MI_SUCCESS)
+        return MI_ERR_ISP_BUSY;
+
+#endif
     stIspCreateDev.DevId = DevId;
     stIspCreateDev.stDevAttr = *pstDevAttr;
+#ifdef CHIP_IFORD
+    MI_SYSCALL(MI_SOC_ID(DevId), MI_ISP_CREATE_DEVICE, &stIspCreateDev);
+    s32Ret = eRunEnv != E_MI_SYS_RUN_ON_LINUX_USER_SIDE ? MI_SYSCALL(MI_SOC_ID(DevId), MI_ISP_CUS3A_INIT, &DevId)
+                                                         : CUS3A_Init(DevId);
+#else
     s32Ret = MI_SYSCALL(MI_SOC_ID(DevId), MI_ISP_CREATE_DEVICE, &stIspCreateDev);
     if (s32Ret != MI_SUCCESS)
     {
@@ -134,13 +157,22 @@ MI_S32 MI_ISP_CreateDevice(MI_ISP_DEV DevId, MI_ISP_DevAttr_t *pstDevAttr)
     {
         MI_SYSCALL(MI_SOC_ID(DevId), MI_ISP_DESTROY_DEVICE, &DevId);
     }
+#endif
 
     return s32Ret;
 }
 
 MI_S32 MI_ISP_DestoryDevice(MI_ISP_DEV DevId)
 {
+#ifdef CHIP_IFORD
+    MI_SYS_RunEnv_e eRunEnv = E_MI_SYS_RUN_ENV_INVALID;
+
+    if (MI_SYS_GetRunEnvOnce(0, &eRunEnv) != MI_SUCCESS)
+        return MI_ERR_ISP_BUSY;
+    if (eRunEnv != E_MI_SYS_RUN_ON_LINUX_USER_SIDE)
+#else
     if (MI_SYS_IsBesideRtos())
+#endif
         MI_SYSCALL(MI_SOC_ID(DevId), MI_ISP_CUS3A_RELEASE, &DevId);
     else
         CUS3A_Release(DevId);
@@ -182,6 +214,9 @@ MI_S32 MI_ISP_CreateChannel(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_Chann
     s32Ret = MI_ISP_CUS3A_Enable(DevId, ChnId, &stEnable);
     if (s32Ret != MI_SUCCESS)
     {
+#ifdef CHIP_IFORD
+        return MI_VPE_INITIAL_ERROR_CODE;
+#endif
         return s32Ret;
     }
 
@@ -488,15 +523,30 @@ MI_S32 MI_ISP_LoadPortZoomTable(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_Z
     MI_ISP_LoadZoomTable_t stLoadZoomTable;
     MI_SYS_Share_t stShare;
 
+#ifdef CHIP_IFORD
+    MI_SYS_RunEnv_e eRunEnv = E_MI_SYS_RUN_ENV_INVALID;
+
+    if (MI_SYS_GetRunEnvOnce(0, &eRunEnv) != MI_SUCCESS)
+        return MI_ERR_ISP_BUSY;
+
+#endif
     stLoadZoomTable.DevId = DevId;
     stLoadZoomTable.ChnId = ChnId;
     stLoadZoomTable.u32EntryNum = pZoomTable->u32EntryNum;
     stLoadZoomTable.reserved = (MI_VIRT)pZoomTable->pVirTableAddr;
+#ifdef CHIP_IFORD
+    if (eRunEnv != E_MI_SYS_RUN_ON_DUAL_OS_LINUX_USER_SIDE)
+#else
     if (!pZoomTable->pVirTableAddr || !pZoomTable->u32EntryNum || !MI_SYS_IsBesideRtos())
+#endif
         return MI_SYSCALL(MI_SOC_ID(DevId), MI_ISP_LOAD_PORT_ZOOMTABLE, &stLoadZoomTable);
 
-    if (MI_SYS_ShareData(&stShare, pZoomTable->pVirTableAddr, pZoomTable->u32EntryNum * sizeof(MI_ISP_ZoomEntry_t))
+    if (MI_ISP_SHARE_TABLE(&stShare, pZoomTable->pVirTableAddr, pZoomTable->u32EntryNum * sizeof(MI_ISP_ZoomEntry_t))
+#ifdef CHIP_IFORD
+        != MI_SUCCESS)
+#else
         != E_MI_SYS_SHARE_OK)
+#endif
         return MI_ERR_ISP_NOT_SUPPORT;
     stLoadZoomTable.reserved = stShare.phyAddr;
     s32Ret = MI_SYSCALL(MI_SOC_ID(DevId), MI_ISP_LOAD_PORT_ZOOMTABLE, &stLoadZoomTable);
