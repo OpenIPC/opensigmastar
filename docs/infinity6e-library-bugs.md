@@ -76,6 +76,7 @@ Fixed: 60 (severity 1: 10, severity 2: 22, severity 3: 20, severity 4: 7, severi
 | 2 | AED_LINUX | `MI_AED_Init` | a wrong sample rate called `exit(1)` and ended the whole program. **Ours returns NULL** |
 | 1 | AED_LINUX | `MI_AED_RunLsd` | wrote past its buffer at 48 kHz and crashed in stereo |
 | 2 | SRC_LINUX | `IaaSrc_Init` | crashed on a wrong mode; ours returns NULL |
+| 2 | ispalgo | setting an exposure table | a table with an F-number of 0 divided by zero and ended the program; ours refuses it, like a gain of 0 |
 | 2 | cus3a | start of exposure and white balance | without a tuning file both were started with a NULL handle, and reading their parameters crashed the program; ours prints a message and does not start them |
 | 1 | iqserver | `MI_IQSERVER_SetApi`, `MI_IQSERVER_GetApi`, `MI_IQSERVER_DownloadFile` | the number of parameters, their offsets and the size came from the request unchecked: a client could overwrite the stack and the 50 KB buffer of the ISP, end the program, or get other memory of the process as the answer. Such requests get an error now |
 | 2 | iqserver | custom command | the callback got the length the client declared, also when less was sent |
