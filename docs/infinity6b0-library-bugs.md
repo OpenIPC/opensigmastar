@@ -6,7 +6,7 @@ Exports, structures and ioctls are unchanged. The checks ran in emulators or
 compared the code; nothing in this list was seen on a camera.
 
 The libraries `libmi_*`, `libcus3a`, `libispalgo` and `libcam_*` were rebuilt as
-they are, bugs included. The others (`ive`, `MD`, `OD`, `VG`, `SRC` and the audio
+they are, bugs included, except for a few crashes that are fixed. The others (`ive`, `MD`, `OD`, `VG`, `SRC` and the audio
 libraries) are new source, much of it shared with infinity6c, and most of their
 bugs are fixed.
 

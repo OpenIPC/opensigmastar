@@ -26,8 +26,8 @@ The modules are rebuilt from SigmaStar's binaries: those OpenIPC firmware ships 
 drop-ins with the same names, exports, parameters and ioctls.
 
 The kernel modules and the `libmi_*`, `libcus3a`, `libispalgo` and `libcam_*`
-libraries behave as SigmaStar's do, **including their bugs**. These are listed, and
-all still open for the modules:
+libraries behave as SigmaStar's do, **including their bugs**, except for a few
+crashes fixed in the libraries. The bugs are listed, and all still open for the modules:
 [infinity6e-mhal-vendor-bugs.md](infinity6e-mhal-vendor-bugs.md),
 [infinity6e-vendor-bugs.md](infinity6e-vendor-bugs.md),
 [infinity6e-library-bugs.md](infinity6e-library-bugs.md). The detection and sound
