@@ -282,7 +282,6 @@ extern MI_U32 g_u32ColorKeyMask;
         {                                                                                                              \
             (pstFifo)->u8Rear = 0;                                                                                     \
         }                                                                                                              \
-        (pstFifo)->u64Cnt++;                                                                                           \
     } while (0)
 
 #define MI_RGN_CHECK_POINTER_RET(line, ptr, ret)                                                         \

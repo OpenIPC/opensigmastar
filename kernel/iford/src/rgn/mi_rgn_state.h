@@ -20,11 +20,12 @@ typedef enum
             DBG_ERR(line, "State checkout Fail %x -> %x\n", state, to);         \
             MI_SYS_Proc_BugOn(line);                                            \
         }                                                                       \
-        (state) &= ~E_MI_RGN_STATE_MASK;                                        \
-        (state) |= (to);                                                        \
+        (state) = (to);                                                         \
     } while (0)
 
-#define MI_RGN_STATE_HOLD_SOURCE (E_MI_RGN_STATE_HW_MODE | E_MI_RGN_STATE_SW_MODE | E_MI_RGN_STATE_FREEZE)
+#define MI_RGN_STATE_HOLD_SOURCE (E_MI_RGN_STATE_HW_MODE | E_MI_RGN_STATE_SW_MODE)
+
+#define E_MI_RGN_STATE_HOLD (E_MI_RGN_STATE_MASK + 1)
 
 #define MI_RGN_STATE_HOLD(line, state)                                \
     do                                                                \

@@ -168,6 +168,14 @@ typedef struct
     MS_U16 u16TimeoutCnt;
 } MHAL_RGN_GopIrqConfig_t;
 
+typedef struct
+{
+    MS_BOOL bEn;
+    MI_U16 u16Mode;
+    MI_U16 u16Select;
+    MI_U16 u16ConstAlphaValue;
+} MHAL_RGN_PatternGenConfig_t;
+
 struct MHAL_RGN_ChipCapOps_s
 {
     MS_U32 (*fpGetGopGwinCnt)(MHAL_RGN_TargetType_e);
