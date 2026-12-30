@@ -103,9 +103,14 @@ struct aec_object
     int32_t            clipped_hold;
     int32_t            initialized;
     int32_t            running;
+#ifdef CHIP_IFORD
+    uint32_t           unused_7;
+    int32_t            supported;
+#else
     uint32_t           magic;
     int32_t            id;
     uint32_t           unused_7[3];
+#endif
     struct aec_mdf     mdf;
     uint32_t           unused_8[128];
     float              near[AEC_CHANNELS][AEC_WINDOW];
@@ -122,7 +127,12 @@ struct aec_object
     float              near_spectrum[2 * AEC_BINS];
     float              suppression[AEC_BINS];
     float              recursive_ratio;
+#ifdef CHIP_IFORD
+    uint32_t           unused_12;
+    float              far_level;
+#else
     uint32_t           unused_12[2];
+#endif
     struct audio_fft   fft;
     FILE *             dump_near;
     FILE *             dump_far;
@@ -130,13 +140,22 @@ struct aec_object
     FILE *             dump_out;
     int                dump;
     char               dump_path[128];
+#ifdef CHIP_IFORD
+    uint32_t           unused_13[5];
+    int32_t            id;
+#else
     uint32_t           unused_13[8];
     int32_t            far_blend;
     int32_t            far_hold;
     uint32_t           unused_14[128];
+#endif
     float              echo_overlap[AEC_WINDOW];
     float              error_overlap[AEC_WINDOW];
+#ifdef CHIP_IFORD
+    uint32_t           unused_15[258];
+#else
     uint32_t           unused_15[130];
+#endif
 };
 
 #pragma GCC visibility push(hidden)
