@@ -4,7 +4,7 @@
 #include "mi_vdisp_modparam.h"
 #include "mi_module_define.h"
 
-MI_VDISP_ModParam_t g_stVdispModParam = {0};
+MI_VDISP_ModParam_t g_stVdispModParam = {.vdisp_bufq_depth = 4};
 
 #define VDISP_MODPARAM_GET(name, var) \
     MI_COMMON_MODPARAM_GETVALUE("E_MI_MODULE_ID_VDISP", name, E_MI_MODPARAMTYPE_MI_U16, var)
