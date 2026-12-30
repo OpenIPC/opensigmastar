@@ -18,7 +18,7 @@ instead of the clear function, `IQ_API20_SET_YEE` copied the automatic values in
 manual mode, `IQ_INTERPA_HSV` overwrote its input tables, and the channel limit
 was 32 for a table of 4.
 
-Totals: severity 1: 2, severity 2: 69, severity 3: 68, severity 4: 44, severity 5: 42, severity 6: 58
+Totals: severity 1: 2, severity 2: 69, severity 3: 68, severity 4: 44, severity 5: 43, severity 6: 58
 
 ## aio
 
@@ -297,13 +297,14 @@ Totals: severity 1: 2, severity 2: 69, severity 3: 68, severity 4: 44, severity 
 | 2 | open | `chip_common/sensorif/drv/src/linux/sensorif_module.c` | `mstar_sensorif_probe` clears its allocation without a check and creates files on a NULL device when the character device number cannot be allocated; effect: NULL dereference | crash | error path |
 | 3 | open | `chip_common/sensorif/drv/mhal_src/mhal_sensorif.c` | `MHal_SNR_GetOrien` ignores a failed query; effect: success with an uninitialised orientation | wrong data | error path |
 | 3 | open | `chip_common/sensorif/drv/src/common/drv_sensor_if.c` | The sensor functions called with a device number (`DrvSensorSetGain`, `DrvSensorSetUs`, `DrvSensorAeNotify` and others) ignore a failed `DrvVif_GetDev2SNRPadID`; effect: pad and plane are uninitialised | crash | bad input or bad configuration |
-| 3 | open | `chip_common/sensorif/drv/src/linux/i2c_hacking.c` | `WriteRegisterPair` and `ReadRegisterPair` never return the I2C adapter; effect: one reference lost per access | leak | normal use |
+| 3 | open | `chip_common/sensorif/drv/src/linux/i2c_hacking.c` | `WriteRegisterPair`, `ReadRegisterPair`, `WriteRegisterBurst` and `ReadRegisterBurst` never return the I2C adapter; effect: one reference lost per access | leak | normal use |
 | 5 | open | `chip_common/sensorif/drv/mhal_src/mhal_sensorif.c` | `MHal_SNR_GetEarlyInitSnrInfo` compares the 0/1 answer with -1; effect: early init is always reported | wrong data | normal use |
 | 5 | open | `chip_common/sensorif/drv/src/common/drv_sensor_if.c` | `DrvSensorGetID` reads its table before the range check; effect: out-of-bounds read | wrong data | bad input or bad configuration |
 | 6 | open | `chip_common/sensorif/drv/mhal_src/mhal_sensorif.c` | `MHal_SNR_GetFPS_x1000` returns the same value as `MHal_SNR_GetFPS`; effect: the value depends on the sensor driver | wrong data | normal use |
 | 6 | open | `chip_common/sensorif/drv/src/common/sensorif_ut.c` | `DrvSensorIfUt` prints the frame rate message of "enable" without its argument, `DrvVifUt` the "devcfg" message with one missing; effect: wrong text | cosmetic | debug proc only |
 | 6 | open | `chip_common/sensorif/drv/src/common/sensorif_ut.c` | `DrvSensorIfUt` prints two values and gives one for `enable`; effect: wrong number in the log | wrong data | debug proc only |
 | 4 | open | `chip_common/sensorif/drv/src/linux/i2c_hacking.c` | `WriteRegisterBurst` and `ReadRegisterBurst` check only the upper limit of the signed length; effect: a sensor driver that gives a negative one overflows the stack | crash | bad input or bad configuration |
+| 5 | open | `chip_common/sensorif/drv/src/linux/i2c_hacking.c` | `ReadRegisterBurst` reads nothing for a format other than A8D8, but returns success; effect: the caller gets zeros | wrong data | bad input or bad configuration |
 
 ## venc
 

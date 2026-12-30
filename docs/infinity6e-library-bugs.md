@@ -16,7 +16,7 @@ Severity:
   leaks on error paths (1: seen when SigmaStar's code ran)
 - 4-6: rare settings and error paths, messages, limits, dead code
 
-Fixed: 51 (severity 1: 8, severity 2: 16, severity 3: 19, severity 4: 7, severity 6: 1). Kept: 88 (severity 2: 13, severity 3: 17, severity 4: 40, severity 5: 15, severity 6: 3).
+Fixed: 51 (severity 1: 8, severity 2: 16, severity 3: 19, severity 4: 7, severity 6: 1). Kept: 89 (severity 2: 14, severity 3: 17, severity 4: 40, severity 5: 15, severity 6: 3).
 
 ## Fixed
 
@@ -100,6 +100,7 @@ Fixed: 51 (severity 1: 8, severity 2: 16, severity 3: 19, severity 4: 7, severit
 | 5 | isp | `MI_ISP_RegisterIspApiAgent` | prints the channel number as a text pointer when the number is out of range, which crashes |
 | 2 | iqserver | `MI_IQSERVER_SetApi`, `MI_IQSERVER_UploadFile`, `MI_IQSERVER_DownloadFile` | the number of parameters and their offsets come from the request and are not checked: more than 6 overflow the stack, and the copy reads outside the request |
 | 2 | iqserver | `MI_IQSERVER_SetApi` | some malformed requests never end. Seen with SigmaStar's code |
+| 2 | iqserver | `MI_IQSERVER_GetApi` | the number of parameters comes from the request and is not checked: some commands read their values up to 256 KB behind the request, and the answer to one of them sends up to 256 KB from a buffer of 50 KB, so the client gets other memory of the process |
 | 2 | iqserver | port 9876 | has no authentication: whoever reaches it can change the picture settings, read pictures and send the requests above. Start it only on a trusted network |
 | 2 | iqserver | command size | the size in the header of a request is not limited, and that much memory is allocated |
 | 4 | iqserver | connections | one client at a time and no time limit for a silent one, so it keeps all others out |
