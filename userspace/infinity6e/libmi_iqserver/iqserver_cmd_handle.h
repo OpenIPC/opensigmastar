@@ -1,0 +1,17 @@
+#ifndef _IQSERVER_CMD_HANDLE_H_
+#define _IQSERVER_CMD_HANDLE_H_
+
+typedef enum
+{
+    E_MI_IQSERVER_PROTOCOL_NETWORK,
+    E_MI_IQSERVER_PROTOCOL_UVC,
+    E_MI_IQSERVER_PROTOCOL_UART,
+} MI_IQSERVER_ProtocolType_e;
+
+typedef enum
+{
+    E_MI_IQSERVER_PICTURE_SCL,
+    E_MI_IQSERVER_PICTURE_JPEG,
+} MI_IQSERVER_PictureType_e;
+
+#endif
