@@ -38,7 +38,7 @@ $(call iford_needs,libmi_ipu libmi_isp,libcam_fs_wrapper)
 IFORD_CFLAGS_libcam_os_wrapper := -Wno-sync-nand -funwind-tables -fstack-protector -DSIGMASTAR_MODULE_VERSION=OpenIPC
 IFORD_CFLAGS_libcam_fs_wrapper := -fstack-protector -iquote $(IFORD)/libcam_os_wrapper \
 	-DSIGMASTAR_MODULE_VERSION=OpenIPC
-IFORD_CFLAGS_libispalgo := -O3 $(IFORD_DIRS:%=-I%/libcus3a) \
+IFORD_CFLAGS_libispalgo := -O3 -DMinMaxNormalization=MinMaxNormalizationS32 $(IFORD_DIRS:%=-I%/libcus3a) \
 	-include $(IFORD_INC)/mi_common_datatype.h $(addprefix -include $(IFORD_INC)/isp/,mi_isp_af_datatype.h iford/mi_isp_hw_dep_datatype.h \
 	mi_isp_ae_datatype.h mi_isp_awb_datatype.h mi_isp_cus3a_api.h) -include $(CURDIR)/ifado/libcus3a/isp_3a_if.h
 IFORD_LIBS_libispalgo := -lm
