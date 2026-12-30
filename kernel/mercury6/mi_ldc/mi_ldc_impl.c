@@ -3417,7 +3417,7 @@ static MI_S32 _MI_LDC_IMPL_ProcSetBin(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32De
     s32RetryCnt = LDC_SET_CFG_RETRY_CNT + 1;
 retry:
     LDC_CHN_WLOCK(4554, pstChnInfo);
-    s32Ret = _MI_LDC_IMPL_UpdateViewRes(pstChnInfo, &stCfg, 1, FALSE);
+    s32Ret = _MI_LDC_IMPL_UpdateViewRes(pstChnInfo, &stCfg, 1, TRUE);
     if (s32Ret == MI_ERR_LDC_BUSY && --s32RetryCnt)
     {
         LDC_CHN_WUNLOCK(4558, pstChnInfo);
