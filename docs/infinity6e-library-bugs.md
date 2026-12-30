@@ -31,6 +31,9 @@ Fixed: 60 (severity 1: 10, severity 2: 22, severity 3: 20, severity 4: 7, severi
 | 2 | ive | `Ccl` | read outside pictures of one row or one column, and checked the size of the result only after the run |
 | 3 | ive | `Median_Filter` | took the row length of packed colour as bytes |
 | 3 | ive | `ImageHistMatch` | flushed the wrong address, changed the pictures before an error, and used old memory for modes above 2 |
+| 1 | ive | `MI_MVE_OptimalSeam` (finds the stitching line between two pictures) | read and wrote outside the pictures when they are narrower than 16 pixels, or planar with different row lengths; did not check for missing pictures or the size of the memory |
+| 3 | ive | `MI_MVE_OptimalSeam` | in some pixels the difference was wrong: a colour plane that differs by 255 counted as 0 after a plane without difference, and when the width is not a multiple of 16 the last columns of planar pictures, or of any with a prior, were computed twice. Planes 0 and 1 of a planar result were left with intermediate values; ours does not touch them |
+| 4 | ive | `MI_MVE_OptimalSeam` | marked the second source as written by the CPU instead of the result |
 | 1 | MD_LINUX | foreground mode | crashed when the window is a multiple of 8 wide and narrower than the row |
 | 3 | MD_LINUX | `MI_MD_Init` in foreground mode | refused pictures of odd size |
 | 1 | MD_LINUX | `MI_MD_Uninit` | freed a picture that belongs to the caller |
