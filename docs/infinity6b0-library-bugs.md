@@ -16,7 +16,7 @@ Severity:
   leaks on error paths (1: seen when SigmaStar's code ran)
 - 4-6: rare settings and error paths, messages, limits, dead code
 
-Fixed: 57 (severity 1: 11, severity 2: 15, severity 3: 22, severity 4: 9). Kept: 92 (severity 2: 14, severity 3: 20, severity 4: 43, severity 5: 11, severity 6: 4).
+Fixed: 58 (severity 1: 11, severity 2: 16, severity 3: 22, severity 4: 9). Kept: 92 (severity 2: 14, severity 3: 20, severity 4: 43, severity 5: 11, severity 6: 4).
 
 ## Fixed
 
@@ -79,6 +79,7 @@ Fixed: 57 (severity 1: 11, severity 2: 15, severity 3: 22, severity 4: 9). Kept:
 | 4 | AED_LINUX | `MI_AED_Uninit` | leaked the buffer of the rate converter |
 | 2 | AED_LINUX with APC_LINUX | loading both | both export `IaaApc_...` and `IaaAgc_...` with different frame sizes, and the library loaded second used those of the first. Ours calls its own |
 | 2 | SRC_LINUX | `IaaSrc_Init` | crashed on a wrong mode; ours returns NULL |
+| 2 | cus3a | start of exposure and white balance | without a tuning file both were started with a NULL handle, and reading their parameters crashed the program; ours prints a message and does not start them |
 
 ## Kept
 
