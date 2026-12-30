@@ -60,6 +60,29 @@ programs that detect the sensor: `DRV_SENSOR_IF_SetSensorMCLK` and
 Parameters that all parts of `mi.ko` share carry the name of the source file, as
 in SigmaStar's module: `insmod mi.ko common_init.g_ModParamPath=/etc/modparam.json`.
 
+## Tuning with SigmaStar's tool
+
+`libmi_iqserver` talks to the tuning tool over the network, USB or a serial port.
+The application chooses with `MI_IQSERVER_SetProtocol` before `MI_IQSERVER_Open`;
+without a choice it is the network. With USB (UVC) the application owns the USB
+gadget: it passes the tool's data on with `MI_IQSERVER_SetCmdData` and fetches the
+answers with `MI_IQSERVER_GetBuf` and `MI_IQSERVER_PutBuf`.
+
+The camera mode answer has two bytes: HDR on or off, and the number of exposures.
+Command 12807 reads the HDR fusion type.
+
+## Linux beside an RTOS
+
+SigmaStar can run an RTOS with the drivers next to Linux. Such a driver cannot read
+the memory of a Linux process, so the libraries `libmi_ipu`, `libmi_rgn`,
+`libmi_sensor`, `libmi_vif` and `libmi_venc` ask `mi.ko` once where it runs and
+then pass data through a physical buffer. `MI_IPU_CancelInvoke` returns an error
+there.
+
+Our `mi.ko` runs on Linux alone and always says so. This part of the libraries is
+only for a `mi.ko` that works with an RTOS, and it was tested only against a
+simulated driver. `libmi_isp` does not have it.
+
 ## Bugs fixed
 
 SigmaStar's module has many bugs. [ifado-vendor-bugs.md](ifado-vendor-bugs.md)
@@ -204,6 +227,10 @@ printed, and pixel formats, which have one name in all files.
   second, new JPEG tables, one value of `GetRcParam`).
 - **SigmaStar's `libmi_sys` and `libmi_ipu`** on our module: streams, sound,
   regions and IPU give the same results as ours.
+- **`libmi_iqserver` over USB:** 60,000 random commands, also split, too short and too
+  long, give the same answers as SigmaStar's library for Iford. The known exception is
+  the image resolution answer: it lacks the last word, the HDR exposure mask. No real
+  USB port and no tuning tool was used.
 - **Unloading:** load, stream, unload five times; `kill -9` of a streaming process
   with `rmmod` right after it; an encoder that never finishes. The module refuses
   with "busy" or unloads, nothing is left in `/dev` and `/proc`, and the next load
