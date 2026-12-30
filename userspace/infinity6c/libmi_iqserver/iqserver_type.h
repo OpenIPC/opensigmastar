@@ -86,12 +86,16 @@ typedef enum
     E_MI_IQSERVER_BUFF_RAW_STREAM,
 } MI_IQSERVER_BuffType_e;
 
+#ifdef CHIP_IFADO
+#include "mi_iqserver_datatype.h"
+#else
 typedef enum
 {
     E_MI_IQSERVER_PROTOCOL_NETWORK,
     E_MI_IQSERVER_PROTOCOL_UVC,
     E_MI_IQSERVER_PROTOCOL_UART,
 } MI_IQSERVER_ProtocolType_e;
+#endif
 
 typedef struct MI_IQSERVER_CmdResponse_s
 {
