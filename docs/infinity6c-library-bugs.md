@@ -78,6 +78,7 @@ fix would change what a correct program sees today.
 | cus3a | exposure start, focus, release | unchecked allocation, NULL pointer and index used before its check |
 | cus3a | statistics of a group of cameras | every camera wrote to the first entry, and the algorithm read entries that were never allocated |
 | cus3a | start of exposure and white balance | without a tuning file both were started with a NULL handle, and reading their parameters crashed the program; ours prints a message and does not start them |
+| ispalgo | setting an exposure table | a table with an F-number of 0 divided by zero and ended the program; ours refuses it, like a gain of 0 |
 | ispalgo | loading a tuning file | read 8 bytes past a file that is too short, and leaked memory when it was refused |
 | ispalgo | several exposure, white balance and focus functions | divisions by zero at 0 fps and for empty statistics |
 | ispalgo | `pAE_SetPlainExpTbl`, `pAF_SetAccWeight`, `AE_CombineMultiDevice` | more than 16 points or windows, or too many devices, wrote past a buffer |
