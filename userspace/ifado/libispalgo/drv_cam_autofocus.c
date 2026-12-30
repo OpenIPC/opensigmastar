@@ -47,7 +47,7 @@
             CamOsPrintf(fmt, ##args);      \
     } while (0)
 
-static void *AF_Acc_GetAccPtr(cam_af_handle_t *handle, MS_U8 AccFormat, MI_ISP_AF_AccSelType_e AccSel);
+void *AF_Acc_GetAccPtr(cam_af_handle_t *handle, MS_U8 AccFormat, MI_ISP_AF_AccSelType_e AccSel);
 
 static void AF_SetFaceWin(cam_af_handle_t *handle)
 {
@@ -941,7 +941,7 @@ void AF_Acc_UpdateOneValue(cam_af_handle_t *handle)
            handle->UserSetting.strAWBInfo.u16CurAWBCT);
 }
 
-static void *AF_Acc_GetAccPtr(cam_af_handle_t *handle, MS_U8 AccFormat, MI_ISP_AF_AccSelType_e AccSel)
+void *AF_Acc_GetAccPtr(cam_af_handle_t *handle, MS_U8 AccFormat, MI_ISP_AF_AccSelType_e AccSel)
 {
     void *AccPtr = handle->u32IIRH_All;
 
