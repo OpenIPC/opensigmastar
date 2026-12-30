@@ -7,8 +7,18 @@
 #include "iq_utility.h"
 #include "drv_cam_autoexposure.h"
 #include "cam_os_wrapper.h"
+#ifdef CHIP_IFADO
+#include "drv_cam_ae_hdr.h"
+#endif
 #include <math.h>
 
+#ifdef CHIP_IFADO
+#define AE_HDR_RATIO(h) AE_GetHdrRatio(h)
+#define AE_HDR_RATIO_LUT(h) ((h)->strHDRMLDynamicRatio.ExpoRatio)
+#else
+#define AE_HDR_RATIO(h) Interp_LUT((h)->strAeHdrLut, (h)->strPlainLongExpo.u4TotalGain)
+#define AE_HDR_RATIO_LUT(h) ((h)->strAeHdrLut)
+#endif
 #define AE_FABS(x) (((x) < 0) ? -(x) : (x))
 #define AE_FNX10(h, f) (((h)->strUserParam.strIrisAE.bFn_ex_valid == MS_TRUE) ? CAM_OS_MIN(CAM_OS_MAX((f), 100), 2200) : CAM_OS_MIN(CAM_OS_MAX((f), 10), 220))
 #define FNX102AVXBASE(FNx10) ((handle->strUserParam.strIrisAE.bFn_ex_valid == MS_TRUE) ? (log2(CAM_OS_MAX((FNx10), 1) / 100.0) * 16384 * 2 + 0.5) : (log2(CAM_OS_MAX((FNx10), 1) / 10.0) * 16384 * 2 + 0.5))
@@ -450,10 +460,10 @@ AeHandle AeInit(ISP_DBGBUF_HANDLE CfgHandle, AeInitParam_t *init_param, AeInput_
     handle->AeOutputParameter->SceneTargetx10 = handle->u4SceneTargetx10;
     handle->AeOutputParameter->IsStable = handle->bStable;
     handle->AeOutputParameter->HistMaxY = handle->uRGBHistMaxY;
-    handle->AeOutputParameter->AeHdr_Num_BV[0] = handle->strAeHdrLut.u2NumOfPoints;
+    handle->AeOutputParameter->AeHdr_Num_BV[0] = AE_HDR_RATIO_LUT(handle).u2NumOfPoints;
     for (i = 1; i < 17; i++)
     {
-        handle->AeOutputParameter->AeHdr_Num_BV[i] = handle->strAeHdrLut.i4X[i - 1];
+        handle->AeOutputParameter->AeHdr_Num_BV[i] = AE_HDR_RATIO_LUT(handle).i4X[i - 1];
     }
 
     CamOsPrintf("[%-8s] --> Calculation mode = %s\r\n", __FUNCTION__, "FLOAT");
@@ -507,6 +517,9 @@ MS_S32 DoAe(AeHandle _handle, AeInput_t *input_param, AeOutput_t *output_param)
     AE_WIN win[2];
     MS_S32 rc;
     MS_CAM_BOOL bEnableAE;
+#ifdef CHIP_IFADO
+    MS_CAM_BOOL bWaitFrame = MS_FALSE;
+#endif
     MS_U8 i;
     MS_U64 nRemainder = 0;
     cam_ae_handle_t *handle = (cam_ae_handle_t *)_handle;
@@ -612,8 +625,15 @@ MS_S32 DoAe(AeHandle _handle, AeInput_t *input_param, AeOutput_t *output_param)
             break;
         case AE_SM_CAL:
             handle->bAECalDone = MS_FALSE;
+#ifdef CHIP_IFADO
+            bWaitFrame = (handle->bOneShot == MS_TRUE) && (handle->eExpMode != AE_MODE_M)
+                      && (handle->SyncFrameCnt % handle->u4SensorDelayFrame != 0);
+            if ((bEnableAE == MS_TRUE) && !bWaitFrame)
+                handle->pAE_ProcessAE(handle);
+#else
             if ((bEnableAE == MS_TRUE) && ((handle->SyncFrameCnt % handle->u4SensorDelayFrame == 0) || (handle->bOneShot != MS_TRUE)))
                 handle->pAE_ProcessAE(handle);
+#endif
             handle->bAECalDone = MS_TRUE;
             break;
         case AE_SM_RESUME:
@@ -632,7 +652,13 @@ MS_S32 DoAe(AeHandle _handle, AeInput_t *input_param, AeOutput_t *output_param)
         handle->strPlainShortExpo.u4SensorUSec = handle->strPlainLongExpo.u4SensorUSec;
     }
 
+#ifdef CHIP_IFADO
+    if (!bWaitFrame)
+        handle->AeOutputParameter->Change = (handle->pAE_isConverged(handle) == MS_FALSE)
+                                         || ((handle->bForceReCal != MS_FALSE) && (handle->bOneShot != MS_TRUE));
+#else
     handle->AeOutputParameter->Change = (handle->pAE_isConverged(handle) == MS_FALSE) ? 1 : (handle->bForceReCal != MS_FALSE);
+#endif
     handle->AeOutputParameter->IspGain = handle->strPlainLongExpo.u4ISPGain;
     handle->AeOutputParameter->SensorGain = handle->strPlainLongExpo.u4SensorGain;
     handle->AeOutputParameter->Shutter = handle->strPlainLongExpo.u4SensorUSec;
@@ -652,11 +678,15 @@ MS_S32 DoAe(AeHandle _handle, AeInput_t *input_param, AeOutput_t *output_param)
     handle->AeOutputParameter->DebandFPS = handle->u4DebandFPS;
     handle->AeOutputParameter->GMBlendRatio = handle->strStrategyEx.strInfo.u2GMBlendRatio + 1;
 
-    handle->AeOutputParameter->AeHdr_Num_BV[0] = handle->strAeHdrLut.u2NumOfPoints;
+    handle->AeOutputParameter->AeHdr_Num_BV[0] = AE_HDR_RATIO_LUT(handle).u2NumOfPoints;
     for (i = 1; i < 17; i++)
     {
-        handle->AeOutputParameter->AeHdr_Num_BV[i] = handle->strAeHdrLut.i4X[i - 1];
+        handle->AeOutputParameter->AeHdr_Num_BV[i] = AE_HDR_RATIO_LUT(handle).i4X[i - 1];
     }
+
+#ifdef CHIP_IFADO
+    AE_OutputHdrRatio(handle);
+#endif
 
     if (handle->AeInputParameter->HDRMode == 0)
     {
@@ -683,7 +713,13 @@ MS_S32 DoAe(AeHandle _handle, AeInput_t *input_param, AeOutput_t *output_param)
         }
     }
 
+#ifdef CHIP_IFADO
+    /* keep a change of settings for the frame that works out the next exposure */
+    if (!bWaitFrame)
+        handle->bForceReCal = MS_FALSE;
+#else
     handle->bForceReCal = MS_FALSE;
+#endif
 
     return 0;
 }
@@ -776,6 +812,10 @@ static MS_S32 pAE_CalLumY(cam_ae_handle_t *handle)
     }
 
     AE_FindHistInfo(handle);
+#ifdef CHIP_IFADO
+    if (handle->AeInputParameter->HDRMode != 0)
+        AE_UpdateHdrRatio(handle);
+#endif
 
     for (WinIdx = 0; WinIdx < 2; WinIdx++)
     {
@@ -997,7 +1037,9 @@ MS_S32 pAE_ProcessAE(cam_ae_handle_t *handle)
             {
                 handle->u4StableCnt++;
             }
+#ifndef CHIP_IFADO
             handle->bOneShot = MS_FALSE;
+#endif
         }
         else
         {
@@ -1021,7 +1063,7 @@ MS_S32 pAE_ProcessAE(cam_ae_handle_t *handle)
                     handle->strPlainShortExpo.u4SensorGain = handle->strPlainLongExpo.u4SensorGain;
                     handle->strPlainShortExpo.u4ISPGain = handle->strPlainLongExpo.u4ISPGain;
                     handle->strPlainShortExpo.u4SensorUSec = (handle->strPlainLongExpo.u4SensorUSec << 10) /
-                                                             Interp_LUT(handle->strAeHdrLut, handle->strPlainLongExpo.u4TotalGain);
+                                                             AE_HDR_RATIO(handle);
                 }
                 handle->pAE_SetExposure(handle, &handle->strNextShortExpo, &handle->strPlainShortExpo);
             }
@@ -1853,11 +1895,15 @@ static MS_S32 pAE_CalPvExpoShort(cam_ae_handle_t *handle)
     MS_U64 u8TargetTotalEnergyShort;
     MS_U64 nRemainder = 0;
 
+#ifdef CHIP_IFADO
+    i4TargetBVShort = (MS_S32)(log2(AE_HDR_RATIO(handle)) * 16384) + handle->strNextLongExpo.f4BVxBASE - 163840;
+#else
     i4TargetBVShort = handle->strNextLongExpo.f4BVxBASE
-                    + (MS_S32)(log2(CAM_OS_MAX(Interp_LUT(handle->strAeHdrLut, handle->strPlainLongExpo.u4TotalGain) / 1024, 1)) * 16384);
+                    + (MS_S32)(log2(CAM_OS_MAX(AE_HDR_RATIO(handle) / 1024, 1)) * 16384);
+#endif
 
     u8TargetTotalEnergyShort = CamOsMathDivU64(handle->strPlainLongExpo.u8TargetTotalEnergy << 10,
-                                               Interp_LUT(handle->strAeHdrLut, handle->strPlainLongExpo.u4TotalGain), &nRemainder);
+                                               AE_HDR_RATIO(handle), &nRemainder);
 
     handle->pAE_CalIntpApexShort(handle, i4TargetBVShort, u8TargetTotalEnergyShort);
 
@@ -3580,6 +3626,11 @@ static MS_CAM_BOOL pAE_isConverged(cam_ae_handle_t *handle)
     else
         result = MS_FALSE;
 
+#ifdef CHIP_IFADO
+    if ((handle->AeInputParameter->HDRMode != 0) && (handle->strHDRDynamicRatioInfo.IsHDRRatioChange[0] != MS_FALSE))
+        result = MS_FALSE;
+#endif
+
     if (handle->strPowerLine.strParam.bEnable)
         result |= handle->strPowerLine.strInfo.u2IsEffective;
 
@@ -3626,8 +3677,10 @@ static MS_CAM_BOOL pAE_isReachBoundary(cam_ae_handle_t *handle)
 
     if ((AE_FABS(handle->strApexCurExpo.f4BVxBASE - strMinBV.f4BVxBASE) <= f4Tolerance) || (AE_FABS(handle->strApexCurExpo.f4BVxBASE - strMaxBV.f4BVxBASE) <= f4Tolerance))
     {
+#ifndef CHIP_IFADO
         if (handle->bOneShot == MS_TRUE)
             handle->bOneShot = MS_FALSE;
+#endif
         return MS_TRUE;
     }
 
@@ -4373,7 +4426,11 @@ MS_S32 pAE_SetPlainExpTbl(cam_ae_handle_t *handle, AE_EXPO_TBL *pPlainLongExpoTb
 
         AE_ConversionExpoTbl(handle, &handle->strApexLongExpoTbl, pPlainLongExpoTbl);
 
+#ifdef CHIP_IFADO
+        handle->bForceReCal |= bForceReCal;
+#else
         handle->bForceReCal = MS_TRUE;
+#endif
 
         return 0;
     }
@@ -4490,7 +4547,11 @@ MS_S32 pAE_SetPlainShortExpTbl(cam_ae_handle_t *handle, AE_EXPO_TBL *pPlainShort
 
         AE_ConversionExpoTbl(handle, &handle->strApexShortExpoTbl, pPlainShortExpoTbl);
 
+#ifdef CHIP_IFADO
+        handle->bForceReCal |= bForceReCal;
+#else
         handle->bForceReCal = MS_TRUE;
+#endif
 
         return 0;
     }
@@ -5296,6 +5357,7 @@ void AE_InitFuncPtr(cam_ae_handle_t *handle)
     handle->pAE_GetConvergeThd = pAE_GetConvergeThd;
     handle->pAE_SetConvergeSpeed = pAE_SetConvergeSpeed;
 #ifdef CHIP_IFADO
+    AE_InitHdrFuncPtr(handle);
     handle->pAE_SetConvergeSpeedEX = pAE_SetConvergeSpeedEX;
     handle->pAE_GetConvergeSpeedEX = pAE_GetConvergeSpeedEX;
 #endif
@@ -6105,6 +6167,7 @@ void AE_InitParameters(cam_ae_handle_t *handle)
     memcpy(&handle->strUserParam.strConvRatio, &handle->strConvRatioLut, sizeof(INTP_LUT));
 #ifdef CHIP_IFADO
     AE_InitConvergeSpeedEX(&handle->strUserParam.strConvSpeedEx);
+    AE_InitHdrDynamicRatio(handle);
 #endif
 
     handle->strUserParam.strFlickerEx.bEnable = MS_FALSE;
@@ -6315,6 +6378,7 @@ MS_S32 AE_ProcessAPI(cam_ae_handle_t *handle)
 #ifdef CHIP_IFADO
         if (handle->strUserParam.strConvSpeedEx.bEnable != MS_FALSE)
             memcpy(&handle->strConvRatioLut, &handle->strUserParam.strConvSpeedEx.strConvRatio, sizeof(INTP_LUT));
+        handle->strHDRMLDynamicRatio = handle->strUserParam.strHDRMLDynamicRatioParam;
 #endif
         handle->u2ConvIntoStableThd = handle->strUserParam.u2ConvIntoStableThd;
         handle->u2ConvOutStableThd = handle->strUserParam.u2ConvOutStableThd;

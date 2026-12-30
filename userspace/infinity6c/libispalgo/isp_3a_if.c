@@ -68,6 +68,28 @@
         }                                                                                     \
     }
 
+#ifdef CHIP_IFADO
+#define AE_API_CALL(func, type, algo_type)                                                    \
+    if (nSize != sizeof(type))                                                                \
+    {                                                                                         \
+        CamOsPrintf("[ERROR - ISP API SET] Structure mismatch - Ctrl ID = %d \n", nCtlID);    \
+        return MI_ISP_IQ_ERR_API_STRUCTURE_SIZE_NOT_MATCH;                                    \
+    }                                                                                         \
+    if (pAEHandle == NULL)                                                                    \
+        return MI_ISP_IQ_ERR_NULL_POINTER;                                                    \
+    ret = ((cam_ae_handle_t *)pAEHandle)->func(pAEHandle, (algo_type *)pData)
+
+/* Settings that do nothing on this chip are accepted, as in the original libraries */
+#define AE_API_NO_EFFECT(type)                                                                \
+    if (nSize != sizeof(type))                                                                \
+    {                                                                                         \
+        CamOsPrintf("[ERROR - ISP API SET] Structure mismatch - Ctrl ID = %d \n", nCtlID);    \
+        return MI_ISP_IQ_ERR_API_STRUCTURE_SIZE_NOT_MATCH;                                    \
+    }                                                                                         \
+    if (pAEHandle == NULL)                                                                    \
+        return MI_ISP_IQ_ERR_NULL_POINTER
+#endif
+
 MS_S32 DrvAlgo_IF_AE_GetHistWghtY(AeHandle hAe, MI_ISP_AE_HistWeightYType_t *eAeHistWghtY);
 MS_S32 DrvAlgo_IF_AE_QueryExposureInfo(AeHandle hAe, MI_ISP_AE_ExpoInfoType_t *sExpInfo);
 MS_S32 DrvAlgo_IF_AE_SetEVComp(AeHandle hAe, MI_ISP_AE_EvCompType_t *sAeEvComp);
@@ -2451,6 +2473,27 @@ MS_S32 DrvAlgo_IF_ApiSet(MS_U32 nCtlID, AeHandle pAEHandle, AwbHandle pAWBHandle
         case ID_API_ISP_AWB_RUN_PERIOD:
             ISP_API_CALL(DrvAlgo_IF_AWB_SetRunPeriod, pAWBHandle, MI_ISP_AWB_RunPeriodParam_t);
             break;
+        case ID_API_ISP_AE_HDR_ML_DYNAMIC_RATIO:
+            AE_API_CALL(pAE_SetHDRMLDynamicRatioParam, MI_ISP_AE_HdrDynamicRatioType_t, AE_HDR_DYNAMIC_RATIO_MI_PARAM);
+            break;
+        case ID_API_ISP_AE_HDR_SM_DYNAMIC_RATIO:
+            AE_API_CALL(pAE_SetHDRSMDynamicRatioParam, MI_ISP_AE_HdrDynamicRatioType_t, AE_HDR_DYNAMIC_RATIO_MI_PARAM);
+            break;
+        case ID_API_ISP_AE_PLAIN_EXPO_TABLE_MODE:
+            AE_API_CALL(pAE_SetExpoTableModeParam, MI_ISP_AE_ExpoTableMode_t, AE_EXPO_TABLE_MODE_TYPE_t);
+            break;
+        case ID_API_ISP_AE_FAST_MODE:
+            AE_API_CALL(pAE_SetFastMode, MI_ISP_AE_Bool_e, MS_CAM_BOOL);
+            break;
+        case ID_API_ISP_AE_PLAIN_VERY_SHORT_EXPO_TABLE:
+            AE_API_NO_EFFECT(MI_ISP_AE_ExpoTableType_t);
+            break;
+        case ID_API_ISP_AE_MANUAL_EXPO_VERY_SHORT:
+            AE_API_NO_EFFECT(MI_ISP_AE_ExpoValueType_t);
+            break;
+        case ID_API_ISP_AE_STABILIZER_EX:
+            AE_API_NO_EFFECT(MI_ISP_AE_StabilizerExType_t);
+            break;
 #endif
         default:
             ret = MI_ISP_IQ_ERR_API_NOT_FOUND;
@@ -2704,6 +2747,37 @@ MS_S32 DrvAlgo_IF_ApiGet(MS_U32 nCtlID, AeHandle pAEHandle, AwbHandle pAWBHandle
             break;
         case ID_API_ISP_AWB_RUN_PERIOD:
             ISP_API_CALL(DrvAlgo_IF_AWB_GetRunPeriod, pAWBHandle, MI_ISP_AWB_RunPeriodParam_t);
+            break;
+        case ID_API_ISP_AE_HDR_ML_DYNAMIC_RATIO:
+            AE_API_CALL(pAE_GetHDRMLDynamicRatioParam, MI_ISP_AE_HdrDynamicRatioType_t, AE_HDR_DYNAMIC_RATIO_MI_PARAM);
+            break;
+        case ID_API_ISP_AE_HDR_SM_DYNAMIC_RATIO:
+            AE_API_CALL(pAE_GetHDRSMDynamicRatioParam, MI_ISP_AE_HdrDynamicRatioType_t, AE_HDR_DYNAMIC_RATIO_MI_PARAM);
+            break;
+        case ID_API_ISP_AE_PLAIN_EXPO_TABLE_MODE:
+            AE_API_CALL(pAE_GetExpoTableModeParam, MI_ISP_AE_ExpoTableMode_t, AE_EXPO_TABLE_MODE_TYPE_t);
+            break;
+        case ID_API_ISP_AE_FAST_MODE:
+            AE_API_CALL(pAE_GetFastMode, MI_ISP_AE_Bool_e, MS_CAM_BOOL);
+            break;
+        case ID_API_ISP_AE_QUERY_HDR_DYNAMIC_RATIO_INFO:
+            AE_API_CALL(pAE_GetHDRDynamicRatioInfo, MI_ISP_AE_QueryHdrDynamicRatioInfoType_t, AE_QUERY_HDR_DYNAMIC_RATIO_INFO_TYPE_t);
+            break;
+        case ID_API_ISP_AE_PLAIN_VERY_SHORT_EXPO_TABLE:
+            AE_API_NO_EFFECT(MI_ISP_AE_ExpoTableType_t);
+            memset((void *)pData, 0, nSize);
+            break;
+        case ID_API_ISP_AE_MANUAL_EXPO_VERY_SHORT:
+            AE_API_NO_EFFECT(MI_ISP_AE_ExpoValueType_t);
+            memset((void *)pData, 0, nSize);
+            break;
+        case ID_API_ISP_AE_STABILIZER_EX:
+            AE_API_NO_EFFECT(MI_ISP_AE_StabilizerExType_t);
+            memset((void *)pData, 0, nSize);
+            break;
+        case ID_API_ISP_AE_QUERY_VERY_SHORT_EXPO_INFO:
+            AE_API_NO_EFFECT(MI_ISP_AE_VeryShortExpoInfoType_t);
+            memset((void *)pData, 0, nSize);
             break;
 #endif
         default:
