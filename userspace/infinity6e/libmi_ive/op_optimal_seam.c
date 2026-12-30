@@ -234,7 +234,10 @@ static void sync_plane(const MI_IVE_Image_t *image, int index, const struct plan
 #endif
 }
 
-/* The step table has the row length of the result. The prior lies after width * height steps, without gaps. */
+/*
+ * The step table has the row length of the result. The prior starts width * height bytes in, without gaps, and is read
+ * before the table is written.
+ */
 static uint64_t memory_needed(const struct seam *seam, const MVE_IVE_OptimalSeamCtrl_t *ctrl)
 {
     uint64_t table = ((uint64_t)(seam->height - 1) * seam->energy.stride + seam->width) * sizeof(MI_U16);
