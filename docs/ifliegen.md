@@ -126,6 +126,7 @@ modules and with the libraries they need. What worked there, without an error:
   libraries, at the same speed, also after `kill -9` in the middle of a
   calculation. Models have to be converted for this chip (they begin with
   `IG02`); those for infinity6c (`SGSI`) are refused
+- the virtual display: 100 pictures at 25 frames per second without a gap
 - stopping and starting single streams, `kill -9` while recording, unloading
   and loading the modules, light sleep, also while recording
 
@@ -154,7 +155,7 @@ Two things are needed on this chip, with SigmaStar's modules too:
 
 ## Not verified
 
-- the display, the frame buffer and the virtual display: the camera has none
+- the display and the frame buffer: the camera has none
 - how sound recorded and played with these modules sounds
 - deep sleep with these modules
 - SSC385D and SSC387, other sensors
