@@ -94,7 +94,7 @@ upper = $(shell echo $(1) | tr a-z A-Z)
 
 define iford_module
 obj-m += $(MI_PREFIX)$(1).o
-$(MI_PREFIX)$(1)-y := $(IFORD)/obj/$(1).o \
+$(MI_PREFIX)$(1)-y := $(or $(iford-src-$(1)),$(IFORD)/obj/$(1).o) \
 	$(addprefix $(IFORD)/init/$(1)/,$(init-$(1)))
 $(foreach o,$(init-$(1)),
 CFLAGS_$(IFORD)/init/$(1)/$(o) := \
@@ -103,4 +103,20 @@ CFLAGS_$(IFORD)/init/$(1)/$(o) := \
 	-DEXTRA_MODULE_NAME=$(1) -DCONFIG_MI_$(call upper,$(1))=1)
 endef
 
+# A module with sources in iford/src/<module>/ is built from them, the others
+# from SigmaStar's object. iford/src/<module>/flags.mk, if there, can set
+# iford-flags-<module>.
+$(foreach m,$(IFORD_MODULES),$(eval iford-src-$(m) := $(patsubst $(src)/%.c,%.o,\
+	$(shell find $(src)/$(IFORD)/src/$(m) -name '*.c' 2>/dev/null | LC_ALL=C sort))))
+-include $(wildcard $(src)/$(IFORD)/src/*/flags.mk)
+
+define iford_src_flags
+$(foreach o,$(iford-src-$(1)),
+CFLAGS_$(o) := -I$(src)/$(IFORD)/src/$(1) -I$(src)/$(IFORD)/src/include \
+	$(foreach d,$(1) $(dep-$(1)),-I$(src)/$(IFORD)/init/$(d)) \
+	$(IFORD_CFLAGS) $(flags-$(1)) $(iford-flags-$(1)) \
+	-DEXTRA_MODULE_NAME=$(1) -DCONFIG_MI_$(call upper,$(1))=1)
+endef
+
 $(foreach m,$(IFORD_MODULES),$(eval $(call iford_module,$(m))))
+$(foreach m,$(IFORD_MODULES),$(eval $(call iford_src_flags,$(m))))
