@@ -90,8 +90,4 @@ void MHAL_AUDIO_Module_DeInit(void);
 
 MHAL_AUDIO_InternalApi_t *MHAL_AUDIO_GetInternalApi(void);
 
-void *MHAL_AUDIO_GetAiDebugApi(void);
-
-void *MHAL_AUDIO_GetAoDebugApi(void);
-
 #endif
