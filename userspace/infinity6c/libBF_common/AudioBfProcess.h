@@ -6,7 +6,11 @@ extern "C"
 {
 #endif
 
+#ifdef CHIP_IFORD
+#define BF_API_VERSION {'1', '5'}
+#else
 #define BF_API_VERSION {'1', '4'}
+#endif
 
 typedef void *BF_HANDLE;
 

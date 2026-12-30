@@ -6,6 +6,14 @@
 #include "vad_core.h"
 
 #define VAD_BUFFER_SIZE 0x640
+
+#ifdef CHIP_IFORD
+#define VAD_VERSION_YEAR 0x2024
+#define VAD_VERSION_DATE 0x0322
+#else
+#define VAD_VERSION_YEAR 0x2025
+#define VAD_VERSION_DATE 0x0708
+#endif
 #define VAD_MAX_POINTS  480
 #define VAD_LOG(text, ...) ALGO_ERR("[VAD] " text, ##__VA_ARGS__)
 
@@ -48,7 +56,7 @@ VAD_HANDLE IaaVad_Init(char *const working_buffer_address, VadInit *vad_init)
         VAD_LOG("Warning!! IC version check wrong, disable VAD Lib");
         return NULL;
     }
-    ALGO_MSG("[VAD] VAD IC check pass. ver.%04x.%04x.%04x", 0x2025, 0x0708, 0x0000);
+    ALGO_MSG("[VAD] VAD IC check pass. ver.%04x.%04x.%04x", VAD_VERSION_YEAR, VAD_VERSION_DATE, 0x0000);
     memset(vad, 0, VAD_BUFFER_SIZE);
     vad->rate     = vad_init->sample_rate;
     vad->channels = vad_init->channel;
@@ -170,6 +178,7 @@ int IaaVad_Free(VAD_HANDLE handle)
     return 0;
 }
 
+#ifndef CHIP_IFORD
 unsigned int IaaVad_GetJsonFileSize(char *jsonfile)
 {
     return audio_json_check_size("VAD] [GetJsonFileSize", jsonfile);
@@ -221,3 +230,4 @@ int IaaVad_OptionReadFromJson(VadOption *vad_option, char *jsonBuffer, char *jso
 
     return audio_json_read("VAD] [OptionReadFromJson", jsonBuffer, jsonfile, buffSize, items, AUDIO_JSON_COUNT(items));
 }
+#endif
