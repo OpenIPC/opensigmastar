@@ -2494,6 +2494,42 @@ MS_S32 DrvAlgo_IF_ApiSet(MS_U32 nCtlID, AeHandle pAEHandle, AwbHandle pAWBHandle
         case ID_API_ISP_AE_STABILIZER_EX:
             AE_API_NO_EFFECT(MI_ISP_AE_StabilizerExType_t);
             break;
+        case ID_API_ISP_AF_ADJUST:
+            AF_API_CALL(pAF_SetAdjust, MI_ISP_AF_AdjustType_t);
+            break;
+        case ID_API_ISP_AF_DETECTFLATZONE:
+            AF_API_CALL(pAF_SetDetectFlatZone, MI_ISP_AF_DetectFlatZoneType_t);
+            break;
+        case ID_API_ISP_AF_FDAF:
+            AF_API_CALL(pAF_SetFDAF, MI_ISP_AF_FDAFType_t);
+            break;
+        case ID_API_ISP_AF_FDAFINFO:
+            AF_API_CALL(pAF_SetFDAFInfo, MI_ISP_AF_FDAFInfoType_t);
+            break;
+        case ID_API_ISP_AF_STATUS:
+            AF_API_CALL(pAF_SetStatus, MI_ISP_AF_StatusType_t);
+            break;
+        case ID_API_ISP_AF_STARTVCMPOS:
+            AF_API_CALL(pAF_SetStartVCMPos, MI_ISP_AF_StartVCMPosType_t);
+            break;
+        case ID_API_ISP_AF_ADJUST_II:
+            AF_API_CALL(pAF_SetAdjustII, MI_ISP_AF_AdjustIIType_t);
+            break;
+        case ID_API_ISP_AF_OFFSET:
+            AF_API_CALL(pAF_SetOffset, MI_ISP_AF_OffsetType_t);
+            break;
+        case ID_API_ISP_AF_BACKUPPOSITION:
+            AF_API_CALL(pAF_SetBackUpPosition, MI_ISP_AF_BackUpPositionType_t);
+            break;
+        case ID_API_ISP_AF_AWBINFO:
+            AF_API_CALL(pAF_SetAWBInfo, MI_ISP_AF_AWBInfoType_t);
+            break;
+        case ID_API_ISP_AF_FDAEINFO:
+            AF_API_CALL(pAF_SetFDAEInfo, MI_ISP_AF_FDAEInfoType_t);
+            break;
+        case ID_API_ISP_AF_ADJUST_III:
+            AF_API_CALL(pAF_SetAdjustIII, MI_ISP_AF_AdjustIIIType_t);
+            break;
 #endif
         default:
             ret = MI_ISP_IQ_ERR_API_NOT_FOUND;
@@ -2778,6 +2814,45 @@ MS_S32 DrvAlgo_IF_ApiGet(MS_U32 nCtlID, AeHandle pAEHandle, AwbHandle pAWBHandle
         case ID_API_ISP_AE_QUERY_VERY_SHORT_EXPO_INFO:
             AE_API_NO_EFFECT(MI_ISP_AE_VeryShortExpoInfoType_t);
             memset((void *)pData, 0, nSize);
+            break;
+        case ID_API_ISP_AF_ADJUST:
+            AF_API_CALL(pAF_GetAdjust, MI_ISP_AF_AdjustType_t);
+            break;
+        case ID_API_ISP_AF_DETECTFLATZONE:
+            AF_API_CALL(pAF_GetDetectFlatZone, MI_ISP_AF_DetectFlatZoneType_t);
+            break;
+        case ID_API_ISP_AF_FDAF:
+            AF_API_CALL(pAF_GetFDAF, MI_ISP_AF_FDAFType_t);
+            break;
+        case ID_API_ISP_AF_FDAFINFO:
+            AF_API_CALL(pAF_GetFDAFInfo, MI_ISP_AF_FDAFInfoType_t);
+            break;
+        case ID_API_ISP_AF_AFVERINFO:
+            AF_API_CALL(pAF_GetAFVerInfo, MI_ISP_AF_AFVerInfoType_t);
+            break;
+        case ID_API_ISP_AF_STATUS:
+            AF_API_CALL(pAF_GetStatus, MI_ISP_AF_StatusType_t);
+            break;
+        case ID_API_ISP_AF_STARTVCMPOS:
+            AF_API_CALL(pAF_GetStartVCMPos, MI_ISP_AF_StartVCMPosType_t);
+            break;
+        case ID_API_ISP_AF_ADJUST_II:
+            AF_API_CALL(pAF_GetAdjustII, MI_ISP_AF_AdjustIIType_t);
+            break;
+        case ID_API_ISP_AF_OFFSET:
+            AF_API_CALL(pAF_GetOffset, MI_ISP_AF_OffsetType_t);
+            break;
+        case ID_API_ISP_AF_BACKUPPOSITION:
+            AF_API_CALL(pAF_GetBackUpPosition, MI_ISP_AF_BackUpPositionType_t);
+            break;
+        case ID_API_ISP_AF_AWBINFO:
+            AF_API_CALL(pAF_GetAWBInfo, MI_ISP_AF_AWBInfoType_t);
+            break;
+        case ID_API_ISP_AF_FDAEINFO:
+            AF_API_CALL(pAF_GetFDAEInfo, MI_ISP_AF_FDAEInfoType_t);
+            break;
+        case ID_API_ISP_AF_ADJUST_III:
+            AF_API_CALL(pAF_GetAdjustIII, MI_ISP_AF_AdjustIIIType_t);
             break;
 #endif
         default:
