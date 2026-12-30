@@ -85,7 +85,10 @@ typedef struct
 
 ChInfo_t gCus3AChInfo[MAX_CUST_3A_DEV_NUM][MAX_CUST_3A_CHINFO_NUM];
 static CUS3A_AllStats_t gstCus3aStatsBuf[MAX_CUST_3A_DEV_NUM];
-static CamOsThread g_Cus3AThread[MAX_CUST_3A_DEV_NUM];
+#ifndef CHIP_IFORD
+static
+#endif
+CamOsThread g_Cus3AThread[MAX_CUST_3A_DEV_NUM];
 
 static u32 gCus3AProcRoutineExit[MAX_CUST_3A_DEV_NUM] = {1};
 
@@ -93,7 +96,9 @@ CamOsMutex_t gCus3AMutexLock[MAX_CUST_3A_DEV_NUM];
 CamOsMutex_t gCusAeLock[MAX_CUST_3A_DEV_NUM];
 CamOsMutex_t gCusAwbLock[MAX_CUST_3A_DEV_NUM];
 CamOsMutex_t gCusAfLock[MAX_CUST_3A_DEV_NUM];
+#ifndef CHIP_IFORD
 static u8 gbNoRgbirHisto[MAX_CUST_3A_DEV_NUM][MAX_CUST_3A_CHINFO_NUM];
+#endif
 static int g_RefCount[MAX_CUST_3A_DEV_NUM];
 
 static void _CUS3A_FreeStatsBuf(CUS3A_ISP_DEV_e eDev)
@@ -144,7 +149,9 @@ static int _DoAeInit(u32 nDev, u32 nCh, u8 bForceEn)
     if (pChInfo->bAlgoInited[E_ALGO_TYPE_AE] || pAe->init == NULL)
         return 0;
 
+#ifndef CHIP_IFORD
     gbNoRgbirHisto[nDev][nCh] = 0;
+#endif
     memset(&tAeInitParam, 0, sizeof(CusAEInitParam_t));
     if (MI_ISP_CUS3A_GetAeInitStatus(nDev, nCh, &tAeInitParam) != MI_SUCCESS && !(bForceEn & 1))
         return -1;
@@ -576,11 +583,13 @@ static int Cus3A_ProcAE(unsigned int nDev, int nCh)
         if (MI_ISP_AE_GetHisto1HwStats(nDevId, nChId, &pStats->pAeHisto1[i]) != MI_SUCCESS)
             memset(&pStats->pAeHisto1[i], 0, sizeof(MI_ISP_HISTO_HW_STATISTICS_t));
 
+#ifndef CHIP_IFORD
         if (!gbNoRgbirHisto[nDev][nCh]
             && MI_ISP_AE_GetRgbIrHistoHwStats(nDevId, nChId, &pStats->pAeRgbirHisto[i]) != MI_SUCCESS)
             gbNoRgbirHisto[nDev][nCh] = 1;
         if (gbNoRgbirHisto[nDev][nCh])
             memset(&pStats->pAeRgbirHisto[i], 0, sizeof(MI_ISP_RGBIR_HISTO_HW_STATISTICS_t));
+#endif
 
         if (tCusAeInfo.HDRCtlMode)
         {
@@ -727,7 +736,11 @@ static int Cus3A_ProcAWB(unsigned int nDev, int nCh)
     pAwb->run(pAwb->pdata, &tAwbInfo, &tAwbResult);
 
     memset(&tCusAwbResult, 0, sizeof(CusAWBResult_t));
+#ifdef CHIP_IFORD
+    tCusAwbResult.Size = sizeof(CusAEResult_t);
+#else
     tCusAwbResult.Size = sizeof(CusAWBResult_t);
+#endif
     tCusAwbResult.Change = tAwbResult.Change;
     tCusAwbResult.R_gain = tAwbResult.R_gain;
     tCusAwbResult.G_gain = tAwbResult.G_gain;
@@ -842,6 +855,10 @@ static void _CUS3A_IspReopen(CUS3A_ISP_DEV_e eDev, CUS3A_ISP_CH_e eCh)
 
     memset(&tAeInitParam, 0, sizeof(CusAEInitParam_t));
     sret = MI_ISP_CUS3A_GetAeInitStatus(eDev, eCh, &tAeInitParam);
+#ifdef CHIP_IFORD
+    if (sret != MI_SUCCESS)
+        return;
+#endif
 
     if (pChInfo->bAlgoInited[E_ALGO_TYPE_AE] && pAe->ctrl)
         pAe->ctrl(pAe->pdata, ID_API_COMMON_REOPEN, sret == MI_SUCCESS ? &tAeInitParam : NULL);
@@ -1016,12 +1033,18 @@ int CUS3A_Init(CUS3A_ISP_DEV_e eDev)
     memset(&gCus3AChInfo[eDev], 0, sizeof(gCus3AChInfo[eDev]));
     gCus3AProcRoutineExit[eDev] = 0;
 
+#ifdef CHIP_IFORD
+    if (CamOsMutexInit(&gCus3AMutexLock[eDev]) == CAM_OS_OK && CamOsMutexInit(&gCusAeLock[eDev]) == CAM_OS_OK
+        && CamOsMutexInit(&gCusAwbLock[eDev]) == CAM_OS_OK && CamOsMutexInit(&gCusAfLock[eDev]) == CAM_OS_OK
+        && _CUS3A_AllocStatsBuf(eDev) == 0)
+#else
     CamOsMutexInit(&gCus3AMutexLock[eDev]);
     CamOsMutexInit(&gCusAeLock[eDev]);
     CamOsMutexInit(&gCusAwbLock[eDev]);
     CamOsMutexInit(&gCusAfLock[eDev]);
 
     if (_CUS3A_AllocStatsBuf(eDev) == 0)
+#endif
     {
         memset(&tAttr, 0, sizeof(CamOsThreadAttrb_t));
         tAttr.nPriority = 95;
