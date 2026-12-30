@@ -2,14 +2,18 @@ IFORD := $(CURDIR)/iford
 IFORD_BASE := $(CURDIR)/infinity6c
 # Files come from iford, then from ifado (or from ifliegen, where that is the closer relative), then from infinity6c
 IFORD_LIKE_IFLIEGEN := libmi_rgn libmi_ive
-iford_dirs = $(IFORD) $(CURDIR)/$(if $(filter $(1),$(IFORD_LIKE_IFLIEGEN)),ifliegen,ifado) $(IFORD_BASE)
+# From iford and ifliegen only
+IFORD_IFLIEGEN := libmi_disp libmi_fb libmi_vdisp
+iford_dirs = $(IFORD) $(CURDIR)/$(if $(filter $(1),$(IFORD_LIKE_IFLIEGEN) $(IFORD_IFLIEGEN)),ifliegen,ifado) \
+	$(if $(filter $(1),$(IFORD_IFLIEGEN)),,$(IFORD_BASE))
 IFORD_DIRS := $(call iford_dirs)
 IFORD_INC := $(CURDIR)/../include/iford
 IFORD_KERNEL := $(addprefix $(CURDIR)/../kernel/,ifado infinity6c)
+iford_interface = $(if $(filter $(1),$(IFORD_IFLIEGEN)),$(CURDIR)/../kernel/ifliegen/interface,$(IFORD_KERNEL:%=%/interface))
 
 IFORD_AUDIO := $(patsubst %,lib%_LINUX,AEC AED AGC ANR APC SRC BF_2MIC BF_4MIC SSL_2MIC SSL_4MIC)
 IFORD_VISION := libMD_LINUX libOD_LINUX libVG_LINUX
-IFORD_LIBS := $(sort $(addprefix libmi_,common sys sensor vif isp scl rgn venc ai ao shadow ipu ive iqserver) \
+IFORD_LIBS := $(sort $(addprefix libmi_,common sys sensor vif isp scl rgn venc ai ao shadow ipu ive iqserver disp fb vdisp vdf dummy) \
 	libcus3a libispalgo libcam_os_wrapper libcam_fs_wrapper $(IFORD_AUDIO) $(IFORD_VISION) libg711 libg726)
 
 IFORD_CFLAGS := -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -mthumb -O2 -ffunction-sections -fdata-sections \
@@ -18,7 +22,7 @@ IFORD_LDFLAGS := -shared -static-libgcc -Wl,--exclude-libs,libgcc.a:libgcc_eh.a 
 
 iford_names = $(sort $(notdir $(foreach d,$(call iford_dirs,$(1)),$(wildcard $(d)/$(1)/*.c))))
 iford_src = $(foreach f,$(filter-out $(IFORD_WITHOUT_$(1)),$(iford_names)),$(firstword $(wildcard $(addsuffix /$(1)/$(f),$(call iford_dirs,$(1))))))
-iford_all = $(foreach l,$(1) $(IFORD_WITH_$(1)),$(call iford_src,$(l)))
+iford_all = $(foreach l,$(1) $(IFORD_WITH_$(1)),$(call iford_src,$(l))) $(IFORD_SRCS_$(1))
 iford_inc = $(foreach l,$(1) $(IFORD_WITH_$(1)),$(foreach d,$(call iford_dirs,$(l)),-I$(d)/$(l)))
 IFORD_WITH_libAPC_LINUX := libANR_LINUX libAGC_LINUX
 $(foreach n,2 4,$(eval IFORD_WITH_libSSL_$(n)MIC_LINUX := libSSL_common))
@@ -46,6 +50,7 @@ IFORD_CFLAGS_libmi_ipu := -I$(IFORD)/libcam_fs_wrapper
 IFORD_CFLAGS_libmi_ive := -fvisibility=hidden $(IFORD_KERNEL:%=-I%/interface/include/debug)
 IFORD_WITHOUT_libmi_ive := ive_check.c ive_device.c ive_memory.c mve_engine.c op_box_avg.c
 IFORD_LIBS_libmi_ive := -lm
+IFORD_SRCS_libmi_fb := $(CURDIR)/../kernel/ifliegen/interface/src/fb/fb_api.c
 IFORD_CFLAGS_libmi_iqserver := -include $(IFORD_INC)/mi_sys.h -DIQSERVER_VENC_CHN_NUM=8
 # These files include the shared files of the same name
 $(OUT)/libmi_iqserver.so: $(addprefix $(IFORD_BASE)/libmi_iqserver/iqserver_,api.c common.c iq.c net_fun.c)
@@ -60,7 +65,7 @@ $(foreach n,2 4,$(eval IFORD_CFLAGS_libBF_$(n)MIC_LINUX += -Wa,--noexecstack -I$
 IFORD_CFLAGS_libAPC_LINUX += -DAGC_SHORT_START
 
 IFORD_FLAGS = $(IFORD_CFLAGS) $(iford_inc) $(IFORD_CFLAGS_$(1)) $(IFORD_DIRS:%=-I%/include) -I$(IFORD_INC) -I$(IFORD_INC)/isp \
-	-I$(IFORD_INC)/isp/iford -I$(IFORD_INC)/ipu/iford $(IFORD_KERNEL:%=-I%/interface/src/$(patsubst libmi_%,%,$(1))) \
+	-I$(IFORD_INC)/isp/iford -I$(IFORD_INC)/ipu/iford $(patsubst %,-I%/src/$(patsubst libmi_%,%,$(1)),$(iford_interface)) \
 	$(foreach d,$(call iford_dirs,$(1)),-fmacro-prefix-map=$(d)/$(1)/=)
 
 define iford_lib
