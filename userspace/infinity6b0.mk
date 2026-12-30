@@ -66,7 +66,8 @@ I6B0_WITHOUT_libispalgo := drv_cam_autofocus.c hal_cam_autofocus.c
 i6b0_src = $(wildcard $(I6B0)/$(1)/*.c) $(filter-out $(addprefix $(I6B0_BASE)/$(1)/,$(notdir \
 	$(wildcard $(I6B0)/$(1)/*.c)) $(I6B0_WITHOUT_$(1))),$(wildcard $(I6B0_BASE)/$(1)/*.c)) \
 	$(if $(filter $(1),$(I6B0_SAME)),$(wildcard $(I6B0_I6C)/$(1)/*.c))
-i6b0_hdr = $(foreach d,$(if $(filter $(1),$(I6B0_SAME)),$(I6B0_I6C)/$(1)) $(I6B0)/$(1) $(I6B0_BASE)/$(1) $(I6B0_BASE)/include $(I6B0_INC),$(wildcard $(d)/*.h))
+i6b0_hdr = $(foreach d,$(if $(filter $(1),$(I6B0_SAME)),$(I6B0_I6C)/$(1)) $(I6B0)/$(1) $(I6B0_BASE)/$(1) $(I6B0)/include $(I6B0_BASE)/include \
+	$(I6B0_BASE)/libcam_*_wrapper $(I6B0_INC),$(wildcard $(d)/*.h))
 
 i6b0_uses = $(foreach l,$(I6B0_LIBS),$(if $(shell grep -l $(1) $(call i6b0_src,$(l)) $(I6B0)/$(l)/*.h \
 	$(I6B0_BASE)/$(l)/*.h 2>/dev/null),$(l)))
@@ -103,8 +104,9 @@ endef
 $(foreach l,$(I6B0_LIBS),$(eval $(call i6b0_lib,$(l))))
 I6B0_FFT_USERS := $(addprefix $(OUT)/,libAEC_LINUX.so libAED_LINUX.so libAPC_LINUX.so libBF_LINUX.so libSSL_LINUX.so)
 $(OUT)/libSRC_LINUX.so $(I6B0_FFT_USERS): $(I6B0_BASE)/libaudio_common/audio_ic.c
+$(OUT)/libSRC_LINUX.so $(I6B0_FFT_USERS): $(wildcard $(I6B0_I6C)/libaudio_common/*.h)
 $(I6B0_FFT_USERS): $(I6B0_FFT)
-$(OUT)/libAEC_LINUX.so: $(I6B0_AEC)
-$(OUT)/libAED_LINUX.so: $(I6B0_AED) $(wildcard $(I6B0_I6C)/libAED_LINUX/*.h $(I6B0)/libAPC_LINUX/*.h $(I6B0_BASE)/libAPC_common/*.h)
+$(OUT)/libAEC_LINUX.so: $(I6B0_AEC) $(wildcard $(I6B0_I6C)/libAEC_LINUX/*.h)
+$(OUT)/libAED_LINUX.so: $(I6B0_AED) $(wildcard $(I6B0_I6C)/libAED_LINUX/*.h $(I6B0_BASE)/libSRC_LINUX/*.h $(I6B0)/libAPC_LINUX/*.h $(I6B0_BASE)/libAPC_common/*.h)
 $(OUT)/libAPC_LINUX.so: $(I6B0_APC) $(wildcard $(I6B0_BASE)/libAPC_common/*.h)
-$(OUT)/libBF_LINUX.so: $(I6B0_BF)
+$(OUT)/libBF_LINUX.so: $(I6B0_BF) $(wildcard $(I6B0_I6C)/libANR_LINUX/*.h $(I6B0_I6C)/libBF_common/*.h)
