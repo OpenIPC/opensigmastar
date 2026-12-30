@@ -1,0 +1,64 @@
+# infinity6e (Pudding: SSC30KD, SSC30KQ, SSC338Q, SSC339G): MI modules from source
+
+I6E := infinity6e
+SS := $(srctree)/drivers/sstar
+
+I6E_MODULES := mi_common mi_sys mi_sensor mi_vif mi_vpe mi_divp mi_shadow mi_rgn mi_venc mi_ai mi_ao mi_ldc mi_mipitx mi_ipu mi_gyro mi_panel mi_cipher mi_alsa mi_vdisp mi_disp
+
+ccflags-y += -I$(src)/$(I6E)/include -I$(src)/$(I6E)/mi_sys -I$(src)/../include/infinity6e \
+	-I$(SS)/include -I$(SS)/include/$(I6E) -I$(SS)/cam_os_wrapper/pub \
+	-Wno-strict-prototypes -Wno-declaration-after-statement
+
+define i6e_module
+obj-m += $(1).o
+$(1)-y := $(patsubst $(src)/%.c,%.o,$(wildcard $(src)/$(I6E)/$(1)/*.c))
+$$(foreach o,$$($(1)-y),$$(eval CFLAGS_$$(notdir $$(o)) += -I$(src)/$(I6E)/$(1)))
+endef
+$(foreach m,$(I6E_MODULES),$(eval $(call i6e_module,$(m))))
+
+I6E_EPTZ := $(patsubst $(src)/%.c,%.o,$(wildcard $(src)/$(I6E)/mi_ldc/eptz/*.c))
+mi_ldc-y += $(I6E_EPTZ)
+$(foreach o,$(I6E_EPTZ),$(eval CFLAGS_$(notdir $(o)) += -I$(src)/$(I6E)/mi_ldc -I$(src)/$(I6E)/mi_ldc/eptz \
+	-march=armv7ve -mfloat-abi=softfp -mfpu=neon -Ofast -fno-tree-slp-vectorize -fno-stack-protector))
+CFLAGS_ldc_split.o += -fno-tree-vectorize
+mi_ldc-y += $(I6E)/mi_ldc/mve/mve.o
+
+MVE := $(I6E)/mi_ldc/mve
+MVE_COBJS := $(addprefix $(MVE)/,mi_mve.o mi_mve_mem_phys.o mi_mve_hw.o mi_mve_alpha_blending.o mi_mve_math.o \
+	mi_mve_memcpy.o mi_mve_ic.o)
+MVE_CXXRESIZE := $(MVE)/mve_mat_pixel_resize.o $(MVE)/mi_mve_resize.o
+MVE_CXXOBJS := $(addprefix $(MVE)/Simd/,SimdBaseReduceGray2x1.o SimdBaseHistogram.o SimdBaseReduceGray2x2.o SimdLib.o \
+	SimdNeonReduceGray2x1.o SimdNeonSquaredDifferenceSum.o SimdNeonDeinterleave.o SimdBaseAbsGradientSaturatedSum.o \
+	SimdNeonMedianFilter.o SimdNeonReduceGray2x2.o SimdBaseOperation.o SimdNeonLbp.o SimdBaseAlphaBlending.o \
+	SimdNeonAlphaBlending.o SimdBaseInterleave.o SimdNeonHistogram.o SimdBaseAbsDifferenceSum.o \
+	SimdNeonAbsGradientSaturatedSum.o SimdNeonStretchGray2x2.o SimdBaseSquaredDifferenceSum.o SimdBaseStretchGray2x2.o \
+	SimdNeonOperation.o SimdBaseCopy.o SimdBaseMedianFilter.o SimdNeonAbsDifferenceSum.o SimdBaseDeinterleave.o \
+	SimdNeonReduceGrayNxN.o SimdNeonInterleave.o)
+MVE_API := MI_MVE_AllocateImage MI_MVE_AllocateBuffer MI_MVE_FreeImage MI_MVE_FreeBuffer MI_MVE_ConfigPadding \
+	MI_MVE_Init MI_MVE_Uninit MI_MVE_AlphaBlending MI_MVE_Resize
+MVE_NEONFLAGS := -mfloat-abi=softfp -mfpu=neon -O3 -ffast-math
+MVE_NONEON := $(addprefix $(MVE)/,mi_mve.o mi_mve_hw.o mi_mve_ic.o)
+$(foreach o,$(MVE_COBJS) $(MVE)/mi_mve_resize.o,$(eval CFLAGS_$(notdir $(o)) += \
+	$(if $(filter $(o),$(MVE_NONEON)),,$(MVE_NEONFLAGS)) -I$(src)/$(MVE) -I$(src)/$(I6E)/mi_ldc))
+CFLAGS_mi_mve_math.o += -ffreestanding
+MVE_CXXFLAGS = $(NOSTDINC_FLAGS) -I$(src)/$(MVE)/compat -I$(src)/$(MVE) -mlittle-endian -mabi=aapcs-linux -mthumb \
+	-mcpu=cortex-a7 -funwind-tables -fno-pic -fno-PIE -fno-common -fno-stack-protector \
+	-ffreestanding -fshort-wchar -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-devirtualize-speculatively -Wall $(MVE_NEONFLAGS)
+quiet_cmd_mve_cxx = C++ [M]  $@
+      cmd_mve_cxx = $(CROSS_COMPILE)g++ -Wp,-MD,$(depfile) $(MVE_CXXFLAGS) -c -o $@ $<
+$(obj)/$(MVE)/%.o: $(src)/$(MVE)/%.cpp FORCE
+	$(call if_changed_dep,mve_cxx)
+quiet_cmd_mve_ld = LD [M]  $@
+      cmd_mve_ld = $(LD) $(ld_flags) -r -o $@ $(filter %.o,$^) && $(OBJCOPY) -w $(addprefix --keep-global-symbol=,$(MVE_API)) $@
+$(obj)/$(MVE)/mve.o: $(addprefix $(obj)/,$(MVE_COBJS) $(MVE_CXXRESIZE) $(MVE_CXXOBJS)) FORCE
+	$(call if_changed,mve_ld)
+targets += $(MVE_COBJS) $(MVE_CXXRESIZE) $(MVE_CXXOBJS) $(MVE)/mve.o
+
+-include $(src)/$(I6E)/mhal.kbuild
+
+# mhal's headers against the list of what the MI modules expect; adds no code
+ifneq ($(I6E_MHAL),)
+I6E_MHAL_IF := $(patsubst $(src)/%.c,%.o,$(wildcard $(src)/$(I6E)/mhal_if/*.c))
+mhal-y += $(I6E_MHAL_IF)
+$(foreach o,$(I6E_MHAL_IF),$(eval CFLAGS_$(notdir $(o)) += $(I6E_MHAL_CFLAGS)))
+endif

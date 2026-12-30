@@ -1,0 +1,83 @@
+/* what mi_gyro and mhal.ko agree on; compiled with the headers of either side */
+
+#include "if_check.h"
+
+static inline void __mhal_if_check(void)
+{
+    CHECK_SIZE(I2C_ARRAY, 4);
+    CHECK_OFF(I2C_ARRAY, reg, 0);
+    CHECK_OFF(I2C_ARRAY, data, 2);
+    CHECK_SIZE(I2C_ARRAY_BURST, 8);
+    CHECK_OFF(I2C_ARRAY_BURST, reg, 0);
+    CHECK_OFF(I2C_ARRAY_BURST, data, 4);
+    CHECK_SIZE(I2C_CPX_ARRAY, 8);
+    CHECK_OFF(I2C_CPX_ARRAY, rw, 0);
+    CHECK_OFF(I2C_CPX_ARRAY, reg, 4);
+    CHECK_OFF(I2C_CPX_ARRAY, data, 6);
+    CHECK_SIZE(I2C_RW, 4);
+    CHECK_ENUM(I2C_RW_R, 0);
+    CHECK_ENUM(I2C_RW_W, 1);
+    CHECK_SIZE(ISP_I2C_FMT, 4);
+    CHECK_ENUM(I2C_FMT_A8D8, 0);
+    CHECK_ENUM(I2C_FMT_A16D8, 1);
+    CHECK_ENUM(I2C_FMT_A8D16, 2);
+    CHECK_ENUM(I2C_FMT_A16D16, 3);
+    CHECK_ENUM(I2C_FMT_END, 4);
+    CHECK_SIZE(ISP_I2C_MODE, 4);
+    CHECK_ENUM(I2C_LEGACY_MODE, 0);
+    CHECK_ENUM(I2C_NORMAL_MODE, 1);
+    CHECK_SIZE(app_i2c_cfg, 16);
+    CHECK_OFF(app_i2c_cfg, mode, 0);
+    CHECK_OFF(app_i2c_cfg, fmt, 4);
+    CHECK_OFF(app_i2c_cfg, speed, 8);
+    CHECK_OFF(app_i2c_cfg, address, 12);
+    CHECK_OFF(app_i2c_cfg, reserved, 14);
+    CHECK_SIZE(i2c_handle_t, 48);
+    CHECK_OFF(i2c_handle_t, version, 0);
+    CHECK_OFF(i2c_handle_t, pdata, 4);
+    CHECK_OFF(i2c_handle_t, nSensorID, 8);
+    CHECK_OFF(i2c_handle_t, i2c_open, 12);
+    CHECK_OFF(i2c_handle_t, i2c_close, 16);
+    CHECK_OFF(i2c_handle_t, i2c_tx, 20);
+    CHECK_OFF(i2c_handle_t, i2c_rx, 24);
+    CHECK_OFF(i2c_handle_t, i2c_array_tx, 28);
+    CHECK_OFF(i2c_handle_t, i2c_burst_tx, 32);
+    CHECK_OFF(i2c_handle_t, i2c_burst_rx, 36);
+    CHECK_OFF(i2c_handle_t, i2c_array_rx, 40);
+    CHECK_OFF(i2c_handle_t, i2c_array_rw, 44);
+    CHECK_SIZE(struct _I2C_ARRAY, 4);
+    CHECK_OFF(struct _I2C_ARRAY, reg, 0);
+    CHECK_OFF(struct _I2C_ARRAY, data, 2);
+    CHECK_SIZE(struct _I2C_ARRAY_BURST, 8);
+    CHECK_OFF(struct _I2C_ARRAY_BURST, reg, 0);
+    CHECK_OFF(struct _I2C_ARRAY_BURST, data, 4);
+    CHECK_SIZE(struct _I2C_CPX_ARRAY, 8);
+    CHECK_OFF(struct _I2C_CPX_ARRAY, rw, 0);
+    CHECK_OFF(struct _I2C_CPX_ARRAY, reg, 4);
+    CHECK_OFF(struct _I2C_CPX_ARRAY, data, 6);
+    CHECK_SIZE(struct _app_i2c_cfg, 16);
+    CHECK_OFF(struct _app_i2c_cfg, mode, 0);
+    CHECK_OFF(struct _app_i2c_cfg, fmt, 4);
+    CHECK_OFF(struct _app_i2c_cfg, speed, 8);
+    CHECK_OFF(struct _app_i2c_cfg, address, 12);
+    CHECK_OFF(struct _app_i2c_cfg, reserved, 14);
+    CHECK_SIZE(struct _i2c_handle_t, 48);
+    CHECK_OFF(struct _i2c_handle_t, version, 0);
+    CHECK_OFF(struct _i2c_handle_t, pdata, 4);
+    CHECK_OFF(struct _i2c_handle_t, nSensorID, 8);
+    CHECK_OFF(struct _i2c_handle_t, i2c_open, 12);
+    CHECK_OFF(struct _i2c_handle_t, i2c_close, 16);
+    CHECK_OFF(struct _i2c_handle_t, i2c_tx, 20);
+    CHECK_OFF(struct _i2c_handle_t, i2c_rx, 24);
+    CHECK_OFF(struct _i2c_handle_t, i2c_array_tx, 28);
+    CHECK_OFF(struct _i2c_handle_t, i2c_burst_tx, 32);
+    CHECK_OFF(struct _i2c_handle_t, i2c_burst_rx, 36);
+    CHECK_OFF(struct _i2c_handle_t, i2c_array_rx, 40);
+    CHECK_OFF(struct _i2c_handle_t, i2c_array_rw, 44);
+    CHECK_SIZE(struct _version_info, 4);
+    CHECK_OFF(struct _version_info, major, 0);
+    CHECK_OFF(struct _version_info, minor, 2);
+    CHECK_SIZE(version_info, 4);
+    CHECK_OFF(version_info, major, 0);
+    CHECK_OFF(version_info, minor, 2);
+}
