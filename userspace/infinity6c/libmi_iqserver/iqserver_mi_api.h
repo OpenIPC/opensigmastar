@@ -24,6 +24,9 @@ MI_S32 MI_SCL_GetOutputPortParam(MI_SCL_DEV DevId, MI_SCL_CHANNEL ChnId, MI_SCL_
                                  MI_SCL_OutPortParam_t *pstOutPortParam);
 MI_S32 MI_SCL_SetOutputPortParam(MI_SCL_DEV DevId, MI_SCL_CHANNEL ChnId, MI_SCL_PORT PortId,
                                  MI_SCL_OutPortParam_t *pstOutPortParam);
+#ifdef CHIP_IFORD
+#define MI_SYS_BindChnPort2 MI_SYS_BindChnPort
+#endif
 MI_S32 MI_SYS_BindChnPort2(MI_U16 u16SocId, MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort_t *pstDstChnPort,
                            MI_U32 u32SrcFrmrate, MI_U32 u32DstFrmrate, MI_SYS_BindType_e eBindType,
                            MI_U32 u32BindParam);

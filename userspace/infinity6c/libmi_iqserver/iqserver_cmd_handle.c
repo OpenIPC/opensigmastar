@@ -20,11 +20,11 @@
 #define RAW_DATA_FILE "/tmp/raw_data.raw"
 #define RAW_INPUT_FPS 30
 
-#pragma GCC visibility push(hidden)
+IQSERVER_LOCAL_BEGIN
 
 CustFunc g_CustFunc = NULL;
 
-#pragma GCC visibility pop
+IQSERVER_LOCAL_END
 
 static pthread_t threadVpeInput;
 static int RawInputThreadExist = 0;
@@ -41,6 +41,11 @@ MI_S32 MI_IQSERVER_DownloadFile(MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 u32CmdLen, M
 
     gettimeofday(&start, NULL);
 
+#ifdef CHIP_IFORD
+    if (pGetBuf->stBuffArray.pBufAddr == NULL)
+        return -1;
+
+#endif
     switch (apiId)
     {
         case E_ISP_XML_DATA:
@@ -57,7 +62,11 @@ MI_S32 MI_IQSERVER_DownloadFile(MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 u32CmdLen, M
                 break;
             }
 
+#ifdef CHIP_IFORD
+            ret = MI_IQSERVER_CheckBuffSize(&pGetBuf->stBuffArray, (data_size + 8 + 31) / 32 * 32);
+#else
             ret = MI_IQSERVER_CheckBuffSize(&pGetBuf->stBuffArray, data_size + 8);
+#endif
             if (ret != -1)
             {
                 pGetBuf->stBuffArray.u32ContentSize = data_size + 8;
@@ -84,9 +93,17 @@ MI_S32 MI_IQSERVER_DownloadFile(MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 u32CmdLen, M
     return ret;
 }
 
+#ifdef CHIP_IFORD
+void *PutVpeRawDataThread(void *args)
+#else
 static void *PutVpeRawDataThread(void *args)
+#endif
 {
+#ifdef CHIP_IFORD
+    MI_S32 ret = 0;
+#else
     MI_S32 ret = -1;
+#endif
     MI_S32 src_fd = -1;
     time_t stTime = 0;
     MI_S32 s32RawSize = 0;
@@ -235,7 +252,11 @@ MI_S32 MI_IQSERVER_PutRawData(void)
     return 0;
 }
 
+#ifdef CHIP_IFORD
+MI_S32 MI_IQSERVER_UploadFile(MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 u32CmdLen)
+#else
 MI_S32 MI_IQSERVER_UploadFile(MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 u32CmdLen, MI_IQSERVER_Buff_t *pGetBuf)
+#endif
 {
     MI_S32 ret = -1;
     MI_U16 data_type = *(MI_U16 *)pCmdBuf->stBuffArray.pBufAddr;
@@ -286,6 +307,13 @@ MI_S32 MI_IQSERVER_ProcessCmd(MI_IQSERVER_CmdHeader_t CmdHeader, MI_IQSERVER_Buf
         pGetBuf->u32Type = E_MI_IQSERVER_BUFF_IQ;
         pGetBuf->stBuffArray.u32ContentSize = 0;
     }
+#ifdef CHIP_IFORD
+    else if (CmdHeader.CmdType == E_MI_IQSERVER_CMD_GET_MODE || CmdHeader.CmdType == E_MI_IQSERVER_CMD_GET_PIC
+             || CmdHeader.CmdType == E_MI_IQSERVER_CMD_GET_API || CmdHeader.CmdType == E_MI_IQSERVER_CMD_DOWNLOAD_FILE)
+    {
+        return -1;
+    }
+#endif
 
     u32Dev = MI_IQSERVER_GetIspDevice();
     u32Chn = MI_IQSERVER_GetIspChannel();
@@ -330,7 +358,11 @@ MI_S32 MI_IQSERVER_ProcessCmd(MI_IQSERVER_CmdHeader_t CmdHeader, MI_IQSERVER_Buf
             ret = MI_IQSERVER_DownloadFile(pCmdData, CmdHeader.CmdLen, pGetBuf);
             break;
         case E_MI_IQSERVER_CMD_UPLOAD_FILE:
+#ifdef CHIP_IFORD
+            ret = MI_IQSERVER_UploadFile(pCmdData, CmdHeader.CmdLen);
+#else
             ret = MI_IQSERVER_UploadFile(pCmdData, CmdHeader.CmdLen, pGetBuf);
+#endif
             break;
         default:
             IQSERVER_WARN("cmd type not support:%d\n", CmdHeader.CmdType);

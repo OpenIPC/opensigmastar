@@ -120,7 +120,12 @@ MI_S32 mst_Set_Sock_Attr(MI_S32 Sock, MI_U32 SndTimeO, MI_U32 RcvTimeO, MI_U32 S
         return -1;
     }
 
+#ifdef CHIP_IFORD
+    if (mst_Set_Sock_KeepAlive(Sock) != 0)
+        return -1;
+#else
     mst_Set_Sock_KeepAlive(Sock);
+#endif
 
     if (SndTimeO && mst_Set_Sock_SendTimeout(Sock, SndTimeO) < 0) ret = -1;
     if (RcvTimeO && mst_Set_Sock_RecvTimeout(Sock, RcvTimeO) < 0) ret = -1;
@@ -150,7 +155,15 @@ MI_S32 mst_Sock_Listen(MI_U32 Ip, MI_U32 Port)
     SockAddr.sin_port = htons(Port);
     SockAddr.sin_addr.s_addr = htonl(INADDR_ANY);
 
+#ifdef CHIP_IFORD
+    if (mst_Set_Sock_ReuseAddr(ListenSock, 1) != 0)
+    {
+        mst_Sock_Close(ListenSock);
+        return -1;
+    }
+#else
     mst_Set_Sock_ReuseAddr(ListenSock, 1);
+#endif
 
     if (bind(ListenSock, (struct sockaddr *)&SockAddr, sizeof(SockAddr)) < 0)
     {
@@ -217,7 +230,12 @@ MI_S32 mst_ListenSockCreate(MI_U32 Ip, MI_U32 Port)
     Sock = mst_Sock_Listen(Ip, Port);
     if (Sock >= 0)
     {
+#ifdef CHIP_IFORD
+        if (mst_Set_Sock_NoDelay(Sock) != 0)
+            return -1;
+#else
         mst_Set_Sock_NoDelay(Sock);
+#endif
         mst_Set_Sock_Attr(Sock, 0, 0, 4096, 4096);
         SleepTime = 1000;
     }
@@ -232,7 +250,15 @@ MI_S32 mst_ConnectSockCreate(const char *Domain, const char *Port)
     Sock = mst_Sock_Connect(Domain, Port);
     if (Sock >= 0)
     {
+#ifdef CHIP_IFORD
+        if (mst_Set_Sock_NoDelay(Sock) != 0)
+        {
+            close(Sock);
+            return -1;
+        }
+#else
         mst_Set_Sock_NoDelay(Sock);
+#endif
         mst_Set_Sock_Attr(Sock, 0, 0, 4096, 4096);
         SleepTime = 10000;
     }
@@ -365,6 +391,7 @@ MI_S32 mst_Sock_Accept(MI_S32 Sock, struct sockaddr *pSockAddr, MI_S32 *pSockAdd
     return ret;
 }
 
+#ifndef CHIP_IFORD
 static inline void mst_File_Close(FILE *fp)
 {
     if (fp != NULL)
@@ -468,6 +495,7 @@ MI_S32 mst_NoBlock_Recv_WriteTo_File(MI_S32 Sock, char *pRcvBuf, MI_S32 BufSize,
 
     return Received;
 }
+#endif
 
 MI_S32 mst_NoBlock_Recv(MI_S32 Sock, char *pRcvBuf, MI_S32 BufSize, MI_S32 RcvSize)
 {
@@ -481,6 +509,11 @@ MI_S32 mst_NoBlock_Recv(MI_S32 Sock, char *pRcvBuf, MI_S32 BufSize, MI_S32 RcvSi
         return -1;
     }
 
+#ifdef CHIP_IFORD
+    if (RcvSize <= 0)
+        return -1;
+
+#endif
     TotalSize = (RcvSize <= 0) ? BufSize : RcvSize;
 
     while (Received < TotalSize)

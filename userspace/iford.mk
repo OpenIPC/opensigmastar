@@ -45,9 +45,9 @@ IFORD_LIBS_libispalgo := -lm
 IFORD_CFLAGS_libmi_ipu := -I$(IFORD)/libcam_fs_wrapper
 IFORD_CFLAGS_libmi_ive := -fvisibility=hidden
 IFORD_LIBS_libmi_ive := -lm
-IFORD_CFLAGS_libmi_iqserver := -include $(IFORD_INC)/mi_sys.h -DIQSERVER_CHIP='"IFORD"' -DIQSERVER_CHIP_ID=ID_CHIP_IFORD -DIQSERVER_VENC_CHN_NUM=8
+IFORD_CFLAGS_libmi_iqserver := -include $(IFORD_INC)/mi_sys.h -DIQSERVER_VENC_CHN_NUM=8
 # These files include the shared files of the same name
-$(OUT)/libmi_iqserver.so: $(addprefix $(IFORD_BASE)/libmi_iqserver/iqserver_,api.c common.c iq.c)
+$(OUT)/libmi_iqserver.so: $(addprefix $(IFORD_BASE)/libmi_iqserver/iqserver_,api.c common.c iq.c net_fun.c)
 IFORD_CFLAGS_libmi_isp := -I$(IFORD)/libcam_fs_wrapper $(IFORD_DIRS:%=-I%/libcus3a) \
 	-DENABLE_EARLY_AWB_DONE -DID_API_CUS_EARLY_AWB_DONE=ID_API_CUS_ERALY_AWB_DONE
 
