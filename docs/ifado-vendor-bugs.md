@@ -390,7 +390,7 @@ Locations are relative to `kernel/ifado/`.
 
 | Class | Status | Location | Problem | Note |
 |---|---|---|---|---|
-| A | fixed | `impl/ive/mi_ive_impl.c` | The 24 operations that the engine has no hardware for return success and leave the output as it was. | they return NOT_SUPPORT now |
+| A | fixed | `impl/ive/mi_ive_impl.c` | The 24 operations that the engine has no hardware for return success and leave the output as it was. | they return NOT_SUPPORT now: Filter, CSC, FilterAndCSC, Sobel, MagAndAng, Dilate, Erode, Integ, Hist, 16To8Bit, OrdStatFilter, Map, Ncc, Ccl, Gmm, Lbp, Resize, Bernsen, AdpThresh, Bat, MatrixTransform, ImageDot, AlphaBlending and Bgblur |
 | A | fixed | `interface/src/ive/ive_ioctl.c`, `impl/ive/mi_ive_impl.c` | The channel number from the application is used as an index in every call without a check. |  |
 | A | fixed | `impl/ive/mi_ive_impl.c`, destroy | The first request of the queue is removed, which may belong to another channel, while the channel's own one can stay behind and point to freed memory. |  |
 | B | fixed | `impl/ive/mi_ive_impl.c`, create | Two callers can get the same channel; errors of the clock and of the debug memory are not handled. |  |
