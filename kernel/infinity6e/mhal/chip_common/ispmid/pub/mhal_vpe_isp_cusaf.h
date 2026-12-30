@@ -1,0 +1,16 @@
+#ifndef _CHIP_COMMON_ISPMID_PUB_MHAL_VPE_ISP_CUSAF_H_
+#define _CHIP_COMMON_ISPMID_PUB_MHAL_VPE_ISP_CUSAF_H_
+
+
+typedef enum
+{
+    E_MHAL_ISP_CH0_FRAME_START = 0,
+    E_MHAL_ISP_CH1_FRAME_START = 1,
+    E_MHAL_ISP_CH0_FRAME_DONE = 2,
+    E_MHAL_ISP_CH1_FRAME_DONE = 3,
+    E_MHAL_ISP_AF_STATIS_DONE = 4,
+} MHalIspIrqID_e;
+
+typedef void (*MHalIspCallback_fp)(void *);
+
+#endif
