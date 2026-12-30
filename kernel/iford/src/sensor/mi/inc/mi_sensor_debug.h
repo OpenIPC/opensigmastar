@@ -29,4 +29,6 @@ MI_S32 MI_SENSOR_DEBUG_GetCsiInfo(void *m);
 
 MI_S32 MI_SENSOR_DEBUG_GetSensorInfo(void *m);
 
+MI_S32 MI_SENSOR_DEBUG_IrControl(MI_U32 u32SnrPad, void *m);
+
 #endif

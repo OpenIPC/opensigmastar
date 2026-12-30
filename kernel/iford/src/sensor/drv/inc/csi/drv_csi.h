@@ -106,6 +106,14 @@ typedef struct
     u16 u16Vblank;
 } CsiPatGenCfg_t;
 
+struct Csi_Datalane_status_s
+{
+    u16 u16Status[8];
+    u8 u8LaneCnt;
+};
+
+typedef struct Csi_Datalane_status_s Csi_Datalane_status_t;
+
 int DRV_CSI_SetClk(u32 usmipi_pad, u32 clk);
 
 void DRV_CSI_SetClkPreRate(u32 usmipi_pad, u32 clk);
@@ -156,7 +164,7 @@ s32 DRV_CSI_ClkInit(u32 u32SnrClkId);
 
 s32 DRV_CSI_ClkSetRate(u32 u32SnrClkId, u32 u32Rate);
 
-s32 DRV_CSI_ClkGetNodeRate(u32 u32SnrClkId, u32 *pu32Rate);
+s32 DRV_CSI_ClkGetNodeRate(u32 u32SnrClkId, u32 *pu32Rate, void *m);
 
 s32 DRV_CSI_ClkEnable(u32 u32SnrClkId);
 
@@ -168,9 +176,9 @@ u32 DRV_CSI_CLK_GetRateByIdx(u32 u32SnrClkId, u32 idx);
 
 u32 DRV_CSI_CLK_GetClkDfs(u32 u32SnrClkId, u8 *u8ExtClkNumerator, u8 *u8ExtClkDenominator);
 
-int DRV_CSI_Init(void);
+int DRV_CSI_Init(u32 usmipi_pad);
 
-int DRV_CSI_Deinit(void);
+int DRV_CSI_Uninit(u32 usmipi_pad);
 
 void DRV_CSI_SetClkDivMac(u32 usmipi_pad, CsiClkDiv_e csi_mac_div, u32 gate, u32 inv);
 
@@ -184,10 +192,26 @@ s32 DRV_CSI_ClkGetRate(u32 u32SnrClkId, u32 *u32Rate);
 
 s32 DRV_CSI_CLKGetCurrentIdx(u32 u32SnrClkId);
 
-int DRV_CSI_MODULE_Init(void);
+void DRV_CSI_SetPreSet(u32 usmipi_pad);
 
-void DRV_CSI_MODULE_Deinit(void);
+void DRV_CSI_DbgSetRecvSize(u32 usmipi_pad, u32 uImgW, u32 uImgH);
 
-void DRV_CSI_ISR(int irq);
+void DrvCsiDeInitBank(void);
+
+void DrvCsiInitBank(u32 u32IoPhyBase);
+
+void Csi_ISR(void);
+
+unsigned int Get1LaneGroupNum(void);
+
+unsigned int Get2LaneGroupNum(void);
+
+unsigned int Get4LaneGroupNum(void);
+
+unsigned int GetCsiMaxSensorNum(void);
+
+u32 *GetAnaLaneSwap(unsigned int num);
+
+u32 *GetAnaPnSwap(unsigned int num);
 
 #endif

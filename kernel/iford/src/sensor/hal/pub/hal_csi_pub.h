@@ -22,6 +22,10 @@ void HalCsiMacSoftwareReset(u32 id, CsiOnOff_e csi_on_off);
 
 void HalCsiAtopPdCh(u32 id, u8 nEn);
 
+void HalCsiAtopPdSel(u32 id, u8 nLaneMode, u8 nSensorLane);
+
+void HalCsiAnaGetDatalaneStatus(u32 usmipi_pad, Csi_Datalane_status_t *pCfg);
+
 void HalCsiMacClearRptInt(u32 usmipi_pad, u32 clear);
 
 u32 HalCsiMacRptIntMaskGet(u32 usmipi_pad);
@@ -44,9 +48,9 @@ u8 HalCsiGetLaneNum(u32 nSNRPadID);
 
 s32 HalCsiConvertCsiClk(u32 nClk, u32 *eClk);
 
-int HalCsiRegInit(void);
+void HalCsiRegInit(u32 usmipi_pad);
 
-void HalCsiRegUninit(void);
+void HalCsiRegUninit(u32 usmipi_pad);
 
 u32 HalCSISetAnaLaneSwap(u32 usmipi_pad, u32 lane_num, unsigned char *swap);
 
@@ -73,8 +77,6 @@ void HalCsiMacMaskErrorInt(u32 usmipi_pad, u32 mask);
 void HalCsiMacForceErrorInt(u32 usmipi_pad, u32 clear);
 
 void HalCsiMipiRx22Sel(u32 usmipi_pad, u8 nNum);
-
-void HalCsiMipiSelRxClk(void);
 
 void HalCsiSetLaneNum(u32 nSNRPadID, u8 nLaneNum);
 

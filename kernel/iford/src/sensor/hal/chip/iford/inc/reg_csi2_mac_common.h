@@ -210,7 +210,7 @@ typedef struct
     unsigned int reg_phy_int_src1 : 10;
     unsigned int : 22;
     unsigned int reg_phy_int_raw_src1 : 10;
-    unsigned int : 16;
+    unsigned int : 22;
     union raw_type raw_type_u __attribute__((aligned(1)));
     unsigned int : 16;
     unsigned int reg_lef_fix_num : 7;

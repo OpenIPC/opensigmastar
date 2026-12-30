@@ -23,22 +23,22 @@ typedef struct
 
 typedef enum
 {
-    E_SNR_PADMODE_SR0_PAR = 0,
-    E_SNR_PADMODE_SR0_PAR_RST = 1,
-    E_SNR_PADMODE_SR0_PAR_PDN = 2,
-    E_SNR_PADMODE_SR0_PAR_MCLK = 3,
-    E_SNR_PADMODE_SR0_MIPI = 4,
-    E_SNR_PADMODE_SR0_MIPI_RST = 5,
-    E_SNR_PADMODE_SR0_MIPI_PDN = 6,
-    E_SNR_PADMODE_SR0_MIPI_MCLK = 7,
-    E_SNR_PADMODE_SR2_MIPI = 8,
-    E_SNR_PADMODE_SR2_MIPI_RST = 9,
-    E_SNR_PADMODE_SR2_MIPI_PDN = 10,
-    E_SNR_PADMODE_SR2_MIPI_MCLK = 11,
-    E_SNR_PADMODE_MAX = 12,
+    E_SNR_PADMODE_SR0_MIPI = 0,
+    E_SNR_PADMODE_SR0_MIPI_RST = 1,
+    E_SNR_PADMODE_SR0_MIPI_PDN = 2,
+    E_SNR_PADMODE_SR0_MIPI_MCLK = 3,
+    E_SNR_PADMODE_SR2_MIPI = 4,
+    E_SNR_PADMODE_SR2_MIPI_RST = 5,
+    E_SNR_PADMODE_SR2_MIPI_PDN = 6,
+    E_SNR_PADMODE_SR2_MIPI_MCLK = 7,
+    E_SNR_PADMODE_MAX = 8,
 } SnrPadMode_e;
 
 extern SnrPadConfig_t SnrPadModeAttr[E_SNR_PADMODE_MAX];
+
+extern u32 g_au32DaulSnrBindSelect[2];
+
+extern DualSnrPwmConfig_t g_asDualSnrPWMConfig[E_SNR_DUALSNR_RT_PWM_MAX];
 
 extern u32 SnrMclkSupport37125[3];
 
@@ -49,6 +49,8 @@ extern s32 SnrPdnGpio[3];
 extern u32 SnrRstPol[3];
 
 extern u32 SnrPdnPol[3];
+
+void *HalSnrGetHandle(SnrHandleId_e nHandleId);
 
 int HalSnrShowInfo(void *m);
 

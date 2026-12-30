@@ -69,17 +69,15 @@ s32 HalSnrSetRst(u32 nSNRPadID, u32 eBusType, u32 OnOff);
 
 s32 HalSnrSetPdwn(u32 nSNRPadID, u32 eBusType, u32 OnOff);
 
-s32 HalSnrSetRstGpio(u32 nSNRPadID, s32 nGpio);
+u8 HalSnrGetDualSnrPad(u8 *SnrPad0, u8 *SnrPad1);
 
-s32 HalSnrSetPdnGpio(u32 nSNRPadID, s32 nGpio);
+u8 HalSnrGetDualSnrConfig(SnrDualSnrPwmConfig_e nConfig);
 
-s32 HalSnrSetRstPolMode(u32 nSNRPadID, u32 nPol);
+s32 HalSnrGetDevIdBySnrPadId(u32 nSNRPadID, u32 *DevID);
 
-s32 HalSnrSetPdnPolMode(u32 nSNRPadID, u32 nPol);
+s32 HalSnrGetChnBySnrPadId(u32 nSNRPadID, u32 *nVifDev);
 
-s32 HalSnrGetGroupIdBySnrPadId(u32 nSNRPadID, u32 *group);
-
-s32 HalSnrSetGroupIdBySnrPadId(u32 nSNRPadID, u32 group);
+s32 HalSnrGetSnrPadIdByGroupId(u32 group, u32 *nSNRPadID);
 
 void HalSnrSetVifPclkSource(u32 nSNRPadID, SnrPclk_e eClk, u8 inverse, u8 gating);
 

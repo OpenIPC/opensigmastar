@@ -1,7 +1,6 @@
 #ifndef _IMPL_SENSOR_HAL_CHIP_IFORD_INC_REG_BLOCK_H_
 #define _IMPL_SENSOR_HAL_CHIP_IFORD_INC_REG_BLOCK_H_
 
-
 typedef struct
 {
     unsigned int : 32;

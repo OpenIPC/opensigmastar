@@ -3,6 +3,7 @@
 
 #include "sensor/drv_sensor_earlyinit_datatype.h"
 #include "sensor/drv_ss_cus_sensor.h"
+#include "sensor/drv_ss_cus_vcm.h"
 #include "mhal_common.h"
 #include "../../../mi/inc/mi_syscfg_sensor_datatype.h"
 #include "cam_os_wrapper.h"
@@ -291,23 +292,19 @@ MI_S32 DRV_SENSOR_IF_Release(MI_U32 nSNRPadID);
 
 MI_S32 DRV_SENSOR_IF_Exist(MI_U32 nSNRPadID);
 
-MI_S32 DRV_SENSOR_IF_Enable(MI_U32 nSNRPadID);
+MI_S32 DRV_SENSOR_IF_Init(MI_U32 nSNRPadID);
 
-MI_S32 DRV_SENSOR_IF_Disable(MI_U32 nSNRPadID);
+MI_S32 DRV_SENSOR_IF_DeInit(MI_U32 nSNRPadID);
 
 MI_S32 DRV_SENSOR_IF_Suspend(MI_U32 nSNRPadID);
 
 MI_S32 DRV_SENSOR_IF_Resume(MI_U32 nSNRPadID, MI_BOOL bReOpen);
 
-MI_S32 DRV_SENSOR_IF_ResumeEarly(void);
-
 MI_S32 DRV_SENSOR_IF_EarlyInitSync(MI_U32 nSNRPadID);
 
 MI_S32 DRV_SENSOR_IF_EarlyInitStreamOn(MI_U32 nSNRPadID);
 
-int DRV_SENSOR_IF_SetVifSetIoPad(u32 nSNRPadID, CUS_SENIF_BUS eBusType, u32 nPara);
-
-s32 DRV_SENSOR_IF_SetSensorMCLK(u32 nSNRPadID, u8 bONOFF, CUS_MCLK_FREQ eMclk);
+int _DRV_SENSOR_IF_SetVifSetIoPad(u32 nSNRPadID, CUS_SENIF_BUS eBusType, u32 nPara);
 
 MI_S32 DRV_SENSOR_IF_ExSensorConvertMclk(MI_U32 mclk);
 
@@ -395,12 +392,6 @@ int DRV_SENSOR_IF_Dev2SnrPadId(u8 nVifGroup, u8 nVifDev, u8 *nSnrPad, u8 *nPlane
 
 int DRV_SENSOR_IF_SnrPad2GroupId(u8 u8SNRPadID, u8 *u8GroupID, u8 *u8PlaneID);
 
-u32 DRV_SENSOR_IF_GetGroupIdBySnrPadId(u32 nSNRPadID);
-
-s32 DRV_SENSOR_IF_SetGroupIdBySnrPadId(u32 nSNRPadID, u32 nGroupID);
-
-s32 DRV_SENSOR_IF_SetPhyPadBySnrId(u32 nSNRPadID, u32 nPhyPadID);
-
 void _DRV_SENSOR_IF_Register_CallBack(vif_to_sensorif_callback_t callback);
 
 void _DRV_SENSOR_IF_UnRegister_CallBack(void);
@@ -420,5 +411,23 @@ s32 DRV_SENSOR_ClkDisable(u32 u32ClkHanlerID);
 s32 DRV_SENSOR_ClkSetRate(u32 u32ClkHanlerID, u32 u32Rate);
 
 s32 DRV_SENSOR_ClkDeInit(void);
+
+MI_S32 DRV_SENSOR_IF_IrControl(MI_U32 nSNRPadID, CUS_SNR_IR_Attr_t *pstIrCfg);
+
+void DRV_SENSOR_IF_FrameStartNotify(MI_U32 ch, void *pData);
+
+MI_S32 DRV_SENSOR_IF_SetISPConverStatus(MI_U32 nChn, MI_BOOL bStable);
+
+u32 DRV_SENSOR_IF_GetDevIdBySnrPadId(u32 nSNRPadID);
+
+MI_S32 DRV_SENSOR_IF_RegisterVcmDriver(MI_U32 nSNRPadID, VcmInitHandle pfnVcmInitHandle);
+
+MI_S32 DRV_SENSOR_IF_ReleaseVcmDriver(MI_U32 nSNRPadID);
+
+MI_S32 DRV_SENSOR_IF_VcmSetPos(MI_U32 nChn, MI_U32 pos);
+
+MI_S32 DRV_SENSOR_IF_VcmGetCurPos(MI_U32 nChn, MI_U32 *cur_pos);
+
+MI_S32 DRV_SENSOR_IF_VcmGetMinMaxPos(MI_U32 nChn, MI_U32 *min_pos, MI_U32 *max_pos);
 
 #endif

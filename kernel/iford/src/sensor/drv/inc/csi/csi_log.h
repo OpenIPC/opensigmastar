@@ -4,13 +4,6 @@
 
 #define CSI_LOG_ERR 0x2
 
-#define CSI_MSG(level, fmt, arg...) \
-    do \
-    { \
-        if (CsiLogGetEn() & (level)) \
-            CamOsPrintf(fmt, ##arg); \
-    } while (0)
-
 void CsiLogSetEn(int id, int en);
 
 unsigned int CsiLogGetEn(void);

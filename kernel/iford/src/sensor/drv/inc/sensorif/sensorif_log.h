@@ -8,13 +8,6 @@
 #define SNR_LOG_WRN 0x4
 #define SNR_LOG_DBG 0x8
 
-#define SNR_LOG(level, fmt, arg...) \
-    do \
-    { \
-        if (SNRIFLogGetEn() & (level)) \
-            CamOsPrintf(fmt, ##arg); \
-    } while (0)
-
 void SNRIFLogSetEn(int id, int en);
 
 unsigned int SNRIFLogGetEn(void);

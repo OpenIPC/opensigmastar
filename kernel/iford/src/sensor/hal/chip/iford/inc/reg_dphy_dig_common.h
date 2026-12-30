@@ -1,7 +1,6 @@
 #ifndef _IMPL_SENSOR_HAL_CHIP_IFORD_INC_REG_DPHY_DIG_COMMON_H_
 #define _IMPL_SENSOR_HAL_CHIP_IFORD_INC_REG_DPHY_DIG_COMMON_H_
 
-
 typedef struct
 {
     unsigned int reg_sc_hw_func_en : 1;

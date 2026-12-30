@@ -1,7 +1,6 @@
 #ifndef _IMPL_SENSOR_HAL_CHIP_IFORD_INC_REG_ISP_VIF_H_
 #define _IMPL_SENSOR_HAL_CHIP_IFORD_INC_REG_ISP_VIF_H_
 
-
 typedef struct
 {
     unsigned int reg_vif_ch0_sensor_sw_rstz : 1;

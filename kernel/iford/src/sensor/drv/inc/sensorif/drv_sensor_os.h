@@ -5,6 +5,8 @@
 
 int SensorOfPropertyReadU32(const char *propname, u32 *out_value);
 
+int SensorOfPropertyReadU32Array(const char *propname, u32 *out_values, u32 u32Size);
+
 void *sensorif_module_get_dev(void);
 
 void SensorWARN_ON(void);
