@@ -1,0 +1,31 @@
+# infinity6b0 (SSC333, SSC335, SSC337 and the DE variants): mhal and the MI modules from source (SigmaStar's 2020-10-22 Infinity6B0 set)
+
+I6B0 := infinity6b0
+SS := $(srctree)/drivers/sstar
+
+I6B0_MODULES ?= mi_common mi_sys mi_sensor mi_rgn mi_shadow mi_divp mi_vif mi_vpe mi_venc mi_ao mi_ai
+
+ccflags-y += -I$(src)/$(I6B0)/include -I$(src)/$(I6B0)/mi_sys -I$(src)/../include/$(I6B0) \
+	-I$(SS)/include -I$(SS)/include/$(I6B0) -I$(SS)/cam_os_wrapper/pub \
+	-Wno-strict-prototypes -Wno-declaration-after-statement
+
+define i6b0_module
+obj-m += $(1).o
+$(1)-y := $(patsubst $(src)/%.c,%.o,$(wildcard $(src)/$(I6B0)/$(1)/*.c))
+$$(foreach o,$$($(1)-y),$$(eval CFLAGS_$$(notdir $$(o)) += -I$(src)/$(I6B0)/$(1)))
+endef
+$(foreach m,$(I6B0_MODULES),$(eval $(call i6b0_module,$(m))))
+
+# mhal: every other module of the set needs it
+ifeq ($(I6B0_NO_MHAL),)
+I6B0_MHAL := $(I6B0)/mhal
+I6B0_MHAL_SRC := $(patsubst $(src)/%.c,%.o,$(shell find $(src)/$(I6B0_MHAL) -name '*.c' 2>/dev/null | LC_ALL=C sort))
+I6B0_MHAL_CFLAGS := -I$(src)/$(I6B0_MHAL)/sensordriver -I$(src)/$(I6B0_MHAL) -I$(src)/$(I6B0_MHAL)/include \
+	-idirafter $(srctree)/include/asm-generic -fno-tree-loop-distribute-patterns -fno-aggressive-loop-optimizations \
+	-Wno-parentheses -Wno-int-conversion -Wno-discarded-qualifiers -Wno-unused-variable -Wno-incompatible-pointer-types
+$(foreach o,$(I6B0_MHAL_SRC),$(eval CFLAGS_$(notdir $(o)) += $(I6B0_MHAL_CFLAGS)))
+$(foreach o,$(filter-out %/chip_common/module.o,$(I6B0_MHAL_SRC)),$(eval CFLAGS_$(notdir $(o)) += -include $(src)/$(I6B0_MHAL)/builtin.h))
+CFLAGS_venc_drv_neon.o += -mfloat-abi=softfp -mfpu=neon -ffreestanding
+obj-m += mhal.o
+mhal-y := $(I6B0_MHAL_SRC)
+endif
