@@ -74,19 +74,20 @@ Command 12807 reads the HDR fusion type.
 ## Linux beside an RTOS
 
 SigmaStar can run an RTOS with the drivers next to Linux. Such a driver cannot read
-the memory of a Linux process, so the libraries `libmi_ipu`, `libmi_rgn`,
-`libmi_sensor`, `libmi_vif` and `libmi_venc` ask `mi.ko` once where it runs and
-then pass data through a physical buffer. `MI_IPU_CancelInvoke` returns an error
-there.
+the memory of a Linux process, so the libraries `libmi_ipu`, `libmi_isp`,
+`libmi_rgn`, `libmi_sensor`, `libmi_vif` and `libmi_venc` ask `mi.ko` once where
+it runs and then pass data through a physical buffer. `MI_IPU_CancelInvoke`
+returns an error there. `libmi_isp` also leaves exposure, white balance and focus
+to the driver then, with commands that our `mi.ko` does not have.
 
 Our `mi.ko` runs on Linux alone and always says so. This part of the libraries is
 only for a `mi.ko` that works with an RTOS, and it was tested only against a
-simulated driver. `libmi_isp` does not have it.
+simulated driver.
 
 ## Bugs fixed
 
 SigmaStar's module has many bugs. [ifado-vendor-bugs.md](ifado-vendor-bugs.md)
-lists what was found. 390 entries are fixed, five are open. Among the fixed
+lists what was found. 395 entries are fixed, five are open. Among the fixed
 ones:
 
 - wrong arguments from an application could write over kernel memory or stop
@@ -228,9 +229,8 @@ printed, and pixel formats, which have one name in all files.
 - **SigmaStar's `libmi_sys` and `libmi_ipu`** on our module: streams, sound,
   regions and IPU give the same results as ours.
 - **`libmi_iqserver` over USB:** 60,000 random commands, also split, too short and too
-  long, give the same answers as SigmaStar's library for Iford. The known exception is
-  the image resolution answer: it lacks the last word, the HDR exposure mask. No real
-  USB port and no tuning tool was used.
+  long, give the same answers as SigmaStar's library for Iford. No real USB port and no
+  tuning tool was used.
 - **Unloading:** load, stream, unload five times; `kill -9` of a streaming process
   with `rmmod` right after it; an encoder that never finishes. The module refuses
   with "busy" or unloads, nothing is left in `/dev` and `/proc`, and the next load
