@@ -1,0 +1,91 @@
+#ifndef _MHAL_CHIP_COMMON_VIF_HAL_INFINITY6B0_INC_ARCH_INFINITY6B0_REG_ISP_WDMA_H_
+#define _MHAL_CHIP_COMMON_VIF_HAL_INFINITY6B0_INC_ARCH_INFINITY6B0_REG_ISP_WDMA_H_
+
+
+typedef struct
+{
+    unsigned int reg_isp_wdma_en : 1;
+    unsigned int : 2;
+    unsigned int reg_isp_wdma_wbe_mask : 1;
+    unsigned int reg_isp_wdma_auto : 1;
+    unsigned int : 2;
+    unsigned int reg_isp_wdma_wreq_hpri_set : 1;
+    unsigned int reg_isp_wdma_mode : 4;
+    unsigned int reg_isp_wdma_miu_sel : 2;
+    unsigned int : 1;
+    unsigned int reg_isp_wdma_wreq_rst : 1;
+    unsigned int : 16;
+    unsigned int reg_isp_wdma_pitch : 13;
+    unsigned int : 19;
+    unsigned int reg_isp_wdma_irqlinex : 13;
+    unsigned int : 19;
+    unsigned int reg_isp_wdma_fidx : 1;
+    unsigned int : 3;
+    unsigned int reg_isp_wdma_fidx_md : 1;
+    unsigned int : 3;
+    unsigned int reg_roll_wlcnt_th : 2;
+    unsigned int : 22;
+    unsigned int reg_isp_wdma_width_m1 : 16;
+    unsigned int : 16;
+    unsigned int reg_isp_wdma_height_m1 : 13;
+    unsigned int : 2;
+    unsigned int reg_isp_wdma_height_en : 1;
+    unsigned int : 16;
+    unsigned int reg_isp_wdma_w_limit_adr : 16;
+    unsigned int : 16;
+    unsigned int reg_isp_wdma_w_limit_adr_1 : 11;
+    unsigned int : 4;
+    unsigned int reg_isp_wdma_w_limit_en : 1;
+    unsigned int : 16;
+    unsigned int reg_isp_wdma_base0 : 16;
+    unsigned int : 16;
+    unsigned int reg_isp_wdma_base0_1 : 11;
+    unsigned int : 21;
+    unsigned int reg_isp_wdma_vsline : 16;
+    unsigned int : 16;
+    unsigned int reg_isp_wdma_irqlinex2 : 13;
+    unsigned int : 19;
+    unsigned int reg_isp_wdma_wreq_thrd : 7;
+    unsigned int reg_isp_wdma_wreq_hpri : 5;
+    unsigned int : 20;
+    unsigned int reg_isp_wdma_wreq_max : 8;
+    unsigned int : 24;
+    unsigned int reg_isp_wdma_base1 : 16;
+    unsigned int : 16;
+    unsigned int reg_isp_wdma_base1_1 : 11;
+    unsigned int : 21;
+    unsigned int reg_isp_wdma_trigger : 1;
+    unsigned int reg_isp_wdma_trigger_mode : 1;
+    unsigned int : 6;
+    unsigned int reg_isp_wdma_align_en : 1;
+    unsigned int : 23;
+    unsigned int reg_isp_wdma_msb_align : 1;
+    unsigned int : 3;
+    unsigned int reg_isp_wdma_lsb_shift : 4;
+    unsigned int : 24;
+    unsigned int reg_isp_wdma_dummy : 16;
+    unsigned int : 16;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int reg_isp_wdma_eof_read : 1;
+    unsigned int : 7;
+    unsigned int reg_isp_wdma_lb_full_read : 1;
+    unsigned int : 6;
+    unsigned int reg_isp_wdma_status_clr : 1;
+    unsigned int : 16;
+    unsigned int reg_mreq_always_active : 1;
+    unsigned int reg_mreq_force_off : 1;
+    unsigned int reg_mreq_wdma_mode : 1;
+    unsigned int : 29;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+    unsigned int : 32;
+} infinity6b0_reg_isp_wdma;
+
+#endif

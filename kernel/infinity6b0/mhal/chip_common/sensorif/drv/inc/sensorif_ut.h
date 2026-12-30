@@ -1,0 +1,7 @@
+#ifndef _MHAL_CHIP_COMMON_SENSORIF_DRV_INC_SENSORIF_UT_H_
+#define _MHAL_CHIP_COMMON_SENSORIF_DRV_INC_SENSORIF_UT_H_
+
+
+void DrvSensorIfUt(const char *pCmdStr);
+
+#endif
