@@ -1,0 +1,70 @@
+IFORD := $(CURDIR)/iford
+IFORD_BASE := $(CURDIR)/infinity6c
+# Iford and Ifado are of one generation: files come from iford, then ifado, then infinity6c
+IFORD_DIRS := $(IFORD) $(CURDIR)/ifado $(IFORD_BASE)
+IFORD_INC := $(CURDIR)/../include/iford
+IFORD_KERNEL := $(CURDIR)/../kernel/ifado
+
+IFORD_AUDIO := $(patsubst %,lib%_LINUX,AEC AED AGC ANR APC SRC BF_2MIC BF_4MIC SSL_2MIC SSL_4MIC)
+IFORD_VISION := libMD_LINUX libOD_LINUX libVG_LINUX
+IFORD_LIBS := $(sort $(addprefix libmi_,common sys sensor vif isp scl rgn venc ai ao shadow ipu ive iqserver) \
+	libcus3a libispalgo libcam_os_wrapper libcam_fs_wrapper $(IFORD_AUDIO) $(IFORD_VISION) libg711 libg726)
+
+IFORD_CFLAGS := -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -mthumb -O2 -ffunction-sections -fdata-sections \
+	-fPIC -DPIC -Wall -D_GNU_SOURCE -DCAM_OS_LINUX_USER -DCHIP_IFADO -DCHIP_IFORD
+IFORD_LDFLAGS := -shared -static-libgcc -Wl,--exclude-libs,libgcc.a:libgcc_eh.a -Wl,--hash-style=gnu -Wl,--gc-sections
+
+iford_names = $(sort $(notdir $(wildcard $(IFORD_DIRS:%=%/$(1)/*.c))))
+iford_src = $(foreach f,$(filter-out $(IFORD_WITHOUT_$(1)),$(iford_names)),$(firstword $(wildcard $(IFORD_DIRS:%=%/$(1)/$(f)))))
+iford_all = $(foreach l,$(1) $(IFORD_WITH_$(1)),$(call iford_src,$(l)))
+iford_inc = $(foreach l,$(1) $(IFORD_WITH_$(1)),$(IFORD_DIRS:%=-I%/$(l)))
+IFORD_WITH_libAPC_LINUX := libANR_LINUX libAGC_LINUX
+$(foreach n,2 4,$(eval IFORD_WITH_libSSL_$(n)MIC_LINUX := libSSL_common))
+$(foreach n,2 4,$(eval IFORD_WITH_libBF_$(n)MIC_LINUX := libBF_common))
+$(foreach l,$(IFORD_AUDIO),$(eval IFORD_WITH_$(l) += libaudio_common))
+iford_uses = $(filter-out $(2),$(sort $(notdir $(patsubst %/,%,$(dir $(shell grep -l $(1) $(foreach l,$(IFORD_LIBS),$(call iford_src,$(l)))))))))
+iford_needs = $(foreach l,$(1),$(eval IFORD_DEPS_$(l) += $(2)))
+
+all: $(IFORD_LIBS)
+
+$(call iford_needs,$(filter-out libmi_sys libmi_common,$(filter libmi_% libcus3a,$(IFORD_LIBS))) $(IFORD_VISION),libmi_sys)
+$(call iford_needs,libOD_LINUX libVG_LINUX,libmi_ive)
+$(call iford_needs,$(call iford_uses,'MI_COMMON_\|mi_print.h\|mi_syscall.h',libmi_common),libmi_common)
+$(call iford_needs,$(call iford_uses,'CamOs[A-Z]\|mi_syscall.h',libcam_os_wrapper),libcam_os_wrapper)
+$(call iford_needs,libmi_ipu,libcam_fs_wrapper)
+
+IFORD_CFLAGS_libcam_os_wrapper := -Wno-sync-nand -funwind-tables -fstack-protector -DSIGMASTAR_MODULE_VERSION=OpenIPC
+IFORD_CFLAGS_libcam_fs_wrapper := -fstack-protector -iquote $(IFORD_BASE)/libcam_os_wrapper \
+	-DSIGMASTAR_MODULE_VERSION=OpenIPC
+IFORD_CFLAGS_libispalgo := -O3 $(IFORD_DIRS:%=-I%/libcus3a) \
+	-include $(IFORD_INC)/mi_common_datatype.h $(addprefix -include $(IFORD_INC)/isp/,mi_isp_af_datatype.h iford/mi_isp_hw_dep_datatype.h \
+	mi_isp_ae_datatype.h mi_isp_awb_datatype.h mi_isp_cus3a_api.h) -include $(CURDIR)/ifado/libcus3a/isp_3a_if.h
+IFORD_LIBS_libispalgo := -lm
+IFORD_CFLAGS_libmi_ive := -fvisibility=hidden
+IFORD_LIBS_libmi_ive := -lm
+IFORD_CFLAGS_libmi_iqserver := -include $(IFORD_INC)/mi_sys.h -DIQSERVER_CHIP='"IFORD"' -DIQSERVER_CHIP_ID=ID_CHIP_IFORD -DIQSERVER_VENC_CHN_NUM=8
+# These files include the shared files of the same name
+$(OUT)/libmi_iqserver.so: $(addprefix $(IFORD_BASE)/libmi_iqserver/iqserver_,api.c common.c iq.c)
+IFORD_CFLAGS_libmi_isp := $(IFORD_DIRS:%=-I%/libcus3a)
+
+$(foreach l,$(IFORD_AUDIO) $(IFORD_VISION) libg711 libg726,$(eval IFORD_CFLAGS_$(l) := -O3))
+$(foreach l,$(IFORD_AUDIO) libOD_LINUX,$(eval IFORD_LIBS_$(l) := -lm))
+$(foreach f,SSL BF,$(foreach n,2 4,$(eval IFORD_CFLAGS_lib$(f)_$(n)MIC_LINUX += -D$(f)_MICS=$(n))))
+$(foreach n,2 4,$(eval IFORD_CFLAGS_libBF_$(n)MIC_LINUX += -Wa,--noexecstack -I$(IFORD_BASE)/libANR_LINUX \
+	$(IFORD_BASE)/libANR_LINUX/nr_vector.c $(wildcard $(IFORD_BASE)/libBF_common/*.neon.s)))
+IFORD_CFLAGS_libAPC_LINUX += -DAGC_SHORT_START
+
+IFORD_FLAGS = $(IFORD_CFLAGS) $(iford_inc) $(IFORD_CFLAGS_$(1)) $(IFORD_DIRS:%=-I%/include) -I$(IFORD_INC) -I$(IFORD_INC)/isp \
+	-I$(IFORD_INC)/isp/iford -I$(IFORD_INC)/ipu/iford -I$(IFORD_KERNEL)/interface/src/$(patsubst libmi_%,%,$(1)) \
+	$(foreach d,$(IFORD_DIRS),-fmacro-prefix-map=$(d)/$(1)/=)
+
+define iford_lib
+$(1): $(OUT)/$(1).so
+$(OUT)/$(1).so: $(call iford_all,$(1)) $(IFORD_DEPS_$(1):%=$(OUT)/%.so) $(wildcard $(foreach d,$(IFORD_DIRS),$(d)/$(1)/*.h $(d)/include/*.h) \
+		$(IFORD_INC)/*.h $(IFORD_INC)/isp/*.h $(IFORD_INC)/isp/iford/*.h $(IFORD_INC)/ipu/iford/*.h)
+	@mkdir -p $(OUT)
+	$(CC) $(call IFORD_FLAGS,$(1)) $(IFORD_LDFLAGS) -Wl,-soname,$(1).so -o $$@ $(call iford_all,$(1)) \
+		-L$(OUT) $(IFORD_DEPS_$(1):lib%=-l%) $(IFORD_LIBS_$(1))
+.PHONY: $(1)
+endef
+$(foreach l,$(IFORD_LIBS),$(eval $(call iford_lib,$(l))))
