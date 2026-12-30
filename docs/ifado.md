@@ -87,6 +87,39 @@ clock. These two need a camera to decide. The GPIO, I2C bus and I2C speed in
 `sensor_v3.json` have no effect, as in SigmaStar's module; `mi.ko` prints a line
 about it.
 
+## Exposure and focus
+
+`libispalgo` works out exposure, white balance and focus. SigmaStar's library for
+this chip was not available as a file, so ours follows the one of Iford. The parts of
+the exposure code that work out the HDR ratio are the same in a camera program for
+Ifado that has the library linked in.
+
+- **HDR ratio** (`MI_ISP_AE_SetHDRMLDynamicRatio`): how much longer the long
+  exposure is than the short one, 16 times by default. In automatic mode it follows the picture. The
+  older setting, API id 5137, now only describes the brightness range of the scene; it no
+  longer sets the ratio.
+- **Exposure table mode** (`MI_ISP_AE_SetExpoTableMode`): in automatic mode the table of
+  the short exposure is made from the one of the long exposure and the ratio.
+- **Fast mode** (`MI_ISP_AE_SetFastMode`): goes to the wanted exposure in one step, then waits
+  until the sensor has applied it. Off by default. In Iford's library it is on.
+- **Autofocus** is the newer algorithm of Iford: finer search steps, detection of flat
+  scenes, focus on faces, a stored start position, offsets. The program that
+  detects faces passes their position to the library. The camera program mentioned
+  above has an older autofocus.
+
+The settings of a third exposure (API ids 5153 to 5155) and `StabilizerEx` (5158) are
+accepted and do nothing, as in Iford's library. Reading them gives zeros. The ratio
+between the second and the third exposure (`MI_ISP_AE_SetHDRSMDynamicRatio`, 5148) is
+stored and can be read back, but nothing uses it, there as here. Settings
+that Iford's library refuses are refused here too: exposure for faces (5159 to 5161, 5173,
+5174), scene detection (5220 to 5222, 6248 to 6250) and `CTWeight` (6149).
+
+Checked in an emulator against Iford's library, with the same made-up statistics: the
+exposure is the same with every new setting on and off, and so are the lens positions.
+**Autofocus has not been tested with a real lens, and HDR not with a real sensor.**
+One mistake is fixed: with focus on faces, Iford's library sets the
+first focus window to an empty area. `libispalgo` for infinity6c is unchanged.
+
 ## SigmaStar's data
 
 The source contains data taken from SigmaStar's module. Sizes are of the data in
