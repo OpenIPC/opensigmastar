@@ -5,7 +5,9 @@
 #define EQ_MAGIC       0x30513057
 #ifdef CHIP_IFORD
 #define EQ_BUFFER_SIZE 14268
+#ifndef EQ_VERSION
 #define EQ_VERSION     "2024.0529.0000"
+#endif
 #else
 #define EQ_BUFFER_SIZE 14044
 #define EQ_VERSION     "2023.1107.0000"

@@ -1,7 +1,7 @@
 IFORD := $(CURDIR)/iford
 IFORD_BASE := $(CURDIR)/infinity6c
 # Files come from iford, then from ifado (or from ifliegen, where that is the closer relative), then from infinity6c
-IFORD_LIKE_IFLIEGEN := libmi_rgn libmi_ive libSSL_common libBF_common $(patsubst %,lib%_LINUX,AEC EQ BF_2MIC BF_4MIC \
+IFORD_LIKE_IFLIEGEN := libmi_rgn libmi_ive libSSL_common libBF_common $(patsubst %,lib%_LINUX,AEC BF_2MIC BF_4MIC \
 	SSL_2MIC SSL_4MIC VAD MIX MD OD VG)
 # From iford and ifliegen only
 IFORD_IFLIEGEN := libmi_disp libmi_fb libmi_vdisp libfbc_decode
@@ -12,7 +12,7 @@ IFORD_INC := $(CURDIR)/../include/iford
 IFORD_KERNEL := $(addprefix $(CURDIR)/../kernel/,ifado infinity6c)
 iford_interface = $(if $(filter $(1),$(IFORD_IFLIEGEN)),$(CURDIR)/../kernel/ifliegen/interface,$(IFORD_KERNEL:%=%/interface))
 
-IFORD_AUDIO := $(patsubst %,lib%_LINUX,ANR AGC SRC AEC APC SSL_2MIC SSL_4MIC BF_2MIC BF_4MIC VAD AED MIX)
+IFORD_AUDIO := $(patsubst %,lib%_LINUX,ANR AGC SRC AEC APC SSL_2MIC SSL_4MIC BF_2MIC BF_4MIC VAD AED MIX EQ)
 IFORD_VISION :=
 IFORD_LIBS := $(sort $(addprefix libmi_,common sys sensor vif isp scl rgn venc ai ao shadow ipu ive iqserver disp fb vdisp vdf dummy) \
 	libcus3a libispalgo libfbc_decode libcam_os_wrapper libcam_fs_wrapper $(IFORD_AUDIO) $(IFORD_VISION) libg711 libg726)
@@ -76,7 +76,8 @@ IFORD_WITHOUT_libAEC_LINUX := aec_api.c
 IFORD_SRCS_libAEC_LINUX += $(IFORD_BASE)/libAEC_LINUX/aec_api.c
 IFORD_CFLAGS_libAEC_LINUX += -include $(CURDIR)/ifliegen/libAEC_LINUX/aec_internal.h
 IFORD_CFLAGS_libAPC_LINUX += -DAGC_SHORT_START
-IFORD_CFLAGS_libEQ_LINUX += -include AudioEqProcess.h
+IFORD_CFLAGS_libEQ_LINUX += -I$(IFORD_BASE)/libAPC_LINUX -DEQ_VERSION=\"2024.0329.0000\"
+IFORD_SRCS_libEQ_LINUX += $(addprefix $(IFORD_BASE)/libAPC_LINUX/eq_,api.c filter.c stream.c tables.c)
 
 IFORD_FLAGS = $(IFORD_CFLAGS) $(iford_inc) $(IFORD_CFLAGS_$(1)) $(IFORD_DIRS:%=-I%/include) -I$(IFORD_INC) -I$(IFORD_INC)/isp \
 	-I$(IFORD_INC)/isp/iford -I$(IFORD_INC)/ipu/iford $(patsubst %,-I%/src/$(patsubst libmi_%,%,$(1)),$(iford_interface)) \
