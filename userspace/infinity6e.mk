@@ -89,7 +89,7 @@ i6e_dir = $(if $(filter $(1),$(I6E_SAME)),$(I6E_I6C),$(I6E))/$(1)
 
 define i6e_lib
 $(1): $(OUT)/$(1).so
-$(OUT)/$(1).so: $(wildcard $(i6e_dir)/*.c $(i6e_dir)/*.h $(I6E)/include/*.h $(I6E_INC)/*.h) $(I6E_DEPS_$(1):%=$(OUT)/%.so)
+$(OUT)/$(1).so: $(wildcard $(i6e_dir)/*.c $(i6e_dir)/*.h $(I6E)/include/*.h $(I6E)/libcam_*_wrapper/*.h $(I6E_INC)/*.h) $(I6E_DEPS_$(1):%=$(OUT)/%.so)
 	@mkdir -p $(OUT)
 	$(CC) -I$(i6e_dir) $(I6E_CFLAGS) -fmacro-prefix-map=$(i6e_dir)/= $(I6E_LDFLAGS) -Wl,-soname,$(1).so \
 		$$(I6E_CFLAGS_$(1)) -o $$@ $(wildcard $(i6e_dir)/*.c) -L$(OUT) $(I6E_DEPS_$(1):lib%=-l%) $(I6E_LIBS_$(1))
@@ -98,8 +98,9 @@ endef
 $(foreach l,$(I6E_LIBS),$(eval $(call i6e_lib,$(l))))
 I6E_FFT_USERS := $(addprefix $(OUT)/,libAEC_LINUX.so libAED_LINUX.so libAPC_LINUX.so libBF_LINUX.so libSSL_LINUX.so)
 $(OUT)/libSRC_LINUX.so $(I6E_FFT_USERS): $(I6E)/libaudio_common/audio_ic.c
+$(OUT)/libSRC_LINUX.so $(I6E_FFT_USERS): $(wildcard $(I6E_I6C)/libaudio_common/*.h)
 $(I6E_FFT_USERS): $(I6E_FFT)
-$(OUT)/libAEC_LINUX.so: $(I6E_AEC)
-$(OUT)/libAED_LINUX.so: $(I6E_AED) $(wildcard $(I6E_I6C)/libAED_LINUX/*.h)
+$(OUT)/libAEC_LINUX.so: $(I6E_AEC) $(wildcard $(I6E_I6C)/libAEC_LINUX/*.h)
+$(OUT)/libAED_LINUX.so: $(I6E_AED) $(wildcard $(I6E_I6C)/libAED_LINUX/*.h $(I6E)/libSRC_LINUX/*.h)
 $(OUT)/libAPC_LINUX.so: $(I6E_APC) $(wildcard $(I6E)/libAPC_common/*.h)
-$(OUT)/libBF_LINUX.so: $(I6E_BF)
+$(OUT)/libBF_LINUX.so: $(I6E_BF) $(wildcard $(I6E_I6C)/libANR_LINUX/*.h $(I6E_I6C)/libBF_common/*.h)
