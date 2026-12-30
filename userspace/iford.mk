@@ -1,7 +1,9 @@
 IFORD := $(CURDIR)/iford
 IFORD_BASE := $(CURDIR)/infinity6c
-# Iford and Ifado are of one generation: files come from iford, then ifado, then infinity6c
-IFORD_DIRS := $(IFORD) $(CURDIR)/ifado $(IFORD_BASE)
+# Files come from iford, then from ifado (or from ifliegen, where that is the closer relative), then from infinity6c
+IFORD_LIKE_IFLIEGEN := libmi_rgn
+iford_dirs = $(IFORD) $(CURDIR)/$(if $(filter $(1),$(IFORD_LIKE_IFLIEGEN)),ifliegen,ifado) $(IFORD_BASE)
+IFORD_DIRS := $(call iford_dirs)
 IFORD_INC := $(CURDIR)/../include/iford
 IFORD_KERNEL := $(CURDIR)/../kernel/ifado
 
@@ -14,10 +16,10 @@ IFORD_CFLAGS := -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -mthumb -O2 -f
 	-fPIC -DPIC -Wall -D_GNU_SOURCE -DCAM_OS_LINUX_USER -DCHIP_IFADO -DCHIP_IFORD
 IFORD_LDFLAGS := -shared -static-libgcc -Wl,--exclude-libs,libgcc.a:libgcc_eh.a -Wl,--hash-style=gnu -Wl,--gc-sections
 
-iford_names = $(sort $(notdir $(wildcard $(IFORD_DIRS:%=%/$(1)/*.c))))
-iford_src = $(foreach f,$(filter-out $(IFORD_WITHOUT_$(1)),$(iford_names)),$(firstword $(wildcard $(IFORD_DIRS:%=%/$(1)/$(f)))))
+iford_names = $(sort $(notdir $(foreach d,$(call iford_dirs,$(1)),$(wildcard $(d)/$(1)/*.c))))
+iford_src = $(foreach f,$(filter-out $(IFORD_WITHOUT_$(1)),$(iford_names)),$(firstword $(wildcard $(addsuffix /$(1)/$(f),$(call iford_dirs,$(1))))))
 iford_all = $(foreach l,$(1) $(IFORD_WITH_$(1)),$(call iford_src,$(l)))
-iford_inc = $(foreach l,$(1) $(IFORD_WITH_$(1)),$(IFORD_DIRS:%=-I%/$(l)))
+iford_inc = $(foreach l,$(1) $(IFORD_WITH_$(1)),$(foreach d,$(call iford_dirs,$(l)),-I$(d)/$(l)))
 IFORD_WITH_libAPC_LINUX := libANR_LINUX libAGC_LINUX
 $(foreach n,2 4,$(eval IFORD_WITH_libSSL_$(n)MIC_LINUX := libSSL_common))
 $(foreach n,2 4,$(eval IFORD_WITH_libBF_$(n)MIC_LINUX := libBF_common))
@@ -34,7 +36,7 @@ $(call iford_needs,$(call iford_uses,'CamOs[A-Z]\|mi_syscall.h',libcam_os_wrappe
 $(call iford_needs,libmi_ipu,libcam_fs_wrapper)
 
 IFORD_CFLAGS_libcam_os_wrapper := -Wno-sync-nand -funwind-tables -fstack-protector -DSIGMASTAR_MODULE_VERSION=OpenIPC
-IFORD_CFLAGS_libcam_fs_wrapper := -fstack-protector -iquote $(IFORD_BASE)/libcam_os_wrapper \
+IFORD_CFLAGS_libcam_fs_wrapper := -fstack-protector -iquote $(IFORD)/libcam_os_wrapper \
 	-DSIGMASTAR_MODULE_VERSION=OpenIPC
 IFORD_CFLAGS_libispalgo := -O3 $(IFORD_DIRS:%=-I%/libcus3a) \
 	-include $(IFORD_INC)/mi_common_datatype.h $(addprefix -include $(IFORD_INC)/isp/,mi_isp_af_datatype.h iford/mi_isp_hw_dep_datatype.h \
@@ -56,11 +58,11 @@ IFORD_CFLAGS_libAPC_LINUX += -DAGC_SHORT_START
 
 IFORD_FLAGS = $(IFORD_CFLAGS) $(iford_inc) $(IFORD_CFLAGS_$(1)) $(IFORD_DIRS:%=-I%/include) -I$(IFORD_INC) -I$(IFORD_INC)/isp \
 	-I$(IFORD_INC)/isp/iford -I$(IFORD_INC)/ipu/iford -I$(IFORD_KERNEL)/interface/src/$(patsubst libmi_%,%,$(1)) \
-	$(foreach d,$(IFORD_DIRS),-fmacro-prefix-map=$(d)/$(1)/=)
+	$(foreach d,$(call iford_dirs,$(1)),-fmacro-prefix-map=$(d)/$(1)/=)
 
 define iford_lib
 $(1): $(OUT)/$(1).so
-$(OUT)/$(1).so: $(call iford_all,$(1)) $(IFORD_DEPS_$(1):%=$(OUT)/%.so) $(wildcard $(foreach d,$(IFORD_DIRS),$(d)/$(1)/*.h $(d)/include/*.h) \
+$(OUT)/$(1).so: $(call iford_all,$(1)) $(IFORD_DEPS_$(1):%=$(OUT)/%.so) $(wildcard $(foreach d,$(call iford_dirs,$(1)),$(d)/$(1)/*.h) $(IFORD_DIRS:%=%/include/*.h) \
 		$(IFORD_INC)/*.h $(IFORD_INC)/isp/*.h $(IFORD_INC)/isp/iford/*.h $(IFORD_INC)/ipu/iford/*.h)
 	@mkdir -p $(OUT)
 	$(CC) $(call IFORD_FLAGS,$(1)) $(IFORD_LDFLAGS) -Wl,-soname,$(1).so -o $$@ $(call iford_all,$(1)) \

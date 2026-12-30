@@ -34,7 +34,11 @@
 #define MI_AO_SET_IF_MUTE             _IOW('i', 20, MI_AO_IfMute_t)
 #define MI_AO_GET_IF_MUTE             _IOWR('i', 21, MI_AO_IfMute_t)
 #define MI_AO_SET_I2S_CONFIG          _IOW('i', 22, MI_AO_I2sConfig_t)
+#ifdef CHIP_IFORD
+#define MI_AO_GET_I2S_CONFIG          MI_AO_SET_I2S_CONFIG
+#else
 #define MI_AO_GET_I2S_CONFIG          _IOWR('i', 23, MI_AO_I2sConfig_t)
+#endif
 #define MI_AO_ADJUST_SPEED            _IOW('i', 24, MI_AO_AdjustSpeed_t)
 #define MI_AO_GET_LATENCY             _IOWR('i', 25, MI_AO_Latency_t)
 #define MI_AO_OPEN_WITH_CFG_FILE      _IOW('i', 26, MI_AO_DevConfigFilePath_t)
@@ -526,7 +530,11 @@ MI_S32 MI_AO_Write(MI_AUDIO_DEV AoDevId, const void *pvBuffer, MI_U32 u32Byte, M
         goto UNLOCK_AND_RETURN;
     }
 
+#ifdef CHIP_IFORD
+    u32RetryInterval = u32Byte * 1000000 / stGetDevAttr.stAttr.enSampleRate / stGetDevAttr.stAttr.enSoundMode;
+#else
     u32RetryInterval = (MI_U64)u32Byte * 1000000 / stGetDevAttr.stAttr.enSampleRate / stGetDevAttr.stAttr.enSoundMode;
+#endif
     if (E_MI_AUDIO_FORMAT_PCM_S16_LE == stGetDevAttr.stAttr.enFormat)
     {
         u32RetryInterval /= 2;
@@ -735,7 +743,11 @@ MI_S32 MI_AO_SetMute(MI_AUDIO_DEV AoDevId, MI_BOOL bLeftMute, MI_BOOL bRightMute
     MI_U16 u16DevId = MI_AO_DEV_ID(AoDevId);
 
     _MI_AO_InitGlobalData();
+#ifdef CHIP_IFORD
+    MI_AO_CHECK_DEVID((MI_S32)AoDevId);
+#else
     MI_AO_CHECK_DEVID(u16DevId);
+#endif
 
     stMute.u16DevId   = u16DevId;
     stMute.bLeftMute  = bLeftMute;
@@ -937,11 +949,15 @@ MI_S32 MI_AO_GetTimestamp(MI_AUDIO_DEV AoDevId, MI_U32 *pu32Remaining, MI_U64 *p
     }
 
     *pu32Remaining = u32CurrentLen;
+#ifdef CHIP_IFORD
+    MI_SYS_GetCurPts(0, &u64Pts);
+#else
     s32Ret         = MI_SYS_GetCurPts(0, &u64Pts);
     if (MI_SUCCESS != s32Ret)
     {
         return s32Ret;
     }
+#endif
 
     *pu64TStamp = u64Pts;
 

@@ -274,13 +274,34 @@ MI_S32 MI_SNR_CustFunction(MI_SNR_PADID ePADId, MI_U32 u32CmdId, MI_U32 u32DataS
 {
     MI_S32 s32Ret;
     MI_SENSOR_CustFunc_t stSnrCustFunc;
+#ifdef CHIP_IFORD
+    MI_SYS_RunEnv_e eRunEnv;
+
+    if (MI_SYS_GetRunEnvOnce(0, &eRunEnv) != MI_SUCCESS)
+        return MI_ERR_SNR_BUSY;
+#endif
 
     stSnrCustFunc.eSnrPadId = ePADId;
     stSnrCustFunc.u32CmdId = u32CmdId;
     stSnrCustFunc.u32DataSize = u32DataSize;
     stSnrCustFunc.pCustData = pCustData;
     stSnrCustFunc.eDir = eDir;
-#ifdef CHIP_IFADO
+#ifdef CHIP_IFORD
+    if (MI_SYS_ENV_NEEDS_SHARE(eRunEnv))
+    {
+        MI_SYS_Share_t stShare;
+
+        if (MI_SYS_ShareData(&stShare, pCustData, u32DataSize) != MI_SUCCESS)
+            return MI_ERR_SNR_NOMEM;
+        stSnrCustFunc.pCustData = (void *)(MI_VIRT)stShare.phyAddr;
+        s32Ret = MI_SYSCALL(MI_SOC_ID(ePADId), MI_SENSOR_CUST_FUNC, &stSnrCustFunc);
+        if (stShare.phyAddr && eDir == E_MI_SNR_CUSTDATA_TO_USER)
+            memcpy(pCustData, stShare.pVirAddr, u32DataSize);
+        MI_SYS_UnshareData(&stShare);
+
+        return s32Ret;
+    }
+#elif defined(CHIP_IFADO)
     if (pCustData && u32DataSize && MI_SYS_IsBesideRtos())
     {
         MI_SYS_Share_t stShare;
