@@ -23,7 +23,6 @@ MI_S32 MI_AO_IMPL_MhalGetCurrDataLen(MI_U16 u16DevId, MI_U32 *pu32DmaBusySize);
 MI_S32 MI_AO_IMPL_MhalGetIfToStr(_MI_AO_DevImplStatus_t *pDevImplStatus, MI_BOOL bLeft, char *str, MI_U32 u32StrSize);
 MI_S32 MI_AO_IMPL_MhalGetLeftIfToStr(_MI_AO_DevImplStatus_t *pDevImplStatus, char *str, MI_U32 u32StrSize);
 MI_S32 MI_AO_IMPL_MhalGetRightIfToStr(_MI_AO_DevImplStatus_t *pDevImplStatus, char *str, MI_U32 u32StrSize);
-MI_S32 MI_AO_IMPL_MhalGetDmaStatus(MI_U16 u16DevId, MI_U16 *pu16Status, MI_U16 *pu16Level);
 MI_S32 MI_AO_IMPL_MhalDpgaMute(MI_U16 u16DevId, MI_U8 u8ChId, MI_BOOL bEnable, MI_AO_GainFading_e enFading);
 
 MI_S32 MI_AO_IMPL_MhalDpgaGain(MI_U16 u16DevId, MI_U8 u8ChId, MI_S16 s16Gain, MI_AO_GainFading_e enFading);
