@@ -15,14 +15,16 @@
 #ifdef CHIP_IFADO
 #define AE_HDR_RATIO(h) AE_GetHdrRatio(h)
 #define AE_HDR_RATIO_LUT(h) ((h)->strHDRMLDynamicRatio.ExpoRatio)
+#define AE_TV_ROUND 0
 #else
 #define AE_HDR_RATIO(h) Interp_LUT((h)->strAeHdrLut, (h)->strPlainLongExpo.u4TotalGain)
 #define AE_HDR_RATIO_LUT(h) ((h)->strAeHdrLut)
+#define AE_TV_ROUND 0.5
 #endif
 #define AE_FABS(x) (((x) < 0) ? -(x) : (x))
 #define AE_FNX10(h, f) (((h)->strUserParam.strIrisAE.bFn_ex_valid == MS_TRUE) ? CAM_OS_MIN(CAM_OS_MAX((f), 100), 2200) : CAM_OS_MIN(CAM_OS_MAX((f), 10), 220))
 #define FNX102AVXBASE(FNx10) ((handle->strUserParam.strIrisAE.bFn_ex_valid == MS_TRUE) ? (log2(CAM_OS_MAX((FNx10), 1) / 100.0) * 16384 * 2 + 0.5) : (log2(CAM_OS_MAX((FNx10), 1) / 10.0) * 16384 * 2 + 0.5))
-#define USEC2TVXBASE(Usec) (log2(CAM_OS_MAX((Usec), 1) / 1000000.0) * -16384 + 0.5)
+#define USEC2TVXBASE(Usec) (log2(CAM_OS_MAX((Usec), 1) / 1000000.0) * -16384 + AE_TV_ROUND)
 #define GAIN2SVXBASE(Gain) (log2(CAM_OS_MAX((Gain), 1) * 100.0 / 3200) * 16384)
 #define TV2USEC(TVxBASE) (pow(2, -((TVxBASE) / 16384.0)) * 1000000 + 0.5)
 #define AVXBASE2FNX10(AVxBASE) ((handle->strUserParam.strIrisAE.bFn_ex_valid == MS_TRUE) ? (MS_U32)(pow(2, (AVxBASE) / 32768.0) * 100 + 0.5) : (MS_U32)(pow(2, (AVxBASE) / 32768.0) * 10 + 0.5))
@@ -6298,7 +6300,7 @@ MS_S32 AE_Plain2Apex(cam_ae_handle_t *handle, AE_EV_CONVERSION *pConv)
     double fLV = LV;
 
     MS_FLOAT f4AVxBASE;
-    MS_FLOAT f4TVxBASE = -log2(fUsec) * 16384 + 0.5;
+    MS_FLOAT f4TVxBASE = -log2(fUsec) * 16384 + AE_TV_ROUND;
     MS_FLOAT f4SVxBASE = log2(fISO) * 16384;
     MS_FLOAT f4BVxBASE = (fLV * 16384 + 5) / 10 - 0x14000;
 
