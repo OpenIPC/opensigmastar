@@ -9,7 +9,11 @@
 
 #ifdef CHIP_IFORD
 #define VAD_VERSION_YEAR 0x2024
+#ifdef BF_MICS
 #define VAD_VERSION_DATE 0x0322
+#else
+#define VAD_VERSION_DATE 0x0326
+#endif
 #else
 #define VAD_VERSION_YEAR 0x2025
 #define VAD_VERSION_DATE 0x0708
@@ -100,6 +104,9 @@ int IaaVad_Config(VAD_HANDLE handle, VadConfig *vad_config)
         return -1;
     }
     vad->vote_frames = vad_config->vote_frame;
+#ifdef CHIP_IFORD
+    ALGO_MSG("[VAD] Delay frame: %d", vad->vote_frames);
+#endif
     level = vad_config->sensitivity;
     if (level > VAD_SEN_HIGH)
     {
