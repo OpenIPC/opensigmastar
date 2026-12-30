@@ -507,6 +507,7 @@ static void HAL_VIF_IF_ChnSetFormat(VifSubdev_t *sd, chn_format_t format)
             break;
         case E_MI_SYS_DATA_PRECISION_14BPP:
             sensor_format = E_VIF_SENSOR_FORMAT_16BIT;
+            format.pixel_shift = E_VIF_SENSOR_PIXEL_SHIFT_2BIT;
             break;
         case E_MI_SYS_DATA_PRECISION_16BPP:
             sensor_format = E_VIF_SENSOR_FORMAT_16BIT;
