@@ -1,7 +1,7 @@
 IFORD := $(CURDIR)/iford
 IFORD_BASE := $(CURDIR)/infinity6c
 # Files come from iford, then from ifado (or from ifliegen, where that is the closer relative), then from infinity6c
-IFORD_LIKE_IFLIEGEN := libmi_rgn
+IFORD_LIKE_IFLIEGEN := libmi_rgn libmi_ive
 iford_dirs = $(IFORD) $(CURDIR)/$(if $(filter $(1),$(IFORD_LIKE_IFLIEGEN)),ifliegen,ifado) $(IFORD_BASE)
 IFORD_DIRS := $(call iford_dirs)
 IFORD_INC := $(CURDIR)/../include/iford
@@ -43,7 +43,8 @@ IFORD_CFLAGS_libispalgo := -O3 -DMinMaxNormalization=MinMaxNormalizationS32 $(IF
 	mi_isp_ae_datatype.h mi_isp_awb_datatype.h mi_isp_cus3a_api.h) -include $(CURDIR)/ifado/libcus3a/isp_3a_if.h
 IFORD_LIBS_libispalgo := -lm
 IFORD_CFLAGS_libmi_ipu := -I$(IFORD)/libcam_fs_wrapper
-IFORD_CFLAGS_libmi_ive := -fvisibility=hidden
+IFORD_CFLAGS_libmi_ive := -fvisibility=hidden $(IFORD_KERNEL:%=-I%/interface/include/debug)
+IFORD_WITHOUT_libmi_ive := ive_check.c ive_device.c ive_memory.c mve_engine.c op_box_avg.c
 IFORD_LIBS_libmi_ive := -lm
 IFORD_CFLAGS_libmi_iqserver := -include $(IFORD_INC)/mi_sys.h -DIQSERVER_VENC_CHN_NUM=8
 # These files include the shared files of the same name
