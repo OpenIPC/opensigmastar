@@ -16,7 +16,7 @@ Severity:
   leaks on error paths (1: seen when SigmaStar's code ran)
 - 4-6: rare settings and error paths, messages, limits, dead code
 
-Fixed: 58 (severity 1: 11, severity 2: 16, severity 3: 22, severity 4: 9). Kept: 92 (severity 2: 14, severity 3: 20, severity 4: 43, severity 5: 11, severity 6: 4).
+Fixed: 60 (severity 1: 12, severity 2: 16, severity 3: 23, severity 4: 9). Kept: 92 (severity 2: 14, severity 3: 20, severity 4: 43, severity 5: 11, severity 6: 4).
 
 ## Fixed
 
@@ -33,6 +33,8 @@ Fixed: 58 (severity 1: 11, severity 2: 16, severity 3: 22, severity 4: 9). Kept:
 | 2 | ive | `Ccl` | read outside pictures of one row or one column, and checked the size of the result only after the run |
 | 3 | ive | `Median_Filter` | took the row length of packed colour as bytes |
 | 3 | ive | `ImageHistMatch` | flushed the wrong address, changed the pictures before an error, and used old memory for modes above 2 |
+| 1 | ive | `MI_MVE_OptimalSeam` (finds the stitching line between two pictures) | read and wrote outside the pictures when they are narrower than 16 pixels, or planar with different row lengths; did not check for missing pictures or the size of the memory |
+| 3 | ive | `MI_MVE_OptimalSeam` | in some pixels the difference was wrong: a colour plane that differs by 255 counted as 0 after a plane without difference, and when the width is not a multiple of 16 the last columns of planar pictures, or of any with a prior, were computed twice. Planes 0 and 1 of a planar result were left with intermediate values; ours does not touch them |
 | 3 | ive | `Resize` of YUV420SP | gave the scaler half the row length of the colour plane: wrong colours |
 | 3 | ive | `Lbp` | ignored the row length |
 | 3 | ive | `Filter`, `FilterAndCsc` with packed colour | filtered a third of the picture only |
