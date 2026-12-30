@@ -18,7 +18,7 @@ instead of the clear function, `IQ_API20_SET_YEE` copied the automatic values in
 manual mode, `IQ_INTERPA_HSV` overwrote its input tables, and the channel limit
 was 32 for a table of 4.
 
-Totals: severity 1: 2, severity 2: 69, severity 3: 67, severity 4: 42, severity 5: 42, severity 6: 58
+Totals: severity 1: 2, severity 2: 69, severity 3: 68, severity 4: 44, severity 5: 42, severity 6: 58
 
 ## aio
 
@@ -108,6 +108,7 @@ Totals: severity 1: 2, severity 2: 69, severity 3: 67, severity 4: 42, severity 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
 | 5 | open | `chip_common/init/hal/src/infinity6e/module_camdriver.c` | `camdriver_exit` never de-initialises the panel and display drivers; effect: their devices and buffers stay after unload | leak | normal use |
+| 3 | open | `chip_common/init/hal/src/infinity6e/module_camdriver.c` | `camdriver_init` ignores the results of the 15 drivers it starts and returns 0; effect: the module loads although a driver is missing, and the MI modules call into it | crash | error path |
 
 ## isp
 
@@ -259,6 +260,7 @@ Totals: severity 1: 2, severity 2: 69, severity 3: 67, severity 4: 42, severity 
 | 2 | open | `chip_common/mload/drv/src/common/drv_mload.c` | `_DrvIsp_MLoadFreeCfg` accepts negative indexes; effect: a wild pointer is used, the callers in the tree check first | crash | bad input or bad configuration |
 | 4 | open | `chip_common/mload/drv/src/common/drv_mload.c` | `_DrvIsp_MLoadNewCfg` does not lower the allocated count when it drops an entry without a buffer; effect: wrong statistics | wrong data | error path |
 | 6 | open | `chip_common/mload/hal/infinity6e/src/hal_mload.c` | `ISP_MLoadApply` starts behind the two ALSC tables; effect: tables set for them are not loaded and stay marked | wrong data | dead code |
+| 4 | open | `chip_common/mload/drv/src/linux/mload_module.c` | `mload_combie_call_show` prints up to 60 entries of 15 numbers with `sprintf`; effect: more than the 4096 bytes of the sysfs buffer when most entries are full | crash | debug proc only |
 
 ## panel
 
@@ -301,6 +303,7 @@ Totals: severity 1: 2, severity 2: 69, severity 3: 67, severity 4: 42, severity 
 | 6 | open | `chip_common/sensorif/drv/mhal_src/mhal_sensorif.c` | `MHal_SNR_GetFPS_x1000` returns the same value as `MHal_SNR_GetFPS`; effect: the value depends on the sensor driver | wrong data | normal use |
 | 6 | open | `chip_common/sensorif/drv/src/common/sensorif_ut.c` | `DrvSensorIfUt` prints the frame rate message of "enable" without its argument, `DrvVifUt` the "devcfg" message with one missing; effect: wrong text | cosmetic | debug proc only |
 | 6 | open | `chip_common/sensorif/drv/src/common/sensorif_ut.c` | `DrvSensorIfUt` prints two values and gives one for `enable`; effect: wrong number in the log | wrong data | debug proc only |
+| 4 | open | `chip_common/sensorif/drv/src/linux/i2c_hacking.c` | `WriteRegisterBurst` and `ReadRegisterBurst` check only the upper limit of the signed length; effect: a sensor driver that gives a negative one overflows the stack | crash | bad input or bad configuration |
 
 ## venc
 

@@ -10,7 +10,7 @@ are open. The severity scale is that of `mercury6-vendor-bugs.md`:
   leaks on error paths (1: reproduced)
 - 4-6: rare error paths, debug output, cosmetic, dead code
 
-Totals: severity 1: 3, severity 2: 72, severity 3: 56, severity 4: 42, severity 5: 26, severity 6: 10
+Totals: severity 1: 3, severity 2: 75, severity 3: 61, severity 4: 42, severity 5: 27, severity 6: 10
 
 ## mi_common
 
@@ -21,6 +21,10 @@ Totals: severity 1: 3, severity 2: 72, severity 3: 56, severity 4: 42, severity 
 | 3 | open | `mi_common/device.c` | `MI_DEVICE_Ioctl` ignores the results of `copy_from_user`/`copy_to_user` and copies back even when the handler failed; effect: success with uninitialised or missing data | wrong data | bad input or bad configuration |
 | 4 | open | `mi_common/device.c` | `debug_file_write` and `debug_func_write` copy the user's whole size into a 256-byte buffer (only the terminator's index is limited); effect: overflow | crash | debug proc only |
 | 5 | open | `mi_common/device.c` | `MI_DEVICE_Wake_Unlock` runs `/bin/echo` with the arguments of `/bin/sh -c`; effect: the wake lock is never released | wrong data | normal use |
+| 2 | open | `mi_common/device.c` | `MI_DEVICE_Ioctl` finds the handler by the command number alone and checks the data size only against the size inside the command the caller sent; effect: a handler reads and writes past a short buffer, or gets NULL for an empty one | crash | bad input or bad configuration |
+| 3 | open | `mi_common/device.c` | `MI_DEVICE_Open` keeps a pointer to the module's device and takes no reference on that module; effect: unloading an MI module while its device is open leaves a stale pointer | crash | bad input or bad configuration |
+| 3 | open | `include/mi_module.h` | The common `module_init` creates the proc files, then returns the result of `MI_DEVICE_Register` without removing them on a failure; effect: proc files that point into the module after it was freed | crash | error path |
+| 5 | open | `mi_common/device.c` | `MI_DEVICE_Register` keeps the minor number taken when the device node cannot be created; effect: one of the minor numbers is lost | leak | error path |
 
 ## mi_sys
 
@@ -68,6 +72,10 @@ Totals: severity 1: 3, severity 2: 72, severity 3: 56, severity 4: 42, severity 
 | 4 | open | `mi_sys/mi_sys_inferenceGraph.c` | The multi-pass search runs `for (j = 0; j < i; i++)`; effect: it reads past the channels when no channel shares the root of channel 0 | crash | bad input or bad configuration |
 | 2 | open | `mi_sys/mi_sys_impl.c` | `MI_IMPL_KickOff_DevPassInputBufs` uses the new input task's `pstChnPass` before it checks the task for NULL; effect: NULL dereference when no task could be built | crash | error path |
 | 3 | open | `mi_sys/mi_sys_impl.c` | `MI_SYS_IMPL_DequeueInputOutputTasks` adds to `output_finished_tasklist` without a lock of its own; effect: a race with the functions that walk the list | crash | normal use |
+| 2 | open | `mi_sys/mi_sys_buf_mgr.c` | `mi_sys_check_page_range_mapable` accepts every page that is not RAM; effect: a caller with access to the device can map registers and other physical addresses that belong to no MI buffer | wrong data | bad input or bad configuration |
+| 2 | open | `mi_sys/mi_sys_impl.c` | `MI_SYS_IMPL_Munmap` uses the result of `find_vma` without a NULL check; effect: NULL dereference for an address behind the last mapping | crash | bad input or bad configuration |
+| 3 | open | `mi_sys/poll.c` | Unloading never calls `MI_COMMON_DestoryPollDev`, and the file operations of `mi_poll` name no owner; effect: after `rmmod mi_sys` the device still points into freed module memory | crash | normal use |
+| 3 | open | `mi_sys/mi_sys_impl.c`, `mi_sys/mi_sys_mma_heap_impl.c` | The MMU fault callback given to `mhal.ko` is never taken back; effect: an MMU fault after `rmmod mi_sys` calls freed module memory | crash | error path |
 
 ## mi_sensor
 
@@ -194,7 +202,7 @@ Totals: severity 1: 3, severity 2: 72, severity 3: 56, severity 4: 42, severity 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
 | 2 | open | `mi_ldc/mi_ldc_impl.c` | Allocations are cleared with memset without a NULL check; effect: NULL dereference when memory is short | crash | error path |
-| 2 | open | `mi_ldc/mi_ldc_impl.c` | The channel check is `> 16`; effect: channel 16 is one past the array | crash | bad input or bad configuration |
+| 2 | open | `mi_ldc/mi_ldc_impl.c` | The channel check is `> 16`; effect: channel 16 is accepted, and destroying the device leaves it behind | leak | bad input or bad configuration |
 | 2 | open | `mi_ldc/mi_ldc_impl.c` | The process functions wait for a busy device without a limit; effect: hang when the hardware stops | hang | error path |
 | 2 | open | `mi_ldc/mi_ldc_impl.c` | The process functions hit BUG for a zero address; effect: kernel BUG when an allocation failed | crash | error path |
 | 2 | open | `mi_ldc/eptz/mi_eptz.c` | `mi_eptz_config_parse` reads the whole file into a 0x200-byte buffer and does not terminate it; effect: heap overflow | crash | bad input or bad configuration |
@@ -205,6 +213,7 @@ Totals: severity 1: 3, severity 2: 72, severity 3: 56, severity 4: 42, severity 
 | 4 | open | `mi_ldc/mi_ldc_impl.c` | `u16UserSliceNum` 0 is used as a divisor; effect: a wrong slice height | wrong data | bad input or bad configuration |
 | 5 | open | `mi_ldc/mi_ldc_impl.c` | `eptz_Init` returns file sizes or library codes instead of MI errors | wrong data | error path |
 | 6 | open | `mi_ldc/mi_ldc_impl.c` | `ProcEisSwitch` only prints | cosmetic | debug proc only |
+| 3 | open | `mi_ldc/mi_ldc_impl.c` | `MI_LDC_IMPL_SetChnParam` returns success when the new configuration could not be set; effect: the caller does not see that the old one is still used | wrong data | error path |
 
 ## mi_mipitx
 
