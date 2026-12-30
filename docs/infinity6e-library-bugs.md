@@ -16,7 +16,7 @@ Severity:
   leaks on error paths (1: seen when SigmaStar's code ran)
 - 4-6: rare settings and error paths, messages, limits, dead code
 
-Fixed: 51 (severity 1: 8, severity 2: 16, severity 3: 19, severity 4: 7, severity 6: 1). Kept: 89 (severity 2: 14, severity 3: 17, severity 4: 40, severity 5: 15, severity 6: 3).
+Fixed: 52 (severity 1: 8, severity 2: 17, severity 3: 19, severity 4: 7, severity 6: 1). Kept: 89 (severity 2: 14, severity 3: 17, severity 4: 40, severity 5: 15, severity 6: 3).
 
 ## Fixed
 
@@ -73,6 +73,7 @@ Fixed: 51 (severity 1: 8, severity 2: 16, severity 3: 19, severity 4: 7, severit
 | 2 | AED_LINUX | `MI_AED_Init` | a wrong sample rate called `exit(1)` and ended the whole program. **Ours returns NULL** |
 | 1 | AED_LINUX | `MI_AED_RunLsd` | wrote past its buffer at 48 kHz and crashed in stereo |
 | 2 | SRC_LINUX | `IaaSrc_Init` | crashed on a wrong mode; ours returns NULL |
+| 2 | cus3a | start of exposure and white balance | without a tuning file both were started with a NULL handle, and reading their parameters crashed the program; ours prints a message and does not start them |
 
 ## Kept
 
