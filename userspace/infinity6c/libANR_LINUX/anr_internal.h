@@ -15,6 +15,11 @@
 #define ANR_MODE_WEBRTC  0
 #define ANR_MODE_NN      5
 #define ANR_FILTER_TAPS  50
+#ifdef CHIP_IFORD
+#define ANR_VERSION "2024.0329.0000"
+#else
+#define ANR_VERSION "2023.1107.0000"
+#endif
 #define NR_BINS          129
 #define NR_HISTOGRAM     1000
 #define NR_MINIMA        8
@@ -36,6 +41,53 @@ struct anr_resampler
     struct anr_filter output;
 };
 
+#ifdef CHIP_IFORD
+struct nr_tracker
+{
+    int   average_frames;
+    float eta;
+    float alpha_presence;
+    float alpha_prior;
+    float alpha_noise;
+};
+
+struct nr_detector
+{
+    int   enable;
+    int   frames;
+    int   lag;
+    float deviation;
+    float influence;
+};
+
+struct nr_parameters
+{
+    float              prior_weight;
+    float              pause_limit;
+    int                model_window;
+    int                window;
+    float              minimum_bias;
+    float              power_ratio;
+    float              smooth_ratio;
+    float              absence_ratio;
+    float              alpha_power;
+    float              alpha_noise;
+    float              alpha_average;
+    float              alpha_prior;
+    float              mode3_ratio;
+    float              mode3_alpha_presence;
+    struct nr_tracker  mode4;
+    struct nr_tracker  mode5;
+    float              network_lowest;
+    float              network_exponent;
+    float              network_alpha;
+    int                farfield;
+    int                farfield_bound;
+    float              farfield_alpha[2];
+    float              farfield_delta[3];
+    struct nr_detector sinetone;
+};
+#else
 struct nr_parameters
 {
     int   window;
@@ -59,6 +111,7 @@ struct nr_parameters
     float alpha[2];
     float delta[2];
 };
+#endif
 
 struct nr_webrtc
 {
@@ -74,6 +127,10 @@ struct nr_webrtc
     float    floor[NR_BINS];
     float    previous_noise[NR_BINS];
     float    previous_magnitude[NR_BINS];
+#ifdef CHIP_IFORD
+    float    magnitude[NR_BINS];
+    int      keep_level;
+#endif
     float    log_ratio[NR_BINS];
     float    pause[NR_BINS];
     float    prior;
@@ -155,6 +212,7 @@ struct nr_imcra
     uint16_t quiet_frames;
 };
 
+#ifndef CHIP_IFORD
 struct nr_tracker
 {
     int   average_frames;
@@ -162,6 +220,7 @@ struct nr_tracker
     float alpha_presence;
     float alpha_noise;
 };
+#endif
 
 struct nr_state
 {
@@ -174,6 +233,10 @@ struct nr_state
     int                   frame;
     int                   nn_filter;
     int                   has_reference;
+#ifdef CHIP_IFORD
+    int                   auto_smooth;
+    uint16_t              tones[NN_BINS];
+#endif
     int                   fade;
     float                 fade_gain;
     int                   settled;
@@ -257,6 +320,10 @@ int  nr_average_noise(struct nr_imcra *state, int bins, int average_frames);
 void nr_track_noise(struct nr_imcra *state, int bins, const struct nr_tracker *tracker);
 void nr_wiener_gain(struct nr_imcra *state, int bins);
 void nr_remember_gain(float *gain, float *memory, int count, float alpha);
+#ifdef CHIP_IFORD
+void nr_find_tones(struct nr_state *nr, const float *values, int count);
+void nr_keep_tones(const struct nr_state *nr, float *gain, int count);
+#endif
 void nr_limit_gain(struct nr_imcra *state, int bins, float *correction);
 
 #pragma GCC visibility pop
