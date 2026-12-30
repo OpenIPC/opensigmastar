@@ -87,7 +87,7 @@ simulated driver.
 ## Bugs fixed
 
 SigmaStar's module has many bugs. [ifado-vendor-bugs.md](ifado-vendor-bugs.md)
-lists what was found. 395 entries are fixed, five are open. Among the fixed
+lists what was found. 396 entries are fixed, five are open. Among the fixed
 ones:
 
 - wrong arguments from an application could write over kernel memory or stop
@@ -228,7 +228,7 @@ printed, and pixel formats, which have one name in all files.
   second, new JPEG tables, one value of `GetRcParam`).
 - **SigmaStar's `libmi_sys` and `libmi_ipu`** on our module: streams, sound,
   regions and IPU give the same results as ours.
-- **`libmi_iqserver` over USB:** 60,000 random commands, also split, too short and too
+- **`libmi_iqserver` over USB:** 80,000 random commands, also split, too short and too
   long, give the same answers as SigmaStar's library for Iford. No real USB port and no
   tuning tool was used.
 - **Unloading:** load, stream, unload five times; `kill -9` of a streaming process

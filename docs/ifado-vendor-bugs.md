@@ -488,3 +488,4 @@ The debug files and commands of `mi_debug.ko`. Only root can write to them.
 | A | fixed | `ifado/libmi_isp/userspace_3a.c` | `MI_ISP_EnableUserspace3A` and `MI_ISP_DisableUserspace3A` do their work on Linux alone but return `MI_ERR_ISP_BUSY`. |  |
 | A | fixed | `ifado/libmi_isp/isp_api.c` `MI_ISP_CreateDevice` | An error of the driver is reported as success. |  |
 | B | fixed | `ifado/libmi_isp/isp_api.c` `MI_ISP_LoadPortZoomTable` | Beside an RTOS the buffer is freed twice when it cannot be mapped, and a missing table stops the program. |  |
+| A | fixed | `infinity6c/libispalgo/drv_cam_autoexposure.c` | An exposure table with an F-number of 0 divides by zero and ends the program. | an error now, as for a gain of 0 |

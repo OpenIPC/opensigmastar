@@ -143,7 +143,9 @@ v1.0.37, the revision the release's library identifies itself as
 functions removed), and the CamFs wrapper unchanged.
 
 Their bugs are fixed the same way as the modules'
-([mercury6-vendor-bugs.md](mercury6-vendor-bugs.md)).
+([mercury6-vendor-bugs.md](mercury6-vendor-bugs.md)). In `libispalgo` an
+exposure table with an F-number of 0 divided by zero and ended the program;
+it is refused now.
 
 ## Build
 
