@@ -7,14 +7,12 @@
 mi_vdec | /config/vdec_fw/normal/chagall.bin | /lib/firmware/chagall-normal.bin
 mi_vdec | /config/vdec_fw/latency/chagall.bin | /lib/firmware/chagall-latency.bin
 #
-# Register dump commands run through "/bin/sh -c" by debug paths
-# (vdi_dump_fw_reg_bank in mi_vdec, _MI_SYS_DumpModuleDebugInfo in mi_sys),
-# calling an SDK debug tool that OpenIPC firmware does not have: ":" makes
-# them do nothing.
+# A register dump command run through "/bin/sh -c" by a debug path
+# (vdi_dump_fw_reg_bank in mi_vdec), calling an SDK debug tool that OpenIPC
+# firmware does not have: ":" makes it do nothing. mi_sys has the same in its
+# source (_MI_SYS_DumpModuleDebugInfo).
 mi_vdec | /config/riu_r %x %x > /dev/console | : riu_r %x %x
-mi_sys | /config/riu_r %x %s | : riu_r %x %s
 #
-# Left as they are: the defaults the modules fall back to without their
-# parameters, "/config" in mi_sys (default_config_path: where it runs
-# config_tool) and "/config/fbdev.ini" in fbdev (default_config_path_file).
-# OpenIPC firmware's load_sigmastar always passes both.
+# Left as it is: the default the module falls back to without its parameter,
+# "/config/fbdev.ini" in fbdev (default_config_path_file). OpenIPC firmware's
+# load_sigmastar always passes it.
