@@ -1,0 +1,6 @@
+# open_mi_disp.ko
+obj-m += $(PREFIX)mi_disp.o
+I2M_DISP_OBJS := $(addprefix infinity2m/mi_disp/,disp_ioctl.o mi_disp_impl.o mi_disp_layout_check.o)
+$(PREFIX)mi_disp-y := $(I2M_DISP_OBJS)
+$(call per-object-cflags,$(I2M_DISP_OBJS),-I$(src)/infinity2m/mi_disp -I$(src)/../include/infinity2m \
+	-I$(SS)/include -I$(SS)/include/infinity2m -I$(SS)/cam_os_wrapper/pub)

@@ -86,10 +86,10 @@
 #define DBG_KMSG(line, fmt, args...) MI_SYS_DBG_PRINT(MI_DBG_KMSG, line, "\033[1;32m[MI INFO]: %s[%d]: ", fmt, ##args)
 #define DBG_INFO(line, fmt, args...) MI_SYS_DBG_PRINT(MI_DBG_INFO, line, "\033[1;32m[MI INFO]:%s[%d]: ", fmt, ##args)
 
-#define DBG_ENTER(line) MI_SYS_DBG_PRINT(MI_DBG_API, line, "\033[1;36m>>>%s[%d] ", "\n")
-#define DBG_ENTER_ARG(line, fmt, args...) MI_SYS_DBG_PRINT(MI_DBG_API, line, "\033[1;36m>>>%s[%d] \n", fmt, ##args)
-#define DBG_EXIT_OK(line) MI_SYS_DBG_PRINT(MI_DBG_API, line, "\033[1;36m<<<%s[%d] ", "\n")
-#define DBG_EXIT_ARG(line, fmt, args...) MI_SYS_DBG_PRINT(MI_DBG_API, line, "\033[1;36m<<<%s[%d] \n", fmt, ##args)
+#define DBG_ENTER(line) MI_SYS_DBG_PRINT(MI_DBG_KMSG, line, "\033[1;36m>>>%s[%d] ", "\n")
+#define DBG_ENTER_ARG(line, fmt, args...) MI_SYS_DBG_PRINT(MI_DBG_KMSG, line, "\033[1;36m>>>%s[%d] \n", fmt, ##args)
+#define DBG_EXIT_OK(line) MI_SYS_DBG_PRINT(MI_DBG_KMSG, line, "\033[1;36m<<<%s[%d] ", "\n")
+#define DBG_EXIT_ARG(line, fmt, args...) MI_SYS_DBG_PRINT(MI_DBG_KMSG, line, "\033[1;36m<<<%s[%d] \n", fmt, ##args)
 #define DBG_EXIT_ERR(line, fmt, args...) MI_SYS_DBG_PRINT(MI_DBG_ERR, line, "\033[1;31m<<<%s[%d] ", fmt, ##args)
 
 #define MI_SYS_BUG(line) MI_SYS_BUG_ON(line, 1)
