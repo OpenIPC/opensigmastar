@@ -1,0 +1,6 @@
+# open_mi_panel.ko
+obj-m += $(PREFIX)mi_panel.o
+I2M_PANEL_OBJS := $(addprefix infinity2m/mi_panel/,panel_ioctl.o mi_panel_impl.o mi_panel_layout_check.o)
+$(PREFIX)mi_panel-y := $(I2M_PANEL_OBJS)
+$(call per-object-cflags,$(I2M_PANEL_OBJS),-I$(src)/infinity2m/mi_panel -I$(src)/infinity2m/mi_disp \
+	-I$(src)/../include/infinity2m -I$(SS)/include -I$(SS)/include/infinity2m -I$(SS)/cam_os_wrapper/pub)
