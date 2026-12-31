@@ -224,7 +224,7 @@ static MI_S32 __CMD_INIT_env(cJSON *env)
                 }
                 else
                 {
-                    envVal = envV;
+                    envVal = strdup(envV);
                 }
                 setenv(envN, envVal, 1);
                 free(envVal);

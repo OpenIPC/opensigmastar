@@ -175,11 +175,24 @@ static MI_S32 _MI_WLAN_Init(MI_WLAN_InitParams_t *pstInitParams)
     memset(au8Cmd, 0, 256);
     InitResolver(&gstWlanDev.stResolver);
     InitComposer(&gstWlanDev.stComposer);
-    gstWlanDev.stResolver.stOps.Init(&gstWlanDev.stResolver.stMeta, pstInitParams->au8JsonConfFilePath);
-    gstWlanDev.stResolver.stOps.Parse(&gstWlanDev.stResolver.stMeta);
-    gstWlanDev.stComposer.stOps.Init(&gstWlanDev.stResolver.stMeta, &gstWlanDev.stComposer.stMeta);
-    gstWlanDev.stComposer.stOps.Compose(E_WLAN_CMD_INIT, au8Cmd, pVarFence);
-    ret = mi_sys_LaunchSystemCmd(au8Cmd);
+    ret = gstWlanDev.stResolver.stOps.Init(&gstWlanDev.stResolver.stMeta, pstInitParams->au8JsonConfFilePath);
+    if (ret == MI_SUCCESS)
+    {
+        ret = gstWlanDev.stResolver.stOps.Parse(&gstWlanDev.stResolver.stMeta);
+    }
+    if (ret == MI_SUCCESS)
+    {
+        ret = gstWlanDev.stComposer.stOps.Init(&gstWlanDev.stResolver.stMeta, &gstWlanDev.stComposer.stMeta);
+    }
+    if (ret == MI_SUCCESS)
+    {
+        gstWlanDev.stComposer.stOps.Compose(E_WLAN_CMD_INIT, au8Cmd, pVarFence);
+        ret = mi_sys_LaunchSystemCmd(au8Cmd);
+    }
+    if (ret != MI_SUCCESS)
+    {
+        gstWlanDev.stResolver.stOps.DeInit(&gstWlanDev.stResolver.stMeta);
+    }
     return ret;
 }
 
@@ -191,6 +204,10 @@ static MI_S32 _MI_WLAN_DeInit(void)
     memset(au8Cmd, 0, 256);
     gstWlanDev.stComposer.stOps.Compose(E_WLAN_CMD_DEINIT, au8Cmd, pVarFence);
     ret = mi_sys_LaunchSystemCmd(au8Cmd);
+    if (ret != MI_SUCCESS)
+    {
+        return ret;
+    }
     gstWlanDev.stResolver.stOps.DeInit(&gstWlanDev.stResolver.stMeta);
     gstWlanDev.stComposer.stOps.DeInit();
     return ret;

@@ -101,7 +101,7 @@ MI_S32 resolverInit(Wlan_Json_Meta_t *pstMeta, char *filePath)
 
 MI_S32 resolverParse(Wlan_Json_Meta_t *pstMeta)
 {
-    MI_U64 u64Flen = 0;
+    long len = 0;
 
     if (pstMeta->jsonfp == NULL)
     {
@@ -109,13 +109,21 @@ MI_S32 resolverParse(Wlan_Json_Meta_t *pstMeta)
         return MI_WLAN_ERR_NULL_PTR;
     }
     fseek(pstMeta->jsonfp, 0, SEEK_END);
-    u64Flen = ftell(pstMeta->jsonfp);
-    pstMeta->pFile = malloc(u64Flen + 1);
-    fseek(pstMeta->jsonfp, 0, SEEK_SET);
-    fread(pstMeta->pFile, u64Flen, 1, pstMeta->jsonfp);
-    cJSON_Minify(pstMeta->pFile);
-    pstMeta->pRoot = cJSON_Parse(pstMeta->pFile);
-    return 0;
+    len = ftell(pstMeta->jsonfp);
+    if (len >= 0)
+    {
+        pstMeta->pFile = malloc(len + 1);
+    }
+    if (pstMeta->pFile != NULL)
+    {
+        fseek(pstMeta->jsonfp, 0, SEEK_SET);
+        pstMeta->pFile[fread(pstMeta->pFile, 1, len, pstMeta->jsonfp)] = 0;
+        cJSON_Minify(pstMeta->pFile);
+        pstMeta->pRoot = cJSON_Parse(pstMeta->pFile);
+    }
+    fclose(pstMeta->jsonfp);
+    pstMeta->jsonfp = NULL;
+    return pstMeta->pRoot != NULL ? 0 : MI_WLAN_ERR_NULL_PTR;
 }
 
 MI_S32 resolverDeInit(Wlan_Json_Meta_t *pstMeta)
@@ -123,8 +131,8 @@ MI_S32 resolverDeInit(Wlan_Json_Meta_t *pstMeta)
     if (pstMeta->pRoot != NULL)
     {
         cJSON_Delete(pstMeta->pRoot);
-        free(pstMeta->pFile);
     }
+    free(pstMeta->pFile);
     pstMeta->pFile = NULL;
     pstMeta->pRoot = NULL;
     return 0;
