@@ -1299,6 +1299,11 @@ BOOL DrvAudGetBufCurrDataLen(AudDmaChn_e eDmaChannel, u32 *len)
     u32 nCurDmaLevelCount;
     PcmDmaData_t *ptDmaData = _gaRuntimeData[eDmaChannel].pPrivateData;
 
+    if (ptDmaData == NULL)
+    {
+        return FALSE;
+    }
+
     CamOsSpinLockIrqSave(&ptDmaData->tLock);
     nCurDmaLevelCount = HalAudDmaGetLevelCnt(ptDmaData->nChnId);
     CamOsSpinUnlockIrqRestore(&ptDmaData->tLock);
