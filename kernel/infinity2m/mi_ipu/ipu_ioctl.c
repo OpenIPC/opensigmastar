@@ -164,8 +164,19 @@ static void mi_ipu_insmod(const char *name)
 {
     g_VirtRiuBaseIPU = (u32)ioremap(RIU_BASE_IPU, RIU_SIZE);
     g_VirtRiuBaseChipTop = (u32)ioremap(RIU_BASE_CHIP_TOP, RIU_SIZE);
-    drv_ccif_cpu_init(g_VirtRiuBaseIPU);
     MI_IPU_init();
+    if (g_VirtRiuBaseIPU && g_VirtRiuBaseChipTop && drv_ccif_cpu_init(g_VirtRiuBaseIPU) == 0)
+    {
+        g_bUnitFound = TRUE;
+        return;
+    }
+
+    if (g_VirtRiuBaseIPU)
+        iounmap((void __iomem *)g_VirtRiuBaseIPU);
+    if (g_VirtRiuBaseChipTop)
+        iounmap((void __iomem *)g_VirtRiuBaseChipTop);
+    g_VirtRiuBaseIPU = 0;
+    g_VirtRiuBaseChipTop = 0;
 }
 
 static void mi_ipu_process_init(MI_COMMON_Client_t *client)

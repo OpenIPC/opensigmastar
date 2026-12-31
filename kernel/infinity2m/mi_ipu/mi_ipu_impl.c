@@ -24,6 +24,8 @@
 
 u32 g_VirtRiuBaseIPU;
 u32 g_VirtRiuBaseChipTop;
+/* without it no register of the unit may be touched: its addresses give a bus error */
+MI_BOOL g_bUnitFound;
 
 static dev_ccif *p_ccif_client_dev = &ccif_client_dev;
 
@@ -37,6 +39,7 @@ static MI_BOOL bForceOnlineMode;
 
 static CamOsMutex_t device_mutex;
 static MI_BOOL deviceIsAlive;
+static MI_BOOL firmwareStarted;
 static MI_S32 device_cnt;
 static MI_IPU_FirmwareAttr_t firmwareMem;
 
@@ -137,6 +140,10 @@ MI_S32 MI_IPU_IMPL_GetFirmwareMem(MI_IPU_FirmwareAttr_t *firmMem)
 
 MI_S32 MI_IPU_IMPL_InitFirmware(MI_IPU_InitFirmware_t *stInitFirmwareAttr)
 {
+    if (!g_bUnitFound)
+        return E_IPU_ERR_INIT_FIRMWARE;
+
+    firmwareStarted = TRUE;
     _Init_RISCV_IPU(stInitFirmwareAttr);
 
     if (_MI_IPU_IMPL_HandShake())
@@ -168,7 +175,11 @@ MI_S32 MI_IPU_IMPL_DestroyFirmware(void)
 {
     MI_S32 s32Ret;
 
+    if (!firmwareStarted)
+        return E_IPU_ERR_NO_CREATED_IPU_DEVICE;
+
     s32Ret = _MI_IPU_Shutdown_RISCV_IPU();
+    firmwareStarted = FALSE;
     CamOsMutexDestroy(&chn_mutex);
     CamOsMutexDestroy(&chnId_mutex);
     deviceIsAlive = FALSE;
@@ -290,6 +301,9 @@ MI_S32 MI_IPU_IMPL_CreateChannel(IPU_info_t *info)
     MI_IPU_Channel_t *pstCHN;
     MI_U32 chn = info->info[0];
 
+    if (!deviceIsAlive)
+        return E_IPU_ERR_NO_CREATED_IPU_DEVICE;
+
     CamOsMutexLock(&chn_mutex);
     ret = _MI_IPU_CreateChannelCheck(chn);
     if (ret != MI_SUCCESS)
@@ -383,6 +397,9 @@ MI_S32 MI_IPU_IMPL_DestroyChannel(IPU_info_t *info)
     MI_U32 chn = info->info[0];
     MI_IPU_Channel_t *pstCHN;
 
+    if (!deviceIsAlive)
+        return E_IPU_ERR_NO_CREATED_IPU_DEVICE;
+
     CamOsMutexLock(&chn_mutex);
     ret = _MI_IPU_CheckChannel(chn);
     if (ret != MI_SUCCESS)
@@ -441,6 +458,9 @@ MI_S32 MI_IPU_IMPL_Invoke(MI_IPU_InOutTensorVector_t *vector)
     MI_IPU_Channel_t *pstCHN;
     MI_IPU_InvokeList_t cur_task, *next_task;
 
+    if (!deviceIsAlive)
+        return E_IPU_ERR_NO_CREATED_IPU_DEVICE;
+
     ret = _MI_IPU_CheckChannel(chn);
     if (ret != MI_SUCCESS)
         return ret;
@@ -487,6 +507,9 @@ MI_S32 MI_IPU_IMPL_SetMallocRegion(IPU_info_t *info)
 {
     MI_S32 ret;
 
+    if (!deviceIsAlive)
+        return E_IPU_ERR_NO_CREATED_IPU_DEVICE;
+
     info->info[info->count] = mapping_offset;
     info->count++;
     ret = _MI_IPU_IMPL_OPS(info, SET_MALLOC_REGION, E_DATA_TYPE_INVOKE, 0);
@@ -499,6 +522,9 @@ MI_S32 MI_IPU_IMPL_SetMallocRegion(IPU_info_t *info)
 MI_S32 MI_IPU_IMPL_SetIpuParameter(IPU_info_t *info)
 {
     MI_S32 ret;
+
+    if (!deviceIsAlive)
+        return E_IPU_ERR_NO_CREATED_IPU_DEVICE;
 
     info->info[info->count] = mapping_offset;
     info->count++;

@@ -34,9 +34,8 @@ int drv_ccif_cpu_init(unsigned int u32VirtRiuBase)
     p_ccif_client_dev->p_notifier_rx_word = (ccif_notifier_sync_word *)(p_ccif_client_dev->iomem + CCIF_RX_WORD_OFFSET);
     memset(p_ccif_client_dev->ptTsemComplete, 0, sizeof(p_ccif_client_dev->ptTsemComplete));
     memset(p_ccif_client_dev->all_pkg, 0, sizeof(p_ccif_client_dev->all_pkg));
-    hal_ccif_cpu_init(p_ccif_client_dev);
 
-    return 0;
+    return hal_ccif_cpu_init(p_ccif_client_dev);
 }
 
 int drv_ccif_tx_send(unsigned int msg_num, ccif_message *msg)

@@ -50,6 +50,7 @@ typedef struct
 
 extern u32 g_VirtRiuBaseIPU;
 extern u32 g_VirtRiuBaseChipTop;
+extern MI_BOOL g_bUnitFound;
 
 MI_S32 _Init_RISCV_IPU(MI_IPU_InitFirmware_t *pstFirmwareAttr);
 

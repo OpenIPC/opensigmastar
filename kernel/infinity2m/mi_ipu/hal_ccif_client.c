@@ -176,7 +176,6 @@ int hal_ccif_cpu_init(dev_ccif *dev)
 {
     int ret;
     unsigned int virq;
-    int dev_id = 0x31415926;
     unsigned long irqflags = IRQF_SHARED;
     struct device_node *dev_node;
     struct platform_device *pdev;
@@ -186,9 +185,17 @@ int hal_ccif_cpu_init(dev_ccif *dev)
     hal_ccif_client_dev = dev;
 
     dev_node = of_find_compatible_node(NULL, NULL, "sstar,dla");
+    if (!dev_node)
+    {
+        pr_err("no neural unit in the device tree\n");
+        return -ENODEV;
+    }
     pdev = of_find_device_by_node(dev_node);
-    virq = CamIrqOfParseAndMap(pdev->dev.of_node, 0);
-    ret = request_irq(virq, _hal_to_cpu_isr, irqflags, "CCIF_RISC2CPU_IRQ", &dev_id);
+    virq = pdev ? CamIrqOfParseAndMap(dev_node, 0) : 0;
+    if (pdev)
+        put_device(&pdev->dev);
+    of_node_put(dev_node);
+    ret = virq ? request_irq(virq, _hal_to_cpu_isr, irqflags, "CCIF_RISC2CPU_IRQ", dev) : -ENXIO;
     if (ret != 0)
     {
         pr_err("request_irq failed\n");
