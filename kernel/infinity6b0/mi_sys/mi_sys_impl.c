@@ -1564,7 +1564,7 @@ exit:
     pstOutputPortDevPass->stPassOpsInfo.OnGetOutputPortBindCapability(pstOutputPort->pstChnPass->pstDevChn->pstModDev,
             &stChnOutputPort, &stChnInputPort, &stOutputPortBindCaps, pstOutputPortDevPass->pstModDev->pUsrData);
     pstInputPortDevPass->stPassOpsInfo.OnGetInputPortBindCapability(pstInputPort->pstChnPass->pstDevChn->pstModDev,
-            &stChnInputPort, &stChnOutputPort, &stInputPortBindCaps, pstInputPortDevPass->pstModDev->pUsrData);
+            &stChnInputPort, &stChnOutputPort, &stInputPortBindCaps, pstOutputPortDevPass->pstModDev->pUsrData);
 
     stBindSetting.u32HPixelAlignment = _mi_sys_lcm(stInputPortBindCaps.u32HPixelAlignment, stOutputPortBindCaps.u32HPixelAlignment);
     stBindSetting.u32VPixelAlignment = _mi_sys_lcm(stInputPortBindCaps.u32VPixelAlignment, stOutputPortBindCaps.u32VPixelAlignment);
