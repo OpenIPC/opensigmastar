@@ -1193,6 +1193,7 @@ static mi_sys_TaskStatus_e _MI_DISP_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t *
     MI_SYS_BufInfo_t *pstFrameBufInfo = NULL;
     MHAL_DISP_VidWinRect_t stHalVidWinRect;
     MHAL_DISP_VideoFrameData_t stHalFrameData;
+    MI_BOOL bStep = FALSE;
 
     u8DevId = pstDevRes->u8DevId;
     DISP_CHN_TO_LAYERPORT(1310, u32ChnId, u8LayerId, u32PortId);
@@ -1257,7 +1258,7 @@ static mi_sys_TaskStatus_e _MI_DISP_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t *
             }
             break;
         case E_MI_LAYER_INPUTPORT_STATUS_STEP:
-            pstPortRes->eCurrentStatus = E_MI_LAYER_INPUTPORT_STATUS_PAUSE;
+            bStep = TRUE;
             break;
         default:
             break;
@@ -1324,6 +1325,15 @@ static mi_sys_TaskStatus_e _MI_DISP_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t *
         }
         pstPortRes->pstOnScreenTask = pstPortRes->pstPendingFiredTask;
         DBG_INFO(1450, "[port:%d] first_frame:%p\n", u32PortId, pstPortRes->pstPendingFiredTask);
+    }
+    if (bStep)
+    {
+        down(&MI_DISP_globalVarSem);
+        if (pstPortRes->eCurrentStatus == E_MI_LAYER_INPUTPORT_STATUS_STEP)
+        {
+            pstPortRes->eCurrentStatus = E_MI_LAYER_INPUTPORT_STATUS_PAUSE;
+        }
+        up(&MI_DISP_globalVarSem);
     }
     return E_MI_SYS_TASK_RUNING;
 }
