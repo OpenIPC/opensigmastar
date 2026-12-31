@@ -217,6 +217,9 @@ static MI_S32 _MI_IPU_IMPL_OPS(IPU_info_t *info, IPU_Operation op, message_data_
     unsigned int return_data_size;
     int ret, package_buffer[CCIF_PACKAGE_BUFFER_LEN];
 
+    if (info->count < 0 || info->count > ARRAY_SIZE(info->info))
+        return E_IPU_ERR_FAILED;
+
     pack_rpc_msg(info, &msg, &ctx, &procedure, op, channel);
     ret = exec_rpc(&ctx, &procedure, info->count * sizeof(unsigned int), msg.invkmsg.package_buffer, &msg_num, &msg, &return_data_size,
                    package_buffer, type);
@@ -513,6 +516,9 @@ MI_S32 MI_IPU_IMPL_SetMallocRegion(IPU_info_t *info)
     if (!deviceIsAlive)
         return E_IPU_ERR_NO_CREATED_IPU_DEVICE;
 
+    if (info->count < 0 || info->count >= ARRAY_SIZE(info->info))
+        return E_IPU_ERR_SET_MALLOC_REGION;
+
     info->info[info->count] = mapping_offset;
     info->count++;
     ret = _MI_IPU_IMPL_OPS(info, SET_MALLOC_REGION, E_DATA_TYPE_INVOKE, 0);
@@ -528,6 +534,9 @@ MI_S32 MI_IPU_IMPL_SetIpuParameter(IPU_info_t *info)
 
     if (!deviceIsAlive)
         return E_IPU_ERR_NO_CREATED_IPU_DEVICE;
+
+    if (info->count < 0 || info->count >= ARRAY_SIZE(info->info))
+        return E_IPU_ERR_SET_IPU_PARAMETER;
 
     info->info[info->count] = mapping_offset;
     info->count++;
@@ -549,7 +558,7 @@ static void _sgs_TimeStatistics_Show(MI_SYS_DEBUG_HANDLE_t handle, ST_TF_TimeSta
     if (timeSt->bForceOnLineMode == TRUE)
         return;
 
-    for (i = 0; i < timeSt->s32Cnt; i++)
+    for (i = 0; i < timeSt->s32Cnt && i < ARRAY_SIZE(timeSt->astTime); i++)
     {
         pstTime = &timeSt->astTime[i];
         if (pstTime->bOffline == TRUE)
@@ -569,6 +578,8 @@ static void _sgs_TimeStatistics_Show(MI_SYS_DEBUG_HANDLE_t handle, ST_TF_TimeSta
     handle.OnPrintOut(handle, "Total execute time : %lld - %lld duration: %lld\n", timeSt->stExeTotolTime.u64Start, timeSt->stExeTotolTime.u64End,
                       timeSt->stExeTotolTime.u64End - timeSt->stExeTotolTime.u64Start);
     total = timeSt->stExeTotolTime.u64End - timeSt->stExeTotolTime.u64Start;
+    if (!total)
+        return;
     ipuTimeTemp = u64IpuRunTime * 10000 / total;
     cpuTimeTemp = u64CpuRunTime * 10000 / total;
     transTemp = (total - (u64IpuRunTime + u64CpuRunTime)) * 10000 / total;

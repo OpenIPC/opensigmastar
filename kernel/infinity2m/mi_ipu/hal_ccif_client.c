@@ -140,6 +140,10 @@ static irqreturn_t _hal_to_cpu_isr(int irq, void *dev_id)
         {
             CamOsTsemUp(&hal_ccif_client_dev->tTsemCommon);
         }
+        else if (channel >= CCIF_CHANNEL_MAX)
+        {
+            CamOsPrintf("error: ccif client channel(%u) is out of range\n", channel);
+        }
         else
         {
             if (hal_ccif_client_dev->all_pkg[channel])
