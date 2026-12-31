@@ -222,10 +222,9 @@ int IaaAec_Run(AEC_HANDLE handle, short *pss_aduio_near_end, short *pss_aduio_fa
     aec_suppress_residual(aec);
     for (i = 0; i < AEC_FRAME; i++)
         pss_aduio_near_end[i * aec->near_channels] = audio_to_sample(aec->near[0][i]);
-    /* The second channel is not limited to the range of a sample */
     if (aec->near_channels == 2)
         for (i = 0; i < AEC_FRAME; i++)
-            pss_aduio_near_end[2 * i + 1] = (int16_t)(int32_t)aec->near[1][i];
+            pss_aduio_near_end[2 * i + 1] = audio_to_sample(aec->near[1][i]);
     return 0;
 }
 
