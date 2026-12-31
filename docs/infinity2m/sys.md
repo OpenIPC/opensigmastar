@@ -126,6 +126,12 @@ before `MI_DEVICE_Register()`:
 | `_MI_SYS_IMPL_Drv_Proc_Exit` | two proc files stayed after unload | reading |
 | `MI_SYS_IMPL_UnRegisterDev`, `_MI_SYS_IMPL_DeInitOutputPort`, `_MI_SYS_IMPL_OnAllocationFreeCB` | a device was freed while another one was giving its picture back: NULL pointer at 0x583 in `CamOsTcondSignalAll` at the end of a program with 16 cameras; a picture given back later was counted for the device that had got the memory | QEMU, see "Pictures that outlive their device" |
 | `ChnOutputPortGetBuf`, `ChnOutputPortPutBuf`, `ChnInputPortPutBuf`, `InjectBuf`, `_MI_SYS_IMPL_DeInitInputPort`, `_MI_SYS_IMPL_DeInitOutputPort` | a program gave a picture back while the device was unregistered: `BUG`, or the port was freed under the call. Unregistering now waits for these calls | QEMU (`ChnOutputPortPutBuf`), the others by reading |
+| `_MI_SYS_CreateThread`, `MI_SYS_IMPL_RegisterDev`, `_MI_SYS_LOG_IMPL_LogUdiskInit` | a program was killed while a module made its device: `kthread_run` failed, `CamOsThreadCreate` of the kernel used the error as a pointer, NULL pointer at 0x30 in `_sched_setscheduler` or `set_user_nice`. Threads are now made in a worker of the kernel, which gets no signals; without memory `RegisterDev` gives everything back and returns NULL | QEMU |
+| `ChnInputPortGetBuf`, `_MI_SYS_IMPL_DeInitInputPort` | a program waited for room in an input port while the device was unregistered: `BUG` 1171 and 4711. Closing ends the wait, the call returns `MI_ERR_SYS_NOBUF` | QEMU, see "Calls that meet a closing device" |
+| `ChnInputPortGetBuf` | the wait held the lock of all mi_sys ioctls, other calls stood still for up to the caller's timeout; a killed program stayed until the timeout ended | QEMU: 3752 ms before, 2 ms now |
+| `BindChnPort`, `BindChnPort2`, `UnBindChnPort`, `GetBindbyDest`, `MI_SYS_IMPL_UnRegisterDev` | a port was freed while a program bound or unbound it, or while the device at the other end went too | QEMU, `GetBindbyDest` by reading |
+| `SetChnOutputPortDepth`, `GetChnOutputPortDepth`, `GetPollData` | the same for the depth and the poll handle of an output port | QEMU (`GetPollData`), the others by reading |
+| `mi_sys_mma_allocator_free_allocation`, `mi_sys_buf_mgr_user_map` | a program's mapping of a buffer that somebody else gave back stayed in the table and was taken for the mapping of the next buffer: `BUG` 1451, or the wrong memory | QEMU |
 | `mi_sys_inferenceGraph.c` | reading the graph took the two graph locks in the other order than the worker | reading |
 
 The emulator used for the tests treats 8 bit surfaces of mi_gfx as 16 bit ones;
@@ -156,6 +162,34 @@ Two tests make the give-back last longer: a device of a test module, and
 mi_vdec with 16 cameras where mi_disp's give-back takes 100 ms more once the
 channel is closed. Both stop SigmaStar's module and every earlier state of this
 one with the same address, and pass now.
+
+### Calls that meet a closing device
+
+The calls of a program look a port up and use it. Three rules keep the port
+until they have finished:
+
+- The picture, depth and poll calls hold `mi_sys_user_buf_rwsem` for reading.
+  Unregistering takes the device out of the list first and then waits for them.
+- `ChnInputPortGetBuf` lets go of all locks while it waits for room and enters
+  itself in a list. Closing the port marks the entries, wakes the calls and
+  waits until they have left. Afterwards a call looks the port up again. It
+  wakes up every 100 ms at the latest, because the condition variable of the
+  kernel can lose a wake-up when several programs wait, and to notice that its
+  program was killed.
+- Binding, unbinding and the end of a device exclude each other with
+  `mi_sys_bind_mutex`, also while the modules' bind functions run. It is taken
+  after the lock of the ioctls and before `mi_sys_user_buf_rwsem`.
+
+Each case was forced with a device of a test module whose functions are slow.
+SigmaStar's module and the state before stop, or free the port under the call;
+only the bind case did not stop SigmaStar's module in three tries. The threads
+were tried with a SIGKILL that is pending when the device is made, with both
+kinds of priority, and with a build in which the first or the second thread can
+not be made, 40 times: the next device starts, no proc entry stays.
+
+A mapping that a program still has when its buffer is freed by somebody else
+stays readable until the program unmaps it or ends; it no longer stands for
+another buffer.
 
 ### Dark windows after a restart
 
@@ -205,10 +239,12 @@ window's old picture has not been given back. Not tried on a recorder.
   first `free_irq()`, then unregister.
 - The text of the input ports in `/proc/mi_modules` divides by numbers that can
   be zero: this processor gives 0, no crash.
-- `ChnInputPortGetBuf`, bind, unbind and the depth calls look a port up and use
-  it without holding it. A program would have to call them in the moment in which
-  another one unregisters the device. `ChnInputPortGetBuf` can wait as long as the
-  caller says, so unregistering cannot wait for it.
+- `MI_SYS_IMPL_GetChnPortFrameRate` looks a port up and uses it without holding
+  it: nothing calls it.
+- Blocks of `MI_SYS_MMA_Alloc` stay allocated when their program is killed,
+  until the next boot (about 80 kills with 2 MB each used up 158 MB in QEMU). A
+  block may have been handed to another process, so mi_sys can not know that it
+  is unused; a program can free it itself.
 - `mi_poll` has no owner for a handle: a program can use one that was given to
   another. The device is for root only.
 - `MI_SYS_IMPL_Mmap` maps any physical address and `MI_SYS_SetReg` writes any
