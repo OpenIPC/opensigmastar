@@ -49,7 +49,7 @@
 #define DIVP_CHECK_CHNID(line, chn)                                                      \
     do                                                                                   \
     {                                                                                    \
-        if ((chn) >= MI_DIVP_MAX_CHN_NUM)                                       \
+        if ((MI_U32)(chn) >= MI_DIVP_MAX_CHN_NUM)                               \
         {                                                                                \
             DBG_ERR(line, "DivpChn is invalid! DivpChn = %u.\n", chn);                   \
             return MI_DIVP_ERR_INVALID_CHNID;                                            \
@@ -798,7 +798,7 @@ static inline MI_BOOL _MI_DIVP_GetDiSettings(MI_DIVP_ChnRes_t *pstChnRes, MHAL_D
     MI_DIVP_CHN DivpChn = pstChnRes->u32ChnId;
     MI_DIVP_ChnAttr_t *pstAttr;
 
-    if (DivpChn >= MI_DIVP_MAX_CHN_NUM)
+    if ((MI_U32)DivpChn >= MI_DIVP_MAX_CHN_NUM)
     {
         DBG_ERR(1054, "DivpChn is invalid! DivpChn = %u.\n", DivpChn);
         return (MI_BOOL)MI_DIVP_ERR_INVALID_CHNID;
@@ -1707,7 +1707,7 @@ static MI_DIVP_CHN _MI_DIVP_ProcChnId(MI_SYS_DEBUG_HANDLE_t handle, const MI_U8 
 {
     MI_DIVP_CHN DivpChn = CamOsStrtoul((const char *)pu8Arg, NULL, 10);
 
-    if (DivpChn >= MI_DIVP_MAX_CHN_NUM)
+    if ((MI_U32)DivpChn >= MI_DIVP_MAX_CHN_NUM)
         handle.OnPrintOut(handle, "channelID[%u] is error, only 0~%d.\n", DivpChn, MI_DIVP_MAX_CHN_NUM - 1);
 
     return DivpChn;
@@ -1722,7 +1722,7 @@ static MI_S32 _MI_DIVP_CheckFrameID(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevI
     if (argc > 2)
     {
         DivpChn = _MI_DIVP_ProcChnId(handle, argv[1]);
-        if (DivpChn >= MI_DIVP_MAX_CHN_NUM)
+        if ((MI_U32)DivpChn >= MI_DIVP_MAX_CHN_NUM)
             return MI_DIVP_PROC_CMD_FAILED;
         pstChnRes = _stModRes.stDevRes.pastChnRes[DivpChn];
         if (!DIVP_IS_CHN_CREATED(2294, DivpChn) || pstChnRes->eChnStatus != E_MI_DIVP_CHN_STARTED)
@@ -1765,7 +1765,7 @@ static MI_S32 _MI_DIVP_StopOneChnl(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId
     if (argc > 2)
     {
         DivpChn = _MI_DIVP_ProcChnId(handle, argv[1]);
-        if (DivpChn >= MI_DIVP_MAX_CHN_NUM)
+        if ((MI_U32)DivpChn >= MI_DIVP_MAX_CHN_NUM)
             return MI_DIVP_PROC_CMD_FAILED;
         pstChnRes = _stModRes.stDevRes.pastChnRes[DivpChn];
         if (!DIVP_IS_CHN_CREATED(2341, DivpChn) || pstChnRes->eChnStatus != E_MI_DIVP_CHN_STARTED)
@@ -1808,7 +1808,7 @@ static MI_S32 _MI_DIVP_ProcessOneChnl(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32De
     if (argc > 2)
     {
         DivpChn = _MI_DIVP_ProcChnId(handle, argv[1]);
-        if (DivpChn >= MI_DIVP_MAX_CHN_NUM)
+        if ((MI_U32)DivpChn >= MI_DIVP_MAX_CHN_NUM)
             return MI_DIVP_PROC_CMD_FAILED;
         pstChnRes = _stModRes.stDevRes.pastChnRes[DivpChn];
         if (DIVP_IS_CHN_CREATED(2386, DivpChn) && pstChnRes->eChnStatus != E_MI_DIVP_CHN_STARTED)
