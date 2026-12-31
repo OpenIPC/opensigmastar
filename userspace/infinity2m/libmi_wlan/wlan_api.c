@@ -37,7 +37,7 @@ typedef enum
 #define SCAN_FILTER \
     " | busybox awk '     " \
     "/ESSID/   {print; next};                 " \
-    "/Cell/    {print substr($1,1)\" \"substr($2,1)\" \"substr($5,1)};                 " \
+    "$1==\"Cell\" && $3==\"-\" && $4==\"Address:\" {print substr($1,1)\" \"substr($2,1)\" \"substr($5,1)};                 " \
     "/Mode/    {print substr($1,1)};" \
     "                                                       " \
     "/Channel/ {print substr($1,1)};" \
