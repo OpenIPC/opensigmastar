@@ -1102,9 +1102,11 @@ MI_S32 mi_sys_mma_allocator_proc_exec_cmd(MI_SYS_DEBUG_HANDLE_t handle, allocato
     void *pVirAddr;
     MI_U32 target_offset = cmd_info->offset;
     MI_U32 target_length = cmd_info->length;
+    MI_S32 name_room;
     MI_S32 ret;
 
-    if (target_offset >= pst_mma_allocator->length || target_offset + target_length > pst_mma_allocator->length)
+    if (target_offset >= pst_mma_allocator->length || !target_length
+        || target_length > pst_mma_allocator->length - target_offset)
     {
         DBG_ERR(1261, "invalid offset or length,offset=%u,length=%u   max_offset=%u\n", cmd_info->offset,
                 cmd_info->length, pst_mma_allocator->length);
@@ -1119,12 +1121,14 @@ MI_S32 mi_sys_mma_allocator_proc_exec_cmd(MI_SYS_DEBUG_HANDLE_t handle, allocato
         return MI_ERR_SYS_FAILED;
     }
 
-    if (cmd_info->dir_name[cmd_info->dir_size - 1] == '/')
-        sprintf((char *)cmd_info->dir_name + cmd_info->dir_size, "mma__%s__%u__%u.bin", pst_mma_allocator->heap_name,
-                target_offset, target_length);
-    else
-        sprintf((char *)cmd_info->dir_name + cmd_info->dir_size, "/mma__%s__%u__%u.bin", pst_mma_allocator->heap_name,
-                target_offset, target_length);
+    name_room = sizeof(cmd_info->dir_name) - cmd_info->dir_size;
+    if (snprintf((char *)cmd_info->dir_name + cmd_info->dir_size, name_room, "%smma__%s__%u__%u.bin",
+                 cmd_info->dir_name[cmd_info->dir_size - 1] == '/' ? "" : "/", pst_mma_allocator->heap_name,
+                 target_offset, target_length) >= name_room)
+    {
+        CamOsPrintf("dir is too long\n");
+        return MI_ERR_SYS_FAILED;
+    }
 
     CamOsPrintf("%s %d  dir_and_file_name  is %s\n", __FUNCTION__, 1281, cmd_info->dir_name);
 

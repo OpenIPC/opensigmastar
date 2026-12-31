@@ -721,14 +721,14 @@ int MI_SYS_BufQueueStatus_IMPL_ProcRead(struct seq_file *s, void *pArg)
     return 0;
 }
 
-static MI_S32 _MI_SYS_IMPL_ParseStringsStart(MI_U8 *pStr, MI_U8 **argv)
+static MI_S32 _MI_SYS_IMPL_ParseStringsStart(MI_U8 *pStr, MI_U8 **argv, MI_U8 u8MaxNum)
 {
     MI_U8 *pStr1 = pStr;
     MI_U8 *pStr2;
     MI_U8 u8CmdSize;
     MI_U8 i = 0;
 
-    while (1)
+    while (i < u8MaxNum)
     {
         while (*pStr1 == ' ')
         {
@@ -988,6 +988,11 @@ MI_S32 dump_buf_data(MI_U32 index, struct queue_dump_buf_cmd_info *dump_buf_cmd_
             dump_buf_cmd_info->port_id,
             dump_buf_cmd_info->Queue_name == E_MI_MODULE_DUMP_BUFFER_Queue_UsrInject ? "UsrInject"
             : (dump_buf_cmd_info->Queue_name == E_MI_MODULE_DUMP_BUFFER_Queue_BindInput ? "BindInput" : "GetFifo"));
+    if (current_name_length + strlen(tmp_buf) >= sizeof(path_file_name_buf))
+    {
+        DBG_ERR(1238, "dump path is too long\n");
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
     strncpy(path_file_name_buf + current_name_length, tmp_buf, strlen(tmp_buf));
     current_name_length += strlen(tmp_buf);
 
@@ -1009,6 +1014,11 @@ MI_S32 dump_buf_data(MI_U32 index, struct queue_dump_buf_cmd_info *dump_buf_cmd_
         MI_SYS_BUG_ON(1264, 1);
     }
 
+    if (current_name_length + strlen(tmp_buf) >= sizeof(path_file_name_buf))
+    {
+        DBG_ERR(1268, "dump path is too long\n");
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
     strncpy(path_file_name_buf + current_name_length, tmp_buf, strlen(tmp_buf));
     current_name_length += strlen(tmp_buf);
 
@@ -1336,6 +1346,7 @@ ssize_t mi_dump_buffer_delay_worker_write(struct file *file, const char *user_bu
     char buf_size = sizeof(force_stop_delay_worker_info);
     MI_U8 *tmp_pcBuf;
     unsigned int delay_worker_id = 0;
+    struct CamOsListHead_t *pos;
     struct queue_dump_buf_cmd_info *dump_buf_cmd_info;
 
     count = min(count, (unsigned int)(buf_size - 1));
@@ -1344,6 +1355,7 @@ ssize_t mi_dump_buffer_delay_worker_write(struct file *file, const char *user_bu
         DBG_ERR(1640, "%s :%d \n", __FUNCTION__, 1640);
         return -EFAULT;
     }
+    force_stop_delay_worker_info[count] = '\0';
 
     tmp_pcBuf = (MI_U8 *)force_stop_delay_worker_info;
     while (*tmp_pcBuf == ' ')
@@ -1357,15 +1369,21 @@ ssize_t mi_dump_buffer_delay_worker_write(struct file *file, const char *user_bu
 
         str2val((char *)tmp_pcBuf, strlen((char *)tmp_pcBuf), &delay_worker_id);
         DBG_INFO(1651, "delay_worker_id is %u\n", delay_worker_id);
-        dump_buf_cmd_info = (struct queue_dump_buf_cmd_info *)delay_worker_id;
-        if (!dump_buf_cmd_info)
+        CamOsTsemDown(&mi_sys_global_queue_buf_semlock);
+        CAM_OS_LIST_FOR_EACH(pos, &mi_sys_global_queue_buf_list)
+        {
+            dump_buf_cmd_info = CAM_OS_LIST_ENTRY(pos, struct queue_dump_buf_cmd_info, pos);
+            if ((unsigned int)dump_buf_cmd_info == delay_worker_id)
+            {
+                dump_buf_cmd_info->force_stop = TRUE;
+                break;
+            }
+        }
+        if (pos == &mi_sys_global_queue_buf_list)
         {
             DBG_ERR(1655, "idr_find for %u   failed!\n", delay_worker_id);
         }
-        else
-        {
-            dump_buf_cmd_info->force_stop = TRUE;
-        }
+        CamOsTsemUp(&mi_sys_global_queue_buf_semlock);
     }
     else
     {
@@ -1573,7 +1591,17 @@ static MI_S32 _MI_SYS_IMPL_OnModExecDumpBuffer(MI_SYS_DEBUG_HANDLE_t handle, MI_
     else
         dump_buf_cmd_info->start_end = E_MI_MODULE_DUMP_BUFFER_INVALID;
 
+    if (dump_buf_cmd_info->bufnum == -1 && dump_buf_cmd_info->time == -1
+        && dump_buf_cmd_info->start_end == E_MI_MODULE_DUMP_BUFFER_INVALID)
+    {
+        handle.OnPrintOut(handle, "invalid number in %s\n", argv[6]);
+        CamOsMemRelease(dump_buf_cmd_info);
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
+
     dump_buf_cmd_info->private = NULL;
+    dump_buf_cmd_info->force_stop = FALSE;
+    INIT_DELAYED_WORK(&dump_buf_cmd_info->queue_dump_buf_data_wq, dump_Queue_buf_worker);
 
     CamOsTsemDown(&mi_sys_global_queue_buf_semlock);
     CAM_OS_LIST_FOR_EACH(pos, &mi_sys_global_queue_buf_list)
@@ -1594,9 +1622,6 @@ static MI_S32 _MI_SYS_IMPL_OnModExecDumpBuffer(MI_SYS_DEBUG_HANDLE_t handle, MI_
     }
     CAM_OS_LIST_ADD_TAIL(&dump_buf_cmd_info->pos, &mi_sys_global_queue_buf_list);
     CamOsTsemUp(&mi_sys_global_queue_buf_semlock);
-
-    dump_buf_cmd_info->force_stop = FALSE;
-    INIT_DELAYED_WORK(&dump_buf_cmd_info->queue_dump_buf_data_wq, dump_Queue_buf_worker);
 
     DBG_WRN(1933, "queue_delayed_work --> \n");
     schedule_delayed_work(&dump_buf_cmd_info->queue_dump_buf_data_wq, msecs_to_jiffies(3000));
@@ -1655,10 +1680,10 @@ static MI_S32 _MI_SYS_IMPL_OnModResetCounter(MI_SYS_DEBUG_HANDLE_t handle, MI_U3
         }
         else
         {
-            str2val((char *)argv[2], strlen((char *)argv[2]), (unsigned int *)&s32PassId);
-            if (s32PassId >= pstModDev->u32DevPassNum)
+            if (str2val((char *)argv[2], strlen((char *)argv[2]), (unsigned int *)&s32PassId)
+                || s32PassId >= pstModDev->u32DevPassNum)
             {
-                handle.OnPrintOut(handle, "Invalid pass ID: %d\n", s32PassId);
+                handle.OnPrintOut(handle, "Invalid pass ID: %s\n", argv[2]);
                 return MI_ERR_SYS_ILLEGAL_PARAM;
             }
         }
@@ -1772,7 +1797,7 @@ MI_S32 _MI_SYS_IMPL_Common_WriteProc(struct file *file, const char *buf, size_t 
     MI_SYS_DEBUG_HANDLE_t handle;
     MI_U8 u8StringCount;
     DRV_PROC_EXEC_CMD_t stExecCmd;
-    MI_U8 *pu8Argv[20];
+    MI_U8 *pu8Argv[20] = {NULL};
     MI_U8 aszBuf[16];
     MI_U8 prefix_name[10];
     MI_U8 szBuf[256] = {0};
@@ -1787,7 +1812,7 @@ MI_S32 _MI_SYS_IMPL_Common_WriteProc(struct file *file, const char *buf, size_t 
         return MI_ERR_SYS_FAILED;
     }
 
-    u8StringCount = _MI_SYS_IMPL_ParseStringsStart(szBuf, pu8Argv);
+    u8StringCount = _MI_SYS_IMPL_ParseStringsStart(szBuf, pu8Argv, ARRAY_SIZE(pu8Argv));
 
     if (u8StringCount)
     {
@@ -1820,13 +1845,13 @@ MI_S32 _MI_SYS_IMPL_Common_WriteProc(struct file *file, const char *buf, size_t 
                 DBG_ERR(2186, "Not parsed command %s\n", pu8Argv[0]);
             }
         }
+        _MI_SYS_IMPL_ParseStringsEnd(u8StringCount, pu8Argv);
     }
-
-    _MI_SYS_IMPL_ParseStringsEnd(u8StringCount, pu8Argv);
 
     return count;
 
 SAVE_CMD_FAULT:
+    _MI_SYS_IMPL_ParseStringsEnd(u8StringCount, pu8Argv);
     _MI_SYS_IMPL_Common_Help(q);
     pstModuleProcfsOps = &pstProcItem->Ops;
     if (pstModuleProcfsOps->OnHelp)
@@ -1937,6 +1962,7 @@ MI_S32 _MI_SYS_IMPL_Allocator_WriteProc(struct file *file, const char *user_buf,
         buf_copied_size = -EFAULT;
         goto EXIT;
     }
+    szBuf[buf_copied_size] = '\0';
 
     pcBuf = (MI_U8 *)szBuf;
     while (*pcBuf == ' ')
