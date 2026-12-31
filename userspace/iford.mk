@@ -5,8 +5,10 @@ IFORD_LIKE_IFLIEGEN := libmi_rgn libmi_ive libSSL_common libBF_common $(patsubst
 	SSL_2MIC SSL_4MIC VAD MIX MD OD VG)
 # From iford and ifliegen only
 IFORD_IFLIEGEN := libmi_disp libmi_fb libmi_vdisp libfbc_decode
-iford_dirs = $(IFORD) $(if $(filter libaudio_common,$(1)),$(IFORD_BASE) $(CURDIR)/ifliegen,$(CURDIR)/$(if $(filter \
-	$(1),$(IFORD_LIKE_IFLIEGEN) $(IFORD_IFLIEGEN)),ifliegen,ifado) $(if $(filter $(1),$(IFORD_IFLIEGEN)),,$(IFORD_BASE)))
+# From iford only
+IFORD_OWN := libmi_ldc
+iford_dirs = $(IFORD) $(if $(filter $(1),$(IFORD_OWN)),,$(if $(filter libaudio_common,$(1)),$(IFORD_BASE) $(CURDIR)/ifliegen,$(CURDIR)/$(if $(filter \
+	$(1),$(IFORD_LIKE_IFLIEGEN) $(IFORD_IFLIEGEN)),ifliegen,ifado) $(if $(filter $(1),$(IFORD_IFLIEGEN)),,$(IFORD_BASE))))
 IFORD_DIRS := $(call iford_dirs)
 IFORD_INC := $(CURDIR)/../include/iford
 IFORD_KERNEL := $(addprefix $(CURDIR)/../kernel/,ifado infinity6c)
@@ -14,7 +16,7 @@ iford_interface = $(if $(filter $(1),$(IFORD_IFLIEGEN)),$(CURDIR)/../kernel/ifli
 
 IFORD_AUDIO := $(patsubst %,lib%_LINUX,AEC AED AGC ANR APC EQ SRC BF_2MIC BF_4MIC SSL_2MIC SSL_4MIC VAD MIX)
 IFORD_VISION := libMD_LINUX libOD_LINUX libVG_LINUX
-IFORD_LIBS := $(sort $(addprefix libmi_,common sys sensor vif isp scl rgn venc ai ao shadow ipu ive iqserver disp fb vdisp vdf dummy) \
+IFORD_LIBS := $(sort $(addprefix libmi_,common sys sensor vif isp scl rgn venc ai ao shadow ipu ive iqserver disp fb vdisp vdf ldc dummy) \
 	libcus3a libispalgo libfbc_decode libcam_os_wrapper libcam_fs_wrapper $(IFORD_AUDIO) $(IFORD_VISION) libSED_LINUX libg711 libg726 libss_mbx)
 
 IFORD_CFLAGS := -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -mthumb -O2 -ffunction-sections -fdata-sections \
@@ -58,6 +60,11 @@ IFORD_CFLAGS_libmi_iqserver := -include $(IFORD_INC)/mi_sys.h -DIQSERVER_VENC_CH
 	-fmacro-prefix-map=$(IFORD)/libmi_iqserver/../../infinity6c/libmi_iqserver/=
 # These files include the shared files of the same name
 $(OUT)/libmi_iqserver.so: $(addprefix $(IFORD_BASE)/libmi_iqserver/iqserver_,api.c common.c iq.c net_fun.c)
+IFORD_SRCS_libmi_ldc := $(foreach d,eptz eis eis_map,$(wildcard $(IFORD)/libmi_ldc/$(d)/*.c))
+IFORD_CFLAGS_libmi_ldc := -fwrapv -ffp-contract=off -Wno-parentheses -Wno-pointer-sign $(foreach d,eptz eis eis_map,-I$(IFORD)/libmi_ldc/$(d)) \
+	-I$(IFORD)/libcam_fs_wrapper -fmacro-prefix-map=$(IFORD)/libmi_ldc/ldc_disalgo=src/dis/ldc_disalgo
+IFORD_LIBS_libmi_ldc := -lm
+$(OUT)/libmi_ldc.so: $(wildcard $(IFORD)/libmi_ldc/*/*.h)
 IFORD_CFLAGS_libmi_isp := -I$(IFORD)/libcam_fs_wrapper $(IFORD_DIRS:%=-I%/libcus3a) \
 	-DENABLE_EARLY_AWB_DONE -DID_API_CUS_EARLY_AWB_DONE=ID_API_CUS_ERALY_AWB_DONE
 

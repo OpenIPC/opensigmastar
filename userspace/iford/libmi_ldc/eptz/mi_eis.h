@@ -13,6 +13,8 @@ int mi_eis_runtime_bin_size(EPTZ_DEV_HANDLE eptz_handle, mi_eptz_para *ptconfig_
 
 int mi_eis_runtime_bin_gen(EPTZ_DEV_HANDLE eptz_handle, void **ppbin_buf, int *pbin_size);
 
+int mi_panini_runtime_map_gen(EPTZ_DEV_HANDLE eptz_handle, mi_eptz_para *ptconfig_para, void **ppbin_buf, int *pbin_size);
+
 int mi_get_eis_map_boundary(EPTZ_DEV_HANDLE eptz_handle, boundary_info *ptboundary);
 
 #endif
