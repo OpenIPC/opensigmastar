@@ -9378,6 +9378,20 @@ MI_S32 MI_VENC_IMPL_SetRcParam(MI_VENC_CHN VeChn, MI_VENC_RcParam_t *pstRcParam)
             CamOsTsemUp(&pstChnRes->semLock);
             return MI_ERR_VENC_NOT_SUPPORT;
     }
+    switch (pstChnRes->stChnAttr.stRcAttr.eRcMode)
+    {
+        case E_MI_VENC_RC_MODE_H264CBR:
+        case E_MI_VENC_RC_MODE_H264VBR:
+        case E_MI_VENC_RC_MODE_H265CBR:
+        case E_MI_VENC_RC_MODE_H265VBR:
+        case E_MI_VENC_RC_MODE_MJPEGCBR:
+            break;
+        default:
+            DBG_WRN(1882, "Chn%d Rc Mode is not support SetRcParam:%d\n", pstChnRes->u32ChnId,
+                    pstChnRes->stChnAttr.stRcAttr.eRcMode);
+            CamOsTsemUp(&pstChnRes->semLock);
+            return MI_ERR_VENC_NOT_SUPPORT;
+    }
     pstChnRes->stRcParam = *pstRcParam;
     pstChnRes->bSetRcParam = TRUE;
     CamOsTsemUp(&pstChnRes->semLock);
