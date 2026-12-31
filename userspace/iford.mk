@@ -19,7 +19,7 @@ IFORD_AUDIO := $(patsubst %,lib%_LINUX,AEC AED AGC ANR APC EQ SRC BF_2MIC BF_4MI
 IFORD_AUDIO100 := $(patsubst %,lib%_LINUX,VAD100 SSL100 BF100 SE VC)
 IFORD_VISION := libMD_LINUX libOD_LINUX libVG_LINUX
 # SigmaStar ships these for glibc only and builds them with the headers of the chips before this one
-IFORD_V1 := $(addprefix libmi_,sed divp vpe) libsigma3a
+IFORD_V1 := $(addprefix libmi_,sed divp vpe gfx) libsigma3a
 IFORD_ALGO := $(addprefix libsstaralgo_,cls ovseg hseg hgr hpose det ovcls fr)
 IFORD_LIBS := $(sort $(addprefix libmi_,common sys sensor vif isp scl rgn venc ai ao shadow ipu ive iqserver disp fb vdisp vdf ldc dummy) \
 	libcus3a libispalgo libfbc_decode libcam_os_wrapper libcam_fs_wrapper $(IFORD_AUDIO) $(IFORD_AUDIO100) $(IFORD_VISION) libSED_LINUX libg711 libg726 libss_mbx libgdl $(IFORD_ALGO) $(IFORD_V1))
@@ -79,6 +79,8 @@ IFORD_CFLAGS_libmi_ldc := -fwrapv -ffp-contract=off -Wno-parentheses -Wno-pointe
 IFORD_LIBS_libmi_ldc := -lm
 $(OUT)/libmi_ldc.so: $(wildcard $(IFORD)/libmi_ldc/*/*.h)
 IFORD_CFLAGS_libmi_sed := -I$(CURDIR)/mercury6/libcam_os_wrapper -I$(CURDIR)/../include/mercury6
+IFORD_V1_SYSCALL := -include $(IFORD)/include_v1/mi_syscall.h
+IFORD_CFLAGS_libmi_gfx := $(IFORD_V1_SYSCALL) -I$(CURDIR)/../include/infinity6c
 # The oldest ones do not use the table of open devices
 IFORD_OLD_SYSCALL := -include $(IFORD_BASE)/libmi_gyro/mi_syscall.h
 $(foreach l,divp vpe,$(eval IFORD_CFLAGS_libmi_$(l) := $(IFORD_OLD_SYSCALL) -I$(CURDIR)/mercury6/libmi_$(l) -I$(CURDIR)/../include/mercury6) \
