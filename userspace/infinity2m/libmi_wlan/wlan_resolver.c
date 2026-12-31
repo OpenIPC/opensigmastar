@@ -543,15 +543,15 @@ static MI_S32 _CMD_CONNECT_addNetWork(MI_U8 *pCmd, WLAN_HANDLE *pHandle)
     MI_S32 ret = MI_WLAN_ERR_FAIL;
 
     fd = popen(pCmd, "r");
-    memset(feedBackLine, 0, 128);
-    if (fgets(feedBackLine, 128, fd) != NULL)
+    WLAN_CHECK_NULL(752, fd);
+    while (fgets(feedBackLine, 128, fd) != NULL)
     {
-        *pHandle = atoi(feedBackLine);
-        ret = 0;
-    }
-    else
-    {
-        ret = MI_WLAN_ERR_FAIL;
+        if (isdigit((unsigned char)feedBackLine[0]))
+        {
+            *pHandle = atoi(feedBackLine);
+            ret = 0;
+            break;
+        }
     }
     pclose(fd);
     return ret;

@@ -226,9 +226,13 @@ static MI_S32 _MI_WLAN_Connect(WLAN_HANDLE *hWLan, MI_WLAN_ConnectParam_t *pstCo
     MI_U8 au8Cmd[2048];
 
     memset(au8Cmd, 0, 2048);
-    gstWlanDev.stComposer.stOps.Compose(E_WLAN_CMD_CONNECT, au8Cmd, &gstWlanDev.eNetType,
+    ret = gstWlanDev.stComposer.stOps.Compose(E_WLAN_CMD_CONNECT, au8Cmd, &gstWlanDev.eNetType,
         &pstConnectParam->eSecurity, hWLan, pstConnectParam->au8SSId, pstConnectParam->au8Password, gstWlanDev.stResolver.stOps.Resolve,
         pVarFence);
+    if (ret != MI_SUCCESS)
+    {
+        return ret;
+    }
     ret = mi_sys_LaunchSystemCmd(au8Cmd);
     return ret;
 }

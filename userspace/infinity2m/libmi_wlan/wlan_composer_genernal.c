@@ -517,8 +517,7 @@ static MI_S32 _CMD_CONNECT(char *pCmd, E_WLAN_COMPOSE_FLAG eFlg, WiFi_Json_t *ps
         case E_WLAN_COMPOSE_FLAG_INFRA:
             netWorkType = cJSON_GetObjectItem(connect, "infra");
             WLAN_CHECK_NULL(594, netWorkType);
-            __CMD_CONNECT_infra(pCmd, eFlg, netWorkType, pstWiFi->universal, paArgList, u8Argc);
-            break;
+            return __CMD_CONNECT_infra(pCmd, eFlg, netWorkType, pstWiFi->universal, paArgList, u8Argc);
         case E_WLAN_COMPOSE_FLAG_AP:
             netWorkType = cJSON_GetObjectItem(connect, "ap");
             WLAN_CHECK_NULL(602, netWorkType);
