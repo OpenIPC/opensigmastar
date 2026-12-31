@@ -2314,8 +2314,8 @@ int MI_SYS_IMPL_InitInferGraphProcShow(struct seq_file *m, void *v)
     seq_printf(m, "\timport pydot\n\n");
     seq_printf(m, "def main():\n");
 
-    MI_SYS_IMPL_InferGraphLockBindGraph();
     MI_SYS_InferGraph_WriteLock();
+    MI_SYS_IMPL_InferGraphLockBindGraph();
 
     _MI_SYS_IMPL_GeneralGraphPythonScript(m, "mi_sys_infer_DAG.png", _MI_SYS_DEBUG_Dump_InferActions);
     _MI_SYS_IMPL_GeneralGraphPythonScript(m, "mi_sys_perf_static.png", _MI_SYS_DEBUG_Dump_ChnPassPerfStatic);
@@ -2323,8 +2323,8 @@ int MI_SYS_IMPL_InitInferGraphProcShow(struct seq_file *m, void *v)
     seq_printf(m, "\nif __name__ == '__main__':\n");
     seq_printf(m, "\tmain()\n");
 
-    MI_SYS_InferGraph_WriteUnlock();
     MI_SYS_IMPL_InferGraphUnlockBindGraph();
+    MI_SYS_InferGraph_WriteUnlock();
 
     return 0;
 }
