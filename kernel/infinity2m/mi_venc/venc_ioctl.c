@@ -20,6 +20,8 @@
 static inline MI_S32 MI_VENC_IOCTL_RingPool_GetFreeSpace(MI_DEVICE_Context_t *env, void *ptr);
 
 static DEFINE_MUTEX(mutex);
+static MI_U32 u32OpenCnt;
+static MI_COMMON_Client_t *apstChnOwner[VENC_MAX_CHN_NUM];
 
 static MI_S32 MI_VENC_IOCTL_SetModParam(MI_DEVICE_Context_t *env, void *ptr)
 {
@@ -51,6 +53,10 @@ static MI_S32 MI_VENC_IOCTL_CreateChn(MI_DEVICE_Context_t *env, void *ptr)
     AUTO_LOCK(env, mutex);
     DBG_INFO(102, "Ch %d.\n", VeChn);
     s32Ret = MI_VENC_IMPL_CreateChn(VeChn, pstAttr);
+    if (s32Ret == MI_SUCCESS && !apstChnOwner[VeChn])
+    {
+        apstChnOwner[VeChn] = env->pstClient;
+    }
     return s32Ret;
 }
 
@@ -62,6 +68,10 @@ static MI_S32 MI_VENC_IOCTL_DestroyChn(MI_DEVICE_Context_t *env, void *ptr)
     AUTO_LOCK(env, mutex);
     DBG_INFO(116, "Ch %d.\n", VeChn);
     s32Ret = MI_VENC_IMPL_DestroyChn(VeChn);
+    if (s32Ret == MI_SUCCESS)
+    {
+        apstChnOwner[VeChn] = NULL;
+    }
     return s32Ret;
 }
 
@@ -1136,13 +1146,35 @@ static inline void mi_venc_insmod(const char *name)
 static void mi_venc_process_init(MI_COMMON_Client_t *client)
 {
     MI_COMMON_Print("client [%d] connected, module:%s\n", client->pid, client->pstDevice->name);
+    mutex_lock(&mutex);
+    u32OpenCnt++;
     MI_VENC_IMPL_Init();
+    mutex_unlock(&mutex);
 }
 
 static void mi_venc_process_exit(MI_COMMON_Client_t *client)
 {
+    MI_VENC_CHN VeChn;
+
     MI_COMMON_Print("client [%d] disconnected, module:%s\n", client->pid, client->pstDevice->name);
-    MI_VENC_IMPL_DeInit();
+    mutex_lock(&mutex);
+    u32OpenCnt--;
+    for (VeChn = 0; VeChn < VENC_MAX_CHN_NUM; VeChn++)
+    {
+        if (apstChnOwner[VeChn] == client)
+        {
+            if (u32OpenCnt)
+            {
+                MI_VENC_IMPL_AbandonChn(VeChn);
+            }
+            apstChnOwner[VeChn] = NULL;
+        }
+    }
+    if (!u32OpenCnt)
+    {
+        MI_VENC_IMPL_DeInit();
+    }
+    mutex_unlock(&mutex);
 }
 
 MODULE_LICENSE("GPL");

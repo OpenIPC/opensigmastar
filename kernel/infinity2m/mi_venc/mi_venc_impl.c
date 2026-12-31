@@ -6837,6 +6837,14 @@ exit_unlock:
     return MI_ERR_VENC_CHN_NOT_STOPPED;
 }
 
+/* the program is gone: do not wait for streams it still holds */
+void MI_VENC_IMPL_AbandonChn(MI_VENC_CHN VeChn)
+{
+    _stModRes.bQuit = TRUE;
+    MI_VENC_IMPL_DestroyChn(VeChn);
+    _stModRes.bQuit = FALSE;
+}
+
 MI_S32 MI_VENC_IMPL_ResetChn(MI_VENC_CHN VeChn)
 {
     return MI_ERR_VENC_NOT_SUPPORT;
