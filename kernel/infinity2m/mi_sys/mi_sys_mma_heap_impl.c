@@ -327,6 +327,7 @@ static inline void mi_sys_mma_allocator_free_allocation(mi_sys_mma_allocator_t *
     MI_SYS_BUG_ON(389, !pst_mma_allocation);
 
     ret = mi_sys_buf_mgr_user_unmap((void *)pst_mma_allocation);
+    mi_sys_buf_mgr_user_forget(pst_mma_allocation);
 
     CamOsTsemDown(&pst_mma_allocator->semlock);
     mi_sys_free_chunk(&pst_mma_allocator->chunk_mgr, pst_mma_allocation->offset_in_heap);
