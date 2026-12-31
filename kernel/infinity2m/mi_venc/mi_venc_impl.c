@@ -5502,6 +5502,12 @@ static MI_S32 _MI_VENC_ProcShowOutInfo(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32D
     }
 
     DBG_WRN(6104, "show chn%u output stream info\n", pstChnRes->u32ChnId);
+    if (!pstChnRes->hRingPoolHandle)
+    {
+        handle.OnPrintOut(handle, "[ERROR] s32ChnId:%d not started error\n", s32ChnId);
+        return MI_ERR_VENC_CHN_NOT_STARTED;
+    }
+
     mi_sys_RingPool_DumpRecordInfo(pstChnRes->hRingPoolHandle);
 
     return s32Ret;
@@ -7423,7 +7429,9 @@ MI_S32 MI_VENC_IMPL_ReleaseStream(MI_VENC_CHN VeChn, MI_VENC_Stream_t *pstStream
 
     CamOsAtomicDecReturn(&pstChnRes->StreamRefCnt);
 
-    if (!pstChnRes->bNextFreehtmpRingPoolHandle)
+    if (!pstChnRes->hRingPoolHandle)
+        pstChnRes->u32RingBufUnreadCount = 0;
+    else if (!pstChnRes->bNextFreehtmpRingPoolHandle)
         mi_sys_Ringpool_GetRecordTotalNum(pstChnRes->hRingPoolHandle, FALSE, &pstChnRes->u32RingBufUnreadCount);
     else
         mi_sys_Ringpool_GetRecordTotalNum(pstChnRes->htmpRingPoolHandle, FALSE, &pstChnRes->u32RingBufUnreadCount);
@@ -7496,6 +7504,10 @@ MI_S32 MI_VENC_IMPL_SetMaxStreamCnt(MI_VENC_CHN VeChn, MI_U32 u32MaxStrmCnt)
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
 
+    if (!u32MaxStrmCnt)
+    {
+        return MI_ERR_VENC_ILLEGAL_PARAM;
+    }
     if (VeChn < 0 || VeChn >= VENC_MAX_CHN_NUM)
     {
         return MI_ERR_VENC_INVALID_CHNID;
