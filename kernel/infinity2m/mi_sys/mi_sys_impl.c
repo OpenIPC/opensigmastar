@@ -1256,6 +1256,76 @@ static void _MI_SYS_IMPL_WaitUserBufCalls(void)
     up_write(&mi_sys_user_buf_rwsem);
 }
 
+/* a program that waits for room in an input port, without a lock */
+typedef struct MI_SYS_InputPortWaiter_s
+{
+    struct list_head list;
+    MI_SYS_InputPort_t *pstInputPort;
+    MI_BOOL bClosing;
+} MI_SYS_InputPortWaiter_t;
+
+static LIST_HEAD(mi_sys_input_waiter_list);
+static DEFINE_SPINLOCK(mi_sys_input_waiter_lock);
+static DECLARE_WAIT_QUEUE_HEAD(mi_sys_input_waiter_gone);
+
+static MI_BOOL _MI_SYS_IMPL_InputPortHasRoom(MI_SYS_InputPort_t *pstInputPort)
+{
+    return CamOsAtomicRead(&pstInputPort->usrLockedInjectBufCnt) + CamOsAtomicRead(&pstInputPort->usrInputPortBufQueueInjectBufCnt) < 4;
+}
+
+/* Called and left with both locks held; look the port up again afterwards. FALSE: the port closes. */
+static MI_BOOL _MI_SYS_IMPL_WaitInputPortRoom(MI_SYS_InputPort_t *pstInputPort, MI_U32 u32TimeOutMs)
+{
+    MI_SYS_InputPortWaiter_t stWaiter = { .pstInputPort = pstInputPort };
+    unsigned long ulBegTick = jiffies, ulTimeOut = msecs_to_jiffies(u32TimeOutMs), ulPassed;
+
+    spin_lock(&mi_sys_input_waiter_lock);
+    list_add(&stWaiter.list, &mi_sys_input_waiter_list);
+    spin_unlock(&mi_sys_input_waiter_lock);
+    up_read(&mi_sys_user_buf_rwsem);
+    MI_SYS_IOCTL_Unlock();
+
+    /* in slices: a wake-up can be lost when several programs wait, and a killed program has to end */
+    while (!READ_ONCE(stWaiter.bClosing) && !fatal_signal_pending(current) && !_MI_SYS_IMPL_InputPortHasRoom(pstInputPort)
+           && (ulPassed = jiffies - ulBegTick) < ulTimeOut)
+        CamOsTcondTimedWait(&pstInputPort->inputBufCntWaitqueue, min(jiffies_to_msecs(ulTimeOut - ulPassed), 100U));
+
+    spin_lock(&mi_sys_input_waiter_lock);
+    list_del(&stWaiter.list);
+    wake_up_all(&mi_sys_input_waiter_gone);
+    spin_unlock(&mi_sys_input_waiter_lock);
+    MI_SYS_IOCTL_Lock();
+    down_read(&mi_sys_user_buf_rwsem);
+    return !stWaiter.bClosing;
+}
+
+static MI_BOOL _MI_SYS_IMPL_InputPortWaited(MI_SYS_InputPort_t *pstInputPort)
+{
+    MI_SYS_InputPortWaiter_t *pstWaiter;
+    MI_BOOL bWaited = FALSE;
+
+    spin_lock(&mi_sys_input_waiter_lock);
+    list_for_each_entry(pstWaiter, &mi_sys_input_waiter_list, list)
+    {
+        if (pstWaiter->pstInputPort == pstInputPort)
+        {
+            WRITE_ONCE(pstWaiter->bClosing, TRUE);
+            bWaited = TRUE;
+        }
+    }
+    spin_unlock(&mi_sys_input_waiter_lock);
+    return bWaited;
+}
+
+static void _MI_SYS_IMPL_EndInputPortWaits(MI_SYS_InputPort_t *pstInputPort)
+{
+    while (_MI_SYS_IMPL_InputPortWaited(pstInputPort))
+    {
+        CamOsTcondSignalAll(&pstInputPort->inputBufCntWaitqueue);
+        wait_event_timeout(mi_sys_input_waiter_gone, !_MI_SYS_IMPL_InputPortWaited(pstInputPort), 1);
+    }
+}
+
 MI_S32 _MI_SYS_IMPL_DeInitInputPort(MI_SYS_InputPort_t *pstInputPort)
 {
     MI_SYS_BufRef_t *pstBufRef;
@@ -1272,6 +1342,7 @@ MI_S32 _MI_SYS_IMPL_DeInitInputPort(MI_SYS_InputPort_t *pstInputPort)
 
     pstInputPort->bPortEnable = FALSE;
     _MI_SYS_IMPL_WaitUserBufCalls();
+    _MI_SYS_IMPL_EndInputPortWaits(pstInputPort);
     if (pstInputPort->pstBindPeerOutputPort)
     {
         MI_SYS_OutputPort_t *pstOutputPort = pstInputPort->pstBindPeerOutputPort;
@@ -3134,10 +3205,11 @@ MI_SYS_BufRef_t *_MI_SYS_IMPL_UserGetInputPortBuf(MI_SYS_ChnPort_t *pstChnPort, 
     MI_SYS_InputPort_t *pstInputPort;
     MI_SYS_BufferAllocation_t *pBufAllocation;
     MI_SYS_BufRef_t *pstBufRef;
-    MI_BOOL bHaveInputBuf;
+    MI_BOOL bWaited = FALSE;
 
     DBG_ENTER(3160);
 
+AGAIN:
     pstInputPort = _MI_SYS_IMPL_GetInputPortInfo(pstChnPort);
     if (!pstInputPort)
     {
@@ -3154,18 +3226,13 @@ MI_SYS_BufRef_t *_MI_SYS_IMPL_UserGetInputPortBuf(MI_SYS_ChnPort_t *pstChnPort, 
         return NULL;
     }
 
-    if (s32TimeOutMs < 0)
-        s32TimeOutMs = 20;
-    MI_SYS_TCOND_TIMED_WAIT(&pstInputPort->inputBufCntWaitqueue,
-                            CamOsAtomicRead(&pstInputPort->usrLockedInjectBufCnt)
-                                    + CamOsAtomicRead(&pstInputPort->usrInputPortBufQueueInjectBufCnt)
-                                < 4,
-                            s32TimeOutMs);
-    bHaveInputBuf = CamOsAtomicRead(&pstInputPort->usrLockedInjectBufCnt)
-                        + CamOsAtomicRead(&pstInputPort->usrInputPortBufQueueInjectBufCnt)
-                    < 4;
-    if (!bHaveInputBuf)
-        return NULL;
+    if (!_MI_SYS_IMPL_InputPortHasRoom(pstInputPort))
+    {
+        if (bWaited || !_MI_SYS_IMPL_WaitInputPortRoom(pstInputPort, s32TimeOutMs < 0 ? 20 : s32TimeOutMs))
+            return NULL;
+        bWaited = TRUE;
+        goto AGAIN;
+    }
 
     if (pstBufConfig->eBufType == E_MI_SYS_BUFDATA_FRAME)
     {
@@ -4421,7 +4488,7 @@ MI_S32 MI_SYS_IMPL_ChnOutputPortPutBuf(MI_SYS_BUF_HANDLE BufHandle)
     return ret;
 }
 
-MI_S32 MI_SYS_IMPL_ChnInputPortGetBuf(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufConf_t *pstBufConf, MI_SYS_BufInfo_t *pstBufInfo, MI_SYS_BUF_HANDLE *BufHandle, MI_S32 s32TimeOutMS, MI_U32 u32ExtraFlags)
+static MI_S32 _MI_SYS_IMPL_ChnInputPortGetBuf(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufConf_t *pstBufConf, MI_SYS_BufInfo_t *pstBufInfo, MI_SYS_BUF_HANDLE *BufHandle, MI_S32 s32TimeOutMS, MI_U32 u32ExtraFlags)
 {
     MI_SYS_BufHandleIdrData_t *pstHandleData;
     MI_SYS_BufRef_t *pstBufRef;
@@ -4462,7 +4529,7 @@ MI_S32 MI_SYS_IMPL_ChnInputPortGetBuf(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufCo
         }
     }
     memcpy(pstBufInfo, &pstBufRef->bufinfo, sizeof(MI_SYS_BufInfo_t));
-    pstInputPort = _MI_SYS_IMPL_GetInputPortInfo(pstChnPort);
+    pstInputPort = pstBufRef->pCBData;
     MI_SYS_BUG_ON(4711, !pstInputPort || pstInputPort->u32MagicNumber!=__MI_SYS_INPUTPORT_MAGIC_NUM__);
     pstDevPass = pstInputPort->pstDevPass;
     MI_SYS_BUG_ON(4713, !pstDevPass || pstDevPass->u32MagicNumber!=__MI_SYS_DEVPASS_MAGIC_NUM__);
@@ -4475,6 +4542,18 @@ MI_S32 MI_SYS_IMPL_ChnInputPortGetBuf(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufCo
     CAM_OS_LIST_ADD(&pstHandleData->list, &mi_sys_user_getbuf_info_list);
     CamOsMutexUnlock(&mi_sys_user_getbuf_info_list_mute);
 EXIT:
+    return ret;
+}
+
+MI_S32 MI_SYS_IMPL_ChnInputPortGetBuf(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufConf_t *pstBufConf, MI_SYS_BufInfo_t *pstBufInfo, MI_SYS_BUF_HANDLE *BufHandle, MI_S32 s32TimeOutMS, MI_U32 u32ExtraFlags)
+{
+    MI_S32 ret;
+
+    MI_SYS_IOCTL_Lock();
+    down_read(&mi_sys_user_buf_rwsem);
+    ret = _MI_SYS_IMPL_ChnInputPortGetBuf(pstChnPort, pstBufConf, pstBufInfo, BufHandle, s32TimeOutMS, u32ExtraFlags);
+    up_read(&mi_sys_user_buf_rwsem);
+    MI_SYS_IOCTL_Unlock();
     return ret;
 }
 

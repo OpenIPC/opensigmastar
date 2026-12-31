@@ -9,6 +9,16 @@
 
 static DEFINE_MUTEX(mutex);
 
+void MI_SYS_IOCTL_Lock(void)
+{
+    mutex_lock(&mutex);
+}
+
+void MI_SYS_IOCTL_Unlock(void)
+{
+    mutex_unlock(&mutex);
+}
+
 static wait_queue_head_t g_DisconnectedEvent;
 static MI_U32 g_bDisconnected = 1;
 
@@ -220,7 +230,6 @@ static MI_S32 MI_SYS_IOCTL_ChnInputPortGetBuf(MI_DEVICE_Context_t *env, void *pt
     MI_SYS_BUF_HANDLE BufHandle = 0;
 
     memset(&stBufInfo, 0, sizeof(stBufInfo));
-    AUTO_LOCK(env, mutex);
     s32Ret = MI_SYS_IMPL_ChnInputPortGetBuf(pstChnPort, pstBufConf, &stBufInfo, &BufHandle, arg->s32TimeOutMs, arg->u32ExtraFlags);
     memcpy(&arg->stBufInfo, &stBufInfo, sizeof(MI_SYS_BufInfo_t));
     arg->BufHandle = BufHandle;
