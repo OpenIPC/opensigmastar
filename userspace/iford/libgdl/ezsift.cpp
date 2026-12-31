@@ -28,13 +28,44 @@
 
 #include "ezsift.h"
 #include "common.h"
-#include "vvector.h"
 
 #include <cmath>
 #include <limits>
 #include <list>
 
 namespace ezsift {
+
+/* Our own 3x3 helpers in place of the vvector.h that ezSIFT uses. */
+static inline float determinant(const float m[3][3])
+{
+    float d = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]);
+
+    d -= m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]);
+    d += m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    return d;
+}
+
+/* The inverse of m, given 1 / determinant(m): scaled cofactors, transposed. */
+static inline void invert(float inverse[3][3], float scale, const float m[3][3])
+{
+    for (int row = 0; row < 3; row++) {
+        const float *a = m[(row + 1) % 3];
+        const float *b = m[(row + 2) % 3];
+
+        for (int col = 0; col < 3; col++) {
+            int c = (col + 1) % 3;
+            int d = (col + 2) % 3;
+
+            inverse[col][row] = scale * (a[c] * b[d] - a[d] * b[c]);
+        }
+    }
+}
+
+static inline void multiply_vector(float out[3], const float m[3][3], const float v[3])
+{
+    for (int row = 0; row < 3; row++)
+        out[row] = m[row][0] * v[0] + m[row][1] * v[1] + m[row][2] * v[2];
+}
 
 // double image size before pyramid construction?
 static bool SIFT_IMG_DBL = false;
@@ -691,20 +722,13 @@ bool refine_local_extrema(std::vector<Image<float>> &dogPyr, int nOctaves,
         // The scale in two sides of the equation should cancel each other.
         float H[3][3] = {{dxx, dxy, dxs}, {dxy, dyy, dys}, {dxs, dys, dss}};
         float Hinvert[3][3];
-        float det;
 
         // Matrix inversion
-        // INVERT_3X3 = DETERMINANT_3X3, then SCALE_ADJOINT_3X3;
-        // Using INVERT_3X3(Hinvert, det, H) is more convenient;
-        // but using separate ones, we can check det==0 easily.
-        float tmp;
-        DETERMINANT_3X3(det, H);
+        float det = determinant(H);
         if (fabsf(det) < (std::numeric_limits<float>::min)())
             break;
-        tmp = 1.0f / (det);
-        // INVERT_3X3(Hinvert, det, H);
-        SCALE_ADJOINT_3X3(Hinvert, tmp, H);
-        MAT_DOT_VEC_3X3(x_hat, Hinvert, dD);
+        invert(Hinvert, 1.0f / det, H);
+        multiply_vector(x_hat, Hinvert, dD);
 
         xs = x_hat[2];
         xr = x_hat[1];
