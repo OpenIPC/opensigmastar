@@ -59,12 +59,12 @@ CPU_INLINE int cpu_pads_input(int padding)
 
 CPU_INLINE int cpu_same_size(const MI_IVE_Image_t *a, const MI_IVE_Image_t *b)
 {
-    return a->u16Width == b->u16Width && a->u16Height == b->u16Height;
+    return a && b && a->u16Width == b->u16Width && a->u16Height == b->u16Height;
 }
 
 CPU_INLINE int cpu_fits_in(const MI_IVE_Image_t *image, const MI_IVE_Image_t *outer)
 {
-    return image->u16Width <= outer->u16Width && image->u16Height <= outer->u16Height;
+    return image && outer && image->u16Width <= outer->u16Width && image->u16Height <= outer->u16Height;
 }
 
 #define CPU_FOR_BLOCKS(x, first, end, block, ...)                  \

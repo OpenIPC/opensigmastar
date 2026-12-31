@@ -20,7 +20,7 @@ int mve_image_planes(const MI_IVE_Image_t *image);
 
 static inline int mve_same_size(const MI_IVE_Image_t *a, const MI_IVE_Image_t *b)
 {
-    return a->u16Width == b->u16Width && a->u16Height == b->u16Height;
+    return a && b && a->u16Width == b->u16Width && a->u16Height == b->u16Height;
 }
 
 MI_S32 mve_engine_filter(struct mve_handle *mve, MI_IVE_Image_t *src, MI_IVE_Image_t *dst, const MI_IVE_FilterCtrl_t *ctrl);
