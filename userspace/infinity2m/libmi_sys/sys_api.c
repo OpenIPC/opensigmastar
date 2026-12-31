@@ -461,7 +461,8 @@ MI_S32 MI_SYS_ConfigPrivateMMAPool(MI_SYS_GlobalPrivPoolConfig_t *pstGlobalPrivP
                 memcpy(stConfigMMAHeap.u8MMAHeapName, &pstGlobalPrivPoolConf->uConfig.stPreChnPrivPoolConfig.u32Devid,
                        u32Length);
             }
-            stConfigMMAHeap.u32PrivateHeapSize = pstGlobalPrivPoolConf->uConfig.stPreChnPrivPoolConfig.eModule;
+            stConfigMMAHeap.u32PrivateHeapSize =
+                pstGlobalPrivPoolConf->uConfig.stPreChnPrivPoolConfig.eModule;
             break;
         case E_MI_SYS_PER_CHN_PRIVATE_POOL:
             u32Length = strlen(&pstGlobalPrivPoolConf->uConfig.stPreChnPrivPoolConfig.u8MMAHeapName[0]);
@@ -471,7 +472,8 @@ MI_S32 MI_SYS_ConfigPrivateMMAPool(MI_SYS_GlobalPrivPoolConfig_t *pstGlobalPrivP
                 memcpy(stConfigMMAHeap.u8MMAHeapName,
                        pstGlobalPrivPoolConf->uConfig.stPreChnPrivPoolConfig.u8MMAHeapName, u32Length);
             }
-            stConfigMMAHeap.u32PrivateHeapSize = pstGlobalPrivPoolConf->uConfig.stPreChnPrivPoolConfig.u32PrivateHeapSize;
+            stConfigMMAHeap.u32PrivateHeapSize =
+                pstGlobalPrivPoolConf->uConfig.stPreChnPrivPoolConfig.u32PrivateHeapSize;
             stConfigMMAHeap.eModule = pstGlobalPrivPoolConf->uConfig.stPreChnPrivPoolConfig.eModule;
             stConfigMMAHeap.u32DevId = pstGlobalPrivPoolConf->uConfig.stPreChnPrivPoolConfig.u32Devid;
             stConfigMMAHeap.u32ChnId = pstGlobalPrivPoolConf->uConfig.stPreChnPrivPoolConfig.u32Channel;
@@ -484,7 +486,8 @@ MI_S32 MI_SYS_ConfigPrivateMMAPool(MI_SYS_GlobalPrivPoolConfig_t *pstGlobalPrivP
                 memcpy(stConfigMMAHeap.u8MMAHeapName,
                        pstGlobalPrivPoolConf->uConfig.stPreChnPrivPoolConfig.u8MMAHeapName, u32Length);
             }
-            stConfigMMAHeap.u32PrivateHeapSize = pstGlobalPrivPoolConf->uConfig.stPreChnPrivPoolConfig.u32PrivateHeapSize;
+            stConfigMMAHeap.u32PrivateHeapSize =
+                pstGlobalPrivPoolConf->uConfig.stPreChnPrivPoolConfig.u32PrivateHeapSize;
             stConfigMMAHeap.eModule = pstGlobalPrivPoolConf->uConfig.stPreChnPrivPoolConfig.eModule;
             stConfigMMAHeap.u32DevId = pstGlobalPrivPoolConf->uConfig.stPreChnPrivPoolConfig.u32Devid;
             break;
@@ -496,7 +499,8 @@ MI_S32 MI_SYS_ConfigPrivateMMAPool(MI_SYS_GlobalPrivPoolConfig_t *pstGlobalPrivP
                 memcpy(stConfigMMAHeap.u8MMAHeapName,
                        &pstGlobalPrivPoolConf->uConfig.stPreChnPrivPoolConfig.u8MMAHeapName[4], u32Length);
             }
-            stConfigMMAHeap.u32PrivateHeapSize = pstGlobalPrivPoolConf->uConfig.stPreChnPortOutputPrivPool.u32PrivateHeapSize;
+            stConfigMMAHeap.u32PrivateHeapSize =
+                pstGlobalPrivPoolConf->uConfig.stPreChnPortOutputPrivPool.u32PrivateHeapSize;
             stConfigMMAHeap.eModule = pstGlobalPrivPoolConf->uConfig.stPreChnPrivPoolConfig.eModule;
             stConfigMMAHeap.u32DevId = pstGlobalPrivPoolConf->uConfig.stPreChnPrivPoolConfig.u32Devid;
             stConfigMMAHeap.u32ChnId = pstGlobalPrivPoolConf->uConfig.stPreChnPrivPoolConfig.u32Channel;
