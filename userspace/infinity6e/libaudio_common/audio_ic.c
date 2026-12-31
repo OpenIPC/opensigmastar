@@ -49,6 +49,9 @@ static int read_register(int mem, int msys, unsigned int reg)
     }
     value = *(volatile uint16_t *)((uint8_t *)riu + reg);
     munmap(riu, map.size);
+#ifdef IC_VERSION_SHOW
+    ALGO_ERR("id: %04x", value);
+#endif
     return value;
 }
 
