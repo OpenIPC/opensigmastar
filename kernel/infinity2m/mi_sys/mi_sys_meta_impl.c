@@ -276,7 +276,7 @@ mi_sys_Allocator_t *mi_sys_meta_allocator_create(void)
 
 failed_n_free:
     while (allocated_page_count)
-        free_page((unsigned long)pst_meta_allocator->pages[--allocated_page_count]);
+        __free_page(pst_meta_allocator->pages[--allocated_page_count]);
 
     while (!CAM_OS_LIST_EMPTY(&pst_meta_allocator->list_of_all_allocations))
     {
@@ -399,7 +399,7 @@ MI_S32 mi_sys_meta_allocator_on_release(struct mi_sys_Allocator_s *pstAllocator)
     MI_SYS_BUG_ON(435, !CAM_OS_LIST_EMPTY( &pst_meta_allocator->list_of_free_allocations));
 
     while (allocated_page_count)
-        free_page((unsigned long)pst_meta_allocator->pages[--allocated_page_count]);
+        __free_page(pst_meta_allocator->pages[--allocated_page_count]);
 
     sg_free_table(pst_meta_allocator->sg_table);
     CamOsMemRelease(pst_meta_allocator->sg_table);
