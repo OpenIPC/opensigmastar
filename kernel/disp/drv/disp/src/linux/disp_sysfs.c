@@ -60,7 +60,7 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
         strcat(str, tmpstr);               \
     }while(0)
 
-#define DISPUT_SPRINTF(str, _fmt, _args...)  sprintf(str, _fmt, ## _args)
+#define DISPUT_SPRINTF(str, _fmt, _args...)  scnprintf(str, PAGE_SIZE, _fmt, ## _args)
 
 #define MOP_FLIP_BUFFER_CNT     2
 
