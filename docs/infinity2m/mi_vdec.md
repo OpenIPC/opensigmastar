@@ -37,7 +37,7 @@ the same package; its head names them and has the same notice.
 ## How it was checked
 
 The comparisons of the machine code and of `/proc` were made before the bugs
-were fixed. The fixes change 42 functions and add 8; with GCC 8.2.1 the others
+were fixed. The fixes change 44 functions and add 9; with GCC 8.2.1 the others
 are still the same but for the addresses of data.
 
 - Compiled with SigmaStar's compiler (GCC 8.2.1) and options, 331 of the 346
@@ -120,6 +120,20 @@ or leaving the bus.
 - `VPU_DecOpen` kept the instance when opening failed. (Tried after the fix
   only: forty refused starts, then a good one. Before, the first refused start
   already hung.)
+- A decoder instance counted as free too early. `FreeCodecInstance` cleared
+  `inUse` first and ran without the core's lock, so a channel that started
+  just then could lose its new `CodecInfo`: a null pointer in `VPU_DecOpen`.
+  The entry in `au8Inst2ChnMapping` was cleared later still: a `BUG()` in
+  `MI_VDEC_IMPL_StartChn`, or the new channel's entry was erased. It takes a
+  channel that is closed for want of memory while another one starts; two calls
+  of a program wait for each other. Now the entry goes before anybody else can
+  get the instance. (Tried: the closing CPU stopped in between, both crashes
+  with the SDK's module too, none with this one.)
+- After such a close the channel's old instance was still used: closing went on
+  with it when the close had come from a missing VLC buffer, and in the
+  low-latency mode a picture given back cleared a display flag. (Read.)
+- `GetCodecInstance` and `VPU_DecOpen` kept the instance when it could not be
+  counted or the codec is unknown. (Read; neither happens today.)
 - `Wave5VpuDecGetRdPtr` returned an uninitialised pointer when the core did not
   answer, which ended in a `BUG()`. (Read.)
 - A finished scaling always woke channel 0. (Read.)
