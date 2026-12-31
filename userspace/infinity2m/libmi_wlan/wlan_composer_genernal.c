@@ -196,6 +196,26 @@ static MI_S32 _CMD_ScriptWrapper(char *pCmd, cJSON *scriptObj, cJSON *gRef)
     return 0;
 }
 
+/* TRUE when a list with ":" between its parts has these parts already. */
+static MI_BOOL __CMD_INIT_envHas(const char *list, const char *parts)
+{
+    size_t len = strlen(parts);
+    const char *p = list;
+
+    while ((p = strstr(p, parts)) != NULL)
+    {
+        if ((p == list || p[-1] == ':') && (p[len] == 0 || p[len] == ':'))
+        {
+            return TRUE;
+        }
+        if (*p++ == 0)
+        {
+            break;
+        }
+    }
+    return FALSE;
+}
+
 static MI_S32 __CMD_INIT_env(cJSON *env)
 {
     cJSON *name;
@@ -217,8 +237,18 @@ static MI_S32 __CMD_INIT_env(cJSON *env)
             {
                 char *envV;
                 char *envN = cJSON_GetStringValue(cJSON_GetArrayItem(name, i));
-                char *envNVal = getenv(envN);
+                char *envNVal;
                 envV = cJSON_GetStringValue(cJSON_GetArrayItem(val, i));
+                if (envN == NULL || envV == NULL)
+                {
+                    WLAN_ERR(285, "lack of env value\n");
+                    continue;
+                }
+                envNVal = getenv(envN);
+                if (envNVal != NULL && __CMD_INIT_envHas(envNVal, envV))
+                {
+                    continue;
+                }
                 if (envNVal != NULL)
                 {
                     envVal = calloc((strlen(envNVal) + strlen(envV)) + 2, 1);
