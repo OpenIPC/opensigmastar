@@ -1,8 +1,8 @@
 # mi_vdec (infinity2m)
 
 `open_mi_vdec.ko`, the video decoder module (H.264, H.265), is built from
-`kernel/infinity2m/mi_vdec`. It does what the module of the 2020-03 NVR SDK
-does: the same ioctls, structures, parameters, register accesses, messages and
+`kernel/infinity2m/mi_vdec`. Apart from the bugs fixed below it does what the
+module of the 2020-03 NVR SDK does: the same ioctls, structures, parameters, register accesses, messages and
 `/proc/mi_modules/mi_vdec` files. It exports nothing.
 
 | Files | What |
@@ -35,6 +35,10 @@ the same package; its head names them and has the same notice.
   no call of `/config/riu_r`, a tool that is not in the firmware.
 
 ## How it was checked
+
+The comparisons of the machine code and of `/proc` were made before the bugs
+were fixed. The fixes change 40 functions and add 6; with GCC 8.2.1 the others
+are still the same but for the addresses of data.
 
 - Compiled with SigmaStar's compiler (GCC 8.2.1) and options, 331 of the 346
   functions compared give the same machine code as the SDK's module. All 26
@@ -71,64 +75,81 @@ the same package; its head names them and has the same notice.
 - Not checked: a real chip. QEMU answers for the core's firmware, so its
   timing, frame buffer compression and hang recovery are not covered.
 
-## Bugs of the original, kept
+## Bugs of the original
 
-Worth fixing. The first two were tried in QEMU, with the same result in both
-modules; the others were read in the code.
+Fixed. "Tried" means in QEMU, with the module before and after the fix; for a
+hung core with a model of it that stops finishing pictures, answering commands
+or leaving the bus.
 
-- `mi_vdec_impl.c`, `MI_VDEC_IMPL_ResetChn`: cannot work. It accepts only a
-  stopped channel, then closes the decoder `StopChn` has closed already:
-  `_MI_VDEC_IMPL_CloseDecoder` repeats for ever on "invalid handle", with the
-  channel's lock held. On a channel that was never started the kernel crashes
-  (NULL pointer). Reached with `MI_VDEC_ResetChn`; use stop and start instead.
-- `_MI_VDEC_IMPL_SetDpbBufModeVal`: `BUG()` for an unknown `eDpbBufMode`, which
-  nothing checks before: a wrong number in `MI_VDEC_CreateChn` crashes the
-  kernel.
-- `_MI_VDEC_IMPL_CloseDecoder`: the loop count (`VDEC_CLOSE_LOOP_MAX`) only
-  prints an error. When the core does not answer or keeps refusing,
-  `MI_VDEC_StopChn` never returns.
-- `MI_VDEC_IMPL_StopChn`, `MI_VDEC_IMPL_FlushChn`: wait again and again for the
-  channel's tasks, without an end if one stays in mi_sys. `StopChn` also looks
-  at `bStart` before it takes the lock: two callers at once both close the
-  decoder, the second for ever.
-- `vdi.c`, `vdi_wait_bus_busy`, `vdi_wait_vcpu_bus_busy`,
-  `vdi_wait_interrupt`: the time limit is not used, a hung core keeps the CPU
-  in the loop.
-- `_MI_VDEC_IMPL_FreeFrameBuffers`: two static work buffers are shared by all
-  channels, but each channel has its own lock. Two streams that change size at
-  the same time can free each other's frame buffers.
-- `_MI_VDEC_DumpBitstream`, `_MI_VDEC_DumpFrameBuffer`,
-  `_MI_VDEC_DumpStreamBuffer`: the path is copied into 128 bytes without a
-  limit. Reached by root with a long path in `/proc`.
-- `_DIVP_SCALING_ISR_CALLBK_FUNC`: always wakes channel 0, not the channel
-  whose picture was scaled, which then waits for the next event.
+- Close: the device was unregistered, and its memory freed, before the
+  interrupt was. (Read in the code.)
+- `MI_VDEC_ResetChn` could not work: an endless loop on a stopped channel, a
+  crash on one that was never started. It now does what its code meant to:
+  the channel is started afresh, so do not call `MI_VDEC_StartChn` after it. A
+  running channel is refused with `MI_ERR_VDEC_NOT_PERM`, as before. (Tried.)
+- `MI_VDEC_CreateChn` with an unknown `eDpbBufMode`: `BUG()`. Now
+  `MI_ERR_VDEC_ILLEGAL_PARAM`. (Tried.)
+- `MI_VDEC_StopChn`, `MI_VDEC_FlushChn`, `MI_VDEC_StartChn` and the end of the
+  program waited for a hung core for ever. Now see below. (Tried.)
+- `vdi.c`: the waits for the bus and for an interrupt did not use their time
+  limit. (Tried for the bus.)
+- Two threads that stop one channel at once: both closed the decoder. (Read;
+  twenty tries did not hit the window before the fix either.)
+- `VPU_SWReset` wrote to the core without its lock when the instance had a
+  command waiting. The table of core buffers and the static work buffers of
+  `FreeFrameBuffers` were used by several channels at once. A completion could
+  be lost between the interrupt and a task. (Read.)
+- `VPU_DecOpen` kept the instance when opening failed. (Tried after the fix
+  only: forty refused starts, then a good one. Before, the first refused start
+  already hung.)
+- `Wave5VpuDecGetRdPtr` returned an uninitialised pointer when the core did not
+  answer, which ended in a `BUG()`. (Read.)
+- A finished scaling always woke channel 0. (Read.)
+- An interrupt for an instance without a channel woke channel -1. (Read.)
+- Dumps: a path of more than about 80 letters wrote over the stack; now up to
+  127, and "path too long". (Tried.) On a full disk a picture dump left its file
+  open and the thread's address limit at `KERNEL_DS`, and a bitstream dump
+  tried the same bytes many times over. (Read; decoding goes on in both.)
 
-Harmless in practice:
+With a hung core:
+
+- `MI_VDEC_StopChn` takes up to about 16 s for the first channel and about 1 s
+  for each further one, and returns `MI_ERR_VDEC_FAILED`. The channel is
+  stopped then and can be destroyed.
+- `MI_VDEC_FlushChn` returns `MI_ERR_VDEC_SYS_TIMEOUT` after 15 s.
+- `MI_VDEC_StartChn` returns `MI_ERR_VDEC_BUSY` while a picture from before the
+  stop is still in work.
+- If a reset brings the core back, decoding goes on with new channels. If not,
+  they fail until the program ends and the device is opened again.
+
+Kept:
 
 - `_MI_VDEC_Interrupt_Handler`: with several instances finished at once it
-  prints "it must error" and counts and wakes only the highest one's channel
-  (seen with 16 channels; the others are found by the next wake-up). When one
-  look-up fails, the interrupt's other reasons are dropped.
-- `MI_VDEC_IMPL_CreateChn`: the limit is compared with `>`, one channel late;
-  the channel number is checked anyway.
-- `_MI_VDEC_IMPL_StartChn`: goes on after a failed `OpenDecoder`, but returns
-  the error. `MI_VDEC_IMPL_Init` counts as done when `CreateDevice` failed.
-- `_MI_VDEC_IMPL_AllocateDecFrameBuffer`: returns success when a frame buffer's
-  size is 0. `_MI_VDEC_DoReset` returns "no memory" when a reset fails.
-- `_MI_VDEC_IMPL_GetPtsFromQueueHead`: deletes every time stamp before the
-  match, and all of them when nothing matches.
-- `_MI_VDEC_PrepareSkip`: uses `outputInfo` even when `VPU_DecGetOutputInfo`
-  failed.
-- `Wave5VpuDecGetRdPtr`: ignores the result of the query. `vdi_clear_memory`:
-  ignores the offset for memory that is not mapped. `vdi_free_dma_memory`:
-  logs address 0. `ReadRegVCE`, `WriteRegVCE`: always core 0 (there is one).
+  prints "it must error" and counts and wakes only the highest one's channel.
+  Kept, because the others are found by the next wake-up (seen with 16
+  channels).
+- `MI_VDEC_IMPL_CreateChn`: the limit is compared with `>`, one channel late.
+  Kept, because the channel number is checked anyway.
+- `_MI_VDEC_IMPL_StartChn` goes on after a failed `OpenDecoder`, and
+  `MI_VDEC_IMPL_Init` counts as done when `CreateDevice` failed. Kept, because
+  the caller gets the error.
+- `_MI_VDEC_IMPL_AllocateDecFrameBuffer` returns success when a frame buffer's
+  size is 0, `_MI_VDEC_DoReset` "no memory" when a reset fails. Kept, because
+  the first does not happen and the second is only a wrong word.
+- `_MI_VDEC_IMPL_GetPtsFromQueueHead` deletes every time stamp before the
+  match, and all of them when nothing matches. Kept, because it decides the
+  time stamps of broken streams.
+- `_MI_VDEC_PrepareSkip` looks for a VLC buffer even when
+  `VPU_DecGetOutputInfo` failed. Kept, because an unknown address finds none.
+- `vdi_clear_memory` ignores the offset for memory that is not mapped,
+  `vdi_free_dma_memory` logs address 0, `ReadRegVCE` and `WriteRegVCE` always
+  take core 0. Kept, because no caller is hurt.
 - Commands in `/proc`: a word that is not a number is taken as the old value,
-  for `setprint` as whatever was on the stack.
-- `_MI_VDEC_IMPL_DebugWriteFile`: a failed write leaves the file open and the
-  address limit at `KERNEL_DS`. The dump by `MapMemToFile` repeats for ever on
-  a full disk. Both only while dumping.
-- `MI_VDEC_IMPL_GetChnStat`, `MI_VDEC_IMPL_ResetChn`: return a plain 2 for a
-  wrong channel number instead of `0xA0082002`.
+  for `setprint` as whatever was on the stack. Kept, because only root can
+  give them and the value only selects messages.
+- `MI_VDEC_IMPL_GetChnStat`, `MI_VDEC_IMPL_ResetChn` return a plain 2 for a
+  wrong channel number instead of `0xA0082002`. Kept, because a program may
+  look for it.
 
 ## The later SDK (ssd20x, December 2020)
 
