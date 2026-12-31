@@ -15,7 +15,7 @@ iford_interface = $(if $(filter $(1),$(IFORD_IFLIEGEN)),$(CURDIR)/../kernel/ifli
 IFORD_AUDIO := $(patsubst %,lib%_LINUX,AEC AED AGC ANR APC EQ SRC BF_2MIC BF_4MIC SSL_2MIC SSL_4MIC VAD MIX)
 IFORD_VISION := libMD_LINUX libOD_LINUX libVG_LINUX
 IFORD_LIBS := $(sort $(addprefix libmi_,common sys sensor vif isp scl rgn venc ai ao shadow ipu ive iqserver disp fb vdisp vdf dummy) \
-	libcus3a libispalgo libfbc_decode libcam_os_wrapper libcam_fs_wrapper $(IFORD_AUDIO) $(IFORD_VISION) libg711 libg726)
+	libcus3a libispalgo libfbc_decode libcam_os_wrapper libcam_fs_wrapper $(IFORD_AUDIO) $(IFORD_VISION) libSED_LINUX libg711 libg726)
 
 IFORD_CFLAGS := -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -mthumb -O2 -ffunction-sections -fdata-sections \
 	-fPIC -DPIC -Wall -D_GNU_SOURCE -DCAM_OS_LINUX_USER -DCHIP_IFADO -DCHIP_IFORD
@@ -36,6 +36,7 @@ all: $(IFORD_LIBS)
 
 $(call iford_needs,$(filter-out libmi_sys libmi_common,$(filter libmi_% libcus3a,$(IFORD_LIBS))) $(IFORD_VISION),libmi_sys)
 $(call iford_needs,libOD_LINUX libVG_LINUX,libmi_ive)
+$(call iford_needs,libSED_LINUX,libmi_sys libmi_ipu)
 $(call iford_needs,$(call iford_uses,'MI_COMMON_\|mi_print.h\|mi_syscall.h',libmi_common),libmi_common)
 $(call iford_needs,$(call iford_uses,'CamOs[A-Z]\|mi_syscall.h',libcam_os_wrapper),libcam_os_wrapper)
 $(call iford_needs,libmi_ipu libmi_isp,libcam_fs_wrapper)
@@ -64,6 +65,8 @@ $(foreach l,$(IFORD_AUDIO) libOD_LINUX,$(eval IFORD_LIBS_$(l) := -lm))
 $(foreach f,SSL BF,$(foreach n,2 4,$(eval IFORD_CFLAGS_lib$(f)_$(n)MIC_LINUX += -D$(f)_MICS=$(n))))
 $(foreach l,MD OD VG,$(eval IFORD_CFLAGS_lib$(l)_LINUX += -include $(shell echo $(l) | tr A-Z a-z)_internal.h))
 $(foreach l,$(IFORD_VISION),$(eval IFORD_CFLAGS_$(l) += -I$(IFORD)/libmi_ive))
+IFORD_CFLAGS_libSED_LINUX := -O3 -ffp-contract=off
+IFORD_LIBS_libSED_LINUX := -lm
 IFORD_WITHOUT_libMD_LINUX := ive_add.c ive_ccl.c ive_soft.c
 $(foreach l,$(filter-out libAED_LINUX,$(IFORD_AUDIO)),$(eval IFORD_CFLAGS_$(l) += -include $(CURDIR)/ifliegen/libaudio_common/audio_log.h -I$(IFORD_BASE)/libANR_LINUX -I$(IFORD)/libcam_fs_wrapper))
 $(foreach l,$(filter-out libAED_LINUX libANR_LINUX libAPC_LINUX,$(IFORD_AUDIO)),$(eval IFORD_SRCS_$(l) += $(IFORD_BASE)/libANR_LINUX/cJSON.c))
