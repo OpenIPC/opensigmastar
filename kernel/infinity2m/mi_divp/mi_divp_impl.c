@@ -1703,6 +1703,16 @@ static MI_S32 _MI_DIVP_OnDumpOutPortAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u3
     return MI_SUCCESS;
 }
 
+static MI_DIVP_CHN _MI_DIVP_ProcChnId(MI_SYS_DEBUG_HANDLE_t handle, const MI_U8 *pu8Arg)
+{
+    MI_DIVP_CHN DivpChn = CamOsStrtoul((const char *)pu8Arg, NULL, 10);
+
+    if (DivpChn >= MI_DIVP_MAX_CHN_NUM)
+        handle.OnPrintOut(handle, "channelID[%u] is error, only 0~%d.\n", DivpChn, MI_DIVP_MAX_CHN_NUM - 1);
+
+    return DivpChn;
+}
+
 static MI_S32 _MI_DIVP_CheckFrameID(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     MI_DIVP_CHN DivpChn;
@@ -1711,7 +1721,9 @@ static MI_S32 _MI_DIVP_CheckFrameID(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevI
     MI_SYS_BUG_ON(2289, handle.OnPrintOut == NULL);
     if (argc > 2)
     {
-        DivpChn = (MI_U8)CamOsStrtoul(argv[1], NULL, 10);
+        DivpChn = _MI_DIVP_ProcChnId(handle, argv[1]);
+        if (DivpChn >= MI_DIVP_MAX_CHN_NUM)
+            return MI_DIVP_PROC_CMD_FAILED;
         pstChnRes = _stModRes.stDevRes.pastChnRes[DivpChn];
         if (!DIVP_IS_CHN_CREATED(2294, DivpChn) || pstChnRes->eChnStatus != E_MI_DIVP_CHN_STARTED)
         {
@@ -1752,9 +1764,11 @@ static MI_S32 _MI_DIVP_StopOneChnl(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId
     MI_SYS_BUG_ON(2336, handle.OnPrintOut == NULL);
     if (argc > 2)
     {
-        DivpChn = (MI_U8)CamOsStrtoul(argv[1], NULL, 10);
+        DivpChn = _MI_DIVP_ProcChnId(handle, argv[1]);
+        if (DivpChn >= MI_DIVP_MAX_CHN_NUM)
+            return MI_DIVP_PROC_CMD_FAILED;
         pstChnRes = _stModRes.stDevRes.pastChnRes[DivpChn];
-        if (DIVP_IS_CHN_CREATED(2341, DivpChn) && pstChnRes->eChnStatus != E_MI_DIVP_CHN_STARTED)
+        if (!DIVP_IS_CHN_CREATED(2341, DivpChn) || pstChnRes->eChnStatus != E_MI_DIVP_CHN_STARTED)
         {
             handle.OnPrintOut(handle, "channelID[%d] is error not Enable.\n", DivpChn);
             return MI_DIVP_PROC_CMD_FAILED;
@@ -1793,7 +1807,9 @@ static MI_S32 _MI_DIVP_ProcessOneChnl(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32De
     MI_SYS_BUG_ON(2381, handle.OnPrintOut == NULL);
     if (argc > 2)
     {
-        DivpChn = (MI_U8)CamOsStrtoul(argv[1], NULL, 10);
+        DivpChn = _MI_DIVP_ProcChnId(handle, argv[1]);
+        if (DivpChn >= MI_DIVP_MAX_CHN_NUM)
+            return MI_DIVP_PROC_CMD_FAILED;
         pstChnRes = _stModRes.stDevRes.pastChnRes[DivpChn];
         if (DIVP_IS_CHN_CREATED(2386, DivpChn) && pstChnRes->eChnStatus != E_MI_DIVP_CHN_STARTED)
         {
@@ -2417,7 +2433,6 @@ MI_S32 MI_IMPL_DIVP_StopChn(MI_DIVP_CHN DivpChn)
 
     DBG_ENTER(3140);
     DIVP_CHECK_CHNID(3140, DivpChn);
-
 
     CamOsTsemDown(&pstDevRes->ChnCtxSem[DivpChn]);
     pstChnRes = pstDevRes->pastChnRes[DivpChn];
