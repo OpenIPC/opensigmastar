@@ -77,6 +77,10 @@
 #define VDEC_VLC_BUF_SIZE       1024
 #define VDEC_MMU_CLIENT_ID      0x2e
 #define VDEC_CLOSE_LOOP_MAX     5000
+#define VDEC_CLOSE_SPIN_MS      100
+#define VDEC_CLOSE_TIMEOUT_MS   5000
+#define VDEC_RECLOSE_TIMEOUT_MS 1000
+#define VDEC_TASK_TIMEOUT_MS    15000   /* a picture that does not end is dropped after 10 s */
 #define VDEC_INTERRUPT_TIMEOUT  1000
 #define VDEC_ERR_PRINT_INTERVAL 100
 #define VDEC_ERR_INFO_NUM       32
@@ -93,7 +97,7 @@
 #define VDEC_SIDEBAND_TILE_DONE (1ULL << 60)
 #define VDEC_ES_BUF_MIN_SIZE    (128 * 1024)
 #define VDEC_MAX_VERTICAL_MV    256
-#define VDEC_STOP_WAIT_MAX      20000
+#define VDEC_DUMP_NAME_SIZE     200
 #define VDEC_H264_MIN_SIZE      32
 #define VDEC_H265_MIN_SIZE      8
 #define VDEC_SCALE_MIN_SIZE     8
@@ -180,6 +184,8 @@ static inline MI_U32 _MI_VDEC_IMPL_TilePos(MI_U32 x, MI_U32 y, MI_U32 u32Stride)
 MI_VDEC_ModRes_t _stModRes;
 static CamOsTsem_t _semModLock;
 static CamOsTsem_t _semResetLock;
+static MI_BOOL _bCoreLost;      /* a reset did not bring the core back, do not try one for each channel */
+static DEFINE_SPINLOCK(_stInstLock);    /* done_inst and the like, set by the interrupt */
 static struct semaphore _semVlcBufLock;
 static MI_VDEC_DbgInfo_t _stVdecDbgInfo;
 static MI_U32 _u32MaxChnNum = MI_VDEC_MAX_CHN_NUM;
@@ -368,6 +374,15 @@ static MI_S32 _MI_VDEC_VlcBufInit(MI_VDEC_DevRes_t *pstDevRes)
     }
 
     return MI_SUCCESS;
+}
+
+static void _MI_VDEC_ClearInst(MI_U32 *pu32Inst, MI_VDEC_ChnRes_t *pstChnRes)
+{
+    unsigned long flags;
+
+    spin_lock_irqsave(&_stInstLock, flags);
+    *pu32Inst &= ~(1 << pstChnRes->stVpuChnInfo.stHandle->instIndex);
+    spin_unlock_irqrestore(&_stInstLock, flags);
 }
 
 static void _MI_VDEC_VlcBufDeInit(MI_VDEC_DevRes_t *pstDevRes)
@@ -971,9 +986,11 @@ static MI_BOOL _MI_VDEC_IMPL_CloseDecoder(MI_VDEC_DevRes_t *pstDevRes, MI_VDEC_C
     MI_U32 timeout = 0;
     RetCode eRet = RETCODE_SUCCESS;
     MI_U32 u32TimeOutMs = 40;
-    unsigned long first, cur, last;
+    MI_U32 u32GiveUpMs = VDEC_CLOSE_TIMEOUT_MS;
+    MI_BOOL bReset = FALSE;
+    unsigned long first, cur, last, start;
 
-    first = last = jiffies;
+    first = last = start = jiffies;
     VPU_DecUpdateBitstreamBuffer(pstChnRes->stVpuChnInfo.stHandle, 0);
 
     while (TRUE) {
@@ -994,7 +1011,7 @@ static MI_BOOL _MI_VDEC_IMPL_CloseDecoder(MI_VDEC_DevRes_t *pstDevRes, MI_VDEC_C
                     _MI_VDEC_DoReset(pstChnRes);
                 }
             }
-            pstDevRes->done_inst &= ~(1 << pstChnRes->stVpuChnInfo.stHandle->instIndex);
+            _MI_VDEC_ClearInst(&pstDevRes->done_inst, pstChnRes);
         }
 
         CamOsTsemDown(&_semResetLock);
@@ -1012,11 +1029,38 @@ static MI_BOOL _MI_VDEC_IMPL_CloseDecoder(MI_VDEC_DevRes_t *pstDevRes, MI_VDEC_C
             if (pstChnRes->bInternalForceClose)
                 DBG_WRN(2566, "Force To Close Internal, eRet = %d\n", eRet);
             if (pstDevRes->vlc_inst & (1 << pstChnRes->stVpuChnInfo.stHandle->instIndex))
-                pstDevRes->vlc_inst &= ~(1 << pstChnRes->stVpuChnInfo.stHandle->instIndex);
+                _MI_VDEC_ClearInst(&pstDevRes->vlc_inst, pstChnRes);
             if (pstDevRes->done_inst & (1 << pstChnRes->stVpuChnInfo.stHandle->instIndex))
-                pstDevRes->done_inst &= ~(1 << pstChnRes->stVpuChnInfo.stHandle->instIndex);
+                _MI_VDEC_ClearInst(&pstDevRes->done_inst, pstChnRes);
+            if (eRet == RETCODE_SUCCESS)
+                _bCoreLost = FALSE;
             break;
         }
+
+        if (eRet == RETCODE_INVALID_HANDLE)
+            break;
+
+        if (time_after(cur, start + msecs_to_jiffies(u32GiveUpMs)) || (eRet == RETCODE_VPU_RESPONSE_TIMEOUT && _bCoreLost)) {
+            if (!bReset && !_bCoreLost && _MI_VDEC_DoReset(pstChnRes) == MI_SUCCESS) {
+                bReset = TRUE;
+                u32GiveUpMs = VDEC_RECLOSE_TIMEOUT_MS;
+                start = jiffies;
+                continue;
+            }
+            DBG_ERR(2570, "Chn %d the core does not close the decoder, eRet:%d, reset:%d, give it up\n", pstChnRes->u32ChnId, eRet, bReset);
+            _bCoreLost = TRUE;
+            _MI_VDEC_ClearInst(&pstDevRes->vlc_inst, pstChnRes);
+            _MI_VDEC_ClearInst(&pstDevRes->done_inst, pstChnRes);
+            VPU_DecAbandon(pstChnRes->stVpuChnInfo.stHandle, bReset);
+            if (!bReset) {
+                memset(pstChnRes->stVpuChnInfo.stFbMem, 0, sizeof(pstChnRes->stVpuChnInfo.stFbMem));
+                pstChnRes->stVpuChnInfo.fbAllocated = FALSE;
+            }
+            success = FALSE;
+            break;
+        }
+        if (time_after(cur, start + msecs_to_jiffies(VDEC_CLOSE_SPIN_MS)))
+            msleep(10);
 
         DBG_WRN(2577, "Wait Close 20200211 u32ChnId:%d, eRet:%d... PC=0x%x, LR=0x%x\n", pstChnRes->u32ChnId, eRet,
                 vdi_read_register(0, 4), vdi_read_register(0, 8));
@@ -1026,7 +1070,7 @@ static MI_BOOL _MI_VDEC_IMPL_CloseDecoder(MI_VDEC_DevRes_t *pstDevRes, MI_VDEC_C
             if (pstDevRes->done_inst & (1 << pstChnRes->stVpuChnInfo.stHandle->instIndex)) {
                 DecOutputInfo decOutputInfo;
 
-                pstDevRes->done_inst &= ~(1 << pstChnRes->stVpuChnInfo.stHandle->instIndex);
+                _MI_VDEC_ClearInst(&pstDevRes->done_inst, pstChnRes);
                 VLOG_INFO(2584, "VPU_DecClose() : CLEAR REMAIN INTERRUPT\n");
                 VPU_DecGetOutputInfo(pstChnRes->stVpuChnInfo.stHandle, &decOutputInfo);
                 if ((decOutputInfo.decodingSuccess & 0x01) == 0 && (decOutputInfo.errorReason & 0xf0000000)) {
@@ -1037,7 +1081,7 @@ static MI_BOOL _MI_VDEC_IMPL_CloseDecoder(MI_VDEC_DevRes_t *pstDevRes, MI_VDEC_C
             }
 
             if (pstDevRes->vlc_inst & (1 << pstChnRes->stVpuChnInfo.stHandle->instIndex)) {
-                pstDevRes->vlc_inst &= ~(1 << pstChnRes->stVpuChnInfo.stHandle->instIndex);
+                _MI_VDEC_ClearInst(&pstDevRes->vlc_inst, pstChnRes);
                 VLOG_INFO(2596, "VPU_DecClose() : CLEAR vlc_inst\n");
                 if (_MI_VDEC_AllocateVlcBuffer(pstDevRes, pstChnRes) != TRUE)
                     DBG_ERR(2599, "VPU_DecClose chn%u _MI_VDEC_AllocateVlcBuffer Faild\n", pstChnRes->u32ChnId);
@@ -1089,6 +1133,9 @@ static void _MI_VDEC_IMPL_CloseDecoderInternal(MI_VDEC_DevRes_t *pstDevRes, MI_V
 
     if (!_MI_VDEC_IMPL_CloseDecoder(pstDevRes, pstChnRes))
         DBG_ERR(2663, "Chn %d close decoder failed.\n", pstChnRes->u32ChnId);
+    /* closing may need a VLC buffer, and end up here again */
+    if (pstChnRes->bInternalForceClose)
+        return;
     pstChnRes->bInternalForceClose = TRUE;
     pstChnRes->bStart = FALSE;
     u32TempInst = pstChnRes->stVpuChnInfo.stHandle->instIndex;
@@ -1362,9 +1409,12 @@ static MI_BOOL _MI_VDEC_IMPL_FreeFrameBuffers(MI_VDEC_ChnRes_t *pstChnRes)
 {
     Uint32 idx;
     Uint32 coreIdx = pstChnRes->stVpuChnInfo.stHandle->coreIdx;
+    /* too big for the stack, and channels change their size at the same time */
+    static DEFINE_MUTEX(lock);
     static SequenceMemInfo seqMem;
     static DecGetFramebufInfo curFbInfo;
 
+    mutex_lock(&lock);
     memset(&seqMem, 0, sizeof(SequenceMemInfo));
     VPU_DecGiveCommand(pstChnRes->stVpuChnInfo.stHandle, DEC_GET_FRAMEBUF_INFO, &curFbInfo);
     osal_memcpy(seqMem.pFbMem, pstChnRes->stVpuChnInfo.stFbMem, sizeof(pstChnRes->stVpuChnInfo.stFbMem));
@@ -1376,6 +1426,7 @@ static MI_BOOL _MI_VDEC_IMPL_FreeFrameBuffers(MI_VDEC_ChnRes_t *pstChnRes)
         if (curFbInfo.vbMvCol[idx].size > 0)
             vdi_free_dma_memory(coreIdx, &curFbInfo.vbMvCol[idx]);
     }
+    mutex_unlock(&lock);
 
     pstChnRes->stVpuChnInfo.fbAllocated = FALSE;
     VDEC_PRINT_WRN(1924, "chn:%d, allocate fb, fbAllocated:%d, instIndex:%d\n", pstChnRes->u32ChnId, pstChnRes->stVpuChnInfo.fbAllocated,
@@ -1494,10 +1545,11 @@ static MI_BOOL _MI_VDEC_IMPL_CheckDecodeHeaderDone(MI_VDEC_DevRes_t *pstDevRes, 
                 }
             }
         }
-        return FALSE;
+        /* no word from the core, ask it; again after the next timeout */
+        pstChnRes->u64StartTimeout = cur_jiffies;
     }
 
-    pstDevRes->done_inst &= ~(1 << pstChnRes->stVpuChnInfo.stHandle->instIndex);
+    _MI_VDEC_ClearInst(&pstDevRes->done_inst, pstChnRes);
     ret = VPU_DecCompleteSeqInit(pstChnRes->stVpuChnInfo.stHandle, initialInfo);
     if (ret != RETCODE_SUCCESS) {
         if (pstChnRes->stVpuChnInfo.initialInfo.seqInitErrReason == WAVE5_ETCERR_INIT_SEQ_SPS_NOT_FOUND) {
@@ -1715,8 +1767,9 @@ int _DIVP_SCALING_ISR_CALLBK_FUNC(DIVP_Scaling_Task_t *pstSCLTask, MI_BOOL bSucc
             pstSclInfo->eSCLTaskStatus = TASK_FAILED;
 
         if (pstSclInfo && pstSclInfo->bScalingTaskPending) {
-            mi_sys_NotifyWakeupISREventByChn(_stModRes.astDevRes[0].hMiDev, 0, 0);
             pstSclInfo->bScalingTaskPending = FALSE;
+            mi_sys_NotifyWakeupISREventByChn(_stModRes.astDevRes[0].hMiDev, 0,
+                                             container_of(pstSclInfo, MI_VDEC_ChnRes_t, stSclInfo)->u32ChnId);
         }
     }
 
@@ -1925,7 +1978,7 @@ static mi_sys_TaskStatus_e _MI_VDEC_CheckOutputTaskStatus(MHAL_CMDQ_CmdqInterfac
 
     VDEC_FLOW_POINT(2, 4015);
     if (pstDevRes->vlc_inst & (1 << pstChnRes->stVpuChnInfo.stHandle->instIndex)) {
-        pstDevRes->vlc_inst &= ~(1 << pstChnRes->stVpuChnInfo.stHandle->instIndex);
+        _MI_VDEC_ClearInst(&pstDevRes->vlc_inst, pstChnRes);
         if (_MI_VDEC_AllocateVlcBuffer(pstDevRes, pstChnRes) != TRUE)
             goto EXIT_DROP;
         goto EXIT_RUNNING;
@@ -1969,7 +2022,7 @@ static mi_sys_TaskStatus_e _MI_VDEC_CheckOutputTaskStatus(MHAL_CMDQ_CmdqInterfac
         goto EXIT_DROP;
     }
 
-    pstDevRes->done_inst &= ~(1 << pstChnRes->stVpuChnInfo.stHandle->instIndex);
+    _MI_VDEC_ClearInst(&pstDevRes->done_inst, pstChnRes);
     pstOutputTask->pOutputTaskDrvPrivData = (void *)jiffies;
     VDEC_FLOW_POINT(2, 4092);
 
@@ -2413,7 +2466,8 @@ static MI_BOOL _MI_VDEC_PrepareSkip(MI_VDEC_ChnRes_t *pstChnRes)
     MI_VDEC_DevRes_t *pstDevRes = pstChnRes->pstDevRes;
 
     if (pstChnRes->stVpuChnInfo.doFlush == TRUE) {
-        Uint32 timeoutCount = 0;
+        unsigned long end = jiffies + msecs_to_jiffies(VDEC_CLOSE_TIMEOUT_MS);
+        MI_BOOL success = TRUE;
         PhysicalAddress curRdPtr, curWrPtr;
         DecOutputInfo outputInfo;
         int i = 0;
@@ -2430,7 +2484,7 @@ static MI_BOOL _MI_VDEC_PrepareSkip(MI_VDEC_ChnRes_t *pstChnRes)
             if (pstDevRes->done_inst & (1 << pstChnRes->stVpuChnInfo.stHandle->instIndex)) {
                 MI_VDEC_VlcBuffer_t *pstVlcBuf = NULL;
 
-                pstDevRes->done_inst &= ~(1 << pstChnRes->stVpuChnInfo.stHandle->instIndex);
+                _MI_VDEC_ClearInst(&pstDevRes->done_inst, pstChnRes);
                 if (VPU_DecGetOutputInfo(pstChnRes->stVpuChnInfo.stHandle, &outputInfo) == RETCODE_SUCCESS) {
                     if ((outputInfo.decodingSuccess & 0x01) == 0 && (outputInfo.errorReason & 0xf0000000)) {
                         DBG_WRN(4814, "VPU_DecClose chn%u SWRese, err code:0xf0000000\n", pstChnRes->u32ChnId);
@@ -2441,12 +2495,13 @@ static MI_BOOL _MI_VDEC_PrepareSkip(MI_VDEC_ChnRes_t *pstChnRes)
                 if (pstVlcBuf)
                     _MI_VDEC_SetVlcBufferState(pstVlcBuf, VLC_BUFFER_STATE_FREE);
             }
-            if (timeoutCount >= VDEC_CLOSE_LOOP_MAX) {
+            if (time_after(jiffies, end)) {
                 DBG_ERR(4825, "NO RESPONSE FROM VPU_DecFrameBufferFlush()\n");
-                return FALSE;
+                _MI_VDEC_DoReset(pstChnRes);
+                success = FALSE;
+                break;
             }
             msleep(1);
-            timeoutCount++;
         }
 
         DBG_INFO(4832, "========== FLUSH RENDERER end       ========== \n");
@@ -2455,6 +2510,7 @@ static MI_BOOL _MI_VDEC_PrepareSkip(MI_VDEC_ChnRes_t *pstChnRes)
         pstChnRes->stVpuChnInfo.hw_rdPtr = curWrPtr;
         pstChnRes->stVpuChnInfo.hw_wrPtr = curWrPtr;
         pstChnRes->stVpuChnInfo.doFlush = FALSE;
+        return success;
     }
 
     return TRUE;
@@ -2658,14 +2714,16 @@ static MI_S32 _MI_VDEC_OnPollingAsyncOutputTaskConfig(MHAL_CMDQ_CmdqInterface_t 
             if (!pstChnRes->astPortRes[u8PortIdx].bBind && !pstChnRes->astPortRes[u8PortIdx].u16OutputPortBufInUsrFIFONum)
                 continue;
 
-            pstOutBufConfig->u32ChnId = u32CurChnIdx;
-            pstOutBufConfig->bNeedAllocOutputBuf[u8PortIdx] = TRUE;
             if (pstChnRes->stVpuChnInfo.bCustomDisableFlag) {
+                pstOutBufConfig->u32ChnId = u32CurChnIdx;
+                pstOutBufConfig->bNeedAllocOutputBuf[u8PortIdx] = TRUE;
                 pstOutBufConfig->astOutputPortPerfBufConfig[u8PortIdx].eBufType = E_MI_SYS_BUFDATA_META;
                 pstOutBufConfig->astOutputPortPerfBufConfig[u8PortIdx].u64TargetPts = -1;
                 pstOutBufConfig->astOutputPortPerfBufConfig[u8PortIdx].u32Flags = MI_SYS_MAP_VA;
                 pstOutBufConfig->astOutputPortPerfBufConfig[u8PortIdx].stMetaCfg.u32Size = sizeof(mi_vdec_DispFrame_t);
             } else {
+                pstOutBufConfig->u32ChnId = u32CurChnIdx;
+                pstOutBufConfig->bNeedAllocOutputBuf[u8PortIdx] = TRUE;
                 pstOutBufConfig->astOutputPortPerfBufConfig[u8PortIdx].eBufType = E_MI_SYS_BUFDATA_FRAME;
                 pstOutBufConfig->astOutputPortPerfBufConfig[u8PortIdx].u32Flags = 0;
                 pstOutBufConfig->astOutputPortPerfBufConfig[u8PortIdx].u64TargetPts = -1;
@@ -3364,6 +3422,16 @@ static MI_S32 _MI_VDEC_SetPrint(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, M
     return MI_SUCCESS;
 }
 
+static MI_BOOL _MI_VDEC_SetDumpPath(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 VdecChn, const MI_U8 *pu8Path)
+{
+    if (strlen(pu8Path) >= sizeof(_stVdecDbgInfo.stChnDbgInfo[VdecChn].au8DumpPath)) {
+        handle.OnPrintOut(handle, "Chn(%d) path too long\n", VdecChn);
+        return FALSE;
+    }
+    strcpy(_stVdecDbgInfo.stChnDbgInfo[VdecChn].au8DumpPath, pu8Path);
+    return TRUE;
+}
+
 static MI_S32 _MI_VDEC_DumpBitstream(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **args, void *pUsrData)
 {
     MI_U32 VdecChn = 0;
@@ -3385,8 +3453,9 @@ static MI_S32 _MI_VDEC_DumpBitstream(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32Dev
         _stVdecDbgInfo.stChnDbgInfo[VdecChn].bDumpBS = FALSE;
         handle.OnPrintOut(handle, "Chn(%d) stop dump bitstream finished\n", VdecChn);
     } else {
+        if (!_MI_VDEC_SetDumpPath(handle, VdecChn, args[2]))
+            return MI_ERR_VDEC_FAILED;
         _stVdecDbgInfo.stChnDbgInfo[VdecChn].bDumpBS = TRUE;
-        strncpy(_stVdecDbgInfo.stChnDbgInfo[VdecChn].au8DumpPath, args[2], strlen(args[2]) + 1);
         handle.OnPrintOut(handle, "Chn(%d) dump bitstream finished\n", VdecChn);
     }
 
@@ -3416,8 +3485,9 @@ static MI_S32 _MI_VDEC_DumpFrameBuffer(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32D
         _stVdecDbgInfo.stChnDbgInfo[VdecChn].bDumpFB = FALSE;
         handle.OnPrintOut(handle, "Chn(%d) dump framebuffer stop.\n", VdecChn);
     } else {
+        if (!_MI_VDEC_SetDumpPath(handle, VdecChn, args[2]))
+            return MI_ERR_VDEC_FAILED;
         _stVdecDbgInfo.stChnDbgInfo[VdecChn].bDumpFB = TRUE;
-        strncpy(_stVdecDbgInfo.stChnDbgInfo[VdecChn].au8DumpPath, args[2], strlen(args[2]) + 1);
         if (args[3][0] != '\0')
             _MI_VDEC_ParseU32(args[3], &_stVdecDbgInfo.stChnDbgInfo[VdecChn].u32FrmNum);
         else
@@ -3453,7 +3523,8 @@ static MI_S32 _MI_VDEC_DumpStreamBuffer(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32
 
     if (args[2][0] != '\0') {
         pstChnRes = _stModRes.astChnRes + VdecChn;
-        strncpy(_stVdecDbgInfo.stChnDbgInfo[VdecChn].au8DumpPath, args[2], strlen(args[2]) + 1);
+        if (!_MI_VDEC_SetDumpPath(handle, VdecChn, args[2]))
+            return MI_ERR_VDEC_FAILED;
         DBG_INFO(6222, "Chn(%d) dump es ring buffer, Size:%d, (pa:%llx, va_kern:%p)\n", VdecChn, pstChnRes->stVpuChnInfo.stEsRingMemInfo.u32BufSize,
                  pstChnRes->stVpuChnInfo.stEsRingMemInfo.phyAddr, pstChnRes->stVpuChnInfo.stEsRingMemInfo.pVirAddr);
         _MI_VDEC_IMPL_DebugDumpBitStreamBuffer(VdecChn, pstChnRes);
@@ -3531,28 +3602,28 @@ static MI_S32 _MI_VDEC_DropOutputBuffer(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32
     return MI_SUCCESS;
 }
 
-static void _MI_VDEC_IMPL_SetDpbBufModeVal(MI_VDEC_ChnRes_t *pstChnRes, MI_VDEC_DPB_BufMode_e eDpbBufMode)
+static void _MI_VDEC_IMPL_SetDpbBufModeVal(MI_U32 VdecChn, MI_VDEC_DPB_BufMode_e eDpbBufMode, InplaceBufMode *peInPlaceBufMode)
 {
     switch (eDpbBufMode) {
     case E_MI_VDEC_DPB_MODE_NORMAL:
-        pstChnRes->stVpuChnInfo.eInPlaceBufMode = INPLACE_MODE_OFF;
+        *peInPlaceBufMode = INPLACE_MODE_OFF;
         break;
     case E_MI_VDEC_DPB_MODE_INPLACE_ONE_BUF:
-        pstChnRes->stVpuChnInfo.eInPlaceBufMode = INPLACE_MODE_SHORTTERM;
+        *peInPlaceBufMode = INPLACE_MODE_SHORTTERM;
         break;
     case E_MI_VDEC_DPB_MODE_INPLACE_TWO_BUF:
-        pstChnRes->stVpuChnInfo.eInPlaceBufMode = INPLACE_MODE_LONGTERM;
+        *peInPlaceBufMode = INPLACE_MODE_LONGTERM;
         break;
     default:
-        DBG_ERR(6334, "Chn %d set DPB buffer mode(%d) err.", pstChnRes->u32ChnId, eDpbBufMode);
+        DBG_ERR(6334, "Chn %d set DPB buffer mode(%d) err.", VdecChn, eDpbBufMode);
         VDEC_BUG_ON(6335, 1);
         break;
     }
 }
 
-static MI_U32 _MI_VDEC_IMPL_GetFreeInstanceId(MI_VDEC_DevRes_t *pstDevRes, MI_VDEC_ChnRes_t *pstChnRes)
+static MI_S32 _MI_VDEC_IMPL_GetFreeInstanceId(MI_VDEC_DevRes_t *pstDevRes, MI_U32 VdecChn, MI_VDEC_ChnRes_t *pstChnRes)
 {
-    MI_U32 i = 0;
+    MI_S32 i = 0;
 
     for (i = 0; i < _u32MaxChnNum; i++) {
         if (!pstDevRes->pastChnRes[i]) {
@@ -3564,16 +3635,18 @@ static MI_U32 _MI_VDEC_IMPL_GetFreeInstanceId(MI_VDEC_DevRes_t *pstDevRes, MI_VD
     return MI_ERR_VDEC_FAILED;
 }
 
-static void _MI_VDEC_IMPL_ReleaseInstanceId(MI_VDEC_DevRes_t *pstDevRes, MI_U32 u32ChnId)
+static MI_S32 _MI_VDEC_IMPL_ReleaseInstanceId(MI_VDEC_DevRes_t *pstDevRes, MI_U32 VdecChn, MI_VDEC_ChnRes_t *pstChnRes)
 {
-    MI_U32 i = 0;
+    MI_S32 i = 0;
 
     for (i = 0; i < _u32MaxChnNum; i++) {
-        if (pstDevRes->pastChnRes[i] && pstDevRes->pastChnRes[i]->u32ChnId == u32ChnId) {
+        if (pstDevRes->pastChnRes[i] && pstDevRes->pastChnRes[i]->u32ChnId == VdecChn) {
             pstDevRes->pastChnRes[i] = NULL;
             break;
         }
     }
+
+    return MI_SUCCESS;
 }
 
 static void _MI_VDEC_IMPL_InitVar(void)
@@ -3615,36 +3688,27 @@ static MI_S32 _MI_VDEC_GetIrqNum(void)
     return CamOfIrqToResource(pstNode, 0, NULL);
 }
 
-static inline MI_U32 _MI_VDEC_GetChnByIntInst(MI_VDEC_DevRes_t *pstDevRes, MI_U32 u32IntInst)
+/* the instances the core names in a register, without those no channel uses */
+static MI_U32 _MI_VDEC_GetIntInst(MI_VDEC_DevRes_t *pstDevRes, MI_U32 u32Reg, MI_U32 u32Cnt)
 {
-    MI_U32 u32Chn = -1;
-    MI_U32 intr_inst_index = -1;
-    MI_U32 u32Bits = 0;
+    MI_U32 u32Inst = vdi_read_register(0, u32Reg);
     MI_U32 i = 0;
 
+    vdi_write_register(0, u32Reg, 0);
     for (i = 0; i < MAX_NUM_INSTANCE; i++) {
-        if (u32IntInst & (1 << i))
-            u32Bits++;
-    }
-    if (u32Bits != 1)
-        DBG_ERR(6445, "it must error, int_inst:0x%x, bits:%d\n", u32IntInst, u32Bits);
+        MI_U32 u32Chn = pstDevRes->au8Inst2ChnMapping[i];
 
-    while (u32IntInst) {
-        intr_inst_index++;
-        u32IntInst >>= 1;
-    }
-    if (intr_inst_index >= MAX_NUM_INSTANCE) {
-        DBG_ERR(6455, "intr_inst_index:0x%x\n", intr_inst_index);
-        return -1;
+        if (!(u32Inst & (1 << i)))
+            continue;
+        if (u32Chn >= _u32MaxChnNum) {
+            DBG_ERR(6462, "u32Chn:0x%x\n", u32Chn);
+            u32Inst &= ~(1 << i);
+            continue;
+        }
+        _stVdecDbgInfo.stChnProcInfo[u32Chn].au32TotalCnt[u32Cnt]++;
     }
 
-    u32Chn = pstDevRes->au8Inst2ChnMapping[intr_inst_index];
-    if (u32Chn >= _u32MaxChnNum) {
-        DBG_ERR(6462, "u32Chn:0x%x\n", u32Chn);
-        return -1;
-    }
-
-    return u32Chn;
+    return u32Inst;
 }
 
 static irqreturn_t _MI_VDEC_Interrupt_Handler(int irq, void *param)
@@ -3654,6 +3718,7 @@ static irqreturn_t _MI_VDEC_Interrupt_Handler(int irq, void *param)
     MI_U32 intr_reason = 0;
     MI_U16 u16Reg = 0;
     MI_U32 u32Chn = 0;
+    MI_U32 i = 0;
 
     DBG_INFO(6480, "[VPUDRV][+]%s\n", __FUNCTION__);
     u16Reg = VDEC_REG_IRQ_STATUS;
@@ -3667,55 +3732,37 @@ static irqreturn_t _MI_VDEC_Interrupt_Handler(int irq, void *param)
         MI_U32 other_inst = 0;
 
         intr_reason = vdi_read_register(coreIdx, W5_VPU_VINT_REASON);
-        if (intr_reason & (1 << INT_WAVE5_BSBUF_EMPTY)) {
-            empty_inst = vdi_read_register(coreIdx, VDEC_W5_BS_EMPTY_INST);
-            vdi_write_register(coreIdx, VDEC_W5_BS_EMPTY_INST, 0);
-            u32Chn = _MI_VDEC_GetChnByIntInst(pstDevRes, empty_inst);
-            if (u32Chn == -1) {
-                empty_inst = 0;
-                goto INT_DONE;
-            }
-            _stVdecDbgInfo.stChnProcInfo[u32Chn].au32TotalCnt[8]++;
-        }
-        if (intr_reason & (1 << INT_WAVE5_INSUFFICIENT_VLC_BUFFER)) {
-            vlc_inst = vdi_read_register(coreIdx, VDEC_W5_VLC_BUF_FULL_INST);
-            vdi_write_register(coreIdx, VDEC_W5_VLC_BUF_FULL_INST, 0);
-            u32Chn = _MI_VDEC_GetChnByIntInst(pstDevRes, vlc_inst);
-            if (u32Chn == -1) {
-                vlc_inst = 0;
-                goto INT_DONE;
-            }
-            _stVdecDbgInfo.stChnProcInfo[u32Chn].au32TotalCnt[7]++;
-        }
-        if (intr_reason & ((1 << INT_WAVE5_INIT_SEQ) | (1 << INT_WAVE5_DEC_PIC))) {
-            done_inst = vdi_read_register(coreIdx, VDEC_W5_CMD_DONE_INST);
-            vdi_write_register(coreIdx, VDEC_W5_CMD_DONE_INST, 0);
-            u32Chn = _MI_VDEC_GetChnByIntInst(pstDevRes, done_inst);
-            if (u32Chn == -1) {
-                done_inst = 0;
-                goto INT_DONE;
-            }
-            if (intr_reason & (1 << INT_WAVE5_INIT_SEQ))
-                _stVdecDbgInfo.stChnProcInfo[u32Chn].au32TotalCnt[5]++;
-            if (intr_reason & (1 << INT_WAVE5_DEC_PIC))
-                _stVdecDbgInfo.stChnProcInfo[u32Chn].au32TotalCnt[6]++;
-            if (_stVdecDbgInfo.bEnableAnalyzePerformance)
-                _stVdecDbgInfo.stChnProcInfo[u32Chn].as32StateMachineTime[2] = mi_sys_get_boot_time_in_ns() / 1000000;
-        }
+        if (intr_reason & (1 << INT_WAVE5_BSBUF_EMPTY))
+            empty_inst = _MI_VDEC_GetIntInst(pstDevRes, VDEC_W5_BS_EMPTY_INST, 8);
+        if (intr_reason & (1 << INT_WAVE5_INSUFFICIENT_VLC_BUFFER))
+            vlc_inst = _MI_VDEC_GetIntInst(pstDevRes, VDEC_W5_VLC_BUF_FULL_INST, 7);
+        if (intr_reason & ((1 << INT_WAVE5_INIT_SEQ) | (1 << INT_WAVE5_DEC_PIC)))
+            done_inst = _MI_VDEC_GetIntInst(pstDevRes, VDEC_W5_CMD_DONE_INST, (intr_reason & (1 << INT_WAVE5_DEC_PIC)) ? 6 : 5);
         if (intr_reason & (1 << INT_WAVE5_DEC_PIC))
             other_inst = vdi_read_register(coreIdx, VDEC_W5_OTHER_INST);
 
-INT_DONE:
         vdi_write_register(coreIdx, W5_VPU_VINT_REASON_CLR, intr_reason);
         vdi_write_register(coreIdx, W5_VPU_VINT_CLEAR, 0x1);
         DBG_INFO(6568, "[VPUDRV] intr_reason: 0x%08x, 0x%08x, 0x%08x, 0x%08x, 0x%08x\n\n", intr_reason, empty_inst, vlc_inst, done_inst, other_inst);
 
+        spin_lock(&_stInstLock);
         pstDevRes->empty_inst |= empty_inst;
         pstDevRes->vlc_inst |= vlc_inst;
         pstDevRes->done_inst |= done_inst;
         pstDevRes->other_inst |= 1 << other_inst;
-        if (pstDevRes->done_inst || pstDevRes->vlc_inst)
+        spin_unlock(&_stInstLock);
+
+        /* mi_sys looks only at the pictures of the channels named here */
+        for (i = 0; i < MAX_NUM_INSTANCE; i++) {
+            if (!((vlc_inst | done_inst) & (1 << i)))
+                continue;
+            u32Chn = pstDevRes->au8Inst2ChnMapping[i];
+            if (u32Chn >= _u32MaxChnNum)
+                continue;
+            if (_stVdecDbgInfo.bEnableAnalyzePerformance && (done_inst & (1 << i)))
+                _stVdecDbgInfo.stChnProcInfo[u32Chn].as32StateMachineTime[2] = mi_sys_get_boot_time_in_ns() / 1000000;
             mi_sys_NotifyWakeupISREventByChn(pstDevRes->hMiDev, 0, u32Chn);
+        }
     }
 
     return IRQ_HANDLED;
@@ -3851,6 +3898,7 @@ static MI_S32 _MI_VDEC_IMPL_InitVpu(MI_VDEC_DevRes_t *pstDevRes)
     s32Ret = request_irq(pstDevRes->s_vpu_irq, _MI_VDEC_Interrupt_Handler, 0, "mi_vdec_isr", pstDevRes);
     if (s32Ret) {
         DBG_ERR(6810, "Fail to register interrupt handler(%d), err: %d\n", pstDevRes->s_vpu_irq, s32Ret);
+        pstDevRes->s_vpu_irq = 0;
         goto INIT_FAIL;
     }
     VDEC_REG_IRQ_MASK = 0xfe;
@@ -3905,13 +3953,17 @@ static MI_S32 _MI_VDEC_DestroyDevice(MI_U8 u8DevId)
     _MI_VDEC_StopAllChn(pstDevRes);
     _MI_VDEC_DestroyAllChn(pstDevRes);
 
+    /* the interrupt handler wakes the threads of the mi_sys device */
+    if (pstDevRes->s_vpu_irq) {
+        free_irq(pstDevRes->s_vpu_irq, pstDevRes);
+        pstDevRes->s_vpu_irq = 0;
+    }
+
     s32Ret = mi_sys_UnRegisterDev(pstDevRes->hMiDev);
     if (s32Ret != MI_SUCCESS) {
         DBG_ERR(6888, "mi_sys_UnRegisterDev failed, DevId:%d, err:%#X.\n", u8DevId, s32Ret);
         s32Ret = MI_ERR_VDEC_INVALID_DEVID;
     }
-    if (pstDevRes->s_vpu_irq)
-        free_irq(pstDevRes->s_vpu_irq, pstDevRes);
     _MI_VDEC_IMPL_DestroyDecoder(pstDevRes);
 
     pstDevRes->eBufTileMode = E_MI_VDEC_OUTBUF_LAYOUT_AUTO;
@@ -4061,7 +4113,7 @@ static MI_S32 _MI_VDEC_ChkChnAttr(MI_U32 VdecChn, MI_VDEC_ChnAttr_t *pstChnAttr)
                 pstChnAttr->u32PicWidth, pstChnAttr->u32PicHeight);
         return MI_ERR_VDEC_ILLEGAL_PARAM;
     }
-    if (pstChnAttr->eDpbBufMode == E_MI_VDEC_DPB_MODE_INVALID) {
+    if ((MI_U32)pstChnAttr->eDpbBufMode > E_MI_VDEC_DPB_MODE_INPLACE_TWO_BUF) {
         DBG_EXIT_ERR(1018, "VdecChn(%d) input param illegal, eDpbBufMode(%d).\n", VdecChn, pstChnAttr->eDpbBufMode);
         return MI_ERR_VDEC_ILLEGAL_PARAM;
     }
@@ -4112,7 +4164,6 @@ MI_S32 MI_VDEC_IMPL_CreateChn(MI_U32 VdecChn, MI_VDEC_ChnAttr_t *pstChnAttr)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_BOOL bMmuMma = FALSE;
-    MI_U32 u32InstanceId = 0;
     MI_VDEC_DevRes_t *pstDevRes = _stModRes.astDevRes;
     MI_VDEC_ChnRes_t *pstChnRes = NULL;
 
@@ -4156,14 +4207,14 @@ MI_S32 MI_VDEC_IMPL_CreateChn(MI_U32 VdecChn, MI_VDEC_ChnAttr_t *pstChnAttr)
     }
 
     memset(pstChnRes->astPreErrInfo, 0, sizeof(pstChnRes->astPreErrInfo));
-    u32InstanceId = _MI_VDEC_IMPL_GetFreeInstanceId(pstDevRes, pstChnRes);
-    if (u32InstanceId >= _u32MaxChnNum) {
-        DBG_ERR(7109, "Chn %d Not Found Free InstanceId, ret: %x\n", VdecChn, u32InstanceId);
+    s32Ret = _MI_VDEC_IMPL_GetFreeInstanceId(pstDevRes, VdecChn, pstChnRes);
+    if (s32Ret < 0) {
+        DBG_ERR(7109, "Chn %d Not Found Free InstanceId, ret: %x\n", VdecChn, s32Ret);
         CamOsTsemUp(&pstChnRes->semLock);
         return MI_ERR_VDEC_FAILED;
     }
     pstChnRes->u32ChnId = VdecChn;
-    pstChnRes->u32InstanceId = u32InstanceId;
+    pstChnRes->u32InstanceId = s32Ret;
     pstChnRes->pstDevRes = pstDevRes;
     memcpy(&pstChnRes->stChnAttr, pstChnAttr, sizeof(MI_VDEC_ChnAttr_t));
 
@@ -4184,18 +4235,20 @@ MI_S32 MI_VDEC_IMPL_CreateChn(MI_U32 VdecChn, MI_VDEC_ChnAttr_t *pstChnAttr)
         goto CREATE_FAIL;
     }
 
-    _MI_VDEC_IMPL_SetDpbBufModeVal(pstChnRes, pstChnAttr->eDpbBufMode);
+    _MI_VDEC_IMPL_SetDpbBufModeVal(VdecChn, pstChnAttr->eDpbBufMode, &pstChnRes->stVpuChnInfo.eInPlaceBufMode);
     pstChnRes->bCreate = TRUE;
     pstDevRes->u16CreateChnNum++;
     pstChnRes->stNalLostStrategy.eNalLostStrategy = E_MI_VDEC_NALLOST_STRATEGY_CONCEAL;
-    pstChnRes->stSclInfo.eSCLTaskStatus = TASK_NONE;
-    pstChnRes->stSclInfo.stDVIPScalingTask.pcallerPrivateData = NULL;
+    if (pstChnRes->stSclInfo.eSCLTaskStatus != TASK_WORKING) {
+        pstChnRes->stSclInfo.eSCLTaskStatus = TASK_NONE;
+        pstChnRes->stSclInfo.stDVIPScalingTask.pcallerPrivateData = NULL;
+    }
     CamOsTsemUp(&pstChnRes->semLock);
     VDEC_PRINT_WRN(7159, "Finish Create Vdec Chn %d.\n", VdecChn);
     return MI_SUCCESS;
 
 CREATE_FAIL:
-    _MI_VDEC_IMPL_ReleaseInstanceId(pstDevRes, VdecChn);
+    _MI_VDEC_IMPL_ReleaseInstanceId(pstDevRes, VdecChn, pstChnRes);
     CamOsTsemUp(&pstChnRes->semLock);
     return MI_ERR_VDEC_NOMEM;
 }
@@ -4232,7 +4285,7 @@ MI_S32 MI_VDEC_IMPL_DestroyChn(MI_U32 VdecChn)
     mi_sys_VFlushInvCache(pstChnRes->stVpuChnInfo.stEsRingMemInfo.pVirAddr, pstChnRes->stVpuChnInfo.stEsRingMemInfo.u32BufSize);
     _MI_VDEC_IMPL_UnVmap(&pstChnRes->stVpuChnInfo.stEsRingMemInfo);
     mi_sys_MMA_Free(pstChnRes->stVpuChnInfo.stEsRingMemInfo.phyAddr);
-    _MI_VDEC_IMPL_ReleaseInstanceId(pstDevRes, VdecChn);
+    _MI_VDEC_IMPL_ReleaseInstanceId(pstDevRes, VdecChn, pstChnRes);
     pstChnRes->bCreate = FALSE;
     pstDevRes->u16CreateChnNum--;
     pstChnRes->eDisplayMode = E_MI_VDEC_DISPLAY_MODE_MAX;
@@ -4304,6 +4357,13 @@ MI_S32 MI_VDEC_IMPL_StartChn(MI_U32 VdecChn)
         CamOsTsemUp(&pstChnRes->semLock);
         return MI_ERR_VDEC_CHN_NOT_STOP;
     }
+    if (pstChnRes->s32EnqueuedDecodeOutBufCnt != 0 || pstChnRes->stSclInfo.eSCLTaskStatus == TASK_WORKING) {
+        DBG_ERR(7290, "Chn(%d) a picture from before the last stop is still in work\n", VdecChn);
+        CamOsTsemUp(&pstChnRes->semLock);
+        return MI_ERR_VDEC_BUSY;
+    }
+    pstChnRes->stSclInfo.eSCLTaskStatus = TASK_NONE;
+    pstChnRes->stSclInfo.stDVIPScalingTask.pcallerPrivateData = NULL;
 
     pstChnRes->stVpuChnInfo.bCustomDisableFlag = pstDevRes->bDisableLowLatency;
     s32Ret = _MI_VDEC_IMPL_StartChn(pstChnRes);
@@ -4355,10 +4415,29 @@ MI_S32 MI_VDEC_IMPL_StartChn(MI_U32 VdecChn)
     return MI_SUCCESS;
 }
 
+/* wait until mi_sys has no picture of the channel in work, and come back with the channel locked */
+static MI_BOOL _MI_VDEC_WaitTasksAndLock(MI_VDEC_ChnRes_t *pstChnRes)
+{
+    unsigned long end = jiffies + msecs_to_jiffies(VDEC_TASK_TIMEOUT_MS);
+
+    CamOsTsemDown(&pstChnRes->semLock);
+    while (pstChnRes->s32EnqueuedDecodeOutBufCnt != 0) {
+        if (time_after(jiffies, end)) {
+            DBG_ERR(7423, "chn%u dequeue output task timeout\n", pstChnRes->u32ChnId);
+            return FALSE;
+        }
+        CamOsTsemUp(&pstChnRes->semLock);
+        msleep(1);
+        CamOsTsemDown(&pstChnRes->semLock);
+    }
+
+    return TRUE;
+}
+
 MI_S32 MI_VDEC_IMPL_StopChn(MI_U32 VdecChn)
 {
     MI_S32 s32Ret = MI_SUCCESS;
-    MI_BOOL bDestroy = FALSE;
+    MI_BOOL bIdle = FALSE;
     MI_VDEC_DevRes_t *pstDevRes = _stModRes.astDevRes;
     MI_VDEC_ChnRes_t *pstChnRes = NULL;
     MI_U32 u32TempInst = 0;
@@ -4383,34 +4462,28 @@ MI_S32 MI_VDEC_IMPL_StopChn(MI_U32 VdecChn)
         pstChnRes->bEnableSys = FALSE;
     }
 
-    while (1) {
-        MI_U32 u32Timeout = 0;
-
-        while (pstChnRes->s32EnqueuedDecodeOutBufCnt != 0 && u32Timeout != VDEC_STOP_WAIT_MAX) {
-            msleep(1);
-            u32Timeout++;
-            DBG_INFO(7419, "chn%u s32EnqueuedDecodeOutBufCnt%u u32Timeout%u\n", pstChnRes->u32ChnId, pstChnRes->s32EnqueuedDecodeOutBufCnt, u32Timeout);
-        }
-        if (u32Timeout == VDEC_STOP_WAIT_MAX)
-            DBG_ERR(7423, "chn%u dequeue output task timeout\n", pstChnRes->u32ChnId);
-
-        CamOsTsemDown(&pstChnRes->semLock);
-        if (pstChnRes->s32EnqueuedDecodeOutBufCnt == 0)
-            break;
+    bIdle = _MI_VDEC_WaitTasksAndLock(pstChnRes);
+    if (!pstChnRes->bStart && !pstChnRes->bInternalForceClose) {
+        DBG_ERR(7430, "Chn %d not start.\n", VdecChn);
         CamOsTsemUp(&pstChnRes->semLock);
+        return MI_ERR_VDEC_CHN_NOT_START;
     }
 
+    /* whatever fails from here on, the channel ends up stopped and can be destroyed */
+    s32Ret = bIdle ? MI_SUCCESS : MI_ERR_VDEC_FAILED;
     if (!pstChnRes->bInternalForceClose) {
         u32TempInst = pstChnRes->stVpuChnInfo.stHandle->instIndex;
         VDEC_BUG_ON(7441, u32TempInst >= MAX_NUM_INSTANCE);
         VDEC_BUG_ON(7442, pstDevRes->au8Inst2ChnMapping[u32TempInst] != pstChnRes->u32ChnId);
-        bDestroy = _MI_VDEC_IMPL_CloseDecoder(pstDevRes, pstChnRes);
-        if (!bDestroy) {
+        if (!_MI_VDEC_IMPL_CloseDecoder(pstDevRes, pstChnRes)) {
             DBG_ERR(7446, "Chn %d close decoder failed.\n", VdecChn);
-            CamOsTsemUp(&pstChnRes->semLock);
-            return MI_ERR_VDEC_FAILED;
+            s32Ret = MI_ERR_VDEC_FAILED;
         }
         pstDevRes->au8Inst2ChnMapping[u32TempInst] = MI_VDEC_INST_CHN_MAPPING_MAGIC_NUMBER;
+    }
+    if (pstChnRes->stVpuChnInfo.pstVlcBuf) {
+        _MI_VDEC_SetVlcBufferState(pstChnRes->stVpuChnInfo.pstVlcBuf, VLC_BUFFER_STATE_FREE);
+        pstChnRes->stVpuChnInfo.pstVlcBuf = NULL;
     }
 
     pstChnRes->bStart = FALSE;
@@ -4438,7 +4511,7 @@ MI_S32 MI_VDEC_IMPL_StopChn(MI_U32 VdecChn)
 
     DBG_EXIT_OK(7483, "");
     VDEC_PRINT_WRN(7484, "Finish Stop Chn(%d)\n", VdecChn);
-    return MI_SUCCESS;
+    return s32Ret;
 }
 
 MI_S32 MI_VDEC_IMPL_GetChnStat(MI_U32 VdecChn, MI_VDEC_ChnStat_t *pstChnStat)
@@ -4461,7 +4534,7 @@ MI_S32 MI_VDEC_IMPL_GetChnStat(MI_U32 VdecChn, MI_VDEC_ChnStat_t *pstChnStat)
 
     pstChnStat->bChnStart = pstChnRes->bStart;
     pstChnStat->eCodecType = pstChnRes->stChnAttr.eCodecType;
-    if (pstChnRes->bStart) {
+    if (pstChnStat->bChnStart) {
         pstChnStat->u32LeftStreamBytes = pstChnRes->stChnStatus.u32LeftStreamBytes;
         pstChnStat->u32LeftStreamFrames = -1;
         pstChnStat->u32LeftPics = -1;
@@ -4486,6 +4559,7 @@ MI_S32 MI_VDEC_IMPL_GetChnStat(MI_U32 VdecChn, MI_VDEC_ChnStat_t *pstChnStat)
 
 MI_S32 MI_VDEC_IMPL_FlushChn(MI_U32 VdecChn)
 {
+    MI_S32 s32Ret = MI_SUCCESS;
     MI_VDEC_ChnRes_t *pstChnRes = NULL;
 
     DBG_INFO(7552, "Flush Chn(%d)\n", VdecChn);
@@ -4508,38 +4582,30 @@ MI_S32 MI_VDEC_IMPL_FlushChn(MI_U32 VdecChn)
     }
     CamOsTsemUp(&pstChnRes->semLock);
 
-    while (1) {
-        MI_U32 u32Timeout = 0;
-
-        while (pstChnRes->s32EnqueuedDecodeOutBufCnt != 0 && u32Timeout != VDEC_STOP_WAIT_MAX) {
-            CamOsThreadSchedule(TRUE, -1);
-            u32Timeout++;
-            DBG_INFO(7583, "chn%u s32EnqueuedDecodeOutBufCnt%u u32Timeout%u\n", pstChnRes->u32ChnId, pstChnRes->s32EnqueuedDecodeOutBufCnt, u32Timeout);
-        }
-        if (u32Timeout == VDEC_STOP_WAIT_MAX)
-            DBG_ERR(7587, "chn%u dequeue output task timeout\n", pstChnRes->u32ChnId);
-
-        CamOsTsemDown(&pstChnRes->semLock);
-        if (pstChnRes->s32EnqueuedDecodeOutBufCnt == 0)
-            break;
+    if (!_MI_VDEC_WaitTasksAndLock(pstChnRes)) {
         CamOsTsemUp(&pstChnRes->semLock);
+        return MI_ERR_VDEC_SYS_TIMEOUT;
+    }
+    if (!pstChnRes->bStart) {
+        DBG_ERR(7592, "Chn %d not start.\n", VdecChn);
+        CamOsTsemUp(&pstChnRes->semLock);
+        return MI_ERR_VDEC_NOT_STARTED;
     }
 
     pstChnRes->stVpuChnInfo.doFlush = TRUE;
-    _MI_VDEC_PrepareSkip(pstChnRes);
+    if (!_MI_VDEC_PrepareSkip(pstChnRes))
+        s32Ret = MI_ERR_VDEC_SYS_TIMEOUT;
     pstChnRes->u64OldPts = 0;
     _MI_VDEC_IMPL_ClearPtsQueue(pstChnRes);
     CamOsTsemUp(&pstChnRes->semLock);
 
     DBG_EXIT_OK(7605, "");
-    return MI_SUCCESS;
+    return s32Ret;
 }
 
 MI_S32 MI_VDEC_IMPL_ResetChn(MI_U32 VdecChn)
 {
     MI_S32 s32Ret = MI_SUCCESS;
-    MI_BOOL bDestroy = FALSE;
-    MI_VDEC_DevRes_t *pstDevRes = _stModRes.astDevRes;
     MI_VDEC_ChnRes_t *pstChnRes = NULL;
 
     DBG_INFO(7617, "Reset Chn(%d)\n", VdecChn);
@@ -4555,54 +4621,19 @@ MI_S32 MI_VDEC_IMPL_ResetChn(MI_U32 VdecChn)
         CamOsTsemUp(&pstChnRes->semLock);
         return MI_ERR_VDEC_CHN_UNEXIST;
     }
-    if (pstChnRes->bStart) {
+    if (pstChnRes->bStart || pstChnRes->bInternalForceClose) {
         DBG_ERR(7634, "Chn %d should stop before reset.\n", VdecChn);
         CamOsTsemUp(&pstChnRes->semLock);
         return MI_ERR_VDEC_NOT_PERM;
     }
-
-    bDestroy = _MI_VDEC_IMPL_CloseDecoder(pstDevRes, pstChnRes);
-    if (!bDestroy) {
-        DBG_ERR(7643, "Chn %d close decoder failed.\n", VdecChn);
-        CamOsTsemUp(&pstChnRes->semLock);
-        return MI_ERR_VDEC_FAILED;
-    }
-
-    if (pstDevRes->hMiDev) {
-        s32Ret = mi_sys_DisableChannel(pstDevRes->hMiDev, VdecChn);
-        VDEC_BUG_ON(7651, MI_SUCCESS != s32Ret);
-        s32Ret = mi_sys_DisableOutputPort(pstDevRes->hMiDev, VdecChn, 0, 0);
-        VDEC_BUG_ON(7657, MI_SUCCESS != s32Ret);
-        if (pstChnRes->astPortRes[1].bBind) {
-            s32Ret = mi_sys_DisableOutputPort(pstDevRes->hMiDev, VdecChn, 0, 1);
-            VDEC_BUG_ON(7662, MI_SUCCESS != s32Ret);
-        }
-    }
-
-    VPU_DecUpdateBitstreamBuffer(pstChnRes->stVpuChnInfo.stHandle, STREAM_END_SIZE);
-    VPU_SWReset(0, SW_RESET_SAFETY, pstChnRes->stVpuChnInfo.stHandle);
-    VPU_DecUpdateBitstreamBuffer(pstChnRes->stVpuChnInfo.stHandle, STREAM_END_CLEAR_FLAG);
-
-    pstChnRes->stVpuChnInfo.bCustomDisableFlag = pstDevRes->bDisableLowLatency;
-    s32Ret = _MI_VDEC_IMPL_StartChn(pstChnRes);
-    if (s32Ret == MI_SUCCESS) {
-        pstChnRes->bStart = TRUE;
-        if (pstDevRes->hMiDev) {
-            s32Ret = mi_sys_EnableOutputPort(pstDevRes->hMiDev, VdecChn, 0, 0);
-            VDEC_BUG_ON(7682, MI_SUCCESS != s32Ret);
-            if (pstChnRes->astPortRes[1].bBind) {
-                s32Ret = mi_sys_EnableOutputPort(pstDevRes->hMiDev, VdecChn, 0, 1);
-                VDEC_BUG_ON(7686, MI_SUCCESS != s32Ret);
-            }
-            s32Ret = mi_sys_EnableChannel(pstDevRes->hMiDev, VdecChn);
-            VDEC_BUG_ON(7690, MI_SUCCESS != s32Ret);
-        }
-        DBG_EXIT_OK(7693, "");
-    } else {
-        pstChnRes->bStart = FALSE;
-        DBG_ERR(7698, "Chn %d Reset Faild.\n", VdecChn);
-    }
     CamOsTsemUp(&pstChnRes->semLock);
+
+    /* a stopped channel has no decoder any more: it starts with a new one */
+    s32Ret = MI_VDEC_IMPL_StartChn(VdecChn);
+    if (s32Ret == MI_SUCCESS)
+        DBG_EXIT_OK(7693, "");
+    else
+        DBG_ERR(7698, "Chn %d Reset Faild.\n", VdecChn);
     return s32Ret;
 }
 
@@ -4818,6 +4849,7 @@ static MI_S32 _MI_VDEC_MapMemToFile(char *szFileName, void *pVir, MI_U32 u32Size
     struct file *fp = NULL;
     mm_segment_t old_fs;
     int readSize = 0;
+    ssize_t len;
     MI_S32 s32Ret = MI_SUCCESS;
 
     if (!pVir || !u32Size) {
@@ -4837,7 +4869,14 @@ static MI_S32 _MI_VDEC_MapMemToFile(char *szFileName, void *pVir, MI_U32 u32Size
     if (fp) {
         DBG_INFO(7986, "dump sz:%d\n", u32Size);
         do {
-            readSize += vfs_write(fp, pVir + readSize, u32Size - readSize, &fp->f_pos);
+            len = vfs_write(fp, pVir + readSize, u32Size - readSize, &fp->f_pos);
+            if (len <= 0) {
+                DBG_ERR(7989, "write %s failed, ret:%d\n", szFileName, (int)len);
+                filp_close(fp, NULL);
+                s32Ret = E_MI_ERR_FAILED;
+                goto EXIT;
+            }
+            readSize += len;
         } while (readSize < u32Size);
         s32Ret = filp_close(fp, NULL);
         if (s32Ret)
@@ -4865,7 +4904,6 @@ static void _MI_VDEC_IMPL_DebugWriteFile(MI_U8 *pu8Name, MI_U8 *pu8buf, MI_U32 u
     fp->f_op->llseek(fp, 0, SEEK_SET);
     if (vfs_write(fp, pu8buf, u32Len, &fp->f_pos) != u32Len) {
         DBG_ERR(8023, "vfs_write buffer failed, pu8buf: 0x%p, u32Len: %u.\n", pu8buf, u32Len);
-        return;
     }
     set_fs(fs);
     filp_close(fp, NULL);
@@ -4874,9 +4912,9 @@ static void _MI_VDEC_IMPL_DebugWriteFile(MI_U8 *pu8Name, MI_U8 *pu8buf, MI_U32 u
 void _MI_VDEC_IMPL_DebugDumpMetaFrmBuf(MI_VDEC_ChnRes_t *pstChnRes, DecOutputInfo *pdecOutputInfo, MI_SYS_BufInfo_t *pstBufInfo, MI_BOOL bEnableTilemode)
 {
     static MI_U32 u32GetFrm[MI_VDEC_MAX_CHN_NUM];
-    static MI_U8 au8Fileyuv[128];
-    static MI_U8 au8Filey[128];
-    static MI_U8 au8Fileuv[128];
+    static MI_U8 au8Fileyuv[VDEC_DUMP_NAME_SIZE];
+    static MI_U8 au8Filey[VDEC_DUMP_NAME_SIZE];
+    static MI_U8 au8Fileuv[VDEC_DUMP_NAME_SIZE];
     mi_vdec_DispFrame_t *pstDispFrm = NULL;
     MI_U32 u32Stride = 0;
     MI_U32 u32Chn = pstChnRes->u32ChnId;
@@ -4911,10 +4949,12 @@ void _MI_VDEC_IMPL_DebugDumpMetaFrmBuf(MI_VDEC_ChnRes_t *pstChnRes, DecOutputInf
     memset(au8Filey, 0, sizeof(au8Filey));
     memset(au8Fileuv, 0, sizeof(au8Fileuv));
     if (pstChnRes->stChnAttr.eCodecType == E_MI_VDEC_CODEC_TYPE_H264) {
-        sprintf(au8Fileyuv, "%s/dump_chn%02d_%s_%d_%d_%d_%d.yuv", _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn, "h264",
+        snprintf(au8Fileyuv, sizeof(au8Fileyuv), "%s/dump_chn%02d_%s_%d_%d_%d_%d.yuv",
+                 _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn, "h264",
                 pdecOutputInfo->dispPicWidth, pdecOutputInfo->dispPicHeight, u32Stride, u32GetFrm[u32Chn]);
     } else if (pstChnRes->stChnAttr.eCodecType == E_MI_VDEC_CODEC_TYPE_H265) {
-        sprintf(au8Fileyuv, "%s/dump_chn%02d_%s_%d_%d_%d_%d.yuv", _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn, "h265",
+        snprintf(au8Fileyuv, sizeof(au8Fileyuv), "%s/dump_chn%02d_%s_%d_%d_%d_%d.yuv",
+                 _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn, "h265",
                 pdecOutputInfo->dispPicWidth, pdecOutputInfo->dispPicHeight, u32Stride, u32GetFrm[u32Chn]);
     } else {
         return;
@@ -4935,14 +4975,16 @@ void _MI_VDEC_IMPL_DebugDumpMetaFrmBuf(MI_VDEC_ChnRes_t *pstChnRes, DecOutputInf
     }
 
     if (_stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].bDumpAll) {
-        sprintf(au8Filey, "%s/dump_chn%02d_%d_%d_%d_%d_luma.yuv", _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn,
+        snprintf(au8Filey, sizeof(au8Filey), "%s/dump_chn%02d_%d_%d_%d_%d_luma.yuv",
+                 _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn,
                 pdecOutputInfo->dispPicWidth, pdecOutputInfo->dispPicHeight, u32Stride, u32GetFrm[u32Chn]);
         _MI_VDEC_IMPL_DebugWriteFile(au8Filey, pu8Ybuf, u32YSize);
         DBG_WRN(8170, "Chn %d dump luma ............ %s.\n", u32Chn, au8Filey);
     }
     pu8UVbuf = pu8Ybuf + u32YSize;
     if (_stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].bDumpAll) {
-        sprintf(au8Fileuv, "%s/dump_chn%02d_%d_%d_%d_%d_chroma.yuv", _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn,
+        snprintf(au8Fileuv, sizeof(au8Fileuv), "%s/dump_chn%02d_%d_%d_%d_%d_chroma.yuv",
+                 _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn,
                 pdecOutputInfo->dispPicWidth, pdecOutputInfo->dispPicHeight, u32Stride, u32GetFrm[u32Chn]);
         _MI_VDEC_IMPL_DebugWriteFile(au8Fileuv, pu8UVbuf, u32UvSize);
         DBG_WRN(8186, "Chn %d dump chroma ............ %s.\n", u32Chn, au8Fileuv);
@@ -4957,9 +4999,9 @@ void _MI_VDEC_IMPL_DebugDumpMetaFrmBuf(MI_VDEC_ChnRes_t *pstChnRes, DecOutputInf
 void _MI_VDEC_IMPL_DebugDumpFrameBuffer(MI_VDEC_ChnRes_t *pstChnRes, DecOutputInfo *pdecOutputInfo, MI_SYS_BufInfo_t *pstBufInfo, MI_BOOL bEnableTilemode)
 {
     static MI_U32 u32GetFrm[MI_VDEC_MAX_CHN_NUM];
-    static MI_U8 au8Fileyuv[128];
-    static MI_U8 au8Filey[128];
-    static MI_U8 au8Fileuv[128];
+    static MI_U8 au8Fileyuv[VDEC_DUMP_NAME_SIZE];
+    static MI_U8 au8Filey[VDEC_DUMP_NAME_SIZE];
+    static MI_U8 au8Fileuv[VDEC_DUMP_NAME_SIZE];
     MI_U32 u32Stride = 0;
     MI_U32 u32Chn = pstChnRes->u32ChnId;
     MI_U32 u32Len;
@@ -4992,10 +5034,12 @@ void _MI_VDEC_IMPL_DebugDumpFrameBuffer(MI_VDEC_ChnRes_t *pstChnRes, DecOutputIn
     memset(au8Filey, 0, sizeof(au8Filey));
     memset(au8Fileuv, 0, sizeof(au8Fileuv));
     if (pstChnRes->stChnAttr.eCodecType == E_MI_VDEC_CODEC_TYPE_H264) {
-        sprintf(au8Fileyuv, "%s/dump_chn%02d_%s_%d_%d_%d_%d.yuv", _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn, "h264",
+        snprintf(au8Fileyuv, sizeof(au8Fileyuv), "%s/dump_chn%02d_%s_%d_%d_%d_%d.yuv",
+                 _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn, "h264",
                 pdecOutputInfo->dispPicWidth, pdecOutputInfo->dispPicHeight, u32Stride, u32GetFrm[u32Chn]);
     } else if (pstChnRes->stChnAttr.eCodecType == E_MI_VDEC_CODEC_TYPE_H265) {
-        sprintf(au8Fileyuv, "%s/dump_chn%02d_%s_%d_%d_%d_%d.yuv", _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn, "h265",
+        snprintf(au8Fileyuv, sizeof(au8Fileyuv), "%s/dump_chn%02d_%s_%d_%d_%d_%d.yuv",
+                 _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn, "h265",
                 pdecOutputInfo->dispPicWidth, pdecOutputInfo->dispPicHeight, u32Stride, u32GetFrm[u32Chn]);
     } else {
         return;
@@ -5013,7 +5057,8 @@ void _MI_VDEC_IMPL_DebugDumpFrameBuffer(MI_VDEC_ChnRes_t *pstChnRes, DecOutputIn
 
     u32YSize = pstBufInfo->stFrameData.phyAddr[1] - pstBufInfo->stFrameData.phyAddr[0];
     if (_stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].bDumpAll) {
-        sprintf(au8Filey, "%s/dump_chn%02d_%d_%d_%d_%d_luma.yuv", _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn,
+        snprintf(au8Filey, sizeof(au8Filey), "%s/dump_chn%02d_%d_%d_%d_%d_luma.yuv",
+                 _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn,
                 pdecOutputInfo->dispPicWidth, pdecOutputInfo->dispPicHeight, u32Stride, u32GetFrm[u32Chn]);
         _MI_VDEC_IMPL_DebugWriteFile(au8Filey, pu8Ybuf, u32YSize);
         DBG_WRN(8305, "Chn %d dump luma ............ %s.\n", u32Chn, au8Filey);
@@ -5024,7 +5069,8 @@ void _MI_VDEC_IMPL_DebugDumpFrameBuffer(MI_VDEC_ChnRes_t *pstChnRes, DecOutputIn
         u32UvSize = u32YSize / 2;
     pu8UVbuf = pu8Ybuf + u32YSize;
     if (_stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].bDumpAll) {
-        sprintf(au8Fileuv, "%s/dump_chn%02d_%d_%d_%d_%d_chroma.yuv", _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn,
+        snprintf(au8Fileuv, sizeof(au8Fileuv), "%s/dump_chn%02d_%d_%d_%d_%d_chroma.yuv",
+                 _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn,
                 pdecOutputInfo->dispPicWidth, pdecOutputInfo->dispPicHeight, u32Stride, u32GetFrm[u32Chn]);
         _MI_VDEC_IMPL_DebugWriteFile(au8Fileuv, pu8UVbuf, u32UvSize);
         DBG_WRN(8324, "Chn %d dump chroma ............ %s.\n", u32Chn, au8Fileuv);
@@ -5051,7 +5097,7 @@ void _MI_VDEC_IMPL_DebugDumpFrameBuffer(MI_VDEC_ChnRes_t *pstChnRes, DecOutputIn
 
 void _MI_VDEC_IMPL_DebugDumpAppPushEs(MI_U32 u32Chn, MI_U8 *pu8EsData, MI_U32 u32Len, MI_VDEC_ChnRes_t *pstChnRes)
 {
-    char name[128] = {0};
+    char name[VDEC_DUMP_NAME_SIZE] = {0};
     MI_S32 s32Ret = MI_SUCCESS;
 
     if (!pu8EsData) {
@@ -5060,11 +5106,11 @@ void _MI_VDEC_IMPL_DebugDumpAppPushEs(MI_U32 u32Chn, MI_U8 *pu8EsData, MI_U32 u3
     }
 
     if (pstChnRes->stChnAttr.eCodecType == E_MI_VDEC_CODEC_TYPE_H264) {
-        sprintf(name, "%s/chn_%d_%s_dump_vdec.es", _stVdecDbgInfo.stChnDbgInfo[u32Chn].au8DumpPath, u32Chn, "h264");
+        snprintf(name, sizeof(name), "%s/chn_%d_%s_dump_vdec.es", _stVdecDbgInfo.stChnDbgInfo[u32Chn].au8DumpPath, u32Chn, "h264");
     } else if (pstChnRes->stChnAttr.eCodecType == E_MI_VDEC_CODEC_TYPE_H265) {
-        sprintf(name, "%s/chn_%d_%s_dump_vdec.es", _stVdecDbgInfo.stChnDbgInfo[u32Chn].au8DumpPath, u32Chn, "h265");
+        snprintf(name, sizeof(name), "%s/chn_%d_%s_dump_vdec.es", _stVdecDbgInfo.stChnDbgInfo[u32Chn].au8DumpPath, u32Chn, "h265");
     } else if (pstChnRes->stChnAttr.eCodecType == E_MI_VDEC_CODEC_TYPE_JPEG) {
-        sprintf(name, "%s/chn_%d_%s_dump_vdec.es", _stVdecDbgInfo.stChnDbgInfo[u32Chn].au8DumpPath, u32Chn, "jpeg");
+        snprintf(name, sizeof(name), "%s/chn_%d_%s_dump_vdec.es", _stVdecDbgInfo.stChnDbgInfo[u32Chn].au8DumpPath, u32Chn, "jpeg");
     } else {
         DBG_ERR(8388, "Error Code Type\n");
         return;
@@ -5079,7 +5125,7 @@ void _MI_VDEC_IMPL_DebugDumpAppPushEs(MI_U32 u32Chn, MI_U8 *pu8EsData, MI_U32 u3
 
 void _MI_VDEC_IMPL_DebugDumpBitStreamBuffer(MI_U32 u32Chn, MI_VDEC_ChnRes_t *pstChnRes)
 {
-    char name[128] = {0};
+    char name[VDEC_DUMP_NAME_SIZE] = {0};
     MI_S32 s32Ret = MI_SUCCESS;
 
     if (!pstChnRes->bStart) {
@@ -5092,11 +5138,11 @@ void _MI_VDEC_IMPL_DebugDumpBitStreamBuffer(MI_U32 u32Chn, MI_VDEC_ChnRes_t *pst
     }
 
     if (pstChnRes->stChnAttr.eCodecType == E_MI_VDEC_CODEC_TYPE_H264) {
-        sprintf(name, "%s/chn_%d_dump_vdec_bitstream_buf.h264", _stVdecDbgInfo.stChnDbgInfo[u32Chn].au8DumpPath, u32Chn);
+        snprintf(name, sizeof(name), "%s/chn_%d_dump_vdec_bitstream_buf.h264", _stVdecDbgInfo.stChnDbgInfo[u32Chn].au8DumpPath, u32Chn);
     } else if (pstChnRes->stChnAttr.eCodecType == E_MI_VDEC_CODEC_TYPE_H265) {
-        sprintf(name, "%s/chn_%d_dump_vdec_bitstream_buf.h265", _stVdecDbgInfo.stChnDbgInfo[u32Chn].au8DumpPath, u32Chn);
+        snprintf(name, sizeof(name), "%s/chn_%d_dump_vdec_bitstream_buf.h265", _stVdecDbgInfo.stChnDbgInfo[u32Chn].au8DumpPath, u32Chn);
     } else if (pstChnRes->stChnAttr.eCodecType == E_MI_VDEC_CODEC_TYPE_JPEG) {
-        sprintf(name, "%s/chn_%d_dump_vdec_bitstream_buf.jpeg", _stVdecDbgInfo.stChnDbgInfo[u32Chn].au8DumpPath, u32Chn);
+        snprintf(name, sizeof(name), "%s/chn_%d_dump_vdec_bitstream_buf.jpeg", _stVdecDbgInfo.stChnDbgInfo[u32Chn].au8DumpPath, u32Chn);
     } else {
         DBG_ERR(8431, "Error codec type.\n");
         return;

@@ -425,6 +425,7 @@ RetCode VPU_DecOpen(DecHandle* pHandle, DecOpenParam* pop)
     if ((ret=ProductVpuDecBuildUpOpenParam(pCodecInst, pop)) != RETCODE_SUCCESS) {
         *pHandle = 0;
         LeaveLock(pCodecInst->coreIdx);
+        FreeCodecInstance(pCodecInst);
         return ret;
     }
 
@@ -443,41 +444,10 @@ RetCode VPU_DecOpen(DecHandle* pHandle, DecOpenParam* pop)
     return RETCODE_SUCCESS;
 }
 
-RetCode VPU_DecClose(DecHandle handle)
+static void ReleaseDecMemory(CodecInst *pCodecInst)
 {
-    CodecInst * pCodecInst;
-    DecInfo * pDecInfo;
-    RetCode ret;
+    DecInfo * pDecInfo = &pCodecInst->CodecInfo->decInfo;
     int i;
-
-    ret = CheckDecInstanceValidity(handle);
-    if (ret != RETCODE_SUCCESS) {
-        return ret;
-    }
-
-    pCodecInst = handle;
-    if (!pCodecInst) {
-        VLOG_ERR(487, "[%s][%d] return RETCODE_INVALID_HANDLE\n", __func__, 487);
-        return RETCODE_INVALID_HANDLE;
-    }
-    pDecInfo   = &pCodecInst->CodecInfo->decInfo;
-
-    EnterLock(pCodecInst->coreIdx);
-
-    if ((ret=ProductVpuDecFiniSeq(pCodecInst)) != RETCODE_SUCCESS) {
-        if (pCodecInst->loggingEnable)
-            vdi_log(pCodecInst->coreIdx, DEC_SEQ_END, 2);
-
-        if (ret == RETCODE_VPU_STILL_RUNNING) {
-            LeaveLock(pCodecInst->coreIdx);
-            return ret;
-        }
-        VLOG_ERR(502, "[%s][%d] return fail code:%d\n", __func__, 502, ret);
-        LeaveLock(pCodecInst->coreIdx);
-        return ret;
-    }
-    if (pCodecInst->loggingEnable)
-        vdi_log(pCodecInst->coreIdx, DEC_SEQ_END, 0);
 
     if (pDecInfo->vbSlice.size)
         vdi_free_dma_memory(pCodecInst->coreIdx, &pDecInfo->vbSlice);
@@ -521,10 +491,72 @@ RetCode VPU_DecClose(DecHandle handle)
 
     if (pDecInfo->vbReport.size)
         vdi_free_dma_memory(pCodecInst->coreIdx, &pDecInfo->vbReport);
+}
+
+RetCode VPU_DecClose(DecHandle handle)
+{
+    CodecInst * pCodecInst;
+    RetCode ret;
+
+    ret = CheckDecInstanceValidity(handle);
+    if (ret != RETCODE_SUCCESS) {
+        return ret;
+    }
+
+    pCodecInst = handle;
+    if (!pCodecInst) {
+        VLOG_ERR(487, "[%s][%d] return RETCODE_INVALID_HANDLE\n", __func__, 487);
+        return RETCODE_INVALID_HANDLE;
+    }
+
+    EnterLock(pCodecInst->coreIdx);
+
+    if ((ret=ProductVpuDecFiniSeq(pCodecInst)) != RETCODE_SUCCESS) {
+        if (pCodecInst->loggingEnable)
+            vdi_log(pCodecInst->coreIdx, DEC_SEQ_END, 2);
+
+        if (ret == RETCODE_VPU_STILL_RUNNING) {
+            LeaveLock(pCodecInst->coreIdx);
+            return ret;
+        }
+        VLOG_ERR(502, "[%s][%d] return fail code:%d\n", __func__, 502, ret);
+        LeaveLock(pCodecInst->coreIdx);
+        return ret;
+    }
+    if (pCodecInst->loggingEnable)
+        vdi_log(pCodecInst->coreIdx, DEC_SEQ_END, 0);
+
+    ReleaseDecMemory(pCodecInst);
 
     if (GetPendingInst(pCodecInst->coreIdx) == pCodecInst)
         ClearPendingInst(pCodecInst->coreIdx);
 
+    LeaveLock(pCodecInst->coreIdx);
+
+    FreeCodecInstance(pCodecInst);
+
+    return ret;
+}
+
+/*
+ * Give up an instance that the core does not close. If the core could not be
+ * reset either it may still write to the instance's memory, which is then
+ * freed with the core's other memory in vdi_release().
+ */
+RetCode VPU_DecAbandon(DecHandle handle, BOOL freeMemory)
+{
+    CodecInst * pCodecInst = handle;
+    RetCode ret;
+
+    ret = CheckDecInstanceValidity(handle);
+    if (ret != RETCODE_SUCCESS)
+        return ret;
+
+    EnterLock(pCodecInst->coreIdx);
+    if (freeMemory)
+        ReleaseDecMemory(pCodecInst);
+    if (GetPendingInst(pCodecInst->coreIdx) == pCodecInst)
+        ClearPendingInst(pCodecInst->coreIdx);
     LeaveLock(pCodecInst->coreIdx);
 
     FreeCodecInstance(pCodecInst);
@@ -1066,13 +1098,12 @@ RetCode VPU_SWReset(Uint32 coreIdx, SWResetMode resetMode, void *pendingInst)
     CodecInst *pCodecInst = (CodecInst *)pendingInst;
     RetCode    ret = RETCODE_SUCCESS;
 
+    /* with the command queue a pending instance does not hold the lock */
+    EnterLock(coreIdx);
     if (pCodecInst) {
         if (pCodecInst->loggingEnable) {
             vdi_log(pCodecInst->coreIdx, (pCodecInst->productId == PRODUCT_ID_960 || pCodecInst->productId == PRODUCT_ID_980)?0x10:0x10000, 1);
         }
-    }
-    else {
-        EnterLock(coreIdx);
     }
 
     ret = ProductVpuReset(coreIdx, resetMode);
