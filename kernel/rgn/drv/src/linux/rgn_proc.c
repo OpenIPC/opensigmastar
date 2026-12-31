@@ -240,6 +240,7 @@ static ssize_t rgn_dbglv_store (struct file *file,
 
     if (copy_from_user(buf, buffer, len))
         return count;
+    buf[len] = '\0';
     gbrgndbglv = CamOsStrtol(buf, NULL,16);
 
     return strnlen(buf, len);
