@@ -247,15 +247,22 @@ const struct file_operations mi_device_number_ops = {
 };
 EXPORT_SYMBOL(mi_device_number_ops);
 
+/* the last character is the line end, it goes */
+static ssize_t debug_str_write(char *pstr, const char __user *buf, size_t size)
+{
+    size_t len = min_t(size_t, size, 256);
+
+    if (!len)
+        return 0;
+    if (copy_from_user(pstr, buf, len))
+        return -EFAULT;
+    pstr[len - 1] = '\0';
+    return size;
+}
+
 static ssize_t debug_file_write(struct file *filp, const char __user *buf, size_t size, loff_t *off)
 {
-    int len = (size >= 256 ? 256 : size) - 1;
-    char *pstr = PDE_DATA(filp->f_inode);
-
-    if (copy_from_user(pstr, buf, size))
-        return -EFAULT;
-    pstr[len] = '\0';
-    return size;
+    return debug_str_write(PDE_DATA(filp->f_inode), buf, size);
 }
 
 static int debug_file_show(struct seq_file *m, void *v)
@@ -281,13 +288,7 @@ EXPORT_SYMBOL(mi_device_debug_file_ops);
 
 static ssize_t debug_func_write(struct file *filp, const char __user *buf, size_t size, loff_t *off)
 {
-    int len = (size >= 256 ? 256 : size) - 1;
-    char *pstr = PDE_DATA(filp->f_inode);
-
-    if (copy_from_user(pstr, buf, size))
-        return -EFAULT;
-    pstr[len] = '\0';
-    return size;
+    return debug_str_write(PDE_DATA(filp->f_inode), buf, size);
 }
 
 static int debug_func_show(struct seq_file *m, void *v)
