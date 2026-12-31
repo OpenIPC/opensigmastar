@@ -1413,7 +1413,7 @@ static void _MI_SYS_Deliate_InferenceTree_Select_One_SelfBarrierPass(MI_SYS_DAG_
         pstDev = pstDevPass->pstModDev;
         for (i = 1; i < pstDev->u32DevChnNum; i++)
         {
-            for (j = 0; j < i; i++)
+            for (j = 0; j < i; j++)
             {
                 if (pstDev->astDevChn[i].astChnPass[pstChnPass->s32PassId].stInferDAGInfo.u32RootChnIdx
                     == pstDev->astDevChn[j].astChnPass[pstChnPass->s32PassId].stInferDAGInfo.u32RootChnIdx)
