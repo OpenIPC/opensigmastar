@@ -150,6 +150,7 @@ RetCode GetCodecInstance(Uint32 coreIdx, CodecInst ** ppInst)
 
     handleSize = sizeof(DecInfo);
     if ((pCodecInst->CodecInfo=(void*)osal_malloc(handleSize)) == NULL) {
+        pCodecInst->inUse = 0;
         return RETCODE_INSUFFICIENT_RESOURCE;
     }
     osal_memset(pCodecInst->CodecInfo, 0x00, sizeof(handleSize));

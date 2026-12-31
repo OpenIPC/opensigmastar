@@ -425,6 +425,7 @@ RetCode VPU_DecOpen(DecHandle* pHandle, DecOpenParam* pop)
     if ((ret=ProductVpuDecBuildUpOpenParam(pCodecInst, pop)) != RETCODE_SUCCESS) {
         *pHandle = 0;
         LeaveLock(pCodecInst->coreIdx);
+        FreeCodecInstance(pCodecInst);
         return ret;
     }
 
