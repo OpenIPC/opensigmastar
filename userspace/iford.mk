@@ -7,7 +7,7 @@ IFORD_LIKE_IFLIEGEN := libmi_rgn libmi_ive libSSL_common libBF_common $(patsubst
 IFORD_IFLIEGEN := libmi_disp libmi_fb libmi_vdisp libfbc_decode
 # From iford only
 IFORD_OWN := libmi_ldc libsstaralgo_% libalgo_log libaudio100_common $(patsubst %,lib%_LINUX,VAD100 SSL100 BF100 SE VC) \
-	libmi_sed
+	libmi_sed libgdl
 iford_dirs = $(IFORD) $(if $(filter $(IFORD_OWN),$(1)),,$(if $(filter libaudio_common,$(1)),$(IFORD_BASE) $(CURDIR)/ifliegen,$(CURDIR)/$(if $(filter \
 	$(1),$(IFORD_LIKE_IFLIEGEN) $(IFORD_IFLIEGEN)),ifliegen,ifado) $(if $(filter $(1),$(IFORD_IFLIEGEN)),,$(IFORD_BASE))))
 IFORD_DIRS := $(call iford_dirs)
@@ -22,7 +22,7 @@ IFORD_VISION := libMD_LINUX libOD_LINUX libVG_LINUX
 IFORD_V1 := $(addprefix libmi_,sed)
 IFORD_ALGO := $(addprefix libsstaralgo_,cls ovseg hseg hgr hpose det ovcls fr)
 IFORD_LIBS := $(sort $(addprefix libmi_,common sys sensor vif isp scl rgn venc ai ao shadow ipu ive iqserver disp fb vdisp vdf ldc dummy) \
-	libcus3a libispalgo libfbc_decode libcam_os_wrapper libcam_fs_wrapper $(IFORD_AUDIO) $(IFORD_AUDIO100) $(IFORD_VISION) libSED_LINUX libg711 libg726 libss_mbx $(IFORD_ALGO) $(IFORD_V1))
+	libcus3a libispalgo libfbc_decode libcam_os_wrapper libcam_fs_wrapper $(IFORD_AUDIO) $(IFORD_AUDIO100) $(IFORD_VISION) libSED_LINUX libg711 libg726 libss_mbx libgdl $(IFORD_ALGO) $(IFORD_V1))
 
 IFORD_CFLAGS := -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -mthumb -O2 -ffunction-sections -fdata-sections \
 	-fPIC -DPIC -Wall -D_GNU_SOURCE -DCAM_OS_LINUX_USER -DCHIP_IFADO -DCHIP_IFORD
@@ -60,6 +60,9 @@ IFORD_CFLAGS_libispalgo := -O3 -DMinMaxNormalization=MinMaxNormalizationS32 $(IF
 	-include $(IFORD_INC)/mi_common_datatype.h $(addprefix -include $(IFORD_INC)/isp/,mi_isp_af_datatype.h iford/mi_isp_hw_dep_datatype.h \
 	mi_isp_ae_datatype.h mi_isp_awb_datatype.h mi_isp_cus3a_api.h) -include $(CURDIR)/ifado/libcus3a/isp_3a_if.h
 IFORD_LIBS_libispalgo := -lm
+IFORD_CFLAGS_libgdl := -O3 -fvisibility=hidden
+IFORD_SRCS_libgdl := $(wildcard $(IFORD)/libgdl/*.cpp)
+IFORD_LIBS_libgdl := -lm
 IFORD_CFLAGS_libmi_ipu := -I$(IFORD)/libcam_fs_wrapper
 IFORD_CFLAGS_libmi_ive := -fvisibility=hidden $(IFORD_KERNEL:%=-I%/interface/include/debug)
 IFORD_WITHOUT_libmi_ive := ive_check.c ive_device.c ive_memory.c mve_engine.c op_box_avg.c
@@ -115,7 +118,7 @@ $(1): $(OUT)/$(1).so
 $(OUT)/$(1).so: $(call iford_all,$(1)) $(IFORD_DEPS_$(1):%=$(OUT)/%.so) $(wildcard $(foreach l,$(1) $(IFORD_WITH_$(1)),$(foreach d,$(call iford_dirs,$(l)),$(d)/$(l)/*.h)) $(IFORD_DIRS:%=%/include/*.h) \
 		$(IFORD_INC)/*.h $(IFORD_INC)/isp/*.h $(IFORD_INC)/isp/iford/*.h $(IFORD_INC)/ipu/iford/*.h)
 	@mkdir -p $(OUT)
-	$(CC) $(call IFORD_FLAGS,$(1)) $(IFORD_LDFLAGS) -Wl,-soname,$(1).so -o $$@ $(call iford_all,$(1)) \
+	$(if $(filter %.cpp,$(call iford_all,$(1))),$(CROSS_COMPILE)g++,$(CC)) $(call IFORD_FLAGS,$(1)) $(IFORD_LDFLAGS) -Wl,-soname,$(1).so -o $$@ $(call iford_all,$(1)) \
 		-L$(OUT) $(IFORD_DEPS_$(1):lib%=-l%) $(IFORD_LIBS_$(1))
 .PHONY: $(1)
 endef
