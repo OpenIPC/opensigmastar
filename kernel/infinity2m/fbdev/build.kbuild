@@ -1,0 +1,6 @@
+# open_fbdev.ko
+obj-m += $(PREFIX)fbdev.o
+I2M_FBDEV_OBJS := $(addprefix infinity2m/fbdev/,mdrv_graphic_fbdev.o iniparser.o mdrv_graphic_adapter_RGN.o fbdev_layout_check.o)
+$(PREFIX)fbdev-y := $(I2M_FBDEV_OBJS)
+$(call per-object-cflags,$(I2M_FBDEV_OBJS),-I$(src)/infinity2m/fbdev -I$(src)/infinity2m/mi_disp \
+	-I$(src)/../include/infinity2m -I$(SS)/include -I$(SS)/include/infinity2m -I$(SS)/cam_os_wrapper/pub)
