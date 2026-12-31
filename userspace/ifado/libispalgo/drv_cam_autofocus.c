@@ -296,6 +296,10 @@ MS_S32 pAF_GetDetectFlatZone(cam_af_handle_t *handle, MI_ISP_AF_DetectFlatZoneTy
 
 MS_S32 pAF_SetAdjust(cam_af_handle_t *handle, MI_ISP_AF_AdjustType_t *strAdjust)
 {
+    /* The delay and the one after it are looked up in u16HistPos. */
+    if (strAdjust->u8AfAccDelay > 2)
+        return -1;
+
     handle->UserSetting.strAdjust = *strAdjust;
     return 0;
 }
