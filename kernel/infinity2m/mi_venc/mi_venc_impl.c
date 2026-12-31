@@ -5204,7 +5204,7 @@ static MI_S32 _MI_VENC_ProcDropOut(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_DbgFsCmd_t *pstDbgFsCmd = pstProcDropOut;
     MI_U8 u8Argc = pstDbgFsCmd ? pstDbgFsCmd->u8MaxArgc : 1;
-    MI_S32 s32ChnId;
+    MI_S32 s32ChnId = -1;
     MI_BOOL bDrop = FALSE;
     int i;
     MI_VENC_ChnRes_t *pstChnRes;
@@ -5262,7 +5262,7 @@ static MI_S32 _MI_VENC_ProcDropIn(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId,
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_DbgFsCmd_t *pstDbgFsCmd = pstProcDropIn;
     MI_U8 u8Argc = pstDbgFsCmd ? pstDbgFsCmd->u8MaxArgc : 1;
-    MI_S32 s32ChnId;
+    MI_S32 s32ChnId = -1;
     MI_BOOL bDrop = FALSE;
     int i;
     MI_VENC_ChnRes_t *pstChnRes;
