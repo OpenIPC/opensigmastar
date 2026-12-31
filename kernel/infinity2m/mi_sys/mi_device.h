@@ -40,6 +40,12 @@ struct MI_DEVICE_Object_s
 
 typedef struct MI_DEVICE_Object_s MI_DEVICE_Object_t;
 
+/*
+ * mi_common calls connected() for the first open file of a device and disconnected() for the last one.
+ * A module that registers with this minor gets both calls for every open file, without a lock around them.
+ */
+#define MI_DEVICE_EVERY_CLIENT (-1)
+
 int MI_DEVICE_Register(MI_DEVICE_Object_t *device);
 void MI_DEVICE_Unregister(MI_DEVICE_Object_t *device);
 struct proc_dir_entry *MI_DEVICE_GetProcModuleDir(void);

@@ -25,6 +25,14 @@ static struct cdev m_cdev;
 
 static unsigned long device_minors[BITS_TO_LONGS(MI_DEVICE_MAX_MINOR)];
 
+/* the open files of a device: the first sets the module up, the last takes it down */
+static struct
+{
+    struct mutex lock;
+    int users;
+    bool every_client;
+} device_state[MI_DEVICE_MAX_MINOR];
+
 MI_S32 MI_SYS_Is_InsmodModule(const char *name)
 {
     MI_DEVICE_Object_t *o;
@@ -58,6 +66,8 @@ int MI_DEVICE_Register(MI_DEVICE_Object_t *device)
         goto out;
     }
 
+    device_state[i].users = 0;
+    device_state[i].every_client = device->minor == MI_DEVICE_EVERY_CLIENT;
     device->minor = i;
     set_bit(i, device_minors);
     list_add(&device->list, &device_list);
@@ -106,18 +116,45 @@ static int MI_DEVICE_Open(struct inode *inode, struct file *filp)
     }
     mutex_unlock(&device_mtx);
 
-    if (o->connected)
+    if (!f->stClient.pstDevice)
+    {
+        kfree(f);
+        return -ENODEV;
+    }
+
+    if (device_state[minor].every_client)
+    {
+        if (o->connected)
+            o->connected(&f->stClient);
+        return 0;
+    }
+
+    mutex_lock(&device_state[minor].lock);
+    if (!device_state[minor].users++ && o->connected)
         o->connected(&f->stClient);
+    mutex_unlock(&device_state[minor].lock);
     return 0;
 }
 
 static int MI_DEVICE_Release(struct inode *inode, struct file *filp)
 {
+    int minor = iminor(inode);
     MI_DEVICE_File_t *f = filp->private_data;
+    MI_DEVICE_Object_t *o = f->stClient.pstDevice;
 
     filp->private_data = NULL;
-    if (f->stClient.pstDevice->disconnected)
-        f->stClient.pstDevice->disconnected(&f->stClient);
+    if (device_state[minor].every_client)
+    {
+        if (o->disconnected)
+            o->disconnected(&f->stClient);
+    }
+    else
+    {
+        mutex_lock(&device_state[minor].lock);
+        if (!--device_state[minor].users && o->disconnected)
+            o->disconnected(&f->stClient);
+        mutex_unlock(&device_state[minor].lock);
+    }
     kfree(f);
     return 0;
 }
@@ -347,6 +384,10 @@ EXPORT_SYMBOL(MI_DEVICE_GetProcModuleDir);
 static int __init core_module_init(void)
 {
     int err;
+    int i;
+
+    for (i = 0; i < MI_DEVICE_MAX_MINOR; i++)
+        mutex_init(&device_state[i].lock);
 
     err = alloc_chrdev_region(&devno, 0, MI_DEVICE_MAX_MINOR, "mi");
     if (err < 0)
@@ -359,7 +400,10 @@ static int __init core_module_init(void)
 
     root = proc_mkdir("mi_modules", NULL);
     if (!root)
+    {
+        err = -ENOMEM;
         goto fail_proc;
+    }
     return 0;
 
 fail_proc:
