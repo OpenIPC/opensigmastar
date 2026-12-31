@@ -38,6 +38,7 @@ static unsigned int mapping_offset;
 static MI_BOOL bForceOnlineMode;
 
 static CamOsMutex_t device_mutex;
+static void *device_owner;
 static MI_BOOL deviceIsAlive;
 static MI_BOOL firmwareStarted;
 static MI_S32 device_cnt;
@@ -95,16 +96,21 @@ static inline MI_S32 _MI_IPU_IMPL_HandShake(void)
     return drv_ccif_handshake();
 }
 
-MI_S32 MI_IPU_IMPL_DeviceLock(void)
+MI_S32 MI_IPU_IMPL_DeviceLock(void *owner)
 {
     CamOsMutexLock(&device_mutex);
+    device_owner = owner;
 
     return MI_SUCCESS;
 }
 
-MI_S32 MI_IPU_IMPL_DeviceUnlock(void)
+MI_S32 MI_IPU_IMPL_DeviceUnlock(void *owner)
 {
-    CamOsMutexUnlock(&device_mutex);
+    if (device_owner == owner)
+    {
+        device_owner = NULL;
+        CamOsMutexUnlock(&device_mutex);
+    }
 
     return MI_SUCCESS;
 }

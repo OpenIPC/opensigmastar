@@ -19,12 +19,12 @@
 
 static MI_S32 MI_IPU_IOCTL_DeviceLock(MI_DEVICE_Context_t *env, void *ptr)
 {
-    return MI_IPU_IMPL_DeviceLock();
+    return MI_IPU_IMPL_DeviceLock(env->pstClient);
 }
 
 static MI_S32 MI_IPU_IOCTL_DeviceUnlock(MI_DEVICE_Context_t *env, void *ptr)
 {
-    return MI_IPU_IMPL_DeviceUnlock();
+    return MI_IPU_IMPL_DeviceUnlock(env->pstClient);
 }
 
 static MI_S32 MI_IPU_IOCTL_DeviceIsAlive(MI_DEVICE_Context_t *env, void *ptr)
@@ -190,6 +190,7 @@ static void mi_ipu_process_init(MI_COMMON_Client_t *client)
 
 static void mi_ipu_process_exit(MI_COMMON_Client_t *client)
 {
+    MI_IPU_IMPL_DeviceUnlock(client);
     mutex_lock(&open_mutex);
     if (--open_cnt == 0)
         mi_ipu_unregister();
