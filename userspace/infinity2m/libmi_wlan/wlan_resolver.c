@@ -48,21 +48,25 @@ static int hexDigit(char c)
     return isdigit((unsigned char)c) ? c - '0' : tolower((unsigned char)c) - 'a' + 10;
 }
 
-/* Undoes \xNN in place; with bAll also the other escapes of wpa_supplicant. */
-static void unescape(char *str, MI_BOOL bAll)
+/*
+ * Undoes the escapes of wpa_supplicant in place, or those of iwlist: that one writes only control characters, bytes
+ * above 0x7e and a backslash as \xNN.
+ */
+static void unescape(char *str, MI_BOOL bIwlist)
 {
     char *in = str;
     char *out = str;
+    unsigned char c;
 
     while (*in != 0)
     {
         if (in[0] == '\\' && in[1] == 'x' && isxdigit((unsigned char)in[2]) && isxdigit((unsigned char)in[3]) &&
-            (hexDigit(in[2]) || hexDigit(in[3])))
+            (c = hexDigit(in[2]) << 4 | hexDigit(in[3])) != 0 && (!bIwlist || c < 0x20 || c > 0x7e || c == '\\'))
         {
-            *out++ = hexDigit(in[2]) << 4 | hexDigit(in[3]);
+            *out++ = c;
             in += 4;
         }
-        else if (bAll && in[0] == '\\' && in[1] != 0 && strchr("\"\\enrt", in[1]) != NULL)
+        else if (!bIwlist && in[0] == '\\' && in[1] != 0 && strchr("\"\\enrt", in[1]) != NULL)
         {
             *out++ = in[1] == 'e' ? '\033' : in[1] == 'n' ? '\n' : in[1] == 'r' ? '\r' : in[1] == 't' ? '\t' : in[1];
             in += 2;
@@ -204,7 +208,7 @@ static MI_S32 _STATUS_STA_PARSER_FREQ(char *feedBackLine, MI_WLAN_Status_sta_t *
 static MI_S32 _STATUS_STA_PARSER_SSID(char *feedBackLine, MI_WLAN_Status_sta_t *pstStatusRst)
 {
     feedBackLine[strcspn(feedBackLine, "\n")] = 0;
-    unescape(feedBackLine, TRUE);
+    unescape(feedBackLine, FALSE);
     snprintf(pstStatusRst->ssid, MI_WLAN_MAX_SSID_LEN, "%s", &feedBackLine[5]);
     return 0;
 }
@@ -433,6 +437,56 @@ static MI_S32 _CMD_STATUS(MI_U8 *pCmd, MI_WLAN_Status_t *pstStatusRst, MI_WLAN_N
     return ret;
 }
 
+/* The name of a network can have line breaks, so a line may be anything: the number and the address must be right. */
+static MI_BOOL _SCAN_IsCell(const char *feedBackLine)
+{
+    MI_U16 id;
+    char mac[19];
+    int i;
+
+    if (sscanf(feedBackLine, "Cell %hu %18s", &id, mac) != 2 || strlen(mac) != 17)
+    {
+        return FALSE;
+    }
+    for (i = 0; i < 17; i++)
+    {
+        if (i % 3 == 2 ? mac[i] != ':' : !isxdigit((unsigned char)mac[i]))
+        {
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+/* Wireless Tools 30 writes unusual bytes of a name as \xNN, earlier versions write them as they are. */
+static MI_BOOL _SCAN_ToolEscapes(const char *pCmd)
+{
+    static int s32Version = 0;
+    char line[256];
+    char *str;
+    FILE *fp;
+
+    if (s32Version == 0 && snprintf(line, sizeof(line), "%.*s --version 2>/dev/null", (int)strcspn(pCmd, " "), pCmd) <
+                               (int)sizeof(line))
+    {
+        fp = popen(line, "r");
+        while (fp != NULL && fgets(line, sizeof(line), fp) != NULL)
+        {
+            str = strstr(line, "Wireless-Tools version ");
+            if (str != NULL)
+            {
+                s32Version = atoi(str + strlen("Wireless-Tools version "));
+                break;
+            }
+        }
+        if (fp != NULL)
+        {
+            pclose(fp);
+        }
+    }
+    return s32Version >= 30;
+}
+
 static MI_S32 _SCAN_PARSER_CELL(char *feedBackLine, MI_WLAN_APInfo_t *pstApInfo)
 {
     sscanf(feedBackLine, "Cell %hd %31s", &pstApInfo->u16CellId, pstApInfo->au8Mac);
@@ -477,9 +531,17 @@ static MI_S32 _SCAN_PARSER_ENCRYPTIONKEY(char *feedBackLine, MI_WLAN_APInfo_t *p
 
 static MI_S32 _SCAN_PARSER_ESSID(char *feedBackLine, MI_WLAN_APInfo_t *pstApInfo)
 {
-    feedBackLine[strcspn(feedBackLine, "\n")] = 0;
-    unescape(feedBackLine, FALSE);
-    snprintf(pstApInfo->au8SSId, MI_WLAN_MAX_SSID_LEN, "%s", &feedBackLine[6]);
+    char *name = &feedBackLine[6];
+    size_t len = strlen(name);
+
+    if (len > 0 && name[len - 1] == '\n')
+    {
+        name[len - 1] = 0;
+    }
+    if (strcmp(name, "off/any/hidden") == 0 || (name[0] == '"' && strrchr(name, '"') != name))
+    {
+        snprintf(pstApInfo->au8SSId, MI_WLAN_MAX_SSID_LEN, "%s", name);
+    }
     return 0;
 }
 
@@ -520,9 +582,14 @@ static MI_S32 _CMD_SCAN(MI_U8 *pCmd, MI_WLAN_ScanResult_t *pstScanRst)
     FILE *fp;
     MI_WLAN_APInfo_t *pstApInfo = pstScanRst->stAPInfo;
     MI_U8 u8APNum = 0;
+    MI_BOOL bEscapes = _SCAN_ToolEscapes(pCmd);
 
     pstApInfo--;
     fp = popen(pCmd, "r");
+    if (fp == NULL)
+    {
+        pstScanRst->u8APNumber = 0;
+    }
     WLAN_CHECK_NULL(721, fp);
     while (fgets(feedBackLine, 256, fp) != NULL)
     {
@@ -541,14 +608,23 @@ static MI_S32 _CMD_SCAN(MI_U8 *pCmd, MI_WLAN_ScanResult_t *pstScanRst)
         {
             continue;
         }
+        if (SCAN_PARSER[i].fn == _SCAN_PARSER_ESSID && bEscapes)
+        {
+            unescape(key, TRUE);
+        }
         if (SCAN_PARSER[i].fn == _SCAN_PARSER_CELL)
         {
+            if (!_SCAN_IsCell(key))
+            {
+                continue;
+            }
             if (u8APNum == pstScanRst->u8APNumber)
             {
                 break;
             }
             pstApInfo++;
             u8APNum++;
+            memset(pstApInfo, 0, sizeof(*pstApInfo));
         }
         if (u8APNum == 0)
         {
@@ -558,7 +634,7 @@ static MI_S32 _CMD_SCAN(MI_U8 *pCmd, MI_WLAN_ScanResult_t *pstScanRst)
     }
     pclose(fp);
     pstScanRst->u8APNumber = u8APNum;
-    return u8APNum > 0 ? 0 : MI_WLAN_ERR_FAIL;
+    return 0;
 }
 
 static MI_S32 _CMD_CONNECT_addNetWork(MI_U8 *pCmd, WLAN_HANDLE *pHandle)

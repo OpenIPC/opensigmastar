@@ -476,15 +476,14 @@ static void _MI_SED_SetVencParam(_MI_SED_ChnRes_t *pstChnRes, MI_S32 targetChn, 
                 stRoi.stRect.u32Height = (vencChn_height - stRoi.stRect.u32Top) & ~63;
             }
         }
-        else
+        if (stRoi.stRect.u32Width == 0 || stRoi.stRect.u32Height == 0)
         {
             stRoi.bEnable = 0;
         }
         stRoi.bAbsQp = 0;
         stRoi.s32Qp = pstChnRes->stAttr.stTargetAttr.s32RltQp;
-        if (pstChnRes->stRect[i].u32Width == 0)
+        if (stRoi.bEnable == 0)
         {
-            stRoi.bEnable = 0;
             if ((*pu32RoiMask & (1 << i)) != 0)
             {
                 s32Ret = MI_VENC_SetRoiCfg(targetChn, &stRoi);
@@ -505,8 +504,39 @@ static void _MI_SED_SetVencParam(_MI_SED_ChnRes_t *pstChnRes, MI_S32 targetChn, 
             {
                 *pu32RoiMask |= 1 << i;
             }
+        }
+        if (pstChnRes->stRect[i].u32Width != 0)
+        {
             pstChnRes->u32RectCount = i + 1;
         }
+    }
+}
+
+/* Call it with cond_mutex held, so that the thread does not switch them on again. */
+static void _MI_SED_ClearVencRoi(_MI_SED_ChnRes_t *pstChnRes, int target)
+{
+    MI_VENC_RoiCfg_t stRoi;
+    MI_U32 i;
+
+    memset(&stRoi, 0, sizeof(MI_VENC_RoiCfg_t));
+    for (i = 0; i < SED_MAX_ROI_NUM_PER_CHN; i++)
+    {
+        if ((pstChnRes->u32RoiMask[target] & (1 << i)) != 0)
+        {
+            stRoi.u32Index = i;
+            MI_VENC_SetRoiCfg(pstChnRes->s32TargetChn[target], &stRoi);
+        }
+    }
+    pstChnRes->u32RoiMask[target] = 0;
+}
+
+static void _MI_SED_ClearAllVencRoi(_MI_SED_ChnRes_t *pstChnRes)
+{
+    int i;
+
+    for (i = 0; i < SED_MAX_TARGET_CHN_NUM_PER_CHN; i++)
+    {
+        _MI_SED_ClearVencRoi(pstChnRes, i);
     }
 }
 
@@ -673,7 +703,8 @@ void _MI_SED_WorkThread(void *arg)
                 usleep(10000);
                 continue;
             }
-            for (i = 0; i < SED_MAX_TARGET_CHN_NUM_PER_CHN; i++)
+            pthread_mutex_lock(&pstChnRes->cond_mutex);
+            for (i = 0; pstChnRes->bStart != 0 && i < SED_MAX_TARGET_CHN_NUM_PER_CHN; i++)
             {
                 if (pstChnRes->s32TargetChn[i] == -1)
                 {
@@ -681,6 +712,7 @@ void _MI_SED_WorkThread(void *arg)
                 }
                 _MI_SED_SetVencParam(pstChnRes, pstChnRes->s32TargetChn[i], &pstChnRes->u32RoiMask[i]);
             }
+            pthread_mutex_unlock(&pstChnRes->cond_mutex);
         }
     }
 }
@@ -841,6 +873,7 @@ MI_S32 MI_SED_DestroyChn(MI_SED_CHN SedChn)
     pthread_cond_signal(&pstChnRes->cond);
     pthread_mutex_unlock(&pstChnRes->cond_mutex);
     pthread_join(pstChnRes->threadWork, NULL);
+    _MI_SED_ClearAllVencRoi(pstChnRes);
     if (pstChnRes->stAttr.stAlgoAttr.eType == E_MI_IVEOBJDETECT_ALGOPARAM)
     {
         s32Ret = _MI_SED_DestoryVDFChn(pstChnRes->stAttr.stAlgoAttr.stIveObjDetectAlgo.u32VdfChn);
@@ -961,7 +994,10 @@ MI_S32 MI_SED_StopDetector(MI_SED_CHN SedChn)
             return s32Ret;
         }
     }
+    pthread_mutex_lock(&pstChnRes->cond_mutex);
     pstChnRes->bStart = 0;
+    _MI_SED_ClearAllVencRoi(pstChnRes);
+    pthread_mutex_unlock(&pstChnRes->cond_mutex);
     return 0;
 }
 
@@ -983,15 +1019,18 @@ MI_S32 MI_SED_AttachToVencChn(MI_SED_CHN SedChn, MI_SED_TARGET_CHN TargetChn)
     {
         return MI_ERR_SED_UNEXIST;
     }
+    pthread_mutex_lock(&pstChnRes->cond_mutex);
     for (i = 0; i < SED_MAX_TARGET_CHN_NUM_PER_CHN; i++)
     {
         if (pstChnRes->s32TargetChn[i] == -1)
         {
             pstChnRes->u32RoiMask[i] = 0;
             pstChnRes->s32TargetChn[i] = TargetChn;
+            pthread_mutex_unlock(&pstChnRes->cond_mutex);
             return 0;
         }
     }
+    pthread_mutex_unlock(&pstChnRes->cond_mutex);
     return E_MI_ERR_BUSY;
 }
 
@@ -1013,13 +1052,17 @@ MI_S32 MI_SED_DetachFromVencChn(MI_SED_CHN SedChn, MI_SED_TARGET_CHN TargetChn)
     {
         return MI_ERR_SED_UNEXIST;
     }
+    pthread_mutex_lock(&pstChnRes->cond_mutex);
     for (i = 0; i < SED_MAX_TARGET_CHN_NUM_PER_CHN; i++)
     {
         if (TargetChn == pstChnRes->s32TargetChn[i])
         {
+            _MI_SED_ClearVencRoi(pstChnRes, i);
             pstChnRes->s32TargetChn[i] = -1;
+            pthread_mutex_unlock(&pstChnRes->cond_mutex);
             return 0;
         }
     }
+    pthread_mutex_unlock(&pstChnRes->cond_mutex);
     return E_MI_ERR_ILLEGAL_PARAM;
 }

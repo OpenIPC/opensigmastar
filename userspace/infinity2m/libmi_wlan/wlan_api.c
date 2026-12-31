@@ -37,7 +37,7 @@ typedef enum
 #define SCAN_FILTER \
     " | busybox awk '     " \
     "/ESSID/   {print; next};                 " \
-    "/Cell/    {print substr($1,1)\" \"substr($2,1)\" \"substr($5,1)};                 " \
+    "$1==\"Cell\" && $3==\"-\" && $4==\"Address:\" {print substr($1,1)\" \"substr($2,1)\" \"substr($5,1)};                 " \
     "/Mode/    {print substr($1,1)};" \
     "                                                       " \
     "/Channel/ {print substr($1,1)};" \
@@ -277,7 +277,7 @@ static MI_S32 _MI_WLAN_Scan(MI_WLAN_ScanResult_t *pstResult)
     memset(au8Cmd, 0, 2048);
     pstResult->u8APNumber = 64;
     gstWlanDev.stComposer.stOps.Compose(E_WLAN_CMD_SCAN, au8Cmd, SCAN_FILTER, &gstWlanDev.eNetType, pVarFence);
-    gstWlanDev.stResolver.stOps.Resolve(E_WLAN_CMD_SCAN, au8Cmd, pstResult, pVarFence);
+    ret = gstWlanDev.stResolver.stOps.Resolve(E_WLAN_CMD_SCAN, au8Cmd, pstResult, pVarFence);
     return ret;
 }
 
@@ -369,7 +369,7 @@ MI_S32 MI_WLAN_DeInit(void)
         WLAN_ERR(584, "exit fail %u\n", ret);
         return ret;
     }
-    geWLanStatus &= ~E_MI_WLAN_STATUS_INITED;
+    geWLanStatus = E_MI_WLAN_STATUS_NONE;
     _MI_WLAN_UnLock();
     return 0;
 }

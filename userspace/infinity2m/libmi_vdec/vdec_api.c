@@ -244,11 +244,13 @@ static MI_S32 _MI_VDEC_SendFrame(MI_U32 VdecChn, MI_VDEC_VideoStream_t *pstVideo
     return s32Ret;
 }
 
-/* Cuts the stream into frames; what follows the last frame start stays in the framing buffer for the next call. */
+/*
+ * Cuts the stream into frames; what follows the last frame start stays in the framing buffer for the next call. The
+ * data is taken also when a frame in it must be dropped: callers send it again after an error.
+ */
 static MI_S32 _MI_VDEC_SendByFrame(MI_U32 VdecChn, MI_VDEC_FramingParams_t *pstFraming,
                                    MI_VDEC_VideoStream_t *pstVideoStream, MI_S32 s32MilliSec)
 {
-    MI_S32 s32Ret = MI_SUCCESS;
     MI_S32 s32SendRet;
     MI_U8 *pu8In = pstVideoStream->pu8Addr;
     MI_U32 u32InLen = pstVideoStream->u32Len;
@@ -316,7 +318,6 @@ static MI_S32 _MI_VDEC_SendByFrame(MI_U32 VdecChn, MI_VDEC_FramingParams_t *pstF
         else if (u32CurLen >= pstFraming->u32FramingBufSize)
         {
             DBG_ERR(415, "Chn(%d), no frame start in %u bytes, Drop\n", VdecChn, u32CurLen);
-            s32Ret = MI_ERR_VDEC_ILLEGAL_PARAM;
             u32FrmBound = u32CurLen - VDEC_START_CODE_LEN;
         }
         if (u32FrmBound == 0 || s32SendRet == MI_ERR_VDEC_BUF_FULL)
@@ -326,11 +327,11 @@ static MI_S32 _MI_VDEC_SendByFrame(MI_U32 VdecChn, MI_VDEC_FramingParams_t *pstF
                 memcpy(pstFraming->pu8FramingBuf, pu8CurPos, u32CurLen);
             }
             pstFraming->u32RemainSize = u32CurLen;
-            return s32Ret;
+            return MI_SUCCESS;
         }
         if (s32SendRet != MI_SUCCESS)
         {
-            s32Ret = s32SendRet;
+            DBG_ERR(425, "Chn(%d), frame of %u bytes refused (0x%x), Drop\n", VdecChn, u32FrmBound, s32SendRet);
         }
         if (u32FrmBound < pstFraming->u32RemainSize)
         {
@@ -344,7 +345,7 @@ static MI_S32 _MI_VDEC_SendByFrame(MI_U32 VdecChn, MI_VDEC_FramingParams_t *pstF
             pstFraming->u32RemainSize = 0;
         }
     }
-    return s32Ret;
+    return MI_SUCCESS;
 }
 
 MI_S32 MI_VDEC_SendStream(MI_U32 VdecChn, MI_VDEC_VideoStream_t *pstVideoStream, MI_S32 s32MilliSec)
