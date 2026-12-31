@@ -32,7 +32,7 @@ targets += obj/infinity2m/mi_vdec-open.o
 ifneq ($(KCOMPAT),)
 include $(src)/kcompat/kcompat.kbuild
 else
-I2M_BLOBS := mi_common mi_sys mi_ao mi_divp mi_vdec mi_ai \
+I2M_BLOBS := mi_common mi_sys mi_ao mi_vdec mi_ai \
 	mi_ipu mi_disp mi_venc mi_panel fbdev
 $(foreach m,$(I2M_BLOBS),$(eval obj-m += $(PREFIX)$(m).o) \
 	$(eval $(PREFIX)$(m)-y := obj/infinity2m/$(m).o init/infinity2m/$(m)_init.o))
@@ -202,4 +202,5 @@ $(obj)/obj/infinity2m/mhal-open.o: $(obj)/obj/infinity2m/mhal.o \
 targets += obj/infinity2m/mhal-open.o
 
 include $(src)/infinity2m/mi_gfx/build.kbuild
+include $(src)/infinity2m/mi_divp/build.kbuild
 endif
