@@ -96,6 +96,7 @@ kept, see below.
 | the same | The copy of the panel's commands was freed while the panel HAL kept its address | `echo setmipidsi hpw 12` after it | QEMU, register trace: other memory of the kernel was sent to the panel, now the commands |
 | `MI_PANEL_IMPL_Init` | When it failed it had already cleared the module's state: every program that used the panel lost it, their calls and `DeInit` failed from then on | a third `MI_PANEL_Init` while two are in use | QEMU: the first program's calls failed, now they go on |
 | the same | A program that ended without `MI_PANEL_DeInit` left its instance behind. The panel HAL has two, so after two such programs every `Init` failed until the modules were loaded again | program killed or ended without `DeInit` | QEMU: 300 random kills, then `Init` failed; now it works. See below |
+| `MI_PANEL_IMPL_GPIO_Init` | Every call forgot the pins that were already taken: they were never freed again, and `SetGpioStatus` and `SetCmd` stopped working | a second call, by any program | QEMU: `GPIO_Init` failed for ever, now it works after the programs are gone |
 
 What happens to the panel when a program ends without `MI_PANEL_DeInit`:
 
@@ -169,8 +170,8 @@ checks for empty entries, see [sys.md](sys.md).
 - `GetTimingConfig` swaps width and height; it and `GetPowerOn` return success
   on failure. `GetBackLight` does not fill in duty and period. `SetIndex` and
   `GetTotalNum` always fail.
-- `GPIO_Init` does not free the pins when it fails, does not check `kmalloc` and
-  starts a new `idr` at each call. `SetGpioStatus` never records the direction.
+- `GPIO_Init` does not free the pins when it fails (`DeInit` and the next
+  take-over do) and does not check `kmalloc`. `SetGpioStatus` never records the direction.
 - `GetPanelParam` leaves out the PWM fields.
 - With two `Init` in use all calls go to the later instance, and the first
   `DeInit` takes it away from both programs.

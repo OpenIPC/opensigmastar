@@ -41,7 +41,7 @@ typedef struct
 static MI_PANEL_Instance_t _astInstance[2];
 static MI_PANEL_Instance_t *_pstInstance;
 static MI_BOOL _bUsersGone;
-static struct idr gpio_idr;
+static DEFINE_IDR(gpio_idr);
 
 MhalPnlLinkType_e _MI_PANEL_ConvertToMhalLinkType(MI_PANEL_LinkType_e eLinkType)
 {
@@ -446,6 +446,7 @@ static void _MI_PANEL_FreeGpio(void)
         kfree(entry);
     }
     idr_destroy(&gpio_idr);
+    idr_init(&gpio_idr);
 }
 
 /*
@@ -1126,7 +1127,6 @@ MI_S32 MI_PANEL_IMPL_GPIO_Init(MI_PANEL_GpioConfig_t *pstGpioCfg)
     MI_PANEL_GpioStatus_t *pstGpioStatus;
 
     printk(KERN_DEBUG "[%s][%d]bl:%d rst:%d scl:%d sdo:%d cs:%d en:%d\n", __FUNCTION__, 1152, pstGpioCfg->u16GpioBL, pstGpioCfg->u16GpioRST, pstGpioCfg->u16GpioSCL, pstGpioCfg->u16GpioSDO, pstGpioCfg->u16GpioCS, pstGpioCfg->u16GpioEN);
-    idr_init(&gpio_idr);
     PANEL_GPIO_SETUP(pstGpioCfg->u16GpioBL, 1160, 1166, 1178, "falied");
     PANEL_GPIO_SETUP(pstGpioCfg->u16GpioRST, 1187, 1193, 1205, "falied");
     PANEL_GPIO_SETUP(pstGpioCfg->u16GpioSCL, 1214, 1220, 1232, "falied");
