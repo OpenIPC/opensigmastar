@@ -132,7 +132,7 @@ program may rely on them. Interfaces and return values of valid calls are the sa
 | sed | `_MI_SED_SetVencParam` | a region that disappeared is not switched off at the encoder | fewer moving objects than before | fixed |
 | cjson | `cJSON_Minify` | version 1.7.7 of cJSON reads (and copies) past the end of the text at an unterminated string or comment (CVE-2019-11834, CVE-2019-11835, repaired in 1.7.11; take a newer cJSON) | libmi_wlan calls it on the Wi-Fi configuration file | fixed |
 | wlan | `__CMD_CONNECT_infra` | puts the network name and the password into a shell command without quoting them: $(...), `...` and " in either of them run as a command (as root) | MI_WLAN_Connect with such a name or password | fixed |
-| wlan | `_SCAN_PARSER_ESSID` | copies the name without a limit into 128 bytes: 32 bytes printed as \xNN with the quotes are 130 | MI_WLAN_Scan near an access point with such a name; the next fields are overwritten | fixed |
+| wlan | `_SCAN_PARSER_ESSID` | copies the name without a limit into 128 bytes: 32 bytes printed as \xNN with the quotes are 130 | MI_WLAN_Scan near an access point with such a name, with iwlist of Wireless Tools 30 (the one of SigmaStar's SDK, version 29, prints the bytes as they are, 34 at most); the next fields are overwritten | fixed |
 | wlan | `_CMD_SCAN`, _CMD_STATUS_sta (wlan_resolver.c) | the table index comes from the first letters of the line without a check: other characters read, and may call, what is before or behind the table | an empty line or one with digits in the output of iwlist or wpa_cli | fixed |
 | wlan | _CMD_SCAN (wlan_resolver.c) | reports the index of the last access point as the number: one too few, and "failed" with exactly one | every scan | fixed |
 | wlan | `_CMD_STATUS`, `_CMD_STATUS_ap_sta` | the limit for the number of stations is read from a structure on the stack that nobody filled in | MI_WLAN_GetStatus in AP mode | fixed |
@@ -183,9 +183,21 @@ Found while fixing, not in the list above, and fixed as well:
   start of the file.
 - vdec: a frame that the module refuses for another reason than a full buffer was sent again for ever once 512 KB
   were waiting.
+- vdec: in stream mode `MI_VDEC_SendStream` returns success as soon as it has taken the data. A frame that is above
+  512 KB or that the module refuses is dropped with a message; an error means that nothing was taken, so the data
+  can be sent again. Only a channel stopped during the call gives an error with a part taken, as before.
 - divp: `MI_DIVP_StretchBuf` crashed without a crop window, which the module takes as the whole picture.
 - wlan: `MI_WLAN_Connect` took the answer FAIL as network 0 and reported success. `MI_WLAN_DeInit` freed the
-  configuration also when its script failed, and the next call used it.
+  configuration also when its script failed, and the next call used it. After `MI_WLAN_DeInit` without
+  `MI_WLAN_Close` the device still counted as open, and the next call used the freed configuration.
+- wlan: `MI_WLAN_Connect` took a password with a line break or another control character, and saving the
+  configuration damaged `wpa_supplicant.conf`. It returns `MI_WLAN_ERR_ILLEGAL_PARAM` now.
+- wlan: `MI_WLAN_Scan` reported 64 networks when the shell could not be started; now 0 and an error. A network name
+  with a line break could add networks that do not exist; now a network needs a number and a valid address, and a
+  name its closing quote (a name with a line break comes back empty).
+- sed: a region cut to nothing at the edge of the picture was switched on with a height or width of 0. Detaching an
+  encoder channel, stopping and destroying left the regions switched on.
 
 `MI_WLAN_Scan` still returns the name with the quotes that `iwlist` puts around it; take them off before
-`MI_WLAN_Connect`. A name with other bytes than printable ASCII goes to `wpa_supplicant` in hexadecimal.
+`MI_WLAN_Connect`. Bytes that iwlist 30 prints as \xNN are decoded; iwlist 29 has no such form, and its names are
+taken as they are. The library asks `iwlist --version` once to know which one it has. A name with other bytes than printable ASCII goes to `wpa_supplicant` in hexadecimal.
