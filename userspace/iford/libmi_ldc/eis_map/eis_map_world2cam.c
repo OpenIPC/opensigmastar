@@ -649,10 +649,9 @@ static void emap_cal_table(emap_world2cam *w2c, pointQ15 *m_Q15, pointQ15 *xy_Q1
     {
         den += r4 * k5;
     }
-    r6 = r4;
+    r6 = r4 * r2;
     if (k3 != 0.0f)
     {
-        r6 = r4 * r2;
         num += r6 * k3;
     }
     if (k6 != 0.0f)
