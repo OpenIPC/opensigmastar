@@ -21,7 +21,7 @@ static MI_S32 MI_SYS_IOCTL_Init(MI_DEVICE_Context_t *env, void *ptr)
 static MI_S32 MI_SYS_IOCTL_Exit(MI_DEVICE_Context_t *env, void *ptr)
 {
     AUTO_LOCK(env, mutex);
-    return MI_SYS_IMPL_Exit();
+    return MI_SYS_IMPL_ExitClient();
 }
 
 static MI_S32 MI_SYS_IOCTL_BindChnPort(MI_DEVICE_Context_t *env, void *ptr)

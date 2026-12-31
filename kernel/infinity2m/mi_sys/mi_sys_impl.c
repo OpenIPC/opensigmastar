@@ -3454,6 +3454,14 @@ MI_S32 MI_SYS_IMPL_Exit(void)
     return ret;
 }
 
+/* a program's exit: the count of the module itself stays, the other modules need the heaps and lists */
+MI_S32 MI_SYS_IMPL_ExitClient(void)
+{
+    if (gSysInitCount <= 1)
+        return MI_ERR_SYS_NOT_INIT;
+    return MI_SYS_IMPL_Exit();
+}
+
 MI_S32 MI_SYS_IMPL_ExitSYSForce(void)
 {
     struct CamOsListHead_t *pos;

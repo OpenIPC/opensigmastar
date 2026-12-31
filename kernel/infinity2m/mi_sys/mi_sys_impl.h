@@ -397,6 +397,7 @@ MI_S32 MI_SYS_IMPL_Init(void);
 MI_S32 MI_SYS_IMPL_InitEarly(void);
 
 MI_S32 MI_SYS_IMPL_Exit(void);
+MI_S32 MI_SYS_IMPL_ExitClient(void);
 
 MI_S32 MI_SYS_IMPL_BindChnPort(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort_t *pstDstChnPort, MI_U32 u32SrcFrmrate, MI_U32 u32DstFrmrate);
 
