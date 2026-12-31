@@ -35,6 +35,7 @@ extern struct proc_dir_entry *MI_COMMON_RealGetSelfDir(struct proc_dir_entry *pr
 #define MI_DISP_DEV_NUM           1
 #define MI_DISP_LAYER_NUM         2
 #define MI_DISP_INPUTPORT_NUM     16
+#define MI_DISP_GAMMA_ENTRY_NUM   33
 #define MI_DISP_SUBLAYER_CHN      16
 #define MI_DISP_DEV_CHN_NUM       (MI_DISP_SUBLAYER_CHN + 1)
 #define MI_DISP_DEV_PASS_NUM      1
@@ -4189,6 +4190,19 @@ EXIT:
     return s32Ret;
 }
 
+/* The display HAL reads a full table, also when gamma is switched off. */
+static MI_U8 *_MI_DISP_CopyGammaTable(const MI_U8 *pu8User, MI_U16 u16EntryNum)
+{
+    MI_U8 *pu8Table = kzalloc(DISP_MAX(u16EntryNum, MI_DISP_GAMMA_ENTRY_NUM), GFP_KERNEL);
+
+    if (pu8Table && copy_from_user(pu8Table, (const void __user *)pu8User, u16EntryNum))
+    {
+        kfree(pu8Table);
+        pu8Table = NULL;
+    }
+    return pu8Table;
+}
+
 MI_S32 MI_DISP_IMPL_DeviceSetGammaParam(MI_DISP_DEV DispDev, MI_DISP_GammaParam_t *pstGammaParam)
 {
     MI_S32 s32Ret = E_MI_ERR_FAILED;
@@ -4204,15 +4218,15 @@ MI_S32 MI_DISP_IMPL_DeviceSetGammaParam(MI_DISP_DEV DispDev, MI_DISP_GammaParam_
     pstDevRes = DISP_GET_DEVRES(DispDev);
     down(&MI_DISP_globalVarSem);
     memset(&stHalGammaInfo, 0, sizeof(MHAL_DISP_GammaParam_t));
-    pu8ColorR = memdup_user(pstGammaParam->pu8ColorR, pstGammaParam->u16EntryNum);
-    pu8ColorG = memdup_user(pstGammaParam->pu8ColorG, pstGammaParam->u16EntryNum);
-    pu8ColorB = memdup_user(pstGammaParam->pu8ColorB, pstGammaParam->u16EntryNum);
+    pu8ColorR = _MI_DISP_CopyGammaTable(pstGammaParam->pu8ColorR, pstGammaParam->u16EntryNum);
+    pu8ColorG = _MI_DISP_CopyGammaTable(pstGammaParam->pu8ColorG, pstGammaParam->u16EntryNum);
+    pu8ColorB = _MI_DISP_CopyGammaTable(pstGammaParam->pu8ColorB, pstGammaParam->u16EntryNum);
     if (pu8ColorR && pu8ColorG && pu8ColorB)
     {
         stHalGammaInfo.pu8ColorR = pu8ColorR;
         stHalGammaInfo.pu8ColorG = pu8ColorG;
         stHalGammaInfo.pu8ColorB = pu8ColorB;
-        stHalGammaInfo.u16EntryNum = pstGammaParam->u16EntryNum;
+        stHalGammaInfo.u16EntryNum = pstGammaParam->bEn ? pstGammaParam->u16EntryNum : DISP_MAX(pstGammaParam->u16EntryNum, MI_DISP_GAMMA_ENTRY_NUM);
         stHalGammaInfo.bEn = pstGammaParam->bEn;
     }
     else
