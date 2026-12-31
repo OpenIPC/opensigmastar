@@ -67,6 +67,8 @@ static MI_S32 MI_IQSERVER_ProcessCmd(MI_IQSERVER_CmdHeader_t CmdHeader, MI_IQSER
     {
         case 1:
             {
+                if (pCmdData->u32ContentSize < 16)
+                    break;
                 MI_U16 data_type = *(MI_U16 *)(pCmdData->pAddr);
                 MI_U32 length = *(MI_U32 *)(pCmdData->pAddr + 4);
                 MI_U8 *addr = (pCmdData->pAddr + 16);
@@ -75,6 +77,8 @@ static MI_S32 MI_IQSERVER_ProcessCmd(MI_IQSERVER_CmdHeader_t CmdHeader, MI_IQSER
                     printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 93);
                     printf("data length(%d) is not equal to buff content size(%d)\n", length, pCmdData->u32ContentSize - 16);
                     printf("\033[0m");
+                    if (length > pCmdData->u32ContentSize - 16)
+                        break;
                 }
                 ret = g_CustFunc(data_type, length, addr);
             }
@@ -143,6 +147,7 @@ void thread_cmd_handle(void *arg)
             printf("\033[0m");
             bExit = 1;
         }
+        ISPBuf.u32Size = 51200;
         while (bExit == 0)
         {
             ret = mst_Select(&Sock, 1, 1, 1000);
@@ -252,6 +257,7 @@ void thread_listen_handle(void)
 {
     int ret = -1;
     int hConnSock = -1;
+    static int hWorkSock;
     int hListenSock = -1;
     struct sockaddr_in addr;
     pthread_t threadConn;
@@ -302,9 +308,17 @@ void thread_listen_handle(void)
             }
             else
             {
-                pthread_create(&threadConn, 0, (void * (*)(void *))&thread_cmd_handle, &hConnSock);
+                /* A connection that is refused later must not change the worker's socket. */
+                hWorkSock = hConnSock;
                 iHasCreated = 1;
                 stClint = 1;
+                if (pthread_create(&threadConn, 0, (void * (*)(void *))&thread_cmd_handle, &hWorkSock) != 0)
+                {
+                    mst_Sock_Close(hConnSock);
+                    hConnSock = -1;
+                    iHasCreated = 0;
+                    stClint = 0;
+                }
             }
         }
     }
@@ -404,7 +418,7 @@ MI_S32 MI_IQSERVER_SetCustFunc(MI_S32 (*func)(MI_U16, MI_U32, MI_U8 *))
 
 MI_S32 MI_IQSERVER_SetDataPath(char *path)
 {
-    if (path == NULL)
+    if (path == NULL || strlen(path) + 2 > sizeof(iqserver_data_path))
     {
         return 2;
     }
@@ -423,6 +437,7 @@ MI_S32 MI_IQSERVER_Open(MI_U16 width, MI_U16 height, MI_S32 vpeChn)
 {
     MI_SNR_PlaneInfo_t stSnrPlane0Info;
 
+    bExit = 0;
     g_vpeChn = vpeChn;
     g_CustFunc = _MI_IQSERVER_DefCustFunc;
     memset(&iqsvr_buff, 0, sizeof(MI_IQSERVER_Buff_t));

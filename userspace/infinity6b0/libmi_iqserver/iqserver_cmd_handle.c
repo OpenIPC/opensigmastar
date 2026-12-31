@@ -969,19 +969,12 @@ int MI_IQSERVER_DownloadFile(MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdLen, MI_IQSE
     MI_U16 apiId = *(MI_U16 *)(pCmdBuf->pAddr);
     MI_U16 paramNum = *(MI_U16 *)(pCmdBuf->pAddr + 2);
     MI_U32 *paramOffset = (MI_U32 *)(pCmdBuf->pAddr + 4);
-    MI_U8 *paramArray[6] = {0};
-    int i = 0;
     struct timeval start;
     struct timeval end;
     MI_U32 diff;
     double elapsed_time;
 
     gettimeofday(&start, 0);
-    for (i = 0; i < paramNum; i++)
-    {
-        paramArray[i] = &pCmdBuf->pAddr[paramNum * 4 + paramOffset[i] + 4];
-        paramArray[0] = paramArray[0];
-    }
     if (apiId != 2)
     {
     }
@@ -1026,19 +1019,19 @@ int MI_IQSERVER_DownloadFile(MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdLen, MI_IQSE
 
 int MI_IQSERVER_UploadFile(char *CmdBuf, int CmdLen, char *GetBuf, int *GetLen, MI_IQSERVER_ResCode_e *ResCode)
 {
-    int ret = -1;
-    MI_U16 apiId = *(MI_U16 *)(CmdBuf);
-    MI_U16 paramNum = *(MI_U16 *)(CmdBuf + 2);
-    MI_U32 *paramOffset = (MI_U32 *)(CmdBuf + 4);
-    char *paramArray[6] = {0};
-    int i = 0;
+    return -1;
+}
 
-    for (i = 0; i < paramNum; i++)
-    {
-        paramArray[i] = &CmdBuf[paramNum * 4 + paramOffset[i] + 4];
-        paramArray[0] = paramArray[0];
-    }
-    return ret;
+/* There are up to 6 parameters; the table of their offsets and at least
+   "size" bytes after it were received. */
+static int _MI_IQSERVER_HasParams(const MI_U8 *pCmd, MI_U32 CmdLen, MI_U32 size)
+{
+    MI_U32 header = 4;
+
+    if (CmdLen < header || *(const MI_U16 *)(pCmd + 2) > 6)
+        return 0;
+    header += *(const MI_U16 *)(pCmd + 2) * 4;
+    return CmdLen >= header && CmdLen - header >= size;
 }
 
 int MI_IQSERVER_GetApi(int channel, MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdLen, MI_IQSERVER_Buff_t *pGetBuf, MI_IQSERVER_Buff_t *pISPBuf)
@@ -1086,7 +1079,7 @@ int MI_IQSERVER_GetApi(int channel, MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdLen, 
         switch (apiId)
         {
             case 10243:
-                if (CmdLen <= 3)
+                if (!_MI_IQSERVER_HasParams(pCmdBuf->pAddr, CmdLen, 4))
                 {
                     printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 1291);
                     printf("param error cmdlen = %d\n", CmdLen);
@@ -1111,6 +1104,14 @@ int MI_IQSERVER_GetApi(int channel, MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdLen, 
             case 32:
             case 11265:
             case 11800:
+                if (!_MI_IQSERVER_HasParams(pCmdBuf->pAddr, CmdLen, 5 * 4))
+                {
+                    printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 1291);
+                    printf("param error cmdlen = %d\n", CmdLen);
+                    printf("\033[0m");
+                    ret = -1;
+                    break;
+                }
                 {
                     CusSensorI2cParam_t *stParam = (CusSensorI2cParam_t *)pISPBuf->pAddr;
                     paramNum = *(MI_U16 *)(pCmdBuf->pAddr + 2);
@@ -1280,12 +1281,30 @@ int MI_IQSERVER_SetApi(int channel, MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdLen, 
     MI_U16 paramNum = *(MI_U16 *)(pCmdBuf->pAddr + 2);
     MI_U32 *paramOffset = (MI_U32 *)(pCmdBuf->pAddr + 4);
     MI_U8 *paramArray[6] = {0};
+    MI_U32 dataLen;
     int i = 0;
+
+    if (!_MI_IQSERVER_HasParams(pCmdBuf->pAddr, CmdLen, 0))
+    {
+        printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 1555);
+        printf("error param \n");
+        printf("\033[0m");
+        return ret;
+    }
+    dataLen = CmdLen - (paramNum + 1) * 4;
     for (i = 0; i < paramNum; i++)
     {
+        if (paramOffset[i] > dataLen || dataLen > pISPBuf->u32Size)
+        {
+            printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 1555);
+            printf("error param \n");
+            printf("\033[0m");
+            return ret;
+        }
         paramArray[i] = &pCmdBuf->pAddr[paramNum * 4 + paramOffset[i] + 4];
-        memcpy(pISPBuf->pAddr, paramArray[0], pCmdBuf->u32ContentSize + (pCmdBuf->pAddr - paramArray[0]));
     }
+    if (paramNum != 0)
+        memcpy(pISPBuf->pAddr, paramArray[0], dataLen - paramOffset[0]);
     gettimeofday(&start, 0);
     if (paramArray[0] == NULL)
     {
