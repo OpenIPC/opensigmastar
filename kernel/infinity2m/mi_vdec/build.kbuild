@@ -1,0 +1,8 @@
+# open_mi_vdec.ko
+obj-m += $(PREFIX)mi_vdec.o
+I2M_VDEC_OBJS := $(addprefix infinity2m/mi_vdec/,vdec_ioctl.o mi_vdec_impl.o vdi/vdi.o vdi/vdi_osal.o \
+	vpuapi/product.o vpuapi/vpuapi.o vpuapi/vpuapifunc.o vpuapi/coda9/coda9.o vpuapi/wave/wave5.o debug/debug.o)
+$(PREFIX)mi_vdec-y := $(I2M_VDEC_OBJS)
+$(call per-object-cflags,$(I2M_VDEC_OBJS),-I$(src)/infinity2m/mi_vdec -I$(src)/infinity2m/mi_vdec/include \
+	-I$(src)/infinity2m/mi_vdec/vpuapi -I$(src)/../include/infinity2m \
+	-I$(SS)/include -I$(SS)/include/infinity2m -I$(SS)/cam_os_wrapper/pub -I$(SS)/cam_sysfs/pub)
