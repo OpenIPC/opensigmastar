@@ -11,7 +11,8 @@ On this chip the driver refuses noise reduction, deinterlacing and rotation
 
 ## How it was checked
 
-- Compiled with SigmaStar's compiler (GCC 8.2.1) and options, 58 of the 65
+- Before the bugs below were fixed: compiled with SigmaStar's compiler (GCC
+  8.2.1) and options, 58 of the 65
   functions give the same machine code. The other seven differ in the order of
   blocks and the choice of registers: `_MI_DIVP_EnqueueInputTask`,
   `_MI_DIVP_MultiStepScalingFunc`, `_MI_DIVP_CheckOutputTaskStatus`,
@@ -26,27 +27,36 @@ On this chip the driver refuses noise reduction, deinterlacing and rotation
   block (banks 0x123a to 0x123c) are the same as with the SDK's module. Built
   with the release compiler, the crop registers (0x123a, 0x60 to 0x64) differ,
   and with them the pictures of four of the channels, because of the last bug
-  below; the other registers get the same writes.
+  below; the other registers get the same writes. With that bug fixed the
+  pictures no longer depend on the compiler.
+- With the fixes, the other functions still give the same machine code, and the
+  tests in QEMU the same results.
 
-## Bugs of the original, kept
+## Bugs of the original
 
 Worth fixing:
 
 - `mi_divp_impl.c`, the channel checks (`MI_IMPL_DIVP_*`): channel 7 passes the
   check, the arrays have 7 entries (0 to 6). Reached from user space with
   `MI_DIVP_SetChnAttr(7, ...)` and the like: reads and writes the neighbouring
-  field as a channel.
+  field as a channel. Negative numbers passed as well. **Fixed**:
+  `MI_DIVP_ERR_INVALID_CHNID`.
 - `mi_divp_impl.c`, `MI_IMPL_DIVP_CreateChn`, `MI_IMPL_DIVP_StopChn`, `MI_IMPL_DIVP_RefreshChn`,
   `_MI_DIVP_BarrierInputTask`, `_MI_DIVP_OnBindInputPort`: no check of the
   channel number at all: a wild number writes outside the device structure.
+  **Fixed**, except `MI_IMPL_DIVP_RefreshChn`: kept, because it does not use the
+  channel.
 - `mi_divp_impl.c`, `_MI_DIVP_ProcessOneChnl`, `_MI_DIVP_StopOneChnl`: the proc
   commands take any channel number up to 255 and use the channel without
-  checking that it exists: kernel crash (root only).
+  checking that it exists: kernel crash (root only). **Fixed**, also in
+  `_MI_DIVP_CheckFrameID`: numbers from 7 on are refused, and stopping a channel
+  that is not running.
 - `mi_divp_impl.c`, `_MI_DIVP_CheckOutputTaskStatus`: a task whose channel is
   gone resets the hardware and lowers the count of running tasks, although
-  another channel's task may be the one that runs.
+  another channel's task may be the one that runs. Kept, because the chip runs
+  one task at a time: the task that is asked about is the running one.
 
-Harmless in practice:
+Harmless in practice, kept unless marked:
 
 - `_MI_DIVP_EnqueueInputTask`, `_MI_DIVP_CheckOutputTaskStatus` and others use
   the task pointer before they test it for NULL.
@@ -54,11 +64,13 @@ Harmless in practice:
   NULL, which never happens.
 - `mi_divp_DeInit`: the semaphores of the channels are taken down a second
   time after `MI_IMPL_DIVP_DestroyChn`; the scaling buffer is freed last.
-- `MI_IMPL_DIVP_CreateChn`: allows one channel more than the maximum; an error
-  of `mi_sys_SetInputPortBufExtConf` is printed and forgotten.
+- `MI_IMPL_DIVP_CreateChn`: allows one channel more than the maximum (no longer
+  reached, there is no number for it); an error of
+  `mi_sys_SetInputPortBufExtConf` is printed and forgotten.
 - `_MI_DIVP_OnBindInputPort`: a source that cannot run in real time is set to
   DRAM, but the bind still fails.
 - In `open_mhal.ko`, `MDrv_XC_DIVP_GetCropInfo` / `HAL_XC_DIP_CheckCropEnable`:
   the "crop" switch is set when needed but never cleared, so for a full picture
   it is what the stack held, and that changes with every build of the modules.
   The crop window written then is the full picture. Not tried on a recorder.
+  **Fixed**: the switch starts off.
