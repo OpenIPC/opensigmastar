@@ -5783,7 +5783,7 @@ static MI_S32 _MI_VENC_CreateDevice(MI_U32 u32DevId, MI_VENC_Dev_e eDevType)
         return MI_ERR_VENC_NOT_CONFIG;
     }
 
-    memset(&pstDevRes->astSpec[eDevType], 0, sizeof(MHAL_VENC_ResolutionAlign_t));
+    memset(&pstDevRes->astSpec[eDevType], 0, sizeof(pstDevRes->astSpec[eDevType]));
     pstDevRes->astSpec[eDevType].stVerCtl.u32Size = sizeof(pstDevRes->astSpec[eDevType]);
     pstDevRes->astSpec[eDevType].stVerCtl.u32Version = 1;
     s32Ret = MHAL_VENC_GetDevConfig(pstDevRes, eDevType, E_MHAL_VENC_HW_RESOLUTION_SPEC, &pstDevRes->astSpec[eDevType]);
