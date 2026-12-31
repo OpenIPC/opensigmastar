@@ -1,0 +1,6 @@
+# open_mi_ai.ko
+obj-m += $(PREFIX)mi_ai.o
+I2M_AI_OBJS := $(addprefix infinity2m/mi_ai/,ai_ioctl.o ai_api.o mi_ai_impl.o)
+$(PREFIX)mi_ai-y := $(I2M_AI_OBJS)
+$(call per-object-cflags,$(I2M_AI_OBJS),-I$(src)/infinity2m/mi_ai -I$(src)/infinity2m/mi_aio/include \
+	-I$(src)/../include/infinity2m -I$(SS)/include -I$(SS)/include/infinity2m -I$(SS)/cam_os_wrapper/pub)

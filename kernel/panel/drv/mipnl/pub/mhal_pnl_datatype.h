@@ -120,6 +120,12 @@ typedef enum
     E_MHAL_PNL_MIPI_DSI_LANE_4      = 4,
 } MhalPnlMipiDsiLaneMode_e;
 
+typedef enum
+{
+    E_MHAL_PNL_MIPI_DSI_PACKET_TYPE_DCS = 0,
+    E_MHAL_PNL_MIPI_DSI_PACKET_TYPE_GENERIC = 1,
+}MhalPnlMipiDsiPacketType_e;
+
 typedef struct
 {
     const char *pPanelName; ///<  PanelName
@@ -245,6 +251,7 @@ typedef struct
     MhalPnlChannelSwapType_e eCh2;              ///<  Channel swap for CH2
     MhalPnlChannelSwapType_e eCh3;              ///<  Channel swap for CH3
     MhalPnlChannelSwapType_e eCh4;              ///<  Channel swap for CH4
+    MhalPnlMipiDsiPacketType_e enPacketType;    ///<  MIPI DSI packet type
 } MhalPnlParamConfig_t;
 
 typedef struct
@@ -290,6 +297,12 @@ typedef struct
     u16 u16VirHsyncEnd;
     u16 u16VsyncRef;
     u16 u16DataClkSkew;
+    u8 u8PolCh0;
+    u8 u8PolCh1;
+    u8 u8PolCh2;
+    u8 u8PolCh3;
+    u8 u8PolCh4;
+    MhalPnlMipiDsiPacketType_e enPacketType;
 }MhalPnlMipiDsiConfig_t;
 
 typedef struct

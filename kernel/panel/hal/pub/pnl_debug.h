@@ -129,6 +129,10 @@ extern u32 _gu32PnlDbgLevel;
 
 
 
+#define PARSING_HAL_MIPI_DSI_PACKET(x)  ( x == E_HAL_PNL_MIPI_DSI_PACKET_TYPE_DCS     ? "DCS" : \
+                                          x == E_HAL_PNL_MIPI_DSI_PACKET_TYPE_GENERIC ? "GERNERIC" : \
+                                                                                        "UNKNOWN")
+
 #define PARSING_HAL_QUERY_TYPE(x)       ( x == E_HAL_PNL_QUERY_PARAM            ? "PARAM" : \
                                           x == E_HAL_PNL_QUERY_MIPIDSI_PARAM    ? "MIPIDSI_PARAM" : \
                                           x == E_HAL_PNL_QUERY_SSC              ? "SSC" : \

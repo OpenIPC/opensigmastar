@@ -46,6 +46,7 @@ typedef enum
     E_HAL_PNL_QUERY_TESTPAT,
     E_HAL_PNL_QUERY_CLK_SET,
     E_HAL_PNL_QUERY_CLK_GET,
+    E_HAL_PNL_QUERY_INIT,
     E_HAL_PNL_QUERY_MAX,
 }HalPnlQueryType_e;
 
@@ -147,6 +148,12 @@ typedef enum
 //-------------------------------------------------------------------------------------------------
 //  structure
 //-------------------------------------------------------------------------------------------------
+typedef enum
+{
+    E_HAL_PNL_MIPI_DSI_PACKET_TYPE_DCS = 0,
+    E_HAL_PNL_MIPI_DSI_PACKET_TYPE_GENERIC = 1,
+}HalPnlMipiDsiPacketType_e;
+
 typedef struct
 {
     HalPnlQueryType_e enQueryType;
@@ -340,6 +347,12 @@ typedef struct
     u16 u16VirHsyncEnd;
     u16 u16VsyncRef;
     u16 u16DataClkSkew;
+    u8 u8PolCh0;
+    u8 u8PolCh1;
+    u8 u8PolCh2;
+    u8 u8PolCh3;
+    u8 u8PolCh4;
+    HalPnlMipiDsiPacketType_e enPacketType;
 }HalPnlMipiDsiConfig_t;
 
 typedef struct

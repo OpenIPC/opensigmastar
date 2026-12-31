@@ -94,6 +94,7 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
 #define WRITE_LONG(x, y)     disp_writel((u32)(y), x)
 
 #define DISP_OS_INTERNAL_ISR_SUPPORT           1
+#define DISP_OS_STRING_MAX                     256
 //-------------------------------------------------------------------------------------------------
 //  Structure & Emu
 //-------------------------------------------------------------------------------------------------
@@ -107,6 +108,29 @@ typedef struct
     s32 s32Id;
     CamOsThread stThreadCfg;
 } DrvDispOsTaskConfig_t;
+
+typedef struct
+{
+    struct file *pFile;
+} DrvDispOsFileConfig_t;
+
+typedef struct
+{
+    s32 argc;
+    u8 *argv[DISP_OS_STRING_MAX];
+} DrvDispOsStrConfig_t;
+
+typedef struct
+{
+    u8 pu8Name[64];
+    u8 pu8Value[64];
+} DrvDispOsTextItemConfig_t;
+
+typedef struct
+{
+    DrvDispOsTextItemConfig_t *pstItem;
+    u32 u32Size;
+} DrvDispOsTextConfig_t;
 
 
 #endif

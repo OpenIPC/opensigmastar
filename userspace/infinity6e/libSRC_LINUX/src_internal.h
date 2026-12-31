@@ -6,7 +6,9 @@
 #include "AudioSRCProcess.h"
 
 #define SRC_CHANNEL_MAX 2
+#ifndef SRC_POINT_MAX
 #define SRC_POINT_MAX   1536
+#endif
 #define SRC_TAPS        50
 
 struct src_filter

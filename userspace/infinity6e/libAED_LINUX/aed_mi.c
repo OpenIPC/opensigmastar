@@ -73,6 +73,52 @@ static int start_enhancer(struct mi_aed *aed, char *buffer, AudioApcBufferConfig
 }
 #endif
 
+#ifdef SIGMASTAR_BUGS
+static struct
+{
+    float pre_emphasis;
+    float previous_energy;
+    float lsd_energy;
+    int   frames;
+    int   recording;
+    int   busy;
+    int   loud_frames;
+    int   pending;
+    int   pending_frames;
+    int   quiet_frames;
+} shared;
+
+static void load_shared(struct mi_aed *aed)
+{
+    struct aed_detector *detector = &aed->core.detector;
+
+    detector->pre_emphasis    = shared.pre_emphasis;
+    detector->previous_energy = shared.previous_energy;
+    detector->frames          = shared.frames;
+    detector->recording       = shared.recording;
+    detector->busy            = shared.busy;
+    detector->loud_frames     = shared.loud_frames;
+    detector->pending         = shared.pending;
+    detector->pending_frames  = shared.pending_frames;
+    aed->quiet_frames         = shared.quiet_frames;
+}
+
+static void save_shared(const struct mi_aed *aed)
+{
+    const struct aed_detector *detector = &aed->core.detector;
+
+    shared.pre_emphasis    = detector->pre_emphasis;
+    shared.previous_energy = detector->previous_energy;
+    shared.frames          = detector->frames;
+    shared.recording       = detector->recording;
+    shared.busy            = detector->busy;
+    shared.loud_frames     = detector->loud_frames;
+    shared.pending         = detector->pending;
+    shared.pending_frames  = detector->pending_frames;
+    shared.quiet_frames    = aed->quiet_frames;
+}
+#endif
+
 static void print_sample_rate(unsigned int rate)
 {
     printf("[AED] Input sample rate: %u kHz\n", rate / 1000);
@@ -168,6 +214,9 @@ MI_AED_HANDLE MI_AED_Init(AedParams *aed_params, int *point_number)
     if (rate != AED_SRATE_8K && rate != AED_SRATE_16K && rate != AED_SRATE_32K && rate != AED_SRATE_48K)
     {
         fwrite("Unsupported sample rate\n", 1, 24, stderr);
+#ifdef SIGMASTAR_BUGS
+        exit(1);
+#endif
         return NULL;
     }
     points        = AED_HOP * (rate / AED_SRATE_8K);
@@ -180,6 +229,9 @@ MI_AED_HANDLE MI_AED_Init(AedParams *aed_params, int *point_number)
     if (rate != AED_SRATE_8K && start_resampler(aed, rate))
     {
         fwrite("Error initializing SRC\n", 1, 23, stderr);
+#ifdef SIGMASTAR_BUGS
+        exit(1);
+#endif
         stop(aed);
         return NULL;
     }
@@ -190,7 +242,11 @@ MI_AED_RET MI_AED_Uninit(MI_AED_HANDLE handle)
 {
     if (!handle)
         return MI_AED_RET_INVALID_HANDLE;
+#ifdef SIGMASTAR_BUGS
+    free(handle);
+#else
     stop(handle);
+#endif
     return MI_AED_RET_SUCCESS;
 }
 
@@ -298,9 +354,15 @@ MI_AED_RET MI_AED_Run(MI_AED_HANDLE handle, short *audio_input)
 #else
     aed_enhancer_run(&aed->core.enhancer, &aed->core.fft, aed->core.frame, audio_input);
 #endif
+#ifdef SIGMASTAR_BUGS
+    load_shared(aed);
+#endif
     energy = aed->core.detector.previous_energy;
     aed_detector_run(&aed->core, audio_input);
     count_quiet_frames(aed, energy);
+#ifdef SIGMASTAR_BUGS
+    save_shared(aed);
+#endif
     return MI_AED_RET_SUCCESS;
 }
 
@@ -325,6 +387,9 @@ MI_AED_RET MI_AED_RunLsd(MI_AED_HANDLE handle, short *audio_input, int agc_gain)
         return MI_AED_RET_SUCCESS;
     if (aed->lsd_calls > LSD_LAST_CALL)
         aed->lsd_calls = LSD_RESTART_CALL;
+#ifdef SIGMASTAR_BUGS
+    aed->lsd_energy = shared.lsd_energy;
+#endif
     limit = db_to_amplitude(aed->core.lsd_threshold + agc_gain);
     shift = FRAME_SHIFT;
     for (block = 0; block < aed->core.config.point_number / AED_HOP; block++)
@@ -348,6 +413,9 @@ MI_AED_RET MI_AED_RunLsd(MI_AED_HANDLE handle, short *audio_input, int agc_gain)
         if (level > (float)limit)
             aed->core.lsd_loud = 1;
     }
+#ifdef SIGMASTAR_BUGS
+    shared.lsd_energy = aed->lsd_energy;
+#endif
     return MI_AED_RET_SUCCESS;
 }
 

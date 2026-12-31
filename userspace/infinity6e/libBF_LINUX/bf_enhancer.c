@@ -4,7 +4,13 @@
 #include "bf_internal.h"
 #include "nr_vector.h"
 
+#ifdef BF_NO_VAD
+#define POWER_MIN       1e-10f
+#define GAIN_FIRST      0
+#else
 #define POWER_MIN       1e-6f
+#define GAIN_FIRST      2
+#endif
 #define PRIOR_MIN       0.01584893
 #define SPEECH_MIN      0.005f
 #define ABSENCE_MAX     0.998f
@@ -324,7 +330,7 @@ static void measure_gain(struct bf_object *bf)
     nr_limit_min(bf->exponent, bf->exponent, BF_BINS, POWER_MIN);
     audio_pow(bf->floor, bf->rest, bf->rest, BF_BINS);
     nr_limit_min(bf->rest, bf->rest, BF_BINS, POWER_MIN);
-    for (i = 2; i < BF_BINS; i++)
+    for (i = GAIN_FIRST; i < BF_BINS; i++)
         e->gain[i] = bf->exponent[i] * bf->rest[i];
     audio_fill(bf->exponent, BF_BINS, 2.0f);
     audio_pow(e->speech_gain, bf->exponent, bf->rest, BF_BINS);

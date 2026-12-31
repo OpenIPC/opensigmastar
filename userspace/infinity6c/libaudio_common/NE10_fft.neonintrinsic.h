@@ -323,6 +323,23 @@ static const float32x4_t DIV_TW81N_NEON = VDUPQ_N_F32(DIV_TW81N);
     NE10_CPX_MUL_INV_NEON_F32(Q2_OUT ## 3,Q2_IN ## 3,Q2_TW ## 2);   \
 } while(0);
 
+#ifdef NE10_PLAIN_ORDER
+#define NE10_RADIX4x4_R2C_TW_NEON_KERNEL_S(Q2_OUT,Q2_IN) do { \
+    float32x4x2_t Q2_S0, Q2_S1, Q2_S2, Q2_S3;                                  \
+    NE10_CPX_ADD_NEON_F32(Q2_S0,Q2_IN ## 0,Q2_IN ## 2);                        \
+    NE10_CPX_SUB_NEON_F32(Q2_S1,Q2_IN ## 0,Q2_IN ## 2);                        \
+    NE10_CPX_ADD_NEON_F32(Q2_S2,Q2_IN ## 1,Q2_IN ## 3);                        \
+    NE10_CPX_SUB_NEON_F32(Q2_S3,Q2_IN ## 1,Q2_IN ## 3);                        \
+    Q2_OUT ## 0 .val[0] = vaddq_f32(Q2_S0.val[0], Q2_S2.val[0]);               \
+    Q2_OUT ## 0 .val[1] = vaddq_f32(Q2_S0.val[1], Q2_S2.val[1]);               \
+    Q2_OUT ## 2 .val[0] = vsubq_f32(Q2_S0.val[0], Q2_S2.val[0]);               \
+    Q2_OUT ## 2 .val[1] = vsubq_f32(Q2_S2.val[1], Q2_S0.val[1]);               \
+    Q2_OUT ## 1 .val[0] = vaddq_f32(Q2_S1.val[0], Q2_S3.val[1]);               \
+    Q2_OUT ## 1 .val[1] = vsubq_f32(Q2_S1.val[1], Q2_S3.val[0]);               \
+    Q2_OUT ## 3 .val[0] = vsubq_f32(Q2_S1.val[0], Q2_S3.val[1]);               \
+    Q2_OUT ## 3 .val[1] = audio_negate(vaddq_f32(Q2_S3.val[0], Q2_S1.val[1])); \
+} while(0);
+#else
 #define NE10_RADIX4x4_R2C_TW_NEON_KERNEL_S(Q2_OUT,Q2_IN) do {    \
     float32x4x2_t Q2_S0, Q2_S1, Q2_S2;                           \
     NE10_CPX_ADD_NEON_F32(Q2_S0,Q2_IN ## 0,Q2_IN ## 2);          \
@@ -343,7 +360,21 @@ static const float32x4_t DIV_TW81N_NEON = VDUPQ_N_F32(DIV_TW81N);
     Q2_OUT ## 1 = Q2_S0;                                         \
     Q2_OUT ## 3 = Q2_S2;                                         \
 } while(0);
+#endif
 
+#ifdef NE10_PLAIN_ORDER
+#define NE10_RADIX4x4_R2C_TW_NEON_KERNEL_LAST(Q_OUT,Q_IN) do { \
+    float32x4_t Q_SUM, Q_DIF;                               \
+    Q_IN ## 1 = vmulq_f32(Q_IN ## 1, Q_TW_81);              \
+    Q_IN ## 3 = vmulq_f32(Q_IN ## 3, Q_TW_81);              \
+    Q_DIF = vsubq_f32(Q_IN ## 1, Q_IN ## 3);                \
+    Q_SUM = vaddq_f32(Q_IN ## 1, Q_IN ## 3);                \
+    Q_OUT ## 0 = vaddq_f32(Q_IN ## 0, Q_DIF);               \
+    Q_OUT ## 1 = audio_negate(vaddq_f32(Q_IN ## 2, Q_SUM)); \
+    Q_OUT ## 2 = vsubq_f32(Q_IN ## 0, Q_DIF);               \
+    Q_OUT ## 3 = vsubq_f32(Q_IN ## 2, Q_SUM);               \
+} while(0);
+#else
 #define NE10_RADIX4x4_R2C_TW_NEON_KERNEL_LAST(Q_OUT,Q_IN) do {          \
     float32x4_t Q_SUM;                                                  \
     Q_IN ## 1 = vmulq_f32(Q_IN ## 1, Q_TW_81);                          \
@@ -354,7 +385,22 @@ static const float32x4_t DIV_TW81N_NEON = VDUPQ_N_F32(DIV_TW81N);
     Q_OUT ## 2 = vsubq_f32(vaddq_f32(Q_IN ## 0, Q_IN ## 3), Q_IN ## 1); \
     Q_OUT ## 3 = vsubq_f32(Q_IN ## 2, Q_SUM);                           \
 } while(0);
+#endif
 
+#ifdef NE10_PLAIN_ORDER
+#define NE10_RADIX4x4_C2R_TW_NEON_KERNEL_LAST(Q_OUT,Q_IN) do { \
+    float32x4_t Q_DIF0, Q_DIF1;                                       \
+    Q_IN ## 1 = audio_negate(Q_IN ## 1);                              \
+    Q_DIF0 = vsubq_f32(Q_IN ## 0, Q_IN ## 2);                         \
+    Q_DIF1 = vsubq_f32(Q_IN ## 1, Q_IN ## 3);                         \
+    Q_OUT ## 0 = vaddq_f32(Q_IN ## 0, Q_IN ## 2);                     \
+    Q_OUT ## 0 = vaddq_f32(Q_OUT ## 0, Q_OUT ## 0);                   \
+    Q_OUT ## 1 = vmulq_f32(vaddq_f32(Q_DIF0, Q_DIF1), DIV_TW81_NEON); \
+    Q_OUT ## 2 = vaddq_f32(Q_IN ## 1, Q_IN ## 3);                     \
+    Q_OUT ## 2 = vaddq_f32(Q_OUT ## 2, Q_OUT ## 2);                   \
+    Q_OUT ## 3 = vmulq_f32(vsubq_f32(Q_DIF1, Q_DIF0), DIV_TW81_NEON); \
+} while(0);
+#else
 #define NE10_RADIX4x4_C2R_TW_NEON_KERNEL_LAST(Q_OUT,Q_IN) do {      \
     float32x4_t Q_DIF;                                              \
     Q_IN ## 1 = audio_negate(Q_IN ## 1);                               \
@@ -368,7 +414,26 @@ static const float32x4_t DIV_TW81N_NEON = VDUPQ_N_F32(DIV_TW81N);
     Q_OUT ## 3 = vaddq_f32(Q_IN ## 2, vsubq_f32(Q_DIF, Q_IN ## 0)); \
     Q_OUT ## 3 = vmulq_f32(Q_OUT ## 3, DIV_TW81_NEON);              \
 } while(0);
+#endif
 
+#ifdef NE10_PLAIN_ORDER
+#define NE10_RADIX4x4_C2R_TW_NEON_KERNEL_S(Q2_OUT,Q2_IN) do { \
+    float32x4x2_t Q2_S0, Q2_S1, Q2_S2, Q2_S3;                         \
+    Q2_IN ## 3 .val[1] = audio_negate(Q2_IN ## 3 .val[1]);            \
+    Q2_S0.val[0] = vaddq_f32(Q2_IN ## 0 .val[0], Q2_IN ## 2 .val[0]); \
+    Q2_S0.val[1] = vsubq_f32(Q2_IN ## 0 .val[1], Q2_IN ## 2 .val[1]); \
+    Q2_S1.val[0] = vaddq_f32(Q2_IN ## 1 .val[0], Q2_IN ## 3 .val[0]); \
+    Q2_S1.val[1] = vaddq_f32(Q2_IN ## 1 .val[1], Q2_IN ## 3 .val[1]); \
+    Q2_S2.val[0] = vsubq_f32(Q2_IN ## 0 .val[0], Q2_IN ## 2 .val[0]); \
+    Q2_S2.val[1] = vaddq_f32(Q2_IN ## 2 .val[1], Q2_IN ## 0 .val[1]); \
+    Q2_S3.val[0] = vsubq_f32(Q2_IN ## 3 .val[1], Q2_IN ## 1 .val[1]); \
+    Q2_S3.val[1] = vsubq_f32(Q2_IN ## 1 .val[0], Q2_IN ## 3 .val[0]); \
+    NE10_CPX_ADD_NEON_F32(Q2_OUT ## 0,Q2_S0,Q2_S1);                   \
+    NE10_CPX_SUB_NEON_F32(Q2_OUT ## 2,Q2_S0,Q2_S1);                   \
+    NE10_CPX_ADD_NEON_F32(Q2_OUT ## 1,Q2_S2,Q2_S3);                   \
+    NE10_CPX_SUB_NEON_F32(Q2_OUT ## 3,Q2_S2,Q2_S3);                   \
+} while(0);
+#else
 #define NE10_RADIX4x4_C2R_TW_NEON_KERNEL_S(Q2_OUT,Q2_IN) do {          \
     float32x4x2_t Q2_S0, Q2_S1, Q2_S2;                                 \
     Q2_IN ## 3 .val[1] = audio_negate(Q2_IN ## 3 .val[1]);                \
@@ -389,6 +454,7 @@ static const float32x4_t DIV_TW81N_NEON = VDUPQ_N_F32(DIV_TW81N);
     Q2_OUT ## 3 .val[0] = vaddq_f32(Q2_S1.val[0], Q2_IN ## 1 .val[1]); \
     Q2_OUT ## 3 .val[1] = vaddq_f32(Q2_S1.val[1], Q2_IN ## 3 .val[0]); \
 } while(0);
+#endif
 
 #define ne10_swap_ptr(X,Y) \
     do { \
@@ -464,6 +530,14 @@ static const float32x4_t DIV_TW81N_NEON = VDUPQ_N_F32(DIV_TW81N);
         OUT[3] = SCRATCH[1] + IN[2]; \
     } while (0)
 
+#ifdef NE10_PLAIN_ORDER
+#define NE10_DIV_TW81(X)  ((X) / (ne10_float32_t) CONST_TW_81)
+#define NE10_DIV_TW81N(X) ((X) / (ne10_float32_t) CONST_TW_81N)
+#else
+#define NE10_DIV_TW81(X)  ((X) * 1.41421354f)
+#define NE10_DIV_TW81N(X) ((X) * -1.41421354f)
+#endif
+
 #define NE10_FFT_C2R_CC_4R(OUT,IN) \
     do { \
         ne10_float32_t SCRATCH [4]; \
@@ -475,8 +549,8 @@ static const float32x4_t DIV_TW81N_NEON = VDUPQ_N_F32(DIV_TW81N);
         SCRATCH[1] = (IN[1] + IN[3]); \
         SCRATCH[2] = (SCRATCH[0] + SCRATCH[1]); \
         SCRATCH[3] = (SCRATCH[0] - SCRATCH[1]); \
-        OUT[3] = SCRATCH[2] * -1.41421354f; \
-        OUT[1] = SCRATCH[3] * 1.41421354f; \
+        OUT[3] = NE10_DIV_TW81N(SCRATCH[2]); \
+        OUT[1] = NE10_DIV_TW81(SCRATCH[3]); \
     } while (0)
 
 #define NE10_FFT_R2C_CC_CC(OUT,IN) \

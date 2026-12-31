@@ -50,7 +50,9 @@ typedef struct
     u8 u8VideoContrast;
     u8 u8VideoSaturation;
 
-    u8 u8Brightness;
+    u8 u8BrightnessR;
+    u8 u8BrightnessG;
+    u8 u8BrightnessB;
 
 #if ( ENABLE_CBCR )
     u8 u8VideoCb;
@@ -931,6 +933,9 @@ void SetVideoSatHueMatrix(u8 u8Id)
 
     g_tColorCfg[u8Id].sVideoSatHueMatrix[1][1] = 1024;
     g_tColorCfg[u8Id].sVideoSatHueMatrix[0][1] = g_tColorCfg[u8Id].sVideoSatHueMatrix[1][0] = g_tColorCfg[u8Id].sVideoSatHueMatrix[1][2] = g_tColorCfg[u8Id].sVideoSatHueMatrix[2][1] = 0;
+
+    W2BYTEMSK(REG_DISP_MOPG_BK1_0F_L, (u16)g_tColorCfg[u8Id].u8VideoHue << 8, 0xFF00);
+    W2BYTEMSK(REG_DISP_MOPG_BK1_1F_L, (u16)g_tColorCfg[u8Id].u8VideoSaturation << 8, 0xFF00);
 }
 
 void SetVideoContrastMatrix(u8 u8Id)
@@ -942,6 +947,11 @@ void SetVideoContrastMatrix(u8 u8Id)
     g_tColorCfg[u8Id].sVideoContrastMatrix[0][0] = ( (u16)g_tColorCfg[u8Id].u8VideoRCon * (g_tColorCfg[u8Id].u8VideoContrast)) >> 4;
     g_tColorCfg[u8Id].sVideoContrastMatrix[1][1] = ( (u16)g_tColorCfg[u8Id].u8VideoGCon * (g_tColorCfg[u8Id].u8VideoContrast)) >> 4;
     g_tColorCfg[u8Id].sVideoContrastMatrix[2][2] = ( (u16)g_tColorCfg[u8Id].u8VideoBCon * (g_tColorCfg[u8Id].u8VideoContrast)) >> 4;
+
+    W2BYTEMSK(REG_DISP_MOPG_BK1_2F_L, (u16)g_tColorCfg[u8Id].u8VideoRCon << 8, 0xFF00);
+    W2BYTEMSK(REG_DISP_MOPG_BK1_3F_L, (u16)g_tColorCfg[u8Id].u8VideoGCon << 8, 0xFF00);
+    W2BYTEMSK(REG_DISP_MOPG_BK1_4F_L, (u16)g_tColorCfg[u8Id].u8VideoBCon << 8, 0xFF00);
+    W2BYTEMSK(REG_DISP_MOPG_BK1_5F_L, (u16)g_tColorCfg[u8Id].u8VideoContrast << 8, 0xFF00);
 }
 
 void WriteColorMatrix( u8 u8Id, s16* psMatrix )
@@ -1084,19 +1094,19 @@ void SetBrightnessEn(u8 u8Id, bool bEn)
 }
 
 
-void SetBrightness(u8 u8Id, u8 u8Brightness)
+void SetBrightness(u8 u8Id, u8 u8BrightnessR, u8 u8BrightnessG, u8 u8BrightnessB)
 {
     if(u8Id == 0)
     {
-        W2BYTEMSK(REG_DISP_TOP_OP2_3A_L, ((u16)u8Brightness) << 0, 0x00FF);
-        W2BYTEMSK(REG_DISP_TOP_OP2_3A_L, ((u16)u8Brightness) << 8, 0xFF00);
-        W2BYTEMSK(REG_DISP_TOP_OP2_3B_L, ((u16)u8Brightness) << 0, 0x00FF);
+        W2BYTEMSK(REG_DISP_TOP_OP2_3A_L, ((u16)u8BrightnessR) << 0, 0x00FF);
+        W2BYTEMSK(REG_DISP_TOP_OP2_3A_L, ((u16)u8BrightnessG) << 8, 0xFF00);
+        W2BYTEMSK(REG_DISP_TOP_OP2_3B_L, ((u16)u8BrightnessB) << 0, 0x00FF);
     }
     else
     {
-        W2BYTEMSK(REG_DISP_TOP_OP2_46_L, ((u16)u8Brightness) << 0, 0x00FF);
-        W2BYTEMSK(REG_DISP_TOP_OP2_46_L, ((u16)u8Brightness) << 8, 0xFF00);
-        W2BYTEMSK(REG_DISP_TOP_OP2_47_L, ((u16)u8Brightness) << 0, 0x00FF);
+        W2BYTEMSK(REG_DISP_TOP_OP2_46_L, ((u16)u8BrightnessR) << 0, 0x00FF);
+        W2BYTEMSK(REG_DISP_TOP_OP2_46_L, ((u16)u8BrightnessG) << 8, 0xFF00);
+        W2BYTEMSK(REG_DISP_TOP_OP2_47_L, ((u16)u8BrightnessB) << 0, 0x00FF);
     }
 }
 
@@ -1107,6 +1117,12 @@ void HalDispColorInitVar(void)
 {
     // For video
     u8 i;
+    static bool bInit = 0;
+
+    if(bInit)
+    {
+        return;
+    }
 
     for(i=0; i<2; i++)
     {
@@ -1121,7 +1137,9 @@ void HalDispColorInitVar(void)
 #endif
         g_tColorCfg[i].u8VideoHue = 50;
 
-        g_tColorCfg[i].u8Brightness = 0x80;
+        g_tColorCfg[i].u8BrightnessR = 0x80;
+        g_tColorCfg[i].u8BrightnessG = 0x80;
+        g_tColorCfg[i].u8BrightnessB = 0x80;
 
         g_tColorCfg[i].sVideoSatHueMatrix[0][0] = g_tColorCfg[i].sVideoSatHueMatrix[1][1] = g_tColorCfg[i].sVideoSatHueMatrix[2][2] = 1024;
         g_tColorCfg[i].sVideoSatHueMatrix[0][1] = g_tColorCfg[i].sVideoSatHueMatrix[1][0] = g_tColorCfg[i].sVideoSatHueMatrix[2][0] =
@@ -1158,6 +1176,8 @@ void HalDispColorInitVar(void)
 
         g_tColorCfg[i].u8ACEConfig = 0;
     }
+
+    bInit = 1;
 }
 
 
@@ -1232,13 +1252,15 @@ void HalDispColorSeletYuvToRgbMatrix(u8 u8Id, HalDispColorYuvToRgbMatrixType_e e
         g_tColorCfg[u8Id].sYuvToRGBMatrix[2][0], g_tColorCfg[u8Id].sYuvToRGBMatrix[2][1], g_tColorCfg[u8Id].sYuvToRGBMatrix[2][2]);
 }
 
-void HalDispColorAdjustBrightness( u8 u8Id, u8 u8Brightness)
+void HalDispColorAdjustBrightness( u8 u8Id, u8 u8BrightnessR, u8 u8BrightnessG, u8 u8BrightnessB)
 {
-    DISP_DBG(DISP_DBG_LEVEL_COLOR, "%s %d Id:%d, Brightness=%d\n", __FUNCTION__, __LINE__, u8Id, u8Brightness);
-    g_tColorCfg[u8Id].u8Brightness = u8Brightness;
+    DISP_DBG(DISP_DBG_LEVEL_COLOR, "%s %d Id:%d, Brightness=%d %d %d\n", __FUNCTION__, __LINE__, u8Id, u8BrightnessR, u8BrightnessG, u8BrightnessB);
+    g_tColorCfg[u8Id].u8BrightnessR = u8BrightnessR;
+    g_tColorCfg[u8Id].u8BrightnessG = u8BrightnessG;
+    g_tColorCfg[u8Id].u8BrightnessB = u8BrightnessB;
 
     SetBrightnessEn(u8Id, 1);
-    SetBrightness(u8Id, u8Brightness);
+    SetBrightness(u8Id, u8BrightnessR, u8BrightnessG, u8BrightnessB);
 }
 
 void HalDispColorAdjustHCS( u8 u8Id, u8 u8Hue, u8  u8Saturation, u8  u8Contrast )

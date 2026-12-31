@@ -13,6 +13,7 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
 */
 #include "drv_rgn_common.h"
 #include "mhal_rgn.h"
+#include "hal_rgn_common.h"
 
 EXPORT_SYMBOL(MHAL_RGN_SetupCmdQ);
 EXPORT_SYMBOL(MHAL_RGN_CoverInit);
@@ -45,3 +46,6 @@ EXPORT_SYMBOL(MHAL_RGN_GopSetAlphaZeroOpaque);
 EXPORT_SYMBOL(MHAL_RGN_GetChipCapability);
 EXPORT_SYMBOL(MHAL_RGN_GopSetMirFlip);
 EXPORT_SYMBOL(MHAL_RGN_GopSetVideoTimingInfo);
+EXPORT_SYMBOL(HalRgnRead2Byte);
+EXPORT_SYMBOL(HalRgnWrite2Byte);
+EXPORT_SYMBOL(HalRgnWrite2ByteMsk);

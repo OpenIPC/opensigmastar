@@ -27,36 +27,52 @@
 #include "cam_os_wrapper.h"
 #include "cam_os_util_bitmap.h"
 
+#ifdef CAM_OS_API_2019
+#define IDR_ENTRY_NUM   0x10000
+#else
 #define IDR_ENTRY_NUM   0x4000
+#endif
 
 typedef struct
 {
     void **ppEntryPtr;
     unsigned long *pBitmap;
+#ifndef CAM_OS_API_2019
     unsigned long entry_num;
+#endif
 } CamOsInformalIdr_t, *pCamOsInformalIdr;
 
+#ifdef CAM_OS_API_2019
+#define IDR_ENTRIES(p)  IDR_ENTRY_NUM
+
+CamOsRet_e _CamOsIdrInit(CamOsIdr_t *ptIdr)
+#else
+#define IDR_ENTRIES(p)  ((p)->entry_num)
+
 CamOsRet_e _CamOsIdrInit(CamOsIdr_t *ptIdr, u32 nEntryNum)
+#endif
 {
     CamOsRet_e eRet = CAM_OS_OK;
     CamOsInformalIdr_t *pInformalIdr = (CamOsInformalIdr_t *)ptIdr;
 
     if (pInformalIdr)
     {
+#ifndef CAM_OS_API_2019
         pInformalIdr->entry_num = (nEntryNum)? nEntryNum : IDR_ENTRY_NUM;
+#endif
 
-        if (NULL == (pInformalIdr->ppEntryPtr = CamOsMemAlloc(sizeof(void *)*pInformalIdr->entry_num)))
+        if (NULL == (pInformalIdr->ppEntryPtr = CamOsMemAlloc(sizeof(void *)*IDR_ENTRIES(pInformalIdr))))
             eRet = CAM_OS_ALLOCMEM_FAIL;
 
-        if (NULL == (pInformalIdr->pBitmap = CamOsMemAlloc(sizeof(unsigned long)*CAM_OS_BITS_TO_LONGS(pInformalIdr->entry_num))))
+        if (NULL == (pInformalIdr->pBitmap = CamOsMemAlloc(sizeof(unsigned long)*CAM_OS_BITS_TO_LONGS(IDR_ENTRIES(pInformalIdr)))))
         {
             CamOsMemRelease(pInformalIdr->ppEntryPtr);
             pInformalIdr->ppEntryPtr = NULL;
             eRet = CAM_OS_ALLOCMEM_FAIL;
         }
 
-        memset(pInformalIdr->ppEntryPtr, 0, sizeof(void *)*pInformalIdr->entry_num);
-        memset(pInformalIdr->pBitmap, 0, sizeof(unsigned long)*CAM_OS_BITS_TO_LONGS(pInformalIdr->entry_num));
+        memset(pInformalIdr->ppEntryPtr, 0, sizeof(void *)*IDR_ENTRIES(pInformalIdr));
+        memset(pInformalIdr->pBitmap, 0, sizeof(unsigned long)*CAM_OS_BITS_TO_LONGS(IDR_ENTRIES(pInformalIdr)));
     }
     else
         eRet = CAM_OS_PARAM_ERR;
@@ -86,9 +102,9 @@ s32 _CamOsIdrAlloc(CamOsIdr_t *ptIdr, void *pDataPtr, s32 nStart, s32 nEnd)
     if (pInformalIdr && pDataPtr && pInformalIdr->ppEntryPtr)
     {
         if (nEnd < nStart || nEnd == 0)
-            nEnd = pInformalIdr->entry_num - 1;
+            nEnd = IDR_ENTRIES(pInformalIdr) - 1;
 
-        nEmptyID = CAM_OS_FIND_NEXT_ZERO_BIT(pInformalIdr->pBitmap, pInformalIdr->entry_num, nStart);
+        nEmptyID = CAM_OS_FIND_NEXT_ZERO_BIT(pInformalIdr->pBitmap, IDR_ENTRIES(pInformalIdr), nStart);
 
         if (nEmptyID < nStart || nEmptyID > nEnd)
             nEmptyID = -1;

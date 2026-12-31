@@ -4,17 +4,27 @@
 #include "bf_internal.h"
 
 #define BF_MAGIC           0x30513057
+#ifdef BF_NO_VAD
+#define BF_BUFFER_SIZE     0x17f5c
+#define BF_ENHANCER        0x74a4
+#define BF_OVERLAP         0x17754
+#define SILENCE_ENERGY     1e-10f
+#else
 #define BF_BUFFER_SIZE     0x3050c
-#define SAMPLE_RANGE       32767.0f
+#define BF_ENHANCER        0x1f628
+#define BF_OVERLAP         0x2f8d8
 #define SILENCE_ENERGY     1e-6f
+#endif
+#define SAMPLE_RANGE       32767.0f
 #define SAME_ANGLE         (-0x8000)
 #define NOISE_GATE_MIN     (-80)
 #define SUPPRESSION_MAX    30
 #define VAD_VOTE_FRAMES    100
+#define COVARIANCE_COUNT   128
 
 _Static_assert(sizeof(struct bf_object) == BF_BUFFER_SIZE, "size of the BF object");
-_Static_assert(offsetof(struct bf_object, enhancer) == 0x1f628, "offset of the enhancer");
-_Static_assert(offsetof(struct bf_object, overlap) == 0x2f8d8, "offset of the overlap");
+_Static_assert(offsetof(struct bf_object, enhancer) == BF_ENHANCER, "offset of the enhancer");
+_Static_assert(offsetof(struct bf_object, overlap) == BF_OVERLAP, "offset of the overlap");
 
 static const int16_t gate_level[1 - NOISE_GATE_MIN] = {
     32767, 29203, 26027, 23197, 20674, 18426, 16422, 14636, 13044, 11626, 10361, 9234, 8230, 7335, 6537, 5826, 5193,
@@ -72,6 +82,7 @@ static int check_parameters(const AudioBfInit *init)
     return 0;
 }
 
+#ifndef BF_NO_VAD
 static void start_vad(struct bf_object *bf)
 {
     VadInit   init   = {bf->point_number, 1, bf->sample_rate};
@@ -79,6 +90,7 @@ static void start_vad(struct bf_object *bf)
 
     IaaVad_Config(IaaVad_Init((char *)bf->vad, &init), &config);
 }
+#endif
 
 static BF_HANDLE start(struct bf_object *bf, const AudioBfInit *init)
 {
@@ -90,7 +102,9 @@ static BF_HANDLE start(struct bf_object *bf, const AudioBfInit *init)
     bf->sample_rate      = init->sample_rate;
     bf->distance         = (float)init->mic_distance / 100.0f;
     bf->channel          = init->channel;
+#ifndef BF_NO_VAD
     bf->magic            = BF_MAGIC;
+#endif
     bf->fft.points       = BF_WINDOW;
     bf->noise_gate_dbfs  = NOISE_GATE_MIN;
     bf->noise_gate       = get_gate_level(NOISE_GATE_MIN);
@@ -103,7 +117,9 @@ static BF_HANDLE start(struct bf_object *bf, const AudioBfInit *init)
         e->high_bin = BF_BINS;
     e->speech_low_bin  = get_bin(500.0, init->sample_rate);
     e->speech_high_bin = get_bin(3500.0, init->sample_rate);
+#ifndef BF_NO_VAD
     start_vad(bf);
+#endif
     bf->fft.tables = (ne10_fft_r2c_cfg_float32_t)(bf + 1);
     if (fft_init(&bf->fft))
     {
@@ -114,8 +130,10 @@ static BF_HANDLE start(struct bf_object *bf, const AudioBfInit *init)
     {
         e->clean[i]             = 1.0f;
         bf->ones[i]             = 1.0f;
+#ifndef BF_NO_VAD
         bf->covariance[i][0][0] = 1.0f;
         bf->covariance[i][3][0] = 1.0f;
+#endif
     }
     for (i = 0; i < BF_WINDOW / 2; i++)
     {
@@ -203,11 +221,13 @@ BF_HANDLE IaaBf_Config(BF_HANDLE handle, AudioBfConfig *bf_config)
     }
     if (bf_config->noise_gate_dbfs < NOISE_GATE_MIN)
         bf_config->noise_gate_dbfs = NOISE_GATE_MIN;
+#ifndef BF_NO_VAD
     if (bf->magic != BF_MAGIC)
     {
         ALGO_ERR(" [BF]The handle pointer seems invalid in %s \t", __func__);
         return NULL;
     }
+#endif
     bf->temperature          = bf_config->temperature;
     bf->noise_gate_dbfs      = bf_config->noise_gate_dbfs;
     bf->noise_gate           = get_gate_level(bf_config->noise_gate_dbfs);
@@ -227,11 +247,13 @@ int IaaBf_Get_Config(BF_HANDLE handle, AudioBfConfig *bf_config)
         ALGO_ERR("[BF] The handle or configuration parameter is NULL!!");
         return -1;
     }
+#ifndef BF_NO_VAD
     if (bf->magic != BF_MAGIC)
     {
         ALGO_ERR(" [BF]The handle pointer seems invalid in %s \t", __func__);
         return -1;
     }
+#endif
     bf_config->temperature     = bf->temperature;
     bf_config->noise_gate_dbfs = bf->noise_gate_dbfs;
     return 0;
@@ -322,6 +344,58 @@ static void analyse_output(struct bf_object *bf, const int16_t *samples)
     memcpy(e->spectrum, bf->work, sizeof(e->spectrum));
 }
 
+#ifdef BF_NO_VAD
+static float measure_history(const struct bf_object *bf)
+{
+    float energy = 0.0f;
+    int   i;
+
+    for (i = 0; i < BF_WINDOW; i++)
+        energy += bf->history[0][i] * bf->history[0][i];
+    return energy;
+}
+
+int IaaBf_Run(BF_HANDLE handle, short *microphone_input, int *steering_angle)
+{
+    struct bf_object *bf = handle;
+    float             energy;
+
+    if (!bf || !steering_angle)
+    {
+        ALGO_ERR(" [BF]The input pointer is NULL\t");
+        return -1;
+    }
+    if (*steering_angle != SAME_ANGLE)
+        bf->steering = (float)*steering_angle;
+    bf->delay = bf->steering / (float)bf->sample_rate;
+    bf->frames++;
+    if (!microphone_input)
+    {
+        ALGO_ERR(" [SSL]The microphone_input is NULL\t");
+        return measure_history(bf) >= SILENCE_ENERGY ? -1 : 0;
+    }
+    energy = push_audio(bf, microphone_input);
+    if (!(energy >= SILENCE_ENERGY))
+        return 0;
+    analyse(bf);
+    if (sqrtf(energy / BF_WINDOW) < (float)bf->noise_gate || bf->covariance_count <= COVARIANCE_COUNT)
+    {
+        bf->covariance_count++;
+        bf_update_covariance(bf);
+    }
+    bf_update_weights(bf);
+    bf_combine(bf);
+    synthesise(bf, bf->output, 1.0f, SAMPLE_RANGE);
+    overlap_add(bf->work, bf->overlap, bf->output_gain, microphone_input);
+    if (bf->covariance_count > COVARIANCE_COUNT)
+        bf->covariance_count = 1;
+    analyse_output(bf, microphone_input);
+    bf_enhance(bf);
+    synthesise(bf, bf->enhancer.output, bf->enhancer.window_norm, 1.0f);
+    overlap_add(bf->work, bf->enhanced_overlap, bf->output_gain, microphone_input);
+    return 0;
+}
+#else
 int IaaBf_Run(BF_HANDLE handle, short *microphone_input, int *steering_angle)
 {
     struct bf_object *bf = handle;
@@ -364,6 +438,7 @@ int IaaBf_Run(BF_HANDLE handle, short *microphone_input, int *steering_angle)
     overlap_add(bf->work, bf->enhanced_overlap, active == 1 ? 1.0f : bf->output_gain, microphone_input);
     return 0;
 }
+#endif
 
 int IaaBf_Free(BF_HANDLE handle)
 {

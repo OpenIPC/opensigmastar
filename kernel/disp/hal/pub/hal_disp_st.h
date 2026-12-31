@@ -33,6 +33,7 @@ typedef enum
     E_HAL_DISP_QUERY_RET_CFGERR,
     E_HAL_DISP_QUERY_RET_NOTSUPPORT,
     E_HAL_DISP_QUERY_RET_NONEED,
+    E_HAL_DISP_QUERY_RET_IMPLICIT_ERR,
 }HalDispQueryRet_e;
 
 
@@ -53,6 +54,7 @@ typedef enum
     E_HAL_DISP_QUERY_DEVICE_GAMMA_PARAM,
     E_HAL_DISP_QUERY_DEVICE_TIME_ZONE,
     E_HAL_DISP_QUERY_DEVICE_DISPLAY_INFO,
+    E_HAL_DISP_QUERY_DEVICE_TIME_ZONE_CFG,
     E_HAL_DISP_QUERY_VIDEOLAYER_INIT,
     E_HAL_DISP_QUERY_VIDEOLAYER_ENABLE,
     E_HAL_DISP_QUERY_VIDEOLAYER_BIND,
@@ -74,6 +76,10 @@ typedef enum
     E_HAL_DISP_QUERY_INPUTPORT_CROP,
     E_HAL_DISP_QUERY_CLK_SET,
     E_HAL_DISP_QUERY_CLK_GET,
+    E_HAL_DISP_QUERY_PQ_SET,
+    E_HAL_DISP_QUERY_PQ_GET,
+    E_HAL_DISP_QUERY_DRVTURNING_SET,
+    E_HAL_DISP_QUERY_DRVTURNING_GET,
     E_HAL_DISP_QUERY_MAX,
 }HalDispQueryType_e;
 
@@ -202,7 +208,9 @@ typedef enum
 typedef enum
 {
     E_HAL_DISP_PICTURE_CONTRAST = 0,
-    E_HAL_DISP_PICTURE_BRIGHTNESS,
+    E_HAL_DISP_PICTURE_R_BRIGHTNESS,
+    E_HAL_DISP_PICTURE_G_BRIGHTNESS,
+    E_HAL_DISP_PICTURE_B_BRIGHTNESS,
     E_HAL_DISP_PICTURE_SATURATION,
     E_HAL_DISP_PICTURE_SHARPNESS,
     E_HAL_DISP_PICTURE_HUE,
@@ -251,6 +259,11 @@ typedef struct
 
     u16 u16SscStep;
     u16 u16SscSpan;
+
+    u32 u32VSyncPeriod;         /* in us */
+    u32 u32VBackPorchPeriod;
+    u32 u32VActivePeriod;
+    u32 u32VFrontPorchPeriod;
 }HalDispDeviceTimingConfig_t;
 
 typedef struct
@@ -407,6 +420,17 @@ typedef struct
 
 typedef struct
 {
+    u16 u16InvalidArea[5];   /* percent of each zone, indexed by HalDispTimeZoneType_e */
+} HalDispTimeZoneConfig_t;
+
+typedef struct
+{
+    u32 u32IrqFlags;
+    u64 u64TimeStamp[4];     /* vsync start, vsync end, vde start, vde end */
+} HalDispIrqTimeZoneStatus_t;
+
+typedef struct
+{
     u16 u16Htotal;
     u16 u16Vtotal;
     u16 u16HdeStart;
@@ -427,6 +451,20 @@ typedef struct
     u16 u16OSD_100;
 }HalDispPictureNonLinearCurveType_t;
 
+typedef struct
+{
+    u16 u16Hue;
+    u16 u16Saturation;
+    u16 u16RGain;
+    u16 u16GGain;
+    u16 u16BGain;
+    u16 u16Contrast;
+    u16 u16BrightnessR;
+    u16 u16BrightnessG;
+    u16 u16BrightnessB;
+    u16 u16Sharpness;
+}HalDispPictureConfig_t;
+
 
 typedef struct
 {
@@ -441,5 +479,18 @@ typedef struct
     u32  u32Rate[HAL_DISP_CLK_NUM];
     u32  u32Num;
 } HalDispClkConfig_t;
+
+typedef enum
+{
+    E_HAL_DISP_DRV_TURNING_RGB = 0,
+    E_HAL_DISP_DRV_TRUNING_NUM,
+}HalDispDrvTruningType_e;
+
+typedef struct
+{
+    HalDispDrvTruningType_e enType;
+    u16 u16Trim[3];
+}HalDispDrvTurningConfig_t;
+
 #endif
 
