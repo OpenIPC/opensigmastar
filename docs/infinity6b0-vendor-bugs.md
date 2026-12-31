@@ -207,6 +207,7 @@ One entry can cover several functions with the same fault.
 
 | File | Function | Problem | Evidence |
 |---|---|---|---|
+| `mi_sys/mi_sys_impl.c` | `_MI_SYS_IMPL_BindChannelPort` | `OnGetInputPortBindCapability` gets the private data of the output port's device; no callback uses it | read |
 | `mi_sys/mi_sys_buf_mgr.h` | `MI_SYS_TCOND_TIMED_WAIT` | macro: every wake-up restarts the full timeout, so a wait can take nearly twice as long as asked | read |
 | `mi_sys/mi_sys_impl.c` | `mi_sys_outputtaskinfo_cachep` | the output task cache is created under the name of the input task cache | read |
 | `mi_sys/mi_sys_impl.c` | `mi_sys_internal_main_worker_thread` | the warning at line 10286 has four conversions and three arguments | read |

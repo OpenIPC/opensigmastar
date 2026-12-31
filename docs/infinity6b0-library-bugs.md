@@ -16,7 +16,7 @@ Severity:
   leaks on error paths (1: seen when SigmaStar's code ran)
 - 4-6: rare settings and error paths, messages, limits, dead code
 
-Fixed: 61 (severity 1: 12, severity 2: 17, severity 3: 23, severity 4: 9). Kept: 92 (severity 2: 14, severity 3: 20, severity 4: 43, severity 5: 11, severity 6: 4).
+Fixed: 69 (severity 1: 14, severity 2: 22, severity 3: 24, severity 4: 9). Kept: 90 (severity 2: 11, severity 3: 20, severity 4: 44, severity 5: 11, severity 6: 4).
 
 ## Fixed
 
@@ -82,7 +82,15 @@ Fixed: 61 (severity 1: 12, severity 2: 17, severity 3: 23, severity 4: 9). Kept:
 | 2 | AED_LINUX with APC_LINUX | loading both | both export `IaaApc_...` and `IaaAgc_...` with different frame sizes, and the library loaded second used those of the first. Ours calls its own |
 | 2 | SRC_LINUX | `IaaSrc_Init` | crashed on a wrong mode; ours returns NULL |
 | 2 | ispalgo | setting an exposure table | a table with an F-number of 0 divided by zero and ended the program; ours refuses it, like a gain of 0 |
-| 2 | cus3a | start of exposure and white balance | without a tuning file both were started with a NULL handle, and reading their parameters crashed the program; ours prints a message and does not start them |
+| 2 | cus3a | start of exposure and white balance | without a tuning file both were started with a NULL handle, and reading their parameters crashed the program; ours prints a message and does not start them, and their settings give an error |
+| 1 | iqserver | `MI_IQSERVER_SetApi`, `MI_IQSERVER_GetApi`, `MI_IQSERVER_DownloadFile` | the number of parameters, their offsets and the size came from the request unchecked: a client could overwrite the stack and the 50 KB buffer of the ISP, end the program, or get other memory of the process as the answer. Such requests get an error now |
+| 2 | iqserver | custom command | the callback got the length the client declared, also when less was sent |
+| 2 | iqserver | `MI_IQSERVER_SetDataPath` | a path of more than 30 characters was written behind its 32-byte buffer |
+| 2 | iqserver | connections | a refused second client could take over the socket number of the first; a client that closed early could end the program (SIGPIPE); a failed thread start locked all clients out |
+| 3 | iqserver | `MI_IQSERVER_Open` | did not start again after `MI_IQSERVER_Close` |
+| 2 | ipu | `MI_IPU_CreateDevice` | a firmware file of more than 6 MB was read behind its buffer |
+| 2 | ipu | `MI_IPU_CreateCHN` | a model with more than 16 inputs or outputs was written behind the tables |
+| 1 | ive | most operations | a missing image crashed the program; they return an error now |
 
 ## Kept
 
@@ -106,14 +114,12 @@ Fixed: 61 (severity 1: 12, severity 2: 17, severity 3: 23, severity 4: 9). Kept:
 | 4 | vdf | `MI_VDF_SetChnAttr` | reports success when the algorithm library refused the parameters |
 | 4 | vdf | detection | the functions of the detection libraries are weak symbols and are called without a check: a program that is not linked with the library crashes when it enables the feature |
 | 3 | isp | `MI_ISP_CUS3A_SetAECropSize`, `MI_ISP_CUS3A_SetAWBCropSize` | copy 12 bytes from a structure of 8 |
-| 2 | iqserver | `MI_IQSERVER_SetApi`, `MI_IQSERVER_UploadFile`, `MI_IQSERVER_DownloadFile` | the number of parameters and their offsets come from the request and are not checked: more than 6 overflow the stack, and the copy reads outside the request |
-| 2 | iqserver | `MI_IQSERVER_SetApi` | some malformed requests never end. Seen with SigmaStar's code |
-| 2 | iqserver | `MI_IQSERVER_GetApi` | the number of parameters comes from the request and is not checked: some commands read their values up to 256 KB behind the request, and the answer to one of them sends up to 256 KB from a buffer of 50 KB, so the client gets other memory of the process |
 | 2 | iqserver | port 9876 | has no authentication: whoever reaches it can change the picture settings, read pictures and send the requests above. Start it only on a trusted network |
 | 2 | iqserver | command size | the size in the header of a request is not limited, and that much memory is allocated |
 | 4 | iqserver | connections | one client at a time and no time limit for a silent one, so it keeps all others out |
 | 5 | cus3a | `CUS3A_Init` | sets the priority of the thread also when it could not be created |
 | 5 | cus3a | focus, white balance | a wrong structure size is written into the `Size` field: that of a pointer, or of the exposure result |
+| 4 | ispalgo | `pAE_CalApexAuto2` | towards the lower entry of the exposure table, the gain steps use the distances to the wrong entry: wrong steps, only with a table of more than one F-number (motorised iris) |
 | 2 | cus3a | adapters and buffers | the results of `calloc` and `malloc` are not checked |
 | 3 | cus3a | focus | `run` is called with the private data of the white balance |
 | 3 | cus3a | white balance | the pointer to the short exposure statistics includes their 8-byte header |
