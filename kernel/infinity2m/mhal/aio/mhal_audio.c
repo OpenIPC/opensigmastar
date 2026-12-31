@@ -54,9 +54,9 @@ MS_S32 MHAL_AUDIO_DmaSineGenIn(MHAL_AUDIO_AiDev_e AinDevId, MHAL_AUDIO_SineGenCf
 
 static CamOsMutex_t _gtAudInitMutex;
 
-static MHAL_AUDIO_PcmCfg_t _astOutPcmCfg[2];
+static MHAL_AUDIO_PcmCfg_t _astOutPcmCfg[4];
 
-static MHAL_AUDIO_PcmCfg_t _astInPcmCfg[5];
+static MHAL_AUDIO_PcmCfg_t _astInPcmCfg[6];
 
 static MS_S16 _gnInitialed;
 
