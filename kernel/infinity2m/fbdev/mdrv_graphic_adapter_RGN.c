@@ -353,7 +353,7 @@ void sstar_FB_EndTransaction(MS_U8 u8Gop)
     if (!pDevCtx)
         return;
     _vsync = atomic_read(&vsync);
-    wait_event(wq_vsync, atomic_read(&vsync) > _vsync);
+    wait_event_killable(wq_vsync, atomic_read(&vsync) > _vsync);
 }
 
 void sstar_FB_WaitForVsync(void)
@@ -365,7 +365,7 @@ void sstar_FB_WaitForVsync(void)
     if (pDevCtx)
     {
         _vsync = atomic_read(&vsync);
-        wait_event(wq_vsync, atomic_read(&vsync) > _vsync);
+        wait_event_killable(wq_vsync, atomic_read(&vsync) > _vsync);
     }
 }
 
