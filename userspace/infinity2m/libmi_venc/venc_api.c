@@ -41,9 +41,11 @@ typedef struct MI_VENC_CustomMap_s
     CamOsMutex_t stMutex;
 } MI_VENC_CustomMap_t;
 
-static _MI_VENC_UsrChnInfo_t _astUsrChnInfo[16];
-static MI_VENC_CustomMap_t _astCustomMap[16];
-static _MI_VENC_HistoStaticInfo_t _astFrameHistoStaticInfo[16];
+#define VENC_CHN_NUM 16
+
+static _MI_VENC_UsrChnInfo_t _astUsrChnInfo[VENC_CHN_NUM];
+static MI_VENC_CustomMap_t _astCustomMap[VENC_CHN_NUM];
+static _MI_VENC_HistoStaticInfo_t _astFrameHistoStaticInfo[VENC_CHN_NUM];
 
 MI_MODULE_DEFINE()
 
@@ -93,6 +95,10 @@ MI_S32 MI_VENC_CreateChn(MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr)
     MI_S32 s32Ret = MI_ERR_VENC_UNDEFINED;
     MI_VENC_CreateChn_t stCreateChn;
 
+    if (VeChn < 0 || VeChn >= VENC_CHN_NUM)
+    {
+        return MI_ERR_VENC_INVALID_CHNID;
+    }
     CamOsMutexInit(&_astCustomMap[VeChn].stMutex);
     CamOsMutexInit(&_astFrameHistoStaticInfo[VeChn].stMutex);
     CamOsMutexInit(&_astUsrChnInfo[VeChn].stMutex);
@@ -118,6 +124,10 @@ MI_S32 MI_VENC_DupChn(MI_VENC_CHN VeChn)
 {
     MI_S32 s32Ret = MI_SUCCESS;
 
+    if (VeChn < 0 || VeChn >= VENC_CHN_NUM)
+    {
+        return MI_ERR_VENC_INVALID_CHNID;
+    }
     if (s32Ret == MI_SUCCESS)
     {
         _astUsrChnInfo[VeChn].stRingPoolInfo.hHandle = 0;
@@ -135,6 +145,10 @@ MI_S32 MI_VENC_FreeCustomMap(MI_VENC_CHN VeChn)
     MI_S32 s32CustMapIdx = 0;
     MI_VENC_CHN stFreeCustMap;
 
+    if (VeChn < 0 || VeChn >= VENC_CHN_NUM)
+    {
+        return MI_ERR_VENC_INVALID_CHNID;
+    }
     CamOsMutexLock(&_astCustomMap[VeChn].stMutex);
     for (s32CustMapIdx = 0; s32CustMapIdx <= 1; s32CustMapIdx++)
     {
@@ -163,6 +177,10 @@ MI_S32 MI_VENC_DestroyChn(MI_VENC_CHN VeChn)
     MI_S32 s32Ret = MI_ERR_VENC_UNDEFINED;
     MI_VENC_CHN stDestroyChn = 0;
 
+    if (VeChn < 0 || VeChn >= VENC_CHN_NUM)
+    {
+        return MI_ERR_VENC_INVALID_CHNID;
+    }
     stDestroyChn = VeChn;
     MI_VENC_FreeCustomMap(VeChn);
     CamOsMutexLock(&_astUsrChnInfo[VeChn].stMutex);
@@ -637,7 +655,7 @@ MI_S32 MI_VENC_ReleaseStream(MI_VENC_CHN VeChn, MI_VENC_Stream_t *pstStream)
     MI_VENC_ReleaseStream_t stReleaseStream;
     MI_U32 u32PackIdx = 0;
 
-    if (VeChn < 0 || VeChn > 15)
+    if (VeChn < 0 || VeChn >= VENC_CHN_NUM)
     {
         return MI_ERR_VENC_INVALID_CHNID;
     }
@@ -1662,6 +1680,10 @@ MI_S32 MI_VENC_AllocCustomMap(MI_VENC_CHN VeChn, MI_PHY *pPhyAddr, void **ppCpuA
     MI_S32 s32Ret = MI_ERR_VENC_UNDEFINED;
     MI_VENC_GetRuntimeRes_t stGetRuntimeRes;
 
+    if (VeChn < 0 || VeChn >= VENC_CHN_NUM)
+    {
+        return MI_ERR_VENC_INVALID_CHNID;
+    }
     CamOsMutexLock(&_astCustomMap[VeChn].stMutex);
     if (_astCustomMap[VeChn].bAvailable[0] == 0 && _astCustomMap[VeChn].bAvailable[1] == 0)
     {
@@ -1727,6 +1749,10 @@ MI_S32 MI_VENC_ApplyCustomMap(MI_VENC_CHN VeChn, MI_PHY PhyAddr)
     MI_S32 s32Ret = MI_ERR_VENC_UNDEFINED;
     MI_VENC_ApplyCustomMap_t stApplyCustomMap;
 
+    if (VeChn < 0 || VeChn >= VENC_CHN_NUM)
+    {
+        return MI_ERR_VENC_INVALID_CHNID;
+    }
     memset(&stApplyCustomMap, 0, sizeof(MI_VENC_ApplyCustomMap_t));
     stApplyCustomMap.VeChn = VeChn;
     stApplyCustomMap.stApplyMap.phyAddr = PhyAddr;
@@ -1771,6 +1797,10 @@ MI_S32 MI_VENC_GetLastHistoStaticInfo(MI_VENC_CHN VeChn, MI_VENC_FrameHistoStati
     MI_S32 s32Ret = MI_ERR_VENC_UNDEFINED;
     MI_VENC_GetLastHistoStaticInfo_t stGetLastHistoStaticInfo;
 
+    if (VeChn < 0 || VeChn >= VENC_CHN_NUM)
+    {
+        return MI_ERR_VENC_INVALID_CHNID;
+    }
     if (ppFrmHistoStaticInfo == NULL)
     {
         return MI_ERR_VENC_NULL_PTR;
@@ -1809,6 +1839,10 @@ MI_S32 MI_VENC_SetAdvCustRcAttr(MI_VENC_CHN VeChn, MI_VENC_AdvCustRcAttr_t *pstA
     MI_U32 u32CustMapIndex = 0;
     MI_VENC_SetAdvCustRcAttr_t stSetAdvCustRcAttr;
 
+    if (VeChn < 0 || VeChn >= VENC_CHN_NUM)
+    {
+        return MI_ERR_VENC_INVALID_CHNID;
+    }
     if (pstAdvCustRcAttr == NULL)
     {
         return MI_ERR_VENC_NULL_PTR;
