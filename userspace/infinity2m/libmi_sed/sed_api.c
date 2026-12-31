@@ -24,6 +24,7 @@ typedef struct _MI_SED_ChnRes_s
     MI_BOOL bCreate;
     MI_BOOL bStart;
     MI_S32 s32TargetChn[8];
+    MI_U32 u32RoiMask[8]; /* the regions switched on at each target */
     MI_SED_DetectorAttr_t stAttr;
     MI_U8 u8RegionNum;
     MDOBJ_t stRegion[256];
@@ -429,7 +430,7 @@ static void _MI_SED_CheckAction(_MI_SED_ROIBox_t *pstROIBox,
     *pstOutROIBox = stFinishROIBox;
 }
 
-static void _MI_SED_SetVencParam(_MI_SED_ChnRes_t *pstChnRes, MI_S32 targetChn)
+static void _MI_SED_SetVencParam(_MI_SED_ChnRes_t *pstChnRes, MI_S32 targetChn, MI_U32 *pu32RoiMask)
 {
     MI_S32 s32Ret;
     MI_U32 i;
@@ -484,6 +485,14 @@ static void _MI_SED_SetVencParam(_MI_SED_ChnRes_t *pstChnRes, MI_S32 targetChn)
         if (pstChnRes->stRect[i].u32Width == 0)
         {
             stRoi.bEnable = 0;
+            if ((*pu32RoiMask & (1 << i)) != 0)
+            {
+                s32Ret = MI_VENC_SetRoiCfg(targetChn, &stRoi);
+                if (s32Ret == MI_SUCCESS)
+                {
+                    *pu32RoiMask &= ~(1 << i);
+                }
+            }
         }
         else
         {
@@ -491,6 +500,10 @@ static void _MI_SED_SetVencParam(_MI_SED_ChnRes_t *pstChnRes, MI_S32 targetChn)
             if (s32Ret != MI_SUCCESS)
             {
                 SED_ERR(653, "Set ROI error[0x%x]\n", s32Ret);
+            }
+            else
+            {
+                *pu32RoiMask |= 1 << i;
             }
             pstChnRes->u32RectCount = i + 1;
         }
@@ -666,7 +679,7 @@ void _MI_SED_WorkThread(void *arg)
                 {
                     continue;
                 }
-                _MI_SED_SetVencParam(pstChnRes, pstChnRes->s32TargetChn[i]);
+                _MI_SED_SetVencParam(pstChnRes, pstChnRes->s32TargetChn[i], &pstChnRes->u32RoiMask[i]);
             }
         }
     }
@@ -974,6 +987,7 @@ MI_S32 MI_SED_AttachToVencChn(MI_SED_CHN SedChn, MI_SED_TARGET_CHN TargetChn)
     {
         if (pstChnRes->s32TargetChn[i] == -1)
         {
+            pstChnRes->u32RoiMask[i] = 0;
             pstChnRes->s32TargetChn[i] = TargetChn;
             return 0;
         }
