@@ -170,7 +170,13 @@ APC_HANDLE IaaApc_Reset(char *working_buffer, AudioProcessInit *init, AudioApcBu
     if (check_init(init))
         return NULL;
     ALGO_MSG("[APC] FFT mode: floating point mode\r");
+#ifdef SIGMASTAR_BUGS
+    if (start(apc, init, enable))
+        apc->magic &= ~0xffu;
+    return apc->initialised ? apc : NULL;
+#else
     return start(apc, init, enable);
+#endif
 }
 
 void IaaApc_Free(APC_HANDLE handle)

@@ -157,9 +157,74 @@ static int wanted_level(const struct apc_agc *agc, int rms)
 }
 
 #ifdef AGC_RATIO
+#ifdef AGC_FIXED_POINT
+static int32_t sqrt_q16(int32_t value)
+{
+    int     shift = 0;
+    int32_t estimate;
+
+    if (!value)
+        return 0;
+    for (; value > 0x3ffffff; value >>= 2)
+        shift++;
+    for (; value < 0x1000000; value *= 4)
+        shift--;
+    estimate = (int32_t)(0x1p21 / sqrt((double)((value + 0x8000) >> 16)));
+    if (value & 0xffff)
+    {
+        int32_t error = 0x600000 - multiply_q16((multiply_q16(value, estimate) + 16) >> 5, estimate);
+
+        if (error < 0)
+            error = 0;
+        estimate = (multiply_q16((error + 16) >> 5, estimate) + 16) >> 6;
+    }
+    else
+    {
+        estimate = (estimate + 16) >> 5;
+    }
+    value = multiply_q16(value, estimate);
+    return shift < 0 ? value >> -shift : value << shift;
+}
+
+static int integer_sqrt(int32_t value)
+{
+    int     shift = value ? 15 - __builtin_clz(value) : -17;
+    int32_t root  = sqrt_q16(shift < 0 ? (int32_t)((uint32_t)value << -shift) : value >> shift);
+
+    if (shift & 1)
+        root = multiply_q16(root, 0x16a0a);
+    shift = (shift - (shift & 1)) / 2;
+    return (shift < 0 ? root >> -shift : root << shift) >> 8;
+}
+
+static int64_t level_ratio(int wanted, int measured)
+{
+    int     zeros = measured ? __builtin_clz(measured) : 32;
+    int32_t reciprocal;
+
+    if (zeros - (wanted ? __builtin_clz(wanted) : 32) > 12)
+        return INT32_MAX >> 3;
+    if (measured < MEASURED_MIN)
+        return multiply_q16(wanted, INT32_MAX);
+    reciprocal = zeros < 22 ? measured >> (22 - zeros) : measured << (zeros - 22);
+    reciprocal = ((1 << 25) + reciprocal / 2) / reciprocal;
+    return multiply_q16(wanted, zeros < 15 ? reciprocal >> (15 - zeros) : reciprocal << (zeros - 15));
+}
+#else
+static int integer_sqrt(int32_t value)
+{
+    return (int)sqrt((double)value);
+}
+
+static int64_t level_ratio(int wanted, int measured)
+{
+    return measured < MEASURED_MIN ? (int64_t)wanted * INT32_MAX >> 16 : ((int64_t)wanted << 16) / measured;
+}
+#endif
+
 static int compare_levels(int wanted, int measured)
 {
-    int64_t ratio = measured < MEASURED_MIN ? (int64_t)wanted * INT32_MAX >> 16 : ((int64_t)wanted << 16) / measured;
+    int64_t ratio = level_ratio(wanted, measured);
 
     return ratio >= RATIO_RAISE ? 1 : ratio <= RATIO_LOWER ? -1 : 0;
 }
@@ -182,7 +247,7 @@ static int wanted_change(const struct apc_agc *agc, const int16_t *samples, int 
     *rms  = (int)(float)sqrt((double)((sum + power) / (2 * count)));
     if (*rms <= agc->gate_level)
         return 0;
-    return compare_levels(wanted_level(agc, *rms), (int)sqrt((double)power));
+    return compare_levels(wanted_level(agc, *rms), integer_sqrt(power));
 }
 #else
 static int measure_rms(const int16_t *samples, int count)

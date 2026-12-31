@@ -62,6 +62,9 @@ struct apc_leveller
     unsigned int   user_mode;
     unsigned int   samples;
     int            active;
+#ifdef SIGMASTAR_BUGS
+    int            block;
+#endif
     int16_t        history[APC_CHANNELS][2 * AGC_POINTS_MAX];
     float          tail[APC_CHANNELS][AGC_POINTS_MAX];
     struct apc_agc agc[APC_CHANNELS];

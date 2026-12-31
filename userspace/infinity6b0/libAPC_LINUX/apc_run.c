@@ -81,7 +81,11 @@ static void level_block(struct apc_object *apc, int channel, short *samples)
     int                  i;
 
     read_history(leveller->history[channel], points, samples, apc->init.channel);
+#ifdef SIGMASTAR_BUGS
+    IaaAgc_Run(agc, leveller->history[channel] + points + leveller->block * points * apc->init.channel);
+#else
     IaaAgc_Run(agc, leveller->history[channel] + points);
+#endif
     for (i = 0; i < 2 * points; i++)
         frame[i] = leveller->history[channel][i];
     apply_window(frame, points);
@@ -111,7 +115,12 @@ static void run_leveller(struct apc_object *apc, short *samples)
         leveller->active = 1;
     for (channel = 0; channel < apc->init.channel; channel++)
         for (block = 0; block < APC_POINTS / points; block++)
+        {
+#ifdef SIGMASTAR_BUGS
+            leveller->block = block;
+#endif
             level_block(apc, channel, samples + block * points * apc->init.channel + channel);
+        }
 }
 
 int IaaApc_Run(APC_HANDLE handle, short *samples)
