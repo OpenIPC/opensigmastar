@@ -103,7 +103,7 @@ before `MI_DEVICE_Register()`:
 | Where | What went wrong | Shown by |
 |---|---|---|
 | `MI_DEVICE_Ioctl` | empty entries of the command table were called (mi_ipu 0, 1, 4, 5, mi_disp 12): now `EIO` | QEMU (mi_disp) |
-| `MI_DEVICE_Ioctl` | failed copies from and to the program were ignored, a missing or short argument let the handler read a NULL pointer or behind the buffer: now `EFAULT`, and the handler always gets a cleared buffer of at least 4096 bytes (the largest structure has 2060) | QEMU |
+| `MI_DEVICE_Ioctl` | failed copies from and to the program were ignored, a missing or short argument let the handler read a NULL pointer or behind the buffer: now `EFAULT`, `EINVAL` for a command that carries an argument and comes without one, and the handler always gets a cleared buffer of at least 4096 bytes and of the size in the command (the largest structure has 2060). Only `MI_GFX_Open`, `MI_GFX_Close` and `MI_PANEL_DeInit` send no argument, their commands are defined without one | QEMU, all calls in SigmaStar's libraries read |
 | `MI_DEVICE_Open`, `MI_DEVICE_Release` | the first program that closed mi_disp took it from all others; an open could run against a close | QEMU |
 | `MI_DEVICE_Open` | a minor number that nobody registered used the list head as a device: now `ENODEV` | QEMU |
 | `debug_file_write`, `debug_func_write` | wrote as many bytes as the caller said into 256 | QEMU |
@@ -116,48 +116,47 @@ before `MI_DEVICE_Register()`:
 | `mi_sys_meta_impl.c` | freed its pages by the address of `struct page` | reading |
 | `mi_sys_userdev_mmap`, `mi_sys_buf_mgr_user_map` | after a failed mapping the lock stayed held and the next map waited for ever | reading |
 | `_mi_sys_clear_padding` | padding on the right and the corner below it was cleared only in part; packed formats were filled in the picture and behind the buffer; without mi_gfx it wrote outside the mapping | QEMU, every byte, 7 formats, 5 sizes, with and without mi_gfx |
-| `mi_sys_inferenceGraph.c` | reading the graph took the two graph locks in the other order than the worker | reading |
+| `_mi_sys_clear_padding`, `MI_SYS_IMPL_Gfx_Ops_Callback` | after mi_gfx was unloaded the next buffer with padding stopped the kernel, after a reload mi_gfx was not opened again: now the processor clears the padding while mi_gfx is away, and the unload waits for a fill in progress | QEMU, unloaded and loaded twice |
+| `_mi_sys_QuickClearBuf` | the results of the fill and of the wait were ignored, the buffer was handed on while its padding was still being drawn: now it waits again for one second at most, then the processor clears the padding | QEMU, with a replacement for mi_gfx that is late, never ready or refuses |
+| `parse_miuprotect_file` | only an empty file was refused; after a read error the first default client was replaced by 0 | reading |
+| `MI_COMMON_PollDetach` | took the lock of a handle that a closing program could free at that moment; exported, so that other modules can wait for a poll before they free a channel | reading |
+| `_MI_SYS_IMPL_SWDMAPinonBind_ProcFunc` | frames for a new bind were dropped until a worker had given the bind its type, and the worker waited up to two seconds for the graph's write lock: windows stayed dark after a restart of all cameras. Frames for a bind that always becomes asynchronous (mi_disp) are now queued at once | QEMU, see below |
 | `_MI_SYS_Deliate_InferenceTree_Select_One_SelfBarrierPass` | the inner loop counted the wrong variable | reading |
 | `mi_sys_SetMiuProtect`, `parse_miuprotect_file`, `miu_protect_write` | a range that is not in the list, a wrong block number, a moved pointer freed, a text without its end | reading |
 | `_MI_SYS_IMPL_Drv_Proc_Exit` | two proc files stayed after unload | reading |
-| `mi_sys_inferenceGraph.c` | the worker that gives a new bind its type waited up to two seconds for the graph's write lock, and frames for the bind are dropped until then: windows stayed dark after a restart of all cameras. New readers now let it go first, for 50 ms at most | QEMU, partly: see below |
+| `mi_sys_inferenceGraph.c` | reading the graph took the two graph locks in the other order than the worker | reading |
 
 The emulator used for the tests treats 8 bit surfaces of mi_gfx as 16 bit ones;
 the padding test ran with that corrected.
 
-### Partly fixed: dark windows after a restart
+### Dark windows after a restart
 
-When all cameras are stopped and started at once, frames are lost in two places,
-and a window that gets no later frame stays dark; with a stream that goes on the
-picture comes.
+When all cameras are stopped and started at once, a new bind has no type
+(`INFER_NONE`) until `_MI_SYS_Determine_InferenceRootPassWorker` has run. The
+worker needs the graph's write lock, and the threads of the modules, mi_disp
+first of all, keep it for reading. SigmaStar's module drops every frame for the
+bind until then without a message. A window that gets no later frame stays dark;
+with a stream that goes on the picture comes.
 
-- mi_sys: a new bind has no type (`INFER_NONE`) until
-  `_MI_SYS_Determine_InferenceRootPassWorker` has run, and
-  `_MI_SYS_IMPL_SWDMAPinonBind_ProcFunc` drops every frame for it without a
-  message. The worker needs the write lock.
-- mi_disp: `_MI_DISP_EnqueueInputTask` drops a frame while the window's old
-  picture has not been given back.
+A pass with several inputs or without a command queue is always a root, and the
+frame binds of a root always become `INFER_ASYNC`. For these the frame is now
+queued like for any asynchronous bind. All others wait for the worker as before.
 
-Dark windows in QEMU, 16 restarts for each number of cameras, computer partly
-busy, same test side by side:
+16 cameras, 12 pictures each, stopped and started twice, 6 alternating runs:
 
-| Cameras | Windows restarted | Dark before | Dark now |
-|---|---|---|---|
-| 4 | 64 | 16 | 0 |
-| 9 | 144 | 50 | 17 |
-| 16 | 256 | 122 | 21 |
+| | Dark windows after a restart | Pictures decoded when the 12th is sent, first start, 2nd, 3rd |
+|---|---|---|
+| SigmaStar | 96 of 192 | 49, 42, 51 |
+| without this change | 87 of 192 | 56, 53, 52 |
+| with it | 0 of 192 | 52, 51, 46 |
 
-Why it cannot hang: a reader waits 50 ms at most for a waiting writer and then
-takes the lock as before, so nothing waits for a thread without an end that did
-not do so already. The price is that the threads of the modules may pause for
-that time after a bind or while the graph is read from `/proc`.
+Tried and taken out: letting new readers wait for the worker. With 50 ms for each
+reader most windows came, but the decoders were about four times slower in the
+first second after a restart. With one limit for all readers together (50, 20 or
+10 ms) nothing was slower, and as many windows stayed dark as before.
 
-What is left: mi_disp gives back the old pictures one by one in
-`_MI_DISP_CheckInputTaskStatus`, up to two vsyncs each, under the read lock. The
-worker was still kept out for 0.4 to 1.3 seconds at worst in ten of the twelve
-runs, and for 2.5 and 3.7 in the two others, on an overloaded computer. Proposal for mi_disp: wait once for all windows. Proposal
-for mi_sys: keep the last frame that comes for a bind without a type and hand it
-over when the worker has run. Not tried on a recorder.
+What is left: mi_disp drops a frame in `_MI_DISP_EnqueueInputTask` while the
+window's old picture has not been given back. Not tried on a recorder.
 
 ### Kept
 

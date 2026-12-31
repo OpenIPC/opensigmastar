@@ -64,23 +64,14 @@ CamOsSpinlock_t _mi_sys_rw_spinlock;
 
 static MI_S32 g_s32InferGraphRWCount;
 
-/*
- * New readers let a waiting writer go first, else the threads of the modules
- * keep it out for a second and more. Only for a short time: a reader that has
- * the lock may wait for a thread that wants it.
- */
-#define MI_SYS_INFERGRAPH_YIELD_MS 50
-static MI_U32 g_u32InferGraphWaitingWriters;
-
 void MI_SYS_InferGraph_ReadLock(void)
 {
     int loopCnt = 0;
-    unsigned long yield_end = jiffies + msecs_to_jiffies(MI_SYS_INFERGRAPH_YIELD_MS);
 
     while (1)
     {
         CamOsSpinLock(&_mi_sys_rw_spinlock);
-        if (g_s32InferGraphRWCount >= 0 && (!g_u32InferGraphWaitingWriters || time_after(jiffies, yield_end)))
+        if (g_s32InferGraphRWCount >= 0)
         {
             g_s32InferGraphRWCount++;
             CamOsSpinUnlock(&_mi_sys_rw_spinlock);
@@ -88,7 +79,7 @@ void MI_SYS_InferGraph_ReadLock(void)
         }
         CamOsSpinUnlock(&_mi_sys_rw_spinlock);
 
-        MI_SYS_TCOND_TIMED_WAIT(&_mi_sys_rw_lock_waitqueue, g_s32InferGraphRWCount >= 0 && !g_u32InferGraphWaitingWriters, 1);
+        MI_SYS_TCOND_TIMED_WAIT(&_mi_sys_rw_lock_waitqueue, g_s32InferGraphRWCount >= 0, 1);
 
         if (++loopCnt > 1000)
         {
@@ -115,17 +106,12 @@ void MI_SYS_InferGraph_WriteLock(void)
 {
     int loopCnt = 0;
 
-    CamOsSpinLock(&_mi_sys_rw_spinlock);
-    g_u32InferGraphWaitingWriters++;
-    CamOsSpinUnlock(&_mi_sys_rw_spinlock);
-
     while (1)
     {
         CamOsSpinLock(&_mi_sys_rw_spinlock);
         if (g_s32InferGraphRWCount == 0)
         {
             g_s32InferGraphRWCount = -1;
-            g_u32InferGraphWaitingWriters--;
             CamOsSpinUnlock(&_mi_sys_rw_spinlock);
             break;
         }
@@ -597,6 +583,20 @@ void MI_SYS_Kickoff_DMABasedLowLatency_OutputTasks(mi_sys_DevPassRTInfo_t *pstRT
                                      &stInferenceInfo, FALSE);
 }
 
+/*
+ * A new bind has no type until the worker has run, which can take seconds, and
+ * is served by nobody until then. But a pass with several inputs or without a
+ * command queue is always a root, its frame binds always become INFER_ASYNC.
+ */
+static MI_BOOL _MI_SYS_IMPL_IsNewBindAsync(MI_SYS_InputPort_t *pstInputPort)
+{
+    MI_SYS_DevPass_t *pstDevPass = pstInputPort->pstDevPass;
+
+    return pstInputPort->eBindType == E_MI_SYS_BIND_TYPE_FRAME_BASE
+        && pstDevPass->stInferDAGInfo.bFinalRenderRootFlag
+        && (pstDevPass->u32InputPortNum != 1 || pstDevPass->stPassOpsInfo.reject_cmdq);
+}
+
 static MI_S32 _MI_SYS_IMPL_SWDMAPinonBind_ProcFunc(MI_SYS_OutputPort_t *pstCurOutputPort, MI_SYS_InputPort_t *psNextInputPort,
                                                    void *private_data, MI_BOOL bInnerBind)
 {
@@ -615,7 +615,8 @@ static MI_S32 _MI_SYS_IMPL_SWDMAPinonBind_ProcFunc(MI_SYS_OutputPort_t *pstCurOu
 
     if (!bLowLatencyKickOff(psNextInputPort->eBindType))
     {
-        if (psNextInputPort->stInferDAGInfo.eInferType == INFER_NONE)
+        if (psNextInputPort->stInferDAGInfo.eInferType == INFER_NONE
+            && !_MI_SYS_IMPL_IsNewBindAsync(psNextInputPort))
         {
             return MI_SUCCESS;
         }

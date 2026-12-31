@@ -2,6 +2,8 @@
 #include <linux/mm.h>
 #include <linux/sched.h>
 #include <linux/mman.h>
+#include <linux/jiffies.h>
+#include <linux/rwsem.h>
 #include <linux/scatterlist.h>
 #include <linux/vmalloc.h>
 #include <asm/cacheflush.h>
@@ -20,6 +22,7 @@
 #define __MI_SYS_ALLOCATOR_MAGIC_NUM__ 0x4d414c43
 #define __MI_SYS_BUF_REF_MAGIC_NUM__ 0x42554652
 #define __MI_SYS_COLLECTION_MAGIC_NUM__ 0x4d434f4c
+#define MI_SYS_GFX_FILL_TIMEOUT_MS 1000
 #define MI_SYS_USR_MAP_REC_MAGIC 0x4d524543
 
 #define MI_SYS_ALIGN_UP(value, align) ((((value) + (align) - 1) / (align)) * (align))
@@ -48,8 +51,9 @@ typedef struct mi_sys_user_map_record_s
 } mi_sys_user_map_record_t;
 
 extern CamOsMemCache_t mi_sys_bufref_cachep;
-extern MI_S32 MI_SYS_Is_InsmodModule(const char *name);
 extern mi_sys_ModuleDevGfxOps_t mi_sys_gfx_ops;
+extern struct rw_semaphore mi_sys_gfx_rwsem;
+extern MI_BOOL mi_sys_gfx_opened;
 extern struct MMA_BootArgs_Config mma_config[MAX_MMA_AREAS];
 extern int mstar_driver_boot_mma_buffer_num;
 extern void Chip_Flush_MIU_Pipe(void);
@@ -92,7 +96,7 @@ int mi_sys_buf_mgr_user_unmap(void *key);
 int mi_sys_buf_mgr_vmap_kern(struct sg_table *sg_table, void **pp_kern_map_ptr, unsigned int ops_flag);
 int mi_sys_buf_mgr_vunmap_kern(void *va_in_kern);
 MI_S32 mi_sys_buf_map_kern_va(MI_SYS_BufferAllocation_t *pstBufAllocation, MI_SYS_BufInfo_t *pstBufInfo, MI_BOOL bFlushCache);
-static inline void _mi_sys_QuickClearBuf(MI_GFX_Surface_t *p_dstSurf, MI_GFX_Rect_t *p_rect, MI_U32 color);
+static MI_BOOL _mi_sys_QuickClearBuf(MI_GFX_Surface_t *p_dstSurf, MI_GFX_Rect_t *p_rect, MI_U32 color);
 static inline void _mi_sys_clear_padding(MI_SYS_BufFrameConfig_t *pstFrameCfg, MI_PHY u64PHYADDR, MI_U32 u32Stride,
                                         MI_U32 color);
 MI_U32 _mi_clear_framebuf_pading_area(MI_SYS_FrameData_t *pstFrameData, MI_SYS_BufFrameConfig_t *pstFrameCfg);
@@ -1396,15 +1400,36 @@ MI_S32 mi_sys_buf_map_kern_va(MI_SYS_BufferAllocation_t *pstBufAllocation, MI_SY
     return MI_SUCCESS;
 }
 
-static inline void _mi_sys_QuickClearBuf(MI_GFX_Surface_t *p_dstSurf, MI_GFX_Rect_t *p_rect, MI_U32 color)
+/* FALSE: mi_gfx is not there or did not do it, the caller has to clear the area itself */
+static MI_BOOL _mi_sys_QuickClearBuf(MI_GFX_Surface_t *p_dstSurf, MI_GFX_Rect_t *p_rect, MI_U32 color)
 {
+    unsigned long timeout;
     MI_U16 u16Fence;
+    MI_S32 ret = MI_ERR_SYS_FAILED;
 
-    MI_SYS_BUG_ON(1849, !mi_sys_gfx_ops.MI_GFX_QuickFillFunc);
-    MI_SYS_BUG_ON(1850, !mi_sys_gfx_ops.MI_GFX_WaitAllDoneFunc);
+    down_read(&mi_sys_gfx_rwsem);
+    if (!mi_sys_gfx_ops.MI_GFX_OpenFunc || !mi_sys_gfx_ops.MI_GFX_QuickFillFunc || !mi_sys_gfx_ops.MI_GFX_WaitAllDoneFunc)
+        goto out;
+    if (!mi_sys_gfx_opened)
+    {
+        ret = mi_sys_gfx_ops.MI_GFX_OpenFunc();
+        if (ret != MI_SUCCESS)
+            goto out;
+        mi_sys_gfx_opened = TRUE;
+    }
 
-    mi_sys_gfx_ops.MI_GFX_QuickFillFunc(p_dstSurf, p_rect, color, &u16Fence);
-    mi_sys_gfx_ops.MI_GFX_WaitAllDoneFunc(FALSE, u16Fence);
+    ret = mi_sys_gfx_ops.MI_GFX_QuickFillFunc(p_dstSurf, p_rect, color, &u16Fence);
+    if (ret != MI_SUCCESS)
+        goto out;
+    timeout = jiffies + msecs_to_jiffies(MI_SYS_GFX_FILL_TIMEOUT_MS);
+    do
+        ret = mi_sys_gfx_ops.MI_GFX_WaitAllDoneFunc(FALSE, u16Fence);
+    while (ret == MI_ERR_GFX_DEV_BUSY && time_before(jiffies, timeout));
+    if (ret != MI_SUCCESS)
+        DBG_ERR(1855, "mi_gfx has not finished the padding, ret 0x%x\n", ret);
+out:
+    up_read(&mi_sys_gfx_rwsem);
+    return ret == MI_SUCCESS;
 }
 
 static inline void _mi_sys_clear_padding(MI_SYS_BufFrameConfig_t *pstFrameCfg, MI_PHY u64PHYADDR, MI_U32 u32Stride,
@@ -1413,22 +1438,6 @@ static inline void _mi_sys_clear_padding(MI_SYS_BufFrameConfig_t *pstFrameCfg, M
     MI_U32 u32XEnd = 0;
     MI_U32 u32YEnd = 0;
     MI_U32 u32Bpp = 1;  /* widths are in bytes here, mi_gfx counts pixels */
-    static MI_U32 isGfxOpen = 0;
-
-    if (MI_SYS_Is_InsmodModule("gfx"))
-    {
-        if (!isGfxOpen)
-        {
-            MI_SYS_BUG_ON(1874, !mi_sys_gfx_ops.MI_GFX_OpenFunc);
-            if (mi_sys_gfx_ops.MI_GFX_OpenFunc() != MI_SUCCESS)
-                MI_SYS_BUG_ON(1876, 1);
-            isGfxOpen++;
-        }
-    }
-    else
-    {
-        DBG_INFO(1884, "use msys_dma_fill.\n");
-    }
 
     {
         MI_GFX_Surface_t dstSurf;
@@ -1468,22 +1477,18 @@ static inline void _mi_sys_clear_padding(MI_SYS_BufFrameConfig_t *pstFrameCfg, M
             if (u32XEnd > u32Stride)
                 u32XEnd = u32Stride;
 
-            if (!isGfxOpen)
+            dstSurf.phyAddr = u64PHYADDR;
+            dstSurf.u32Width = u32XEnd / u32Bpp;
+            dstSurf.u32Height = u32YEnd;
+            dstSurf.u32Stride = u32Stride;
+            rect.s32Xpos = 0;
+            rect.s32Ypos = 0;
+            rect.u32Width = u32XEnd / u32Bpp;
+            rect.u32Height = u32YEnd;
+            if (!_mi_sys_QuickClearBuf(&dstSurf, &rect, color))
             {
                 MI_SYS_IMPL_MemsetPa(u64PHYADDR, color, u32Stride * u32YEnd);
                 DBG_INFO(1934, "MemsetPa:(%llx 0x%x %u %u)\n", u64PHYADDR, color, u32XEnd, u32YEnd);
-            }
-            else
-            {
-                dstSurf.phyAddr = u64PHYADDR;
-                dstSurf.u32Width = u32XEnd / u32Bpp;
-                dstSurf.u32Height = u32YEnd;
-                dstSurf.u32Stride = u32Stride;
-                rect.s32Xpos = 0;
-                rect.s32Ypos = 0;
-                rect.u32Width = u32XEnd / u32Bpp;
-                rect.u32Height = u32YEnd;
-                _mi_sys_QuickClearBuf(&dstSurf, &rect, color);
             }
         }
         else
@@ -1497,7 +1502,16 @@ static inline void _mi_sys_clear_padding(MI_SYS_BufFrameConfig_t *pstFrameCfg, M
 
                 if (pstFrameCfg->u16Width < u32XEnd)
                 {
-                    if (!isGfxOpen)
+                    dstSurf.phyAddr = u64PHYADDR;
+                    dstSurf.u32Width = u32XEnd / u32Bpp;
+                    dstSurf.u32Height = u32YEnd;
+                    dstSurf.u32Stride = u32Stride;
+
+                    rect.s32Xpos = pstFrameCfg->u16Width / u32Bpp;
+                    rect.s32Ypos = 0;
+                    rect.u32Width = (u32XEnd - pstFrameCfg->u16Width) / u32Bpp;
+                    rect.u32Height = u32YEnd;
+                    if (!_mi_sys_QuickClearBuf(&dstSurf, &rect, color))
                     {
                         MI_U32 i = 0, offset = 0, size = 0;
                         void *pVirAddr = mi_sys_Vmap(u64PHYADDR, u32Stride * u32YEnd, FALSE);
@@ -1512,41 +1526,24 @@ static inline void _mi_sys_clear_padding(MI_SYS_BufFrameConfig_t *pstFrameCfg, M
 
                         DBG_INFO(1990, "MemsetPa:(%llx 0x%x %u %u)\n", u64PHYADDR, color, u32Stride, u32YEnd - pstFrameCfg->u16Height);
                     }
-                    else
-                    {
-                        dstSurf.phyAddr = u64PHYADDR;
-                        dstSurf.u32Width = u32XEnd / u32Bpp;
-                        dstSurf.u32Height = u32YEnd;
-                        dstSurf.u32Stride = u32Stride;
-
-                        rect.s32Xpos = pstFrameCfg->u16Width / u32Bpp;
-                        rect.s32Ypos = 0;
-                        rect.u32Width = (u32XEnd - pstFrameCfg->u16Width) / u32Bpp;
-                        rect.u32Height = u32YEnd;
-                        _mi_sys_QuickClearBuf(&dstSurf, &rect, color);
-                    }
                 }
             }
 
             if (pstFrameCfg->u16Height < u32YEnd)
             {
-                if (!isGfxOpen)
+                dstSurf.phyAddr = u64PHYADDR;
+                dstSurf.u32Width = pstFrameCfg->u16Width / u32Bpp;
+                dstSurf.u32Height = u32YEnd;
+                dstSurf.u32Stride = u32Stride;
+                rect.s32Xpos = 0;
+                rect.s32Ypos = pstFrameCfg->u16Height;
+                rect.u32Width = pstFrameCfg->u16Width / u32Bpp;
+                rect.u32Height = u32YEnd - pstFrameCfg->u16Height;
+                if (!_mi_sys_QuickClearBuf(&dstSurf, &rect, color))
                 {
                     MI_SYS_IMPL_MemsetPa(u64PHYADDR + pstFrameCfg->u16Height * u32Stride, color,
                                          u32Stride * (u32YEnd - pstFrameCfg->u16Height));
                     DBG_INFO(2024, "MemsetPa:(%llx 0x%x %u %u)\n", u64PHYADDR, color, u32Stride, u32YEnd - pstFrameCfg->u16Height);
-                }
-                else
-                {
-                    dstSurf.phyAddr = u64PHYADDR;
-                    dstSurf.u32Width = pstFrameCfg->u16Width / u32Bpp;
-                    dstSurf.u32Height = u32YEnd;
-                    dstSurf.u32Stride = u32Stride;
-                    rect.s32Xpos = 0;
-                    rect.s32Ypos = pstFrameCfg->u16Height;
-                    rect.u32Width = pstFrameCfg->u16Width / u32Bpp;
-                    rect.u32Height = u32YEnd - pstFrameCfg->u16Height;
-                    _mi_sys_QuickClearBuf(&dstSurf, &rect, color);
                 }
             }
         }

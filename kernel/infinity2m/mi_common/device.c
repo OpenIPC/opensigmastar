@@ -207,7 +207,7 @@ static long MI_DEVICE_Ioctl(struct file *filp, unsigned int cmd, unsigned long p
                 return -EINVAL;
             }
             /* the length is the caller's word, the command may use more */
-            arg = kzalloc(max_t(size_t, tr.len, MI_DEVICE_MIN_ARG_SIZE), GFP_KERNEL);
+            arg = kzalloc(max_t(size_t, _IOC_SIZE(cmd), MI_DEVICE_MIN_ARG_SIZE), GFP_KERNEL);
             if (!arg)
                 return -ENOMEM;
             if ((_IOC_DIR(cmd) & _IOC_WRITE)
@@ -226,9 +226,14 @@ static long MI_DEVICE_Ioctl(struct file *filp, unsigned int cmd, unsigned long p
         }
         else
         {
+            if (_IOC_DIR(cmd) != _IOC_NONE)
+            {
+                printk(KERN_ERR "cmd(0x%08x) without its argument!\n", cmd);
+                return -EINVAL;
+            }
             env.pstClient = &f->stClient;
             env.strModuleName = "common";
-            /* a command that expects an argument must not get a NULL pointer */
+            /* the number may still be that of a command that expects an argument */
             arg = kzalloc(MI_DEVICE_MIN_ARG_SIZE, GFP_KERNEL);
             if (!arg)
                 return -ENOMEM;
