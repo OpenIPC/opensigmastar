@@ -50,6 +50,7 @@ static cJSON *__CMD_option_refs(cJSON *option)
             {
                 obj = cJSON_GetObjectItem(obj, strobj + 1);
             }
+            free(str);
             return obj;
         }
         free(str);
@@ -143,7 +144,7 @@ static MI_S32 _CMD_SetWrapper(char *pCmd, cJSON *cmdSet, cJSON *gRef, cJSON *arg
             }
         }
         _CMD_Wrapper(pCmd + pos, binary, option, pVarFence);
-        cJSON_free(option);
+        cJSON_Delete(option);
         pos = strlen(pCmd);
         k = pos - 1;
         while (delimiter != NULL && k > 0)
@@ -191,6 +192,7 @@ static MI_S32 _CMD_ScriptWrapper(char *pCmd, cJSON *scriptObj, cJSON *gRef)
     script = cJSON_CreateString(absName);
     option = cJSON_GetObjectItem(scriptObj, "option");
     _CMD_Wrapper(pCmd, parser, script, option, pVarFence);
+    cJSON_Delete(script);
     return 0;
 }
 
