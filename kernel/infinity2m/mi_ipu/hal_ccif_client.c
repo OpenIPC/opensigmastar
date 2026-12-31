@@ -11,6 +11,7 @@ extern unsigned int CamIrqOfParseAndMap(struct device_node *dev, int index);
 
 callback_func callback_entry[CCIF_IRQ_MAX];
 dev_ccif *hal_ccif_client_dev;
+static unsigned int ccif_irq;
 
 int _hal_cpu_get_status(dev_ccif *dev)
 {
@@ -205,8 +206,14 @@ int hal_ccif_cpu_init(dev_ccif *dev)
         pr_err("request_irq failed\n");
         return -ENXIO;
     }
+    ccif_irq = virq;
 
     return 0;
+}
+
+void hal_ccif_cpu_exit(dev_ccif *dev)
+{
+    free_irq(ccif_irq, dev);
 }
 
 int hal_ccif_cpu_attach_service(unsigned int channel_id, callback_func callback_isr)

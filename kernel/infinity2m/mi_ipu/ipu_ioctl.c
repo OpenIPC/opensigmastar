@@ -4,12 +4,15 @@
 #include <linux/proc_fs.h>
 #include <linux/string.h>
 
+#define MI_MODULE_RMMOD() mi_ipu_rmmod()
+
 #include "cam_os_wrapper.h"
 #include "mi_common_internal.h"
 #include "mi_module.h"
 #include "mi_sys_datatype.h"
 #include "mi_sys_internal.h"
 #include "drv_ccif_client.h"
+#include "hal_ccif_client.h"
 #include "ipu_ioctl.h"
 #include "mi_ipu_impl.h"
 
@@ -177,6 +180,17 @@ static void mi_ipu_insmod(const char *name)
         iounmap((void __iomem *)g_VirtRiuBaseChipTop);
     g_VirtRiuBaseIPU = 0;
     g_VirtRiuBaseChipTop = 0;
+}
+
+static void mi_ipu_rmmod(void)
+{
+    if (g_bUnitFound)
+    {
+        hal_ccif_cpu_exit(&ccif_client_dev);
+        iounmap((void __iomem *)g_VirtRiuBaseIPU);
+        iounmap((void __iomem *)g_VirtRiuBaseChipTop);
+    }
+    MI_IPU_deinit();
 }
 
 static void mi_ipu_process_init(MI_COMMON_Client_t *client)
