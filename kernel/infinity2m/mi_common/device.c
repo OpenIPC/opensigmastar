@@ -13,6 +13,7 @@
 #include "mi_device.h"
 
 #define MI_DEVICE_MAX_MINOR 64
+#define MI_DEVICE_MIN_ARG_SIZE 4096
 
 static LIST_HEAD(device_list);
 static DEFINE_MUTEX(device_mtx);
@@ -127,13 +128,15 @@ static long MI_DEVICE_Ioctl(struct file *filp, unsigned int cmd, unsigned long p
     int findex = _IOC_NR(cmd);
     long rval;
 
-    if (_IOC_TYPE(cmd) != 'i' || findex >= f->stClient.pstDevice->table_size)
+    if (_IOC_TYPE(cmd) != 'i' || findex >= f->stClient.pstDevice->table_size
+        || !f->stClient.pstDevice->ioctl_table[findex])
         return -EIO;
 
     {
         MI_DEVICE_Context_t env = {
             .eFrom = E_MI_COMMON_CALL_FROM_IOCTL,
         };
+        void *arg;
 
         if (ptr)
         {
@@ -142,9 +145,9 @@ static long MI_DEVICE_Ioctl(struct file *filp, unsigned int cmd, unsigned long p
                 int len;
                 unsigned long long ptr;
             } tr;
-            void *arg;
 
-            copy_from_user(&tr, (void __user *)ptr, sizeof(tr));
+            if (copy_from_user(&tr, (void __user *)ptr, sizeof(tr)))
+                return -EFAULT;
             if (tr.len > _IOC_SIZE(cmd))
             {
                 printk(KERN_ERR "write cmd(0x%08x) overflow!", cmd);
@@ -160,33 +163,40 @@ static long MI_DEVICE_Ioctl(struct file *filp, unsigned int cmd, unsigned long p
                     printk(KERN_ERR "write cmd(0x%08x) send null data!", cmd);
                     return -EINVAL;
                 }
-                arg = memdup_user((void __user *)(unsigned long)tr.ptr, tr.len);
-                if (!arg)
-                    return -ENOMEM;
             }
-            else if (_IOC_DIR(cmd) & _IOC_READ)
-            {
-                arg = kmalloc(tr.len, GFP_KERNEL);
-                if (!arg)
-                    return -ENOMEM;
-            }
-            else
+            else if (!(_IOC_DIR(cmd) & _IOC_READ))
             {
                 printk(KERN_ERR "send a buffer to cmd(0x%08x) with_IOC_TYPE_NONE!\n", cmd);
                 return -EINVAL;
             }
+            /* the length is the caller's word, the command may use more */
+            arg = kzalloc(max_t(size_t, tr.len, MI_DEVICE_MIN_ARG_SIZE), GFP_KERNEL);
+            if (!arg)
+                return -ENOMEM;
+            if ((_IOC_DIR(cmd) & _IOC_WRITE)
+                && copy_from_user(arg, (void __user *)(unsigned long)tr.ptr, tr.len))
+            {
+                kfree(arg);
+                return -EFAULT;
+            }
             env.pstClient = &f->stClient;
             env.strModuleName = "common";
             rval = f->stClient.pstDevice->ioctl_table[findex](&env, arg);
-            if (_IOC_DIR(cmd) & _IOC_READ)
-                copy_to_user((void __user *)(unsigned long)tr.ptr, arg, tr.len);
+            if ((_IOC_DIR(cmd) & _IOC_READ)
+                && copy_to_user((void __user *)(unsigned long)tr.ptr, arg, tr.len))
+                rval = -EFAULT;
             kfree(arg);
         }
         else
         {
             env.pstClient = &f->stClient;
             env.strModuleName = "common";
-            rval = f->stClient.pstDevice->ioctl_table[findex](&env, NULL);
+            /* a command that expects an argument must not get a NULL pointer */
+            arg = kzalloc(MI_DEVICE_MIN_ARG_SIZE, GFP_KERNEL);
+            if (!arg)
+                return -ENOMEM;
+            rval = f->stClient.pstDevice->ioctl_table[findex](&env, arg);
+            kfree(arg);
         }
         if (env.pstMutex)
             mutex_unlock(env.pstMutex);
