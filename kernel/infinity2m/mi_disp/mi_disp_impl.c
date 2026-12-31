@@ -1990,10 +1990,15 @@ static MI_S32 _MI_DISP_DebugDumpFrame(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32De
     {
         u8LayerId = simple_strtoul(argv[1], NULL, 10);
         u8PortId = simple_strtoul(argv[2], NULL, 10);
-        pstPortRes = DISP_GET_PORTRES(u8LayerId, u8PortId);
-        strcpy(pstPortRes->pu8DumpFramePath, argv[3]);
         DISP_CHECK_LAYERID(2199, u8LayerId);
         DISP_CHECK_PORTID(2200, u8PortId);
+        pstPortRes = DISP_GET_PORTRES(u8LayerId, u8PortId);
+        if (strlen(argv[3]) >= sizeof(pstPortRes->pu8DumpFramePath))
+        {
+            handle.OnPrintOut(handle, "The path is too long, at most %d characters.\n", sizeof(pstPortRes->pu8DumpFramePath) - 1);
+            return s32Ret;
+        }
+        strcpy(pstPortRes->pu8DumpFramePath, argv[3]);
         pstPortRes->bDumpFrame = TRUE;
         handle.OnPrintOut(handle, "dumpframe layerid:%d portid:%d\n", u8LayerId, u8PortId);
         s32Ret = MI_SUCCESS;
