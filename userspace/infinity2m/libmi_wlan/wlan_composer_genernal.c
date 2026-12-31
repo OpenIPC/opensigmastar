@@ -420,7 +420,18 @@ static MI_S32 __CMD_CONNECT_infra(char *pCmd, E_WLAN_COMPOSE_FLAG eFlg, cJSON *i
     cJSON *ssid = NULL;
     cJSON *password = NULL;
     char tmpStr[128];
+    MI_U8 *pu8Password = paArgList[4];
+    MI_U8 i;
 
+    /* save_config writes the password into the file as it is */
+    for (i = 0; i < MI_WLAN_MAX_PASSWD_LEN && pu8Password[i] != 0; i++)
+    {
+        if (pu8Password[i] < 0x20 || pu8Password[i] == 0x7f)
+        {
+            WLAN_ERR(459, "control character in the password\n");
+            return MI_WLAN_ERR_ILLEGAL_PARAM;
+        }
+    }
     add = cJSON_GetObjectItem(infra, "add");
     WLAN_CHECK_NULL(461, add);
     cJSON *setup = cJSON_GetObjectItem(infra, "setup");
