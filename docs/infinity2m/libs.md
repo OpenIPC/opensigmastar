@@ -202,9 +202,10 @@ Found while fixing, not in the list above, and fixed as well:
   with a line break could add networks that do not exist; now a network needs a number and a valid address, and a
   name its closing quote (a name with a line break comes back empty). The mode of a network was always "unknown":
   `iwlist` writes `Master`, the library looked for `master`.
-- wlan: `MI_WLAN_Connect` before `MI_WLAN_Open` or after `MI_WLAN_Close` reported a connection; now
-  `MI_WLAN_ERR_NOT_CONFIG`. A network type that is not supported, and a password with an unknown security, give
-  `MI_WLAN_ERR_ILLEGAL_PARAM` in `MI_WLAN_Open` and `MI_WLAN_Connect`; they were reported as success.
+- wlan: `MI_WLAN_Connect` after `MI_WLAN_Close` ran an empty command and reported a connection. This, an unknown
+  network type and a password with unknown security are now `MI_WLAN_ERR_ILLEGAL_PARAM` in `MI_WLAN_Open` and
+  `MI_WLAN_Connect`. Without an `MI_WLAN_Open` before, `MI_WLAN_Connect` still connects as a station: programs that
+  start wpa_supplicant themselves depend on it.
 - wlan: `MI_WLAN_GetStatus` returned success when the tool it asks could not be started. A station without a
   connection and an access point without clients are still a success.
 - wlan: a NULL pointer crashed `MI_WLAN_Open`, `GetStatus`, `GetWlanChipVersion` and `Connect` (the handle).

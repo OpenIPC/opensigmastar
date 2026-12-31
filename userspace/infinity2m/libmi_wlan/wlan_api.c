@@ -445,12 +445,6 @@ MI_S32 MI_WLAN_Connect(WLAN_HANDLE *hWLan, MI_WLAN_ConnectParam_t *pstConnectPar
         WLAN_ERR(647, "Exit fail %u\n", MI_WLAN_ERR_MOD_NOT_INIT);
         return MI_WLAN_ERR_MOD_NOT_INIT;
     }
-    if ((geWLanStatus & E_MI_WLAN_STATUS_OPENED) == 0)
-    {
-        _MI_WLAN_UnLock();
-        WLAN_ERR(647, "Exit fail %u\n", MI_WLAN_ERR_NOT_CONFIG);
-        return MI_WLAN_ERR_NOT_CONFIG;
-    }
     if (hWLan == NULL || pstConnectParam == NULL)
     {
         _MI_WLAN_UnLock();
