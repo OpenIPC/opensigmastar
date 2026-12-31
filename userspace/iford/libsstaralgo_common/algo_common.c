@@ -10,6 +10,16 @@
 
 #define PATH_SIZE 256
 #define LINE_SIZE 1024
+#define LOG_INFO  2
+
+static int log_level;
+
+static void __attribute__((constructor)) log_level_get(void)
+{
+	const char *level = getenv("ALGO_DEBUG");
+
+	log_level = level ? atoi(level) : 0;
+}
 
 void algo_log_prefix(const char *level, int line)
 {
@@ -83,6 +93,7 @@ int algo_buffer_save(const void *buf, size_t size, const char *dir, const char *
 	struct timeval tv;
 	struct tm *t;
 	time_t now;
+	ssize_t len;
 	int fd;
 
 	gettimeofday(&tv, NULL);
@@ -99,11 +110,14 @@ int algo_buffer_save(const void *buf, size_t size, const char *dir, const char *
 		printf("fail to open :%s %s\n", path, strerror(errno));
 		return 11;
 	}
-	if (write(fd, buf, size) < 0) {
+	len = write(fd, buf, size);
+	if (len < 0) {
 		ALGO_ERR(108, "failed to write data into %s\n", path);
 		close(fd);
 		return 11;
 	}
+	if (log_level >= LOG_INFO)
+		ALGO_LOG("INFO", 102, "%zd bytes written into %s\n", len, path);
 	close(fd);
 	return 0;
 }
