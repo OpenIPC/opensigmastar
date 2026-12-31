@@ -3265,7 +3265,7 @@ static MI_S32 parse_miuprotect_file(void)
     ret = vfs_read(filp, pMiuProtect, 99, &filp->f_pos);
     filp_close(filp, NULL);
     set_fs(fs);
-    if (ret == 0)
+    if (ret <= 0)
     {
         DBG_ERR(3473, "read miuprotect.txt failed!\n");
         CamOsMemRelease(pMiuProtect);
