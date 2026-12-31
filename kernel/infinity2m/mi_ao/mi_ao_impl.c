@@ -1816,14 +1816,14 @@ MI_S32 MI_AO_IMPL_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Fram
     MI_BOOL bXrun;
     MI_U32 u32ChnCnt;
 
+    MI_AO_CHECK_DEVID(2531, AoDevId);
+    MI_AO_CHECK_CHNID(2532, AoChn);
+    MI_AO_CHECK_POINTER(2533, pstData);
+
     pvTmpBuff = pstAoDevInfo->pVirTmpBufAddr;
     MI_AO_TRANS_BITWIDTH_TO_BYTE(2526, pstAoDevInfo->stDevAttr.eBitwidth, u32BitWidthByte);
     u32ChnCnt           = pstAoDevInfo->stDevAttr.u32ChnCnt;
     u32AoStartThreshold = pstAoDevInfo->stDevAttr.u32PtNumPerFrm * u32BitWidthByte * u32ChnCnt;
-
-    MI_AO_CHECK_DEVID(2531, AoDevId);
-    MI_AO_CHECK_CHNID(2532, AoChn);
-    MI_AO_CHECK_POINTER(2533, pstData);
 
     if (FALSE == _gastAoDevInfo[AoDevId].bDevEnable)
     {
@@ -1841,6 +1841,12 @@ MI_S32 MI_AO_IMPL_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Fram
     {
         DBG_ERR(2549, "NULL Pointer\n");
         return MI_AO_ERR_NULL_PTR;
+    }
+
+    if (pstData->u32Len > pstAoDevInfo->u32TmpBufferSize)
+    {
+        DBG_ERR(2551, "Dev%d Chn%d frame of %u bytes, at most %u.\n", AoDevId, AoChn, pstData->u32Len, pstAoDevInfo->u32TmpBufferSize);
+        return MI_AO_ERR_ILLEGAL_PARAM;
     }
 
     if ((MI_U32)pstData->apVirAddr[0] >= PAGE_OFFSET)
