@@ -221,7 +221,10 @@ MI_S32 _mi_disp_GetScreenFrame(MI_DISP_LAYER DispLayer, MI_DISP_VideoFrame_t *ps
         }
         pstVFrame->pavirAddr = pVirtualAddress;
     }
-    s32Ret = 0;
+    else
+    {
+        MI_SYS_MMA_Free(phyCapFrame);
+    }
     goto out;
 
 out:
@@ -245,12 +248,12 @@ MI_S32 _mi_disp_ReleaseScreenFrame(MI_DISP_LAYER DispLayer, MI_DISP_VideoFrame_t
     s32Ret = MI_SYSCALL(MI_DISP_RELEASE_SCREEN_FRAME, &stReleaseScreenFrame);
     if (s32Ret == MI_SUCCESS)
     {
-        if (MI_SYS_Munmap(&pstVFrame->pavirAddr, pstVFrame->u32Size) == 0)
+        if (MI_SYS_Munmap(pstVFrame->pavirAddr, pstVFrame->u32Size) != 0)
         {
             s32Ret = 1;
             goto out;
         }
-        if (MI_SYS_MMA_Free(pstVFrame->aphyAddr) == 0)
+        if (MI_SYS_MMA_Free(pstVFrame->aphyAddr) != 0)
         {
             s32Ret = 1;
             goto out;
