@@ -1843,11 +1843,11 @@ void _HalDispIfSetDeviceOutputTiming(void *pCtx, void *pCfg)
     }
     else
     {
-        HalDispSetFpllEn(0); //Disable Fpll En
-        HalDispSetSwReste(1);
-
         if(pstDeviceContain->u32Interface & (HAL_DISP_INTF_HDMI | HAL_DISP_INTF_VGA))
         {
+            HalDispSetFpllEn(0); //Disable Fpll En
+            HalDispSetSwReste(1);
+
             __HalDispIfSetTgenConfig(&pstDeviceTimingCfg->stDeviceTimingCfg);
             __HalDispIfSetTimingTable(pstDeviceTimingCfg->eTimeType, FALSE);
 
@@ -1883,8 +1883,7 @@ void _HalDispIfSetDeviceOutputTiming(void *pCtx, void *pCfg)
             }
         }
         else
-        {  // LCD
-            //__HalDispIfSetTgenConfig(&pstDeviceTimingCfg->stDeviceTimingCfg);
+        {  // LCD: the panel driver owns the timing and the reset
         }
     }
 #endif
