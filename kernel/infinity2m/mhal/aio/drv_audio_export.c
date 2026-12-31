@@ -1,4 +1,4 @@
-#include <linux/export.h>
+#include <linux/module.h>
 #include "mhal_audio_datatype.h"
 
 MS_S32 MHAL_AUDIO_Init(void *pdata);
