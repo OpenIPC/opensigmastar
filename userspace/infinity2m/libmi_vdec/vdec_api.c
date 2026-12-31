@@ -2,6 +2,7 @@
 
 #include <pthread.h>
 #include <stdlib.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "mi_common_datatype.h"
@@ -29,6 +30,18 @@ typedef struct MI_VDEC_FramingParams_s
 
 static MI_VDEC_FramingParams_t _astFramingParams[VDEC_CHN_NUM];
 static pthread_mutex_t _aFramingLock[VDEC_CHN_NUM] = {[0 ... VDEC_CHN_NUM - 1] = PTHREAD_MUTEX_INITIALIZER};
+
+/* counts the stops of a channel, so that a send that waits does not go on after a stop and a new start */
+static volatile MI_U32 _au32StopCnt[VDEC_CHN_NUM];
+
+/* time that a call may still wait for room in the stream buffer */
+typedef struct
+{
+    MI_S32 s32MilliSec;
+    MI_U64 u64Start;
+} VDEC_Wait_t;
+
+#define VDEC_WAIT_STEP_MAX_MS 8
 
 MI_MODULE_DEFINE()
 
@@ -146,6 +159,10 @@ MI_S32 MI_VDEC_StopChn(MI_U32 VdecChn)
     {
         _astFramingParams[VdecChn].bStart = 0;
     }
+    if (VdecChn < VDEC_CHN_NUM)
+    {
+        __sync_fetch_and_add(&_au32StopCnt[VdecChn], 1);
+    }
     return s32Ret;
 }
 
@@ -222,8 +239,59 @@ static MI_S32 _MI_VDEC_CopyEsbufferFromUser(MI_SYS_ChnPort_t *pstChnPort, MI_SYS
     return s32Ret;
 }
 
-static MI_S32 _MI_VDEC_SendFrame(MI_U32 VdecChn, MI_VDEC_VideoStream_t *pstVideoStream, MI_S32 s32MilliSec)
+static MI_U64 _MI_VDEC_NowMs(void)
 {
+    struct timespec stNow;
+
+    clock_gettime(CLOCK_MONOTONIC, &stNow);
+    return (MI_U64)stNow.tv_sec * 1000 + stNow.tv_nsec / 1000000;
+}
+
+/* Sleeps for a part of the time that is left; FALSE when none is. */
+static MI_BOOL _MI_VDEC_WaitStep(VDEC_Wait_t *pstWait, MI_U32 *pu32StepMs)
+{
+    MI_U32 u32SleepMs = *pu32StepMs;
+    struct timespec stSleep;
+    MI_U32 u32Elapsed;
+    MI_U64 u64Now;
+
+    if (pstWait->s32MilliSec == 0 || pstWait->s32MilliSec < -1)
+    {
+        return FALSE;
+    }
+    if (pstWait->s32MilliSec > 0)
+    {
+        u64Now = _MI_VDEC_NowMs();
+        if (pstWait->u64Start == 0)
+        {
+            pstWait->u64Start = u64Now;
+        }
+        u32Elapsed = u64Now - pstWait->u64Start;
+        /* the last millisecond is not worth a sleep: that lasts to the next tick, 10 ms with this kernel */
+        if (u32Elapsed != 0 && u32Elapsed + 1 >= (MI_U32)pstWait->s32MilliSec)
+        {
+            return FALSE;
+        }
+        if (u32SleepMs > pstWait->s32MilliSec - u32Elapsed)
+        {
+            u32SleepMs = pstWait->s32MilliSec - u32Elapsed;
+        }
+    }
+    stSleep.tv_sec = 0;
+    stSleep.tv_nsec = u32SleepMs * 1000000;
+    nanosleep(&stSleep, NULL);
+    if (*pu32StepMs < VDEC_WAIT_STEP_MAX_MS)
+    {
+        *pu32StepMs *= 2;
+    }
+    return TRUE;
+}
+
+/* The module has nothing to wait on for room in the stream buffer, so a full one is tried again. */
+static MI_S32 _MI_VDEC_SendFrame(MI_U32 VdecChn, MI_VDEC_VideoStream_t *pstVideoStream, VDEC_Wait_t *pstWait)
+{
+    MI_U32 u32StopCnt = VdecChn < VDEC_CHN_NUM ? _au32StopCnt[VdecChn] : 0;
+    MI_U32 u32StepMs = 1;
     MI_S32 s32Ret = E_MI_ERR_FAILED;
     MI_SYS_ChnPort_t stChnPort;
     MI_SYS_BufConf_t stBufCfg;
@@ -241,17 +309,29 @@ static MI_S32 _MI_VDEC_SendFrame(MI_U32 VdecChn, MI_VDEC_VideoStream_t *pstVideo
         return E_MI_ERR_FAILED;
     }
     s32Ret = _MI_VDEC_CopyEsbufferFromUser(&stChnPort, &stBufCfg, pstVideoStream->pu8Addr);
+    while (s32Ret == MI_ERR_VDEC_BUF_FULL && _MI_VDEC_WaitStep(pstWait, &u32StepMs))
+    {
+        if (VdecChn < VDEC_CHN_NUM && _au32StopCnt[VdecChn] != u32StopCnt)
+        {
+            return MI_ERR_VDEC_CHN_NOT_START;
+        }
+        s32Ret = _MI_VDEC_CopyEsbufferFromUser(&stChnPort, &stBufCfg, pstVideoStream->pu8Addr);
+    }
     return s32Ret;
 }
 
 /*
  * Cuts the stream into frames; what follows the last frame start stays in the framing buffer for the next call. The
- * data is taken also when a frame in it must be dropped: callers send it again after an error.
+ * data is taken also when a frame in it must be dropped: callers send it again after an error. When the stream buffer
+ * stays full for the time given, the data waits in the framing buffer; without room there the call returns "buffer
+ * full" as long as it has taken nothing, else it waits on.
  */
 static MI_S32 _MI_VDEC_SendByFrame(MI_U32 VdecChn, MI_VDEC_FramingParams_t *pstFraming,
                                    MI_VDEC_VideoStream_t *pstVideoStream, MI_S32 s32MilliSec)
 {
     MI_S32 s32SendRet;
+    VDEC_Wait_t stWait = {s32MilliSec, 0};
+    VDEC_Wait_t stForever = {-1, 0};
     MI_U8 *pu8In = pstVideoStream->pu8Addr;
     MI_U32 u32InLen = pstVideoStream->u32Len;
     MI_U8 *pu8CurPos;
@@ -294,20 +374,20 @@ static MI_S32 _MI_VDEC_SendByFrame(MI_U32 VdecChn, MI_VDEC_FramingParams_t *pstF
             stVideoStream.bEndOfStream = 1;
             stVideoStream.pu8Addr = pu8CurPos;
             stVideoStream.u32Len = u32FrmBound;
-            s32SendRet = _MI_VDEC_SendFrame(VdecChn, &stVideoStream, s32MilliSec);
+            s32SendRet = _MI_VDEC_SendFrame(VdecChn, &stVideoStream, &stWait);
             if (s32SendRet == MI_ERR_VDEC_BUF_FULL &&
                 pstFraming->u32RemainSize + u32InLen >= pstFraming->u32FramingBufSize)
             {
+                if (s32MilliSec > 0 && pu8In == pstVideoStream->pu8Addr)
+                {
+                    return s32SendRet;
+                }
                 DBG_WRN(419, "Framing Buffer Small, Need To Try Send Frame\n");
-                while (s32SendRet == MI_ERR_VDEC_BUF_FULL && pstFraming->bStart != 0)
-                {
-                    usleep(1000);
-                    s32SendRet = _MI_VDEC_SendFrame(VdecChn, &stVideoStream, s32MilliSec);
-                }
-                if (s32SendRet == MI_ERR_VDEC_BUF_FULL)
-                {
-                    continue;
-                }
+                s32SendRet = _MI_VDEC_SendFrame(VdecChn, &stVideoStream, &stForever);
+            }
+            if (s32SendRet != MI_SUCCESS && pstFraming->bStart == 0)
+            {
+                continue;
             }
         }
         else if (u32FrmBound != 0)
@@ -351,6 +431,7 @@ static MI_S32 _MI_VDEC_SendByFrame(MI_U32 VdecChn, MI_VDEC_FramingParams_t *pstF
 MI_S32 MI_VDEC_SendStream(MI_U32 VdecChn, MI_VDEC_VideoStream_t *pstVideoStream, MI_S32 s32MilliSec)
 {
     MI_S32 s32Ret = E_MI_ERR_FAILED;
+    VDEC_Wait_t stWait = {s32MilliSec, 0};
 
     if (pstVideoStream == NULL)
     {
@@ -371,7 +452,7 @@ MI_S32 MI_VDEC_SendStream(MI_U32 VdecChn, MI_VDEC_VideoStream_t *pstVideoStream,
         }
         pthread_mutex_unlock(&_aFramingLock[VdecChn]);
     }
-    s32Ret = _MI_VDEC_SendFrame(VdecChn, pstVideoStream, s32MilliSec);
+    s32Ret = _MI_VDEC_SendFrame(VdecChn, pstVideoStream, &stWait);
     return s32Ret;
 }
 

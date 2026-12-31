@@ -196,6 +196,26 @@ static MI_S32 _CMD_ScriptWrapper(char *pCmd, cJSON *scriptObj, cJSON *gRef)
     return 0;
 }
 
+/* TRUE when a list with ":" between its parts has these parts already. */
+static MI_BOOL __CMD_INIT_envHas(const char *list, const char *parts)
+{
+    size_t len = strlen(parts);
+    const char *p = list;
+
+    while ((p = strstr(p, parts)) != NULL)
+    {
+        if ((p == list || p[-1] == ':') && (p[len] == 0 || p[len] == ':'))
+        {
+            return TRUE;
+        }
+        if (*p++ == 0)
+        {
+            break;
+        }
+    }
+    return FALSE;
+}
+
 static MI_S32 __CMD_INIT_env(cJSON *env)
 {
     cJSON *name;
@@ -217,8 +237,18 @@ static MI_S32 __CMD_INIT_env(cJSON *env)
             {
                 char *envV;
                 char *envN = cJSON_GetStringValue(cJSON_GetArrayItem(name, i));
-                char *envNVal = getenv(envN);
+                char *envNVal;
                 envV = cJSON_GetStringValue(cJSON_GetArrayItem(val, i));
+                if (envN == NULL || envV == NULL)
+                {
+                    WLAN_ERR(285, "lack of env value\n");
+                    continue;
+                }
+                envNVal = getenv(envN);
+                if (envNVal != NULL && __CMD_INIT_envHas(envNVal, envV))
+                {
+                    continue;
+                }
                 if (envNVal != NULL)
                 {
                     envVal = calloc((strlen(envNVal) + strlen(envV)) + 2, 1);
@@ -315,7 +345,7 @@ static MI_S32 _CMD_OPEN(char *pCmd, E_WLAN_COMPOSE_FLAG eFlg, WiFi_Json_t *pstWi
             break;
         default:
             WLAN_ERR(376, "unknown network type\n");
-            break;
+            return MI_WLAN_ERR_ILLEGAL_PARAM;
     }
     _CMD_SetWrapper(pCmd, dev_networkType, pstWiFi->universal, NULL, " ; ");
     pos = strlen(pCmd);
@@ -432,6 +462,11 @@ static MI_S32 __CMD_CONNECT_infra(char *pCmd, E_WLAN_COMPOSE_FLAG eFlg, cJSON *i
             return MI_WLAN_ERR_ILLEGAL_PARAM;
         }
     }
+    if (pu8Password[0] != 0 && (eFlg & (E_WLAN_COMPOSE_FLAG_WEP | E_WLAN_COMPOSE_FLAG_WPA)) == 0)
+    {
+        WLAN_ERR(541, "unknown security\n");
+        return MI_WLAN_ERR_ILLEGAL_PARAM;
+    }
     add = cJSON_GetObjectItem(infra, "add");
     WLAN_CHECK_NULL(461, add);
     cJSON *setup = cJSON_GetObjectItem(infra, "setup");
@@ -482,9 +517,6 @@ static MI_S32 __CMD_CONNECT_infra(char *pCmd, E_WLAN_COMPOSE_FLAG eFlg, cJSON *i
             case E_WLAN_COMPOSE_FLAG_WPA:
                 password = cJSON_GetObjectItem(keyon, "wpa");
                 WLAN_CHECK_NULL(535, password);
-                break;
-            default:
-                WLAN_ERR(541, "unknown security\n");
                 break;
         }
     }
@@ -538,7 +570,7 @@ static MI_S32 _CMD_CONNECT(char *pCmd, E_WLAN_COMPOSE_FLAG eFlg, WiFi_Json_t *ps
             break;
         default:
             WLAN_ERR(609, "unknown network type\n");
-            break;
+            return MI_WLAN_ERR_ILLEGAL_PARAM;
     }
     return 0;
 }
