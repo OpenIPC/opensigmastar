@@ -498,7 +498,7 @@ MHAL_CMDQ_CmdqInterface_t *MHAL_CMDQ_GetSysCmdqService(MS_S32 nCmdqId, MHAL_CMDQ
         return NULL;
     }
 
-    if (nCmdqId >= MDrvCmdqGetHWNum())
+    if (nCmdqId < 0 || nCmdqId >= MDrvCmdqGetHWNum())
     {
         CamOsPrintf("%s priv data error, CMD%d not support\n", __func__, nCmdqId);
         return NULL;
@@ -570,6 +570,8 @@ MHAL_CMDQ_CmdqInterface_t *MHAL_CMDQ_GetSysCmdqService(MS_S32 nCmdqId, MHAL_CMDQ
         if (!pCmdqPriv)
         {
             CamOsPrintf("%s (%d) FAIL\n", __func__, nCmdqId);
+            CamOsMutexUnlock(&gInitBufMutex);
+            return NULL;
         }
 
         pCmdqPriv->bForceRIU = bForceRIU;
@@ -578,6 +580,7 @@ MHAL_CMDQ_CmdqInterface_t *MHAL_CMDQ_GetSysCmdqService(MS_S32 nCmdqId, MHAL_CMDQ
         {
             CamOsPrintf("CMDQID(%d) buf sz(%d),alignSz(%d) err\n", nCmdqId, pCmdqBufDesp->u32CmdqBufSize,
                         pCmdqBufDesp->u32CmdqBufSizeAlign);
+            MDrvRelesaeCmdqService(pCmdqPriv);
             CamOsMutexUnlock(&gInitBufMutex);
             return NULL;
         }
@@ -585,6 +588,7 @@ MHAL_CMDQ_CmdqInterface_t *MHAL_CMDQ_GetSysCmdqService(MS_S32 nCmdqId, MHAL_CMDQ
         if (_MHAL_CMDQ_CmdqServiceAllocBuf(pCmdqPriv, pCmdqBufDesp) < 0)
         {
             CamOsPrintf("%s CmdqServiceAllocBuf fail(%d)\n", __func__, nCmdqId);
+            MDrvRelesaeCmdqService(pCmdqPriv);
             CamOsMutexUnlock(&gInitBufMutex);
             return NULL;
         }
@@ -608,7 +612,7 @@ void MHAL_CMDQ_ReleaseSysCmdqService(MS_S32 nCmdqId)
     CmdqInterfacePriv_t *pCmdqPriv;
     DrvCcmdqId_e nDrvID;
 
-    if (nCmdqId >= MDrvCmdqGetHWNum())
+    if (nCmdqId < 0 || nCmdqId >= MDrvCmdqGetHWNum())
     {
         CamOsPrintf("%s priv data error(%d)\n", __func__, nCmdqId);
         return;

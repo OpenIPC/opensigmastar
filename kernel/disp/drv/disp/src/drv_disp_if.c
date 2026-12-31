@@ -190,6 +190,8 @@ bool _DrvDispIfTransDeviceOutpuTimingInfoToHal(MHAL_DISP_DeviceTimingInfo_t *pst
             pstHalCfg->stDeviceTimingCfg.u16Vtotal         = pstMhalCfg->pstSyncInfo->u16Vpw + pstMhalCfg->pstSyncInfo->u16Vbb +
                                                              pstMhalCfg->pstSyncInfo->u16Vact + pstMhalCfg->pstSyncInfo->u16Vfb;
             pstHalCfg->stDeviceTimingCfg.u16Fps            = pstMhalCfg->pstSyncInfo->u32FrameRate;
+            pstHalCfg->stDeviceTimingCfg.u16SscStep        = 0;
+            pstHalCfg->stDeviceTimingCfg.u16SscSpan        = 0;
 
             u32Tmp = 1000000UL / pstHalCfg->stDeviceTimingCfg.u16Fps;
             pstHalCfg->stDeviceTimingCfg.u32VSyncPeriod       = u32Tmp * pstMhalCfg->pstSyncInfo->u16Vpw / pstHalCfg->stDeviceTimingCfg.u16Vtotal;
@@ -446,9 +448,32 @@ void _DrvDispIfTransInputPortCropAttrToHal(MHAL_DISP_VidWinRect_t *pMhalCfg, Hal
 }
 
 
+static bool _DrvDispIfSetCurDevice(void *pDevCtx)
+{
+    if(!DrvDispCtxIsLive(pDevCtx))
+    {
+        if(printk_ratelimit())
+        {
+            DISP_ERR("%s %d, No such Device\n", __FUNCTION__, __LINE__);
+        }
+        return 0;
+    }
+    return DrvDispCtxSetCurCtx((DrvDispCtxConfig_t *)pDevCtx, ((DrvDispCtxConfig_t *)pDevCtx)->u32Idx);
+}
+
 bool _DrvDispIfExecuteQuery(void *pCtx, HalDispQueryConfig_t *pstQueryCfg)
 {
     bool bRet = 1;
+
+    if(!DrvDispCtxIsLive(pCtx))
+    {
+        if(printk_ratelimit())
+        {
+            DISP_ERR("%s %d, Query:%s, No such Ctx\n",
+                __FUNCTION__, __LINE__, PARSING_HAL_QUERY_TYPE(pstQueryCfg->stInCfg.enQueryType));
+        }
+        return 0;
+    }
 
     if(HalDispIfQuery(pCtx, pstQueryCfg))
     {
@@ -674,7 +699,7 @@ bool DrvDispIfDeviceDestroyInstance(void *pDevCtx)
     bool bRet = TRUE;
     DrvDispCtxConfig_t *pstDispCtx = (DrvDispCtxConfig_t *) pDevCtx;
 
-    if(DrvDispCtxSetCurCtx(pstDispCtx, pstDispCtx->u32Idx) == FALSE)
+    if(_DrvDispIfSetCurDevice(pDevCtx) == FALSE)
     {
         bRet = FALSE;
     }
@@ -715,7 +740,7 @@ bool DrvDispIfDeviceEnable(void *pDevCtx, bool bEnable)
     bool bRet = 1;
     HalDispQueryConfig_t stQueryCfg;
 
-    if(DrvDispCtxSetCurCtx((DrvDispCtxConfig_t *)pDevCtx, ((DrvDispCtxConfig_t *)pDevCtx)->u32Idx) == FALSE)
+    if(_DrvDispIfSetCurDevice(pDevCtx) == FALSE)
     {
         bRet = FALSE;
     }
@@ -737,7 +762,7 @@ bool DrvDispIfDeviceSetBackGroundColor(void *pDevCtx, u32 u32BgColor)
     bool bRet = 1;
     HalDispQueryConfig_t stQueryCfg;
 
-    if(DrvDispCtxSetCurCtx((DrvDispCtxConfig_t *)pDevCtx, ((DrvDispCtxConfig_t *)pDevCtx)->u32Idx) == FALSE)
+    if(_DrvDispIfSetCurDevice(pDevCtx) == FALSE)
     {
         bRet = FALSE;
     }
@@ -760,7 +785,7 @@ bool DrvDispIfDeviceAddOutInterface(void *pDevCtx, u32 u32Interface)
     bool bRet = 1;
     HalDispQueryConfig_t stQueryCfg;
 
-    if(DrvDispCtxSetCurCtx((DrvDispCtxConfig_t *)pDevCtx, ((DrvDispCtxConfig_t *)pDevCtx)->u32Idx) == FALSE)
+    if(_DrvDispIfSetCurDevice(pDevCtx) == FALSE)
     {
         bRet = FALSE;
     }
@@ -783,7 +808,7 @@ bool DrvDispIfDeviceSetOutputTiming(void *pDevCtx, u32 u32Interface, MHAL_DISP_D
     HalDispQueryConfig_t stQueryCfg;
     HalDispDeviceTimingInfo_t stHalTimingIfo;
 
-    if(DrvDispCtxSetCurCtx((DrvDispCtxConfig_t *)pDevCtx, ((DrvDispCtxConfig_t *)pDevCtx)->u32Idx) == FALSE)
+    if(_DrvDispIfSetCurDevice(pDevCtx) == FALSE)
     {
         bRet = FALSE;
     }
@@ -814,7 +839,7 @@ bool DrvDispIfDeviceSetColortemp(void *pDevCtx, MHAL_DISP_ColorTempeture_t *pstc
     HalDispQueryConfig_t stQueryCfg;
     HalDispColorTemp_t stHalColorTemp;
 
-    if(DrvDispCtxSetCurCtx((DrvDispCtxConfig_t *)pDevCtx, ((DrvDispCtxConfig_t *)pDevCtx)->u32Idx) == FALSE)
+    if(_DrvDispIfSetCurDevice(pDevCtx) == FALSE)
     {
         bRet = FALSE;
     }
@@ -839,7 +864,7 @@ bool DrvDispIfDeviceSetCvbsParam(void *pDevCtx, MHAL_DISP_CvbsParam_t *pstCvbsIn
     HalDispQueryConfig_t stQueryCfg;
     HalDispCvbsParam_t stHalCvbsParam;
 
-    if(DrvDispCtxSetCurCtx((DrvDispCtxConfig_t *)pDevCtx, ((DrvDispCtxConfig_t *)pDevCtx)->u32Idx) == FALSE)
+    if(_DrvDispIfSetCurDevice(pDevCtx) == FALSE)
     {
         bRet = FALSE;
     }
@@ -864,7 +889,7 @@ bool DrvDispIfDeviceSetHdmiParam(void *pDevCtx, MHAL_DISP_HdmiParam_t *pstHdmiIn
     HalDispQueryConfig_t stQueryCfg;
     HalDispHdmiParam_t stHalHdmiParam;
 
-    if(DrvDispCtxSetCurCtx((DrvDispCtxConfig_t *)pDevCtx, ((DrvDispCtxConfig_t *)pDevCtx)->u32Idx) == FALSE)
+    if(_DrvDispIfSetCurDevice(pDevCtx) == FALSE)
     {
         bRet = FALSE;
     }
@@ -889,7 +914,7 @@ bool DrvDispIfDeviceSetLcdParam(void *pDevCtx, MHAL_DISP_LcdParam_t *pstLcdInfo)
     HalDispQueryConfig_t stQueryCfg;
     HalDispLcdParam_t stHalLcdParam;
 
-    if(DrvDispCtxSetCurCtx((DrvDispCtxConfig_t *)pDevCtx, ((DrvDispCtxConfig_t *)pDevCtx)->u32Idx) == FALSE)
+    if(_DrvDispIfSetCurDevice(pDevCtx) == FALSE)
     {
         bRet = FALSE;
     }
@@ -914,7 +939,7 @@ bool DrvDispIfDeviceSetGammaParam(void *pDevCtx, MHAL_DISP_GammaParam_t *pstGamm
     HalDispQueryConfig_t stQueryCfg;
     HalDispGammaParam_t stHalGammaaram;
 
-    if(DrvDispCtxSetCurCtx((DrvDispCtxConfig_t *)pDevCtx, ((DrvDispCtxConfig_t *)pDevCtx)->u32Idx) == FALSE)
+    if(_DrvDispIfSetCurDevice(pDevCtx) == FALSE)
     {
         bRet = FALSE;
     }
@@ -939,7 +964,7 @@ bool DrvDispIfDeviceSetVgaParam(void *pDevCtx, MHAL_DISP_VgaParam_t *pstVgaInfo)
     HalDispQueryConfig_t stQueryCfg;
     HalDispVgaParam_t stHalVgaParam;
 
-    if(DrvDispCtxSetCurCtx((DrvDispCtxConfig_t *)pDevCtx, ((DrvDispCtxConfig_t *)pDevCtx)->u32Idx) == FALSE)
+    if(_DrvDispIfSetCurDevice(pDevCtx) == FALSE)
     {
         bRet = FALSE;
     }
@@ -965,8 +990,8 @@ bool DrvDispIfDeviceAttach(void *pSrcDevCtx, void *pDstDevCtx)
     HalDispQueryConfig_t stQueryCfg;
 
 
-    if(DrvDispCtxSetCurCtx((DrvDispCtxConfig_t *)pSrcDevCtx, ((DrvDispCtxConfig_t *)pSrcDevCtx)->u32Idx) == FALSE ||
-       DrvDispCtxSetCurCtx((DrvDispCtxConfig_t *)pDstDevCtx, ((DrvDispCtxConfig_t *)pDstDevCtx)->u32Idx) == FALSE)
+    if(_DrvDispIfSetCurDevice(pSrcDevCtx) == FALSE ||
+       _DrvDispIfSetCurDevice(pDstDevCtx) == FALSE)
     {
         bRet = FALSE;
     }
@@ -988,8 +1013,8 @@ bool DrvDispIfDeviceDetach(void *pSrcDevCtx, void *pDstDevCtx)
     bool bRet = 1;
     HalDispQueryConfig_t stQueryCfg;
 
-    if(DrvDispCtxSetCurCtx((DrvDispCtxConfig_t *)pSrcDevCtx, ((DrvDispCtxConfig_t *)pSrcDevCtx)->u32Idx) == FALSE ||
-       DrvDispCtxSetCurCtx((DrvDispCtxConfig_t *)pDstDevCtx, ((DrvDispCtxConfig_t *)pDstDevCtx)->u32Idx) == FALSE)
+    if(_DrvDispIfSetCurDevice(pSrcDevCtx) == FALSE ||
+       _DrvDispIfSetCurDevice(pDstDevCtx) == FALSE)
     {
         bRet = FALSE;
     }
@@ -1012,8 +1037,9 @@ bool DrvDispIfDeviceGetTimeZone(void *pDevCtx, MHAL_DISP_TimeZone_t *pstTimeZone
     HalDispQueryConfig_t stQueryCfg;
     HalDispTimeZone_t stHalTimeZone;
 
-    if(DrvDispCtxSetCurCtx((DrvDispCtxConfig_t *)pDevCtx, ((DrvDispCtxConfig_t *)pDevCtx)->u32Idx) == FALSE)
+    if(_DrvDispIfSetCurDevice(pDevCtx) == FALSE)
     {
+        pstTimeZone->enType = E_MHAL_DISP_TIMEZONE_UNKONWN;
         bRet = FALSE;
     }
     else
@@ -1045,7 +1071,7 @@ bool DrvDispIfDeviceSetTimeZoneConfig(void *pDevCtx, MHAL_DISP_TimeZoneConfig_t 
     HalDispQueryConfig_t stQueryCfg;
     HalDispTimeZoneConfig_t stHalTimeZoneCfg;
 
-    if(DrvDispCtxSetCurCtx((DrvDispCtxConfig_t *)pDevCtx, ((DrvDispCtxConfig_t *)pDevCtx)->u32Idx) == FALSE)
+    if(_DrvDispIfSetCurDevice(pDevCtx) == FALSE)
     {
         bRet = FALSE;
     }

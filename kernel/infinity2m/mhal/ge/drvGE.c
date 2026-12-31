@@ -1101,8 +1101,8 @@ GE_Result MDrv_GE_SetDstColorKey(GE_Context *pGECtx, MS_BOOL enable, GE_CKOp eCK
     if (enable)
     {
         GE_WriteReg(&pGECtxLocal->halLocalCtx, REG_GE_DCK_LTH_L, ck_low & 0xFFFF);
-        GE_WriteReg(&pGECtxLocal->halLocalCtx, REG_GE_DCK_LTH_H, ck_high >> 16);
-        GE_WriteReg(&pGECtxLocal->halLocalCtx, REG_GE_DCK_HTH_L, ck_low & 0xFFFF);
+        GE_WriteReg(&pGECtxLocal->halLocalCtx, REG_GE_DCK_LTH_H, ck_low >> 16);
+        GE_WriteReg(&pGECtxLocal->halLocalCtx, REG_GE_DCK_HTH_L, ck_high & 0xFFFF);
         GE_WriteReg(&pGECtxLocal->halLocalCtx, REG_GE_DCK_HTH_H, ck_high >> 16);
 
         GE_WriteReg(&pGECtxLocal->halLocalCtx, REG_GE_EN, GE_ReadReg(&pGECtxLocal->halLocalCtx, REG_GE_EN) | u16en);

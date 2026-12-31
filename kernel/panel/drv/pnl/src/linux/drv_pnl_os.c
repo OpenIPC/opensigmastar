@@ -131,7 +131,14 @@ bool DrvPnlOsSetClkOn(void *pClkRate, u32 u32ClkRateSize)
                 {
                     clk_rate = clk_rate_buf[idx];
                     hw_parent = CamClkGetParentByIndex(__CamClkGetHw(pnl_clks[idx]), clk_rate);
-                    CamClkSetParent(pnl_clks[idx], hw_parent->clk);
+                    if(hw_parent)
+                    {
+                        CamClkSetParent(pnl_clks[idx], hw_parent->clk);
+                    }
+                    else
+                    {
+                        PNL_ERR("%s %d, CLK_%d has no parent %ld\n", __FUNCTION__, __LINE__, idx, clk_rate);
+                    }
                 }
                 else
                 {
