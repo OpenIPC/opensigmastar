@@ -9944,6 +9944,11 @@ MI_S32 MI_VENC_IMPL_GetChnDevid(MI_VENC_CHN VeChn, MI_U32 *pu32Devid)
 {
     MI_VENC_ChnRes_t *pstChnRes = NULL;
 
+    if (VeChn < 0 || VeChn >= VENC_MAX_CHN_NUM)
+    {
+        return MI_ERR_VENC_INVALID_CHNID;
+    }
+
     pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
@@ -10029,12 +10034,11 @@ MI_S32 MI_VENC_IMPL_GetRuntimeRes(MI_VENC_CHN VeChn, MI_VENC_RuntimeRes_t *pstRu
     }
 
     pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
-    CamOsTsemDown(&pstChnRes->semLock);
-    if (!pstChnRes->bCreate)
+    if (!pstChnRes || !pstChnRes->bCreate)
     {
-        CamOsTsemUp(&pstChnRes->semLock);
         return MI_ERR_VENC_UNEXIST;
     }
+    CamOsTsemDown(&pstChnRes->semLock);
 
     pstAttr = &pstChnRes->stChnAttr;
     switch (pstAttr->stVeAttr.eType)
@@ -10075,12 +10079,11 @@ MI_S32 MI_VENC_IMPL_ApplyCustomMap(MI_VENC_CHN VeChn, MI_VENC_ApplyMap_t *stAppl
     }
 
     pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
-    CamOsTsemDown(&pstChnRes->semLock);
-    if (!pstChnRes->bCreate)
+    if (!pstChnRes || !pstChnRes->bCreate)
     {
-        CamOsTsemUp(&pstChnRes->semLock);
         return MI_ERR_VENC_UNEXIST;
     }
+    CamOsTsemDown(&pstChnRes->semLock);
 
     MHAL_VENC_INIT_PARAM(MHAL_VENC_CustomerMapBuf_t, stCustomerMapBuf, 1);
     stCustomerMapBuf.tCustomerMap.u64phyAddress = stApplyMap->phyAddr;
@@ -10173,12 +10176,11 @@ MI_S32 MI_VENC_IMPL_GetLastHistoStaticInfo(MI_VENC_CHN VeChn, MI_VENC_FrameHisto
     }
 
     pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
-    CamOsTsemDown(&pstChnRes->semLock);
-    if (!pstChnRes->bCreate)
+    if (!pstChnRes || !pstChnRes->bCreate)
     {
-        CamOsTsemUp(&pstChnRes->semLock);
         return MI_ERR_VENC_UNEXIST;
     }
+    CamOsTsemDown(&pstChnRes->semLock);
 
     pFrameHistoStaticInfo->u8PicSkip = 0;
     pFrameHistoStaticInfo->u16PicType = 0;
@@ -10222,12 +10224,11 @@ MI_S32 MI_VENC_IMPL_SetAdvCustRcAttr(MI_VENC_CHN VeChn, MI_VENC_AdvCustRcAttr_t 
     }
 
     pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
-    CamOsTsemDown(&pstChnRes->semLock);
-    if (!pstChnRes->bCreate)
+    if (!pstChnRes || !pstChnRes->bCreate)
     {
-        CamOsTsemUp(&pstChnRes->semLock);
         return MI_ERR_VENC_UNEXIST;
     }
+    CamOsTsemDown(&pstChnRes->semLock);
 
     pstAttr = &pstChnRes->stChnAttr;
     switch (pstAttr->stVeAttr.eType)
@@ -10332,12 +10333,11 @@ MI_S32 MI_VENC_IMPL_FreeCustMap(MI_VENC_CHN VeChn)
     }
 
     pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
-    CamOsTsemDown(&pstChnRes->semLock);
-    if (!pstChnRes->bCreate)
+    if (!pstChnRes || !pstChnRes->bCreate)
     {
-        CamOsTsemUp(&pstChnRes->semLock);
         return MI_ERR_VENC_UNEXIST;
     }
+    CamOsTsemDown(&pstChnRes->semLock);
 
     if (pstChnRes->stCustMap[u32CustMapIndex].pVirAddr)
     {
