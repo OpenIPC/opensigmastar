@@ -124,10 +124,38 @@ before `MI_DEVICE_Register()`:
 | `_MI_SYS_Deliate_InferenceTree_Select_One_SelfBarrierPass` | the inner loop counted the wrong variable | reading |
 | `mi_sys_SetMiuProtect`, `parse_miuprotect_file`, `miu_protect_write` | a range that is not in the list, a wrong block number, a moved pointer freed, a text without its end | reading |
 | `_MI_SYS_IMPL_Drv_Proc_Exit` | two proc files stayed after unload | reading |
+| `MI_SYS_IMPL_UnRegisterDev`, `_MI_SYS_IMPL_DeInitOutputPort`, `_MI_SYS_IMPL_OnAllocationFreeCB` | a device was freed while another one was giving its picture back: NULL pointer at 0x583 in `CamOsTcondSignalAll` at the end of a program with 16 cameras; a picture given back later was counted for the device that had got the memory | QEMU, see "Pictures that outlive their device" |
+| `ChnOutputPortGetBuf`, `ChnOutputPortPutBuf`, `ChnInputPortPutBuf`, `InjectBuf`, `_MI_SYS_IMPL_DeInitInputPort`, `_MI_SYS_IMPL_DeInitOutputPort` | a program gave a picture back while the device was unregistered: `BUG`, or the port was freed under the call. Unregistering now waits for these calls | QEMU (`ChnOutputPortPutBuf`), the others by reading |
 | `mi_sys_inferenceGraph.c` | reading the graph took the two graph locks in the other order than the worker | reading |
 
 The emulator used for the tests treats 8 bit surfaces of mi_gfx as 16 bit ones;
 the padding test ran with that corrected.
+
+### Pictures that outlive their device
+
+A picture of an output port pointed to the port itself, and nobody counted the
+pictures that other devices still had when the device was unregistered. mi_disp
+keeps the picture on the screen and gives it back from its own thread, so
+mi_vdec could be freed in the middle of that. SigmaStar's module has the same
+fault; its message "maybe you meet race condition between dev unregister & buf
+release" is about it, but the test before the message reads freed memory.
+
+Now every picture has a small record that names the port. Unregistering clears
+the port in the records of the pictures that are out, and waits only for a
+give-back that is already running. A picture that comes later is freed and
+touches nothing of the old device; its memory pool is kept by its own count. No
+picture has to come back first, so mi_disp may hold the last one as long as it
+likes. This covers every module that hands on pictures, because all of them
+give back through mi_sys.
+
+The input side has no such case: a picture in an input port is held by the
+port's own device only, whose threads are stopped first, and the queues are
+emptied before the port is freed.
+
+Two tests make the give-back last longer: a device of a test module, and
+mi_vdec with 16 cameras where mi_disp's give-back takes 100 ms more once the
+channel is closed. Both stop SigmaStar's module and every earlier state of this
+one with the same address, and pass now.
 
 ### Dark windows after a restart
 
@@ -177,6 +205,10 @@ window's old picture has not been given back. Not tried on a recorder.
   first `free_irq()`, then unregister.
 - The text of the input ports in `/proc/mi_modules` divides by numbers that can
   be zero: this processor gives 0, no crash.
+- `ChnInputPortGetBuf`, bind, unbind and the depth calls look a port up and use
+  it without holding it. A program would have to call them in the moment in which
+  another one unregisters the device. `ChnInputPortGetBuf` can wait as long as the
+  caller says, so unregistering cannot wait for it.
 - `mi_poll` has no owner for a handle: a program can use one that was given to
   another. The device is for root only.
 - `MI_SYS_IMPL_Mmap` maps any physical address and `MI_SYS_SetReg` writes any

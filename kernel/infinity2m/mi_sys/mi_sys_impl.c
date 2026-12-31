@@ -404,6 +404,7 @@ struct CamOsListHead_t mi_sys_global_dev_list;
 CamOsTsem_t mi_sys_global_dev_list_semlock;
 
 mi_sys_ModuleDevGfxOps_t mi_sys_gfx_ops;
+DECLARE_RWSEM(mi_sys_user_buf_rwsem);  /* a port stays while a program's picture call uses it */
 DECLARE_RWSEM(mi_sys_gfx_rwsem);  /* mi_gfx stays while one of its functions is used */
 MI_BOOL mi_sys_gfx_opened;
 static MI_U64 g_pts_base;
@@ -1248,6 +1249,13 @@ static MI_SYS_BUF_HANDLE _MI_SYS_IMPL_FindUserBufHandle(MI_ModuleId_e eModId, MI
     return BufHandle;
 }
 
+/* The device is no longer in the list, so a call that starts later does not find its ports. */
+static void _MI_SYS_IMPL_WaitUserBufCalls(void)
+{
+    down_write(&mi_sys_user_buf_rwsem);
+    up_write(&mi_sys_user_buf_rwsem);
+}
+
 MI_S32 _MI_SYS_IMPL_DeInitInputPort(MI_SYS_InputPort_t *pstInputPort)
 {
     MI_SYS_BufRef_t *pstBufRef;
@@ -1263,6 +1271,7 @@ MI_S32 _MI_SYS_IMPL_DeInitInputPort(MI_SYS_InputPort_t *pstInputPort)
     MI_SYS_BUG_ON(1063, pstInputPort->pstChnPass->u32InputPortNum <= pstInputPort->u32PortId);
 
     pstInputPort->bPortEnable = FALSE;
+    _MI_SYS_IMPL_WaitUserBufCalls();
     if (pstInputPort->pstBindPeerOutputPort)
     {
         MI_SYS_OutputPort_t *pstOutputPort = pstInputPort->pstBindPeerOutputPort;
@@ -1353,8 +1362,9 @@ MI_S32 _MI_SYS_IMPL_DeInitInputPort(MI_SYS_InputPort_t *pstInputPort)
                         pstInputPort->pstDevPass->pstModDev->eModuleId, pstInputPort->pstDevPass->pstModDev->u32DevId,
                         pstInputPort->pstChnPass->pstDevChn->u32ChannelId, pstInputPort->u32PortId);
         }
-        MI_SYS_BUG_ON(1171, CamOsAtomicRead(&pstInputPort->usrLockedInjectBufCnt));
     }
+    _MI_SYS_IMPL_WaitUserBufCalls();
+    MI_SYS_BUG_ON(1171, CamOsAtomicRead(&pstInputPort->usrLockedInjectBufCnt));
 
     MI_SYS_BUG_ON(1174, CamOsAtomicRead(&pstInputPort->usrInputPortBufQueueInjectBufCnt));
     MI_SYS_BUG_ON(1175, CamOsAtomicRead(&pstInputPort->usrInputPortBufQueuePipeInBufCnt));
@@ -1401,6 +1411,7 @@ MI_S32 _MI_SYS_IMPL_DeInitOutputPort(struct MI_SYS_OutputPort_s *pstOutputPort)
     while ((pstBufRef = mi_sys_remove_from_queue_head(&pstOutputPort->stDrvBkRefFifoQueue)))
         mi_sys_release_bufref(pstBufRef);
 
+    _MI_SYS_IMPL_WaitUserBufCalls();
     if (CamOsAtomicRead(&pstOutputPort->usrLockedBufCnt))
     {
         MI_SYS_BUF_HANDLE BufHandle;
@@ -1414,6 +1425,7 @@ MI_S32 _MI_SYS_IMPL_DeInitOutputPort(struct MI_SYS_OutputPort_s *pstOutputPort)
                         pstOutputPort->pstDevPass->pstModDev->eModuleId, pstOutputPort->pstDevPass->pstModDev->u32DevId,
                         pstOutputPort->pstChnPass->pstDevChn->u32ChannelId, pstOutputPort->u32PortId);
         }
+        _MI_SYS_IMPL_WaitUserBufCalls();
         MI_SYS_BUG_ON(1248, CamOsAtomicRead(&pstOutputPort->usrLockedBufCnt));
     }
 
@@ -3852,7 +3864,7 @@ MI_S32 MI_SYS_IMPL_EnsureOutportBKRefFifoDepth(MI_SYS_DRV_HANDLE miSysDrvHandle,
     return ret;
 }
 
-MI_S32 MI_SYS_IMPL_InjectBuf(MI_SYS_BUF_HANDLE handle, MI_SYS_ChnPort_t *pstChnInputPort)
+static MI_S32 _MI_SYS_IMPL_InjectBuf(MI_SYS_BUF_HANDLE handle, MI_SYS_ChnPort_t *pstChnInputPort)
 {
     MI_SYS_BufHandleIdrData_t *pstHandleData;
     MI_SYS_InputPort_t *pstInputPort;
@@ -3883,6 +3895,16 @@ MI_S32 MI_SYS_IMPL_InjectBuf(MI_SYS_BUF_HANDLE handle, MI_SYS_ChnPort_t *pstChnI
     if (ret != MI_SUCCESS)
         DBG_EXIT_ERR(4105, "AddBufrefIntoInputUsrInjectQueue Fail ret = %d\n", ret);
     DBG_EXIT_OK(4106);
+    return ret;
+}
+
+MI_S32 MI_SYS_IMPL_InjectBuf(MI_SYS_BUF_HANDLE handle, MI_SYS_ChnPort_t *pstChnInputPort)
+{
+    MI_S32 ret;
+
+    down_read(&mi_sys_user_buf_rwsem);
+    ret = _MI_SYS_IMPL_InjectBuf(handle, pstChnInputPort);
+    up_read(&mi_sys_user_buf_rwsem);
     return ret;
 }
 
@@ -4273,7 +4295,7 @@ EXIT:
     return ret;
 }
 
-MI_S32 MI_SYS_IMPL_ChnOutputPortGetBuf(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufInfo_t *pstBufInfo, MI_SYS_BUF_HANDLE *BufHandle, MI_U32 u32ExtraFlags)
+static MI_S32 _MI_SYS_IMPL_ChnOutputPortGetBuf(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufInfo_t *pstBufInfo, MI_SYS_BUF_HANDLE *BufHandle, MI_U32 u32ExtraFlags)
 {
     MI_SYS_BufHandleIdrData_t *pstHandleData;
     MI_SYS_BufRef_t *pstBufRef;
@@ -4330,7 +4352,17 @@ EXIT:
     return ret;
 }
 
-MI_S32 MI_SYS_IMPL_ChnOutputPortPutBuf(MI_SYS_BUF_HANDLE BufHandle)
+MI_S32 MI_SYS_IMPL_ChnOutputPortGetBuf(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufInfo_t *pstBufInfo, MI_SYS_BUF_HANDLE *BufHandle, MI_U32 u32ExtraFlags)
+{
+    MI_S32 ret;
+
+    down_read(&mi_sys_user_buf_rwsem);
+    ret = _MI_SYS_IMPL_ChnOutputPortGetBuf(pstChnPort, pstBufInfo, BufHandle, u32ExtraFlags);
+    up_read(&mi_sys_user_buf_rwsem);
+    return ret;
+}
+
+static MI_S32 _MI_SYS_IMPL_ChnOutputPortPutBuf(MI_SYS_BUF_HANDLE BufHandle)
 {
     MI_SYS_BufHandleIdrData_t *pstHandleData;
     MI_SYS_OutputPort_t *pstOutputPort;
@@ -4359,6 +4391,16 @@ MI_S32 MI_SYS_IMPL_ChnOutputPortPutBuf(MI_SYS_BUF_HANDLE BufHandle)
     CamOsMemRelease(pstHandleData);
     DBG_EXIT_OK(4659);
 EXIT:
+    return ret;
+}
+
+MI_S32 MI_SYS_IMPL_ChnOutputPortPutBuf(MI_SYS_BUF_HANDLE BufHandle)
+{
+    MI_S32 ret;
+
+    down_read(&mi_sys_user_buf_rwsem);
+    ret = _MI_SYS_IMPL_ChnOutputPortPutBuf(BufHandle);
+    up_read(&mi_sys_user_buf_rwsem);
     return ret;
 }
 
@@ -4419,7 +4461,7 @@ EXIT:
     return ret;
 }
 
-MI_S32 MI_SYS_IMPL_ChnInputPortPutBuf(MI_SYS_BUF_HANDLE BufHandle, MI_SYS_BufInfo_t *pstBufInfo, MI_BOOL bDropBuf)
+static MI_S32 _MI_SYS_IMPL_ChnInputPortPutBuf(MI_SYS_BUF_HANDLE BufHandle, MI_SYS_BufInfo_t *pstBufInfo, MI_BOOL bDropBuf)
 {
     MI_SYS_BufHandleIdrData_t *pstHandleData;
     MI_SYS_InputPort_t *pstInputPort;
@@ -4463,6 +4505,16 @@ MI_S32 MI_SYS_IMPL_ChnInputPortPutBuf(MI_SYS_BUF_HANDLE BufHandle, MI_SYS_BufInf
     CamOsMemRelease(pstHandleData);
     DBG_EXIT_OK(4797);
 EXIT:
+    return ret;
+}
+
+MI_S32 MI_SYS_IMPL_ChnInputPortPutBuf(MI_SYS_BUF_HANDLE BufHandle, MI_SYS_BufInfo_t *pstBufInfo, MI_BOOL bDropBuf)
+{
+    MI_S32 ret;
+
+    down_read(&mi_sys_user_buf_rwsem);
+    ret = _MI_SYS_IMPL_ChnInputPortPutBuf(BufHandle, pstBufInfo, bDropBuf);
+    up_read(&mi_sys_user_buf_rwsem);
     return ret;
 }
 
