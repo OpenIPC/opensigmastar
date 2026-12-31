@@ -158,22 +158,27 @@ RetCode GetCodecInstance(Uint32 coreIdx, CodecInst ** ppInst)
     *ppInst = pCodecInst;
 
     if (vdi_open_instance(pCodecInst->coreIdx, pCodecInst->instIndex) < 0) {
+        *ppInst = 0;
+        osal_free(pCodecInst->CodecInfo);
+        pCodecInst->CodecInfo = NULL;
+        pCodecInst->inUse = 0;
         return RETCODE_FAILURE;
     }
 
     return RETCODE_SUCCESS;
 }
 
+/* under the core's lock, like GetCodecInstance() */
 void FreeCodecInstance(CodecInst * pCodecInst)
 {
     pCodecInst->codecMode    = -1;
     pCodecInst->codecModeAux = -1;
-    pCodecInst->inUse        = 0;
 
     vdi_close_instance(pCodecInst->coreIdx, pCodecInst->instIndex);
 
     osal_free(pCodecInst->CodecInfo);
     pCodecInst->CodecInfo = NULL;
+    pCodecInst->inUse     = 0;
 }
 
 RetCode CheckInstanceValidity(CodecInst * pCodecInst)

@@ -403,6 +403,8 @@ RetCode VPU_DecOpen(DecHandle* pHandle, DecOpenParam* pop)
         pCodecInst->codecMode    = W_SVAC_DEC;
     }
     else {
+        *pHandle = 0;
+        FreeCodecInstance(pCodecInst);
         LeaveLock(pop->coreIdx);
         return RETCODE_INVALID_PARAM;
     }
@@ -424,8 +426,8 @@ RetCode VPU_DecOpen(DecHandle* pHandle, DecOpenParam* pop)
 
     if ((ret=ProductVpuDecBuildUpOpenParam(pCodecInst, pop)) != RETCODE_SUCCESS) {
         *pHandle = 0;
-        LeaveLock(pCodecInst->coreIdx);
         FreeCodecInstance(pCodecInst);
+        LeaveLock(pop->coreIdx);
         return ret;
     }
 
@@ -531,9 +533,9 @@ RetCode VPU_DecClose(DecHandle handle)
     if (GetPendingInst(pCodecInst->coreIdx) == pCodecInst)
         ClearPendingInst(pCodecInst->coreIdx);
 
-    LeaveLock(pCodecInst->coreIdx);
-
     FreeCodecInstance(pCodecInst);
+
+    LeaveLock(pCodecInst->coreIdx);
 
     return ret;
 }
@@ -557,9 +559,9 @@ RetCode VPU_DecAbandon(DecHandle handle, BOOL freeMemory)
         ReleaseDecMemory(pCodecInst);
     if (GetPendingInst(pCodecInst->coreIdx) == pCodecInst)
         ClearPendingInst(pCodecInst->coreIdx);
-    LeaveLock(pCodecInst->coreIdx);
-
     FreeCodecInstance(pCodecInst);
+
+    LeaveLock(pCodecInst->coreIdx);
 
     return ret;
 }
