@@ -504,6 +504,11 @@ static MI_S32 MI_IPU_CreateDeviceWrap(MI_IPU_DevAttr_t *pstDevAttr, SerializedRe
         }
         FWSize = s32Ret;
     }
+    if (FWSize > 0x600000)
+    {
+        CamOsPrintf("firmware is too big: %u\n", FWSize);
+        return 8;
+    }
     pstDev->stFW.u32FWSize = 0x600000;
     snprintf(pstDev->stFW.charURL, 128, "%s", pReadCtx);
     s32Ret = MI_SYS_MMA_Alloc(0, pstDev->stFW.u32FWSize, &pcharFWBufPhy);
@@ -824,7 +829,8 @@ static MI_S32 MI_IPU_CreateCHNWrap(MI_IPU_CHN *ptChnId, MI_IPUChnAttr_t *pstIPUC
     }
     else
     {
-        if (chnInOutDesc->u32InputTensorCount == 0 || chnInOutDesc->u32OutputTensorCount == 0)
+        if (chnInOutDesc->u32InputTensorCount == 0 || chnInOutDesc->u32OutputTensorCount == 0
+            || chnInOutDesc->u32InputTensorCount > 16 || chnInOutDesc->u32OutputTensorCount > 16)
         {
             CamOsPrintf("errors in InputTensorCount or OutputTensorCount\n");
             s32Ret = 11;
