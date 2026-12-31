@@ -190,6 +190,8 @@ bool _DrvDispIfTransDeviceOutpuTimingInfoToHal(MHAL_DISP_DeviceTimingInfo_t *pst
             pstHalCfg->stDeviceTimingCfg.u16Vtotal         = pstMhalCfg->pstSyncInfo->u16Vpw + pstMhalCfg->pstSyncInfo->u16Vbb +
                                                              pstMhalCfg->pstSyncInfo->u16Vact + pstMhalCfg->pstSyncInfo->u16Vfb;
             pstHalCfg->stDeviceTimingCfg.u16Fps            = pstMhalCfg->pstSyncInfo->u32FrameRate;
+            pstHalCfg->stDeviceTimingCfg.u16SscStep        = 0;
+            pstHalCfg->stDeviceTimingCfg.u16SscSpan        = 0;
 
             u32Tmp = 1000000UL / pstHalCfg->stDeviceTimingCfg.u16Fps;
             pstHalCfg->stDeviceTimingCfg.u32VSyncPeriod       = u32Tmp * pstMhalCfg->pstSyncInfo->u16Vpw / pstHalCfg->stDeviceTimingCfg.u16Vtotal;
