@@ -2419,6 +2419,16 @@ static MI_S32 _MI_DISP_DestroyDevice(MI_U8 u8DevId)
     {
         pstDevRes->bInit = FALSE;
         MHAL_DISP_DeviceEnable(pstDevRes->pstDevObj, FALSE);
+        /* The handler uses the device that mi_sys_UnRegisterDev() frees. */
+        if (pstDevRes->bIrqEnabled == TRUE)
+        {
+            if (MHAL_DISP_EnableDevIrq(pstDevRes->pstDevObj, pstDevRes->u32DevIrq, FALSE) != TRUE)
+            {
+                DBG_ERR(2709, "MHAL_DISP_DisableDevIrq Fail!u32DevIrq = %u.\n", pstDevRes->u32DevIrq);
+            }
+            free_irq(pstDevRes->u32DevIrq, pstDevRes);
+            pstDevRes->bIrqEnabled = FALSE;
+        }
         s32Ret = mi_sys_UnRegisterDev(pstDevRes->hDevSysHandle);
         if (s32Ret != MI_SUCCESS)
         {
@@ -2429,19 +2439,6 @@ static MI_S32 _MI_DISP_DestroyDevice(MI_U8 u8DevId)
         {
             pstDevRes->hDevSysHandle = NULL;
             DBG_INFO(2700, "mi_sys_UnRegisterDev:%d success\n", u8DevId);
-        }
-        if (pstDevRes->bIrqEnabled == TRUE)
-        {
-            free_irq(pstDevRes->u32DevIrq, pstDevRes);
-            if (MHAL_DISP_EnableDevIrq(pstDevRes->pstDevObj, pstDevRes->u32DevIrq, FALSE) != TRUE)
-            {
-                DBG_ERR(2709, "MHAL_DISP_DisableDevIrq Fail!u32DevIrq = %u.\n", pstDevRes->u32DevIrq);
-                s32Ret = E_MI_ERR_INVALID_DEVID;
-            }
-            else
-            {
-                pstDevRes->bIrqEnabled = FALSE;
-            }
         }
         if (pstDevRes->pstDevObj)
         {
