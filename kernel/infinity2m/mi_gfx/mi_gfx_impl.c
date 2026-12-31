@@ -488,18 +488,24 @@ MI_S32 MI_GFX_IMPL_Close(void)
 {
     MI_BOOL bMmuMma = FALSE;
 
-    _stGfxMgr.u8InitCnt--;
     MI_GFX_CHECK_INIT(581);
+    _stGfxMgr.u8InitCnt--;
 
     if (_stGfxMgr.u8InitCnt == 0)
     {
-        if (_stGfxMgr.u64Phyaddr)
-            mi_sys_MMA_Free(_stGfxMgr.u64Phyaddr);
         if (supportGE_Int && u32GEirqId)
         {
             MApi_GE_DisableInterrupt();
             free_irq(u32GEirqId, NULL);
         }
+        /* waits until the engine is idle */
+        MApi_GFX_EnableVCmdQueue(FALSE);
+        if (_stGfxMgr.u64Phyaddr)
+            mi_sys_MMA_Free(_stGfxMgr.u64Phyaddr);
+        _stGfxMgr.u64Phyaddr = 0;
+        if (gGfxDevHdl)
+            mi_sys_UnRegisterDev(gGfxDevHdl);
+        gGfxDevHdl = NULL;
         mi_sys_IsMmuMma(&bMmuMma);
         if (bMmuMma)
             MDrv_MMU_RemoveClientId(MI_GFX_MMU_CLIENT_ID);
