@@ -672,6 +672,17 @@ void _MI_SED_WorkThread(void *arg)
     }
 }
 
+static void _MI_SED_ClearChn(_MI_SED_ChnRes_t *pstChnRes)
+{
+    int i;
+
+    memset(pstChnRes, 0, sizeof(_MI_SED_ChnRes_t));
+    for (i = 0; i < SED_MAX_TARGET_CHN_NUM_PER_CHN; i++)
+    {
+        pstChnRes->s32TargetChn[i] = -1;
+    }
+}
+
 static MI_S32 _MI_SED_Init(void)
 {
     MI_S32 s32Ret = E_MI_ERR_FAILED;
@@ -771,7 +782,7 @@ MI_S32 MI_SED_CreateChn(MI_SED_CHN SedChn, MI_SED_DetectorAttr_t *pstAttr)
         if (s32Ret != MI_SUCCESS)
         {
             SED_ERR(1265, "Create VDF channel error[0x%x]\n", s32Ret);
-            memset(pstChnRes, 0, sizeof(_MI_SED_ChnRes_t));
+            _MI_SED_ClearChn(pstChnRes);
             return s32Ret;
         }
         pthread_create(&pstChnRes->threadWork, NULL, (void *)_MI_SED_WorkThread, pstChnRes);
@@ -836,7 +847,7 @@ MI_S32 MI_SED_DestroyChn(MI_SED_CHN SedChn)
     }
     pthread_cond_destroy(&pstChnRes->cond);
     pthread_mutex_destroy(&pstChnRes->cond_mutex);
-    memset(pstChnRes, 0, sizeof(_MI_SED_ChnRes_t));
+    _MI_SED_ClearChn(pstChnRes);
     for (i = 0; i < SED_MAX_CHN_NUM; i++)
     {
         if (stModRes.stChnRes[i].bCreate == 1)
