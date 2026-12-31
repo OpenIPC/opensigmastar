@@ -135,6 +135,8 @@ What happens to the panel when a program ends without `MI_PANEL_DeInit`:
 | `sstar_FB_DeInit` | `free_irq` got another owner than `request_irq`: the handler stayed after unloading | `rmmod` after `mi_disp` was closed | QEMU: crashed, now it does not |
 | the same | A window update queued by the interrupt handler was not waited for before its data was freed | `rmmod` right after a change of the output timing | by reading |
 | `MI_Moduledev_RegisterDev` | When mi_sys had no memory for the device, the proc commands were given to a device that did not exist: `BUG` | out of memory when the module is loaded | QEMU: `BUG`, now the frame buffer works without its proc entry |
+| `/proc` commands `GUI_SHOW`, `GUI_SET_CLRKEY`, `GUI_DISABLE_CLRKEY` | One number too many was accepted. The framebuffer of another driver there was used as one of ours | `echo GUI_SHOW 1 on` | QEMU with a second framebuffer driver: its data was used, an error now |
+| `/proc` command `CURSOR_DUMP` | The end of the first cursor buffer was counted as part of it, so the first buffer was written when the second was shown | every second cursor picture | QEMU, five pictures: the 2nd and 4th dump had the picture before, now all five are right |
 
 The empty entry 12 of `mi_disp`'s ioctl table needs nothing here: `mi_common`
 checks for empty entries, see [sys.md](sys.md).
@@ -189,8 +191,6 @@ checks for empty entries, see [sys.md](sys.md).
 - `FBIOSET_DISPLAYLAYER_ATTRIBUTES` with the destination mask always fails;
   `check_var` sets `yres` from the current `xres`; the 16-bit alpha command does
   nothing; failed copies to the user return a positive number.
-- The GUI commands accept one layer number too many; there is no framebuffer
-  behind it and nothing happens.
 - `Init` reports success when the interrupt was not granted; the framebuffer
   memory is never freed.
 

@@ -324,9 +324,9 @@ static MI_S32 _MI_Fbdev_IMPL_ShowOSD(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32Dev
     FB_DBG("%s invokded argc=%d,argv[0]=%s,argv[1]=%s,argv[2]=%s\n", __FUNCTION__, argc, argv[0], argv[1], argv[2]);
     if (kstrtou8(argv[1], 10, &u8Fbidx))
         return -EINVAL;
-    if (u8Fbidx < first_fb_node || u8Fbidx > first_fb_node + numFbHwlayer)
+    if (u8Fbidx < first_fb_node || u8Fbidx >= first_fb_node + numFbHwlayer)
     {
-        FB_DBG("argv[1]=%d is not invalid, the valid range of argv[1] from %d to %d\n", u8Fbidx, first_fb_node, first_fb_node + numFbHwlayer);
+        FB_DBG("argv[1]=%d is not invalid, the valid range of argv[1] from %d to %d\n", u8Fbidx, first_fb_node, first_fb_node + numFbHwlayer - 1);
         return -EINVAL;
     }
     if (!strcmp(argv[2], "on"))
@@ -422,9 +422,9 @@ static MI_S32 _MI_Fbdev_IMPL_SetClrKey(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32D
     FB_DBG("%s invokded argc=%d,argv[0]=%s,argv[1]=%s,argv[2]=%s,argv[3]=%s,argv[4]=%s\n", __FUNCTION__, argc, argv[0], argv[1], argv[2], argv[3], argv[4]);
     if (kstrtou8(argv[1], 10, &u8Fbidx))
         return -EINVAL;
-    if (u8Fbidx < first_fb_node || u8Fbidx > first_fb_node + numFbHwlayer)
+    if (u8Fbidx < first_fb_node || u8Fbidx >= first_fb_node + numFbHwlayer)
     {
-        FB_DBG("argv[1]=%d is not invalid, the valid range of argv[1] from %d to %d\n", u8Fbidx, first_fb_node, first_fb_node + numFbHwlayer);
+        FB_DBG("argv[1]=%d is not invalid, the valid range of argv[1] from %d to %d\n", u8Fbidx, first_fb_node, first_fb_node + numFbHwlayer - 1);
         return -EINVAL;
     }
     if (kstrtou8(argv[2], 16, &u8Red))
@@ -466,9 +466,9 @@ static MI_S32 _MI_Fbdev_IMPL_DisableClrKey(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 
     FB_DBG("%s invokded argc=%d,argv[0]=%s,argv[1]=%s\n", __FUNCTION__, argc, argv[0], argv[1]);
     if (kstrtou8(argv[1], 10, &u8Fbidx))
         return -EINVAL;
-    if (u8Fbidx < first_fb_node || u8Fbidx > first_fb_node + numFbHwlayer)
+    if (u8Fbidx < first_fb_node || u8Fbidx >= first_fb_node + numFbHwlayer)
     {
-        FB_DBG("argv[1]=%d is not invalid, the valid range of argv[1] from %d to %d\n", u8Fbidx, first_fb_node, first_fb_node + numFbHwlayer);
+        FB_DBG("argv[1]=%d is not invalid, the valid range of argv[1] from %d to %d\n", u8Fbidx, first_fb_node, first_fb_node + numFbHwlayer - 1);
         return -EINVAL;
     }
     pFbInfo = registered_fb[u8Fbidx];
@@ -534,7 +534,7 @@ static MI_S32 _MI_Fbdev_IMPL_DumpCursor(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32
         buflength = HWCURSOR_BUF_LEN;
         for (dumpbufIdx = 0; dumpbufIdx < HWCURSOR_BUF_COUNT; dumpbufIdx++)
         {
-            if (fbHwCursorInfo->stGwinInfo.u32Addr >= fbHwCursorInfo->hwCursorAddr[dumpbufIdx] && fbHwCursorInfo->stGwinInfo.u32Addr <= fbHwCursorInfo->hwCursorAddr[dumpbufIdx] + buflength)
+            if (fbHwCursorInfo->stGwinInfo.u32Addr >= fbHwCursorInfo->hwCursorAddr[dumpbufIdx] && fbHwCursorInfo->stGwinInfo.u32Addr < fbHwCursorInfo->hwCursorAddr[dumpbufIdx] + buflength)
             {
                 nSize = vfs_write(fp, (char *)(unsigned long)fbHwCursorInfo->hwCursorVaddr[dumpbufIdx], buflength, &fp->f_pos);
                 break;
