@@ -64,11 +64,10 @@ extern struct proc_dir_entry *MI_COMMON_RealGetSelfDir(struct proc_dir_entry *pr
 #define DISP_ALIGN2_UP(x)         (((x) + 1) / 2 * 2)
 #define DISP_ALIGN2_DOWN(x)       ((x) / 2 * 2)
 
-/* The id checks let one id too many through, as SigmaStar's do. */
 #define DISP_CHECK_DEVID(line, devid)                    \
     do                                                   \
     {                                                    \
-        if ((devid) > MI_DISP_DEV_NUM)                   \
+        if ((MI_U32)(devid) >= MI_DISP_DEV_NUM)          \
         {                                                \
             DBG_ERR(line, "Invild Display Dev!!!\n");    \
             return s32Ret;                               \
@@ -78,7 +77,7 @@ extern struct proc_dir_entry *MI_COMMON_RealGetSelfDir(struct proc_dir_entry *pr
 #define DISP_CHECK_LAYERID(line, layerid)                \
     do                                                   \
     {                                                    \
-        if ((layerid) > MI_DISP_LAYER_NUM)               \
+        if ((MI_U32)(layerid) >= MI_DISP_LAYER_NUM)      \
         {                                                \
             DBG_ERR(line, "Invild Display Layer!!!\n");  \
             return s32Ret;                               \
@@ -88,7 +87,7 @@ extern struct proc_dir_entry *MI_COMMON_RealGetSelfDir(struct proc_dir_entry *pr
 #define DISP_CHECK_PORTID(line, portid)                  \
     do                                                   \
     {                                                    \
-        if ((portid) > MI_DISP_INPUTPORT_NUM)            \
+        if ((MI_U32)(portid) >= MI_DISP_INPUTPORT_NUM)   \
         {                                                \
             DBG_ERR(line, "Invild Input Port!!!\n");     \
             return s32Ret;                               \
