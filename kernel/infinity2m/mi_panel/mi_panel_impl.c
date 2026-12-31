@@ -417,7 +417,10 @@ static MI_U32 MI_Moduledev_RegisterDev(void)
     pstModuleProcfsOps.OnHelp = _MI_PANEL_IMPL_OnHelp;
     _gstPanelDevCtx.hDevSysHandle = mi_sys_RegisterDev(&stModInfo, &_gstPanelDevCtx, &pstModuleProcfsOps, MI_COMMON_RealGetSelfDir(MI_DEVICE_GetSelfDir()));
     if (!_gstPanelDevCtx.hDevSysHandle)
+    {
         DBG_EXIT_ERR(467, "mi_sys_RegisterDev error.\n");
+        return E_MI_ERR_FAILED;
+    }
     DBG_INFO(469, "DevSysHandle = %p\n", _gstPanelDevCtx.hDevSysHandle);
     mi_sys_RegistCommand("pattern", 3, _MI_PANEL_IMPL_CmdSetOutputPattern, _gstPanelDevCtx.hDevSysHandle);
     mi_sys_RegistCommand("setssc", 3, _MI_PANEL_IMPL_CmdSetSscCfg, _gstPanelDevCtx.hDevSysHandle);
@@ -449,13 +452,23 @@ static void _MI_PANEL_FreeGpio(void)
     idr_init(&gpio_idr);
 }
 
+/* The context of the current instance; the device in mi_sys stays. */
+static void _MI_PANEL_ResetCtx(void)
+{
+    MI_SYS_DRV_HANDLE hDevSysHandle = _gstPanelDevCtx.hDevSysHandle;
+
+    memset(&_gstPanelDevCtx, 0, sizeof(MI_PANEL_DevContex_t));
+    _gstPanelDevCtx.hDevSysHandle = hDevSysHandle;
+    _gstPanelDevCtx.pHalCtx = _pstInstance->pHalCtx;
+    _gstPanelDevCtx.eLinkType = _pstInstance->eLinkType;
+}
+
 /*
  * The programs before went without DeInit. Destroying their last instance stops the panel's clocks,
  * so the next Init goes on with it unless it asks for another kind of panel.
  */
 static MI_BOOL _MI_PANEL_TakeOver(MI_PANEL_LinkType_e eLinkType)
 {
-    MI_SYS_DRV_HANDLE hDevSysHandle = _gstPanelDevCtx.hDevSysHandle;
     int i;
 
     for (i = 0; i < ARRAY_SIZE(_astInstance); i++)
@@ -469,19 +482,15 @@ static MI_BOOL _MI_PANEL_TakeOver(MI_PANEL_LinkType_e eLinkType)
     }
     if (!_pstInstance)
         return FALSE;
-    _gstPanelDevCtx.pHalCtx = _pstInstance->pHalCtx;
+    _MI_PANEL_FreeGpio();
     if (_pstInstance->eLinkType != eLinkType)
     {
-        MI_PANEL_IMPL_DeInit();
+        _MI_PANEL_DestroyInstance(_pstInstance);
+        _pstInstance = NULL;
+        _gstPanelDevCtx.pHalCtx = NULL;
         return FALSE;
     }
-    _MI_PANEL_FreeGpio();
-    memset(&_gstPanelDevCtx, 0, sizeof(MI_PANEL_DevContex_t));
-    _gstPanelDevCtx.pHalCtx = _pstInstance->pHalCtx;
-    _gstPanelDevCtx.hDevSysHandle = hDevSysHandle;
-    _gstPanelDevCtx.eLinkType = eLinkType;
-    if (!hDevSysHandle)
-        MI_Moduledev_RegisterDev();
+    _MI_PANEL_ResetCtx();
     return TRUE;
 }
 
@@ -496,7 +505,17 @@ MI_S32 MI_PANEL_IMPL_Init(MI_PANEL_LinkType_e eLinkType)
     MI_S32 s32Ret = MI_SUCCESS;
     MhalPnlLinkType_e eMhalLinkType;
     void *pHalCtx = NULL;
+    MI_BOOL bNewDev = FALSE;
 
+    if (!_gstPanelDevCtx.hDevSysHandle)
+    {
+        if (MI_Moduledev_RegisterDev() != MI_SUCCESS)
+        {
+            s32Ret = E_MI_ERR_FAILED;
+            goto EXIT;
+        }
+        bNewDev = TRUE;
+    }
     if (_bUsersGone)
     {
         _bUsersGone = FALSE;
@@ -508,15 +527,17 @@ MI_S32 MI_PANEL_IMPL_Init(MI_PANEL_LinkType_e eLinkType)
     {
         s32Ret = E_MI_ERR_FAILED;
         DBG_ERR(490, "mi panel init failed\n");
+        if (bNewDev)
+        {
+            mi_sys_UnRegisterDev(_gstPanelDevCtx.hDevSysHandle);
+            _gstPanelDevCtx.hDevSysHandle = NULL;
+        }
         goto EXIT;
     }
     _pstInstance = _astInstance[0].pHalCtx ? &_astInstance[1] : &_astInstance[0];
     _pstInstance->pHalCtx = pHalCtx;
     _pstInstance->eLinkType = eLinkType;
-    memset(&_gstPanelDevCtx, 0, sizeof(MI_PANEL_DevContex_t));
-    _gstPanelDevCtx.pHalCtx = pHalCtx;
-    _gstPanelDevCtx.eLinkType = eLinkType;
-    MI_Moduledev_RegisterDev();
+    _MI_PANEL_ResetCtx();
     printk(KERN_DEBUG "[%s][%d]success\n", __FUNCTION__, 499);
 EXIT:
     return s32Ret;
