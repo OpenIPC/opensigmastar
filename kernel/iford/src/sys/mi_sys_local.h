@@ -22,6 +22,22 @@
 #define MI_SYS_BUG(line)         MI_SYS_Proc_BugOn(line)
 #define MI_SYS_ASSERT(line, exp) MI_BUG_ON(line, !(exp))
 
+#define MI_SYS_CHUNK_ASSERT_MAGIC(line, ptr, type)                                                  \
+    do                                                                                              \
+    {                                                                                               \
+        if (!(ptr))                                                                                 \
+        {                                                                                           \
+            CamOsPrintf("%s %d \n", __FUNCTION__, line);                                            \
+            MI_SYS_BUG(line);                                                                       \
+        }                                                                                           \
+        if ((ptr)->magic != __MI_SYS_CHUNK_MAGIC_NUM__)                                             \
+        {                                                                                           \
+            CamOsPrintf("Magic '%s' = '0x%08x'\n", #type, __MI_SYS_CHUNK_MAGIC_NUM__);              \
+            CamOsPrintf("     current magic is '0x%08x\n", (ptr)->magic);                           \
+            MI_SYS_BUG(line);                                                                       \
+        }                                                                                           \
+    } while (0)
+
 #define MI_SYS_CHECK_MAGIC(line, ptr, num) MI_BUG_ON(line, (ptr)->magic != (num))
 
 #define __MI_SYS_BUFINFO_MAGIC_NUM__ 0x4d4e

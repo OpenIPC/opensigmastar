@@ -804,12 +804,12 @@ static void _MI_SYS_IMPL_SetPortBufName(MI_SYS_DevChn_t *pstDevChn, void *pstPor
     if (type == 0)
     {
         name = ((MI_SYS_InputPort_t *)pstPort)->u8PortBufName;
-        CamOsSnprintf(name, 16, "%s%d-%s%d-%d", modStr + CamOsStrlen("mi_"), pstDevChn->pstModDev->u8DevId, "in", pstDevChn->u16ChannelId, ((MI_SYS_InputPort_t *)pstPort)->u8PortId);
+        CamOsSnprintf((char *)name, 16, "%s%d-%s%d-%d", modStr + CamOsStrlen("mi_"), pstDevChn->pstModDev->u8DevId, "in", pstDevChn->u16ChannelId, ((MI_SYS_InputPort_t *)pstPort)->u8PortId);
     }
     else
     {
         name = ((MI_SYS_OutputPort_t *)pstPort)->u8PortBufName;
-        CamOsSnprintf(name, 16, "%s%d-%s%d-%d", modStr + CamOsStrlen("mi_"), pstDevChn->pstModDev->u8DevId, "out", pstDevChn->u16ChannelId, ((MI_SYS_OutputPort_t *)pstPort)->u8PortId);
+        CamOsSnprintf((char *)name, 16, "%s%d-%s%d-%d", modStr + CamOsStrlen("mi_"), pstDevChn->pstModDev->u8DevId, "out", pstDevChn->u16ChannelId, ((MI_SYS_OutputPort_t *)pstPort)->u8PortId);
     }
 }
 
@@ -1843,7 +1843,7 @@ MI_S32 _MI_SYS_IMPL_InitChannel(MI_SYS_DevChn_t *pstDevChn, MI_SYS_ModDev_t *pst
             DBG_EXIT_ERR(2409, "\n");
             return MI_ERR_SYS_FAILED;
         }
-        pstDevChn->pu8MMAHeapName = (MI_U8 *)pName;
+        pstDevChn->pu8MMAHeapName = pName;
     }
     pstDevChn->u32VirtRunCount = 2;
     pstDevChn->bChnEnable = FALSE;
@@ -4521,7 +4521,7 @@ MI_S32 MI_SYS_IMPL_GetModuleMMaHeapName(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U8 
         {
             if (!CamOsStrncmp(pstMmaAllocator->heap_name, "mma_heap_codec", CamOsStrlen("mma_heap_codec")))
             {
-                CamOsStrncpy(pu8MmaHeapName, pstMmaAllocator->heap_name, u32MmaHeapNameSize);
+                CamOsStrncpy((char *)pu8MmaHeapName, pstMmaAllocator->heap_name, u32MmaHeapNameSize);
                 CamOsTsemUp(&g_stMiSysModRefDbgParam.g_mmaListSemlock);
                 return MI_SUCCESS;
             }
@@ -4530,7 +4530,7 @@ MI_S32 MI_SYS_IMPL_GetModuleMMaHeapName(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U8 
         {
             if (!CamOsStrncmp(pstMmaAllocator->heap_name, "mma_heap_ipu", CamOsStrlen("mma_heap_ipu")))
             {
-                CamOsStrncpy(pu8MmaHeapName, pstMmaAllocator->heap_name, u32MmaHeapNameSize);
+                CamOsStrncpy((char *)pu8MmaHeapName, pstMmaAllocator->heap_name, u32MmaHeapNameSize);
                 CamOsTsemUp(&g_stMiSysModRefDbgParam.g_mmaListSemlock);
                 return MI_SUCCESS;
             }
@@ -4539,7 +4539,7 @@ MI_S32 MI_SYS_IMPL_GetModuleMMaHeapName(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U8 
         {
             if (!CamOsStrncmp(pstMmaAllocator->heap_name, "mma_heap_dsp", CamOsStrlen("mma_heap_dsp")))
             {
-                CamOsStrncmp(pu8MmaHeapName, pstMmaAllocator->heap_name, u32MmaHeapNameSize);
+                CamOsStrncmp((char *)pu8MmaHeapName, pstMmaAllocator->heap_name, u32MmaHeapNameSize);
                 CamOsTsemUp(&g_stMiSysModRefDbgParam.g_mmaListSemlock);
                 return MI_SUCCESS;
             }
@@ -4573,12 +4573,12 @@ MI_S32 MI_SYS_IMPL_FreeMMAPReservedArea(MI_U8 *pMMAPReserverAreaName)
         return MI_ERR_SYS_NULL_PTR;
     for (i = 0; i < mstar_driver_boot_mmap_reserved_buffer_num; i++)
     {
-        if (!CamOsStrncmp(mmap_reserved_config[i].name, pMMAPReserverAreaName, CamOsStrlen(pMMAPReserverAreaName)))
+        if (!CamOsStrncmp(mmap_reserved_config[i].name, (char *)pMMAPReserverAreaName, CamOsStrlen((char *)pMMAPReserverAreaName)))
         {
             if (mmap_reserved_config[i].reserved_start)
             {
                 MI_SYS_FreeReservedArea(mmap_reserved_config[i].reserved_start, mmap_reserved_config[i].reserved_start + mmap_reserved_config[i].size, 256,
-                                        pMMAPReserverAreaName);
+                                        (char *)pMMAPReserverAreaName);
                 mmap_reserved_config[i].reserved_start = 0;
             }
             return MI_SUCCESS;

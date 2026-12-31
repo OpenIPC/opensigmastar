@@ -26,22 +26,6 @@
 
 CamOsMemCache_t g_miSysChunkCachep;
 
-#define MI_SYS_CHUNK_ASSERT_MAGIC(line, ptr, type)                                                  \
-    do                                                                                              \
-    {                                                                                               \
-        if (!(ptr))                                                                                 \
-        {                                                                                           \
-            CamOsPrintf("%s %d \n", __FUNCTION__, line);                                            \
-            MI_SYS_BUG(line);                                                                       \
-        }                                                                                           \
-        if ((ptr)->magic != __MI_SYS_CHUNK_MAGIC_NUM__)                                             \
-        {                                                                                           \
-            CamOsPrintf("Magic '%s' = '0x%08x'\n", #type, __MI_SYS_CHUNK_MAGIC_NUM__);              \
-            CamOsPrintf("     current magic is '0x%08x\n", (ptr)->magic);                           \
-            MI_SYS_BUG(line);                                                                       \
-        }                                                                                           \
-    } while (0)
-
 void MI_SYS_Chunk_StatMemoryUsagePrintk(MI_SYS_Chunk_Mgr_t *pst_chunk_mgr)
 {
     MI_ModuleId_e eModuleId = E_MI_MODULE_ID_MAX;
