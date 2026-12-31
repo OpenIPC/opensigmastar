@@ -586,6 +586,10 @@ static MI_S32 _CMD_SCAN(MI_U8 *pCmd, MI_WLAN_ScanResult_t *pstScanRst)
 
     pstApInfo--;
     fp = popen(pCmd, "r");
+    if (fp == NULL)
+    {
+        pstScanRst->u8APNumber = 0;
+    }
     WLAN_CHECK_NULL(721, fp);
     while (fgets(feedBackLine, 256, fp) != NULL)
     {
@@ -630,7 +634,7 @@ static MI_S32 _CMD_SCAN(MI_U8 *pCmd, MI_WLAN_ScanResult_t *pstScanRst)
     }
     pclose(fp);
     pstScanRst->u8APNumber = u8APNum;
-    return u8APNum > 0 ? 0 : MI_WLAN_ERR_FAIL;
+    return 0;
 }
 
 static MI_S32 _CMD_CONNECT_addNetWork(MI_U8 *pCmd, WLAN_HANDLE *pHandle)

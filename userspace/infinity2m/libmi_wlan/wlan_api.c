@@ -277,7 +277,7 @@ static MI_S32 _MI_WLAN_Scan(MI_WLAN_ScanResult_t *pstResult)
     memset(au8Cmd, 0, 2048);
     pstResult->u8APNumber = 64;
     gstWlanDev.stComposer.stOps.Compose(E_WLAN_CMD_SCAN, au8Cmd, SCAN_FILTER, &gstWlanDev.eNetType, pVarFence);
-    gstWlanDev.stResolver.stOps.Resolve(E_WLAN_CMD_SCAN, au8Cmd, pstResult, pVarFence);
+    ret = gstWlanDev.stResolver.stOps.Resolve(E_WLAN_CMD_SCAN, au8Cmd, pstResult, pVarFence);
     return ret;
 }
 
