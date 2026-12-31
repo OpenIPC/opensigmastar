@@ -20,7 +20,7 @@ SigmaStar's `mi_venc.ko` is the reference.
 
 - Names: same functions, exports (none), imports, module parameters and table of
   80 commands. The licence tag is GPL instead of Proprietary.
-- Machine code, SigmaStar's compiler (GCC 8.2.1): 251 of 305 functions are
+- Machine code, SigmaStar's compiler (GCC 8.2.1): 251 of 303 functions are
   identical. Another 36 were shown to be equivalent by a symbolic comparison.
   The other 16 were read side by side and run as below.
 - CPU emulator, both compiled modules side by side: random inputs for all
@@ -37,6 +37,8 @@ SigmaStar's `mi_venc.ko` is the reference.
   loads. 3071 lines of results, the dumped files and the kernel log are the same
   apart from times and interrupt counts, which also change from run to run with
   SigmaStar's module.
+- QEMU, encoder registers during the JPEG test: all 53 registers that are written get
+  the same values in the same order as with SigmaStar's module.
 
 Not checked: real hardware. H.264 and H.265 encoding ran only in the CPU emulator
 with an imitated encoder.

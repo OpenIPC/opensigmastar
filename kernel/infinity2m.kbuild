@@ -33,7 +33,7 @@ ifneq ($(KCOMPAT),)
 include $(src)/kcompat/kcompat.kbuild
 else
 I2M_BLOBS := mi_common mi_sys mi_ao mi_gfx mi_divp mi_vdec mi_ai \
-	mi_ipu mi_disp mi_panel fbdev
+	mi_disp mi_panel fbdev
 $(foreach m,$(I2M_BLOBS),$(eval obj-m += $(PREFIX)$(m).o) \
 	$(eval $(PREFIX)$(m)-y := obj/infinity2m/$(m).o init/infinity2m/$(m)_init.o))
 
@@ -203,4 +203,5 @@ targets += obj/infinity2m/mhal-open.o
 
 # modules from source
 include $(src)/infinity2m/mi_venc/build.kbuild
+include $(src)/infinity2m/mi_ipu/build.kbuild
 endif
