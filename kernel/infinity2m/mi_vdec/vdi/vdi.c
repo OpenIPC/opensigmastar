@@ -180,7 +180,8 @@ void vdi_disp_unlock(unsigned long coreIdx)
     mutex_unlock(&vdi->vpu_disp_mutex);
 }
 
-/* The buffer pool has no lock of its own: these four do nothing. */
+static DEFINE_MUTEX(s_vmem_mutex);
+
 int vmem_lock_init(unsigned long coreIdx)
 {
     return 0;
@@ -188,11 +189,13 @@ int vmem_lock_init(unsigned long coreIdx)
 
 int vmem_lock(unsigned long coreIdx)
 {
+    mutex_lock(&s_vmem_mutex);
     return 0;
 }
 
 void vmem_unlock(unsigned long coreIdx)
 {
+    mutex_unlock(&s_vmem_mutex);
 }
 
 int vmem_lock_deinit(unsigned long coreIdx)
