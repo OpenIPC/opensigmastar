@@ -318,7 +318,7 @@ int emap_init(emap_data *data, emap_para *para)
         need_calib = data->para.config.calib_type == EMAP_CALIB_CAL;
         break;
     case LDC_MODE_MAP2BIN:
-    case LDC_MODE_STITCH:
+    case LDC_MODE_ST_STITCH:
         need_calib = 0;
         break;
     default:
