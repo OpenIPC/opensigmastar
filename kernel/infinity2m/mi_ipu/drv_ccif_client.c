@@ -1,3 +1,4 @@
+#include <linux/jiffies.h>
 #include <linux/string.h>
 
 #include "cam_os_wrapper.h"
@@ -34,7 +35,23 @@ int drv_ccif_cpu_init(unsigned int u32VirtRiuBase)
     p_ccif_client_dev->p_notifier_rx_word = (ccif_notifier_sync_word *)(p_ccif_client_dev->iomem + CCIF_RX_WORD_OFFSET);
     memset(p_ccif_client_dev->ptTsemComplete, 0, sizeof(p_ccif_client_dev->ptTsemComplete));
     memset(p_ccif_client_dev->all_pkg, 0, sizeof(p_ccif_client_dev->all_pkg));
-    hal_ccif_cpu_init(p_ccif_client_dev);
+
+    return hal_ccif_cpu_init(p_ccif_client_dev);
+}
+
+static int drv_ccif_wait_tx_idle(void)
+{
+    unsigned long end = jiffies + msecs_to_jiffies(CCIF_HANDSHAKE_TIMEOUT);
+
+    while (p_ccif_client_dev->e_tx_fsm != E_CCIF_SYNC_TX_IDLE)
+    {
+        if (time_after(jiffies, end))
+        {
+            CamOsPrintf("wait risc-v to take a message timeout\n");
+            return -1;
+        }
+        CamOsUsSleep(20);
+    }
 
     return 0;
 }
@@ -47,8 +64,8 @@ int drv_ccif_tx_send(unsigned int msg_num, ccif_message *msg)
     for (i = 0; i < msg_num; i++)
     {
         tmp_pkg = &msg[i].pkg;
-        while (p_ccif_client_dev->e_tx_fsm != E_CCIF_SYNC_TX_IDLE)
-            ;
+        if (drv_ccif_wait_tx_idle())
+            return -1;
         p_ccif_client_dev->e_tx_fsm = E_CCIF_SYNC_TX_BUSY;
         hal_ccif_to_riscv_package(p_ccif_client_dev, tmp_pkg);
     }
@@ -105,8 +122,6 @@ int drv_ccif_sync_server(void)
     notifier_word.sync_code = E_CCIF_SYNC_HANDSHAKE;
     notifier_word.sync_data = CCIF_SYNC_REQUEST;
     hal_ccif_to_riscv_tx_sync(p_ccif_client_dev, &notifier_word);
-    while (p_ccif_client_dev->e_tx_fsm != E_CCIF_SYNC_TX_IDLE)
-        ;
 
-    return 0;
+    return drv_ccif_wait_tx_idle();
 }

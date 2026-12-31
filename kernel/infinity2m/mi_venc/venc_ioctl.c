@@ -20,6 +20,8 @@
 static inline MI_S32 MI_VENC_IOCTL_RingPool_GetFreeSpace(MI_DEVICE_Context_t *env, void *ptr);
 
 static DEFINE_MUTEX(mutex);
+static MI_U32 u32OpenCnt;
+static MI_COMMON_Client_t *apstChnOwner[VENC_MAX_CHN_NUM];
 
 static MI_S32 MI_VENC_IOCTL_SetModParam(MI_DEVICE_Context_t *env, void *ptr)
 {
@@ -51,6 +53,10 @@ static MI_S32 MI_VENC_IOCTL_CreateChn(MI_DEVICE_Context_t *env, void *ptr)
     AUTO_LOCK(env, mutex);
     DBG_INFO(102, "Ch %d.\n", VeChn);
     s32Ret = MI_VENC_IMPL_CreateChn(VeChn, pstAttr);
+    if (s32Ret == MI_SUCCESS && !apstChnOwner[VeChn])
+    {
+        apstChnOwner[VeChn] = env->pstClient;
+    }
     return s32Ret;
 }
 
@@ -62,6 +68,10 @@ static MI_S32 MI_VENC_IOCTL_DestroyChn(MI_DEVICE_Context_t *env, void *ptr)
     AUTO_LOCK(env, mutex);
     DBG_INFO(116, "Ch %d.\n", VeChn);
     s32Ret = MI_VENC_IMPL_DestroyChn(VeChn);
+    if (s32Ret == MI_SUCCESS)
+    {
+        apstChnOwner[VeChn] = NULL;
+    }
     return s32Ret;
 }
 
@@ -881,6 +891,10 @@ static MI_S32 MI_VENC_IOCTL_RingPool_GetRingPoolInfo(MI_DEVICE_Context_t *env, v
     MI_VENC_RingPoolGetInfo_t *pstGetRingPoolInfo = (MI_VENC_RingPoolGetInfo_t *)ptr;
 
     AUTO_LOCK(env, mutex);
+    if (!MI_VENC_IMPL_IsRingPoolHandle(pstGetRingPoolInfo->hHandle))
+    {
+        return MI_ERR_VENC_ILLEGAL_PARAM;
+    }
     s32Ret = mi_sys_RingPool_GetRingPoolTotalSpace((MI_SYS_RINGPOOL_HANDLE)pstGetRingPoolInfo->hHandle, &stRingPoolRecord);
     if (s32Ret == MI_SUCCESS)
     {
@@ -897,6 +911,10 @@ static MI_S32 MI_VENC_IOCTL_RingPool_GetHeadRecord(MI_DEVICE_Context_t *env, voi
     MI_SYS_RingPool_Record_t stRingPoolRecord;
 
     AUTO_LOCK(env, mutex);
+    if (!MI_VENC_IMPL_IsRingPoolHandle(pRingPoolGetHeadRecord->hHandle))
+    {
+        return MI_ERR_VENC_ILLEGAL_PARAM;
+    }
     memset(&stRingPoolRecord, 0, sizeof(stRingPoolRecord));
     s32Ret = mi_sys_RingPool_GetHeadRecordTimeout((MI_SYS_RINGPOOL_HANDLE)pRingPoolGetHeadRecord->hHandle, &stRingPoolRecord, TRUE,
                                                   pRingPoolGetHeadRecord->u32MaxMsToWait);
@@ -929,6 +947,10 @@ static MI_S32 MI_VENC_IOCTL_RingPool_ReleaseHeadRecord(MI_DEVICE_Context_t *env,
     MI_HANDLE *phHandle = (MI_HANDLE *)ptr;
 
     AUTO_LOCK(env, mutex);
+    if (!MI_VENC_IMPL_IsRingPoolHandle(*phHandle))
+    {
+        return MI_ERR_VENC_ILLEGAL_PARAM;
+    }
     s32Ret = mi_sys_RingPool_ReleaseHeadRecord((MI_SYS_RINGPOOL_HANDLE)*phHandle, FALSE);
     return s32Ret;
 }
@@ -938,7 +960,7 @@ static MI_S32 MI_VENC_IOCTL_GetPollData(MI_DEVICE_Context_t *env, void *ptr)
     MI_S32 s32Ret;
     MI_VENC_GetPollData_t *arg = (MI_VENC_GetPollData_t *)ptr;
     MI_VENC_CHN VeChn = arg->VeChn;
-    void *pPrivateData;
+    void *pPrivateData = NULL;
 
     AUTO_LOCK(env, mutex);
     s32Ret = MI_VENC_IMPL_GetPollData(VeChn, &pPrivateData);
@@ -1124,13 +1146,35 @@ static inline void mi_venc_insmod(const char *name)
 static void mi_venc_process_init(MI_COMMON_Client_t *client)
 {
     MI_COMMON_Print("client [%d] connected, module:%s\n", client->pid, client->pstDevice->name);
+    mutex_lock(&mutex);
+    u32OpenCnt++;
     MI_VENC_IMPL_Init();
+    mutex_unlock(&mutex);
 }
 
 static void mi_venc_process_exit(MI_COMMON_Client_t *client)
 {
+    MI_VENC_CHN VeChn;
+
     MI_COMMON_Print("client [%d] disconnected, module:%s\n", client->pid, client->pstDevice->name);
-    MI_VENC_IMPL_DeInit();
+    mutex_lock(&mutex);
+    u32OpenCnt--;
+    for (VeChn = 0; VeChn < VENC_MAX_CHN_NUM; VeChn++)
+    {
+        if (apstChnOwner[VeChn] == client)
+        {
+            if (u32OpenCnt)
+            {
+                MI_VENC_IMPL_AbandonChn(VeChn);
+            }
+            apstChnOwner[VeChn] = NULL;
+        }
+    }
+    if (!u32OpenCnt)
+    {
+        MI_VENC_IMPL_DeInit();
+    }
+    mutex_unlock(&mutex);
 }
 
 MODULE_LICENSE("GPL");

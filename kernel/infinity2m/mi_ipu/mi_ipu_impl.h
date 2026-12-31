@@ -50,12 +50,13 @@ typedef struct
 
 extern u32 g_VirtRiuBaseIPU;
 extern u32 g_VirtRiuBaseChipTop;
+extern MI_BOOL g_bUnitFound;
 
 MI_S32 _Init_RISCV_IPU(MI_IPU_InitFirmware_t *pstFirmwareAttr);
 
-MI_S32 MI_IPU_IMPL_DeviceLock(void);
+MI_S32 MI_IPU_IMPL_DeviceLock(void *owner);
 
-MI_S32 MI_IPU_IMPL_DeviceUnlock(void);
+MI_S32 MI_IPU_IMPL_DeviceUnlock(void *owner);
 
 MI_S32 MI_IPU_IMPL_DeviceIsAlive(void);
 

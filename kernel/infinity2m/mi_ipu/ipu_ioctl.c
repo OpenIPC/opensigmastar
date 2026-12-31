@@ -4,12 +4,15 @@
 #include <linux/proc_fs.h>
 #include <linux/string.h>
 
+#define MI_MODULE_RMMOD() mi_ipu_rmmod()
+
 #include "cam_os_wrapper.h"
 #include "mi_common_internal.h"
 #include "mi_module.h"
 #include "mi_sys_datatype.h"
 #include "mi_sys_internal.h"
 #include "drv_ccif_client.h"
+#include "hal_ccif_client.h"
 #include "ipu_ioctl.h"
 #include "mi_ipu_impl.h"
 
@@ -19,12 +22,12 @@
 
 static MI_S32 MI_IPU_IOCTL_DeviceLock(MI_DEVICE_Context_t *env, void *ptr)
 {
-    return MI_IPU_IMPL_DeviceLock();
+    return MI_IPU_IMPL_DeviceLock(env->pstClient);
 }
 
 static MI_S32 MI_IPU_IOCTL_DeviceUnlock(MI_DEVICE_Context_t *env, void *ptr)
 {
-    return MI_IPU_IMPL_DeviceUnlock();
+    return MI_IPU_IMPL_DeviceUnlock(env->pstClient);
 }
 
 static MI_S32 MI_IPU_IOCTL_DeviceIsAlive(MI_DEVICE_Context_t *env, void *ptr)
@@ -117,6 +120,8 @@ static MI_DEVICE_WrapperFunction_t ioctl_table[E_MI_IPU_CMD_MAX] = {
 };
 
 static MI_SYS_DRV_HANDLE hSysDrvHandle;
+static DEFINE_MUTEX(open_mutex);
+static int open_cnt;
 
 static int mi_ipu_register(void)
 {
@@ -153,6 +158,7 @@ static int mi_ipu_unregister(void)
 {
     if (hSysDrvHandle)
         mi_sys_UnRegisterDev(hSysDrvHandle);
+    hSysDrvHandle = NULL;
 
     return 0;
 }
@@ -161,19 +167,48 @@ static void mi_ipu_insmod(const char *name)
 {
     g_VirtRiuBaseIPU = (u32)ioremap(RIU_BASE_IPU, RIU_SIZE);
     g_VirtRiuBaseChipTop = (u32)ioremap(RIU_BASE_CHIP_TOP, RIU_SIZE);
-    drv_ccif_cpu_init(g_VirtRiuBaseIPU);
     MI_IPU_init();
+    if (g_VirtRiuBaseIPU && g_VirtRiuBaseChipTop && drv_ccif_cpu_init(g_VirtRiuBaseIPU) == 0)
+    {
+        g_bUnitFound = TRUE;
+        return;
+    }
+
+    if (g_VirtRiuBaseIPU)
+        iounmap((void __iomem *)g_VirtRiuBaseIPU);
+    if (g_VirtRiuBaseChipTop)
+        iounmap((void __iomem *)g_VirtRiuBaseChipTop);
+    g_VirtRiuBaseIPU = 0;
+    g_VirtRiuBaseChipTop = 0;
+}
+
+static void mi_ipu_rmmod(void)
+{
+    if (g_bUnitFound)
+    {
+        hal_ccif_cpu_exit(&ccif_client_dev);
+        iounmap((void __iomem *)g_VirtRiuBaseIPU);
+        iounmap((void __iomem *)g_VirtRiuBaseChipTop);
+    }
+    MI_IPU_deinit();
 }
 
 static void mi_ipu_process_init(MI_COMMON_Client_t *client)
 {
-    mi_ipu_register();
+    mutex_lock(&open_mutex);
+    if (open_cnt++ == 0)
+        mi_ipu_register();
+    mutex_unlock(&open_mutex);
     MI_COMMON_Print("client [%d] connected, module:%s\n", client->pid, client->pstDevice->name);
 }
 
 static void mi_ipu_process_exit(MI_COMMON_Client_t *client)
 {
-    mi_ipu_unregister();
+    MI_IPU_IMPL_DeviceUnlock(client);
+    mutex_lock(&open_mutex);
+    if (--open_cnt == 0)
+        mi_ipu_unregister();
+    mutex_unlock(&open_mutex);
     MI_COMMON_Print("client [%d] disconnected, module:%s\n", client->pid, client->pstDevice->name);
 }
 

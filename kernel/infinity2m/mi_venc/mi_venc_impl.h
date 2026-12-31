@@ -16,6 +16,7 @@ MI_S32 MI_VENC_IMPL_CreateChn(MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr);
 
 MI_S32 MI_VENC_IMPL_DestroyChn(MI_VENC_CHN VeChn);
 
+void MI_VENC_IMPL_AbandonChn(MI_VENC_CHN VeChn);
 MI_S32 MI_VENC_IMPL_ResetChn(MI_VENC_CHN VeChn);
 
 MI_S32 MI_VENC_IMPL_StartRecvPic(MI_VENC_CHN VeChn);
@@ -48,6 +49,7 @@ MI_S32 MI_VENC_IMPL_SetH264IdrPicId(MI_VENC_CHN VeChn, MI_VENC_H264IdrPicIdCfg_t
 
 MI_S32 MI_VENC_IMPL_GetH264IdrPicId(MI_VENC_CHN VeChn, MI_VENC_H264IdrPicIdCfg_t *pstH264eIdrPicIdCfg);
 
+MI_BOOL MI_VENC_IMPL_IsRingPoolHandle(MI_HANDLE hHandle);
 MI_S32 MI_VENC_IMPL_SetRoiCfg(MI_VENC_CHN VeChn, MI_VENC_RoiCfg_t *pstVencRoiCfg);
 
 MI_S32 MI_VENC_IMPL_GetRoiCfg(MI_VENC_CHN VeChn, MI_U32 u32Index, MI_VENC_RoiCfg_t *pstVencRoiCfg);

@@ -16,7 +16,7 @@ kept as they are in SigmaStar's module.
 
 ## How it was checked
 
-SigmaStar's `mi_venc.ko` is the reference.
+SigmaStar's `mi_venc.ko` is the reference. This is about the source as it was rebuilt, before the fixes below.
 
 - Names: same functions, exports (none), imports, module parameters and table of
   80 commands. The licence tag is GPL instead of Proprietary.
@@ -43,41 +43,56 @@ SigmaStar's `mi_venc.ko` is the reference.
 Not checked: real hardware. H.264 and H.265 encoding ran only in the CPU emulator
 with an imitated encoder.
 
+Since then the bugs below are fixed. With SigmaStar's compiler all functions a fix does not
+touch are the same as before, apart from the offsets of static data; the QEMU tests give the
+same streams and the same 53 registers.
+
 ## SigmaStar bugs
 
-The source is a faithful rebuild, so all of these are still there. "QEMU": seen
-with SigmaStar's module and with this one. "read": found by reading.
+"QEMU": the bug was seen with SigmaStar's module and is gone with this one. "CPU emulator":
+the same, with both modules' functions in the emulator. "read": found and fixed by reading.
 
-### Worth fixing
+### Fixed
 
-| Function | Problem | Evidence |
+| Function | Problem in SigmaStar's module | Now | Evidence |
+|---|---|---|---|
+| `MI_VENC_IMPL_Query` | with no packet waiting it also asks the second ring, which is never made: `BUG` in mi_sys, kernel panic. `MI_VENC_Query` on a started channel before the first picture is enough | asks it only when it exists | QEMU |
+| `MI_VENC_IMPL_ReleaseStream`, `/proc` command `show_out` | on a channel that is not started the ring is NULL: kernel panic | the reference is taken back; `show_out` prints an error | QEMU |
+| `MI_VENC_IMPL_SetMaxStreamCnt` | the command takes 0, and the next start is a kernel panic (the library refuses 0 and 1) | illegal parameter | QEMU |
+| ring commands `GetRingPoolInfo`, `GetHeadRecord`, `ReleaseHeadRecord` | the ring handle is a kernel pointer that comes from the program, and nobody checks it: kernel panic, or access to kernel memory | only rings of created channels are taken | QEMU |
+| `mi_venc_process_exit` | every close of the device shuts the encoder down for all programs, without the module's lock: the others' channels are gone, their next calls end in a kernel panic | a close takes back the channels made through that file; the last one shuts down | QEMU |
+| `MI_VENC_IMPL_GetPollData` | the pointer is returned only when newly made; later callers get success and a word of the kernel stack, which `MI_VENC_GetFd` passes on as a pointer | always returned | QEMU |
+| `MI_VENC_IMPL_ApplyCustomMap`, `MI_VENC_IMPL_SetAdvCustRcAttr`, `MI_VENC_IMPL_FreeCustMap`, `MI_VENC_IMPL_GetRuntimeRes`, `MI_VENC_IMPL_GetLastHistoStaticInfo` | a channel that was not created is a kernel oops | "does not exist" | QEMU |
+| `MI_VENC_IMPL_GetChnDevid` | the channel number is not checked: kernel oops with -1 | invalid channel | QEMU |
+| `MI_VENC_IMPL_SetRcParam` | with a fixed quality mode it returns success, and from then on every picture is dropped | not supported, as in `MI_VENC_IMPL_GetRcParam` | QEMU |
+| `MI_VENC_IMPL_CreateChn` | H.264 or H.265 on this chip: the device number is used without being set | the existing error "Unsupported dev id" | read |
+| `MI_VENC_IMPL_CreateChn` | when the instance cannot be created the channel lock is released twice; when its attributes are refused it stays taken and the channel is left half made | released once, everything taken back | CPU emulator |
+| `MI_VENC_IMPL_CreateChn` | no memory for the channel: `BUG` | `MI_ERR_VENC_NOMEM` | read |
+| `MI_VENC_IMPL_FreeCustMap`, `MI_VENC_IMPL_DestroyChn` | the first always returns an error, frees only one of two maps and leaves the pointers, so a second call frees it again; the second frees none, and a larger channel made later uses maps that are too small | both maps are freed once, in both places | CPU emulator |
+| `MI_VENC_IMPL_ApplyCustomMap` | the address 0 matches a map that was not made | illegal parameter | QEMU |
+| `MI_VENC_IMPL_SetJpegParam`, `MI_VENC_IMPL_InsertUserData`, `MI_VENC_IMPL_SetCrop`, `MI_VENC_IMPL_SetRcParam` | the channel lock stays taken in an unsupported rate control mode, without memory, and for an unknown codec | released | CPU emulator for the first, read |
+| `VENC_IP_ISR` | the dump path allocates memory that may sleep in the interrupt and does not check it | atomic allocation, checked | read |
+| `_MI_VENC_CreateDevice` | clears 0x28 bytes for a structure of 0x18 | the size of the structure | CPU emulator |
+| `_MI_VENC_ProcDropIn`, `_MI_VENC_ProcDropOut` | with `get` as the channel, the channel number is used without being set | the error for a wrong number | CPU emulator |
+
+### Kept
+
+| Function | Problem | Kept, because |
 |---|---|---|
-| `MI_VENC_IMPL_Query` | with no packet waiting it also asks the second ring pool, whose handle is normally NULL: `BUG` in mi_sys, kernel panic. `MI_VENC_Query` on a created channel before the first picture is enough | QEMU |
-| `MI_VENC_IMPL_ApplyCustomMap`, `MI_VENC_IMPL_SetAdvCustRcAttr`, `MI_VENC_IMPL_FreeCustMap`, `MI_VENC_IMPL_GetRuntimeRes`, `MI_VENC_IMPL_GetLastHistoStaticInfo` | the channel pointer is used without a check: a channel that was not created is a kernel oops | QEMU for the first, read |
-| `MI_VENC_IMPL_GetChnDevid` | the channel number is not checked against 0..15 before it indexes the table: kernel oops with -1 | QEMU |
-| `MI_VENC_IMPL_CreateChn` | H.264 or H.265 on this chip: the result of `_MI_VENC_GetDevIdByCodecType` is ignored and the device number is used without being set | CPU emulator |
-| `MI_VENC_IMPL_FreeCustMap` | always returns an error, frees only the first of two maps and leaves the pointers: the second call frees again, the second map is lost | read |
-| `_MI_VENC_SetRcParam`, `MI_VENC_IMPL_InsertUserData`, `MI_VENC_IMPL_SetJpegParam`, `MI_VENC_IMPL_SetCrop` | the channel lock stays taken on an unsupported type, a failed allocation, an unsupported rate control mode and a wrong device type | read |
-| `MI_VENC_IMPL_CreateChn` | when the instance cannot be created the channel lock is released twice; when its attributes are refused it stays taken and the channel is left half made | read |
+| `_MI_VENC_ValidateResolution` | a NULL device is logged and then used | its only caller always has a device |
+| `VENC_IP_ISR` | a NULL channel is logged and then used | the interrupt comes only for a channel that encodes |
+| `_MI_VENC_CreateDevice` | the low-level device is not destroyed when the alignment or size query fails | the error path of `MI_VENC_IMPL_Init` does it |
+| `MI_VENC_IMPL_StartRecvPicEx` | three failures of the ring mode set-up return success without starting | not reachable on this chip |
+| `_MI_VENC_SetRoiCfg` | the alignment test refuses only when all four values are wrong | a program may rely on it; no memory is at risk |
+| `_MI_VENC_EnqueueInputTask` | an unsupported pixel format is refused for JPEG only; the drop path runs after the output space was reserved | H.264 and H.265 do not run here; the reservation records nothing |
+| `_MI_VENC_ConfigVeAttr`, `_MI_VENC_ConfigInstance` | an unsupported pixel format logs "use NV12"; the field just stays 0 | the result is the same |
+| `MI_VENC_IMPL_DestroyChn` | the pointers of freed user data stay | the next create clears them, nothing uses them before |
+| `MI_VENC_IMPL_StopRecvPic` | at the last close it waits without a limit for a picture the encoder does not finish | giving the buffers back while the encoder may still write to them is worse |
+| `MI_VENC_IMPL_SetAdvCustRcAttr` | two different error codes for the same refusal | harmless |
+| `_MI_VENC_SetRcParam`, `MI_VENC_IMPL_Init`, `MI_VENC_IMPL_DeInit` | log texts name the wrong action | texts only |
+| `_MI_VENC_OnDumpDevAttr` | without `show_all` no device line is printed | debug output |
+| `_MI_VENC_IMPL_MiSysAlloc` | the pool name is ignored | harmless |
+| `MI_VENC_VAT_CheckSum` | empty, so the anti-tamper codes are always zero | changing it changes the stream |
 
-### Others
-
-| Function | Problem |
-|---|---|
-| `MI_VENC_IMPL_CreateChn` | the channel is locked before its pointer is checked |
-| `_MI_VENC_ValidateResolution` | a NULL device is logged and then used |
-| `_MI_VENC_ConfigVeAttr`, `_MI_VENC_ConfigInstance` | an unsupported pixel format logs "use NV12"; the field just stays 0 |
-| `_MI_VENC_SetRcParam` | a failed set is logged as a failed get |
-| `MI_VENC_IMPL_StartRecvPicEx` | three failures of the ring mode set-up return success without starting (not reachable on this chip) |
-| `_MI_VENC_SetRoiCfg` | the alignment test refuses only when all four values are wrong |
-| `MI_VENC_IMPL_SetAdvCustRcAttr` | two different error codes for the same refusal |
-| `_MI_VENC_CreateDevice` | clears 0x28 bytes for a structure of 0x18; the low-level device is not destroyed when the alignment or size query fails |
-| `MI_VENC_IMPL_Init`, `MI_VENC_IMPL_DeInit` | a failed destroy is logged as a failed create |
-| `MI_VENC_IMPL_DestroyChn` | the pointers of freed user data stay; custom maps are not freed |
-| `VENC_IP_ISR` | the dump path allocates in the interrupt and does not check the result; a NULL channel is logged and then used |
-| `_MI_VENC_EnqueueInputTask` | an unsupported pixel format is refused for JPEG only; the drop path runs after the output space was reserved |
-| `_MI_VENC_OnDumpDevAttr` | without `show_all` no device line is printed |
-| `_MI_VENC_ProcDropIn`, `_MI_VENC_ProcDropOut` | with `get` as the channel, the channel number is used without being set |
-| `_MI_VENC_IMPL_MiSysAlloc` | the pool name is ignored |
-| `MI_VENC_IMPL_GetPollData` | the private pointer is returned only when newly made |
-| `MI_VENC_VAT_CheckSum` | empty, so the anti-tamper codes are always zero |
+Channels are still shared between programs: any program that can open the device can use or
+destroy the channels of another one.

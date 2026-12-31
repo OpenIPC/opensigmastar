@@ -12,6 +12,7 @@
 #include "rpc_client.h"
 
 #define IPU_RESPONSE_TIMEOUT        0x400
+#define IPU_STOP_TIMEOUT            1000
 #define MI_IPU_INVOKE_RETRY_TIMES   3
 
 /* 16 bit registers of the chip, one in every 32 bit word */
@@ -24,6 +25,8 @@
 
 u32 g_VirtRiuBaseIPU;
 u32 g_VirtRiuBaseChipTop;
+/* without it no register of the unit may be touched: its addresses give a bus error */
+MI_BOOL g_bUnitFound;
 
 static dev_ccif *p_ccif_client_dev = &ccif_client_dev;
 
@@ -31,12 +34,14 @@ static MI_BOOL chnBeUsed[MI_IPU_CHN_MAX];
 static MI_IPU_Channel_t *g_channel[MI_IPU_CHN_MAX];
 static CamOsMutex_t chnId_mutex;
 static CamOsMutex_t chn_mutex;
-CamOsSpinlock_t ccif_irq_lock;
+CamOsMutex_t ccif_send_mutex;
 static unsigned int mapping_offset;
 static MI_BOOL bForceOnlineMode;
 
 static CamOsMutex_t device_mutex;
+static void *device_owner;
 static MI_BOOL deviceIsAlive;
+static MI_BOOL firmwareStarted;
 static MI_S32 device_cnt;
 static MI_IPU_FirmwareAttr_t firmwareMem;
 
@@ -92,16 +97,21 @@ static inline MI_S32 _MI_IPU_IMPL_HandShake(void)
     return drv_ccif_handshake();
 }
 
-MI_S32 MI_IPU_IMPL_DeviceLock(void)
+MI_S32 MI_IPU_IMPL_DeviceLock(void *owner)
 {
     CamOsMutexLock(&device_mutex);
+    device_owner = owner;
 
     return MI_SUCCESS;
 }
 
-MI_S32 MI_IPU_IMPL_DeviceUnlock(void)
+MI_S32 MI_IPU_IMPL_DeviceUnlock(void *owner)
 {
-    CamOsMutexUnlock(&device_mutex);
+    if (device_owner == owner)
+    {
+        device_owner = NULL;
+        CamOsMutexUnlock(&device_mutex);
+    }
 
     return MI_SUCCESS;
 }
@@ -137,26 +147,39 @@ MI_S32 MI_IPU_IMPL_GetFirmwareMem(MI_IPU_FirmwareAttr_t *firmMem)
 
 MI_S32 MI_IPU_IMPL_InitFirmware(MI_IPU_InitFirmware_t *stInitFirmwareAttr)
 {
+    if (!g_bUnitFound)
+        return E_IPU_ERR_INIT_FIRMWARE;
+
+    firmwareStarted = TRUE;
     _Init_RISCV_IPU(stInitFirmwareAttr);
 
     if (_MI_IPU_IMPL_HandShake())
         return E_IPU_ERR_INIT_FIRMWARE;
 
-    CamOsMutexInit(&chnId_mutex);
-    CamOsMutexInit(&chn_mutex);
     deviceIsAlive = TRUE;
 
     return MI_SUCCESS;
 }
 
+static void _MI_IPU_WaitStopped(u32 reg)
+{
+    int i;
+
+    for (i = 0; i < IPU_STOP_TIMEOUT; i++)
+    {
+        if (READ_LONG(IPU_REG(reg)) & 1)
+            return;
+        CamOsMsSleep(1);
+    }
+    CamOsPrintf("ipu does not stop, reset it\n");
+}
+
 static MI_S32 _MI_IPU_Shutdown_RISCV_IPU(void)
 {
     WRITE_LONG(IPU_REG(0x621020), 2);
-    while (!(READ_LONG(IPU_REG(0x621020)) & 1))
-        ;
+    _MI_IPU_WaitStopped(0x621020);
     WRITE_LONG(IPU_REG(0x621120), 2);
-    while (!(READ_LONG(IPU_REG(0x621120)) & 1))
-        ;
+    _MI_IPU_WaitStopped(0x621120);
     WRITE_LONG(IPU_REG(0x420008), 0);
     WRITE_BYTE(CHIP_REG(0x1531, 0x20), 0xff);
     WRITE_BYTE(CHIP_REG(0x1038, 0x50), 1);
@@ -168,9 +191,11 @@ MI_S32 MI_IPU_IMPL_DestroyFirmware(void)
 {
     MI_S32 s32Ret;
 
+    if (!firmwareStarted)
+        return E_IPU_ERR_NO_CREATED_IPU_DEVICE;
+
     s32Ret = _MI_IPU_Shutdown_RISCV_IPU();
-    CamOsMutexDestroy(&chn_mutex);
-    CamOsMutexDestroy(&chnId_mutex);
+    firmwareStarted = FALSE;
     deviceIsAlive = FALSE;
 
     return s32Ret;
@@ -190,7 +215,11 @@ static void pack_rpc_msg(IPU_info_t *info, ccif_message *msg, ccif_context *ctx,
 static int exec_rpc(ccif_context *ctx, ccif_procedure *pcd, int msg_size, void *msg_content, unsigned int *msg_num, ccif_message *msg,
                     unsigned int *rds, int *rd, message_data_type_t type)
 {
-    rpc_client_invoke(ctx, pcd, msg_size, msg_content, type);
+    int ret;
+
+    ret = rpc_client_invoke(ctx, pcd, msg_size, msg_content, type);
+    if (ret)
+        return ret;
 
     return rpc_client_get_response(ctx, pcd, rds, rd);
 }
@@ -203,6 +232,9 @@ static MI_S32 _MI_IPU_IMPL_OPS(IPU_info_t *info, IPU_Operation op, message_data_
     unsigned int msg_num;
     unsigned int return_data_size;
     int ret, package_buffer[CCIF_PACKAGE_BUFFER_LEN];
+
+    if (info->count < 0 || info->count > ARRAY_SIZE(info->info))
+        return E_IPU_ERR_FAILED;
 
     pack_rpc_msg(info, &msg, &ctx, &procedure, op, channel);
     ret = exec_rpc(&ctx, &procedure, info->count * sizeof(unsigned int), msg.invkmsg.package_buffer, &msg_num, &msg, &return_data_size,
@@ -275,6 +307,7 @@ MI_S32 MI_IPU_IMPL_PutChannelId(MI_IPU_CHN *ptChnId)
     CamOsMutexLock(&chnId_mutex);
     if (!chnBeUsed[*ptChnId])
     {
+        CamOsMutexUnlock(&chnId_mutex);
         CamOsPrintf("channel%u is not exist\n", *ptChnId);
         return E_IPU_ERR_CHNID_UNEXIST;
     }
@@ -289,6 +322,9 @@ MI_S32 MI_IPU_IMPL_CreateChannel(IPU_info_t *info)
     MI_S32 size, ret;
     MI_IPU_Channel_t *pstCHN;
     MI_U32 chn = info->info[0];
+
+    if (!deviceIsAlive)
+        return E_IPU_ERR_NO_CREATED_IPU_DEVICE;
 
     CamOsMutexLock(&chn_mutex);
     ret = _MI_IPU_CreateChannelCheck(chn);
@@ -383,6 +419,9 @@ MI_S32 MI_IPU_IMPL_DestroyChannel(IPU_info_t *info)
     MI_U32 chn = info->info[0];
     MI_IPU_Channel_t *pstCHN;
 
+    if (!deviceIsAlive)
+        return E_IPU_ERR_NO_CREATED_IPU_DEVICE;
+
     CamOsMutexLock(&chn_mutex);
     ret = _MI_IPU_CheckChannel(chn);
     if (ret != MI_SUCCESS)
@@ -441,6 +480,9 @@ MI_S32 MI_IPU_IMPL_Invoke(MI_IPU_InOutTensorVector_t *vector)
     MI_IPU_Channel_t *pstCHN;
     MI_IPU_InvokeList_t cur_task, *next_task;
 
+    if (!deviceIsAlive)
+        return E_IPU_ERR_NO_CREATED_IPU_DEVICE;
+
     ret = _MI_IPU_CheckChannel(chn);
     if (ret != MI_SUCCESS)
         return ret;
@@ -487,6 +529,12 @@ MI_S32 MI_IPU_IMPL_SetMallocRegion(IPU_info_t *info)
 {
     MI_S32 ret;
 
+    if (!deviceIsAlive)
+        return E_IPU_ERR_NO_CREATED_IPU_DEVICE;
+
+    if (info->count < 0 || info->count >= ARRAY_SIZE(info->info))
+        return E_IPU_ERR_SET_MALLOC_REGION;
+
     info->info[info->count] = mapping_offset;
     info->count++;
     ret = _MI_IPU_IMPL_OPS(info, SET_MALLOC_REGION, E_DATA_TYPE_INVOKE, 0);
@@ -499,6 +547,12 @@ MI_S32 MI_IPU_IMPL_SetMallocRegion(IPU_info_t *info)
 MI_S32 MI_IPU_IMPL_SetIpuParameter(IPU_info_t *info)
 {
     MI_S32 ret;
+
+    if (!deviceIsAlive)
+        return E_IPU_ERR_NO_CREATED_IPU_DEVICE;
+
+    if (info->count < 0 || info->count >= ARRAY_SIZE(info->info))
+        return E_IPU_ERR_SET_IPU_PARAMETER;
 
     info->info[info->count] = mapping_offset;
     info->count++;
@@ -520,7 +574,7 @@ static void _sgs_TimeStatistics_Show(MI_SYS_DEBUG_HANDLE_t handle, ST_TF_TimeSta
     if (timeSt->bForceOnLineMode == TRUE)
         return;
 
-    for (i = 0; i < timeSt->s32Cnt; i++)
+    for (i = 0; i < timeSt->s32Cnt && i < ARRAY_SIZE(timeSt->astTime); i++)
     {
         pstTime = &timeSt->astTime[i];
         if (pstTime->bOffline == TRUE)
@@ -540,6 +594,8 @@ static void _sgs_TimeStatistics_Show(MI_SYS_DEBUG_HANDLE_t handle, ST_TF_TimeSta
     handle.OnPrintOut(handle, "Total execute time : %lld - %lld duration: %lld\n", timeSt->stExeTotolTime.u64Start, timeSt->stExeTotolTime.u64End,
                       timeSt->stExeTotolTime.u64End - timeSt->stExeTotolTime.u64Start);
     total = timeSt->stExeTotolTime.u64End - timeSt->stExeTotolTime.u64Start;
+    if (!total)
+        return;
     ipuTimeTemp = u64IpuRunTime * 10000 / total;
     cpuTimeTemp = u64CpuRunTime * 10000 / total;
     transTemp = (total - (u64IpuRunTime + u64CpuRunTime)) * 10000 / total;
@@ -597,21 +653,25 @@ MI_S32 MI_IPU_init(void)
 {
     memset(g_channel, 0, sizeof(g_channel));
 
-    CamOsSpinInit(&ccif_irq_lock);
+    CamOsMutexInit(&ccif_send_mutex);
     CamOsTsemInit(&p_ccif_client_dev->tTsemCommon, 0);
 
     device_cnt = 0;
     CamOsMutexInit(&device_mutex);
+    CamOsMutexInit(&chnId_mutex);
+    CamOsMutexInit(&chn_mutex);
 
     return MI_SUCCESS;
 }
 
 MI_S32 MI_IPU_deinit(void)
 {
+    CamOsMutexDestroy(&chn_mutex);
+    CamOsMutexDestroy(&chnId_mutex);
     CamOsMutexDestroy(&device_mutex);
     device_cnt = 0;
     CamOsTsemDeinit(&p_ccif_client_dev->tTsemCommon);
-    memset(&ccif_irq_lock, 0, sizeof(ccif_irq_lock));
+    CamOsMutexDestroy(&ccif_send_mutex);
 
     return MI_SUCCESS;
 }
