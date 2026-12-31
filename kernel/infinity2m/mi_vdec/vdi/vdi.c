@@ -61,6 +61,7 @@
 #define VDI_FIO_CTRL                    0x20
 #define VDI_FIO_DATA                    0x24
 #define VDI_FIO_TIMEOUT                 10000
+#define VDI_HUNG_TIMEOUT                500
 
 #define VDI_W5_CUR_PC                   0x04
 #define VDI_W5_CUR_LR                   0x08
@@ -115,6 +116,8 @@ void vdi_free_common_memory(vpu_buffer_t *pvdb);
 int vdi_allocate_common_memory(unsigned long core_idx);
 static int swap_endian(unsigned long coreIdx, unsigned char *data, int len, int endian);
 
+
+static void _vdi_allocate_MMA_common_free(vpudrv_buffer_t *vb);
 
 int vdi_lock(unsigned long coreIdx)
 {
@@ -354,6 +357,16 @@ int vdi_release(unsigned long coreIdx)
     {
         vdi_free_common_memory(&vdi->vpu_common_memory);
         osal_memset(&vdi->vpu_common_memory, 0x00, sizeof(vpu_buffer_t));
+    }
+
+    /* what VPU_DecAbandon() had to leave to the core */
+    for (i=0; i<VDI_BUFFER_POOL; i++)
+    {
+        if (vdi->vpu_buffer_pool[i].inuse)
+        {
+            vdi->vpu_buffer_pool[i].inuse = 0;
+            _vdi_allocate_MMA_common_free(&vdi->vpu_buffer_pool[i].vdb);
+        }
     }
 
     vdi->task_num--;
@@ -1126,6 +1139,8 @@ void vdi_dump_fw_reg_bank(void)
 
 int vdi_wait_vpu_busy(const char *func, int line, unsigned long coreIdx, int timeout, unsigned int addr_bit_busy_flag)
 {
+    /* once the core let a whole wait pass, the next ones are short until it answers again */
+    static int hung;
     unsigned long first, cur, last;
     Uint32 pc = 0;
     vdi_info_t *vdi = &s_vdi_info[coreIdx];
@@ -1135,6 +1150,8 @@ int vdi_wait_vpu_busy(const char *func, int line, unsigned long coreIdx, int tim
         return -1;
 
     first = last = jiffies;
+    if (hung && timeout > VDI_HUNG_TIMEOUT)
+        timeout = VDI_HUNG_TIMEOUT;
 
     if (PRODUCT_CODE_W_SERIES(vdi->product_code)) {
         pc = VDI_W5_CUR_PC;
@@ -1173,6 +1190,7 @@ int vdi_wait_vpu_busy(const char *func, int line, unsigned long coreIdx, int tim
                             vdi_read_bank_reg(VDI_FW_REG_BANK, VDI_FW_REG_OFFSET), cur, last);
                         msleep(1);
                     }
+                    hung = TRUE;
                     return -1;
                 }
             }
@@ -1188,6 +1206,7 @@ int vdi_wait_vpu_busy(const char *func, int line, unsigned long coreIdx, int tim
         }
     }
 
+    hung = FALSE;
     return 0;
 }
 

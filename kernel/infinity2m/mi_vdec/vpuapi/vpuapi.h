@@ -1023,6 +1023,8 @@ RetCode VPU_DecOpen(DecHandle *pHandle, DecOpenParam *pop);
 
 RetCode VPU_DecClose(DecHandle handle);
 
+RetCode VPU_DecAbandon(DecHandle handle, BOOL freeMemory);
+
 RetCode VPU_DecIssueSeqInit(DecHandle handle);
 
 RetCode VPU_DecCompleteSeqInit(DecHandle handle, DecInitialInfo *info);
