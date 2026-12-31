@@ -67,7 +67,7 @@ typedef struct
     HalDispVideoLayerAttr_t stAttr;
     HalDispVideoLayerCompressAttr_t stCompress;
     u32 u32Priority;
-    DrvDispCtxInputPortContain_t *pstInputPortContain[HAL_DISP_INPUTPORT_NUM];
+    DrvDispCtxInputPortContain_t *pstInputPortContain[HAL_DISP_INPUTPORT_MAX];
 }DrvDispCtxVideoLayerContain_t;
 
 
