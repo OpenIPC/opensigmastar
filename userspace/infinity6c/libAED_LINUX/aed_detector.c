@@ -189,7 +189,11 @@ static void finish_frame(struct aed_detector *detector)
         detector->loud_frames = 0;
     else if (!detector->busy && detector->loud_frames > LOUD_FRAMES_MAX)
     {
+#ifdef AED_PLAIN_WARNING
+        puts("Warning! There is loud sound in the baby environment!");
+#else
         ALGO_WRN("Warning! There is loud sound in the baby environment!");
+#endif
         detector->loud_frames = 0;
     }
 }
