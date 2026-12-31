@@ -2669,7 +2669,10 @@ CJSON_PUBLIC(void) cJSON_Minify(char *json)
             {
                 json++;
             }
-            json += 2;
+            if (*json)
+            {
+                json += 2;
+            }
         }
         else if (*json == '\"')
         {
@@ -2677,13 +2680,16 @@ CJSON_PUBLIC(void) cJSON_Minify(char *json)
             *into++ = (unsigned char)*json++;
             while (*json && (*json != '\"'))
             {
-                if (*json == '\\')
+                if ((*json == '\\') && (json[1] != '\0'))
                 {
                     *into++ = (unsigned char)*json++;
                 }
                 *into++ = (unsigned char)*json++;
             }
-            *into++ = (unsigned char)*json++;
+            if (*json)
+            {
+                *into++ = (unsigned char)*json++;
+            }
         }
         else
         {
