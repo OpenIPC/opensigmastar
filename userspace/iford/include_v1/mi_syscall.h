@@ -1,7 +1,10 @@
 #ifndef _MI_SYSCALL_H_
 #define _MI_SYSCALL_H_
 
-/* Interface of the modules that know one chip only: the ioctl argument has no chip number, MI_SYSCALL drops it */
+/*
+ * Interface of the modules for older chips. The ioctl argument has no chip number, only the newest of them
+ * (MI_SYSCALL_SOC) has one; MI_SYSCALL takes (request, arg) and (soc, request, arg).
+ */
 
 #include <assert.h>
 #include <errno.h>
@@ -20,7 +23,13 @@ typedef struct mi_device_attr_s
     int mipid;
 } mi_device_attr_t;
 
+#ifdef MI_SYSCALL_SOC
+#define MI_FD_TABLE_SIZE 41
+#define MI_SYSCALL_SET_SOC(tr, soc) (tr).__soc = (soc)
+#else
 #define MI_FD_TABLE_SIZE 36
+#define MI_SYSCALL_SET_SOC(tr, soc)
+#endif
 
 extern CamOsTsem_t g_mi_fd_semalock;
 extern int         g_mi_fd_table[];
@@ -32,7 +41,7 @@ extern int         g_last_fd_index;
 static mi_device_attr_t stDeviceAttr = {-1, -1};
 
 #define MI_MODULE_DEFINE()                                                                                          \
-    static int _MI_WRAPPER_DEVICE_Open(MI_BOOL bGetPid)                                                                        \
+    static int _MI_WRAPPER_DEVICE_Open()                                                                            \
     {                                                                                                               \
         int flags, tmpfd;                                                                                           \
         if (stDeviceAttr.midev_fd == -1 || stDeviceAttr.mipid != getpid())                                          \
@@ -48,7 +57,7 @@ static mi_device_attr_t stDeviceAttr = {-1, -1};
                     stDeviceAttr.midev_fd = tmpfd;                                                                  \
                 }                                                                                                   \
                 stDeviceAttr.midev_fd = stDeviceAttr.midev_fd < 0 ? -1 : stDeviceAttr.midev_fd;                     \
-                if (stDeviceAttr.midev_fd > 0 && g_last_fd_index < MI_FD_TABLE_SIZE - 1)                                \
+                if (stDeviceAttr.midev_fd > 0 && g_last_fd_index < MI_FD_TABLE_SIZE - 1)                            \
                 {                                                                                                   \
                     g_last_fd_index++;                                                                              \
                     g_mi_fd_table[g_last_fd_index] = stDeviceAttr.midev_fd;                                         \
@@ -76,25 +85,32 @@ static mi_device_attr_t stDeviceAttr = {-1, -1};
 #define _MI_SYSCALL(request, tr)                                                                                    \
     ({                                                                                                              \
         int __rval;                                                                                                 \
-        __rval = ioctl(_MI_WRAPPER_DEVICE_Open(TRUE), request, tr);                                                     \
+        __rval = ioctl(_MI_WRAPPER_DEVICE_Open(), request, tr);                                                     \
         if (__rval == -1)                                                                                           \
         {                                                                                                           \
-            printf("[%s] failed to ioctl 0x%08x!(%s)\n", MI_MODULE_NAME, (unsigned int)(request), strerror(errno)); \
+            printf("[%s] failed to ioctl 0x%08lx!(%s)\n", MI_MODULE_NAME, (unsigned long)(request), strerror(errno)); \
         }                                                                                                           \
         __rval;                                                                                                     \
     })
 
-#define MI_SYSCALL(soc, request, arg)                                                                               \
+#ifdef MI_SYSCALL_SOC
+#define MI_SYSCALL_TR struct { MI_U16 __soc; int __len; MI_U64 __ptr; }
+#else
+#define MI_SYSCALL_TR struct { int __len; MI_U64 __ptr; }
+#endif
+
+#define MI_SYSCALL_3(soc, request, arg)                                                                             \
     ({                                                                                                              \
-        struct                                                                                                      \
-        {                                                                                                           \
-            int    __len;                                                                                           \
-            MI_U64 __ptr;                                                                                           \
-        } __tr;                                                                                                     \
+        MI_SYSCALL_TR __tr;                                                                                         \
+        MI_SYSCALL_SET_SOC(__tr, soc);                                                                              \
         __tr.__len = sizeof(*(arg));                                                                                \
         __tr.__ptr = (MI_U64)(long)(arg);                                                                           \
         _MI_SYSCALL(request, &__tr);                                                                                \
     })
+
+#define MI_SYSCALL_2(request, arg) MI_SYSCALL_3(0, request, arg)
+#define MI_SYSCALL_PICK(a, b, c, n, ...) n
+#define MI_SYSCALL(...) MI_SYSCALL_PICK(__VA_ARGS__, MI_SYSCALL_3, MI_SYSCALL_2, )(__VA_ARGS__)
 
 #define MI_SYSCALL_VOID(request) _MI_SYSCALL(request, NULL)
 
