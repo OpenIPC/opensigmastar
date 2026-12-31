@@ -211,8 +211,8 @@ Kept, because nothing goes wrong in this system:
   unregisters only in the platform driver's remove: the module is not unloaded.
 - `MHAL_DIVP_DestroyInstance` without a free function: the address it would free
   is never set.
-- rgn: `RgnSysfsInit` is never called, so `/proc/mrgn` does not exist, and the
-  faults in its write functions cannot be reached; `gGopDmaThd` is not read.
+- rgn: `RgnSysfsInit` is never called, so `/proc/mrgn` does not exist;
+  `gGopDmaThd` is not read.
 - A reader of proc or sysfs at the very moment a channel or window is destroyed
   may still use it; closing this needs a lock around all calls.
 
@@ -229,6 +229,51 @@ Kept, because a program may rely on it or the picture would change:
   only the width is scaled: that scaler is switched off.
 - The GE clock is never switched off; `turndrv` has no effect;
   `HAL_XC_DIP_Clk_On` prints a name as a number.
+
+### Text written to a proc or sysfs file
+
+Every file below `/proc` and `/sys` that this module makes was gone through,
+with the writable module parameters. All of them need root. "Stops" means that
+the kernel stopped, with SigmaStar's module and with this one before the change.
+`mdisp` and `mpnl` are folders in `/sys/class/mstar`.
+
+| File | Text | Before | Now |
+|---|---|---|---|
+| `mdisp/pq` | file with a name or value of 64 bytes or more | stops: written behind the buffers | reported and left out |
+| | a file that cannot be read | stops | nothing changes |
+| | reading it | up to 4.6 KiB written into the page | cut at the end of the page |
+| `mdisp/clk` | `<name> <on> <rate>` | the first clock was changed, whatever the name | the clock with that name; an unknown name is refused |
+| `mdisp/clk`, `mpnl/clk` | `clktree` with the number of a parent that does not exist | stops | reported, the clock stays |
+| all in `mdisp` and `mpnl` | no line end, or an empty word at the end | the last character was lost, or the byte before the text written | taken as it is |
+| all in `mpnl` | more than 200 words | stops | the first 200 count |
+| `/proc/cmdq/stat` | an engine that does not exist | stops | refused |
+| `/proc/cmdq/dumpcmd` | `100`, then reading | 1 MiB, whatever the size of the buffer | the buffer, or nothing without one |
+| `/proc/divp/hvsp` | 256 characters or more | written behind the buffer | refused |
+| | only one word | stops | shows the usage |
+| | file with more than 640 values | written behind the table | the first 640 count |
+| `/proc/mrgn/dbglv` | any | no end behind the text, digits that lay there counted | ends there |
+| all in `/proc/cmdq`, `/proc/divp`, `/proc/jpe`, `/proc/mrgn` | first byte is zero | returned 0, so the shell wrote it for ever, with a message each time | returns the length |
+
+`/proc/mrgn` is not made today; for the test its init function was called.
+
+Right already: the length and the end of the text in the other files of cmdq,
+divp and jpe (11 characters); the numbers for `/proc/divp/chan_info`,
+`/proc/cmdq/dumpcmd` and `/proc/jpe/*`, which are compared with the range or
+with the list; `mdisp/dbgmg`, `mdisp/ptgen`, `mpnl/dbgmg` and all values in a pq
+file, which are masks or fields of a fixed register; `/sys/jpeg/jpe_clock`,
+which only takes one of the clock's own parents. GE and audio have no such files.
+What reads print fits: at most 2 KiB for the sysfs files other than `pq`, the
+rest are seq files.
+
+Kept: `/proc/cmdq/irqevt`, `mdisp/ptgen`, the clocks and the filter table write
+registers, that is their purpose. A number of more than 10 characters is written
+in two parts by the shell, and the second one counts. `/proc/mrgn/dbglv` keeps
+only on or off.
+
+Test: 18 texts (blanks, letters and digits up to 70000 bytes, 2000 words, zero
+byte, format characters, negative and too large numbers, with and without line
+end) into every file and parameter, each read afterwards, in QEMU; right commands
+give the same result before and after.
 
 ## Modes without a line in the PLL table
 
