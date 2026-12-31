@@ -116,7 +116,15 @@ MI_S32 MI_DIVP_StretchBuf(MI_DIVP_DirectBuf_t *pstSrcBuf, MI_SYS_WindowRect_t *p
     memset(&stDirectBufParams, 0, sizeof(MI_DIVP_DirectBufParams_t));
     memcpy(&stDirectBufParams.stSrcBuf, pstSrcBuf, sizeof(MI_DIVP_DirectBuf_t));
     memcpy(&stDirectBufParams.stDstBuf, pstDstBuf, sizeof(MI_DIVP_DirectBuf_t));
-    memcpy(&stDirectBufParams.stSrcCrop, pstSrcCrop, sizeof(MI_SYS_WindowRect_t));
+    if (pstSrcCrop != NULL)
+    {
+        memcpy(&stDirectBufParams.stSrcCrop, pstSrcCrop, sizeof(MI_SYS_WindowRect_t));
+    }
+    else
+    {
+        stDirectBufParams.stSrcCrop.u16Width = pstSrcBuf->u32Width;
+        stDirectBufParams.stSrcCrop.u16Height = pstSrcBuf->u32Height;
+    }
     s32Ret = MI_SYSCALL(MI_DIVP_STRETCH_BUF, &stDirectBufParams);
     return s32Ret;
 }
