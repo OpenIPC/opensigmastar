@@ -1,0 +1,7 @@
+{
+global:
+    MI_AED_*;
+    IaaAgc_*;
+local:
+    *;
+};

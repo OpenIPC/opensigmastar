@@ -612,6 +612,25 @@ NE10_INLINE void ne10_radix4_r2c_with_twiddles_last_stage_scalar (ne10_fft_cpx_f
         im[n] = in_r[n] * tw[n].i + in_i[n] * tw[n].r;
     }
 
+#ifdef NE10_PLAIN_ORDER
+    s0r = in_r[0] + (rr[2] - ii[2]);
+    s0i = in_i[0] + im[2];
+    s1r = in_r[0] - (rr[2] - ii[2]);
+    s1i = in_i[0] - im[2];
+    sum = (rr[1] - ii[1]) + (rr[3] - ii[3]);
+    dif = (rr[1] - ii[1]) - (rr[3] - ii[3]);
+
+    dst[k].r = s0r + sum;
+    dst[k].i = s0i + (im[1] + im[3]);
+    dst += (nfft>>2);
+    dst[k].r = s1r + (im[1] - im[3]);
+    dst[k].i = s1i - dif;
+    dst[-k].r = s1r - (im[1] - im[3]);
+    dst[-k].i = -(s1i + dif);
+    dst += (nfft>>2);
+    dst[-k].r = s0r - sum;
+    dst[-k].i = (im[1] + im[3]) - s0i;
+#else
     s0r = (in_r[0] + rr[2]) - ii[2];
     s0i = in_i[0] + im[2];
     s1r = (in_r[0] + ii[2]) - rr[2];
@@ -641,6 +660,7 @@ NE10_INLINE void ne10_radix4_r2c_with_twiddles_last_stage_scalar (ne10_fft_cpx_f
     dst += (nfft>>2);
     dst[-k].r = s0r - sum;
     dst[-k].i = (im[1] + im[3]) - s0i;
+#endif
 }
 
 NE10_INLINE void ne10_radix4_r2c_with_twiddles_last_stage_first_butterfly (ne10_fft_cpx_float32_t *dst,
@@ -1140,8 +1160,10 @@ NE10_INLINE void ne10_radix4_c2r_with_twiddles_first_stage_other_butterfly (ne10
 
         q2_out1.val[0] = vaddq_f32 (q2_in1.val[0], q2_in3.val[0]);
         q2_out3.val[1] = vsubq_f32 (q2_in1.val[0], q2_in3.val[0]);
+#ifndef NE10_PLAIN_ORDER
         q2_tmp.val[0] = vaddq_f32 (vsubq_f32 (q2_out2.val[0], q2_in1.val[1]), q2_in3.val[1]);
         q2_tmp.val[1] = vaddq_f32 (vsubq_f32 (q2_out2.val[1], q2_in1.val[0]), q2_in3.val[0]);
+#endif
 
         q2_out1.val[1] = vaddq_f32 (q2_in3.val[1], q2_in1.val[1]);
         q2_out3.val[0] = vsubq_f32 (q2_in1.val[1], q2_in3.val[1]);
@@ -1153,6 +1175,10 @@ NE10_INLINE void ne10_radix4_c2r_with_twiddles_first_stage_other_butterfly (ne10
         q2_in0.val[1] = vaddq_f32 (q2_out0.val[1], q2_out1.val[1]);
         q2_in2.val[1] = vsubq_f32 (q2_out0.val[1], q2_out1.val[1]);
 
+#ifdef NE10_PLAIN_ORDER
+        q2_tmp.val[0] = vsubq_f32 (q2_out2.val[0], q2_out3.val[0]);
+        q2_tmp.val[1] = vsubq_f32 (q2_out2.val[1], q2_out3.val[1]);
+#endif
         q2_in1.val[0] = q2_tmp.val[0];
         q2_in3.val[0] = vaddq_f32 (q2_out2.val[0], q2_out3.val[0]);
 

@@ -37,8 +37,20 @@ static int check_init(const AudioProcessInit *init)
     return -1;
 }
 
-static int start_leveller(struct apc_leveller *leveller, IAA_APC_SAMPLE_RATE rate)
+#ifdef AGC_HISTORY
+static int start_leveller(struct apc_leveller *leveller, const AudioProcessInit *apc)
 {
+    AudioAgcInit init = {APC_POINTS, apc->channel, 1};
+
+    if (IaaAgc_Init((char *)leveller->agc, &init))
+        return 0;
+    ALGO_MSG("[AGC] Initialization Error\r");
+    return -1;
+}
+#else
+static int start_leveller(struct apc_leveller *leveller, const AudioProcessInit *apc)
+{
+    IAA_APC_SAMPLE_RATE rate = apc->sample_rate;
     AudioAgcInit init = {rate == IAA_APC_SAMPLE_RATE_8000 ? AGC_POINTS_MAX / 4 : AGC_POINTS_MAX, 1, 1};
     int          i;
 
@@ -52,6 +64,7 @@ static int start_leveller(struct apc_leveller *leveller, IAA_APC_SAMPLE_RATE rat
         }
     return 0;
 }
+#endif
 
 static APC_HANDLE start(struct apc_object *apc, const AudioProcessInit *init, const AudioApcBufferConfig *enable)
 {
@@ -89,7 +102,9 @@ static APC_HANDLE start(struct apc_object *apc, const AudioProcessInit *init, co
 
     if (apc->nr)
     {
+#ifndef AGC_HISTORY
         ALGO_MSG("[NR] Converge mode: Normal\r");
+#endif
         apc->nr->config.anr_intensity      = 2;
         apc->nr->config.anr_smooth_level   = NR_SMOOTHING;
         apc->nr->config.anr_converge_speed = NR_SPEED_MID;
@@ -105,7 +120,7 @@ static APC_HANDLE start(struct apc_object *apc, const AudioProcessInit *init, co
         for (i = 0; i < APC_BINS; i++)
             apc->eq->gain[i] = EQ_GAIN_START;
     }
-    if (apc->leveller && start_leveller(apc->leveller, init->sample_rate))
+    if (apc->leveller && start_leveller(apc->leveller, init))
     {
         ALGO_MSG("[APC] APC internal initialize error\r");
         return NULL;
@@ -170,7 +185,13 @@ APC_HANDLE IaaApc_Reset(char *working_buffer, AudioProcessInit *init, AudioApcBu
     if (check_init(init))
         return NULL;
     ALGO_MSG("[APC] FFT mode: floating point mode\r");
+#ifdef SIGMASTAR_BUGS
+    if (start(apc, init, enable))
+        apc->magic &= ~0xffu;
+    return apc->initialised ? apc : NULL;
+#else
     return start(apc, init, enable);
+#endif
 }
 
 void IaaApc_Free(APC_HANDLE handle)

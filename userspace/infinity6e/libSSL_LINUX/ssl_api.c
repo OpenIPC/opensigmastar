@@ -171,9 +171,14 @@ int IaaSsl_Run(SSL_HANDLE handle, short *microphone_input)
     if (!microphone_input)
     {
         ALGO_ERR("[SSL]The microphone_input is NULL");
+#ifndef SIGMASTAR_BUGS
         return SSL_FAILED;
+#endif
     }
-    ssl_add_frame(ssl, microphone_input);
+    else
+    {
+        ssl_add_frame(ssl, microphone_input);
+    }
     if (ssl->init.bf_mode == SSL_BF_DELAY)
         return ssl_compare_frames(ssl);
     ssl_find_lag(ssl);
