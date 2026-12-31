@@ -1597,6 +1597,12 @@ in memory, two offsets were followed without comparing them with its size.
 
 With interleaved channels only the first two bytes of a sample were cleared.
 
+### Refuse an exposure table with an F-number of 0
+
+A table for the long, short or very short exposure with an F-number of 0
+divided by zero and ended the program. It is an error now, as a sensor gain
+of 0 already was.
+
 ## Known and left unchanged
 
 - A tuning part without entries still divides by zero in a few places.

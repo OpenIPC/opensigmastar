@@ -6,7 +6,8 @@ instruction emulator and by reading the code, not on a camera. The interface to
 SigmaStar's libraries is unchanged. Classes and status are those of
 [infinity6c-vendor-bugs.md](infinity6c-vendor-bugs.md).
 
-Locations are relative to `kernel/ifado/`.
+Locations are relative to `kernel/ifado/`. The [last section](#libraries) is about
+SigmaStar's libraries, compared in QEMU; its locations are relative to `userspace/`.
 
 ## ISP
 
@@ -390,7 +391,7 @@ Locations are relative to `kernel/ifado/`.
 
 | Class | Status | Location | Problem | Note |
 |---|---|---|---|---|
-| A | fixed | `impl/ive/mi_ive_impl.c` | The 24 operations that the engine has no hardware for return success and leave the output as it was. | they return NOT_SUPPORT now |
+| A | fixed | `impl/ive/mi_ive_impl.c` | The 24 operations that the engine has no hardware for return success and leave the output as it was. | they return NOT_SUPPORT now: Filter, CSC, FilterAndCSC, Sobel, MagAndAng, Dilate, Erode, Integ, Hist, 16To8Bit, OrdStatFilter, Map, Ncc, Ccl, Gmm, Lbp, Resize, Bernsen, AdpThresh, Bat, MatrixTransform, ImageDot, AlphaBlending and Bgblur |
 | A | fixed | `interface/src/ive/ive_ioctl.c`, `impl/ive/mi_ive_impl.c` | The channel number from the application is used as an index in every call without a check. |  |
 | A | fixed | `impl/ive/mi_ive_impl.c`, destroy | The first request of the queue is removed, which may belong to another channel, while the channel's own one can stay behind and point to freed memory. |  |
 | B | fixed | `impl/ive/mi_ive_impl.c`, create | Two callers can get the same channel; errors of the clock and of the debug memory are not handled. |  |
@@ -477,3 +478,14 @@ The debug files and commands of `mi_debug.ko`. Only root can write to them.
 | A | fixed | `impl/sys/hal_common/mhal_cmdq.c`, `impl/debug/hal_sys_debug.c` | The command buffer is freed while `dumpall`, `dumpcmd`, `stat` or `runpos` prints it, and before its queue is stopped. | seen in QEMU; a lock, and the queue is stopped first |
 | A | fixed | `impl/debug/hal_venc_debug.c` `ex_log` | The context number of `rclog` is used as the address of a path. |  |
 | A | open | `impl/debug/mi_debug_venc.c` loop_output_reg | The two register dumps of the ring entries use different addresses for the same register, and the status of one entry is written back as its control value. | kept as SigmaStar has it; needs the chip |
+
+## Libraries
+
+| Class | Status | Location | Problem | Note |
+|---|---|---|---|---|
+| A | fixed | `infinity6c/libmi_iqserver/iqserver_iq.c` `MI_IQSERVER_LoadIQXml` | When the tuning tool asks for `isp_api.xml` or `nir_api.xml` and the file is missing, the answer is a success with an empty file. | an error now, as in SigmaStar's Infinity6c library |
+| A | fixed | `ifado/libmi_iqserver/iqserver_common.c` `MI_IQSERVER_MultiPlaneGetVif` | A raw picture fails if several VIF devices take the sensor and the ISP uses a later one. If no device takes it, the picture of another sensor can be sent. |  |
+| A | fixed | `ifado/libmi_isp/userspace_3a.c` | `MI_ISP_EnableUserspace3A` and `MI_ISP_DisableUserspace3A` do their work on Linux alone but return `MI_ERR_ISP_BUSY`. |  |
+| A | fixed | `ifado/libmi_isp/isp_api.c` `MI_ISP_CreateDevice` | An error of the driver is reported as success. |  |
+| B | fixed | `ifado/libmi_isp/isp_api.c` `MI_ISP_LoadPortZoomTable` | Beside an RTOS the buffer is freed twice when it cannot be mapped, and a missing table stops the program. |  |
+| A | fixed | `infinity6c/libispalgo/drv_cam_autoexposure.c` | An exposure table with an F-number of 0 divides by zero and ends the program. | an error now, as for a gain of 0 |

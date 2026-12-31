@@ -337,13 +337,12 @@ int SigmaAeInit(void *pdata, ISP_AE_INIT_PARAM *init_state)
 
     if (LoadIqFile(&CfgHandle, 0, pstCus3a->nDev, pstCus3a->nCh) < 0)
     {
-        pAe->hAe = AeInit(NULL, &tAeInit, &tAeInput, &pAe->tAeOutput);
+        CamOsPrintf("[sstar ae_init] no IQ file, AE not started\n");
+        pAe->hAe = NULL;
+        return -1;
     }
-    else
-    {
-        pAe->hAe = AeInit(CfgHandle, &tAeInit, &tAeInput, &pAe->tAeOutput);
-        FreeIqFile(&CfgHandle);
-    }
+    pAe->hAe = AeInit(CfgHandle, &tAeInit, &tAeInput, &pAe->tAeOutput);
+    FreeIqFile(&CfgHandle);
 
     pstCus3a->nAeFrameCnt = 0;
 
@@ -475,7 +474,7 @@ int SigmaAeCtrl(void *pdata, ISP_AE_CTRL_CMD cmd, void *param)
         tAeInitParam.sensor_gain = pAeInitParam->sensor_gain;
         tAeInitParam.isp_gain = pAeInitParam->isp_gain;
 
-        return AeInitParamConversion(pAe->hAe, &tAeInitParam);
+        return pAe->hAe ? AeInitParamConversion(pAe->hAe, &tAeInitParam) : -1;
     }
 
     if (pstCus3aCtrlCmd->u32Dir)
@@ -534,13 +533,12 @@ int SigmaAwbInit(void *pdata)
 
     if (LoadIqFile(&CfgHandle, 0, pstCus3a->nDev, pstCus3a->nCh) < 0)
     {
-        pstCus3a->tCusAwbInfo.hAwb = AwbInit(NULL, &tAwbInput, &pstCus3a->tCusAwbInfo.tAwbOutput);
+        CamOsPrintf("[sstar awb_init] no IQ file, AWB not started\n");
+        pstCus3a->tCusAwbInfo.hAwb = NULL;
+        return -1;
     }
-    else
-    {
-        pstCus3a->tCusAwbInfo.hAwb = AwbInit(CfgHandle, &tAwbInput, &pstCus3a->tCusAwbInfo.tAwbOutput);
-        FreeIqFile(&CfgHandle);
-    }
+    pstCus3a->tCusAwbInfo.hAwb = AwbInit(CfgHandle, &tAwbInput, &pstCus3a->tCusAwbInfo.tAwbOutput);
+    FreeIqFile(&CfgHandle);
 
     pstCus3a->nAwbFrameCnt = 0;
 

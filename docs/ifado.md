@@ -60,10 +60,34 @@ programs that detect the sensor: `DRV_SENSOR_IF_SetSensorMCLK` and
 Parameters that all parts of `mi.ko` share carry the name of the source file, as
 in SigmaStar's module: `insmod mi.ko common_init.g_ModParamPath=/etc/modparam.json`.
 
+## Tuning with SigmaStar's tool
+
+`libmi_iqserver` talks to the tuning tool over the network, USB or a serial port.
+The application chooses with `MI_IQSERVER_SetProtocol` before `MI_IQSERVER_Open`;
+without a choice it is the network. With USB (UVC) the application owns the USB
+gadget: it passes the tool's data on with `MI_IQSERVER_SetCmdData` and fetches the
+answers with `MI_IQSERVER_GetBuf` and `MI_IQSERVER_PutBuf`.
+
+The camera mode answer has two bytes: HDR on or off, and the number of exposures.
+Command 12807 reads the HDR fusion type.
+
+## Linux beside an RTOS
+
+SigmaStar can run an RTOS with the drivers next to Linux. Such a driver cannot read
+the memory of a Linux process, so the libraries `libmi_ipu`, `libmi_isp`,
+`libmi_rgn`, `libmi_sensor`, `libmi_vif` and `libmi_venc` ask `mi.ko` once where
+it runs and then pass data through a physical buffer. `MI_IPU_CancelInvoke`
+returns an error there. `libmi_isp` also leaves exposure, white balance and focus
+to the driver then, with commands that our `mi.ko` does not have.
+
+Our `mi.ko` runs on Linux alone and always says so. This part of the libraries is
+only for a `mi.ko` that works with an RTOS, and it was tested only against a
+simulated driver.
+
 ## Bugs fixed
 
 SigmaStar's module has many bugs. [ifado-vendor-bugs.md](ifado-vendor-bugs.md)
-lists what was found. 390 entries are fixed, five are open. Among the fixed
+lists what was found. 396 entries are fixed, five are open. Among the fixed
 ones:
 
 - wrong arguments from an application could write over kernel memory or stop
@@ -86,6 +110,39 @@ Open: the colour matrix calculation described in the
 clock. These two need a camera to decide. The GPIO, I2C bus and I2C speed in
 `sensor_v3.json` have no effect, as in SigmaStar's module; `mi.ko` prints a line
 about it.
+
+## Exposure and focus
+
+`libispalgo` works out exposure, white balance and focus. SigmaStar's library for
+this chip was not available as a file, so ours follows the one of Iford. The parts of
+the exposure code that work out the HDR ratio are the same in a camera program for
+Ifado that has the library linked in.
+
+- **HDR ratio** (`MI_ISP_AE_SetHDRMLDynamicRatio`): how much longer the long
+  exposure is than the short one, 16 times by default. In automatic mode it follows the picture. The
+  older setting, API id 5137, now only describes the brightness range of the scene; it no
+  longer sets the ratio.
+- **Exposure table mode** (`MI_ISP_AE_SetExpoTableMode`): in automatic mode the table of
+  the short exposure is made from the one of the long exposure and the ratio.
+- **Fast mode** (`MI_ISP_AE_SetFastMode`): goes to the wanted exposure in one step, then waits
+  until the sensor has applied it. Off by default. In Iford's library it is on.
+- **Autofocus** is the newer algorithm of Iford: finer search steps, detection of flat
+  scenes, focus on faces, a stored start position, offsets. The program that
+  detects faces passes their position to the library. The camera program mentioned
+  above has an older autofocus.
+
+The settings of a third exposure (API ids 5153 to 5155) and `StabilizerEx` (5158) are
+accepted and do nothing, as in Iford's library. Reading them gives zeros. The ratio
+between the second and the third exposure (`MI_ISP_AE_SetHDRSMDynamicRatio`, 5148) is
+stored and can be read back, but nothing uses it, there as here. Settings
+that Iford's library refuses are refused here too: exposure for faces (5159 to 5161, 5173,
+5174), scene detection (5220 to 5222, 6248 to 6250) and `CTWeight` (6149).
+
+Checked in an emulator against Iford's library, with the same made-up statistics: the
+exposure is the same with every new setting on and off, and so are the lens positions.
+**Autofocus has not been tested with a real lens, and HDR not with a real sensor.**
+One mistake is fixed: with focus on faces, Iford's library sets the
+first focus window to an empty area. `libispalgo` for infinity6c is unchanged.
 
 ## SigmaStar's data
 
@@ -171,6 +228,9 @@ printed, and pixel formats, which have one name in all files.
   second, new JPEG tables, one value of `GetRcParam`).
 - **SigmaStar's `libmi_sys` and `libmi_ipu`** on our module: streams, sound,
   regions and IPU give the same results as ours.
+- **`libmi_iqserver` over USB:** 80,000 random commands, also split, too short and too
+  long, give the same answers as SigmaStar's library for Iford. No real USB port and no
+  tuning tool was used.
 - **Unloading:** load, stream, unload five times; `kill -9` of a streaming process
   with `rmmod` right after it; an encoder that never finishes. The module refuses
   with "busy" or unloads, nothing is left in `/dev` and `/proc`, and the next load

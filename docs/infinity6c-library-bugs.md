@@ -77,6 +77,8 @@ fix would change what a correct program sees today.
 | cus3a | `CUS3A_Enable...`, `CUS3A_RegInterface...` | a channel number above 7 wrote past a table |
 | cus3a | exposure start, focus, release | unchecked allocation, NULL pointer and index used before its check |
 | cus3a | statistics of a group of cameras | every camera wrote to the first entry, and the algorithm read entries that were never allocated |
+| cus3a | start of exposure and white balance | without a tuning file both were started with a NULL handle, and reading their parameters crashed the program; ours prints a message and does not start them |
+| ispalgo | setting an exposure table | a table with an F-number of 0 divided by zero and ended the program; ours refuses it, like a gain of 0 |
 | ispalgo | loading a tuning file | read 8 bytes past a file that is too short, and leaked memory when it was refused |
 | ispalgo | several exposure, white balance and focus functions | divisions by zero at 0 fps and for empty statistics |
 | ispalgo | `pAE_SetPlainExpTbl`, `pAF_SetAccWeight`, `AE_CombineMultiDevice` | more than 16 points or windows, or too many devices, wrote past a buffer |
@@ -136,6 +138,8 @@ fix would change what a correct program sees today.
 | AED_LINUX | `IaaAed_RunLsd` | at 48 kHz wrote past its buffer and could crash |
 | AED_LINUX | `IaaAed_Run` | a wrong point number, or a call after `Release`, ended the whole process |
 | AED_LINUX | `IaaAed_SetSampleRate` | leaked memory on every call |
+| AED_LINUX | `IaaAed_SetSampleRate` | with `AUDIO_SRC_DUMP=1` and a folder in `AUDIO_DUMP_PATH` that does not exist, crashed in the first `Run` |
+| ANR_LINUX, APC_LINUX | `AUDIO_SRC_DUMP=1` | created two recordings of the sample rate conversion that always stayed empty. Ours leaves this out; AED_LINUX and SRC_LINUX do record |
 | SSL_4MIC_LINUX | `IaaSsl_Run` | wrote past its cost table at 48 kHz with microphones 5 cm apart |
 | SSL_2MIC_LINUX, SSL_4MIC_LINUX | `IaaSsl_Get_Direction` | read outside the correlation; divided by zero without a reliable pair of microphones |
 | AED_LINUX | `IaaAed_GetResult` | crashed on a NULL result |

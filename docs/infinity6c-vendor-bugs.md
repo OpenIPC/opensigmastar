@@ -21,7 +21,7 @@ Status:
 - kept: real, but left as it is on purpose; the note says why
 - not a bug: checked again and found intended or without effect
 
-Totals for A, B and +: fixed 242, kept 1, not a bug 9. Class C: fixed 49, not a
+Totals for A, B and +: fixed 243, kept 1, not a bug 9. Class C: fixed 50, not a
 bug 2.
 
 Many of the debug files can be written only by root. Bugs behind them are in
@@ -264,6 +264,7 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | B | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_SetSmartVideoCoding` | The result of the memory mapping is not checked. |  |
 | B | fixed | `mhal/vcodec/drv/common/drv_codec_module.c` `DrvVcodecIrqHandler` | With no matching instance the interrupt is not cleared, and the instance number is used before its check. | the normal clear sequence runs |
 | B | fixed | `mhal/vcodec/drv/common/drv_codec_module.c` `DrvVcodecIrqHandler` | The wait for the bus has no limit. | about 10 ms |
+| A | fixed | `mhal/vcodec/drv/sstar_v2/vdi/vdi.c` `DrvVcodecVdiFioWriteRegister` | The value is used as the register number, so the bus of the encoder is not stopped before a reset and not released after it. | the mercury6 module uses the register number |
 | B | fixed | `mhal/vcodec/drv/sstar_v2/vdi/vdi.c` `DrvVcodecVdiWaitBusBusy` | Three wait functions do not use their timeout. |  |
 | B | fixed | `mhal/vcodec/drv/sstar_v2/vpuapi/vpuapi.c` `_DrvVcodecVpuApiInitializeVpu` | The semaphore loop has no limit. |  |
 | B | fixed | `mhal/vcodec/drv/sstar_v2/vpuapi/vpuapifunc.c` `DrvVcodecVpuFuncGetInstOfCodec` | The slot stays used when an instance cannot be opened. |  |
@@ -366,6 +367,7 @@ Most of these paths cannot be reached in a test; the fixes were checked by readi
 - `impl/sys/mi_sys_chunk.c:277` `MI_SYS_Chunk_ReCountMemPeak`: the debug command for the peak size changes the first heap whose name does not match. **Fixed.**
 - `impl/sys/mi_sys_chunk.c:905` `MI_SYS_Chunk_Shrink`: the lock is taken before the magic number is checked (also 960 and 1088). **Fixed.**
 - `impl/sys/mi_sys_pass.c:3457` `MI_SYS_Pass_NotifySyncDevConfig`: range checks are off by one (also 3492), and the condition at 3500 is never true. **Fixed.**
+- `impl/sys/mi_sys_adaptor_heap.c`, `impl/sys/mi_sys_directbuf_cust_heap.c`: mapping a buffer with several planes of a custom heap into an application uses the user address as a pointer to a table in the kernel, and mapping a buffer of a direct task maps the start of the memory. **Fixed:** such a buffer has its table now, as in the MMA heap; buffers of a direct task have no mapping and give an error. Nothing in the module maps one today.
 - `impl/sys/mi_sys_cmdq.c:187` `MI_SYS_Cmdq_GetCMDQ`: a pointer is used before its NULL check (also `mi_sys_frc.c:31` and `mi_sys_poll.c:29`). **Fixed.**
 - `impl/sys/mi_sys_directbuf_cust_heap.c:39` `MI_SYS_Directbuf_HeapAlloc`: the memory is allocated only when it already exists. **Fixed:** the branch could never run and is gone; the heap only counts its buffers.
 - `impl/sys/mi_sys_ringpool.c:51` `MI_SYS_Ringpool_Create`: the number of records is not limited; `:1032` has no caller. **Fixed.**
