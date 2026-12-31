@@ -564,8 +564,8 @@ MI_S32 MI_GFX_IMPL_QuickFill(MI_GFX_Surface_t *pstDst, MI_GFX_Rect_t *pstDstRect
     MI_GFX_U32_TO_COLOR(stColor, u32ColorVal);
     stPiont0.x = 0;
     stPiont0.y = 0;
-    stPiont1.x = pstDst->u32Width;
-    stPiont1.y = pstDst->u32Height;
+    stPiont1.x = pstDst->u32Width ? pstDst->u32Width - 1 : 0;
+    stPiont1.y = pstDst->u32Height ? pstDst->u32Height - 1 : 0;
     MApi_GFX_SetClip(&stPiont0, &stPiont1);
 
     stDstBuff.u32Addr = pstDst->phyAddr;
@@ -720,6 +720,14 @@ MI_S32 MI_GFX_IMPL_BitBlit(MI_GFX_Surface_t *pstSrc, MI_GFX_Rect_t *pstSrcRect, 
         if (pstSrc->u32Height >= pstDst->u32Height)
             stPiont1.y = pstSrc->u32Height - 1;
         else
+            stPiont1.y = pstDst->u32Height - 1;
+    }
+    /* a turned picture lies elsewhere than its rectangle says: left to the caller */
+    if (pstOpt->eRotate == E_MI_GFX_ROTATE_0)
+    {
+        if (pstDst->u32Width && stPiont1.x >= pstDst->u32Width)
+            stPiont1.x = pstDst->u32Width - 1;
+        if (pstDst->u32Height && stPiont1.y >= pstDst->u32Height)
             stPiont1.y = pstDst->u32Height - 1;
     }
     MApi_GFX_SetClip(&stPiont0, &stPiont1);
