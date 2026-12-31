@@ -113,21 +113,25 @@ MI_S32 mi_sys_meta_allocator_proc_exec_cmd(MI_SYS_DEBUG_HANDLE_t handle, allocat
     unsigned long curr_offset = 0;
     MI_U32 target_offset = cmd_info->offset;
     MI_U32 target_length = cmd_info->length;
+    MI_S32 name_room;
     struct file *fp;
     mm_segment_t old_fs;
     MI_S32 ret;
 
-    if (target_offset >= MI_SYS_META_POOL_SIZE || target_offset + target_length > MI_SYS_META_POOL_SIZE)
+    if (target_offset >= MI_SYS_META_POOL_SIZE || target_length > MI_SYS_META_POOL_SIZE - target_offset)
     {
         DBG_ERR(125, "invalid offset or length,offset=%u,length=%u   max_offset=%u\n",
                 cmd_info->offset, cmd_info->length, MI_SYS_META_POOL_SIZE);
         return E_MI_ERR_FAILED;
     }
 
-    if (cmd_info->dir_name[cmd_info->dir_size - 1] == '/')
-        sprintf(cmd_info->dir_name + cmd_info->dir_size, "meta__%u__%u.bin", target_offset, target_length);
-    else
-        sprintf(cmd_info->dir_name + cmd_info->dir_size, "/meta__%u__%u.bin", target_offset, target_length);
+    name_room = sizeof(cmd_info->dir_name) - cmd_info->dir_size;
+    if (snprintf(cmd_info->dir_name + cmd_info->dir_size, name_room, "%smeta__%u__%u.bin",
+                 cmd_info->dir_name[cmd_info->dir_size - 1] == '/' ? "" : "/", target_offset, target_length) >= name_room)
+    {
+        printk("dir is too long\n");
+        return E_MI_ERR_FAILED;
+    }
     printk("dir_and_file_name  is %s\n", cmd_info->dir_name);
 
     old_fs = get_fs();

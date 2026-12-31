@@ -163,6 +163,9 @@ static int SeperateString(char *s, char **left, char **right)
 {
     char *p = s;
 
+    if (*s == '\0')
+        return -1;
+
     while (*p != '\0' && *p++ != '=')
         ;
 
@@ -224,7 +227,7 @@ MI_DBG_LEVEL_e GetModuleLevel(MI_U8 *szProcName)
 
     CamOsSnprintf(path, sizeof(path), "/sys/module/%s/parameters/debug_level", strlwr((char *)szProcName));
 
-    pFile = FileOpen((MI_S8 *)path, 1);
+    pFile = FileOpen((MI_S8 *)path, 0);
     if (pFile)
     {
         FileRead(pFile, (MI_U8 *)&s8buf, 1);
@@ -807,7 +810,8 @@ int MI_SYS_LOG_IMPL_ProcRead(struct seq_file *s, void *pArg)
         {
             _gpstLogConfigInfo[i].eLogLevel = GetModuleLevel(_gpstLogConfigInfo[i].u8ModName);
             u8Level = _gpstLogConfigInfo[i].eLogLevel;
-            seq_printf(s, "%-16s  %d(%s)\n", _gpstLogConfigInfo[i].u8ModName, u8Level, DebugLevelName[u8Level]);
+            seq_printf(s, "%-16s  %d(%s)\n", _gpstLogConfigInfo[i].u8ModName, u8Level,
+                       u8Level < ARRAY_SIZE(DebugLevelName) ? DebugLevelName[u8Level] : "?");
         }
     }
 
@@ -822,8 +826,8 @@ int MI_SYS_LOG_IMPL_ProcRead(struct seq_file *s, void *pArg)
 
 ssize_t MI_SYS_LOG_IMPL_ProcWrite(struct file *file, const char *buf, size_t count, loff_t *ppos)
 {
-    char m[128] = {0};
-    char d[128] = {0};
+    char m[128 + 1] = {0};
+    char d[sizeof(m)] = {0};
     size_t len;
     char *left;
     char *right;
@@ -831,10 +835,10 @@ ssize_t MI_SYS_LOG_IMPL_ProcWrite(struct file *file, const char *buf, size_t cou
     int level;
     int nRet;
 
-    if (*ppos >= sizeof(m))
+    if (*ppos >= sizeof(m) - 1)
         return -EFBIG;
 
-    len = min(count, sizeof(m));
+    len = min(count, sizeof(m) - 1);
     if (copy_from_user(m, buf, len))
         return -EFAULT;
 
@@ -920,7 +924,7 @@ ssize_t MI_SYS_LOG_IMPL_ProcWrite(struct file *file, const char *buf, size_t cou
     else
     {
         level = CamOsStrtol(right, NULL, 10);
-        if (!level && *right != '0')
+        if ((!level && *right != '0') || level < 0 || level >= ARRAY_SIZE(DebugLevelName))
         {
             DBG_WRN(1091, "invalid value!\n");
             goto out;

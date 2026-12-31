@@ -311,7 +311,6 @@ static void _MI_SYS_IMPL_Proc_RemoveDev(char *entry_name)
         {
             dump_buf_cmd_info->force_stop = TRUE;
             bSleep = TRUE;
-            break;
         }
     }
     CamOsTsemUp(&mi_sys_global_queue_buf_semlock);

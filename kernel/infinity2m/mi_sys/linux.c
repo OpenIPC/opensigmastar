@@ -166,20 +166,21 @@ MI_S32 _MI_SYS_IMPL_CommonInfo_WriteProc(struct file *file, const char *user_buf
         DBG_ERR(164, "%s :%d \n", __FUNCTION__, 164);
         return -EFAULT;
     }
+    szBuf[buf_copied_size] = '\0';
 
     p = szBuf;
     c = 0;
     do
     {
         p += strspn(p, " \t\r\f\v");
-        if (*p == '\n')
+        if (*p == '\n' || *p == '\0')
             break;
         args[c++] = p;
         p += strcspn(p, " \t\n\r\f\v");
         tc = *p;
         *p = '\0';
         p++;
-    } while (tc != '\n' && c != 32);
+    } while (tc != '\n' && tc != '\0' && c != 32);
 
     if (c == 32)
     {
@@ -187,8 +188,11 @@ MI_S32 _MI_SYS_IMPL_CommonInfo_WriteProc(struct file *file, const char *user_buf
         return -EFAULT;
     }
 
+    if (!item->Ops.write)
+        return -ENOSYS;
+
     rval = item->Ops.write(handle, (const char **)args, c);
-    return rval;
+    return rval < 0 ? rval : count;
 }
 
 ssize_t commoninfo_proc_write(struct file *file, const char *user_buf, size_t count, loff_t *ppos)
@@ -287,9 +291,9 @@ ssize_t commonraw_proc_read(struct file *file, char *user_buf, size_t size, loff
         return -1;
     }
 
-    tmp_buf = kmalloc(size, GFP_KERNEL | __GFP_NOWARN);
+    tmp_buf = kzalloc(size, GFP_KERNEL | __GFP_NOWARN);
     if (!tmp_buf && size > PAGE_SIZE)
-        tmp_buf = vmalloc(size);
+        tmp_buf = vzalloc(size);
     if (!tmp_buf)
     {
         printk("in %s:%d\n", __FUNCTION__, 305);
@@ -297,8 +301,9 @@ ssize_t commonraw_proc_read(struct file *file, char *user_buf, size_t size, loff
     }
 
     ret = item->Ops.read(tmp_buf, *ppos, size);
-    if (copy_to_user(user_buf, tmp_buf, ret))
+    if (ret > 0 && copy_to_user(user_buf, tmp_buf, ret))
     {
+        ret = -EFAULT;
         kvfree(tmp_buf);
         printk("in %s:%d \n", __FUNCTION__, 314);
         goto fail;
@@ -314,7 +319,7 @@ fail:
 ssize_t commonraw_proc_write(struct file *file, const char *user_buf, size_t size, loff_t *ppos)
 {
     COMMONRAW_PROC_ITEM_S *item = file->private_data;
-    void *tmp_buf;
+    char *tmp_buf;
     int ret;
 
     if (!user_buf || !size)
@@ -324,9 +329,9 @@ ssize_t commonraw_proc_write(struct file *file, const char *user_buf, size_t siz
         return -EINVAL;
     }
 
-    tmp_buf = kmalloc(size, GFP_KERNEL | __GFP_NOWARN);
+    tmp_buf = kmalloc(size + 1, GFP_KERNEL | __GFP_NOWARN);
     if (!tmp_buf && size > PAGE_SIZE)
-        tmp_buf = vmalloc(size);
+        tmp_buf = vmalloc(size + 1);
     if (!tmp_buf)
         return -ENOMEM;
 
@@ -337,6 +342,7 @@ ssize_t commonraw_proc_write(struct file *file, const char *user_buf, size_t siz
         kvfree(tmp_buf);
         return -EFAULT;
     }
+    tmp_buf[size] = '\0';
 
     if (!item->Ops.write)
     {

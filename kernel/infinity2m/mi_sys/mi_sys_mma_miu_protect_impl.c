@@ -626,7 +626,7 @@ void dump_mi_sys_bufinfo(void);
 ssize_t miu_protect_write(struct file *file, const char *user_buf, size_t count, loff_t *ppos)
 {
     char dir_name_buf[150];
-    char *dString[7];
+    char *dString[7] = {NULL};
     char *pString = dir_name_buf;
     char *ps8After = NULL;
     unsigned char uCount = 0;
