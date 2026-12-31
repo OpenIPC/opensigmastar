@@ -38,7 +38,7 @@ extern int         g_last_fd_index;
 #define MI_DEVICE_OPEN_PATH "/dev/mi_" MI_MODULE_NAME
 #define MI_DEVICE_SHOW_PATH "/dev/mi/" MI_MODULE_NAME
 
-static mi_device_attr_t stDeviceAttr = {-1, -1};
+static mi_device_attr_t __attribute__((unused)) stDeviceAttr = {-1, -1};
 
 #define MI_MODULE_DEFINE()                                                                                          \
     static int _MI_WRAPPER_DEVICE_Open()                                                                            \
