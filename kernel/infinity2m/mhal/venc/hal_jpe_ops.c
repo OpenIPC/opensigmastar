@@ -358,6 +358,23 @@ static JPE_IOC_RET_STATUS_e _GetConf(JpeOpsCB_t *pJpeOpsCB, JpeCfg_t *pJpeCfgOut
     return JPE_IOC_RET_SUCCESS;
 }
 
+/* Bits for one picture; the frame rate counts in whole pictures from one a second on */
+static int _JpeTargetBit(JpeRCCfg_t *pRCCfg)
+{
+    u32 nNum = pRCCfg->nFrmRateNum;
+    u32 nDen = pRCCfg->nFrmRateDen ? pRCCfg->nFrmRateDen : 1;
+    u64 nBit, nRemainder;
+
+    if (nNum >= nDen)
+        return pRCCfg->nBitRate / (nNum / nDen);
+
+    nBit = (u64)pRCCfg->nBitRate * nDen;
+    if (nNum)
+        nBit = CamOsMathDivU64(nBit, nNum, &nRemainder);
+
+    return min_t(u64, nBit, INT_MAX);
+}
+
 static JPE_IOC_RET_STATUS_e _EncBuff(JpeOpsCB_t *pJpeOpsIn)
 {
     JPE_IOC_RET_STATUS_e ret = JPE_IOC_RET_SUCCESS;
@@ -373,8 +390,7 @@ static JPE_IOC_RET_STATUS_e _EncBuff(JpeOpsCB_t *pJpeOpsIn)
         }
         else
         {
-            u32 uFPS = pJpeHalHandle->tRCCfg.nFrmRateNum / pJpeHalHandle->tRCCfg.nFrmRateDen;
-            int iTargetBit = pJpeHalHandle->tRCCfg.nBitRate / uFPS;
+            int iTargetBit = _JpeTargetBit(&pJpeHalHandle->tRCCfg);
 
             iTargetQFactor = JpegTargetBit2QFactor(iTargetBit, &pJpeHalHandle->tRCEncParam);
             if (iTargetQFactor == -1)
