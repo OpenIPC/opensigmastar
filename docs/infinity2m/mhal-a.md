@@ -38,9 +38,9 @@ five in the device tree and then sets the clock registers itself.
 
 ## How it was checked
 
-- Compiled with SigmaStar's compiler (GCC 8.2.1) and options; functions with the
-  same machine code: CMDQ 182 of 197, IMI heap 3 of 4, DIVP 144 of 147, GE 392 of
-  422, init 4 of 4. The others of these parts were run in a CPU emulator next to
+- Compiled with SigmaStar's compiler (GCC 8.2.1) and options, before the fixes
+  listed under "Bugs of the original"; functions with the same machine code:
+  CMDQ 182 of 197, IMI heap 3 of 4, DIVP 144 of 147, GE 392 of 422, init 4 of 4. The others of these parts were run in a CPU emulator next to
   the SDK's: same calls, memory and return values.
 - disp: `mhal_disp` 46 of 46, `drv_disp_ctx` 23 of 23, `drv_disp_if` 62 of 66,
   `drv_disp_irq` 10 of 12, `drv_disp_os` 22 of 24, `disp_sysfs` 11 of 18, `hal_disp_irq` 13 of 17,
@@ -83,6 +83,14 @@ Two results of the DIVP test change from run to run with the SDK's module too
 (memory that is not initialised). MIPI DSI and the cover windows of the region
 driver were compared in the CPU emulator only, and the hardware's reaction is not
 tested: QEMU has no model of them, and nothing in the image uses them.
+
+After the fixes: compared with the state before, with GCC 8.2.1, only the
+functions named under "Bugs of the original" and their neighbours in the same file
+(inlining, line numbers, offsets) changed; 56 of 71 object files of these parts are
+the same. disp was run against that state in the emulator again (500 chains, 17651
+calls on handles that exist) and panel (300 chains, 9300 calls): the only register
+writes that differ are the spread spectrum of user timings and the generic DSI
+packets.
 
 ## Differences found in the CPU emulator
 
@@ -129,57 +137,113 @@ flip was accepted 1 to 2 ms later (with rotation within two frames), and
 completely is a flip without rotation refused for good, with the SDK's driver as
 well.
 
-## Bugs of the original, kept
+## Bugs of the original
 
-Worth fixing:
+"Seen" says where the bug was shown before the fix and gone after it: QEMU (a
+test through sysfs, proc or a small module that calls the exports), or the CPU
+emulator.
 
-- `drv_disp_os.c`, `DrvDispOsParsingTxt`: names and values of any length go into
-  64-byte fields, lines into a 1024-byte buffer; if the file cannot be opened the
-  item list is not initialised. Reached by writing to sysfs `pq` (root).
-- `disp_sysfs.c`, `DispPqShow`: up to 10 KiB are printed into the 4096-byte sysfs
-  page. Setting all groups up to 0x40 and reading `pq` overwrites kernel memory
-  (seen in QEMU as an oops with the SDK's module).
-- `cmdq/cmdq_proc.c`, `CmdqStatProcWrite`: the engine number is not checked.
-- `cmdq/mhal_cmdq.c`, `MHAL_CMDQ_GetSysCmdqService`: goes on with a NULL pointer
-  when the init failed.
-- `divp/divp_proc.c`, `DivpDumpHvspProcWrite`: copies as many bytes as written
-  into a 256-byte buffer, does not limit or check the arguments, waits forever.
-- `divp/mhal_dip.c`, `HAL_XC_DIP_CheckCropEnable`: never clears the flag, and the
-  caller's structure is not initialised: crop registers get old values.
-- `ge/drvGE.c`, `MDrv_GE_SetDstColorKey`: low and high colour are mixed up.
-- `ge/drvGE.c`, `_GE_Reg_Backup`: register 0x59 is saved twice, 0x5a/0x5b never.
-- `ge/mapiGFX.c`, `Ioctl_GFX_GetInfo`: the tag request returns the address of a
-  local variable.
-- `ge/apiGFX.c`, `MApi_GFX_TextOut_U02`: reads one entry past the glyph list, no
-  check for NULL.
-- `hal_pnl.c`, `HalPnlSetMipiDsiShortPacket`: a generic packet with command and
-  one parameter is sent as 0x13 (one parameter) instead of 0x23, without
-  parameter as 0x03 instead of 0x13.
+Fixed:
 
-Others:
+- disp, sysfs `pq`: reading printed up to 4.6 KiB into the 4096-byte page, now it
+  stops at the end of the page (QEMU: oops). The parameter file could hold names,
+  values and lines of any length, and a file that could not be opened left the
+  item list uninitialised; long ones are reported and left out, a file that
+  cannot be read changes nothing (QEMU: oops).
+- disp, sysfs `clk`: whatever name was given, the first clock was changed, so
+  `dac 0 1` switched the picture's clock off (QEMU).
+- disp and panel, sysfs `clk clktree`: a clock parent that does not exist was a
+  NULL pointer (QEMU: oops).
+- disp and panel, sysfs arguments: the last character was cut off even if it was
+  no newline, and the byte in front of an empty argument written. More than 200
+  blanks overran the panel's list (QEMU: oops).
+- disp: a call with a device, layer or window that was destroyed used freed
+  memory; rotate, attributes and enable crashed (QEMU: oops). The current device
+  pointed to the freed one (QEMU). Such handles are refused with FALSE.
+- disp: a layer's table of windows had 17 places and was indexed up to 33. From
+  the 23rd window of both layers together other kernel memory was written
+  (by reading: 108 bytes in a piece of 128).
+- disp: spread spectrum step and span of a user timing came from the stack
+  (emulator); 0 now, like all timings of the table.
+- `MHAL_CMDQ_GetSysCmdqService`: after a request without a fitting buffer the
+  engine stayed in use and the next request crashed with the lock held (QEMU:
+  oops); now the next one works.
+- cmdq, proc `stat`: engine number not checked (QEMU: oops). `dumpcmd` 100: 1 MiB
+  whatever the buffer's size. `CmdqProcInit` removed the wrong entries on error
+  (by reading).
+- divp, proc `hvsp`: any length went into 256 bytes, missing arguments or values
+  were NULL pointers (QEMU: oops), more than 640 values overran the list, the
+  wait for the hardware had no end (QEMU: it ends after about 2 seconds).
+  `DivpProcInit` removed the wrong entry on error (by reading).
+- `MHAL_DIVP_WaitCmdQFrameDone` without a queue: NULL pointer (QEMU: oops).
+  `MHAL_DIVP_CreateInstance` counted the refused 35th channel (by reading).
+- `HAL_XC_DIP_CheckCropEnable`: crop registers got old values; fixed separately
+  ("start with the crop switched off").
+- `MDrv_GE_SetDstColorKey`: halves of the low and high colour mixed up
+  (emulator). `mi_gfx` uses it for a destination colour key; a single colour is
+  as before, a range now matches the colours asked for.
+- `MApi_GFX_GetTAGID`: never filled in the tag (QEMU).
+- `MApi_GFX_TextOut` with variable width: read one glyph past the list, no check
+  for NULL (by reading; nothing in the image calls it).
+- panel, `HalPnlSetMipiDsiShortPacket`: generic packets are sent as 0x23 with one
+  parameter and 0x13 without (emulator; no panel was tried).
 
-- CMDQ: `CmdqProcInit` removes the wrong entries on error; `CmdqDumpAllCmdProcShow`
-  uses a fixed 1 MiB.
-- DIVP: `MHAL_DIVP_WaitCmdQFrameDone` with a NULL queue; `MHAL_DIVP_CreateInstance`
-  leaves its counter raised on error; a second `MHAL_DIVP_Init` fails;
-  `MHAL_DIVP_DestroyInstance` without a free function leaks;
-  `HAL_XC_DIP_SetScaling` takes the horizontal ratio for the vertical one when
-  only the width is scaled; `HAL_XC_DIP_Clk_On` prints a name as a number;
-  `DivpProcInit` removes the wrong entry on error.
-- GE: the clock is never switched off; `MDrv_GE_Exit` gets the wrong pointer;
-  `_DrvGeModuleInit` adds the device only if the class exists, the exit path
-  unregisters only in the platform driver's remove; `GFX_ConvertRGB2PCFmt` and
-  `GFX_ConvertRGB2DBFmt` take the blue of RGBA5551 from green; `Ioctl_GFX_TLB`
-  returns success and failure the wrong way round; `Ioctl_GFX_MISC` returns 1 for
-  exit; `MApi_GFX_RectFrame` ignores the line format and is one pixel too long on
-  two sides; `MApi_GE_Exit` leaves its instance pointer set; `MApi_GFX_SetTLBMode`
-  clears too little; `MApi_GFX_EnableAlphaBlending_U02` maps a coefficient twice;
-  the gap of `TextOutEx` uses the wrong field.
-- disp: a window call (rotate, attributes, enable) after the window was destroyed
-  uses a NULL pointer; division by zero for a user timing with frame rate 0;
-  `free_irq` before the interrupt is masked; `turndrv` has no effect.
-- panel: `DrvPnlIfCreateInstance` passes the address of the context pointer
-  instead of the context to the init query, and that query's result hides a
-  failed clock setup.
-- rgn: `RgnSysfsInit` is never called, so `/proc/mrgn` does not exist;
-  `gGopDmaThd` is not read by anything.
+Kept, because nothing goes wrong in this system:
+
+- Division by zero for a user timing with frame rate 0: the processor's divide
+  gives 0 and all periods are 0; no crash, no message.
+- `free_irq` before the interrupt is masked: the line is not shared. The layer's
+  memory is cleared with the size of another structure, which is smaller; it is
+  cleared in full when it is used again.
+- panel, `DrvPnlIfCreateInstance`: the wrong pointer goes to an init query that
+  does not use it; a failed clock setup stays hidden, as callers do not expect it.
+- GE, `_GE_Reg_Backup` (0x5a, 0x5b): the driver does not use these registers.
+  `MDrv_GE_Exit` gets a wrong pointer that is not used. `MApi_GE_Exit` leaves its
+  instance pointer; it has no caller.
+- `_DrvGeModuleInit` adds the device only if the class exists, the exit path
+  unregisters only in the platform driver's remove: the module is not unloaded.
+- `MHAL_DIVP_DestroyInstance` without a free function: the address it would free
+  is never set.
+- rgn: `RgnSysfsInit` is never called, so `/proc/mrgn` does not exist, and the
+  faults in its write functions cannot be reached; `gGopDmaThd` is not read.
+- A reader of proc or sysfs at the very moment a channel or window is destroyed
+  may still use it; closing this needs a lock around all calls.
+
+Kept, because a program may rely on it or the picture would change:
+
+- `Ioctl_GFX_TLB` returns success and failure the wrong way round,
+  `Ioctl_GFX_MISC` returns 1 for exit, a second `MHAL_DIVP_Init` fails.
+- `GFX_ConvertRGB2PCFmt` and `GFX_ConvertRGB2DBFmt` take the blue of RGBA5551 from
+  green; `MApi_GFX_RectFrame` ignores the line format and is one pixel too long on
+  two sides; `MApi_GFX_SetTLBMode` clears too little;
+  `MApi_GFX_EnableAlphaBlending_U02` maps a coefficient twice; the gap of
+  `TextOutEx` uses the wrong field.
+- `HAL_XC_DIP_SetScaling` takes the horizontal ratio for the vertical one when
+  only the width is scaled: that scaler is switched off.
+- The GE clock is never switched off; `turndrv` has no effect;
+  `HAL_XC_DIP_Clk_On` prints a name as a number.
+
+## Modes without a line in the PLL table
+
+1024x768, 1280x1024 and 1440x900 at 50 Hz reach the driver as user timings. The
+PLL registers are not written then: the output runs with the clock of the last
+mode that has a line, or the boot loader's, but with the totals of the new mode.
+
+| mode | totals | clock needed | after 1080p60 (148.5 MHz) | after the same size at 60 Hz |
+| --- | --- | --- | --- | --- |
+| 1024x768 | 1264 x 797 | 50.37 MHz | 147.4 Hz | 64.5 Hz |
+| 1280x1024 | 1696 x 1057 | 89.63 MHz | 82.8 Hz | 60.2 Hz |
+| 1440x900 | 1872 x 929 | 86.95 MHz | 85.4 Hz | 61.4 Hz |
+
+The 24-bit value in the display PLL's registers 0x10 and 0x11 is
+
+    27 MHz * 2^23 * 2 / (pixel clock * divider)
+
+with the divider in DAC register 0x37 (1, 2 or 4) and another half if DAC register
+0x33 is 1. It gives all lines of the table to within one unit, except 2160p30,
+which has the value for 148.5 MHz and another HDMI divider (0x1D). By the formula the missing values are 0x268E96
+(1280x1024) and 0x27BEB6 (1440x900), both with divider 2 and well inside the
+range the table uses. 1024x768 gives 0x449C9A with divider 2, above the largest
+value of the table (0x400000), or 0x224E4D with divider 4. Not known: which of the
+two the PLL locks to, HDMI register 0x1D for 50 MHz (0x12 or 0x13), and register
+0x1A, which follows no formula found. Nothing was added; it needs a monitor.
