@@ -185,6 +185,7 @@ MI_VDEC_ModRes_t _stModRes;
 static CamOsTsem_t _semModLock;
 static CamOsTsem_t _semResetLock;
 static MI_BOOL _bCoreLost;      /* a reset did not bring the core back, do not try one for each channel */
+static DEFINE_SPINLOCK(_stInstLock);    /* done_inst and the like, set by the interrupt */
 static struct semaphore _semVlcBufLock;
 static MI_VDEC_DbgInfo_t _stVdecDbgInfo;
 static MI_U32 _u32MaxChnNum = MI_VDEC_MAX_CHN_NUM;
@@ -373,6 +374,15 @@ static MI_S32 _MI_VDEC_VlcBufInit(MI_VDEC_DevRes_t *pstDevRes)
     }
 
     return MI_SUCCESS;
+}
+
+static void _MI_VDEC_ClearInst(MI_U32 *pu32Inst, MI_VDEC_ChnRes_t *pstChnRes)
+{
+    unsigned long flags;
+
+    spin_lock_irqsave(&_stInstLock, flags);
+    *pu32Inst &= ~(1 << pstChnRes->stVpuChnInfo.stHandle->instIndex);
+    spin_unlock_irqrestore(&_stInstLock, flags);
 }
 
 static void _MI_VDEC_VlcBufDeInit(MI_VDEC_DevRes_t *pstDevRes)
@@ -1001,7 +1011,7 @@ static MI_BOOL _MI_VDEC_IMPL_CloseDecoder(MI_VDEC_DevRes_t *pstDevRes, MI_VDEC_C
                     _MI_VDEC_DoReset(pstChnRes);
                 }
             }
-            pstDevRes->done_inst &= ~(1 << pstChnRes->stVpuChnInfo.stHandle->instIndex);
+            _MI_VDEC_ClearInst(&pstDevRes->done_inst, pstChnRes);
         }
 
         CamOsTsemDown(&_semResetLock);
@@ -1019,9 +1029,9 @@ static MI_BOOL _MI_VDEC_IMPL_CloseDecoder(MI_VDEC_DevRes_t *pstDevRes, MI_VDEC_C
             if (pstChnRes->bInternalForceClose)
                 DBG_WRN(2566, "Force To Close Internal, eRet = %d\n", eRet);
             if (pstDevRes->vlc_inst & (1 << pstChnRes->stVpuChnInfo.stHandle->instIndex))
-                pstDevRes->vlc_inst &= ~(1 << pstChnRes->stVpuChnInfo.stHandle->instIndex);
+                _MI_VDEC_ClearInst(&pstDevRes->vlc_inst, pstChnRes);
             if (pstDevRes->done_inst & (1 << pstChnRes->stVpuChnInfo.stHandle->instIndex))
-                pstDevRes->done_inst &= ~(1 << pstChnRes->stVpuChnInfo.stHandle->instIndex);
+                _MI_VDEC_ClearInst(&pstDevRes->done_inst, pstChnRes);
             if (eRet == RETCODE_SUCCESS)
                 _bCoreLost = FALSE;
             break;
@@ -1039,8 +1049,8 @@ static MI_BOOL _MI_VDEC_IMPL_CloseDecoder(MI_VDEC_DevRes_t *pstDevRes, MI_VDEC_C
             }
             DBG_ERR(2570, "Chn %d the core does not close the decoder, eRet:%d, reset:%d, give it up\n", pstChnRes->u32ChnId, eRet, bReset);
             _bCoreLost = TRUE;
-            pstDevRes->vlc_inst &= ~(1 << pstChnRes->stVpuChnInfo.stHandle->instIndex);
-            pstDevRes->done_inst &= ~(1 << pstChnRes->stVpuChnInfo.stHandle->instIndex);
+            _MI_VDEC_ClearInst(&pstDevRes->vlc_inst, pstChnRes);
+            _MI_VDEC_ClearInst(&pstDevRes->done_inst, pstChnRes);
             VPU_DecAbandon(pstChnRes->stVpuChnInfo.stHandle, bReset);
             if (!bReset) {
                 memset(pstChnRes->stVpuChnInfo.stFbMem, 0, sizeof(pstChnRes->stVpuChnInfo.stFbMem));
@@ -1060,7 +1070,7 @@ static MI_BOOL _MI_VDEC_IMPL_CloseDecoder(MI_VDEC_DevRes_t *pstDevRes, MI_VDEC_C
             if (pstDevRes->done_inst & (1 << pstChnRes->stVpuChnInfo.stHandle->instIndex)) {
                 DecOutputInfo decOutputInfo;
 
-                pstDevRes->done_inst &= ~(1 << pstChnRes->stVpuChnInfo.stHandle->instIndex);
+                _MI_VDEC_ClearInst(&pstDevRes->done_inst, pstChnRes);
                 VLOG_INFO(2584, "VPU_DecClose() : CLEAR REMAIN INTERRUPT\n");
                 VPU_DecGetOutputInfo(pstChnRes->stVpuChnInfo.stHandle, &decOutputInfo);
                 if ((decOutputInfo.decodingSuccess & 0x01) == 0 && (decOutputInfo.errorReason & 0xf0000000)) {
@@ -1071,7 +1081,7 @@ static MI_BOOL _MI_VDEC_IMPL_CloseDecoder(MI_VDEC_DevRes_t *pstDevRes, MI_VDEC_C
             }
 
             if (pstDevRes->vlc_inst & (1 << pstChnRes->stVpuChnInfo.stHandle->instIndex)) {
-                pstDevRes->vlc_inst &= ~(1 << pstChnRes->stVpuChnInfo.stHandle->instIndex);
+                _MI_VDEC_ClearInst(&pstDevRes->vlc_inst, pstChnRes);
                 VLOG_INFO(2596, "VPU_DecClose() : CLEAR vlc_inst\n");
                 if (_MI_VDEC_AllocateVlcBuffer(pstDevRes, pstChnRes) != TRUE)
                     DBG_ERR(2599, "VPU_DecClose chn%u _MI_VDEC_AllocateVlcBuffer Faild\n", pstChnRes->u32ChnId);
@@ -1538,7 +1548,7 @@ static MI_BOOL _MI_VDEC_IMPL_CheckDecodeHeaderDone(MI_VDEC_DevRes_t *pstDevRes, 
         return FALSE;
     }
 
-    pstDevRes->done_inst &= ~(1 << pstChnRes->stVpuChnInfo.stHandle->instIndex);
+    _MI_VDEC_ClearInst(&pstDevRes->done_inst, pstChnRes);
     ret = VPU_DecCompleteSeqInit(pstChnRes->stVpuChnInfo.stHandle, initialInfo);
     if (ret != RETCODE_SUCCESS) {
         if (pstChnRes->stVpuChnInfo.initialInfo.seqInitErrReason == WAVE5_ETCERR_INIT_SEQ_SPS_NOT_FOUND) {
@@ -1967,7 +1977,7 @@ static mi_sys_TaskStatus_e _MI_VDEC_CheckOutputTaskStatus(MHAL_CMDQ_CmdqInterfac
 
     VDEC_FLOW_POINT(2, 4015);
     if (pstDevRes->vlc_inst & (1 << pstChnRes->stVpuChnInfo.stHandle->instIndex)) {
-        pstDevRes->vlc_inst &= ~(1 << pstChnRes->stVpuChnInfo.stHandle->instIndex);
+        _MI_VDEC_ClearInst(&pstDevRes->vlc_inst, pstChnRes);
         if (_MI_VDEC_AllocateVlcBuffer(pstDevRes, pstChnRes) != TRUE)
             goto EXIT_DROP;
         goto EXIT_RUNNING;
@@ -2011,7 +2021,7 @@ static mi_sys_TaskStatus_e _MI_VDEC_CheckOutputTaskStatus(MHAL_CMDQ_CmdqInterfac
         goto EXIT_DROP;
     }
 
-    pstDevRes->done_inst &= ~(1 << pstChnRes->stVpuChnInfo.stHandle->instIndex);
+    _MI_VDEC_ClearInst(&pstDevRes->done_inst, pstChnRes);
     pstOutputTask->pOutputTaskDrvPrivData = (void *)jiffies;
     VDEC_FLOW_POINT(2, 4092);
 
@@ -2473,7 +2483,7 @@ static MI_BOOL _MI_VDEC_PrepareSkip(MI_VDEC_ChnRes_t *pstChnRes)
             if (pstDevRes->done_inst & (1 << pstChnRes->stVpuChnInfo.stHandle->instIndex)) {
                 MI_VDEC_VlcBuffer_t *pstVlcBuf = NULL;
 
-                pstDevRes->done_inst &= ~(1 << pstChnRes->stVpuChnInfo.stHandle->instIndex);
+                _MI_VDEC_ClearInst(&pstDevRes->done_inst, pstChnRes);
                 if (VPU_DecGetOutputInfo(pstChnRes->stVpuChnInfo.stHandle, &outputInfo) == RETCODE_SUCCESS) {
                     if ((outputInfo.decodingSuccess & 0x01) == 0 && (outputInfo.errorReason & 0xf0000000)) {
                         DBG_WRN(4814, "VPU_DecClose chn%u SWRese, err code:0xf0000000\n", pstChnRes->u32ChnId);
@@ -3772,11 +3782,13 @@ INT_DONE:
         vdi_write_register(coreIdx, W5_VPU_VINT_CLEAR, 0x1);
         DBG_INFO(6568, "[VPUDRV] intr_reason: 0x%08x, 0x%08x, 0x%08x, 0x%08x, 0x%08x\n\n", intr_reason, empty_inst, vlc_inst, done_inst, other_inst);
 
+        spin_lock(&_stInstLock);
         pstDevRes->empty_inst |= empty_inst;
         pstDevRes->vlc_inst |= vlc_inst;
         pstDevRes->done_inst |= done_inst;
         pstDevRes->other_inst |= 1 << other_inst;
-        if (pstDevRes->done_inst || pstDevRes->vlc_inst)
+        spin_unlock(&_stInstLock);
+        if (u32Chn != -1 && (pstDevRes->done_inst || pstDevRes->vlc_inst))
             mi_sys_NotifyWakeupISREventByChn(pstDevRes->hMiDev, 0, u32Chn);
     }
 
