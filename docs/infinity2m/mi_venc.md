@@ -81,6 +81,8 @@ the same, with both modules' functions in the emulator. "read": found and fixed 
 | `VENC_IP_ISR` | the dump path allocates memory that may sleep in the interrupt and does not check it | atomic allocation, checked | read |
 | `_MI_VENC_CreateDevice` | clears 0x28 bytes for a structure of 0x18 | the size of the structure | CPU emulator |
 | `_MI_VENC_ProcDropIn`, `_MI_VENC_ProcDropOut` | with `get` as the channel, the channel number is used without being set | the error for a wrong number | CPU emulator |
+| `/proc` commands `run_sh`, `en_recover` | without a parameter: kernel panic. `run_sh 1` without a script takes "(null)" as the script | the usage; `run_sh 1` without a script is refused | QEMU |
+| parameter `frm_lost_win`, `MI_VENC_IMPL_SetFrameLostStrategy` | the table has 32 entries, the parameter takes any number: 33 and more write behind the table, a large one ends in a kernel panic; 0 divides by zero | below 1 counts as 1, above 32 as 32 | QEMU |
 
 ### Kept
 
@@ -96,9 +98,14 @@ the same, with both modules' functions in the emulator. "read": found and fixed 
 | `MI_VENC_IMPL_DestroyChn` | the pointers of freed user data stay | the next create clears them, nothing uses them before |
 | `MI_VENC_IMPL_SetAdvCustRcAttr` | two different error codes for the same refusal | harmless |
 | `_MI_VENC_SetRcParam`, `MI_VENC_IMPL_Init`, `MI_VENC_IMPL_DeInit` | log texts name the wrong action | texts only |
+| `/proc` commands with a channel | for a channel that is no number the error text shows an unset number | debug output |
+| parameters `reencode_max_cnt`, `discard_max_cnt` | with a number above 255 or below 0 a picture that is too large is encoded again without a limit | only root can set it, no memory is at risk |
 | `_MI_VENC_OnDumpDevAttr` | without `show_all` no device line is printed | debug output |
 | `_MI_VENC_IMPL_MiSysAlloc` | the pool name is ignored | harmless |
 | `MI_VENC_VAT_CheckSum` | empty, so the anti-tamper codes are always zero | changing it changes the stream |
+
+All `/proc` commands were also run with missing, too many, too long and wrong words, without and
+with pictures being encoded, and the module's parameters with numbers from -2048 to 2147481600.
 
 Channels are still shared between programs: any program that can open the device can use or
 destroy the channels of another one.
