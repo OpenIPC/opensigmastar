@@ -353,6 +353,7 @@ typedef struct
     u8 u8PolCh3;
     u8 u8PolCh4;
     HalPnlMipiDsiPacketType_e enPacketType;
+    bool bCmdErr;   // out: the command list ended in a wrong command
 }HalPnlMipiDsiConfig_t;
 
 typedef struct

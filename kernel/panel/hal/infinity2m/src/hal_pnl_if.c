@@ -364,11 +364,13 @@ void __HalPnlIfSetTestPatConfig(DrvPnlCtxConfig_t *pPnlCtx,  HalPnlTestPatternCo
 bool __HalPnlIfSetMipiDsiPacket(HalPnlMipiDsiPacketType_e enPacketType, u8 *pu8PacketData, u32 u32PacketLen)
 {
     u32 u32PacketIdx;
+    u32 u32Left;
     u8 u8Cmd, u8Cnt;
 
     u32PacketIdx = 0;
-    while (u32PacketIdx < (u32PacketLen-1))
+    while (u32PacketIdx + 1 < u32PacketLen)
     {
+        u32Left = u32PacketLen - u32PacketIdx - 2;
         u8Cmd = pu8PacketData[u32PacketIdx];
         u8Cnt = pu8PacketData[u32PacketIdx+1];
 
@@ -378,11 +380,23 @@ bool __HalPnlIfSetMipiDsiPacket(HalPnlMipiDsiPacketType_e enPacketType, u8 *pu8P
         }
         else if (u8Cmd == HAL_PNL_MIPI_DSI_FLAG_DELAY && u8Cnt == HAL_PNL_MIPI_DSI_FLAG_DELAY)
         {
+            if (u32Left < 1)
+            {
+                PNL_ERR("%s %d, delay at %lu without a value, list of %lu bytes ends here\n",
+                    __FUNCTION__, __LINE__, u32PacketIdx, u32PacketLen);
+                return 0;
+            }
             DrvPnlOsMsSleep(pu8PacketData[u32PacketIdx+2]);
             u32PacketIdx += 3;
         }
         else
         {
+            if (u8Cnt > u32Left)
+            {
+                PNL_ERR("%s %d, command %x at %lu needs %d bytes, %lu left, list ends here\n",
+                    __FUNCTION__, __LINE__, u8Cmd, u32PacketIdx, u8Cnt, u32Left);
+                return 0;
+            }
             if ((u8Cnt+1) <= 2)
             {
                 HalPnlSetMipiDsiShortPacket(enPacketType, u8Cnt+1, u8Cmd, &pu8PacketData[u32PacketIdx+2]);
@@ -583,7 +597,8 @@ void _HalPnlIfSetMipiDsiParamConfig(void *pCtx, void *pCfg)
     {
         HalPnlSetMipiDsiCtrlMode(E_HAL_PNL_MIPI_DSI_CMD_MODE);
         HalPnlSetMpiDsiClkHsMode(1);
-        __HalPnlIfSetMipiDsiPacket(pstMipiDsiCfg->enPacketType, pstMipiDsiCfg->pu8CmdBuf, pstMipiDsiCfg->u32CmdBufSize);
+        // the rest of the setup is done all the same, so that the clocks and the timing are complete
+        pstMipiDsiCfg->bCmdErr = !__HalPnlIfSetMipiDsiPacket(pstMipiDsiCfg->enPacketType, pstMipiDsiCfg->pu8CmdBuf, pstMipiDsiCfg->u32CmdBufSize);
     }
     else
     {

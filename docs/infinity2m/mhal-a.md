@@ -187,6 +187,13 @@ Fixed:
   for NULL (by reading; nothing in the image calls it).
 - panel, `HalPnlSetMipiDsiShortPacket`: generic packets are sent as 0x23 with one
   parameter and 0x13 without (emulator; no panel was tried).
+- panel, `__HalPnlIfSetMipiDsiPacket`: the length byte of a command and the
+  value of a delay were not compared with the size of the list, so a wrong list
+  sent the kernel memory behind it to the panel, and the program got no error
+  (QEMU, register trace). The list now ends at the command that does not fit;
+  nothing of that one is sent. The clocks and the timing are still set up in
+  full, and `MI_PANEL_SetMipiDsiConfig` returns an error. Correct lists, with or
+  without the end mark, give the same register writes as before.
 
 Kept, because nothing goes wrong in this system:
 

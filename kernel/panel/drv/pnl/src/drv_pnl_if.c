@@ -790,6 +790,10 @@ bool DrvPnlIfSetMipiDsiConfig(void *pCtx, MhalPnlMipiDsiConfig_t *stpMipiDsiCfg)
     _DrvPnlIfTransMipiDsiConfigToHal(stpMipiDsiCfg, &stHalMipiDsiParamCfg);
 
     bRet = _DrvPnlIfExecuteQuery(pCtx, &stQueryCfg);
+    if(stHalMipiDsiParamCfg.bCmdErr)
+    {
+        bRet = 0;
+    }
 
     return bRet;
 }
