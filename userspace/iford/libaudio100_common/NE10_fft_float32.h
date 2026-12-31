@@ -107,6 +107,10 @@ void ne10_mixed_radix_fft_backward_float32_neon (ne10_fft_cpx_float32_t * Fout,
         ne10_int32_t * factors,
         ne10_fft_cpx_float32_t * twiddles,
         ne10_fft_cpx_float32_t * buffer);
+void ne10_fft_c2c_1d_float32_neon (ne10_fft_cpx_float32_t *fout,
+                                   ne10_fft_cpx_float32_t *fin,
+                                   ne10_fft_cfg_float32_t cfg,
+                                   ne10_int32_t inverse_fft);
 void ne10_fft_r2c_1d_float32_neon (ne10_fft_cpx_float32_t *fout,
                                    ne10_float32_t *fin,
                                    ne10_fft_r2c_cfg_float32_t cfg);
