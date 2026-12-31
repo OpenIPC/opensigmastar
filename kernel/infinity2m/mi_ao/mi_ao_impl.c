@@ -1901,20 +1901,15 @@ MI_S32 MI_AO_IMPL_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Fram
             *pu32StartWriteSize += s32WriteActualSize;
             if (*pu32StartWriteSize >= u32AoStartThreshold)
             {
-                while (1)
+                if (MI_SUCCESS != MHAL_AUDIO_StartPcmOut(AoutDevId))
                 {
-                    if (MI_SUCCESS == MHAL_AUDIO_StartPcmOut(AoutDevId))
-                    {
-                        pstAoDevInfo->bStartPcmOut = TRUE;
-                        CamOsPrintf("[%s:%d] Strat pcm out success!!!\n", __func__, 2620);
-                        break;
-                    }
-                    else
-                    {
-                        DBG_ERR(2625, "Try to start pcm out again!!!\n");
-                        pstAoDevInfo->bStartPcmOut = FALSE;
-                    }
+                    DBG_ERR(2625, "Dev%d failed to start pcm out!!!\n", AoDevId);
+                    *pu32StartWriteSize        = 0;
+                    pstAoDevInfo->bStartPcmOut = FALSE;
+                    return MI_AO_ERR_BUSY;
                 }
+                pstAoDevInfo->bStartPcmOut = TRUE;
+                CamOsPrintf("[%s:%d] Strat pcm out success!!!\n", __func__, 2620);
             }
         }
         *pu32WriteTotalFrmCnt += 1;
