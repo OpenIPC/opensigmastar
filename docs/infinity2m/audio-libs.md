@@ -16,16 +16,19 @@ of March 2020. All ten are built from source as `.so` and `.a`; no SigmaStar obj
 | libAED_LINUX | 2019-09-25 | the files of infinity6e, infinity6c and infinity6b0, with the gain control of that date (`AGC_HISTORY`) |
 
 The switches are explained in the `lib.mk` of each library. `SIGMASTAR_BUGS` keeps mistakes of SigmaStar's that the other chips'
-builds have corrected; without it those are gone here too.
+builds have corrected. Only libSSL_LINUX is still built with it; to compare with SigmaStar's libraries, turn it on for
+libAPC_LINUX, libAED_LINUX and libg711 too.
 
 ## How it was checked
 
 libmi_ao and libmi_ai: machine code compared, built with the SDK's compiler (GCC 8.2.1). libmi_ao: 70 of 70 functions are the
-same. libmi_ai: 107 of 109; `_MI_AI_DoSsl` and `MI_AI_GetFrame` have the same length and one pair of branches in the other order.
+same. libmi_ai: 106 of 109; `_MI_AI_DoSsl` has the same length and one pair of branches in the other order, `MI_AI_GetFrame` and
+`MI_AI_SetVqeAttr` differ by the corrections below.
 
 The others run next to SigmaStar's library under qemu-arm with the same input: tones like speech, noise, silence, full scale and
 random samples, all sample rates and channel numbers, random settings, settings changed on the way, wrong parameters. Every output
 sample, result and printed line is compared, and for most libraries the state inside.
+The numbers are from before the corrections in the list of bugs; "After the corrections" says what was repeated.
 Not compared: the lines of libAED_LINUX with its buffer sizes (ours are other sizes) and its repeated chip check, and its gain control with
 settings that make SigmaStar's crash or read past a table.
 
@@ -92,54 +95,69 @@ Left out, as nothing can reach it: dereverberation and voice detection in libAPC
 control in libAED_LINUX (with the noise reduction's gains; the detector never selects it), a slow noise average in libBF_LINUX that
 is never read. Noise reduction of stereo sound inside libAED_LINUX is not the same as SigmaStar's; the detector only uses mono.
 
+### After the corrections
+
+For input that does not meet a corrected bug, the samples are still equal to SigmaStar's:
+
+- libAPC_LINUX as shipped: 66 million samples of speech, noise and full scale at 8, 16 and 48 kHz, 0 different.
+- libAED_LINUX as shipped: 16 million samples and results at 8, 16 and 32 kHz. 17 samples at full scale differ, where SigmaStar's wrap
+  to the other sign.
+- libAEC_LINUX: 240 random runs, with resets at 16 kHz. Different: 3 runs at full scale, only in samples of the second channel
+  that wrap in SigmaStar's.
+- libAPC_LINUX and libAED_LINUX with `SIGMASTAR_BUGS`: 250 random runs, 0 different.
+- The other chips: all 412 files built before and after have the same contents.
+
 ## SigmaStar's bugs
 
-Kept unless it says otherwise.
+"kept" without a reason: an oddity that a working program may rely on, a text, or something that valid use does not meet.
+"never in ours": the source did not repeat it.
 
-| Library | Function | What happens | Worth fixing |
+| Library | Function | What happens | State |
 |---|---|---|---|
-| libmi_ai | `MI_AI_GetFrame` | a wrong timeout unlocks a mutex that was not locked | yes |
-| libmi_ai | `MI_AI_SetVqeAttr` | marks the attributes as set at the index after the last channel, and again after a failed ioctl; an error message prints the device number twice | yes |
-| libmi_ao | device number check | the message says "AI dev" | |
-| libSRC_LINUX | `IaaSrc_Init` | a wrong mode crashes. **Ours returns NULL** | |
-| libSRC_LINUX | `IaaSrc_Run` | more than 1536 samples overflow the buffers | yes |
-| all with a chip check | chip check | `/dev/mem` stays open when `/dev/msys` is missing; a failed check is remembered | |
-| libg711 | A-law decoder | the quietest codes give 0 | yes |
-| libg711 | µ-law encoder | samples above 32635 come out nearly silent | yes |
-| libAEC_LINUX | `IaaAec_Reset` | goes on at 16000 Hz, whatever rate was set | yes |
-| libAEC_LINUX | `IaaAec_Reset` | clears only the first sample of the old sound | |
-| libAEC_LINUX | `IaaAec_Config` | NULL prints a message and then crashes; only the first mode and band are checked; the delay limit is 9, the message says 10 | |
-| libAEC_LINUX | `delay_sample` below 0 | swaps the two output channels | |
-| libAEC_LINUX | second channel | no limit at full scale, so loud samples wrap; no comfort noise | yes |
-| libAEC_LINUX | comfort noise | one position for all handles | |
-| libAEC_LINUX | canceller restart | the last bins keep their values | |
-| libAEC_LINUX | messages | a wrong rate is reported as "is NULL"; `IaaAec_GenKey` prints ten times | |
-| libSSL_LINUX | `IaaSsl_Run` | a NULL sound buffer is reported, and then the old sound is processed again | |
-| libSSL_LINUX | `IaaSsl_Init` | with `bf_mode` 1 and more than 14 samples between the microphones a table overflows. **Ours limits it** | |
-| libSSL_LINUX | `IaaSsl_Config` | NULL crashes, **ours returns an error**; a new temperature changes only the largest delay | |
-| libSSL_LINUX | `IaaSsl_Get_Direction` | an unclear result reads as 0 degrees | |
-| libSSL_LINUX | analysis | a full sine period as the window, and the first half is multiplied by it twice | |
-| libAPC_LINUX | gain control below 48 kHz | measures silence in all blocks but the first, so the gain follows a part of the sound only | yes |
-| libAPC_LINUX | `IaaApc_Reset` | every later `IaaApc_Run` fails | yes |
-| libAPC_LINUX | `IaaApc_Config`, `IaaApc_GetSpeechProb`, `IaaApc_GetDereverbBuffer` | crash or return rubbish for a part that is not in the buffer. **Ours returns an error** | |
-| libAPC_LINUX | noise reduction, `NR_SPEED_HIGH` | mutes the sound | yes |
-| libAPC_LINUX | equalizer with `user_mode` 0 | a gain 16 times too high | yes |
-| libAPC_LINUX, libAED_LINUX | both in one program | both export `IaaAgc_...`, and both use those of the library loaded first, which is another version. **Ours call their own** | |
-| libBF_LINUX | noise covariance | uses unwritten stack entries, see above. **Ours takes 0** | |
-| libBF_LINUX | covariance | normalised with re² - im² instead of the sum | yes |
-| libBF_LINUX | `IaaBf_Run` | a NULL sound buffer prints "[SSL]" and works on the old sound or crashes; no check of the handle and the angle. **Ours returns -1** | |
-| libBF_LINUX | `noise_gate_dbfs` above 0 | reads past a table. **Ours takes 0** | |
-| libBF_LINUX | rates below 7000 Hz | the speech bins run past the end of the spectrum | |
-| libAEC_LINUX, libSSL_LINUX, libAPC_LINUX, libBF_LINUX, libAED_LINUX | spectrum | the bin of half the sample rate is left out | |
-| libAED_LINUX | loading | does not name libm, see above. **Ours does** | |
-| libAED_LINUX | `MI_AED_Init` at 48 kHz | the rate converter inside refuses frames of more than 1032 samples, 48 kHz needs 1536: `exit(1)`, the whole program ends | yes |
-| libAED_LINUX | `MI_AED_Init` | a wrong sample rate also ends the program with `exit(1)` | yes |
-| libAED_LINUX | detector | one state for all handles, and a new handle goes on with that of the last | yes |
-| libAED_LINUX | `MI_AED_Uninit` | does not free the buffer of the rate converter | yes |
-| libAED_LINUX | gain control | gets an empty buffer in the first half second | |
-| libAED_LINUX | gain control | when the gain falls, the first samples of the frame are raised by 0.5 dB without a limit, so samples near full scale wrap | yes |
-| libAED_LINUX | gain control, 128 samples a call (`IaaAgc_...` alone) | a loud first half drops the measurement of the frame | |
-| libAED_LINUX | gain control, noise gate | a setting of `noise_gate_attenuation_db` reads past a table; the detector does not use it. **Ours stops at the end** | |
-| libAED_LINUX | `MI_AED_RunLsd` | does nothing in the first 62 calls, uses the same 256 samples for every block, makes stereo quieter with every block | yes |
-| libAED_LINUX | `MI_AED_SetSensitivity` | a wrong value returns success and clears the scores | |
-| libAED_LINUX | `enable_nr` | is ignored | |
+| libmi_ai | `MI_AI_GetFrame` | a waiting time below -1 unlocked a mutex that was not locked | fixed |
+| libmi_ai | `MI_AI_SetVqeAttr` | marked the channel after the last one as set when the settings were changed: the first call for that channel then failed, and after channel 7 the mark was written into the data of the next device | fixed |
+| libmi_ao | device number check | the message says "AI dev" | kept |
+| libSRC_LINUX | `IaaSrc_Init` | a wrong mode crashes | never in ours: it returns NULL |
+| libSRC_LINUX | `IaaSrc_Run` | more than 1536 samples overflowed the buffers | fixed: -1 and a message |
+| all with a chip check | chip check | `/dev/mem` stays open when `/dev/msys` is missing; a failed check is remembered | kept |
+| libg711 | A-law decoder | the 32 quietest codes gave 0, sound below 256 was cut out | fixed: 8 to 248, as in G.711 |
+| libg711 | µ-law encoder | samples above 32635 came out nearly silent | fixed: the loudest code |
+| libAEC_LINUX | `IaaAec_Reset` | went on at 16000 Hz, whatever rate was set | fixed |
+| libAEC_LINUX | `IaaAec_Reset` | a part of the state outlives a reset, so the sound after it is not quite that of a new handle | kept, because it would change valid use; `IaaAec_Init` clears all |
+| libAEC_LINUX | `IaaAec_Config` | NULL printed a message and then crashed | fixed: returns -1 |
+| libAEC_LINUX | `IaaAec_Config` | only the first mode and band are checked; the delay limit is 9, the message says 10 | kept |
+| libAEC_LINUX | `delay_sample` below 0 | swaps the two output channels | kept |
+| libAEC_LINUX | second channel | no comfort noise | kept |
+| libAEC_LINUX | second channel | no limit at full scale, so loud samples wrapped to the other sign | fixed |
+| libAEC_LINUX | comfort noise | one position for all handles | kept |
+| libAEC_LINUX | canceller restart | the last bins keep their values | kept |
+| libAEC_LINUX | messages | a wrong rate is reported as "is NULL"; `IaaAec_GenKey` prints ten times | kept |
+| libSSL_LINUX | `IaaSsl_Run` | a NULL sound buffer is reported, and then the old sound is processed again | kept |
+| libSSL_LINUX | `IaaSsl_Init` | with `bf_mode` 1 and more than 14 samples between the microphones a table overflows | never in ours: it limits it |
+| libSSL_LINUX | `IaaSsl_Config` | NULL crashes | never in ours: it returns an error |
+| libSSL_LINUX | `IaaSsl_Config` | a new temperature changes only the largest delay | kept |
+| libSSL_LINUX | `IaaSsl_Get_Direction` | an unclear result reads as 0 degrees | kept |
+| libSSL_LINUX | analysis | a full sine period as the window, and the first half is multiplied by it twice | kept |
+| libAPC_LINUX | gain control below 48 kHz | measures silence in all blocks but the first, so the gain follows a part of the sound only | kept, because it is heard in valid use and the control works: steady tones settle at the same level at 8, 16 and 48 kHz |
+| libAPC_LINUX | `IaaApc_Reset` | every later `IaaApc_Run` failed | fixed: as after `IaaApc_Init`, so the settings have to be given again |
+| libAPC_LINUX | `IaaApc_Config`, `IaaApc_GetSpeechProb`, `IaaApc_GetDereverbBuffer` | crash or return rubbish for a part that is not in the buffer | never in ours: it returns an error |
+| libAPC_LINUX | equalizer with `user_mode` 0 | a gain 16 times too high, clipped from an amplitude of 2048 on | fixed: gain 1 |
+| libAPC_LINUX, libAED_LINUX | both in one program | both export `IaaAgc_...`, and both use those of the library loaded first, which is another version | never in ours: they call their own |
+| libBF_LINUX | noise covariance | uses unwritten stack entries, see above | never in ours: it takes 0 |
+| libBF_LINUX | covariance | normalised with re² - im² instead of the sum | kept, because it changes the sound of every use |
+| libBF_LINUX | `IaaBf_Run` | a NULL sound buffer prints "[SSL]" and works on the old sound or crashes; no check of the handle and the angle | never in ours: it returns -1 |
+| libBF_LINUX | `noise_gate_dbfs` above 0 | reads past a table | never in ours: it takes 0 |
+| libBF_LINUX | rates below 7000 Hz | the speech bins run past the end of the spectrum | kept |
+| libAEC_LINUX, libSSL_LINUX, libAPC_LINUX, libBF_LINUX, libAED_LINUX | spectrum | the bin of half the sample rate is left out | kept |
+| libAED_LINUX | loading | does not name libm, see above | never in ours: it does |
+| libAED_LINUX | `MI_AED_Init` at 48 kHz | the rate converter inside refused frames of more than 1032 samples, 48 kHz needs 1536: `exit(1)`, the whole program ended | fixed |
+| libAED_LINUX | `MI_AED_Init` | a wrong sample rate also ended the program with `exit(1)` | fixed: returns NULL |
+| libAED_LINUX | detector | one state for all handles, and a new handle went on with that of the last | fixed |
+| libAED_LINUX | `MI_AED_Uninit` | did not free the buffer of the rate converter | fixed |
+| libAED_LINUX | gain control | gets an empty buffer in the first half second | kept |
+| libAED_LINUX | gain control | when the gain falls, the first samples of the frame are raised by 0.5 dB; samples near full scale wrapped | fixed: limited |
+| libAED_LINUX | gain control, 128 samples a call (`IaaAgc_...` alone) | a loud first half drops the measurement of the frame | kept |
+| libAED_LINUX | gain control, noise gate | a setting of `noise_gate_attenuation_db` reads past a table; the detector does not use it | never in ours: it stops at the end |
+| libAED_LINUX | `MI_AED_RunLsd` | does nothing in the first 62 calls, uses the same 256 samples for every block, makes stereo quieter with every block | kept, because the levels that programs set depend on it |
+| libAED_LINUX | `MI_AED_SetSensitivity` | a wrong value returns success and clears the scores | kept |
+| libAED_LINUX | `enable_nr` | is ignored | kept |
