@@ -44,6 +44,8 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
 //-------------------------------------------------------------------------------------------------
 //  Defines & Macro
 //-------------------------------------------------------------------------------------------------
+#define PNL_SYSFS_STRING_MAX    200
+
 #define PNLUT_SPRINTF_STRCAT(str, _fmt, _args...) \
     do {                                   \
         char tmpstr[1024];                 \
@@ -66,7 +68,7 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
 typedef struct
 {
     int argc;
-    char *argv[200];
+    char *argv[PNL_SYSFS_STRING_MAX];
 }PnlSysFsStrConfig_t;
 
 
@@ -87,6 +89,11 @@ int _PnlSysFsSplit(char **arr, char *str,  char* del)
     token = strsep(&cur, del);
     while (token)
     {
+        if (cnt >= PNL_SYSFS_STRING_MAX)
+        {
+            PNL_ERR("%s %d, Out of Size\n", __FUNCTION__, __LINE__);
+            break;
+        }
         arr[cnt] = token;
         token = strsep(&cur, del);
         cnt++;
@@ -101,8 +108,10 @@ void _PnlSysFsParsingString(char *str, PnlSysFsStrConfig_t *pstStrCfg)
 
     pstStrCfg->argc = _PnlSysFsSplit(pstStrCfg->argv, (char *)str, del);
     len = strlen(pstStrCfg->argv[pstStrCfg->argc-1]);
-    pstStrCfg->argv[pstStrCfg->argc-1][len-1] = '\0';
-
+    if(len > 0 && pstStrCfg->argv[pstStrCfg->argc-1][len-1] == '\n')
+    {
+        pstStrCfg->argv[pstStrCfg->argc-1][len-1] = '\0';
+    }
 }
 
 
@@ -157,18 +166,18 @@ void _PnlClkStore(PnlSysFsStrConfig_t *pstStringCfg)
 {
     int ret, idx;
     char *pClkName = NULL;
-    bool bEn = 0;
-    u32 u3ClkRate = 0;
+    long lEn = 0;
+    long lClkRate = 0;
     bool bParamSet = 0;
     bool abEn[HAL_PNL_CLK_NUM] = HAL_PNL_CLK_OFF_SETTING;
     u32  au32ClkRate[HAL_PNL_CLK_NUM] = HAL_PNL_CLK_OFF_SETTING;
     u8   i;
     void *pPnlCtx = NULL;
 
-    if(strcmp(pstStringCfg->argv[0], "clktree") == 0)
+    if(strcmp(pstStringCfg->argv[0], "clktree") == 0 && pstStringCfg->argc >= HAL_PNL_CLK_NUM + 2)
     {
         pClkName = pstStringCfg->argv[0];
-        ret = kstrtol(pstStringCfg->argv[1], 10, (long *)&bEn);
+        ret = kstrtol(pstStringCfg->argv[1], 10, &lEn);
         for(i=0; i<HAL_PNL_CLK_NUM; i++)
         {
             ret = kstrtol(pstStringCfg->argv[2+i], 10, (long *)&au32ClkRate[i]);
@@ -178,8 +187,8 @@ void _PnlClkStore(PnlSysFsStrConfig_t *pstStringCfg)
     else if(pstStringCfg->argc == 3)
     {
         pClkName = pstStringCfg->argv[0];
-        ret = kstrtol(pstStringCfg->argv[1], 10, (long *)&bEn);
-        ret = kstrtol(pstStringCfg->argv[2], 10, (long *)&u3ClkRate);
+        ret = kstrtol(pstStringCfg->argv[1], 10, &lEn);
+        ret = kstrtol(pstStringCfg->argv[2], 10, &lClkRate);
         bParamSet = 1;
     }
     else
@@ -196,7 +205,7 @@ void _PnlClkStore(PnlSysFsStrConfig_t *pstStringCfg)
     {
         if(strcmp(pClkName, "clktree") == 0)
         {
-            if(bEn)
+            if(lEn)
             {
                 if(DrvPnlOsSetClkOn(au32ClkRate, HAL_PNL_CLK_NUM) == 0)
                 {
@@ -237,8 +246,8 @@ void _PnlClkStore(PnlSysFsStrConfig_t *pstStringCfg)
                                                               5;
                 if(idx < HAL_PNL_CLK_NUM)
                 {
-                    abEn[idx] = bEn;
-                    au32ClkRate[idx] = u3ClkRate;
+                    abEn[idx] = lEn ? 1 : 0;
+                    au32ClkRate[idx] = lClkRate;
 
                     if(DrvPnlIfSetClkConfig(pPnlCtx, abEn, au32ClkRate, HAL_PNL_CLK_NUM) == 0)
                     {
