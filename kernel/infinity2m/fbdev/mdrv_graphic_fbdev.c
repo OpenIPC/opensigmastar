@@ -319,6 +319,8 @@ static MI_S32 _MI_Fbdev_IMPL_ShowOSD(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32Dev
     MS_U8 u8GwinId;
     u8 u8Fbidx = 0;
 
+    if (argc < 3)
+        return -EINVAL;
     FB_DBG("%s invokded argc=%d,argv[0]=%s,argv[1]=%s,argv[2]=%s\n", __FUNCTION__, argc, argv[0], argv[1], argv[2]);
     if (kstrtou8(argv[1], 10, &u8Fbidx))
         return -EINVAL;
@@ -375,6 +377,8 @@ static MI_S32 _MI_Fbdev_IMPL_ShowCursor(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32
     MS_U8 u8GopId;
     MS_U8 u8GwinId;
 
+    if (argc < 2)
+        return -EINVAL;
     FB_DBG("%s invokded argc=%d,argv[0]=%s,argv[1]=%s\n", __FUNCTION__, argc, argv[0], argv[1]);
     if (fbHwCursorInfo && fbHwCursorInfo->bInitialized)
     {
@@ -413,6 +417,8 @@ static MI_S32 _MI_Fbdev_IMPL_SetClrKey(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32D
     u8 u8Green = 0;
     u8 u8Blue = 0;
 
+    if (argc < 5)
+        return -EINVAL;
     FB_DBG("%s invokded argc=%d,argv[0]=%s,argv[1]=%s,argv[2]=%s,argv[3]=%s,argv[4]=%s\n", __FUNCTION__, argc, argv[0], argv[1], argv[2], argv[3], argv[4]);
     if (kstrtou8(argv[1], 10, &u8Fbidx))
         return -EINVAL;
@@ -455,6 +461,8 @@ static MI_S32 _MI_Fbdev_IMPL_DisableClrKey(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 
     MS_U8 u8GwinId;
     u8 u8Fbidx = 0;
 
+    if (argc < 2)
+        return -EINVAL;
     FB_DBG("%s invokded argc=%d,argv[0]=%s,argv[1]=%s\n", __FUNCTION__, argc, argv[0], argv[1]);
     if (kstrtou8(argv[1], 10, &u8Fbidx))
         return -EINVAL;
@@ -498,11 +506,15 @@ static MI_S32 _MI_Fbdev_IMPL_DumpCursor(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32
     MS_U32 buflength = 0;
     int nSize = 0;
 
+    if (argc < 2)
+        return -EINVAL;
     FB_DBG("%s invokded argc=%d,argv[0]=%s,argv[1]=%s\n", __FUNCTION__, argc, argv[0], argv[1]);
     if (fbHwCursorInfo && fbHwCursorInfo->bInitialized)
     {
-        strncpy(path_file_name_buf, argv[1], strlen(argv[1]));
         current_name_length = strlen(argv[1]);
+        if (current_name_length + 1 + strlen(fileName) >= sizeof(path_file_name_buf))
+            return -EINVAL;
+        strncpy(path_file_name_buf, argv[1], current_name_length);
         if (path_file_name_buf[current_name_length - 1] != '/')
         {
             path_file_name_buf[current_name_length] = '/';
