@@ -273,8 +273,9 @@ VifLink_t *DRV_VIF_LinkCreate(VifSubdev_t *src_sd, VifSubdev_t *dest_sd)
     return link;
 
 fail:
+    CAM_OS_LIST_ADD_TAIL(&link->link_list_node, &g_link_handle->link_list_head);
+    g_link_handle->link_num++;
     DRV_VIF_LinkDestroy(link);
-    CamOsMemRelease(link);
     if (DRV_VIF_GetLogLv() & 2)
         CamOsPrintf("[%s] Create fail!!!", __FUNCTION__);
     return NULL;

@@ -471,6 +471,10 @@ MI_S32 MI_SYS_Mma_ConfigChnPortBufPrivateHeap(MI_ModuleId_e eModule, MI_U8 u8Dev
 
         pstDevChnPriMMAHeap =
             MI_SYS_Mma_CreateChnPortBufPrivateHeap(eModule, u8DevId, u16ChnId, u8Port, u8MMAHeapName, u32PrivateHeapSize, NULL);
+        if (!pstDevChnPriMMAHeap)
+        {
+            return MI_ERR_SYS_NOMEM;
+        }
         MI_SYS_Mma_ConfigOutputPort(eModule, u8DevId, u16ChnId, u8Port, &pstDevChnPriMMAHeap->pstChnPortBufBufMmaAllocator->stdAllocator, FALSE);
         CamOsMutexLock(&g_miSysModuleOutputPriMmaHeapDevListMute[eModule]);
         CAM_OS_LIST_ADD_TAIL(&pstDevChnPriMMAHeap->list_dev_chn_port_buf_heap, &g_miSysModuleOutputPriMmaHeapDevList[eModule]);
