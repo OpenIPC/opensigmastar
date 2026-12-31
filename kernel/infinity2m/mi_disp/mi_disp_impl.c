@@ -2763,7 +2763,6 @@ MI_S32 MI_DISP_IMPL_GetPubAttr(MI_DISP_DEV DispDev, MI_DISP_PubAttr_t *pstPubAtt
         DBG_WRN(3043, "disp %d is disalbe !!!\n", DispDev);
         goto EXIT;
     }
-    up(&MI_DISP_globalVarSem);
     s32Ret = MI_SUCCESS;
     DBG_EXIT_OK(3048);
 
