@@ -3081,8 +3081,7 @@ static mi_sys_TaskStatus_e _MI_SclReal_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_
         stIspProcessCfg.stVidInfo.u32StartOffsetX[2] = u16IspRdmaStartX;
         stIspProcessCfg.stVidInfo.u64MetaInfo = pstInputTask->pastInputPortBufInfo[0]->eBufType == E_MI_SYS_BUFDATA_MULTIPLANE ?
                                                 pstInputTask->pastInputPortBufInfo[0]->stFrameDataMultiPlane.stSubPlanes[u8IspChnId].u64FrameId :
-                                                pstInputTask->pastInputPortBufInfo[0]->u64SidebandMsg;
-        stIspProcessCfg.stVidInfo.u64MetaInfo = MI_SYS_CLEAR_SIDEBAND_MSG_ACK(stIspProcessCfg.stVidInfo.u64MetaInfo);
+                                                MI_SYS_CLEAR_SIDEBAND_MSG_ACK(pstInputTask->pastInputPortBufInfo[0]->u64SidebandMsg);
         stIspProcessCfg.stVidInfo.u16CustomFlag = pstInputTask->pastInputPortBufInfo[0]->u8CusFlag;
 
         if (pstOutputTask->pastOutputPortBufInfo[3])
