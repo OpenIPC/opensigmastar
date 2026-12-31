@@ -380,4 +380,16 @@ typedef struct
     u16 u16InvalidArea[5];
 } MHAL_DISP_TimeZoneConfig_t;
 
+typedef struct
+{
+    MS_U16 u16Htotal;
+    MS_U16 u16Vtotal;
+    MS_U16 u16HdeStart;
+    MS_U16 u16VdeStart;
+    MS_U16 u16Width;
+    MS_U16 u16Height;
+    MS_BOOL bInterlaceMode;
+    MS_BOOL bYuvOutput;
+} MHAL_DISP_DisplayInfo_t;
+
 #endif

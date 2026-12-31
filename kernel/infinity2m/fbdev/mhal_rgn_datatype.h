@@ -1,0 +1,88 @@
+#ifndef _MHAL_RGN_DATATYPE_H_
+#define _MHAL_RGN_DATATYPE_H_
+
+#include "mhal_common.h"
+
+typedef enum
+{
+    E_MHAL_GOP_VPE_PORT0 = 0,
+    E_MHAL_GOP_VPE_PORT1 = 1,
+    E_MHAL_GOP_VPE_PORT2 = 2,
+    E_MHAL_GOP_VPE_PORT3 = 3,
+    E_MHAL_GOP_DIVP_PORT0 = 4,
+    E_MHAL_GOP_LDC_PORT0 = 5,
+    E_MHAL_GOP_TYPE_MAX = 6,
+} MHAL_RGN_GopType_e;
+
+typedef enum
+{
+    E_MHAL_GOP_GWIN_ID_0 = 0,
+    E_MHAL_GOP_GWIN_ID_1 = 1,
+    E_MHAL_GOP_GWIN_ID_2 = 2,
+    E_MHAL_GOP_GWIN_ID_3 = 3,
+    E_MHAL_GOP_GWIN_ID_4 = 4,
+    E_MHAL_GOP_GWIN_ID_5 = 5,
+    E_MHAL_GOP_GWIN_ID_6 = 6,
+    E_MHAL_GOP_GWIN_ID_7 = 7,
+    E_MHAL_GOP_GWIN_ID_MAX = 8,
+} MHAL_RGN_GopGwinId_e;
+
+typedef enum
+{
+    E_MHAL_GOP_GWIN_ALPHA_CONSTANT = 0,
+    E_MHAL_GOP_GWIN_ALPHA_PIXEL = 1,
+    E_MHAL_GOP_GWIN_ALPHA_NUM = 2,
+} MHAL_RGN_GopGwinAlphaType_e;
+
+typedef enum
+{
+    E_MHAL_GOP_GWIN_ARGB1555_DEFINE_ALPHA0 = 0,
+    E_MHAL_GOP_GWIN_ARGB1555_DEFINE_ALPHA1 = 1,
+} MHAL_RGN_GopGwinArgb1555Def_e;
+
+typedef enum
+{
+    E_MHAL_RGN_PIXEL_FORMAT_ARGB1555 = 0,
+    E_MHAL_RGN_PIXEL_FORMAT_ARGB4444 = 1,
+    E_MHAL_RGN_PIXEL_FORMAT_I2 = 2,
+    E_MHAL_RGN_PIXEL_FORMAT_I4 = 3,
+    E_MHAL_RGN_PIXEL_FORMAT_I8 = 4,
+    E_MHAL_RGN_PIXEL_FORMAT_RGB565 = 5,
+    E_MHAL_RGN_PIXEL_FORMAT_ARGB8888 = 6,
+    E_MHAL_RGN_PIXEL_FORMAT_UV8Y8 = 7,
+    E_MHAL_RGN_PIXEL_FORMAT_MAX = 8,
+} MHAL_RGN_GopPixelFormat_e;
+
+typedef enum
+{
+    E_MHAL_RGN_CHIP_OSD_FMT_SUPPORT = 0,
+    E_MHAL_RGN_CHIP_OSD_OVERLAP_SUPPORT = 1,
+    E_MHAL_RGN_CHIP_OSD_XPOS_OVERLAP_SUPPORT = 2,
+    E_MHAL_RGN_CHIP_OSD_WIDTH_ALIGNMENT = 3,
+    E_MHAL_RGN_CHIP_OSD_XPOS_ALIGNMENT = 4,
+    E_MHAL_RGN_CHIP_OSD_PITCH_ALIGNMENT = 5,
+    E_MHAL_RGN_CHIP_OSD_HW_GWIN_CNT = 6,
+    E_MHAL_RGN_CHIP_MAX = 7,
+} MHAL_RGN_ChipCapType_e;
+
+typedef struct
+{
+    MS_U32 u32X;
+    MS_U32 u32Y;
+    MS_U32 u32Width;
+    MS_U32 u32Height;
+} MHAL_RGN_GopWindowConfig_t;
+
+typedef struct
+{
+    MS_U16 u16Htotal;
+    MS_U16 u16Vtotal;
+    MS_U16 u16HdeStart;
+    MS_U16 u16VdeStart;
+    MS_U16 u16Width;
+    MS_U16 u16Height;
+    MS_BOOL bInterlaceMode;
+    MS_BOOL bYuvOutput;
+} MHAL_RGN_GopVideoTimingInfoConfig_t;
+
+#endif

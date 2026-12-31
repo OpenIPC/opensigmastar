@@ -217,4 +217,6 @@ FILE_HANDLE open_yuv_file(const char *pathname, int open_for_write);
 
 void close_yuv_file(FILE_HANDLE filehandle);
 
+MI_S32 mi_sys_RegistCommand(MI_U8 *u8Cmd, MI_U8 u8MaxPara, MI_S32 (*fpExecCmd)(MI_SYS_DEBUG_HANDLE_t, MI_U32, MI_U8, MI_U8 **, void *), MI_SYS_DRV_HANDLE hHandle);
+
 #endif

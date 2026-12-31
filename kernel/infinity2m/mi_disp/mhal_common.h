@@ -74,4 +74,8 @@ typedef enum
     E_MHAL_PIXEL_FRAME_FORMAT_MAX = 51,
 } MHalPixelFormat_e;
 
+typedef long long unsigned int MS_VIRT;
+
+typedef MS_U64 MS_PHY;
+
 #endif
