@@ -2,16 +2,6 @@
 # scripts/ko2obj.sh made them from the SDK's .ko (docs/infinity2m.md):
 #   <object> | <SDK string> | <string in the committed .o_shipped>
 #
-# mi_vdec reads its video decoder (VPU) firmware from these paths;
-# OpenIPC firmware installs it in /lib/firmware and has no /config.
-mi_vdec | /config/vdec_fw/normal/chagall.bin | /lib/firmware/chagall-normal.bin
-mi_vdec | /config/vdec_fw/latency/chagall.bin | /lib/firmware/chagall-latency.bin
-#
-# A register dump command run through "/bin/sh -c" by a debug path
-# (vdi_dump_fw_reg_bank in mi_vdec), calling an SDK debug tool that OpenIPC
-# firmware does not have: ":" makes it do nothing. mi_sys has the same in its
-# source (_MI_SYS_DumpModuleDebugInfo).
-mi_vdec | /config/riu_r %x %x > /dev/console | : riu_r %x %x
 #
 # Left as it is: the default the module falls back to without its parameter,
 # "/config/fbdev.ini" in fbdev (default_config_path_file). OpenIPC firmware's
