@@ -15,7 +15,7 @@ AR := $(CROSS_COMPILE)ar
 
 I2M_CFLAGS := -march=armv7-a+simd -mfpu=neon -mfloat-abi=hard -mthumb $(I2M_OPT) -ffunction-sections -fdata-sections \
 	-fPIC -fno-strict-aliasing -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -D_GNU_SOURCE \
-	-Wall -Wno-unused-variable -Wno-unused-but-set-variable
+	-Wall -Wno-pointer-sign -Wno-unused-variable -Wno-unused-but-set-variable
 I2M_INCLUDES := -I$(I2M)/include -I$(I2M_INC)
 I2M_LDFLAGS := -shared -static-libgcc -Wl,--exclude-libs,libgcc.a:libgcc_eh.a -Wl,--hash-style=gnu
 
