@@ -16,7 +16,7 @@ Severity:
   leaks on error paths (1: seen when SigmaStar's code ran)
 - 4-6: rare settings and error paths, messages, limits, dead code
 
-Fixed: 51 (severity 1: 8, severity 2: 16, severity 3: 19, severity 4: 7, severity 6: 1). Kept: 89 (severity 2: 14, severity 3: 17, severity 4: 40, severity 5: 15, severity 6: 3).
+Fixed: 60 (severity 1: 10, severity 2: 22, severity 3: 20, severity 4: 7, severity 6: 1). Kept: 89 (severity 2: 10, severity 3: 17, severity 4: 43, severity 5: 16, severity 6: 3).
 
 ## Fixed
 
@@ -73,12 +73,24 @@ Fixed: 51 (severity 1: 8, severity 2: 16, severity 3: 19, severity 4: 7, severit
 | 2 | AED_LINUX | `MI_AED_Init` | a wrong sample rate called `exit(1)` and ended the whole program. **Ours returns NULL** |
 | 1 | AED_LINUX | `MI_AED_RunLsd` | wrote past its buffer at 48 kHz and crashed in stereo |
 | 2 | SRC_LINUX | `IaaSrc_Init` | crashed on a wrong mode; ours returns NULL |
+| 1 | iqserver | `MI_IQSERVER_SetApi`, `MI_IQSERVER_GetApi`, `MI_IQSERVER_DownloadFile` | the number of parameters, their offsets and the size came from the request unchecked: a client could overwrite the stack and the 50 KB buffer of the ISP, end the program, or get other memory of the process as the answer. Such requests get an error now |
+| 2 | iqserver | custom command | the callback got the length the client declared, also when less was sent |
+| 2 | iqserver | `MI_IQSERVER_SetDataPath` | a path of more than 30 characters was written behind its 32-byte buffer |
+| 2 | iqserver | connections | a refused second client could take over the socket number of the first; a client that closed early could end the program (SIGPIPE); a failed thread start locked all clients out |
+| 1 | ive | most operations | a missing image crashed the program; they return an error now |
+| 3 | iqserver | serial console | any value in `/tmp/isp_uart`, also 0, switched it on and stopped the shell; the start text was compared behind its end; it did not work again after `MI_IQSERVER_Close` |
+| 2 | ipu | `MI_IPU_CreateCHN` | a model with more than 61 inputs or outputs was written behind the tables |
+| 2 | sys | `MI_SYS_SetChnMMAConf` | copied the heap name without a limit and overflowed the stack; a name that is too long gets an error now |
+| 2 | vpe | `MI_VPE_GetChannelRegionLuma` | more than 6 regions overflowed the stack; they get an error now |
 
 ## Kept
 
 | Sev | Library | Function | What happened |
 |---|---------|----------|---------------|
-| 2 | sys | `MI_SYS_SetChnMMAConf` | copies the heap name without a limit and overflows the stack |
+| 4 | ispalgo | `pAE_CalApexAuto2` | towards the lower entry of the exposure table, the gain steps use the distances to the wrong entry: wrong steps, only with a table of more than one F-number (motorised iris) |
+| 4 | vdf | `MI_VDF_CreateChn` | when the detector cannot be created, the ports and the channel stay on |
+| 5 | vdf | result buffers | a covered-camera channel gets at most 8 result buffers, although 16 are meant |
+| 4 | OD_LINUX | `MI_OD_Init`, `MI_OD_SetAttr` | the settings given at the start are ignored until `MI_OD_SetAttr`, and values above 255 wrap |
 | 4 | shadow | `MI_SHADOW_UnRegisterDev` | gives a 4-byte object to an ioctl declared with 24 bytes, so the driver reads and writes back 20 bytes of stack behind it |
 | 2 | shadow | `MI_SHADOW_DisableInputPort` | waits without end on a busy port; only the warning is limited to every try after 1000 |
 | 6 | venc | `MI_VENC_SetModParam`, `MI_VENC_GetModParam` | pass only the first 4 bytes of the structure, and the result is never copied to the caller. The infinity6e driver answers "not supported" to both |
@@ -98,9 +110,6 @@ Fixed: 51 (severity 1: 8, severity 2: 16, severity 3: 19, severity 4: 7, severit
 | 2 | vdf | `MI_VDF_GetChnAttr` | returns with the module lock and the channel lock held when the algorithm library fails, so the next call hangs |
 | 4 | vdf | `MI_VDF_SetChnAttr` | reports success when the algorithm library refused the parameters |
 | 5 | isp | `MI_ISP_RegisterIspApiAgent` | prints the channel number as a text pointer when the number is out of range, which crashes |
-| 2 | iqserver | `MI_IQSERVER_SetApi`, `MI_IQSERVER_UploadFile`, `MI_IQSERVER_DownloadFile` | the number of parameters and their offsets come from the request and are not checked: more than 6 overflow the stack, and the copy reads outside the request |
-| 2 | iqserver | `MI_IQSERVER_SetApi` | some malformed requests never end. Seen with SigmaStar's code |
-| 2 | iqserver | `MI_IQSERVER_GetApi` | the number of parameters comes from the request and is not checked: some commands read their values up to 256 KB behind the request, and the answer to one of them sends up to 256 KB from a buffer of 50 KB, so the client gets other memory of the process |
 | 2 | iqserver | port 9876 | has no authentication: whoever reaches it can change the picture settings, read pictures and send the requests above. Start it only on a trusted network |
 | 2 | iqserver | command size | the size in the header of a request is not limited, and that much memory is allocated |
 | 4 | iqserver | connections | one client at a time and no time limit for a silent one, so it keeps all others out |

@@ -18,7 +18,7 @@ instead of the clear function, `IQ_API20_SET_YEE` copied the automatic values in
 manual mode, `IQ_INTERPA_HSV` overwrote its input tables, and the channel limit
 was 32 for a table of 4.
 
-Totals: severity 1: 2, severity 2: 69, severity 3: 68, severity 4: 44, severity 5: 43, severity 6: 58
+Totals: severity 1: 2, severity 2: 70, severity 3: 68, severity 4: 45, severity 5: 44, severity 6: 59
 
 ## aio
 
@@ -186,6 +186,7 @@ Totals: severity 1: 2, severity 2: 69, severity 3: 68, severity 4: 44, severity 
 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
+| 2 | open | `chip_common/ispmid/src/linux/libcamera_module.c` | `IOCTL_ISPMID_GET_3A_STATISTIC` writes the statistics with `memcpy` to the address the caller gives; effect: any program that may open the device can overwrite kernel memory | crash | bad input or bad configuration |
 | 1 | open | `chip_common/ispmid/src/linux/libcamera_module.c` | `mstar_ispmid_remove` leaves the `isp_fe` and `ispmid_cusapi` misc devices of the probe registered (and other nodes and links); effect: after unload the kernel's list of misc devices points into freed module memory, and loading the module again oopses in `misc_register` | crash | normal use |
 | 2 | open | `chip_common/ispmid/src/common/isp_api_iq.c` | `MI_ISP_ALGO_API_CmdLoadBinFile` does not advance after a packet with a wrong magic; effect: endless loop in the kernel for a bad file | hang | bad input or bad configuration |
 | 2 | open | `chip_common/ispmid/src/common/isp_api_iq.c` | `MI_ISP_ALGO_API_CmdLoadBinFile` subtracts the packet length without checking it; effect: walks past the buffer for a too long packet | crash | bad input or bad configuration |
@@ -292,6 +293,7 @@ Totals: severity 1: 2, severity 2: 69, severity 3: 68, severity 4: 44, severity 
 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
+| 4 | open | `chip_common/sensorif/drv/src/linux/sensorif_module.c` | `mstar_sensorif_probe` clears its private data without checking the allocation | crash | allocation failure |
 | 2 | open | `chip_common/sensorif/drv/src/common/drv_sensor_if.c` | `DrvSensorSetSkipFrame` divides by the frame rate; effect: division by zero for 0 fps | crash | bad input or bad configuration |
 | 2 | open | `chip_common/sensorif/drv/src/common/drv_sensor_if.c` | `DrvSensorGetPlaneInfo` does not check the plane number; effect: wild pointer from behind the handle table | crash | bad input or bad configuration |
 | 2 | open | `chip_common/sensorif/drv/src/linux/sensorif_module.c` | `mstar_sensorif_probe` clears its allocation without a check and creates files on a NULL device when the character device number cannot be allocated; effect: NULL dereference | crash | error path |
@@ -310,6 +312,7 @@ Totals: severity 1: 2, severity 2: 69, severity 3: 68, severity 4: 44, severity 
 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
+| 5 | open | `chip_common/venc/drv/common/linux/drv_venc_module.c` | a failed probe disables its clocks but does not give them back | leak | allocation failure |
 | 2 | open | `chip_common/venc/drv/common/linux/drv_venc_module.c` | `venc_dev_init` uses `venc_dev` after it was tested for NULL without leaving; effect: NULL dereference after a failed probe | crash | error path |
 | 2 | open | `chip_common/venc/drv/jpe/common/linux/drv_jpe_proc.c` | `JpeProcInit` uses its list entry without checking the allocation; effect: NULL dereference | crash | error path |
 | 2 | open | `chip_common/venc/drv/jpe/sstar_v2/mhal_jpe.c` | `MHAL_JPE_EncodeOneFrame`, `MHAL_JPE_EncodeFrameDone` and `MHAL_JPE_CheckInstanceStatus` use the context or its device without or before the NULL check; effect: NULL dereference | crash | bad input or bad configuration |
@@ -381,6 +384,7 @@ Totals: severity 1: 2, severity 2: 69, severity 3: 68, severity 4: 44, severity 
 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
+| 6 | open | `chip_common/vpe/drv/scl/src/linux/drv_scl_module.c` | `_DrvSclVpeModuleDeInit` drops the device tree node without `of_node_put` | leak | module unload |
 | 2 | open | `chip_common/vpe/drv/scl/src/drv_scl_ctx.c` | `DrvSclCtxAllocate` and `HalSclQuery` index with the instance or queue id unchecked; effect: out-of-bounds access | crash | bad input or bad configuration |
 | 2 | open | `chip_common/vpe/drv/scl/src/drv_scl_ctx.c` | `DrvSclCtxInit` leaves `m_bCtxInit` set when an allocation fails; effect: later calls succeed and use NULL | crash | error path |
 | 2 | open | `chip_common/vpe/drv/scl/src/drv_scl_irq.c` | `_DrvSclIrqTimeStampCreateEntry` uses its allocation without a check; effect: NULL dereference in the interrupt | crash | error path |

@@ -10,7 +10,7 @@ are open. The severity scale is that of `mercury6-vendor-bugs.md`:
   leaks on error paths (1: reproduced)
 - 4-6: rare error paths, debug output, cosmetic, dead code
 
-Totals: severity 1: 3, severity 2: 75, severity 3: 61, severity 4: 42, severity 5: 27, severity 6: 10
+Totals: severity 1: 3, severity 2: 75, severity 3: 64, severity 4: 44, severity 5: 27, severity 6: 10
 
 ## mi_common
 
@@ -30,6 +30,9 @@ Totals: severity 1: 3, severity 2: 75, severity 3: 61, severity 4: 42, severity 
 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
+| 4 | open | `mi_sys/linux.c` | `_MI_SYS_IMPL_CommonInfo_WriteProc` does not end the copied text with a zero; effect: the parser reads on behind it | wrong data | debug proc only |
+| 3 | open | `mi_sys/mi_sys_mma_heap_impl.c` | an allocation with several planes that fails halfway leaves the MMU entries of the earlier planes, and in one of the two branches also their memory; effect: less memory until the next start | leak | allocation failure |
+| 3 | open | `mi_sys/mi_sys_ringbuf_heap_impl.c` | the ring heap allocation ignores the result of `mi_sys_PrivateDevChnHeapAlloc` and looks for an address nobody wrote; effect: the wrong allocation can be found | wrong data | allocation failure |
 | 1 | open | `mi_sys/sys_ioctl.c`, `mi_sys/mi_sys_impl.c` | Loading takes a reference with `MI_SYS_IMPL_Init` that unloading never drops, so `MI_SYS_IMPL_Exit` does not run; effect: after `rmmod mi_sys` the log thread goes on and the kernel crashes in freed code (seen with SigmaStar's module) | crash | normal use |
 | 2 | open | `mi_sys/sys_ioctl.c` | `MI_SYS_IOCTL_MmaAlloc` and `MI_SYS_IOCTL_PrivateDevChnHeapAlloc` add the user's name offset to the buffer address without a limit; effect: the kernel reads a string at an arbitrary address | crash | bad input or bad configuration |
 | 2 | open | `mi_sys/sys_ioctl.c` | Module ids of 32 and above from user space are not checked before they index the module tables; effect: out-of-bounds read, then a wild pointer | crash | bad input or bad configuration |
@@ -232,6 +235,8 @@ Totals: severity 1: 3, severity 2: 75, severity 3: 61, severity 4: 42, severity 
 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
+| 4 | open | `mi_ipu/mi_ipu_impl.c` | `MI_IPU_IMPL_GetChannelId` ignores a failed `_MI_IPU_Track_Get_CHN`; effect: the channel is not released when its program ends | leak | allocation failure |
+| 3 | open | `mi_ipu/mi_ipu_impl.c` | `MI_IPU_IMPL_GetChannelId` and `MI_IPU_TrackTaskExit` take `chnId_mutex` and `task_mutex` in opposite order; effect: one program that opens a channel while another one ends can block both for good | hang | bad timing |
 | 4 | open | `mi_ipu/mi_ipu_impl.c` | `MI_IPU_IMPL_CreateChannel` enables the mi_sys channel after a failed create; effect: a channel that only mi_sys knows | wrong data | error path |
 | 2 | open | `mi_ipu/mi_ipu_impl.c` | Counts given by the user are mostly not checked; effect: overflow | crash | bad input or bad configuration |
 | 2 | open | `mi_ipu/hal_ccif_client.c` | A failed `hal_ccif_cpu_init` is ignored; effect: messages through an unmapped mailbox | crash | error path |
