@@ -1568,6 +1568,8 @@ static MI_BOOL _MI_VDEC_IMPL_CheckDecodeHeaderDone(MI_VDEC_DevRes_t *pstDevRes, 
     }
 
     _MI_VDEC_ClearInst(&pstDevRes->done_inst, pstChnRes);
+    /* written only with a result: without one, that of the last try would count again */
+    initialInfo->seqInitErrReason = 0;
     ret = VPU_DecCompleteSeqInit(pstChnRes->stVpuChnInfo.stHandle, initialInfo);
     if (ret != RETCODE_SUCCESS) {
         if (pstChnRes->stVpuChnInfo.initialInfo.seqInitErrReason == WAVE5_ETCERR_INIT_SEQ_SPS_NOT_FOUND) {
