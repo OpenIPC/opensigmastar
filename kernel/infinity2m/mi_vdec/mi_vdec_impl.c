@@ -4565,8 +4565,6 @@ MI_S32 MI_VDEC_IMPL_FlushChn(MI_U32 VdecChn)
 MI_S32 MI_VDEC_IMPL_ResetChn(MI_U32 VdecChn)
 {
     MI_S32 s32Ret = MI_SUCCESS;
-    MI_BOOL bDestroy = FALSE;
-    MI_VDEC_DevRes_t *pstDevRes = _stModRes.astDevRes;
     MI_VDEC_ChnRes_t *pstChnRes = NULL;
 
     DBG_INFO(7617, "Reset Chn(%d)\n", VdecChn);
@@ -4582,54 +4580,19 @@ MI_S32 MI_VDEC_IMPL_ResetChn(MI_U32 VdecChn)
         CamOsTsemUp(&pstChnRes->semLock);
         return MI_ERR_VDEC_CHN_UNEXIST;
     }
-    if (pstChnRes->bStart) {
+    if (pstChnRes->bStart || pstChnRes->bInternalForceClose) {
         DBG_ERR(7634, "Chn %d should stop before reset.\n", VdecChn);
         CamOsTsemUp(&pstChnRes->semLock);
         return MI_ERR_VDEC_NOT_PERM;
     }
-
-    bDestroy = _MI_VDEC_IMPL_CloseDecoder(pstDevRes, pstChnRes);
-    if (!bDestroy) {
-        DBG_ERR(7643, "Chn %d close decoder failed.\n", VdecChn);
-        CamOsTsemUp(&pstChnRes->semLock);
-        return MI_ERR_VDEC_FAILED;
-    }
-
-    if (pstDevRes->hMiDev) {
-        s32Ret = mi_sys_DisableChannel(pstDevRes->hMiDev, VdecChn);
-        VDEC_BUG_ON(7651, MI_SUCCESS != s32Ret);
-        s32Ret = mi_sys_DisableOutputPort(pstDevRes->hMiDev, VdecChn, 0, 0);
-        VDEC_BUG_ON(7657, MI_SUCCESS != s32Ret);
-        if (pstChnRes->astPortRes[1].bBind) {
-            s32Ret = mi_sys_DisableOutputPort(pstDevRes->hMiDev, VdecChn, 0, 1);
-            VDEC_BUG_ON(7662, MI_SUCCESS != s32Ret);
-        }
-    }
-
-    VPU_DecUpdateBitstreamBuffer(pstChnRes->stVpuChnInfo.stHandle, STREAM_END_SIZE);
-    VPU_SWReset(0, SW_RESET_SAFETY, pstChnRes->stVpuChnInfo.stHandle);
-    VPU_DecUpdateBitstreamBuffer(pstChnRes->stVpuChnInfo.stHandle, STREAM_END_CLEAR_FLAG);
-
-    pstChnRes->stVpuChnInfo.bCustomDisableFlag = pstDevRes->bDisableLowLatency;
-    s32Ret = _MI_VDEC_IMPL_StartChn(pstChnRes);
-    if (s32Ret == MI_SUCCESS) {
-        pstChnRes->bStart = TRUE;
-        if (pstDevRes->hMiDev) {
-            s32Ret = mi_sys_EnableOutputPort(pstDevRes->hMiDev, VdecChn, 0, 0);
-            VDEC_BUG_ON(7682, MI_SUCCESS != s32Ret);
-            if (pstChnRes->astPortRes[1].bBind) {
-                s32Ret = mi_sys_EnableOutputPort(pstDevRes->hMiDev, VdecChn, 0, 1);
-                VDEC_BUG_ON(7686, MI_SUCCESS != s32Ret);
-            }
-            s32Ret = mi_sys_EnableChannel(pstDevRes->hMiDev, VdecChn);
-            VDEC_BUG_ON(7690, MI_SUCCESS != s32Ret);
-        }
-        DBG_EXIT_OK(7693, "");
-    } else {
-        pstChnRes->bStart = FALSE;
-        DBG_ERR(7698, "Chn %d Reset Faild.\n", VdecChn);
-    }
     CamOsTsemUp(&pstChnRes->semLock);
+
+    /* a stopped channel has no decoder any more: it starts with a new one */
+    s32Ret = MI_VDEC_IMPL_StartChn(VdecChn);
+    if (s32Ret == MI_SUCCESS)
+        DBG_EXIT_OK(7693, "");
+    else
+        DBG_ERR(7698, "Chn %d Reset Faild.\n", VdecChn);
     return s32Ret;
 }
 
