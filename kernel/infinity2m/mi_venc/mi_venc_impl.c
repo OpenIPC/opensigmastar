@@ -7207,7 +7207,7 @@ MI_S32 MI_VENC_IMPL_Query(MI_VENC_CHN VeChn, MI_VENC_ChnStat_t *pstStat)
     pstStat->u32LeftPics = stChnBufInfo.au16InputPortBufHoldByDrv[0];
 
     mi_sys_Ringpool_GetHeadRecordTotalNum(pstChnRes->hRingPoolHandle, FALSE, &pstStat->u32CurPacks);
-    if (!pstStat->u32CurPacks)
+    if (!pstStat->u32CurPacks && pstChnRes->htmpRingPoolHandle)
         mi_sys_Ringpool_GetHeadRecordTotalNum(pstChnRes->htmpRingPoolHandle, FALSE, &pstStat->u32CurPacks);
 
     MI_VENC_PRINT_LV(pstChnRes->stDbgFsChnInfo.s32DbgLevelGetStream > 1, 7961, "chn%u u32CurPacks%u\n", pstChnRes->u32ChnId, pstStat->u32CurPacks);
