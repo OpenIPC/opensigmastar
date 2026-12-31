@@ -1545,7 +1545,8 @@ static MI_BOOL _MI_VDEC_IMPL_CheckDecodeHeaderDone(MI_VDEC_DevRes_t *pstDevRes, 
                 }
             }
         }
-        return FALSE;
+        /* no word from the core, ask it; again after the next timeout */
+        pstChnRes->u64StartTimeout = cur_jiffies;
     }
 
     _MI_VDEC_ClearInst(&pstDevRes->done_inst, pstChnRes);
