@@ -249,7 +249,7 @@ static MI_S32 MI_AO_IOCTL_GetVolume(MI_DEVICE_Context_t *env, void *ptr)
     MI_S32 s32Ret;
     MI_AO_GetVolume_t *pstGetVolume = (MI_AO_GetVolume_t *)ptr;
     MI_AUDIO_DEV AoDevId = pstGetVolume->AoDevId;
-    MI_S32 s32VolumeDb;
+    MI_S32 s32VolumeDb   = 0;
 
     AUTO_LOCK(env, mutex);
     s32Ret = MI_AO_IMPL_GetVolume(AoDevId, &s32VolumeDb);
@@ -275,7 +275,7 @@ static MI_S32 MI_AO_IOCTL_GetMute(MI_DEVICE_Context_t *env, void *ptr)
     MI_S32 s32Ret;
     MI_AO_GetMute_t *pstGetMute = (MI_AO_GetMute_t *)ptr;
     MI_AUDIO_DEV AoDevId = pstGetMute->AoDevId;
-    MI_BOOL bEnable;
+    MI_BOOL bEnable      = FALSE;
 
     AUTO_LOCK(env, mutex);
     s32Ret = MI_AO_IMPL_GetMute(AoDevId, &bEnable);
