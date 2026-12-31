@@ -1603,6 +1603,27 @@ static MI_S32 _MI_VENC_FreeChnMemory(MI_VENC_ChnRes_t *pstChnRes)
     return s32Ret;
 }
 
+static void _MI_VENC_FreeCustMaps(MI_VENC_ChnRes_t *pstChnRes)
+{
+    MI_U32 i;
+
+    for (i = 0; i < ARRAY_SIZE(pstChnRes->stCustMap); i++)
+    {
+        pstChnRes->stCustMap[i].bAvailable = FALSE;
+        if (pstChnRes->stCustMap[i].pVirAddr)
+        {
+            mi_sys_UnVmap(pstChnRes->stCustMap[i].pVirAddr);
+            pstChnRes->stCustMap[i].pVirAddr = NULL;
+        }
+        if (pstChnRes->stCustMap[i].phyAddr)
+        {
+            mi_sys_PrivateDevChnHeapFree(E_MI_MODULE_ID_VENC, pstChnRes->pstDevRes->u32DevId, pstChnRes->u32ChnId,
+                                         pstChnRes->stCustMap[i].phyAddr);
+            pstChnRes->stCustMap[i].phyAddr = 0;
+        }
+    }
+}
+
 static noinline MI_S32 _MI_VENC_FreeRingPool(MI_VENC_ChnRes_t *pstChnRes)
 {
     MI_S32 s32Ret = MI_SUCCESS;
@@ -6829,6 +6850,7 @@ MI_S32 MI_VENC_IMPL_DestroyChn(MI_VENC_CHN VeChn)
         if (pstChnRes->pu8VatData)
             CamOsMemRelease(pstChnRes->pu8VatData);
         pstChnRes->u32VatDataLen = 0;
+        _MI_VENC_FreeCustMaps(pstChnRes);
         _MI_VENC_FreeChnMemory(pstChnRes);
         _MI_VENC_FreeRingPool(pstChnRes);
         _MI_VENC_ResetChnRes(pstChnRes);
@@ -10090,6 +10112,10 @@ MI_S32 MI_VENC_IMPL_ApplyCustomMap(MI_VENC_CHN VeChn, MI_VENC_ApplyMap_t *stAppl
     {
         return MI_ERR_VENC_UNEXIST;
     }
+    if (!stApplyMap->phyAddr)
+    {
+        return MI_ERR_VENC_ILLEGAL_PARAM;
+    }
     CamOsTsemDown(&pstChnRes->semLock);
 
     MHAL_VENC_INIT_PARAM(MHAL_VENC_CustomerMapBuf_t, stCustomerMapBuf, 1);
@@ -10331,8 +10357,6 @@ MI_S32 MI_VENC_IMPL_SetAdvCustRcAttr(MI_VENC_CHN VeChn, MI_VENC_AdvCustRcAttr_t 
 MI_S32 MI_VENC_IMPL_FreeCustMap(MI_VENC_CHN VeChn)
 {
     MI_VENC_ChnRes_t *pstChnRes;
-    MI_U32 u32CustMapIndex = 0;
-    MI_S32 s32Ret = MI_ERR_VENC_UNDEFINED;
 
     if (VeChn < 0 || VeChn >= VENC_MAX_CHN_NUM)
     {
@@ -10346,15 +10370,8 @@ MI_S32 MI_VENC_IMPL_FreeCustMap(MI_VENC_CHN VeChn)
     }
     CamOsTsemDown(&pstChnRes->semLock);
 
-    if (pstChnRes->stCustMap[u32CustMapIndex].pVirAddr)
-    {
-        mi_sys_UnVmap(pstChnRes->stCustMap[u32CustMapIndex].pVirAddr);
-    }
-    if (pstChnRes->stCustMap[u32CustMapIndex].phyAddr)
-    {
-        mi_sys_PrivateDevChnHeapFree(E_MI_MODULE_ID_VENC, pstChnRes->pstDevRes->u32DevId, VeChn, pstChnRes->stCustMap[u32CustMapIndex].phyAddr);
-    }
+    _MI_VENC_FreeCustMaps(pstChnRes);
 
     CamOsTsemUp(&pstChnRes->semLock);
-    return s32Ret;
+    return MI_SUCCESS;
 }
