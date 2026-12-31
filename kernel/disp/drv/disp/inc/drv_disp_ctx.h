@@ -56,6 +56,7 @@ typedef struct
     HalDispVidWinRect_t stCrop;
     HalDispInputPortRotate_t stRot;
     void *pstVidLayerContain;
+    u16 u16FlipFrontPorchCnt;
 }DrvDispCtxInputPortContain_t;
 
 typedef struct
@@ -84,6 +85,7 @@ typedef struct
     HalDispLcdParam_t  stLcdParam;
     HalDispGammaParam_t stGammaParam;
     HalDispColorTemp_t stColorTemp;
+    HalDispTimeZoneConfig_t stTimeZoneCfg;
     DrvDispCtxVideoLayerContain_t *pstVidLayeCtx[HAL_DISP_VIDLAYER_MAX];
     void *pstDevContain;
 }DrvDispCtxDeviceContain_t;

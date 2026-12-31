@@ -272,7 +272,7 @@ bool DrvGopSetBindOsd(void)
     }
     return bRet;
 }
-u8 DrvGopGetGwinEnableCount(DrvGopIdType_e eGopId)
+u8 DrvGopGetGwinEnableCount(DrvGopIdType_e eGopId, DrvGopGwinIdType_e *pGwinId)
 {
     u8 u8GwinEnCnt = 0;
     u8 u8GwinIdx;
@@ -281,6 +281,7 @@ u8 DrvGopGetGwinEnableCount(DrvGopIdType_e eGopId)
         if(_tGopLocSettings[eGopId].tGwinLocSet[u8GwinIdx].bGwinEn == TRUE)
         {
             u8GwinEnCnt++;
+            *pGwinId = u8GwinIdx;
         }
     }
     return u8GwinEnCnt;
@@ -501,7 +502,10 @@ bool DrvGopSetAlphaBlending(DrvGopIdType_e eGopId, DrvGopGwinIdType_e eGwinId, D
                 *_tGopLocSettings[eGopId].tGwinLocSet[eGwinId].p8ConstantAlphaVal != ptAlphaCfg->tAlphaVal.u8ConstantAlpahValue)
             {
                 _tGopLocSettings[eGopId].tGwinLocSet[eGwinId].tGwinAblSet.eAlphaType = ptAlphaCfg->eAlphaType;
-                *_tGopLocSettings[eGopId].tGwinLocSet[eGwinId].p8ConstantAlphaVal = ptAlphaCfg->tAlphaVal.u8ConstantAlpahValue;
+                if(ptAlphaCfg->eAlphaType == E_DRV_GOP_GWIN_ALPHA_CONSTANT)
+                {
+                    *_tGopLocSettings[eGopId].tGwinLocSet[eGwinId].p8ConstantAlphaVal = ptAlphaCfg->tAlphaVal.u8ConstantAlpahValue;
+                }
                 HalGopSetAlphaBlending(eHalGopId, (HalGopGwinIdType_e)eGwinId,
                                        ptAlphaCfg->eAlphaType == E_DRV_GOP_GWIN_ALPHA_CONSTANT ? TRUE : FALSE,
                                        ptAlphaCfg->tAlphaVal.u8ConstantAlpahValue);

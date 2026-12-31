@@ -169,6 +169,7 @@ bool _DrvDispIfTransDeviceOutpuTimingInfoToHal(MHAL_DISP_DeviceTimingInfo_t *pst
 {
     bool bRet = 1;
     HalDispDeviceTimingConfig_t *pstDeviceTimingCfg = NULL;
+    u32 u32Tmp;
 
     pstHalCfg->eTimeType = __DrvDispIfTransDevTimingTypeToHal(pstMhalCfg->eTimeType);
 
@@ -189,6 +190,12 @@ bool _DrvDispIfTransDeviceOutpuTimingInfoToHal(MHAL_DISP_DeviceTimingInfo_t *pst
             pstHalCfg->stDeviceTimingCfg.u16Vtotal         = pstMhalCfg->pstSyncInfo->u16Vpw + pstMhalCfg->pstSyncInfo->u16Vbb +
                                                              pstMhalCfg->pstSyncInfo->u16Vact + pstMhalCfg->pstSyncInfo->u16Vfb;
             pstHalCfg->stDeviceTimingCfg.u16Fps            = pstMhalCfg->pstSyncInfo->u32FrameRate;
+
+            u32Tmp = 1000000UL / pstHalCfg->stDeviceTimingCfg.u16Fps;
+            pstHalCfg->stDeviceTimingCfg.u32VSyncPeriod       = u32Tmp * pstMhalCfg->pstSyncInfo->u16Vpw / pstHalCfg->stDeviceTimingCfg.u16Vtotal;
+            pstHalCfg->stDeviceTimingCfg.u32VBackPorchPeriod  = u32Tmp * pstMhalCfg->pstSyncInfo->u16Vbb / pstHalCfg->stDeviceTimingCfg.u16Vtotal;
+            pstHalCfg->stDeviceTimingCfg.u32VActivePeriod     = u32Tmp * pstMhalCfg->pstSyncInfo->u16Vact / pstHalCfg->stDeviceTimingCfg.u16Vtotal;
+            pstHalCfg->stDeviceTimingCfg.u32VFrontPorchPeriod = u32Tmp * pstMhalCfg->pstSyncInfo->u16Vfb / pstHalCfg->stDeviceTimingCfg.u16Vtotal;
         }
         else
         {
@@ -337,6 +344,16 @@ void _DrvDispIfTransDeviceTimeZoneToMhal(MHAL_DISP_TimeZone_t *pstMhalCfg, HalDi
 
 }
 
+void _DrvDispIfTransDeviceTimeZoneCfgToHal(MHAL_DISP_TimeZoneConfig_t *pstMhalCfg, HalDispTimeZoneConfig_t *pstHalCfg)
+{
+    u16 i;
+
+    for(i=0; i<5; i++)
+    {
+        pstHalCfg->u16InvalidArea[i] = pstMhalCfg->u16InvalidArea[i];
+    }
+}
+
 void _DrvDispIfTransDeviceDisplayInfoToMhal(MHAL_DISP_DisplayInfo_t *pstMhalCfg, HalDispDisplayInfo_t *pstHalCfg)
 {
     pstMhalCfg->u16Htotal = pstHalCfg->u16Htotal;
@@ -443,6 +460,10 @@ bool _DrvDispIfExecuteQuery(void *pCtx, HalDispQueryConfig_t *pstQueryCfg)
                 pstQueryCfg->stOutCfg.pSetFunc(pCtx, pstQueryCfg->stInCfg.pInCfg);
             }
         }
+        else if(pstQueryCfg->stOutCfg.enQueryRet == E_HAL_DISP_QUERY_RET_IMPLICIT_ERR)
+        {
+            bRet = 0;
+        }
         else
         {
             bRet = 0;
@@ -530,7 +551,8 @@ bool DrvDispIfInitPanelConfig(MHAL_DISP_PanelConfig_t* pstPanelConfig, u8 u8Size
 {
     u8 i;
     bool bRet = TRUE;
-    u32 u32Mod, u32HttVtt,u32DClkhz;
+    u32 u32Mod, u32HttVtt,u32DClkhz, u32Tmp;
+    u16 u16FrontPorch;
 
     if(u8Size > E_HAL_DISP_OUTPUT_MAX)
     {
@@ -573,6 +595,14 @@ bool DrvDispIfInitPanelConfig(MHAL_DISP_PanelConfig_t* pstPanelConfig, u8 u8Size
 
             gstDevTimingTbl[i].stDevTiming.u16SscSpan = pstPanelConfig[i].stPanelAttr.m_wSpreadSpectrumSpan;
             gstDevTimingTbl[i].stDevTiming.u16SscStep = pstPanelConfig[i].stPanelAttr.m_wSpreadSpectrumStep;
+
+            u32Tmp = 1000000UL / gstDevTimingTbl[i].stDevTiming.u16Fps;
+            u16FrontPorch = gstDevTimingTbl[i].stDevTiming.u16Vtotal - gstDevTimingTbl[i].stDevTiming.u16VsyncWidth -
+                            gstDevTimingTbl[i].stDevTiming.u16VsyncBackPorch - gstDevTimingTbl[i].stDevTiming.u16Vactive;
+            gstDevTimingTbl[i].stDevTiming.u32VSyncPeriod       = u32Tmp * gstDevTimingTbl[i].stDevTiming.u16VsyncWidth / gstDevTimingTbl[i].stDevTiming.u16Vtotal;
+            gstDevTimingTbl[i].stDevTiming.u32VBackPorchPeriod  = u32Tmp * gstDevTimingTbl[i].stDevTiming.u16VsyncBackPorch / gstDevTimingTbl[i].stDevTiming.u16Vtotal;
+            gstDevTimingTbl[i].stDevTiming.u32VActivePeriod     = u32Tmp * gstDevTimingTbl[i].stDevTiming.u16Vactive / gstDevTimingTbl[i].stDevTiming.u16Vtotal;
+            gstDevTimingTbl[i].stDevTiming.u32VFrontPorchPeriod = u32Tmp * u16FrontPorch / gstDevTimingTbl[i].stDevTiming.u16Vtotal;
         }
     }
     return bRet;
@@ -1004,6 +1034,32 @@ bool DrvDispIfDeviceGetTimeZone(void *pDevCtx, MHAL_DISP_TimeZone_t *pstTimeZone
         {
             pstTimeZone->enType = E_MHAL_DISP_TIMEZONE_UNKONWN;
         }
+    }
+
+    return bRet;
+}
+
+bool DrvDispIfDeviceSetTimeZoneConfig(void *pDevCtx, MHAL_DISP_TimeZoneConfig_t *pstTimeZoneCfg)
+{
+    bool bRet = 1;
+    HalDispQueryConfig_t stQueryCfg;
+    HalDispTimeZoneConfig_t stHalTimeZoneCfg;
+
+    if(DrvDispCtxSetCurCtx((DrvDispCtxConfig_t *)pDevCtx, ((DrvDispCtxConfig_t *)pDevCtx)->u32Idx) == FALSE)
+    {
+        bRet = FALSE;
+    }
+    else
+    {
+        memset(&stQueryCfg, 0, sizeof(HalDispQueryConfig_t));
+
+        stQueryCfg.stInCfg.enQueryType = E_HAL_DISP_QUERY_DEVICE_TIME_ZONE_CFG;
+        stQueryCfg.stInCfg.u32CfgSize = sizeof(HalDispTimeZoneConfig_t);
+        stQueryCfg.stInCfg.pInCfg = &stHalTimeZoneCfg;
+
+        _DrvDispIfTransDeviceTimeZoneCfgToHal(pstTimeZoneCfg, &stHalTimeZoneCfg);
+
+        bRet = _DrvDispIfExecuteQuery(pDevCtx, &stQueryCfg);
     }
 
     return bRet;

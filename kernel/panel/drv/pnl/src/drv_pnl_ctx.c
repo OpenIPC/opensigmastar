@@ -193,7 +193,7 @@ bool DrvPnlCtxAllocate(DrvPnlCtxAllocConfig_t *pAllocCfg, DrvPnlCtxConfig_t **pC
                 memset(gstPnlCtxTbl[i].pstHwCtx, 0, sizeof(DrvPnlCtxHwContain_t));
 
                 *pCtx = &gstPnlCtxTbl[i];
-                PNL_DBG(PNL_DBG_LEVEL_CTX, "[PNLCTX] %s %d, Ctx Allocated, Id=%d\n",
+                PNL_DBG(PNL_DBG_LEVEL_CTX, "[PNLCTX] %40s %d, Ctx Allocated, Id=%d\n",
                     __FUNCTION__, __LINE__, gstPnlCtxTbl[i].u16Id);
                 break;
             }

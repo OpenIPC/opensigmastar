@@ -317,7 +317,7 @@ MS_BOOL MHAL_DISP_DeviceDetach(const void *pSrcDevCtx, const void *pDstDevCtx)
         if(DrvDispIfDeviceDetach((void *)pSrcDevCtx, (void *)pDstDevCtx) == FALSE)
         {
             bRet = FALSE;
-            DISP_ERR("%s %d, Device Detach Fail \n", __FUNCTION__, __LINE__);
+            DISP_ERR("%s %d, Get Device Detach Fail \n", __FUNCTION__, __LINE__);
         }
     }
     return bRet;
@@ -338,6 +338,25 @@ MS_BOOL MHAL_DISP_DeviceGetTimeZone(void *pDevCtx, MHAL_DISP_TimeZone_t *pstTime
         {
             bRet = FALSE;
             DISP_ERR("%s %d, Device TimeZone Fail \n", __FUNCTION__, __LINE__);
+        }
+    }
+    return bRet;
+}
+
+MS_BOOL MHAL_DISP_DeviceSetTimeZoneConfig(void *pDevCtx, MHAL_DISP_TimeZoneConfig_t *pstTimeZoneCfg)
+{
+    MS_BOOL bRet = TRUE;
+    if(pDevCtx == NULL)
+    {
+        DISP_ERR("%s %d, pDevCtx is Null\n", __FUNCTION__, __LINE__);
+        bRet = FALSE;
+    }
+    else
+    {
+        if(DrvDispIfDeviceSetTimeZoneConfig((void *)pDevCtx, pstTimeZoneCfg) == FALSE)
+        {
+            bRet = FALSE;
+            DISP_ERR("%s %d, Set Device TimeZone Fail \n", __FUNCTION__, __LINE__);
         }
     }
     return bRet;
@@ -631,7 +650,7 @@ MS_BOOL MHAL_DISP_InputPortFlip(void *pInputPortCtx, MHAL_DISP_VideoFrameData_t 
         if(DrvDispIfInputPortFlip(pInputPortCtx, pstVideoFrameBuffer) == FALSE)
         {
             bRet = FALSE;
-            DISP_ERR("%s %d, InputPort Flip Fail\n", __FUNCTION__, __LINE__);
+            DISP_DBG(DISP_DBG_LEVEL_DRV, "%s %d, InputPort Flip Fail\n", __FUNCTION__, __LINE__);
         }
     }
     return bRet;

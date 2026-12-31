@@ -26,7 +26,7 @@ I2M_MHAL_OBJS := $(addprefix $(I2M_MHAL)/, \
 	divp/drv_dip_os.o divp/mdrv_divp.o divp/mhal_dip.o divp/divp_proc.o \
 	ge/ge_ut.o ge/ge_sysfs.o ge/drv_ge_module.o ge/drv_ge_os.o \
 	ge/halGE.o ge/drvGE.o ge/mapiGFX.o ge/apiGFX.o \
-	init/mhal_camdriver.o)
+	init/mhal_camdriver.o init/rgn_module.o)
 $(call per-object-cflags,$(I2M_MHAL_OBJS),$(I2M_MHAL_CFLAGS) \
 	-include $(src)/$(I2M_MHAL)/init/builtin.h)
 
@@ -61,8 +61,7 @@ DISP_OBJS := \
 	$(DISP)/hal/infinity2m/src/hal_disp_pq.o \
 	$(DISP)/hal/infinity2m/src/hal_disp_color.o \
 	$(DISP)/hal/infinity2m/src/hal_disp_mop.o \
-	$(DISP)/hal/infinity2m/src/hal_disp_vga_timing_tbl.o \
-	$(MHAL_GLUE)/mhal_disp_compat.o
+	$(DISP)/hal/infinity2m/src/hal_disp_vga_timing_tbl.o
 $(call per-object-cflags,$(DISP_OBJS),$(DISP_CFLAGS))
 
 # drv_pnl_module.c is left out for the same reason as drv_disp_module.c.
@@ -85,7 +84,8 @@ $(call per-object-cflags,$(PNL_OBJS),$(PNL_CFLAGS))
 RGN_CFLAGS := $(MHAL_SRC_CFLAGS) \
 	-I$(src)/$(RGN)/drv/inc -I$(src)/$(RGN)/drv/inc/linux \
 	-I$(src)/$(RGN)/drv/pub \
-	-I$(src)/$(RGN)/hal/infinity2m/inc
+	-I$(src)/$(RGN)/hal/infinity2m/inc \
+	-include $(src)/$(I2M_MHAL)/init/builtin.h
 RGN_OBJS := \
 	$(RGN)/drv/src/drv_cover.o \
 	$(RGN)/drv/src/drv_gop.o \
