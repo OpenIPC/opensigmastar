@@ -159,6 +159,7 @@ int IaaAec_Config(AEC_HANDLE handle, AudioAecConfig *aec_config)
     if (!aec || !aec_config)
     {
         ALGO_ERR("[AEC]The handle or aec_config is null!");
+        return AEC_FAILURE;
     }
     if ((unsigned int)aec_config->comfort_noise_enable > IAA_AEC_TRUE)
     {
