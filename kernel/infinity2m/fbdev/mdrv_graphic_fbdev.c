@@ -2301,7 +2301,7 @@ UPDATE_ATTR:
                 u32SrcStride = data.hwcursorAttr.stCursorImageInfo.u32Pitch * bpx;
                 for (i = 0; i < data.hwcursorAttr.stCursorImageInfo.u32Height; i++)
                 {
-                    if (copy_from_user(u8Dst, u8Src, u32SrcStride))
+                    if (copy_from_user(u8Dst, u8Src, min_t(u32, u32SrcStride, fbHwCursorInfo->stGwinInfo.u16Pitch)))
                     {
                         retval = -EFAULT;
                         goto UPDATE_CURSOR;
