@@ -24,6 +24,7 @@
     } while (0)
 
 extern void mi_gfx_init_gfx_callback(void);
+extern void mi_gfx_deinit_gfx_callback(void);
 
 static DEFINE_MUTEX(mutex);
 
@@ -238,6 +239,8 @@ static int __init EXTRA_MODULE_NAME__module_init(void)
 
 static void __exit EXTRA_MODULE_NAME__module_exit(void)
 {
+    mi_gfx_deinit_gfx_callback();
+    MI_GFX_IMPL_DeInit();
     proc_remove(debug_level_file);
     proc_remove(debug_file_file);
     proc_remove(debug_func_file);

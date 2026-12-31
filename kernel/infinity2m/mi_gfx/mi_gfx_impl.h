@@ -9,6 +9,8 @@ MI_S32 MI_GFX_IMPL_Open(void);
 
 MI_S32 MI_GFX_IMPL_Close(void);
 
+void MI_GFX_IMPL_DeInit(void);
+
 MI_S32 MI_GFX_IMPL_PendingDone(MI_U16 u16TargetFence);
 
 MI_S32 MI_GFX_IMPL_WaitAllDone(MI_BOOL bWaitAllDone, MI_U16 u16TargetFence, struct mutex *pstMutex);

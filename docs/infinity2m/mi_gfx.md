@@ -43,6 +43,10 @@ Worth fixing:
   90, 180 or 270 degrees, because it is not known where the hardware cuts them,
   and source rectangles and addresses, because the module does not know the size
   of the memory behind an address.
+- Module exit: the interrupt, the command queue, the mi_sys device and the
+  functions given to mi_sys stayed behind. Loading the module again, or reading
+  `/proc/interrupts`, stopped the kernel. **Fixed**: all is given back, however
+  often the module is still open.
 
 Harmless in practice, kept unless marked:
 

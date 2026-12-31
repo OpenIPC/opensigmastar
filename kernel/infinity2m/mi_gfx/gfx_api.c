@@ -198,3 +198,11 @@ void mi_gfx_init_gfx_callback(void)
     gfx_ops.mi_gfx_PendingDoneFunc = mi_gfx_PendingDone;
     mi_sys_Gfx_Ops_Callback(&gfx_ops);
 }
+
+void mi_gfx_deinit_gfx_callback(void)
+{
+    mi_sys_ModuleDevGfxOps_t gfx_ops;
+
+    memset(&gfx_ops, 0, sizeof(gfx_ops));
+    mi_sys_Gfx_Ops_Callback(&gfx_ops);
+}
