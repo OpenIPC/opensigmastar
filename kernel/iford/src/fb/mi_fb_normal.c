@@ -597,10 +597,10 @@ static MI_S32 _MI_FB_NORMAL_HalSetPalette(MI_U8 u8GopIdx, MI_FB_IMPL_Device_t *p
     else
     {
         MVar4 = pstDevice->stFixScreenInfo.u32Visual;
-        stMhalPaletteCfg.u8Idx = (MS_U8)u32Index;
         if (MVar4 == 3)
         {
             CamOsMemset(&stMhalPaletteCfg,0,5);
+            stMhalPaletteCfg.u8Idx = (MS_U8)u32Index;
             stMhalPaletteCfg.stEntry.u8A = (MS_U8)u16Transp;
             stMhalPaletteCfg.stEntry.u8R = (MS_U8)u16Red;
             stMhalPaletteCfg.stEntry.u8G = (MS_U8)u16Green;
@@ -630,6 +630,7 @@ static MI_S32 _MI_FB_NORMAL_HalSetPalette(MI_U8 u8GopIdx, MI_FB_IMPL_Device_t *p
             uVar7 = (u32)u16Green << (pstDevice->stVarScreenInfo.stBitFieldGreen.u32Offset & 0xff);
             uVar6 = (u32)u16Blue << (pstDevice->stVarScreenInfo.stBitFieldBlue.u32Offset & 0xff);
             CamOsMemset(&stMhalPaletteCfg,0,5);
+            stMhalPaletteCfg.u8Idx = (MS_U8)u32Index;
             stMhalPaletteCfg.stEntry.u8A = (MS_U8)uVar5;
             stMhalPaletteCfg.stEntry.u8R = (MS_U8)uVar8;
             stMhalPaletteCfg.stEntry.u8G = (MS_U8)uVar7;
