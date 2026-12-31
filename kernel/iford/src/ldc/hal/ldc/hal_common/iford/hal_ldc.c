@@ -516,7 +516,7 @@ static MI_U32 _HalLdcUpdateTileParaCfg(MI_U32 u32DevId, void *pAttr, void *pvCmd
     uVar3 = (u32)pstFrmAttr->u32TileBufAddr >> 4 | uVar2 << 0x1c;
     if (uVar3 == 0 && uVar2 >> 4 == 0)
     {
-        DBG_ERR(542, "Invalid buf addr [%x]\n", pstFrmAttr->u32TileBufAddr);
+        DBG_ERR(542, "Invalid buf addr [%x]\n", pstFrmAttr->u32MaskTblAddr);
         MVar1 = 6;
     }
     else

@@ -490,8 +490,7 @@ static mi_sys_TaskPrepareRes_e _MI_LDC_PASS_LdcOnPreProcessInputTask(struct MHAL
                     iVar9 = CamOsAtomicRead(&pstChnInfo->stAtomTask);
                     if (0 < iVar9)
                     {
-                        iVar9 = CamOsAtomicRead(&pstChnInfo->stAtomTask);
-                        DBG_KMSG(494, "riu mode atom %d drop task ", iVar9);
+                        DBG_KMSG(494, "riu mode atom %d drop task ", CamOsAtomicRead(&pstChnInfo->stAtomTask));
                         local_4c = E_MI_SYS_TASK_PREPARE_BUSY;
                         goto LAB_6000bd66;
                     }
@@ -1974,7 +1973,7 @@ static mi_sys_TaskStatus_e _MI_LDC_PASS_DisCheckOutputTaskStatus(struct MHAL_CMD
             pmVar9 = pstChnInfo->pstDisPool;
             pcVar5 = "dev:%d channel:%d will drop task status:%d(algo process fail,wr:%d rd:%d submit:%d)\n\n";
             v8 = E_MI_SYS_TASK_DROP;
-            DBG_WRN(2117, "dev:%d channel:%d will drop task status:%d(algo process fail,wr:%d rd:%d submit:%d)\n\n", v2, (u32)pstOutputTask->u16ChnId, MVar8, (u32)pstChnInfo->pstDisPool->s8WrSeqNum, (u32)pstChnInfo->pstDisPool->s8RdSeqNum, (u32)pstChnInfo->pstDisPool->s8SubmitNum);
+            DBG_WRN(2117, "dev:%d channel:%d will drop task status:%d(algo process fail,wr:%d rd:%d submit:%d)\n\n", v2, (u32)pstOutputTask->u16ChnId, MVar8, (u8)pstChnInfo->pstDisPool->s8WrSeqNum, (u8)pstChnInfo->pstDisPool->s8RdSeqNum, (u8)pstChnInfo->pstDisPool->s8SubmitNum);
         }
         else
         {

@@ -48,6 +48,7 @@ static MI_S32 _MI_LDC_DRV_BlitFill(MI_SYS_BufInfo_t *buf, RECT *pRect, MI_U32 u3
     {
         rect.u16X = 0;
         rect.u16Y = 0;
+        rect.u16Width = stSysFrame.u16Width;
         rect.u16Height = stSysFrame.u16Height;
     }
     else
@@ -55,9 +56,8 @@ static MI_S32 _MI_LDC_DRV_BlitFill(MI_SYS_BufInfo_t *buf, RECT *pRect, MI_U32 u3
         rect.u16Y = (MI_U16)pRect->top;
         rect.u16Height = (short)pRect->bottom - rect.u16Y;
         rect.u16X = (MI_U16)pRect->left;
-        stSysFrame.u16Width = (short)pRect->right - rect.u16X;
+        rect.u16Width = (short)pRect->right - rect.u16X;
     }
-    rect.u16Width = stSysFrame.u16Width;
     DBG_DEBUG(65, "BlitFill rect %d %d %d %d \n", (u32)rect.u16X, (u32)rect.u16Y, (u32)rect.u16Width, (u32)rect.u16Height);
     MVar1 = g_mi_sys_internal_apis.mi_sys_BufFillPa(&stSysFrame,u32ColorVal,&rect);
     return MVar1;
@@ -69,6 +69,7 @@ MI_S32 MI_LDC_DRV_FillBufNotReady(MI_COMMON_RgnsubHandle_t *pHandle, MI_SYS_BufI
     RECT rect;
     CLIPRGN rgnM;
     CLIPRGN rgnD;
+    PCLIPRECT pRect;
 
     rect.left = mi_common_RgnsubIsEmptyClipRgn(dirtyRGN);
     if (rect.left == 0)
@@ -81,8 +82,8 @@ MI_S32 MI_LDC_DRV_FillBufNotReady(MI_COMMON_RgnsubHandle_t *pHandle, MI_SYS_BufI
         mi_common_RgnsubAddClipRect(pHandle,&rgnM,&rect);
         mi_common_RgnsubSubtractRgn(pHandle,&rgnD,&rgnM,dirtyRGN);
         MVar1 = 0;
-        for (; rgnD.head != (PCLIPRECT)0x0; rgnD.head = (rgnD.head)->next)
-            MVar1 = _MI_LDC_DRV_BlitFill(buf,&(rgnD.head)->rc,u32ColorVal);
+        for (pRect = rgnD.head; pRect != NULL; pRect = pRect->next)
+            MVar1 = _MI_LDC_DRV_BlitFill(buf,&pRect->rc,u32ColorVal);
         mi_common_RgnsubEmptyClipRgn(pHandle,&rgnD);
         mi_common_RgnsubEmptyClipRgn(pHandle,&rgnM);
     }
