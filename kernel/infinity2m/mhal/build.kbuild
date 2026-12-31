@@ -5,17 +5,10 @@
 # SDK (docs/infinity2m/mhal-a.md). The encoders (venc) and audio (aio) have
 # their own lists.
 I2M_MHAL := infinity2m/mhal
--include $(src)/$(I2M_MHAL)/venc/build.kbuild
--include $(src)/$(I2M_MHAL)/aio/build.kbuild
+include $(src)/$(I2M_MHAL)/venc/build.kbuild
+include $(src)/$(I2M_MHAL)/aio/build.kbuild
 
-# Until both of those are there, the SDK's object supplies them: every global
-# the source objects also define is weak in it (scripts/weaken.sh), and its
-# __ksymtab does the exporting.
-I2M_MHAL_WHOLE := $(and $(I2M_MHAL_VENC_OBJS),$(I2M_MHAL_AIO_OBJS))
-MHAL_GLUE := mhal/infinity2m
-I2M_MHAL_EXPORT := $(if $(I2M_MHAL_WHOLE),,-include $(src)/$(MHAL_GLUE)/no_export.h)
-
-I2M_MHAL_CFLAGS := $(I2M_MHAL_EXPORT) \
+I2M_MHAL_CFLAGS := \
 	$(foreach d,cmdq imi_heap divp ge,-I$(src)/$(I2M_MHAL)/$(d)) -I$(src)/common \
 	-I$(SS)/include -I$(SS)/include/infinity2m \
 	-I$(SS)/cam_os_wrapper/pub -I$(SS)/cam_sysfs/pub
@@ -35,7 +28,7 @@ PNL := panel
 RGN := rgn
 
 MHAL_SRC_CFLAGS := \
-	$(I2M_MHAL_EXPORT) -I$(src)/$(I2M_MHAL)/imi_heap -I$(src)/common \
+	-I$(src)/$(I2M_MHAL)/imi_heap -I$(src)/common \
 	-I$(SS)/include -I$(SS)/include/infinity2m \
 	-I$(SS)/cam_os_wrapper/pub -I$(SS)/cam_sysfs/pub
 
@@ -106,16 +99,3 @@ MHAL_SRC_OBJS := $(I2M_MHAL_OBJS) $(DISP_OBJS) $(PNL_OBJS) $(RGN_OBJS) \
 
 obj-m += $(PREFIX)mhal.o
 $(PREFIX)mhal-y := $(I2M_MHAL)/init/mhal_module.o $(MHAL_SRC_OBJS)
-
-ifeq ($(I2M_MHAL_WHOLE),)
-$(PREFIX)mhal-y += obj/infinity2m/mhal-open.o
-
-quiet_cmd_weaken = WEAKEN  $@
-      cmd_weaken = $(CONFIG_SHELL) $(src)/../scripts/weaken.sh $(NM) \
-	"$(OBJCOPY) -R __param -R .rel__param -W IS_MHAL_SUPPORT_ES_CODEC" $< $@ $(filter-out $<,$(filter %.o,$^))
-$(obj)/obj/infinity2m/mhal-open.o: $(obj)/obj/infinity2m/mhal.o \
-		$(addprefix $(obj)/,$(MHAL_SRC_OBJS)) \
-		$(src)/../scripts/weaken.sh FORCE
-	$(call if_changed,weaken)
-targets += obj/infinity2m/mhal-open.o
-endif

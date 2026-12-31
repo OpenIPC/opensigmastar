@@ -4,6 +4,6 @@ I2M_MHAL_AIO := infinity2m/mhal/aio
 I2M_MHAL_AIO_OBJS := $(addprefix $(I2M_MHAL_AIO)/, \
 	drv_audio.o drv_audio_api_linux.o drv_audio_export.o mhal_audio.o \
 	hal_audio.o hal_audio_config.o hal_audio_os_api_linux.o hal_audio_reg.o)
-$(call per-object-cflags,$(I2M_MHAL_AIO_OBJS),$$(I2M_MHAL_EXPORT) \
+$(call per-object-cflags,$(I2M_MHAL_AIO_OBJS),\
 	-I$(src)/$(I2M_MHAL_AIO) -I$(SS)/include -I$(SS)/include/infinity2m \
 	-I$(SS)/cam_os_wrapper/pub -I$(SS)/cam_sysfs/pub -I$(SS)/cam_clkgen/pub)

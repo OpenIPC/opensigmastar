@@ -1,23 +1,8 @@
 # infinity2m (SSD201, SSD202D, SSR621Q)
 #
-# The NVR media stack (i2m NVR SDK, 2020-03), relinked for this kernel:
-# open_mhal.ko, open_mi_<mod>.ko and open_fbdev.ko are the SDK's mhal.ko,
-# mi_<mod>.ko and fbdev.ko, unchanged code turned into objects by
-# scripts/ko2obj.sh (kernel/obj/infinity2m/<mod>.o_shipped, which Kbuild
-# copies to <mod>.o, so "make clean" leaves them alone) and wrapped by
-# kernel/init/infinity2m/<mod>_init.c, so they carry this kernel's vermagic
-# and struct module. Load order: open_mhal, open_mi_common, open_mi_sys, then
-# the others (the SDK's .mods_depend), open_fbdev last.
-# open_mhal.ko also carries display, panel and regions from source (below).
-
-# KCOMPAT=1 builds the vendor modules for a newer kernel instead, as a study
-# (kernel/kcompat/, docs/kabi.md).
-ifneq ($(KCOMPAT),)
-include $(src)/kcompat/kcompat.kbuild
-else
-I2M_BLOBS := 
-$(foreach m,$(I2M_BLOBS),$(eval obj-m += $(PREFIX)$(m).o) \
-	$(eval $(PREFIX)$(m)-y := obj/infinity2m/$(m).o init/infinity2m/$(m)_init.o))
+# The media stack of the i2m NVR SDK (2020-03), all from source: one folder
+# and one build.kbuild per module in kernel/infinity2m/. Load order: open_mhal,
+# open_mi_common, open_mi_sys, then the others, open_fbdev last.
 
 SS := $(srctree)/drivers/sstar
 
@@ -25,8 +10,6 @@ SS := $(srctree)/drivers/sstar
 # (CFLAGS_<basename>.o): hdmitx and disp/panel/rgn bring different headers
 # under the same names and different forced includes.
 per-object-cflags = $(foreach o,$(1),$(eval CFLAGS_$(notdir $(o)) += $(2)))
-
-include $(src)/infinity2m/mi_vdec/build.kbuild
 
 # vendor code, built as released: its warnings are not ours to fix here
 ccflags-y += -w
@@ -88,6 +71,7 @@ include $(src)/infinity2m/mi_sys/build.kbuild
 include $(src)/infinity2m/mi_panel/build.kbuild
 include $(src)/infinity2m/fbdev/build.kbuild
 include $(src)/infinity2m/mi_disp/build.kbuild
+include $(src)/infinity2m/mi_vdec/build.kbuild
 include $(src)/infinity2m/mi_venc/build.kbuild
 include $(src)/infinity2m/mi_ipu/build.kbuild
 include $(src)/infinity2m/mhal/build.kbuild
@@ -95,4 +79,3 @@ include $(src)/infinity2m/mi_gfx/build.kbuild
 include $(src)/infinity2m/mi_divp/build.kbuild
 include $(src)/infinity2m/mi_ai/build.kbuild
 include $(src)/infinity2m/mi_ao/build.kbuild
-endif

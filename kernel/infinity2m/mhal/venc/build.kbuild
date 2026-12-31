@@ -7,7 +7,7 @@ I2M_MHAL_VENC_OBJS := $(addprefix $(I2M_MHAL_VENC)/, \
 	drv_jpe_clk.o drv_jpe_sys.o drv_jpe_proc.o drv_jpe_export.o \
 	drv_mfe_export.o drv_mhe_export.o mhal_jpe.o mhal_mfe.o mhal_mhe.o \
 	hal_jpe_ios.o hal_jpe_ops.o hal_math.o jpegenc_marker.o venc_drv_neon.o)
-$(call per-object-cflags,$(I2M_MHAL_VENC_OBJS),$$(I2M_MHAL_EXPORT) \
+$(call per-object-cflags,$(I2M_MHAL_VENC_OBJS),\
 	-I$(src)/$(I2M_MHAL_VENC) -I$(SS)/include -I$(SS)/include/infinity2m \
 	-I$(SS)/cam_os_wrapper/pub -I$(SS)/cam_sysfs/pub -I$(SS)/cam_clkgen/pub)
 $(call per-object-cflags,$(I2M_MHAL_VENC)/venc_drv_neon.o,-mfloat-abi=softfp -mfpu=neon -ffreestanding)

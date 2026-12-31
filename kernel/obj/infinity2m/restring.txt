@@ -1,8 +1,0 @@
-# Strings rewritten in the vendor objects here by scripts/restring.py, after
-# scripts/ko2obj.sh made them from the SDK's .ko (docs/infinity2m.md):
-#   <object> | <SDK string> | <string in the committed .o_shipped>
-#
-#
-# Left as it is: the default the module falls back to without its parameter,
-# "/config/fbdev.ini" in fbdev (default_config_path_file). OpenIPC firmware's
-# load_sigmastar always passes it.
