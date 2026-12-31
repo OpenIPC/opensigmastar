@@ -1,0 +1,6 @@
+WeNet runtime   Apache-2.0  github.com/wenet-e2e/wenet, commit fd0e7d6, runtime/core (LICENSE)
+kaldi/          Apache-2.0  the part of github.com/kaldi-asr/kaldi that WeNet carries (kaldi/COPYING);
+                            kaldi-error.h from commit 777f8c1, kaldi-error.cc from master
+openfst/        Apache-2.0  www.openfst.org, version 1.6.5 (openfst/COPYING, openfst/AUTHORS)
+
+Only the files the library needs. Changed files say so at the top.

@@ -41,7 +41,7 @@ $(foreach l,$(IFORD_AUDIO100),$(eval IFORD_WITH_$(l) := libaudio100_common libal
 iford_uses = $(filter-out $(2),$(sort $(notdir $(patsubst %/,%,$(dir $(shell grep -l $(1) $(foreach l,$(IFORD_LIBS),$(call iford_src,$(l)))))))))
 iford_needs = $(foreach l,$(1),$(eval IFORD_DEPS_$(l) += $(2)))
 
-all: $(IFORD_LIBS)
+all: $(IFORD_LIBS) libKWS_LINUX
 
 $(call iford_needs,$(filter-out libmi_sys libmi_common,$(filter libmi_% libcus3a,$(IFORD_LIBS))) $(IFORD_VISION),libmi_sys)
 $(call iford_needs,libOD_LINUX libVG_LINUX,libmi_ive)
@@ -138,3 +138,26 @@ $(OUT)/$(1).so: $(call iford_all,$(1)) $(IFORD_DEPS_$(1):%=$(OUT)/%.so) $(wildca
 .PHONY: $(1)
 endef
 $(foreach l,$(IFORD_LIBS),$(eval $(call iford_lib,$(l))))
+
+# Keyword spotting is a static library: the decoder of WeNet with the parts of Kaldi and OpenFst it uses
+IFORD_KWS := $(IFORD)/libKWS_LINUX
+IFORD_KWS_SRCS := $(foreach d,$(IFORD_KWS) $(IFORD)/libaudio100_common $(IFORD)/libalgo_log,$(wildcard $(d)/*.c $(d)/*.cc)) \
+	$(foreach d,decoder utils post_processor kaldi/* openfst/lib,$(wildcard $(IFORD_KWS)/wenet/$(d)/*.cc))
+IFORD_KWS_OBJS := $(patsubst $(IFORD)/%,$(OUT)/obj/%.o,$(IFORD_KWS_SRCS))
+IFORD_KWS_FLAGS := $(IFORD_CFLAGS) -O3 -ffp-contract=off -fmacro-prefix-map=$(IFORD_KWS)/wenet/= -I$(IFORD_KWS) \
+	$(addprefix -isystem $(IFORD_KWS)/wenet,/ /openfst /kaldi) -I$(IFORD)/libaudio100_common -I$(IFORD)/libalgo_log -I$(IFORD_INC) -I$(IFORD_INC)/ipu/iford
+$(IFORD_KWS_OBJS): IFORD_KWS_MODE := -fvisibility=hidden -DNDEBUG
+$(filter $(OUT)/obj/libKWS_LINUX/wenet/%,$(IFORD_KWS_OBJS)): IFORD_KWS_MODE += -w
+$(filter $(OUT)/obj/libKWS_LINUX/wenet/openfst/%,$(IFORD_KWS_OBJS)): IFORD_KWS_MODE := -w -fno-exceptions
+$(OUT)/obj/%.c.o: $(IFORD)/%.c
+	@mkdir -p $(@D)
+	$(CC) $(IFORD_KWS_FLAGS) $(IFORD_KWS_MODE) -MMD -c -o $@ $<
+$(OUT)/obj/%.cc.o: $(IFORD)/%.cc
+	@mkdir -p $(@D)
+	$(CROSS_COMPILE)g++ -std=gnu++17 $(IFORD_KWS_FLAGS) $(IFORD_KWS_MODE) -MMD -c -o $@ $<
+-include $(IFORD_KWS_OBJS:.o=.d)
+$(OUT)/libKWS_LINUX.a: $(IFORD_KWS_OBJS)
+	rm -f $@
+	$(CROSS_COMPILE)ar rcs $@ $^
+libKWS_LINUX: $(OUT)/libKWS_LINUX.a
+.PHONY: libKWS_LINUX
