@@ -185,6 +185,8 @@ MI_S32 MI_SYS_SetChnMMAConf(MI_ModuleId_e eModId, MI_U32 u32DevId, MI_U32 u32Chn
     stMmaConf.eModId = eModId;
     stMmaConf.u32DevId = u32DevId;
     stMmaConf.u32ChnId = u32ChnId;
+    if (pu8MMAHeapName == NULL || strlen(pu8MMAHeapName) >= sizeof(stMmaConf.u8MMAHeapName))
+        return MI_ERR_SYS_ILLEGAL_PARAM;
     memcpy(stMmaConf.u8MMAHeapName, pu8MMAHeapName, strlen(pu8MMAHeapName) + 1);
     s32Ret = MI_SYSCALL(MI_SYS_SET_CHN_MMA_CONF, &stMmaConf);
     return s32Ret;
