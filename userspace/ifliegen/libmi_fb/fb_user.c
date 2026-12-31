@@ -3,7 +3,7 @@
 #include "fb_ioctl.h"
 #include "mi_syscall.h"
 
-#ifndef _IOC_SIZE
+#if defined(CHIP_IFORD) && !defined(_IOC_SIZE)
 #define _IOC_SIZE(nr) (((nr) >> 16) & 0x3FFF)
 #endif
 
