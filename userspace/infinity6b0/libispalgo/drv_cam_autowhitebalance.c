@@ -775,7 +775,7 @@ MS_U32 pAWB_InitParameters(cam_awb_handle_t *handle)
     handle->IsStable = 0;
     handle->bEnableAvgRGB = MS_FALSE;
     handle->u2CaliLightNum = 0;
-    handle->bForceUpdate = MS_TRUE;
+    handle->bForceUpdate = MS_FALSE;
     handle->u4EffectTotalCount = 11520;
 
     memset(handle->u4ChkWpWeight, 0, sizeof(handle->u4ChkWpWeight));
