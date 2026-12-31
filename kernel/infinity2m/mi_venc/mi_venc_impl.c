@@ -2403,7 +2403,7 @@ static MI_S32 _MI_VENC_VerifyFps(MI_VENC_ChnAttr_t *pstAttr)
 
 static inline MI_U32 _MI_VENC_ChooseIP(MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr)
 {
-    MI_U32 u32DevId;
+    MI_U32 u32DevId = E_MI_VENC_DEV_ID_MAX;
     MI_U32 u32MbCurChn;
     MI_VENC_DevRes_t *apstDevRes[2] = {NULL, NULL};
     MI_VENC_Dev_e eDevType;
@@ -2995,7 +2995,10 @@ static inline MI_VENC_ChnRes_t *_MI_VENC_AllocChnResHandle(MI_VENC_CHN VeChn)
     if (_stModRes.pastChnRes[VeChn] == NULL)
     {
         _stModRes.pastChnRes[VeChn] = CamOsMemAlloc(sizeof(MI_VENC_ChnRes_t));
-        MI_VENC_BUG_ON(2997, !_stModRes.pastChnRes[VeChn]);
+        if (_stModRes.pastChnRes[VeChn] == NULL)
+        {
+            return NULL;
+        }
         memset(_stModRes.pastChnRes[VeChn], 0, sizeof(MI_VENC_ChnRes_t));
         CamOsTsemInit(&_stModRes.pastChnRes[VeChn]->semLock, 1);
         CamOsTsemInit(&_stModRes.pastChnRes[VeChn]->stPollSemlock, 1);
@@ -6603,7 +6606,7 @@ MI_S32 MI_VENC_IMPL_CreateChn(MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr)
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_DevRes_t *pstDevRes = NULL;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
-    MI_U32 u32DevId;
+    MI_U32 u32DevId = E_MI_VENC_DEV_ID_MAX;
     MI_VENC_Dev_e eDevType;
     MI_S32 u32DevChn;
 
@@ -6626,8 +6629,12 @@ MI_S32 MI_VENC_IMPL_CreateChn(MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr)
     }
 
     pstChnRes = _MI_VENC_AllocChnResHandle(VeChn);
+    if (!pstChnRes)
+    {
+        return MI_ERR_VENC_NOMEM;
+    }
     CamOsTsemDown(&pstChnRes->semLock);
-    if (pstChnRes && pstChnRes->bCreate)
+    if (pstChnRes->bCreate)
     {
         DBG_WRN(7338, "CH%2d is already created.\n", VeChn);
         CamOsTsemUp(&pstChnRes->semLock);
@@ -6687,7 +6694,8 @@ MI_S32 MI_VENC_IMPL_CreateChn(MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr)
     if (s32Ret != MI_SUCCESS)
     {
         DBG_ERR(7398, "CreateInstance failed for ch%d\n", VeChn);
-        CamOsTsemUp(&pstChnRes->semLock);
+        pstChnRes->hInst = NULL;
+        s32Ret = MI_ERR_VENC_NOTREADY;
         goto exit;
     }
 
@@ -6728,7 +6736,10 @@ MI_S32 MI_VENC_IMPL_CreateChn(MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr)
     if (s32Ret != MI_SUCCESS)
     {
         DBG_ERR(7443, "CH%2d Failed to config attr, err:%d\n", VeChn, s32Ret);
-        return MI_ERR_VENC_UNDEFINED;
+        if (MHAL_VENC_DestroyInstance(pstChnRes) != MI_SUCCESS)
+            DBG_ERR(7476, "Unable to destroy instance of ch%d\n", VeChn);
+        s32Ret = MI_ERR_VENC_UNDEFINED;
+        goto exit;
     }
 
     pstDevRes->u32MbRate += pstChnRes->u32MbRate;
@@ -6764,14 +6775,10 @@ MI_S32 MI_VENC_IMPL_CreateChn(MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr)
     return s32Ret;
 
 exit:
-    s32Ret = MHAL_VENC_DestroyInstance(pstChnRes);
-    if (s32Ret != MI_SUCCESS)
-        DBG_ERR(7476, "Unable to destroy instance %X\n", s32Ret);
-
-    CamOsTsemUp(&pstChnRes->semLock);
     pstDevRes->pastChnRes[u32DevChn] = NULL;
+    CamOsTsemUp(&pstChnRes->semLock);
     DBG_ERR(7481, "[NG] Create Encode Chn :%d err:%X\n", VeChn, s32Ret);
-    return MI_ERR_VENC_NOTREADY;
+    return s32Ret;
 }
 
 MI_S32 MI_VENC_IMPL_DestroyChn(MI_VENC_CHN VeChn)
