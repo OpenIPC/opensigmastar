@@ -31,7 +31,7 @@ static int address_ok(MI_PHY phys, const void *virt)
 
 static int size_ok(const MI_IVE_Image_t *image)
 {
-    return image->u16Width % ENGINE_ALIGN == 0 && image->u16Width <= ENGINE_MAX_SIZE
+    return image && image->u16Width % ENGINE_ALIGN == 0 && image->u16Width <= ENGINE_MAX_SIZE
            && image->u16Height >= ENGINE_MIN_HEIGHT && image->u16Height <= ENGINE_MAX_SIZE;
 }
 
@@ -91,6 +91,8 @@ MI_S32 MI_MVE_Filter(struct mve_handle *mve, MI_IVE_SrcImage_t *src, MI_IVE_DstI
 {
     if (!mve)
         return null_handle(__func__);
+    if (!src || !dst)
+        return MVE_ERR_ILLEGAL_PARAM;
     mve->immediate = instant;
     return mve_cpu_filter(mve, src, dst, ctrl);
 }
@@ -174,7 +176,7 @@ MI_S32 MI_MVE_OrdStatFilter(struct mve_handle *mve, MI_IVE_SrcImage_t *src, MI_I
         return null_handle(__func__);
     if (needs_pure(mve, src, dst))
         return MVE_ERR_NOT_SUPPORTED;
-    if (src->u16Width != dst->u16Width || src->u16Height != dst->u16Height)
+    if (!src || !dst || src->u16Width != dst->u16Width || src->u16Height != dst->u16Height)
         return MVE_ERR_ILLEGAL_PARAM;
     padding      = mve->padding;
     mve->padding = vector_padding(mve);
@@ -278,6 +280,8 @@ MI_S32 MI_MVE_Map(struct mve_handle *mve, MI_IVE_SrcImage_t *src, const MI_U8 *t
 {
     if (!mve)
         return null_handle(__func__);
+    if (!src || !dst)
+        return MVE_ERR_ILLEGAL_PARAM;
     return mve_cpu_map(mve, src, table, dst);
 }
 
@@ -286,6 +290,8 @@ MI_S32 MI_MVE_Integ(struct mve_handle *mve, MI_IVE_SrcImage_t *src, MI_IVE_DstIm
 {
     if (!mve)
         return null_handle(__func__);
+    if (!src || !dst)
+        return MVE_ERR_ILLEGAL_PARAM;
     return mve_cpu_integ(mve, src, dst, ctrl);
 }
 
@@ -295,6 +301,8 @@ MI_S32 MI_MVE_Hist(struct mve_handle *mve, MI_IVE_SrcImage_t *src, MI_IVE_DstMem
 
     if (!mve)
         return null_handle(__func__);
+    if (!src || !dst)
+        return MVE_ERR_ILLEGAL_PARAM;
 
     ret = mve_cpu_hist(mve, src, dst);
     return ret;
@@ -363,6 +371,8 @@ MI_S32 MI_MVE_NCC(struct mve_handle *mve, MI_IVE_SrcImage_t *src1, MI_IVE_SrcIma
 {
     if (!mve)
         return null_handle(__func__);
+    if (!src1 || !src2 || !dst)
+        return MVE_ERR_ILLEGAL_PARAM;
     return mve_cpu_ncc(mve, src1, src2, dst);
 }
 
@@ -371,6 +381,8 @@ MI_S32 MI_MVE_LBP(struct mve_handle *mve, MI_IVE_SrcImage_t *src1, MI_IVE_SrcIma
 {
     if (!mve)
         return null_handle(__func__);
+    if (!src1 || !dst || (!src2 && ctrl->chMode == E_MI_IVE_LBP_CHAL_MODE_U8C2))
+        return MVE_ERR_ILLEGAL_PARAM;
     return mve_cpu_lbp(mve, src1, src2, dst, ctrl);
 }
 
@@ -393,7 +405,7 @@ MI_S32 MI_MVE_AdpThresh(struct mve_handle *mve, MI_IVE_SrcImage_t *src, MI_IVE_S
 {
     if (!mve)
         return null_handle(__func__);
-    if (ctrl->u8RateThr < 1 || ctrl->u8RateThr > ADP_THRESH_MAX_RATE || !ctrl->u8ValueThr
+    if (ctrl->u8RateThr < 1 || ctrl->u8RateThr > ADP_THRESH_MAX_RATE || !ctrl->u8ValueThr || !src
         || !adp_thresh_half_ok(ctrl->u8HalfMaskx, src->u16Width) || !adp_thresh_half_ok(ctrl->u8HalfMasky, src->u16Height))
         return MVE_ERR_ILLEGAL_PARAM;
 
@@ -417,6 +429,8 @@ MI_S32 MI_MVE_AlphaBlending(struct mve_handle *mve, MI_IVE_SrcImage_t *src1, MI_
 {
     if (!mve)
         return null_handle(__func__);
+    if (!src1 || !src2 || !alpha || !dst)
+        return MVE_ERR_ILLEGAL_PARAM;
 
     return mve_cpu_alphablending(mve, src1, src2, alpha, dst);
 }
