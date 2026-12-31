@@ -3937,8 +3937,7 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
     if (s32MilliSec < 0 && s32MilliSec != -1)
     {
         DBG_ERR(6984, "Invalid paramter s32MilliSec!!!\n");
-        s32Ret = MI_AI_ERR_ILLEGAL_PARAM;
-        goto out;
+        return MI_AI_ERR_ILLEGAL_PARAM;
     }
     AI_CHN_LOCK(6990, AiDevId, AiChn);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
