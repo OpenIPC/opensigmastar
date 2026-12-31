@@ -1646,8 +1646,8 @@ static MI_S32 _MI_DISP_OnDumpOutPortAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u3
 static MI_S32 _MI_DISP_DebugGetScreenFrame(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     MI_S32 s32Ret = E_MI_ERR_FAILED;
-    MI_U8 u8DeviceId = 0;
-    MI_U8 u8LayerId = 0;
+    MI_DISP_DEV DispDev = 0;
+    MI_U32 u32LayerId = 0;
     char *FilePath = NULL;
     MI_DISP_VideoFrame_t stScreenVideoFrame;
     MI_U32 u32Size = 0;
@@ -1658,12 +1658,19 @@ static MI_S32 _MI_DISP_DebugGetScreenFrame(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 
         DBG_ERR(1789, "1.DeviceID 2.LAYERID 3.SCREEN FILE PATH\n");
         return s32Ret;
     }
-    u8DeviceId = simple_strtoul(argv[1], NULL, 10);
-    u8LayerId = simple_strtoul(argv[2], NULL, 10);
+    DispDev = simple_strtoul(argv[1], NULL, 10);
+    u32LayerId = simple_strtoul(argv[2], NULL, 10);
     FilePath = argv[3];
-    pstLayerRes = DISP_GET_LAYERRES(u8LayerId);
-    handle.OnPrintOut(handle, "DeviceID(%d), LayerID(%d), FilePath(%s)\r\n", u8DeviceId, u8LayerId, FilePath);
+    DISP_CHECK_DEVID(1794, DispDev);
+    DISP_CHECK_LAYERID(1795, u32LayerId);
+    pstLayerRes = DISP_GET_LAYERRES(u32LayerId);
+    handle.OnPrintOut(handle, "DeviceID(%d), LayerID(%d), FilePath(%s)\r\n", DispDev, u32LayerId, FilePath);
     u32Size = pstLayerRes->stVideoLayerAttr.stVidLayerSize.u16Width * pstLayerRes->stVideoLayerAttr.stVidLayerSize.u16Height * 2;
+    if (!u32Size)
+    {
+        DBG_ERR(1800, "Layer %d has no size\n", u32LayerId);
+        return s32Ret;
+    }
     stScreenVideoFrame.u32Width = pstLayerRes->stVideoLayerAttr.stVidLayerSize.u16Width;
     stScreenVideoFrame.u32Height = pstLayerRes->stVideoLayerAttr.stVidLayerSize.u16Height;
     stScreenVideoFrame.u32Size = u32Size;
@@ -1691,15 +1698,24 @@ static MI_S32 _MI_DISP_DebugGetScreenFrame(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 
         if (IS_ERR(pFile))
         {
             DBG_ERR(1833, "Create file:%s error.\n", FilePath);
-            return s32Ret;
+            goto EXIT;
         }
         tFs = get_fs();
         set_fs(KERNEL_DS);
         writeBytes = vfs_write(pFile, stScreenVideoFrame.pavirAddr, stScreenVideoFrame.u32Size, &pos);
         filp_close(pFile, NULL);
         set_fs(tFs);
+        if (writeBytes != u32Size)
+        {
+            DBG_ERR(1843, "Write file:%s error.\n", FilePath);
+            goto EXIT;
+        }
     }
     s32Ret = MI_SUCCESS;
+
+EXIT:
+    mi_sys_UnVmap(stScreenVideoFrame.pavirAddr);
+    mi_sys_MMA_Free(stScreenVideoFrame.aphyAddr);
     return s32Ret;
 }
 
@@ -1795,26 +1811,25 @@ static MI_S32 _MI_DISP_DebugSetCsc(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId
 static MI_S32 _MI_DISP_DebugSetColorTempInfo(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     MI_S32 s32Ret = E_MI_ERR_FAILED;
-    MI_U8 u8DevId = 0;
+    MI_DISP_DEV DispDev = 0;
     MI_DISP_ColorTemperature_t stColortTempInfo;
 
     memset(&stColortTempInfo, 0, sizeof(MI_DISP_ColorTemperature_t));
     MI_SYS_BUG_ON(1973, handle.OnPrintOut == NULL);
     if (argc >= 8)
     {
-        u8DevId = simple_strtoul(argv[1], NULL, 10);
-        DISP_CHECK_DEVID(1978, u8DevId);
+        DispDev = simple_strtoul(argv[1], NULL, 10);
+        DISP_CHECK_DEVID(1978, DispDev);
         stColortTempInfo.u16BlueOffset = simple_strtoul(argv[2], NULL, 10);
         stColortTempInfo.u16GreenOffset = simple_strtoul(argv[3], NULL, 10);
         stColortTempInfo.u16RedOffset = simple_strtoul(argv[4], NULL, 10);
         stColortTempInfo.u16BlueColor = simple_strtoul(argv[5], NULL, 10);
         stColortTempInfo.u16GreenColor = simple_strtoul(argv[6], NULL, 10);
         stColortTempInfo.u16RedColor = simple_strtoul(argv[7], NULL, 10);
-        handle.OnPrintOut(handle, "Dev %d, BGR offset(%d,%d,%d), BGR Color(%d,%d,%d)!!!\n", u8DevId,
+        handle.OnPrintOut(handle, "Dev %d, BGR offset(%d,%d,%d), BGR Color(%d,%d,%d)!!!\n", DispDev,
                           stColortTempInfo.u16BlueOffset, stColortTempInfo.u16GreenOffset, stColortTempInfo.u16RedOffset,
                           stColortTempInfo.u16BlueColor, stColortTempInfo.u16GreenColor, stColortTempInfo.u16RedColor);
-        MI_DISP_IMPL_DeviceSetColorTempeture(u8DevId, &stColortTempInfo);
-        s32Ret = MI_SUCCESS;
+        s32Ret = MI_DISP_IMPL_DeviceSetColorTempeture(DispDev, &stColortTempInfo);
     }
     else
     {
@@ -1838,6 +1853,7 @@ static MI_S32 _MI_DISP_DebugSetBgColor(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32D
     }
     DispDev = simple_strtoul(argv[1], NULL, 10);
     u32BgColor = simple_strtoul(argv[2], NULL, 10);
+    DISP_CHECK_DEVID(2016, DispDev);
     pstDevRes = DISP_GET_DEVRES(DispDev);
     if (MHAL_DISP_DeviceSetBackGroundColor(pstDevRes->pstDevObj, u32BgColor) != TRUE)
     {
@@ -1852,26 +1868,26 @@ static MI_S32 _MI_DISP_DebugSetBgColor(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32D
 static MI_S32 _MI_DISP_DebugStopGetInBuff(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     MI_S32 s32Ret = E_MI_ERR_FAILED;
-    MI_U8 u8LayerId = 0;
-    MI_U8 u8PortId = 0;
+    MI_U32 u32LayerId = 0;
+    MI_U32 u32PortId = 0;
     MI_DISP_PortRes_t *pstPortRes = NULL;
 
     MI_SYS_BUG_ON(2037, handle.OnPrintOut == NULL);
     if (argc >= 4)
     {
-        u8LayerId = simple_strtoul(argv[1], NULL, 10);
-        u8PortId = simple_strtoul(argv[2], NULL, 10);
-        DISP_CHECK_LAYERID(2042, u8LayerId);
-        DISP_CHECK_PORTID(2043, u8PortId);
-        pstPortRes = DISP_GET_PORTRES(u8LayerId, u8PortId);
+        u32LayerId = simple_strtoul(argv[1], NULL, 10);
+        u32PortId = simple_strtoul(argv[2], NULL, 10);
+        DISP_CHECK_LAYERID(2042, u32LayerId);
+        DISP_CHECK_PORTID(2043, u32PortId);
+        pstPortRes = DISP_GET_PORTRES(u32LayerId, u32PortId);
         if (!strcmp(argv[3], "ON") && pstPortRes->bStopGetInBuf == FALSE)
         {
-            handle.OnPrintOut(handle, "layerid:%d portid:%d bStopGetInBuf:%d\n", u8LayerId, u8PortId, pstPortRes->bStopGetInBuf);
+            handle.OnPrintOut(handle, "layerid:%d portid:%d bStopGetInBuf:%d\n", u32LayerId, u32PortId, pstPortRes->bStopGetInBuf);
             pstPortRes->bStopGetInBuf = TRUE;
         }
         if (!strcmp(argv[3], "OFF") && pstPortRes->bStopGetInBuf == TRUE)
         {
-            handle.OnPrintOut(handle, "layerid:%d portid:%d bStopGetInBuf:%d\n", u8LayerId, u8PortId, pstPortRes->bStopGetInBuf);
+            handle.OnPrintOut(handle, "layerid:%d portid:%d bStopGetInBuf:%d\n", u32LayerId, u32PortId, pstPortRes->bStopGetInBuf);
             pstPortRes->bStopGetInBuf = FALSE;
         }
         s32Ret = MI_SUCCESS;
@@ -1899,19 +1915,19 @@ static void _MI_DISP_CheckFramePts(MI_SYS_BufInfo_t *pstBufInfo, MI_U8 LayerID, 
 static MI_S32 _MI_DISP_DebugCheckFramePts(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     MI_S32 s32Ret = E_MI_ERR_FAILED;
-    MI_U8 u8LayerID = 0;
-    MI_U8 u8PortID = 0;
+    MI_U32 u32LayerId = 0;
+    MI_U32 u32PortId = 0;
     stDispCheckFramePts_t *pstCheckFramePts = NULL;
     MI_DISP_PortRes_t *pstPortRes = NULL;
 
     MI_SYS_BUG_ON(2090, handle.OnPrintOut == NULL);
     if (argc >= 4)
     {
-        u8LayerID = simple_strtoul(argv[1], NULL, 10);
-        u8PortID = simple_strtoul(argv[2], NULL, 10);
-        DISP_CHECK_LAYERID(2096, u8LayerID);
-        DISP_CHECK_PORTID(2097, u8PortID);
-        pstPortRes = DISP_GET_PORTRES(u8LayerID, u8PortID);
+        u32LayerId = simple_strtoul(argv[1], NULL, 10);
+        u32PortId = simple_strtoul(argv[2], NULL, 10);
+        DISP_CHECK_LAYERID(2096, u32LayerId);
+        DISP_CHECK_PORTID(2097, u32PortId);
+        pstPortRes = DISP_GET_PORTRES(u32LayerId, u32PortId);
         if (pstPortRes->bEnable != TRUE)
         {
             return E_MI_ERR_FAILED;
@@ -1921,12 +1937,12 @@ static MI_S32 _MI_DISP_DebugCheckFramePts(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u
         {
             pstCheckFramePts->u32CheckFramePtsBufCnt = 0;
             pstCheckFramePts->bCheckFramePts = TRUE;
-            handle.OnPrintOut(handle, "LayerID %d PortID %d bCheckFramePts %d \r\n", u8LayerID, u8PortID, pstCheckFramePts->bCheckFramePts);
+            handle.OnPrintOut(handle, "LayerID %d PortID %d bCheckFramePts %d \r\n", u32LayerId, u32PortId, pstCheckFramePts->bCheckFramePts);
         }
         else if (!strcmp(argv[3], "OFF") && pstCheckFramePts->bCheckFramePts == TRUE)
         {
             pstCheckFramePts->bCheckFramePts = FALSE;
-            handle.OnPrintOut(handle, "LayerID %d PortID %d bCheckFramePts %d \r\n", u8LayerID, u8PortID, pstCheckFramePts->bCheckFramePts);
+            handle.OnPrintOut(handle, "LayerID %d PortID %d bCheckFramePts %d \r\n", u32LayerId, u32PortId, pstCheckFramePts->bCheckFramePts);
         }
         s32Ret = MI_SUCCESS;
     }
@@ -1991,18 +2007,18 @@ EXIT:
 static MI_S32 _MI_DISP_DebugDumpFrame(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     MI_S32 s32Ret = E_MI_ERR_FAILED;
-    MI_U8 u8LayerId = 0;
-    MI_U8 u8PortId = 0;
+    MI_U32 u32LayerId = 0;
+    MI_U32 u32PortId = 0;
     MI_DISP_PortRes_t *pstPortRes = NULL;
 
     MI_SYS_BUG_ON(2191, handle.OnPrintOut == NULL);
     if (argc >= 4)
     {
-        u8LayerId = simple_strtoul(argv[1], NULL, 10);
-        u8PortId = simple_strtoul(argv[2], NULL, 10);
-        DISP_CHECK_LAYERID(2199, u8LayerId);
-        DISP_CHECK_PORTID(2200, u8PortId);
-        pstPortRes = DISP_GET_PORTRES(u8LayerId, u8PortId);
+        u32LayerId = simple_strtoul(argv[1], NULL, 10);
+        u32PortId = simple_strtoul(argv[2], NULL, 10);
+        DISP_CHECK_LAYERID(2199, u32LayerId);
+        DISP_CHECK_PORTID(2200, u32PortId);
+        pstPortRes = DISP_GET_PORTRES(u32LayerId, u32PortId);
         if (strlen(argv[3]) >= sizeof(pstPortRes->pu8DumpFramePath))
         {
             handle.OnPrintOut(handle, "The path is too long, at most %d characters.\n", sizeof(pstPortRes->pu8DumpFramePath) - 1);
@@ -2010,7 +2026,7 @@ static MI_S32 _MI_DISP_DebugDumpFrame(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32De
         }
         strcpy(pstPortRes->pu8DumpFramePath, argv[3]);
         pstPortRes->bDumpFrame = TRUE;
-        handle.OnPrintOut(handle, "dumpframe layerid:%d portid:%d\n", u8LayerId, u8PortId);
+        handle.OnPrintOut(handle, "dumpframe layerid:%d portid:%d\n", u32LayerId, u32PortId);
         s32Ret = MI_SUCCESS;
     }
     else
@@ -2023,14 +2039,14 @@ static MI_S32 _MI_DISP_DebugDumpFrame(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32De
 static MI_S32 _MI_DISP_DebugSetRotateMode(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     MI_S32 s32Ret = E_MI_ERR_FAILED;
-    MI_U8 u8LayerId = 0;
+    MI_U32 u32LayerId = 0;
     MI_DISP_RotateConfig_t stRotateConfig;
 
     MI_SYS_BUG_ON(2221, handle.OnPrintOut == NULL);
     if (argc >= 3)
     {
-        u8LayerId = simple_strtoul(argv[1], NULL, 10);
-        DISP_CHECK_LAYERID(2225, u8LayerId);
+        u32LayerId = simple_strtoul(argv[1], NULL, 10);
+        DISP_CHECK_LAYERID(2225, u32LayerId);
         switch (simple_strtoul(argv[2], NULL, 10))
         {
             case 0:
@@ -2046,13 +2062,13 @@ static MI_S32 _MI_DISP_DebugSetRotateMode(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u
                 stRotateConfig.eRotateMode = E_MI_DISP_ROTATE_NONE;
                 break;
         }
-        if (MI_DISP_IMPL_SetVideoLayerRotateMode(u8LayerId, &stRotateConfig) != MI_SUCCESS)
+        if (MI_DISP_IMPL_SetVideoLayerRotateMode(u32LayerId, &stRotateConfig) != MI_SUCCESS)
         {
-            handle.OnPrintOut(handle, "layer:%d setrotatemode failed\n", u8LayerId);
+            handle.OnPrintOut(handle, "layer:%d setrotatemode failed\n", u32LayerId);
         }
         else
         {
-            handle.OnPrintOut(handle, "layer:%d setrotatemode:%d\n", u8LayerId, stRotateConfig.eRotateMode);
+            handle.OnPrintOut(handle, "layer:%d setrotatemode:%d\n", u32LayerId, stRotateConfig.eRotateMode);
             s32Ret = MI_SUCCESS;
         }
     }
@@ -2066,28 +2082,28 @@ static MI_S32 _MI_DISP_DebugSetRotateMode(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u
 static MI_S32 _MI_DISP_DebugSetInputPortCrop(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     MI_S32 s32Ret = E_MI_ERR_FAILED;
-    MI_U8 u8LayerId = 0;
-    MI_U8 u8PortId = 0;
+    MI_U32 u32LayerId = 0;
+    MI_U32 u32PortId = 0;
     MI_DISP_VidWinRect_t stCropWin;
 
     MI_SYS_BUG_ON(2266, handle.OnPrintOut == NULL);
     if (argc >= 7)
     {
-        u8LayerId = simple_strtoul(argv[1], NULL, 10);
-        u8PortId = simple_strtoul(argv[2], NULL, 10);
-        DISP_CHECK_LAYERID(2271, u8LayerId);
-        DISP_CHECK_PORTID(2272, u8PortId);
+        u32LayerId = simple_strtoul(argv[1], NULL, 10);
+        u32PortId = simple_strtoul(argv[2], NULL, 10);
+        DISP_CHECK_LAYERID(2271, u32LayerId);
+        DISP_CHECK_PORTID(2272, u32PortId);
         stCropWin.u16X = simple_strtoul(argv[3], NULL, 10);
         stCropWin.u16Y = simple_strtoul(argv[4], NULL, 10);
         stCropWin.u16Width = simple_strtoul(argv[5], NULL, 10);
         stCropWin.u16Height = simple_strtoul(argv[6], NULL, 10);
-        if (MI_DISP_IMPL_SetZoomInWindow(u8LayerId, u8PortId, &stCropWin) != MI_SUCCESS)
+        if (MI_DISP_IMPL_SetZoomInWindow(u32LayerId, u32PortId, &stCropWin) != MI_SUCCESS)
         {
-            handle.OnPrintOut(handle, "layer:%d port:%d setcropwin failed\n", u8LayerId, u8PortId);
+            handle.OnPrintOut(handle, "layer:%d port:%d setcropwin failed\n", u32LayerId, u32PortId);
         }
         else
         {
-            handle.OnPrintOut(handle, "layer:%d port:%d setcropwin:(%d,%d,%d,%d)\n", u8LayerId, u8PortId, stCropWin.u16X, stCropWin.u16Y, stCropWin.u16Width, stCropWin.u16Height);
+            handle.OnPrintOut(handle, "layer:%d port:%d setcropwin:(%d,%d,%d,%d)\n", u32LayerId, u32PortId, stCropWin.u16X, stCropWin.u16Y, stCropWin.u16Width, stCropWin.u16Height);
             s32Ret = MI_SUCCESS;
         }
     }
@@ -2101,18 +2117,17 @@ static MI_S32 _MI_DISP_DebugSetInputPortCrop(MI_SYS_DEBUG_HANDLE_t handle, MI_U3
 static MI_S32 _MI_DISP_DebugHideInputPort(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     MI_S32 s32Ret = E_MI_ERR_FAILED;
-    MI_U8 u8LayerId = 0;
-    MI_U8 u8PortId = 0;
+    MI_U32 u32LayerId = 0;
+    MI_U32 u32PortId = 0;
 
     MI_SYS_BUG_ON(2302, handle.OnPrintOut == NULL);
     if (argc >= 3)
     {
-        u8LayerId = simple_strtoul(argv[1], NULL, 10);
-        u8PortId = simple_strtoul(argv[2], NULL, 10);
-        DISP_CHECK_LAYERID(2307, u8LayerId);
-        DISP_CHECK_PORTID(2308, u8PortId);
-        MI_DISP_IMPL_HideInputPort(u8LayerId, u8PortId);
-        s32Ret = MI_SUCCESS;
+        u32LayerId = simple_strtoul(argv[1], NULL, 10);
+        u32PortId = simple_strtoul(argv[2], NULL, 10);
+        DISP_CHECK_LAYERID(2307, u32LayerId);
+        DISP_CHECK_PORTID(2308, u32PortId);
+        s32Ret = MI_DISP_IMPL_HideInputPort(u32LayerId, u32PortId);
     }
     else
     {
@@ -2124,18 +2139,17 @@ static MI_S32 _MI_DISP_DebugHideInputPort(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u
 static MI_S32 _MI_DISP_DebugShowInputPort(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     MI_S32 s32Ret = E_MI_ERR_FAILED;
-    MI_U8 u8LayerId = 0;
-    MI_U8 u8PortId = 0;
+    MI_U32 u32LayerId = 0;
+    MI_U32 u32PortId = 0;
 
     MI_SYS_BUG_ON(2328, handle.OnPrintOut == NULL);
     if (argc >= 3)
     {
-        u8LayerId = simple_strtoul(argv[1], NULL, 10);
-        u8PortId = simple_strtoul(argv[2], NULL, 10);
-        DISP_CHECK_LAYERID(2333, u8LayerId);
-        DISP_CHECK_PORTID(2334, u8PortId);
-        MI_DISP_IMPL_ShowInputPort(u8LayerId, u8PortId);
-        s32Ret = MI_SUCCESS;
+        u32LayerId = simple_strtoul(argv[1], NULL, 10);
+        u32PortId = simple_strtoul(argv[2], NULL, 10);
+        DISP_CHECK_LAYERID(2333, u32LayerId);
+        DISP_CHECK_PORTID(2334, u32PortId);
+        s32Ret = MI_DISP_IMPL_ShowInputPort(u32LayerId, u32PortId);
     }
     else
     {
@@ -2146,18 +2160,17 @@ static MI_S32 _MI_DISP_DebugShowInputPort(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u
 static MI_S32 _MI_DISP_DebugPauseInputPort(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     MI_S32 s32Ret = E_MI_ERR_FAILED;
-    MI_U8 u8LayerId = 0;
-    MI_U8 u8PortId = 0;
+    MI_U32 u32LayerId = 0;
+    MI_U32 u32PortId = 0;
 
     MI_SYS_BUG_ON(2354, handle.OnPrintOut == NULL);
     if (argc >= 3)
     {
-        u8LayerId = simple_strtoul(argv[1], NULL, 10);
-        u8PortId = simple_strtoul(argv[2], NULL, 10);
-        DISP_CHECK_LAYERID(2359, u8LayerId);
-        DISP_CHECK_PORTID(2360, u8PortId);
-        MI_DISP_IMPL_PauseInputPort(u8LayerId, u8PortId);
-        s32Ret = MI_SUCCESS;
+        u32LayerId = simple_strtoul(argv[1], NULL, 10);
+        u32PortId = simple_strtoul(argv[2], NULL, 10);
+        DISP_CHECK_LAYERID(2359, u32LayerId);
+        DISP_CHECK_PORTID(2360, u32PortId);
+        s32Ret = MI_DISP_IMPL_PauseInputPort(u32LayerId, u32PortId);
     }
     else
     {
@@ -2169,18 +2182,17 @@ static MI_S32 _MI_DISP_DebugPauseInputPort(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 
 static MI_S32 _MI_DISP_DebugResumeInputPort(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     MI_S32 s32Ret = E_MI_ERR_FAILED;
-    MI_U8 u8LayerId = 0;
-    MI_U8 u8PortId = 0;
+    MI_U32 u32LayerId = 0;
+    MI_U32 u32PortId = 0;
 
     MI_SYS_BUG_ON(2380, handle.OnPrintOut == NULL);
     if (argc >= 3)
     {
-        u8LayerId = simple_strtoul(argv[1], NULL, 10);
-        u8PortId = simple_strtoul(argv[2], NULL, 10);
-        DISP_CHECK_LAYERID(2385, u8LayerId);
-        DISP_CHECK_PORTID(2386, u8PortId);
-        MI_DISP_IMPL_ResumeInputPort(u8LayerId, u8PortId);
-        s32Ret = MI_SUCCESS;
+        u32LayerId = simple_strtoul(argv[1], NULL, 10);
+        u32PortId = simple_strtoul(argv[2], NULL, 10);
+        DISP_CHECK_LAYERID(2385, u32LayerId);
+        DISP_CHECK_PORTID(2386, u32PortId);
+        s32Ret = MI_DISP_IMPL_ResumeInputPort(u32LayerId, u32PortId);
     }
     else
     {
@@ -2192,18 +2204,17 @@ static MI_S32 _MI_DISP_DebugResumeInputPort(MI_SYS_DEBUG_HANDLE_t handle, MI_U32
 static MI_S32 _MI_DISP_DebugStepInputPort(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     MI_S32 s32Ret = E_MI_ERR_FAILED;
-    MI_U8 u8LayerId = 0;
-    MI_U8 u8PortId = 0;
+    MI_U32 u32LayerId = 0;
+    MI_U32 u32PortId = 0;
 
     MI_SYS_BUG_ON(2406, handle.OnPrintOut == NULL);
     if (argc >= 3)
     {
-        u8LayerId = simple_strtoul(argv[1], NULL, 10);
-        u8PortId = simple_strtoul(argv[2], NULL, 10);
-        DISP_CHECK_LAYERID(2411, u8LayerId);
-        DISP_CHECK_PORTID(2412, u8PortId);
-        MI_DISP_IMPL_StepInputPort(u8LayerId, u8PortId);
-        s32Ret = MI_SUCCESS;
+        u32LayerId = simple_strtoul(argv[1], NULL, 10);
+        u32PortId = simple_strtoul(argv[2], NULL, 10);
+        DISP_CHECK_LAYERID(2411, u32LayerId);
+        DISP_CHECK_PORTID(2412, u32PortId);
+        s32Ret = MI_DISP_IMPL_StepInputPort(u32LayerId, u32PortId);
     }
     else
     {
@@ -2215,19 +2226,18 @@ static MI_S32 _MI_DISP_DebugStepInputPort(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u
 static MI_S32 _MI_DISP_DebugClearInputPort(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     MI_S32 s32Ret = E_MI_ERR_FAILED;
-    MI_U8 u8LayerId = 0;
-    MI_U8 u8PortId = 0;
+    MI_U32 u32LayerId = 0;
+    MI_U32 u32PortId = 0;
 
     MI_SYS_BUG_ON(2433, handle.OnPrintOut == NULL);
     if (argc >= 3)
     {
-        u8LayerId = simple_strtoul(argv[1], NULL, 10);
-        u8PortId = simple_strtoul(argv[2], NULL, 10);
-        DISP_CHECK_LAYERID(2438, u8LayerId);
-        DISP_CHECK_PORTID(2439, u8PortId);
-        handle.OnPrintOut(handle, "clear buff layerid:%d portid:%d\n", u8LayerId, u8PortId);
-        MI_DISP_IMPL_ClearInputPortBuffer(u8LayerId, u8PortId);
-        s32Ret = MI_SUCCESS;
+        u32LayerId = simple_strtoul(argv[1], NULL, 10);
+        u32PortId = simple_strtoul(argv[2], NULL, 10);
+        DISP_CHECK_LAYERID(2438, u32LayerId);
+        DISP_CHECK_PORTID(2439, u32PortId);
+        handle.OnPrintOut(handle, "clear buff layerid:%d portid:%d\n", u32LayerId, u32PortId);
+        s32Ret = MI_DISP_IMPL_ClearInputPortBuffer(u32LayerId, u32PortId);
     }
     else
     {

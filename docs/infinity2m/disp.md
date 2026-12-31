@@ -87,6 +87,10 @@ kept, see below.
 | `_MI_DISP_DumpFrame` | The file stayed open after an error; the address of a removed mapping stayed in the picture's description | full disk, unknown format; every dump | QEMU: the full disk could not be unmounted, now it can; same files. The address: by reading |
 | `_MI_DISP_EnqueueInputTask` | A step was used up although the picture was put back for later | `MI_DISP_StepInputPort` | QEMU: with the scripted 60 steps, several runs each: up to 4 steps a run showed nothing (more on a busy computer), now every step of 840 shows exactly one picture |
 | `_MI_DISP_EnqueueInputTask` | A picture that was dropped because the port could not be switched on stayed the port's next picture, and all later ones waited for it | failure of the display HAL | by reading |
+| `/proc` commands `getcapframe`, `bgcolor` | The layer or device number was not checked: NULL pointer | `echo getcapframe 0 2 /tmp/a`, `echo bgcolor 1 0` | QEMU: both crashed, an error now |
+| `/proc` command `getcapframe` | The buffer was never given back, and a failed write was reported as success | every call, also with a path that cannot be opened | QEMU: after 39 calls at 1080p no memory was left, now 100 of 100 work; an error now on a full disk |
+| all `/proc` commands with a layer or port number | The number was cut to 8 bits before the check: 256 was taken for 0 | `echo hide 256 256` | QEMU: hid port 0 of layer 0, an error now |
+| `/proc` commands `hide`, `show`, `pause`, `resume`, `step`, `clear`, `colortemp` | The result was thrown away, a command that failed reported success | `echo hide 0 5` with port 5 disabled | QEMU: success, an error now |
 
 `mi_panel`:
 
@@ -147,8 +151,8 @@ checks for empty entries, see [sys.md](sys.md).
 - `GetOutputTiming` always reports the HDMI timing. `GetScreenFrame` and
   `ReleaseScreenFrame` always fail: they were never written. 1080I60, 480i60,
   576i50 and 960H NTSC have no hardware timing.
-- `/proc` command `getcapframe` writes a buffer that was never filled and does
-  not free it (root only).
+- `/proc` command `getcapframe` writes a buffer that was never filled (root
+  only).
 - `DeInit` removes MMU client 0x2a twice and 0x2b never.
 - `_MI_DISP_EnqueueInputTask` drops a picture that comes when the port was
   disabled and enabled again and its old picture is not given back yet. This is
