@@ -641,11 +641,7 @@ MI_S32 MI_VENC_ReleaseStream(MI_VENC_CHN VeChn, MI_VENC_Stream_t *pstStream)
     {
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    if (pstStream->hMiSys == 0)
-    {
-        return MI_ERR_VENC_NULL_PTR;
-    }
-    if (pstStream == NULL)
+    if (pstStream == NULL || pstStream->hMiSys == 0)
     {
         return MI_ERR_VENC_NULL_PTR;
     }
@@ -669,6 +665,11 @@ MI_S32 MI_VENC_ReleaseStream(MI_VENC_CHN VeChn, MI_VENC_Stream_t *pstStream)
         {
             CamOsMutexUnlock(&_astUsrChnInfo[VeChn].stMutex);
             return s32Ret;
+        }
+        /* MI_VENC_GetStream stopped here too */
+        if (pstStream->pstPack != NULL && pstStream->pstPack[u32PackIdx].bFrameEnd != 0)
+        {
+            break;
         }
     }
     pstStream->hMiSys = 0;
