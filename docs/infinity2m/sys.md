@@ -133,6 +133,8 @@ before `MI_DEVICE_Register()`:
 | `SetChnOutputPortDepth`, `GetChnOutputPortDepth`, `GetPollData` | the same for the depth and the poll handle of an output port | QEMU (`GetPollData`), the others by reading |
 | `mi_sys_mma_allocator_free_allocation`, `mi_sys_buf_mgr_user_map` | a program's mapping of a buffer that somebody else gave back stayed in the table and was taken for the mapping of the next buffer: `BUG` 1451, or the wrong memory | QEMU |
 | `mi_sys_inferenceGraph.c` | reading the graph took the two graph locks in the other order than the worker | reading |
+| text written to a file in `/proc/mi_modules` | lengths, numbers and addresses in it were taken as they came | QEMU, see "Text written to a proc file" |
+| `_MI_SYS_IMPL_Proc_RemoveDev` | with two buffer dumps running on a device only one was told to stop when the device was closed: the close waited for ever | QEMU |
 
 The emulator used for the tests treats 8 bit surfaces of mi_gfx as 16 bit ones;
 the padding test ran with that corrected.
@@ -190,6 +192,47 @@ not be made, 40 times: the next device starts, no proc entry stays.
 A mapping that a program still has when its buffer is freed by somebody else
 stays readable until the program unmaps it or ends; it no longer stands for
 another buffer.
+
+### Text written to a proc file
+
+Every write handler of mi_sys and mi_common was gone through. "Stops" means that
+SigmaStar's module, and this one before the change, stopped the kernel with it.
+Only `mi_log_info` can be written by every user (mode 0666), the rest needs root.
+
+| File below `/proc/mi_modules` | Text | Before | Now |
+|---|---|---|---|
+| `mi_log_info` | 128 bytes or more without a line end | stops: written behind the buffer on the stack | the first 128 bytes count, as before |
+| | empty | one byte before the buffer was read | "string is unkown" |
+| | level above 8 | written to the module, no name in the list (index behind the table) | "invalid value" |
+| | reading it | the level file was opened for writing only, the list showed `208((null))` | shows the level |
+| `common/memory_info` | no line end | stops: went on behind the text | the end of the text ends it |
+| | a right line, with the shell | returned 7, so the shell wrote the rest once more and `total` became the end of its own digits | returns the length |
+| | more than 24 map entries, a word that is no number | taken; anything, or an index behind the table, later | `EINVAL` |
+| `common/mmap_info` | name of 32 bytes or more | stops | the first 31 count |
+| | fewer than 8 numbers | the rest was whatever lay on the stack | 0 |
+| | a read shorter than the line, or with a longer buffer | written behind the buffer; old kernel memory handed out | cut; zeros |
+| `common/config_info` | an offset or length behind the 441896 bytes | read and written there | a read ends there, a write gets `EINVAL` |
+| `common/pq_info`, `common/*_table` | bigger `rows x cols` than the table that is there | read behind the table | `EINVAL` until the new table is written |
+| `mi_sys_mma/<heap>`, `mi_sys_mma/meta` | no line end | went on behind the text | ends there |
+| | a long folder | the file name went over offset and length and the end of the block | "dir is too long" |
+| | offset + length above 4 GB | passed the test | refused |
+| `mi_sys_mma/<heap>` | length 0 | stops | refused |
+| `mi_sys_mma/miu_protect` | fewer than 6 parameters | the missing ones were not set | "Too few arguments" |
+| `mi_dump_buffer_delay_worker` | `force_stop_dump <number>` | stops: the number was used as an address | looked up in the list |
+| `mi_<module>/mi_<module><n>` | more than 20 words | stops | refused, no command has so many |
+| | an empty line | stops | nothing happens |
+| | `dump_buffer` with `bufnum=4294967295` or `time=4294967295` | stops | refused |
+| | `dump_buffer` with a folder of about 200 characters | stops with the first picture | the dump ends with an error |
+| | `reset_counter cmdq <no number>` | an unset number was used | refused |
+
+The parameter `default_config_path` was copied into 50 bytes; a longer path
+stopped the kernel while mi_sys was loaded. It may have about 110 characters now,
+a longer one is cut.
+
+`debug_level`, `debug_file`, `debug_func`, `module_version_file` and
+`mi_bufqueue_status` were right already. The commands that other modules add to
+their files check their own words; mi_sys now sets the ones that are missing to
+NULL.
 
 ### Dark windows after a restart
 
@@ -253,10 +296,13 @@ window's old picture has not been given back. Not tried on a recorder.
   behind, and the kernel stops when the thread wakes up (seen in QEMU, with
   SigmaStar's modules too). Only root can unload it; the other modules can be
   unloaded.
-- `mi_syscfg_config.c`, `mi_syscfg_mmap.c`: no limit on names (`%s` into 32
-  bytes), on the 24 map entries or on the numbers of `MI_SYSCFG_ConfigGet/Set`.
-  `MI_SYSCFG_CmdqAllocateBuffer` multiplies the parameter `cmdQBufSize` itself
-  by 1024. The data come from the files of the firmware, written by root.
+- `MI_SYSCFG_CmdqAllocateBuffer` multiplies the parameter `cmdQBufSize` itself by
+  1024. It is read once, while mi_sys is loaded.
+- `mi_log_info` looks for the levels in `/sys/module/mi_<name>`. For modules
+  loaded as `open_mi_<name>` it always shows 2 and sets nothing; use
+  `/sys/module/open_mi_<name>/parameters/debug_level`.
+- The raw files in `common` do not move the file position: `cat` on them never
+  ends. The tool that fills them gives the offset of each write itself.
 - `mi_sys_buf_mgr.c`, `mi_sys_map_sg_table`, and `mi_sys_impl.c`,
   `MI_SYS_IMPL_Mmap`: look up and fill the area after the lock of the address
   space was released. It needs a program that unmaps in another thread at the
