@@ -1,0 +1,167 @@
+# infinity2m (SSD201, SSD202D, SSR621Q): the user-space libraries
+
+These 14 libraries are built from source in `userspace/infinity2m`. They are what
+the NVR SDK of March 2020 ships in `mi_libs` and `ex_libs` for glibc:
+
+| Library | Source |
+|---|---|
+| `libmi_disp`, `libmi_divp`, `libmi_gfx`, `libmi_sys`, `libmi_vdec`, `libmi_venc` | new, in the directory of that name |
+| `libmi_panel` | new, with iniparser 3 (MIT, `LICENSE.iniparser`) inside, as in SigmaStar's |
+| `libmi_sed`, `libmi_wlan` | new |
+| `libmi_common`, `libcam_os_wrapper`, `libcam_fs_wrapper` | the files of infinity6e with `CAM_OS_API_2019`; the `cam_os` files are GPLv2 |
+| `libmi_ipu` | the file of infinity6b0 with `IPU_API_2019` |
+| `libcjson` | cJSON 1.7.7 (MIT), the version SigmaStar built |
+
+The output of the shared files for infinity6b0 and infinity6e is the same as before.
+
+## Building
+
+    make -C userspace CHIPARCH=infinity2m CROSS_COMPILE=arm-linux-gnueabihf- OUT=/some/dir
+
+makes a `.so` and a `.a` of each. The same sources compile for glibc and for musl.
+SigmaStar's uClibc set has ten of these libraries with exactly the same exported
+functions; the sources use nothing that uClibc lacks, but were not built with it.
+The libraries of one SDK belong together with its modules: the numbers of the
+`ioctl` calls are places in a table of the module and change from release to release.
+
+## Differences from SigmaStar's
+
+- The public headers in `include/infinity2m` are of a later SDK. What this SDK's
+  libraries do otherwise:
+  - `MI_DISP_ClearInputPortBuffer` has one more parameter, `bClrAll`; it is ignored.
+  - `MI_WLAN_Close` has no parameter and `MI_WLAN_GetStatus` only the status:
+    `userspace/infinity2m/include/mi_wlan.h`.
+  - `MI_VENC_FrameHistoStaticInfo_t` has a mutex at its end in this SDK (92 bytes, 48 in
+    the header).
+  - `MI_DBG_LEVEL_e` numbers the last two levels differently.
+- `libmi_ipu` lacks four functions that nothing calls (`neon_accelator_vector_*`
+  without `_bias`).
+- `libmi_panel`, `libmi_sys` and `libmi_wlan` read numbers with `sscanf` and `fscanf`, not with
+  their C99 names; the two differ only in `%a`, which is not used.
+
+## How it was checked
+
+**Machine code.** Built with SigmaStar's compiler (GCC 8.2.1) and options, each function was
+compared with the one in SigmaStar's library:
+
+| Library | Same | The others |
+|---|---|---|
+| `libmi_common` | 199 of 199 | |
+| `libcam_os_wrapper` | 141 of 143 | two have another gap before their constants |
+| `libcam_fs_wrapper` | 5 of 5 | |
+| `libmi_sys` | 49 of 49 | |
+| `libmi_disp` | 50 of 51 | `MI_DISP_ClearInputPortBuffer`: the extra parameter |
+| `libmi_divp` | 11 of 11 | |
+| `libmi_gfx` | 9 of 9 | |
+| `libmi_panel` | 58 of 61 | a jump label, a line number in a message, one function of the compiler |
+| `libmi_vdec` | 26 of 26 | |
+| `libmi_venc` | 78 of 78 | |
+| `libmi_ipu` | 52 of 56 | the four functions that nothing calls are left out |
+| `libmi_sed` | 29 of 29 | |
+| `libmi_wlan` | 86 of 86 | |
+| `libcjson` | 103 of 104 | `parse_number`: place of its constants |
+
+Data, exported names and the types in the debug information are the same too, except for the
+differences above. No function rests on reading alone.
+
+**`ioctl` calls.** Each call has the number and structure of the function with the same
+name in the module's own table, with one exception, which is SigmaStar's:
+`MI_PANEL_SetBackLight` sends the number of `MI_PANEL_DeInit`.
+
+**Release build.** GCC 13.3, for glibc and for musl: no warnings.
+
+**Running.** In an emulated SSR621Q with SigmaStar's kernel modules, first with SigmaStar's
+libraries and then with these: 34 tests of the system, decoder, display, framebuffer, graphics,
+scaler, JPEG and sound modules, with return values, pictures in memory, screenshots and the register writes
+of the modules. All pass, and 32 give the same result as with SigmaStar's libraries. The other two depend on
+timing:
+
+- `divp`: four checksums and the pictures behind them change from run to run with both. In 40 runs of each the
+  usual two results came 34 times, and a rarer one 6 times, with SigmaStar's libraries and with these.
+- the scene with 16 cameras: on a busy host a screenshot shows some cameras one picture earlier or later, with
+  both. In five more runs of each on a quieter host nothing differed.
+
+The SDK's own demos were run in the same way: `gfx`, `disp_ut`, `vdec_v3`, `geo_vdec`, `divp_ut`. Pictures of
+`gfx` and `disp_ut` with a still picture are the same; the others play for some seconds and differ only in the order of their
+threads' messages, in buffer addresses and in the moment of the screenshot. The demo `venc` stops the
+kernel with both: `MI_VENC_Query` on a channel whose output ring does not exist yet reaches a
+`BUG()` in `mi_sys`. This is a bug of the module `mi_venc`, not of the library.
+
+`libmi_wlan` was run with stand-ins for the Wi-Fi programs: the same commands and the same answers
+as SigmaStar's. No real Wi-Fi was used.
+
+**Not run:** `libmi_ipu` (the SSR621Q has no usable IPU) and `libmi_sed` (needs the detection
+library `mi_vdf`): only the machine code was compared. H.264 and H.265 encoding is refused by the
+chip's module. The musl build was compiled, not run. Nothing was tried on a real recorder.
+
+## SigmaStar's bugs
+
+All are kept: the libraries behave as SigmaStar's do.
+
+### Worth fixing (29)
+
+| Library | Function | What happens | When |
+|---|---|---|---|
+| disp | `_mi_disp_GetScreenFrame` | when the ioctl fails the function still returns 0 and the MMA buffer it allocated is never freed | MI_DISP_GetScreenFrame with a failing kernel call |
+| disp | `_mi_disp_ReleaseScreenFrame` | passes the address of the pointer (&pavirAddr) to MI_SYS_Munmap instead of the mapping, and takes success (0) of MI_SYS_Munmap and of MI_SYS_MMA_Free as failure: the mapping is not released, or the buffer is not freed and 1 is returned | every MI_DISP_ReleaseScreenFrame |
+| vdec | `MI_VDEC_CreateChn`, `MI_VDEC_DestroyChn` | in stream mode the 512 KB framing buffer of a channel is never freed, and the codec is stored only when the buffer is first allocated: a channel destroyed and created again with another codec is cut into frames with the old codec's rules | application that changes a stream-mode channel from H.264 to H.265 |
+| vdec | `MI_VDEC_CreateChn`, `StartChn`, `StopChn`, `SendStream` | the channel number is not checked before the table of 33 entries is written | channel above 32 |
+| vdec | `MI_VDEC_SendStream` | with a framing buffer that is full and no frame start in it, or a full remainder, the caller hangs for ever in a loop that prints "Need To Panic" | stream mode, a frame above 512 KB |
+| sys | `read_yuv_file`, `write_yuv_file` | for the 4:2:0 format the chroma plane is read and written with the height of the picture, not half of it: reading fails at the end of the file (or takes the next picture's data) and writes past the plane | every use with a YUV 4:2:0 picture |
+| venc | `MI_VENC_GetModParam`, `MI_VENC_SetModParam` | the ioctl carries only the first 4 bytes (the module type) of the structure, and GetModParam never copies the answer to the caller: neither does anything useful (together with mi_venc) | always |
+| venc | `MI_VENC_GetLastHistoStaticInfo` | writes through the pointer before checking it for NULL; the saved structure contains the mutex that protects it, so the locked mutex is overwritten with what the kernel returned | every call with the statistics enabled |
+| venc | `MI_VENC_ReleaseStream` | reads pstStream->hMiSys before the NULL check; the stream is given back as many times as u32PackCount says (the size of the caller's array) and not as many as were received | an application that offers more than one pack |
+| panel | `MI_PANEL_SetBackLight` | sends the number of MI_PANEL_DeInit (1) instead of its own (6): it shuts the panel down | every call |
+| panel | `_MI_PANEL_ParseIniFile` | copies 48 bytes from m_pPanelName without a check: crash when the key is missing, reads past a short name; the frame rate divides by m_wPanelHTotal * m_wPanelVTotal: 0 when either is missing; part of the display attributes is left uninitialized | LCD environment variable set and an incomplete panel file |
+| panel | `ParserStringToArray` | counts only the values that begin with a digit but stores all: "ff" without 0x writes past the table into the text it is still reading | panel file with such a command buffer |
+| common, cam_os | `CamOsThreadJoin` | does not free the thread's handle | one small block per joined thread |
+| ipu | `neon_accelator_vector_1_bias`, `neon_accelator_vector_2_bias` | the loaded values are thrown away: the conversion of 16-bit results to float calculates with whatever is in the register | an output whose number of elements is not a multiple of 4: the last 1 to 3 values are garbage |
+| sed | `MI_SED_DestroyChn`, MI_SED_CreateChn (error path) | clear the channel with 0, and 0 is a valid encoder channel (free is -1): after the first use of a channel number every target entry points at encoder channel 0, attaching fails with "busy" and the regions go to channel 0 | destroy a channel and create it again while another one exists |
+| sed | `_MI_SED_BindYUVtoVDF` | joins the two parts of the frame rate with & instead of \|: always 0 | every start |
+| sed | `_MI_SED_SetVencParam` | a region that disappeared is not switched off at the encoder | fewer moving objects than before |
+| cjson | `cJSON_Minify` | version 1.7.7 of cJSON reads (and copies) past the end of the text at an unterminated string or comment (CVE-2019-11834, CVE-2019-11835, repaired in 1.7.11; take a newer cJSON) | libmi_wlan calls it on the Wi-Fi configuration file |
+| wlan | `__CMD_CONNECT_infra` | puts the network name and the password into a shell command without quoting them: $(...), `...` and " in either of them run as a command (as root) | MI_WLAN_Connect with such a name or password |
+| wlan | `_SCAN_PARSER_ESSID` | copies the name without a limit into 128 bytes: 32 bytes printed as \xNN with the quotes are 130 | MI_WLAN_Scan near an access point with such a name; the next fields are overwritten |
+| wlan | `_CMD_SCAN`, _CMD_STATUS_sta (wlan_resolver.c) | the table index comes from the first letters of the line without a check: other characters read, and may call, what is before or behind the table | an empty line or one with digits in the output of iwlist or wpa_cli |
+| wlan | _CMD_SCAN (wlan_resolver.c) | reports the index of the last access point as the number: one too few, and "failed" with exactly one | every scan |
+| wlan | `_CMD_STATUS`, `_CMD_STATUS_ap_sta` | the limit for the number of stations is read from a structure on the stack that nobody filled in | MI_WLAN_GetStatus in AP mode |
+| wlan | `__CMD_INIT_env` | frees a string that belongs to the JSON tree when the variable was not set before; it is freed again in MI_WLAN_DeInit | variable of "env" that is not set yet |
+| wlan | `resolverParse` | the file read is not terminated with 0 before it is parsed; the file is never closed | every start |
+| wlan | `_MI_WLAN_Init` | results of the parser and composer are not used: with a missing configuration file an empty command runs and MI_WLAN_Init reports success | missing or damaged file |
+| wlan | `_CMD_VERSION` | the end mark of the variable arguments is missing: the wrapper goes on with whatever follows on the stack | MI_WLAN_GetWlanChipVersion: crash or a wrong text |
+| ipu | `MI_IPU_CreateDeviceWrap` | the size of the firmware file is not compared with the 6 MB buffer it is read into | a firmware file above 6 MB |
+| ipu | `_MI_IPU_DefaultReadFunc` | the end of the file before the wanted size counts as success | model or firmware file cut short: the network runs on whatever the memory held |
+
+### Others (29)
+
+| Library | Function | What happens | When |
+|---|---|---|---|
+| vdec | `get_next_frame_start_position` | reads up to 4 bytes at the start position and does not check that the data is that long; a new frame starts at every slice NAL, so pictures of several slices are cut into one "frame" per slice; only NAL types 1 and 19 count as H.265 pictures | stream mode |
+| vdec | `MI_VDEC_GetUserData` | the data is returned in one static buffer shared by all channels and threads | two threads reading user data |
+| sys | `_MI_PRINT_GetDebugLevel` | if the file does not hold a number the level returned is an uninitialized variable; the file is opened and read again for every message |  |
+| sys | `MI_SYS_MMA_Alloc` | "heap#name": the buffer name is handed to the kernel as an offset into the heap name plus 1 instead of a pointer (check together with mi_sys) | heap names with # |
+| sys | `MI_SYS_GetChnMMAConf` | the caller's buffer is filled from an uninitialized structure when the ioctl fails |  |
+| venc | `MI_VENC_GetFd`, `MI_VENC_CloseFd`, `MI_VENC_DestroyChn` | CloseFd is empty and DestroyChn does not close the poll descriptor: it stays open for the life of the process, and a channel created again gets the old one | application that creates and destroys channels: one descriptor per channel number, 16 at most |
+| venc | MI_VENC_* with a channel number | only ReleaseStream checks the channel (0..15) before the tables of 16 are used | channel out of range |
+| venc | `MI_VENC_CreateChn` | the three mutexes of a channel are initialized again on every call, also when the channel exists and another thread holds them | calling CreateChn twice |
+| panel | `_MI_PANEL_LoadLcmConfig` | always reports success, so the "load panel failed" message of MI_PANEL_Init never comes |  |
+| panel | `strstrip_for_getstring` | a key with a blank in it is copied to a 1025-byte buffer without a length check | key longer than 1024 characters, not from this library's own calls |
+| panel | `dictionary_getVal`, `iniparser_getVal` | the wanted position is added to the found one without a check against the size | position past the end |
+| common, cam_os | `_CamOsIdrInit` | clears both tables also when their allocation failed: writes to address 0 | out of memory at start |
+| common, cam_os | `_CamOsIdrRemove`, `_CamOsIdrFind` | the ID is not checked against the 65536 entries | bad ID |
+| common, cam_os | `CamOsMathDivU64`, `CamOsMathDivS64` | write the remainder without checking the pointer for NULL (fixed in later versions) | caller that passes NULL |
+| common | `MI_OS_SemaphoreTimedDown`, `MI_OS_WaitCondTimed` | a nanosecond value of exactly 1000000000 is not carried over: the wait fails at once with EINVAL | one chance in a billion per call |
+| common | `MI_OS_WaitCondTimed` | does not tell a timeout from other results (compare mercury6) | every timeout |
+| common | `MI_OS_MathDivS64` | divides as unsigned: wrong for negative numbers | negative dividend or divisor |
+| common | `MI_OS_MsSleep` | the product milliseconds * 1000 overflows 32 bits | sleeps over 71 minutes |
+| sed | `_MI_SED_GetVDFResult` | does not give the result back when detection is disabled in it | result with u8Enable = 0 |
+| sed | `MI_SED_CreateChn`, `MI_SED_DestroyChn` | with the CNN type creation reports success though nothing was started, and destroying joins a thread that never existed | eType = E_MI_CNNOBJDETECT_ALGOPARAM |
+| sed | `_MI_SED_WorkThread` | waits up to one second for the start signal but does not test the state under the lock: a start or stop between the test and the wait is seen a second later | start and stop |
+| wlan | `_CMD_STATUS_ap_lease` | strcpy of strtok's result without a check for NULL; the file stays open when it has a short line | a short line in the lease file |
+| wlan | `InitResolver` | "id" and "ip_address" have the same first letter: the parser of "id" is replaced, and the id is never filled in | MI_WLAN_GetStatus in station mode |
+| wlan | _CMD_CHANNEL (wlan_composer.c) | prints the channel number as a text | the function that would call it, _MI_WLAN_SetChannel, is not used |
+| wlan | `_CMD_SetWrapper`, `__CMD_option_refs`, `_CMD_ScriptWrapper` | lose memory at every command (copies of the options, the text of a reference, the script name) | every command |
+| wlan | `MI_WLAN_Init`, `MI_WLAN_DeInit` | with a NULL parameter the mutex is unlocked before it exists; DeInit destroys it locked, later calls use the destroyed one | wrong order of calls |
+| wlan | `MI_WLAN_SetNetworkType` | does nothing but check the state | every call |
+| ipu | `MI_IPU_Invoke` | for outputs converted to float the second address goes to the kernel uninitialized | such an output |
+| ipu | `MI_IPU_CreateCHN`, `MI_IPU_DestroyCHN` | take a lock that only MI_IPU_CreateDevice initializes, before they test that this was called | wrong order of calls |

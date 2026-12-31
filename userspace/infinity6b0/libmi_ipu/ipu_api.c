@@ -20,6 +20,40 @@ static char *_MI_IPU_FIREWARE_DEFAULT_PATHNAME = "/customer/ipu_firmware";
 
 MI_MODULE_DEFINE()
 
+#ifdef IPU_API_2019
+/* The library of this SDK loses the values it loads: the last 1 to 3 results are wrong. */
+static void neon_accelator_vector_1_bias(short int *input, float *output, float *bias)
+{
+    int16x4_t   input_s16vec0;
+    int32x4_t   input_s32vec0;
+    float32x4_t bias_f32vec, input_f32vec0, output_f32vec0;
+
+    vld1_lane_s16(input, input_s16vec0, 0);
+    input_s32vec0  = vmovl_s16(input_s16vec0);
+    bias_f32vec    = vld1q_f32(bias);
+    input_f32vec0  = vcvtq_f32_s32(input_s32vec0);
+    output_f32vec0 = vmulq_f32(input_f32vec0, bias_f32vec);
+    vst1q_lane_f32(output, output_f32vec0, 0);
+}
+
+static void neon_accelator_vector_2_bias(short int *input, float *output, float *bias)
+{
+    int16x4_t   input_s16vec0;
+    int32x4_t   input_s32vec0;
+    float32x4_t bias_f32vec, input_f32vec0, output_f32vec0;
+
+    vld1_lane_s16(input, input_s16vec0, 0);
+    input += 1;
+    vld1_lane_s16(input, input_s16vec0, 1);
+    input_s32vec0  = vmovl_s16(input_s16vec0);
+    bias_f32vec    = vld1q_f32(bias);
+    input_f32vec0  = vcvtq_f32_s32(input_s32vec0);
+    output_f32vec0 = vmulq_f32(input_f32vec0, bias_f32vec);
+    vst1q_lane_f32(output, output_f32vec0, 0);
+    output += 1;
+    vst1q_lane_f32(output, output_f32vec0, 1);
+}
+#else
 static void neon_accelator_vector_1_bias(short int *input, float *output, float *bias)
 {
     int16x4_t   input_s16vec0  = vdup_n_s16(0);
@@ -51,6 +85,7 @@ static void neon_accelator_vector_2_bias(short int *input, float *output, float 
     output += 1;
     vst1q_lane_f32(output, output_f32vec0, 1);
 }
+#endif
 
 static void neon_accelator_vector_4_bias(short int *input, float *output, float *bias)
 {
