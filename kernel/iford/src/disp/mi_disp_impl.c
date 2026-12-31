@@ -68,7 +68,7 @@
 #define MI_DISP_GET_DEV_RES(line, dev) \
     ({ \
         MI_DISP_IMPL_DevRes_t *__pstDevRes = NULL; \
-        if (MI_DISP_IS_VALID_DEV(line, dev) && g_stDispModRes.apstDevRes) \
+        if (MI_DISP_IS_VALID_DEV(line, dev)) \
         { \
             __pstDevRes = g_stDispModRes.apstDevRes[dev]; \
         } \
