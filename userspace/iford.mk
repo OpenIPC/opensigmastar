@@ -7,7 +7,7 @@ IFORD_LIKE_IFLIEGEN := libmi_rgn libmi_ive libSSL_common libBF_common $(patsubst
 IFORD_IFLIEGEN := libmi_disp libmi_fb libmi_vdisp libfbc_decode
 # From iford only
 IFORD_OWN := libmi_ldc libsstaralgo_% libalgo_log libaudio100_common $(patsubst %,lib%_LINUX,VAD100 SSL100 BF100 SE VC) \
-	libmi_sed libgdl libsigma3a
+	libmi_sed libmi_divp libgdl libsigma3a
 iford_dirs = $(IFORD) $(if $(filter $(IFORD_OWN),$(1)),,$(if $(filter libaudio_common,$(1)),$(IFORD_BASE) $(CURDIR)/ifliegen,$(CURDIR)/$(if $(filter \
 	$(1),$(IFORD_LIKE_IFLIEGEN) $(IFORD_IFLIEGEN)),ifliegen,ifado) $(if $(filter $(1),$(IFORD_IFLIEGEN)),,$(IFORD_BASE))))
 IFORD_DIRS := $(call iford_dirs)
@@ -19,7 +19,7 @@ IFORD_AUDIO := $(patsubst %,lib%_LINUX,AEC AED AGC ANR APC EQ SRC BF_2MIC BF_4MI
 IFORD_AUDIO100 := $(patsubst %,lib%_LINUX,VAD100 SSL100 BF100 SE VC)
 IFORD_VISION := libMD_LINUX libOD_LINUX libVG_LINUX
 # SigmaStar ships these for glibc only and builds them with the headers of the chips before this one
-IFORD_V1 := $(addprefix libmi_,sed) libsigma3a
+IFORD_V1 := $(addprefix libmi_,sed divp) libsigma3a
 IFORD_ALGO := $(addprefix libsstaralgo_,cls ovseg hseg hgr hpose det ovcls fr)
 IFORD_LIBS := $(sort $(addprefix libmi_,common sys sensor vif isp scl rgn venc ai ao shadow ipu ive iqserver disp fb vdisp vdf ldc dummy) \
 	libcus3a libispalgo libfbc_decode libcam_os_wrapper libcam_fs_wrapper $(IFORD_AUDIO) $(IFORD_AUDIO100) $(IFORD_VISION) libSED_LINUX libg711 libg726 libss_mbx libgdl $(IFORD_ALGO) $(IFORD_V1))
@@ -79,6 +79,10 @@ IFORD_CFLAGS_libmi_ldc := -fwrapv -ffp-contract=off -Wno-parentheses -Wno-pointe
 IFORD_LIBS_libmi_ldc := -lm
 $(OUT)/libmi_ldc.so: $(wildcard $(IFORD)/libmi_ldc/*/*.h)
 IFORD_CFLAGS_libmi_sed := -I$(CURDIR)/mercury6/libcam_os_wrapper -I$(CURDIR)/../include/mercury6
+# The oldest ones do not use the table of open devices
+IFORD_OLD_SYSCALL := -include $(IFORD_BASE)/libmi_gyro/mi_syscall.h
+IFORD_CFLAGS_libmi_divp := $(IFORD_OLD_SYSCALL) -I$(CURDIR)/mercury6/libmi_divp -I$(CURDIR)/../include/mercury6
+IFORD_SRCS_libmi_divp := $(CURDIR)/mercury6/libmi_divp/divp_api.c
 IFORD_CFLAGS_libsigma3a := -I$(CURDIR)/infinity6e/libsigma3a -Wno-unused-variable
 IFORD_SRCS_libsigma3a := $(wildcard $(CURDIR)/infinity6e/libsigma3a/*.c)
 IFORD_CFLAGS_libmi_isp := -I$(IFORD)/libcam_fs_wrapper $(IFORD_DIRS:%=-I%/libcus3a) \
