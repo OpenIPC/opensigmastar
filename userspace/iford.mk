@@ -6,7 +6,8 @@ IFORD_LIKE_IFLIEGEN := libmi_rgn libmi_ive libSSL_common libBF_common $(patsubst
 # From iford and ifliegen only
 IFORD_IFLIEGEN := libmi_disp libmi_fb libmi_vdisp libfbc_decode
 # From iford only
-IFORD_OWN := libmi_ldc libsstaralgo_% libalgo_log libaudio100_common $(patsubst %,lib%_LINUX,VAD100 SSL100 BF100 SE VC)
+IFORD_OWN := libmi_ldc libsstaralgo_% libalgo_log libaudio100_common $(patsubst %,lib%_LINUX,VAD100 SSL100 BF100 SE VC) \
+	libmi_sed
 iford_dirs = $(IFORD) $(if $(filter $(IFORD_OWN),$(1)),,$(if $(filter libaudio_common,$(1)),$(IFORD_BASE) $(CURDIR)/ifliegen,$(CURDIR)/$(if $(filter \
 	$(1),$(IFORD_LIKE_IFLIEGEN) $(IFORD_IFLIEGEN)),ifliegen,ifado) $(if $(filter $(1),$(IFORD_IFLIEGEN)),,$(IFORD_BASE))))
 IFORD_DIRS := $(call iford_dirs)
@@ -17,9 +18,11 @@ iford_interface = $(if $(filter $(1),$(IFORD_IFLIEGEN)),$(CURDIR)/../kernel/ifli
 IFORD_AUDIO := $(patsubst %,lib%_LINUX,AEC AED AGC ANR APC EQ SRC BF_2MIC BF_4MIC SSL_2MIC SSL_4MIC VAD MIX)
 IFORD_AUDIO100 := $(patsubst %,lib%_LINUX,VAD100 SSL100 BF100 SE VC)
 IFORD_VISION := libMD_LINUX libOD_LINUX libVG_LINUX
+# SigmaStar ships these for glibc only and builds them with the headers of the chips before this one
+IFORD_V1 := $(addprefix libmi_,sed)
 IFORD_ALGO := $(addprefix libsstaralgo_,cls ovseg hseg hgr hpose det ovcls fr)
 IFORD_LIBS := $(sort $(addprefix libmi_,common sys sensor vif isp scl rgn venc ai ao shadow ipu ive iqserver disp fb vdisp vdf ldc dummy) \
-	libcus3a libispalgo libfbc_decode libcam_os_wrapper libcam_fs_wrapper $(IFORD_AUDIO) $(IFORD_AUDIO100) $(IFORD_VISION) libSED_LINUX libg711 libg726 libss_mbx $(IFORD_ALGO))
+	libcus3a libispalgo libfbc_decode libcam_os_wrapper libcam_fs_wrapper $(IFORD_AUDIO) $(IFORD_AUDIO100) $(IFORD_VISION) libSED_LINUX libg711 libg726 libss_mbx $(IFORD_ALGO) $(IFORD_V1))
 
 IFORD_CFLAGS := -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -mthumb -O2 -ffunction-sections -fdata-sections \
 	-fPIC -DPIC -Wall -D_GNU_SOURCE -DCAM_OS_LINUX_USER -DCHIP_IFADO -DCHIP_IFORD
@@ -72,6 +75,7 @@ IFORD_CFLAGS_libmi_ldc := -fwrapv -ffp-contract=off -Wno-parentheses -Wno-pointe
 	-I$(IFORD)/libcam_fs_wrapper -fmacro-prefix-map=$(IFORD)/libmi_ldc/ldc_disalgo=src/dis/ldc_disalgo
 IFORD_LIBS_libmi_ldc := -lm
 $(OUT)/libmi_ldc.so: $(wildcard $(IFORD)/libmi_ldc/*/*.h)
+IFORD_CFLAGS_libmi_sed := -I$(CURDIR)/mercury6/libcam_os_wrapper -I$(CURDIR)/../include/mercury6
 IFORD_CFLAGS_libmi_isp := -I$(IFORD)/libcam_fs_wrapper $(IFORD_DIRS:%=-I%/libcus3a) \
 	-DENABLE_EARLY_AWB_DONE -DID_API_CUS_EARLY_AWB_DONE=ID_API_CUS_ERALY_AWB_DONE
 
