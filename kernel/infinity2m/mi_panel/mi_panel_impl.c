@@ -419,15 +419,17 @@ MI_S32 MI_PANEL_IMPL_Init(MI_PANEL_LinkType_e eLinkType)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MhalPnlLinkType_e eMhalLinkType;
+    void *pHalCtx = NULL;
 
     eMhalLinkType = _MI_PANEL_ConvertToMhalLinkType(eLinkType);
-    memset(&_gstPanelDevCtx, 0, sizeof(MI_PANEL_DevContex_t));
-    if (!MhalPnlCreateInstance(&_gstPanelDevCtx.pHalCtx, eMhalLinkType))
+    if (!MhalPnlCreateInstance(&pHalCtx, eMhalLinkType))
     {
         s32Ret = E_MI_ERR_FAILED;
         DBG_ERR(490, "mi panel init failed\n");
         goto EXIT;
     }
+    memset(&_gstPanelDevCtx, 0, sizeof(MI_PANEL_DevContex_t));
+    _gstPanelDevCtx.pHalCtx = pHalCtx;
     _gstPanelDevCtx.eLinkType = eLinkType;
     MI_Moduledev_RegisterDev();
     printk(KERN_DEBUG "[%s][%d]success\n", __FUNCTION__, 499);
