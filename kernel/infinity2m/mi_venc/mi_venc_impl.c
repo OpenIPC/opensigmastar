@@ -7735,6 +7735,25 @@ MI_S32 MI_VENC_IMPL_GetRingPoolHandle(MI_VENC_CHN VeChn, MI_HANDLE *pHandle)
     return s32Ret;
 }
 
+/* the handle comes from the caller: only the ring of a created channel may go to mi_sys */
+MI_BOOL MI_VENC_IMPL_IsRingPoolHandle(MI_HANDLE hHandle)
+{
+    MI_VENC_ChnRes_t *pstChnRes;
+    MI_U32 i;
+
+    for (i = 0; i < VENC_MAX_CHN_NUM; i++)
+    {
+        pstChnRes = _MI_VENC_GetChnResHandle(i);
+        if (hHandle && pstChnRes && pstChnRes->bCreate
+            && (hHandle == (MI_HANDLE)pstChnRes->hRingPoolHandle || hHandle == (MI_HANDLE)pstChnRes->htmpRingPoolHandle))
+        {
+            return TRUE;
+        }
+    }
+
+    return FALSE;
+}
+
 MI_S32 MI_VENC_IMPL_SetRoiCfg(MI_VENC_CHN VeChn, MI_VENC_RoiCfg_t *pstVencRoiCfg)
 {
     MI_S32 s32Ret = MI_SUCCESS;
