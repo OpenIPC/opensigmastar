@@ -3855,6 +3855,7 @@ static MI_S32 _MI_VDEC_IMPL_InitVpu(MI_VDEC_DevRes_t *pstDevRes)
     s32Ret = request_irq(pstDevRes->s_vpu_irq, _MI_VDEC_Interrupt_Handler, 0, "mi_vdec_isr", pstDevRes);
     if (s32Ret) {
         DBG_ERR(6810, "Fail to register interrupt handler(%d), err: %d\n", pstDevRes->s_vpu_irq, s32Ret);
+        pstDevRes->s_vpu_irq = 0;
         goto INIT_FAIL;
     }
     VDEC_REG_IRQ_MASK = 0xfe;
@@ -3909,13 +3910,17 @@ static MI_S32 _MI_VDEC_DestroyDevice(MI_U8 u8DevId)
     _MI_VDEC_StopAllChn(pstDevRes);
     _MI_VDEC_DestroyAllChn(pstDevRes);
 
+    /* the interrupt handler wakes the threads of the mi_sys device */
+    if (pstDevRes->s_vpu_irq) {
+        free_irq(pstDevRes->s_vpu_irq, pstDevRes);
+        pstDevRes->s_vpu_irq = 0;
+    }
+
     s32Ret = mi_sys_UnRegisterDev(pstDevRes->hMiDev);
     if (s32Ret != MI_SUCCESS) {
         DBG_ERR(6888, "mi_sys_UnRegisterDev failed, DevId:%d, err:%#X.\n", u8DevId, s32Ret);
         s32Ret = MI_ERR_VDEC_INVALID_DEVID;
     }
-    if (pstDevRes->s_vpu_irq)
-        free_irq(pstDevRes->s_vpu_irq, pstDevRes);
     _MI_VDEC_IMPL_DestroyDecoder(pstDevRes);
 
     pstDevRes->eBufTileMode = E_MI_VDEC_OUTBUF_LAYOUT_AUTO;
