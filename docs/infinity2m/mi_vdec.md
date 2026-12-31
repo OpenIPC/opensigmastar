@@ -132,6 +132,13 @@ or leaving the bus.
 - After such a close the channel's old instance was still used: closing went on
   with it when the close had come from a missing VLC buffer, and in the
   low-latency mode a picture given back cleared a display flag. (Read.)
+- Low-latency mode: a picture held over a stop and start of its channel cleared
+  a display flag of the restarted channel when it was given back, because
+  `u32FastChnId` went down at the stop and up again at the start. The core
+  decoded over a picture still in use, and after that one was given back too,
+  the channel stood still: its count of shown pictures was wrong. Each start
+  has a number of its own now. (Tried: over a stop, a forced close, destroy
+  and create.)
 - `GetCodecInstance` and `VPU_DecOpen` kept the instance when it could not be
   counted or the codec is unknown. (Read; neither happens today.)
 - `Wave5VpuDecGetRdPtr` returned an uninitialised pointer when the core did not
