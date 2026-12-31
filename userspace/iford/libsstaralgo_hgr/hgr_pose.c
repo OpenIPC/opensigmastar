@@ -36,35 +36,6 @@ int hgr_pose_open(struct hgr_pose *p)
 	return 0;
 }
 
-/* The point is where its heat map is highest, moved one step towards the higher neighbours */
-static HgrPoint_t point_get(const float *map, int width, int height, int step)
-{
-	HgrPoint_t p = {0.0f, 0.0f};
-	float best = 0.0f;
-	int x, y;
-
-	for (y = 0; y < height; y++) {
-		for (x = 0; x < width; x++) {
-			float v = map[(y * width + x) * step];
-
-			if (best < v) {
-				best = v;
-				p.x = x;
-				p.y = y;
-			}
-		}
-	}
-	x = p.x;
-	y = p.y;
-	if (x > 1 && x < width - 1 && y > 1 && y < height - 1) {
-		const float *v = &map[(y * width + x) * step];
-
-		p.x += v[step] - v[-step] > 0.0f ? 1.0f : 0.0f;
-		p.y += v[width * step] - v[-width * step] > 0.0f ? 1.0f : 0.0f;
-	}
-	return p;
-}
-
 static void points_decode(struct hgr_pose *p, const float *map, const HgrBbox_t *box)
 {
 	const MI_U32 *shape = p->desc.astMI_OutputTensorDescs[0].u32TensorShape;
@@ -74,8 +45,9 @@ static void points_decode(struct hgr_pose *p, const float *map, const HgrBbox_t 
 
 	p->point = malloc(HGR_POINTS * sizeof(*p->point));
 	for (i = 0; i < HGR_POINTS; i++) {
-		HgrPoint_t at = point_get(map + i, width, height, shape[3]);
+		HgrPoint_t at;
 
+		algo_heat_point(map + i, width, height, shape[3], &at.x, &at.y);
 		p->point[i].x = (float)box->width * at.x / (float)width + (float)box->x;
 		p->point[i].y = (float)box->height * at.y / (float)height + (float)box->y;
 	}

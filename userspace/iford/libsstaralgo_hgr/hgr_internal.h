@@ -5,17 +5,9 @@
 #include "mi_ipu.h"
 #include "algo_hgr_api.h"
 #include "algo_common.h"
+#include "algo_yolo.h"
 
-#define HGR_LAYERS   3
-#define HGR_ANCHORS  3
-#define HGR_POINTS   21
-
-struct hgr_layer {
-	int stride;
-	int rows;
-	int cols;
-	int anchor[HGR_ANCHORS][2];
-};
+#define HGR_POINTS 21
 
 struct hgr_boxes {
 	HgrBbox_t *box;
@@ -29,7 +21,7 @@ struct hgr_detect {
 	MI_IPU_SubNet_InputOutputDesc_t desc;
 	char *model;
 	struct hgr_boxes result;
-	struct hgr_layer layer[HGR_LAYERS];
+	struct algo_yolo_layer layer[ALGO_YOLO_LAYERS];
 };
 
 struct hgr_pose {
