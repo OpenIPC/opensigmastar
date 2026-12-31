@@ -9,12 +9,28 @@
 
 #define AEC_CLIP_LEVEL 32700
 #define AEC_KEY_LENGTH 11
+#define AEC_KEY_BASE   62
+#define AEC_KEY_FACTOR 3
+#define AEC_KEY_SHIFT  17
 #define AEC_MODE_MAX   25
 #define AEC_BAND_MAX   126
 #define AEC_DELAY_MAX  9
 #define AEC_FAILURE    (-1)
 
+/* AEC_KEY_FACTOR * AEC_KEY_INVERSE is 1 modulo AEC_KEY_BASE. */
+#define AEC_KEY_INVERSE 21
+
+static const char key_digits[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+static char       key[AEC_KEY_LENGTH];
+
 _Static_assert(sizeof(struct aec_object) == 0x16bcc, "size of the AEC object");
+
+static int key_digit(char c)
+{
+    const char *found = c ? strchr(key_digits, c) : NULL;
+
+    return found ? found - key_digits : -1;
+}
 
 static int check_init(const AudioAecInit *init)
 {
@@ -253,20 +269,35 @@ void IaaAec_GetLibVersion(unsigned short *ver_year, unsigned short *ver_date, un
 
 void IaaAec_GenKey(char *code_out)
 {
-    int i;
+    int i, digit;
 
     for (i = 0; i < AEC_KEY_LENGTH - 1; i++)
     {
-        ALGO_ERR("The code is not permission...");
-        code_out[i] = '*';
+        digit = key_digit(key[i]);
+        if (digit < 0)
+            ALGO_ERR("The code is not permission...");
+        code_out[i] = digit < 0 ? '*' : key_digits[digit * AEC_KEY_FACTOR % AEC_KEY_BASE];
     }
     code_out[AEC_KEY_LENGTH - 1] = '\0';
 }
 
+/* A character that is no digit counts as the last digit, and so does the missing end of a short key. */
 void IaaAec_VerifyKey(char *code_in)
 {
-    (void)code_in;
-    audio_check_ic();
+    int i, digit;
+
+    memset(key, 0, sizeof(key));
+    if (!audio_check_ic())
+        return;
+    for (i = 0; i < AEC_KEY_LENGTH - 1; i++)
+    {
+        digit = key_digit(*code_in);
+        if (digit < 0)
+            digit = AEC_KEY_BASE - 1;
+        key[i] = key_digits[digit * AEC_KEY_INVERSE % AEC_KEY_BASE] - AEC_KEY_SHIFT;
+        if (*code_in)
+            code_in++;
+    }
 }
 
 int IaaAec_GetKeyLen(void)

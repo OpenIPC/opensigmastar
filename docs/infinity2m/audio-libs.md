@@ -77,7 +77,7 @@ The difference did not grow with time; the large ones came in bursts, with the n
 the reason to look further: its matrix inversion turned the same last bits into differences as large as the signal.
 `-ffast-math` does not help, as each compiler version chooses another order.
 
-Three differences are left:
+Four differences are left:
 
 - **libAED_LINUX, FFT of the detector.** SigmaStar's uses another FFT there, ours Ne10. The numbers of the first table were measured with
   SigmaStar's FFT and order of additions in the test build. With our own FFT the
@@ -88,6 +88,12 @@ Three differences are left:
   the samples differ, by as much as the signal itself: do not expect the same sound from the two.
 - **libAED_LINUX, loading.** SigmaStar's library uses `sin`, `log` and others without naming libm, so libmi_ai cannot load it
   ("Can not load libAED_LINUX.so!") unless the program has libm already. Ours names it.
+- **libAED_LINUX, memory.** SigmaStar's `MI_AED_Init` does not clear all of its buffer from `malloc`, so what it does afterwards can
+  depend on what was there before. In one test with several handles in a row the next `MI_AED_Run` crashed; with the memory cleared it
+  did not. Ours clears it.
+
+SigmaStar's libAED_LINUX of December 2020 (SDK for the SSD20x) is another version: it gives other sound for the same input, and it
+exports `IaaApc_...` and `IaaSrc_...` too. Ours follows the one of March 2020 and has neither.
 
 In a static link the gain control, noise reduction and rate converter inside libAED_LINUX have their own names, see the list of bugs.
 
@@ -104,6 +110,7 @@ For input that does not meet a corrected bug, the samples are still equal to Sig
   to the other sign.
 - libAEC_LINUX: 240 random runs, with resets at 16 kHz. Different: 3 runs at full scale, only in samples of the second channel
   that wrap in SigmaStar's.
+- libAEC_LINUX, `IaaAec_VerifyKey` and `IaaAec_GenKey`: 40000 random keys, shorter, longer and with other characters, 0 different.
 - libAPC_LINUX and libAED_LINUX with `SIGMASTAR_BUGS`: 250 random runs, 0 different.
 - The other chips: all 412 files built before and after have the same contents.
 
@@ -131,7 +138,8 @@ For input that does not meet a corrected bug, the samples are still equal to Sig
 | libAEC_LINUX | second channel | no limit at full scale, so loud samples wrapped to the other sign | fixed |
 | libAEC_LINUX | comfort noise | one position for all handles | kept |
 | libAEC_LINUX | canceller restart | the last bins keep their values | kept |
-| libAEC_LINUX | messages | a wrong rate is reported as "is NULL"; `IaaAec_GenKey` prints ten times | kept |
+| libAEC_LINUX | messages | a wrong rate is reported as "is NULL"; `IaaAec_GenKey` prints a line for every wrong character, ten without `IaaAec_VerifyKey` | kept |
+| libAEC_LINUX | `IaaAec_VerifyKey` | reads ten characters even when the key is shorter | never in ours: it stops at the end, the rest counts as zero bytes |
 | libSSL_LINUX | `IaaSsl_Run` | a NULL sound buffer is reported, and then the old sound is processed again | kept |
 | libSSL_LINUX | `IaaSsl_Init` | with `bf_mode` 1 and more than 14 samples between the microphones a table overflows | never in ours: it limits it |
 | libSSL_LINUX | `IaaSsl_Config` | NULL crashes | never in ours: it returns an error |
@@ -150,6 +158,7 @@ For input that does not meet a corrected bug, the samples are still equal to Sig
 | libBF_LINUX | rates below 7000 Hz | the speech bins run past the end of the spectrum | kept |
 | libAEC_LINUX, libSSL_LINUX, libAPC_LINUX, libBF_LINUX, libAED_LINUX | spectrum | the bin of half the sample rate is left out | kept |
 | libAED_LINUX | loading | does not name libm, see above | never in ours: it does |
+| libAED_LINUX | `MI_AED_Init` | does not clear its buffer, see above | never in ours: it does |
 | libAED_LINUX | `MI_AED_Init` at 48 kHz | the rate converter inside refused frames of more than 1032 samples, 48 kHz needs 1536: `exit(1)`, the whole program ended | fixed |
 | libAED_LINUX | `MI_AED_Init` | a wrong sample rate also ended the program with `exit(1)` | fixed: returns NULL |
 | libAED_LINUX | detector | one state for all handles, and a new handle went on with that of the last | fixed |
