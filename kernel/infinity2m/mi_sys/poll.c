@@ -1,9 +1,12 @@
 #include <linux/cdev.h>
 #include <linux/fs.h>
 #include <linux/kernel.h>
+#include <linux/list.h>
 #include <linux/module.h>
+#include <linux/mutex.h>
 #include <linux/poll.h>
 #include <linux/slab.h>
+#include <linux/spinlock.h>
 #include <linux/wait.h>
 
 #include "mi_common_datatype.h"
@@ -18,21 +21,56 @@ typedef struct
 {
     MI_COMMON_PollFile_t stPollFile;
     wait_queue_head_t stPollHead;
-    struct file *filp;
     MI_COMMON_PollFlag_e (*fState)(MI_COMMON_PollFile_t *);
     void (*fRelease)(MI_COMMON_PollFile_t *);
-    atomic_t ref_cnt;
+    struct list_head list;
+    struct mutex lock;  /* the channel stays while a file asks for its state */
+    int given;  /* references of the module, 0: its channel is gone */
+    int files;  /* open files that use it */
 } MI_COMMON_PollFileWrapper_t;
 
 static dev_t devno;
 static struct cdev m_cdev;
 
+/* what a program hands in is looked up here before it is used */
+static LIST_HEAD(poll_list);
+static DEFINE_SPINLOCK(poll_lock);
+
+static const struct file_operations _stPoll;
+
+/* with poll_lock held; the caller frees the result */
+static MI_COMMON_PollFileWrapper_t *poll_unused(MI_COMMON_PollFileWrapper_t *f)
+{
+    if (f->given || f->files)
+        return NULL;
+    list_del(&f->list);
+    return f;
+}
+
 static long MI_COMMON_Ioctl(struct file *filp, unsigned int cmd, unsigned long ptr)
 {
+    MI_COMMON_PollFileWrapper_t *f;
+    long ret = MI_ERR_SYS_ILLEGAL_PARAM;
+
     if (!filp || !ptr)
         return MI_ERR_SYS_ILLEGAL_PARAM;
-    filp->private_data = (void *)ptr;
-    return 0;
+
+    spin_lock(&poll_lock);
+    list_for_each_entry(f, &poll_list, list)
+    {
+        if ((unsigned long)&f->stPollFile != ptr || !f->given)
+            continue;
+        if (!filp->private_data)
+        {
+            f->files++;
+            filp->private_data = f;
+        }
+        if (filp->private_data == f)
+            ret = 0;
+        break;
+    }
+    spin_unlock(&poll_lock);
+    return ret;
 }
 
 MI_S32 MI_COMMON_WakeUpClient(MI_COMMON_PollFile_t *pstPollFile)
@@ -48,45 +86,117 @@ static int MI_COMMON_Open(struct inode *inode, struct file *filp)
     return 0;
 }
 
+static int MI_COMMON_Close(struct inode *inode, struct file *filp)
+{
+    MI_COMMON_PollFileWrapper_t *f = filp->private_data;
+
+    if (!f)
+        return 0;
+    spin_lock(&poll_lock);
+    f->files--;
+    f = poll_unused(f);
+    spin_unlock(&poll_lock);
+    kfree(f);
+    return 0;
+}
+
 static unsigned int MI_COMMON_Poll(struct file *filp, poll_table *wait)
 {
     MI_COMMON_PollFileWrapper_t *f = filp->private_data;
     unsigned int req_events = poll_requested_events(wait);
+    unsigned int mask = POLLERR;
 
+    if (!f)
+        return POLLERR;
     poll_wait(filp, &f->stPollHead, wait);
-    if (f->fState)
+    mutex_lock(&f->lock);
+    if (f->given && f->fState)
     {
-        unsigned int mask = 0;
         MI_COMMON_PollFlag_e e = f->fState(&f->stPollFile);
 
+        mask = 0;
         if (e & 1)
             mask |= POLLIN;
         if (e & 2)
             mask |= POLLOUT;
-        return mask & req_events;
+        mask &= req_events;
     }
-    return POLLERR;
+    mutex_unlock(&f->lock);
+    return mask;
 }
 
 int MI_COMMON_PollRelease(MI_COMMON_PollFile_t **ppstPollFile)
 {
     MI_COMMON_PollFileWrapper_t *f;
-    int value;
+    bool last;
 
     if (!ppstPollFile)
         return MI_ERR_SYS_FAILED;
     if (*ppstPollFile)
     {
         f = container_of(*ppstPollFile, MI_COMMON_PollFileWrapper_t, stPollFile);
-        value = atomic_dec_return(&f->ref_cnt);
-        if (value == 0)
+        spin_lock(&poll_lock);
+        last = f->given == 1;
+        if (last)
+            f->files++;
+        if (f->given)
+            f->given--;
+        spin_unlock(&poll_lock);
+        if (last)
         {
             if (f->fRelease)
                 f->fRelease(&f->stPollFile);
+            wake_up_interruptible(&f->stPollHead);
+            spin_lock(&poll_lock);
+            f->files--;
+            f = poll_unused(f);
+            spin_unlock(&poll_lock);
             kfree(f);
         }
     }
     return 0;
+}
+
+/* the program gives back what it got for this file, the file itself stays open */
+int MI_COMMON_PollPut(struct file *filp)
+{
+    MI_COMMON_PollFileWrapper_t *f = filp->private_data;
+    MI_COMMON_PollFile_t *pstPollFile;
+    int ret;
+
+    if (filp->f_op != &_stPoll)
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    if (!f)
+        return MI_SUCCESS;
+    pstPollFile = &f->stPollFile;
+    mutex_lock(&f->lock);
+    ret = MI_COMMON_PollRelease(&pstPollFile);
+    mutex_unlock(&f->lock);
+    return ret;
+}
+
+/* the channel goes, whoever still has a file open gets POLLERR */
+void MI_COMMON_PollDetach(MI_COMMON_PollFile_t **ppstPollFile)
+{
+    MI_COMMON_PollFileWrapper_t *f;
+
+    if (!*ppstPollFile)
+        return;
+    f = container_of(*ppstPollFile, MI_COMMON_PollFileWrapper_t, stPollFile);
+    *ppstPollFile = NULL;
+    mutex_lock(&f->lock);
+    spin_lock(&poll_lock);
+    f->given = 0;
+    f->files++;
+    spin_unlock(&poll_lock);
+    f->stPollFile.private = NULL;
+    mutex_unlock(&f->lock);
+    wake_up_interruptible(&f->stPollHead);
+    spin_lock(&poll_lock);
+    f->files--;
+    f = poll_unused(f);
+    spin_unlock(&poll_lock);
+    kfree(f);
 }
 
 MI_S32 MI_COMMON_CreatePoll(MI_COMMON_PollFile_t **ppstPollFile,
@@ -102,17 +212,27 @@ MI_S32 MI_COMMON_CreatePoll(MI_COMMON_PollFile_t **ppstPollFile,
         f = kzalloc(sizeof(MI_COMMON_PollFileWrapper_t), GFP_KERNEL);
         if (!f)
             return MI_ERR_SYS_FAILED;
-        atomic_set(&f->ref_cnt, 0);
         init_waitqueue_head(&f->stPollHead);
+        mutex_init(&f->lock);
         f->fState = fState;
         f->fRelease = fRelease;
+        f->given = 1;
+        spin_lock(&poll_lock);
+        list_add(&f->list, &poll_list);
+        spin_unlock(&poll_lock);
         *ppstPollFile = &f->stPollFile;
-        atomic_inc(&f->ref_cnt);
     }
     else
     {
         f = container_of(*ppstPollFile, MI_COMMON_PollFileWrapper_t, stPollFile);
-        atomic_inc(&f->ref_cnt);
+        spin_lock(&poll_lock);
+        if (f->given)
+            f->given++;
+        else
+            f = NULL;
+        spin_unlock(&poll_lock);
+        if (!f)
+            return MI_ERR_SYS_FAILED;
     }
     return MI_SUCCESS;
 }
@@ -124,6 +244,7 @@ static const struct file_operations _stPoll = {
     .poll = MI_COMMON_Poll,
     .unlocked_ioctl = MI_COMMON_Ioctl,
     .open = MI_COMMON_Open,
+    .release = MI_COMMON_Close,
 };
 
 int MI_COMMON_CreatePollDev(void)

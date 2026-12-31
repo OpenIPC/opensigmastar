@@ -131,7 +131,8 @@ void _MI_SYS_IMPL_StepRcBufAlloc(MI_SYS_InputPort_t *pstCurInputPort);
 void _MI_SYS_IMPL_CalcOutputPortFrameRate(MI_SYS_OutputPort_t *pstCurOutputPort);
 MI_S32 MI_COMMON_CreatePoll(MI_COMMON_PollFile_t **ppstPollFile, MI_COMMON_PollFlag_e (*fState)(MI_COMMON_PollFile_t *),
                             void (*fRelease)(MI_COMMON_PollFile_t *));
-MI_S32 MI_COMMON_PollRelease(MI_COMMON_PollFile_t **ppstPollFile);
+MI_S32 MI_COMMON_PollPut(struct file *filp);
+void MI_COMMON_PollDetach(MI_COMMON_PollFile_t **ppstPollFile);
 MI_BOOL bInternalBusExchgmode(MI_SYS_BindType_e eBindType);
 MI_BOOL bLowLatencyKickOff(MI_SYS_BindType_e eBindType);
 MI_BOOL bRecurKickOffNextStage(MI_SYS_BindType_e eBindType);
@@ -1352,6 +1353,7 @@ MI_S32 _MI_SYS_IMPL_DeInitOutputPort(struct MI_SYS_OutputPort_s *pstOutputPort)
         pstOutputPort->pstCusBufAllocator->ops->OnUnref(pstOutputPort->pstCusBufAllocator);
 
     CamOsTsemDeinit(&pstOutputPort->stBindedInputListSemlock);
+    MI_COMMON_PollDetach(&pstOutputPort->pstPollFile);
     CamOsTsemDeinit(&pstOutputPort->stPollSemlock);
 
     MI_SYS_FILL_LINE(1259, pstOutputPort);
@@ -6726,7 +6728,11 @@ MI_S32 MI_SYS_IMPL_GetPollData(MI_SYS_ChnPort_t *pstChnPort, void **pPrivate)
         return MI_ERR_SYS_ILLEGAL_PARAM;
 
     CamOsTsemDown(&pstOutputPort->stPollSemlock);
-    MI_COMMON_CreatePoll(&pstOutputPort->pstPollFile, _MI_SYS_IMPL_PollFdState, _MI_SYS_IMPL_ReleaseFd);
+    if (MI_COMMON_CreatePoll(&pstOutputPort->pstPollFile, _MI_SYS_IMPL_PollFdState, _MI_SYS_IMPL_ReleaseFd) != MI_SUCCESS)
+    {
+        CamOsTsemUp(&pstOutputPort->stPollSemlock);
+        return MI_ERR_SYS_NOMEM;
+    }
     pstOutputPort->pstPollFile->private = pstOutputPort;
     *pPrivate = pstOutputPort->pstPollFile;
     CamOsTsemUp(&pstOutputPort->stPollSemlock);
@@ -6739,21 +6745,17 @@ MI_S32 MI_SYS_IMPL_GetPollData(MI_SYS_ChnPort_t *pstChnPort, void **pPrivate)
 MI_S32 MI_SYS_IMPL_PutPollData(MI_S32 s32Fd)
 {
     struct file *pFile;
+    MI_S32 ret;
 
     if (s32Fd < 0)
         return MI_ERR_SYS_ILLEGAL_PARAM;
     pFile = fget(s32Fd);
     if (!pFile)
         return MI_ERR_SYS_FAILED;
-    if (!pFile->private_data)
-    {
-        fput(pFile);
-        return MI_SUCCESS;
-    }
-    MI_COMMON_PollRelease((MI_COMMON_PollFile_t **)&pFile->private_data);
+    ret = MI_COMMON_PollPut(pFile);
     fput(pFile);
 
-    return MI_SUCCESS;
+    return ret;
 }
 
 MI_PHY MI_SYS_IMPL_Cpu2Miu_BusAddr(MI_PHY cpu_addr)
