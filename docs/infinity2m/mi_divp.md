@@ -21,10 +21,12 @@ On this chip the driver refuses noise reduction, deinterlacing and rotation
   calls with the same arguments, the same memory and return values.
 - The numbers in all log messages and the 35 data objects are the same; the
   export, the imports and the 5 parameters are the same sets.
-- In QEMU, with the release compiler: 12 kinds of channel, four frames each,
-  and eight scalings from buffer to buffer. The 11604 accesses to the block's
-  registers are the same with both modules, apart from the crop registers
-  described below.
+- In QEMU: 12 kinds of channel, four frames each, and eight scalings from buffer
+  to buffer. Built with GCC 8.2.1, all results and all register writes of the
+  block (banks 0x123a to 0x123c) are the same as with the SDK's module. Built
+  with the release compiler, the crop registers (0x123a, 0x60 to 0x64) differ,
+  and with them the pictures of four of the channels, because of the last bug
+  below; the other registers get the same writes.
 
 ## Bugs of the original, kept
 
@@ -58,5 +60,5 @@ Harmless in practice:
   DRAM, but the bind still fails.
 - In `open_mhal.ko`, `MDrv_XC_DIVP_GetCropInfo` / `HAL_XC_DIP_CheckCropEnable`:
   the "crop" switch is set when needed but never cleared, so for a full picture
-  it is what the stack held. The crop window written then is the full picture,
-  the image is the same.
+  it is what the stack held, and that changes with every build of the modules.
+  The crop window written then is the full picture. Not tried on a recorder.

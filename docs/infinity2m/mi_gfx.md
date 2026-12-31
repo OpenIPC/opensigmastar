@@ -15,6 +15,9 @@ parameters and `/proc/mi_modules/mi_gfx` file. The GE driver below it
 - In QEMU, with the release compiler, 295 results of fills, copies between ten
   formats, all blend factors, colour keys, mirror, rotation and scaling (return
   value and checksum of source and destination) are the same with both modules.
+  So are the values written to each register of the engine (bank 0x1409), apart
+  from the number of interrupt clears, which also varies between two runs of the
+  SDK's module.
 
 ## Bugs of the original, kept
 
