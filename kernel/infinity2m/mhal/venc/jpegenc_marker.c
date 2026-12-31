@@ -501,7 +501,9 @@ int drv_jpegenc_encoder_HwJpegMarkerInit(JpeHalHandle_t *pJpeHalHandle)
     void *data;
 
     drv_jpegenc_marker_init(&head);
-    drv_jpegenc_marker_create_baseline(&head, pJpeHalHandle);
+    pJpeHalHandle->nHeaderOffset = 0;
+    if (!drv_jpegenc_marker_create_baseline(&head, pJpeHalHandle))
+        return JPE_IOC_RET_FAIL;
 
     size = (pJpeHalHandle->tJpeHalOutBufCfg.nOutBufVirAddr + drv_jpegenc_marker_size(&head)) & 0xF;
     size = 16 - size;
@@ -512,10 +514,12 @@ int drv_jpegenc_encoder_HwJpegMarkerInit(JpeHalHandle_t *pJpeHalHandle)
     VEN_DBG("In %s() Dummy app 15 size is %ld\n", __func__, size);
 
     data = drv_jpegenc_marker_create_app_n(&head, JPEG_MARKER_APP15, size, pJpeHalHandle);
+    if (!data)
+        return JPE_IOC_RET_FAIL;
     memset(data, 0, size);
 
     size = drv_jpegenc_marker_size(&head);
-    if (size > pJpeHalHandle->tJpeHalOutBufCfg.nOutBufSize)
+    if (size >= pJpeHalHandle->tJpeHalOutBufCfg.nOutBufSize)
     {
         VEN_ERR("no enough outbuf for jpeg header; header size:%d; outbug size:%d \n", __func__, size,
                 pJpeHalHandle->tJpeHalOutBufCfg.nOutBufSize);
@@ -524,7 +528,6 @@ int drv_jpegenc_encoder_HwJpegMarkerInit(JpeHalHandle_t *pJpeHalHandle)
 
     size = drv_jpegenc_marker_dump(&head, pJpeHalHandle);
     pJpeHalHandle->tJpeHalOutBufCfg.nHeaderLen = size;
-    pJpeHalHandle->nHeaderOffset = 0;
     drv_jpegenc_marker_release(&head);
     if (pJpeHalHandle->pFlushCache)
         pJpeHalHandle->pFlushCache((void *)pJpeHalHandle->tJpeHalOutBufCfg.nOutBufVirAddr, pJpeHalHandle->tJpeHalOutBufCfg.nHeaderLen);

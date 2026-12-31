@@ -499,6 +499,12 @@ JpeOpsCB_t *JpeOpsAcquire(int id)
         memset(&pJpeOps->tJpeHalHandle, 0, sizeof(JpeHalHandle_t));
 
         pJpeOps->tJpeHalHandle.pJpeHeader = MEM_CALLC(1, JPE_HEADER_BUF_SIZE);
+        if (!pJpeOps->tJpeHalHandle.pJpeHeader)
+        {
+            MEM_FREE(pJpeOps);
+            return NULL;
+        }
+
         pJpeOps->tJpeHalHandle.tJpeHalOutBufCfg.nHeaderLen = JPE_HEADER_BUF_SIZE;
     }
 
