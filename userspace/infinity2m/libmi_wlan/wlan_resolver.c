@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "mi_common_datatype.h"
 #include "mi_sys_datatype.h"
@@ -551,11 +552,11 @@ static MI_S32 _SCAN_PARSER_MODE(char *feedBackLine, MI_WLAN_APInfo_t *pstApInfo)
 
     memset(mode, 0, 32);
     sscanf(feedBackLine, "Mode:%31s", mode);
-    if (strcmp("master", mode) == 0)
+    if (strcasecmp("master", mode) == 0)
     {
         pstApInfo->eMode = E_MI_WLAN_NETWORKTYPE_MASTER;
     }
-    else if (strcmp("slave", mode) == 0)
+    else if (strcasecmp("slave", mode) == 0)
     {
         pstApInfo->eMode = E_MI_WLAN_NETWORKTYPE_SLAVE;
     }
