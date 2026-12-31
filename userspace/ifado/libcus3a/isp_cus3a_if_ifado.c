@@ -893,7 +893,11 @@ static void _CUS3A_AckAlgo(int fd, CUS3A_ISP_CH_e eCh, CUS3A_ALGO_TYPE_e eType, 
     tAck.eType = eType;
     tAck.bEn = bEn;
     if (write(fd, &tAck, sizeof(ISP_ALGO_ACK_t)) < 0)
+    {
+#ifndef CHIP_IFORD /* the first ones are refused there, before a stream runs */
         CamOsPrintf("[%s][Ch%d] algorithm %d: write failed\n", __FUNCTION__, eCh, eType);
+#endif
+    }
 }
 
 static void _CUS3A_FollowEnable(int fd, u32 nDev, u32 nCh, CUS3A_ALGO_TYPE_e eType, u32 bEn)
