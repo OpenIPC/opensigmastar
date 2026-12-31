@@ -515,6 +515,16 @@ MI_S32 MI_GFX_IMPL_Close(void)
     return MI_SUCCESS;
 }
 
+/* the module goes: whoever has it still open */
+void MI_GFX_IMPL_DeInit(void)
+{
+    if (!_stGfxMgr.bInitFlag)
+        return;
+
+    _stGfxMgr.u8InitCnt = 1;
+    MI_GFX_IMPL_Close();
+}
+
 MI_S32 MI_GFX_IMPL_PendingDone(MI_U16 u16TargetFence)
 {
     MI_GFX_CHECK_INIT(613);
