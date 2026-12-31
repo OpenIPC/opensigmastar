@@ -184,6 +184,7 @@ static inline MI_U32 _MI_VDEC_IMPL_TilePos(MI_U32 x, MI_U32 y, MI_U32 u32Stride)
 MI_VDEC_ModRes_t _stModRes;
 static CamOsTsem_t _semModLock;
 static CamOsTsem_t _semResetLock;       /* also keeps an instance and its au8Inst2ChnMapping together */
+static CamOsAtomic_t _stLastFastChnId;  /* one number for each start of any channel, outlives _stModRes */
 static MI_BOOL _bCoreLost;      /* a reset did not bring the core back, do not try one for each channel */
 static DEFINE_SPINLOCK(_stInstLock);    /* done_inst and the like, set by the interrupt */
 static struct semaphore _semVlcBufLock;
@@ -4396,7 +4397,7 @@ MI_S32 MI_VDEC_IMPL_StartChn(MI_U32 VdecChn)
     pstChnRes->lastInitSeqJiffies = jiffies;
     if (pstDevRes->bDisableLowLatency) {
         pstChnRes->u32DisplayedBufCnt = 0;
-        CamOsAtomicIncReturn(&pstChnRes->u32FastChnId);
+        CamOsAtomicSet(&pstChnRes->u32FastChnId, CamOsAtomicIncReturn(&_stLastFastChnId));
     }
     pstChnRes->stNalLostStrategy.bLostErrFrm = FALSE;
     pstChnRes->stNalLostStrategy.bLostErrMBs = FALSE;
@@ -4495,10 +4496,8 @@ MI_S32 MI_VDEC_IMPL_StopChn(MI_U32 VdecChn)
     pstChnRes->bInternalForceClose = FALSE;
     pstChnRes->stVpuChnInfo.decParam.skipframeMode = 0;
     pstChnRes->stVpuChnInfo.eDecState = DEC_STATE_CLOSE;
-    if (pstDevRes->bDisableLowLatency) {
+    if (pstDevRes->bDisableLowLatency)
         pstChnRes->u32DisplayedBufCnt = 0;
-        CamOsAtomicDecReturn(&pstChnRes->u32FastChnId);
-    }
     pstChnRes->lastCheckJiffies = 0;
     pstChnRes->lastInitSeqJiffies = jiffies;
     pstChnRes->stNalLostStrategy.bLostErrFrm = FALSE;
