@@ -366,6 +366,44 @@ static MI_S32 _CMD_CLOSE(char *pCmd, E_WLAN_COMPOSE_FLAG eFlg, WiFi_Json_t *pstW
     return 0;
 }
 
+/*
+ * A name or password as one word of the shell that is a string in quotes for wpa_supplicant. wpa_supplicant looks for
+ * the last quote, so quotes inside need nothing more. The name can also be given in hexadecimal: this is used for bytes
+ * other than printable ASCII. A password cannot, there 64 digits mean a key.
+ */
+static cJSON *__CMD_CreateQuoted(const MI_U8 *pu8Str, size_t maxLen, MI_BOOL bHexAllowed)
+{
+    char str[2 * MI_WLAN_MAX_SSID_LEN + 7];
+    size_t len = strnlen((const char *)pu8Str, maxLen);
+    size_t i;
+    char *p = str;
+    MI_BOOL bHex = FALSE;
+
+    for (i = 0; bHexAllowed && i < len; i++)
+    {
+        bHex |= pu8Str[i] < 0x20 || pu8Str[i] > 0x7e;
+    }
+    if (bHex)
+    {
+        for (i = 0; i < len; i++)
+        {
+            p += sprintf(p, "%02x", pu8Str[i]);
+        }
+        return cJSON_CreateString(str);
+    }
+    p = stpcpy(p, "\"\\\"");
+    for (i = 0; i < len; i++)
+    {
+        if (strchr("\"\\$`", pu8Str[i]) != NULL)
+        {
+            *p++ = '\\';
+        }
+        *p++ = pu8Str[i];
+    }
+    strcpy(p, "\\\"\"");
+    return cJSON_CreateString(str);
+}
+
 static MI_S32 __CMD_CONNECT_infra(char *pCmd, E_WLAN_COMPOSE_FLAG eFlg, cJSON *infra, cJSON *gRef,
     void **paArgList, MI_U8 u8Argc)
 {
@@ -412,15 +450,11 @@ static MI_S32 __CMD_CONNECT_infra(char *pCmd, E_WLAN_COMPOSE_FLAG eFlg, cJSON *i
     sprintf(tmpStr, "%d", *(WLAN_HANDLE *)paArgList[2]);
     tmp = cJSON_CreateString(tmpStr);
     cJSON_AddItemToArray(argA, tmp);
-    memset(tmpStr, 0, 128);
-    sprintf(tmpStr, "\"\\\"%s\\\"\"", (char *)paArgList[3]);
-    tmp = cJSON_CreateString(tmpStr);
+    tmp = __CMD_CreateQuoted(paArgList[3], MI_WLAN_MAX_SSID_LEN, TRUE);
     cJSON_AddItemToArray(argA, tmp);
     _CMD_SetWrapper(pCmd, ssid, gRef, argA, " ; ");
     pos = strlen(pCmd);
-    memset(tmpStr, 0, 128);
-    sprintf(tmpStr, "\"\\\"%s\\\"\"", (char *)paArgList[4]);
-    tmp = cJSON_CreateString(tmpStr);
+    tmp = __CMD_CreateQuoted(paArgList[4], MI_WLAN_MAX_PASSWD_LEN, FALSE);
     cJSON_ReplaceItemInArray(argA, 1, tmp);
     if (*(MI_U8 *)paArgList[4] != 0)
     {
