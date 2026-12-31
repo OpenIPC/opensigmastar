@@ -959,13 +959,13 @@ bool HalPnlSetMipiDsiShortPacket(HalPnlMipiDsiPacketType_e enPacketType, u8 u8Co
     {
         if(u8Count==2)
         {
-             stT0.u8DataId = enPacketType == E_HAL_PNL_MIPI_DSI_PACKET_TYPE_GENERIC ? HAL_PNL_MIPI_DSI_GERNERIC_SHORT_PACKET_ID_1 : HAL_PNL_MIPI_DSI_DCS_SHORT_PACKET_ID_1;
+             stT0.u8DataId = enPacketType == E_HAL_PNL_MIPI_DSI_PACKET_TYPE_GENERIC ? HAL_PNL_MIPI_DSI_GERNERIC_SHORT_PACKET_ID_2 : HAL_PNL_MIPI_DSI_DCS_SHORT_PACKET_ID_1;
              stT0.u8Data0  = u8Cmd;
              stT0.u8Data1  = *(pu8ParamList);
         }
         else if(u8Count==1)
         {
-             stT0.u8DataId = enPacketType == E_HAL_PNL_MIPI_DSI_PACKET_TYPE_GENERIC ? HAL_PNL_MIPI_DSI_GERNERIC_SHORT_PACKET_ID_0 : HAL_PNL_MIPI_DSI_DCS_SHORT_PACKET_ID_0;
+             stT0.u8DataId = enPacketType == E_HAL_PNL_MIPI_DSI_PACKET_TYPE_GENERIC ? HAL_PNL_MIPI_DSI_GERNERIC_SHORT_PACKET_ID_1 : HAL_PNL_MIPI_DSI_DCS_SHORT_PACKET_ID_0;
              stT0.u8Data0  = u8Cmd;
              stT0.u8Data1  = 0;
         }
