@@ -1812,6 +1812,8 @@ static int sstar_fb_ioctl(struct fb_info *pinfo, MS_U32 u32Cmd, unsigned long u3
         if (copy_from_user(&data, (void __user *)u32Arg, _IOC_SIZE(u32Cmd)))
             return -EFAULT;
     }
+    if (!fbHwCursorInfo && (u32Cmd == FBIOGET_CURSOR_ATTRIBUTE || u32Cmd == FBIOSET_CURSOR_ATTRIBUTE))
+        return -EINVAL;
     switch (u32Cmd)
     {
         case FBIO_WAITFORVSYNC:
