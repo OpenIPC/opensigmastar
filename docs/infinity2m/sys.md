@@ -30,17 +30,37 @@ this kernel, no longer that of the SDK's.
 
 ## How it was checked
 
-- Compiled with SigmaStar's compiler (GCC 8.2.1) and options, 580 of the 597
-  functions of mi_sys and all of mi_common give the same machine code. One of the
-  597 is only a second copy of a list helper that the compiler did not make here.
-- Nine more were shown to do the same by a symbolic comparison of both codes
-  (every store, call, argument and condition).
-- The other seven differ in registers or in the place of one instruction and
-  were compared by reading: `_MI_SYS_KickOff_InputTask`,
-  `_MI_SYS_IMPL_PrepareOutputTaskBuf`, `MI_SYS_IMPL_DequeueInputOutputTasks`,
-  `mi_sys_internal_main_worker_thread`,
-  `mi_sys_internal_async_output_worker_thread`,
-  `_MI_SYS_IMPL_CalcInputPortFrameRate`, `_MI_SYS_DEBUG_Dump_ChnPassPerfStatic`.
+- Compiled with SigmaStar's compiler (GCC 8.2.1) and options, before the fixes
+  below, 580 of the 597 functions of mi_sys and all of mi_common gave the same
+  machine code. One of the 597 is only a second copy of a list helper that the
+  compiler did not make here. With the fixes, the functions that were not
+  touched are still the same.
+- Ten more were shown to do the same by a symbolic comparison of both codes
+  (every store, call, argument and condition), among them
+  `_MI_SYS_IMPL_PrepareOutputTaskBuf`.
+- `mi_sys_internal_main_worker_thread`,
+  `mi_sys_internal_async_output_worker_thread` and
+  `_MI_SYS_IMPL_CalcInputPortFrameRate` differ in padding, in the place of one
+  store to the stack and in the order of the operands of one comparison: the
+  same locks, waits and wake-ups in the same order.
+- The last three, and `PrepareOutputTaskBuf` once more, ran next to SigmaStar's
+  code in an emulator of single functions, with inputs that were changed until
+  no new block was reached, comparing every call, argument and stored value:
+
+  | Function | Runs | Blocks reached | Differences |
+  |---|---|---|---|
+  | `_MI_SYS_DEBUG_Dump_ChnPassPerfStatic` | 9000 | all | none |
+  | `_MI_SYS_KickOff_InputTask` | 26000 | 199 of 206 | none |
+  | `MI_SYS_IMPL_DequeueInputOutputTasks` | 61000 | 312 of 321 | none |
+  | `_MI_SYS_IMPL_PrepareOutputTaskBuf` | 81000 | 218 of 228 | one, fixed |
+
+  Not reached: debug messages and their checks of file and function name, the
+  `BUG` behind them, and in `KickOff_InputTask` the place that takes a pass off
+  the list of later barriers; these were compared by reading. Of 60 changes
+  planted in `KickOff_InputTask` the kept inputs noticed 42, in
+  `DequeueInputOutputTasks` 56 of 60, in `PrepareOutputTaskBuf` 47 of 50.
+  The difference found: alignment and clear flag of a bound input were also used
+  when that input skips the frame because of its frame rate.
 - Every structure, union and enumeration that mi_sys shares with another module
   of the SDK has the same size, members and values (debug information of all 13
   modules).
@@ -54,123 +74,129 @@ this kernel, no longer that of the SDK's.
   - Decoding from a stream depends on timing: the number of frames differs now
     and then, also between two runs of SigmaStar's modules. With 4 and 16
     channels bytes of a buffer outside the picture differ in the same way.
-    Stepping a paused window gave another picture in one run of several.
+    Stepping a paused window gives the old picture now and then, with
+    SigmaStar's modules as often (2 of 33 runs, 1 of 32 here).
   - Scaling (`mi_divp`): the crop registers 0x123a 0x60 to 0x64, and with them
     some pictures, follow what the stack held, because the driver never clears
     its "crop" switch ([mi_divp.md](mi_divp.md)). So they change with the
     compiler of mi_sys. Built with GCC 8.2.1 the result is the same as with
     SigmaStar's modules.
 
-## Bugs of the original, kept
+## Which program sees a module start and stop
 
-### Worth fixing
+`MI_DEVICE_Open` and `MI_DEVICE_Release` call a module's `connected` and
+`disconnected` in one of two ways. A module chooses with `.minor` in its device
+before `MI_DEVICE_Register()`:
 
-- `mi_sys_inferenceGraph.c` and mi_disp: frames are lost after a bind. When 16
-  cameras are stopped and started at once, mi_disp gives back the 16 old pictures
-  one by one in `_MI_DISP_CheckInputTaskStatus`, waits up to two vsyncs for each,
-  and mi_sys's main thread holds the graph's read lock meanwhile. New frames are
-  lost in two places:
-  - in mi_sys, the usual case: a new bind has no type (`INFER_NONE`) until
-    `_MI_SYS_Determine_InferenceRootPassWorker` has run, and
-    `_MI_SYS_IMPL_SWDMAPinonBind_ProcFunc` drops every frame for such a bind
-    without a message. The worker needs the write lock, and nothing stops new
-    readers. In QEMU it came after 0.4 to 1.9 seconds.
-  - in mi_disp: `_MI_DISP_EnqueueInputTask` drops a frame while the window's old
-    picture has not been given back. Seen once in QEMU after a pause of a second,
-    on a busy computer: 28 frames came to mi_disp and all 16 windows stayed dark.
-  A window that gets no later frame stays dark; with a stream that goes on the
-  picture comes. Seen with SigmaStar's modules too, not tried on a recorder. The
-  fix belongs in both: wait once for all windows in mi_disp, and in mi_sys give
-  the type at bind time or let a waiting writer go before new readers.
-- `mi_sys_meta_impl.c`: the meta allocator frees its pages with `free_page()` on
-  the address of the `struct page`, not of the page.
-- `mi_sys_buf_mgr.c`, `mi_sys_userdev_mmap`: when `remap_pfn_range()` fails it
-  returns with the lock of the map table held; the next map waits for ever.
-- `mi_sys_impl.c`, `MI_SYS_IMPL_ChnInputPortPutBuf` with `bDropBuf`: frees the
-  handle but leaves it in the list of handles given to users: use after free.
-  `DeInitInputPort` and `DeInitOutputPort` walk that list without its lock.
-- `mi_sys_impl.c`, `_MI_SYS_IMPL_BindChannelPort`: hands the output device's
-  private data to the input module's `OnGetInputPortBindCapability`.
-- `mi_sys_inferenceGraph.c`,
-  `_MI_SYS_Deliate_InferenceTree_Select_One_SelfBarrierPass`: the inner loop
-  `for (j = 0; j < i; i++)` counts the wrong variable.
-- `mi_common/device.c`, `debug_file_write` and `debug_func_write`: a write
-  copies as many bytes as the caller says into 256 bytes; a write of 0 bytes
-  changes the byte before them. Root only.
-- `mi_sys_impl.c`, `MI_SYS_IMPL_UnRegisterDev`: frees the device at once, and
-  `MI_SYS_IMPL_NotifyWakeupISREvent` has only a magic number in the freed memory
-  to go by. mi_disp and mi_vdec unregister the device before they free their
-  interrupt, so closing `/dev/mi_disp` can crash or stop the machine:
-  1. `MI_DEVICE_Release` calls mi_disp's `disconnected`, that is
-     `MI_DISP_IMPL_DeInit`, and this `mi_sys_UnRegisterDev()`: the threads are
-     stopped and the device is freed. `hDevSysHandle` still points to it.
-  2. A display interrupt comes on the other processor. `_MI_DISP_DevISR` clears
-     its flag and calls `mi_sys_NotifyWakeupISREvent()` with the freed device.
-  3. The handler reads a wild pointer (oops in an interrupt, panic), or takes the
-     spinlock of a wait queue in memory that is used for something else.
-  4. `DeInit` reaches `free_irq()`, which waits without a limit for the handler
-     to end.
-  The panic was seen in QEMU with SigmaStar's modules, and with 60 ms added after
-  the device is freed it comes at the first close. A silent stop in the same
-  place, seen once, fits it: the last display access is the handler's clearing
-  of the flag, and the mask that is written after `free_irq()` never comes. The
-  spinlock itself was not seen. mi_divp and mi_venc free the interrupt first,
-  which is right.
-- `mi_common/device.c`, `MI_DEVICE_Open` and `MI_DEVICE_Release`: call the
-  module's `connected` and `disconnected` for every open file, without a lock and
-  without a count. mi_disp and others take the device down in `disconnected`, so
-  the first program that closes it takes it from all the others, and an open at
-  the same time as a close runs `Init` against `DeInit`. `device_mtx` is only held
-  for the list, and no path was found that leaves it or the mutex of a failed
-  ioctl locked.
-- `mi_common/device.c`, `MI_DEVICE_Ioctl`: calls the entry of the module's
-  command table without checking that there is one. Commands 0, 1, 4 and 5 of
-  mi_ipu and command 12 of mi_disp are empty (the tables of the other modules
-  are full), so any program that can open `/dev/mi_ipu` or `/dev/mi_disp`
-  can crash the kernel (seen in QEMU with mi_ipu, also with SigmaStar's modules;
-  mi_disp from its table). One check here covers every module.
-- `mi_common/device.c`, `MI_DEVICE_Ioctl`: the results of `copy_from_user()` and
-  `memdup_user()` are not checked, so a bad pointer from a program crashes the
-  kernel or runs the call on random data.
-- `mi_sys_inferenceGraph.c`: reading the graph takes the binding lock and then
-  the graph lock, `_MI_SYS_Determine_InferenceRootPassWorker` the other way
-  round: both can wait for each other.
-- `mi_sys_impl.c`, `/proc/mi_modules` input port text: divides by the number of
-  measured delays and by the frame rate's denominator, either can be zero.
+- `MI_DEVICE_EVERY_CLIENT`: every open and every close, each with its own client.
+  The module counts itself: mi_sys, mi_ai, mi_ao, mi_venc, mi_ipu.
+- anything else: the first open and the last close, under a lock of the device:
+  mi_disp, mi_vdec, mi_divp, mi_gfx, mi_panel.
 
-### Rare or only for root
+## Bugs of the original
 
-- `mi_sys_mma_miu_protect_impl.c`, `mi_sys_SetMiuProtect`: switching off a range
-  that is not in the list uses the list head as a range; the block number is not
-  checked. `parse_miuprotect_file` frees the pointer after `strsep()` moved it.
+"QEMU": the test crashes or fails with SigmaStar's modules and passes now.
+"Reading": the path was not reached in a test.
+
+### Fixed
+
+| Where | What went wrong | Shown by |
+|---|---|---|
+| `MI_DEVICE_Ioctl` | empty entries of the command table were called (mi_ipu 0, 1, 4, 5, mi_disp 12): now `EIO` | QEMU (mi_disp) |
+| `MI_DEVICE_Ioctl` | failed copies from and to the program were ignored, a missing or short argument let the handler read a NULL pointer or behind the buffer: now `EFAULT`, and the handler always gets a cleared buffer of at least 4096 bytes (the largest structure has 2060) | QEMU |
+| `MI_DEVICE_Open`, `MI_DEVICE_Release` | the first program that closed mi_disp took it from all others; an open could run against a close | QEMU |
+| `MI_DEVICE_Open` | a minor number that nobody registered used the list head as a device: now `ENODEV` | QEMU |
+| `debug_file_write`, `debug_func_write` | wrote as many bytes as the caller said into 256 | QEMU |
+| mi_common | loaded "successfully" without `/proc/mi_modules` | reading |
+| `MI_SYS_Exit` | without an `Init` before it, it took the heaps from the other modules, `BUG`: now `MI_ERR_SYS_NOT_INIT` | QEMU |
+| `poll.c` | `/dev/mi_poll` used any value from a program as a kernel pointer, `poll()` without the ioctl a NULL pointer, `MI_SYS_CloseFd()` the private pointer of any file. The value is now looked up among the handles given out; a handle lives until its last file is closed | QEMU |
+| `GetBindbyDest`, `ChnOutputPortGetBuf`, `MmaAlloc`, `MmaFree`, `MemsetPa`, `MemcpyPa`, `BufFill`, `BufBlit`, private heaps | `BUG` or oops with an unbound port, a missing channel, size or address 0, an unknown heap or module: now the errors of the interface | QEMU |
+| `MI_SYS_IMPL_GetChnBufInfo` | `BUG` with a missing channel, which a program could reach through `MI_VENC_Query` | reading |
+| `ChnOutputPortPutBuf`, `ChnInputPortPutBuf`, `InjectBuf` | took any number for a buffer handle; `bDropBuf` left the freed handle in the list; closing a port walked the list without its lock | QEMU |
+| `mi_sys_meta_impl.c` | freed its pages by the address of `struct page` | reading |
+| `mi_sys_userdev_mmap`, `mi_sys_buf_mgr_user_map` | after a failed mapping the lock stayed held and the next map waited for ever | reading |
+| `_mi_sys_clear_padding` | padding on the right and the corner below it was cleared only in part; packed formats were filled in the picture and behind the buffer; without mi_gfx it wrote outside the mapping | QEMU, every byte, 7 formats, 5 sizes, with and without mi_gfx |
+| `mi_sys_inferenceGraph.c` | reading the graph took the two graph locks in the other order than the worker | reading |
+| `_MI_SYS_Deliate_InferenceTree_Select_One_SelfBarrierPass` | the inner loop counted the wrong variable | reading |
+| `mi_sys_SetMiuProtect`, `parse_miuprotect_file`, `miu_protect_write` | a range that is not in the list, a wrong block number, a moved pointer freed, a text without its end | reading |
+| `_MI_SYS_IMPL_Drv_Proc_Exit` | two proc files stayed after unload | reading |
+| `mi_sys_inferenceGraph.c` | the worker that gives a new bind its type waited up to two seconds for the graph's write lock, and frames for the bind are dropped until then: windows stayed dark after a restart of all cameras. New readers now let it go first, for 50 ms at most | QEMU, partly: see below |
+
+The emulator used for the tests treats 8 bit surfaces of mi_gfx as 16 bit ones;
+the padding test ran with that corrected.
+
+### Partly fixed: dark windows after a restart
+
+When all cameras are stopped and started at once, frames are lost in two places,
+and a window that gets no later frame stays dark; with a stream that goes on the
+picture comes.
+
+- mi_sys: a new bind has no type (`INFER_NONE`) until
+  `_MI_SYS_Determine_InferenceRootPassWorker` has run, and
+  `_MI_SYS_IMPL_SWDMAPinonBind_ProcFunc` drops every frame for it without a
+  message. The worker needs the write lock.
+- mi_disp: `_MI_DISP_EnqueueInputTask` drops a frame while the window's old
+  picture has not been given back.
+
+Dark windows in QEMU, 16 restarts for each number of cameras, computer partly
+busy, same test side by side:
+
+| Cameras | Windows restarted | Dark before | Dark now |
+|---|---|---|---|
+| 4 | 64 | 16 | 0 |
+| 9 | 144 | 50 | 17 |
+| 16 | 256 | 122 | 21 |
+
+Why it cannot hang: a reader waits 50 ms at most for a waiting writer and then
+takes the lock as before, so nothing waits for a thread without an end that did
+not do so already. The price is that the threads of the modules may pause for
+that time after a bind or while the graph is read from `/proc`.
+
+What is left: mi_disp gives back the old pictures one by one in
+`_MI_DISP_CheckInputTaskStatus`, up to two vsyncs each, under the read lock. The
+worker was still kept out for 0.4 to 1.3 seconds at worst in ten of the twelve
+runs, and for 2.5 and 3.7 in the two others, on an overloaded computer. Proposal for mi_disp: wait once for all windows. Proposal
+for mi_sys: keep the last frame that comes for a bind without a type and hand it
+over when the worker has run. Not tried on a recorder.
+
+### Kept
+
+- `_MI_SYS_IMPL_BindChannelPort` hands the output device's private data to the
+  input module's `OnGetInputPortBindCapability`: no module reads it.
+- `MI_SYS_IMPL_UnRegisterDev` frees the device at once, and an interrupt that
+  comes later uses it. The order in mi_disp and mi_vdec is what has to be right:
+  first `free_irq()`, then unregister.
+- The text of the input ports in `/proc/mi_modules` divides by numbers that can
+  be zero: this processor gives 0, no crash.
+- `mi_poll` has no owner for a handle: a program can use one that was given to
+  another. The device is for root only.
+- `MI_SYS_IMPL_Mmap` maps any physical address and `MI_SYS_SetReg` writes any
+  register: that is the interface.
+- Unloading mi_sys leaves its log thread `mi_log`, its heaps and its poll device
+  behind, and the kernel stops when the thread wakes up (seen in QEMU, with
+  SigmaStar's modules too). Only root can unload it; the other modules can be
+  unloaded.
 - `mi_syscfg_config.c`, `mi_syscfg_mmap.c`: no limit on names (`%s` into 32
   bytes), on the 24 map entries or on the numbers of `MI_SYSCFG_ConfigGet/Set`.
   `MI_SYSCFG_CmdqAllocateBuffer` multiplies the parameter `cmdQBufSize` itself
-  by 1024.
+  by 1024. The data come from the files of the firmware, written by root.
 - `mi_sys_buf_mgr.c`, `mi_sys_map_sg_table`, and `mi_sys_impl.c`,
   `MI_SYS_IMPL_Mmap`: look up and fill the area after the lock of the address
-  space was released, results ignored.
+  space was released. It needs a program that unmaps in another thread at the
+  same moment; no small change was found.
 - `mi_sys_mma_heap_impl.c`: a request for exactly the free number of slices is
   refused; 8 bit Bayer frames get twice the memory; Bayer heights are rounded to
-  the horizontal alignment.
-- `mi_sys_impl.c`, `_MI_SYS_IMPL_ConfigChnPortBufPrivateMMAHeap`: returns
-  success when the allocator could not be made; a new private heap does not
-  reach an output port that already exists. `_MI_SYS_IMPL_MmaHeapExit` removes
-  the first heap only.
-- `mi_sys_impl.c`, `_MI_SYS_IMPL_AllocBufDefaultPolicy`: compares the heap name
-  without testing it for NULL. Vmap results are not checked.
-- `mi_sys_impl.c`, `MI_SYS_IMPL_FlushRingOutputBuf` can wait for ever.
+  the horizontal alignment. Changing it moves buffers of working programs.
+- `_MI_SYS_IMPL_ConfigChnPortBufPrivateMMAHeap` returns success when the
+  allocator could not be made; a new private heap does not reach an output port
+  that already exists. `_MI_SYS_IMPL_MmaHeapExit` removes the first heap only.
+  No crash follows.
+- `_MI_SYS_IMPL_AllocBufDefaultPolicy` compares the heap name without testing it
+  for NULL; vmap results are not checked. Not reached.
+- `MI_SYS_IMPL_FlushRingOutputBuf` can wait for ever; ring binding delivers no
+  buffers on this chip.
 - `mi_sys_internal_ring_pool_utility.c`: freeing the oldest record does not move
   the end of the used part; lists are checked with `BUG_ON`.
-- `drv_proc_ext.c`, `_MI_SYS_IMPL_Drv_Proc_Exit`: removes files under wrong
-  names (`mi_protect`, `mi_BufQueueStatus`), so they stay after the module is
-  unloaded.
-- `mi_common/device.c`: when `/proc/mi_modules` cannot be made, the module takes
-  everything down but loads "successfully"; opening a minor number that nobody
-  registered uses the list head as a device.
-
-### Harmless
-
 - `MI_SYS_IMPL_ExitSYSForce` is not used. `mi_sys_buf_mgr_user_unmap` always
   returns 0.
 - `init_glob_miu_kranges` clears 4 bytes of an array; its memory is zero anyway.
