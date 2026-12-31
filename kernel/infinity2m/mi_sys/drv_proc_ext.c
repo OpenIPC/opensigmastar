@@ -689,9 +689,9 @@ void _MI_SYS_IMPL_Drv_Proc_Exit(void)
     CamOsTsemDeinit(&s_allocator_proc_mutex_lock);
 
     remove_proc_entry("mi_dump_buffer_delay_worker", g_pCMPI_proc);
-    remove_proc_entry("mi_protect", g_pMma_proc);
+    remove_proc_entry("miu_protect", g_pMma_proc);
     remove_proc_entry("mi_sys_mma", g_pCMPI_proc);
-    remove_proc_entry("mi_BufQueueStatus", g_pCMPI_proc);
+    remove_proc_entry("mi_bufqueue_status", g_pCMPI_proc);
     remove_proc_entry("mi_log_info", g_pCMPI_proc);
     remove_proc_entry("mi_infer_graph.py", g_pCMPI_proc);
     remove_proc_entry("mi_global_info", g_pCMPI_proc);

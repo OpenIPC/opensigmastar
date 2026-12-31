@@ -3229,6 +3229,7 @@ static MI_S32 parse_miuprotect_file(void)
     char *dString[16];
     char *ps8After = NULL;
     char *pMiuProtect = NULL;
+    char *pNext;
     char strPathDef[50] = {0};
 
     pMiuProtect = CamOsMemAlloc(100);
@@ -3256,7 +3257,7 @@ static MI_S32 parse_miuprotect_file(void)
     fs = get_fs();
     set_fs(KERNEL_DS);
     filp->f_op->llseek(filp, 0, SEEK_SET);
-    ret = vfs_read(filp, pMiuProtect, 100, &filp->f_pos);
+    ret = vfs_read(filp, pMiuProtect, 99, &filp->f_pos);
     filp_close(filp, NULL);
     set_fs(fs);
     if (ret == 0)
@@ -3266,7 +3267,8 @@ static MI_S32 parse_miuprotect_file(void)
         return MI_ERR_SYS_FAILED;
     }
 
-    while ((dString[uclength] = strsep(&pMiuProtect, ",")) != NULL)
+    pNext = pMiuProtect;
+    while ((dString[uclength] = strsep(&pNext, ",")) != NULL)
     {
         miuProtectSetValue[uclength] = CamOsStrtoul(dString[uclength], &ps8After, 0);
         uclength++;

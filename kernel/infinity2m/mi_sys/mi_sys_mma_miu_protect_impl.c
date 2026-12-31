@@ -158,7 +158,7 @@ int mi_sys_SetMiuProtect(unsigned char miu_number, unsigned char miu_block_id, c
 
     ps8After = NULL;
 
-    if (miu_number >= 3 || !pu8ProtectId)
+    if (miu_number >= 3 || miu_block_id >= 4 || !pu8ProtectId)
         return MI_MIU_THE_PARAMETERS_ERROR;
 
     if (g_kprotect_enabled)
@@ -196,6 +196,11 @@ int mi_sys_SetMiuProtect(unsigned char miu_number, unsigned char miu_block_id, c
         {
             if (range->miuBlockIndex == miu_block_id)
                 break;
+        }
+        if (&range->list_node == &pranges->list_head)
+        {
+            CamOsMutexUnlock(&pranges->lock);
+            return MI_MIU_BLOCK_IS_ALREADY_IDLE;
         }
 
         bProtect_ret = MDrv_MIU_Protect(miu_block_id, au8ClearProId, range->start_cpu_bus_pa,
@@ -633,6 +638,8 @@ ssize_t miu_protect_write(struct file *file, const char *user_buf, size_t count,
         DBG_ERR(737, "%s :%d \n", __FUNCTION__, 737);
         return -EFAULT;
     }
+
+    dir_name_buf[dir_name_buf_size] = '\0';
 
     if (count < 2)
     {
