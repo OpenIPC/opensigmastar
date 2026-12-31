@@ -104,7 +104,7 @@ static MI_S32 _MI_PANEL_IMPL_OnDumpDevAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 
         s32Ret = E_MI_ERR_FAILED;
         goto EXIT;
     }
-    handle.OnPrintOut(handle, "\nPanelName:%s\n", stParamCfg.pPanelName);
+    handle.OnPrintOut(handle, "\nPanelName:%.*s\n", (int)sizeof(stParamCfg.pPanelName), stParamCfg.pPanelName);
     handle.OnPrintOut(handle, "\n--------------------------------------- PANEL Dev%d Info -------------------------------------\n", u32DevID);
     handle.OnPrintOut(handle, "%10s%15s%15s%15s\n", "LVDS_POL", "LVDS_CH", "LINK_TYPE", "TI_MODE");
     handle.OnPrintOut(handle, "%10d%15d%15s%15d\n", stParamCfg.u8SwapLVDS_POL, stParamCfg.u8SwapLVDS_CH, stParamCfg.eLinkType == E_MI_PNL_LINK_TTL ? "TTL" : stParamCfg.eLinkType == E_MI_PNL_LINK_LVDS ? "LVDS" : stParamCfg.eLinkType == E_MI_PNL_LINK_RSDS ? "RSDS" : stParamCfg.eLinkType == E_MI_PNL_LINK_MINILVDS ? "MINILVDS" : stParamCfg.eLinkType == E_MI_PNL_LINK_ANALOG_MINILVDS ? "ANALOG_MINILVDS" : stParamCfg.eLinkType == E_MI_PNL_LINK_DIGITAL_MINILVDS ? "DIGITAL_MINILVDS" : stParamCfg.eLinkType == E_MI_PNL_LINK_MFC ? "MFC" : stParamCfg.eLinkType == E_MI_PNL_LINK_DAC_I ? "DAC_I" : stParamCfg.eLinkType == E_MI_PNL_LINK_DAC_P ? "DAC_P" : stParamCfg.eLinkType == E_MI_PNL_LINK_PDPLVDS ? "PDPLVDS" : stParamCfg.eLinkType == E_MI_PNL_LINK_EXT ? "EXT" : stParamCfg.eLinkType == E_MI_PNL_LINK_MIPI_DSI ? "MIPI_DSI" : "UNKNOWN", stParamCfg.u8LVDS_TI_MODE);
@@ -312,7 +312,8 @@ static MI_S32 _MI_PANEL_IMPL_CmdSetPanelParam(MI_SYS_DEBUG_HANDLE_t handle, MI_U
     MI_U32 u32ParamIdx;
     MI_PANEL_ParamConfig_t stParamCfg;
 
-    if (argc < 3)
+    /* Every name needs a value. */
+    if (argc < 3 || argc % 2 == 0)
     {
         DBG_ERR(356, "param is Invalid\n");
         s32Ret = E_MI_ERR_FAILED;

@@ -102,6 +102,8 @@ kept, see below.
 | the same | A program that ended without `MI_PANEL_DeInit` left its instance behind. The panel HAL has two, so after two such programs every `Init` failed until the modules were loaded again | program killed or ended without `DeInit` | QEMU: 300 random kills, then `Init` failed; now it works. See below |
 | `MI_PANEL_IMPL_GPIO_Init` | Every call forgot the pins that were already taken: they were never freed again, and `SetGpioStatus` and `SetCmd` stopped working | a second call, by any program | QEMU: `GPIO_Init` failed for ever, now it works after the programs are gone |
 | `MI_PANEL_IMPL_Init` | When mi_sys had no memory for the device, the proc commands were given to a device that did not exist: `BUG` | out of memory at `MI_PANEL_Init` | QEMU, mi_sys refused once: `BUG`, now `Init` returns an error and the next one works. The device comes first, so a failed `Init` touches no panel |
+| `/proc` command `settiming` | A name without a value: NULL pointer | `echo settiming width 720 hpw` | QEMU: crashed; refused now, and nothing is set |
+| `/proc` text | The panel name was printed up to a zero byte that need not be there | `SetPanelParam` with a name of 48 characters | QEMU: bytes of the stack behind the name were printed, now 48 characters at most |
 
 What happens to the panel when a program ends without `MI_PANEL_DeInit`:
 
