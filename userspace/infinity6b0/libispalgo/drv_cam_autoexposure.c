@@ -2561,7 +2561,7 @@ static MS_S32 pAE_CalApexAuto2(cam_ae_handle_t *handle, MS_U8 Lower, MS_U8 Upper
                 }
                 if (u4ShutterResU > u4EnergyRatio)
                 {
-                    if (u4ShutterResU > 1024)
+                    if (u4ShutterResL > 1024)
                     {
                         u4ShutterOut = (pOutExpo->u4SensorUSec * u4EnergyRatio) >> 10;
                         u4EnergyRatio = 1024;
@@ -2573,9 +2573,9 @@ static MS_S32 pAE_CalApexAuto2(cam_ae_handle_t *handle, MS_U8 Lower, MS_U8 Upper
                     u4EnergyRatio = (u4EnergyRatio << 10) / u4ShutterResU;
                 }
 
-                if (abs(i4Delta) < i4SSVResU)
+                if (abs(i4Delta) < i4SSVResL)
                 {
-                    if (i4SSVResU > 0)
+                    if (i4SSVResL > 0)
                     {
                         i4SSVOut = i4Delta;
                         i4Delta = 0;
@@ -2583,8 +2583,8 @@ static MS_S32 pAE_CalApexAuto2(cam_ae_handle_t *handle, MS_U8 Lower, MS_U8 Upper
                 }
                 else
                 {
-                    i4SSVOut = i4SSVResU;
-                    i4Delta -= i4SSVResU;
+                    i4SSVOut = i4SSVResL;
+                    i4Delta -= i4SSVResL;
                 }
                 if (u4SensorGainResU > u4EnergyRatio)
                 {
@@ -2600,9 +2600,9 @@ static MS_S32 pAE_CalApexAuto2(cam_ae_handle_t *handle, MS_U8 Lower, MS_U8 Upper
                     u4EnergyRatio = (u4EnergyRatio << 10) / u4SensorGainResU;
                 }
 
-                if (abs(i4Delta) < i4DSVResU)
+                if (abs(i4Delta) < i4DSVResL)
                 {
-                    if (i4DSVResU > 0)
+                    if (i4DSVResL > 0)
                     {
                         i4DSVOut = i4Delta;
                         i4Delta = 0;
@@ -2610,8 +2610,8 @@ static MS_S32 pAE_CalApexAuto2(cam_ae_handle_t *handle, MS_U8 Lower, MS_U8 Upper
                 }
                 else
                 {
-                    i4DSVOut = i4DSVResU;
-                    i4Delta -= i4DSVResU;
+                    i4DSVOut = i4DSVResL;
+                    i4Delta -= i4DSVResL;
                 }
                 if (u4ISPGainResU > u4EnergyRatio)
                 {
