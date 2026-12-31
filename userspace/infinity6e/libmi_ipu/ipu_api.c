@@ -1141,7 +1141,8 @@ static MI_S32 MI_IPU_CreateCHNWrap(MI_IPU_CHN *ptChnId, MI_IPUChnAttr_t *pstIPUC
     }
     else
     {
-        if (chnInOutDesc->u32InputTensorCount == 0 || chnInOutDesc->u32OutputTensorCount == 0)
+        if (chnInOutDesc->u32InputTensorCount == 0 || chnInOutDesc->u32OutputTensorCount == 0
+            || chnInOutDesc->u32InputTensorCount > 61 || chnInOutDesc->u32OutputTensorCount > 61)
         {
             CamOsPrintf("errors in InputTensorCount or OutputTensorCount\n");
             s32Ret = 11;
