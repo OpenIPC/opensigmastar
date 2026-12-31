@@ -1937,7 +1937,7 @@ static void _MI_DISP_DumpFrame(MI_SYS_BufInfo_t *pstBufInfo, MI_U8 LayerID, MI_U
     mm_segment_t fs = get_fs();
 
     pstPortRes = DISP_GET_PORTRES(LayerID, InPortID);
-    if (!pstPortRes->bDumpFrame)
+    if (!pstPortRes->bDumpFrame || pstBufInfo->eBufType != E_MI_SYS_BUFDATA_FRAME)
     {
         return;
     }
@@ -1951,31 +1951,30 @@ static void _MI_DISP_DumpFrame(MI_SYS_BufInfo_t *pstBufInfo, MI_U8 LayerID, MI_U
         return;
     }
     DISP_PRINT_GREEN("dumpframe(width:%d height:%d stride:%d) to %s\n", pstBufInfo->stFrameData.u16Width, pstBufInfo->stFrameData.u16Height, pstBufInfo->stFrameData.u32Stride[0], s8FilePath);
-    if (!pstBufInfo->stFrameData.pVirAddr[0])
-    {
-        pstBufInfo->stFrameData.pVirAddr[0] = mi_sys_Vmap(pstBufInfo->stFrameData.phyAddr[0], pstBufInfo->stFrameData.u32BufSize, FALSE);
-    }
     if (pstBufInfo->stFrameData.ePixelFormat != E_MI_SYS_PIXEL_FRAME_YUV422_YUYV && pstBufInfo->stFrameData.ePixelFormat != E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_420)
     {
         DISP_PRINT_GREEN("%s:%d ePixelFormat %d not support!\n", __FUNCTION__, 2160, pstBufInfo->stFrameData.ePixelFormat);
-        return;
+        goto EXIT;
     }
-    dst_buf = pstBufInfo->stFrameData.pVirAddr[0];
+    u32BufSize = pstBufInfo->stFrameData.u32BufSize;
+    dst_buf = mi_sys_Vmap(pstBufInfo->stFrameData.phyAddr[0], u32BufSize, FALSE);
     if (dst_buf)
     {
         set_fs(KERNEL_DS);
-        u32BufSize = pstBufInfo->stFrameData.u32BufSize;
-        if (u32BufSize != vfs_write(hFileHandle, pstBufInfo->stFrameData.pVirAddr[0], u32BufSize, &hFileHandle->f_pos))
+        if (u32BufSize != vfs_write(hFileHandle, dst_buf, u32BufSize, &hFileHandle->f_pos))
         {
             DISP_PRINT_GREEN("write file failed\n");
-            set_fs(fs);
-            return;
         }
-        DISP_PRINT_GREEN("dump frame buff(width:%d height:%d stride:%d) success\n", pstBufInfo->stFrameData.u16Width, pstBufInfo->stFrameData.u16Height, pstBufInfo->stFrameData.u32Stride[0]);
+        else
+        {
+            DISP_PRINT_GREEN("dump frame buff(width:%d height:%d stride:%d) success\n", pstBufInfo->stFrameData.u16Width, pstBufInfo->stFrameData.u16Height, pstBufInfo->stFrameData.u32Stride[0]);
+        }
         set_fs(fs);
-        close_yuv_file(hFileHandle);
-        mi_sys_UnVmap(pstBufInfo->stFrameData.pVirAddr[0]);
+        mi_sys_UnVmap(dst_buf);
     }
+
+EXIT:
+    close_yuv_file(hFileHandle);
 }
 
 static MI_S32 _MI_DISP_DebugDumpFrame(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
