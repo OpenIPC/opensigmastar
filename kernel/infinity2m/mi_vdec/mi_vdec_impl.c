@@ -4070,7 +4070,7 @@ static MI_S32 _MI_VDEC_ChkChnAttr(MI_U32 VdecChn, MI_VDEC_ChnAttr_t *pstChnAttr)
                 pstChnAttr->u32PicWidth, pstChnAttr->u32PicHeight);
         return MI_ERR_VDEC_ILLEGAL_PARAM;
     }
-    if (pstChnAttr->eDpbBufMode == E_MI_VDEC_DPB_MODE_INVALID) {
+    if ((MI_U32)pstChnAttr->eDpbBufMode > E_MI_VDEC_DPB_MODE_INPLACE_TWO_BUF) {
         DBG_EXIT_ERR(1018, "VdecChn(%d) input param illegal, eDpbBufMode(%d).\n", VdecChn, pstChnAttr->eDpbBufMode);
         return MI_ERR_VDEC_ILLEGAL_PARAM;
     }
