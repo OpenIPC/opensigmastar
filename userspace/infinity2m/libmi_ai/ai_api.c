@@ -5451,7 +5451,6 @@ src_deinit:
             {
                 memcpy(&_gastAiDevInfoUsr[AiDevId].astChanInfo[u32ChnIdx].stAiVqeConfig, pstVqeConfig, sizeof(MI_AI_VqeConfig_t));
             }
-            _gastAiDevInfoUsr[AiDevId].astChanInfo[u32ChnIdx].bVqeAttrSet = 1;
         }
         if (bApcInitSuccess == 0)
         {
