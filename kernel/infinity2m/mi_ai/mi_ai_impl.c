@@ -755,6 +755,26 @@ static MI_S32 _MI_AI_ProcSetAiVolume(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32Dev
     return s32Ret;
 }
 
+/* Longest name of a dump file: "/Dev5_Chn7_Stereo_48000.pcm" and the end of the string. */
+#define MI_AI_DUMP_NAME_SIZE (28)
+
+/* Protects the dump files: the commands of /proc and MI_AI_Disable against the thread that writes. */
+static DEFINE_MUTEX(ai_dump_lock);
+
+static void _MI_AI_CloseDumpFiles(struct file **files)
+{
+    MI_U32 u32i;
+
+    for (u32i = 0; u32i < MI_AI_MAX_CHN_NUM; u32i++)
+    {
+        if (!IS_ERR_OR_NULL(files[u32i]))
+        {
+            filp_close(files[u32i], NULL);
+        }
+        files[u32i] = NULL;
+    }
+}
+
 static MI_S32 _MI_AI_ProcDumpPcm(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     MI_S32 s32Ret                  = MI_SUCCESS;
@@ -780,6 +800,13 @@ static MI_S32 _MI_AI_ProcDumpPcm(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, 
         return MI_AI_ERR_NOT_SUPPORT;
     }
 
+    if (strlen(argv[1]) > sizeof(au8FileName) - MI_AI_DUMP_NAME_SIZE)
+    {
+        handle.OnPrintOut(handle, "Path is too long.\n");
+        return MI_AI_ERR_ILLEGAL_PARAM;
+    }
+
+    mutex_lock(&ai_dump_lock);
     if ((0 == strcmp(argv[2], "ON")) || (0 == strcmp(argv[2], "on")) || (0 == strcmp(argv[2], "1")))
     {
         if (TRUE == _gastAiDumpInfo[AiDevId].bDumpEnable)
@@ -821,7 +848,9 @@ static MI_S32 _MI_AI_ProcDumpPcm(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, 
                     if (IS_ERR(_gastAiDumpInfo[AiDevId].astFile[u32i]))
                     {
                         handle.OnPrintOut(handle, "Open Failed:%s\n", au8FileName);
-                        return MI_AI_ERR_ILLEGAL_PARAM;
+                        _MI_AI_CloseDumpFiles(_gastAiDumpInfo[AiDevId].astFile);
+                        s32Ret = MI_AI_ERR_ILLEGAL_PARAM;
+                        goto OUT;
                     }
                 }
             }
@@ -836,17 +865,7 @@ static MI_S32 _MI_AI_ProcDumpPcm(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, 
         }
         else
         {
-            for (u32i = 0; u32i < MI_AI_MAX_CHN_NUM; u32i++)
-            {
-                if (((pstAiDevInfo->astChanInfo[u32i].bChanEnable)
-                     && ((E_MI_AUDIO_SOUND_MODE_MONO == pstAiDevInfo->stDevAttr.eSoundmode)
-                         || (E_MI_AUDIO_SOUND_MODE_STEREO == pstAiDevInfo->stDevAttr.eSoundmode)))
-                    || ((E_MI_AUDIO_SOUND_MODE_QUEUE == pstAiDevInfo->stDevAttr.eSoundmode) && (pstAiDevInfo->astChanInfo[0].bChanEnable)
-                        && (u32i < pstAiDevInfo->stDevAttr.u32ChnCnt)))
-                {
-                    filp_close(_gastAiDumpInfo[AiDevId].astFile[u32i], NULL);
-                }
-            }
+            _MI_AI_CloseDumpFiles(_gastAiDumpInfo[AiDevId].astFile);
             _gastAiDumpInfo[AiDevId].u32Count     = 0;
             _gastAiDumpInfo[AiDevId].u32TotalSize = 0;
             _gastAiDumpInfo[AiDevId].bDumpEnable  = FALSE;
@@ -855,9 +874,11 @@ static MI_S32 _MI_AI_ProcDumpPcm(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, 
     else
     {
         handle.OnPrintOut(handle, "dump [Path] [ON/OFF] ; Dump pcm data .\n");
-        return MI_AI_ERR_NOT_SUPPORT;
+        s32Ret = MI_AI_ERR_NOT_SUPPORT;
     }
 
+OUT:
+    mutex_unlock(&ai_dump_lock);
     return s32Ret;
 }
 
@@ -886,6 +907,13 @@ static MI_S32 _MI_AI_ProcDumpMhalChn(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32Dev
         return MI_AI_ERR_NOT_SUPPORT;
     }
 
+    if (strlen(argv[1]) > sizeof(au8FileName) - MI_AI_DUMP_NAME_SIZE)
+    {
+        handle.OnPrintOut(handle, "Path is too long.\n");
+        return MI_AI_ERR_ILLEGAL_PARAM;
+    }
+
+    mutex_lock(&ai_dump_lock);
     if ((0 == strcmp(argv[2], "ON")) || (0 == strcmp(argv[2], "on")) || (0 == strcmp(argv[2], "1")))
     {
         if (TRUE == _gastAiDumpMhalChnInfo[AiDevId].bDumpMhalChnEnable)
@@ -1000,7 +1028,9 @@ static MI_S32 _MI_AI_ProcDumpMhalChn(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32Dev
                 if (IS_ERR(_gastAiDumpMhalChnInfo[AiDevId].astFile[u32ChnIdx]))
                 {
                     handle.OnPrintOut(handle, "Open Failed:%s\n", au8FileName);
-                    return MI_AI_ERR_ILLEGAL_PARAM;
+                    _MI_AI_CloseDumpFiles(_gastAiDumpMhalChnInfo[AiDevId].astFile);
+                    s32Ret = MI_AI_ERR_ILLEGAL_PARAM;
+                    goto OUT;
                 }
             }
             _gastAiDumpMhalChnInfo[AiDevId].bDumpMhalChnEnable = TRUE;
@@ -1014,28 +1044,37 @@ static MI_S32 _MI_AI_ProcDumpMhalChn(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32Dev
         }
         else
         {
+            _MI_AI_CloseDumpFiles(_gastAiDumpMhalChnInfo[AiDevId].astFile);
             _gastAiDumpMhalChnInfo[AiDevId].bDumpMhalChnEnable = FALSE;
         }
     }
     else
     {
         handle.OnPrintOut(handle, "dump_mhal_chn [Path] [ON/OFF] ; Dump pcm data .\n");
-        return MI_AI_ERR_NOT_SUPPORT;
+        s32Ret = MI_AI_ERR_NOT_SUPPORT;
     }
 
+OUT:
+    mutex_unlock(&ai_dump_lock);
     return s32Ret;
 }
 
 static MI_S32 _MI_AI_DumpPcm(_MI_AI_DumpPcmInfo_t *pstDumpInfo, MI_AI_CHN AiChn, MI_S8 *ps8Buff, MI_U32 u32Len)
 {
     mm_segment_t old_fs;
-    struct file *pstWriteFile = pstDumpInfo->astFile[AiChn];
+    struct file *pstWriteFile;
 
-    MI_SYS_BUG_ON(1505, NULL == pstWriteFile);
-    old_fs = get_fs();
-    set_fs(KERNEL_DS);
-    vfs_write(pstWriteFile, ps8Buff, u32Len, &pstWriteFile->f_pos);
-    set_fs(old_fs);
+    mutex_lock(&ai_dump_lock);
+    pstWriteFile = pstDumpInfo->astFile[AiChn];
+    /* No file: the dump has just ended, or it is older than the channel. */
+    if (NULL != pstWriteFile)
+    {
+        old_fs = get_fs();
+        set_fs(KERNEL_DS);
+        vfs_write(pstWriteFile, ps8Buff, u32Len, &pstWriteFile->f_pos);
+        set_fs(old_fs);
+    }
+    mutex_unlock(&ai_dump_lock);
     return MI_SUCCESS;
 }
 
@@ -1047,6 +1086,13 @@ static MI_S32 _MI_AI_DumpAllChnData(_MI_AI_DumpMhalChnInfo_t *pstDumpMhalChnInfo
 
     MI_SYS_BUG_ON(1519, NULL == pstDumpMhalChnInfo);
     MI_SYS_BUG_ON(1520, NULL == ps16Buf);
+
+    mutex_lock(&ai_dump_lock);
+    if ((FALSE == pstDumpMhalChnInfo->bDumpMhalChnEnable) || (0 == pstDumpMhalChnInfo->u32ChnCnt))
+    {
+        mutex_unlock(&ai_dump_lock);
+        return MI_SUCCESS;
+    }
 
     old_fs = get_fs();
     set_fs(KERNEL_DS);
@@ -1060,6 +1106,7 @@ static MI_S32 _MI_AI_DumpAllChnData(_MI_AI_DumpMhalChnInfo_t *pstDumpMhalChnInfo
         }
     }
     set_fs(old_fs);
+    mutex_unlock(&ai_dump_lock);
 
     return MI_SUCCESS;
 }
@@ -2886,19 +2933,20 @@ MI_S32 MI_AI_IMPL_Disable(MI_AUDIO_DEV AiDevId)
         DBG_ERR(4113, "Dev%d destroy device error!!!\n");
     }
 
+    mutex_lock(&ai_dump_lock);
     if (_gastAiDumpInfo[AiDevId].bDumpEnable)
     {
-        for (u32ChnIdx = 0; u32ChnIdx < MI_AI_MAX_CHN_NUM; u32ChnIdx++)
-        {
-            if (NULL != _gastAiDumpInfo[AiDevId].astFile[u32ChnIdx])
-            {
-                filp_close(_gastAiDumpInfo[AiDevId].astFile[u32ChnIdx], NULL);
-            }
-        }
+        _MI_AI_CloseDumpFiles(_gastAiDumpInfo[AiDevId].astFile);
         _gastAiDumpInfo[AiDevId].u32Count     = 0;
         _gastAiDumpInfo[AiDevId].u32TotalSize = 0;
         _gastAiDumpInfo[AiDevId].bDumpEnable  = FALSE;
     }
+    if (_gastAiDumpMhalChnInfo[AiDevId].bDumpMhalChnEnable)
+    {
+        _MI_AI_CloseDumpFiles(_gastAiDumpMhalChnInfo[AiDevId].astFile);
+        _gastAiDumpMhalChnInfo[AiDevId].bDumpMhalChnEnable = FALSE;
+    }
+    mutex_unlock(&ai_dump_lock);
 
     s32FreeRet = _MI_AI_IMPL_FreeDmaBuffer(AiDevId);
     if (MI_SUCCESS != s32FreeRet)

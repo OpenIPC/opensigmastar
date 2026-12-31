@@ -656,6 +656,9 @@ static MI_S32 _MI_AO_WriteFilePcm(_MI_AO_DumpPcmInfo_t *pstDumpInfo, MI_S8 *ps8B
     return MI_SUCCESS;
 }
 
+/* Longest name of a dump file: "/Dev3_48000_STERO.pcm" and the end of the string. */
+#define MI_AO_DUMP_NAME_SIZE (22)
+
 static MI_S32 _MI_AO_ProcDumpPcm(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     MI_S32 s32Ret                  = MI_SUCCESS;
@@ -693,6 +696,12 @@ static MI_S32 _MI_AO_ProcDumpPcm(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, 
         handle.OnPrintOut(handle, "Illegal command format.\n");
         handle.OnPrintOut(handle, "dump [Path] [Count].\n");
         return MI_AO_ERR_NOT_SUPPORT;
+    }
+
+    if (strlen(argv[1]) > sizeof(au8Path) - MI_AO_DUMP_NAME_SIZE)
+    {
+        handle.OnPrintOut(handle, "Path is too long.\n");
+        return MI_AO_ERR_ILLEGAL_PARAM;
     }
 
     if (argv[1][strlen(argv[1]) - 1] == '/')
