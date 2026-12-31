@@ -1362,9 +1362,12 @@ static MI_BOOL _MI_VDEC_IMPL_FreeFrameBuffers(MI_VDEC_ChnRes_t *pstChnRes)
 {
     Uint32 idx;
     Uint32 coreIdx = pstChnRes->stVpuChnInfo.stHandle->coreIdx;
+    /* too big for the stack, and channels change their size at the same time */
+    static DEFINE_MUTEX(lock);
     static SequenceMemInfo seqMem;
     static DecGetFramebufInfo curFbInfo;
 
+    mutex_lock(&lock);
     memset(&seqMem, 0, sizeof(SequenceMemInfo));
     VPU_DecGiveCommand(pstChnRes->stVpuChnInfo.stHandle, DEC_GET_FRAMEBUF_INFO, &curFbInfo);
     osal_memcpy(seqMem.pFbMem, pstChnRes->stVpuChnInfo.stFbMem, sizeof(pstChnRes->stVpuChnInfo.stFbMem));
@@ -1376,6 +1379,7 @@ static MI_BOOL _MI_VDEC_IMPL_FreeFrameBuffers(MI_VDEC_ChnRes_t *pstChnRes)
         if (curFbInfo.vbMvCol[idx].size > 0)
             vdi_free_dma_memory(coreIdx, &curFbInfo.vbMvCol[idx]);
     }
+    mutex_unlock(&lock);
 
     pstChnRes->stVpuChnInfo.fbAllocated = FALSE;
     VDEC_PRINT_WRN(1924, "chn:%d, allocate fb, fbAllocated:%d, instIndex:%d\n", pstChnRes->u32ChnId, pstChnRes->stVpuChnInfo.fbAllocated,
