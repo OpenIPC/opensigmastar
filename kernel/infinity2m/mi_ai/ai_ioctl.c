@@ -12,6 +12,86 @@
 
 static DEFINE_MUTEX(mutex);
 
+#define MI_AI_DEV_NUM (6)
+#define MI_AI_CHN_NUM (8)
+
+/* Who opened the device and who switched what on; protected by mutex. */
+static unsigned int users;
+static void *dev_owner[MI_AI_DEV_NUM];
+static void *chn_owner[MI_AI_DEV_NUM][MI_AI_CHN_NUM];
+#define KERNEL_OWNER ((void *)&mutex)
+
+static void set_owner(void **owner, MI_DEVICE_Context_t *env)
+{
+    if (!*owner)
+    {
+        *owner = env->pstClient ? (void *)env->pstClient : KERNEL_OWNER;
+    }
+}
+
+static bool owned_by_kernel(void)
+{
+    int dev;
+
+    for (dev = 0; dev < MI_AI_DEV_NUM; dev++)
+    {
+        if (dev_owner[dev] == KERNEL_OWNER)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+static MI_S32 release_all(void)
+{
+    memset(dev_owner, 0, sizeof(dev_owner));
+    memset(chn_owner, 0, sizeof(chn_owner));
+    return _MI_AI_DeInit();
+}
+
+/* Switches off what one owner has switched on; a device goes with all its channels. */
+static MI_S32 release_owner(void *owner)
+{
+    MI_S32 s32Ret = MI_SUCCESS;
+    MI_S32 s32Err;
+    int dev, chn;
+
+    for (dev = 0; dev < MI_AI_DEV_NUM; dev++)
+    {
+        for (chn = 0; chn < MI_AI_CHN_NUM; chn++)
+        {
+            if (chn_owner[dev][chn] && (chn_owner[dev][chn] == owner || dev_owner[dev] == owner))
+            {
+                s32Err = MI_AI_IMPL_DisableChn(dev, chn);
+                if (MI_SUCCESS != s32Err)
+                {
+                    s32Ret = s32Err;
+                }
+                chn_owner[dev][chn] = NULL;
+            }
+        }
+
+        if (dev_owner[dev] == owner)
+        {
+            s32Err = MI_AI_IMPL_Disable(dev);
+            if (MI_SUCCESS != s32Err)
+            {
+                s32Ret = s32Err;
+            }
+            dev_owner[dev] = NULL;
+        }
+    }
+
+    return s32Ret;
+}
+
+static bool has_other_users(MI_DEVICE_Context_t *env)
+{
+    return users > (env->pstClient ? 1 : 0) || (env->pstClient && owned_by_kernel());
+}
+
 static MI_S32 MI_AI_IOCTL_SetPubAttr(MI_DEVICE_Context_t *env, void *ptr)
 {
     MI_S32 s32Ret;
@@ -44,6 +124,10 @@ static MI_S32 MI_AI_IOCTL_Enable(MI_DEVICE_Context_t *env, void *ptr)
 
     AUTO_LOCK(env, mutex);
     s32Ret = MI_AI_IMPL_Enable(AiDevId);
+    if (MI_SUCCESS == s32Ret)
+    {
+        set_owner(&dev_owner[AiDevId], env);
+    }
 
     return s32Ret;
 }
@@ -56,6 +140,10 @@ static MI_S32 MI_AI_IOCTL_Disable(MI_DEVICE_Context_t *env, void *ptr)
 
     AUTO_LOCK(env, mutex);
     s32Ret = MI_AI_IMPL_Disable(AiDevId);
+    if (MI_SUCCESS == s32Ret)
+    {
+        dev_owner[AiDevId] = NULL;
+    }
 
     return s32Ret;
 }
@@ -69,6 +157,10 @@ static MI_S32 MI_AI_IOCTL_EnableChn(MI_DEVICE_Context_t *env, void *ptr)
 
     AUTO_LOCK(env, mutex);
     s32Ret = MI_AI_IMPL_EnableChn(AiDevId, AiChn);
+    if (MI_SUCCESS == s32Ret)
+    {
+        set_owner(&chn_owner[AiDevId][AiChn], env);
+    }
 
     return s32Ret;
 }
@@ -82,6 +174,10 @@ static MI_S32 MI_AI_IOCTL_DisableChn(MI_DEVICE_Context_t *env, void *ptr)
 
     AUTO_LOCK(env, mutex);
     s32Ret = MI_AI_IMPL_DisableChn(AiDevId, AiChn);
+    if (MI_SUCCESS == s32Ret)
+    {
+        chn_owner[AiDevId][AiChn] = NULL;
+    }
 
     return s32Ret;
 }
@@ -140,12 +236,30 @@ static MI_S32 MI_AI_IOCLT_SetVqeVolume(MI_DEVICE_Context_t *env, void *ptr)
 
 static MI_S32 MI_AI_IOCTL_Init(MI_DEVICE_Context_t *env, void *ptr)
 {
+    AUTO_LOCK(env, mutex);
+    if (has_other_users(env))
+    {
+        return MI_SUCCESS;
+    }
+
+    /* The setup clears the state, nothing may run then. */
+    if (MI_SUCCESS != release_owner(env->pstClient ? (void *)env->pstClient : KERNEL_OWNER))
+    {
+        return MI_AI_ERR_BUSY;
+    }
+
     return _MI_AI_Init();
 }
 
 static MI_S32 MI_AI_IOCTL_Deinit(MI_DEVICE_Context_t *env, void *ptr)
 {
-    return _MI_AI_DeInit();
+    AUTO_LOCK(env, mutex);
+    if (has_other_users(env))
+    {
+        return release_owner(env->pstClient ? (void *)env->pstClient : KERNEL_OWNER);
+    }
+
+    return release_all();
 }
 
 static MI_S32 MI_AI_IOCLT_SetExtAecChn(MI_DEVICE_Context_t *env, void *ptr)
@@ -501,13 +615,29 @@ static void mi_ai_insmod(const char *name)
 static void mi_ai_process_init(MI_COMMON_Client_t *client)
 {
     MI_COMMON_Print("client [%d] connected, module:%s\n", client->pid, client->pstDevice->name);
-    _MI_AI_Init();
+
+    mutex_lock(&mutex);
+    if (0 == users++ && !owned_by_kernel())
+    {
+        _MI_AI_Init();
+    }
+    mutex_unlock(&mutex);
 }
 
 static void mi_ai_process_exit(MI_COMMON_Client_t *client)
 {
     MI_COMMON_Print("client [%d] disconnected, module:%s\n", client->pid, client->pstDevice->name);
-    _MI_AI_DeInit();
+
+    mutex_lock(&mutex);
+    if (0 == --users && !owned_by_kernel())
+    {
+        release_all();
+    }
+    else
+    {
+        release_owner(client);
+    }
+    mutex_unlock(&mutex);
 }
 
 MI_MODULE_DECLARE(ai, "20200312151922", ioctl_table, MI_AI_IOCTL_NUM, mi_ai_insmod, mi_ai_process_init, mi_ai_process_exit);

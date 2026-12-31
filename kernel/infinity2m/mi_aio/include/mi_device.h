@@ -37,6 +37,9 @@ struct MI_DEVICE_Object_s
 
 typedef struct MI_DEVICE_Object_s MI_DEVICE_Object_t;
 
+/* .minor before MI_DEVICE_Register(): connected() and disconnected() for every open file, the module counts itself. */
+#define MI_DEVICE_EVERY_CLIENT (-1)
+
 int MI_DEVICE_Register(MI_DEVICE_Object_t *device);
 
 void MI_DEVICE_Unregister(MI_DEVICE_Object_t *device);

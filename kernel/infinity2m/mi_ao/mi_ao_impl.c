@@ -656,6 +656,9 @@ static MI_S32 _MI_AO_WriteFilePcm(_MI_AO_DumpPcmInfo_t *pstDumpInfo, MI_S8 *ps8B
     return MI_SUCCESS;
 }
 
+/* Longest name of a dump file: "/Dev3_48000_STERO.pcm" and the end of the string. */
+#define MI_AO_DUMP_NAME_SIZE (22)
+
 static MI_S32 _MI_AO_ProcDumpPcm(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     MI_S32 s32Ret                  = MI_SUCCESS;
@@ -693,6 +696,12 @@ static MI_S32 _MI_AO_ProcDumpPcm(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, 
         handle.OnPrintOut(handle, "Illegal command format.\n");
         handle.OnPrintOut(handle, "dump [Path] [Count].\n");
         return MI_AO_ERR_NOT_SUPPORT;
+    }
+
+    if (strlen(argv[1]) > sizeof(au8Path) - MI_AO_DUMP_NAME_SIZE)
+    {
+        handle.OnPrintOut(handle, "Path is too long.\n");
+        return MI_AO_ERR_ILLEGAL_PARAM;
     }
 
     if (argv[1][strlen(argv[1]) - 1] == '/')
@@ -779,6 +788,9 @@ static MI_S32 _MI_AO_DestroyDevice(MI_AUDIO_DEV AoDevId)
 
 MI_S32 MI_AO_IMPL_UpdateQueueStatus(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, _MI_AO_IMPL_QueueInfo_t *pstQueueInfo)
 {
+    MI_AO_CHECK_DEVID(1190, AoDevId);
+    MI_AO_CHECK_CHNID(1191, AoChn);
+
     memcpy(&_gastAoDevInfo[AoDevId].astChanInfo[AoChn].stUsrQueueInfo, pstQueueInfo, sizeof(_MI_AO_IMPL_QueueInfo_t));
     return MI_SUCCESS;
 }
@@ -1816,14 +1828,14 @@ MI_S32 MI_AO_IMPL_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Fram
     MI_BOOL bXrun;
     MI_U32 u32ChnCnt;
 
+    MI_AO_CHECK_DEVID(2531, AoDevId);
+    MI_AO_CHECK_CHNID(2532, AoChn);
+    MI_AO_CHECK_POINTER(2533, pstData);
+
     pvTmpBuff = pstAoDevInfo->pVirTmpBufAddr;
     MI_AO_TRANS_BITWIDTH_TO_BYTE(2526, pstAoDevInfo->stDevAttr.eBitwidth, u32BitWidthByte);
     u32ChnCnt           = pstAoDevInfo->stDevAttr.u32ChnCnt;
     u32AoStartThreshold = pstAoDevInfo->stDevAttr.u32PtNumPerFrm * u32BitWidthByte * u32ChnCnt;
-
-    MI_AO_CHECK_DEVID(2531, AoDevId);
-    MI_AO_CHECK_CHNID(2532, AoChn);
-    MI_AO_CHECK_POINTER(2533, pstData);
 
     if (FALSE == _gastAoDevInfo[AoDevId].bDevEnable)
     {
@@ -1841,6 +1853,12 @@ MI_S32 MI_AO_IMPL_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Fram
     {
         DBG_ERR(2549, "NULL Pointer\n");
         return MI_AO_ERR_NULL_PTR;
+    }
+
+    if (pstData->u32Len > pstAoDevInfo->u32TmpBufferSize)
+    {
+        DBG_ERR(2551, "Dev%d Chn%d frame of %u bytes, at most %u.\n", AoDevId, AoChn, pstData->u32Len, pstAoDevInfo->u32TmpBufferSize);
+        return MI_AO_ERR_ILLEGAL_PARAM;
     }
 
     if ((MI_U32)pstData->apVirAddr[0] >= PAGE_OFFSET)
@@ -1892,20 +1910,15 @@ MI_S32 MI_AO_IMPL_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Fram
             *pu32StartWriteSize += s32WriteActualSize;
             if (*pu32StartWriteSize >= u32AoStartThreshold)
             {
-                while (1)
+                if (MI_SUCCESS != MHAL_AUDIO_StartPcmOut(AoutDevId))
                 {
-                    if (MI_SUCCESS == MHAL_AUDIO_StartPcmOut(AoutDevId))
-                    {
-                        pstAoDevInfo->bStartPcmOut = TRUE;
-                        CamOsPrintf("[%s:%d] Strat pcm out success!!!\n", __func__, 2620);
-                        break;
-                    }
-                    else
-                    {
-                        DBG_ERR(2625, "Try to start pcm out again!!!\n");
-                        pstAoDevInfo->bStartPcmOut = FALSE;
-                    }
+                    DBG_ERR(2625, "Dev%d failed to start pcm out!!!\n", AoDevId);
+                    *pu32StartWriteSize        = 0;
+                    pstAoDevInfo->bStartPcmOut = FALSE;
+                    return MI_AO_ERR_BUSY;
                 }
+                pstAoDevInfo->bStartPcmOut = TRUE;
+                CamOsPrintf("[%s:%d] Strat pcm out success!!!\n", __func__, 2620);
             }
         }
         *pu32WriteTotalFrmCnt += 1;

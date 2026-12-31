@@ -15,6 +15,8 @@ int hal_ccif_cpu_irq_clear_all(dev_ccif *dev);
 
 int hal_ccif_cpu_init(dev_ccif *dev);
 
+void hal_ccif_cpu_exit(dev_ccif *dev);
+
 int hal_ccif_cpu_attach_service(unsigned int channel_id, callback_func callback_isr);
 
 int hal_ccif_to_riscv_package(dev_ccif *dev, ccif_package_t *p_pkg);

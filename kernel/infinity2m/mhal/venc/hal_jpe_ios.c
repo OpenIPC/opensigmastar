@@ -220,6 +220,15 @@ static void __HalJpeSetOutBuf(u32 nBaseAddr, JpeReg_t *pJpeReg, u32 addr, u32 id
     JPE_REG_W_MULTI(pJpeReg, nBaseAddr, 0x3E, pJpeReg->uReg3e.nReg3e);
 }
 
+/* Length of the piece at nPartialOffset; the last one is cut at the end of the buffer */
+static u32 _HalJpePartialSize(JpeOutBufCfg_t *pOutBufCfg)
+{
+    if (pOutBufCfg->nPartialOffset >= pOutBufCfg->nOutBufSize)
+        return 0;
+
+    return min(pOutBufCfg->nPartialNotifySize, pOutBufCfg->nOutBufSize - pOutBufCfg->nPartialOffset);
+}
+
 static void _HalJpeSetOutBuf(u32 nBaseAddr, JpeReg_t *pJpeReg, JpeOutBufCfg_t *pOutBufCfg)
 {
     pJpeReg->uReg3b.tReg3b.nRegJpeSBspFdcOffset = pOutBufCfg->nJpeOutBitOffset;
@@ -241,7 +250,7 @@ static void _HalJpeSetOutBuf(u32 nBaseAddr, JpeReg_t *pJpeReg, JpeOutBufCfg_t *p
         {
             __HalJpeSetOutBuf(nBaseAddr, pJpeReg, pOutBufCfg->nOutBufPhyAddr + pOutBufCfg->nPartialOffset, 0);
             __HalJpeSetOutBuf(nBaseAddr, pJpeReg,
-                              pOutBufCfg->nOutBufPhyAddr + pOutBufCfg->nPartialOffset + pOutBufCfg->nPartialNotifySize - 1, 1);
+                              pOutBufCfg->nOutBufPhyAddr + pOutBufCfg->nPartialOffset + _HalJpePartialSize(pOutBufCfg) - 1, 1);
         }
     }
 
@@ -750,14 +759,19 @@ static JPE_IOC_RET_STATUS_e _IsrFunc(void *pIosIn, int msk)
 
             if (tCurrentOutBufCfg.notifyFunc)
                 tCurrentOutBufCfg.notifyFunc(tCurrentOutBufCfg.nOutBufPhyAddr - tCurrentOutBufCfg.nHeaderLen,
-                                             tCurrentOutBufCfg.nPartialOffset, tCurrentOutBufCfg.nPartialNotifySize, 0);
+                                             tCurrentOutBufCfg.nPartialOffset, _HalJpePartialSize(&tCurrentOutBufCfg), 0);
 
-            if (tCurrentOutBufCfg.nOutBufPhyAddr + tCurrentOutBufCfg.nOutBufSize
-                >= tCurrentOutBufCfg.nPartialOffset + tCurrentOutBufCfg.nPartialNotifySize + tCurrentOutBufCfg.nPartialNotifySize)
+            tCurrentOutBufCfg.nPartialOffset += tCurrentOutBufCfg.nPartialNotifySize;
+            if (_HalJpePartialSize(&tCurrentOutBufCfg))
             {
                 pIos->eJpeDevStatus = CODEC_STATE_BUSY;
-                tCurrentOutBufCfg.nPartialOffset += tCurrentOutBufCfg.nPartialNotifySize;
                 _HalJpeSetOutBuf(nBaseAddr, pJpeReg, &tCurrentOutBufCfg);
+            }
+            else
+            {
+                VEN_WRN("0 full %x  %x  %x  %p\n", pIos->nEncodeSize, pIos->nTotalEncodeSize, tCurrentOutBufCfg.nOutBufSize,
+                        (void *)tCurrentOutBufCfg.nOutBufPhyAddr);
+                pIos->eJpeDevStatus = CODEC_STATE_OUTBUF_FULL;
             }
         }
         else

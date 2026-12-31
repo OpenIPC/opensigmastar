@@ -40,22 +40,53 @@ settings that make SigmaStar's crash or read past a table.
 | libBF_LINUX | 400 runs | 0 (see below) |
 | libAED_LINUX | 446 runs, and 420 of its gain control and noise reduction alone | 0 (see below) |
 
-On the emulated recorder (whole machine, SigmaStar's kernel modules) the audio output test gives the same files. In the audio input
-test, with a known signal through all libraries, one sample of all differs, by 1: the rounding of the first point below.
+Most of these runs took Ne10 from an object of SigmaStar's. Repeated with our own Ne10, all is the same too: 600 runs of libSSL_LINUX, 400 of
+libAEC_LINUX, 200 of libBF_LINUX, 480 of libAPC_LINUX, 160 of the gain control in libAED_LINUX.
 
-Four differences are left:
+On the emulated recorder (whole machine, SigmaStar's kernel modules) the audio output and input tests give the same files. The input
+test sends a known signal through all libraries; SigmaStar's libAED_LINUX needs libm loaded before it for this, see below.
 
-- **FFT.** SigmaStar compiled Ne10 with `-ffast-math`, and libAED_LINUX uses another FFT for its detector. The results of the
-  shipped build differ from SigmaStar's in the last bits of the floating point numbers, and a sample now and then by a few units. The numbers
-  above were measured with SigmaStar's compiler flags for Ne10, and for the detector with SigmaStar's FFT and order of additions
-  in the test build. The shipped build of libAED_LINUX gave the same detections in 62026
-  calls; the scores differ by less than 0.0001, and in 1.9 million output samples 245 differ, by 4 at most.
-- **libBF_LINUX, noise covariance.** SigmaStar's matrix product reads entries of its stack that nobody has written, so its result
-  depends on what ran before. Ours takes them as 0, like the later versions. The comparison is with SigmaStar's library after
-  these entries were cleared in it.
-- **libAED_LINUX, system library.** SigmaStar's library uses `sin`, `log` and others without naming libm, so libmi_ai cannot load it
+### The shipped build against SigmaStar's files
+
+The same comparison with the files themselves: ours from the release compiler (GCC 13.3), SigmaStar's untouched, both with the
+glibc of the firmware. Speech-like sound with pauses, noise, silence (exact zeros and steps of 1) and full scale (sine, square-like
+noise, clipped sine), typical settings.
+
+| Library | Runs | Compared | Different |
+|---|---|---|---|
+| libAPC_LINUX | 8 and 16 kHz mono of 300 s, 16 kHz stereo and 48 kHz of 60 s; noise reduction (each `user_mode`), equalizer with high-pass filter, and gain control alone, and all three together; 32 runs of 60 s with random settings | 295.7 million samples | 0 |
+| libBF_LINUX | 8 and 16 kHz, 60 s | 11.5 million samples | 0 with SigmaStar's stack entries cleared, see below |
+| libSSL_LINUX | 8 and 16 kHz, 120 s | 963 directions | 0 |
+| libAED_LINUX | 8 kHz mono and 16 kHz stereo, 60 s | 9.6 million samples and results | 0 |
+
+`NE10_PLAIN_ORDER` is needed for this. The copy of Ne10 that the chips share adds in the order that the compiler of the infinity6c
+library chose; SigmaStar's infinity2m libraries add as the published source does. The results differ in the last bit, and what follows can
+enlarge that. Without the switch, 60 s at 16 kHz gave:
+
+| libAPC_LINUX | Speech, largest / RMS | Noise | Silence | Full scale |
+|---|---|---|---|---|
+| noise reduction | 1 / 0.015 | 3 / 0.054 | 0 | 840 / 12.5 |
+| equalizer | 1 / 0.017 | 1 / 0.015 | 0 | 1 / 0.022 |
+| gain control | 1 / 0.010 | 2 / 0.013 | 0 | 1 / 0.030 |
+| all | 1 / 0.013 | 2 / 0.039 | 0 | 379 / 5.1 |
+
+The difference did not grow with time; the large ones came in bursts, with the noise reduction on. libBF_LINUX was
+the reason to look further: its matrix inversion turned the same last bits into differences as large as the signal.
+`-ffast-math` does not help, as each compiler version chooses another order.
+
+Three differences are left:
+
+- **libAED_LINUX, FFT of the detector.** SigmaStar's uses another FFT there, ours Ne10. The numbers of the first table were measured with
+  SigmaStar's FFT and order of additions in the test build. With our own FFT the
+  detections and output samples are still the same (62026 calls with random settings, 37 of them with a detection); the scores differ by less than 0.00001.
+- **libBF_LINUX, noise covariance.** SigmaStar's matrix product reads entries of its stack that nobody has written. They hold remains of
+  the calls before, by their values halves of double precision numbers, up to 1.5e13, in every third block or so. So the result hangs on
+  the compiled code of the functions called before, and source cannot repeat it. Ours takes the entries as 0, like the later versions, and the comparison is with SigmaStar's library after these entries were cleared in it. Against the untouched library half of
+  the samples differ, by as much as the signal itself: do not expect the same sound from the two.
+- **libAED_LINUX, loading.** SigmaStar's library uses `sin`, `log` and others without naming libm, so libmi_ai cannot load it
   ("Can not load libAED_LINUX.so!") unless the program has libm already. Ours names it.
-- **Static link.** The gain control, noise reduction and rate converter inside libAED_LINUX have their own names, see the list.
+
+In a static link the gain control, noise reduction and rate converter inside libAED_LINUX have their own names, see the list of bugs.
 
 Left out, as nothing can reach it: dereverberation and voice detection in libAPC_LINUX and libAED_LINUX, the second way of gain
 control in libAED_LINUX (with the noise reduction's gains; the detector never selects it), a slow noise average in libBF_LINUX that

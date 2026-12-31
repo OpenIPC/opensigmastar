@@ -113,6 +113,10 @@ static _MI_AI_DevInfo_t _gastAiDevInfo[MI_AI_MAX_DEV_NUM] = {
 static _MI_AI_DumpMhalChnInfo_t _gastAiDumpMhalChnInfo[MI_AI_MAX_DEV_NUM];
 static _MI_AI_DumpPcmInfo_t _gastAiDumpInfo[MI_AI_MAX_DEV_NUM];
 
+/* A timer sets itself again: stopping needs a flag, and a lock the timer function holds while it runs. */
+static DEFINE_SPINLOCK(ai_timer_lock);
+static bool ai_timer_run[MI_AI_MAX_DEV_NUM];
+
 struct proc_dir_entry *MI_COMMON_RealGetSelfDir(struct proc_dir_entry *);
 struct proc_dir_entry *MI_DEVICE_GetSelfDir(void);
 
@@ -751,6 +755,26 @@ static MI_S32 _MI_AI_ProcSetAiVolume(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32Dev
     return s32Ret;
 }
 
+/* Longest name of a dump file: "/Dev5_Chn7_Stereo_48000.pcm" and the end of the string. */
+#define MI_AI_DUMP_NAME_SIZE (28)
+
+/* Protects the dump files: the commands of /proc and MI_AI_Disable against the thread that writes. */
+static DEFINE_MUTEX(ai_dump_lock);
+
+static void _MI_AI_CloseDumpFiles(struct file **files)
+{
+    MI_U32 u32i;
+
+    for (u32i = 0; u32i < MI_AI_MAX_CHN_NUM; u32i++)
+    {
+        if (!IS_ERR_OR_NULL(files[u32i]))
+        {
+            filp_close(files[u32i], NULL);
+        }
+        files[u32i] = NULL;
+    }
+}
+
 static MI_S32 _MI_AI_ProcDumpPcm(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     MI_S32 s32Ret                  = MI_SUCCESS;
@@ -776,6 +800,13 @@ static MI_S32 _MI_AI_ProcDumpPcm(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, 
         return MI_AI_ERR_NOT_SUPPORT;
     }
 
+    if (strlen(argv[1]) > sizeof(au8FileName) - MI_AI_DUMP_NAME_SIZE)
+    {
+        handle.OnPrintOut(handle, "Path is too long.\n");
+        return MI_AI_ERR_ILLEGAL_PARAM;
+    }
+
+    mutex_lock(&ai_dump_lock);
     if ((0 == strcmp(argv[2], "ON")) || (0 == strcmp(argv[2], "on")) || (0 == strcmp(argv[2], "1")))
     {
         if (TRUE == _gastAiDumpInfo[AiDevId].bDumpEnable)
@@ -817,7 +848,9 @@ static MI_S32 _MI_AI_ProcDumpPcm(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, 
                     if (IS_ERR(_gastAiDumpInfo[AiDevId].astFile[u32i]))
                     {
                         handle.OnPrintOut(handle, "Open Failed:%s\n", au8FileName);
-                        return MI_AI_ERR_ILLEGAL_PARAM;
+                        _MI_AI_CloseDumpFiles(_gastAiDumpInfo[AiDevId].astFile);
+                        s32Ret = MI_AI_ERR_ILLEGAL_PARAM;
+                        goto OUT;
                     }
                 }
             }
@@ -832,17 +865,7 @@ static MI_S32 _MI_AI_ProcDumpPcm(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, 
         }
         else
         {
-            for (u32i = 0; u32i < MI_AI_MAX_CHN_NUM; u32i++)
-            {
-                if (((pstAiDevInfo->astChanInfo[u32i].bChanEnable)
-                     && ((E_MI_AUDIO_SOUND_MODE_MONO == pstAiDevInfo->stDevAttr.eSoundmode)
-                         || (E_MI_AUDIO_SOUND_MODE_STEREO == pstAiDevInfo->stDevAttr.eSoundmode)))
-                    || ((E_MI_AUDIO_SOUND_MODE_QUEUE == pstAiDevInfo->stDevAttr.eSoundmode) && (pstAiDevInfo->astChanInfo[0].bChanEnable)
-                        && (u32i < pstAiDevInfo->stDevAttr.u32ChnCnt)))
-                {
-                    filp_close(_gastAiDumpInfo[AiDevId].astFile[u32i], NULL);
-                }
-            }
+            _MI_AI_CloseDumpFiles(_gastAiDumpInfo[AiDevId].astFile);
             _gastAiDumpInfo[AiDevId].u32Count     = 0;
             _gastAiDumpInfo[AiDevId].u32TotalSize = 0;
             _gastAiDumpInfo[AiDevId].bDumpEnable  = FALSE;
@@ -851,9 +874,11 @@ static MI_S32 _MI_AI_ProcDumpPcm(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, 
     else
     {
         handle.OnPrintOut(handle, "dump [Path] [ON/OFF] ; Dump pcm data .\n");
-        return MI_AI_ERR_NOT_SUPPORT;
+        s32Ret = MI_AI_ERR_NOT_SUPPORT;
     }
 
+OUT:
+    mutex_unlock(&ai_dump_lock);
     return s32Ret;
 }
 
@@ -882,6 +907,13 @@ static MI_S32 _MI_AI_ProcDumpMhalChn(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32Dev
         return MI_AI_ERR_NOT_SUPPORT;
     }
 
+    if (strlen(argv[1]) > sizeof(au8FileName) - MI_AI_DUMP_NAME_SIZE)
+    {
+        handle.OnPrintOut(handle, "Path is too long.\n");
+        return MI_AI_ERR_ILLEGAL_PARAM;
+    }
+
+    mutex_lock(&ai_dump_lock);
     if ((0 == strcmp(argv[2], "ON")) || (0 == strcmp(argv[2], "on")) || (0 == strcmp(argv[2], "1")))
     {
         if (TRUE == _gastAiDumpMhalChnInfo[AiDevId].bDumpMhalChnEnable)
@@ -996,7 +1028,9 @@ static MI_S32 _MI_AI_ProcDumpMhalChn(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32Dev
                 if (IS_ERR(_gastAiDumpMhalChnInfo[AiDevId].astFile[u32ChnIdx]))
                 {
                     handle.OnPrintOut(handle, "Open Failed:%s\n", au8FileName);
-                    return MI_AI_ERR_ILLEGAL_PARAM;
+                    _MI_AI_CloseDumpFiles(_gastAiDumpMhalChnInfo[AiDevId].astFile);
+                    s32Ret = MI_AI_ERR_ILLEGAL_PARAM;
+                    goto OUT;
                 }
             }
             _gastAiDumpMhalChnInfo[AiDevId].bDumpMhalChnEnable = TRUE;
@@ -1010,28 +1044,37 @@ static MI_S32 _MI_AI_ProcDumpMhalChn(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32Dev
         }
         else
         {
+            _MI_AI_CloseDumpFiles(_gastAiDumpMhalChnInfo[AiDevId].astFile);
             _gastAiDumpMhalChnInfo[AiDevId].bDumpMhalChnEnable = FALSE;
         }
     }
     else
     {
         handle.OnPrintOut(handle, "dump_mhal_chn [Path] [ON/OFF] ; Dump pcm data .\n");
-        return MI_AI_ERR_NOT_SUPPORT;
+        s32Ret = MI_AI_ERR_NOT_SUPPORT;
     }
 
+OUT:
+    mutex_unlock(&ai_dump_lock);
     return s32Ret;
 }
 
 static MI_S32 _MI_AI_DumpPcm(_MI_AI_DumpPcmInfo_t *pstDumpInfo, MI_AI_CHN AiChn, MI_S8 *ps8Buff, MI_U32 u32Len)
 {
     mm_segment_t old_fs;
-    struct file *pstWriteFile = pstDumpInfo->astFile[AiChn];
+    struct file *pstWriteFile;
 
-    MI_SYS_BUG_ON(1505, NULL == pstWriteFile);
-    old_fs = get_fs();
-    set_fs(KERNEL_DS);
-    vfs_write(pstWriteFile, ps8Buff, u32Len, &pstWriteFile->f_pos);
-    set_fs(old_fs);
+    mutex_lock(&ai_dump_lock);
+    pstWriteFile = pstDumpInfo->astFile[AiChn];
+    /* No file: the dump has just ended, or it is older than the channel. */
+    if (NULL != pstWriteFile)
+    {
+        old_fs = get_fs();
+        set_fs(KERNEL_DS);
+        vfs_write(pstWriteFile, ps8Buff, u32Len, &pstWriteFile->f_pos);
+        set_fs(old_fs);
+    }
+    mutex_unlock(&ai_dump_lock);
     return MI_SUCCESS;
 }
 
@@ -1043,6 +1086,13 @@ static MI_S32 _MI_AI_DumpAllChnData(_MI_AI_DumpMhalChnInfo_t *pstDumpMhalChnInfo
 
     MI_SYS_BUG_ON(1519, NULL == pstDumpMhalChnInfo);
     MI_SYS_BUG_ON(1520, NULL == ps16Buf);
+
+    mutex_lock(&ai_dump_lock);
+    if ((FALSE == pstDumpMhalChnInfo->bDumpMhalChnEnable) || (0 == pstDumpMhalChnInfo->u32ChnCnt))
+    {
+        mutex_unlock(&ai_dump_lock);
+        return MI_SUCCESS;
+    }
 
     old_fs = get_fs();
     set_fs(KERNEL_DS);
@@ -1056,6 +1106,7 @@ static MI_S32 _MI_AI_DumpAllChnData(_MI_AI_DumpMhalChnInfo_t *pstDumpMhalChnInfo
         }
     }
     set_fs(old_fs);
+    mutex_unlock(&ai_dump_lock);
 
     return MI_SUCCESS;
 }
@@ -1070,6 +1121,14 @@ static void mi_ai_timer_func(unsigned long data)
 
     mi_sys_GetCurPts(&u64CurTimeStamp);
     BUG_ON(!pstAiTimer);
+
+    spin_lock(&ai_timer_lock);
+    if (!ai_timer_run[(data - (unsigned long)_gastAiDevInfo) / sizeof(_gastAiDevInfo[0])])
+    {
+        spin_unlock(&ai_timer_lock);
+        return;
+    }
+
     pstAiTimerArray = (void *)(pstAiTimer - pstAiTimer->u32TimerId);
     BUG_ON(!pstAiTimerArray);
     pstDevInfo = container_of((_MI_AI_Timer_t(*)[3])pstAiTimerArray, _MI_AI_DevInfo_t, ai_fake_isr);
@@ -1093,6 +1152,7 @@ static void mi_ai_timer_func(unsigned long data)
         u32TmpMsecs = pstDevInfo->u64WakeUpNsecs / 1000000;
         CamOsTimerModify(&pstAiTimer->stAiTimer, u32TmpMsecs);
     }
+    spin_unlock(&ai_timer_lock);
 }
 
 static MI_S32 _MI_AI_DeinterleaveData(MI_SYS_BufInfo_t *pstOutputBufInfo, _MI_AI_DevInfo_t *pstAiDevInfo, MI_S32 s32ChnIdx)
@@ -2045,6 +2105,24 @@ static MI_S32 _MI_AI_DestroyDevice(MI_AUDIO_DEV AiDevId)
     return s32Ret;
 }
 
+/* An echo channel is chosen for the number of channels the device had then. */
+static void _MI_AI_IMPL_DropLostExtAecChn(_MI_AI_DevInfo_t *pstDevInfo, MI_U32 u32ChnCnt)
+{
+    MI_U32 u32i;
+
+    for (u32i = 0; u32i < MI_AI_MAX_CHN_NUM; u32i++)
+    {
+        if ((u32i >= u32ChnCnt) || (pstDevInfo->astChanInfo[u32i].stAiExtAecAttr.AiAecSndChn >= u32ChnCnt))
+        {
+            pstDevInfo->astChanInfo[u32i].stAiExtAecAttr.bEnableExtAec = FALSE;
+        }
+        if (u32i >= u32ChnCnt)
+        {
+            pstDevInfo->astChanInfo[u32i].bExtAecSndChn = FALSE;
+        }
+    }
+}
+
 static MI_S32 _MI_AI_IMPL_InitData(_MI_AI_DevInfo_t *pstData, MI_AUDIO_DEV AiDevId)
 {
     memset(pstData, 0, sizeof(_MI_AI_DevInfo_t));
@@ -2432,6 +2510,7 @@ static MI_S32 _MI_AI_IMPL_InitTimer(MI_AUDIO_DEV AiDevId)
 
     mi_sys_GetCurPts(&_gastAiDevInfo[AiDevId].u64TriggerPts);
     _gastAiDevInfo[AiDevId].totalTriggerTime = 0;
+    ai_timer_run[AiDevId] = true;
     for (u32i = 0; u32i < MI_AI_TIMER_NUM; u32i++)
     {
         _gastAiDevInfo[AiDevId].ai_fake_isr[u32i].u32TimerId   = u32i;
@@ -2448,10 +2527,13 @@ static MI_S32 _MI_AI_IMPL_DeinitTimer(MI_AUDIO_DEV AiDevId)
     MI_S32 s32Ret = MI_SUCCESS;
     MI_U32 u32i;
 
+    spin_lock_bh(&ai_timer_lock);
+    ai_timer_run[AiDevId] = false;
     for (u32i = 0; u32i < MI_AI_TIMER_NUM; u32i++)
     {
         CamOsTimerDelete(&_gastAiDevInfo[AiDevId].ai_fake_isr[u32i].stAiTimer);
     }
+    spin_unlock_bh(&ai_timer_lock);
 
     return s32Ret;
 }
@@ -2701,6 +2783,7 @@ MI_S32 MI_AI_IMPL_SetPubAttr(MI_AUDIO_DEV AiDevId, MI_AUDIO_Attr_t *pstAttr)
     _gastAiDevInfo[AiDevId].AiDevId     = AiDevId;
     _gastAiDevInfo[AiDevId].bDevAttrSet = TRUE;
     memcpy(&_gastAiDevInfo[AiDevId].stDevAttr, pstAttr, sizeof(MI_AUDIO_Attr_t));
+    _MI_AI_IMPL_DropLostExtAecChn(&_gastAiDevInfo[AiDevId], pstAttr->u32ChnCnt);
 
     return s32Ret;
 }
@@ -2808,6 +2891,7 @@ DEINIT_TIMER:
 MI_S32 MI_AI_IMPL_Disable(MI_AUDIO_DEV AiDevId)
 {
     MI_S32 s32Ret = MI_SUCCESS;
+    MI_S32 s32FreeRet;
     MI_S32 s32ChanlIdx;
     MI_U32 u32ChnIdx;
 
@@ -2828,6 +2912,9 @@ MI_S32 MI_AI_IMPL_Disable(MI_AUDIO_DEV AiDevId)
         }
     }
 
+    /* First everything that uses the buffers and the device handle, then the buffers. */
+    _MI_AI_IMPL_DeinitTimer(AiDevId);
+
     CamOsMutexLock(&_gastAiDevInfo[AiDevId].stLock);
     s32Ret = _MI_AI_IMPL_DeinitMhal(AiDevId, TRUE);
     if (MI_SUCCESS == s32Ret)
@@ -2840,38 +2927,37 @@ MI_S32 MI_AI_IMPL_Disable(MI_AUDIO_DEV AiDevId)
     }
     CamOsMutexUnlock(&_gastAiDevInfo[AiDevId].stLock);
 
-    s32Ret = _MI_AI_IMPL_FreeDmaBuffer(AiDevId);
-    if (MI_SUCCESS != s32Ret)
-    {
-        DBG_ERR(4074, "Dev%d free dma buffer error.\n");
-    }
-
-    s32Ret = _MI_AI_IMPL_FreeTmpBuffer(AiDevId);
-    if (MI_SUCCESS != s32Ret)
-    {
-        DBG_ERR(4081, "Dev%d free tmp buffer error.\n");
-    }
-
-    _MI_AI_IMPL_DeinitTimer(AiDevId);
-
-    if (_gastAiDumpInfo[AiDevId].bDumpEnable)
-    {
-        for (u32ChnIdx = 0; u32ChnIdx < MI_AI_MAX_CHN_NUM; u32ChnIdx++)
-        {
-            if (NULL != _gastAiDumpInfo[AiDevId].astFile[u32ChnIdx])
-            {
-                filp_close(_gastAiDumpInfo[AiDevId].astFile[u32ChnIdx], NULL);
-            }
-        }
-        _gastAiDumpInfo[AiDevId].u32Count     = 0;
-        _gastAiDumpInfo[AiDevId].u32TotalSize = 0;
-        _gastAiDumpInfo[AiDevId].bDumpEnable  = FALSE;
-    }
-
     s32Ret = _MI_AI_DestroyDevice(AiDevId);
     if (MI_SUCCESS != s32Ret)
     {
         DBG_ERR(4113, "Dev%d destroy device error!!!\n");
+    }
+
+    mutex_lock(&ai_dump_lock);
+    if (_gastAiDumpInfo[AiDevId].bDumpEnable)
+    {
+        _MI_AI_CloseDumpFiles(_gastAiDumpInfo[AiDevId].astFile);
+        _gastAiDumpInfo[AiDevId].u32Count     = 0;
+        _gastAiDumpInfo[AiDevId].u32TotalSize = 0;
+        _gastAiDumpInfo[AiDevId].bDumpEnable  = FALSE;
+    }
+    if (_gastAiDumpMhalChnInfo[AiDevId].bDumpMhalChnEnable)
+    {
+        _MI_AI_CloseDumpFiles(_gastAiDumpMhalChnInfo[AiDevId].astFile);
+        _gastAiDumpMhalChnInfo[AiDevId].bDumpMhalChnEnable = FALSE;
+    }
+    mutex_unlock(&ai_dump_lock);
+
+    s32FreeRet = _MI_AI_IMPL_FreeDmaBuffer(AiDevId);
+    if (MI_SUCCESS != s32FreeRet)
+    {
+        DBG_ERR(4074, "Dev%d free dma buffer error.\n");
+    }
+
+    s32FreeRet = _MI_AI_IMPL_FreeTmpBuffer(AiDevId);
+    if (MI_SUCCESS != s32FreeRet)
+    {
+        DBG_ERR(4081, "Dev%d free tmp buffer error.\n");
     }
 
     _gastAiDevInfo[AiDevId].bDevEnable      = FALSE;
@@ -3229,11 +3315,16 @@ MI_S32 MI_AI_IMPL_SetExtAecChn(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_CHN 
 {
     MI_S32 s32Ret = MI_SUCCESS;
 
+    MI_AI_CHECK_DEVID(4698, AiDevId);
+
     if (TRUE != _gastAiDevInfo[AiDevId].bDevEnable)
     {
         DBG_ERR(4703, "Dev%d has not been enable.\n", AiDevId);
         return MI_AI_ERR_NOT_ENABLED;
     }
+
+    MI_AI_CHECK_CHNID(4706, AiDevId, AiChn);
+    MI_AI_CHECK_CHNID(4707, AiDevId, AiAECSndChn);
 
     if (_gastAiDevInfo[AiDevId].astChanInfo[AiChn].bChanEnable)
     {
@@ -3256,6 +3347,13 @@ MI_S32 MI_AI_IMPL_GetChipDevNum(MI_U8 *pu8ChipDevNum)
 
 MI_S32 MI_AI_IMPL_MuteChn(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_BOOL bMute)
 {
+    MI_AI_CHECK_DEVID(4725, AiDevId);
+    if (AiChn < 0 || AiChn >= MI_AI_MAX_CHN_NUM)
+    {
+        DBG_ERR(4726, "Aichn is invalid! Aichn = %u.\n", AiChn);
+        return MI_AI_ERR_INVALID_CHNID;
+    }
+
     _gastAiDevInfo[AiDevId].astChanInfo[AiChn].bMute = bMute;
     return MI_SUCCESS;
 }

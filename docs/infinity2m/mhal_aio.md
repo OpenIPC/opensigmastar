@@ -8,7 +8,8 @@ It does what the aio directory of the 2020-03 NVR SDK's `mhal.ko` does.
 
 ## How it was checked
 
-- Compiled with SigmaStar's compiler (GCC 8.2.1) and options, 146 of the 154
+- Before the bugs below were fixed: compiled with SigmaStar's compiler (GCC
+  8.2.1) and options, 146 of the 154
   functions give the same machine code as the SDK's module. The other eight do
   the same with other registers or another order of blocks:
   `_AudDmaRdCopyN16` and `_AudDmaWrCopyN16` were shown equal instruction by
@@ -23,8 +24,10 @@ It does what the aio directory of the 2020-03 NVR SDK's `mhal.ko` does.
   with both modules, and every register of the audio engine gets the same values
   in the same order. The I2S and digital microphone paths need other hardware
   and were not run there.
+- With the fixes, the other functions still give the same machine code, and the
+  tests in QEMU the same results.
 
-## Bugs of the original, kept
+## Bugs of the original
 
 Worth fixing:
 
@@ -32,16 +35,23 @@ Worth fixing:
   refused, unknown sample rate) returns without freeing the memory or the
   interrupt, and the state stays "set up": the next open allocates and requests
   them a second time. Reached with a rate the table does not have.
+  After one close a handler without data was left, a null read at the next
+  interrupt. **Fixed**.
 - `drv_audio.c`, `DrvAudGetBufCurrDataLen`: uses the channel's data without
   asking whether the channel is open; on a closed one it reads through a null
-  pointer.
+  pointer. **Fixed**: an error is returned.
 - `hal_audio.c`, `HalAudDigMicEnable`: ignores its argument and always writes 0
   to the same bit: closing the device does not stop the digital microphones.
+  Kept, because the value for "off" is not known, two input devices share the
+  bit, and closing takes the pads away from the microphones already.
 - `drv_audio.c`, `_AudDmaRdCopyI32`, `_AudDmaRdCopyN32`, `_AudDmaWrCopyN32`: empty
   functions that report success. 32 bit playback, which
   `MHAL_AUDIO_ConfigPcmOut` accepts, plays what is in the buffer: silence.
+  **Fixed**: 32 bit playback is refused with the error for a wrong bit width, as
+  recording was. No register for the width of the playback DMA is known. `mi_ao`
+  offers 16 bits only.
 
-Harmless in practice:
+Harmless in practice, kept unless marked:
 
 - `drv_audio.c`, `DrvAudReadPcm`: the time of the waiting data is computed in 32
   bits and wrong above 4294 frames; the only caller drops the time stamp.

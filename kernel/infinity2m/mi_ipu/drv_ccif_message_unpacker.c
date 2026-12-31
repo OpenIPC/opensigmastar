@@ -150,9 +150,13 @@ int drv_ccif_unpack_response(ccif_message *msg, unsigned int msg_num, ccif_conte
     *data_size = 0;
     for (i = 0; i < msg_num; i++)
     {
+        unsigned int size = msg[i].rspmsg.msg_head.package_datasize;
+
+        if (size > CCIF_PACKAGE_BUFFER_SIZE)
+            size = CCIF_PACKAGE_BUFFER_SIZE;
         msg[i].rspmsg.msg_head.package_datatype = E_DATA_TYPE_RESPONSE;
-        memcpy(data + *data_size, msg[i].rspmsg.package_buffer, msg[i].rspmsg.msg_head.package_datasize);
-        *data_size += msg[i].rspmsg.msg_head.package_datasize;
+        memcpy(data + *data_size, msg[i].rspmsg.package_buffer, size);
+        *data_size += size;
     }
 
     return 0;

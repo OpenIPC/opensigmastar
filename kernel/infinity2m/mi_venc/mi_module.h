@@ -10,6 +10,11 @@
 #include <linux/proc_fs.h>
 #include <linux/string.h>
 #include "mi_device.h"
+
+#ifndef MI_DEVICE_EVERY_CLIENT
+/* .minor before MI_DEVICE_Register(): connected() and disconnected() for every open file, the module counts itself. */
+#define MI_DEVICE_EVERY_CLIENT (-1)
+#endif
 #include "mi_print.h"
 
 #define AUTO_LOCK(env, mutex)            \
@@ -20,12 +25,17 @@
         _env->pstMutex = &mutex;                                                                                                     \
     } while (0)
 
+/* what a module has to give back at unload: defined before this header is included */
+#ifndef MI_MODULE_RMMOD
+#define MI_MODULE_RMMOD() do { } while (0)
+#endif
+
 /* the character device, the proc files and the debug parameters every MI module has */
 #define MI_MODULE_DECLARE(mod, build, ioctls, count, insmod, process_init, process_exit)                                             \
 static MI_DEVICE_Object_t EXTRA_MODULE_NAME__midevice =                                                                              \
 {                                                                                                                                    \
     .name = #mod,                                                                                                                    \
-    .minor = 0,                                                                                                                      \
+    .minor = MI_DEVICE_EVERY_CLIENT,                                                                                                 \
     .ioctl_table = ioctls,                                                                                                           \
     .table_size = count,                                                                                                             \
     .connected = process_init,                                                                                                       \
@@ -88,6 +98,7 @@ static void __exit EXTRA_MODULE_NAME__module_exit(void)                         
     proc_remove(module_version_file);                                                                                                \
     proc_remove(EXTRA_MODULE_NAME__midevice.dir);                                                                                    \
     MI_DEVICE_Unregister(&EXTRA_MODULE_NAME__midevice);                                                                              \
+    MI_MODULE_RMMOD();                                                                                                               \
 }                                                                                                                                    \
 module_init(EXTRA_MODULE_NAME__module_init);                                                                                         \
 module_exit(EXTRA_MODULE_NAME__module_exit)

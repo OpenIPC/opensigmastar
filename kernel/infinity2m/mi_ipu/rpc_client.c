@@ -4,7 +4,7 @@
 #include "drv_ccif_message_unpacker.h"
 #include "rpc_client.h"
 
-extern CamOsSpinlock_t ccif_irq_lock;
+extern CamOsMutex_t ccif_send_mutex;
 
 int rpc_client_invoke(ccif_context *ctx, ccif_procedure *procedure, unsigned short param_size, void *param, message_data_type_t type)
 {
@@ -13,9 +13,9 @@ int rpc_client_invoke(ccif_context *ctx, ccif_procedure *procedure, unsigned sho
     ccif_message msg;
 
     drv_ccif_pack_invoke(*ctx, *procedure, param_size, param, &msg_num, &msg, type);
-    CamOsSpinLock(&ccif_irq_lock);
+    CamOsMutexLock(&ccif_send_mutex);
     ret = drv_ccif_tx_send(msg_num, &msg);
-    CamOsSpinUnlock(&ccif_irq_lock);
+    CamOsMutexUnlock(&ccif_send_mutex);
 
     return ret;
 }
