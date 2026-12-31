@@ -149,7 +149,7 @@ u8  u8PtGenMode = 0;
 //-------------------------------------------------------------------------------------------------
 void DispDbgmgStore(DrvDispOsStrConfig_t *pstStringCfg)
 {
-    int ret, u32Level;
+    int ret, u32Level = 0;
 
     if(pstStringCfg->argc < 1)
     {
@@ -218,7 +218,7 @@ int DispDbgmgShow(char *DstBuf)
 
 void DispPtGenStore(DrvDispOsStrConfig_t *pstStringCfg)
 {
-    int ret, Enable, PtGenMode;
+    int ret, Enable = 0, PtGenMode = 0;
 
     if(pstStringCfg->argc < 1)
     {
@@ -614,7 +614,10 @@ void _DispSysFsParsingCommand(char *str, DrvDispOsStrConfig_t *pstStrCfg)
 
     pstStrCfg->argc = DrvDispOsSplit(pstStrCfg->argv, (char *)str, del);
     len = strlen(pstStrCfg->argv[pstStrCfg->argc-1]);
-    pstStrCfg->argv[pstStrCfg->argc-1][len-1] = '\0';
+    if(len > 0 && pstStrCfg->argv[pstStrCfg->argc-1][len-1] == '\n')
+    {
+        pstStrCfg->argv[pstStrCfg->argc-1][len-1] = '\0';
+    }
 }
 
 //------------------------------------------------------------------------------
