@@ -3165,11 +3165,14 @@ MI_VENC_Irqreturn_t VENC_IP_ISR(int irq, void *data)
 
                 if (pstChnRes->stDbgFsChnInfo.s32DumpOut > 0 && pstChnRes->eBufState != E_MI_VENC_BUFSTATE_DROP)
                 {
-                    MI_VENC_BufFullRecord_t *pstRecord = CamOsMemAlloc(sizeof(MI_VENC_BufFullRecord_t));
+                    MI_VENC_BufFullRecord_t *pstRecord = kmalloc(sizeof(MI_VENC_BufFullRecord_t), GFP_ATOMIC);
 
-                    pstRecord->VA_In_Kernel = pstChnRes->stNextFreeSpace.VA_In_Kernel;
-                    pstRecord->u32Length = pstChnRes->stNextFreeSpace.u32Length;
-                    CAM_OS_LIST_ADD_TAIL(&pstRecord->list_entry_record_buf_full, &pstChnRes->list_head_record_buf_full);
+                    if (pstRecord)
+                    {
+                        pstRecord->VA_In_Kernel = pstChnRes->stNextFreeSpace.VA_In_Kernel;
+                        pstRecord->u32Length = pstChnRes->stNextFreeSpace.u32Length;
+                        CAM_OS_LIST_ADD_TAIL(&pstRecord->list_entry_record_buf_full, &pstChnRes->list_head_record_buf_full);
+                    }
                 }
 
                 if (pstChnRes->eBufState != E_MI_VENC_BUFSTATE_DROP)
