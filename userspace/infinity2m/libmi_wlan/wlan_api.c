@@ -219,8 +219,12 @@ static MI_S32 _MI_WLAN_Open(MI_WLAN_OpenParams_t *pstParam)
     MI_U8 au8Cmd[256];
 
     memset(au8Cmd, 0, 256);
+    ret = gstWlanDev.stComposer.stOps.Compose(E_WLAN_CMD_OPEN, au8Cmd, &pstParam->eNetworkType, pVarFence);
+    if (ret != MI_SUCCESS)
+    {
+        return ret;
+    }
     gstWlanDev.eNetType = pstParam->eNetworkType;
-    gstWlanDev.stComposer.stOps.Compose(E_WLAN_CMD_OPEN, au8Cmd, &gstWlanDev.eNetType, pVarFence);
     ret = mi_sys_LaunchSystemCmd(au8Cmd);
     return ret;
 }
@@ -430,6 +434,12 @@ MI_S32 MI_WLAN_Connect(WLAN_HANDLE *hWLan, MI_WLAN_ConnectParam_t *pstConnectPar
         _MI_WLAN_UnLock();
         WLAN_ERR(647, "Exit fail %u\n", MI_WLAN_ERR_MOD_NOT_INIT);
         return MI_WLAN_ERR_MOD_NOT_INIT;
+    }
+    if ((geWLanStatus & E_MI_WLAN_STATUS_OPENED) == 0)
+    {
+        _MI_WLAN_UnLock();
+        WLAN_ERR(647, "Exit fail %u\n", MI_WLAN_ERR_NOT_CONFIG);
+        return MI_WLAN_ERR_NOT_CONFIG;
     }
     if (pstConnectParam == NULL)
     {

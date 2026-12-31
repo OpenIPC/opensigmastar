@@ -315,7 +315,7 @@ static MI_S32 _CMD_OPEN(char *pCmd, E_WLAN_COMPOSE_FLAG eFlg, WiFi_Json_t *pstWi
             break;
         default:
             WLAN_ERR(376, "unknown network type\n");
-            break;
+            return MI_WLAN_ERR_ILLEGAL_PARAM;
     }
     _CMD_SetWrapper(pCmd, dev_networkType, pstWiFi->universal, NULL, " ; ");
     pos = strlen(pCmd);
@@ -432,6 +432,11 @@ static MI_S32 __CMD_CONNECT_infra(char *pCmd, E_WLAN_COMPOSE_FLAG eFlg, cJSON *i
             return MI_WLAN_ERR_ILLEGAL_PARAM;
         }
     }
+    if (pu8Password[0] != 0 && (eFlg & (E_WLAN_COMPOSE_FLAG_WEP | E_WLAN_COMPOSE_FLAG_WPA)) == 0)
+    {
+        WLAN_ERR(541, "unknown security\n");
+        return MI_WLAN_ERR_ILLEGAL_PARAM;
+    }
     add = cJSON_GetObjectItem(infra, "add");
     WLAN_CHECK_NULL(461, add);
     cJSON *setup = cJSON_GetObjectItem(infra, "setup");
@@ -482,9 +487,6 @@ static MI_S32 __CMD_CONNECT_infra(char *pCmd, E_WLAN_COMPOSE_FLAG eFlg, cJSON *i
             case E_WLAN_COMPOSE_FLAG_WPA:
                 password = cJSON_GetObjectItem(keyon, "wpa");
                 WLAN_CHECK_NULL(535, password);
-                break;
-            default:
-                WLAN_ERR(541, "unknown security\n");
                 break;
         }
     }
@@ -538,7 +540,7 @@ static MI_S32 _CMD_CONNECT(char *pCmd, E_WLAN_COMPOSE_FLAG eFlg, WiFi_Json_t *ps
             break;
         default:
             WLAN_ERR(609, "unknown network type\n");
-            break;
+            return MI_WLAN_ERR_ILLEGAL_PARAM;
     }
     return 0;
 }
