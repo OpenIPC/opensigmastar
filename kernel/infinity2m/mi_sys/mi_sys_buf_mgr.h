@@ -121,6 +121,7 @@ MI_SYS_USER_MAP_CTX mi_sys_buf_get_cur_user_map_ctx(void);
 int mi_sys_buf_mgr_user_map(struct sg_table *sg_table, void **pp_user_map_ptr, void *key, unsigned int ops_flag);
 
 int mi_sys_buf_mgr_user_unmap(void *key);
+void mi_sys_buf_mgr_user_forget(void *key);
 
 MI_S32 mi_sys_buf_mgr_flush_inv_cache(void *va, long unsigned int len);
 

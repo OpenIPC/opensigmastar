@@ -405,6 +405,7 @@ CamOsTsem_t mi_sys_global_dev_list_semlock;
 
 mi_sys_ModuleDevGfxOps_t mi_sys_gfx_ops;
 DECLARE_RWSEM(mi_sys_user_buf_rwsem);  /* a port stays while a program's picture call uses it */
+static DEFINE_MUTEX(mi_sys_bind_mutex);  /* taken before mi_sys_user_buf_rwsem: a program binds or unbinds, or a device goes */
 DECLARE_RWSEM(mi_sys_gfx_rwsem);  /* mi_gfx stays while one of its functions is used */
 MI_BOOL mi_sys_gfx_opened;
 static MI_U64 g_pts_base;
@@ -1256,6 +1257,76 @@ static void _MI_SYS_IMPL_WaitUserBufCalls(void)
     up_write(&mi_sys_user_buf_rwsem);
 }
 
+/* a program that waits for room in an input port, without a lock */
+typedef struct MI_SYS_InputPortWaiter_s
+{
+    struct list_head list;
+    MI_SYS_InputPort_t *pstInputPort;
+    MI_BOOL bClosing;
+} MI_SYS_InputPortWaiter_t;
+
+static LIST_HEAD(mi_sys_input_waiter_list);
+static DEFINE_SPINLOCK(mi_sys_input_waiter_lock);
+static DECLARE_WAIT_QUEUE_HEAD(mi_sys_input_waiter_gone);
+
+static MI_BOOL _MI_SYS_IMPL_InputPortHasRoom(MI_SYS_InputPort_t *pstInputPort)
+{
+    return CamOsAtomicRead(&pstInputPort->usrLockedInjectBufCnt) + CamOsAtomicRead(&pstInputPort->usrInputPortBufQueueInjectBufCnt) < 4;
+}
+
+/* Called and left with both locks held; look the port up again afterwards. FALSE: the port closes. */
+static MI_BOOL _MI_SYS_IMPL_WaitInputPortRoom(MI_SYS_InputPort_t *pstInputPort, MI_U32 u32TimeOutMs)
+{
+    MI_SYS_InputPortWaiter_t stWaiter = { .pstInputPort = pstInputPort };
+    unsigned long ulBegTick = jiffies, ulTimeOut = msecs_to_jiffies(u32TimeOutMs), ulPassed;
+
+    spin_lock(&mi_sys_input_waiter_lock);
+    list_add(&stWaiter.list, &mi_sys_input_waiter_list);
+    spin_unlock(&mi_sys_input_waiter_lock);
+    up_read(&mi_sys_user_buf_rwsem);
+    MI_SYS_IOCTL_Unlock();
+
+    /* in slices: a wake-up can be lost when several programs wait, and a killed program has to end */
+    while (!READ_ONCE(stWaiter.bClosing) && !fatal_signal_pending(current) && !_MI_SYS_IMPL_InputPortHasRoom(pstInputPort)
+           && (ulPassed = jiffies - ulBegTick) < ulTimeOut)
+        CamOsTcondTimedWait(&pstInputPort->inputBufCntWaitqueue, min(jiffies_to_msecs(ulTimeOut - ulPassed), 100U));
+
+    spin_lock(&mi_sys_input_waiter_lock);
+    list_del(&stWaiter.list);
+    wake_up_all(&mi_sys_input_waiter_gone);
+    spin_unlock(&mi_sys_input_waiter_lock);
+    MI_SYS_IOCTL_Lock();
+    down_read(&mi_sys_user_buf_rwsem);
+    return !stWaiter.bClosing;
+}
+
+static MI_BOOL _MI_SYS_IMPL_InputPortWaited(MI_SYS_InputPort_t *pstInputPort)
+{
+    MI_SYS_InputPortWaiter_t *pstWaiter;
+    MI_BOOL bWaited = FALSE;
+
+    spin_lock(&mi_sys_input_waiter_lock);
+    list_for_each_entry(pstWaiter, &mi_sys_input_waiter_list, list)
+    {
+        if (pstWaiter->pstInputPort == pstInputPort)
+        {
+            WRITE_ONCE(pstWaiter->bClosing, TRUE);
+            bWaited = TRUE;
+        }
+    }
+    spin_unlock(&mi_sys_input_waiter_lock);
+    return bWaited;
+}
+
+static void _MI_SYS_IMPL_EndInputPortWaits(MI_SYS_InputPort_t *pstInputPort)
+{
+    while (_MI_SYS_IMPL_InputPortWaited(pstInputPort))
+    {
+        CamOsTcondSignalAll(&pstInputPort->inputBufCntWaitqueue);
+        wait_event_timeout(mi_sys_input_waiter_gone, !_MI_SYS_IMPL_InputPortWaited(pstInputPort), 1);
+    }
+}
+
 MI_S32 _MI_SYS_IMPL_DeInitInputPort(MI_SYS_InputPort_t *pstInputPort)
 {
     MI_SYS_BufRef_t *pstBufRef;
@@ -1272,6 +1343,7 @@ MI_S32 _MI_SYS_IMPL_DeInitInputPort(MI_SYS_InputPort_t *pstInputPort)
 
     pstInputPort->bPortEnable = FALSE;
     _MI_SYS_IMPL_WaitUserBufCalls();
+    _MI_SYS_IMPL_EndInputPortWaits(pstInputPort);
     if (pstInputPort->pstBindPeerOutputPort)
     {
         MI_SYS_OutputPort_t *pstOutputPort = pstInputPort->pstBindPeerOutputPort;
@@ -2049,36 +2121,51 @@ MI_S32 _MI_SYS_IMPL_ReleaseOutputPort(MI_SYS_OutputPort_t *pstOutputPort)
     return MI_SUCCESS;
 }
 
+typedef struct MI_SYS_ThreadRequest_s
+{
+    struct work_struct stWork;
+    int (*pfnStartRoutine)(void *);
+    void *pArg;
+    const char *szName;
+    struct task_struct *pstTask;
+} MI_SYS_ThreadRequest_t;
+
+static void _MI_SYS_IMPL_CreateThreadWork(struct work_struct *pstWork)
+{
+    MI_SYS_ThreadRequest_t *pstRequest = container_of(pstWork, MI_SYS_ThreadRequest_t, stWork);
+
+    pstRequest->pstTask = kthread_run(pstRequest->pfnStartRoutine, pstRequest->pArg, "%s", pstRequest->szName);
+}
+
+/*
+ * CamOsThreadCreate() uses the result of kthread_run() without a check, and
+ * kthread_run() fails when the calling program is being killed. A worker of the
+ * kernel gets no signals, so only a lack of memory is left as an error.
+ */
+MI_S32 MI_SYS_IMPL_CreateThread(CamOsThread *pstTaskHandle, int (*pfnStartRoutine)(void *), void *pArg, const char *szName, MI_U32 u32Priority)
+{
+    MI_SYS_ThreadRequest_t stRequest;
+
+    stRequest.pfnStartRoutine = pfnStartRoutine;
+    stRequest.pArg = pArg;
+    stRequest.szName = szName;
+    INIT_WORK_ONSTACK(&stRequest.stWork, _MI_SYS_IMPL_CreateThreadWork);
+    queue_work(system_unbound_wq, &stRequest.stWork);
+    flush_work(&stRequest.stWork);
+    destroy_work_on_stack(&stRequest.stWork);
+    if (IS_ERR(stRequest.pstTask))
+        return MI_ERR_SYS_FAILED;
+    CamOsThreadChangePriority((CamOsThread)stRequest.pstTask, u32Priority);
+    *pstTaskHandle = (CamOsThread)stRequest.pstTask;
+    return MI_SUCCESS;
+}
+
 static MI_S32 _MI_SYS_CreateThread(CamOsThread *pstTaskHandle, int (*pfnStartRoutine)(void *), void *pArg, char *szName)
 {
-    CamOsRet_e eRet;
-    CamOsThreadAttrb_t tAttr;
     MI_SYS_DevPass_t *pstDevPass = (MI_SYS_DevPass_t *)pArg;
     MI_SYS_ModDev_t *pstModDev = pstDevPass->pstModDev;
 
-    tAttr.szName = szName;
-    tAttr.nStackSize = 0;
-    tAttr.nPriority = pstModDev->u32ThreadPriority ? pstModDev->u32ThreadPriority : 50;
-
-    switch (pstModDev->eModuleId)
-    {
-        case E_MI_MODULE_ID_AI:
-        case E_MI_MODULE_ID_VIF:
-            tAttr.nStackSize = 2048;
-            break;
-        case E_MI_MODULE_ID_VENC:
-        case E_MI_MODULE_ID_VPE:
-            tAttr.nStackSize = 4096;
-            break;
-        case E_MI_MODULE_ID_DIVP:
-            tAttr.nStackSize = 3072;
-            break;
-        default:
-            break;
-    }
-
-    eRet = CamOsThreadCreate(pstTaskHandle, &tAttr, (void *(*)(void *))pfnStartRoutine, pArg);
-    if (eRet != CAM_OS_OK)
+    if (MI_SYS_IMPL_CreateThread(pstTaskHandle, pfnStartRoutine, pArg, szName, pstModDev->u32ThreadPriority ? pstModDev->u32ThreadPriority : 50) != MI_SUCCESS)
     {
         DBG_ERR(1944, "Fail to create thread [%s] Thread.\n", szName);
         return MI_ERR_SYS_FAILED;
@@ -2116,7 +2203,8 @@ static MI_S32 _MI_SYS_CreateDevPassThread(MI_SYS_ModDev_t *pstModDev)
         pstDevPass->main_worker_thread_handle = NULL;
         if (pstDevPass->u32InputPortNum || pstDevPass->stPassOpsInfo.OnPollingAsyncOutputTaskConfig)
             s32Ret = _MI_SYS_CreateThread(&pstDevPass->main_worker_thread_handle, mi_sys_internal_main_worker_thread, pstDevPass, thread_name);
-        MI_SYS_BUG_ON(1987, s32Ret != MI_SUCCESS);
+        if (s32Ret != MI_SUCCESS)
+            break;
 
         memset(thread_name, 0, sizeof(thread_name));
         CamOsSnprintf(thread_name, sizeof(thread_name), "%s%d_P%d_ASYNC", module_prefix_name, pstModDev->u32DevId, s32PassId);
@@ -2124,7 +2212,8 @@ static MI_S32 _MI_SYS_CreateDevPassThread(MI_SYS_ModDev_t *pstModDev)
         pstDevPass->async_output_thread_handle = NULL;
         if (pstDevPass->u32InputPortNum && pstDevPass->stPassOpsInfo.OnPollingAsyncOutputTaskConfig)
             s32Ret = _MI_SYS_CreateThread(&pstDevPass->async_output_thread_handle, mi_sys_internal_async_output_worker_thread, pstDevPass, thread_name);
-        MI_SYS_BUG_ON(1999, s32Ret != MI_SUCCESS);
+        if (s32Ret != MI_SUCCESS)
+            break;
     }
     return s32Ret;
 }
@@ -3117,10 +3206,11 @@ MI_SYS_BufRef_t *_MI_SYS_IMPL_UserGetInputPortBuf(MI_SYS_ChnPort_t *pstChnPort, 
     MI_SYS_InputPort_t *pstInputPort;
     MI_SYS_BufferAllocation_t *pBufAllocation;
     MI_SYS_BufRef_t *pstBufRef;
-    MI_BOOL bHaveInputBuf;
+    MI_BOOL bWaited = FALSE;
 
     DBG_ENTER(3160);
 
+AGAIN:
     pstInputPort = _MI_SYS_IMPL_GetInputPortInfo(pstChnPort);
     if (!pstInputPort)
     {
@@ -3137,18 +3227,13 @@ MI_SYS_BufRef_t *_MI_SYS_IMPL_UserGetInputPortBuf(MI_SYS_ChnPort_t *pstChnPort, 
         return NULL;
     }
 
-    if (s32TimeOutMs < 0)
-        s32TimeOutMs = 20;
-    MI_SYS_TCOND_TIMED_WAIT(&pstInputPort->inputBufCntWaitqueue,
-                            CamOsAtomicRead(&pstInputPort->usrLockedInjectBufCnt)
-                                    + CamOsAtomicRead(&pstInputPort->usrInputPortBufQueueInjectBufCnt)
-                                < 4,
-                            s32TimeOutMs);
-    bHaveInputBuf = CamOsAtomicRead(&pstInputPort->usrLockedInjectBufCnt)
-                        + CamOsAtomicRead(&pstInputPort->usrInputPortBufQueueInjectBufCnt)
-                    < 4;
-    if (!bHaveInputBuf)
-        return NULL;
+    if (!_MI_SYS_IMPL_InputPortHasRoom(pstInputPort))
+    {
+        if (bWaited || !_MI_SYS_IMPL_WaitInputPortRoom(pstInputPort, s32TimeOutMs < 0 ? 20 : s32TimeOutMs))
+            return NULL;
+        bWaited = TRUE;
+        goto AGAIN;
+    }
 
     if (pstBufConfig->eBufType == E_MI_SYS_BUFDATA_FRAME)
     {
@@ -3575,7 +3660,7 @@ MI_S32 MI_SYS_IMPL_ExitSYSForce(void)
     return MI_SUCCESS;
 }
 
-MI_S32 MI_SYS_IMPL_BindChnPort(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort_t *pstDstChnPort, MI_U32 u32SrcFrmrate,
+static MI_S32 _MI_SYS_IMPL_BindChnPort(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort_t *pstDstChnPort, MI_U32 u32SrcFrmrate,
                                MI_U32 u32DstFrmrate)
 {
     MI_S32 ret;
@@ -3614,7 +3699,18 @@ MI_S32 MI_SYS_IMPL_BindChnPort(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort_t
     return ret;
 }
 
-MI_S32 MI_SYS_IMPL_BindChnPort2(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort_t *pstDstChnPort, MI_U32 u32SrcFrmrate,
+MI_S32 MI_SYS_IMPL_BindChnPort(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort_t *pstDstChnPort, MI_U32 u32SrcFrmrate,
+                               MI_U32 u32DstFrmrate)
+{
+    MI_S32 ret;
+
+    mutex_lock(&mi_sys_bind_mutex);
+    ret = _MI_SYS_IMPL_BindChnPort(pstSrcChnPort, pstDstChnPort, u32SrcFrmrate, u32DstFrmrate);
+    mutex_unlock(&mi_sys_bind_mutex);
+    return ret;
+}
+
+static MI_S32 _MI_SYS_IMPL_BindChnPort2(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort_t *pstDstChnPort, MI_U32 u32SrcFrmrate,
                                MI_U32 u32DstFrmrate, MI_SYS_BindType_e eBindType, MI_U32 u32BindParam)
 {
     MI_S32 ret;
@@ -3651,6 +3747,17 @@ MI_S32 MI_SYS_IMPL_BindChnPort2(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort_
                      pstSrcChnPort->u32PortId);
     }
     DBG_EXIT_OK(3826);
+    return ret;
+}
+
+MI_S32 MI_SYS_IMPL_BindChnPort2(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort_t *pstDstChnPort, MI_U32 u32SrcFrmrate,
+                               MI_U32 u32DstFrmrate, MI_SYS_BindType_e eBindType, MI_U32 u32BindParam)
+{
+    MI_S32 ret;
+
+    mutex_lock(&mi_sys_bind_mutex);
+    ret = _MI_SYS_IMPL_BindChnPort2(pstSrcChnPort, pstDstChnPort, u32SrcFrmrate, u32DstFrmrate, eBindType, u32BindParam);
+    mutex_unlock(&mi_sys_bind_mutex);
     return ret;
 }
 
@@ -3801,7 +3908,7 @@ MI_S32 MI_SYS_IMPL_UnBindAllInnerPasses(MI_SYS_ModDev_t *pstModDev, MI_U32 u32Ch
     return ret;
 }
 
-MI_S32 MI_SYS_IMPL_UnBindChnPort(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort_t *pstDstChnPort)
+static MI_S32 _MI_SYS_IMPL_UnBindChnPort(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort_t *pstDstChnPort)
 {
     MI_SYS_InputPort_t *pstInputPort;
     MI_SYS_OutputPort_t *pstOutputPort;
@@ -3832,6 +3939,16 @@ MI_S32 MI_SYS_IMPL_UnBindChnPort(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort
                      pstSrcChnPort->u32PortId, ret);
     }
     DBG_EXIT_OK(3975);
+    return ret;
+}
+
+MI_S32 MI_SYS_IMPL_UnBindChnPort(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort_t *pstDstChnPort)
+{
+    MI_S32 ret;
+
+    mutex_lock(&mi_sys_bind_mutex);
+    ret = _MI_SYS_IMPL_UnBindChnPort(pstSrcChnPort, pstDstChnPort);
+    mutex_unlock(&mi_sys_bind_mutex);
     return ret;
 }
 
@@ -4214,7 +4331,7 @@ EXIT:
     return ret;
 }
 
-MI_S32 MI_SYS_IMPL_GetBindbyDest(MI_SYS_ChnPort_t *pstChnInputPort, MI_SYS_ChnPort_t *pstChnOutputPort)
+static MI_S32 _MI_SYS_IMPL_GetBindbyDest(MI_SYS_ChnPort_t *pstChnInputPort, MI_SYS_ChnPort_t *pstChnOutputPort)
 {
     MI_SYS_InputPort_t *pstInputPort;
     MI_SYS_OutputPort_t *pstOutputPort;
@@ -4242,7 +4359,17 @@ MI_S32 MI_SYS_IMPL_GetBindbyDest(MI_SYS_ChnPort_t *pstChnInputPort, MI_SYS_ChnPo
     return MI_SUCCESS;
 }
 
-MI_S32 MI_SYS_IMPL_SetChnOutputPortDepth(MI_SYS_ChnPort_t *pstChnPort, MI_U32 u32UserFrameDepth, MI_U32 u32BufQueueDepth)
+MI_S32 MI_SYS_IMPL_GetBindbyDest(MI_SYS_ChnPort_t *pstChnInputPort, MI_SYS_ChnPort_t *pstChnOutputPort)
+{
+    MI_S32 ret;
+
+    mutex_lock(&mi_sys_bind_mutex);
+    ret = _MI_SYS_IMPL_GetBindbyDest(pstChnInputPort, pstChnOutputPort);
+    mutex_unlock(&mi_sys_bind_mutex);
+    return ret;
+}
+
+static MI_S32 _MI_SYS_IMPL_SetChnOutputPortDepth(MI_SYS_ChnPort_t *pstChnPort, MI_U32 u32UserFrameDepth, MI_U32 u32BufQueueDepth)
 {
     MI_SYS_OutputPort_t *pstOutputPort;
     MI_S32 ret = MI_SUCCESS;
@@ -4269,7 +4396,17 @@ EXIT:
     return ret;
 }
 
-MI_S32 MI_SYS_IMPL_GetChnOutputPortDepth(MI_SYS_ChnPort_t *pstChnPort, MI_U32 *pu32UserFrameDepth, MI_U32 *pu32BufQueueDepth)
+MI_S32 MI_SYS_IMPL_SetChnOutputPortDepth(MI_SYS_ChnPort_t *pstChnPort, MI_U32 u32UserFrameDepth, MI_U32 u32BufQueueDepth)
+{
+    MI_S32 ret;
+
+    down_read(&mi_sys_user_buf_rwsem);
+    ret = _MI_SYS_IMPL_SetChnOutputPortDepth(pstChnPort, u32UserFrameDepth, u32BufQueueDepth);
+    up_read(&mi_sys_user_buf_rwsem);
+    return ret;
+}
+
+static MI_S32 _MI_SYS_IMPL_GetChnOutputPortDepth(MI_SYS_ChnPort_t *pstChnPort, MI_U32 *pu32UserFrameDepth, MI_U32 *pu32BufQueueDepth)
 {
     MI_SYS_OutputPort_t *pstOutputPort;
     MI_S32 ret = MI_SUCCESS;
@@ -4292,6 +4429,16 @@ MI_S32 MI_SYS_IMPL_GetChnOutputPortDepth(MI_SYS_ChnPort_t *pstChnPort, MI_U32 *p
     *pu32BufQueueDepth = pstOutputPort->u32OutputPortBufCntQuota;
     DBG_EXIT_OK(4552);
 EXIT:
+    return ret;
+}
+
+MI_S32 MI_SYS_IMPL_GetChnOutputPortDepth(MI_SYS_ChnPort_t *pstChnPort, MI_U32 *pu32UserFrameDepth, MI_U32 *pu32BufQueueDepth)
+{
+    MI_S32 ret;
+
+    down_read(&mi_sys_user_buf_rwsem);
+    ret = _MI_SYS_IMPL_GetChnOutputPortDepth(pstChnPort, pu32UserFrameDepth, pu32BufQueueDepth);
+    up_read(&mi_sys_user_buf_rwsem);
     return ret;
 }
 
@@ -4404,7 +4551,7 @@ MI_S32 MI_SYS_IMPL_ChnOutputPortPutBuf(MI_SYS_BUF_HANDLE BufHandle)
     return ret;
 }
 
-MI_S32 MI_SYS_IMPL_ChnInputPortGetBuf(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufConf_t *pstBufConf, MI_SYS_BufInfo_t *pstBufInfo, MI_SYS_BUF_HANDLE *BufHandle, MI_S32 s32TimeOutMS, MI_U32 u32ExtraFlags)
+static MI_S32 _MI_SYS_IMPL_ChnInputPortGetBuf(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufConf_t *pstBufConf, MI_SYS_BufInfo_t *pstBufInfo, MI_SYS_BUF_HANDLE *BufHandle, MI_S32 s32TimeOutMS, MI_U32 u32ExtraFlags)
 {
     MI_SYS_BufHandleIdrData_t *pstHandleData;
     MI_SYS_BufRef_t *pstBufRef;
@@ -4445,7 +4592,7 @@ MI_S32 MI_SYS_IMPL_ChnInputPortGetBuf(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufCo
         }
     }
     memcpy(pstBufInfo, &pstBufRef->bufinfo, sizeof(MI_SYS_BufInfo_t));
-    pstInputPort = _MI_SYS_IMPL_GetInputPortInfo(pstChnPort);
+    pstInputPort = pstBufRef->pCBData;
     MI_SYS_BUG_ON(4711, !pstInputPort || pstInputPort->u32MagicNumber!=__MI_SYS_INPUTPORT_MAGIC_NUM__);
     pstDevPass = pstInputPort->pstDevPass;
     MI_SYS_BUG_ON(4713, !pstDevPass || pstDevPass->u32MagicNumber!=__MI_SYS_DEVPASS_MAGIC_NUM__);
@@ -4458,6 +4605,18 @@ MI_S32 MI_SYS_IMPL_ChnInputPortGetBuf(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufCo
     CAM_OS_LIST_ADD(&pstHandleData->list, &mi_sys_user_getbuf_info_list);
     CamOsMutexUnlock(&mi_sys_user_getbuf_info_list_mute);
 EXIT:
+    return ret;
+}
+
+MI_S32 MI_SYS_IMPL_ChnInputPortGetBuf(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufConf_t *pstBufConf, MI_SYS_BufInfo_t *pstBufInfo, MI_SYS_BUF_HANDLE *BufHandle, MI_S32 s32TimeOutMS, MI_U32 u32ExtraFlags)
+{
+    MI_S32 ret;
+
+    MI_SYS_IOCTL_Lock();
+    down_read(&mi_sys_user_buf_rwsem);
+    ret = _MI_SYS_IMPL_ChnInputPortGetBuf(pstChnPort, pstBufConf, pstBufInfo, BufHandle, s32TimeOutMS, u32ExtraFlags);
+    up_read(&mi_sys_user_buf_rwsem);
+    MI_SYS_IOCTL_Unlock();
     return ret;
 }
 
@@ -5015,7 +5174,11 @@ MI_SYS_DRV_HANDLE MI_SYS_IMPL_RegisterDev(mi_sys_ModuleDevInfo_t *pstModuleInfo,
     CAM_OS_LIST_ADD_TAIL(&pstModDev->listModDev, &mi_sys_global_dev_list);
     CamOsTsemUp(&mi_sys_global_dev_list_semlock);
 
-    _MI_SYS_CreateDevPassThread(pstModDev);
+    if (_MI_SYS_CreateDevPassThread(pstModDev) != MI_SUCCESS)
+    {
+        MI_SYS_IMPL_UnRegisterDev(pstModDev);
+        return NULL;
+    }
 
     DBG_EXIT_OK(5319);
 EXIT:
@@ -5063,8 +5226,10 @@ MI_S32 MI_SYS_IMPL_UnRegisterDev(MI_SYS_DRV_HANDLE miSysDrvHandle)
     CAM_OS_LIST_DEL(&pstModDev->listModDev);
     CamOsTsemUp(&mi_sys_global_dev_list_semlock);
 
+    mutex_lock(&mi_sys_bind_mutex);
     for (i = 0; i < pstModDev->u32DevChnNum; i++)
         _MI_SYS_IMPL_DeinitChannel(&pstModDev->astDevChn[i]);
+    mutex_unlock(&mi_sys_bind_mutex);
     for (i = 0; i < pstModDev->u32DevPassNum; i++)
         _MI_SYS_IMPL_DeInitDevPass(&pstModDev->astDevPass[i], pstModDev);
 
@@ -6848,7 +7013,7 @@ static void _MI_SYS_IMPL_ReleaseFd(MI_COMMON_PollFile_t *c)
     }
 }
 
-MI_S32 MI_SYS_IMPL_GetPollData(MI_SYS_ChnPort_t *pstChnPort, void **pPrivate)
+static MI_S32 _MI_SYS_IMPL_GetPollData(MI_SYS_ChnPort_t *pstChnPort, void **pPrivate)
 {
     MI_SYS_OutputPort_t *pstOutputPort;
 
@@ -6875,6 +7040,16 @@ MI_S32 MI_SYS_IMPL_GetPollData(MI_SYS_ChnPort_t *pstChnPort, void **pPrivate)
     DBG_INFO(8147, "pstPollFile:%p\n", pstOutputPort->pstPollFile);
 
     return MI_SUCCESS;
+}
+
+MI_S32 MI_SYS_IMPL_GetPollData(MI_SYS_ChnPort_t *pstChnPort, void **pPrivate)
+{
+    MI_S32 ret;
+
+    down_read(&mi_sys_user_buf_rwsem);
+    ret = _MI_SYS_IMPL_GetPollData(pstChnPort, pPrivate);
+    up_read(&mi_sys_user_buf_rwsem);
+    return ret;
 }
 
 MI_S32 MI_SYS_IMPL_PutPollData(MI_S32 s32Fd)

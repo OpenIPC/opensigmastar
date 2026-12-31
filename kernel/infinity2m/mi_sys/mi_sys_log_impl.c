@@ -1017,26 +1017,16 @@ int LogUdiskWriteThread(void *pArg)
 
 MI_S32 _MI_SYS_LOG_IMPL_LogUdiskInit(const MI_U8 *pUdiskFolder)
 {
-    CamOsRet_e eRet;
-    CamOsThreadAttrb_t tAttr;
-
     if (!pUdiskFolder)
         return MI_ERR_SYS_NOT_PERM;
 
     if (!gpLogUdiskTask)
     {
-        tAttr.nPriority = 1;
-        tAttr.nStackSize = 2048;
-        tAttr.szName = "mi_log";
-
-        eRet = CamOsThreadCreate(&gpLogUdiskTask, &tAttr, (void *)LogUdiskWriteThread, (void *)pUdiskFolder);
-        if (eRet != CAM_OS_OK)
+        if (MI_SYS_IMPL_CreateThread(&gpLogUdiskTask, LogUdiskWriteThread, (void *)pUdiskFolder, "mi_log", 1) != MI_SUCCESS)
         {
             DBG_ERR(1211, "create log Udisk write thread failed\n");
             return MI_ERR_SYS_FAILED;
         }
-
-        CamOsThreadWakeUp(gpLogUdiskTask);
     }
 
     return MI_SUCCESS;

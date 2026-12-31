@@ -1117,6 +1117,20 @@ static inline int _mi_sys_try_unmap_usr_map(void *key)
     return MI_ERR_SYS_UNEXIST;
 }
 
+/* the buffer goes: another program may still have it mapped, and the next buffer can get the same key */
+void mi_sys_buf_mgr_user_forget(void *key)
+{
+    mi_sys_user_map_record_t *pUsrMapRecord;
+
+    CamOsTsemDown(&g_mi_sys_user_map_hash_semphore);
+    CAM_OS_HASH_FOR_EACH_POSSIBLE(g_mi_sys_user_map_addr_hash, pUsrMapRecord, hentry, (u32)key)
+    {
+        if (pUsrMapRecord->key == key)
+            pUsrMapRecord->key = NULL;
+    }
+    CamOsTsemUp(&g_mi_sys_user_map_hash_semphore);
+}
+
 static inline int _is_in_mi_sys_mma_heap_range(unsigned long beg_pfn, unsigned long count)
 {
     int i;
