@@ -275,6 +275,26 @@ byte, format characters, negative and too large numbers, with and without line
 end) into every file and parameter, each read afterwards, in QEMU; right commands
 give the same result before and after.
 
+The same for the two HDMI modules, `open_hdmitx.ko` (SigmaStar's source, files in
+`/sys/class/mstar/mhdmitx`) and `open_hdmi.ko` (`/sys/kernel/open_hdmi`):
+
+| File | Text | Before | Now |
+|---|---|---|---|
+| all in `mhdmitx` | more than 100 words | stops | the first 100 count, with a message |
+| | no line end, or an empty word at the end | the last character was lost, or the byte before the text written | taken as it is |
+| `ptgen` | `<on> <width>` | each number was written with 4 bytes into a variable of one; `256 1` was "off" | only the variable itself; everything but 0 is "on" |
+| `clk` | `<name> <on> <rate>` with an unknown name | the hdmi clock was changed | `EINVAL`, nothing changes |
+| | the same with a right name, or `clktree` | the on/off number was written with 4 bytes into a variable of one | only the variable itself |
+| | `clktree` with the number of a parent that does not exist | stops | reported, the clock keeps its parent |
+
+`open_hdmi/output` and `audio` were right already and are untouched: the text is
+compared in full with the names in the list, anything else gets `EINVAL`; `hpd`
+and `edid` can only be read, and all four fit into the page.
+
+Test in QEMU: each row before and after; 18 wrong texts into every file; all
+timings and audio rates, wrong names, and the right commands of `mhdmitx` with
+the same results before and after.
+
 ## Modes without a line in the PLL table
 
 1024x768, 1280x1024 and 1440x900 at 50 Hz reach the driver as user timings. The
