@@ -322,6 +322,7 @@ struct MI_VENC_DevRes_s
     MI_S64 last_wakeup_event_NS;
     MI_U8 u8MaxTaskCnt;
     CamOsAtomic_t stAtomTaskCnt;
+    MI_BOOL abRunning[3];  /* a picture is with the encoder; an interrupt without one is not used */
 };
 
 struct MI_VENC_ModRes_s
@@ -2310,13 +2311,6 @@ static void _MI_VENC_ProcessTaskDone(MI_U32 u32ChnId, MI_SYS_BufInfo_t *pstInBuf
                  pstChnRes->u32ChnId, pstChnRes->u64SeqNum, pstEncResult->u32OutputBufUsed,
                  pstChnRes->u32HasEncodeSize, u32CurEncodeSize, pstChnRes->stNextFreeSpace.u32Length);
     }
-    else if (u32CurEncodeSize > pstChnRes->stNextFreeSpace.u32Length)
-    {
-        DBG_ERR(2253, "chn[%u] u64SeqNum[%llu] u32OutputBufUsed[0x%x] u32HasEncodeSize[0x%x] u32CurEncodeSize[0x%x] u32BufSize[0x%x]\n",
-                pstChnRes->u32ChnId, pstChnRes->u64SeqNum, pstEncResult->u32OutputBufUsed,
-                pstChnRes->u32HasEncodeSize, u32CurEncodeSize, pstChnRes->stNextFreeSpace.u32Length);
-        MI_VENC_BUG(2255);
-    }
 
     pstChnRes->stNextFreeSpace.u64ExtFlags |= (pstChnRes->stChnAttr.stVeAttr.eType << 1) | (pstEncResult->stFrameInfo.eRefType << 4);
     pstChnRes->stNextFreeSpace.u64ExtFlags |= 1;
@@ -3069,7 +3063,6 @@ static MI_U32 _MI_VENC_FindChnIdByInputYuvAddr(MI_VENC_Dev_e eDevType, MI_VENC_D
         }
     }
 
-    MI_VENC_BUG_ON(3048, u32FoundChnId == -1);
     return u32FoundChnId;
 }
 
@@ -3123,6 +3116,15 @@ MI_VENC_Irqreturn_t VENC_IP_ISR(int irq, void *data)
 
     pstDevRes->u32IsrCnt++;
     s32Ret = MHAL_VENC_GetEngStatus(pstDevRes, eDevType, &engStatus);
+    if (!READ_ONCE(pstDevRes->abRunning[eDevType]) || (s32Ret != MI_SUCCESS && s32Ret != MI_ERR_VENC_UNDEFINED))
+    {
+        if (s32Ret == MI_ERR_VENC_UNDEFINED)
+        {
+            MHAL_VENC_IsrProc(pstDevRes, eDevType);
+        }
+        pstDevRes->u32OtherIsrCnt++;
+        return IRQ_NONE;
+    }
     if (s32Ret != MI_ERR_VENC_UNDEFINED)
     {
         switch (engStatus.eEncSts)
@@ -3136,6 +3138,11 @@ MI_VENC_Irqreturn_t VENC_IP_ISR(int irq, void *data)
                 MHAL_VENC_AddOutBuf_t addOutBuf;
                 MI_U32 u32FoundChnId = _MI_VENC_FindChnIdByInputYuvAddr(eDevType, pstDevRes, engStatus.phyCurrInBuf);
 
+                if (u32FoundChnId == -1)
+                {
+                    DBG_ERR(3048, "eDevType[%u] no channel encodes 0x%llx\n", eDevType, engStatus.phyCurrInBuf);
+                    break;
+                }
                 pstChnRes = _MI_VENC_GetChnResHandle(u32FoundChnId);
                 pstDevRes->u32BufFullIsrCnt++;
 
@@ -3147,7 +3154,9 @@ MI_VENC_Irqreturn_t VENC_IP_ISR(int irq, void *data)
                     {
                         DBG_ERR(3132, "chn%u stNextFreeSpace.u32Length:0x%x > engStatus.u32CurrOutBufSize:0x%x\n",
                                 pstChnRes->u32ChnId, pstChnRes->stNextFreeSpace.u32Length, engStatus.u32CurrOutBufSize);
-                        MI_VENC_BUG(3134);
+                        MHAL_VENC_EncodeCancel(pstChnRes);
+                        pstChnRes->eBufState = E_MI_VENC_BUFSTATE_DROP_FORCE;
+                        break;
                     }
                     pstDevRes->u32FakeBufFullIsrCnt++;
                     pstChnRes->stNextFreeSpace.u32Length = engStatus.u32CurrOutBufSize;
@@ -3156,7 +3165,9 @@ MI_VENC_Irqreturn_t VENC_IP_ISR(int irq, void *data)
                 {
                     DBG_ERR(3146, "chn%u stNextFreeSpace.u32Length:0x%x < engStatus.u32CurrOutBufSize:0x%x\n",
                             pstChnRes->u32ChnId, pstChnRes->stNextFreeSpace.u32Length, engStatus.u32CurrOutBufSize);
-                    MI_VENC_BUG(3148);
+                    MHAL_VENC_EncodeCancel(pstChnRes);
+                    pstChnRes->eBufState = E_MI_VENC_BUFSTATE_DROP_FORCE;
+                    break;
                 }
 
                 pstChnRes->u32HasEncodeSize += pstChnRes->stNextFreeSpace.u32Length;
@@ -3212,6 +3223,11 @@ MI_VENC_Irqreturn_t VENC_IP_ISR(int irq, void *data)
                 MHAL_VENC_AddOutBuf_t addOutBuf;
                 MI_U32 u32FoundChnId = _MI_VENC_FindChnIdByInputYuvAddr(eDevType, pstDevRes, engStatus.phyCurrInBuf);
 
+                if (u32FoundChnId == -1)
+                {
+                    DBG_ERR(3048, "eDevType[%u] no channel encodes 0x%llx\n", eDevType, engStatus.phyCurrInBuf);
+                    break;
+                }
                 pstChnRes = _MI_VENC_GetChnResHandle(u32FoundChnId);
                 if (eDevType != E_MI_VENC_DEV_JPEG)
                 {
@@ -3264,6 +3280,11 @@ MI_VENC_Irqreturn_t VENC_IP_ISR(int irq, void *data)
             {
                 MI_U32 u32FoundChnId = _MI_VENC_FindChnIdByInputYuvAddr(eDevType, pstDevRes, engStatus.phyCurrInBuf);
 
+                if (u32FoundChnId == -1)
+                {
+                    DBG_ERR(3048, "eDevType[%u] no channel encodes 0x%llx\n", eDevType, engStatus.phyCurrInBuf);
+                    break;
+                }
                 pstChnRes = _MI_VENC_GetChnResHandle(u32FoundChnId);
                 if (eDevType != E_MI_VENC_DEV_JPEG)
                 {
@@ -3706,9 +3727,11 @@ static mi_sys_TaskStatus_e _MI_VENC_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t *
              stEncBufs.u64phyInputYUVBuf2End, stEncBufs.u32InputYUVBuf2Stride, stEncBufs.pCmdQ, stEncBufs.phyOutputBuf,
              stEncBufs.virtOutputBuf, stEncBufs.u32OutputBufSize);
 
+    WRITE_ONCE(pstDevRes->abRunning[pstChnRes->eDevType], TRUE);
     s32Ret = MHAL_VENC_EncodeOneFrame(pstChnRes, &stEncBufs);
     if (MI_SUCCESS != s32Ret)
     {
+        WRITE_ONCE(pstDevRes->abRunning[pstChnRes->eDevType], FALSE);
         DBG_ERR(3766, "chn[%u] MHAL_VENC_EncodeOneFrame err\n", u32ChnId);
         goto drop;
     }
@@ -3983,6 +4006,7 @@ static mi_sys_TaskStatus_e _MI_VENC_DequeueInputTask(MHAL_CMDQ_CmdqInterface_t *
 
     memset(&stEncResult, 0, sizeof(stEncResult));
     s32Ret = MHAL_VENC_EncDone(pstChnRes, &stEncResult);
+    WRITE_ONCE(pstDevRes->abRunning[pstChnRes->eDevType], FALSE);
     pstChnRes->u32DoneCnt++;
     pstChnRes->u32PicNumIntra = stEncResult.stFrameInfo.u32IntraCount;
     pstChnRes->u32PicNumMerge = stEncResult.stFrameInfo.u32MergeCount;
@@ -4054,6 +4078,15 @@ static mi_sys_TaskStatus_e _MI_VENC_DequeueInputTask(MHAL_CMDQ_CmdqInterface_t *
         }
     }
 
+    if (stEncResult.u32OutputBufUsed > pstChnRes->u32HasEncodeSize
+        && stEncResult.u32OutputBufUsed - pstChnRes->u32HasEncodeSize > pstChnRes->stNextFreeSpace.u32Length)
+    {
+        DBG_ERR(2253, "chn[%u] u64SeqNum[%llu] u32OutputBufUsed[0x%x] u32HasEncodeSize[0x%x] u32BufSize[0x%x]\n", u32ChnId,
+                pstChnRes->u64SeqNum, stEncResult.u32OutputBufUsed, pstChnRes->u32HasEncodeSize,
+                pstChnRes->stNextFreeSpace.u32Length);
+        goto drop;
+    }
+
     if (use_anti_tamper && 0 == pstChnRes->u32HasEncodeSize)
     {
         MI_U32 cfdOffset;
@@ -4121,6 +4154,7 @@ drop:
     {
         memset(&stEncResult, 0, sizeof(stEncResult));
         MHAL_VENC_EncDone(pstChnRes, &stEncResult);
+        WRITE_ONCE(pstDevRes->abRunning[pstChnRes->eDevType], FALSE);
         pstChnRes->u32DoneCnt++;
         DBG_WRN(4230, "chn[%u] InFrameCnt:%u DoneCnt:%u IsrCnt:[frmDone%u bufFull(%u %u) ringFull%u other%u total%u]\n",
                 u32ChnId, pstChnRes->u32InFrameCnt, pstChnRes->u32DoneCnt, pstDevRes->u32FrmDoneIsrCnt,
@@ -5624,6 +5658,7 @@ static MI_S32 _MI_VENC_RequestIrq(MI_VENC_DevRes_t *pstDevRes, MI_VENC_Dev_e eDe
         if (s32Ret != MI_SUCCESS)
         {
             DBG_ERR(6212, "irq:%d ret %d\n", pstDevRes->au32IrqNum[eDevType], s32Ret);
+            pstDevRes->au32IrqNum[eDevType] = 0;
             return MI_ERR_VENC_NOT_CONFIG;
         }
     }
@@ -5791,20 +5826,14 @@ static MI_S32 _MI_VENC_CreateDevice(MI_U32 u32DevId, MI_VENC_Dev_e eDevType)
         return MI_ERR_VENC_NOT_CONFIG;
     }
 
-    if (_eCurrChipIdx <= E_MI_SYS_CHIP_IDX_I2M)
-    {
-        _MI_VENC_RequestIrq(pstDevRes, eDevType);
-    }
-
     if (_stModRes.astDevRes[u32DevId].bInit)
     {
+        if (_eCurrChipIdx <= E_MI_SYS_CHIP_IDX_I2M)
+        {
+            _MI_VENC_RequestIrq(pstDevRes, eDevType);
+        }
         DBG_INFO(6397, "DevPassRes Already Initialized\n");
         return MI_SUCCESS;
-    }
-
-    if (_eCurrChipIdx > E_MI_SYS_CHIP_IDX_I2M)
-    {
-        _MI_VENC_RequestIrq(pstDevRes, eDevType);
     }
 
     pstDevPassRes = &pstDevRes->stDevPassRes;
@@ -5883,6 +5912,8 @@ static MI_S32 _MI_VENC_CreateDevice(MI_U32 u32DevId, MI_VENC_Dev_e eDevType)
     CamOsTimerInit(&pstDevRes->monitor_timer);
     CamOsTimerAdd(&pstDevRes->monitor_timer, -1, pstDevRes, mi_venc_worker_thread_timeout_monitor);
     _stModRes.astDevRes[u32DevId].bInit = TRUE;
+    /* last: the handler uses all of the above, and an interrupt may be waiting */
+    _MI_VENC_RequestIrq(pstDevRes, eDevType);
     DBG_EXIT(6512, "");
     return MI_SUCCESS;
 
@@ -6040,6 +6071,22 @@ static MI_S32 _MI_VENC_DestroyDevice(MI_U32 u32DevId, MI_VENC_Dev_e eDevType)
             DBG_ERR(6679, "Sleep 1000\n");
             CamOsMsSleep(1000);
         }
+    }
+
+    if (_stModRes.astDevRes[u32DevId].bInit && pstDevRes->abRunning[eDevType])
+    {
+        MI_U32 i;
+
+        for (i = 0; i < pstDevRes->u32MaxChnNum; i++)
+        {
+            MI_VENC_ChnRes_t *pstChnRes = pstDevRes->pastChnRes[i];
+
+            if (pstChnRes && pstChnRes->eDevType == eDevType && pstChnRes->u32InFrameCnt != pstChnRes->u32DoneCnt)
+            {
+                MHAL_VENC_EncodeCancel(pstChnRes);
+            }
+        }
+        pstDevRes->abRunning[eDevType] = FALSE;
     }
 
     if (pstDevRes->au32IrqNum[eDevType] && pstDevRes->au32IrqNum[eDevType] != 10000)
