@@ -393,6 +393,12 @@ MI_S32 MI_WLAN_Open(MI_WLAN_OpenParams_t *pstParam)
         WLAN_ERR(605, "Exit fail %u\n", MI_WLAN_ERR_MOD_NOT_INIT);
         return MI_WLAN_ERR_MOD_NOT_INIT;
     }
+    if (pstParam == NULL)
+    {
+        _MI_WLAN_UnLock();
+        WLAN_ERR(607, "param is Null!\n");
+        return MI_WLAN_ERR_ILLEGAL_PARAM;
+    }
     ret = _MI_WLAN_Open(pstParam);
     if (ret != MI_SUCCESS)
     {
@@ -445,7 +451,7 @@ MI_S32 MI_WLAN_Connect(WLAN_HANDLE *hWLan, MI_WLAN_ConnectParam_t *pstConnectPar
         WLAN_ERR(647, "Exit fail %u\n", MI_WLAN_ERR_NOT_CONFIG);
         return MI_WLAN_ERR_NOT_CONFIG;
     }
-    if (pstConnectParam == NULL)
+    if (hWLan == NULL || pstConnectParam == NULL)
     {
         _MI_WLAN_UnLock();
         WLAN_ERR(649, "param is Null!\n");
@@ -526,6 +532,12 @@ MI_S32 MI_WLAN_GetStatus(MI_WLAN_Status_t *status)
         WLAN_ERR(726, "exit fail %u\n", MI_WLAN_ERR_NOT_CONFIG);
         return MI_WLAN_ERR_NOT_CONFIG;
     }
+    if (status == NULL)
+    {
+        _MI_WLAN_UnLock();
+        WLAN_ERR(728, "param is Null!\n");
+        return MI_WLAN_ERR_ILLEGAL_PARAM;
+    }
     ret = _MI_WLAN_GetStatus(status);
     if (ret == MI_SUCCESS)
     {
@@ -547,6 +559,12 @@ MI_S32 MI_WLAN_GetWlanChipVersion(MI_U8 *ChipVersion)
         _MI_WLAN_UnLock();
         WLAN_ERR(743, "exit fail %u\n", MI_WLAN_ERR_MOD_NOT_INIT);
         return MI_WLAN_ERR_MOD_NOT_INIT;
+    }
+    if (ChipVersion == NULL)
+    {
+        _MI_WLAN_UnLock();
+        WLAN_ERR(745, "param is Null!\n");
+        return MI_WLAN_ERR_ILLEGAL_PARAM;
     }
     ret = _MI_WLAN_GetWlanChipVersion(ChipVersion);
     if (ret == MI_SUCCESS)
