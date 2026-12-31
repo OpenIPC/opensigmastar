@@ -50,6 +50,7 @@ static cJSON *__CMD_option_refs(cJSON *option)
             {
                 obj = cJSON_GetObjectItem(obj, strobj + 1);
             }
+            free(str);
             return obj;
         }
         free(str);
@@ -143,7 +144,7 @@ static MI_S32 _CMD_SetWrapper(char *pCmd, cJSON *cmdSet, cJSON *gRef, cJSON *arg
             }
         }
         _CMD_Wrapper(pCmd + pos, binary, option, pVarFence);
-        cJSON_free(option);
+        cJSON_Delete(option);
         pos = strlen(pCmd);
         k = pos - 1;
         while (delimiter != NULL && k > 0)
@@ -191,6 +192,7 @@ static MI_S32 _CMD_ScriptWrapper(char *pCmd, cJSON *scriptObj, cJSON *gRef)
     script = cJSON_CreateString(absName);
     option = cJSON_GetObjectItem(scriptObj, "option");
     _CMD_Wrapper(pCmd, parser, script, option, pVarFence);
+    cJSON_Delete(script);
     return 0;
 }
 
@@ -224,7 +226,7 @@ static MI_S32 __CMD_INIT_env(cJSON *env)
                 }
                 else
                 {
-                    envVal = envV;
+                    envVal = strdup(envV);
                 }
                 setenv(envN, envVal, 1);
                 free(envVal);
@@ -366,6 +368,44 @@ static MI_S32 _CMD_CLOSE(char *pCmd, E_WLAN_COMPOSE_FLAG eFlg, WiFi_Json_t *pstW
     return 0;
 }
 
+/*
+ * A name or password as one word of the shell that is a string in quotes for wpa_supplicant. wpa_supplicant looks for
+ * the last quote, so quotes inside need nothing more. The name can also be given in hexadecimal: this is used for bytes
+ * other than printable ASCII. A password cannot, there 64 digits mean a key.
+ */
+static cJSON *__CMD_CreateQuoted(const MI_U8 *pu8Str, size_t maxLen, MI_BOOL bHexAllowed)
+{
+    char str[2 * MI_WLAN_MAX_SSID_LEN + 7];
+    size_t len = strnlen((const char *)pu8Str, maxLen);
+    size_t i;
+    char *p = str;
+    MI_BOOL bHex = FALSE;
+
+    for (i = 0; bHexAllowed && i < len; i++)
+    {
+        bHex |= pu8Str[i] < 0x20 || pu8Str[i] > 0x7e;
+    }
+    if (bHex)
+    {
+        for (i = 0; i < len; i++)
+        {
+            p += sprintf(p, "%02x", pu8Str[i]);
+        }
+        return cJSON_CreateString(str);
+    }
+    p = stpcpy(p, "\"\\\"");
+    for (i = 0; i < len; i++)
+    {
+        if (strchr("\"\\$`", pu8Str[i]) != NULL)
+        {
+            *p++ = '\\';
+        }
+        *p++ = pu8Str[i];
+    }
+    strcpy(p, "\\\"\"");
+    return cJSON_CreateString(str);
+}
+
 static MI_S32 __CMD_CONNECT_infra(char *pCmd, E_WLAN_COMPOSE_FLAG eFlg, cJSON *infra, cJSON *gRef,
     void **paArgList, MI_U8 u8Argc)
 {
@@ -412,15 +452,11 @@ static MI_S32 __CMD_CONNECT_infra(char *pCmd, E_WLAN_COMPOSE_FLAG eFlg, cJSON *i
     sprintf(tmpStr, "%d", *(WLAN_HANDLE *)paArgList[2]);
     tmp = cJSON_CreateString(tmpStr);
     cJSON_AddItemToArray(argA, tmp);
-    memset(tmpStr, 0, 128);
-    sprintf(tmpStr, "\"\\\"%s\\\"\"", (char *)paArgList[3]);
-    tmp = cJSON_CreateString(tmpStr);
+    tmp = __CMD_CreateQuoted(paArgList[3], MI_WLAN_MAX_SSID_LEN, TRUE);
     cJSON_AddItemToArray(argA, tmp);
     _CMD_SetWrapper(pCmd, ssid, gRef, argA, " ; ");
     pos = strlen(pCmd);
-    memset(tmpStr, 0, 128);
-    sprintf(tmpStr, "\"\\\"%s\\\"\"", (char *)paArgList[4]);
-    tmp = cJSON_CreateString(tmpStr);
+    tmp = __CMD_CreateQuoted(paArgList[4], MI_WLAN_MAX_PASSWD_LEN, FALSE);
     cJSON_ReplaceItemInArray(argA, 1, tmp);
     if (*(MI_U8 *)paArgList[4] != 0)
     {
@@ -483,8 +519,7 @@ static MI_S32 _CMD_CONNECT(char *pCmd, E_WLAN_COMPOSE_FLAG eFlg, WiFi_Json_t *ps
         case E_WLAN_COMPOSE_FLAG_INFRA:
             netWorkType = cJSON_GetObjectItem(connect, "infra");
             WLAN_CHECK_NULL(594, netWorkType);
-            __CMD_CONNECT_infra(pCmd, eFlg, netWorkType, pstWiFi->universal, paArgList, u8Argc);
-            break;
+            return __CMD_CONNECT_infra(pCmd, eFlg, netWorkType, pstWiFi->universal, paArgList, u8Argc);
         case E_WLAN_COMPOSE_FLAG_AP:
             netWorkType = cJSON_GetObjectItem(connect, "ap");
             WLAN_CHECK_NULL(602, netWorkType);
@@ -555,7 +590,7 @@ MI_S32 _CMD_VERSION(char *pCmd, WiFi_Json_t *pstWiFi)
 
     version = cJSON_GetObjectItem(pstWiFi->selfie, "version");
     name = cJSON_GetObjectItem(pstWiFi->selfie, "name");
-    _CMD_Wrapper(pCmd, name, version);
+    _CMD_Wrapper(pCmd, name, version, pVarFence);
     return 0;
 }
 

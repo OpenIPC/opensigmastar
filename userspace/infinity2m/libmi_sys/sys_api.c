@@ -665,7 +665,7 @@ int read_yuv_file(FILE_HANDLE filehandle, MI_SYS_FrameData_t framedata)
                 dst_buf = &dst_buf[framedata.u32Stride[0]];
             }
             dst_buf = framedata.pVirAddr[1];
-            for (i = 0; i < height; i++)
+            for (i = 0; i < (height + 1) / 2; i++)
             {
                 if (fread(dst_buf, 1, width, filehandle) != width)
                 {
@@ -725,7 +725,7 @@ int write_yuv_file(FILE_HANDLE filehandle, MI_SYS_FrameData_t framedata)
                 dst_buf = &dst_buf[framedata.u32Stride[0]];
             }
             dst_buf = framedata.pVirAddr[1];
-            for (i = 0; i < height; i++)
+            for (i = 0; i < (height + 1) / 2; i++)
             {
                 if (fwrite(dst_buf, 1, width, filehandle) != width)
                 {
@@ -755,7 +755,7 @@ int reset_yuv_file(FILE_HANDLE filehandle)
 
 int is_in_yuv_file_end(FILE_HANDLE filehandle)
 {
-    long res_cur = fseek(filehandle, 0, SEEK_CUR);
+    long res_cur = ftell(filehandle);
     long res_end;
 
     if (res_cur < 0)
@@ -763,7 +763,8 @@ int is_in_yuv_file_end(FILE_HANDLE filehandle)
         printf("%s:%d  fail,error", __FUNCTION__, 786);
         return 0;
     }
-    res_end = fseek(filehandle, 0, SEEK_END);
+    fseek(filehandle, 0, SEEK_END);
+    res_end = ftell(filehandle);
     fseek(filehandle, res_cur, SEEK_SET);
     if (res_end < 0)
     {

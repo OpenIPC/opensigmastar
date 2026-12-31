@@ -1,6 +1,8 @@
 #define MI_MODULE_NAME "vdec"
 
+#include <pthread.h>
 #include <stdlib.h>
+#include <unistd.h>
 
 #include "mi_common_datatype.h"
 #include "mi_sys_datatype.h"
@@ -16,12 +18,17 @@ typedef struct MI_VDEC_FramingParams_s
     MI_U8 *pu8FramingBuf;
     MI_U32 u32RemainSize;
     MI_U32 u32FramingBufSize;
-    MI_BOOL bStart;
+    volatile MI_BOOL bStart;
     MI_VDEC_CodecType_e eCodecType;
     MI_VDEC_VideoMode_e eVideoMode;
 } MI_VDEC_FramingParams_t;
 
-static MI_VDEC_FramingParams_t _astFramingParams[33];
+#define VDEC_CHN_NUM 33
+/* the longest start code with its type that can be cut by the end of the data */
+#define VDEC_START_CODE_LEN 5
+
+static MI_VDEC_FramingParams_t _astFramingParams[VDEC_CHN_NUM];
+static pthread_mutex_t _aFramingLock[VDEC_CHN_NUM] = {[0 ... VDEC_CHN_NUM - 1] = PTHREAD_MUTEX_INITIALIZER};
 
 MI_MODULE_DEFINE()
 
@@ -54,14 +61,30 @@ MI_S32 MI_VDEC_CreateChn(MI_U32 VdecChn, MI_VDEC_ChnAttr_t *pstChnAttr)
     stCreateChn.VdecChn = VdecChn;
     memcpy(&stCreateChn.stChnAttr, pstChnAttr, sizeof(MI_VDEC_ChnAttr_t));
     s32Ret = MI_SYSCALL(MI_VDEC_CREATE_CHN, &stCreateChn);
-    _astFramingParams[VdecChn].eVideoMode = pstChnAttr->eVideoMode;
-    if (s32Ret == MI_SUCCESS && _astFramingParams[VdecChn].eVideoMode == E_MI_VDEC_VIDEO_MODE_STREAM)
+    if (s32Ret == MI_SUCCESS && VdecChn < VDEC_CHN_NUM)
     {
-        _astFramingParams[VdecChn].u32FramingBufSize = 0x80000;
-        if (_astFramingParams[VdecChn].pu8FramingBuf == NULL)
+        MI_VDEC_FramingParams_t *pstFraming = &_astFramingParams[VdecChn];
+
+        pthread_mutex_lock(&_aFramingLock[VdecChn]);
+        pstFraming->eVideoMode = pstChnAttr->eVideoMode;
+        pstFraming->eCodecType = pstChnAttr->eCodecType;
+        pstFraming->u32RemainSize = 0;
+        if (pstFraming->eVideoMode == E_MI_VDEC_VIDEO_MODE_STREAM)
         {
-            _astFramingParams[VdecChn].pu8FramingBuf = malloc(_astFramingParams[VdecChn].u32FramingBufSize);
-            _astFramingParams[VdecChn].eCodecType = pstChnAttr->eCodecType;
+            pstFraming->u32FramingBufSize = 0x80000;
+            if (pstFraming->pu8FramingBuf == NULL)
+            {
+                pstFraming->pu8FramingBuf = malloc(pstFraming->u32FramingBufSize);
+            }
+            if (pstFraming->pu8FramingBuf == NULL)
+            {
+                s32Ret = MI_ERR_VDEC_NOMEM;
+            }
+        }
+        pthread_mutex_unlock(&_aFramingLock[VdecChn]);
+        if (s32Ret != MI_SUCCESS)
+        {
+            MI_VDEC_DestroyChn(VdecChn);
         }
     }
     return s32Ret;
@@ -72,6 +95,15 @@ MI_S32 MI_VDEC_DestroyChn(MI_U32 VdecChn)
     MI_S32 s32Ret = E_MI_ERR_FAILED;
 
     s32Ret = MI_SYSCALL(MI_VDEC_DESTROY_CHN, &VdecChn);
+    if (s32Ret == MI_SUCCESS && VdecChn < VDEC_CHN_NUM)
+    {
+        _astFramingParams[VdecChn].bStart = 0;
+        pthread_mutex_lock(&_aFramingLock[VdecChn]);
+        free(_astFramingParams[VdecChn].pu8FramingBuf);
+        _astFramingParams[VdecChn].pu8FramingBuf = NULL;
+        _astFramingParams[VdecChn].u32RemainSize = 0;
+        pthread_mutex_unlock(&_aFramingLock[VdecChn]);
+    }
     return s32Ret;
 }
 
@@ -95,10 +127,12 @@ MI_S32 MI_VDEC_StartChn(MI_U32 VdecChn)
     MI_S32 s32Ret = E_MI_ERR_FAILED;
 
     s32Ret = MI_SYSCALL(MI_VDEC_START_CHN, &VdecChn);
-    if (s32Ret == MI_SUCCESS)
+    if (s32Ret == MI_SUCCESS && VdecChn < VDEC_CHN_NUM && _astFramingParams[VdecChn].bStart == 0)
     {
-        _astFramingParams[VdecChn].bStart = 1;
+        pthread_mutex_lock(&_aFramingLock[VdecChn]);
         _astFramingParams[VdecChn].u32RemainSize = 0;
+        _astFramingParams[VdecChn].bStart = 1;
+        pthread_mutex_unlock(&_aFramingLock[VdecChn]);
     }
     return s32Ret;
 }
@@ -108,7 +142,7 @@ MI_S32 MI_VDEC_StopChn(MI_U32 VdecChn)
     MI_S32 s32Ret = E_MI_ERR_FAILED;
 
     s32Ret = MI_SYSCALL(MI_VDEC_STOP_CHN, &VdecChn);
-    if (s32Ret == MI_SUCCESS)
+    if (s32Ret == MI_SUCCESS && VdecChn < VDEC_CHN_NUM)
     {
         _astFramingParams[VdecChn].bStart = 0;
     }
@@ -210,23 +244,112 @@ static MI_S32 _MI_VDEC_SendFrame(MI_U32 VdecChn, MI_VDEC_VideoStream_t *pstVideo
     return s32Ret;
 }
 
-static void _MI_VDEC_ForceToPanic(void)
+/* Cuts the stream into frames; what follows the last frame start stays in the framing buffer for the next call. */
+static MI_S32 _MI_VDEC_SendByFrame(MI_U32 VdecChn, MI_VDEC_FramingParams_t *pstFraming,
+                                   MI_VDEC_VideoStream_t *pstVideoStream, MI_S32 s32MilliSec)
 {
-    while (1)
+    MI_S32 s32Ret = MI_SUCCESS;
+    MI_S32 s32SendRet;
+    MI_U8 *pu8In = pstVideoStream->pu8Addr;
+    MI_U32 u32InLen = pstVideoStream->u32Len;
+    MI_U8 *pu8CurPos;
+    MI_U32 u32CurLen;
+    MI_U32 u32FrmBound;
+    MI_U8 bBoundAlignStart;
+    MI_VDEC_VideoStream_t stVideoStream;
+
+    if (pu8In == NULL)
     {
-        DBG_ERR(320, "Need To Panic\n");
+        DBG_ERR(380, "Chn %d Cur pos is NULL.\n", VdecChn);
+        return E_MI_ERR_FAILED;
     }
+    while (pstFraming->u32RemainSize + u32InLen != 0)
+    {
+        if (pstFraming->bStart == 0)
+        {
+            pstFraming->u32RemainSize = 0;
+            return E_MI_ERR_FAILED;
+        }
+        if (pstFraming->u32RemainSize != 0)
+        {
+            u32CurLen = pstFraming->u32FramingBufSize - pstFraming->u32RemainSize;
+            u32CurLen = u32InLen < u32CurLen ? u32InLen : u32CurLen;
+            memcpy(&pstFraming->pu8FramingBuf[pstFraming->u32RemainSize], pu8In, u32CurLen);
+            u32CurLen += pstFraming->u32RemainSize;
+            pu8CurPos = pstFraming->pu8FramingBuf;
+        }
+        else
+        {
+            u32CurLen = u32InLen;
+            pu8CurPos = pu8In;
+        }
+        s32SendRet = MI_SUCCESS;
+        u32FrmBound = get_next_frame_start_position(pu8CurPos, u32CurLen, pstFraming->eCodecType, &bBoundAlignStart);
+        if (u32FrmBound != 0 && bBoundAlignStart)
+        {
+            stVideoStream.u64PTS = pstVideoStream->u64PTS;
+            stVideoStream.bEndOfFrame = 1;
+            stVideoStream.bEndOfStream = 1;
+            stVideoStream.pu8Addr = pu8CurPos;
+            stVideoStream.u32Len = u32FrmBound;
+            s32SendRet = _MI_VDEC_SendFrame(VdecChn, &stVideoStream, s32MilliSec);
+            if (s32SendRet == MI_ERR_VDEC_BUF_FULL &&
+                pstFraming->u32RemainSize + u32InLen >= pstFraming->u32FramingBufSize)
+            {
+                DBG_WRN(419, "Framing Buffer Small, Need To Try Send Frame\n");
+                while (s32SendRet == MI_ERR_VDEC_BUF_FULL && pstFraming->bStart != 0)
+                {
+                    usleep(1000);
+                    s32SendRet = _MI_VDEC_SendFrame(VdecChn, &stVideoStream, s32MilliSec);
+                }
+                if (s32SendRet == MI_ERR_VDEC_BUF_FULL)
+                {
+                    continue;
+                }
+            }
+        }
+        else if (u32FrmBound != 0)
+        {
+            DBG_ERR(398, "Chn(%d), eCodecType(%d), Start Pos Not Aligned Bound, Drop\n", VdecChn,
+                    pstFraming->eCodecType);
+        }
+        else if (u32CurLen >= pstFraming->u32FramingBufSize)
+        {
+            DBG_ERR(415, "Chn(%d), no frame start in %u bytes, Drop\n", VdecChn, u32CurLen);
+            s32Ret = MI_ERR_VDEC_ILLEGAL_PARAM;
+            u32FrmBound = u32CurLen - VDEC_START_CODE_LEN;
+        }
+        if (u32FrmBound == 0 || s32SendRet == MI_ERR_VDEC_BUF_FULL)
+        {
+            if (pstFraming->u32RemainSize == 0)
+            {
+                memcpy(pstFraming->pu8FramingBuf, pu8CurPos, u32CurLen);
+            }
+            pstFraming->u32RemainSize = u32CurLen;
+            return s32Ret;
+        }
+        if (s32SendRet != MI_SUCCESS)
+        {
+            s32Ret = s32SendRet;
+        }
+        if (u32FrmBound < pstFraming->u32RemainSize)
+        {
+            pstFraming->u32RemainSize -= u32FrmBound;
+            memmove(pstFraming->pu8FramingBuf, &pstFraming->pu8FramingBuf[u32FrmBound], pstFraming->u32RemainSize);
+        }
+        else
+        {
+            pu8In += u32FrmBound - pstFraming->u32RemainSize;
+            u32InLen -= u32FrmBound - pstFraming->u32RemainSize;
+            pstFraming->u32RemainSize = 0;
+        }
+    }
+    return s32Ret;
 }
 
 MI_S32 MI_VDEC_SendStream(MI_U32 VdecChn, MI_VDEC_VideoStream_t *pstVideoStream, MI_S32 s32MilliSec)
 {
     MI_S32 s32Ret = E_MI_ERR_FAILED;
-    MI_U32 u32FrmBound;
-    MI_U32 u32SendByte;
-    MI_U8 *pu8CurPos;
-    MI_VDEC_VideoStream_t stVideoStream;
-    MI_S64 s64RemainLen;
-    MI_U8 bBoundAlignStart;
 
     if (pstVideoStream == NULL)
     {
@@ -236,115 +359,18 @@ MI_S32 MI_VDEC_SendStream(MI_U32 VdecChn, MI_VDEC_VideoStream_t *pstVideoStream,
     {
         return s32Ret;
     }
-    if (_astFramingParams[VdecChn].pu8FramingBuf != NULL &&
-        _astFramingParams[VdecChn].eVideoMode == E_MI_VDEC_VIDEO_MODE_STREAM)
+    if (VdecChn < VDEC_CHN_NUM && _astFramingParams[VdecChn].eVideoMode == E_MI_VDEC_VIDEO_MODE_STREAM)
     {
-        u32FrmBound = 0;
-        u32SendByte = 0;
-        pu8CurPos = NULL;
-        s64RemainLen = 0;
-        bBoundAlignStart = 0;
-        if (_astFramingParams[VdecChn].u32RemainSize != 0)
+        pthread_mutex_lock(&_aFramingLock[VdecChn]);
+        if (_astFramingParams[VdecChn].pu8FramingBuf != NULL)
         {
-            MI_U32 u32CopyLen = 0;
-
-            u32CopyLen = _astFramingParams[VdecChn].u32FramingBufSize - _astFramingParams[VdecChn].u32RemainSize;
-            if (u32CopyLen == 0)
-            {
-                _MI_VDEC_ForceToPanic();
-            }
-            u32CopyLen = pstVideoStream->u32Len >= u32CopyLen ? u32CopyLen : pstVideoStream->u32Len;
-            memcpy(&_astFramingParams[VdecChn].pu8FramingBuf[_astFramingParams[VdecChn].u32RemainSize],
-                   pstVideoStream->pu8Addr, u32CopyLen);
-            pu8CurPos = _astFramingParams[VdecChn].pu8FramingBuf;
+            s32Ret = _MI_VDEC_SendByFrame(VdecChn, &_astFramingParams[VdecChn], pstVideoStream, s32MilliSec);
+            pthread_mutex_unlock(&_aFramingLock[VdecChn]);
+            return s32Ret;
         }
-        s64RemainLen = pstVideoStream->u32Len + _astFramingParams[VdecChn].u32RemainSize;
-        while (s64RemainLen >= 1)
-        {
-            if (_astFramingParams[VdecChn].bStart == 0)
-            {
-                _astFramingParams[VdecChn].u32RemainSize = 0;
-                return s32Ret;
-            }
-            if (u32SendByte >= _astFramingParams[VdecChn].u32RemainSize)
-            {
-                pu8CurPos = &pstVideoStream->pu8Addr[u32SendByte - _astFramingParams[VdecChn].u32RemainSize];
-            }
-            if (pu8CurPos == NULL)
-            {
-                DBG_ERR(380, "Chn %d Cur pos is NULL.\n", VdecChn);
-                return s32Ret;
-            }
-            u32FrmBound = get_next_frame_start_position(pu8CurPos, s64RemainLen, _astFramingParams[VdecChn].eCodecType,
-                                                        &bBoundAlignStart);
-            if (u32FrmBound != 0)
-            {
-                stVideoStream.u64PTS = pstVideoStream->u64PTS;
-                stVideoStream.bEndOfFrame = 1;
-                stVideoStream.bEndOfStream = 1;
-                stVideoStream.pu8Addr = pu8CurPos;
-                stVideoStream.u32Len = u32FrmBound;
-                if (bBoundAlignStart)
-                {
-                    s32Ret = _MI_VDEC_SendFrame(VdecChn, &stVideoStream, s32MilliSec);
-                }
-                else
-                {
-                    DBG_ERR(398, "Chn(%d), eCodecType(%d), Start Pos Not Aligned Bound, Drop\n", VdecChn,
-                            _astFramingParams[VdecChn].eCodecType);
-                }
-                if (s32Ret == MI_SUCCESS || !bBoundAlignStart)
-                {
-                    pu8CurPos += u32FrmBound;
-                    u32SendByte += u32FrmBound;
-                    s64RemainLen -= u32FrmBound;
-                    continue;
-                }
-            }
-            if (s64RemainLen >= _astFramingParams[VdecChn].u32FramingBufSize)
-            {
-                if (u32FrmBound == 0)
-                {
-                    DBG_ERR(415, "Framing Buffer Small, And Frame UnFound, Need To Panic\n");
-                    _MI_VDEC_ForceToPanic();
-                }
-                DBG_WRN(419, "Framing Buffer Small, Need To Try Send Frame\n");
-                s32MilliSec = 30;
-            }
-            else
-            {
-                if (u32SendByte >= _astFramingParams[VdecChn].u32RemainSize)
-                {
-                    memcpy(_astFramingParams[VdecChn].pu8FramingBuf, pu8CurPos, s64RemainLen);
-                    _astFramingParams[VdecChn].u32RemainSize = s64RemainLen;
-                }
-                else
-                {
-                    MI_U8 *pu8TmpBuf = NULL;
-                    MI_U32 u32FrmingBufLen = 0;
-
-                    pu8TmpBuf = malloc(s64RemainLen);
-                    if (pu8TmpBuf == NULL)
-                    {
-                        DBG_ERR(445, "Buffer Malloc Error\n");
-                        return s32Ret;
-                    }
-                    u32FrmingBufLen = _astFramingParams[VdecChn].u32RemainSize - u32SendByte;
-                    memcpy(pu8TmpBuf, pu8CurPos, u32FrmingBufLen);
-                    memcpy(&pu8TmpBuf[u32FrmingBufLen], pstVideoStream->pu8Addr, s64RemainLen - u32FrmingBufLen);
-                    memcpy(_astFramingParams[VdecChn].pu8FramingBuf, pu8TmpBuf, s64RemainLen);
-                    _astFramingParams[VdecChn].u32RemainSize = s64RemainLen;
-                    free(pu8TmpBuf);
-                    pu8TmpBuf = NULL;
-                }
-                return MI_SUCCESS;
-            }
-        }
+        pthread_mutex_unlock(&_aFramingLock[VdecChn]);
     }
-    else
-    {
-        s32Ret = _MI_VDEC_SendFrame(VdecChn, pstVideoStream, s32MilliSec);
-    }
+    s32Ret = _MI_VDEC_SendFrame(VdecChn, pstVideoStream, s32MilliSec);
     return s32Ret;
 }
 
