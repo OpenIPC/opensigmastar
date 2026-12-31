@@ -2,7 +2,7 @@
 
 `open_mi_disp.ko`, `open_mi_panel.ko` and `open_fbdev.ko` are built from C
 source that does what `mi_disp.ko`, `mi_panel.ko` and `fbdev.ko` of the i2m NVR
-SDK (2020-03) do. No SigmaStar object is linked into them. The hardware layer
+SDK (2020-03) do, without the bugs listed below. No SigmaStar object is linked into them. The hardware layer
 below them (`MHAL_DISP_*`, `MhalPnl*`, `MHAL_RGN_*`) is in `open_mhal.ko`.
 
 | Folder | Content |
@@ -20,7 +20,8 @@ the status, `fbdev` only counts the vsync and wakes `FBIO_WAITFORVSYNC`.
 
 ## How it was checked
 
-- **Machine code**, SigmaStar's compiler (GCC 8.2.1) and options:
+- **Machine code**, SigmaStar's compiler (GCC 8.2.1) and options, before the
+  bugs were fixed:
 
   | Module | Functions | Identical | Same blocks, other order | Proven the same another way |
   |---|---|---|---|---|
@@ -28,7 +29,9 @@ the status, `fbdev` only counts the vsync and wakes `FBIO_WAITFORVSYNC`.
   | mi_panel | 60 | 60 | | |
   | fbdev | 88 | 85 | `sstarfb_init` (also under the name `init_module`), `_MI_FBDEV_IMPL_OnDumpDevAttr` | |
 
-  All tables and initial values are the same (18, 13 and 30 objects).
+  All tables and initial values are the same (18, 13 and 30 objects). After the
+  fixes the functions that no fix touched still give the same code, but for the
+  new addresses of a few variables and one inlined function.
 - **Interface**: the same exports (fbdev 9, the others none), parameters and
   imported symbols.
 - **QEMU**, release compiler, SigmaStar's modules and these ones in the same
@@ -51,71 +54,116 @@ the status, `fbdev` only counts the vsync and wakes `FBIO_WAITFORVSYNC`.
   - For panel, HDMI, DAC and PLL registers, blank, per-pixel alpha and an
     ARGB8888 cursor the emulator has no picture, only the recorded register
     writes; these are the same.
-  - Open: in one of 38 runs of the zero argument test with these modules the test
-    program stopped between closing and opening the device (the kernel went on).
-    It did not come back in the later runs and was never seen with SigmaStar's
-    modules; the place is in `mi_common` or the emulator, the cause is not known.
+  - One of 38 runs of the zero argument test stopped between closing and opening
+    the device. That fits the interrupt bug of `DeInit` below; it did not come
+    back in 90 runs with the fix.
+  - Two programs that open and close the display at the same time could still
+    crash or stop the kernel, with SigmaStar's modules too: `mi_common` ran the
+    set-up of one against the take-down of the other. That is fixed there; with
+    it 14 rounds passed.
 - **Not checked**: anything on a real recorder or panel; rotation as a picture;
-  unloading (it fails in the emulator with SigmaStar's modules as well).
+  unloading `mi_disp` and `mi_panel`.
 
 ## Bugs of SigmaStar's modules
 
-The source keeps them.
+Bugs that crash or stop the kernel, use memory they do not own, or make a call
+useless are fixed; each fix is a commit of its own. Every "seen in QEMU" was
+seen with the unfixed code and is gone with the fixed one, same test. The rest is
+kept, see below.
 
-### Worth fixing
-
-| File | Function | What happens | How reached |
-|---|---|---|---|
-| `disp_ioctl.c` | `ioctl_table` | Entry 12 is empty and is called without a check: jump to address 0. Seen in QEMU | ioctl 12 on the device, from any process that can open it |
-| `mi_disp_impl.c` | all calls with a device, layer or port number | The check is `id > number of ids` on signed numbers: device 1, layer 2, port 16 and negative numbers pass and select memory outside the tables. Seen in QEMU: `echo clear 0 16` crashes | wrong number from any process |
-| `mi_disp_impl.c` | `MI_DISP_IMPL_GetPubAttr` | The semaphore is released twice on success: its count grows and the lock no longer excludes anyone | every successful `MI_DISP_GetPubAttr` |
-| `mi_disp_impl.c` | `MI_DISP_IMPL_GetPubAttr` | Inverted check: `eIntfSync` is filled in only for an invalid interface type, then from outside the array | every call; the caller never gets the timing |
-| `mi_disp_impl.c` | `MI_DISP_IMPL_EnableVideoLayer` | Returns with the semaphore taken when the bound device number is wrong: every later call hangs | wrong `MI_DISP_BindVideoLayer` before |
-| `mi_disp_impl.c` | `MI_DISP_IMPL_DeviceSetGammaParam` | `memdup_user` result compared with NULL only: an error pointer is used and freed. A table with no entries crashes too (seen in QEMU) | bad table address, or `u16EntryNum` 0 |
-| `mi_disp_impl.c` | `_MI_DISP_DebugDumpFrame` | The path is copied without a limit into 50 bytes, before the numbers are checked | `echo dumpframe 0 0 <long path>` |
-| `mi_panel_impl.c` | `MI_PANEL_IMPL_SetMipiDsiConfig` | The same `memdup_user` mistake; a failed copy returns success | bad command buffer address |
-| `mdrv_graphic_fbdev.c` | cursor dump command | `strncpy` of the `/proc` argument without a limit into a 256-byte stack buffer | long argument |
-| `mdrv_graphic_fbdev.c` | ini file reading | A missing key gives NULL to `kstrtou8`/`kstrtou16`: crash while loading | incomplete `fbdev.ini` |
-
-### Others
+### Fixed
 
 `mi_disp`:
+
+| Function | What happened | How it was reached | Proof |
+|---|---|---|---|
+| `MI_DISP_IMPL_DeInit` | The device was unregistered, and so freed, before `free_irq()`. A display interrupt in between used freed memory: crash, or a wait without end | every close of `/dev/mi_disp` | QEMU: panic with 60 ms of delay after the unregistering, and without any delay now and then; none with the same delay now, and none in 90 runs of the zero argument test |
+| all calls with a device, layer or port number | The check was `id > number of ids` on signed numbers: device 1, layer 2, port 16 and negative numbers passed | wrong number from any process, `echo clear 0 16` | QEMU: five calls crashed, all return an error now |
+| `MI_DISP_IMPL_GetPubAttr` | The semaphore was released twice: its count grew and the lock no longer excluded anyone | every successful call | QEMU: count 6 after five calls, now 1 |
+| `MI_DISP_IMPL_GetPubAttr` | Inverted check: `eIntfSync` was filled in only for an invalid interface type, from outside the array | every call | QEMU, with the ioctl itself. `MI_DISP_GetPubAttr()` of `libmi_disp` does not pass the interface type on, so through the library the timing is still that of type 0 (CVBS) |
+| `MI_DISP_IMPL_EnableVideoLayer` | Returned with the semaphore taken when the bound device number was wrong | cannot happen any more, the bind refuses the number | by reading |
+| `MI_DISP_IMPL_DeviceSetGammaParam` | `memdup_user` result compared with NULL only: an error pointer was used and freed. A table with no entries crashed too, and one shorter than 33 was read past its end | bad address; gamma switched off without a table | QEMU: both crashed; an error and success now |
+| `_MI_DISP_DebugDumpFrame` | The path was copied without a limit into 50 bytes, before the numbers were checked | `echo dumpframe 0 0 <long path>` | QEMU: corrupted stack, refused now |
+| `_MI_DISP_DumpFrame` | The file stayed open after an error; the address of a removed mapping stayed in the picture's description | full disk, unknown format; every dump | QEMU: the full disk could not be unmounted, now it can; same files. The address: by reading |
+| `_MI_DISP_EnqueueInputTask` | A step was used up although the picture was put back for later | `MI_DISP_StepInputPort` | QEMU: with the scripted 60 steps, several runs each: up to 4 steps a run showed nothing (more on a busy computer), now every step of 840 shows exactly one picture |
+| `_MI_DISP_EnqueueInputTask` | A picture that was dropped because the port could not be switched on stayed the port's next picture, and all later ones waited for it | failure of the display HAL | by reading |
+
+`mi_panel`:
+
+| Function | What happened | How it was reached | Proof |
+|---|---|---|---|
+| `MI_PANEL_IMPL_SetMipiDsiConfig` | The same `memdup_user` mistake; a failed copy returned success | bad command buffer address | QEMU: crashed, an error now |
+| the same | The copy of the panel's commands was freed while the panel HAL kept its address | `echo setmipidsi hpw 12` after it | QEMU, register trace: other memory of the kernel was sent to the panel, now the commands |
+
+`fbdev`:
+
+| Function | What happened | How it was reached | Proof |
+|---|---|---|---|
+| cursor dump command | The path was copied without a limit into 256 bytes on the stack | long path | QEMU: corrupted stack, refused now |
+| `/proc` commands | Arguments were used without counting them: NULL pointer | `echo GUI_SHOW` | QEMU: crashed, refused now |
+| `fbdev.ini` | A missing key gave NULL to the number parsers or to the search in `mmap.ini`. After a failed load the character device, class and device stayed and pointed to freed memory | incomplete file | QEMU, five files: all crashed. Now a missing layer number refuses the load and leaves nothing behind; a missing cursor or layer order key is reported and skipped; without `FB_MMAP_NAME` the memory comes from the heap |
+| `FBIOSET_CURSOR_ATTRIBUTE` | Every line was copied with the pitch the program gives, without a limit: kernel memory behind the cursor overwritten | large `u32Pitch` | QEMU: crashed; now a line is cut at 512 bytes, cursor pictures as before |
+| cursor calls | NULL pointer without an `FB_CURSOR` section | either ioctl | QEMU: crashed, an error now |
+| `sstar_fb_mmap` | The size was not checked: all memory behind the framebuffer could be mapped | `mmap` of `/dev/fb0` | QEMU: 8 MB more were mapped, refused now |
+| wait for a vsync | Without a limit and not even ended by a kill | `FBIO_WAITFORVSYNC`, cursor and layer calls with the display interrupt off | QEMU: still there 3 s after a kill, now it ends |
+| `sstar_FB_DeInit` | `free_irq` got another owner than `request_irq`: the handler stayed after unloading | `rmmod` after `mi_disp` was closed | QEMU: crashed, now it does not |
+| the same | A window update queued by the interrupt handler was not waited for before its data was freed | `rmmod` right after a change of the output timing | by reading |
+
+The empty entry 12 of `mi_disp`'s ioctl table needs nothing here: `mi_common`
+checks for empty entries, see [sys.md](sys.md).
+
+### Kept
+
+`mi_disp`, because a working program may rely on it, or no harm comes of it:
 
 - `SetInputPortDispPos` refuses a window that touches the right or bottom edge;
   `SetZoomInWindow` returns 0 for wrong numbers too; `SetInputPortSyncMode`
   stores nothing; `SetVideoLayerAttrBegin`/`End` ignore failures of single ports.
 - Pointers are read for the debug message before the NULL check (`SetPubAttr`,
   `SetVideoLayerAttr`, `SetInputPortAttr`, the parameter setters);
-  `SetVideoLayerRotateMode` and `GetOutputTiming` do not check all of them.
+  `SetVideoLayerRotateMode` and `GetOutputTiming` do not check all of them. The
+  ioctls always pass an address in the command's own buffer.
 - `GetOutputTiming` always reports the HDMI timing. `GetScreenFrame` and
-  `ReleaseScreenFrame` always fail. 1080I60, 480i60, 576i50 and 960H NTSC have
-  no hardware timing.
+  `ReleaseScreenFrame` always fail: they were never written. 1080I60, 480i60,
+  576i50 and 960H NTSC have no hardware timing.
 - `/proc` command `getcapframe` writes a buffer that was never filled and does
-  not free it. `dumpframe` leaves the file open when a write fails.
+  not free it (root only).
 - `DeInit` removes MMU client 0x2a twice and 0x2b never.
+- `_MI_DISP_EnqueueInputTask` drops a picture that comes when the port was
+  disabled and enabled again and its old picture is not given back yet. This is
+  one of the two places where a window can stay dark after 16 cameras were
+  stopped and started at once ([sys.md](sys.md) has the other and usual one).
+  Keeping such pictures was tried and taken out again: a picture that had to
+  wait before the restart is not among those `mi_sys` clears, so it comes here
+  too, and it looks like a new one. In QEMU, with a delay added to reach this
+  place at all, all 8 pictures that were kept were from before the restart and
+  were shown; all 6 that the original drops were old as well. Without the delay
+  the place was not reached in 30 runs of the 16 camera test. In 17 of them the
+  cameras were restarted at once; the windows were dark after the first restart
+  in every one of these, with and without the change.
+- After a restart the old pictures are given back one window after the other, up
+  to two frames each: a change would alter the timing for every program.
 - Messages: `GetLcdParam` says HDMI, `ResumeInputPort` prints the port as layer,
   the menuload buffer is called "Main buffer".
 
-`mi_panel`:
+`mi_panel`, for the same reasons:
 
 - `GetTimingConfig` swaps width and height; it and `GetPowerOn` return success
-  on failure. `GetBackLight` does not fill in duty and period: the
-  caller gets whatever the kernel's buffer held before. `SetIndex` and `GetTotalNum` always fail.
+  on failure. `GetBackLight` does not fill in duty and period. `SetIndex` and
+  `GetTotalNum` always fail.
 - `GPIO_Init` does not free the pins when it fails, does not check `kmalloc` and
   starts a new `idr` at each call. `SetGpioStatus` never records the direction.
 - `GetPanelParam` leaves out the PWM fields.
 
-`fbdev`:
+`fbdev`, because the fix would change pictures or return values:
 
 - `FBIOSET_DISPLAYLAYER_ATTRIBUTES` with the destination mask always fails;
   `check_var` sets `yres` from the current `xres`; the 16-bit alpha command does
   nothing; failed copies to the user return a positive number.
-- The GUI commands accept one layer number too many.
-- `Init` reports success when the interrupt was not granted; a failed load leaves
-  device, class and number behind; `free_irq` can get another device id than
-  `request_irq`; the framebuffer memory is never freed.
-- `FBIO_WAITFORVSYNC` waits for ever, and cannot be interrupted, when the
-  display is off.
+- The GUI commands accept one layer number too many; there is no framebuffer
+  behind it and nothing happens.
+- `Init` reports success when the interrupt was not granted; the framebuffer
+  memory is never freed.
 
 The later SSD20x release has more than this module set: in `mi_disp` rotation
 and flipping by the 2D engine and more `/proc` commands, in `mi_panel` a PWM

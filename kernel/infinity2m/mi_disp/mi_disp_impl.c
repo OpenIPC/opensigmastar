@@ -35,6 +35,7 @@ extern struct proc_dir_entry *MI_COMMON_RealGetSelfDir(struct proc_dir_entry *pr
 #define MI_DISP_DEV_NUM           1
 #define MI_DISP_LAYER_NUM         2
 #define MI_DISP_INPUTPORT_NUM     16
+#define MI_DISP_GAMMA_ENTRY_NUM   33
 #define MI_DISP_SUBLAYER_CHN      16
 #define MI_DISP_DEV_CHN_NUM       (MI_DISP_SUBLAYER_CHN + 1)
 #define MI_DISP_DEV_PASS_NUM      1
@@ -64,11 +65,10 @@ extern struct proc_dir_entry *MI_COMMON_RealGetSelfDir(struct proc_dir_entry *pr
 #define DISP_ALIGN2_UP(x)         (((x) + 1) / 2 * 2)
 #define DISP_ALIGN2_DOWN(x)       ((x) / 2 * 2)
 
-/* The id checks let one id too many through, as SigmaStar's do. */
 #define DISP_CHECK_DEVID(line, devid)                    \
     do                                                   \
     {                                                    \
-        if ((devid) > MI_DISP_DEV_NUM)                   \
+        if ((MI_U32)(devid) >= MI_DISP_DEV_NUM)          \
         {                                                \
             DBG_ERR(line, "Invild Display Dev!!!\n");    \
             return s32Ret;                               \
@@ -78,7 +78,7 @@ extern struct proc_dir_entry *MI_COMMON_RealGetSelfDir(struct proc_dir_entry *pr
 #define DISP_CHECK_LAYERID(line, layerid)                \
     do                                                   \
     {                                                    \
-        if ((layerid) > MI_DISP_LAYER_NUM)               \
+        if ((MI_U32)(layerid) >= MI_DISP_LAYER_NUM)      \
         {                                                \
             DBG_ERR(line, "Invild Display Layer!!!\n");  \
             return s32Ret;                               \
@@ -88,7 +88,7 @@ extern struct proc_dir_entry *MI_COMMON_RealGetSelfDir(struct proc_dir_entry *pr
 #define DISP_CHECK_PORTID(line, portid)                  \
     do                                                   \
     {                                                    \
-        if ((portid) > MI_DISP_INPUTPORT_NUM)            \
+        if ((MI_U32)(portid) >= MI_DISP_INPUTPORT_NUM)   \
         {                                                \
             DBG_ERR(line, "Invild Input Port!!!\n");     \
             return s32Ret;                               \
@@ -1193,6 +1193,7 @@ static mi_sys_TaskStatus_e _MI_DISP_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t *
     MI_SYS_BufInfo_t *pstFrameBufInfo = NULL;
     MHAL_DISP_VidWinRect_t stHalVidWinRect;
     MHAL_DISP_VideoFrameData_t stHalFrameData;
+    MI_BOOL bStep = FALSE;
 
     u8DevId = pstDevRes->u8DevId;
     DISP_CHN_TO_LAYERPORT(1310, u32ChnId, u8LayerId, u32PortId);
@@ -1257,7 +1258,7 @@ static mi_sys_TaskStatus_e _MI_DISP_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t *
             }
             break;
         case E_MI_LAYER_INPUTPORT_STATUS_STEP:
-            pstPortRes->eCurrentStatus = E_MI_LAYER_INPUTPORT_STATUS_PAUSE;
+            bStep = TRUE;
             break;
         default:
             break;
@@ -1320,10 +1321,20 @@ static mi_sys_TaskStatus_e _MI_DISP_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t *
         if (MHAL_DISP_InputPortEnable(pstPortRes->apInputObjs, TRUE) != TRUE)
         {
             DBG_ERR(1445, "[port:%d] MHAL_DISP_InputPortEnable Fail!!!\n", u32PortId);
+            pstPortRes->pstPendingFiredTask = NULL;
             return E_MI_SYS_TASK_DROP;
         }
         pstPortRes->pstOnScreenTask = pstPortRes->pstPendingFiredTask;
         DBG_INFO(1450, "[port:%d] first_frame:%p\n", u32PortId, pstPortRes->pstPendingFiredTask);
+    }
+    if (bStep)
+    {
+        down(&MI_DISP_globalVarSem);
+        if (pstPortRes->eCurrentStatus == E_MI_LAYER_INPUTPORT_STATUS_STEP)
+        {
+            pstPortRes->eCurrentStatus = E_MI_LAYER_INPUTPORT_STATUS_PAUSE;
+        }
+        up(&MI_DISP_globalVarSem);
     }
     return E_MI_SYS_TASK_RUNING;
 }
@@ -1937,7 +1948,7 @@ static void _MI_DISP_DumpFrame(MI_SYS_BufInfo_t *pstBufInfo, MI_U8 LayerID, MI_U
     mm_segment_t fs = get_fs();
 
     pstPortRes = DISP_GET_PORTRES(LayerID, InPortID);
-    if (!pstPortRes->bDumpFrame)
+    if (!pstPortRes->bDumpFrame || pstBufInfo->eBufType != E_MI_SYS_BUFDATA_FRAME)
     {
         return;
     }
@@ -1951,31 +1962,30 @@ static void _MI_DISP_DumpFrame(MI_SYS_BufInfo_t *pstBufInfo, MI_U8 LayerID, MI_U
         return;
     }
     DISP_PRINT_GREEN("dumpframe(width:%d height:%d stride:%d) to %s\n", pstBufInfo->stFrameData.u16Width, pstBufInfo->stFrameData.u16Height, pstBufInfo->stFrameData.u32Stride[0], s8FilePath);
-    if (!pstBufInfo->stFrameData.pVirAddr[0])
-    {
-        pstBufInfo->stFrameData.pVirAddr[0] = mi_sys_Vmap(pstBufInfo->stFrameData.phyAddr[0], pstBufInfo->stFrameData.u32BufSize, FALSE);
-    }
     if (pstBufInfo->stFrameData.ePixelFormat != E_MI_SYS_PIXEL_FRAME_YUV422_YUYV && pstBufInfo->stFrameData.ePixelFormat != E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_420)
     {
         DISP_PRINT_GREEN("%s:%d ePixelFormat %d not support!\n", __FUNCTION__, 2160, pstBufInfo->stFrameData.ePixelFormat);
-        return;
+        goto EXIT;
     }
-    dst_buf = pstBufInfo->stFrameData.pVirAddr[0];
+    u32BufSize = pstBufInfo->stFrameData.u32BufSize;
+    dst_buf = mi_sys_Vmap(pstBufInfo->stFrameData.phyAddr[0], u32BufSize, FALSE);
     if (dst_buf)
     {
         set_fs(KERNEL_DS);
-        u32BufSize = pstBufInfo->stFrameData.u32BufSize;
-        if (u32BufSize != vfs_write(hFileHandle, pstBufInfo->stFrameData.pVirAddr[0], u32BufSize, &hFileHandle->f_pos))
+        if (u32BufSize != vfs_write(hFileHandle, dst_buf, u32BufSize, &hFileHandle->f_pos))
         {
             DISP_PRINT_GREEN("write file failed\n");
-            set_fs(fs);
-            return;
         }
-        DISP_PRINT_GREEN("dump frame buff(width:%d height:%d stride:%d) success\n", pstBufInfo->stFrameData.u16Width, pstBufInfo->stFrameData.u16Height, pstBufInfo->stFrameData.u32Stride[0]);
+        else
+        {
+            DISP_PRINT_GREEN("dump frame buff(width:%d height:%d stride:%d) success\n", pstBufInfo->stFrameData.u16Width, pstBufInfo->stFrameData.u16Height, pstBufInfo->stFrameData.u32Stride[0]);
+        }
         set_fs(fs);
-        close_yuv_file(hFileHandle);
-        mi_sys_UnVmap(pstBufInfo->stFrameData.pVirAddr[0]);
+        mi_sys_UnVmap(dst_buf);
     }
+
+EXIT:
+    close_yuv_file(hFileHandle);
 }
 
 static MI_S32 _MI_DISP_DebugDumpFrame(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
@@ -1990,10 +2000,15 @@ static MI_S32 _MI_DISP_DebugDumpFrame(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32De
     {
         u8LayerId = simple_strtoul(argv[1], NULL, 10);
         u8PortId = simple_strtoul(argv[2], NULL, 10);
-        pstPortRes = DISP_GET_PORTRES(u8LayerId, u8PortId);
-        strcpy(pstPortRes->pu8DumpFramePath, argv[3]);
         DISP_CHECK_LAYERID(2199, u8LayerId);
         DISP_CHECK_PORTID(2200, u8PortId);
+        pstPortRes = DISP_GET_PORTRES(u8LayerId, u8PortId);
+        if (strlen(argv[3]) >= sizeof(pstPortRes->pu8DumpFramePath))
+        {
+            handle.OnPrintOut(handle, "The path is too long, at most %d characters.\n", sizeof(pstPortRes->pu8DumpFramePath) - 1);
+            return s32Ret;
+        }
+        strcpy(pstPortRes->pu8DumpFramePath, argv[3]);
         pstPortRes->bDumpFrame = TRUE;
         handle.OnPrintOut(handle, "dumpframe layerid:%d portid:%d\n", u8LayerId, u8PortId);
         s32Ret = MI_SUCCESS;
@@ -2419,6 +2434,16 @@ static MI_S32 _MI_DISP_DestroyDevice(MI_U8 u8DevId)
     {
         pstDevRes->bInit = FALSE;
         MHAL_DISP_DeviceEnable(pstDevRes->pstDevObj, FALSE);
+        /* The handler uses the device that mi_sys_UnRegisterDev() frees. */
+        if (pstDevRes->bIrqEnabled == TRUE)
+        {
+            if (MHAL_DISP_EnableDevIrq(pstDevRes->pstDevObj, pstDevRes->u32DevIrq, FALSE) != TRUE)
+            {
+                DBG_ERR(2709, "MHAL_DISP_DisableDevIrq Fail!u32DevIrq = %u.\n", pstDevRes->u32DevIrq);
+            }
+            free_irq(pstDevRes->u32DevIrq, pstDevRes);
+            pstDevRes->bIrqEnabled = FALSE;
+        }
         s32Ret = mi_sys_UnRegisterDev(pstDevRes->hDevSysHandle);
         if (s32Ret != MI_SUCCESS)
         {
@@ -2429,19 +2454,6 @@ static MI_S32 _MI_DISP_DestroyDevice(MI_U8 u8DevId)
         {
             pstDevRes->hDevSysHandle = NULL;
             DBG_INFO(2700, "mi_sys_UnRegisterDev:%d success\n", u8DevId);
-        }
-        if (pstDevRes->bIrqEnabled == TRUE)
-        {
-            free_irq(pstDevRes->u32DevIrq, pstDevRes);
-            if (MHAL_DISP_EnableDevIrq(pstDevRes->pstDevObj, pstDevRes->u32DevIrq, FALSE) != TRUE)
-            {
-                DBG_ERR(2709, "MHAL_DISP_DisableDevIrq Fail!u32DevIrq = %u.\n", pstDevRes->u32DevIrq);
-                s32Ret = E_MI_ERR_INVALID_DEVID;
-            }
-            else
-            {
-                pstDevRes->bIrqEnabled = FALSE;
-            }
         }
         if (pstDevRes->pstDevObj)
         {
@@ -2756,7 +2768,7 @@ MI_S32 MI_DISP_IMPL_GetPubAttr(MI_DISP_DEV DispDev, MI_DISP_PubAttr_t *pstPubAtt
         int index = pstPubAttr->eIntfType;
 
         pstPubAttr->u32BgColor = pstDevRes->u32BgColor;
-        if (_MI_DISP_CheckInvaildIntfType(index) != MI_SUCCESS)
+        if (_MI_DISP_CheckInvaildIntfType(index) == MI_SUCCESS)
         {
             pstPubAttr->eIntfSync = pstDevRes->eDeviceTiming[index];
         }
@@ -2767,7 +2779,6 @@ MI_S32 MI_DISP_IMPL_GetPubAttr(MI_DISP_DEV DispDev, MI_DISP_PubAttr_t *pstPubAtt
         DBG_WRN(3043, "disp %d is disalbe !!!\n", DispDev);
         goto EXIT;
     }
-    up(&MI_DISP_globalVarSem);
     s32Ret = MI_SUCCESS;
     DBG_EXIT_OK(3048);
 
@@ -2858,7 +2869,11 @@ MI_S32 MI_DISP_IMPL_EnableVideoLayer(MI_DISP_LAYER DispLayer)
     }
     down(&MI_DISP_globalVarSem);
     DispDev = pstLayerRes->u8BindedDevID;
-    DISP_CHECK_DEVID(3149, DispDev);
+    if (DispDev >= MI_DISP_DEV_NUM)
+    {
+        DBG_ERR(3149, "Invild Display Dev!!!\n");
+        goto EXIT;
+    }
     if (DispLayer == 0)
     {
         for (u8PortCount = 0; u8PortCount < MI_DISP_INPUTPORT_NUM; u8PortCount++)
@@ -4190,6 +4205,19 @@ EXIT:
     return s32Ret;
 }
 
+/* The display HAL reads a full table, also when gamma is switched off. */
+static MI_U8 *_MI_DISP_CopyGammaTable(const MI_U8 *pu8User, MI_U16 u16EntryNum)
+{
+    MI_U8 *pu8Table = kzalloc(DISP_MAX(u16EntryNum, MI_DISP_GAMMA_ENTRY_NUM), GFP_KERNEL);
+
+    if (pu8Table && copy_from_user(pu8Table, (const void __user *)pu8User, u16EntryNum))
+    {
+        kfree(pu8Table);
+        pu8Table = NULL;
+    }
+    return pu8Table;
+}
+
 MI_S32 MI_DISP_IMPL_DeviceSetGammaParam(MI_DISP_DEV DispDev, MI_DISP_GammaParam_t *pstGammaParam)
 {
     MI_S32 s32Ret = E_MI_ERR_FAILED;
@@ -4205,15 +4233,15 @@ MI_S32 MI_DISP_IMPL_DeviceSetGammaParam(MI_DISP_DEV DispDev, MI_DISP_GammaParam_
     pstDevRes = DISP_GET_DEVRES(DispDev);
     down(&MI_DISP_globalVarSem);
     memset(&stHalGammaInfo, 0, sizeof(MHAL_DISP_GammaParam_t));
-    pu8ColorR = memdup_user(pstGammaParam->pu8ColorR, pstGammaParam->u16EntryNum);
-    pu8ColorG = memdup_user(pstGammaParam->pu8ColorG, pstGammaParam->u16EntryNum);
-    pu8ColorB = memdup_user(pstGammaParam->pu8ColorB, pstGammaParam->u16EntryNum);
+    pu8ColorR = _MI_DISP_CopyGammaTable(pstGammaParam->pu8ColorR, pstGammaParam->u16EntryNum);
+    pu8ColorG = _MI_DISP_CopyGammaTable(pstGammaParam->pu8ColorG, pstGammaParam->u16EntryNum);
+    pu8ColorB = _MI_DISP_CopyGammaTable(pstGammaParam->pu8ColorB, pstGammaParam->u16EntryNum);
     if (pu8ColorR && pu8ColorG && pu8ColorB)
     {
         stHalGammaInfo.pu8ColorR = pu8ColorR;
         stHalGammaInfo.pu8ColorG = pu8ColorG;
         stHalGammaInfo.pu8ColorB = pu8ColorB;
-        stHalGammaInfo.u16EntryNum = pstGammaParam->u16EntryNum;
+        stHalGammaInfo.u16EntryNum = pstGammaParam->bEn ? pstGammaParam->u16EntryNum : DISP_MAX(pstGammaParam->u16EntryNum, MI_DISP_GAMMA_ENTRY_NUM);
         stHalGammaInfo.bEn = pstGammaParam->bEn;
     }
     else

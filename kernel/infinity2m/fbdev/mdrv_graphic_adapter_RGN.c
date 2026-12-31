@@ -211,14 +211,9 @@ void sstar_FB_InitContext(void)
 
 MS_BOOL sstar_FB_Init(MS_U32 u32GopIdx, MS_U16 timingWidth, MS_U16 timingHeight, MS_U16 hstart)
 {
-    void *pDevCtx = NULL;
-
-    MHAL_DISP_DeviceGetInstance(0, &pDevCtx);
-    if (!pDevCtx)
-        pDevCtx = &dstWincfg;
     if (!gbDispVsyncIsr)
     {
-        if (request_irq(gu32DispVsyncIrq, _sstar_FB_VsyncISR, IRQF_SHARED | IRQF_ONESHOT, "fbdev_dispVsync", pDevCtx))
+        if (request_irq(gu32DispVsyncIrq, _sstar_FB_VsyncISR, IRQF_SHARED | IRQF_ONESHOT, "fbdev_dispVsync", &vsync))
         {
             GFLIP_ERR("[%s][%d] request_irq fail \n", __FUNCTION__, 329);
             return TRUE;
@@ -230,14 +225,18 @@ MS_BOOL sstar_FB_Init(MS_U32 u32GopIdx, MS_U16 timingWidth, MS_U16 timingHeight,
 
 MS_BOOL sstar_FB_DeInit(void)
 {
-    void *pDevCtx = NULL;
+    int i;
 
-    gbDispVsyncIsr = FALSE;
-    MHAL_DISP_DeviceGetInstance(0, &pDevCtx);
-    if (gu32DispVsyncIrq)
+    if (gbDispVsyncIsr)
     {
-        free_irq(gu32DispVsyncIrq, pDevCtx);
+        free_irq(gu32DispVsyncIrq, &vsync);
+        gbDispVsyncIsr = FALSE;
         gu32DispVsyncIrq = 0;
+    }
+    for (i = 0; i < FB_GOP_MAX; i++)
+    {
+        if (stGopOPTimingWork[i].handler)
+            cancel_work_sync(&stGopOPTimingWork[i].work);
     }
     return TRUE;
 }
@@ -353,7 +352,7 @@ void sstar_FB_EndTransaction(MS_U8 u8Gop)
     if (!pDevCtx)
         return;
     _vsync = atomic_read(&vsync);
-    wait_event(wq_vsync, atomic_read(&vsync) > _vsync);
+    wait_event_killable(wq_vsync, atomic_read(&vsync) > _vsync);
 }
 
 void sstar_FB_WaitForVsync(void)
@@ -365,7 +364,7 @@ void sstar_FB_WaitForVsync(void)
     if (pDevCtx)
     {
         _vsync = atomic_read(&vsync);
-        wait_event(wq_vsync, atomic_read(&vsync) > _vsync);
+        wait_event_killable(wq_vsync, atomic_read(&vsync) > _vsync);
     }
 }
 
