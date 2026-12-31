@@ -46,9 +46,25 @@ five in the device tree and then sets the clock registers itself.
   `drv_disp_irq` 10 of 12, `drv_disp_os` 22 of 24, `disp_sysfs` 11 of 18, `hal_disp_irq` 13 of 17,
   `hal_disp_if` 83 of 102 (register offsets in tables left out of the
   comparison), registers and colour (`hal_disp`) 184 of 209. panel: 174 of 177.
-  rgn: 132 of 172. The rest was compared by reading: the HDMI/VGA parts above,
-  five clocks for three, one file split into four, and in rgn tables of function
-  pointers where the boot release has calls. It is not run in the CPU emulator.
+  rgn: 132 of 172. The others differ by the HDMI/VGA parts above, five clocks
+  for three, one file split into four, and in rgn tables of function pointers
+  where the boot release has calls.
+- disp, panel and rgn, both whole modules in a CPU emulator with the same calls
+  in the same order, comparing register writes, calls out of the module, return
+  values, texts and changed memory:
+
+  | part | chains | calls | register writes and outside calls |
+  | --- | --- | --- | --- |
+  | rgn (OSD, palette, colour key, alpha, stretch, base address, cover) | 3300 | 368837 | 2155203 |
+  | disp, random | 500 | 56724 | 230940 |
+  | disp, 36 timings on 5 kinds of output | 180 | 3780 | 22680 |
+  | disp, window flips against a moving beam | 80 | 6960 flips | |
+  | panel, link types of the 2020-03 driver | 1500 | 46500 | 739227 |
+
+  The differences are listed below. Not reached this way: the module and sysfs
+  entry points (QEMU covers them), the VGA plug interrupt and the clock calls of
+  sysfs. `HalGopSetClkEnable` and `HalGopSetClkDisable` have no caller; called
+  directly 3000 times they are the same.
 - All 284 exported names, the 148 imports and all global function names of the
   SDK's module are there.
 - QEMU, the same tests with the SDK's `mhal.ko` and with this one: loading, GE,
@@ -64,9 +80,54 @@ five in the device tree and then sets the clock registers itself.
   same byte for byte.
 
 Two results of the DIVP test change from run to run with the SDK's module too
-(memory that is not initialised). MIPI DSI, the OSD and cover windows of the
-region driver and the hardware's reaction are not tested: QEMU has no model of
-them, and nothing in the image uses them.
+(memory that is not initialised). MIPI DSI and the cover windows of the region
+driver were compared in the CPU emulator only, and the hardware's reaction is not
+tested: QEMU has no model of them, and nothing in the image uses them.
+
+## Differences found in the CPU emulator
+
+Closed:
+
+- `_HalDispIfSetDeviceOutputTiming`: the boot release switched the display PLL
+  off and set the display reset for panel and CVBS outputs too, and left it to
+  the panel driver to release the reset. The 2020-03 driver does not touch them;
+  now they are written for HDMI and VGA only.
+
+Later additions of the boot release, kept:
+
+- `MHAL_DISP_DeviceSetOutputTiming` programs HDMI and VGA timing (the 2020-03
+  function is empty), waits 300 ms and sets the DAC pad. For 720p, 1080p,
+  1024x768, 1280x1024 and 1440x900 at 50 and 60 Hz the timing generator gets the
+  totals, sync and picture positions of the requested mode. A mode given as a
+  user timing prints "Not Support Timing" because it has no line in the PLL
+  table; its timing generator values are still written.
+- `MHAL_DISP_DeviceSetHdmiParam` and `MHAL_DISP_DeviceSetVgaParam` set the colour
+  matrix and picture values; the 2020-03 driver answers "not supported". Later
+  colour temperature and LCD parameter calls then start from other register
+  values. Without these two calls they are the same.
+- panel: link types BT656, BT601 and TTL with SPI are known; the 2020-03 driver
+  turns them into TTL and refuses the parameters. `u8DeinterMode` is copied;
+  nothing reads it.
+
+Without effect:
+
+- `MHAL_RGN_GopSetVideoTimingInfo` before `MHAL_RGN_GopInit`: nothing in the
+  2020-03 driver, one register here. The frame buffer driver calls the init first.
+- `MHAL_RGN_SetupCmdQ` for the LDC queue: refused by the 2020-03 driver, accepted
+  here. The chip has no LDC and no module of the SDK calls it.
+- `MHAL_RGN_GopSetColorInverseParam` keeps the values for a function the chip does
+  not have; nothing reads them.
+- Debug texts: line numbers, the number for "no OSD" (8 for 6), the output format
+  in `HalGopUpdateParam`, which is printed before it is set.
+- Unused bytes of the frame structure that a flip copies from the stack.
+
+The rule that refuses a window flip in the front porch is the 2020-03 driver's
+own: no flip was answered differently, in ten modes, with the interrupt on time,
+late, joined with the next one or missing, with and without rotation. A refused
+flip was accepted 1 to 2 ms later (with rotation within two frames), and
+`mi_disp` tries a refused flip again. Only if the time zone interrupt stops
+completely is a flip without rotation refused for good, with the SDK's driver as
+well.
 
 ## Bugs of the original, kept
 
@@ -114,8 +175,9 @@ Others:
   two sides; `MApi_GE_Exit` leaves its instance pointer set; `MApi_GFX_SetTLBMode`
   clears too little; `MApi_GFX_EnableAlphaBlending_U02` maps a coefficient twice;
   the gap of `TextOutEx` uses the wrong field.
-- disp: division by zero for a user timing with frame rate 0; `free_irq` before
-  the interrupt is masked; `turndrv` has no effect.
+- disp: a window call (rotate, attributes, enable) after the window was destroyed
+  uses a NULL pointer; division by zero for a user timing with frame rate 0;
+  `free_irq` before the interrupt is masked; `turndrv` has no effect.
 - panel: `DrvPnlIfCreateInstance` passes the address of the context pointer
   instead of the context to the init query, and that query's result hides a
   failed clock setup.
