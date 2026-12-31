@@ -98,7 +98,11 @@ static short _af_alaw2linear(unsigned char aval)
     aval ^= 0x55;
     t = (aval & 0xF) << 4;
     seg = (aval & 0x70) >> 4;
+#ifdef SIGMASTAR_BUGS
+    t = (0 == seg) ? 0 : (t + 0x108) << (seg - 1);
+#else
     t = (0 == seg) ? t + 8 : (t + 0x108) << (seg - 1);
+#endif
 
     return (aval & 0x80) ? t : -t;
 }
@@ -116,11 +120,15 @@ static unsigned char _af_linear2ulaw(short pcm)
         val = -val;
     }
 
+#ifdef SIGMASTAR_BUGS
+    val = (short)(val + G711_ULAW_BIAS);
+#else
     if (val > G711_ULAW_MAX)
     {
         val = G711_ULAW_MAX;
     }
     val += G711_ULAW_BIAS;
+#endif
 
     seg = search(val, seg_end, G711_SEGMENTS);
     uval = (seg << 4) | ((val >> (seg + 3)) & 0xF);
