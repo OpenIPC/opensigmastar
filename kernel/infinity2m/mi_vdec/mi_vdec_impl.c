@@ -4602,7 +4602,6 @@ MI_S32 MI_VDEC_IMPL_FlushChn(MI_U32 VdecChn)
 
 MI_S32 MI_VDEC_IMPL_ResetChn(MI_U32 VdecChn)
 {
-    MI_S32 s32Ret = MI_SUCCESS;
     MI_VDEC_ChnRes_t *pstChnRes = NULL;
 
     DBG_INFO(7617, "Reset Chn(%d)\n", VdecChn);
@@ -4623,15 +4622,11 @@ MI_S32 MI_VDEC_IMPL_ResetChn(MI_U32 VdecChn)
         CamOsTsemUp(&pstChnRes->semLock);
         return MI_ERR_VDEC_NOT_PERM;
     }
+    /* stopping has closed the decoder and emptied the buffers, the next start opens a new one */
     CamOsTsemUp(&pstChnRes->semLock);
 
-    /* a stopped channel has no decoder any more: it starts with a new one */
-    s32Ret = MI_VDEC_IMPL_StartChn(VdecChn);
-    if (s32Ret == MI_SUCCESS)
-        DBG_EXIT_OK(7693, "");
-    else
-        DBG_ERR(7698, "Chn %d Reset Faild.\n", VdecChn);
-    return s32Ret;
+    DBG_EXIT_OK(7693, "");
+    return MI_SUCCESS;
 }
 
 MI_S32 MI_VDEC_IMPL_SetChnParam(MI_U32 VdecChn, MI_VDEC_ChnParam_t *pstChnParam)
