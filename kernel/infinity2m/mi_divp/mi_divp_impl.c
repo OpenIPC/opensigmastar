@@ -1871,6 +1871,9 @@ mi_sys_TaskStatus_e mi_divp_EnqueueSclTask(DIVP_Scaling_Task_t *pstSclTask)
     memset(&stDivpInputInfo, 0, sizeof(stDivpInputInfo));
     memset(&stDivpOutputInfo, 0, sizeof(stDivpOutputInfo));
 
+    if (!pstDevRes->bInit)
+        return E_MI_SYS_TASK_DROP;
+
     CamOsTsemDown(&pstDevRes->DevCtxSem);
     if (pstDevRes->eBindType == E_MI_SYS_BIND_TYPE_REALTIME)
     {
@@ -1987,6 +1990,55 @@ static irqreturn_t mi_divp_Isr(int nIRQ_ID, void *data)
     return IRQ_HANDLED;
 }
 
+MI_BOOL mi_divp_IsInit(void)
+{
+    return _stModRes.stDevRes.bInit;
+}
+
+/* What mi_divp_Init() took before it registered the device. */
+static MI_S32 _MI_DIVP_ReleaseDev(void)
+{
+    MI_S32 s32Ret = MI_SUCCESS;
+    MI_DIVP_DevRes_t *pstDevRes = &_stModRes.stDevRes;
+    MI_U32 u32Index = 0;
+    MS_U32 u32DivpCaps = 0;
+    MI_BOOL bMmuMma = FALSE;
+
+    for (u32Index = 0; u32Index < MI_DIVP_DEV_NUM; u32Index++)
+    {
+        if (MHAL_DIVP_GetChipCapbility(u32Index, &u32DivpCaps) == MI_SUCCESS && (u32DivpCaps & MI_DIVP_CAPS_SUPPORT))
+        {
+            if (MHAL_DIVP_DeInit(u32Index) != MI_SUCCESS)
+            {
+                DBG_ERR(2834, "deinit channel %u fail! \n", u32Index);
+                s32Ret = MI_DIVP_ERR_FAILED;
+            }
+        }
+        else
+        {
+            DBG_WRN(2839, "u32DivpCaps = 0x%x, u32Index = %u. \n", u32DivpCaps, u32Index);
+        }
+    }
+    pstDevRes->bInit = FALSE;
+    pstDevRes->u32DevNum = 0;
+    pstDevRes->u32ChnNum = 0;
+    CamOsMemCacheDestroy(&pstDevRes->ChnResCachep);
+
+    mi_sys_IsMmuMma(&bMmuMma);
+    if (bMmuMma)
+    {
+        MDrv_MMU_RemoveClientId(MI_DIVP_MMU_CLIENT_ID0);
+        MDrv_MMU_RemoveClientId(MI_DIVP_MMU_CLIENT_ID1);
+    }
+    if (gphyMultiScalingBufAddr != 0)
+    {
+        mi_sys_MMA_Free(gphyMultiScalingBufAddr);
+        gphyMultiScalingBufAddr = 0;
+    }
+
+    return s32Ret;
+}
+
 MI_S32 mi_divp_Init(void)
 {
     mi_sys_ModuleDevInfo_t stModInfo;
@@ -2014,6 +2066,9 @@ MI_S32 mi_divp_Init(void)
     if (CamOsMemCacheCreate(&pstDevRes->ChnResCachep, "divp_chnres_cache", sizeof(MI_DIVP_ChnRes_t), FALSE) != CAM_OS_OK)
     {
         DBG_ERR(2633, "create mem cache for divp chnres failed\n");
+        CamOsTsemDeinit(&pstDevRes->DevCtxSem);
+        CamOsTcondDeinit(&pstDevRes->TaskWaitCond);
+        pstDevRes->bInit = FALSE;
         return MI_DIVP_ERR_NO_RESOUCE;
     }
 
@@ -2096,7 +2151,13 @@ MI_S32 mi_divp_Init(void)
 
     pstDevRes->hMiDev = mi_sys_RegisterDev(&stModInfo, pstDevRes, &stModuleProcfsOps, MI_COMMON_RealGetSelfDir(MI_DEVICE_GetSelfDir()));
     if (pstDevRes->hMiDev == NULL)
+    {
         DBG_ERR(2738, "Fail to register dev");
+        CamOsTsemDeinit(&pstDevRes->DevCtxSem);
+        CamOsTcondDeinit(&pstDevRes->TaskWaitCond);
+        _MI_DIVP_ReleaseDev();
+        return MI_DIVP_ERR_NO_RESOUCE;
+    }
     mi_sys_RegistCommand("checkframeid", 2, _MI_DIVP_CheckFrameID, pstDevRes->hMiDev);
     mi_sys_RegistCommand("processonechannel", 2, _MI_DIVP_ProcessOneChnl, pstDevRes->hMiDev);
     mi_sys_RegistCommand("stoponechannel", 2, _MI_DIVP_StopOneChnl, pstDevRes->hMiDev);
@@ -2128,8 +2189,6 @@ MI_S32 mi_divp_DeInit(void)
     MI_DIVP_DevRes_t *pstDevRes = &_stModRes.stDevRes;
     MI_U32 u32Index = 0;
     MI_U32 u32IrqId = 0;
-    MS_U32 u32DivpCaps = 0;
-    MI_BOOL bMmuMma = FALSE;
 
     if (!pstDevRes->bInit)
     {
@@ -2158,37 +2217,8 @@ MI_S32 mi_divp_DeInit(void)
     if (s32Ret != MI_SUCCESS)
         DBG_ERR(2823, "mi_sys_UnRegisterDev failed ret:[%x]\n", s32Ret);
 
-    for (u32Index = 0; u32Index < MI_DIVP_DEV_NUM; u32Index++)
-    {
-        if (MHAL_DIVP_GetChipCapbility(u32Index, &u32DivpCaps) == MI_SUCCESS && (u32DivpCaps & MI_DIVP_CAPS_SUPPORT))
-        {
-            if (MHAL_DIVP_DeInit(u32Index) != MI_SUCCESS)
-            {
-                DBG_ERR(2834, "deinit channel %u fail! \n", u32Index);
-                s32Ret = MI_DIVP_ERR_FAILED;
-            }
-        }
-        else
-        {
-            DBG_WRN(2839, "u32DivpCaps = 0x%x, u32Index = %u. \n", u32DivpCaps, u32Index);
-        }
-    }
-    pstDevRes->bInit = FALSE;
-    pstDevRes->u32DevNum = 0;
-    pstDevRes->u32ChnNum = 0;
-    CamOsMemCacheDestroy(&pstDevRes->ChnResCachep);
-
-    mi_sys_IsMmuMma(&bMmuMma);
-    if (bMmuMma)
-    {
-        MDrv_MMU_RemoveClientId(MI_DIVP_MMU_CLIENT_ID0);
-        MDrv_MMU_RemoveClientId(MI_DIVP_MMU_CLIENT_ID1);
-    }
-    if (gphyMultiScalingBufAddr != 0)
-    {
-        mi_sys_MMA_Free(gphyMultiScalingBufAddr);
-        gphyMultiScalingBufAddr = 0;
-    }
+    if (_MI_DIVP_ReleaseDev() != MI_SUCCESS)
+        s32Ret = MI_DIVP_ERR_FAILED;
 
     return s32Ret;
 }

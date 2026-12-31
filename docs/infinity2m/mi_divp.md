@@ -55,6 +55,13 @@ Worth fixing:
   gone resets the hardware and lowers the count of running tasks, although
   another channel's task may be the one that runs. Kept, because the chip runs
   one task at a time: the task that is asked about is the running one.
+- `mi_divp_impl.c`, `mi_divp_Init`: when mi_sys had no memory for the device, the
+  proc commands were given to a device that did not exist: `BUG`. Without the
+  memory cache for the channels the module counted as initialized. **Fixed**:
+  what was taken is given back. The open cannot report it, so every call of a
+  program first tries the initialization again and returns
+  `MI_DIVP_ERR_NO_RESOUCE` as long as it fails. `mi_divp_EnqueueSclTask` drops the
+  task when the module is not initialized.
 
 Harmless in practice, kept unless marked:
 

@@ -11,6 +11,14 @@
 
 static DEFINE_MUTEX(mutex);
 
+/* The open cannot fail: if its Init did, the call tries again. */
+#define DIVP_ENSURE_INIT()                                       \
+    do                                                           \
+    {                                                            \
+        if (!mi_divp_IsInit() && mi_divp_Init() != MI_SUCCESS)   \
+            return MI_DIVP_ERR_NO_RESOUCE;                       \
+    } while (0)
+
 static MI_S32 MI_DIVP_IOCTL_CreateChn(MI_DEVICE_Context_t *env, void *ptr)
 {
     MI_S32 s32Ret;
@@ -19,6 +27,7 @@ static MI_S32 MI_DIVP_IOCTL_CreateChn(MI_DEVICE_Context_t *env, void *ptr)
     MI_DIVP_ChnAttr_t *pstAttr = &arg->stChnAttr;
 
     AUTO_LOCK(env, mutex);
+    DIVP_ENSURE_INIT();
     DBG_INFO(69, "module name:%s, eFrom:%d\n", env->strModuleName, env->eFrom);
     s32Ret = MI_IMPL_DIVP_CreateChn(DivpChn, pstAttr);
 
@@ -31,6 +40,7 @@ static MI_S32 MI_DIVP_IOCTL_DestroyChn(MI_DEVICE_Context_t *env, void *ptr)
     MI_DIVP_CHN DivpChn = *(MI_DIVP_CHN *)ptr;
 
     AUTO_LOCK(env, mutex);
+    DIVP_ENSURE_INIT();
     s32Ret = MI_IMPL_DIVP_DestroyChn(DivpChn);
 
     return s32Ret;
@@ -47,6 +57,7 @@ static MI_S32 MI_DIVP_IOCTL_SetChnAttr(MI_DEVICE_Context_t *env, void *ptr)
     memcpy(&stAttr, &arg->stChnAttr, sizeof(stAttr));
 
     AUTO_LOCK(env, mutex);
+    DIVP_ENSURE_INIT();
     s32Ret = MI_IMPL_DIVP_SetChnAttr(DivpChn, &stAttr);
 
     return s32Ret;
@@ -62,6 +73,7 @@ static MI_S32 MI_DIVP_IOCTL_GetChnAttr(MI_DEVICE_Context_t *env, void *ptr)
     memset(&stAttr, 0, sizeof(stAttr));
 
     AUTO_LOCK(env, mutex);
+    DIVP_ENSURE_INIT();
     s32Ret = MI_IMPL_DIVP_GetChnAttr(DivpChn, &stAttr);
     memcpy(&arg->stChnAttr, &stAttr, sizeof(stAttr));
 
@@ -74,6 +86,7 @@ static MI_S32 MI_DIVP_IOCTL_StartChn(MI_DEVICE_Context_t *env, void *ptr)
     MI_DIVP_CHN DivpChn = *(MI_DIVP_CHN *)ptr;
 
     AUTO_LOCK(env, mutex);
+    DIVP_ENSURE_INIT();
     s32Ret = MI_IMPL_DIVP_StartChn(DivpChn);
 
     return s32Ret;
@@ -85,6 +98,7 @@ static MI_S32 MI_DIVP_IOCTL_StopChn(MI_DEVICE_Context_t *env, void *ptr)
     MI_DIVP_CHN DivpChn = *(MI_DIVP_CHN *)ptr;
 
     AUTO_LOCK(env, mutex);
+    DIVP_ENSURE_INIT();
     s32Ret = MI_IMPL_DIVP_StopChn(DivpChn);
 
     return s32Ret;
@@ -98,6 +112,7 @@ static MI_S32 MI_DIVP_IOCTL_SetOutputPortAttr(MI_DEVICE_Context_t *env, void *pt
     MI_DIVP_OutputPortAttr_t *pstOutputPortAttr = &arg->stOutputPortAttr;
 
     AUTO_LOCK(env, mutex);
+    DIVP_ENSURE_INIT();
     s32Ret = MI_IMPL_DIVP_SetOutputPortAttr(DivpChn, pstOutputPortAttr);
 
     return s32Ret;
@@ -113,6 +128,7 @@ static MI_S32 MI_DIVP_IOCTL_GetOutputPortAttr(MI_DEVICE_Context_t *env, void *pt
     memset(&stOutputPortAttr, 0, sizeof(stOutputPortAttr));
 
     AUTO_LOCK(env, mutex);
+    DIVP_ENSURE_INIT();
     s32Ret = MI_IMPL_DIVP_GetOutputPortAttr(DivpChn, &stOutputPortAttr);
     memcpy(&arg->stOutputPortAttr, &stOutputPortAttr, sizeof(stOutputPortAttr));
 
@@ -125,6 +141,7 @@ static MI_S32 MI_DIVP_IOCTL_RefreshChn(MI_DEVICE_Context_t *env, void *ptr)
     MI_DIVP_CHN DivpChn = *(MI_DIVP_CHN *)ptr;
 
     AUTO_LOCK(env, mutex);
+    DIVP_ENSURE_INIT();
     s32Ret = MI_IMPL_DIVP_RefreshChn(DivpChn);
 
     return s32Ret;
@@ -146,6 +163,7 @@ static MI_S32 MI_DIVP_IOCTL_StretchBuf(MI_DEVICE_Context_t *env, void *ptr)
     memcpy(&stSrcCrop, &arg->stSrcCrop, sizeof(stSrcCrop));
 
     AUTO_LOCK(env, mutex);
+    DIVP_ENSURE_INIT();
     s32Ret = MI_IMPL_DIVP_StretchBuf(&stSrcBuf, &stSrcCrop, &stDstBuf);
 
     return s32Ret;

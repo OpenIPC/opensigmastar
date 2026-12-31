@@ -5,6 +5,8 @@
 #include "mi_divp_datatype.h"
 #include "mi_sys_datatype.h"
 
+MI_BOOL mi_divp_IsInit(void);
+
 MI_S32 mi_divp_Init(void);
 
 MI_S32 mi_divp_DeInit(void);
