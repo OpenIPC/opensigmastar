@@ -5338,7 +5338,7 @@ int LIBCAMERA_CameraIspRawStore(u32 nDevId, u32 nSerialCh, CameraRawStoreNode_e 
     switch (eNode)
     {
         case eRawStoreNode_RGBIR_IR_ONLY:
-            tExtWdmaAttr.eExtWdmaPath = (WDMA_PATH)1;
+            tExtWdmaAttr.eExtWdmaPath = ISP_WDMA_RGBIR_IN;
             break;
         case eRawStoreNode_EXT_WDMA_HDROUT:
             break;

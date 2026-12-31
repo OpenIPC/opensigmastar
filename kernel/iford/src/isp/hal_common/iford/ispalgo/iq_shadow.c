@@ -1653,7 +1653,7 @@ void WriteRegs(ISP_CFG_BUF_HANDLE iq_dbg, HalIspRegShadow_t *handle, HalIspRegSh
         dst = (MS_U16 *)&handle1->isp_dobc1_cfg + offset;
         break;
     case 0x75:
-        dst = (MS_U16 *)&handle->isp_tnr_cfg + offset;
+        dst = (MS_U16 *)&handle->isp_tnr_cfg + offset - 0x60;
         break;
     case 0xFF:
         return;
@@ -1689,11 +1689,50 @@ void WriteRegs(ISP_CFG_BUF_HANDLE iq_dbg, HalIspRegShadow_t *handle, HalIspRegSh
             dst[reg_written] = src16;
             i += 1;
             reg_written += 2;
+        } else if (tag == DBG_IQ_HSV_HUE_BY_HUE_TABLE_X) {
+            src16 = (((MS_U16 *)src)[i] & 0xFF) | (((MS_U16 *)src)[i + 1] << 8);
+            dst[reg_written] = src16;
+            i += 2;
+            reg_written += 2;
         } else if (tag == DBG_IQ_XNR_DESAT_BYMOT) {
             src16 = src[i];
             dst[reg_written] = src16;
             i += 1;
             reg_written += 2;
+        } else if (tag == DBG_IQ_HSV_LIG_GRAY_TABLE_X) {
+            if (i == 0) {
+                src16 = (dst[reg_written] & 0xFF) | (((MS_U16 *)src)[0] << 8);
+                dst[reg_written] = src16;
+                i = 1;
+            } else {
+                src16 = (((MS_U16 *)src)[i] & 0xFF) | (((MS_U16 *)src)[i + 1] << 8);
+                dst[reg_written] = src16;
+                i += 2;
+            }
+            reg_written += 2;
+        } else if ((tag == DBG_IQ_HSV_HUE_BY_LIG_TABLE_X) || (tag == DBG_IQ_HSV_LIG_BY_LIG_TABLE_X)) {
+            if (i == 0) {
+                src16 = (dst[reg_written] & 0xFF) | (src[0] << 8);
+                dst[reg_written] = src16;
+                i = 1;
+            } else {
+                src16 = src[i] | (src[i + 1] << 8);
+                dst[reg_written] = src16;
+                i += 2;
+            }
+            reg_written += 2;
+        } else if ((tag == DBG_IQ_HSV_HUE_LPF_TH) || (tag == DBG_IQ_HSV_SAT_LPF_TH) || (tag == DBG_IQ_HSV_LIG_LPF_TH)) {
+            dst[reg_written] = (dst[reg_written] & 0x3F) | (((MS_U16 *)src)[i] << 7);
+            return;
+        } else if (tag == DBG_IQ_HSV_LIG_GAIN) {
+            dst[reg_written] = (dst[reg_written] & 0xFF) | (((MS_U16 *)src)[i] << 8);
+            return;
+        } else if (tag == DBG_IQ_HSV_SAT_GAIN_BY_DELTA_Y_LIMIT) {
+            dst[reg_written] = (dst[reg_written] & 0xFFF) | (((MS_U16 *)src)[i] << 12);
+            return;
+        } else if (tag == DBG_IQ_HSV_HUE_GRAY) {
+            dst[reg_written] = (dst[reg_written] & 0xFF) | (((MS_U16 *)src)[i] << 8);
+            return;
         } else if ((tag == DBG_IQ_YEE_EE_SAT_TH) || (tag == DBG_IQ_YEE1_EE_SAT_TH)) {
             dst[reg_written] = (src[i] & 0x7F) | ((src[i + 1] & 0x7F) << 8);
             return;
@@ -2727,14 +2766,8 @@ int IspRegSetYEE(iq_handle_t *handle, IQ_YEE_CFG *cfg)
     MS_U8 flt_choose;
     volatile iford_reg_isp_ee *isp_ee_cfg;
 
-    if (handle->iq_sub.IQ_YEE.data[397] > 1) {
-        handle->iq_sub.IQ_YEE.data[4] = MIN(handle->iq_sub.IQ_YEE.data[397] - 1, 3);
-        for (i = 0; i < 7; i++)
-            handle->iq_sub.IQ_YEE.data[400 + i] = 128;
-        for (i = 0; i < 24; i++)
-            handle->iq_sub.IQ_YEE.data[413 + i] = 64;
-        handle->iq_sub.IQ_YEE.data[397] = 1;
-    }
+    if ((handle->IQAPI20.DUMMY_EX.stManual.stParaAPI.s16DummyEx1[1] > 0) && (handle->iq_sub.IQ_YEE.data[415] == 1))
+        handle->iq_sub.IQ_YEE.data[8] = MIN(handle->IQAPI20.DUMMY_EX.stManual.stParaAPI.s16DummyEx1[1], 3);
 
     for (i = 0; i < cnt; i++)
         WriteRegs(handle->IqDbgBuf, &handle->IspRegShd->Shd, &handle->IspRegShd->ShdPerFrame, cfg->data + iq_YEE_offset[i], str + i);

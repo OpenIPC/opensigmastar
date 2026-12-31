@@ -2416,8 +2416,7 @@ mi_sys_TaskPrepareRes_e MI_ISP_PASS_OnPreProcessInputTask(MHAL_CMDQ_CmdqInterfac
                     iVar5 = CamOsAtomicRead(&pstDevRes->stDevStartAtom);
                     if (iVar5 < iVar9)
                     {
-                        iVar9 = CamOsAtomicRead(&pstDevRes->stDevStartAtom);
-                        DBG_WRN(1256, "chn %d drop, Current start atom %d\n", pstPassCommonRes->chnId, iVar9);
+                        DBG_WRN(1256, "chn %d drop, Current start atom %d\n", pstPassCommonRes->chnId, CamOsAtomicRead(&pstDevRes->stDevStartAtom));
                         goto LAB_6000db9e;
                     }
                 }

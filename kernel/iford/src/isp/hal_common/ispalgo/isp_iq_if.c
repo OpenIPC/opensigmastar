@@ -3357,7 +3357,7 @@ MS_S32 DrvAlgo_IQ_IF_ApiSet(MS_U32 nCtlID, AeHandle pAEHandle, AwbHandle pAWBHan
                     MVar1 = DrvAlgo_IF_CALIv30_ALSC_CaliApply(pIQHandle,(void *)pData);
                     return MVar1;
                 case 0x2416:
-                    return -0x5fdeddf7;
+                    return -0x5fdeddff;
                 case 0x2417:
                     MVar1 = DrvAlgo_IF_CALIv30_LSC_CaliApply(pIQHandle,(void *)pData);
                     return MVar1;

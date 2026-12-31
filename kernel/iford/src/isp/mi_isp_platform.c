@@ -576,7 +576,8 @@ static MI_BOOL _MI_ISP_PLATFORM_SegOutputSupportPixel(MHalIspSegPos_e eSeg, MI_S
                         || ePixelFormat == E_MI_SYS_PIXEL_FRAME_BGRA8888 || ePixelFormat == E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_422
                         || ePixelFormat == E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_420 || ePixelFormat == E_MI_SYS_PIXEL_FRAME_YUV422_PLANAR
                         || ePixelFormat == E_MI_SYS_PIXEL_FRAME_YUV420_PLANAR
-                        || ePixelFormat == E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_420_NV21);
+                        || ePixelFormat == E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_420_NV21
+                        || ePixelFormat == E_MI_SYS_PIXEL_FRAME_GRAY8);
             break;
         case E_MHAL_ISP_SEG_1:
             bSupport = (eBitMode == E_MI_SYS_DATA_PRECISION_12BPP || eBitMode == E_MI_SYS_DATA_PRECISION_16BPP);

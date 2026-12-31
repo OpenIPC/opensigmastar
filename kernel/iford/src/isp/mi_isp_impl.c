@@ -1072,8 +1072,7 @@ MI_S32 MI_ISP_IMPL_EnableOutputPort(MI_ISP_DEV devId, MI_ISP_CHANNEL chnId, MI_I
             g_mi_sys_internal_apis.mi_sys_SetOutputPortBufClearConf(pstMainDevRes->hMiDev, chnId, ePassId, E_MI_ISP_OUTPUTPORT2_IR, TRUE);
         }
 
-        s32Ret = g_mi_sys_internal_apis.mi_sys_EnableOutputPort(pstMainDevRes->hMiDev, chnId, ePassId, portId);
-        MI_BUG_ON(2701, s32Ret != MI_SUCCESS);
+        MI_BUG_ON(2701, g_mi_sys_internal_apis.mi_sys_EnableOutputPort(pstMainDevRes->hMiDev, chnId, ePassId, portId) != MI_SUCCESS);
 
         if (portId != E_MI_ISP_OUTPUTPORT0_REALSCL && portId != E_MI_ISP_OUTPUTPORT3_REALLDC)
         {
@@ -1082,7 +1081,7 @@ MI_S32 MI_ISP_IMPL_EnableOutputPort(MI_ISP_DEV devId, MI_ISP_CHANNEL chnId, MI_I
             stPortExtAlignCfg.u16BufHAlignment      = u16StrideAlign;
             stPortExtAlignCfg.u16BufVAlignment      = 2;
             stPortExtAlignCfg.bClearPadding         = FALSE;
-            stPortExtAlignCfg.u16BufChromaAlignment = 0;
+            stPortExtAlignCfg.u16BufChromaAlignment = 1;
             g_mi_sys_internal_apis.mi_sys_SetOutputPortBufExtConf(pstMainDevRes->hMiDev, chnId, ePassId, portId, &stPortExtAlignCfg);
         }
 

@@ -4734,7 +4734,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                         }
                         else
                         {
-                            MVar5 = IQ_para_interS(0,*pIVar10,MVar18,MVar17,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                            MVar5 = IQ_para_interS(0,*pIVar10,MVar18,MVar17,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                             handle->iq_sub.IQ_NR3D.data[iVar15] = (MS_U8)MVar5;
                         }
                     }
@@ -4819,7 +4819,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                         }
                         else
                         {
-                            MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                            MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                             handle->iq_sub.IQ_NR3D.data[iVar15] = (MS_U8)MVar5;
                         }
                     }
@@ -4908,7 +4908,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                     }
                     else
                     {
-                        MVar5 = IQ_para_inter(0,*pIVar10,MVar17,MVar18,MVar24,(u32)(u8)*puVar16, (u32)(u8)*puVar14);
+                        MVar5 = IQ_para_inter(0,*pIVar10,MVar17,MVar18,MVar24,(u32)*(u8 *)puVar16, (u32)*(u8 *)puVar14);
                         handle->iq_sub.IQ_OBC_P1.data[iVar15] = (MS_U8)MVar5;
                     }
                 }
@@ -5003,7 +5003,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                         }
                         else
                         {
-                            MVar18 = IQ_para_inter(0,*pIVar10,uVar22,MVar17,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                            MVar18 = IQ_para_inter(0,*pIVar10,uVar22,MVar17,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                             handle->iq_sub.IQ_LSC.data[iVar15] = (MS_U8)MVar18;
                         }
                     }
@@ -5109,7 +5109,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                         }
                         else
                         {
-                            MVar18 = IQ_para_inter(0,*pIVar10,uVar22,MVar17,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                            MVar18 = IQ_para_inter(0,*pIVar10,uVar22,MVar17,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                             handle->iq_sub.IQ_ALSC.data[iVar15] = (MS_U8)MVar18;
                         }
                     }
@@ -5208,7 +5208,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                     }
                     else
                     {
-                        MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                        MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                         handle->iq_sub.IQ_HDR.data[iVar15] = (MS_U8)MVar5;
                     }
                 }
@@ -5342,7 +5342,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                         }
                         else
                         {
-                            MVar5 = IQ_para_interS(0,*pIVar10,MVar17,MVar18,MVar24,(u32)(u8)*puVar16, (u32)(u8)*puVar14);
+                            MVar5 = IQ_para_interS(0,*pIVar10,MVar17,MVar18,MVar24,(u32)*(u8 *)puVar16, (u32)*(u8 *)puVar14);
                             handle->iq_sub.IQ_DPC.data[iVar15] = (MS_U8)MVar5;
                         }
                     }
@@ -5428,7 +5428,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                         }
                         else
                         {
-                            MVar5 = IQ_para_inter(0,*pIVar10,MVar17,MVar18,MVar24,(u32)(u8)*puVar16, (u32)(u8)*puVar14);
+                            MVar5 = IQ_para_inter(0,*pIVar10,MVar17,MVar18,MVar24,(u32)*(u8 *)puVar16, (u32)*(u8 *)puVar14);
                             handle->iq_sub.IQ_DPC.data[iVar15] = (MS_U8)MVar5;
                         }
                     }
@@ -5516,7 +5516,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                     }
                     else
                     {
-                        MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                        MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                         handle->iq_sub.IQ_ANTICT.data[iVar15] = (MS_U8)MVar5;
                     }
                 }
@@ -5603,7 +5603,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                     }
                     else
                     {
-                        MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                        MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                         handle->iq_sub.IQ_RGBIR.data[iVar15] = (MS_U8)MVar5;
                     }
                 }
@@ -5692,7 +5692,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                         }
                         else
                         {
-                            MVar5 = IQ_para_interS(0,*pIVar10,MVar18,MVar17,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                            MVar5 = IQ_para_interS(0,*pIVar10,MVar18,MVar17,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                             handle->iq_sub.IQ_WDRLOC.data[iVar15] = (MS_U8)MVar5;
                         }
                     }
@@ -5777,7 +5777,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                         }
                         else
                         {
-                            MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                            MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                             handle->iq_sub.IQ_WDRLOC.data[iVar15] = (MS_U8)MVar5;
                         }
                     }
@@ -5867,7 +5867,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                         }
                         else
                         {
-                            MVar5 = IQ_para_interS(0,*pIVar10,MVar18,MVar17,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                            MVar5 = IQ_para_interS(0,*pIVar10,MVar18,MVar17,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                             handle->iq_sub.IQ_SpikeNR.data[iVar15] = (MS_U8)MVar5;
                         }
                     }
@@ -5953,7 +5953,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                         }
                         else
                         {
-                            MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                            MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                             handle->iq_sub.IQ_SpikeNR.data[iVar15] = (MS_U8)MVar5;
                         }
                     }
@@ -6041,7 +6041,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                     }
                     else
                     {
-                        MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                        MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                         handle->iq_sub.IQ_DM.data[iVar15] = (MS_U8)MVar5;
                     }
                 }
@@ -6134,7 +6134,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                         }
                         else
                         {
-                            MVar5 = IQ_para_interS(0,*local_58,MVar17,MVar18,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                            MVar5 = IQ_para_interS(0,*local_58,MVar17,MVar18,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                             handle->iq_sub.IQ_GAMA_C2A_ISP.data[iVar15] = (MS_U8)MVar5;
                         }
                     }
@@ -6220,7 +6220,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                         }
                         else
                         {
-                            MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                            MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                             handle->iq_sub.IQ_GAMA_C2A_ISP.data[iVar15] = (MS_U8)MVar5;
                         }
                     }
@@ -6344,7 +6344,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                         }
                         else
                         {
-                            MVar5 = IQ_para_interS(0,*pIStack_54,MVar17,MVar18,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                            MVar5 = IQ_para_interS(0,*pIStack_54,MVar17,MVar18,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                             handle->iq_sub.IQ_XNR.data[iVar15] = (MS_U8)MVar5;
                         }
                     }
@@ -6429,7 +6429,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                         }
                         else
                         {
-                            MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                            MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                             handle->iq_sub.IQ_XNR.data[iVar15] = (MS_U8)MVar5;
                         }
                     }
@@ -6517,7 +6517,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                         }
                         else
                         {
-                            MVar5 = IQ_para_interS(0,*pIStack_54,MVar17,MVar18,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                            MVar5 = IQ_para_interS(0,*pIStack_54,MVar17,MVar18,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                             handle->iq_sub.IQ_YEE.data[iVar15] = (MS_U8)MVar5;
                         }
                     }
@@ -6602,7 +6602,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                         }
                         else
                         {
-                            MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                            MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                             handle->iq_sub.IQ_YEE.data[iVar15] = (MS_U8)MVar5;
                         }
                     }
@@ -6692,7 +6692,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                         }
                         else
                         {
-                            MVar5 = IQ_para_interS(0,*pIStack_54,MVar17,MVar18,MVar24,(u32)(u8)*puVar16, (u32)(u8)*puVar14);
+                            MVar5 = IQ_para_interS(0,*pIStack_54,MVar17,MVar18,MVar24,(u32)*(u8 *)puVar16, (u32)*(u8 *)puVar14);
                             handle->iq_sub.IQ_SIIR.data[iVar15] = (MS_U8)MVar5;
                         }
                     }
@@ -6777,7 +6777,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                         }
                         else
                         {
-                            MVar5 = IQ_para_inter(0,*pIStack_54,MVar18,MVar17,MVar24,(u32)(u8)*puVar16, (u32)(u8)*puVar14);
+                            MVar5 = IQ_para_inter(0,*pIStack_54,MVar18,MVar17,MVar24,(u32)*(u8 *)puVar16, (u32)*(u8 *)puVar14);
                             handle->iq_sub.IQ_SIIR.data[iVar15] = (MS_U8)MVar5;
                         }
                     }
@@ -6864,7 +6864,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                     }
                     else
                     {
-                        MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                        MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                         handle->iq_sub.IQ_PFC.data[iVar15] = (MS_U8)MVar5;
                     }
                 }
@@ -6951,7 +6951,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                         }
                         else
                         {
-                            MVar5 = IQ_para_interS(0,*pIVar10,MVar17,MVar18,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                            MVar5 = IQ_para_interS(0,*pIVar10,MVar17,MVar18,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                             handle->iq_sub.IQ_GNR.data[iVar15] = (MS_U8)MVar5;
                         }
                     }
@@ -7036,7 +7036,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                         }
                         else
                         {
-                            MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                            MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                             handle->iq_sub.IQ_GNR.data[iVar15] = (MS_U8)MVar5;
                         }
                     }
@@ -7125,7 +7125,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                         }
                         else
                         {
-                            MVar5 = IQ_para_interS(0,*pIVar10,MVar17,MVar18,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                            MVar5 = IQ_para_interS(0,*pIVar10,MVar17,MVar18,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                             handle->iq_sub.IQ_ADJUV.data[iVar15] = (MS_U8)MVar5;
                         }
                     }
@@ -7211,7 +7211,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                         }
                         else
                         {
-                            MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                            MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                             handle->iq_sub.IQ_ADJUV.data[iVar15] = (MS_U8)MVar5;
                         }
                     }
@@ -7298,7 +7298,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                     }
                     else
                     {
-                        MVar5 = IQ_para_inter(0,*pIStack_54,MVar18,MVar17,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                        MVar5 = IQ_para_inter(0,*pIStack_54,MVar18,MVar17,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                         handle->iq_sub.IQ_YUVGAMA.data[iVar15] = (MS_U8)MVar5;
                     }
                 }
@@ -7382,7 +7382,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                         }
                         else
                         {
-                            MVar5 = IQ_para_interS(0,*local_58,MVar17,MVar18,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                            MVar5 = IQ_para_interS(0,*local_58,MVar17,MVar18,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                             handle->iq_sub.IQ_YCUVM10.data[iVar15] = (MS_U8)MVar5;
                         }
                     }
@@ -7468,7 +7468,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                         }
                         else
                         {
-                            MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                            MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                             handle->iq_sub.IQ_YCUVM10.data[iVar15] = (MS_U8)MVar5;
                         }
                     }
@@ -7600,7 +7600,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                         }
                         else
                         {
-                            MVar5 = IQ_para_interS(0,*pIVar10,MVar17,MVar18,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                            MVar5 = IQ_para_interS(0,*pIVar10,MVar17,MVar18,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                             handle->iq_sub.IQ_YEE1.data[iVar15] = (MS_U8)MVar5;
                         }
                     }
@@ -7685,7 +7685,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                         }
                         else
                         {
-                            MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                            MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                             handle->iq_sub.IQ_YEE1.data[iVar15] = (MS_U8)MVar5;
                         }
                     }
@@ -7864,7 +7864,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                     }
                     else
                     {
-                        MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)(u8)*puVar14, (u32)(u8)*puVar16);
+                        MVar5 = IQ_para_inter(0,*pIVar10,MVar18,MVar17,MVar24,(u32)*(u8 *)puVar14, (u32)*(u8 *)puVar16);
                         handle->iq_sub.IQ_DEFOG.data[iVar15] = (MS_U8)MVar5;
                     }
                 }
@@ -7950,7 +7950,7 @@ int hal_IQ_Set_ALL(iq_handle_t *handle, MS_U8 ip_ind, MS_U8 isoind, MS_U8 mod)
                     }
                     else
                     {
-                        MVar5 = IQ_para_inter(0,*pIVar10,MVar17,MVar18,MVar24,(u32)(u8)*puVar16, (u32)(u8)*puVar14);
+                        MVar5 = IQ_para_inter(0,*pIVar10,MVar17,MVar18,MVar24,(u32)*(u8 *)puVar16, (u32)*(u8 *)puVar14);
                         handle->iq_sub.IQ_DOBC.data[iVar15] = (MS_U8)MVar5;
                     }
                 }
@@ -8144,7 +8144,7 @@ int hal_DoIQPerFrame(iq_handle_t *handle)
                 }
                 else
                 {
-                    MVar2 = IQ_para_inter(0,*pIVar4,xin,xinL,xinR,(u32)(u8)*puVar9,(u32)(u8)*puVar11);
+                    MVar2 = IQ_para_inter(0,*pIVar4,xin,xinL,xinR,(u32)*(u8 *)puVar9,(u32)*(u8 *)puVar11);
                     handle->iq_sub.IQ_YCUVM10.data[iVar10] = (MS_U8)MVar2;
                 }
             }
