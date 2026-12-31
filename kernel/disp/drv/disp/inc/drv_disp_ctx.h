@@ -135,6 +135,7 @@ INTERFACE bool DrvDispCtxInit(void);
 INTERFACE bool DrvDispCtxDeInit(void);
 INTERFACE bool DrvDispCtxAllocate(DrvDispCtxAllocConfig_t *pAllocCfg, DrvDispCtxConfig_t **pCtx);
 INTERFACE bool DrvDispCtxFree(DrvDispCtxConfig_t *pCtx);
+INTERFACE bool DrvDispCtxIsLive(void *pCtx);
 INTERFACE bool DrvDispCtxIsAllFree(void);
 INTERFACE bool DrvDispCtxSetCurCtx(DrvDispCtxConfig_t *pCtx, u32 u32Idx);
 INTERFACE bool DrvDispCtxGetCurCtx(DrvDispCtxType_e enCtxType, u32 u32Idx, DrvDispCtxConfig_t **pCtx);
