@@ -476,15 +476,14 @@ static void _MI_SED_SetVencParam(_MI_SED_ChnRes_t *pstChnRes, MI_S32 targetChn, 
                 stRoi.stRect.u32Height = (vencChn_height - stRoi.stRect.u32Top) & ~63;
             }
         }
-        else
+        if (stRoi.stRect.u32Width == 0 || stRoi.stRect.u32Height == 0)
         {
             stRoi.bEnable = 0;
         }
         stRoi.bAbsQp = 0;
         stRoi.s32Qp = pstChnRes->stAttr.stTargetAttr.s32RltQp;
-        if (pstChnRes->stRect[i].u32Width == 0)
+        if (stRoi.bEnable == 0)
         {
-            stRoi.bEnable = 0;
             if ((*pu32RoiMask & (1 << i)) != 0)
             {
                 s32Ret = MI_VENC_SetRoiCfg(targetChn, &stRoi);
@@ -505,6 +504,9 @@ static void _MI_SED_SetVencParam(_MI_SED_ChnRes_t *pstChnRes, MI_S32 targetChn, 
             {
                 *pu32RoiMask |= 1 << i;
             }
+        }
+        if (pstChnRes->stRect[i].u32Width != 0)
+        {
             pstChnRes->u32RectCount = i + 1;
         }
     }
