@@ -58,7 +58,7 @@ static MI_WLAN_DEVICE_t gstWlanDev;
 static MI_WLAN_Status_e geWLanStatus = E_MI_WLAN_STATUS_NONE;
 static MI_S32 _s32WLanMutexId = -1;
 static MI_WLAN_APInfo_t _stAPInfo[64];
-static pthread_mutex_t devlock;
+static pthread_mutex_t devlock = PTHREAD_MUTEX_INITIALIZER;
 
 static void _MI_WLAN_UnLock(void)
 {
@@ -323,27 +323,26 @@ MI_S32 MI_WLAN_Init(MI_WLAN_InitParams_t *pstInitParams)
 
     if (pstInitParams == NULL)
     {
-        _MI_WLAN_UnLock();
         WLAN_ERR(538, "param is Null!\n");
         return MI_WLAN_ERR_ILLEGAL_PARAM;
     }
+    _MI_WLAN_Lock();
     if (~geWLanStatus & E_MI_WLAN_STATUS_NONE)
     {
+        _MI_WLAN_UnLock();
         WLAN_ERR(541, "Exit fail %u\n", MI_WLAN_ERR_FAIL);
         return MI_WLAN_ERR_FAIL;
     }
     if ((geWLanStatus & E_MI_WLAN_STATUS_INITED) != 0)
     {
+        _MI_WLAN_UnLock();
         WLAN_ERR(547, "Exit fail %u\n", MI_WLAN_ERR_MOD_INITED);
         return MI_WLAN_ERR_MOD_INITED;
     }
-    pthread_mutex_init(&devlock, NULL);
-    _MI_WLAN_Lock();
     ret = _MI_WLAN_Init(pstInitParams);
     if (ret != MI_SUCCESS)
     {
         _MI_WLAN_UnLock();
-        pthread_mutex_destroy(&devlock);
         WLAN_ERR(559, "exit fail %u\n", ret);
         return ret;
     }
@@ -371,7 +370,7 @@ MI_S32 MI_WLAN_DeInit(void)
         return ret;
     }
     geWLanStatus &= ~E_MI_WLAN_STATUS_INITED;
-    pthread_mutex_destroy(&devlock);
+    _MI_WLAN_UnLock();
     return 0;
 }
 
