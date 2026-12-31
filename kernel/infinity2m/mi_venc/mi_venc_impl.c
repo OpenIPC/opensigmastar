@@ -76,6 +76,7 @@
 #define MI_VENC_W_ALIGN(IsYUYV, u32BuffAlign) ((IsYUYV) ? (((u32BuffAlign) >> 24) & 0xFF) : (((u32BuffAlign) >> 8) & 0xFF))
 #define MI_VENC_H_ALIGN(IsYUYV, u32BuffAlign) ((IsYUYV) ? (((u32BuffAlign) >> 16) & 0xFF) : ((u32BuffAlign) & 0xFF))
 #define VENC_MAX_CHN_NUM (16)
+#define VENC_FRM_LOST_WIN_MAX (32)
 #define MI_VENC_MAX_USER_DATA_LEN (1024)
 #define MAX_ROI_AREA (16)
 
@@ -209,7 +210,7 @@ struct MI_VENC_ChnRes_s
         MI_U32 u32GopIBytes;
         MI_U32 u32LastGopBytes;
         MI_U8 u8AbortCnt;
-        MI_U32 u32FrmBytes[32];
+        MI_U32 u32FrmBytes[VENC_FRM_LOST_WIN_MAX];
         MI_U32 u32WindowBytes;
         MI_U16 u16Idx;
         MI_S16 s16DropGap;
@@ -615,6 +616,19 @@ module_param(discard_max_cnt, int, 0644);
 
 int frm_lost_win = 6;
 module_param(frm_lost_win, int, 0644);
+
+static int _MI_VENC_GetFrmLostWin(void)
+{
+    int win = READ_ONCE(frm_lost_win);
+
+    if (win < 1 || win > VENC_FRM_LOST_WIN_MAX)
+    {
+        win = win < 1 ? 1 : VENC_FRM_LOST_WIN_MAX;
+        DBG_ERR(2663, "frm_lost_win must be 1 to %d\n", VENC_FRM_LOST_WIN_MAX);
+        frm_lost_win = win;
+    }
+    return win;
+}
 
 char mock_in[64];
 module_param_string(mock_in, mock_in, sizeof(mock_in), 0644);
@@ -2697,7 +2711,7 @@ static inline MI_S32 _MI_VENC_IsFrameLost(MI_VENC_ChnRes_t *pstChnRes, MHAL_VENC
 
                 u32CurFrameBytes = (pstChnRes->stFLCtx.u32WindowBytes + pstEncResult->u32OutputBufUsed
                                     - pstChnRes->stFLCtx.u32FrmBytes[pstChnRes->stFLCtx.u16Idx])
-                                   / frm_lost_win;
+                                   / _MI_VENC_GetFrmLostWin();
                 if (u32CurFrameBytes > u32FrmThr)
                 {
                     pstChnRes->stFLCtx.s16DropGap = pstChnRes->stFrameLost.u32EncFrmGaps - 1;
@@ -2708,12 +2722,7 @@ static inline MI_S32 _MI_VENC_IsFrameLost(MI_VENC_ChnRes_t *pstChnRes, MHAL_VENC
                     pstChnRes->stFLCtx.u32WindowBytes -= pstChnRes->stFLCtx.u32FrmBytes[pstChnRes->stFLCtx.u16Idx];
                     pstChnRes->stFLCtx.u32FrmBytes[pstChnRes->stFLCtx.u16Idx] = 0;
                     pstChnRes->stFLCtx.u16Idx++;
-                    if (frm_lost_win == 0)
-                    {
-                        DBG_ERR(2663, "frm_lost_win must > 0\n");
-                        frm_lost_win = 1;
-                    }
-                    if (pstChnRes->stFLCtx.u16Idx >= frm_lost_win)
+                    if (pstChnRes->stFLCtx.u16Idx >= _MI_VENC_GetFrmLostWin())
                     {
                         pstChnRes->stFLCtx.u16Idx = 0;
                     }
@@ -2789,12 +2798,7 @@ static inline MI_S32 _MI_VENC_IsFrameLost(MI_VENC_ChnRes_t *pstChnRes, MHAL_VENC
                                                 - pstChnRes->stFLCtx.u32FrmBytes[pstChnRes->stFLCtx.u16Idx];
             pstChnRes->stFLCtx.u32FrmBytes[pstChnRes->stFLCtx.u16Idx] = pstEncResult->u32OutputBufUsed;
             pstChnRes->stFLCtx.u16Idx++;
-            if (frm_lost_win == 0)
-            {
-                DBG_ERR(2749, "frm_lost_win must > 0\n");
-                frm_lost_win = 1;
-            }
-            if (pstChnRes->stFLCtx.u16Idx >= frm_lost_win)
+            if (pstChnRes->stFLCtx.u16Idx >= _MI_VENC_GetFrmLostWin())
             {
                 pstChnRes->stFLCtx.u16Idx = 0;
             }
@@ -5455,14 +5459,21 @@ static MI_S32 _MI_VENC_ProcDbgGetStream(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32
 static MI_S32 _MI_VENC_ProcEnableRunSh(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     MI_S32 s32Ret = MI_SUCCESS;
+    MI_S32 s32Enable = _stDbgFsInfo[u32DevId].s32EnableRunShellScriptWhenHang;
 
-    if (_MI_VENC_IsHelp(argv[1]))
+    if (argc < 2 || _MI_VENC_IsHelp(argv[1]))
     {
         handle.OnPrintOut(handle, "\nEnable to run shell scripts when hang\nparam: run_sh $is_enable $sh_path\nFor example:\nenable:echo run_sh 1 /mnt/dump_mhal_venc_status_hook.sh > /proc/mi_modules/mi_venc/mi_venc0\ndisable:echo run_sh 0 /mnt/dump_mhal_venc_status_hook.sh > /proc/mi_modules/mi_venc/mi_venc0\n");
         return s32Ret;
     }
 
-    sscanf((char *)argv[1], "%d", &_stDbgFsInfo[u32DevId].s32EnableRunShellScriptWhenHang);
+    sscanf((char *)argv[1], "%d", &s32Enable);
+    if (s32Enable && argc < 3)
+    {
+        handle.OnPrintOut(handle, "[ERROR] dev:%d argc:%d, no script given\n", u32DevId, argc);
+        return MI_ERR_VENC_ILLEGAL_PARAM;
+    }
+    _stDbgFsInfo[u32DevId].s32EnableRunShellScriptWhenHang = s32Enable;
     DBG_WRN(5978, "s32EnableRunShellScriptWhenHang[%u]\n", _stDbgFsInfo[u32DevId].s32EnableRunShellScriptWhenHang);
 
     if (_stDbgFsInfo[u32DevId].s32EnableRunShellScriptWhenHang)
@@ -5480,7 +5491,7 @@ static inline MI_S32 _MI_VENC_ProcEnableRecover(MI_SYS_DEBUG_HANDLE_t handle, MI
     MI_S32 s32Ret = MI_SUCCESS;
     MI_S32 s32Value = 0;
 
-    if (_MI_VENC_IsHelp(argv[1]))
+    if (argc < 2 || _MI_VENC_IsHelp(argv[1]))
     {
         handle.OnPrintOut(handle, "\nEnable to recover when hang\nparam: en_recover $is_enable\nFor example:\nenable:echo en_recover 1 > /proc/mi_modules/mi_venc/mi_venc0\ndisable:echo en_recover 0 > /proc/mi_modules/mi_venc/mi_venc0\nshow:echo en_recover 2 > /proc/mi_modules/mi_venc/mi_venc0\n");
         return s32Ret;
@@ -9880,9 +9891,10 @@ MI_S32 MI_VENC_IMPL_SetFrameLostStrategy(MI_VENC_CHN VeChn, MI_VENC_ParamFrameLo
     pstChnRes->stFLCtx.u32IFrmThr = 0xFFFFFFFF;
     {
         int i;
-        MI_U32 u32MaxBytes = 0xFFFFFFFF / (frm_lost_win * 2);
+        int win = _MI_VENC_GetFrmLostWin();
+        MI_U32 u32MaxBytes = 0xFFFFFFFF / (win * 2);
 
-        for (i = 0; i < frm_lost_win; i++)
+        for (i = 0; i < win; i++)
         {
             pstChnRes->stFLCtx.u32FrmBytes[i] = u32MaxBytes;
             pstChnRes->stFLCtx.u32WindowBytes += u32MaxBytes;
