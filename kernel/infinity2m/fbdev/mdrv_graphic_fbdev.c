@@ -1758,6 +1758,8 @@ static int sstar_fb_mmap(struct fb_info *pinfo, struct vm_area_struct *vma)
         return -ENOTTY;
     }
     size = vma->vm_end - vma->vm_start;
+    if (size > PAGE_ALIGN(pinfo->fix.smem_len))
+        return -EINVAL;
     par = (HwLayerInfo_t *)pinfo->par;
     emiuSel = par->eMiuSel;
     if (emiuSel == E_DRV_FB_GOP_SEL_MIU0)
