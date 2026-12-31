@@ -12,8 +12,8 @@ IFORD_INC := $(CURDIR)/../include/iford
 IFORD_KERNEL := $(addprefix $(CURDIR)/../kernel/,ifado infinity6c)
 iford_interface = $(if $(filter $(1),$(IFORD_IFLIEGEN)),$(CURDIR)/../kernel/ifliegen/interface,$(IFORD_KERNEL:%=%/interface))
 
-IFORD_AUDIO := $(patsubst %,lib%_LINUX,ANR AGC SRC AEC APC SSL_2MIC SSL_4MIC BF_2MIC BF_4MIC VAD AED MIX EQ)
-IFORD_VISION :=
+IFORD_AUDIO := $(patsubst %,lib%_LINUX,AEC AED AGC ANR APC EQ SRC BF_2MIC BF_4MIC SSL_2MIC SSL_4MIC VAD MIX)
+IFORD_VISION := libMD_LINUX libOD_LINUX libVG_LINUX
 IFORD_LIBS := $(sort $(addprefix libmi_,common sys sensor vif isp scl rgn venc ai ao shadow ipu ive iqserver disp fb vdisp vdf dummy) \
 	libcus3a libispalgo libfbc_decode libcam_os_wrapper libcam_fs_wrapper $(IFORD_AUDIO) $(IFORD_VISION) libg711 libg726)
 
@@ -63,6 +63,8 @@ $(foreach l,$(IFORD_AUDIO) $(IFORD_VISION) libg711 libg726,$(eval IFORD_CFLAGS_$
 $(foreach l,$(IFORD_AUDIO) libOD_LINUX,$(eval IFORD_LIBS_$(l) := -lm))
 $(foreach f,SSL BF,$(foreach n,2 4,$(eval IFORD_CFLAGS_lib$(f)_$(n)MIC_LINUX += -D$(f)_MICS=$(n))))
 $(foreach l,MD OD VG,$(eval IFORD_CFLAGS_lib$(l)_LINUX += -include $(shell echo $(l) | tr A-Z a-z)_internal.h))
+$(foreach l,$(IFORD_VISION),$(eval IFORD_CFLAGS_$(l) += -I$(IFORD)/libmi_ive))
+IFORD_WITHOUT_libMD_LINUX := ive_add.c ive_ccl.c ive_soft.c
 $(foreach l,$(filter-out libAED_LINUX,$(IFORD_AUDIO)),$(eval IFORD_CFLAGS_$(l) += -include $(CURDIR)/ifliegen/libaudio_common/audio_log.h -I$(IFORD_BASE)/libANR_LINUX -I$(IFORD)/libcam_fs_wrapper))
 $(foreach l,$(filter-out libAED_LINUX libANR_LINUX libAPC_LINUX,$(IFORD_AUDIO)),$(eval IFORD_SRCS_$(l) += $(IFORD_BASE)/libANR_LINUX/cJSON.c))
 $(foreach n,2 4,$(eval IFORD_CFLAGS_libBF_$(n)MIC_LINUX += -Wa,--noexecstack))
