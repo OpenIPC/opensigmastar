@@ -510,7 +510,7 @@ static MI_S32 _MI_SED_BindYUVtoVDF(_MI_SED_ChnRes_t *pstChnRes)
     stDstChnPort.u32ChnId = pstChnRes->stAttr.stAlgoAttr.stIveObjDetectAlgo.u32VdfChn;
     stDstChnPort.u32DevId = 0;
     stDstChnPort.u32PortId = 0;
-    u32Framerate = (pstChnRes->stAttr.stInputAttr.u32FrameRateDen << 16) &
+    u32Framerate = (pstChnRes->stAttr.stInputAttr.u32FrameRateDen << 16) |
                    pstChnRes->stAttr.stInputAttr.u32FrameRateNum;
     s32Ret = MI_SYS_BindChnPort(&stSrcChnPort, &stDstChnPort, u32Framerate, u32Framerate);
     if (s32Ret != MI_SUCCESS)
