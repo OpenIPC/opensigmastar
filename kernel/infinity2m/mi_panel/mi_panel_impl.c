@@ -29,6 +29,7 @@ extern struct proc_dir_entry *MI_DEVICE_GetSelfDir(void);
 extern struct proc_dir_entry *MI_COMMON_RealGetSelfDir(struct proc_dir_entry *proc_dir_entry);
 
 static MI_PANEL_DevContex_t _gstPanelDevCtx;
+static MI_U8 *_gpu8MipiDsiCmdBuf;
 static struct idr gpio_idr;
 
 MhalPnlLinkType_e _MI_PANEL_ConvertToMhalLinkType(MI_PANEL_LinkType_e eLinkType)
@@ -451,6 +452,8 @@ MI_S32 MI_PANEL_IMPL_DeInit(void)
         DBG_ERR(521, "mi panel deinit failed\n");
         goto EXIT;
     }
+    kfree(_gpu8MipiDsiCmdBuf);
+    _gpu8MipiDsiCmdBuf = NULL;
     idr_for_each_entry(&gpio_idr, entry, id)
     {
         gpio_free(id);
@@ -597,6 +600,7 @@ MI_S32 MI_PANEL_IMPL_SetMipiDsiConfig(MI_PANEL_MipiDsiConfig_t *pstMipiDsiCfg)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_U8 *pu8CmdBuf = NULL;
+    MI_BOOL bSet;
     MhalPnlMipiDsiConfig_t stMhalPnlMipiDsiCfg;
 
     memset(&stMhalPnlMipiDsiCfg, 0, sizeof(MhalPnlMipiDsiConfig_t));
@@ -627,6 +631,7 @@ MI_S32 MI_PANEL_IMPL_SetMipiDsiConfig(MI_PANEL_MipiDsiConfig_t *pstMipiDsiCfg)
     stMhalPnlMipiDsiCfg.enLaneNum = pstMipiDsiCfg->enLaneNum == E_MI_PNL_MIPI_DSI_LANE_NONE ? E_MHAL_PNL_MIPI_DSI_LANE_NONE : pstMipiDsiCfg->enLaneNum == E_MI_PNL_MIPI_DSI_LANE_1 ? E_MHAL_PNL_MIPI_DSI_LANE_1 : pstMipiDsiCfg->enLaneNum == E_MI_PNL_MIPI_DSI_LANE_2 ? E_MHAL_PNL_MIPI_DSI_LANE_2 : pstMipiDsiCfg->enLaneNum == E_MI_PNL_MIPI_DSI_LANE_3 ? E_MHAL_PNL_MIPI_DSI_LANE_3 : E_MHAL_PNL_MIPI_DSI_LANE_4;
     stMhalPnlMipiDsiCfg.enFormat = pstMipiDsiCfg->enformat == E_MI_PNL_MIPI_DSI_RGB565 ? E_MHAL_PNL_MIPI_DSI_RGB565 : pstMipiDsiCfg->enformat == E_MI_PNL_MIPI_DSI_RGB666 ? E_MHAL_PNL_MIPI_DSI_RGB666 : pstMipiDsiCfg->enformat == E_MI_PNL_MIPI_DSI_LOOSELY_RGB666 ? E_MHAL_PNL_MIPI_DSI_LOOSELY_RGB666 : E_MHAL_PNL_MIPI_DSI_RGB888;
     stMhalPnlMipiDsiCfg.enCtrl = pstMipiDsiCfg->enCtrl == E_MI_PNL_MIPI_DSI_CMD_MODE ? E_MHAL_PNL_MIPI_DSI_CMD_MODE : pstMipiDsiCfg->enCtrl == E_MI_PNL_MIPI_DSI_SYNC_PULSE ? E_MHAL_PNL_MIPI_DSI_SYNC_PULSE : pstMipiDsiCfg->enCtrl == E_MI_PNL_MIPI_DSI_SYNC_EVENT ? E_MHAL_PNL_MIPI_DSI_SYNC_EVENT : E_MHAL_PNL_MIPI_DSI_BURST_MODE;
+    /* The HAL keeps the pointer, and _MI_PANEL_IMPL_CmdSetMipiDsiCfg uses it again. */
     pu8CmdBuf = memdup_user(pstMipiDsiCfg->pu8CmdBuf, pstMipiDsiCfg->u32CmdBufSize);
     if (!IS_ERR(pu8CmdBuf))
     {
@@ -650,14 +655,15 @@ MI_S32 MI_PANEL_IMPL_SetMipiDsiConfig(MI_PANEL_MipiDsiConfig_t *pstMipiDsiCfg)
     stMhalPnlMipiDsiCfg.u8PolCh3 = pstMipiDsiCfg->u8PolCh3;
     stMhalPnlMipiDsiCfg.u8PolCh4 = pstMipiDsiCfg->u8PolCh4;
     stMhalPnlMipiDsiCfg.enPacketType = pstMipiDsiCfg->ePacketType == E_MI_PNL_MIPI_DSI_PACKET_TYPE_GENERIC ? E_MHAL_PNL_MIPI_DSI_PACKET_TYPE_GENERIC : E_MHAL_PNL_MIPI_DSI_PACKET_TYPE_DCS;
-    if (!MhalPnlSetMipiDsiConfig(_gstPanelDevCtx.pHalCtx, &stMhalPnlMipiDsiCfg))
+    bSet = MhalPnlSetMipiDsiConfig(_gstPanelDevCtx.pHalCtx, &stMhalPnlMipiDsiCfg);
+    kfree(_gpu8MipiDsiCmdBuf);
+    _gpu8MipiDsiCmdBuf = pu8CmdBuf;
+    if (!bSet)
     {
         s32Ret = E_MI_ERR_FAILED;
         DBG_ERR(757, "mi panel set mipi dsi failed\n");
-        kfree(pu8CmdBuf);
         goto EXIT;
     }
-    kfree(pu8CmdBuf);
     memcpy(&_gstPanelDevCtx.stMipiDsiCfg, pstMipiDsiCfg, sizeof(MI_PANEL_MipiDsiConfig_t));
     _gstPanelDevCtx.bSetMipiDsiCfg = TRUE;
 EXIT:
