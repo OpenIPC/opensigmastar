@@ -313,7 +313,14 @@ void apc_agc_apply(struct apc_agc *agc, int16_t *samples)
         factor = change == -1 ? RAMP_LOWER : RAMP_RAISE;
         step   = divide_q16(change == -1 ? -RAMP_LOWER_STEP : RAMP_RAISE_STEP, to_q16(agc->init.point_number));
         for (i = 0; i < count; i++)
-            samples[i] = (int16_t)multiply_q16(samples[i], factor + i / agc->init.channel * step);
+        {
+            int value = multiply_q16(samples[i], factor + i / agc->init.channel * step);
+
+#ifndef SIGMASTAR_BUGS
+            value = value < INT16_MIN ? INT16_MIN : value > INT16_MAX ? INT16_MAX : value;
+#endif
+            samples[i] = (int16_t)value;
+        }
         agc->applied = agc->gain;
     }
     if (agc->gate_attenuation && agc->gated)
@@ -472,7 +479,7 @@ int IaaAgc_Run(AGC_HANDLE handle, short *samples)
     loud = loud_samples >= LOUD_COUNT;
     if (++agc->block < AGC_POINTS_MAX / (int)agc->init.point_number)
     {
-#ifdef SIGMASTAR_BUGS
+#ifdef AGC_LOUD_RESTART
         if (loud)
             agc->block = 0;
 #endif

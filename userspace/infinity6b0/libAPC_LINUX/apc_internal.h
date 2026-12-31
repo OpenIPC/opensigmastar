@@ -13,6 +13,11 @@
 #define APC_VERSION_TIME 0x0000
 #define APC_MAGIC        0x30513057
 
+#ifdef SIGMASTAR_BUGS
+#define AGC_FIRST_BLOCK
+#define AGC_LOUD_RESTART
+#endif
+
 #define AGC_POINTS_MAX   APC_POINTS
 #define AGC_CHANNELS_MAX 2
 #define AGC_KNEES        5
@@ -71,7 +76,7 @@ struct apc_leveller
     unsigned int   samples;
 #ifndef AGC_HISTORY
     int            active;
-#ifdef SIGMASTAR_BUGS
+#ifdef AGC_FIRST_BLOCK
     int            block;
 #endif
     int16_t        history[APC_CHANNELS][2 * AGC_POINTS_MAX];
