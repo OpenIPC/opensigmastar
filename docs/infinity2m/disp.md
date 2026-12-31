@@ -94,6 +94,24 @@ kept, see below.
 |---|---|---|---|
 | `MI_PANEL_IMPL_SetMipiDsiConfig` | The same `memdup_user` mistake; a failed copy returned success | bad command buffer address | QEMU: crashed, an error now |
 | the same | The copy of the panel's commands was freed while the panel HAL kept its address | `echo setmipidsi hpw 12` after it | QEMU, register trace: other memory of the kernel was sent to the panel, now the commands |
+| `MI_PANEL_IMPL_Init` | When it failed it had already cleared the module's state: every program that used the panel lost it, their calls and `DeInit` failed from then on | a third `MI_PANEL_Init` while two are in use | QEMU: the first program's calls failed, now they go on |
+| the same | A program that ended without `MI_PANEL_DeInit` left its instance behind. The panel HAL has two, so after two such programs every `Init` failed until the modules were loaded again | program killed or ended without `DeInit` | QEMU: 300 random kills, then `Init` failed; now it works. See below |
+
+What happens to the panel when a program ends without `MI_PANEL_DeInit`:
+
+- `mi_disp` takes its device down when the last program closes it. `mi_panel`
+  does not: destroying the instance gives back the panel's clocks, and the
+  picture would go. It only notes that nobody is left. The panel's state stays,
+  so a program can still set it without an `Init`, as before.
+- The next `Init` takes the instance over and writes no register. An instance
+  that is left over beside it is given back, and the GPIOs are free for
+  `MI_PANEL_GPIO_Init`. An `Init` for another link type builds the instance anew.
+- While any program has the device open nothing changes, whoever ends: as with
+  SigmaStar's module a second `Init` succeeds and a third one fails. A helper
+  that inherited the open device from its parent counts as a user.
+- In QEMU (LCD output, register trace) the kill wrote no register of the panel
+  or its clocks, and the screen was the same before, after, and at the end of
+  all restarts.
 
 `fbdev`:
 
@@ -154,6 +172,8 @@ checks for empty entries, see [sys.md](sys.md).
 - `GPIO_Init` does not free the pins when it fails, does not check `kmalloc` and
   starts a new `idr` at each call. `SetGpioStatus` never records the direction.
 - `GetPanelParam` leaves out the PWM fields.
+- With two `Init` in use all calls go to the later instance, and the first
+  `DeInit` takes it away from both programs.
 
 `fbdev`, because the fix would change pictures or return values:
 
