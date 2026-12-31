@@ -369,7 +369,7 @@ MI_S32 MI_WLAN_DeInit(void)
         WLAN_ERR(584, "exit fail %u\n", ret);
         return ret;
     }
-    geWLanStatus &= ~E_MI_WLAN_STATUS_INITED;
+    geWLanStatus = E_MI_WLAN_STATUS_NONE;
     _MI_WLAN_UnLock();
     return 0;
 }
