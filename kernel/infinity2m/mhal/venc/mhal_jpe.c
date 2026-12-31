@@ -815,11 +815,19 @@ MS_S32 MHAL_JPE_EncodeOneFrame(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_InOutBuf_t
 
         nRet = _JpeCtxIoctlInit(mctx, &tJpeCfg);
         if (nRet != JPE_IOC_RET_SUCCESS)
+        {
             VEN_ERR("_JpeCtxIoctlInit Fail , err %d\n", nRet);
+            eError = E_MHAL_ERR_ILLEGAL_PARAM;
+            goto EXIT;
+        }
 
         nRet = JpeCtxEncFireAndReturn(mctx);
         if (nRet != JPE_IOC_RET_SUCCESS)
+        {
             VEN_ERR("JpeCtxEncFireAndReturn Fail , err %d\n", nRet);
+            eError = E_MHAL_ERR_ILLEGAL_PARAM;
+            goto EXIT;
+        }
 
         CamOsGetMonotonicTime(&timer);
         mctx->rc_stat[0].total_fire_time += _JpeTimespecDiffNs(&mctx->p_device->encode_start_time, &timer);
@@ -828,6 +836,7 @@ MS_S32 MHAL_JPE_EncodeOneFrame(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_InOutBuf_t
     else
         eError = E_MHAL_ERR_NULL_PTR;
 
+EXIT:
     mctx->p_device->u_fireoutcnt++;
 
     return eError;
@@ -863,6 +872,7 @@ MS_S32 MHAL_JPE_EncodeFrameDone(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_EncResult
             pstEncRet->u32OutputBufUsed = 0;
             pstEncRet->stFrameInfo.u32HeaderSize = 0;
             VEN_WRN("JpeCtxEncPostProc Fail , %d\n", nRet);
+            eError = (mctx->tEncOutBuf.eState == CODEC_STATE_OUTBUF_FULL) ? E_MHAL_ERR_BUF_FULL : E_MHAL_ERR_ILLEGAL_PARAM;
             goto EXIT;
         }
         pstEncRet->u32OutputBufUsed = tStreamInfo.nOutputSize;
