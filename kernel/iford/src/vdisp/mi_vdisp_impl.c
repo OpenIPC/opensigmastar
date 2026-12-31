@@ -441,6 +441,7 @@ MI_U16 MI_VDISP_IMPL_VdispFillBufNotReady(MI_COMMON_RgnsubHandle_t *pHandle, MI_
     RECT rect;
     CLIPRGN rgnM;
     CLIPRGN rgnD;
+    PCLIPRECT pRect;
 
     rect.left = mi_common_RgnsubIsEmptyClipRgn(dirtyRGN);
     if (rect.left == 0)
@@ -453,8 +454,8 @@ MI_U16 MI_VDISP_IMPL_VdispFillBufNotReady(MI_COMMON_RgnsubHandle_t *pHandle, MI_
         mi_common_RgnsubAddClipRect(pHandle,&rgnM,&rect);
         mi_common_RgnsubSubtractRgn(pHandle,&rgnD,&rgnM,dirtyRGN);
         MVar1 = 0;
-        for (; rgnD.head != (PCLIPRECT)0x0; rgnD.head = (rgnD.head)->next)
-            MVar1 = MI_VDISP_BLIT_VdispBlitFill(buf,&(rgnD.head)->rc,u32ColorVal);
+        for (pRect = rgnD.head; pRect != NULL; pRect = pRect->next)
+            MVar1 = MI_VDISP_BLIT_VdispBlitFill(buf,&pRect->rc,u32ColorVal);
         mi_common_RgnsubEmptyClipRgn(pHandle,&rgnD);
         mi_common_RgnsubEmptyClipRgn(pHandle,&rgnM);
     }
@@ -1653,7 +1654,7 @@ mi_sys_TaskStatus_e MI_VDISP_IMPL_VdispEnqueueInputTask(struct MHAL_CMDQ_CmdqInt
                         {
                             iVar4 = device - _vdisp_module.dev;
                             uVar1 = pstInputTask->u16ChnId;
-                            MI_VDISP_IMPL_VdispRgnAddRect(g_rgnsubHandle + iVar4 * -0x15348205,&psVar7->dirtyRGN, device->astInputChnRes[uVar1].pstInputChnAttr.u32OutX, device->astInputChnRes[uVar1].pstInputChnAttr.u32OutY, device->astInputChnRes[uVar1].pstInputChnAttr.u32OutWidth, device->astInputChnRes[uVar1].pstInputChnAttr.u32OutHeight);
+                            MI_VDISP_IMPL_VdispRgnAddRect(g_rgnsubHandle + iVar4,&psVar7->dirtyRGN, device->astInputChnRes[uVar1].pstInputChnAttr.u32OutX, device->astInputChnRes[uVar1].pstInputChnAttr.u32OutY, device->astInputChnRes[uVar1].pstInputChnAttr.u32OutWidth, device->astInputChnRes[uVar1].pstInputChnAttr.u32OutHeight);
                             if (psVar7->dirtyChnMap == 0)
                             {
                                 g_mi_sys_internal_apis.mi_sys_DisableTimer (device->devhandle,g_timer[iVar4].sysHwTimerInputTaskHandle) ;
