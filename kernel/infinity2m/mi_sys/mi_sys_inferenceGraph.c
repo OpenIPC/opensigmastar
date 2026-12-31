@@ -597,6 +597,24 @@ static MI_BOOL _MI_SYS_IMPL_IsNewBindAsync(MI_SYS_InputPort_t *pstInputPort)
         && (pstDevPass->u32InputPortNum != 1 || pstDevPass->stPassOpsInfo.reject_cmdq);
 }
 
+/* only the newest frame waits for the pass, older ones would keep the buffers of the sender */
+static void _MI_SYS_IMPL_KeepNewestInputBuf(MI_SYS_InputPort_t *pstInputPort)
+{
+    MI_SYS_DevPass_t *pstDevPass = pstInputPort->pstDevPass;
+    MI_SYS_BufRef_t *pstBufRef, *pstBufTmp;
+
+    CamOsTsemDown(&pstDevPass->input_workingqueue_semlock);
+    CAM_OS_LIST_FOR_EACH_ENTRY_SAFE(pstBufRef, pstBufTmp, &pstInputPort->cur_working_input_queue, list_in_port)
+    {
+        if (&pstBufTmp->list_in_port == &pstInputPort->cur_working_input_queue)
+            break;
+        CAM_OS_LIST_DEL(&pstBufRef->list_in_port);
+        CAM_OS_LIST_DEL(&pstBufRef->list_in_pass);
+        mi_sys_release_bufref(pstBufRef);
+    }
+    CamOsTsemUp(&pstDevPass->input_workingqueue_semlock);
+}
+
 static MI_S32 _MI_SYS_IMPL_SWDMAPinonBind_ProcFunc(MI_SYS_OutputPort_t *pstCurOutputPort, MI_SYS_InputPort_t *psNextInputPort,
                                                    void *private_data, MI_BOOL bInnerBind)
 {
@@ -622,6 +640,10 @@ static MI_S32 _MI_SYS_IMPL_SWDMAPinonBind_ProcFunc(MI_SYS_OutputPort_t *pstCurOu
         }
 
         _MI_SYS_IMPL_OutputTaskDispatch_Func(pstCurOutputPort, psNextInputPort, private_data, bInnerBind);
+        if (psNextInputPort->stInferDAGInfo.eInferType == INFER_NONE)
+        {
+            _MI_SYS_IMPL_KeepNewestInputBuf(psNextInputPort);
+        }
 
         pstDevPass = psNextInputPort->pstDevPass;
 
