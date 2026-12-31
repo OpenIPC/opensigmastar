@@ -81,6 +81,10 @@ camera without modules first.
   same data as SigmaStar's modules; the sensor through VIF and VPE to three streams,
   sound in and out, and Majestic at 30 frames per second for 30 seconds
   without a decoder error.
+- **The libraries on the same camera**, together with our modules: encoding, picture
+  conversion and memory give the same data as SigmaStar's; the sensor with three
+  streams, sound in and out work; the detection and sound libraries give the same
+  results as in QEMU.
 - **In QEMU** (SSC337): the same tests with our modules and our libraries together.
 - **The detection and sound libraries in QEMU**, next to those of the SDK, with a
   program doing the work of the image engine, which QEMU does not have. Motion,
@@ -90,7 +94,9 @@ camera without modules first.
 
 ## Not verified
 
-- the libraries on a camera
+- on a camera: `libmi_iqserver` and the libraries that these tests do not use
+  (`libmi_disp`, `libmi_ipu`, `libmi_ldc`, `libmi_panel`, `libmi_shadow`, `libmi_vdf` and
+  others)
 - SSC333DE, SSC335DE and SSC337DE cameras, and other sensors
 - JPEG straight from the scaler through internal memory, lens correction, and
   regions on a camera
