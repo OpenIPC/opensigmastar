@@ -525,6 +525,7 @@ MI_S32 MI_GFX_IMPL_PendingDone(MI_U16 u16TargetFence)
 MI_S32 MI_GFX_IMPL_WaitAllDone(MI_BOOL bWaitAllDone, MI_U16 u16TargetFence, struct mutex *pstMutex)
 {
     MI_U16 u16TagId;
+    MI_BOOL bDone = FALSE;
 
     MI_GFX_CHECK_INIT(633);
 
@@ -533,10 +534,15 @@ MI_S32 MI_GFX_IMPL_WaitAllDone(MI_BOOL bWaitAllDone, MI_U16 u16TargetFence, stru
     else
         u16TagId = u16TargetFence;
 
-    if (supportGE_Int)
-        MI_GFX_WAIT_TIMEOUT(g_ge_isr_wait_queue, MApi_GE_TagIsFinish(u16TagId), MI_GFX_WAIT_DONE_TIMEOUT_MS);
-    else
+    if (!supportGE_Int)
+    {
         MApi_GFX_WaitForTAGID(u16TagId);
+        return MI_SUCCESS;
+    }
+
+    MI_GFX_WAIT_TIMEOUT(g_ge_isr_wait_queue, (bDone = MApi_GE_TagIsFinish(u16TagId)), MI_GFX_WAIT_DONE_TIMEOUT_MS);
+    if (!bDone && !MApi_GE_TagIsFinish(u16TagId))
+        return MI_ERR_GFX_DEV_BUSY;
 
     return MI_SUCCESS;
 }
