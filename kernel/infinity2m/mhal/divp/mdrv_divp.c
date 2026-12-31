@@ -728,6 +728,7 @@ MS_S32 MHAL_DIVP_CreateInstance(MHAL_DIVP_DeviceId_e eDevId, MS_U16 u16MaxWidth,
             pDivpInst->u8ChannelId++;
         } while (pDivpInst->u8ChannelId < DIVP_MAX_CHANNEL);
         CamOsPrintf("\x1b[1;31m[%s] Open too many channels!!!!\n\x1b[0m", __FUNCTION__);
+        dev->u8NumOpening--;
         CamOsMemRelease(pDivpInst);
         return -1;
     }
@@ -911,6 +912,11 @@ MS_S32 MHAL_DIVP_CleanFrameDoneIsr(void)
 
 MS_S32 MHAL_DIVP_WaitCmdQFrameDone(MHAL_CMDQ_CmdqInterface_t *pstCmdQInfo, MHAL_CMDQ_EventId_e eEventId)
 {
+    if (!pstCmdQInfo)
+    {
+        CamOsPrintf("\x1b[1;31m[%s] no CmdQ\n\x1b[0m", __FUNCTION__);
+        return -1;
+    }
     if (eEventId == E_MHAL_CMDQEVE_DIP_TRIG)
     {
         pstCmdQInfo->MHAL_CMDQ_CmdqAddWaitEventCmd(pstCmdQInfo, eEventId);
