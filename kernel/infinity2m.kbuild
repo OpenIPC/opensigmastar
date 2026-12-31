@@ -186,7 +186,10 @@ RGN_OBJS := \
 	$(RGN)/hal/infinity2m/src/hal_rgn_common.o
 $(call per-object-cflags,$(RGN_OBJS),$(RGN_CFLAGS))
 
-MHAL_SRC_OBJS := $(DISP_OBJS) $(PNL_OBJS) $(RGN_OBJS)
+I2M_MHAL_EXPORT := -include $(src)/$(MHAL_GLUE)/no_export.h
+include $(src)/infinity2m/mhal/aio/build.kbuild
+
+MHAL_SRC_OBJS := $(DISP_OBJS) $(PNL_OBJS) $(RGN_OBJS) $(I2M_MHAL_AIO_OBJS)
 
 obj-m += $(PREFIX)mhal.o
 $(PREFIX)mhal-y := obj/infinity2m/mhal-open.o $(MHAL_SRC_OBJS) \
