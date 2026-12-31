@@ -3,7 +3,11 @@
 
 #include "bf_internal.h"
 
+#ifdef BF_NO_VAD
+#define BF_EPSILON 1e-10f
+#else
 #define BF_EPSILON 1e-6f
+#endif
 
 struct parts
 {
@@ -73,9 +77,13 @@ static void correlate(float (*spectrum)[2], float (*out)[2])
     multiply(&column, &row, &product);
     im    = product.im[0] + 0.0f + product.im[3];
     re    = product.re[0] + 0.0f + product.re[3];
+#ifdef BF_NO_VAD
+    scale = re * re - im * im + BF_EPSILON;
+#else
     scale = im * im + re * re;
     if (scale == 0.0f)
         scale = BF_EPSILON;
+#endif
     for (i = 0; i < BF_ENTRIES; i++)
     {
         out[i][0] = (product.im[i] * im + product.re[i] * re) / scale;
@@ -83,6 +91,17 @@ static void correlate(float (*spectrum)[2], float (*out)[2])
     }
 }
 
+#ifdef BF_NO_VAD
+static void add_covariance(struct bf_object *bf, float *average, const float *current)
+{
+    float count = (float)bf->covariance_count, keep = (count - 1.0f) / count;
+    int   i;
+
+    for (i = 0; i < 2 * BF_ENTRIES; i++)
+        average[i] = bf->noise_estimation ? current[i] / count + keep * average[i]
+                                          : (float)((double)average[i] * 0.9 + (double)current[i] * 0.1);
+}
+#else
 static void add_covariance(struct bf_object *bf, float *average, float *oldest, const float *current)
 {
     int i;
@@ -100,10 +119,13 @@ static void add_covariance(struct bf_object *bf, float *average, float *oldest, 
         oldest[i] = current[i];
     }
 }
+#endif
 
 void bf_update_covariance(struct bf_object *bf)
 {
+#ifndef BF_NO_VAD
     unsigned int slot = bf->covariance_slot;
+#endif
     int          bin, i;
 
     for (bin = 0; bin < BF_BINS; bin++)
@@ -112,7 +134,11 @@ void bf_update_covariance(struct bf_object *bf)
         float *average = bf->covariance[bin][0];
 
         correlate(bf->spectrum[bin], current);
+#ifdef BF_NO_VAD
+        add_covariance(bf, average, current[0]);
+#else
         add_covariance(bf, average, bf->covariances[slot][bin][0], current[0]);
+#endif
         for (i = 0; i < 2; i++)
         {
             if (average[i] == 0.0f)
@@ -121,9 +147,11 @@ void bf_update_covariance(struct bf_object *bf)
                 average[2 * 3 + i] += BF_EPSILON;
         }
     }
+#ifndef BF_NO_VAD
     bf->covariance_slot++;
     if (!bf->covariance_full)
         bf->covariance_count++;
+#endif
 }
 
 void bf_update_weights(struct bf_object *bf)
