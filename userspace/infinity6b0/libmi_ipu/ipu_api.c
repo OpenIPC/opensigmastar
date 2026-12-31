@@ -504,6 +504,13 @@ static MI_S32 MI_IPU_CreateDeviceWrap(MI_IPU_DevAttr_t *pstDevAttr, SerializedRe
         }
         FWSize = s32Ret;
     }
+#ifdef IPU_API_2019
+    if (FWSize > 0x600000)
+    {
+        CamOsPrintf("firmware size(%u) is above the buffer size\n", FWSize);
+        return 9;
+    }
+#endif
     pstDev->stFW.u32FWSize = 0x600000;
     snprintf(pstDev->stFW.charURL, 128, "%s", pReadCtx);
     s32Ret = MI_SYS_MMA_Alloc(0, pstDev->stFW.u32FWSize, &pcharFWBufPhy);
