@@ -144,8 +144,7 @@ AEC_HANDLE IaaAec_Reset(char *working_buffer_address, AudioAecInit *aec_init)
     }
     if (check_init(aec_init))
         return NULL;
-    /* Not the rate asked for: SigmaStar's library does the same */
-    start(aec, aec_init, IAA_AEC_SAMPLE_RATE_16000);
+    start(aec, aec_init, aec_init->sample_rate);
     memset(aec->near[0], 0, sizeof(aec->near[0]));
     memset(aec->far[0], 0, sizeof(aec->far[0]));
     aec->clipped      = 0;
