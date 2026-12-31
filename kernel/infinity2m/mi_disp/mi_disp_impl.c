@@ -2752,7 +2752,7 @@ MI_S32 MI_DISP_IMPL_GetPubAttr(MI_DISP_DEV DispDev, MI_DISP_PubAttr_t *pstPubAtt
         int index = pstPubAttr->eIntfType;
 
         pstPubAttr->u32BgColor = pstDevRes->u32BgColor;
-        if (_MI_DISP_CheckInvaildIntfType(index) != MI_SUCCESS)
+        if (_MI_DISP_CheckInvaildIntfType(index) == MI_SUCCESS)
         {
             pstPubAttr->eIntfSync = pstDevRes->eDeviceTiming[index];
         }
