@@ -628,7 +628,7 @@ MI_S32 MI_PANEL_IMPL_SetMipiDsiConfig(MI_PANEL_MipiDsiConfig_t *pstMipiDsiCfg)
     stMhalPnlMipiDsiCfg.enFormat = pstMipiDsiCfg->enformat == E_MI_PNL_MIPI_DSI_RGB565 ? E_MHAL_PNL_MIPI_DSI_RGB565 : pstMipiDsiCfg->enformat == E_MI_PNL_MIPI_DSI_RGB666 ? E_MHAL_PNL_MIPI_DSI_RGB666 : pstMipiDsiCfg->enformat == E_MI_PNL_MIPI_DSI_LOOSELY_RGB666 ? E_MHAL_PNL_MIPI_DSI_LOOSELY_RGB666 : E_MHAL_PNL_MIPI_DSI_RGB888;
     stMhalPnlMipiDsiCfg.enCtrl = pstMipiDsiCfg->enCtrl == E_MI_PNL_MIPI_DSI_CMD_MODE ? E_MHAL_PNL_MIPI_DSI_CMD_MODE : pstMipiDsiCfg->enCtrl == E_MI_PNL_MIPI_DSI_SYNC_PULSE ? E_MHAL_PNL_MIPI_DSI_SYNC_PULSE : pstMipiDsiCfg->enCtrl == E_MI_PNL_MIPI_DSI_SYNC_EVENT ? E_MHAL_PNL_MIPI_DSI_SYNC_EVENT : E_MHAL_PNL_MIPI_DSI_BURST_MODE;
     pu8CmdBuf = memdup_user(pstMipiDsiCfg->pu8CmdBuf, pstMipiDsiCfg->u32CmdBufSize);
-    if (pu8CmdBuf)
+    if (!IS_ERR(pu8CmdBuf))
     {
         stMhalPnlMipiDsiCfg.pu8CmdBuf = pu8CmdBuf;
         stMhalPnlMipiDsiCfg.u32CmdBufSize = pstMipiDsiCfg->u32CmdBufSize;
@@ -636,6 +636,7 @@ MI_S32 MI_PANEL_IMPL_SetMipiDsiConfig(MI_PANEL_MipiDsiConfig_t *pstMipiDsiCfg)
     else
     {
         DBG_ERR(736, "copy cmdbuff from user failed\n");
+        s32Ret = E_MI_ERR_FAILED;
         goto EXIT;
     }
     stMhalPnlMipiDsiCfg.u8SyncCalibrate = pstMipiDsiCfg->u8SyncCalibrate;
