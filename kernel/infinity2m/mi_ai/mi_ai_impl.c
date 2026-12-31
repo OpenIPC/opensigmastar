@@ -113,6 +113,10 @@ static _MI_AI_DevInfo_t _gastAiDevInfo[MI_AI_MAX_DEV_NUM] = {
 static _MI_AI_DumpMhalChnInfo_t _gastAiDumpMhalChnInfo[MI_AI_MAX_DEV_NUM];
 static _MI_AI_DumpPcmInfo_t _gastAiDumpInfo[MI_AI_MAX_DEV_NUM];
 
+/* A timer sets itself again: stopping needs a flag, and a lock the timer function holds while it runs. */
+static DEFINE_SPINLOCK(ai_timer_lock);
+static bool ai_timer_run[MI_AI_MAX_DEV_NUM];
+
 struct proc_dir_entry *MI_COMMON_RealGetSelfDir(struct proc_dir_entry *);
 struct proc_dir_entry *MI_DEVICE_GetSelfDir(void);
 
@@ -1070,6 +1074,14 @@ static void mi_ai_timer_func(unsigned long data)
 
     mi_sys_GetCurPts(&u64CurTimeStamp);
     BUG_ON(!pstAiTimer);
+
+    spin_lock(&ai_timer_lock);
+    if (!ai_timer_run[(data - (unsigned long)_gastAiDevInfo) / sizeof(_gastAiDevInfo[0])])
+    {
+        spin_unlock(&ai_timer_lock);
+        return;
+    }
+
     pstAiTimerArray = (void *)(pstAiTimer - pstAiTimer->u32TimerId);
     BUG_ON(!pstAiTimerArray);
     pstDevInfo = container_of((_MI_AI_Timer_t(*)[3])pstAiTimerArray, _MI_AI_DevInfo_t, ai_fake_isr);
@@ -1093,6 +1105,7 @@ static void mi_ai_timer_func(unsigned long data)
         u32TmpMsecs = pstDevInfo->u64WakeUpNsecs / 1000000;
         CamOsTimerModify(&pstAiTimer->stAiTimer, u32TmpMsecs);
     }
+    spin_unlock(&ai_timer_lock);
 }
 
 static MI_S32 _MI_AI_DeinterleaveData(MI_SYS_BufInfo_t *pstOutputBufInfo, _MI_AI_DevInfo_t *pstAiDevInfo, MI_S32 s32ChnIdx)
@@ -2450,6 +2463,7 @@ static MI_S32 _MI_AI_IMPL_InitTimer(MI_AUDIO_DEV AiDevId)
 
     mi_sys_GetCurPts(&_gastAiDevInfo[AiDevId].u64TriggerPts);
     _gastAiDevInfo[AiDevId].totalTriggerTime = 0;
+    ai_timer_run[AiDevId] = true;
     for (u32i = 0; u32i < MI_AI_TIMER_NUM; u32i++)
     {
         _gastAiDevInfo[AiDevId].ai_fake_isr[u32i].u32TimerId   = u32i;
@@ -2466,10 +2480,13 @@ static MI_S32 _MI_AI_IMPL_DeinitTimer(MI_AUDIO_DEV AiDevId)
     MI_S32 s32Ret = MI_SUCCESS;
     MI_U32 u32i;
 
+    spin_lock_bh(&ai_timer_lock);
+    ai_timer_run[AiDevId] = false;
     for (u32i = 0; u32i < MI_AI_TIMER_NUM; u32i++)
     {
         CamOsTimerDelete(&_gastAiDevInfo[AiDevId].ai_fake_isr[u32i].stAiTimer);
     }
+    spin_unlock_bh(&ai_timer_lock);
 
     return s32Ret;
 }
@@ -2827,6 +2844,7 @@ DEINIT_TIMER:
 MI_S32 MI_AI_IMPL_Disable(MI_AUDIO_DEV AiDevId)
 {
     MI_S32 s32Ret = MI_SUCCESS;
+    MI_S32 s32FreeRet;
     MI_S32 s32ChanlIdx;
     MI_U32 u32ChnIdx;
 
@@ -2847,6 +2865,9 @@ MI_S32 MI_AI_IMPL_Disable(MI_AUDIO_DEV AiDevId)
         }
     }
 
+    /* First everything that uses the buffers and the device handle, then the buffers. */
+    _MI_AI_IMPL_DeinitTimer(AiDevId);
+
     CamOsMutexLock(&_gastAiDevInfo[AiDevId].stLock);
     s32Ret = _MI_AI_IMPL_DeinitMhal(AiDevId, TRUE);
     if (MI_SUCCESS == s32Ret)
@@ -2859,19 +2880,11 @@ MI_S32 MI_AI_IMPL_Disable(MI_AUDIO_DEV AiDevId)
     }
     CamOsMutexUnlock(&_gastAiDevInfo[AiDevId].stLock);
 
-    s32Ret = _MI_AI_IMPL_FreeDmaBuffer(AiDevId);
+    s32Ret = _MI_AI_DestroyDevice(AiDevId);
     if (MI_SUCCESS != s32Ret)
     {
-        DBG_ERR(4074, "Dev%d free dma buffer error.\n");
+        DBG_ERR(4113, "Dev%d destroy device error!!!\n");
     }
-
-    s32Ret = _MI_AI_IMPL_FreeTmpBuffer(AiDevId);
-    if (MI_SUCCESS != s32Ret)
-    {
-        DBG_ERR(4081, "Dev%d free tmp buffer error.\n");
-    }
-
-    _MI_AI_IMPL_DeinitTimer(AiDevId);
 
     if (_gastAiDumpInfo[AiDevId].bDumpEnable)
     {
@@ -2887,10 +2900,16 @@ MI_S32 MI_AI_IMPL_Disable(MI_AUDIO_DEV AiDevId)
         _gastAiDumpInfo[AiDevId].bDumpEnable  = FALSE;
     }
 
-    s32Ret = _MI_AI_DestroyDevice(AiDevId);
-    if (MI_SUCCESS != s32Ret)
+    s32FreeRet = _MI_AI_IMPL_FreeDmaBuffer(AiDevId);
+    if (MI_SUCCESS != s32FreeRet)
     {
-        DBG_ERR(4113, "Dev%d destroy device error!!!\n");
+        DBG_ERR(4074, "Dev%d free dma buffer error.\n");
+    }
+
+    s32FreeRet = _MI_AI_IMPL_FreeTmpBuffer(AiDevId);
+    if (MI_SUCCESS != s32FreeRet)
+    {
+        DBG_ERR(4081, "Dev%d free tmp buffer error.\n");
     }
 
     _gastAiDevInfo[AiDevId].bDevEnable      = FALSE;
