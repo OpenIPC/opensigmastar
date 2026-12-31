@@ -953,7 +953,8 @@ int Cus3A_ProcAeCtrl(u32 nCh, ISP_AE_CTRL_CMD cmd, void *param)
     pthread_mutex_lock(&gCus3AMutexLock);
     if (gCus3AChInfo[nCh].bAlgoInited[E_ALGO_TYPE_AE] && CUS3A_AE(nCh).ctrl)
     {
-        CUS3A_AE(nCh).ctrl(CUS3A_AE(nCh).pdata, cmd, param);
+        if (CUS3A_AE(nCh).ctrl(CUS3A_AE(nCh).pdata, cmd, param) < 0)
+            ret = -1;
     }
     else
     {
@@ -971,7 +972,8 @@ int Cus3A_ProcAwbCtrl(u32 nCh, ISP_AWB_CTRL_CMD cmd, void *param)
     pthread_mutex_lock(&gCus3AMutexLock);
     if (gCus3AChInfo[nCh].bAlgoInited[E_ALGO_TYPE_AWB] && CUS3A_AWB(nCh).ctrl)
     {
-        CUS3A_AWB(nCh).ctrl(CUS3A_AWB(nCh).pdata, cmd, param);
+        if (CUS3A_AWB(nCh).ctrl(CUS3A_AWB(nCh).pdata, cmd, param) < 0)
+            ret = -1;
     }
     else
     {
