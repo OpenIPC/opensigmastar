@@ -1066,13 +1066,12 @@ RetCode VPU_SWReset(Uint32 coreIdx, SWResetMode resetMode, void *pendingInst)
     CodecInst *pCodecInst = (CodecInst *)pendingInst;
     RetCode    ret = RETCODE_SUCCESS;
 
+    /* with the command queue a pending instance does not hold the lock */
+    EnterLock(coreIdx);
     if (pCodecInst) {
         if (pCodecInst->loggingEnable) {
             vdi_log(pCodecInst->coreIdx, (pCodecInst->productId == PRODUCT_ID_960 || pCodecInst->productId == PRODUCT_ID_980)?0x10:0x10000, 1);
         }
-    }
-    else {
-        EnterLock(coreIdx);
     }
 
     ret = ProductVpuReset(coreIdx, resetMode);
