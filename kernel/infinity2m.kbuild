@@ -15,7 +15,7 @@
 ifneq ($(KCOMPAT),)
 include $(src)/kcompat/kcompat.kbuild
 else
-I2M_BLOBS := mi_ao mi_gfx mi_divp mi_ai mi_ipu mi_venc
+I2M_BLOBS := mi_ao mi_gfx mi_divp mi_ai
 $(foreach m,$(I2M_BLOBS),$(eval obj-m += $(PREFIX)$(m).o) \
 	$(eval $(PREFIX)$(m)-y := obj/infinity2m/$(m).o init/infinity2m/$(m)_init.o))
 
@@ -187,4 +187,7 @@ include $(src)/infinity2m/mi_sys/build.kbuild
 include $(src)/infinity2m/mi_panel/build.kbuild
 include $(src)/infinity2m/fbdev/build.kbuild
 include $(src)/infinity2m/mi_disp/build.kbuild
+# modules from source
+include $(src)/infinity2m/mi_venc/build.kbuild
+include $(src)/infinity2m/mi_ipu/build.kbuild
 endif
