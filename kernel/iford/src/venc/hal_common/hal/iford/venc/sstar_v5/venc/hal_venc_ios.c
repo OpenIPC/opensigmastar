@@ -673,6 +673,8 @@ E_CODEC_RET HalVencIosAbortFrame(ST_HalVencIos *pstVencIos, uint8 u8AbortFrameId
             if (iVar2 == 50000)
             {
                 VenLogW("%s %d. abort frame, src %d\n","hal_venc_ios.c",0x58d,uVar1);
+                *(volatile u32 *)((int)pstVencIos->pEncGpCtrlBase + 0xdc);
+                *(volatile u32 *)((int)pstVencIos->pEncGpCtrlBase + 0xe0);
                 uVar1 = (*(volatile u32 *)((int)pstVencIos->pEncGpCtrlBase + 0xd4) & 0xffff) | *(volatile int *)((int)pstVencIos->pEncGpCtrlBase + 0xd8) << 0x10;
                 if (uVar1 != 0)
                     _HalVencIosResetMiu();

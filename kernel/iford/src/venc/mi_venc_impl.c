@@ -3080,7 +3080,8 @@ static MI_S32 _MI_VENC_IMPL_SetRoiCfgParam(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn,
         }
         if (pstChnRes->stChnAttr.stVeAttr.eType == E_MI_VENC_MODTYPE_H264E)
         {
-            if ((pstMiRoi->stRect.u32Left | pstMiRoi->stRect.u32Top | pstMiRoi->stRect.u32Width | pstMiRoi->stRect.u32Height) & 0xf)
+            if ((pstMiRoi->stRect.u32Top & 0xf) && (pstMiRoi->stRect.u32Left & 0xf) && (pstMiRoi->stRect.u32Width & 0xf)
+                && (pstMiRoi->stRect.u32Height & 0xf))
             {
                 DBG_ERR(0xd36, "dev%u chn%u all members in H.264 ROI Rect(x:%u, y:%u, w:%u, h:%u) must be 16-aligned\n", VeDev, VeChn,
                         pstMiRoi->stRect.u32Left, pstMiRoi->stRect.u32Top, pstMiRoi->stRect.u32Width, pstMiRoi->stRect.u32Height);
@@ -3089,7 +3090,8 @@ static MI_S32 _MI_VENC_IMPL_SetRoiCfgParam(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn,
         }
         else if (pstChnRes->stChnAttr.stVeAttr.eType == E_MI_VENC_MODTYPE_H265E)
         {
-            if ((pstMiRoi->stRect.u32Left | pstMiRoi->stRect.u32Top | pstMiRoi->stRect.u32Width | pstMiRoi->stRect.u32Height) & 0x1f)
+            if ((pstMiRoi->stRect.u32Top & 0x1f) && (pstMiRoi->stRect.u32Left & 0x1f) && (pstMiRoi->stRect.u32Width & 0x1f)
+                && (pstMiRoi->stRect.u32Height & 0x1f))
             {
                 DBG_ERR(0xd42, "dev%u chn%u all members in H.265 ROI Rect(x:%u, y:%u, w:%u, h:%u) must be 32-aligned\n", VeDev, VeChn,
                         pstMiRoi->stRect.u32Left, pstMiRoi->stRect.u32Top, pstMiRoi->stRect.u32Width, pstMiRoi->stRect.u32Height);

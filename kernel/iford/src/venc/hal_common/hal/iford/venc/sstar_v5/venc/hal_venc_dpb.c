@@ -358,7 +358,7 @@ static E_CODEC_RET _HalVencDpbGenShortTermRps(ST_HalSeqParam *pstSeqParam, ST_Ha
         }
         s8GopEntry++;
     }
-    if (pstSeqParam->stDeflickerSeqParam.u8SeqDeflickerEnable || pstSeqParam->stSadInfo.u8SADEnable)
+    if (pstSeqParam->stDeflickerSeqParam.u8SeqDeflickerEnable)
     {
         pstShortTerm                      = &pstRps->stDeflickerTerm;
         pstShortTerm->u8RefIdcNum         = 1;

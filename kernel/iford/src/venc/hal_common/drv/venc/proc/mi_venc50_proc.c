@@ -167,7 +167,7 @@ int _DrvVencProcShowDevInfo(PROC_PRINT pFunc, void *handle, void *pUsrData)
                         bVar1 = *(u8 *)((int)pvVar20 + 0xc4);
                         bVar2 = *(u8 *)((int)pvVar20 + 0xc5);
                         uVar24 = (((u64)(u32)((int)(uVar6 / 1000) % (int)(1000)) << 32) | (u32)((int)(uVar6 / 1000) / (int)(1000)));
-                        (*pFunc)(handle,"       IQP:%d-%d  PQP:%d-%d  QPdelta:%d  BitRate:%d.%03dM\n",(u32)bVar2, (u32)bVar1,(u32)*(u8 *)((int)pvVar20 + 199), (u32)*(u8 *)((int)pvVar20 + 0xc6),(int)*(char *)((int)pvVar20 + 200), uVar6 / 1000000,(int)(uVar24 >> 0x20),pcVar10,pcVar11,pcVar12,pcVar23,uVar18, ppcVar25,uVar4,uVar13);
+                        (*pFunc)(handle,"       IQP:%d-%d  PQP:%d-%d  QPdelta:%d  BitRate:%d.%03dM\n",(u32)bVar2, (u32)bVar1,(u32)*(u8 *)((int)pvVar20 + 199), (u32)*(u8 *)((int)pvVar20 + 0xc6),(int)*(s8 *)((int)pvVar20 + 200), uVar6 / 1000000,(int)(uVar24 >> 0x20),pcVar10,pcVar11,pcVar12,pcVar23,uVar18, ppcVar25,uVar4,uVar13);
                         break;
                     case 2:
                         uVar6 = (u32)*(u8 *)((int)pvVar20 + 0xda);
@@ -175,7 +175,7 @@ int _DrvVencProcShowDevInfo(PROC_PRINT pFunc, void *handle, void *pUsrData)
                         bVar1 = *(u8 *)((int)pvVar20 + 0xc4);
                         bVar2 = *(u8 *)((int)pvVar20 + 0xc5);
                         uVar24 = (((u64)(u32)((int)(uVar7 / 1000) % (int)(1000)) << 32) | (u32)((int)(uVar7 / 1000) / (int)(1000)));
-                        (*pFunc)(handle, "       IQP:%d-%d  PQP:%d-%d  DeltaQP:%d  MaxBitRate %3d.%03dM changepos=%d\n", (u32)bVar2,(u32)bVar1,(u32)*(u8 *)((int)pvVar20 + 199), (u32)*(u8 *)((int)pvVar20 + 0xc6),(int)*(char *)((int)pvVar20 + 200), uVar7 / 1000000,(int)(uVar24 >> 0x20),uVar6,pcVar11,pcVar12,pcVar23,uVar18, ppcVar25,uVar4,uVar13);
+                        (*pFunc)(handle, "       IQP:%d-%d  PQP:%d-%d  DeltaQP:%d  MaxBitRate %3d.%03dM changepos=%d\n", (u32)bVar2,(u32)bVar1,(u32)*(u8 *)((int)pvVar20 + 199), (u32)*(u8 *)((int)pvVar20 + 0xc6),(int)*(s8 *)((int)pvVar20 + 200), uVar7 / 1000000,(int)(uVar24 >> 0x20),uVar6,pcVar11,pcVar12,pcVar23,uVar18, ppcVar25,uVar4,uVar13);
                         break;
                     case 3:
                         uVar6 = (u32)*(u8 *)((int)pvVar20 + 0xdd);
@@ -185,7 +185,7 @@ int _DrvVencProcShowDevInfo(PROC_PRINT pFunc, void *handle, void *pUsrData)
                         uVar7 = (u32)*(u8 *)((int)pvVar20 + 0xdc);
                         uVar8 = (u32)*(u8 *)((int)pvVar20 + 0xdb);
                         uVar24 = (((u64)(u32)((int)(uVar9 / 1000) % (int)(1000)) << 32) | (u32)((int)(uVar9 / 1000) / (int)(1000)));
-                        (*pFunc)(handle, "       IQP:%d-%d  PQP:%d-%d  QPdelta:%d  MaxBitRate=%3d.%03dM  MinStillPercent=%d  MaxStillQP=%d  MotionSensitivity=%d\n" ,(u32)bVar2,(u32)bVar1,(u32)*(u8 *)((int)pvVar20 + 199), (u32)*(u8 *)((int)pvVar20 + 0xc6),(int)*(char *)((int)pvVar20 + 200), uVar9 / 1000000,(int)(uVar24 >> 0x20),uVar8,uVar7,uVar6,pcVar23,uVar18,ppcVar25, uVar4,uVar13);
+                        (*pFunc)(handle, "       IQP:%d-%d  PQP:%d-%d  QPdelta:%d  MaxBitRate=%3d.%03dM  MinStillPercent=%d  MaxStillQP=%d  MotionSensitivity=%d\n" ,(u32)bVar2,(u32)bVar1,(u32)*(u8 *)((int)pvVar20 + 199), (u32)*(u8 *)((int)pvVar20 + 0xc6),(int)*(s8 *)((int)pvVar20 + 200), uVar9 / 1000000,(int)(uVar24 >> 0x20),uVar8,uVar7,uVar6,pcVar23,uVar18,ppcVar25, uVar4,uVar13);
                         break;
                     case 4:
                     case 6:
@@ -206,7 +206,7 @@ int _DrvVencProcShowDevInfo(PROC_PRINT pFunc, void *handle, void *pUsrData)
                         uVar18 = *(u32 *)((int)pvVar20 + 0xe8);
                         uVar14 = *(u32 *)((int)pvVar20 + 0xe4);
                         uVar24 = (((u64)(u32)((int)(uVar8 / 1000) % (int)(1000)) << 32) | (u32)((int)(uVar8 / 1000) / (int)(1000)));
-                        (*pFunc)(handle, "       IQP:%d-%d  PQP:%d-%d  QPdelta:%d  MaxBitRate=%3d.%03dM  Time(ST:%d/LT:%d) LTBitrate(Min:%3d.%03dM/Max:%3d.%03dM)\n" ,(u32)bVar2,(u32)bVar1,(u32)*(u8 *)((int)pvVar20 + 199), (u32)*(u8 *)((int)pvVar20 + 0xc6),(int)*(char *)((int)pvVar20 + 200), uVar8 / 1000000,(int)(uVar24 >> 0x20),uVar14,uVar18,uVar7,uVar17,uVar6,uVar13, uVar4);
+                        (*pFunc)(handle, "       IQP:%d-%d  PQP:%d-%d  QPdelta:%d  MaxBitRate=%3d.%03dM  Time(ST:%d/LT:%d) LTBitrate(Min:%3d.%03dM/Max:%3d.%03dM)\n" ,(u32)bVar2,(u32)bVar1,(u32)*(u8 *)((int)pvVar20 + 199), (u32)*(u8 *)((int)pvVar20 + 0xc6),(int)*(s8 *)((int)pvVar20 + 200), uVar8 / 1000000,(int)(uVar24 >> 0x20),uVar14,uVar18,uVar7,uVar17,uVar6,uVar13, uVar4);
                 }
             }
             local_94 = local_94 + 1;
@@ -372,7 +372,7 @@ int _DrvVencProcShowCtxInfo(PROC_PRINT pFunc, void *handle, void *pUsrData, uint
             uVar34 = (((u64)(u32)((int)(uVar3 / 1000) % (int)(1000)) << 32) | (u32)((int)(uVar3 / 1000) / (int)(1000)));
             uVar17 = (u32)(uVar34 >> 0x20);
             uVar3 = uVar3 / 1000000;
-            iVar14 = (int)*(char *)((int)pvVar21 + 200);
+            iVar14 = (int)*(s8 *)((int)pvVar21 + 200);
             uVar27 = (u32)*(u8 *)((int)pvVar21 + 0xc6);
             uVar29 = (u32)*(u8 *)((int)pvVar21 + 199);
             (*pFunc)(handle,"             %8s %8d %8d %14llu     [%3d:%3d]     [%3d:%-3d] %8d  %d.%03dM\n" ,local_6c + iVar22 * 2,(u32)bVar1,*(u32 *)((int)pvVar21 + 0x1f30),pcVar5, *(u32 *)((int)pvVar21 + 0x2350),*(u32 *)((int)pvVar21 + 0x2354), (u32)*(u8 *)((int)pvVar21 + 0xc5),(u32)*(u8 *)((int)pvVar21 + 0xc4),uVar29, uVar27,iVar14,uVar3,uVar17);
@@ -496,14 +496,14 @@ int _DrvVencProcShowCtxInfo(PROC_PRINT pFunc, void *handle, void *pUsrData, uint
                 pcVar35 = "CAVLC";
                 if (*(s8 *)((int)pvVar21 + 100) != 0)
                     pcVar35 = "CABAC";
-                (*pFunc)(handle,"             %8s %8s %8u %8u %8u %11u %12u\n",pcVar15,pcVar35, (u32)*(u8 *)((int)pvVar21 + 0x75),(int)*(char *)((int)pvVar21 + 0x77), (int)*(char *)((int)pvVar21 + 0x78),(int)*(char *)((int)pvVar21 + 0x84), *(u32 *)((int)pvVar21 + 0xc58),pcVar5);
+                (*pFunc)(handle,"             %8s %8s %8u %8u %8u %11u %12u\n",pcVar15,pcVar35, (u32)*(u8 *)((int)pvVar21 + 0x75),(int)*(s8 *)((int)pvVar21 + 0x77), (int)*(s8 *)((int)pvVar21 + 0x78),(int)*(s8 *)((int)pvVar21 + 0x84), *(u32 *)((int)pvVar21 + 0xc58),pcVar5);
                 (*pFunc)(handle,"%-12s:%15s %11s %8s\n","Penalty","Intra-16/8/4","Inter-16/8","Skip");
                 (*pFunc)(handle,"            %6d/%d/%-6d %6d/%-6d %6d\n", (int)*(short *)((int)pvVar21 + 0x98),(int)*(short *)((int)pvVar21 + 0x96), (int)*(short *)((int)pvVar21 + 0x94),(int)*(short *)((int)pvVar21 + 0x9e), (int)*(short *)((int)pvVar21 + 0x9c),(int)*(short *)((int)pvVar21 + 0xa4));
             }
             else if (*(int *)((int)pvVar21 + 4) == 2)
             {
                 (*pFunc)(handle,"%-12s:%8s %8s %8s %8s %11s %11s %12s %9s\n","Misc","DbkDis","Alpha","Beta", "Sao","CbQpOffset","CrQpOffset","Scalinglist","Transkip");
-                (*pFunc)(handle,"            %8d %8d %8d %8d %11d %11d %12d %9d\n", (u32)*(u8 *)((int)pvVar21 + 0x75),(int)*(char *)((int)pvVar21 + 0x77), (int)*(char *)((int)pvVar21 + 0x78),(u32)*(u8 *)((int)pvVar21 + 0xe30), (int)*(char *)((int)pvVar21 + 0x84),(int)*(char *)((int)pvVar21 + 0x85), *(u32 *)((int)pvVar21 + 0xc58),(u32)*(u8 *)((int)pvVar21 + 0xe34));
+                (*pFunc)(handle,"            %8d %8d %8d %8d %11d %11d %12d %9d\n", (u32)*(u8 *)((int)pvVar21 + 0x75),(int)*(s8 *)((int)pvVar21 + 0x77), (int)*(s8 *)((int)pvVar21 + 0x78),(u32)*(u8 *)((int)pvVar21 + 0xe30), (int)*(s8 *)((int)pvVar21 + 0x84),(int)*(s8 *)((int)pvVar21 + 0x85), *(u32 *)((int)pvVar21 + 0xc58),(u32)*(u8 *)((int)pvVar21 + 0xe34));
                 (*pFunc)(handle,"%-12s:%-20s %15s %15s\n","Penalty","Intra-32/16/8/4","Inter-32/16/8", "Skip-32/16/8");
                 (*pFunc)(handle,"            %6d/%d/%d/%-6d    %6d/%d/%-6d    %6d/%d/%-6d\n", (int)*(short *)((int)pvVar21 + 0x9a),(int)*(short *)((int)pvVar21 + 0x98), (int)*(short *)((int)pvVar21 + 0x96),(int)*(short *)((int)pvVar21 + 0x94), (int)*(short *)((int)pvVar21 + 0xa0),(int)*(short *)((int)pvVar21 + 0x9e), (int)*(short *)((int)pvVar21 + 0x9c),(int)*(short *)((int)pvVar21 + 0xa6), (int)*(short *)((int)pvVar21 + 0xa4),(int)*(short *)((int)pvVar21 + 0xa2));
             }
