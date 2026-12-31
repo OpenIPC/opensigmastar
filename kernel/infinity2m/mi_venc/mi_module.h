@@ -10,6 +10,11 @@
 #include <linux/proc_fs.h>
 #include <linux/string.h>
 #include "mi_device.h"
+
+#ifndef MI_DEVICE_EVERY_CLIENT
+/* .minor before MI_DEVICE_Register(): connected() and disconnected() for every open file, the module counts itself. */
+#define MI_DEVICE_EVERY_CLIENT (-1)
+#endif
 #include "mi_print.h"
 
 #define AUTO_LOCK(env, mutex)            \
@@ -30,7 +35,7 @@
 static MI_DEVICE_Object_t EXTRA_MODULE_NAME__midevice =                                                                              \
 {                                                                                                                                    \
     .name = #mod,                                                                                                                    \
-    .minor = 0,                                                                                                                      \
+    .minor = MI_DEVICE_EVERY_CLIENT,                                                                                                 \
     .ioctl_table = ioctls,                                                                                                           \
     .table_size = count,                                                                                                             \
     .connected = process_init,                                                                                                       \
