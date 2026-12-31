@@ -225,11 +225,18 @@ MS_BOOL sstar_FB_Init(MS_U32 u32GopIdx, MS_U16 timingWidth, MS_U16 timingHeight,
 
 MS_BOOL sstar_FB_DeInit(void)
 {
+    int i;
+
     if (gbDispVsyncIsr)
     {
         free_irq(gu32DispVsyncIrq, &vsync);
         gbDispVsyncIsr = FALSE;
         gu32DispVsyncIrq = 0;
+    }
+    for (i = 0; i < FB_GOP_MAX; i++)
+    {
+        if (stGopOPTimingWork[i].handler)
+            cancel_work_sync(&stGopOPTimingWork[i].work);
     }
     return TRUE;
 }
