@@ -22,13 +22,6 @@ typedef struct
     MI_U8 hostname[256];
 } st_resolver_wlan_lease;
 
-typedef enum
-{
-    E_STATUS_AP_STEP_MACADDR,
-    E_STATUS_AP_STEP_CONNECTTIME,
-    E_STATUS_AP_STEP_NUM,
-} E_CMD_STATUS_AP_STEP;
-
 static char DISCONNECTED[13] = "DISCONNECTED";
 static char INTERFACE_DISABLED[19] = "INTERFACE_DISABLED";
 static char INACTIVE[9] = "INACTIVE";
@@ -336,58 +329,31 @@ static MI_S32 _CMD_STATUS_ap_sta(MI_U8 *pCmd, MI_WLAN_Status_ap_t *pstStatusRst)
 {
     char feedBackLine[256];
     FILE *fd;
-    E_CMD_STATUS_AP_STEP step = E_STATUS_AP_STEP_MACADDR;
-    MI_U8 hostIdx = 0;
+    MI_U16 hostNum = 0;
 
     sprintf(pCmd + strlen(pCmd), "%s",
         "| busybox awk ' /dot11RSNAStatsSTAAddress/ {print substr($1,1)} /connected_time/ {print substr($1,1)}'");
     fd = popen(pCmd, "r");
-parseMac:
-    step = E_STATUS_AP_STEP_MACADDR;
-    switch (step)
+    WLAN_CHECK_NULL(470, fd);
+    while (hostNum < MI_WLAN_MAX_HOSTS)
     {
-        case E_STATUS_AP_STEP_MACADDR:
-            memset(feedBackLine, 0, 256);
-            if (fgets(feedBackLine, 256, fd) == NULL)
-            {
-                goto finishParse;
-            }
-            if (strstr(feedBackLine, "dot11RSNAStatsSTAAddress") == NULL)
-            {
-                goto finishParse;
-            }
-            sscanf(feedBackLine, "dot11RSNAStatsSTAAddress=%17s", pstStatusRst->astHosts[hostIdx].macaddr);
-            step++;
-            /* fall through */
-        case E_STATUS_AP_STEP_CONNECTTIME:
-            memset(feedBackLine, 0, 256);
-            if (fgets(feedBackLine, 256, fd) == NULL)
-            {
-                goto finishParse;
-            }
-            if (strstr(feedBackLine, "connected_time") == NULL)
-            {
-                goto finishParse;
-            }
-            sscanf(feedBackLine, "connected_time=%lld", &pstStatusRst->astHosts[hostIdx].connectedtime);
-            step++;
-            /* fall through */
-        default:
+        MI_WLAN_Status_host_t *pstHost = &pstStatusRst->astHosts[hostNum];
+
+        if (fgets(feedBackLine, 256, fd) == NULL ||
+            sscanf(feedBackLine, "dot11RSNAStatsSTAAddress=%17s", pstHost->macaddr) != 1)
+        {
             break;
+        }
+        if (fgets(feedBackLine, 256, fd) == NULL ||
+            sscanf(feedBackLine, "connected_time=%lld", &pstHost->connectedtime) != 1)
+        {
+            break;
+        }
+        hostNum++;
     }
-    if (hostIdx < pstStatusRst->u16HostNum - 1)
-    {
-        hostIdx++;
-        goto parseMac;
-    }
-finishParse:
     pclose(fd);
-    pstStatusRst->u16HostNum = hostIdx;
-    if (step == E_STATUS_AP_STEP_NUM)
-    {
-        return 0;
-    }
-    return MI_WLAN_ERR_FAIL;
+    pstStatusRst->u16HostNum = hostNum;
+    return hostNum > 0 ? 0 : MI_WLAN_ERR_FAIL;
 }
 
 static MI_S32 _CMD_STATUS_ap_lease(MI_WLAN_Status_ap_t *pstStaRst, Wlan_Composer_Meta_t *pstCompMeta)
@@ -407,19 +373,17 @@ static MI_S32 _CMD_STATUS_ap_lease(MI_WLAN_Status_ap_t *pstStaRst, Wlan_Composer
     while (fgets(feedBackLine, 256, fd) != NULL)
     {
         MI_U8 i = 0;
-        char *str = NULL;
         memset(&stLease, 0, sizeof(st_resolver_wlan_lease));
-        str = strtok(feedBackLine, " ");
-        str = strtok(NULL, " ");
-        strcpy(stLease.macaddr, str);
+        if (sscanf(feedBackLine, "%*s %17s %15s %255s", stLease.macaddr, stLease.ipaddr, stLease.hostname) != 3)
+        {
+            continue;
+        }
         for (i = 0; i < pstStaRst->u16HostNum; i++)
         {
             if (strcmp(stLease.macaddr, pstStaRst->astHosts[i].macaddr) == 0)
             {
-                str = strtok(NULL, " ");
-                strcpy(pstStaRst->astHosts[i].ipaddr, str);
-                str = strtok(NULL, " ");
-                strcpy(pstStaRst->astHosts[i].hostname, str);
+                strcpy(pstStaRst->astHosts[i].ipaddr, stLease.ipaddr);
+                strcpy(pstStaRst->astHosts[i].hostname, stLease.hostname);
                 break;
             }
         }
@@ -439,6 +403,7 @@ static MI_S32 _CMD_STATUS(MI_U8 *pCmd, MI_WLAN_Status_t *pstStatusRst, MI_WLAN_N
         {
             MI_WLAN_Status_ap_t stRst;
 
+            memset(&stRst, 0, sizeof(stRst));
             ret = _CMD_STATUS_ap_sta(pCmd, &stRst);
             ret = _CMD_STATUS_ap_lease(&stRst, pstCompMeta);
             pstStatusRst->stApStatus = stRst;
@@ -448,6 +413,7 @@ static MI_S32 _CMD_STATUS(MI_U8 *pCmd, MI_WLAN_Status_t *pstStatusRst, MI_WLAN_N
         {
             MI_WLAN_Status_sta_t stRst;
 
+            memset(&stRst, 0, sizeof(stRst));
             ret = _CMD_STATUS_sta(pCmd, &stRst);
             pstStatusRst->stStaStatus = stRst;
             break;
