@@ -25,6 +25,8 @@ JPE_IOC_RET_STATUS_e JpeDevAddOutBuff(JpeDev_t *pDev, u32 phyOutAddr, u32 PhyOut
 
 JPE_IOC_RET_STATUS_e JpeDevEncodeCancel(JpeDev_t *pDev);
 
+void JpeDevQuiet(JpeDev_t *pDev);
+
 int JpeDevClkOn(JpeDev_t *mdev, int bOn);
 
 int JpeDevClkInit(JpeDev_t *mdev, u32 uDevId);

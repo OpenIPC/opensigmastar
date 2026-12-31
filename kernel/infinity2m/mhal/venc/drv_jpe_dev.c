@@ -95,10 +95,13 @@ JPE_IOC_RET_STATUS_e JpeDevLockAndFire(JpeDev_t *pDev, JpeCtx_t *pCtxIn)
 
 JPE_IOC_RET_STATUS_e JpeDevUnlockAfterEncDone(JpeDev_t *pDev, JpeCtx_t *pCtxIn)
 {
-    JpeIos_t *pIos = pDev->p_asicip;
+    JpeIosCB_t *pIosCB = pDev->p_asicip;
+    JpeIos_t *pIos = (JpeIos_t *)pIosCB;
 
     if (pDev->i_state == 1)
     {
+        /* a picture that is given up must not run on without its clock; nothing to do after a finished one */
+        pIosCB->encCancel(pIosCB);
         pCtxIn->tEncOutBuf.nOutputSize = pIos->nTotalEncodeSize;
         pCtxIn->tEncOutBuf.eState = pIos->eJpeDevStatus;
         pCtxIn->tEncOutBuf.nHeaderLen = pIos->nHeaderLen;
@@ -159,6 +162,11 @@ int JpeDevGetEngStatus(JpeDev_t *pDev, int *pStatus, u32 *phyInAddr, u32 *phyOut
             pDev->u_done_isrCnt++;
         }
     }
+    else
+    {
+        pDev->u_isrcnt++;
+        return -1;
+    }
     *pStatus = pIos->eJpeDevStatus;
     *phyInAddr = pJpeHalInBufCfg->nInBufYAddr;
     *phyOutAddr = pJpeHalOutBufCfg->nOutBufPhyAddr;
@@ -190,4 +198,27 @@ JPE_IOC_RET_STATUS_e JpeDevEncodeCancel(JpeDev_t *pDev)
     }
 
     return eStatus;
+}
+
+/* No picture may run or raise an interrupt after this */
+void JpeDevQuiet(JpeDev_t *pDev)
+{
+    JpeIosCB_t *pIosCB = pDev->p_asicip;
+    bool bClkOn = pDev->clk_enabled;
+
+    if (!pIosCB || !pDev->u_firecnt)
+    {
+        return;
+    }
+
+    if (!bClkOn)
+    {
+        JpeDevClkOn(pDev, 1);
+    }
+    pIosCB->encCancel(pIosCB);
+    pIosCB->irqMask(pIosCB, JPE_HAL_IRQ_ALL);
+    if (!bClkOn)
+    {
+        JpeDevClkOn(pDev, 0);
+    }
 }

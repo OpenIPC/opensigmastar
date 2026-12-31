@@ -102,6 +102,7 @@ MS_S32 MHAL_JPE_DestroyDevice(MHAL_VENC_DEV_HANDLE hDev)
 
     if (mdev)
     {
+        JpeDevQuiet(mdev);
         if (--mdev->i_users == 0)
         {
             CamOsMutexDestroy(&mdev->m_mutex);
@@ -1066,6 +1067,12 @@ MS_S32 MHAL_JPE_GetEngStatus(MHAL_VENC_DEV_HANDLE hDev, MHAL_VENC_EncStatus_t *p
     if (mdev)
     {
         eError = JpeDevGetEngStatus(mdev, &irqSts, &phyInAddr, &phyOutAddr, &EncodeBufSize);
+        if (eError != MHAL_SUCCESS)
+        {
+            /* no picture runs, the interrupt is cleared */
+            pstParam->eEncSts = E_MHAL_VENC_OTHERS;
+            return E_MHAL_ERR_ILLEGAL_PARAM;
+        }
         if (irqSts == CODEC_STATE_BUSY)
             pstParam->eEncSts = E_MHAL_VENC_BUF_RDY;
         else if (irqSts == CODEC_STATE_DONE)

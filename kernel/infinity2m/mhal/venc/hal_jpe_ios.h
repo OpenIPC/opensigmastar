@@ -1,6 +1,7 @@
 #ifndef _I2M_HAL_JPE_IOS_H_
 #define _I2M_HAL_JPE_IOS_H_
 
+#include <linux/spinlock.h>
 #include "cam_os_wrapper.h"
 #include "hal_jpe_defs.h"
 #include "hal_jpe_st.h"
@@ -934,6 +935,8 @@ struct JpeIos_t
     u32 nEncodeSize;
     u32 nTotalEncodeSize;
     u32 nHeaderLen;
+    spinlock_t tIrqLock;
+    bool bRunning; /* from the start of a picture until it is done or stopped */
 };
 
 typedef struct JpeIos_t JpeIos_t;

@@ -75,6 +75,33 @@ Worth fixing:
   reads the character device's number from the freed device. Reached when the
   probe fails or the module is unloaded. **Fixed**, shown by reading only: the
   freed memory still held the old values when the driver was unbound in QEMU.
+- `hal_jpe_ios.c`, `_EncCancel`: except with the IMI ring it does nothing, so a
+  picture that is given up after a timeout runs on, writes to memory that is
+  given back, and its interrupt comes later. `_IsrFunc` takes every interrupt
+  as the running picture's and adds to its size. **Fixed**: cancelling masks the
+  interrupt, resets the encoder as `_EncFire` does and clears it; the same when
+  a picture is given up without a cancel, before its clock may go off, and when
+  the device is closed (`JpeDevQuiet`). An interrupt outside of a picture, from
+  its real start to its end, is cleared and nothing else.
+
+  The register writes of a normal picture are the same as before: 14130 writes
+  of the JPEG test in the same order with the same values, and two more at the
+  close (clear, mask).
+
+Seen only in the emulator, or not known:
+
+- `_EncFire` writes start, reset, start. With the emulator's default JPEG model
+  the first start survives the reset: a second picture runs with registers that
+  are half new, and its interrupt comes too early or too late. That gave the
+  kernel panics in `mi_venc`. With a model in which the reset ends the picture
+  (`reset-drops=on`) they do not happen with the old driver either. What the
+  chip does is not known, so the order of the writes was left alone.
+- Interrupts before the second start are recognised. One of an older picture
+  that is raised after it cannot be told from the new picture's; only the reset
+  in between prevents it.
+- The model keeps its registers and its interrupt with the clock off. A late
+  interrupt with the clock off is cleared by a register write that the chip may
+  not take; the new stop before the clock goes off is there to prevent the case.
 
 Harmless in practice, kept unless marked:
 

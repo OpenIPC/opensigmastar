@@ -127,6 +127,27 @@ static u16 _HalJpeGetIrq(u32 nBaseAddr)
     return u16Reg;
 }
 
+/* With tIrqLock held: mask, reset as _EncFire does it, clear. _EncFire unmasks again. */
+static void _HalJpeStop(JpeIos_t *pIos)
+{
+    u32 nBaseAddr = pIos->nBaseAddr;
+    JpeReg_t *pJpeReg = &pIos->tJpeReg;
+    int i;
+
+    _HalJpeSetIrqMask(nBaseAddr, pJpeReg, JPE_HAL_IRQ_ALL);
+
+    pJpeReg->uReg00.nReg00 = JPE_REG_R(nBaseAddr, 0x00);
+    pJpeReg->uReg00.tReg00.nRegJpeGFrameStartSw = 0;
+    pJpeReg->uReg00.tReg00.nRegJpeGSoftRstz = 0;
+    for (i = 0; i < 5; i++)
+        JPE_REG_W(nBaseAddr, 0x00, pJpeReg->uReg00.nReg00);
+    pJpeReg->uReg00.tReg00.nRegJpeGSoftRstz = 1;
+    JPE_REG_W(nBaseAddr, 0x00, pJpeReg->uReg00.nReg00);
+
+    _HalJpeClearIrq(nBaseAddr, pJpeReg, JPE_HAL_IRQ_ALL);
+    pIos->bRunning = 0;
+}
+
 static u32 _HalJpeGetOutputByteSize(JpeIos_t *pIos)
 {
     u16 u16Reg1, u16Reg2, u16Reg3;
@@ -465,6 +486,7 @@ static JPE_IOC_RET_STATUS_e _EncFire(void *pIosIn, void *pJpeHalHandleIn, JpeJob
     u16 *pYQTable = pJpeHalHandle->tRCCfg.YQTable;
     u16 *pCQTable = pJpeHalHandle->tRCCfg.CQTable;
     JpeReg_t *pJpeReg = (JpeReg_t *)pJob;
+    unsigned long nFlags;
 
     pJpeHalHandle->nBaseAddr = nBaseAddr;
     pJpeHalHandle->nSize = JPE_REG_SIZE;
@@ -724,7 +746,14 @@ static JPE_IOC_RET_STATUS_e _EncFire(void *pIosIn, void *pJpeHalHandleIn, JpeJob
 
     pJpeReg->uReg00.tReg00.nRegJpeGFrameIdx = pJpeHalHandle->tJpeHalInBufCfg.uFrameIdx;
     pJpeReg->uReg00.tReg00.nRegJpeGFrameStartSw = 1;
+
+    /* an interrupt from before this start is not this picture's */
+    spin_lock_irqsave(&pIos->tIrqLock, nFlags);
+    if (_HalJpeGetIrq(nBaseAddr))
+        _HalJpeClearIrq(nBaseAddr, &pIos->tJpeReg, JPE_HAL_IRQ_ALL);
+    pIos->bRunning = 1;
     JPE_REG_W_MULTI(pJpeReg, nBaseAddr, 0x00, pJpeReg->uReg00.nReg00);
+    spin_unlock_irqrestore(&pIos->tIrqLock, nFlags);
     pJpeReg->uReg00.tReg00.nRegJpeGFrameStartSw = 0;
 
     VEN_DBG("[out] %s\n", __func__);
@@ -738,6 +767,17 @@ static JPE_IOC_RET_STATUS_e _IsrFunc(void *pIosIn, int msk)
     u32 nBaseAddr = pIos->nBaseAddr;
     u32 nEncodeSize = 0;
     JpeReg_t *pJpeReg = &pIos->tJpeReg;
+    unsigned long nFlags;
+
+    spin_lock_irqsave(&pIos->tIrqLock, nFlags);
+    if (!pIos->bRunning || !_HalJpeGetIrq(nBaseAddr))
+    {
+        /* _EncFire may have cleared it just now: leave the new picture's alone */
+        if (!pIos->bRunning)
+            _HalJpeClearIrq(nBaseAddr, pJpeReg, JPE_HAL_IRQ_ALL);
+        spin_unlock_irqrestore(&pIos->tIrqLock, nFlags);
+        return JPE_IOC_RET_FAIL;
+    }
 
     VEN_DBG("Interrupt: 0x%x\n", _HalJpeGetIrq(nBaseAddr));
 
@@ -813,6 +853,7 @@ static JPE_IOC_RET_STATUS_e _IsrFunc(void *pIosIn, int msk)
         pIos->eJpeDevStatus = CODEC_STATE_DONE;
         _HalJpeClearIrq(nBaseAddr, pJpeReg, JPE_HAL_IRQ_FRAME_DONE);
         _HalJpeResetFrameIndex(nBaseAddr, pJpeReg);
+        pIos->bRunning = 0;
     }
     else
     {
@@ -824,6 +865,7 @@ static JPE_IOC_RET_STATUS_e _IsrFunc(void *pIosIn, int msk)
     }
 
     VEN_DBG("Interrupt: %X  size:%d ejpeDevStatus:%d\n", _HalJpeGetIrq(nBaseAddr), pIos->nTotalEncodeSize, pIos->eJpeDevStatus);
+    spin_unlock_irqrestore(&pIos->tIrqLock, nFlags);
 
     return JPE_IOC_RET_SUCCESS;
 }
@@ -860,8 +902,15 @@ static JPE_IOC_RET_STATUS_e _EncCancel(void *pIosIn)
     JpeIos_t *pIos = (JpeIos_t *)pIosIn;
     JpeReg_t *pJpeReg = &pIos->tJpeReg;
     u32 nBaseAddr = pIos->nBaseAddr;
+    unsigned long nFlags;
 
-    _HalJpeResetFrameIndex(nBaseAddr, pJpeReg);
+    spin_lock_irqsave(&pIos->tIrqLock, nFlags);
+    if (pIos->bRunning)
+    {
+        _HalJpeResetFrameIndex(nBaseAddr, pJpeReg);
+        _HalJpeStop(pIos);
+    }
+    spin_unlock_irqrestore(&pIos->tIrqLock, nFlags);
 
     return JPE_IOC_RET_SUCCESS;
 }
@@ -886,6 +935,7 @@ JpeIosCB_t *JpeIosAcquire(char *tags)
             mios->encCancel = _EncCancel;
 
             memset(&pIos->tJpeReg, 0, sizeof(JpeReg_t));
+            spin_lock_init(&pIos->tIrqLock);
             pIos->eJpeIMIEMIEncMode = JPE_IMI_EMI_NORMAL_MODE;
             pIos->eJpeOutBufOdr = JPE_OUTPUTMOD_BUF_0;
         }
