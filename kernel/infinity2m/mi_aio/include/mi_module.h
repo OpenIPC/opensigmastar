@@ -25,7 +25,7 @@
 static MI_DEVICE_Object_t EXTRA_MODULE_NAME__midevice =                                                                  \
 {                                                                                                                        \
     .name = #mod,                                                                                                        \
-    .minor = 0,                                                                                                          \
+    .minor = MI_DEVICE_EVERY_CLIENT,                                                                                     \
     .ioctl_table = ioctls,                                                                                               \
     .table_size = count,                                                                                                 \
     .connected = process_init,                                                                                           \
