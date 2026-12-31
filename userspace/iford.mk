@@ -16,7 +16,7 @@ iford_interface = $(if $(filter $(1),$(IFORD_IFLIEGEN)),$(CURDIR)/../kernel/ifli
 
 IFORD_AUDIO := $(patsubst %,lib%_LINUX,AEC AED AGC ANR APC EQ SRC BF_2MIC BF_4MIC SSL_2MIC SSL_4MIC VAD MIX)
 IFORD_VISION := libMD_LINUX libOD_LINUX libVG_LINUX
-IFORD_ALGO := $(addprefix libsstaralgo_,cls ovseg hseg)
+IFORD_ALGO := $(addprefix libsstaralgo_,cls ovseg hseg hgr)
 IFORD_LIBS := $(sort $(addprefix libmi_,common sys sensor vif isp scl rgn venc ai ao shadow ipu ive iqserver disp fb vdisp vdf ldc dummy) \
 	libcus3a libispalgo libfbc_decode libcam_os_wrapper libcam_fs_wrapper $(IFORD_AUDIO) $(IFORD_VISION) libSED_LINUX libg711 libg726 libss_mbx $(IFORD_ALGO))
 
