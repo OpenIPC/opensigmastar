@@ -109,8 +109,8 @@ static MI_DEVICE_WrapperFunction_t ioctl_table[] = {
     MI_MipiTx_IOCTL_GetChannelAttr,
     MI_MipiTx_IOCTL_StartChannel,
     MI_MipiTx_IOCTL_StopChannel,
-    MI_MipiTx_IOCTL_SetTimingConfig,
     MI_MipiTx_IOCTL_GetTimingConfig,
+    MI_MipiTx_IOCTL_SetTimingConfig,
 };
 
 static void mi_MipiTx_insmod(const char *name)
