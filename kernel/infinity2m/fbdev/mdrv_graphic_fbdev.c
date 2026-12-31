@@ -573,7 +573,10 @@ static MI_U32 MI_Moduledev_RegisterDev(void)
     pstModuleProcfsOps.OnHelp = _MI_FBDEV_IMPL_OnHelp;
     gFbdevHdl = mi_sys_RegisterDev(&stModInfo, NULL, &pstModuleProcfsOps, MI_COMMON_RealGetSelfDir(MI_DEVICE_GetSelfDir()));
     if (!gFbdevHdl)
-        FB_DBG("mi_sys_RegisterDev error.\n");
+    {
+        printk(KERN_ERR "fbdev: mi_sys_RegisterDev failed, no proc commands\n");
+        return E_MI_ERR_FAILED;
+    }
     FB_DBG("gGfxDevHdl = %p.\n", gFbdevHdl);
     mi_sys_RegistCommand("GUI_SHOW", 2, _MI_Fbdev_IMPL_ShowOSD, gFbdevHdl);
     mi_sys_RegistCommand("CURSOR_SHOW", 1, _MI_Fbdev_IMPL_ShowCursor, gFbdevHdl);

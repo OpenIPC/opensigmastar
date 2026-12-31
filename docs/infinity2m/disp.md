@@ -128,6 +128,7 @@ What happens to the panel when a program ends without `MI_PANEL_DeInit`:
 | wait for a vsync | Without a limit and not even ended by a kill | `FBIO_WAITFORVSYNC`, cursor and layer calls with the display interrupt off | QEMU: still there 3 s after a kill, now it ends |
 | `sstar_FB_DeInit` | `free_irq` got another owner than `request_irq`: the handler stayed after unloading | `rmmod` after `mi_disp` was closed | QEMU: crashed, now it does not |
 | the same | A window update queued by the interrupt handler was not waited for before its data was freed | `rmmod` right after a change of the output timing | by reading |
+| `MI_Moduledev_RegisterDev` | When mi_sys had no memory for the device, the proc commands were given to a device that did not exist: `BUG` | out of memory when the module is loaded | QEMU: `BUG`, now the frame buffer works without its proc entry |
 
 The empty entry 12 of `mi_disp`'s ioctl table needs nothing here: `mi_common`
 checks for empty entries, see [sys.md](sys.md).
