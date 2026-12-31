@@ -5099,10 +5099,10 @@ static MI_SYS_BufInfo_t *_MI_SYS_IMPL_GetOutputPortBuf(MI_SYS_OutputPort_t *pstO
                 u64SidebandMsg = pstCurInputPort->u64SidebandMsg;
             }
             bSideBandMsgSetted = TRUE;
-        }
-        if (pstBufConfig->eBufType == E_MI_SYS_BUFDATA_FRAME) {
-            _mi_sys_mergeBufExtraRequirement(&stBufExtraConf, &pstCurInputPort->stInputBufExtraConf);
-            pstOutputPort->bClearWholeBuf |= pstCurInputPort->bClearWholeBuf;
+            if (pstBufConfig->eBufType == E_MI_SYS_BUFDATA_FRAME) {
+                _mi_sys_mergeBufExtraRequirement(&stBufExtraConf, &pstCurInputPort->stInputBufExtraConf);
+                pstOutputPort->bClearWholeBuf |= pstCurInputPort->bClearWholeBuf;
+            }
         }
     }
 
