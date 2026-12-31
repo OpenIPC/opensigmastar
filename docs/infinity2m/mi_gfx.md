@@ -29,8 +29,9 @@ Worth fixing:
 - `mi_gfx_impl.c`, `MI_GFX_IMPL_WaitAllDone`: waits 20 ms at most and returns
   success whether the engine has finished or not. Reached with a large or
   scaled copy, or a long queue: the caller reads or overwrites the buffer while
-  the engine still works on it. **Fixed**: the time limit is the same, but
-  `MI_ERR_GFX_DEV_BUSY` is returned when the engine has not finished.
+  the engine still works on it. **Fixed**: it waits until the work is
+  done. `MI_ERR_GFX_DEV_BUSY` means that the engine hangs: no operation has ended
+  for 500 ms. The largest one takes about 80 ms, by the clock.
 - `mi_gfx_impl.c`, `MI_GFX_IMPL_Close`: the command queue buffer is freed while
   the engine still uses it (the queue is not switched off). One `MI_GFX_Close`
   more than `MI_GFX_Open` is enough, from any process: the count is shared.

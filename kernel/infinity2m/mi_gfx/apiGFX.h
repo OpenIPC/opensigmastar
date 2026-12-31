@@ -276,6 +276,7 @@ GFX_Result MApi_GFX_SetMirror(MS_BOOL isMirrorX, MS_BOOL isMirrorY);
 GFX_Result MApi_GFX_SetRotate(GFX_RotateAngle angle);
 
 GFX_Result MApi_GFX_WaitForTAGID(MS_U16 tagID);
+GFX_Result MApi_GFX_GetTAGID(MS_U16 *tagID);
 
 MS_U16 MApi_GFX_SetNextTAGID(void);
 

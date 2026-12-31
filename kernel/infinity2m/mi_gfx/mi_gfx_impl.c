@@ -44,22 +44,12 @@
         }                                                                   \
     } while (0)
 
-#define MI_GFX_WAIT_TIMEOUT(cond, exp, ms)                                  \
-    do                                                                      \
-    {                                                                       \
-        unsigned long start = jiffies;                                      \
-        do                                                                  \
-        {                                                                   \
-            if (exp)                                                        \
-                break;                                                      \
-            CamOsTcondTimedWait(&cond, ms);                                 \
-        } while (_mi_time_diff(start, jiffies) <= msecs_to_jiffies(ms));    \
-    } while (0)
-
 #define MI_GFX_MMU_CLIENT_ID        0x1A
 #define MI_GFX_VQ_SIZE              0x20000
 #define MI_GFX_VQ_MIN_SIZE          4096
-#define MI_GFX_WAIT_DONE_TIMEOUT_MS 20
+#define MI_GFX_WAIT_SLICE_MS        20
+/* one operation on the largest surface (4095x4095): about 80 ms at 216 MHz and one pixel a clock */
+#define MI_GFX_HANG_MS              500
 
 #define MI_GFX_U32_TO_COLOR(stColor, u32Color)  \
     do                                          \
@@ -532,10 +522,35 @@ MI_S32 MI_GFX_IMPL_PendingDone(MI_U16 u16TargetFence)
     return MI_SUCCESS;
 }
 
+/* FALSE: no operation has ended for MI_GFX_HANG_MS. Sleeps. */
+static MI_BOOL _MI_GFX_WaitTag(MI_U16 u16TagId)
+{
+    unsigned long start = jiffies;
+    MI_U16 u16Last = 0;
+    MI_U16 u16Now = 0;
+
+    MApi_GFX_GetTAGID(&u16Last);
+    while (!MApi_GE_TagIsFinish(u16TagId))
+    {
+        if (_mi_time_diff(start, jiffies) > msecs_to_jiffies(MI_GFX_HANG_MS))
+            return FALSE;
+
+        /* the interrupt can come just before the wait begins: look again after a slice */
+        CamOsTcondTimedWait(&g_ge_isr_wait_queue, MI_GFX_WAIT_SLICE_MS);
+        MApi_GFX_GetTAGID(&u16Now);
+        if (u16Now != u16Last)
+        {
+            u16Last = u16Now;
+            start = jiffies;
+        }
+    }
+
+    return TRUE;
+}
+
 MI_S32 MI_GFX_IMPL_WaitAllDone(MI_BOOL bWaitAllDone, MI_U16 u16TargetFence, struct mutex *pstMutex)
 {
     MI_U16 u16TagId;
-    MI_BOOL bDone = FALSE;
 
     MI_GFX_CHECK_INIT(633);
 
@@ -550,8 +565,7 @@ MI_S32 MI_GFX_IMPL_WaitAllDone(MI_BOOL bWaitAllDone, MI_U16 u16TargetFence, stru
         return MI_SUCCESS;
     }
 
-    MI_GFX_WAIT_TIMEOUT(g_ge_isr_wait_queue, (bDone = MApi_GE_TagIsFinish(u16TagId)), MI_GFX_WAIT_DONE_TIMEOUT_MS);
-    if (!bDone && !MApi_GE_TagIsFinish(u16TagId))
+    if (!_MI_GFX_WaitTag(u16TagId))
         return MI_ERR_GFX_DEV_BUSY;
 
     return MI_SUCCESS;
