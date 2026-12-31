@@ -799,7 +799,10 @@ MS_S32 MHAL_JPE_EncodeOneFrame(MHAL_VENC_INST_HANDLE hInst, MHAL_VENC_InOutBuf_t
 
         tJpeCfg.tOutBuf.nOutBufVirAddr = pstInOutBuf->virtOutputBuf;
         tJpeCfg.tOutBuf.nOutBufPhyAddr = pstInOutBuf->phyOutputBuf;
-        tJpeCfg.tOutBuf.nOutBufSize = mctx->i_threshold ? mctx->i_threshold : pstInOutBuf->u32OutputBufSize;
+        tJpeCfg.tOutBuf.nOutBufSize = pstInOutBuf->u32OutputBufSize;
+        if (mctx->i_threshold)
+            tJpeCfg.tOutBuf.nOutBufSize = min_t(u32, mctx->i_threshold, pstInOutBuf->u32OutputBufSize);
+
         tJpeCfg.tOutBuf.nPartialNotifySize = mctx->tJpeCfg.tOutBuf.nPartialNotifySize;
         tJpeCfg.tOutBuf.nJpeOutBitOffset = 0;
         tJpeCfg.tOutBuf.notifyFunc = mctx->tJpeCfg.tOutBuf.notifyFunc;
