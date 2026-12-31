@@ -1771,11 +1771,11 @@ MI_S32 MI_VENC_GetLastHistoStaticInfo(MI_VENC_CHN VeChn, MI_VENC_FrameHistoStati
     MI_S32 s32Ret = MI_ERR_VENC_UNDEFINED;
     MI_VENC_GetLastHistoStaticInfo_t stGetLastHistoStaticInfo;
 
-    *ppFrmHistoStaticInfo = &_astFrameHistoStaticInfo[VeChn].stInfo;
     if (ppFrmHistoStaticInfo == NULL)
     {
         return MI_ERR_VENC_NULL_PTR;
     }
+    *ppFrmHistoStaticInfo = &_astFrameHistoStaticInfo[VeChn].stInfo;
     memset(&stGetLastHistoStaticInfo, 0, sizeof(MI_VENC_GetLastHistoStaticInfo_t));
     stGetLastHistoStaticInfo.VeChn = VeChn;
     if (_astCustomMap[VeChn].bEnabelHistoStaticInfo == 0)
@@ -1787,9 +1787,8 @@ MI_S32 MI_VENC_GetLastHistoStaticInfo(MI_VENC_CHN VeChn, MI_VENC_FrameHistoStati
     if (s32Ret == MI_SUCCESS)
     {
         CamOsMutexLock(&_astFrameHistoStaticInfo[VeChn].stMutex);
-        memset(&_astFrameHistoStaticInfo[VeChn], 0, sizeof(_MI_VENC_HistoStaticInfo_t));
-        memcpy(&_astFrameHistoStaticInfo[VeChn], &stGetLastHistoStaticInfo.stFrameHistoStaticInfo,
-               sizeof(_MI_VENC_HistoStaticInfo_t));
+        memcpy(&_astFrameHistoStaticInfo[VeChn].stInfo, &stGetLastHistoStaticInfo.stFrameHistoStaticInfo,
+               sizeof(MI_VENC_FrameHistoStaticInfo_t));
         CamOsMutexUnlock(&_astFrameHistoStaticInfo[VeChn].stMutex);
     }
     return s32Ret;
