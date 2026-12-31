@@ -2045,6 +2045,24 @@ static MI_S32 _MI_AI_DestroyDevice(MI_AUDIO_DEV AiDevId)
     return s32Ret;
 }
 
+/* An echo channel is chosen for the number of channels the device had then. */
+static void _MI_AI_IMPL_DropLostExtAecChn(_MI_AI_DevInfo_t *pstDevInfo, MI_U32 u32ChnCnt)
+{
+    MI_U32 u32i;
+
+    for (u32i = 0; u32i < MI_AI_MAX_CHN_NUM; u32i++)
+    {
+        if ((u32i >= u32ChnCnt) || (pstDevInfo->astChanInfo[u32i].stAiExtAecAttr.AiAecSndChn >= u32ChnCnt))
+        {
+            pstDevInfo->astChanInfo[u32i].stAiExtAecAttr.bEnableExtAec = FALSE;
+        }
+        if (u32i >= u32ChnCnt)
+        {
+            pstDevInfo->astChanInfo[u32i].bExtAecSndChn = FALSE;
+        }
+    }
+}
+
 static MI_S32 _MI_AI_IMPL_InitData(_MI_AI_DevInfo_t *pstData, MI_AUDIO_DEV AiDevId)
 {
     memset(pstData, 0, sizeof(_MI_AI_DevInfo_t));
@@ -2701,6 +2719,7 @@ MI_S32 MI_AI_IMPL_SetPubAttr(MI_AUDIO_DEV AiDevId, MI_AUDIO_Attr_t *pstAttr)
     _gastAiDevInfo[AiDevId].AiDevId     = AiDevId;
     _gastAiDevInfo[AiDevId].bDevAttrSet = TRUE;
     memcpy(&_gastAiDevInfo[AiDevId].stDevAttr, pstAttr, sizeof(MI_AUDIO_Attr_t));
+    _MI_AI_IMPL_DropLostExtAecChn(&_gastAiDevInfo[AiDevId], pstAttr->u32ChnCnt);
 
     return s32Ret;
 }
