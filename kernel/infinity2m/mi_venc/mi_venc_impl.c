@@ -7529,6 +7529,7 @@ MI_S32 MI_VENC_IMPL_InsertUserData(MI_VENC_CHN VeChn, MI_U8 *pu8Data, MI_U32 u32
         if (!pstChnRes->pu8UserData)
         {
             DBG_ERR(8247, "kmalloc fail\n");
+            CamOsTsemUp(&pstChnRes->semLock);
             return MI_ERR_VENC_NOBUF;
         }
     }
@@ -9281,6 +9282,7 @@ MI_S32 MI_VENC_IMPL_SetJpegParam(MI_VENC_CHN VeChn, MI_VENC_ParamJpeg_t *pstJpeg
     else
     {
         DBG_ERR(9997, "Chn:%d RcMode:%d not support GetJpegParam\n", VeChn, stRc.eRcMode);
+        CamOsTsemUp(&pstChnRes->semLock);
         return MI_ERR_VENC_NOT_SUPPORT;
     }
 
@@ -9373,6 +9375,7 @@ MI_S32 MI_VENC_IMPL_SetRcParam(MI_VENC_CHN VeChn, MI_VENC_RcParam_t *pstRcParam)
         default:
             DBG_WRN(10087, "Chn%d ModType:%d is not support SetRcParam\n", pstChnRes->u32ChnId,
                     pstChnRes->stChnAttr.stVeAttr.eType);
+            CamOsTsemUp(&pstChnRes->semLock);
             return MI_ERR_VENC_NOT_SUPPORT;
     }
     pstChnRes->stRcParam = *pstRcParam;
@@ -9641,6 +9644,7 @@ MI_S32 MI_VENC_IMPL_SetCrop(MI_VENC_CHN VeChn, MI_VENC_CropCfg_t *pstCropCfg)
     if (eDevType == E_MI_VENC_DEV_MAX)
     {
         DBG_ERR(10345, "Dev type error.\n");
+        CamOsTsemUp(&pstChnRes->semLock);
         return MI_ERR_VENC_ILLEGAL_PARAM;
     }
 
