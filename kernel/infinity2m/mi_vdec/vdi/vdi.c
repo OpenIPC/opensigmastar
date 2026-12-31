@@ -1056,9 +1056,22 @@ int vdi_get_clock_gate(unsigned long coreIdx)
     return vdi->clock_state;
 }
 
+static int vdi_wait_expired(unsigned long first, int timeout)
+{
+    if (timeout <= 0)
+        return 0;
+
+    /* a working core needs microseconds */
+    if (time_after(jiffies, first + 1))
+        msleep(1);
+
+    return time_after(jiffies, first + msecs_to_jiffies(timeout));
+}
+
 int vdi_wait_bus_busy(unsigned long coreIdx, int timeout, unsigned int gdi_busy_flag)
 {
     vdi_info_t *vdi = &s_vdi_info[coreIdx];
+    unsigned long first = jiffies;
 
     if (!vdi || vdi->vpu_fd == -1 || vdi->vpu_fd == 0x00)
         return -1;
@@ -1077,6 +1090,11 @@ int vdi_wait_bus_busy(unsigned long coreIdx, int timeout, unsigned int gdi_busy_
         else {
             if (vdi_read_register(coreIdx, gdi_busy_flag) == 0x77)
                 break;
+        }
+
+        if (vdi_wait_expired(first, timeout)) {
+            VLOG_ERR(1088, "[VDI] vdi_wait_bus_busy timeout, REG:0x%x\n", gdi_busy_flag);
+            return -1;
         }
     }
 
@@ -1174,6 +1192,7 @@ int vdi_wait_vcpu_bus_busy(unsigned long coreIdx, int timeout, unsigned int addr
 {
     unsigned int normalReg = TRUE;
     vdi_info_t *vdi = &s_vdi_info[coreIdx];
+    unsigned long first = jiffies;
 
     if (!vdi || vdi->vpu_fd == -1 || vdi->vpu_fd == 0x00)
         return -1;
@@ -1193,6 +1212,11 @@ int vdi_wait_vcpu_bus_busy(unsigned long coreIdx, int timeout, unsigned int addr
             if (vdi_fio_read_register(coreIdx, addr_bit_busy_flag) == 0x40)
                 break;
         }
+
+        if (vdi_wait_expired(first, timeout)) {
+            VLOG_ERR(1237, "[VDI] vdi_wait_vcpu_bus_busy timeout, REG:0x%x\n", addr_bit_busy_flag);
+            return -1;
+        }
     }
 
     return 0;
@@ -1204,6 +1228,7 @@ int vdi_wait_interrupt(unsigned long core_idx, unsigned int instIdx, int timeout
     int intr_reason = -1;
     int int_sts_reg;
     int int_reason_reg;
+    unsigned long first = jiffies;
 
     if (!vdi || vdi->vpu_fd == -1 || vdi->vpu_fd == 0x00)
         return -1;
@@ -1233,6 +1258,9 @@ int vdi_wait_interrupt(unsigned long core_idx, unsigned int instIdx, int timeout
                 break;
             }
         }
+
+        if (vdi_wait_expired(first, timeout))
+            return -1;
     }
 
     return intr_reason;
