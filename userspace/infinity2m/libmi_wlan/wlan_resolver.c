@@ -38,25 +38,49 @@ static char ASSOCIATING[12] = "ASSOCIATING";
 static char ASSOCIATED[11] = "ASSOCIATED";
 static char GROUP_HANDSHAKE[16] = "GROUP_HANDSHAKE";
 static char COMPLETED[10] = "COMPLETED";
-#define SCAN_HASH(s) (toupper((s)[1]) + toupper((s)[2]) - 'A' - 'A')
-#define STATUS_HASH(s) (toupper((s)[0]) - 'A')
+typedef struct
+{
+    const char *name;
+    FN_SCAN_PARSER fn;
+} st_scan_parser;
 
-#define SET_SCAN_PARSER(name, fn)                                                   \
-    do                                                                              \
-    {                                                                               \
-        int hash = SCAN_HASH(name);                                                 \
-        SCAN_PARSER[hash] = fn;                                                     \
-    } while (0)
+typedef struct
+{
+    const char *name;
+    FN_STATUS_STA_PARSER fn;
+} st_status_sta_parser;
 
-#define SET_STATUS_PARSER(name, fn)                                                 \
-    do                                                                              \
-    {                                                                               \
-        int hash = STATUS_HASH(name);                                               \
-        STATUS_STA_PARSER[hash] = fn;                                               \
-    } while (0)
+static int hexDigit(char c)
+{
+    return isdigit((unsigned char)c) ? c - '0' : tolower((unsigned char)c) - 'a' + 10;
+}
 
-static FN_SCAN_PARSER SCAN_PARSER[50];
-static FN_STATUS_STA_PARSER STATUS_STA_PARSER[25];
+/* Undoes \xNN in place; with bAll also the other escapes of wpa_supplicant. */
+static void unescape(char *str, MI_BOOL bAll)
+{
+    char *in = str;
+    char *out = str;
+
+    while (*in != 0)
+    {
+        if (in[0] == '\\' && in[1] == 'x' && isxdigit((unsigned char)in[2]) && isxdigit((unsigned char)in[3]) &&
+            (hexDigit(in[2]) || hexDigit(in[3])))
+        {
+            *out++ = hexDigit(in[2]) << 4 | hexDigit(in[3]);
+            in += 4;
+        }
+        else if (bAll && in[0] == '\\' && in[1] != 0 && strchr("\"\\enrt", in[1]) != NULL)
+        {
+            *out++ = in[1] == 'e' ? '\033' : in[1] == 'n' ? '\n' : in[1] == 'r' ? '\r' : in[1] == 't' ? '\t' : in[1];
+            in += 2;
+        }
+        else
+        {
+            *out++ = *in++;
+        }
+    }
+    *out = 0;
+}
 
 static void *malloc_fn(size_t sz)
 {
@@ -166,7 +190,7 @@ static MI_S32 _CMD_STATUS_state(char *strState, MI_WLAN_WPAStatus_e *peWpaState)
 
 static MI_S32 _STATUS_STA_PARSER_BSSID(char *feedBackLine, MI_WLAN_Status_sta_t *pstStatusRst)
 {
-    sscanf(feedBackLine, "bssid=%s", pstStatusRst->bssid);
+    sscanf(feedBackLine, "bssid=%47s", pstStatusRst->bssid);
     return 0;
 }
 
@@ -178,7 +202,9 @@ static MI_S32 _STATUS_STA_PARSER_FREQ(char *feedBackLine, MI_WLAN_Status_sta_t *
 
 static MI_S32 _STATUS_STA_PARSER_SSID(char *feedBackLine, MI_WLAN_Status_sta_t *pstStatusRst)
 {
-    sscanf(feedBackLine, "ssid=%s", pstStatusRst->ssid);
+    feedBackLine[strcspn(feedBackLine, "\n")] = 0;
+    unescape(feedBackLine, TRUE);
+    snprintf(pstStatusRst->ssid, MI_WLAN_MAX_SSID_LEN, "%s", &feedBackLine[5]);
     return 0;
 }
 
@@ -193,7 +219,7 @@ static MI_S32 _STATUS_STA_PARSER_MODE(char *feedBackLine, MI_WLAN_Status_sta_t *
     char mode[128];
 
     memset(mode, 0, 128);
-    sscanf(feedBackLine, "mode=%s", mode);
+    sscanf(feedBackLine, "mode=%127s", mode);
     if (strcmp("station", mode) == 0)
     {
         pstStatusRst->mode = E_MI_WLAN_NETWORKTYPE_INFRA;
@@ -210,7 +236,7 @@ static MI_S32 _STATUS_STA_PARSER_PAIRCIPHER(char *feedBackLine, MI_WLAN_Status_s
     char cipher[128];
 
     memset(cipher, 0, 128);
-    sscanf(feedBackLine, "pairwise_cipher=%s", cipher);
+    sscanf(feedBackLine, "pairwise_cipher=%127s", cipher);
     if (strstr(cipher, "TKIP") != NULL)
     {
         pstStatusRst->stCipher.ePairCipher |= E_MI_WLAN_ENCRYPT_TKIP;
@@ -227,7 +253,7 @@ static MI_S32 _STATUS_STA_PARSER_GROUPCIPHER(char *feedBackLine, MI_WLAN_Status_
     char cipher[128];
 
     memset(cipher, 0, 128);
-    sscanf(feedBackLine, "group_cipher=%s", cipher);
+    sscanf(feedBackLine, "group_cipher=%127s", cipher);
     if (strstr(cipher, "TKIP") != NULL)
     {
         pstStatusRst->stCipher.eGroupCipher |= E_MI_WLAN_ENCRYPT_TKIP;
@@ -241,7 +267,7 @@ static MI_S32 _STATUS_STA_PARSER_GROUPCIPHER(char *feedBackLine, MI_WLAN_Status_
 
 static MI_S32 _STATUS_STA_PARSER_KEYMGMT(char *feedBackLine, MI_WLAN_Status_sta_t *pstStatusRst)
 {
-    sscanf(feedBackLine, "key_mgmt=%s", pstStatusRst->key_mgmt);
+    sscanf(feedBackLine, "key_mgmt=%11s", pstStatusRst->key_mgmt);
     return 0;
 }
 
@@ -250,22 +276,36 @@ static MI_S32 _STATUS_STA_PARSER_STATE(char *feedBackLine, MI_WLAN_Status_sta_t 
     char state[128];
 
     memset(state, 0, 128);
-    sscanf(feedBackLine, "wpa_state=%s", state);
+    sscanf(feedBackLine, "wpa_state=%127s", state);
     _CMD_STATUS_state(state, &pstStatusRst->state);
     return 0;
 }
 
 static MI_S32 _STATUS_STA_PARSER_IPADDRESS(char *feedBackLine, MI_WLAN_Status_sta_t *pstStatusRst)
 {
-    sscanf(feedBackLine, "ip_address=%s", pstStatusRst->ip_address);
+    sscanf(feedBackLine, "ip_address=%15s", pstStatusRst->ip_address);
     return 0;
 }
 
 static MI_S32 _STATUS_STA_PARSER_ADDRESS(char *feedBackLine, MI_WLAN_Status_sta_t *pstStatusRst)
 {
-    sscanf(feedBackLine, "address=%s", pstStatusRst->address);
+    sscanf(feedBackLine, "address=%47s", pstStatusRst->address);
     return 0;
 }
+
+static const st_status_sta_parser STATUS_STA_PARSER[] = {
+    {"bssid=", _STATUS_STA_PARSER_BSSID},
+    {"freq=", _STATUS_STA_PARSER_FREQ},
+    {"ssid=", _STATUS_STA_PARSER_SSID},
+    {"id=", _STATUS_STA_PARSER_ID},
+    {"mode=", _STATUS_STA_PARSER_MODE},
+    {"pairwise_cipher=", _STATUS_STA_PARSER_PAIRCIPHER},
+    {"group_cipher=", _STATUS_STA_PARSER_GROUPCIPHER},
+    {"key_mgmt=", _STATUS_STA_PARSER_KEYMGMT},
+    {"wpa_state=", _STATUS_STA_PARSER_STATE},
+    {"ip_address=", _STATUS_STA_PARSER_IPADDRESS},
+    {"address=", _STATUS_STA_PARSER_ADDRESS},
+};
 
 static MI_S32 _CMD_STATUS_sta(MI_U8 *pCmd, MI_WLAN_Status_sta_t *pstStatusRst)
 {
@@ -277,14 +317,16 @@ static MI_S32 _CMD_STATUS_sta(MI_U8 *pCmd, MI_WLAN_Status_sta_t *pstStatusRst)
     {
         char *key;
         size_t spnsz = strspn(feedBackLine, " ");
-        int hashkey;
+        size_t i;
         key = &feedBackLine[spnsz];
-        hashkey = STATUS_HASH(key);
-        if (STATUS_STA_PARSER[hashkey] != NULL)
+        for (i = 0; i < sizeof(STATUS_STA_PARSER) / sizeof(STATUS_STA_PARSER[0]); i++)
         {
-            STATUS_STA_PARSER[hashkey](key, pstStatusRst);
+            if (strncmp(key, STATUS_STA_PARSER[i].name, strlen(STATUS_STA_PARSER[i].name)) == 0)
+            {
+                STATUS_STA_PARSER[i].fn(key, pstStatusRst);
+                break;
+            }
         }
-        memset(feedBackLine, 0, 256);
     }
     pclose(fp);
     return 0;
@@ -314,7 +356,7 @@ parseMac:
             {
                 goto finishParse;
             }
-            sscanf(feedBackLine, "dot11RSNAStatsSTAAddress=%s", pstStatusRst->astHosts[hostIdx].macaddr);
+            sscanf(feedBackLine, "dot11RSNAStatsSTAAddress=%17s", pstStatusRst->astHosts[hostIdx].macaddr);
             step++;
             /* fall through */
         case E_STATUS_AP_STEP_CONNECTTIME:
@@ -419,7 +461,7 @@ static MI_S32 _CMD_STATUS(MI_U8 *pCmd, MI_WLAN_Status_t *pstStatusRst, MI_WLAN_N
 
 static MI_S32 _SCAN_PARSER_CELL(char *feedBackLine, MI_WLAN_APInfo_t *pstApInfo)
 {
-    sscanf(feedBackLine, "Cell %hd %s", &pstApInfo->u16CellId, pstApInfo->au8Mac);
+    sscanf(feedBackLine, "Cell %hd %31s", &pstApInfo->u16CellId, pstApInfo->au8Mac);
     return 0;
 }
 
@@ -447,7 +489,7 @@ static MI_S32 _SCAN_PARSER_ENCRYPTIONKEY(char *feedBackLine, MI_WLAN_APInfo_t *p
     char keyOnOff[32];
 
     memset(keyOnOff, 0, 32);
-    sscanf(feedBackLine, "key:%s", keyOnOff);
+    sscanf(feedBackLine, "key:%31s", keyOnOff);
     if (strcmp(keyOnOff, "on") == 0)
     {
         pstApInfo->bEncryptKey = 1;
@@ -461,11 +503,9 @@ static MI_S32 _SCAN_PARSER_ENCRYPTIONKEY(char *feedBackLine, MI_WLAN_APInfo_t *p
 
 static MI_S32 _SCAN_PARSER_ESSID(char *feedBackLine, MI_WLAN_APInfo_t *pstApInfo)
 {
-    char *str = feedBackLine;
-    int len = 6;
-
-    strcpy(pstApInfo->au8SSId, &str[len]);
-    pstApInfo->au8SSId[strlen(pstApInfo->au8SSId) - 1] = 0;
+    feedBackLine[strcspn(feedBackLine, "\n")] = 0;
+    unescape(feedBackLine, FALSE);
+    snprintf(pstApInfo->au8SSId, MI_WLAN_MAX_SSID_LEN, "%s", &feedBackLine[6]);
     return 0;
 }
 
@@ -474,7 +514,7 @@ static MI_S32 _SCAN_PARSER_MODE(char *feedBackLine, MI_WLAN_APInfo_t *pstApInfo)
     char mode[32];
 
     memset(mode, 0, 32);
-    sscanf(feedBackLine, "Mode:%s", mode);
+    sscanf(feedBackLine, "Mode:%31s", mode);
     if (strcmp("master", mode) == 0)
     {
         pstApInfo->eMode = E_MI_WLAN_NETWORKTYPE_MASTER;
@@ -490,12 +530,22 @@ static MI_S32 _SCAN_PARSER_MODE(char *feedBackLine, MI_WLAN_APInfo_t *pstApInfo)
     return 0;
 }
 
+static const st_scan_parser SCAN_PARSER[] = {
+    {"Cell", _SCAN_PARSER_CELL},
+    {"Channel:", _SCAN_PARSER_CHANNEL},
+    {"Frequency:", _SCAN_PARSER_FREQUENCY},
+    {"Quality=", _SCAN_PARSER_QUALITY},
+    {"key:", _SCAN_PARSER_ENCRYPTIONKEY},
+    {"ESSID:", _SCAN_PARSER_ESSID},
+    {"Mode:", _SCAN_PARSER_MODE},
+};
+
 static MI_S32 _CMD_SCAN(MI_U8 *pCmd, MI_WLAN_ScanResult_t *pstScanRst)
 {
     char feedBackLine[256];
     FILE *fp;
     MI_WLAN_APInfo_t *pstApInfo = pstScanRst->stAPInfo;
-    MI_S8 s8APIdx = -1;
+    MI_U8 u8APNum = 0;
 
     pstApInfo--;
     fp = popen(pCmd, "r");
@@ -504,36 +554,37 @@ static MI_S32 _CMD_SCAN(MI_U8 *pCmd, MI_WLAN_ScanResult_t *pstScanRst)
     {
         char *key;
         size_t spnsz = strspn(feedBackLine, " ");
-        int hashkey;
+        size_t i;
         key = &feedBackLine[spnsz];
-        hashkey = SCAN_HASH(key);
-        if (SCAN_PARSER[hashkey] == _SCAN_PARSER_CELL)
+        for (i = 0; i < sizeof(SCAN_PARSER) / sizeof(SCAN_PARSER[0]); i++)
         {
-            pstApInfo++;
-            s8APIdx++;
+            if (strncmp(key, SCAN_PARSER[i].name, strlen(SCAN_PARSER[i].name)) == 0)
+            {
+                break;
+            }
         }
-        if (s8APIdx >= pstScanRst->u8APNumber - 1)
-        {
-            break;
-        }
-        if (s8APIdx < 0)
+        if (i == sizeof(SCAN_PARSER) / sizeof(SCAN_PARSER[0]))
         {
             continue;
         }
-        if (SCAN_PARSER[hashkey] != NULL)
+        if (SCAN_PARSER[i].fn == _SCAN_PARSER_CELL)
         {
-            SCAN_PARSER[hashkey](key, pstApInfo);
+            if (u8APNum == pstScanRst->u8APNumber)
+            {
+                break;
+            }
+            pstApInfo++;
+            u8APNum++;
         }
-        memset(feedBackLine, 0, 256);
+        if (u8APNum == 0)
+        {
+            continue;
+        }
+        SCAN_PARSER[i].fn(key, pstApInfo);
     }
     pclose(fp);
-    pstScanRst->u8APNumber = s8APIdx;
-    if (s8APIdx > 0)
-    {
-        return 0;
-    }
-    pstScanRst->u8APNumber = 0;
-    return MI_WLAN_ERR_FAIL;
+    pstScanRst->u8APNumber = u8APNum;
+    return u8APNum > 0 ? 0 : MI_WLAN_ERR_FAIL;
 }
 
 static MI_S32 _CMD_CONNECT_addNetWork(MI_U8 *pCmd, WLAN_HANDLE *pHandle)
@@ -597,24 +648,4 @@ void InitResolver(Wlan_Resolver_t *pstResolver)
     pstResolver->stOps.Parse = resolverParse;
     pstResolver->stOps.DeInit = resolverDeInit;
     pstResolver->stOps.Resolve = resolve;
-    memset(SCAN_PARSER, 0, sizeof(SCAN_PARSER));
-    SET_SCAN_PARSER("Cell", _SCAN_PARSER_CELL);
-    SET_SCAN_PARSER("Channel", _SCAN_PARSER_CHANNEL);
-    SET_SCAN_PARSER("Frequency", _SCAN_PARSER_FREQUENCY);
-    SET_SCAN_PARSER("Quality", _SCAN_PARSER_QUALITY);
-    SET_SCAN_PARSER("key", _SCAN_PARSER_ENCRYPTIONKEY);
-    SET_SCAN_PARSER("ESSID", _SCAN_PARSER_ESSID);
-    SET_SCAN_PARSER("Mode", _SCAN_PARSER_MODE);
-    memset(STATUS_STA_PARSER, 0, sizeof(STATUS_STA_PARSER));
-    SET_STATUS_PARSER("bssid", _STATUS_STA_PARSER_BSSID);
-    SET_STATUS_PARSER("freq", _STATUS_STA_PARSER_FREQ);
-    SET_STATUS_PARSER("ssid", _STATUS_STA_PARSER_SSID);
-    SET_STATUS_PARSER("id", _STATUS_STA_PARSER_ID);
-    SET_STATUS_PARSER("mode", _STATUS_STA_PARSER_MODE);
-    SET_STATUS_PARSER("pairwise_cipher", _STATUS_STA_PARSER_PAIRCIPHER);
-    SET_STATUS_PARSER("group_cipher", _STATUS_STA_PARSER_GROUPCIPHER);
-    SET_STATUS_PARSER("key_mgmt", _STATUS_STA_PARSER_KEYMGMT);
-    SET_STATUS_PARSER("wpa_state", _STATUS_STA_PARSER_STATE);
-    SET_STATUS_PARSER("ip_address", _STATUS_STA_PARSER_IPADDRESS);
-    SET_STATUS_PARSER("address", _STATUS_STA_PARSER_ADDRESS);
 }
