@@ -3540,11 +3540,6 @@ static MS_S32 pAWB_SetBlockValidSize(cam_awb_handle_t *handle)
 
 static void pAWB_ShowApiParameters(cam_awb_handle_t *handle)
 {
-    if (handle->eAwbState == AWB_SM_CAL)
-    {
-        if (handle->uDbgApi == 2 && handle->u4SyncFrameCnt % 100 < 4)
-            CamOsPrintf("[AWB_Manual] Auto Mode Go\n");
-    }
     handle->uDbgApi = 0;
 }
 
@@ -3586,6 +3581,8 @@ MS_S32 DoAwb(AwbHandle _handle, AwbInput_t *input_param, AwbOutput_t *output_par
             pAWB_GetStatisticsExt(awbhandle);
             pAWB_Process(awbhandle);
         }
+        if (awbhandle->uDbgApi == 2 && awbhandle->u4SyncFrameCnt % 100 < 4)
+            CamOsPrintf("[AWB_Manual] Auto Mode Go\n");
         break;
     case AWB_SM_MANUAL:
         pAWB_ManualGain(awbhandle);
