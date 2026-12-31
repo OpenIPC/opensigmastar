@@ -3,6 +3,7 @@
 #include <linux/delay.h>
 #include <linux/module.h>
 #include <linux/rwsem.h>
+#include <linux/spinlock.h>
 #include <linux/moduleparam.h>
 #include <linux/kernel.h>
 #include <linux/slab.h>
@@ -147,6 +148,7 @@ void _MI_SYS_IMPL_InputPortOnPipeInBufRefRelFunc(MI_SYS_BufRef_t *pstBufRef, voi
 void _MI_SYS_IMPL_InputPortOnUserInjectBufRefRelFunc(MI_SYS_BufRef_t *pstBufRef, void *pCBData);
 void _MI_SYS_IMPL_OutputUsrBufOnBufRefRelFunc(MI_SYS_BufRef_t *pstBufRef, void *pCBData);
 void _MI_SYS_IMPL_OnAllocationFreeCB(MI_SYS_BufferAllocation_t *allocation);
+static MI_BOOL _MI_SYS_IMPL_TryDetachOutputBufs(MI_SYS_OutputPort_t *pstOutputPort);
 static void _MI_SYS_IMPL_Ouputport_wrapper_allocation_on_release(MI_SYS_BufferAllocation_t *pst_allocation);
 MI_S32 _MI_SYS_IMPL_UnMmapUserVirAddr(MI_SYS_BufRef_t *pstBufRef, MI_BOOL bFlushCache);
 MI_S32 _MI_SYS_IMPL_MmapToUserVirAddr(MI_SYS_BufRef_t *pstBufRef, MI_BOOL bFlushCache);
@@ -695,15 +697,79 @@ void _MI_SYS_IMPL_OnAllocationFreeCB(MI_SYS_BufferAllocation_t *allocation)
     }
 }
 
+/* One picture of an output port that is still in use. The picture may be held by another device for longer than
+ * the port lives, so it does not point to the port itself. */
+typedef struct
+{
+    struct list_head list;
+    MI_SYS_OutputPort_t *pstOutputPort;  /* NULL: the port is gone */
+    MI_BOOL bReleasing;
+} mi_sys_OutputBufOwner_t;
+
+static LIST_HEAD(mi_sys_output_buf_owner_list);
+static DEFINE_SPINLOCK(mi_sys_output_buf_owner_lock);
+static DECLARE_WAIT_QUEUE_HEAD(mi_sys_output_buf_owner_wait);
+
+static MI_BOOL _MI_SYS_IMPL_AttachOutputBuf(MI_SYS_BufferAllocation_t *pstAllocation, MI_SYS_OutputPort_t *pstOutputPort)
+{
+    mi_sys_OutputBufOwner_t *pstOwner = kmalloc(sizeof(*pstOwner), GFP_KERNEL);
+
+    if (!pstOwner)
+        return FALSE;
+    pstOwner->pstOutputPort = pstOutputPort;
+    pstOwner->bReleasing = FALSE;
+    pstAllocation->private2 = pstOwner;
+    spin_lock(&mi_sys_output_buf_owner_lock);
+    list_add_tail(&pstOwner->list, &mi_sys_output_buf_owner_list);
+    spin_unlock(&mi_sys_output_buf_owner_lock);
+    return TRUE;
+}
+
+static void _MI_SYS_IMPL_FreeOutputBufOwner(mi_sys_OutputBufOwner_t *pstOwner)
+{
+    spin_lock(&mi_sys_output_buf_owner_lock);
+    list_del(&pstOwner->list);
+    spin_unlock(&mi_sys_output_buf_owner_lock);
+    wake_up_all(&mi_sys_output_buf_owner_wait);
+    kfree(pstOwner);
+}
+
+/* Returns TRUE when no picture refers to the port any more. A picture whose release is running keeps the port. */
+static MI_BOOL _MI_SYS_IMPL_TryDetachOutputBufs(MI_SYS_OutputPort_t *pstOutputPort)
+{
+    mi_sys_OutputBufOwner_t *pstOwner;
+    MI_BOOL bDone = TRUE;
+
+    spin_lock(&mi_sys_output_buf_owner_lock);
+    list_for_each_entry(pstOwner, &mi_sys_output_buf_owner_list, list)
+    {
+        if (pstOwner->pstOutputPort != pstOutputPort)
+            continue;
+        if (pstOwner->bReleasing)
+            bDone = FALSE;
+        else
+            pstOwner->pstOutputPort = NULL;
+    }
+    spin_unlock(&mi_sys_output_buf_owner_lock);
+    return bDone;
+}
+
 static void _MI_SYS_IMPL_Ouputport_wrapper_allocation_on_release(MI_SYS_BufferAllocation_t *pst_allocation)
 {
     AllocationOnReleaseCB func = (AllocationOnReleaseCB)pst_allocation->private1;
+    mi_sys_OutputBufOwner_t *pstOwner = pst_allocation->private2;
 
     MI_SYS_BUG_ON(519, pst_allocation->ops.OnRelease != _MI_SYS_IMPL_Ouputport_wrapper_allocation_on_release);
     MI_SYS_BUG_ON(520, func == NULL);
 
     pst_allocation->ops.OnRelease = func;
-    _MI_SYS_IMPL_OnAllocationFreeCB(pst_allocation);
+    spin_lock(&mi_sys_output_buf_owner_lock);
+    pstOwner->bReleasing = TRUE;
+    pst_allocation->private2 = pstOwner->pstOutputPort;
+    spin_unlock(&mi_sys_output_buf_owner_lock);
+    if (pst_allocation->private2)
+        _MI_SYS_IMPL_OnAllocationFreeCB(pst_allocation);
+    _MI_SYS_IMPL_FreeOutputBufOwner(pstOwner);
     pst_allocation->ops.OnRelease(pst_allocation);
 }
 
@@ -1350,6 +1416,8 @@ MI_S32 _MI_SYS_IMPL_DeInitOutputPort(struct MI_SYS_OutputPort_s *pstOutputPort)
         }
         MI_SYS_BUG_ON(1248, CamOsAtomicRead(&pstOutputPort->usrLockedBufCnt));
     }
+
+    wait_event(mi_sys_output_buf_owner_wait, _MI_SYS_IMPL_TryDetachOutputBufs(pstOutputPort));
 
     CamOsTcondDeinit(&pstOutputPort->stDrvBkRefFifoQueue.dump_buffer_wq);
     if (pstOutputPort->pstCusBufAllocator)
@@ -2627,6 +2695,7 @@ static MI_S32 _MI_SYS_IMPL_OutputPortRewindBuf(MI_SYS_BufRef_t *pstBufRef)
         MI_SYS_BUG_ON(2626, pstBufRef->pstBufAllocation->private1 == NULL);
         pstBufRef->pstBufAllocation->ops.OnRelease = pstBufRef->pstBufAllocation->private1;
         pstBufRef->pstBufAllocation->private1 = NULL;
+        _MI_SYS_IMPL_FreeOutputBufOwner(pstBufRef->pstBufAllocation->private2);
         pstBufRef->pstBufAllocation->private2 = NULL;
         CamOsAtomicDecReturn(&pstOutputPort->totalOutputPortInUsedBuf);
     }
@@ -5225,10 +5294,13 @@ GOT_BUF_ALLOCATION:
 
     if (pstBufRef) {
 GOT_BUF_REF:
+        if (pstBufRef->pstBufAllocation && !_MI_SYS_IMPL_AttachOutputBuf(pstBufRef->pstBufAllocation, pstOutputPort)) {
+            mi_sys_release_bufref(pstBufRef);
+            return NULL;
+        }
         _MI_SYS_IMPL_CalcOutputPortFrameRate(pstOutputPort);
         if (pstBufRef->pstBufAllocation) {
             pstBufRef->pstBufAllocation->private1 = pstBufRef->pstBufAllocation->ops.OnRelease;
-            pstBufRef->pstBufAllocation->private2 = pstOutputPort;
             pstBufRef->pstBufAllocation->ops.OnRelease = _MI_SYS_IMPL_Ouputport_wrapper_allocation_on_release;
             CamOsAtomicIncReturn(&pstOutputPort->totalOutputPortInUsedBuf);
 
