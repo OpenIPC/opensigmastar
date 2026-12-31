@@ -1,9 +1,12 @@
 /*
- * The iteration follows cvUndistortPoints of OpenCV (modules/imgproc/src/undistort.cpp).
+ * The iteration follows cvUndistortPoints of OpenCV (modules/imgproc/src/undistort.cpp), its notice:
+ *
+ *                           License Agreement
+ *                For Open Source Computer Vision Library
  *
  * Copyright (C) 2000-2008, Intel Corporation, all rights reserved.
  * Copyright (C) 2009, Willow Garage Inc., all rights reserved.
- * SPDX-License-Identifier: BSD-3-Clause
+ * Third party copyrights are property of their respective owners.
  *
  * Redistribution and use in source and binary forms, with or without modification,
  * are permitted provided that the following conditions are met:
