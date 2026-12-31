@@ -299,7 +299,7 @@ MI_U8 DRV_DISP_IRQ_EnableLcd(void *pDevCtx, MI_U32 u32DevIrq, MI_U8 bEnable)
         {
             stIrqIoctlCfg.enIoctlType = E_HAL_DISP_IRQ_IOCTL_LCD_ENABLE;
             stIrqIoctlCfg.enIrqType = E_HAL_DISP_IRQ_TYPE_NONE;
-            stIrqIoctlCfg.enLcdIrqType = E_HAL_DISP_IRQ_TYPE_LCD_FRM_END;
+            stIrqIoctlCfg.enLcdIrqType = E_HAL_DISP_IRQ_TYPE_LCD_FRM_END | E_HAL_DISP_IRQ_TYPE_LCD_FLM;
             stIrqIoctlCfg.pDispCtx = pstDispCtx;
             stIrqIoctlCfg.pParam = &bEnable;
             HAL_DISP_IRQ_IoCtl(&stIrqIoctlCfg);

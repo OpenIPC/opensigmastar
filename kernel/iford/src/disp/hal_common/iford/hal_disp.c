@@ -165,7 +165,7 @@ static void _HAL_DISP_GetSrRdma128BitsDiv(MI_SYS_PixelFormat_e eFmt, MI_U8 u8Pla
 
 static void _HAL_DISP_GetCmdqCtxByDevId(DRV_DISP_CTX_Config_t *pstDispCtx, MI_U32 u32DevId, void **pCmdqCtx)
 {
-    MI_U32 u32UtilityId;
+    MI_U32 u32UtilityId = -1;
 
     if (HAL_DISP_GetUtilityIdByDevId(u32DevId, (MI_S32 *)&u32UtilityId))
     {

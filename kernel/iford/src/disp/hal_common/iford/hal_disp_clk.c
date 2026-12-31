@@ -248,7 +248,8 @@ void HAL_DISP_CLK_SetGpCtrlCfg(void *pCtx)
         pHVar1 = &stFameClkGpCtrlCfg;
     eDevTypeEn = pHVar1->eType;
     eDevType[0] = eDevTypeEn;
-    if (pHVar1->bEn == 0)
+    u8bEn[0] = pHVar1->bEn;
+    if (u8bEn[0] == 0)
         eDevTypeEn = E_HAL_DISP_CLK_GP_CTRL_NONE;
     HalDispClkSetOdclk(eDevTypeEn,eDevType,u8bEn);
 }
