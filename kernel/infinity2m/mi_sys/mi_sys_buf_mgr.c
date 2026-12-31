@@ -1040,6 +1040,7 @@ int mi_sys_userdev_mmap(MI_SYS_MMAP_PARAM_t *pstMmapParam, struct vm_area_struct
             DBG_ERR(1218, "remap_pfn_range fail\n");
             MI_SYS_FILL_LINE(1219, pUsrMapRecord);
             CamOsMemRelease(pUsrMapRecord);
+            CamOsTsemUp(&g_mi_sys_user_map_hash_semphore);
             return -ENOSPC;
         }
         addr += len;
@@ -1159,6 +1160,7 @@ static int mi_sys_map_sg_table(struct sg_table *sg_table, void **pp_virt_addr, u
     unsigned long populate;
     struct scatterlist *sg;
     int i;
+    int ret;
     int total_len = 0;
     MI_SYS_MMAP_PARAM_t *stMapParam;
     struct vm_area_struct *vma;
@@ -1208,9 +1210,14 @@ static int mi_sys_map_sg_table(struct sg_table *sg_table, void **pp_virt_addr, u
 
     vma = find_vma(current->mm, (unsigned long)*pp_virt_addr);
 
-    mi_sys_userdev_mmap(stMapParam, vma);
-
+    ret = mi_sys_userdev_mmap(stMapParam, vma);
     CamOsMemRelease(stMapParam);
+    if (ret)
+    {
+        vm_munmap((unsigned long)*pp_virt_addr, total_len);
+        *pp_virt_addr = NULL;
+        return MI_ERR_SYS_FAILED;
+    }
     return MI_SUCCESS;
 }
 
