@@ -94,6 +94,7 @@
 #define VDEC_ES_BUF_MIN_SIZE    (128 * 1024)
 #define VDEC_MAX_VERTICAL_MV    256
 #define VDEC_STOP_WAIT_MAX      20000
+#define VDEC_DUMP_NAME_SIZE     200
 #define VDEC_H264_MIN_SIZE      32
 #define VDEC_H265_MIN_SIZE      8
 #define VDEC_SCALE_MIN_SIZE     8
@@ -3371,6 +3372,16 @@ static MI_S32 _MI_VDEC_SetPrint(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, M
     return MI_SUCCESS;
 }
 
+static MI_BOOL _MI_VDEC_SetDumpPath(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 VdecChn, const MI_U8 *pu8Path)
+{
+    if (strlen(pu8Path) >= sizeof(_stVdecDbgInfo.stChnDbgInfo[VdecChn].au8DumpPath)) {
+        handle.OnPrintOut(handle, "Chn(%d) path too long\n", VdecChn);
+        return FALSE;
+    }
+    strcpy(_stVdecDbgInfo.stChnDbgInfo[VdecChn].au8DumpPath, pu8Path);
+    return TRUE;
+}
+
 static MI_S32 _MI_VDEC_DumpBitstream(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **args, void *pUsrData)
 {
     MI_U32 VdecChn = 0;
@@ -3392,8 +3403,9 @@ static MI_S32 _MI_VDEC_DumpBitstream(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32Dev
         _stVdecDbgInfo.stChnDbgInfo[VdecChn].bDumpBS = FALSE;
         handle.OnPrintOut(handle, "Chn(%d) stop dump bitstream finished\n", VdecChn);
     } else {
+        if (!_MI_VDEC_SetDumpPath(handle, VdecChn, args[2]))
+            return MI_ERR_VDEC_FAILED;
         _stVdecDbgInfo.stChnDbgInfo[VdecChn].bDumpBS = TRUE;
-        strncpy(_stVdecDbgInfo.stChnDbgInfo[VdecChn].au8DumpPath, args[2], strlen(args[2]) + 1);
         handle.OnPrintOut(handle, "Chn(%d) dump bitstream finished\n", VdecChn);
     }
 
@@ -3423,8 +3435,9 @@ static MI_S32 _MI_VDEC_DumpFrameBuffer(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32D
         _stVdecDbgInfo.stChnDbgInfo[VdecChn].bDumpFB = FALSE;
         handle.OnPrintOut(handle, "Chn(%d) dump framebuffer stop.\n", VdecChn);
     } else {
+        if (!_MI_VDEC_SetDumpPath(handle, VdecChn, args[2]))
+            return MI_ERR_VDEC_FAILED;
         _stVdecDbgInfo.stChnDbgInfo[VdecChn].bDumpFB = TRUE;
-        strncpy(_stVdecDbgInfo.stChnDbgInfo[VdecChn].au8DumpPath, args[2], strlen(args[2]) + 1);
         if (args[3][0] != '\0')
             _MI_VDEC_ParseU32(args[3], &_stVdecDbgInfo.stChnDbgInfo[VdecChn].u32FrmNum);
         else
@@ -3460,7 +3473,8 @@ static MI_S32 _MI_VDEC_DumpStreamBuffer(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32
 
     if (args[2][0] != '\0') {
         pstChnRes = _stModRes.astChnRes + VdecChn;
-        strncpy(_stVdecDbgInfo.stChnDbgInfo[VdecChn].au8DumpPath, args[2], strlen(args[2]) + 1);
+        if (!_MI_VDEC_SetDumpPath(handle, VdecChn, args[2]))
+            return MI_ERR_VDEC_FAILED;
         DBG_INFO(6222, "Chn(%d) dump es ring buffer, Size:%d, (pa:%llx, va_kern:%p)\n", VdecChn, pstChnRes->stVpuChnInfo.stEsRingMemInfo.u32BufSize,
                  pstChnRes->stVpuChnInfo.stEsRingMemInfo.phyAddr, pstChnRes->stVpuChnInfo.stEsRingMemInfo.pVirAddr);
         _MI_VDEC_IMPL_DebugDumpBitStreamBuffer(VdecChn, pstChnRes);
@@ -4887,9 +4901,9 @@ static void _MI_VDEC_IMPL_DebugWriteFile(MI_U8 *pu8Name, MI_U8 *pu8buf, MI_U32 u
 void _MI_VDEC_IMPL_DebugDumpMetaFrmBuf(MI_VDEC_ChnRes_t *pstChnRes, DecOutputInfo *pdecOutputInfo, MI_SYS_BufInfo_t *pstBufInfo, MI_BOOL bEnableTilemode)
 {
     static MI_U32 u32GetFrm[MI_VDEC_MAX_CHN_NUM];
-    static MI_U8 au8Fileyuv[128];
-    static MI_U8 au8Filey[128];
-    static MI_U8 au8Fileuv[128];
+    static MI_U8 au8Fileyuv[VDEC_DUMP_NAME_SIZE];
+    static MI_U8 au8Filey[VDEC_DUMP_NAME_SIZE];
+    static MI_U8 au8Fileuv[VDEC_DUMP_NAME_SIZE];
     mi_vdec_DispFrame_t *pstDispFrm = NULL;
     MI_U32 u32Stride = 0;
     MI_U32 u32Chn = pstChnRes->u32ChnId;
@@ -4924,10 +4938,12 @@ void _MI_VDEC_IMPL_DebugDumpMetaFrmBuf(MI_VDEC_ChnRes_t *pstChnRes, DecOutputInf
     memset(au8Filey, 0, sizeof(au8Filey));
     memset(au8Fileuv, 0, sizeof(au8Fileuv));
     if (pstChnRes->stChnAttr.eCodecType == E_MI_VDEC_CODEC_TYPE_H264) {
-        sprintf(au8Fileyuv, "%s/dump_chn%02d_%s_%d_%d_%d_%d.yuv", _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn, "h264",
+        snprintf(au8Fileyuv, sizeof(au8Fileyuv), "%s/dump_chn%02d_%s_%d_%d_%d_%d.yuv",
+                 _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn, "h264",
                 pdecOutputInfo->dispPicWidth, pdecOutputInfo->dispPicHeight, u32Stride, u32GetFrm[u32Chn]);
     } else if (pstChnRes->stChnAttr.eCodecType == E_MI_VDEC_CODEC_TYPE_H265) {
-        sprintf(au8Fileyuv, "%s/dump_chn%02d_%s_%d_%d_%d_%d.yuv", _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn, "h265",
+        snprintf(au8Fileyuv, sizeof(au8Fileyuv), "%s/dump_chn%02d_%s_%d_%d_%d_%d.yuv",
+                 _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn, "h265",
                 pdecOutputInfo->dispPicWidth, pdecOutputInfo->dispPicHeight, u32Stride, u32GetFrm[u32Chn]);
     } else {
         return;
@@ -4948,14 +4964,16 @@ void _MI_VDEC_IMPL_DebugDumpMetaFrmBuf(MI_VDEC_ChnRes_t *pstChnRes, DecOutputInf
     }
 
     if (_stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].bDumpAll) {
-        sprintf(au8Filey, "%s/dump_chn%02d_%d_%d_%d_%d_luma.yuv", _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn,
+        snprintf(au8Filey, sizeof(au8Filey), "%s/dump_chn%02d_%d_%d_%d_%d_luma.yuv",
+                 _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn,
                 pdecOutputInfo->dispPicWidth, pdecOutputInfo->dispPicHeight, u32Stride, u32GetFrm[u32Chn]);
         _MI_VDEC_IMPL_DebugWriteFile(au8Filey, pu8Ybuf, u32YSize);
         DBG_WRN(8170, "Chn %d dump luma ............ %s.\n", u32Chn, au8Filey);
     }
     pu8UVbuf = pu8Ybuf + u32YSize;
     if (_stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].bDumpAll) {
-        sprintf(au8Fileuv, "%s/dump_chn%02d_%d_%d_%d_%d_chroma.yuv", _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn,
+        snprintf(au8Fileuv, sizeof(au8Fileuv), "%s/dump_chn%02d_%d_%d_%d_%d_chroma.yuv",
+                 _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn,
                 pdecOutputInfo->dispPicWidth, pdecOutputInfo->dispPicHeight, u32Stride, u32GetFrm[u32Chn]);
         _MI_VDEC_IMPL_DebugWriteFile(au8Fileuv, pu8UVbuf, u32UvSize);
         DBG_WRN(8186, "Chn %d dump chroma ............ %s.\n", u32Chn, au8Fileuv);
@@ -4970,9 +4988,9 @@ void _MI_VDEC_IMPL_DebugDumpMetaFrmBuf(MI_VDEC_ChnRes_t *pstChnRes, DecOutputInf
 void _MI_VDEC_IMPL_DebugDumpFrameBuffer(MI_VDEC_ChnRes_t *pstChnRes, DecOutputInfo *pdecOutputInfo, MI_SYS_BufInfo_t *pstBufInfo, MI_BOOL bEnableTilemode)
 {
     static MI_U32 u32GetFrm[MI_VDEC_MAX_CHN_NUM];
-    static MI_U8 au8Fileyuv[128];
-    static MI_U8 au8Filey[128];
-    static MI_U8 au8Fileuv[128];
+    static MI_U8 au8Fileyuv[VDEC_DUMP_NAME_SIZE];
+    static MI_U8 au8Filey[VDEC_DUMP_NAME_SIZE];
+    static MI_U8 au8Fileuv[VDEC_DUMP_NAME_SIZE];
     MI_U32 u32Stride = 0;
     MI_U32 u32Chn = pstChnRes->u32ChnId;
     MI_U32 u32Len;
@@ -5005,10 +5023,12 @@ void _MI_VDEC_IMPL_DebugDumpFrameBuffer(MI_VDEC_ChnRes_t *pstChnRes, DecOutputIn
     memset(au8Filey, 0, sizeof(au8Filey));
     memset(au8Fileuv, 0, sizeof(au8Fileuv));
     if (pstChnRes->stChnAttr.eCodecType == E_MI_VDEC_CODEC_TYPE_H264) {
-        sprintf(au8Fileyuv, "%s/dump_chn%02d_%s_%d_%d_%d_%d.yuv", _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn, "h264",
+        snprintf(au8Fileyuv, sizeof(au8Fileyuv), "%s/dump_chn%02d_%s_%d_%d_%d_%d.yuv",
+                 _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn, "h264",
                 pdecOutputInfo->dispPicWidth, pdecOutputInfo->dispPicHeight, u32Stride, u32GetFrm[u32Chn]);
     } else if (pstChnRes->stChnAttr.eCodecType == E_MI_VDEC_CODEC_TYPE_H265) {
-        sprintf(au8Fileyuv, "%s/dump_chn%02d_%s_%d_%d_%d_%d.yuv", _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn, "h265",
+        snprintf(au8Fileyuv, sizeof(au8Fileyuv), "%s/dump_chn%02d_%s_%d_%d_%d_%d.yuv",
+                 _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn, "h265",
                 pdecOutputInfo->dispPicWidth, pdecOutputInfo->dispPicHeight, u32Stride, u32GetFrm[u32Chn]);
     } else {
         return;
@@ -5026,7 +5046,8 @@ void _MI_VDEC_IMPL_DebugDumpFrameBuffer(MI_VDEC_ChnRes_t *pstChnRes, DecOutputIn
 
     u32YSize = pstBufInfo->stFrameData.phyAddr[1] - pstBufInfo->stFrameData.phyAddr[0];
     if (_stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].bDumpAll) {
-        sprintf(au8Filey, "%s/dump_chn%02d_%d_%d_%d_%d_luma.yuv", _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn,
+        snprintf(au8Filey, sizeof(au8Filey), "%s/dump_chn%02d_%d_%d_%d_%d_luma.yuv",
+                 _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn,
                 pdecOutputInfo->dispPicWidth, pdecOutputInfo->dispPicHeight, u32Stride, u32GetFrm[u32Chn]);
         _MI_VDEC_IMPL_DebugWriteFile(au8Filey, pu8Ybuf, u32YSize);
         DBG_WRN(8305, "Chn %d dump luma ............ %s.\n", u32Chn, au8Filey);
@@ -5037,7 +5058,8 @@ void _MI_VDEC_IMPL_DebugDumpFrameBuffer(MI_VDEC_ChnRes_t *pstChnRes, DecOutputIn
         u32UvSize = u32YSize / 2;
     pu8UVbuf = pu8Ybuf + u32YSize;
     if (_stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].bDumpAll) {
-        sprintf(au8Fileuv, "%s/dump_chn%02d_%d_%d_%d_%d_chroma.yuv", _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn,
+        snprintf(au8Fileuv, sizeof(au8Fileuv), "%s/dump_chn%02d_%d_%d_%d_%d_chroma.yuv",
+                 _stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].au8DumpPath, u32Chn,
                 pdecOutputInfo->dispPicWidth, pdecOutputInfo->dispPicHeight, u32Stride, u32GetFrm[u32Chn]);
         _MI_VDEC_IMPL_DebugWriteFile(au8Fileuv, pu8UVbuf, u32UvSize);
         DBG_WRN(8324, "Chn %d dump chroma ............ %s.\n", u32Chn, au8Fileuv);
@@ -5064,7 +5086,7 @@ void _MI_VDEC_IMPL_DebugDumpFrameBuffer(MI_VDEC_ChnRes_t *pstChnRes, DecOutputIn
 
 void _MI_VDEC_IMPL_DebugDumpAppPushEs(MI_U32 u32Chn, MI_U8 *pu8EsData, MI_U32 u32Len, MI_VDEC_ChnRes_t *pstChnRes)
 {
-    char name[128] = {0};
+    char name[VDEC_DUMP_NAME_SIZE] = {0};
     MI_S32 s32Ret = MI_SUCCESS;
 
     if (!pu8EsData) {
@@ -5073,11 +5095,11 @@ void _MI_VDEC_IMPL_DebugDumpAppPushEs(MI_U32 u32Chn, MI_U8 *pu8EsData, MI_U32 u3
     }
 
     if (pstChnRes->stChnAttr.eCodecType == E_MI_VDEC_CODEC_TYPE_H264) {
-        sprintf(name, "%s/chn_%d_%s_dump_vdec.es", _stVdecDbgInfo.stChnDbgInfo[u32Chn].au8DumpPath, u32Chn, "h264");
+        snprintf(name, sizeof(name), "%s/chn_%d_%s_dump_vdec.es", _stVdecDbgInfo.stChnDbgInfo[u32Chn].au8DumpPath, u32Chn, "h264");
     } else if (pstChnRes->stChnAttr.eCodecType == E_MI_VDEC_CODEC_TYPE_H265) {
-        sprintf(name, "%s/chn_%d_%s_dump_vdec.es", _stVdecDbgInfo.stChnDbgInfo[u32Chn].au8DumpPath, u32Chn, "h265");
+        snprintf(name, sizeof(name), "%s/chn_%d_%s_dump_vdec.es", _stVdecDbgInfo.stChnDbgInfo[u32Chn].au8DumpPath, u32Chn, "h265");
     } else if (pstChnRes->stChnAttr.eCodecType == E_MI_VDEC_CODEC_TYPE_JPEG) {
-        sprintf(name, "%s/chn_%d_%s_dump_vdec.es", _stVdecDbgInfo.stChnDbgInfo[u32Chn].au8DumpPath, u32Chn, "jpeg");
+        snprintf(name, sizeof(name), "%s/chn_%d_%s_dump_vdec.es", _stVdecDbgInfo.stChnDbgInfo[u32Chn].au8DumpPath, u32Chn, "jpeg");
     } else {
         DBG_ERR(8388, "Error Code Type\n");
         return;
@@ -5092,7 +5114,7 @@ void _MI_VDEC_IMPL_DebugDumpAppPushEs(MI_U32 u32Chn, MI_U8 *pu8EsData, MI_U32 u3
 
 void _MI_VDEC_IMPL_DebugDumpBitStreamBuffer(MI_U32 u32Chn, MI_VDEC_ChnRes_t *pstChnRes)
 {
-    char name[128] = {0};
+    char name[VDEC_DUMP_NAME_SIZE] = {0};
     MI_S32 s32Ret = MI_SUCCESS;
 
     if (!pstChnRes->bStart) {
@@ -5105,11 +5127,11 @@ void _MI_VDEC_IMPL_DebugDumpBitStreamBuffer(MI_U32 u32Chn, MI_VDEC_ChnRes_t *pst
     }
 
     if (pstChnRes->stChnAttr.eCodecType == E_MI_VDEC_CODEC_TYPE_H264) {
-        sprintf(name, "%s/chn_%d_dump_vdec_bitstream_buf.h264", _stVdecDbgInfo.stChnDbgInfo[u32Chn].au8DumpPath, u32Chn);
+        snprintf(name, sizeof(name), "%s/chn_%d_dump_vdec_bitstream_buf.h264", _stVdecDbgInfo.stChnDbgInfo[u32Chn].au8DumpPath, u32Chn);
     } else if (pstChnRes->stChnAttr.eCodecType == E_MI_VDEC_CODEC_TYPE_H265) {
-        sprintf(name, "%s/chn_%d_dump_vdec_bitstream_buf.h265", _stVdecDbgInfo.stChnDbgInfo[u32Chn].au8DumpPath, u32Chn);
+        snprintf(name, sizeof(name), "%s/chn_%d_dump_vdec_bitstream_buf.h265", _stVdecDbgInfo.stChnDbgInfo[u32Chn].au8DumpPath, u32Chn);
     } else if (pstChnRes->stChnAttr.eCodecType == E_MI_VDEC_CODEC_TYPE_JPEG) {
-        sprintf(name, "%s/chn_%d_dump_vdec_bitstream_buf.jpeg", _stVdecDbgInfo.stChnDbgInfo[u32Chn].au8DumpPath, u32Chn);
+        snprintf(name, sizeof(name), "%s/chn_%d_dump_vdec_bitstream_buf.jpeg", _stVdecDbgInfo.stChnDbgInfo[u32Chn].au8DumpPath, u32Chn);
     } else {
         DBG_ERR(8431, "Error codec type.\n");
         return;
