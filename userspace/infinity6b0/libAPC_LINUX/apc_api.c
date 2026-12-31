@@ -3,7 +3,11 @@
 
 #include "apc_internal.h"
 
+#ifdef EQ_FLAT_START
+#define EQ_GAIN_START  GAIN_ONE
+#else
 #define EQ_GAIN_START  4096.0f
+#endif
 #define EQ_BANDS       128
 #define EQ_DB_MAX      20
 #define EQ_DB_MIN      (-100)
@@ -357,6 +361,11 @@ static int set_eq(struct apc_eq *eq, const AudioEqConfig *config)
         return config->eq_enable ? -1 : 0;
     eq->config.eq_enable = config->eq_enable;
     eq->config.user_mode = config->user_mode;
+#ifdef EQ_FLAT_START
+    if (!config->user_mode)
+        for (i = 0; i < APC_BINS; i++)
+            eq->gain[i] = EQ_GAIN_START;
+#endif
     if (!config->eq_enable || !config->user_mode)
         return 0;
     memcpy(eq->config.eq_gain_db, config->eq_gain_db, sizeof(eq->config.eq_gain_db));

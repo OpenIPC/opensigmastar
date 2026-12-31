@@ -144,8 +144,7 @@ AEC_HANDLE IaaAec_Reset(char *working_buffer_address, AudioAecInit *aec_init)
     }
     if (check_init(aec_init))
         return NULL;
-    /* Not the rate asked for: SigmaStar's library does the same */
-    start(aec, aec_init, IAA_AEC_SAMPLE_RATE_16000);
+    start(aec, aec_init, aec_init->sample_rate);
     memset(aec->near[0], 0, sizeof(aec->near[0]));
     memset(aec->far[0], 0, sizeof(aec->far[0]));
     aec->clipped      = 0;
@@ -160,6 +159,7 @@ int IaaAec_Config(AEC_HANDLE handle, AudioAecConfig *aec_config)
     if (!aec || !aec_config)
     {
         ALGO_ERR("[AEC]The handle or aec_config is null!");
+        return AEC_FAILURE;
     }
     if ((unsigned int)aec_config->comfort_noise_enable > IAA_AEC_TRUE)
     {
@@ -223,10 +223,9 @@ int IaaAec_Run(AEC_HANDLE handle, short *pss_aduio_near_end, short *pss_aduio_fa
     aec_suppress_residual(aec);
     for (i = 0; i < AEC_FRAME; i++)
         pss_aduio_near_end[i * aec->near_channels] = audio_to_sample(aec->near[0][i]);
-    /* The second channel is not limited to the range of a sample */
     if (aec->near_channels == 2)
         for (i = 0; i < AEC_FRAME; i++)
-            pss_aduio_near_end[2 * i + 1] = (int16_t)(int32_t)aec->near[1][i];
+            pss_aduio_near_end[2 * i + 1] = audio_to_sample(aec->near[1][i]);
     return 0;
 }
 
