@@ -117,6 +117,8 @@ static MI_DEVICE_WrapperFunction_t ioctl_table[E_MI_IPU_CMD_MAX] = {
 };
 
 static MI_SYS_DRV_HANDLE hSysDrvHandle;
+static DEFINE_MUTEX(open_mutex);
+static int open_cnt;
 
 static int mi_ipu_register(void)
 {
@@ -153,6 +155,7 @@ static int mi_ipu_unregister(void)
 {
     if (hSysDrvHandle)
         mi_sys_UnRegisterDev(hSysDrvHandle);
+    hSysDrvHandle = NULL;
 
     return 0;
 }
@@ -167,13 +170,19 @@ static void mi_ipu_insmod(const char *name)
 
 static void mi_ipu_process_init(MI_COMMON_Client_t *client)
 {
-    mi_ipu_register();
+    mutex_lock(&open_mutex);
+    if (open_cnt++ == 0)
+        mi_ipu_register();
+    mutex_unlock(&open_mutex);
     MI_COMMON_Print("client [%d] connected, module:%s\n", client->pid, client->pstDevice->name);
 }
 
 static void mi_ipu_process_exit(MI_COMMON_Client_t *client)
 {
-    mi_ipu_unregister();
+    mutex_lock(&open_mutex);
+    if (--open_cnt == 0)
+        mi_ipu_unregister();
+    mutex_unlock(&open_mutex);
     MI_COMMON_Print("client [%d] disconnected, module:%s\n", client->pid, client->pstDevice->name);
 }
 
