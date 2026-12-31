@@ -39,6 +39,23 @@ theirs. These parts come from open projects and keep their licence:
 | `libat` | Android liblog and libcutils | Apache 2.0 |
 | `libCamUtil`, `libmi` | iniparser, miniz | MIT |
 
+### Tuning files
+
+Tuning files were adjusted by eye with SigmaStar's library, bugs included. The bugs in
+the picture settings are therefore kept, so that existing files give the same picture:
+one gamma curve for all three colours, one colour matrix threshold per set, the black
+level gain of the second green channel, the `YCUVM10` bypass and the order of saved
+settings.
+
+Global white balance calibration (`u2RefColorTemp`, `u2RefRgain`, `u2RefBgain`) has no
+effect in SigmaStar's library. It works here, but only when the property
+`awb.calib.global` is 1, because a tuning file may carry gains whose effect nobody saw.
+On OpenIPC add this line to `/etc/sigmastar.conf`:
+
+```
+awb.calib.global=1
+```
+
 ### What is not here
 
 - the sensor drivers (`libdrv_ms_cus_*.so`) and the tuning files

@@ -299,7 +299,7 @@ do little harm.
 | libCamAlgo | pAWB_TESTPIN | **Fixed.** Looped for ever at the end of the input; an empty line, long words and more than 16 words used NULL or wrote outside of the parameter table; "set user awb attr" set everything except the speed from random stack contents. |
 | libCamAlgo | pAWB_GetWpWeight, pAWB_SetWpWeight | **Fixed.** The error message printed the function name with %d; Get said "Set". |
 | libCamAlgo | pAWB_Process (user light gain) | The blue gain takes green from the user light with the number of the first normal light instead of the chosen user light: a wrong blue gain, read outside of the table, when a customer white area is in use. |
-| libCamAlgo | pAWB_SetCalibGlobalAttr | **Fixed.** The shift from the given gains was never calculated, so the global calibration had no effect. A gain of 0 is refused now. |
+| libCamAlgo | pAWB_SetCalibGlobalAttr | The shift from the given gains was never calculated, so the global calibration has no effect. **Fixed, but off by default** (property `awb.calib.global`, see [infinity3.md](infinity3.md)). |
 | libCamAlgo | pAWB_SetLightAreaScale | Scales areas that are scaled already, so each call widens them again; it can also not be set back. |
 | libCamAlgo | pAWB_SetCtHighLow | Outside of the colour temperature curve the limits become 800 and 0 (no limit). |
 | libCamAlgo | awb_handle_init | A second open replaces the handle of the first and leaks it. |

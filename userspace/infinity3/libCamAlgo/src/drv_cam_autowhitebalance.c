@@ -2163,14 +2163,14 @@ static int pAWB_SetUserExtraArea(cam_awb_handle_t *handle, AWB_EXTRA_LT_S pExtra
 
 static inline int pAWB_LightAreaShift(cam_awb_handle_t *handle, AWB_LIGHT_AREA *pLightArea, s32 nShiftX, s32 nShiftY)
 {
-	pLightArea->P0_X = MIN(MAX(pLightArea->P0_X + nShiftX, 1), AWB_AREA_MAX);
-	pLightArea->P1_X = MIN(MAX(pLightArea->P1_X + nShiftX, 1), AWB_AREA_MAX);
-	pLightArea->P2_X = MIN(MAX(pLightArea->P2_X + nShiftX, 1), AWB_AREA_MAX);
-	pLightArea->P3_X = MIN(MAX(pLightArea->P3_X + nShiftX, 1), AWB_AREA_MAX);
-	pLightArea->P0_Y = MIN(MAX(pLightArea->P0_Y + nShiftY, 1), AWB_AREA_MAX);
-	pLightArea->P1_Y = MIN(MAX(pLightArea->P1_Y + nShiftY, 1), AWB_AREA_MAX);
-	pLightArea->P2_Y = MIN(MAX(pLightArea->P2_Y + nShiftY, 1), AWB_AREA_MAX);
-	pLightArea->P3_Y = MIN(MAX(pLightArea->P3_Y + nShiftY, 1), AWB_AREA_MAX);
+	pLightArea->P0_X = MAX(pLightArea->P0_X + nShiftX, 1);
+	pLightArea->P1_X = MAX(pLightArea->P1_X + nShiftX, 1);
+	pLightArea->P2_X = MAX(pLightArea->P2_X + nShiftX, 1);
+	pLightArea->P3_X = MAX(pLightArea->P3_X + nShiftX, 1);
+	pLightArea->P0_Y = MAX(pLightArea->P0_Y + nShiftY, 1);
+	pLightArea->P1_Y = MAX(pLightArea->P1_Y + nShiftY, 1);
+	pLightArea->P2_Y = MAX(pLightArea->P2_Y + nShiftY, 1);
+	pLightArea->P3_Y = MAX(pLightArea->P3_Y + nShiftY, 1);
 	return 0;
 }
 
@@ -2518,45 +2518,76 @@ static int pAWB_GetCalibGlobalAttr(cam_awb_handle_t *handle, AWB_CALIB_GLOBAL_S 
 	return 0;
 }
 
+static void pAWB_LightAreaLimit(AWB_LIGHT_AREA *pLightArea)
+{
+	pLightArea->P0_X = MIN(pLightArea->P0_X, AWB_AREA_MAX);
+	pLightArea->P1_X = MIN(pLightArea->P1_X, AWB_AREA_MAX);
+	pLightArea->P2_X = MIN(pLightArea->P2_X, AWB_AREA_MAX);
+	pLightArea->P3_X = MIN(pLightArea->P3_X, AWB_AREA_MAX);
+	pLightArea->P0_Y = MIN(pLightArea->P0_Y, AWB_AREA_MAX);
+	pLightArea->P1_Y = MIN(pLightArea->P1_Y, AWB_AREA_MAX);
+	pLightArea->P2_Y = MIN(pLightArea->P2_Y, AWB_AREA_MAX);
+	pLightArea->P3_Y = MIN(pLightArea->P3_Y, AWB_AREA_MAX);
+}
+
 /*
  * Moves all light areas: the light of the given colour temperature needs the given
  * gains on this camera. The default gains of that temperature give no shift.
+ *
+ * SigmaStar's library never calculates the shift, so tuning files may carry gains
+ * that nobody saw the effect of. The shift is therefore only applied when the
+ * property awb.calib.global is 1; otherwise the gains are just stored.
  */
 static int pAWB_SetCalibGlobalAttr(cam_awb_handle_t *handle, AWB_CALIB_GLOBAL_S sCalibAttr)
 {
 	int i;
 	u16 nDefaultX, nDefaultY;
 	u32 nRgain, nBgain;
-	s32 nShiftX, nShiftY;
+	s32 nShiftX = 0, nShiftY = 0;
 	AWB_CT_CURVE *pCtCurve = handle->pCtCurve;
+	bool bShift = property_get_int("awb.calib.global", 0) == 1;
+	int nReturn;
 
-	if (sCalibAttr.Rgain == 0 || sCalibAttr.Bgain == 0)
+	if (bShift && (sCalibAttr.Rgain == 0 || sCalibAttr.Bgain == 0))
 		return -1;
 	if (sCalibAttr.Rgain > AWB_GAIN_MAX || sCalibAttr.Bgain > AWB_GAIN_MAX || sCalibAttr.u2RefColorTemp == 0)
 		return -1;
 
 	handle->pCtCurve = AwbCtCurve;
-	if (pAWB_ColorTempToXY(handle, sCalibAttr.u2RefColorTemp, &nDefaultX, &nDefaultY) != 0) {
-		handle->pCtCurve = pCtCurve;
-		return -1;
+	nReturn = pAWB_ColorTempToXY(handle, sCalibAttr.u2RefColorTemp, &nDefaultX, &nDefaultY);
+	if (bShift) {
+		if (nReturn != 0) {
+			handle->pCtCurve = pCtCurve;
+			return -1;
+		}
+		nShiftX = 102400 / sCalibAttr.Rgain - nDefaultX;
+		nShiftY = 102400 / sCalibAttr.Bgain - nDefaultY;
 	}
-	nShiftX = 102400 / sCalibAttr.Rgain - nDefaultX;
-	nShiftY = 102400 / sCalibAttr.Bgain - nDefaultY;
 
 	memcpy(AwbCaliLightArea, AwbLightAreaTotal, handle->uLightNum * sizeof(AWB_LIGHT_AREA));
 	memcpy(AwbCaliCtCurve, AwbCtCurve, handle->uLightNum * sizeof(AWB_CT_CURVE));
 	memcpy(AwbCaliSpecialArea, AwbSpecialArea, sizeof(AwbCaliSpecialArea));
 	memcpy(AwbCaliLightGain, AwbLightGain, sizeof(AwbCaliLightGain));
+	if (nReturn != 0)
+		return -1;
 
 	for (i = 0; i < handle->uLightNum; i++) {
 		pAWB_LightAreaShift(handle, &AwbCaliLightArea[i], nShiftX, nShiftY);
+		if (bShift)
+			pAWB_LightAreaLimit(&AwbCaliLightArea[i]);
 		nRgain = 102400 * 2 / (AwbCaliLightArea[i].P0_X + AwbCaliLightArea[i].P3_X);
 		nBgain = 102400 * 2 / (AwbCaliLightArea[i].P0_Y + AwbCaliLightArea[i].P1_Y);
-		AwbCaliCtCurve[i].Rgain = MIN(nRgain, AWB_GAIN_MAX);
-		AwbCaliCtCurve[i].Bgain = MIN(nBgain, AWB_GAIN_MAX);
+		AwbCaliCtCurve[i].Rgain = bShift ? MIN(nRgain, AWB_GAIN_MAX) : nRgain;
+		AwbCaliCtCurve[i].Bgain = bShift ? MIN(nBgain, AWB_GAIN_MAX) : nBgain;
 	}
-	for (i = 0; i < AWB_SPECIAL_NUM; i++)
-		pAWB_SpecialAreaShift(handle, &AwbCaliSpecialArea[i], nShiftX, nShiftY);
+	for (i = 0; i < AWB_SPECIAL_NUM; i++) {
+		if (bShift) {
+			pAWB_SpecialAreaShift(handle, &AwbCaliSpecialArea[i], nShiftX, nShiftY);
+			pAWB_LightAreaLimit(&AwbCaliSpecialArea[i]);
+		} else {
+			pAWB_LightAreaShift(handle, &AwbCaliSpecialArea[i], 0, 0);
+		}
+	}
 
 	handle->sCalibGlobalAttr = sCalibAttr;
 	if (handle->uAreaScale != 0)
