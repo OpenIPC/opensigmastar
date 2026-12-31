@@ -175,19 +175,28 @@ int MI_COMMON_PollPut(struct file *filp)
     return ret;
 }
 
-/* the channel goes, whoever still has a file open gets POLLERR */
+/*
+ * The channel goes: waits for a poll in progress, whoever still has a file open gets POLLERR.
+ * Not to be called with a lock that fState or fRelease takes.
+ */
 void MI_COMMON_PollDetach(MI_COMMON_PollFile_t **ppstPollFile)
 {
     MI_COMMON_PollFileWrapper_t *f;
 
+    /* fRelease clears the pointer before the handle can go, so what is read here exists */
+    spin_lock(&poll_lock);
     if (!*ppstPollFile)
+    {
+        spin_unlock(&poll_lock);
         return;
+    }
     f = container_of(*ppstPollFile, MI_COMMON_PollFileWrapper_t, stPollFile);
-    *ppstPollFile = NULL;
+    f->files++;
+    spin_unlock(&poll_lock);
     mutex_lock(&f->lock);
+    *ppstPollFile = NULL;
     spin_lock(&poll_lock);
     f->given = 0;
-    f->files++;
     spin_unlock(&poll_lock);
     f->stPollFile.private = NULL;
     mutex_unlock(&f->lock);
@@ -238,6 +247,7 @@ MI_S32 MI_COMMON_CreatePoll(MI_COMMON_PollFile_t **ppstPollFile,
 }
 EXPORT_SYMBOL(MI_COMMON_CreatePoll);
 EXPORT_SYMBOL(MI_COMMON_PollRelease);
+EXPORT_SYMBOL(MI_COMMON_PollDetach);
 EXPORT_SYMBOL(MI_COMMON_WakeUpClient);
 
 static const struct file_operations _stPoll = {

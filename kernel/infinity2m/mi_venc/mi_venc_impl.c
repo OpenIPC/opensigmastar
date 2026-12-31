@@ -272,6 +272,7 @@ struct MI_VENC_ChnRes_s
     MI_VENC_CustMap_t stCustMap[2];
     CamOsTcond_t CustMapWaitqueue;
     CamOsTcond_t ROIWaitqueue;
+    MI_BOOL bForceStop;
 };
 
 struct MI_VENC_DevPassRes_s
@@ -3033,10 +3034,7 @@ static inline MI_S32 _MI_VENC_FreeChnResHandle(MI_VENC_CHN VeChn)
 {
     if (_stModRes.pastChnRes[VeChn])
     {
-        if (_stModRes.pastChnRes[VeChn]->pstPollFile)
-        {
-            _stModRes.pastChnRes[VeChn]->pstPollFile->private = NULL;
-        }
+        MI_COMMON_PollDetach(&_stModRes.pastChnRes[VeChn]->pstPollFile);
         CamOsTsemDeinit(&_stModRes.pastChnRes[VeChn]->semLock);
         CamOsTsemDeinit(&_stModRes.pastChnRes[VeChn]->stPollSemlock);
         CamOsMemRelease(_stModRes.pastChnRes[VeChn]);
@@ -6828,6 +6826,7 @@ MI_S32 MI_VENC_IMPL_DestroyChn(MI_VENC_CHN VeChn)
             int i;
 
             pstChnRes->pstDevRes->u32MbRate -= pstChnRes->u32MbRate;
+            pstChnRes->u32MbRate = 0;
             for (i = 0; i < ARRAY_SIZE(pstChnRes->pstDevRes->pastChnRes); i++)
             {
                 if (pstChnRes->pstDevRes->pastChnRes[i] == pstChnRes)
@@ -6873,12 +6872,36 @@ exit_unlock:
     return MI_ERR_VENC_CHN_NOT_STOPPED;
 }
 
-/* the program is gone: do not wait for streams it still holds */
+/* the program is gone and gives nothing back any more */
 void MI_VENC_IMPL_AbandonChn(MI_VENC_CHN VeChn)
 {
-    _stModRes.bQuit = TRUE;
-    MI_VENC_IMPL_DestroyChn(VeChn);
-    _stModRes.bQuit = FALSE;
+    MI_VENC_ChnRes_t *pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+
+    if (pstChnRes)
+    {
+        CamOsAtomicSet(&pstChnRes->StreamRefCnt, 0);
+    }
+}
+
+/* never waits; with bForce only a picture the encoder still works on keeps the channel */
+MI_S32 MI_VENC_IMPL_DestroyAbandonedChn(MI_VENC_CHN VeChn, MI_BOOL bForce)
+{
+    MI_VENC_ChnRes_t *pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    MI_S32 s32Ret;
+
+    if (!pstChnRes || !pstChnRes->bCreate)
+    {
+        return MI_SUCCESS;
+    }
+
+    pstChnRes->bForceStop = bForce;
+    s32Ret = MI_VENC_IMPL_StopRecvPic(VeChn);
+    pstChnRes->bForceStop = FALSE;
+    if (s32Ret == MI_SUCCESS)
+    {
+        s32Ret = MI_VENC_IMPL_DestroyChn(VeChn);
+    }
+    return s32Ret;
 }
 
 MI_S32 MI_VENC_IMPL_ResetChn(MI_VENC_CHN VeChn)
@@ -7166,6 +7189,10 @@ check_again:
                          refCnt);
             }
 
+            if (pstChnRes->bForceStop)
+            {
+                break;
+            }
             if (!_stModRes.bQuit)
             {
                 return MI_ERR_VENC_BUSY;
@@ -7189,6 +7216,10 @@ check_again:
     if (pstChnRes->u32InFrameCnt != pstChnRes->u32DoneCnt)
     {
         CamOsTsemUp(&pstChnRes->semLock);
+        if (pstChnRes->bForceStop || u32CheckTime >= 1000)
+        {
+            return MI_ERR_VENC_BUSY;
+        }
         goto check_again;
     }
 
@@ -7735,13 +7766,7 @@ MI_S32 noinline MI_VENC_IMPL_PutPollData(MI_VENC_CHN VeChn)
         return MI_ERR_VENC_UNEXIST;
     }
 
-    CamOsTsemDown(&pstChnRes->stPollSemlock);
-    if (pstChnRes->pstPollFile)
-    {
-        MI_COMMON_PollRelease(&pstChnRes->pstPollFile);
-        pstChnRes->pstPollFile = NULL;
-    }
-    CamOsTsemUp(&pstChnRes->stPollSemlock);
+    MI_COMMON_PollDetach(&pstChnRes->pstPollFile);
 
     return s32Ret;
 }
