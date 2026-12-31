@@ -10,16 +10,18 @@ The firmware itself is not part of the module.
 - The kernel's device tree has no `sstar,dla` node, which the module looks for,
   and lists no interrupt, clock or memory client for a neural unit.
 - On a real SSR621Q every read of the unit's address area gives a bus error.
-- In QEMU the module loads and says `request_irq failed`, SigmaStar's as well as
-  this one. `MI_IPU_IOCTL_InitFirmware` then gives up after 30 seconds
-  (`E_IPU_ERR_INIT_FIRMWARE`). On the real chip it must not be called: its first
-  access to the unit is that bus error.
+- SigmaStar's module loads anyway and says `request_irq failed`. The commands to
+  start and stop the firmware then go to the unit's registers: a kernel crash on the
+  real chip, for any program that can open the device.
+- This module says `no neural unit in the device tree`, drops its register mappings and
+  returns an error for these commands at once. Loading and opening touch no register of
+  the unit, in neither module.
 
 So the module is complete, but of no use here except as a base for other chips.
 
 ## How it was checked
 
-SigmaStar's `mi_ipu.ko` is the reference.
+SigmaStar's `mi_ipu.ko` is the reference. This is about the source as it was rebuilt, before the fixes below.
 
 - Names: same functions, imports, module parameters and table of 20 commands (16
   in use); no exports. The licence tag is GPL, as in SigmaStar's.
@@ -39,32 +41,34 @@ channel, invoke, the two parameter calls) ran only in the CPU emulator.
 
 ## SigmaStar bugs
 
-The source is a faithful rebuild, so all of these are still there. "QEMU": seen
-with SigmaStar's module and with this one. "read": found by reading.
+Only crashes and locks are fixed, since nothing else can be tried. "QEMU": the bug was seen
+with SigmaStar's module and is gone with this one. "read": found and fixed by reading; these
+paths need a unit that answers.
 
-### Worth fixing
+### Fixed
 
-| Function | Problem | Evidence |
+| Function | Problem in SigmaStar's module | Now | Evidence |
+|---|---|---|---|
+| `mi_ipu_process_init`, `mi_ipu_process_exit` | every close destroys the registration that all open files share: opening the device twice and closing both is a kernel oops | first open registers, last close unregisters | QEMU |
+| `hal_ccif_cpu_init`, `mi_ipu_insmod` | without a `sstar,dla` node it takes the first platform device that has none, gets no interrupt, and nobody looks at the error or at the result of `ioremap`; the interrupt's `dev_id` is the address of a local variable; references are never given back | the module knows whether there is a unit | QEMU |
+| `MI_IPU_IMPL_InitFirmware`, `MI_IPU_IMPL_DestroyFirmware` | use the unit's registers in any case | an error without a unit, or for the second when no firmware was started | QEMU |
+| create, destroy, invoke, `MI_IPU_IMPL_SetMallocRegion`, `MI_IPU_IMPL_SetIpuParameter` | without a running firmware they wait, up to 10 minutes for each answer, or for ever | "no device" at once | QEMU |
+| `MI_IPU_IMPL_PutChannelId` | the lock stays taken when the channel is not in use; the next get or put waits for ever | released | QEMU |
+| `MI_IPU_IMPL_InitFirmware` | sets up the channel locks on every call, though the channel commands use them before and during it | set up once at load | read |
+| `MI_IPU_IMPL_DeviceLock` | a program that dies with the lock blocks all others for ever; anybody can unlock | released when the holder's file is closed; only the holder unlocks | QEMU |
+| `MI_IPU_IMPL_SetMallocRegion`, `MI_IPU_IMPL_SetIpuParameter`, `pack_rpc_msg` | `count` comes from the program and is not checked against the 8 words: writes over the kernel stack, kernel panic | checked | QEMU for the crash, read |
+| `_hal_to_cpu_isr`, `drv_ccif_unpack_response`, `_sgs_TimeStatistics_Show` | channel number, length and number of entries from the unit are not checked against the tables; division by a total time of 0 | checked | read |
+| `drv_ccif_tx_send`, `drv_ccif_sync_server` | endless loop when the unit has not taken the last message, with a spin lock held; an error would be ignored | 30 seconds with a mutex, then an error | read |
+| `_MI_IPU_Shutdown_RISCV_IPU` | endless loop when the unit does not answer | one second, then the reset that follows anyway | read |
+| module exit | the interrupt, the register mappings and the locks are not released | released | QEMU without a unit, read |
+
+### Kept
+
+| Function | Problem | Kept, because |
 |---|---|---|
-| command table | commands 0, 1, 4 and 5 have no function, and mi_common calls the table entry without a check: any program that may open the device gets a kernel oops (jump to NULL) | QEMU |
-| `hal_ccif_cpu_init` | without a `sstar,dla` node `of_find_compatible_node` gives NULL, which is not checked. `of_find_device_by_node(NULL)` then returns the first platform device that has no node, not NULL. Its node is NULL, so the interrupt number is 0 and `request_irq` fails. The function returns an error, but `drv_ccif_cpu_init` ignores it, and the module loads without its interrupt. Were there no platform device without a node, it would be a NULL pointer oops | QEMU for the failed interrupt, read |
-| `MI_IPU_IMPL_SetMallocRegion`, `MI_IPU_IMPL_SetIpuParameter`, `pack_rpc_msg` | `count` comes from the caller and is not checked against the 8 words: writes outside the command's buffer and over the kernel stack | read |
-| `MI_IPU_IMPL_PutChannelId` | the lock stays taken when the channel is not in use; the next get or put waits for ever | QEMU |
-| `drv_ccif_tx_send`, `drv_ccif_sync_server` | endless loop when the unit has not taken the last message; `rpc_client_invoke` calls it with a spin lock held | read |
-| `_MI_IPU_Shutdown_RISCV_IPU` | endless loop when the unit does not answer | read |
-| module exit | the interrupt is not released, so an interrupt after the unload runs freed code; the two register mappings are not released and `MI_IPU_deinit` is never called | read |
-
-### Others
-
-| Function | Problem |
-|---|---|
-| `hal_ccif_cpu_init` | the interrupt's `dev_id` is the address of a local variable; the references to the node and the device are never given back |
-| `mi_ipu_insmod` | the results of `ioremap` are not checked |
-| `MI_IPU_IMPL_InitFirmware` | the channel locks are set up only here, and on every call, but the channel commands use them before that as well |
-| `MI_IPU_IMPL_CreateChannel`, `MI_IPU_IMPL_DestroyChannel` | the semaphore is freed without being closed; destroying a channel frees it under callers that still wait in `MI_IPU_IMPL_Invoke` |
-| `_hal_to_cpu_isr` | the channel number of the answer (0..255) indexes tables of 64 |
-| `_MI_IPU_IMPL_OPS` | every error becomes "timeout" (0x400), and a real answer of 0x400 looks the same |
-| `drv_ccif_pack_bool` to `drv_ccif_pack_s64` | the token is not written; `drv_ccif_pack_pointer` stores only the low byte of its value. Nobody calls them |
-| `drv_ccif_pack_binary`, `drv_ccif_pack_response` | full pieces are marked as pointers, only the last short one as binary or response. Nobody calls them |
-| `_sgs_TimeStatistics_Show` | no check for a total time of 0; the decimals are 32 bit values printed as 64 bit, so the upper half is whatever is on the stack |
-| `mi_ipu_process_init` | the result of the registration is ignored |
+| command table | commands 0, 1, 4 and 5 have no function | the check for that belongs to mi_common, which calls the table |
+| `MI_IPU_IMPL_DestroyChannel` | frees the channel under callers that still wait in `MI_IPU_IMPL_Invoke` | needs a running firmware, so it cannot happen here; a base for another chip has to solve it |
+| `_MI_IPU_IMPL_OPS` | every error becomes "timeout" (0x400), and a real answer of 0x400 looks the same | no crash |
+| `drv_ccif_pack_bool` to `drv_ccif_pack_s64`, `drv_ccif_pack_pointer`, `drv_ccif_pack_binary`, `drv_ccif_pack_response` | token not written, only the low byte of the pointer stored, pieces marked with the wrong type | nobody calls them |
+| `_sgs_TimeStatistics_Show` | the decimals are 32 bit values printed as 64 bit | debug output |
+| `mi_ipu_process_init` | the result of the registration is ignored | without it only the `/proc` file is missing |
