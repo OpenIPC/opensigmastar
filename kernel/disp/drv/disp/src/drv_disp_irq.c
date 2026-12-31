@@ -167,7 +167,7 @@ bool DrvDispIrqClear(void *pDevCtx, void* pData)
 //------------------------------------------------------------------------------
 
 #if HAL_DISP_INTERNAL_ISR_SUPPORT
-static irqreturn_t _DrvDispIrqInternalIsrCb(int eIntNum, void* pstDevParam)
+static irqreturn_t _DrvDispIrqTimeZoneCb(int eIntNum, void* pstDevParam)
 {
     u32 u32Flag;
 #if ENABLE_INTENAL_IRQ_DBG
@@ -243,7 +243,7 @@ bool _DrvDispCreateTimeZoneIsr(void)
         HalDispIrqIoCtl(E_HAL_DISP_IRQ_IOCTL_INTERNAL_GET_ID, E_HAL_DISP_IRQ_TYPE_NONE, (void *)&u8DeviceIdx);
         u32IrqNum = gstDispIrqCfg[u8DeviceIdx].u32IrqNum;
 
-        s32IrqRet = request_irq(u32IrqNum, _DrvDispIrqInternalIsrCb, IRQF_TRIGGER_NONE, "mdisp_interisr", NULL);
+        s32IrqRet = request_irq(u32IrqNum, _DrvDispIrqTimeZoneCb, IRQF_TRIGGER_NONE, "mdisp_interisr", NULL);
         if(s32IrqRet)
         {
             DISP_ERR("Attach Irq Fail\n");

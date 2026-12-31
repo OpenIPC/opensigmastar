@@ -18,7 +18,7 @@ extern unsigned long geGopOsdFlag;
 extern unsigned long geGopIdFromOsd;
 extern _DrvGopLocalSettingsConfig_t _tGopLocSettings[HAL_RGN_GOP_NUM];
 extern _DrvOsdLocalSettingsConfig_t _tOsdpLocSettings[HAL_RGN_OSD_NUM]; 
-extern _DrvCoverLocalSettingsConfig_t _tCoverLocSettings[E_DRV_COVER_ID_NUM];
+extern _DrvCoverLocalSettingsConfig_t _tCoverLocSettings[E_HAL_COVER_ID_NUM];
 //=============================================================================
 // enum
 //=============================================================================

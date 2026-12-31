@@ -104,6 +104,7 @@ extern u32 _gu32DispDbgLevel;
                                           x == E_HAL_DISP_QUERY_DEVICE_LCD_PARAM        ? "DEVICE_LCD_PARAM" : \
                                           x == E_HAL_DISP_QUERY_DEVICE_GAMMA_PARAM      ? "DEVICE_GAMMA_PARAM" : \
                                           x == E_HAL_DISP_QUERY_DEVICE_TIME_ZONE        ? "DEVICE_TIME_ZONE" : \
+                                          x == E_HAL_DISP_QUERY_DEVICE_TIME_ZONE_CFG    ? "DEVICE_TIME_ZONE_CFG" : \
                                           x == E_HAL_DISP_QUERY_DEVICE_DISPLAY_INFO     ? "DEVICE_DISPLAY_INFO": \
                                           x == E_HAL_DISP_QUERY_VIDEOLAYER_INIT         ? "VIDEOLAYER_INIT" : \
                                           x == E_HAL_DISP_QUERY_VIDEOLAYER_ENABLE       ? "VIDEOLAYER_ENABLE" : \
@@ -124,6 +125,10 @@ extern u32 _gu32DispDbgLevel;
                                           x == E_HAL_DISP_QUERY_INPUTPORT_FLIP          ? "INPUTPORT_FLIP" : \
                                           x == E_HAL_DISP_QUERY_CLK_SET                 ? "CLK_SET" :\
                                           x == E_HAL_DISP_QUERY_CLK_GET                 ? "CLK_GET" :\
+                                          x == E_HAL_DISP_QUERY_PQ_SET                  ? "PQ_SET" : \
+                                          x == E_HAL_DISP_QUERY_PQ_GET                  ? "PQ_GET" : \
+                                          x == E_HAL_DISP_QUERY_DRVTURNING_SET          ? "DRVTURNING_SET" : \
+                                          x == E_HAL_DISP_QUERY_DRVTURNING_GET          ? "DRVTURNING_GET" : \
                                                                                           "UNKNOWN")
 
 

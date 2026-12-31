@@ -110,7 +110,7 @@ bool DrvRgnSetCmdq(MHAL_CMDQ_CmdqInterface_t *pstCmdq,DrvRgnCmdqIdType_e eCmdqId
     if(_DrvRgnTransCmdqId(eCmdqId, &eHalCmdqId) == TRUE)
     {
         HalRgnSetCmdq(pstCmdq,eHalCmdqId);
+        bRet = TRUE;
     }
-    bRet = TRUE;
     return bRet;
 }

@@ -20,6 +20,7 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
 #include "hal_disp_util.h"
 #include "hal_disp_reg.h"
 #include "hal_disp_pq.h"
+#include "hal_disp_color.h"
 //-------------------------------------------------------------------------------------------------
 //  Include Files
 //-------------------------------------------------------------------------------------------------
@@ -549,6 +550,31 @@ void _HalDispPqSetGammaEn(u16 u16Val)
     W2BYTEMSK(REG_DISP_TOP_GAMMA_00_L, u16Val ? 0x0001 : 0x0000, 0x0001);
 }
 
+// ----------------- 3x3 Matrix -----------------
+void _HalDispPqSet3x3MatrixRangeEn(u8 u8Id, u8 u8En, u8 u8RangeR, u8 u8RangeG, u8 u8RangeB)
+{
+    u32 u32Reg = u8Id == 0 ? REG_DISP_TOP_OP2_30_L : REG_DISP_TOP_OP2_3C_L;
+    u16 u16Val;
+
+    u16Val = (u8En ? 0x0001 : 0x0000) |
+             (u8RangeR ? 0x0002 : 0x0000) |
+             (u8RangeG ? 0x0004 : 0x0000) |
+             (u8RangeB ? 0x0008 : 0x0000);
+
+    W2BYTEMSK(u32Reg, u16Val, 0x000F);
+}
+
+void _HalDispPqSet3x3MatrixCoef(u8 u8Id, u16 *pu16Coef)
+{
+    u8 i;
+    u32 u32Reg = u8Id == 0 ? REG_DISP_TOP_OP2_31_L : REG_DISP_TOP_OP2_3D_L;
+
+    for(i=0; i<9; i++)
+    {
+        W2BYTEMSK(u32Reg + i*2, pu16Coef[i], 0x0FFF);
+    }
+}
+
 //-------------------------------------------------------------------------------------------------
 //  Global Functions
 //-------------------------------------------------------------------------------------------------
@@ -742,6 +768,46 @@ void HalDispPqSetGammaConfig(HalDispPqGammaConfig_t *pstGammaCfg)
         _HalDispPqSetGammaB(pstGammaCfg->u8B);
         _HalDispPqSetGammaEn(pstGammaCfg->u8En);
         pstGammaCfg->bUpdate = 0;
+    }
+}
+
+void HalDispPqSet3x3MatrixConfig(HalDispPq3x3MatrixConfig_t *pst3x3MatrixCfg)
+{
+    if(pst3x3MatrixCfg->bUpdate)
+    {
+        u16 u16Coef[9];
+
+        DISP_DBG(DISP_DBG_LEVEL_COLOR, "%s %d\n", __FUNCTION__, __LINE__);
+        HalDispPqSetHwCtxFlag(E_HAL_DISP_PQ_FLAG_3X3MATRIX);
+
+        u16Coef[0] = pst3x3MatrixCfg->u16Coef11;
+        u16Coef[1] = pst3x3MatrixCfg->u16Coef12;
+        u16Coef[2] = pst3x3MatrixCfg->u16Coef13;
+        u16Coef[3] = pst3x3MatrixCfg->u16Coef21;
+        u16Coef[4] = pst3x3MatrixCfg->u16Coef22;
+        u16Coef[5] = pst3x3MatrixCfg->u16Coef23;
+        u16Coef[6] = pst3x3MatrixCfg->u16Coef31;
+        u16Coef[7] = pst3x3MatrixCfg->u16Coef32;
+        u16Coef[8] = pst3x3MatrixCfg->u16Coef33;
+
+        _HalDispPqSet3x3MatrixCoef(pst3x3MatrixCfg->u8Id, u16Coef);
+        _HalDispPqSet3x3MatrixRangeEn(pst3x3MatrixCfg->u8Id, pst3x3MatrixCfg->bEn,
+            pst3x3MatrixCfg->u8RangeR, pst3x3MatrixCfg->u8RangeG, pst3x3MatrixCfg->u8RangeB);
+        pst3x3MatrixCfg->bUpdate = 0;
+    }
+}
+
+void HalDispPqSetPictureConfig(HalDispPqPictureConfig_t *pstPictureCfg)
+{
+    if(pstPictureCfg->bUpdate)
+    {
+        DISP_DBG(DISP_DBG_LEVEL_COLOR, "%s %d\n", __FUNCTION__, __LINE__);
+        HalDispPqSetHwCtxFlag(E_HAL_DISP_PQ_FLAG_PICTURE);
+        HalDispColorInitVar();
+        HalDispColorAdjustVideoRGB(1, pstPictureCfg->u16RGain, pstPictureCfg->u16GGain, pstPictureCfg->u16BGain);
+        HalDispColorAdjustHCS(1, pstPictureCfg->u16Hue, pstPictureCfg->u16Saturation, pstPictureCfg->u16Contrast);
+        HalDispColorAdjustBrightness(1, pstPictureCfg->u16BrightnessR, pstPictureCfg->u16BrightnessG, pstPictureCfg->u16BrightnessB);
+        pstPictureCfg->bUpdate = 0;
     }
 }
 

@@ -121,9 +121,7 @@ void _HalOsdGetBindReg(u32 u32GopOsdFlag,u16 *u16DIP,u16 *u16GopMap)
 //I2m has no osdb
 bool HalOsdCheckIdSupport(HalOsdIdType_e eOsdId)
 {
-    bool bRet = 1;
-    bRet = 0;
-    return bRet;
+    return eOsdId < E_HAL_OSD_ID_MAX ? TRUE : FALSE;
 }
 bool HalOsdColInvParamCheck(HalOsdColorInvParamConfig_t *ptColInvCfg)
 {

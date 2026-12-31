@@ -504,6 +504,11 @@ typedef struct
     MHAL_DISP_TimeZoneType_e enType;
 }MHAL_DISP_TimeZone_t;
 
+typedef struct MHAL_DISP_TimeZoneConfig_s
+{
+    MS_U16 u16InvalidArea[5];   /* percent of each zone in which no flip is wanted, indexed by MHAL_DISP_TimeZoneType_e */
+}MHAL_DISP_TimeZoneConfig_t;
+
 
 typedef struct
 {

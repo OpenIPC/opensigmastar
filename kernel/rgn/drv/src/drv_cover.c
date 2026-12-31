@@ -49,7 +49,7 @@ typedef struct
 //  Variable
 //-------------------------------------------------------------------------------------------------
 
-_DrvCoverLocalSettingsConfig_t _tCoverLocSettings[E_DRV_COVER_ID_NUM];
+_DrvCoverLocalSettingsConfig_t _tCoverLocSettings[E_HAL_COVER_ID_NUM];
 
 //-------------------------------------------------------------------------------------------------
 //  Local Functions
@@ -61,31 +61,16 @@ bool _DrvCoverTransId(DrvCoverIdType_e eCoverId, HalCoverIdType_e *pHalId)
 
     switch(eCoverId)
     {
-        case E_DRV_ISPSC0_COVER:
-            *pHalId = E_HAL_ISPSCL0_COVER;
-            break;
-            
-        case E_DRV_ISPSC1_COVER:
-            *pHalId = E_HAL_ISPSCL1_COVER;
-            break;
-            
-        case E_DRV_ISPSC2_COVER:
-            *pHalId = E_HAL_ISPSCL2_COVER;
-            break;
-            
-        case E_DRV_ISPSC3_COVER:
-            *pHalId = E_HAL_ISPSCL3_COVER;
-            break;
-
         case E_DRV_DIP_COVER:
-            *pHalId = E_HAL_DIP_COVER_ID;
+            *pHalId = E_HAL_DIVP_COVER;
             break;
-
         default:
             *pHalId = E_HAL_COVER_ID_NUM;
-            bRet = FALSE;
             break;
-
+    }
+    if(!HalCoverCheckIdSupport(*pHalId))
+    {
+        bRet = FALSE;
     }
     return bRet;
 }
@@ -99,31 +84,32 @@ bool DrvCoverRgnInit(void)
     bool bRet = TRUE;
     u8 u8CoverId;
     u8 u8WinId;
+    HalCoverIdType_e eHalCoverId;
     HalCoverWindowType_t tHalWinCfg;
     HalCoverColorType_t tHalType;
     for(u8CoverId = E_DRV_ISPSC0_COVER; u8CoverId < E_DRV_COVER_ID_NUM; u8CoverId++)
     {
-        if(!HalCoverCheckIdSupport(u8CoverId))
+        if(!_DrvCoverTransId((DrvCoverIdType_e)u8CoverId, &eHalCoverId))
         {
             continue;
         }
-        _tCoverLocSettings[u8CoverId].bDbEn = FALSE;
+        _tCoverLocSettings[eHalCoverId].bDbEn = FALSE;
 
         for(u8WinId = E_DRV_COVER_WIN_ID_0; u8WinId < E_DRV_COVER_WIN_ID_NUM; u8WinId++)
         {
-            _tCoverLocSettings[u8CoverId].tCoverWinsSet[u8WinId].bBwinEn = FALSE;
-            tHalType.u8R =  _tCoverLocSettings[u8CoverId].tCoverWinsSet[u8WinId].tWinColorSet.u8R= 0;
-            tHalType.u8G =  _tCoverLocSettings[u8CoverId].tCoverWinsSet[u8WinId].tWinColorSet.u8G= 0;
-            tHalType.u8B =  _tCoverLocSettings[u8CoverId].tCoverWinsSet[u8WinId].tWinColorSet.u8B = 0;
-            tHalWinCfg.u16X =  _tCoverLocSettings[u8CoverId].tCoverWinsSet[u8WinId].tWinSet.u16X = 0;
-            tHalWinCfg.u16Y =  _tCoverLocSettings[u8CoverId].tCoverWinsSet[u8WinId].tWinSet.u16Y= 0;
-            tHalWinCfg.u16Width=_tCoverLocSettings[u8CoverId].tCoverWinsSet[u8WinId].tWinSet.u16Width= 0;
-            tHalWinCfg.u16Height=_tCoverLocSettings[u8CoverId].tCoverWinsSet[u8WinId].tWinSet.u16Height= 0;
+            _tCoverLocSettings[eHalCoverId].tCoverWinsSet[u8WinId].bBwinEn = FALSE;
+            tHalType.u8R =  _tCoverLocSettings[eHalCoverId].tCoverWinsSet[u8WinId].tWinColorSet.u8R= 0;
+            tHalType.u8G =  _tCoverLocSettings[eHalCoverId].tCoverWinsSet[u8WinId].tWinColorSet.u8G= 0;
+            tHalType.u8B =  _tCoverLocSettings[eHalCoverId].tCoverWinsSet[u8WinId].tWinColorSet.u8B = 0;
+            tHalWinCfg.u16X =  _tCoverLocSettings[eHalCoverId].tCoverWinsSet[u8WinId].tWinSet.u16X = 0;
+            tHalWinCfg.u16Y =  _tCoverLocSettings[eHalCoverId].tCoverWinsSet[u8WinId].tWinSet.u16Y= 0;
+            tHalWinCfg.u16Width=_tCoverLocSettings[eHalCoverId].tCoverWinsSet[u8WinId].tWinSet.u16Width= 0;
+            tHalWinCfg.u16Height=_tCoverLocSettings[eHalCoverId].tCoverWinsSet[u8WinId].tWinSet.u16Height= 0;
 
-            HalCoverSetEnableWin((DrvCoverIdType_e)u8CoverId, (HalCoverWinIdType_e)u8WinId,
-                _tCoverLocSettings[u8CoverId].tCoverWinsSet[u8WinId].bBwinEn);
-            HalCoverSetWindowSize((DrvCoverIdType_e)u8CoverId, (HalCoverWinIdType_e)u8WinId, &tHalWinCfg);
-            HalCoverSetColor((DrvCoverIdType_e)u8CoverId, (HalCoverWinIdType_e)u8WinId,&tHalType);
+            HalCoverSetEnableWin(eHalCoverId, (HalCoverWinIdType_e)u8WinId,
+                _tCoverLocSettings[eHalCoverId].tCoverWinsSet[u8WinId].bBwinEn);
+            HalCoverSetWindowSize(eHalCoverId, (HalCoverWinIdType_e)u8WinId, &tHalWinCfg);
+            HalCoverSetColor(eHalCoverId, (HalCoverWinIdType_e)u8WinId,&tHalType);
         }
     }
 
@@ -137,25 +123,22 @@ bool DrvCoverSetWinSize(DrvCoverIdType_e eCoverId, DrvCoverWinIdType_e eWinId, D
 
     if(_DrvCoverTransId(eCoverId, &eHalCoverId) == TRUE)
     {
-        if(HalCoverCheckIdSupport(eHalCoverId))
+        if(_tCoverLocSettings[eHalCoverId].tCoverWinsSet[eWinId].tWinSet.u16X != ptWinCfg->u16X ||
+        _tCoverLocSettings[eHalCoverId].tCoverWinsSet[eWinId].tWinSet.u16Y != ptWinCfg->u16Y ||
+        _tCoverLocSettings[eHalCoverId].tCoverWinsSet[eWinId].tWinSet.u16Width != ptWinCfg->u16Width ||
+        _tCoverLocSettings[eHalCoverId].tCoverWinsSet[eWinId].tWinSet.u16Height != ptWinCfg->u16Height)
         {
-            if(_tCoverLocSettings[eCoverId].tCoverWinsSet[eWinId].tWinSet.u16X != ptWinCfg->u16X ||
-            _tCoverLocSettings[eCoverId].tCoverWinsSet[eWinId].tWinSet.u16Y != ptWinCfg->u16Y ||
-            _tCoverLocSettings[eCoverId].tCoverWinsSet[eWinId].tWinSet.u16Width != ptWinCfg->u16Width ||
-            _tCoverLocSettings[eCoverId].tCoverWinsSet[eWinId].tWinSet.u16Height != ptWinCfg->u16Height)
-            {
-                tHalWinCfg.u16X = _tCoverLocSettings[eCoverId].tCoverWinsSet[eWinId].tWinSet.u16X = ptWinCfg->u16X;
-                tHalWinCfg.u16Y = _tCoverLocSettings[eCoverId].tCoverWinsSet[eWinId].tWinSet.u16Y = ptWinCfg->u16Y;
-                tHalWinCfg.u16Width = _tCoverLocSettings[eCoverId].tCoverWinsSet[eWinId].tWinSet.u16Width = ptWinCfg->u16Width;
-                tHalWinCfg.u16Height = _tCoverLocSettings[eCoverId].tCoverWinsSet[eWinId].tWinSet.u16Height = ptWinCfg->u16Height;
-                HalCoverSetWindowSize(eHalCoverId, (HalCoverWinIdType_e)eWinId, &tHalWinCfg);
-            }
-            else
-            {
-                DRVRGNHLDBG("%s %d: Not need to exec\n", __FUNCTION__, __LINE__);
-            }
-            bRet = TRUE;
+            tHalWinCfg.u16X = _tCoverLocSettings[eHalCoverId].tCoverWinsSet[eWinId].tWinSet.u16X = ptWinCfg->u16X;
+            tHalWinCfg.u16Y = _tCoverLocSettings[eHalCoverId].tCoverWinsSet[eWinId].tWinSet.u16Y = ptWinCfg->u16Y;
+            tHalWinCfg.u16Width = _tCoverLocSettings[eHalCoverId].tCoverWinsSet[eWinId].tWinSet.u16Width = ptWinCfg->u16Width;
+            tHalWinCfg.u16Height = _tCoverLocSettings[eHalCoverId].tCoverWinsSet[eWinId].tWinSet.u16Height = ptWinCfg->u16Height;
+            HalCoverSetWindowSize(eHalCoverId, (HalCoverWinIdType_e)eWinId, &tHalWinCfg);
         }
+        else
+        {
+            DRVRGNHLDBG("%s %d: Not need to exec\n", __FUNCTION__, __LINE__);
+        }
+        bRet = TRUE;
     }
     else
     {
@@ -170,25 +153,22 @@ bool DrvCoverSetColor(DrvCoverIdType_e eCoverId, DrvCoverWinIdType_e eWinId, Drv
     bool bRet = FALSE;
     HalCoverIdType_e eHalCoverId;
     HalCoverColorType_t tHalType;
-    if(_DrvCoverTransId(eCoverId, &eHalCoverId) == TRUE && (HalCoverCheckIdSupport(eHalCoverId)))
+    if(_DrvCoverTransId(eCoverId, &eHalCoverId) == TRUE)
     {
-        if(HalCoverCheckIdSupport(eHalCoverId))
+        if(_tCoverLocSettings[eHalCoverId].tCoverWinsSet[eWinId].tWinColorSet.u8R != ptColorCfg->u8R ||
+        _tCoverLocSettings[eHalCoverId].tCoverWinsSet[eWinId].tWinColorSet.u8G != ptColorCfg->u8G ||
+        _tCoverLocSettings[eHalCoverId].tCoverWinsSet[eWinId].tWinColorSet.u8B != ptColorCfg->u8B)
         {
-            if(_tCoverLocSettings[eCoverId].tCoverWinsSet[eWinId].tWinColorSet.u8R != ptColorCfg->u8R ||
-            _tCoverLocSettings[eCoverId].tCoverWinsSet[eWinId].tWinColorSet.u8G != ptColorCfg->u8G ||
-            _tCoverLocSettings[eCoverId].tCoverWinsSet[eWinId].tWinColorSet.u8B != ptColorCfg->u8B)
-            {
-                tHalType.u8R =  _tCoverLocSettings[eCoverId].tCoverWinsSet[eWinId].tWinColorSet.u8R= ptColorCfg->u8R;
-                tHalType.u8G =  _tCoverLocSettings[eCoverId].tCoverWinsSet[eWinId].tWinColorSet.u8G= ptColorCfg->u8G;
-                tHalType.u8B =  _tCoverLocSettings[eCoverId].tCoverWinsSet[eWinId].tWinColorSet.u8B = ptColorCfg->u8B;
-                HalCoverSetColor(eHalCoverId, (HalCoverWinIdType_e)eWinId, &tHalType);
-            }
-            else
-            {
-                DRVRGNHLDBG("%s %d: Not need to exec\n", __FUNCTION__, __LINE__);
-            }
-            bRet = TRUE;
+            tHalType.u8R =  _tCoverLocSettings[eHalCoverId].tCoverWinsSet[eWinId].tWinColorSet.u8R= ptColorCfg->u8R;
+            tHalType.u8G =  _tCoverLocSettings[eHalCoverId].tCoverWinsSet[eWinId].tWinColorSet.u8G= ptColorCfg->u8G;
+            tHalType.u8B =  _tCoverLocSettings[eHalCoverId].tCoverWinsSet[eWinId].tWinColorSet.u8B = ptColorCfg->u8B;
+            HalCoverSetColor(eHalCoverId, (HalCoverWinIdType_e)eWinId, &tHalType);
         }
+        else
+        {
+            DRVRGNHLDBG("%s %d: Not need to exec\n", __FUNCTION__, __LINE__);
+        }
+        bRet = TRUE;
     }
     else
     {
@@ -204,19 +184,16 @@ bool DrvCoverSetEnableWin(DrvCoverIdType_e eCoverId,  DrvCoverWinIdType_e eWinId
     HalCoverIdType_e eHalCoverId;
     if(_DrvCoverTransId(eCoverId, &eHalCoverId) == TRUE)
     {
-        if(HalCoverCheckIdSupport(eHalCoverId))
+        if(_tCoverLocSettings[eHalCoverId].tCoverWinsSet[eWinId].bBwinEn != bEn)
         {
-            if(_tCoverLocSettings[eCoverId].tCoverWinsSet[eWinId].bBwinEn != bEn)
-            {
-                _tCoverLocSettings[eCoverId].tCoverWinsSet[eWinId].bBwinEn= bEn;
-                HalCoverSetEnableWin(eHalCoverId, (HalCoverWinIdType_e)eWinId, bEn);
-            }
-            else
-            {
-                DRVRGNHLDBG("%s %d: Not need to exec\n", __FUNCTION__, __LINE__);
-            }
-            bRet = TRUE;
+            _tCoverLocSettings[eHalCoverId].tCoverWinsSet[eWinId].bBwinEn= bEn;
+            HalCoverSetEnableWin(eHalCoverId, (HalCoverWinIdType_e)eWinId, bEn);
         }
+        else
+        {
+            DRVRGNHLDBG("%s %d: Not need to exec\n", __FUNCTION__, __LINE__);
+        }
+        bRet = TRUE;
     }
     else
     {

@@ -15,11 +15,17 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
 #include "drv_rgn_os.h"
 #include "hal_gop.h"
 
+#include <linux/moduleparam.h>
 #include <linux/clk.h>
 #include <linux/clk-provider.h>
 
 #include "cam_clkgen.h"
 #include "cam_sysfs.h"
+
+/* Not read by anything; kept because it is part of the module parameters. */
+unsigned long gGopDmaThd;
+module_param(gGopDmaThd, ulong, 0644);
+
 bool _DrvGopTransId(DrvGopIdType_e eGopId, HalGopIdType_e *pHalId);
 bool DrvRgnOsSetGopClkEnable(DrvGopIdType_e eGopId)
 {

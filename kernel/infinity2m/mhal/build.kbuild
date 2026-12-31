@@ -1,0 +1,121 @@
+# open_mhal.ko: the drivers below SigmaStar's MI modules. The command queue,
+# IMI heap, DIVP, GE and the module's frame follow the i2m NVR SDK's mhal.ko
+# (2020-03); display (disp), panel and regions (rgn: GOP, OSD, cover) are
+# SigmaStar's own source from the boot release, brought to the state of that
+# SDK (docs/infinity2m/mhal-a.md). The encoders (venc) and audio (aio) have
+# their own lists.
+I2M_MHAL := infinity2m/mhal
+-include $(src)/$(I2M_MHAL)/venc/build.kbuild
+-include $(src)/$(I2M_MHAL)/aio/build.kbuild
+
+# Until both of those are there, the SDK's object supplies them: every global
+# the source objects also define is weak in it (scripts/weaken.sh), and its
+# __ksymtab does the exporting.
+I2M_MHAL_WHOLE := $(and $(I2M_MHAL_VENC_OBJS),$(I2M_MHAL_AIO_OBJS))
+MHAL_GLUE := mhal/infinity2m
+I2M_MHAL_EXPORT := $(if $(I2M_MHAL_WHOLE),,-include $(src)/$(MHAL_GLUE)/no_export.h)
+
+I2M_MHAL_CFLAGS := $(I2M_MHAL_EXPORT) \
+	$(foreach d,cmdq imi_heap divp ge,-I$(src)/$(I2M_MHAL)/$(d)) -I$(src)/common \
+	-I$(SS)/include -I$(SS)/include/infinity2m \
+	-I$(SS)/cam_os_wrapper/pub -I$(SS)/cam_sysfs/pub
+I2M_MHAL_OBJS := $(addprefix $(I2M_MHAL)/, \
+	cmdq/hal_cmdq.o cmdq/drvcmdq_stat.o cmdq/drv_cmdq_irq.o \
+	cmdq/mhal_cmdq.o cmdq/drv_cmdq.o cmdq/cmdq_proc.o \
+	imi_heap/imi_heap.o imi_heap/imi_heap_export.o \
+	divp/drv_dip_os.o divp/mdrv_divp.o divp/mhal_dip.o divp/divp_proc.o \
+	ge/ge_ut.o ge/ge_sysfs.o ge/drv_ge_module.o ge/drv_ge_os.o \
+	ge/halGE.o ge/drvGE.o ge/mapiGFX.o ge/apiGFX.o \
+	init/mhal_camdriver.o init/rgn_module.o)
+$(call per-object-cflags,$(I2M_MHAL_OBJS),$(I2M_MHAL_CFLAGS) \
+	-include $(src)/$(I2M_MHAL)/init/builtin.h)
+
+DISP := disp
+PNL := panel
+RGN := rgn
+
+MHAL_SRC_CFLAGS := \
+	$(I2M_MHAL_EXPORT) -I$(src)/$(I2M_MHAL)/imi_heap -I$(src)/common \
+	-I$(SS)/include -I$(SS)/include/infinity2m \
+	-I$(SS)/cam_os_wrapper/pub -I$(SS)/cam_sysfs/pub
+
+# drv_disp_module.c is left out: its module_init (a platform driver whose
+# probe repeats _DrvDispModuleInit) is a dead initcall in the vendor mhal too.
+DISP_CFLAGS := $(MHAL_SRC_CFLAGS) \
+	-I$(src)/$(DISP)/drv/disp/inc -I$(src)/$(DISP)/drv/disp/inc/linux \
+	-I$(src)/$(DISP)/drv/disp/pub -I$(src)/$(DISP)/drv/midisp/pub \
+	-I$(src)/$(DISP)/hal/infinity2m/inc -I$(src)/$(DISP)/hal/infinity2m/pub \
+	-I$(src)/$(DISP)/hal/pub \
+	-DHDMITX_VGA_SUPPORTED
+DISP_OBJS := \
+	$(DISP)/drv/disp/src/drv_disp_ctx.o \
+	$(DISP)/drv/disp/src/drv_disp_if.o \
+	$(DISP)/drv/disp/src/drv_disp_irq.o \
+	$(DISP)/drv/disp/src/linux/disp_module.o \
+	$(DISP)/drv/disp/src/linux/disp_sysfs.o \
+	$(DISP)/drv/disp/src/linux/drv_disp_os.o \
+	$(DISP)/drv/midisp/src/mhal_disp.o \
+	$(DISP)/hal/infinity2m/src/hal_disp_if.o \
+	$(DISP)/hal/infinity2m/src/hal_disp_irq.o \
+	$(DISP)/hal/infinity2m/src/hal_disp_scaler_e.o \
+	$(DISP)/hal/infinity2m/src/hal_disp_pq.o \
+	$(DISP)/hal/infinity2m/src/hal_disp_color.o \
+	$(DISP)/hal/infinity2m/src/hal_disp_mop.o \
+	$(DISP)/hal/infinity2m/src/hal_disp_vga_timing_tbl.o
+$(call per-object-cflags,$(DISP_OBJS),$(DISP_CFLAGS))
+
+# drv_pnl_module.c is left out for the same reason as drv_disp_module.c.
+PNL_CFLAGS := $(MHAL_SRC_CFLAGS) \
+	-I$(src)/$(PNL)/drv/pnl/inc -I$(src)/$(PNL)/drv/pnl/inc/linux \
+	-I$(src)/$(PNL)/drv/pnl/pub -I$(src)/$(PNL)/drv/mipnl/pub \
+	-I$(src)/$(PNL)/hal/infinity2m/inc -I$(src)/$(PNL)/hal/infinity2m/pub \
+	-I$(src)/$(PNL)/hal/pub
+PNL_OBJS := \
+	$(PNL)/drv/pnl/src/drv_pnl_ctx.o \
+	$(PNL)/drv/pnl/src/drv_pnl_if.o \
+	$(PNL)/drv/pnl/src/linux/drv_pnl_os.o \
+	$(PNL)/drv/pnl/src/linux/pnl_module.o \
+	$(PNL)/drv/pnl/src/linux/pnl_sysfs.o \
+	$(PNL)/drv/mipnl/src/mhal_pnl.o \
+	$(PNL)/hal/infinity2m/src/hal_pnl.o \
+	$(PNL)/hal/infinity2m/src/hal_pnl_if.o
+$(call per-object-cflags,$(PNL_OBJS),$(PNL_CFLAGS))
+
+RGN_CFLAGS := $(MHAL_SRC_CFLAGS) \
+	-I$(src)/$(RGN)/drv/inc -I$(src)/$(RGN)/drv/inc/linux \
+	-I$(src)/$(RGN)/drv/pub \
+	-I$(src)/$(RGN)/hal/infinity2m/inc \
+	-include $(src)/$(I2M_MHAL)/init/builtin.h
+RGN_OBJS := \
+	$(RGN)/drv/src/drv_cover.o \
+	$(RGN)/drv/src/drv_gop.o \
+	$(RGN)/drv/src/drv_osd.o \
+	$(RGN)/drv/src/drv_rgn_common.o \
+	$(RGN)/drv/src/mhal_rgn.o \
+	$(RGN)/drv/src/linux/drv_rgn_export.o \
+	$(RGN)/drv/src/linux/drv_rgn_os.o \
+	$(RGN)/drv/src/linux/rgn_proc.o \
+	$(RGN)/hal/infinity2m/src/hal_cover.o \
+	$(RGN)/hal/infinity2m/src/hal_gop.o \
+	$(RGN)/hal/infinity2m/src/hal_osd.o \
+	$(RGN)/hal/infinity2m/src/hal_rgn_common.o
+$(call per-object-cflags,$(RGN_OBJS),$(RGN_CFLAGS))
+
+MHAL_SRC_OBJS := $(I2M_MHAL_OBJS) $(DISP_OBJS) $(PNL_OBJS) $(RGN_OBJS) \
+	$(I2M_MHAL_VENC_OBJS) $(I2M_MHAL_AIO_OBJS)
+
+obj-m += $(PREFIX)mhal.o
+$(PREFIX)mhal-y := $(I2M_MHAL)/init/mhal_module.o $(MHAL_SRC_OBJS)
+
+ifeq ($(I2M_MHAL_WHOLE),)
+$(PREFIX)mhal-y += obj/infinity2m/mhal-open.o
+
+quiet_cmd_weaken = WEAKEN  $@
+      cmd_weaken = $(CONFIG_SHELL) $(src)/../scripts/weaken.sh $(NM) \
+	"$(OBJCOPY) -R __param -R .rel__param -W IS_MHAL_SUPPORT_ES_CODEC" $< $@ $(filter-out $<,$(filter %.o,$^))
+$(obj)/obj/infinity2m/mhal-open.o: $(obj)/obj/infinity2m/mhal.o \
+		$(addprefix $(obj)/,$(MHAL_SRC_OBJS)) \
+		$(src)/../scripts/weaken.sh FORCE
+	$(call if_changed,weaken)
+targets += obj/infinity2m/mhal-open.o
+endif

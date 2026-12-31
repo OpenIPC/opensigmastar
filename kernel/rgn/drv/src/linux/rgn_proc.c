@@ -16,6 +16,8 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
 #include "drv_gop.h"
 #include "drv_osd.h"
 #include "drv_cover.h"
+#include "hal_osd.h"
+#include "hal_cover.h"
 
 typedef struct
 {
@@ -72,25 +74,24 @@ typedef struct
 #include "ms_msys.h"
 #include "cam_os_wrapper.h"
 struct proc_dir_entry *gpRgnProcDir;
+bool _DrvOsdTransId(DrvOsdId_e eOsdId, HalOsdIdType_e *pHalId);
 #define DRV_RGN_DEVICE_MAJOR    0x87
 #define DRV_RGN_DEVICE_MINOR    0x66
-#define DrvRgnScnprintf(buf, size, _fmt, _args...)        seq_printf(buf, _fmt, ## _args)
 #define RGN_GOP_ID_SHIFTBIT 4
-#define PARSING_RGN_PORT(x)       (x==0   ? "Port0" : \
-                                    x==1 ? "Port1" : \
-                                   x==2 ? "Port2" : \
-                                    x==4 ? "DIP" : \
-                                           "UNBIND")
-#define PARSING_RGN_Bind(x)       (x==0   ? "GOP0" : \
-                                        x==1 ? "GOP1" : \
-                                       x==2 ? "GOP2" : \
-                                               "UNBIND")
-#define PARSING_RGN_GOPFMT(x)       (x==E_DRV_GOP_GWIN_SRC_FMT_ARGB4444   ? "ARGB4444" : \
-                                     x==E_DRV_GOP_GWIN_SRC_FMT_RGB1555 ? "RGB1555" : \
-                                     x==E_DRV_GOP_GWIN_SRC_FMT_I8_PALETTE ? "I8" : \
-                                     x==E_DRV_GOP_GWIN_SRC_I4_PALETTE ? "I4" : \
-                                     x==E_DRV_GOP_GWIN_SRC_I2_PALETTE ? "I2" : \
-                                                   "UNKNOW")
+#define RGN_INFO_LINE       "=====================RGN Info=====================\n"
+#define PARSING_RGN_PORT(x)         (x == E_DRV_OSD_PORT0 ? "Port0" : \
+                                     x == E_DRV_OSD_PORT1 ? "Port1" : \
+                                     x == E_DRV_OSD_PORT2 ? "Port2" : \
+                                     x == E_DRV_OSD_PORT3 ? "Port3" : \
+                                     x == E_DRV_OSD_DIP   ? "DIP"   : \
+                                     x == E_DRV_OSD_LDC   ? "LDC"   : \
+                                                            "UNKNOWN")
+#define PARSING_RGN_GOPFMT(x)       (x == E_DRV_GOP_GWIN_SRC_FMT_ARGB4444   ? "ARGB4444" : \
+                                     x == E_DRV_GOP_GWIN_SRC_FMT_ARGB1555   ? "ARGB1555" : \
+                                     x == E_DRV_GOP_GWIN_SRC_FMT_I8_PALETTE ? "I8" : \
+                                     x == E_DRV_GOP_GWIN_SRC_I4_PALETTE     ? "I4" : \
+                                     x == E_DRV_GOP_GWIN_SRC_I2_PALETTE     ? "I2" : \
+                                                                              "UNKNOWN")
 
 //-------------------------------------------------------------------------------------------------
 // internal function
@@ -117,135 +118,101 @@ DrvOsdId_e RgnOsdTransId(DrvGopIdType_e eGopId)
 }
 int RgnDebugDbglvShow(struct seq_file *buf, void *v)
 {
-    struct seq_file *str = buf;
-    void *end = (void *)buf + PAGE_SIZE;
-    DrvRgnScnprintf(str, end - str, "=====================RGN Info====================\n");
-    DrvRgnScnprintf(str, end - str, "dbglv=%hhx\n",gbrgndbglv);
-    DrvRgnScnprintf(str, end - str, "=====================RGN Info====================\n");
-    end = end;
-    return (str - buf);
+    seq_printf(buf, RGN_INFO_LINE);
+    seq_printf(buf, "dbglv=%hhx\n", gbrgndbglv);
+    seq_printf(buf, RGN_INFO_LINE);
+    return 0;
 }
 int RgnDebugCoverShow(struct seq_file *buf, void *v)
 {
-    struct seq_file *str = buf;
-    void *end = (void *)buf + PAGE_SIZE;
-    u32 i,j;
-    DrvRgnScnprintf(str, end - str, "=====================RGN Info====================\n");
-    for(i=0;i<E_DRV_COVER_ID_NUM;i++)
+    u32 i, j;
+
+    seq_printf(buf, RGN_INFO_LINE);
+    for(i=0; i<E_HAL_COVER_ID_NUM; i++)
     {
-        if(i==E_DRV_ISPSC3_COVER)
-            continue;
-        DrvRgnScnprintf(str, end - str, "-----------------------COVER_%s----------------------\n",PARSING_RGN_PORT(i));
-        for(j=0;j<E_DRV_COVER_WIN_ID_NUM;j++)
+        seq_printf(buf, "----------------------COVER_%s----------------------\n", PARSING_RGN_PORT(i));
+        seq_printf(buf, "%-8s%-6s%-6s%-6s%-6s%-6s%-6s%-6s\n", "BwinId", "X", "Y", "W", "H", "R", "G", "B");
+        for(j=0; j<E_DRV_COVER_WIN_ID_NUM; j++)
         {
-            DrvRgnScnprintf(str, end - str, "...................BWIN_%d...................\n",j);
-            DrvRgnScnprintf(str, end - str, "En:%hhu\n",_tCoverLocSettings[i].tCoverWinsSet[j].bBwinEn);
-            if(_tCoverLocSettings[i].tCoverWinsSet[j].bBwinEn)
+            _DrvCoverWinLocalSettingsConfig_t *pstWin = &_tCoverLocSettings[i].tCoverWinsSet[j];
+
+            if(pstWin->bBwinEn)
             {
-                DrvRgnScnprintf(str, end - str, "BWin[X,Y,W,H]:[%hd %hd %hd %hd]\n",
-                    _tCoverLocSettings[i].tCoverWinsSet[j].tWinSet.u16X,
-                    _tCoverLocSettings[i].tCoverWinsSet[j].tWinSet.u16Y,
-                    _tCoverLocSettings[i].tCoverWinsSet[j].tWinSet.u16Width,
-                    _tCoverLocSettings[i].tCoverWinsSet[j].tWinSet.u16Height);
-                DrvRgnScnprintf(str, end - str, "Color R:%hhu G:%hhu B:%hhu\n",
-                _tCoverLocSettings[i].tCoverWinsSet[j].tWinColorSet.u8R,
-                _tCoverLocSettings[i].tCoverWinsSet[j].tWinColorSet.u8G,
-                _tCoverLocSettings[i].tCoverWinsSet[j].tWinColorSet.u8B);
+                seq_printf(buf, "%-8d%-6d%-6d%-6d%-6d0x%-4x0x%-4x0x%-4x\n", j,
+                    pstWin->tWinSet.u16X, pstWin->tWinSet.u16Y,
+                    pstWin->tWinSet.u16Width, pstWin->tWinSet.u16Height,
+                    pstWin->tWinColorSet.u8R, pstWin->tWinColorSet.u8G, pstWin->tWinColorSet.u8B);
             }
         }
     }
-    DrvRgnScnprintf(str, end - str, "=====================RGN Info====================\n");
-    end = end;
-    return (str - buf);
+    seq_printf(buf, RGN_INFO_LINE);
+    return 0;
 }
 int RgnDebugOsdShow(struct seq_file *buf, void *v)
 {
-    struct seq_file *str = buf;
-    void *end = (void *)buf + PAGE_SIZE;
     u32 i;
-    DrvRgnScnprintf(str, end - str, "=====================RGN Info====================\n");
-    for(i=0;i<HAL_RGN_OSD_NUM;i++)
+    HalOsdIdType_e eHalOsdId;
+
+    seq_printf(buf, RGN_INFO_LINE);
+    seq_printf(buf, "%-7s%-4s%-7s%-8s\n", "OSDId", "En", "bUsed", "BindId");
+    for(i=0; i<E_DRV_OSD_ID_MAX; i++)
     {
-        if(i==E_DRV_OSD_PORT3)
-            continue;
-        DrvRgnScnprintf(str, end - str, "------------------------OSD_%s----------------------\n",
-            PARSING_RGN_PORT(i));
-        DrvRgnScnprintf(str, end - str, "En:%hhu\n",_tOsdpLocSettings[i].bOsdEn);
-        DrvRgnScnprintf(str, end - str, "bUsed:%hhu\n",(geGopOsdFlag&(0x1<<i))? 1 : 0);
-        DrvRgnScnprintf(str, end - str, "Bind GOP ID:%s\n",PARSING_RGN_Bind(RgnGopTransId(i)));
+        if(_DrvOsdTransId(i, &eHalOsdId))
+        {
+            DrvGopIdType_e eGopId = RgnGopTransId(i);
+            char acId[2] = {eGopId + '0', 0};
+
+            seq_printf(buf, "%-7s%-4d%-7d%-8s\n", PARSING_RGN_PORT(i),
+                _tOsdpLocSettings[eHalOsdId].bOsdEn,
+                (geGopOsdFlag & (0x1 << i)) ? 1 : 0,
+                eGopId == E_DRV_GOP_UNBIND ? "UNBIND" : acId);
+        }
     }
-    DrvRgnScnprintf(str, end - str, "=====================RGN Info====================\n");
-    end = end;
-    return (str - buf);
+    seq_printf(buf, RGN_INFO_LINE);
+    return 0;
 }
 int RgnDebugGopShow(struct seq_file *buf, void *v)
 {
-    struct seq_file *str = buf;
-    void *end = (void *)buf + PAGE_SIZE;
-    u32 i,j;
-    DrvRgnScnprintf(str, end - str, "=====================RGN Info====================\n");
-    for(i=0;i<HAL_RGN_GOP_NUM;i++)
+    u32 i, j;
+
+    seq_printf(buf, RGN_INFO_LINE);
+    for(i=0; i<HAL_RGN_GOP_NUM; i++)
     {
-        DrvRgnScnprintf(str, end - str, "------------------------GOP_%d----------------------\n",i);
-        DrvRgnScnprintf(str, end - str, "Bind OSD ID:%s\n",PARSING_RGN_PORT(RgnOsdTransId(i)));
-        DrvRgnScnprintf(str, end - str, "Color Key En: %hhu R:%hhu G:%hhu B:%hhu\n",
-        _tGopLocSettings[i].tGopColorKeySet.bEn,
-        _tGopLocSettings[i].tGopColorKeySet.u8R,
-        _tGopLocSettings[i].tGopColorKeySet.u8G,
-        _tGopLocSettings[i].tGopColorKeySet.u8B);
-        DrvRgnScnprintf(str, end - str, "Str Win[X,Y,W,H]:[%hd %hd %hd %hd]\n",
-            _tGopLocSettings[i].tGopSrcStrWinSet.u16X,
-            _tGopLocSettings[i].tGopSrcStrWinSet.u16Y,
-            _tGopLocSettings[i].tGopSrcStrWinSet.u16Width,
-            _tGopLocSettings[i].tGopSrcStrWinSet.u16Height);
-        DrvRgnScnprintf(str, end - str, "Str Disp Win[X,Y,W,H]:[%hd %hd %hd %hd]\n",
-            _tGopLocSettings[i].tGopDstStrWinSet.u16X,
-            _tGopLocSettings[i].tGopDstStrWinSet.u16Y,
-            _tGopLocSettings[i].tGopDstStrWinSet.u16Width,
-            _tGopLocSettings[i].tGopDstStrWinSet.u16Height);
-        for(j=0;j<HAL_RGN_GOP_GWIN_NUM;j++)
+        _DrvGopLocalSettingsConfig_t *pstGop = &_tGopLocSettings[i];
+        DrvOsdId_e eOsdId;
+
+        seq_printf(buf, "----------------------GOP_%d----------------------\n", i);
+        seq_printf(buf, "%-8s%-8s%-6s%-6s%-6s%-6s%-6s%-6s%-6s%-6s%-6s%-6s%-6s\n",
+            "BindID", "CKeyEn", "R", "G", "B", "SrcX", "SrcY", "SrcW", "SrcH", "DstX", "DstY", "DstW", "DstH");
+        eOsdId = RgnOsdTransId(i);
+        seq_printf(buf, "%-8s%-8d0x%-4x0x%-4x0x%-4x%-6d%-6d%-6d%-6d%-6d%-6d%-6d%-6d\n",
+            PARSING_RGN_PORT(eOsdId),
+            pstGop->tGopColorKeySet.bEn, pstGop->tGopColorKeySet.u8R,
+            pstGop->tGopColorKeySet.u8G, pstGop->tGopColorKeySet.u8B,
+            pstGop->tGopSrcStrWinSet.u16X, pstGop->tGopSrcStrWinSet.u16Y,
+            pstGop->tGopSrcStrWinSet.u16Width, pstGop->tGopSrcStrWinSet.u16Height,
+            pstGop->tGopDstStrWinSet.u16X, pstGop->tGopDstStrWinSet.u16Y,
+            pstGop->tGopDstStrWinSet.u16Width, pstGop->tGopDstStrWinSet.u16Height);
+        seq_printf(buf, "\n%-8s%-8s%-6s%-12s%-6s%-6s%-6s%-6s%-6s%-6s%-6s%-6s%-6s\n",
+            "GwinId", "Fmt", "MemH", "MemAddr", "XOft", "X", "Y", "W", "H", "AType", "CVal", "AVal0", "AVal1");
+        for(j=0; j<HAL_RGN_GOP_GWIN_NUM; j++)
         {
-            DrvRgnScnprintf(str, end - str, "...................GWIN_%d...................\n",j);
-            DrvRgnScnprintf(str, end - str, "En:%hhu\n",_tGopLocSettings[i].tGwinLocSet[j].bGwinEn);
-            if(_tGopLocSettings[i].tGwinLocSet[j].bGwinEn)
+            _DrvGopGwinLocalSettingsConfig_t *pstGwin = &pstGop->tGwinLocSet[j];
+
+            if(pstGwin->bGwinEn)
             {
-                DrvRgnScnprintf(str, end - str, "Fmt:%s\n",
-                    PARSING_RGN_GOPFMT(_tGopLocSettings[i].tGwinLocSet[j].tGwinGenSet.eSrcFmt));
-                DrvRgnScnprintf(str, end - str, "Mem Hsize:%u\n",
-                    _tGopLocSettings[i].tGwinLocSet[j].u32MemPitch);
-                DrvRgnScnprintf(str, end - str, "Mem BaseAddr:%x\n",
-                    _tGopLocSettings[i].tGwinLocSet[j].tGwinGenSet.u32BaseAddr);
-                DrvRgnScnprintf(str, end - str, "Mem Base_XOffset:%hu\n",
-                    _tGopLocSettings[i].tGwinLocSet[j].tGwinGenSet.u16Base_XOffset);
-                DrvRgnScnprintf(str, end - str, "GWin[X,Y,W,H]:[%hd %hd %hd %hd]\n",
-                    _tGopLocSettings[i].tGwinLocSet[j].tGwinGenSet.tDisplayWin.u16X,
-                    _tGopLocSettings[i].tGwinLocSet[j].tGwinGenSet.tDisplayWin.u16Y,
-                    _tGopLocSettings[i].tGwinLocSet[j].tGwinGenSet.tDisplayWin.u16Width,
-                    _tGopLocSettings[i].tGwinLocSet[j].tGwinGenSet.tDisplayWin.u16Height);
-                if(_tGopLocSettings[i].eSrcFmt == E_DRV_GOP_GWIN_SRC_FMT_RGB1555 ||
-                _tGopLocSettings[i].eSrcFmt == E_DRV_GOP_GWIN_SRC_FMT_ARGB4444)
-                {
-                    DrvRgnScnprintf(str, end - str, "Alpha Type:%u\n",
-                        _tGopLocSettings[i].tGwinLocSet[j].tGwinAblSet.eAlphaType);
-                    if(_tGopLocSettings[i].tGwinLocSet[j].tGwinAblSet.eAlphaType == E_DRV_GOP_GWIN_ALPHA_CONSTANT)
-                    {
-                        DrvRgnScnprintf(str, end - str, "Const Alpha:%hhu\n",
-                            *_tGopLocSettings[i].tGwinLocSet[j].p8ConstantAlphaVal);
-                    }
-                    else if(_tGopLocSettings[i].eSrcFmt == E_DRV_GOP_GWIN_SRC_FMT_RGB1555)
-                    {
-                        DrvRgnScnprintf(str, end - str, "Alpha0:%hhu\n",
-                            *_tGopLocSettings[i].tGwinLocSet[j].p8Argb1555Alpha0Val);
-                        DrvRgnScnprintf(str, end - str, "Alpha1:%hhu\n",
-                            *_tGopLocSettings[i].tGwinLocSet[j].p8Argb1555Alpha1Val);
-                    }
-                }
+                seq_printf(buf, "%-8d%-8s%-6d0x%-10x%-6d%-6d%-6d%-6d%-6d%-6d0x%-4x0x%-4x0x%-4x\n", j,
+                    PARSING_RGN_GOPFMT(pstGwin->tGwinGenSet.eSrcFmt),
+                    pstGwin->u32MemPitch, pstGwin->tGwinGenSet.u32BaseAddr, pstGwin->tGwinGenSet.u16Base_XOffset,
+                    pstGwin->tGwinGenSet.tDisplayWin.u16X, pstGwin->tGwinGenSet.tDisplayWin.u16Y,
+                    pstGwin->tGwinGenSet.tDisplayWin.u16Width, pstGwin->tGwinGenSet.tDisplayWin.u16Height,
+                    pstGwin->tGwinAblSet.eAlphaType, *pstGwin->p8ConstantAlphaVal,
+                    *pstGwin->p8Argb1555Alpha0Val, *pstGwin->p8Argb1555Alpha1Val);
             }
         }
     }
-    DrvRgnScnprintf(str, end - str, "=====================RGN Info====================\n");
-    end = end;
-    return (str - buf);
+    seq_printf(buf, RGN_INFO_LINE);
+    return 0;
 }
 
 static int rgn_gop_show(struct inode *inode, struct file *file)
@@ -356,9 +323,10 @@ void RgnSysfsDeInit(void)
     //ToDo
     bRgnInit = 0;
     gbrgndbglv = 0;
-    remove_proc_entry("gop", gpRgnProcDir);
-    remove_proc_entry("osd", gpRgnProcDir);
     remove_proc_entry("cover", gpRgnProcDir);
+    remove_proc_entry("osd", gpRgnProcDir);
+    remove_proc_entry("gop", gpRgnProcDir);
     remove_proc_entry("dbglv", gpRgnProcDir);
+    remove_proc_entry("mrgn", NULL);
 }
 #undef RGN_SYSFS_C

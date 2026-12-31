@@ -28,11 +28,7 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
 //=============================================================================
 typedef enum
 {
-    E_HAL_ISPSCL0_COVER = 0,
-    E_HAL_ISPSCL1_COVER,
-    E_HAL_ISPSCL2_COVER,
-    E_HAL_ISPSCL3_COVER,
-    E_HAL_DIP_COVER_ID,
+    E_HAL_DIVP_COVER = 0,
     E_HAL_COVER_ID_NUM,
 } HalCoverIdType_e;
 

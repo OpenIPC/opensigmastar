@@ -238,7 +238,7 @@ void __HalPnlIfSetLpllConfig(DrvPnlCtxConfig_t *pPnlCtx, bool bLpMode)
     }
 }
 
-void __HalPnlIfSetMipiDisTimeGenCOnfig(DrvPnlCtxConfig_t *pPnlCtx, HalPnlTimingConfig_t *pstTimingCfg)
+void __HalPnlIfSetMipiDisTimeGenConfig(DrvPnlCtxConfig_t *pPnlCtx, HalPnlTimingConfig_t *pstTimingCfg)
 {
 
 
@@ -361,7 +361,7 @@ void __HalPnlIfSetTestPatConfig(DrvPnlCtxConfig_t *pPnlCtx,  HalPnlTestPatternCo
     HalPnlSetFrameColor(pstTestPatCfg->u16R, pstTestPatCfg->u16G, pstTestPatCfg->u16B);
 }
 
-bool __HalPnlIfSetMipiDsiPacket(u8 *pu8PacketData, u32 u32PacketLen)
+bool __HalPnlIfSetMipiDsiPacket(HalPnlMipiDsiPacketType_e enPacketType, u8 *pu8PacketData, u32 u32PacketLen)
 {
     u32 u32PacketIdx;
     u8 u8Cmd, u8Cnt;
@@ -385,11 +385,11 @@ bool __HalPnlIfSetMipiDsiPacket(u8 *pu8PacketData, u32 u32PacketLen)
         {
             if ((u8Cnt+1) <= 2)
             {
-                HalPnlSetMipiDsiShortPacket(u8Cnt+1, u8Cmd, &pu8PacketData[u32PacketIdx+2]);
+                HalPnlSetMipiDsiShortPacket(enPacketType, u8Cnt+1, u8Cmd, &pu8PacketData[u32PacketIdx+2]);
             }
             else
             {
-                HalPnlSetMipiDsiLongPacket(u8Cnt+1, u8Cmd, &pu8PacketData[u32PacketIdx+2]);
+                HalPnlSetMipiDsiLongPacket(enPacketType, u8Cnt+1, u8Cmd, &pu8PacketData[u32PacketIdx+2]);
             }
             if (u8Cnt == 0)
             {
@@ -402,6 +402,21 @@ bool __HalPnlIfSetMipiDsiPacket(u8 *pu8PacketData, u32 u32PacketLen)
         }
     }
     return 1;
+}
+
+HalPnlQueryRet_e _HalPnlIfGetInfoInitConfig(void *pCtx, void *pCfg)
+{
+    HalPnlQueryRet_e enRet = E_HAL_PNL_QUERY_RET_OK;
+
+    return enRet;
+}
+
+void _HalPnlIfSetInitConfig(void *pCtx, void *pCfg)
+{
+    if(HalPnlGetTtlMipiDsiSupported() == 0)
+    {
+        HalPnlSetClkScPixel(0, 192000000);
+    }
 }
 
 
@@ -520,22 +535,32 @@ void _HalPnlIfSetMipiDsiParamConfig(void *pCtx, void *pCfg)
     DrvPnlCtxConfig_t  *pPnlCtxCfg = (DrvPnlCtxConfig_t *)pCtx;
     HalPnlMipiDsiConfig_t *pstMipiDsiCfg = (HalPnlMipiDsiConfig_t *)pCfg;
     u16 u16Htotal, u16Vtotal;
+    u8 au8PolCh[5];
 
     u16Htotal = pstMipiDsiCfg->u16Hpw + pstMipiDsiCfg->u16Hbp + pstMipiDsiCfg->u16Hfp + pstMipiDsiCfg->u16Hactive;
     u16Vtotal = pstMipiDsiCfg->u16Vpw + pstMipiDsiCfg->u16Vbp + pstMipiDsiCfg->u16Vfp + pstMipiDsiCfg->u16Vactive;;
 
     u32Dclk = u16Htotal * u16Vtotal * pstMipiDsiCfg->u16Fps;
 
-    PNL_DBG(PNL_DBG_LEVEL_HAL, "[HALPNL]%s %d:: Htt:%d, Vtt:%d Fps:%d, ScPixClk:%ld\n",
+    au8PolCh[0] = pstMipiDsiCfg->u8PolCh0 == 2 ? 0 : 1;
+    au8PolCh[1] = pstMipiDsiCfg->u8PolCh1 == 2 ? 0 : 1;
+    au8PolCh[2] = pstMipiDsiCfg->u8PolCh2 == 2 ? 0 : 1;
+    au8PolCh[3] = pstMipiDsiCfg->u8PolCh3 == 2 ? 0 : 1;
+    au8PolCh[4] = pstMipiDsiCfg->u8PolCh4 == 2 ? 0 : 1;
+
+    PNL_DBG(PNL_DBG_LEVEL_HAL, "[HALPNL]%s %d:: Htt:%d, Vtt:%d Fps:%d, ScPixClk:%ld, PolCh(%d %d %d %d %d), Packet:%s\n",
         __FUNCTION__, __LINE__,
         u16Htotal, u16Vtotal, pstMipiDsiCfg->u16Fps,
-        u32Dclk);
+        u32Dclk,
+        au8PolCh[0], au8PolCh[1], au8PolCh[2], au8PolCh[3], au8PolCh[4],
+        PARSING_HAL_MIPI_DSI_PACKET(pstMipiDsiCfg->enPacketType));
 
     if(DrvPnlOsPadMuxActive() == 0)
     {
         HalPnlSetMipiDisPadMux(pstMipiDsiCfg->enLaneNum);
     }
 
+    HalPnlSetMipiDsiChPolarity(au8PolCh);
     HalPnlSetTtlPadCotnrol(0, 0, 0, 0); // set TTL ie, pe, ps and drv
 
     HalPnlSetClkScPixel(1, u32Dclk);
@@ -558,7 +583,7 @@ void _HalPnlIfSetMipiDsiParamConfig(void *pCtx, void *pCfg)
     {
         HalPnlSetMipiDsiCtrlMode(E_HAL_PNL_MIPI_DSI_CMD_MODE);
         HalPnlSetMpiDsiClkHsMode(1);
-        __HalPnlIfSetMipiDsiPacket(pstMipiDsiCfg->pu8CmdBuf, pstMipiDsiCfg->u32CmdBufSize);
+        __HalPnlIfSetMipiDsiPacket(pstMipiDsiCfg->enPacketType, pstMipiDsiCfg->pu8CmdBuf, pstMipiDsiCfg->u32CmdBufSize);
     }
     else
     {
@@ -836,6 +861,10 @@ bool HalPnlIfInit(void)
     gpPnlCbTbl[E_HAL_PNL_QUERY_CLK_GET].pSetFunc     = _HalPnlIfSetClkGetConfig;
     gpPnlCbTbl[E_HAL_PNL_QUERY_CLK_GET].pGetInfoFunc = _HalPnlIfGetInfoClkGetConfig;
     gpPnlCbTbl[E_HAL_PNL_QUERY_CLK_GET].u16CfgSize   = sizeof(HalPnlClkConfig_t);
+
+    gpPnlCbTbl[E_HAL_PNL_QUERY_INIT].pSetFunc     = _HalPnlIfSetInitConfig;
+    gpPnlCbTbl[E_HAL_PNL_QUERY_INIT].pGetInfoFunc = _HalPnlIfGetInfoInitConfig;
+    gpPnlCbTbl[E_HAL_PNL_QUERY_INIT].u16CfgSize   = 0;
 
     gbHwIfInit = 1;
     return 1;

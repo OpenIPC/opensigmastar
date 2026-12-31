@@ -42,6 +42,13 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
                             "UNKNOWN")
 
 #define HAL_DISP_COLOR_CSC_ID   1
+
+#define HAL_DISP_SPRINTF_STRCAT(str, _fmt, _args...) \
+    do {                                   \
+        char tmpstr[1024];                 \
+        sprintf(tmpstr, _fmt, ## _args);   \
+        strcat(str, tmpstr);               \
+    }while(0)
 //-------------------------------------------------------------------------------------------------
 //  structure
 //-------------------------------------------------------------------------------------------------
@@ -105,7 +112,9 @@ HalDispPictureNonLinearCurveConfig_t stPictureNonLinearSetting =
 {
     { // Hdmi
         {0,  80, 128, 160, 200},  // Contrast
-        {0,  64, 128, 192, 255},  // Brightness
+        {0,  64, 128, 192, 255},  // Brightness R
+        {0,  64, 128, 192, 255},  // Brightness G
+        {0,  64, 128, 192, 255},  // Brightness B
         {0,  96, 128, 160, 192},  // Color
         {0,  8,   24, 44,  63},   // Sharpness
         {30, 40, 50,  60,  70},   // Tint
@@ -115,7 +124,9 @@ HalDispPictureNonLinearCurveConfig_t stPictureNonLinearSetting =
 
     { // Vga
         {0,  80,  128, 160, 200},  // Contrast
-        {0,  64,  128, 192, 255},  // Brightness
+        {0,  64,  128, 192, 255},  // Brightness R
+        {0,  64,  128, 192, 255},  // Brightness G
+        {0,  64,  128, 192, 255},  // Brightness B
         {0,  96,  128, 160, 192},  // Color
         {0,  8,   24,  44,  63},   // Sharpness
         {30, 40,  50,  60,  70},   // Tint
@@ -124,7 +135,9 @@ HalDispPictureNonLinearCurveConfig_t stPictureNonLinearSetting =
 
     { // Lcd
         {0,  80,  128, 160, 200},  // Contrast
-        {0,  64,  128, 192, 255},  // Brightness
+        {0,  64,  128, 192, 255},  // Brightness R
+        {0,  64,  128, 192, 255},  // Brightness G
+        {0,  64,  128, 192, 255},  // Brightness B
         {0,  96,  128, 160, 192},  // Color
         {0,  8,   24,  44,  63},   // Sharpness
         {30, 40,  50,  60,  70},   // Tint
@@ -241,7 +254,7 @@ u16 __HalDispIfCalculateNonLinear(HalDispPictureNonLinearCurveType_t *pNonLinear
     return u16Value;
 }
 
-bool __HalDispIfPictureTransNonLinear(u32 u32Interface, HalDispCsc_t *pstCsc, u32 *pu32Sharpness)
+bool __HalDispIfPictureTransNonLinear(u32 u32Interface, HalDispCsc_t *pstCsc, u32 *pu32Sharpness, HalDispPictureConfig_t *pstPictureCfg)
 {
     HalDispPictureNonLinearCurveType_t *pstNonLinearCurve = NULL;
     bool bRet = 1;
@@ -251,7 +264,7 @@ bool __HalDispIfPictureTransNonLinear(u32 u32Interface, HalDispCsc_t *pstCsc, u3
         pstNonLinearCurve = __HalDispIfGetNonLinearCurve(u32Interface, E_HAL_DISP_PICTURE_CONTRAST);
         if(pstNonLinearCurve)
         {
-            pstCsc->u32Contrast = __HalDispIfCalculateNonLinear(pstNonLinearCurve, (u8)pstCsc->u32Contrast);
+            pstPictureCfg->u16Contrast = __HalDispIfCalculateNonLinear(pstNonLinearCurve, (u8)pstCsc->u32Contrast);
         }
         else
         {
@@ -262,7 +275,7 @@ bool __HalDispIfPictureTransNonLinear(u32 u32Interface, HalDispCsc_t *pstCsc, u3
         pstNonLinearCurve = __HalDispIfGetNonLinearCurve(u32Interface, E_HAL_DISP_PICTURE_HUE);
         if(pstNonLinearCurve)
         {
-            pstCsc->u32Hue = __HalDispIfCalculateNonLinear(pstNonLinearCurve, (u8)pstCsc->u32Hue);
+            pstPictureCfg->u16Hue = __HalDispIfCalculateNonLinear(pstNonLinearCurve, (u8)pstCsc->u32Hue);
         }
         else
         {
@@ -273,7 +286,7 @@ bool __HalDispIfPictureTransNonLinear(u32 u32Interface, HalDispCsc_t *pstCsc, u3
         pstNonLinearCurve = __HalDispIfGetNonLinearCurve(u32Interface, E_HAL_DISP_PICTURE_SATURATION);
         if(pstNonLinearCurve)
         {
-            pstCsc->u32Saturation = __HalDispIfCalculateNonLinear(pstNonLinearCurve, (u8)pstCsc->u32Saturation);
+            pstPictureCfg->u16Saturation = __HalDispIfCalculateNonLinear(pstNonLinearCurve, (u8)pstCsc->u32Saturation);
         }
         else
         {
@@ -281,10 +294,10 @@ bool __HalDispIfPictureTransNonLinear(u32 u32Interface, HalDispCsc_t *pstCsc, u3
             bRet = 0;
         }
 
-        pstNonLinearCurve = __HalDispIfGetNonLinearCurve(u32Interface, E_HAL_DISP_PICTURE_BRIGHTNESS);
+        pstNonLinearCurve = __HalDispIfGetNonLinearCurve(u32Interface, E_HAL_DISP_PICTURE_R_BRIGHTNESS);
         if(pstNonLinearCurve)
         {
-            pstCsc->u32Luma = __HalDispIfCalculateNonLinear(pstNonLinearCurve, (u8)pstCsc->u32Luma);
+            pstPictureCfg->u16BrightnessR = __HalDispIfCalculateNonLinear(pstNonLinearCurve, (u8)pstCsc->u32Luma);
         }
         else
         {
@@ -292,8 +305,32 @@ bool __HalDispIfPictureTransNonLinear(u32 u32Interface, HalDispCsc_t *pstCsc, u3
             bRet = 0;
         }
 
-        DISP_DBG(DISP_DBG_LEVEL_COLOR, "%s %d, Con:%ld, Bri:%ld Hue:%ld Sat:%ld\n",
-            __FUNCTION__, __LINE__, pstCsc->u32Contrast, pstCsc->u32Luma, pstCsc->u32Hue, pstCsc->u32Saturation);
+        pstNonLinearCurve = __HalDispIfGetNonLinearCurve(u32Interface, E_HAL_DISP_PICTURE_G_BRIGHTNESS);
+        if(pstNonLinearCurve)
+        {
+            pstPictureCfg->u16BrightnessG = __HalDispIfCalculateNonLinear(pstNonLinearCurve, (u8)pstCsc->u32Luma);
+        }
+        else
+        {
+            DISP_ERR("%s %d:: %s Saturation NonLinearCurve NULL\n", __FUNCTION__, __LINE__, PARSING_HAL_INTERFACE(u32Interface));
+            bRet = 0;
+        }
+
+        pstNonLinearCurve = __HalDispIfGetNonLinearCurve(u32Interface, E_HAL_DISP_PICTURE_B_BRIGHTNESS);
+        if(pstNonLinearCurve)
+        {
+            pstPictureCfg->u16BrightnessB = __HalDispIfCalculateNonLinear(pstNonLinearCurve, (u8)pstCsc->u32Luma);
+        }
+        else
+        {
+            DISP_ERR("%s %d:: %s Saturation NonLinearCurve NULL\n", __FUNCTION__, __LINE__, PARSING_HAL_INTERFACE(u32Interface));
+            bRet = 0;
+        }
+
+        DISP_DBG(DISP_DBG_LEVEL_COLOR, "%s %d, Con:%d, Bri:(%d %d %d) Hue:%d Sat:%d\n",
+            __FUNCTION__, __LINE__, pstPictureCfg->u16Contrast,
+            pstPictureCfg->u16BrightnessR, pstPictureCfg->u16BrightnessG, pstPictureCfg->u16BrightnessB,
+            pstPictureCfg->u16Hue, pstPictureCfg->u16Saturation);
     }
 
     if(pu32Sharpness)
@@ -301,7 +338,7 @@ bool __HalDispIfPictureTransNonLinear(u32 u32Interface, HalDispCsc_t *pstCsc, u3
         pstNonLinearCurve = __HalDispIfGetNonLinearCurve(u32Interface, E_HAL_DISP_PICTURE_SHARPNESS);
         if(pstNonLinearCurve)
         {
-            *pu32Sharpness = __HalDispIfCalculateNonLinear(pstNonLinearCurve, (u8)*pu32Sharpness);
+            pstPictureCfg->u16Sharpness = __HalDispIfCalculateNonLinear(pstNonLinearCurve, (u8)*pu32Sharpness);
         }
         else
         {
@@ -309,7 +346,7 @@ bool __HalDispIfPictureTransNonLinear(u32 u32Interface, HalDispCsc_t *pstCsc, u3
             bRet = 0;
         }
 
-        DISP_DBG(DISP_DBG_LEVEL_COLOR, "%s %d, Sharpness:%ld\n", __FUNCTION__, __LINE__, *pu32Sharpness);
+        DISP_DBG(DISP_DBG_LEVEL_COLOR, "%s %d, Sharpness:%d\n", __FUNCTION__, __LINE__, pstPictureCfg->u16Sharpness);
     }
     return bRet;
 }
@@ -501,23 +538,1067 @@ void __HalDispIfSetTgenConfig(HalDispDeviceTimingConfig_t *pstDeviceTimingCfg)
 #endif
 }
 
-void __HalDispIfSetCscConfig(HalDispCsc_t *pstCscCfg)
+void __HalDispIfSetCscConfig(HalDispCscmatrix_e eCscMatrix, HalDispPictureConfig_t *pstPictureCfg)
 {
-    if(pstCscCfg->eCscMatrix == E_HAL_DISP_CSC_MATRIX_BYPASS)
+    if(eCscMatrix == E_HAL_DISP_CSC_MATRIX_BYPASS)
     {
         HalDispColorSeletYuvToRgbMatrix(HAL_DISP_COLOR_CSC_ID, E_DISP_COLOR_YUV_2_RGB_MATRIX_BYPASS, NULL);
     }
-    else if(pstCscCfg->eCscMatrix == E_HAL_DISP_CSC_MATRIX_BT601_TO_RGB_PC)
+    else if(eCscMatrix == E_HAL_DISP_CSC_MATRIX_BT601_TO_RGB_PC)
     {
         HalDispColorSeletYuvToRgbMatrix(HAL_DISP_COLOR_CSC_ID, E_DISP_COLOR_YUV_2_RGB_MATRIX_SDTV, NULL);
     }
-    else if(pstCscCfg->eCscMatrix == E_HAL_DISP_CSC_MATRIX_BT709_TO_RGB_PC)
+    else if(eCscMatrix == E_HAL_DISP_CSC_MATRIX_BT709_TO_RGB_PC)
     {
         HalDispColorSeletYuvToRgbMatrix(HAL_DISP_COLOR_CSC_ID, E_DISP_COLOR_YUV_2_RGB_MATRIX_HDTV, NULL);
     }
 
-    HalDispColorAdjustHCS(HAL_DISP_COLOR_CSC_ID, pstCscCfg->u32Hue, pstCscCfg->u32Saturation, pstCscCfg->u32Contrast);
-    HalDispColorAdjustBrightness(HAL_DISP_COLOR_CSC_ID, pstCscCfg->u32Luma);
+    HalDispColorAdjustHCS(HAL_DISP_COLOR_CSC_ID, pstPictureCfg->u16Hue, pstPictureCfg->u16Saturation, pstPictureCfg->u16Contrast);
+    HalDispColorAdjustBrightness(HAL_DISP_COLOR_CSC_ID, pstPictureCfg->u16BrightnessR, pstPictureCfg->u16BrightnessG, pstPictureCfg->u16BrightnessB);
+}
+
+HalDispTimeZoneType_e __HalDispIfGetTimeZoneType(DrvDispCtxDeviceContain_t *pstDeviceContain)
+{
+    HalDispIrqTimeZoneStatus_t stTimeZoneStatus;
+    HalDispTimeZoneType_e enTimeZoneType = E_HAL_DISP_TIMEZONE_NONE;
+    HalDispDeviceTimingConfig_t *pstTimeCfg = &pstDeviceContain->stDevTimingCfg;
+    u64 u64TimeDiff = 0, u64PeriodTime = 0;
+
+    HalDispIrqIoCtl(E_HAL_DISP_IRQ_IOCTL_INTERNAL_GET_STATUS,
+        E_HAL_DISP_IRQ_TYPE_INTERNAL_VSYNC_POSITIVE | E_HAL_DISP_IRQ_TYPE_INTERNAL_VDE_POSITIVE | E_HAL_DISP_IRQ_TYPE_INTERNAL_VDE_NEGATIVE,
+        (void *)&stTimeZoneStatus);
+
+    if(stTimeZoneStatus.u32IrqFlags == E_HAL_DISP_IRQ_TYPE_INTERNAL_VSYNC_POSITIVE)
+    {
+        u64TimeDiff = DrvDispOsGetSystemTimeStamp() - stTimeZoneStatus.u64TimeStamp[0];
+        u64PeriodTime = pstTimeCfg->u32VBackPorchPeriod;
+        enTimeZoneType = E_HAL_DISP_TIMEZONE_BACKPORCH;
+    }
+    else if((stTimeZoneStatus.u32IrqFlags & ~E_HAL_DISP_IRQ_TYPE_INTERNAL_VSYNC_POSITIVE) == E_HAL_DISP_IRQ_TYPE_INTERNAL_VDE_POSITIVE)
+    {
+        u64TimeDiff = DrvDispOsGetSystemTimeStamp() - stTimeZoneStatus.u64TimeStamp[2];
+        u64PeriodTime = pstTimeCfg->u32VActivePeriod;
+        enTimeZoneType = (u64TimeDiff > u64PeriodTime) ? E_HAL_DISP_TIMEZONE_FRONTPORCH : E_HAL_DISP_TIMEZONE_ACTIVE;
+    }
+    else if(stTimeZoneStatus.u32IrqFlags == E_HAL_DISP_IRQ_TYPE_INTERNAL_VDE_NEGATIVE)
+    {
+        u64TimeDiff = DrvDispOsGetSystemTimeStamp() - stTimeZoneStatus.u64TimeStamp[3];
+        u64PeriodTime = pstTimeCfg->u32VFrontPorchPeriod;
+        enTimeZoneType = E_HAL_DISP_TIMEZONE_FRONTPORCH;
+    }
+
+    DISP_DBG(DISP_DBG_LEVEL_IRQ_INTERNAL, "%s %d, IrqFlag=%lx Zone:%-12s T(%5lld, %5lld), (%10lld %10lld %10lld)\n",
+        __FUNCTION__, __LINE__, stTimeZoneStatus.u32IrqFlags, PARSING_HAL_TIMEZONE(enTimeZoneType),
+        u64PeriodTime, u64TimeDiff,
+        stTimeZoneStatus.u64TimeStamp[0], stTimeZoneStatus.u64TimeStamp[2], stTimeZoneStatus.u64TimeStamp[3]);
+
+    return enTimeZoneType;
+}
+
+void __HalDispIfUpdatePqConfig(DrvDispOsTextConfig_t *pstTxtCfg, HalDispPqHwContext_t *pstPqCfg, HalDispPqFlag_e enPqType)
+{
+    DrvDispOsTextItemConfig_t *pstTxtItem;
+    u32 i;
+    u16 u16Value;
+    HalDispPqBwExtensionConfig_t *pstBwCfg = &pstPqCfg->stBwExtCfg;
+    HalDispPqDlcDcrConfig_t *pstDlcDcrCfg = &pstPqCfg->stDlcDcrCfg;
+    HalDispPqLpfConfig_t *pstLpfCfg = &pstPqCfg->stLpfCfg;
+    HalDispPqHCoringConfig_t *pstHCoringCfg = &pstPqCfg->stHCoringCfg;
+    HalDispPqPeakingConfig_t *pstPeakingCfg = &pstPqCfg->stPeakingCfg;
+    HalDispPqFccConfig_t *pstFccCfg = &pstPqCfg->stFccCfg;
+    HalDispPqGammaConfig_t *pstGammaCfg = &pstPqCfg->stGammaCfg;
+    HalDispPq3x3MatrixConfig_t *pst3x3MatrixCfg = &pstPqCfg->st3x3MatrixCfg;
+    HalDispPqPictureConfig_t *pstPictureCfg = &pstPqCfg->stPictureCfg;
+
+    for(i=0; i<pstTxtCfg->u32Size; i++)
+    {
+        pstTxtItem = &pstTxtCfg->pstItem[i];
+
+        if(pstTxtItem->pu8Value[0]=='0' && pstTxtItem->pu8Value[1]=='x')
+        {
+            DrvDispOsStrToL(&pstTxtItem->pu8Value[2], 16, &u16Value);
+        }
+        else
+        {
+            DrvDispOsStrToL(pstTxtItem->pu8Value, 10, &u16Value);
+        }
+
+        if(enPqType & E_HAL_DISP_PQ_FLAG_BW)
+        {
+            pstBwCfg->bUpdate = 1;
+            if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "bw2sbri") == 0)
+            {
+                pstBwCfg->u8Bw2sbri = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "ble_en") == 0)
+            {
+                 pstBwCfg->u8BleEn = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "black_start") == 0)
+            {
+                 pstBwCfg->u8BlackStart = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "black_slop") == 0)
+            {
+                 pstBwCfg->u8BlackSlop = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "wle_en") == 0)
+            {
+                 pstBwCfg->u8WleEn = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "white_start") == 0)
+            {
+                 pstBwCfg->u8WhiteStart = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "white_slop") == 0)
+            {
+                 pstBwCfg->u8WhiteSlop = u16Value;
+            }
+        }
+
+        if(enPqType & E_HAL_DISP_PQ_FLAG_LPF)
+        {
+            pstLpfCfg->bUpdate = 1;
+            if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "LpfY") == 0)
+            {
+                 pstLpfCfg->u8LpfY = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "LpfC") == 0)
+            {
+                 pstLpfCfg->u8LpfC = u16Value;
+            }
+        }
+
+
+        if(enPqType & E_HAL_DISP_PQ_FLAG_DLC_DCR)
+        {
+            pstDlcDcrCfg->bUpdate = 1;
+            if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "Dcr_En") == 0)
+            {
+                 pstDlcDcrCfg->u16DcrEn = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "Dcr_Offset") == 0)
+            {
+                 pstDlcDcrCfg->u16DcrOffset= u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "Dlc_Hact") == 0)
+            {
+                 pstDlcDcrCfg->u16Hactive = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "Dlc_Vact") == 0)
+            {
+                 pstDlcDcrCfg->u16Vactive = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "Dlc_Hblank") == 0)
+            {
+                 pstDlcDcrCfg->u16Hblank = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "Dlc_PwmDuty") == 0)
+            {
+                 pstDlcDcrCfg->u16PwmDuty = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "Dlc_PwmPeriod") == 0)
+            {
+                 pstDlcDcrCfg->u16PwmPeriod = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "Dlc_En") == 0)
+            {
+                 pstDlcDcrCfg->u16DlcEn = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "Dlc_Gain") == 0)
+            {
+                 pstDlcDcrCfg->u16DlcGain = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "Dlc_Offset") == 0)
+            {
+                 pstDlcDcrCfg->u16DlcOffset = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "Dlc_YGain") == 0)
+            {
+                 pstDlcDcrCfg->u16YGain = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "Dlc_YGainOffset") == 0)
+            {
+                 pstDlcDcrCfg->u16YGainOffset = u16Value;
+            }
+        }
+
+
+        if(enPqType & E_HAL_DISP_PQ_FLAG_HCORING)
+        {
+            pstHCoringCfg->bUpdate = 1;
+            if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "y_band1_h_coring_en") == 0)
+            {
+                 pstHCoringCfg->u8YBand1HCoringEn = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "y_band2_h_coring_en") == 0)
+            {
+                 pstHCoringCfg->u8YBand2HCoringEn = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "h_coring_y_dither_en") == 0)
+            {
+                 pstHCoringCfg->u8HCoringYDither_En = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "y_table_step") == 0)
+            {
+                 pstHCoringCfg->u8YTableStep= u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "c_band1_h_coring_en") == 0)
+            {
+                 pstHCoringCfg->u8CBand1HCoringEn = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "c_band2_h_coring_en") == 0)
+            {
+                 pstHCoringCfg->u8CBand2HCoringEn = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "h_coring_c_dither_en") == 0)
+            {
+                 pstHCoringCfg->u8HCoringCDither_En = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "c_table_step") == 0)
+            {
+                 pstHCoringCfg->u8CTableStep= u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "pc_mode") == 0)
+            {
+                 pstHCoringCfg->u8PcMode= u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "high_pass_en") == 0)
+            {
+                 pstHCoringCfg->u8HighPassEn= u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "coring_table0") == 0)
+            {
+                 pstHCoringCfg->u8CoringTable0 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "coring_table1") == 0)
+            {
+                 pstHCoringCfg->u8CoringTable1 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "coring_table2") == 0)
+            {
+                 pstHCoringCfg->u8CoringTable2 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "coring_table3") == 0)
+            {
+                 pstHCoringCfg->u8CoringTable3 = u16Value;
+            }
+        }
+
+        if(enPqType & E_HAL_DISP_PQ_FLAG_PEAKING)
+        {
+            pstPeakingCfg->bUpdate = 1;
+            if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "peak_en") == 0)
+            {
+                pstPeakingCfg->u8PeakingEn = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "lti_en") == 0)
+            {
+                pstPeakingCfg->u8LtiEn = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "lti_median_filter_on") == 0)
+            {
+                pstPeakingCfg->u8LtiMediaFilterOn = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cit_en") == 0)
+            {
+                pstPeakingCfg->u8CtiEn = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cti_median_filter_on") == 0)
+            {
+                pstPeakingCfg->u8CtiMediaFilterOn = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "diff_adap_en") == 0)
+            {
+                pstPeakingCfg->u8DiffAdapEn = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "band1_coef") == 0)
+            {
+                pstPeakingCfg->u8Band1Coef = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "band1_step") == 0)
+            {
+                pstPeakingCfg->u8Band1Step = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "bnad2_coef") == 0)
+            {
+                pstPeakingCfg->u8Band2Coef = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "band2_step") == 0)
+            {
+                pstPeakingCfg->u8Band2Step = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "lti_coef") == 0)
+            {
+                pstPeakingCfg->u8LtiCoef = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "lti_step") == 0)
+            {
+                pstPeakingCfg->u8LtiStep = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "peaking_term1_sel") == 0)
+            {
+                pstPeakingCfg->u8PeakingTerm1Sel = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "peaking_term2_sel") == 0)
+            {
+                pstPeakingCfg->u8PeakingTerm2Sel = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "peaking_term3_sel") == 0)
+            {
+                pstPeakingCfg->u8PeakingTerm3Sel = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "peaking_term4_sel") == 0)
+            {
+                pstPeakingCfg->u8PeakingTerm4Sel = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "coring_th1") == 0)
+            {
+                pstPeakingCfg->u8CoringTh1 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "coring_th2") == 0)
+            {
+                pstPeakingCfg->u8CoringTh2 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cti_coef") == 0)
+            {
+                pstPeakingCfg->u8CtiCoef = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cti_step") == 0)
+            {
+                pstPeakingCfg->u8CtiStep = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "band1_pos_limit_th") == 0)
+            {
+                pstPeakingCfg->u8Band1PosLimitTh = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "band1_neg_limit_th") == 0)
+            {
+                pstPeakingCfg->u8Band1NegLimitTh = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "band2_pos_limit_th") == 0)
+            {
+                pstPeakingCfg->u8Band2PosLimitTh = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "band2_neg_limit_th") == 0)
+            {
+                pstPeakingCfg->u8Band2NegLimitTh = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "pos_limit_th") == 0)
+            {
+                pstPeakingCfg->u8PosLimitTh = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "neg_limit_th") == 0)
+            {
+                pstPeakingCfg->u8NegLimitTh = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "band2_diff_adp_en") == 0)
+            {
+                pstPeakingCfg->u8Band2DiffAdapEn = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "band1_diff_adp_en") == 0)
+            {
+                pstPeakingCfg->u8Band1DiffAdapEn = u16Value;
+            }
+        }
+
+        if(enPqType & E_HAL_DISP_PQ_FLAG_FCC)
+        {
+            pstFccCfg->bUpdate = 1;
+            if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cb_t1") == 0)
+            {
+                pstFccCfg->u8Cb_T1 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cr_t1") == 0)
+            {
+                pstFccCfg->u8Cr_T1 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cb_t2") == 0)
+            {
+                pstFccCfg->u8Cb_T2 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cr_t2") == 0)
+            {
+                pstFccCfg->u8Cr_T2 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cb_t3") == 0)
+            {
+                pstFccCfg->u8Cb_T3 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cr_t3") == 0)
+            {
+                pstFccCfg->u8Cr_T3 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cb_t4") == 0)
+            {
+                pstFccCfg->u8Cb_T4 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cr_t4") == 0)
+            {
+                pstFccCfg->u8Cr_T4 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cb_t5") == 0)
+            {
+                pstFccCfg->u8Cb_T5 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cr_t5") == 0)
+            {
+                pstFccCfg->u8Cr_T5 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cb_t6") == 0)
+            {
+                pstFccCfg->u8Cb_T6 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cr_t6") == 0)
+            {
+                pstFccCfg->u8Cr_T6 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cb_t7") == 0)
+            {
+                pstFccCfg->u8Cb_T7 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cr_t7") == 0)
+            {
+                pstFccCfg->u8Cr_T7 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cb_t8") == 0)
+            {
+                pstFccCfg->u8Cb_T8 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cr_t8") == 0)
+            {
+                pstFccCfg->u8Cr_T8 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cbcr_d1d_d1u") == 0)
+            {
+                pstFccCfg->u8CbCr_D1D_D1U = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cbcr_d2d_d2u") == 0)
+            {
+                pstFccCfg->u8CbCr_D2D_D2U = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cbcr_d3d_d3u") == 0)
+            {
+                pstFccCfg->u8CbCr_D3D_D3U = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cbcr_d4d_d4u") == 0)
+            {
+                pstFccCfg->u8CbCr_D4D_D4U = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cbcr_d5d_d5u") == 0)
+            {
+                pstFccCfg->u8CbCr_D5D_D5U = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cbcr_d6d_d6u") == 0)
+            {
+                pstFccCfg->u8CbCr_D6D_D6U = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cbcr_d7d_d7u") == 0)
+            {
+                pstFccCfg->u8CbCr_D7D_D7U = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cbcr_d8d_d8u") == 0)
+            {
+                pstFccCfg->u8CbCr_D8D_D8U = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "cbcr_d9") == 0)
+            {
+                pstFccCfg->u8CbCr_D9 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "k_t2_k_t1") == 0)
+            {
+                pstFccCfg->u8K_T2_K_T1 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "k_t4_k_t3") == 0)
+            {
+                pstFccCfg->u8K_T4_K_T3 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "k_t6_k_t5") == 0)
+            {
+                pstFccCfg->u8K_T6_K_T5 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "k_t8_k_t7") == 0)
+            {
+                pstFccCfg->u8K_T8_K_T7 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "fcc_en") == 0)
+            {
+                pstFccCfg->u8En = u16Value;
+            }
+        }
+
+        if(enPqType & E_HAL_DISP_PQ_FLAG_3X3MATRIX)
+        {
+            pst3x3MatrixCfg->bUpdate = 1;
+            if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "3x3_id") == 0)
+            {
+                pst3x3MatrixCfg->u8Id = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "3x3_en") == 0)
+            {
+                pst3x3MatrixCfg->bEn = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "3x3_range_r") == 0)
+            {
+                pst3x3MatrixCfg->u8RangeR = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "3x3_range_g") == 0)
+            {
+                pst3x3MatrixCfg->u8RangeG = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "3x3_range_b") == 0)
+            {
+                pst3x3MatrixCfg->u8RangeB = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "3x3_coef11") == 0)
+            {
+                pst3x3MatrixCfg->u16Coef11 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "3x3_coef12") == 0)
+            {
+                pst3x3MatrixCfg->u16Coef12 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "3x3_coef13") == 0)
+            {
+                pst3x3MatrixCfg->u16Coef13 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "3x3_coef21") == 0)
+            {
+                pst3x3MatrixCfg->u16Coef21 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "3x3_coef22") == 0)
+            {
+                pst3x3MatrixCfg->u16Coef22 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "3x3_coef23") == 0)
+            {
+                pst3x3MatrixCfg->u16Coef23 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "3x3_coef31") == 0)
+            {
+                pst3x3MatrixCfg->u16Coef31 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "3x3_coef32") == 0)
+            {
+                pst3x3MatrixCfg->u16Coef32 = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "3x3_coef33") == 0)
+            {
+                pst3x3MatrixCfg->u16Coef33 = u16Value;
+            }
+        }
+
+        if(enPqType & E_HAL_DISP_PQ_FLAG_PICTURE)
+        {
+            pstPictureCfg->bUpdate = 1;
+            if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "picture_source") == 0)
+            {
+                pstPictureCfg->enSrcType = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "picture_hue") == 0)
+            {
+                pstPictureCfg->u16Hue = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "picture_saturation") == 0)
+            {
+                pstPictureCfg->u16Saturation = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "picture_r_gain") == 0)
+            {
+                pstPictureCfg->u16RGain = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "picture_g_gain") == 0)
+            {
+                pstPictureCfg->u16GGain = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "picture_b_gain") == 0)
+            {
+                pstPictureCfg->u16BGain = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "picture_contrast") == 0)
+            {
+                pstPictureCfg->u16Contrast = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "picture_r_brightness") == 0)
+            {
+                pstPictureCfg->u16BrightnessR = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "picture_g_brightness") == 0)
+            {
+                pstPictureCfg->u16BrightnessG = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "picture_b_brightness") == 0)
+            {
+                pstPictureCfg->u16BrightnessB = u16Value;
+            }
+        }
+
+        if(enPqType & E_HAL_DISP_PQ_FLAG_GAMMA)
+        {
+            pstGammaCfg->bUpdate = 1;
+            if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_en") == 0)
+            {
+                pstGammaCfg->u8En = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r00") == 0)
+            {
+                pstGammaCfg->u8R[0] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r01") == 0)
+            {
+                pstGammaCfg->u8R[1] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r02") == 0)
+            {
+                pstGammaCfg->u8R[2] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r03") == 0)
+            {
+                pstGammaCfg->u8R[3] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r04") == 0)
+            {
+                pstGammaCfg->u8R[4] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r05") == 0)
+            {
+                pstGammaCfg->u8R[5] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r06") == 0)
+            {
+                pstGammaCfg->u8R[6] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r07") == 0)
+            {
+                pstGammaCfg->u8R[7] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r08") == 0)
+            {
+                pstGammaCfg->u8R[8] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r09") == 0)
+            {
+                pstGammaCfg->u8R[9] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r10") == 0)
+            {
+                pstGammaCfg->u8R[10] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r11") == 0)
+            {
+                pstGammaCfg->u8R[11] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r12") == 0)
+            {
+                pstGammaCfg->u8R[12] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r13") == 0)
+            {
+                pstGammaCfg->u8R[13] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r14") == 0)
+            {
+                pstGammaCfg->u8R[14] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r15") == 0)
+            {
+                pstGammaCfg->u8R[15] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r16") == 0)
+            {
+                pstGammaCfg->u8R[16] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r17") == 0)
+            {
+                pstGammaCfg->u8R[17] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r18") == 0)
+            {
+                pstGammaCfg->u8R[18] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r19") == 0)
+            {
+                pstGammaCfg->u8R[19] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r20") == 0)
+            {
+                pstGammaCfg->u8R[20] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r21") == 0)
+            {
+                pstGammaCfg->u8R[21] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r22") == 0)
+            {
+                pstGammaCfg->u8R[22] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r23") == 0)
+            {
+                pstGammaCfg->u8R[23] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r24") == 0)
+            {
+                pstGammaCfg->u8R[24] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r25") == 0)
+            {
+                pstGammaCfg->u8R[25] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r26") == 0)
+            {
+                pstGammaCfg->u8R[26] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r27") == 0)
+            {
+                pstGammaCfg->u8R[27] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r28") == 0)
+            {
+                pstGammaCfg->u8R[28] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r29") == 0)
+            {
+                pstGammaCfg->u8R[29] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r30") == 0)
+            {
+                pstGammaCfg->u8R[30] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r31") == 0)
+            {
+                pstGammaCfg->u8R[31] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_r32") == 0)
+            {
+                pstGammaCfg->u8R[32] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g00") == 0)
+            {
+                pstGammaCfg->u8G[0] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g01") == 0)
+            {
+                pstGammaCfg->u8G[1] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g02") == 0)
+            {
+                pstGammaCfg->u8G[2] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g03") == 0)
+            {
+                pstGammaCfg->u8G[3] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g04") == 0)
+            {
+                pstGammaCfg->u8G[4] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g05") == 0)
+            {
+                pstGammaCfg->u8G[5] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g06") == 0)
+            {
+                pstGammaCfg->u8G[6] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g07") == 0)
+            {
+                pstGammaCfg->u8G[7] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g08") == 0)
+            {
+                pstGammaCfg->u8G[8] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g09") == 0)
+            {
+                pstGammaCfg->u8G[9] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g10") == 0)
+            {
+                pstGammaCfg->u8G[10] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g11") == 0)
+            {
+                pstGammaCfg->u8G[11] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g12") == 0)
+            {
+                pstGammaCfg->u8G[12] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g13") == 0)
+            {
+                pstGammaCfg->u8G[13] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g14") == 0)
+            {
+                pstGammaCfg->u8G[14] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g15") == 0)
+            {
+                pstGammaCfg->u8G[15] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g16") == 0)
+            {
+                pstGammaCfg->u8G[16] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g17") == 0)
+            {
+                pstGammaCfg->u8G[17] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g18") == 0)
+            {
+                pstGammaCfg->u8G[18] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g19") == 0)
+            {
+                pstGammaCfg->u8G[19] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g20") == 0)
+            {
+                pstGammaCfg->u8G[20] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g21") == 0)
+            {
+                pstGammaCfg->u8G[21] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g22") == 0)
+            {
+                pstGammaCfg->u8G[22] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g23") == 0)
+            {
+                pstGammaCfg->u8G[23] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g24") == 0)
+            {
+                pstGammaCfg->u8G[24] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g25") == 0)
+            {
+                pstGammaCfg->u8G[25] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g26") == 0)
+            {
+                pstGammaCfg->u8G[26] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g27") == 0)
+            {
+                pstGammaCfg->u8G[27] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g28") == 0)
+            {
+                pstGammaCfg->u8G[28] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g29") == 0)
+            {
+                pstGammaCfg->u8G[29] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g30") == 0)
+            {
+                pstGammaCfg->u8G[30] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g31") == 0)
+            {
+                pstGammaCfg->u8G[31] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_g32") == 0)
+            {
+                pstGammaCfg->u8G[32] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b00") == 0)
+            {
+                pstGammaCfg->u8B[0] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b01") == 0)
+            {
+                pstGammaCfg->u8B[1] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b02") == 0)
+            {
+                pstGammaCfg->u8B[2] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b03") == 0)
+            {
+                pstGammaCfg->u8B[3] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b04") == 0)
+            {
+                pstGammaCfg->u8B[4] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b05") == 0)
+            {
+                pstGammaCfg->u8B[5] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b06") == 0)
+            {
+                pstGammaCfg->u8B[6] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b07") == 0)
+            {
+                pstGammaCfg->u8B[7] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b08") == 0)
+            {
+                pstGammaCfg->u8B[8] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b09") == 0)
+            {
+                pstGammaCfg->u8B[9] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b10") == 0)
+            {
+                pstGammaCfg->u8B[10] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b11") == 0)
+            {
+                pstGammaCfg->u8B[11] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b12") == 0)
+            {
+                pstGammaCfg->u8B[12] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b13") == 0)
+            {
+                pstGammaCfg->u8B[13] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b14") == 0)
+            {
+                pstGammaCfg->u8B[14] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b15") == 0)
+            {
+                pstGammaCfg->u8B[15] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b16") == 0)
+            {
+                pstGammaCfg->u8B[16] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b17") == 0)
+            {
+                pstGammaCfg->u8B[17] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b18") == 0)
+            {
+                pstGammaCfg->u8B[18] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b19") == 0)
+            {
+                pstGammaCfg->u8B[19] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b20") == 0)
+            {
+                pstGammaCfg->u8B[20] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b21") == 0)
+            {
+                pstGammaCfg->u8B[21] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b22") == 0)
+            {
+                pstGammaCfg->u8B[22] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b23") == 0)
+            {
+                pstGammaCfg->u8B[23] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b24") == 0)
+            {
+                pstGammaCfg->u8B[24] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b25") == 0)
+            {
+                pstGammaCfg->u8B[25] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b26") == 0)
+            {
+                pstGammaCfg->u8B[26] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b27") == 0)
+            {
+                pstGammaCfg->u8B[27] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b28") == 0)
+            {
+                pstGammaCfg->u8B[28] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b29") == 0)
+            {
+                pstGammaCfg->u8B[29] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b30") == 0)
+            {
+                pstGammaCfg->u8B[30] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b31") == 0)
+            {
+                pstGammaCfg->u8B[31] = u16Value;
+            }
+            else if(DrvDispOsStrCmp(pstTxtItem->pu8Name, "gamma_b32") == 0)
+            {
+                pstGammaCfg->u8B[32] = u16Value;
+            }
+        }
+    }
+}
+
+void __HalDispIfGetVPeriod(HalDispDeviceTimingConfig_t *pstDevTimingCfg, HalDispTimeZoneConfig_t *pstTimeZoneCfg)
+{
+    u32 u32Tmp, u32Tmp1;
+    u16 u16FrontPorch;
+
+    u32Tmp = 1000000UL / pstDevTimingCfg->u16Fps;
+
+    u32Tmp1 = u32Tmp * pstDevTimingCfg->u16VsyncWidth / pstDevTimingCfg->u16Vtotal;
+    pstDevTimingCfg->u32VSyncPeriod = u32Tmp1 * (100 - pstTimeZoneCfg->u16InvalidArea[E_HAL_DISP_TIMEZONE_SYNC]) / 100;
+
+    u32Tmp1 = u32Tmp * pstDevTimingCfg->u16VsyncBackPorch / pstDevTimingCfg->u16Vtotal;
+    pstDevTimingCfg->u32VBackPorchPeriod = u32Tmp1 * (100 - pstTimeZoneCfg->u16InvalidArea[E_HAL_DISP_TIMEZONE_BACKPORCH]) / 100;
+
+    u32Tmp1 = u32Tmp * pstDevTimingCfg->u16Vactive / pstDevTimingCfg->u16Vtotal;
+    pstDevTimingCfg->u32VActivePeriod = u32Tmp1 * (100 - pstTimeZoneCfg->u16InvalidArea[E_HAL_DISP_TIMEZONE_ACTIVE]) / 100;
+
+    u16FrontPorch = pstDevTimingCfg->u16Vtotal - pstDevTimingCfg->u16VsyncWidth - pstDevTimingCfg->u16VsyncBackPorch - pstDevTimingCfg->u16Vactive;
+    u32Tmp1 = u32Tmp * u16FrontPorch / pstDevTimingCfg->u16Vtotal;
+    pstDevTimingCfg->u32VFrontPorchPeriod = u32Tmp1 * (100 - pstTimeZoneCfg->u16InvalidArea[E_HAL_DISP_TIMEZONE_FRONTPORCH]) / 100;
+}
+
+void __HalDispIfSetNonLinearCurveOsd50(HalDispPqPictureConfig_t *pstPictureCfg)
+{
+    DISP_DBG(DISP_DBG_LEVEL_HAL, "%s %d, Src:0x%x, Hue:0x%x, Sat:0x%x, Gain:(0x%x 0x%x 0x%x), Con:0x%x, Bri:(0x%x, 0x%x, 0x%x)\n",
+        __FUNCTION__, __LINE__, pstPictureCfg->enSrcType,
+        pstPictureCfg->u16Hue, pstPictureCfg->u16Saturation,
+        pstPictureCfg->u16RGain, pstPictureCfg->u16GGain, pstPictureCfg->u16BGain,
+        pstPictureCfg->u16Contrast,
+        pstPictureCfg->u16BrightnessR, pstPictureCfg->u16BrightnessG, pstPictureCfg->u16BrightnessB);
+
+    if(pstPictureCfg->enSrcType & E_HAL_DISP_PQ_PICTURE_SRC_HDMI)
+    {
+        stPictureNonLinearSetting.stHdmiPictureCurve[E_HAL_DISP_PICTURE_CONTRAST].u16OSD_50 = pstPictureCfg->u16Contrast;
+        stPictureNonLinearSetting.stHdmiPictureCurve[E_HAL_DISP_PICTURE_R_BRIGHTNESS].u16OSD_50 = pstPictureCfg->u16BrightnessR;
+        stPictureNonLinearSetting.stHdmiPictureCurve[E_HAL_DISP_PICTURE_G_BRIGHTNESS].u16OSD_50 = pstPictureCfg->u16BrightnessG;
+        stPictureNonLinearSetting.stHdmiPictureCurve[E_HAL_DISP_PICTURE_B_BRIGHTNESS].u16OSD_50 = pstPictureCfg->u16BrightnessB;
+        stPictureNonLinearSetting.stHdmiPictureCurve[E_HAL_DISP_PICTURE_HUE].u16OSD_50 = pstPictureCfg->u16Hue;
+        stPictureNonLinearSetting.stHdmiPictureCurve[E_HAL_DISP_PICTURE_SATURATION].u16OSD_50 = pstPictureCfg->u16Saturation;
+    }
+
+    if(pstPictureCfg->enSrcType & E_HAL_DISP_PQ_PICTURE_SRC_VGA)
+    {
+        stPictureNonLinearSetting.stVgaPictureCurve[E_HAL_DISP_PICTURE_CONTRAST].u16OSD_50 = pstPictureCfg->u16Contrast;
+        stPictureNonLinearSetting.stVgaPictureCurve[E_HAL_DISP_PICTURE_R_BRIGHTNESS].u16OSD_50 = pstPictureCfg->u16BrightnessR;
+        stPictureNonLinearSetting.stVgaPictureCurve[E_HAL_DISP_PICTURE_G_BRIGHTNESS].u16OSD_50 = pstPictureCfg->u16BrightnessG;
+        stPictureNonLinearSetting.stVgaPictureCurve[E_HAL_DISP_PICTURE_B_BRIGHTNESS].u16OSD_50 = pstPictureCfg->u16BrightnessB;
+        stPictureNonLinearSetting.stVgaPictureCurve[E_HAL_DISP_PICTURE_HUE].u16OSD_50 = pstPictureCfg->u16Hue;
+        stPictureNonLinearSetting.stVgaPictureCurve[E_HAL_DISP_PICTURE_SATURATION].u16OSD_50 = pstPictureCfg->u16Saturation;
+    }
+
+    if(pstPictureCfg->enSrcType & E_HAL_DISP_PQ_PICTURE_SRC_LCD)
+    {
+        stPictureNonLinearSetting.stLcdPictureCurve[E_HAL_DISP_PICTURE_CONTRAST].u16OSD_50 = pstPictureCfg->u16Contrast;
+        stPictureNonLinearSetting.stLcdPictureCurve[E_HAL_DISP_PICTURE_R_BRIGHTNESS].u16OSD_50 = pstPictureCfg->u16BrightnessR;
+        stPictureNonLinearSetting.stLcdPictureCurve[E_HAL_DISP_PICTURE_G_BRIGHTNESS].u16OSD_50 = pstPictureCfg->u16BrightnessG;
+        stPictureNonLinearSetting.stLcdPictureCurve[E_HAL_DISP_PICTURE_B_BRIGHTNESS].u16OSD_50 = pstPictureCfg->u16BrightnessB;
+        stPictureNonLinearSetting.stLcdPictureCurve[E_HAL_DISP_PICTURE_HUE].u16OSD_50 = pstPictureCfg->u16Hue;
+        stPictureNonLinearSetting.stLcdPictureCurve[E_HAL_DISP_PICTURE_SATURATION].u16OSD_50 = pstPictureCfg->u16Saturation;
+    }
 }
 
 HalDispQueryRet_e _HalDispIfGetInfoDeviceInit(void *pCtx, void *pCfg)
@@ -529,15 +1610,20 @@ HalDispQueryRet_e _HalDispIfGetInfoDeviceInit(void *pCtx, void *pCfg)
     pstDispCtxCfg = (DrvDispCtxConfig_t *)pCtx;
     pstDeviceContain = pstDispCtxCfg->pstCtxContain->pstDevContain[pstDispCtxCfg->u32Idx];
 
-    pstDeviceContain->stVgaParam.stCsc.u32Contrast = 0x80;
-    pstDeviceContain->stVgaParam.stCsc.u32Hue = 50;
-    pstDeviceContain->stVgaParam.stCsc.u32Saturation = 0x80;
-    pstDeviceContain->stVgaParam.stCsc.u32Luma = 0x80;
-
-    pstDeviceContain->stHdmiParam.stCsc.u32Contrast = 0x80;
+    pstDeviceContain->stHdmiParam.stCsc.u32Contrast = 50;
     pstDeviceContain->stHdmiParam.stCsc.u32Hue = 50;
-    pstDeviceContain->stHdmiParam.stCsc.u32Saturation = 0x80;
-    pstDeviceContain->stHdmiParam.stCsc.u32Luma = 0x80;
+    pstDeviceContain->stHdmiParam.stCsc.u32Saturation = 50;
+    pstDeviceContain->stHdmiParam.stCsc.u32Luma = 50;
+
+    pstDeviceContain->stVgaParam.stCsc.u32Contrast = 50;
+    pstDeviceContain->stVgaParam.stCsc.u32Hue = 50;
+    pstDeviceContain->stVgaParam.stCsc.u32Saturation = 50;
+    pstDeviceContain->stVgaParam.stCsc.u32Luma = 50;
+
+    pstDeviceContain->stLcdParam.stCsc.u32Contrast = 50;
+    pstDeviceContain->stLcdParam.stCsc.u32Hue = 50;
+    pstDeviceContain->stLcdParam.stCsc.u32Saturation = 50;
+    pstDeviceContain->stLcdParam.stCsc.u32Luma = 50;
 
     pstDeviceContain->u32BgColor = 0;
 
@@ -548,6 +1634,7 @@ void _HalDispIfSetDeviceInit(void *pCtx, void *pCfg)
 {
     DrvDispCtxConfig_t *pstDispCtxCfg = NULL;
     DrvDispCtxDeviceContain_t *pstDeviceContain = NULL;
+    HalDispPictureConfig_t stPictureCfg;
 
     pstDispCtxCfg = (DrvDispCtxConfig_t *)pCtx;
     pstDeviceContain = pstDispCtxCfg->pstCtxContain->pstDevContain[pstDispCtxCfg->u32Idx];
@@ -567,12 +1654,9 @@ void _HalDispIfSetDeviceInit(void *pCtx, void *pCfg)
     HalDispColorSeletYuvToRgbMatrix(1, E_DISP_COLOR_YUV_2_RGB_MATRIX_HDTV, NULL);
 
 
-    HalDispColorAdjustHCS(HAL_DISP_COLOR_CSC_ID,
-        pstDeviceContain->stHdmiParam.stCsc.u32Hue,
-        pstDeviceContain->stHdmiParam.stCsc.u32Saturation,
-        pstDeviceContain->stHdmiParam.stCsc.u32Contrast);
-
-    HalDispColorAdjustBrightness(HAL_DISP_COLOR_CSC_ID, pstDeviceContain->stHdmiParam.stCsc.u32Luma);
+    __HalDispIfPictureTransNonLinear(HAL_DISP_INTF_HDMI, &pstDeviceContain->stHdmiParam.stCsc, NULL, &stPictureCfg);
+    HalDispColorAdjustHCS(HAL_DISP_COLOR_CSC_ID, stPictureCfg.u16Hue, stPictureCfg.u16Saturation, stPictureCfg.u16Contrast);
+    HalDispColorAdjustBrightness(HAL_DISP_COLOR_CSC_ID, stPictureCfg.u16BrightnessR, stPictureCfg.u16BrightnessG, stPictureCfg.u16BrightnessB);
 
     __HalDispIfSetTimingTable(E_HAL_DISP_OUTPUT_480P60, TRUE);
 
@@ -723,8 +1807,9 @@ HalDispQueryRet_e _HalDispIfGetInfoDeviceOutputTiming(void *pCtx, void *pCfg)
     pstDeviceTimingCfg = (HalDispDeviceTimingInfo_t *)pCfg;
 
     memcpy(&pstDeviceContain->stDevTimingCfg, &pstDeviceTimingCfg->stDeviceTimingCfg, sizeof(HalDispDeviceTimingConfig_t));
+    __HalDispIfGetVPeriod(&pstDeviceContain->stDevTimingCfg, &pstDeviceContain->stTimeZoneCfg);
 
-    DISP_DBG(DISP_DBG_LEVEL_HAL, "%s %d, H(%d %d %d %d %d) V(%d %d %d %d %d) Fps:%d, Ssc(%x %x)\n",
+    DISP_DBG(DISP_DBG_LEVEL_HAL, "%s %d, H(%d %d %d %d %d) V(%d %d %d %d %d) Fps:%d, Ssc(%x %x), Peroid(%ld %ld %ld %ld)\n",
         __FUNCTION__, __LINE__,
         pstDeviceContain->stDevTimingCfg.u16HsyncWidth, pstDeviceContain->stDevTimingCfg.u16HsyncBackPorch,
         pstDeviceContain->stDevTimingCfg.u16Hstart, pstDeviceContain->stDevTimingCfg.u16Hactive,
@@ -733,7 +1818,9 @@ HalDispQueryRet_e _HalDispIfGetInfoDeviceOutputTiming(void *pCtx, void *pCfg)
         pstDeviceContain->stDevTimingCfg.u16Vstart, pstDeviceContain->stDevTimingCfg.u16Vactive,
         pstDeviceContain->stDevTimingCfg.u16Vtotal,
         pstDeviceContain->stDevTimingCfg.u16Fps,
-        pstDeviceContain->stDevTimingCfg.u16SscStep, pstDeviceContain->stDevTimingCfg.u16SscSpan);
+        pstDeviceContain->stDevTimingCfg.u16SscStep, pstDeviceContain->stDevTimingCfg.u16SscSpan,
+        pstDeviceContain->stDevTimingCfg.u32VSyncPeriod, pstDeviceContain->stDevTimingCfg.u32VBackPorchPeriod,
+        pstDeviceContain->stDevTimingCfg.u32VActivePeriod, pstDeviceContain->stDevTimingCfg.u32VFrontPorchPeriod);
 
     return enRet;
 }
@@ -756,11 +1843,11 @@ void _HalDispIfSetDeviceOutputTiming(void *pCtx, void *pCfg)
     }
     else
     {
-        HalDispSetFpllEn(0); //Disable Fpll En
-        HalDispSetSwReste(1);
-
         if(pstDeviceContain->u32Interface & (HAL_DISP_INTF_HDMI | HAL_DISP_INTF_VGA))
         {
+            HalDispSetFpllEn(0); //Disable Fpll En
+            HalDispSetSwReste(1);
+
             __HalDispIfSetTgenConfig(&pstDeviceTimingCfg->stDeviceTimingCfg);
             __HalDispIfSetTimingTable(pstDeviceTimingCfg->eTimeType, FALSE);
 
@@ -796,8 +1883,7 @@ void _HalDispIfSetDeviceOutputTiming(void *pCtx, void *pCfg)
             }
         }
         else
-        {  // LCD
-            //__HalDispIfSetTgenConfig(&pstDeviceTimingCfg->stDeviceTimingCfg);
+        {  // LCD: the panel driver owns the timing and the reset
         }
     }
 #endif
@@ -845,21 +1931,22 @@ void _HalDispIfSetDeviceVgaParam(void *pCtx, void *pCfg)
 #if defined(HDMITX_VGA_SUPPORTED)
     HalDispVgaParam_t *pstVgaParm = NULL;
     HalDispPqHwContext_t *pstPqHwCtx;
+    HalDispPictureConfig_t stPictureCfg;
     HalDispPictureNonLinearCurveType_t *pstNonLinearCurve = NULL;
     u16 i, u16Gain[3];
 
     pstVgaParm = (HalDispVgaParam_t *)pCfg;
     HalDispPqGetHwCtx(&pstPqHwCtx);
 
-    if(__HalDispIfPictureTransNonLinear(HAL_DISP_INTF_VGA, &pstVgaParm->stCsc, &pstVgaParm->u32Sharpness))
+    if(__HalDispIfPictureTransNonLinear(HAL_DISP_INTF_VGA, &pstVgaParm->stCsc, &pstVgaParm->u32Sharpness, &stPictureCfg))
     {
-        __HalDispIfSetCscConfig(&pstVgaParm->stCsc);
+        __HalDispIfSetCscConfig(pstVgaParm->stCsc.eCscMatrix, &stPictureCfg);
 
         if(pstPqHwCtx->enFlag & E_HAL_DISP_PQ_FLAG_PEAKING)
         {
             pstPqHwCtx->stPeakingCfg.bUpdate = 1;
-            pstPqHwCtx->stPeakingCfg.u8Band1Coef = (u8)pstVgaParm->u32Sharpness;
-            pstPqHwCtx->stPeakingCfg.u8Band2Coef = (u8)pstVgaParm->u32Sharpness;
+            pstPqHwCtx->stPeakingCfg.u8Band1Coef = (u8)stPictureCfg.u16Sharpness;
+            pstPqHwCtx->stPeakingCfg.u8Band2Coef = (u8)stPictureCfg.u16Sharpness;
             HalDispPqSetPeaking(&pstPqHwCtx->stPeakingCfg);
         }
         else
@@ -943,19 +2030,20 @@ void _HalDispIfSetDeviceHdmiParam(void *pCtx, void *pCfg)
 #if defined(HDMITX_VGA_SUPPORTED)
     HalDispHdmiParam_t *pstHdmiParm = NULL;
     HalDispPqHwContext_t *pstPqHwCtx = NULL;;
+    HalDispPictureConfig_t stPictureCfg;
 
     pstHdmiParm = (HalDispHdmiParam_t *)pCfg;
     HalDispPqGetHwCtx(&pstPqHwCtx);
 
-    if(__HalDispIfPictureTransNonLinear(HAL_DISP_INTF_HDMI, &pstHdmiParm->stCsc, &pstHdmiParm->u32Sharpness))
+    if(__HalDispIfPictureTransNonLinear(HAL_DISP_INTF_HDMI, &pstHdmiParm->stCsc, &pstHdmiParm->u32Sharpness, &stPictureCfg))
     {
-        __HalDispIfSetCscConfig(&pstHdmiParm->stCsc);
+        __HalDispIfSetCscConfig(pstHdmiParm->stCsc.eCscMatrix, &stPictureCfg);
 
         if(pstPqHwCtx->enFlag & E_HAL_DISP_PQ_FLAG_PEAKING)
         {
             pstPqHwCtx->stPeakingCfg.bUpdate = 1;
-            pstPqHwCtx->stPeakingCfg.u8Band1Coef = (u8)pstHdmiParm->u32Sharpness;
-            pstPqHwCtx->stPeakingCfg.u8Band2Coef = (u8)pstHdmiParm->u32Sharpness;
+            pstPqHwCtx->stPeakingCfg.u8Band1Coef = (u8)stPictureCfg.u16Sharpness;
+            pstPqHwCtx->stPeakingCfg.u8Band2Coef = (u8)stPictureCfg.u16Sharpness;
             HalDispPqSetPeaking(&pstPqHwCtx->stPeakingCfg);
         }
         else
@@ -1008,19 +2096,20 @@ void _HalDispIfSetDeviceLcdParam(void *pCtx, void *pCfg)
 {
     HalDispLcdParam_t *pstLcdParm = NULL;
     HalDispPqHwContext_t *pstPqHwCtx = NULL;
+    HalDispPictureConfig_t stPictureCfg;
 
     pstLcdParm = (HalDispLcdParam_t *)pCfg;
     HalDispPqGetHwCtx(&pstPqHwCtx);
 
-    if(__HalDispIfPictureTransNonLinear(HAL_DISP_INTF_LCD, &pstLcdParm->stCsc, &pstLcdParm->u32Sharpness))
+    if(__HalDispIfPictureTransNonLinear(HAL_DISP_INTF_LCD, &pstLcdParm->stCsc, &pstLcdParm->u32Sharpness, &stPictureCfg))
     {
-        __HalDispIfSetCscConfig(&pstLcdParm->stCsc);
+        __HalDispIfSetCscConfig(pstLcdParm->stCsc.eCscMatrix, &stPictureCfg);
 
         if(pstPqHwCtx->enFlag & E_HAL_DISP_PQ_FLAG_PEAKING)
         {
             pstPqHwCtx->stPeakingCfg.bUpdate = 1;
-            pstPqHwCtx->stPeakingCfg.u8Band1Coef = (u8)pstLcdParm->u32Sharpness;
-            pstPqHwCtx->stPeakingCfg.u8Band2Coef = (u8)pstLcdParm->u32Sharpness;
+            pstPqHwCtx->stPeakingCfg.u8Band1Coef = (u8)stPictureCfg.u16Sharpness;
+            pstPqHwCtx->stPeakingCfg.u8Band2Coef = (u8)stPictureCfg.u16Sharpness;
             HalDispPqSetPeaking(&pstPqHwCtx->stPeakingCfg);
         }
         else
@@ -1147,32 +2236,63 @@ void _HalDispIfSetDeviceColorTemp(void *pCtx, void *pCfg)
 HalDispQueryRet_e _HalDispIfGetInfoDevicTimeZone(void *pCtx, void *pCfg)
 {
     HalDispQueryRet_e enRet = E_HAL_DISP_QUERY_RET_OK;
+    DrvDispCtxConfig_t *pstDispCtxCfg = NULL;
+    DrvDispCtxDeviceContain_t *pstDeviceContain = NULL;
     HalDispTimeZone_t *pstTimeZone = NULL;
-    u32 u32IrqFlag;
 
+    pstDispCtxCfg = (DrvDispCtxConfig_t *)pCtx;
+    pstDeviceContain = pstDispCtxCfg->pstCtxContain->pstDevContain[0];
     pstTimeZone = (HalDispTimeZone_t *)pCfg;
 
-    HalDispIrqIoCtl(E_HAL_DISP_IRQ_IOCTL_INTERNAL_GET_STATUS, E_HAL_DISP_IRQ_TYPE_NONE, (void *)&u32IrqFlag);
-
-    DISP_DBG(DISP_DBG_LEVEL_HAL,"%s %d, IrqFlag=%lx\n", __FUNCTION__, __LINE__, u32IrqFlag);
-
-    if(u32IrqFlag == E_HAL_DISP_IRQ_TYPE_INTERNAL_VSYNC_POSITIVE)
-    {
-        pstTimeZone->enType = E_HAL_DISP_TIMEZONE_BACKPORCH;
-    }
-    else if(u32IrqFlag == E_HAL_DISP_IRQ_TYPE_INTERNAL_VDE_POSITIVE)
-    {
-        pstTimeZone->enType = E_HAL_DISP_TIMEZONE_ACTIVE;
-    }
-    else if(u32IrqFlag == E_HAL_DISP_IRQ_TYPE_INTERNAL_VDE_NEGATIVE)
-    {
-        pstTimeZone->enType = E_HAL_DISP_TIMEZONE_FRONTPORCH;
-    }
+    pstTimeZone->enType = __HalDispIfGetTimeZoneType(pstDeviceContain);
 
     return enRet;
 }
 
 void _HalDispIfSetDeviceTimeZone(void *pCtx, void *pCfg)
+{
+
+}
+
+HalDispQueryRet_e _HalDispIfGetInfoDevicTimeZoneConfig(void *pCtx, void *pCfg)
+{
+    HalDispQueryRet_e enRet = E_HAL_DISP_QUERY_RET_OK;
+    DrvDispCtxConfig_t *pstDispCtxCfg = NULL;
+    DrvDispCtxDeviceContain_t *pstDeviceContain = NULL;
+    HalDispTimeZoneConfig_t *pstTimeZoneCfg = NULL;
+    u16 i;
+
+    pstDispCtxCfg = (DrvDispCtxConfig_t *)pCtx;
+    pstDeviceContain = pstDispCtxCfg->pstCtxContain->pstDevContain[pstDispCtxCfg->u32Idx];
+    pstTimeZoneCfg = (HalDispTimeZoneConfig_t *)pCfg;
+
+    for(i=0; i<5; i++)
+    {
+        if(pstTimeZoneCfg->u16InvalidArea[i] > 100)
+        {
+            enRet = E_HAL_DISP_QUERY_RET_CFGERR;
+            DISP_ERR("%s %d, The data is out of Range\n", __FUNCTION__, __LINE__);
+            break;
+        }
+    }
+
+    if(enRet == E_HAL_DISP_QUERY_RET_OK)
+    {
+        memcpy(&pstDeviceContain->stTimeZoneCfg, pstTimeZoneCfg, sizeof(HalDispTimeZoneConfig_t));
+        __HalDispIfGetVPeriod(&pstDeviceContain->stDevTimingCfg, &pstDeviceContain->stTimeZoneCfg);
+    }
+
+    DISP_DBG(DISP_DBG_LEVEL_HAL, "%s %d, InvalidArea(%d %d %d %d %d), Period(%ld %ld %ld %ld)\n",
+        __FUNCTION__, __LINE__,
+        pstTimeZoneCfg->u16InvalidArea[0], pstTimeZoneCfg->u16InvalidArea[1], pstTimeZoneCfg->u16InvalidArea[2],
+        pstTimeZoneCfg->u16InvalidArea[3], pstTimeZoneCfg->u16InvalidArea[4],
+        pstDeviceContain->stDevTimingCfg.u32VSyncPeriod, pstDeviceContain->stDevTimingCfg.u32VBackPorchPeriod,
+        pstDeviceContain->stDevTimingCfg.u32VActivePeriod, pstDeviceContain->stDevTimingCfg.u32VFrontPorchPeriod);
+
+    return enRet;
+}
+
+void _HalDispIfSetDeviceTimeZoneConfig(void *pCtx, void *pCfg)
 {
 
 }
@@ -1320,6 +2440,8 @@ HalDispQueryRet_e _HalDispIfGetInfoInputPortInit(void *pCtx, void *pCfg)
 
     pstDispCtxCfg = (DrvDispCtxConfig_t *)pCtx;
     pstInputPortContain = pstDispCtxCfg->pstCtxContain->pstInputPortContain[pstDispCtxCfg->u32Idx];
+
+    pstInputPortContain->u16FlipFrontPorchCnt = 0;
 
     if(pstInputPortContain->u32PortId > E_HAL_DISP_MOPG_ID_NUM)
     {
@@ -1507,6 +2629,11 @@ HalDispQueryRet_e _HalDispIfGetInfoInputPortEnable(void *pCtx, void *pCfg)
     pstInputPortContain = pstDispCtxCfg->pstCtxContain->pstInputPortContain[pstDispCtxCfg->u32Idx];
     pstVidLayerContain = (DrvDispCtxVideoLayerContain_t *)pstInputPortContain->pstVidLayerContain;
     pbEnable = (bool *)pCfg;
+
+    if(pstInputPortContain->bEnable == 0 && *pbEnable == 1)
+    {
+        pstInputPortContain->u16FlipFrontPorchCnt = 0;
+    }
 
     pstInputPortContain->bEnable = *pbEnable;
 
@@ -1888,10 +3015,41 @@ HalDispQueryRet_e _HalDispIfGetInfoInputPortFlip(void *pCtx, void *pCfg)
     DrvDispCtxConfig_t *pstDispCtxCfg = NULL;
     HalDispVideoFrameData_t *pstFramedata = NULL;
     DrvDispCtxInputPortContain_t *pstInputPortContain = NULL;
+    DrvDispCtxDeviceContain_t *pstDeviceContain = NULL;
+    u32 u32CurTime, u32TimeOutBound;
+    bool bTimeOut = 0;
 
     pstDispCtxCfg = (DrvDispCtxConfig_t *)pCtx;
     pstInputPortContain = pstDispCtxCfg->pstCtxContain->pstInputPortContain[pstDispCtxCfg->u32Idx];
+    pstDeviceContain = pstDispCtxCfg->pstCtxContain->pstDevContain[0];
     pstFramedata = (HalDispVideoFrameData_t *)pCfg;
+
+    if(_gstMopgRotRec.bRotEn)
+    {
+        u32CurTime = DrvDispOsGetSystemTime();
+        u32TimeOutBound = 1000 / pstDeviceContain->stDevTimingCfg.u16Fps;
+        do
+        {
+            if((DrvDispOsGetSystemTime() - u32CurTime) > u32TimeOutBound)
+            {
+                bTimeOut = 1;
+                break;
+            }
+        }while(__HalDispIfGetTimeZoneType(pstDeviceContain) != E_HAL_DISP_TIMEZONE_FRONTPORCH);
+
+        if(bTimeOut)
+        {
+            pstInputPortContain->u16FlipFrontPorchCnt++;
+            DISP_DBG(DISP_DBG_LEVEL_HAL, "%s %d, Rotate Flip tiemout\n", __FUNCTION__, __LINE__);
+            return E_HAL_DISP_QUERY_RET_IMPLICIT_ERR;
+        }
+    }
+    else if(__HalDispIfGetTimeZoneType(pstDeviceContain) == E_HAL_DISP_TIMEZONE_FRONTPORCH)
+    {
+        pstInputPortContain->u16FlipFrontPorchCnt++;
+        DISP_DBG(DISP_DBG_LEVEL_HAL, "%s %d, Flip at FrontPorch\n", __FUNCTION__, __LINE__);
+        return E_HAL_DISP_QUERY_RET_IMPLICIT_ERR;
+    }
 
     memcpy(&pstInputPortContain->stFrameData, pstFramedata, sizeof(HalDispVideoFrameData_t));
 
@@ -2058,6 +3216,11 @@ void _HalDispIfSetInputPortFlip(void *pCtx, void *pCfg)
             HalDispMopgSetCAddr((HalDispMopgGwinId_e)pstInputPortContain->u32PortId, u64Caddr);
             HalDispMopgSetPitch((HalDispMopgGwinId_e)pstInputPortContain->u32PortId, pstInputPortContain->stFrameData.au32Stride[0]);
             HalDispMopgSetAddr16Offset((HalDispMopgGwinId_e)pstInputPortContain->u32PortId, u8AddrOffset);
+            if(u8AddrOffset)
+            {
+                HalDispMopgSetSourceParam((HalDispMopgGwinId_e)pstInputPortContain->u32PortId,
+                    pstInputPortContain->stAttr.u16SrcWidth + u8AddrOffset, pstInputPortContain->stAttr.u16SrcHeight);
+            }
         }
     }
     else if((pstVidLayerContain->u32VidLayerId==E_HAL_DISP_LAYER_MOPS_ID)&&
@@ -2132,6 +3295,10 @@ void _HalDispIfSetInputPortFlip(void *pCtx, void *pCfg)
             HalDispMopsSetCAddr(u64Caddr);
             HalDispMopsSetPitch(pstInputPortContain->stFrameData.au32Stride[0]);
             HalDispMopsSetAddr16Offset(u8AddrOffset);
+            if(u8AddrOffset)
+            {
+                HalDispMopsSetSourceParam(pstInputPortContain->stAttr.u16SrcWidth + u8AddrOffset, pstInputPortContain->stAttr.u16SrcHeight);
+            }
         }
     }
     else
@@ -2785,6 +3952,299 @@ void _HalDispIfSetClkSet(void *pCtx, void *pCfg)
 #endif
 }
 
+HalDispQueryRet_e _HalDispIfGetInfoPqSet(void *pCtx, void *pCfg)
+{
+    HalDispQueryRet_e enRet = E_HAL_DISP_QUERY_RET_OK;
+    HalDispPqConfig_t *pstPqCfg = (HalDispPqConfig_t *)pCfg;
+    HalDispPqHwContext_t *pstPqHwCtx = NULL;
+    HalDispPqFlag_e enPqType;
+
+    HalDispPqGetHwCtx(&pstPqHwCtx);
+
+    if(pstPqHwCtx == NULL)
+    {
+        enRet = E_HAL_DISP_QUERY_RET_CFGERR;
+    }
+    else
+    {
+        DrvDispOsTextConfig_t *pstTxtCfg = (DrvDispOsTextConfig_t *)pstPqCfg->pData;
+
+        enPqType = pstPqCfg->u32PqFlags;
+        __HalDispIfUpdatePqConfig(pstTxtCfg, pstPqHwCtx, enPqType);
+    }
+
+    return enRet;
+}
+
+void _HalDispIfSetPqSet(void *pCtx, void *pCfg)
+{
+    HalDispPqConfig_t *pstPqCfg = (HalDispPqConfig_t *)pCfg;
+    HalDispPqHwContext_t *pstPqHwCtx = NULL;
+    HalDispPqFlag_e enPqType;
+
+    HalDispPqGetHwCtx(&pstPqHwCtx);
+    enPqType = pstPqCfg->u32PqFlags;
+
+    if(enPqType & E_HAL_DISP_PQ_FLAG_BW)
+    {
+        HalDispPqSetBwExtensionConfig(&pstPqHwCtx->stBwExtCfg);
+    }
+
+    if(enPqType & E_HAL_DISP_PQ_FLAG_DLC_DCR)
+    {
+        HalDispPqSetDlcDcrConfig(&pstPqHwCtx->stDlcDcrCfg);
+    }
+
+    if(enPqType & E_HAL_DISP_PQ_FLAG_LPF)
+    {
+        HalDispPqSetLpfConfig(&pstPqHwCtx->stLpfCfg);
+    }
+
+    if(enPqType & E_HAL_DISP_PQ_FLAG_HCORING)
+    {
+        HalDispPqSetHCoringConfig(&pstPqHwCtx->stHCoringCfg);
+    }
+
+    if(enPqType & E_HAL_DISP_PQ_FLAG_PEAKING)
+    {
+        HalDispPqSetPeaking(&pstPqHwCtx->stPeakingCfg);
+    }
+
+    if(enPqType & E_HAL_DISP_PQ_FLAG_FCC)
+    {
+        HalDispPqSetFccConfig(&pstPqHwCtx->stFccCfg);
+    }
+
+    if(enPqType & E_HAL_DISP_PQ_FLAG_GAMMA)
+    {
+        HalDispPqSetGammaConfig(&pstPqHwCtx->stGammaCfg);
+    }
+
+    if(enPqType & E_HAL_DISP_PQ_FLAG_3X3MATRIX)
+    {
+        HalDispPqSet3x3MatrixConfig(&pstPqHwCtx->st3x3MatrixCfg);
+    }
+
+    if(enPqType & E_HAL_DISP_PQ_FLAG_PICTURE)
+    {
+        HalDispPqSetPictureConfig(&pstPqHwCtx->stPictureCfg);
+        __HalDispIfSetNonLinearCurveOsd50(&pstPqHwCtx->stPictureCfg);
+    }
+}
+
+HalDispQueryRet_e _HalDispIfGetInfoPqGet(void *pCtx, void *pCfg)
+{
+    HalDispQueryRet_e enRet = E_HAL_DISP_QUERY_RET_OK;
+    HalDispPqHwContext_t *pstPqHwCtx = NULL;
+    HalDispPqConfig_t *pstPqCfg = (HalDispPqConfig_t *)pCfg;
+    u8 i;
+    u8 *pu8Buf = (u8 *)pstPqCfg->pData;
+
+    HalDispPqGetHwCtx(&pstPqHwCtx);
+    HAL_DISP_SPRINTF_STRCAT(pu8Buf, "Flag:%x \n", pstPqHwCtx->enFlag);
+
+    if(pstPqHwCtx->enFlag & E_HAL_DISP_PQ_FLAG_BW)
+    {
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "-- BW Extension --\n");
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "bs2sbri", pstPqHwCtx->stBwExtCfg.u8Bw2sbri);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "ble_en", pstPqHwCtx->stBwExtCfg.u8BleEn);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "black_start", pstPqHwCtx->stBwExtCfg.u8BlackStart);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "black_slop", pstPqHwCtx->stBwExtCfg.u8BlackSlop);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "wle_en", pstPqHwCtx->stBwExtCfg.u8WleEn);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "white_start", pstPqHwCtx->stBwExtCfg.u8WhiteStart);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "white_slop", pstPqHwCtx->stBwExtCfg.u8WhiteSlop);
+    }
+
+    if(pstPqHwCtx->enFlag & E_HAL_DISP_PQ_FLAG_LPF)
+    {
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "-- LPF --\n");
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "LpfY", pstPqHwCtx->stLpfCfg.u8LpfY);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "LpfC", pstPqHwCtx->stLpfCfg.u8LpfC);
+    }
+
+    if(pstPqHwCtx->enFlag & E_HAL_DISP_PQ_FLAG_DLC_DCR)
+    {
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "-- DLC / DCR --\n");
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "Dcr_En", pstPqHwCtx->stDlcDcrCfg.u16DcrEn);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "Dcr_Offset", pstPqHwCtx->stDlcDcrCfg.u16DcrOffset);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "Dlc_Hac", pstPqHwCtx->stDlcDcrCfg.u16Hactive);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "Dlc_Vac", pstPqHwCtx->stDlcDcrCfg.u16Vactive);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "Dlc_Hblank", pstPqHwCtx->stDlcDcrCfg.u16Hblank);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "Dlc_PwmDuty", pstPqHwCtx->stDlcDcrCfg.u16PwmDuty);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "Dlc_PwmPeriod", pstPqHwCtx->stDlcDcrCfg.u16PwmPeriod);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "Dlc_En", pstPqHwCtx->stDlcDcrCfg.u16DlcEn);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "Dlc_Offset", pstPqHwCtx->stDlcDcrCfg.u16DlcOffset);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "Dlc_Gain", pstPqHwCtx->stDlcDcrCfg.u16DlcGain);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "Dlc_YGainOffset", pstPqHwCtx->stDlcDcrCfg.u16YGainOffset);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "Dlc_YGain", pstPqHwCtx->stDlcDcrCfg.u16YGain);
+    }
+
+    if(pstPqHwCtx->enFlag & E_HAL_DISP_PQ_FLAG_HCORING)
+    {
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "-- H Coring --\n");
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "y_band1_h_coring_en", pstPqHwCtx->stHCoringCfg.u8YBand1HCoringEn);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "y_band2_h_coring_en", pstPqHwCtx->stHCoringCfg.u8YBand2HCoringEn);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "h_coring_y_dither_en", pstPqHwCtx->stHCoringCfg.u8HCoringYDither_En);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "y_table_step", pstPqHwCtx->stHCoringCfg.u8YTableStep);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "c_band1_h_coring_en", pstPqHwCtx->stHCoringCfg.u8CBand1HCoringEn);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "c_band2_h_coring_en", pstPqHwCtx->stHCoringCfg.u8CBand2HCoringEn);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "h_coring_c_dither_en", pstPqHwCtx->stHCoringCfg.u8HCoringCDither_En);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "c_table_step", pstPqHwCtx->stHCoringCfg.u8CTableStep);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "pc_mode", pstPqHwCtx->stHCoringCfg.u8PcMode);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "high_pass_en", pstPqHwCtx->stHCoringCfg.u8HighPassEn);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "coring_table0", pstPqHwCtx->stHCoringCfg.u8CoringTable0);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "coring_table1", pstPqHwCtx->stHCoringCfg.u8CoringTable1);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "coring_table2", pstPqHwCtx->stHCoringCfg.u8CoringTable2);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "coring_table3", pstPqHwCtx->stHCoringCfg.u8CoringTable3);
+    }
+
+    if(pstPqHwCtx->enFlag & E_HAL_DISP_PQ_FLAG_PEAKING)
+    {
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "-- Peaking --\n");
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "peak_en", pstPqHwCtx->stPeakingCfg.u8PeakingEn);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "lti_en", pstPqHwCtx->stPeakingCfg.u8LtiEn);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "lti_median_filter_on", pstPqHwCtx->stPeakingCfg.u8LtiMediaFilterOn);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cit_en", pstPqHwCtx->stPeakingCfg.u8CtiEn);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cti_median_filter_on", pstPqHwCtx->stPeakingCfg.u8CtiMediaFilterOn);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "diff_adap_en", pstPqHwCtx->stPeakingCfg.u8DiffAdapEn);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "band1_coef", pstPqHwCtx->stPeakingCfg.u8Band1Coef);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "band1_step", pstPqHwCtx->stPeakingCfg.u8Band1Step);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "band2_coef", pstPqHwCtx->stPeakingCfg.u8Band2Coef);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "band2_step", pstPqHwCtx->stPeakingCfg.u8Band2Step);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "lti_coef", pstPqHwCtx->stPeakingCfg.u8LtiCoef);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "lti_step", pstPqHwCtx->stPeakingCfg.u8LtiStep);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "peaking_term1_sel", pstPqHwCtx->stPeakingCfg.u8PeakingTerm1Sel);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "peaking_term2_sel", pstPqHwCtx->stPeakingCfg.u8PeakingTerm2Sel);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "peaking_term3_sel", pstPqHwCtx->stPeakingCfg.u8PeakingTerm3Sel);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "peaking_term4_sel", pstPqHwCtx->stPeakingCfg.u8PeakingTerm4Sel);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "coring_th1", pstPqHwCtx->stPeakingCfg.u8CoringTh1);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "coring_th2", pstPqHwCtx->stPeakingCfg.u8CoringTh2);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cti_coef", pstPqHwCtx->stPeakingCfg.u8CtiCoef);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cti_step", pstPqHwCtx->stPeakingCfg.u8CtiStep);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "band1_pos_limit_th", pstPqHwCtx->stPeakingCfg.u8Band1PosLimitTh);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "band1_neg_limit_th", pstPqHwCtx->stPeakingCfg.u8Band1NegLimitTh);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "band2_pos_limit_th", pstPqHwCtx->stPeakingCfg.u8Band2PosLimitTh);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "band2_neg_limit_th", pstPqHwCtx->stPeakingCfg.u8Band2NegLimitTh);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "pos_limit_th", pstPqHwCtx->stPeakingCfg.u8PosLimitTh);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "neg_limit_th", pstPqHwCtx->stPeakingCfg.u8NegLimitTh);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "band2_diff_adp_en", pstPqHwCtx->stPeakingCfg.u8Band2DiffAdapEn);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "band1_diff_adp_en", pstPqHwCtx->stPeakingCfg.u8Band1DiffAdapEn);
+    }
+
+    if(pstPqHwCtx->enFlag & E_HAL_DISP_PQ_FLAG_FCC)
+    {
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "-- FCC --\n");
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cb_t1", pstPqHwCtx->stFccCfg.u8Cb_T1);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cr_t1", pstPqHwCtx->stFccCfg.u8Cr_T1);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cb_t2", pstPqHwCtx->stFccCfg.u8Cb_T2);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cr_t2", pstPqHwCtx->stFccCfg.u8Cr_T2);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cb_t3", pstPqHwCtx->stFccCfg.u8Cb_T3);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cr_t3", pstPqHwCtx->stFccCfg.u8Cr_T3);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cb_t4", pstPqHwCtx->stFccCfg.u8Cb_T4);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cr_t4", pstPqHwCtx->stFccCfg.u8Cr_T4);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cb_t5", pstPqHwCtx->stFccCfg.u8Cb_T5);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cr_t5", pstPqHwCtx->stFccCfg.u8Cr_T5);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cb_t6", pstPqHwCtx->stFccCfg.u8Cb_T6);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cr_t6", pstPqHwCtx->stFccCfg.u8Cr_T6);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cb_t7", pstPqHwCtx->stFccCfg.u8Cb_T7);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cr_t7", pstPqHwCtx->stFccCfg.u8Cr_T7);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cb_t8", pstPqHwCtx->stFccCfg.u8Cb_T8);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cr_t8", pstPqHwCtx->stFccCfg.u8Cr_T8);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cbcr_d1d_d1u", pstPqHwCtx->stFccCfg.u8CbCr_D1D_D1U);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cbcr_d2d_d2u", pstPqHwCtx->stFccCfg.u8CbCr_D2D_D2U);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cbcr_d3d_d3u", pstPqHwCtx->stFccCfg.u8CbCr_D3D_D3U);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cbcr_d4d_d4u", pstPqHwCtx->stFccCfg.u8CbCr_D4D_D4U);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cbcr_d5d_d5u", pstPqHwCtx->stFccCfg.u8CbCr_D5D_D5U);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cbcr_d6d_d6u", pstPqHwCtx->stFccCfg.u8CbCr_D6D_D6U);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cbcr_d7d_d7u", pstPqHwCtx->stFccCfg.u8CbCr_D7D_D7U);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cbcr_d8d_d8u", pstPqHwCtx->stFccCfg.u8CbCr_D8D_D8U);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "cbcr_d9", pstPqHwCtx->stFccCfg.u8CbCr_D9);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "k_t2_k_t1", pstPqHwCtx->stFccCfg.u8K_T2_K_T1);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "k_t4_k_t3", pstPqHwCtx->stFccCfg.u8K_T4_K_T3);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "k_t6_k_t5", pstPqHwCtx->stFccCfg.u8K_T6_K_T5);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "k_t8_k_t7", pstPqHwCtx->stFccCfg.u8K_T8_K_T7);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "fcc_en", pstPqHwCtx->stFccCfg.u8En);
+    }
+
+    if(pstPqHwCtx->enFlag & E_HAL_DISP_PQ_FLAG_3X3MATRIX)
+    {
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "-- 3x3Matrix --\n");
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "3x3_id", pstPqHwCtx->st3x3MatrixCfg.u8Id);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "3x3_en", pstPqHwCtx->st3x3MatrixCfg.bEn);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x %04x %04x\n", "3x3_range",
+            pstPqHwCtx->st3x3MatrixCfg.u8RangeR, pstPqHwCtx->st3x3MatrixCfg.u8RangeG, pstPqHwCtx->st3x3MatrixCfg.u8RangeB);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x %04x %04x\n", "3x3_coef11-13",
+            pstPqHwCtx->st3x3MatrixCfg.u16Coef11, pstPqHwCtx->st3x3MatrixCfg.u16Coef12, pstPqHwCtx->st3x3MatrixCfg.u16Coef13);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x %04x %04x\n", "3x3_coef21-23",
+            pstPqHwCtx->st3x3MatrixCfg.u16Coef21, pstPqHwCtx->st3x3MatrixCfg.u16Coef22, pstPqHwCtx->st3x3MatrixCfg.u16Coef23);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x %04x %04x\n", "3x3_coef31-33",
+            pstPqHwCtx->st3x3MatrixCfg.u16Coef31, pstPqHwCtx->st3x3MatrixCfg.u16Coef32, pstPqHwCtx->st3x3MatrixCfg.u16Coef33);
+    }
+
+    if(pstPqHwCtx->enFlag & E_HAL_DISP_PQ_FLAG_PICTURE)
+    {
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "-- Picture --\n");
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "picture_souce", pstPqHwCtx->stPictureCfg.enSrcType);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "picture_hue", pstPqHwCtx->stPictureCfg.u16Hue);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "picture_saturation", pstPqHwCtx->stPictureCfg.u16Saturation);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "picture_r_gain", pstPqHwCtx->stPictureCfg.u16RGain);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "picture_g_gain", pstPqHwCtx->stPictureCfg.u16GGain);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "picture_b_gain", pstPqHwCtx->stPictureCfg.u16BGain);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "picture_contrast", pstPqHwCtx->stPictureCfg.u16Contrast);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "picture_r_brightness", pstPqHwCtx->stPictureCfg.u16BrightnessR);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "picture_g_brightness", pstPqHwCtx->stPictureCfg.u16BrightnessG);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "picture_b_brightness", pstPqHwCtx->stPictureCfg.u16BrightnessB);
+    }
+
+    if(pstPqHwCtx->enFlag & E_HAL_DISP_PQ_FLAG_GAMMA)
+    {
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "-- Gamma --\n");
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "gamma_en", pstPqHwCtx->stGammaCfg.u8En);
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s\n", "gamma_r");
+        for(i=0; i<33; i++)
+        {
+            HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%02x, ", pstPqHwCtx->stGammaCfg.u8R[i]);
+        }
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "\n%-25s\n", "gamma_g");
+        for(i=0; i<33; i++)
+        {
+            HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%02x, ", pstPqHwCtx->stGammaCfg.u8G[i]);
+        }
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "\n%-25s\n", "gamma_b");
+        for(i=0; i<33; i++)
+        {
+            HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%02x, ", pstPqHwCtx->stGammaCfg.u8B[i]);
+        }
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "\n");
+    }
+
+    return enRet;
+}
+
+void _HalDispIfSetPqGet(void *pCtx, void *pCfg)
+{
+}
+
+HalDispQueryRet_e _HalDispIfGetInfoDrvTurningSet(void *pCtx, void *pCfg)
+{
+    HalDispQueryRet_e enRet = E_HAL_DISP_QUERY_RET_OK;
+    return enRet;
+}
+
+void _HalDispIfSetDrvTurningSet(void *pCtx, void *pCfg)
+{
+}
+
+HalDispQueryRet_e _HalDispIfGetInfoDrvTurningGet(void *pCtx, void *pCfg)
+{
+    HalDispQueryRet_e enRet = E_HAL_DISP_QUERY_RET_OK;
+    return enRet;
+}
+
+void _HalDispIfSetDrvTurningGet(void *pCtx, void *pCfg)
+{
+}
+
 //-------------------------------------------------------------------------------------------------
 //
 //-------------------------------------------------------------------------------------------------
@@ -2896,6 +4356,10 @@ bool HalDispIfInit(void)
     gpDispCbTbl[E_HAL_DISP_QUERY_DEVICE_TIME_ZONE].pSetFunc     = _HalDispIfSetDeviceTimeZone;
     gpDispCbTbl[E_HAL_DISP_QUERY_DEVICE_TIME_ZONE].u16CfgSize   = sizeof(HalDispTimeZone_t);
 
+    gpDispCbTbl[E_HAL_DISP_QUERY_DEVICE_TIME_ZONE_CFG].pGetInfoFunc = _HalDispIfGetInfoDevicTimeZoneConfig;
+    gpDispCbTbl[E_HAL_DISP_QUERY_DEVICE_TIME_ZONE_CFG].pSetFunc     = _HalDispIfSetDeviceTimeZoneConfig;
+    gpDispCbTbl[E_HAL_DISP_QUERY_DEVICE_TIME_ZONE_CFG].u16CfgSize   = sizeof(HalDispTimeZoneConfig_t);
+
     gpDispCbTbl[E_HAL_DISP_QUERY_DEVICE_DISPLAY_INFO].pGetInfoFunc =_HalDispIfGetInfoDevicDisplayInfo;
     gpDispCbTbl[E_HAL_DISP_QUERY_DEVICE_DISPLAY_INFO].pSetFunc     = _HalDispIfSetDeviceDisplayInfo;
     gpDispCbTbl[E_HAL_DISP_QUERY_DEVICE_DISPLAY_INFO].u16CfgSize   = sizeof(HalDispDisplayInfo_t);
@@ -2983,6 +4447,22 @@ bool HalDispIfInit(void)
     gpDispCbTbl[E_HAL_DISP_QUERY_CLK_GET].pGetInfoFunc = _HalDispIfGetInfoClkGet;
     gpDispCbTbl[E_HAL_DISP_QUERY_CLK_GET].pSetFunc     = _HalDispIfSetClkGet;
     gpDispCbTbl[E_HAL_DISP_QUERY_CLK_GET].u16CfgSize   = sizeof(HalDispClkConfig_t);
+
+    gpDispCbTbl[E_HAL_DISP_QUERY_PQ_SET].pGetInfoFunc = _HalDispIfGetInfoPqSet;
+    gpDispCbTbl[E_HAL_DISP_QUERY_PQ_SET].pSetFunc     = _HalDispIfSetPqSet;
+    gpDispCbTbl[E_HAL_DISP_QUERY_PQ_SET].u16CfgSize   = sizeof(HalDispPqConfig_t);
+
+    gpDispCbTbl[E_HAL_DISP_QUERY_PQ_GET].pGetInfoFunc = _HalDispIfGetInfoPqGet;
+    gpDispCbTbl[E_HAL_DISP_QUERY_PQ_GET].pSetFunc     = _HalDispIfSetPqGet;
+    gpDispCbTbl[E_HAL_DISP_QUERY_PQ_GET].u16CfgSize   = sizeof(HalDispPqConfig_t);
+
+    gpDispCbTbl[E_HAL_DISP_QUERY_DRVTURNING_SET].pGetInfoFunc = _HalDispIfGetInfoDrvTurningSet;
+    gpDispCbTbl[E_HAL_DISP_QUERY_DRVTURNING_SET].pSetFunc     = _HalDispIfSetDrvTurningSet;
+    gpDispCbTbl[E_HAL_DISP_QUERY_DRVTURNING_SET].u16CfgSize   = sizeof(HalDispDrvTurningConfig_t);
+
+    gpDispCbTbl[E_HAL_DISP_QUERY_DRVTURNING_GET].pGetInfoFunc = _HalDispIfGetInfoDrvTurningGet;
+    gpDispCbTbl[E_HAL_DISP_QUERY_DRVTURNING_GET].pSetFunc     = _HalDispIfSetDrvTurningGet;
+    gpDispCbTbl[E_HAL_DISP_QUERY_DRVTURNING_GET].u16CfgSize   = sizeof(HalDispDrvTurningConfig_t);
 
     gbDispHwIfInit = 1;
 

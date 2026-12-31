@@ -82,7 +82,7 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
 //  Variable
 //-------------------------------------------------------------------------------------------------
 
-u32 gu32InternalIsrStatus = 0;
+HalDispIrqTimeZoneStatus_t gstTimeZoneStatus;
 u32 gu32VgaHpdIsrStatus = 0;
 //-------------------------------------------------------------------------------------------------
 //  Local Functions
@@ -161,18 +161,18 @@ __inline void _HalDispIrqClear(HalDispIrqType_e enType)
     W2BYTEMSK(HAL_DISP_IRQ_CLEAR_REG, 0, u16Msk);
 }
 
-__inline void _HalDispIrqSupportedInternalIsr(bool *pbSupported)
+__inline void _HalDispIrqSupportedTimeZoneIsr(bool *pbSupported)
 {
     *pbSupported = HAL_DISP_INTERNAL_ISR_SUPPORT;
 }
 
-__inline void  _HalDispIrqGetInternalIsrDeviceIdx(u8 *pu8Id)
+__inline void  _HalDispIrqGetTimeZoneIsrDeviceIdx(u8 *pu8Id)
 {
     *pu8Id = HAL_DISP_DEVICE_IRQ_INTERNAL_ISR_IDX;
 }
 
 
-__inline void _HalDispIrqEnableInternalIsr(HalDispIrqType_e enType, bool *pbEn)
+__inline void _HalDispIrqEnableTimeZoneIsr(HalDispIrqType_e enType, bool *pbEn)
 {
     u16 u16Val, u16Msk;
     bool bEnable = *pbEn;
@@ -206,41 +206,47 @@ __inline void _HalDispIrqEnableInternalIsr(HalDispIrqType_e enType, bool *pbEn)
     W2BYTEMSK(HAL_DISP_IRQ_INTERNAL_MASK_REG, u16Val, u16Msk);
 }
 
-__inline void _HalDispIrqGetInternalFlag(HalDispIrqType_e enType, u32 *pu32Flag)
+__inline void _HalDispIrqGetTimeZoneFlag(HalDispIrqType_e enType, u32 *pu32Flag)
 {
     u16 u16Val;
     //u16 u16IrqMsk;
+    u64 u64TimeStamp = DrvDispOsGetSystemTimeStamp();
+
     *pu32Flag = 0;
 
     u16Val = R2BYTE(HAL_DISP_IRQ_INTERNAL_FLAG_REG);
     //u16IrqMsk = R2BYTE(HAL_DISP_IRQ_INTERNAL_MASK_REG);
 
-    if(enType & E_HAL_DISP_IRQ_TYPE_INTERNAL_VSYNC_POSITIVE)
+    if((enType & E_HAL_DISP_IRQ_TYPE_INTERNAL_VSYNC_POSITIVE) && (u16Val & HAL_DISP_IRQ_INTERNAL_VSYNC_POSITIVE_MSK))
     {
-        *pu32Flag |= (u16Val & HAL_DISP_IRQ_INTERNAL_VSYNC_POSITIVE_MSK) ? E_HAL_DISP_IRQ_TYPE_INTERNAL_VSYNC_POSITIVE : 0;
+        *pu32Flag |= E_HAL_DISP_IRQ_TYPE_INTERNAL_VSYNC_POSITIVE;
+        gstTimeZoneStatus.u64TimeStamp[0] = u64TimeStamp;
     }
 
-    if(enType & E_HAL_DISP_IRQ_TYPE_INTERNAL_VSYNC_NEGATIVE)
+    if((enType & E_HAL_DISP_IRQ_TYPE_INTERNAL_VSYNC_NEGATIVE) && (u16Val & HAL_DISP_IRQ_INTERNAL_VSYNC_NEGATIVE_BIT))
     {
-        *pu32Flag |= (u16Val & HAL_DISP_IRQ_INTERNAL_VSYNC_NEGATIVE_BIT) ? E_HAL_DISP_IRQ_TYPE_INTERNAL_VSYNC_NEGATIVE : 0;
+        *pu32Flag |= E_HAL_DISP_IRQ_TYPE_INTERNAL_VSYNC_NEGATIVE;
+        gstTimeZoneStatus.u64TimeStamp[1] = u64TimeStamp;
     }
 
-    if(enType & E_HAL_DISP_IRQ_TYPE_INTERNAL_VDE_POSITIVE)
+    if((enType & E_HAL_DISP_IRQ_TYPE_INTERNAL_VDE_POSITIVE) && (u16Val & HAL_DISP_IRQ_INTERNAL_VDE_POSITIVE_MSK))
     {
-        *pu32Flag |= (u16Val & HAL_DISP_IRQ_INTERNAL_VDE_POSITIVE_MSK) ? E_HAL_DISP_IRQ_TYPE_INTERNAL_VDE_POSITIVE : 0;
+        *pu32Flag |= E_HAL_DISP_IRQ_TYPE_INTERNAL_VDE_POSITIVE;
+        gstTimeZoneStatus.u64TimeStamp[2] = u64TimeStamp;
     }
 
-    if(enType & E_HAL_DISP_IRQ_TYPE_INTERNAL_VDE_NEGATIVE)
+    if((enType & E_HAL_DISP_IRQ_TYPE_INTERNAL_VDE_NEGATIVE) && (u16Val & HAL_DISP_IRQ_INTERNAL_VDE_NEGATIVE_MSK))
     {
-        *pu32Flag |= (u16Val & HAL_DISP_IRQ_INTERNAL_VDE_NEGATIVE_MSK) ? E_HAL_DISP_IRQ_TYPE_INTERNAL_VDE_NEGATIVE : 0;
+        *pu32Flag |= E_HAL_DISP_IRQ_TYPE_INTERNAL_VDE_NEGATIVE;
+        gstTimeZoneStatus.u64TimeStamp[3] = u64TimeStamp;
     }
 
-    gu32InternalIsrStatus = *pu32Flag;
+    gstTimeZoneStatus.u32IrqFlags = *pu32Flag;
     //DISP_DBG(DISP_DBG_LEVEL_IRQ_INTERNAL, "%s %d, enType:%x, Flag:%x (%04x %04x)\n", __FUNCTION__, __LINE__, enType, *pu32Flag, u16IrqMsk, u16Val);
 }
 
 
-__inline void _HalDispIrqClearInternal(HalDispIrqType_e enType)
+__inline void _HalDispIrqClearTimeZone(HalDispIrqType_e enType)
 {
     u16 u16Val, u16Msk;
 
@@ -278,9 +284,9 @@ __inline void _HalDispIrqClearInternal(HalDispIrqType_e enType)
     //DISP_DBG(DISP_DBG_LEVEL_IRQ_INTERNAL, "%s %d, enType:%x \n", __FUNCTION__, __LINE__, enType);
 }
 
-__inline void _HalDispIrqGetInternalIsrStatus(u32 *pu32Status)
+__inline void _HalDispIrqGetTimeZoneStatus(HalDispIrqTimeZoneStatus_t *pstStatus)
 {
-    *pu32Status = gu32InternalIsrStatus;
+    *pstStatus = gstTimeZoneStatus;
 }
 
 
@@ -397,27 +403,27 @@ bool HalDispIrqIoCtl(HalDispIrqIoCtlType_e enIoctlType, HalDispIrqType_e enIrqTy
             break;
 
         case E_HAL_DISP_IRQ_IOCTL_INTERNAL_SUPPORTED:
-            _HalDispIrqSupportedInternalIsr((bool *)pCfg);
+            _HalDispIrqSupportedTimeZoneIsr((bool *)pCfg);
             break;
 
         case E_HAL_DISP_IRQ_IOCTL_INTERNAL_GET_ID:
-            _HalDispIrqGetInternalIsrDeviceIdx((u8 *)pCfg);
+            _HalDispIrqGetTimeZoneIsrDeviceIdx((u8 *)pCfg);
             break;
 
         case E_HAL_DISP_IRQ_IOCTL_INTERNAL_ENABLE:
-            _HalDispIrqEnableInternalIsr(enIrqType, (bool *)pCfg);
+            _HalDispIrqEnableTimeZoneIsr(enIrqType, (bool *)pCfg);
             break;
 
         case E_HAL_DISP_IRQ_IOCTL_INTERNAL_GET_FLAG:
-            _HalDispIrqGetInternalFlag(enIrqType, (u32 *)pCfg);
+            _HalDispIrqGetTimeZoneFlag(enIrqType, (u32 *)pCfg);
             break;
 
         case E_HAL_DISP_IRQ_IOCTL_INTERNAL_CLEAR:
-            _HalDispIrqClearInternal(enIrqType);
+            _HalDispIrqClearTimeZone(enIrqType);
             break;
 
         case E_HAL_DISP_IRQ_IOCTL_INTERNAL_GET_STATUS:
-            _HalDispIrqGetInternalIsrStatus((u32 *)pCfg);
+            _HalDispIrqGetTimeZoneStatus((HalDispIrqTimeZoneStatus_t *)pCfg);
             break;
 
         case E_HAL_DISP_IRQ_IOCTL_VGA_HPD_SUPPORTED:

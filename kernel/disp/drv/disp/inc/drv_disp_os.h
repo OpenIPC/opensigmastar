@@ -37,6 +37,16 @@ INTERFACE bool DrvDispOsCreateTask(DrvDispOsTaskConfig_t *pstTaskCfg, TaskEntryC
 INTERFACE bool DrvDispOsDestroyTask(DrvDispOsTaskConfig_t *pstTaskCfg);
 INTERFACE u32  DrvDispOsGetSystemTime (void);
 INTERFACE u64  DrvDispOsGetSystemTimeStamp (void);
+INTERFACE s32 DrvDispOsSplit(u8 **arr, u8 *str, u8 *del);
+INTERFACE u32 DrvDispOsGetFileSize(u8 *path);
+INTERFACE bool DrvDispOsOpenFile(u8 *path, s32 flag, s32 mode, DrvDispOsFileConfig_t *pstFileCfg);
+INTERFACE s32 DrvDispOsWriteFile(DrvDispOsFileConfig_t *pFileCfg, u8 *buf, s32 writelen);
+INTERFACE s32 DrvDispOsReadFile(DrvDispOsFileConfig_t *pFileCfg, u8 *buf, s32 readlen);
+INTERFACE s32 DrvDispOsCloseFile(DrvDispOsFileConfig_t *pFileCfg);
+INTERFACE void DrvDispOsSplitByToken(DrvDispOsStrConfig_t *pstStrCfg, u8 *pBuf, u8 *token);
+INTERFACE void DrvDispOsParsingTxt(u8 *pFileName, DrvDispOsTextConfig_t *pstTxtCfg);
+INTERFACE void DrvDispOsStrToL(u8 *pStr, u16 u16Base, u16 *pu16Val);
+INTERFACE bool DrvDispOsStrCmp(u8 *pu8Str, u8 *pu8Pat);
 
 #undef INTERFACE
 

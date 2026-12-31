@@ -43,19 +43,10 @@ u32 _HalCoverGetBaseAddr(HalCoverIdType_e eCoverId)
 
     switch(eCoverId)
     {
-        case E_HAL_ISPSCL0_COVER:
-        case E_HAL_ISPSCL1_COVER:
-            u32Base = REG_ISP_COVER_BASE_0;
-            break;
-        case E_HAL_ISPSCL2_COVER:
-            u32Base = REG_ISP_COVER_BASE_1;
-            break;
-        case E_HAL_DIP_COVER_ID:
+        case E_HAL_DIVP_COVER:
             u32Base = REG_DIP_COVER_BASE;
             break;
         default:
-        case E_HAL_ISPSCL3_COVER:
-            u32Base = REG_ISP_COVER_BASE_0;
             HALRGNERR("[%s]Wrong eCoverId=%d",__FUNCTION__,eCoverId);
             CamOsPanic("");
     }
@@ -64,53 +55,34 @@ u32 _HalCoverGetBaseAddr(HalCoverIdType_e eCoverId)
 
 u16 _HalCoverGetDoubleRW(HalCoverIdType_e eCoverId)
 {
-    u16 u16DoubleRW = REG_ISPSC0_COVER_BWIN_TRIG;
+    u16 u16DoubleRW = REG_DIP_COVER_BWIN_TRIG;
 
     switch(eCoverId)
     {
-        case E_HAL_ISPSCL0_COVER:
-            u16DoubleRW = REG_ISPSC0_COVER_BWIN_TRIG;
-            break;
-        case E_HAL_ISPSCL1_COVER:
-            u16DoubleRW = REG_ISPSC1_COVER_BWIN_TRIG;
-            break;
-        case E_HAL_ISPSCL2_COVER:
-            u16DoubleRW = REG_ISPSC2_COVER_BWIN_TRIG;
-            break;
-        case E_HAL_DIP_COVER_ID:
+        case E_HAL_DIVP_COVER:
             u16DoubleRW = REG_DIP_COVER_BWIN_TRIG;
             break;
-        case E_HAL_ISPSCL3_COVER:
         default:
-            u16DoubleRW = REG_ISPSC0_COVER_BWIN_TRIG;
             HALRGNERR("[%s]Wrong eCoverId=%d",__FUNCTION__,eCoverId);
             CamOsPanic("");
     }
-
     return u16DoubleRW;
-
 }
 
 bool _HalCoverIdTransCmdqID(HalCoverIdType_e eCoverId,HalCoverCmdqIdType_e *pCmdqId)
 {
     bool bRet = FALSE;
+
     switch(eCoverId)
     {
-      case E_HAL_ISPSCL0_COVER:
-      case E_HAL_ISPSCL1_COVER:
-      case E_HAL_ISPSCL2_COVER:
-          *pCmdqId = E_HAL_COVER_CMDQ_VPE_ID_0;
-          bRet = TRUE;
-          break;
-      case E_HAL_DIP_COVER_ID:
-          *pCmdqId = E_HAL_COVER_CMDQ_DIVP_ID_1;
-          bRet = TRUE;
-          break;
-      case E_HAL_ISPSCL3_COVER:
-      default:
-          HALRGNDBG("[COVER]%s %d: wrong CoverId\n", __FUNCTION__, __LINE__);
-          bRet = FALSE;
-          break;
+        case E_HAL_DIVP_COVER:
+            *pCmdqId = E_HAL_COVER_CMDQ_DIVP_ID_1;
+            bRet = TRUE;
+            break;
+        default:
+            HALRGNDBG("[COVER]%s %d: wrong CoverId\n", __FUNCTION__, __LINE__);
+            bRet = FALSE;
+            break;
     }
     return bRet;
 }
@@ -130,41 +102,24 @@ void _HalCoverSwitchRegBase(HalCoverIdType_e eCoverId, HalCoverWinIdType_e eWinI
 {
     switch(eCoverId)
     {
-        case E_HAL_ISPSCL0_COVER:
-        case E_HAL_DIP_COVER_ID:
-        case E_HAL_ISPSCL2_COVER:
+        case E_HAL_DIVP_COVER:
             *COVER_Reg_Base += REG_COVER_BWIN_SHIFT*eWinId;
             break;
-        case E_HAL_ISPSCL1_COVER:
-            *COVER_Reg_Base += REG_COVER_PORT_SHIFT+REG_COVER_BWIN_SHIFT*eWinId;
-            break;
-        case E_HAL_ISPSCL3_COVER:
         default:
             HALRGNERR("[%s]Wrong eCoverId=%d",__FUNCTION__,eCoverId);
             CamOsPanic("");
     }
-
 }
 //-------------------------------------------------------------------------------------------------
 //  Global Functions
 //-------------------------------------------------------------------------------------------------
 bool HalCoverCheckIdSupport(HalCoverIdType_e eCoverId)
 {
-    HALRGNERR("[GOP][%s] I2m not support cover",__FUNCTION__);
-#if 0
-    bool bRet = 1;
-    if(eCoverId >= E_HAL_COVER_ID_NUM)
-    {
-        bRet = 0;
-    }
-    HALRGNDBG("[COVER]%s %hhd\n", __FUNCTION__, bRet);
-    return bRet;
-#endif
-    return FALSE;
+    return eCoverId < E_HAL_COVER_ID_NUM ? TRUE : FALSE;
 }
 void HalCoverSetWindowSize(HalCoverIdType_e eCoverId, HalCoverWinIdType_e eWinId, HalCoverWindowType_t *ptWinCfg)
 {
-    HALRGNERR("[GOP][%s] I2m not support cover",__FUNCTION__);
+    HALRGNERR("[GOP][%s] not support cover",__FUNCTION__);
 #if 0
     u32 COVER_Reg_Base = 0;
     u32 COVER_Reg_HStart_Base = 0;
@@ -208,7 +163,7 @@ void HalCoverSetWindowSize(HalCoverIdType_e eCoverId, HalCoverWinIdType_e eWinId
 
 void HalCoverSetColor(HalCoverIdType_e eCoverId, HalCoverWinIdType_e eWinId, HalCoverColorType_t *ptType)
 {
-    HALRGNERR("[GOP][%s] I2m not support cover",__FUNCTION__);
+    HALRGNERR("[GOP][%s] not support cover",__FUNCTION__);
 #if 0
     u32 COVER_Reg_Base = 0;
     u32 COVER_Reg_Replace_R_Base = 0;
@@ -241,7 +196,7 @@ void HalCoverSetColor(HalCoverIdType_e eCoverId, HalCoverWinIdType_e eWinId, Hal
 
 void HalCoverSetEnableWin(HalCoverIdType_e eCoverId, HalCoverWinIdType_e eWinId, bool bEn)
 {
-    HALRGNERR("[GOP][%s] I2m not support cover",__FUNCTION__);
+    HALRGNERR("[GOP][%s] not support cover",__FUNCTION__);
 #if 0
     u32 COVER_Reg_Base = 0;
     u32 COVER_Reg_Enable_Base = 0;
