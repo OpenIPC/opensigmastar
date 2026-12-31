@@ -3687,36 +3687,27 @@ static MI_S32 _MI_VDEC_GetIrqNum(void)
     return CamOfIrqToResource(pstNode, 0, NULL);
 }
 
-static inline MI_U32 _MI_VDEC_GetChnByIntInst(MI_VDEC_DevRes_t *pstDevRes, MI_U32 u32IntInst)
+/* the instances the core names in a register, without those no channel uses */
+static MI_U32 _MI_VDEC_GetIntInst(MI_VDEC_DevRes_t *pstDevRes, MI_U32 u32Reg, MI_U32 u32Cnt)
 {
-    MI_U32 u32Chn = -1;
-    MI_U32 intr_inst_index = -1;
-    MI_U32 u32Bits = 0;
+    MI_U32 u32Inst = vdi_read_register(0, u32Reg);
     MI_U32 i = 0;
 
+    vdi_write_register(0, u32Reg, 0);
     for (i = 0; i < MAX_NUM_INSTANCE; i++) {
-        if (u32IntInst & (1 << i))
-            u32Bits++;
-    }
-    if (u32Bits != 1)
-        DBG_ERR(6445, "it must error, int_inst:0x%x, bits:%d\n", u32IntInst, u32Bits);
+        MI_U32 u32Chn = pstDevRes->au8Inst2ChnMapping[i];
 
-    while (u32IntInst) {
-        intr_inst_index++;
-        u32IntInst >>= 1;
-    }
-    if (intr_inst_index >= MAX_NUM_INSTANCE) {
-        DBG_ERR(6455, "intr_inst_index:0x%x\n", intr_inst_index);
-        return -1;
+        if (!(u32Inst & (1 << i)))
+            continue;
+        if (u32Chn >= _u32MaxChnNum) {
+            DBG_ERR(6462, "u32Chn:0x%x\n", u32Chn);
+            u32Inst &= ~(1 << i);
+            continue;
+        }
+        _stVdecDbgInfo.stChnProcInfo[u32Chn].au32TotalCnt[u32Cnt]++;
     }
 
-    u32Chn = pstDevRes->au8Inst2ChnMapping[intr_inst_index];
-    if (u32Chn >= _u32MaxChnNum) {
-        DBG_ERR(6462, "u32Chn:0x%x\n", u32Chn);
-        return -1;
-    }
-
-    return u32Chn;
+    return u32Inst;
 }
 
 static irqreturn_t _MI_VDEC_Interrupt_Handler(int irq, void *param)
@@ -3726,6 +3717,7 @@ static irqreturn_t _MI_VDEC_Interrupt_Handler(int irq, void *param)
     MI_U32 intr_reason = 0;
     MI_U16 u16Reg = 0;
     MI_U32 u32Chn = 0;
+    MI_U32 i = 0;
 
     DBG_INFO(6480, "[VPUDRV][+]%s\n", __FUNCTION__);
     u16Reg = VDEC_REG_IRQ_STATUS;
@@ -3739,45 +3731,15 @@ static irqreturn_t _MI_VDEC_Interrupt_Handler(int irq, void *param)
         MI_U32 other_inst = 0;
 
         intr_reason = vdi_read_register(coreIdx, W5_VPU_VINT_REASON);
-        if (intr_reason & (1 << INT_WAVE5_BSBUF_EMPTY)) {
-            empty_inst = vdi_read_register(coreIdx, VDEC_W5_BS_EMPTY_INST);
-            vdi_write_register(coreIdx, VDEC_W5_BS_EMPTY_INST, 0);
-            u32Chn = _MI_VDEC_GetChnByIntInst(pstDevRes, empty_inst);
-            if (u32Chn == -1) {
-                empty_inst = 0;
-                goto INT_DONE;
-            }
-            _stVdecDbgInfo.stChnProcInfo[u32Chn].au32TotalCnt[8]++;
-        }
-        if (intr_reason & (1 << INT_WAVE5_INSUFFICIENT_VLC_BUFFER)) {
-            vlc_inst = vdi_read_register(coreIdx, VDEC_W5_VLC_BUF_FULL_INST);
-            vdi_write_register(coreIdx, VDEC_W5_VLC_BUF_FULL_INST, 0);
-            u32Chn = _MI_VDEC_GetChnByIntInst(pstDevRes, vlc_inst);
-            if (u32Chn == -1) {
-                vlc_inst = 0;
-                goto INT_DONE;
-            }
-            _stVdecDbgInfo.stChnProcInfo[u32Chn].au32TotalCnt[7]++;
-        }
-        if (intr_reason & ((1 << INT_WAVE5_INIT_SEQ) | (1 << INT_WAVE5_DEC_PIC))) {
-            done_inst = vdi_read_register(coreIdx, VDEC_W5_CMD_DONE_INST);
-            vdi_write_register(coreIdx, VDEC_W5_CMD_DONE_INST, 0);
-            u32Chn = _MI_VDEC_GetChnByIntInst(pstDevRes, done_inst);
-            if (u32Chn == -1) {
-                done_inst = 0;
-                goto INT_DONE;
-            }
-            if (intr_reason & (1 << INT_WAVE5_INIT_SEQ))
-                _stVdecDbgInfo.stChnProcInfo[u32Chn].au32TotalCnt[5]++;
-            if (intr_reason & (1 << INT_WAVE5_DEC_PIC))
-                _stVdecDbgInfo.stChnProcInfo[u32Chn].au32TotalCnt[6]++;
-            if (_stVdecDbgInfo.bEnableAnalyzePerformance)
-                _stVdecDbgInfo.stChnProcInfo[u32Chn].as32StateMachineTime[2] = mi_sys_get_boot_time_in_ns() / 1000000;
-        }
+        if (intr_reason & (1 << INT_WAVE5_BSBUF_EMPTY))
+            empty_inst = _MI_VDEC_GetIntInst(pstDevRes, VDEC_W5_BS_EMPTY_INST, 8);
+        if (intr_reason & (1 << INT_WAVE5_INSUFFICIENT_VLC_BUFFER))
+            vlc_inst = _MI_VDEC_GetIntInst(pstDevRes, VDEC_W5_VLC_BUF_FULL_INST, 7);
+        if (intr_reason & ((1 << INT_WAVE5_INIT_SEQ) | (1 << INT_WAVE5_DEC_PIC)))
+            done_inst = _MI_VDEC_GetIntInst(pstDevRes, VDEC_W5_CMD_DONE_INST, (intr_reason & (1 << INT_WAVE5_DEC_PIC)) ? 6 : 5);
         if (intr_reason & (1 << INT_WAVE5_DEC_PIC))
             other_inst = vdi_read_register(coreIdx, VDEC_W5_OTHER_INST);
 
-INT_DONE:
         vdi_write_register(coreIdx, W5_VPU_VINT_REASON_CLR, intr_reason);
         vdi_write_register(coreIdx, W5_VPU_VINT_CLEAR, 0x1);
         DBG_INFO(6568, "[VPUDRV] intr_reason: 0x%08x, 0x%08x, 0x%08x, 0x%08x, 0x%08x\n\n", intr_reason, empty_inst, vlc_inst, done_inst, other_inst);
@@ -3788,8 +3750,18 @@ INT_DONE:
         pstDevRes->done_inst |= done_inst;
         pstDevRes->other_inst |= 1 << other_inst;
         spin_unlock(&_stInstLock);
-        if (u32Chn != -1 && (pstDevRes->done_inst || pstDevRes->vlc_inst))
+
+        /* mi_sys looks only at the pictures of the channels named here */
+        for (i = 0; i < MAX_NUM_INSTANCE; i++) {
+            if (!((vlc_inst | done_inst) & (1 << i)))
+                continue;
+            u32Chn = pstDevRes->au8Inst2ChnMapping[i];
+            if (u32Chn >= _u32MaxChnNum)
+                continue;
+            if (_stVdecDbgInfo.bEnableAnalyzePerformance && (done_inst & (1 << i)))
+                _stVdecDbgInfo.stChnProcInfo[u32Chn].as32StateMachineTime[2] = mi_sys_get_boot_time_in_ns() / 1000000;
             mi_sys_NotifyWakeupISREventByChn(pstDevRes->hMiDev, 0, u32Chn);
+        }
     }
 
     return IRQ_HANDLED;
