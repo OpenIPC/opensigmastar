@@ -405,6 +405,7 @@ CamOsTsem_t mi_sys_global_dev_list_semlock;
 
 mi_sys_ModuleDevGfxOps_t mi_sys_gfx_ops;
 DECLARE_RWSEM(mi_sys_user_buf_rwsem);  /* a port stays while a program's picture call uses it */
+static DEFINE_MUTEX(mi_sys_bind_mutex);  /* taken before mi_sys_user_buf_rwsem: a program binds or unbinds, or a device goes */
 DECLARE_RWSEM(mi_sys_gfx_rwsem);  /* mi_gfx stays while one of its functions is used */
 MI_BOOL mi_sys_gfx_opened;
 static MI_U64 g_pts_base;
@@ -3659,7 +3660,7 @@ MI_S32 MI_SYS_IMPL_ExitSYSForce(void)
     return MI_SUCCESS;
 }
 
-MI_S32 MI_SYS_IMPL_BindChnPort(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort_t *pstDstChnPort, MI_U32 u32SrcFrmrate,
+static MI_S32 _MI_SYS_IMPL_BindChnPort(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort_t *pstDstChnPort, MI_U32 u32SrcFrmrate,
                                MI_U32 u32DstFrmrate)
 {
     MI_S32 ret;
@@ -3698,7 +3699,18 @@ MI_S32 MI_SYS_IMPL_BindChnPort(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort_t
     return ret;
 }
 
-MI_S32 MI_SYS_IMPL_BindChnPort2(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort_t *pstDstChnPort, MI_U32 u32SrcFrmrate,
+MI_S32 MI_SYS_IMPL_BindChnPort(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort_t *pstDstChnPort, MI_U32 u32SrcFrmrate,
+                               MI_U32 u32DstFrmrate)
+{
+    MI_S32 ret;
+
+    mutex_lock(&mi_sys_bind_mutex);
+    ret = _MI_SYS_IMPL_BindChnPort(pstSrcChnPort, pstDstChnPort, u32SrcFrmrate, u32DstFrmrate);
+    mutex_unlock(&mi_sys_bind_mutex);
+    return ret;
+}
+
+static MI_S32 _MI_SYS_IMPL_BindChnPort2(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort_t *pstDstChnPort, MI_U32 u32SrcFrmrate,
                                MI_U32 u32DstFrmrate, MI_SYS_BindType_e eBindType, MI_U32 u32BindParam)
 {
     MI_S32 ret;
@@ -3735,6 +3747,17 @@ MI_S32 MI_SYS_IMPL_BindChnPort2(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort_
                      pstSrcChnPort->u32PortId);
     }
     DBG_EXIT_OK(3826);
+    return ret;
+}
+
+MI_S32 MI_SYS_IMPL_BindChnPort2(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort_t *pstDstChnPort, MI_U32 u32SrcFrmrate,
+                               MI_U32 u32DstFrmrate, MI_SYS_BindType_e eBindType, MI_U32 u32BindParam)
+{
+    MI_S32 ret;
+
+    mutex_lock(&mi_sys_bind_mutex);
+    ret = _MI_SYS_IMPL_BindChnPort2(pstSrcChnPort, pstDstChnPort, u32SrcFrmrate, u32DstFrmrate, eBindType, u32BindParam);
+    mutex_unlock(&mi_sys_bind_mutex);
     return ret;
 }
 
@@ -3885,7 +3908,7 @@ MI_S32 MI_SYS_IMPL_UnBindAllInnerPasses(MI_SYS_ModDev_t *pstModDev, MI_U32 u32Ch
     return ret;
 }
 
-MI_S32 MI_SYS_IMPL_UnBindChnPort(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort_t *pstDstChnPort)
+static MI_S32 _MI_SYS_IMPL_UnBindChnPort(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort_t *pstDstChnPort)
 {
     MI_SYS_InputPort_t *pstInputPort;
     MI_SYS_OutputPort_t *pstOutputPort;
@@ -3916,6 +3939,16 @@ MI_S32 MI_SYS_IMPL_UnBindChnPort(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort
                      pstSrcChnPort->u32PortId, ret);
     }
     DBG_EXIT_OK(3975);
+    return ret;
+}
+
+MI_S32 MI_SYS_IMPL_UnBindChnPort(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort_t *pstDstChnPort)
+{
+    MI_S32 ret;
+
+    mutex_lock(&mi_sys_bind_mutex);
+    ret = _MI_SYS_IMPL_UnBindChnPort(pstSrcChnPort, pstDstChnPort);
+    mutex_unlock(&mi_sys_bind_mutex);
     return ret;
 }
 
@@ -4298,7 +4331,7 @@ EXIT:
     return ret;
 }
 
-MI_S32 MI_SYS_IMPL_GetBindbyDest(MI_SYS_ChnPort_t *pstChnInputPort, MI_SYS_ChnPort_t *pstChnOutputPort)
+static MI_S32 _MI_SYS_IMPL_GetBindbyDest(MI_SYS_ChnPort_t *pstChnInputPort, MI_SYS_ChnPort_t *pstChnOutputPort)
 {
     MI_SYS_InputPort_t *pstInputPort;
     MI_SYS_OutputPort_t *pstOutputPort;
@@ -4326,7 +4359,17 @@ MI_S32 MI_SYS_IMPL_GetBindbyDest(MI_SYS_ChnPort_t *pstChnInputPort, MI_SYS_ChnPo
     return MI_SUCCESS;
 }
 
-MI_S32 MI_SYS_IMPL_SetChnOutputPortDepth(MI_SYS_ChnPort_t *pstChnPort, MI_U32 u32UserFrameDepth, MI_U32 u32BufQueueDepth)
+MI_S32 MI_SYS_IMPL_GetBindbyDest(MI_SYS_ChnPort_t *pstChnInputPort, MI_SYS_ChnPort_t *pstChnOutputPort)
+{
+    MI_S32 ret;
+
+    mutex_lock(&mi_sys_bind_mutex);
+    ret = _MI_SYS_IMPL_GetBindbyDest(pstChnInputPort, pstChnOutputPort);
+    mutex_unlock(&mi_sys_bind_mutex);
+    return ret;
+}
+
+static MI_S32 _MI_SYS_IMPL_SetChnOutputPortDepth(MI_SYS_ChnPort_t *pstChnPort, MI_U32 u32UserFrameDepth, MI_U32 u32BufQueueDepth)
 {
     MI_SYS_OutputPort_t *pstOutputPort;
     MI_S32 ret = MI_SUCCESS;
@@ -4353,7 +4396,17 @@ EXIT:
     return ret;
 }
 
-MI_S32 MI_SYS_IMPL_GetChnOutputPortDepth(MI_SYS_ChnPort_t *pstChnPort, MI_U32 *pu32UserFrameDepth, MI_U32 *pu32BufQueueDepth)
+MI_S32 MI_SYS_IMPL_SetChnOutputPortDepth(MI_SYS_ChnPort_t *pstChnPort, MI_U32 u32UserFrameDepth, MI_U32 u32BufQueueDepth)
+{
+    MI_S32 ret;
+
+    down_read(&mi_sys_user_buf_rwsem);
+    ret = _MI_SYS_IMPL_SetChnOutputPortDepth(pstChnPort, u32UserFrameDepth, u32BufQueueDepth);
+    up_read(&mi_sys_user_buf_rwsem);
+    return ret;
+}
+
+static MI_S32 _MI_SYS_IMPL_GetChnOutputPortDepth(MI_SYS_ChnPort_t *pstChnPort, MI_U32 *pu32UserFrameDepth, MI_U32 *pu32BufQueueDepth)
 {
     MI_SYS_OutputPort_t *pstOutputPort;
     MI_S32 ret = MI_SUCCESS;
@@ -4376,6 +4429,16 @@ MI_S32 MI_SYS_IMPL_GetChnOutputPortDepth(MI_SYS_ChnPort_t *pstChnPort, MI_U32 *p
     *pu32BufQueueDepth = pstOutputPort->u32OutputPortBufCntQuota;
     DBG_EXIT_OK(4552);
 EXIT:
+    return ret;
+}
+
+MI_S32 MI_SYS_IMPL_GetChnOutputPortDepth(MI_SYS_ChnPort_t *pstChnPort, MI_U32 *pu32UserFrameDepth, MI_U32 *pu32BufQueueDepth)
+{
+    MI_S32 ret;
+
+    down_read(&mi_sys_user_buf_rwsem);
+    ret = _MI_SYS_IMPL_GetChnOutputPortDepth(pstChnPort, pu32UserFrameDepth, pu32BufQueueDepth);
+    up_read(&mi_sys_user_buf_rwsem);
     return ret;
 }
 
@@ -5163,8 +5226,10 @@ MI_S32 MI_SYS_IMPL_UnRegisterDev(MI_SYS_DRV_HANDLE miSysDrvHandle)
     CAM_OS_LIST_DEL(&pstModDev->listModDev);
     CamOsTsemUp(&mi_sys_global_dev_list_semlock);
 
+    mutex_lock(&mi_sys_bind_mutex);
     for (i = 0; i < pstModDev->u32DevChnNum; i++)
         _MI_SYS_IMPL_DeinitChannel(&pstModDev->astDevChn[i]);
+    mutex_unlock(&mi_sys_bind_mutex);
     for (i = 0; i < pstModDev->u32DevPassNum; i++)
         _MI_SYS_IMPL_DeInitDevPass(&pstModDev->astDevPass[i], pstModDev);
 
@@ -6948,7 +7013,7 @@ static void _MI_SYS_IMPL_ReleaseFd(MI_COMMON_PollFile_t *c)
     }
 }
 
-MI_S32 MI_SYS_IMPL_GetPollData(MI_SYS_ChnPort_t *pstChnPort, void **pPrivate)
+static MI_S32 _MI_SYS_IMPL_GetPollData(MI_SYS_ChnPort_t *pstChnPort, void **pPrivate)
 {
     MI_SYS_OutputPort_t *pstOutputPort;
 
@@ -6975,6 +7040,16 @@ MI_S32 MI_SYS_IMPL_GetPollData(MI_SYS_ChnPort_t *pstChnPort, void **pPrivate)
     DBG_INFO(8147, "pstPollFile:%p\n", pstOutputPort->pstPollFile);
 
     return MI_SUCCESS;
+}
+
+MI_S32 MI_SYS_IMPL_GetPollData(MI_SYS_ChnPort_t *pstChnPort, void **pPrivate)
+{
+    MI_S32 ret;
+
+    down_read(&mi_sys_user_buf_rwsem);
+    ret = _MI_SYS_IMPL_GetPollData(pstChnPort, pPrivate);
+    up_read(&mi_sys_user_buf_rwsem);
+    return ret;
 }
 
 MI_S32 MI_SYS_IMPL_PutPollData(MI_S32 s32Fd)
