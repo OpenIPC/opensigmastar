@@ -168,6 +168,7 @@ MI_S32 composerCmd(E_WLAN_CMD eCmd, char *pCmd, ...)
     const MI_U8 u8ParamLimit = 10;
     MI_U8 u8ParamNum = 0;
     void *paArgList[u8ParamLimit];
+    MI_S32 ret = MI_SUCCESS;
     E_WLAN_COMPOSE_FLAG eComposeFlg = E_WLAN_COMPOSE_FLAG_NONE;
     va_list argp;
 
@@ -180,7 +181,7 @@ MI_S32 composerCmd(E_WLAN_CMD eCmd, char *pCmd, ...)
     va_end(argp);
     u8ParamNum--;
     composerFlag(eCmd, &eComposeFlg, paArgList, u8ParamNum);
-    compose(eCmd, pCmd, eComposeFlg, &gstWlanJson.wifi, paArgList, u8ParamNum);
+    ret = compose(eCmd, pCmd, eComposeFlg, &gstWlanJson.wifi, paArgList, u8ParamNum);
     switch (eCmd)
     {
         case E_WLAN_CMD_SCAN:
@@ -196,7 +197,7 @@ MI_S32 composerCmd(E_WLAN_CMD eCmd, char *pCmd, ...)
             }
             break;
     }
-    return 0;
+    return ret;
 }
 
 void InitComposer(Wlan_Composer_t *pstComposer)

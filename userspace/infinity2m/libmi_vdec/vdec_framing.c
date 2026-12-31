@@ -59,6 +59,11 @@ unsigned int get_next_frame_start_position(unsigned char *pu8FrmBuf, unsigned in
     unsigned char *pu8EndPos = NULL;
     VIDEO_STREAM_TYPE_e eStreamType = u8StreamType;
 
+    if (u32FrmLen < 5)
+    {
+        *pu8StartAlign = 0;
+        return 0;
+    }
     if (eStreamType == VIDEO_STREAM_TYPE_H265)
     {
         pu8EndPos = pu8FrmBuf + u32FrmLen - 5;

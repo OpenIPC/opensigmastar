@@ -1,6 +1,5 @@
 #define MI_MODULE_NAME "panel"
 
-#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -51,40 +50,31 @@ static const char **ParserStringToArray(const char *inputStr, int *count)
             break;
         }
     }
-    if (leftIndex > rightIndex)
+    if (leftIndex < 0 || leftIndex > rightIndex)
     {
         return NULL;
     }
     len = rightIndex - leftIndex + 1;
     *count = 0;
-    i = 0;
     digit = "0123456789xabcdefABCDEF";
-    while (i < len)
-    {
-        i += strcspn(inputStr + i, digit);
-        if (isdigit(inputStr[i]))
-        {
-            (*count)++;
-        }
-        i += strspn(inputStr + i, digit);
-    }
-    strArray = malloc((*count + 1) * sizeof(char *) + len + 1);
+    /* every value needs at least one character and a separator */
+    strArray = calloc(1, (len / 2 + 2) * sizeof(char *) + len + 1);
     if (strArray != NULL)
     {
-        memset(strArray, 0, (*count + 1) * sizeof(char *) + len + 1);
+        char *str = (char *)(strArray + len / 2 + 2);
 
-        char *str = (char *)(strArray + *count + 1);
-
-        strncpy(str, inputStr + leftIndex, len);
+        memcpy(str, inputStr + leftIndex, len);
         str[len] = 0;
 
-        char *pch = strtok(str, " ,");
+        char *pch = strtok(str, " ,\t");
 
-        i = 0;
         while (pch != NULL)
         {
-            strArray[i++] = pch;
-            pch = strtok(NULL, " ,");
+            if (pch[strcspn(pch, digit)] != 0)
+            {
+                strArray[(*count)++] = pch;
+            }
+            pch = strtok(NULL, " ,\t");
         }
     }
     return strArray;
@@ -104,8 +94,10 @@ static MI_BOOL _MI_PANEL_ParseIniFile(char *PnlIniPath)
 
         memset(&stParamCfg, 0, sizeof(MI_PANEL_ParamConfig_t));
         memset(&stMipiDsiCfg, 0, sizeof(MI_PANEL_MipiDsiConfig_t));
+        memset(&stDispPubAttr, 0, sizeof(MI_DISP_PubAttr_t));
 
-        memcpy((char *)stParamCfg.pPanelName, iniparser_getstring(pdicPnlParamIni, "LCD:m_pPanelName", NULL), 48);
+        snprintf((char *)stParamCfg.pPanelName, sizeof(stParamCfg.pPanelName), "%s",
+                 iniparser_getstring(pdicPnlParamIni, "LCD:m_pPanelName", ""));
         stParamCfg.u8Dither = iniparser_getint(pdicPnlParamIni, "LCD:m_bPanelDither", 0);
         stParamCfg.eLinkType = iniparser_getint(pdicPnlParamIni, "LCD:m_ePanelLinkType", 0);
         stParamCfg.u8InvDCLK = iniparser_getint(pdicPnlParamIni, "LCD:m_bPanelInvDCLK", 0);
@@ -125,6 +117,12 @@ static MI_BOOL _MI_PANEL_ParseIniFile(char *PnlIniPath)
         stParamCfg.u16MinHTotal = iniparser_getint(pdicPnlParamIni, "LCD:m_wPanelMinHTotal", 0);
         stParamCfg.u16MaxVTotal = iniparser_getint(pdicPnlParamIni, "LCD:m_wPanelMaxVTotal", 0);
         stParamCfg.u16VTotal = iniparser_getint(pdicPnlParamIni, "LCD:m_wPanelVTotal", 0);
+        if (stParamCfg.u16HTotal == 0 || stParamCfg.u16VTotal == 0)
+        {
+            PANEL_MSG(158, "no m_wPanelHTotal or m_wPanelVTotal in %s\n", PnlIniPath);
+            iniparser_freedict(pdicPnlParamIni);
+            return FALSE;
+        }
         stParamCfg.u16MinVTotal = iniparser_getint(pdicPnlParamIni, "LCD:m_wPanelMinVTotal", 0);
         stParamCfg.u16MaxDCLK = iniparser_getint(pdicPnlParamIni, "LCD:m_wPanelMaxDCLK", 0);
         stParamCfg.u16DCLK = iniparser_getint(pdicPnlParamIni, "LCD:m_wPanelDCLK", 0);
@@ -358,7 +356,7 @@ MI_S32 MI_PANEL_SetBackLight(MI_PANEL_BackLightConfig_t *pstBackLightCfg)
     MI_PANEL_SetBackLight_t stSetBackLight;
 
     memcpy(&stSetBackLight.stBackLightCfg, pstBackLightCfg, sizeof(MI_PANEL_BackLightConfig_t));
-    s32Ret = MI_SYSCALL(MI_PANEL_DE_INIT, &stSetBackLight);
+    s32Ret = MI_SYSCALL(MI_PANEL_SET_BACK_LIGHT, &stSetBackLight);
     return s32Ret;
 }
 

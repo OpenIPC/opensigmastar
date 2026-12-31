@@ -28,6 +28,7 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
 //-------------------------------------------------------------------------------------------------
 //  Defines & Macro
 //-------------------------------------------------------------------------------------------------
+#define DISP_CTX_LIVE_MAX   (HAL_DISP_CTX_MAX_INST * (HAL_DISP_DEVICE_MAX + HAL_DISP_VIDLAYER_MAX + HAL_DISP_INPUTPORT_MAX))
 
 
 //-------------------------------------------------------------------------------------------------
@@ -44,14 +45,65 @@ DrvDispCtxConfig_t *pgstCurDispDevCtx[HAL_DISP_DEVICE_MAX];
 DrvDispCtxConfig_t *pgstCurVidLayerCtx[HAL_DISP_VIDLAYER_MAX];
 DrvDispCtxConfig_t *pgstCurInputPortCtx[HAL_DISP_INPUTPORT_MAX];
 
+// Every handle that was given out and not freed yet
+static DrvDispCtxConfig_t *gpstDispCtxLive[DISP_CTX_LIVE_MAX];
+
 //-------------------------------------------------------------------------------------------------
 //  Local Functions
 //-------------------------------------------------------------------------------------------------
+static void _DrvDispCtxAddLive(DrvDispCtxConfig_t *pCtx)
+{
+    u16 i;
+
+    for(i=0; i<DISP_CTX_LIVE_MAX; i++)
+    {
+        if(gpstDispCtxLive[i] == NULL)
+        {
+            gpstDispCtxLive[i] = pCtx;
+            break;
+        }
+    }
+}
+
+static void _DrvDispCtxRemoveLive(DrvDispCtxConfig_t *pCtx)
+{
+    DrvDispCtxConfig_t **ppstCur;
+    DrvDispCtxConfig_t *pstOther = NULL;
+    u16 i;
+
+    for(i=0; i<DISP_CTX_LIVE_MAX; i++)
+    {
+        if(gpstDispCtxLive[i] == pCtx)
+        {
+            gpstDispCtxLive[i] = NULL;
+        }
+        else if(gpstDispCtxLive[i] &&
+                gpstDispCtxLive[i]->enCtxType == pCtx->enCtxType && gpstDispCtxLive[i]->u32Idx == pCtx->u32Idx)
+        {
+            pstOther = gpstDispCtxLive[i];
+        }
+    }
+
+    ppstCur = pCtx->enCtxType == E_DISP_CTX_TYPE_DEVICE   ? &pgstCurDispDevCtx[pCtx->u32Idx] :
+              pCtx->enCtxType == E_DISP_CTX_TYPE_VIDLAYER ? &pgstCurVidLayerCtx[pCtx->u32Idx] :
+                                                            &pgstCurInputPortCtx[pCtx->u32Idx];
+    if(*ppstCur == pCtx)
+    {
+        *ppstCur = pstOther;
+    }
+}
+
 bool __DrvDispCtxBindInputPortWidthVidLayer(DrvDispCtxConfig_t *pstVidLayerCtx, u16 u16InputPortIdx)
 {
     bool bRet = 1;
     DrvDispCtxVideoLayerContain_t *pstVidLayerContain = NULL;
     DrvDispCtxInputPortContain_t *pstInputPortContain = NULL;
+
+    if(!DrvDispCtxIsLive(pstVidLayerCtx))
+    {
+        DISP_ERR("%s %d, No such VideoLayer\n", __FUNCTION__, __LINE__);
+        return 0;
+    }
 
     if(pstVidLayerCtx->enCtxType == E_DISP_CTX_TYPE_VIDLAYER && u16InputPortIdx != HAL_DISP_INPUTPORT_MAX)
     {
@@ -265,6 +317,7 @@ bool _DrvDispCtxAllocDevContain(DrvDispCtxAllocConfig_t *pstAllocCfg, DrvDispCtx
             pstDispCtx->pstCtxContain->pstDevContain[u16DevIdx]->u32DevId = pstAllocCfg->u32Id;
             pstDispCtx->pstCtxContain->stMemAllcCfg.alloc = pstAllocCfg->stMemAllcCfg.alloc;
             pstDispCtx->pstCtxContain->stMemAllcCfg.free = pstAllocCfg->stMemAllcCfg.free;
+            _DrvDispCtxAddLive(pstDispCtx);
             *pCtx = pstDispCtx;
         }
         else
@@ -294,6 +347,7 @@ bool _DrvDispCtxFreeDevContain(DrvDispCtxConfig_t *pCtx)
         pstDevContain = pCtx->pstCtxContain->pstDevContain[pCtx->u32Idx];
         memset(pstDevContain, 0, sizeof(DrvDispCtxDeviceContain_t));
         pCtx->pstCtxContain->bDevUsed[pCtx->u32Idx] = 0;
+        _DrvDispCtxRemoveLive(pCtx);
         DrvDispOsMemRelease(pCtx);
     }
     else
@@ -340,6 +394,7 @@ bool _DrvDispCtxAllocVidLayerContain(DrvDispCtxAllocConfig_t *pstAllocCfg, DrvDi
             memset(pstDispCtx->pstCtxContain->pstVidLayerContain[u16VidLayerIdx], 0, sizeof(DrvDispCtxVideoLayerContain_t));
             pstDispCtx->pstCtxContain->bVidLayerUsed[u16VidLayerIdx] = 1;
             pstDispCtx->pstCtxContain->pstVidLayerContain[u16VidLayerIdx]->u32VidLayerId = pstAllocCfg->u32Id;
+            _DrvDispCtxAddLive(pstDispCtx);
             *pCtx = pstDispCtx;
         }
         else
@@ -368,6 +423,7 @@ bool _DrvDispCtxFreeVidLayerContain(DrvDispCtxConfig_t *pCtx)
         pstVidLayerContain = pCtx->pstCtxContain->pstVidLayerContain[pCtx->u32Idx];
         memset(pstVidLayerContain, 0, sizeof(DrvDispCtxInputPortContain_t));
         pCtx->pstCtxContain->bVidLayerUsed[pCtx->u32Idx] = 0;
+        _DrvDispCtxRemoveLive(pCtx);
         DrvDispOsMemRelease(pCtx);
     }
     else
@@ -417,6 +473,7 @@ bool _DrvDispCtxAllocInputPortContain(DrvDispCtxAllocConfig_t *pstAllocCfg, DrvD
             {
                 pstDispCtx->pstCtxContain->bInputPortUsed[u16InputPortIdx] = 1;
                 pstDispCtx->pstCtxContain->pstInputPortContain[u16InputPortIdx]->u32PortId = pstAllocCfg->u32Id;
+                _DrvDispCtxAddLive(pstDispCtx);
                 *pCtx = pstDispCtx;
             }
             else
@@ -456,6 +513,7 @@ bool _DrvDispCtxFreeInputPortContain(DrvDispCtxConfig_t *pCtx)
             pstInputPortContain = pCtx->pstCtxContain->pstInputPortContain[pCtx->u32Idx];
             memset(pstInputPortContain, 0, sizeof(DrvDispCtxInputPortContain_t));
             pCtx->pstCtxContain->bInputPortUsed[pCtx->u32Idx] = 0;
+            _DrvDispCtxRemoveLive(pCtx);
             DrvDispOsMemRelease(pCtx);
         }
         else
@@ -475,6 +533,23 @@ bool _DrvDispCtxFreeInputPortContain(DrvDispCtxConfig_t *pCtx)
 //-------------------------------------------------------------------------------------------------
 //  Global Functions
 //-------------------------------------------------------------------------------------------------
+bool DrvDispCtxIsLive(void *pCtx)
+{
+    u16 i;
+
+    if(pCtx)
+    {
+        for(i=0; i<DISP_CTX_LIVE_MAX; i++)
+        {
+            if(gpstDispCtxLive[i] == pCtx)
+            {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 bool DrvDispCtxInit(void)
 {
     u16 i;
@@ -612,6 +687,12 @@ bool DrvDispCtxAllocate(DrvDispCtxAllocConfig_t *pstAllocCfg, DrvDispCtxConfig_t
 bool DrvDispCtxFree(DrvDispCtxConfig_t *pCtx)
 {
     bool bRet = 1;
+
+    if(!DrvDispCtxIsLive(pCtx))
+    {
+        DISP_ERR("%s %d, No such Ctx\n", __FUNCTION__, __LINE__);
+        return 0;
+    }
 
     if(pCtx->enCtxType == E_DISP_CTX_TYPE_DEVICE)
     {

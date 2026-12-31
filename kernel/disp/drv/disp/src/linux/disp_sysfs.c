@@ -60,7 +60,7 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
         strcat(str, tmpstr);               \
     }while(0)
 
-#define DISPUT_SPRINTF(str, _fmt, _args...)  sprintf(str, _fmt, ## _args)
+#define DISPUT_SPRINTF(str, _fmt, _args...)  scnprintf(str, PAGE_SIZE, _fmt, ## _args)
 
 #define MOP_FLIP_BUFFER_CNT     2
 
@@ -149,7 +149,7 @@ u8  u8PtGenMode = 0;
 //-------------------------------------------------------------------------------------------------
 void DispDbgmgStore(DrvDispOsStrConfig_t *pstStringCfg)
 {
-    int ret, u32Level;
+    int ret, u32Level = 0;
 
     if(pstStringCfg->argc < 1)
     {
@@ -218,7 +218,7 @@ int DispDbgmgShow(char *DstBuf)
 
 void DispPtGenStore(DrvDispOsStrConfig_t *pstStringCfg)
 {
-    int ret, Enable, PtGenMode;
+    int ret, Enable = 0, PtGenMode = 0;
 
     if(pstStringCfg->argc < 1)
     {
@@ -272,8 +272,8 @@ int DispPtGenShow(char *DstBuf)
 void DispClkStore(DrvDispOsStrConfig_t *pstStringCfg)
 {
     int ret, idx;
-    bool Enable = 0;
-    u32 ClkRate = 0;
+    long Enable = 0;
+    long ClkRate = 0;
     void *pDevInst = NULL;
     char *ClkName = NULL;
     bool abClkEn[HAL_DISP_CLK_NUM] = HAL_DISP_CLK_ON_SETTING;
@@ -290,7 +290,7 @@ void DispClkStore(DrvDispOsStrConfig_t *pstStringCfg)
     if(pstStringCfg->argc == HAL_DISP_CLK_NUM + 2)
     {
         ClkName = pstStringCfg->argv[0];
-        ret = kstrtol(pstStringCfg->argv[1], 10, (long *)&Enable);
+        ret = kstrtol(pstStringCfg->argv[1], 10, &Enable);
         for(i=0; i<HAL_DISP_CLK_NUM; i++)
         {
             ret = kstrtol(pstStringCfg->argv[i+2], 10, (long *)&au32ClkRate[i]);
@@ -299,8 +299,8 @@ void DispClkStore(DrvDispOsStrConfig_t *pstStringCfg)
     else if(pstStringCfg->argc == 3)
     {
         ClkName = pstStringCfg->argv[0];
-        ret = kstrtol(pstStringCfg->argv[1], 10, (long *)&Enable);
-        ret = kstrtol(pstStringCfg->argv[2], 10, (long *)&ClkRate);
+        ret = kstrtol(pstStringCfg->argv[1], 10, &Enable);
+        ret = kstrtol(pstStringCfg->argv[2], 10, &ClkRate);
     }
     else
     {
@@ -350,11 +350,11 @@ void DispClkStore(DrvDispOsStrConfig_t *pstStringCfg)
 
         }
 
-        for(idx =0; idx < HAL_DISP_CLK_NUM; i++)
+        for(idx =0; idx < HAL_DISP_CLK_NUM; idx++)
         {
-            if(strcmp(ClkName, au8ClkName[i]) == 0)
+            if(strcmp(ClkName, au8ClkName[idx]) == 0)
             {
-                abClkEn[idx] = Enable,
+                abClkEn[idx] = Enable ? 1 : 0;
                 au32ClkRate[idx] = ClkRate;
                 if(DrvDispIfSetClk(pDevInst, abClkEn, au32ClkRate, HAL_DISP_CLK_NUM) == 0)
                 {
@@ -440,6 +440,10 @@ void DispPqStore(DrvDispOsStrConfig_t *pstStringCfg)
         pFileName = pstStringCfg->argv[0];
 
         ret = kstrtol(pstStringCfg->argv[1], 16, &PqType);
+        if(ret)
+        {
+            PqType = E_HAL_DISP_PQ_FLAG_NONE;
+        }
     }
     else
     {
@@ -462,6 +466,10 @@ void DispPqStore(DrvDispOsStrConfig_t *pstStringCfg)
     }
 
     DrvDispOsParsingTxt(pFileName, &stTxtCfg);
+    if(stTxtCfg.pstItem == NULL)
+    {
+        return;
+    }
 
     memset(&stPqCfg, 0, sizeof(HalDispPqConfig_t));
     memset(&stQueryCfg, 0, sizeof(HalDispQueryConfig_t));
@@ -606,7 +614,10 @@ void _DispSysFsParsingCommand(char *str, DrvDispOsStrConfig_t *pstStrCfg)
 
     pstStrCfg->argc = DrvDispOsSplit(pstStrCfg->argv, (char *)str, del);
     len = strlen(pstStrCfg->argv[pstStrCfg->argc-1]);
-    pstStrCfg->argv[pstStrCfg->argc-1][len-1] = '\0';
+    if(len > 0 && pstStrCfg->argv[pstStrCfg->argc-1][len-1] == '\n')
+    {
+        pstStrCfg->argv[pstStrCfg->argc-1][len-1] = '\0';
+    }
 }
 
 //------------------------------------------------------------------------------

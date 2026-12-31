@@ -14,6 +14,12 @@
 
 MS_BOOL HAL_XC_HvspSramDump(void *pstCmdQInfo, HalDipHvspSramDumpType_e endump, u32 u32Sram, HalDipHvspSramColorType_e eChromaEn);
 
+#define DIVP_HVSP_NAME_SIZE 256
+#define DIVP_HVSP_ARG_NUM   3
+#define DIVP_HVSP_SRAM_NUM  640
+#define DIVP_HVSP_FILE_MAX  0x10000
+#define DIVP_HVSP_IDLE_WAIT 100
+
 typedef struct
 {
     int argc;
@@ -38,8 +44,8 @@ long unsigned int DrvDivpFsGetSize(struct file *fp);
 int DrvDivpFsReadFile(struct file *fp, char *buf, int readlen);
 int DrvDivpFsCloseFile(struct file *fp);
 int DrvDivpOsStrToL(char *str, u16 u16Base, u32 *pValue);
-int _DrvDivpOsSplit(char **arr, char *str, char *del);
-void DrvDivpOsSplitString(char *str, DrvDivpOsStringConfig_t *pstStrCfg);
+int _DrvDivpOsSplit(char **arr, char *str, char *del, int max);
+void DrvDivpOsSplitString(char *str, DrvDivpOsStringConfig_t *pstStrCfg, int max);
 static ssize_t DivpDumpHvspProcWrite(struct file *file, const char *buffer, size_t count, loff_t *pos);
 void DivpProcInit(void);
 void DivpProcDeInit(void);
@@ -351,14 +357,14 @@ int DrvDivpOsStrToL(char *str, u16 u16Base, u32 *pValue)
     return 1;
 }
 
-int _DrvDivpOsSplit(char **arr, char *str, char *del)
+int _DrvDivpOsSplit(char **arr, char *str, char *del, int max)
 {
     char *cur = str;
     char *token;
     int cnt = 0;
 
     token = strsep(&cur, del);
-    while (token)
+    while (token && cnt < max)
     {
         arr[cnt] = token;
         cnt++;
@@ -367,93 +373,126 @@ int _DrvDivpOsSplit(char **arr, char *str, char *del)
     return cnt;
 }
 
-void DrvDivpOsSplitString(char *str, DrvDivpOsStringConfig_t *pstStrCfg)
+void DrvDivpOsSplitString(char *str, DrvDivpOsStringConfig_t *pstStrCfg, int max)
 {
     char del[] = " ";
     int len;
 
-    pstStrCfg->argc = _DrvDivpOsSplit(pstStrCfg->argv, str, del);
+    pstStrCfg->argc = _DrvDivpOsSplit(pstStrCfg->argv, str, del, max);
     len = strlen(pstStrCfg->argv[pstStrCfg->argc - 1]);
-    pstStrCfg->argv[pstStrCfg->argc - 1][len - 1] = '\0';
+    if (len > 0 && pstStrCfg->argv[pstStrCfg->argc - 1][len - 1] == '\n')
+        pstStrCfg->argv[pstStrCfg->argc - 1][len - 1] = '\0';
 }
 
-static ssize_t DivpDumpHvspProcWrite(struct file *file, const char *buffer, size_t count, loff_t *pos)
+static void _DivpLoadHvspFilter(char *pName)
 {
     char *pBuf;
     struct file *pReadFile;
-    int FileSize;
-    int u32Value, u32Exec;
-    char **ppargv;
+    int FileSize, ReadLen = 0;
+    int i;
+    u32 u32Value;
     DrvDivpOsStringConfig_t stSramStr;
-    DrvDivpOsStringConfig_t stStr;
 
-    if (pvHvspFilter)
+    pReadFile = DrvDivpFsOpenFile(pName, O_RDONLY, 0);
+    if (!pReadFile)
     {
-        if (copy_from_user(pvHvspFilter, buffer, count))
-            return count;
+        CamOsPrintf("[%s]Open File Fail %s !! \n", __FUNCTION__, pName);
+        return;
+    }
 
-        ppargv = CamOsMemAlloc(sizeof(char *) * 80);
-        stStr.argv = ppargv;
-        DrvDivpOsSplitString(pvHvspFilter, &stStr);
-        CamOsPrintf("File: %s\n", stStr.argv[0]);
-        DrvDivpOsStrToL(stStr.argv[1], 10, &u32Exec);
-        CamOsPrintf("exec: %d\n", u32Exec);
-        pReadFile = DrvDivpFsOpenFile(stStr.argv[0], O_RDONLY, 0);
-        if (pReadFile)
-        {
-            int i;
-            char **ppsramargv;
+    FileSize = min_t(long unsigned int, DrvDivpFsGetSize(pReadFile), DIVP_HVSP_FILE_MAX);
+    stSramStr.argv = CamOsMemAlloc(sizeof(char *) * DIVP_HVSP_SRAM_NUM);
+    pBuf = CamOsMemAlloc(FileSize + 1);
+    if (stSramStr.argv && pBuf)
+        ReadLen = DrvDivpFsReadFile(pReadFile, pBuf, FileSize);
+    DrvDivpFsCloseFile(pReadFile);
 
-            ppsramargv = CamOsMemAlloc(sizeof(char *) * 640);
-            stSramStr.argv = ppsramargv;
-            FileSize = DrvDivpFsGetSize(pReadFile);
-            pBuf = CamOsMemAlloc(FileSize + 1);
-            DrvDivpFsReadFile(pReadFile, pBuf, FileSize);
-            DrvDivpFsCloseFile(pReadFile);
-            pBuf[FileSize] = '\0';
-            DrvDivpOsSplitString(pBuf, &stSramStr);
-            CamOsPrintf("\0017[%s - %d] Cnt=%d\n", __FUNCTION__, 451, stSramStr.argc);
-            for (i = 0; i < 640; i++)
-            {
-                if (!*stSramStr.argv[i])
-                {
-                    CamOsPrintf("NULL Point, %d\n", i);
-                }
-                else
-                {
-                    DrvDivpOsStrToL(stSramStr.argv[i], 16, &u32Value);
-                    CamOsPrintf("\0017[%s - %d] Argv_%d=%s\n", __FUNCTION__, 461, i, stSramStr.argv[i]);
-                    MST_SRAM2_Main_DIP[i] = u32Value;
-                    CamOsPrintf("\0017[%s - %d] SRAM2=0x%x\n", __FUNCTION__, 464, MST_SRAM2_Main_DIP[i]);
-                }
-            }
-            CamOsMemRelease(pBuf);
-            CamOsMemRelease(ppsramargv);
-        }
-        else
+    if (ReadLen > 0)
+    {
+        pBuf[ReadLen] = '\0';
+        DrvDivpOsSplitString(pBuf, &stSramStr, DIVP_HVSP_SRAM_NUM);
+        CamOsPrintf("\0017[%s - %d] Cnt=%d\n", __FUNCTION__, 451, stSramStr.argc);
+        for (i = 0; i < stSramStr.argc; i++)
         {
-            CamOsPrintf("[%s]Open File Fail %s !! \n", __FUNCTION__, stStr.argv[0]);
-        }
-        CamOsMemRelease(ppargv);
-        if (u32Exec)
-        {
-            if (g_stDipRes[0].pstCmdQInfo)
+            if (!*stSramStr.argv[i])
             {
-                HAL_XC_HvspSramDump(g_stDipRes[0].pstCmdQInfo, E_HAL_DIPHVSP_SRAM_DUMP_HVSP, 0, E_HAL_DIPHVSP_SRAM_COLOR_LUMA);
+                CamOsPrintf("NULL Point, %d\n", i);
             }
             else
             {
-                while (!HAL_XC_DIP_GetHWIdleStatus())
-                    CamOsMsSleep(1);
-                g_stDipRes[0].bUpdateHvsp = 1;
-                HAL_XC_HvspSramDump(NULL, E_HAL_DIPHVSP_SRAM_DUMP_HVSP, 0, E_HAL_DIPHVSP_SRAM_COLOR_LUMA);
-                g_stDipRes[0].bUpdateHvsp = 0;
+                DrvDivpOsStrToL(stSramStr.argv[i], 16, &u32Value);
+                CamOsPrintf("\0017[%s - %d] Argv_%d=%s\n", __FUNCTION__, 461, i, stSramStr.argv[i]);
+                MST_SRAM2_Main_DIP[i] = u32Value;
+                CamOsPrintf("\0017[%s - %d] SRAM2=0x%x\n", __FUNCTION__, 464, MST_SRAM2_Main_DIP[i]);
             }
         }
     }
     else
     {
+        CamOsPrintf("[%s]Read File Fail %s !! \n", __FUNCTION__, pName);
+    }
+    if (pBuf)
+        CamOsMemRelease(pBuf);
+    if (stSramStr.argv)
+        CamOsMemRelease(stSramStr.argv);
+}
+
+static ssize_t DivpDumpHvspProcWrite(struct file *file, const char *buffer, size_t count, loff_t *pos)
+{
+    char *apArg[DIVP_HVSP_ARG_NUM];
+    DrvDivpOsStringConfig_t stStr;
+    u32 u32Exec;
+    int wait;
+
+    if (!pvHvspFilter)
+    {
         CamOsPrintf("[%s]Error!pvHvspFilter is NULL\n", __FUNCTION__);
+        return count;
+    }
+    if (count >= DIVP_HVSP_NAME_SIZE)
+    {
+        CamOsPrintf("[%s]More than %d characters\n", __FUNCTION__, DIVP_HVSP_NAME_SIZE - 1);
+        return count;
+    }
+    if (copy_from_user(pvHvspFilter, buffer, count))
+    {
+        pvHvspFilter[0] = '\0';
+        return count;
+    }
+    pvHvspFilter[count] = '\0';
+
+    stStr.argv = apArg;
+    DrvDivpOsSplitString(pvHvspFilter, &stStr, DIVP_HVSP_ARG_NUM);
+    if (stStr.argc < 2)
+    {
+        CamOsPrintf("echo [file] [exec]\n");
+        return count;
+    }
+    CamOsPrintf("File: %s\n", stStr.argv[0]);
+    DrvDivpOsStrToL(stStr.argv[1], 10, &u32Exec);
+    CamOsPrintf("exec: %d\n", u32Exec);
+    _DivpLoadHvspFilter(stStr.argv[0]);
+    if (u32Exec)
+    {
+        if (g_stDipRes[0].pstCmdQInfo)
+        {
+            HAL_XC_HvspSramDump(g_stDipRes[0].pstCmdQInfo, E_HAL_DIPHVSP_SRAM_DUMP_HVSP, 0, E_HAL_DIPHVSP_SRAM_COLOR_LUMA);
+        }
+        else
+        {
+            for (wait = 0; !HAL_XC_DIP_GetHWIdleStatus(); wait++)
+            {
+                if (wait == DIVP_HVSP_IDLE_WAIT)
+                {
+                    CamOsPrintf("[%s]DIP is not idle\n", __FUNCTION__);
+                    return count;
+                }
+                CamOsMsSleep(10);
+            }
+            g_stDipRes[0].bUpdateHvsp = 1;
+            HAL_XC_HvspSramDump(NULL, E_HAL_DIPHVSP_SRAM_DUMP_HVSP, 0, E_HAL_DIPHVSP_SRAM_COLOR_LUMA);
+            g_stDipRes[0].bUpdateHvsp = 0;
+        }
     }
     return count;
 }
@@ -474,36 +513,36 @@ void DivpProcInit(void)
     CamOsPrintf("%s %d\n", __FUNCTION__, 514);
     gInitDivpProc = 1;
     if (!pvHvspFilter)
-        pvHvspFilter = CamOsMemAlloc(256);
+        pvHvspFilter = CamOsMemAlloc(DIVP_HVSP_NAME_SIZE);
 
     gpRootDivpDir = proc_mkdir("divp", NULL);
     if (!gpRootDivpDir)
     {
         CamOsPrintf("[DIVP] Can not create proc\n");
-        return;
+        goto out_release;
     }
     if (!proc_create("dbglvl", 0444, gpRootDivpDir, &DivpDbglvlProcOps))
-        goto out_dbglvl;
+        goto out;
     if (!proc_create("dev_info", 0444, gpRootDivpDir, &DivpDevInfoProcOps))
-        goto out_dev_info;
+        goto out;
     if (!proc_create("chan_info", 0444, gpRootDivpDir, &DivpShowChanInfoProcOps))
-        goto out_chan_info;
+        goto out;
     if (!proc_create("finalcmd", 0444, gpRootDivpDir, &DivpDumpFinalCmdProcOps))
-        goto out_finaldump;
+        goto out;
     if (!proc_create("hvsp", 0444, gpRootDivpDir, &DivpDumpHvspProcOps))
-        goto out_hvsp;
+        goto out;
     return;
 
-out_hvsp:
-    remove_proc_entry("finalcmd", gpRootDivpDir);
-out_finaldump:
-    remove_proc_entry("chan_info", gpRootDivpDir);
-out_chan_info:
-    remove_proc_entry("dev_info", gpRootDivpDir);
-out_dev_info:
-    remove_proc_entry("dbglvl", gpRootDivpDir);
-out_dbglvl:
-    remove_proc_entry("hvsp", gpRootDivpDir);
+out:
+    CamOsPrintf("[DIVP] Can not create proc\n");
+    remove_proc_subtree("divp", NULL);
+out_release:
+    if (pvHvspFilter)
+    {
+        CamOsMemRelease(pvHvspFilter);
+        pvHvspFilter = NULL;
+    }
+    gInitDivpProc = 0;
 }
 
 void DivpProcDeInit(void)

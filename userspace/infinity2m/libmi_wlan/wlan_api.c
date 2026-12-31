@@ -36,8 +36,8 @@ typedef enum
 
 #define SCAN_FILTER \
     " | busybox awk '     " \
+    "/ESSID/   {print; next};                 " \
     "/Cell/    {print substr($1,1)\" \"substr($2,1)\" \"substr($5,1)};                 " \
-    "/ESSID/   ;                 " \
     "/Mode/    {print substr($1,1)};" \
     "                                                       " \
     "/Channel/ {print substr($1,1)};" \
@@ -58,7 +58,7 @@ static MI_WLAN_DEVICE_t gstWlanDev;
 static MI_WLAN_Status_e geWLanStatus = E_MI_WLAN_STATUS_NONE;
 static MI_S32 _s32WLanMutexId = -1;
 static MI_WLAN_APInfo_t _stAPInfo[64];
-static pthread_mutex_t devlock;
+static pthread_mutex_t devlock = PTHREAD_MUTEX_INITIALIZER;
 
 static void _MI_WLAN_UnLock(void)
 {
@@ -175,11 +175,24 @@ static MI_S32 _MI_WLAN_Init(MI_WLAN_InitParams_t *pstInitParams)
     memset(au8Cmd, 0, 256);
     InitResolver(&gstWlanDev.stResolver);
     InitComposer(&gstWlanDev.stComposer);
-    gstWlanDev.stResolver.stOps.Init(&gstWlanDev.stResolver.stMeta, pstInitParams->au8JsonConfFilePath);
-    gstWlanDev.stResolver.stOps.Parse(&gstWlanDev.stResolver.stMeta);
-    gstWlanDev.stComposer.stOps.Init(&gstWlanDev.stResolver.stMeta, &gstWlanDev.stComposer.stMeta);
-    gstWlanDev.stComposer.stOps.Compose(E_WLAN_CMD_INIT, au8Cmd, pVarFence);
-    ret = mi_sys_LaunchSystemCmd(au8Cmd);
+    ret = gstWlanDev.stResolver.stOps.Init(&gstWlanDev.stResolver.stMeta, pstInitParams->au8JsonConfFilePath);
+    if (ret == MI_SUCCESS)
+    {
+        ret = gstWlanDev.stResolver.stOps.Parse(&gstWlanDev.stResolver.stMeta);
+    }
+    if (ret == MI_SUCCESS)
+    {
+        ret = gstWlanDev.stComposer.stOps.Init(&gstWlanDev.stResolver.stMeta, &gstWlanDev.stComposer.stMeta);
+    }
+    if (ret == MI_SUCCESS)
+    {
+        gstWlanDev.stComposer.stOps.Compose(E_WLAN_CMD_INIT, au8Cmd, pVarFence);
+        ret = mi_sys_LaunchSystemCmd(au8Cmd);
+    }
+    if (ret != MI_SUCCESS)
+    {
+        gstWlanDev.stResolver.stOps.DeInit(&gstWlanDev.stResolver.stMeta);
+    }
     return ret;
 }
 
@@ -191,6 +204,10 @@ static MI_S32 _MI_WLAN_DeInit(void)
     memset(au8Cmd, 0, 256);
     gstWlanDev.stComposer.stOps.Compose(E_WLAN_CMD_DEINIT, au8Cmd, pVarFence);
     ret = mi_sys_LaunchSystemCmd(au8Cmd);
+    if (ret != MI_SUCCESS)
+    {
+        return ret;
+    }
     gstWlanDev.stResolver.stOps.DeInit(&gstWlanDev.stResolver.stMeta);
     gstWlanDev.stComposer.stOps.DeInit();
     return ret;
@@ -226,9 +243,13 @@ static MI_S32 _MI_WLAN_Connect(WLAN_HANDLE *hWLan, MI_WLAN_ConnectParam_t *pstCo
     MI_U8 au8Cmd[2048];
 
     memset(au8Cmd, 0, 2048);
-    gstWlanDev.stComposer.stOps.Compose(E_WLAN_CMD_CONNECT, au8Cmd, &gstWlanDev.eNetType,
+    ret = gstWlanDev.stComposer.stOps.Compose(E_WLAN_CMD_CONNECT, au8Cmd, &gstWlanDev.eNetType,
         &pstConnectParam->eSecurity, hWLan, pstConnectParam->au8SSId, pstConnectParam->au8Password, gstWlanDev.stResolver.stOps.Resolve,
         pVarFence);
+    if (ret != MI_SUCCESS)
+    {
+        return ret;
+    }
     ret = mi_sys_LaunchSystemCmd(au8Cmd);
     return ret;
 }
@@ -302,27 +323,26 @@ MI_S32 MI_WLAN_Init(MI_WLAN_InitParams_t *pstInitParams)
 
     if (pstInitParams == NULL)
     {
-        _MI_WLAN_UnLock();
         WLAN_ERR(538, "param is Null!\n");
         return MI_WLAN_ERR_ILLEGAL_PARAM;
     }
+    _MI_WLAN_Lock();
     if (~geWLanStatus & E_MI_WLAN_STATUS_NONE)
     {
+        _MI_WLAN_UnLock();
         WLAN_ERR(541, "Exit fail %u\n", MI_WLAN_ERR_FAIL);
         return MI_WLAN_ERR_FAIL;
     }
     if ((geWLanStatus & E_MI_WLAN_STATUS_INITED) != 0)
     {
+        _MI_WLAN_UnLock();
         WLAN_ERR(547, "Exit fail %u\n", MI_WLAN_ERR_MOD_INITED);
         return MI_WLAN_ERR_MOD_INITED;
     }
-    pthread_mutex_init(&devlock, NULL);
-    _MI_WLAN_Lock();
     ret = _MI_WLAN_Init(pstInitParams);
     if (ret != MI_SUCCESS)
     {
         _MI_WLAN_UnLock();
-        pthread_mutex_destroy(&devlock);
         WLAN_ERR(559, "exit fail %u\n", ret);
         return ret;
     }
@@ -350,7 +370,7 @@ MI_S32 MI_WLAN_DeInit(void)
         return ret;
     }
     geWLanStatus &= ~E_MI_WLAN_STATUS_INITED;
-    pthread_mutex_destroy(&devlock);
+    _MI_WLAN_UnLock();
     return 0;
 }
 

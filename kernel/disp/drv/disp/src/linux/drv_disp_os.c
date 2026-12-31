@@ -197,7 +197,14 @@ bool DrvDispOsSetClkOn(void *pClkRate, u32 u32ClkRateSize)
                 {
                     clk_rate = clk_rate_buf[idx];
                     hw_parent = CamClkGetParentByIndex(__CamClkGetHw(disp_clks[idx]), clk_rate);
-                    CamClkSetParent(disp_clks[idx], hw_parent->clk);
+                    if(hw_parent)
+                    {
+                        CamClkSetParent(disp_clks[idx], hw_parent->clk);
+                    }
+                    else
+                    {
+                        DISP_ERR("%s %d, CLK_%d has no parent %ld\n", __FUNCTION__, __LINE__, idx, clk_rate);
+                    }
                 }
                 else
                 {
@@ -331,9 +338,10 @@ u32 DrvDispOsGetFileSize(u8 *path)
     struct kstat ks;
     int filesize;
 
-    kern_path((char *)path, 0, &p);
-    vfs_getattr(&p, &ks);
-    filesize = ks.size;
+    if (kern_path((char *)path, 0, &p))
+        return 0;
+    filesize = vfs_getattr(&p, &ks) ? 0 : ks.size;
+    path_put(&p);
     return filesize;
 }
 
@@ -402,75 +410,66 @@ void DrvDispOsParsingTxt(u8 *pFileName, DrvDispOsTextConfig_t *pstTxtCfg)
     DrvDispOsFileConfig_t stReadFileCfg;
     char *pBuf;
     int FileSize;
+    int ReadLen;
     char filedel[] = "\n";
     char linedel[] = " ";
     int i, j, len;
-    char LinePattern[1024];
     DrvDispOsStrConfig_t stLineStrCfg;
     DrvDispOsStrConfig_t stFileStrCfg;
     DrvDispOsTextItemConfig_t *pstTxtItemCfg;
-    u32 u32LineCnt;
 
-    DrvDispOsOpenFile(pFileName, O_RDONLY, 0, &stReadFileCfg);
-    if (stReadFileCfg.pFile)
+    pstTxtCfg->pstItem = NULL;
+    pstTxtCfg->u32Size = 0;
+
+    if (!DrvDispOsOpenFile(pFileName, O_RDONLY, 0, &stReadFileCfg))
+        return;
+
+    FileSize = DrvDispOsGetFileSize(pFileName);
+    pBuf = FileSize < 0 ? NULL : DrvDispOsMemAlloc(FileSize + 1);
+    if (pBuf == NULL)
     {
-        FileSize = DrvDispOsGetFileSize(pFileName);
-        pBuf = DrvDispOsMemAlloc(FileSize + 1);
-        if (pBuf)
+        DISP_ERR("%s %d, Alloc Fail, FileSize %d\n", __FUNCTION__, __LINE__, FileSize);
+        DrvDispOsCloseFile(&stReadFileCfg);
+        return;
+    }
+
+    ReadLen = DrvDispOsReadFile(&stReadFileCfg, (u8 *)pBuf, FileSize);
+    DrvDispOsCloseFile(&stReadFileCfg);
+    pBuf[ReadLen > 0 ? ReadLen : 0] = '\0';
+
+    DrvDispOsSplitByToken(&stFileStrCfg, (u8 *)pBuf, (u8 *)filedel);
+    pstTxtCfg->pstItem = DrvDispOsMemAlloc(sizeof(DrvDispOsTextItemConfig_t) * stFileStrCfg.argc);
+    if (pstTxtCfg->pstItem)
+    {
+        for (i = 0; i < stFileStrCfg.argc; i++)
         {
-            DrvDispOsReadFile(&stReadFileCfg, (u8 *)pBuf, FileSize);
-            DrvDispOsCloseFile(&stReadFileCfg);
-            pBuf[FileSize] = '\0';
-            DrvDispOsSplitByToken(&stFileStrCfg, (u8 *)pBuf, (u8 *)filedel);
-            u32LineCnt = stFileStrCfg.argc;
-            pstTxtCfg->pstItem = DrvDispOsMemAlloc(sizeof(DrvDispOsTextItemConfig_t) * u32LineCnt);
-            pstTxtCfg->u32Size = 0;
-            if (pstTxtCfg->pstItem)
+            DrvDispOsSplitByToken(&stLineStrCfg, stFileStrCfg.argv[i], (u8 *)linedel);
+            len = strlen((char *)stLineStrCfg.argv[0]);
+            if ((len == 0) || (stLineStrCfg.argv[0][0] == '#'))
+                continue;
+            if (len >= sizeof(pstTxtItemCfg->pu8Name))
             {
-                for (i = 0; i < u32LineCnt; i++)
-                {
-                    if (i >= DISP_OS_STRING_MAX)
-                    {
-                        DISP_ERR("%s %d, Out Of Max String Size\n", __FUNCTION__, __LINE__);
-                        break;
-                    }
-                    if (stFileStrCfg.argv[i] == NULL)
-                    {
-                        DISP_ERR("NULL Point, %d\n", i);
-                        continue;
-                    }
-                    memset(LinePattern, 0, 1024);
-                    len = strlen((char *)stFileStrCfg.argv[i]);
-                    memcpy(LinePattern, stFileStrCfg.argv[i], len);
-                    DrvDispOsSplitByToken(&stLineStrCfg, (u8 *)LinePattern, (u8 *)linedel);
-                    len = strlen((char *)stLineStrCfg.argv[0]);
-                    if ((len == 0) || (stLineStrCfg.argv[0][0] == '#'))
-                        continue;
-                    pstTxtItemCfg = &pstTxtCfg->pstItem[pstTxtCfg->u32Size++];
-                    len = strlen((char *)stLineStrCfg.argv[0]);
-                    memcpy(pstTxtItemCfg->pu8Name, stLineStrCfg.argv[0], len);
-                    pstTxtItemCfg->pu8Name[len] = '\0';
-                    for (j = 1; j < stLineStrCfg.argc; j++)
-                    {
-                        if (j >= DISP_OS_STRING_MAX)
-                        {
-                            DISP_ERR("%s %d, Out Of Max String Size\n", __FUNCTION__, __LINE__);
-                            break;
-                        }
-                        if (stLineStrCfg.argv[j][0] == '#')
-                            break;
-                        len = strlen((char *)stLineStrCfg.argv[j]);
-                        if (len != 0 && (strcmp((char *)stLineStrCfg.argv[j], "=") != 0))
-                        {
-                            memcpy(pstTxtItemCfg->pu8Value, stLineStrCfg.argv[j], len);
-                            pstTxtItemCfg->pu8Value[len] = '\0';
-                        }
-                    }
-                }
+                DISP_ERR("%s %d, Name too long, line %d\n", __FUNCTION__, __LINE__, i + 1);
+                continue;
             }
-            CamOsMemRelease(pBuf);
+            pstTxtItemCfg = &pstTxtCfg->pstItem[pstTxtCfg->u32Size++];
+            memcpy(pstTxtItemCfg->pu8Name, stLineStrCfg.argv[0], len + 1);
+            for (j = 1; j < stLineStrCfg.argc; j++)
+            {
+                if (stLineStrCfg.argv[j][0] == '#')
+                    break;
+                len = strlen((char *)stLineStrCfg.argv[j]);
+                if (len >= sizeof(pstTxtItemCfg->pu8Value))
+                {
+                    DISP_ERR("%s %d, Value too long, line %d\n", __FUNCTION__, __LINE__, i + 1);
+                    continue;
+                }
+                if (len != 0 && (strcmp((char *)stLineStrCfg.argv[j], "=") != 0))
+                    memcpy(pstTxtItemCfg->pu8Value, stLineStrCfg.argv[j], len + 1);
+            }
         }
     }
+    CamOsMemRelease(pBuf);
 }
 
 void DrvDispOsStrToL(u8 *pStr, u16 u16Base, u16 *pu16Val)

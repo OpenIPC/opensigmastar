@@ -94,6 +94,7 @@ typedef struct MI_PANEL_SetCmd_s
 #define MI_PANEL_GET_TOTAL_NUM          _IOWR('i', 3, MI_PANEL_GetTotalNum_t)
 #define MI_PANEL_SET_POWER_ON           _IOW('i', 4, MI_PANEL_SetPowerOn_t)
 #define MI_PANEL_GET_POWER_ON           _IOWR('i', 5, MI_PANEL_GetPowerOn_t)
+#define MI_PANEL_SET_BACK_LIGHT         _IOW('i', 6, MI_PANEL_SetBackLight_t)
 #define MI_PANEL_GET_BACK_LIGHT         _IOWR('i', 7, MI_PANEL_GetBackLight_t)
 #define MI_PANEL_SET_BACK_LIGHT_LEVEL   _IOW('i', 8, MI_PANEL_SetBackLightLevel_t)
 #define MI_PANEL_GET_BACK_LIGHT_LEVEL   _IOWR('i', 9, MI_PANEL_GetBackLightLevel_t)

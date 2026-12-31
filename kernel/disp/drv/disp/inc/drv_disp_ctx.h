@@ -67,7 +67,7 @@ typedef struct
     HalDispVideoLayerAttr_t stAttr;
     HalDispVideoLayerCompressAttr_t stCompress;
     u32 u32Priority;
-    DrvDispCtxInputPortContain_t *pstInputPortContain[HAL_DISP_INPUTPORT_NUM];
+    DrvDispCtxInputPortContain_t *pstInputPortContain[HAL_DISP_INPUTPORT_MAX];
 }DrvDispCtxVideoLayerContain_t;
 
 
@@ -135,6 +135,7 @@ INTERFACE bool DrvDispCtxInit(void);
 INTERFACE bool DrvDispCtxDeInit(void);
 INTERFACE bool DrvDispCtxAllocate(DrvDispCtxAllocConfig_t *pAllocCfg, DrvDispCtxConfig_t **pCtx);
 INTERFACE bool DrvDispCtxFree(DrvDispCtxConfig_t *pCtx);
+INTERFACE bool DrvDispCtxIsLive(void *pCtx);
 INTERFACE bool DrvDispCtxIsAllFree(void);
 INTERFACE bool DrvDispCtxSetCurCtx(DrvDispCtxConfig_t *pCtx, u32 u32Idx);
 INTERFACE bool DrvDispCtxGetCurCtx(DrvDispCtxType_e enCtxType, u32 u32Idx, DrvDispCtxConfig_t **pCtx);

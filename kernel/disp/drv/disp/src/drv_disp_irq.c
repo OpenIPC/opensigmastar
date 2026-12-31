@@ -70,6 +70,12 @@ bool DrvDispIrqGetIsrNum(void *pDevCtx, u32 *pu32IsrNum)
     bool bRet = 1;
     DrvDispCtxConfig_t *pstDispCtx = (DrvDispCtxConfig_t *)pDevCtx;
 
+    if(!DrvDispCtxIsLive(pDevCtx))
+    {
+        DISP_ERR("%s %d, No such Device\n", __FUNCTION__, __LINE__);
+        return 0;
+    }
+
     if(pstDispCtx->enCtxType == E_DISP_CTX_TYPE_DEVICE)
     {
         if(gstDispIrqCfg[pstDispCtx->u32Idx].bInit)
@@ -99,6 +105,13 @@ bool DrvDispIrqEnable(void *pDevCtx, u32 u32DevIrq, bool bEnable)
 {
     bool bRet = 1;
     DrvDispCtxConfig_t *pstDispCtx = (DrvDispCtxConfig_t *)pDevCtx;
+
+    if(!DrvDispCtxIsLive(pDevCtx))
+    {
+        DISP_ERR("%s %d, No such Device\n", __FUNCTION__, __LINE__);
+        return 0;
+    }
+
     if(pstDispCtx->enCtxType == E_DISP_CTX_TYPE_DEVICE)
     {
         if(gstDispIrqCfg[pstDispCtx->u32Idx].u32IrqNum == u32DevIrq)
@@ -127,6 +140,12 @@ bool DrvDispIrqGetFlag(void *pDevCtx, MHAL_DISP_IRQFlag_t *pstIrqFlag)
     u32 u32IrqFlag;
     DrvDispCtxConfig_t *pstDispCtx = (DrvDispCtxConfig_t *)pDevCtx;
 
+    if(!DrvDispCtxIsLive(pDevCtx))
+    {
+        DISP_ERR("%s %d, No such Device\n", __FUNCTION__, __LINE__);
+        return 0;
+    }
+
     if(pstDispCtx->enCtxType == E_DISP_CTX_TYPE_DEVICE)
     {
         HalDispIrqIoCtl(E_HAL_DISP_IRQ_IOCTL_GET_FLAG, E_HAL_DISP_IRQ_TYPE_VSYNC, (void *)&u32IrqFlag);
@@ -148,6 +167,12 @@ bool DrvDispIrqClear(void *pDevCtx, void* pData)
     bool bRet = 1;
     DrvDispCtxConfig_t *pstDispCtx = (DrvDispCtxConfig_t *)pDevCtx;
     MHAL_DISP_IRQFlag_t *pstIrqFlag = (MHAL_DISP_IRQFlag_t *)pData;
+
+    if(!DrvDispCtxIsLive(pDevCtx))
+    {
+        DISP_ERR("%s %d, No such Device\n", __FUNCTION__, __LINE__);
+        return 0;
+    }
 
     if(pstDispCtx->enCtxType == E_DISP_CTX_TYPE_DEVICE)
     {

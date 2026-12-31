@@ -1852,7 +1852,7 @@ GFX_Result MApi_GFX_TextOut_U02(void *pInstance, MS_S32 fhandle, MS_U8 *pindex, 
             return GFX_INVALID_FONT_HANDLE;
         }
 
-        if (pindex == NULL)
+        if (pindex == NULL || pGlyInfo == NULL)
         {
             return GFX_INVALID_PARAMETERS;
         }
@@ -1994,6 +1994,11 @@ GFX_Result MApi_GFX_TextOut_U02(void *pInstance, MS_S32 fhandle, MS_U8 *pindex, 
                         dst.dstblk.y += 2;
                         MDrv_GE_BitBltEX(GFX_CTX(psGFXInstPri), &src, &dst.drvdstblk, flags, NULL);
                     }
+                }
+
+                if (i + 1 >= GFX_TEXTOUT_MAX_GLYPH || ((strwidth == 2) ? ptr_u16[i + 1] : pindex[i + 1]) == 0)
+                {
+                    break;
                 }
 
                 if (((pGlyInfo + 1)->overlap_info.s8Xoffset == 0) && ((pGlyInfo + 1)->overlap_info.s8Yoffset == 0))
@@ -2563,7 +2568,8 @@ MS_U16 Ioctl_GFX_GetInfo(void *pInstance, void *pArgs)
 
         case E_GFX_GET_TAGID:
             u32Ret = (GFX_Result)MDrv_GE_GetTAGID(GFX_CTX(psGFXInstPri), &pu16Val);
-            pGFXGetInfo->pGFX_GetInfo = (void *)&pu16Val;
+            if (pGFXGetInfo->pGFX_GetInfo)
+                *(MS_U16 *)pGFXGetInfo->pGFX_GetInfo = pu16Val;
             break;
 
         case E_GFX_GET_NEXTTAGID:

@@ -234,6 +234,7 @@ static int CmdqDumpAllCmdProcShow(struct seq_file *m, void *v)
 {
     CmdqInterfacePriv_t *pPrivData;
     u32 nCmdCnt;
+    u32 nDumpSize;
     u16 *pCmdPoint;
     u16 *pVirLastBufwrite;
     u16 *pVirStartBufwrite;
@@ -243,9 +244,10 @@ static int CmdqDumpAllCmdProcShow(struct seq_file *m, void *v)
     if (gCmdqDumEngine == CMDQ_PROC_DUMP_ALL)
     {
         nCmdCnt = 0;
+        nDumpSize = gDrvCmdPriv[0].bUsed ? min_t(u32, gDrvCmdPriv[0].tCmdqBuf.nBufSize, CMDQ_PROC_DUMP_ALL_SIZE) : 0;
         pCmdPoint = (u16 *)gDrvCmdPriv[0].tCmdqBuf.BufVir;
-        seq_printf(m, "[CMDQ_all]\033[35mpCmdPoint: %08x, size: %08x \033[m\n", gDrvCmdPriv[0].tCmdqBuf.BufVir, CMDQ_PROC_DUMP_ALL_SIZE);
-        for (; pCmdPoint < (u16 *)(gDrvCmdPriv[0].tCmdqBuf.BufVir + CMDQ_PROC_DUMP_ALL_SIZE); pCmdPoint += 4)
+        seq_printf(m, "[CMDQ_all]\033[35mpCmdPoint: %08x, size: %08x \033[m\n", gDrvCmdPriv[0].tCmdqBuf.BufVir, nDumpSize);
+        for (; pCmdPoint < (u16 *)(gDrvCmdPriv[0].tCmdqBuf.BufVir + nDumpSize); pCmdPoint += 4)
         {
             seq_printf(m, "[CMDQ_all]\033[35mCommand[%d]: %04x, %04x, %04x, %04x \033[m\n", nCmdCnt, pCmdPoint[0], pCmdPoint[1], pCmdPoint[2], pCmdPoint[3]);
             nCmdCnt++;
@@ -562,6 +564,11 @@ static ssize_t CmdqStatProcWrite(struct file *file, const char *buffer, size_t c
         }
         else
         {
+            if (eng >= CMDQ_NUMBER_MAX)
+            {
+                CamOsPrintf("[CMDQ]CMDQ num is ill(%u)\n", eng);
+                return count;
+            }
             pPrivData = &gDrvCmdPriv[eng];
             if (!pPrivData->bUsed)
                 return count;
@@ -600,42 +607,34 @@ void CmdqProcInit(void)
 
     pde = proc_create("dbglvl", S_IRUGO, gpRootCmdqDir, &CmdqDbglvlProcOps);
     if (!pde)
-        goto out_dbglvl;
+        goto out;
 
     pde = proc_create("engdump", S_IRUGO, gpRootCmdqDir, &CmdqDumpCtxProcOps);
     if (!pde)
-        goto out_engdump;
+        goto out;
 
     pde = proc_create("finalcmd", S_IRUGO, gpRootCmdqDir, &CmdqDumpFinalCmdProcOps);
     if (!pde)
-        goto out_finaldump;
+        goto out;
 
     pde = proc_create("dumpcmd", S_IRUGO, gpRootCmdqDir, &CmdqDumpAllCmdProcOps);
     if (!pde)
-        goto out_dumpcmd;
+        goto out;
 
     pde = proc_create("irqevt", S_IRUGO, gpRootCmdqDir, &CmdqIrqEvtProcOps);
     if (!pde)
-        goto out_irqevt;
+        goto out;
 
     pde = proc_create("stat", S_IRUGO, gpRootCmdqDir, &CmdqStatProcOps);
     if (!pde)
-        goto out_stat;
+        goto out;
 
     return;
 
-out_irqevt:
-    remove_proc_entry("dumpcmd", gpRootCmdqDir);
-out_dumpcmd:
-    remove_proc_entry("engdump", gpRootCmdqDir);
-out_finaldump:
-    remove_proc_entry("engdump", gpRootCmdqDir);
-out_engdump:
-    remove_proc_entry("dbglvl", gpRootCmdqDir);
-out_stat:
-    remove_proc_entry("stat", gpRootCmdqDir);
-out_dbglvl:
-    return;
+out:
+    CamOsPrintf("[CMDQ]can not create proc\n");
+    remove_proc_subtree("cmdq", NULL);
+    gInitCmdqProc = 0;
 }
 
 void CmdqProcDeInit(void)
