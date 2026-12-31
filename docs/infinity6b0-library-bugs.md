@@ -16,7 +16,7 @@ Severity:
   leaks on error paths (1: seen when SigmaStar's code ran)
 - 4-6: rare settings and error paths, messages, limits, dead code
 
-Fixed: 69 (severity 1: 14, severity 2: 22, severity 3: 24, severity 4: 9). Kept: 90 (severity 2: 11, severity 3: 20, severity 4: 44, severity 5: 11, severity 6: 4).
+Fixed: 71 (severity 1: 14, severity 2: 24, severity 3: 24, severity 4: 9). Kept: 89 (severity 2: 10, severity 3: 20, severity 4: 44, severity 5: 11, severity 6: 4).
 
 ## Fixed
 
@@ -91,12 +91,13 @@ Fixed: 69 (severity 1: 14, severity 2: 22, severity 3: 24, severity 4: 9). Kept:
 | 2 | ipu | `MI_IPU_CreateDevice` | a firmware file of more than 6 MB was read behind its buffer |
 | 2 | ipu | `MI_IPU_CreateCHN` | a model with more than 16 inputs or outputs was written behind the tables |
 | 1 | ive | most operations | a missing image crashed the program; they return an error now |
+| 2 | sys | `MI_SYS_SetChnMMAConf` | copied the heap name without a limit and overflowed the stack; a name that is too long gets an error now |
+| 2 | vpe | `MI_VPE_GetChannelRegionLuma` | more than 6 regions overflowed the stack; they get an error now |
 
 ## Kept
 
 | Sev | Library | Function | What happened |
 |---|---------|----------|---------------|
-| 2 | sys | `MI_SYS_SetChnMMAConf` | copies the heap name without a limit and overflows the stack |
 | 4 | shadow | `MI_SHADOW_UnRegisterDev` | gives a 4-byte object to an ioctl declared with 24 bytes, so the driver reads and writes back 20 bytes of stack behind it |
 | 2 | shadow | `MI_SHADOW_DisableInputPort` | waits without end on a busy port; only the warning is limited to every try after 1000 |
 | 6 | venc | `MI_VENC_SetModParam`, `MI_VENC_GetModParam` | pass only the first 4 bytes of the structure, and the result is never copied to the caller. The infinity6e driver answers "not supported" to both |
