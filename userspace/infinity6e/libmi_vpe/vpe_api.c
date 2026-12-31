@@ -160,6 +160,8 @@ MI_S32 MI_VPE_GetChannelRegionLuma(MI_VPE_CHANNEL VpeCh, MI_VPE_RegionInfo_t *ps
     MI_S32 s32Ret = MI_ERR_VPE_BUSY;
     MI_VPE_GetChannelRegionLuma_t stGetChannelRegionLuma;
 
+    if (pstRegionInfo == NULL || pstRegionInfo->pstWinRect == NULL || pu32LumaData == NULL || pstRegionInfo->u32RegionNum > 6)
+        return MI_ERR_VPE_ILLEGAL_PARAM;
     memset(&stGetChannelRegionLuma, 0, sizeof(MI_VPE_GetChannelRegionLuma_t));
     stGetChannelRegionLuma.VpeCh = VpeCh;
     stGetChannelRegionLuma.s32MilliSec = s32MilliSec;
