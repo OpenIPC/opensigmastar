@@ -1321,6 +1321,7 @@ static mi_sys_TaskStatus_e _MI_DISP_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t *
         if (MHAL_DISP_InputPortEnable(pstPortRes->apInputObjs, TRUE) != TRUE)
         {
             DBG_ERR(1445, "[port:%d] MHAL_DISP_InputPortEnable Fail!!!\n", u32PortId);
+            pstPortRes->pstPendingFiredTask = NULL;
             return E_MI_SYS_TASK_DROP;
         }
         pstPortRes->pstOnScreenTask = pstPortRes->pstPendingFiredTask;
