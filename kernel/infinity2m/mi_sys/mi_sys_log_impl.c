@@ -218,16 +218,29 @@ static char *strlwr(char *s)
     return s;
 }
 
+/* the modules are loaded as mi_<name> or as open_mi_<name> */
+static struct file *LevelFileOpen(char *name, MI_S32 s32Flags)
+{
+    char path[256];
+    struct file *pFile;
+
+    CamOsSnprintf(path, sizeof(path), "/sys/module/%s/parameters/debug_level", strlwr(name));
+    pFile = FileOpen((MI_S8 *)path, s32Flags);
+    if (!pFile)
+    {
+        CamOsSnprintf(path, sizeof(path), "/sys/module/open_%s/parameters/debug_level", name);
+        pFile = FileOpen((MI_S8 *)path, s32Flags);
+    }
+    return pFile;
+}
+
 MI_DBG_LEVEL_e GetModuleLevel(MI_U8 *szProcName)
 {
     MI_DBG_LEVEL_e eLevel;
     struct file *pFile;
     MI_S8 s8buf = 0;
-    char path[256];
 
-    CamOsSnprintf(path, sizeof(path), "/sys/module/%s/parameters/debug_level", strlwr((char *)szProcName));
-
-    pFile = FileOpen((MI_S8 *)path, 0);
+    pFile = LevelFileOpen((char *)szProcName, 0);
     if (pFile)
     {
         FileRead(pFile, (MI_U8 *)&s8buf, 1);
@@ -244,12 +257,10 @@ MI_DBG_LEVEL_e GetModuleLevel(MI_U8 *szProcName)
 
 MI_S32 SetModuleLevel(MI_U8 *szProcName, int level)
 {
-    char path[256];
     struct file *pFile;
     MI_S8 s8buf = 0;
 
-    CamOsSnprintf(path, sizeof(path), "/sys/module/%s/parameters/debug_level", strlwr((char *)szProcName));
-    pFile = FileOpen((MI_S8 *)path, 1);
+    pFile = LevelFileOpen((char *)szProcName, 1);
     if (pFile)
     {
         s8buf = level + '0';

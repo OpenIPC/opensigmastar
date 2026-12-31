@@ -205,6 +205,7 @@ Only `mi_log_info` can be written by every user (mode 0666), the rest needs root
 | | empty | one byte before the buffer was read | "string is unkown" |
 | | level above 8 | written to the module, no name in the list (index behind the table) | "invalid value" |
 | | reading it | the level file was opened for writing only, the list showed `208((null))` | shows the level |
+| | reading and setting with modules loaded as `open_mi_<name>` | looked for `/sys/module/mi_<name>` only: always 2, nothing was set | tries `mi_<name>`, then `open_mi_<name>` |
 | `common/memory_info` | no line end | stops: went on behind the text | the end of the text ends it |
 | | a right line, with the shell | returned 7, so the shell wrote the rest once more and `total` became the end of its own digits | returns the length |
 | | more than 24 map entries, a word that is no number | taken; anything, or an index behind the table, later | `EINVAL` |
@@ -298,9 +299,6 @@ window's old picture has not been given back. Not tried on a recorder.
   unloaded.
 - `MI_SYSCFG_CmdqAllocateBuffer` multiplies the parameter `cmdQBufSize` itself by
   1024. It is read once, while mi_sys is loaded.
-- `mi_log_info` looks for the levels in `/sys/module/mi_<name>`. For modules
-  loaded as `open_mi_<name>` it always shows 2 and sets nothing; use
-  `/sys/module/open_mi_<name>/parameters/debug_level`.
 - The raw files in `common` do not move the file position: `cat` on them never
   ends. The tool that fills them gives the offset of each write itself.
 - `mi_sys_buf_mgr.c`, `mi_sys_map_sg_table`, and `mi_sys_impl.c`,

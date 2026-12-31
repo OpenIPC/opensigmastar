@@ -110,12 +110,12 @@ What the tool writes, and what reads it:
 |------|--------|------------------|---------|
 | `memory_info` | text, `total miu0 miu1 boundary items 4k_align miu1_enable` | `_stMemoryInfo` | `MI_SYSCFG_GetMemoryInfo` (mi_sys) |
 | `mmap_info` | text per entry, `name gid addr size layer align type miu cma`; the file offset of each write is the entry's index, which must be below `items` (24 at most) | `_stMmapInfo[24]` | `MI_SYSCFG_GetMmapInfo`, by name: fbdev, mi_gfx, mi_ao, mi_ai, mi_vdec, mi_venc, mi_disp |
-| `config_info` | binary `MI_SYSCFG_Config_t`, 441896 bytes, copied to the write's offset unchecked | `_stConfig` | `MI_SYSCFG_GetPanelInfo` (mi_disp): the panel table (count, `PanelInfo_t[100]`), searched by `EN_DISPLAYTIMING_RES_TYPE`; `MI_SYSCFG_GetDLCTableCount` (no importer) |
+| `config_info` | binary `MI_SYSCFG_Config_t`, 441896 bytes, copied to the write's offset; one that ends behind the 441896 bytes gets `EINVAL` | `_stConfig` | `MI_SYSCFG_GetPanelInfo` (mi_disp): the panel table (count, `PanelInfo_t[100]`), searched by `EN_DISPLAYTIMING_RES_TYPE`; `MI_SYSCFG_GetDLCTableCount` (no importer) |
 | `pq_info` | binary, first 32 bytes of `MI_SYSCFG_PQConfig_t`: DBC values, rows and columns of each table | `_stPQConfig` | nothing but its read handler |
 | `noise_table`, `motion_table`, `motion_hdmi_dtv_table`, `motion_comp_pc_table`, `misc_table`, `misc_luma_table`, `misc_param_table` | binary, rows x cols bytes, refused unless the size matches `pq_info` | `_stPQConfig` | nothing but their read handlers |
 
-The read handlers do not honour the file offset as `cat` expects (`cat
-pq_info` never ends, `cat config_info` reads past `_stConfig` and oopses);
+The read handlers do not honour the file offset as `cat` expects (`cat`
+on them never ends; a read of `config_info` stops at its last byte);
 a single read of the exact size, at offset 0 (for `mmap_info`, at the
 entry's index), is safe. The SDK's `config_tool` read `mmap.ini`,
 `model/Customer_1.ini`, `board.ini`, the 26 `panel/*.ini`, `DLC/DLC.ini`,
