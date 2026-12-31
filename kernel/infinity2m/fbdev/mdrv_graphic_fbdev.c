@@ -1189,6 +1189,19 @@ static void restoreFbInfo(struct fb_info *pinfo)
     pinfo->fix.line_length = par->stGwinInfo.u16Pitch;
 }
 
+/* An empty text for a missing key: the number parsers refuse it. */
+static const char *required_key_value(IniSectionNode *section, const char *name)
+{
+    const char *value = get_key_value(section, name);
+
+    if (!value)
+    {
+        printk(KERN_ERR "fbdev.ini: %s is missing\n", name);
+        value = "";
+    }
+    return value;
+}
+
 static int parse_hwcursorInfo(IniSectionNode *fbCursorSection)
 {
     const char *gopId;
@@ -1200,17 +1213,17 @@ static int parse_hwcursorInfo(IniSectionNode *fbCursorSection)
     const MI_SYSCFG_MmapInfo_t *pstMmapInfo = NULL;
     const char *mmapName;
 
-    gopId = get_key_value(fbCursorSection, "FB_HWLAYER_ID");
+    gopId = required_key_value(fbCursorSection, "FB_HWLAYER_ID");
     if (kstrtou8(gopId, 10, &fbHwCursorInfo->u8GopIdx))
         return -1;
-    gwinId = get_key_value(fbCursorSection, "FB_HWWIN_ID");
+    gwinId = required_key_value(fbCursorSection, "FB_HWWIN_ID");
     if (kstrtou8(gwinId, 10, &fbHwCursorInfo->u8GwinId))
         return -1;
-    gopDst = get_key_value(fbCursorSection, "FB_HWLAYER_DST");
+    gopDst = required_key_value(fbCursorSection, "FB_HWLAYER_DST");
     if (kstrtou8(gopDst, 10, &u8GopDst))
         return -1;
     fbHwCursorInfo->eGopDst = u8GopDst;
-    gwinFmt = get_key_value(fbCursorSection, "FB_HWWIN_FORMAT");
+    gwinFmt = required_key_value(fbCursorSection, "FB_HWWIN_FORMAT");
     if (kstrtou8(gwinFmt, 10, &u8GwinFmt))
         return -1;
     fbHwCursorInfo->stGwinInfo.clrType = u8GwinFmt;
@@ -1231,7 +1244,7 @@ static int parse_hwcursorInfo(IniSectionNode *fbCursorSection)
     else
         FB_DBG("\033[0;36m parse_hwcursorInfo did not config memory in fbdev.ini,Use OSD Bottom to store cursor Icon! \033[m \n");
     fbHwCursorInfo->stGwinInfo.u16Pitch = HWCURSOR_PITCH;
-    outputColorSpace = get_key_value(fbCursorSection, "FB_HWLAYER_OUTPUTCOLOR");
+    outputColorSpace = required_key_value(fbCursorSection, "FB_HWLAYER_OUTPUTCOLOR");
     if (kstrtou8(outputColorSpace, 10, &u8OutputColor))
         return -1;
     fbHwCursorInfo->eOutputColorSpace = u8OutputColor;
@@ -1289,32 +1302,32 @@ static int parse_hwLayerInfo(IniSectionNode *hwLayerInfo, int seq, MI_BOOL bSupp
     u16 bufferCount;
 
     snprintf(strId, sizeof(strId), "MStar FB%d", seq);
-    gopId = get_key_value(hwLayerInfo, "FB_HWLAYER_ID");
+    gopId = required_key_value(hwLayerInfo, "FB_HWLAYER_ID");
     if (kstrtou8(gopId, 10, &fbHwlayerInfos[seq].u8GopIdx))
         return -1;
-    gwinId = get_key_value(hwLayerInfo, "FB_HWWIN_ID");
+    gwinId = required_key_value(hwLayerInfo, "FB_HWWIN_ID");
     if (kstrtou8(gwinId, 10, &fbHwlayerInfos[seq].u8GwinId))
         return -1;
-    gopDst = get_key_value(hwLayerInfo, "FB_HWLAYER_DST");
+    gopDst = required_key_value(hwLayerInfo, "FB_HWLAYER_DST");
     if (kstrtou8(gopDst, 10, &u8GopDst))
         return -1;
     fbHwlayerInfos[seq].eGopDst = u8GopDst;
-    gwinFmt = get_key_value(hwLayerInfo, "FB_HWWIN_FORMAT");
+    gwinFmt = required_key_value(hwLayerInfo, "FB_HWWIN_FORMAT");
     if (kstrtou8(gwinFmt, 10, &u8GwinFmt))
         return -1;
     fbHwlayerInfos[seq].stGwinInfo.clrType = u8GwinFmt;
     bpx = sstar_FB_GetBpp(u8GwinFmt);
-    outputColorSpace = get_key_value(hwLayerInfo, "FB_HWLAYER_OUTPUTCOLOR");
+    outputColorSpace = required_key_value(hwLayerInfo, "FB_HWLAYER_OUTPUTCOLOR");
     if (kstrtou8(outputColorSpace, 10, &u8OutputColor))
         return -1;
     fbHwlayerInfos[seq].eOutputColorSpace = u8OutputColor;
-    fbWidth = get_key_value(hwLayerInfo, "FB_WIDTH");
+    fbWidth = required_key_value(hwLayerInfo, "FB_WIDTH");
     if (kstrtou16(fbWidth, 10, &u16FbWidth))
         return -1;
     u16FbWidth = (u16FbWidth >> 1) << 1;
     fbHwlayerInfos[seq].stGwinInfo.u16HStart = 0;
     fbHwlayerInfos[seq].stGwinInfo.u16HEnd = u16FbWidth;
-    fbHeight = get_key_value(hwLayerInfo, "FB_HEIGHT");
+    fbHeight = required_key_value(hwLayerInfo, "FB_HEIGHT");
     if (kstrtou16(fbHeight, 10, &u16FbHeight))
         return -1;
     fbHwlayerInfos[seq].stGwinInfo.u16VEnd = u16FbHeight;
@@ -1324,16 +1337,17 @@ static int parse_hwLayerInfo(IniSectionNode *hwLayerInfo, int seq, MI_BOOL bSupp
     fbHwlayerInfos[seq].stStretchWinInfo.u16Ypos = 0;
     fbHwlayerInfos[seq].stStretchWinInfo.u16SrcWidth = u16FbWidth;
     fbHwlayerInfos[seq].stStretchWinInfo.u16SrcHeight = u16FbHeight;
-    timingWidth = get_key_value(hwLayerInfo, "FB_TIMMING_WIDTH");
+    timingWidth = required_key_value(hwLayerInfo, "FB_TIMMING_WIDTH");
     if (kstrtou16(timingWidth, 10, &u16TimingWidth))
         return -1;
     fbHwlayerInfos[seq].stStretchWinInfo.u16DstWidth = u16TimingWidth;
-    timingHeight = get_key_value(hwLayerInfo, "FB_TIMMING_HEIGHT");
+    timingHeight = required_key_value(hwLayerInfo, "FB_TIMMING_HEIGHT");
     if (kstrtou16(timingHeight, 10, &u16TimingHeight))
         return -1;
     fbHwlayerInfos[seq].stStretchWinInfo.u16DstHeight = u16TimingHeight;
     mmapName = get_key_value(hwLayerInfo, "FB_MMAP_NAME");
-    MI_SYSCFG_GetMmapInfo(mmapName, &pstMmapInfo);
+    if (mmapName)
+        MI_SYSCFG_GetMmapInfo(mmapName, &pstMmapInfo);
     if (pstMmapInfo)
     {
         fbHwlayerInfos[seq].phyAddr = pstMmapInfo->u32Addr;
@@ -1416,7 +1430,7 @@ static int parse_hwLayerZorder(IniSectionNode *fbLayerZorderSection)
     for (i = 0; i < FB_MAX_GOP_COUNT; i++)
     {
         snprintf(layerId, sizeof(layerId), "LAYER_ZORDER%d", i);
-        gopIdx = get_key_value(fbLayerZorderSection, layerId);
+        gopIdx = required_key_value(fbLayerZorderSection, layerId);
         if (kstrtouint(gopIdx, 10, &u32GopIdx))
             return -1;
         hwlayer_gopIdx[i] = u32GopIdx;
@@ -2453,6 +2467,8 @@ static struct file_operations fops;
 
 static int __init sstarfb_init(void)
 {
+    int ret;
+
     majorNumber = register_chrdev(0, DEVICE_NAME, &fops);
     if (majorNumber < 0)
         return majorNumber;
@@ -2471,7 +2487,14 @@ static int __init sstarfb_init(void)
         printk(KERN_ALERT "Failed to create the device\n");
         return PTR_ERR(sstarFbDevice);
     }
-    return sstar_fb_probe(sstarFbDevice);
+    ret = sstar_fb_probe(sstarFbDevice);
+    if (ret < 0)
+    {
+        CamDeviceDestroy(sstarFbClass, MKDEV(majorNumber, 0));
+        CamClassDestroy(sstarFbClass);
+        unregister_chrdev(majorNumber, DEVICE_NAME);
+    }
+    return ret;
 }
 
 static void __exit sstarfb_exit(void)
