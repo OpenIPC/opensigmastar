@@ -257,6 +257,9 @@ static void mi_panel_process_init(MI_COMMON_Client_t *client)
 static void mi_panel_process_exit(MI_COMMON_Client_t *client)
 {
     MI_COMMON_Print("client [%d] disconnected, module:%s\n", client->pid, client->pstDevice->name);
+    mutex_lock(&mutex);
+    MI_PANEL_IMPL_UsersGone();
+    mutex_unlock(&mutex);
 }
 
 MODULE_LICENSE("GPL v2");

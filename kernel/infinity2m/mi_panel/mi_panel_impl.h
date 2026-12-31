@@ -8,6 +8,8 @@ MI_S32 MI_PANEL_IMPL_Init(MI_PANEL_LinkType_e eLinkType);
 
 MI_S32 MI_PANEL_IMPL_DeInit(void);
 
+void MI_PANEL_IMPL_UsersGone(void);
+
 MI_S32 MI_PANEL_IMPL_SetIndex(MI_PANEL_INDEX_e eIndex);
 
 MI_S32 MI_PANEL_IMPL_GetTotalNum(MI_U32 *pu32TotalNum);
