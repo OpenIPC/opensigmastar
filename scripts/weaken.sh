@@ -40,4 +40,4 @@ done
 
 sed 's/^/--weaken-symbol=/' "$tmp/both" > "$tmp/args"
 # shellcheck disable=SC2046 # one option per line, no spaces in symbol names
-"$OBJCOPY" $(cat "$tmp/args") "$IN" "$OUT"
+$OBJCOPY $(cat "$tmp/args") "$IN" "$OUT"

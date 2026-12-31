@@ -30,40 +30,67 @@
 
 #define MHAL_CMDQ_ERROR_STATUS           (MHAL_CMDQ_POLLNEQ_TIMEOUT|MHAL_CMDQ_POLLEQ_TIMEOUT |MHAL_CMDQ_WAIT_TIMEOUT|MHAL_CMDQ_WRITE_TIMEOUT)
 
+// OpenSigmaStar: from here to MHAL_CMDQ_EventId_e as in the i2m NVR SDK (2020-03),
+// whose MI modules pass these values to MHAL_CMDQ_CmdqAddWaitEventCmd.
 typedef enum
 {
-    E_MHAL_CMDQEVE_DUMMY15          =       0x01,
-    E_MHAL_CMDQEVE_DUMMY14          =       0x02,
-    E_MHAL_CMDQEVE_DUMMY13          =       0x04,
-    E_MHAL_CMDQEVE_DUMMY12          =       0x08,
-    E_MHAL_CMDQEVE_DIP_TRIG         =       0x10,
-    E_MHAL_CMDQEVE_CMDQ_DUMMY10     =       0x20,
-    E_MHAL_CMDQEVE_MFE_TRIG         =       0x40,
-    E_MHAL_CMDQEVE_MHE_TRIG         =       0x80,
-    E_MHAL_CMDQEVE_DMAGEN_TRIGGER   =      0x100,
-    E_MHAL_CMDQEVE_DUMMY6           =      0x200,
-    E_MHAL_CMDQEVE_JPE_TRIG         =      0x400,
-    E_MHAL_CMDQEVE_DMA_DONE         =      0x800,
-    E_MHAL_CMDQEVE_SC_TRIG1         =     0x1000,
-    E_MHAL_CMDQEVE_SC_TRIG0         =     0x2000,
-    E_MHAL_CMDQEVE_DUMMY1           =     0x4000,
-    E_MHAL_CMDQEVE_ISP_TRIG         =     0x8000,
-	E_MHAL_CMDQEVE_IP_MAX           =     0xFFFF,
-} MHAL_CMDQ_EventId_e;
+    E_CMDQ_EARLYRUN_BUSY = 48221,
+    E_CMDQ_EARLYRUN_DONE = 37008,
+} MHAL_CMDQ_EarlyRunStatus_e;
 
-//alias CMDQ device
 typedef enum
 {
-    E_MHAL_CMDQ_ID_VPE0 = 0,
-#if defined (CONFIG_ARCH_INFINITY5)
-    E_MHAL_CMDQ_ID_VPE1,
-#endif
-#if defined (CONFIG_ARCH_INFINITY5) || defined (CONFIG_ARCH_INFINITY6)
-    E_MHAL_CMDQ_ID_LDC,
-    E_MHAL_CMDQ_ID_VENC,
-#endif
-    E_MHAL_CMDQ_ID_MAX
-} MHAL_CMDQ_Id_e;
+    E_CMDQ_BYTE_SEL_ALL = 0,
+    E_CMDQ_BYTE_SEL_HBYTE = 1,
+    E_CMDQ_BYTE_SEL_LBYTE = 2,
+} MHAL_CMDQ_ByteSel_e;
+
+typedef struct
+{
+    MS_U8 eTrigEvnt;
+    MS_U16 nBitMask;
+} MHAL_CMDQTriggerEvent_t;
+
+typedef enum
+{
+    E_MHAL_CMDQ_INTATR_SINGLE = 0,
+    E_MHAL_CMDQ_INTATR_SEPERATE = 1,
+    E_MHAL_CMDQ_INTATR_MAX = 2,
+} MHAL_CMDQ_INT_ATR_e;
+
+typedef enum
+{
+    E_MHAL_CMDQEVE_DUMMY15 = 1,
+    E_MHAL_CMDQEVE_DUMMY14 = 2,
+    E_MHAL_CMDQEVE_DUMMY13 = 3,
+    E_MHAL_CMDQEVE_DUMMY12 = 4,
+    E_MHAL_CMDQEVE_DUMMY11 = 5,
+    E_MHAL_CMDQEVE_DUMMY10 = 6,
+    E_MHAL_CMDQEVE_DUMMY09 = 7,
+    E_MHAL_CMDQEVE_DUMMY08 = 8,
+    E_MHAL_CMDQEVE_DUMMY07 = 9,
+    E_MHAL_CMDQEVE_DUMMY06 = 10,
+    E_MHAL_CMDQEVE_DUMMY05 = 11,
+    E_MHAL_CMDQEVE_DUMMY04 = 12,
+    E_MHAL_CMDQEVE_DUMMY03 = 13,
+    E_MHAL_CMDQEVE_DUMMY02 = 14,
+    E_MHAL_CMDQEVE_DUMMY01 = 15,
+    E_MHAL_CMDQEVE_DUMMY00 = 16,
+    E_MHAL_CMDQEVE_DIP_TRIG = 17,
+    E_MHAL_CMDQEVE_MFE_TRIG = 18,
+    E_MHAL_CMDQEVE_MHE_TRIG = 19,
+    E_MHAL_CMDQEVE_DMAGEN_TRIGGER = 20,
+    E_MHAL_CMDQEVE_JPE_TRIG = 21,
+    E_MHAL_CMDQEVE_DMA_DONE = 22,
+    E_MHAL_CMDQEVE_SC_TRIG1 = 23,
+    E_MHAL_CMDQEVE_SC_TRIG0 = 24,
+    E_MHAL_CMDQEVE_ISP_TRIG = 25,
+    E_MHAL_CMDQEVE_LDC_TRIG = 26,
+    E_MHAL_CMDQEVE_DIP_CMDQ_INT1 = 27,
+    E_MHAL_CMDQEVE_DIP_INT1 = 28,
+    E_MHAL_CMDQEVE_IVE_CMDQ = 29,
+    E_MHAL_CMDQEVE_IP_MAX = 30,
+} MHAL_CMDQ_EventId_e;
 
 typedef struct MHAL_CMDQ_BufDescript_s
 {
@@ -308,7 +335,12 @@ struct MHAL_CMDQ_CmdqInterface_s
 /// @return MS_U32 u32RegAddr : u32RegAddr of dummy register
 //------------------------------------------------------------------------------
     MS_S32 (*MHAL_CMDQ_CmdqGetAppEventDummyRegAddr)(MHAL_CMDQ_CmdqInterface_t *pCmdinf);
+    MS_S32 (*MHAL_CMDQ_SetWeight)(MHAL_CMDQ_CmdqInterface_t *pCmdinf, MS_U32 nWeight);
 };
+
+MS_S32 MHAL_CMDQ_GetFreeId(void);
+void MHAL_CMDQ_ReleaseId(MS_S32 nCmdqId);
+
 //------------------------------------------------------------------------------
 /// @brief Init CMDQ mmap info
 /// @param[in] MHAL_CMDQ_Mmap_Info_t *pCmdqMmapInfo
@@ -320,7 +352,7 @@ MS_S32 MHAL_CMDQ_InitCmdqMmapInfo(MHAL_CMDQ_Mmap_Info_t *pCmdqMmapInfo);
 
 //------------------------------------------------------------------------------
 /// @brief Get Cmdq service
-/// @param[in] MHAL_CMDQ_Id_e eCmdqId : CMDQ ID
+/// @param[in] MS_S32 nCmdqId : CMDQ ID
 /// @param[in] MHAL_CMDQ_BufDescript_t *pCmdqBufDesp : CMDQ buffer description
 /// @param[in] MS_BOOL bForceRIU : CMDQ RIU mode
 /// @param[out]
@@ -328,22 +360,22 @@ MS_S32 MHAL_CMDQ_InitCmdqMmapInfo(MHAL_CMDQ_Mmap_Info_t *pCmdqMmapInfo);
 /// @return MHAL_CMDQ_CmdqInterface_t point is success
 /// @return MI_ERR_INVALID_PARAMETER: Null parameter
 //------------------------------------------------------------------------------
-MHAL_CMDQ_CmdqInterface_t *MHAL_CMDQ_GetSysCmdqService(MHAL_CMDQ_Id_e eCmdqId, MHAL_CMDQ_BufDescript_t *pCmdqBufDesp, MS_BOOL bForceRIU);
+MHAL_CMDQ_CmdqInterface_t *MHAL_CMDQ_GetSysCmdqService(MS_S32 nCmdqId, MHAL_CMDQ_BufDescript_t *pCmdqBufDesp, MS_BOOL bForceRIU);
 //------------------------------------------------------------------------------
 /// @brief release cmdq service
-/// @param[in] MHAL_CMDQ_Id_e eCmdqId : CMDQ ID
+/// @param[in] MS_S32 nCmdqId : CMDQ ID
 /// @param[out]
 /// @return
 //------------------------------------------------------------------------------
-void MHAL_CMDQ_ReleaseSysCmdqService(MHAL_CMDQ_Id_e eCmdqId);
+void MHAL_CMDQ_ReleaseSysCmdqService(MS_S32 nCmdqId);
 
 //------------------------------------------------------------------------------
 /// @brief run cmdq with direct mode in early boot time(reg_sw_dummy: 0xBC5D -> BUSY, 0x9090 -> DONE)
-/// @param[in] MHAL_CMDQ_Id_e eCmdqId : CMDQ ID
+/// @param[in] MS_S32 nCmdqId : CMDQ ID
 /// @param[in] MHAL_CMDQ_Mmap_Info_t *pCmdqMmapInfo
 /// @param[out]
 /// @return
 //------------------------------------------------------------------------------
-MS_S32 MHAL_CMDQ_DirectModeEarlyRun(MHAL_CMDQ_Id_e eCmdqId, MHAL_CMDQ_Mmap_Info_t *pCmdqMmapInfo);
+MS_S32 MHAL_CMDQ_DirectModeEarlyRun(MS_S32 nCmdqId, MHAL_CMDQ_Mmap_Info_t *pCmdqMmapInfo);
 
 #endif
