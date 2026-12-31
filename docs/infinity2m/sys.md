@@ -140,15 +140,25 @@ with a stream that goes on the picture comes.
 
 A pass with several inputs or without a command queue is always a root, and the
 frame binds of a root always become `INFER_ASYNC`. For these the frame is now
-queued like for any asynchronous bind. All others wait for the worker as before.
+queued like for any asynchronous bind, but until the bind has its type only the
+newest one is kept: with more of them waiting the decoders run out of output
+buffers. All other binds wait for the worker as before.
 
-16 cameras, 12 pictures each, stopped and started twice, 6 alternating runs:
+12 pictures for each camera, stopped and started twice, alternating runs. The last
+column is the number of pictures decoded when the 12th is sent, after the first,
+second and third start:
 
-| | Dark windows after a restart | Pictures decoded when the 12th is sent, first start, 2nd, 3rd |
+| | Dark windows after a restart | Decoded |
 |---|---|---|
-| SigmaStar | 96 of 192 | 49, 42, 51 |
-| without this change | 87 of 192 | 56, 53, 52 |
-| with it | 0 of 192 | 52, 51, 46 |
+| 16 cameras H.264, 12 runs: SigmaStar | 192 of 384 | 43, 44, 46 |
+| without this change | 173 of 384 | 42, 42, 44 |
+| with it | 0 of 384 | 44, 45, 39 |
+| 9 cameras H.265, 14 runs: SigmaStar | 116 of 252 | 48, 43, 39 |
+| with it | 0 of 252 | 49, 43, 32 |
+
+The third start is a little slower than SigmaStar's. There the windows were mostly
+dark before it, so mi_disp had no old pictures to give back; in the runs where they
+were not dark SigmaStar's decoders were as slow (22 and 37 with 9 cameras).
 
 Tried and taken out: letting new readers wait for the worker. With 50 ms for each
 reader most windows came, but the decoders were about four times slower in the
