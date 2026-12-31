@@ -2143,7 +2143,7 @@ RetCode Wave5VpuDecGetRdPtr(CodecInst* instance, PhysicalAddress *rdPtr)
     RetCode ret = RETCODE_SUCCESS;
 
     VPU_REG_LOCK(0x9ac);
-    VpuDecGetRdPtr(instance, rdPtr);
+    ret = VpuDecGetRdPtr(instance, rdPtr);
     VPU_REG_UNLOCK();
 
     return ret;
