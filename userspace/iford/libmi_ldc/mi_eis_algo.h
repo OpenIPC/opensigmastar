@@ -181,6 +181,14 @@ typedef enum _MI_EIS_ALGO_FIFO_STATE
     MI_EIS_FIFO_FULL = 1,
 } MI_EIS_ALGO_FIFO_STATE;
 
+struct MI_EIS_SHUTTER_OUT_s
+{
+    unsigned int u32Shutter;
+    unsigned char u8Valid;
+};
+
+typedef struct MI_EIS_SHUTTER_OUT_s MI_EIS_SHUTTER_OUT_t;
+
 unsigned int MI_EIS_ALGO_GetInfo(MI_EIS_ALGO_INITPARAM_t *pstInitParam);
 
 MI_EIS_ALGO_HANDLE MI_EIS_ALGO_Init(unsigned char *pBuf, unsigned int u32BufSize, MI_EIS_ALGO_INITPARAM_t *pstInitParam);
@@ -198,5 +206,10 @@ MI_EIS_ALGO_ERR MI_EIS_SET_GYRODRIFT(MI_EIS_ALGO_HANDLE handle, MI_EIS_GYRO_DRIF
 int MI_EIS_GET_CALIB_STATUS(MI_EIS_ALGO_HANDLE handle);
 
 MI_EIS_ALGO_ERR MI_EIS_START_CALIB(MI_EIS_ALGO_HANDLE handle, int time_ms);
+
+MI_EIS_ALGO_ERR MI_EIS_ABORT_CALIB(MI_EIS_ALGO_HANDLE handle);
+
+MI_EIS_ALGO_ERR MI_EIS_CALCULATE_SHUTTER(MI_EIS_ALGO_HANDLE handle, unsigned int *pu32Interval,
+                                         MI_EIS_SHUTTER_OUT_t *pstOut);
 
 #endif
