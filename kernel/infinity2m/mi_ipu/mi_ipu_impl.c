@@ -12,6 +12,7 @@
 #include "rpc_client.h"
 
 #define IPU_RESPONSE_TIMEOUT        0x400
+#define IPU_STOP_TIMEOUT            1000
 #define MI_IPU_INVOKE_RETRY_TIMES   3
 
 /* 16 bit registers of the chip, one in every 32 bit word */
@@ -33,7 +34,7 @@ static MI_BOOL chnBeUsed[MI_IPU_CHN_MAX];
 static MI_IPU_Channel_t *g_channel[MI_IPU_CHN_MAX];
 static CamOsMutex_t chnId_mutex;
 static CamOsMutex_t chn_mutex;
-CamOsSpinlock_t ccif_irq_lock;
+CamOsMutex_t ccif_send_mutex;
 static unsigned int mapping_offset;
 static MI_BOOL bForceOnlineMode;
 
@@ -160,14 +161,25 @@ MI_S32 MI_IPU_IMPL_InitFirmware(MI_IPU_InitFirmware_t *stInitFirmwareAttr)
     return MI_SUCCESS;
 }
 
+static void _MI_IPU_WaitStopped(u32 reg)
+{
+    int i;
+
+    for (i = 0; i < IPU_STOP_TIMEOUT; i++)
+    {
+        if (READ_LONG(IPU_REG(reg)) & 1)
+            return;
+        CamOsMsSleep(1);
+    }
+    CamOsPrintf("ipu does not stop, reset it\n");
+}
+
 static MI_S32 _MI_IPU_Shutdown_RISCV_IPU(void)
 {
     WRITE_LONG(IPU_REG(0x621020), 2);
-    while (!(READ_LONG(IPU_REG(0x621020)) & 1))
-        ;
+    _MI_IPU_WaitStopped(0x621020);
     WRITE_LONG(IPU_REG(0x621120), 2);
-    while (!(READ_LONG(IPU_REG(0x621120)) & 1))
-        ;
+    _MI_IPU_WaitStopped(0x621120);
     WRITE_LONG(IPU_REG(0x420008), 0);
     WRITE_BYTE(CHIP_REG(0x1531, 0x20), 0xff);
     WRITE_BYTE(CHIP_REG(0x1038, 0x50), 1);
@@ -203,7 +215,11 @@ static void pack_rpc_msg(IPU_info_t *info, ccif_message *msg, ccif_context *ctx,
 static int exec_rpc(ccif_context *ctx, ccif_procedure *pcd, int msg_size, void *msg_content, unsigned int *msg_num, ccif_message *msg,
                     unsigned int *rds, int *rd, message_data_type_t type)
 {
-    rpc_client_invoke(ctx, pcd, msg_size, msg_content, type);
+    int ret;
+
+    ret = rpc_client_invoke(ctx, pcd, msg_size, msg_content, type);
+    if (ret)
+        return ret;
 
     return rpc_client_get_response(ctx, pcd, rds, rd);
 }
@@ -637,7 +653,7 @@ MI_S32 MI_IPU_init(void)
 {
     memset(g_channel, 0, sizeof(g_channel));
 
-    CamOsSpinInit(&ccif_irq_lock);
+    CamOsMutexInit(&ccif_send_mutex);
     CamOsTsemInit(&p_ccif_client_dev->tTsemCommon, 0);
 
     device_cnt = 0;
@@ -655,7 +671,7 @@ MI_S32 MI_IPU_deinit(void)
     CamOsMutexDestroy(&device_mutex);
     device_cnt = 0;
     CamOsTsemDeinit(&p_ccif_client_dev->tTsemCommon);
-    memset(&ccif_irq_lock, 0, sizeof(ccif_irq_lock));
+    CamOsMutexDestroy(&ccif_send_mutex);
 
     return MI_SUCCESS;
 }
