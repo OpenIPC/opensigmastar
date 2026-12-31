@@ -4117,10 +4117,18 @@ MI_S32 MI_SYS_IMPL_GetBindbyDest(MI_SYS_ChnPort_t *pstChnInputPort, MI_SYS_ChnPo
 
     DBG_ENTER(4477);
     pstInputPort = _MI_SYS_IMPL_GetInputPortInfo(pstChnInputPort);
-    MI_SYS_BUG_ON(4479, !pstInputPort);
+    if (!pstInputPort)
+    {
+        DBG_ERR(4479, "no such input port\n");
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
 
     pstOutputPort = _MI_SYS_IMPL_GetInputportPeer(pstInputPort);
-    MI_SYS_BUG_ON(4482, !pstOutputPort);
+    if (!pstOutputPort)
+    {
+        DBG_ERR(4482, "the input port is not bound\n");
+        return MI_ERR_SYS_FAILED;
+    }
 
     pstChnOutputPort->eModId = pstOutputPort->pstChnPass->pstDevChn->pstModDev->eModuleId;
     pstChnOutputPort->u32DevId = pstOutputPort->pstChnPass->pstDevChn->pstModDev->u32DevId;
@@ -4224,16 +4232,18 @@ MI_S32 MI_SYS_IMPL_ChnOutputPortGetBuf(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufI
     memcpy(pstBufInfo, &pstBufRef->bufinfo, sizeof(MI_SYS_BufInfo_t));
     DBG_EXIT_OK(4600);
     *BufHandle = (MI_SYS_BUF_HANDLE)pstHandleData;
+    pstHandleData->u32ExtraFlags = u32ExtraFlags;
     CamOsMutexLock(&mi_sys_user_getbuf_info_list_mute);
     CAM_OS_LIST_ADD(&pstHandleData->list, &mi_sys_user_getbuf_info_list);
     CamOsMutexUnlock(&mi_sys_user_getbuf_info_list_mute);
 EXIT:
     pstOutputPort = _MI_SYS_IMPL_GetOutputPortInfo(pstChnPort);
-    MI_SYS_BUG_ON(4612, !pstOutputPort || pstOutputPort->u32MagicNumber!=__MI_SYS_OUTPORT_MAGIC_NUM__);
+    if (!pstOutputPort)
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    MI_SYS_BUG_ON(4612, pstOutputPort->u32MagicNumber!=__MI_SYS_OUTPORT_MAGIC_NUM__);
     pstDevPass = pstOutputPort->pstDevPass;
     MI_SYS_BUG_ON(4614, !pstDevPass || pstDevPass->u32MagicNumber!=__MI_SYS_DEVPASS_MAGIC_NUM__);
     if (!_MI_SYS_IMPL_SelfThreadDrive(pstDevPass) && !CamOsAtomicRead(&pstDevPass->stInferDAGInfo.bindCnt))
-    pstHandleData->u32ExtraFlags = u32ExtraFlags;
         MI_SYS_InferGraph_OnUsrFifoDepthChanged(NULL);
     return ret;
 }
@@ -4319,6 +4329,7 @@ MI_S32 MI_SYS_IMPL_ChnInputPortGetBuf(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufCo
         MI_SYS_InferGraph_OnUsrFifoDepthChanged(NULL);
     DBG_EXIT_OK(4719);
     *BufHandle = (MI_SYS_BUF_HANDLE)pstHandleData;
+    pstHandleData->u32ExtraFlags = u32ExtraFlags;
     CamOsMutexLock(&mi_sys_user_getbuf_info_list_mute);
     CAM_OS_LIST_ADD(&pstHandleData->list, &mi_sys_user_getbuf_info_list);
     CamOsMutexUnlock(&mi_sys_user_getbuf_info_list_mute);
@@ -4330,7 +4341,6 @@ MI_S32 MI_SYS_IMPL_ChnInputPortPutBuf(MI_SYS_BUF_HANDLE BufHandle, MI_SYS_BufInf
 {
     MI_SYS_BufHandleIdrData_t *pstHandleData;
     MI_SYS_InputPort_t *pstInputPort;
-    pstHandleData->u32ExtraFlags = u32ExtraFlags;
     MI_S32 ret = MI_SUCCESS;
 
     DBG_ENTER(4738);
@@ -4672,6 +4682,11 @@ MI_S32 MI_SYS_IMPL_ConfigPrivateMMAPool(MI_SYS_GlobalPrivPoolConfig_t *pstGlobal
             u32PrivateHeapSize = pstGlobalPrivPoolConf->uConfig.stPreChnPortOutputPrivPool.u32PrivateHeapSize;
         DBG_INFO(5114, "eModule = %d u32Devid = %d s32ChnId = %d  u32Port = %d u8MMAHeapName = %s  u32PrivateHeapSize = %d\n",
                  eModule, u32Devid, s32ChnId, u32Port, pu8MMAHeapName, u32PrivateHeapSize);
+        if ((MI_U32)eModule >= E_MI_MODULE_ID_MAX)
+        {
+            DBG_ERR(5114, "no module %d\n", eModule);
+            return MI_ERR_SYS_ILLEGAL_PARAM;
+        }
         if (pstGlobalPrivPoolConf->bCreate && !u32PrivateHeapSize)
             return MI_ERR_SYS_ILLEGAL_PARAM;
         return _MI_SYS_IMPL_ConfigChnPortBufPrivateMMAHeap(eModule, u32Devid, s32ChnId, u32Port, pu8MMAHeapName, u32PrivateHeapSize);
@@ -4684,6 +4699,11 @@ MI_S32 MI_SYS_IMPL_ConfigPrivateMMAPool(MI_SYS_GlobalPrivPoolConfig_t *pstGlobal
 
     DBG_INFO(5126, "eModule = %d u32Devid = %d s32ChnId = %d  u8MMAHeapName = %s  u32PrivateHeapSize = %d\n",
              eModule, u32Devid, s32ChnId, pu8MMAHeapName, u32PrivateHeapSize);
+    if ((MI_U32)eModule >= E_MI_MODULE_ID_MAX)
+    {
+        DBG_ERR(5126, "no module %d\n", eModule);
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
     if (pstGlobalPrivPoolConf->bCreate && !u32PrivateHeapSize)
         return MI_ERR_SYS_ILLEGAL_PARAM;
     return _MI_SYS_IMPL_ConfigDevChnPrivateMMAHeap(eModule, u32Devid, s32ChnId, pu8MMAHeapName, u32PrivateHeapSize);
@@ -4696,6 +4716,12 @@ MI_S32 MI_SYS_IMPL_PrivateDevChnHeapAlloc(MI_ModuleId_e eModule, MI_U32 u32Devid
     MI_BOOL bFind = FALSE;
     MI_S32 ret;
     MI_SYS_DevChnPrivateMMAHeap_t *pstDevChnPriMMAHeap = NULL;
+
+    if ((MI_U32)eModule >= E_MI_MODULE_ID_MAX)
+    {
+        DBG_ERR(5145, "no module %d\n", eModule);
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
 
     CamOsMutexLock(&mi_sys_module_pri_mma_heap_dev_list_mute[eModule]);
     CAM_OS_LIST_FOR_EACH(pos, &mi_sys_module_pri_mma_heap_dev_list[eModule])
@@ -4736,6 +4762,12 @@ MI_S32 MI_SYS_IMPL_PrivateDevChnHeapFree(MI_ModuleId_e eModule, MI_U32 u32Devid,
     struct CamOsListHead_t *pos;
     MI_BOOL bFind = FALSE;
     MI_SYS_DevChnPrivateMMAHeap_t *pstDevChnPriMMAHeap = NULL;
+
+    if ((MI_U32)eModule >= E_MI_MODULE_ID_MAX)
+    {
+        DBG_ERR(5145, "no module %d\n", eModule);
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
 
     CamOsMutexLock(&mi_sys_module_pri_mma_heap_dev_list_mute[eModule]);
     CAM_OS_LIST_FOR_EACH(pos, &mi_sys_module_pri_mma_heap_dev_list[eModule])
@@ -5518,8 +5550,11 @@ MI_S32 MI_SYS_IMPL_GetChnBufInfo(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32Chn
     MI_SYS_BUG_ON(6120, pstModDev->u32DevChnNum > MI_SYS_MAX_DEV_CHN_CNT);
 
     MI_SYS_BUG_ON(6122, pstChnBufInfo == NULL);
-    MI_SYS_BUG_ON(6123, u32ChnId >= pstModDev->u32DevChnNum);
-    MI_SYS_BUG_ON(6124, u32PassId >= pstModDev->u32DevPassNum);
+    if (u32ChnId >= pstModDev->u32DevChnNum || u32PassId >= pstModDev->u32DevPassNum)
+    {
+        DBG_ERR(6123, "no channel %d pass %d\n", u32ChnId, u32PassId);
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
     pstDevChn = &pstModDev->astDevChn[u32ChnId];
     MI_SYS_BUG_ON(6126, !pstDevChn || pstDevChn->u32MagicNumber != __MI_SYS_DEVCHN_MAGIC_NUM__);
 
@@ -5559,7 +5594,11 @@ MI_S32 MI_SYS_IMPL_MmaAlloc(MI_U8 *u8MMAHeapName, MI_U8 *u8BufName, MI_U32 u32bl
     MI_SYS_BufferAllocation_t *tmp;
     MI_SYS_BufConf_t pstBufConfig;
 
-    MI_SYS_BUG_ON(6165, !u32blkSize);
+    if (!u32blkSize)
+    {
+        DBG_ERR(6165, "size 0\n");
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
     MI_SYS_BUG_ON(6166, !phyAddr);
     memset(&pstBufConfig, 0, sizeof(pstBufConfig));
     pstBufConfig.eBufType = E_MI_SYS_BUFDATA_RAW;
@@ -5608,7 +5647,11 @@ MI_S32 MI_SYS_IMPL_MmaFree(MI_PHY phyAddr)
 
     tmp = mi_sys_mma_find_allocation_by_pa(phyAddr);
     if (tmp) {
-        MI_SYS_BUG_ON(6224, CamOsAtomicRead(&tmp->ref_cnt) != 0);
+        if (CamOsAtomicRead(&tmp->ref_cnt) != 0)
+        {
+            DBG_ERR(6224, "phyAddr=0x%llx is a buffer in use\n", phyAddr);
+            return MI_ERR_SYS_ILLEGAL_PARAM;
+        }
         MI_SYS_BUG_ON(6225, tmp->ops.OnRelease == NULL);
         tmp->ops.OnRelease(tmp);
     } else {
@@ -6264,8 +6307,11 @@ MI_S32 MI_SYS_IMPL_MemsetPa(MI_PHY pa, MI_U32 u32Val, MI_U32 u32Lenth)
     int ret;
     MSYS_DMA_FILL stFillConfig;
 
-    MI_SYS_BUG_ON(7440, !pa);
-    MI_SYS_BUG_ON(7441, !u32Lenth);
+    if (!pa || !u32Lenth)
+    {
+        DBG_ERR(7440, "address 0x%llx length 0x%x\n", pa, u32Lenth);
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
 
     memset(&stFillConfig, 0, sizeof(stFillConfig));
     stFillConfig.phyaddr = pa;
@@ -6286,9 +6332,11 @@ MI_S32 MI_SYS_IMPL_MemcpyPa(MI_PHY paDst, MI_PHY paSrc, MI_U32 u32Lenth)
     int ret;
     MSYS_DMA_COPY stCopyConfig;
 
-    MI_SYS_BUG_ON(7462, !paDst);
-    MI_SYS_BUG_ON(7463, !paSrc);
-    MI_SYS_BUG_ON(7464, !u32Lenth);
+    if (!paDst || !paSrc || !u32Lenth)
+    {
+        DBG_ERR(7462, "to 0x%llx from 0x%llx length 0x%x\n", paDst, paSrc, u32Lenth);
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
 
     stCopyConfig.phyaddr_dst = paDst;
     stCopyConfig.phyaddr_src = paSrc;
@@ -6422,8 +6470,11 @@ MI_S32 MI_SYS_IMPL_BufFillPa(MI_SYS_FrameData_t *pstBuf, MI_U32 u32Val, MI_SYS_W
     memset(&stFillConfig, 0, sizeof(stFillConfig));
 
     for (i = 0; i < u8UsedBufCnt; i++) {
-        MI_SYS_BUG_ON(7661, !pstBuf->phyAddr[i]);
-        MI_SYS_BUG_ON(7662, !pstBuf->u32Stride[i]);
+        if (!pstBuf->phyAddr[i] || !pstBuf->u32Stride[i])
+        {
+            DBG_ERR(7661, "plane %d has no address or stride\n", i);
+            return MI_ERR_SYS_ILLEGAL_PARAM;
+        }
 
         stBlitConfig.phyaddr_dst = pstBuf->phyAddr[i] + au32Y[i] * pstBuf->u32Stride[i] + u32DstWidthOffsetBytes[i];
         stBlitConfig.lineofst_dst = pstBuf->u32Stride[i];
@@ -6553,10 +6604,11 @@ MI_S32 MI_SYS_IMPL_BufBlitPa(MI_SYS_FrameData_t *pstDstBuf, MI_SYS_WindowRect_t 
     memset(&stCopyConfig, 0, sizeof(stCopyConfig));
 
     for (i = 0; i < u8UsedBufCnt; i++) {
-        MI_SYS_BUG_ON(7863, !pstDstBuf->phyAddr[i]);
-        MI_SYS_BUG_ON(7864, !pstDstBuf->u32Stride[i]);
-        MI_SYS_BUG_ON(7865, !pstSrcBuf->phyAddr[i]);
-        MI_SYS_BUG_ON(7866, !pstSrcBuf->u32Stride[i]);
+        if (!pstDstBuf->phyAddr[i] || !pstDstBuf->u32Stride[i] || !pstSrcBuf->phyAddr[i] || !pstSrcBuf->u32Stride[i])
+        {
+            DBG_ERR(7863, "plane %d has no address or stride\n", i);
+            return MI_ERR_SYS_ILLEGAL_PARAM;
+        }
 
         stBlitConfig.phyaddr_src = pstSrcBuf->phyAddr[i] + u32SrcWidthOffsetBytes[i] + pstSrcBuf->u32Stride[i] * pstSrcRect->u16Y;
         stBlitConfig.phyaddr_dst = pstDstBuf->phyAddr[i] + u32DstWidthOffsetBytes[i] + pstDstBuf->u32Stride[i] * pstDstRect->u16Y;
@@ -6571,7 +6623,11 @@ MI_S32 MI_SYS_IMPL_BufBlitPa(MI_SYS_FrameData_t *pstDstBuf, MI_SYS_WindowRect_t 
                    stBlitConfig.phyaddr_src, stBlitConfig.phyaddr_dst, stBlitConfig.lineofst_src, stBlitConfig.lineofst_dst,
                    stBlitConfig.width_src, stBlitConfig.width_dst, stBlitConfig.length);
 
-        MI_SYS_BUG_ON(7877, !stBlitConfig.length);
+        if (!stBlitConfig.length)
+        {
+            DBG_ERR(7877, "nothing to copy\n");
+            return MI_ERR_SYS_ILLEGAL_PARAM;
+        }
 
         if (pstSrcBuf->u32Stride[i] == u32SrcWidthDataBytes[i] && pstDstBuf->u32Stride[i] == u32DstWidthDataBytes[i]
             && u32SrcWidthDataBytes[i] == u32DstWidthDataBytes[i]) {
