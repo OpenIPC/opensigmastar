@@ -79,6 +79,8 @@ static MI_S32 MI_IQSERVER_ProcessCmd(MI_IQSERVER_CmdHeader_t CmdHeader, MI_IQSER
     {
         case 1:
         {
+            if (pCmdData->u32ContentSize < 16)
+                break;
             MI_U16 data_type = *(MI_U16 *)(pCmdData->pAddr);
             MI_U32 length = *(MI_U32 *)(pCmdData->pAddr + 4);
             MI_U8 *addr = (pCmdData->pAddr + 16);
@@ -87,6 +89,8 @@ static MI_S32 MI_IQSERVER_ProcessCmd(MI_IQSERVER_CmdHeader_t CmdHeader, MI_IQSER
                 printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 104);
                 printf("data length(%d) is not equal to buff content size(%d)\n", length, pCmdData->u32ContentSize - 16);
                 printf("\033[0m");
+                if (length > pCmdData->u32ContentSize - 16)
+                    break;
             }
             ret = g_CustFunc(data_type, length, addr);
         }
@@ -151,6 +155,9 @@ void thread_cmd_handle(void *arg)
             printf("vpe alloc isp buffer failed:%d\n", ret);
             printf("\033[0m");
         }
+        ISPBuf.u32Size = 51200;
+        if (CmdData.pAddr == NULL || GetBuf.pAddr == NULL || ISPBuf.pAddr == NULL)
+            goto out;
         while (bConnExit == 0)
         {
             ret = mst_Select(&Sock, 1, 1, 1000);
@@ -254,6 +261,7 @@ void thread_cmd_handle(void *arg)
                 }
             }
         }
+out:
         if (CmdData.pAddr != NULL)
         {
             free(CmdData.pAddr);
@@ -285,7 +293,7 @@ static MI_U32 get_server_listen_port(void)
     {
         return port;
     }
-    if (fgets(buf, 256, fd) != 0 && sscanf(buf, "%[^=]=%s\n", section, value) == 2 && strcmp(&section[0], "nListenPort") == 0)
+    if (fgets(buf, 256, fd) != 0 && sscanf(buf, "%63[^=]=%15s\n", section, value) == 2 && strcmp(&section[0], "nListenPort") == 0)
     {
         port = atoi(value);
     }
@@ -298,6 +306,7 @@ void thread_listen_handle(void)
 {
     int ret = -1;
     int hConnSock = -1;
+    static int hWorkSock;
     int hListenSock = -1;
     struct sockaddr_in addr;
 
@@ -340,8 +349,15 @@ void thread_listen_handle(void)
             }
             else
             {
+                /* A connection that is refused later must not change the worker's socket. */
+                hWorkSock = hConnSock;
                 ISThreadRuning = 1;
-                pthread_create(&threadConn, 0, (void * (*)(void *))&thread_cmd_handle, &hConnSock);
+                if (pthread_create(&threadConn, 0, (void * (*)(void *))&thread_cmd_handle, &hWorkSock) != 0)
+                {
+                    mst_Sock_Close(hConnSock);
+                    hConnSock = -1;
+                    ISThreadRuning = 0;
+                }
             }
         }
     }
@@ -447,12 +463,7 @@ MI_U8 getIspUartDebugEnable(void)
     }
     if (fgets(buf, 256, fd) != 0)
     {
-        ret = sscanf(buf, "%[^=]=%s\n", section, value);
-        if (ret != 2)
-        {
-            ret = 0;
-        }
-        else if (strcmp(&section[0], "nIspUartEnable") == 0 && strcmp(&value[0], "1") == 0)
+        if (sscanf(buf, "%63[^=]=%15s\n", section, value) == 2 && strcmp(&section[0], "nIspUartEnable") == 0 && strcmp(&value[0], "1") == 0)
         {
             ret = 1;
         }
@@ -494,6 +505,9 @@ void process_uart_cmd(void *arg)
             printf("vpe alloc isp buffer failed:%d\n", ret);
             printf("\033[0m");
         }
+        ISPBuf.u32Size = 51200;
+        if (CmdData.pAddr == NULL || GetBuf.pAddr == NULL || ISPBuf.pAddr == NULL)
+            goto out;
         while (bUartConnExit == 0)
         {
             ret = mst_UartSelect(ttyfd, 1000);
@@ -588,6 +602,7 @@ void process_uart_cmd(void *arg)
                 }
             }
         }
+out:
         if (CmdData.pAddr != NULL)
         {
             free(CmdData.pAddr);
@@ -664,7 +679,7 @@ void thread_uart_listen_handle(void)
             {
                 continue;
             }
-            if (strcmp(&strStart[0], "iq uart start") != 0)
+            if (memcmp(strStart, "iq uart start", 13) != 0)
             {
                 continue;
             }
@@ -678,8 +693,9 @@ void thread_uart_listen_handle(void)
         }
         else
         {
-            pthread_create(&threadUart, 0, (void * (*)(void *))&process_uart_cmd, &ttyFd);
             ISUartThreadRuning = 1;
+            if (pthread_create(&threadUart, 0, (void * (*)(void *))&process_uart_cmd, &ttyFd) != 0)
+                ISUartThreadRuning = 0;
         }
     }
     mst_UartFdClose(ttyFd);
@@ -698,7 +714,7 @@ MI_S32 MI_IQSERVER_SetCustFunc(MI_S32 (*func)(MI_U16, MI_U32, MI_U8 *))
 
 MI_S32 MI_IQSERVER_SetDataPath(char *path)
 {
-    if (path == NULL)
+    if (path == NULL || strlen(path) + 2 > sizeof(iqserver_data_path))
     {
         return 2;
     }
@@ -724,6 +740,7 @@ MI_S32 MI_IQSERVER_Open(MI_U16 width, MI_U16 height, MI_S32 vpeChn)
     memset(&stSnrPlane0Info, 0, sizeof(MI_SNR_PlaneInfo_t));
     bConnExit = 0;
     bHdlExit = 0;
+    bUartConnExit = 0;
     pthread_create(&threadHdl, 0, (void * (*)(void *))&thread_listen_handle, 0);
     pthread_setname_np(threadHdl, "IQSERVER_LISTEN");
     if (getIspUartDebugEnable() != 0)
