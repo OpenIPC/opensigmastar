@@ -1,0 +1,122 @@
+#define MI_MODULE_NAME "divp"
+
+#include "mi_common_datatype.h"
+#include "mi_sys_datatype.h"
+#include "mi_divp_datatype.h"
+#include "mi_divp.h"
+#include "mi_syscall.h"
+#include "divp_ioctl.h"
+
+MI_MODULE_DEFINE()
+
+MI_S32 MI_DIVP_CreateChn(MI_DIVP_CHN DivpChn, MI_DIVP_ChnAttr_t *pstAttr)
+{
+    MI_S32 s32Ret = 31;
+    MI_DIVP_ChnAttrParams_t stCreateChn;
+
+    memset(&stCreateChn, 0, sizeof(MI_DIVP_ChnAttrParams_t));
+    stCreateChn.DivpChn = DivpChn;
+    memcpy(&stCreateChn.stChnAttr, pstAttr, sizeof(MI_DIVP_ChnAttr_t));
+    s32Ret = MI_SYSCALL(MI_DIVP_CREATE_CHN, &stCreateChn);
+    return s32Ret;
+}
+
+MI_S32 MI_DIVP_DestroyChn(MI_DIVP_CHN DivpChn)
+{
+    MI_S32 s32Ret = 31;
+
+    s32Ret = MI_SYSCALL(MI_DIVP_DESTROY_CHN, &DivpChn);
+    return s32Ret;
+}
+
+MI_S32 MI_DIVP_SetChnAttr(MI_DIVP_CHN DivpChn, MI_DIVP_ChnAttr_t *pstAttr)
+{
+    MI_S32 s32Ret = 31;
+    MI_DIVP_ChnAttrParams_t stSetChnAttr;
+
+    memset(&stSetChnAttr, 0, sizeof(MI_DIVP_ChnAttrParams_t));
+    stSetChnAttr.DivpChn = DivpChn;
+    memcpy(&stSetChnAttr.stChnAttr, pstAttr, sizeof(MI_DIVP_ChnAttr_t));
+    s32Ret = MI_SYSCALL(MI_DIVP_SET_CHN_ATTR, &stSetChnAttr);
+    return s32Ret;
+}
+
+MI_S32 MI_DIVP_GetChnAttr(MI_DIVP_CHN DivpChn, MI_DIVP_ChnAttr_t *pstAttr)
+{
+    MI_S32 s32Ret = 31;
+    MI_DIVP_ChnAttrParams_t stGetChnStat;
+
+    memset(&stGetChnStat, 0, sizeof(MI_DIVP_ChnAttrParams_t));
+    stGetChnStat.DivpChn = DivpChn;
+    s32Ret = MI_SYSCALL(MI_DIVP_GET_CHN_ATTR, &stGetChnStat);
+    if (s32Ret == MI_SUCCESS)
+    {
+        memcpy(pstAttr, &stGetChnStat.stChnAttr, sizeof(MI_DIVP_ChnAttr_t));
+    }
+    return s32Ret;
+}
+
+MI_S32 MI_DIVP_StartChn(MI_DIVP_CHN DivpChn)
+{
+    MI_S32 s32Ret = 31;
+
+    s32Ret = MI_SYSCALL(MI_DIVP_START_CHN, &DivpChn);
+    return s32Ret;
+}
+
+MI_S32 MI_DIVP_StopChn(MI_DIVP_CHN DivpChn)
+{
+    MI_S32 s32Ret = 31;
+
+    s32Ret = MI_SYSCALL(MI_DIVP_STOP_CHN, &DivpChn);
+    return s32Ret;
+}
+
+MI_S32 MI_DIVP_SetOutputPortAttr(MI_DIVP_CHN DivpChn, MI_DIVP_OutputPortAttr_t *pstOutputPortAttr)
+{
+    MI_S32 s32Ret = 31;
+    MI_DIVP_OutputPortAttrParams_t stSetOutputPortAttr;
+
+    memset(&stSetOutputPortAttr, 0, sizeof(MI_DIVP_OutputPortAttrParams_t));
+    stSetOutputPortAttr.DivpChn = DivpChn;
+    memcpy(&stSetOutputPortAttr.stOutputPortAttr, pstOutputPortAttr, sizeof(MI_DIVP_OutputPortAttr_t));
+    s32Ret = MI_SYSCALL(MI_DIVP_SET_OUTPUT_PORT_ATTR, &stSetOutputPortAttr);
+    return s32Ret;
+}
+
+MI_S32 MI_DIVP_GetOutputPortAttr(MI_DIVP_CHN DivpChn, MI_DIVP_OutputPortAttr_t *pstOutputPortAttr)
+{
+    MI_S32 s32Ret = 31;
+    MI_DIVP_OutputPortAttrParams_t stGetOutputPortAttr;
+
+    memset(&stGetOutputPortAttr, 0, sizeof(MI_DIVP_OutputPortAttrParams_t));
+    stGetOutputPortAttr.DivpChn = DivpChn;
+    s32Ret = MI_SYSCALL(MI_DIVP_GET_OUTPUT_PORT_ATTR, &stGetOutputPortAttr);
+    if (s32Ret == MI_SUCCESS)
+    {
+        memcpy(pstOutputPortAttr, &stGetOutputPortAttr.stOutputPortAttr, sizeof(MI_DIVP_OutputPortAttr_t));
+    }
+    return s32Ret;
+}
+
+MI_S32 MI_DIVP_RefreshChn(MI_DIVP_CHN DivpChn)
+{
+    MI_S32 s32Ret = 31;
+
+    s32Ret = MI_SYSCALL(MI_DIVP_REFRESH_CHN, &DivpChn);
+    return s32Ret;
+}
+
+MI_S32 MI_DIVP_StretchBuf(MI_DIVP_DirectBuf_t *pstSrcBuf, MI_SYS_WindowRect_t *pstSrcCrop,
+                          MI_DIVP_DirectBuf_t *pstDstBuf)
+{
+    MI_S32 s32Ret = 31;
+    MI_DIVP_DirectBufParams_t stDirectBufParams;
+
+    memset(&stDirectBufParams, 0, sizeof(MI_DIVP_DirectBufParams_t));
+    memcpy(&stDirectBufParams.stSrcBuf, pstSrcBuf, sizeof(MI_DIVP_DirectBuf_t));
+    memcpy(&stDirectBufParams.stDstBuf, pstDstBuf, sizeof(MI_DIVP_DirectBuf_t));
+    memcpy(&stDirectBufParams.stSrcCrop, pstSrcCrop, sizeof(MI_SYS_WindowRect_t));
+    s32Ret = MI_SYSCALL(MI_DIVP_STRETCH_BUF, &stDirectBufParams);
+    return s32Ret;
+}
