@@ -227,7 +227,10 @@ static MI_U32 MI_Moduledev_RegisterDev(void)
 
     gGfxDevHdl = mi_sys_RegisterDev(&stModInfo, NULL, &pstModuleProcfsOps, MI_COMMON_RealGetSelfDir(MI_DEVICE_GetSelfDir()));
     if (!gGfxDevHdl)
+    {
         DBG_EXIT_ERR(251, "mi_sys_RegisterDev error.\n");
+        return E_MI_ERR_FAILED;
+    }
     DBG_INFO(253, "gGfxDevHdl = %p.\n", gGfxDevHdl);
     mi_sys_RegistCommand((MI_U8 *)"getcap", 0, _MI_GFX_IMPL_GetCapability, gGfxDevHdl);
 

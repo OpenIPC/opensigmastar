@@ -48,6 +48,9 @@ Worth fixing:
   functions given to mi_sys stayed behind. Loading the module again, or reading
   `/proc/interrupts`, stopped the kernel. **Fixed**: all is given back, however
   often the module is still open.
+- `mi_gfx_impl.c`, `MI_Moduledev_RegisterDev`: when mi_sys had no memory for the
+  device, the proc command was given to a device that did not exist: `BUG`.
+  **Fixed**: the module works without its proc entry until it is loaded again.
 
 Harmless in practice, kept unless marked:
 
