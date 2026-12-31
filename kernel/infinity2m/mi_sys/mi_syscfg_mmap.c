@@ -45,14 +45,15 @@ MODULE_PARM_DESC(cmdQBufSize, "set KBytes size of mma buf:\"CmdQ-Buffer\"");
 static MI_S32 MI_SYSCFG_SetMmap(const char *buf, MI_U64 off, MI_S32 v)
 {
     char name[32];
-    MI_U32 u32[8];
+    MI_U32 u32[8] = {0};
 
     if (off >= _stMemoryInfo.u32MmapItemsNum)
     {
         printk("in %s:%d  \n", __FUNCTION__, 76);
         return -ENOKEY;
     }
-    sscanf(buf, "%s%u%u%u%u%u%u%u%u", name, &u32[0], &u32[1], &u32[2], &u32[3], &u32[4], &u32[5], &u32[6], &u32[7]);
+    if (sscanf(buf, "%31s%u%u%u%u%u%u%u%u", name, &u32[0], &u32[1], &u32[2], &u32[3], &u32[4], &u32[5], &u32[6], &u32[7]) < 1)
+        return -EINVAL;
     _stMmapInfo[off].name = kstrdup(name, GFP_KERNEL);
     _stMmapInfo[off].mmapInfo.u8Gid = u32[0];
     _stMmapInfo[off].mmapInfo.u32Addr = u32[1];
@@ -72,7 +73,7 @@ static MI_S32 MI_SYSCFG_ShowMmap(char *buf, MI_U64 off, MI_S32 v)
         printk("in %s:%d\n", __FUNCTION__, 97);
         return -ENOKEY;
     }
-    sprintf(buf, "%s:GID=%d,Addr=0x%x,Size=0x%x,Layer=%d,Align=0x%x,MemoryType=0x%x,MiuNo=%d,CMAID=%d\n",
+    snprintf(buf, v, "%s:GID=%d,Addr=0x%x,Size=0x%x,Layer=%d,Align=0x%x,MemoryType=0x%x,MiuNo=%d,CMAID=%d\n",
             _stMmapInfo[off].name, _stMmapInfo[off].mmapInfo.u8Gid, _stMmapInfo[off].mmapInfo.u32Addr,
             _stMmapInfo[off].mmapInfo.u32Size, _stMmapInfo[off].mmapInfo.u8Layer, _stMmapInfo[off].mmapInfo.u32Align,
             _stMmapInfo[off].mmapInfo.u32MemoryType, _stMmapInfo[off].mmapInfo.u8MiuNo, _stMmapInfo[off].mmapInfo.u8CMAHid);
@@ -81,26 +82,27 @@ static MI_S32 MI_SYSCFG_ShowMmap(char *buf, MI_U64 off, MI_S32 v)
 
 static MI_S32 MI_SYSCFG_SetMemory(MI_SYS_DEBUG_HANDLE_t handle, const char **args, MI_S32 count)
 {
+    MI_U32 u32[7];
+    int i;
+
     if (count != 7)
         return -EINVAL;
-    {
-        MI_U32 u32;
 
-        kstrtou32(args[0], 0, &u32);
-        _stMemoryInfo.u32TotalSize = u32;
-        kstrtou32(args[1], 0, &u32);
-        _stMemoryInfo.u32Miu0Size = u32;
-        kstrtou32(args[2], 0, &u32);
-        _stMemoryInfo.u32Miu1Size = u32;
-        kstrtou32(args[3], 0, &u32);
-        _stMemoryInfo.u32MiuBoundary = u32;
-        kstrtou32(args[4], 0, &u32);
-        _stMemoryInfo.u32MmapItemsNum = u32;
-        kstrtou32(args[5], 0, &u32);
-        _stMemoryInfo.bIs4kAlign = u32;
-        kstrtou32(args[6], 0, &u32);
-        _stMemoryInfo.bMiu1Enable = u32;
+    for (i = 0; i < 7; i++)
+    {
+        if (kstrtou32(args[i], 0, &u32[i]))
+            return -EINVAL;
     }
+    if (u32[4] > MI_SYSCFG_MMAP_ITEM_MAX)
+        return -EINVAL;
+
+    _stMemoryInfo.u32TotalSize = u32[0];
+    _stMemoryInfo.u32Miu0Size = u32[1];
+    _stMemoryInfo.u32Miu1Size = u32[2];
+    _stMemoryInfo.u32MiuBoundary = u32[3];
+    _stMemoryInfo.u32MmapItemsNum = u32[4];
+    _stMemoryInfo.bIs4kAlign = u32[5];
+    _stMemoryInfo.bMiu1Enable = u32[6];
     return count;
 }
 
@@ -148,7 +150,7 @@ MI_BOOL MI_SYSCFG_GetMmapInfo(const char *name, const MI_SYSCFG_MmapInfo_t **pps
 
     for (i = 0; i < _stMemoryInfo.u32MmapItemsNum; i++)
     {
-        if (!strcmp(name, _stMmapInfo[i].name))
+        if (_stMmapInfo[i].name && !strcmp(name, _stMmapInfo[i].name))
         {
             *ppstMmap = &_stMmapInfo[i].mmapInfo;
             return TRUE;
@@ -171,9 +173,10 @@ EXPORT_SYMBOL(MI_SYSCFG_GetMemoryInfo);
 
 void MI_SYSCFG_SetupMmapLoader(void)
 {
-    char strPath[50] = {0};
-    char argv1[50] = {0};
-    char argv2[50] = {0};
+    const char *dir = strcmp(default_config_path, "ABABABABABABABABABAB") ? default_config_path : "/config";
+    char strPath[128];
+    char argv1[128];
+    char argv2[128];
     char *argv[] = {argv1, argv2, NULL};
     static char *envp[] = {"HOME=/", "TERM=linux", "PATH=/sbin:/usr/sbin:/bin:/usr/bin", "LD_LIBRARY_PATH=/lib", NULL};
 
@@ -181,15 +184,9 @@ void MI_SYSCFG_SetupMmapLoader(void)
                                 (MI_S32 (*)(char *, MI_U64, size_t))MI_SYSCFG_ShowMmap);
     MI_COMMON_SetupDebugFile("memory_info", MI_SYSCFG_SetMemory, MI_SYSCFG_ShowMemory);
 
-    if (strcmp(default_config_path, "ABABABABABABABABABAB"))
-        memcpy(strPath, default_config_path, strlen(default_config_path) + 1);
-    else
-        memcpy(strPath, "/config", strlen("/config") + 1);
-    memcpy(argv1, strPath, strlen(strPath) + 1);
-    memcpy(argv2, strPath, strlen(strPath) + 1);
-    strcat(strPath, "/config_tool");
-    strcat(argv1, "/load_mmap");
-    strcat(argv2, "/mmap.ini");
+    snprintf(strPath, sizeof(strPath), "%s/config_tool", dir);
+    snprintf(argv1, sizeof(argv1), "%s/load_mmap", dir);
+    snprintf(argv2, sizeof(argv2), "%s/mmap.ini", dir);
 
     printk("MI_SYSCFG_SetupMmapLoader default_config_path:%s, argv1:%s,argv2:%s\n", strPath, argv1, argv2);
     call_usermodehelper(strPath, argv, envp, UMH_WAIT_PROC);

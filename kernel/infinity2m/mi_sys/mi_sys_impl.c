@@ -3401,7 +3401,7 @@ static MI_S32 parse_miuprotect_file(void)
     char *ps8After = NULL;
     char *pMiuProtect = NULL;
     char *pNext;
-    char strPathDef[50] = {0};
+    char strPathDef[128];
 
     pMiuProtect = CamOsMemAlloc(100);
     if (pMiuProtect == NULL)
@@ -3411,11 +3411,8 @@ static MI_S32 parse_miuprotect_file(void)
     }
     memset(pMiuProtect, 0, 100);
 
-    if (strcmp(default_config_path, "ABABABABABABABABABAB"))
-        memcpy(strPathDef, default_config_path, strlen(default_config_path) + 1);
-    else
-        strncpy(strPathDef, "/config/", strlen("/config/"));
-    strcat(strPathDef, "miuprotect.txt");
+    snprintf(strPathDef, sizeof(strPathDef), "%smiuprotect.txt",
+             strcmp(default_config_path, "ABABABABABABABABABAB") ? default_config_path : "/config/");
 
     filp = filp_open(strPathDef, O_RDONLY, 0644);
     if (IS_ERR_OR_NULL(filp))

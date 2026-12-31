@@ -50,11 +50,11 @@ PanelInfo_t *MI_SYSCFG_GetPanelInfo(EN_DISPLAYTIMING_RES_TYPE eTiming, MI_BOOL b
 {
     MI_U8 u8Count;
 
-    for (u8Count = 0; u8Count < _stConfig.m_PanelConf.nSize; u8Count++)
+    for (u8Count = 0; u8Count < _stConfig.m_PanelConf.nSize && u8Count < ARRAY_SIZE(_stConfig.m_pPanelInfo); u8Count++)
     {
         if (_stConfig.m_pPanelInfo[u8Count].eTiming == eTiming)
         {
-            CamOsPrintf("[%s %d] eTiming = %d, hdmiTx = %d [%s]\n", __FUNCTION__, 41, eTiming,
+            CamOsPrintf("[%s %d] eTiming = %d, hdmiTx = %d [%.128s]\n", __FUNCTION__, 41, eTiming,
                         _stConfig.m_pPanelInfo[u8Count].bHdmiTx == TRUE, _stConfig.m_pPanelInfo[u8Count].PanelAttr.pPanelName);
             return &_stConfig.m_pPanelInfo[u8Count];
         }
@@ -67,12 +67,17 @@ EXPORT_SYMBOL(MI_SYSCFG_GetPanelInfo);
 
 static MI_S32 MI_SYSCFG_ConfigGet(char *buf, MI_U64 off, MI_S32 v)
 {
+    if (off >= sizeof(_stConfig))
+        return 0;
+    v = min_t(size_t, v, sizeof(_stConfig) - (size_t)off);
     memcpy(buf, (char *)&_stConfig + off, v);
     return v;
 }
 
 static MI_S32 MI_SYSCFG_ConfigSet(const char *buf, MI_U64 off, MI_S32 v)
 {
+    if (off >= sizeof(_stConfig) || v > sizeof(_stConfig) - (size_t)off)
+        return -EINVAL;
     memcpy((char *)&_stConfig + off, buf, v);
     return v;
 }
@@ -98,7 +103,7 @@ static MI_S32 MI_SYSCFG_PQConfigSet(const char *buf, MI_U64 off, MI_S32 v)
 
 static MI_S32 MI_SYSCFG_PQNoiseTableGet(char *buf, MI_U64 off, MI_S32 v)
 {
-    if (v != _stPQConfig.m_u8tDynamicNRTbl_Noise_rows * _stPQConfig.m_u8tDynamicNRTbl_Noise_cols)
+    if (v != _stPQConfig.m_u8tDynamicNRTbl_Noise_rows * _stPQConfig.m_u8tDynamicNRTbl_Noise_cols || v > ksize(_stPQConfig.m_pu8tDynamicNRTbl_Noise))
         return -EINVAL;
     memcpy(buf, _stPQConfig.m_pu8tDynamicNRTbl_Noise, v);
     return v;
@@ -115,7 +120,7 @@ static MI_S32 MI_SYSCFG_PQNoiseTableSet(const char *buf, MI_U64 off, MI_S32 v)
 
 static MI_S32 MI_SYSCFG_PQMotionTableGet(char *buf, MI_U64 off, MI_S32 v)
 {
-    if (v != _stPQConfig.m_u8tDynamicNRTbl_Motion_rows * _stPQConfig.m_u8tDynamicNRTbl_Motion_cols)
+    if (v != _stPQConfig.m_u8tDynamicNRTbl_Motion_rows * _stPQConfig.m_u8tDynamicNRTbl_Motion_cols || v > ksize(_stPQConfig.m_pu8tDynamicNRTbl_Motion))
         return -EINVAL;
     memcpy(buf, _stPQConfig.m_pu8tDynamicNRTbl_Motion, v);
     return v;
@@ -132,7 +137,7 @@ static MI_S32 MI_SYSCFG_PQMotionTableSet(const char *buf, MI_U64 off, MI_S32 v)
 
 static MI_S32 MI_SYSCFG_PQMotionHdmiDtvTableGet(char *buf, MI_U64 off, MI_S32 v)
 {
-    if (v != _stPQConfig.m_u8tDynamicNRTbl_Motion_HDMI_DTV_rows * _stPQConfig.m_u8tDynamicNRTbl_Motion_HDMI_DTV_cols)
+    if (v != _stPQConfig.m_u8tDynamicNRTbl_Motion_HDMI_DTV_rows * _stPQConfig.m_u8tDynamicNRTbl_Motion_HDMI_DTV_cols || v > ksize(_stPQConfig.m_pu8tDynamicNRTbl_Motion_HDMI_DTV))
         return -EINVAL;
     memcpy(buf, _stPQConfig.m_pu8tDynamicNRTbl_Motion_HDMI_DTV, v);
     return v;
@@ -149,7 +154,7 @@ static MI_S32 MI_SYSCFG_PQMotionHdmiDtvTableSet(const char *buf, MI_U64 off, MI_
 
 static MI_S32 MI_SYSCFG_PQMotionCompPcTableGet(char *buf, MI_U64 off, MI_S32 v)
 {
-    if (v != _stPQConfig.m_u8tDynamicNRTbl_Motion_COMP_PC_rows * _stPQConfig.m_u8tDynamicNRTbl_Motion_COMP_PC_cols)
+    if (v != _stPQConfig.m_u8tDynamicNRTbl_Motion_COMP_PC_rows * _stPQConfig.m_u8tDynamicNRTbl_Motion_COMP_PC_cols || v > ksize(_stPQConfig.m_pu8tDynamicNRTbl_Motion_COMP_PC))
         return -EINVAL;
     memcpy(buf, _stPQConfig.m_pu8tDynamicNRTbl_Motion_COMP_PC, v);
     return v;
@@ -166,7 +171,7 @@ static MI_S32 MI_SYSCFG_PQMotionCompPcTableSet(const char *buf, MI_U64 off, MI_S
 
 static MI_S32 MI_SYSCFG_PQMiscTableGet(char *buf, MI_U64 off, MI_S32 v)
 {
-    if (v != _stPQConfig.m_u8tDynamicNR_MISC_Noise_rows * _stPQConfig.m_u8tDynamicNR_MISC_Noise_cols)
+    if (v != _stPQConfig.m_u8tDynamicNR_MISC_Noise_rows * _stPQConfig.m_u8tDynamicNR_MISC_Noise_cols || v > ksize(_stPQConfig.tDynamicNR_MISC_Noise))
         return -EINVAL;
     memcpy(buf, _stPQConfig.tDynamicNR_MISC_Noise, v);
     return v;
@@ -183,7 +188,7 @@ static MI_S32 MI_SYSCFG_PQMiscTableSet(const char *buf, MI_U64 off, MI_S32 v)
 
 static MI_S32 MI_SYSCFG_PQMiscLumaTableGet(char *buf, MI_U64 off, MI_S32 v)
 {
-    if (v != _stPQConfig.m_u8tDynamicNRTbl_MISC_Luma_rows * _stPQConfig.m_u8tDynamicNRTbl_MISC_Luma_cols)
+    if (v != _stPQConfig.m_u8tDynamicNRTbl_MISC_Luma_rows * _stPQConfig.m_u8tDynamicNRTbl_MISC_Luma_cols || v > ksize(_stPQConfig.tDynamicNRTbl_MISC_Luma))
         return -EINVAL;
     memcpy(buf, _stPQConfig.tDynamicNRTbl_MISC_Luma, v);
     return v;
@@ -200,7 +205,7 @@ static MI_S32 MI_SYSCFG_PQMiscLumaTableSet(const char *buf, MI_U64 off, MI_S32 v
 
 static MI_S32 MI_SYSCFG_PQMiscParamTableGet(char *buf, MI_U64 off, MI_S32 v)
 {
-    if (v != _stPQConfig.m_u8tDynamicNRTbl_MISC_Param_rows * _stPQConfig.m_u8tDynamicNRTbl_MISC_Param_cols)
+    if (v != _stPQConfig.m_u8tDynamicNRTbl_MISC_Param_rows * _stPQConfig.m_u8tDynamicNRTbl_MISC_Param_cols || v > ksize(_stPQConfig.tDynamicNRTbl_MISC_Param))
         return -EINVAL;
     memcpy(buf, _stPQConfig.tDynamicNRTbl_MISC_Param, v);
     return v;
@@ -219,8 +224,9 @@ void MI_SYSCFG_SetupIniLoader(void)
 {
     char *argv[2] = {NULL};
     char *envp[1] = {NULL};
-    char argv0[50] = {0};
-    char strPath[50] = {0};
+    const char *dir = strcmp(default_config_path, "ABABABABABABABABABAB") ? default_config_path : "/config";
+    char argv0[128];
+    char strPath[128];
 
     argv[0] = argv0;
     MI_COMMON_SetupDebugRawFile("config_info", (MI_SYSCFG_RawWrite_fn)MI_SYSCFG_ConfigSet, (MI_SYSCFG_RawRead_fn)MI_SYSCFG_ConfigGet);
@@ -233,13 +239,8 @@ void MI_SYSCFG_SetupIniLoader(void)
     MI_COMMON_SetupDebugRawFile("misc_luma_table", (MI_SYSCFG_RawWrite_fn)MI_SYSCFG_PQMiscLumaTableSet, (MI_SYSCFG_RawRead_fn)MI_SYSCFG_PQMiscLumaTableGet);
     MI_COMMON_SetupDebugRawFile("misc_param_table", (MI_SYSCFG_RawWrite_fn)MI_SYSCFG_PQMiscParamTableSet, (MI_SYSCFG_RawRead_fn)MI_SYSCFG_PQMiscParamTableGet);
 
-    if (strcmp(default_config_path, "ABABABABABABABABABAB"))
-        memcpy(strPath, default_config_path, strlen(default_config_path) + 1);
-    else
-        memcpy(strPath, "/config", strlen("/config") + 1);
-    memcpy(argv0, strPath, strlen(strPath) + 1);
-    strcat(argv0, "/load_config");
-    strcat(strPath, "/config_tool");
+    snprintf(argv0, sizeof(argv0), "%s/load_config", dir);
+    snprintf(strPath, sizeof(strPath), "%s/config_tool", dir);
 
     printk("config...... strPath:%s, argv0:%s\n", strPath, argv[0]);
     call_usermodehelper(strPath, argv, envp, UMH_WAIT_PROC);
