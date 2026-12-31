@@ -2,6 +2,7 @@
 #include <linux/mman.h>
 #include <linux/delay.h>
 #include <linux/module.h>
+#include <linux/rwsem.h>
 #include <linux/moduleparam.h>
 #include <linux/kernel.h>
 #include <linux/slab.h>
@@ -401,6 +402,8 @@ struct CamOsListHead_t mi_sys_global_dev_list;
 CamOsTsem_t mi_sys_global_dev_list_semlock;
 
 mi_sys_ModuleDevGfxOps_t mi_sys_gfx_ops;
+DECLARE_RWSEM(mi_sys_gfx_rwsem);  /* mi_gfx stays while one of its functions is used */
+MI_BOOL mi_sys_gfx_opened;
 static MI_U64 g_pts_base;
 static MI_U64 g_pts_base_mono_us;
 
@@ -6815,7 +6818,10 @@ MI_SYS_BufferAllocation_t *MI_SYS_IMPL_AllocMMALowLevelBufAllocation(MI_SYS_DRV_
 MI_U32 MI_SYS_IMPL_Gfx_Ops_Callback(mi_sys_ModuleDevGfxOps_t *ops)
 {
     MI_SYS_BUG_ON(8249, !ops);
+    down_write(&mi_sys_gfx_rwsem);
     memcpy(&mi_sys_gfx_ops, ops, sizeof(mi_sys_gfx_ops));
+    mi_sys_gfx_opened = FALSE;
+    up_write(&mi_sys_gfx_rwsem);
     return 0;
 }
 
