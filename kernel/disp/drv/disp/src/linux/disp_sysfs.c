@@ -272,8 +272,8 @@ int DispPtGenShow(char *DstBuf)
 void DispClkStore(DrvDispOsStrConfig_t *pstStringCfg)
 {
     int ret, idx;
-    bool Enable = 0;
-    u32 ClkRate = 0;
+    long Enable = 0;
+    long ClkRate = 0;
     void *pDevInst = NULL;
     char *ClkName = NULL;
     bool abClkEn[HAL_DISP_CLK_NUM] = HAL_DISP_CLK_ON_SETTING;
@@ -290,7 +290,7 @@ void DispClkStore(DrvDispOsStrConfig_t *pstStringCfg)
     if(pstStringCfg->argc == HAL_DISP_CLK_NUM + 2)
     {
         ClkName = pstStringCfg->argv[0];
-        ret = kstrtol(pstStringCfg->argv[1], 10, (long *)&Enable);
+        ret = kstrtol(pstStringCfg->argv[1], 10, &Enable);
         for(i=0; i<HAL_DISP_CLK_NUM; i++)
         {
             ret = kstrtol(pstStringCfg->argv[i+2], 10, (long *)&au32ClkRate[i]);
@@ -299,8 +299,8 @@ void DispClkStore(DrvDispOsStrConfig_t *pstStringCfg)
     else if(pstStringCfg->argc == 3)
     {
         ClkName = pstStringCfg->argv[0];
-        ret = kstrtol(pstStringCfg->argv[1], 10, (long *)&Enable);
-        ret = kstrtol(pstStringCfg->argv[2], 10, (long *)&ClkRate);
+        ret = kstrtol(pstStringCfg->argv[1], 10, &Enable);
+        ret = kstrtol(pstStringCfg->argv[2], 10, &ClkRate);
     }
     else
     {
@@ -350,11 +350,11 @@ void DispClkStore(DrvDispOsStrConfig_t *pstStringCfg)
 
         }
 
-        for(idx =0; idx < HAL_DISP_CLK_NUM; i++)
+        for(idx =0; idx < HAL_DISP_CLK_NUM; idx++)
         {
-            if(strcmp(ClkName, au8ClkName[i]) == 0)
+            if(strcmp(ClkName, au8ClkName[idx]) == 0)
             {
-                abClkEn[idx] = Enable,
+                abClkEn[idx] = Enable ? 1 : 0;
                 au32ClkRate[idx] = ClkRate;
                 if(DrvDispIfSetClk(pDevInst, abClkEn, au32ClkRate, HAL_DISP_CLK_NUM) == 0)
                 {
