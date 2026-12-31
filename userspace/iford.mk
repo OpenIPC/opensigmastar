@@ -54,7 +54,8 @@ IFORD_WITHOUT_libmi_ive := ive_check.c ive_device.c ive_memory.c mve_engine.c op
 IFORD_LIBS_libmi_ive := -lm
 IFORD_CFLAGS_libfbc_decode := -DINI_BUFFERSIZE=4096
 IFORD_SRCS_libmi_fb := $(CURDIR)/../kernel/ifliegen/interface/src/fb/fb_api.c
-IFORD_CFLAGS_libmi_iqserver := -include $(IFORD_INC)/mi_sys.h -DIQSERVER_VENC_CHN_NUM=8
+IFORD_CFLAGS_libmi_iqserver := -include $(IFORD_INC)/mi_sys.h -DIQSERVER_VENC_CHN_NUM=8 \
+	-fmacro-prefix-map=$(IFORD)/libmi_iqserver/../../infinity6c/libmi_iqserver/=
 # These files include the shared files of the same name
 $(OUT)/libmi_iqserver.so: $(addprefix $(IFORD_BASE)/libmi_iqserver/iqserver_,api.c common.c iq.c net_fun.c)
 IFORD_CFLAGS_libmi_isp := -I$(IFORD)/libcam_fs_wrapper $(IFORD_DIRS:%=-I%/libcus3a) \
@@ -84,9 +85,9 @@ IFORD_CFLAGS_libAPC_LINUX += -DAGC_SHORT_START
 IFORD_CFLAGS_libEQ_LINUX += -I$(IFORD_BASE)/libAPC_LINUX -DEQ_VERSION=\"2024.0329.0000\"
 IFORD_SRCS_libEQ_LINUX += $(addprefix $(IFORD_BASE)/libAPC_LINUX/eq_,api.c filter.c stream.c tables.c)
 
-IFORD_FLAGS = $(IFORD_CFLAGS) $(iford_inc) $(IFORD_CFLAGS_$(1)) $(IFORD_DIRS:%=-I%/include) -I$(IFORD_INC) -I$(IFORD_INC)/isp \
-	-I$(IFORD_INC)/isp/iford -I$(IFORD_INC)/ipu/iford $(patsubst %,-I%/src/$(patsubst libmi_%,%,$(1)),$(iford_interface)) \
-	$(foreach d,$(call iford_dirs,$(1)),-fmacro-prefix-map=$(d)/$(1)/=)
+IFORD_FLAGS = $(IFORD_CFLAGS) $(iford_inc) $(foreach d,$(call iford_dirs,$(1)),-fmacro-prefix-map=$(d)/$(1)/=) $(IFORD_CFLAGS_$(1)) \
+	$(IFORD_DIRS:%=-I%/include) -I$(IFORD_INC) -I$(IFORD_INC)/isp -I$(IFORD_INC)/isp/iford -I$(IFORD_INC)/ipu/iford \
+	$(patsubst %,-I%/src/$(patsubst libmi_%,%,$(1)),$(iford_interface))
 
 define iford_lib
 $(1): $(OUT)/$(1).so
