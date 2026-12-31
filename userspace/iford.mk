@@ -16,7 +16,7 @@ iford_interface = $(if $(filter $(1),$(IFORD_IFLIEGEN)),$(CURDIR)/../kernel/ifli
 
 IFORD_AUDIO := $(patsubst %,lib%_LINUX,AEC AED AGC ANR APC EQ SRC BF_2MIC BF_4MIC SSL_2MIC SSL_4MIC VAD MIX)
 IFORD_VISION := libMD_LINUX libOD_LINUX libVG_LINUX
-IFORD_ALGO := $(addprefix libsstaralgo_,cls ovseg)
+IFORD_ALGO := $(addprefix libsstaralgo_,cls ovseg hseg)
 IFORD_LIBS := $(sort $(addprefix libmi_,common sys sensor vif isp scl rgn venc ai ao shadow ipu ive iqserver disp fb vdisp vdf ldc dummy) \
 	libcus3a libispalgo libfbc_decode libcam_os_wrapper libcam_fs_wrapper $(IFORD_AUDIO) $(IFORD_VISION) libSED_LINUX libg711 libg726 libss_mbx $(IFORD_ALGO))
 
@@ -42,6 +42,7 @@ $(call iford_needs,$(filter-out libmi_sys libmi_common,$(filter libmi_% libcus3a
 $(call iford_needs,libOD_LINUX libVG_LINUX,libmi_ive)
 $(call iford_needs,libSED_LINUX,libmi_sys libmi_ipu)
 $(call iford_needs,$(IFORD_ALGO),libmi_ipu)
+$(call iford_needs,libsstaralgo_hseg,libmi_sys libmi_ive)
 $(call iford_needs,$(call iford_uses,'MI_COMMON_\|mi_print.h\|mi_syscall.h',libmi_common),libmi_common)
 $(call iford_needs,$(call iford_uses,'CamOs[A-Z]\|mi_syscall.h',libcam_os_wrapper),libcam_os_wrapper)
 $(call iford_needs,libmi_ipu libmi_isp,libcam_fs_wrapper)
@@ -79,6 +80,7 @@ $(foreach l,$(IFORD_VISION),$(eval IFORD_CFLAGS_$(l) += -I$(IFORD)/libmi_ive))
 IFORD_CFLAGS_libSED_LINUX := -O3 -ffp-contract=off
 IFORD_LIBS_libSED_LINUX := -lm
 $(foreach l,$(IFORD_ALGO),$(eval IFORD_CFLAGS_$(l) := -O3 -ffp-contract=off)$(eval IFORD_LIBS_$(l) := -lm))
+IFORD_CFLAGS_libsstaralgo_hseg += -iquote $(IFORD)/libcam_os_wrapper
 IFORD_WITHOUT_libMD_LINUX := ive_add.c ive_ccl.c ive_soft.c
 $(foreach l,$(filter-out libAED_LINUX,$(IFORD_AUDIO)),$(eval IFORD_CFLAGS_$(l) += -include $(CURDIR)/ifliegen/libaudio_common/audio_log.h -I$(IFORD_BASE)/libANR_LINUX -I$(IFORD)/libcam_fs_wrapper))
 $(foreach l,$(filter-out libAED_LINUX libANR_LINUX libAPC_LINUX,$(IFORD_AUDIO)),$(eval IFORD_SRCS_$(l) += $(IFORD_BASE)/libANR_LINUX/cJSON.c))
