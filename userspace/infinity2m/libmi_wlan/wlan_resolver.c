@@ -366,7 +366,7 @@ static MI_S32 _CMD_STATUS_ap_sta(MI_U8 *pCmd, MI_WLAN_Status_ap_t *pstStatusRst)
     }
     pclose(fd);
     pstStatusRst->u16HostNum = hostNum;
-    return hostNum > 0 ? 0 : MI_WLAN_ERR_FAIL;
+    return 0;
 }
 
 static MI_S32 _CMD_STATUS_ap_lease(MI_WLAN_Status_ap_t *pstStaRst, Wlan_Composer_Meta_t *pstCompMeta)
@@ -381,7 +381,8 @@ static MI_S32 _CMD_STATUS_ap_lease(MI_WLAN_Status_ap_t *pstStaRst, Wlan_Composer
     fd = fopen(cJSON_GetStringValue(leasefile), "r");
     if (fd == NULL)
     {
-        return MI_WLAN_ERR_INVAL_HANDLE;
+        /* nobody has asked for an address yet */
+        return 0;
     }
     while (fgets(feedBackLine, 256, fd) != NULL)
     {
@@ -418,7 +419,10 @@ static MI_S32 _CMD_STATUS(MI_U8 *pCmd, MI_WLAN_Status_t *pstStatusRst, MI_WLAN_N
 
             memset(&stRst, 0, sizeof(stRst));
             ret = _CMD_STATUS_ap_sta(pCmd, &stRst);
-            ret = _CMD_STATUS_ap_lease(&stRst, pstCompMeta);
+            if (ret == MI_SUCCESS)
+            {
+                ret = _CMD_STATUS_ap_lease(&stRst, pstCompMeta);
+            }
             pstStatusRst->stApStatus = stRst;
             break;
         }
@@ -661,7 +665,7 @@ static MI_S32 _CMD_CONNECT_addNetWork(MI_U8 *pCmd, WLAN_HANDLE *pHandle)
 
 MI_S32 resolve(E_WLAN_CMD eCmd, MI_U8 *pCmd, void *pResult, ...)
 {
-    MI_S32 ret;
+    MI_S32 ret = MI_WLAN_ERR_FAIL;
     const MI_U8 u8ParamLimit = 10;
     MI_U8 u8ParamNum = 0;
     void *paArgList[u8ParamLimit];

@@ -291,8 +291,12 @@ static MI_S32 _MI_WLAN_GetStatus(MI_WLAN_Status_t *status)
     MI_U8 au8Cmd[256];
 
     memset(au8Cmd, 0, 256);
-    gstWlanDev.stComposer.stOps.Compose(E_WLAN_CMD_STATUS, au8Cmd, &gstWlanDev.eNetType, pVarFence);
-    gstWlanDev.stResolver.stOps.Resolve(E_WLAN_CMD_STATUS, au8Cmd, status, &gstWlanDev.eNetType,
+    ret = gstWlanDev.stComposer.stOps.Compose(E_WLAN_CMD_STATUS, au8Cmd, &gstWlanDev.eNetType, pVarFence);
+    if (ret != MI_SUCCESS)
+    {
+        return ret;
+    }
+    ret = gstWlanDev.stResolver.stOps.Resolve(E_WLAN_CMD_STATUS, au8Cmd, status, &gstWlanDev.eNetType,
         &gstWlanDev.stComposer.stMeta, pVarFence);
     return ret;
 }
