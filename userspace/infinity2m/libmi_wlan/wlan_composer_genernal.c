@@ -588,7 +588,7 @@ MI_S32 _CMD_VERSION(char *pCmd, WiFi_Json_t *pstWiFi)
 
     version = cJSON_GetObjectItem(pstWiFi->selfie, "version");
     name = cJSON_GetObjectItem(pstWiFi->selfie, "name");
-    _CMD_Wrapper(pCmd, name, version);
+    _CMD_Wrapper(pCmd, name, version, pVarFence);
     return 0;
 }
 
