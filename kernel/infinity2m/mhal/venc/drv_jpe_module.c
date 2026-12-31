@@ -58,6 +58,7 @@ int jpe_probe(struct platform_device *pdev)
     JpeRegIndex_t mregs;
     int err = -EINVAL;
     dev_t dev = 0;
+    bool bCdev = false;
     struct resource *pResource;
 
     if (!of_device_is_available(pdev->dev.of_node))
@@ -99,11 +100,14 @@ int jpe_probe(struct platform_device *pdev)
         CamOsPrintf(KERN_ERR "jpe device add chrdev failed\n");
         goto ERROR_2;
     }
+    bCdev = true;
+    err = -EINVAL;
 
     jpe_dev->dev = CamDeviceCreate(msys_get_sysfs_class(), &pdev->dev, dev, NULL, "jpe");
-    if (!jpe_dev->dev)
+    if (IS_ERR_OR_NULL(jpe_dev->dev))
     {
         CamOsPrintf(KERN_ERR "jpe device get sysfs class failed\n");
+        jpe_dev->dev = NULL;
         goto ERROR_2;
     }
 
@@ -128,6 +132,7 @@ int jpe_probe(struct platform_device *pdev)
     if (err)
     {
         CamOsPrintf(KERN_ERR "jpe_dev set source bank failed\n");
+        err = -EINVAL;
         goto ERROR_2;
     }
 
@@ -136,6 +141,7 @@ int jpe_probe(struct platform_device *pdev)
     if (JpeDevClkInit(jpe_dev->mjpe_dev, 0))
     {
         CamOsPrintf(KERN_ERR "jpe_dev get source clk failed\n");
+        err = -EINVAL;
         goto ERROR_2;
     }
 
@@ -152,7 +158,10 @@ ERROR_2:
         CamDeviceDestroy(jpe_dev->dev->class, jpe_dev->dev->devt);
     }
 
-    cdev_del(&jpe_dev->char_dev);
+    if (bCdev)
+    {
+        cdev_del(&jpe_dev->char_dev);
+    }
 
     if (dev)
     {
@@ -161,10 +170,10 @@ ERROR_2:
 
     if (jpe_dev->mjpe_dev)
     {
+        JpeDevClkDeinit(jpe_dev->mjpe_dev);
         MHAL_JPE_DestroyDevice(jpe_dev->mjpe_dev);
     }
-
-    JpeDevClkDeinit(jpe_dev->mjpe_dev);
+    platform_set_drvdata(pdev, NULL);
 
 ERROR_1:
     CamOsPrintf(KERN_ERR "jpe driver probe failed\n");
@@ -175,28 +184,27 @@ ERROR_1:
 int jpe_remove(struct platform_device *pdev)
 {
     struct jpe_device *jpe_dev = platform_get_drvdata(pdev);
+    dev_t dev;
 
     if (jpe_dev)
     {
+        jpe_sys_deinit(jpe_dev, "jpe");
+
         if (jpe_dev->dev)
         {
-            CamDeviceDestroy(jpe_dev->dev->class, jpe_dev->dev->devt);
-            if (jpe_dev->dev->devt)
-            {
-                unregister_chrdev_region(jpe_dev->dev->devt, 16);
-            }
+            dev = jpe_dev->dev->devt;
+            CamDeviceDestroy(jpe_dev->dev->class, dev);
+            cdev_del(&jpe_dev->char_dev);
+            unregister_chrdev_region(dev, 16);
         }
-
-        cdev_del(&jpe_dev->char_dev);
 
         if (jpe_dev->mjpe_dev)
         {
+            JpeDevClkDeinit(jpe_dev->mjpe_dev);
             MHAL_JPE_DestroyDevice(jpe_dev->mjpe_dev);
         }
 
         CamOsTsemDeinit(&jpe_dev->jpe_sem);
-        JpeDevClkDeinit(jpe_dev->mjpe_dev);
-        jpe_sys_deinit(jpe_dev, "jpe");
         CamDevmKfree(&pdev->dev, jpe_dev);
     }
 

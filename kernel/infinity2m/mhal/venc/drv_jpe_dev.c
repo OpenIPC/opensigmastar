@@ -68,13 +68,14 @@ JPE_IOC_RET_STATUS_e JpeDevLockAndFire(JpeDev_t *pDev, JpeCtx_t *pCtxIn)
     JpeOpsCB_t *pOpsCB = pCtxIn->p_handle;
     JpeOps_t *pOps = (JpeOps_t *)pOpsCB;
     JpeIosCB_t *pIosCB = pDev->p_asicip;
-    JpeJob_t *pJob = pOpsCB->jpe_job(pOpsCB);
+    JpeJob_t *pJob;
     JPE_IOC_RET_STATUS_e eStatus = JPE_IOC_RET_FAIL;
 
-    if (!pOpsCB || !pJob || !pIosCB)
+    if (!pOpsCB || !pIosCB)
     {
         return eStatus;
     }
+    pJob = pOpsCB->jpe_job(pOpsCB);
 
     CamOsTsemDown(&pDev->tGetBitsSem);
     pDev->u_firecnt++;
@@ -82,6 +83,12 @@ JPE_IOC_RET_STATUS_e JpeDevLockAndFire(JpeDev_t *pDev, JpeCtx_t *pCtxIn)
     pDev->i_state = 1;
     pDev->i_usersidx = pCtxIn->i_index;
     eStatus = pIosCB->encFire(pIosCB, &pOps->tJpeHalHandle, pJob);
+    if (eStatus != JPE_IOC_RET_SUCCESS)
+    {
+        JpeDevPowerOn(pDev, 0);
+        pDev->i_state = 0;
+        CamOsTsemUp(&pDev->tGetBitsSem);
+    }
 
     return eStatus;
 }

@@ -447,10 +447,8 @@ MS_S32 MHAL_AUDIO_ConfigPcmOut(MHAL_AUDIO_AoDev_e AoutDevId, MHAL_AUDIO_PcmCfg_t
         case E_MHAL_AUDIO_BITWIDTH_16:
             nBitWidth = 16;
             break;
-        case E_MHAL_AUDIO_BITWIDTH_32:
-            nBitWidth = 32;
-            break;
         default:
+            ERRMSG("In function %s, Device Id = %d, BitWidth not support !\n", __FUNCTION__, dev);
             return MHAL_AUDIO_ERR_BITWIDTH;
     }
 

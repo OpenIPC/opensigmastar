@@ -488,18 +488,24 @@ MI_S32 MI_GFX_IMPL_Close(void)
 {
     MI_BOOL bMmuMma = FALSE;
 
-    _stGfxMgr.u8InitCnt--;
     MI_GFX_CHECK_INIT(581);
+    _stGfxMgr.u8InitCnt--;
 
     if (_stGfxMgr.u8InitCnt == 0)
     {
-        if (_stGfxMgr.u64Phyaddr)
-            mi_sys_MMA_Free(_stGfxMgr.u64Phyaddr);
         if (supportGE_Int && u32GEirqId)
         {
             MApi_GE_DisableInterrupt();
             free_irq(u32GEirqId, NULL);
         }
+        /* waits until the engine is idle */
+        MApi_GFX_EnableVCmdQueue(FALSE);
+        if (_stGfxMgr.u64Phyaddr)
+            mi_sys_MMA_Free(_stGfxMgr.u64Phyaddr);
+        _stGfxMgr.u64Phyaddr = 0;
+        if (gGfxDevHdl)
+            mi_sys_UnRegisterDev(gGfxDevHdl);
+        gGfxDevHdl = NULL;
         mi_sys_IsMmuMma(&bMmuMma);
         if (bMmuMma)
             MDrv_MMU_RemoveClientId(MI_GFX_MMU_CLIENT_ID);
@@ -519,6 +525,7 @@ MI_S32 MI_GFX_IMPL_PendingDone(MI_U16 u16TargetFence)
 MI_S32 MI_GFX_IMPL_WaitAllDone(MI_BOOL bWaitAllDone, MI_U16 u16TargetFence, struct mutex *pstMutex)
 {
     MI_U16 u16TagId;
+    MI_BOOL bDone = FALSE;
 
     MI_GFX_CHECK_INIT(633);
 
@@ -527,10 +534,15 @@ MI_S32 MI_GFX_IMPL_WaitAllDone(MI_BOOL bWaitAllDone, MI_U16 u16TargetFence, stru
     else
         u16TagId = u16TargetFence;
 
-    if (supportGE_Int)
-        MI_GFX_WAIT_TIMEOUT(g_ge_isr_wait_queue, MApi_GE_TagIsFinish(u16TagId), MI_GFX_WAIT_DONE_TIMEOUT_MS);
-    else
+    if (!supportGE_Int)
+    {
         MApi_GFX_WaitForTAGID(u16TagId);
+        return MI_SUCCESS;
+    }
+
+    MI_GFX_WAIT_TIMEOUT(g_ge_isr_wait_queue, (bDone = MApi_GE_TagIsFinish(u16TagId)), MI_GFX_WAIT_DONE_TIMEOUT_MS);
+    if (!bDone && !MApi_GE_TagIsFinish(u16TagId))
+        return MI_ERR_GFX_DEV_BUSY;
 
     return MI_SUCCESS;
 }
@@ -558,8 +570,8 @@ MI_S32 MI_GFX_IMPL_QuickFill(MI_GFX_Surface_t *pstDst, MI_GFX_Rect_t *pstDstRect
     MI_GFX_U32_TO_COLOR(stColor, u32ColorVal);
     stPiont0.x = 0;
     stPiont0.y = 0;
-    stPiont1.x = pstDst->u32Width;
-    stPiont1.y = pstDst->u32Height;
+    stPiont1.x = pstDst->u32Width ? pstDst->u32Width - 1 : 0;
+    stPiont1.y = pstDst->u32Height ? pstDst->u32Height - 1 : 0;
     MApi_GFX_SetClip(&stPiont0, &stPiont1);
 
     stDstBuff.u32Addr = pstDst->phyAddr;
@@ -714,6 +726,14 @@ MI_S32 MI_GFX_IMPL_BitBlit(MI_GFX_Surface_t *pstSrc, MI_GFX_Rect_t *pstSrcRect, 
         if (pstSrc->u32Height >= pstDst->u32Height)
             stPiont1.y = pstSrc->u32Height - 1;
         else
+            stPiont1.y = pstDst->u32Height - 1;
+    }
+    /* a turned picture lies elsewhere than its rectangle says: left to the caller */
+    if (pstOpt->eRotate == E_MI_GFX_ROTATE_0)
+    {
+        if (pstDst->u32Width && stPiont1.x >= pstDst->u32Width)
+            stPiont1.x = pstDst->u32Width - 1;
+        if (pstDst->u32Height && stPiont1.y >= pstDst->u32Height)
             stPiont1.y = pstDst->u32Height - 1;
     }
     MApi_GFX_SetClip(&stPiont0, &stPiont1);

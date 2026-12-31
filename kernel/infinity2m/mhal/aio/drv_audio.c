@@ -762,7 +762,7 @@ BOOL DrvAudOpenDma(AudDmaChn_e eDmaChannel)
     {
         if (!DrvAudApiIrqRequest((const char *)ptPcmData->szName, &_gaRuntimeData[eDmaChannel]))
         {
-            return FALSE;
+            goto _free_data;
         }
     }
 
@@ -797,14 +797,14 @@ BOOL DrvAudOpenDma(AudDmaChn_e eDmaChannel)
             break;
         default:
             ERRMSG("%s eSampleRate unknown !\n", __FUNCTION__);
-            return FALSE;
+            goto _free_irq;
     }
 
     bRet &= _AudDmaSetRate(eDmaChannel, eSampleRate);
 
     if (bRet == FALSE)
     {
-        return FALSE;
+        goto _free_irq;
     }
 
     if (_gaDmaParam[eDmaChannel].nBitWidth == 16)
@@ -861,6 +861,17 @@ BOOL DrvAudOpenDma(AudDmaChn_e eDmaChannel)
     _gaRuntimeData[eDmaChannel].nStatus = PCM_STATUS_OPEN;
 
     return bRet;
+
+_free_irq:
+    if (_gaRuntimeData[eDmaChannel].bEnableIrq)
+    {
+        DrvAudApiIrqFree(&_gaRuntimeData[eDmaChannel]);
+    }
+_free_data:
+    _gaRuntimeData[eDmaChannel].pPrivateData = NULL;
+    CamOsMemRelease(ptPcmData);
+
+    return FALSE;
 }
 
 BOOL DrvAudPrepareDma(AudDmaChn_e eDmaChannel)
@@ -962,13 +973,13 @@ BOOL DrvAudResumeDma(AudDmaChn_e eDmaChannel)
 
 BOOL DrvAudCloseDma(AudDmaChn_e eDmaChannel)
 {
-    if (_gaRuntimeData[eDmaChannel].bEnableIrq)
-    {
-        DrvAudApiIrqFree(&_gaRuntimeData[eDmaChannel]);
-    }
-
     if (_gaRuntimeData[eDmaChannel].pPrivateData)
     {
+        if (_gaRuntimeData[eDmaChannel].bEnableIrq)
+        {
+            DrvAudApiIrqFree(&_gaRuntimeData[eDmaChannel]);
+        }
+
         CamOsMemRelease(_gaRuntimeData[eDmaChannel].pPrivateData);
         _gaRuntimeData[eDmaChannel].pPrivateData = NULL;
     }
@@ -1287,6 +1298,11 @@ BOOL DrvAudGetBufCurrDataLen(AudDmaChn_e eDmaChannel, u32 *len)
 {
     u32 nCurDmaLevelCount;
     PcmDmaData_t *ptDmaData = _gaRuntimeData[eDmaChannel].pPrivateData;
+
+    if (ptDmaData == NULL)
+    {
+        return FALSE;
+    }
 
     CamOsSpinLockIrqSave(&ptDmaData->tLock);
     nCurDmaLevelCount = HalAudDmaGetLevelCnt(ptDmaData->nChnId);

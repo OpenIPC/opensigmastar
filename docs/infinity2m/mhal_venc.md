@@ -19,7 +19,8 @@ device tree match of the driver names only `sstar,cedric-jpe`.
 
 ## How it was checked
 
-- Compiled with SigmaStar's compiler (GCC 8.2.1) and options, 140 of the 150
+- Before the bugs below were fixed: compiled with SigmaStar's compiler (GCC
+  8.2.1) and options, 140 of the 150
   functions give the same machine code as the SDK's module. The other ten differ
   in registers or the order of operands and blocks: `fPow64`, `fPow64_int`,
   `JpeCtxAcquire`, `MHAL_JPE_SetParam`, `MHAL_JPE_EncodeOneFrame`,
@@ -35,8 +36,10 @@ device tree match of the driver names only `sstar,cedric-jpe`.
   release compiler and by GCC 8.2.1.
 - The driver's two initcalls are left out: in the SDK's module nothing runs
   them, `camdriver_init` calls `drv_venc_init` itself.
+- With the fixes, the other functions still give the same machine code, and the
+  tests in QEMU the same results.
 
-## Bugs of the original, kept
+## Bugs of the original
 
 Worth fixing:
 
@@ -44,34 +47,40 @@ Worth fixing:
   still fits is asked by comparing the end address of the buffer with an offset
   in it. The answer is always yes, and a picture larger than its buffer is
   written on behind it. Reached with `E_MHAL_VENC_PARTIAL_NOTIFY` and a small
-  buffer.
+  buffer. **Fixed**: the encoder stops at the end of the buffer and the picture
+  ends as "buffer full".
 - `drv_jpe_dev.c`, `JpeDevLockAndFire`: takes the encoder's semaphore and, when
   the start fails (quantisation table not accepted), returns without giving it
   back or switching the clock off. The next picture of any channel waits
-  forever.
+  forever. **Fixed**.
 - `mhal_jpe.c`, `MHAL_JPE_EncodeOneFrame`: refused settings and a failed start
   are printed, then success is returned; the caller waits for an interrupt that
-  does not come.
+  does not come. **Fixed**: an error is returned and nothing is started after
+  refused settings.
 - `mhal_jpe.c`, `MHAL_JPE_EncodeFrameDone`: a failed picture (buffer full) is
-  returned as success with size 0.
+  returned as success with size 0. **Fixed**: `E_MHAL_ERR_BUF_FULL` or
+  `E_MHAL_ERR_ILLEGAL_PARAM`.
 - `hal_jpe_ops.c`, `_EncBuff`: the frame rate is a whole number, numerator
   divided by denominator. Below one picture a second it is 0, and the bit rate
   is divided by it. A denominator of 0 is not refused either.
+  The processor's division gives 0 here, so the result was the lowest quality.
+  **Fixed** below one picture a second; from one on nothing changes.
 - `jpegenc_marker.c`, `drv_jpegenc_encoder_HwJpegMarkerInit`: when the output
   buffer is smaller than the header it returns without resetting the place in
   the 1 KB header memory. The next header does not fit any more,
   `drv_jpegenc_marker_create_app_n` returns a null pointer, and it is written
-  through.
+  through. **Fixed**.
 - `drv_jpe_module.c`, `jpe_probe` and `jpe_remove`: `JpeDevClkDeinit` is called
   with the device `MHAL_JPE_DestroyDevice` has just freed; `jpe_remove` also
   reads the character device's number from the freed device. Reached when the
-  probe fails or the module is unloaded.
+  probe fails or the module is unloaded. **Fixed**, shown by reading only: the
+  freed memory still held the old values when the driver was unbound in QEMU.
 
-Harmless in practice:
+Harmless in practice, kept unless marked:
 
 - `drv_jpe_module.c`, `jpe_probe`: missing registers or clocks end in the error
   path with the return value of the step before, 0: the driver counts as
-  bound.
+  bound. **Fixed** with the above.
 - `drv_jpe_clk.c`, `JpeDevClkOn`: clock 0 is enabled twice and disabled once, so
   it never goes off.
 - `mhal_jpe.c`, `MHAL_JPE_EncodeOneFrame`, `MHAL_JPE_EncodeFrameDone`,
@@ -79,6 +88,7 @@ Harmless in practice:
   null, and again after that. The same in `JpeDevLockAndFire` and
   `_JpeCtxRelease` with the settings object.
 - `hal_jpe_ops.c`, `JpeOpsAcquire`: no check of the header memory's allocation.
+  **Fixed**.
 - `hal_jpe_ios.c`, `_HalJpeSetQTable`: a table entry that still reads back wrong
   after ten tries is accepted.
 - `drv_jpe_sys.c`, `jpe_clock_get`: uses the device before it asks whether there
