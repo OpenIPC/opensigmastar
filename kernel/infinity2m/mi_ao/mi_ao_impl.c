@@ -779,6 +779,9 @@ static MI_S32 _MI_AO_DestroyDevice(MI_AUDIO_DEV AoDevId)
 
 MI_S32 MI_AO_IMPL_UpdateQueueStatus(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, _MI_AO_IMPL_QueueInfo_t *pstQueueInfo)
 {
+    MI_AO_CHECK_DEVID(1190, AoDevId);
+    MI_AO_CHECK_CHNID(1191, AoChn);
+
     memcpy(&_gastAoDevInfo[AoDevId].astChanInfo[AoChn].stUsrQueueInfo, pstQueueInfo, sizeof(_MI_AO_IMPL_QueueInfo_t));
     return MI_SUCCESS;
 }
