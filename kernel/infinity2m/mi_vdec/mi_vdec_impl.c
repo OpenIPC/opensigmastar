@@ -1715,8 +1715,9 @@ int _DIVP_SCALING_ISR_CALLBK_FUNC(DIVP_Scaling_Task_t *pstSCLTask, MI_BOOL bSucc
             pstSclInfo->eSCLTaskStatus = TASK_FAILED;
 
         if (pstSclInfo && pstSclInfo->bScalingTaskPending) {
-            mi_sys_NotifyWakeupISREventByChn(_stModRes.astDevRes[0].hMiDev, 0, 0);
             pstSclInfo->bScalingTaskPending = FALSE;
+            mi_sys_NotifyWakeupISREventByChn(_stModRes.astDevRes[0].hMiDev, 0,
+                                             container_of(pstSclInfo, MI_VDEC_ChnRes_t, stSclInfo)->u32ChnId);
         }
     }
 
