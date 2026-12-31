@@ -185,38 +185,6 @@ int hpose_body_points(struct hpose *h, const AlgoHposeInputInfo_t *in, const Hpo
 	return 0;
 }
 
-/* Three classes, one step apart: the centre is shifted by the model */
-static float stage_sum(const float *part, float shift, int i)
-{
-	return (shift - 1.0f) * part[3 * i] + 0.0f + (shift + 0.0f) * part[3 * i + 1] + (shift + 1.0f) * part[3 * i + 2];
-}
-
-static float stage_width(float *delta, int i)
-{
-	if (delta[i] == -1.0f)
-		delta[i] = -0.999999f;
-	return (delta[i] + 1.0f) * 3.0f;
-}
-
-/*
- * The angle is refined in three stages; each has three tensors: the weight of
- * the classes, the shift of the centre and the change of the width.
- */
-static float angle_get(const MI_IPU_TensorVector_t *out, int i)
-{
-	const float *t[9];
-	float w0, w1, w2;
-	int k;
-
-	for (k = 0; k < 9; k++)
-		t[k] = out->astArrayTensors[k].ptTensorData[0];
-	w0 = stage_width((float *)t[2], i);
-	w1 = stage_width((float *)t[5], i);
-	w2 = stage_width((float *)t[8], i);
-	return (stage_sum(t[6], t[7][i], i) / w0 / w1 / w2 +
-		(stage_sum(t[0], t[1][i], i) / w0 + stage_sum(t[3], t[4][i], i) / w0 / w1)) * 99.0f;
-}
-
 int hpose_face_angle(struct hpose *h, const AlgoHposeInputInfo_t *in, FaceAngle_t *angle)
 {
 	struct hpose_model *m = &h->face_pose;
@@ -224,9 +192,9 @@ int hpose_face_angle(struct hpose *h, const AlgoHposeInputInfo_t *in, FaceAngle_
 
 	if (hpose_model_run(m, in, &out, "CFacePoseEstimate", "CFaceDetect"))
 		return -1;
-	angle->yaw = angle_get(&out, 0);
-	angle->pitch = angle_get(&out, 1);
-	angle->roll = angle_get(&out, 2);
+	angle->yaw = algo_face_angle(&out, 0);
+	angle->pitch = algo_face_angle(&out, 1);
+	angle->roll = algo_face_angle(&out, 2);
 	if (MI_IPU_PutOutputTensors(m->chn, &out))
 		puts("CHumanPoseEstimate input buffer put failed");
 	return 0;

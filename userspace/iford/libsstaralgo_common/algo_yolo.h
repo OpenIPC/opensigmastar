@@ -38,6 +38,7 @@ void algo_yolo_layers(struct algo_yolo_layer *layer, const struct algo_yolo_laye
 void algo_yolo_find(struct algo_boxes *out, const MI_IPU_SubNet_InputOutputDesc_t *desc, const MI_IPU_TensorVector_t *data,
 		    const struct algo_yolo_layer *layer, float threshold, float level);
 void algo_boxes_nms(struct algo_boxes *b, float threshold);
+float algo_face_angle(const MI_IPU_TensorVector_t *out, int i);
 
 #pragma GCC visibility pop
 

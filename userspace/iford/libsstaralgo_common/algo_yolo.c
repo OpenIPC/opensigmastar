@@ -196,3 +196,35 @@ void algo_yolo_find(struct algo_boxes *out, const MI_IPU_SubNet_InputOutputDesc_
 		layer_decode(out, data->astArrayTensors[i].ptTensorData[0], format, tensor[i].fScalar, &layer[i], threshold,
 			     level, width, height);
 }
+
+/* Three classes, one step apart: the centre is shifted by the model */
+static float stage_sum(const float *part, float shift, int i)
+{
+	return (shift - 1.0f) * part[3 * i] + 0.0f + (shift + 0.0f) * part[3 * i + 1] + (shift + 1.0f) * part[3 * i + 2];
+}
+
+static float stage_width(float *delta, int i)
+{
+	if (delta[i] == -1.0f)
+		delta[i] = -0.999999f;
+	return (delta[i] + 1.0f) * 3.0f;
+}
+
+/*
+ * The angle is refined in three stages; each has three tensors: the weight of
+ * the classes, the shift of the centre and the change of the width.
+ */
+float algo_face_angle(const MI_IPU_TensorVector_t *out, int i)
+{
+	const float *t[9];
+	float w0, w1, w2;
+	int k;
+
+	for (k = 0; k < 9; k++)
+		t[k] = out->astArrayTensors[k].ptTensorData[0];
+	w0 = stage_width((float *)t[2], i);
+	w1 = stage_width((float *)t[5], i);
+	w2 = stage_width((float *)t[8], i);
+	return (stage_sum(t[6], t[7][i], i) / w0 / w1 / w2 +
+		(stage_sum(t[0], t[1][i], i) / w0 + stage_sum(t[3], t[4][i], i) / w0 / w1)) * 99.0f;
+}
