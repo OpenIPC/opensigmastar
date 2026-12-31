@@ -2853,7 +2853,11 @@ MI_S32 MI_DISP_IMPL_EnableVideoLayer(MI_DISP_LAYER DispLayer)
     }
     down(&MI_DISP_globalVarSem);
     DispDev = pstLayerRes->u8BindedDevID;
-    DISP_CHECK_DEVID(3149, DispDev);
+    if (DispDev >= MI_DISP_DEV_NUM)
+    {
+        DBG_ERR(3149, "Invild Display Dev!!!\n");
+        goto EXIT;
+    }
     if (DispLayer == 0)
     {
         for (u8PortCount = 0; u8PortCount < MI_DISP_INPUTPORT_NUM; u8PortCount++)
