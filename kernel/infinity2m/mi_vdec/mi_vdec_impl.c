@@ -2658,14 +2658,16 @@ static MI_S32 _MI_VDEC_OnPollingAsyncOutputTaskConfig(MHAL_CMDQ_CmdqInterface_t 
             if (!pstChnRes->astPortRes[u8PortIdx].bBind && !pstChnRes->astPortRes[u8PortIdx].u16OutputPortBufInUsrFIFONum)
                 continue;
 
-            pstOutBufConfig->u32ChnId = u32CurChnIdx;
-            pstOutBufConfig->bNeedAllocOutputBuf[u8PortIdx] = TRUE;
             if (pstChnRes->stVpuChnInfo.bCustomDisableFlag) {
+                pstOutBufConfig->u32ChnId = u32CurChnIdx;
+                pstOutBufConfig->bNeedAllocOutputBuf[u8PortIdx] = TRUE;
                 pstOutBufConfig->astOutputPortPerfBufConfig[u8PortIdx].eBufType = E_MI_SYS_BUFDATA_META;
                 pstOutBufConfig->astOutputPortPerfBufConfig[u8PortIdx].u64TargetPts = -1;
                 pstOutBufConfig->astOutputPortPerfBufConfig[u8PortIdx].u32Flags = MI_SYS_MAP_VA;
                 pstOutBufConfig->astOutputPortPerfBufConfig[u8PortIdx].stMetaCfg.u32Size = sizeof(mi_vdec_DispFrame_t);
             } else {
+                pstOutBufConfig->u32ChnId = u32CurChnIdx;
+                pstOutBufConfig->bNeedAllocOutputBuf[u8PortIdx] = TRUE;
                 pstOutBufConfig->astOutputPortPerfBufConfig[u8PortIdx].eBufType = E_MI_SYS_BUFDATA_FRAME;
                 pstOutBufConfig->astOutputPortPerfBufConfig[u8PortIdx].u32Flags = 0;
                 pstOutBufConfig->astOutputPortPerfBufConfig[u8PortIdx].u64TargetPts = -1;
@@ -3531,28 +3533,28 @@ static MI_S32 _MI_VDEC_DropOutputBuffer(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32
     return MI_SUCCESS;
 }
 
-static void _MI_VDEC_IMPL_SetDpbBufModeVal(MI_VDEC_ChnRes_t *pstChnRes, MI_VDEC_DPB_BufMode_e eDpbBufMode)
+static void _MI_VDEC_IMPL_SetDpbBufModeVal(MI_U32 VdecChn, MI_VDEC_DPB_BufMode_e eDpbBufMode, InplaceBufMode *peInPlaceBufMode)
 {
     switch (eDpbBufMode) {
     case E_MI_VDEC_DPB_MODE_NORMAL:
-        pstChnRes->stVpuChnInfo.eInPlaceBufMode = INPLACE_MODE_OFF;
+        *peInPlaceBufMode = INPLACE_MODE_OFF;
         break;
     case E_MI_VDEC_DPB_MODE_INPLACE_ONE_BUF:
-        pstChnRes->stVpuChnInfo.eInPlaceBufMode = INPLACE_MODE_SHORTTERM;
+        *peInPlaceBufMode = INPLACE_MODE_SHORTTERM;
         break;
     case E_MI_VDEC_DPB_MODE_INPLACE_TWO_BUF:
-        pstChnRes->stVpuChnInfo.eInPlaceBufMode = INPLACE_MODE_LONGTERM;
+        *peInPlaceBufMode = INPLACE_MODE_LONGTERM;
         break;
     default:
-        DBG_ERR(6334, "Chn %d set DPB buffer mode(%d) err.", pstChnRes->u32ChnId, eDpbBufMode);
+        DBG_ERR(6334, "Chn %d set DPB buffer mode(%d) err.", VdecChn, eDpbBufMode);
         VDEC_BUG_ON(6335, 1);
         break;
     }
 }
 
-static MI_U32 _MI_VDEC_IMPL_GetFreeInstanceId(MI_VDEC_DevRes_t *pstDevRes, MI_VDEC_ChnRes_t *pstChnRes)
+static MI_S32 _MI_VDEC_IMPL_GetFreeInstanceId(MI_VDEC_DevRes_t *pstDevRes, MI_U32 VdecChn, MI_VDEC_ChnRes_t *pstChnRes)
 {
-    MI_U32 i = 0;
+    MI_S32 i = 0;
 
     for (i = 0; i < _u32MaxChnNum; i++) {
         if (!pstDevRes->pastChnRes[i]) {
@@ -3564,16 +3566,18 @@ static MI_U32 _MI_VDEC_IMPL_GetFreeInstanceId(MI_VDEC_DevRes_t *pstDevRes, MI_VD
     return MI_ERR_VDEC_FAILED;
 }
 
-static void _MI_VDEC_IMPL_ReleaseInstanceId(MI_VDEC_DevRes_t *pstDevRes, MI_U32 u32ChnId)
+static MI_S32 _MI_VDEC_IMPL_ReleaseInstanceId(MI_VDEC_DevRes_t *pstDevRes, MI_U32 VdecChn, MI_VDEC_ChnRes_t *pstChnRes)
 {
-    MI_U32 i = 0;
+    MI_S32 i = 0;
 
     for (i = 0; i < _u32MaxChnNum; i++) {
-        if (pstDevRes->pastChnRes[i] && pstDevRes->pastChnRes[i]->u32ChnId == u32ChnId) {
+        if (pstDevRes->pastChnRes[i] && pstDevRes->pastChnRes[i]->u32ChnId == VdecChn) {
             pstDevRes->pastChnRes[i] = NULL;
             break;
         }
     }
+
+    return MI_SUCCESS;
 }
 
 static void _MI_VDEC_IMPL_InitVar(void)
@@ -4112,7 +4116,6 @@ MI_S32 MI_VDEC_IMPL_CreateChn(MI_U32 VdecChn, MI_VDEC_ChnAttr_t *pstChnAttr)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_BOOL bMmuMma = FALSE;
-    MI_U32 u32InstanceId = 0;
     MI_VDEC_DevRes_t *pstDevRes = _stModRes.astDevRes;
     MI_VDEC_ChnRes_t *pstChnRes = NULL;
 
@@ -4156,14 +4159,14 @@ MI_S32 MI_VDEC_IMPL_CreateChn(MI_U32 VdecChn, MI_VDEC_ChnAttr_t *pstChnAttr)
     }
 
     memset(pstChnRes->astPreErrInfo, 0, sizeof(pstChnRes->astPreErrInfo));
-    u32InstanceId = _MI_VDEC_IMPL_GetFreeInstanceId(pstDevRes, pstChnRes);
-    if (u32InstanceId >= _u32MaxChnNum) {
-        DBG_ERR(7109, "Chn %d Not Found Free InstanceId, ret: %x\n", VdecChn, u32InstanceId);
+    s32Ret = _MI_VDEC_IMPL_GetFreeInstanceId(pstDevRes, VdecChn, pstChnRes);
+    if (s32Ret < 0) {
+        DBG_ERR(7109, "Chn %d Not Found Free InstanceId, ret: %x\n", VdecChn, s32Ret);
         CamOsTsemUp(&pstChnRes->semLock);
         return MI_ERR_VDEC_FAILED;
     }
     pstChnRes->u32ChnId = VdecChn;
-    pstChnRes->u32InstanceId = u32InstanceId;
+    pstChnRes->u32InstanceId = s32Ret;
     pstChnRes->pstDevRes = pstDevRes;
     memcpy(&pstChnRes->stChnAttr, pstChnAttr, sizeof(MI_VDEC_ChnAttr_t));
 
@@ -4184,7 +4187,7 @@ MI_S32 MI_VDEC_IMPL_CreateChn(MI_U32 VdecChn, MI_VDEC_ChnAttr_t *pstChnAttr)
         goto CREATE_FAIL;
     }
 
-    _MI_VDEC_IMPL_SetDpbBufModeVal(pstChnRes, pstChnAttr->eDpbBufMode);
+    _MI_VDEC_IMPL_SetDpbBufModeVal(VdecChn, pstChnAttr->eDpbBufMode, &pstChnRes->stVpuChnInfo.eInPlaceBufMode);
     pstChnRes->bCreate = TRUE;
     pstDevRes->u16CreateChnNum++;
     pstChnRes->stNalLostStrategy.eNalLostStrategy = E_MI_VDEC_NALLOST_STRATEGY_CONCEAL;
@@ -4195,7 +4198,7 @@ MI_S32 MI_VDEC_IMPL_CreateChn(MI_U32 VdecChn, MI_VDEC_ChnAttr_t *pstChnAttr)
     return MI_SUCCESS;
 
 CREATE_FAIL:
-    _MI_VDEC_IMPL_ReleaseInstanceId(pstDevRes, VdecChn);
+    _MI_VDEC_IMPL_ReleaseInstanceId(pstDevRes, VdecChn, pstChnRes);
     CamOsTsemUp(&pstChnRes->semLock);
     return MI_ERR_VDEC_NOMEM;
 }
@@ -4232,7 +4235,7 @@ MI_S32 MI_VDEC_IMPL_DestroyChn(MI_U32 VdecChn)
     mi_sys_VFlushInvCache(pstChnRes->stVpuChnInfo.stEsRingMemInfo.pVirAddr, pstChnRes->stVpuChnInfo.stEsRingMemInfo.u32BufSize);
     _MI_VDEC_IMPL_UnVmap(&pstChnRes->stVpuChnInfo.stEsRingMemInfo);
     mi_sys_MMA_Free(pstChnRes->stVpuChnInfo.stEsRingMemInfo.phyAddr);
-    _MI_VDEC_IMPL_ReleaseInstanceId(pstDevRes, VdecChn);
+    _MI_VDEC_IMPL_ReleaseInstanceId(pstDevRes, VdecChn, pstChnRes);
     pstChnRes->bCreate = FALSE;
     pstDevRes->u16CreateChnNum--;
     pstChnRes->eDisplayMode = E_MI_VDEC_DISPLAY_MODE_MAX;
@@ -4461,7 +4464,7 @@ MI_S32 MI_VDEC_IMPL_GetChnStat(MI_U32 VdecChn, MI_VDEC_ChnStat_t *pstChnStat)
 
     pstChnStat->bChnStart = pstChnRes->bStart;
     pstChnStat->eCodecType = pstChnRes->stChnAttr.eCodecType;
-    if (pstChnRes->bStart) {
+    if (pstChnStat->bChnStart) {
         pstChnStat->u32LeftStreamBytes = pstChnRes->stChnStatus.u32LeftStreamBytes;
         pstChnStat->u32LeftStreamFrames = -1;
         pstChnStat->u32LeftPics = -1;

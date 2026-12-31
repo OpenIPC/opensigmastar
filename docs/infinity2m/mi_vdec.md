@@ -36,18 +36,26 @@ the same package; its head names them and has the same notice.
 
 ## How it was checked
 
-- Compiled with SigmaStar's compiler (GCC 8.2.1) and options, 329 of the 346
+- Compiled with SigmaStar's compiler (GCC 8.2.1) and options, 331 of the 346
   functions compared give the same machine code as the SDK's module. All 26
   groups of data objects (tables, constants, start values) have the same
   content, and so have the names, sizes of variables, imports and texts.
-- The other 17 differ in the order of independent instructions, registers or
-  blocks. They were read side by side; 16 of them (not `CreateDecoder`, one
-  constant loaded at another place) also ran in an emulator with the same
-  random and chosen inputs as the SDK's code. No difference was left that the
-  SDK's code does not also show against itself. That reached 83 to 97 % of the
-  code of most, but only 78 % of `CreateChn`, 76 % of
-  `AllocateDecFrameBuffer`, 52 % of `OnPollingAsyncOutputTaskConfig` and 40 %
-  of `CheckOutputTaskStatus`.
+- The other 15 differ in registers, the order of independent instructions or
+  the place of blocks. A symbolic comparison of the two machine codes shows
+  that they do the same on every path, for any input and any number of loop
+  turns: the same calls with the same arguments, the same memory writes
+  between them, the same register accesses, results and `BUG()`s. These are
+  `CreateDecoder`, `CreateChn`, `AllocateDecFrameBuffer`,
+  `CheckOutputTaskStatus`, `OnPollingAsyncOutputTaskConfig`, `StartChn`,
+  `DeInit`, `UpdateBitStreamBuffer`, `GetPtsFromQueueHead`,
+  `EnqueueDIVPScalingTask`, `Interrupt_Handler`, `DebugDetileYUV`,
+  `vdi_wait_interrupt`, `_vdi_allocate_MMA_common_alloc` and
+  `Wave5VpuDecRegisterFramebuffer`. Every instruction of both versions was
+  reached, none is left out. The comparison takes for granted that a called
+  function does the same when called the same way, that a channel number that
+  passed its check is below 32, and that pointers from outside do not point
+  into the function's own stack frame. To see that it can fail, 137 single
+  instructions of six of the functions were changed: it found all of them.
 - In QEMU, with the release compiler, next to the SDK's module: H.264 and
   H.265 of several sizes, B frames, frame and stream mode, 1, 4 and 16
   channels, stop and start, reset, flush, broken streams, and 4, 9 and 16
