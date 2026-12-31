@@ -181,6 +181,7 @@ void MDrv_XC_DIVP_GetCropInfo(MHAL_DIVP_InputInfo_t *pstDivpInputInfo, ST_XC_DIP
     {
         CamOsPrintf("\0017[%s]SetCrop...\n",__FUNCTION__);
     }
+    pstCropCfg->bEnableCrop = 0;
     pstCropCfg->enDipWin = DIP_WINDOW;
     pstCropCfg->u16SrcWidth = pstDivpInputInfo->u16InputWidth;
     pstCropCfg->u16SrcHeight = pstDivpInputInfo->u16InputHeight;
