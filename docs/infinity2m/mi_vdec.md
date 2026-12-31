@@ -37,7 +37,7 @@ the same package; its head names them and has the same notice.
 ## How it was checked
 
 The comparisons of the machine code and of `/proc` were made before the bugs
-were fixed. The fixes change 40 functions and add 6; with GCC 8.2.1 the others
+were fixed. The fixes change 40 functions and add 7; with GCC 8.2.1 the others
 are still the same but for the addresses of data.
 
 - Compiled with SigmaStar's compiler (GCC 8.2.1) and options, 331 of the 346
@@ -97,15 +97,24 @@ or leaving the bus.
   twenty tries did not hit the window before the fix either.)
 - `VPU_SWReset` wrote to the core without its lock when the instance had a
   command waiting. The table of core buffers and the static work buffers of
-  `FreeFrameBuffers` were used by several channels at once. A completion could
-  be lost between the interrupt and a task. (Read.)
+  `FreeFrameBuffers` were used by several channels at once. (Read.)
+- Cameras that stay black: a task clears its bit in `done_inst` with a plain
+  read and write, and what the interrupt sets in between is lost. If those were
+  first headers, their channels waited until they were stopped (seen once with
+  16 cameras: four black ones). A lock guards the bits now, and a header that
+  is not reported in 10 s is asked for. (Tried: with the interrupt forced
+  between the read and the write, the SDK's module loses four channels of
+  five, this one none.)
+- `_MI_VDEC_Interrupt_Handler`: with several instances finished at once only
+  the highest one's channel was marked for mi_sys, the others came late; if no
+  channel used that instance, all completions were thrown away. (Tried: four
+  at once.)
 - `VPU_DecOpen` kept the instance when opening failed. (Tried after the fix
   only: forty refused starts, then a good one. Before, the first refused start
   already hung.)
 - `Wave5VpuDecGetRdPtr` returned an uninitialised pointer when the core did not
   answer, which ended in a `BUG()`. (Read.)
 - A finished scaling always woke channel 0. (Read.)
-- An interrupt for an instance without a channel woke channel -1. (Read.)
 - Dumps: a path of more than about 80 letters wrote over the stack; now up to
   127, and "path too long". (Tried.) On a full disk a picture dump left its file
   open and the thread's address limit at `KERNEL_DS`, and a bitstream dump
@@ -124,10 +133,6 @@ With a hung core:
 
 Kept:
 
-- `_MI_VDEC_Interrupt_Handler`: with several instances finished at once it
-  prints "it must error" and counts and wakes only the highest one's channel.
-  Kept, because the others are found by the next wake-up (seen with 16
-  channels).
 - `MI_VDEC_IMPL_CreateChn`: the limit is compared with `>`, one channel late.
   Kept, because the channel number is checked anyway.
 - `_MI_VDEC_IMPL_StartChn` goes on after a failed `OpenDecoder`, and
