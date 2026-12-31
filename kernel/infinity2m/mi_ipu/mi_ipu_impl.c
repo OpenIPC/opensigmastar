@@ -149,8 +149,6 @@ MI_S32 MI_IPU_IMPL_InitFirmware(MI_IPU_InitFirmware_t *stInitFirmwareAttr)
     if (_MI_IPU_IMPL_HandShake())
         return E_IPU_ERR_INIT_FIRMWARE;
 
-    CamOsMutexInit(&chnId_mutex);
-    CamOsMutexInit(&chn_mutex);
     deviceIsAlive = TRUE;
 
     return MI_SUCCESS;
@@ -180,8 +178,6 @@ MI_S32 MI_IPU_IMPL_DestroyFirmware(void)
 
     s32Ret = _MI_IPU_Shutdown_RISCV_IPU();
     firmwareStarted = FALSE;
-    CamOsMutexDestroy(&chn_mutex);
-    CamOsMutexDestroy(&chnId_mutex);
     deviceIsAlive = FALSE;
 
     return s32Ret;
@@ -286,6 +282,7 @@ MI_S32 MI_IPU_IMPL_PutChannelId(MI_IPU_CHN *ptChnId)
     CamOsMutexLock(&chnId_mutex);
     if (!chnBeUsed[*ptChnId])
     {
+        CamOsMutexUnlock(&chnId_mutex);
         CamOsPrintf("channel%u is not exist\n", *ptChnId);
         return E_IPU_ERR_CHNID_UNEXIST;
     }
@@ -628,12 +625,16 @@ MI_S32 MI_IPU_init(void)
 
     device_cnt = 0;
     CamOsMutexInit(&device_mutex);
+    CamOsMutexInit(&chnId_mutex);
+    CamOsMutexInit(&chn_mutex);
 
     return MI_SUCCESS;
 }
 
 MI_S32 MI_IPU_deinit(void)
 {
+    CamOsMutexDestroy(&chn_mutex);
+    CamOsMutexDestroy(&chnId_mutex);
     CamOsMutexDestroy(&device_mutex);
     device_cnt = 0;
     CamOsTsemDeinit(&p_ccif_client_dev->tTsemCommon);
