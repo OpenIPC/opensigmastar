@@ -16,7 +16,7 @@ Severity:
   leaks on error paths (1: seen when SigmaStar's code ran)
 - 4-6: rare settings and error paths, messages, limits, dead code
 
-Fixed: 60 (severity 1: 10, severity 2: 22, severity 3: 20, severity 4: 7, severity 6: 1). Kept: 89 (severity 2: 10, severity 3: 17, severity 4: 43, severity 5: 16, severity 6: 3).
+Fixed: 65 (severity 1: 11, severity 2: 24, severity 3: 21, severity 4: 8, severity 6: 1). Kept: 89 (severity 2: 10, severity 3: 17, severity 4: 43, severity 5: 16, severity 6: 3).
 
 ## Fixed
 
