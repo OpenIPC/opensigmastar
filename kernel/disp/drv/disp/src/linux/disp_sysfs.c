@@ -440,6 +440,10 @@ void DispPqStore(DrvDispOsStrConfig_t *pstStringCfg)
         pFileName = pstStringCfg->argv[0];
 
         ret = kstrtol(pstStringCfg->argv[1], 16, &PqType);
+        if(ret)
+        {
+            PqType = E_HAL_DISP_PQ_FLAG_NONE;
+        }
     }
     else
     {
@@ -462,6 +466,10 @@ void DispPqStore(DrvDispOsStrConfig_t *pstStringCfg)
     }
 
     DrvDispOsParsingTxt(pFileName, &stTxtCfg);
+    if(stTxtCfg.pstItem == NULL)
+    {
+        return;
+    }
 
     memset(&stPqCfg, 0, sizeof(HalDispPqConfig_t));
     memset(&stQueryCfg, 0, sizeof(HalDispQueryConfig_t));
