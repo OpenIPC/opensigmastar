@@ -210,7 +210,7 @@ static ssize_t JpeProcWriteCtxInfo(struct file *file, const char *buffer, size_t
         CamOsMutexUnlock(&_gtJpeProcMutex);
     }
 
-    return strnlen(buf, len);
+    return len;
 }
 
 static const struct file_operations JpeProcOpsCtxInfo = {
@@ -299,7 +299,7 @@ static ssize_t JpeProcWriteHisEncParamInfo(struct file *file, const char *buffer
         CamOsMutexUnlock(&_gtJpeProcMutex);
     }
 
-    return strnlen(buf, len);
+    return len;
 }
 
 static int JpeProcOpenHisEncParam(struct inode *inode, struct file *file)

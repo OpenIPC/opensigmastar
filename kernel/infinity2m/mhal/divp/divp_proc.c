@@ -88,7 +88,7 @@ static ssize_t DivpDbglvlProcWrite(struct file *file, const char *buffer, size_t
         gDipDbgLvl = val;
     }
 
-    return strnlen(buf, len);
+    return len;
 }
 
 static const struct file_operations DivpDbglvlProcOps = {
@@ -118,7 +118,7 @@ static ssize_t DivpDevInfoProcWrite(struct file *file, const char *buffer, size_
         HAL_XC_DIP_InitReportSetting(NULL, g_stDipRes[0].devinfo, &g_stDipRes[0].eReport);
     }
 
-    return strnlen(buf, len);
+    return len;
 }
 
 static int DivpDevInfoProcShow(struct seq_file *m, void *v)
@@ -229,7 +229,7 @@ static ssize_t DivpShowChanInfoProcWrite(struct file *file, const char *buffer, 
         g_s32ShowChanInfoId = val;
     }
 
-    return strnlen(buf, len);
+    return len;
 }
 
 static const struct file_operations DivpShowChanInfoProcOps = {

@@ -93,7 +93,7 @@ static ssize_t CmdqDbglvlProcWrite(struct file *file, const char *buffer, size_t
     else
         gCmdqDbgLvl = val;
 
-    return strnlen(buf, len);
+    return len;
 }
 
 static const struct file_operations CmdqDbglvlProcOps = {
@@ -328,7 +328,7 @@ static ssize_t CmdqDumpAllProcWrite(struct file *file, const char *buffer, size_
         }
     }
 
-    return strnlen(buf, len);
+    return len;
 }
 
 static const struct file_operations CmdqDumpAllCmdProcOps = {
@@ -416,7 +416,7 @@ static ssize_t CmdqIrqEvtProcWrite(struct file *file, const char *buffer, size_t
         }
     }
 
-    return strnlen(buf, len);
+    return len;
 }
 
 static const struct file_operations CmdqIrqEvtProcOps = {
@@ -575,7 +575,7 @@ static ssize_t CmdqStatProcWrite(struct file *file, const char *buffer, size_t c
             CamOsPrintf("[CMDQ_%d] Reset cmdq statistics.\n", pPrivData->nCmdqDrvIpId);
             DrvCmdqStatClear(pPrivData->nCmdqDrvIpId);
         }
-        return strnlen(buf, len);
+        return len;
     }
     return count;
 }

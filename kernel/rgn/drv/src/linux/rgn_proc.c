@@ -243,7 +243,7 @@ static ssize_t rgn_dbglv_store (struct file *file,
     buf[len] = '\0';
     gbrgndbglv = CamOsStrtol(buf, NULL,16);
 
-    return strnlen(buf, len);
+    return len;
 }
 bool bRgnInit =0;
 static const struct file_operations RgnDbglvlProcOps =
