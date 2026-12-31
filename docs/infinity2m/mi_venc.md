@@ -62,6 +62,8 @@ the same, with both modules' functions in the emulator. "read": found and fixed 
 | ring commands `GetRingPoolInfo`, `GetHeadRecord`, `ReleaseHeadRecord` | the ring handle is a kernel pointer that comes from the program, and nobody checks it: kernel panic, or access to kernel memory | only rings of created channels are taken | QEMU |
 | `mi_venc_process_exit` | every close of the device shuts the encoder down for all programs, without the module's lock: the others' channels are gone, their next calls end in a kernel panic | a close takes back the channels made through that file; the last one shuts down | QEMU |
 | `_MI_VENC_FreeChnResHandle`, `MI_VENC_IMPL_PutPollData` | another program is inside `_MI_VENC_IMPL_PollFdState` while the last close frees the channel: use after free, kernel panic | `MI_COMMON_PollDetach` waits for it first | QEMU |
+| `mi_venc_process_exit`, `MI_VENC_IMPL_StopRecvPic` | a close waits up to a second for each channel whose streams were not given back, and without a limit for a picture that does not end, with the module's lock held: all other programs wait too | the streams are given back first; the wait is one second at most for each close of the file, without the lock | QEMU |
+| `mi_venc_process_exit` | a channel that cannot be destroyed loses its owner, or is freed while the encoder still writes to it, and the module can be unloaded | the channel and the module stay; the next close or create of that channel tries again, a create returns "busy" until then | QEMU, recovery of a stuck picture switched off |
 | `MI_VENC_IMPL_GetPollData` | the pointer is returned only when newly made; later callers get success and a word of the kernel stack, which `MI_VENC_GetFd` passes on as a pointer | always returned | QEMU |
 | `MI_VENC_IMPL_ApplyCustomMap`, `MI_VENC_IMPL_SetAdvCustRcAttr`, `MI_VENC_IMPL_FreeCustMap`, `MI_VENC_IMPL_GetRuntimeRes`, `MI_VENC_IMPL_GetLastHistoStaticInfo` | a channel that was not created is a kernel oops | "does not exist" | QEMU |
 | `MI_VENC_IMPL_GetChnDevid` | the channel number is not checked: kernel oops with -1 | invalid channel | QEMU |
@@ -88,7 +90,6 @@ the same, with both modules' functions in the emulator. "read": found and fixed 
 | `_MI_VENC_EnqueueInputTask` | an unsupported pixel format is refused for JPEG only; the drop path runs after the output space was reserved | H.264 and H.265 do not run here; the reservation records nothing |
 | `_MI_VENC_ConfigVeAttr`, `_MI_VENC_ConfigInstance` | an unsupported pixel format logs "use NV12"; the field just stays 0 | the result is the same |
 | `MI_VENC_IMPL_DestroyChn` | the pointers of freed user data stay | the next create clears them, nothing uses them before |
-| `MI_VENC_IMPL_StopRecvPic` | at the last close it waits without a limit for a picture the encoder does not finish | giving the buffers back while the encoder may still write to them is worse |
 | `MI_VENC_IMPL_SetAdvCustRcAttr` | two different error codes for the same refusal | harmless |
 | `_MI_VENC_SetRcParam`, `MI_VENC_IMPL_Init`, `MI_VENC_IMPL_DeInit` | log texts name the wrong action | texts only |
 | `_MI_VENC_OnDumpDevAttr` | without `show_all` no device line is printed | debug output |

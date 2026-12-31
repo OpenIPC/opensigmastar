@@ -1,3 +1,5 @@
+#include <linux/delay.h>
+#include <linux/jiffies.h>
 #include <linux/module.h>
 #include <linux/moduleparam.h>
 #include <linux/kernel.h>
@@ -22,6 +24,44 @@ static inline MI_S32 MI_VENC_IOCTL_RingPool_GetFreeSpace(MI_DEVICE_Context_t *en
 static DEFINE_MUTEX(mutex);
 static MI_U32 u32OpenCnt;
 static MI_COMMON_Client_t *apstChnOwner[VENC_MAX_CHN_NUM];
+static MI_COMMON_Client_t stGone;  /* owner of the channels whose program is gone */
+
+/* With the mutex held; it is released while the encoder finishes its pictures.
+   Returns TRUE when a channel could not be destroyed. */
+static MI_BOOL mi_venc_destroy_abandoned(void)
+{
+    unsigned long end = jiffies + HZ;
+    MI_BOOL bForce, bLeft;
+    MI_VENC_CHN VeChn;
+
+    while (1)
+    {
+        bForce = time_after(jiffies, end);
+        bLeft = FALSE;
+        for (VeChn = 0; VeChn < VENC_MAX_CHN_NUM; VeChn++)
+        {
+            if (apstChnOwner[VeChn] != &stGone)
+            {
+                continue;
+            }
+            if (MI_VENC_IMPL_DestroyAbandonedChn(VeChn, bForce) == MI_SUCCESS)
+            {
+                apstChnOwner[VeChn] = NULL;
+            }
+            else
+            {
+                bLeft = TRUE;
+            }
+        }
+        if (!bLeft || bForce)
+        {
+            return bLeft;
+        }
+        mutex_unlock(&mutex);
+        msleep(10);
+        mutex_lock(&mutex);
+    }
+}
 
 static MI_S32 MI_VENC_IOCTL_SetModParam(MI_DEVICE_Context_t *env, void *ptr)
 {
@@ -52,6 +92,14 @@ static MI_S32 MI_VENC_IOCTL_CreateChn(MI_DEVICE_Context_t *env, void *ptr)
 
     AUTO_LOCK(env, mutex);
     DBG_INFO(102, "Ch %d.\n", VeChn);
+    if (VeChn >= 0 && VeChn < VENC_MAX_CHN_NUM && apstChnOwner[VeChn] == &stGone)
+    {
+        mi_venc_destroy_abandoned();
+        if (apstChnOwner[VeChn] == &stGone)
+        {
+            return MI_ERR_VENC_BUSY;
+        }
+    }
     s32Ret = MI_VENC_IMPL_CreateChn(VeChn, pstAttr);
     if (s32Ret == MI_SUCCESS && !apstChnOwner[VeChn])
     {
@@ -1154,23 +1202,33 @@ static void mi_venc_process_init(MI_COMMON_Client_t *client)
 
 static void mi_venc_process_exit(MI_COMMON_Client_t *client)
 {
+    static MI_BOOL bHeld;
     MI_VENC_CHN VeChn;
+    MI_BOOL bLeft;
 
     MI_COMMON_Print("client [%d] disconnected, module:%s\n", client->pid, client->pstDevice->name);
     mutex_lock(&mutex);
-    u32OpenCnt--;
     for (VeChn = 0; VeChn < VENC_MAX_CHN_NUM; VeChn++)
     {
         if (apstChnOwner[VeChn] == client)
         {
-            if (u32OpenCnt)
-            {
-                MI_VENC_IMPL_AbandonChn(VeChn);
-            }
-            apstChnOwner[VeChn] = NULL;
+            MI_VENC_IMPL_AbandonChn(VeChn);
+            apstChnOwner[VeChn] = &stGone;
         }
     }
-    if (!u32OpenCnt)
+    bLeft = mi_venc_destroy_abandoned();
+    /* the encoder still writes to such a channel: keep it and the module, a later close tries again */
+    if (bLeft && !bHeld)
+    {
+        __module_get(THIS_MODULE);
+    }
+    if (!bLeft && bHeld)
+    {
+        module_put(THIS_MODULE);
+    }
+    bHeld = bLeft;
+    u32OpenCnt--;
+    if (!u32OpenCnt && !bLeft)
     {
         MI_VENC_IMPL_DeInit();
     }

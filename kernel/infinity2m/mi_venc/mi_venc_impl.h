@@ -17,6 +17,7 @@ MI_S32 MI_VENC_IMPL_CreateChn(MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr);
 MI_S32 MI_VENC_IMPL_DestroyChn(MI_VENC_CHN VeChn);
 
 void MI_VENC_IMPL_AbandonChn(MI_VENC_CHN VeChn);
+MI_S32 MI_VENC_IMPL_DestroyAbandonedChn(MI_VENC_CHN VeChn, MI_BOOL bForce);
 MI_S32 MI_VENC_IMPL_ResetChn(MI_VENC_CHN VeChn);
 
 MI_S32 MI_VENC_IMPL_StartRecvPic(MI_VENC_CHN VeChn);
