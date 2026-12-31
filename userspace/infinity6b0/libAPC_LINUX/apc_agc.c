@@ -472,7 +472,7 @@ int IaaAgc_Run(AGC_HANDLE handle, short *samples)
     loud = loud_samples >= LOUD_COUNT;
     if (++agc->block < AGC_POINTS_MAX / (int)agc->init.point_number)
     {
-#ifdef SIGMASTAR_BUGS
+#ifdef AGC_LOUD_RESTART
         if (loud)
             agc->block = 0;
 #endif
