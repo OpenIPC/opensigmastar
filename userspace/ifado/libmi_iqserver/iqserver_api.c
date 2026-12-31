@@ -22,6 +22,7 @@ MI_S32 MI_IQSERVER_NetworkClose(void);
 
 /* What the application chose. MI_IQSERVER_GetProtocolType() also changes when the serial debug thread starts. */
 static MI_IQSERVER_ProtocolType_e g_eSelectedProtocol = E_MI_IQSERVER_PROTOCOL_NETWORK;
+static MI_IQSERVER_ProtocolType_e g_eOpenProtocol = E_MI_IQSERVER_PROTOCOL_MAX;
 
 static MI_S32 _MI_IQSERVER_UartOpen(void)
 {
@@ -48,6 +49,8 @@ static MI_S32 _MI_IQSERVER_UartOpen(void)
     ret = pthread_create(&threadUartListenHdl, &attr, thread_uart_listen_handle, NULL);
     IQSERVER_INFO("create uart listen thread ret is %d\n", ret);
     pthread_attr_destroy(&attr);
+    if (ret != 0)
+        kill(pid, SIGCONT);
 
     return ret;
 }
@@ -68,6 +71,10 @@ MI_S32 MI_IQSERVER_SetProtocol(MI_IQSERVER_ProtocolType_e type)
 
 MI_S32 MI_IQSERVER_Open(void)
 {
+    if (g_eOpenProtocol != E_MI_IQSERVER_PROTOCOL_MAX && g_eOpenProtocol != g_eSelectedProtocol)
+        MI_IQSERVER_Close();
+    g_eOpenProtocol = g_eSelectedProtocol;
+
     switch (g_eSelectedProtocol)
     {
         case E_MI_IQSERVER_PROTOCOL_UVC:
@@ -81,7 +88,12 @@ MI_S32 MI_IQSERVER_Open(void)
 
 MI_S32 MI_IQSERVER_Close(void)
 {
-    switch (g_eSelectedProtocol)
+    /* The application may have chosen another protocol since it opened the server. */
+    MI_IQSERVER_ProtocolType_e eProtocol =
+        g_eOpenProtocol != E_MI_IQSERVER_PROTOCOL_MAX ? g_eOpenProtocol : g_eSelectedProtocol;
+
+    g_eOpenProtocol = E_MI_IQSERVER_PROTOCOL_MAX;
+    switch (eProtocol)
     {
         case E_MI_IQSERVER_PROTOCOL_UVC:
             MI_IQSERVER_UsbClose();

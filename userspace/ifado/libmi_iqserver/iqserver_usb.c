@@ -184,7 +184,8 @@ static void _MI_IQSERVER_UsbRunCmd(void)
         memcpy(&stCmdHeader, g_stUsb.pCmdBuf, sizeof(stCmdHeader));
         stCmdData.stBuffArray.pBufAddr = g_stUsb.pCmdBuf + sizeof(stCmdHeader);
         stCmdData.stBuffArray.u32ContentSize = g_stUsb.u16CmdLen - sizeof(stCmdHeader);
-        ret = MI_IQSERVER_ProcessCmd(stCmdHeader, &stCmdData, &g_stUsb.stData, &g_stUsb.stIspBuf);
+        if (stCmdHeader.CmdLen <= stCmdData.stBuffArray.u32ContentSize)
+            ret = MI_IQSERVER_ProcessCmd(stCmdHeader, &stCmdData, &g_stUsb.stData, &g_stUsb.stIspBuf);
     }
 
     if (ret == 0)

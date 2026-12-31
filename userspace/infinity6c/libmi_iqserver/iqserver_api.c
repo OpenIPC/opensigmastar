@@ -507,6 +507,8 @@ MI_S32 MI_IQSERVER_Open(void)
             pthread_attr_destroy(&attr);
             if (ret == 0)
                 MI_IQSERVER_SetProtocolType(E_MI_IQSERVER_PROTOCOL_UART);
+            else
+                kill(pid, SIGCONT);
         }
     }
 
