@@ -406,6 +406,19 @@ static void _MI_VDEC_SetVlcBufferState(MI_VDEC_VlcBuffer_t *pstVlcBuf, VLC_BUFFE
     up(&_semVlcBufLock);
 }
 
+/* gives back the channel's buffer, never one that another channel has taken since */
+static MI_BOOL _MI_VDEC_FreeVlcBuffer(MI_VDEC_ChnRes_t *pstChnRes)
+{
+    MI_VDEC_VlcBuffer_t *pstVlcBuf = pstChnRes->stVpuChnInfo.pstVlcBuf;
+
+    if (!pstVlcBuf)
+        return FALSE;
+    pstChnRes->stVpuChnInfo.pstVlcBuf = NULL;
+    _MI_VDEC_SetVlcBufferState(pstVlcBuf, VLC_BUFFER_STATE_FREE);
+    DBG_INFO(4676, "Vlc buffer marked as free %x.\n", pstVlcBuf->vb.phys_addr);
+    return TRUE;
+}
+
 static MI_VDEC_VlcBuffer_t *_MI_VDEC_FindVlcBuffer(MI_VDEC_DevRes_t *pstDevRes, PhysicalAddress addr)
 {
     MI_U32 i = 0;
@@ -518,6 +531,10 @@ static MI_BOOL _MI_VDEC_AllocateVlcBuffer(MI_VDEC_DevRes_t *pstDevRes, MI_VDEC_C
         if (info.requiedVlcBufSize <= VDEC_VLC_BUF_SIZE)
             goto FAILED;
         pvlcBuf = pstChnRes->stVpuChnInfo.pstVlcBuf;
+    }
+    if (!pvlcBuf || pvlcBuf != pstChnRes->stVpuChnInfo.pstVlcBuf) {
+        DBG_ERR(1545, "chn%u has no vlc buffer\n", pstChnRes->u32ChnId);
+        goto FAILED;
     }
 
     if (!_MI_VDEC_ReallocVlcBuffer(0, pstDevRes, pvlcBuf, info.requiedVlcBufSize)) {
@@ -1117,6 +1134,7 @@ static MI_BOOL _MI_VDEC_IMPL_CloseDecoder(MI_VDEC_DevRes_t *pstDevRes, MI_VDEC_C
     _MI_VDEC_IMPL_ReleaseDecFrameBuffers(pstChnRes);
 
     if (vdi_get_instance_num(0) == 0) {
+        pstChnRes->stVpuChnInfo.pstVlcBuf = NULL;
         if (!_MI_VDEC_ResetFreeVlcBuffer(0, pstDevRes, VDEC_VLC_BUF_SIZE)) {
             DBG_ERR(2649, "Reset vlc buffer failed.\n");
             success = FALSE;
@@ -1550,6 +1568,8 @@ static MI_BOOL _MI_VDEC_IMPL_CheckDecodeHeaderDone(MI_VDEC_DevRes_t *pstDevRes, 
     }
 
     _MI_VDEC_ClearInst(&pstDevRes->done_inst, pstChnRes);
+    /* written only with a result: without one, that of the last try would count again */
+    initialInfo->seqInitErrReason = 0;
     ret = VPU_DecCompleteSeqInit(pstChnRes->stVpuChnInfo.stHandle, initialInfo);
     if (ret != RETCODE_SUCCESS) {
         if (pstChnRes->stVpuChnInfo.initialInfo.seqInitErrReason == WAVE5_ETCERR_INIT_SEQ_SPS_NOT_FOUND) {
@@ -2368,15 +2388,8 @@ static mi_sys_TaskStatus_e _MI_VDEC_CheckOutputTaskStatus(MHAL_CMDQ_CmdqInterfac
     if (s32Ret == E_MI_SYS_TASK_DONE) {
         goto EXIT_DONE;
     } else if (s32Ret == E_MI_SYS_TASK_RUNING) {
-        if (!pstVlcBuf)
-            pstVlcBuf = pstChnRes->stVpuChnInfo.pstVlcBuf;
-        if (pstVlcBuf) {
-            _MI_VDEC_SetVlcBufferState(pstVlcBuf, VLC_BUFFER_STATE_FREE);
-            DBG_INFO(4654, "Vlc buffer marked as free %x.\n", pstVlcBuf->vb.phys_addr);
-            pstChnRes->stVpuChnInfo.pstVlcBuf = NULL;
-        } else {
+        if (!_MI_VDEC_FreeVlcBuffer(pstChnRes))
             DBG_ERR(4659, "Chn %d, not found the vlc buffer address %x.\n", u32ChnId, decOutputInfo.VLCOutBufBase);
-        }
         goto EXIT_RUNNING;
     } else if (s32Ret == E_MI_SYS_TASK_DROP) {
         goto EXIT_DROP_PTS;
@@ -2385,13 +2398,7 @@ static mi_sys_TaskStatus_e _MI_VDEC_CheckOutputTaskStatus(MHAL_CMDQ_CmdqInterfac
     }
 
 EXIT_DONE:
-    if (!pstVlcBuf)
-        pstVlcBuf = pstChnRes->stVpuChnInfo.pstVlcBuf;
-    if (pstVlcBuf) {
-        _MI_VDEC_SetVlcBufferState(pstVlcBuf, VLC_BUFFER_STATE_FREE);
-        DBG_INFO(4676, "Vlc buffer marked as free %x.\n", pstVlcBuf->vb.phys_addr);
-        pstChnRes->stVpuChnInfo.pstVlcBuf = NULL;
-    }
+    _MI_VDEC_FreeVlcBuffer(pstChnRes);
     CamOsTsemUp(&pstChnRes->semLock);
     _stVdecDbgInfo.stChnProcInfo[pstChnRes->u32ChnId].au32TotalCnt[1]++;
     pstChnRes->stChnStatus.u32DecodeStreamFrames++;
@@ -2409,13 +2416,7 @@ EXIT_DROP_PTS:
     _MI_VDEC_IMPL_GetPtsFromQueueHead(pstChnRes, NULL, decOutputInfo.bytePosFrameStart, decOutputInfo.bytePosFrameEnd);
 
 EXIT_DROP:
-    if (!pstVlcBuf)
-        pstVlcBuf = pstChnRes->stVpuChnInfo.pstVlcBuf;
-    if (pstVlcBuf) {
-        _MI_VDEC_SetVlcBufferState(pstVlcBuf, VLC_BUFFER_STATE_FREE);
-        DBG_INFO(4710, "Vlc buffer marked as free %x.\n", pstVlcBuf->vb.phys_addr);
-        pstChnRes->stVpuChnInfo.pstVlcBuf = NULL;
-    }
+    _MI_VDEC_FreeVlcBuffer(pstChnRes);
     if (bSetFastChnId && pstDispFrm)
         CamOsAtomicSet(&pstDispFrm->u32FastChnId, -1);
     CamOsTsemUp(&pstChnRes->semLock);
@@ -2482,8 +2483,6 @@ static MI_BOOL _MI_VDEC_PrepareSkip(MI_VDEC_ChnRes_t *pstChnRes)
         DBG_INFO(4804, "========== FLUSH FRAMEBUFFER & CMDs ========== \n");
         while (VPU_DecFrameBufferFlush(pstChnRes->stVpuChnInfo.stHandle, NULL, NULL) == RETCODE_VPU_STILL_RUNNING) {
             if (pstDevRes->done_inst & (1 << pstChnRes->stVpuChnInfo.stHandle->instIndex)) {
-                MI_VDEC_VlcBuffer_t *pstVlcBuf = NULL;
-
                 _MI_VDEC_ClearInst(&pstDevRes->done_inst, pstChnRes);
                 if (VPU_DecGetOutputInfo(pstChnRes->stVpuChnInfo.stHandle, &outputInfo) == RETCODE_SUCCESS) {
                     if ((outputInfo.decodingSuccess & 0x01) == 0 && (outputInfo.errorReason & 0xf0000000)) {
@@ -2491,9 +2490,7 @@ static MI_BOOL _MI_VDEC_PrepareSkip(MI_VDEC_ChnRes_t *pstChnRes)
                         _MI_VDEC_DoReset(pstChnRes);
                     }
                 }
-                pstVlcBuf = _MI_VDEC_FindVlcBuffer(pstDevRes, outputInfo.VLCOutBufBase);
-                if (pstVlcBuf)
-                    _MI_VDEC_SetVlcBufferState(pstVlcBuf, VLC_BUFFER_STATE_FREE);
+                _MI_VDEC_FreeVlcBuffer(pstChnRes);
             }
             if (time_after(jiffies, end)) {
                 DBG_ERR(4825, "NO RESPONSE FROM VPU_DecFrameBufferFlush()\n");
@@ -2843,6 +2840,9 @@ static mi_sys_TaskStatus_e _MI_VDEC_EnqueueAsyncOutputTask(struct MHAL_CMDQ_Cmdq
     }
 
     VDEC_FLOW_POINT(1, 5327);
+    /* a stopped channel's picture can still be in work when its buffer is free */
+    if (pstDevRes->s32TotalEnqueuedDecodeOutBufCnt >= COMMAND_QUEUE_DEPTH)
+        goto EXIT_RETRY;
     pVlcBuf = _MI_VDEC_GetFreeVlcBuffer(pstDevRes);
     if (!pVlcBuf) {
         DBG_INFO(5332, "Failed to Get Free Vlc Buffer, Chn %d.\n", u32ChnId);
@@ -2863,7 +2863,7 @@ static mi_sys_TaskStatus_e _MI_VDEC_EnqueueAsyncOutputTask(struct MHAL_CMDQ_Cmdq
     result = VPU_DecStartOneFrame(pstChnRes->stVpuChnInfo.stHandle, &pstChnRes->stVpuChnInfo.decParam);
     if (result != RETCODE_SUCCESS) {
         DBG_INFO(5356, "Chn %d start one frame failed, result: 0x%08x.\n", u32ChnId, result);
-        _MI_VDEC_SetVlcBufferState(pVlcBuf, VLC_BUFFER_STATE_FREE);
+        _MI_VDEC_FreeVlcBuffer(pstChnRes);
         goto EXIT_RETRY;
     }
     _MI_VDEC_SetVlcBufferState(pVlcBuf, VLC_BUFFER_STATE_USING);
@@ -4481,10 +4481,7 @@ MI_S32 MI_VDEC_IMPL_StopChn(MI_U32 VdecChn)
         }
         pstDevRes->au8Inst2ChnMapping[u32TempInst] = MI_VDEC_INST_CHN_MAPPING_MAGIC_NUMBER;
     }
-    if (pstChnRes->stVpuChnInfo.pstVlcBuf) {
-        _MI_VDEC_SetVlcBufferState(pstChnRes->stVpuChnInfo.pstVlcBuf, VLC_BUFFER_STATE_FREE);
-        pstChnRes->stVpuChnInfo.pstVlcBuf = NULL;
-    }
+    _MI_VDEC_FreeVlcBuffer(pstChnRes);
 
     pstChnRes->bStart = FALSE;
     pstChnRes->bInternalForceClose = FALSE;
@@ -4605,7 +4602,6 @@ MI_S32 MI_VDEC_IMPL_FlushChn(MI_U32 VdecChn)
 
 MI_S32 MI_VDEC_IMPL_ResetChn(MI_U32 VdecChn)
 {
-    MI_S32 s32Ret = MI_SUCCESS;
     MI_VDEC_ChnRes_t *pstChnRes = NULL;
 
     DBG_INFO(7617, "Reset Chn(%d)\n", VdecChn);
@@ -4626,15 +4622,11 @@ MI_S32 MI_VDEC_IMPL_ResetChn(MI_U32 VdecChn)
         CamOsTsemUp(&pstChnRes->semLock);
         return MI_ERR_VDEC_NOT_PERM;
     }
+    /* stopping has closed the decoder and emptied the buffers, the next start opens a new one */
     CamOsTsemUp(&pstChnRes->semLock);
 
-    /* a stopped channel has no decoder any more: it starts with a new one */
-    s32Ret = MI_VDEC_IMPL_StartChn(VdecChn);
-    if (s32Ret == MI_SUCCESS)
-        DBG_EXIT_OK(7693, "");
-    else
-        DBG_ERR(7698, "Chn %d Reset Faild.\n", VdecChn);
-    return s32Ret;
+    DBG_EXIT_OK(7693, "");
+    return MI_SUCCESS;
 }
 
 MI_S32 MI_VDEC_IMPL_SetChnParam(MI_U32 VdecChn, MI_VDEC_ChnParam_t *pstChnParam)
