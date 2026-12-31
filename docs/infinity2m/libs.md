@@ -27,6 +27,11 @@ The libraries of one SDK belong together with its modules: the numbers of the
 
 ## Differences from SigmaStar's
 
+- Every library carries its own name (SONAME), `libmi_sys.so` and so on; of SigmaStar's only `libcjson.so` does. A
+  program linked with `-lmi_sys` asks for the same file with both. One linked with the path of the file asks for
+  that path with SigmaStar's and for the plain name with ours.
+- A library that calls mathematical functions names `libm`. SigmaStar's audio libraries do so too, except
+  `libAED_LINUX`, see [audio-libs.md](audio-libs.md). None of the libraries on this page needs it.
 - The public headers in `include/infinity2m` are of a later SDK. What this SDK's
   libraries do otherwise:
   - `MI_DISP_ClearInputPortBuffer` has one more parameter, `bClrAll`; it is ignored.
@@ -186,6 +191,7 @@ Found while fixing, not in the list above, and fixed as well:
 - vdec: in stream mode `MI_VDEC_SendStream` returns success as soon as it has taken the data. A frame that is above
   512 KB or that the module refuses is dropped with a message; an error means that nothing was taken, so the data
   can be sent again. Only a channel stopped during the call gives an error with a part taken, as before.
+- vdec: `MI_VDEC_SendStream` ignored its time and reported a full stream buffer at once. See "Waiting for room".
 - divp: `MI_DIVP_StretchBuf` crashed without a crop window, which the module takes as the whole picture.
 - wlan: `MI_WLAN_Connect` took the answer FAIL as network 0 and reported success. `MI_WLAN_DeInit` freed the
   configuration also when its script failed, and the next call used it. After `MI_WLAN_DeInit` without
@@ -194,10 +200,38 @@ Found while fixing, not in the list above, and fixed as well:
   configuration damaged `wpa_supplicant.conf`. It returns `MI_WLAN_ERR_ILLEGAL_PARAM` now.
 - wlan: `MI_WLAN_Scan` reported 64 networks when the shell could not be started; now 0 and an error. A network name
   with a line break could add networks that do not exist; now a network needs a number and a valid address, and a
-  name its closing quote (a name with a line break comes back empty).
+  name its closing quote (a name with a line break comes back empty). The mode of a network was always "unknown":
+  `iwlist` writes `Master`, the library looked for `master`.
+- wlan: `MI_WLAN_Connect` before `MI_WLAN_Open` or after `MI_WLAN_Close` reported a connection; now
+  `MI_WLAN_ERR_NOT_CONFIG`. A network type that is not supported, and a password with an unknown security, give
+  `MI_WLAN_ERR_ILLEGAL_PARAM` in `MI_WLAN_Open` and `MI_WLAN_Connect`; they were reported as success.
+- wlan: `MI_WLAN_GetStatus` returned success when the tool it asks could not be started. A station without a
+  connection and an access point without clients are still a success.
+- wlan: a NULL pointer crashed `MI_WLAN_Open`, `GetStatus`, `GetWlanChipVersion` and `Connect` (the handle).
+- wlan: every `MI_WLAN_Init` added the values of "env" to `PATH` and `LD_LIBRARY_PATH` once more, and a name without
+  a value crashed it.
 - sed: a region cut to nothing at the edge of the picture was switched on with a height or width of 0. Detaching an
   encoder channel, stopping and destroying left the regions switched on.
 
 `MI_WLAN_Scan` still returns the name with the quotes that `iwlist` puts around it; take them off before
 `MI_WLAN_Connect`. Bytes that iwlist 30 prints as \xNN are decoded; iwlist 29 has no such form, and its names are
-taken as they are. The library asks `iwlist --version` once to know which one it has. A name with other bytes than printable ASCII goes to `wpa_supplicant` in hexadecimal.
+taken as they are. The library asks `iwlist --version` once to know which one it has. A name with other bytes than
+printable ASCII goes to `wpa_supplicant` in hexadecimal.
+
+### Waiting for room
+
+The last argument of `MI_VDEC_SendStream`, when the stream buffer of the channel is full:
+
+| Time | Picture mode | Stream mode |
+|---|---|---|
+| 0 | `MI_ERR_VDEC_BUF_FULL` at once | the data stays in the library's buffer of 512 KB, success at once; when it does not fit there, the call waits until it does |
+| above 0 | waits up to that many ms, then `MI_ERR_VDEC_BUF_FULL` | waits up to that time in all, then as above; when the data does not fit and nothing of it was taken, `MI_ERR_VDEC_BUF_FULL`. With a part taken it waits until the rest fits |
+| -1 | waits until there is room | the same |
+
+Other negative times count as 0. The module has nothing to wait on, so the call sleeps and tries again. The timer of
+this kernel ticks every 10 ms: the room is seen up to 10 ms late, and a wait can last up to 10 ms longer. The wait
+ends with `MI_ERR_VDEC_CHN_NOT_START` (`E_MI_ERR_FAILED` in stream mode) when the channel is stopped, also when it is
+started again at once. No lock is held that stopping, destroying or another channel needs.
+
+A program that feeds several cameras from one thread waits for each full one in turn: with 20 ms and one camera that
+stands still, the others get their pictures up to 20 ms later in each round. Such a program can use 0.
