@@ -812,6 +812,7 @@ CmdqInterfacePriv_t *MDrvCmdqInit(DrvCcmdqId_e eCmdId)
             if (nReadyRetry == 0)
             {
                 CamOsPrintf("\033[35mCMDQ %d early run not finish!!\033[m\n", eCmdId);
+                pPrivData->bUsed = 0;
                 return NULL;
             }
         }
