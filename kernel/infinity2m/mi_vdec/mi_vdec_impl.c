@@ -4845,6 +4845,7 @@ static MI_S32 _MI_VDEC_MapMemToFile(char *szFileName, void *pVir, MI_U32 u32Size
     struct file *fp = NULL;
     mm_segment_t old_fs;
     int readSize = 0;
+    ssize_t len;
     MI_S32 s32Ret = MI_SUCCESS;
 
     if (!pVir || !u32Size) {
@@ -4864,7 +4865,14 @@ static MI_S32 _MI_VDEC_MapMemToFile(char *szFileName, void *pVir, MI_U32 u32Size
     if (fp) {
         DBG_INFO(7986, "dump sz:%d\n", u32Size);
         do {
-            readSize += vfs_write(fp, pVir + readSize, u32Size - readSize, &fp->f_pos);
+            len = vfs_write(fp, pVir + readSize, u32Size - readSize, &fp->f_pos);
+            if (len <= 0) {
+                DBG_ERR(7989, "write %s failed, ret:%d\n", szFileName, (int)len);
+                filp_close(fp, NULL);
+                s32Ret = E_MI_ERR_FAILED;
+                goto EXIT;
+            }
+            readSize += len;
         } while (readSize < u32Size);
         s32Ret = filp_close(fp, NULL);
         if (s32Ret)
@@ -4892,7 +4900,6 @@ static void _MI_VDEC_IMPL_DebugWriteFile(MI_U8 *pu8Name, MI_U8 *pu8buf, MI_U32 u
     fp->f_op->llseek(fp, 0, SEEK_SET);
     if (vfs_write(fp, pu8buf, u32Len, &fp->f_pos) != u32Len) {
         DBG_ERR(8023, "vfs_write buffer failed, pu8buf: 0x%p, u32Len: %u.\n", pu8buf, u32Len);
-        return;
     }
     set_fs(fs);
     filp_close(fp, NULL);
