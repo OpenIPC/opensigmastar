@@ -196,8 +196,12 @@ MI_S32 MI_Gyro_InitDev(MI_Gyro_InitParam_t *pstInitParam)
 {
     MI_S32 s32Ret = MI_SUCCESS;
 
+#ifdef CHIP_IFORD
+    if (_MI_WRAPPER_DEVICE_Open() < 0)
+#else
     _MI_WRAPPER_DEVICE_Open();
     if (stDeviceAttr.midev_fd < 0)
+#endif
     {
         return E_MI_ERR_FAILED;
     }
