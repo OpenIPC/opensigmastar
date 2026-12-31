@@ -1412,6 +1412,7 @@ static inline void _mi_sys_clear_padding(MI_SYS_BufFrameConfig_t *pstFrameCfg, M
 {
     MI_U32 u32XEnd = 0;
     MI_U32 u32YEnd = 0;
+    MI_U32 u32Bpp = 1;  /* widths are in bytes here, mi_gfx counts pixels */
     static MI_U32 isGfxOpen = 0;
 
     if (MI_SYS_Is_InsmodModule("gfx"))
@@ -1437,16 +1438,20 @@ static inline void _mi_sys_clear_padding(MI_SYS_BufFrameConfig_t *pstFrameCfg, M
         {
             case E_MI_SYS_PIXEL_FRAME_YUV422_YUYV:
                 dstSurf.eColorFmt = E_MI_GFX_FMT_YUV422;
+                u32Bpp = 2;
                 break;
             case E_MI_SYS_PIXEL_FRAME_ARGB8888:
                 dstSurf.eColorFmt = E_MI_GFX_FMT_ARGB8888;
+                u32Bpp = 4;
                 break;
             case E_MI_SYS_PIXEL_FRAME_ABGR8888:
                 dstSurf.eColorFmt = E_MI_GFX_FMT_ABGR8888;
+                u32Bpp = 4;
                 break;
             case E_MI_SYS_PIXEL_FRAME_RGB565:
             case E_MI_SYS_PIXEL_FRAME_ARGB1555:
                 dstSurf.eColorFmt = E_MI_GFX_FMT_ARGB1555;
+                u32Bpp = 2;
                 break;
             case E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_422:
             case E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_420:
@@ -1465,18 +1470,18 @@ static inline void _mi_sys_clear_padding(MI_SYS_BufFrameConfig_t *pstFrameCfg, M
 
             if (!isGfxOpen)
             {
-                MI_SYS_IMPL_MemsetPa(u64PHYADDR, color, u32XEnd * u32YEnd);
+                MI_SYS_IMPL_MemsetPa(u64PHYADDR, color, u32Stride * u32YEnd);
                 DBG_INFO(1934, "MemsetPa:(%llx 0x%x %u %u)\n", u64PHYADDR, color, u32XEnd, u32YEnd);
             }
             else
             {
                 dstSurf.phyAddr = u64PHYADDR;
-                dstSurf.u32Width = u32XEnd;
+                dstSurf.u32Width = u32XEnd / u32Bpp;
                 dstSurf.u32Height = u32YEnd;
                 dstSurf.u32Stride = u32Stride;
                 rect.s32Xpos = 0;
                 rect.s32Ypos = 0;
-                rect.u32Width = u32XEnd;
+                rect.u32Width = u32XEnd / u32Bpp;
                 rect.u32Height = u32YEnd;
                 _mi_sys_QuickClearBuf(&dstSurf, &rect, color);
             }
@@ -1495,7 +1500,7 @@ static inline void _mi_sys_clear_padding(MI_SYS_BufFrameConfig_t *pstFrameCfg, M
                     if (!isGfxOpen)
                     {
                         MI_U32 i = 0, offset = 0, size = 0;
-                        void *pVirAddr = mi_sys_Vmap(u64PHYADDR, u32Stride * pstFrameCfg->u16Height, FALSE);
+                        void *pVirAddr = mi_sys_Vmap(u64PHYADDR, u32Stride * u32YEnd, FALSE);
 
                         size = u32XEnd - pstFrameCfg->u16Width;
                         for (i = 0; i < u32YEnd; i++)
@@ -1510,14 +1515,14 @@ static inline void _mi_sys_clear_padding(MI_SYS_BufFrameConfig_t *pstFrameCfg, M
                     else
                     {
                         dstSurf.phyAddr = u64PHYADDR;
-                        dstSurf.u32Width = u32XEnd;
-                        dstSurf.u32Height = u32YEnd - pstFrameCfg->u16Height;
+                        dstSurf.u32Width = u32XEnd / u32Bpp;
+                        dstSurf.u32Height = u32YEnd;
                         dstSurf.u32Stride = u32Stride;
 
-                        rect.s32Xpos = pstFrameCfg->u16Width;
+                        rect.s32Xpos = pstFrameCfg->u16Width / u32Bpp;
                         rect.s32Ypos = 0;
-                        rect.u32Width = u32XEnd - pstFrameCfg->u16Width;
-                        rect.u32Height = pstFrameCfg->u16Height;
+                        rect.u32Width = (u32XEnd - pstFrameCfg->u16Width) / u32Bpp;
+                        rect.u32Height = u32YEnd;
                         _mi_sys_QuickClearBuf(&dstSurf, &rect, color);
                     }
                 }
@@ -1534,12 +1539,12 @@ static inline void _mi_sys_clear_padding(MI_SYS_BufFrameConfig_t *pstFrameCfg, M
                 else
                 {
                     dstSurf.phyAddr = u64PHYADDR;
-                    dstSurf.u32Width = pstFrameCfg->u16Width;
+                    dstSurf.u32Width = pstFrameCfg->u16Width / u32Bpp;
                     dstSurf.u32Height = u32YEnd;
                     dstSurf.u32Stride = u32Stride;
                     rect.s32Xpos = 0;
                     rect.s32Ypos = pstFrameCfg->u16Height;
-                    rect.u32Width = pstFrameCfg->u16Width;
+                    rect.u32Width = pstFrameCfg->u16Width / u32Bpp;
                     rect.u32Height = u32YEnd - pstFrameCfg->u16Height;
                     _mi_sys_QuickClearBuf(&dstSurf, &rect, color);
                 }
