@@ -257,7 +257,6 @@ struct HalVpeIspVideoInfo_s
     MS_U32 phyMetaDataAddr[4];
     MS_U32 u32MetaDataSize[4];
     MS_U64 u64MetaInfo;
-    MS_U16 au16Reserved[25];
     MS_U16 u16CustomFlag;
     MS_U16 u16FrameIdx;
     MI_SYS_PixelFormat_e eInDataFmt;
@@ -318,8 +317,6 @@ typedef struct
     MS_U32 u32IspGain;
     MS_U32 u32CurFPS;
     MS_U32 u32Reserved;
-    MS_U32 u32HistDelayIdx;
-    MS_U32 u32Reserved1[2];
 } MhalVpeIspCus3AParams_t;
 
 typedef struct
