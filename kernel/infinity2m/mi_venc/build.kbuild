@@ -1,0 +1,7 @@
+# open_mi_venc.ko
+obj-m += $(PREFIX)mi_venc.o
+I2M_VENC_OBJS := $(addprefix infinity2m/mi_venc/,venc_ioctl.o mi_venc_linux.o mi_venc_impl.o \
+	venc_util.o file_access.o mhal_venc_dummy.o video_anti_tamper.o)
+$(PREFIX)mi_venc-y := $(I2M_VENC_OBJS)
+$(call per-object-cflags,$(I2M_VENC_OBJS),-I$(src)/infinity2m/mi_venc -I$(src)/../include/infinity2m \
+	-I$(SS)/include -I$(SS)/include/infinity2m -I$(SS)/cam_os_wrapper/pub)
