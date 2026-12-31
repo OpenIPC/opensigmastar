@@ -1,7 +1,7 @@
 # Infinity2m: mi_venc from source
 
 `kernel/infinity2m/mi_venc` is the source of `open_mi_venc.ko`, the video
-encoder driver of the i2m NVR SDK (2020-03). It replaces the relinked object.
+encoder driver of the i2m NVR SDK (2020-03).
 
 ## What the chip can encode
 

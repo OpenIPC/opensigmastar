@@ -110,8 +110,3 @@ was taken over.
 - 2020-12: locks are created by functions of their own (`_MI_AI_InitLock`,
   `_MI_AO_InitLock`), about 50 functions of mi_ai and 33 of mi_ao have another
   size, `MI_AO_IMPL_SendFrame` among them.
-
-## The study build for newer kernels
-
-`KCOMPAT=1` (`kernel/kcompat/`) works on SigmaStar's objects and lists mi_ai and
-mi_ao among them. They are gone, so these two have to leave its list.

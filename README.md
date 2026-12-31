@@ -98,17 +98,9 @@ comes in:
 
 ## Modules
 
-Two kinds, as in openhisilicon:
-
-- **From source**: built from SigmaStar's own source (from an SDK, boot or
-  kernel release) or from this repository's.
-- **Relinked**: a vendor module that exists only as a finished `.ko`, turned
-  into an object by `scripts/ko2obj.sh` (from openhisilicon) and linked
-  again for the kernel at hand with a small init wrapper
-  (`kernel/init/<CHIPARCH>/`). The code is SigmaStar's, unchanged (in two
-  infinity2m objects a few path strings are rewritten, below). It gets this
-  kernel's vermagic and `struct module`, so it follows the OpenIPC kernel
-  rather than the SDK's build of it. Each keeps the vendor module's licence.
+Most are built from source: SigmaStar's own (from an SDK, boot or kernel
+release) or this repository's. For iford, objects from the SDK are linked with
+their init and export glue for the kernel at hand.
 
 ### infinity2m (NVR)
 
@@ -116,15 +108,16 @@ The whole media stack an SSR621Q NVR loads, in this order:
 
 | Module | Kind | What it is |
 |--------|------|------------|
-| `open_mhal.ko` | relinked + display/panel/regions from source | MHAL: display, GOP/regions, panel (these three from SigmaStar's source, below), GE, DIVP, CMDQ, audio, JPEG/H.264/H.265 encoder HALs |
-| `open_mi_common.ko`, `open_mi_sys.ko` | relinked | MI core, buffers, binding |
-| `open_mi_ao.ko`, `open_mi_gfx.ko`, `open_mi_divp.ko`, `open_mi_vdec.ko`, `open_mi_ai.ko`, `open_mi_ipu.ko`, `open_mi_disp.ko`, `open_mi_venc.ko`, `open_mi_panel.ko` | relinked | MI modules (the SDK's `.mods_depend` order); each makes `/dev/mi_<x>` |
-| `open_fbdev.ko` | relinked | GOP framebuffer, `/dev/fb0` (`default_config_path_file=<fbdev.ini>`) |
+| `open_mhal.ko` | source | MHAL: display, GOP/regions, panel (these three SigmaStar's own source, below), GE, DIVP, CMDQ, audio, JPEG encoder |
+| `open_mi_common.ko`, `open_mi_sys.ko` | source | MI core, buffers, binding |
+| `open_mi_ao.ko`, `open_mi_gfx.ko`, `open_mi_divp.ko`, `open_mi_vdec.ko`, `open_mi_ai.ko`, `open_mi_ipu.ko`, `open_mi_disp.ko`, `open_mi_venc.ko`, `open_mi_panel.ko` | source | MI modules (the SDK's `.mods_depend` order); each makes `/dev/mi_<x>` |
+| `open_fbdev.ko` | source | GOP framebuffer, `/dev/fb0` (`default_config_path_file=<fbdev.ini>`) |
 | `open_hdmitx.ko` | source | HDMI transmitter (below) |
 | `open_hdmi.ko` | source | switches HDMI on (below) |
 
-The relinked modules come from the i2m NVR SDK (2020-03), the release the
-MI libraries and headers in `include/infinity2m` match. What the SDK puts
+They are rebuilt from the modules of the i2m NVR SDK (2020-03), the release
+the headers in `include/infinity2m` match; see
+[docs/infinity2m.md](docs/infinity2m.md). What the SDK puts
 in `/config` they find elsewhere:
 
 - `open_mi_sys` runs `<default_config_path>/config_tool` while it loads
@@ -133,10 +126,7 @@ in `/config` they find elsewhere:
   `config_tool` from source (sigmastar-osdrv-infinity2m).
 - `open_fbdev` reads the file named by `default_config_path_file`.
 - `open_mi_vdec` loads its decoder firmware from
-  `/lib/firmware/chagall-normal.bin` and `/lib/firmware/chagall-latency.bin`:
-  these paths, and two debug commands that called an SDK tool in `/config`,
-  are rewritten in the committed objects (`scripts/restring.py`,
-  `kernel/obj/infinity2m/restring.txt`, [docs/infinity2m.md](docs/infinity2m.md)).
+  `/lib/firmware/chagall-normal.bin` and `/lib/firmware/chagall-latency.bin`.
 
 ### iford and ifliegen
 
@@ -159,7 +149,7 @@ relocations are unchanged.
 | Module | CHIPARCH | What it is | Source |
 |--------|----------|------------|--------|
 | `open_hdmitx.ko` | infinity2m | HDMI transmitter driver: the `sstar,hdmitx` platform driver, exporting the `MhalHdmitx*` API the vendor's `mi_hdmi` calls. The i2m NVR SDK's `mhal.ko` has no HDMI TX. | SigmaStar, `boot_621_release_20200522` `drivers/mstar/hdmitx`, its Linux OS layer (`kernel/hdmitx`) |
-| `open_mhal.ko` (part) | infinity2m | Display (`MHAL_DISP_*`), panel (`MhalPnl*`) and regions/GOP (`MHAL_RGN_*`) HALs with their Linux OS layers, linked into the relinked `mhal` in place of the SDK's own copies; see [docs/infinity2m.md](docs/infinity2m.md). | SigmaStar, `boot_621_release_20200522` `drivers/mstar/{disp,panel,rgn,common}` (`kernel/disp`, `kernel/panel`, `kernel/rgn`, `kernel/common`) |
+| `open_mhal.ko` (part) | infinity2m | Display (`MHAL_DISP_*`), panel (`MhalPnl*`) and regions/GOP (`MHAL_RGN_*`) HALs with their Linux OS layers; see [docs/infinity2m.md](docs/infinity2m.md). | SigmaStar, `boot_621_release_20200522` `drivers/mstar/{disp,panel,rgn,common}` (`kernel/disp`, `kernel/panel`, `kernel/rgn`, `kernel/common`) |
 | `open_hdmi.ko` | infinity2m | Switches the HDMI output on through that API, from sysfs: `/sys/kernel/open_hdmi/output` (write `1080p60`, `1080p50`, `720p60`, `720p50`, `1024x768p60`, `1280x1024p60`, `1440x900p60` or `off`), `hpd`, `edid`. Parameters `output=` (on at load) and `color=rgb444\|yuv444` (RGB 4:4:4 by default, as the display hands the transmitter RGB; `yuv444` has the transmitter convert to YCbCr). | this repository (`kernel/hdmi`) |
 
 | `mhal.ko`, `mi_common.ko`, `mi_sys.ko`, `mi_sensor.ko`, `mi_vif.ko`, `mi_vpe.ko`, `mi_divp.ko`, `mi_venc.ko`, `mi_rgn.ko`, `mi_shadow.ko`, `mi_ai.ko`, `mi_ao.ko` | infinity6 | SigmaStar's infinity6 camera media stack; drop-ins for the SDK's modules | rebuilt in this repository from SigmaStar's 4.9.84 modules (`kernel/infinity6`); see [docs/infinity6.md](docs/infinity6.md) |
@@ -182,20 +172,15 @@ relocations are unchanged.
 | `libcam_os_wrapper.so`, `libcam_fs_wrapper.so` | mercury6 | SigmaStar's CamOs OS abstraction for user space | SigmaStar's own source, at the revision the SDK's libraries were built from (`userspace/mercury6`) |
 | `libmi_*.so` (ai, ao, cipher, common, disp, divp, gyro, ipu, iqserver, isp, ive, ldc, mipitx, panel, rgn, sed, sensor, shadow, sys, vdf, vdisp, venc, vif, vpe), `libcus3a.so`, `libispalgo.so`, `libcam_os_wrapper.so`, `libcam_fs_wrapper.so`, and the detection, sound and codec libraries | infinity6e | the SDK's user-space libraries, which applications link: drop-ins for them | rebuilt in this repository from SigmaStar's libraries; the detection and sound libraries are new source, partly shared with infinity6c (`userspace/infinity6e`); see [docs/infinity6e.md](docs/infinity6e.md) |
 | `libmi_*.so` (ai, ao, common, disp, divp, gyro, ipu, iqserver, isp, ive, ldc, panel, rgn, sed, sensor, shadow, sys, vdf, venc, vif, vpe), `libcus3a.so`, `libispalgo.so`, `libcam_os_wrapper.so`, `libcam_fs_wrapper.so`, and the detection, sound and codec libraries | infinity6b0 | the SDK's user-space libraries, which applications link: drop-ins for them | rebuilt in this repository from SigmaStar's libraries; most sources are shared with infinity6e and infinity6c (`userspace/infinity6b0`, `userspace/infinity6b0.mk`); see [docs/infinity6b0.md](docs/infinity6b0.md) |
+| `libmi_*.so` (ai, ao, common, disp, divp, gfx, ipu, panel, sed, sys, vdec, venc, wlan), `libcjson.so`, `libcam_os_wrapper.so`, `libcam_fs_wrapper.so`, and the sound and codec libraries | infinity2m | the NVR SDK's user-space libraries, which applications link: drop-ins with the same exports | rebuilt in this repository from SigmaStar's 2020-03 libraries; the sound libraries share most sources with infinity6e and infinity6c (`userspace/infinity2m`, `userspace/infinity2m.mk`); see [docs/infinity2m.md](docs/infinity2m.md) |
 | `libsigma3a.so` | infinity6e | SigmaStar's 3A algorithm library | rebuilt in this repository from the Infinity6E build that SigmaStar's 2021-11-16 Mercury6 release also ships, with full debug information (`userspace/infinity6e`); not checked against an Infinity6E SDK |
 
-MI_DISP itself (`mi_disp.ko`) is still the SDK's; the display HAL under it
-is now from source. Start the display first, then write the same timing to
+Start the display first, then write the same timing to
 `open_hdmi/output`.
 
 ## Build
 
-`scripts/ko2obj.sh` made `kernel/obj/<CHIPARCH>/*.o_shipped`, and for
-infinity2m `scripts/restring.py` then rewrote the strings listed in
-`kernel/obj/infinity2m/restring.txt`; they are only needed to add or
-remake a module. `scripts/weaken.sh` runs during the build: it lets
-the disp/panel/rgn source objects replace their vendor copies inside
-`open_mhal.ko` ([docs/infinity2m.md](docs/infinity2m.md)). Against an OpenIPC SigmaStar kernel tree that has been built:
+Against an OpenIPC SigmaStar kernel tree that has been built:
 
 ```sh
 make -C kernel KDIR=<kernel> CHIPARCH=infinity2m \
@@ -208,7 +193,7 @@ infinity6b0 against `sigmastar-infinity6b0`,
 mercury6 against a Mercury6 4.9.227 kernel, infinity6c against OpenIPC/linux
 `sigmastar-infinity6c`, ifado against `sigmastar-ifado`; the docs pages give the kernel configs and toolchains.
 
-The user-space libraries of mercury6, infinity6c, infinity6e, infinity6b0 and ifado build with the toolchain
+The user-space libraries of mercury6, infinity6c, infinity6e, infinity6b0, infinity2m and ifado build with the toolchain
 alone:
 
 ```sh
@@ -216,31 +201,13 @@ make -C userspace CHIPARCH=mercury6 CROSS_COMPILE=arm-openipc-linux-gnueabihf-
 make -C userspace CHIPARCH=infinity6c CROSS_COMPILE=arm-openipc-linux-musleabihf-
 make -C userspace CHIPARCH=infinity6e CROSS_COMPILE=arm-openipc-linux-gnueabihf-
 make -C userspace CHIPARCH=infinity6b0 CROSS_COMPILE=arm-openipc-linux-musleabihf-
+make -C userspace CHIPARCH=infinity2m CROSS_COMPILE=arm-openipc-linux-gnueabihf-
 make -C userspace CHIPARCH=ifado CROSS_COMPILE=arm-openipc-linux-musleabihf-
 ```
 
 infinity6's build the same way with `CHIPARCH=infinity6` (GCC 12 or newer).
 
 OpenIPC firmware builds it as the `sigmastar-opensdk` package.
-
-### Kernel ABI of the relinked modules
-
-A relinked module still has the SDK kernel's structure layouts, inline
-code and constants compiled in. `scripts/kabi-check.py` compares a kernel
-tree with what the infinity2m vendor modules expect
-(`kernel/kabi/infinity2m.json`, from the SDK modules' DWARF and
-disassembly):
-
-```sh
-make -C kernel kabi-check KDIR=<kernel> CHIPARCH=infinity2m \
-     ARCH=arm CROSS_COMPILE=arm-openipc-linux-gnueabihf-
-```
-
-OpenIPC firmware's configuration passes; several common options must not
-change (`PREEMPT`, `SMP`, `DEBUG_SPINLOCK`, `DEBUG_MUTEXES`, `HZ`,
-`VMSPLIT_3G`, ...), and the modules cannot move to 5.10 or later. See
-[docs/kabi.md](docs/kabi.md), which also covers `KCOMPAT=1`, a study build
-of the modules for a 5.10 kernel with `open_kcompat.ko`.
 
 ## Headers
 
@@ -266,16 +233,12 @@ without a kernel oops; `libmi_isp` and `libmi_iqserver` changed after that
 run, and most fixed failure paths were never reached
 ([docs/infinity6.md](docs/infinity6.md), [bugs](docs/infinity6-vendor-bugs.md)).
 
-infinity2m: the whole set builds against OpenIPC/linux `sigmastar-infinity2m`
-and runs in qemu-bench's `ssr621q` machine on an OpenIPC firmware image,
-where an NVR application decodes four cameras (H.264 and H.265) to the
-display with it, as with the SDK's own `.ko` files. The machine does not
-model the HDMI transmitter's signal, and **nothing has run on hardware** yet.
-
-The display, panel and region parts of `open_mhal.ko` come from source
-(boot release, 2020-05) and run the same NVR scene in that machine; how they
-are combined with the SDK's `mhal` (2020-03) and what was checked is in
-[docs/infinity2m.md](docs/infinity2m.md).
+infinity2m: all 13 media modules and 24 libraries build from source, against
+OpenIPC/linux `sigmastar-infinity2m`, with the exports and parameters of
+SigmaStar's. In qemu-bench's `ssr621q` machine they decode and show up to 16
+cameras (H.264 and H.265) as SigmaStar's set does. The machine does not model
+the HDMI transmitter's signal, and the modules rebuilt from the SDK's have not
+run on hardware yet ([docs/infinity2m.md](docs/infinity2m.md)).
 
 iford builds against the SDK kernel and matches the SDK's prebuilt modules
 (exported and undefined symbols, vermagic, parameters). In qemu-bench's
@@ -345,8 +308,8 @@ a camera. It is open in the lists of
 
 ## License
 
-The repository is GPL-3.0 (`LICENSE`). `kernel/hdmi` and `kernel/kcompat`
-are GPL-2.0, as kernel modules. The vendor sources under `kernel/hdmitx`,
+The repository is GPL-3.0 (`LICENSE`). `kernel/hdmi` is
+GPL-2.0, as a kernel module. The vendor sources under `kernel/hdmitx`,
 `kernel/disp`, `kernel/panel`, `kernel/rgn` and `kernel/common` and the headers
 under `include/` and `userspace/{mercury6,infinity6c}/libcam_{os,fs}_wrapper`
 keep SigmaStar's own notices. The modules and libraries under `kernel/mercury6` and
@@ -370,6 +333,11 @@ binaries too. Their modules declare `MODULE_LICENSE("GPL")`, and
 `kernel/ifado/impl/common/cjson.c` keeps the MIT licence of cJSON. The program
 of the encoder's processor and the tables listed in
 [docs/ifado.md](docs/ifado.md) are SigmaStar's data.
+`kernel/infinity2m` and `userspace/infinity2m` are rebuilt from SigmaStar's
+binaries as well. The decoder's `vpuapi`, `vdi` and `debug` files derive from
+Chips&Media's VPU API and keep its notice (LGPL-2.1 or BSD-3-Clause);
+`libcjson` keeps the MIT licence of cJSON, and `libmi_panel` contains
+iniparser, MIT (`LICENSE.iniparser`).
 The third-party code in `kernel/mercury6/mi_ldc`
 (cJSON, math-sll and the Simd Library, MIT; ncnn, BSD-3) keeps its own
 licence headers.

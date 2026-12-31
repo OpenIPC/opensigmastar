@@ -1,8 +1,7 @@
 # Infinity2m: mi_ipu from source
 
 `kernel/infinity2m/mi_ipu` is the source of `open_mi_ipu.ko`, the kernel part of
-the neural unit driver of the i2m NVR SDK (2020-03). It replaces the relinked
-object. It loads the firmware's addresses into the unit's RISC-V, keeps up to 64
+the neural unit driver of the i2m NVR SDK (2020-03). It loads the firmware's addresses into the unit's RISC-V, keeps up to 64
 channels and passes requests to that processor through a mailbox ("CCIF").
 The firmware itself is not part of the module.
 
