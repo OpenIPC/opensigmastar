@@ -37,7 +37,7 @@ the same package; its head names them and has the same notice.
 ## How it was checked
 
 The comparisons of the machine code and of `/proc` were made before the bugs
-were fixed. The fixes change 40 functions and add 7; with GCC 8.2.1 the others
+were fixed. The fixes change 42 functions and add 8; with GCC 8.2.1 the others
 are still the same but for the addresses of data.
 
 - Compiled with SigmaStar's compiler (GCC 8.2.1) and options, 331 of the 346
@@ -84,9 +84,10 @@ or leaving the bus.
 - Close: the device was unregistered, and its memory freed, before the
   interrupt was. (Read in the code.)
 - `MI_VDEC_ResetChn` could not work: an endless loop on a stopped channel, a
-  crash on one that was never started. It now does what its code meant to:
-  the channel is started afresh, so do not call `MI_VDEC_StartChn` after it. A
-  running channel is refused with `MI_ERR_VDEC_NOT_PERM`, as before. (Tried.)
+  crash on one that was never started. Now it succeeds on both and leaves the
+  channel stopped, as the encoder's reset does in the later chips' SDKs; start
+  it with `MI_VDEC_StartChn`. A running channel is refused with
+  `MI_ERR_VDEC_NOT_PERM`, as before. (Tried.)
 - `MI_VDEC_CreateChn` with an unknown `eDpbBufMode`: `BUG()`. Now
   `MI_ERR_VDEC_ILLEGAL_PARAM`. (Tried.)
 - `MI_VDEC_StopChn`, `MI_VDEC_FlushChn`, `MI_VDEC_StartChn` and the end of the
@@ -109,6 +110,13 @@ or leaving the bus.
   the highest one's channel was marked for mi_sys, the others came late; if no
   channel used that instance, all completions were thrown away. (Tried: four
   at once.)
+- The one VLC buffer all channels share was freed by the address the core
+  reported, whoever had it, and kept by a channel whose picture the core had
+  refused. Only the channel that has it frees it now. (Tried: a refused
+  picture, another channel's picture in work, a stop, a third channel.)
+- After an unanswered question for a header the error of the attempt before
+  was taken for its result. (Tried: a stream joined in the middle, then a
+  silent core.)
 - `VPU_DecOpen` kept the instance when opening failed. (Tried after the fix
   only: forty refused starts, then a good one. Before, the first refused start
   already hung.)
@@ -144,8 +152,6 @@ Kept:
 - `_MI_VDEC_IMPL_GetPtsFromQueueHead` deletes every time stamp before the
   match, and all of them when nothing matches. Kept, because it decides the
   time stamps of broken streams.
-- `_MI_VDEC_PrepareSkip` looks for a VLC buffer even when
-  `VPU_DecGetOutputInfo` failed. Kept, because an unknown address finds none.
 - `vdi_clear_memory` ignores the offset for memory that is not mapped,
   `vdi_free_dma_memory` logs address 0, `ReadRegVCE` and `WriteRegVCE` always
   take core 0. Kept, because no caller is hurt.
