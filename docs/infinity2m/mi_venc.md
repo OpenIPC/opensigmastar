@@ -61,6 +61,7 @@ the same, with both modules' functions in the emulator. "read": found and fixed 
 | `MI_VENC_IMPL_SetMaxStreamCnt` | the command takes 0, and the next start is a kernel panic (the library refuses 0 and 1) | illegal parameter | QEMU |
 | ring commands `GetRingPoolInfo`, `GetHeadRecord`, `ReleaseHeadRecord` | the ring handle is a kernel pointer that comes from the program, and nobody checks it: kernel panic, or access to kernel memory | only rings of created channels are taken | QEMU |
 | `mi_venc_process_exit` | every close of the device shuts the encoder down for all programs, without the module's lock: the others' channels are gone, their next calls end in a kernel panic | a close takes back the channels made through that file; the last one shuts down | QEMU |
+| `_MI_VENC_FreeChnResHandle`, `MI_VENC_IMPL_PutPollData` | another program is inside `_MI_VENC_IMPL_PollFdState` while the last close frees the channel: use after free, kernel panic | `MI_COMMON_PollDetach` waits for it first | QEMU |
 | `MI_VENC_IMPL_GetPollData` | the pointer is returned only when newly made; later callers get success and a word of the kernel stack, which `MI_VENC_GetFd` passes on as a pointer | always returned | QEMU |
 | `MI_VENC_IMPL_ApplyCustomMap`, `MI_VENC_IMPL_SetAdvCustRcAttr`, `MI_VENC_IMPL_FreeCustMap`, `MI_VENC_IMPL_GetRuntimeRes`, `MI_VENC_IMPL_GetLastHistoStaticInfo` | a channel that was not created is a kernel oops | "does not exist" | QEMU |
 | `MI_VENC_IMPL_GetChnDevid` | the channel number is not checked: kernel oops with -1 | invalid channel | QEMU |

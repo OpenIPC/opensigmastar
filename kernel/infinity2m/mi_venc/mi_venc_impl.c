@@ -3033,10 +3033,7 @@ static inline MI_S32 _MI_VENC_FreeChnResHandle(MI_VENC_CHN VeChn)
 {
     if (_stModRes.pastChnRes[VeChn])
     {
-        if (_stModRes.pastChnRes[VeChn]->pstPollFile)
-        {
-            _stModRes.pastChnRes[VeChn]->pstPollFile->private = NULL;
-        }
+        MI_COMMON_PollDetach(&_stModRes.pastChnRes[VeChn]->pstPollFile);
         CamOsTsemDeinit(&_stModRes.pastChnRes[VeChn]->semLock);
         CamOsTsemDeinit(&_stModRes.pastChnRes[VeChn]->stPollSemlock);
         CamOsMemRelease(_stModRes.pastChnRes[VeChn]);
@@ -7735,13 +7732,7 @@ MI_S32 noinline MI_VENC_IMPL_PutPollData(MI_VENC_CHN VeChn)
         return MI_ERR_VENC_UNEXIST;
     }
 
-    CamOsTsemDown(&pstChnRes->stPollSemlock);
-    if (pstChnRes->pstPollFile)
-    {
-        MI_COMMON_PollRelease(&pstChnRes->pstPollFile);
-        pstChnRes->pstPollFile = NULL;
-    }
-    CamOsTsemUp(&pstChnRes->stPollSemlock);
+    MI_COMMON_PollDetach(&pstChnRes->pstPollFile);
 
     return s32Ret;
 }

@@ -19,6 +19,7 @@ typedef struct MI_COMMON_PollFile_s MI_COMMON_PollFile_t;
 struct proc_dir_entry *MI_COMMON_RealGetSelfDir(struct proc_dir_entry *proc_dir_entry);
 
 int MI_COMMON_PollRelease(MI_COMMON_PollFile_t **c);
+void MI_COMMON_PollDetach(MI_COMMON_PollFile_t **c);
 
 MI_S32 MI_COMMON_WakeUpClient(MI_COMMON_PollFile_t *pstPollFile);
 
