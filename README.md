@@ -114,9 +114,11 @@ The whole media stack an SSR621Q NVR loads, in this order:
 | `open_fbdev.ko` | source | GOP framebuffer, `/dev/fb0` (`default_config_path_file=<fbdev.ini>`) |
 | `open_hdmitx.ko` | source | HDMI transmitter (below) |
 | `open_hdmi.ko` | source | switches HDMI on (below) |
+| `open_mi_vdisp.ko`, `open_mi_hdmi.ko` | source | optional: several pictures in one; SigmaStar's HDMI calls |
 
 They are rebuilt from the modules of the i2m NVR SDK (2020-03), the release
-the headers in `include/infinity2m` match; see
+the headers in `include/infinity2m` match, with what SigmaStar's later versions
+up to 2023 improved; see
 [docs/infinity2m.md](docs/infinity2m.md). What the SDK puts
 in `/config` they find elsewhere:
 
@@ -172,7 +174,7 @@ relocations are unchanged.
 | `libcam_os_wrapper.so`, `libcam_fs_wrapper.so` | mercury6 | SigmaStar's CamOs OS abstraction for user space | SigmaStar's own source, at the revision the SDK's libraries were built from (`userspace/mercury6`) |
 | `libmi_*.so` (ai, ao, cipher, common, disp, divp, gyro, ipu, iqserver, isp, ive, ldc, mipitx, panel, rgn, sed, sensor, shadow, sys, vdf, vdisp, venc, vif, vpe), `libcus3a.so`, `libispalgo.so`, `libcam_os_wrapper.so`, `libcam_fs_wrapper.so`, and the detection, sound and codec libraries | infinity6e | the SDK's user-space libraries, which applications link: drop-ins for them | rebuilt in this repository from SigmaStar's libraries; the detection and sound libraries are new source, partly shared with infinity6c (`userspace/infinity6e`); see [docs/infinity6e.md](docs/infinity6e.md) |
 | `libmi_*.so` (ai, ao, common, disp, divp, gyro, ipu, iqserver, isp, ive, ldc, panel, rgn, sed, sensor, shadow, sys, vdf, venc, vif, vpe), `libcus3a.so`, `libispalgo.so`, `libcam_os_wrapper.so`, `libcam_fs_wrapper.so`, and the detection, sound and codec libraries | infinity6b0 | the SDK's user-space libraries, which applications link: drop-ins for them | rebuilt in this repository from SigmaStar's libraries; most sources are shared with infinity6e and infinity6c (`userspace/infinity6b0`, `userspace/infinity6b0.mk`); see [docs/infinity6b0.md](docs/infinity6b0.md) |
-| `libmi_*.so` (ai, ao, common, disp, divp, gfx, ipu, panel, sed, sys, vdec, venc, wlan), `libcjson.so`, `libcam_os_wrapper.so`, `libcam_fs_wrapper.so`, and the sound and codec libraries | infinity2m | the NVR SDK's user-space libraries, which applications link: drop-ins with the same exports | rebuilt in this repository from SigmaStar's 2020-03 libraries; the sound libraries share most sources with infinity6e and infinity6c (`userspace/infinity2m`, `userspace/infinity2m.mk`); see [docs/infinity2m.md](docs/infinity2m.md) |
+| `libmi_*.so` (ai, ao, common, disp, divp, gfx, hdmi, ipu, panel, sed, sys, vdec, vdisp, venc, wlan), `libcjson.so`, `libcam_os_wrapper.so`, `libcam_fs_wrapper.so`, and the sound and codec libraries | infinity2m | the NVR SDK's user-space libraries, which applications link: drop-ins with the same exports | rebuilt in this repository from SigmaStar's 2020-03 libraries; the sound libraries share most sources with infinity6e and infinity6c (`userspace/infinity2m`, `userspace/infinity2m.mk`); see [docs/infinity2m.md](docs/infinity2m.md) |
 | `libsigma3a.so` | infinity6e | SigmaStar's 3A algorithm library | rebuilt in this repository from the Infinity6E build that SigmaStar's 2021-11-16 Mercury6 release also ships, with full debug information (`userspace/infinity6e`); not checked against an Infinity6E SDK |
 
 Start the display first, then write the same timing to
@@ -237,8 +239,9 @@ infinity2m: all 13 media modules and 24 libraries build from source, against
 OpenIPC/linux `sigmastar-infinity2m`, with the exports and parameters of
 SigmaStar's. In qemu-bench's `ssr621q` machine they decode and show up to 16
 cameras (H.264 and H.265) as SigmaStar's set does. The machine does not model
-the HDMI transmitter's signal, and the modules rebuilt from the SDK's have not
-run on hardware yet ([docs/infinity2m.md](docs/infinity2m.md)).
+the HDMI transmitter's signal. An earlier state of the modules ran on an
+SSR621Q recorder for 8.7 hours; the present one has not run on hardware
+([docs/infinity2m.md](docs/infinity2m.md)).
 
 iford builds against the SDK kernel and matches the SDK's prebuilt modules
 (exported and undefined symbols, vermagic, parameters). In qemu-bench's

@@ -5,6 +5,10 @@ of SigmaStar's i2m NVR SDK (2020-03) are built from source here; no object of
 the SDK is linked. The two files of the decoder core's program
 (`chagall-*.bin`) are SigmaStar's and are not part of this repository.
 
+The interfaces are those of the 2020-03 SDK. What SigmaStar improved later, in
+the SDK of 2020-12 and in its modules of 2022/2023, was compared function by
+function and taken where it helps; see "Newer SigmaStar versions" on each page.
+
 | Part | Source | Details |
 |------|--------|---------|
 | `open_mhal.ko`: display, panel, regions (GOP, OSD, cover) | SigmaStar's own, from the SSR621 boot release (`boot_621_release_20200522`), brought to the state of the 2020-03 module (`kernel/{disp,panel,rgn,common}`) | [mhal-a.md](infinity2m/mhal-a.md) |
@@ -12,6 +16,8 @@ the SDK is linked. The two files of the decoder core's program
 | `open_mhal.ko`: JPEG encoder, audio | the same | [mhal_venc.md](infinity2m/mhal_venc.md), [mhal_aio.md](infinity2m/mhal_aio.md) |
 | `open_mi_common.ko`, `open_mi_sys.ko` | `kernel/infinity2m/mi_{common,sys}` | [sys.md](infinity2m/sys.md) |
 | `open_mi_vdec.ko` | `kernel/infinity2m/mi_vdec` | [mi_vdec.md](infinity2m/mi_vdec.md) |
+| `open_hdmitx.ko`; `open_mi_hdmi.ko` and `libmi_hdmi`, optional | `kernel/hdmitx`, `kernel/infinity2m/mi_hdmi` | [hdmi.md](infinity2m/hdmi.md) |
+| `open_mi_vdisp.ko` and `libmi_vdisp`, optional | `kernel/infinity2m/mi_vdisp` | [mi_vdisp.md](infinity2m/mi_vdisp.md) |
 | `open_mi_disp.ko`, `open_mi_panel.ko`, `open_fbdev.ko` | `kernel/infinity2m/{mi_disp,mi_panel,fbdev}` | [disp.md](infinity2m/disp.md) |
 | `open_mi_gfx.ko`, `open_mi_divp.ko` | `kernel/infinity2m/mi_{gfx,divp}` | [mi_gfx.md](infinity2m/mi_gfx.md), [mi_divp.md](infinity2m/mi_divp.md) |
 | `open_mi_venc.ko`, `open_mi_ipu.ko` | `kernel/infinity2m/mi_{venc,ipu}` | [mi_venc.md](infinity2m/mi_venc.md), [mi_ipu.md](infinity2m/mi_ipu.md) |
@@ -20,7 +26,18 @@ the SDK is linked. The two files of the decoder core's program
 | sound libraries and codecs | `userspace/infinity2m`, mostly shared with other chips | [audio-libs.md](infinity2m/audio-libs.md) |
 
 Each page lists the checks, what is not checked, and SigmaStar's bugs that
-were found.
+were found. Nothing loads or needs the two optional modules, which SigmaStar
+has since 2022.
+
+## What a program may notice
+
+- Memory from `MI_SYS_MMA_Alloc`, and pictures a program took and did not give
+  back, are freed when the program ends. A block can no longer be left behind
+  for another program. SigmaStar's modules of 2022 do the same; those of 2020
+  kept both. See [sys.md](infinity2m/sys.md).
+- Decoder calls after `MI_VDEC_DeInitDev` return an error; they crashed the
+  kernel. A decoder that stops answering is started again. See
+  [mi_vdec.md](infinity2m/mi_vdec.md).
 
 ## What the chip can do
 
@@ -34,15 +51,20 @@ were found.
 ## How it was checked
 
 SigmaStar's modules carry their debug information and name their compiler, GCC
-8.2.1. Built with it, almost every function gives the same machine code as
-SigmaStar's; the pages above count them and say how each of the others was
-compared. All exports, module parameters and library exports of the SDK's set
+8.2.1. The functions were first written so that this compiler gives the same
+machine code as SigmaStar's for almost every one of them; then bugs were fixed
+and newer code was taken. The pages above count both and say how the others
+were compared. All exports, module parameters and library exports of the SDK's set
 are there. The build for OpenIPC firmware's compiler runs the same tests as
 SigmaStar's set in qemu-bench's `ssr621q` machine: decoding (one to 16
 cameras), display, framebuffer, graphics, scaler, JPEG and sound, with
 pictures, texts and register writes compared.
 
-The modules have not run on a real recorder yet.
+On a recorder (SSR621Q, HDMI monitor, seven cameras) an earlier state of the
+modules, before the newer code was taken, ran for 8.7 hours with OpenIPC's
+recorder program: live view, changes of the layout, playback of four cameras,
+snapshots and sound, with the frame rates and the load of SigmaStar's modules
+and no kernel fault. The present state has run in QEMU only.
 
 A few small functions of SigmaStar's `mhal.ko` have no counterpart by name.
 `Drv{Disp,Pnl}Module*`, `rgn_init` and `rgn_exit` belong to start-up code a
