@@ -7099,8 +7099,7 @@ MI_S32 MI_VENC_IMPL_StartRecvPicEx(MI_VENC_CHN VeChn, MI_VENC_RecvPicParam_t *ps
         stVencInputAlignment.u16BufHAlignment = pstChnRes->pstDevRes->astAlign[pstChnRes->eDevType].u32AlignBufW;
         stVencInputAlignment.u16BufVAlignment = pstChnRes->pstDevRes->astAlign[pstChnRes->eDevType].u32AlignBufH;
         stVencInputAlignment.u16BufChromaAlignment = 1;
-        stVencInputAlignment.bClearPadding = (pstChnRes->stChnAttr.stVeAttr.eType == E_MI_VENC_MODTYPE_JPEGE
-                                              && (_eCurrChipIdx == E_MI_SYS_CHIP_IDX_I6 || _eCurrChipIdx == E_MI_SYS_CHIP_IDX_I6B0));
+        stVencInputAlignment.bClearPadding = (pstChnRes->stChnAttr.stVeAttr.eType == E_MI_VENC_MODTYPE_JPEGE);
         s32Ret = mi_sys_SetInputPortBufExtConf(pstChnRes->pstDevRes->hMiDev, VeChn, 0, 0, &stVencInputAlignment);
         if (s32Ret != MI_SUCCESS)
         {
