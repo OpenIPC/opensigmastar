@@ -357,3 +357,24 @@ void MI_IQSERVER_DestroyData(MI_IQSERVER_Buff_t *pBuffer)
         p = pNext;
     }
 }
+
+/* Give back every picture a command left in the buffer, the first one too. */
+void MI_IQSERVER_ReleaseData(MI_IQSERVER_Buff_t *pBuffer)
+{
+    MI_IQSERVER_BuffArray_t *pHead = &pBuffer->stBuffArray;
+
+    if (pHead->u64Handle)
+    {
+        if (pHead->u32MemType == E_MI_IQSERVER_MEM_SYS)
+            MI_SYS_ChnOutputPortPutBuf(pHead->u64Handle);
+        else if (pHead->u32MemType == E_MI_IQSERVER_MEM_MMA)
+            MI_IQSERVER_FreeDmaBuffer(pHead->u64Handle, pHead->pVirAddr, pHead->u32ContentSize);
+    }
+    MI_IQSERVER_DestroyData(pBuffer);
+
+    pBuffer->u32Size = 0;
+    pHead->u64Handle = 0;
+    pHead->u32MemType = E_MI_IQSERVER_MEM_SYS;
+    pHead->u32ContentSize = 0;
+    pHead->pVirAddr = NULL;
+}

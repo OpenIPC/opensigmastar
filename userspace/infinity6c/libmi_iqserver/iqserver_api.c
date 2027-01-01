@@ -148,7 +148,7 @@ void *thread_network_cmd_handle(void *arg)
             if (ret != 0)
             {
                 IQSERVER_ERR("Parse Command error ret = 0x%x\n", ret);
-                MI_IQSERVER_DestroyData(&stGetBuf);
+                MI_IQSERVER_ReleaseData(&stGetBuf);
                 MI_IQSERVER_SendResponseHeader(&Sock, E_MI_IQSERVER_RES_ERROR, 0, E_MI_IQSERVER_PROTOCOL_NETWORK);
                 continue;
             }
@@ -157,6 +157,8 @@ void *thread_network_cmd_handle(void *arg)
                                                  E_MI_IQSERVER_PROTOCOL_NETWORK);
             if (ret == 0 && stGetBuf.u32Size && stGetBuf.stBuffArray.pBufAddr)
                 MI_IQSERVER_SendResponseData(&Sock, &stGetBuf, stGetBuf.u32Size, E_MI_IQSERVER_PROTOCOL_NETWORK);
+            else
+                MI_IQSERVER_ReleaseData(&stGetBuf);
 
             stGetBuf.u32Type = E_MI_IQSERVER_BUFF_IQ;
             stGetBuf.u32Size = 0;
@@ -352,7 +354,7 @@ void *thread_linux_uart_cmd_handle(void *arg)
         if (ret != 0)
         {
             IQSERVER_ERR("Parse Command error ret = 0x%x\n", ret);
-            MI_IQSERVER_DestroyData(&stGetBuf);
+            MI_IQSERVER_ReleaseData(&stGetBuf);
             MI_IQSERVER_SendResponseHeader(&ttyfd, E_MI_IQSERVER_RES_ERROR, 0, E_MI_IQSERVER_PROTOCOL_UART);
             continue;
         }
@@ -361,6 +363,8 @@ void *thread_linux_uart_cmd_handle(void *arg)
                                              E_MI_IQSERVER_PROTOCOL_UART);
         if (ret == 0 && stGetBuf.u32Size && stGetBuf.stBuffArray.pBufAddr)
             MI_IQSERVER_SendResponseData(&ttyfd, &stGetBuf, stGetBuf.u32Size, E_MI_IQSERVER_PROTOCOL_UART);
+        else
+            MI_IQSERVER_ReleaseData(&stGetBuf);
 
         stGetBuf.u32Type = E_MI_IQSERVER_BUFF_IQ;
         stGetBuf.u32Size = 0;

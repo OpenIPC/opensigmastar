@@ -1608,6 +1608,12 @@ of 0 already was.
 `libmi_iqserver` sent without `MSG_NOSIGNAL`. A tool that disconnected during an
 answer ended the whole program with SIGPIPE.
 
+### Give pictures back when they are not sent
+
+If the tuning tool was gone before the answer, `libmi_iqserver` never returned
+the pictures: a few times, and the camera had no frames or no memory left.
+After a series that failed, its first picture stayed in the answer buffer.
+
 ## Known and left unchanged
 
 - A tuning part without entries still divides by zero in a few places.
