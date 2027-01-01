@@ -51,6 +51,7 @@ static irqreturn_t _AudDmaIrq(int irq, void *dev_id)
     PcmDmaData_t *ptDmaData = ptRuntimeData->pPrivateData;
     unsigned int bTrigger = FALSE, bBoundary = FALSE, bLocalData = FALSE;
     unsigned int bTriggerInt = FALSE, bBoundaryInt = FALSE;
+    BOOL bPlayback = (ptRuntimeData->eStream == PCM_STREAM_PLAYBACK);
 
     CamOsSpinLockIrqSave(&ptDmaData->tLock);
 
@@ -63,89 +64,36 @@ static irqreturn_t _AudDmaIrq(int irq, void *dev_id)
         return IRQ_NONE;
     }
 
-    if (ptRuntimeData->eStream == PCM_STREAM_PLAYBACK && ptRuntimeData->nStatus == PCM_STATUS_RUNNING)
-    {
-        if (ptRuntimeData->nState != DMA_EMPTY)
-        {
-            if (bBoundary == TRUE)
-            {
-                HalAudDmaIntEnable(ptDmaData->nChnId, FALSE, FALSE);
-                _gpDmaStopChannelCbFn(ptDmaData->nChnId);
-                ptRuntimeData->nStatus = PCM_STATUS_XRUN;
-                ptRuntimeData->nState = DMA_EMPTY;
-            }
-            else if (ptRuntimeData->nState != DMA_UNDERRUN && bTrigger == TRUE)
-            {
-                HalAudDmaIntEnable(ptDmaData->nChnId, FALSE, TRUE);
-                ptRuntimeData->nState = DMA_UNDERRUN;
+    bBoundary = bBoundary && bBoundaryInt;
 
-                CamOsSpinUnlockIrqRestore(&ptDmaData->tLock);
-                CamOsTsemUp(&ptRuntimeData->tSleep);
-                CamOsSpinLockIrqSave(&ptDmaData->tLock);
-            }
-            else
-            {
-                ERRMSG("AO UNKNOWN interrupt %d %d %d\n", bTrigger, bBoundary, bLocalData);
-            }
-        }
-        else
-        {
-            if (bBoundary == TRUE)
-            {
-                HalAudDmaIntEnable(ptDmaData->nChnId, FALSE, FALSE);
-                _gpDmaStopChannelCbFn(ptDmaData->nChnId);
-                ptRuntimeData->nStatus = PCM_STATUS_XRUN;
-                ptRuntimeData->nState = DMA_EMPTY;
-            }
-            else
-            {
-                ERRMSG("AO UNKNOWN interrupt when EMPTY %d %d %d\n", bTrigger, bBoundary, bLocalData);
-            }
-        }
+    if (ptRuntimeData->nStatus != PCM_STATUS_RUNNING)
+    {
+        ERRMSG("Status != RUNNING %d\n", ptRuntimeData->nStatus);
+        HalAudDmaIntEnable(ptDmaData->nChnId, FALSE, FALSE);
     }
-    else if (ptRuntimeData->eStream == PCM_STREAM_CAPTURE && ptRuntimeData->nStatus == PCM_STATUS_RUNNING)
+    else if (bBoundary)
     {
-        if (ptRuntimeData->nState != DMA_OVERRUN)
-        {
-            if (bBoundary == TRUE)
-            {
-                HalAudDmaIntEnable(ptDmaData->nChnId, FALSE, FALSE);
-                _gpDmaStopChannelCbFn(ptDmaData->nChnId);
-                ptRuntimeData->nStatus = PCM_STATUS_XRUN;
-                ptRuntimeData->nState = DMA_OVERRUN;
-            }
-            else if (ptRuntimeData->nState != DMA_FULL && bTrigger == TRUE)
-            {
-                HalAudDmaIntEnable(ptDmaData->nChnId, FALSE, TRUE);
-                ptRuntimeData->nState = DMA_FULL;
-
-                CamOsSpinUnlockIrqRestore(&ptDmaData->tLock);
-                CamOsTsemUp(&ptRuntimeData->tSleep);
-                CamOsSpinLockIrqSave(&ptDmaData->tLock);
-            }
-            else
-            {
-                ERRMSG("AI UNKNOWN interrupt %d %d %d\n", bTrigger, bBoundary, bLocalData);
-            }
-        }
-        else
-        {
-            if (bBoundary == TRUE)
-            {
-                HalAudDmaIntEnable(ptDmaData->nChnId, FALSE, FALSE);
-                _gpDmaStopChannelCbFn(ptDmaData->nChnId);
-                ptRuntimeData->nStatus = PCM_STATUS_XRUN;
-                ptRuntimeData->nState = DMA_OVERRUN;
-            }
-            else
-            {
-                ERRMSG("AI UNKNOWN interrupt when FULL %d %d %d\n", bTrigger, bBoundary, bLocalData);
-            }
-        }
+        HalAudDmaIntEnable(ptDmaData->nChnId, FALSE, FALSE);
+        _gpDmaStopChannelCbFn(ptDmaData->nChnId);
+        ptRuntimeData->nStatus = PCM_STATUS_XRUN;
+        ptRuntimeData->nState = bPlayback ? DMA_EMPTY : DMA_OVERRUN;
     }
     else
     {
-        ERRMSG("Status != RUNNING %d\n", ptRuntimeData->nStatus);
+        if (ptRuntimeData->nState == (bPlayback ? DMA_EMPTY : DMA_OVERRUN) || ptRuntimeData->nState == (bPlayback ? DMA_UNDERRUN : DMA_FULL))
+        {
+            ERRMSG("%s UNKNOWN interrupt in state %d: %d\n", bPlayback ? "AO" : "AI", ptRuntimeData->nState, bLocalData);
+            HalAudDmaIntEnable(ptDmaData->nChnId, FALSE, FALSE);
+        }
+        else
+        {
+            HalAudDmaIntEnable(ptDmaData->nChnId, FALSE, TRUE);
+            ptRuntimeData->nState = bPlayback ? DMA_UNDERRUN : DMA_FULL;
+        }
+
+        CamOsSpinUnlockIrqRestore(&ptDmaData->tLock);
+        CamOsTsemUp(&ptRuntimeData->tSleep);
+        CamOsSpinLockIrqSave(&ptDmaData->tLock);
     }
 
     CamOsSpinUnlockIrqRestore(&ptDmaData->tLock);

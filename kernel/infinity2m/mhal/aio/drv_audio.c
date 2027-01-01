@@ -442,7 +442,7 @@ s32 _AudDmaKernelCopy(struct PcmRuntimeData *ptRuntimeData, u32 nHwoff, u8 *pBuf
 
         nDataLevel = HalAudDmaGetLevelCnt(ptDmaData->nChnId);
         nTrigLevel = HalAudDmaTrigLevelCnt(ptDmaData->nChnId, _HwFramesToBytes(ptRuntimeData, tFrames) + ptRuntimeData->nRemainCount);
-        if (ptRuntimeData->nState == DMA_EMPTY)
+        if (ptRuntimeData->nState == DMA_EMPTY || ptRuntimeData->nState == DMA_INIT)
         {
             HalAudDmaClearInt(ptDmaData->nChnId);
             ptRuntimeData->nState = DMA_NORMAL;
@@ -475,7 +475,7 @@ s32 _AudDmaKernelCopy(struct PcmRuntimeData *ptRuntimeData, u32 nHwoff, u8 *pBuf
 
         nDataLevel = HalAudDmaGetLevelCnt(ptDmaData->nChnId);
         nTrigLevel = HalAudDmaTrigLevelCnt(ptDmaData->nChnId, _HwFramesToBytes(ptRuntimeData, tFrames) + ptRuntimeData->nRemainCount);
-        if (ptRuntimeData->nState == DMA_OVERRUN)
+        if (ptRuntimeData->nState == DMA_OVERRUN || ptRuntimeData->nState == DMA_INIT)
         {
             HalAudDmaClearInt(ptDmaData->nChnId);
             ptRuntimeData->nState = DMA_NORMAL;
@@ -538,6 +538,7 @@ void DrvAudInit(void)
         {
             _gaRuntimeData[i].eStream = PCM_STREAM_PLAYBACK;
         }
+        HalAudDmaIntEnable(i, FALSE, FALSE);
     }
 }
 
@@ -889,7 +890,7 @@ BOOL DrvAudPrepareDma(AudDmaChn_e eDmaChannel)
     bRet &= HalAudDmaReset(eDmaChannel);
 
     _gaRuntimeData[eDmaChannel].nRemainCount = 0;
-    _gaRuntimeData[eDmaChannel].nState = DMA_EMPTY;
+    _gaRuntimeData[eDmaChannel].nState = DMA_INIT;
 
     ptPcmData->tApplPtr = 0;
     memset(ptPcmData->pDmaArea, 0, ptPcmData->nBufBytes);
