@@ -11,7 +11,6 @@
 #define FEATURE_SCALE    10
 #define COMPARE_SCALE    5
 
-/* A buffer that is large enough is used again as it is, with what follows the new name */
 static void path_set(struct fr_model *m, const char *path)
 {
 	size_t len = strlen(path);
@@ -20,8 +19,11 @@ static void path_set(struct fr_model *m, const char *path)
 		free(m->path);
 		m->path_size = len * 2;
 		m->path = calloc(1, m->path_size);
+		if (!m->path)
+			m->path_size = 0;
 	}
-	memcpy(m->path, path, len);
+	if (m->path)
+		memcpy(m->path, path, len + 1);
 }
 
 MI_U32 fr_model_size(struct fr_model *m, const char *path, int line, const char *name)

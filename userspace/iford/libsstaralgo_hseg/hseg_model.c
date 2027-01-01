@@ -17,7 +17,6 @@ struct hseg_box {
 	float coef[HSEG_COEFS];
 };
 
-/* The path is not terminated when a shorter one follows a longer one in the same buffer */
 static void model_path_set(struct hseg *h, const char *path)
 {
 	size_t len = strlen(path);
@@ -26,9 +25,11 @@ static void model_path_set(struct hseg *h, const char *path)
 		free(h->model);
 		h->model_size = len * 2;
 		h->model = calloc(1, h->model_size);
+		if (!h->model)
+			h->model_size = 0;
 	}
-	if (len)
-		memcpy(h->model, path, len);
+	if (h->model)
+		memcpy(h->model, path, len + 1);
 }
 
 MI_S32 hseg_model_size(struct hseg *h, const char *path)
