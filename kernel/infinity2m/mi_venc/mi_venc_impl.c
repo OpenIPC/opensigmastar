@@ -7979,11 +7979,14 @@ MI_S32 MI_VENC_IMPL_SetRoiCfg(MI_VENC_CHN VeChn, MI_VENC_RoiCfg_t *pstVencRoiCfg
     stCustomerMapBuf.tCustomerMap.pVirtualAddress = pstChnRes->stCustMap[0].pVirAddr;
     stCustomerMapBuf.tCustomerMap.u32Size = stRuntimeRes.u32Size;
 
-    CamOsTsemUp(&pstChnRes->semLock);
-    MI_VENC_TCOND_WAIT(&pstChnRes->CustMapWaitqueue, pstChnRes->stCustMap[0].u32RefCnt == 0, 100);
-    CamOsTsemDown(&pstChnRes->semLock);
+    if (pstChnRes->u32DoneCnt != pstChnRes->u32InFrameCnt)
+    {
+        CamOsTsemUp(&pstChnRes->semLock);
+        MI_VENC_TCOND_WAIT(&pstChnRes->CustMapWaitqueue, pstChnRes->u32DoneCnt == pstChnRes->u32InFrameCnt, 100);
+        CamOsTsemDown(&pstChnRes->semLock);
+    }
 
-    if (pstChnRes->stCustMap[0].u32RefCnt == 0)
+    if (pstChnRes->u32DoneCnt == pstChnRes->u32InFrameCnt)
     {
         s32Ret = MHAL_VENC_SetParam(pstChnRes, E_MHAL_VENC_CUSTOMER_MAP_BUF, &stCustomerMapBuf);
         if (s32Ret == MI_SUCCESS)
@@ -10232,9 +10235,12 @@ MI_S32 MI_VENC_IMPL_ApplyCustomMap(MI_VENC_CHN VeChn, MI_VENC_ApplyMap_t *stAppl
         pstChnRes->stCustMap[1].bAvailable = FALSE;
         stCustomerMapBuf.tCustomerMap.pVirtualAddress = pstChnRes->stCustMap[0].pVirAddr;
 
-        CamOsTsemUp(&pstChnRes->semLock);
-        MI_VENC_TCOND_WAIT(&pstChnRes->CustMapWaitqueue, pstChnRes->stCustMap[1].u32RefCnt == 0, 100);
-        CamOsTsemDown(&pstChnRes->semLock);
+        if (pstChnRes->u32DoneCnt != pstChnRes->u32InFrameCnt)
+        {
+            CamOsTsemUp(&pstChnRes->semLock);
+            MI_VENC_TCOND_WAIT(&pstChnRes->CustMapWaitqueue, pstChnRes->stCustMap[1].u32RefCnt == 0, 100);
+            CamOsTsemDown(&pstChnRes->semLock);
+        }
 
         if (pstChnRes->stCustMap[1].u32RefCnt == 0)
         {
@@ -10264,9 +10270,12 @@ MI_S32 MI_VENC_IMPL_ApplyCustomMap(MI_VENC_CHN VeChn, MI_VENC_ApplyMap_t *stAppl
         pstChnRes->stCustMap[0].bAvailable = FALSE;
         stCustomerMapBuf.tCustomerMap.pVirtualAddress = pstChnRes->stCustMap[1].pVirAddr;
 
-        CamOsTsemUp(&pstChnRes->semLock);
-        MI_VENC_TCOND_WAIT(&pstChnRes->CustMapWaitqueue, pstChnRes->stCustMap[0].u32RefCnt == 0, 100);
-        CamOsTsemDown(&pstChnRes->semLock);
+        if (pstChnRes->u32DoneCnt != pstChnRes->u32InFrameCnt)
+        {
+            CamOsTsemUp(&pstChnRes->semLock);
+            MI_VENC_TCOND_WAIT(&pstChnRes->CustMapWaitqueue, pstChnRes->stCustMap[0].u32RefCnt == 0, 100);
+            CamOsTsemDown(&pstChnRes->semLock);
+        }
 
         if (pstChnRes->stCustMap[0].u32RefCnt == 0)
         {
