@@ -68,3 +68,33 @@ Harmless in practice, kept unless marked:
 - `mhal_audio.c`: negative device numbers are not refused.
   `MHAL_AUDIO_IsPcmInXrun` and `MHAL_AUDIO_IsPcmOutXrun` return 255, which reads as
   true, for an unknown device.
+
+## Newer SigmaStar versions
+
+Compared with the SDK of 2020-12 and with SigmaStar's modules of 2022/2023.
+
+Taken:
+
+- `MHAL_AUDIO_SetGainOutFading(dev, gain, channel, fading)`, 2020-12: how fast a
+  new gain is reached. There it is a fourth argument of `MHAL_AUDIO_SetGainOut`,
+  which keeps its three here.
+- the DMA interrupt of 2022/2023: a boundary flag counts only when its interrupt
+  is enabled (before, a writer could sleep for five seconds after an underrun),
+  an interrupt that fits no state is switched off and the waiting program woken,
+  both interrupts are off after the load, flags of the run before are cleared at
+  the first read too.
+- the analog part stays off while it is set up. The registers after the set-up
+  are the same.
+
+Not taken:
+
+- register 0x103410 = 3 at the start: nothing clears it later, its meaning is not
+  known, all other SigmaStar sources write 0. It may belong to one board.
+- no I2S TDM settings from the device tree, no pads through the GPIO driver: both
+  are newer in ours.
+- 32 bit playback: accepted there, but the copy function is empty. Ours refuses it.
+- asking a closed channel for its data, and a failed open: theirs stops or leaves
+  the channel half open.
+
+The interrupt was run in the CPU emulator with 350 random states and flags next to
+the module of 2022/2023: same registers, states and wake-ups.

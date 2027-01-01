@@ -334,3 +334,77 @@ range the table uses. 1024x768 gives 0x449C9A with divider 2, above the largest
 value of the table (0x400000), or 0x224E4D with divider 4. Not known: which of the
 two the PLL locks to, HDMI register 0x1D for 50 MHz (0x12 or 0x13), and register
 0x1A, which follows no formula found. Nothing was added; it needs a monitor.
+
+## Newer SigmaStar versions
+
+The source follows the SDK of 2020-03. It was compared function by function with
+the `mhal.ko` of the SDK of 2020-12 and with the one of SigmaStar's modules of
+2022/2023. The last one is not simply the newest state: command queue, DIVP,
+panel and parts of the regions in it are a branch older than 2020-03. So each
+difference was judged for itself. What was there before keeps its numbers,
+structures and results; everything new is beside it.
+
+### Taken
+
+| part | what | from |
+| --- | --- | --- |
+| GE | colour key modes 4 and 5 (colour and alpha together), "off" clears both enable bits | 2020-12 |
+| | `MApi_GFX_SetAlphaThr_ARGB1555`, `MApi_GFX_SetScallingCoeff`, `MApi_GFX_SetNearestMode`; RGBA8888 and BGRA8888 buffers | 2022/2023 |
+| display | 2560x1440 at 30 Hz; it and 3840x2160 run at half the horizontal timing | 2022/2023 |
+| | colour matrix, several sets and sharpness of the PQ text file | both |
+| | `MHAL_DISP_DeviceSetPqConfig`, `DeviceSetConfig`, `*GetHwCount`, `GetDevIrqById`, sysfs `dispconfig` | 2022/2023 |
+| | VGA gain as a signed trim of the DAC | 2022/2023 |
+| | flip of a turned window refused at once instead of waiting; line buffer starts | 2022/2023 |
+| | no layer reset under a boot logo, if one is declared; internal interrupt requested once | 2022/2023 |
+| regions | `MHAL_RGN_GopSetOutputFormat`; window size set again after a format change | 2022/2023 |
+| panel | pixel clocks 2.66 to 12.5 MHz; DSI start commands in low power mode; TTL pads before the timing | 2020-12 |
+
+### 2560x1440 and 3840x2160
+
+The display pipe is 1920 pixels wide, the HDMI side doubles the pixels. Layers,
+windows and the OSD of these two modes must be **half as wide** as the mode:
+1280x1440 and 1920x2160.
+
+### Different from SigmaStar's newer code on purpose
+
+- Destination colour key, modes 0 to 3: the sense was turned round in 2020-12.
+  Programs rely on the old one. Modes 4 and 5 are as in 2020-12.
+- ARGB1555 alpha and threshold are not set to 2 when the GE starts: pictures of
+  programs that never set them would change.
+- Brightness, contrast, saturation and hue keep the end points of their curves
+  (contrast 160 at 50 and 200 at 100; 2022/2023 has 192 and 255), and no colour
+  correction matrix is written at the start. Both change the picture. It cannot
+  be told whether these numbers are SigmaStar's or the board maker's.
+- The gap of 4 units between columns of windows is used up to five columns; with
+  more the last one would run over the line buffer.
+- PQ text file: an unknown `pq_id` is refused (theirs writes behind its table),
+  the hue starts at its own lowest value, one type does not wipe the others.
+- The trim of the VGA DAC starts from the value of the chip, theirs from 0.
+- The PLL divider of small panels is worked out from 10 kHz steps.
+
+### Not taken
+
+| what | why |
+| --- | --- |
+| software double buffer for turned windows (2020-12) | dropped again by SigmaStar in 2022/2023 |
+| command queue of 2022/2023 | older: no crash record, no choice of the interrupt, other timeout base; no change from 2020-03 to 2020-12 |
+| DIVP of 2022/2023 | older: wants width and stride in steps of 16 where ours rounds up, no input source check, no channel and frame number for the hardware |
+| GE: pixel packing of 2022/2023 | formats 16, 17 and 31 are missing or wrong there; no trapezoid smoothing |
+| panel: one instance, no channel polarity, no packet type | older |
+| panel test files in sysfs, FPGA panel, ini files | test code |
+| VGA plug interrupt | no board uses it, nothing calls it |
+| cover registers of the second display | the functions only report that there is no cover |
+| attribute, crop, flip or rotation of a port that was destroyed or has no layer | theirs writes registers or stops the kernel, ours returns an error |
+| IMI heap, frame, start | same behaviour in all three |
+
+1024x768, 1280x1024 and 1440x900 at 50 Hz have no PLL line in any of the three.
+
+### How it was checked
+
+Every taken part ran in the CPU emulator next to the newer module with the same
+input: key modes, scale factors, formats, timings, PQ files, flips in all zones,
+window layouts, format changes, LPLL table. About 750 functions that need no
+set-up ran with 24 random arguments each, and 120 random sequences of 90 display
+calls compared the registers after each call. What is left are the differences
+above. Not proven without hardware: TTL and DSI panels, the low pixel clocks, and
+the picture of 2560x1440 and 3840x2160.
