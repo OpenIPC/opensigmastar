@@ -46,6 +46,8 @@ void sstar_FB_SetTransClr_8888(MS_U8 u8Gop, MS_U32 clr, MS_U32 mask);
 
 void sstar_FB_SetPalette(MS_U8 u8Gop, MS_U8 u8Alpha, MS_U8 u8Red, MS_U8 u8Green, MS_U8 u8Blue, MS_U8 u8Idx);
 
+void sstar_FB_SetAlphaOpaque(MS_U8 u8Gop, MS_BOOL bEnable);
+
 MS_BOOL sstar_FB_IsSupportMultiAlpha(MS_U8 u8Gop);
 
 void sstar_FB_EnableMultiAlpha(MS_U8 u8Gop, MS_BOOL bEnable);

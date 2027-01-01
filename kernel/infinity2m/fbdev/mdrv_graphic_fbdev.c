@@ -60,6 +60,21 @@
 #define HWCURSOR_BUF_LEN     0x10000
 #define HWCURSOR_BUF_COUNT   2
 
+/* Later programs send one byte more, in the middle. The size tells them apart. */
+typedef struct
+{
+    MI_BOOL bAlphaEnable;
+    MI_BOOL bAlphaChannel;
+    MI_BOOL bAlphaInvert;
+    MI_U8 u8Alpha0;
+    MI_U8 u8Alpha1;
+    MI_U8 u8GlobalAlpha;
+    MI_U8 u8Reserved;
+} __packed MI_FB_GlobalAlphaInvert_t;
+
+#define FBIOGET_GLOBAL_ALPHA_INVERT _IOR(FB_IOC_MAGIC, 0x64, MI_FB_GlobalAlphaInvert_t)
+#define FBIOSET_GLOBAL_ALPHA_INVERT _IOW(FB_IOC_MAGIC, 0x65, MI_FB_GlobalAlphaInvert_t)
+
 #define DISPLAYLAYER_WIN_MASK (E_MI_FB_DISPLAYLAYER_ATTR_MASK_DISP_POS | E_MI_FB_DISPLAYLAYER_ATTR_MASK_DISP_SIZE | E_MI_FB_DISPLAYLAYER_ATTR_MASK_BUFFER_SIZE | E_MI_FB_DISPLAYLAYER_ATTR_MASK_COLOR_FMB)
 
 extern struct proc_dir_entry *MI_DEVICE_GetProcModuleDir(void);
@@ -79,6 +94,7 @@ typedef struct
     MI_FB_ColorKey_t stColorKey;
     MS_BOOL bShown;
     MS_BOOL bPremultiply;
+    MS_BOOL bAlphaInvert;
     MS_U32 u32Hstart;
     unsigned int ref_count;
     u32 pseudo_palette[16];
@@ -1875,11 +1891,14 @@ static int sstar_fb_ioctl(struct fb_info *pinfo, MS_U32 u32Cmd, unsigned long u3
     {
         MI_FB_Rectangle_t dispRegion;
         MI_FB_GlobalAlpha_t alpahInfo;
+        MI_FB_GlobalAlphaInvert_t alphaInvInfo;
         MI_FB_ColorKey_t colorKeyInfo;
         MI_FB_DisplayLayerAttr_t dispLayerAttr;
         MI_FB_CursorAttr_t hwcursorAttr;
         MS_BOOL bShown;
     } data;
+    MS_BOOL bAlphaInvert = FALSE;
+    MS_U8 u8SetAlpha;
 
     sstar_FB_getCurOPTiming(&curTimingWidth, &curTimingHeight, &hstart);
     if (_IOC_TYPE(u32Cmd) != FB_IOC_MAGIC)
@@ -1974,9 +1993,25 @@ static int sstar_fb_ioctl(struct fb_info *pinfo, MS_U32 u32Cmd, unsigned long u3
             retval = copy_to_user((void __user *)u32Arg, &par->stAlpha, sizeof(MI_FB_GlobalAlpha_t));
             break;
         }
+        case FBIOGET_GLOBAL_ALPHA_INVERT:
+        {
+            data.alphaInvInfo.bAlphaEnable = par->stAlpha.bAlphaEnable;
+            data.alphaInvInfo.bAlphaChannel = par->stAlpha.bAlphaChannel;
+            data.alphaInvInfo.bAlphaInvert = par->bAlphaInvert;
+            data.alphaInvInfo.u8Alpha0 = par->stAlpha.u8Alpha0;
+            data.alphaInvInfo.u8Alpha1 = par->stAlpha.u8Alpha1;
+            data.alphaInvInfo.u8GlobalAlpha = par->stAlpha.u8GlobalAlpha;
+            data.alphaInvInfo.u8Reserved = par->stAlpha.u8Reserved;
+            retval = copy_to_user((void __user *)u32Arg, &data, sizeof(MI_FB_GlobalAlphaInvert_t)) ? -EFAULT : 0;
+            break;
+        }
+        case FBIOSET_GLOBAL_ALPHA_INVERT:
+            bAlphaInvert = data.alphaInvInfo.bAlphaInvert;
+            memmove(&data.alpahInfo.u8Alpha0, &data.alphaInvInfo.u8Alpha0, 4);
+            /* fall through */
         case FBIOSET_GLOBAL_ALPHA:
         {
-            if (!memcmp(&par->stAlpha, &data.alpahInfo, sizeof(MI_FB_GlobalAlpha_t)))
+            if (!memcmp(&par->stAlpha, &data.alpahInfo, sizeof(MI_FB_GlobalAlpha_t)) && par->bAlphaInvert == bAlphaInvert)
                 return 0;
             if (!data.alpahInfo.bAlphaEnable)
             {
@@ -2009,7 +2044,14 @@ static int sstar_fb_ioctl(struct fb_info *pinfo, MS_U32 u32Cmd, unsigned long u3
                             sstar_FB_EnableMultiAlpha(gopId, TRUE);
                     }
                     else if (currentFmt == E_DRV_FB_GOP_COLOR_ARGB1555)
-                        sstar_FB_SetBlending(gopId, gwinId, TRUE, data.alpahInfo.u8GlobalAlpha);
+                    {
+                        u8SetAlpha = data.alpahInfo.u8Alpha1;
+                        sstar_FB_SetAlphaOpaque(gopId, bAlphaInvert);
+                        if (bAlphaInvert)
+                            u8SetAlpha = ~u8SetAlpha;
+                        sstar_FB_SetBlending(gopId, gwinId, FALSE, u8SetAlpha);
+                        sstar_FB_SetBlending(gopId, gwinId, TRUE, u8SetAlpha);
+                    }
                     else
                     {
                         sstar_FB_SetBlending(gopId, gwinId, TRUE, data.alpahInfo.u8GlobalAlpha);
@@ -2029,6 +2071,7 @@ static int sstar_fb_ioctl(struct fb_info *pinfo, MS_U32 u32Cmd, unsigned long u3
                 sstar_FB_EndTransaction(gopId);
             }
             memcpy(&par->stAlpha, &data.alpahInfo, sizeof(MI_FB_GlobalAlpha_t));
+            par->bAlphaInvert = bAlphaInvert;
             break;
         }
         case FBIOGET_COLORKEY:
@@ -2173,6 +2216,13 @@ static int sstar_fb_ioctl(struct fb_info *pinfo, MS_U32 u32Cmd, unsigned long u3
                     sstar_FB_CreateFBInfo(par->u8GopIdx, par->u8GwinId, fbWidth, fbHeight, colorFmt, lineLength, pinfo->fix.smem_start);
                     gwinInfo.u32Addr = pinfo->fix.smem_start;
                     sstar_FB_SetGwinInfo(gopId, gwinId, gwinInfo);
+                    if (currentFmt == E_DRV_FB_GOP_COLOR_ARGB1555 && colorFmt != currentFmt && !sstar_FB_SupportSetArgb1555Alpha(gopId))
+                    {
+                        /* this layer keeps the constant alpha inverted for ARGB1555 */
+                        sstar_FB_SetBlending(gopId, gwinId, FALSE, 0xFF);
+                        sstar_FB_SetBlending(gopId, gwinId, TRUE, 0xFF);
+                        par->bAlphaInvert = FALSE;
+                    }
                     FB_DBG("Process E_MI_FB_DISPLAYLAYER_ATTR_MASK_BUFFER_SIZE process\n");
                 }
                 stretchWinInfo.u16Xpos = dispXpos;

@@ -460,6 +460,12 @@ void sstar_FB_SetPalette(MS_U8 u8Gop, MS_U8 u8Alpha, MS_U8 u8Red, MS_U8 u8Green,
     MHAL_RGN_GopSetPalette(u8Gop, u8Alpha, u8Red, u8Green, u8Blue, u8Idx);
 }
 
+/* ARGB1555: opaque are the pixels whose alpha bit is 0 */
+void sstar_FB_SetAlphaOpaque(MS_U8 u8Gop, MS_BOOL bEnable)
+{
+    MHAL_RGN_GopSetAlphaZeroOpaque(u8Gop, bEnable, FALSE, E_MHAL_RGN_PIXEL_FORMAT_ARGB1555);
+}
+
 MS_BOOL sstar_FB_IsSupportMultiAlpha(MS_U8 u8Gop)
 {
     return FALSE;
