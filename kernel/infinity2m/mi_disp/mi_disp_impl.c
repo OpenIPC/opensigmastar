@@ -1359,6 +1359,8 @@ static void _MI_DISP_Turn180(MI_DISP_RotateBuf_t *pstBuf, mi_sys_ChnInputTaskInf
     pstCrop->u16Y = u16Height - pstCrop->u16Y - pstCrop->u16Height;
 }
 
+#define DISP_PIPE_WIDTH_MAX 1920
+
 static void _MI_DISP_GetOutputSize(MI_DISP_DevRes_t *pstDevRes, MI_U16 *pu16Width, MI_U16 *pu16Height)
 {
     static const MI_DISP_Interface_e aeIntf[] = {
@@ -1413,6 +1415,12 @@ static void _MI_DISP_TransInputInfoToHal(MI_DISP_DevRes_t *pstDevRes, MI_DISP_La
         {
             stWin.u16Height = u16OutHeight - stWin.u16Y;
         }
+    }
+    if (u16OutWidth > DISP_PIPE_WIDTH_MAX)
+    {
+        /* The display runs at half the width, the HDMI side doubles the pixels. */
+        stWin.u16Width = (stWin.u16X + stWin.u16Width) / 2 - stWin.u16X / 2;
+        stWin.u16X /= 2;
     }
     memset(pstHalAttr, 0, sizeof(MHAL_DISP_InputPortAttr_t));
     pstHalAttr->u16SrcWidth = u16Width;
