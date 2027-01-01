@@ -39,7 +39,7 @@
 
 static bool customer_awb(void)
 {
-	char path[64];
+	char path[128];
 	dictionary *cfg;
 	bool on;
 
