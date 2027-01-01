@@ -16,7 +16,7 @@ camera.
 A division by zero does not stop this kernel: it logs "Division by zero in kernel."
 with a call trace and goes on with 0.
 
-Listed: 199. Kept: 189, of them 42 worth fixing. Fixed: 10.
+Listed: 210. Kept: 192, of them 44 worth fixing. Fixed: 18.
 
 ## Sys
 
@@ -31,6 +31,8 @@ Listed: 199. Kept: 189, of them 42 worth fixing. Fixed: 10.
 | A | kept | `sys/mi_sys_mma_heap.c` _MI_SYS_Mma_AllocatorVmapKern | The second kernel mapping of a buffer with one plane returns the array of pointers instead of the address. |  |
 | A | kept | `sys/mi_sys_impl.c` _MI_SYS_IMPL_Lcm, least common multiple | The alignment is cut to 16 bits. |  |
 | A | kept | `sys/mi_sys_pass.c` _MI_SYS_Pass_KickOffInputTask | The task counter array has 3 entries and is indexed with `& 3`. |  |
+| A | fixed | `sys/mi_sys_dma.c` MI_SYS_Dma_MemcpyPaEx | A length of 0 stops the kernel (BUG_ON); any program that can open the device can ask for it. | returns success and copies nothing, as MemcpyPa and MemsetPa do |
+| A | kept | `sys/mi_sys_dma.c` MemsetPa, MemcpyPa, MemcpyPaEx and the picture fill and copy | The physical addresses of the caller are not checked, so a program that can open the device can read and write all of the memory, the kernel included. | worth fixing. Valid callers also use memory outside the MMA heaps (buffers of `/dev/msys`, IMI, and PM memory with its own addresses), so a check against the heaps would refuse them. MI_SYS_SetReg gives the same access through the registers |
 | B | kept | `sys/hal_common/hal_cmdq.c` _MHal_cmdq_ByIdClrGroupIrq2, EnableIdleNotifyCmdq | The error return leaves the mutex locked. | worth fixing |
 | B | kept | `sys/hal_common/mhal_cmdq.c` MHal_cmdq_CreateMemoryScriptCmdq | When the buffer cannot be allocated the slot stays marked as used. |  |
 | B | fixed | `sys/mi_sys_mma.c` MI_SYS_Mma_ConfigChnPortBufPrivateHeap | The result of creating the heap is used without a NULL check. | returns MI_ERR_SYS_NOMEM |
@@ -41,6 +43,9 @@ Listed: 199. Kept: 189, of them 42 worth fixing. Fixed: 10.
 | B | kept | `sys/mi_sys_chunk.c` MI_SYS_Chunk_ExchangeBufinfo | An address without a chunk returns with the semaphore held. | worth fixing |
 | B | kept | `sys/mi_sys_pass.c` DoDirectBufTask | With a timeout of 0 the buffer info leaks when the insert fails. |  |
 | B | kept | `sys/mi_sys_pass.c` KickOffInputTask | The error paths release the buffer config twice. |  |
+| B | fixed | `common/common_process.c` MI_COMMON_AddResource | When the record of a new process cannot be allocated the function returns with the lock of the list taken: every later open resource waits for ever. | the lock is released |
+| B | kept | all `*_ioctl.c` with MI_COMMON_AddResource | The result is ignored: when memory runs out the object exists, but is not released at the end of the process and cannot be destroyed by it. | fixed for the LDC device and channel |
+| B | fixed | `common/mi_common_cjson.c` mi_common_CjsonLoad | When the file cannot be opened for the second time it is read and closed through a file handle that was never set. | returns NULL |
 | C | kept | `sys/mi_sys_impl.c` MemCacheDestroy | The cache of the metadata is destroyed twice. | on unload |
 | C | kept | `sys/mi_sys_impl.c` InitDevPass | The limits of the port counts are one too high (`> 3`, `> 9`). |  |
 | C | kept | `sys/mi_sys_impl.c` DisableInputPort | Returns the bare number 0x12, not an MI error code. |  |
@@ -106,6 +111,7 @@ Listed: 199. Kept: 189, of them 42 worth fixing. Fixed: 10.
 | B | kept | `rgn/` HAL_RGN_CMDQ_Create, CreateBufListHead, GetBuf, AllocBuf | Allocations are cleared or used without a NULL check. | worth fixing |
 | B | kept | `rgn/hal_common/iford/hal_rgn_mff.c` HAL_RGN_MFF_Create | Tests the address of the result instead of the allocation; the palette is not checked. | worth fixing |
 | B | kept | `rgn/mi_rgn_drv.c` _MI_RGN_DRV_WindowCreate | A failed allocation is given to the free function, which stops the kernel on NULL. |  |
+| B | fixed | `rgn/rgn_ioctl.c` MI_RGN_IOCTL_DetachFromChn | When a detach fails the record for the end of the process is put back with the channel port in place of the handle, so the region stays attached when the process ends. | the record holds handle and port |
 | C | kept | `rgn/hal_common/iford/hal_rgn_cmdq.c` MemRegUpdate | Tests one function pointer and calls another. | both are always set |
 | C | kept | `rgn/` HAL_RGN_GOP_IsSupportGopFmt | Accepts any format on the cursor layer. |  |
 | C | kept | `rgn/` messages | "Too many different format OSD" is printed without its values; SetContrast prints blue twice; SetColorKey prints the enable flag as red. |  |
@@ -130,6 +136,7 @@ Listed: 199. Kept: 189, of them 42 worth fixing. Fixed: 10.
 | A | kept | `aio/hal_common/iford/hal_audio.c` _HalAudBckCalculate | Tests the receive clock for both directions. |  |
 | A | kept | `aio/hal_common/iford/hal_audio.c` HalAudDigMicSetGain | Stores the gain before the channel is checked. |  |
 | A | kept | `aio/hal_common/iford/hal_audio_os_api_linux.c` HalAudApiDtsInit | Reads 2 values of ADC_OUT_SEL and passes on 4. |  |
+| A | fixed | `ai/ai_ioctl.c` MI_AI_IOCTL_AttachIf | The number of interfaces is not checked: more than 8 write over the stack, which stops the kernel. Any program that can open the device can do it. | returns MI_AI_ERR_ILLEGAL_PARAM |
 | B | kept | `ai/mi_ai_impl.c` EnableChnGrp | When the output port fails the channel stays enabled and the DMA runs. |  |
 | B | kept | `ai/mi_ai_impl.c` OpenWithCfgFile | The JSON tree leaks when the open fails. |  |
 | B | kept | `ao/mi_ao_impl.c` OpenWithCfgFile | The device stays open when a later step fails. |  |
@@ -277,7 +284,11 @@ Listed: 199. Kept: 189, of them 42 worth fixing. Fixed: 10.
 
 | Class | Status | Location | Problem | Note |
 |---|---|---|---|---|
+| A | fixed | `fb/mi_fb_impl.c` MI_FB_IMPL_SetCursorAttr | The picture of the cursor is mapped with a length of 0, which gives no mapping: every new picture is read from address 0 and stops the kernel. Its size is not checked against the 64 KiB buffer either. | the real length is mapped and released; a picture above 64 KiB (128x128 with 4 bytes per pixel) returns MI_ERR_FB_ILLEGAL_PARAM |
+| A | fixed | `fb/mi_fb_impl.c` MI_FB_IMPL_SetCmap, MI_FB_IMPL_GetCmap | Each call leaves its three or four mappings behind, and SetCmap its copy of the table as well. A length of 2^31 or more overflows and runs past the buffers, a failed mapping is used. | |
+| A | kept | `fb/mi_fb_impl.c` MI_FB_IMPL_SetCursorAttr, SetCmap, GetCmap | The physical addresses of the caller are not checked. | worth fixing. The library takes the buffers from `/dev/msys`, not from an MMA heap, so a check against the heaps would refuse them |
 | B | kept | `disp/hal_common/iford/hal_disp_clk.c` HalDispClkSetOdclk, HAL_DISP_CLK_SetGpCtrlCfg | Values are used uninitialised (clock register 0x113348 bits 12 to 15, and the enable flag). | |
 | B | kept | `vdisp/` `_MI_VDISP_IMPL_CheckInputAlignment` | The common divisor is calculated with 0, so the alignment test can be wrong. | |
 | B | kept | `ldc/` `MI_LDC_IMPL_Insmod` | 36 bytes are allocated and the address just behind them is passed on. | nothing is written there |
+| B | fixed | `ldc/ldc_ioctl.c` CreateDevice, CreateChannel | When the record for the end of the process cannot be made, the call reports success, but the process can neither destroy the object nor is it released later. | the object is destroyed and the error returned |
 | C | kept | `disp/`, `fb/`, `ldc/` | Log lines with missing arguments or 32-bit values printed as 64-bit: disp gamma table address; fb "did not open", `_MI_FB_NORMAL_HalSetAlphaForCur`; ldc hal, pass and resource manager. | |

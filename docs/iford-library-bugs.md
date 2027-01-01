@@ -47,7 +47,7 @@ Ours behaves as SigmaStar's library does.
 | iqserver | `LoadIQXml` | a missing or unreadable file counts as success without data, and `DownloadFile` then reports success |
 | iqserver | listening socket | leaks when TCP_NODELAY fails; the thread goes on with socket -1 after a failed listen |
 | iqserver | UART | a failed open is reported as success |
-| iqserver | raw capture with HDR | with 16-bit pixels the data is not copied into the answer; the first buffer leaks when the second fails |
+| iqserver | raw capture with HDR | with 16-bit pixels the data is not copied into the answer |
 | iqserver | `GetJpeg` | returns the result of the unbind, so timeouts are hidden |
 | iqserver | `CheckBuffSize` | any call changes the size of the USB buffer |
 | iqserver | `WriteTo_File` | a first piece of up to 16 bytes is lost; write errors are ignored; a broken connection returns a partial count |
@@ -184,9 +184,7 @@ Ours behaves as SigmaStar's library does.
 | libmi_hdmi | `_MI_HDMI_ParseBlock0DtdTiming` | a monitor name of 13 characters has no end mark, the debug text runs on into the stack; year and week are swapped in another text; the checksum is printed, not checked |
 | libmi_hdmi | `MI_HDMI_GetSinkInfo` | asks screen 0 whether it is connected, whatever screen is given; `MI_HDMI_Init` and `MI_HDMI_InitDev` crash on a null pointer |
 | libKWS_LINUX | `IaaKws_SetConfig`, `IaaKws_ResetConfig` | a threshold or duration that is not a number passes the range checks |
-| libKWS_LINUX | `IaaKws_Init` | the handle is allocated before the check for a null pointer and lost. The keyword count is not checked: more than 100 write behind the threshold table |
 | libKWS_LINUX | `kws_ipu_init` | the device attributes are not cleared, only the buffer size is set |
-| libKWS_LINUX | `kws_ipu_run` | a failed MI_IPU_Invoke is only logged, the old output is decoded again. Tensor sizes of the model are not checked against the fixed ones |
 | libKWS_LINUX | `kws_infer` | a keyword is looked for only when speech ends within the first two chunks: longer phrases are never reported |
 | libKWS_LINUX | log softmax | the largest value starts at 0, not at the smallest number: harmless for the result, the sum is only less exact when all values are negative |
 | libKWS_LINUX | determinization | memory limit of 5000 bytes: with unclear speech the lattice is pruned harder than upstream does |
@@ -274,7 +272,6 @@ Kept as well, but these crash, hang or give wrong results for good.
 | libmi_hdmi | `mi_hdmi_process` | when the first MI_HDMI_GetAttr fails the first state is whatever was on the stack. DeInit does not wait for the thread: DeInit and Init within 500 ms leave two threads |
 | libKWS_LINUX | `IaaKws_SetConfig` | graph and dictionary are read once per process (function-local static): a second handle with other files uses the first ones |
 | libKWS_LINUX | `IaaKws_SetConfig` | a second call on the same handle makes new sound activity, FFT, filter bank, decoder and network objects and loses the old ones |
-| libKWS_LINUX | `IaaKws_SetConfig` | the result of the network start is not checked: when a channel cannot be made the call returns 0 and `IaaKws_Run` or `IaaKws_Free` crashes |
 | libKWS_LINUX | `IaaKws_SetConfig` | a model that cannot be read or a device that cannot be made throws std::runtime_error through the C interface: a C program ends |
 | libKWS_LINUX | `IaaKws_SetConfig` | a missing or damaged graph file ends the process (CHECK); a missing dictionary is not noticed and crashes at the first result |
 | libKWS_LINUX | `IaaKws_ResetConfig` | the new mode and threshold of the sound activity detection do not reach its object, they work only after a new `IaaKws_SetConfig` |
@@ -359,3 +356,10 @@ The shared sources already avoid these crashes and wrong results; the fixes are 
 | VAD100_LINUX | `IaaVad_SetConfig` in mode 1 | the flag that selects a symmetric window is never set: the window depends on what the stack held before. Ours takes 0 (periodic window) |
 | libgdl | `MI_GDL_GenWac2PtzMatrix` | the two mallocs are not checked; ours needs none |
 | libgdl | SigmaStar's shared library | linked with -Ofast: loading it switches the calling thread to flush-to-zero arithmetic. Ours does not |
+| iqserver | raw capture with HDR, single picture and stream | the first buffer stayed mapped when the second could not be allocated |
+| ldc | `MI_LDC_AllocLdcImplBuf`, `MI_LDC_DupMmaBuf`, `MI_LDC_AllocMmaBuf` | after a failed mapping the address in the caller's record was unmapped: that of an older buffer, or one that was never set; after a failed cache flush `MI_LDC_DupMmaBuf` left the address of the freed buffer in the record |
+| sstaralgo_hseg, sstaralgo_fr | model path | a shorter path after a longer one kept the end of the old one, so the wrong file was opened; a failed allocation crashed |
+| libKWS_LINUX | `IaaKws_Init` | the handle was lost when the parameter was a null pointer; more than 100 keywords wrote behind the threshold table, ours returns NULL |
+| libKWS_LINUX | `IaaKws_SetConfig` | a failed start of the network was reported as 0 and left its channel and device open, `IaaKws_Run` and `IaaKws_Free` then crashed; ours returns -1 and both calls are safe |
+| libKWS_LINUX | model file | number and sizes of the tensors were not checked against the fixed ones, another model was read and written past its buffers; `IaaKws_SetConfig` returns -1 |
+| libKWS_LINUX | `kws_ipu_run` | after a failed run of the network the old output was decoded again and could report a keyword; ours drops the phrase and goes on with the next one |
