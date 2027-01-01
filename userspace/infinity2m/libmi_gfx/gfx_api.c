@@ -148,6 +148,93 @@ MI_S32 MI_GFX_BitBlit(MI_GFX_Surface_t *pstSrc, MI_GFX_Rect_t *pstSrcRect, MI_GF
     return s32Ret;
 }
 
+MI_S32 MI_GFX_DrawLine(MI_GFX_Surface_t *pstDst, MI_GFX_Line_t *pstLine, MI_U16 *pu16Fence)
+{
+    MI_S32 s32Ret;
+    MI_GFX_DrawLine_t stDrawLine;
+
+    if (!pstDst || !pstLine)
+    {
+        DBG_ERR(__LINE__, "MI_GFX_DrawLine param invaild!\n");
+        return MI_ERR_GFX_INVALID_PARAM;
+    }
+
+    memset(&stDrawLine, 0, sizeof(stDrawLine));
+    stDrawLine.stDst = *pstDst;
+    stDrawLine.stLine = *pstLine;
+    s32Ret = MI_SYSCALL(MI_GFX_DRAW_LINE, &stDrawLine);
+    if (s32Ret == MI_SUCCESS && pu16Fence)
+        *pu16Fence = stDrawLine.u16Fence;
+    return s32Ret;
+}
+
+MI_S32 MI_GFX_SetPalette(MI_GFX_ColorFmt_e eColorFmt, MI_GFX_Palette_t *pstPalette)
+{
+    MI_GFX_SetPalette_t stSetPalette;
+
+    if (!pstPalette || pstPalette->u16PalStart > pstPalette->u16PalEnd || pstPalette->u16PalEnd > 255
+        || eColorFmt > E_MI_GFX_FMT_I8)
+        return MI_ERR_GFX_INVALID_PARAM;
+
+    stSetPalette.stPalette = *pstPalette;
+    stSetPalette.eColorFmt = eColorFmt;
+    return MI_SYSCALL(MI_GFX_SET_PALETTE, &stSetPalette);
+}
+
+MI_S32 MI_GFX_GetARGB1555AlphaValue(MI_U8 *pu8Value)
+{
+    MI_S32 s32Ret;
+    MI_U8 u8Value = 1;
+
+    if (!pu8Value)
+    {
+        DBG_ERR(__LINE__, "MI_GFX_GetARGB1555AlphaValue param invaild!\n");
+        return MI_ERR_GFX_INVALID_PARAM;
+    }
+
+    s32Ret = MI_SYSCALL(MI_GFX_GET_ARGB1555_ALPHA_VALUE, &u8Value);
+    if (s32Ret == MI_SUCCESS)
+        *pu8Value = u8Value;
+    return s32Ret;
+}
+
+MI_S32 MI_GFX_SetARGB1555AlphaValue(MI_U8 u8Value)
+{
+    return MI_SYSCALL(MI_GFX_SET_ARGB1555_ALPHA_VALUE, &u8Value);
+}
+
+MI_S32 MI_GFX_GetInitialScalingCoeff(MI_U16 *pu16Coeff)
+{
+    MI_S32 s32Ret;
+    MI_U16 u16Coeff = 500;
+
+    if (!pu16Coeff)
+    {
+        DBG_ERR(__LINE__, "MI_GFX_GetInitialScalingCoeff param invaild!\n");
+        return MI_ERR_GFX_INVALID_PARAM;
+    }
+
+    s32Ret = MI_SYSCALL(MI_GFX_GET_SCALING_COEFFICIENT, &u16Coeff);
+    if (s32Ret == MI_SUCCESS)
+        *pu16Coeff = u16Coeff;
+    return s32Ret;
+}
+
+MI_S32 MI_GFX_SetInitialScalingCoeff(MI_U16 u16Coeff)
+{
+    return MI_SYSCALL(MI_GFX_SET_SCALING_COEFFICIENT, &u16Coeff);
+}
+
+MI_S32 MI_GFX_InitDev(MI_GFX_InitParam_t *pstInitParam)
+{
+    return MI_SUCCESS;
+}
+
+MI_S32 MI_GFX_DeInitDev(void)
+{
+    return MI_SUCCESS;
+}
+
 MI_S32 mi_gfx_PendingDone(MI_U16 u16TargetFence)
 {
     MI_S32 s32Ret = MI_SUCCESS;
