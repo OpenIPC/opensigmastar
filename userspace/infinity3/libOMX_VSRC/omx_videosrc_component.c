@@ -2700,6 +2700,16 @@ static void videosrc_port_prepare(omx_videosrc_component_PrivateType *omx_videos
     }
 }
 
+/* Buffers that came before the port was ready: nothing else starts the DMA for these. Who
+   takes the semaphore starts it, so a buffer that comes now does not start it twice. */
+static void videosrc_port_start_queued(omx_videosrc_component_PrivateType *omx_videosrc_Private, omx_videosrc_PortType *omx_videosrc_port)
+{
+    if (omx_videosrc_port->sPortParam.eDomain == OMX_PortDomainVideo && omx_videosrc_port->stDmaOutBufCfg.u16BufMd == BUFFMD_SINGLE &&
+        getquenelem(omx_videosrc_port->pProcessedBufferQueue) > 0 && tsem_semval(omx_videosrc_port->pDipTrigSem) != 0 &&
+        tsem_timed_down(omx_videosrc_port->pDipTrigSem, 1) == 0)
+        videosrc_do_trigger_SCLDMA(omx_videosrc_Private, omx_videosrc_port->pProcessedBufferQueue->first->data);
+}
+
 OMX_ERRORTYPE omx_videosrc_component_MessageHandler(OMX_COMPONENTTYPE *openmaxStandComp, internalRequestMessageType *message)
 {
     omx_videosrc_component_PrivateType *omx_videosrc_Private = openmaxStandComp->pComponentPrivate;
@@ -2863,6 +2873,7 @@ OMX_ERRORTYPE omx_videosrc_component_MessageHandler(OMX_COMPONENTTYPE *openmaxSt
                 omx_videosrc_port = VSRC_PORT(omx_videosrc_Private, nPortIndex);
                 videosrc_port_reset_timestamps(omx_videosrc_port);
                 tsem_up(omx_videosrc_port->pDipTrigSem);
+                videosrc_port_start_queued(omx_videosrc_Private, omx_videosrc_port);
                 if (omx_camera_is_sensor_debugging_image(omx_videosrc_port->stDmaOutBufCfg.eColor) == OMX_FALSE &&
                     omx_videosrc_port->stDmaOutBufCfg.u16BufMd != BUFFMD_SINGLE)
                 {
@@ -2880,6 +2891,7 @@ OMX_ERRORTYPE omx_videosrc_component_MessageHandler(OMX_COMPONENTTYPE *openmaxSt
             omx_videosrc_port = VSRC_PORT(omx_videosrc_Private, nPortIndex);
             videosrc_port_reset_timestamps(omx_videosrc_port);
             tsem_up(omx_videosrc_port->pDipTrigSem);
+            videosrc_port_start_queued(omx_videosrc_Private, omx_videosrc_port);
             if (omx_camera_is_sensor_debugging_image(omx_videosrc_port->stDmaOutBufCfg.eColor) == OMX_FALSE)
             {
                 if (omx_videosrc_port->stDmaOutBufCfg.u16BufMd != BUFFMD_SINGLE)
