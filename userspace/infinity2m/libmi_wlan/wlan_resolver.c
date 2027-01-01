@@ -313,6 +313,44 @@ static const st_status_sta_parser STATUS_STA_PARSER[] = {
     {"address=", _STATUS_STA_PARSER_ADDRESS},
 };
 
+/* 0 at -100 dBm and below, 100 from -50 dBm on; stays 0 when the driver does not tell */
+static MI_U32 _CMD_STATUS_sta_getRSSI(const char *pCmd)
+{
+    char ifname[MI_MAX_INTERFACE_NAME];
+    char line[256];
+    const char *str = strstr(pCmd, " -i");
+    MI_U32 u32Rssi = 0;
+    size_t len;
+    FILE *fp;
+
+    if (str == NULL || sscanf(str + 3, "%63s", ifname) != 1)
+    {
+        return 0;
+    }
+    fp = fopen("/proc/net/wireless", "r");
+    if (fp == NULL)
+    {
+        return 0;
+    }
+    len = strlen(ifname);
+    while (fgets(line, sizeof(line), fp) != NULL)
+    {
+        char *name = &line[strspn(line, " ")];
+        MI_S32 s32Level;
+
+        if (strncmp(name, ifname, len) == 0 && name[len] == ':')
+        {
+            if (sscanf(&name[len + 1], "%*s %*s %d", &s32Level) == 1 && s32Level > -100)
+            {
+                u32Rssi = s32Level >= -50 ? 100 : (s32Level + 100) * 2;
+            }
+            break;
+        }
+    }
+    fclose(fp);
+    return u32Rssi;
+}
+
 static MI_S32 _CMD_STATUS_sta(MI_U8 *pCmd, MI_WLAN_Status_sta_t *pstStatusRst)
 {
     char feedBackLine[256];
@@ -335,6 +373,7 @@ static MI_S32 _CMD_STATUS_sta(MI_U8 *pCmd, MI_WLAN_Status_sta_t *pstStatusRst)
         }
     }
     pclose(fp);
+    pstStatusRst->RSSI = _CMD_STATUS_sta_getRSSI(pCmd);
     return 0;
 }
 

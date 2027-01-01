@@ -504,6 +504,8 @@ static MI_S32 __CMD_CONNECT_infra(char *pCmd, E_WLAN_COMPOSE_FLAG eFlg, cJSON *i
     pos = strlen(pCmd);
     tmp = __CMD_CreateQuoted(paArgList[4], MI_WLAN_MAX_PASSWD_LEN, FALSE);
     cJSON_ReplaceItemInArray(argA, 1, tmp);
+    /* a second command for the password, as "key_mgmt" in newer configurations, takes the number of the network */
+    cJSON_AddItemToArray(argA, cJSON_Duplicate(cJSON_GetArrayItem(argA, 0), TRUE));
     if (*(MI_U8 *)paArgList[4] != 0)
     {
         cJSON *keyon = cJSON_GetObjectItem(password, "keyon");
