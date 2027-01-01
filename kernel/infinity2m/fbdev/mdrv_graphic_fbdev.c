@@ -2239,6 +2239,8 @@ UPDATE_ATTR:
                     return -EINVAL;
                 }
             }
+            if (curTimingWidth > 1920)
+                curTimingWidth >>= 1; /* as the OSD, see the vsync handler */
             mutex_lock(&s_cursor_proc_mutex_lock);
             if (!fbHwCursorInfo->bInitialized)
             {

@@ -29,6 +29,9 @@
 
 #define FB_GOP_MAX 2
 
+/* Wider pictures leave the scaler two pixels at a time: the GOP sees half the width. */
+#define FB_GOP_WIDTH_MAX 1920
+
 typedef void (*GOPTimingSyncHandler)(struct work_struct *);
 
 struct GopOPTimingsSyncWork_s
@@ -38,6 +41,7 @@ struct GopOPTimingsSyncWork_s
     MS_U8 gop;
     MS_BOOL due;
     DRV_FB_StretchWinInfo_t *pstStrechWin;
+    MS_U16 u16Blank;
 };
 
 typedef struct GopOPTimingsSyncWork_s GopOPTimingWork_t;
@@ -112,6 +116,39 @@ static inline void _hal_config_color(MHAL_RGN_GopType_e eGopId, MHAL_RGN_GopGwin
     }
 }
 
+/* GOP1 starts to read its line a delay before the picture, which the HAL takes
+ * from the blanking. For 3840 and 2560 SigmaStar uses fixed line lengths.
+ */
+static void _fb_set_video_timing(MS_U8 u8GOP, const MHAL_DISP_DisplayInfo_t *pstInfo)
+{
+    MHAL_RGN_GopVideoTimingInfoConfig_t stTiming;
+
+    memset(&stTiming, 0, sizeof(stTiming));
+    stTiming.u16Htotal = pstInfo->u16Htotal;
+    stTiming.u16Vtotal = pstInfo->u16Vtotal;
+    stTiming.u16HdeStart = pstInfo->u16HdeStart;
+    stTiming.u16VdeStart = pstInfo->u16VdeStart;
+    stTiming.u16Width = pstInfo->u16Width;
+    stTiming.u16Height = pstInfo->u16Height;
+    stTiming.bInterlaceMode = pstInfo->bInterlaceMode;
+    stTiming.bYuvOutput = pstInfo->bYuvOutput;
+    if (stTiming.u16Width == 3840)
+        stTiming.u16Htotal = 4121;
+    else if (stTiming.u16Width == 2560)
+        stTiming.u16Htotal = 2931;
+    MHAL_RGN_GopSetVideoTimingInfo(u8GOP, &stTiming);
+}
+
+static void _fb_update_video_timing(MS_U8 u8GOP)
+{
+    void *pDevCtx = NULL;
+    MHAL_DISP_DisplayInfo_t stDisplayInfo;
+
+    MHAL_DISP_DeviceGetInstance(0, &pDevCtx);
+    if (pDevCtx && MHAL_DISP_DeviceGetDisplayInfo(pDevCtx, &stDisplayInfo) == TRUE && stDisplayInfo.u16Width)
+        _fb_set_video_timing(u8GOP, &stDisplayInfo);
+}
+
 /* The display's vsync line is shared with mi_disp, which reads and clears the
  * interrupt's status: this handler only counts.
  */
@@ -119,6 +156,8 @@ static irqreturn_t _sstar_FB_VsyncISR(int eIntNum, void *dispCtx)
 {
     void *pDevCtx = NULL;
     MHAL_DISP_DisplayInfo_t stDisplayInfo;
+    MS_U16 u16Width;
+    MS_U16 u16Blank;
     int i;
 
     MHAL_DISP_DeviceGetInstance(0, &pDevCtx);
@@ -127,14 +166,19 @@ static irqreturn_t _sstar_FB_VsyncISR(int eIntNum, void *dispCtx)
         atomic_inc(&vsync);
         wake_up(&wq_vsync);
         MHAL_DISP_DeviceGetDisplayInfo(pDevCtx, &stDisplayInfo);
+        u16Width = stDisplayInfo.u16Width;
+        u16Blank = stDisplayInfo.u16Htotal - u16Width;
+        if (u16Width > FB_GOP_WIDTH_MAX)
+            u16Width >>= 1;
         for (i = 0; i < FB_GOP_MAX; i++)
         {
             if (stGopOPTimingWork[i].due)
             {
-                if (stGopOPTimingWork[i].pstStrechWin->u16DstHeight != stDisplayInfo.u16Height || stGopOPTimingWork[i].pstStrechWin->u16DstWidth != stDisplayInfo.u16Width)
+                if (stGopOPTimingWork[i].pstStrechWin->u16DstHeight != stDisplayInfo.u16Height || stGopOPTimingWork[i].pstStrechWin->u16DstWidth != u16Width || stGopOPTimingWork[i].u16Blank != u16Blank)
                 {
+                    stGopOPTimingWork[i].u16Blank = u16Blank;
                     stGopOPTimingWork[i].pstStrechWin->u16DstHeight = stDisplayInfo.u16Height;
-                    stGopOPTimingWork[i].pstStrechWin->u16DstWidth = stDisplayInfo.u16Width;
+                    stGopOPTimingWork[i].pstStrechWin->u16DstWidth = u16Width;
                     schedule_work(&stGopOPTimingWork[i].work);
                 }
             }
@@ -211,6 +255,7 @@ void sstar_FB_InitContext(void)
 
 MS_BOOL sstar_FB_Init(MS_U32 u32GopIdx, MS_U16 timingWidth, MS_U16 timingHeight, MS_U16 hstart)
 {
+    _fb_update_video_timing(u32GopIdx);
     if (!gbDispVsyncIsr)
     {
         if (request_irq(gu32DispVsyncIrq, _sstar_FB_VsyncISR, IRQF_SHARED | IRQF_ONESHOT, "fbdev_dispVsync", &vsync))
@@ -305,13 +350,11 @@ void sstar_FB_SetGwinInfo(MS_U8 u8GOP, MS_U8 u8win, DRV_FB_GwinInfo_t WinInfo)
 
 void sstar_FB_SetStretchWin(MS_U8 u8GOP, MS_U16 u16x, MS_U16 u16y, MS_U16 u16width, MS_U16 u16height)
 {
-    void *pDevCtx = NULL;
-
     srcWincfg[u8GOP].u32Width = u16width;
     srcWincfg[u8GOP].u32Height = u16height;
     srcWincfg[u8GOP].u32X = u16x;
     srcWincfg[u8GOP].u32Y = u16y;
-    MHAL_DISP_DeviceGetInstance(0, &pDevCtx);
+    _fb_update_video_timing(u8GOP);
 }
 
 void sstar_FB_SetHScale(MS_U8 u8GOP, MS_BOOL bEnable, MS_U16 u16src, MS_U16 u16dst)
@@ -545,6 +588,7 @@ void GOPTimingSync_WorkHandler(struct work_struct *data)
     dstWincfg[u8GOP].u32Width = temp_work->pstStrechWin->u16DstWidth;
     dstWincfg[u8GOP].u32Height = temp_work->pstStrechWin->u16DstHeight;
     MHAL_RGN_GopSetBaseWindow(u8GOP, &srcWincfg[u8GOP], &dstWincfg[u8GOP]);
+    _fb_update_video_timing(u8GOP);
 }
 
 MS_BOOL sstar_FB_AutoSyncOPTimingON(MS_U8 u8GOP, DRV_FB_StretchWinInfo_t *pstStrechWin)
@@ -553,6 +597,7 @@ MS_BOOL sstar_FB_AutoSyncOPTimingON(MS_U8 u8GOP, DRV_FB_StretchWinInfo_t *pstStr
     stGopOPTimingWork[u8GOP].handler = GOPTimingSync_WorkHandler;
     stGopOPTimingWork[u8GOP].gop = u8GOP;
     stGopOPTimingWork[u8GOP].pstStrechWin = pstStrechWin;
+    stGopOPTimingWork[u8GOP].u16Blank = 0;
     INIT_WORK(&stGopOPTimingWork[u8GOP].work, stGopOPTimingWork[u8GOP].handler);
     return TRUE;
 }
