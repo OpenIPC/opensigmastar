@@ -37,19 +37,18 @@ On this chip the driver refuses noise reduction, deinterlacing and rotation
 Worth fixing:
 
 - `mi_divp_impl.c`, the channel checks (`MI_IMPL_DIVP_*`): channel 7 passes the
-  check, the arrays have 7 entries (0 to 6). Reached from user space with
+  check, the arrays have 7 entries (0 to 6; 18 now, see the last section). Reached from user space with
   `MI_DIVP_SetChnAttr(7, ...)` and the like: reads and writes the neighbouring
   field as a channel. Negative numbers passed as well. **Fixed**:
   `MI_DIVP_ERR_INVALID_CHNID`.
 - `mi_divp_impl.c`, `MI_IMPL_DIVP_CreateChn`, `MI_IMPL_DIVP_StopChn`, `MI_IMPL_DIVP_RefreshChn`,
   `_MI_DIVP_BarrierInputTask`, `_MI_DIVP_OnBindInputPort`: no check of the
   channel number at all: a wild number writes outside the device structure.
-  **Fixed**, except `MI_IMPL_DIVP_RefreshChn`: kept, because it does not use the
-  channel.
+  **Fixed**.
 - `mi_divp_impl.c`, `_MI_DIVP_ProcessOneChnl`, `_MI_DIVP_StopOneChnl`: the proc
   commands take any channel number up to 255 and use the channel without
   checking that it exists: kernel crash (root only). **Fixed**, also in
-  `_MI_DIVP_CheckFrameID`: numbers from 7 on are refused, and stopping a channel
+  `_MI_DIVP_CheckFrameID`: numbers out of range are refused, and stopping a channel
   that is not running.
 - `mi_divp_impl.c`, `_MI_DIVP_CheckOutputTaskStatus`: a task whose channel is
   gone resets the hardware and lowers the count of running tasks, although
@@ -81,3 +80,47 @@ Harmless in practice, kept unless marked:
   it is what the stack held, and that changes with every build of the modules.
   The crop window written then is the full picture. Not tried on a recorder.
   **Fixed**: the switch starts off.
+
+## Newer SigmaStar versions
+
+Compared function by function with SigmaStar's modules of the 2020-12 SDK and of 2022. 2020-12 changed nothing but log
+levels; all of this is from 2022.
+
+Taken:
+
+- **17 channels** (0 to 16; 2020-03: 0 to 5). Channel 17 belongs to the module itself, for `MI_DIVP_StretchBuf` and the
+  decoder's scaling; it was channel 6. Number 6 is a normal channel now. The device costs 57 kB more while a program uses it.
+- **Input widths the block refuses.** open_mhal.ko has had a list of 34 input widths that give an error (1072, 1136,
+  1264, 1808 and others, all an odd multiple of 16); mi_divp aligned to 16 and so dropped every frame of a 1072 wide
+  picture. Now it takes the next multiple of 16; the picture stays the same, the crop window leaves the extra columns out.
+  Input buffers get a stride of a multiple of 32, so there is room. Done for all formats and for `MI_DIVP_StretchBuf`.
+- **An odd input height** loses its last line.
+- **Software crop in finer steps**: start at 32 columns and 2 lines, end at 16 columns and 2 lines (was 64, 64, 32, 32). Less is
+  read from memory. Different here: tiles, compressed and rotated pictures keep the old steps (SigmaStar's computes a wrong
+  address for a tile row that does not start at a tile), interlaced pictures use 4 lines, an odd first line stays with the
+  hardware crop (SigmaStar's takes the colour from half a line off), and lines above the window alone are skipped too.
+- **`MI_DIVP_RefreshChn`** did nothing in 2020-03. It scales the last input frame of the channel again, for instance with a
+  new crop window while the source pauses. For this the channel has to keep its last input frame. Different here: a channel
+  keeps it only from its first `MI_DIVP_RefreshChn` on, so call it once after `MI_DIVP_CreateChn`; other channels behave
+  as before. SigmaStar's scales the kept frame again every second and throws the result away; here the block rests. A kept
+  frame is one buffer less for its source (`MI_SYS_SetChnOutputPortDepth`: at least 2). It is given back by the next
+  frame, `MI_DIVP_StopChn` and `MI_SYS_UnBindChnPort`. 0x1f for a channel that does not exist.
+- **Scaling in several steps** (module parameter `EnMultiStepScaling`, off by default as before) works for
+  `MI_DIVP_StretchBuf` too, and a failed step drops the frame instead of a wait of one second. A step that fails or comes
+  too late no longer leaves the later tasks waiting. Tasks of mi_vdec are still done in one step: only StretchBuf can start
+  the next one.
+- `MI_DIVP_StretchBuf` waits up to 2 s for the block (was 100 ms).
+- proc command `debug on|off`: prints the addresses, sizes and crop of every job. An unknown word changes nothing
+  (SigmaStar's: off).
+
+Not taken:
+
+- Real time input (bound to VPE port 3) is gone in 2022. Kept.
+- "No resource for stretch" returns success. Here it is an error, as in 2020-03.
+- The buffer for several steps comes from a private heap of the program, which does not exist yet when the module starts.
+- Calls of mi_sys with fewer arguments; log levels and line numbers.
+
+Checked in the emulated machine against the module of 2020-03: 12 crop windows give the same pictures, and widths 1072, 1136, 1264
+and 1808 and a stretch from 1072 work where the old module drops the frame; 17 channels at a time; refresh after 3 s of pause, with other
+channels running and while bound; 1280x720 to 64x36 in several steps. SigmaStar's own module of 2022 does not run with this
+mi_sys; its behaviour is from its machine code. No board has run this.

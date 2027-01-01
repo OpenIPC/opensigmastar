@@ -20,8 +20,7 @@
 #include "mi_divp_impl.h"
 
 #define MI_DIVP_DEV_NUM 1
-#define MI_DIVP_MAX_CHN_NUM 7
-#define MI_DIVP_SCL_CHN 6
+#define MI_DIVP_SCL_CHN 17 // for mi_divp_EnqueueSclTask and MI_DIVP_StretchBuf
 #define MI_DIVP_MAX_SIZE 1920
 #define MI_DIVP_MAX_LINE_WIDTH 2688
 #define MI_DIVP_MMU_CLIENT_ID0 0x20
@@ -30,6 +29,9 @@
 #define MI_DIVP_CAPS_REALTIME 0x2
 #define MI_DIVP_PROC_CMD_FAILED 0x200
 #define MI_DIVP_MULTI_STEP_BUF_SIZE 0x3f480
+#define MI_DIVP_STRETCH_TIMEOUT_MS 2000
+#define MI_DIVP_PARK_MS 1000
+#define MI_DIVP_MAX_INPUT_TASKS 34 // kept frames do not hold up the others
 
 #define DIVP_MIN(type, a, b) ({ type _a = (a); type _b = (b); _a < _b ? _a : _b; })
 #define DIVP_MAX(type, a, b) ({ type _a = (a); type _b = (b); _a > _b ? _a : _b; })
@@ -79,6 +81,13 @@
         }                                                                                \
     } while (0)
 
+#define DIVP_TRACE(fmt, args...)                                                         \
+    do                                                                                   \
+    {                                                                                    \
+        if (_bDivpTrace)                                                                 \
+            CamOsPrintf(KERN_DEBUG "[%s] " fmt, __FUNCTION__, ##args);                   \
+    } while (0)
+
 #define DIVP_ATTR_FMT "DivpChn = %d, bHorMirror = %d, bVerMirror = %d, eDiType = %d, eRotateType = %d, eTnrLevel = %d, \n  u32MaxWidth = %u, u32MaxHeight = %u, crop(x, y, w, h) = (%u, %u, %u, %u). \n"
 #define DIVP_ATTR_ARGS(chn, p)                                                           \
     chn, (p)->bHorMirror, (p)->bVerMirror, (p)->eDiType, (p)->eRotateType, (p)->eTnrLevel, \
@@ -91,6 +100,20 @@ typedef struct
     MHAL_DIVP_OutPutInfo_t stOutputInfo;
     MI_BOOL bNeedMultiStepScaling;
 } MI_DIVP_MultiStepScalingTask_t;
+
+/* MI_DIVP_RefreshChn: from its first call on, a channel keeps its last input
+ * frame until the next one comes, to scale it again on request. mi_sys warns
+ * about tasks older than two seconds, so the frame goes back to its queue once
+ * a second and is taken again without work for the hardware (bPark). */
+typedef struct
+{
+    MI_BOOL bUsed;
+    MI_BOOL bStarted;
+    MI_BOOL bRequest;
+    MI_BOOL bPark;
+    mi_sys_ChnInputTaskInfo_t *pstLastTask;
+    MI_SYS_BufInfo_t *pstBuf;
+} MI_DIVP_Refresh_t;
 
 struct proc_dir_entry *MI_DEVICE_GetSelfDir(void);
 struct proc_dir_entry *MI_COMMON_RealGetSelfDir(struct proc_dir_entry *proc_dir_entry);
@@ -108,6 +131,29 @@ static unsigned int thread_priority;
 module_param(thread_priority, int, 0644);
 MODULE_PARM_DESC(thread_priority, "set divp work thread priority");
 DIVP_Scaling_Task_t *_gpstDivpScalingPendingTask;
+static MI_DIVP_Refresh_t _astRefresh[MI_DIVP_MAX_CHN_NUM];
+static MI_BOOL _bDivpTrace;
+
+/* Input widths the block does not take; the next multiple of 16 is used. */
+static const MI_U16 _au16BadInputWidth[] = {
+    1072, 1136, 1168, 1264, 1328, 1424, 1552, 1616, 1648, 1712, 1744, 1808,
+    2032, 2096, 2192, 2224, 2384, 2416, 2512, 2608, 2672, 2768, 2864, 2896,
+    3056, 3088, 3152, 3184, 3376, 3568, 3632, 3664, 3728, 3824,
+};
+
+static MI_U16 _MI_DIVP_GoodInputWidth(MI_U16 u16Width)
+{
+    MI_U32 i;
+
+    u16Width = ALIGN(u16Width, 16);
+    for (i = 0; i < ARRAY_SIZE(_au16BadInputWidth); i++)
+    {
+        if (_au16BadInputWidth[i] == u16Width)
+            return u16Width + 16;
+    }
+
+    return u16Width;
+}
 
 static inline MI_BOOL _MI_DIVP_IsFenceLE(MI_U16 u16Fence1, MI_U16 u16Fence2)
 {
@@ -344,6 +390,16 @@ static MI_S32 _MI_DIVP_SwCrop(MI_DIVP_ChnRes_t *pstChnRes, MI_BOOL bCompressMode
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_U16 u16SwCropX_start, u16SwCropY_start, u16SwCropX_end, u16SwCropY_end, u16SwCropW, u16SwCropH;
+    MI_U16 u16StartX = 64, u16StartY = 64, u16EndX = 32, u16EndY = 32;
+
+    // Tiles, compressed and rotated pictures need the coarse steps.
+    if (!bCompressMode && pstChnRes->stChnAttr.eRotateType == E_MI_SYS_ROTATE_NONE
+        && (pstDivpInputInfo->ePxlFmt == E_MHAL_PIXEL_FRAME_YUV422_YUYV || pstDivpInputInfo->ePxlFmt == E_MHAL_PIXEL_FRAME_YUV_SEMIPLANAR_420))
+    {
+        u16StartX = 32;
+        u16EndX = 16;
+        u16StartY = u16EndY = pstDivpInputInfo->eScanMode == E_MHAL_DIVP_SCAN_MODE_PROGRESSIVE ? 2 : 4;
+    }
 
     DBG_INFO(492, "bCompressMode = %u, bChnAttrChg = %u.\n", bCompressMode, pstChnRes->bChnAttrChg);
     DBG_INFO(495, "current crop window (%u, %u, %u, %u)\n", pstChnRes->stChnAttr.stCropRect.u16X, pstChnRes->stChnAttr.stCropRect.u16Y,
@@ -351,14 +407,14 @@ static MI_S32 _MI_DIVP_SwCrop(MI_DIVP_ChnRes_t *pstChnRes, MI_BOOL bCompressMode
     DBG_INFO(498, "original crop window (%u, %u, %u, %u)\n", pstChnRes->stChnAttrOrg.stCropRect.u16X, pstChnRes->stChnAttrOrg.stCropRect.u16Y,
              pstChnRes->stChnAttrOrg.stCropRect.u16Width, pstChnRes->stChnAttrOrg.stCropRect.u16Height);
 
-    if (pstChnRes->stChnAttr.stCropRect.u16X >= 64 || pstChnRes->stChnAttr.stCropRect.u16Y >= 64
-        || pstDivpInputInfo->u16InputWidth - (pstChnRes->stChnAttr.stCropRect.u16X + pstChnRes->stChnAttr.stCropRect.u16Width) >= 32
-        || pstDivpInputInfo->u16InputHeight - (pstChnRes->stChnAttr.stCropRect.u16Y + pstChnRes->stChnAttr.stCropRect.u16Height) >= 32)
+    if (pstChnRes->stChnAttr.stCropRect.u16X >= u16StartX || pstChnRes->stChnAttr.stCropRect.u16Y >= u16StartY
+        || pstDivpInputInfo->u16InputWidth - (pstChnRes->stChnAttr.stCropRect.u16X + pstChnRes->stChnAttr.stCropRect.u16Width) >= u16EndX
+        || pstDivpInputInfo->u16InputHeight - (pstChnRes->stChnAttr.stCropRect.u16Y + pstChnRes->stChnAttr.stCropRect.u16Height) >= u16EndY)
     {
-        u16SwCropX_start = pstChnRes->stChnAttr.stCropRect.u16X / 64 * 64;
-        u16SwCropX_end = (pstChnRes->stChnAttr.stCropRect.u16X + pstChnRes->stChnAttr.stCropRect.u16Width + 31) / 32 * 32;
-        u16SwCropY_start = pstChnRes->stChnAttr.stCropRect.u16Y / 64 * 64;
-        u16SwCropY_end = (pstChnRes->stChnAttr.stCropRect.u16Y + pstChnRes->stChnAttr.stCropRect.u16Height + 31) / 32 * 32;
+        u16SwCropX_start = pstChnRes->stChnAttr.stCropRect.u16X / u16StartX * u16StartX;
+        u16SwCropX_end = (pstChnRes->stChnAttr.stCropRect.u16X + pstChnRes->stChnAttr.stCropRect.u16Width + u16EndX - 1) / u16EndX * u16EndX;
+        u16SwCropY_start = pstChnRes->stChnAttr.stCropRect.u16Y / u16StartY * u16StartY;
+        u16SwCropY_end = (pstChnRes->stChnAttr.stCropRect.u16Y + pstChnRes->stChnAttr.stCropRect.u16Height + u16EndY - 1) / u16EndY * u16EndY;
         u16SwCropW = DIVP_MIN(int, u16SwCropX_end - u16SwCropX_start, pstDivpInputInfo->u16InputWidth - u16SwCropX_start);
         u16SwCropH = DIVP_MIN(int, u16SwCropY_end - u16SwCropY_start, pstDivpInputInfo->u16InputHeight - u16SwCropY_start);
 
@@ -640,37 +696,48 @@ static inline void _MI_DIVP_ProcessTaskSideBandMsg(MI_DIVP_ChnRes_t *pstChnRes, 
     pstOutputPortBufInfo->u64SidebandMsg |= 1ULL << 60;
 }
 
-static inline void _MI_DIVP_InputWidthAlignment(MHAL_DIVP_InputInfo_t *pstDivpInputInfo)
+static inline MI_U32 _MI_DIVP_BytesPerPixel(MHalPixelFormat_e ePxlFmt)
 {
-    MI_U16 u16InputWidth = 0;
-
-    if (pstDivpInputInfo->ePxlFmt == E_MHAL_PIXEL_FRAME_YUV422_YUYV)
+    switch (ePxlFmt)
     {
-        if (pstDivpInputInfo->u16InputWidth & 15)
+        case E_MHAL_PIXEL_FRAME_ARGB8888:
+        case E_MHAL_PIXEL_FRAME_ABGR8888:
+        case E_MHAL_PIXEL_FRAME_BGRA8888:
+            return 4;
+        case E_MHAL_PIXEL_FRAME_YUV422_YUYV:
+        case E_MHAL_PIXEL_FRAME_YUV422_UYVY:
+        case E_MHAL_PIXEL_FRAME_YUV422_YVYU:
+        case E_MHAL_PIXEL_FRAME_YUV422_VYUY:
+        case E_MHAL_PIXEL_FRAME_RGB565:
+        case E_MHAL_PIXEL_FRAME_ARGB1555:
+        case E_MHAL_PIXEL_FRAME_ARGB4444:
+            return 2;
+        default:
+            return 1;
+    }
+}
+
+static void _MI_DIVP_InputWHAlignment(MHAL_DIVP_InputInfo_t *pstDivpInputInfo)
+{
+    MI_U16 u16InputWidth = _MI_DIVP_GoodInputWidth(pstDivpInputInfo->u16InputWidth);
+
+    if (u16InputWidth != pstDivpInputInfo->u16InputWidth)
+    {
+        if (u16InputWidth * _MI_DIVP_BytesPerPixel(pstDivpInputInfo->ePxlFmt) <= pstDivpInputInfo->u16Stride[0])
         {
-            u16InputWidth = (pstDivpInputInfo->u16InputWidth + 15) / 16 * 16;
-            if (u16InputWidth * 2 <= pstDivpInputInfo->u16Stride[0])
-            {
-                DBG_INFO(885, "attention: input width %u align to %u.\n", pstDivpInputInfo->u16InputWidth, u16InputWidth);
-                pstDivpInputInfo->u16InputWidth = u16InputWidth;
-            }
+            DBG_INFO(935, "attention: input width %u align to %u.\n", pstDivpInputInfo->u16InputWidth, u16InputWidth);
+            pstDivpInputInfo->u16InputWidth = u16InputWidth;
+        }
+        else
+        {
+            DBG_WRN(940, "input width %u: the aligned width %u does not fit in the stride %u\n",
+                    pstDivpInputInfo->u16InputWidth, u16InputWidth, pstDivpInputInfo->u16Stride[0]);
         }
     }
-    else if (pstDivpInputInfo->ePxlFmt == E_MHAL_PIXEL_FRAME_YUV_SEMIPLANAR_420
-             || pstDivpInputInfo->ePxlFmt == E_MHAL_PIXEL_FRAME_YUV_MST_420
-             || pstDivpInputInfo->ePxlFmt == E_MHAL_PIXEL_FRAME_YC420_MSTTILE1_H264
-             || pstDivpInputInfo->ePxlFmt == E_MHAL_PIXEL_FRAME_YC420_MSTTILE2_H265
-             || pstDivpInputInfo->ePxlFmt == E_MHAL_PIXEL_FRAME_YC420_MSTTILE3_H265)
+    if (pstDivpInputInfo->u16InputHeight & 1)
     {
-        if (pstDivpInputInfo->u16InputWidth & 15)
-        {
-            u16InputWidth = (pstDivpInputInfo->u16InputWidth + 15) / 16 * 16;
-            if (u16InputWidth <= pstDivpInputInfo->u16Stride[0])
-            {
-                DBG_INFO(902, "attention: input width %u align to %u.\n", pstDivpInputInfo->u16InputWidth, u16InputWidth);
-                pstDivpInputInfo->u16InputWidth = u16InputWidth;
-            }
-        }
+        DBG_WRN(947, "input height %u is odd, the last line is left out\n", pstDivpInputInfo->u16InputHeight);
+        pstDivpInputInfo->u16InputHeight &= ~1;
     }
 }
 
@@ -896,7 +963,7 @@ static inline MI_S32 _MI_DIVP_GetInputInfo(MI_DIVP_ChnRes_t *pstChnRes, mi_sys_C
         DBG_ERR(1243, "_MI_DIVP_GetInputInfo failed\n");
         return s32Ret;
     }
-    _MI_DIVP_InputWidthAlignment(pstDivpInputInfo);
+    _MI_DIVP_InputWHAlignment(pstDivpInputInfo);
 
     DBG_INFO(1251, "eFieldType = %d. ePxlFmt = %u, eScanMode = %u, eTileMode = %d. eDiType = %u, eFieldOrderType = %u.\n",
              pstDivpInputInfo->stDiSettings.eFieldType, pstDivpInputInfo->ePxlFmt, pstDivpInputInfo->eScanMode,
@@ -1040,6 +1107,21 @@ static mi_sys_TaskPrepareRes_e _MI_DIVP_OnPreProcessInputTask(MHAL_CMDQ_CmdqInte
 
     pstInputPortBufInfo = pstInputTask->pastInputPortBufInfo[0];
     MI_SYS_BUG_ON(1432, !pstInputPortBufInfo);
+    if (_astRefresh[u32ChnId].bPark)
+    {
+        if (_astRefresh[u32ChnId].pstBuf == pstInputPortBufInfo && !_astRefresh[u32ChnId].bRequest)
+        {
+            pstBufConfig->bNeedAllocOutputBuf[u32PortId] = FALSE;
+            CamOsTsemUp(&_stModRes.stDevRes.ChnCtxSem[u32ChnId]);
+            return E_MI_SYS_TASK_PREPARE_SUCCESS;
+        }
+        _astRefresh[u32ChnId].bPark = FALSE;
+    }
+    if (pstMHALCMDQ == NULL && (CamOsAtomicRead(&_stModRes.stDevRes.DevEnqueueTaskCnt) != 0 || _gpstDivpScalingPendingTask != NULL))
+    {
+        CamOsTsemUp(&_stModRes.stDevRes.ChnCtxSem[u32ChnId]);
+        return E_MI_SYS_TASK_PREPARE_BUSY;
+    }
     if (pstChnRes->s32NeedDropCnt > 0)
     {
         pstChnRes->s32NeedDropCnt--;
@@ -1093,6 +1175,19 @@ static MI_PHY gphyMultiScalingBufAddr;
 static MI_U32 gu32TotalRequireTmpSize;
 static MI_DIVP_MultiStepScalingTask_t gstPendingMultiStepScalingTask;
 
+static void _MI_DIVP_TraceInfo(const char *pName, MHAL_DIVP_InputInfo_t *pstIn, MHAL_DIVP_OutPutInfo_t *pstOut)
+{
+    DIVP_TRACE("%s: in 0x%llx 0x%llx %ux%u crop %u,%u %ux%u stride %u format %d size %u tile %d scan %d field %d\n", pName,
+               pstIn->u64BufAddr[0], pstIn->u64BufAddr[1], pstIn->u16InputWidth, pstIn->u16InputHeight,
+               pstIn->stCropWin.u16X, pstIn->stCropWin.u16Y, pstIn->stCropWin.u16Width, pstIn->stCropWin.u16Height,
+               pstIn->u16Stride[0], pstIn->ePxlFmt, pstIn->u32BufSize, pstIn->eTileMode, pstIn->eScanMode, pstIn->stDiSettings.eFieldType);
+    DIVP_TRACE("%s: mfdec %u start %u,%u size %ux%u pitch %u\n", pName, pstIn->stMfdecInfo.bDbEnable,
+               pstIn->stMfdecInfo.u16StartX, pstIn->stMfdecInfo.u16StartY, pstIn->stMfdecInfo.u16Width, pstIn->stMfdecInfo.u16Height,
+               pstIn->stMfdecInfo.u16DbPitch);
+    DIVP_TRACE("%s: out 0x%llx 0x%llx %ux%u stride %u format %d size %u\n", pName, pstOut->u64BufAddr[0], pstOut->u64BufAddr[1],
+               pstOut->u16OutputWidth, pstOut->u16OutputHeight, pstOut->u16Stride[0], pstOut->ePxlFmt, pstOut->u32BufSize);
+}
+
 static MI_S32 _MI_DIVP_MultiStepScalingFunc(MI_DIVP_ChnRes_t *pstChnRes, MHAL_DIVP_InputInfo_t *pstDivpInputInfo, MHAL_DIVP_OutPutInfo_t *pstDivpOutputInfo, MHAL_CMDQ_CmdqInterface_t *pstCmdQInfo)
 {
     MI_S32 s32Ret;
@@ -1124,7 +1219,7 @@ static MI_S32 _MI_DIVP_MultiStepScalingFunc(MI_DIVP_ChnRes_t *pstChnRes, MHAL_DI
 
     if (bEnableMultiStepScaling)
     {
-        u16TargetWidth = ALIGN(u16TargetWidth, 16);
+        u16TargetWidth = _MI_DIVP_GoodInputWidth(u16TargetWidth);
         u16TargetHeight = ALIGN(u16TargetHeight, 2);
         u16TargetStride = u16TargetWidth;
         u32TargetBuffSize = (u16TargetStride * u16TargetHeight * 3) >> 1;
@@ -1150,6 +1245,7 @@ static MI_S32 _MI_DIVP_MultiStepScalingFunc(MI_DIVP_ChnRes_t *pstChnRes, MHAL_DI
                 stDivpTmpOutputInfo.u64BufAddr[0] = phyTargetScalingBufAddr;
                 stDivpTmpOutputInfo.u64BufAddr[1] = phyTargetScalingBufAddr + u16TargetStride * u16TargetHeight;
 
+                _MI_DIVP_TraceInfo("step", &stDivpTmpInputInfo, &stDivpTmpOutputInfo);
                 s32Ret = MHAL_DIVP_ProcessDramData(pstChnRes->pHalCtx, &stDivpTmpInputInfo, &stDivpTmpOutputInfo, pstCmdQInfo);
                 if (s32Ret == MI_SUCCESS)
                 {
@@ -1213,6 +1309,7 @@ static MI_S32 _MI_DIVP_MultiStepScalingFunc(MI_DIVP_ChnRes_t *pstChnRes, MHAL_DI
         stDivpTmpInputInfo.u16InputWidth = pstDivpInputInfo->u16InputWidth & ~15;
         stDivpTmpInputInfo.stCropWin.u16Width = stDivpTmpInputInfo.u16InputWidth;
     }
+    _MI_DIVP_TraceInfo("last step", &stDivpTmpInputInfo, &stDivpTmpOutputInfo);
     s32Ret = MHAL_DIVP_ProcessDramData(pstChnRes->pHalCtx, &stDivpTmpInputInfo, &stDivpTmpOutputInfo, pstCmdQInfo);
     if (s32Ret != MI_SUCCESS)
     {
@@ -1243,6 +1340,14 @@ static mi_sys_TaskStatus_e _MI_DIVP_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t *
     memset(&stFrameData, 0, sizeof(stFrameData));
 
     u32ChnId = pstInputTask->u32ChnId;
+    DIVP_TRACE("chn %u input task %p output task %p\n", u32ChnId, pstInputTask, pstOutputTask);
+    if (_astRefresh[u32ChnId].bPark && _astRefresh[u32ChnId].pstBuf == pstInputTask->pastInputPortBufInfo[0])
+    {
+        _astRefresh[u32ChnId].bPark = FALSE;
+        _astRefresh[u32ChnId].pstLastTask = pstInputTask;
+        pstInputTask->pInputTaskDrvPrivData = NULL;
+        return E_MI_SYS_TASK_RUNING;
+    }
     if (pstOutputTask == NULL)
         return E_MI_SYS_TASK_DROP;
 
@@ -1281,6 +1386,7 @@ static mi_sys_TaskStatus_e _MI_DIVP_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t *
 
     pstInputTask->pInputTaskDrvPrivData = (void *)pstDevRes->u32IsrNum;
     pstOutputTask->pOutputTaskDrvPrivData = (void *)pstDevRes->u32IsrNum;
+    _MI_DIVP_TraceInfo("frame", &stDivpInputInfo, &stDivpOutputInfo);
     if (EnMultiStepScaling)
         s32Ret = _MI_DIVP_MultiStepScalingFunc(pstChnRes, &stDivpInputInfo, &stDivpOutputInfo, pstMHALCMDQ);
     else
@@ -1291,6 +1397,8 @@ static mi_sys_TaskStatus_e _MI_DIVP_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t *
         goto DROP;
     }
 
+    _astRefresh[u32ChnId].bRequest = FALSE;
+    _astRefresh[u32ChnId].pstLastTask = pstInputTask;
     pstChnRes->u64EnqueueTaskCnt++;
     MI_SYS_BUG_ON(1819, CamOsAtomicRead(&pstChnRes->ChnEnqueueTaskCnt)<0);
     CamOsAtomicIncReturn(&pstChnRes->ChnEnqueueTaskCnt);
@@ -1340,7 +1448,22 @@ static mi_sys_TaskStatus_e _MI_DIVP_CheckInputTaskStatus(MHAL_CMDQ_CmdqInterface
 
     bBufferDone = _MI_DIVP_CheckBufferDone(pstMHALCMDQ, (MI_U32)pstInputTask->pInputTaskDrvPrivData, 0);
     if (bBufferDone)
-        return E_MI_SYS_TASK_DONE;
+    {
+        MI_DIVP_Refresh_t *pstRefresh = &_astRefresh[pstInputTask->u32ChnId];
+
+        if (!pstRefresh->bUsed || !pstRefresh->bStarted || pstRefresh->pstLastTask != pstInputTask)
+            return E_MI_SYS_TASK_DONE;
+        if (!pstRefresh->bRequest)
+        {
+            if (u32MillsecAfterTaskEnqueued < MI_DIVP_PARK_MS)
+                return E_MI_SYS_TASK_RUNING;
+            pstRefresh->pstBuf = pstInputTask->pastInputPortBufInfo[0];
+            pstRefresh->bPark = TRUE;
+        }
+        pstRefresh->bRequest = FALSE;
+        pstRefresh->pstLastTask = NULL;
+        return E_MI_SYS_TASK_RETRY_LATER;
+    }
     if (u32MillsecAfterTaskEnqueued > 1000)
     {
         DBG_WRN(1873, "force check %u\n", pstInputTask->u32ChnId);
@@ -1359,6 +1482,7 @@ static mi_sys_TaskStatus_e _MI_DIVP_CheckOutputTaskStatus(MHAL_CMDQ_CmdqInterfac
 {
     MI_U32 u32ChnId = pstOutputTask->u32ChnId;
     MI_BOOL bTaskDone = FALSE;
+    mi_sys_TaskStatus_e eDoneStatus = E_MI_SYS_TASK_DONE;
     MI_DIVP_DevRes_t *pstDevRes = &_stModRes.stDevRes;
     MI_DIVP_ChnRes_t *pstChnRes = NULL;
 
@@ -1399,7 +1523,13 @@ static mi_sys_TaskStatus_e _MI_DIVP_CheckOutputTaskStatus(MHAL_CMDQ_CmdqInterfac
         if (EnMultiStepScaling && gstPendingMultiStepScalingTask.bNeedMultiStepScaling == TRUE)
         {
             pstOutputTask->pOutputTaskDrvPrivData = (void *)((MI_U32)pstOutputTask->pOutputTaskDrvPrivData + 1);
-            _MI_DIVP_MultiStepScalingFunc(pstChnRes, &gstPendingMultiStepScalingTask.stInputInfo, &gstPendingMultiStepScalingTask.stOutputInfo, pstMHALCMDQ);
+            if (_MI_DIVP_MultiStepScalingFunc(pstChnRes, &gstPendingMultiStepScalingTask.stInputInfo, &gstPendingMultiStepScalingTask.stOutputInfo, pstMHALCMDQ) != MI_SUCCESS)
+            {
+                DBG_ERR(2031, "multi step scaling failed\n");
+                gstPendingMultiStepScalingTask.bNeedMultiStepScaling = FALSE;
+                bTaskDone = TRUE;
+                eDoneStatus = E_MI_SYS_TASK_DROP;
+            }
         }
         else
         {
@@ -1419,7 +1549,7 @@ static mi_sys_TaskStatus_e _MI_DIVP_CheckOutputTaskStatus(MHAL_CMDQ_CmdqInterfac
         if (CamOsAtomicRead(&pstDevRes->DevEnqueueTaskCnt) == 0)
             CamOsTcondSignalAll(&pstDevRes->TaskWaitCond);
         CamOsTsemUp(&pstDevRes->ChnCtxSem[u32ChnId]);
-        return E_MI_SYS_TASK_DONE;
+        return eDoneStatus;
     }
     CamOsTsemUp(&pstDevRes->ChnCtxSem[u32ChnId]);
 
@@ -1546,6 +1676,13 @@ static MI_S32 _MI_DIVP_OnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_Bind
 
 static MI_S32 _MI_DIVP_OnUnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChnPort_t *pstChnCurInputPort, mi_sys_BindChnPort_t *pstChnPeerOutputPort, void *pUsrData)
 {
+    // A kept frame would hold on to the buffers of its source.
+    if (pstChnCurInputPort->u32ChnId < MI_DIVP_MAX_CHN_NUM)
+    {
+        _astRefresh[pstChnCurInputPort->u32ChnId].bPark = FALSE;
+        _astRefresh[pstChnCurInputPort->u32ChnId].pstLastTask = NULL;
+    }
+
     return MI_SUCCESS;
 }
 
@@ -1756,6 +1893,34 @@ static MI_S32 _MI_DIVP_CheckFrameID(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevI
     return MI_DIVP_PROC_CMD_FAILED;
 }
 
+static MI_S32 _MI_DIVP_DebugTraceOnOff(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    const char *pArg;
+
+    if (argc < 2)
+    {
+        handle.OnPrintOut(handle, "Unsupport command count: %d.\n", argc);
+        return MI_DIVP_PROC_CMD_FAILED;
+    }
+    pArg = (const char *)argv[1];
+    if (!strcasecmp(pArg, "on") || !strcmp(pArg, "1"))
+    {
+        _bDivpTrace = TRUE;
+    }
+    else if (!strcasecmp(pArg, "off") || !strcmp(pArg, "0"))
+    {
+        _bDivpTrace = FALSE;
+    }
+    else
+    {
+        handle.OnPrintOut(handle, "Invaild command param\n");
+        return MI_DIVP_PROC_CMD_FAILED;
+    }
+    handle.OnPrintOut(handle, "divp debug:%s\n", _bDivpTrace ? "on" : "off");
+
+    return MI_SUCCESS;
+}
+
 static MI_S32 _MI_DIVP_StopOneChnl(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     MI_DIVP_CHN DivpChn;
@@ -1923,6 +2088,7 @@ mi_sys_TaskStatus_e mi_divp_EnqueueSclTask(DIVP_Scaling_Task_t *pstSclTask)
         stDivpInputInfo.stMfdecInfo.bDbEnable = FALSE;
         stDivpInputInfo.b2P_Enable = FALSE;
         _MI_DIVP_SwCrop(pstChnRes, FALSE, &stDivpInputInfo);
+        _MI_DIVP_InputWHAlignment(&stDivpInputInfo);
 
         stDivpOutputInfo.u64BufAddr[0] = pstDstFrameData->phyAddr[0];
         stDivpOutputInfo.u64BufAddr[1] = pstDstFrameData->phyAddr[1];
@@ -1936,8 +2102,13 @@ mi_sys_TaskStatus_e mi_divp_EnqueueSclTask(DIVP_Scaling_Task_t *pstSclTask)
         stDivpOutputInfo.u16Stride[2] = pstDstFrameData->u32Stride[2];
         stDivpOutputInfo.ePxlFmt = _MI_DIVP_TransSysPixelFormatToDivpHal(pstDstFrameData->ePixelFormat);
 
+        gstPendingMultiStepScalingTask.bNeedMultiStepScaling = FALSE;
         _gpstDivpScalingPendingTask = pstSclTask;
-        s32Ret = MHAL_DIVP_ProcessDramData(pstChnRes->pHalCtx, &stDivpInputInfo, &stDivpOutputInfo, NULL);
+        // Only MI_DIVP_StretchBuf can start the further steps.
+        if (EnMultiStepScaling && pstSclTask->finish_notifier_call == _MI_DIVP_SclTaskFinishNotifer)
+            s32Ret = _MI_DIVP_MultiStepScalingFunc(pstChnRes, &stDivpInputInfo, &stDivpOutputInfo, NULL);
+        else
+            s32Ret = MHAL_DIVP_ProcessDramData(pstChnRes->pHalCtx, &stDivpInputInfo, &stDivpOutputInfo, NULL);
         if (s32Ret != MI_SUCCESS)
         {
             DBG_ERR(2526, "ProcessDramData failed\n");
@@ -1980,9 +2151,13 @@ static irqreturn_t mi_divp_Isr(int nIRQ_ID, void *data)
     MHAL_DIVP_CleanFrameDoneIsr();
     if (_gpstDivpScalingPendingTask != NULL)
     {
+        // Read first: after the call the next step may have been started.
+        MI_BOOL bMoreSteps = gstPendingMultiStepScalingTask.bNeedMultiStepScaling;
+
         if (_gpstDivpScalingPendingTask->finish_notifier_call != NULL)
             _gpstDivpScalingPendingTask->finish_notifier_call(_gpstDivpScalingPendingTask, TRUE);
-        _gpstDivpScalingPendingTask = NULL;
+        if (!bMoreSteps)
+            _gpstDivpScalingPendingTask = NULL;
     }
     pstDevRes->u32IsrNum++;
     mi_sys_NotifyWakeupISREvent(pstDevRes->hMiDev, pstDevRes->stDevPassRes.u8PassId);
@@ -2128,6 +2303,7 @@ MI_S32 mi_divp_Init(void)
     else
     {
         pstDevPassRes->stDevPassOpsInfo.reject_cmdq = TRUE;
+        pstDevPassRes->stDevPassOpsInfo.force_accept_multi_inputtsk_count = MI_DIVP_MAX_INPUT_TASKS;
     }
 
     memset(&stModInfo, 0, sizeof(stModInfo));
@@ -2161,6 +2337,7 @@ MI_S32 mi_divp_Init(void)
     mi_sys_RegistCommand("checkframeid", 2, _MI_DIVP_CheckFrameID, pstDevRes->hMiDev);
     mi_sys_RegistCommand("processonechannel", 2, _MI_DIVP_ProcessOneChnl, pstDevRes->hMiDev);
     mi_sys_RegistCommand("stoponechannel", 2, _MI_DIVP_StopOneChnl, pstDevRes->hMiDev);
+    mi_sys_RegistCommand("debug", 1, _MI_DIVP_DebugTraceOnOff, pstDevRes->hMiDev);
 
     MHAL_DIVP_GetIrqNum(&u32IrqId);
     DBG_INFO(2747, "u32IrqId = %d.\n", u32IrqId);
@@ -2278,6 +2455,7 @@ MI_S32 MI_IMPL_DIVP_CreateChn(MI_DIVP_CHN DivpChn, MI_DIVP_ChnAttr_t *pstAttr)
             memcpy(&pstChnRes->stChnAttr, pstAttr, sizeof(MI_DIVP_ChnAttr_t));
             memcpy(&pstChnRes->stChnAttrOrg, pstAttr, sizeof(MI_DIVP_ChnAttr_t));
             CamOsAtomicSet(&pstChnRes->ChnEnqueueTaskCnt, 0);
+            memset(&_astRefresh[DivpChn], 0, sizeof(_astRefresh[DivpChn]));
 
             memset(&stInputAlignment, 0, sizeof(stInputAlignment));
             if (pstAttr->eRotateType != E_MI_SYS_ROTATE_NONE)
@@ -2290,7 +2468,7 @@ MI_S32 MI_IMPL_DIVP_CreateChn(MI_DIVP_CHN DivpChn, MI_DIVP_ChnAttr_t *pstAttr)
             }
             else
             {
-                stInputAlignment.u16BufHAlignment = 16;
+                stInputAlignment.u16BufHAlignment = 32; // room for _MI_DIVP_GoodInputWidth
                 stInputAlignment.u16BufVAlignment = 2;
                 stInputAlignment.bClearPadding = FALSE;
                 if (mi_sys_SetInputPortBufExtConf(pstDevRes->hMiDev, DivpChn, 0, 0, &stInputAlignment) != MI_SUCCESS)
@@ -2445,6 +2623,7 @@ MI_S32 MI_IMPL_DIVP_StartChn(MI_DIVP_CHN DivpChn)
     if (!pstChnRes->bStart)
     {
         pstChnRes->eChnStatus = E_MI_DIVP_CHN_STARTED;
+        _astRefresh[DivpChn].bStarted = TRUE;
         mi_sys_EnableOutputPort(pstDevRes->hMiDev, DivpChn, 0, 0);
         mi_sys_EnableInputPort(pstDevRes->hMiDev, DivpChn, 0, 0);
         mi_sys_EnableChannel(pstDevRes->hMiDev, DivpChn);
@@ -2478,6 +2657,9 @@ MI_S32 MI_IMPL_DIVP_StopChn(MI_DIVP_CHN DivpChn)
             pstChnRes->eChnStatus = E_MI_DIVP_CHN_STOPED;
         else
             DBG_INFO(3160, "channel has been stoped. eChnStatus = %u.\n", pstChnRes->eChnStatus);
+        _astRefresh[DivpChn].bStarted = FALSE;
+        _astRefresh[DivpChn].bRequest = FALSE;
+        _astRefresh[DivpChn].bPark = FALSE;
         mi_sys_DisableChannel(pstDevRes->hMiDev, DivpChn);
         mi_sys_DisableOutputPort(pstDevRes->hMiDev, DivpChn, 0, 0);
         mi_sys_DisableInputPort(pstDevRes->hMiDev, DivpChn, 0, 0);
@@ -2491,8 +2673,27 @@ MI_S32 MI_IMPL_DIVP_StopChn(MI_DIVP_CHN DivpChn)
 
 MI_S32 MI_IMPL_DIVP_RefreshChn(MI_DIVP_CHN DivpChn)
 {
+    MI_DIVP_DevRes_t *pstDevRes = &_stModRes.stDevRes;
+    MI_DIVP_Refresh_t *pstRefresh;
+
     DBG_ENTER(3175);
+    DIVP_CHECK_CHNID(3175, DivpChn);
     DBG_ENTER_ARG(3176, "DivpChn = %u. \n", DivpChn);
+
+    pstRefresh = &_astRefresh[DivpChn];
+    CamOsTsemDown(&pstDevRes->ChnCtxSem[DivpChn]);
+    if (!DIVP_IS_CHN_CREATED(3242, DivpChn))
+    {
+        CamOsTsemUp(&pstDevRes->ChnCtxSem[DivpChn]);
+        return E_MI_ERR_FAILED;
+    }
+    if (pstRefresh->bUsed && pstRefresh->bStarted && (pstRefresh->pstLastTask != NULL || pstRefresh->bPark))
+    {
+        pstRefresh->bRequest = TRUE;
+        mi_sys_NotifyWakeupISREvent(pstDevRes->hMiDev, pstDevRes->stDevPassRes.u8PassId);
+    }
+    pstRefresh->bUsed = TRUE;
+    CamOsTsemUp(&pstDevRes->ChnCtxSem[DivpChn]);
     DBG_EXIT_OK(3178);
 
     return MI_SUCCESS;
@@ -2641,17 +2842,34 @@ MI_S32 MI_IMPL_DIVP_StretchBuf(MI_DIVP_DirectBuf_t *pstSrcBuf, MI_SYS_WindowRect
         goto EXIT;
     }
 
-    DIVP_WAIT_EVENT(pstSclTask->bFinished == TRUE, 100);
-    if (pstSclTask->bFinished != TRUE)
+    while (1)
     {
-        DBG_ERR(3345, "Process SclTask Timeout\n");
-        s32Ret = E_MI_ERR_FAILED;
-        goto EXIT;
+        DIVP_WAIT_EVENT(pstSclTask->bFinished == TRUE, MI_DIVP_STRETCH_TIMEOUT_MS);
+        if (pstSclTask->bFinished != TRUE)
+        {
+            DBG_ERR(3345, "Process SclTask Timeout\n");
+            s32Ret = E_MI_ERR_FAILED;
+            goto EXIT;
+        }
+        if (!EnMultiStepScaling || !gstPendingMultiStepScalingTask.bNeedMultiStepScaling)
+            break;
+        pstSclTask->bFinished = FALSE;
+        s32Ret = _MI_DIVP_MultiStepScalingFunc(pstDevRes->pastChnRes[MI_DIVP_SCL_CHN], &gstPendingMultiStepScalingTask.stInputInfo,
+                                               &gstPendingMultiStepScalingTask.stOutputInfo, NULL);
+        if (s32Ret != MI_SUCCESS)
+        {
+            DBG_ERR(3441, "multi step scaling failed\n");
+            s32Ret = E_MI_ERR_FAILED;
+            goto EXIT;
+        }
     }
 
 EXIT:
     if (_gpstDivpScalingPendingTask == pstSclTask)
+    {
+        gstPendingMultiStepScalingTask.bNeedMultiStepScaling = FALSE;
         _gpstDivpScalingPendingTask = NULL;
+    }
     CamOsMemRelease(pstSclTask);
 
     return s32Ret;

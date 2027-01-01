@@ -7,6 +7,8 @@
 #include "mi_sys_datatype.h"
 #include "mi_sys_internal.h"
 
+#define MI_DIVP_MAX_CHN_NUM 18 // the last one is the scaling channel
+
 struct MI_DIVP_ProcDebugInfo_s
 {
     MI_BOOL bProcessOneChnl;
@@ -100,7 +102,7 @@ struct MI_DIVP_DevRes_s
 {
     struct MI_DIVP_ModRes_s *pstModRes;
     MI_DIVP_DevPassRes_t stDevPassRes;
-    MI_DIVP_ChnRes_t *pastChnRes[7];
+    MI_DIVP_ChnRes_t *pastChnRes[MI_DIVP_MAX_CHN_NUM];
     MI_SYS_DRV_HANDLE hMiDev;
     MI_BOOL bInit;
     MI_U8 u8DevId;
@@ -109,8 +111,8 @@ struct MI_DIVP_DevRes_s
     MI_U32 u32IsrNum;
     MI_U32 u32DevNum;
     MI_U32 u32ChnNum;
-    MI_BOOL bResetAllAttr[7];
-    CamOsTsem_t ChnCtxSem[7];
+    MI_BOOL bResetAllAttr[MI_DIVP_MAX_CHN_NUM];
+    CamOsTsem_t ChnCtxSem[MI_DIVP_MAX_CHN_NUM];
     CamOsTsem_t DevCtxSem;
     CamOsAtomic_t DevEnqueueTaskCnt;
     CamOsTcond_t TaskWaitCond;
