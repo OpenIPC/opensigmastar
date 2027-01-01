@@ -68,7 +68,7 @@ typedef struct _MI_AO_DevInfo_s _MI_AO_DevInfo_t;
 
 struct _MI_AO_TimerInfo_s
 {
-    CamOsTimer_t stTimer;
+    struct timer_list stTimer;
     MI_U32 u32CurrentSize;
     MI_U32 u32OldSize;
     MI_BOOL bTimerEnable;

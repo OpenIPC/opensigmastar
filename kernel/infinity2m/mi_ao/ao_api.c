@@ -39,32 +39,6 @@ typedef MI_S32 (*MI_DEVICE_WrapperFunction_t)(struct MI_DEVICE_Context_s *, void
         BUG_ON((AoChn) < 0);                      \
         BUG_ON((AoChn) >= MI_AO_CHN_NUM_MAX);     \
     } while (0)
-#define MI_AO_LOCK_DEV(DevId)                                                \
-    do                                                                       \
-    {                                                                        \
-        MI_AO_CHECK_DEVID(DevId);                                             \
-        CamOsMutexLock(&_gastAoDevInfoUsr[DevId].stDevMutex);                 \
-    } while (0)
-#define MI_AO_UNLOCK_DEV(DevId)                                              \
-    do                                                                       \
-    {                                                                        \
-        MI_AO_CHECK_DEVID(DevId);                                             \
-        CamOsMutexUnlock(&_gastAoDevInfoUsr[DevId].stDevMutex);               \
-    } while (0)
-#define MI_AO_LOCK_CHN(DevId, Chn)                                           \
-    do                                                                       \
-    {                                                                        \
-        MI_AO_CHECK_DEVID(DevId);                                             \
-        MI_AO_CHECK_CHNID(Chn);                                              \
-        CamOsMutexLock(&_gastAoDevInfoUsr[DevId].astChanInfo[Chn].stChnMutex);\
-    } while (0)
-#define MI_AO_UNLOCK_CHN(DevId, Chn)                                         \
-    do                                                                       \
-    {                                                                        \
-        MI_AO_CHECK_DEVID(DevId);                                             \
-        MI_AO_CHECK_CHNID(Chn);                                              \
-        CamOsMutexUnlock(&_gastAoDevInfoUsr[DevId].astChanInfo[Chn].stChnMutex); \
-    } while (0)
 #define MI_AO_CHECK_POINTER(ptr)    BUG_ON(NULL == (ptr))
 #define MI_AO_TRANS_BITWIDTH_TO_BYTE(line, eBitwidth, u32Byte)                                                           \
     do                                                                                                                   \
@@ -169,7 +143,9 @@ struct _MI_AO_ChanInfoUsr_s
     MI_U64 u64StartTime;
     MI_U64 u64GetTotalSize;
     _MI_AO_SendDataInfo_t stAoSendDataInfo;
-    CamOsMutex_t stChnMutex;
+    CamOsRwsem_t stChnBaseRwSem;
+    CamOsRwsem_t stChnControlRwSem;
+    CamOsRwsem_t stChnAlgorithmRwSem;
 };
 
 typedef struct _MI_AO_ChanInfoUsr_s _MI_AO_ChanInfoUsr_t;
@@ -182,7 +158,7 @@ struct _MI_AO_DevInfoUsr_s
     MI_AUDIO_Attr_t stDevAttr;
     _MI_AO_ChanInfoUsr_t astChanInfo[2];
     MI_U64 u64PhyBufAddr;
-    CamOsMutex_t stDevMutex;
+    CamOsRwsem_t stDevRwSem;
 };
 
 typedef struct _MI_AO_DevInfoUsr_s _MI_AO_DevInfoUsr_t;
@@ -195,6 +171,7 @@ static MI_S32 _MI_AO_QueueClear(_MI_AO_QueueInfo_t *pstQueue);
 static MI_S32 _MI_AO_QueueInsert(_MI_AO_QueueInfo_t *pstQueue, MI_U8 *pu8InputBuff, MI_S32 s32Size);
 static MI_S32 _MI_AO_QueueDraw(_MI_AO_QueueInfo_t *pstQueue, MI_U8 *pu8OutputBuff, MI_S32 s32Size);
 static MI_S32 _MI_AO_SendToChnInputPort(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, _MI_AO_QueueInfo_t *pstInputQueue, MI_AUDIO_Frame_t *pstData, MI_S32 s32MilliSec, MI_BOOL bReturnErr);
+void _MI_AO_InitLock(void);
 MI_S32 MI_AO_SetPubAttr(MI_AUDIO_DEV AoDevId, MI_AUDIO_Attr_t *pstAttr);
 MI_S32 MI_AO_GetPubAttr(MI_AUDIO_DEV AoDevId, MI_AUDIO_Attr_t *pstAttr);
 MI_S32 MI_AO_Enable(MI_AUDIO_DEV AoDevId);
@@ -247,7 +224,7 @@ static MI_U8 _MI_AO_GetDevNumOfChip(void)
         s32Ret = MI_SYSCALL(MI_AO_GET_CHIP_DEV_NUM, &stGetChipDevNum);
         if (MI_SUCCESS != s32Ret)
         {
-            DBG_ERR(515, "Can not get AI dev num of this chip!!!\n");
+            DBG_ERR(611, "Can not get AO dev num of this chip!!!\n");
             u8ChipDevNum = 0;
         }
         else
@@ -270,14 +247,14 @@ static MI_S32 _MI_AO_QueueInit(_MI_AO_QueueInfo_t *pstQueue, MI_S32 s32Size)
     MI_AO_CHECK_POINTER(pstQueue);
     pstQueue->pu8Buff = (MI_U8 *)CamOsMemAlloc(s32Size);
     MI_AO_CHECK_POINTER(pstQueue->pu8Buff);
-    pstQueue->s32Max   = s32Size;
     pstQueue->s32Front = 0;
     pstQueue->s32Rear  = 0;
+    pstQueue->s32Max   = s32Size;
     pstQueue->s32Size  = 0;
     return MI_SUCCESS;
 }
 
-static MI_S32 _MI_AO_QueueDeinit(_MI_AO_QueueInfo_t *pstQueue)
+static noinline MI_S32 _MI_AO_QueueDeinit(_MI_AO_QueueInfo_t *pstQueue)
 {
     MI_AO_CHECK_POINTER(pstQueue);
     if (NULL != pstQueue->pu8Buff)
@@ -351,8 +328,8 @@ static MI_S32 _MI_AO_QueueDraw(_MI_AO_QueueInfo_t *pstQueue, MI_U8 *pu8OutputBuf
 
     if (pstQueue->s32Size - s32Size < 0)
     {
-        DBG_WRN(636, "Queue has not enough data\n");
-        DBG_WRN(637, "Input Size:%d, Remain data Size:%d\n", s32Size, pstQueue->s32Size);
+        DBG_WRN(732, "Queue has not enough data\n");
+        DBG_WRN(733, "Input Size:%d, Remain data Size:%d\n", s32Size, pstQueue->s32Size);
         return MI_AO_ERR_BUF_EMPTY;
     }
 
@@ -378,18 +355,15 @@ static MI_S32 _MI_AO_SendToChnInputPort(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, _
     MI_S32 s32BitwidthByte = 0;
     MI_S32 s32GetSize;
     MI_U16 u16ChanlNum  = 0;
-    MI_U32 u32NumPerFrm = 0;
     MI_U64 u64StartTime = 0;
     MI_U64 u64CurrentTime;
     MI_AO_QueueStatus_t stQueueStatusInfo;
     MI_AO_SendFrame_t stSendFrame;
     MI_U8 *pu8OutputBuff = _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].pu8OutputBuff;
     MI_AO_ChnState_t stStatus;
-    MI_S32 s32CheckTimes  = 1;
-    MI_BOOL bBlockEndless = FALSE;
     CamOsTimespec_t cts;
 
-    MI_AO_TRANS_BITWIDTH_TO_BYTE(1726, pstData->eBitwidth, s32BitwidthByte);
+    MI_AO_TRANS_BITWIDTH_TO_BYTE(1825, pstData->eBitwidth, s32BitwidthByte);
     u16ChanlNum = _gastAoDevInfoUsr[AoDevId].stDevAttr.u32ChnCnt;
 
     while (pstInputQueue->s32Size > 0)
@@ -400,52 +374,31 @@ static MI_S32 _MI_AO_SendToChnInputPort(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, _
             s32GetSize = MI_AO_USR_BUFF_SIZE;
         }
 
-        while (1)
+        s32Ret = MI_AO_QueryChnStat(AoDevId, AoChn, &stStatus);
+        if (MI_SUCCESS != s32Ret)
         {
-            s32Ret = MI_AO_QueryChnStat(AoDevId, AoChn, &stStatus);
-            if (MI_SUCCESS != s32Ret)
-            {
-                return s32Ret;
-            }
+            return s32Ret;
+        }
 
-            if (1 == u16ChanlNum)
+        if (1 == u16ChanlNum)
+        {
+            if (stStatus.u32ChnFreeNum <= (s32GetSize + MI_AO_DMA_RESERVED_SIZE / 2) * 2)
             {
-                if (stStatus.u32ChnFreeNum > (s32GetSize + MI_AO_DMA_RESERVED_SIZE / 2) * 2)
-                {
-                    break;
-                }
-                else if (s32CheckTimes > 0)
-                {
-                    _MI_AO_mSleep(MI_AO_CHECK_INTERVAL_MS);
-                    s32CheckTimes--;
-                }
-                else
-                {
-                    return MI_AO_ERR_NOBUF;
-                }
+                return MI_AO_ERR_NOBUF;
             }
-            else
+        }
+        else
+        {
+            if (stStatus.u32ChnFreeNum <= s32GetSize + MI_AO_DMA_RESERVED_SIZE)
             {
-                if (stStatus.u32ChnFreeNum > s32GetSize + MI_AO_DMA_RESERVED_SIZE)
-                {
-                    break;
-                }
-                else if (s32CheckTimes > 0)
-                {
-                    _MI_AO_mSleep(MI_AO_CHECK_INTERVAL_MS);
-                    s32CheckTimes--;
-                }
-                else
-                {
-                    return MI_AO_ERR_NOBUF;
-                }
+                return MI_AO_ERR_NOBUF;
             }
         }
 
         s32Ret = _MI_AO_QueueDraw(pstInputQueue, pu8OutputBuff, s32GetSize);
         if (MI_SUCCESS != s32Ret)
         {
-            DBG_ERR(1814, "Input Queue has not enough data!!!!\n");
+            DBG_ERR(1918, "Input Queue has not enough data!!!!\n");
             return s32Ret;
         }
 
@@ -477,6 +430,23 @@ static MI_S32 _MI_AO_SendToChnInputPort(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, _
     return s32Ret;
 }
 
+void _MI_AO_InitLock(void)
+{
+    MI_U32 AoDevId;
+    MI_U32 AoChn;
+
+    for (AoDevId = 0; AoDevId < ARRAY_SIZE(_gastAoDevInfoUsr); AoDevId++)
+    {
+        CamOsRwsemInit(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+        for (AoChn = 0; AoChn < MI_AO_CHN_NUM_MAX; AoChn++)
+        {
+            CamOsRwsemInit(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+            CamOsRwsemInit(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnControlRwSem);
+            CamOsRwsemInit(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnAlgorithmRwSem);
+        }
+    }
+}
+
 MI_S32 MI_AO_SetPubAttr(MI_AUDIO_DEV AoDevId, MI_AUDIO_Attr_t *pstAttr)
 {
     MI_S32 s32Ret = MI_SUCCESS;
@@ -485,11 +455,11 @@ MI_S32 MI_AO_SetPubAttr(MI_AUDIO_DEV AoDevId, MI_AUDIO_Attr_t *pstAttr)
     MI_AO_CHECK_DEVID(AoDevId);
     MI_AO_CHECK_POINTER(pstAttr);
 
-    MI_AO_LOCK_DEV(AoDevId);
+    CamOsRwsemDownWrite(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     if (TRUE == _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
-        DBG_ERR(3164, "Dev%d has been already enbale device!!!\n", AoDevId);
+        DBG_ERR(3294, "Dev%d has been already enbale device!!!\n", AoDevId);
         s32Ret = MI_AO_ERR_NOT_PERM;
         goto UNLOCK_AND_RETURN;
     }
@@ -505,42 +475,42 @@ MI_S32 MI_AO_SetPubAttr(MI_AUDIO_DEV AoDevId, MI_AUDIO_Attr_t *pstAttr)
         && (E_MI_AUDIO_SAMPLE_RATE_48000 != pstAttr->eSamplerate)
         && (E_MI_AUDIO_SAMPLE_RATE_96000 != pstAttr->eSamplerate))
     {
-        DBG_ERR(3181, "Invalid sample rate!!!\n");
+        DBG_ERR(3311, "Invalid sample rate!!!\n");
         s32Ret = MI_AO_ERR_ILLEGAL_PARAM;
         goto UNLOCK_AND_RETURN;
     }
 
     if (E_MI_AUDIO_SAMPLE_RATE_96000 == pstAttr->eSamplerate)
     {
-        DBG_ERR(3188, "This chip not support 96K sample rate!!!\n");
+        DBG_ERR(3318, "This chip not support 96K sample rate!!!\n");
         s32Ret = MI_AO_ERR_ILLEGAL_PARAM;
         goto UNLOCK_AND_RETURN;
     }
 
     if (E_MI_AUDIO_BIT_WIDTH_16 != pstAttr->eBitwidth)
     {
-        DBG_ERR(3195, "Invalid bit width!!!\n");
+        DBG_ERR(3325, "Invalid bit width!!!\n");
         s32Ret = MI_AO_ERR_ILLEGAL_PARAM;
         goto UNLOCK_AND_RETURN;
     }
 
     if ((0 == pstAttr->u32PtNumPerFrm) || (pstAttr->u32PtNumPerFrm > pstAttr->eSamplerate))
     {
-        DBG_ERR(3202, "Invalid PtNum!!!\n");
+        DBG_ERR(3332, "Invalid PtNum!!!\n");
         s32Ret = MI_AO_ERR_ILLEGAL_PARAM;
         goto UNLOCK_AND_RETURN;
     }
 
     if ((1 == AoDevId) && (pstAttr->eWorkmode >= E_MI_AUDIO_MODE_MAX))
     {
-        DBG_ERR(3214, "Invalid I2S Mode!!!\n");
+        DBG_ERR(3344, "Invalid I2S Mode!!!\n");
         s32Ret = MI_AO_ERR_ILLEGAL_PARAM;
         goto UNLOCK_AND_RETURN;
     }
 
     memset(&stSetPubAttr, 0, sizeof(MI_AO_SetPubAttr_t));
-    stSetPubAttr.AoDevId = AoDevId;
     memcpy(&stSetPubAttr.stPubAttr, pstAttr, sizeof(MI_AUDIO_Attr_t));
+    stSetPubAttr.AoDevId = AoDevId;
     s32Ret = MI_SYSCALL(MI_AO_SET_PUB_ATTR, &stSetPubAttr);
     if (MI_SUCCESS == s32Ret)
     {
@@ -549,11 +519,11 @@ MI_S32 MI_AO_SetPubAttr(MI_AUDIO_DEV AoDevId, MI_AUDIO_Attr_t *pstAttr)
     }
     else
     {
-        DBG_ERR(3233, "Dev%d failed to set pub attr!!! error number:0x%x!!!\n", AoDevId, s32Ret);
+        DBG_ERR(3363, "Dev%d failed to set pub attr!!! error number:0x%x!!!\n", AoDevId, s32Ret);
     }
 
 UNLOCK_AND_RETURN:
-    MI_AO_UNLOCK_DEV(AoDevId);
+    CamOsRwsemUpWrite(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -567,7 +537,7 @@ MI_S32 MI_AO_GetPubAttr(MI_AUDIO_DEV AoDevId, MI_AUDIO_Attr_t *pstAttr)
     MI_AO_CHECK_DEVID(AoDevId);
     MI_AO_CHECK_POINTER(pstAttr);
 
-    MI_AO_LOCK_DEV(AoDevId);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     memset(&stGetPubAttr, 0, sizeof(MI_AO_GetPubAttr_t));
     stGetPubAttr.AoDevId = AoDevId;
@@ -578,10 +548,10 @@ MI_S32 MI_AO_GetPubAttr(MI_AUDIO_DEV AoDevId, MI_AUDIO_Attr_t *pstAttr)
     }
     else
     {
-        DBG_ERR(3262, "Dev%d failed to get pub attr!!! error number:0x%x!!!\n", AoDevId, s32Ret);
+        DBG_ERR(3394, "Dev%d failed to get pub attr!!! error number:0x%x!!!\n", AoDevId, s32Ret);
     }
 
-    MI_AO_UNLOCK_DEV(AoDevId);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -593,11 +563,11 @@ MI_S32 MI_AO_Enable(MI_AUDIO_DEV AoDevId)
 
     MI_AO_CHECK_DEVID(AoDevId);
 
-    MI_AO_LOCK_DEV(AoDevId);
+    CamOsRwsemDownWrite(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevAttrSet)
     {
-        DBG_ERR(3280, "Dev%d has not be set pub attribute.\n", AoDevId);
+        DBG_ERR(3412, "Dev%d has not be set pub attribute.\n", AoDevId);
         s32Ret = MI_AO_ERR_NOT_CONFIG;
         goto UNLOCK_AND_RETURN;
     }
@@ -615,11 +585,11 @@ MI_S32 MI_AO_Enable(MI_AUDIO_DEV AoDevId)
     }
     else
     {
-        DBG_ERR(3309, "Dev%d failed to enable!!! error number:0x%x!!!\n", AoDevId, s32Ret);
+        DBG_ERR(3441, "Dev%d failed to enable!!! error number:0x%x!!!\n", AoDevId, s32Ret);
     }
 
 UNLOCK_AND_RETURN:
-    MI_AO_UNLOCK_DEV(AoDevId);
+    CamOsRwsemUpWrite(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -632,7 +602,7 @@ MI_S32 MI_AO_Disable(MI_AUDIO_DEV AoDevId)
 
     MI_AO_CHECK_DEVID(AoDevId);
 
-    MI_AO_LOCK_DEV(AoDevId);
+    CamOsRwsemDownWrite(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     if (FALSE == _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
@@ -643,7 +613,7 @@ MI_S32 MI_AO_Disable(MI_AUDIO_DEV AoDevId)
     {
         if (TRUE == _gastAoDevInfoUsr[AoDevId].astChanInfo[u32ChnIdx].bChanEnable)
         {
-            DBG_ERR(3348, "Dev%d Chn%d is enable.\n", AoDevId, u32ChnIdx);
+            DBG_ERR(3480, "Dev%d Chn%d is enable.\n", AoDevId, u32ChnIdx);
             s32Ret = MI_AO_ERR_BUSY;
             goto UNLOCK_AND_RETURN;
         }
@@ -656,7 +626,7 @@ MI_S32 MI_AO_Disable(MI_AUDIO_DEV AoDevId)
     }
 
 UNLOCK_AND_RETURN:
-    MI_AO_UNLOCK_DEV(AoDevId);
+    CamOsRwsemUpWrite(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -673,11 +643,12 @@ MI_S32 MI_AO_EnableChn(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
     MI_AO_CHECK_DEVID(AoDevId);
     MI_AO_CHECK_CHNID(AoChn);
 
-    MI_AO_LOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    CamOsRwsemDownWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
-        DBG_ERR(3395, "Dev%d has not been enabled.\n", AoDevId);
+        DBG_ERR(3528, "Dev%d has not been enabled.\n", AoDevId);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
@@ -697,18 +668,7 @@ MI_S32 MI_AO_EnableChn(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
         _MI_AO_QueueInit(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnOutputQueue, MI_AO_USR_BUFF_SIZE);
         _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].pu8InputBuff  = (MI_U8 *)CamOsMemAlloc(MI_AO_USR_BUFF_SIZE);
         _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].pu8OutputBuff = (MI_U8 *)CamOsMemAlloc(MI_AO_USR_BUFF_SIZE);
-        if ((NULL != _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].pu8InputBuff) && (NULL != _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].pu8OutputBuff))
-        {
-            CamOsGetTimeOfDay(&cts);
-            _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].u64StartTime             = cts.nSec;
-            _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stAoSendDataInfo.AoDevId = AoDevId;
-            _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stAoSendDataInfo.AoChn   = AoChn;
-            _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].u64GetTotalSize          = 0;
-            _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bChanEnable              = TRUE;
-            _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].s32ChnId                 = AoChn;
-            _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bPortEnable              = TRUE;
-        }
-        else
+        if ((NULL == _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].pu8InputBuff) || (NULL == _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].pu8OutputBuff))
         {
             bInitSuccess = FALSE;
             _MI_AO_QueueDeinit(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnOutputQueue);
@@ -722,12 +682,23 @@ MI_S32 MI_AO_EnableChn(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
                 CamOsMemRelease(_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].pu8OutputBuff);
                 _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].pu8OutputBuff = NULL;
             }
-            DBG_ERR(3478, "Enable chn fail!!!\n");
+            DBG_ERR(3611, "Enable chn fail!!!\n");
+        }
+        else
+        {
+            CamOsGetTimeOfDay(&cts);
+            _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].s32ChnId                 = AoChn;
+            _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stAoSendDataInfo.AoDevId = AoDevId;
+            _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stAoSendDataInfo.AoChn   = AoChn;
+            _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].u64StartTime             = cts.nSec;
+            _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].u64GetTotalSize          = 0;
+            _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bChanEnable              = TRUE;
+            _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bPortEnable              = TRUE;
         }
     }
     else
     {
-        DBG_ERR(3497, "Dev%d Chn%d failed to enable channel!!! error number:0x%x!!!\n", AoDevId, AoChn, s32Ret);
+        DBG_ERR(3630, "Dev%d Chn%d failed to enable channel!!! error number:0x%x!!!\n", AoDevId, AoChn, s32Ret);
     }
 
     if (FALSE == bInitSuccess)
@@ -738,13 +709,14 @@ MI_S32 MI_AO_EnableChn(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
         s32Ret = MI_SYSCALL(MI_AO_DISABLE_CHN, &stDisableChn);
         if (MI_SUCCESS != s32Ret)
         {
-            DBG_ERR(3510, "Dev%d Chn%d failed to disable channel in impl!!! error number:0x%x!!!\n", AoDevId, AoChn, s32Ret);
+            DBG_ERR(3643, "Dev%d Chn%d failed to disable channel in impl!!! error number:0x%x!!!\n", AoDevId, AoChn, s32Ret);
         }
         s32Ret = MI_AO_ERR_NOMEM;
     }
 
 UNLOCK_AND_RETURN:
-    MI_AO_UNLOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemUpWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -758,11 +730,12 @@ MI_S32 MI_AO_DisableChn(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
     MI_AO_CHECK_DEVID(AoDevId);
     MI_AO_CHECK_CHNID(AoChn);
 
-    MI_AO_LOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    CamOsRwsemDownWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
-        DBG_ERR(3530, "Dev%d has not been enabled.\n", AoDevId);
+        DBG_ERR(3666, "Dev%d has not been enabled.\n", AoDevId);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
@@ -779,6 +752,7 @@ MI_S32 MI_AO_DisableChn(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
     s32Ret = MI_SYSCALL(MI_AO_DISABLE_CHN, &stDisableChn);
     if (MI_SUCCESS == s32Ret)
     {
+        _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bChanPause = FALSE;
         _MI_AO_QueueDeinit(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnOutputQueue);
         if (NULL != _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].pu8InputBuff)
         {
@@ -795,11 +769,12 @@ MI_S32 MI_AO_DisableChn(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
     }
     else
     {
-        DBG_ERR(3586, "Dev%d Chn%d failed to disable channel!!! error number:0x%x!!!\n", AoDevId, AoChn, s32Ret);
+        DBG_ERR(3722, "Dev%d Chn%d failed to disable channel!!! error number:0x%x!!!\n", AoDevId, AoChn, s32Ret);
     }
 
 UNLOCK_AND_RETURN:
-    MI_AO_UNLOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemUpWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -832,37 +807,39 @@ MI_S32 MI_AO_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Frame_t *
     MI_AO_ChnState_t stStatus;
     MI_S32 s32CheckTimes   = 0;
     MI_BOOL bBlockEndless  = FALSE;
+    MI_BOOL bGetChnAlgLock = FALSE;
 
     MI_AO_CHECK_DEVID(AoDevId);
     MI_AO_CHECK_CHNID(AoChn);
     MI_AO_CHECK_POINTER(pstData);
 
-    MI_AO_LOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
-        DBG_ERR(3642, "Dev is disable!!!\n");
+        DBG_ERR(3784, "Dev is disable!!!\n");
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bChanEnable)
     {
-        DBG_ERR(3649, "Chn is disable!!!\n");
+        DBG_ERR(3791, "Chn is disable!!!\n");
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
 
     if ((0 == pstData->u32Len) || (pstData->u32Len > MI_AO_USR_BUFF_SIZE))
     {
-        DBG_ERR(3656, "pstData->u32Len is error, pstData->u32Len[%d], range(0,%d].\n", pstData->u32Len, MI_AO_USR_BUFF_SIZE);
+        DBG_ERR(3798, "pstData->u32Len is error, pstData->u32Len[%d], range(0,%d].\n", pstData->u32Len, MI_AO_USR_BUFF_SIZE);
         s32Ret = MI_AO_ERR_ILLEGAL_PARAM;
         goto UNLOCK_AND_RETURN;
     }
 
     if (s32MilliSec < -1)
     {
-        DBG_ERR(3663, "The timeout param is illegal!!!!\n");
+        DBG_ERR(3805, "The timeout param is illegal!!!!\n");
         s32Ret = MI_AO_ERR_ILLEGAL_PARAM;
         goto UNLOCK_AND_RETURN;
     }
@@ -871,6 +848,26 @@ MI_S32 MI_AO_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Frame_t *
     pstData->eBitwidth  = _gastAoDevInfoUsr[AoDevId].stDevAttr.eBitwidth;
     pstData->eSoundmode = _gastAoDevInfoUsr[AoDevId].stDevAttr.eSoundmode;
 
+    if (-1 == s32MilliSec)
+    {
+        bBlockEndless = TRUE;
+    }
+    else if (0 == s32MilliSec)
+    {
+        s32CheckTimes = 0;
+    }
+    else if (s32MilliSec < MI_AO_CHECK_INTERVAL_MS)
+    {
+        s32CheckTimes = 1;
+    }
+    else
+    {
+        s32CheckTimes = s32MilliSec / MI_AO_CHECK_INTERVAL_MS;
+    }
+
+    CamOsRwsemDownWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnAlgorithmRwSem);
+    u16ChanlNum       = _gastAoDevInfoUsr[AoDevId].stDevAttr.u32ChnCnt;
+    bGetChnAlgLock    = TRUE;
     bResampleEnable   = _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bResampleEnable;
     bAdecEnable       = _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bAdecEnable;
     bVqeEnable        = _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bVqeEnable;
@@ -880,25 +877,6 @@ MI_S32 MI_AO_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Frame_t *
     pstVqeInputQueue  = &_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stVqeInputQueue;
     pstChnOutputQueue = &_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnOutputQueue;
 
-    if (-1 == s32MilliSec)
-    {
-        bBlockEndless = TRUE;
-    }
-    else
-    {
-        if (s32MilliSec < MI_AO_CHECK_INTERVAL_MS)
-        {
-            bBlockEndless = FALSE;
-            s32CheckTimes = 1;
-        }
-        else
-        {
-            s32CheckTimes = s32MilliSec / MI_AO_CHECK_INTERVAL_MS;
-            bBlockEndless = FALSE;
-        }
-    }
-
-    u16ChanlNum = _gastAoDevInfoUsr[AoDevId].stDevAttr.u32ChnCnt;
     u32EstimatedTotalDataSize = u32LenPerChanl;
 
     if (bAdecEnable)
@@ -924,11 +902,7 @@ MI_S32 MI_AO_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Frame_t *
         else if (E_MI_AUDIO_ADEC_TYPE_G726 == pstAoAdecInfo->eAdecType)
         {
             u32AdecUnit = MI_AO_G726_UNIT;
-            if (u32EstimatedAdecQueueSize < u32AdecUnit)
-            {
-                u32EstimatedTotalDataSize = 0;
-            }
-            else
+            if (u32EstimatedAdecQueueSize >= u32AdecUnit)
             {
                 if (u32EstimatedAdecQueueSize > MI_AO_G726_MAX_SIZE)
                 {
@@ -939,22 +913,27 @@ MI_S32 MI_AO_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Frame_t *
                     s32GetSize = u32EstimatedAdecQueueSize - u32EstimatedAdecQueueSize % u32AdecUnit;
                 }
 
-                if (E_MI_AUDIO_G726_MODE_16 == pstAoAdecInfo->stAdecG726Cfg.eG726Mode)
+                switch (pstAoAdecInfo->stAdecG726Cfg.eG726Mode)
                 {
-                    u32EstimatedTotalDataSize = (MI_U32)s32GetSize / 2 * 16;
+                    case E_MI_AUDIO_G726_MODE_16:
+                        u32EstimatedTotalDataSize = (MI_U32)s32GetSize / 2 * 16;
+                        break;
+                    case E_MI_AUDIO_G726_MODE_24:
+                        u32EstimatedTotalDataSize = (MI_U32)s32GetSize / 3 * 16;
+                        break;
+                    case E_MI_AUDIO_G726_MODE_32:
+                        u32EstimatedTotalDataSize = (MI_U32)s32GetSize / 4 * 16;
+                        break;
+                    case E_MI_AUDIO_G726_MODE_40:
+                        u32EstimatedTotalDataSize = (MI_U32)s32GetSize / 5 * 16;
+                        break;
+                    default:
+                        break;
                 }
-                else if (E_MI_AUDIO_G726_MODE_24 == pstAoAdecInfo->stAdecG726Cfg.eG726Mode)
-                {
-                    u32EstimatedTotalDataSize = (MI_U32)s32GetSize / 3 * 16;
-                }
-                else if (E_MI_AUDIO_G726_MODE_32 == pstAoAdecInfo->stAdecG726Cfg.eG726Mode)
-                {
-                    u32EstimatedTotalDataSize = (MI_U32)s32GetSize / 4 * 16;
-                }
-                else if (E_MI_AUDIO_G726_MODE_40 == pstAoAdecInfo->stAdecG726Cfg.eG726Mode)
-                {
-                    u32EstimatedTotalDataSize = (MI_U32)s32GetSize / 5 * 16;
-                }
+            }
+            else
+            {
+                u32EstimatedTotalDataSize = 0;
             }
         }
     }
@@ -968,12 +947,11 @@ MI_S32 MI_AO_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Frame_t *
             u32EstimatedSrcQueueSize = pstSrcInputQueue->s32Size;
         }
 
-        MI_AO_TRANS_BITWIDTH_TO_BYTE(3785, pstData->eBitwidth, s32BitwidthByte);
-        u16ChanlNum = _gastAoDevInfoUsr[AoDevId].stDevAttr.u32ChnCnt;
-        u32SrcUnit = MI_AO_SRC_POINT_NUMBER * s32BitwidthByte * u16ChanlNum;
+        MI_AO_TRANS_BITWIDTH_TO_BYTE(3935, pstData->eBitwidth, s32BitwidthByte);
+        u32SrcUnit = MI_AO_SRC_POINT_NUMBER * u16ChanlNum * s32BitwidthByte;
         if (u32EstimatedSrcQueueSize >= u32SrcUnit)
         {
-            u32EstimatedTotalDataSize = u32EstimatedSrcQueueSize / u32SrcUnit * MI_AO_SRC_POINT_NUMBER * u16ChanlNum * s32BitwidthByte * _gastAoDevInfoUsr[AoDevId].stDevAttr.eSamplerate
+            u32EstimatedTotalDataSize = u32EstimatedSrcQueueSize / u32SrcUnit * u32SrcUnit * _gastAoDevInfoUsr[AoDevId].stDevAttr.eSamplerate
                                         / _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].eInResampleRate;
         }
         else
@@ -991,10 +969,9 @@ MI_S32 MI_AO_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Frame_t *
             u32EstimatedVqeQueueSize = pstVqeInputQueue->s32Size;
         }
 
-        MI_AO_TRANS_BITWIDTH_TO_BYTE(3809, pstData->eBitwidth, s32BitwidthByte);
-        u16ChanlNum = _gastAoDevInfoUsr[AoDevId].stDevAttr.u32ChnCnt;
-        u32SrcUnit = MI_AO_VQE_POINT_NUMBER * u16ChanlNum * s32BitwidthByte;
-        u32EstimatedTotalDataSize = u32EstimatedVqeQueueSize / u32SrcUnit * u32SrcUnit;
+        MI_AO_TRANS_BITWIDTH_TO_BYTE(3959, pstData->eBitwidth, s32BitwidthByte);
+        u32EstimatedTotalDataSize = u32EstimatedVqeQueueSize / (MI_AO_VQE_POINT_NUMBER * u16ChanlNum * s32BitwidthByte)
+                                    * (MI_AO_VQE_POINT_NUMBER * u16ChanlNum * s32BitwidthByte);
     }
 
     u32EstimatedChnQueueSize = pstChnOutputQueue->s32Size + u32EstimatedTotalDataSize;
@@ -1004,7 +981,6 @@ MI_S32 MI_AO_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Frame_t *
         u32EstimatedChnQueueSize = pstChnOutputQueue->s32Size;
     }
 
-    bHaveEnoughSize = FALSE;
     while ((TRUE == bBlockEndless) || (s32CheckTimes-- >= 0))
     {
         s32Ret = MI_AO_QueryChnStat(AoDevId, AoChn, &stStatus);
@@ -1015,21 +991,14 @@ MI_S32 MI_AO_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Frame_t *
 
         if (1 == u16ChanlNum)
         {
-            if ((u32EstimatedChnQueueSize + MI_AO_DMA_RESERVED_SIZE / 2) * 2 >= stStatus.u32ChnTotalNum)
+            if (stStatus.u32ChnTotalNum <= (u32EstimatedChnQueueSize + MI_AO_DMA_RESERVED_SIZE / 2) * 2)
             {
-                DBG_ERR(3844, "Need size[%d] > total Dma buffer size[%d].\n", (u32EstimatedChnQueueSize + MI_AO_DMA_RESERVED_SIZE / 2) * 2, stStatus.u32ChnTotalNum);
+                DBG_ERR(3994, "Need size[%d] > total Dma buffer size[%d].\n", (u32EstimatedChnQueueSize + MI_AO_DMA_RESERVED_SIZE / 2) * 2, stStatus.u32ChnTotalNum);
                 s32Ret = MI_AO_ERR_NOBUF;
                 goto UNLOCK_AND_RETURN;
             }
 
-            if ((u32EstimatedChnQueueSize + MI_AO_DMA_RESERVED_SIZE / 2) * 2 >= stStatus.u32ChnFreeNum)
-            {
-                if (s32CheckTimes >= 0)
-                {
-                    _MI_AO_mSleep(MI_AO_CHECK_INTERVAL_MS);
-                }
-            }
-            else
+            if (stStatus.u32ChnFreeNum > (u32EstimatedChnQueueSize + MI_AO_DMA_RESERVED_SIZE / 2) * 2)
             {
                 bHaveEnoughSize = TRUE;
                 break;
@@ -1037,25 +1006,29 @@ MI_S32 MI_AO_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Frame_t *
         }
         else
         {
-            if (u32EstimatedChnQueueSize + MI_AO_DMA_RESERVED_SIZE >= stStatus.u32ChnTotalNum)
+            if (stStatus.u32ChnTotalNum <= u32EstimatedChnQueueSize + MI_AO_DMA_RESERVED_SIZE)
             {
-                DBG_ERR(3868, "Need size[%d] > total Dma buffer size[%d].\n", u32EstimatedChnQueueSize + MI_AO_DMA_RESERVED_SIZE, stStatus.u32ChnTotalNum);
+                DBG_ERR(4024, "Need size[%d] > total Dma buffer size[%d].\n", u32EstimatedChnQueueSize + MI_AO_DMA_RESERVED_SIZE, stStatus.u32ChnTotalNum);
                 s32Ret = MI_AO_ERR_NOBUF;
                 goto UNLOCK_AND_RETURN;
             }
 
-            if (u32EstimatedChnQueueSize + MI_AO_DMA_RESERVED_SIZE >= stStatus.u32ChnFreeNum)
-            {
-                if (s32CheckTimes >= 0)
-                {
-                    _MI_AO_mSleep(MI_AO_CHECK_INTERVAL_MS);
-                }
-            }
-            else
+            if (stStatus.u32ChnFreeNum > u32EstimatedChnQueueSize + MI_AO_DMA_RESERVED_SIZE)
             {
                 bHaveEnoughSize = TRUE;
                 break;
             }
+        }
+
+        if ((TRUE == bBlockEndless) && (_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bChanPause))
+        {
+            s32Ret = MI_AO_ERR_NOBUF;
+            goto UNLOCK_AND_RETURN;
+        }
+
+        if (s32CheckTimes >= 0)
+        {
+            _MI_AO_mSleep(MI_AO_CHECK_INTERVAL_MS);
         }
     }
 
@@ -1078,7 +1051,12 @@ MI_S32 MI_AO_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Frame_t *
     }
 
 UNLOCK_AND_RETURN:
-    MI_AO_UNLOCK_CHN(AoDevId, AoChn);
+    if (bGetChnAlgLock)
+    {
+        CamOsRwsemUpWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnAlgorithmRwSem);
+    }
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -1092,25 +1070,27 @@ MI_S32 MI_AO_PauseChn(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
     MI_AO_CHECK_DEVID(AoDevId);
     MI_AO_CHECK_CHNID(AoChn);
 
-    MI_AO_LOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    CamOsRwsemDownWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnControlRwSem);
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
-        DBG_ERR(4058, "Dev%d has not been enabled.\n", AoDevId);
+        DBG_ERR(4232, "Dev%d has not been enabled.\n", AoDevId);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bChanEnable)
     {
-        DBG_ERR(4065, "Dev%d Chn%d has not been enabled.\n", AoDevId, AoChn);
+        DBG_ERR(4239, "Dev%d Chn%d has not been enabled.\n", AoDevId, AoChn);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
 
     if (TRUE == _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bChanPause)
     {
-        DBG_ERR(4072, "Dev%d Chn%d has been paused.\n", AoDevId, AoChn);
+        DBG_ERR(4246, "Dev%d Chn%d has been paused.\n", AoDevId, AoChn);
         s32Ret = MI_AO_ERR_NOT_PERM;
         goto UNLOCK_AND_RETURN;
     }
@@ -1119,15 +1099,19 @@ MI_S32 MI_AO_PauseChn(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
     stPauseChn.AoDevId = AoDevId;
     stPauseChn.AoChn = AoChn;
     s32Ret = MI_SYSCALL(MI_AO_PAUSE_CHN, &stPauseChn);
-    if (MI_SUCCESS != s32Ret)
+    if (MI_SUCCESS == s32Ret)
     {
-        DBG_ERR(4084, "Dev%d Chn%d failed to pause chn!!! error number:0x%x!!!\n", AoDevId, AoChn, s32Ret);
-        goto UNLOCK_AND_RETURN;
+        _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bChanPause = TRUE;
     }
-    _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bChanPause = TRUE;
+    else
+    {
+        DBG_ERR(4258, "Dev%d Chn%d failed to pause chn!!! error number:0x%x!!!\n", AoDevId, AoChn, s32Ret);
+    }
 
 UNLOCK_AND_RETURN:
-    MI_AO_UNLOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemUpWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnControlRwSem);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -1141,25 +1125,27 @@ MI_S32 MI_AO_ResumeChn(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
     MI_AO_CHECK_DEVID(AoDevId);
     MI_AO_CHECK_CHNID(AoChn);
 
-    MI_AO_LOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    CamOsRwsemDownWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnControlRwSem);
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
-        DBG_ERR(4108, "Dev%d has not been enabled.\n", AoDevId);
+        DBG_ERR(4288, "Dev%d has not been enabled.\n", AoDevId);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bChanEnable)
     {
-        DBG_ERR(4115, "Dev%d Chn%d has not been enabled.\n", AoDevId, AoChn);
+        DBG_ERR(4295, "Dev%d Chn%d has not been enabled.\n", AoDevId, AoChn);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
 
     if (FALSE == _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bChanPause)
     {
-        DBG_ERR(4122, "Dev%d Chn%d has been resumed.\n", AoDevId, AoChn);
+        DBG_ERR(4302, "Dev%d Chn%d has been resumed.\n", AoDevId, AoChn);
         s32Ret = MI_AO_ERR_NOT_PERM;
         goto UNLOCK_AND_RETURN;
     }
@@ -1168,15 +1154,19 @@ MI_S32 MI_AO_ResumeChn(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
     stResumeChn.AoDevId = AoDevId;
     stResumeChn.AoChn = AoChn;
     s32Ret = MI_SYSCALL(MI_AO_RESUME_CHN, &stResumeChn);
-    if (MI_SUCCESS != s32Ret)
+    if (MI_SUCCESS == s32Ret)
     {
-        DBG_ERR(4133, "Dev%d Chn%d failed to resume chn!!! error number:0x%x!!!\n", AoDevId, AoChn, s32Ret);
-        goto UNLOCK_AND_RETURN;
+        _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bChanPause = FALSE;
     }
-    _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bChanPause = FALSE;
+    else
+    {
+        DBG_ERR(4313, "Dev%d Chn%d failed to resume chn!!! error number:0x%x!!!\n", AoDevId, AoChn, s32Ret);
+    }
 
 UNLOCK_AND_RETURN:
-    MI_AO_UNLOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemUpWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnControlRwSem);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -1190,18 +1180,20 @@ MI_S32 MI_AO_ClearChnBuf(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
     MI_AO_CHECK_DEVID(AoDevId);
     MI_AO_CHECK_CHNID(AoChn);
 
-    MI_AO_LOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    CamOsRwsemDownWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnAlgorithmRwSem);
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
-        DBG_ERR(4161, "Dev%d has not been enabled.\n", AoDevId);
+        DBG_ERR(4347, "Dev%d has not been enabled.\n", AoDevId);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bChanEnable)
     {
-        DBG_ERR(4168, "Dev%d Chn%d has not been enabled.\n", AoDevId, AoChn);
+        DBG_ERR(4354, "Dev%d Chn%d has not been enabled.\n", AoDevId, AoChn);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
@@ -1219,11 +1211,13 @@ MI_S32 MI_AO_ClearChnBuf(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
     }
     else
     {
-        DBG_ERR(4191, "Dev%d Chn%d failed to clear chn buffer!!! error number:0x%x!!!\n", AoDevId, AoChn, s32Ret);
+        DBG_ERR(4377, "Dev%d Chn%d failed to clear chn buffer!!! error number:0x%x!!!\n", AoDevId, AoChn, s32Ret);
     }
 
 UNLOCK_AND_RETURN:
-    MI_AO_UNLOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemUpWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnAlgorithmRwSem);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -1238,16 +1232,17 @@ MI_S32 MI_AO_QueryChnStat(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AO_ChnState_
     MI_AO_CHECK_CHNID(AoChn);
     MI_AO_CHECK_POINTER(pstStatus);
 
+
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
-        DBG_ERR(4210, "Dev%d has not been enabled.\n", AoDevId);
+        DBG_ERR(4399, "Dev%d has not been enabled.\n", AoDevId);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bChanEnable)
     {
-        DBG_ERR(4217, "Dev%d Chn%d has not been enabled.\n", AoDevId, AoChn);
+        DBG_ERR(4406, "Dev%d Chn%d has not been enabled.\n", AoDevId, AoChn);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
@@ -1262,7 +1257,7 @@ MI_S32 MI_AO_QueryChnStat(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AO_ChnState_
     }
     else
     {
-        DBG_ERR(4233, "Dev%d Chn%d failed to get dma buffer info!!! error number:0x%x!!!\n", AoDevId, AoChn, s32Ret);
+        DBG_ERR(4422, "Dev%d Chn%d failed to get dma buffer info!!! error number:0x%x!!!\n", AoDevId, AoChn, s32Ret);
     }
 
 UNLOCK_AND_RETURN:
@@ -1277,15 +1272,10 @@ MI_S32 MI_AO_SetVolume(MI_AUDIO_DEV AoDevId, MI_S32 s32VolumeDb)
 
     MI_AO_CHECK_DEVID(AoDevId);
 
-    if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
-    {
-        DBG_ERR(4270, "Dev%d has not been enabled.\n", AoDevId);
-        return MI_AO_ERR_NOT_ENABLED;
-    }
 
     if ((s32VolumeDb < -60) || (s32VolumeDb > 30))
     {
-        DBG_ERR(4277, "s32VolumeDb is out of range!!!\n Ao [-60, 30].\n");
+        DBG_ERR(4469, "s32VolumeDb is out of range!!!\n Ao [-60, 30].\n");
         return MI_AO_ERR_ILLEGAL_PARAM;
     }
 
@@ -1295,8 +1285,9 @@ MI_S32 MI_AO_SetVolume(MI_AUDIO_DEV AoDevId, MI_S32 s32VolumeDb)
     s32Ret = MI_SYSCALL(MI_AO_SET_VOLUME, &stSetVolume);
     if (MI_SUCCESS != s32Ret)
     {
-        DBG_ERR(4288, "Dev%d failed to set valume!!! error number:0x%x!!!\n", AoDevId, s32Ret);
+        DBG_ERR(4480, "Dev%d failed to set valume!!! error number:0x%x!!!\n", AoDevId, s32Ret);
     }
+
 
     return s32Ret;
 }
@@ -1310,11 +1301,6 @@ MI_S32 MI_AO_GetVolume(MI_AUDIO_DEV AoDevId, MI_S32 *ps32VolumeDb)
     MI_AO_CHECK_DEVID(AoDevId);
     MI_AO_CHECK_POINTER(ps32VolumeDb);
 
-    if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
-    {
-        DBG_ERR(4307, "Dev%d has not been enabled.\n", AoDevId);
-        return MI_AO_ERR_NOT_ENABLED;
-    }
 
     memset(&stGetVolume, 0, sizeof(MI_AO_GetVolume_t));
     stGetVolume.AoDevId = AoDevId;
@@ -1325,8 +1311,9 @@ MI_S32 MI_AO_GetVolume(MI_AUDIO_DEV AoDevId, MI_S32 *ps32VolumeDb)
     }
     else
     {
-        DBG_ERR(4322, "Dev%d failed to get valume!!! error number:0x%x!!!\n", AoDevId, s32Ret);
+        DBG_ERR(4517, "Dev%d failed to get valume!!! error number:0x%x!!!\n", AoDevId, s32Ret);
     }
+
 
     return s32Ret;
 }
@@ -1339,9 +1326,11 @@ MI_S32 MI_AO_SetMute(MI_AUDIO_DEV AoDevId, MI_BOOL bEnable)
 
     MI_AO_CHECK_DEVID(AoDevId);
 
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
-        DBG_ERR(4340, "Dev%d has not been enabled.\n", AoDevId);
+        DBG_ERR(4538, "Dev%d has not been enabled.\n", AoDevId);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
@@ -1352,10 +1341,11 @@ MI_S32 MI_AO_SetMute(MI_AUDIO_DEV AoDevId, MI_BOOL bEnable)
     s32Ret = MI_SYSCALL(MI_AO_SET_MUTE, &stSetMute);
     if (MI_SUCCESS != s32Ret)
     {
-        DBG_ERR(4352, "Dev%d failed to set mute!!! error number:0x%x!!!\n", AoDevId, s32Ret);
+        DBG_ERR(4550, "Dev%d failed to set mute!!! error number:0x%x!!!\n", AoDevId, s32Ret);
     }
 
 UNLOCK_AND_RETURN:
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -1369,9 +1359,11 @@ MI_S32 MI_AO_GetMute(MI_AUDIO_DEV AoDevId, MI_BOOL *pbEnable)
     MI_AO_CHECK_DEVID(AoDevId);
     MI_AO_CHECK_POINTER(pbEnable);
 
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
-        DBG_ERR(4371, "Dev%d has not been enabled.\n", AoDevId);
+        DBG_ERR(4571, "Dev%d has not been enabled.\n", AoDevId);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
@@ -1385,10 +1377,11 @@ MI_S32 MI_AO_GetMute(MI_AUDIO_DEV AoDevId, MI_BOOL *pbEnable)
     }
     else
     {
-        DBG_ERR(4385, "Dev%d failed to get mute!!! error number:0x%x!!!\n", AoDevId, s32Ret);
+        DBG_ERR(4585, "Dev%d failed to get mute!!! error number:0x%x!!!\n", AoDevId, s32Ret);
     }
 
 UNLOCK_AND_RETURN:
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -1400,11 +1393,11 @@ MI_S32 MI_AO_ClrPubAttr(MI_AUDIO_DEV AoDevId)
 
     MI_AO_CHECK_DEVID(AoDevId);
 
-    MI_AO_LOCK_DEV(AoDevId);
+    CamOsRwsemDownWrite(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     if (FALSE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
-        DBG_ERR(4403, "Dev%d has been enable!!!\n", AoDevId);
+        DBG_ERR(4604, "Dev%d has been enable!!!\n", AoDevId);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
@@ -1412,11 +1405,11 @@ MI_S32 MI_AO_ClrPubAttr(MI_AUDIO_DEV AoDevId)
     s32Ret = MI_SYSCALL(MI_AO_CLR_PUB_ATTR, &AoDevId);
     if (MI_SUCCESS != s32Ret)
     {
-        DBG_ERR(4411, "Dev%d failed to clear pub attr!!! error number:0x%x!!!\n", AoDevId, s32Ret);
+        DBG_ERR(4612, "Dev%d failed to clear pub attr!!! error number:0x%x!!!\n", AoDevId, s32Ret);
     }
 
 UNLOCK_AND_RETURN:
-    MI_AO_UNLOCK_DEV(AoDevId);
+    CamOsRwsemUpWrite(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -1424,21 +1417,21 @@ EXPORT_SYMBOL(MI_AO_ClrPubAttr);
 
 MI_S32 MI_AO_GetAoStartPts(MI_AUDIO_DEV AoDevId, MI_U64 *pu64StartPts)
 {
-    DBG_ERR(4421, "This chip is not supported!!!\n");
+    DBG_ERR(4623, "This chip is not supported!!!\n");
     return MI_AO_ERR_NOT_SUPPORT;
 }
 EXPORT_SYMBOL(MI_AO_GetAoStartPts);
 
 MI_S32 MI_AO_ReadAoData(MI_AUDIO_DEV AoDevId, MI_U8 *pu8Buff, MI_U32 u32Count)
 {
-    DBG_ERR(4427, "This chip is not supported!!!\n");
+    DBG_ERR(4629, "This chip is not supported!!!\n");
     return MI_AO_ERR_NOT_SUPPORT;
 }
 EXPORT_SYMBOL(MI_AO_ReadAoData);
 
 MI_S32 MI_AO_LseekAoData(MI_AUDIO_DEV AoDevId, MI_S64 s64Offset, MI_S32 s32Origin)
 {
-    DBG_ERR(4433, "This chip is not supported!!!\n");
+    DBG_ERR(4635, "This chip is not supported!!!\n");
     return MI_AO_ERR_NOT_SUPPORT;
 }
 EXPORT_SYMBOL(MI_AO_LseekAoData);
@@ -1451,17 +1444,12 @@ MI_S32 MI_AO_SetChnParam(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AO_ChnParam_t
     MI_AO_CHECK_DEVID(AoDevId);
     MI_AO_CHECK_CHNID(AoChn);
 
-    if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
-    {
-        DBG_ERR(4473, "Device is not enable!!!\n");
-        return MI_AO_ERR_NOT_ENABLED;
-    }
 
     if (TRUE == pstChnParam->stChnGain.bEnableGainSet)
     {
         if ((pstChnParam->stChnGain.s16Gain < -60) || (pstChnParam->stChnGain.s16Gain > 30))
         {
-            DBG_ERR(4484, "Gain only support -60~30dB!!!\n");
+            DBG_ERR(4690, "Gain only support -60~30dB!!!\n");
             return MI_AO_ERR_ILLEGAL_PARAM;
         }
     }
@@ -1473,8 +1461,9 @@ MI_S32 MI_AO_SetChnParam(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AO_ChnParam_t
     s32Ret = MI_SYSCALL(MI_AO_SET_CHN_PARAM, &stSetChnParam);
     if (MI_SUCCESS != s32Ret)
     {
-        DBG_ERR(4497, "Dev%d Chn%d failed to set channel paramter!!! error number:0x%x!!!\n", AoDevId, AoChn, s32Ret);
+        DBG_ERR(4703, "Dev%d Chn%d failed to set channel paramter!!! error number:0x%x!!!\n", AoDevId, AoChn, s32Ret);
     }
+
 
     return s32Ret;
 }
@@ -1489,6 +1478,7 @@ MI_S32 MI_AO_GetChnParam(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AO_ChnParam_t
     MI_AO_CHECK_CHNID(AoChn);
     MI_AO_CHECK_POINTER(pstChnParam);
 
+
     memset(&stGetChnParam, 0, sizeof(MI_AO_GetChnParam_t));
     stGetChnParam.AoDevId = AoDevId;
     stGetChnParam.AoChn = AoChn;
@@ -1499,8 +1489,9 @@ MI_S32 MI_AO_GetChnParam(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AO_ChnParam_t
     }
     else
     {
-        DBG_ERR(4526, "Dev%d Chn%d failed to get channel paramter!!! error number:0x%x!!!\n", AoDevId, AoChn, s32Ret);
+        DBG_ERR(4737, "Dev%d Chn%d failed to get channel paramter!!! error number:0x%x!!!\n", AoDevId, AoChn, s32Ret);
     }
+
 
     return s32Ret;
 }
@@ -1513,16 +1504,18 @@ MI_S32 MI_AO_SetSrcGain(MI_AUDIO_DEV AoDevId, MI_S32 s32VolumeDb)
 
     MI_AO_CHECK_DEVID(AoDevId);
 
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
-        DBG_ERR(4543, "Dev%d has not been enabled.\n", AoDevId);
+        DBG_ERR(4757, "Dev%d has not been enabled.\n", AoDevId);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
 
     if ((s32VolumeDb < -60) || (s32VolumeDb > 30))
     {
-        DBG_ERR(4550, "s32VolumeDb is out of range!!!\n Ao [-60, 30].\n");
+        DBG_ERR(4764, "s32VolumeDb is out of range!!!\n Ao [-60, 30].\n");
         s32Ret = MI_AO_ERR_ILLEGAL_PARAM;
         goto UNLOCK_AND_RETURN;
     }
@@ -1533,10 +1526,11 @@ MI_S32 MI_AO_SetSrcGain(MI_AUDIO_DEV AoDevId, MI_S32 s32VolumeDb)
     s32Ret = MI_SYSCALL(MI_AO_SET_SRC_GAIN, &stSetSrcGain);
     if (MI_SUCCESS != s32Ret)
     {
-        DBG_ERR(4561, "Dev%d failed to set src gain!!! error number:0x%x!!!\n", AoDevId, s32Ret);
+        DBG_ERR(4775, "Dev%d failed to set src gain!!! error number:0x%x!!!\n", AoDevId, s32Ret);
     }
 
 UNLOCK_AND_RETURN:
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -1562,48 +1556,52 @@ MI_S32 MI_AO_EnableReSmp(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_SampleR
     MI_AO_CHECK_CHNID(AoChn);
     BUG_ON((E_MI_AUDIO_SAMPLE_RATE_8000 != eInSampleRate) && (E_MI_AUDIO_SAMPLE_RATE_16000 != eInSampleRate) && (E_MI_AUDIO_SAMPLE_RATE_32000 != eInSampleRate) && (E_MI_AUDIO_SAMPLE_RATE_48000 != eInSampleRate));
 
-    MI_AO_LOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    CamOsRwsemDownWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnAlgorithmRwSem);
 
     if ((E_MI_AUDIO_SAMPLE_RATE_8000 != _gastAoDevInfoUsr[AoDevId].stDevAttr.eSamplerate) && (E_MI_AUDIO_SAMPLE_RATE_16000 != _gastAoDevInfoUsr[AoDevId].stDevAttr.eSamplerate) && (E_MI_AUDIO_SAMPLE_RATE_32000 != _gastAoDevInfoUsr[AoDevId].stDevAttr.eSamplerate) && (E_MI_AUDIO_SAMPLE_RATE_48000 != _gastAoDevInfoUsr[AoDevId].stDevAttr.eSamplerate))
     {
-        DBG_ERR(4617, "Device Sample Rate is illegal = %u.\n", _gastAoDevInfoUsr[AoDevId].stDevAttr.eSamplerate);
+        DBG_ERR(4834, "Device Sample Rate is illegal = %u.\n", _gastAoDevInfoUsr[AoDevId].stDevAttr.eSamplerate);
         s32Ret = MI_AO_ERR_ILLEGAL_PARAM;
         goto UNLOCK_AND_RETURN;
     }
 
     if (eInSampleRate == _gastAoDevInfoUsr[AoDevId].stDevAttr.eSamplerate)
     {
-        DBG_ERR(4624, "Don't need to resample!!!\n");
+        DBG_ERR(4841, "Don't need to resample!!!\n");
         s32Ret = MI_AO_ERR_ILLEGAL_PARAM;
         goto UNLOCK_AND_RETURN;
     }
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
-        DBG_ERR(4631, "Dev%d has not been enable!!!\n", AoDevId);
+        DBG_ERR(4848, "Dev%d has not been enable!!!\n", AoDevId);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bChanEnable)
     {
-        DBG_ERR(4638, "Dev%d Chn%d has not been enable!!!\n", AoDevId, AoChn);
+        DBG_ERR(4855, "Dev%d Chn%d has not been enable!!!\n", AoDevId, AoChn);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
 
     if (TRUE == _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bResampleEnable)
     {
-        DBG_ERR(4645, "Dev%d Chn%d has been enable resample!!!\n", AoDevId, AoChn);
+        DBG_ERR(4862, "Dev%d Chn%d has been enable resample!!!\n", AoDevId, AoChn);
         s32Ret = MI_AO_ERR_NOT_PERM;
         goto UNLOCK_AND_RETURN;
     }
 
-    DBG_ERR(4719, "Kernel mode not support!!!\n");
+    DBG_ERR(4936, "Kernel mode not support!!!\n");
     s32Ret = MI_AO_ERR_NOT_SUPPORT;
 
 UNLOCK_AND_RETURN:
-    MI_AO_UNLOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemUpWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnAlgorithmRwSem);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -1616,18 +1614,20 @@ MI_S32 MI_AO_DisableReSmp(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
     MI_AO_CHECK_DEVID(AoDevId);
     MI_AO_CHECK_CHNID(AoChn);
 
-    MI_AO_LOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    CamOsRwsemDownWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnAlgorithmRwSem);
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
-        DBG_ERR(4759, "Dev%d has not been enabled.\n", AoDevId);
+        DBG_ERR(4980, "Dev%d has not been enabled.\n", AoDevId);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bChanEnable)
     {
-        DBG_ERR(4766, "Dev%d Chn%d has not been enabled.\n", AoDevId, AoChn);
+        DBG_ERR(4987, "Dev%d Chn%d has not been enabled.\n", AoDevId, AoChn);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
@@ -1638,11 +1638,13 @@ MI_S32 MI_AO_DisableReSmp(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
         goto UNLOCK_AND_RETURN;
     }
 
-    DBG_ERR(4816, "Kernel mode not support!!!\n");
+    DBG_ERR(5037, "Kernel mode not support!!!\n");
     s32Ret = MI_AO_ERR_NOT_SUPPORT;
 
 UNLOCK_AND_RETURN:
-    MI_AO_UNLOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemUpWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnAlgorithmRwSem);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -1656,48 +1658,52 @@ MI_S32 MI_AO_SetVqeAttr(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AO_VqeConfig_t
     MI_AO_CHECK_CHNID(AoChn);
     MI_AO_CHECK_POINTER(pstVqeConfig);
 
-    MI_AO_LOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    CamOsRwsemDownWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnAlgorithmRwSem);
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
-        DBG_ERR(4885, "Dev%d has not been enabled.\n", AoDevId);
+        DBG_ERR(5110, "Dev%d has not been enabled.\n", AoDevId);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bChanEnable)
     {
-        DBG_ERR(4892, "Dev%d Chn%d has not been enabled.\n", AoDevId, AoChn);
+        DBG_ERR(5117, "Dev%d Chn%d has not been enabled.\n", AoDevId, AoChn);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
 
     if (FALSE != _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bVqeEnable)
     {
-        DBG_ERR(4899, "Dev%d Chn%d has been enabled vqe.\n", AoDevId, AoChn);
+        DBG_ERR(5124, "Dev%d Chn%d has been enabled vqe.\n", AoDevId, AoChn);
         s32Ret = MI_AO_ERR_NOT_PERM;
         goto UNLOCK_AND_RETURN;
     }
 
     if (_gastAoDevInfoUsr[AoDevId].stDevAttr.eSamplerate != pstVqeConfig->s32WorkSampleRate)
     {
-        DBG_ERR(4906, "Dev%d Chn%d Vqe worKing sample rate is deifferent from device sample rate.\n", AoDevId, AoChn);
+        DBG_ERR(5131, "Dev%d Chn%d Vqe worKing sample rate is deifferent from device sample rate.\n", AoDevId, AoChn);
         s32Ret = MI_AO_ERR_NOT_PERM;
         goto UNLOCK_AND_RETURN;
     }
 
     if ((TRUE == pstVqeConfig->bHpfOpen) && (E_MI_AUDIO_SAMPLE_RATE_8000 != pstVqeConfig->s32WorkSampleRate) && (E_MI_AUDIO_SAMPLE_RATE_16000 != pstVqeConfig->s32WorkSampleRate))
     {
-        DBG_ERR(4916, "Hpf only supports 8/16K sampling rate!!!\n");
+        DBG_ERR(5141, "Hpf only supports 8/16K sampling rate!!!\n");
         s32Ret = MI_AO_ERR_ILLEGAL_PARAM;
         goto UNLOCK_AND_RETURN;
     }
 
-    DBG_ERR(4941, "Kernel mode not support!!!\n");
+    DBG_ERR(5166, "Kernel mode not support!!!\n");
     s32Ret = MI_AO_ERR_NOT_SUPPORT;
 
 UNLOCK_AND_RETURN:
-    MI_AO_UNLOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    CamOsRwsemUpWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnAlgorithmRwSem);
 
     return s32Ret;
 }
@@ -1711,20 +1717,22 @@ MI_S32 MI_AO_GetVqeAttr(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AO_VqeConfig_t
     MI_AO_CHECK_CHNID(AoChn);
     MI_AO_CHECK_POINTER(pstVqeConfig);
 
-    MI_AO_LOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnAlgorithmRwSem);
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
-        DBG_ERR(4965, "Dev%d has not been enabled.\n", AoDevId);
+        DBG_ERR(5193, "Dev%d has not been enabled.\n", AoDevId);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
 
-    DBG_ERR(4973, "Kernel mode not support!!!\n");
+    DBG_ERR(5201, "Kernel mode not support!!!\n");
     s32Ret = MI_AO_ERR_NOT_SUPPORT;
 
 UNLOCK_AND_RETURN:
-    MI_AO_UNLOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnAlgorithmRwSem);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -1737,25 +1745,27 @@ MI_S32 MI_AO_EnableVqe(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
     MI_AO_CHECK_DEVID(AoDevId);
     MI_AO_CHECK_CHNID(AoChn);
 
-    MI_AO_LOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    CamOsRwsemDownWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnAlgorithmRwSem);
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
-        DBG_ERR(5003, "Dev%d has not been enabled.\n", AoDevId);
+        DBG_ERR(5234, "Dev%d has not been enabled.\n", AoDevId);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bChanEnable)
     {
-        DBG_ERR(5010, "Dev%d Chn%d has not been enabled.\n", AoDevId, AoChn);
+        DBG_ERR(5241, "Dev%d Chn%d has not been enabled.\n", AoDevId, AoChn);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bVqeAttrSet)
     {
-        DBG_ERR(5017, "Dev%d Chn%d has not been set vqe attribute.\n", AoDevId, AoChn);
+        DBG_ERR(5248, "Dev%d Chn%d has not been set vqe attribute.\n", AoDevId, AoChn);
         s32Ret = MI_AO_ERR_NOT_PERM;
         goto UNLOCK_AND_RETURN;
     }
@@ -1768,16 +1778,18 @@ MI_S32 MI_AO_EnableVqe(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
 
     if ((E_MI_AUDIO_SAMPLE_RATE_8000 != _gastAoDevInfoUsr[AoDevId].stDevAttr.eSamplerate) && (E_MI_AUDIO_SAMPLE_RATE_16000 != _gastAoDevInfoUsr[AoDevId].stDevAttr.eSamplerate) && (E_MI_AUDIO_SAMPLE_RATE_48000 != _gastAoDevInfoUsr[AoDevId].stDevAttr.eSamplerate))
     {
-        DBG_ERR(5033, "Only support 8/16/48K sample rate!!!\n");
+        DBG_ERR(5264, "Only support 8/16/48K sample rate!!!\n");
         s32Ret = MI_AO_ERR_ILLEGAL_PARAM;
         goto UNLOCK_AND_RETURN;
     }
 
-    DBG_ERR(5107, "Kernel mode not support!!!\n");
+    DBG_ERR(5338, "Kernel mode not support!!!\n");
     s32Ret = MI_AO_ERR_NOT_SUPPORT;
 
 UNLOCK_AND_RETURN:
-    MI_AO_UNLOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemUpWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnAlgorithmRwSem);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -1790,25 +1802,27 @@ MI_S32 MI_AO_DisableVqe(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
     MI_AO_CHECK_DEVID(AoDevId);
     MI_AO_CHECK_CHNID(AoChn);
 
-    MI_AO_LOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    CamOsRwsemDownWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnAlgorithmRwSem);
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
-        DBG_ERR(5148, "Dev%d has not been enabled.\n", AoDevId);
+        DBG_ERR(5383, "Dev%d has not been enabled.\n", AoDevId);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bChanEnable)
     {
-        DBG_ERR(5155, "Dev%d Chn%d has not been enabled.\n", AoDevId, AoChn);
+        DBG_ERR(5390, "Dev%d Chn%d has not been enabled.\n", AoDevId, AoChn);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bVqeAttrSet)
     {
-        DBG_ERR(5162, "Dev%d Chn%d has not been set vqe attribute.\n", AoDevId, AoChn);
+        DBG_ERR(5397, "Dev%d Chn%d has not been set vqe attribute.\n", AoDevId, AoChn);
         s32Ret = MI_AO_ERR_NOT_PERM;
         goto UNLOCK_AND_RETURN;
     }
@@ -1819,11 +1833,13 @@ MI_S32 MI_AO_DisableVqe(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
         goto UNLOCK_AND_RETURN;
     }
 
-    DBG_ERR(5216, "Kernel mode not support!!!\n");
+    DBG_ERR(5451, "Kernel mode not support!!!\n");
     s32Ret = MI_AO_ERR_NOT_SUPPORT;
 
 UNLOCK_AND_RETURN:
-    MI_AO_UNLOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemUpWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnAlgorithmRwSem);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -1837,41 +1853,45 @@ MI_S32 MI_AO_SetAdecAttr(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AO_AdecConfig
     MI_AO_CHECK_CHNID(AoChn);
     MI_AO_CHECK_POINTER(pstAdecConfig);
 
-    MI_AO_LOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    CamOsRwsemDownWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnAlgorithmRwSem);
 
     if (pstAdecConfig->eAdecType >= E_MI_AUDIO_ADEC_TYPE_INVALID)
     {
-        DBG_ERR(5247, "Invalid AdecType[%d], Dev[%d]Chn[%d]!!!\n", pstAdecConfig->eAdecType, AoDevId, AoChn);
+        DBG_ERR(5486, "Invalid AdecType[%d], Dev[%d]Chn[%d]!!!\n", pstAdecConfig->eAdecType, AoDevId, AoChn);
         s32Ret = MI_AO_ERR_ILLEGAL_PARAM;
         goto UNLOCK_AND_RETURN;
     }
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
-        DBG_ERR(5254, "Dev%d has not been enable.\n", AoDevId);
+        DBG_ERR(5493, "Dev%d has not been enable.\n", AoDevId);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bChanEnable)
     {
-        DBG_ERR(5261, "Dev%d Chn%d has not been enabled.\n", AoDevId, AoChn);
+        DBG_ERR(5500, "Dev%d Chn%d has not been enabled.\n", AoDevId, AoChn);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
 
     if (FALSE != _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bAdecEnable)
     {
-        DBG_ERR(5268, "Dev%d Chn%d has been enabled adec.\n", AoDevId, AoChn);
+        DBG_ERR(5507, "Dev%d Chn%d has been enabled adec.\n", AoDevId, AoChn);
         s32Ret = MI_AO_ERR_NOT_PERM;
         goto UNLOCK_AND_RETURN;
     }
 
-    DBG_ERR(5291, "Kernel mode not support!!!\n");
+    DBG_ERR(5530, "Kernel mode not support!!!\n");
     s32Ret = MI_AO_ERR_NOT_SUPPORT;
 
 UNLOCK_AND_RETURN:
-    MI_AO_UNLOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemUpWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnAlgorithmRwSem);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -1885,20 +1905,22 @@ MI_S32 MI_AO_GetAdecAttr(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AO_AdecConfig
     MI_AO_CHECK_CHNID(AoChn);
     MI_AO_CHECK_POINTER(pstAdecConfig);
 
-    MI_AO_LOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnAlgorithmRwSem);
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
-        DBG_ERR(5315, "Dev%d has not been enable.\n", AoDevId);
+        DBG_ERR(5557, "Dev%d has not been enable.\n", AoDevId);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
 
-    DBG_ERR(5324, "Kernel mode not support!!!\n");
+    DBG_ERR(5566, "Kernel mode not support!!!\n");
     s32Ret = MI_AO_ERR_NOT_SUPPORT;
 
 UNLOCK_AND_RETURN:
-    MI_AO_UNLOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnAlgorithmRwSem);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -1911,25 +1933,27 @@ MI_S32 MI_AO_EnableAdec(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
     MI_AO_CHECK_DEVID(AoDevId);
     MI_AO_CHECK_CHNID(AoChn);
 
-    MI_AO_LOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    CamOsRwsemDownWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnAlgorithmRwSem);
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
-        DBG_ERR(5354, "Dev%d has not been enable.\n", AoDevId);
+        DBG_ERR(5599, "Dev%d has not been enable.\n", AoDevId);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bChanEnable)
     {
-        DBG_WRN(5361, "Dev%d Chn%d is not enable\n", AoDevId, AoChn);
+        DBG_WRN(5606, "Dev%d Chn%d is not enable\n", AoDevId, AoChn);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bAdecAttrSet)
     {
-        DBG_WRN(5368, "Dev%d Chn%d Adec Attr is not set\n", AoDevId, AoChn);
+        DBG_WRN(5613, "Dev%d Chn%d Adec Attr is not set\n", AoDevId, AoChn);
         s32Ret = MI_AO_ERR_NOT_PERM;
         goto UNLOCK_AND_RETURN;
     }
@@ -1940,11 +1964,13 @@ MI_S32 MI_AO_EnableAdec(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
         goto UNLOCK_AND_RETURN;
     }
 
-    DBG_ERR(5429, "Kernel mode not support!!!\n");
+    DBG_ERR(5674, "Kernel mode not support!!!\n");
     s32Ret = MI_AO_ERR_NOT_SUPPORT;
 
 UNLOCK_AND_RETURN:
-    MI_AO_UNLOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemUpWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnAlgorithmRwSem);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -1957,25 +1983,27 @@ MI_S32 MI_AO_DisableAdec(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
     MI_AO_CHECK_DEVID(AoDevId);
     MI_AO_CHECK_CHNID(AoChn);
 
-    MI_AO_LOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    CamOsRwsemDownWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnAlgorithmRwSem);
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
-        DBG_ERR(5468, "Dev%d has not been enable.\n", AoDevId);
+        DBG_ERR(5718, "Dev%d has not been enable.\n", AoDevId);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bChanEnable)
     {
-        DBG_WRN(5475, "Dev%d Chn%d is not enable\n", AoDevId, AoChn);
+        DBG_WRN(5725, "Dev%d Chn%d is not enable\n", AoDevId, AoChn);
         s32Ret = MI_AO_ERR_NOT_ENABLED;
         goto UNLOCK_AND_RETURN;
     }
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].bAdecAttrSet)
     {
-        DBG_WRN(5482, "Dev%d Chn%d Aenc Attr is not set\n", AoDevId, AoChn);
+        DBG_WRN(5732, "Dev%d Chn%d Aenc Attr is not set\n", AoDevId, AoChn);
         s32Ret = MI_AO_ERR_NOT_PERM;
         goto UNLOCK_AND_RETURN;
     }
@@ -1986,12 +2014,15 @@ MI_S32 MI_AO_DisableAdec(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
         goto UNLOCK_AND_RETURN;
     }
 
-    DBG_ERR(5518, "Kernel mode not support!!!\n");
+    DBG_ERR(5768, "Kernel mode not support!!!\n");
     s32Ret = MI_AO_ERR_NOT_SUPPORT;
 
 UNLOCK_AND_RETURN:
-    MI_AO_UNLOCK_CHN(AoDevId, AoChn);
+    CamOsRwsemUpWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnAlgorithmRwSem);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
 EXPORT_SYMBOL(MI_AO_DisableAdec);
+

@@ -592,6 +592,7 @@ static MI_DEVICE_WrapperFunction_t ioctl_table[] = {
 static void mi_ao_insmod(const char *name)
 {
     MI_COMMON_Print("module [%s] init\n", name);
+    _MI_AO_InitLock();
 }
 
 static void mi_ao_process_init(MI_COMMON_Client_t *client)

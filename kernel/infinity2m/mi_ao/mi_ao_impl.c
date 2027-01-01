@@ -70,6 +70,18 @@
         }                                                                                                                \
     } while (0)
 
+/* The output has run empty: it starts again after the next frames. */
+#define MI_AO_CHECK_XRUN(line, AoDevId)                                                                                  \
+    do                                                                                                                   \
+    {                                                                                                                    \
+        if (TRUE == MHAL_AUDIO_IsPcmOutXrun(AoDevId))                                                                    \
+        {                                                                                                                \
+            DBG_WRN(line, "Device %d is empty !\n", AoDevId);                                                            \
+            _gastAoDevInfo[AoDevId].u32StartWriteSize = 0;                                                               \
+            _gastAoDevInfo[AoDevId].bStartPcmOut      = FALSE;                                                           \
+        }                                                                                                                \
+    } while (0)
+
 static MI_S32 _MI_AO_IMPL_OnDumpDevAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, void *pUsrData);
 static MI_S32 _MI_AO_IMPL_OnDumpChannelAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, void *pUsrData);
 static MI_S32 _MI_AO_IMPL_OnDumpInputPortAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, void *pUsrData);
@@ -510,6 +522,7 @@ static MI_S32 _MI_AO_IMPL_OnHelp(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, 
     handle.OnPrintOut(handle, "set_ao_volume [ChnID] [-60 ~ 30dB];      Set AO volume.\n");
     handle.OnPrintOut(handle, "set_ao_src_volume [ChnID] [-60 ~ 30dB];  Set AO Src volume.\n");
     handle.OnPrintOut(handle, "dump [Path] [FrameCount];                Dump pcm data\n");
+    handle.OnPrintOut(handle, "checksize [ON/on/1, OFF/off/0];          Print the bytes of each second.\n");
     return s32Ret;
 }
 
@@ -713,7 +726,11 @@ static MI_S32 _MI_AO_ProcDumpPcm(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, 
         sprintf(au8Path, "%s/Dev%d_%d_%s.pcm", argv[1], AoDevId, u32OutSampleRate, au8SoundMode);
     }
 
-    kstrtou32(argv[2], 0, &_gastAoDumpPcmInfo[AoDevId].u32FrameCount);
+    if (kstrtou32(argv[2], 0, &_gastAoDumpPcmInfo[AoDevId].u32FrameCount))
+    {
+        handle.OnPrintOut(handle, "Illegal count.\n");
+        return MI_AO_ERR_ILLEGAL_PARAM;
+    }
     handle.OnPrintOut(handle, "Frame count:%d\n", _gastAoDumpPcmInfo[AoDevId].u32FrameCount);
     handle.OnPrintOut(handle, "Path:%s\n", au8Path);
 
@@ -726,6 +743,66 @@ static MI_S32 _MI_AO_ProcDumpPcm(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, 
     _gastAoDumpPcmInfo[AoDevId].bDumpEnable = TRUE;
 
     return s32Ret;
+}
+
+static void _MI_AO_TimerFunc(unsigned long nDev)
+{
+    _MI_AO_TimerInfo_t *pstTimer = &_gastAoTimerInfo[nDev];
+    MI_U32 u32Size               = pstTimer->u32CurrentSize;
+
+    CamOsPrintf("MI_AO Dev%lu: %u bytes in the last second, %llu since it was enabled\n", nDev, u32Size - pstTimer->u32OldSize,
+                _gastAoDevInfo[nDev].u64GetTotalSize);
+    pstTimer->u32OldSize = u32Size;
+    mod_timer(&pstTimer->stTimer, jiffies + HZ);
+}
+
+static void _MI_AO_CheckSize(MI_AUDIO_DEV AoDevId, MI_BOOL bEnable)
+{
+    _MI_AO_TimerInfo_t *pstTimer = &_gastAoTimerInfo[AoDevId];
+
+    if (bEnable == pstTimer->bTimerEnable)
+    {
+        return;
+    }
+
+    if (bEnable)
+    {
+        pstTimer->u32OldSize = pstTimer->u32CurrentSize;
+        setup_timer(&pstTimer->stTimer, _MI_AO_TimerFunc, AoDevId);
+        mod_timer(&pstTimer->stTimer, jiffies + HZ);
+    }
+    else
+    {
+        del_timer_sync(&pstTimer->stTimer);
+    }
+    pstTimer->bTimerEnable = bEnable;
+}
+
+static MI_S32 _MI_AO_ProcCheckSize(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    MI_AUDIO_DEV AoDevId = ((_MI_AO_DevInfo_t *)pUsrData)->AoDevId;
+
+    if (TRUE != _gastAoDevInfo[AoDevId].bDevEnable)
+    {
+        handle.OnPrintOut(handle, "MI_AO Dev%d is disable. \n", AoDevId);
+        return MI_AO_ERR_NOT_ENABLED;
+    }
+
+    if ((2 == argc) && ((0 == strcmp(argv[1], "ON")) || (0 == strcmp(argv[1], "on")) || (0 == strcmp(argv[1], "1"))))
+    {
+        _MI_AO_CheckSize(AoDevId, TRUE);
+    }
+    else if ((2 == argc) && ((0 == strcmp(argv[1], "OFF")) || (0 == strcmp(argv[1], "off")) || (0 == strcmp(argv[1], "0"))))
+    {
+        _MI_AO_CheckSize(AoDevId, FALSE);
+    }
+    else
+    {
+        handle.OnPrintOut(handle, "checksize [ON/on/1, OFF/off/0].\n");
+        return MI_AO_ERR_NOT_SUPPORT;
+    }
+
+    return MI_SUCCESS;
 }
 
 static MI_S32 _MI_AO_CreateDevice(MI_AUDIO_DEV AoDevId)
@@ -767,6 +844,7 @@ static MI_S32 _MI_AO_CreateDevice(MI_AUDIO_DEV AoDevId)
     mi_sys_RegistCommand("set_ao_volume", 2, _MI_AO_ProcSetAoVolume, hDevSysHandle);
     mi_sys_RegistCommand("set_ao_src_volume", 2, _MI_AO_ProcSetAoSrcVolume, hDevSysHandle);
     mi_sys_RegistCommand("dump", 2, _MI_AO_ProcDumpPcm, hDevSysHandle);
+    mi_sys_RegistCommand("checksize", 1, _MI_AO_ProcCheckSize, hDevSysHandle);
 
     return s32Ret;
 }
@@ -1507,6 +1585,7 @@ MI_S32 MI_AO_IMPL_Disable(MI_AUDIO_DEV AoDevId)
     {
         DBG_ERR(2066, "Dev%d destroy device error!!!\n", AoDevId);
     }
+    _MI_AO_CheckSize(AoDevId, FALSE);
 
     _gastAoDevInfo[AoDevId].u32StartWriteSize = 0;
     _gastAoDevInfo[AoDevId].u64GetTotalSize   = 0;
@@ -1562,6 +1641,12 @@ MI_S32 MI_AO_IMPL_DisableChn(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
     {
         DBG_ERR(2158, "Dev%d Chn%d has not been enabled.\n", AoDevId, AoChn);
         return MI_SUCCESS;
+    }
+
+    if (TRUE == _gastAoDevInfo[AoDevId].astChanInfo[AoChn].bChanPause)
+    {
+        MHAL_AUDIO_ResumePcmOut(AoDevId);
+        _gastAoDevInfo[AoDevId].astChanInfo[AoChn].bChanPause = FALSE;
     }
 
     _gastAoDevInfo[AoDevId].astChanInfo[AoChn].bChanEnable    = FALSE;
@@ -1825,7 +1910,6 @@ MI_S32 MI_AO_IMPL_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Fram
     MI_U32 *pu32WriteTotalFrmCnt = &pstAoDevInfo->u32WriteTotalFrmCnt;
     MI_U32 *pu32StartWriteSize   = &pstAoDevInfo->u32StartWriteSize;
     MI_U64 *pu64GetTotalSize     = &pstAoDevInfo->u64GetTotalSize;
-    MI_BOOL bXrun;
     MI_U32 u32ChnCnt;
 
     MI_AO_CHECK_DEVID(2531, AoDevId);
@@ -1871,18 +1955,12 @@ MI_S32 MI_AO_IMPL_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Fram
         CamOsCopyFromUpperLayer(pvTmpBuff, pstData->apVirAddr[0], pstData->u32Len);
     }
 
-    bXrun = MHAL_AUDIO_IsPcmOutXrun(AoutDevId);
-    if (TRUE == bXrun)
-    {
-        DBG_WRN(2572, "Device %d is empty !\n", AoDevId);
-        *pu32StartWriteSize        = 0;
-        pstAoDevInfo->bStartPcmOut = FALSE;
-    }
-
     if (TRUE == pstAoDevInfo->bMuteEnable)
     {
         memset(pvTmpBuff, 0, pstData->u32Len);
     }
+
+    MI_AO_CHECK_XRUN(2588, AoDevId);
 
     s32Ret = MHAL_AUDIO_GetPcmOutCurrDataLen(AoutDevId, &u32DmaBusySize);
     if (MI_SUCCESS == s32Ret)
@@ -1901,7 +1979,14 @@ MI_S32 MI_AO_IMPL_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Fram
         return MI_AO_ERR_NOBUF;
     }
 
+    MI_AO_CHECK_XRUN(2616, AoDevId);
     s32WriteActualSize = MHAL_AUDIO_WriteDataOut(AoutDevId, pvTmpBuff, pstData->u32Len, TRUE);
+    if (s32WriteActualSize < 0 && -2 != s32WriteActualSize)
+    {
+        MI_AO_CHECK_XRUN(2686, AoDevId);
+        s32WriteActualSize = MHAL_AUDIO_WriteDataOut(AoutDevId, pvTmpBuff, pstData->u32Len, TRUE);
+    }
+
     if (s32WriteActualSize >= 0)
     {
         *pu64GetTotalSize += s32WriteActualSize;
@@ -1922,6 +2007,7 @@ MI_S32 MI_AO_IMPL_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Fram
             }
         }
         *pu32WriteTotalFrmCnt += 1;
+        _gastAoTimerInfo[AoDevId].u32CurrentSize += s32WriteActualSize;
 
         if (TRUE == _gastAoDumpPcmInfo[AoDevId].bDumpEnable)
         {
