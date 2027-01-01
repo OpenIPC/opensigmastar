@@ -3668,6 +3668,7 @@ MI_RET _MI_VENC_SetJpegParam(VENC_ChannelContext_t *chnCtxt, const VencParamJpeg
     OMX_IMAGE_PARAM_QUANTIZATIONTABLETYPE sQTableParam;
     OMX_STATETYPE omx_state;
 
+    CHECK_PARAM(jpegParam->qfactor, 1, 101, MI_RET_BAD_PARAMETER);
     OmxComponentGetState((OmxComponentBase_t *)&chnCtxt->component, &omx_state);
     CHECK_TYPE(omx_state == OMX_StateLoaded, MI_RET_INVALID_STATE);
     memset(&sQTableFactor, 0, sizeof(sQTableFactor));

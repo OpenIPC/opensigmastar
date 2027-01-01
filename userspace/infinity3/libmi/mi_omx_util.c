@@ -341,6 +341,8 @@ OMX_ERRORTYPE OmxFrameQueueInit(OmxFrameQueue_t *aQueue)
     aQueue->tail = 0;
     array = malloc(0x78);
     aQueue->array = array;
+    if (array == NULL)
+        return OMX_ErrorInsufficientResources;
     memset(array, 0, 120);
     return OMX_ErrorNone;
 }
@@ -1344,8 +1346,22 @@ OMX_ERRORTYPE OmxPortFreeBuffer(OmxComponentBase_t *pComponent, OMX_U32 nPort, O
     return omx_err;
 }
 
+/* the list of buffers and the frame queue of a port: both or none */
+static OMX_ERRORTYPE _AllocPortLists(OMX_U32 nBufferCount, OMX_BUFFERHEADERTYPE ***ppHead, OmxFrameQueue_t **ppQueue)
+{
+    *ppHead = calloc(nBufferCount, sizeof(OMX_BUFFERHEADERTYPE *));
+    *ppQueue = calloc(1, sizeof(OmxFrameQueue_t));
+    if (*ppHead != NULL && *ppQueue != NULL && OmxFrameQueueInit(*ppQueue) == OMX_ErrorNone)
+        return OMX_ErrorNone;
+    free(*ppHead);
+    free(*ppQueue);
+    return OMX_ErrorInsufficientResources;
+}
+
 OMX_ERRORTYPE OmxPortAllocBuffer(OmxComponentBase_t *pComponent, OMX_U32 nPort)
 {
+    OMX_BUFFERHEADERTYPE **pHead;
+    OmxFrameQueue_t *pQueue;
     OMX_HANDLETYPE omx_handle = pComponent->omx_handle;
     OMX_BUFFERHEADERTYPE *pBufferHdr = NULL;
     OMX_ERRORTYPE omx_err;
@@ -1363,13 +1379,19 @@ OMX_ERRORTYPE OmxPortAllocBuffer(OmxComponentBase_t *pComponent, OMX_U32 nPort)
         LOG_OMX_CALL("OMX_GetParameter", omx_err);
         return omx_err;
     }
+    CHECK_TYPE(port->frame_queue == NULL, OMX_ErrorBadParameter);
+    omx_err = _AllocPortLists(pPortDef.nBufferCountActual, &pHead, &pQueue);
+    if (omx_err != OMX_ErrorNone)
+    {
+        LOG_OMX_CALL("_AllocPortLists", omx_err);
+        return omx_err;
+    }
     omx_err = OmxComponentSendCmd(pComponent, OMX_CommandPortEnable, nPort, NULL);
     if (omx_err != OMX_ErrorNone)
         LOG_OMX_CALL("OMX_SendCommand", omx_err);
     MI_OS_MutexLock(port->omx_buffer_mutex);
     port->buffer_num = pPortDef.nBufferCountActual;
-    port->buffer_head = malloc(pPortDef.nBufferCountActual * sizeof(OMX_BUFFERHEADERTYPE *));
-    memset(port->buffer_head, 0, pPortDef.nBufferCountActual * sizeof(OMX_BUFFERHEADERTYPE *));
+    port->buffer_head = pHead;
     for (buffer_index = 0; buffer_index < port->buffer_num; buffer_index++)
     {
         omx_err = OMX_AllocateBuffer(omx_handle, &pBufferHdr, pPortDef.nPortIndex, NULL, pPortDef.nBufferSize);
@@ -1378,12 +1400,7 @@ OMX_ERRORTYPE OmxPortAllocBuffer(OmxComponentBase_t *pComponent, OMX_U32 nPort)
         if (omx_err != OMX_ErrorNone)
             LOG_OMX_CALL("OMX_AllocateBuffer", omx_err);
     }
-    CHECK_TYPE(port->frame_queue == NULL, OMX_ErrorBadParameter);
-    port->frame_queue = malloc(sizeof(OmxFrameQueue_t));
-    memset(port->frame_queue, 0, sizeof(OmxFrameQueue_t));
-    omx_err = OmxFrameQueueInit(port->frame_queue);
-    if (omx_err != OMX_ErrorNone)
-        LOG_OMX_CALL("OmxFrameQueueInit", omx_err);
+    port->frame_queue = pQueue;
     MI_OS_MutexUnlock(port->omx_buffer_mutex);
     omx_err = OmxComponentWaitCmdDone(pComponent, OMX_CommandPortEnable, nPort, NULL);
     if (omx_err != OMX_ErrorNone)
@@ -1413,6 +1430,8 @@ OMX_ERRORTYPE OmxPortUseBuffer(OmxComponentBase_t *pComponent, OMX_U32 nPort, OM
     OMX_U32 buffer_index;
     OMX_BUFFERHEADERTYPE *pBufferHeader;
     OMX_BUFFERHEADERTYPE *pNewBufferHeader = NULL;
+    OMX_BUFFERHEADERTYPE **pHead;
+    OmxFrameQueue_t *pQueue;
     OmxPortBase_t *omx_port = pComponent->omx_port[nPort];
     OmxFrame_t omx_frame;
 
@@ -1422,16 +1441,17 @@ OMX_ERRORTYPE OmxPortUseBuffer(OmxComponentBase_t *pComponent, OMX_U32 nPort, OM
         LOG_INFO(DBG_MODULE_OMX, "%s:%d %s port:%lu is enable,cann't tunnel in executing state\n", __func__, __LINE__, OmxComponentGetName(pComponent), nPort);
         return OMX_ErrorInvalidState;
     }
+    CHECK_TYPE(omx_port->frame_queue == NULL, OMX_ErrorBadParameter);
+    omx_err = _AllocPortLists(nBufferCount, &pHead, &pQueue);
+    if (omx_err != OMX_ErrorNone)
+    {
+        LOG_OMX_CALL("_AllocPortLists", omx_err);
+        return omx_err;
+    }
     MI_OS_MutexLock(omx_port->omx_buffer_mutex);
     omx_port->buffer_num = nBufferCount;
-    omx_port->buffer_head = malloc(nBufferCount * sizeof(OMX_BUFFERHEADERTYPE *));
-    memset(omx_port->buffer_head, 0, nBufferCount * sizeof(OMX_BUFFERHEADERTYPE *));
-    CHECK_TYPE(omx_port->frame_queue == NULL, OMX_ErrorBadParameter);
-    omx_port->frame_queue = malloc(sizeof(OmxFrameQueue_t));
-    memset(omx_port->frame_queue, 0, sizeof(OmxFrameQueue_t));
-    omx_err = OmxFrameQueueInit(omx_port->frame_queue);
-    if (omx_err != OMX_ErrorNone)
-        LOG_OMX_CALL("OmxFrameQueueInit", omx_err);
+    omx_port->buffer_head = pHead;
+    omx_port->frame_queue = pQueue;
     omx_err = OmxComponentSendCmd(pComponent, OMX_CommandPortEnable, nPort, NULL);
     if (omx_err != OMX_ErrorNone)
         LOG_OMX_CALL("OMX_SendCommand", omx_err);
@@ -2526,7 +2546,7 @@ OMX_ERRORTYPE OmxTunelEstablish(OmxComponentBase_t *pSrc, OMX_U32 srcPort, OmxCo
         if (omx_err != OMX_ErrorNone)
         {
             LOG_OMX_CALL("OMX_GetParameter", omx_err);
-            return omx_err;
+            goto undo;
         }
         sSupplier.nPortIndex = srcPort;
         sSupplier.eBufferSupplier = OMX_BufferSupplyOutput;
@@ -2534,13 +2554,14 @@ OMX_ERRORTYPE OmxTunelEstablish(OmxComponentBase_t *pSrc, OMX_U32 srcPort, OmxCo
         if (omx_err != OMX_ErrorNone)
         {
             LOG_OMX_CALL("OMX_SetParameter", omx_err);
-            return omx_err;
+            goto undo;
         }
         omx_err = OmxTunelEnablePort(pDst, dstPort, pSrc, srcPort, OMX_TRUE);
         if (omx_err != OMX_ErrorNone)
         {
             LOG_OMX_CALL("OmxTunelEnablePort", omx_err);
-            return omx_err;
+            OmxTunelEnablePort(pSrc, srcPort, pDst, dstPort, OMX_FALSE);
+            goto undo;
         }
     }
     else
@@ -2552,7 +2573,7 @@ OMX_ERRORTYPE OmxTunelEstablish(OmxComponentBase_t *pSrc, OMX_U32 srcPort, OmxCo
         if (omx_err != OMX_ErrorNone)
         {
             LOG_OMX_CALL("OMX_GetParameter", omx_err);
-            return omx_err;
+            goto undo;
         }
         sSupplier.nPortIndex = dstPort;
         sSupplier.eBufferSupplier = OMX_BufferSupplyInput;
@@ -2560,13 +2581,14 @@ OMX_ERRORTYPE OmxTunelEstablish(OmxComponentBase_t *pSrc, OMX_U32 srcPort, OmxCo
         if (omx_err != OMX_ErrorNone)
         {
             LOG_OMX_CALL("OMX_SetParameter", omx_err);
-            return omx_err;
+            goto undo;
         }
         omx_err = OmxTunelEnablePort(pSrc, srcPort, pDst, dstPort, OMX_TRUE);
         if (omx_err != OMX_ErrorNone)
         {
             LOG_OMX_CALL("OmxTunelEnablePort", omx_err);
-            return omx_err;
+            OmxTunelEnablePort(pSrc, srcPort, pDst, dstPort, OMX_FALSE);
+            goto undo;
         }
     }
     pSrcPort->pTunnelCmp = pDst;
@@ -2575,4 +2597,9 @@ OMX_ERRORTYPE OmxTunelEstablish(OmxComponentBase_t *pSrc, OMX_U32 srcPort, OmxCo
     pDstPort->nTunnelPort = srcPort;
     LOG_INFO(DBG_MODULE_OMX, "-----------------------------------------Establish Done-----------------------------------------\n");
     return OMX_ErrorNone;
+
+undo:
+    OMX_Wraper_SetupTunnel(pSrc->omx_handle, srcPort, NULL, 0);
+    OMX_Wraper_SetupTunnel(pDst->omx_handle, dstPort, NULL, 0);
+    return omx_err;
 }

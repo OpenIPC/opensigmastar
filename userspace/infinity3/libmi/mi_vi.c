@@ -1052,7 +1052,7 @@ MI_RET _MI_VI_ReleaseFrame(S32 ViChn, VideoFrameInfo_t *pstFrameInfo)
     if (omx_err != OMX_ErrorNone)
     {
         LOG_OMX_ERROR(DBG_MODULE_VI, "OmxComponentFillBuffer", omx_err);
-        return mi_err;
+        return MI_RET_FAIL;
     }
     procParam[0] = ViChn;
     procParam[1] = 1;
@@ -1127,8 +1127,11 @@ MI_RET MI_VI_GetFrameTimeOutEx(VI_CHN ViChn, VideoFrameInfoEx_t *pstFrameInfo, U
     MI_RET mi_err;
 
     mi_err = MI_VI_GetFrameTimeOut(ViChn, &pstFrameInfo->basicInfo, u32MilliSec);
-    if (mi_err == MI_RET_SUCCESS)
-        return _MI_VI_AddExtFrameInfo(ViChn, pstFrameInfo);
+    if (mi_err != MI_RET_SUCCESS)
+        return mi_err;
+    mi_err = _MI_VI_AddExtFrameInfo(ViChn, pstFrameInfo);
+    if (mi_err != MI_RET_SUCCESS)
+        MI_VI_ReleaseFrame(ViChn, &pstFrameInfo->basicInfo);
     return mi_err;
 }
 

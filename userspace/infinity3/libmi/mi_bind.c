@@ -475,7 +475,7 @@ MI_RET MI_VM_Bind(S32 ViChn, S32 VeChn)
     if (omx_err != OMX_ErrorNone)
     {
         LOG_OMX_ERROR(DBG_MODULE_BIND, "OmxComponentSetState", omx_err);
-        return MI_RET_FAIL;
+        goto failed;
     }
     if (stVencAttr.veAttr.mode == TUNNEL_MODE)
     {
@@ -488,13 +488,15 @@ MI_RET MI_VM_Bind(S32 ViChn, S32 VeChn)
         if (omx_err != OMX_ErrorNone)
         {
             LOG_OMX_ERROR(DBG_MODULE_BIND, "OmxTunelEstablishPrepare", omx_err);
-            return MI_RET_FAIL;
+            _MI_VI_ResolutionChange(ViChn);
+            goto failed;
         }
         omx_err = OmxTunelEstablish(pSrcComponent, srcPortIndex, pDstComponent, 0);
         if (omx_err != OMX_ErrorNone)
         {
             LOG_OMX_ERROR(DBG_MODULE_BIND, "OmxTunelEstablish", omx_err);
-            return MI_RET_FAIL;
+            _MI_VI_ResolutionChange(ViChn);
+            goto failed;
         }
         mi_err = _MI_VI_ResolutionChange(ViChn);
         if (mi_err != MI_RET_SUCCESS)
@@ -503,7 +505,7 @@ MI_RET MI_VM_Bind(S32 ViChn, S32 VeChn)
         if (mi_err != MI_RET_SUCCESS)
         {
             LOG_MI_ERROR(DBG_MODULE_BIND, mi_err);
-            return mi_err;
+            goto unbind;
         }
         if (bReset == OMX_TRUE)
             _MI_VENC_ResetResolution(VeChn);
@@ -516,7 +518,7 @@ MI_RET MI_VM_Bind(S32 ViChn, S32 VeChn)
             if (omx_err != OMX_ErrorNone)
             {
                 LOG_OMX_ERROR(DBG_MODULE_BIND, "OmxShareEstablishPrepare", omx_err);
-                return MI_RET_FAIL;
+                goto failed;
             }
         }
         else if (stVencAttr.veAttr.mode == NOT_TUNNEL_MODE)
@@ -525,7 +527,7 @@ MI_RET MI_VM_Bind(S32 ViChn, S32 VeChn)
             if (omx_err != OMX_ErrorNone)
             {
                 LOG_OMX_ERROR(DBG_MODULE_BIND, "OmxShareEstablishPrepare", omx_err);
-                return MI_RET_FAIL;
+                goto failed;
             }
             _MI_VI_DealWithNotTunnel(ViChn, VeChn);
         }
@@ -533,11 +535,22 @@ MI_RET MI_VM_Bind(S32 ViChn, S32 VeChn)
         if (mi_err != MI_RET_SUCCESS)
         {
             LOG_MI_ERROR(DBG_MODULE_BIND, mi_err);
-            return mi_err;
+            goto unbind;
         }
     }
     LOG_DEBUG(DBG_MODULE_BIND, "-----------------------------------------%s Done-----------------------------------------\n", __func__);
     return MI_RET_SUCCESS;
+
+unbind:
+    if (stVencAttr.veAttr.mode == TUNNEL_MODE)
+        OmxTunelDeEstablish(pSrcComponent, srcPortIndex, pDstComponent, 0);
+    else
+        OmxShareDeEstablish(pSrcComponent, srcPortIndex, pDstComponent, 0);
+failed:
+    /* the encoder was loaded before; a later bind needs it in this state */
+    OmxComponentSetState(pDstComponent, OMX_StateIdle, OMX_TRUE);
+    OmxComponentSetState(pDstComponent, OMX_StateLoaded, OMX_TRUE);
+    return MI_RET_FAIL;
 }
 
 MI_RET MI_VM_UnBind(S32 ViChn, S32 VeChn)

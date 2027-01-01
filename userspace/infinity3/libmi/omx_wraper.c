@@ -81,14 +81,14 @@ static BOOL _Wraper_Init(void)
     }
 
     wraperContest.GetComponentsOfRole = dlsym(wraperContest.omxLibHandle, "OMX_GetComponentsOfRole");
-    if (wraperContest.GetContentPipe == NULL)
+    if (wraperContest.GetComponentsOfRole == NULL)
     {
         LOG_ERROR(DBG_MODULE_WRAPER, " %s: dlsym OMX_GetComponentsOfRole failed, %s\n", __func__, dlerror());
         goto failed;
     }
 
     wraperContest.GetRolesOfComponent = dlsym(wraperContest.omxLibHandle, "OMX_GetRolesOfComponent");
-    if (wraperContest.GetContentPipe == NULL)
+    if (wraperContest.GetRolesOfComponent == NULL)
     {
         LOG_ERROR(DBG_MODULE_WRAPER, " %s: dlsym OMX_GetRolesOfComponent failed, %s\n", __func__, dlerror());
         goto failed;
