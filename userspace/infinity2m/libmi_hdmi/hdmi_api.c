@@ -325,7 +325,7 @@ static const MI_HDMI_TimingMap_t allTimingTable[63] = {
     {E_HDMITX_VESA_1280X960P60, E_MI_HDMI_TIMING_MAX, "1280x960p@60", {1280, 960, 0, 1800, 1000, 60, 108000}},
     {E_HDMITX_VESA_1280X1024P60, E_MI_HDMI_TIMING_1280x1024_60P, "1280x1024p@60", {1280, 1024, 0, 1688, 1066, 60, 108000}},
     {E_HDMITX_VESA_1360X768P60, E_MI_HDMI_TIMING_MAX, "1360x768p@60", {1360, 768, 0, 1792, 795, 60, 85500}},
-    {E_HDMITX_VESA_1366X768P60, E_MI_HDMI_TIMING_MAX, "1366x768p@60", {1366, 768, 0, 1792, 798, 60, 85588}},
+    {E_HDMITX_VESA_1366X768P60, E_MI_HDMI_TIMING_1366x768_60P, "1366x768p@60", {1366, 768, 0, 1792, 798, 60, 85588}},
     {E_HDMITX_VESA_1400X1050P60, E_MI_HDMI_TIMING_MAX, "1400x1050p@60", {1400, 1050, 0, 1864, 1089, 60, 121750}},
     {E_HDMITX_VESA_1440X900P60, E_MI_HDMI_TIMING_1440x900_60P, "1440x900p@60", {1440, 900, 0, 1904, 934, 60, 106500}},
     {E_HDMITX_VESA_1600X900P60, E_MI_HDMI_TIMING_MAX, "1600x900p@60", {1600, 900, 0, 1800, 1000, 60, 108000}},
@@ -336,20 +336,23 @@ static const MI_HDMI_TimingMap_t allTimingTable[63] = {
     {E_HDMITX_TIMVIC_MAX, E_MI_HDMI_TIMING_MAX, "none", {0, 0, 0, 0, 0, 0, 0}},
 };
 
-static MI_BOOL _bThreadRunning = FALSE;
+static volatile MI_BOOL _bThreadRunning = FALSE;
+static volatile MI_U32 _u32ThreadId = 0;
 static MI_HDMI_EventCallBack _gEventCallback = NULL;
 
 static void *mi_hdmi_process(void *args)
 {
     MI_S32 s32RetVal = MI_SUCCESS;
     MI_BOOL bLastStatus, bCurStatus;
-    MI_HDMI_Attr_t stAttr;
+    MI_HDMI_Attr_t stAttr = {0};
+    MI_U32 u32ThreadId = (MI_U32)args;
+    MI_HDMI_EventCallBack pfnCallback;
     MI_HDMI_EventType_e eEventType;
 
     MI_HDMI_GetAttr(E_MI_HDMI_ID_0, &stAttr);
     bLastStatus = stAttr.bConnect;
 
-    while (_bThreadRunning)
+    while (_bThreadRunning && _u32ThreadId == u32ThreadId)
     {
         memset(&stAttr, 0, sizeof(MI_HDMI_Attr_t));
         s32RetVal = MI_HDMI_GetAttr(E_MI_HDMI_ID_0, &stAttr);
@@ -367,9 +370,10 @@ static void *mi_hdmi_process(void *args)
                     eEventType = E_MI_HDMI_EVENT_NO_PLUG;
                 }
                 bLastStatus = bCurStatus;
-                if (_gEventCallback != NULL)
+                pfnCallback = _gEventCallback;
+                if (pfnCallback != NULL)
                 {
-                    _gEventCallback(E_MI_HDMI_ID_0, eEventType, NULL, NULL);
+                    pfnCallback(E_MI_HDMI_ID_0, eEventType, NULL, NULL);
                 }
             }
         }
@@ -426,7 +430,7 @@ static inline MI_S32 _MI_HDMI_ParseVendorInfo(MI_HDMI_BlockZero_t *pstData, MI_H
     DBG_INFO(523, "Edid info manufacture name: %s\n", pSinkInfo->au8IdManufactureName);
     DBG_INFO(524, "Edid info code: %x\n", pSinkInfo->u32IdProductCode);
     DBG_INFO(525, "Edid info serial: %d\n", pSinkInfo->u32IdSerialNumber);
-    DBG_INFO(526, "Edid info year:%d ,week:%d\n", pSinkInfo->u32WeekOfManufacture, pSinkInfo->u32YearOfManufacture);
+    DBG_INFO(526, "Edid info year:%d ,week:%d\n", pSinkInfo->u32YearOfManufacture, pSinkInfo->u32WeekOfManufacture);
 
     return MI_SUCCESS;
 }
@@ -595,7 +599,7 @@ static inline MI_S32 _MI_HDMI_ParseBlock0DtdTiming(MI_U8 *pu8Data, MI_HDMI_SinkI
     MI_U32 u32Index = 0, j = 0;
     MI_U8 u8DisplayDescriptorFlag[2] = {0x00, 0x00};
     MI_S32 s32DetailTimingBlockType = 0;
-    MI_U8 u8ProductName[13] = {0};
+    MI_U8 u8ProductName[14] = {0};
 
     for (u32Index = 0; u32Index < 4; u32Index++)
     {
@@ -631,7 +635,7 @@ static inline MI_S32 _MI_HDMI_ParseBlock0DtdTiming(MI_U8 *pu8Data, MI_HDMI_SinkI
                 }
                 break;
             case 0xFC:
-                for (j = 0; j < sizeof(u8ProductName); j++)
+                for (j = 0; j < sizeof(u8ProductName) - 1; j++)
                 {
                     u8ProductName[j] = pu8Block[5 + j];
                     if (u8ProductName[j] == 0x0A)
@@ -689,7 +693,7 @@ static inline MI_S32 _MI_HDMI_ParseAudioDataBlock(MI_U8 *pu8Data, MI_U8 u8Len, M
     MI_U16 u8Length = u8Len, u8Offset = 0;
     MI_U16 i = 0;
 
-    for (i = 0; i < u8Length; i += 3)
+    for (i = 0; i + 2 < u8Length; i += 3)
     {
         u8Offset = i;
         switch ((pu8Data[u8Offset] & 0x78) >> 3)
@@ -788,6 +792,15 @@ static inline MI_S32 _MI_HDMI_ParseVideoDataBlock(MI_U8 *pu8Data, MI_U8 u8Offset
 
 static inline MI_S32 _MI_HDMI_ParseVendorSpecDataBlock(MI_U8 *pu8Data, MI_U8 u8Len, MI_HDMI_SinkInfo_t *pSinkInfo)
 {
+    if (u8Len < 3)
+    {
+        return MI_SUCCESS;
+    }
+    /* an HDMI 2.0 monitor has a second block, with another id, after the HDMI one */
+    if (pSinkInfo->bSupportHdmi)
+    {
+        return MI_SUCCESS;
+    }
     pSinkInfo->au8IeeRegId[0] = pu8Data[0];
     pSinkInfo->au8IeeRegId[1] = pu8Data[1];
     pSinkInfo->au8IeeRegId[2] = pu8Data[2];
@@ -798,12 +811,11 @@ static inline MI_S32 _MI_HDMI_ParseVendorSpecDataBlock(MI_U8 *pu8Data, MI_U8 u8L
     }
     else
     {
-        pSinkInfo->bSupportHdmi = FALSE;
-        DBG_INFO(922, "This is DVI Device, we don't parse it\n");
+        DBG_INFO(922, "Not the HDMI block, we don't parse it\n");
         return MI_SUCCESS;
     }
 
-    if (u8Len < 4)
+    if (u8Len < 5)
     {
         DBG_INFO(928, "len:%d\n", u8Len);
         return MI_SUCCESS;
@@ -837,13 +849,13 @@ static inline MI_S32 _MI_HDMI_ParseVendorSpecDataBlock(MI_U8 *pu8Data, MI_U8 u8L
         DBG_INFO(957, "len:%d\n", u8Len);
         return MI_SUCCESS;
     }
-    DBG_INFO(960, "support 3d:%d\n", (pu8Data[7] >> 5) & 0x01);
+    DBG_INFO(960, "HDMI_Video_present:%d\n", (pu8Data[7] >> 5) & 0x01);
     DBG_INFO(961, "CNC:%d\n", pu8Data[7] & 0x0F);
     pSinkInfo->bLatencyFieldsPresent = (pu8Data[7] & 0x80) >> 7;
     pSinkInfo->bILatencyFieldsPresent = (pu8Data[7] & 0x40) >> 6;
     pSinkInfo->bHdmiVideoPresent = (pu8Data[7] & 0x20) >> 5;
 
-    if (u8Len == 8)
+    if (u8Len < 10)
     {
         DBG_INFO(968, "len:%d\n", u8Len);
         return MI_SUCCESS;
@@ -861,6 +873,10 @@ static inline MI_S32 _MI_HDMI_ParseVendorSpecDataBlock(MI_U8 *pu8Data, MI_U8 u8L
 
 static inline MI_S32 _MI_HDMI_ParseSpeakerDataBlock(MI_U8 *pu8Data, MI_U8 u8Len, MI_HDMI_SinkInfo_t *pSinkInfo)
 {
+    if (u8Len < 2)
+    {
+        return MI_SUCCESS;
+    }
     DBG_INFO(982, "Speaker Data[0]:0x%x Data[0]:0x%x\n", pu8Data[0], pu8Data[1]);
     if ((pu8Data[0] != 0) || (pu8Data[1] != 0))
     {
@@ -872,6 +888,10 @@ static inline MI_S32 _MI_HDMI_ParseSpeakerDataBlock(MI_U8 *pu8Data, MI_U8 u8Len,
 
 static inline MI_S32 _MI_HDMI_ParseExtDataBlock(MI_U8 *pu8Data, MI_U8 u8Len, MI_HDMI_SinkInfo_t *pSinkInfo)
 {
+    if (u8Len < 2)
+    {
+        return MI_SUCCESS;
+    }
     switch (pu8Data[0])
     {
         case 0x00:
@@ -960,42 +980,34 @@ static inline MI_S32 _MI_HDMI_ParseEdidBlock1(MI_U8 *pu8Data, MI_HDMI_SinkInfo_t
     DBG_INFO(1098, "Start Parse EDID Block1\n");
     if (pu8Data[128] != 0x02)
     {
-        DBG_ERR(1101, "Extern block version err!\n");
-        return MI_ERR_HDMI_EDID_DATA_ERR;
-    }
-
-    if (pu8Data[129] < 3)
-    {
-        DBG_ERR(1106, "Extern block version err!\n");
-        return MI_ERR_HDMI_EDID_DATA_ERR;
+        DBG_INFO(1101, "Extern block is not CEA-861\n");
+        return MI_SUCCESS;
     }
 
     u8DtdOffset = pu8Data[130];
-    if (u8DtdOffset == 0)
+    if (u8DtdOffset < 4 || u8DtdOffset > 127)
     {
-        DBG_ERR(1112, "No detailed timing data!\n");
-        return MI_ERR_HDMI_EDID_DATA_ERR;
-    }
-
-    _MI_HDMI_ParseYcbcrSupport(&pu8Data[131], pstSinkInfo);
-    if (u8DtdOffset <= 4)
-    {
-        DBG_ERR(1119, "No reserved provided! len:%d\n", u8DtdOffset);
-        return MI_ERR_HDMI_EDID_DATA_ERR;
-    }
-
-    if (u8DtdOffset > 127)
-    {
+        DBG_INFO(1112, "No data blocks, no detailed timing data\n");
         u8DtdOffset = 127;
+    }
+    if (pu8Data[129] >= 2)
+    {
+        _MI_HDMI_ParseYcbcrSupport(&pu8Data[131], pstSinkInfo);
     }
 
     u8Offset = 128 + 4;
     u8Length = 128 + u8DtdOffset;
 
-    while (u8Offset < u8Length)
+    /* data blocks came with version 3; without an offset there are none */
+    while (pu8Data[129] >= 3 && pu8Data[130] >= 4 && u8Offset < u8Length)
     {
         u8Tmp = pu8Data[u8Offset];
         u8Len = u8Tmp & 0x1F;
+        if (u8Offset + u8Len >= u8Length)
+        {
+            DBG_ERR(1128, "Data block at %d runs out of its area\n", u8Offset);
+            break;
+        }
         DBG_INFO(1129, "TAG:0x%x\n", u8Tmp);
         switch (u8Tmp >> 5)
         {
@@ -1050,6 +1062,10 @@ static inline MI_S32 _MI_HDMI_ScreenSupportTimming(MI_HDMI_SinkInfo_t *pstSinkIn
         else if (pstSinkInfo->abVideoFmtSupported[s32Index])
         {
             stTiming.eTiming = s32Index;
+        }
+        else
+        {
+            continue;
         }
 
         s32Ret = MI_SYSCALL(MI_HDMI_IS_SUPPORT_TIMING, &stTiming);
@@ -1116,7 +1132,7 @@ MI_S32 MI_HDMI_Init(MI_HDMI_InitParam_t *pstInitParam)
                 pthread_attr_init(&attr);
                 pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
                 _bThreadRunning = TRUE;
-                pthread_create(&_hdmi_tid, &attr, mi_hdmi_process, NULL);
+                pthread_create(&_hdmi_tid, &attr, mi_hdmi_process, (void *)++_u32ThreadId);
                 pthread_attr_destroy(&attr);
             }
         }
@@ -1158,6 +1174,11 @@ MI_S32 MI_HDMI_SetAttr(MI_HDMI_DeviceId_e eHdmi, MI_HDMI_Attr_t *pstAttr)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_HDMI_SetAttr_t stSetAttr;
+
+    if (pstAttr == NULL)
+    {
+        return MI_ERR_HDMI_INVALID_PARAM;
+    }
 
     stSetAttr.eHdmi = eHdmi;
     memcpy(&stSetAttr.stAttr, pstAttr, sizeof(MI_HDMI_Attr_t));
@@ -1300,6 +1321,11 @@ MI_S32 MI_HDMI_SetInfoFrame(MI_HDMI_DeviceId_e eHdmi, MI_HDMI_InfoFrame_t *pstIn
     MI_S32 s32Ret = MI_SUCCESS;
     MI_HDMI_SetInfoFrame_t stInfoFrame;
 
+    if (pstInfoFrame == NULL)
+    {
+        return MI_ERR_HDMI_INVALID_PARAM;
+    }
+
     stInfoFrame.eHdmi = eHdmi;
     memcpy(&stInfoFrame.stInfoFrame, pstInfoFrame, sizeof(MI_HDMI_InfoFrame_t));
     s32Ret = MI_SYSCALL(MI_HDMI_SET_INFO_FRAME, &stInfoFrame);
@@ -1333,6 +1359,11 @@ MI_S32 MI_HDMI_SetAnalogDrvCurrent(MI_HDMI_DeviceId_e eHdmi, MI_HDMI_AnalogDrvCu
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_HDMI_SetAnalogDrvCurrent_t stSetAnaLogDrvCurInfo;
+
+    if (pstAnalogDrvCurrent == NULL)
+    {
+        return MI_ERR_HDMI_INVALID_PARAM;
+    }
 
     stSetAnaLogDrvCurInfo.eHdmi = eHdmi;
     memcpy(&stSetAnaLogDrvCurInfo.stAnalogDrvCurrent, pstAnalogDrvCurrent, sizeof(MI_HDMI_AnalogDrvCurrent_t));
