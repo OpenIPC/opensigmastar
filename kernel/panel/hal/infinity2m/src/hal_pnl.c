@@ -83,6 +83,36 @@ HalPnlLpllTbl_t LPLLSettingTBL[E_HAL_PNL_SUPPORTED_LPLL_MAX][HAL_PNL_LPLL_REG_NU
       {0x103394, 0x0001},
       {0x103396, 0x0000},
     },
+
+    { //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_10D66TO12D5MHZ    NO.4
+      //Address,Value
+      {0x103380, 0x2301},
+      {0x103382, 0x0420},
+      {0x103384, 0x00F1},
+      {0x103386, 0x0003},
+      {0x103394, 0x0001},
+      {0x103396, 0x0000},
+    },
+
+    { //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_5D33TO10D66MHZ    NO.5
+      //Address,Value
+      {0x103380, 0x2301},
+      {0x103382, 0x0420},
+      {0x103384, 0x00F2},
+      {0x103386, 0x0003},
+      {0x103394, 0x0001},
+      {0x103396, 0x0000},
+    },
+
+    { //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_2D66TO5D33MHZ    NO.6
+      //Address,Value
+      {0x103380, 0x2301},
+      {0x103382, 0x0420},
+      {0x103384, 0x00F3},
+      {0x103386, 0x0003},
+      {0x103394, 0x0001},
+      {0x103396, 0x0000},
+    },
 };
 
 u16 u16LoopGainDsi[E_HAL_PNL_SUPPORTED_LPLL_MAX]=
@@ -91,6 +121,9 @@ u16 u16LoopGainDsi[E_HAL_PNL_SUPPORTED_LPLL_MAX]=
     8,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_50TO100MHZ    NO.1
     4,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_25TO50MHZ    NO.2
     2,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_12D5TO25MHZ    NO.3
+    1,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_10D66TO12D5MHZ    NO.4
+    1,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_5D33TO10D66MHZ    NO.5
+    1,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_2D66TO5D33MHZ    NO.6
 };
 
 
@@ -100,6 +133,9 @@ u16 u16LoopDivDsi[E_HAL_PNL_SUPPORTED_LPLL_MAX]=
     1,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_50TO100MHZ    NO.1
     1,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_25TO50MHZ    NO.2
     1,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_12D5TO25MHZ    NO.3
+    1,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_10D66TO12D5MHZ    NO.4
+    1,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_5D33TO10D66MHZ    NO.5
+    1,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_2D66TO5D33MHZ    NO.6
 };
 
 
@@ -109,6 +145,9 @@ u16 u16LoopGain[E_HAL_PNL_SUPPORTED_LPLL_MAX]=
     8,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_50TO100MHZ    NO.1
     4,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_25TO50MHZ    NO.2
     2,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_12D5TO25MHZ    NO.3
+    16,          //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_10D66TO12D5MHZ    NO.4
+    16,          //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_5D33TO10D66MHZ    NO.5
+    16,          //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_2D66TO5D33MHZ    NO.6
 };
 
 u16 u16LoopDiv[E_HAL_PNL_SUPPORTED_LPLL_MAX]=
@@ -117,6 +156,9 @@ u16 u16LoopDiv[E_HAL_PNL_SUPPORTED_LPLL_MAX]=
     8,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_50TO100MHZ    NO.1
     8,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_25TO50MHZ    NO.2
     8,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_12D5TO25MHZ    NO.3
+    75,          //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_10D66TO12D5MHZ    NO.4
+    150,         //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_5D33TO10D66MHZ    NO.5
+    300,         //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_2D66TO5D33MHZ    NO.6
 };
 
 //-------------------------------------------------------------------------------------------------
@@ -193,15 +235,22 @@ bool HalPnlGetLpllIdx(u32 u32Dclk, u16 *pu16Idx, bool bDsi)
     }
     else
     {
-        if( IS_DATA_LANE_LESS_9M(u32Dclk) )
-        {
-            *pu16Idx = E_HAL_PNL_SUPPORTED_LPLL_MAX;
-            bRet = 0;
-        }
-        else if( IS_DATA_LANE_BPS_9M_TO_9_5M(u32Dclk) )
+        if( IS_DATA_LANE_BPS_9M_TO_9_5M(u32Dclk) )
         {
             *pu16Idx = E_HAL_PNL_SUPPORTED_LPLL_MAX;
             bRet = 1;
+        }
+        else if( IS_DATA_LANE_BPS_2_66M_TO_5_33M(u32Dclk) )
+        {
+            *pu16Idx = E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_2D66TO5D33MHZ;
+        }
+        else if( IS_DATA_LANE_BPS_5_33M_TO_10_66M(u32Dclk) )
+        {
+            *pu16Idx = E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_5D33TO10D66MHZ;
+        }
+        else if( IS_DATA_LANE_BPS_10_66M_TO_12_5M(u32Dclk) )
+        {
+            *pu16Idx = E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_10D66TO12D5MHZ;
         }
         else if( IS_DATA_LANE_BPS_12_5M_TO_25M(u32Dclk) )
         {

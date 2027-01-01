@@ -210,6 +210,11 @@ void __HalPnlIfSetLpllConfig(DrvPnlCtxConfig_t *pPnlCtx, bool bLpMode)
                 u32Dividen = ((u32)432 * (u32)524288 * (u32)pstHwLpllCfg->u16LoopGain) / (u32)pstHwLpllCfg->u16LoopDiv;
                 u32Divisor = pstHwLpllCfg->u32Dclk / 1000000;
                 u32LplLSet= u32Dividen / u32Divisor;
+                if(u16LpllIdx >= E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_10D66TO12D5MHZ)
+                {
+                    // whole MHz are too coarse for the low clocks
+                    u32LplLSet = u32Dividen / (pstHwLpllCfg->u32Dclk / 10000) * 100;
+                }
 
                 PNL_DBG(PNL_DBG_LEVEL_HAL, "[HALPNL]%s %d:: Idx:%d, LoopGain:%d, LoopDiv:%d, fps=%ld, dclk=%ld, Divden:0x%lx, Divisor:0x%lx, LpllSe:0x%lx\n",
                     __FUNCTION__, __LINE__, u16LpllIdx,
