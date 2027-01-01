@@ -122,5 +122,8 @@ Not taken:
 
 Checked in the emulated machine against the module of 2020-03: 12 crop windows give the same pictures, and widths 1072, 1136, 1264
 and 1808 and a stretch from 1072 work where the old module drops the frame; 17 channels at a time; refresh after 3 s of pause, with other
-channels running and while bound; 1280x720 to 64x36 in several steps. SigmaStar's own module of 2022 does not run with this
+channels running and while bound; 1280x720 to 64x36 in several steps. In the older `divp` test the pictures
+after the cropped one differ from those of 2020-03: there the emulated block keeps the crop, because open_mhal.ko clears
+only one of its two enable bits; here the software crop needs no hardware crop, and they equal the uncropped picture byte for
+byte. SigmaStar's own module of 2022 does not run with this
 mi_sys; its behaviour is from its machine code. No board has run this.

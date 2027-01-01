@@ -2600,4 +2600,3 @@ MI_S32 MI_AI_GetMute(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_BOOL *pbMute)
     return s32Ret;
 }
 EXPORT_SYMBOL(MI_AI_GetMute);
-
