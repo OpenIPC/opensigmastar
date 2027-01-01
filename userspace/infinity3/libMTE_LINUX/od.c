@@ -57,7 +57,7 @@ struct od
     U32 frames;
     U32 accumulated;
     U8 learn;
-    S8 counter;
+    int counter;
 
     U8 tamper_share;
     U8 tamper_cells;
@@ -234,6 +234,9 @@ MI_RET MI_OD_SetAttr(OD_HANDLE odHandle, S32 thd_tamper, S32 tamper_blk_thd, S32
 
     if (!od)
         return MI_OD_RET_INVALID_HANDLE;
+    /* The period is kept in 16 bits; with 0 nothing is ever learned. */
+    if (M <= 0 || M > 0xffff)
+        return MI_OD_RET_INVALID_PARAMETER;
     cells = od->columns * od->rows;
     od->tamper_share = (U8)thd_tamper > SHARE_MAX ? SHARE_MAX : thd_tamper;
     od->tamper_cells = (U8)tamper_blk_thd > cells ? cells : tamper_blk_thd;
@@ -509,7 +512,6 @@ static int count_covered(struct od *od)
     return covered;
 }
 
-/* The counter has 7 bits: with a duration above 127 there is never an alarm. */
 static int judge(struct od *od, int covered)
 {
     int alarm;
