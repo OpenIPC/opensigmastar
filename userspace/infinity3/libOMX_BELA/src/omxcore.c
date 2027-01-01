@@ -997,10 +997,12 @@ OSCL_EXPORT_REF OMX_ERRORTYPE OMX_GetHandle(OMX_HANDLETYPE* pHandle,
 
   err = templateList[componentPosition]->constructor(openmaxStandComp, cComponentName);
   if (err != OMX_ErrorNone) {
-    if (err == OMX_ErrorInsufficientResources)
+    /* without private data the constructor has freed everything itself */
+    if (err == OMX_ErrorInsufficientResources && openmaxStandComp->pComponentPrivate)
       return OMX_ErrorInsufficientResources;
     DEBUG(BELA_MESSAGES | DEB_LEV_ERR, "Error during component construction <%x> for comp name <%s>\n", err, cComponentName);
-    openmaxStandComp->ComponentDeInit(openmaxStandComp);
+    if (openmaxStandComp->pComponentPrivate)
+      openmaxStandComp->ComponentDeInit(openmaxStandComp);
     OMX_Procfs_ClearOmxComp(openmaxStandComp);
     _OMX_Free(openmaxStandComp);
     return err;

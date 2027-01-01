@@ -177,8 +177,9 @@ OMX_ERRORTYPE omx_jpegenc_component_image_Constructor(OMX_COMPONENTTYPE *pOmxSta
     eError = omx_jpegenc_component_Constructor(pOmxStandComp, cComponentName);
     if (eError != OMX_ErrorNone)
     {
-        goto EXIT_FAIL;
+        return eError; /* it has freed everything */
     }
+    g_ComponentInstance++; /* the destructor lowers it, after a failure too */
     DEBUG(IJPE_MESSAGES | DEB_LEV_SIMPLE_SEQ, "In %s constructor of JPEG encoder component is called\n", __func__);
 
     memcpy(pCompPriv->pbyQTable[0], g_ImageQTableLuma, sizeof(g_ImageQTableLuma));
@@ -248,7 +249,6 @@ OMX_ERRORTYPE omx_jpegenc_component_image_Constructor(OMX_COMPONENTTYPE *pOmxSta
     pOmxStandComp->ComponentRoleEnum = omx_jpegenc_component_image_ComponentRoleEnum;
 
     pCompPriv->pProcfsData = OMX_Procfs_Init(pOmxStandComp, sizeof(JPE_PROCFS_MMAP), omx_jpegenc_component_image_ProcfsCreateAttr);
-    g_ComponentInstance++;
 
     DEBUG(IJPE_MESSAGES | DEB_LEV_FUNCTION_NAME, "Out %s for component %p\n", __func__, pOmxStandComp);
     return OMX_ErrorNone;
@@ -270,9 +270,13 @@ OMX_ERRORTYPE omx_jpegenc_component_image_Destructor(OMX_COMPONENTTYPE *pOmxStan
     {
         for (i = 0; i < pCompPriv->sPortTypesParam[OMX_PortDomainImage].nPorts; i++)
         {
-            if (pCompPriv->ports[i])
+            if (pCompPriv->ports[i] && pCompPriv->ports[i]->PortDestructor)
             {
                 pCompPriv->ports[i]->PortDestructor(pCompPriv->ports[i]);
+            }
+            else
+            {
+                free(pCompPriv->ports[i]);
             }
         }
         free(pCompPriv->ports);
@@ -528,6 +532,11 @@ OMX_ERRORTYPE omx_jpegenc_component_image_SetParameter(OMX_HANDLETYPE hComponent
         if (portIndex != 1)
         {
             err = OMX_ErrorBadPortIndex;
+            break;
+        }
+        if (pQualityParam->nQuality < 1 || pQualityParam->nQuality > 100)
+        {
+            err = OMX_ErrorBadParameter;
             break;
         }
         pPrivateComp->nQFactor = omx_jpegenc_component_utility_Quality2Scaling(pQualityParam->nQuality);

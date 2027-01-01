@@ -297,6 +297,7 @@ OMX_ERRORTYPE omx_vhe_component_Constructor(OMX_COMPONENTTYPE *openmaxStandComp,
         openmaxStandComp->pComponentPrivate = pCompPriv;
     }
     pCompPriv->ports = NULL;
+    pCompPriv->vhefd = -1;
     pCompPriv->nCompId = noVHEInstance;
     pCompPriv->nFixMemId = noVHEMemId;
 
@@ -305,6 +306,7 @@ OMX_ERRORTYPE omx_vhe_component_Constructor(OMX_COMPONENTTYPE *openmaxStandComp,
     {
         return eError;
     }
+    noVHEInstance++; /* the destructor lowers it, after a failure too */
 
     pCompPriv->sPortTypesParam[OMX_PortDomainVideo].nStartPortNumber = 0;
     pCompPriv->sPortTypesParam[OMX_PortDomainVideo].nPorts = 2;
@@ -551,7 +553,6 @@ OMX_ERRORTYPE omx_vhe_component_Constructor(OMX_COMPONENTTYPE *openmaxStandComp,
     pCompPriv->vhefd = open(VHE_DEVICE, O_RDWR);
     if (pCompPriv->vhefd < 0)
     {
-        pCompPriv->vhefd = 0;
         eError = OMX_ErrorInsufficientResources;
         goto EXIT_FAIL;
     }
@@ -573,10 +574,8 @@ OMX_ERRORTYPE omx_vhe_component_Constructor(OMX_COMPONENTTYPE *openmaxStandComp,
     {
         noVHEMemId %= 1000;
     }
-    noVHEInstance++;
     if (noVHEInstance > MAX_COMPONENT_VHE)
     {
-        noVHEInstance--;
         eError = OMX_ErrorInsufficientResources;
         goto EXIT_FAIL;
     }
@@ -586,6 +585,8 @@ OMX_ERRORTYPE omx_vhe_component_Constructor(OMX_COMPONENTTYPE *openmaxStandComp,
 
 EXIT_FAIL:
     omx_vhe_component_Destructor(openmaxStandComp);
+    free(openmaxStandComp->pComponentPrivate);
+    openmaxStandComp->pComponentPrivate = NULL;
     DEBUG(VVHE_MESSAGES | DEB_LEV_FUNCTION_NAME, "[-] %s\n", __func__);
     return eError;
 }
@@ -596,31 +597,41 @@ OMX_ERRORTYPE omx_vhe_component_Destructor(OMX_COMPONENTTYPE *openmaxStandComp)
     omx_vhe_component_PrivateType *pCompPriv = openmaxStandComp->pComponentPrivate;
 
     DEBUG(VVHE_MESSAGES | DEB_LEV_FUNCTION_NAME, "[+] %s\n", __func__);
-    DEBUG(VVHE_MESSAGES | DEFAULT_MESSAGES, "VHE encoder Resolution: <%ldx%ld> \n",
-          pCompPriv->ports[0]->sPortParam.format.video.nFrameWidth, pCompPriv->ports[0]->sPortParam.format.video.nFrameHeight);
+    if (pCompPriv->ports && pCompPriv->ports[0])
+    {
+        DEBUG(VVHE_MESSAGES | DEFAULT_MESSAGES, "VHE encoder Resolution: <%ldx%ld> \n",
+              pCompPriv->ports[0]->sPortParam.format.video.nFrameWidth, pCompPriv->ports[0]->sPortParam.format.video.nFrameHeight);
+    }
     DEBUG(VVHE_MESSAGES | DEFAULT_MESSAGES, "MAX: <%ld> MIN: <%ld> AVG <%ld> FrameCounts <%ld>\n",
           pCompPriv->uMAX_FrameEncode_Duration, pCompPriv->uMIN_FrameEncode_Duration, pCompPriv->uAVG_FrameEncode_Duration, pCompPriv->uFrameCount);
 
-    close(pCompPriv->vhefd);
-    pthread_mutex_lock(&gSubStreamLock);
-    for (i = 1; i < SubEncoderCount; i++)
+    if (pCompPriv->vhefd >= 0)
     {
-        if (gSubEncoderInstancePool[i] == pCompPriv->vhefd)
+        close(pCompPriv->vhefd);
+        pthread_mutex_lock(&gSubStreamLock);
+        for (i = 1; i < SubEncoderCount; i++)
         {
-            DEBUG(VVHE_MESSAGES | DEB_LEV_ERR, "@%d remove pCompPriv->vhefd = %d from <%d>\n", __LINE__, pCompPriv->vhefd, i);
-            gSubEncoderInstancePool[i] = 0;
-            break;
+            if (gSubEncoderInstancePool[i] == pCompPriv->vhefd)
+            {
+                DEBUG(VVHE_MESSAGES | DEB_LEV_ERR, "@%d remove pCompPriv->vhefd = %d from <%d>\n", __LINE__, pCompPriv->vhefd, i);
+                gSubEncoderInstancePool[i] = 0;
+                break;
+            }
         }
+        pthread_mutex_unlock(&gSubStreamLock);
     }
-    pthread_mutex_unlock(&gSubStreamLock);
 
     if (pCompPriv->ports)
     {
         for (i = 0; i < pCompPriv->sPortTypesParam[OMX_PortDomainVideo].nPorts; i++)
         {
-            if (pCompPriv->ports[i])
+            if (pCompPriv->ports[i] && pCompPriv->ports[i]->PortDestructor)
             {
                 pCompPriv->ports[i]->PortDestructor(pCompPriv->ports[i]);
+            }
+            else
+            {
+                free(pCompPriv->ports[i]);
             }
         }
         free(pCompPriv->ports);

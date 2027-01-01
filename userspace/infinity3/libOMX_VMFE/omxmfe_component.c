@@ -286,6 +286,7 @@ OMX_ERRORTYPE OMXMFE_Component_Constructor(OMX_COMPONENTTYPE *openmaxStandComp, 
         openmaxStandComp->pComponentPrivate = pCompPriv;
     }
     pCompPriv->ports = NULL;
+    pCompPriv->mfefd = -1;
     pCompPriv->nCompId = noVMFEInstance;
     pCompPriv->nFixMemId = noVMFEMemId;
 
@@ -294,6 +295,7 @@ OMX_ERRORTYPE OMXMFE_Component_Constructor(OMX_COMPONENTTYPE *openmaxStandComp, 
     {
         return eError;
     }
+    noVMFEInstance++; /* the destructor lowers it, after a failure too */
 
     pCompPriv->sPortTypesParam[OMX_PortDomainVideo].nStartPortNumber = 0;
     pCompPriv->sPortTypesParam[OMX_PortDomainVideo].nPorts = 2;
@@ -531,7 +533,6 @@ OMX_ERRORTYPE OMXMFE_Component_Constructor(OMX_COMPONENTTYPE *openmaxStandComp, 
     pCompPriv->mfefd = open(MFE_DEVICE, O_RDWR);
     if (pCompPriv->mfefd < 0)
     {
-        pCompPriv->mfefd = 0;
         eError = OMX_ErrorInsufficientResources;
         goto EXIT_FAIL;
     }
@@ -553,10 +554,8 @@ OMX_ERRORTYPE OMXMFE_Component_Constructor(OMX_COMPONENTTYPE *openmaxStandComp, 
     {
         noVMFEMemId %= 1000;
     }
-    noVMFEInstance++;
     if (noVMFEInstance > MAX_COMPONENT_MFE)
     {
-        noVMFEInstance--;
         eError = OMX_ErrorInsufficientResources;
         goto EXIT_FAIL;
     }
@@ -566,6 +565,8 @@ OMX_ERRORTYPE OMXMFE_Component_Constructor(OMX_COMPONENTTYPE *openmaxStandComp, 
 
 EXIT_FAIL:
     OMXMFE_Component_Destructor(openmaxStandComp);
+    free(openmaxStandComp->pComponentPrivate);
+    openmaxStandComp->pComponentPrivate = NULL;
     DEBUG(VMFE_MESSAGES | DEB_LEV_FUNCTION_NAME, "[-] %s\n", __func__);
     return eError;
 }
@@ -576,31 +577,41 @@ OMX_ERRORTYPE OMXMFE_Component_Destructor(OMX_COMPONENTTYPE *openmaxStandComp)
     OMXMFE_Component_Private *pCompPriv = openmaxStandComp->pComponentPrivate;
 
     DEBUG(VMFE_MESSAGES | DEB_LEV_FUNCTION_NAME, "[+] %s\n", __func__);
-    DEBUG(VMFE_MESSAGES | DEFAULT_MESSAGES, "MFE encoder Resolution: <%ldx%ld> \n",
-          pCompPriv->ports[0]->sPortParam.format.video.nFrameWidth, pCompPriv->ports[0]->sPortParam.format.video.nFrameHeight);
+    if (pCompPriv->ports && pCompPriv->ports[0])
+    {
+        DEBUG(VMFE_MESSAGES | DEFAULT_MESSAGES, "MFE encoder Resolution: <%ldx%ld> \n",
+              pCompPriv->ports[0]->sPortParam.format.video.nFrameWidth, pCompPriv->ports[0]->sPortParam.format.video.nFrameHeight);
+    }
     DEBUG(VMFE_MESSAGES | DEFAULT_MESSAGES, "MAX: <%ld> MIN: <%ld> AVG <%ld> FrameCounts <%ld>\n",
           pCompPriv->uMAX_FrameEncode_Duration, pCompPriv->uMIN_FrameEncode_Duration, pCompPriv->uAVG_FrameEncode_Duration, pCompPriv->uFrameCount);
 
-    close(pCompPriv->mfefd);
-    pthread_mutex_lock(&gSubStreamLock);
-    for (i = 1; i < SubEncoderCount; i++)
+    if (pCompPriv->mfefd >= 0)
     {
-        if (gSubEncoderInstancePool[i] == pCompPriv->mfefd)
+        close(pCompPriv->mfefd);
+        pthread_mutex_lock(&gSubStreamLock);
+        for (i = 1; i < SubEncoderCount; i++)
         {
-            DEBUG(VMFE_MESSAGES | DEB_LEV_ERR, "remove pCompPriv->mfefd = %d from <%d>\n", pCompPriv->mfefd, i);
-            gSubEncoderInstancePool[i] = 0;
-            break;
+            if (gSubEncoderInstancePool[i] == pCompPriv->mfefd)
+            {
+                DEBUG(VMFE_MESSAGES | DEB_LEV_ERR, "remove pCompPriv->mfefd = %d from <%d>\n", pCompPriv->mfefd, i);
+                gSubEncoderInstancePool[i] = 0;
+                break;
+            }
         }
+        pthread_mutex_unlock(&gSubStreamLock);
     }
-    pthread_mutex_unlock(&gSubStreamLock);
 
     if (pCompPriv->ports)
     {
         for (i = 0; i < pCompPriv->sPortTypesParam[OMX_PortDomainVideo].nPorts; i++)
         {
-            if (pCompPriv->ports[i])
+            if (pCompPriv->ports[i] && pCompPriv->ports[i]->PortDestructor)
             {
                 pCompPriv->ports[i]->PortDestructor(pCompPriv->ports[i]);
+            }
+            else
+            {
+                free(pCompPriv->ports[i]);
             }
         }
         free(pCompPriv->ports);
@@ -1350,8 +1361,11 @@ void OMXMFE_Component_BufferMgmtCallback(OMX_COMPONENTTYPE *openmaxStandComp, OM
         {
             DEBUG(VMFE_MESSAGES | DEB_LEV_ERR, "!!!!pObuf->planes[0].i_used <%d> > = pOutputBuffer->nAllocLen <%ld>\n", vbuff[1].planes[0].i_used, pOutputBuffer->nAllocLen);
         }
-        DEBUG(VMFE_MESSAGES | DEB_LEV_SIMPLE_SEQ, "<%.2x %.2x %.2x %.2x>\n", pOutputBuffer->pBuffer[pOutputBuffer->nFilledLen - 4], pOutputBuffer->pBuffer[pOutputBuffer->nFilledLen - 3],
-            pOutputBuffer->pBuffer[pOutputBuffer->nFilledLen - 2], pOutputBuffer->pBuffer[pOutputBuffer->nFilledLen - 1]);
+        else if (pOutputBuffer->nFilledLen >= 4)
+        {
+            DEBUG(VMFE_MESSAGES | DEB_LEV_SIMPLE_SEQ, "<%.2x %.2x %.2x %.2x>\n", pOutputBuffer->pBuffer[pOutputBuffer->nFilledLen - 4], pOutputBuffer->pBuffer[pOutputBuffer->nFilledLen - 3],
+                pOutputBuffer->pBuffer[pOutputBuffer->nFilledLen - 2], pOutputBuffer->pBuffer[pOutputBuffer->nFilledLen - 1]);
+        }
 
         if (vbuff[1].i_flags & MMFE_FLAGS_IDR)
         {
