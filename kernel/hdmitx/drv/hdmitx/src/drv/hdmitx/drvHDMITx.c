@@ -1347,11 +1347,11 @@ void HDCPTx_Handler(void* pInstance, MS_U32 u32State) //wilson@kano
         			{
                         case HDCP14Tx_SubFSM_AuthFail:
                         {
-                            if (psHDMITXResPri->stHdcpTxInfo.hdmitx_unHDCPRx_Control == E_HDCP_ENCRYPTION)
+                            if (psHDMITXResPri->stHdcpTxInfo.hdmitx_HDCPRxFail_Control == E_RXFail_HDCP_ENCRYPTION)
                             {
                                 MHal_HDMITx_HdcpSetEncrypt(ENABLE); // for HDCP CTS
                             }
-                            else if (psHDMITXResPri->stHdcpTxInfo.hdmitx_unHDCPRx_Control == E_BLUE_SCREEN)
+                            else if (psHDMITXResPri->stHdcpTxInfo.hdmitx_HDCPRxFail_Control == E_RXFail_BLUE_SCREEN)
                             {
                                 _MDrv_HDCPTx_StopRiTimer();
 
@@ -1710,6 +1710,7 @@ void HDCPTx_Handler(void* pInstance, MS_U32 u32State) //wilson@kano
         							MHal_HDMITx_HdcpSetEncrypt(DISABLE);//hal_HDCP14Tx_EnableEncryption(FALSE);
         							psHDMITXResPri->stHdcpTxInfo.hdmitx_HDCPAuth_Status = E_HDMITX_HDCP_SYNC_RI_FAIL;
                                     psHDMITXResPri->stHdcpTxInfo.hdcp14tx_PreSubState = HDCP14Tx_SubFSM_CheckRi;
+                                    DrvHdmitxOsSetEvent(_s32HDMITxEventId, E_HdcpTX_EVENT_RUN);
         						}
         						//gdwPreTime = gdwCurTime;
         					}
@@ -2001,7 +2002,7 @@ void _MDrv_HDMITX_InitEdidField(void* pInstance)
     memset(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.SpeakerAllocDataBlk, 0x00, 32*sizeof(MS_U8));
     memset(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.VESA_DTCDataBlk, 0x00, 32*sizeof(MS_U8));
     memset(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.HdmiVICList, 0x00, 7*sizeof(MS_U8)); //this field has only 3 bits
-    memset(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.SupVidTiming, 0x00, 32*sizeof(MS_U8));
+    memset(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.SupVidTiming, 0x00, sizeof(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.SupVidTiming));
 
     memset(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.HDMI_VSDB, 0x00, 32*sizeof(MS_U8));
     memset(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.HF_VSDB, 0x00, 32*sizeof(MS_U8));
@@ -2333,7 +2334,7 @@ MS_BOOL _MDrv_HDMITx_ParseHdmiVSDB(void* pInstance, MS_U8* pu8BlkData, MS_U8 u8B
                                         DBG_HDMITX(printf("SupVidTiming[%02d].Video3DInfo = 0x%02X\r\n", i, u16_3dStructAll));
                                     #endif
 							    }
-								u8_Hdmi3DLen -= 2;
+								u8_Hdmi3DLen = (u8_Hdmi3DLen > 2) ? (u8_Hdmi3DLen - 2) : 0;
 							}
 
 						}
@@ -2356,7 +2357,7 @@ MS_BOOL _MDrv_HDMITx_ParseHdmiVSDB(void* pInstance, MS_U8* pu8BlkData, MS_U8 u8B
                                         DBG_HDMITX(printf("SupVidTiming[%02d].Video3DInfo = 0x%02X\r\n", i, u16_3dStructAll));
                                     #endif
 								}
-								u8_Hdmi3DLen -= 4;
+								u8_Hdmi3DLen = (u8_Hdmi3DLen > 4) ? (u8_Hdmi3DLen - 4) : 0;
 							}
 						}
 
@@ -3144,7 +3145,7 @@ void MDrv_HDMITx_InitVariable(void* pInstance)
     memset(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.SpeakerAllocDataBlk, 0x00, 32*sizeof(MS_U8));
     memset(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.VESA_DTCDataBlk, 0x00, 32*sizeof(MS_U8));
     memset(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.HdmiVICList, 0x00, 7*sizeof(MS_U8)); //this field has only 3 bits
-    memset(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.SupVidTiming, 0x00, 32*sizeof(MS_U8));
+    memset(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.SupVidTiming, 0x00, sizeof(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.SupVidTiming));
 
     //for 420
     memset(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.YCbCr420VidDataBlk, 0x00, 32*sizeof(MS_U8));
@@ -5014,6 +5015,7 @@ MS_BOOL MDrv_HDMITx_RxBypass_Mode(void* pInstance, MsHDMITX_INPUT_FREQ freq, MS_
         //MDrv_HDMITx_SetTMDSOnOff();
         //MDrv_HDMITx_PLLOnOff();
         psHDMITXResPri->stHDMITxInfo.hdmitx_fsm_prestate = E_HDMITX_FSM_PENDING;
+        psHDMITXResPri->stHDMITxInfo.hdmitx_fsm_state = E_HDMITX_FSM_PENDING;
         psHDMITXResPri->stHDMITxInfo.hdmitx_bypass_flag = bflag;
         if(!bflag)
         {

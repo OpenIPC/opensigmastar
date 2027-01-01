@@ -310,7 +310,7 @@ void MApi_HDMITx_SetHDMITxMode_U2(void* pInstance, HDMITX_OUTPUT_MODE mode)
 
         default:
             printf("[HDMITx]: Error output mode: %d\n", mode);
-        return;
+        break;
     }
 
     #if 0

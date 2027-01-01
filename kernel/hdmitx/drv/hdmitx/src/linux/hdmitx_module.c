@@ -99,7 +99,7 @@ void _DrvHdmixUpdateSWDdcGpio(struct platform_device *pDev)
     u32 u32I2cScl = 0;
     if(CamofPropertyReadU32(pDev->dev.of_node, "i2c_sw", &u32SwI2c))
     {
-        printf(PRINT_RED "%s %d, No hpd_gpio property \n" PRINT_NONE, __FUNCTION__, __LINE__);
+        printf(PRINT_RED "%s %d, No i2c_sw property \n" PRINT_NONE, __FUNCTION__, __LINE__);
         u32SwI2c = 0;
     }
 
@@ -115,8 +115,8 @@ void _DrvHdmixUpdateSWDdcGpio(struct platform_device *pDev)
 
         if(CamofPropertyReadU32(pDev->dev.of_node, "i2c_scl_gpio", &u32I2cScl))
         {
-            printf(PRINT_RED "%s %d, No i2c_sda_gpio property \n" PRINT_NONE, __FUNCTION__, __LINE__);
-            u32I2cSda = 0;
+            printf(PRINT_RED "%s %d, No i2c_scl_gpio property \n" PRINT_NONE, __FUNCTION__, __LINE__);
+            u32I2cScl = 0;
         }
 
         DrvHdmitxOsSetSwI2cPin(u32I2cSda, u32I2cScl);
