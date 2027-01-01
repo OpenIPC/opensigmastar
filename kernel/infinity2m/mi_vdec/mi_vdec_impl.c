@@ -311,6 +311,23 @@ static Uint32 CalcScaleDown(Uint32 origin, Uint32 scaledValue)
     return retVal;
 }
 
+/* the scaler makes a picture up to 8 times smaller, never larger; a stream may change its size at any time */
+static MI_U32 _MI_VDEC_IMPL_ScaledSize(MI_VDEC_ChnRes_t *pstChnRes, MI_U32 u32Want, MI_U32 u32Pic)
+{
+    /* DEC_SET_SCALER_INFO wants a multiple of 8, the size that goes with a picture one of 2 */
+    MI_U32 u32Min = max_t(MI_U32, VPU_CEIL(u32Pic / 8, pstChnRes->stVpuChnInfo.bCustomDisableFlag ? 8 : 2), VDEC_SCALE_MIN_SIZE);
+    MI_U32 u32Size = clamp_t(MI_U32, u32Want, u32Min, max(u32Pic, u32Min));
+
+    if (u32Size != u32Want) {
+        static unsigned long caller_jiffies = 0;
+
+        if (printk_timed_ratelimit(&caller_jiffies, 1000))
+            DBG_WRN(5191, "Chn %d cannot scale %d to %d, makes it %d.\n", pstChnRes->u32ChnId, u32Pic, u32Want, u32Size);
+    }
+
+    return u32Size;
+}
+
 static void _MI_VDEC_IMPL_UnVmap(MI_VDEC_MemBufInfo_t *pstMemInfo)
 {
     if (pstMemInfo->pVirAddr) {
@@ -1642,8 +1659,8 @@ static MI_BOOL _MI_VDEC_IMPL_CheckDecodeHeaderDone(MI_VDEC_DevRes_t *pstDevRes, 
             ScalerInfo sclInfo = {0};
 
             sclInfo.enScaler = pstChnRes->stOutputPortMode.bScaleEnable;
-            sclInfo.scaleWidth = pstChnRes->stOutputPortMode.u16Width;
-            sclInfo.scaleHeight = pstChnRes->stOutputPortMode.u16Height;
+            sclInfo.scaleWidth = _MI_VDEC_IMPL_ScaledSize(pstChnRes, pstChnRes->stOutputPortMode.u16Width, initialInfo->picWidth);
+            sclInfo.scaleHeight = _MI_VDEC_IMPL_ScaledSize(pstChnRes, pstChnRes->stOutputPortMode.u16Height, initialInfo->picHeight);
             if (VPU_DecGiveCommand(pstChnRes->stVpuChnInfo.stHandle, DEC_SET_SCALER_INFO, &sclInfo) != RETCODE_SUCCESS) {
                 DBG_ERR(2377, "Failed to VPU_DecGiveCommand(DEC_SET_SCALER_INFO)\n");
                 return FALSE;
@@ -2770,27 +2787,12 @@ static MI_S32 _MI_VDEC_OnPollingAsyncOutputTaskConfig(MHAL_CMDQ_CmdqInterface_t 
             }
 
             if (u8PortIdx == 0 && pstChnRes->stOutputPortMode.bScaleEnable) {
-                if (pstChnRes->stOutputPortMode.u16Width > pstChnRes->stVpuChnInfo.initialInfo.picWidth
-                    || pstChnRes->stOutputPortMode.u16Height > pstChnRes->stVpuChnInfo.initialInfo.picHeight) {
-                    static unsigned long caller_jiffies = 0;
-
-                    if (printk_timed_ratelimit(&caller_jiffies, 100))
-                        DBG_ERR(5191, "Chn %d not support scaling up, input scale W/H(%d,%d), src stream W/H(%d,%d).\n", u32CurChnIdx,
-                                pstChnRes->stOutputPortMode.u16Width, pstChnRes->stOutputPortMode.u16Height,
-                                pstChnRes->stVpuChnInfo.initialInfo.picWidth, pstChnRes->stVpuChnInfo.initialInfo.picHeight);
-                    VDEC_BUG_ON(5196, 1);
-                }
-
-                if (pstChnRes->stOutputPortMode.u16Width < pstChnRes->stVpuChnInfo.initialInfo.picWidth >> 3
-                    || pstChnRes->stOutputPortMode.u16Height < pstChnRes->stVpuChnInfo.initialInfo.picHeight >> 3) {
-                    static unsigned long caller_jiffies = 0;
-
-                    if (printk_timed_ratelimit(&caller_jiffies, 100))
-                        DBG_ERR(5207, "Chn %d scaling out of range, not smaller than[%d, %d].\n", u32CurChnIdx,
-                                pstChnRes->stVpuChnInfo.initialInfo.picWidth >> 3, pstChnRes->stVpuChnInfo.initialInfo.picHeight >> 3);
-                } else if (!pstChnRes->stVpuChnInfo.bCustomDisableFlag) {
-                    pstOutBufConfig->astOutputPortPerfBufConfig[u8PortIdx].stFrameCfg.u16Width = pstChnRes->stOutputPortMode.u16Width;
-                    pstOutBufConfig->astOutputPortPerfBufConfig[u8PortIdx].stFrameCfg.u16Height = pstChnRes->stOutputPortMode.u16Height;
+                /* without the core's scaler a whole picture would go into the smaller buffer */
+                if (!pstChnRes->stVpuChnInfo.bCustomDisableFlag && pstChnRes->stVpuChnInfo.stHandle->CodecInfo->decInfo.scalerEnable) {
+                    pstOutBufConfig->astOutputPortPerfBufConfig[u8PortIdx].stFrameCfg.u16Width =
+                        _MI_VDEC_IMPL_ScaledSize(pstChnRes, pstChnRes->stOutputPortMode.u16Width, pstChnRes->stVpuChnInfo.initialInfo.picWidth);
+                    pstOutBufConfig->astOutputPortPerfBufConfig[u8PortIdx].stFrameCfg.u16Height =
+                        _MI_VDEC_IMPL_ScaledSize(pstChnRes, pstChnRes->stOutputPortMode.u16Height, pstChnRes->stVpuChnInfo.initialInfo.picHeight);
                     pstOutBufConfig->astOutputPortPerfBufConfig[u8PortIdx].stFrameCfg.stFrameBufExtraConf.u16BufHAlignment = 16;
                     pstOutBufConfig->astOutputPortPerfBufConfig[u8PortIdx].stFrameCfg.stFrameBufExtraConf.u16BufVAlignment = 16;
                 }
