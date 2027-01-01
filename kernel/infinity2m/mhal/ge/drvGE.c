@@ -246,6 +246,8 @@ GE_Result MDrv_GE_PowerOff(GE_Context *pGECtx);
 GE_Result MDrv_GE_GetFmtCaps(GE_Context *pGECtx, GE_BufFmt fmt, GE_BufType type, GE_FmtCaps *caps);
 GE_Result MDrv_GE_SetAlpha_ARGB1555(GE_Context *pGECtx, MS_U8 coef);
 GE_Result MDrv_GE_GetAlpha_ARGB1555(GE_Context *pGECtx, MS_U8 *coef);
+GE_Result MDrv_GE_SetAlphaThr_ARGB1555(GE_Context *pGECtx, MS_U8 coef);
+GE_Result MDrv_GE_GetAlphaThr_ARGB1555(GE_Context *pGECtx, MS_U8 *coef);
 GE_Result MDrv_GE_SetTAGID(GE_Context *pGECtx, MS_U16 u16tag);
 GE_Result MDrv_GE_GetTAGID(GE_Context *pGECtx, MS_U16 *u16tag);
 GE_Result MDrv_GE_WaitTAGID(GE_Context *pGECtx, MS_U16 tagID);
@@ -2742,6 +2744,33 @@ GE_Result MDrv_GE_GetAlpha_ARGB1555(GE_Context *pGECtx, MS_U8 *coef)
 
     u16tmp = GE_ReadReg(&pGECtxLocal->halLocalCtx, REG_GE_BLEND);
     *coef = (u16tmp >> 8);
+
+    return E_GE_OK;
+}
+
+GE_Result MDrv_GE_SetAlphaThr_ARGB1555(GE_Context *pGECtx, MS_U8 coef)
+{
+    MS_U16 u16tmp;
+    GE_CTX_LOCAL *pGECtxLocal = (GE_CTX_LOCAL *)pGECtx;
+
+    u16tmp = GE_ReadReg(&pGECtxLocal->halLocalCtx, REG_GE_ALPHA);
+    u16tmp &= 0xFF00;
+    u16tmp |= coef;
+    GE_WriteReg(&pGECtxLocal->halLocalCtx, REG_GE_ALPHA, u16tmp);
+
+    return E_GE_OK;
+}
+
+GE_Result MDrv_GE_GetAlphaThr_ARGB1555(GE_Context *pGECtx, MS_U8 *coef)
+{
+    GE_CTX_LOCAL *pGECtxLocal = (GE_CTX_LOCAL *)pGECtx;
+
+    if (coef == NULL)
+    {
+        return E_GE_FAIL_PARAM;
+    }
+
+    *coef = GE_ReadReg(&pGECtxLocal->halLocalCtx, REG_GE_ALPHA) & 0xFF;
 
     return E_GE_OK;
 }

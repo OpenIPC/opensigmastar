@@ -542,6 +542,10 @@ GE_Result MDrv_GE_SetAlpha_ARGB1555(GE_Context *pGECtx, MS_U8 coef);
 
 GE_Result MDrv_GE_GetAlpha_ARGB1555(GE_Context *pGECtx, MS_U8 *coef);
 
+GE_Result MDrv_GE_SetAlphaThr_ARGB1555(GE_Context *pGECtx, MS_U8 coef);
+
+GE_Result MDrv_GE_GetAlphaThr_ARGB1555(GE_Context *pGECtx, MS_U8 *coef);
+
 GE_Result MDrv_GE_SetTAGID(GE_Context *pGECtx, MS_U16 u16tag);
 
 GE_Result MDrv_GE_GetTAGID(GE_Context *pGECtx, MS_U16 *u16tag);

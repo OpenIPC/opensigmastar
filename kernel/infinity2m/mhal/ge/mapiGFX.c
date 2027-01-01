@@ -199,7 +199,9 @@ GFX_Result MApi_GFX_DrawOval_U02(void *pInstance, GFX_OvalFillInfo *pOval);
 GFX_Result MApi_GFX_SetDC_CSC_FMT_U02(void *pInstance, GFX_YUV_Rgb2Yuv mode, GFX_YUV_OutRange yuv_out_range, GFX_YUV_InRange uv_in_range, GFX_YUV_422 srcfmt, GFX_YUV_422 dstfmt);
 GFX_Result MApi_GFX_SetStrBltSckType_U02(void *pInstance, GFX_StretchCKType type, GFX_RgbColor *color);
 GFX_Result MApi_GFX_SetAlpha_ARGB1555_U02(void *pInstance, MS_U8 coef);
+GFX_Result MApi_GFX_SetAlphaThr_ARGB1555_U02(void *pInstance, MS_U8 coef);
 GFX_Result MApi_GFX_GetAlpha_ARGB1555_U02(void *pInstance, MS_U8 *coef);
+GFX_Result MApi_GFX_GetAlphaThr_ARGB1555_U02(void *pInstance, MS_U8 *coef);
 static MS_BOOL GFX_SetFireInfo(void *pInstance, GFX_FireInfo *pFireInfo);
 MS_U16 Ioctl_GFX_Init(void *pInstance, void *pArgs);
 MS_U16 Ioctl_GFX_GetCaps(void *pInstance, void *pArgs);
@@ -2383,6 +2385,22 @@ GFX_Result MApi_GFX_GetAlpha_ARGB1555_U02(void *pInstance, MS_U8 *coef)
     return (GFX_Result)MDrv_GE_GetAlpha_ARGB1555(GFX_CTX(psGFXInstPri), coef);
 }
 
+GFX_Result MApi_GFX_SetAlphaThr_ARGB1555_U02(void *pInstance, MS_U8 coef)
+{
+    GFX_INSTANT_PRIVATE *psGFXInstPri = NULL;
+    UtopiaInstanceGetPrivate(pInstance, (void **)&psGFXInstPri);
+
+    return (GFX_Result)MDrv_GE_SetAlphaThr_ARGB1555(GFX_CTX(psGFXInstPri), coef);
+}
+
+GFX_Result MApi_GFX_GetAlphaThr_ARGB1555_U02(void *pInstance, MS_U8 *coef)
+{
+    GFX_INSTANT_PRIVATE *psGFXInstPri = NULL;
+    UtopiaInstanceGetPrivate(pInstance, (void **)&psGFXInstPri);
+
+    return (GFX_Result)MDrv_GE_GetAlphaThr_ARGB1555(GFX_CTX(psGFXInstPri), coef);
+}
+
 static MS_BOOL GFX_SetFireInfo(void *pInstance, GFX_FireInfo *pFireInfo)
 {
     GFX_INSTANT_PRIVATE *psGFXInstPri = NULL;
@@ -3462,6 +3480,18 @@ MS_S32 Ioctl_GFX_MISC(void *pInstance, void *pArgs)
         case E_MISC_GET_ALB_1555:
             pALB1555 = (MS_U8 *)pGFXMISCArg->pGFX_Info;
             MApi_GFX_GetAlpha_ARGB1555_U02(pInstance, pALB1555);
+            u32Ret = GFX_SUCCESS;
+            break;
+
+        case E_MISC_SET_ALBThr_1555:
+            pALB1555 = (MS_U8 *)pGFXMISCArg->pGFX_Info;
+            MApi_GFX_SetAlphaThr_ARGB1555_U02(pInstance, *pALB1555);
+            u32Ret = GFX_SUCCESS;
+            break;
+
+        case E_MISC_GET_ALBThr_1555:
+            pALB1555 = (MS_U8 *)pGFXMISCArg->pGFX_Info;
+            MApi_GFX_GetAlphaThr_ARGB1555_U02(pInstance, pALB1555);
             u32Ret = GFX_SUCCESS;
             break;
 

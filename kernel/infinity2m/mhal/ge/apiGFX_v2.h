@@ -76,6 +76,8 @@ typedef enum
     E_MISC_STR_BLT_SCK_TYPE = 12,
     E_MISC_SET_ALB_1555 = 13,
     E_MISC_GET_ALB_1555 = 14,
+    E_MISC_SET_ALBThr_1555 = 15,
+    E_MISC_GET_ALBThr_1555 = 16,
 } EN_GFX_MISC_MODE;
 
 typedef enum

@@ -106,7 +106,9 @@ GFX_Result MApi_GFX_BitbltByTwoSourceBuffer(PGFX_BufferInfo dstbufInfo, GFX_Draw
 inline GFX_Result MApi_GFX_SetPaletteOpt(GFX_PaletteEntry *pPalArray, MS_U16 u32PalStart, MS_U16 u32PalEnd);
 GFX_Result MApi_GFX_SetDC_CSC_FMT(GFX_YUV_Rgb2Yuv mode, GFX_YUV_OutRange yuv_out_range, GFX_YUV_InRange uv_in_range, GFX_YUV_422 srcfmt, GFX_YUV_422 dstfmt);
 inline GFX_Result MApi_GFX_SetAlpha_ARGB1555(MS_U8 coef);
+inline GFX_Result MApi_GFX_SetAlphaThr_ARGB1555(MS_U8 coef);
 inline GFX_Result MApi_GFX_GetAlpha_ARGB1555(MS_U8 *coef);
+inline GFX_Result MApi_GFX_GetAlphaThr_ARGB1555(MS_U8 *coef);
 inline GFX_Result MApi_GFX_SetTAGID(MS_U16 tagID);
 inline GFX_Result MApi_GFX_GetTAGID(MS_U16 *tagID);
 inline GFX_Result MApi_GFX_WaitForTAGID(MS_U16 tagID);
@@ -1613,6 +1615,48 @@ inline GFX_Result MApi_GFX_GetAlpha_ARGB1555(MS_U8 *coef)
     return eRet;
 }
 EXPORT_SYMBOL(MApi_GFX_GetAlpha_ARGB1555);
+
+inline GFX_Result MApi_GFX_SetAlphaThr_ARGB1555(MS_U8 coef)
+{
+    GFX_Result eRet = GFX_SUCCESS;
+    GFX_MISC_ARGS GFXInfo;
+
+    APIGFX_CHECK_INIT();
+
+    memset(&GFXInfo, 0, sizeof(GFX_MISC_ARGS));
+    GFXInfo.eGFX_MISCType = E_MISC_SET_ALBThr_1555;
+    GFXInfo.pGFX_Info = (void *)&coef;
+    GFXInfo.u32Size = sizeof(MS_U8);
+
+    if (Ioctl_GFX_MISC(pGEInstance, (void *)&GFXInfo) != UTOPIA_STATUS_SUCCESS)
+    {
+        GFX_ERR("%s fail [LINE:%d]\n", __FUNCTION__, __LINE__);
+    }
+
+    return eRet;
+}
+EXPORT_SYMBOL(MApi_GFX_SetAlphaThr_ARGB1555);
+
+inline GFX_Result MApi_GFX_GetAlphaThr_ARGB1555(MS_U8 *coef)
+{
+    GFX_Result eRet = GFX_SUCCESS;
+    GFX_MISC_ARGS GFXInfo;
+
+    APIGFX_CHECK_INIT();
+
+    memset(&GFXInfo, 0, sizeof(GFX_MISC_ARGS));
+    GFXInfo.eGFX_MISCType = E_MISC_GET_ALBThr_1555;
+    GFXInfo.pGFX_Info = (void *)coef;
+    GFXInfo.u32Size = sizeof(MS_U8);
+
+    if (Ioctl_GFX_MISC(pGEInstance, (void *)&GFXInfo) != UTOPIA_STATUS_SUCCESS)
+    {
+        GFX_ERR("%s fail [LINE:%d]\n", __FUNCTION__, __LINE__);
+    }
+
+    return eRet;
+}
+EXPORT_SYMBOL(MApi_GFX_GetAlphaThr_ARGB1555);
 
 inline GFX_Result MApi_GFX_SetTAGID(MS_U16 tagID)
 {
