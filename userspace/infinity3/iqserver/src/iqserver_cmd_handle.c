@@ -17,6 +17,8 @@
 #define VI_CHN 2
 #define CONFIG_BUF_SIZE 32000
 #define API_BUF_SIZE 102400
+/* the longest request is a calibration file of 76 KB */
+#define CMD_LEN_MAX (1024 * 1024)
 
 /* answers to ID_API_COMMON_FILE_ID */
 #define FILE_ID_INFINITY 0x6d65031b
@@ -166,6 +168,11 @@ int GetConfigData(char *CmdBuf, int CmdLen, char *GetBuf, int *GetLen, IQ_RESPON
 	printf("[%s][%s] start \n", __FILE__, __func__);
 	if (CmdBuf == NULL || CmdLen <= 0 || GetBuf == NULL || ResCode == NULL)
 		return -1;
+	if (CmdLen < 2 * (int)sizeof(int)) {
+		printf("[%s][%s] param error cmdlen=%d\n", __FILE__, __func__, CmdLen);
+		*ResCode = IQ_RES_ERROR;
+		return -1;
+	}
 
 	CameraTuningCmd.nCommand = CmdData[1];
 	/* the answer may be longer than the request */
@@ -200,6 +207,11 @@ int SetConfigData(char *CmdBuf, int CmdLen, IQ_RESPONSE_CODE_E *ResCode)
 	printf("[%s][%s] start \n", __FILE__, __func__);
 	if (CmdBuf == NULL || CmdLen <= 0 || ResCode == NULL)
 		return -1;
+	if (CmdLen < 2 * (int)sizeof(int)) {
+		printf("[%s][%s] param error cmdlen=%d\n", __FILE__, __func__, CmdLen);
+		*ResCode = IQ_RES_ERROR;
+		return -1;
+	}
 
 	CameraTuningCmd.nCommand = CmdData[1];
 	CameraTuningCmd.pCmdBuffer = CmdBuf;
@@ -365,8 +377,8 @@ int DownloadFile(char *CmdBuf, int CmdLen, char **GetBuf, int *GetLen, IQ_RESPON
 	printf("\n[%s:%d]\n", __FUNCTION__, 520);
 
 	int ret = -1;
-	U16 apiId = *(U16 *)CmdBuf;
-	U16 paramNum = *(U16 *)(CmdBuf + 2);
+	U16 apiId;
+	U16 paramNum;
 	U32 paramOffset = 0;
 	char *paramArray[IQ_PARAM_MAX] = {0};
 
@@ -375,6 +387,8 @@ int DownloadFile(char *CmdBuf, int CmdLen, char **GetBuf, int *GetLen, IQ_RESPON
 		*ResCode = IQ_RES_ERROR;
 		return -1;
 	}
+	apiId = *(U16 *)CmdBuf;
+	paramNum = *(U16 *)(CmdBuf + 2);
 
 	printf("\napiId=%d\n", apiId);
 	switch (apiId) {
@@ -458,8 +472,8 @@ int UploadFile(char *CmdBuf, int CmdLen, char *GetBuf, int *GetLen, IQ_RESPONSE_
 	printf("\n[%s:%d]\n", __FUNCTION__, 611);
 
 	int ret = -1;
-	U16 apiId = *(U16 *)CmdBuf;
-	U16 paramNum = *(U16 *)(CmdBuf + 2);
+	U16 apiId;
+	U16 paramNum;
 	char *paramArray[IQ_PARAM_MAX] = {0};
 
 	if (GetParams(CmdBuf, CmdLen, paramArray) != 0) {
@@ -467,6 +481,8 @@ int UploadFile(char *CmdBuf, int CmdLen, char *GetBuf, int *GetLen, IQ_RESPONSE_
 		*ResCode = IQ_RES_ERROR;
 		return -1;
 	}
+	apiId = *(U16 *)CmdBuf;
+	paramNum = *(U16 *)(CmdBuf + 2);
 
 	printf("\napiId=%d\n", apiId);
 	switch (apiId) {
@@ -1098,7 +1114,7 @@ int GetApi(char *CmdBuf, int CmdLen, char *GetBuf, int *GetLen, IQ_RESPONSE_CODE
 	case ID_API_PLUGIN_I2C_ACCESS:
 	case ID_API_COMMON_I2C_ACCESS: {
 		U16 apiId = *(U16 *)CmdBuf;
-		U16 paramNum = *(U16 *)(CmdBuf + 2);
+		U16 paramNum;
 		U32 *paramOffset = (U32 *)(CmdBuf + 4);
 		char *paramArray[IQ_PARAM_MAX] = {0};
 		U32 SlaveAddr, AddrWidth, DataWidth, I2CSpeed, Addr;
@@ -1108,6 +1124,7 @@ int GetApi(char *CmdBuf, int CmdLen, char *GetBuf, int *GetLen, IQ_RESPONSE_CODE
 			ret = -1;
 			break;
 		}
+		paramNum = *(U16 *)(CmdBuf + 2);
 		if (NO_PARAM(0, sizeof(U32)) || NO_PARAM(1, sizeof(U32)) || NO_PARAM(2, sizeof(U32)) ||
 			NO_PARAM(3, sizeof(U32)) || NO_PARAM(4, sizeof(U32)) || CmdLen != 4 + paramNum * sizeof(U32) + paramNum * sizeof(U32)) {
 			ret = -1;
@@ -1269,7 +1286,7 @@ int GetApi(char *CmdBuf, int CmdLen, char *GetBuf, int *GetLen, IQ_RESPONSE_CODE
 	}
 	case ID_API_CALIBRATION_CaliData: {
 		U16 apiId = *(U16 *)CmdBuf;
-		U16 paramNum = *(U16 *)(CmdBuf + 2);
+		U16 paramNum;
 		U32 *paramOffset = (U32 *)(CmdBuf + 4);
 		char *paramArray[IQ_PARAM_MAX] = {0};
 		CaliItem cali_item;
@@ -1281,6 +1298,7 @@ int GetApi(char *CmdBuf, int CmdLen, char *GetBuf, int *GetLen, IQ_RESPONSE_CODE
 			ret = -1;
 			break;
 		}
+		paramNum = *(U16 *)(CmdBuf + 2);
 		if (NO_PARAM(0, sizeof(CaliItem)) || CmdLen != 4 + paramNum * sizeof(U32) + sizeof(CaliItem)) {
 			printf("[%s][%s] ID_API_CALIBRATION_20_CaliData error param \n", __FILE__, __func__);
 			ret = -1;
@@ -1308,7 +1326,7 @@ int GetApi(char *CmdBuf, int CmdLen, char *GetBuf, int *GetLen, IQ_RESPONSE_CODE
 	}
 	case ID_API_CALIBRATION_CaliPath: {
 		U16 apiId = *(U16 *)CmdBuf;
-		U16 paramNum = *(U16 *)(CmdBuf + 2);
+		U16 paramNum;
 		U32 *paramOffset = (U32 *)(CmdBuf + 4);
 		char *paramArray[IQ_PARAM_MAX] = {0};
 		CaliDataPath cali_path;
@@ -1319,6 +1337,7 @@ int GetApi(char *CmdBuf, int CmdLen, char *GetBuf, int *GetLen, IQ_RESPONSE_CODE
 			ret = -1;
 			break;
 		}
+		paramNum = *(U16 *)(CmdBuf + 2);
 		if (NO_PARAM(0, sizeof(CaliDataPath)) || CmdLen != 4 + paramNum * sizeof(U32) + sizeof(CaliDataPath)) {
 			printf("[%s][%s] ID_API_CALIBRATION_20_CaliPath error param \n", __FILE__, __func__);
 			ret = -1;
@@ -2596,7 +2615,7 @@ int ParseAndHandleCmd(int Sock, IQ_CMD_HEADER_S CmdHeader)
 	printf("[%s][%s] start \n", __FILE__, __func__);
 	if (Sock <= 0)
 		return -1;
-	if (CmdHeader.CmdLen <= 1) {
+	if (CmdHeader.CmdLen <= 1 || CmdHeader.CmdLen > CMD_LEN_MAX) {
 		SendResponseHeader(Sock, IQ_RES_ERROR, 0);
 		return -1;
 	}
