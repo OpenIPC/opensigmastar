@@ -249,6 +249,7 @@ void thread_cmd_handle(void *arg)
                 {
                     IQSERVER_ERR(273, "Parse Command error ret = 0x%x\n", ret);
                     SendResponseHeader(Sock, E_MI_IQSERVER_RES_ERROR, 0, E_MI_IQSERVER_PROTOCOL_NETWORK);
+                    ReleaseResponseDataArray(&GetBuf);
                     continue;
                 }
 
@@ -259,7 +260,6 @@ void thread_cmd_handle(void *arg)
                     {
                         ret = SendResponseDataArray(Sock, &iqsvr_buff_array, GetBuf.u32ContentSize);
                         IQSERVER_INFO(284, "send data array ret = %d\n", ret);
-                        GetBuf = iqsvr_buff;
                     }
                     else
                     {
@@ -267,6 +267,7 @@ void thread_cmd_handle(void *arg)
                     }
                 }
 
+                ReleaseResponseDataArray(&GetBuf);
                 if (GetBuf.pAddr)
                     memset(GetBuf.pAddr, 0, GetBuf.u32Size);
             }
@@ -462,6 +463,7 @@ void process_uart_cmd(void *arg)
                 {
                     IQSERVER_ERR(492, "Parse Command error ret = 0x%x\n", ret);
                     SendResponseHeader(ttyfd, E_MI_IQSERVER_RES_ERROR, 0, E_MI_IQSERVER_PROTOCOL_UART);
+                    ReleaseResponseDataArray(&GetBuf);
                     continue;
                 }
 
@@ -472,7 +474,6 @@ void process_uart_cmd(void *arg)
                     {
                         ret = SendResponseDataArray(ttyfd, &iqsvr_buff_array, GetBuf.u32ContentSize);
                         IQSERVER_INFO(503, "send data array ret = %d\n", ret);
-                        GetBuf = iqsvr_buff;
                     }
                     else
                     {
@@ -480,6 +481,7 @@ void process_uart_cmd(void *arg)
                     }
                 }
 
+                ReleaseResponseDataArray(&GetBuf);
                 if (GetBuf.pAddr)
                 {
                     memset(GetBuf.pAddr, 0, GetBuf.u32Size);

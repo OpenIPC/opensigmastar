@@ -10,7 +10,7 @@ paths, debug output, cosmetic, dead code) are listed and still open. Status:
 - deferred: real, but the fix needs a design decision (reason given)
 - open: not fixed (severity 4-6)
 
-Totals, all tables: deferred 8, fixed 421, open 390, skipped 31, not a bug 2
+Totals, all tables: deferred 8, fixed 422, open 390, skipped 31, not a bug 2
 
 Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common/`).
 
@@ -1019,6 +1019,7 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 2 | fixed | `userspace/mercury6/libmi_iqserver/iqserver_cali_func.c (also 41, 49)` | `IQSERVER_load_xml_data` returns 0 (success) when open, stat or mmap fails, so `MI_IQSERVER_DownloadFile` memcpys from a NULL `pData` with an uninitialised `data_size` | crash | error path |
 | 2 | fixed | `userspace/mercury6/libmi_iqserver/iqserver_cmd_handle.c (also 2310)` | `MI_IQSERVER_SetApi` trusts `paramNum` and `paramOffset[]` from the network packet: `paramNum > 6` overflows the stack array `paramArray[6]`, and the memcpy (repeated from `paramArray[0]` on every iteration) uses an unchecked offset/length | crash | error path |
 | 2 | fixed | `userspace/mercury6/libmi_iqserver/iqserver_net_fun.c` | `mst_NoBlock_Send` sends without `MSG_NOSIGNAL`: a tuning tool that disconnects during an answer ends the program with SIGPIPE | crash | IQ tool connection |
+| 2 | fixed | `userspace/mercury6/libmi_iqserver/iqserver_api.c`, `iqserver_cmd_handle.c` | when the answer to a picture command is not sent (the tool is gone, no frame came, or a later picture of a series fails), the list of pictures stays in the place of the heap buffer: the server clears memory behind it, calls `free` on a global variable and never returns the frames | crash | IQ tool connection |
 | 3 | fixed | `userspace/mercury6/libmi_iqserver/iqserver_api.c` | `thread_uart_listen_handle` reads exactly 13 bytes into the 13-byte `strStart` and `strcmp`s it, reading past the unterminated buffer, so the "iq uart start" match is unreliable | wrong data | normal use |
 | 3 | fixed | `userspace/mercury6/libmi_iqserver/iqserver_api.c (also 610)` | `thread_listen_handle` (and the UART listener) pass the address of their local `hConnSock`/`ttyFd` to the new thread, which reads it after the listener may have changed it | wrong data | normal use |
 | 5 | open | `userspace/mercury6/libmi_iqserver/iqserver_cmd_handle.c` | `MI_IQSERVER_SetApi` RC-param path ignores the `MI_VENC_SetRcParam` result and returns success | wrong data | error path |
