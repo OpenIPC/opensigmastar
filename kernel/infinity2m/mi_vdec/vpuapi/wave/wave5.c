@@ -423,10 +423,12 @@ RetCode Wave5VpuBuildUpDecParam(CodecInst* instance, DecOpenParam* param)
             pDecInfo->vbWork.size       = (param->bitstreamFormat == STD_SVAC) ? WAVE525DEC_SVAC_WORKBUF_SIZE : WAVE525DEC_WORKBUF_SIZE;
         }
         else if (instance->productId == PRODUCT_ID_521) {
-            pDecInfo->vbWork.size       = WAVE521DEC_WORKBUF_SIZE;
+            pDecInfo->vbWork.size       = bSupportMaxSliceNum ? WAVE5_MAX_SLICE_WORKBUF_SIZE : WAVE521DEC_WORKBUF_SIZE;
         }
         else if (instance->productId == PRODUCT_ID_511) {
             pDecInfo->vbWork.size       = (param->bitstreamFormat == STD_AVC) ? WAVE511DEC_AVC_WORKBUF_SIZE : WAVE511DEC_HEVC_WORKBUF_SIZE;
+            if (bSupportMaxSliceNum)
+                pDecInfo->vbWork.size   = WAVE5_MAX_SLICE_WORKBUF_SIZE;
         }
         pDecInfo->workBufferAllocExt    = FALSE;
         if (vdi_allocate_dma_memory(instance->coreIdx, &pDecInfo->vbWork, "work-buf") < 0) {

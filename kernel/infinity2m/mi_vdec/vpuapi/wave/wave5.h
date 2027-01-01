@@ -30,11 +30,10 @@
 #include "vpuapi.h"
 #include "product.h"
 
-/* common mem = | codebuf(512K) | tempbuf(394K) | taskbuf(808K) | */
+/* common mem = | codebuf(512K) | tempbuf(394K) | taskbuf(808K, or 3232K) | */
 #define WAVE5_TEMPBUF_OFFSET                (512*1024)
 #define WAVE5_TEMPBUF_SIZE                  (394*1024)
 #define WAVE5_TASK_BUF_OFFSET               (WAVE5_TEMPBUF_OFFSET + WAVE5_TEMPBUF_SIZE)
-#define WAVE5_ONE_TASKBUF_SIZE              (808*1024)
 #define WAVE5_SUBSAMPLED_ONE_SIZE(_w, _h)       ((((_w/4)+15)&~15)*(((_h/4)+7)&~7))
 #define WAVE5_AVC_SUBSAMPLED_ONE_SIZE(_w, _h)   ((((_w/4)+31)&~31)*(((_h/4)+3)&~3))
 #define BSOPTION_ENABLE_EXPLICIT_END        (1<<0)

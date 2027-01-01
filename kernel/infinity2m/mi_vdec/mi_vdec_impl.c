@@ -205,6 +205,12 @@ static unsigned int print_level;
 module_param(print_level, uint, 0644);
 MODULE_PARM_DESC(print_level, "print each decoder channel's life: 0 no (default), 1 yes");
 
+/* the decoder's shared memory grows from 1.7 to 4 MB; taken over when the first channel is created */
+static int enable_max_slice_number;
+module_param(enable_max_slice_number, int, 0644);
+MODULE_PARM_DESC(enable_max_slice_number, "room for pictures with the largest number of slices: 0 no (default), 1 yes");
+int bSupportMaxSliceNum;
+
 static void _MI_VDEC_IMPL_CloseDecoderInternal(MI_VDEC_DevRes_t *pstDevRes, MI_VDEC_ChnRes_t *pstChnRes);
 void _MI_VDEC_IMPL_DebugDumpAppPushEs(MI_U32 u32Chn, MI_U8 *pu8EsData, MI_U32 u32Len, MI_VDEC_ChnRes_t *pstChnRes);
 void _MI_VDEC_IMPL_DebugDumpBitStreamBuffer(MI_U32 u32Chn, MI_VDEC_ChnRes_t *pstChnRes);
@@ -1181,6 +1187,7 @@ static MI_S32 _MI_VDEC_IMPL_CreateDecoder(MI_VDEC_DevRes_t *pstDevRes)
     RetCode retCode;
     ProductInfo productInfo;
 
+    bSupportMaxSliceNum = !!enable_max_slice_number;
     pstDevRes->stFirmwareInfo.pu8Addr = vmalloc(VDEC_FW_BUF_SIZE);
     if (!pstDevRes->stFirmwareInfo.pu8Addr) {
         DBG_ERR(2689, "Vmalloc for vdec temp firmware buffer failed.");
@@ -3051,8 +3058,9 @@ static MI_S32 _MI_VDEC_OnDumpDevAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32Dev
                           pstDevRes->stVlcBuf[i].vb.phys_addr, pstDevRes->stVlcBuf[i].vb.virt_addr, pstDevRes->stVlcBuf[i].vb.size);
     }
     handle.OnPrintOut(handle, "\n----------------------------------device info-------------------------------------\n");
-    handle.OnPrintOut(handle, "%16s%11s%20s\n", "UUID", "MaxChnNum", "bDisableLowLatency");
-    handle.OnPrintOut(handle, "%16llx%11d%20d\n", pstDevRes->u64Uuid, pstDevRes->u32MaxChnNum, pstDevRes->bDisableLowLatency);
+    handle.OnPrintOut(handle, "%16s%11s%20s%21s\n", "UUID", "MaxChnNum", "bDisableLowLatency", "bSupportMaxSliceNum");
+    handle.OnPrintOut(handle, "%16llx%11d%20d%21d\n", pstDevRes->u64Uuid, pstDevRes->u32MaxChnNum, pstDevRes->bDisableLowLatency,
+                      bSupportMaxSliceNum);
     return MI_SUCCESS;
 }
 

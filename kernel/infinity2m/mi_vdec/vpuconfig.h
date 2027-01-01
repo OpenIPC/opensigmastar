@@ -81,7 +81,11 @@
 #define ONE_TASKBUF_MAX_SIZE_LIMIT_DEC          (8*1024*1024)
 #define ONE_TASKBUF_MAX_SIZE_LIMIT_ENC          (20*1024*1024)
 #define ONE_TASKBUF_SIZE_FOR_CQ     0
-#define SIZE_COMMON                 (WAVE5_MAX_CODE_BUF_SIZE + 394*1024 + 808*1024)
+#define SIZE_COMMON                 (WAVE5_MAX_CODE_BUF_SIZE + 394*1024 + WAVE5_ONE_TASKBUF_SIZE)
+/* room for pictures cut into the largest number of slices that the standards allow */
+#define WAVE5_ONE_TASKBUF_SIZE      (bSupportMaxSliceNum ? 3232*1024 : 808*1024)
+#define WAVE5_MAX_SLICE_WORKBUF_SIZE    (175*1024)
+extern int bSupportMaxSliceNum;
 #define SIZE_REPORT_BUF                 (0x10000)
 #define STREAM_END_SIZE                 0
 #define STREAM_END_SET_FLAG             0
