@@ -150,6 +150,15 @@ HalDispPixelFormat_e __DrvDispIfTransPixelFormatToHal(MHalPixelFormat_e eMhalPix
     return eHalPixelFormat;
 }
 
+/* 3300 x 1500 at 148.5 MHz, for panel settings without this mode */
+static HalDispDeviceTimingConfig_t gstDevTiming2560x1440_30 =
+{
+    .u16HsyncWidth = 80, .u16HsyncBackPorch = 440, .u16Hstart = 520, .u16Hactive = 2560, .u16Htotal = 3300,
+    .u16VsyncWidth = 10, .u16VsyncBackPorch = 40, .u16Vstart = 50, .u16Vactive = 1440, .u16Vtotal = 1500,
+    .u16Fps = 30,
+    .u32VSyncPeriod = 222, .u32VBackPorchPeriod = 888, .u32VActivePeriod = 31999, .u32VFrontPorchPeriod = 222,
+};
+
 HalDispDeviceTimingConfig_t * __DrvDispIfGetTimingFromTbl(HalDispDeviceTiming_e enHalTiminId)
 {
     u32 i;
@@ -162,6 +171,11 @@ HalDispDeviceTimingConfig_t * __DrvDispIfGetTimingFromTbl(HalDispDeviceTiming_e 
             pstTimingCfg = &gstDevTimingTbl[i].stDevTiming;
             break;
         }
+    }
+
+    if(pstTimingCfg == NULL && enHalTiminId == E_HAL_DISP_OUTPUT_2560x1440_30)
+    {
+        pstTimingCfg = &gstDevTiming2560x1440_30;
     }
 
     return pstTimingCfg;
