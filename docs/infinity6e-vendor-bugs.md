@@ -4,7 +4,9 @@ Noted while rebuilding the modules from source, by reading the code; rows that
 say "seen" were reproduced in QEMU or in emulation with SigmaStar's own module,
 the others were not reproduced. When severities were assigned, many of the rows
 were compared with the source again, but not every one. The rebuild keeps SigmaStar's behaviour, so all
-are open. The severity scale is that of `mercury6-vendor-bugs.md`:
+rows are open. One bug is fixed and not in the tables: 128 bytes or more without
+a line end, written to `/proc/mi_modules/mi_log_info` (any user can write it),
+ran over the kernel stack (`MI_SYS_LOG_IMPL_ProcWrite`). The severity scale is that of `mercury6-vendor-bugs.md`:
 
 - 1-3: crash, hang, memory corruption, wrong data in normal use, crashes and
   leaks on error paths (1: reproduced)
