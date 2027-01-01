@@ -97,6 +97,7 @@ do little harm.
 | OMX_VSRC | sensor resolution | writes 16 bits into the 32-bit frame rate |
 | OMX_VSRC | `videosrc_do_activate_SCLDMA` | the device is looked up by port number instead of the port's device |
 | OMX_VSRC | copy to a port | the last bytes of a line can go behind the picture's width |
+| camera | `IspPollDeinit` | **Fixed.** the epoll descriptor stays open: one more after each restart of the camera |
 | OMX_VSRC | enabling a port | **Fixed.** buffers that came before the port was ready are never looked at: when all of them did, the DMA never starts and the stream has no picture. Seen in QEMU |
 | camera | `libcamera_ReleaseDBGBuffer` | **Fixed.** `cameraOpenEX` frees the settings buffer, and destroys its lock, while the 3A thread uses them. musl can unmap the buffer at once: crash at the start, seen in QEMU. Ours clears the buffer and keeps it for the next start |
 | OMX_BELA | `compMessageHandlerFunction` | **Fixed.** a new message thread names itself with the thread number its creator stores. With musl the thread can run before the number is stored: `pthread_setname_np` gets 0 and the program crashes. Seen once in QEMU while a camera with three channels started, with SigmaStar's libraries; ours now uses `pthread_self()` |

@@ -276,6 +276,7 @@ void IspPollInit(void)
 void IspPollDeinit(void)
 {
 	IspSysClose(strCameraInfo.PollHandle.dev_fd);
+	IspSysClose(strCameraInfo.PollHandle.poll_fd);
 	IspSysFree(strCameraInfo.PollHandle.events);
 }
 
