@@ -250,6 +250,8 @@ static MI_S32 _MI_SYS_IMPL_OutputGraphIterator(MI_SYS_ChnPass_t *pstChnPass, Pro
         MI_SYS_OutputPort_t *pstCurOutputPort = &pstChnPass->pstOutputPorts[i];
         MI_SYS_InputPort_t *pstNextInputPort;
         struct CamOsListHead_t *pos;
+        struct CamOsListHead_t *q;
+
         MI_SYS_BUG_ON(274, pstCurOutputPort->u32MagicNumber!=__MI_SYS_OUTPORT_MAGIC_NUM__ || pstCurOutputPort->u32PortId!=i || pstCurOutputPort->pstChnPass!=pstChnPass);
 
         if (!bNOLock)
@@ -257,9 +259,15 @@ static MI_S32 _MI_SYS_IMPL_OutputGraphIterator(MI_SYS_ChnPass_t *pstChnPass, Pro
             CamOsTsemDown(&pstCurOutputPort->stBindedInputListSemlock);
         }
 
-        CAM_OS_LIST_FOR_EACH(pos, &pstCurOutputPort->stBindPeerInputPortList)
+        CAM_OS_LIST_FOR_EACH_SAFE(pos, q, &pstCurOutputPort->stBindPeerInputPortList)
         {
             pstNextInputPort = CAM_OS_LIST_ENTRY(pos, MI_SYS_InputPort_t, stBindRelationShipList);
+            if (!pstNextInputPort->pstBindPeerOutputPort)
+            {
+                DBG_ERR(287, "input port %u(%p) in the list of output port %u(%p) is not bound\n",
+                        pstNextInputPort->u32PortId, pstNextInputPort, pstCurOutputPort->u32PortId, pstCurOutputPort);
+                continue;
+            }
             MI_SYS_BUG_ON(282, pstNextInputPort->pstBindPeerOutputPort != pstCurOutputPort);
             MI_SYS_BUG_ON(284, pstNextInputPort->pstChnPass==NULL|| pstNextInputPort->pstChnPass->u32MagicNumber!=__MI_SYS_CHNPASS_MAGIC_NUM__ || pstNextInputPort->pstChnPass->pstDevChn==NULL);
             MI_SYS_BUG_ON(285, pstNextInputPort->u32PortId !=(pstNextInputPort-pstNextInputPort->pstChnPass->pstInputPorts));
