@@ -137,6 +137,21 @@ flip was accepted 1 to 2 ms later (with rotation within two frames), and
 completely is a flip without rotation refused for good, with the SDK's driver as
 well.
 
+This rule is why the kernel log has now and then "flip task failed, retry later"
+from `mi_disp`. `mi_disp` itself asks for the time zone first and puts a picture
+back, without a word, when it is the front porch. The message comes only when the
+front porch begins between that question and the flip some microseconds later.
+On a recorder with seven windows at 720p60 it came about once in 20 seconds. The
+picture is tried again; nothing is lost.
+
+The modules that the firmware had before do not print it: their `mhal` has the
+boot release's flip, which does not look at the time zone (disassembly: the SDK's
+test is in the file, but nothing calls it). They flip in that moment as well.
+Their `mi_disp` is the SDK's, and ours makes the same calls in the same order.
+In QEMU, with pictures put into 16 windows as fast as they were taken, the
+firmware's modules printed nothing; with only `mhal` replaced by the SDK's or by
+this one the message came, and `FrontCnt` counted the same number.
+
 ## Bugs of the original
 
 "Seen" says where the bug was shown before the fix and gone after it: QEMU (a
