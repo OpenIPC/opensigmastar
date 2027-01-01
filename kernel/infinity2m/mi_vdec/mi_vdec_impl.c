@@ -1913,13 +1913,21 @@ static MI_S32 _MI_VDEC_EnqueueDIVPScalingTask(MI_VDEC_ChnRes_t *pstChnRes, mi_sy
 {
     MI_S32 s32Ret;
     MI_VDEC_SclInfo_t stTmpSclInfo;
+    MI_SYS_FrameData_t *pstSrc = &pstOutputTask->pastOutputPortBufInfo[1]->stFrameData;
+    MI_SYS_FrameData_t *pstDst = &pstOutputTask->pastOutputPortBufInfo[0]->stFrameData;
+
+    /* the whole picture is scaled: say where its visible part ends up */
+    pstDst->stContentCropWindow.u16X = pstSrc->stContentCropWindow.u16X * pstDst->u16Width / pstSrc->u16Width;
+    pstDst->stContentCropWindow.u16Y = pstSrc->stContentCropWindow.u16Y * pstDst->u16Height / pstSrc->u16Height;
+    pstDst->stContentCropWindow.u16Width = pstSrc->stContentCropWindow.u16Width * pstDst->u16Width / pstSrc->u16Width;
+    pstDst->stContentCropWindow.u16Height = pstSrc->stContentCropWindow.u16Height * pstDst->u16Height / pstSrc->u16Height;
 
     memcpy(&stTmpSclInfo, &pstChnRes->stSclInfo, sizeof(MI_VDEC_SclInfo_t));
     pstChnRes->stSclInfo.stDVIPScalingTask.pcallerPrivateData = pstOutputTask;
     pstChnRes->stSclInfo.eSCLTaskStatus = TASK_WORKING;
     pstChnRes->stSclInfo.bScalingTaskPending = TRUE;
-    pstChnRes->stSclInfo.stDVIPScalingTask.srcFrameData = pstOutputTask->pastOutputPortBufInfo[1]->stFrameData;
-    pstChnRes->stSclInfo.stDVIPScalingTask.dstFrameData = pstOutputTask->pastOutputPortBufInfo[0]->stFrameData;
+    pstChnRes->stSclInfo.stDVIPScalingTask.srcFrameData = *pstSrc;
+    pstChnRes->stSclInfo.stDVIPScalingTask.dstFrameData = *pstDst;
     pstChnRes->stSclInfo.stDVIPScalingTask.finish_notifier_call = _DIVP_SCALING_ISR_CALLBK_FUNC;
 
     s32Ret = mi_divp_EnqueueSclTask(&pstChnRes->stSclInfo.stDVIPScalingTask);
