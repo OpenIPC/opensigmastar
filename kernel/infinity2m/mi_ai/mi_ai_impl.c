@@ -1184,13 +1184,6 @@ static MI_S32 _MI_AI_DeinterleaveData(MI_SYS_BufInfo_t *pstOutputBufInfo, _MI_AI
     MI_AI_CHECK_POINTER(1666, pstAiDevInfo);
     MI_AI_CHECK_CHNID(1667, AinDevId, s32ChnIdx);
 
-    CamOsMutexLock(&pstAiDevInfo->stTmpBufLock);
-    if (NULL == pstAiDevInfo->pu8TempBufAddr)
-    {
-        CamOsMutexUnlock(&pstAiDevInfo->stTmpBufLock);
-        return MI_AI_ERR_NOBUF;
-    }
-
     if (E_MI_AUDIO_SOUND_MODE_MONO == _gastAiDevInfo[pstAiDevInfo->AiDevId].stDevAttr.eSoundmode)
     {
         if (_gastAiDevInfo[AinDevId].astChanInfo[s32ChnIdx].stAiExtAecAttr.bEnableExtAec)
@@ -1612,7 +1605,6 @@ static MI_S32 _MI_AI_DeinterleaveData(MI_SYS_BufInfo_t *pstOutputBufInfo, _MI_AI
     }
 
     pstOutputBufInfo->stRawData.u32ContentSize = u32BufSize;
-    CamOsMutexUnlock(&pstAiDevInfo->stTmpBufLock);
 
     return s32Ret;
 }
@@ -1633,7 +1625,27 @@ static MI_S32 _MI_AI_BarrierAsyncOutputTask(MHAL_CMDQ_CmdqInterface_t *pstMHALCM
     return MI_SUCCESS;
 }
 
-static mi_sys_TaskStatus_e _MI_AI_EnqueueAsyncOutputTask(struct MHAL_CMDQ_CmdqInterface_s *pstMHALCMDQ, mi_sys_ChnOutputTaskInfo_t *pstOutputTask, void *pUsrData)
+/* The worker thread and MI_AI_IMPL_Disable: nothing is freed or closed while it is in use. */
+static void _MI_AI_LockDev(_MI_AI_DevInfo_t *pstDevInfo)
+{
+    CamOsMutexLock(&pstDevInfo->stMhalLock);
+    CamOsMutexLock(&pstDevInfo->stDmaBufLock);
+    CamOsMutexLock(&pstDevInfo->stTmpBufLock);
+}
+
+static void _MI_AI_UnlockDev(_MI_AI_DevInfo_t *pstDevInfo)
+{
+    CamOsMutexUnlock(&pstDevInfo->stTmpBufLock);
+    CamOsMutexUnlock(&pstDevInfo->stDmaBufLock);
+    CamOsMutexUnlock(&pstDevInfo->stMhalLock);
+}
+
+static MI_BOOL _MI_AI_DevIsReady(_MI_AI_DevInfo_t *pstDevInfo)
+{
+    return pstDevInfo->bInitMhal && pstDevInfo->pu8TempBufAddr && pstDevInfo->pVirBufAddr;
+}
+
+static mi_sys_TaskStatus_e _MI_AI_EnqueueOutputTask(struct MHAL_CMDQ_CmdqInterface_s *pstMHALCMDQ, mi_sys_ChnOutputTaskInfo_t *pstOutputTask, void *pUsrData)
 {
     MI_U64 u64Pts;
     _MI_AI_DevInfo_t *pstDevInfo   = (_MI_AI_DevInfo_t *)pUsrData;
@@ -1763,8 +1775,23 @@ static mi_sys_TaskStatus_e _MI_AI_EnqueueAsyncOutputTask(struct MHAL_CMDQ_CmdqIn
     return E_MI_SYS_TASK_DONE;
 }
 
-static MI_S32 _MI_AI_OnPollingAsyncOutputTaskConfig(MHAL_CMDQ_CmdqInterface_t *pstMHALCMDQ, mi_sys_ChnTaskOutBufConfig_t *pstOutBufConfig,
-                                                    MI_U32 u32TimeoutMs, void *pUsrData)
+static mi_sys_TaskStatus_e _MI_AI_EnqueueAsyncOutputTask(struct MHAL_CMDQ_CmdqInterface_s *pstMHALCMDQ, mi_sys_ChnOutputTaskInfo_t *pstOutputTask, void *pUsrData)
+{
+    _MI_AI_DevInfo_t *pstDevInfo = (_MI_AI_DevInfo_t *)pUsrData;
+    mi_sys_TaskStatus_e eStatus  = E_MI_SYS_TASK_DROP;
+
+    _MI_AI_LockDev(pstDevInfo);
+    if (_MI_AI_DevIsReady(pstDevInfo))
+    {
+        eStatus = _MI_AI_EnqueueOutputTask(pstMHALCMDQ, pstOutputTask, pUsrData);
+    }
+    _MI_AI_UnlockDev(pstDevInfo);
+
+    return eStatus;
+}
+
+static MI_S32 _MI_AI_PollOutputTaskConfig(MHAL_CMDQ_CmdqInterface_t *pstMHALCMDQ, mi_sys_ChnTaskOutBufConfig_t *pstOutBufConfig,
+                                          MI_U32 u32TimeoutMs, void *pUsrData)
 {
     MI_U32 u32ChnID, u32PortId;
     _MI_AI_DevInfo_t *pstDevInfo = (_MI_AI_DevInfo_t *)pUsrData;
@@ -1806,7 +1833,6 @@ static MI_S32 _MI_AI_OnPollingAsyncOutputTaskConfig(MHAL_CMDQ_CmdqInterface_t *p
 
     if ((0 == u32ChnID) && (FALSE == pstDevInfo->bInitAiPts))
     {
-        CamOsMutexLock(&pstDevInfo->stLock);
         if (FALSE == pstDevInfo->bInitStartPcmIn)
         {
             s32Ret = MHAL_AUDIO_StartPcmIn(pstDevInfo->AiDevId);
@@ -1822,7 +1848,6 @@ static MI_S32 _MI_AI_OnPollingAsyncOutputTaskConfig(MHAL_CMDQ_CmdqInterface_t *p
             }
         }
 
-        CamOsMutexUnlock(&pstDevInfo->stLock);
         if (FALSE == pstDevInfo->bInitStartPcmIn)
         {
             DBG_EXIT_ARG(2641, "[Dev%d Chn%d] Failed to start pcm in.\n", pstDevInfo->AiDevId, pstDevInfo->u32CurProcessChn);
@@ -1830,14 +1855,11 @@ static MI_S32 _MI_AI_OnPollingAsyncOutputTaskConfig(MHAL_CMDQ_CmdqInterface_t *p
         }
     }
 
-    CamOsMutexLock(&pstDevInfo->stLock);
     if (FALSE == pstDevInfo->bInitStartPcmIn)
     {
-        CamOsMutexUnlock(&pstDevInfo->stLock);
         DBG_EXIT_ARG(2652, "[Dev%d Chn%d] Dev never start pcm in.\n", pstDevInfo->AiDevId, pstDevInfo->u32CurProcessChn);
         return ENOSPC;
     }
-    CamOsMutexUnlock(&pstDevInfo->stLock);
 
     if ((0 == pstDevInfo->AiDevId) || (1 == pstDevInfo->AiDevId) || (3 == pstDevInfo->AiDevId))
     {
@@ -1895,7 +1917,6 @@ static MI_S32 _MI_AI_OnPollingAsyncOutputTaskConfig(MHAL_CMDQ_CmdqInterface_t *p
             pstDevInfo->u64AiHwStartPts = u64CurPts - u64Duration;
         }
 
-        CamOsMutexLock(&pstDevInfo->stLock);
         if (pstDevInfo->bInitStartPcmIn)
         {
             _MI_AI_CHECK_XRUN(pstDevInfo->AiDevId);
@@ -1903,17 +1924,7 @@ static MI_S32 _MI_AI_OnPollingAsyncOutputTaskConfig(MHAL_CMDQ_CmdqInterface_t *p
 
         if (pstDevInfo->bInitStartPcmIn)
         {
-            CamOsMutexLock(&pstDevInfo->stTmpBufLock);
-            if (NULL != pstDevInfo->pu8TempBufAddr)
-            {
-                s32ReadActualSize = MHAL_AUDIO_ReadDataIn(pstDevInfo->AiDevId, pstDevInfo->pu8TempBufAddr, s32ReadChnDataActualSize, TRUE);
-            }
-            else
-            {
-                CamOsMutexUnlock(&pstDevInfo->stTmpBufLock);
-                return ENOSPC;
-            }
-            CamOsMutexUnlock(&pstDevInfo->stTmpBufLock);
+            s32ReadActualSize = MHAL_AUDIO_ReadDataIn(pstDevInfo->AiDevId, pstDevInfo->pu8TempBufAddr, s32ReadChnDataActualSize, TRUE);
             if (s32ReadActualSize > 0)
             {
                 pstDevInfo->bReadDataSuccess = TRUE;
@@ -1933,8 +1944,6 @@ static MI_S32 _MI_AI_OnPollingAsyncOutputTaskConfig(MHAL_CMDQ_CmdqInterface_t *p
         {
             pstDevInfo->bReadDataSuccess = FALSE;
         }
-
-        CamOsMutexUnlock(&pstDevInfo->stLock);
 
         if (FALSE == pstDevInfo->bReadDataSuccess)
         {
@@ -2011,7 +2020,7 @@ static MI_S32 _MI_AI_OnPollingAsyncOutputTaskConfig(MHAL_CMDQ_CmdqInterface_t *p
         pstDevInfo->u32CurProcessChn++;
         if (E_MI_AUDIO_SOUND_MODE_MONO == pstDevInfo->stDevAttr.eSoundmode)
         {
-            if (pstDevInfo->astChanInfo[pstDevInfo->u32CurProcessChn].bExtAecSndChn)
+            if ((pstDevInfo->u32CurProcessChn < MI_AI_MAX_CHN_NUM) && (pstDevInfo->astChanInfo[pstDevInfo->u32CurProcessChn].bExtAecSndChn))
             {
                 pstDevInfo->u32CurProcessChn++;
             }
@@ -2043,6 +2052,22 @@ static MI_S32 _MI_AI_OnPollingAsyncOutputTaskConfig(MHAL_CMDQ_CmdqInterface_t *p
     DBG_EXIT_ARG(2905, "[Dev%d Chn%d] Exit!\n", pstDevInfo->AiDevId, pstDevInfo->u32CurProcessChn);
 
     return MI_SUCCESS;
+}
+
+static MI_S32 _MI_AI_OnPollingAsyncOutputTaskConfig(MHAL_CMDQ_CmdqInterface_t *pstMHALCMDQ, mi_sys_ChnTaskOutBufConfig_t *pstOutBufConfig,
+                                                    MI_U32 u32TimeoutMs, void *pUsrData)
+{
+    _MI_AI_DevInfo_t *pstDevInfo = (_MI_AI_DevInfo_t *)pUsrData;
+    MI_S32 s32Ret                = ENODEV;
+
+    _MI_AI_LockDev(pstDevInfo);
+    if (_MI_AI_DevIsReady(pstDevInfo))
+    {
+        s32Ret = _MI_AI_PollOutputTaskConfig(pstMHALCMDQ, pstOutBufConfig, u32TimeoutMs, pUsrData);
+    }
+    _MI_AI_UnlockDev(pstDevInfo);
+
+    return s32Ret;
 }
 
 static MI_S32 _MI_AI_CreateDevice(MI_AUDIO_DEV AiDevId)
@@ -2127,7 +2152,8 @@ static MI_S32 _MI_AI_IMPL_InitData(_MI_AI_DevInfo_t *pstData, MI_AUDIO_DEV AiDev
 {
     memset(pstData, 0, sizeof(_MI_AI_DevInfo_t));
     pstData->AiDevId = AiDevId;
-    CamOsMutexInit(&pstData->stLock);
+    CamOsMutexInit(&pstData->stMhalLock);
+    CamOsMutexInit(&pstData->stDmaBufLock);
     CamOsMutexInit(&pstData->stTmpBufLock);
 
     return MI_SUCCESS;
@@ -2331,7 +2357,9 @@ static MI_S32 _MI_AI_IMPL_FreeDmaBuffer(MI_AUDIO_DEV AiDevId)
 
     MI_AI_CHECK_DEVID(3274, AiDevId);
 
+    CamOsMutexLock(&_gastAiDevInfo[AiDevId].stDmaBufLock);
     mi_sys_UnVmap(_gastAiDevInfo[AiDevId].pVirBufAddr);
+    _gastAiDevInfo[AiDevId].pVirBufAddr = NULL;
 
     MI_SYSCFG_GetMmapInfo("E_MMAP_ID_AI", &pstMmapInfo);
     if ((NULL != pstMmapInfo) && (_gastAiDevInfo[AiDevId].u32DmaBufSize <= pstMmapInfo->u32Size))
@@ -2343,9 +2371,11 @@ static MI_S32 _MI_AI_IMPL_FreeDmaBuffer(MI_AUDIO_DEV AiDevId)
         s32Ret = mi_sys_PrivateDevChnHeapFree(E_MI_MODULE_ID_AI, AiDevId, 0, _gastAiDevInfo[AiDevId].u64PhyBufAddr);
         if (MI_SUCCESS != s32Ret)
         {
-            DBG_ERR(3288, "Dev%d fail to free sys private device channel heap!!!");
+            DBG_ERR(3288, "Dev%d fail to free sys private device channel heap!!!\n", AiDevId);
         }
+        _gastAiDevInfo[AiDevId].u64PhyBufAddr = 0;
     }
+    CamOsMutexUnlock(&_gastAiDevInfo[AiDevId].stDmaBufLock);
 
     return s32Ret;
 }
@@ -2453,6 +2483,7 @@ static MI_S32 _MI_AI_IMPL_InitMhal(MI_AUDIO_DEV AiDevId)
         DBG_INFO(3419, "Dev%d MHAL_AUDIO_OpenPcmIn success!!!\n", AiDevId);
     }
 
+    _gastAiDevInfo[AiDevId].bInitMhal = TRUE;
     return s32Ret;
 }
 
@@ -2485,6 +2516,7 @@ static MI_S32 _MI_AI_IMPL_DeinitMhal(MI_AUDIO_DEV AiDevId, MI_BOOL bStop)
         return s32Ret;
     }
 
+    _gastAiDevInfo[AiDevId].bInitMhal = FALSE;
     return s32Ret;
 }
 
@@ -2878,7 +2910,7 @@ FREE_TMP_BUF:
     s32Ret = _MI_AI_IMPL_FreeTmpBuffer(AiDevId);
     if (MI_SUCCESS != s32Ret)
     {
-        DBG_ERR(4004, "Dev%d free tmp buffer error!!!\n");
+        DBG_ERR(4004, "Dev%d free tmp buffer error!!!\n", AiDevId);
     }
 
 DEINIT_TIMER:
@@ -2915,7 +2947,7 @@ MI_S32 MI_AI_IMPL_Disable(MI_AUDIO_DEV AiDevId)
     /* First everything that uses the buffers and the device handle, then the buffers. */
     _MI_AI_IMPL_DeinitTimer(AiDevId);
 
-    CamOsMutexLock(&_gastAiDevInfo[AiDevId].stLock);
+    CamOsMutexLock(&_gastAiDevInfo[AiDevId].stMhalLock);
     s32Ret = _MI_AI_IMPL_DeinitMhal(AiDevId, TRUE);
     if (MI_SUCCESS == s32Ret)
     {
@@ -2925,12 +2957,12 @@ MI_S32 MI_AI_IMPL_Disable(MI_AUDIO_DEV AiDevId)
     {
         DBG_ERR(4066, "Dev%d deinit mhal error.\n", AiDevId);
     }
-    CamOsMutexUnlock(&_gastAiDevInfo[AiDevId].stLock);
+    CamOsMutexUnlock(&_gastAiDevInfo[AiDevId].stMhalLock);
 
     s32Ret = _MI_AI_DestroyDevice(AiDevId);
     if (MI_SUCCESS != s32Ret)
     {
-        DBG_ERR(4113, "Dev%d destroy device error!!!\n");
+        DBG_ERR(4113, "Dev%d destroy device error!!!\n", AiDevId);
     }
 
     mutex_lock(&ai_dump_lock);
@@ -2951,13 +2983,13 @@ MI_S32 MI_AI_IMPL_Disable(MI_AUDIO_DEV AiDevId)
     s32FreeRet = _MI_AI_IMPL_FreeDmaBuffer(AiDevId);
     if (MI_SUCCESS != s32FreeRet)
     {
-        DBG_ERR(4074, "Dev%d free dma buffer error.\n");
+        DBG_ERR(4074, "Dev%d free dma buffer error.\n", AiDevId);
     }
 
     s32FreeRet = _MI_AI_IMPL_FreeTmpBuffer(AiDevId);
     if (MI_SUCCESS != s32FreeRet)
     {
-        DBG_ERR(4081, "Dev%d free tmp buffer error.\n");
+        DBG_ERR(4081, "Dev%d free tmp buffer error.\n", AiDevId);
     }
 
     _gastAiDevInfo[AiDevId].bDevEnable      = FALSE;

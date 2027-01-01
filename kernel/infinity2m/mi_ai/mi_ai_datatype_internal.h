@@ -89,8 +89,10 @@ struct _MI_AI_DevInfo_s
     MI_U64 u64TriggerPts;
     MI_U64 totalTriggerTime;
     MI_BOOL bInitStartPcmIn;
-    CamOsMutex_t stLock;
+    CamOsMutex_t stMhalLock;
+    CamOsMutex_t stDmaBufLock;
     CamOsMutex_t stTmpBufLock;
+    MI_BOOL bInitMhal;
     MI_U32 u32ChnBufferSize;
     MI_U64 u64WakeUpNsecs;
 };

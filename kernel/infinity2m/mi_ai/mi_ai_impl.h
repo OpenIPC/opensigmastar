@@ -6,6 +6,7 @@
 #include "mi_common_datatype.h"
 
 MI_S32 _MI_AI_Init(void);
+void _MI_AI_InitLock(void);
 
 MI_S32 _MI_AI_DeInit(void);
 
