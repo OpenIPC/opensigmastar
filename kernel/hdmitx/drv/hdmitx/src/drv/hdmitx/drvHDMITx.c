@@ -5385,6 +5385,7 @@ void HDMITx_Handler(void* pInstance, MS_U32 u32State) //wilson@kano
 
             if ((enCurRxStatus == E_HDMITX_DVIClock_H_HPD_H) || (enCurRxStatus == E_HDMITX_DVIClock_L_HPD_H))
             {
+                Mhal_HDMITx_SetSwI2cInputMode(FALSE);
                 bHpdRestart = 1;
                 u32HpdOnTime = DrvHdmitxOsGetSystemTime();
                 // update EDID when (1) HPD L -> H or (2) DVI clock L -> H with HPD always high
@@ -5406,6 +5407,7 @@ void HDMITx_Handler(void* pInstance, MS_U32 u32State) //wilson@kano
             }
             else
             {
+                Mhal_HDMITx_SetSwI2cInputMode(TRUE);
                 bCheckEDID = FALSE;
                 psHDMITXResPri->stHDMITxInfo.hdmitx_fsm_state = E_HDMITX_FSM_PENDING;
                 //gHDMITxInfo.hdmitx_tmds_flag = FALSE;
@@ -5826,8 +5828,7 @@ MS_BOOL MDrv_HDMITx_Init(void *pInstance)//MS_BOOL MDrv_HDMITx_Init(void)
         DBG_HDMITX(printf("%s %d, SW I2c\n", __FUNCTION__,__LINE__));
         DrvHdmitxOsGpioRequestOutput( Mhal_HDMITx_GetSwI2cSdaPin() );
         DrvHdmitxOsGpioRequestOutput( Mhal_HDMITx_GetSwI2cSclPin() );
-        DrvHdmitxOsSetGpioValue(Mhal_HDMITx_GetSwI2cSdaPin(), 1); // keep sda to high
-        DrvHdmitxOsSetGpioValue(Mhal_HDMITx_GetSwI2cSclPin(), 1); // keep scl to high
+        Mhal_HDMITx_SetSwI2cInputMode(TRUE);
     }
 
     return TRUE;
