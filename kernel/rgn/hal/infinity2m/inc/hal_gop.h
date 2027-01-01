@@ -238,6 +238,7 @@ INTERFACE void HalGopBindOsd(HalGopIdType_e eGopId);
 INTERFACE void HalGopSetArgb1555Alpha(HalGopIdType_e eGopId, HalGopGwinIdType_e eGwinId, HalGopGwinArgb1555Def_e eAlphaType, u8 eAlphaVal);
 INTERFACE void HalGopSetAlphaInvert(HalGopIdType_e eGopId, bool bInv);
 INTERFACE bool HalGopCheckAlphaZeroOpaque(HalGopIdType_e eGopId,bool bEn,bool bConAlpha,HalGopGwinSrcFormat_e eFmt);
+INTERFACE void HalGopSetOutputFormat(HalGopIdType_e eGopId, bool bYuv);
 INTERFACE void HalGopSetVideoTimingInfo(HalGopIdType_e eGopId, HalGopVideoTimingInfoConfig_t *ptVideoTimingCfg);
 #undef INTERFACE
 #endif /* __HAL_GOP_H__ */

@@ -83,4 +83,7 @@ MS_S32 MHAL_RGN_GetChipCapability(MHAL_RGN_ChipCapType_e eType, MHAL_RGN_GopPixe
 
 MS_S32 MHAL_RGN_GopSetVideoTimingInfo(MHAL_RGN_GopType_e eGopId, MHAL_RGN_GopVideoTimingInfoConfig_t *ptTimingCfg);
 
+// Colour space the OSD leaves the GOP in
+MS_S32 MHAL_RGN_GopSetOutputFormat(MHAL_RGN_GopType_e eGopId, MHAL_RGN_OutFmtType_e eOutFmt);
+
 #endif //_MHAL_RGN_

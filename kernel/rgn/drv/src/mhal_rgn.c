@@ -846,3 +846,16 @@ MS_S32 MHAL_RGN_GopSetVideoTimingInfo(MHAL_RGN_GopType_e eGopId, MHAL_RGN_GopVid
 
 }
 
+MS_S32 MHAL_RGN_GopSetOutputFormat(MHAL_RGN_GopType_e eGopId, MHAL_RGN_OutFmtType_e eOutFmt)
+{
+    DrvGopIdType_e eDrvGopId;
+
+    if((MS_U32)eGopId > E_MHAL_GOP_DIVP_PORT0 || _MHAL_RGN_GopTransId(eGopId, &eDrvGopId) != TRUE ||
+       DrvGopSetOutputFormat(eDrvGopId, eOutFmt != E_MHAL_GOP_OUT_FMT_RGB) != TRUE)
+    {
+        return MHAL_FAILURE;
+    }
+
+    DrvRgnUpdateReg();
+    return MHAL_SUCCESS;
+}

@@ -710,3 +710,17 @@ bool DrvGopSetVideoTimingInfo(DrvGopIdType_e eGopId, DrvGopVideoTimingInfoConfig
     }
     return bRet;
 }
+
+bool DrvGopSetOutputFormat(DrvGopIdType_e eGopId, bool bYuv)
+{
+    HalGopIdType_e eHalGopId;
+
+    if(_DrvGopTransId(eGopId, &eHalGopId) != TRUE)
+    {
+        DRVRGNERR("%s %d: Fail ID\n", __FUNCTION__, __LINE__);
+        return FALSE;
+    }
+
+    HalGopSetOutputFormat(eHalGopId, bYuv);
+    return TRUE;
+}

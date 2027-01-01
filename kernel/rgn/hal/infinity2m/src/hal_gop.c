@@ -1226,3 +1226,16 @@ void HalGopSetVideoTimingInfo(HalGopIdType_e eGopId, HalGopVideoTimingInfoConfig
         //HALRGNDBG("[GOP]%s %d: wrong GOPId\n", __FUNCTION__, __LINE__);
     }
 }
+
+void HalGopSetOutputFormat(HalGopIdType_e eGopId, bool bYuv)
+{
+    u32 GOP_Reg_Base;
+    HalRgnCmdqIdType_e eCmdqId;
+
+    HALRGNDBG("[GOP]%s %d\n", __FUNCTION__, __LINE__);
+    GOP_Reg_Base = _HalGopGetBaseAddr(eGopId);
+    _HalGopIdTransCmdqID(eGopId, &eCmdqId);
+
+    HalRgnWrite2ByteMsk(GOP_Reg_Base, bYuv ? 0x0400 : 0, 0x0400, eCmdqId);
+    _HalGopWriteDoubleBuffer(GOP_Reg_Base, eGopId, eCmdqId);
+}
