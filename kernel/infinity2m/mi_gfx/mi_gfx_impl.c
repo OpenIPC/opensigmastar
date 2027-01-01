@@ -79,6 +79,8 @@ struct MI_GFX_ResMgr_s
 {
     MI_BOOL bInitFlag;
     MI_U8 u8Thresholdvalue;
+    MI_U8 u8ARGB1555AlphaValue;
+    MI_U16 u16ScalingCoefficient;
     MI_U8 u8InitCnt;
     MI_U64 u64Phyaddr;
 };
@@ -94,7 +96,7 @@ struct MI_GFX_ColorFormt_s
 
 typedef struct MI_GFX_ColorFormt_s MI_GFX_ColorFormt_t;
 
-static MI_GFX_ResMgr_t _stGfxMgr;
+static MI_GFX_ResMgr_t _stGfxMgr = {.u16ScalingCoefficient = 500};
 
 static MI_SYS_DRV_HANDLE gGfxDevHdl;
 static MI_GFX_ColorFormt_t stGfxColorFormt;
@@ -183,15 +185,78 @@ static GFX_DFBBldOP _MI_GFX_GetDfbBlendMode(MI_GFX_DfbBldOp_e eDfbBlendMode)
     }
 }
 
+static MI_S32 _MI_GFX_Result(GFX_Result eRet)
+{
+    switch (eRet)
+    {
+        case GFX_NON_ALIGN_ADDRESS:
+            return MI_ERR_GFX_NON_ALIGN_ADDRESS;
+        case GFX_NON_ALIGN_PITCH:
+            return MI_ERR_GFX_NON_ALIGN_PITCH;
+        case GFX_INVALID_PARAMETERS:
+            return MI_ERR_GFX_INVALID_PARAM;
+        case GFX_DRV_NOT_SUPPORT:
+            return MI_ERR_GFX_DRV_NOT_SUPPORT;
+        case GFX_DRV_FAIL_FORMAT:
+            return MI_ERR_GFX_DRV_FAIL_FORMAT;
+        case GFX_DRV_FAIL_BLTADDR:
+            return MI_ERR_GFX_DRV_FAIL_BLTADDR;
+        case GFX_DRV_FAIL_OVERLAP:
+            return MI_ERR_GFX_DRV_FAIL_OVERLAP;
+        case GFX_DRV_FAIL_STRETCH:
+            return MI_ERR_GFX_DRV_FAIL_STRETCH;
+        case GFX_DRV_FAIL_ITALIC:
+            return MI_ERR_GFX_DRV_FAIL_ITALIC;
+        case GFX_DRV_FAIL_LOCKED:
+            return MI_ERR_GFX_DRV_FAIL_LOCKED;
+        default:
+            return MI_ERR_GFX_INVALID_PARAM;
+    }
+}
+
+static GFX_ColorKeyMode _MI_GFX_GetColorKeyMode(MI_GFX_ColorKeyOp_e eCKeyOp)
+{
+    switch (eCKeyOp)
+    {
+        case E_MI_GFX_RGB_OP_EQUAL:
+            return CK_OP_EQUAL;
+        case E_MI_GFX_RGB_OP_NOT_EQUAL:
+            return CK_OP_NOT_EQUAL;
+        case E_MI_GFX_ALPHA_OP_EQUAL:
+            return AK_OP_EQUAL;
+        case E_MI_GFX_ALPHA_OP_NOT_EQUAL:
+            return AK_OP_NOT_EQUAL;
+        case E_MI_GFX_ARGB_OP_EQUAL:
+            return ACK_OP_EQUAL;
+        case E_MI_GFX_ARGB_OP_NOT_EQUAL:
+            return ACK_OP_NOT_EQUAL;
+        default:
+            DBG_INFO(__LINE__, "Unsupported op %d\n", eCKeyOp);
+            return CK_OP_EQUAL;
+    }
+}
+
+/* the keys of the last BitBlit stay on until they are taken off */
+static void _MI_GFX_ColorKeysOff(void)
+{
+    GFX_RgbColor stColor = {0};
+
+    MApi_GFX_SetSrcColorKey(FALSE, ACK_OP_EQUAL, GFX_FMT_ARGB8888, &stColor, &stColor);
+    MApi_GFX_SetDstColorKey(FALSE, ACK_OP_EQUAL, GFX_FMT_ARGB8888, &stColor, &stColor);
+}
+
 static MI_S32 _MI_GFX_IMPL_GetCapability(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     handle.OnPrintOut(handle, "\n-----------------------------------------Gfx Dev Attr---------------------------------------\n");
-    handle.OnPrintOut(handle, "%9s%16s%21s%22s%23s\n", "InitCnt", "Thresholdvalue", "QuickFillColorFormt", "BitblitSrcColorFormt", "BitblitDstColorFormt");
+    handle.OnPrintOut(handle, "%9s%16s%21s%22s%23s%21s%21s\n", "InitCnt", "Thresholdvalue", "QuickFillColorFormt", "BitblitSrcColorFormt", "BitblitDstColorFormt",
+                       "ARGB1555AlphaValue", "ScalingCoefficient");
     handle.OnPrintOut(handle, "%9d", _stGfxMgr.u8InitCnt);
     handle.OnPrintOut(handle, "%16d", _stGfxMgr.u8Thresholdvalue);
     handle.OnPrintOut(handle, "%21d", stGfxColorFormt.QuickFillColorFormt);
     handle.OnPrintOut(handle, "%22d", stGfxColorFormt.BitblitSrcColorFormt);
-    handle.OnPrintOut(handle, "%22d\n", stGfxColorFormt.BitblitDstColorFormt);
+    handle.OnPrintOut(handle, "%23d", stGfxColorFormt.BitblitDstColorFormt);
+    handle.OnPrintOut(handle, "%21d", _stGfxMgr.u8ARGB1555AlphaValue);
+    handle.OnPrintOut(handle, "%21d\n", _stGfxMgr.u16ScalingCoefficient);
 
     return MI_SUCCESS;
 }
@@ -240,8 +305,6 @@ static MI_U32 MI_Moduledev_RegisterDev(void)
 static MI_S32 _MI_GFX_SetBitBlitOption(MI_GFX_Opt_t *pstBlitOpt, MI_GFX_ColorFmt_e eSrcFmt, MI_GFX_ColorFmt_e eDstFmt)
 {
     MI_U16 u16DfbFlag;
-    MI_GFX_ColorKeyOp_e eSrcCKeyOP;
-    MI_GFX_ColorKeyOp_e eDstCKeyOP;
     GFX_Buffer_Format u8SrcFmt = GFX_FMT_ARGB8888;
     GFX_Buffer_Format u8DstFmt = GFX_FMT_ARGB8888;
     GFX_RgbColor stColorkeySrcStart = {0};
@@ -251,86 +314,23 @@ static MI_S32 _MI_GFX_SetBitBlitOption(MI_GFX_Opt_t *pstBlitOpt, MI_GFX_ColorFmt
     GFX_DFBBldOP eSrcDfbBldOp = _MI_GFX_GetDfbBlendMode(pstBlitOpt->eSrcDfbBldOp);
     GFX_DFBBldOP eDstDfbBldOp = _MI_GFX_GetDfbBlendMode(pstBlitOpt->eDstDfbBldOp);
 
+    _MI_GFX_ColorKeysOff();
     if (pstBlitOpt->stSrcColorKeyInfo.bEnColorKey == TRUE)
     {
-        eSrcCKeyOP = pstBlitOpt->stSrcColorKeyInfo.eCKeyOp;
         u8SrcFmt = _MI_GFX_MappingColorFmt(pstBlitOpt->stSrcColorKeyInfo.eCKeyFmt);
         MI_GFX_U32_TO_COLOR(stColorkeySrcStart, pstBlitOpt->stSrcColorKeyInfo.stCKeyVal.u32ColorStart);
         MI_GFX_U32_TO_COLOR(stColorkeySrcEnd, pstBlitOpt->stSrcColorKeyInfo.stCKeyVal.u32ColorEnd);
-        if (eSrcCKeyOP == E_MI_GFX_ARGB_OP_EQUAL)
-        {
-            MApi_GFX_SetSrcColorKey(TRUE, CK_OP_EQUAL, u8SrcFmt, &stColorkeySrcStart, &stColorkeySrcEnd);
-            MApi_GFX_SetSrcColorKey(TRUE, AK_OP_EQUAL, u8SrcFmt, &stColorkeySrcStart, &stColorkeySrcEnd);
-        }
-        else if (eSrcCKeyOP == E_MI_GFX_ARGB_OP_NOT_EQUAL)
-        {
-            MApi_GFX_SetSrcColorKey(TRUE, CK_OP_NOT_EQUAL, u8SrcFmt, &stColorkeySrcStart, &stColorkeySrcEnd);
-            MApi_GFX_SetSrcColorKey(TRUE, AK_OP_NOT_EQUAL, u8SrcFmt, &stColorkeySrcStart, &stColorkeySrcEnd);
-        }
-        else
-        {
-            MApi_GFX_SetSrcColorKey(TRUE, (GFX_ColorKeyMode)eSrcCKeyOP, u8SrcFmt, &stColorkeySrcStart, &stColorkeySrcEnd);
-        }
-        switch (eSrcCKeyOP)
-        {
-            case E_MI_GFX_ARGB_OP_EQUAL:
-                MApi_GFX_SetDstColorKey(FALSE, CK_OP_EQUAL, u8SrcFmt, &stColorkeyDstStart, &stColorkeyDstEnd);
-                MApi_GFX_SetDstColorKey(FALSE, AK_OP_EQUAL, u8SrcFmt, &stColorkeyDstStart, &stColorkeyDstEnd);
-                break;
-            case E_MI_GFX_ARGB_OP_NOT_EQUAL:
-                MApi_GFX_SetDstColorKey(FALSE, CK_OP_NOT_EQUAL, u8SrcFmt, &stColorkeyDstStart, &stColorkeyDstEnd);
-                MApi_GFX_SetDstColorKey(FALSE, AK_OP_NOT_EQUAL, u8SrcFmt, &stColorkeyDstStart, &stColorkeyDstEnd);
-                break;
-            case E_MI_GFX_RGB_OP_EQUAL:
-            case E_MI_GFX_RGB_OP_NOT_EQUAL:
-            case E_MI_GFX_ALPHA_OP_EQUAL:
-            case E_MI_GFX_ALPHA_OP_NOT_EQUAL:
-                MApi_GFX_SetSrcColorKey(TRUE, (GFX_ColorKeyMode)eSrcCKeyOP, u8SrcFmt, &stColorkeySrcStart, &stColorkeySrcEnd);
-                break;
-            default:
-                DBG_INFO(335, "Unsupported op %d\n", eSrcCKeyOP);
-                break;
-        }
-    }
-    else
-    {
-        memset(&stColorkeySrcStart, 0, sizeof(stColorkeySrcStart));
-        memset(&stColorkeySrcEnd, 0, sizeof(stColorkeySrcEnd));
-        MApi_GFX_SetSrcColorKey(FALSE, CK_OP_NOT_EQUAL, GFX_FMT_ARGB1555, &stColorkeySrcStart, &stColorkeySrcEnd);
+        MApi_GFX_SetSrcColorKey(TRUE, _MI_GFX_GetColorKeyMode(pstBlitOpt->stSrcColorKeyInfo.eCKeyOp), u8SrcFmt,
+                               &stColorkeySrcStart, &stColorkeySrcEnd);
     }
 
     if (pstBlitOpt->stDstColorKeyInfo.bEnColorKey == TRUE)
     {
-        eDstCKeyOP = pstBlitOpt->stDstColorKeyInfo.eCKeyOp;
         u8DstFmt = _MI_GFX_MappingColorFmt(pstBlitOpt->stDstColorKeyInfo.eCKeyFmt);
         MI_GFX_U32_TO_COLOR(stColorkeyDstStart, pstBlitOpt->stDstColorKeyInfo.stCKeyVal.u32ColorStart);
         MI_GFX_U32_TO_COLOR(stColorkeyDstEnd, pstBlitOpt->stDstColorKeyInfo.stCKeyVal.u32ColorEnd);
-        switch (eDstCKeyOP)
-        {
-            case E_MI_GFX_ARGB_OP_EQUAL:
-                MApi_GFX_SetDstColorKey(TRUE, CK_OP_EQUAL, u8DstFmt, &stColorkeyDstStart, &stColorkeyDstEnd);
-                MApi_GFX_SetDstColorKey(TRUE, AK_OP_EQUAL, u8DstFmt, &stColorkeyDstStart, &stColorkeyDstEnd);
-                break;
-            case E_MI_GFX_ARGB_OP_NOT_EQUAL:
-                MApi_GFX_SetDstColorKey(TRUE, CK_OP_NOT_EQUAL, u8DstFmt, &stColorkeyDstStart, &stColorkeyDstEnd);
-                MApi_GFX_SetDstColorKey(TRUE, AK_OP_NOT_EQUAL, u8DstFmt, &stColorkeyDstStart, &stColorkeyDstEnd);
-                break;
-            case E_MI_GFX_RGB_OP_EQUAL:
-            case E_MI_GFX_RGB_OP_NOT_EQUAL:
-            case E_MI_GFX_ALPHA_OP_EQUAL:
-            case E_MI_GFX_ALPHA_OP_NOT_EQUAL:
-                MApi_GFX_SetDstColorKey(TRUE, (GFX_ColorKeyMode)eDstCKeyOP, u8DstFmt, &stColorkeyDstStart, &stColorkeyDstEnd);
-                break;
-            default:
-                DBG_INFO(384, "Unsupported op %d\n", eDstCKeyOP);
-                break;
-        }
-    }
-    else
-    {
-        memset(&stColorkeyDstStart, 0, sizeof(stColorkeyDstStart));
-        memset(&stColorkeyDstEnd, 0, sizeof(stColorkeyDstEnd));
-        MApi_GFX_SetDstColorKey(FALSE, CK_OP_NOT_EQUAL, GFX_FMT_ARGB1555, &stColorkeyDstStart, &stColorkeyDstEnd);
+        MApi_GFX_SetDstColorKey(TRUE, _MI_GFX_GetColorKeyMode(pstBlitOpt->stDstColorKeyInfo.eCKeyOp), u8DstFmt,
+                               &stColorkeyDstStart, &stColorkeyDstEnd);
     }
 
     if (pstBlitOpt->eSrcDfbBldOp != E_MI_GFX_DFB_BLD_MAX || pstBlitOpt->eDstDfbBldOp != E_MI_GFX_DFB_BLD_MAX)
@@ -591,6 +591,7 @@ MI_S32 MI_GFX_IMPL_QuickFill(MI_GFX_Surface_t *pstDst, MI_GFX_Rect_t *pstDstRect
     MApi_GFX_SetDFBBldOP(GFX_DFB_BLD_OP_ONE, GFX_DFB_BLD_OP_ZERO);
     MApi_GFX_SetDFBBldFlags(0);
     MApi_GFX_EnableDFBBlending(TRUE);
+    _MI_GFX_ColorKeysOff();
     MApi_GFX_BeginDraw();
     memset(&stColor, 0, sizeof(stColor));
 
@@ -624,31 +625,7 @@ MI_S32 MI_GFX_IMPL_QuickFill(MI_GFX_Surface_t *pstDst, MI_GFX_Rect_t *pstDstRect
     {
         DBG_ERR(736, "MApi_GFX_BitBlt Fail rRet :%d \n", eRet);
         MApi_GFX_EndDraw();
-        switch (eRet)
-        {
-            case GFX_INVALID_PARAMETERS:
-                return MI_ERR_GFX_INVALID_PARAM;
-            case GFX_DRV_NOT_SUPPORT:
-                return MI_ERR_GFX_DRV_NOT_SUPPORT;
-            case GFX_DRV_FAIL_FORMAT:
-                return MI_ERR_GFX_DRV_FAIL_FORMAT;
-            case GFX_NON_ALIGN_ADDRESS:
-                return MI_ERR_GFX_NON_ALIGN_ADDRESS;
-            case GFX_NON_ALIGN_PITCH:
-                return MI_ERR_GFX_NON_ALIGN_PITCH;
-            case GFX_DRV_FAIL_BLTADDR:
-                return MI_ERR_GFX_DRV_FAIL_BLTADDR;
-            case GFX_DRV_FAIL_OVERLAP:
-                return MI_ERR_GFX_DRV_FAIL_OVERLAP;
-            case GFX_DRV_FAIL_STRETCH:
-                return MI_ERR_GFX_DRV_FAIL_STRETCH;
-            case GFX_DRV_FAIL_ITALIC:
-                return MI_ERR_GFX_DRV_FAIL_ITALIC;
-            case GFX_DRV_FAIL_LOCKED:
-                return MI_ERR_GFX_DRV_FAIL_LOCKED;
-            default:
-                return MI_ERR_GFX_INVALID_PARAM;
-        }
+        return _MI_GFX_Result(eRet);
     }
 
     *pu16Fence = MApi_GFX_SetNextTAGID();
@@ -671,13 +648,18 @@ MI_S32 MI_GFX_IMPL_SetAlphaThresholdValue(MI_U8 u8ThresholdValue)
 {
     MI_GFX_CHECK_INIT(788);
 
+    if (MApi_GFX_SetAlphaThr_ARGB1555(u8ThresholdValue) != GFX_SUCCESS)
+    {
+        DBG_WRN(__LINE__, "%s: Failed to set alpha threshold!\n", __FUNCTION__);
+        return MI_ERR_GFX_INVALID_PARAM;
+    }
     _stGfxMgr.u8Thresholdvalue = u8ThresholdValue;
 
     return MI_SUCCESS;
 }
 
-MI_S32 MI_GFX_IMPL_BitBlit(MI_GFX_Surface_t *pstSrc, MI_GFX_Rect_t *pstSrcRect, MI_GFX_Surface_t *pstDst, MI_GFX_Rect_t *pstDstRect,
-                           MI_GFX_Opt_t *pstOpt, MI_U16 *pu16Fence)
+static MI_S32 _MI_GFX_IMPL_BitBlit(MI_GFX_Surface_t *pstSrc, MI_GFX_Rect_t *pstSrcRect, MI_GFX_Surface_t *pstDst, MI_GFX_Rect_t *pstDstRect,
+                                   MI_GFX_Opt_t *pstOpt, MI_BOOL bNearest, MI_U16 *pu16Fence)
 {
     GFX_DrawRect stBitBltInfo;
     GFX_BufferInfo stGfxSrcBuf, stGfxDstBuf;
@@ -778,40 +760,261 @@ MI_S32 MI_GFX_IMPL_BitBlit(MI_GFX_Surface_t *pstSrc, MI_GFX_Rect_t *pstSrcRect, 
     else
         u32DrawFlag = GFXDRAW_FLAG_SCALE;
 
-    eRet = MApi_GFX_BitBlt(&stBitBltInfo, u32DrawFlag);
+    eRet = MApi_GFX_SetNearestMode(bNearest);
+    if (eRet == GFX_SUCCESS)
+        eRet = MApi_GFX_BitBlt(&stBitBltInfo, u32DrawFlag);
     if (eRet != GFX_SUCCESS)
     {
         DBG_ERR(948, "MApi_GFX_BitBlt Fail rRet :%d \n", eRet);
         MApi_GFX_EndDraw();
-        switch (eRet)
-        {
-            case GFX_INVALID_PARAMETERS:
-                return MI_ERR_GFX_INVALID_PARAM;
-            case GFX_DRV_NOT_SUPPORT:
-                return MI_ERR_GFX_DRV_NOT_SUPPORT;
-            case GFX_DRV_FAIL_FORMAT:
-                return MI_ERR_GFX_DRV_FAIL_FORMAT;
-            case GFX_NON_ALIGN_ADDRESS:
-                return MI_ERR_GFX_NON_ALIGN_ADDRESS;
-            case GFX_NON_ALIGN_PITCH:
-                return MI_ERR_GFX_NON_ALIGN_PITCH;
-            case GFX_DRV_FAIL_BLTADDR:
-                return MI_ERR_GFX_DRV_FAIL_BLTADDR;
-            case GFX_DRV_FAIL_OVERLAP:
-                return MI_ERR_GFX_DRV_FAIL_OVERLAP;
-            case GFX_DRV_FAIL_STRETCH:
-                return MI_ERR_GFX_DRV_FAIL_STRETCH;
-            case GFX_DRV_FAIL_ITALIC:
-                return MI_ERR_GFX_DRV_FAIL_ITALIC;
-            case GFX_DRV_FAIL_LOCKED:
-                return MI_ERR_GFX_DRV_FAIL_LOCKED;
-            default:
-                return MI_ERR_GFX_INVALID_PARAM;
-        }
+        return _MI_GFX_Result(eRet);
     }
 
     *pu16Fence = MApi_GFX_SetNextTAGID();
     MApi_GFX_EndDraw();
+
+    return MI_SUCCESS;
+}
+
+/* bytes per pixel, 0: the engine cannot scale into this format */
+static MI_U32 _MI_GFX_GetScaleBpp(MI_GFX_ColorFmt_e eColorFmt)
+{
+    switch (eColorFmt)
+    {
+        case E_MI_GFX_FMT_RGB565:
+        case E_MI_GFX_FMT_ARGB1555:
+        case E_MI_GFX_FMT_ARGB4444:
+        case E_MI_GFX_FMT_YUV422:
+        case E_MI_GFX_FMT_RGBA5551:
+        case E_MI_GFX_FMT_RGBA4444:
+        case E_MI_GFX_FMT_BGRA5551:
+        case E_MI_GFX_FMT_ABGR1555:
+        case E_MI_GFX_FMT_ABGR4444:
+        case E_MI_GFX_FMT_BGRA4444:
+        case E_MI_GFX_FMT_BGR565:
+            return 2;
+        case E_MI_GFX_FMT_ARGB8888:
+        case E_MI_GFX_FMT_ABGR8888:
+        case E_MI_GFX_FMT_RGBA8888:
+        case E_MI_GFX_FMT_BGRA8888:
+            return 4;
+        default:
+            return 0;
+    }
+}
+
+/*
+ * The engine does not scale a width down well by more than 4 and up to 5 times:
+ * SigmaStar's driver of 2022 first scales it by a little more than 5 into a buffer of
+ * its own. *pphyTmp: that buffer, the source is then in it. Without the buffer, or for
+ * a format that cannot be scaled into, the picture is drawn in one step.
+ */
+static MI_S32 _MI_GFX_ScaleInTwoSteps(MI_GFX_Surface_t *pstSrc, MI_GFX_Rect_t *pstSrcRect, MI_GFX_Rect_t *pstDstRect, MI_BOOL bNearest, MI_PHY *pphyTmp)
+{
+    MI_U32 u32Bpp = _MI_GFX_GetScaleBpp(pstSrc->eColorFmt);
+    MI_GFX_Surface_t stTmp;
+    MI_GFX_Rect_t stTmpRect = {0};
+    MI_GFX_Rect_t stRect = *pstSrcRect;
+    MI_GFX_Opt_t stOpt;
+    MI_U16 u16Fence = 0;
+    MI_S32 s32Ret;
+
+    if (!u32Bpp || pstSrcRect->u32Width > 0xFFFF || pstSrcRect->u32Height > 0xFFFF || !pstSrcRect->u32Height
+        || pstSrcRect->u32Width <= (MI_U64)pstDstRect->u32Width * 4 || pstSrcRect->u32Width > (MI_U64)pstDstRect->u32Width * 5)
+        return MI_SUCCESS;
+
+    stTmpRect.u32Width = (pstSrcRect->u32Width - 5) / 5;
+    if (pstSrc->eColorFmt == E_MI_GFX_FMT_YUV422)
+        stTmpRect.u32Width &= ~1;
+    stTmpRect.u32Height = pstSrcRect->u32Height;
+    if (!stTmpRect.u32Width)
+        return MI_SUCCESS;
+
+    stTmp.eColorFmt = pstSrc->eColorFmt;
+    stTmp.u32Width = stTmpRect.u32Width;
+    stTmp.u32Height = stTmpRect.u32Height;
+    stTmp.u32Stride = stTmpRect.u32Width * u32Bpp;
+    if (mi_sys_MMA_Alloc(NULL, (MI_U8 *)"gfx_scale", stTmp.u32Stride * stTmp.u32Height, &stTmp.phyAddr) != MI_SUCCESS)
+    {
+        DBG_WRN(__LINE__, "no memory to scale in two steps\n");
+        return MI_SUCCESS;
+    }
+
+    memset(&stOpt, 0, sizeof(stOpt));
+    stOpt.stClipRect = stTmpRect;
+    stOpt.eSrcDfbBldOp = E_MI_GFX_DFB_BLD_ONE;
+    stOpt.u32GlobalSrcConstColor = 0xFF000000;
+    stOpt.u32GlobalDstConstColor = 0xFF000000;
+    s32Ret = _MI_GFX_IMPL_BitBlit(pstSrc, &stRect, &stTmp, &stTmpRect, &stOpt, bNearest, &u16Fence);
+    if (s32Ret != MI_SUCCESS)
+    {
+        mi_sys_MMA_Free(stTmp.phyAddr);
+        return MI_SUCCESS;
+    }
+
+    s32Ret = MI_GFX_IMPL_WaitAllDone(FALSE, u16Fence, NULL);
+    if (s32Ret != MI_SUCCESS)
+        return s32Ret; /* the engine may still write there: the buffer is not given back */
+
+    *pstSrc = stTmp;
+    *pstSrcRect = stTmpRect;
+    *pphyTmp = stTmp.phyAddr;
+
+    return MI_SUCCESS;
+}
+
+MI_S32 MI_GFX_IMPL_BitBlit(MI_GFX_Surface_t *pstSrc, MI_GFX_Rect_t *pstSrcRect, MI_GFX_Surface_t *pstDst, MI_GFX_Rect_t *pstDstRect,
+                           MI_GFX_Opt_t *pstOpt, MI_BOOL bNearest, MI_U16 *pu16Fence)
+{
+    MI_PHY phyTmp = 0;
+    MI_S32 s32Ret;
+
+    MI_GFX_CHECK_INIT(__LINE__);
+    MI_GFX_CHECK_POINTER(__LINE__, pstSrc);
+    MI_GFX_CHECK_POINTER(__LINE__, pstSrcRect);
+    MI_GFX_CHECK_POINTER(__LINE__, pstDstRect);
+
+    s32Ret = _MI_GFX_ScaleInTwoSteps(pstSrc, pstSrcRect, pstDstRect, bNearest, &phyTmp);
+    if (s32Ret != MI_SUCCESS)
+        return s32Ret;
+
+    s32Ret = _MI_GFX_IMPL_BitBlit(pstSrc, pstSrcRect, pstDst, pstDstRect, pstOpt, bNearest, pu16Fence);
+    if (phyTmp)
+    {
+        if (s32Ret == MI_SUCCESS)
+            s32Ret = MI_GFX_IMPL_WaitAllDone(FALSE, *pu16Fence, NULL);
+        if (s32Ret != MI_ERR_GFX_DEV_BUSY)
+            mi_sys_MMA_Free(phyTmp);
+    }
+
+    return s32Ret;
+}
+
+MI_S32 MI_GFX_IMPL_SetPalette(MI_GFX_ColorFmt_e eColorFmt, MI_GFX_PaletteEntry_t *punPalArray, MI_U16 u16PalStart, MI_U16 u16PalEnd)
+{
+    GFX_Result eRet;
+
+    MI_GFX_CHECK_INIT(__LINE__);
+
+    if (eColorFmt != E_MI_GFX_FMT_I8)
+        return MI_ERR_GFX_DRV_NOT_SUPPORT;
+    if (u16PalStart > u16PalEnd || u16PalEnd > 255)
+        return MI_ERR_GFX_INVALID_PARAM;
+
+    MApi_GFX_BeginDraw();
+    eRet = MApi_GFX_SetPaletteOpt((GFX_PaletteEntry *)&punPalArray[u16PalStart], u16PalStart, u16PalEnd);
+    MApi_GFX_EndDraw();
+    if (eRet != GFX_SUCCESS)
+    {
+        DBG_ERR(__LINE__, "Fail eRet :%d \n", eRet);
+        return _MI_GFX_Result(eRet);
+    }
+
+    return MI_SUCCESS;
+}
+
+MI_S32 MI_GFX_IMPL_DrawLine(MI_GFX_Surface_t *pstDst, MI_GFX_Line_t *pstLine, MI_U16 *pu16Fence)
+{
+    GFX_DrawLineInfo stLineInfo;
+    GFX_Point stPiont0, stPiont1;
+    GFX_BufferInfo stDstBuff;
+    GFX_Result eRet;
+
+    MI_GFX_CHECK_INIT(__LINE__);
+    MI_GFX_CHECK_POINTER(__LINE__, pstDst);
+    MI_GFX_CHECK_POINTER(__LINE__, pstLine);
+    MI_GFX_CHECK_POINTER(__LINE__, pu16Fence);
+
+    MApi_GFX_EnableAlphaBlending(TRUE);
+    MApi_GFX_SetDFBBldOP(GFX_DFB_BLD_OP_ONE, GFX_DFB_BLD_OP_ZERO);
+    MApi_GFX_SetDFBBldFlags(0);
+    MApi_GFX_EnableDFBBlending(TRUE);
+    _MI_GFX_ColorKeysOff();
+    MApi_GFX_BeginDraw();
+
+    MI_GFX_U32_TO_COLOR(stLineInfo.colorRange.color_s, pstLine->u32ColorFrom);
+    MI_GFX_U32_TO_COLOR(stLineInfo.colorRange.color_e, pstLine->u32ColorTo);
+    stPiont0.x = 0;
+    stPiont0.y = 0;
+    stPiont1.x = pstDst->u32Width ? pstDst->u32Width - 1 : 0;
+    stPiont1.y = pstDst->u32Height ? pstDst->u32Height - 1 : 0;
+    MApi_GFX_SetClip(&stPiont0, &stPiont1);
+
+    stDstBuff.u32Addr = pstDst->phyAddr;
+    stDstBuff.u32Width = pstDst->u32Width;
+    stDstBuff.u32Height = pstDst->u32Height;
+    stDstBuff.u32Pitch = pstDst->u32Stride;
+    stDstBuff.u32ColorFmt = _MI_GFX_MappingColorFmt(pstDst->eColorFmt);
+    if (pstDst->eColorFmt == E_MI_GFX_FMT_ARGB1555)
+        stDstBuff.u32ColorFmt = GFX_FMT_ARGB1555_DST;
+    MApi_GFX_SetDstBufferInfo(&stDstBuff, 0);
+    stGfxColorFormt.QuickFillColorFormt = stDstBuff.u32ColorFmt;
+
+    stLineInfo.fmt = stDstBuff.u32ColorFmt;
+    stLineInfo.x1 = pstLine->stPointFrom.s16x;
+    stLineInfo.y1 = pstLine->stPointFrom.s16y;
+    stLineInfo.x2 = pstLine->stPointTo.s16x;
+    stLineInfo.y2 = pstLine->stPointTo.s16y;
+    stLineInfo.width = pstLine->u16Width;
+    stLineInfo.flag = pstLine->bColorGradient ? 1 : 0;
+    eRet = MApi_GFX_DrawLine(&stLineInfo);
+    if (eRet != GFX_SUCCESS)
+    {
+        DBG_ERR(__LINE__, "Fail eRet :%d \n", eRet);
+        MApi_GFX_EndDraw();
+        return _MI_GFX_Result(eRet);
+    }
+
+    *pu16Fence = MApi_GFX_SetNextTAGID();
+    MApi_GFX_EndDraw();
+
+    return MI_SUCCESS;
+}
+
+MI_S32 MI_GFX_IMPL_GetARGB1555AlphaValue(MI_U8 *pu8Value)
+{
+    MI_GFX_CHECK_INIT(__LINE__);
+    MI_GFX_CHECK_POINTER(__LINE__, pu8Value);
+
+    *pu8Value = _stGfxMgr.u8ARGB1555AlphaValue;
+
+    return MI_SUCCESS;
+}
+
+MI_S32 MI_GFX_IMPL_SetARGB1555AlphaValue(MI_U8 u8Value)
+{
+    MI_GFX_CHECK_INIT(__LINE__);
+
+    if (MApi_GFX_SetAlpha_ARGB1555(u8Value) != GFX_SUCCESS)
+    {
+        DBG_WRN(__LINE__, "%s: Failed to set ARGB1555 alpha value!\n", __FUNCTION__);
+        return MI_ERR_GFX_INVALID_PARAM;
+    }
+    _stGfxMgr.u8ARGB1555AlphaValue = u8Value;
+
+    return MI_SUCCESS;
+}
+
+MI_S32 MI_GFX_IMPL_GetScalingCoefficient(MI_U16 *pu16Coeff)
+{
+    MI_GFX_CHECK_INIT(__LINE__);
+    MI_GFX_CHECK_POINTER(__LINE__, pu16Coeff);
+
+    *pu16Coeff = _stGfxMgr.u16ScalingCoefficient;
+
+    return MI_SUCCESS;
+}
+
+MI_S32 MI_GFX_IMPL_SetScalingCoefficient(MI_U16 u16Coeff)
+{
+    MI_GFX_CHECK_INIT(__LINE__);
+
+    if (!u16Coeff || u16Coeff > 999 || MApi_GFX_SetScallingCoeff(u16Coeff) != GFX_SUCCESS)
+    {
+        DBG_WRN(__LINE__, "%s: Failed to set scaling coefficient!\n", __FUNCTION__);
+        return MI_ERR_GFX_INVALID_PARAM;
+    }
+    _stGfxMgr.u16ScalingCoefficient = u16Coeff;
 
     return MI_SUCCESS;
 }

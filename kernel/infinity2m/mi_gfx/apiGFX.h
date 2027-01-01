@@ -58,6 +58,8 @@ typedef enum
     CK_OP_NOT_EQUAL = 1,
     AK_OP_EQUAL = 2,
     AK_OP_NOT_EQUAL = 3,
+    ACK_OP_EQUAL = 4,
+    ACK_OP_NOT_EQUAL = 5,
 } GFX_ColorKeyMode;
 
 typedef enum
@@ -243,11 +245,51 @@ typedef enum
     GFX_DFB_BLD_OP_SRCALPHASAT = 10,
 } GFX_DFBBldOP;
 
+typedef struct
+{
+    MS_U16 x1;
+    MS_U16 y1;
+    MS_U16 x2;
+    MS_U16 y2;
+    GFX_Buffer_Format fmt;
+    union
+    {
+        GFX_ColorRange colorRange;
+        GFX_BlinkDataRange blkDataRange;
+    };
+    MS_U32 width;
+    MS_U32 flag;
+} GFX_DrawLineInfo;
+
+typedef union
+{
+    struct
+    {
+        MS_U8 u8A;
+        MS_U8 u8R;
+        MS_U8 u8G;
+        MS_U8 u8B;
+    } RGB;
+    MS_U8 u8Data[4];
+} GFX_PaletteEntry;
+
 typedef GFX_BufferInfo *PGFX_BufferInfo;
 
 void MApi_GFX_Init(GFX_Config *geConfig);
 
 GFX_Result MApi_GFX_RectFill(GFX_RectFillInfo *pfillblock);
+
+GFX_Result MApi_GFX_DrawLine(GFX_DrawLineInfo *pline);
+
+GFX_Result MApi_GFX_SetPaletteOpt(GFX_PaletteEntry *pPalArray, MS_U16 u32PalStart, MS_U16 u32PalEnd);
+
+GFX_Result MApi_GFX_SetAlpha_ARGB1555(MS_U8 coef);
+
+GFX_Result MApi_GFX_SetAlphaThr_ARGB1555(MS_U8 threshold);
+
+GFX_Result MApi_GFX_SetScallingCoeff(MS_U16 u16ScallingCoeff);
+
+GFX_Result MApi_GFX_SetNearestMode(MS_BOOL enable);
 
 GFX_Result MApi_GFX_SetSrcBufferInfo(PGFX_BufferInfo bufInfo, MS_U32 offsetofByte);
 

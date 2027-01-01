@@ -121,11 +121,156 @@ static MI_S32 MI_GFX_IOCTL_BitBlit(MI_DEVICE_Context_t *env, void *ptr)
     MI_U16 u16Fence = 0;
 
     AUTO_LOCK(env, mutex);
-    s32Ret = MI_GFX_IMPL_BitBlit(pstSrc, pstSrcRect, pstDst, pstDstRect, pstOpt, &u16Fence);
+    s32Ret = MI_GFX_IMPL_BitBlit(pstSrc, pstSrcRect, pstDst, pstDstRect, pstOpt, FALSE, &u16Fence);
     if (s32Ret == MI_SUCCESS)
         *pu16Fence = u16Fence;
     return s32Ret;
 }
+
+static MI_S32 MI_GFX_IOCTL_BitBlitMode(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_S32 s32Ret;
+    MI_GFX_BitBlitMode_t *arg = (MI_GFX_BitBlitMode_t *)ptr;
+    MI_GFX_Opt_t stOpt;
+    MI_U16 u16Fence = 0;
+
+    memcpy(&stOpt, &arg->stOpt, offsetof(MI_GFX_Opt_t, u32GlobalSrcConstColor));
+    stOpt.u32GlobalSrcConstColor = arg->stOpt.u32GlobalSrcConstColor;
+    stOpt.u32GlobalDstConstColor = arg->stOpt.u32GlobalDstConstColor;
+
+    AUTO_LOCK(env, mutex);
+    s32Ret = MI_GFX_IMPL_BitBlit(&arg->stSrc, &arg->stSrcRect, &arg->stDst, &arg->stDstRect, &stOpt,
+                                 arg->stOpt.u32Nearest == 1, &u16Fence);
+    if (s32Ret == MI_SUCCESS)
+        arg->u16Fence = u16Fence;
+    return s32Ret;
+}
+
+static MI_S32 MI_GFX_IOCTL_DrawLine(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_S32 s32Ret;
+    MI_GFX_DrawLine_t *arg = (MI_GFX_DrawLine_t *)ptr;
+    MI_U16 u16Fence = 0;
+
+    AUTO_LOCK(env, mutex);
+    s32Ret = MI_GFX_IMPL_DrawLine(&arg->stDst, &arg->stLine, &u16Fence);
+    if (s32Ret == MI_SUCCESS)
+        arg->u16Fence = u16Fence;
+    return s32Ret;
+}
+
+static MI_S32 MI_GFX_IOCTL_SetPalette(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_GFX_SetPalette_t *arg = (MI_GFX_SetPalette_t *)ptr;
+
+    AUTO_LOCK(env, mutex);
+    return MI_GFX_IMPL_SetPalette(arg->eColorFmt, arg->stPalette.aunPalette, arg->stPalette.u16PalStart, arg->stPalette.u16PalEnd);
+}
+
+static MI_S32 MI_GFX_IOCTL_GetARGB1555AlphaValue(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_S32 s32Ret;
+    MI_U8 value = 1;
+
+    AUTO_LOCK(env, mutex);
+    s32Ret = MI_GFX_IMPL_GetARGB1555AlphaValue(&value);
+    if (s32Ret == MI_SUCCESS)
+        *(MI_U8 *)ptr = value;
+    return s32Ret;
+}
+
+static MI_S32 MI_GFX_IOCTL_SetARGB1555AlphaValue(MI_DEVICE_Context_t *env, void *ptr)
+{
+    AUTO_LOCK(env, mutex);
+    return MI_GFX_IMPL_SetARGB1555AlphaValue(*(MI_U8 *)ptr);
+}
+
+static MI_S32 MI_GFX_IOCTL_GetScalingCoefficient(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_S32 s32Ret;
+    MI_U16 value = 500;
+
+    AUTO_LOCK(env, mutex);
+    s32Ret = MI_GFX_IMPL_GetScalingCoefficient(&value);
+    if (s32Ret == MI_SUCCESS)
+        *(MI_U16 *)ptr = value;
+    return s32Ret;
+}
+
+static MI_S32 MI_GFX_IOCTL_SetScalingCoefficient(MI_DEVICE_Context_t *env, void *ptr)
+{
+    AUTO_LOCK(env, mutex);
+    return MI_GFX_IMPL_SetScalingCoefficient(*(MI_U16 *)ptr);
+}
+
+/*
+ * The full command, or 0. SigmaStar's own mi_common does not hand it over: what
+ * stands there then is not a command, and the numbers mean what they meant in 2020-03.
+ */
+static unsigned int MI_GFX_GetCmd(MI_DEVICE_Context_t *env, unsigned int nr)
+{
+    static const unsigned int known[] = {
+        MI_GFX_GET_ALPHA_THRESHOLD_VALUE, MI_GFX_SET_ALPHA_THRESHOLD_VALUE, MI_GFX_BITBLIT,
+        MI_GFX_DRAW_LINE, MI_GFX_GET_ALPHA_THRESHOLD_VALUE_2020, MI_GFX_SET_ALPHA_THRESHOLD_VALUE_2020,
+        MI_GFX_BITBLIT_2020, MI_GFX_BITBLIT_2022, MI_GFX_SET_PALETTE,
+        MI_GFX_GET_ARGB1555_ALPHA_VALUE, MI_GFX_SET_ARGB1555_ALPHA_VALUE,
+        MI_GFX_GET_SCALING_COEFFICIENT, MI_GFX_SET_SCALING_COEFFICIENT,
+    };
+    unsigned int cmd = READ_ONCE(((MI_GFX_Context_t *)env)->u32Cmd);
+    int i;
+
+    for (i = 0; i < ARRAY_SIZE(known); i++)
+        if (known[i] == cmd && _IOC_NR(cmd) == nr)
+            return cmd;
+    return 0;
+}
+
+static MI_S32 MI_GFX_IOCTL_5(MI_DEVICE_Context_t *env, void *ptr)
+{
+    if (MI_GFX_GetCmd(env, 5) == MI_GFX_DRAW_LINE)
+        return MI_GFX_IOCTL_DrawLine(env, ptr);
+    return MI_GFX_IOCTL_GetAlphaThresholdValue(env, ptr);
+}
+
+static MI_S32 MI_GFX_IOCTL_6(MI_DEVICE_Context_t *env, void *ptr)
+{
+    if (MI_GFX_GetCmd(env, 6) == MI_GFX_GET_ALPHA_THRESHOLD_VALUE_2020)
+        return MI_GFX_IOCTL_GetAlphaThresholdValue(env, ptr);
+    return MI_GFX_IOCTL_SetAlphaThresholdValue(env, ptr);
+}
+
+static MI_S32 MI_GFX_IOCTL_7(MI_DEVICE_Context_t *env, void *ptr)
+{
+    if (MI_GFX_GetCmd(env, 7) == MI_GFX_SET_ALPHA_THRESHOLD_VALUE_2020)
+        return MI_GFX_IOCTL_SetAlphaThresholdValue(env, ptr);
+    return MI_GFX_IOCTL_BitBlit(env, ptr);
+}
+
+static MI_S32 MI_GFX_IOCTL_8(MI_DEVICE_Context_t *env, void *ptr)
+{
+    switch (MI_GFX_GetCmd(env, 8))
+    {
+        case MI_GFX_BITBLIT_2020:
+            return MI_GFX_IOCTL_BitBlit(env, ptr);
+        case MI_GFX_BITBLIT_2022:
+            return MI_GFX_IOCTL_BitBlitMode(env, ptr);
+        default:
+            return -EIO;
+    }
+}
+
+/* 9 and up did not exist in 2020-03: without a known command the size of the argument is unknown */
+#define MI_GFX_IOCTL_ONLY(nr, cmd, func)                              \
+    static MI_S32 MI_GFX_IOCTL_##nr(MI_DEVICE_Context_t *env, void *ptr) \
+    {                                                                 \
+        return MI_GFX_GetCmd(env, nr) == (cmd) ? func(env, ptr) : -EIO; \
+    }
+
+MI_GFX_IOCTL_ONLY(9, MI_GFX_SET_PALETTE, MI_GFX_IOCTL_SetPalette)
+MI_GFX_IOCTL_ONLY(10, MI_GFX_GET_ARGB1555_ALPHA_VALUE, MI_GFX_IOCTL_GetARGB1555AlphaValue)
+MI_GFX_IOCTL_ONLY(11, MI_GFX_SET_ARGB1555_ALPHA_VALUE, MI_GFX_IOCTL_SetARGB1555AlphaValue)
+MI_GFX_IOCTL_ONLY(12, MI_GFX_GET_SCALING_COEFFICIENT, MI_GFX_IOCTL_GetScalingCoefficient)
+MI_GFX_IOCTL_ONLY(13, MI_GFX_SET_SCALING_COEFFICIENT, MI_GFX_IOCTL_SetScalingCoefficient)
 
 static MI_DEVICE_WrapperFunction_t ioctl_table[E_MI_GFX_CMD_MAX] = {
     [E_MI_GFX_CMD_OPEN_DEVICE] = MI_GFX_IOCTL_Open,
@@ -133,9 +278,15 @@ static MI_DEVICE_WrapperFunction_t ioctl_table[E_MI_GFX_CMD_MAX] = {
     [E_MI_GFX_CMD_PENDING_DONE] = MI_GFX_IOCTL_PendingDone,
     [E_MI_GFX_CMD_WAIT_ALL_DONE] = MI_GFX_IOCTL_WaitAllDone,
     [E_MI_GFX_CMD_QUICK_FILL] = MI_GFX_IOCTL_QuickFill,
-    [E_MI_GFX_CMD_GET_ALPHA_THRESHOLD_VALUE] = MI_GFX_IOCTL_GetAlphaThresholdValue,
-    [E_MI_GFX_CMD_SET_ALPHA_THRESHOLD_VALUE] = MI_GFX_IOCTL_SetAlphaThresholdValue,
-    [E_MI_GFX_CMD_BITBLIT] = MI_GFX_IOCTL_BitBlit,
+    [E_MI_GFX_CMD_GET_ALPHA_THRESHOLD_VALUE] = MI_GFX_IOCTL_5,
+    [E_MI_GFX_CMD_SET_ALPHA_THRESHOLD_VALUE] = MI_GFX_IOCTL_6,
+    [E_MI_GFX_CMD_BITBLIT] = MI_GFX_IOCTL_7,
+    [E_MI_GFX_CMD_BITBLIT_2020] = MI_GFX_IOCTL_8,
+    [E_MI_GFX_CMD_SET_PALETTE] = MI_GFX_IOCTL_9,
+    [E_MI_GFX_CMD_GET_ARGB1555_ALPHA_VALUE] = MI_GFX_IOCTL_10,
+    [E_MI_GFX_CMD_SET_ARGB1555_ALPHA_VALUE] = MI_GFX_IOCTL_11,
+    [E_MI_GFX_CMD_GET_SCALING_COEFFICIENT] = MI_GFX_IOCTL_12,
+    [E_MI_GFX_CMD_SET_SCALING_COEFFICIENT] = MI_GFX_IOCTL_13,
 };
 
 #define MI_GFX_IOCTL_NUM (sizeof(ioctl_table) / sizeof(ioctl_table[0]))
