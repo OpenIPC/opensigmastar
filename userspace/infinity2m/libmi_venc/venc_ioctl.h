@@ -516,5 +516,7 @@ typedef struct MI_VENC_SetSmartDetInfo_s
 #define MI_VENC_GET_LAST_HISTO_STATIC_INFO _IOWR('i', 78, MI_VENC_GetLastHistoStaticInfo_t)
 #define MI_VENC_FREE_CUSTOM_MAP            _IOWR('i', 79, MI_VENC_CHN)
 #define MI_VENC_SET_SMART_DET_INFO         _IOWR('i', 80, MI_VENC_SetSmartDetInfo_t)
+#define MI_VENC_INIT_DEV                   _IOW('i', 83, MI_VENC_InitParam_t)
+#define MI_VENC_DE_INIT_DEV                _IO('i', 84)
 
 #endif

@@ -1903,3 +1903,56 @@ MI_S32 MI_VENC_SetSmartDetInfo(MI_VENC_CHN VeChn, MI_VENC_SmartDetInfo_t *pstSma
     s32Ret = MI_SYSCALL(MI_VENC_SET_SMART_DET_INFO, &stSetSmartDetInfo);
     return s32Ret;
 }
+
+MI_S32 MI_VENC_InitDev(MI_VENC_InitParam_t *pstInitParam)
+{
+    if (pstInitParam == NULL)
+    {
+        return MI_ERR_VENC_NULL_PTR;
+    }
+    return MI_SYSCALL(MI_VENC_INIT_DEV, pstInitParam);
+}
+
+MI_S32 MI_VENC_DeInitDev(void)
+{
+    MI_S32 s32Ret;
+    MI_VENC_CHN VeChn;
+    _MI_VENC_RingPoolInfo_t *pstInfo;
+    MI_U32 i;
+
+    s32Ret = MI_SYSCALL_VOID(MI_VENC_DE_INIT_DEV);
+    if (s32Ret != MI_SUCCESS && s32Ret != MI_ERR_VENC_BUSY)
+    {
+        return s32Ret;
+    }
+
+    /* the channels are gone, so are their buffers */
+    for (VeChn = 0; VeChn < VENC_CHN_NUM; VeChn++)
+    {
+        for (i = 0; i < VENC_CUST_MAP_NUM; i++)
+        {
+            if (_astCustomMap[VeChn].virAddr[i] != NULL)
+            {
+                CamOsMutexLock(&_astCustomMap[VeChn].stMutex);
+                MI_SYS_Munmap(_astCustomMap[VeChn].virAddr[i], _astCustomMap[VeChn].u32MaxCustMapSize);
+                _astCustomMap[VeChn].virAddr[i] = NULL;
+                _astCustomMap[VeChn].phyAddr[i] = 0;
+                _astCustomMap[VeChn].bAvailable[i] = 0;
+                CamOsMutexUnlock(&_astCustomMap[VeChn].stMutex);
+            }
+        }
+
+        pstInfo = &_astUsrChnInfo[VeChn].stRingPoolInfo;
+        if (pstInfo->VA != NULL)
+        {
+            CamOsMutexLock(&_astUsrChnInfo[VeChn].stMutex);
+            MI_SYS_Munmap(pstInfo->VA, pstInfo->u32Size);
+            pstInfo->hHandle = 0;
+            pstInfo->PA = 0;
+            pstInfo->u32Size = 0;
+            pstInfo->VA = NULL;
+            CamOsMutexUnlock(&_astUsrChnInfo[VeChn].stMutex);
+        }
+    }
+    return s32Ret;
+}

@@ -25,6 +25,7 @@ static DEFINE_MUTEX(mutex);
 static MI_U32 u32OpenCnt;
 static MI_COMMON_Client_t *apstChnOwner[VENC_MAX_CHN_NUM];
 static MI_COMMON_Client_t stGone;  /* owner of the channels whose program is gone */
+static MI_COMMON_Client_t *pstInitClient;
 
 /* With the mutex held; it is released while the encoder finishes its pictures.
    Returns TRUE when a channel could not be destroyed. */
@@ -104,6 +105,10 @@ static MI_S32 MI_VENC_IOCTL_CreateChn(MI_DEVICE_Context_t *env, void *ptr)
     if (s32Ret == MI_SUCCESS && !apstChnOwner[VeChn])
     {
         apstChnOwner[VeChn] = env->pstClient;
+    }
+    if (s32Ret == MI_SUCCESS && !pstInitClient)
+    {
+        pstInitClient = env->pstClient;
     }
     return s32Ret;
 }
@@ -1116,6 +1121,44 @@ static MI_S32 MI_VENC_IOCTL_SetSmartDetInfo(MI_DEVICE_Context_t *env, void *ptr)
     return s32Ret;
 }
 
+/* The device is there since the first open. The largest picture is for H.264 and H.265 only. */
+static MI_S32 MI_VENC_IOCTL_InitDev(MI_DEVICE_Context_t *env, void *ptr)
+{
+    AUTO_LOCK(env, mutex);
+    if (pstInitClient)
+    {
+        DBG_WRN(9618, "Dev has already init\n");
+        return MI_ERR_VENC_NOT_PERM;
+    }
+    pstInitClient = env->pstClient;
+    return MI_SUCCESS;
+}
+
+static MI_S32 MI_VENC_IOCTL_DeInitDev(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_VENC_CHN VeChn;
+
+    AUTO_LOCK(env, mutex);
+    if (!pstInitClient)
+    {
+        return MI_ERR_VENC_NOT_PERM;
+    }
+    for (VeChn = 0; VeChn < VENC_MAX_CHN_NUM; VeChn++)
+    {
+        if (apstChnOwner[VeChn])
+        {
+            MI_VENC_IMPL_AbandonChn(VeChn);
+            apstChnOwner[VeChn] = &stGone;
+        }
+    }
+    if (mi_venc_destroy_abandoned())
+    {
+        return MI_ERR_VENC_BUSY;
+    }
+    pstInitClient = NULL;
+    return MI_SUCCESS;
+}
+
 static MI_DEVICE_WrapperFunction_t ioctl_table[] = {
     MI_VENC_IOCTL_SetModParam,
     MI_VENC_IOCTL_GetModParam,
@@ -1198,6 +1241,8 @@ static MI_DEVICE_WrapperFunction_t ioctl_table[] = {
     MI_VENC_IOCTL_GetLastHistoStaticInfo,
     MI_VENC_IOCTL_FreeCustMap,
     MI_VENC_IOCTL_SetSmartDetInfo,
+    [83] = MI_VENC_IOCTL_InitDev,
+    [84] = MI_VENC_IOCTL_DeInitDev,
 };
 
 static inline void mi_venc_insmod(const char *name)
@@ -1229,6 +1274,10 @@ static void mi_venc_process_exit(MI_COMMON_Client_t *client)
             MI_VENC_IMPL_AbandonChn(VeChn);
             apstChnOwner[VeChn] = &stGone;
         }
+    }
+    if (pstInitClient == client)
+    {
+        pstInitClient = NULL;
     }
     bLeft = mi_venc_destroy_abandoned();
     /* the encoder still writes to such a channel: keep it and the module, a later close tries again */
