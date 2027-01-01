@@ -12,6 +12,15 @@
 
 static DEFINE_MUTEX(mutex);
 
+/* the error policy behind the channel's attributes, NULL when the caller's structure ends before it */
+static MI_VDEC_ErrHandlePolicy_t *_MI_VDEC_IOCTL_ErrHandlePolicy(MI_DEVICE_Context_t *env, MI_U32 u32Cmd, void *ptr)
+{
+    if (env->eFrom != E_MI_COMMON_CALL_FROM_IOCTL || env->u32Cmd != u32Cmd)
+        return NULL;
+
+    return &((MI_VDEC_CreateChnEx_t *)ptr)->stErrHandlePolicy;
+}
+
 static MI_S32 MI_VDEC_IOCTL_InitDev(MI_DEVICE_Context_t *env, void *ptr)
 {
     MI_S32 s32Ret;
@@ -42,7 +51,8 @@ static MI_S32 MI_VDEC_IOCTL_CreateChn(MI_DEVICE_Context_t *env, void *ptr)
 
     AUTO_LOCK(env, mutex);
     DBG_INFO(0x5b, "<%s> eFrom:%d, VdecChn:%d, eCodecType:%d\n", __FUNCTION__, env->eFrom, arg->VdecChn, arg->stChnAttr.eCodecType);
-    s32Ret = MI_VDEC_IMPL_CreateChn(VdecChn, pstChnAttr);
+    s32Ret = MI_VDEC_IMPL_CreateChn(VdecChn, pstChnAttr,
+                                    _MI_VDEC_IOCTL_ErrHandlePolicy(env, _IOW('i', 2, MI_VDEC_CreateChnEx_t), ptr));
 
     return s32Ret;
 }
@@ -66,7 +76,8 @@ static MI_S32 MI_VDEC_IOCTL_GetChnAttr(MI_DEVICE_Context_t *env, void *ptr)
     MI_VDEC_ChnAttr_t *pstChnAttr = &arg->stChnAttr;
 
     AUTO_LOCK(env, mutex);
-    s32Ret = MI_VDEC_IMPL_GetChnAttr(VdecChn, pstChnAttr);
+    s32Ret = MI_VDEC_IMPL_GetChnAttr(VdecChn, pstChnAttr,
+                                     _MI_VDEC_IOCTL_ErrHandlePolicy(env, _IOWR('i', 4, MI_VDEC_CreateChnEx_t), ptr));
 
     return s32Ret;
 }

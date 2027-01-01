@@ -19,6 +19,15 @@ struct MI_VDEC_CreateChn_s
 
 typedef struct MI_VDEC_CreateChn_s MI_VDEC_CreateChn_t;
 
+/* what SigmaStar's library sends since December 2020, for creating a channel and for reading its attributes */
+struct MI_VDEC_CreateChnEx_s
+{
+    MI_VDEC_CreateChn_t stCreateChn;
+    MI_VDEC_ErrHandlePolicy_t stErrHandlePolicy;
+};
+
+typedef struct MI_VDEC_CreateChnEx_s MI_VDEC_CreateChnEx_t;
+
 struct MI_VDEC_GetChnStat_s
 {
     MI_U32 VdecChn;

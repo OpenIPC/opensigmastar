@@ -338,6 +338,7 @@ struct MI_VDEC_ChnRes_s
     struct MI_VDEC_DevRes_s *pstDevRes;
     CamOsTsem_t semLock;
     MI_VDEC_ChnAttr_t stChnAttr;
+    MI_VDEC_ErrHandlePolicy_t stErrHandlePolicy;
     MI_VDEC_ChnStatus_t stChnStatus;
     MI_VDEC_ChnParam_t stChnParam;
     MI_VDEC_NalLostStrategy_t stNalLostStrategy;

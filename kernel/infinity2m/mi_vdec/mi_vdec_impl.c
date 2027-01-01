@@ -2264,7 +2264,7 @@ static mi_sys_TaskStatus_e _MI_VDEC_CheckOutputTaskStatus(MHAL_CMDQ_CmdqInterfac
         if (decOutputInfo.numOfErrMBs > decOutputInfo.numOfTotMBs)
             DBG_ERR(4428, "Chn %d total MB(%d) err, it should not be less than error MB(%d).\n", u32ChnId, decOutputInfo.numOfTotMBs,
                     decOutputInfo.numOfErrMBs);
-        if (decOutputInfo.numOfErrMBs * 100 > decOutputInfo.numOfTotMBs * VDEC_ERR_MB_PERCENT) {
+        if (decOutputInfo.numOfErrMBs * 100 > decOutputInfo.numOfTotMBs * pstChnRes->stErrHandlePolicy.u8ErrMBPercentThreshold) {
             if (decOutputInfo.nalType == 19 || decOutputInfo.nalType == 5)
                 pstChnRes->stNalLostStrategy.bLostUntilNextIdr = TRUE;
             else
@@ -4180,7 +4180,7 @@ static MI_S32 _MI_VDEC_ChkOutputPortAttr(MI_U32 VdecChn, MI_VDEC_OutputPortAttr_
     return MI_SUCCESS;
 }
 
-MI_S32 MI_VDEC_IMPL_CreateChn(MI_U32 VdecChn, MI_VDEC_ChnAttr_t *pstChnAttr)
+MI_S32 MI_VDEC_IMPL_CreateChn(MI_U32 VdecChn, MI_VDEC_ChnAttr_t *pstChnAttr, MI_VDEC_ErrHandlePolicy_t *pstErrHandlePolicy)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_BOOL bMmuMma = FALSE;
@@ -4237,6 +4237,10 @@ MI_S32 MI_VDEC_IMPL_CreateChn(MI_U32 VdecChn, MI_VDEC_ChnAttr_t *pstChnAttr)
     pstChnRes->u32InstanceId = s32Ret;
     pstChnRes->pstDevRes = pstDevRes;
     memcpy(&pstChnRes->stChnAttr, pstChnAttr, sizeof(MI_VDEC_ChnAttr_t));
+    pstChnRes->stErrHandlePolicy.bUseCusPolicy = pstErrHandlePolicy && pstErrHandlePolicy->bUseCusPolicy;
+    pstChnRes->stErrHandlePolicy.u8ErrMBPercentThreshold = VDEC_ERR_MB_PERCENT;
+    if (pstChnRes->stErrHandlePolicy.bUseCusPolicy)
+        pstChnRes->stErrHandlePolicy.u8ErrMBPercentThreshold = min_t(MI_U8, pstErrHandlePolicy->u8ErrMBPercentThreshold, 100);
 
     memset(&pstChnRes->stVpuChnInfo.stEsRingMemInfo, 0, sizeof(MI_VDEC_MemBufInfo_t));
     pstChnRes->stVpuChnInfo.stEsRingMemInfo.u32BufSize = ALIGN(MAX(pstChnAttr->u32BufSize, VDEC_ES_BUF_MIN_SIZE), 4096);
@@ -4327,7 +4331,7 @@ MI_S32 MI_VDEC_IMPL_DestroyChn(MI_U32 VdecChn)
     return MI_SUCCESS;
 }
 
-MI_S32 MI_VDEC_IMPL_GetChnAttr(MI_U32 VdecChn, MI_VDEC_ChnAttr_t *pstChnAttr)
+MI_S32 MI_VDEC_IMPL_GetChnAttr(MI_U32 VdecChn, MI_VDEC_ChnAttr_t *pstChnAttr, MI_VDEC_ErrHandlePolicy_t *pstErrHandlePolicy)
 {
     MI_VDEC_ChnRes_t *pstChnRes = NULL;
 
@@ -4347,6 +4351,8 @@ MI_S32 MI_VDEC_IMPL_GetChnAttr(MI_U32 VdecChn, MI_VDEC_ChnAttr_t *pstChnAttr)
     }
 
     memcpy(pstChnAttr, &pstChnRes->stChnAttr, sizeof(MI_VDEC_ChnAttr_t));
+    if (pstErrHandlePolicy)
+        *pstErrHandlePolicy = pstChnRes->stErrHandlePolicy;
     DBG_INFO(7259, "(%d) eCodecType:%d, eVideoMode:%d, u32RefFrameNum:%d, u32BufSize:%d, u32PicWidth:%d, u32PicHeight:%d, u32Priority:%d\n", VdecChn,
              pstChnAttr->eCodecType, pstChnAttr->eVideoMode, pstChnAttr->stVdecVideoAttr.u32RefFrameNum, pstChnAttr->u32BufSize,
              pstChnAttr->u32PicWidth, pstChnAttr->u32PicHeight, pstChnAttr->u32Priority);

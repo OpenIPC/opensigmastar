@@ -14,11 +14,11 @@ MI_S32 MI_VDEC_IMPL_InitDev(MI_VDEC_InitParam_t *pstInitParam);
 
 MI_S32 MI_VDEC_IMPL_DeInitDev(void);
 
-MI_S32 MI_VDEC_IMPL_CreateChn(MI_U32 VdecChn, MI_VDEC_ChnAttr_t *pstChnAttr);
+MI_S32 MI_VDEC_IMPL_CreateChn(MI_U32 VdecChn, MI_VDEC_ChnAttr_t *pstChnAttr, MI_VDEC_ErrHandlePolicy_t *pstErrHandlePolicy);
 
 MI_S32 MI_VDEC_IMPL_DestroyChn(MI_U32 VdecChn);
 
-MI_S32 MI_VDEC_IMPL_GetChnAttr(MI_U32 VdecChn, MI_VDEC_ChnAttr_t *pstChnAttr);
+MI_S32 MI_VDEC_IMPL_GetChnAttr(MI_U32 VdecChn, MI_VDEC_ChnAttr_t *pstChnAttr, MI_VDEC_ErrHandlePolicy_t *pstErrHandlePolicy);
 
 MI_S32 MI_VDEC_IMPL_StartChn(MI_U32 VdecChn);
 
