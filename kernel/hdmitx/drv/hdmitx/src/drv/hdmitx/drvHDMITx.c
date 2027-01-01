@@ -5416,7 +5416,6 @@ void HDMITx_Handler(void* pInstance, MS_U32 u32State) //wilson@kano
                 MHal_HDMITx_HdcpSetEncrypt(DISABLE); // HDCP test
                 MDrv_HDCPTx_SetAuthDoneFlag(pInstance, FALSE);
                 MDrv_HDCPTx_SetAuthStartFlag(pInstance, FALSE);
-                MDrv_HDMITx_SetTMDSOnOff(pInstance, FALSE);
             }
 
             psHDMITXResPri->stHDMITxInfo.hdmitx_preRX_status = enCurRxStatus;
