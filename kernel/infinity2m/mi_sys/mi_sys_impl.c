@@ -815,7 +815,7 @@ MI_S32 _MI_SYS_IMPL_UnMmapUserVirAddr(MI_SYS_BufRef_t *pstBufRef, MI_BOOL bFlush
     }
     else if (pstBufRef->bufinfo.eBufType == E_MI_SYS_BUFDATA_META)
     {
-        pstBufRef->bufinfo.stMetaData.pVirAddr = NULL;
+        pstBufRef->bufinfo.stMetaData.pVirAddr = pstBufRef->pstBufAllocation->ops.vmap_kern(pstBufRef->pstBufAllocation);
     }
     else
     {
@@ -2827,7 +2827,7 @@ MI_SYS_BufRef_t *_MI_SYS_IMPL_AllocBufDefaultPolicy(struct MI_SYS_DevChn_s *pstD
     if (!pBufAllocation)
     {
         pBufAllocation = mi_sys_alloc_from_mma_allocators(pstDevChn->pu8MMAHeapName, (char *)buf_name, pstBufConfig);
-        if (!pBufAllocation && !strcmp((char *)pstDevChn->pu8MMAHeapName, "MMU_MMA"))
+        if (!pBufAllocation && pstDevChn->pu8MMAHeapName && !strcmp(pstDevChn->pu8MMAHeapName, "MMU_MMA"))
             pBufAllocation = mi_sys_alloc_from_mma_allocators(NULL, (char *)buf_name, pstBufConfig);
     }
 

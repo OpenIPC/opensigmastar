@@ -142,21 +142,21 @@ void _MI_SYS_DumpModuleDebugInfo(void)
         {
             MI_SYS_BUG_ON(179, pListCurDev->u32MagicNumber != __MI_SYS_MAGIC_NUM__);
             _MI_SYS_IMPL_ModuleIdToPrefixName(pListCurDev->eModuleId, modStr);
-            sprintf(argv2, "cat /proc/mi_modules/%s/%s%d %s", modStr, modStr, pListCurDev->u32DevId, ">> /mnt/debug.log");
+            sprintf(argv2, "cat /proc/mi_modules/%s/%s%d %s", modStr, modStr, pListCurDev->u32DevId, ">> /tmp/debug.log");
             result = call_usermodehelper(argv1, argv, envp, UMH_NO_WAIT);
         }
     }
 
     if (g_mmu_mma_enable)
     {
-        sprintf(argv2, "cat /proc/mi_modules/mi_sys_mma/%s %s", "MMU_MMA", ">> /mnt/debug.log");
+        sprintf(argv2, "cat /proc/mi_modules/mi_sys_mma/%s %s", "MMU_MMA", ">> /tmp/debug.log");
         result = call_usermodehelper(argv1, argv, envp, UMH_NO_WAIT);
     }
 
-    sprintf(argv2, "cat /proc/mi_modules/mi_sys_mma/%s %s", "mma_heap_name0", ">> /mnt/debug.log");
+    sprintf(argv2, "cat /proc/mi_modules/mi_sys_mma/%s %s", "mma_heap_name0", ">> /tmp/debug.log");
     result = call_usermodehelper(argv1, argv, envp, UMH_NO_WAIT);
 
-    sprintf(argv2, ": riu_r %x %s", 0x123b, ">> /mnt/debug.log");
+    sprintf(argv2, ": riu_r %x %s", 0x123b, ">> /tmp/debug.log");
     result = call_usermodehelper(argv1, argv, envp, UMH_NO_WAIT);
 }
 
@@ -455,7 +455,9 @@ MI_SYS_BufferAllocation_t *mi_sys_mma_allocator_alloc(mi_sys_Allocator_t *pstAll
     CamOsTsemDown(&pst_mma_allocator->semlock);
     MI_SYS_BUG_ON(500, pst_mma_allocator->u32MagicNumber!=__MI_SYS_MMA_ALLOCATOR_MAGIC_NUM__);
 
-    ret = mi_sys_alloc_chunk(&pst_mma_allocator->chunk_mgr, size_to_alloc, &offset_in_heap, buf_name, FALSE);
+    /* decoder work buffers live long: keep them at the end of the heap, out of the way of pictures */
+    ret = mi_sys_alloc_chunk(&pst_mma_allocator->chunk_mgr, size_to_alloc, &offset_in_heap, buf_name,
+                             buf_name && !strcmp(buf_name, "work-buf"));
     if (ret)
     {
         CamOsTsemUp(&pst_mma_allocator->semlock);
@@ -715,10 +717,7 @@ static inline void *mi_sys_mma_allocator_map_usr(mi_sys_mma_allocator_t *pst_mma
                 int size = pst_mma_allocation->offset_in_heap & (MMU_ENTRY_SIZE - 1);
 
                 cpu_bus_addr += size;
-                if (pst_mma_allocation->length > MMU_ENTRY_SIZE)
-                    length = MMU_ENTRY_SIZE - size;
-                else
-                    length = pst_mma_allocation->length;
+                length = min_t(unsigned long, MMU_ENTRY_SIZE - size, pst_mma_allocation->length);
             }
             else if (i == mmu_entry_endidx && mmu_entry_begidx != mmu_entry_endidx)
             {
@@ -942,10 +941,7 @@ static inline void *mi_sys_mma_allocator_vmap_kern(mi_sys_mma_allocator_t *pst_m
                 int size = pst_mma_allocation->offset_in_heap & (MMU_ENTRY_SIZE - 1);
 
                 start_addr += size;
-                if (pst_mma_allocation->length > MMU_ENTRY_SIZE)
-                    length = MMU_ENTRY_SIZE - size;
-                else
-                    length = pst_mma_allocation->length;
+                length = min_t(unsigned long, MMU_ENTRY_SIZE - size, pst_mma_allocation->length);
             }
             else if (i == mmu_entry_endidx && mmu_entry_begidx != mmu_entry_endidx)
             {

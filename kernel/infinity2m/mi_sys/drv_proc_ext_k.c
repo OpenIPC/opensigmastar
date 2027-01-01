@@ -1121,7 +1121,7 @@ MI_S32 Dump_Buffer_by_Queue(struct queue_dump_buf_cmd_info *dump_buf_cmd_info, M
         long interval_ms;
         int index = 0;
 
-        CamOsGetTimeOfDay(&tv_A);
+        CamOsGetMonotonicTime(&tv_A);
 
         do
         {
@@ -1141,7 +1141,7 @@ MI_S32 Dump_Buffer_by_Queue(struct queue_dump_buf_cmd_info *dump_buf_cmd_info, M
 
                     index++;
 
-                    CamOsGetTimeOfDay(&tv_B);
+                    CamOsGetMonotonicTime(&tv_B);
 
                     interval_ms = (tv_B.nSec * 1000 + tv_B.nNanoSec / 1000000) - (tv_A.nSec * 1000 + tv_A.nNanoSec / 1000000);
                     if (interval_ms >= dump_buf_cmd_info->time || dump_buf_cmd_info->force_stop)
@@ -1155,7 +1155,7 @@ MI_S32 Dump_Buffer_by_Queue(struct queue_dump_buf_cmd_info *dump_buf_cmd_info, M
             CamOsMutexUnlock(&pstQueue->mtx);
             MI_SYS_TCOND_TIMED_WAIT(&pstQueue->dump_buffer_wq, pstQueue->dump_buffer_wq_cond, 2);
 
-            CamOsGetTimeOfDay(&tv_B);
+            CamOsGetMonotonicTime(&tv_B);
             interval_ms = (tv_B.nSec * 1000 + tv_B.nNanoSec / 1000000) - (tv_A.nSec * 1000 + tv_A.nNanoSec / 1000000);
 
         } while (interval_ms < dump_buf_cmd_info->time && !dump_buf_cmd_info->force_stop);

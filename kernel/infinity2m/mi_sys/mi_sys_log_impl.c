@@ -565,7 +565,7 @@ MI_U32 GetTimeMs(void)
 {
     CamOsTimespec_t tv;
 
-    CamOsGetTimeOfDay(&tv);
+    CamOsGetMonotonicTime(&tv);
     return tv.nSec * 1000 + tv.nNanoSec / 1000000;
 }
 
