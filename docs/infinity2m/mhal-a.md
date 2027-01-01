@@ -144,7 +144,7 @@ front porch begins between that question and the flip some microseconds later.
 On a recorder with seven windows at 720p60 it came about once in 20 seconds. The
 picture is tried again; nothing is lost.
 
-The modules that the firmware had before do not print it: their `mhal` has the
+The modules the firmware ships do not print it: their `mhal` has the
 boot release's flip, which does not look at the time zone (disassembly: the SDK's
 test is in the file, but nothing calls it). They flip in that moment as well.
 Their `mi_disp` is the SDK's, and ours makes the same calls in the same order.
