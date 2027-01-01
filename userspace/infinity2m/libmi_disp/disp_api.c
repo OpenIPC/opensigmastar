@@ -763,6 +763,7 @@ MI_S32 MI_DISP_ClearInputPortBuffer(MI_DISP_LAYER DispLayer, MI_DISP_INPUTPORT L
     memset(&stClearInportbuff, 0, sizeof(MI_DISP_ClearInportBuff_t));
     stClearInportbuff.DispLayer = DispLayer;
     stClearInportbuff.LayerInputPort = LayerInputPort;
+    stClearInportbuff.bClrAll = bClrAll;
     s32Ret = MI_SYSCALL(MI_DISP_CLEAR_INPUT_PORT_BUFFER, &stClearInportbuff);
     return s32Ret;
 }
@@ -816,4 +817,34 @@ MI_S32 MI_DISP_DeviceSetGammaParam(MI_DISP_DEV DispDev, MI_DISP_GammaParam_t *ps
     memcpy(&stSetGammaParam.stGammaParam, pstGammaParam, sizeof(MI_DISP_GammaParam_t));
     s32Ret = MI_SYSCALL(MI_DISP_DEVICE_SET_GAMMA_PARAM, &stSetGammaParam);
     return s32Ret;
+}
+
+MI_S32 MI_DISP_GetInputPortPts(MI_DISP_LAYER DispLayer, MI_DISP_INPUTPORT LayerInputPort, MI_U64 *pu64Pts)
+{
+    MI_S32 s32Ret = MI_ERR_DISP_BUSY;
+    MI_DISP_GetInputPortPts_t stGetPts;
+
+    if (!pu64Pts)
+    {
+        return MI_ERR_DISP_NULL_PTR;
+    }
+    memset(&stGetPts, 0, sizeof(MI_DISP_GetInputPortPts_t));
+    stGetPts.DispLayer = DispLayer;
+    stGetPts.LayerInputPort = LayerInputPort;
+    s32Ret = MI_SYSCALL(MI_DISP_GET_INPUT_PORT_PTS, &stGetPts);
+    if (s32Ret == MI_SUCCESS)
+    {
+        *pu64Pts = stGetPts.u64Pts;
+    }
+    return s32Ret;
+}
+
+MI_S32 MI_DISP_DeviceSetPqConfig(MI_DISP_DEV DispDev, MI_U32 u32PqId)
+{
+    MI_DISP_SetPqConfig_t stSetPqConfig;
+
+    memset(&stSetPqConfig, 0, sizeof(MI_DISP_SetPqConfig_t));
+    stSetPqConfig.DispDev = DispDev;
+    stSetPqConfig.u32PqId = u32PqId;
+    return MI_SYSCALL(MI_DISP_DEVICE_SET_PQ_CONFIG, &stSetPqConfig);
 }

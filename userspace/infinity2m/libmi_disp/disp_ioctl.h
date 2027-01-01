@@ -229,7 +229,21 @@ typedef struct MI_DISP_ClearInportBuffParam_s
 {
     MI_DISP_LAYER DispLayer;
     MI_DISP_INPUTPORT LayerInputPort;
+    MI_BOOL bClrAll;
 } MI_DISP_ClearInportBuff_t;
+
+typedef struct MI_DISP_GetInputPortPts_s
+{
+    MI_DISP_LAYER DispLayer;
+    MI_DISP_INPUTPORT LayerInputPort;
+    MI_U64 u64Pts;
+} MI_DISP_GetInputPortPts_t;
+
+typedef struct MI_DISP_SetPqConfig_s
+{
+    MI_DISP_DEV DispDev;
+    MI_U32 u32PqId;
+} MI_DISP_SetPqConfig_t;
 
 typedef struct MI_DISP_SetRotateConfig_s
 {
@@ -301,5 +315,7 @@ typedef struct MI_DISP_SetGammaParam_s
 #define MI_DISP_DEVICE_SET_COLOR_TEMPETURE   _IOW('i', 44, MI_DISP_SetColorTempInfo_t)
 #define MI_DISP_DEVICE_GET_COLOR_TEMPETURE   _IOWR('i', 45, MI_DISP_GetColorTempInfo_t)
 #define MI_DISP_DEVICE_SET_GAMMA_PARAM       _IOW('i', 46, MI_DISP_SetGammaParam_t)
+#define MI_DISP_GET_INPUT_PORT_PTS           _IOWR('i', 47, MI_DISP_GetInputPortPts_t)
+#define MI_DISP_DEVICE_SET_PQ_CONFIG         _IOW('i', 48, MI_DISP_SetPqConfig_t)
 
 #endif

@@ -452,12 +452,14 @@ static inline void __layoutcheck(void)
     CHECK_SIZE(MI_DISP_SetCvbsParam_t, 8);
     CHECK_OFF(MI_DISP_SetCvbsParam_t, DispDev, 0);
     CHECK_OFF(MI_DISP_SetCvbsParam_t, stCvbsParam, 4);
-    CHECK_SIZE(struct MI_DISP_ClearInportBuffParam_s, 8);
+    CHECK_SIZE(struct MI_DISP_ClearInportBuffParam_s, 12);
     CHECK_OFF(struct MI_DISP_ClearInportBuffParam_s, DispLayer, 0);
     CHECK_OFF(struct MI_DISP_ClearInportBuffParam_s, LayerInputPort, 4);
-    CHECK_SIZE(MI_DISP_ClearInportBuff_t, 8);
+    CHECK_OFF(struct MI_DISP_ClearInportBuffParam_s, bClrAll, 8);
+    CHECK_SIZE(MI_DISP_ClearInportBuff_t, 12);
     CHECK_OFF(MI_DISP_ClearInportBuff_t, DispLayer, 0);
     CHECK_OFF(MI_DISP_ClearInportBuff_t, LayerInputPort, 4);
+    CHECK_OFF(MI_DISP_ClearInportBuff_t, bClrAll, 8);
     CHECK_SIZE(struct MI_DISP_SetRotateConfig_s, 8);
     CHECK_OFF(struct MI_DISP_SetRotateConfig_s, DispLayer, 0);
     CHECK_OFF(struct MI_DISP_SetRotateConfig_s, stRotateConfig, 4);

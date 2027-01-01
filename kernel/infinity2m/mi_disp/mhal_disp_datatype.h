@@ -392,4 +392,13 @@ typedef struct
     MS_BOOL bYuvOutput;
 } MHAL_DISP_DisplayInfo_t;
 
+#define MHAL_DISP_PQ_FLAG_ID 0x80000
+
+typedef struct
+{
+    MS_U32 u32PqFlags;
+    MS_U32 u32DataSize;
+    void *pData;
+} MHAL_DISP_PqConfig_t;
+
 #endif

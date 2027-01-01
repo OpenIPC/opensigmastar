@@ -54,6 +54,7 @@ struct MI_DISP_PortRes_s
     MI_DISP_InputPortAttr_t stInputPortAttr;
     MI_BOOL bEnable;
     MI_BOOL bClrAllBuff;
+    MI_BOOL bClrPendingBuff;
     MI_BOOL bDisabledInside;
     MI_BOOL bCrop;
     MI_BOOL bAttrChanged;

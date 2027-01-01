@@ -553,7 +553,15 @@ static MI_S32 MI_DISP_IOCTL_ClearInputportBuffer(MI_DEVICE_Context_t *env, void 
 
     AUTO_LOCK(env, mutex);
     DBG_INFO(634, "<%s> layer: %d input port: %d \n", __func__, DispLayer, LayerInputPort);
-    s32Ret = MI_DISP_IMPL_ClearInputPortBuffer(DispLayer, LayerInputPort);
+    /* The command of 2020-03 is four bytes shorter and always clears everything. */
+    if (env->eFrom == E_MI_COMMON_CALL_FROM_IOCTL && env->u32Cmd == MI_DISP_CLEAR_INPUT_PORT_BUFFER)
+    {
+        s32Ret = MI_DISP_IMPL_ClearInputPortBuffer(DispLayer, LayerInputPort, pstClearInportBuff->bClrAll, TRUE);
+    }
+    else
+    {
+        s32Ret = MI_DISP_IMPL_ClearInputPortBuffer(DispLayer, LayerInputPort, TRUE, FALSE);
+    }
     return s32Ret;
 }
 
@@ -610,6 +618,22 @@ static MI_S32 MI_DISP_IOCTL_DeviceSetGammaParam(MI_DEVICE_Context_t *env, void *
     return s32Ret;
 }
 
+static MI_S32 MI_DISP_IOCTL_GetInputPortPts(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_DISP_GetInputPortPts_t *pstGetPts = (MI_DISP_GetInputPortPts_t *)ptr;
+
+    AUTO_LOCK(env, mutex);
+    return MI_DISP_IMPL_GetInputPortPts(pstGetPts->DispLayer, pstGetPts->LayerInputPort, &pstGetPts->u64Pts);
+}
+
+static MI_S32 MI_DISP_IOCTL_DeviceSetPqConfig(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_DISP_SetPqConfig_t *pstSetPqConfig = (MI_DISP_SetPqConfig_t *)ptr;
+
+    AUTO_LOCK(env, mutex);
+    return MI_DISP_IMPL_DeviceSetPqConfig(pstSetPqConfig->DispDev, pstSetPqConfig->u32PqId);
+}
+
 static MI_DEVICE_WrapperFunction_t ioctl_table[] = {
     [0] = MI_DISP_IOCTL_Enable,
     [1] = MI_DISP_IOCTL_Disable,
@@ -657,6 +681,9 @@ static MI_DEVICE_WrapperFunction_t ioctl_table[] = {
     [44] = MI_DISP_IOCTL_DeviceSetColorTempeture,
     [45] = MI_DISP_IOCTL_DeviceGetColorTempeture,
     [46] = MI_DISP_IOCTL_DeviceSetGammaParam,
+    /* SigmaStar's module of 2023 has these two at 26 and 48 and moved 26..46 up by one. */
+    [47] = MI_DISP_IOCTL_GetInputPortPts,
+    [48] = MI_DISP_IOCTL_DeviceSetPqConfig,
 };
 
 static void mi_disp_insmod(const char *name)

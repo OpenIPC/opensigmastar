@@ -1411,6 +1411,10 @@ static mi_sys_TaskStatus_e _MI_DISP_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t *
         pstPortRes->bClrAllBuff = FALSE;
         CAM_OS_CLEAR_BIT(u32ChnId, chn_release);
     }
+    if (pstPortRes->bClrPendingBuff && !pstPortRes->pstPendingTask)
+    {
+        pstPortRes->bClrPendingBuff = FALSE;
+    }
     if (pstPortRes->pstPendingTask || pstPortRes->eCurrentStatus == E_MI_LAYER_INPUTPORT_STATUS_PAUSE)
     {
         eStatus = E_MI_SYS_TASK_RETRY_LATER;
@@ -1513,6 +1517,13 @@ static mi_sys_TaskStatus_e _MI_DISP_CheckInputTaskStatus(MHAL_CMDQ_CmdqInterface
             CAM_OS_SET_BIT(u32ChnId, chn_release);
         }
         _MI_DISP_ForgetTask(pstPortRes, pstInputTask);
+        return E_MI_SYS_TASK_DROP;
+    }
+    if (pstPortRes->bClrPendingBuff && pstInputTask == pstPortRes->pstPendingTask)
+    {
+        pstPortRes->bClrPendingBuff = FALSE;
+        _MI_DISP_ForgetTask(pstPortRes, pstInputTask);
+        up(&MI_DISP_globalVarSem);
         return E_MI_SYS_TASK_DROP;
     }
     if (pstPortRes->pstFiredTask && (MI_S32)(pstDevRes->u32ISRNum - (MI_U32)pstPortRes->pstFiredTask->pInputTaskDrvPrivData) > 0)
@@ -2375,7 +2386,7 @@ static MI_S32 _MI_DISP_DebugClearInputPort(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 
         DISP_CHECK_LAYERID(2438, u32LayerId);
         DISP_CHECK_PORTID(2439, u32PortId);
         handle.OnPrintOut(handle, "clear buff layerid:%d portid:%d\n", u32LayerId, u32PortId);
-        s32Ret = MI_DISP_IMPL_ClearInputPortBuffer(u32LayerId, u32PortId);
+        s32Ret = MI_DISP_IMPL_ClearInputPortBuffer(u32LayerId, u32PortId, TRUE, TRUE);
     }
     else
     {
@@ -3992,14 +4003,21 @@ EXIT:
     return s32Ret;
 }
 
-MI_S32 MI_DISP_IMPL_ClearInputPortBuffer(MI_DISP_LAYER DispLayer, MI_DISP_INPUTPORT LayerInputPort)
+/* bClrAll: the port goes dark and every picture is given back; with bWait also
+ * those still in the queue, before the call returns. Otherwise only pictures
+ * that have not been on the screen are dropped. */
+MI_S32 MI_DISP_IMPL_ClearInputPortBuffer(MI_DISP_LAYER DispLayer, MI_DISP_INPUTPORT LayerInputPort, MI_BOOL bClrAll, MI_BOOL bWait)
 {
     MI_S32 s32Ret = E_MI_ERR_FAILED;
+    MI_U32 u32ChnId = 0;
+    MI_SYS_DRV_HANDLE hDevSysHandle = NULL;
     MI_DISP_PortRes_t *pstPortRes = NULL;
+    MI_S32 (*pfnDisable)(MI_SYS_DRV_HANDLE, MI_U32, MI_S32, MI_U32, MI_S32) = NULL;
 
-    DBG_ENTER_ARG(4196, "layer %d, port %d\n", DispLayer, LayerInputPort);
+    DBG_ENTER_ARG(4196, "layer %d, port %d, bClrAll:%d\n", DispLayer, LayerInputPort, bClrAll);
     DISP_CHECK_LAYERID(4197, DispLayer);
     DISP_CHECK_PORTID(4198, LayerInputPort);
+    DISP_LAYERPORT_TO_CHN(4199, DispLayer, LayerInputPort, u32ChnId);
     down(&MI_DISP_globalVarSem);
     pstPortRes = DISP_GET_PORTRES(DispLayer, LayerInputPort);
     if (pstPortRes->bEnable != TRUE)
@@ -4007,13 +4025,89 @@ MI_S32 MI_DISP_IMPL_ClearInputPortBuffer(MI_DISP_LAYER DispLayer, MI_DISP_INPUTP
         DBG_ERR(4206, "Input port Not enable!!!\n");
         goto EXIT;
     }
+    s32Ret = MI_SUCCESS;
+    if (!bClrAll)
+    {
+        pstPortRes->bClrPendingBuff = TRUE;
+        goto EXIT;
+    }
     MHAL_DISP_InputPortEnable(pstPortRes->apInputObjs, FALSE);
     pstPortRes->bClrAllBuff = TRUE;
-    s32Ret = MI_SUCCESS;
+    if (bWait)
+    {
+        pfnDisable = symbol_get(mi_sys_BlockingDisableInputPort);
+    }
+    if (pfnDisable)
+    {
+        hDevSysHandle = DISP_GET_DEVRES(DISP_GET_LAYERRES(DispLayer)->u8BindedDevID)->hDevSysHandle;
+        /* The worker needs the semaphore to give the pictures back. */
+        up(&MI_DISP_globalVarSem);
+        pfnDisable(hDevSysHandle, u32ChnId, 0, 0, 500);
+        symbol_put(mi_sys_BlockingDisableInputPort);
+        down(&MI_DISP_globalVarSem);
+        if (pstPortRes->bEnable && mi_sys_EnableInputPort(hDevSysHandle, u32ChnId, 0, 0) != MI_SUCCESS)
+        {
+            DBG_ERR(4217, "mi_sys_EnableInputPort Fail!!!\n");
+        }
+    }
     DBG_EXIT_OK(4213);
 
 EXIT:
     up(&MI_DISP_globalVarSem);
+    return s32Ret;
+}
+
+/* Time stamp of the picture on the screen. */
+MI_S32 MI_DISP_IMPL_GetInputPortPts(MI_DISP_LAYER DispLayer, MI_DISP_INPUTPORT LayerInputPort, MI_U64 *pu64Pts)
+{
+    MI_S32 s32Ret = E_MI_ERR_FAILED;
+    MI_DISP_PortRes_t *pstPortRes = NULL;
+
+    DISP_CHECK_LAYERID(4396, DispLayer);
+    DISP_CHECK_PORTID(4397, LayerInputPort);
+    DISP_CHECK_POINTER(4398, pu64Pts);
+    down(&MI_DISP_globalVarSem);
+    pstPortRes = DISP_GET_PORTRES(DispLayer, LayerInputPort);
+    if (pstPortRes->bEnable && pstPortRes->pstOnScreenTask)
+    {
+        *pu64Pts = pstPortRes->pstOnScreenTask->pastInputPortBufInfo[0]->u64Pts;
+        s32Ret = MI_SUCCESS;
+    }
+    else
+    {
+        DBG_WRN(4405, "no content display\n");
+    }
+    up(&MI_DISP_globalVarSem);
+    return s32Ret;
+}
+
+MI_S32 MI_DISP_IMPL_DeviceSetPqConfig(MI_DISP_DEV DispDev, MI_U32 u32PqId)
+{
+    MI_S32 s32Ret = E_MI_ERR_FAILED;
+    MHAL_DISP_PqConfig_t stPqConfig;
+    MS_BOOL (*pfnSetPqConfig)(void *, MHAL_DISP_PqConfig_t *) = NULL;
+
+    DISP_CHECK_DEVID(5130, DispDev);
+    pfnSetPqConfig = symbol_get(MHAL_DISP_DeviceSetPqConfig);
+    if (!pfnSetPqConfig)
+    {
+        return E_MI_ERR_NOT_SUPPORT;
+    }
+    memset(&stPqConfig, 0, sizeof(stPqConfig));
+    stPqConfig.u32PqFlags = MHAL_DISP_PQ_FLAG_ID;
+    stPqConfig.u32DataSize = sizeof(u32PqId);
+    stPqConfig.pData = &u32PqId;
+    down(&MI_DISP_globalVarSem);
+    if (pfnSetPqConfig(DISP_GET_DEVRES(DispDev)->pstDevObj, &stPqConfig) == TRUE)
+    {
+        s32Ret = MI_SUCCESS;
+    }
+    else
+    {
+        DBG_ERR(5146, "set pq config failed\n");
+    }
+    up(&MI_DISP_globalVarSem);
+    symbol_put(MHAL_DISP_DeviceSetPqConfig);
     return s32Ret;
 }
 

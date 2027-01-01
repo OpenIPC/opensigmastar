@@ -296,9 +296,29 @@ struct MI_DISP_ClearInportBuffParam_s
 {
     MI_DISP_LAYER DispLayer;
     MI_DISP_INPUTPORT LayerInputPort;
+    MI_BOOL bClrAll;
 };
 
 typedef struct MI_DISP_ClearInportBuffParam_s MI_DISP_ClearInportBuff_t;
+
+#define MI_DISP_CLEAR_INPUT_PORT_BUFFER _IOW('i', 42, MI_DISP_ClearInportBuff_t)
+
+struct MI_DISP_GetInputPortPts_s
+{
+    MI_DISP_LAYER DispLayer;
+    MI_DISP_INPUTPORT LayerInputPort;
+    MI_U64 u64Pts;
+};
+
+typedef struct MI_DISP_GetInputPortPts_s MI_DISP_GetInputPortPts_t;
+
+struct MI_DISP_SetPqConfig_s
+{
+    MI_DISP_DEV DispDev;
+    MI_U32 u32PqId;
+};
+
+typedef struct MI_DISP_SetPqConfig_s MI_DISP_SetPqConfig_t;
 
 struct MI_DISP_SetRotateConfig_s
 {
