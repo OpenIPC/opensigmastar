@@ -101,7 +101,6 @@ kernel; no program's close touches them. The modules count themselves:
 
 - `_MI_AI_Init` goes on after `MHAL_AUDIO_Init` failed; only the result of the
   last step is returned.
-- `_MI_AI_IMPL_FreeDmaBuffer` leaves the freed addresses in place.
 - `MI_AI_IMPL_Disable`: a later step overwrites the error of an earlier one.
   `MI_AI_IMPL_Enable` answers "busy" for every failure.
 - `_MI_AI_EnqueueAsyncOutputTask` uses the task before its NULL check. Without a
@@ -110,27 +109,67 @@ kernel; no program's close touches them. The modules count themselves:
   the path for not interleaved data would write 8 channels into a smaller
   buffer on devices 4 and 5. `MI_AI_SetPubAttr` keeps the first out, the
   second is never used.
-- `_MI_AO_SendToChnInputPort` (kernel API) tries again only once, for the whole
-  frame, and ignores the waiting time.
 - `MI_AO_EnableChn` (kernel API) hides the real error behind "no memory".
 - Both kernel APIs stop the kernel (`BUG_ON`) on a wrong device or channel.
-- The dump commands in `/proc` open any path given to them (root only); the one
-  of mi_ao ignores a frame count that is not a number.
-- Messages: arguments missing for `Dev%d` in `MI_AI_IMPL_Enable`,
-  `MI_AI_IMPL_Disable`, `_MI_AI_IMPL_FreeDmaBuffer` and `MI_AO_IMPL_Enable`;
+- The dump commands in `/proc` open any path given to them (root only).
+- Messages: an argument missing for `Dev%d` in `MI_AO_IMPL_Enable`;
   "AI dev num" in `_MI_AO_GetDevNumOfChip`; wrong function names in the AO
   hardware setup; "0~180" in `MI_AI_IMPL_SetBfDoa`, which takes -180 to 180;
   "Line in [0, 9]", where the limit is 7; broken formats in the gain control
   table.
 
-## Later releases
+## Newer SigmaStar versions
 
-Both modules exist in two later releases (2020-05 and 2020-12). Nothing of them
-was taken over.
+Compared function by function with SigmaStar's modules of 2020-05, of the 2020-12 SDK and of 2022, and with `libmi_ai` and
+`libmi_ao` of the 2020-12 SDK. The `ioctl` numbers, the structures and the public headers of sound are the same in 2020-03 and
+2020-12, so old programs need no special path. Modules and libraries of 2022 are a side branch of an older state: four input
+channels, one output channel, no kernel functions, older `/proc` commands. Little of it is newer than 2020-03.
 
-- 2020-05: mi_ai has the same functions and sizes. mi_ao counts its users and
-  sets itself up only for the first; `MI_AO_SetVolume`, `MI_AO_GetVolume` and
-  `MI_AO_SetChnParam` no longer ask for an enabled device.
-- 2020-12: locks are created by functions of their own (`_MI_AI_InitLock`,
-  `_MI_AO_InitLock`), about 50 functions of mi_ai and 33 of mi_ao have another
-  size, `MI_AO_IMPL_SendFrame` among them.
+Taken from 2020-12:
+
+- **Locks.** A call that waits no longer keeps the others out. Each device has a lock, each channel three: for switching it
+  on and off, for its settings and for its data. `MI_AO_PauseChn`, `MI_AO_SetVolume` or `MI_AI_SetMute` from another thread
+  work while `MI_AO_SendFrame` or `MI_AI_GetFrame` waits; they stood still until the end of that wait. In the modules and in
+  the libraries.
+- **`MI_AO_SendFrame`**: a waiting time of 0 does not wait (2020-03: up to 20 ms, against the header). An endless wait on a
+  paused channel returns "no buffer"; it never came back, and `MI_AO_ResumeChn` could not get in either.
+  The function of the kernel API waits as long as asked; it tried again only once.
+- **`MI_AO_SetVolume`, `MI_AO_GetVolume`, `MI_AO_SetChnParam`** of the kernel API leave it to the module whether the device
+  is enabled (from 2020-05).
+- **mi_ai** holds its buffers and the hardware while a frame is fetched and copied, and looks whether they are still there
+  before each frame. Freed addresses are cleared.
+- **mi_ao** tests for an underrun before each write and after a failed one, and starts the hardware again.
+- Dumps of the library: `MI_AI_DUMP_CHN_ENABLE` writes what `MI_AI_GetFrame` returns.
+- `MI_AI_GetFrame` of the kernel API counts only the sound of the microphone in `u32Len`, with any processing switched on.
+
+Taken from 2022:
+
+- `/proc` command `checksize on|off` of mi_ao: prints the bytes of each second.
+
+Different from SigmaStar's here:
+
+- The locks exist before the first call. SigmaStar's are created by the first `SetPubAttr` or `GetPubAttr`, without
+  protection against two threads. The libraries do not export `_MI_AI_InitLock` and `_MI_AO_InitLock`.
+- Two threads that send to one channel take turns. In 2020-12 both are let in and mix their buffers.
+- With several channels in one frame `MI_AI_GetFrame` keeps the lock of the processing to the end. 2020-12 gives it up after
+  the first channel.
+- `MI_AI_SetMute` and `MI_AI_GetMute` still check the device and the channel; 2020-12 dropped this.
+- A failed write is tried once more (2022: for ever).
+- A channel disabled while paused starts again when it is enabled.
+- All corrections of the list above stay. 2020-12 protects the buffers of mi_ai in another way (the locks above), which is
+  taken too; an impossible waiting time in `MI_AI_GetFrame` still gives back locks that were not taken.
+
+Not taken:
+
+- Counting users to initialize only once (2020-05): the owners of the devices, see above, do this and more.
+- Gain without a fade (2020-12): a change of volume jumps. 2020-03 and 2022 fade it over 64 samples a step; kept.
+- The tests of channel counts, "I2S In not support AEC" and the message for a channel that already has its processing
+  (2022): the tests exist here or in the library; the message alone changes nothing.
+- One output channel, four input channels, lost `/proc` commands, buffer names, log levels and texts of 2022.
+
+Checked in the emulated machine: the tests above give SigmaStar's results, with SigmaStar's libraries of 2020-03 and with
+these; on a busy host some input frames are lost with both. A test of its own fills the output, pauses it while another thread waits,
+sends from two threads, disables while paused, switches `checksize` off together with the device, and enables and
+disables the input while two threads read and mute it. The cases of the list above were repeated. Against 2020-12 by machine
+code (GCC 8.2.1): 111 of 118 functions of `libmi_ai` have the same instructions but for jumps and line numbers, the others
+differ as described. SigmaStar's newer modules were not run. No board has run this.

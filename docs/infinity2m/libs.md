@@ -125,6 +125,14 @@ SigmaStar's modules of 2022 uses of `libmi_sed`, `libmi_wlan` and `libcjson` is 
 The newer `libmi_wlan` was tried like the old one, with stand-ins for the Wi-Fi programs and for
 `/proc/net/wireless`.
 
+- `libmi_divp` of the 2020-12 SDK is the same as this one, function by function.
+- `libmi_gfx` of the 2020-12 SDK adds `MI_GFX_DrawLine` and `MI_GFX_SetPalette`; the other functions are the same. Both are
+  taken, see [mi_gfx.md](mi_gfx.md).
+- `libmi_ai` and `libmi_ao`: see [audio-ko.md](audio-ko.md).
+
+The `ioctl` numbers of these four are the same in 2020-03 and 2020-12: programs with the library of either version run
+with these modules.
+
 ## SigmaStar's bugs
 
 The last column tells which are fixed here. The others are kept: they do no harm in a working program, or a
