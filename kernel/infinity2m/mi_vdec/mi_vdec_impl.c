@@ -4163,9 +4163,21 @@ static MI_S32 _MI_VDEC_DestroyAllChn(MI_VDEC_DevRes_t *pstDevRes)
     return MI_SUCCESS;
 }
 
+static void _MI_VDEC_EnableClock(MI_BOOL bEnable)
+{
+    MI_U8 u8Val = bEnable ? 0 : 1;
+
+    VDEC_REG_CLK_APB = u8Val;
+    VDEC_REG_CLK_AXI = u8Val;
+    VDEC_REG_CLK_BPU = u8Val;
+    VDEC_REG_CLK_VCE = u8Val;
+}
+
 static MI_S32 _MI_VDEC_DestroyDevice(MI_U8 u8DevId)
 {
     MI_S32 s32Ret = MI_SUCCESS;
+    MI_BOOL bCoreLost = FALSE;
+    MI_U32 i = 0;
     MI_VDEC_DevRes_t *pstDevRes = _stModRes.astDevRes + u8DevId;
 
     if (!pstDevRes->hMiDev || !pstDevRes->bInit)
@@ -4176,16 +4188,32 @@ static MI_S32 _MI_VDEC_DestroyDevice(MI_U8 u8DevId)
 
     /* the timer and the interrupt handler wake the threads of the mi_sys device */
     del_timer_sync(&_stWakeupTimer);
+    /* mi_sys's thread may be in _MI_VDEC_RestartCore(): let it finish; later it finds no interrupt and leaves */
+    for (i = 0; i < _u32MaxChnNum; i++)
+        CamOsTsemDown(&_stModRes.astChnRes[i].semLock);
     if (pstDevRes->s_vpu_irq) {
         free_irq(pstDevRes->s_vpu_irq, pstDevRes);
         pstDevRes->s_vpu_irq = 0;
     }
+    bCoreLost = _bCoreLost || pstDevRes->bRestart || pstDevRes->restartFailJiffies;
+    pstDevRes->bRestart = FALSE;
+    for (i = _u32MaxChnNum; i > 0; i--)
+        CamOsTsemUp(&_stModRes.astChnRes[i - 1].semLock);
 
+    /* returns when the threads of the device have ended */
     s32Ret = mi_sys_UnRegisterDev(pstDevRes->hMiDev);
     if (s32Ret != MI_SUCCESS) {
         DBG_ERR(6888, "mi_sys_UnRegisterDev failed, DevId:%d, err:%#X.\n", u8DevId, s32Ret);
         s32Ret = MI_ERR_VDEC_INVALID_DEVID;
     }
+    if (bCoreLost && pstDevRes->bInitVpu) {
+        /* the restart that is not done any more, for the next program */
+        VPU_SWReset(0, SW_RESET_ON_BOOT, NULL);
+        _MI_VDEC_EnableClock(FALSE);
+        msleep(VDEC_RESTART_CLK_OFF_MS);
+        _MI_VDEC_EnableClock(TRUE);
+    }
+    _bCoreLost = FALSE;
     _MI_VDEC_IMPL_DestroyDecoder(pstDevRes);
 
     pstDevRes->eBufTileMode = E_MI_VDEC_OUTBUF_LAYOUT_AUTO;
@@ -4213,16 +4241,6 @@ static MI_S32 _MI_VDEC_IMPL_StartChn(MI_VDEC_ChnRes_t *pstChnRes)
     pstChnRes->stVpuChnInfo.decParam.skipframeMode = 0;
     pstChnRes->s32EnqueuedDecodeOutBufCnt = 0;
     return s32Ret;
-}
-
-static void _MI_VDEC_EnableClock(MI_BOOL bEnable)
-{
-    MI_U8 u8Val = bEnable ? 0 : 1;
-
-    VDEC_REG_CLK_APB = u8Val;
-    VDEC_REG_CLK_AXI = u8Val;
-    VDEC_REG_CLK_BPU = u8Val;
-    VDEC_REG_CLK_VCE = u8Val;
 }
 
 /* the core has lost the channel's decoder: open another, it starts at the next header in the stream */

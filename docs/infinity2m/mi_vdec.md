@@ -169,6 +169,10 @@ With a hung core:
 - A picture that does not end in 10 s, or a command without an answer: the core
   is started again by itself, see "Newer SigmaStar versions". If it does not
   start, channels fail until a later try works.
+- `MI_VDEC_DeInitDev` or the end of the program during such a restart waits for
+  it. If one was still due, the core's clocks are switched off for a second, so
+  that the next program finds it ready. (Tried: both, and `kill -9`, with the
+  restart held at the worst moment and at 18 others.)
 
 Kept:
 
