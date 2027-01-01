@@ -76,6 +76,7 @@ BOOL DrvAudSetAdcGain(AudAdcSel_e eAdc, U16 nSel, S8 s8Ch);
 BOOL DrvAudSetMicAmpGain(U16 nSel, S8 s8Ch);
 BOOL DrvAudAdcSetMux(AudAdcSel_e eAdcSel);
 BOOL DrvAudDpgaSetGain(AudDpga_e eDpga, S8 s8Gain, S8 s8Ch);
+BOOL DrvAudDpgaSetGainFading(AudDpga_e eDpga, U8 u8Fading, S8 s8Ch);
 BOOL DrvAudConfigDigMicParam(DigMicParam_t *ptDigMicParam);
 BOOL DrvAudDigMicEnable(BOOL bEn);
 BOOL DrvAudSetDigMicGain(S8 s8Gain, S8 s8Ch);
@@ -1238,6 +1239,11 @@ BOOL DrvAudAdcSetMux(AudAdcSel_e eAdcSel)
 BOOL DrvAudDpgaSetGain(AudDpga_e eDpga, S8 s8Gain, S8 s8Ch)
 {
     return HalAudDpgaSetGain(eDpga, s8Gain, s8Ch);
+}
+
+BOOL DrvAudDpgaSetGainFading(AudDpga_e eDpga, U8 u8Fading, S8 s8Ch)
+{
+    return HalAudDpgaSetGainFading(eDpga, u8Fading, s8Ch);
 }
 
 BOOL DrvAudConfigDigMicParam(DigMicParam_t *ptDigMicParam)

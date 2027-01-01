@@ -42,6 +42,7 @@ MS_BOOL MHAL_AUDIO_IsPcmInXrun(MHAL_AUDIO_AiDev_e AinDevId);
 MS_BOOL MHAL_AUDIO_PrepareToRestartPcmOut(MHAL_AUDIO_AoDev_e AoutDevId);
 MS_BOOL MHAL_AUDIO_PrepareToRestartPcmIn(MHAL_AUDIO_AiDev_e AinDevId);
 MS_S32 MHAL_AUDIO_SetGainOut(MHAL_AUDIO_AoDev_e AoutDevId, MS_S16 s16Gain, MS_S8 s8Ch);
+MS_S32 MHAL_AUDIO_SetGainOutFading(MHAL_AUDIO_AoDev_e AoutDevId, MS_S16 s16Gain, MS_S8 s8Ch, MHAL_AUDIO_GainFading_e eFading);
 MS_S32 MHAL_AUDIO_SetGainIn(MHAL_AUDIO_AiDev_e AinDevId, MS_S16 s16Gain, MS_S8 s8Ch);
 MS_S32 MHAL_AUDIO_SetAdcGain(MHAL_AUDIO_AiDev_e AinDevId, MS_S16 s16Gain, MS_S8 s8Ch);
 MS_S32 MHAL_AUDIO_SetDmicGain(MHAL_AUDIO_AiDev_e AinDevId, MS_S16 s16Gain, MS_S8 s8Ch);
@@ -997,7 +998,7 @@ MS_BOOL MHAL_AUDIO_PrepareToRestartPcmIn(MHAL_AUDIO_AiDev_e AinDevId)
     return bRet ? MHAL_SUCCESS : MHAL_FAILURE;
 }
 
-MS_S32 MHAL_AUDIO_SetGainOut(MHAL_AUDIO_AoDev_e AoutDevId, MS_S16 s16Gain, MS_S8 s8Ch)
+MS_S32 MHAL_AUDIO_SetGainOutFading(MHAL_AUDIO_AoDev_e AoutDevId, MS_S16 s16Gain, MS_S8 s8Ch, MHAL_AUDIO_GainFading_e eFading)
 {
     int i;
     int dev = AoutDevId;
@@ -1021,6 +1022,14 @@ MS_S32 MHAL_AUDIO_SetGainOut(MHAL_AUDIO_AoDev_e AoutDevId, MS_S16 s16Gain, MS_S8
 
     for (i = 0; i < num_dpga; i++)
     {
+        if (!DrvAudDpgaSetGainFading(dpga_list[i], eFading, s8Ch))
+        {
+            return MHAL_FAILURE;
+        }
+    }
+
+    for (i = 0; i < num_dpga; i++)
+    {
         if (!DrvAudDpgaSetGain(dpga_list[i], s16Gain, s8Ch))
         {
             return MHAL_FAILURE;
@@ -1028,6 +1037,12 @@ MS_S32 MHAL_AUDIO_SetGainOut(MHAL_AUDIO_AoDev_e AoutDevId, MS_S16 s16Gain, MS_S8
     }
 
     return MHAL_SUCCESS;
+}
+
+MS_S32 MHAL_AUDIO_SetGainOut(MHAL_AUDIO_AoDev_e AoutDevId, MS_S16 s16Gain, MS_S8 s8Ch)
+{
+    // the fading HalAudDpgaCtrl() sets at init
+    return MHAL_AUDIO_SetGainOutFading(AoutDevId, s16Gain, s8Ch, E_MHAL_AUDIO_GAIN_FADING_7);
 }
 
 MS_S32 MHAL_AUDIO_SetGainIn(MHAL_AUDIO_AiDev_e AinDevId, MS_S16 s16Gain, MS_S8 s8Ch)

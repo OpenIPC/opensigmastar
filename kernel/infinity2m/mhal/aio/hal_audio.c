@@ -1796,6 +1796,38 @@ void HalAudDpgaCtrl(AudDpga_e eDpga, BOOL bEnable, BOOL bMute, BOOL bFade)
     HalBachWriteReg(BACH_REG_BANK1, nAddr, 0x0038, 0x0030);
 }
 
+BOOL HalAudDpgaSetGainFading(AudDpga_e eDpga, U8 nFading, S8 ch)
+{
+    U16 nConfigValue = 0;
+
+    if (nFading > 7)
+    {
+        AUD_ERR("Function - %s # %d - nFading = %d, error !] \n", __FUNCTION__, __LINE__, nFading);
+        return FALSE;
+    }
+
+    if (eDpga != AUD_DPGA_MMC1)
+    {
+        AUD_ERR("Function - %s # %d - eDpga = %d, error !] \n", __FUNCTION__, __LINE__, eDpga);
+        return FALSE;
+    }
+
+    if ((ch != 0) && (ch != 1))
+    {
+        AUD_ERR("ERROR, Function:%s, ch=%d\n", __FUNCTION__, ch);
+        return TRUE;
+    }
+
+    if (nFading != 0)
+    {
+        nConfigValue = ((nFading - 1) << 3) | 0x0002;
+    }
+
+    HalBachWriteReg(BACH_REG_BANK1, 0x40, 0x003A, nConfigValue);
+
+    return TRUE;
+}
+
 BOOL HalAudDpgaSetGain(AudDpga_e eDpga, S8 gain, S8 ch)
 {
     U8 nAddr;

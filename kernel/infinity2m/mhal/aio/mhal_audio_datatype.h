@@ -20,6 +20,19 @@ typedef MHAL_AUDIO_DEV MHAL_AUDIO_AoDev_e;
 
 typedef enum
 {
+    E_MHAL_AUDIO_GAIN_FADING_0, // off
+    E_MHAL_AUDIO_GAIN_FADING_1, // 1 sample for a step of the gain
+    E_MHAL_AUDIO_GAIN_FADING_2, // 2 samples
+    E_MHAL_AUDIO_GAIN_FADING_3, // 4 samples
+    E_MHAL_AUDIO_GAIN_FADING_4, // 8 samples
+    E_MHAL_AUDIO_GAIN_FADING_5, // 16 samples
+    E_MHAL_AUDIO_GAIN_FADING_6, // 32 samples
+    E_MHAL_AUDIO_GAIN_FADING_7, // 64 samples
+    E_MHAL_AUDIO_GAIN_FADING_NUM,
+} MHAL_AUDIO_GainFading_e;
+
+typedef enum
+{
     E_MHAL_AUDIO_RATE_8K = 8000,
     E_MHAL_AUDIO_RATE_11K = 11000,
     E_MHAL_AUDIO_RATE_12K = 12000,

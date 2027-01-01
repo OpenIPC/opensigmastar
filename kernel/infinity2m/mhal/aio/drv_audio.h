@@ -72,6 +72,8 @@ BOOL DrvAudAdcSetMux(AudAdcSel_e eAdcSel);
 
 BOOL DrvAudDpgaSetGain(AudDpga_e eDpga, S8 s8Gain, S8 s8Ch);
 
+BOOL DrvAudDpgaSetGainFading(AudDpga_e eDpga, U8 u8Fading, S8 s8Ch);
+
 BOOL DrvAudConfigDigMicParam(DigMicParam_t *ptDigMicParam);
 
 BOOL DrvAudDigMicEnable(BOOL bEn);

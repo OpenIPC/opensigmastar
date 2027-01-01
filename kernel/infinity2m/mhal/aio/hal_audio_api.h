@@ -101,6 +101,8 @@ BOOL HalAudDmaMonoEnable(AudDmaChn_e eDmaChannel, BOOL bEnable);
 
 BOOL HalAudDpgaSetGain(AudDpga_e eDpga, S8 gain, S8 ch);
 
+BOOL HalAudDpgaSetGainFading(AudDpga_e eDpga, U8 nFading, S8 ch);
+
 BOOL HalAudDigMicEnable(BOOL bEn);
 
 BOOL HalAudDigMicSetChannel(U16 nCh);
