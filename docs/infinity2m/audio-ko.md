@@ -75,6 +75,9 @@ level at 4, as in this SDK's modules; the public header has other numbers.
 | `mi_ai/mi_ai_impl.c` | `_MI_AI_IMPL_DeinitTimer` | the timers set themselves again; one that was running on the other CPU survived the disable | a flag and a lock | read |
 | `mi_ai/mi_ai_impl.c` | `MI_AI_IMPL_Disable` | the buffers were freed before the timers were stopped and the device was unregistered | freed last | read |
 | `mi_ai/ai_api.c` | `MI_AI_GetFrame` | kernel API: a waiting time below -1 released a lock that was not taken | returns at once | read |
+| `mi_ai/mi_ai_impl.c`, `mi_ao/mi_ao_impl.c` | `_MI_AI_IMPL_AllocDmaBuffer`, `_MI_AO_IMPL_AllocDmaBuffer`, `_MI_AO_IMPL_AllocTmpBuffer` | a buffer that could not be mapped counted as success when it came from a reserved area of the memory map: the device was enabled without a buffer | always an error; `Enable` gives back what it had | QEMU, with mappings made to fail |
+| `mi_ai/ai_api.c` | `MI_AI_ReleaseFrame` | kernel API: a second release of one frame unmapped its memory and gave its buffer back again | "not permitted" | QEMU |
+| `mi_ai/ai_api.c` | `MI_AI_SetExtAecChn` | kernel API: device and channel were used before they were checked: oops | "illegal parameter" | QEMU |
 | `mi_ai/mi_ai_impl.c`, `mi_ao/mi_ao_impl.c` | the dump commands in `/proc` | a path of about 230 characters or more ran over the kernel stack | "Path is too long." | QEMU |
 | `mi_ai/mi_ai_impl.c` | `dump` in `/proc` | oops or `BUG_ON` with a channel enabled after the dump had started, after a file that could not be opened, or when channels changed before "off"; files closed while they were written | files closed as they were opened, under a lock; a later channel is not dumped | QEMU: the late channel and the failed open; read: the rest |
 | `mi_ai/mi_ai_impl.c` | `dump_mhal_chn` in `/proc` | its files were never closed; it went on into the next enable of the device | closed by "off" and by disable | QEMU |
@@ -139,7 +142,8 @@ Taken from 2020-12:
 - **mi_ai** holds its buffers and the hardware while a frame is fetched and copied, and looks whether they are still there
   before each frame. Freed addresses are cleared.
 - **mi_ao** tests for an underrun before each write and after a failed one, and starts the hardware again.
-- Dumps of the library: `MI_AI_DUMP_CHN_ENABLE` writes what `MI_AI_GetFrame` returns.
+- Dumps of the library: `MI_AI_DUMP_CHN_ENABLE` writes what `MI_AI_GetFrame` returns. SigmaStar's library never opens the file,
+  this one does.
 - `MI_AI_GetFrame` of the kernel API counts only the sound of the microphone in `u32Len`, with any processing switched on.
 
 Taken from 2022:
@@ -150,6 +154,18 @@ Different from SigmaStar's here:
 
 - The locks exist before the first call. SigmaStar's are created by the first `SetPubAttr` or `GetPubAttr`, without
   protection against two threads. The libraries do not export `_MI_AI_InitLock` and `_MI_AO_InitLock`.
+- **A writer gets its turn in the libraries.** The reader/writer locks of glibc and musl let new readers pass a writer that waits.
+  Two threads that send to one channel, or read from one, kept `MI_AO_DisableChn`, `MI_AO_SetPubAttr` and the like out for ever;
+  one of the two senders hardly got in either. Each lock has a mutex in front (`mi_aio_rwlock.h`), held only until the lock is
+  taken. So these calls wait for the longest call that runs, and calls that come later wait behind them, as with the locks of
+  the kernel.
+- `MI_AI_SaveFile` takes the locks. It closed the files while `MI_AI_GetFrame` in another thread wrote to them: crash.
+- `MI_AI_SetExtAecChn` checks device and channel before it takes their locks; a wrong one is an "illegal parameter".
+- A frame is released once: the second `MI_AI_ReleaseFrame` returns "not permitted", it gave the buffer back again and returned
+  success. The library remembers one frame per channel, as before: with a second `MI_AI_GetFrame` before the release the first
+  buffer stays away until the device is disabled. `hBufHandle` and the frame number are written under the lock of the processing.
+- Dump files of the library are closed once; changing the processing and then disabling it closed some twice.
+- `checksize` has its own mutex, and starts no timer on a device that is being disabled.
 - Two threads that send to one channel take turns. In 2020-12 both are let in and mix their buffers.
 - With several channels in one frame `MI_AI_GetFrame` keeps the lock of the processing to the end. 2020-12 gives it up after
   the first channel.
@@ -170,6 +186,8 @@ Not taken:
 Checked in the emulated machine: the tests above give SigmaStar's results, with SigmaStar's libraries of 2020-03 and with
 these; on a busy host some input frames are lost with both. A test of its own fills the output, pauses it while another thread waits,
 sends from two threads, disables while paused, switches `checksize` off together with the device, and enables and
-disables the input while two threads read and mute it. The cases of the list above were repeated. Against 2020-12 by machine
+disables the input while two threads read and mute it. A second one sends from two threads, or reads from two, while the channel is
+disabled and enabled, releases a frame twice, switches `MI_AI_SaveFile` and `checksize` on and off beside the running calls, and
+compares the dump with the frames. Without the corrections above it waits for ever, crashes, or fails. The cases of the list above were repeated. Against 2020-12 by machine
 code (GCC 8.2.1): 111 of 118 functions of `libmi_ai` have the same instructions but for jumps and line numbers, the others
 differ as described. SigmaStar's newer modules were not run. No board has run this.
