@@ -69,6 +69,7 @@ typedef struct
 //-------------------------------------------------------------------------------------------------
 
 _DrvGopLocalSettingsConfig_t _tGopLocSettings[HAL_RGN_GOP_NUM];
+static bool gbGwinFmtChg[HAL_RGN_GOP_NUM][HAL_RGN_GOP_GWIN_NUM];
 
 //-------------------------------------------------------------------------------------------------
 //  Local Functions
@@ -468,6 +469,7 @@ bool DrvGopSetSrcFmt(DrvGopIdType_e eGopId, DrvGopGwinIdType_e eGwinId, DrvGopGw
         if(_tGopLocSettings[eGopId].tGwinLocSet[eGwinId].tGwinGenSet.eSrcFmt != eSrcFmt)
         {
             _tGopLocSettings[eGopId].tGwinLocSet[eGwinId].tGwinGenSet.eSrcFmt = eSrcFmt;
+            gbGwinFmtChg[eGopId][eGwinId] = TRUE; // the window size is kept in units of the format
             eHalSrcFmt = _DrvGopTranSrcFmt(eSrcFmt);
             if(eHalSrcFmt==E_HAL_GOP_GWIN_SRC_NOTSUPPORT)
             {
@@ -599,8 +601,10 @@ bool DrvGopSetGwinSizeWithoutFmt(DrvGopIdType_e eGopId, DrvGopGwinIdType_e eGwin
         if(_tGopLocSettings[eGopId].tGwinLocSet[eGwinId].tGwinGenSet.tDisplayWin.u16X != ptWinCfg->u16X ||
         _tGopLocSettings[eGopId].tGwinLocSet[eGwinId].tGwinGenSet.tDisplayWin.u16Y != ptWinCfg->u16Y ||
         _tGopLocSettings[eGopId].tGwinLocSet[eGwinId].tGwinGenSet.tDisplayWin.u16Width != ptWinCfg->u16Width ||
-        _tGopLocSettings[eGopId].tGwinLocSet[eGwinId].tGwinGenSet.tDisplayWin.u16Height != ptWinCfg->u16Height)
+        _tGopLocSettings[eGopId].tGwinLocSet[eGwinId].tGwinGenSet.tDisplayWin.u16Height != ptWinCfg->u16Height ||
+        gbGwinFmtChg[eGopId][eGwinId])
         {
+            gbGwinFmtChg[eGopId][eGwinId] = FALSE;
             tHalGwinCfg.u16X = _tGopLocSettings[eGopId].tGwinLocSet[eGwinId].tGwinGenSet.tDisplayWin.u16X = ptWinCfg->u16X;
             tHalGwinCfg.u16Y = _tGopLocSettings[eGopId].tGwinLocSet[eGwinId].tGwinGenSet.tDisplayWin.u16Y = ptWinCfg->u16Y;
             tHalGwinCfg.u16Width = _tGopLocSettings[eGopId].tGwinLocSet[eGwinId].tGwinGenSet.tDisplayWin.u16Width = ptWinCfg->u16Width;
