@@ -178,7 +178,7 @@ libAPC_LINUX of 2022 is the version whose source is in `userspace/infinity6e/lib
 | libSSL_LINUX | `IaaSsl_Config` | a new temperature changes only the largest delay | kept |
 | libSSL_LINUX | `IaaSsl_Get_Direction` | an unclear result reads as 0 degrees | kept |
 | libSSL_LINUX | analysis | a full sine period as the window, and the first half is multiplied by it twice | kept |
-| libAPC_LINUX | gain control below 48 kHz | measures silence in all blocks but the first, so the gain follows a part of the sound only | kept, because it is heard in valid use and the control works: steady tones settle at the same level at 8, 16 and 48 kHz |
+| libAPC_LINUX | gain control below 48 kHz | measures silence in all blocks but the first, so the gain follows a part of the sound only | kept, because it is heard in valid use and the control works: with settings of the program (`user_mode` 1) steady tones settle at nearly the same level at 8, 16 and 48 kHz. With `user_mode` 0 there is no gain at 8 and 16 kHz, in SigmaStar's too |
 | libAPC_LINUX | `IaaApc_Reset` | every later `IaaApc_Run` failed | fixed: as after `IaaApc_Init`, so the settings have to be given again |
 | libAPC_LINUX | `IaaApc_Config`, `IaaApc_GetSpeechProb`, `IaaApc_GetDereverbBuffer` | crash or return rubbish for a part that is not in the buffer | never in ours: it returns an error |
 | libAPC_LINUX | equalizer with `user_mode` 0 | a gain 16 times too high, clipped from an amplitude of 2048 on | fixed: gain 1 |
