@@ -93,7 +93,9 @@ static MI_S32 MI_LDC_IOCTL_CreateDevice(MI_DEVICE_Context_t *env, void *ptr)
         *(u32 *)&stResInfo.u64Key = 1;
         stResInfo.pPrivateData = pvVar1;
         stResInfo.u32DataSize = (MI_U32)pvVar1;
-        MI_COMMON_AddResource(&stResInfo);
+        pvVar1 = (void *)MI_COMMON_AddResource(&stResInfo);
+        if (pvVar1 != NULL)
+            MI_LDC_IMPL_DestroyDevice(*(MI_LDC_DEV *)ptr);
     }
     return (MI_S32)pvVar1;
 }
@@ -147,7 +149,9 @@ static MI_S32 MI_LDC_IOCTL_CreateChannel(MI_DEVICE_Context_t *env, void *ptr)
         stResInfo.s32Pid = env->pstClient->pid;
         *(u32 *)((char *)&stResInfo.u64Key + 4) = *(u32 *)((int)ptr + 4) | *(int *)ptr << 8;
         *(u32 *)&stResInfo.u64Key = 2;
-        MI_COMMON_AddResource(&stResInfo);
+        MVar1 = MI_COMMON_AddResource(&stResInfo);
+        if (MVar1 != 0)
+            MI_LDC_IMPL_DestroyChannel(*(MI_LDC_DEV *)ptr,*(MI_LDC_CHN *)((int)ptr + 4));
     }
     return MVar1;
 }
