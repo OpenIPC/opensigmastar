@@ -20,6 +20,8 @@ do little harm.
 | CamUtil | `cfg_setfield` | writes one uninitialised byte for each backslash; frees only one of two buffers when an allocation fails |
 | CamUtil | `cfg_getfieldstr` | `{x}` with one token keeps the closing bracket; the row and column limits are off by one |
 | CamUtil | `isp_clock_ctl` | prints a file descriptor with `%s`: crash when `/dev/isp` is missing |
+| CamUtil | `get_isp_cfg_path`, `filemgr_get_file_path_name` | **Fixed.** `ISP_CFG_PATH` is copied into 64 bytes without a limit, directory and file name are joined without one. Ours uses `/data/cfg` when the variable is longer than 63 characters |
+| CamUtil | `unmz`, `unmzToMem` | **Fixed.** a tuning file that cannot be unpacked counts as unpacked: the camera gets settings from uninitialised memory |
 | ISP_procfs | `checkProcfsDir` | `sprintf` into 32 bytes |
 | ISP_procfs | update of the IQ block | the block is cleared with the size of the AWB block, 20 bytes |
 | CamSensor | `camsensor_probe` | returns with the mutex held when memory runs out |
@@ -54,7 +56,7 @@ do little harm.
 | OMX_BELA | `OMX_GOP_PanDisplay` | crashes while printing the message for a NULL buffer |
 | OMX_BELA | `_OMX_Alloc_DMEM` | copies the name into 16 bytes without a limit |
 | OMX_BELA | `_OMX_DirectMem_Init` | returns success when `/dev/msys` cannot be opened |
-| OMX_BELA | `OMX_GetHandle` | leaks the component and its procfs slot when the constructor has no resources |
+| OMX_BELA | `OMX_GetHandle` | leaks the component and its procfs slot when the constructor has no resources. **Fixed** for the H.264, H.265 and JPEG encoders, whose constructors free their own data |
 | OMX_BELA | buffer management of a filter | returning kept buffers changes the wrong counter; the thread ends when a kept buffer cannot be queued |
 | OMX_IJPE_ENC_HW | `create_baseline`, `create_app_n` | results ignored: a NULL pointer is written when memory runs out |
 | OMX_IJPE_ENC_HW | encode | after a time-out it reads the result anyway; the output size is not initialised when the ioctl fails |
@@ -65,14 +67,14 @@ do little harm.
 | OMX_ALSA | sink and source `SetParameter` | the settings shared by all instances change before the values are checked |
 | OMX_ALSA | port enable | the PCM device is opened again without closing it; it stays open when it is not ready |
 | OMX_ALSA | volume | negative values are accepted |
-| OMX_IJPE | `image_Constructor`, `video_Constructor` | when the base constructor fails they call the destructor, which uses the private data that is already freed; after later failures the instance counter goes below zero and every new instance is refused |
-| OMX_IJPE | `Quality2Scaling`, `EstimateJpegSize` | division by zero for quality 0 |
+| OMX_IJPE | `image_Constructor`, `video_Constructor` | **Fixed.** when the base constructor fails they call the destructor, which uses the private data that is already freed; after later failures the instance counter goes below zero and every new instance is refused |
+| OMX_IJPE | `Quality2Scaling`, `EstimateJpegSize` | **Fixed.** division by zero for quality 0; the encoder takes only 1 to 100 now |
 | OMX_IJPE | new sequence | a wrong port or a size that is too large returns success |
 | OMX_VVHE, OMX_VMFE | `SetConfig` ROI | the index is used before it is checked: writes behind the table |
 | OMX_VVHE, OMX_VMFE | `SetParameter` port definition | the port number is not checked |
 | OMX_VVHE, OMX_VMFE | rate control skipping | `DisableRCSkip` is always TRUE, so the code never runs |
 | OMX_VVHE, OMX_VMFE | ROI after a size change | scaled with the old size, which can be 0 |
-| OMX_VVHE, OMX_VMFE | `Destructor` | closes descriptor 0 when the device was never opened, crashes when the ports were not allocated, and lowers a counter that was not raised |
+| OMX_VVHE, OMX_VMFE | `Destructor` | **Fixed.** after a failed start it closes descriptor 0 when the device was never opened, crashes when the ports were not allocated, and lowers a counter that was not raised |
 | OMX_VVHE, OMX_VMFE | error messages | show the error of an earlier call, mostly "Success" |
 | OMX_VVHE | output port | says AVC as its compression format |
 | OMX_VSPL | `Constructor` | a failure keeps the instance and its number: after four failures there is no splitter any more |
@@ -96,13 +98,13 @@ do little harm.
 | OMX_VSRC | `videosrc_do_activate_SCLDMA` | the device is looked up by port number instead of the port's device |
 | OMX_VSRC | copy to a port | the last bytes of a line can go behind the picture's width |
 | OMX_BELA | `compMessageHandlerFunction` | **Fixed.** a new message thread names itself with the thread number its creator stores. With musl the thread can run before the number is stored: `pthread_setname_np` gets 0 and the program crashes. Seen once in QEMU while a camera with three channels started, with SigmaStar's libraries; ours now uses `pthread_self()` |
-| camera | `cameraOpenEX` | returns with the open/close mutex held when `camsensor_probe` or the ioctl 0x490d fails (the latter as success): the next open or close waits for ever; the sensor handle is used before its NULL check |
+| camera | `cameraOpenEX` | **Fixed.** returns with the open/close mutex held when `camsensor_probe` or the ioctl 0x490d fails (the latter as success): the next open or close waits for ever; the sensor handle is used before its NULL check, the ISP handle without one |
 | camera | `cameraSaveEX` | returns with the mutex held when the ISP is not open |
 | camera | `PowerMgrWakeupProc` | unlocks a mutex it never locked |
 | camera | `MS_CAM_GetSensorID` | leaves everything open when no sensor is found |
 | camera | `cameraSaveISPRaw`, `cameraSaveSensorRaw` | results of `open` and `mmap` not checked; `cameraSaveISPRaw` leaves the picture mapped except for one source |
 | camera | `MS_CAM_SetMotionStat` | the number of values is not checked: more than 25 are written past the ring buffer |
-| camera | `filename_get_ext`, module paths | `strcpy` into 16 bytes, paths into 64 bytes |
+| camera | `filename_get_ext`, module paths | **Fixed.** `strcpy` into 16 bytes, paths into 64 bytes |
 | camera | `SetIQParaInter`, `GetIQParaInter` | pass the address of the pointer instead of the pointer |
 | camera | `SetAEWindowBlockNumber` | the index is not checked |
 | camera | `get_version_info` | copies the memory of the pointer to the version text instead of the text, and as many bytes as the text has |
@@ -120,8 +122,10 @@ do little harm.
 |---------|----------|--------------|
 | all ISP libraries | `get_version_info` | copies the bytes of the pointer, not the string, and reads past it |
 | at | `__write_to_log_init` | leaks the system log's descriptor when the main one cannot be opened |
+| at | `android_log_format_free`, `android_openEventTagMap`, `android_closeEventTagMap` | **Fixed.** lose the tags of the filters, the descriptor and the table of the map |
+| at | `createLogState` | **Fixed.** looks for a free place behind its table of 16 when all are in use (an error of Android's source) |
 | CamUtil | `MutexAcquire` | always returns TRUE |
-| CamUtil | `filemgr_*` | `filemgr_init` returns no value, `filemgr_del_file` never frees, `filemgr_set_file` uses the name as a format and does not end a long name |
+| CamUtil | `filemgr_*` | `filemgr_init` returns no value, `filemgr_del_file` never frees, `filemgr_set_file` uses the name as a format and does not end a long name (**Fixed**) |
 | CamUtil | `cfg_open`, `uninit_gpio`, `IspIoctl`, `MsIoMapInit` | go on with a file that was not opened |
 | CamUtil | `MsIoMapInit` | unlocks twice; counts a user although it failed. `MsIoMapGetRiuBase` does not check the bank |
 | CamUtil | `getBufferData` | the index is rows * columns instead of the position |
@@ -163,7 +167,7 @@ do little harm.
 | OMX_VVHE, OMX_VMFE | several indexes | change the settings although the port is wrong and the call returns an error |
 | OMX_VVHE, OMX_VMFE | frame rate | numerator and denominator above 32767 are refused |
 | OMX_VVHE, OMX_VMFE | rate control limits | values out of range are replaced without a word; a minimum above the maximum returns success and skips the rest |
-| OMX_VMFE | debug message | reads four bytes before the end of an empty output buffer |
+| OMX_VMFE | debug message | **Fixed.** reads four bytes before the end of an empty output buffer |
 | OMX_VSPL | `SetParameter`, `GetParameter` | return success for a wrong header |
 | OMX_VSPL | "image_shrink" name | the code that sets its ports up can never run |
 | OMX_VSPL | `AllocateBuffer`, `AllocateTunnelBuffer` | leak after a failure |
@@ -450,7 +454,8 @@ MVE = vision engine (`MI_MVE_*`), MD = motion detection, OD = tamper detection.
 | MD | `MI_MD_Uninit` | **Fixed.** the window stays valid: `MI_MD_Run` after a new `MI_MD_Init` uses freed memory |
 | MD | `MI_MD_Run` | with cells of a width that is a multiple of 8 another version of the model runs, with other results |
 | OD | `MI_OD_Run` | with one window (`OD_WINDOW_1X1`) learning starts again with every picture (2/3 of 1 is 0), so there is never a stable background |
-| OD | `MI_OD_Run` | with a duration above 127 there is never an alarm (the counter has 7 bits) |
+| OD | `MI_OD_Run` | **Fixed.** the counter has 7 bits: with a duration of 64 to 127 the alarm goes off and on while the camera stays covered, above 127 there is never an alarm |
+| OD | `MI_OD_SetAttr` | **Fixed.** takes a learning period of 0 (or a multiple of 65536) and then never learns a background. Ours: `MI_OD_RET_INVALID_PARAMETER` outside 1 to 65535 |
 | OD | all | **Fixed.** the state is global: every call works on the handle that was made last |
 | OD | `MI_OD_Init` | **Fixed.** ends the program when the window setting is wrong or the vision engine cannot be opened |
 | OD | `MI_OD_Init` | **Fixed.** the vision engine stays open after a failure |
@@ -500,7 +505,8 @@ MVE = vision engine (`MI_MVE_*`), MD = motion detection, OD = tamper detection.
 
 "Network" in the third column: anyone who can reach TCP port 9876 can cause it.
 iqserver listens on all interfaces and asks for no password; that is SigmaStar's
-design and is kept.
+design and is kept. Whoever reaches the port can change the picture settings, read
+pictures and any file, and create files. Start it only on a trusted network.
 
 ### Worth fixing
 
@@ -508,7 +514,8 @@ design and is kept.
 |---------|----------|--------------|
 | MI_ISP | `isp_load_bin_file` | **Fixed.** trusts every size in the file: reads behind the mapping for a short or damaged file, loops for ever for a negative command length, unmaps `MAP_FAILED` |
 | MI_ISP | `excute_isp_cmd` | **Fixed.** more than six parameters write behind an array on the stack, a missing parameter is a NULL pointer, the offsets are not checked |
-| MI_ISP | `isp_load_bin_file` | a file with another key is skipped and the result is success |
+| MI_ISP | `isp_load_bin_file` | **Fixed.** a file or a command with another key is skipped and the result is success; the error of a command is lost when a later one succeeds |
+| MI_ISP | `isp_load_bin_file` | **Fixed.** a command that is cut short takes its parameters from the next one |
 | MI_ISP | `get_version_info` | **Fixed.** copies the bytes of the pointer variable instead of the text; writes in front of the buffer for length 0 |
 | MI_ISP | `MI_ISP_SetFlicker` | the mode of the caller is overwritten: always automatic |
 | MI_ISP | `ISP_Wraper_*` for sensor info, sensor reset, AE library switch, YUV histogram | **Fixed.** call the function without a check, or check the pointer of another one: crash when libcamera does not have it |
@@ -518,6 +525,10 @@ design and is kept.
 | iqserver | `DownloadFile` | **Fixed.** Network: crash when the request has no parameter, and when the file cannot be opened or is empty: the size is then uninitialised |
 | iqserver | `IQSERVER_load_calibration_data`, `IQSERVER_load_xml_data` | **Fixed.** return success when the file cannot be opened or mapped, and lose the descriptor |
 | iqserver | `SetApi` (apply, ALSC and DPC with existing data), `IQSERVER_load_all_calibration_data` | **Fixed.** Network: a calibration file of any length goes to the library, which reads and writes a table of fixed size: a short uploaded file damages the heap |
+| iqserver | `SetCfg`, `GetCfg`, file and I2C requests | **Fixed.** Network: a request of 2 to 7 bytes is read beyond its end |
+| iqserver | length of a request | **Fixed.** Network: a client can ask for up to 2 GB of memory. Ours takes up to 1 MB |
+| iqserver | `IQSERVER_save_calibration_data`, calibration data base | **Fixed.** Network: the client names the file, and any file of the camera is overwritten. Ours writes only new or empty files, calibration files and data bases, and only data with a right checksum |
+| iqserver | connections | Network: one client at a time; a client that stays connected keeps others out |
 | iqserver | `IQSERVER_save_calibration_data` | **Fixed.** Network: the path of the request is used as a format string; loops for ever when the disk is full |
 | iqserver | `IQSERVER_set_calibration_db_path`, `IQSERVER_get_calibration_db_path` | **Fixed.** Network: crash without the shared memory; a path without an end is copied over what follows |
 | iqserver | `IQSERVER_read_calibration_db`, `IQSERVER_read_user_calibration_db`, `IQSERVER_write_calibration_db` | **Fixed.** paths in the file without an end are used as they are |
@@ -588,8 +599,8 @@ keeps SigmaStar's interface.
 | mi (audio) | `MI_AI_Disable` | lowers the call counter before it checks the device: a wrong device number unbalances it |
 | mi (audio) | `MI_AI_EnableChn` | the channel stays marked as used when its pipe cannot be made |
 | mi (audio) | buffers of a filter's input port | **Fixed.** endless loop from the second buffer on (encoder in user mode) |
-| mi (audio) | `MI_AENC_SendFrame` | the test of the channel is inverted: it works only for channels that do not exist |
-| mi (audio) | `MI_AENC_SendFrame` | allocates a new OpenMAX buffer for every frame and never frees it; **Fixed:** it crashed when the allocation failed; uses the filter of the channel before |
+| mi (audio) | `MI_AENC_SendFrame` | **Fixed.** the test of the channel is inverted: it works only for channels that do not exist |
+| mi (audio) | `MI_AENC_SendFrame` | **Fixed.** allocates a new OpenMAX buffer for every frame and never frees it; uses the filter of the channel before; nothing opens the ports of an encoder in user mode. Ours copies the frame into buffers of the channel and waits up to 1 s for a free one |
 | mi (audio) | `MI_AENC_CreateChn`, `MI_ADEC_CreateChn` | **Fixed.** crash before the audio device was set up, for an unknown type, and with `bEnable` FALSE |
 | mi (audio) | codec context | **Fixed.** `MI_AI_Disable` frees the context the codec part keeps using |
 | mi (audio) | `MI_ADEC_GetFrame` | reads a list that nothing fills, so it never gives a frame. **Fixed:** it crashed, now an error |
@@ -600,7 +611,8 @@ keeps SigmaStar's interface.
 | mi (VI) | `MI_VI_GetFrame` | **Fixed.** crash on a channel without a frame queue (tunnel mode) |
 | mi (VI) | `MI_VI_EnableChn` | keeps both mutexes after an error in the first initialisation: the next call waits for ever |
 | mi (VI) | `MI_VI_EnableChn` | **Fixed.** crash for a channel without a component |
-| mi (VI) | `MI_VI_ReleaseFrame` | returns success after an error |
+| mi (VI) | `MI_VI_ReleaseFrame` | **Fixed.** returns success after an error |
+| mi (VI) | `MI_VI_GetFrameTimeOutEx` | **Fixed.** keeps the frame when the extra information cannot be read |
 | mi (VI) | `MI_ISP_SetExclusionRect` | uses the index of the digital zoom and ignores a position of 0,0 |
 | mi (VI) | first initialisation | `strcat` behind a property into 92 bytes for the path of libyuvmon.so |
 | mi (VENC) | `MI_VENC_InsertUserData` | **Fixed.** writes behind its buffer: the bytes that escaping adds are not counted; the size in the message is that of the data before escaping |
@@ -608,6 +620,7 @@ keeps SigmaStar's interface.
 | mi (VENC) | `MI_VENC_SendFrame` | **Fixed.** crash when the input buffers could not be allocated |
 | mi (VENC) | encoder settings | an uninitialised flag for the timing information goes to the encoder. **Fixed:** always off |
 | mi (VENC) | `MI_VENC_SetResolution` | a failure in the middle leaves the channel with errors ignored |
+| mi (VENC) | `MI_VENC_SetJpegParam` | **Fixed.** takes a quality of 0, by which the encoder then divides |
 | mi (OSD) | `MI_OSD_UpdateTextWidget` | **Fixed.** `strcpy` of any length over the old text; crash for a NULL text |
 | mi (OSD) | `MI_OSD_CreateYuvWidget`, `Update…` | the size of the buffer is not compared with width x height: reads behind it |
 | mi (OSD) | `MI_OSD_UpdateYuvWidget` | **Fixed.** `fchmod(fileno(NULL))` and 32 bytes for a file name in the debug dump |
@@ -626,8 +639,9 @@ keeps SigmaStar's interface.
 | mi (procfs) | `MI_Procfs_VI_SetAttr` | writes to the wrong place of the shared page (nothing calls it) |
 | mi (OMX) | `OmxPortSetBufferCount` and buffer allocation | **Fixed.** when a buffer cannot be allocated the one before it is entered in the list again; it is freed only once now, SigmaStar's frees it twice |
 | mi (OMX) | `OmxComponentCreate` | **Fixed.** uses port 1 of a component with fewer ports; destroying a component whose creation failed crashes |
-| mi (OMX) | `OmxPortAllocBuffer`, `OmxPortUseBuffer` | return with the mutex held when the port already has a queue |
-| mi (OMX) | loading of libOMX_Core | checks the pointer of `GetContentPipe` instead of the two after it |
+| mi (OMX) | `OmxPortAllocBuffer`, `OmxPortUseBuffer` | **Fixed.** return with the mutex held when the port already has a queue |
+| mi (OMX) | loading of libOMX_Core | **Fixed.** checks the pointer of `GetContentPipe` instead of the two after it |
+| mi (bind) | `MI_SYS_Bind` | **Fixed.** after a failure the encoder stays out of its first state and half of the tunnel stays set up: every later bind of the channel fails |
 
 ### Others
 
@@ -660,6 +674,6 @@ keeps SigmaStar's interface.
 | mi (OMX) | `OmxComponentWaitCmdDone` | reports every error of a component as a timeout |
 | mi (OMX) | `OmxPortGetBufferCount` and other counts | return the error code as a number |
 | mi (OMX) | `OmxPortSetBuffer` | division by the width in a message, 0 for an unset port |
-| mi (OMX) | allocations | none is checked |
+| mi (OMX) | allocations | none is checked. **Fixed** for the lists and queues of a port |
 | mi (bind) | `MI_VM_UnBind` | goes on after errors |
 | mi (procfs) | device list | clears only the first part of its structure; the length of a command's data is not checked; **Fixed:** a device was leaked when its name is too long |

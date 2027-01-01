@@ -90,3 +90,9 @@ would write some fields in two steps, so they are also marked as aligned
 - Focus was checked against a simulated lens, global white balance calibration and ISO
   priority with calculated input, because SigmaStar's code does not work there.
 - Compressed sound formats did not run in QEMU: FFmpeg is missing there.
+- Sending sound to an encoder from a program (`MI_AENC_SendFrame`) was checked with a
+  stand-in for FFmpeg, four channels at the same time.
+
+Still to be done on a real camera: compare the picture with SigmaStar's libraries, with
+an existing tuning file, and with `awb.calib.global` off and on. An open issue covers the
+decision to leave that calibration off.
