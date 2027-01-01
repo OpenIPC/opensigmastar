@@ -239,6 +239,23 @@ extern struct proc_dir_entry *MI_COMMON_RealGetSelfDir(struct proc_dir_entry *pr
         printk("\033[0m");             \
     } while (0)
 
+#define DISP_TRACE(line, fmt, args...)                                        \
+    do                                                                        \
+    {                                                                         \
+        if (gbDispDebugOn)                                                    \
+        {                                                                     \
+            printk(KERN_DEBUG "[%s][%d]" fmt, __FUNCTION__, line, ##args);    \
+        }                                                                     \
+    } while (0)
+
+#define DISP_TIME_US(t) ((MI_U64)(t).nSec * 1000000 + (t).nNanoSec / 1000)
+
+static int thread_priority;
+module_param(thread_priority, int, 0644);
+MODULE_PARM_DESC(thread_priority, "set disp work thread priority");
+
+static MI_BOOL gbDispDebugOn;
+
 DEFINE_SEMAPHORE(MI_DISP_globalVarSem);
 unsigned long chn_release[1];
 static MI_DISP_ModRes_t _stModRes;
@@ -1459,6 +1476,12 @@ static MI_S32 _MI_DISP_OnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_Bind
 
 static MI_S32 _MI_DISP_OnUnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChnPort_t *pstChnCurInputPort, mi_sys_BindChnPort_t *pstChnPeerOutputPort, void *pUsrData)
 {
+    MI_U32 u32ChnId = pstChnCurInputPort->u32ChnId;
+    MI_U8 u8LayerId = 0;
+    MI_U32 u32PortId = 0;
+
+    DISP_CHN_TO_LAYERPORT(1589, u32ChnId, u8LayerId, u32PortId);
+    DISP_GET_PORTRES(u8LayerId, u32PortId)->pstBindChnPortInfo = NULL;
     return MI_SUCCESS;
 }
 
@@ -2246,6 +2269,19 @@ static MI_S32 _MI_DISP_DebugClearInputPort(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 
     return s32Ret;
 }
 
+static MI_S32 _MI_DISP_DebugTraceOnOff(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    MI_SYS_BUG_ON(2465, handle.OnPrintOut == NULL);
+    if (argc < 2)
+    {
+        handle.OnPrintOut(handle, "Unsupport command count: %d.\n", argc);
+        return E_MI_ERR_FAILED;
+    }
+    gbDispDebugOn = !strcasecmp(argv[1], "on") || !strcmp(argv[1], "1");
+    handle.OnPrintOut(handle, "disp debug:%s\n", gbDispDebugOn ? "on" : "off");
+    return MI_SUCCESS;
+}
+
 static MI_S32 _MI_DISP_OnHelp(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, void *pUsrData)
 {
     handle.OnPrintOut(handle, "CatModuleInfo: cat /proc/mi_modules/mi_disp/mi_disp%d\n", u32DevId);
@@ -2264,6 +2300,7 @@ static MI_S32 _MI_DISP_OnHelp(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, voi
     handle.OnPrintOut(handle, "resumeport: echo resume [layerid] [portid] > /proc/mi_modules/mi_disp/mi_disp%d\n", u32DevId);
     handle.OnPrintOut(handle, "stepport: echo step [layerid] [portid] > /proc/mi_modules/mi_disp/mi_disp%d\n", u32DevId);
     handle.OnPrintOut(handle, "clearport: echo clear [layerid] [portid] > /proc/mi_modules/mi_disp/mi_disp%d\n", u32DevId);
+    handle.OnPrintOut(handle, "debug: echo debug [on/off] > /proc/mi_modules/mi_disp/mi_disp%d\n", u32DevId);
     return MI_SUCCESS;
 }
 
@@ -2285,12 +2322,20 @@ static irqreturn_t _MI_DISP_DevISR(int eIntNum, void *pstDevParam)
     }
     if (stDevIrqFlag.u32IrqMask & stDevIrqFlag.u32IrqFlag)
     {
+        CamOsTimespec_t stNow;
+
         pstDevRes->u32ISRNum++;
-        mi_sys_NotifyWakeupISREvent(pstDevRes->hDevSysHandle, pstDevRes->stDevPassRes.u8PassId);
+        CamOsGetTimeOfDay(&stNow);
+        pstDevRes->u64LastIntTimeStamp = pstDevRes->u64CurrentIntTimeStamp;
+        pstDevRes->u64CurrentIntTimeStamp = DISP_TIME_US(stNow);
+        if (pstDevRes->hDevSysHandle)
+        {
+            mi_sys_NotifyWakeupISREvent(pstDevRes->hDevSysHandle, pstDevRes->stDevPassRes.u8PassId);
+        }
     }
     else
     {
-        printk(KERN_DEBUG "[%s][%d]irq flag:%x mask:%x\n", __FUNCTION__, 2504, stDevIrqFlag.u32IrqFlag, stDevIrqFlag.u32IrqMask);
+        DISP_TRACE(2504, "irq flag:%x mask:%x\n", stDevIrqFlag.u32IrqFlag, stDevIrqFlag.u32IrqMask);
     }
     return IRQ_HANDLED;
 }
@@ -2345,6 +2390,7 @@ static MI_S32 _MI_DISP_CreateDevice(MI_U8 u8DevId)
     stModInfo.u32DevOutputPortNum = 0;
     stModInfo.u32DevChnNum = MI_DISP_DEV_CHN_NUM;
     stModInfo.u32DevPassNum = MI_DISP_DEV_PASS_NUM;
+    stModInfo.u32ThreadPriority = thread_priority;
     memcpy(&stModInfo.astDevPassOps[0], &pstDevPassRes->stDevPassOpsInfo, sizeof(mi_sys_DevPassOpsInfo_t));
     memset(&stModuleProcfsOps, 0, sizeof(mi_sys_ModuleDevProcfsOps_t));
     stModuleProcfsOps.OnDumpDevAttr = _MI_DISP_OnDumpDevAttr;
@@ -2373,6 +2419,7 @@ static MI_S32 _MI_DISP_CreateDevice(MI_U8 u8DevId)
     mi_sys_RegistCommand("resume", 2, _MI_DISP_DebugResumeInputPort, pstDevRes->hDevSysHandle);
     mi_sys_RegistCommand("step", 2, _MI_DISP_DebugStepInputPort, pstDevRes->hDevSysHandle);
     mi_sys_RegistCommand("clear", 2, _MI_DISP_DebugClearInputPort, pstDevRes->hDevSysHandle);
+    mi_sys_RegistCommand("debug", 1, _MI_DISP_DebugTraceOnOff, pstDevRes->hDevSysHandle);
     pstDevRes->u32MaxChnNum = stModInfo.u32DevChnNum;
     _MI_DISP_ConfigInit();
     if (MHAL_DISP_DeviceCreateInstance(&gstDispHalAlloc, u8DevId, &pstDevRes->pstDevObj) != TRUE)
