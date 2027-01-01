@@ -298,6 +298,7 @@ struct MI_VDEC_PortRes_s
 {
     MI_BOOL bBind;
     MI_U16 u16OutputPortBufInUsrFIFONum;
+    MI_S32 s32BindCnt;
 };
 
 typedef struct MI_VDEC_PortRes_s MI_VDEC_PortRes_t;

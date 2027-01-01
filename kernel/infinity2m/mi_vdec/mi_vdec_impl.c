@@ -2971,6 +2971,10 @@ MI_S32 _MI_VDEC_OnBindOutputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChnPor
     DBG_INFO(5470, "SrcPort(%d %d %d %d), DstPort(%d %d %d %d).\n", pstChnCurOutputPort->eModId, pstChnCurOutputPort->u32DevId,
              pstChnCurOutputPort->u32ChnId, pstChnCurOutputPort->u32PortId, pstChnPeerInputPort->eModId, pstChnPeerInputPort->u32DevId,
              pstChnPeerInputPort->u32ChnId, pstChnPeerInputPort->u32PortId);
+    if (++pstChnRes->astPortRes[pstChnCurOutputPort->u32PortId].s32BindCnt > 1) {
+        CamOsTsemUp(&pstChnRes->semLock);
+        return MI_SUCCESS;
+    }
     if (pstChnCurOutputPort->u32PortId == 1) {
         s32Ret = mi_sys_EnableOutputPort(_stModRes.astDevRes[0].hMiDev, pstChnCurOutputPort->u32ChnId, 0, pstChnCurOutputPort->u32PortId);
         VDEC_BUG_ON(5475, MI_SUCCESS != s32Ret);
@@ -3005,6 +3009,12 @@ MI_S32 _MI_VDEC_OnUnBindOutputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChnP
     DBG_INFO(5509, "SrcPort(%d %d %d %d), DstPort(%d %d %d %d).\n", pstChnCurOutputPort->eModId, pstChnCurOutputPort->u32DevId,
              pstChnCurOutputPort->u32ChnId, pstChnCurOutputPort->u32PortId, pstChnPeerInputPort->eModId, pstChnPeerInputPort->u32DevId,
              pstChnPeerInputPort->u32ChnId, pstChnPeerInputPort->u32PortId);
+    /* another input still takes pictures from this port */
+    if (--pstChnRes->astPortRes[pstChnCurOutputPort->u32PortId].s32BindCnt > 0) {
+        CamOsTsemUp(&pstChnRes->semLock);
+        return MI_SUCCESS;
+    }
+    pstChnRes->astPortRes[pstChnCurOutputPort->u32PortId].s32BindCnt = 0;
     if (pstChnRes->bStart && pstChnCurOutputPort->u32PortId == 1) {
         s32Ret = mi_sys_DisableOutputPort(_stModRes.astDevRes[0].hMiDev, pstChnCurOutputPort->u32ChnId, 0, pstChnCurOutputPort->u32PortId);
         VDEC_BUG_ON(5514, MI_SUCCESS != s32Ret);
