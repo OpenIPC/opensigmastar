@@ -73,6 +73,7 @@ fix would change what a correct program sees today.
 | iqserver | `GetApi`, custom command | a wrong parameter count or length made the server read past the request |
 | iqserver | `GetJpeg`, `GetISPOutput`, `GetSCLOutput` | left encoder channels and ports open after errors |
 | iqserver | raw pictures | a count of 0 ran until the memory was used up |
+| iqserver | `mst_NoBlock_Send` | a tuning tool that disconnected during an answer ended the program with SIGPIPE |
 | iqserver | `GetApi` | did not check the size of the answer against its 50 KB buffer |
 | cus3a | `CUS3A_Enable...`, `CUS3A_RegInterface...` | a channel number above 7 wrote past a table |
 | cus3a | exposure start, focus, release | unchecked allocation, NULL pointer and index used before its check |

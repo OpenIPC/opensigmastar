@@ -1603,6 +1603,11 @@ A table for the long, short or very short exposure with an F-number of 0
 divided by zero and ended the program. It is an error now, as a sensor gain
 of 0 already was.
 
+### Keep running when the tuning tool disconnects
+
+`libmi_iqserver` sent without `MSG_NOSIGNAL`. A tool that disconnected during an
+answer ended the whole program with SIGPIPE.
+
 ## Known and left unchanged
 
 - A tuning part without entries still divides by zero in a few places.
