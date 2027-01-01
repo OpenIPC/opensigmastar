@@ -443,8 +443,11 @@ void __HalDispIfSetTimingTable(HalDispDeviceTiming_e eTimeType, bool bCommon)
             u16TimingId = HAL_DISP_VGA_ID_3840x2160_30P;
             break;
 
-        case E_HAL_DISP_OUTPUT_1920x1200_60:
         case E_HAL_DISP_OUTPUT_2560x1440_30:
+            u16TimingId = HAL_DISP_VGA_ID_2560x1440_30P;
+            break;
+
+        case E_HAL_DISP_OUTPUT_1920x1200_60:
         case E_HAL_DISP_OUTPUT_2560x1600_60:
         case E_HAL_DISP_OUTPUT_3840x2160_60:
             u16TimingId = HAL_DISP_VGA_ID_NUM;
@@ -536,6 +539,26 @@ void __HalDispIfSetTgenConfig(HalDispDeviceTimingConfig_t *pstDeviceTimingCfg)
     HalDispSetTgenVdeSt(pstDeviceTimingCfg->u16Vstart);
     HalDispSetTgenVdeEnd(pstDeviceTimingCfg->u16Vstart + pstDeviceTimingCfg->u16Vactive - 1);
 #endif
+}
+
+// Outputs wider than 1920: the display runs at half the width, the HDMI side doubles the pixels
+void __HalDispIfRefineTiming(HalDispDeviceTiming_e eTimeType)
+{
+    if(eTimeType == E_HAL_DISP_OUTPUT_2560x1440_30 || eTimeType == E_HAL_DISP_OUTPUT_3840x2160_30)
+    {
+        HalDispSetTgenHtt((HalDispGetTgenHtt() + 1) / 2);
+        HalDispSetTgenHsyncSt(HalDispGetTgenHsyncSt() / 2);
+        HalDispSetTgenHsyncEnd((HalDispGetTgenHsyncEnd() + 1) / 2);
+        HalDispSetTgenHfdeSt(HalDispGetTgenHfdeSt() / 2);
+        HalDispSetTgenHfdeEnd((HalDispGetTgenHfdeEnd() + 1) / 2);
+        HalDispSetTgenHdeSt(HalDispGetTgenHdeSt() / 2);
+        HalDispSetTgenHdeEnd((HalDispGetTgenHdeEnd() + 1) / 2);
+        HalDispSetHdmiToOdclkRate(1);
+    }
+    else
+    {
+        HalDispSetHdmiToOdclkRate(0);
+    }
 }
 
 void __HalDispIfSetCscConfig(HalDispCscmatrix_e eCscMatrix, HalDispPictureConfig_t *pstPictureCfg)
@@ -1783,7 +1806,10 @@ void _HalDispIfSetDeviceInterface(void *pCtx, void *pCfg)
     if(*pu32Interface & (HAL_DISP_INTF_HDMI | HAL_DISP_INTF_VGA))
     {
         // For HDMI & VGA
-
+        if(*pu32Interface & HAL_DISP_INTF_HDMI)
+        {
+            HalDispSetDispToHdmiMd(1);
+        }
     }
     else if(*pu32Interface & HAL_DISP_INTF_LCD)
     {
@@ -1850,6 +1876,7 @@ void _HalDispIfSetDeviceOutputTiming(void *pCtx, void *pCfg)
 
             __HalDispIfSetTgenConfig(&pstDeviceTimingCfg->stDeviceTimingCfg);
             __HalDispIfSetTimingTable(pstDeviceTimingCfg->eTimeType, FALSE);
+            __HalDispIfRefineTiming(pstDeviceTimingCfg->eTimeType);
 
             HalDispSetHdmitxSsc(
                 pstDeviceTimingCfg->stDeviceTimingCfg.u16SscStep,

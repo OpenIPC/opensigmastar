@@ -231,6 +231,52 @@ void HalDispSetVgaHpdInit(void)
 }
 
 
+u16 HalDispGetTgenHtt(void)
+{
+    return R2BYTE(REG_DISP_TOP_OP2_11_L);
+}
+
+u16 HalDispGetTgenHsyncSt(void)
+{
+    return R2BYTE(REG_DISP_TOP_OP2_13_L);
+}
+
+u16 HalDispGetTgenHsyncEnd(void)
+{
+    return R2BYTE(REG_DISP_TOP_OP2_14_L);
+}
+
+u16 HalDispGetTgenHfdeSt(void)
+{
+    return R2BYTE(REG_DISP_TOP_OP2_17_L);
+}
+
+u16 HalDispGetTgenHfdeEnd(void)
+{
+    return R2BYTE(REG_DISP_TOP_OP2_18_L);
+}
+
+u16 HalDispGetTgenHdeSt(void)
+{
+    return R2BYTE(REG_DISP_TOP_OP2_1C_L);
+}
+
+u16 HalDispGetTgenHdeEnd(void)
+{
+    return R2BYTE(REG_DISP_TOP_OP2_1D_L);
+}
+
+// 1: the HDMI side sends every pixel of the display twice
+void HalDispSetHdmiToOdclkRate(u8 u8Val)
+{
+    W2BYTEMSK(REG_DISP_TOP_20_L, u8Val, 0x000F);
+}
+
+void HalDispSetDispToHdmiMd(bool bEn)
+{
+    W2BYTEMSK(REG_DISP_TOP_32_L, bEn ? 0x0000 : 0x0001, 0x0001);
+}
+
 void HalDispSetHdmitxSsc(u16 u16Step, u16 u16Span)
 {
     W2BYTEMSK(REG_HDMITX_ATOP_05_L, u16Step, 0x07FF);

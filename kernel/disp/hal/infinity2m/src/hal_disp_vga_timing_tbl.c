@@ -76,6 +76,7 @@ u8 ST_INIT_HDMITX_ATOP_TBL[INIT_HDMITX_ATOP_REG_NUM][REG_ADDR_SIZE + REG_MASK_SI
                     0x00, /*1080_30P*/
                     0x00, /*1080_50P*/
                     0x00, /*1080_60P*/
+                    0x00, /*2560X1440_30P*/
                     0x07, /*3840x2160_30P*/
                     0x00, /*1024x768_60P*/
                     0x00, /*1280x800_60P*/
@@ -94,6 +95,7 @@ u8 ST_INIT_HDMITX_ATOP_TBL[INIT_HDMITX_ATOP_REG_NUM][REG_ADDR_SIZE + REG_MASK_SI
                     0x14, /*1080_30P*/
                     0x14, /*1080_50P*/
                     0x14, /*1080_60P*/
+                    0x14, /*2560X1440_30P*/
                     0x2c, /*3840x2160_30P*/
                     0x14, /*1024x768_60P*/
                     0x14, /*1280x800_60P*/
@@ -112,6 +114,7 @@ u8 ST_INIT_HDMITX_ATOP_TBL[INIT_HDMITX_ATOP_REG_NUM][REG_ADDR_SIZE + REG_MASK_SI
                     0x14, /*1080_30P*/
                     0x14, /*1080_50P*/
                     0x14, /*1080_60P*/
+                    0x14, /*2560X1440_30P*/
                     0x2c, /*3840x2160_30P*/
                     0x14, /*1024x768_60P*/
                     0x14, /*1280x800_60P*/
@@ -130,6 +133,7 @@ u8 ST_INIT_HDMITX_ATOP_TBL[INIT_HDMITX_ATOP_REG_NUM][REG_ADDR_SIZE + REG_MASK_SI
                     0x14, /*1080_30P*/
                     0x14, /*1080_50P*/
                     0x14, /*1080_60P*/
+                    0x14, /*2560X1440_30P*/
                     0x2c, /*3840x2160_30P*/
                     0x14, /*1024x768_60P*/
                     0x14, /*1280x800_60P*/
@@ -148,6 +152,7 @@ u8 ST_INIT_HDMITX_ATOP_TBL[INIT_HDMITX_ATOP_REG_NUM][REG_ADDR_SIZE + REG_MASK_SI
                     0x14, /*1080_30P*/
                     0x14, /*1080_50P*/
                     0x14, /*1080_60P*/
+                    0x14, /*2560X1440_30P*/
                     0x16, /*3840x2160_30P*/
                     0x14, /*1024x768_60P*/
                     0x14, /*1280x800_60P*/
@@ -166,6 +171,7 @@ u8 ST_INIT_HDMITX_ATOP_TBL[INIT_HDMITX_ATOP_REG_NUM][REG_ADDR_SIZE + REG_MASK_SI
                     0x00, /*1080_30P*/
                     0x00, /*1080_50P*/
                     0x00, /*1080_60P*/
+                    0x00, /*2560X1440_30P*/
                     0x04, /*3840x2160_30P*/
                     0x00, /*1024x768_60P*/
                     0x00, /*1280x800_60P*/
@@ -184,6 +190,7 @@ u8 ST_INIT_HDMITX_ATOP_TBL[INIT_HDMITX_ATOP_REG_NUM][REG_ADDR_SIZE + REG_MASK_SI
                     0x00, /*1080_30P*/
                     0x00, /*1080_50P*/
                     0x00, /*1080_60P*/
+                    0x00, /*2560X1440_30P*/
                     0x04, /*3840x2160_30P*/
                     0x00, /*1024x768_60P*/
                     0x00, /*1280x800_60P*/
@@ -202,6 +209,7 @@ u8 ST_INIT_HDMITX_ATOP_TBL[INIT_HDMITX_ATOP_REG_NUM][REG_ADDR_SIZE + REG_MASK_SI
                     0x00, /*1080_30P*/
                     0x00, /*1080_50P*/
                     0x00, /*1080_60P*/
+                    0x00, /*2560X1440_30P*/
                     0x04, /*3840x2160_30P*/
                     0x00, /*1024x768_60P*/
                     0x00, /*1280x800_60P*/
@@ -220,6 +228,7 @@ u8 ST_INIT_HDMITX_ATOP_TBL[INIT_HDMITX_ATOP_REG_NUM][REG_ADDR_SIZE + REG_MASK_SI
                     0x0f, /*1080_30P*/
                     0x0f, /*1080_50P*/
                     0x0f, /*1080_60P*/
+                    0x0F, /*2560X1440_30P*/
                     0x08, /*3840x2160_30P*/
                     0x0f, /*1024x768_60P*/
                     0x0f, /*1280x800_60P*/
@@ -238,6 +247,7 @@ u8 ST_INIT_HDMITX_ATOP_TBL[INIT_HDMITX_ATOP_REG_NUM][REG_ADDR_SIZE + REG_MASK_SI
                     0x0f, /*1080_30P*/
                     0x0f, /*1080_50P*/
                     0x0f, /*1080_60P*/
+                    0x0F, /*2560X1440_30P*/
                     0x08, /*3840x2160_30P*/
                     0x0f, /*1024x768_60P*/
                     0x0f, /*1280x800_60P*/
@@ -256,6 +266,7 @@ u8 ST_INIT_HDMITX_ATOP_TBL[INIT_HDMITX_ATOP_REG_NUM][REG_ADDR_SIZE + REG_MASK_SI
                     0x0f, /*1080_30P*/
                     0x0f, /*1080_50P*/
                     0x0f, /*1080_60P*/
+                    0x0F, /*2560X1440_30P*/
                     0x08, /*3840x2160_30P*/
                     0x0f, /*1024x768_60P*/
                     0x0f, /*1280x800_60P*/
@@ -274,6 +285,7 @@ u8 ST_INIT_HDMITX_ATOP_TBL[INIT_HDMITX_ATOP_REG_NUM][REG_ADDR_SIZE + REG_MASK_SI
                     0x03, /*1080_30P*/
                     0x03, /*1080_50P*/
                     0x03, /*1080_60P*/
+                    0x03, /*2560X1440_30P*/
                     0x33, /*3840x2160_30P*/
                     0x03, /*1024x768_60P*/
                     0x03, /*1280x800_60P*/
@@ -292,6 +304,7 @@ u8 ST_INIT_HDMITX_ATOP_TBL[INIT_HDMITX_ATOP_REG_NUM][REG_ADDR_SIZE + REG_MASK_SI
                     0x22, /*1080_30P*/
                     0x22, /*1080_50P*/
                     0x22, /*1080_60P*/
+                    0x22, /*2560X1440_30P*/
                     0x66, /*3840x2160_30P*/
                     0x22, /*1024x768_60P*/
                     0x22, /*1280x800_60P*/
@@ -310,6 +323,7 @@ u8 ST_INIT_HDMITX_ATOP_TBL[INIT_HDMITX_ATOP_REG_NUM][REG_ADDR_SIZE + REG_MASK_SI
                     0x22, /*1080_30P*/
                     0x22, /*1080_50P*/
                     0x22, /*1080_60P*/
+                    0x22, /*2560X1440_30P*/
                     0x26, /*3840x2160_30P*/
                     0x22, /*1024x768_60P*/
                     0x22, /*1280x800_60P*/
@@ -328,6 +342,7 @@ u8 ST_INIT_HDMITX_ATOP_TBL[INIT_HDMITX_ATOP_REG_NUM][REG_ADDR_SIZE + REG_MASK_SI
                     0x12, /*1080_30P*/
                     0x11, /*1080_50P*/
                     0x11, /*1080_60P*/
+                    0x11, /*2560X1440_30P*/
                     0x10, /*3840x2160_30P*/
                     0x12, /*1024x768_60P*/
                     0x12, /*1280x800_60P*/
@@ -367,6 +382,7 @@ u8 ST_INIT_FPLL_CTRL_TBL[INIT_FPLL_CTRL_REG_NUM][REG_ADDR_SIZE + REG_MASK_SIZE +
                     0xA2, /*1080_30P*/
                     0xA2, /*1080_50P*/
                     0xA2, /*1080_60P*/
+                    0xA2, /*2560X1440_30P*/
                     0xA2, /*3840x2160_30P*/
                     0x31, /*1024x768_60P*/
                     0x25, /*1280x800_60P*/
@@ -385,6 +401,7 @@ u8 ST_INIT_FPLL_CTRL_TBL[INIT_FPLL_CTRL_REG_NUM][REG_ADDR_SIZE + REG_MASK_SIZE +
                     0x8B, /*1080_30P*/
                     0x8B, /*1080_50P*/
                     0x8B, /*1080_60P*/
+                    0x8B, /*2560X1440_30P*/
                     0x8B, /*3840x2160_30P*/
                     0x2C, /*1024x768_60P*/
                     0x42, /*1280x800_60P*/
@@ -403,6 +420,7 @@ u8 ST_INIT_FPLL_CTRL_TBL[INIT_FPLL_CTRL_REG_NUM][REG_ADDR_SIZE + REG_MASK_SIZE +
                     0x2E, /*1080_30P*/
                     0x2E, /*1080_50P*/
                     0x2E, /*1080_60P*/
+                    0x2E, /*2560X1440_30P*/
                     0x2E, /*3840x2160_30P*/
                     0x35, /*1024x768_60P*/
                     0x29, /*1280x800_60P*/
@@ -421,6 +439,7 @@ u8 ST_INIT_FPLL_CTRL_TBL[INIT_FPLL_CTRL_REG_NUM][REG_ADDR_SIZE + REG_MASK_SIZE +
                     0xB1, /*1080_30P*/
                     0x69, /*1080_50P*/
                     0x63, /*1080_60P*/
+                    0xB1, /*2560X1440_30P*/
                     0x63, /*3840x2160_30P*/
                     0xEF, /*1024x768_60P*/
                     0x01, /*1280x800_60P*/
@@ -439,6 +458,7 @@ u8 ST_INIT_FPLL_CTRL_TBL[INIT_FPLL_CTRL_REG_NUM][REG_ADDR_SIZE + REG_MASK_SIZE +
                     0x01, /*1080_30P*/
                     0x01, /*1080_50P*/
                     0x03, /*1080_60P*/
+                    0x01, /*2560X1440_30P*/
                     0x03, /*3840x2160_30P*/
                     0x01, /*1024x768_60P*/
                     0x03, /*1280x800_60P*/
@@ -457,6 +477,7 @@ u8 ST_INIT_FPLL_CTRL_TBL[INIT_FPLL_CTRL_REG_NUM][REG_ADDR_SIZE + REG_MASK_SIZE +
                     0x00, /*1080_30P*/
                     0x00, /*1080_50P*/
                     0x00, /*1080_60P*/
+                    0x00, /*2560X1440_30P*/
                     0x00, /*3840x2160_30P*/
                     0x00, /*1024x768_60P*/
                     0x00, /*1280x800_60P*/
@@ -475,6 +496,7 @@ u8 ST_INIT_FPLL_CTRL_TBL[INIT_FPLL_CTRL_REG_NUM][REG_ADDR_SIZE + REG_MASK_SIZE +
                     0x02, /*1080_30P*/
                     0x01, /*1080_50P*/
                     0x01, /*1080_60P*/
+                    0x02, /*2560X1440_30P*/
                     0x01, /*3840x2160_30P*/
                     0x02, /*1024x768_60P*/
                     0x02, /*1280x800_60P*/
@@ -518,6 +540,7 @@ u8 ST_INIT_IDAC_ATOP_TBL[INIT_IDAC_ATOP_REG_NUM][REG_ADDR_SIZE + REG_MASK_SIZE +
                     0x00, /*1080_30P*/
                     0x00, /*1080_50P*/
                     0x00, /*1080_60P*/
+                    0x00, /*2560X1440_30P*/
                     0x00, /*3840x2160_30P*/
                     0x01, /*1024x768_60P*/
                     0x01, /*1280x800_60P*/
@@ -536,6 +559,7 @@ u8 ST_INIT_IDAC_ATOP_TBL[INIT_IDAC_ATOP_REG_NUM][REG_ADDR_SIZE + REG_MASK_SIZE +
                     0x00, /*1080_30P*/
                     0x00, /*1080_50P*/
                     0x00, /*1080_60P*/
+                    0x00, /*2560X1440_30P*/
                     0x00, /*3840x2160_30P*/
                     0x02, /*1024x768_60P*/
                     0x00, /*1280x800_60P*/
@@ -573,6 +597,7 @@ u8 ST_INIT_DAC_TGEN_TBL[INIT_DAC_TGEN_REG_NUM][REG_ADDR_SIZE + REG_MASK_SIZE + H
                     0x2B, /*1080_30P*/
                     0x2B, /*1080_50P*/
                     0x2B, /*1080_60P*/
+                    0x4F, /*2560X1440_30P*/
                     0x57, /*3840x2160_30P*/
                     0x87, /*1024x768_60P*/
                     0x7F, /*1280x800_60P*/
@@ -591,6 +616,7 @@ u8 ST_INIT_DAC_TGEN_TBL[INIT_DAC_TGEN_REG_NUM][REG_ADDR_SIZE + REG_MASK_SIZE + H
                     0xC0, /*1080_30P*/
                     0xC0, /*1080_50P*/
                     0xC0, /*1080_60P*/
+                    0x08, /*2560X1440_30P*/
                     0x80, /*3840x2160_30P*/
                     0x28, /*1024x768_60P*/
                     0x48, /*1280x800_60P*/
@@ -609,6 +635,7 @@ u8 ST_INIT_DAC_TGEN_TBL[INIT_DAC_TGEN_REG_NUM][REG_ADDR_SIZE + REG_MASK_SIZE + H
                     0x00, /*1080_30P*/
                     0x00, /*1080_50P*/
                     0x00, /*1080_60P*/
+                    0x02, /*2560X1440_30P*/
                     0x01, /*3840x2160_30P*/
                     0x01, /*1024x768_60P*/
                     0x01, /*1280x800_60P*/
@@ -627,6 +654,7 @@ u8 ST_INIT_DAC_TGEN_TBL[INIT_DAC_TGEN_REG_NUM][REG_ADDR_SIZE + REG_MASK_SIZE + H
                     0x3F, /*1080_30P*/
                     0x3F, /*1080_50P*/
                     0x3F, /*1080_60P*/
+                    0x07, /*2560X1440_30P*/
                     0x7F, /*3840x2160_30P*/
                     0x27, /*1024x768_60P*/
                     0x47, /*1280x800_60P*/
@@ -645,6 +673,7 @@ u8 ST_INIT_DAC_TGEN_TBL[INIT_DAC_TGEN_REG_NUM][REG_ADDR_SIZE + REG_MASK_SIZE + H
                     0x08, /*1080_30P*/
                     0x08, /*1080_50P*/
                     0x08, /*1080_60P*/
+                    0x0C, /*2560X1440_30P*/
                     0x10, /*3840x2160_30P*/
                     0x05, /*1024x768_60P*/
                     0x06, /*1280x800_60P*/
@@ -663,6 +692,7 @@ u8 ST_INIT_DAC_TGEN_TBL[INIT_DAC_TGEN_REG_NUM][REG_ADDR_SIZE + REG_MASK_SIZE + H
                     0x29, /*1080_30P*/
                     0x29, /*1080_50P*/
                     0x29, /*1080_60P*/
+                    0x32, /*2560X1440_30P*/
                     0x52, /*3840x2160_30P*/
                     0x23, /*1024x768_60P*/
                     0x1C, /*1280x800_60P*/
@@ -681,6 +711,7 @@ u8 ST_INIT_DAC_TGEN_TBL[INIT_DAC_TGEN_REG_NUM][REG_ADDR_SIZE + REG_MASK_SIZE + H
                     0x60, /*1080_30P*/
                     0x60, /*1080_50P*/
                     0x60, /*1080_60P*/
+                    0xD1, /*2560X1440_30P*/
                     0xC1, /*3840x2160_30P*/
                     0x22, /*1024x768_60P*/
                     0x3B, /*1280x800_60P*/
@@ -699,6 +730,7 @@ u8 ST_INIT_DAC_TGEN_TBL[INIT_DAC_TGEN_REG_NUM][REG_ADDR_SIZE + REG_MASK_SIZE + H
                     0x04, /*1080_30P*/
                     0x04, /*1080_50P*/
                     0x04, /*1080_60P*/
+                    0x05, /*2560X1440_30P*/
                     0x08, /*3840x2160_30P*/
                     0x03, /*1024x768_60P*/
                     0x03, /*1280x800_60P*/
