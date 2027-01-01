@@ -1,9 +1,10 @@
 # mi_vdec (infinity2m)
 
 `open_mi_vdec.ko`, the video decoder module (H.264, H.265), is built from
-`kernel/infinity2m/mi_vdec`. Apart from the bugs fixed below it does what the
-module of the 2020-03 NVR SDK does: the same ioctls, structures, parameters, register accesses, messages and
-`/proc/mi_modules/mi_vdec` files. It exports nothing.
+`kernel/infinity2m/mi_vdec`. It does what the module of the 2020-03 NVR SDK does:
+the same ioctls, structures, parameters, register accesses, messages and
+`/proc/mi_modules/mi_vdec` files, apart from the bugs fixed below and from what
+was taken from newer SigmaStar versions, in the last section. It exports nothing.
 
 | Files | What |
 |---|---|
@@ -37,8 +38,9 @@ the same package; its head names them and has the same notice.
 ## How it was checked
 
 The comparisons of the machine code and of `/proc` were made before the bugs
-were fixed. The fixes change 44 functions and add 9; with GCC 8.2.1 the others
-are still the same but for the addresses of data.
+were fixed and newer code was taken. The fixes change 44 functions and add 9.
+What was taken from newer versions then changes 36 and adds 14; with GCC 8.2.1
+the other 325 are still the same when both are built with the same structures.
 
 - Compiled with SigmaStar's compiler (GCC 8.2.1) and options, 331 of the 346
   functions compared give the same machine code as the SDK's module. All 26
@@ -73,7 +75,8 @@ are still the same but for the addresses of data.
   pictures are the same, also with `print_level=1`. Only measured times and
   rates differ, as between two runs of the SDK's module.
 - Not checked: a real chip. QEMU answers for the core's firmware, so its
-  timing, frame buffer compression and hang recovery are not covered.
+  timing and frame buffer compression are not covered, and a hung core only as far
+  as the model of it goes.
 
 ## Bugs of the original
 
@@ -158,8 +161,9 @@ With a hung core:
 - `MI_VDEC_FlushChn` returns `MI_ERR_VDEC_SYS_TIMEOUT` after 15 s.
 - `MI_VDEC_StartChn` returns `MI_ERR_VDEC_BUSY` while a picture from before the
   stop is still in work.
-- If a reset brings the core back, decoding goes on with new channels. If not,
-  they fail until the program ends and the device is opened again.
+- A picture that does not end in 10 s, or a command without an answer: the core
+  is started again by itself, see "Newer SigmaStar versions". If it does not
+  start, channels fail until a later try works.
 
 Kept:
 
@@ -171,9 +175,6 @@ Kept:
 - `_MI_VDEC_IMPL_AllocateDecFrameBuffer` returns success when a frame buffer's
   size is 0, `_MI_VDEC_DoReset` "no memory" when a reset fails. Kept, because
   the first does not happen and the second is only a wrong word.
-- `_MI_VDEC_IMPL_GetPtsFromQueueHead` deletes every time stamp before the
-  match, and all of them when nothing matches. Kept, because it decides the
-  time stamps of broken streams.
 - `vdi_clear_memory` ignores the offset for memory that is not mapped,
   `vdi_free_dma_memory` logs address 0, `ReadRegVCE` and `WriteRegVCE` always
   take core 0. Kept, because no caller is hurt.
@@ -184,9 +185,86 @@ Kept:
   wrong channel number instead of `0xA0082002`. Kept, because a program may
   look for it.
 
-## The later SDK (ssd20x, December 2020)
+## Newer SigmaStar versions
 
-For reference, not used here. Its module has the same interface, plus:
-parameter `enable_max_slice_number`, a "custom policy" and an error percentage
-per channel (`ErrMBPercentThreshold`), a timer against tasks that never end
-(`_MI_VDEC_EnqTaskTimeoutMonitor`), and time stamps in the warnings.
+Compared function by function with the module of the SDK of 2020-12 and with
+SigmaStar's modules of 2022/2023, and libmi_vdec with the libraries of both.
+"Tried" means in QEMU, before and after.
+
+Taken from the SDK of 2020-12:
+
+- The custom policy: a channel's own limit for broken macroblocks
+  (`ErrMBPercentThreshold`). `MI_VDEC_CreateChn` and `GetChnAttr` grew from 36
+  to 40 bytes; both sizes work, a program that uses the old one sees no change.
+  (Tried.)
+- Parameter `enable_max_slice_number`, 0 as there. (Tried with 1: decodes as
+  before; there was no stream with that many slices.)
+- The look at a waiting stream every 30 ms. One timer for the device instead of
+  one for each channel.
+- The sizes and the crop of pictures without low latency. Where the output is
+  larger than the picture that module stops with a `BUG()`; here the output
+  gets the picture's size, as in 2022. (Tried.)
+
+Taken from the modules of 2022/2023:
+
+- A core that does not answer is started again, and all channels go on with the
+  next header in their streams. (Tried: pictures again after about 11 s on
+  every channel, also with low latency and twice in a row; before, none until
+  the program closed the decoder.) There the thread sleeps 15 s first and a
+  core that does not come back is a `BUG()`. Here it does not sleep, and the
+  next try is a minute later.
+- A new size within a stream: its first picture goes into a buffer of that size.
+  It needs the core program of 2022. (Tried.)
+- An output port that is bound twice stays on when one bind goes. (Tried.)
+- A stream position from the core that makes no sense is corrected, not a
+  `BUG()`. (Tried.)
+- The times of stream that is still to come are kept when older ones are
+  thrown away. (Tried outside the module, with 2020's function next to it.)
+- `MI_VDEC_GetChnStat` fills the fields that were always -1, and the error code
+  says "out of memory" when the channel stopped for it. (Tried.)
+- Both output ports in use: port 0 says which part of the picture is visible.
+  (Tried: 320x184 before, 320x180 now.)
+- With two thirds of the stream buffer full mi_sys is asked for an output buffer
+  whatever the bind's frame rate. It needs
+  `mi_sys_SetOutputPortBufForceAlloc`; without it nothing changes. (Tried with
+  and without it, no difference to see: mi_sys did not hold the bind back.)
+- The decoder's shared and work memory is cleared before use.
+
+Also repaired, in no version of SigmaStar: a flush while the header was read
+blocked the channel. (Tried.)
+
+Ours kept, because it is the better one:
+
+- `done_inst`: the interrupt handler of 2022 still has no lock and serves one
+  instance for each interrupt, so a completion can be lost as before.
+- Stop and flush: theirs wait for a picture without a real limit, and flush
+  closes and opens the decoder. Ours have a limit and keep the decoder open.
+- Restart without a pause: theirs has a second lock around every start and
+  stop, so all channels wait for the slowest.
+- `MI_VDEC_ResetChn` is empty there.
+- Low latency is gone there, and with it the numbers that keep a held picture
+  apart from a new start's.
+- libmi_vdec sleeps 30 ms when the stream buffer is full, whatever the caller
+  asked for. Ours waits as long as the caller said.
+
+Not taken:
+
+- The output size recomputed to keep the picture's proportions after a change
+  of size (2020-12): dropped again in 2022.
+- `MI_VDEC_DecRepeatFrame`: a new ioctl in the middle of the numbers, in no
+  public header, and it needs an option of the core program that QEMU cannot
+  show. It may not be SigmaStar's own.
+- The new ioctl numbers and the longer `MI_VDEC_ChnStat_t` of 2022: they
+  contradict those of 2020-03, and the new fields have no known names.
+- Three pictures in the core's queue instead of one: it needs the program of
+  2022 and a real chip to try.
+- `period_ms` with its hardware timer, the software UART thread and the write
+  protection of the core's memory: aids for debugging, or for another kernel.
+
+### The core program of 2022
+
+It names itself at offset 0x1000, `VDEC30.` and a date. The module looks for
+that name, shows it in `/proc/mi_modules/mi_vdec/mi_vdec0`, and uses the command
+for a new size only then. If the program refuses the command the module does as
+with the older one. Both programs load into the same buffers. QEMU answers in
+place of the program and never runs it: how it behaves on a chip is not known.
