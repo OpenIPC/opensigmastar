@@ -35,6 +35,9 @@
         }                                                         \
     } while (0)
 
+/* Each of the two cursor buffers, 128x128 with 4 bytes per pixel */
+#define FB_CURSOR_BUF_SIZE 0x10000
+
 cJSON *mi_common_CjsonGetCustomerCjson(const char *path);
 MI_S32 MI_FB_IMPL_Close(MI_U8 u8FbId);
 CamProcEntry_t *MI_DEVICE_GetSelfDir_fb(void);
@@ -277,8 +280,15 @@ LAB_60001f20:
     pstVarScreenInfo->stBitFieldTransp.u32Length = MVar2;
 }
 
-static void _MI_FB_IMPL_CopyCmapFromUser(const MI_FB_Cmap_t *pstFrom, MI_FB_Cmap_t *pstTo)
+static void _MI_FB_IMPL_UnmapUser(void *pVirtAddr, u32 u32Size)
 {
+    if (pVirtAddr != NULL)
+        CamOsMemUnmap(pVirtAddr,u32Size);
+}
+
+static MI_S32 _MI_FB_IMPL_CopyCmapFromUser(const MI_FB_Cmap_t *pstFrom, MI_FB_Cmap_t *pstTo)
+{
+    MI_S32 s32Ret = MI_ERR_FB_NOMEM;
     void *p1;
     void *p1_00;
     void *p1_01;
@@ -297,44 +307,57 @@ static void _MI_FB_IMPL_CopyCmapFromUser(const MI_FB_Cmap_t *pstFrom, MI_FB_Cmap
     p1_02 = NULL;
     if (pstFrom->pu16Transp != NULL)
         p1_02 = CamOsMemMap(pstFrom->_pu64ReservedTransp,pstFrom->u32Len << 1,0);
-    CamOsMemcpy(pstTo->pu16Red,p1,uVar2);
-    CamOsMemcpy(pstTo->pu16Green,p1_00,uVar2);
-    CamOsMemcpy(pstTo->pu16Blue,p1_01,uVar2);
-    if (p1_02 != NULL)
+    if (p1 != NULL && p1_00 != NULL && p1_01 != NULL && (p1_02 != NULL || pstFrom->pu16Transp == NULL))
     {
-        CamOsMemcpy(pstTo->pu16Transp,p1_02,uVar2);
-        return;
+        CamOsMemcpy(pstTo->pu16Red,p1,uVar2);
+        CamOsMemcpy(pstTo->pu16Green,p1_00,uVar2);
+        CamOsMemcpy(pstTo->pu16Blue,p1_01,uVar2);
+        if (p1_02 != NULL)
+            CamOsMemcpy(pstTo->pu16Transp,p1_02,uVar2);
+        s32Ret = MI_SUCCESS;
     }
+    _MI_FB_IMPL_UnmapUser(p1,uVar1 << 1);
+    _MI_FB_IMPL_UnmapUser(p1_00,uVar1 << 1);
+    _MI_FB_IMPL_UnmapUser(p1_01,uVar1 << 1);
+    _MI_FB_IMPL_UnmapUser(p1_02,uVar1 << 1);
+    return s32Ret;
 }
 
-static void _MI_FB_IMPL_CopyCmapToUser(const MI_FB_Cmap_t *pstFrom, MI_FB_Cmap_t *pstTo)
+static MI_S32 _MI_FB_IMPL_CopyCmapToUser(const MI_FB_Cmap_t *pstFrom, MI_FB_Cmap_t *pstTo)
 {
+    MI_S32 s32Ret = MI_ERR_FB_NOMEM;
     void *p0;
     void *p0_00;
     void *p0_01;
     void *p0_02;
-    u32 uVar1;
     u32 uVar2;
 
-    uVar1 = pstTo->u32Len;
     uVar2 = pstFrom->u32Len;
-    if (uVar1 <= pstFrom->u32Len)
-        uVar2 = uVar1;
-    p0 = CamOsMemMap(pstTo->_pu64ReservedRed,uVar1 << 1,0);
+    if (pstTo->u32Len <= pstFrom->u32Len)
+        uVar2 = pstTo->u32Len;
+    if (uVar2 == 0)
+        return MI_SUCCESS;
     uVar2 = uVar2 << 1;
-    p0_00 = CamOsMemMap(pstTo->_pu64ReservedGreen,pstTo->u32Len << 1,0);
-    p0_01 = CamOsMemMap(pstTo->_pu64ReservedBlue,pstTo->u32Len << 1,0);
+    p0 = CamOsMemMap(pstTo->_pu64ReservedRed,uVar2,0);
+    p0_00 = CamOsMemMap(pstTo->_pu64ReservedGreen,uVar2,0);
+    p0_01 = CamOsMemMap(pstTo->_pu64ReservedBlue,uVar2,0);
     p0_02 = NULL;
     if (pstTo->pu16Transp != NULL)
-        p0_02 = CamOsMemMap(pstTo->_pu64ReservedTransp,pstTo->u32Len << 1,0);
-    CamOsMemcpy(p0,pstFrom->pu16Red,uVar2);
-    CamOsMemcpy(p0_00,pstFrom->pu16Green,uVar2);
-    CamOsMemcpy(p0_01,pstFrom->pu16Blue,uVar2);
-    if (p0_02 != NULL)
+        p0_02 = CamOsMemMap(pstTo->_pu64ReservedTransp,uVar2,0);
+    if (p0 != NULL && p0_00 != NULL && p0_01 != NULL && (p0_02 != NULL || pstTo->pu16Transp == NULL))
     {
-        CamOsMemcpy(p0_02,pstFrom->pu16Transp,uVar2);
-        return;
+        CamOsMemcpy(p0,pstFrom->pu16Red,uVar2);
+        CamOsMemcpy(p0_00,pstFrom->pu16Green,uVar2);
+        CamOsMemcpy(p0_01,pstFrom->pu16Blue,uVar2);
+        if (p0_02 != NULL)
+            CamOsMemcpy(p0_02,pstFrom->pu16Transp,uVar2);
+        s32Ret = MI_SUCCESS;
     }
+    _MI_FB_IMPL_UnmapUser(p0,uVar2);
+    _MI_FB_IMPL_UnmapUser(p0_00,uVar2);
+    _MI_FB_IMPL_UnmapUser(p0_01,uVar2);
+    _MI_FB_IMPL_UnmapUser(p0_02,uVar2);
+    return s32Ret;
 }
 
 static MI_S32 _MI_FB_IMPL_AllocCmap(MI_FB_Cmap_t *pstCmap, MI_U32 u32Len, MI_BOOL bTransp)
@@ -346,7 +369,7 @@ static MI_S32 _MI_FB_IMPL_AllocCmap(MI_FB_Cmap_t *pstCmap, MI_U32 u32Len, MI_BOO
     {
         goto exit;
     }
-    if (u32Len == 0)
+    if (u32Len == 0 || u32Len > 0xffffffff / sizeof(MI_U16))
     {
         DBG_ERR(368, "invalid cmap len:%d\n", u32Len);
         s32Ret = MI_ERR_FB_ILLEGAL_PARAM;
@@ -1547,7 +1570,6 @@ MI_S32 MI_FB_IMPL_SetCursorAttr(MI_U8 u8FbId, MI_FB_CursorAttr_t *pstCursorAttr)
     int iVar10;
     u32 uVar11;
     u32 uVar12;
-    void *pvVar13;
     u32 p2;
     u32 uVar14;
     u32 uVar15;
@@ -1659,19 +1681,24 @@ MI_S32 MI_FB_IMPL_SetCursorAttr(MI_U8 u8FbId, MI_FB_CursorAttr_t *pstCursorAttr)
                 uVar11 = 4;
         }
         uVar15 = (uVar15 + 1) & 1;
-        uVar14 = 0;
-        p2 = pstCursorAttr->stCursorImageInfo.u32Pitch * uVar11;
-        pvVar13 = (void *)pMVar9->virHwCursorVaddr[uVar15];
-        pvVar4 = CamOsMemMap(pstCursorAttr->stCursorImageInfo._p64Reserved,0,0);
-        pvVar2 = pvVar13;
-        while ( 1 )
+        uVar7 = pstCursorAttr->stCursorImageInfo.u32Height;
+        uVar14 = pstCursorAttr->stCursorImageInfo.u32Pitch;
+        if (uVar14 > FB_CURSOR_BUF_SIZE || (u64)uVar14 * uVar11 * uVar7 > FB_CURSOR_BUF_SIZE)
         {
-            uVar7 = pstCursorAttr->stCursorImageInfo.u32Height;
-            if (uVar7 <= uVar14)
-                break;
-            CamOsMemcpy(pvVar2,(void *)((int)pvVar2 + ((int)pvVar4 - (int)pvVar13)),p2);
-            uVar14 = uVar14 + 1;
-            pvVar2 = (void *)((int)pvVar2 + p2);
+            DBG_ERR(1556, "[fb:%d] cursor icon too large, pitch:%d height:%d\n", v2, uVar14, uVar7);
+            return MI_ERR_FB_ILLEGAL_PARAM;
+        }
+        p2 = uVar14 * uVar11 * uVar7;
+        if (p2 != 0)
+        {
+            pvVar4 = CamOsMemMap(pstCursorAttr->stCursorImageInfo._p64Reserved,p2,0);
+            if (pvVar4 == NULL)
+            {
+                DBG_ERR(1564, "[fb:%d] map cursor icon failed\n", v2);
+                return MI_ERR_FB_NOMEM;
+            }
+            CamOsMemcpy((void *)pMVar9->virHwCursorVaddr[uVar15],pvVar4,p2);
+            CamOsMemUnmap(pvVar4,p2);
         }
         stBuf.u32HotSpotX = pstCursorAttr->u32HotSpotX;
         stBuf.u32HotSpotY = pstCursorAttr->u32HotSpotY;
@@ -1884,7 +1911,7 @@ MI_S32 MI_FB_IMPL_GetCmap(MI_U8 u8FbId, MI_FB_Cmap_t *pstCmap)
         DBG_ERR(1725, "[fb:%d] invalid param, get cmap failed\n", u8FbId);
         return MI_ERR_FB_NULL_PTR;
     }
-    _MI_FB_IMPL_CopyCmapToUser(&pstDevice->stCmap, pstCmap);
+    s32Ret = _MI_FB_IMPL_CopyCmapToUser(&pstDevice->stCmap, pstCmap);
     return s32Ret;
 }
 
@@ -1913,17 +1940,15 @@ MI_S32 MI_FB_IMPL_SetCmap(MI_U8 u8FbId, MI_FB_Cmap_t *pstCmap)
         CamOsMemset(&stCmap,0,0x28);
         MVar3 = _MI_FB_IMPL_AllocCmap(&stCmap,pstCmap->u32Len,pstCmap->pu16Transp != NULL);
         if (MVar3 == 0)
+            MVar3 = _MI_FB_IMPL_CopyCmapFromUser(pstCmap,&stCmap);
+        if (MVar3 == 0)
         {
-            _MI_FB_IMPL_CopyCmapFromUser(pstCmap,&stCmap);
             stCmap.u32Start = pstCmap->u32Start;
             p_Var2 = pstDevice->stDeviceOps.fpSetCmap;
-            if ((p_Var2 == NULL) || (MVar3 = (*p_Var2)(pstDevice,&stCmap), MVar3 != 0))
-            {
-                _MI_FB_IMPL_DeallocCmap(&stCmap);
-            }
-            else
+            if ((p_Var2 != NULL) && (MVar3 = (*p_Var2)(pstDevice,&stCmap), MVar3 == 0))
                 _MI_FB_IMPL_StoreCmap(&stCmap,&pstDevice->stCmap);
         }
+        _MI_FB_IMPL_DeallocCmap(&stCmap);
     }
     return MVar3;
 }
