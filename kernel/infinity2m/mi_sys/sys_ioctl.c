@@ -332,6 +332,8 @@ static MI_S32 MI_SYS_IOCTL_MmaAlloc(MI_DEVICE_Context_t *env, void *ptr)
         stMmaAlloc->szBufName = (char *)stMmaAlloc + (MI_U32)stMmaAlloc->szBufName;
     }
     s32Ret = MI_SYS_IMPL_MmaAlloc((MI_U8 *)stMmaAlloc->szMMAHeapName, (MI_U8 *)stMmaAlloc->szBufName, stMmaAlloc->blkSize, &stMmaAlloc->pu64PhyAddr);
+    if (s32Ret == MI_SUCCESS)
+        MI_SYS_IMPL_MmaSetOwner(stMmaAlloc->pu64PhyAddr, env->pstClient);
     return s32Ret;
 }
 
@@ -598,6 +600,12 @@ static void mi_sys_process_init(MI_COMMON_Client_t *client)
 static void mi_sys_process_exit(MI_COMMON_Client_t *client)
 {
     MI_COMMON_Print("client [%d] disconnected, module:%s\n", client->pid, client->pstDevice->name);
+
+    /* a program that only closes mi_sys may go on using its memory */
+    mutex_lock(&mutex);
+    MI_SYS_IMPL_MmaReleaseOwner(client, current->flags & PF_EXITING ? TRUE : FALSE);
+    mutex_unlock(&mutex);
+
     g_bDisconnected = 1;
     wake_up_interruptible(&g_DisconnectedEvent);
 }

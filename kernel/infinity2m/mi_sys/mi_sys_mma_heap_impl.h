@@ -19,6 +19,7 @@ struct mi_sys_mma_buf_allocation_s
     struct CamOsHListNode_t hentry;
     char *kern_vmap_ptr;
     unsigned char padding[8];
+    void *pOwner; /* the client of MI_SYS_MMA_Alloc, NULL: none */
 };
 
 typedef struct mi_sys_mma_buf_allocation_s mi_sys_mma_buf_allocation_t;
@@ -58,6 +59,10 @@ typedef struct mi_sys_mma_allocator_s mi_sys_mma_allocator_t;
 MI_SYS_BufferAllocation_t *mi_sys_alloc_from_mma_allocators(const char *mma_heap_name, const char *buf_name, MI_SYS_BufConf_t *pstBufConfig);
 
 MI_SYS_BufferAllocation_t *mi_sys_mma_find_allocation_by_pa(long unsigned int phy_addr);
+
+void mi_sys_mma_set_owner(MI_SYS_BufferAllocation_t *pstAllocation, void *pOwner);
+
+MI_SYS_BufferAllocation_t *mi_sys_mma_disown(void *pOwner);
 
 mi_sys_mma_allocator_t *mi_sys_mma_allocator_create(const char *mma_heap_name, long long unsigned int cpu_bus_addr, long unsigned int length);
 

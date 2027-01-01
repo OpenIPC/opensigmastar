@@ -295,10 +295,6 @@ window's old picture has not been given back. Not tried on a recorder.
   be zero: this processor gives 0, no crash.
 - `MI_SYS_IMPL_GetChnPortFrameRate` looks a port up and uses it without holding
   it: nothing calls it.
-- Blocks of `MI_SYS_MMA_Alloc` stay allocated when their program is killed,
-  until the next boot (about 80 kills with 2 MB each used up 158 MB in QEMU). A
-  block may have been handed to another process, so mi_sys can not know that it
-  is unused; a program can free it itself.
 - `mi_poll` has no owner for a handle: a program can use one that was given to
   another. The device is for root only.
 - `MI_SYS_IMPL_Mmap` maps any physical address and `MI_SYS_SetReg` writes any

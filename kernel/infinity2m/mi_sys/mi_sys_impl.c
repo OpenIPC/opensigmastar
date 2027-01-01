@@ -5857,6 +5857,26 @@ MI_S32 MI_SYS_IMPL_MmaFree(MI_PHY phyAddr)
     return MI_SUCCESS;
 }
 
+void MI_SYS_IMPL_MmaSetOwner(MI_PHY phyAddr, void *pOwner)
+{
+    MI_SYS_BufferAllocation_t *pstAllocation = mi_sys_mma_find_allocation_by_pa(phyAddr);
+
+    if (pstAllocation)
+        mi_sys_mma_set_owner(pstAllocation, pOwner);
+}
+
+/* the owner goes: its blocks are freed or stay without an owner */
+void MI_SYS_IMPL_MmaReleaseOwner(void *pOwner, MI_BOOL bFree)
+{
+    MI_SYS_BufferAllocation_t *pstAllocation;
+
+    while ((pstAllocation = mi_sys_mma_disown(pOwner)))
+    {
+        if (bFree && CamOsAtomicRead(&pstAllocation->ref_cnt) == 0)
+            pstAllocation->ops.OnRelease(pstAllocation);
+    }
+}
+
 void _MI_SYS_IMPL_ChnInnerBufRefRelFunc(MI_SYS_BufRef_t *pstBufRef, void *pCBData)
 {
 }

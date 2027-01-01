@@ -494,6 +494,10 @@ MI_S32 MI_SYS_IMPL_MmaAlloc_Timeout(MI_U8 *u8MMAHeapName, MI_U8 *u8BufName, MI_U
 
 MI_S32 MI_SYS_IMPL_MmaFree(MI_PHY phyAddr);
 
+void MI_SYS_IMPL_MmaSetOwner(MI_PHY phyAddr, void *pOwner);
+
+void MI_SYS_IMPL_MmaReleaseOwner(void *pOwner, MI_BOOL bFree);
+
 MI_S32 MI_SYS_IMPL_FreeMMAPReservedArea(MI_U8 *pMMAPReserverAreaName);
 
 void *MI_SYS_IMPL_Vmap(MI_PHY u64PhyAddr, MI_U32 u32Size, MI_BOOL bCache);

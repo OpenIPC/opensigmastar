@@ -406,6 +406,34 @@ MI_SYS_BufferAllocation_t *mi_sys_mma_find_allocation_by_pa(long unsigned int ph
     return NULL;
 }
 
+void mi_sys_mma_set_owner(MI_SYS_BufferAllocation_t *pstAllocation, void *pOwner)
+{
+    CAM_OS_CONTAINER_OF(pstAllocation, mi_sys_mma_buf_allocation_t, stdBufAllocation)->pOwner = pOwner;
+}
+
+/* takes one block away from its owner and returns it, NULL: there is none left */
+MI_SYS_BufferAllocation_t *mi_sys_mma_disown(void *pOwner)
+{
+    mi_sys_mma_buf_allocation_t *pst_mma_allocation;
+    int i;
+
+    CamOsTsemDown(&g_mi_sys_mma_heap_phy_hash_semalock);
+    for (i = 0; i < CAM_OS_HASH_SIZE(g_mi_sys_mma_heap_phy_hash); i++)
+    {
+        CAM_OS_HLIST_FOR_EACH_ENTRY(pst_mma_allocation, &g_mi_sys_mma_heap_phy_hash[i], hentry)
+        {
+            if (pst_mma_allocation->pOwner == pOwner)
+            {
+                pst_mma_allocation->pOwner = NULL;
+                CamOsTsemUp(&g_mi_sys_mma_heap_phy_hash_semalock);
+                return &pst_mma_allocation->stdBufAllocation;
+            }
+        }
+    }
+    CamOsTsemUp(&g_mi_sys_mma_heap_phy_hash_semalock);
+    return NULL;
+}
+
 MI_SYS_BufferAllocation_t *mi_sys_mma_allocator_alloc(mi_sys_Allocator_t *pstAllocator, const char *buf_name, MI_SYS_BufConf_t *pstBufConfig)
 {
     mi_sys_mma_buf_allocation_t *pst_mma_allocation;
@@ -520,6 +548,7 @@ MI_SYS_BufferAllocation_t *mi_sys_mma_allocator_alloc(mi_sys_Allocator_t *pstAll
     pst_mma_allocation->length = size_to_alloc;
     pst_mma_allocation->pstMMAAllocator = pst_mma_allocator;
     pst_mma_allocation->kern_vmap_ptr = NULL;
+    pst_mma_allocation->pOwner = NULL;
     generic_allocation_init(&pst_mma_allocation->stdBufAllocation, &mma_allocation_ops);
     mi_sys_buf_mgr_fill_bufinfo(&pst_mma_allocation->stdBufAllocation.stBufInfo, pstBufConfig, &stFrameDataInfo,
                                 phy_addr);
