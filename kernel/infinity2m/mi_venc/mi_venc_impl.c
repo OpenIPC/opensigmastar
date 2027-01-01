@@ -595,6 +595,7 @@ MI_S32 MI_VENC_IMPL_ApplyCustomMap(MI_VENC_CHN VeChn, MI_VENC_ApplyMap_t *stAppl
 MI_S32 MI_VENC_IMPL_GetLastHistoStaticInfo(MI_VENC_CHN VeChn, MI_VENC_FrameHistoStaticInfo_t *pFrameHistoStaticInfo);
 MI_S32 MI_VENC_IMPL_SetAdvCustRcAttr(MI_VENC_CHN VeChn, MI_VENC_AdvCustRcAttr_t *pstAdvCustRcAttr, MI_VENC_CustMapInfo_t *pstCustMapInfo);
 MI_S32 MI_VENC_IMPL_FreeCustMap(MI_VENC_CHN VeChn);
+MI_S32 MI_VENC_IMPL_SetSmartDetInfo(MI_VENC_CHN VeChn, MI_VENC_SmartDetInfo_t *pstSmartDetInfo);
 
 int reencode_dqf = 8;
 module_param(reencode_dqf, int, 0644);
@@ -10488,4 +10489,38 @@ MI_S32 MI_VENC_IMPL_FreeCustMap(MI_VENC_CHN VeChn)
 
     CamOsTsemUp(&pstChnRes->semLock);
     return MI_SUCCESS;
+}
+
+MI_S32 MI_VENC_IMPL_SetSmartDetInfo(MI_VENC_CHN VeChn, MI_VENC_SmartDetInfo_t *pstSmartDetInfo)
+{
+    MI_S32 s32Ret;
+    MI_VENC_ChnRes_t *pstChnRes;
+    MHAL_VENC_MdInfo_t stMdInfo;
+
+    if (!pstSmartDetInfo)
+    {
+        return MI_ERR_VENC_NULL_PTR;
+    }
+    if (VeChn < 0 || VeChn >= VENC_MAX_CHN_NUM)
+    {
+        return MI_ERR_VENC_INVALID_CHNID;
+    }
+
+    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    if (!pstChnRes || !pstChnRes->bCreate)
+    {
+        return MI_ERR_VENC_UNEXIST;
+    }
+    CamOsTsemDown(&pstChnRes->semLock);
+
+    MHAL_VENC_INIT_PARAM(MHAL_VENC_MdInfo_t, stMdInfo, 1);
+    memcpy(stMdInfo.u8SadRangeRatio, pstSmartDetInfo->stMdInfo.u8SadRangeRatio, sizeof(stMdInfo.u8SadRangeRatio));
+    s32Ret = MHAL_VENC_SetParam(pstChnRes, E_MHAL_VENC_MD_INFO, &stMdInfo);
+    if (s32Ret != MI_SUCCESS)
+    {
+        DBG_ERR(11166, "MHAL_VENC_SetParam : 0x%X\n", s32Ret);
+    }
+
+    CamOsTsemUp(&pstChnRes->semLock);
+    return s32Ret;
 }

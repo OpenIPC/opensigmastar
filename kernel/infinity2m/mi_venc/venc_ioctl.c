@@ -1103,6 +1103,19 @@ static MI_S32 MI_VENC_IOCTL_FreeCustMap(MI_DEVICE_Context_t *env, void *ptr)
     return s32Ret;
 }
 
+static MI_S32 MI_VENC_IOCTL_SetSmartDetInfo(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_S32 s32Ret;
+    MI_VENC_SetSmartDetInfo_t *pstSetSmartDetInfo = (MI_VENC_SetSmartDetInfo_t *)ptr;
+    MI_VENC_CHN VeChn = pstSetSmartDetInfo->VeChn;
+    MI_VENC_SmartDetInfo_t *pstSmartDetInfo = &pstSetSmartDetInfo->stSmartDetInfo;
+
+    AUTO_LOCK(env, mutex);
+    DBG_INFO(1159, "Ch %d.\n", VeChn);
+    s32Ret = MI_VENC_IMPL_SetSmartDetInfo(VeChn, pstSmartDetInfo);
+    return s32Ret;
+}
+
 static MI_DEVICE_WrapperFunction_t ioctl_table[] = {
     MI_VENC_IOCTL_SetModParam,
     MI_VENC_IOCTL_GetModParam,
@@ -1184,6 +1197,7 @@ static MI_DEVICE_WrapperFunction_t ioctl_table[] = {
     MI_VENC_IOCTL_SetAdvCustRcAttr,
     MI_VENC_IOCTL_GetLastHistoStaticInfo,
     MI_VENC_IOCTL_FreeCustMap,
+    MI_VENC_IOCTL_SetSmartDetInfo,
 };
 
 static inline void mi_venc_insmod(const char *name)

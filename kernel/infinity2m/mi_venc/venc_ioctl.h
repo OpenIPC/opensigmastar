@@ -559,4 +559,12 @@ struct MI_VENC_SetAdvCustRcAttr_s
 
 typedef struct MI_VENC_SetAdvCustRcAttr_s MI_VENC_SetAdvCustRcAttr_t;
 
+struct MI_VENC_SetSmartDetInfo_s
+{
+    MI_VENC_CHN VeChn;
+    MI_VENC_SmartDetInfo_t stSmartDetInfo;
+};
+
+typedef struct MI_VENC_SetSmartDetInfo_s MI_VENC_SetSmartDetInfo_t;
+
 #endif

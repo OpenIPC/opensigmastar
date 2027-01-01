@@ -32,7 +32,8 @@ typedef enum
     E_MHAL_VENC_CUSTOMER_MAP_BUF = 0x80030018,
     E_MHAL_VENC_SET_FW_PATH = 0x80030019,
     E_MHAL_VENC_EXTRA_CAPABILITY = 0x8003001a,
-    E_MHAL_VENC_IDX_MAX = 0x8003001b,
+    E_MHAL_VENC_MD_INFO = 0x8003001b,
+    E_MHAL_VENC_IDX_MAX = 0x8003001c,
     E_MHAL_VENC_JPEG_IDX = 0x80020000,
     E_MHAL_VENC_JPEG_RESOLUTION = 0x80020001,
     E_MHAL_VENC_JPEG_CROP = 0x80020002,
@@ -421,6 +422,14 @@ struct MHAL_VENC_CustomerMapBuf_s
 };
 
 typedef struct MHAL_VENC_CustomerMapBuf_s MHAL_VENC_CustomerMapBuf_t;
+
+struct MHAL_VENC_MdInfo_s
+{
+    MHAL_VENC_Version_t stVerCtl;
+    MS_U8 u8SadRangeRatio[16];
+};
+
+typedef struct MHAL_VENC_MdInfo_s MHAL_VENC_MdInfo_t;
 
 struct MHAL_VENC_ParamRef_s
 {

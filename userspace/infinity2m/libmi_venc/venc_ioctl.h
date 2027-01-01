@@ -433,6 +433,12 @@ typedef struct MI_VENC_SetAdvCustRcAttr_s
     MI_VENC_CustMapInfo_t stCustMapInfo;
 } MI_VENC_SetAdvCustRcAttr_t;
 
+typedef struct MI_VENC_SetSmartDetInfo_s
+{
+    MI_VENC_CHN VeChn;
+    MI_VENC_SmartDetInfo_t stSmartDetInfo;
+} MI_VENC_SetSmartDetInfo_t;
+
 #define MI_VENC_SET_MOD_PARAM              _IOW('i', 0, MI_VENC_ModType_e)
 #define MI_VENC_GET_MOD_PARAM              _IOWR('i', 1, MI_VENC_ModType_e)
 #define MI_VENC_CREATE_CHN                 _IOW('i', 2, MI_VENC_CreateChn_t)
@@ -509,5 +515,6 @@ typedef struct MI_VENC_SetAdvCustRcAttr_s
 #define MI_VENC_SET_ADV_CUST_RC_ATTR       _IOWR('i', 77, MI_VENC_SetAdvCustRcAttr_t)
 #define MI_VENC_GET_LAST_HISTO_STATIC_INFO _IOWR('i', 78, MI_VENC_GetLastHistoStaticInfo_t)
 #define MI_VENC_FREE_CUSTOM_MAP            _IOWR('i', 79, MI_VENC_CHN)
+#define MI_VENC_SET_SMART_DET_INFO         _IOWR('i', 80, MI_VENC_SetSmartDetInfo_t)
 
 #endif

@@ -1887,3 +1887,19 @@ MI_S32 MI_VENC_SetAdvCustRcAttr(MI_VENC_CHN VeChn, MI_VENC_AdvCustRcAttr_t *pstA
     CamOsMutexUnlock(&_astCustomMap[VeChn].stMutex);
     return s32Ret;
 }
+
+MI_S32 MI_VENC_SetSmartDetInfo(MI_VENC_CHN VeChn, MI_VENC_SmartDetInfo_t *pstSmartDetInfo)
+{
+    MI_S32 s32Ret = MI_ERR_VENC_UNDEFINED;
+    MI_VENC_SetSmartDetInfo_t stSetSmartDetInfo;
+
+    if (pstSmartDetInfo == NULL)
+    {
+        return MI_ERR_VENC_NULL_PTR;
+    }
+    memset(&stSetSmartDetInfo, 0, sizeof(MI_VENC_SetSmartDetInfo_t));
+    stSetSmartDetInfo.VeChn = VeChn;
+    memcpy(&stSetSmartDetInfo.stSmartDetInfo, pstSmartDetInfo, sizeof(MI_VENC_SmartDetInfo_t));
+    s32Ret = MI_SYSCALL(MI_VENC_SET_SMART_DET_INFO, &stSetSmartDetInfo);
+    return s32Ret;
+}
