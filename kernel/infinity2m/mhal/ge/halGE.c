@@ -1175,6 +1175,8 @@ GE_Result GE_GetFmtCaps(GE_CTX_HAL_LOCAL *pGEHalLocal, GE_BufFmt fmt, GE_BufType
                 caps->u8TileWidthAlign = 16;
                 caps->u8TileHeightAlign = 16;
                 break;
+            case E_GE_FMT_RGBA8888:
+            case E_GE_FMT_BGRA8888:
             case E_GE_FMT_ABGR8888:
             case E_GE_FMT_ARGB8888:
                 caps->u8BaseAlign = 4;
@@ -1231,6 +1233,8 @@ GE_Result GE_GetFmtCaps(GE_CTX_HAL_LOCAL *pGEHalLocal, GE_BufFmt fmt, GE_BufType
                 caps->u8TileWidthAlign = 16;
                 caps->u8TileHeightAlign = 16;
                 break;
+            case E_GE_FMT_RGBA8888:
+            case E_GE_FMT_BGRA8888:
             case E_GE_FMT_ABGR8888:
             case E_GE_FMT_ARGB8888:
                 caps->u8BaseAlign = 4;
