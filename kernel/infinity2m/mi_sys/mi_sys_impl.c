@@ -2780,6 +2780,7 @@ static MI_S32 _MI_SYS_IMPL_OutputPortRewindBuf(MI_SYS_BufRef_t *pstBufRef)
 
 static inline MI_S32 _MI_SYS_IMPL_CopyBufinfoFromUsr(MI_SYS_BufInfo_t *pstInternalBufInfo, MI_SYS_BufInfo_t *pstUsrBufInfo)
 {
+    MI_SYS_WindowRect_t *pstUsrCrop;
 
     pstInternalBufInfo->u64Pts = pstUsrBufInfo->u64Pts;
     pstInternalBufInfo->bEndOfStream = pstUsrBufInfo->bEndOfStream;
@@ -2798,6 +2799,12 @@ static inline MI_S32 _MI_SYS_IMPL_CopyBufinfoFromUsr(MI_SYS_BufInfo_t *pstIntern
             pstInternalBufInfo->stFrameData.eCompressMode = pstUsrBufInfo->stFrameData.eCompressMode;
             pstInternalBufInfo->stFrameData.eFieldType = pstUsrBufInfo->stFrameData.eFieldType;
             pstInternalBufInfo->stFrameData.eTileMode = pstUsrBufInfo->stFrameData.eTileMode;
+            pstUsrCrop = &pstUsrBufInfo->stFrameData.stContentCropWindow;
+            /* a window that is empty or not inside the picture is not the program's wish */
+            if (pstUsrCrop->u16Width && pstUsrCrop->u16Height
+                && pstUsrCrop->u16X + pstUsrCrop->u16Width <= pstInternalBufInfo->stFrameData.u16Width
+                && pstUsrCrop->u16Y + pstUsrCrop->u16Height <= pstInternalBufInfo->stFrameData.u16Height)
+                pstInternalBufInfo->stFrameData.stContentCropWindow = *pstUsrCrop;
             break;
         case E_MI_SYS_BUFDATA_META:
             DBG_WRN(2662, " should not arrive here!");
