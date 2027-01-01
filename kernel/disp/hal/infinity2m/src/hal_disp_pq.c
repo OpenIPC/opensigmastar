@@ -42,6 +42,7 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
 
 HalDispPqHwContext_t gstHwPqCtx[HAL_DISP_PQ_CTX_NUM];
 u32 gu32CurHwPqCtxId = 0;
+u8 gu8PqColorId = 1;
 
 //-------------------------------------------------------------------------------------------------
 //  Local Functions
@@ -586,6 +587,11 @@ void HalDispPqGetHwCtx(HalDispPqHwContext_t **pstPqCtx)
     *pstPqCtx = &gstHwPqCtx[gu32CurHwPqCtxId];
 }
 
+void HalDispPqSetColorId(u8 u8Id)
+{
+    gu8PqColorId = u8Id;
+}
+
 bool HalDispPqSetHwCtxId(u32 u32Id)
 {
     if(u32Id >= HAL_DISP_PQ_CTX_NUM)
@@ -829,9 +835,9 @@ void HalDispPqSetPictureConfig(HalDispPqPictureConfig_t *pstPictureCfg)
         DISP_DBG(DISP_DBG_LEVEL_COLOR, "%s %d\n", __FUNCTION__, __LINE__);
         HalDispPqSetHwCtxFlag(E_HAL_DISP_PQ_FLAG_PICTURE);
         HalDispColorInitVar();
-        HalDispColorAdjustVideoRGB(1, pstPictureCfg->u16RGain, pstPictureCfg->u16GGain, pstPictureCfg->u16BGain);
-        HalDispColorAdjustHCS(1, pstPictureCfg->u16Hue, pstPictureCfg->u16Saturation, pstPictureCfg->u16Contrast);
-        HalDispColorAdjustBrightness(1, pstPictureCfg->u16BrightnessR, pstPictureCfg->u16BrightnessG, pstPictureCfg->u16BrightnessB);
+        HalDispColorAdjustVideoRGB(gu8PqColorId, pstPictureCfg->u16RGain, pstPictureCfg->u16GGain, pstPictureCfg->u16BGain);
+        HalDispColorAdjustHCS(gu8PqColorId, pstPictureCfg->u16Hue, pstPictureCfg->u16Saturation, pstPictureCfg->u16Contrast);
+        HalDispColorAdjustBrightness(gu8PqColorId, pstPictureCfg->u16BrightnessR, pstPictureCfg->u16BrightnessG, pstPictureCfg->u16BrightnessB);
         pstPictureCfg->bUpdate = 0;
     }
 }
@@ -843,8 +849,8 @@ void HalDispPqSetColorMatrixConfig(HalDispPqColorMatrixConfig_t *pstColorMatrixC
         DISP_DBG(DISP_DBG_LEVEL_COLOR, "%s %d\n", __FUNCTION__, __LINE__);
         HalDispPqSetHwCtxFlag(E_HAL_DISP_PQ_FLAG_COLORMATRIX);
         HalDispColorInitVar();
-        HalDispColorSeletYuvToRgbMatrix(1, E_DISP_COLOR_YUV_2_RGB_MATRIX_USER, &pstColorMatrixCfg->as16Coef[0][0]);
-        HalDispColorAdjustVideoMatrix(1);
+        HalDispColorSeletYuvToRgbMatrix(gu8PqColorId, E_DISP_COLOR_YUV_2_RGB_MATRIX_USER, &pstColorMatrixCfg->as16Coef[0][0]);
+        HalDispColorAdjustVideoMatrix(gu8PqColorId);
         pstColorMatrixCfg->bUpdate = 0;
     }
 }

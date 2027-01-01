@@ -65,6 +65,18 @@ void DrvDispIrqSetIsrNum(u32 u32DevId, u32 u32IsrNum)
     gstDispIrqCfg[u32DevId].u32IrqNum = u32IsrNum;
 }
 
+bool DrvDispIrqGetIsrNumByDevId(u32 u32DevId, u32 *pu32IsrNum)
+{
+    if(u32DevId >= HAL_DISP_DEVICE_IRQ_MAX || !gstDispIrqCfg[u32DevId].bInit)
+    {
+        DISP_ERR("%s %d, DevId %ld: no Irq\n", __FUNCTION__, __LINE__, u32DevId);
+        return 0;
+    }
+
+    *pu32IsrNum = gstDispIrqCfg[u32DevId].u32IrqNum;
+    return 1;
+}
+
 bool DrvDispIrqGetIsrNum(void *pDevCtx, u32 *pu32IsrNum)
 {
     bool bRet = 1;

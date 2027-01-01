@@ -1256,6 +1256,12 @@ void HalDispColorSeletYuvToRgbMatrix(u8 u8Id, HalDispColorYuvToRgbMatrixType_e e
         g_tColorCfg[u8Id].sYuvToRGBMatrix[2][0], g_tColorCfg[u8Id].sYuvToRGBMatrix[2][1], g_tColorCfg[u8Id].sYuvToRGBMatrix[2][2]);
 }
 
+void HalDispColorDisable(u8 u8Id)
+{
+    W2BYTEMSK(u8Id == 0 ? REG_DISP_TOP_OP2_30_L : REG_DISP_TOP_OP2_3C_L, 0x0000, 0x000F);
+    SetBrightnessEn(u8Id, 0);
+}
+
 void HalDispColorAdjustBrightness( u8 u8Id, u8 u8BrightnessR, u8 u8BrightnessG, u8 u8BrightnessB)
 {
     DISP_DBG(DISP_DBG_LEVEL_COLOR, "%s %d Id:%d, Brightness=%d %d %d\n", __FUNCTION__, __LINE__, u8Id, u8BrightnessR, u8BrightnessG, u8BrightnessB);

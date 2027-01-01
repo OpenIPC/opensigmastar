@@ -154,6 +154,20 @@ INTERFACE MS_BOOL MHAL_DISP_InputPortRotate(void *pInputPortCtx, MHAL_DISP_Rotat
 // Input port: Set Crop
 INTERFACE MS_BOOL MHAL_DISP_InputPortSetCropAttr(void *pInputPortCtx, MHAL_DISP_VidWinRect_t *pstWinRect);
 
+// Device: select a loaded PQ set
+INTERFACE MS_BOOL MHAL_DISP_DeviceSetPqConfig(void *pDevCtx, MHAL_DISP_PqConfig_t *pstPqCfg);
+
+// Device: boot logo and colour block, may be called without a device context
+INTERFACE MS_BOOL MHAL_DISP_DeviceSetConfig(MS_U32 u32DevId, MHAL_DISP_DeviceConfig_t *pstDevCfg);
+
+// Numbers of devices, video layers and input ports
+INTERFACE MS_BOOL MHAL_DISP_DeviceGetHwCount(MS_U32 *pu32Count);
+INTERFACE MS_BOOL MHAL_DISP_VideoLayerGetHwCount(MS_U32 *pu32Count);
+INTERFACE MS_BOOL MHAL_DISP_InputPortGetHwCount(MS_U32 u32VidLayerId, MS_U32 *pu32Count);
+
+// Interrupt number of a device, may be called without a device context
+INTERFACE MS_BOOL MHAL_DISP_GetDevIrqById(MS_U32 u32DevId, MS_U32 *pu32DevIrq);
+
 INTERFACE MS_BOOL MHAL_DISP_DbgLevel(void *p);
 
 #undef INTERFACE

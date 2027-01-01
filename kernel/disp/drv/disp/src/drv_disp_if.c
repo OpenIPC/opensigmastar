@@ -24,6 +24,7 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
 #include "mhal_disp_datatype.h"
 #include "hal_disp_chip.h"
 #include "hal_disp_st.h"
+#include "hal_disp_pq.h"
 #include "hal_disp_if.h"
 #include "drv_disp_ctx.h"
 #include "drv_disp_irq.h"
@@ -1116,6 +1117,94 @@ bool DrvDispIfDeviceGetDisplayInfo(void *pDevCtx, MHAL_DISP_DisplayInfo_t *pstDi
     }
 
     return bRet;
+}
+
+bool DrvDispIfDeviceSetPqConfig(void *pDevCtx, MHAL_DISP_PqConfig_t *pstPqCfg)
+{
+    HalDispQueryConfig_t stQueryCfg;
+    HalDispPqConfig_t stHalPqCfg;
+
+    // the text form of the other types is for the sysfs file only
+    if(pstPqCfg->u32PqFlags != E_HAL_DISP_PQ_FLAG_ID)
+    {
+        DISP_ERR("%s %d, PqFlags %x is not supported\n", __FUNCTION__, __LINE__, (unsigned int)pstPqCfg->u32PqFlags);
+        return 0;
+    }
+
+    memset(&stQueryCfg, 0, sizeof(HalDispQueryConfig_t));
+    stHalPqCfg.u32PqFlags = pstPqCfg->u32PqFlags;
+    stHalPqCfg.u32DataSize = pstPqCfg->u32DataSize;
+    stHalPqCfg.pData = pstPqCfg->pData;
+
+    stQueryCfg.stInCfg.enQueryType = E_HAL_DISP_QUERY_PQ_SET;
+    stQueryCfg.stInCfg.u32CfgSize = sizeof(HalDispPqConfig_t);
+    stQueryCfg.stInCfg.pInCfg = &stHalPqCfg;
+
+    return _DrvDispIfExecuteQuery(pDevCtx, &stQueryCfg);
+}
+
+// For the settings of the whole chip: these callbacks do not use the context
+bool _DrvDispIfExecuteChipQuery(HalDispQueryType_e enQueryType, void *pCfg, u32 u32CfgSize)
+{
+    HalDispQueryConfig_t stQueryCfg;
+    DrvDispCtxConfig_t stDispCtx;
+
+    HalDispIfInit();
+
+    memset(&stDispCtx, 0, sizeof(DrvDispCtxConfig_t));
+
+    memset(&stQueryCfg, 0, sizeof(HalDispQueryConfig_t));
+    stQueryCfg.stInCfg.enQueryType = enQueryType;
+    stQueryCfg.stInCfg.u32CfgSize = u32CfgSize;
+    stQueryCfg.stInCfg.pInCfg = pCfg;
+
+    if(!HalDispIfQuery(&stDispCtx, &stQueryCfg) || stQueryCfg.stOutCfg.enQueryRet != E_HAL_DISP_QUERY_RET_OK)
+    {
+        return 0;
+    }
+
+    stQueryCfg.stOutCfg.pSetFunc(&stDispCtx, pCfg);
+    return 1;
+}
+
+bool DrvDispIfDeviceSetConfig(u32 u32DevId, MHAL_DISP_DeviceConfig_t *pstDevCfg)
+{
+    HalDispInterConfig_t stInterCfg;
+
+    stInterCfg.u32Type = pstDevCfg->u32Type;
+    stInterCfg.bBootlogoEn = pstDevCfg->bBootlogoEn;
+    stInterCfg.u8ColorId = pstDevCfg->u8ColorId;
+
+    return _DrvDispIfExecuteChipQuery(E_HAL_DISP_QUERY_INTERCFG_SET, &stInterCfg, sizeof(HalDispInterConfig_t));
+}
+
+bool _DrvDispIfGetHwCount(HalDispHwInfoType_e enType, u32 u32VidLayerId, u32 *pu32Count)
+{
+    HalDispHwInfo_t stHwInfo;
+    bool bRet;
+
+    stHwInfo.enType = enType;
+    stHwInfo.u32VidLayerId = u32VidLayerId;
+    stHwInfo.u32HwCount = 0;
+
+    bRet = _DrvDispIfExecuteChipQuery(E_HAL_DISP_QUERY_HWINFO, &stHwInfo, sizeof(HalDispHwInfo_t));
+    *pu32Count = stHwInfo.u32HwCount;
+    return bRet;
+}
+
+bool DrvDispIfDeviceGetHwCount(u32 *pu32Count)
+{
+    return _DrvDispIfGetHwCount(E_HAL_DISP_HWINFO_DEVICE, 0, pu32Count);
+}
+
+bool DrvDispIfVideoLayerGetHwCount(u32 *pu32Count)
+{
+    return _DrvDispIfGetHwCount(E_HAL_DISP_HWINFO_VIDLAYER, 0, pu32Count);
+}
+
+bool DrvDispIfInputPortGetHwCount(u32 u32VidLayerId, u32 *pu32Count)
+{
+    return _DrvDispIfGetHwCount(E_HAL_DISP_HWINFO_INPUTPORT, u32VidLayerId, pu32Count);
 }
 
 bool DrvDispIfDeviceGetInstance(u32 u32DeviceId, void **pDevCtx)

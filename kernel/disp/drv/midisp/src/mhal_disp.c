@@ -926,3 +926,104 @@ MS_BOOL MHAL_DISP_GetDevIrq(void *pDevCtx, MS_U32* pu32DevIrq)
     return bRet;
 }
 
+MS_BOOL MHAL_DISP_DeviceSetPqConfig(void *pDevCtx, MHAL_DISP_PqConfig_t *pstPqCfg)
+{
+    if(pDevCtx == NULL || pstPqCfg == NULL)
+    {
+        DISP_ERR("%s %d, Parameter is Null\n", __FUNCTION__, __LINE__);
+        return FALSE;
+    }
+
+    if(DrvDispIfDeviceSetPqConfig(pDevCtx, pstPqCfg) == FALSE)
+    {
+        DISP_ERR("%s %d, Fail\n", __FUNCTION__, __LINE__);
+        return FALSE;
+    }
+
+    return TRUE;
+}
+
+MS_BOOL MHAL_DISP_DeviceSetConfig(MS_U32 u32DevId, MHAL_DISP_DeviceConfig_t *pstDevCfg)
+{
+    if(pstDevCfg == NULL)
+    {
+        DISP_ERR("%s %d, Parameter is Null\n", __FUNCTION__, __LINE__);
+        return FALSE;
+    }
+
+    if(DrvDispIfDeviceSetConfig(u32DevId, pstDevCfg) == FALSE)
+    {
+        DISP_ERR("%s %d, Fail\n", __FUNCTION__, __LINE__);
+        return FALSE;
+    }
+
+    return TRUE;
+}
+
+MS_BOOL MHAL_DISP_DeviceGetHwCount(MS_U32 *pu32Count)
+{
+    if(pu32Count == NULL)
+    {
+        DISP_ERR("%s %d, Parameter is Null\n", __FUNCTION__, __LINE__);
+        return FALSE;
+    }
+
+    if(DrvDispIfDeviceGetHwCount((u32 *)pu32Count) == FALSE)
+    {
+        DISP_ERR("%s %d, Fail\n", __FUNCTION__, __LINE__);
+        return FALSE;
+    }
+
+    return TRUE;
+}
+
+MS_BOOL MHAL_DISP_VideoLayerGetHwCount(MS_U32 *pu32Count)
+{
+    if(pu32Count == NULL)
+    {
+        DISP_ERR("%s %d, Parameter is Null\n", __FUNCTION__, __LINE__);
+        return FALSE;
+    }
+
+    if(DrvDispIfVideoLayerGetHwCount((u32 *)pu32Count) == FALSE)
+    {
+        DISP_ERR("%s %d, Fail\n", __FUNCTION__, __LINE__);
+        return FALSE;
+    }
+
+    return TRUE;
+}
+
+MS_BOOL MHAL_DISP_InputPortGetHwCount(MS_U32 u32VidLayerId, MS_U32 *pu32Count)
+{
+    if(pu32Count == NULL)
+    {
+        DISP_ERR("%s %d, Parameter is Null\n", __FUNCTION__, __LINE__);
+        return FALSE;
+    }
+
+    if(DrvDispIfInputPortGetHwCount(u32VidLayerId, (u32 *)pu32Count) == FALSE)
+    {
+        DISP_ERR("%s %d, Fail\n", __FUNCTION__, __LINE__);
+        return FALSE;
+    }
+
+    return TRUE;
+}
+
+MS_BOOL MHAL_DISP_GetDevIrqById(MS_U32 u32DevId, MS_U32 *pu32DevIrq)
+{
+    if(pu32DevIrq == NULL)
+    {
+        DISP_ERR("%s %d, Parameter is Null\n", __FUNCTION__, __LINE__);
+        return FALSE;
+    }
+
+    if(DrvDispIrqGetIsrNumByDevId(u32DevId, (u32 *)pu32DevIrq) == FALSE)
+    {
+        DISP_ERR("%s %d, Fail\n", __FUNCTION__, __LINE__);
+        return FALSE;
+    }
+
+    return TRUE;
+}

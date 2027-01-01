@@ -129,6 +129,9 @@ extern u32 _gu32DispDbgLevel;
                                           x == E_HAL_DISP_QUERY_PQ_GET                  ? "PQ_GET" : \
                                           x == E_HAL_DISP_QUERY_DRVTURNING_SET          ? "DRVTURNING_SET" : \
                                           x == E_HAL_DISP_QUERY_DRVTURNING_GET          ? "DRVTURNING_GET" : \
+                                          x == E_HAL_DISP_QUERY_HWINFO                  ? "HWINFO" : \
+                                          x == E_HAL_DISP_QUERY_INTERCFG_SET            ? "INTERCFG_SET" : \
+                                          x == E_HAL_DISP_QUERY_INTERCFG_GET            ? "INTERCFG_GET" : \
                                                                                           "UNKNOWN")
 
 

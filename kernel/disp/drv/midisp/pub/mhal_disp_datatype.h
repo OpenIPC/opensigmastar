@@ -524,4 +524,24 @@ typedef struct
     MS_BOOL bYuvOutput;
 }MHAL_DISP_DisplayInfo_t;
 
+typedef struct
+{
+    MS_U32 u32PqFlags;      /* 0x80000: pData is the id (MS_U32) of a loaded PQ set */
+    MS_U32 u32DataSize;
+    void *pData;
+}MHAL_DISP_PqConfig_t;
+
+typedef enum
+{
+    E_MHAL_DISP_DEVICE_CONFIG_BOOTLOGO = 0x01,
+    E_MHAL_DISP_DEVICE_CONFIG_COLORID  = 0x02,
+}MHAL_DISP_DeviceConfigType_e;
+
+typedef struct
+{
+    MS_U32 u32Type;         /* MHAL_DISP_DeviceConfigType_e, which of the values below are given */
+    MS_BOOL bBootlogoEn;
+    MS_U8 u8ColorId;
+}MHAL_DISP_DeviceConfig_t;
+
 #endif

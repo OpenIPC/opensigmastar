@@ -236,6 +236,21 @@ u16 HalDispGetTgenHtt(void)
     return R2BYTE(REG_DISP_TOP_OP2_11_L);
 }
 
+u16 HalDispGetTgenVtt(void)
+{
+    return R2BYTE(REG_DISP_TOP_OP2_12_L);
+}
+
+u32 HalDispGetSynthSet(void)
+{
+    return R2BYTE(REG_DISP_TOP_10_L) | ((R2BYTE(REG_DISP_TOP_11_L) & 0x00FF) << 16);
+}
+
+u8 HalDispGetSynthDiv(void)
+{
+    return R2BYTE(REG_HDMITX_ATOP_1D_L) & 0x00FF;
+}
+
 u16 HalDispGetTgenHsyncSt(void)
 {
     return R2BYTE(REG_DISP_TOP_OP2_13_L);

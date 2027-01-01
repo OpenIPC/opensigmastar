@@ -41,7 +41,10 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
                             x == E_HAL_DISP_ROTATE_270     ? "Rotate 270" :   \
                             "UNKNOWN")
 
-#define HAL_DISP_COLOR_CSC_ID   1
+#define HAL_DISP_COLOR_CSC_ID   (gstInterCfg.u8ColorId)
+#define HAL_DISP_VIDLAYER_CNT   2
+#define HAL_DISP_MOPG_PORT_CNT  16
+#define HAL_DISP_MOPS_PORT_CNT  1
 
 #define HAL_DISP_SPRINTF_STRCAT(str, _fmt, _args...) \
     do {                                   \
@@ -92,7 +95,10 @@ u32 u32Rot0ImiCaddr;
 u32 u32Rot1ImiYaddr;
 u32 u32Rot1ImiCaddr;
 bool bImiInit=0;
-u16 gu16DacTrim[3] = {0, 0, 0};
+HalDispInterConfig_t gstInterCfg = {0, 0, 1};
+bool gbDacTrimRead = 0;
+u16 gu16DacTrimChip[3] = {0, 0, 0};  // R, G, B as found before the first change
+s16 gs16DacTrimOffset = 0;           // of the turndrv file
 
 s16 tVideoColorCorrectionMatrix[]=
 {
@@ -101,12 +107,6 @@ s16 tVideoColorCorrectionMatrix[]=
   -0x07EE, 0x04E7, 0x07CB,-0x04C3, 0x0404, 0x023B,-0x023E, 0x01D5,
   -0x0831, 0x0100,-0x0102, 0x0101,-0x0101, 0x0000, 0x0000, 0x0000,
 };
-
-HalDispPictureNonLinearCurveType_t stDacTrimNonLinear =
-{
-    0x00, 0x20, 0x40, 0x60, 0x7F,
-};
-
 
 HalDispPictureNonLinearCurveConfig_t stPictureNonLinearSetting =
 {
@@ -152,25 +152,6 @@ HalDispPictureNonLinearCurveConfig_t stPictureNonLinearSetting =
 //-------------------------------------------------------------------------------------------------
 //  Local Functions
 //-------------------------------------------------------------------------------------------------
-HalDispPictureNonLinearCurveType_t * __HalDispIfSetNonLinearCurve(u32 u32Interface, u16 u16OSD50)
-{
-    HalDispPictureNonLinearCurveType_t *pNonLinearCruve = NULL;
-
-    if((u32Interface & HAL_DISP_INTF_VGA) == HAL_DISP_INTF_VGA)
-    {
-        pNonLinearCruve = &stDacTrimNonLinear;
-
-        pNonLinearCruve->u16OSD_25 = (u16OSD50 > 0x20) ? u16OSD50 - 0x20 : 0;
-        pNonLinearCruve->u16OSD_50 = u16OSD50;
-        pNonLinearCruve->u16OSD_75 = (u16OSD50 + 0x20) > 0x7F ? 0x7F : u16OSD50 + 0x20;
-    }
-    else
-    {
-        pNonLinearCruve = NULL;
-    }
-    return pNonLinearCruve;
-}
-
 HalDispPictureNonLinearCurveType_t * __HalDispIfGetNonLinearCurve(u32 u32Interface, HalDispPictureType_e enPictureType)
 {
     HalDispPictureNonLinearCurveType_t *pNonLinearCruve = NULL;
@@ -582,6 +563,92 @@ void __HalDispIfSelectPqMatrix(u8 u8Id)
     {
         HalDispColorSeletYuvToRgbMatrix(u8Id, E_DISP_COLOR_YUV_2_RGB_MATRIX_HDTV, NULL);
     }
+}
+
+// What the output runs with in every timing of the tables: totals, pixel clock synthesizer and divider
+typedef struct
+{
+    u16 u16Htt;
+    u16 u16Vtt;
+    u32 u32Synth;
+    u8  u8Div;
+}HalDispTimingInfo_t;
+
+const HalDispTimingInfo_t gstTimingInfo[E_HAL_DISP_OUTPUT_MAX] =
+{
+    [E_HAL_DISP_OUTPUT_1080P24]      = {2750, 1125, 0x2E8BA2, 0x12},
+    [E_HAL_DISP_OUTPUT_1080P25]      = {2640, 1125, 0x2E8BA2, 0x12},
+    [E_HAL_DISP_OUTPUT_1080P30]      = {2200, 1125, 0x2E8BA2, 0x12},
+    [E_HAL_DISP_OUTPUT_720P50]       = {1980,  750, 0x2E8BA2, 0x12},
+    [E_HAL_DISP_OUTPUT_720P60]       = {1650,  750, 0x2E8BA2, 0x12},
+    [E_HAL_DISP_OUTPUT_1080P50]      = {2640, 1125, 0x2E8BA2, 0x11},
+    [E_HAL_DISP_OUTPUT_1080P60]      = {2200, 1125, 0x2E8BA2, 0x11},
+    [E_HAL_DISP_OUTPUT_576P50]       = { 864,  625, 0x400000, 0x13},
+    [E_HAL_DISP_OUTPUT_480P60]       = { 858,  525, 0x3FEFA1, 0x13},
+    [E_HAL_DISP_OUTPUT_1024x768_60]  = {1344,  806, 0x352C31, 0x12},
+    [E_HAL_DISP_OUTPUT_1280x1024_60] = {1680, 1066, 0x2002B1, 0x12},
+    [E_HAL_DISP_OUTPUT_1366x768_60]  = {1792,  798, 0x28476E, 0x12},
+    [E_HAL_DISP_OUTPUT_1440x900_60]  = {1904,  934, 0x2063CB, 0x12},
+    [E_HAL_DISP_OUTPUT_1280x800_60]  = {1680,  831, 0x294225, 0x12},
+    [E_HAL_DISP_OUTPUT_1600x1200_60] = {2160, 1250, 0x2AAAAA, 0x11},
+    [E_HAL_DISP_OUTPUT_3840x2160_30] = {2200, 2250, 0x2E8BA2, 0x10},
+};
+
+bool __HalDispIfIsTimingRunning(HalDispDeviceTiming_e eTimeType)
+{
+    const HalDispTimingInfo_t *pstInfo;
+
+    if(eTimeType >= E_HAL_DISP_OUTPUT_MAX)
+    {
+        return FALSE;
+    }
+
+    pstInfo = &gstTimingInfo[eTimeType];
+    DISP_DBG(DISP_DBG_LEVEL_HAL, "%s %d, Cur(%d %d %lx %d), Set(%d %d %lx %d)\n", __FUNCTION__, __LINE__,
+        HalDispGetTgenHtt() + 1, HalDispGetTgenVtt() + 1, HalDispGetSynthSet(), HalDispGetSynthDiv(),
+        pstInfo->u16Htt, pstInfo->u16Vtt, pstInfo->u32Synth, pstInfo->u8Div);
+
+    return pstInfo->u16Htt == HalDispGetTgenHtt() + 1 &&
+           pstInfo->u16Vtt == HalDispGetTgenVtt() + 1 &&
+           pstInfo->u32Synth == HalDispGetSynthSet() &&
+           pstInfo->u8Div == HalDispGetSynthDiv();
+}
+
+void __HalDispIfReadDacTrim(void)
+{
+    if(!gbDacTrimRead)
+    {
+        HalDispGetDacTriming(&gu16DacTrimChip[0], &gu16DacTrimChip[1], &gu16DacTrimChip[2]);
+        gbDacTrimRead = 1;
+    }
+}
+
+// The trim of a channel is a signed number: bit 6 set is ~value, 0x40 = -1 ... 0x7F = -64
+void __HalDispIfSetDacTrim(s16 s16Offset)
+{
+    u16 u16Trim[3];
+    s16 s16Val;
+    u8 i;
+
+    __HalDispIfReadDacTrim();
+
+    for(i=0; i<3; i++)
+    {
+        s16Val = gu16DacTrimChip[i] & 0x003F;
+        if(gu16DacTrimChip[i] & 0x0040)
+        {
+            s16Val = ~s16Val;
+        }
+
+        s16Val += s16Offset;
+        s16Val = (s16Val > 63) ? 63 : (s16Val < -64) ? -64 : s16Val;
+        u16Trim[i] = (s16Val < 0) ? ((~s16Val & 0x003F) | 0x0040) : s16Val;
+    }
+
+    DISP_DBG(DISP_DBG_LEVEL_COLOR, "%s %d, ChipTrim(%x %x %x), Offset:%d, Trim(%x %x %x)\n", __FUNCTION__, __LINE__,
+        gu16DacTrimChip[0], gu16DacTrimChip[1], gu16DacTrimChip[2], s16Offset, u16Trim[0], u16Trim[1], u16Trim[2]);
+
+    HalDispSetDacTrimming(u16Trim[0], u16Trim[1], u16Trim[2]);
 }
 
 void __HalDispIfSetCscConfig(HalDispCscmatrix_e eCscMatrix, HalDispPictureConfig_t *pstPictureCfg)
@@ -1743,13 +1810,14 @@ void _HalDispIfSetDeviceInit(void *pCtx, void *pCfg)
 
 
     __HalDispIfPictureTransNonLinear(HAL_DISP_INTF_HDMI, &pstDeviceContain->stHdmiParam.stCsc, NULL, &stPictureCfg);
+    HalDispColorDisable(!HAL_DISP_COLOR_CSC_ID);
     HalDispColorAdjustHCS(HAL_DISP_COLOR_CSC_ID, stPictureCfg.u16Hue, stPictureCfg.u16Saturation, stPictureCfg.u16Contrast);
     HalDispColorAdjustBrightness(HAL_DISP_COLOR_CSC_ID, stPictureCfg.u16BrightnessR, stPictureCfg.u16BrightnessG, stPictureCfg.u16BrightnessB);
 
     __HalDispIfSetTimingTable(E_HAL_DISP_OUTPUT_480P60, TRUE);
 
 #if defined(HDMITX_VGA_SUPPORTED)
-    HalDispGetDacTriming(&gu16DacTrim[0], &gu16DacTrim[1], &gu16DacTrim[2]);
+    __HalDispIfReadDacTrim();
     //HalDispSetVgaHpdInit();
 #endif
 }
@@ -1936,25 +2004,28 @@ void _HalDispIfSetDeviceOutputTiming(void *pCtx, void *pCfg)
     {
         if(pstDeviceContain->u32Interface & (HAL_DISP_INTF_HDMI | HAL_DISP_INTF_VGA))
         {
-            HalDispSetFpllEn(0); //Disable Fpll En
-            HalDispSetSwReste(1);
+            if(!gstInterCfg.bBootlogoEn || !__HalDispIfIsTimingRunning(pstDeviceTimingCfg->eTimeType))
+            {
+                HalDispSetFpllEn(0); //Disable Fpll En
+                HalDispSetSwReste(1);
 
-            __HalDispIfSetTgenConfig(&pstDeviceTimingCfg->stDeviceTimingCfg);
-            __HalDispIfSetTimingTable(pstDeviceTimingCfg->eTimeType, FALSE);
-            __HalDispIfRefineTiming(pstDeviceTimingCfg->eTimeType);
+                __HalDispIfSetTgenConfig(&pstDeviceTimingCfg->stDeviceTimingCfg);
+                __HalDispIfSetTimingTable(pstDeviceTimingCfg->eTimeType, FALSE);
+                __HalDispIfRefineTiming(pstDeviceTimingCfg->eTimeType);
 
-            HalDispSetHdmitxSsc(
-                pstDeviceTimingCfg->stDeviceTimingCfg.u16SscStep,
-                pstDeviceTimingCfg->stDeviceTimingCfg.u16SscSpan);
+                HalDispSetHdmitxSsc(
+                    pstDeviceTimingCfg->stDeviceTimingCfg.u16SscStep,
+                    pstDeviceTimingCfg->stDeviceTimingCfg.u16SscSpan);
 
-            HalDispSetFpllEn(1); //Disable Fpll En
+                HalDispSetFpllEn(1); //Disable Fpll En
 
-            HalDispSetSwReste(0);
-            DrvDispOsMsSleep(200);
+                HalDispSetSwReste(0);
+                DrvDispOsMsSleep(200);
 
-            HalDispSetDacReset(1);
-            DrvDispOsMsSleep(100);
-            HalDispSetDacReset(0);
+                HalDispSetDacReset(1);
+                DrvDispOsMsSleep(100);
+                HalDispSetDacReset(0);
+            }
 
             if(pstDeviceContain->u32Interface & HAL_DISP_INTF_VGA)
             {
@@ -2025,8 +2096,6 @@ void _HalDispIfSetDeviceVgaParam(void *pCtx, void *pCfg)
     HalDispVgaParam_t *pstVgaParm = NULL;
     HalDispPqHwContext_t *pstPqHwCtx;
     HalDispPictureConfig_t stPictureCfg;
-    HalDispPictureNonLinearCurveType_t *pstNonLinearCurve = NULL;
-    u16 i, u16Gain[3];
 
     pstVgaParm = (HalDispVgaParam_t *)pCfg;
     HalDispPqGetHwCtx(&pstPqHwCtx);
@@ -2047,32 +2116,8 @@ void _HalDispIfSetDeviceVgaParam(void *pCtx, void *pCfg)
             DISP_ERR("%s %d, Peaking is not set\n", __FUNCTION__, __LINE__);
         }
 
-
-        for(i=0; i<3; i++)
-        {
-            pstNonLinearCurve = (gu16DacTrim[i]) ?
-                                __HalDispIfSetNonLinearCurve(HAL_DISP_INTF_VGA, gu16DacTrim[i]) :
-                                __HalDispIfGetNonLinearCurve(HAL_DISP_INTF_VGA, E_HAL_DISP_PICTURE_GAIN);
-
-            if(pstNonLinearCurve)
-            {
-                u16Gain[i] = __HalDispIfCalculateNonLinear(pstNonLinearCurve, (u8)pstVgaParm->u32Gain);
-            }
-            else
-            {
-                DISP_ERR("%s %d, Gain %s NonlinearCurve Fail\n",
-                    __FUNCTION__, __LINE__,
-                    i==0 ? "CH R" : i==1 ? "CH G" : "CH B");
-            }
-        }
-
-        DISP_DBG(DISP_DBG_LEVEL_COLOR, "%s %d, ChipTrim(%x %x %x), Gain:%ld, Trim(%x %x %x)\n",
-            __FUNCTION__, __LINE__,
-            gu16DacTrim[0], gu16DacTrim[1], gu16DacTrim[2],
-            pstVgaParm->u32Gain, u16Gain[0], u16Gain[1], u16Gain[2]);
-
-        // DAC Triming: 0x00 ~ 0x7F
-        HalDispSetDacTrimming(u16Gain[0], u16Gain[1], u16Gain[2]);
+        // level 50 is the trim of the chip
+        __HalDispIfSetDacTrim(gs16DacTrimOffset + (s16)pstVgaParm->u32Gain - 50);
     }
     else
     {
@@ -4379,21 +4424,100 @@ void _HalDispIfSetPqGet(void *pCtx, void *pCfg)
 
 HalDispQueryRet_e _HalDispIfGetInfoDrvTurningSet(void *pCtx, void *pCfg)
 {
-    HalDispQueryRet_e enRet = E_HAL_DISP_QUERY_RET_OK;
-    return enRet;
+    HalDispDrvTurningConfig_t *pstTurnCfg = (HalDispDrvTurningConfig_t *)pCfg;
+
+    if(pstTurnCfg->enType != E_HAL_DISP_DRV_TURNING_RGB ||
+       pstTurnCfg->u16Trim[0] != pstTurnCfg->u16Trim[1] || pstTurnCfg->u16Trim[1] != pstTurnCfg->u16Trim[2])
+    {
+        return E_HAL_DISP_QUERY_RET_CFGERR;
+    }
+
+    return E_HAL_DISP_QUERY_RET_OK;
 }
 
 void _HalDispIfSetDrvTurningSet(void *pCtx, void *pCfg)
 {
+    gs16DacTrimOffset = (s16)((HalDispDrvTurningConfig_t *)pCfg)->u16Trim[0];
+    gs16DacTrimOffset = (gs16DacTrimOffset > 127) ? 127 : (gs16DacTrimOffset < -127) ? -127 : gs16DacTrimOffset;
+    __HalDispIfSetDacTrim(gs16DacTrimOffset);
 }
 
 HalDispQueryRet_e _HalDispIfGetInfoDrvTurningGet(void *pCtx, void *pCfg)
 {
-    HalDispQueryRet_e enRet = E_HAL_DISP_QUERY_RET_OK;
-    return enRet;
+    HalDispDrvTurningConfig_t *pstTurnCfg = (HalDispDrvTurningConfig_t *)pCfg;
+
+    HalDispGetDacTriming(&pstTurnCfg->u16Trim[0], &pstTurnCfg->u16Trim[1], &pstTurnCfg->u16Trim[2]);
+    return E_HAL_DISP_QUERY_RET_OK;
 }
 
 void _HalDispIfSetDrvTurningGet(void *pCtx, void *pCfg)
+{
+}
+
+HalDispQueryRet_e _HalDispIfGetInfoHwInfo(void *pCtx, void *pCfg)
+{
+    HalDispHwInfo_t *pstHwInfo = (HalDispHwInfo_t *)pCfg;
+
+    switch(pstHwInfo->enType)
+    {
+        case E_HAL_DISP_HWINFO_DEVICE:
+            pstHwInfo->u32HwCount = 1;
+            break;
+
+        case E_HAL_DISP_HWINFO_VIDLAYER:
+            pstHwInfo->u32HwCount = HAL_DISP_VIDLAYER_CNT;
+            break;
+
+        case E_HAL_DISP_HWINFO_INPUTPORT:
+            if(pstHwInfo->u32VidLayerId >= HAL_DISP_VIDLAYER_CNT)
+            {
+                DISP_ERR("%s %d, VidLayerId:%ld, is out of range\n", __FUNCTION__, __LINE__, pstHwInfo->u32VidLayerId);
+                return E_HAL_DISP_QUERY_RET_CFGERR;
+            }
+            pstHwInfo->u32HwCount = (pstHwInfo->u32VidLayerId == 0) ? HAL_DISP_MOPG_PORT_CNT : HAL_DISP_MOPS_PORT_CNT;
+            break;
+
+        default:
+            return E_HAL_DISP_QUERY_RET_CFGERR;
+    }
+
+    return E_HAL_DISP_QUERY_RET_OK;
+}
+
+void _HalDispIfSetHwInfo(void *pCtx, void *pCfg)
+{
+}
+
+HalDispQueryRet_e _HalDispIfGetInfoInterCfgSet(void *pCtx, void *pCfg)
+{
+    HalDispInterConfig_t *pstInterCfg = (HalDispInterConfig_t *)pCfg;
+
+    if(pstInterCfg->u32Type & E_HAL_DISP_INTERCFG_BOOTLOGO)
+    {
+        gstInterCfg.bBootlogoEn = pstInterCfg->bBootlogoEn;
+    }
+
+    if(pstInterCfg->u32Type & E_HAL_DISP_INTERCFG_COLORID)
+    {
+        gstInterCfg.u8ColorId = (pstInterCfg->u8ColorId > 1) ? 0 : pstInterCfg->u8ColorId;
+        HalDispPqSetColorId(gstInterCfg.u8ColorId);
+    }
+
+    gstInterCfg.u32Type |= pstInterCfg->u32Type;
+    return E_HAL_DISP_QUERY_RET_OK;
+}
+
+void _HalDispIfSetInterCfgSet(void *pCtx, void *pCfg)
+{
+}
+
+HalDispQueryRet_e _HalDispIfGetInfoInterCfgGet(void *pCtx, void *pCfg)
+{
+    *(HalDispInterConfig_t *)pCfg = gstInterCfg;
+    return E_HAL_DISP_QUERY_RET_OK;
+}
+
+void _HalDispIfSetInterCfgGet(void *pCtx, void *pCfg)
 {
 }
 
@@ -4615,6 +4739,18 @@ bool HalDispIfInit(void)
     gpDispCbTbl[E_HAL_DISP_QUERY_DRVTURNING_GET].pGetInfoFunc = _HalDispIfGetInfoDrvTurningGet;
     gpDispCbTbl[E_HAL_DISP_QUERY_DRVTURNING_GET].pSetFunc     = _HalDispIfSetDrvTurningGet;
     gpDispCbTbl[E_HAL_DISP_QUERY_DRVTURNING_GET].u16CfgSize   = sizeof(HalDispDrvTurningConfig_t);
+
+    gpDispCbTbl[E_HAL_DISP_QUERY_HWINFO].pGetInfoFunc = _HalDispIfGetInfoHwInfo;
+    gpDispCbTbl[E_HAL_DISP_QUERY_HWINFO].pSetFunc     = _HalDispIfSetHwInfo;
+    gpDispCbTbl[E_HAL_DISP_QUERY_HWINFO].u16CfgSize   = sizeof(HalDispHwInfo_t);
+
+    gpDispCbTbl[E_HAL_DISP_QUERY_INTERCFG_SET].pGetInfoFunc = _HalDispIfGetInfoInterCfgSet;
+    gpDispCbTbl[E_HAL_DISP_QUERY_INTERCFG_SET].pSetFunc     = _HalDispIfSetInterCfgSet;
+    gpDispCbTbl[E_HAL_DISP_QUERY_INTERCFG_SET].u16CfgSize   = sizeof(HalDispInterConfig_t);
+
+    gpDispCbTbl[E_HAL_DISP_QUERY_INTERCFG_GET].pGetInfoFunc = _HalDispIfGetInfoInterCfgGet;
+    gpDispCbTbl[E_HAL_DISP_QUERY_INTERCFG_GET].pSetFunc     = _HalDispIfSetInterCfgGet;
+    gpDispCbTbl[E_HAL_DISP_QUERY_INTERCFG_GET].u16CfgSize   = sizeof(HalDispInterConfig_t);
 
     gbDispHwIfInit = 1;
 

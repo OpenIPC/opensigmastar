@@ -41,6 +41,7 @@ typedef enum
 #endif
 
 INTERFACE void HalDispColorInitVar(void);
+INTERFACE void HalDispColorDisable(u8 u8Id);
 INTERFACE void HalDispColorSeletYuvToRgbMatrix(u8 u8Id, HalDispColorYuvToRgbMatrixType_e enType, s16 *psYuv2RgbMatrix);
 INTERFACE void HalDispColorSetColorCorrectMatrix(u8 u8Id, s16 *psColorCorrectMatrix);
 INTERFACE void HalDispColorAdjustBrightness( u8 u8Id, u8 u8BrightnessR, u8 u8BrightnessG, u8 u8BrightnessB);

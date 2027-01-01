@@ -278,6 +278,7 @@ INTERFACE void HalDispPqSetPictureConfig(HalDispPqPictureConfig_t *pstPictureCfg
 
 INTERFACE void HalDispPqSetColorMatrixConfig(HalDispPqColorMatrixConfig_t *pstColorMatrixCfg);
 
+INTERFACE void HalDispPqSetColorId(u8 u8Id);
 INTERFACE bool HalDispPqSetHwCtxId(u32 u32Id);
 INTERFACE u32 HalDispPqGetHwCtxId(void);
 INTERFACE bool HalDispPqCheckHwCtxFlag(HalDispPqFlag_e enFlag);

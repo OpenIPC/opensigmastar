@@ -80,6 +80,9 @@ typedef enum
     E_HAL_DISP_QUERY_PQ_GET,
     E_HAL_DISP_QUERY_DRVTURNING_SET,
     E_HAL_DISP_QUERY_DRVTURNING_GET,
+    E_HAL_DISP_QUERY_HWINFO,
+    E_HAL_DISP_QUERY_INTERCFG_SET,
+    E_HAL_DISP_QUERY_INTERCFG_GET,
     E_HAL_DISP_QUERY_MAX,
 }HalDispQueryType_e;
 
@@ -495,6 +498,33 @@ typedef struct
     HalDispDrvTruningType_e enType;
     u16 u16Trim[3];
 }HalDispDrvTurningConfig_t;
+
+typedef enum
+{
+    E_HAL_DISP_HWINFO_DEVICE = 0,
+    E_HAL_DISP_HWINFO_VIDLAYER,
+    E_HAL_DISP_HWINFO_INPUTPORT,
+}HalDispHwInfoType_e;
+
+typedef struct
+{
+    HalDispHwInfoType_e enType;
+    u32 u32VidLayerId;      /* for INPUTPORT */
+    u32 u32HwCount;
+}HalDispHwInfo_t;
+
+typedef enum
+{
+    E_HAL_DISP_INTERCFG_BOOTLOGO = 0x01,
+    E_HAL_DISP_INTERCFG_COLORID  = 0x02,
+}HalDispInterCfgType_e;
+
+typedef struct
+{
+    u32  u32Type;           /* HalDispInterCfgType_e, which of the values below are given */
+    bool bBootlogoEn;       /* keep the running output when its timing is the wanted one */
+    u8   u8ColorId;         /* colour block: 0 or 1 */
+}HalDispInterConfig_t;
 
 #endif
 

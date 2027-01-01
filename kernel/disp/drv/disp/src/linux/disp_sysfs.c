@@ -613,6 +613,65 @@ int DispTurnDrvShow(char *DstBuf)
     return RetSprintf;
 }
 
+bool _DispConfigQuery(HalDispQueryType_e enType, HalDispInterConfig_t *pstInterCfg)
+{
+    HalDispQueryConfig_t stQueryCfg;
+    DrvDispCtxConfig_t stDispCtx;
+
+    memset(&stQueryCfg, 0, sizeof(HalDispQueryConfig_t));
+    stQueryCfg.stInCfg.enQueryType = enType;
+    stQueryCfg.stInCfg.u32CfgSize = sizeof(HalDispInterConfig_t);
+    stQueryCfg.stInCfg.pInCfg = (void *)pstInterCfg;
+
+    HalDispIfInit();
+
+    return HalDispIfQuery((void *)&stDispCtx, (void *)&stQueryCfg) &&
+           stQueryCfg.stOutCfg.enQueryRet == E_HAL_DISP_QUERY_RET_OK;
+}
+
+void DispConfigStore(DrvDispOsStrConfig_t *pstStringCfg)
+{
+    HalDispInterConfig_t stInterCfg;
+    long val;
+
+    memset(&stInterCfg, 0, sizeof(HalDispInterConfig_t));
+
+    if(pstStringCfg->argc == 2 && kstrtol(pstStringCfg->argv[1], 10, &val) == 0)
+    {
+        if(strcmp(pstStringCfg->argv[0], "bootlogo") == 0)
+        {
+            stInterCfg.u32Type = E_HAL_DISP_INTERCFG_BOOTLOGO;
+            stInterCfg.bBootlogoEn = val ? 1 : 0;
+        }
+        else if(strcmp(pstStringCfg->argv[0], "colorid") == 0 && val >= 0 && val <= 1)
+        {
+            stInterCfg.u32Type = E_HAL_DISP_INTERCFG_COLORID;
+            stInterCfg.u8ColorId = val;
+        }
+    }
+
+    if(stInterCfg.u32Type == 0)
+    {
+        DISPUT_DBG("bootlogo [0, 1]: keep the running output when its timing is the wanted one\n");
+        DISPUT_DBG("colorid [0, 1]: colour block\n");
+        return;
+    }
+
+    _DispConfigQuery(E_HAL_DISP_QUERY_INTERCFG_SET, &stInterCfg);
+}
+
+int DispConfigShow(char *DstBuf)
+{
+    HalDispInterConfig_t stInterCfg;
+
+    if(!_DispConfigQuery(E_HAL_DISP_QUERY_INTERCFG_GET, &stInterCfg))
+    {
+        return -1;
+    }
+
+    return DISPUT_SPRINTF(DstBuf, "Type:%lx, BootLogoEn:%d ColorId:%d\n", stInterCfg.u32Type, stInterCfg.bBootlogoEn, stInterCfg.u8ColorId);
+}
+
 void _DispSysFsParsingCommand(char *str, DrvDispOsStrConfig_t *pstStrCfg)
 {
     char del[] = " ";
@@ -732,6 +791,26 @@ ssize_t check_dispturndrv_show(struct device *dev, struct device_attribute *attr
 
 static DEVICE_ATTR(turndrv,0644, check_dispturndrv_show, check_dispturndrv_store);
 
+ssize_t check_dispconfig_store(struct device *dev, struct device_attribute *attr, const char *buf, size_t n)
+{
+    if(NULL!=buf)
+    {
+        DrvDispOsStrConfig_t stStringCfg;
+
+        _DispSysFsParsingCommand((char *)buf, &stStringCfg);
+        DispConfigStore(&stStringCfg);
+        return n;
+    }
+    return 0;
+}
+
+ssize_t check_dispconfig_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+    return DispConfigShow(buf);
+}
+
+static DEVICE_ATTR(dispconfig,0644, check_dispconfig_show, check_dispconfig_store);
+
 
 
 void DrvDispSysfsInit(struct device *device)
@@ -741,4 +820,5 @@ void DrvDispSysfsInit(struct device *device)
     CamDeviceCreateFile(device, &dev_attr_pq);
     CamDeviceCreateFile(device, &dev_attr_clk);
     CamDeviceCreateFile(device, &dev_attr_turndrv);
+    CamDeviceCreateFile(device, &dev_attr_dispconfig);
 }

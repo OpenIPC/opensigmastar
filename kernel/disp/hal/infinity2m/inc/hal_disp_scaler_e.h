@@ -69,6 +69,9 @@ INTERFACE void HalDispDumpRegTab(u8 *pData, u16 u16RegNum, u16 u16DataSize, u8 u
 INTERFACE void HalDispSetDacTrimming(u16 u16R, u16 u16G, u16 u16B);
 INTERFACE void HalDispSetVgaHpdInit(void);
 INTERFACE u16 HalDispGetTgenHtt(void);
+INTERFACE u16 HalDispGetTgenVtt(void);
+INTERFACE u32 HalDispGetSynthSet(void);
+INTERFACE u8 HalDispGetSynthDiv(void);
 INTERFACE u16 HalDispGetTgenHsyncSt(void);
 INTERFACE u16 HalDispGetTgenHsyncEnd(void);
 INTERFACE u16 HalDispGetTgenHfdeSt(void);
