@@ -35,7 +35,7 @@ typedef struct
     struct file *fd;
     MI_PHY phddr_cache;
     void *vaddr_cache;
-    MI_U8 dump_dir[128];
+    char dump_dir[128];
     MI_U16 w;
     MI_U16 h;
 } vdisp_record_meta_t;

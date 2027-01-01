@@ -457,75 +457,84 @@ static MI_S32 vdisp_close(vdisp_device_t *dev, vdisp_device_status_e oldstatus)
     return MI_SUCCESS;
 }
 
-static void vdisp_try_record(vdisp_record_meta_t *pstRecMeta, MI_SYS_BufInfo_t *pstBufInfo, void *pUsrData)
+/* Ends the file. The next one begins when the port is set up again, as long as bRecord is set. */
+static void vdisp_stop_record(vdisp_record_meta_t *rec)
 {
-    if (pstRecMeta->bRecord)
+    if (rec->fd)
+        filp_close(rec->fd, NULL);
+    if (rec->vaddr_cache)
+        mi_sys_UnVmap(rec->vaddr_cache);
+    if (rec->phddr_cache)
+        mi_sys_MMA_Free(rec->phddr_cache);
+    rec->fd = NULL;
+    rec->vaddr_cache = NULL;
+    rec->phddr_cache = 0;
+}
+
+static MI_S32 vdisp_start_record(vdisp_record_meta_t *rec, const char *what, int id, MI_U32 w, MI_U32 h)
+{
+    CamOsTimespec_t now = {0};
+    char path[256];
+    MI_U32 size = w * h * 2;
+
+    vdisp_stop_record(rec);
+    rec->bRecord = FALSE;
+    CamOsGetMonotonicTime(&now);
+    if (snprintf(path, sizeof(path), "%s/dump_%s_%d_%lld_%dx%d.vdisp", rec->dump_dir, what, id,
+                 (long long)now.nSec * 1000000 + now.nNanoSec / 1000, w, h) >= sizeof(path))
+        return MI_VDISP_ERR_ILLEGAL_PARAM;
+    if (!size || mi_sys_MMA_Alloc(NULL, "vdisp_dump_cache", size, &rec->phddr_cache))
     {
-        MI_U8 *vaddr_cache;
-        vdisp_copyinfo_t copyinfo;
-        mm_segment_t old_fs = get_fs();
-
-        set_fs(KERNEL_DS);
-        if (pstRecMeta->phddr_cache == 0)
-        {
-            if (mi_sys_MMA_Alloc(NULL, "vdisp_dump_cache", pstBufInfo->stFrameData.u32BufSize, &pstRecMeta->phddr_cache))
-            {
-                pstRecMeta->phddr_cache = 0;
-                DBG_ERR(602, " dump in alloc dump_cache fail\n");
-            }
-        }
-        if (pstRecMeta->phddr_cache)
-        {
-            MI_SYS_PixelFormat_e ePixelFmt = pstBufInfo->stFrameData.ePixelFormat;
-            vdisp_copyinfo_plane_t *copyplane;
-            MI_U32 u32Offset = 0;
-            MI_U32 u32OutWidth = pstRecMeta->w;
-            MI_U32 u32OutHeight = pstRecMeta->h;
-            int i;
-
-            memset(&copyinfo, 0, sizeof(copyinfo));
-            if (ePixelFmt == E_MI_SYS_PIXEL_FRAME_YUV422_YUYV)
-            {
-                copyinfo.plane_num = 1;
-                copyinfo.plane[0].width = u32OutWidth * 2;
-                copyinfo.plane[0].height = u32OutHeight;
-            }
-            else if (ePixelFmt == E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_420)
-            {
-                copyinfo.plane_num = 2;
-                copyinfo.plane[0].width = u32OutWidth;
-                copyinfo.plane[0].height = u32OutHeight;
-                copyinfo.plane[1].width = u32OutWidth;
-                copyinfo.plane[1].height = u32OutHeight / 2;
-            }
-            else
-            {
-                MI_SYS_BUG_ON(635, 1);
-            }
-            for (i = 0; i < copyinfo.plane_num; i++)
-            {
-                copyplane = &copyinfo.plane[i];
-                copyplane->src_paddr = pstBufInfo->stFrameData.phyAddr[i];
-                copyplane->src_vaddr = pstBufInfo->stFrameData.pVirAddr[i];
-                copyplane->src_stride = pstBufInfo->stFrameData.u32Stride[i];
-                copyplane->dst_paddr = pstRecMeta->phddr_cache + u32Offset;
-                copyplane->dst_vaddr = NULL;
-                copyplane->dst_stride = u32OutWidth;
-                u32Offset += copyplane->height * u32OutWidth;
-            }
-            vdisp_blit_copy(&copyinfo);
-        }
-        vaddr_cache = mi_sys_Vmap(pstRecMeta->phddr_cache, pstBufInfo->stFrameData.u32BufSize, TRUE);
-        if (vaddr_cache)
-        {
-            vfs_write(pstRecMeta->fd, vaddr_cache, pstBufInfo->stFrameData.u32BufSize, &pstRecMeta->fd->f_pos);
-        }
-        else
-        {
-            DBG_ERR(664, "vmap dump cache fail\n");
-        }
-        set_fs(old_fs);
+        rec->phddr_cache = 0;
+        DBG_ERR(602, " dump in alloc dump_cache fail\n");
+        return MI_VDISP_ERR_FAIL;
     }
+    rec->vaddr_cache = mi_sys_Vmap(rec->phddr_cache, size, FALSE);
+    rec->fd = filp_open(path, O_RDWR | O_CREAT | O_TRUNC | O_SYNC, 0644);
+    if (!rec->vaddr_cache || IS_ERR(rec->fd))
+    {
+        DBG_ERR(1946, " open file fail \n");
+        if (IS_ERR(rec->fd))
+            rec->fd = NULL;
+        vdisp_stop_record(rec);
+        return MI_VDISP_ERR_FAIL;
+    }
+    rec->w = w;
+    rec->h = h;
+    rec->bRecord = TRUE;
+    return MI_SUCCESS;
+}
+
+/* Writes the picture without the gaps between its lines. */
+static void vdisp_try_record(vdisp_record_meta_t *rec, MI_SYS_BufInfo_t *bufinfo)
+{
+    MI_SYS_FrameData_t *frame = &bufinfo->stFrameData;
+    vdisp_copyinfo_t copyinfo;
+    MI_U32 size = 0;
+    mm_segment_t old_fs;
+    int i;
+
+    if (!rec->fd || frame->u16Width != rec->w || frame->u16Height != rec->h)
+        return;
+    memset(&copyinfo, 0, sizeof(copyinfo));
+    copyinfo.plane_num = MI_VDISP_IMPL_GetBufPlaneNum(frame->ePixelFormat);
+    for (i = 0; i < copyinfo.plane_num; i++)
+    {
+        vdisp_copyinfo_plane_t *plane = &copyinfo.plane[i];
+
+        plane->width = copyinfo.plane_num == 1 ? rec->w * 2 : rec->w;
+        plane->height = i ? rec->h / 2 : rec->h;
+        plane->src_paddr = frame->phyAddr[i];
+        plane->src_stride = frame->u32Stride[i];
+        plane->dst_paddr = rec->phddr_cache + size;
+        plane->dst_stride = plane->width;
+        size += plane->width * plane->height;
+    }
+    vdisp_blit_copy(&copyinfo);
+    old_fs = get_fs();
+    set_fs(KERNEL_DS);
+    vfs_write(rec->fd, rec->vaddr_cache, size, &rec->fd->f_pos);
+    set_fs(old_fs);
 }
 
 static inline int _vdisp_check_can_copy_prev(vdisp_device_t *device, vdisp_inputport_t *inputport, sba_bufhead_t *curbuf)
@@ -845,7 +854,7 @@ mi_sys_TaskStatus_e vdisp_DequeueOutputTask(struct MHAL_CMDQ_CmdqInterface_s *ps
         vdisp_blit_finish(max3(u16FillFence, u16OverlayFence, u16Fence));
     device->outputport.u64SendOk++;
     EmptyClipRgn(&curbuf->dirtyRGN);
-    vdisp_try_record(&device->outputport.record, pstOutputTask->pastOutputPortBufInfo[0], NULL);
+    vdisp_try_record(&device->outputport.record, pstOutputTask->pastOutputPortBufInfo[0]);
     if (device->prev_buf)
         sba_freebufhead(device->prev_buf);
     device->prev_buf = curbuf;
@@ -978,6 +987,7 @@ mi_sys_TaskStatus_e vdisp_EnqueueInputTask(struct MHAL_CMDQ_CmdqInterface_s *pst
         pstOverlayBufInfo->done = FALSE;
         CAM_OS_LIST_ADD_TAIL(&pstOverlayBufInfo->stBufInfoList, &overlayinfo->stBufInfoList);
         atomic_inc(&overlayinfo->overlayBufCnt);
+        vdisp_try_record(&device->inputport[pstInputTask->u32ChnId].record, bufinfo);
         CamOsMutexUnlock(&device->mtx);
         return E_MI_SYS_TASK_RUNING;
     }
@@ -998,6 +1008,7 @@ mi_sys_TaskStatus_e vdisp_EnqueueInputTask(struct MHAL_CMDQ_CmdqInterface_s *pst
                        device->inputport[pstInputTask->u32ChnId].attr.u32OutWidth,
                        device->inputport[pstInputTask->u32ChnId].attr.u32OutHeight);
     curbuf->dirtyChnMap |= 1 << pstInputTask->u32ChnId;
+    vdisp_try_record(&device->inputport[pstInputTask->u32ChnId].record, bufinfo);
     device->inputport[pstInputTask->u32ChnId].u64RecvOk++;
     CamOsMutexUnlock(&device->mtx);
     return E_MI_SYS_TASK_DONE;
@@ -1485,150 +1496,77 @@ MI_S32 mi_vdisp_DebugSetDevPause(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, 
     return s32Ret;
 }
 
-MI_S32 _mi_vdisp_DebugDumpIn(vdisp_device_t *device, MI_U8 u8DevId, MI_U8 u8ChnId, MI_U8 *u8DirPath, MI_BOOL bStart)
-{
-    struct file *fd;
-    char szFn[128];
-    MI_U64 u64Time;
-
-    if (device->inputport[u8ChnId].status == VDISP_INPUTPORT_UNINIT || device->inputport[u8ChnId].status == VDISP_INPUTPORT_DISABLED)
-    {
-        DBG_ERR(1932, " input chn [%d] status=[%d] wrong \n", device->inputport[u8ChnId].status);
-        return MI_VDISP_ERR_FAIL;
-    }
-    if (bStart)
-    {
-        {
-            CamOsTimespec_t sttime;
-
-            memset(&sttime, 0, sizeof(sttime));
-    CamOsGetMonotonicTime(&sttime);
-            u64Time = (MI_U64)sttime.nSec * 1000000 + sttime.nNanoSec / 1000;
-        }
-        sprintf(szFn, "%s/dump_in_%d_%lld_%dx%d.vdisp", u8DirPath, u8ChnId, u64Time,
-                device->inputport[u8ChnId].attr.u32OutWidth, device->inputport[u8ChnId].attr.u32OutHeight);
-        fd = filp_open(szFn, O_RDWR | O_CREAT | O_TRUNC | O_SYNC, 0644);
-        if (fd == NULL)
-        {
-            DBG_ERR(1946, " open file fail \n");
-            return MI_VDISP_ERR_FAIL;
-        }
-        device->inputport[u8ChnId].record.bRecord = TRUE;
-        device->inputport[u8ChnId].record.fd = fd;
-        device->inputport[u8ChnId].record.phddr_cache = 0;
-        device->inputport[u8ChnId].record.vaddr_cache = NULL;
-        strcpy(device->inputport[u8ChnId].record.dump_dir, u8DirPath);
-        device->inputport[u8ChnId].record.w = device->inputport[u8ChnId].attr.u32OutWidth;
-        device->inputport[u8ChnId].record.h = device->inputport[u8ChnId].attr.u32OutHeight;
-    }
-    else
-    {
-        if (device->inputport[u8ChnId].record.fd)
-        {
-            filp_close(device->inputport[u8ChnId].record.fd, NULL);
-            mi_sys_UnVmap(device->inputport[u8ChnId].record.vaddr_cache);
-            mi_sys_MMA_Free(device->inputport[u8ChnId].record.phddr_cache);
-            device->inputport[u8ChnId].record.fd = NULL;
-        }
-        device->inputport[u8ChnId].record.bRecord = FALSE;
-        device->inputport[u8ChnId].record.vaddr_cache = NULL;
-        device->inputport[u8ChnId].record.phddr_cache = 0;
-    }
-    return MI_SUCCESS;
-}
-
-MI_S32 _mi_vdisp_DebugDumpOut(vdisp_device_t *device, MI_U8 u8DevId, MI_U8 u8PortId, MI_U8 *u8DirPath, MI_BOOL bStart)
-{
-    struct file *fd;
-    char szFn[128];
-    MI_U64 u64Time;
-
-    if (bStart)
-    {
-        {
-            CamOsTimespec_t sttime;
-
-            memset(&sttime, 0, sizeof(sttime));
-    CamOsGetMonotonicTime(&sttime);
-            u64Time = (MI_U64)sttime.nSec * 1000000 + sttime.nNanoSec / 1000;
-        }
-        sprintf(szFn, "%s/dump_out_%d_%lld_%dx%d.vdisp", u8DirPath, u8PortId, u64Time,
-                device->outputport.attr.u32Width, device->outputport.attr.u32Height);
-        fd = filp_open(szFn, O_RDWR | O_CREAT | O_TRUNC | O_SYNC, 0644);
-        if (fd == NULL)
-        {
-            DBG_ERR(2005, " open file fail \n");
-            return MI_VDISP_ERR_FAIL;
-        }
-        device->outputport.record.bRecord = TRUE;
-        device->outputport.record.fd = fd;
-        device->outputport.record.phddr_cache = 0;
-        device->outputport.record.vaddr_cache = NULL;
-        strcpy(device->outputport.record.dump_dir, u8DirPath);
-        device->outputport.record.w = device->outputport.attr.u32Width;
-        device->outputport.record.w = device->outputport.attr.u32Height;
-    }
-    else
-    {
-        if (device->outputport.record.fd)
-        {
-            filp_close(device->outputport.record.fd, NULL);
-            mi_sys_UnVmap(device->outputport.record.vaddr_cache);
-            mi_sys_MMA_Free(device->outputport.record.phddr_cache);
-            device->outputport.record.fd = NULL;
-        }
-        device->outputport.record.bRecord = FALSE;
-        device->outputport.record.vaddr_cache = NULL;
-        device->outputport.record.phddr_cache = 0;
-    }
-    return MI_SUCCESS;
-}
-
+/* <device> <input> <directory> <1 or 0>: every picture that the input gets goes into a file, until 0. After the
+ * input was switched off and on a new file begins. */
 MI_S32 mi_vdisp_DebugDumpIn(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_U8 u8DevId;
-    MI_U8 u8ChnId;
-    MI_U8 *u8DirPath;
-    MI_BOOL bStart;
-    vdisp_device_t *device = &_vdisp_module.dev[0];
+    vdisp_device_t *device;
+    vdisp_inputport_t *inputport;
+    MI_U32 dev;
+    MI_U32 chn;
+    MI_S32 ret = MI_SUCCESS;
 
     if (argc < 5)
     {
         DBG_ERR(2048, "1.u8DevId 2.ChnId 3.DirPath 4.Start/Stop:<1/0>\n");
         return MI_VDISP_ERR_FAIL;
     }
-    u8DevId = simple_strtoul(argv[1], NULL, 10);
-    u8ChnId = simple_strtoul(argv[2], NULL, 10);
-    u8DirPath = argv[3];
-    bStart = simple_strtoul(argv[4], NULL, 10);
+    dev = simple_strtoul(argv[1], NULL, 10);
+    chn = simple_strtoul(argv[2], NULL, 10);
+    if (dev >= VDISP_DEV_NUM || chn >= VDISP_CHN_NUM)
+        return MI_VDISP_ERR_ILLEGAL_PARAM;
+    device = &_vdisp_module.dev[dev];
+    inputport = &device->inputport[chn];
     CamOsMutexLock(&device->mtx);
-    _mi_vdisp_DebugDumpIn(device, u8DevId, u8ChnId, u8DirPath, bStart);
+    if (simple_strtoul(argv[4], NULL, 10) == 0)
+    {
+        vdisp_stop_record(&inputport->record);
+        inputport->record.bRecord = FALSE;
+    }
+    else if (device->status != VDISP_DEVICE_START || inputport->status != VDISP_INPUTPORT_ENABLED)
+    {
+        DBG_ERR(1932, " input chn [%d] status=[%d] wrong \n", chn, inputport->status);
+        ret = MI_VDISP_ERR_FAIL;
+    }
+    else
+    {
+        strlcpy(inputport->record.dump_dir, argv[3], sizeof(inputport->record.dump_dir));
+        ret = vdisp_start_record(&inputport->record, "in", chn, inputport->attr.u32OutWidth, inputport->attr.u32OutHeight);
+    }
     CamOsMutexUnlock(&device->mtx);
-    return MI_SUCCESS;
+    return ret;
 }
 
 MI_S32 mi_vdisp_DebugDumpOut(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
-    MI_U8 u8DevId;
-    MI_U8 u8PortId;
-    MI_U8 *u8DirPath;
-    MI_BOOL bStart;
-    vdisp_device_t *device = &_vdisp_module.dev[0];
+    vdisp_device_t *device;
+    MI_U32 dev;
+    MI_S32 ret = MI_SUCCESS;
 
     if (argc < 5)
     {
         DBG_ERR(2082, "1.u8DevId 2.PortId 3.DirPath 4.Start/Stop:<1/0>\n");
         return MI_VDISP_ERR_FAIL;
     }
-    DBG_WRN(2087, "\n");
-    u8DevId = simple_strtoul(argv[1], NULL, 10);
-    u8PortId = simple_strtoul(argv[2], NULL, 10);
-    u8DirPath = argv[3];
-    bStart = simple_strtoul(argv[4], NULL, 10);
+    dev = simple_strtoul(argv[1], NULL, 10);
+    if (dev >= VDISP_DEV_NUM)
+        return MI_VDISP_ERR_ILLEGAL_PARAM;
+    device = &_vdisp_module.dev[dev];
     CamOsMutexLock(&device->mtx);
-    _mi_vdisp_DebugDumpOut(device, u8DevId, u8PortId, u8DirPath, bStart);
+    if (simple_strtoul(argv[4], NULL, 10) == 0)
+    {
+        vdisp_stop_record(&device->outputport.record);
+        device->outputport.record.bRecord = FALSE;
+    }
+    else if (device->status != VDISP_DEVICE_START)
+        ret = MI_VDISP_ERR_FAIL;
+    else
+    {
+        strlcpy(device->outputport.record.dump_dir, argv[3], sizeof(device->outputport.record.dump_dir));
+        ret = vdisp_start_record(&device->outputport.record, "out", 0, device->outputport.attr.u32Width, device->outputport.attr.u32Height);
+    }
     CamOsMutexUnlock(&device->mtx);
-    return MI_SUCCESS;
+    return ret;
 }
 
 MI_S32 MI_VDISP_IMPL_OpenDevice(MI_VDISP_DEV DevId)
@@ -1885,8 +1823,6 @@ MI_S32 MI_VDISP_IMPL_SetOutputPortAttr(MI_VDISP_DEV DevId, MI_VDISP_PORT PortId,
     dev->outputport.attr.u32FrmRate = 0;
     dev->outputport.interval = pstOutputPortAttr->u32FrmRate ? 1000000 / pstOutputPortAttr->u32FrmRate : VDISP_DEFAULT_INTERVAL_US;
     dev->outputport.binited = 1;
-    if (dev->outputport.record.bRecord && dev->outputport.record.fd == NULL)
-        _mi_vdisp_DebugDumpOut(dev, DevId, PortId, dev->outputport.record.dump_dir, TRUE);
 unlock:
     CamOsMutexUnlock(&dev->mtx);
 up:
@@ -2127,7 +2063,8 @@ MI_S32 MI_VDISP_IMPL_EnableInputChannel(MI_VDISP_DEV DevId, MI_VDISP_CHN ChnId)
         dev->inputport[ChnId].status = VDISP_INPUTPORT_ENABLED;
     }
     if (dev->inputport[ChnId].record.bRecord && dev->inputport[ChnId].record.fd == NULL)
-        _mi_vdisp_DebugDumpIn(dev, DevId, ChnId, dev->inputport[ChnId].record.dump_dir, TRUE);
+        vdisp_start_record(&dev->inputport[ChnId].record, "in", ChnId, dev->inputport[ChnId].attr.u32OutWidth,
+                           dev->inputport[ChnId].attr.u32OutHeight);
 unlock:
     CamOsMutexUnlock(&dev->mtx);
 up:
@@ -2176,18 +2113,7 @@ MI_S32 MI_VDISP_IMPL_DisableInputChannel(MI_VDISP_DEV DevId, MI_VDISP_CHN ChnId)
             _vdisp_disable_overlay(dev, &dev->inputport[ChnId]);
         dev->inputport[ChnId].status = VDISP_INPUTPORT_DISABLED;
     }
-    if (dev->inputport[ChnId].record.bRecord)
-    {
-        if (dev->inputport[ChnId].record.fd)
-        {
-            filp_close(dev->inputport[ChnId].record.fd, NULL);
-            mi_sys_UnVmap(dev->inputport[ChnId].record.vaddr_cache);
-            mi_sys_MMA_Free(dev->inputport[ChnId].record.phddr_cache);
-            dev->inputport[ChnId].record.fd = NULL;
-        }
-        dev->inputport[ChnId].record.vaddr_cache = NULL;
-        dev->inputport[ChnId].record.phddr_cache = 0;
-    }
+    vdisp_stop_record(&dev->inputport[ChnId].record);
 unlock:
     CamOsMutexUnlock(&dev->mtx);
 up:
@@ -2225,6 +2151,8 @@ MI_S32 MI_VDISP_IMPL_StartDev(MI_VDISP_DEV DevId)
     if (dev->status != VDISP_DEVICE_START)
     {
         sba_enable(&dev->bufqueue, -1, 1);
+        if (dev->outputport.record.bRecord)
+            vdisp_start_record(&dev->outputport.record, "out", 0, dev->outputport.attr.u32Width, dev->outputport.attr.u32Height);
         dev->status = VDISP_DEVICE_START;
     }
     for (i = 0; i < VDISP_CHN_NUM; i++)
@@ -2279,18 +2207,7 @@ MI_S32 MI_VDISP_IMPL_StopDev(MI_VDISP_DEV DevId)
     if (dev->status == VDISP_DEVICE_START)
     {
         sba_enable(&dev->bufqueue, -1, 0);
-        if (dev->outputport.record.bRecord)
-        {
-            if (dev->outputport.record.fd)
-            {
-                filp_close(dev->outputport.record.fd, NULL);
-                mi_sys_UnVmap(dev->outputport.record.vaddr_cache);
-                mi_sys_MMA_Free(dev->outputport.record.phddr_cache);
-                dev->outputport.record.fd = NULL;
-            }
-            dev->outputport.record.vaddr_cache = NULL;
-            dev->outputport.record.phddr_cache = 0;
-        }
+        vdisp_stop_record(&dev->outputport.record);
         dev->status = VDISP_DEVICE_STOP;
     }
     ret = MI_SUCCESS;
