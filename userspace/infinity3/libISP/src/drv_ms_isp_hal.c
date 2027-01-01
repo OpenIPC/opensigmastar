@@ -2003,7 +2003,8 @@ void GeneralISRCleanupHandler(void *param)
 		handle->pHal_UnRegCallback(handle, ISP_CB_VDOS, &handle->pHal_VDOSCB[i]);
 
 	if (handle->ThreadPollEvent) {
-		pthread_cancel(handle->ThreadPollEvent);
+		/* Not cancelled: the thread closes its descriptors and its work queue at its end. */
+		handle->exit = 1;
 		ISP_VERBOSE("Join ThreadPollEvent\n");
 		pthread_join(handle->ThreadPollEvent, NULL);
 	}
