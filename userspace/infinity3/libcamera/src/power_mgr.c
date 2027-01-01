@@ -43,7 +43,8 @@ void PowerMgrWakeupProc(void)
 	int isp_clk;
 	int clk;
 
-	isp_hal_probe(&strCameraInfo.pIspHalHandle, NULL);
+	if (isp_hal_probe(&strCameraInfo.pIspHalHandle, NULL))
+		goto out;
 	Set_ISP_Pwr(FALSE);
 	Set_ISP_Clk(ISP_CLK_86P4M);
 	Select_SR_I2CPad(ISP_I2C_0);

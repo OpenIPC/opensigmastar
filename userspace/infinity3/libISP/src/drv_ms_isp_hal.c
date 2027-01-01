@@ -2693,8 +2693,10 @@ int isp_hal_probe(void *handle, void *hw_data)
 	ISP_VERBOSE("Build Info:Nov 29 2017|15:58:32|src/drv_ms_isp_hal.c");
 	if (!singleton) {
 		isp_hal_handle = IspSysCalloc(1, sizeof(*isp_hal_handle));
-		if (!isp_hal_handle)
+		if (!isp_hal_handle) {
+			*(isp_hal_handle_t **)handle = NULL;
 			return -1;
+		}
 		if (isp_probe(&isp_hal_handle->isp_drv, hw_data)) {
 			IspSysFree(isp_hal_handle);
 			*(isp_hal_handle_t **)handle = NULL;

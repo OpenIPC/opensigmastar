@@ -218,6 +218,7 @@ void ispDestory(void)
 		}
 	}
 	IspSysFree(handleISPClass);
+	handleISPClass = NULL;
 }
 
 int ispProcfsInit(void)

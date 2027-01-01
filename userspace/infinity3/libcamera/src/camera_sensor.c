@@ -42,7 +42,8 @@ MS_CAM_S32 MS_CAM_GetSensorID(MS_CAM_SENSOR_IDTYPE *SensorID)
 	}
 
 	camera_set_cfg_files();
-	isp_hal_probe(&strCameraInfo.pIspHalHandle, NULL);
+	if (isp_hal_probe(&strCameraInfo.pIspHalHandle, NULL))
+		return -1;
 	Set_ISP_Pwr(FALSE);
 	Set_ISP_Clk(ISP_CLK_86P4M);
 	Select_SR_I2CPad(ISP_I2C_0);

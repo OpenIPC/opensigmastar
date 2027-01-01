@@ -100,12 +100,14 @@ int cameraLoadIQFile(camsensor_handle_t *pCamsensorHandle)
 {
 	char IQ_filename[128];
 	char IQ_filename_no_ext[128];
-	char ext[16];
+	char ext[128];
 	int outbuf_size;
 	void *outbuf;
 	int ret = -1;
+	int need;
 
-	filemgr_get_file_path_name(&g_file_mgr, FILE_ID_IQ, IQ_filename);
+	if (filemgr_get_file_path_name(&g_file_mgr, FILE_ID_IQ, IQ_filename) < 0)
+		return -1;
 	filename_get_ext(IQ_filename, ext);
 	ISP_LOG("IQ file name = %s\n", IQ_filename);
 
@@ -116,7 +118,11 @@ int cameraLoadIQFile(camsensor_handle_t *pCamsensorHandle)
 	filename_remove_ext(IQ_filename, IQ_filename_no_ext);
 	outbuf_size = unmzGetSize(IQ_filename);
 	if (outbuf_size > 0) {
-		outbuf = IspSysMalloc(outbuf_size);
+		/* The block of settings is copied whole: a shorter one is followed by zeroes. */
+		need = sizeof(CfgBinHeader) + libcamera_GetCameraInfo(0)->u4DbgBufSize;
+		outbuf = IspSysCalloc(1, outbuf_size > need ? outbuf_size : need);
+		if (outbuf == NULL)
+			return -1;
 		if (unmzToMem(IQ_filename, outbuf) == 0) {
 			strcpy(IQ_filename, IQ_filename_no_ext);
 			cfg_InitBinInfo(outbuf);
@@ -433,7 +439,7 @@ MS_CAM_S32 cameraOpenEX(MS_CAM_U32 width, MS_CAM_U32 height, MS_CAM_U32 fps, cam
 	isp_ioctl_isp_init isp_init_param;
 	ISP_CROP_RANGE crop;
 	dictionary *cfg_file;
-	char tmp_str[64];
+	char tmp_str[128];
 	u32 sensor_id = 0;
 	u32 lineCnt = 0;
 	int ret = 0;
@@ -453,7 +459,13 @@ MS_CAM_S32 cameraOpenEX(MS_CAM_U32 width, MS_CAM_U32 height, MS_CAM_U32 fps, cam
 	camera_set_cfg_files();
 
 	pthread_mutex_lock(&gOpenCloseBarrier);
-	isp_hal_probe(&strCameraInfo.pIspHalHandle, NULL);
+	if (isp_hal_probe(&strCameraInfo.pIspHalHandle, NULL)) {
+		pthread_mutex_unlock(&gOpenCloseBarrier);
+		release_common();
+		cfg_ReleaseDBGInfo();
+		show_dbg_info();
+		return 4;
+	}
 	Set_SR_PCLK(0);
 	Set_ISP_Pwr(FALSE);
 	Set_ISP_Clk(ISP_CLK_86P4M);
@@ -476,13 +488,12 @@ MS_CAM_S32 cameraOpenEX(MS_CAM_U32 width, MS_CAM_U32 height, MS_CAM_U32 fps, cam
 		ret = 4;
 		goto fail;
 	}
-	isp_clk = isp_clk_index(strCameraInfo.pCamsensorHandle->isp_clk);
-	Set_ISP_Clk(isp_clk);
 	if (strCameraInfo.pCamsensorHandle == NULL) {
-		pthread_mutex_unlock(&gOpenCloseBarrier);
 		ret = 4;
 		goto fail;
 	}
+	isp_clk = isp_clk_index(strCameraInfo.pCamsensorHandle->isp_clk);
+	Set_ISP_Clk(isp_clk);
 	strCameraInfo.pCamsensorHandle->sen_ctl.sen_GetSensorID(strCameraInfo.pCamsensorHandle, &sensor_id);
 	ISP_LOG("========= SENSOR ID = 0x%X =========== \r\n", sensor_id);
 
@@ -523,6 +534,7 @@ MS_CAM_S32 cameraOpenEX(MS_CAM_U32 width, MS_CAM_U32 height, MS_CAM_U32 fps, cam
 	if (IspIoctl(IOCTL_ISP_INIT, &isp_init_param) < 0) {
 		puts("Failed to allocate ISP DNR buffer.");
 		printf("Raw image size %dx%d\n", isp_init_param.nRawW, isp_init_param.nRawH);
+		ret = 4;
 		goto fail;
 	}
 
@@ -611,6 +623,7 @@ MS_CAM_S32 cameraOpenEX(MS_CAM_U32 width, MS_CAM_U32 height, MS_CAM_U32 fps, cam
 	return 0;
 
 fail:
+	pthread_mutex_unlock(&gOpenCloseBarrier);
 	open_failed();
 	return ret;
 }
