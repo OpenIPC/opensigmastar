@@ -642,9 +642,11 @@ module_param(use_ring_ref, int, 0644);
 
 bool support_hw_ring = TRUE;
 module_param(support_hw_ring, bool, 0644);
+module_param_named(VENC_support_HWRING, support_hw_ring, bool, 0644);
 
 bool support_jpe_imi = TRUE;
 module_param(support_jpe_imi, bool, 0644);
+module_param_named(VENC_support_JPEIMI, support_jpe_imi, bool, 0644);
 
 bool use_anti_tamper;
 module_param(use_anti_tamper, bool, 0644);
