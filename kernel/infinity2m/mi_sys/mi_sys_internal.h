@@ -320,6 +320,12 @@ MI_S32 mi_sys_MMA_Free(MI_PHY phyAddr);
 /* gives the kernel the pages of a boot-reserved mmap area, once */
 MI_S32 mi_sys_FreeMMAPReservedArea(MI_U8 *pMMAPReserverAreaName);
 
+/* As the plain calls, and wait until the driver has given back every buffer of the port. s32TimeOutMs < 0: 100 ms.
+   E_MI_ERR_BUSY: it still has some, and the port is open again. */
+MI_S32 mi_sys_BlockingDisableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_S32 s32TimeOutMs);
+
+MI_S32 mi_sys_BlockingDisableOutputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_S32 s32TimeOutMs);
+
 void *mi_sys_Vmap(MI_PHY u64PhyAddr, MI_U32 u32Size, MI_BOOL bCache);
 
 void mi_sys_UnVmap(void *pVirtAddr);

@@ -175,6 +175,12 @@ MI_S32 mi_sys_DisableOutputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnI
 }
 EXPORT_SYMBOL(mi_sys_DisableOutputPort);
 
+MI_S32 mi_sys_BlockingDisableOutputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_S32 s32TimeOutMs)
+{
+    return MI_SYS_IMPL_BlockingDisableOutputPort(miSysDrvHandle, u32ChnId, s32PassId, u32PortId, s32TimeOutMs);
+}
+EXPORT_SYMBOL(mi_sys_BlockingDisableOutputPort);
+
 MI_S32 mi_sys_SetOutputPortBufExtConf(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_SYS_FrameBufExtraConfig_t *pstBufExtraConf)
 {
     return MI_SYS_IMPL_SetOutputPortBufExtConf(miSysDrvHandle, u32ChnId, s32PassId, u32PortId, pstBufExtraConf);
@@ -222,6 +228,12 @@ MI_S32 mi_sys_DisableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId
     return MI_SYS_IMPL_DisableInputPort(miSysDrvHandle, u32ChnId, s32PassId, u32PortId);
 }
 EXPORT_SYMBOL(mi_sys_DisableInputPort);
+
+MI_S32 mi_sys_BlockingDisableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_S32 s32TimeOutMs)
+{
+    return MI_SYS_IMPL_BlockingDisableInputPort(miSysDrvHandle, u32ChnId, s32PassId, u32PortId, s32TimeOutMs);
+}
+EXPORT_SYMBOL(mi_sys_BlockingDisableInputPort);
 
 MI_S32 mi_sys_MmapBufToMultiUserVirAddr(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_SYS_BufInfo_t *pstBufInfo, void
                                         **ppBufHandle, MI_BOOL bCache)

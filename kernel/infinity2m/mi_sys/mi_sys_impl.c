@@ -611,6 +611,17 @@ void _MI_SYS_IMPL_UserPutInputPortBuf_Ref_CB(MI_SYS_BufRef_t *pstBufRef, void *p
 
 void _MI_SYS_IMPL_OutputPortOnBufRefRelFunc(MI_SYS_BufRef_t *pstBufRef, void *pCBData)
 {
+    MI_SYS_OutputPort_t *pstOutputPort = (MI_SYS_OutputPort_t *)pCBData;
+
+    MI_SYS_BUG_ON(419, !pstOutputPort || pstOutputPort->u32MagicNumber != __MI_SYS_OUTPORT_MAGIC_NUM__);
+
+    if (CamOsAtomicDecReturn(&pstOutputPort->pipeBufCnt) == 0)
+        wake_up_all(&pstOutputPort->stBufClearWait);
+}
+
+static MI_BOOL _MI_SYS_IMPL_InputPortIsClear(MI_SYS_InputPort_t *pstInputPort)
+{
+    return !CamOsAtomicRead(&pstInputPort->usrInputPortBufQueueInjectBufCnt) && !CamOsAtomicRead(&pstInputPort->usrInputPortBufQueuePipeInBufCnt);
 }
 
 void _MI_SYS_IMPL_InputPortOnPipeInBufRefRelFunc(MI_SYS_BufRef_t *pstBufRef, void *pCBData)
@@ -622,6 +633,8 @@ void _MI_SYS_IMPL_InputPortOnPipeInBufRefRelFunc(MI_SYS_BufRef_t *pstBufRef, voi
 
     val = CamOsAtomicDecReturn(&pstInputPort->usrInputPortBufQueuePipeInBufCnt);
     MI_SYS_BUG_ON(428, val <0);
+    if (_MI_SYS_IMPL_InputPortIsClear(pstInputPort))
+        wake_up_all(&pstInputPort->stBufClearWait);
 }
 
 void _MI_SYS_IMPL_InputPortOnUserInjectBufRefRelFunc(MI_SYS_BufRef_t *pstBufRef, void *pCBData)
@@ -633,6 +646,8 @@ void _MI_SYS_IMPL_InputPortOnUserInjectBufRefRelFunc(MI_SYS_BufRef_t *pstBufRef,
 
     val = CamOsAtomicDecReturn(&pstInputPort->usrInputPortBufQueueInjectBufCnt);
     MI_SYS_BUG_ON(437, val <0);
+    if (_MI_SYS_IMPL_InputPortIsClear(pstInputPort))
+        wake_up_all(&pstInputPort->stBufClearWait);
     CamOsTcondSignalAll(&pstInputPort->inputBufCntWaitqueue);
 }
 
@@ -1080,6 +1095,8 @@ static void _MI_SYS_IMPL_InitInputPort(MI_SYS_ChnPass_t *pstChnPass, MI_U32 u32P
     CamOsAtomicSet(&pstInputPort->usrInputPortBufQueueInjectBufCnt, 0);
     CamOsAtomicSet(&pstInputPort->usrInputPortBufQueuePipeInBufCnt, 0);
     CamOsTcondInit(&pstInputPort->inputBufCntWaitqueue);
+    CamOsTsemInit(&pstInputPort->stPortStateSemlock, 1);
+    init_waitqueue_head(&pstInputPort->stBufClearWait);
     pstInputPort->stBindParam.u32HWRingLineCnt = 0;
     pstInputPort->u32LastStaticDelayTotalMS = 0;
     pstInputPort->u32LastStaticDelayTotalCnt = 0;
@@ -1449,6 +1466,7 @@ MI_S32 _MI_SYS_IMPL_DeInitInputPort(MI_SYS_InputPort_t *pstInputPort)
         pstInputPort->pstHWRingBufCusBufAllocator->ops->OnUnref(pstInputPort->pstHWRingBufCusBufAllocator);
 
     CamOsTcondDeinit(&pstInputPort->inputBufCntWaitqueue);
+    CamOsTsemDeinit(&pstInputPort->stPortStateSemlock);
     MI_SYS_FILL_LINE(1184, pstInputPort);
 
     return MI_SUCCESS;
@@ -1512,6 +1530,7 @@ MI_S32 _MI_SYS_IMPL_DeInitOutputPort(struct MI_SYS_OutputPort_s *pstOutputPort)
     CamOsTsemDeinit(&pstOutputPort->stBindedInputListSemlock);
     MI_COMMON_PollDetach(&pstOutputPort->pstPollFile);
     CamOsTsemDeinit(&pstOutputPort->stPollSemlock);
+    CamOsTsemDeinit(&pstOutputPort->stPortStateSemlock);
 
     MI_SYS_FILL_LINE(1259, pstOutputPort);
 
@@ -2049,6 +2068,9 @@ static void _MI_SYS_IMPL_InitOutputPort(MI_SYS_ChnPass_t *pstChnPass, MI_U32 u32
                           pstChnPass->pstDevChn->u32ChannelId, pstChnPass->s32PassId, u32PortIndex, TRUE);
     CamOsTsemInit(&pstOutputPort->stBindedInputListSemlock, 1);
     CamOsTsemInit(&pstOutputPort->stPollSemlock, 1);
+    CamOsTsemInit(&pstOutputPort->stPortStateSemlock, 1);
+    CamOsAtomicSet(&pstOutputPort->pipeBufCnt, 0);
+    init_waitqueue_head(&pstOutputPort->stBufClearWait);
     CAM_OS_INIT_LIST_HEAD(&pstOutputPort->stBindPeerInputPortList);
     pstOutputPort->u32MagicNumber = __MI_SYS_OUTPORT_MAGIC_NUM__;
     CamOsAtomicSet(&pstOutputPort->usrLockedBufCnt, 0);
@@ -5509,8 +5531,13 @@ GOT_BUF_ALLOCATION:
     }
 
     if (pstBufRef) {
+        MI_BOOL bEnabled;
 GOT_BUF_REF:
-        if (pstBufRef->pstBufAllocation && !_MI_SYS_IMPL_AttachOutputBuf(pstBufRef->pstBufAllocation, pstOutputPort)) {
+        CamOsTsemDown(&pstOutputPort->stPortStateSemlock);
+        CamOsAtomicIncReturn(&pstOutputPort->pipeBufCnt);
+        bEnabled = _MI_SYS_IMPL_IsOutputPortEnabled(pstOutputPort);
+        CamOsTsemUp(&pstOutputPort->stPortStateSemlock);
+        if (!bEnabled || (pstBufRef->pstBufAllocation && !_MI_SYS_IMPL_AttachOutputBuf(pstBufRef->pstBufAllocation, pstOutputPort))) {
             mi_sys_release_bufref(pstBufRef);
             return NULL;
         }
@@ -5881,6 +5908,7 @@ MI_S32 MI_SYS_IMPL_GetChnBufInfo(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32Chn
             pstOutputPort = &pstChnPass->pstOutputPorts[portId];
             pstChnBufInfo->au16OutputPortBufInUsrFIFONum[portId] = pstOutputPort->u32UsrFifoCount;
             pstChnBufInfo->au16OutputPortBufUsrLockedNum[portId] = CamOsAtomicRead(&pstOutputPort->usrLockedBufCnt);
+            pstChnBufInfo->au16OutputPortBufHoldByDrv[portId] = CamOsAtomicRead(&pstOutputPort->pipeBufCnt);
             pstChnBufInfo->au16OutputPortBufTotalInUsedNum[portId] =
                 CamOsAtomicRead(&pstOutputPort->totalOutputPortInUsedBuf);
         }
@@ -6260,25 +6288,57 @@ MI_S32 MI_SYS_IMPL_EnableOutputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32
     return MI_SUCCESS;
 }
 
-MI_S32 MI_SYS_IMPL_DisableOutputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId)
+static void _MI_SYS_IMPL_EmptyOutputPort(MI_SYS_OutputPort_t *pstOutputPort)
 {
     MI_SYS_BufRef_t *pstBufRef;
-    MI_SYS_OutputPort_t *pstOutputPort;
 
-    pstOutputPort = _MI_SYS_IMPL_GetOutputPortByIdInfo(miSysDrvHandle, u32ChnId, s32PassId, u32PortId);
+    while ((pstBufRef = mi_sys_remove_from_queue_tail(&pstOutputPort->stUsrGetFifoBufQueue)))
+        mi_sys_release_bufref(pstBufRef);
+    pstOutputPort->u64UsrGetFifoBufQueueAddCnt = 0;
+    pstOutputPort->u64UsrGetFifoBufQueueDiscardCnt = 0;
 
-    if (pstOutputPort->bPortEnable) {
-        pstOutputPort->bPortEnable = FALSE;
-        while ((pstBufRef = mi_sys_remove_from_queue_tail(&pstOutputPort->stUsrGetFifoBufQueue)))
-            mi_sys_release_bufref(pstBufRef);
-        pstOutputPort->u64UsrGetFifoBufQueueAddCnt = 0;
-        pstOutputPort->u64UsrGetFifoBufQueueDiscardCnt = 0;
+    while ((pstBufRef = mi_sys_remove_from_queue_tail(&pstOutputPort->stDrvBkRefFifoQueue)))
+        mi_sys_release_bufref(pstBufRef);
+}
 
-        while ((pstBufRef = mi_sys_remove_from_queue_tail(&pstOutputPort->stDrvBkRefFifoQueue)))
-            mi_sys_release_bufref(pstBufRef);
+static MI_BOOL _MI_SYS_IMPL_CloseOutputPort(MI_SYS_OutputPort_t *pstOutputPort)
+{
+    if (!pstOutputPort->bPortEnable)
+        return FALSE;
+
+    CamOsTsemDown(&pstOutputPort->stPortStateSemlock);
+    pstOutputPort->bPortEnable = FALSE;
+    CamOsTsemUp(&pstOutputPort->stPortStateSemlock);
+
+    _MI_SYS_IMPL_EmptyOutputPort(pstOutputPort);
+    return TRUE;
+}
+
+MI_S32 MI_SYS_IMPL_DisableOutputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId)
+{
+    _MI_SYS_IMPL_CloseOutputPort(_MI_SYS_IMPL_GetOutputPortByIdInfo(miSysDrvHandle, u32ChnId, s32PassId, u32PortId));
+    return MI_SUCCESS;
+}
+
+MI_S32 MI_SYS_IMPL_BlockingDisableOutputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_S32 s32TimeOutMs)
+{
+    MI_SYS_OutputPort_t *pstOutputPort = _MI_SYS_IMPL_GetOutputPortByIdInfo(miSysDrvHandle, u32ChnId, s32PassId, u32PortId);
+    MI_BOOL bWasOpen = _MI_SYS_IMPL_CloseOutputPort(pstOutputPort);
+
+    if (wait_event_timeout(pstOutputPort->stBufClearWait, !CamOsAtomicRead(&pstOutputPort->pipeBufCnt),
+                           msecs_to_jiffies(s32TimeOutMs < 0 ? 100 : s32TimeOutMs)))
+    {
+        /* what the driver finished while the port closed went into the queues */
+        _MI_SYS_IMPL_EmptyOutputPort(pstOutputPort);
+        return MI_SUCCESS;
     }
 
-    return MI_SUCCESS;
+    DBG_WRN(7030, "eModuleId:%d, u32DevId:%d, u32ChnId:%d, u32PortId:%d: the driver keeps %d buffers\n",
+            pstOutputPort->pstDevPass->pstModDev->eModuleId, pstOutputPort->pstDevPass->pstModDev->u32DevId, u32ChnId, u32PortId,
+            CamOsAtomicRead(&pstOutputPort->pipeBufCnt));
+    if (bWasOpen)
+        pstOutputPort->bPortEnable = TRUE;
+    return E_MI_ERR_BUSY;
 }
 
 MI_S32 MI_SYS_IMPL_SetOutputPortBufExtConf(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_SYS_FrameBufExtraConfig_t *pstBufExtraConf)
@@ -6426,7 +6486,9 @@ MI_S32 MI_SYS_IMPL_DisableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32
     pstInputPort = _MI_SYS_IMPL_GetInputPortByIdInfo(miSysDrvHandle, u32ChnId, s32PassId, u32PortId);
 
     if (pstInputPort->bPortEnable) {
+        CamOsTsemDown(&pstInputPort->stPortStateSemlock);
         pstInputPort->bPortEnable = FALSE;
+        CamOsTsemUp(&pstInputPort->stPortStateSemlock);
         pstInputPort->u32LastStaticDelayTotalMS = 0;
         pstInputPort->u32LastStaticDelayTotalCnt = 0;
         pstInputPort->u32StaticDelayAccmMS = 0;
@@ -6461,6 +6523,24 @@ MI_S32 MI_SYS_IMPL_DisableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32
     }
 
     return MI_SUCCESS;
+}
+
+MI_S32 MI_SYS_IMPL_BlockingDisableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_S32 s32TimeOutMs)
+{
+    MI_SYS_InputPort_t *pstInputPort = _MI_SYS_IMPL_GetInputPortByIdInfo(miSysDrvHandle, u32ChnId, s32PassId, u32PortId);
+    MI_BOOL bWasOpen = pstInputPort->bPortEnable;
+
+    MI_SYS_IMPL_DisableInputPort(miSysDrvHandle, u32ChnId, s32PassId, u32PortId);
+    if (wait_event_timeout(pstInputPort->stBufClearWait, _MI_SYS_IMPL_InputPortIsClear(pstInputPort),
+                           msecs_to_jiffies(s32TimeOutMs < 0 ? 100 : s32TimeOutMs)))
+        return MI_SUCCESS;
+
+    DBG_WRN(7240, "eModuleId:%d, u32DevId:%d, u32ChnId:%d, u32PortId:%d: the driver keeps %d bound and %d injected buffers\n",
+            pstInputPort->pstDevPass->pstModDev->eModuleId, pstInputPort->pstDevPass->pstModDev->u32DevId, u32ChnId, u32PortId,
+            CamOsAtomicRead(&pstInputPort->usrInputPortBufQueuePipeInBufCnt), CamOsAtomicRead(&pstInputPort->usrInputPortBufQueueInjectBufCnt));
+    if (bWasOpen)
+        pstInputPort->bPortEnable = TRUE;
+    return E_MI_ERR_BUSY;
 }
 
 MI_S32 MI_SYS_IMPL_EnableChannel(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId)
@@ -7831,15 +7911,21 @@ MI_S32 MI_SYS_IMPL_EnqueueBufToInputPort(mi_sys_DevPassRTInfo_t *pstRTInfo, MI_S
 
     MI_SYS_BUG_ON(9014, !pstCurInputPort);
 
-    if (!_MI_SYS_IMPL_IsInputPortEnabled(pstCurInputPort))
+    /* held until the buffer is in the list: a port that closes finds it there */
+    CamOsTsemDown(&pstCurInputPort->stPortStateSemlock);
+    if (!_MI_SYS_IMPL_IsInputPortEnabled(pstCurInputPort)) {
+        CamOsTsemUp(&pstCurInputPort->stPortStateSemlock);
         return ret;
+    }
 
     pstDevPass = pstCurInputPort->pstDevPass;
     pstNewBufRef = mi_sys_dup_bufref(pstBufRef,
                                      bFromUsrInject ? _MI_SYS_IMPL_InputPortOnUserInjectBufRefRelFunc : _MI_SYS_IMPL_InputPortOnPipeInBufRefRelFunc,
                                      pstCurInputPort, pstCurInputPort->pstChnPass->pstDevChn->u32ChannelId);
-    if (!pstNewBufRef)
+    if (!pstNewBufRef) {
+        CamOsTsemUp(&pstCurInputPort->stPortStateSemlock);
         return MI_ERR_SYS_NOMEM;
+    }
 
     if (bFromUsrInject) {
         MI_SYS_BUG_ON(9027, pstPearOutputPort|| pstRTInfo);
@@ -7872,6 +7958,7 @@ MI_S32 MI_SYS_IMPL_EnqueueBufToInputPort(mi_sys_DevPassRTInfo_t *pstRTInfo, MI_S
     CAM_OS_LIST_ADD_TAIL(&pstNewBufRef->list_in_pass, &pstDevPass->new_pulse_fifo_inputqueue);
     pstDevPass->bNewInputEnqueueEvent = TRUE;
     CamOsTsemUp(&pstDevPass->new_pulse_fifo_inputqueque_semlock);
+    CamOsTsemUp(&pstCurInputPort->stPortStateSemlock);
     if (pstDevPass->stInferDAGInfo.bFinalRenderRootFlag || pstCurInputPort->eBindType == E_MI_SYS_BIND_TYPE_FRAME_BASE) {
         MI_SYS_IMPL_ApplyNewFifoBufsToNextToDoQueue(pstDevPass, FALSE);
         MI_SYS_IMPL_ApplyNextToDoPulseToCurWorkingQueue(pstRTInfo, pstDevPass, pstDevPass->stInferDAGInfo.bUseDevForceSelfThreadDrive);

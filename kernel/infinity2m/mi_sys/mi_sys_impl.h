@@ -1,6 +1,7 @@
 #ifndef _MI_SYS_IMPL_H_
 #define _MI_SYS_IMPL_H_
 
+#include <linux/wait.h>
 #include <linux/types.h>
 #include "cam_os_wrapper.h"
 #include "mhal_common.h"
@@ -91,6 +92,8 @@ struct MI_SYS_InputPort_s
     MI_SYS_InputPortInferDAG_Info_t stInferDAGInfo;
     struct MI_SYS_BufferQueue_s stDumpInjectBufQueue;
     struct MI_SYS_BufferQueue_s stDumpBindInBufQueue;
+    CamOsTsem_t stPortStateSemlock; /* bPortEnable against the count of a new buffer */
+    wait_queue_head_t stBufClearWait;
 };
 
 typedef struct MI_SYS_InputPort_s MI_SYS_InputPort_t;
@@ -130,6 +133,9 @@ struct MI_SYS_OutputPort_s
     MI_SYS_FrameBufExtraConfig_t stOutputBufExtraRequirements;
     MI_BOOL bClearWholeBuf;
     MI_U8 u8PortBufName[16];
+    CamOsTsem_t stPortStateSemlock; /* bPortEnable against the count of a new buffer */
+    CamOsAtomic_t pipeBufCnt;       /* buffers that the driver has not finished yet */
+    wait_queue_head_t stBufClearWait;
 };
 
 typedef struct MI_SYS_OutputPort_s MI_SYS_OutputPort_t;
@@ -473,6 +479,10 @@ MI_S32 MI_SYS_IMPL_SetOutputPortUserFIFOBlockMode(MI_SYS_DRV_HANDLE miSysDrvHand
 MI_S32 MI_SYS_IMPL_EnableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId);
 
 MI_S32 MI_SYS_IMPL_DisableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId);
+
+MI_S32 MI_SYS_IMPL_BlockingDisableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_S32 s32TimeOutMs);
+
+MI_S32 MI_SYS_IMPL_BlockingDisableOutputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_S32 s32TimeOutMs);
 
 MI_S32 MI_SYS_IMPL_SetInputPortSidebandMsg(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_U64 u64SidebandMsg);
 
