@@ -4,6 +4,10 @@ Bugs found in SigmaStar's infinity6b0 modules while rebuilding them from
 source. The sources in `kernel/infinity6b0` are a faithful rebuild, so **all of
 these bugs are still there** (status: open).
 
+One more is fixed and not in the tables: 128 bytes or more without a line end,
+written to `/proc/mi_modules/mi_log_info` (any user can write it), ran over the
+kernel stack (`MI_SYS_LOG_IMPL_ProcWrite`).
+
 Paths are relative to `kernel/infinity6b0`; `mhal/.../` stands for
 `mhal/chip_common/`.
 

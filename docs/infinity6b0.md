@@ -25,7 +25,8 @@ same names, exports, parameters and ioctls.
 
 The kernel modules and the `libmi_*`, `libcus3a`, `libispalgo` and `libcam_*`
 libraries behave as SigmaStar's do, **including their bugs**, except for a few
-crashes fixed in the libraries. The bugs are listed, and all still open for the modules:
+crashes fixed in the libraries and one in `mi_sys`. The bugs are listed, and all others are still
+open for the modules:
 [infinity6b0-vendor-bugs.md](infinity6b0-vendor-bugs.md),
 [infinity6b0-library-bugs.md](infinity6b0-library-bugs.md). The detection and sound
 libraries are new source, with most of those bugs fixed.
