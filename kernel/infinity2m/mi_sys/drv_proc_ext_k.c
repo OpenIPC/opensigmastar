@@ -230,25 +230,7 @@ MI_S32 MI_SYS_IMPL_DumpInputportCommonInfo(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 
         }
     }
 
-    handle.OnPrintOut(handle, "\n%7s%8s%8s%12s%12s%15s%7s%12s%12s\n", "ChnId", "PassId", "PortId", "SrcFrmrate", "DstFrmrate", "RealSrcFrmrate", "FPS", "FinishCnt", "RewindCnt");
-
-    for (u32ChnId = 0; u32ChnId < pstModDev->u32DevChnNum; u32ChnId++)
-    {
-        for (u32PassId = 0; u32PassId < pstModDev->u32DevPassNum; u32PassId++)
-        {
-            for (u32PortId = 0; u32PortId < pstModDev->astDevPass[u32PassId].u32InputPortNum; u32PortId++)
-            {
-                pstInputPort = &pstModDev->astDevChn[u32ChnId].astChnPass[u32PassId].pstInputPorts[u32PortId];
-                MI_SYS_BUG_ON(195, !pstInputPort);
-                if (pstInputPort->bPortEnable)
-                {
-                    handle.OnPrintOut(handle, "%7d%8d%8d", u32ChnId, u32PassId, u32PortId);
-                    handle.OnPrintOut(handle, "%9d/%2d%9d/%2d%10d/%4d%4d.%02d", pstInputPort->stSrcFrmrate.u32Num, pstInputPort->stSrcFrmrate.u32Den, pstInputPort->stDstFrmrate.u32Num, pstInputPort->stDstFrmrate.u32Den, pstInputPort->stRtSrcFrmrate.u32Num, pstInputPort->stRtSrcFrmrate.u32Den, pstInputPort->stRtSrcFrmrate.u32Num / pstInputPort->stRtSrcFrmrate.u32Den, (pstInputPort->stRtSrcFrmrate.u32Num * 100 / pstInputPort->stRtSrcFrmrate.u32Den) % 100);
-                    handle.OnPrintOut(handle, "%12d%12d\n", pstInputPort->u32FinishCnt, pstInputPort->u32RewindCnt);
-                }
-            }
-        }
-    }
+    MI_SYS_IMPL_DumpInputportFrcInfo(handle, pUsrData);
 
     return MI_SUCCESS;
 }
@@ -343,25 +325,7 @@ MI_S32 MI_SYS_IMPL_DumpOutputportCommonInfo(MI_SYS_DEBUG_HANDLE_t handle, MI_U32
         }
     }
 
-    handle.OnPrintOut(handle, "%7s%8s%8s%15s%7s%12s%12s%15s%12s\n", "ChnId", "PassId", "PortId", "RealDstFrmrate", "FPS", "FinishCnt", "RewindCnt", "GetTotalCnt", "GetOkCnt");
-
-    for (u32ChnId = 0; u32ChnId < pstModDev->u32DevChnNum; u32ChnId++)
-    {
-        for (u32PassId = 0; u32PassId < pstModDev->u32DevPassNum; u32PassId++)
-        {
-            for (u32PortId = 0; u32PortId < pstModDev->astDevPass[u32PassId].u32OutputPortNum; u32PortId++)
-            {
-                pstOutputPort = &pstModDev->astDevChn[u32ChnId].astChnPass[u32PassId].pstOutputPorts[u32PortId];
-                MI_SYS_BUG_ON(335, !pstOutputPort);
-                if (pstOutputPort->bPortEnable)
-                {
-                    handle.OnPrintOut(handle, "%7d%8d%8d", u32ChnId, u32PassId, u32PortId);
-                    handle.OnPrintOut(handle, "%10d/%4d%4d.%02d", pstOutputPort->stRtDstFrmrate.u32Num, pstOutputPort->stRtDstFrmrate.u32Den, pstOutputPort->stRtDstFrmrate.u32Num / pstOutputPort->stRtDstFrmrate.u32Den, (pstOutputPort->stRtDstFrmrate.u32Num * 100 / pstOutputPort->stRtDstFrmrate.u32Den) % 100);
-                    handle.OnPrintOut(handle, "%12d%12d%15d%12d\n", pstOutputPort->u32FinishCnt, pstOutputPort->u32RewindCnt, pstOutputPort->u32GetTotalCnt, pstOutputPort->u32GetOkCnt);
-                }
-            }
-        }
-    }
+    MI_SYS_IMPL_DumpOutputportFrcInfo(handle, pUsrData);
 
     handle.OnPrintOut(handle,
                       "\n----------------------------------------BindPeerInputPortList---------------------------------------\n");

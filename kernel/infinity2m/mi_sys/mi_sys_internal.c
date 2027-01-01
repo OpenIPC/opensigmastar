@@ -181,6 +181,18 @@ MI_S32 mi_sys_BlockingDisableOutputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32
 }
 EXPORT_SYMBOL(mi_sys_BlockingDisableOutputPort);
 
+MI_S32 mi_sys_SetOutputPortBufForceAlloc(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_U32 u32PortId, MI_BOOL bForceAlloc)
+{
+    return MI_SYS_IMPL_SetOutputPortBufForceAlloc(miSysDrvHandle, u32ChnId, u32PortId, bForceAlloc);
+}
+EXPORT_SYMBOL(mi_sys_SetOutputPortBufForceAlloc);
+
+MI_S32 mi_sys_SetCusFrcChangedCallback(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_S32 s32PassId, mi_sys_OnCusFrcChanged pfnOnCusFrcChanged)
+{
+    return MI_SYS_IMPL_SetCusFrcChangedCallback(miSysDrvHandle, s32PassId, pfnOnCusFrcChanged);
+}
+EXPORT_SYMBOL(mi_sys_SetCusFrcChangedCallback);
+
 MI_S32 mi_sys_SetOutputPortBufExtConf(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_SYS_FrameBufExtraConfig_t *pstBufExtraConf)
 {
     return MI_SYS_IMPL_SetOutputPortBufExtConf(miSysDrvHandle, u32ChnId, s32PassId, u32PortId, pstBufExtraConf);

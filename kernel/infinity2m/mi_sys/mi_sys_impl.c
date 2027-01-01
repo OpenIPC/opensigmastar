@@ -129,10 +129,6 @@ MI_BOOL MI_DEVICE_IsDebugFileMatch(const char *file);
 int MI_COMMON_Print(const char *fmt, ...);
 
 static inline MI_U16 _mi_sys_lcm(MI_U16 value1, MI_U16 value2);
-int _MI_SYS_IMPL_RcAcceptBufAlloc(MI_SYS_InputPort_t *pstCurInputPort);
-void _MI_SYS_IMPL_StepRcBufDispatch(MI_SYS_InputPort_t *pstCurInputPort);
-void _MI_SYS_IMPL_StepRcBufAlloc(MI_SYS_InputPort_t *pstCurInputPort);
-void _MI_SYS_IMPL_CalcOutputPortFrameRate(MI_SYS_OutputPort_t *pstCurOutputPort);
 MI_S32 MI_COMMON_CreatePoll(MI_COMMON_PollFile_t **ppstPollFile, MI_COMMON_PollFlag_e (*fState)(MI_COMMON_PollFile_t *),
                             void (*fRelease)(MI_COMMON_PollFile_t *));
 MI_S32 MI_COMMON_PollPut(struct file *filp);
@@ -1656,63 +1652,10 @@ static inline MI_SYS_BindType_e _MI_SYS_IMPL_FilterBindTypePossibilityMask_NoLoc
     return eBindTypeMask;
 }
 
-static MI_S32 _MI_SYS_IMPL_AlignDstFrameRate(MI_SYS_InputPort_t *pstInputPort, MI_SYS_OutputPort_t *pstOutputPort,
-                                             MI_FrameRate_t *pstSrcFrmrate, MI_FrameRate_t *pstDstFrmrate)
-{
-    struct CamOsListHead_t *pos;
-    MI_FrameRate_t stMaxFrmrate = {0, 0};
-
-    if (pstInputPort && pstSrcFrmrate && pstDstFrmrate)
-    {
-        if (pstInputPort->stSrcFrmrate.u32Num != pstSrcFrmrate->u32Num || pstInputPort->stSrcFrmrate.u32Den != pstSrcFrmrate->u32Den
-            || pstInputPort->stDstFrmrate.u32Num != pstDstFrmrate->u32Num
-            || pstInputPort->stDstFrmrate.u32Den != pstDstFrmrate->u32Den)
-        {
-            pstInputPort->stSrcFrmrate = *pstSrcFrmrate;
-            pstInputPort->stDstFrmrate = *pstDstFrmrate;
-            pstInputPort->stRtSrcFrmrate = *pstDstFrmrate;
-            pstInputPort->u32BufRcParamDispatch = 0;
-            pstInputPort->u32BufRcParamAlloc = 0;
-            pstInputPort->u32CurFrmCnt = 0;
-            pstInputPort->u64TimeStamp = 0;
-        }
-    }
-
-    if (pstOutputPort)
-    {
-        CAM_OS_LIST_FOR_EACH(pos, &pstOutputPort->stBindPeerInputPortList)
-        {
-            MI_SYS_InputPort_t *pstCurInputPort = CAM_OS_CONTAINER_OF(pos, MI_SYS_InputPort_t, stBindRelationShipList);
-            MI_SYS_BUG_ON(1407, !pstCurInputPort || pstCurInputPort->u32MagicNumber != __MI_SYS_INPUTPORT_MAGIC_NUM__);
-            MI_SYS_BUG_ON(1408, pstCurInputPort->pstBindPeerOutputPort != pstOutputPort);
-
-            if (stMaxFrmrate.u32Den == 0 || stMaxFrmrate.u32Num == 0)
-                stMaxFrmrate = pstCurInputPort->stDstFrmrate;
-            if (stMaxFrmrate.u32Num * pstCurInputPort->stDstFrmrate.u32Den
-                < pstCurInputPort->stDstFrmrate.u32Num * stMaxFrmrate.u32Den)
-                stMaxFrmrate = pstCurInputPort->stDstFrmrate;
-        }
-
-        if (stMaxFrmrate.u32Den == 0 || stMaxFrmrate.u32Num == 0)
-        {
-            pstOutputPort->u32CurFrmCnt = 0;
-            pstOutputPort->u64TimeStamp = 0;
-            pstOutputPort->stRtDstFrmrate.u32Num = 1;
-            pstOutputPort->stRtDstFrmrate.u32Den = 1;
-        }
-        if (pstOutputPort->stRtDstFrmrate.u32Num != stMaxFrmrate.u32Num)
-            pstOutputPort->stRtDstFrmrate = stMaxFrmrate;
-    }
-
-    return MI_SUCCESS;
-}
-
 MI_S32 _MI_SYS_IMPL_BindChannelPort(MI_SYS_InputPort_t *pstInputPort, MI_SYS_OutputPort_t *pstOutputPort, MI_U32 u32SrcFrmrate, MI_U32 u32DstFrmrate, MI_SYS_BindType_e eBindTypeMask, MI_U32 u32BindParam, MI_BOOL bInternalBind)
 {
     mi_sys_BindChnPort_t stChnInputPort;
     mi_sys_BindChnPort_t stChnOutputPort;
-    MI_FrameRate_t stSrcFrmrate = {0, 0};
-    MI_FrameRate_t stDstFrmrate = {0, 0};
     MI_SYS_DevPass_t *pstOutputPortDevPass, *pstInputPortDevPass;
     mi_sys_PortBindCaps_t stOutputPortBindCaps, stInputPortBindCaps;
     mi_sys_BindSetting_t stBindSetting;
@@ -1728,15 +1671,6 @@ MI_S32 _MI_SYS_IMPL_BindChannelPort(MI_SYS_InputPort_t *pstInputPort, MI_SYS_Out
         DBG_ERR(1456, "Same Channel\n");
         return MI_ERR_SYS_ILLEGAL_PARAM;
     }
-
-    stSrcFrmrate.u32Num = u32SrcFrmrate & 0xffff;
-    stSrcFrmrate.u32Den = u32SrcFrmrate >> 16;
-    if (!stSrcFrmrate.u32Den)
-        stSrcFrmrate.u32Den = 1;
-    stDstFrmrate.u32Num = u32DstFrmrate & 0xffff;
-    stDstFrmrate.u32Den = u32DstFrmrate >> 16;
-    if (!stDstFrmrate.u32Den)
-        stDstFrmrate.u32Den = 1;
 
     memset(&stChnInputPort, 0, sizeof(MI_SYS_ChnPort_t));
     memset(&stChnOutputPort, 0, sizeof(MI_SYS_ChnPort_t));
@@ -1768,7 +1702,8 @@ MI_S32 _MI_SYS_IMPL_BindChannelPort(MI_SYS_InputPort_t *pstInputPort, MI_SYS_Out
             }
             else
             {
-                s32Ret = _MI_SYS_IMPL_AlignDstFrameRate(pstInputPort, pstOutputPort, &stSrcFrmrate, &stDstFrmrate);
+                MI_SYS_IMPL_SetFrameRate(pstInputPort, u32SrcFrmrate, u32DstFrmrate);
+                s32Ret = MI_SUCCESS;
             }
         }
         CamOsTsemUp(&pstOutputPort->stBindedInputListSemlock);
@@ -1875,6 +1810,7 @@ MI_S32 _MI_SYS_IMPL_BindChannelPort(MI_SYS_InputPort_t *pstInputPort, MI_SYS_Out
     pstInputPort->stSrcFrmrate.u32Den = 1;
     pstInputPort->stDstFrmrate.u32Num = 0;
     pstInputPort->stDstFrmrate.u32Den = 1;
+    pstInputPort->u32BufRcParamAlloc = 0;
     CamOsTsemUp(&pstOutputPort->stBindedInputListSemlock);
 
     if (pstInputPortDevPass->stPassOpsInfo.OnBindInputPort)
@@ -1887,7 +1823,7 @@ MI_S32 _MI_SYS_IMPL_BindChannelPort(MI_SYS_InputPort_t *pstInputPort, MI_SYS_Out
     CamOsTsemDown(&pstOutputPort->stBindedInputListSemlock);
     MI_SYS_InferGraph_OnBind(pstInputPort, pstOutputPort);
     pstInputPort->bBindValid = TRUE;
-    _MI_SYS_IMPL_AlignDstFrameRate(pstInputPort, pstOutputPort, &stSrcFrmrate, &stDstFrmrate);
+    MI_SYS_IMPL_SetFrameRate(pstInputPort, u32SrcFrmrate, u32DstFrmrate);
     DBG_API(1620, "InputPort MOD%d, DEV%d, PASS%d, CHN%d, PORT%d & Output port MOD%d, DEV%d, PASS%d, CHN%d, PORT%d already binded as %d\n",
              pstInputPort->pstChnPass->pstDevChn->pstModDev->eModuleId,
              pstInputPort->pstChnPass->pstDevChn->pstModDev->u32DevId,
@@ -2037,7 +1973,9 @@ MI_S32 _MI_SYS_IMPL_UnBindChannelPort(MI_SYS_InputPort_t *pstInputPort, MI_SYS_O
             DBG_API(1772, "InputPort(%d %d %d %d), OutputPort(%d %d %d %d)\n",
                      stChnInputPort.eModId, stChnInputPort.u32DevId, stChnInputPort.u32ChnId, stChnInputPort.u32PortId,
                      stChnOutputPort.eModId, stChnOutputPort.u32DevId, stChnOutputPort.u32ChnId, stChnOutputPort.u32PortId);
-            _MI_SYS_IMPL_AlignDstFrameRate(NULL, pstOutputPort, NULL, NULL);
+            MI_SYS_IMPL_ResetInputPortFRC(pstInputPort);
+            if (CAM_OS_LIST_EMPTY(&pstOutputPort->stBindPeerInputPortList))
+                MI_SYS_IMPL_ResetOutputPortFRC(pstOutputPort);
             CamOsTsemUp(&pstOutputPort->stBindedInputListSemlock);
 
             if (pstInputPort->pstChnPass->pstDevChn != pstOutputPort->pstChnPass->pstDevChn
@@ -3810,7 +3748,7 @@ MI_S32 MI_SYS_IMPL_GetChnPortFrameRate(MI_SYS_ChnPort_t *pstChnPort_t, MI_U32 *p
         if (pu32OutPortFrameRate)
         {
             CamOsTsemDown(&pstOutputPort->stBindedInputListSemlock);
-            *pu32OutPortFrameRate = (pstOutputPort->stRtDstFrmrate.u32Num << 16) + (pstOutputPort->stRtDstFrmrate.u32Den & 0xFFFF);
+            *pu32OutPortFrameRate = (pstOutputPort->stRtFRC[E_MI_SYS_FRC_OBTAIN].stFR.u32Num << 16) + (pstOutputPort->stRtFRC[E_MI_SYS_FRC_OBTAIN].stFR.u32Den & 0xFFFF);
             CamOsTsemUp(&pstOutputPort->stBindedInputListSemlock);
         }
     }
@@ -5366,6 +5304,7 @@ static MI_SYS_BufInfo_t *_MI_SYS_IMPL_GetOutputPortBuf(MI_SYS_OutputPort_t *pstO
     MI_U64 u64SidebandMsg = 0;
     MI_SYS_FrameBufExtraConfig_t stBufExtraConf;
     MI_SYS_FrameData_PhySignalType ePhySignalType;
+    MI_BOOL bForce;
 
     stBufExtraConf = pstOutputPort->stOutputBufExtraRequirements;
     pstDevChn = pstOutputPort->pstChnPass->pstDevChn;
@@ -5392,6 +5331,7 @@ static MI_SYS_BufInfo_t *_MI_SYS_IMPL_GetOutputPortBuf(MI_SYS_OutputPort_t *pstO
                      pstDevChn->pstModDev->eModuleId, pstDevChn->u32ChannelId, pstOutputPort->pstDevPass->s32PassId,
                      pstOutputPort->u32PortId, pstOutputPort->u32UsrFifoCount, pstOutputPort->u32OutputPortBufCntQuota,
                      CamOsAtomicRead(&pstOutputPort->totalOutputPortInUsedBuf), CamOsAtomicRead(&pstOutputPort->usrLockedBufCnt));
+            MI_SYS_IMPL_DebugOutputPortFull(pstOutputPort);
             return NULL;
         }
     }
@@ -5403,12 +5343,16 @@ static MI_SYS_BufInfo_t *_MI_SYS_IMPL_GetOutputPortBuf(MI_SYS_OutputPort_t *pstO
             bNeedAllocBuf = TRUE;
     }
 
+    bForce = xchg(&pstOutputPort->bForceAlloc, FALSE);
+    bNeedAllocBuf |= bForce;
+
     CamOsTsemDown(&pstOutputPort->stBindedInputListSemlock);
+    MI_SYS_IMPL_CalcOutputPortFrameRate(pstOutputPort, E_MI_SYS_FRC_APPLY);
     CAM_OS_LIST_FOR_EACH(pos, &pstOutputPort->stBindPeerInputPortList) {
         MI_SYS_InputPort_t *pstCurInputPort = CAM_OS_LIST_ENTRY(pos, MI_SYS_InputPort_t, stBindRelationShipList);
 
         MI_SYS_BUG_ON(5543, pstCurInputPort->pstBindPeerOutputPort != pstOutputPort);
-        if (_MI_SYS_IMPL_RcAcceptBufAlloc(pstCurInputPort)) {
+        if (MI_SYS_IMPL_RcAcceptBufAlloc(pstCurInputPort, bForce)) {
             bNeedAllocBuf = TRUE;
             if (bSideBandMsgSetted) {
                 if (u64SidebandMsg != pstCurInputPort->u64SidebandMsg)
@@ -5431,8 +5375,8 @@ static MI_SYS_BufInfo_t *_MI_SYS_IMPL_GetOutputPortBuf(MI_SYS_OutputPort_t *pstO
         CAM_OS_LIST_FOR_EACH(pos, &pstOutputPort->stBindPeerInputPortList) {
             MI_SYS_InputPort_t *pstCurInputPort = CAM_OS_LIST_ENTRY(pos, MI_SYS_InputPort_t, stBindRelationShipList);
 
-            _MI_SYS_IMPL_StepRcBufDispatch(pstCurInputPort);
-            _MI_SYS_IMPL_StepRcBufAlloc(pstCurInputPort);
+            MI_SYS_IMPL_StepRcBufDispatch(pstCurInputPort);
+            MI_SYS_IMPL_StepRcBufAlloc(pstCurInputPort);
         }
         CamOsTsemUp(&pstOutputPort->stBindedInputListSemlock);
 
@@ -5444,7 +5388,7 @@ static MI_SYS_BufInfo_t *_MI_SYS_IMPL_GetOutputPortBuf(MI_SYS_OutputPort_t *pstO
     CAM_OS_LIST_FOR_EACH(pos, &pstOutputPort->stBindPeerInputPortList) {
         MI_SYS_InputPort_t *pstCurInputPort = CAM_OS_LIST_ENTRY(pos, MI_SYS_InputPort_t, stBindRelationShipList);
 
-        _MI_SYS_IMPL_StepRcBufAlloc(pstCurInputPort);
+        MI_SYS_IMPL_StepRcBufAlloc(pstCurInputPort);
     }
     CamOsTsemUp(&pstOutputPort->stBindedInputListSemlock);
     *pbBlockedByRateCtrl = FALSE;
@@ -5541,7 +5485,7 @@ GOT_BUF_REF:
             mi_sys_release_bufref(pstBufRef);
             return NULL;
         }
-        _MI_SYS_IMPL_CalcOutputPortFrameRate(pstOutputPort);
+        MI_SYS_IMPL_CalcOutputPortFrameRate(pstOutputPort, E_MI_SYS_FRC_OBTAIN);
         if (pstBufRef->pstBufAllocation) {
             pstBufRef->pstBufAllocation->private1 = pstBufRef->pstBufAllocation->ops.OnRelease;
             pstBufRef->pstBufAllocation->ops.OnRelease = _MI_SYS_IMPL_Ouputport_wrapper_allocation_on_release;
@@ -5569,115 +5513,6 @@ GOT_BUF_REF:
                  pstDevChn->pstModDev->eModuleId, pstDevChn->pstModDev->u32DevId, pstDevChn->u32ChannelId,
                  pstOutputPort->u32PortId);
     return NULL;
-}
-
-int _MI_SYS_IMPL_RcAcceptBufDispatch(MI_SYS_InputPort_t *pstCurInputPort)
-{
-    DBG_INFO(5839, "pstCurInputPort:%p 0x%x\n", pstCurInputPort, pstCurInputPort->u32MagicNumber);
-    MI_SYS_BUG_ON(5840, !pstCurInputPort);
-    MI_SYS_BUG_ON(5841, pstCurInputPort->u32MagicNumber != __MI_SYS_INPUTPORT_MAGIC_NUM__);
-
-    if (!_MI_SYS_IMPL_IsInputPortEnabled(pstCurInputPort))
-        return FALSE;
-
-    if (pstCurInputPort->stSrcFrmrate.u32Num == pstCurInputPort->stDstFrmrate.u32Num
-        && pstCurInputPort->stSrcFrmrate.u32Den == pstCurInputPort->stDstFrmrate.u32Den)
-        return TRUE;
-
-    if (pstCurInputPort->u32BufRcParamDispatch >= pstCurInputPort->stSrcFrmrate.u32Num * pstCurInputPort->stDstFrmrate.u32Den)
-    {
-        pstCurInputPort->u32BufRcParamDispatch -= pstCurInputPort->stSrcFrmrate.u32Num * pstCurInputPort->stDstFrmrate.u32Den;
-        return TRUE;
-    }
-    return FALSE;
-}
-
-void _MI_SYS_IMPL_StepRcBufDispatch(MI_SYS_InputPort_t *pstCurInputPort)
-{
-    MI_SYS_BUG_ON(5861, !pstCurInputPort);
-    MI_SYS_BUG_ON(5862, pstCurInputPort->u32MagicNumber != __MI_SYS_INPUTPORT_MAGIC_NUM__);
-
-    pstCurInputPort->u32BufRcParamDispatch += pstCurInputPort->stDstFrmrate.u32Num * pstCurInputPort->stSrcFrmrate.u32Den;
-}
-
-int _MI_SYS_IMPL_RcAcceptBufAlloc(MI_SYS_InputPort_t *pstCurInputPort)
-{
-    DBG_INFO(5870, "pstCurInputPort:%p 0x%x\n", pstCurInputPort, pstCurInputPort->u32MagicNumber);
-    MI_SYS_BUG_ON(5871, !pstCurInputPort);
-    MI_SYS_BUG_ON(5872, pstCurInputPort->u32MagicNumber != __MI_SYS_INPUTPORT_MAGIC_NUM__);
-
-    if (!_MI_SYS_IMPL_IsInputPortEnabled(pstCurInputPort))
-        return FALSE;
-
-    if (pstCurInputPort->stSrcFrmrate.u32Num == pstCurInputPort->stDstFrmrate.u32Num
-        && pstCurInputPort->stSrcFrmrate.u32Den == pstCurInputPort->stDstFrmrate.u32Den)
-        return TRUE;
-
-    if (pstCurInputPort->u32BufRcParamAlloc >= pstCurInputPort->stSrcFrmrate.u32Num * pstCurInputPort->stDstFrmrate.u32Den)
-    {
-        pstCurInputPort->u32BufRcParamAlloc -= pstCurInputPort->stSrcFrmrate.u32Num * pstCurInputPort->stDstFrmrate.u32Den;
-        return TRUE;
-    }
-    return FALSE;
-}
-
-void _MI_SYS_IMPL_StepRcBufAlloc(MI_SYS_InputPort_t *pstCurInputPort)
-{
-    MI_SYS_BUG_ON(5893, !pstCurInputPort);
-    MI_SYS_BUG_ON(5894, pstCurInputPort->u32MagicNumber != __MI_SYS_INPUTPORT_MAGIC_NUM__);
-
-    pstCurInputPort->u32BufRcParamAlloc += pstCurInputPort->stDstFrmrate.u32Num * pstCurInputPort->stSrcFrmrate.u32Den;
-}
-
-void _MI_SYS_IMPL_CalcInputPortFrameRate(MI_SYS_InputPort_t *pstCurInputPort)
-{
-    MI_U64 u64CurTimeStamp;
-    MI_U32 u32TimeDiffMs;
-
-    MI_SYS_BUG_ON(5905, !pstCurInputPort);
-    MI_SYS_BUG_ON(5906, pstCurInputPort->u32MagicNumber != __MI_SYS_INPUTPORT_MAGIC_NUM__);
-
-    if (pstCurInputPort->u32CurFrmCnt * pstCurInputPort->stRtSrcFrmrate.u32Den >= pstCurInputPort->stRtSrcFrmrate.u32Num)
-    {
-        MI_U32 u32FrmCnt = pstCurInputPort->u32CurFrmCnt;
-
-        pstCurInputPort->u32CurFrmCnt = 0;
-        u64CurTimeStamp = mi_sys_get_boot_time_in_ns();
-        if (pstCurInputPort->u64TimeStamp)
-        {
-            u32TimeDiffMs = div_u64(u64CurTimeStamp - pstCurInputPort->u64TimeStamp, 1000000);
-            pstCurInputPort->stRtSrcFrmrate.u32Num = u32FrmCnt * 1000;
-            pstCurInputPort->stRtSrcFrmrate.u32Den = u32TimeDiffMs;
-        }
-        pstCurInputPort->u64TimeStamp = u64CurTimeStamp;
-    }
-    pstCurInputPort->u32CurFrmCnt++;
-}
-
-void _MI_SYS_IMPL_CalcOutputPortFrameRate(MI_SYS_OutputPort_t *pstCurOutputPort)
-{
-    MI_U64 u64CurTimeStamp;
-    MI_U32 u32TimeDiffMs;
-
-    MI_SYS_BUG_ON(5934, !pstCurOutputPort);
-    MI_SYS_BUG_ON(5935, pstCurOutputPort->u32MagicNumber != __MI_SYS_OUTPORT_MAGIC_NUM__);
-
-    if (pstCurOutputPort->u32CurFrmCnt * pstCurOutputPort->stRtDstFrmrate.u32Den >= pstCurOutputPort->stRtDstFrmrate.u32Num)
-    {
-        MI_U32 u32FrmCnt = pstCurOutputPort->u32CurFrmCnt;
-
-        pstCurOutputPort->u32CurFrmCnt = 0;
-        u64CurTimeStamp = mi_sys_get_boot_time_in_ns();
-        if (pstCurOutputPort->u64TimeStamp)
-        {
-            u32TimeDiffMs = div_u64(u64CurTimeStamp - pstCurOutputPort->u64TimeStamp, 1000000);
-            pstCurOutputPort->stRtDstFrmrate.u32Num = u32FrmCnt * 1000;
-            pstCurOutputPort->stRtDstFrmrate.u32Den = u32TimeDiffMs;
-        }
-        pstCurOutputPort->u64TimeStamp = u64CurTimeStamp;
-    }
-    pstCurOutputPort->u32CurFrmCnt++;
-    pstCurOutputPort->u32GetOkCnt++;
 }
 
 static MI_S32 _MI_SYS_IMPL_PrepareOutputTaskBuf(mi_sys_DevPassRTInfo_t *pstRTInfo, mi_sys_InternalChnInputTaskInfo_t
@@ -6273,14 +6108,7 @@ MI_S32 MI_SYS_IMPL_EnableOutputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32
     pstOutputPort->u64UsrGetFifoBufQueueAddCnt = 0;
     pstOutputPort->u64UsrGetFifoBufQueueDiscardCnt = 0;
 
-    pstOutputPort->stRtDstFrmrate.u32Num = 0;
-    pstOutputPort->stRtDstFrmrate.u32Den = 0;
-    pstOutputPort->u32CurFrmCnt = 0;
-    pstOutputPort->u64TimeStamp = 0;
-    pstOutputPort->u32GetTotalCnt = 0;
-    pstOutputPort->u32GetOkCnt = 0;
-    pstOutputPort->u32FinishCnt = 0;
-    pstOutputPort->u32RewindCnt = 0;
+    MI_SYS_IMPL_ResetOutputPortFRC(pstOutputPort);
 
     DBG_INFO(7004, "eModuleId:%d, u32DevId:%d, u32ChnId:%d, s32PassId:%d u32PortId:%d pstOutputPort[0x%p]\n",
                pstModDev->eModuleId, pstModDev->u32DevId, u32ChnId, s32PassId, u32PortId, pstOutputPort);
@@ -6339,6 +6167,22 @@ MI_S32 MI_SYS_IMPL_BlockingDisableOutputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, M
     if (bWasOpen)
         pstOutputPort->bPortEnable = TRUE;
     return E_MI_ERR_BUSY;
+}
+
+MI_S32 MI_SYS_IMPL_SetOutputPortBufForceAlloc(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_U32 u32PortId, MI_BOOL bForceAlloc)
+{
+    _MI_SYS_IMPL_GetOutputPortByIdInfo(miSysDrvHandle, u32ChnId, -1, u32PortId)->bForceAlloc = bForceAlloc;
+    return MI_SUCCESS;
+}
+
+MI_S32 MI_SYS_IMPL_SetCusFrcChangedCallback(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_S32 s32PassId, mi_sys_OnCusFrcChanged pfnOnCusFrcChanged)
+{
+    MI_SYS_ModDev_t *pstModDev = (MI_SYS_ModDev_t *)miSysDrvHandle;
+
+    MI_SYS_BUG_ON(7060, !pstModDev || pstModDev->u32MagicNumber != __MI_SYS_MAGIC_NUM__);
+    MI_SYS_BUG_ON(7061, s32PassId < 0 || s32PassId >= pstModDev->u32DevPassNum);
+    pstModDev->astDevPass[s32PassId].pfnOnCusFrcChanged = pfnOnCusFrcChanged;
+    return MI_SUCCESS;
 }
 
 MI_S32 MI_SYS_IMPL_SetOutputPortBufExtConf(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_SYS_FrameBufExtraConfig_t *pstBufExtraConf)
@@ -6450,16 +6294,7 @@ MI_S32 MI_SYS_IMPL_EnableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32C
     pstInputPort = _MI_SYS_IMPL_GetInputPortByIdInfo(miSysDrvHandle, u32ChnId, s32PassId, u32PortId);
     pstInputPort->bPortEnable = TRUE;
 
-    pstInputPort->stRtSrcFrmrate.u32Num = 0;
-    pstInputPort->stRtSrcFrmrate.u32Den = 0;
-    pstInputPort->u32BufRcParamDispatch = 0;
-    pstInputPort->u32BufRcParamAlloc = 0;
-    pstInputPort->u32CurFrmCnt = 0;
-    pstInputPort->u64TimeStamp = 0;
-    pstInputPort->u32GetTotalCnt = 0;
-    pstInputPort->u32GetOkCnt = 0;
-    pstInputPort->u32FinishCnt = 0;
-    pstInputPort->u32RewindCnt = 0;
+    MI_SYS_IMPL_ResetInputPortFRC(pstInputPort);
 
     DBG_INFO(7168, "eModuleId:%d, u32DevId:%d, u32ChnId:%d, s32PassId:%d u32PortId:%d pstInputPort[0x%p]\n",
                pstModDev->eModuleId, pstModDev->u32DevId, u32ChnId, s32PassId, u32PortId, pstInputPort);

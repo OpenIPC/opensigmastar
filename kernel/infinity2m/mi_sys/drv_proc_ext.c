@@ -581,6 +581,7 @@ typedef struct MI_SYS_DbgFsCmd_s MI_SYS_DbgFsCmd_t;
 
 static MI_SYS_DbgFsCmd_t _astSysDbgFsCmds[] = {
     { "debug_ring", 2, MI_SYS_IMPL_CMDQ_EnableDebugRing },
+    { "debug_frc", 8, MI_SYS_IMPL_FrameRate_EnableDebugFRC },
     { "show_threads", 1, _MI_SYS_IMPL_Proc_ShowThreads },
 };
 

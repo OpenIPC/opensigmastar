@@ -392,7 +392,7 @@ static MI_S32 _MI_SYS_IMPL_OutputTaskDispatch_Func(MI_SYS_OutputPort_t *pstCurOu
     }
 
     pstBufRef = CAM_OS_CONTAINER_OF(pstBufInfo, MI_SYS_BufRef_t, bufinfo);
-    if (pstBufRef && _MI_SYS_IMPL_RcAcceptBufDispatch(pstNextInputPort))
+    if (pstBufRef && MI_SYS_IMPL_RcAcceptBufDispatch(pstNextInputPort))
     {
         mi_sys_DevPassRTInfo_t *pstRTInfo;
         MI_U64 u64Ack;
@@ -412,7 +412,7 @@ static MI_S32 _MI_SYS_IMPL_OutputTaskDispatch_Func(MI_SYS_OutputPort_t *pstCurOu
 
         pstRTInfo = pstInferenceInfo->pstRTInfo;
         MI_SYS_IMPL_EnqueueBufToInputPort(pstRTInfo, pstBufRef, pstNextInputPort, pstCurOutputPort, FALSE);
-        _MI_SYS_IMPL_CalcInputPortFrameRate(pstNextInputPort);
+        MI_SYS_IMPL_CalcInputPortFrameRate(pstNextInputPort, E_MI_SYS_FRC_OBTAIN);
     }
 
     return MI_SUCCESS;
@@ -700,7 +700,8 @@ static MI_S32 _MI_SYS_IMPL_SWDMAPinonBind_ProcFunc(MI_SYS_OutputPort_t *pstCurOu
         CamOsTsemUp(&pstDevPass->input_workingqueue_semlock);
     }
 
-    _MI_SYS_IMPL_StepRcBufDispatch(psNextInputPort);
+    MI_SYS_IMPL_CalcInputPortFrameRate(psNextInputPort, E_MI_SYS_FRC_APPLY);
+    MI_SYS_IMPL_StepRcBufDispatch(psNextInputPort);
     return MI_SUCCESS;
 }
 

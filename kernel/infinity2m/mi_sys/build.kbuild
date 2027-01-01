@@ -7,6 +7,7 @@ I2M_SYS_OBJS := $(addprefix infinity2m/mi_sys/, \
 	mi_sys_buf_mgr.o \
 	mi_sys_chunk_impl.o \
 	mi_sys_cmdq.o \
+	mi_sys_frc_impl.o \
 	mi_sys_impl.o \
 	mi_sys_inferenceGraph.o \
 	mi_sys_internal.o \

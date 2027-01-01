@@ -220,6 +220,14 @@ struct mi_sys_BindChnPort_s
 
 typedef struct mi_sys_BindChnPort_s mi_sys_BindChnPort_t;
 
+typedef struct mi_sys_FrameRate_s
+{
+    MI_U32 u32Num;
+    MI_U32 u32Den;
+} mi_sys_FrameRate_t;
+
+typedef MI_S32 (*mi_sys_OnCusFrcChanged)(MI_SYS_DRV_HANDLE, mi_sys_BindChnPort_t *pstChnPort, mi_sys_FrameRate_t *pstSrc, mi_sys_FrameRate_t *pstDst);
+
 struct mi_sys_DevPassOpsInfo_s
 {
     mi_sys_TaskPrepareRes_e (*OnPreProcessInputTask)(struct MHAL_CMDQ_CmdqInterface_s *, mi_sys_ChnInputTaskInfo_t *, mi_sys_ChnTaskOutBufConfig_t *, void *);
@@ -319,6 +327,13 @@ MI_S32 mi_sys_MMA_Free(MI_PHY phyAddr);
 
 /* gives the kernel the pages of a boot-reserved mmap area, once */
 MI_S32 mi_sys_FreeMMAPReservedArea(MI_U8 *pMMAPReserverAreaName);
+
+/* The next output buffer comes even if the frame rate of the bind would leave this picture out. Once, last pass. */
+MI_S32 mi_sys_SetOutputPortBufForceAlloc(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_U32 u32PortId, MI_BOOL bForceAlloc);
+
+/* Called at every bind to an input port of the pass with the rates the user gave, under a lock of the bind: do not call mi_sys there.
+   With it a source rate of -1 is left to the driver: it gets every picture. NULL: none. */
+MI_S32 mi_sys_SetCusFrcChangedCallback(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_S32 s32PassId, mi_sys_OnCusFrcChanged pfnOnCusFrcChanged);
 
 /* As the plain calls, and wait until the driver has given back every buffer of the port. s32TimeOutMs < 0: 100 ms.
    E_MI_ERR_BUSY: it still has some, and the port is open again. */

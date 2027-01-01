@@ -36,13 +36,7 @@ struct proc_dir_entry;
 #define __MI_SYS_BUF_REF_MAGIC_NUM__ 0x42554652
 #define __MI_SYS_INPUTPORT_MAGIC_NUM__ 0x4d5f494e
 
-struct MI_FrameRate_s
-{
-    MI_U32 u32Num;
-    MI_U32 u32Den;
-};
-
-typedef struct MI_FrameRate_s MI_FrameRate_t;
+#include "mi_sys_frc_impl.h"
 
 struct MI_SYS_InputPort_s
 {
@@ -50,13 +44,13 @@ struct MI_SYS_InputPort_s
     MI_BOOL bPortEnable;
     MI_U32 u32PortId;
     MI_U64 u64SidebandMsg;
-    MI_FrameRate_t stSrcFrmrate;
-    MI_FrameRate_t stDstFrmrate;
-    MI_FrameRate_t stRtSrcFrmrate;
+    mi_sys_FrameRate_t stSrcFrmrate;
+    mi_sys_FrameRate_t stDstFrmrate;
+    MI_FrameRateClac_t stRtFRC[E_MI_SYS_FRC_MAX];
     MI_U32 u32BufRcParamDispatch;
     MI_U32 u32BufRcParamAlloc;
-    MI_U32 u32CurFrmCnt;
-    MI_U64 u64TimeStamp;
+    MI_U64 u64LastGivenNs; /* with MI_SYS_FRC_BY_CLOCK */
+    MI_U32 u32SurplusMs;
     MI_U32 u32GetTotalCnt;
     MI_U32 u32GetOkCnt;
     MI_U32 u32FinishCnt;
@@ -109,9 +103,7 @@ struct MI_SYS_OutputPort_s
     MI_BOOL bUserFIFOBlockMode;
     CamOsAtomic_t usrLockedBufCnt;
     CamOsAtomic_t totalOutputPortInUsedBuf;
-    MI_FrameRate_t stRtDstFrmrate;
-    MI_U32 u32CurFrmCnt;
-    MI_U64 u64TimeStamp;
+    MI_FrameRateClac_t stRtFRC[E_MI_SYS_FRC_MAX];
     MI_U32 u32GetTotalCnt;
     MI_U32 u32GetOkCnt;
     MI_U32 u32FinishCnt;
@@ -136,6 +128,7 @@ struct MI_SYS_OutputPort_s
     CamOsTsem_t stPortStateSemlock; /* bPortEnable against the count of a new buffer */
     CamOsAtomic_t pipeBufCnt;       /* buffers that the driver has not finished yet */
     wait_queue_head_t stBufClearWait;
+    MI_BOOL bForceAlloc;
 };
 
 typedef struct MI_SYS_OutputPort_s MI_SYS_OutputPort_t;
@@ -248,6 +241,7 @@ struct MI_SYS_DevPass_s
     struct MI_SYS_ModDev_s *pstModDev;
     MI_S32 s32PassId;
     mi_sys_DevPassOpsInfo_t stPassOpsInfo;
+    mi_sys_OnCusFrcChanged pfnOnCusFrcChanged;
     MI_U32 u32InputPortNum;
     MI_U32 u32OutputPortNum;
     CamOsThread main_worker_thread_handle;
@@ -480,6 +474,10 @@ MI_S32 MI_SYS_IMPL_EnableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32C
 
 MI_S32 MI_SYS_IMPL_DisableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId);
 
+MI_S32 MI_SYS_IMPL_SetOutputPortBufForceAlloc(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_U32 u32PortId, MI_BOOL bForceAlloc);
+
+MI_S32 MI_SYS_IMPL_SetCusFrcChangedCallback(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_S32 s32PassId, mi_sys_OnCusFrcChanged pfnOnCusFrcChanged);
+
 MI_S32 MI_SYS_IMPL_BlockingDisableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_S32 s32TimeOutMs);
 
 MI_S32 MI_SYS_IMPL_BlockingDisableOutputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_S32 s32TimeOutMs);
@@ -549,12 +547,6 @@ MI_S32 MI_SYS_IMPL_BufFillPa(MI_SYS_FrameData_t *pstBuf, MI_U32 u32Val, MI_SYS_W
 MI_S32 MI_SYS_IMPL_BufBlitPa(MI_SYS_FrameData_t *pstDstBuf, MI_SYS_WindowRect_t *pstDstRect, MI_SYS_FrameData_t *pstSrcBuf, MI_SYS_WindowRect_t *pstSrcRect);
 
 MI_S32 MI_SYS_IMPL_Read_Uuid(MI_U64 *u64Uuid);
-
-int _MI_SYS_IMPL_RcAcceptBufDispatch(MI_SYS_InputPort_t *pstCurInputPort);
-
-void _MI_SYS_IMPL_StepRcBufDispatch(MI_SYS_InputPort_t *pstCurInputPort);
-
-void _MI_SYS_IMPL_CalcInputPortFrameRate(MI_SYS_InputPort_t *pstCurInputPort);
 
 MI_S32 MI_SYS_IMPL_EnqueueBufToInputPort(mi_sys_DevPassRTInfo_t *pstRTInfo, MI_SYS_BufRef_t *pstBufRef, MI_SYS_InputPort_t *pstCurInputPort, MI_SYS_OutputPort_t *pstPearOutputPort, MI_BOOL bFromUsrInject);
 
