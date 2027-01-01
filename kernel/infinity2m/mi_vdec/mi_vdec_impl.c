@@ -2555,6 +2555,11 @@ static MI_BOOL _MI_VDEC_PrepareSkip(MI_VDEC_ChnRes_t *pstChnRes)
         pstChnRes->stVpuChnInfo.hw_rdPtr = curWrPtr;
         pstChnRes->stVpuChnInfo.hw_wrPtr = curWrPtr;
         pstChnRes->stVpuChnInfo.doFlush = FALSE;
+        /* the header that was asked for is gone with the rest: ask again with the next stream */
+        if (pstChnRes->stVpuChnInfo.eDecState == DEC_STATE_WAIT_INIT_SEQ_DONE) {
+            _MI_VDEC_ClearInst(&pstDevRes->done_inst, pstChnRes);
+            pstChnRes->stVpuChnInfo.eDecState = DEC_STATE_INIT_SEQ;
+        }
         return success;
     }
 
