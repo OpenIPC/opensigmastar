@@ -488,6 +488,8 @@ int vdi_allocate_common_memory(unsigned long core_idx)
         vdi->pvip->vpu_common_buffer.base = vdb.base;
         vdi->pvip->vpu_common_buffer.virt_addr = vdb.virt_addr;
 
+        osal_memset((void *)vdb.virt_addr, 0x00, vdb.size);
+        mi_sys_VFlushInvCache((void *)vdb.virt_addr, vdb.size);
         osal_memcpy(&vdi->vpu_common_memory, &vdi->pvip->vpu_common_buffer, sizeof(vpu_buffer_t));
     }
     else

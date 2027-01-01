@@ -447,6 +447,8 @@ RetCode Wave5VpuBuildUpDecParam(CodecInst* instance, DecOpenParam* param)
     pDecInfo->vbTemp.phys_addr = vb.phys_addr + WAVE5_TEMPBUF_OFFSET;
     pDecInfo->vbTemp.size      = WAVE5_TEMPBUF_SIZE;
 
+    vdi_clear_memory(instance->coreIdx, pDecInfo->vbWork.phys_addr, pDecInfo->vbWork.size, 0, 0);
+
     VpuWriteReg(instance->coreIdx, W5_ADDR_WORK_BASE, pDecInfo->vbWork.phys_addr);
     VpuWriteReg(instance->coreIdx, W5_WORK_SIZE,      pDecInfo->vbWork.size);
 
@@ -513,6 +515,7 @@ RetCode Wave5VpuDecInitSeq(CodecInst* instance)
     if (pDecInfo->streamEndflag == 1)
         bsOption = 3;
 
+    VpuWriteReg(instance->coreIdx, W5_SFB_INPLACE_OPTION, pDecInfo->openParam.inPlaceBufferMode);
     VpuWriteReg(instance->coreIdx, W5_BS_RD_PTR, pDecInfo->streamRdPtr);
     VpuWriteReg(instance->coreIdx, W5_BS_WR_PTR, pDecInfo->streamWrPtr);
 
