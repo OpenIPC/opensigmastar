@@ -6827,6 +6827,18 @@ MI_S32 MI_SYS_IMPL_BufFillPa(MI_SYS_FrameData_t *pstBuf, MI_U32 u32Val, MI_SYS_W
     return MI_SUCCESS;
 }
 
+/* bits of one pixel, 0: no bayer format that can be copied */
+static MI_U32 _MI_SYS_IMPL_GetBayerBits(MI_SYS_PixelFormat_e ePixelFormat)
+{
+    static const MI_U8 au8Bits[E_MI_SYS_DATA_PRECISION_MAX] = {8, 10, 12, 14, 16};
+    MI_U32 u32Idx = ePixelFormat - E_MI_SYS_PIXEL_FRAME_RGB_BAYER_BASE;
+
+    if (u32Idx >= E_MI_SYS_DATA_PRECISION_MAX * E_MI_SYS_PIXEL_BAYERID_MAX
+        || u32Idx % E_MI_SYS_PIXEL_BAYERID_MAX > E_MI_SYS_PIXEL_BAYERID_GB)
+        return 0;
+    return au8Bits[u32Idx / E_MI_SYS_PIXEL_BAYERID_MAX];
+}
+
 MI_S32 MI_SYS_IMPL_BufBlitPa(MI_SYS_FrameData_t *pstDstBuf, MI_SYS_WindowRect_t *pstDstRect, MI_SYS_FrameData_t *pstSrcBuf, MI_SYS_WindowRect_t *pstSrcRect)
 {
     MSYS_DMA_BLIT stBlitConfig;
@@ -6837,6 +6849,10 @@ MI_S32 MI_SYS_IMPL_BufBlitPa(MI_SYS_FrameData_t *pstDstBuf, MI_SYS_WindowRect_t 
     MI_U32 u32DstWidthOffsetBytes[3];
     MI_U32 u32SrcWidthDataBytes[3];
     MI_U32 u32SrcWidthOffsetBytes[3];
+    MI_U32 u32Height[3];
+    MI_U32 u32SrcY[3];
+    MI_U32 u32DstY[3];
+    MI_U32 u32BayerBits;
     MI_U16 u16SrcWGap = 0;
     MI_U16 u16SrcHGap = 0;
     MI_U16 u16DstWGap = 0;
@@ -6856,7 +6872,43 @@ MI_S32 MI_SYS_IMPL_BufBlitPa(MI_SYS_FrameData_t *pstDstBuf, MI_SYS_WindowRect_t 
     u16SrcWGap = pstSrcBuf->u16Width - pstSrcRect->u16X;
     u16SrcHGap = pstSrcBuf->u16Height - pstSrcRect->u16Y;
 
-    switch (pstDstBuf->ePixelFormat) {
+    u32Height[0] = min(min(u16DstHGap, pstDstRect->u16Height), min(u16SrcHGap, pstSrcRect->u16Height));
+    u32SrcY[0] = pstSrcRect->u16Y;
+    u32DstY[0] = pstDstRect->u16Y;
+
+    u32BayerBits = _MI_SYS_IMPL_GetBayerBits(pstDstBuf->ePixelFormat);
+    if (u32BayerBits)
+    {
+        if (pstSrcBuf->eCompressMode != E_MI_SYS_COMPRESS_MODE_NONE)
+        {
+            DBG_ERR(7930, "Not support compressed bayer data!\n");
+            return MI_ERR_SYS_ILLEGAL_PARAM;
+        }
+        /* four pixels always fill whole bytes */
+        u32DstWidthDataBytes[0] = (min(u16DstWGap, pstDstRect->u16Width) & ~3) * u32BayerBits / 8;
+        u32DstWidthOffsetBytes[0] = (pstDstRect->u16X & ~3) * u32BayerBits / 8;
+        u32SrcWidthDataBytes[0] = (min(u16SrcWGap, pstSrcRect->u16Width) & ~3) * u32BayerBits / 8;
+        u32SrcWidthOffsetBytes[0] = (pstSrcRect->u16X & ~3) * u32BayerBits / 8;
+        u8UsedBufCnt = 1;
+    }
+    else switch (pstDstBuf->ePixelFormat) {
+    case E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_422:
+    case E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_420:
+        u32DstWidthDataBytes[0] = u32DstWidthDataBytes[1] = min(u16DstWGap, pstDstRect->u16Width);
+        u32DstWidthOffsetBytes[0] = u32DstWidthOffsetBytes[1] = pstDstRect->u16X;
+        u32SrcWidthDataBytes[0] = u32SrcWidthDataBytes[1] = min(u16SrcWGap, pstSrcRect->u16Width);
+        u32SrcWidthOffsetBytes[0] = u32SrcWidthOffsetBytes[1] = pstSrcRect->u16X;
+        u32Height[1] = u32Height[0];
+        u32SrcY[1] = u32SrcY[0];
+        u32DstY[1] = u32DstY[0];
+        if (pstDstBuf->ePixelFormat == E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_420)
+        {
+            u32Height[1] /= 2;
+            u32SrcY[1] /= 2;
+            u32DstY[1] /= 2;
+        }
+        u8UsedBufCnt = 2;
+        break;
     case E_MI_SYS_PIXEL_FRAME_RGB888:
     case E_MI_SYS_PIXEL_FRAME_BGR888:
         u32DstWidthDataBytes[0] = min(u16DstWGap, pstDstRect->u16Width) * 3;
@@ -6918,13 +6970,13 @@ MI_S32 MI_SYS_IMPL_BufBlitPa(MI_SYS_FrameData_t *pstDstBuf, MI_SYS_WindowRect_t 
             return MI_ERR_SYS_ILLEGAL_PARAM;
         }
 
-        stBlitConfig.phyaddr_src = pstSrcBuf->phyAddr[i] + u32SrcWidthOffsetBytes[i] + pstSrcBuf->u32Stride[i] * pstSrcRect->u16Y;
-        stBlitConfig.phyaddr_dst = pstDstBuf->phyAddr[i] + u32DstWidthOffsetBytes[i] + pstDstBuf->u32Stride[i] * pstDstRect->u16Y;
+        stBlitConfig.phyaddr_src = pstSrcBuf->phyAddr[i] + u32SrcWidthOffsetBytes[i] + pstSrcBuf->u32Stride[i] * u32SrcY[i];
+        stBlitConfig.phyaddr_dst = pstDstBuf->phyAddr[i] + u32DstWidthOffsetBytes[i] + pstDstBuf->u32Stride[i] * u32DstY[i];
         stBlitConfig.lineofst_src = pstSrcBuf->u32Stride[i];
         stBlitConfig.lineofst_dst = pstDstBuf->u32Stride[i];
         stBlitConfig.width_src = stBlitConfig.width_dst =
             min(u32DstWidthDataBytes[i], u32SrcWidthDataBytes[i]);
-        stBlitConfig.length = stBlitConfig.width_src * min(u16DstHGap, u16SrcHGap);
+        stBlitConfig.length = stBlitConfig.width_src * u32Height[i];
         DBG_INFO(7873, "Src bytes %d src offset %d dst bytes %d dst offset %d\n", u32SrcWidthDataBytes[i],
                    u32SrcWidthOffsetBytes[i], u32DstWidthDataBytes[i], u32DstWidthOffsetBytes[i]);
         DBG_INFO(7876, "phy src %llx phy dst %llx lineoffset_src %d lineoffsetdst %d wid_src %d wid_dst %d size %d\n",
