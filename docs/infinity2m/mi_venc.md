@@ -129,7 +129,7 @@ The module of 2022 is not simply a later one. It is built from an older branch, 
 | `MI_VENC_SetSmartDetInfo`, ioctl 80 | 2020-12 | the same number and structure. The JPEG encoder accepts it without effect. For a channel that was not created SigmaStar's oopses, ours says "does not exist" |
 | `MI_VENC_ApplyCustomMap`, `MI_VENC_SetRoiCfg` on an encoder with nothing to do | 2020-12 | no wait of up to 100 ms for a picture that is not there. H.264 and H.265 only, so not reachable on this chip |
 | `MI_VENC_ResetChn` | 2022 | only returned "not supported". Now it drops the encoded pictures nobody has read. A started channel gives 0xa002201f, as there. Ours also refuses while a program still holds a picture ("busy"), and covers the second ring |
-| `MI_VENC_InitDev`, `MI_VENC_DeInitDev`, ioctls 83 and 84 | 2022 | optional, old programs need neither. The first works once and the largest picture size is ignored, as there; creating a channel counts as well. The second ends every channel. Ours ends the state with the program that made it, leaves the device registered and reports errors |
+| `MI_VENC_InitDev`, `MI_VENC_DeInitDev`, ioctls 83 and 84 | 2022 | optional, old programs need neither. The first works once and the largest picture size is ignored, as there; creating a channel counts as well. The second ends every channel of the program. SigmaStar's, there and in the later SDKs, also ends those of all other programs; ours refuses with "not permitted" while another program (another process, not just another file handle) made the device or has a channel. Ours ends the state with the program that made it, leaves the device registered and reports errors |
 | parameters `VENC_support_HWRING`, `VENC_support_JPEIMI` | 2022 | second names of `support_hw_ring` and `support_jpe_imi`, same defaults |
 | clean padding for JPEG | 2022 | a picture whose size is no multiple of 16 was encoded with old memory behind its edge, which coloured the last visible rows. `mi_sys` had to learn to keep the request. Nothing is cleared for sizes without padding or for other consumers |
 
@@ -155,5 +155,6 @@ program with the library of 2022 linked in therefore does not get these two call
 
 Checked: the taken functions against SigmaStar's machine code; all others are the same machine code
 as before with GCC 8.2.1, apart from addresses; in QEMU every new call with good and bad arguments,
-with running channels, a held picture, a killed program and calls from several threads; the padding by
+with running channels, a held picture, a killed program, calls from several
+threads, and `MI_VENC_DeInitDev` with two programs; the padding by
 every byte, four sizes, bound, unbound and bound to another consumer. Not checked: real hardware.

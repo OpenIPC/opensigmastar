@@ -1134,18 +1134,47 @@ static MI_S32 MI_VENC_IOCTL_InitDev(MI_DEVICE_Context_t *env, void *ptr)
     return MI_SUCCESS;
 }
 
+static MI_BOOL mi_venc_same_program(const MI_COMMON_Client_t *pstA, const MI_COMMON_Client_t *pstB)
+{
+    return pstA == pstB || pstA->pid == pstB->pid;
+}
+
 static MI_S32 MI_VENC_IOCTL_DeInitDev(MI_DEVICE_Context_t *env, void *ptr)
 {
+    MI_BOOL bOwner = FALSE;
     MI_VENC_CHN VeChn;
 
     AUTO_LOCK(env, mutex);
-    if (!pstInitClient)
+    if (pstInitClient)
     {
-        return MI_ERR_VENC_NOT_PERM;
+        if (!mi_venc_same_program(pstInitClient, env->pstClient))
+        {
+            return MI_ERR_VENC_NOT_PERM;
+        }
+        bOwner = TRUE;
     }
     for (VeChn = 0; VeChn < VENC_MAX_CHN_NUM; VeChn++)
     {
-        if (apstChnOwner[VeChn])
+        if (!apstChnOwner[VeChn] || apstChnOwner[VeChn] == &stGone)
+        {
+            continue;
+        }
+        if (!mi_venc_same_program(apstChnOwner[VeChn], env->pstClient))
+        {
+            return MI_ERR_VENC_NOT_PERM;
+        }
+        bOwner = TRUE;
+    }
+    /* the program that called InitDev may be gone, then a channel of one's own is enough */
+    if (!bOwner)
+    {
+        return MI_ERR_VENC_NOT_PERM;
+    }
+
+    pstInitClient = env->pstClient;
+    for (VeChn = 0; VeChn < VENC_MAX_CHN_NUM; VeChn++)
+    {
+        if (apstChnOwner[VeChn] && apstChnOwner[VeChn] != &stGone)
         {
             MI_VENC_IMPL_AbandonChn(VeChn);
             apstChnOwner[VeChn] = &stGone;
@@ -1155,7 +1184,11 @@ static MI_S32 MI_VENC_IOCTL_DeInitDev(MI_DEVICE_Context_t *env, void *ptr)
     {
         return MI_ERR_VENC_BUSY;
     }
-    pstInitClient = NULL;
+    /* the mutex was released meanwhile */
+    if (pstInitClient == env->pstClient)
+    {
+        pstInitClient = NULL;
+    }
     return MI_SUCCESS;
 }
 

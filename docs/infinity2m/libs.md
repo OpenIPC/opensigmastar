@@ -62,7 +62,7 @@ the fixes do not touch are still the same:
 | `libmi_gfx` | 9 of 9 | |
 | `libmi_panel` | 58 of 61 | a jump label, a line number in a message, one function of the compiler |
 | `libmi_vdec` | 26 of 26 | |
-| `libmi_venc` | 78 of 78 | |
+| `libmi_venc` | 78 of 78 | and three calls of newer versions, see [mi_venc.md](mi_venc.md) |
 | `libmi_ipu` | 52 of 56 | the four functions that nothing calls are left out |
 | `libmi_sed` | 29 of 29 | |
 | `libmi_wlan` | 86 of 86 | |
