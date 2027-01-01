@@ -155,6 +155,10 @@ char *default_config_path_file = "/config/fbdev.ini";
 module_param(default_config_path_file, charp, 0644);
 MODULE_PARM_DESC(default_config_path, "set config file path");
 
+char *default_reserved_mem_name = "fb";
+module_param(default_reserved_mem_name, charp, 0644);
+MODULE_PARM_DESC(default_reserved_mem_name, "Set the reserved memory name.");
+
 static const char *hwlayer_section_name = "FB_DEVICE";
 static HwLayerInfo_t *fbHwlayerInfos = NULL;
 static HwCursorInfo_t *fbHwCursorInfo = NULL;
@@ -167,6 +171,7 @@ static MS_U32 hwlayer_layerIdx[FB_MAX_GOP_COUNT];
 
 static DEFINE_MUTEX(s_cursor_proc_mutex_lock);
 static MI_SYS_DRV_HANDLE gFbdevHdl;
+static MS_BOOL gbReservedMemFreed;
 
 static inline const char *outputColorSpace2String(DRV_FB_OutputColorSpace_e eOutputColSpace)
 {
@@ -707,6 +712,24 @@ static int sstar_fb_blank(int blank, struct fb_info *info)
     return 0;
 }
 
+/* The boot loader's picture lies in memory that the kernel does not use. Once a
+ * picture of ours is on the screen, the kernel gets it.
+ */
+static void _fb_free_reserved_mem(void)
+{
+    typeof(mi_sys_FreeMMAPReservedArea) *pfnFree;
+
+    if (gbReservedMemFreed)
+        return;
+    gbReservedMemFreed = TRUE;
+    pfnFree = symbol_get(mi_sys_FreeMMAPReservedArea); /* not in mi_sys of March 2020 */
+    if (!pfnFree)
+        return;
+    if (default_reserved_mem_name && *default_reserved_mem_name)
+        pfnFree((MI_U8 *)default_reserved_mem_name);
+    symbol_put(mi_sys_FreeMMAPReservedArea);
+}
+
 static int sstar_fb_pan_display(struct fb_var_screeninfo *var, struct fb_info *pinfo)
 {
     HwLayerInfo_t *par = (HwLayerInfo_t *)pinfo->par;
@@ -747,6 +770,7 @@ static int sstar_fb_pan_display(struct fb_var_screeninfo *var, struct fb_info *p
     par->stStretchWinInfo.u16SrcHeight = pinfo->var.yres;
     memcpy(&par->stGwinInfo, &gwinInfo, sizeof(DRV_FB_GwinInfo_t));
     sstar_FB_EndTransaction(u8GopId);
+    _fb_free_reserved_mem();
     return 0;
 }
 
