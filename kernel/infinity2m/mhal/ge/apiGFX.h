@@ -53,6 +53,8 @@ typedef enum
     CK_OP_NOT_EQUAL = 1,
     AK_OP_EQUAL = 2,
     AK_OP_NOT_EQUAL = 3,
+    ACK_OP_EQUAL = 4,
+    ACK_OP_NOT_EQUAL = 5,
 } GFX_ColorKeyMode;
 
 typedef enum

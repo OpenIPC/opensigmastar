@@ -132,6 +132,8 @@ typedef enum
     E_GE_CK_NE = 1,
     E_GE_ALPHA_EQ = 2,
     E_GE_ALPHA_NE = 3,
+    E_GE_CAK_EQ = 4,
+    E_GE_CAK_NE = 5,
 } GE_CKOp;
 
 typedef enum

@@ -578,6 +578,12 @@ static MS_U32 MApi_GFX_MapCKOP(MS_U32 gfxCKOP, MS_U32 *geCKOP)
         case AK_OP_NOT_EQUAL:
             *geCKOP = E_GE_ALPHA_NE;
             break;
+        case ACK_OP_EQUAL:
+            *geCKOP = E_GE_CAK_EQ;
+            break;
+        case ACK_OP_NOT_EQUAL:
+            *geCKOP = E_GE_CAK_NE;
+            break;
         default:
             return GFX_INVALID_PARAMETERS;
     }

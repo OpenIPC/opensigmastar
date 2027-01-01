@@ -1045,6 +1045,14 @@ GE_Result MDrv_GE_SetSrcColorKey(GE_Context *pGECtx, MS_BOOL enable, GE_CKOp eCK
             u16en = GE_EN_ASCK;
             u16op |= 0x0004;
             break;
+        case E_GE_CAK_EQ:
+            u16en = GE_EN_SCK | GE_EN_ASCK;
+            u16op &= ~(0x0001 | 0x0004);
+            break;
+        case E_GE_CAK_NE:
+            u16en = GE_EN_SCK | GE_EN_ASCK;
+            u16op |= (0x0001 | 0x0004);
+            break;
         default:
             break;
     }
@@ -1062,7 +1070,7 @@ GE_Result MDrv_GE_SetSrcColorKey(GE_Context *pGECtx, MS_BOOL enable, GE_CKOp eCK
     }
     else
     {
-        GE_WriteReg(&pGECtxLocal->halLocalCtx, REG_GE_EN, GE_ReadReg(&pGECtxLocal->halLocalCtx, REG_GE_EN) & ~u16en);
+        GE_WriteReg(&pGECtxLocal->halLocalCtx, REG_GE_EN, GE_ReadReg(&pGECtxLocal->halLocalCtx, REG_GE_EN) & ~(GE_EN_SCK | GE_EN_ASCK));
     }
 
     return E_GE_OK;
@@ -1092,6 +1100,14 @@ GE_Result MDrv_GE_SetDstColorKey(GE_Context *pGECtx, MS_BOOL enable, GE_CKOp eCK
             u16en = GE_EN_ADCK;
             u16op |= 0x0008;
             break;
+        case E_GE_CAK_EQ:
+            u16en = GE_EN_DCK | GE_EN_ADCK;
+            u16op |= (0x0002 | 0x0008);
+            break;
+        case E_GE_CAK_NE:
+            u16en = GE_EN_DCK | GE_EN_ADCK;
+            u16op &= ~(0x0002 | 0x0008);
+            break;
         default:
             break;
     }
@@ -1109,7 +1125,7 @@ GE_Result MDrv_GE_SetDstColorKey(GE_Context *pGECtx, MS_BOOL enable, GE_CKOp eCK
     }
     else
     {
-        GE_WriteReg(&pGECtxLocal->halLocalCtx, REG_GE_EN, GE_ReadReg(&pGECtxLocal->halLocalCtx, REG_GE_EN) & ~u16en);
+        GE_WriteReg(&pGECtxLocal->halLocalCtx, REG_GE_EN, GE_ReadReg(&pGECtxLocal->halLocalCtx, REG_GE_EN) & ~(GE_EN_DCK | GE_EN_ADCK));
     }
 
     return E_GE_OK;
