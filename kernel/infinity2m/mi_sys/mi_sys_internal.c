@@ -79,6 +79,12 @@ MI_S32 mi_sys_MMA_Free(MI_PHY phyAddr)
 }
 EXPORT_SYMBOL(mi_sys_MMA_Free);
 
+MI_S32 mi_sys_FreeMMAPReservedArea(MI_U8 *pMMAPReserverAreaName)
+{
+    return MI_SYS_IMPL_FreeMMAPReservedArea(pMMAPReserverAreaName);
+}
+EXPORT_SYMBOL(mi_sys_FreeMMAPReservedArea);
+
 MI_SYS_BufInfo_t *mi_sys_InnerAllocBufFromVbPool(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_U32 u32blkSize, MI_PHY *phyAddr)
 {
     return MI_SYS_IMPL_InnerAllocBufFromVbPool(miSysDrvHandle, u32ChnId, u32blkSize, phyAddr);

@@ -317,6 +317,9 @@ MI_S32 mi_sys_MMA_Alloc(MI_U8 *u8MMAHeapName, MI_U8 *bufName, MI_U32 u32blkSize,
 
 MI_S32 mi_sys_MMA_Free(MI_PHY phyAddr);
 
+/* gives the kernel the pages of a boot-reserved mmap area, once */
+MI_S32 mi_sys_FreeMMAPReservedArea(MI_U8 *pMMAPReserverAreaName);
+
 void *mi_sys_Vmap(MI_PHY u64PhyAddr, MI_U32 u32Size, MI_BOOL bCache);
 
 void mi_sys_UnVmap(void *pVirtAddr);

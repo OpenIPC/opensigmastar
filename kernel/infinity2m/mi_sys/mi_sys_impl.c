@@ -98,6 +98,8 @@ extern MI_BOOL g_mmu_mma_enable;
 MI_S32 MI_SYSCFG_ExitCmdqMmapInfo(void);
 extern struct MMA_BootArgs_Config mma_config[MAX_MMA_AREAS];
 extern int mstar_driver_boot_mma_buffer_num;
+extern struct MMA_BootArgs_Config mmap_reserved_config[];
+extern int mstar_driver_boot_mmap_reserved_buffer_num;
 void _MI_SYS_IMPL_Proc_Sys_Debug_Register(void);
 void _MI_SYS_IMPL_Proc_Sys_Debug_UnRegister(void);
 extern int MI_SYS_Is_InsmodModule(const char *name) __attribute__((weak));
@@ -5886,6 +5888,38 @@ MI_S32 MI_SYS_IMPL_GetChnBufInfo(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32Chn
     }
 
     return MI_SUCCESS;
+}
+
+/* Kernels without boot-reserved mmap areas do not have the table, so it is looked up. */
+MI_S32 MI_SYS_IMPL_FreeMMAPReservedArea(MI_U8 *pMMAPReserverAreaName)
+{
+    struct MMA_BootArgs_Config *pstConfig;
+    int *ps32Num;
+    MI_S32 s32Ret = MI_ERR_SYS_UNEXIST;
+    int i;
+
+    if (!pMMAPReserverAreaName)
+        return MI_ERR_SYS_NULL_PTR;
+
+    ps32Num = symbol_get(mstar_driver_boot_mmap_reserved_buffer_num);
+    pstConfig = symbol_get(mmap_reserved_config);
+    for (i = 0; ps32Num && pstConfig && i < *ps32Num; i++)
+    {
+        phys_addr_t start;
+
+        if (strcmp(pstConfig[i].name, (char *)pMMAPReserverAreaName))
+            continue;
+        start = xchg(&pstConfig[i].reserved_start, 0);
+        if (start)
+            free_reserved_area(__va(start), __va(start + pstConfig[i].size), 0, (char *)pMMAPReserverAreaName);
+        s32Ret = MI_SUCCESS;
+        break;
+    }
+    if (pstConfig)
+        symbol_put(mmap_reserved_config);
+    if (ps32Num)
+        symbol_put(mstar_driver_boot_mmap_reserved_buffer_num);
+    return s32Ret;
 }
 
 MI_S32 MI_SYS_IMPL_MmaAlloc(MI_U8 *u8MMAHeapName, MI_U8 *u8BufName, MI_U32 u32blkSize, MI_PHY *phyAddr)
