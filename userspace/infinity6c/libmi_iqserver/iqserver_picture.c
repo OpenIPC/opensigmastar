@@ -605,9 +605,9 @@ static MI_S32 MI_IQSERVER_GetSensorRawData_ByWDMA(MI_U32 u32IspDev, MI_U32 u32Is
         if (pHdrVirAddr == NULL)
         {
             IQSERVER_ERR("Error! Allocate buffer Error!!!\n");
+            MI_IQSERVER_FreeDmaBuffer(miuAddr, pVirAddr, u32BufferSize);
             return MI_ERR_IQSERVER_NOMEM;
         }
-
 #endif
         thdr_raw_image.u32enable = 1;
         thdr_raw_image.u32image_width = timage_resolution.u32image_width;
@@ -2049,9 +2049,9 @@ static MI_S32 MI_IQSERVER_GetSensorRawStreamByWDMA(MI_U32 u32SensorPad, MI_U32 u
             if (pHdrVirAddr == NULL)
             {
                 IQSERVER_ERR("Error! Allocate buffer Error!!!\n");
+                MI_IQSERVER_FreeDmaBuffer(miuAddr, pVirAddr, u32BufferSize);
                 return MI_ERR_IQSERVER_NOMEM;
             }
-
 #endif
             thdr_raw_image.u32enable = 1;
             thdr_raw_image.u32image_width = timage_resolution.u32image_width;
