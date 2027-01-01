@@ -232,6 +232,17 @@ static MI_BOOL _MI_VDEC_IMPL_IsUnread(VPU_ChnInfo_t *pstChnInfo, MI_VDEC_PtsInfo
     return pstPtsInfo->phyStartAddr < pstChnInfo->beg_wrPtr;
 }
 
+static MI_U32 _MI_VDEC_IMPL_GetLeftStreamFrames(MI_VDEC_ChnRes_t *pstChnRes)
+{
+    MI_VDEC_PtsInfoNode_t *pstNode = NULL;
+    MI_U32 u32Num = 0;
+
+    CAM_OS_LIST_FOR_EACH_ENTRY(pstNode, &pstChnRes->stPtsList, stPtsList)
+        u32Num += _MI_VDEC_IMPL_IsUnread(&pstChnRes->stVpuChnInfo, &pstNode->stPtsInfo);
+
+    return u32Num;
+}
+
 static void _MI_VDEC_IMPL_GetPtsFromQueueHead(MI_VDEC_ChnRes_t *pstChnRes, MI_U64 *pu64Pts, PhysicalAddress phyStartAddr, PhysicalAddress phyEndAddr)
 {
     MI_VDEC_PtsInfoNode_t *pstNode = NULL;
@@ -1224,6 +1235,7 @@ static void _MI_VDEC_IMPL_CloseDecoderInternal(MI_VDEC_DevRes_t *pstDevRes, MI_V
         return;
     pstChnRes->bInternalForceClose = TRUE;
     pstChnRes->bStart = FALSE;
+    pstChnRes->stChnStatus.eErrCode = E_MI_VDEC_ERR_CODE_OUT_OF_MEMORY;
     DBG_ERR(2671, "chn%u oocur err due to shortage of memory, please stop/close this channel!\n", pstChnRes->u32ChnId);
 }
 
@@ -1826,6 +1838,7 @@ RETRY_PUSH:
 
     _MI_VDEC_IMPL_UpdateBitStreamBuffer(pstChnRes);
     _MI_VDEC_IMPL_AddPtsToQueueTail(pstChnRes, pstBufConf->u64TargetPts, phyStartAddr, phyEndAddr);
+    pstChnRes->stChnStatus.u32RecvStreamFrames++;
     _stVdecDbgInfo.stChnProcInfo[VdecChn].stInputInfo.u32SendCnt++;
     _stVdecDbgInfo.stChnProcInfo[VdecChn].stInputInfo.u64SendStrmSize += pstBufConf->u32BufSize;
 
@@ -4142,6 +4155,7 @@ static MI_S32 _MI_VDEC_IMPL_StartChn(MI_VDEC_ChnRes_t *pstChnRes)
     s32Ret = _MI_VDEC_IMPL_OpenDecoder(pstChnRes);
     if (s32Ret != MI_SUCCESS) {
         DBG_ERR(6931, "Chn %d open decoder failed, ret: 0x%08x.\n", pstChnRes->u32ChnId, s32Ret);
+        pstChnRes->stChnStatus.eErrCode = E_MI_VDEC_ERR_CODE_OUT_OF_MEMORY;
         s32Ret = MI_ERR_VDEC_FAILED;
     }
     pstChnRes->stVpuChnInfo.eDecState = DEC_STATE_INIT_SEQ;
@@ -4400,6 +4414,7 @@ MI_S32 MI_VDEC_IMPL_CreateChn(MI_U32 VdecChn, MI_VDEC_ChnAttr_t *pstChnAttr, MI_
 
     _MI_VDEC_IMPL_SetDpbBufModeVal(VdecChn, pstChnAttr->eDpbBufMode, &pstChnRes->stVpuChnInfo.eInPlaceBufMode);
     pstChnRes->bCreate = TRUE;
+    pstChnRes->stChnStatus.eErrCode = E_MI_VDEC_ERR_CODE_MAX;
     pstDevRes->u16CreateChnNum++;
     pstChnRes->stNalLostStrategy.eNalLostStrategy = E_MI_VDEC_NALLOST_STRATEGY_CONCEAL;
     if (pstChnRes->stSclInfo.eSCLTaskStatus != TASK_WORKING) {
@@ -4676,6 +4691,7 @@ MI_S32 MI_VDEC_IMPL_StopChn(MI_U32 VdecChn)
 MI_S32 MI_VDEC_IMPL_GetChnStat(MI_U32 VdecChn, MI_VDEC_ChnStat_t *pstChnStat)
 {
     MI_VDEC_ChnRes_t *pstChnRes = NULL;
+    mi_sys_ChnBufInfo_t stChnBufInfo;
 
     DBG_INFO(7493, "Get Chn(%d) Stat:%p\n", VdecChn, pstChnStat);
     if (VdecChn >= _u32MaxChnNum) {
@@ -4695,10 +4711,16 @@ MI_S32 MI_VDEC_IMPL_GetChnStat(MI_U32 VdecChn, MI_VDEC_ChnStat_t *pstChnStat)
     pstChnStat->eCodecType = pstChnRes->stChnAttr.eCodecType;
     if (pstChnStat->bChnStart) {
         pstChnStat->u32LeftStreamBytes = pstChnRes->stChnStatus.u32LeftStreamBytes;
-        pstChnStat->u32LeftStreamFrames = -1;
-        pstChnStat->u32LeftPics = -1;
+        pstChnStat->u32LeftStreamFrames = _MI_VDEC_IMPL_GetLeftStreamFrames(pstChnRes);
+        pstChnStat->u32LeftPics = 0;
+        if (mi_sys_GetChnBufInfo(pstChnRes->pstDevRes->hMiDev, VdecChn, 0, &stChnBufInfo) == MI_SUCCESS) {
+            /* pictures that nobody has taken yet; a bound port's next input has one */
+            pstChnStat->u32LeftPics = stChnBufInfo.au16OutputPortBufTotalInUsedNum[0] - stChnBufInfo.au16OutputPortBufUsrLockedNum[0];
+            if (pstChnRes->astPortRes[0].bBind && pstChnStat->u32LeftPics)
+                pstChnStat->u32LeftPics--;
+        }
         pstChnStat->u32DecodeStreamFrames = pstChnRes->stChnStatus.u32DecodeStreamFrames;
-        pstChnStat->u32RecvStreamFrames = -1;
+        pstChnStat->u32RecvStreamFrames = pstChnRes->stChnStatus.u32RecvStreamFrames;
     } else {
         pstChnStat->u32LeftStreamBytes = 0;
         pstChnStat->u32LeftStreamFrames = 0;
@@ -4706,7 +4728,7 @@ MI_S32 MI_VDEC_IMPL_GetChnStat(MI_U32 VdecChn, MI_VDEC_ChnStat_t *pstChnStat)
         pstChnStat->u32DecodeStreamFrames = 0;
         pstChnStat->u32RecvStreamFrames = 0;
     }
-    pstChnStat->eErrCode = E_MI_VDEC_ERR_CODE_MAX;
+    pstChnStat->eErrCode = pstChnRes->stChnStatus.eErrCode;
     DBG_INFO(7540, "(Exit Ok)Get Chn(%d) Stat, bChnStart:%d, eCodecType:%d, eErrCode:%d, u32DecodeStreamFrames:%d, u32LeftPics:%d, u32LeftStreamBytes:%d, u32LeftStreamFrames:%d, u32RecvStreamFrames:%d\n",
              VdecChn, pstChnStat->bChnStart, pstChnStat->eCodecType, pstChnStat->eErrCode, pstChnStat->u32DecodeStreamFrames,
              pstChnStat->u32LeftPics, pstChnStat->u32LeftStreamBytes, pstChnStat->u32LeftStreamFrames, pstChnStat->u32RecvStreamFrames);
