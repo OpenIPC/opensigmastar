@@ -36,6 +36,9 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
 #include "mhal_hdmitx_datatype.h"
 #include "mhal_hdmitx.h"
 #include "drv_hdmitx_if.h"
+#include "hal_hdmitx_st.h"
+#include "drv_hdmitx_ctx.h"
+#include "hal_hdmitx_if.h"
 
 
 //-------------------------------------------------------------------------------------------------
@@ -332,6 +335,66 @@ int _HdmitxClkShow(char *DstBuf)
 
 
 
+int _HdmitxForceCfgStore(HdmitxSysFsStrConfig_t *pstStringCfg)
+{
+    long OutputModeEn;
+    HalHdmitxQueryConfig_t stQueryCfg;
+    HalHdmitxForceAttrConfig_t stForceAttrCfg;
+    DrvHdmitxCtxConfig_t stHdmitxCtxCfg;
+
+    if(pstStringCfg->argc != 2 || kstrtol(pstStringCfg->argv[0], 10, &OutputModeEn))
+    {
+        HDMITXSYSFS_PRINTF("[OutputModeEn] [hdmi|dvi]\n");
+        return -EINVAL;
+    }
+
+    stForceAttrCfg.bOutputMode = OutputModeEn ? 1 : 0;
+    if(strcmp(pstStringCfg->argv[1], "hdmi") == 0)
+    {
+        stForceAttrCfg.enOutputMode = E_HAL_HDMITX_OUTPUT_MODE_HDMI;
+    }
+    else if(strcmp(pstStringCfg->argv[1], "dvi") == 0)
+    {
+        stForceAttrCfg.enOutputMode = E_HAL_HDMITX_OUTPUT_MODE_DVI;
+    }
+    else
+    {
+        HDMITX_ERR("%s %d, Unknown output mode: %s\n", __FUNCTION__, __LINE__, pstStringCfg->argv[1]);
+        return -EINVAL;
+    }
+
+    memset(&stHdmitxCtxCfg, 0, sizeof(DrvHdmitxCtxConfig_t));
+    stQueryCfg.stInCfg.enQueryType = E_HAL_HDMITX_QUERY_FORCE_CFG_SET;
+    stQueryCfg.stInCfg.u32CfgSize = sizeof(HalHdmitxForceAttrConfig_t);
+    stQueryCfg.stInCfg.pInCfg = &stForceAttrCfg;
+
+    HalHdmitxIfInit();
+    if(HalHdmitxIfQuery(&stHdmitxCtxCfg, &stQueryCfg) && stQueryCfg.stOutCfg.pSetFunc)
+    {
+        stQueryCfg.stOutCfg.pSetFunc(&stHdmitxCtxCfg, stQueryCfg.stInCfg.pInCfg);
+    }
+    return 0;
+}
+
+int _HdmitxForceCfgShow(char *DstBuf)
+{
+    HalHdmitxQueryConfig_t stQueryCfg;
+    HalHdmitxForceAttrConfig_t stForceAttrCfg;
+    DrvHdmitxCtxConfig_t stHdmitxCtxCfg;
+
+    memset(&stHdmitxCtxCfg, 0, sizeof(DrvHdmitxCtxConfig_t));
+    memset(&stForceAttrCfg, 0, sizeof(HalHdmitxForceAttrConfig_t));
+    stQueryCfg.stInCfg.enQueryType = E_HAL_HDMITX_QUERY_FORCE_CFG_GET;
+    stQueryCfg.stInCfg.u32CfgSize = sizeof(HalHdmitxForceAttrConfig_t);
+    stQueryCfg.stInCfg.pInCfg = &stForceAttrCfg;
+
+    HalHdmitxIfInit();
+    HalHdmitxIfQuery(&stHdmitxCtxCfg, &stQueryCfg);
+
+    return HDMITXSYSFS_SPRINTF(DstBuf, "ForceOutputMode(%d, %s) \n",
+        stForceAttrCfg.bOutputMode, PARSING_HAL_OUTPUT_MODE(stForceAttrCfg.enOutputMode));
+}
+
 void _HdmitxSysFsParsingCommand(char *str, HdmitxSysFsStrConfig_t *pstStrCfg)
 {
     char del[] = " ";
@@ -412,6 +475,24 @@ ssize_t check_hdmitxclk_show(struct device *dev, struct device_attribute *attr, 
 static DEVICE_ATTR(clk, 0644, check_hdmitxclk_show, check_hdmitxclk_store);
 
 
+ssize_t check_hdmitxforcecfg_store(struct device *dev, struct device_attribute *attr, const char *buf, size_t n)
+{
+    HdmitxSysFsStrConfig_t stStringCfg;
+    int ret;
+
+    _HdmitxSysFsParsingCommand((char *)buf, &stStringCfg);
+    ret = _HdmitxForceCfgStore(&stStringCfg);
+    return ret ? ret : n;
+}
+
+ssize_t check_hdmitxforcecfg_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+    return _HdmitxForceCfgShow(buf);
+}
+
+static DEVICE_ATTR(forcecfg, 0644, check_hdmitxforcecfg_show, check_hdmitxforcecfg_store);
+
+
 
 void DrvHdmitxSysfsInit(struct device *device)
 {
@@ -420,4 +501,5 @@ void DrvHdmitxSysfsInit(struct device *device)
     ret = CamDeviceCreateFile(device, &dev_attr_dbgmg);
     ret = CamDeviceCreateFile(device, &dev_attr_ptgen);
     ret = CamDeviceCreateFile(device, &dev_attr_clk);
+    ret = CamDeviceCreateFile(device, &dev_attr_forcecfg);
 }

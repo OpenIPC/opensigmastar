@@ -43,6 +43,8 @@ typedef enum
     E_HAL_HDMITX_QUERY_HPD,
     E_HAL_HDMITX_QUERY_CLK_SET,
     E_HAL_HDMITX_QUERY_CLK_GET,
+    E_HAL_HDMITX_QUERY_FORCE_CFG_SET,
+    E_HAL_HDMITX_QUERY_FORCE_CFG_GET,
     E_HAL_HDMITX_QUERY_MAX,
 }HalHdmitxQueryType_e;
 
@@ -321,5 +323,11 @@ typedef struct
     u32  u32Rate[HAL_HDMITX_CLK_NUM];
     u32  u32Num;
 } HalHdmitxClkConfig_t;
+
+typedef struct
+{
+    bool bOutputMode;
+    HalHdmitxOutpuModeType_e enOutputMode;
+} HalHdmitxForceAttrConfig_t;
 
 #endif

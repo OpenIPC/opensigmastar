@@ -67,6 +67,8 @@ extern u32 _gu32HdmitxDbgLevel;
                                           x == E_HAL_HDMITX_QUERY_HPD               ? "HPD"             : \
                                           x == E_HAL_HDMITX_QUERY_CLK_SET           ? "CLK_SET"         : \
                                           x == E_HAL_HDMITX_QUERY_CLK_GET           ? "CLK_GET"         : \
+                                          x == E_HAL_HDMITX_QUERY_FORCE_CFG_SET     ? "FORCE_CFG_SET"   : \
+                                          x == E_HAL_HDMITX_QUERY_FORCE_CFG_GET     ? "FORCE_CFG_GET"   : \
                                                                                       "UNKNOWN" )
 
 #define PARSING_HAL_QUERY_RET(x)        ( x == E_HAL_HDMITX_QUERY_RET_OK            ? "OK"          : \
