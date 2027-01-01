@@ -4891,6 +4891,15 @@ MI_S32 _MI_SYS_IMPL_ConfigChnPortBufPrivateMMAHeap(MI_ModuleId_e eModule, MI_U32
     return ret;
 }
 
+/* an empty name counts as the MMU heap; a pool there is not made, which is no error */
+static MI_BOOL _MI_SYS_IMPL_IsMmuHeap(MI_U8 *pu8MMAHeapName)
+{
+    if (!g_mmu_mma_enable || strncmp("MMU_MMA", (char *)pu8MMAHeapName, strlen((char *)pu8MMAHeapName)))
+        return FALSE;
+    DBG_WRN(5136, "The current project supports MMU, and the private pool is disabled by default\n");
+    return TRUE;
+}
+
 MI_S32 MI_SYS_IMPL_ConfigPrivateMMAPool(MI_SYS_GlobalPrivPoolConfig_t *pstGlobalPrivPoolConf)
 {
     MI_ModuleId_e eModule;
@@ -4899,12 +4908,6 @@ MI_S32 MI_SYS_IMPL_ConfigPrivateMMAPool(MI_SYS_GlobalPrivPoolConfig_t *pstGlobal
     MI_U32 u32Port;
     MI_U32 u32PrivateHeapSize = 0;
     MI_U8 *pu8MMAHeapName;
-
-    if (g_mmu_mma_enable)
-    {
-        DBG_WRN(5067, "The current project supports MMU, and the private pool is disabled by default\n");
-        return MI_SUCCESS;
-    }
 
     if (pstGlobalPrivPoolConf->eConfigType == E_MI_SYS_PER_CHN_PRIVATE_POOL)
     {
@@ -4951,6 +4954,8 @@ MI_S32 MI_SYS_IMPL_ConfigPrivateMMAPool(MI_SYS_GlobalPrivPoolConfig_t *pstGlobal
         }
         if (pstGlobalPrivPoolConf->bCreate && !u32PrivateHeapSize)
             return MI_ERR_SYS_ILLEGAL_PARAM;
+        if (_MI_SYS_IMPL_IsMmuHeap(pu8MMAHeapName))
+            return MI_SUCCESS;
         return _MI_SYS_IMPL_ConfigChnPortBufPrivateMMAHeap(eModule, u32Devid, s32ChnId, u32Port, pu8MMAHeapName, u32PrivateHeapSize);
     }
     else
@@ -4968,6 +4973,8 @@ MI_S32 MI_SYS_IMPL_ConfigPrivateMMAPool(MI_SYS_GlobalPrivPoolConfig_t *pstGlobal
     }
     if (pstGlobalPrivPoolConf->bCreate && !u32PrivateHeapSize)
         return MI_ERR_SYS_ILLEGAL_PARAM;
+    if (_MI_SYS_IMPL_IsMmuHeap(pu8MMAHeapName))
+        return MI_SUCCESS;
     return _MI_SYS_IMPL_ConfigDevChnPrivateMMAHeap(eModule, u32Devid, s32ChnId, pu8MMAHeapName, u32PrivateHeapSize);
 }
 
