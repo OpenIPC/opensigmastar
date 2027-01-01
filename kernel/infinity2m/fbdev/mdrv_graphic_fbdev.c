@@ -983,6 +983,14 @@ static void _fb_hwcursor_init(MS_U16 timingWidth, MS_U16 timingHeight, MS_U16 hs
     memset(virAddr, 0, length);
 }
 
+static void _fb_hwcursor_show(MS_BOOL bShow)
+{
+    mutex_lock(&s_cursor_proc_mutex_lock);
+    if (fbHwCursorInfo && fbHwCursorInfo->bInitialized && fbHwCursorInfo->bShown)
+        sstar_FB_EnableGwin(fbHwCursorInfo->u8GopIdx, fbHwCursorInfo->u8GwinId, bShow);
+    mutex_unlock(&s_cursor_proc_mutex_lock);
+}
+
 static void _fb_hwcursor_deinit(void)
 {
     char *virAddr = (char *)(unsigned long)fbHwCursorInfo->hwCursorVaddr[0];
@@ -1660,6 +1668,8 @@ static int sstar_fb_remove(struct device *dev)
     }
     if (fbHwCursorInfo)
     {
+        _fb_hwcursor_show(FALSE);
+        _fb_hwcursor_deinit();
         kfree(fbHwCursorInfo);
         fbHwCursorInfo = NULL;
     }
@@ -1703,6 +1713,7 @@ static int sstar_fb_open(struct fb_info *info, int user)
             _fb_strewin_update(&info->var, par->u8GopIdx, 0, 0, par->stStretchWinInfo.u16DstWidth, par->stStretchWinInfo.u16DstHeight);
             sstar_FB_CreateFBInfo(par->u8GopIdx, par->u8GwinId, info->var.xres, info->var.yres, par->stGwinInfo.clrType, info->fix.line_length, info->fix.smem_start);
             _fb_gwin_enable(par->u8GopIdx, par->u8GwinId, TRUE);
+            _fb_hwcursor_show(TRUE);
             par->bShown = TRUE;
         }
         par->ref_count++;
@@ -1719,7 +1730,6 @@ static int sstar_fb_release(struct fb_info *info, int user)
     if (user)
     {
         FB_DBG("sstar_fb_release fb:%d user=%d,par->ref_count=%d\n", info->node, user, par->ref_count);
-        sstar_FB_AutoSyncOPTimingOFF(par->u8GopIdx);
         if (par->ref_count == 0)
             return -EINVAL;
         if (par->ref_count == 1)
@@ -1729,8 +1739,8 @@ static int sstar_fb_release(struct fb_info *info, int user)
                 mi_sys_UnVmap(info->screen_base);
                 info->screen_base = NULL;
             }
-            if (fbHwCursorInfo)
-                _fb_hwcursor_deinit();
+            sstar_FB_AutoSyncOPTimingOFF(par->u8GopIdx);
+            _fb_hwcursor_show(FALSE);
         }
         par->ref_count--;
     }
@@ -1867,6 +1877,7 @@ static int sstar_fb_ioctl(struct fb_info *pinfo, MS_U32 u32Cmd, unsigned long u3
                        data.dispRegion.u16Ypos + data.dispRegion.u16Height, curTimingHeight);
                 return -EINVAL;
             }
+            sstar_FB_AutoSyncOPTimingOFF(gopId); /* or the next vsync takes the window back */
             sstar_FB_BeginTransaction(gopId);
             _fb_strewin_update(&pinfo->var, gopId, data.dispRegion.u16Xpos, data.dispRegion.u16Ypos, data.dispRegion.u16Width, data.dispRegion.u16Height);
             sstar_FB_EndTransaction(gopId);
