@@ -892,6 +892,7 @@ static MI_S32 _MI_DISP_DisableInputPort(MI_DISP_LAYER DispLayer, MI_DISP_INPUTPO
     pstPortRes->bCrop = FALSE;
     pstPortRes->bEnable = FALSE;
     pstPortRes->bClrAllBuff = TRUE;
+    pstPortRes->u32DarkISRNum = pstDevRes->u32ISRNum;
     s32Ret = MI_SUCCESS;
     return s32Ret;
 }
@@ -1682,6 +1683,24 @@ static void _MI_DISP_ForgetTask(MI_DISP_PortRes_t *pstPortRes, mi_sys_ChnInputTa
     pstPortRes->LastDropTask = pstTask;
 }
 
+/* The display reads the picture until it has taken over that the port is off.
+ * The third interrupt since then is at least two whole frames later, so ports
+ * switched off together share the wait. At 24 Hz it takes up to 125 ms. */
+static void _MI_DISP_WaitPortDark(MI_DISP_DevRes_t *pstDevRes, MI_DISP_PortRes_t *pstPortRes)
+{
+    unsigned long ulEnd = jiffies + msecs_to_jiffies(200);
+
+    while ((MI_S32)(READ_ONCE(pstDevRes->u32ISRNum) - pstPortRes->u32DarkISRNum) < 3)
+    {
+        if (time_after(jiffies, ulEnd))
+        {
+            DBG_WRN(727, "no display interrupt\n");
+            break;
+        }
+        usleep_range(1000, 2000);
+    }
+}
+
 static mi_sys_TaskStatus_e _MI_DISP_CheckInputTaskStatus(MHAL_CMDQ_CmdqInterface_t *pstMHALCMDQ, mi_sys_ChnInputTaskInfo_t *pstInputTask, MI_U32 u32MillsecAfterTaskEnqueued, void *pUsrData)
 {
     MI_U8 u8LayerId = 0;
@@ -1701,7 +1720,7 @@ static mi_sys_TaskStatus_e _MI_DISP_CheckInputTaskStatus(MHAL_CMDQ_CmdqInterface
         DBG_INFO(1496, "drop chn[%d] inputtask:%p, portstatus:%d devstatus:%d\n", u32ChnId, pstInputTask, pstPortRes->bEnable, pstDevRes->bInit);
         if (!CAM_OS_TEST_BIT(u32ChnId, chn_release) && pstLayerRes->bLayerEnabled)
         {
-            _MI_DISP_WaitDoubleBufFired(pstDevRes->u8DevId);
+            _MI_DISP_WaitPortDark(pstDevRes, pstPortRes);
             CAM_OS_SET_BIT(u32ChnId, chn_release);
         }
         _MI_DISP_ForgetTask(pstPortRes, pstInputTask);
@@ -4306,6 +4325,7 @@ MI_S32 MI_DISP_IMPL_ClearInputPortBuffer(MI_DISP_LAYER DispLayer, MI_DISP_INPUTP
     }
     MHAL_DISP_InputPortEnable(pstPortRes->apInputObjs, FALSE);
     pstPortRes->bClrAllBuff = TRUE;
+    pstPortRes->u32DarkISRNum = DISP_GET_DEVRES(DISP_GET_LAYERRES(DispLayer)->u8BindedDevID)->u32ISRNum;
     if (bWait)
     {
         pfnDisable = symbol_get(mi_sys_BlockingDisableInputPort);

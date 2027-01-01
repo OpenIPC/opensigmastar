@@ -84,6 +84,7 @@ struct MI_DISP_PortRes_s
     MI_U32 u32FinishTaskCnt;
     MI_U32 u32FrameCntJiffies;
     MI_U32 u32StepTaskCnt;
+    MI_U32 u32DarkISRNum;
     MI_U32 u32RetryCnt;
     MI_U32 u32RetryCntJiffies;
     MI_U32 u32RetryPerSec;

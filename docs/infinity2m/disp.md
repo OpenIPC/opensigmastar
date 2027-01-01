@@ -172,8 +172,6 @@ checks for empty entries, see [sys.md](sys.md).
   cameras were restarted at once; the windows were dark after the first restart
   in every one of these, with and without the change (with the older emulator,
   see [sys.md](sys.md)).
-- After a restart the old pictures are given back one window after the other, up
-  to two frames each: a change would alter the timing for every program.
 - Messages: `GetLcdParam` says HDMI, `ResumeInputPort` prints the port as layer,
   the menuload buffer is called "Main buffer".
 
@@ -208,6 +206,7 @@ interface are unchanged; what is new has numbers of its own.
 | What | Since | Ours |
 |---|---|---|
 | A picture is given to the display when its turn has come, not when it arrives. One the display refuses stays and is tried again with the next vsync; before, it was lost ("flip task failed") or a busy loop waited for the right moment | 2020-12, 2022/2023 | the same. A picture on the screen is given again only when its window or zoom changed, the later module does it at every vsync |
+| The old pictures of windows closed together are given back after one common wait of two to three frames, which sleeps. It was a busy loop of two frames for each window, one after the other, and as a new window size now goes in from the same thread, 4 windows enlarged after 12 others were closed came up to 24 frames late | ours | no change for a single window |
 | A new window, position or zoom shows at once, also while paused; the source is as large as the picture, whatever the port was told; a window over the edge is cut | 2022/2023 | only the direction that is too large is cut, the later module cuts both |
 | `MI_DISP_SetInputPortSyncMode`: with `CHECK_PTS` late pictures are dropped, `MI_DISP_SetPlayToleration` is the limit for a jump of the time stamps | 2020-12 | the same; free run stays the default |
 | Turning by 180 degrees with the blitter. It returned an error before | 2020-12, gone again later | a buffer per layer, each picture turned once, zoom mirrored, error without `mi_gfx` or memory. Port 0 of a layer, YUV 4:2:0 |
