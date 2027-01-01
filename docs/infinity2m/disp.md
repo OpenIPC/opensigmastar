@@ -2,13 +2,14 @@
 
 `open_mi_disp.ko`, `open_mi_panel.ko` and `open_fbdev.ko` are built from C
 source that does what `mi_disp.ko`, `mi_panel.ko` and `fbdev.ko` of the i2m NVR
-SDK (2020-03) do, without the bugs listed below. No SigmaStar object is linked into them. The hardware layer
+SDK (2020-03) do, without the bugs listed below and with what SigmaStar added
+in its later versions, see the end of this page. No SigmaStar object is linked into them. The hardware layer
 below them (`MHAL_DISP_*`, `MhalPnl*`, `MHAL_RGN_*`) is in `open_mhal.ko`.
 
 | Folder | Content |
 |---|---|
-| `kernel/infinity2m/mi_disp` | `disp_ioctl.c` (46 ioctls), `mi_disp_impl.c` (device, layers, 16 input ports, tasks, interrupt, `/proc`), headers shared with the other two |
-| `kernel/infinity2m/mi_panel` | `panel_ioctl.c` (19 ioctls), `mi_panel_impl.c` (panel, back light, MIPI DSI, GPIO, `/proc`) |
+| `kernel/infinity2m/mi_disp` | `disp_ioctl.c` (48 ioctls), `mi_disp_impl.c` (device, layers, 16 input ports, tasks, interrupt, `/proc`), headers shared with the other two |
+| `kernel/infinity2m/mi_panel` | `panel_ioctl.c` (20 ioctls), `mi_panel_impl.c` (panel, back light, MIPI DSI, GPIO, `/proc`) |
 | `kernel/infinity2m/fbdev` | `mdrv_graphic_fbdev.c` (framebuffer driver), `mdrv_graphic_adapter_RGN.c` (graphics layer and cursor), `iniparser.c` (`fbdev.ini`) |
 
 `*_layout_check.c` compares size and member offsets of the private structures
@@ -146,8 +147,8 @@ checks for empty entries, see [sys.md](sys.md).
 `mi_disp`, because a working program may rely on it, or no harm comes of it:
 
 - `SetInputPortDispPos` refuses a window that touches the right or bottom edge;
-  `SetZoomInWindow` returns 0 for wrong numbers too; `SetInputPortSyncMode`
-  stores nothing; `SetVideoLayerAttrBegin`/`End` ignore failures of single ports.
+  `SetZoomInWindow` returns 0 for wrong numbers too; `SetVideoLayerAttrBegin`/`End` ignore failures of single
+  ports.
 - Pointers are read for the debug message before the NULL check (`SetPubAttr`,
   `SetVideoLayerAttr`, `SetInputPortAttr`, the parameter setters);
   `SetVideoLayerRotateMode` and `GetOutputTiming` do not check all of them. The
@@ -192,9 +193,57 @@ checks for empty entries, see [sys.md](sys.md).
 - `FBIOSET_DISPLAYLAYER_ATTRIBUTES` with the destination mask always fails;
   `check_var` sets `yres` from the current `xres`; the 16-bit alpha command does
   nothing; failed copies to the user return a positive number.
-- `Init` reports success when the interrupt was not granted; the framebuffer
-  memory is never freed.
+- `Init` reports success when the interrupt was not granted.
 
-The later SSD20x release has more than this module set: in `mi_disp` rotation
-and flipping by the 2D engine and more `/proc` commands, in `mi_panel` a PWM
-ioctl, in `fbdev` a changed cursor and open/release path. None of it is here.
+## Newer SigmaStar versions
+
+Compared function by function with SigmaStar's SDK of 2020-12 and its modules of
+2022/2023. Numbers, structures, exports and return values of the 2020-03
+interface are unchanged; what is new has numbers of its own.
+
+### Taken
+
+`mi_disp`, `libmi_disp`:
+
+| What | Since | Ours |
+|---|---|---|
+| A picture is given to the display when its turn has come, not when it arrives. One the display refuses stays and is tried again with the next vsync; before, it was lost ("flip task failed") or a busy loop waited for the right moment | 2020-12, 2022/2023 | the same. A picture on the screen is given again only when its window or zoom changed, the later module does it at every vsync |
+| A new window, position or zoom shows at once, also while paused; the source is as large as the picture, whatever the port was told; a window over the edge is cut | 2022/2023 | only the direction that is too large is cut, the later module cuts both |
+| `MI_DISP_SetInputPortSyncMode`: with `CHECK_PTS` late pictures are dropped, `MI_DISP_SetPlayToleration` is the limit for a jump of the time stamps | 2020-12 | the same; free run stays the default |
+| Turning by 180 degrees with the blitter. It returned an error before | 2020-12, gone again later | a buffer per layer, each picture turned once, zoom mirrored, error without `mi_gfx` or memory. Port 0 of a layer, YUV 4:2:0 |
+| `MI_DISP_ClearInputPortBuffer(.., bClrAll)`: waiting pictures go; with `TRUE` the one on the screen too | 2020-12, 2022/2023 | programs built for 2020-03 send a shorter command and get what they had |
+| `MI_DISP_GetInputPortPts`, `MI_DISP_DeviceSetPqConfig` | 2022/2023 | ioctls 47 and 48. The later module put them in the middle and moved 20 numbers |
+| Pictures taken at the rate given with the bind | 2022/2023 | needs the frame rate call of `mi_sys`, without it as before |
+| Windows in 2560x1440 and 3840x2160 use half the columns, as the pipe is 1920 wide | 2020-12 | position halved as well. A picture wider than half its window has to be scaled down before |
+| A user timing without sizes keeps the last one; disabling a port resets pause and counters; an unbind forgets the source | both | the same |
+| Parameter `thread_priority`, commands `syncmode`, `debug on/off`, `rotate <layer> 3`, columns for retries | both | the same |
+
+`mi_panel`, `libmi_panel`: `MI_PANEL_PWM_Init` (2020-12, ioctl 19), and the
+shorter MIPI structure of 2022/2023 beside the old one, told apart by its size.
+
+`fbdev`: the graphics layer is told the timing of the display; the cursor goes
+with the last program and comes back with the next; framebuffer memory is given
+back; palette for 8 bit pictures; alpha of ARGB1555 on the second layer and the
+longer alpha command; the boot picture's memory is freed at the first change of
+page (`default_reserved_mem_name`).
+
+### Already there
+
+The interrupt is freed before the device, opening and closing exclude each
+other (`mi_disp`); cursor without a memory area of its own, interrupt cookie,
+half the width above 1920 pixels (`fbdev`).
+
+### Not taken
+
+| What | Why |
+|---|---|
+| The later numbers of ioctls 26 to 46 of `mi_disp` | old programs would call the wrong function |
+| `MI_DISP_*` functions inside the kernel, screen frame helpers | nobody calls them, the screen capture still returns an error |
+| Half width asked from the source, larger input buffers | 2020-12 only, taken out again by SigmaStar |
+| A turned layer shows only sources that confirm the turning | a source that does not know the message would stay dark |
+| `mi_panel`: take-down with every program that ends; no spread spectrum from `SetPanelParam` | the picture of the other programs would go; a loss |
+| `mi_panel`: slower clock of `SetCmd` | same data; whether it is SigmaStar's or made for one device cannot be told |
+| `fbdev`: key `FB_HWLAYER_OUTPUTCOLOR` | every `fbdev.ini` has it and 2020-03 ignores it: the user interface would change to another colour path everywhere, which only a real screen can prove |
+| `fbdev`: `resume` | the kernel is built without power management |
+| `fbdev`: memory at the first open, success without memory | a program would find a framebuffer it cannot use |
+| `fbdev`: another cursor structure under the same number | old programs |
