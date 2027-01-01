@@ -114,6 +114,8 @@ int vdi_attach_dma_memory(unsigned long coreIdx, vpu_buffer_t *vb);
 
 void vdi_free_dma_memory(unsigned long coreIdx, vpu_buffer_t *vb);
 
+void vdi_free_other_memory(unsigned long coreIdx, unsigned long phys_addr);
+
 int vdi_clear_memory(unsigned long coreIdx, unsigned int addr, int len, int endian, int bVmapped);
 
 int vdi_allocate_sram_memory(unsigned long coreIdx, unsigned int bLimitEnable);

@@ -947,6 +947,29 @@ void vdi_free_dma_memory(unsigned long coreIdx, vpu_buffer_t *vb)
     osal_memset(vb, 0, sizeof(vpu_buffer_t));
 }
 
+/* free all but the common memory and the buffer at phys_addr */
+void vdi_free_other_memory(unsigned long coreIdx, unsigned long phys_addr)
+{
+    vdi_info_t *vdi = &s_vdi_info[coreIdx];
+    vpudrv_buffer_t vdb;
+    int i;
+
+    for (i=0; i<VDI_BUFFER_POOL; i++)
+    {
+        vmem_lock(coreIdx);
+        vdb = vdi->vpu_buffer_pool[i].vdb;
+        if (!vdi->vpu_buffer_pool[i].inuse || vdb.phys_addr == phys_addr || vdb.phys_addr == vdi->vpu_common_memory.phys_addr)
+        {
+            vmem_unlock(coreIdx);
+            continue;
+        }
+        vdi->vpu_buffer_pool[i].inuse = 0;
+        vdi->vpu_buffer_pool_count--;
+        vmem_unlock(coreIdx);
+        _vdi_allocate_MMA_common_free(&vdb);
+    }
+}
+
 int vdi_allocate_sram_memory(unsigned long coreIdx, unsigned int bLimitEnable)
 {
     void *pAddr = NULL;

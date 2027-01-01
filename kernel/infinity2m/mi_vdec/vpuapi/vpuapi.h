@@ -1013,6 +1013,8 @@ RetCode VPU_DeInit(Uint32 coreIdx);
 
 RetCode VPU_SWReset(Uint32 coreIdx, SWResetMode resetMode, void *pendingInst);
 
+RetCode VPU_Restart(Uint32 coreIdx);
+
 int VPU_GetProductId(int coreIdx);
 
 RetCode VPU_GetProductInfo(Uint32 coreIdx, ProductInfo *productInfo);

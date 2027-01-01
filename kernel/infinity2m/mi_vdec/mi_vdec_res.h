@@ -336,6 +336,8 @@ struct MI_VDEC_ChnRes_s
     MI_BOOL bInternalForceClose;
     MI_BOOL bSeqChange;
     MI_BOOL bWaitFb;
+    MI_BOOL bTaskLost;
+    MI_BOOL bHeaderTimeout;
     unsigned long seqChangeJiffies;
     MI_VDEC_PortRes_t astPortRes[2];
     MI_U32 u32ChnId;
@@ -413,6 +415,9 @@ struct MI_VDEC_DevRes_s
     MI_U32 u32fwVersion;
     MI_U8 au8FwTag[VDEC_FW_TAG_SIZE + 1];
     MI_BOOL bUpdateLinearInfo;
+    MI_BOOL bRestart;
+    MI_U32 u32RestartCnt;
+    unsigned long restartFailJiffies;
 };
 
 typedef struct MI_VDEC_DevRes_s MI_VDEC_DevRes_t;

@@ -1124,6 +1124,23 @@ RetCode VPU_SWReset(Uint32 coreIdx, SWResetMode resetMode, void *pendingInst)
     return ret;
 }
 
+/* start the core's program again; the core knows no instance afterwards */
+RetCode VPU_Restart(Uint32 coreIdx)
+{
+    RetCode ret;
+
+    if (!s_pusBitCode[coreIdx])
+        return RETCODE_NOT_INITIALIZED;
+
+    EnterLock(coreIdx);
+    ret = ProductVpuReset(coreIdx, SW_RESET_ON_BOOT);
+    if (ret == RETCODE_SUCCESS)
+        ret = ProductVpuInit(coreIdx, (void *)s_pusBitCode[coreIdx], s_bitCodeSize[coreIdx]);
+    LeaveLock(coreIdx);
+
+    return ret;
+}
+
 RetCode VPU_SleepWake(Uint32 coreIdx, int iSleepWake)
 {
     RetCode ret;
