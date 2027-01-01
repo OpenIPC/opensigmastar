@@ -5277,7 +5277,7 @@ static inline void _mi_sys_mergeBufExtraRequirement(MI_SYS_FrameBufExtraConfig_t
     pstDstConf->u16BufHAlignment = _mi_sys_lcm(pstDstConf->u16BufHAlignment, pstSrcConf->u16BufHAlignment);
     pstDstConf->u16BufVAlignment = _mi_sys_lcm(pstDstConf->u16BufVAlignment, pstSrcConf->u16BufVAlignment);
     pstDstConf->u16BufChromaAlignment = _mi_sys_lcm(pstDstConf->u16BufChromaAlignment, pstSrcConf->u16BufChromaAlignment);
-    bits = pstDstConf->bClearPadding & 0xF0;
+    bits = pstDstConf->bClearPadding;
     if (pstSrcConf->bClearPadding)
         bits |= 0x01;
     pstDstConf->bClearPadding = bits;
@@ -6359,6 +6359,7 @@ MI_S32 MI_SYS_IMPL_SetOutputPortBufExtConf(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_
                   pstBufExtraConf->u16BufHAlignment, pstBufExtraConf->u16BufVAlignment,
                   pstBufExtraConf->u16BufChromaAlignment);
         _mi_sys_mergeBufExtraRequirement(&pstOutputPort->stOutputBufExtraRequirements, pstBufExtraConf);
+        pstOutputPort->stOutputBufExtraRequirements.bClearPadding = !!pstBufExtraConf->bClearPadding;
     } else {
         pstOutputPort->stOutputBufExtraRequirements.u16BufHAlignment = pstBufExtraConf->u16BufHAlignment;
         pstOutputPort->stOutputBufExtraRequirements.u16BufVAlignment = pstBufExtraConf->u16BufVAlignment;
@@ -6419,6 +6420,7 @@ MI_S32 MI_SYS_IMPL_SetInputPortBufExtConf(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U
     pstInputPort = _MI_SYS_IMPL_GetInputPortByIdInfo(miSysDrvHandle, u32ChnId, s32PassId, u32PortId);
 
     _mi_sys_mergeBufExtraRequirement(&pstInputPort->stInputBufExtraConf, pstBufExtraConf);
+    pstInputPort->stInputBufExtraConf.bClearPadding = !!pstBufExtraConf->bClearPadding;
 
     return MI_SUCCESS;
 }
