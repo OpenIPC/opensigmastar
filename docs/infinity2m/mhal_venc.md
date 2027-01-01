@@ -125,3 +125,14 @@ Harmless in practice, kept unless marked:
   old size. `jpegenc_marker.c` passes the function name to texts that have no
   place for it, so the printed sizes are wrong. `MHAL_MFE_EncodeCancel` prints
   another function's name.
+
+## Newer SigmaStar versions
+
+The JPEG part was compared with the SDK of December 2020 and with SigmaStar's `mhal.ko` of 2022.
+
+- **Taken, 2020-12:** the parameter number for `MI_VENC_SetSmartDetInfo` (0x8003001b). The JPEG encoder
+  accepts it without effect, as there.
+- **Not taken, 2020-12:** two more rate control values, which move the numbers behind them. They are for
+  H.264 and H.265 and are only used between `mhal` and `mi_venc`.
+- **Not taken, 2022:** nothing there is newer. It lacks `E_MHAL_VENC_EXTRA_CAPABILITY`, copies names without
+  a length, and one added log text prints arguments that were not passed.

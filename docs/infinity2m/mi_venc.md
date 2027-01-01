@@ -109,3 +109,50 @@ with pictures being encoded, and the module's parameters with numbers from -2048
 
 Channels are still shared between programs: any program that can open the device can use or
 destroy the channels of another one.
+
+## Newer SigmaStar versions
+
+The source above follows SigmaStar's SDK of March 2020. It was compared, function by function, with
+the SDK of December 2020 (`mi_venc.ko`, `libmi_venc`) and with SigmaStar's modules of 2022/2023
+(`mi_venc.ko`, June 2022; its library was not available). Programs built for the 2020-03 SDK see no
+change: ioctl numbers, structures, exports and error codes are the same.
+
+The module of 2022 is not simply a later one. It is built from an older branch, the one
+`kernel/infinity6` has, with a few later changes. Most of its differences are things that the
+2020-03 module already does better.
+
+### Taken
+
+| What | From | Here |
+|---|---|---|
+| `MI_VENC_SetSmartDetInfo`, ioctl 80 | 2020-12 | the same number and structure. The JPEG encoder accepts it without effect. For a channel that was not created SigmaStar's oopses, ours says "does not exist" |
+| `MI_VENC_ApplyCustomMap`, `MI_VENC_SetRoiCfg` on an encoder with nothing to do | 2020-12 | no wait of up to 100 ms for a picture that is not there. H.264 and H.265 only, so not reachable on this chip |
+| `MI_VENC_ResetChn` | 2022 | was empty and returned success. Now it drops the encoded pictures nobody has read. A started channel gives 0xa002201f, as there. Ours also refuses while a program still holds a picture ("busy"), and covers the second ring |
+| `MI_VENC_InitDev`, `MI_VENC_DeInitDev`, ioctls 83 and 84 | 2022 | optional, old programs need neither. The first works once and the largest picture size is ignored, as there; creating a channel counts as well. The second ends every channel. Ours ends the state with the program that made it, leaves the device registered and reports errors |
+| parameters `VENC_support_HWRING`, `VENC_support_JPEIMI` | 2022 | second names of `support_hw_ring` and `support_jpe_imi`, same defaults |
+| clean padding for JPEG | 2022 | a picture whose size is no multiple of 16 was encoded with old memory behind its edge, which coloured the last visible rows. `mi_sys` had to learn to keep the request. Nothing is cleared for sizes without padding or for other consumers |
+
+The module of 2022 has `InitDev` and `DeInitDev` at 74 and 75. These numbers mean
+`MI_VENC_SetInputSourceConfig` and `MI_VENC_GetRuntimeRes` in the 2020-03 SDK, and size and direction
+do not always tell them apart. 83 and 84 are the numbers of SigmaStar's later SDKs for other chips. A
+program with the library of 2022 linked in therefore does not get these two calls.
+
+### Not taken
+
+| What | Why |
+|---|---|
+| `mi_sys_SetInputPortBufClearConf` for JPEG (2022) | clears the whole buffer for every picture, also without any padding, and goes on after the encoder is unbound |
+| JPEG quality set with the next picture (2022) | ours sets it at once and reports errors |
+| `/proc` commands `dbg_level`, `dmsg`, `en_cmdq`, `en_irq` (2022) | they store a number that nothing reads |
+| `/proc` command `drop_stream` (2022) | is `drop_out` here |
+| `_MI_VENC_IMPL_MiSysIsMmuMma` (2022) | for another chip; ours asks `mi_sys` itself |
+| dump commands (2022) | copy the path without checking its length |
+| ioctls 74 and 75 with the new meaning (2022) | see above |
+| two more rate control values between `mi_venc` and `mhal` (2020-12) | H.264 and H.265 only, and both modules would have to change together |
+| the library's locks moved out of the structures that are cleared (2020-12) | the same bug is fixed here: only the data is copied, the ioctl takes both sizes |
+| shorter functions, missing parameters (2022) | the older branch: no check for channels that do not exist, older interrupt and queue handling |
+
+Checked: the taken functions against SigmaStar's machine code; all others are the same machine code
+as before with GCC 8.2.1, apart from addresses; in QEMU every new call with good and bad arguments,
+with running channels, a held picture, a killed program and calls from several threads; the padding by
+every byte, four sizes, bound, unbound and bound to another consumer. Not checked: real hardware.

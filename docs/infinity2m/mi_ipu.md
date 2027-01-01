@@ -72,3 +72,9 @@ paths need a unit that answers.
 | `drv_ccif_pack_bool` to `drv_ccif_pack_s64`, `drv_ccif_pack_pointer`, `drv_ccif_pack_binary`, `drv_ccif_pack_response` | token not written, only the low byte of the pointer stored, pieces marked with the wrong type | nobody calls them |
 | `_sgs_TimeStatistics_Show` | the decimals are 32 bit values printed as 64 bit | debug output |
 | `mi_ipu_process_init` | the result of the registration is ignored | without it only the `/proc` file is missing |
+
+## Newer SigmaStar versions
+
+SigmaStar's SDK of December 2020 has the same `mi_ipu` and `libmi_ipu`: all 106 functions of the
+module and all 62 of the library are unchanged. SigmaStar's modules of 2022/2023 have no `mi_ipu`.
+There was nothing to take.
