@@ -230,7 +230,8 @@ The last argument of `MI_VDEC_SendStream`, when the stream buffer of the channel
 | -1 | waits until there is room | the same |
 
 Other negative times count as 0. The module has nothing to wait on, so the call sleeps and tries again. The timer of
-this kernel ticks every 10 ms: the room is seen up to 10 ms late, and a wait can last up to 10 ms longer. The wait
+this kernel ticks every 10 ms: the room is seen up to 10 ms late, and a wait can last up to 10 ms longer, on a busy
+processor more: 20 ms became 43 to 58 on average in QEMU with 16 cameras sending without a pause. The wait
 ends with `MI_ERR_VDEC_CHN_NOT_START` (`E_MI_ERR_FAILED` in stream mode) when the channel is stopped, also when it is
 started again at once. No lock is held that stopping, destroying or another channel needs.
 

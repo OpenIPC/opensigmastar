@@ -71,9 +71,8 @@ this kernel, no longer that of the SDK's.
   and 16 cameras decoded to the screen with three rounds of start and stop.
   Texts, frames, pictures and register writes are the same as with SigmaStar's
   modules, with these exceptions:
-  - Decoding from a stream depends on timing: the number of frames differs now
-    and then, also between two runs of SigmaStar's modules. With 4 and 16
-    channels bytes of a buffer outside the picture differ in the same way.
+  - With 4 and 16 channels bytes of a buffer outside the picture differ now
+    and then, also between two runs of SigmaStar's modules.
     Stepping a paused window gives the old picture now and then, with
     SigmaStar's modules as often (2 of 33 runs, 1 of 32 here).
   - Scaling (`mi_divp`): the crop registers 0x123a 0x60 to 0x64, and with them
@@ -120,7 +119,7 @@ before `MI_DEVICE_Register()`:
 | `_mi_sys_QuickClearBuf` | the results of the fill and of the wait were ignored, the buffer was handed on while its padding was still being drawn: now it waits again for one second at most, then the processor clears the padding | QEMU, with a replacement for mi_gfx that is late, never ready or refuses |
 | `parse_miuprotect_file` | only an empty file was refused; after a read error the first default client was replaced by 0 | reading |
 | `MI_COMMON_PollDetach` | took the lock of a handle that a closing program could free at that moment; exported, so that other modules can wait for a poll before they free a channel | reading |
-| `_MI_SYS_IMPL_SWDMAPinonBind_ProcFunc` | frames for a new bind were dropped until a worker had given the bind its type, and the worker waited up to two seconds for the graph's write lock: windows stayed dark after a restart of all cameras. Frames for a bind that always becomes asynchronous (mi_disp) are now queued at once | QEMU, see below |
+| `_MI_SYS_IMPL_SWDMAPinonBind_ProcFunc` | frames for a new bind were dropped until a worker had given the bind its type, and the worker waited up to two seconds for the graph's write lock: a window stayed dark when only a few pictures followed a restart. Frames for a bind that always becomes asynchronous (mi_disp) are now queued at once | QEMU, see below |
 | `_MI_SYS_Deliate_InferenceTree_Select_One_SelfBarrierPass` | the inner loop counted the wrong variable | reading |
 | `mi_sys_SetMiuProtect`, `parse_miuprotect_file`, `miu_protect_write` | a range that is not in the list, a wrong block number, a moved pointer freed, a text without its end | reading |
 | `_MI_SYS_IMPL_Drv_Proc_Exit` | two proc files stayed after unload | reading |
@@ -250,26 +249,37 @@ queued like for any asynchronous bind, but until the bind has its type only the
 newest one is kept: with more of them waiting the decoders run out of output
 buffers. All other binds wait for the worker as before.
 
-12 pictures for each camera, stopped and started twice, alternating runs. The last
-column is the number of pictures decoded when the 12th is sent, after the first,
-second and third start:
+Each camera gets only a few pictures after the start; windows that are still dark
+two seconds later, 12 starts for each row, H.264 / H.265:
 
-| | Dark windows after a restart | Decoded |
+| Dark windows with SigmaStar's module | 1 picture | 2 | 3 | 6 |
+|---|---|---|---|---|
+| 4 cameras, of 48 | 13 / 16 | 16 / 16 | 16 / 16 | 1 / 10 |
+| 9 cameras, of 108 | 36 / 36 | 36 / 36 | 36 / 36 | 13 / 22 |
+| 16 cameras, of 192 | 64 / 64 | 64 / 64 | 64 / 64 | 61 / 47 |
+
+With this change no window was dark in any of these. With 12 pictures none is with
+either module.
+
+Pictures decoded when the 12th is sent, after the first, second and third start:
+
+| | SigmaStar | With this change |
 |---|---|---|
-| 16 cameras H.264, 12 runs: SigmaStar | 192 of 384 | 43, 44, 46 |
-| without this change | 173 of 384 | 42, 42, 44 |
-| with it | 0 of 384 | 44, 45, 39 |
-| 9 cameras H.265, 14 runs: SigmaStar | 116 of 252 | 48, 43, 39 |
-| with it | 0 of 252 | 49, 43, 32 |
+| 4 cameras, H.264 and H.265 | 44, 42, 44 | 44, 42, 44 |
+| 9 cameras H.264 | 98, 83, 96 | 99, 88, 98 |
+| 9 cameras H.265 | 87, 73, 88 | 87, 72, 85 |
+| 16 cameras H.264 | 175, 158, 168 | 175, 162, 167 |
+| 16 cameras H.265 | 159, 133, 140 | 158, 126, 135 |
 
-The third start is a little slower than SigmaStar's. There the windows were mostly
-dark before it, so mi_disp had no old pictures to give back; in the runs where they
-were not dark SigmaStar's decoders were as slow (22 and 37 with 9 cameras).
+With H.265 that is up to 5 % fewer after a restart; the rest comes 50 to 60 ms
+later. The messages of the commits that made this change give larger numbers for
+both. They come from an emulator whose decoder gave back one picture for all that
+were in the buffer.
 
-Tried and taken out: letting new readers wait for the worker. With 50 ms for each
-reader most windows came, but the decoders were about four times slower in the
-first second after a restart. With one limit for all readers together (50, 20 or
-10 ms) nothing was slower, and as many windows stayed dark as before.
+Tried and taken out, with that older emulator: letting new readers wait for the
+worker. With 50 ms for each reader the decoders were much slower in the first second
+after a restart; with one limit for all readers together (50, 20 or 10 ms) as many
+windows stayed dark as before.
 
 What is left: mi_disp drops a frame in `_MI_DISP_EnqueueInputTask` while the
 window's old picture has not been given back. Not tried on a recorder.

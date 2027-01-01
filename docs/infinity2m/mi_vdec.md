@@ -66,8 +66,8 @@ are still the same but for the addresses of data.
   cameras on a screen. The decoded pictures, return values and screenshots are
   the same. With one channel so is every write to the decoder's mailbox and to
   the interrupt and clock registers, in order. With more channels, and in
-  stream mode, the order and a few results depend on timing, in the SDK's
-  module as well.
+  stream mode, the order of the writes depends on timing, in the SDK's module as
+  well; the results are the same.
 - All `/proc` commands were run with an H.264 and an H.265 channel open, right
   and wrong arguments: answers, kernel messages and the dumped streams and
   pictures are the same, also with `print_level=1`. Only measured times and
@@ -138,7 +138,8 @@ or leaving the bus.
   decoded over a picture still in use, and after that one was given back too,
   the channel stood still: its count of shown pictures was wrong. Each start
   has a number of its own now. (Tried: over a stop, a forced close, destroy
-  and create.)
+  and create.) Kept: a stop frees the picture memory while a paused window
+  still shows it, so the window shows the first new picture after the start.
 - `GetCodecInstance` and `VPU_DecOpen` kept the instance when it could not be
   counted or the codec is unknown. (Read; neither happens today.)
 - `Wave5VpuDecGetRdPtr` returned an uninitialised pointer when the core did not

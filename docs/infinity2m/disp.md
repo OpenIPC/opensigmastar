@@ -169,7 +169,8 @@ checks for empty entries, see [sys.md](sys.md).
   were shown; all 6 that the original drops were old as well. Without the delay
   the place was not reached in 30 runs of the 16 camera test. In 17 of them the
   cameras were restarted at once; the windows were dark after the first restart
-  in every one of these, with and without the change.
+  in every one of these, with and without the change (with the older emulator,
+  see [sys.md](sys.md)).
 - After a restart the old pictures are given back one window after the other, up
   to two frames each: a change would alter the timing for every program.
 - Messages: `GetLcdParam` says HDMI, `ResumeInputPort` prints the port as layer,
