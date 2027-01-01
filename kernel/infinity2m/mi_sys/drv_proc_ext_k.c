@@ -1682,6 +1682,8 @@ MI_S32 _MI_SYS_IMPL_Common_ReadProc(struct seq_file *q, void *v)
     handle.OnPrintOut = OnPrintOut_linux_seq_write;
     pstProcItem = q->private;
     pstModuleProcfsOps = &pstProcItem->Ops;
+    if (!smp_load_acquire(&pstProcItem->pstModDev))
+        return -ENODEV;
 
     switch (pstProcItem->pstModDev->eModuleId)
     {
@@ -1766,6 +1768,8 @@ MI_S32 _MI_SYS_IMPL_Common_WriteProc(struct file *file, const char *buf, size_t 
     MI_U8 prefix_name[10];
     MI_U8 szBuf[256] = {0};
 
+    if (!smp_load_acquire(&pstProcItem->pstModDev))
+        return -ENODEV;
     printk("printk in %s\n", __FUNCTION__);
     handle.file = (void *)q;
     handle.OnPrintOut = OnPrintOut_linux_vprintk;
@@ -1857,7 +1861,8 @@ void _MI_SYS_IMPL_Common_RegProc(MI_SYS_ModDev_t *pstModDev, mi_sys_ModuleDevPro
         printk("%s:%d  \n", __FUNCTION__, 2241);
         return;
     }
-    pProcItem->pstModDev = pstModDev;
+    /* The file is there already; its functions refuse until this is set. */
+    smp_store_release(&pProcItem->pstModDev, pstModDev);
     _MI_SYS_IMPL_CommonRegCmd((MI_U8 *)"help", 0, _MI_SYS_IMPL_OnModExecHelp, pstModDev);
     _MI_SYS_IMPL_CommonRegCmd((MI_U8 *)"dump_buffer", 6, _MI_SYS_IMPL_OnModExecDumpBuffer, pstModDev);
 

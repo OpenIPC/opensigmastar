@@ -331,9 +331,14 @@ RETRY_WAIT:
     }
     CamOsTsemUp(&mi_sys_global_queue_buf_semlock);
 
+    /* This waits for a command being written, which needs the lock to be looked up.
+     * The place is not given away as long as entry is set. */
+    CamOsTsemUp(&s_proc_mutex_lock);
     remove_proc_entry(s_proc_items[i].entry_name, s_proc_items[i].dir_entry);
+    CamOsTsemDown(&s_proc_mutex_lock);
     s_proc_items[i].entry = NULL;
     s_proc_items[i].dir_entry = NULL;
+    s_proc_items[i].pstModDev = NULL;
 
     CamOsTsemUp(&s_proc_mutex_lock);
 }

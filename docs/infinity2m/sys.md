@@ -228,6 +228,8 @@ before `MI_DEVICE_Register()`:
 | `mi_sys_inferenceGraph.c` | reading the graph took the two graph locks in the other order than the worker | reading |
 | text written to a file in `/proc/mi_modules` | lengths, numbers and addresses in it were taken as they came | QEMU, see "Text written to a proc file" |
 | `_MI_SYS_IMPL_Proc_RemoveDev` | with two buffer dumps running on a device only one was told to stop when the device was closed: the close waited for ever | QEMU |
+| `_MI_SYS_IMPL_Proc_RemoveDev` | it removed the device's file under the lock that a command written to the file needs, and under that of the device list: both hung for ever, with every later open and close of a device | QEMU |
+| `_MI_SYS_IMPL_Common_RegProc` | a device's file could be used before its device was set: a command or a read in that moment used the freed device that had the place before | QEMU: kernel oops |
 
 The emulator used for the tests treats 8 bit surfaces of mi_gfx as 16 bit ones;
 the padding test ran with that corrected.
