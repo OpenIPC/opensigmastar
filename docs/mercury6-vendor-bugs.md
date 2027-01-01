@@ -10,7 +10,7 @@ paths, debug output, cosmetic, dead code) are listed and still open. Status:
 - deferred: real, but the fix needs a design decision (reason given)
 - open: not fixed (severity 4-6)
 
-Totals, all tables: deferred 8, fixed 419, open 391, skipped 31, not a bug 2
+Totals, all tables: deferred 8, fixed 420, open 390, skipped 31, not a bug 2
 
 Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common/`).
 
@@ -268,7 +268,7 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 4 | fixed | `mi_sys/linux.c` | `_MI_SYS_IMPL_CommonInfo_WriteProc` never NUL-terminates `szBuf`; input without a trailing newline (`echo -n`) makes the strspn/strcspn loop scan and write `'\0'` past the 250-byte stack buffer | crash | debug proc only |
 | 4 | open | `mi_sys/mi_sys_impl_2.inc` | _MI_SYS_IMPL_FreeLxMem_write copy_from_user copies `size` bytes into the proc-data buffer instead of the clamped `len` | crash | debug proc only |
 | 4 | open | `mi_sys/mi_sys_impl_2.inc` | MI_SYS_IMPL_SetModuleDevWorkThreadPriority iterates for_each_process_thread without rcu_read_lock and passes a task_struct* to CamOsThreadChangePriority (5147) | crash | debug proc only |
-| 4 | open | `mi_sys/mi_sys_log_impl.c` | `MI_SYS_LOG_IMPL_ProcWrite` copies up to 128 bytes into `m[128]` with no terminator, so `StripString(m, d)` runs past `m` and overruns `d` | crash | debug proc only |
+| 4 | fixed | `mi_sys/mi_sys_log_impl.c` | `MI_SYS_LOG_IMPL_ProcWrite` copies up to 128 bytes into `m[128]` with no terminator, so `StripString(m, d)` runs past `m` and overruns `d` ; any user can write this file (`/proc/mi_modules/mi_log_info`, mode 0666) | crash | debug proc only |
 | 4 | open | `mi_sys/mi_sys_mma_miu_protect_impl.c` | `mi_sys_ResumeMiuProtect` unlocks and returns 0 on the first protect failure, skipping the remaining ranges and MIUs and reporting success | wrong data | error path |
 | 4 | open | `mi_sys/mi_sys_mma_miu_protect_impl.c` | `miu_protect_write` never NUL-terminates `dir_name_buf` before `strsep`/`strcmp`/`strtoul`, and it returns the clamped size instead of `count` | crash | debug proc only |
 | 5 | open | `mi_sys/drv_proc_ext_k.c` | `_MI_SYS_IMPL_Common_WriteProc` jumps to SAVE_CMD_FAULT when the command handler fails and returns without `ParseStringsEnd`, leaking every argv string | leak | debug proc only |
