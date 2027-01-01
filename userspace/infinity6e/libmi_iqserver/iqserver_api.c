@@ -31,6 +31,7 @@ int MI_IQSERVER_GetPicture(int channel, MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdL
 int MI_IQSERVER_SetApi(int channel, MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdLen, MI_IQSERVER_Buff_t *pISPBuf);
 MI_S32 SendResponseData(int Sock, MI_U8 *SndBuf, MI_U32 SndLen, MI_IQSERVER_ProtocolType_e ProtocolType);
 int SendResponseDataArray(int Sock, MI_IQSERVER_BuffArray_t *pBufArray, MI_U32 SndLen, MI_IQSERVER_ProtocolType_e ProtocolType);
+void ReleaseResponseDataArray(MI_IQSERVER_Buff_t *pGetBuf);
 MI_S32 SendResponseHeader(int Sock, MI_IQSERVER_ResCode_e ResCode, MI_U32 DataLen, MI_IQSERVER_ProtocolType_e ProtocolType);
 int mst_ConnectSockCreate(const char *Domain, const char *Port);
 int mst_ListenSockCreate(int Ip, int Port);
@@ -233,6 +234,7 @@ void thread_cmd_handle(void *arg)
                                 printf("\033[0m");
                             }
                             SendResponseHeader(Sock, E_MI_IQSERVER_RES_ERROR, 0, E_MI_IQSERVER_PROTOCOL_NETWORK);
+                            ReleaseResponseDataArray(&GetBuf);
                         }
                         else
                         {
@@ -245,13 +247,13 @@ void thread_cmd_handle(void *arg)
                                     printf("[iqsvr info]:%s[%d]: ", __FUNCTION__, 279);
                                     printf("send data array ret = %d\n", ret);
                                     printf("\033[0m");
-                                    GetBuf = iqsvr_buff;
                                 }
                                 else
                                 {
                                     ret = SendResponseData(Sock, GetBuf.pAddr, GetBuf.u32ContentSize, E_MI_IQSERVER_PROTOCOL_NETWORK);
                                 }
                             }
+                            ReleaseResponseDataArray(&GetBuf);
                             if (GetBuf.pAddr != NULL)
                             {
                                 memset(GetBuf.pAddr, 0, GetBuf.u32Size);
@@ -575,6 +577,7 @@ void process_uart_cmd(void *arg)
                             printf("\033[0m");
                         }
                         SendResponseHeader(ttyfd, E_MI_IQSERVER_RES_ERROR, 0, E_MI_IQSERVER_PROTOCOL_UART);
+                        ReleaseResponseDataArray(&GetBuf);
                     }
                     else
                     {
@@ -587,13 +590,13 @@ void process_uart_cmd(void *arg)
                                 printf("[iqsvr info]:%s[%d]: ", __FUNCTION__, 625);
                                 printf("send data array ret = %d\n", ret);
                                 printf("\033[0m");
-                                GetBuf = iqsvr_buff;
                             }
                             else
                             {
                                 ret = SendResponseData(ttyfd, GetBuf.pAddr, GetBuf.u32ContentSize, E_MI_IQSERVER_PROTOCOL_UART);
                             }
                         }
+                        ReleaseResponseDataArray(&GetBuf);
                         if (GetBuf.pAddr != NULL)
                         {
                             memset(GetBuf.pAddr, 0, GetBuf.u32Size);

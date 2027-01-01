@@ -16,7 +16,7 @@ Severity:
   leaks on error paths (1: seen when SigmaStar's code ran)
 - 4-6: rare settings and error paths, messages, limits, dead code
 
-Fixed: 60 (severity 1: 10, severity 2: 22, severity 3: 20, severity 4: 7, severity 6: 1). Kept: 89 (severity 2: 10, severity 3: 17, severity 4: 43, severity 5: 16, severity 6: 3).
+Fixed: 61 (severity 1: 10, severity 2: 23, severity 3: 20, severity 4: 7, severity 6: 1). Kept: 89 (severity 2: 10, severity 3: 17, severity 4: 43, severity 5: 16, severity 6: 3).
 
 ## Fixed
 
@@ -77,6 +77,7 @@ Fixed: 60 (severity 1: 10, severity 2: 22, severity 3: 20, severity 4: 7, severi
 | 2 | iqserver | custom command | the callback got the length the client declared, also when less was sent |
 | 2 | iqserver | `MI_IQSERVER_SetDataPath` | a path of more than 30 characters was written behind its 32-byte buffer |
 | 2 | iqserver | connections | a refused second client could take over the socket number of the first; a client that closed early could end the program (SIGPIPE); a failed thread start locked all clients out |
+| 2 | iqserver | pictures | when the answer to a picture command was not sent (the tool is gone, no frame came, a later picture of a series failed), the server wrote behind a global variable and called `free` on it, and the frames and DMA buffers were lost |
 | 1 | ive | most operations | a missing image crashed the program; they return an error now |
 | 3 | iqserver | serial console | any value in `/tmp/isp_uart`, also 0, switched it on and stopped the shell; the start text was compared behind its end; it did not work again after `MI_IQSERVER_Close` |
 | 2 | ipu | `MI_IPU_CreateCHN` | a model with more than 61 inputs or outputs was written behind the tables |
