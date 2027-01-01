@@ -5849,7 +5849,7 @@ MI_S32 MI_SYS_IMPL_FreeMMAPReservedArea(MI_U8 *pMMAPReserverAreaName)
         return MI_ERR_SYS_NULL_PTR;
 
     ps32Num = symbol_get(mstar_driver_boot_mmap_reserved_buffer_num);
-    pstConfig = symbol_get(mmap_reserved_config);
+    pstConfig = (struct MMA_BootArgs_Config *)symbol_get(mmap_reserved_config);
     for (i = 0; ps32Num && pstConfig && i < *ps32Num; i++)
     {
         phys_addr_t start;
