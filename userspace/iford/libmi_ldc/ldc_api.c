@@ -117,7 +117,6 @@ EXIT:
     stMmaFree.devId = devId;
     stMmaFree.chnId = chnId;
     stMmaFree.stBuf = stMmaAlloc.stBuf;
-    MI_LDC_Munmap(pdstBuf->pUsrVirAddr, u32BufSize);
     MI_SYSCALL(MI_SOC_ID(devId), MI_LDC_MMA_FREE, &stMmaFree);
     return MI_ERR_LDC_FAIL;
 }
@@ -163,8 +162,9 @@ MI_S32 MI_LDC_AllocMmaBuf(char *szBufName, mi_ldc_MMaBuf_t *pdstBuf, MI_U32 u32B
     s32Ret = MI_SYS_Mmap(pdstBuf->phyAddr, u32BufSize, &pdstBuf->pUsrVirAddr, TRUE);
     if (s32Ret != MI_SUCCESS)
     {
-        MI_LDC_Munmap(pdstBuf->pUsrVirAddr, u32BufSize);
         MI_SYS_MMA_Free(0, pdstBuf->phyAddr);
+        pdstBuf->pUsrVirAddr = NULL;
+        pdstBuf->phyAddr = 0;
         return MI_ERR_LDC_FAIL;
     }
     CamOsMemset(pdstBuf->pUsrVirAddr, 0, u32BufSize);
@@ -233,21 +233,21 @@ MI_S32 MI_LDC_DupMmaBuf(MI_LDC_DEV devId, MI_LDC_CHN chnId, char *szBufName, mi_
         DBG_ERR("fail to map buf\n");
         goto EXIT;
     }
-    *pdstBuf = stMmaAlloc.stBuf;
-    CamOsMemcpy(pdstBuf->pUsrVirAddr, pUsrVirAddr, u32DataSize);
+    CamOsMemcpy(stMmaAlloc.stBuf.pUsrVirAddr, pUsrVirAddr, u32DataSize);
     if (IsString)
     {
-        ((char *)pdstBuf->pUsrVirAddr)[u32DataSize] = '\0';
+        ((char *)stMmaAlloc.stBuf.pUsrVirAddr)[u32DataSize] = '\0';
     }
-    s32Ret = MI_SYS_FlushInvCache(pdstBuf->pUsrVirAddr, u32BufSize);
+    s32Ret = MI_SYS_FlushInvCache(stMmaAlloc.stBuf.pUsrVirAddr, u32BufSize);
     if (s32Ret != MI_SUCCESS)
     {
+        MI_LDC_Munmap(stMmaAlloc.stBuf.pUsrVirAddr, u32BufSize);
         goto EXIT;
     }
+    *pdstBuf = stMmaAlloc.stBuf;
     return MI_SUCCESS;
 
 EXIT:
-    MI_LDC_Munmap(pdstBuf->pUsrVirAddr, u32BufSize);
     stMmaFree.devId = devId;
     stMmaFree.chnId = chnId;
     stMmaFree.stBuf = stMmaAlloc.stBuf;
