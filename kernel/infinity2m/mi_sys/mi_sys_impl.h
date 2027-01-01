@@ -358,6 +358,7 @@ struct MI_SYS_BufHandleIdrData_s
         MI_SYS_DRV_HANDLE miSysDrvHandle;
     };
     MI_U32 u32ExtraFlags;
+    void *pOwner; /* the client that took the picture, NULL: none */
 };
 
 typedef struct MI_SYS_BufHandleIdrData_s MI_SYS_BufHandleIdrData_t;
@@ -494,6 +495,10 @@ MI_S32 MI_SYS_IMPL_MmaAlloc(MI_U8 *u8MMAHeapName, MI_U8 *u8BufName, MI_U32 u32bl
 MI_S32 MI_SYS_IMPL_MmaAlloc_Timeout(MI_U8 *u8MMAHeapName, MI_U8 *u8BufName, MI_U32 u32blkSize, MI_PHY *phyAddr, MI_U32 u32TimeMs);
 
 MI_S32 MI_SYS_IMPL_MmaFree(MI_PHY phyAddr);
+
+void MI_SYS_IMPL_BufSetOwner(MI_SYS_BUF_HANDLE BufHandle, void *pOwner);
+
+void MI_SYS_IMPL_BufReleaseOwner(void *pOwner, MI_BOOL bFree);
 
 void MI_SYS_IMPL_MmaSetOwner(MI_PHY phyAddr, void *pOwner);
 

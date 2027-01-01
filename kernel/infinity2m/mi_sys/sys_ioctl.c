@@ -231,6 +231,8 @@ static MI_S32 MI_SYS_IOCTL_ChnInputPortGetBuf(MI_DEVICE_Context_t *env, void *pt
 
     memset(&stBufInfo, 0, sizeof(stBufInfo));
     s32Ret = MI_SYS_IMPL_ChnInputPortGetBuf(pstChnPort, pstBufConf, &stBufInfo, &BufHandle, arg->s32TimeOutMs, arg->u32ExtraFlags);
+    if (s32Ret == MI_SUCCESS)
+        MI_SYS_IMPL_BufSetOwner(BufHandle, env->pstClient);
     memcpy(&arg->stBufInfo, &stBufInfo, sizeof(MI_SYS_BufInfo_t));
     arg->BufHandle = BufHandle;
     return s32Ret;
@@ -260,6 +262,8 @@ static MI_S32 MI_SYS_IOCTL_ChnOutputPortGetBuf(MI_DEVICE_Context_t *env, void *p
     memcpy(&stBufInfo, &arg->stBufInfo, sizeof(MI_SYS_BufInfo_t));
     AUTO_LOCK(env, mutex);
     s32Ret = MI_SYS_IMPL_ChnOutputPortGetBuf(pstChnPort, &stBufInfo, &BufHandle, arg->u32ExtraFlags);
+    if (s32Ret == MI_SUCCESS)
+        MI_SYS_IMPL_BufSetOwner(BufHandle, env->pstClient);
     memcpy(&arg->stBufInfo, &stBufInfo, sizeof(MI_SYS_BufInfo_t));
     arg->BufHandle = BufHandle;
     return s32Ret;
@@ -601,8 +605,9 @@ static void mi_sys_process_exit(MI_COMMON_Client_t *client)
 {
     MI_COMMON_Print("client [%d] disconnected, module:%s\n", client->pid, client->pstDevice->name);
 
-    /* a program that only closes mi_sys may go on using its memory */
+    /* a program that only closes mi_sys may go on using its memory and its pictures */
     mutex_lock(&mutex);
+    MI_SYS_IMPL_BufReleaseOwner(client, current->flags & PF_EXITING ? TRUE : FALSE);
     MI_SYS_IMPL_MmaReleaseOwner(client, current->flags & PF_EXITING ? TRUE : FALSE);
     mutex_unlock(&mutex);
 

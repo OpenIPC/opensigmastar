@@ -127,6 +127,11 @@ From 2022/2023:
   another program any more. `MI_SYS_Exit` alone frees nothing. SigmaStar goes by the
   process number; here the block belongs to the open device, so that a second
   connection of the same process does not free it.
+- Pictures that a program took with `MI_SYS_ChnOutputPortGetBuf` or
+  `MI_SYS_ChnInputPortGetBuf` and did not give back return when it ends. Before, they
+  were lost until the port closed: a program killed with two pictures in its hands left
+  an output port of user depth 2 without pictures for every program after it, and an
+  input port was full after three. They belong to the open device, as the memory does.
 - `MI_SYS_BufBlitPa` keeps to the height of the windows and copies NV12, NV16 and
   uncompressed Bayer pictures.
 
@@ -145,8 +150,7 @@ From 2022/2023:
   dropped when it is handed on: the hardware then works for nothing.
 - Ioctl 39 `FreeUserAllocBuf`: frees the blocks of every program that runs, and the
   number belongs to `PrivateDevChnHeapAlloc`. Blocks go with their program now.
-- Private pools and injected buffers that go with the process number of the program
-  that made them: a pool may be in use by the channels of another program. A pool
+- Private pools that go with the process number of the program that made them: a pool may be in use by the channels of another program. A pool
   stays until it is taken away, as in 2020-03.
 - Used and highest memory for each module and channel in the heap listing: only
   counts, and every allocation has to carry a coded name for it.

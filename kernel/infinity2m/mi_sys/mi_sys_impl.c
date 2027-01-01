@@ -112,6 +112,7 @@ extern CamOsSpinlock_t g_miSysspinlock_hw_timer;
 extern CamOsTcond_t _mi_sys_rw_lock_waitqueue;
 extern CamOsSpinlock_t _mi_sys_rw_spinlock;
 extern int g_kprotect_enabled;
+extern void Chip_Flush_CacheAll(void);
 extern char *default_config_path;
 #define MI_SYS_VERSION_STRING "Sigmastar Module version: project_commit.63bd14f sdk_commit.e39ce17 build_time.20200312151935"
 #define MI_SYS_MMA_HEAP_NAME_MAX_LEN 64
@@ -4444,6 +4445,7 @@ static MI_S32 _MI_SYS_IMPL_ChnOutputPortGetBuf(MI_SYS_ChnPort_t *pstChnPort, MI_
     pstHandleData->eBufType = E_MI_SYS_IDR_BUF_TYPE_OUTPUT_PORT;
     pstHandleData->pstBufRef = pstBufRef;
     pstHandleData->stChnPort = *pstChnPort;
+    pstHandleData->pOwner = NULL;
     if (u32ExtraFlags & MI_SYS_MAP_VA)
     {
         ret = _MI_SYS_IMPL_MmapToUserVirAddr(pstBufRef, FALSE);
@@ -4554,6 +4556,7 @@ static MI_S32 _MI_SYS_IMPL_ChnInputPortGetBuf(MI_SYS_ChnPort_t *pstChnPort, MI_S
     pstHandleData->eBufType = E_MI_SYS_IDR_BUF_TYPE_INPUT_PORT;
     pstHandleData->pstBufRef = pstBufRef;
     pstHandleData->stChnPort = *pstChnPort;
+    pstHandleData->pOwner = NULL;
     if (u32ExtraFlags & MI_SYS_MAP_VA)
     {
         ret = _MI_SYS_IMPL_MmapToUserVirAddr(pstBufRef, FALSE);
@@ -4651,6 +4654,63 @@ MI_S32 MI_SYS_IMPL_ChnInputPortPutBuf(MI_SYS_BUF_HANDLE BufHandle, MI_SYS_BufInf
     ret = _MI_SYS_IMPL_ChnInputPortPutBuf(BufHandle, pstBufInfo, bDropBuf);
     up_read(&mi_sys_user_buf_rwsem);
     return ret;
+}
+
+void MI_SYS_IMPL_BufSetOwner(MI_SYS_BUF_HANDLE BufHandle, void *pOwner)
+{
+    MI_SYS_BufHandleIdrData_t *pstHandleData;
+
+    CamOsMutexLock(&mi_sys_user_getbuf_info_list_mute);
+    CAM_OS_LIST_FOR_EACH_ENTRY(pstHandleData, &mi_sys_user_getbuf_info_list, list)
+    {
+        if ((MI_SYS_BUF_HANDLE)pstHandleData == BufHandle)
+        {
+            pstHandleData->pOwner = pOwner;
+            break;
+        }
+    }
+    CamOsMutexUnlock(&mi_sys_user_getbuf_info_list_mute);
+}
+
+static MI_SYS_BUF_HANDLE _MI_SYS_IMPL_DisownUserBufHandle(void *pOwner, MI_SYS_IDR_BUF_TYPE_e *peBufType)
+{
+    MI_SYS_BufHandleIdrData_t *pstHandleData;
+    MI_SYS_BUF_HANDLE BufHandle = 0;
+
+    CamOsMutexLock(&mi_sys_user_getbuf_info_list_mute);
+    CAM_OS_LIST_FOR_EACH_ENTRY(pstHandleData, &mi_sys_user_getbuf_info_list, list)
+    {
+        if (pstHandleData->pOwner == pOwner)
+        {
+            pstHandleData->pOwner = NULL;
+            *peBufType = pstHandleData->eBufType;
+            BufHandle = (MI_SYS_BUF_HANDLE)pstHandleData;
+            break;
+        }
+    }
+    CamOsMutexUnlock(&mi_sys_user_getbuf_info_list_mute);
+    return BufHandle;
+}
+
+void MI_SYS_IMPL_BufReleaseOwner(void *pOwner, MI_BOOL bFree)
+{
+    MI_SYS_IDR_BUF_TYPE_e eBufType;
+    MI_SYS_BUF_HANDLE BufHandle;
+    MI_BOOL bFlushed = FALSE;
+
+    while ((BufHandle = _MI_SYS_IMPL_DisownUserBufHandle(pOwner, &eBufType)))
+    {
+        if (!bFree)
+            continue;
+        /* the addresses of the program are gone, what it wrote can still be in the cache */
+        if (!bFlushed)
+            Chip_Flush_CacheAll();
+        bFlushed = TRUE;
+        if (eBufType == E_MI_SYS_IDR_BUF_TYPE_INPUT_PORT)
+            MI_SYS_IMPL_ChnInputPortPutBuf(BufHandle, NULL, TRUE);
+        else
+            MI_SYS_IMPL_ChnOutputPortPutBuf(BufHandle);
+    }
 }
 
 MI_S32 _MI_SYS_IMPL_ConfigDevChnPrivateMMAHeap(MI_ModuleId_e eModule, MI_U32 u32Devid, MI_S32 s32ChnId, MI_U8 *u8MMAHeapName, MI_U32 u32PrivateHeapSize)
