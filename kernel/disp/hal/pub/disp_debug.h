@@ -171,6 +171,7 @@ extern u32 _gu32DispDbgLevel;
                                           x == E_HAL_DISP_CSC_MATRIX_BT709_TO_RGB_PC ? "BT709_TO_RGB_PC" : \
                                           x == E_HAL_DISP_CSC_MATRIX_RGB_TO_BT601_PC ? "RGB_TO_BT601_PC" : \
                                           x == E_HAL_DISP_CSC_MATRIX_RGB_TO_BT709_PC ? "RGB_TO_BT709_PC" : \
+                                          x == E_HAL_DISP_CSC_MATRIX_USER            ? "USER" : \
                                                                                       "UNKNOWN")
 
 #define PARSING_HAL_TMING_ID(x)         ( x == E_HAL_DISP_OUTPUT_PAL          ? "PAL" : \

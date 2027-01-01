@@ -102,6 +102,7 @@ HalDispCscmatrix_e __DrvDispIfTransCscMatrixToHal(MHAL_DISP_CscMattrix_e eMhalCs
                          eMhalCscMatrixType == E_MHAL_DISP_CSC_MATRIX_BT709_TO_RGB_PC ? E_HAL_DISP_CSC_MATRIX_BT709_TO_RGB_PC :
                          eMhalCscMatrixType == E_MHAL_DISP_CSC_MATRIX_RGB_TO_BT601_PC ? E_HAL_DISP_CSC_MATRIX_RGB_TO_BT601_PC :
                          eMhalCscMatrixType == E_MHAL_DISP_CSC_MATRIX_RGB_TO_BT709_PC ? E_HAL_DISP_CSC_MATRIX_RGB_TO_BT709_PC :
+                         eMhalCscMatrixType == E_MHAL_DISP_CSC_MATRIX_USER            ? E_HAL_DISP_CSC_MATRIX_USER            :
                                                                                         E_HAL_DISP_CSC_MATRIX_MAX;
     return eHalCscMatrixType;
 }

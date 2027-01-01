@@ -119,6 +119,7 @@ HalDispPictureNonLinearCurveConfig_t stPictureNonLinearSetting =
         {0,  8,   24, 44,  63},   // Sharpness
         {30, 40, 50,  60,  70},   // Tint
         {0,  0,  0,   0,   0},    // Gain
+        {0,  8,   24,  44,  63},   // Sharpness of band 2
     },
 
 
@@ -131,6 +132,7 @@ HalDispPictureNonLinearCurveConfig_t stPictureNonLinearSetting =
         {0,  8,   24,  44,  63},   // Sharpness
         {30, 40,  50,  60,  70},   // Tint
         {0,  32,  64,  96, 127},   //GAIN
+        {0,  8,   24,  44,  63},   // Sharpness of band 2
     },
 
     { // Lcd
@@ -142,6 +144,7 @@ HalDispPictureNonLinearCurveConfig_t stPictureNonLinearSetting =
         {0,  8,   24,  44,  63},   // Sharpness
         {30, 40,  50,  60,  70},   // Tint
         {20, 30,  40,  60, 100},   //GAIN
+        {0,  8,   24,  44,  63},   // Sharpness of band 2
     },
 };
 
@@ -339,6 +342,9 @@ bool __HalDispIfPictureTransNonLinear(u32 u32Interface, HalDispCsc_t *pstCsc, u3
         if(pstNonLinearCurve)
         {
             pstPictureCfg->u16Sharpness = __HalDispIfCalculateNonLinear(pstNonLinearCurve, (u8)*pu32Sharpness);
+
+            pstNonLinearCurve = __HalDispIfGetNonLinearCurve(u32Interface, E_HAL_DISP_PICTURE_SHARPNESS_BAND2);
+            pstPictureCfg->u16SharpnessBand2 = __HalDispIfCalculateNonLinear(pstNonLinearCurve, (u8)*pu32Sharpness);
         }
         else
         {
@@ -561,6 +567,23 @@ void __HalDispIfRefineTiming(HalDispDeviceTiming_e eTimeType)
     }
 }
 
+// The matrix of the PQ file, BT.709 when no file brought one
+void __HalDispIfSelectPqMatrix(u8 u8Id)
+{
+    HalDispPqHwContext_t *pstPqHwCtx = NULL;
+
+    HalDispPqGetHwCtx(&pstPqHwCtx);
+
+    if(HalDispPqCheckHwCtxFlag(E_HAL_DISP_PQ_FLAG_COLORMATRIX))
+    {
+        HalDispColorSeletYuvToRgbMatrix(u8Id, E_DISP_COLOR_YUV_2_RGB_MATRIX_USER, &pstPqHwCtx->stColorMatrixCfg.as16Coef[0][0]);
+    }
+    else
+    {
+        HalDispColorSeletYuvToRgbMatrix(u8Id, E_DISP_COLOR_YUV_2_RGB_MATRIX_HDTV, NULL);
+    }
+}
+
 void __HalDispIfSetCscConfig(HalDispCscmatrix_e eCscMatrix, HalDispPictureConfig_t *pstPictureCfg)
 {
     if(eCscMatrix == E_HAL_DISP_CSC_MATRIX_BYPASS)
@@ -574,6 +597,10 @@ void __HalDispIfSetCscConfig(HalDispCscmatrix_e eCscMatrix, HalDispPictureConfig
     else if(eCscMatrix == E_HAL_DISP_CSC_MATRIX_BT709_TO_RGB_PC)
     {
         HalDispColorSeletYuvToRgbMatrix(HAL_DISP_COLOR_CSC_ID, E_DISP_COLOR_YUV_2_RGB_MATRIX_HDTV, NULL);
+    }
+    else if(eCscMatrix == E_HAL_DISP_CSC_MATRIX_USER)
+    {
+        __HalDispIfSelectPqMatrix(HAL_DISP_COLOR_CSC_ID);
     }
 
     HalDispColorAdjustHCS(HAL_DISP_COLOR_CSC_ID, pstPictureCfg->u16Hue, pstPictureCfg->u16Saturation, pstPictureCfg->u16Contrast);
@@ -623,6 +650,7 @@ void __HalDispIfUpdatePqConfig(DrvDispOsTextConfig_t *pstTxtCfg, HalDispPqHwCont
     DrvDispOsTextItemConfig_t *pstTxtItem;
     u32 i;
     u16 u16Value;
+    u8 *pu8Digits;
     HalDispPqBwExtensionConfig_t *pstBwCfg = &pstPqCfg->stBwExtCfg;
     HalDispPqDlcDcrConfig_t *pstDlcDcrCfg = &pstPqCfg->stDlcDcrCfg;
     HalDispPqLpfConfig_t *pstLpfCfg = &pstPqCfg->stLpfCfg;
@@ -632,18 +660,39 @@ void __HalDispIfUpdatePqConfig(DrvDispOsTextConfig_t *pstTxtCfg, HalDispPqHwCont
     HalDispPqGammaConfig_t *pstGammaCfg = &pstPqCfg->stGammaCfg;
     HalDispPq3x3MatrixConfig_t *pst3x3MatrixCfg = &pstPqCfg->st3x3MatrixCfg;
     HalDispPqPictureConfig_t *pstPictureCfg = &pstPqCfg->stPictureCfg;
+    HalDispPqColorMatrixConfig_t *pstColorMatrixCfg = &pstPqCfg->stColorMatrixCfg;
 
     for(i=0; i<pstTxtCfg->u32Size; i++)
     {
         pstTxtItem = &pstTxtCfg->pstItem[i];
 
-        if(pstTxtItem->pu8Value[0]=='0' && pstTxtItem->pu8Value[1]=='x')
+        pu8Digits = pstTxtItem->pu8Value;
+        if(pu8Digits[0] == '-')
         {
-            DrvDispOsStrToL(&pstTxtItem->pu8Value[2], 16, &u16Value);
+            pu8Digits++;
+        }
+
+        if(pu8Digits[0]=='0' && pu8Digits[1]=='x')
+        {
+            DrvDispOsStrToL(&pu8Digits[2], 16, &u16Value);
         }
         else
         {
-            DrvDispOsStrToL(pstTxtItem->pu8Value, 10, &u16Value);
+            DrvDispOsStrToL(pu8Digits, 10, &u16Value);
+        }
+
+        if(enPqType & E_HAL_DISP_PQ_FLAG_COLORMATRIX)
+        {
+            // colormatrix_00 ... colormatrix_22
+            u8 *pu8Name = pstTxtItem->pu8Name;
+
+            pstColorMatrixCfg->bUpdate = 1;
+            if(strncmp((char *)pu8Name, "colormatrix_", 12) == 0 &&
+               pu8Name[12] >= '0' && pu8Name[12] <= '2' && pu8Name[13] >= '0' && pu8Name[13] <= '2' && pu8Name[14] == '\0')
+            {
+                pstColorMatrixCfg->as16Coef[pu8Name[12] - '0'][pu8Name[13] - '0'] =
+                    (pstTxtItem->pu8Value[0] == '-') ? -(s16)u16Value : (s16)u16Value;
+            }
         }
 
         if(enPqType & E_HAL_DISP_PQ_FLAG_BW)
@@ -1584,7 +1633,28 @@ void __HalDispIfGetVPeriod(HalDispDeviceTimingConfig_t *pstDevTimingCfg, HalDisp
     pstDevTimingCfg->u32VFrontPorchPeriod = u32Tmp1 * (100 - pstTimeZoneCfg->u16InvalidArea[E_HAL_DISP_TIMEZONE_FRONTPORCH]) / 100;
 }
 
-void __HalDispIfSetNonLinearCurveOsd50(HalDispPqPictureConfig_t *pstPictureCfg)
+// Level 50 is the value of the PQ file, the levels 25 and 75 lie half way to the ends of the curve
+void __HalDispIfUpdateNonLinearCurveOsd50(HalDispPictureNonLinearCurveType_t *pstCurve, u16 u16Osd50)
+{
+    pstCurve->u16OSD_50 = u16Osd50;
+    pstCurve->u16OSD_25 = (pstCurve->u16OSD_0 + u16Osd50) / 2;
+    pstCurve->u16OSD_75 = (u16Osd50 + pstCurve->u16OSD_100) / 2;
+
+    DISP_DBG(DISP_DBG_LEVEL_COLOR, "%s %d, (%d %d %d %d %d)\n", __FUNCTION__, __LINE__,
+        pstCurve->u16OSD_0, pstCurve->u16OSD_25, pstCurve->u16OSD_50, pstCurve->u16OSD_75, pstCurve->u16OSD_100);
+}
+
+void __HalDispIfUpdatePictureCurve(HalDispPictureNonLinearCurveType_t *pstCurve, HalDispPqPictureConfig_t *pstPictureCfg)
+{
+    __HalDispIfUpdateNonLinearCurveOsd50(&pstCurve[E_HAL_DISP_PICTURE_CONTRAST], pstPictureCfg->u16Contrast);
+    __HalDispIfUpdateNonLinearCurveOsd50(&pstCurve[E_HAL_DISP_PICTURE_R_BRIGHTNESS], pstPictureCfg->u16BrightnessR);
+    __HalDispIfUpdateNonLinearCurveOsd50(&pstCurve[E_HAL_DISP_PICTURE_G_BRIGHTNESS], pstPictureCfg->u16BrightnessG);
+    __HalDispIfUpdateNonLinearCurveOsd50(&pstCurve[E_HAL_DISP_PICTURE_B_BRIGHTNESS], pstPictureCfg->u16BrightnessB);
+    __HalDispIfUpdateNonLinearCurveOsd50(&pstCurve[E_HAL_DISP_PICTURE_HUE], pstPictureCfg->u16Hue);
+    __HalDispIfUpdateNonLinearCurveOsd50(&pstCurve[E_HAL_DISP_PICTURE_SATURATION], pstPictureCfg->u16Saturation);
+}
+
+void __HalDispIfSetNonLinearCurveOsd50Color(HalDispPqPictureConfig_t *pstPictureCfg)
 {
     DISP_DBG(DISP_DBG_LEVEL_HAL, "%s %d, Src:0x%x, Hue:0x%x, Sat:0x%x, Gain:(0x%x 0x%x 0x%x), Con:0x%x, Bri:(0x%x, 0x%x, 0x%x)\n",
         __FUNCTION__, __LINE__, pstPictureCfg->enSrcType,
@@ -1595,33 +1665,28 @@ void __HalDispIfSetNonLinearCurveOsd50(HalDispPqPictureConfig_t *pstPictureCfg)
 
     if(pstPictureCfg->enSrcType & E_HAL_DISP_PQ_PICTURE_SRC_HDMI)
     {
-        stPictureNonLinearSetting.stHdmiPictureCurve[E_HAL_DISP_PICTURE_CONTRAST].u16OSD_50 = pstPictureCfg->u16Contrast;
-        stPictureNonLinearSetting.stHdmiPictureCurve[E_HAL_DISP_PICTURE_R_BRIGHTNESS].u16OSD_50 = pstPictureCfg->u16BrightnessR;
-        stPictureNonLinearSetting.stHdmiPictureCurve[E_HAL_DISP_PICTURE_G_BRIGHTNESS].u16OSD_50 = pstPictureCfg->u16BrightnessG;
-        stPictureNonLinearSetting.stHdmiPictureCurve[E_HAL_DISP_PICTURE_B_BRIGHTNESS].u16OSD_50 = pstPictureCfg->u16BrightnessB;
-        stPictureNonLinearSetting.stHdmiPictureCurve[E_HAL_DISP_PICTURE_HUE].u16OSD_50 = pstPictureCfg->u16Hue;
-        stPictureNonLinearSetting.stHdmiPictureCurve[E_HAL_DISP_PICTURE_SATURATION].u16OSD_50 = pstPictureCfg->u16Saturation;
+        __HalDispIfUpdatePictureCurve(stPictureNonLinearSetting.stHdmiPictureCurve, pstPictureCfg);
     }
 
     if(pstPictureCfg->enSrcType & E_HAL_DISP_PQ_PICTURE_SRC_VGA)
     {
-        stPictureNonLinearSetting.stVgaPictureCurve[E_HAL_DISP_PICTURE_CONTRAST].u16OSD_50 = pstPictureCfg->u16Contrast;
-        stPictureNonLinearSetting.stVgaPictureCurve[E_HAL_DISP_PICTURE_R_BRIGHTNESS].u16OSD_50 = pstPictureCfg->u16BrightnessR;
-        stPictureNonLinearSetting.stVgaPictureCurve[E_HAL_DISP_PICTURE_G_BRIGHTNESS].u16OSD_50 = pstPictureCfg->u16BrightnessG;
-        stPictureNonLinearSetting.stVgaPictureCurve[E_HAL_DISP_PICTURE_B_BRIGHTNESS].u16OSD_50 = pstPictureCfg->u16BrightnessB;
-        stPictureNonLinearSetting.stVgaPictureCurve[E_HAL_DISP_PICTURE_HUE].u16OSD_50 = pstPictureCfg->u16Hue;
-        stPictureNonLinearSetting.stVgaPictureCurve[E_HAL_DISP_PICTURE_SATURATION].u16OSD_50 = pstPictureCfg->u16Saturation;
+        __HalDispIfUpdatePictureCurve(stPictureNonLinearSetting.stVgaPictureCurve, pstPictureCfg);
     }
 
     if(pstPictureCfg->enSrcType & E_HAL_DISP_PQ_PICTURE_SRC_LCD)
     {
-        stPictureNonLinearSetting.stLcdPictureCurve[E_HAL_DISP_PICTURE_CONTRAST].u16OSD_50 = pstPictureCfg->u16Contrast;
-        stPictureNonLinearSetting.stLcdPictureCurve[E_HAL_DISP_PICTURE_R_BRIGHTNESS].u16OSD_50 = pstPictureCfg->u16BrightnessR;
-        stPictureNonLinearSetting.stLcdPictureCurve[E_HAL_DISP_PICTURE_G_BRIGHTNESS].u16OSD_50 = pstPictureCfg->u16BrightnessG;
-        stPictureNonLinearSetting.stLcdPictureCurve[E_HAL_DISP_PICTURE_B_BRIGHTNESS].u16OSD_50 = pstPictureCfg->u16BrightnessB;
-        stPictureNonLinearSetting.stLcdPictureCurve[E_HAL_DISP_PICTURE_HUE].u16OSD_50 = pstPictureCfg->u16Hue;
-        stPictureNonLinearSetting.stLcdPictureCurve[E_HAL_DISP_PICTURE_SATURATION].u16OSD_50 = pstPictureCfg->u16Saturation;
+        __HalDispIfUpdatePictureCurve(stPictureNonLinearSetting.stLcdPictureCurve, pstPictureCfg);
     }
+}
+
+void __HalDispIfSetNonLinearCurveOsd50Sharpness(u8 u8Band1, u8 u8Band2)
+{
+    __HalDispIfUpdateNonLinearCurveOsd50(&stPictureNonLinearSetting.stHdmiPictureCurve[E_HAL_DISP_PICTURE_SHARPNESS], u8Band1);
+    __HalDispIfUpdateNonLinearCurveOsd50(&stPictureNonLinearSetting.stHdmiPictureCurve[E_HAL_DISP_PICTURE_SHARPNESS_BAND2], u8Band2);
+    __HalDispIfUpdateNonLinearCurveOsd50(&stPictureNonLinearSetting.stVgaPictureCurve[E_HAL_DISP_PICTURE_SHARPNESS], u8Band1);
+    __HalDispIfUpdateNonLinearCurveOsd50(&stPictureNonLinearSetting.stVgaPictureCurve[E_HAL_DISP_PICTURE_SHARPNESS_BAND2], u8Band2);
+    __HalDispIfUpdateNonLinearCurveOsd50(&stPictureNonLinearSetting.stLcdPictureCurve[E_HAL_DISP_PICTURE_SHARPNESS], u8Band1);
+    __HalDispIfUpdateNonLinearCurveOsd50(&stPictureNonLinearSetting.stLcdPictureCurve[E_HAL_DISP_PICTURE_SHARPNESS_BAND2], u8Band2);
 }
 
 HalDispQueryRet_e _HalDispIfGetInfoDeviceInit(void *pCtx, void *pCfg)
@@ -1673,8 +1738,8 @@ void _HalDispIfSetDeviceInit(void *pCtx, void *pCfg)
     HalDispColorInitVar();
     HalDispColorSetColorCorrectMatrix(0, tVideoColorCorrectionMatrix);
     HalDispColorSetColorCorrectMatrix(1, tVideoColorCorrectionMatrix);
-    HalDispColorSeletYuvToRgbMatrix(0, E_DISP_COLOR_YUV_2_RGB_MATRIX_HDTV, NULL);
-    HalDispColorSeletYuvToRgbMatrix(1, E_DISP_COLOR_YUV_2_RGB_MATRIX_HDTV, NULL);
+    __HalDispIfSelectPqMatrix(0);
+    __HalDispIfSelectPqMatrix(1);
 
 
     __HalDispIfPictureTransNonLinear(HAL_DISP_INTF_HDMI, &pstDeviceContain->stHdmiParam.stCsc, NULL, &stPictureCfg);
@@ -1930,7 +1995,8 @@ HalDispQueryRet_e _HalDispIfGetInfoDeviceVgaParam(void *pCtx, void *pCfg)
 
     if(pstVgaParm->stCsc.eCscMatrix == E_HAL_DISP_CSC_MATRIX_BYPASS ||
        pstVgaParm->stCsc.eCscMatrix == E_HAL_DISP_CSC_MATRIX_BT601_TO_RGB_PC ||
-       pstVgaParm->stCsc.eCscMatrix == E_HAL_DISP_CSC_MATRIX_BT709_TO_RGB_PC)
+       pstVgaParm->stCsc.eCscMatrix == E_HAL_DISP_CSC_MATRIX_BT709_TO_RGB_PC ||
+       pstVgaParm->stCsc.eCscMatrix == E_HAL_DISP_CSC_MATRIX_USER)
     {
         memcpy(&pstDeviceContain->stVgaParam, pstVgaParm, sizeof(HalDispVgaParam_t));
 
@@ -1973,7 +2039,7 @@ void _HalDispIfSetDeviceVgaParam(void *pCtx, void *pCfg)
         {
             pstPqHwCtx->stPeakingCfg.bUpdate = 1;
             pstPqHwCtx->stPeakingCfg.u8Band1Coef = (u8)stPictureCfg.u16Sharpness;
-            pstPqHwCtx->stPeakingCfg.u8Band2Coef = (u8)stPictureCfg.u16Sharpness;
+            pstPqHwCtx->stPeakingCfg.u8Band2Coef = (u8)stPictureCfg.u16SharpnessBand2;
             HalDispPqSetPeaking(&pstPqHwCtx->stPeakingCfg);
         }
         else
@@ -2029,7 +2095,8 @@ HalDispQueryRet_e _HalDispIfGetInfoDeviceHdmiParam(void *pCtx, void *pCfg)
 
     if(pstHdmiParm->stCsc.eCscMatrix == E_HAL_DISP_CSC_MATRIX_BYPASS ||
        pstHdmiParm->stCsc.eCscMatrix == E_HAL_DISP_CSC_MATRIX_BT601_TO_RGB_PC ||
-       pstHdmiParm->stCsc.eCscMatrix == E_HAL_DISP_CSC_MATRIX_BT709_TO_RGB_PC)
+       pstHdmiParm->stCsc.eCscMatrix == E_HAL_DISP_CSC_MATRIX_BT709_TO_RGB_PC ||
+       pstHdmiParm->stCsc.eCscMatrix == E_HAL_DISP_CSC_MATRIX_USER)
     {
         memcpy(&pstDeviceContain->stHdmiParam, pstHdmiParm, sizeof(HalDispHdmiParam_t));
 
@@ -2070,7 +2137,7 @@ void _HalDispIfSetDeviceHdmiParam(void *pCtx, void *pCfg)
         {
             pstPqHwCtx->stPeakingCfg.bUpdate = 1;
             pstPqHwCtx->stPeakingCfg.u8Band1Coef = (u8)stPictureCfg.u16Sharpness;
-            pstPqHwCtx->stPeakingCfg.u8Band2Coef = (u8)stPictureCfg.u16Sharpness;
+            pstPqHwCtx->stPeakingCfg.u8Band2Coef = (u8)stPictureCfg.u16SharpnessBand2;
             HalDispPqSetPeaking(&pstPqHwCtx->stPeakingCfg);
         }
         else
@@ -2099,7 +2166,8 @@ HalDispQueryRet_e _HalDispIfGetInfoDeviceLcdParam(void *pCtx, void *pCfg)
 
     if(pstLcdParm->stCsc.eCscMatrix == E_HAL_DISP_CSC_MATRIX_BYPASS ||
        pstLcdParm->stCsc.eCscMatrix == E_HAL_DISP_CSC_MATRIX_BT601_TO_RGB_PC ||
-       pstLcdParm->stCsc.eCscMatrix == E_HAL_DISP_CSC_MATRIX_BT709_TO_RGB_PC)
+       pstLcdParm->stCsc.eCscMatrix == E_HAL_DISP_CSC_MATRIX_BT709_TO_RGB_PC ||
+       pstLcdParm->stCsc.eCscMatrix == E_HAL_DISP_CSC_MATRIX_USER)
     {
         memcpy(&pstDeviceContain->stLcdParam, pstLcdParm, sizeof(HalDispLcdParam_t));
 
@@ -2136,7 +2204,7 @@ void _HalDispIfSetDeviceLcdParam(void *pCtx, void *pCfg)
         {
             pstPqHwCtx->stPeakingCfg.bUpdate = 1;
             pstPqHwCtx->stPeakingCfg.u8Band1Coef = (u8)stPictureCfg.u16Sharpness;
-            pstPqHwCtx->stPeakingCfg.u8Band2Coef = (u8)stPictureCfg.u16Sharpness;
+            pstPqHwCtx->stPeakingCfg.u8Band2Coef = (u8)stPictureCfg.u16SharpnessBand2;
             HalDispPqSetPeaking(&pstPqHwCtx->stPeakingCfg);
         }
         else
@@ -3981,26 +4049,49 @@ void _HalDispIfSetClkSet(void *pCtx, void *pCfg)
 
 HalDispQueryRet_e _HalDispIfGetInfoPqSet(void *pCtx, void *pCfg)
 {
-    HalDispQueryRet_e enRet = E_HAL_DISP_QUERY_RET_OK;
     HalDispPqConfig_t *pstPqCfg = (HalDispPqConfig_t *)pCfg;
     HalDispPqHwContext_t *pstPqHwCtx = NULL;
-    HalDispPqFlag_e enPqType;
+    DrvDispOsTextConfig_t *pstTxtCfg;
+    u16 u16Id;
+    u32 i;
+
+    if(pstPqCfg->pData == NULL)
+    {
+        return E_HAL_DISP_QUERY_RET_CFGERR;
+    }
+
+    if(pstPqCfg->u32PqFlags & E_HAL_DISP_PQ_FLAG_ID)
+    {
+        if(pstPqCfg->u32DataSize != sizeof(u32) || HalDispPqSetHwCtxId(*(u32 *)pstPqCfg->pData) == FALSE)
+        {
+            return E_HAL_DISP_QUERY_RET_CFGERR;
+        }
+        return E_HAL_DISP_QUERY_RET_OK;
+    }
+
+    pstTxtCfg = (DrvDispOsTextConfig_t *)pstPqCfg->pData;
+    for(i=0; i<pstTxtCfg->u32Size; i++)
+    {
+        if(DrvDispOsStrCmp(pstTxtCfg->pstItem[i].pu8Name, "pq_id") == 0)
+        {
+            DrvDispOsStrToL(pstTxtCfg->pstItem[i].pu8Value, 0, &u16Id);
+            if(HalDispPqSetHwCtxId(u16Id) == FALSE)
+            {
+                return E_HAL_DISP_QUERY_RET_CFGERR;
+            }
+        }
+    }
 
     HalDispPqGetHwCtx(&pstPqHwCtx);
+    __HalDispIfUpdatePqConfig(pstTxtCfg, pstPqHwCtx, pstPqCfg->u32PqFlags);
 
-    if(pstPqHwCtx == NULL)
+    if(pstPqCfg->u32PqFlags & E_HAL_DISP_PQ_FLAG_PEAKING)
     {
-        enRet = E_HAL_DISP_QUERY_RET_CFGERR;
-    }
-    else
-    {
-        DrvDispOsTextConfig_t *pstTxtCfg = (DrvDispOsTextConfig_t *)pstPqCfg->pData;
-
-        enPqType = pstPqCfg->u32PqFlags;
-        __HalDispIfUpdatePqConfig(pstTxtCfg, pstPqHwCtx, enPqType);
+        pstPqHwCtx->u8Band1Osd50 = pstPqHwCtx->stPeakingCfg.u8Band1Coef;
+        pstPqHwCtx->u8Band2Osd50 = pstPqHwCtx->stPeakingCfg.u8Band2Coef;
     }
 
-    return enRet;
+    return E_HAL_DISP_QUERY_RET_OK;
 }
 
 void _HalDispIfSetPqSet(void *pCtx, void *pCfg)
@@ -4011,6 +4102,24 @@ void _HalDispIfSetPqSet(void *pCtx, void *pCfg)
 
     HalDispPqGetHwCtx(&pstPqHwCtx);
     enPqType = pstPqCfg->u32PqFlags;
+
+    if(enPqType & E_HAL_DISP_PQ_FLAG_ID)
+    {
+        // write again everything this set has
+        enPqType = pstPqHwCtx->enFlag;
+        pstPqHwCtx->stBwExtCfg.bUpdate = 1;
+        pstPqHwCtx->stLpfCfg.bUpdate = 1;
+        pstPqHwCtx->stDlcDcrCfg.bUpdate = 1;
+        pstPqHwCtx->stHCoringCfg.bUpdate = 1;
+        pstPqHwCtx->stPeakingCfg.bUpdate = 1;
+        pstPqHwCtx->stPeakingCfg.u8Band1Coef = pstPqHwCtx->u8Band1Osd50;
+        pstPqHwCtx->stPeakingCfg.u8Band2Coef = pstPqHwCtx->u8Band2Osd50;
+        pstPqHwCtx->stFccCfg.bUpdate = 1;
+        pstPqHwCtx->stGammaCfg.bUpdate = 1;
+        pstPqHwCtx->st3x3MatrixCfg.bUpdate = 1;
+        pstPqHwCtx->stPictureCfg.bUpdate = 1;
+        pstPqHwCtx->stColorMatrixCfg.bUpdate = 1;
+    }
 
     if(enPqType & E_HAL_DISP_PQ_FLAG_BW)
     {
@@ -4035,6 +4144,7 @@ void _HalDispIfSetPqSet(void *pCtx, void *pCfg)
     if(enPqType & E_HAL_DISP_PQ_FLAG_PEAKING)
     {
         HalDispPqSetPeaking(&pstPqHwCtx->stPeakingCfg);
+        __HalDispIfSetNonLinearCurveOsd50Sharpness(pstPqHwCtx->u8Band1Osd50, pstPqHwCtx->u8Band2Osd50);
     }
 
     if(enPqType & E_HAL_DISP_PQ_FLAG_FCC)
@@ -4055,7 +4165,12 @@ void _HalDispIfSetPqSet(void *pCtx, void *pCfg)
     if(enPqType & E_HAL_DISP_PQ_FLAG_PICTURE)
     {
         HalDispPqSetPictureConfig(&pstPqHwCtx->stPictureCfg);
-        __HalDispIfSetNonLinearCurveOsd50(&pstPqHwCtx->stPictureCfg);
+        __HalDispIfSetNonLinearCurveOsd50Color(&pstPqHwCtx->stPictureCfg);
+    }
+
+    if(enPqType & E_HAL_DISP_PQ_FLAG_COLORMATRIX)
+    {
+        HalDispPqSetColorMatrixConfig(&pstPqHwCtx->stColorMatrixCfg);
     }
 }
 
@@ -4221,6 +4336,16 @@ HalDispQueryRet_e _HalDispIfGetInfoPqGet(void *pCtx, void *pCfg)
         HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "picture_r_brightness", pstPqHwCtx->stPictureCfg.u16BrightnessR);
         HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "picture_g_brightness", pstPqHwCtx->stPictureCfg.u16BrightnessG);
         HAL_DISP_SPRINTF_STRCAT(pu8Buf, "%-25s = 0x%04x\n", "picture_b_brightness", pstPqHwCtx->stPictureCfg.u16BrightnessB);
+    }
+
+    if(pstPqHwCtx->enFlag & E_HAL_DISP_PQ_FLAG_COLORMATRIX)
+    {
+        HAL_DISP_SPRINTF_STRCAT(pu8Buf, "-- Color Matrix --\n");
+        for(i=0; i<3; i++)
+        {
+            HAL_DISP_SPRINTF_STRCAT(pu8Buf, "colormatrix_%d0-%d2%8s = %d %d %d\n", i, i, "",
+                pstPqHwCtx->stColorMatrixCfg.as16Coef[i][0], pstPqHwCtx->stColorMatrixCfg.as16Coef[i][1], pstPqHwCtx->stColorMatrixCfg.as16Coef[i][2]);
+        }
     }
 
     if(pstPqHwCtx->enFlag & E_HAL_DISP_PQ_FLAG_GAMMA)

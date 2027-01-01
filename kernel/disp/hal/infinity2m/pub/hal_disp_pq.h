@@ -30,6 +30,8 @@ typedef enum
     E_HAL_DISP_PQ_FLAG_GAMMA    = 0x0040,
     E_HAL_DISP_PQ_FLAG_3X3MATRIX = 0x0080,
     E_HAL_DISP_PQ_FLAG_PICTURE  = 0x0100,
+    E_HAL_DISP_PQ_FLAG_COLORMATRIX = 0x0200,
+    E_HAL_DISP_PQ_FLAG_ID       = 0x80000,  /* select a loaded set by its id */
 }HalDispPqFlag_e;
 
 typedef enum
@@ -226,8 +228,15 @@ typedef struct
 
 typedef struct
 {
+    bool bUpdate;
+    s16  as16Coef[3][3];
+}HalDispPqColorMatrixConfig_t;
+
+typedef struct
+{
     u32 u32PqFlags;
-    void *pData;    /* set: DrvDispOsTextConfig_t, get: text buffer */
+    u32 u32DataSize;
+    void *pData;    /* set: DrvDispOsTextConfig_t, or the id (u32) with E_HAL_DISP_PQ_FLAG_ID; get: text buffer */
 }HalDispPqConfig_t;
 
 typedef struct
@@ -242,6 +251,9 @@ typedef struct
     HalDispPqGammaConfig_t stGammaCfg;
     HalDispPq3x3MatrixConfig_t st3x3MatrixCfg;
     HalDispPqPictureConfig_t stPictureCfg;
+    HalDispPqColorMatrixConfig_t stColorMatrixCfg;
+    u8 u8Band1Osd50;    /* peaking of the text file, before the sharpness level changed it */
+    u8 u8Band2Osd50;
 }HalDispPqHwContext_t;
 
 //-------------------------------------------------------------------------------------------------
@@ -264,6 +276,11 @@ INTERFACE void HalDispPqSetGammaConfig(HalDispPqGammaConfig_t *pstGammaCfg);
 INTERFACE void HalDispPqSet3x3MatrixConfig(HalDispPq3x3MatrixConfig_t *pst3x3MatrixCfg);
 INTERFACE void HalDispPqSetPictureConfig(HalDispPqPictureConfig_t *pstPictureCfg);
 
+INTERFACE void HalDispPqSetColorMatrixConfig(HalDispPqColorMatrixConfig_t *pstColorMatrixCfg);
+
+INTERFACE bool HalDispPqSetHwCtxId(u32 u32Id);
+INTERFACE u32 HalDispPqGetHwCtxId(void);
+INTERFACE bool HalDispPqCheckHwCtxFlag(HalDispPqFlag_e enFlag);
 INTERFACE void HalDispPqGetHwCtx(HalDispPqHwContext_t **pstCtx);
 INTERFACE void HalDispPqSetHwCtxFlag(HalDispPqFlag_e enFlag);
 INTERFACE void HalDispPqClearHwCtxFlag(HalDispPqFlag_e enFlag);

@@ -450,6 +450,11 @@ void DispPqStore(DrvDispOsStrConfig_t *pstStringCfg)
         PqType = E_HAL_DISP_PQ_FLAG_NONE;
     }
 
+    if(PqType & E_HAL_DISP_PQ_FLAG_ID)
+    {
+        PqType = E_HAL_DISP_PQ_FLAG_NONE;
+    }
+
     if(PqType == E_HAL_DISP_PQ_FLAG_NONE)
     {
         DISPUT_DBG("[fileName] [pqtype]\n");
@@ -462,6 +467,7 @@ void DispPqStore(DrvDispOsStrConfig_t *pstStringCfg)
         DISPUT_DBG("0x0040 : gamma\n");
         DISPUT_DBG("0x0080 : 3x3 matrix\n");
         DISPUT_DBG("0x0100 : Picture\n");
+        DISPUT_DBG("0x0200 : Color Matrix\n");
         return;
     }
 

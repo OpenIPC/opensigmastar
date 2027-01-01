@@ -45,6 +45,7 @@ INTERFACE void HalDispColorSeletYuvToRgbMatrix(u8 u8Id, HalDispColorYuvToRgbMatr
 INTERFACE void HalDispColorSetColorCorrectMatrix(u8 u8Id, s16 *psColorCorrectMatrix);
 INTERFACE void HalDispColorAdjustBrightness( u8 u8Id, u8 u8BrightnessR, u8 u8BrightnessG, u8 u8BrightnessB);
 INTERFACE void HalDispColorAdjustHCS( u8 u8Id, u8 u8Hue, u8  u8Saturation, u8  u8Contrast );
+INTERFACE void HalDispColorAdjustVideoMatrix( u8 u8Id );
 INTERFACE void HalDispColorAdjustVideoContrast( u8 u8Id, u8 u8Contrast );
 INTERFACE void HalDispColorAdjustVideoSaturation( u8 u8Id, u8 u8Saturation );
 INTERFACE void HalDispColorAdjustVideoCbCr( u8 u8Id, u8 u8Cb, u8 u8Cr );

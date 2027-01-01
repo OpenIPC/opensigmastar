@@ -137,6 +137,8 @@ typedef enum
     E_HAL_DISP_CSC_MATRIX_RGB_TO_BT601_PC,      /* change color space from RGB to BT.601 */
     E_HAL_DISP_CSC_MATRIX_RGB_TO_BT709_PC,      /* change color space from RGB to BT.709 */
 
+    E_HAL_DISP_CSC_MATRIX_USER,                 /* matrix of the PQ file */
+
     E_HAL_DISP_CSC_MATRIX_MAX
 } HalDispCscmatrix_e;
 
@@ -215,6 +217,7 @@ typedef enum
     E_HAL_DISP_PICTURE_SHARPNESS,
     E_HAL_DISP_PICTURE_HUE,
     E_HAL_DISP_PICTURE_GAIN,
+    E_HAL_DISP_PICTURE_SHARPNESS_BAND2,
     E_HAL_DISP_PICTURE_NUM
 }HalDispPictureType_e;
 
@@ -463,6 +466,7 @@ typedef struct
     u16 u16BrightnessG;
     u16 u16BrightnessB;
     u16 u16Sharpness;
+    u16 u16SharpnessBand2;
 }HalDispPictureConfig_t;
 
 

@@ -80,6 +80,8 @@ typedef enum
     E_MHAL_DISP_CSC_MATRIX_RGB_TO_BT601_PC,      /* change color space from RGB to BT.601 */
     E_MHAL_DISP_CSC_MATRIX_RGB_TO_BT709_PC,      /* change color space from RGB to BT.709 */
 
+    E_MHAL_DISP_CSC_MATRIX_USER,                 /* matrix of the PQ file */
+
     E_MHAL_DISP_CSC_MATRIX_MAX
 } MHAL_DISP_CscMattrix_e;
 

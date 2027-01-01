@@ -1007,8 +1007,12 @@ void SetVideoColorMatrix(u8 u8Id)
     // Adjust contrast-RGB
     ArrayMultiply( g_tColorCfg[u8Id].sVideoContrastMatrix, sResultTmp1, sResultTmp2 );
 
-    // Do color correction
-    if( g_tColorCfg[u8Id].bColorCorrectMatrixUpdate)
+    // Do color correction, a matrix of the PQ file is complete without it
+    if(g_tColorCfg[u8Id].enMatrixType == E_DISP_COLOR_YUV_2_RGB_MATRIX_USER)
+    {
+        psOutTab = (s16*)sResultTmp2;
+    }
+    else if( g_tColorCfg[u8Id].bColorCorrectMatrixUpdate)
     {
         ArrayMultiply( g_tColorCfg[u8Id].sColorCorrrectMatrix, sResultTmp2, sResultTmp1 );
         psOutTab = (s16*)sResultTmp1;
@@ -1272,6 +1276,11 @@ void HalDispColorAdjustHCS( u8 u8Id, u8 u8Hue, u8  u8Saturation, u8  u8Contrast 
     g_tColorCfg[u8Id].u8VideoHue = u8Hue;
     SetVideoSatHueMatrix(u8Id);
     SetVideoContrastMatrix(u8Id);
+    SetVideoColorMatrix(u8Id);
+}
+
+void HalDispColorAdjustVideoMatrix( u8 u8Id )
+{
     SetVideoColorMatrix(u8Id);
 }
 

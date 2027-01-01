@@ -38,7 +38,10 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
 //-------------------------------------------------------------------------------------------------
 //  Variable
 //-------------------------------------------------------------------------------------------------
-HalDispPqHwContext_t gstHwPqCtx;
+#define HAL_DISP_PQ_CTX_NUM     3
+
+HalDispPqHwContext_t gstHwPqCtx[HAL_DISP_PQ_CTX_NUM];
+u32 gu32CurHwPqCtxId = 0;
 
 //-------------------------------------------------------------------------------------------------
 //  Local Functions
@@ -580,17 +583,39 @@ void _HalDispPqSet3x3MatrixCoef(u8 u8Id, u16 *pu16Coef)
 //-------------------------------------------------------------------------------------------------
 void HalDispPqGetHwCtx(HalDispPqHwContext_t **pstPqCtx)
 {
-    *pstPqCtx = &gstHwPqCtx;
+    *pstPqCtx = &gstHwPqCtx[gu32CurHwPqCtxId];
+}
+
+bool HalDispPqSetHwCtxId(u32 u32Id)
+{
+    if(u32Id >= HAL_DISP_PQ_CTX_NUM)
+    {
+        DISP_ERR("%s %d, Id %ld is out of range\n", __FUNCTION__, __LINE__, u32Id);
+        return FALSE;
+    }
+
+    gu32CurHwPqCtxId = u32Id;
+    return TRUE;
+}
+
+u32 HalDispPqGetHwCtxId(void)
+{
+    return gu32CurHwPqCtxId;
+}
+
+bool HalDispPqCheckHwCtxFlag(HalDispPqFlag_e enFlag)
+{
+    return (gstHwPqCtx[gu32CurHwPqCtxId].enFlag & enFlag) ? TRUE : FALSE;
 }
 
 void HalDispPqSetHwCtxFlag(HalDispPqFlag_e enFlag)
 {
-    gstHwPqCtx.enFlag |= enFlag;
+    gstHwPqCtx[gu32CurHwPqCtxId].enFlag |= enFlag;
 }
 
 void HalDispPqClearHwCtxFlag(HalDispPqFlag_e enFlag)
 {
-    gstHwPqCtx.enFlag &= ~enFlag;
+    gstHwPqCtx[gu32CurHwPqCtxId].enFlag &= ~enFlag;
 }
 
 void HalDispPqSetBwExtensionConfig(HalDispPqBwExtensionConfig_t *pstBwCfg)
@@ -811,3 +836,15 @@ void HalDispPqSetPictureConfig(HalDispPqPictureConfig_t *pstPictureCfg)
     }
 }
 
+void HalDispPqSetColorMatrixConfig(HalDispPqColorMatrixConfig_t *pstColorMatrixCfg)
+{
+    if(pstColorMatrixCfg->bUpdate)
+    {
+        DISP_DBG(DISP_DBG_LEVEL_COLOR, "%s %d\n", __FUNCTION__, __LINE__);
+        HalDispPqSetHwCtxFlag(E_HAL_DISP_PQ_FLAG_COLORMATRIX);
+        HalDispColorInitVar();
+        HalDispColorSeletYuvToRgbMatrix(1, E_DISP_COLOR_YUV_2_RGB_MATRIX_USER, &pstColorMatrixCfg->as16Coef[0][0]);
+        HalDispColorAdjustVideoMatrix(1);
+        pstColorMatrixCfg->bUpdate = 0;
+    }
+}
