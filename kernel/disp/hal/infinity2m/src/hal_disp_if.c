@@ -2630,7 +2630,7 @@ void _HalDispIfSetInputPortInit(void *pCtx, void *pCfg)
         {
             if(sbMopgHwInit==0)
             {
-                HalDispMopgInit();
+                HalDispMopgInit(gstInterCfg.bBootlogoEn);
                 sbMopgHwInit=1;
             }
             //reset gwin register when create instance
@@ -2687,7 +2687,7 @@ void _HalDispIfSetInputPortInit(void *pCtx, void *pCfg)
         {
             if(sbMopsHwInit==0)
             {
-                HalDispMopsInit();
+                HalDispMopsInit(gstInterCfg.bBootlogoEn);
                 sbMopsHwInit=1;
                 if(!sbMopsSwShadowInit)
                 {
@@ -2697,7 +2697,7 @@ void _HalDispIfSetInputPortInit(void *pCtx, void *pCfg)
                 //mops will work when mopg is init...
                 if(!sbMopgHwInit)
                 {
-                    HalDispMopgInit();
+                    HalDispMopgInit(gstInterCfg.bBootlogoEn);
                     sbMopgHwInit=1;
                 }
             }

@@ -354,9 +354,17 @@ void HalDispMopgSetPipeDelay(u8 u8PipeDelay)
     W2BYTEMSK(REG_DISP_MOPG_BK0_03_L, u8PipeDelay, 0x001F);//reg_gw_hsize
 }
 
-void HalDispMopgInit(void)
+void HalDispMopgInit(bool bRunning)
 {
-    HalDispMopgSwReset();
+    // the picture of the boot loader stays on, only a reset left set is ended
+    if(bRunning)
+    {
+        W2BYTEMSK(REG_DISP_MOPG_BK0_00_L, 0x0000, 0x0001);
+    }
+    else
+    {
+        HalDispMopgSwReset();
+    }
     W2BYTEMSK(REG_DISP_MOPG_BK0_01_L, DISP_BIT8, DISP_BIT8);//clk_miu. 0:use free run; 1:use gated clock
     W2BYTEMSK(REG_DISP_MOPG_BK0_01_L, DISP_BIT9, DISP_BIT9);//clk_gop. 0:use free run; 1:use gated clock
     HalDispMopgSetAutoStretchWinSizeEn(TRUE);
@@ -625,9 +633,17 @@ void HalDispMopsSetPipeDelay(u8 u8PipeDelay)
     W2BYTEMSK(REG_DISP_MOPS_BK0_03_L, u8PipeDelay, 0x001F);//reg_gw_hsize
 }
 
-void HalDispMopsInit(void)
+void HalDispMopsInit(bool bRunning)
 {
-    HalDispMopsSwReset();
+    // the picture of the boot loader stays on, only a reset left set is ended
+    if(bRunning)
+    {
+        W2BYTEMSK(REG_DISP_MOPS_BK0_00_L, 0x0000, 0x0001);
+    }
+    else
+    {
+        HalDispMopsSwReset();
+    }
     W2BYTEMSK(REG_DISP_MOPS_BK0_01_L, DISP_BIT8, DISP_BIT8);//clk_miu. 0:use free run; 1:use gated clock
     W2BYTEMSK(REG_DISP_MOPS_BK0_01_L, DISP_BIT9, DISP_BIT9);//clk_gop. 0:use free run; 1:use gated clock
     HalDispMopsSetAutoStretchWinSizeEn(TRUE);
