@@ -115,7 +115,8 @@ destroy the channels of another one.
 The source above follows SigmaStar's SDK of March 2020. It was compared, function by function, with
 the SDK of December 2020 (`mi_venc.ko`, `libmi_venc`) and with SigmaStar's modules of 2022/2023
 (`mi_venc.ko`, June 2022; its library was not available). Programs built for the 2020-03 SDK see no
-change: ioctl numbers, structures, exports and error codes are the same.
+change but one: ioctl numbers, structures, exports and error codes are the same, only
+`MI_VENC_ResetChn` now works instead of returning "not supported".
 
 The module of 2022 is not simply a later one. It is built from an older branch, the one
 `kernel/infinity6` has, with a few later changes. Most of its differences are things that the
@@ -127,7 +128,7 @@ The module of 2022 is not simply a later one. It is built from an older branch, 
 |---|---|---|
 | `MI_VENC_SetSmartDetInfo`, ioctl 80 | 2020-12 | the same number and structure. The JPEG encoder accepts it without effect. For a channel that was not created SigmaStar's oopses, ours says "does not exist" |
 | `MI_VENC_ApplyCustomMap`, `MI_VENC_SetRoiCfg` on an encoder with nothing to do | 2020-12 | no wait of up to 100 ms for a picture that is not there. H.264 and H.265 only, so not reachable on this chip |
-| `MI_VENC_ResetChn` | 2022 | was empty and returned success. Now it drops the encoded pictures nobody has read. A started channel gives 0xa002201f, as there. Ours also refuses while a program still holds a picture ("busy"), and covers the second ring |
+| `MI_VENC_ResetChn` | 2022 | only returned "not supported". Now it drops the encoded pictures nobody has read. A started channel gives 0xa002201f, as there. Ours also refuses while a program still holds a picture ("busy"), and covers the second ring |
 | `MI_VENC_InitDev`, `MI_VENC_DeInitDev`, ioctls 83 and 84 | 2022 | optional, old programs need neither. The first works once and the largest picture size is ignored, as there; creating a channel counts as well. The second ends every channel. Ours ends the state with the program that made it, leaves the device registered and reports errors |
 | parameters `VENC_support_HWRING`, `VENC_support_JPEIMI` | 2022 | second names of `support_hw_ring` and `support_jpe_imi`, same defaults |
 | clean padding for JPEG | 2022 | a picture whose size is no multiple of 16 was encoded with old memory behind its edge, which coloured the last visible rows. `mi_sys` had to learn to keep the request. Nothing is cleared for sizes without padding or for other consumers |
