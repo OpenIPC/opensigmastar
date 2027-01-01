@@ -189,7 +189,7 @@ static MI_SYS_BufferAllocation_t *vdisp_allocator_alloc(mi_sys_Allocator_t *pstA
     MI_SYS_BufInfo_t *bufinfo;
 
     if (stBufConfig->eBufType != E_MI_SYS_BUFDATA_FRAME)
-        goto out;
+        return NULL;
     CamOsMutexLock(&allocator->mtx);
     if (allocator->breleased)
         goto out;
@@ -212,6 +212,7 @@ static MI_SYS_BufferAllocation_t *vdisp_allocator_alloc(mi_sys_Allocator_t *pstA
     allocation->magic = VDISP_ALLOCATION_MAGIC;
     allocation->allocator = allocator;
     allocation->subbufhd = subbufhd;
+    allocation->kern_vmap_ptr = NULL;
     ret = &allocation->sys_allocation;
     generic_allocation_init(ret, &vdisp_bufallcops);
     bufinfo = &ret->stBufInfo;
@@ -222,7 +223,7 @@ static MI_SYS_BufferAllocation_t *vdisp_allocator_alloc(mi_sys_Allocator_t *pstA
     _vdisp_add_allocation(allocation);
 out:
     CamOsMutexUnlock(&allocator->mtx);
-    if (!ret)
+    if (!ret && dev)
         sba_dump_bufQ(&dev->bufqueue);
     return ret;
 }
@@ -254,6 +255,7 @@ int vdisp_allcator_init(void)
 
 void vdisp_allcator_deinit(void)
 {
+    vdisp_usermap_deinit();
     if (allocation_memcache && allocation_memcache != ERR_PTR(-1))
     {
         kmem_cache_destroy(allocation_memcache);

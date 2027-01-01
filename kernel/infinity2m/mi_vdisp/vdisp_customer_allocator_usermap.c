@@ -48,11 +48,25 @@ static inline void _vdisp_remove_record(vdisp_user_map_record_t *rcd)
 static inline vdisp_user_map_record_t *_vdisp_find_record(phys_addr_t phys)
 {
     vdisp_user_map_record_t *rcd;
+    struct hlist_node *n;
+    struct vm_area_struct *vma;
+    bool valid;
 
-    hash_for_each_possible(usrmaprcd_hashtbl, rcd, node, phys)
+    if (!current->mm)
+        return NULL;
+    hash_for_each_possible_safe(usrmaprcd_hashtbl, rcd, n, node, phys)
     {
-        if (phys == rcd->phy && rcd->usr_process_ctx == _vdisp_allocation_get_cur_user_map_ctx())
+        if (phys != rcd->phy || rcd->usr_process_ctx != _vdisp_allocation_get_cur_user_map_ctx())
+            continue;
+        down_read(&current->mm->mmap_sem);
+        vma = find_vma(current->mm, (unsigned long)rcd->user_va);
+        valid = vma && vma->vm_start == (unsigned long)rcd->user_va && vma->vm_private_data == rcd;
+        up_read(&current->mm->mmap_sem);
+        if (valid)
             return rcd;
+        /* of a program that died with the picture; this one has got the same mm_struct */
+        _vdisp_remove_record(rcd);
+        kfree(rcd);
     }
     return NULL;
 }
@@ -73,12 +87,15 @@ static inline void *_vdisp_map_record(vdisp_user_map_record_t *rcd)
         up_write(&current->mm->mmap_sem);
         return NULL;
     }
-    if (populate)
-        mm_populate(va, populate);
     vma = find_vma(current->mm, va);
     vma->vm_pgoff = 0;
+    vma->vm_private_data = rcd;
     vma->vm_page_prot = pgprot_writecombine(vma->vm_page_prot);
-    remap_pfn_range(vma, vma->vm_start, pfn, vma->vm_end - vma->vm_start, vma->vm_page_prot);
+    if (remap_pfn_range(vma, vma->vm_start, pfn, vma->vm_end - vma->vm_start, vma->vm_page_prot))
+    {
+        do_munmap(current->mm, va, rcd->len);
+        va = 0;
+    }
     up_write(&current->mm->mmap_sem);
     return (void *)va;
 }
@@ -143,4 +160,20 @@ int vdisp_unmap_usr(phys_addr_t phy)
     }
     CamOsMutexUnlock(&usrmaprcd_hashtbl_mtx);
     return ret;
+}
+
+/* No picture is left: what is still here belongs to programs that died with one. */
+void vdisp_usermap_deinit(void)
+{
+    vdisp_user_map_record_t *rcd;
+    struct hlist_node *n;
+    int i;
+
+    CamOsMutexLock(&usrmaprcd_hashtbl_mtx);
+    hash_for_each_safe(usrmaprcd_hashtbl, i, n, rcd, node)
+    {
+        _vdisp_remove_record(rcd);
+        kfree(rcd);
+    }
+    CamOsMutexUnlock(&usrmaprcd_hashtbl_mtx);
 }

@@ -969,10 +969,10 @@ mi_sys_TaskStatus_e vdisp_EnqueueInputTask(struct MHAL_CMDQ_CmdqInterface_s *pst
 
         if (overlayinfo->overlayinputport == NULL)
             goto drop;
+        if (atomic_read(&overlayinfo->overlayBufCnt) > 2)
+            goto retry;
         pstOverlayBufInfo = CamOsMemAlloc(sizeof(vdisp_overlay_bufinfo_t));
         if (pstOverlayBufInfo == NULL)
-            goto retry;
-        if (atomic_read(&overlayinfo->overlayBufCnt) > 2)
             goto retry;
         pstOverlayBufInfo->overlaybufinfo = bufinfo;
         pstOverlayBufInfo->done = FALSE;
