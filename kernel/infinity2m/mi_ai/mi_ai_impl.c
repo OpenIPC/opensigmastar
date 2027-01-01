@@ -2341,13 +2341,9 @@ FREE_MMA_BUF:
         {
             DBG_ERR(3257, "Dev%d fail to free sys private device channel heap!!!", AiDevId);
         }
-        else
-        {
-            s32Ret = MI_AI_ERR_BUSY;
-        }
     }
 
-    return s32Ret;
+    return MI_AI_ERR_NOMEM;
 }
 
 static MI_S32 _MI_AI_IMPL_FreeDmaBuffer(MI_AUDIO_DEV AiDevId)
