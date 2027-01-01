@@ -10,6 +10,7 @@
 #include <linux/interrupt.h>
 #include <linux/seq_file.h>
 #include <linux/moduleparam.h>
+#include <linux/mutex.h>
 #include <linux/err.h>
 #include "mi_common_datatype.h"
 #include "mi_sys_datatype.h"
@@ -146,6 +147,8 @@ module_param(DmaBufferSize, int, 0644);
 static _MI_AO_DevInfo_t _gastAoDevInfo[MI_AO_MAX_DEV_NUM];
 
 static _MI_AO_TimerInfo_t _gastAoTimerInfo[MI_AO_MAX_DEV_NUM];
+
+static DEFINE_MUTEX(_gstAoTimerMutex);
 
 static _MI_AO_DumpPcmInfo_t _gastAoDumpPcmInfo[MI_AO_MAX_DEV_NUM];
 
@@ -756,26 +759,28 @@ static void _MI_AO_TimerFunc(unsigned long nDev)
     mod_timer(&pstTimer->stTimer, jiffies + HZ);
 }
 
+/*
+ * Called by the proc command, which mi_sys does not serialize, and by Disable, which holds the lock of the module.
+ * Disable calls it with bDevEnable cleared: a command that comes later starts no timer.
+ */
 static void _MI_AO_CheckSize(MI_AUDIO_DEV AoDevId, MI_BOOL bEnable)
 {
     _MI_AO_TimerInfo_t *pstTimer = &_gastAoTimerInfo[AoDevId];
 
-    if (bEnable == pstTimer->bTimerEnable)
-    {
-        return;
-    }
-
-    if (bEnable)
+    mutex_lock(&_gstAoTimerMutex);
+    if (bEnable && (TRUE == _gastAoDevInfo[AoDevId].bDevEnable) && !pstTimer->bTimerEnable)
     {
         pstTimer->u32OldSize = pstTimer->u32CurrentSize;
         setup_timer(&pstTimer->stTimer, _MI_AO_TimerFunc, AoDevId);
         mod_timer(&pstTimer->stTimer, jiffies + HZ);
+        pstTimer->bTimerEnable = TRUE;
     }
-    else
+    else if (!bEnable && pstTimer->bTimerEnable)
     {
         del_timer_sync(&pstTimer->stTimer);
+        pstTimer->bTimerEnable = FALSE;
     }
-    pstTimer->bTimerEnable = bEnable;
+    mutex_unlock(&_gstAoTimerMutex);
 }
 
 static MI_S32 _MI_AO_ProcCheckSize(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
@@ -1186,13 +1191,9 @@ FREE_MMA_BUF:
         {
             DBG_ERR(1558, "Dev%d fail to free sys private device channel heap!!!", AoDevId);
         }
-        else
-        {
-            s32Ret = MI_AO_ERR_BUSY;
-        }
     }
 
-    return s32Ret;
+    return MI_AO_ERR_NOMEM;
 }
 
 static MI_S32 _MI_AO_IMPL_FreeDmaBuffer(MI_AUDIO_DEV AoDevId)
@@ -1299,13 +1300,9 @@ FREE_MMA_BUF:
         {
             DBG_ERR(1680, "Dev%d fail to free sys private device channel heap!!!", AoDevId);
         }
-        else
-        {
-            s32Ret = MI_AO_ERR_BUSY;
-        }
     }
 
-    return s32Ret;
+    return MI_AO_ERR_NOMEM;
 }
 
 static MI_S32 _MI_AO_IMPL_FreeTmpBuffer(MI_AUDIO_DEV AoDevId)
@@ -1585,12 +1582,12 @@ MI_S32 MI_AO_IMPL_Disable(MI_AUDIO_DEV AoDevId)
     {
         DBG_ERR(2066, "Dev%d destroy device error!!!\n", AoDevId);
     }
-    _MI_AO_CheckSize(AoDevId, FALSE);
 
     _gastAoDevInfo[AoDevId].u32StartWriteSize = 0;
     _gastAoDevInfo[AoDevId].u64GetTotalSize   = 0;
     _gastAoDevInfo[AoDevId].bStartPcmOut      = FALSE;
     _gastAoDevInfo[AoDevId].bDevEnable        = FALSE;
+    _MI_AO_CheckSize(AoDevId, FALSE);
     DBG_INFO(2073, "MI_AO IMPL Disable success. \n");
 
     return s32Ret;
