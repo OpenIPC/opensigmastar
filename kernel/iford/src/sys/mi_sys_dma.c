@@ -99,7 +99,10 @@ MI_S32 MI_SYS_Dma_MemcpyPaEx(MI_PHY paDst, MI_PHY paSrc, MI_U32 u32Lenth, MI_SYS
     MI_S32        ret = -1;
     MSYS_DMA_COPY stCopyConfig;
 
-    MI_SYS_BUG_ON(117, !u32Lenth);
+    if (!u32Lenth)
+    {
+        return MI_SUCCESS;
+    }
     stCopyConfig.phyaddr_src = paSrc;
     stCopyConfig.phyaddr_dst = paDst;
     stCopyConfig.length      = u32Lenth;
