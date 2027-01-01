@@ -2473,7 +2473,9 @@ MS_BOOL _MDrv_HDMITx_ParseHFVSDB(void* pInstance, MS_U8* pu8BlkData, MS_U8 u8Blk
     _HDMITX_GET_VARIABLE();
 
     if (u8BlkLen < HDMITX_HF_VSDB_MIN_LEN)
+    {
         return FALSE;
+    }
 
 	//check IEEE HDMI identifier //NOTE: current index is BYTE 1
 	for ( i = 0; i < sizeof(HFVSDB_HDMI_IEEE_ID); i++ )

@@ -97,6 +97,11 @@ bool __DrvHdmitxIfTransAviInfoFrame(MhalHdmitxAviInfoFrameConfig_t *pstAviCfg, u
 {
     u16 value;
 
+    if ((u32)pstAviCfg->enTimingType >= E_MHAL_HDMITX_RES_MAX)
+    {
+        return 0;
+    }
+
     HDMITX_MSG(HDMITX_DBG_LEVEL_DRV_IF, "%s %d, %s A0=%d %s %d %s %s %s %s %s %s\n",
         __FUNCTION__, __LINE__,
         PARSING_DRV_AVI_INFO_SCAN_INFO(pstAviCfg->enScanInfo),
@@ -293,6 +298,11 @@ bool __DrvHdmitxIfTransSpdInfoFrame(MhalHdmitxSpdInfoFrameConfig_t *pstSpdCfg, u
 
 bool __DrvHdmixIfTransAudioInfoFrame(MhalHdmitxAudInfoFrameConfig_t *pstAudCfg, u8 *pu8InfoData)
 {
+    if ((u32)pstAudCfg->enSampleRate >= E_MHAL_HDMITX_AUDIO_SAMPLERATE_MAX)
+    {
+        return 0;
+    }
+
     HDMITX_MSG(HDMITX_DBG_LEVEL_DRV_IF, "%s %d, Ch_%d, %s %s\n",
         __FUNCTION__, __LINE__,
         pstAudCfg->u32ChannelCount,
