@@ -72,12 +72,12 @@ u32 _gu32HdmitxDbgLevel = 0;
 u8 _gu8AviCmrTbl[E_MHAL_HDMITX_RES_MAX] =
 {
     0x48, 0x48, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8,
-    0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8
+    0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8
 };
 
 u8 _gu8AviVicTbl[E_MHAL_HDMITX_RES_MAX] =
 {
-    2, 17, 4, 19, 32, 33, 34, 31, 16, 0,  0,  0,  96, 97, 0, 0, 0, 0, 0, 0, 0,
+    2, 17, 4, 19, 32, 33, 34, 31, 16, 0,  0,  0,  96, 97, 0, 0, 0, 0, 0, 0, 0, 0,
 };
 
 
@@ -380,6 +380,7 @@ HalHdmitxTimingResType_e _DrvHdmitxIfTransTimingResypeToHal(MhaHdmitxTimingResTy
                   enTiming == E_MHAL_HDMITX_RES_1280X1024P_60HZ ? E_HAL_HDMITX_RES_1280X1024P_60HZ :
                   enTiming == E_MHAL_HDMITX_RES_1680X1050P_60HZ ? E_HAL_HDMITX_RES_1680X1050P_60HZ :
                   enTiming == E_MHAL_HDMITX_RES_1600X1200P_60HZ ? E_HAL_HDMITX_RES_1600X1200P_60HZ :
+                  enTiming == E_MHAL_HDMITX_RES_2560X1440P_30HZ ? E_HAL_HDMITX_RES_2560X1440P_30HZ :
                                                                   E_HAL_HDMITX_RES_MAX;
 
     return enHalTiming;
@@ -993,6 +994,10 @@ MhalHdmitxRet_e DrvHdmitxIfSetAnalogDrvCur(void *pCtx, MhalHdmitxAnaloDrvCurConf
     stAnalogDrvCurCfg.u8DrvCurTap2Ch1 = pstDrvCurCfg->u8DrvCurTap2Ch1;
     stAnalogDrvCurCfg.u8DrvCurTap2Ch2 = pstDrvCurCfg->u8DrvCurTap2Ch2;
     stAnalogDrvCurCfg.u8DrvCurTap2Ch3 = pstDrvCurCfg->u8DrvCurTap2Ch3;
+
+    stAnalogDrvCurCfg.u8DrvCurPdRtermCh     = pstDrvCurCfg->u8DrvCurPdRtermCh;
+    stAnalogDrvCurCfg.u8DrvCurPdLdoPreDrvCh = pstDrvCurCfg->u8DrvCurPdLdoPreDrvCh;
+    stAnalogDrvCurCfg.u8DrvCurPdLdoMuxCh    = pstDrvCurCfg->u8DrvCurPdLdoMuxCh;
 
     if(_DrvHdmitxIfExecuteQuery(pCtx, &stQueryCfg) == 0)
     {

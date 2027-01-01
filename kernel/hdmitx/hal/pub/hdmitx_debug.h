@@ -117,6 +117,7 @@ extern u32 _gu32HdmitxDbgLevel;
                                           x == E_HAL_HDMITX_RES_1280X1024P_60HZ ? "1280x1024p60"    : \
                                           x == E_HAL_HDMITX_RES_1680X1050P_60HZ ? "1680x1050p60"    : \
                                           x == E_HAL_HDMITX_RES_1600X1200P_60HZ ? "1600x1200p60"    : \
+                                          x == E_HAL_HDMITX_RES_2560X1440P_30HZ ? "2560x1440p30"    : \
                                                                                   "UNKNOWN" )
 
 #define PARSING_HAL_AUDIO_FREQ(x)       ( x == E_HAL_HDMITX_AUDIO_FREQ_NO_SIG ? "NO_SIG"    : \
@@ -194,6 +195,7 @@ extern u32 _gu32HdmitxDbgLevel;
                                           x == E_MHAL_HDMITX_RES_1280X1024P_60HZ ? "1280x1024p60"    : \
                                           x == E_MHAL_HDMITX_RES_1680X1050P_60HZ ? "1680x1050p60"    : \
                                           x == E_MHAL_HDMITX_RES_1600X1200P_60HZ ? "1600x1200p60"    : \
+                                          x == E_MHAL_HDMITX_RES_2560X1440P_30HZ ? "2560x1440p30"    : \
                                                                                    "UNKNOWN" )
 
 

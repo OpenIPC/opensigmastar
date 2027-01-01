@@ -4901,9 +4901,10 @@ void MDrv_HDMITx_AnalogDrvCur(void *pInstance, drvHDMITX_ANALOG_DRC_CUR_CONFIG *
 {
     _HDMITX_GET_VARIABLE();
 
-    DBG_HDMITX(printf("AnalogDrvCur: Tap1(0x%02x, 0x%02x, 0x%02x, 0x%02x) Tap1(0x%02x, 0x%02x, 0x%02x, 0x%02x)\n",
+    DBG_HDMITX(printf("AnalogDrvCur: Tap1(0x%02x, 0x%02x, 0x%02x, 0x%02x) Tap2(0x%02x, 0x%02x, 0x%02x, 0x%02x) Pd(0x%02x, 0x%02x, 0x%02x)\n",
         pDrvCurCfg->u8DrvCurTap1Ch0, pDrvCurCfg->u8DrvCurTap1Ch1, pDrvCurCfg->u8DrvCurTap1Ch2, pDrvCurCfg->u8DrvCurTap1Ch3,
-        pDrvCurCfg->u8DrvCurTap2Ch0, pDrvCurCfg->u8DrvCurTap2Ch1, pDrvCurCfg->u8DrvCurTap2Ch2, pDrvCurCfg->u8DrvCurTap2Ch3));
+        pDrvCurCfg->u8DrvCurTap2Ch0, pDrvCurCfg->u8DrvCurTap2Ch1, pDrvCurCfg->u8DrvCurTap2Ch2, pDrvCurCfg->u8DrvCurTap2Ch3,
+        pDrvCurCfg->u8DrvCurPdRtermCh, pDrvCurCfg->u8DrvCurPdLdoPreDrvCh, pDrvCurCfg->u8DrvCurPdLdoMuxCh));
 
     psHDMITXResPri->stHDMITxInfo.analog_setting.u8DrvCurTap1Ch0 = pDrvCurCfg->u8DrvCurTap1Ch0;
     psHDMITXResPri->stHDMITxInfo.analog_setting.u8DrvCurTap1Ch1 = pDrvCurCfg->u8DrvCurTap1Ch1;
@@ -4913,6 +4914,9 @@ void MDrv_HDMITx_AnalogDrvCur(void *pInstance, drvHDMITX_ANALOG_DRC_CUR_CONFIG *
     psHDMITXResPri->stHDMITxInfo.analog_setting.u8DrvCurTap2Ch1 = pDrvCurCfg->u8DrvCurTap2Ch1;
     psHDMITXResPri->stHDMITxInfo.analog_setting.u8DrvCurTap2Ch2 = pDrvCurCfg->u8DrvCurTap2Ch2;
     psHDMITXResPri->stHDMITxInfo.analog_setting.u8DrvCurTap2Ch3 = pDrvCurCfg->u8DrvCurTap2Ch3;
+    psHDMITXResPri->stHDMITxInfo.analog_setting.u8DrvCurPdRtermCh = pDrvCurCfg->u8DrvCurPdRtermCh;
+    psHDMITXResPri->stHDMITxInfo.analog_setting.u8DrvCurPdLdoPreDrvCh = pDrvCurCfg->u8DrvCurPdLdoPreDrvCh;
+    psHDMITXResPri->stHDMITxInfo.analog_setting.u8DrvCurPdLdoMuxCh = pDrvCurCfg->u8DrvCurPdLdoMuxCh;
 
     MHal_HDMITx_SetAnalogDrvCur(&psHDMITXResPri->stHDMITxInfo.analog_setting);
 }

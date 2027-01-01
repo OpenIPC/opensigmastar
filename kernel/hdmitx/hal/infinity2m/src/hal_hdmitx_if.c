@@ -121,6 +121,7 @@ HDMITX_VIDEO_TIMING __HalHdmitxIfTransTimingRes(HalHdmitxTimingResType_e enTimin
                     enTiming == E_HAL_HDMITX_RES_1280X1024P_60HZ ? HDMITX_RES_1280x1024p_60Hz :
                     enTiming == E_HAL_HDMITX_RES_1680X1050P_60HZ ? HDMITX_RES_1680x1050p_60Hz :
                     enTiming == E_HAL_HDMITX_RES_1600X1200P_60HZ ? HDMITX_RES_1600x1200p_60Hz :
+                    enTiming == E_HAL_HDMITX_RES_2560X1440P_30HZ ? HDMITX_RES_2560x1440p_30Hz :
                                                                    HDMITX_RES_MAX;
     return enVideoTiming;
 }
@@ -591,7 +592,7 @@ HalHdmitxQueryRet_e _HalHdmitxIfGetInfoAnalogDrvCurConfig(void *pCtx, void *pCfg
 
 
     memcpy(&pstHdmitxCtxCfg->pstHalCtx->stAnalogDrvCurCfg, pstAnalgDrvCurCfg, sizeof(HalHdmitxAnaloDrvCurConfig_t));
-    HDMITX_MSG(HDMITX_DBG_LEVEL_HAL_IF, "%s %d, (%x %x %x %x), (%x %x %x %x)\n",
+    HDMITX_MSG(HDMITX_DBG_LEVEL_HAL_IF, "%s %d, (%x %x %x %x), (%x %x %x %x), (%x %x %x)\n",
         __FUNCTION__, __LINE__,
         pstHdmitxCtxCfg->pstHalCtx->stAnalogDrvCurCfg.u8DrvCurTap1Ch0,
         pstHdmitxCtxCfg->pstHalCtx->stAnalogDrvCurCfg.u8DrvCurTap1Ch1,
@@ -600,7 +601,10 @@ HalHdmitxQueryRet_e _HalHdmitxIfGetInfoAnalogDrvCurConfig(void *pCtx, void *pCfg
         pstHdmitxCtxCfg->pstHalCtx->stAnalogDrvCurCfg.u8DrvCurTap2Ch0,
         pstHdmitxCtxCfg->pstHalCtx->stAnalogDrvCurCfg.u8DrvCurTap2Ch1,
         pstHdmitxCtxCfg->pstHalCtx->stAnalogDrvCurCfg.u8DrvCurTap2Ch2,
-        pstHdmitxCtxCfg->pstHalCtx->stAnalogDrvCurCfg.u8DrvCurTap2Ch3);
+        pstHdmitxCtxCfg->pstHalCtx->stAnalogDrvCurCfg.u8DrvCurTap2Ch3,
+        pstHdmitxCtxCfg->pstHalCtx->stAnalogDrvCurCfg.u8DrvCurPdRtermCh,
+        pstHdmitxCtxCfg->pstHalCtx->stAnalogDrvCurCfg.u8DrvCurPdLdoPreDrvCh,
+        pstHdmitxCtxCfg->pstHalCtx->stAnalogDrvCurCfg.u8DrvCurPdLdoMuxCh);
 
     return enRet;
 }
@@ -620,6 +624,10 @@ void _HalHdmitxIfSetAnalogDrvCurConfig(void *pCtx, void *pCfg)
     stAnalogCfg.u8DrvCurTap2Ch1 = pstAnalgDrvCurCfg->u8DrvCurTap2Ch1;
     stAnalogCfg.u8DrvCurTap2Ch2 = pstAnalgDrvCurCfg->u8DrvCurTap2Ch2;
     stAnalogCfg.u8DrvCurTap2Ch3 = pstAnalgDrvCurCfg->u8DrvCurTap2Ch3;
+
+    stAnalogCfg.u8DrvCurPdRtermCh     = pstAnalgDrvCurCfg->u8DrvCurPdRtermCh;
+    stAnalogCfg.u8DrvCurPdLdoPreDrvCh = pstAnalgDrvCurCfg->u8DrvCurPdLdoPreDrvCh;
+    stAnalogCfg.u8DrvCurPdLdoMuxCh    = pstAnalgDrvCurCfg->u8DrvCurPdLdoMuxCh;
 
     MApi_HDMITX_SetAnalogDrvCur(&stAnalogCfg);
 }

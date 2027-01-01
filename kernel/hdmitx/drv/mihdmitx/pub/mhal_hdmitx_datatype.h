@@ -86,7 +86,8 @@ typedef enum
     E_MHAL_HDMITX_RES_1280X1024P_60HZ = 18,
     E_MHAL_HDMITX_RES_1680X1050P_60HZ = 19,
     E_MHAL_HDMITX_RES_1600X1200P_60HZ = 20,
-    E_MHAL_HDMITX_RES_MAX             = 21,
+    E_MHAL_HDMITX_RES_2560X1440P_30HZ = 21,
+    E_MHAL_HDMITX_RES_MAX             = 22,
 }MhaHdmitxTimingResType_e;
 
 
@@ -303,6 +304,9 @@ typedef struct
     u8    u8DrvCurTap2Ch1;
     u8    u8DrvCurTap2Ch2;
     u8    u8DrvCurTap2Ch3;
+    u8    u8DrvCurPdRtermCh;
+    u8    u8DrvCurPdLdoPreDrvCh;
+    u8    u8DrvCurPdLdoMuxCh;
 }MhalHdmitxAnaloDrvCurConfig_t;
 
 
