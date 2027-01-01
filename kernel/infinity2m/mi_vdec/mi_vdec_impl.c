@@ -87,6 +87,7 @@
 #define VDEC_SRAM_SIZE_ROTATE   0x4000
 #define VDEC_TASK_MAGIC_SCALING 0x53434c54  /* "SCLT" */
 #define VDEC_INIT_SEQ_INTERVAL  5
+#define VDEC_WAKEUP_INTERVAL_MS 30
 #define VDEC_ERR_WATCHDOG_VLC   0x00080000
 #define VDEC_ERR_DROP_FRAME     0x00100000
 #define VDEC_WARN_FRAME_NUM     0x00040000
@@ -188,6 +189,7 @@ static CamOsAtomic_t _stLastFastChnId;  /* one number for each start of any chan
 static MI_BOOL _bCoreLost;      /* a reset did not bring the core back, do not try one for each channel */
 static DEFINE_SPINLOCK(_stInstLock);    /* done_inst and the like, set by the interrupt */
 static struct semaphore _semVlcBufLock;
+static struct timer_list _stWakeupTimer;
 static MI_VDEC_DbgInfo_t _stVdecDbgInfo;
 static MI_U32 _u32MaxChnNum = MI_VDEC_MAX_CHN_NUM;
 
@@ -3739,6 +3741,29 @@ static MI_U32 _MI_VDEC_GetIntInst(MI_VDEC_DevRes_t *pstDevRes, MI_U32 u32Reg, MI
     return u32Inst;
 }
 
+/*
+ * With nothing in the core no interrupt wakes mi_sys's thread, and a stream that
+ * waits for a free output buffer would be looked at only every 100 ms.
+ */
+static void _MI_VDEC_WakeupTimer(unsigned long data)
+{
+    MI_VDEC_DevRes_t *pstDevRes = (MI_VDEC_DevRes_t *)data;
+    MI_U32 i = 0;
+
+    for (i = 0; i < _u32MaxChnNum && !pstDevRes->s32TotalEnqueuedDecodeOutBufCnt; i++) {
+        MI_VDEC_ChnRes_t *pstChnRes = &_stModRes.astChnRes[i];
+        VPU_ChnInfo_t *pstChnInfo = &pstChnRes->stVpuChnInfo;
+
+        if (!pstChnRes->bStart || !pstChnRes->bEnableSys)
+            continue;
+        if (pstChnInfo->end_wrPtr == pstChnInfo->hw_rdPtr && pstChnInfo->beg_wrPtr == (MI_U32)pstChnInfo->stEsRingMemInfo.phyAddr)
+            continue;
+        mi_sys_NotifyWakeupISREventByChn(pstDevRes->hMiDev, 0, i);
+        break;
+    }
+    mod_timer(&_stWakeupTimer, jiffies + msecs_to_jiffies(VDEC_WAKEUP_INTERVAL_MS));
+}
+
 static irqreturn_t _MI_VDEC_Interrupt_Handler(int irq, void *param)
 {
     MI_U32 coreIdx = 0;
@@ -3896,6 +3921,8 @@ static MI_S32 _MI_VDEC_CreateDevice(MI_U8 u8DevId)
     pstDevRes->eBufTileMode = E_MI_VDEC_OUTBUF_LAYOUT_AUTO;
     pstDevRes->u64Uuid = 0;
     pstDevRes->u32MaxChnNum = _u32MaxChnNum;
+    setup_timer(&_stWakeupTimer, _MI_VDEC_WakeupTimer, (unsigned long)pstDevRes);
+    mod_timer(&_stWakeupTimer, jiffies + msecs_to_jiffies(VDEC_WAKEUP_INTERVAL_MS));
     DBG_EXIT_OK(6760, "");
     return MI_SUCCESS;
 }
@@ -3981,7 +4008,8 @@ static MI_S32 _MI_VDEC_DestroyDevice(MI_U8 u8DevId)
     _MI_VDEC_StopAllChn(pstDevRes);
     _MI_VDEC_DestroyAllChn(pstDevRes);
 
-    /* the interrupt handler wakes the threads of the mi_sys device */
+    /* the timer and the interrupt handler wake the threads of the mi_sys device */
+    del_timer_sync(&_stWakeupTimer);
     if (pstDevRes->s_vpu_irq) {
         free_irq(pstDevRes->s_vpu_irq, pstDevRes);
         pstDevRes->s_vpu_irq = 0;
