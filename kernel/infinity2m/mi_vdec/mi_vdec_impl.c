@@ -88,6 +88,7 @@
 #define VDEC_TASK_MAGIC_SCALING 0x53434c54  /* "SCLT" */
 #define VDEC_INIT_SEQ_INTERVAL  5
 #define VDEC_WAKEUP_INTERVAL_MS 30
+#define VDEC_MAX_DISPLAYED_BUF  3       /* of frameBufDelay + 4: the core needs the others to reorder */
 #define VDEC_ERR_WATCHDOG_VLC   0x00080000
 #define VDEC_ERR_DROP_FRAME     0x00100000
 #define VDEC_WARN_FRAME_NUM     0x00040000
@@ -741,6 +742,12 @@ static MI_BOOL _MI_VDEC_IMPL_AllocateDecFrameBuffer(MI_VDEC_ChnRes_t *pstChnRes)
         else
             linearStride = CalcStride(picWidth, picHeight, outFormat, pstChnRes->stVpuChnInfo.cbcrInterleave, mapType, FALSE);
         framebufSize = VPU_GetFrameBufSize(coreIndex, linearStride, fbHeight, mapType, outFormat, pstChnRes->stVpuChnInfo.cbcrInterleave, pDramCfg);
+        if (pstChnRes->stVpuChnInfo.bCustomDisableFlag && pstChnRes->pstDevRes->eBufTileMode != E_MI_VDEC_OUTBUF_LAYOUT_LINEAR) {
+            /* tiles of 128x32, which the receiver of a picture can ask for at any time */
+            linearStride = ALIGN(picWidth, 128);
+            fbHeight = VPU_ALIGN32(fbHeight);
+            framebufSize = linearStride * (fbHeight + VPU_ALIGN32(fbHeight / 2));
+        }
         if (framebufSize == 0) {
             _MI_VDEC_IMPL_ReleaseVideoMemory(coreIndex, retFbAddrs, totalFbCount);
             return TRUE;
@@ -1911,6 +1918,9 @@ static MI_S32 _MI_VDEC_IMPL_RleaseFrameCallBack(MI_SYS_DRV_HANDLE hDrvHandle, mi
     } else {
         DBG_INFO(3847, "Chn(%d) fast id not match, ignore display buffer.\n", pstChnCurryPort->u32ChnId);
     }
+    /* decoding may have stopped for want of this buffer, and then no interrupt comes */
+    if (pstChnRes->bStart && pstChnRes->pstDevRes->s32TotalEnqueuedDecodeOutBufCnt == 0)
+        mi_sys_NotifyWakeupISREventByChn(pstChnRes->pstDevRes->hMiDev, 0, pstChnRes->u32ChnId);
     CamOsTsemUp(&pstChnRes->semLock);
 
     return MI_SUCCESS;
@@ -1918,12 +1928,14 @@ static MI_S32 _MI_VDEC_IMPL_RleaseFrameCallBack(MI_SYS_DRV_HANDLE hDrvHandle, mi
 
 static MI_S32 _MI_VDEC_IMPL_GetFrameInfo(MI_VDEC_ChnRes_t *pstChnRes, DecOutputInfo *pDecOutputInfo, mi_vdec_DispFrame_t *pstGetDispFrm)
 {
+    VpuRect *pstRect = &pstChnRes->stVpuChnInfo.initialInfo.picCropRect;
+
     DBG_INFO(3861, "bufY[%x], bufCb[%x], [%d %d %d].\n", pDecOutputInfo->dispFrame.bufY, pDecOutputInfo->dispFrame.bufCb,
              pDecOutputInfo->dispFrame.width, pDecOutputInfo->dispFrame.height, pDecOutputInfo->dispFrame.stride);
     pstGetDispFrm->stFrmInfo.phyLumaAddr = pDecOutputInfo->dispFrame.bufY;
     pstGetDispFrm->stFrmInfo.phyChromaAddr = pDecOutputInfo->dispFrame.bufCb;
-    pstGetDispFrm->stFrmInfo.u16Width = pDecOutputInfo->dispFrame.width;
-    pstGetDispFrm->stFrmInfo.u16Height = pDecOutputInfo->dispFrame.height;
+    pstGetDispFrm->stFrmInfo.u16Width = pDecOutputInfo->dispPicWidth;
+    pstGetDispFrm->stFrmInfo.u16Height = pDecOutputInfo->dispPicHeight;
     pstGetDispFrm->stFrmInfo.u16Stride = pDecOutputInfo->dispFrame.stride;
     pstGetDispFrm->s32Idx = pDecOutputInfo->indexFrameDisplay;
     CamOsAtomicSet(&pstGetDispFrm->u32FastChnId, CamOsAtomicRead(&pstChnRes->u32FastChnId));
@@ -1942,10 +1954,17 @@ static MI_S32 _MI_VDEC_IMPL_GetFrameInfo(MI_VDEC_ChnRes_t *pstChnRes, DecOutputI
              pDecOutputInfo->rcDisplay.top, pDecOutputInfo->rcDisplay.bottom, pstChnRes->stVpuChnInfo.initialInfo.picCropRect.left,
              pstChnRes->stVpuChnInfo.initialInfo.picCropRect.right, pstChnRes->stVpuChnInfo.initialInfo.picCropRect.top,
              pstChnRes->stVpuChnInfo.initialInfo.picCropRect.bottom);
-    pstGetDispFrm->stDispInfo.u16CropLeft = pstChnRes->stVpuChnInfo.initialInfo.picCropRect.left;
-    pstGetDispFrm->stDispInfo.u16CropRight = pstChnRes->stVpuChnInfo.initialInfo.picCropRect.right;
-    pstGetDispFrm->stDispInfo.u16CropTop = pstChnRes->stVpuChnInfo.initialInfo.picCropRect.top;
-    pstGetDispFrm->stDispInfo.u16CropBottom = pstChnRes->stVpuChnInfo.initialInfo.picCropRect.bottom;
+    if (pstChnRes->stOutputPortMode.bScaleEnable && pDecOutputInfo->decPicWidth && pDecOutputInfo->decPicHeight) {
+        pstGetDispFrm->stDispInfo.u16CropLeft = pstRect->left * pDecOutputInfo->dispPicWidth / pDecOutputInfo->decPicWidth;
+        pstGetDispFrm->stDispInfo.u16CropRight = pstRect->right * pDecOutputInfo->dispPicWidth / pDecOutputInfo->decPicWidth;
+        pstGetDispFrm->stDispInfo.u16CropTop = pstRect->top * pDecOutputInfo->dispPicHeight / pDecOutputInfo->decPicHeight;
+        pstGetDispFrm->stDispInfo.u16CropBottom = pstRect->bottom * pDecOutputInfo->dispPicHeight / pDecOutputInfo->decPicHeight;
+    } else {
+        pstGetDispFrm->stDispInfo.u16CropLeft = pstRect->left;
+        pstGetDispFrm->stDispInfo.u16CropRight = pstRect->right;
+        pstGetDispFrm->stDispInfo.u16CropTop = pstRect->top;
+        pstGetDispFrm->stDispInfo.u16CropBottom = pstRect->bottom;
+    }
     pstGetDispFrm->stDispInfo.u16Stride = pDecOutputInfo->dispFrame.stride;
 
     return MI_SUCCESS;
@@ -2541,13 +2560,9 @@ static MI_S32 _MI_VDEC_IMPL_SetOutputPortLayoutMode(MI_U32 u32ChnId, MI_VDEC_Dev
         VDEC_REG_TILE_MODE = 0;
         break;
     case E_MI_VDEC_OUTBUF_LAYOUT_TILE:
-        if (bCustomDisableFlag) {
-            DBG_ERR(4859, "Chn %d not support tilemode if disable lowdelay mode.\n", u32ChnId);
-            return MI_ERR_VDEC_NOT_PERM;
-        }
         pstDevRes->bEnableTilemode = TRUE;
         pstDevRes->bEnableRotate = TRUE;
-        if (pstOutBuf->stFrameData.phyAddr[0] & (VDEC_TILE_ADDR_ALIGN - 1)) {
+        if (!bCustomDisableFlag && (pstOutBuf->stFrameData.phyAddr[0] & (VDEC_TILE_ADDR_ALIGN - 1))) {
             DBG_ERR(4871, "Chn %d frame base address should align with (%d) if tilemode enable, but get (%llx).\n", u32ChnId, VDEC_TILE_ADDR_ALIGN,
                     pstOutBuf->stFrameData.phyAddr[0]);
             return MI_ERR_VDEC_FAILED;
@@ -2559,13 +2574,9 @@ static MI_S32 _MI_VDEC_IMPL_SetOutputPortLayoutMode(MI_U32 u32ChnId, MI_VDEC_Dev
     case E_MI_VDEC_OUTBUF_LAYOUT_AUTO:
     default:
         if ((pstOutBuf->u64SidebandMsg >> 61) == VDEC_SIDEBAND_TILE_REQ) {
-            if (bCustomDisableFlag) {
-                DBG_ERR(4888, "Chn %d not support tilemode if disable lowdelay mode.\n", u32ChnId);
-                return MI_ERR_VDEC_NOT_PERM;
-            }
             pstDevRes->bEnableTilemode = TRUE;
             pstDevRes->bEnableRotate = TRUE;
-            if (pstOutBuf->stFrameData.phyAddr[0] & (VDEC_TILE_ADDR_ALIGN - 1)) {
+            if (!bCustomDisableFlag && (pstOutBuf->stFrameData.phyAddr[0] & (VDEC_TILE_ADDR_ALIGN - 1))) {
                 DBG_ERR(4899, "Chn %d frame base address should align with (%d) if tilemode enable, but get (%llx).\n", u32ChnId,
                         VDEC_TILE_ADDR_ALIGN, pstOutBuf->stFrameData.phyAddr[0]);
                 return MI_ERR_VDEC_FAILED;
@@ -2708,7 +2719,7 @@ static MI_S32 _MI_VDEC_OnPollingAsyncOutputTaskConfig(MHAL_CMDQ_CmdqInterface_t 
         }
 
         VPU_DecSetRdPtr(pstChnRes->stVpuChnInfo.stHandle, pstChnRes->stVpuChnInfo.hw_rdPtr, FALSE);
-        if (pstChnRes->stVpuChnInfo.bCustomDisableFlag == TRUE && pstChnRes->u32DisplayedBufCnt > pstChnRes->stVpuChnInfo.linearNum - 1) {
+        if (pstChnRes->stVpuChnInfo.bCustomDisableFlag == TRUE && pstChnRes->u32DisplayedBufCnt > VDEC_MAX_DISPLAYED_BUF) {
             DBG_WRN(5113, "Chn %d no frame buffer, stop decoding and wait.\n", u32CurChnIdx);
             CamOsTsemUp(&pstChnRes->semLock);
             continue;
@@ -5015,8 +5026,13 @@ void _MI_VDEC_IMPL_DebugDumpMetaFrmBuf(MI_VDEC_ChnRes_t *pstChnRes, DecOutputInf
         DBG_WRN(8144, "chn(%d) yuv address error.\n", u32Chn);
         return;
     }
-    u32YSize = pstDispFrm->stFrmInfo.u16Stride * pstDispFrm->stFrmInfo.u16Height;
-    u32UvSize = pstDispFrm->stFrmInfo.u16Stride * pstDispFrm->stFrmInfo.u16Height / 2;
+    if (bEnableTilemode) {
+        u32YSize = u32Stride * VPU_ALIGN32(pstDispFrm->stFrmInfo.u16Height);
+        u32UvSize = u32Stride * VPU_ALIGN32(VPU_ALIGN32(pstDispFrm->stFrmInfo.u16Height) / 2);
+    } else {
+        u32YSize = pstDispFrm->stFrmInfo.phyChromaAddr - pstDispFrm->stFrmInfo.phyLumaAddr;
+        u32UvSize = u32YSize / 2;
+    }
     u32Len = u32YSize + u32UvSize;
     DBG_WRN(8152, "u32YSize: %u, u32UvSize: %u, u32Len: %u", u32YSize, u32UvSize, u32Len);
     pu8Ybuf = mi_sys_Vmap(pstDispFrm->stFrmInfo.phyLumaAddr, ALIGN(u32Len, 4096), FALSE);
@@ -5040,8 +5056,20 @@ void _MI_VDEC_IMPL_DebugDumpMetaFrmBuf(MI_VDEC_ChnRes_t *pstChnRes, DecOutputInf
         _MI_VDEC_IMPL_DebugWriteFile(au8Fileuv, pu8UVbuf, u32UvSize);
         DBG_WRN(8186, "Chn %d dump chroma ............ %s.\n", u32Chn, au8Fileuv);
     }
-    if (!_stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].bDetile)
+    if (_stVdecDbgInfo.stChnDbgInfo[pstChnRes->u32ChnId].bDetile) {
+        MI_U8 *pu8YUVbuf = vmalloc(u32Len);
+
+        if (pu8YUVbuf) {
+            _MI_VDEC_IMPL_DebugDetileYUV(pu8YUVbuf, pu8Ybuf, pu8UVbuf, pdecOutputInfo->dispPicWidth, pdecOutputInfo->dispPicHeight, u32Stride,
+                                         E_MI_VDEC_FRAME_TILE_MODE_128x32, u32YSize, u32UvSize);
+            _MI_VDEC_IMPL_DebugWriteFile(au8Fileyuv, pu8YUVbuf, u32Len);
+            vfree(pu8YUVbuf);
+        } else {
+            DBG_ERR(8405, "chn(%d) vmalloc for yuv buffer failed.\n", u32Chn);
+        }
+    } else {
         _MI_VDEC_IMPL_DebugWriteFile(au8Fileyuv, pu8Ybuf, u32Len);
+    }
     mi_sys_UnVmap(pu8Ybuf);
     DBG_WRN(8202, "Chn %d dump yuv ............ %s.\n", u32Chn, au8Fileyuv);
     u32GetFrm[u32Chn]++;
