@@ -421,14 +421,21 @@ static int excute_isp_cmd_len(U32 cmd_type, char *param_buf, U32 len)
 {
 	int i;
 	excute_isp_cmd_ary *cmd;
-	U16 apiId = *(U16 *)param_buf;
-	U16 paramNum = *(U16 *)(param_buf + 2);
+	U16 apiId;
+	U16 paramNum;
 	U32 *paramOffset = (U32 *)(param_buf + 4);
 	char *paramArray[ISP_CMD_PARAM_MAX] = {0};
 	U32 paramRoom[ISP_CMD_PARAM_MAX] = {0};
-	U32 hdr_len = 4 + paramNum * 4;
+	U32 hdr_len;
 	int ret = 0;
 
+	if (len < 4) {
+		LOG_ERROR(DBG_MODULE_ISP, "command is cut off\n");
+		return -1;
+	}
+	apiId = *(U16 *)param_buf;
+	paramNum = *(U16 *)(param_buf + 2);
+	hdr_len = 4 + paramNum * 4;
 	if (paramNum > ISP_CMD_PARAM_MAX || hdr_len > len) {
 		LOG_ERROR(DBG_MODULE_ISP, "API ID=%d: wrong number of parameters %d\n", apiId, paramNum);
 		return -1;
@@ -470,6 +477,7 @@ void dump_param_hdr(Param_hdr *param_hdr)
 S32 isp_load_bin_file(char *filepath, unsigned int user_key)
 {
 	int ret = 0;
+	int cmd_ret;
 	int fd_from;
 	struct stat stat_p;
 	char *bindata_buf;
@@ -539,6 +547,7 @@ S32 isp_load_bin_file(char *filepath, unsigned int user_key)
 	if (user_key != 0 && user_key != magic_key) {
 		LOG_ERROR(DBG_MODULE_ISP, "Key check failed!\n");
 		LOG_ERROR(DBG_MODULE_ISP, "magic_key = %x , user key=%x \n", magic_key, user_key);
+		ret = -1;
 		goto end;
 	}
 
@@ -552,6 +561,7 @@ S32 isp_load_bin_file(char *filepath, unsigned int user_key)
 		dump_param_hdr(&param_hdr);
 		if (param_hdr.nMagicKey != magic_key) {
 			LOG_ERROR(DBG_MODULE_ISP, "Failed to Compare magic key:0x%x\n", magic_key);
+			ret = -1;
 			break;
 		}
 		p_packet += sizeof(U32) + sizeof(IQSERVER_CMD_HEADER);
@@ -561,7 +571,9 @@ S32 isp_load_bin_file(char *filepath, unsigned int user_key)
 			ret = -1;
 			break;
 		}
-		ret = excute_isp_cmd_len(param_hdr.cmdheader.CmdType, p_packet, datalen);
+		cmd_ret = excute_isp_cmd_len(param_hdr.cmdheader.CmdType, p_packet, param_hdr.cmdheader.CmdLen);
+		if (ret == 0)
+			ret = cmd_ret;
 		p_packet += param_hdr.cmdheader.CmdLen;
 		datalen -= param_hdr.cmdheader.CmdLen;
 	}
