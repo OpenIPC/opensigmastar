@@ -114,13 +114,16 @@ MI_S32 mve_cpu_matrix_transform(struct mve_handle *mve, MI_IVE_SrcImage_t *pstSr
     int truncate = pstMatrTranfCtrl->enCtrlMode == E_MI_IVE_MATRIX_TRANSFORM_CTRL_CLIPPING;
 #endif
     int order = (int)pstMatrTranfCtrl->enMode + 1;
-    int width = pstSrc1->u16Width;
+    int width;
     MI_S32 ret = MVE_OK;
     int i;
     MI_U32 y;
 
     if (!mve)
         return MVE_ERR_NOT_INIT;
+    if (!pstSrc1 || !pstDst1)
+        return MVE_ERR_ILLEGAL_PARAM;
+    width = pstSrc1->u16Width;
 #ifndef MVE_API_2020
     if ((MI_U32)pstMatrTranfCtrl->enCtrlMode >= E_MI_IVE_MATRIX_TRANSFORM_CTRL_MAX)
         return MVE_ERR_ILLEGAL_PARAM;

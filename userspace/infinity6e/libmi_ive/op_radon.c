@@ -130,6 +130,8 @@ MI_S32 MI_MVE_RadonHor(struct mve_handle *mve, MI_IVE_SrcImage_t *pstSrc, MI_IVE
                        MVE_IVE_RadonCtrl_t *pstCtrl)
 {
     MVE_CHECK_HANDLE(mve, MVE_ERR_NOT_INIT);
+    if (!pstSrc || !pstDst)
+        return MVE_ERR_ILLEGAL_PARAM;
     return transform(pstSrc, pstDst, pstCtrl, pstSrc->u16Height & ~1, HOR_REACH, project_hor);
 }
 
@@ -137,5 +139,7 @@ MI_S32 MI_MVE_RadonVer(struct mve_handle *mve, MI_IVE_SrcImage_t *pstSrc, MI_IVE
                        MVE_IVE_RadonCtrl_t *pstCtrl)
 {
     MVE_CHECK_HANDLE(mve, MVE_ERR_NOT_INIT);
+    if (!pstSrc || !pstDst)
+        return MVE_ERR_ILLEGAL_PARAM;
     return transform(pstSrc, pstDst, pstCtrl, pstSrc->u16Width & ~1, VER_REACH, project_ver);
 }

@@ -83,7 +83,7 @@ Fixed: 66 (severity 1: 11, severity 2: 25, severity 3: 21, severity 4: 8, severi
 | 2 | iqserver | `MI_IQSERVER_SetDataPath` | a path of more than 30 characters was written behind its 32-byte buffer |
 | 2 | iqserver | connections | a refused second client could take over the socket number of the first; a client that closed early could end the program (SIGPIPE); a failed thread start locked all clients out |
 | 2 | iqserver | pictures | when the answer to a picture command was not sent (the tool is gone, no frame came, a later picture of a series failed), the server wrote behind a global variable and called `free` on it, and the frames and DMA buffers were lost |
-| 1 | ive | most operations | a missing image crashed the program; they return an error now |
+| 1 | ive | the operations on images | a missing image crashed the program; they return an error now |
 | 3 | iqserver | serial console | any value in `/tmp/isp_uart`, also 0, switched it on and stopped the shell; the start text was compared behind its end; it did not work again after `MI_IQSERVER_Close` |
 | 2 | ipu | `MI_IPU_CreateCHN` | a model with more than 61 inputs or outputs was written behind the tables |
 | 2 | sys | `MI_SYS_SetChnMMAConf` | copied the heap name without a limit and overflowed the stack; a name that is too long gets an error now |

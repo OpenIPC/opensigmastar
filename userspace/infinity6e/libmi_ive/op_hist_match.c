@@ -119,6 +119,8 @@ MI_S32 MI_MVE_ImageHistMatch(struct mve_handle *mve, MI_IVE_SrcImage_t *pstSrc1,
     int                 count, i, plane;
 
     MVE_CHECK_HANDLE(mve, MVE_ERR_NOT_INIT);
+    if (!pstSrc1 || !pstSrc2)
+        return MVE_ERR_ILLEGAL_PARAM;
     count = plane_count(pstSrc1->eType);
     if (pstSrc1->eType != pstSrc2->eType || !mve_same_size(pstSrc1, pstSrc2) || !count ||
         pstCtrl->enMode >= E_MVE_IVE_HIST_MATCH_MAX)

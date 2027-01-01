@@ -565,6 +565,8 @@ static enum sad_target_state sad_target_state(const MI_IVE_Image_t *image, const
 {
     int i;
 
+    if (!image)
+        return SAD_TARGET_NEEDS_CPU;
     for (i = 0; i < MVE_IMAGE_PLANES; i++)
     {
         if (!image->apu8VirAddr[i])
