@@ -125,6 +125,9 @@ MS_U8 g_u8Bstatus[2] = {0x00};
 MS_U8 g_u8KSVList[635] = {0x00};
 MS_BOOL g_bValidKSVList = FALSE;
 static MS_U8 g_u8SupTimingNum = 0;
+#define HDMITX_EDID_TIMING_NUM      32
+#define HDMITX_VSDB_MIN_LEN         5
+#define HDMITX_HF_VSDB_MIN_LEN      7
 
 const MS_U8 VSDB_HDMI_IEEE_ID[3] =
 {
@@ -2275,6 +2278,7 @@ MS_BOOL _MDrv_HDMITx_ParseHdmiVSDB(void* pInstance, MS_U8* pu8BlkData, MS_U8 u8B
 						MS_U8 u8_3dMultiPresent = 0;
 						MS_U8 u8_Hdmi3DLen = 0;
 						MS_U8 u8_HdmiVICLen = 0;
+						MS_U8 u8_3dDataOffset;
 						MS_U16 u16_3dStructAll = 0;
 						MS_U16 u16_3dMask = 0;
 
@@ -2360,6 +2364,12 @@ MS_BOOL _MDrv_HDMITx_ParseHdmiVSDB(void* pInstance, MS_U8* pu8BlkData, MS_U8 u8B
 								u8_Hdmi3DLen = (u8_Hdmi3DLen > 4) ? (u8_Hdmi3DLen - 4) : 0;
 							}
 						}
+
+						u8_3dDataOffset = u8IdxOffset + ((u8_3dMultiPresent == 0x01) ? 12 : (u8_3dMultiPresent == 0x02) ? 14 : 10);
+						if (u8_3dDataOffset >= u8BlkLen)
+							u8_Hdmi3DLen = 0;
+						else if (u8_Hdmi3DLen > u8BlkLen - u8_3dDataOffset)
+							u8_Hdmi3DLen = u8BlkLen - u8_3dDataOffset;
 
 						if (u8_Hdmi3DLen > 1) // 3D structure remains
 						{
@@ -2462,6 +2472,9 @@ MS_BOOL _MDrv_HDMITx_ParseHFVSDB(void* pInstance, MS_U8* pu8BlkData, MS_U8 u8Blk
     MS_U8 i = 0;
     _HDMITX_GET_VARIABLE();
 
+    if (u8BlkLen < HDMITX_HF_VSDB_MIN_LEN)
+        return FALSE;
+
 	//check IEEE HDMI identifier //NOTE: current index is BYTE 1
 	for ( i = 0; i < sizeof(HFVSDB_HDMI_IEEE_ID); i++ )
 	{
@@ -2531,7 +2544,7 @@ MS_BOOL _MDrv_HDMITx_ParseCEAExtEdid(void* pInstance, MS_U8* pu8BlkData) //wilso
     {
         u8DescOffset = *(pu8BlkData + 2);
 
-        if ((u8DescOffset < 0x05) || (u8DescOffset == 0xFF)) //invalid offset value;
+        if ((u8DescOffset < 0x05) || (u8DescOffset >= HDMITX_EDID_BLK_SIZE)) //invalid offset value;
             return FALSE;
 
         //psHDMITXResPri->stHDMITxInfo.RxEdidInfo.SupportHdmi = TRUE;
@@ -2542,6 +2555,15 @@ MS_BOOL _MDrv_HDMITx_ParseCEAExtEdid(void* pInstance, MS_U8* pu8BlkData) //wilso
         {
             u8BlkTagCode = (*(pu8BlkData + u8CurIdx) & 0xE0) >> 5;
             u8BlkLen = *(pu8BlkData + u8CurIdx) & 0x1F;
+
+            if (u8BlkLen == 0)
+            {
+                u8CurIdx++;
+                continue;
+            }
+
+            if (u8CurIdx + u8BlkLen >= u8DescOffset)
+                break;
 
             switch (u8BlkTagCode)
             {
@@ -2570,7 +2592,7 @@ MS_BOOL _MDrv_HDMITx_ParseCEAExtEdid(void* pInstance, MS_U8* pu8BlkData) //wilso
 
                     u8CurIdx++;
                     ucOffset = g_u8SupTimingNum;
-                    for ( i = 0; i < u8BlkLen; i++ )
+                    for ( i = 0; (i < u8BlkLen) && (g_u8SupTimingNum < HDMITX_EDID_TIMING_NUM); i++ )
                     {
                         psHDMITXResPri->stHDMITxInfo.RxEdidInfo.VideoDataBlk[ucOffset + i] = *(pu8BlkData + u8CurIdx + i);
                         psHDMITXResPri->stHDMITxInfo.RxEdidInfo.SupVidTiming[g_u8SupTimingNum].VideoTiming = psHDMITXResPri->stHDMITxInfo.RxEdidInfo.VideoDataBlk[ucOffset + i] & 0x7F;
@@ -2589,12 +2611,12 @@ MS_BOOL _MDrv_HDMITx_ParseCEAExtEdid(void* pInstance, MS_U8* pu8BlkData) //wilso
                     }
 
                     u8CurIdx += u8BlkLen;
-                    psHDMITXResPri->stHDMITxInfo.RxEdidInfo.CEADataBlkLen[u8BlkTagCode] = u8BlkLen;
+                    psHDMITXResPri->stHDMITxInfo.RxEdidInfo.CEADataBlkLen[u8BlkTagCode] = g_u8SupTimingNum;
                 }
                 break;
                 case CEATag_VendorSpecific:
                 {
-                    MS_BOOL bIsVSDB = TRUE;
+                    MS_BOOL bIsVSDB = (u8BlkLen >= HDMITX_VSDB_MIN_LEN);
                     #if (DBG_PARSE_CEA_EDID == 1)
                     DBG_HDMITX(printf("%s::VSDB\r\n", __FUNCTION__));
                     #endif
@@ -2602,7 +2624,7 @@ MS_BOOL _MDrv_HDMITx_ParseCEAExtEdid(void* pInstance, MS_U8* pu8BlkData) //wilso
                     u8CurIdx++;
 
                     //check IEEE HDMI identifier
-                    for ( i = 0; i < sizeof(VSDB_HDMI_IEEE_ID); i++ )
+                    for ( i = 0; bIsVSDB && (i < sizeof(VSDB_HDMI_IEEE_ID)); i++ )
                     {
                         if ( *(pu8BlkData + u8CurIdx + i) != VSDB_HDMI_IEEE_ID[i] )
                         {
