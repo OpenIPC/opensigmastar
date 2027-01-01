@@ -58,6 +58,7 @@ void MI_SYS_IMPL_ResetInputPortFRC(MI_SYS_InputPort_t *pstInputPort)
     pstInputPort->u32GetOkCnt = 0;
     pstInputPort->u32FinishCnt = 0;
     pstInputPort->u32RewindCnt = 0;
+    pstInputPort->u32DropCnt = 0;
     pstInputPort->u32BufRcParamDispatch = 0;
     pstInputPort->u64LastGivenNs = 0;
     pstInputPort->u32SurplusMs = 0;
@@ -307,8 +308,8 @@ static void _MI_SYS_IMPL_PrintRate(MI_SYS_DEBUG_HANDLE_t handle, const mi_sys_Fr
 
 static void _MI_SYS_IMPL_PrintDebugHead(MI_SYS_DEBUG_HANDLE_t handle, MI_BOOL bInput)
 {
-    handle.OnPrintOut(handle, "\n%7s%8s%8s%15s%7s%15s%7s%15s%15s\n", "ChnId", "PassId", "PortId", bInput ? "Offered/Ms" : "Asked/Ms", "FPS", "Got/Ms", "FPS",
-                      bInput ? "RcAlloc" : "", bInput ? "RcDispatch" : "");
+    handle.OnPrintOut(handle, "\n%7s%8s%8s%15s%7s%15s%7s%15s%15s%9s\n", "ChnId", "PassId", "PortId", bInput ? "Offered/Ms" : "Asked/Ms", "FPS", "Got/Ms", "FPS",
+                      bInput ? "RcAlloc" : "", bInput ? "RcDispatch" : "", bInput ? "DropCnt" : "");
 }
 
 MI_S32 MI_SYS_IMPL_DumpInputportFrcInfo(MI_SYS_DEBUG_HANDLE_t handle, void *pUsrData)
@@ -338,7 +339,7 @@ MI_S32 MI_SYS_IMPL_DumpInputportFrcInfo(MI_SYS_DEBUG_HANDLE_t handle, void *pUsr
                     {
                         _MI_SYS_IMPL_PrintRate(handle, &pstInputPort->stRtFRC[E_MI_SYS_FRC_APPLY].stFR);
                         _MI_SYS_IMPL_PrintRate(handle, &pstInputPort->stRtFRC[E_MI_SYS_FRC_OBTAIN].stFR);
-                        handle.OnPrintOut(handle, "%15d%15d\n", pstInputPort->u32BufRcParamAlloc, pstInputPort->u32BufRcParamDispatch);
+                        handle.OnPrintOut(handle, "%15d%15d%9d\n", pstInputPort->u32BufRcParamAlloc, pstInputPort->u32BufRcParamDispatch, pstInputPort->u32DropCnt);
                         continue;
                     }
                     handle.OnPrintOut(handle, "%9d/%2d%9d/%2d", pstInputPort->stSrcFrmrate.u32Num, pstInputPort->stSrcFrmrate.u32Den,

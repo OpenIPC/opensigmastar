@@ -321,6 +321,7 @@ MI_S32 mi_sys_vbpool_allocator_proc_dump_attr(MI_SYS_DEBUG_HANDLE_t handle, void
 MI_S32 mi_sys_vbpool_allocator_proc_exec_cmd(MI_SYS_DEBUG_HANDLE_t handle, allocator_echo_cmd_info_t *cmd_info, void *private);
 static inline MI_BOOL _MI_SYS_IMPL_IsInputPortInInputTask(MI_SYS_InputPort_t *pstInputPort, mi_sys_InternalChnInputTaskInfo_t *pstInputTask);
 void MI_SYS_IMPL_FlushInputPortTasks(MI_SYS_InputPort_t *pstNextInputPort, const char *caller);
+void MI_SYS_IMPL_FlushOutputPortTasks(MI_SYS_OutputPort_t *pstOutputPort, const char *caller);
 static inline MI_BOOL _MI_SYS_IMPL_IsOutputPortInOutputTask(MI_SYS_OutputPort_t *pstOutputPort, mi_sys_InternalChnOutputTaskInfo_t *pstOutputTask);
 MI_S32 MI_SYS_IMPL_ConfDevPubPools(MI_ModuleId_e eModule, MI_U32 u32DevId, MI_VB_PoolListConf_t stPoolListConf);
 MI_S32 MI_SYS_IMPL_RelDevPubPools(MI_ModuleId_e eModule, MI_U32 u32DevId);
@@ -1881,6 +1882,10 @@ AGAIN:
     }
 }
 
+static bool flushtask;
+module_param(flushtask, bool, 0644);
+MODULE_PARM_DESC(flushtask, "1: an unbind waits for the running tasks of a closed mi_disp input or mi_vdec output, 0: it does not");
+
 MI_S32 _MI_SYS_IMPL_UnBindChannelPort(MI_SYS_InputPort_t *pstInputPort, MI_SYS_OutputPort_t *pstOutputPort)
 {
     mi_sys_BindChnPort_t stChnInputPort;
@@ -1955,6 +1960,8 @@ MI_S32 _MI_SYS_IMPL_UnBindChannelPort(MI_SYS_InputPort_t *pstInputPort, MI_SYS_O
             if (pstInputPort->pstChnPass->pstDevChn != pstOutputPort->pstChnPass->pstDevChn
                 && (pstInputPort->eBindType == E_MI_SYS_BIND_TYPE_HW_RING || pstInputPort->eBindType == E_MI_SYS_BIND_TYPE_REALTIME))
                 MI_SYS_IMPL_FlushInputPortTasks(pstInputPort, __FUNCTION__);
+            else if (flushtask && stChnInputPort.eModId == E_MI_MODULE_ID_DISP && !pstInputPort->bPortEnable)
+                MI_SYS_IMPL_FlushInputPortTasks(pstInputPort, __FUNCTION__);
 
             CamOsTsemDown(&pstOutputPort->stBindedInputListSemlock);
             if (pstInputPort->pstBindPeerOutputPort)
@@ -1977,6 +1984,9 @@ MI_S32 _MI_SYS_IMPL_UnBindChannelPort(MI_SYS_InputPort_t *pstInputPort, MI_SYS_O
             if (CAM_OS_LIST_EMPTY(&pstOutputPort->stBindPeerInputPortList))
                 MI_SYS_IMPL_ResetOutputPortFRC(pstOutputPort);
             CamOsTsemUp(&pstOutputPort->stBindedInputListSemlock);
+
+            if (flushtask && stChnOutputPort.eModId == E_MI_MODULE_ID_VDEC && !pstOutputPort->bPortEnable)
+                MI_SYS_IMPL_FlushOutputPortTasks(pstOutputPort, __FUNCTION__);
 
             if (pstInputPort->pstChnPass->pstDevChn != pstOutputPort->pstChnPass->pstDevChn
                 && (pstInputPort->eBindType == E_MI_SYS_BIND_TYPE_HW_RING || pstInputPort->eBindType == E_MI_SYS_BIND_TYPE_REALTIME))
@@ -6095,6 +6105,34 @@ static inline MI_BOOL _MI_SYS_IMPL_IsOutputPortInOutputTask(MI_SYS_OutputPort_t 
         && pstOutputTask->pstChnPass == pstOutputPort->pstChnPass)
         return TRUE;
     return FALSE;
+}
+
+void MI_SYS_IMPL_FlushOutputPortTasks(MI_SYS_OutputPort_t *pstOutputPort, const char *caller)
+{
+    MI_S64 s64BegTime = mi_sys_get_boot_time_in_ns();
+    MI_SYS_DevPass_t *pstDevPass = pstOutputPort->pstDevPass;
+
+    while (1)
+    {
+        mi_sys_InternalChnOutputTaskInfo_t *pstOutputTask;
+        MI_BOOL bBusy = FALSE;
+
+        CamOsTsemDown(&pstDevPass->output_task_semlock);
+        CAM_OS_LIST_FOR_EACH_ENTRY(pstOutputTask, &pstDevPass->output_working_tasklist, list_in_work_queue)
+            bBusy |= _MI_SYS_IMPL_IsOutputPortInOutputTask(pstOutputPort, pstOutputTask);
+        CamOsTsemUp(&pstDevPass->output_task_semlock);
+        if (!bBusy)
+            return;
+
+        CamOsMsSleep(10);
+        if (mi_sys_get_boot_time_in_ns() - s64BegTime > 1000000000)
+        {
+            DBG_ERR(6806, "tasks not finished in one second, caller %s, module %d dev %d pass %d channel %d port %d\n", caller,
+                    pstDevPass->pstModDev->eModuleId, pstDevPass->pstModDev->u32DevId, pstDevPass->s32PassId,
+                    pstOutputPort->pstChnPass->pstDevChn->u32ChannelId, pstOutputPort->u32PortId);
+            s64BegTime = mi_sys_get_boot_time_in_ns();
+        }
+    }
 }
 
 MI_S32 MI_SYS_IMPL_ConfDevPubPools(MI_ModuleId_e eModule, MI_U32 u32DevId, MI_VB_PoolListConf_t stPoolListConf)

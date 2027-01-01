@@ -671,6 +671,7 @@ static MI_S32 _MI_SYS_IMPL_SWDMAPinonBind_ProcFunc(MI_SYS_OutputPort_t *pstCurOu
             if (pstBufRef->pstSrcBufRef == pstOutBufRef)
             {
                 CAM_OS_LIST_DEL(&pstBufRef->list_in_pass);
+                psNextInputPort->u32DropCnt++;
                 mi_sys_release_bufref(pstBufRef);
             }
         }
@@ -682,6 +683,7 @@ static MI_S32 _MI_SYS_IMPL_SWDMAPinonBind_ProcFunc(MI_SYS_OutputPort_t *pstCurOu
             if (pstBufRef->pstSrcBufRef == pstOutBufRef)
             {
                 CAM_OS_LIST_DEL(&pstBufRef->list_in_pass);
+                psNextInputPort->u32DropCnt++;
                 mi_sys_release_bufref(pstBufRef);
             }
         }
@@ -694,6 +696,7 @@ static MI_S32 _MI_SYS_IMPL_SWDMAPinonBind_ProcFunc(MI_SYS_OutputPort_t *pstCurOu
             {
                 CAM_OS_LIST_DEL(&pstBufRef->list_in_port);
                 CAM_OS_LIST_DEL(&pstBufRef->list_in_pass);
+                psNextInputPort->u32DropCnt++;
                 mi_sys_release_bufref(pstBufRef);
             }
         }

@@ -55,6 +55,7 @@ struct MI_SYS_InputPort_s
     MI_U32 u32GetOkCnt;
     MI_U32 u32FinishCnt;
     MI_U32 u32RewindCnt;
+    MI_U32 u32DropCnt; /* given back unused, low latency binds only */
     CamOsAtomic_t usrLockedInjectBufCnt;
     CamOsAtomic_t usrInputPortBufQueueInjectBufCnt;
     CamOsAtomic_t usrInputPortBufQueuePipeInBufCnt;
