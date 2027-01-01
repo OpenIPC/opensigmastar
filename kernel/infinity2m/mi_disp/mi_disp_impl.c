@@ -445,48 +445,26 @@ static MI_S32 _MI_DISP_CheckInvaildIntfType(MI_DISP_Interface_e eIntfType)
     return s32Ret;
 }
 
-static MI_BOOL _MI_DISP_SuitableDispWin(MI_SYS_BufInfo_t *pstFrameBufInfo, MI_DISP_InputPortAttr_t *pstInputPortAttr)
+static MI_BOOL _MI_DISP_GetFrameSize(MI_SYS_BufInfo_t *pstFrameBufInfo, MI_U16 *pu16Width, MI_U16 *pu16Height)
 {
-    MI_BOOL bSuitable = FALSE;
-
     if (pstFrameBufInfo->eBufType == E_MI_SYS_BUFDATA_FRAME)
     {
-        if (pstFrameBufInfo->stFrameData.u16Width == pstInputPortAttr->u16SrcWidth
-            && pstFrameBufInfo->stFrameData.u16Height == pstInputPortAttr->u16SrcHeight)
-        {
-            bSuitable = TRUE;
-        }
-        else
-        {
-            DBG_ERR(296, "inputbuff is not suitable BuffSize:%dx%d PortSrcSize:%dx%d\n",
-                    pstFrameBufInfo->stFrameData.u16Width, pstFrameBufInfo->stFrameData.u16Height,
-                    pstInputPortAttr->u16SrcWidth, pstInputPortAttr->u16SrcHeight);
-        }
+        *pu16Width = pstFrameBufInfo->stFrameData.u16Width;
+        *pu16Height = pstFrameBufInfo->stFrameData.u16Height;
     }
-    else if (pstFrameBufInfo->eBufType == E_MI_SYS_BUFDATA_META)
+    else
     {
         mi_vdec_DispFrame_t *pstVdecToDispFrmInfo = (mi_vdec_DispFrame_t *)pstFrameBufInfo->stMetaData.pVirAddr;
 
-        if (pstVdecToDispFrmInfo)
-        {
-            if (pstVdecToDispFrmInfo->stFrmInfo.u16Width == pstInputPortAttr->u16SrcWidth
-                && pstVdecToDispFrmInfo->stFrmInfo.u16Height == pstInputPortAttr->u16SrcHeight)
-            {
-                bSuitable = TRUE;
-            }
-            else
-            {
-                DBG_ERR(315, "inputbuff is not suitable BuffSize:%dx%d PortSrcSize:%dx%d\n",
-                        pstVdecToDispFrmInfo->stFrmInfo.u16Width, pstVdecToDispFrmInfo->stFrmInfo.u16Height,
-                        pstInputPortAttr->u16SrcWidth, pstInputPortAttr->u16SrcHeight);
-            }
-        }
-        else
+        if (!pstVdecToDispFrmInfo)
         {
             DBG_ERR(308, "Invaild meta data\n");
+            return FALSE;
         }
+        *pu16Width = pstVdecToDispFrmInfo->stFrmInfo.u16Width;
+        *pu16Height = pstVdecToDispFrmInfo->stFrmInfo.u16Height;
     }
-    return bSuitable;
+    return TRUE;
 }
 
 static MI_BOOL _MI_DISP_CheckCropInfo(MI_DISP_VidWinRect_t *pstCropWin, MI_DISP_InputPortAttr_t *pstInputPortAttr)
@@ -1153,6 +1131,14 @@ static MI_BOOL _MI_DISP_TransCropInfoToHal(MI_DISP_PortRes_t *pstPortRes, MI_SYS
             pstHalVidWinRect->u16Y = DISP_ALIGN2_UP(DISP_MAX(u16Start_y, pstPortRes->stCropWin.u16Y));
             pstHalVidWinRect->u16Width = (DISP_MIN(u16End_x, pstPortRes->stCropWin.u16X + pstPortRes->stCropWin.u16Width) - pstHalVidWinRect->u16X) / 2 * 2;
             pstHalVidWinRect->u16Height = (DISP_MIN(u16End_y, pstPortRes->stCropWin.u16Y + pstPortRes->stCropWin.u16Height) - pstHalVidWinRect->u16Y) / 2 * 2;
+            /* The picture is smaller than the port was told and ends before the window. */
+            if ((MI_S16)pstHalVidWinRect->u16Width <= 0 || (MI_S16)pstHalVidWinRect->u16Height <= 0)
+            {
+                pstHalVidWinRect->u16X = u16Start_x;
+                pstHalVidWinRect->u16Y = u16Start_y;
+                pstHalVidWinRect->u16Width = u16End_x - u16Start_x;
+                pstHalVidWinRect->u16Height = u16End_y - u16Start_y;
+            }
         }
     }
     else
@@ -1198,9 +1184,135 @@ static void _MI_DISP_DebugFrame(MI_SYS_BufInfo_t *pstSysBuffInfo, MI_U8 LayerID,
 static void _MI_DISP_CheckFramePts(MI_SYS_BufInfo_t *pstBufInfo, MI_U8 LayerID, MI_U8 InPortID);
 static void _MI_DISP_DumpFrame(MI_SYS_BufInfo_t *pstBufInfo, MI_U8 LayerID, MI_U8 InPortID);
 
+static MI_BOOL _MI_DISP_IsRotated(MI_DISP_LayerRes_t *pstLayerRes)
+{
+    return pstLayerRes->stRotateConfig.eRotateMode == E_MI_DISP_ROTATE_90 || pstLayerRes->stRotateConfig.eRotateMode == E_MI_DISP_ROTATE_270;
+}
+
+static void _MI_DISP_GetOutputSize(MI_DISP_DevRes_t *pstDevRes, MI_U16 *pu16Width, MI_U16 *pu16Height)
+{
+    static const MI_DISP_Interface_e aeIntf[] = {
+        E_MI_DISP_INTF_LCD, E_MI_DISP_INTF_HDMI, E_MI_DISP_INTF_VGA, E_MI_DISP_INTF_YPBPR, E_MI_DISP_INTF_CVBS,
+    };
+    MI_U32 i = 0;
+
+    *pu16Width = 0;
+    *pu16Height = 0;
+    for (i = 0; i < ARRAY_SIZE(aeIntf); i++)
+    {
+        if (pstDevRes->u32Interface & (1 << aeIntf[i]))
+        {
+            _MI_DISP_ConvertTimingToSize(pstDevRes->eDeviceTiming[aeIntf[i]], &pstDevRes->stSyncInfo, pu16Width, pu16Height);
+            return;
+        }
+    }
+}
+
+/* The source is as large as the picture, whatever the port was told; the window
+ * must not reach over the edge of the screen. */
+static void _MI_DISP_TransInputInfoToHal(MI_DISP_DevRes_t *pstDevRes, MI_DISP_LayerRes_t *pstLayerRes, MI_DISP_PortRes_t *pstPortRes,
+                                         MI_U16 u16Width, MI_U16 u16Height, MHAL_DISP_InputPortAttr_t *pstHalAttr)
+{
+    MI_DISP_VidWinRect_t stWin = pstPortRes->stInputPortAttr.stDispWin;
+    MI_U16 u16OutWidth = 0;
+    MI_U16 u16OutHeight = 0;
+
+    if (stWin.u16Width == 0 || stWin.u16Height == 0)
+    {
+        stWin.u16X = 0;
+        stWin.u16Y = 0;
+        stWin.u16Width = u16Width;
+        stWin.u16Height = u16Height;
+    }
+    _MI_DISP_GetOutputSize(pstDevRes, &u16OutWidth, &u16OutHeight);
+    if (stWin.u16X < u16OutWidth && stWin.u16Y < u16OutHeight)
+    {
+        MI_BOOL bWide = stWin.u16X + stWin.u16Width > u16OutWidth;
+        MI_BOOL bHigh = stWin.u16Y + stWin.u16Height > u16OutHeight;
+
+        /* A lying window on an upright screen becomes the whole screen. */
+        if (_MI_DISP_IsRotated(pstLayerRes))
+        {
+            bWide = bHigh = bWide || bHigh;
+        }
+        if (bWide)
+        {
+            stWin.u16Width = u16OutWidth - stWin.u16X;
+        }
+        if (bHigh)
+        {
+            stWin.u16Height = u16OutHeight - stWin.u16Y;
+        }
+    }
+    memset(pstHalAttr, 0, sizeof(MHAL_DISP_InputPortAttr_t));
+    pstHalAttr->u16SrcWidth = u16Width;
+    pstHalAttr->u16SrcHeight = u16Height;
+    pstHalAttr->stDispWin.u16X = stWin.u16X;
+    pstHalAttr->stDispWin.u16Y = stWin.u16Y;
+    pstHalAttr->stDispWin.u16Width = stWin.u16Width;
+    pstHalAttr->stDispWin.u16Height = stWin.u16Height;
+}
+
+static void _MI_DISP_CountRetry(MI_DISP_PortRes_t *pstPortRes)
+{
+    pstPortRes->u32RetryTotal++;
+    pstPortRes->u32RetryCnt++;
+    if (jiffies - pstPortRes->u32RetryCntJiffies > SSTAR_CONFIG_HZ)
+    {
+        pstPortRes->u32RetryPerSec = pstPortRes->u32RetryCnt;
+        pstPortRes->u32RetryCnt = 0;
+        pstPortRes->u32RetryCntJiffies = jiffies;
+    }
+}
+
+/* Called with MI_DISP_globalVarSem. When the moment is wrong or the display
+ * refuses, nothing changes and the next check of a task tries again. */
+static void _MI_DISP_FlipTask(MI_DISP_DevRes_t *pstDevRes, MI_DISP_LayerRes_t *pstLayerRes, MI_DISP_PortRes_t *pstPortRes, mi_sys_ChnInputTaskInfo_t *pstTask)
+{
+    MI_SYS_BufInfo_t *pstBufInfo = pstTask->pastInputPortBufInfo[0];
+    MHAL_DISP_TimeZone_t stHalTimeZone;
+    MHAL_DISP_VideoFrameData_t stHalFrameData;
+    MHAL_DISP_InputPortAttr_t stHalInputPortAttr;
+    MHAL_DISP_VidWinRect_t stHalVidWinRect;
+    MI_U16 u16Width = 0;
+    MI_U16 u16Height = 0;
+
+    MHAL_DISP_DeviceGetTimeZone(pstDevRes->pstDevObj, &stHalTimeZone);
+    if (stHalTimeZone.enType != E_MHAL_DISP_TIMEZONE_BACKPORCH
+        && (stHalTimeZone.enType != E_MHAL_DISP_TIMEZONE_ACTIVE || _MI_DISP_IsRotated(pstLayerRes)))
+    {
+        _MI_DISP_CountRetry(pstPortRes);
+        return;
+    }
+    if (!_MI_DISP_GetFrameSize(pstBufInfo, &u16Width, &u16Height) || !_MI_DISP_TransFrameInfoToHal(pstBufInfo, &stHalFrameData)
+        || !_MI_DISP_TransCropInfoToHal(pstPortRes, pstBufInfo, &stHalVidWinRect))
+    {
+        return;
+    }
+    _MI_DISP_TransInputInfoToHal(pstDevRes, pstLayerRes, pstPortRes, u16Width, u16Height, &stHalInputPortAttr);
+    MHAL_DISP_InputPortSetAttr(pstPortRes->apInputObjs, &stHalInputPortAttr);
+    MHAL_DISP_InputPortSetCropAttr(pstPortRes->apInputObjs, &stHalVidWinRect);
+    if (MHAL_DISP_InputPortFlip(pstPortRes->apInputObjs, &stHalFrameData) != TRUE)
+    {
+        _MI_DISP_CountRetry(pstPortRes);
+        DISP_TRACE(1834, "flip task failed, retry later\n");
+        return;
+    }
+    if (!pstPortRes->pstOnScreenTask && MHAL_DISP_InputPortEnable(pstPortRes->apInputObjs, TRUE) != TRUE)
+    {
+        DBG_ERR(1445, "MHAL_DISP_InputPortEnable Fail!!!\n");
+    }
+    pstTask->pInputTaskDrvPrivData = (void *)pstDevRes->u32ISRNum;
+    pstPortRes->pstFiredTask = pstTask;
+    pstPortRes->pstPendingTask = NULL;
+    pstPortRes->bAttrChanged = FALSE;
+    DISP_TRACE(1822, "FiredTask[%p,priv:%d] FrameData aPhyAddr[%llx,%llx,%llx] au32Stride[%d,%d,%d]\n", pstTask, pstDevRes->u32ISRNum,
+               stHalFrameData.aPhyAddr[0], stHalFrameData.aPhyAddr[1], stHalFrameData.aPhyAddr[2],
+               stHalFrameData.au32Stride[0], stHalFrameData.au32Stride[1], stHalFrameData.au32Stride[2]);
+}
+
 static mi_sys_TaskStatus_e _MI_DISP_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t *pstMHALCMDQ, mi_sys_ChnInputTaskInfo_t *pstInputTask, mi_sys_ChnOutputTaskInfo_t *pstOutputTask, void *pUsrData)
 {
-    MI_U8 u8DevId = 0;
     MI_U8 u8LayerId = 0;
     MI_U32 u32PortId = 0;
     MI_U32 u32ChnId = pstInputTask->u32ChnId;
@@ -1208,20 +1320,16 @@ static mi_sys_TaskStatus_e _MI_DISP_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t *
     MI_DISP_PortRes_t *pstPortRes = NULL;
     MI_DISP_LayerRes_t *pstLayerRes = NULL;
     MI_SYS_BufInfo_t *pstFrameBufInfo = NULL;
-    MHAL_DISP_VidWinRect_t stHalVidWinRect;
-    MHAL_DISP_VideoFrameData_t stHalFrameData;
-    MI_BOOL bStep = FALSE;
+    MI_U16 u16Width = 0;
+    MI_U16 u16Height = 0;
+    mi_sys_TaskStatus_e eStatus = E_MI_SYS_TASK_DROP;
 
-    u8DevId = pstDevRes->u8DevId;
     DISP_CHN_TO_LAYERPORT(1310, u32ChnId, u8LayerId, u32PortId);
     pstPortRes = DISP_GET_PORTRES(u8LayerId, u32PortId);
-    pstLayerRes = pstPortRes->pstLayerRes;
+    pstLayerRes = DISP_GET_LAYERRES(u8LayerId);
     pstFrameBufInfo = pstInputTask->pastInputPortBufInfo[0];
     MI_SYS_BUG_ON(1315, u32ChnId >= MI_DISP_DEV_CHN_NUM);
     MI_SYS_BUG_ON(1316, !pstFrameBufInfo);
-    _MI_DISP_CheckFramePts(pstFrameBufInfo, u8LayerId, u32PortId);
-    _MI_DISP_DebugFrame(pstFrameBufInfo, u8LayerId, u32PortId);
-    _MI_DISP_DumpFrame(pstFrameBufInfo, u8LayerId, u32PortId);
     if (pstPortRes->bStopGetInBuf == TRUE)
     {
         return E_MI_SYS_TASK_DROP;
@@ -1236,124 +1344,65 @@ static mi_sys_TaskStatus_e _MI_DISP_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t *
         DBG_ERR(1333, "Unsupport PixelFormat:%d\n", pstFrameBufInfo->stFrameData.ePixelFormat);
         return E_MI_SYS_TASK_DROP;
     }
+    if (!_MI_DISP_GetFrameSize(pstFrameBufInfo, &u16Width, &u16Height))
+    {
+        return E_MI_SYS_TASK_DROP;
+    }
     down(&MI_DISP_globalVarSem);
     if (!pstDevRes->bInit || !pstPortRes->bEnable)
     {
         DBG_WRN(1339, "drop chn[%d] inputtask, portstatus:%d devstatus:%d\n", u32ChnId, pstPortRes->bEnable, pstDevRes->bInit);
-        up(&MI_DISP_globalVarSem);
-        return E_MI_SYS_TASK_DROP;
+        goto EXIT;
     }
-    if (!pstPortRes->bClrAllBuff)
+    if (pstPortRes->bClrAllBuff)
     {
-        if (pstPortRes->pstPendingFiredTask)
+        if (pstPortRes->pstPendingTask || pstPortRes->pstFiredTask || pstPortRes->pstOnScreenTask)
         {
-            up(&MI_DISP_globalVarSem);
-            return E_MI_SYS_TASK_RETRY_LATER;
+            eStatus = E_MI_SYS_TASK_RETRY_LATER;
+            goto EXIT;
         }
+        pstPortRes->bClrAllBuff = FALSE;
+        CAM_OS_CLEAR_BIT(u32ChnId, chn_release);
     }
-    else if (pstPortRes->pstOnScreenTask || pstPortRes->pstPendingFiredTask)
+    if (pstPortRes->pstPendingTask || pstPortRes->eCurrentStatus == E_MI_LAYER_INPUTPORT_STATUS_PAUSE)
     {
-        up(&MI_DISP_globalVarSem);
-        return E_MI_SYS_TASK_DROP;
+        eStatus = E_MI_SYS_TASK_RETRY_LATER;
+        goto EXIT;
     }
-    pstPortRes->bClrAllBuff = FALSE;
-    CAM_OS_CLEAR_BIT(u32ChnId, chn_release);
-    switch (pstPortRes->eCurrentStatus)
+    if (pstPortRes->eCurrentStatus == E_MI_LAYER_INPUTPORT_STATUS_HIDE)
     {
-        case E_MI_LAYER_INPUTPORT_STATUS_PAUSE:
-            up(&MI_DISP_globalVarSem);
-            return E_MI_SYS_TASK_RETRY_LATER;
-        case E_MI_LAYER_INPUTPORT_STATUS_HIDE:
-            MHAL_DISP_InputPortEnable(pstPortRes->apInputObjs, FALSE);
-            pstPortRes->eCurrentStatus = E_MI_LAYER_INPUTPORT_STATUS_INVALID;
-            break;
-        case E_MI_LAYER_INPUTPORT_STATUS_SHOW:
-            if (pstPortRes->pstOnScreenTask)
-            {
-                MHAL_DISP_InputPortEnable(pstPortRes->apInputObjs, TRUE);
-                pstPortRes->eCurrentStatus = E_MI_LAYER_INPUTPORT_STATUS_INVALID;
-            }
-            break;
-        case E_MI_LAYER_INPUTPORT_STATUS_STEP:
-            bStep = TRUE;
-            break;
-        default:
-            break;
+        MHAL_DISP_InputPortEnable(pstPortRes->apInputObjs, FALSE);
+        pstPortRes->eCurrentStatus = E_MI_LAYER_INPUTPORT_STATUS_INVALID;
     }
-    if (!_MI_DISP_SuitableDispWin(pstFrameBufInfo, &pstPortRes->stInputPortAttr))
+    else if (pstPortRes->eCurrentStatus == E_MI_LAYER_INPUTPORT_STATUS_SHOW && pstPortRes->pstOnScreenTask)
     {
-        up(&MI_DISP_globalVarSem);
-        return E_MI_SYS_TASK_DROP;
+        MHAL_DISP_InputPortEnable(pstPortRes->apInputObjs, TRUE);
+        pstPortRes->eCurrentStatus = E_MI_LAYER_INPUTPORT_STATUS_INVALID;
     }
-    if (!_MI_DISP_TransCropInfoToHal(pstPortRes, pstFrameBufInfo, &stHalVidWinRect))
+    if (pstLayerRes->stRotateConfig.eRotateMode != E_MI_DISP_ROTATE_NONE && pstPortRes->pstBindChnPortInfo
+        && !DISP_SIDEBAND_ACK(pstFrameBufInfo->u64SidebandMsg)
+        && DISP_SIDEBAND_TYPE(pstFrameBufInfo->u64SidebandMsg) == DISP_SIDEBAND_TYPE_ROTATE)
     {
-        up(&MI_DISP_globalVarSem);
-        return E_MI_SYS_TASK_DROP;
+        DBG_ERR(1428, "rotate case but SidebandMsg no ack\n");
+        goto EXIT;
     }
-    up(&MI_DISP_globalVarSem);
+    if (pstPortRes->eCurrentStatus == E_MI_LAYER_INPUTPORT_STATUS_STEP)
     {
-        MHAL_DISP_TimeZone_t stHalTimeZone;
+        pstPortRes->eCurrentStatus = E_MI_LAYER_INPUTPORT_STATUS_PAUSE;
+        pstPortRes->u32StepTaskCnt++;
+    }
+    pstPortRes->pstPendingTask = pstInputTask;
+    eStatus = E_MI_SYS_TASK_RUNING;
 
-        MHAL_DISP_DeviceGetTimeZone(pstDevRes->pstDevObj, &stHalTimeZone);
-        if (stHalTimeZone.enType != E_MHAL_DISP_TIMEZONE_BACKPORCH && stHalTimeZone.enType != E_MHAL_DISP_TIMEZONE_ACTIVE)
-        {
-            return E_MI_SYS_TASK_RETRY_LATER;
-        }
-    }
-    MHAL_DISP_InputPortSetCropAttr(pstPortRes->apInputObjs, &stHalVidWinRect);
-    if (!_MI_DISP_TransFrameInfoToHal(pstFrameBufInfo, &stHalFrameData))
+EXIT:
+    up(&MI_DISP_globalVarSem);
+    if (eStatus == E_MI_SYS_TASK_RUNING)
     {
-        DBG_ERR(1411, "[port:%d] get frame info failed\n", u32PortId);
-        return E_MI_SYS_TASK_DROP;
+        _MI_DISP_CheckFramePts(pstFrameBufInfo, u8LayerId, u32PortId);
+        _MI_DISP_DebugFrame(pstFrameBufInfo, u8LayerId, u32PortId);
+        _MI_DISP_DumpFrame(pstFrameBufInfo, u8LayerId, u32PortId);
     }
-    if (pstLayerRes->stRotateConfig.eRotateMode == E_MI_DISP_ROTATE_NONE)
-    {
-        if (MHAL_DISP_InputPortFlip(pstPortRes->apInputObjs, &stHalFrameData) != TRUE)
-        {
-            printk(KERN_DEBUG "[%s][%d][port:%d] flip task failed, retry later\n", __FUNCTION__, 1418, u32PortId);
-            return E_MI_SYS_TASK_RETRY_LATER;
-        }
-    }
-    else
-    {
-        if (pstPortRes->pstBindChnPortInfo && !DISP_SIDEBAND_ACK(pstFrameBufInfo->u64SidebandMsg)
-            && DISP_SIDEBAND_TYPE(pstFrameBufInfo->u64SidebandMsg) == DISP_SIDEBAND_TYPE_ROTATE)
-        {
-            DBG_ERR(1428, "rotate case but SidebandMsg no ack\n");
-            return E_MI_SYS_TASK_DROP;
-        }
-        if (MHAL_DISP_InputPortFlip(pstPortRes->apInputObjs, &stHalFrameData) != TRUE)
-        {
-            printk(KERN_DEBUG "[%s][%d][port:%d] rotate case filp task failed, retry later\n", __FUNCTION__, 1434, u32PortId);
-            return E_MI_SYS_TASK_RETRY_LATER;
-        }
-    }
-    DBG_INFO(1438, "[chn:%d] FrameData aPhyAddr:%llx %llx %llx, au32Stride:%d %d %d.\n", u32ChnId,
-             stHalFrameData.aPhyAddr[0], stHalFrameData.aPhyAddr[1], stHalFrameData.aPhyAddr[2],
-             stHalFrameData.au32Stride[0], stHalFrameData.au32Stride[1], stHalFrameData.au32Stride[2]);
-    pstInputTask->pInputTaskDrvPrivData = (void *)pstDevRes->u32ISRNum;
-    pstPortRes->pstPendingFiredTask = pstInputTask;
-    if (!pstPortRes->pstOnScreenTask)
-    {
-        if (MHAL_DISP_InputPortEnable(pstPortRes->apInputObjs, TRUE) != TRUE)
-        {
-            DBG_ERR(1445, "[port:%d] MHAL_DISP_InputPortEnable Fail!!!\n", u32PortId);
-            pstPortRes->pstPendingFiredTask = NULL;
-            return E_MI_SYS_TASK_DROP;
-        }
-        pstPortRes->pstOnScreenTask = pstPortRes->pstPendingFiredTask;
-        DBG_INFO(1450, "[port:%d] first_frame:%p\n", u32PortId, pstPortRes->pstPendingFiredTask);
-    }
-    if (bStep)
-    {
-        down(&MI_DISP_globalVarSem);
-        if (pstPortRes->eCurrentStatus == E_MI_LAYER_INPUTPORT_STATUS_STEP)
-        {
-            pstPortRes->eCurrentStatus = E_MI_LAYER_INPUTPORT_STATUS_PAUSE;
-        }
-        up(&MI_DISP_globalVarSem);
-    }
-    return E_MI_SYS_TASK_RUNING;
+    return eStatus;
 }
 
 static MI_S32 _MI_DISP_BarrierInputTask(MHAL_CMDQ_CmdqInterface_t *pstMHALCMDQ, MI_U32 u32ChannelId, void *pUsrData)
@@ -1372,9 +1421,26 @@ static void _MI_DISP_DebugFinishTaskCntPerSec(MI_DISP_PortRes_t *pstPortRes)
     }
 }
 
+static void _MI_DISP_ForgetTask(MI_DISP_PortRes_t *pstPortRes, mi_sys_ChnInputTaskInfo_t *pstTask)
+{
+    if (pstTask == pstPortRes->pstPendingTask)
+    {
+        pstPortRes->pstPendingTask = NULL;
+    }
+    if (pstTask == pstPortRes->pstFiredTask)
+    {
+        pstPortRes->pstFiredTask = NULL;
+    }
+    if (pstTask == pstPortRes->pstOnScreenTask)
+    {
+        pstPortRes->pstOnScreenTask = NULL;
+    }
+    pstPortRes->u32DropTaskCnt++;
+    pstPortRes->LastDropTask = pstTask;
+}
+
 static mi_sys_TaskStatus_e _MI_DISP_CheckInputTaskStatus(MHAL_CMDQ_CmdqInterface_t *pstMHALCMDQ, mi_sys_ChnInputTaskInfo_t *pstInputTask, MI_U32 u32MillsecAfterTaskEnqueued, void *pUsrData)
 {
-    MI_U8 u8DevId = 0;
     MI_U8 u8LayerId = 0;
     MI_U32 u32PortId = 0;
     MI_U32 u32ChnId = pstInputTask->u32ChnId;
@@ -1382,52 +1448,45 @@ static mi_sys_TaskStatus_e _MI_DISP_CheckInputTaskStatus(MHAL_CMDQ_CmdqInterface
     MI_DISP_LayerRes_t *pstLayerRes = NULL;
     MI_DISP_PortRes_t *pstPortRes = NULL;
 
-    u8DevId = pstDevRes->u8DevId;
     DISP_CHN_TO_LAYERPORT(1485, u32ChnId, u8LayerId, u32PortId);
     pstLayerRes = DISP_GET_LAYERRES(u8LayerId);
     pstPortRes = DISP_GET_PORTRES(u8LayerId, u32PortId);
-    DBG_INFO(1489, "check chn[%d] inputtask:%p privdata:%d\n", u32ChnId, pstInputTask, (MI_U32)pstInputTask->pInputTaskDrvPrivData);
-    DBG_INFO(1490, "PendingTask:%p, OnScreenTask:%p\n", pstPortRes->pstPendingFiredTask, pstPortRes->pstOnScreenTask);
-    MI_SYS_BUG_ON(1491, pstInputTask!=pstPortRes->pstOnScreenTask && pstInputTask!=pstPortRes->pstPendingFiredTask);
     down(&MI_DISP_globalVarSem);
     if (!pstDevRes->bInit || !pstPortRes->bEnable || pstPortRes->bClrAllBuff)
     {
         up(&MI_DISP_globalVarSem);
         DBG_INFO(1496, "drop chn[%d] inputtask:%p, portstatus:%d devstatus:%d\n", u32ChnId, pstInputTask, pstPortRes->bEnable, pstDevRes->bInit);
-        DBG_INFO(1497, "PendingTask:%p, OnScreenTask:%p\n", pstPortRes->pstPendingFiredTask, pstPortRes->pstOnScreenTask);
         if (!CAM_OS_TEST_BIT(u32ChnId, chn_release) && pstLayerRes->bLayerEnabled)
         {
-            _MI_DISP_WaitDoubleBufFired(u8DevId);
+            _MI_DISP_WaitDoubleBufFired(pstDevRes->u8DevId);
             CAM_OS_SET_BIT(u32ChnId, chn_release);
         }
-        if (pstInputTask == pstPortRes->pstOnScreenTask && pstInputTask == pstPortRes->pstPendingFiredTask)
-        {
-            pstPortRes->pstOnScreenTask = NULL;
-            pstPortRes->pstPendingFiredTask = NULL;
-        }
-        else if (pstInputTask == pstPortRes->pstOnScreenTask)
-        {
-            pstPortRes->pstOnScreenTask = NULL;
-        }
-        else if (pstInputTask == pstPortRes->pstPendingFiredTask)
-        {
-            pstPortRes->pstPendingFiredTask = NULL;
-        }
-        pstPortRes->u32DropTaskCnt++;
-        pstPortRes->LastDropTask = pstInputTask;
+        _MI_DISP_ForgetTask(pstPortRes, pstInputTask);
         return E_MI_SYS_TASK_DROP;
     }
-    up(&MI_DISP_globalVarSem);
-    if (pstPortRes->pstOnScreenTask == pstInputTask && pstPortRes->pstPendingFiredTask
-        && (MI_U32)pstPortRes->pstPendingFiredTask->pInputTaskDrvPrivData < pstDevRes->u32ISRNum)
+    if (pstPortRes->pstFiredTask && (MI_S32)(pstDevRes->u32ISRNum - (MI_U32)pstPortRes->pstFiredTask->pInputTaskDrvPrivData) > 0)
     {
-        pstPortRes->pstOnScreenTask = pstPortRes->pstPendingFiredTask;
-        pstPortRes->pstPendingFiredTask = NULL;
-        if (pstPortRes->pstOnScreenTask != pstInputTask)
+        pstPortRes->pstOnScreenTask = pstPortRes->pstFiredTask;
+        pstPortRes->pstFiredTask = NULL;
+    }
+    if (!pstPortRes->pstFiredTask)
+    {
+        /* The picture on the screen goes in again when its window has changed. */
+        if (pstPortRes->pstPendingTask)
         {
-            _MI_DISP_DebugFinishTaskCntPerSec(pstPortRes);
-            return E_MI_SYS_TASK_DONE;
+            _MI_DISP_FlipTask(pstDevRes, pstLayerRes, pstPortRes, pstPortRes->pstPendingTask);
         }
+        else if (pstPortRes->pstOnScreenTask && pstPortRes->bAttrChanged)
+        {
+            _MI_DISP_FlipTask(pstDevRes, pstLayerRes, pstPortRes, pstPortRes->pstOnScreenTask);
+        }
+    }
+    up(&MI_DISP_globalVarSem);
+    if (pstInputTask != pstPortRes->pstOnScreenTask && pstInputTask != pstPortRes->pstFiredTask && pstInputTask != pstPortRes->pstPendingTask)
+    {
+        _MI_DISP_DebugFinishTaskCntPerSec(pstPortRes);
+        DISP_TRACE(1846, "[chn:%d] release inputtask:%p\n", u32ChnId, pstInputTask);
+        return E_MI_SYS_TASK_DONE;
     }
     return E_MI_SYS_TASK_RUNING;
 }
@@ -1642,7 +1701,7 @@ static MI_S32 _MI_DISP_OnDumpInputPortAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 
                 handle.OnPrintOut(handle, "%15s\n", DISP_PIXEL_NAME(pstPortRes->stDispCheckBuffInfo.ePixFormat));
             }
         }
-        handle.OnPrintOut(handle, "%10s%15s%15s%15s%15s%15s%15s\n", "PortId", "OnScreenTask", "PendingTak", "DropTaskCnt", "LastDropTask", "bClearAllTask", "fps");
+        handle.OnPrintOut(handle, "%10s%15s%15s%15s%15s%15s%15s%15s%15s%15s%15s\n", "PortId", "OnScreenTask", "FiredTask", "PendingTak", "LastDropTask", "DropTaskCnt", "StepTaskCnt", "bClearAllTask", "fps", "retry_tz", "retry_tz_all");
         for (u8PortId = 0; u8PortId < MI_DISP_INPUTPORT_NUM; u8PortId++)
         {
             pstPortRes = DISP_GET_PORTRES(u8LayerId, u8PortId);
@@ -1650,11 +1709,15 @@ static MI_S32 _MI_DISP_OnDumpInputPortAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 
             {
                 handle.OnPrintOut(handle, "%10d", u8PortId);
                 handle.OnPrintOut(handle, "%15p", pstPortRes->pstOnScreenTask);
-                handle.OnPrintOut(handle, "%15p", pstPortRes->pstPendingFiredTask);
-                handle.OnPrintOut(handle, "%15d", pstPortRes->u32DropTaskCnt);
+                handle.OnPrintOut(handle, "%15p", pstPortRes->pstFiredTask);
+                handle.OnPrintOut(handle, "%15p", pstPortRes->pstPendingTask);
                 handle.OnPrintOut(handle, "%15p", pstPortRes->LastDropTask);
+                handle.OnPrintOut(handle, "%15d", pstPortRes->u32DropTaskCnt);
+                handle.OnPrintOut(handle, "%15d", pstPortRes->u32StepTaskCnt);
                 handle.OnPrintOut(handle, "%15d", pstPortRes->bClrAllBuff);
-                handle.OnPrintOut(handle, "%15d\n", pstPortRes->u8PortFps);
+                handle.OnPrintOut(handle, "%15d", pstPortRes->u8PortFps);
+                handle.OnPrintOut(handle, "%15d", pstPortRes->u32RetryPerSec);
+                handle.OnPrintOut(handle, "%15d\n", pstPortRes->u32RetryTotal);
             }
         }
     }
@@ -2369,7 +2432,7 @@ static MI_S32 _MI_DISP_CreateDevice(MI_U8 u8DevId)
     pstDevPassRes->pstDevRes = pstDevRes;
     pstDevPassRes->u8PassId = 0;
     pstDevPassRes->stDevPassOpsInfo.reject_cmdq = TRUE;
-    pstDevPassRes->stDevPassOpsInfo.force_accept_multi_inputtsk_count = MI_DISP_INPUTPORT_NUM * 2 + 2;
+    pstDevPassRes->stDevPassOpsInfo.force_accept_multi_inputtsk_count = MI_DISP_DEV_CHN_NUM * 3;
     pstDevPassRes->stDevPassOpsInfo.OnPreProcessInputTask = _MI_DISP_OnPreProcessInputTask;
     pstDevPassRes->stDevPassOpsInfo.EnqueueInputTask = _MI_DISP_EnqueueInputTask;
     pstDevPassRes->stDevPassOpsInfo.BarrierInputTask = _MI_DISP_BarrierInputTask;
@@ -3519,7 +3582,6 @@ MI_S32 MI_DISP_IMPL_ReleaseScreenFrame(MI_DISP_LAYER DispLayer, MI_DISP_VideoFra
 MI_S32 MI_DISP_IMPL_SetInputPortAttr(MI_DISP_LAYER DispLayer, MI_DISP_INPUTPORT LayerInputPort, const MI_DISP_InputPortAttr_t *pstInputPortAttr)
 {
     MI_S32 s32Ret = E_MI_ERR_FAILED;
-    MHAL_DISP_InputPortAttr_t stHalInputPortAttr;
     MI_DISP_LayerRes_t *pstLayerRes = NULL;
     MI_DISP_PortRes_t *pstPortRes = NULL;
 
@@ -3533,13 +3595,6 @@ MI_S32 MI_DISP_IMPL_SetInputPortAttr(MI_DISP_LAYER DispLayer, MI_DISP_INPUTPORT 
     down(&MI_DISP_globalVarSem);
     pstLayerRes = DISP_GET_LAYERRES(DispLayer);
     pstPortRes = DISP_GET_PORTRES(DispLayer, LayerInputPort);
-    memset(&stHalInputPortAttr, 0, sizeof(MHAL_DISP_InputPortAttr_t));
-    stHalInputPortAttr.u16SrcWidth = pstInputPortAttr->u16SrcWidth;
-    stHalInputPortAttr.u16SrcHeight = pstInputPortAttr->u16SrcHeight;
-    stHalInputPortAttr.stDispWin.u16X = pstInputPortAttr->stDispWin.u16X;
-    stHalInputPortAttr.stDispWin.u16Y = pstInputPortAttr->stDispWin.u16Y;
-    stHalInputPortAttr.stDispWin.u16Height = pstInputPortAttr->stDispWin.u16Height;
-    stHalInputPortAttr.stDispWin.u16Width = pstInputPortAttr->stDispWin.u16Width;
     if (!pstPortRes->apInputObjs)
     {
         if (!MHAL_DISP_InputPortCreateInstance(&gstDispHalAlloc, pstLayerRes->apLayerObjs, LayerInputPort, &pstPortRes->apInputObjs))
@@ -3548,12 +3603,8 @@ MI_S32 MI_DISP_IMPL_SetInputPortAttr(MI_DISP_LAYER DispLayer, MI_DISP_INPUTPORT 
             goto EXIT;
         }
     }
-    if (!MHAL_DISP_InputPortSetAttr(pstPortRes->apInputObjs, &stHalInputPortAttr))
-    {
-        DBG_ERR(3839, "MHAL_DISP_InputPortSetAttr!!!\n");
-        goto EXIT;
-    }
     memcpy(&pstPortRes->stInputPortAttr, pstInputPortAttr, sizeof(MI_DISP_InputPortAttr_t));
+    pstPortRes->bAttrChanged = TRUE;
     s32Ret = MI_SUCCESS;
     DBG_EXIT_OK(3846);
 
@@ -3629,6 +3680,17 @@ MI_S32 MI_DISP_IMPL_DisableInputPort(MI_DISP_LAYER DispLayer, MI_DISP_INPUTPORT 
             DBG_ERR(3930, "disp disable input port %d failed !!!\n", LayerInputPort);
             goto EXIT;
         }
+        /* The next user of the port does not inherit a pause or old numbers. */
+        pstPortRes->eStatus = E_MI_LAYER_INPUTPORT_STATUS_INVALID;
+        pstPortRes->eCurrentStatus = E_MI_LAYER_INPUTPORT_STATUS_INVALID;
+        pstPortRes->eSyncMode = E_MI_DISP_SYNC_MODE_INVALID;
+        pstPortRes->u8PortFps = 0;
+        pstPortRes->u32StepTaskCnt = 0;
+        pstPortRes->u32DropTaskCnt = 0;
+        pstPortRes->u32FinishTaskCnt = 0;
+        memset(&pstPortRes->stDispCheckFramePts, 0, sizeof(pstPortRes->stDispCheckFramePts));
+        memset(&pstPortRes->stDispCheckFrameRate, 0, sizeof(pstPortRes->stDispCheckFrameRate));
+        memset(&pstPortRes->stDispCheckBuffInfo, 0, sizeof(pstPortRes->stDispCheckBuffInfo));
         if (pstPortRes->bDisabledInside)
         {
             pstPortRes->bDisabledInside = FALSE;
@@ -3648,7 +3710,6 @@ MI_S32 MI_DISP_IMPL_SetInputPortDispPos(MI_DISP_LAYER DispLayer, MI_DISP_INPUTPO
     MI_DISP_DEV DispDev = 0;
     MI_U16 u16DisplayWidth = 0;
     MI_U16 u16DisplayHeight = 0;
-    MHAL_DISP_InputPortAttr_t stHalInputPortAttr;
     MI_DISP_DevRes_t *pstDevRes = NULL;
     MI_DISP_LayerRes_t *pstLayerRes = NULL;
     MI_DISP_PortRes_t *pstPortRes = NULL;
@@ -3662,13 +3723,6 @@ MI_S32 MI_DISP_IMPL_SetInputPortDispPos(MI_DISP_LAYER DispLayer, MI_DISP_INPUTPO
     DispDev = pstLayerRes->u8BindedDevID;
     pstDevRes = DISP_GET_DEVRES(DispDev);
     pstPortRes = DISP_GET_PORTRES(DispLayer, LayerInputPort);
-    memset(&stHalInputPortAttr, 0, sizeof(MHAL_DISP_InputPortAttr_t));
-    stHalInputPortAttr.u16SrcWidth = pstPortRes->stInputPortAttr.u16SrcWidth;
-    stHalInputPortAttr.u16SrcHeight = pstPortRes->stInputPortAttr.u16SrcHeight;
-    stHalInputPortAttr.stDispWin.u16X = pstPortRes->stInputPortAttr.stDispWin.u16X;
-    stHalInputPortAttr.stDispWin.u16Y = pstPortRes->stInputPortAttr.stDispWin.u16Y;
-    stHalInputPortAttr.stDispWin.u16Width = pstPortRes->stInputPortAttr.stDispWin.u16Width;
-    stHalInputPortAttr.stDispWin.u16Height = pstPortRes->stInputPortAttr.stDispWin.u16Height;
     if (pstDevRes->u32Interface & (1 << E_MI_DISP_INTF_LCD))
     {
         _MI_DISP_ConvertTimingToSize(E_MI_DISP_OUTPUT_USER, &pstDevRes->stSyncInfo, &u16DisplayWidth, &u16DisplayHeight);
@@ -3689,15 +3743,14 @@ MI_S32 MI_DISP_IMPL_SetInputPortDispPos(MI_DISP_LAYER DispLayer, MI_DISP_INPUTPO
     if (pstDispPos->u16X + pstPortRes->stInputPortAttr.stDispWin.u16Width < u16DisplayWidth
         && pstDispPos->u16Y + pstPortRes->stInputPortAttr.stDispWin.u16Height < u16DisplayHeight)
     {
-        stHalInputPortAttr.stDispWin.u16X = pstDispPos->u16X;
-        stHalInputPortAttr.stDispWin.u16Y = pstDispPos->u16Y;
-        if (!MHAL_DISP_InputPortSetAttr(pstPortRes->apInputObjs, &stHalInputPortAttr))
+        if (!pstPortRes->apInputObjs)
         {
-            DBG_ERR(4001, "MHAL_DISP_InputPortSetAttr Fail!!!\n");
+            DBG_ERR(4001, "Input port has no instance!!!\n");
             goto EXIT;
         }
         pstPortRes->stInputPortAttr.stDispWin.u16X = pstDispPos->u16X;
         pstPortRes->stInputPortAttr.stDispWin.u16Y = pstDispPos->u16Y;
+        pstPortRes->bAttrChanged = TRUE;
     }
     else
     {
@@ -3939,6 +3992,7 @@ MI_S32 MI_DISP_IMPL_SetZoomInWindow(MI_DISP_LAYER DispLayer, MI_DISP_INPUTPORT L
     DISP_CHECK_POINTER(4285, pstCropWin);
     pstPortRes = DISP_GET_PORTRES(DispLayer, LayerInputPort);
     down(&MI_DISP_globalVarSem);
+    pstPortRes->bAttrChanged = TRUE;
     DBG_INFO(4291, "Layer = %d, port = %d, CropWin[%d, %d, %d, %d]\n", DispLayer, LayerInputPort, pstCropWin->u16X, pstCropWin->u16Y, pstCropWin->u16Width, pstCropWin->u16Height);
     if (!_MI_DISP_CheckCropInfo(pstCropWin, &pstPortRes->stInputPortAttr))
     {

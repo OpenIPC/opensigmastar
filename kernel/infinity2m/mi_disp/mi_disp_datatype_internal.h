@@ -56,6 +56,7 @@ struct MI_DISP_PortRes_s
     MI_BOOL bClrAllBuff;
     MI_BOOL bDisabledInside;
     MI_BOOL bCrop;
+    MI_BOOL bAttrChanged;
     MI_DISP_SyncMode_e eSyncMode;
     MI_DISP_InputPortStatus_e eStatus;
     MI_DISP_InputPortStatus_e eCurrentStatus;
@@ -67,7 +68,10 @@ struct MI_DISP_PortRes_s
     MI_U64 u64PtsResetCnt;
     MI_BOOL bFramePtsBefore;
     mi_sys_ChnInputTaskInfo_t *pstOnScreenTask;
-    mi_sys_ChnInputTaskInfo_t *pstPendingFiredTask;
+    /* A picture waits as pending, is fired when its address is in the display,
+     * and is on the screen from the next vsync until another one replaces it. */
+    mi_sys_ChnInputTaskInfo_t *pstFiredTask;
+    mi_sys_ChnInputTaskInfo_t *pstPendingTask;
     struct MI_DISP_LayerRes_s *pstLayerRes;
     mi_sys_BindChnPort_t *pstBindChnPortInfo;
     MI_BOOL bDumpFrame;
@@ -77,6 +81,11 @@ struct MI_DISP_PortRes_s
     MI_U32 u32DropTaskCnt;
     MI_U32 u32FinishTaskCnt;
     MI_U32 u32FrameCntJiffies;
+    MI_U32 u32StepTaskCnt;
+    MI_U32 u32RetryCnt;
+    MI_U32 u32RetryCntJiffies;
+    MI_U32 u32RetryPerSec;
+    MI_U32 u32RetryTotal;
     stDispCheckFramePts_t stDispCheckFramePts;
     stDispCheckFrameRate_t stDispCheckFrameRate;
     stDispCheckBuffInfo_t stDispCheckBuffInfo;
