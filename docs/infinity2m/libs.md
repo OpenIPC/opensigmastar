@@ -109,6 +109,22 @@ reasoning only: the size of the `libmi_ipu` firmware, the overwritten lock of th
 above were repeated: the results are SigmaStar's, but for the changing ones of `divp`, which in 8 runs of each
 changed in the same places with both.
 
+## Newer SigmaStar versions
+
+The libraries of the SDK of 2020-12 were compared with those of 2020-03, function by function. What a system with
+SigmaStar's modules of 2022 uses of `libmi_sed`, `libmi_wlan` and `libcjson` is not known: it has no such files.
+
+| Library | In 2020-12 | Here |
+|---|---|---|
+| `libcjson` | the same code | |
+| `libmi_wlan` | `MI_WLAN_GetStatus` of a station gives the signal strength (`RSSI`), 0 to 100 | taken. 0 at -100 dBm and below, 100 from -50 dBm on, read from `/proc/net/wireless`; 0 as well when the driver does not tell |
+| `libmi_wlan` | the commands for the password can use the number of the network a second time; the newer `wlan.json` sets `key_mgmt WPA-PSK` that way | taken, both files work |
+| `libmi_wlan` | names with spaces, memory of the references in the file, unknown lines in the list of stations, limits of the lists | fixed here before |
+| `libmi_sed` | finds motion with the IVE unit, without the detection library, and tells the encoder through `MI_VENC_SetSmartDetInfo` | not taken: no SDK or module set for these chips has `mi_ive` or `libmi_ive`, so it cannot run. Its other functions differ in offsets and line numbers only |
+
+The newer `libmi_wlan` was tried like the old one, with stand-ins for the Wi-Fi programs and for
+`/proc/net/wireless`.
+
 ## SigmaStar's bugs
 
 The last column tells which are fixed here. The others are kept: they do no harm in a working program, or a

@@ -114,6 +114,38 @@ For input that does not meet a corrected bug, the samples are still equal to Sig
 - libAPC_LINUX and libAED_LINUX with `SIGMASTAR_BUGS`: 250 random runs, 0 different.
 - The other chips: all 412 files built before and after have the same contents.
 
+## Newer SigmaStar versions
+
+Compared with the SDK of 2020-12 and with the libraries that go with SigmaStar's modules of 2022.
+
+| Library | 2020-12 | 2022 | Here |
+|---|---|---|---|
+| libAEC_LINUX, libBF_LINUX, libSRC_LINUX, libSSL_LINUX | the same file | the same file | nothing to take |
+| libg711, libg726 | the same file | the same code and tables, without symbols | nothing to take |
+| libAED_LINUX | other version, see below | the file of 2020-03 again | not taken |
+| libAPC_LINUX | the same file | other version, see below | not taken |
+
+libAED_LINUX of 2020-12 also exports noise reduction, gain control and the rate converter (`IaaApc_...`, `IaaSrc_...`), under the
+names that libAPC_LINUX and libSRC_LINUX have, and its detector gives other levels. SigmaStar went back to the old one.
+
+libAPC_LINUX of 2022 is the version whose source is in `userspace/infinity6e/libAPC_LINUX`: the same version marks and the same
+34 functions. It is not the default here, because
+
+- six functions of 2020-03 are gone: `IaaApc_SetDereverbMode`, `IaaApc_GetDereverbBuffer`, `IaaApc_GetDereverbHalfBufferSize`,
+  `IaaApc_GetSpeechProb`, `IaaAgc_Release`, `IaaAgc_GetLibVersion`. `AudioAgcInit` has other fields;
+- it changes the sound. Measured with a tone and noise, infinity6e's source with its chip check taken out against ours:
+
+| | ours, 2019-11 | 2022 |
+|---|---|---|
+| gain control, `user_mode` 0 (built-in settings), tone of -40 dBFS | -28 at 48 kHz, no gain at 8 and 16 kHz | -27 at 8, 16 and 48 kHz |
+| the same, tone of -10 dBFS | -4 at 48 kHz, no gain at 8 and 16 kHz | -8 at all three |
+| gain control, `user_mode` 1, target -20, tone of -40 dBFS | -25 at 8 kHz, -27 at 16 and 48 kHz | -25 at all three |
+| noise reduction, intensity 30 | at 48 kHz noise of 59 falls to 5 to 9, a tone of 3355 to 3100 to 3350 | at 48 kHz noise falls to 2 to 3, the tone to 1600 to 2200 |
+| equalizer, `user_mode` 0 | gain 1 (fixed here) | silence |
+
+  Its gain control is the better one below 48 kHz. A program that wants it can take infinity6e's source, with the chip number
+  of infinity2m (`IC_VERSION`).
+
 ## SigmaStar's bugs
 
 "kept" without a reason: an oddity that a working program may rely on, a text, or something that valid use does not meet.
