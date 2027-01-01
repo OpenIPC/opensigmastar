@@ -217,6 +217,7 @@ cJSON *mi_common_CjsonLoad(const char *filename)
     if (s32Ret != CAM_FS_OK)
     {
         CamOsPrintf("cjson: Open[%s] error\n", filename);
+        goto out;
     }
     s32ReadSize = CamFsRead(fd, pBuf, s32Size);
     if (s32ReadSize == 0 || s32ReadSize == -1)
@@ -231,7 +232,7 @@ cJSON *mi_common_CjsonLoad(const char *filename)
     }
 out:
     CamOsMemRelease(pBuf);
-    if (s32Ret != -1)
+    if (s32Ret == CAM_FS_OK)
     {
         CamFsClose(fd);
     }
