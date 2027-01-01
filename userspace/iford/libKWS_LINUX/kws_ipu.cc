@@ -19,6 +19,24 @@ struct kws_model {
 	MI_IPU_TensorVector_t out;
 };
 
+/* kws_ipu_run and the decoder use tensors of fixed sizes */
+static bool kws_model_fits(const MI_IPU_SubNet_InputOutputDesc_t *desc)
+{
+	const MI_IPU_TensorDesc_t *in = desc->astMI_InputTensorDescs;
+	const MI_IPU_TensorDesc_t *out = desc->astMI_OutputTensorDescs;
+	int i;
+
+	if (desc->u32InputTensorCount < 2 + KWS_CACHES || desc->u32OutputTensorCount < 2)
+		return false;
+	for (i = 0; i < KWS_CACHES; i++)
+		if (in[2 + i].s32AlignedBufSize < KWS_CACHE_SIZE)
+			return false;
+	return in[0].s32AlignedBufSize >= (int)(KWS_CHUNK * KWS_MELS * sizeof(float)) &&
+	       in[1].s32AlignedBufSize >= (int)sizeof(float) &&
+	       out[0].s32AlignedBufSize >= KWS_CACHES * KWS_CACHE_SIZE &&
+	       out[1].s32AlignedBufSize >= (int)(KWS_PROBS * KWS_UNITS * sizeof(float));
+}
+
 static int kws_model_init(struct kws_model *m, std::string path)
 {
 	MI_IPU_TensorDesc_t *desc;
@@ -35,15 +53,19 @@ static int kws_model_init(struct kws_model *m, std::string path)
 	KWS_INFO(145, " Create u32ChannelID %d\n", m->channel);
 	if (MI_IPU_GetInputTensors(m->channel, &m->in)) {
 		KWS_ERR(149, "MI_IPU_GetInputTensors faild\n");
-		return 3;
+		goto destroy;
 	}
 	if (MI_IPU_GetOutputTensors(m->channel, &m->out)) {
 		KWS_ERR(156, "MI_IPU_GetOutputTensors faild\n");
-		return 3;
+		goto put_in;
 	}
 	if (MI_IPU_GetInOutTensorDesc(m->channel, &m->desc)) {
 		KWS_ERR(163, "MI_IPU_GetOutputTensors faild\n");
-		return 3;
+		goto put_out;
+	}
+	if (!kws_model_fits(&m->desc)) {
+		KWS_ERR(163, "%s is not a keyword model for this library\n", path.c_str());
+		goto put_out;
 	}
 	for (i = 0; i < m->desc.u32InputTensorCount; i++) {
 		desc = &m->desc.astMI_InputTensorDescs[i];
@@ -59,6 +81,14 @@ static int kws_model_init(struct kws_model *m, std::string path)
 	MI_SYS_FlushInvCache(m->out.astArrayTensors[0].ptTensorData[0],
 			     m->desc.astMI_OutputTensorDescs[0].s32AlignedBufSize);
 	return 0;
+
+put_out:
+	MI_IPU_PutOutputTensors(m->channel, &m->out);
+put_in:
+	MI_IPU_PutInputTensors(m->channel, &m->in);
+destroy:
+	MI_IPU_DestroyCHN(m->channel);
+	return 3;
 }
 
 static void kws_model_free(struct kws_model *m)
@@ -95,13 +125,15 @@ void *kws_ipu_init(std::string path, int max_size)
 	m = new kws_model;
 	if (kws_model_init(m, path)) {
 		KWS_ERR(231, "model init faild\n");
+		delete m;
+		MI_IPU_DestroyDevice();
 		return NULL;
 	}
 	return m;
 }
 
 /* Inputs: features, offset and the six caches that the run before left in the first output */
-void kws_ipu_run(void *handle, void *chunk, void *offset, void **out, int *out_size)
+int kws_ipu_run(void *handle, void *chunk, void *offset, void **out, int *out_size)
 {
 	struct kws_model *m = (struct kws_model *)handle;
 	MI_IPU_Tensor_t *in = m->in.astArrayTensors;
@@ -122,6 +154,7 @@ void kws_ipu_run(void *handle, void *chunk, void *offset, void **out, int *out_s
 		KWS_ERR(50, "MI_IPU_Invoke faild %d\n", ret);
 	*out = m->out.astArrayTensors[1].ptTensorData[0];
 	*out_size = m->desc.astMI_OutputTensorDescs[1].s32AlignedBufSize;
+	return ret;
 }
 
 void kws_ipu_free(void *handle)

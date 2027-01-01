@@ -98,7 +98,7 @@ static void kws_find_keyword(struct kws *k)
 	}
 }
 
-static void kws_infer(struct kws *k, const matrix &features)
+static bool kws_infer(struct kws *k, const matrix &features)
 {
 	float chunk[KWS_CHUNK * KWS_MELS] = { 0 };
 	void *out = NULL;
@@ -114,7 +114,8 @@ static void kws_infer(struct kws *k, const matrix &features)
 	for (i = 0; i < KWS_CHUNK; i++)
 		for (j = 0; j < KWS_MELS; j++)
 			chunk[n++] = features[i][j];
-	kws_ipu_run(k->ipu, chunk, k->offset, &out, &out_size);
+	if (kws_ipu_run(k->ipu, chunk, k->offset, &out, &out_size))
+		return false;
 	k->offset[0] += KWS_STEP;
 
 	matrix probs(KWS_PROBS, std::vector<float>(KWS_UNITS, 0));
@@ -131,6 +132,7 @@ static void kws_infer(struct kws *k, const matrix &features)
 		kws_find_keyword(k);
 	}
 	k->decode_index++;
+	return true;
 }
 
 static void kws_restart(struct kws *k)
@@ -194,7 +196,10 @@ void kws_process_frame(struct kws *k)
 	}
 	KWS_DEBUG(253, "case 3 inference state, frame_index is %d, decode_index is %d, VAD flag is %d, "
 		  "silence count is %d\n", (int)k->frame_index, k->decode_index, k->speech, k->silent_frames);
-	kws_infer(k, chunk);
+	if (!kws_infer(k, chunk)) {
+		kws_restart(k);
+		return;
+	}
 	k->cached.resize(KWS_CACHED);
 	for (i = 0; i < KWS_CACHED; i++)
 		k->cached[i] = chunk[chunk.size() - KWS_CACHED + i];

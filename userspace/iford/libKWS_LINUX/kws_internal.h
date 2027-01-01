@@ -87,7 +87,7 @@ extern int kws_debug;
 
 void kws_process_frame(struct kws *k);
 void *kws_ipu_init(std::string path, int max_size);
-void kws_ipu_run(void *handle, void *chunk, void *offset, void **out, int *out_size);
+int kws_ipu_run(void *handle, void *chunk, void *offset, void **out, int *out_size);
 void kws_ipu_free(void *handle);
 
 #pragma GCC visibility pop

@@ -64,13 +64,18 @@ int IaaKws_GetBufferSize()
 
 KWS_HANDLE IaaKws_Init(AudioKwsInit_t *kwsInit)
 {
-	struct kws *k = new kws;
+	struct kws *k;
 	int i;
 
 	if (!kwsInit) {
 		KWS_ERR(52, "The kwsInit is NULL\n\n");
 		return NULL;
 	}
+	if (kwsInit->keywordNum > KWS_MAX_NUM) {
+		KWS_ERR(52, "Too many keywords: %d, at most %d\n\n", kwsInit->keywordNum, KWS_MAX_NUM);
+		return NULL;
+	}
+	k = new kws();
 	if (setenv("ALGO_KWS_DEBUG", "0", 0))
 		KWS_ERR(58, "setenv serror\n");
 	kws_debug = atoi(getenv("ALGO_KWS_DEBUG"));
@@ -200,7 +205,7 @@ int IaaKws_SetConfig(KWS_HANDLE handle, AudioKwsConfig_t *kwsConfig)
 	KWS_INFO(264, "Init IPU\n");
 	k->ipu = kws_ipu_init(k->model_path.c_str(), k->ipu_max_size);
 	k->frame_index = 0;
-	return ALGO_KWS_RET_SUCCESS;
+	return k->ipu ? ALGO_KWS_RET_SUCCESS : -1;
 }
 
 int IaaKws_ResetConfig(KWS_HANDLE handle, AudioKwsConfig_t *kwsConfig)
@@ -292,6 +297,10 @@ int IaaKws_Run(KWS_HANDLE handle, short *input, int *kwsIndex)
 		KWS_ERR(395, "The handle is NULL\n\n");
 		return ALGO_KWS_RET_INVALID_HANDLE;
 	}
+	if (!k->ipu) {
+		KWS_ERR(395, "No successful IaaKws_SetConfig before\n\n");
+		return ALGO_KWS_RET_INVALID_HANDLE;
+	}
 	memset(k->fft_in, 0, sizeof(k->fft_in));
 	for (i = 0; i < KWS_FRAME; i++) {
 		k->pcm[k->samples + i] = input[i];
@@ -339,9 +348,12 @@ int IaaKws_Free(KWS_HANDLE handle)
 		fclose(k->dump_input);
 	if (k->dump_vad)
 		fclose(k->dump_vad);
-	kws_ipu_free(k->ipu);
-	fft_free(k->fft);
-	vad_free(k->vad);
+	if (k->ipu)
+		kws_ipu_free(k->ipu);
+	if (k->fft)
+		fft_free(k->fft);
+	if (k->vad)
+		vad_free(k->vad);
 	delete k->decoder;
 	delete k->fbank;
 	delete k;
