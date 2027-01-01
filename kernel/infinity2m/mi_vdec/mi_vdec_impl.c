@@ -220,57 +220,46 @@ void _MI_VDEC_IMPL_DebugDumpBitStreamBuffer(MI_U32 u32Chn, MI_VDEC_ChnRes_t *pst
 void _MI_VDEC_IMPL_DebugDumpMetaFrmBuf(MI_VDEC_ChnRes_t *pstChnRes, DecOutputInfo *pdecOutputInfo, MI_SYS_BufInfo_t *pstBufInfo, MI_BOOL bEnableTilemode);
 void _MI_VDEC_IMPL_DebugDumpFrameBuffer(MI_VDEC_ChnRes_t *pstChnRes, DecOutputInfo *pdecOutputInfo, MI_SYS_BufInfo_t *pstBufInfo, MI_BOOL bEnableTilemode);
 
-static MI_BOOL _MI_VDEC_IMPL_CheckAddrAndGetPts(MI_VDEC_PtsInfo_t *pstPtsInfo, PhysicalAddress phyStartAddr, PhysicalAddress phyEndAddr, MI_BOOL *pbDelPts)
+/* a piece of stream the core has still to read: behind the read pointer, or at the start of the ring */
+static MI_BOOL _MI_VDEC_IMPL_IsUnread(VPU_ChnInfo_t *pstChnInfo, MI_VDEC_PtsInfo_t *pstPtsInfo)
 {
-    if (phyStartAddr >= pstPtsInfo->phyStartAddr && phyStartAddr < pstPtsInfo->phyEndAddr) {
-        if (phyEndAddr < pstPtsInfo->phyEndAddr)
-            *pbDelPts = FALSE;
-        else
-            *pbDelPts = TRUE;
+    if (pstPtsInfo->phyEndAddr > pstChnInfo->hw_rdPtr && pstPtsInfo->phyStartAddr < pstChnInfo->end_wrPtr)
         return TRUE;
-    }
-
-    *pbDelPts = TRUE;
-    return FALSE;
+    return pstPtsInfo->phyStartAddr < pstChnInfo->beg_wrPtr;
 }
 
 static void _MI_VDEC_IMPL_GetPtsFromQueueHead(MI_VDEC_ChnRes_t *pstChnRes, MI_U64 *pu64Pts, PhysicalAddress phyStartAddr, PhysicalAddress phyEndAddr)
 {
-    MI_BOOL bFound = FALSE;
-    MI_BOOL bNeedDelPts = FALSE;
-    struct CamOsListHead_t *pstPos = NULL;
-    struct CamOsListHead_t *pstTmp = NULL;
-    MI_VDEC_PtsInfoNode_t *pstPtsInfoNode = NULL;
+    MI_VDEC_PtsInfoNode_t *pstNode = NULL;
+    MI_VDEC_PtsInfoNode_t *pstTmp = NULL;
+    MI_VDEC_PtsInfoNode_t *pstFound = NULL;
 
-    if (!CAM_OS_LIST_EMPTY(&pstChnRes->stPtsList)) {
-        CAM_OS_LIST_FOR_EACH_SAFE(pstPos, pstTmp, &pstChnRes->stPtsList) {
-            pstPtsInfoNode = CAM_OS_LIST_ENTRY(pstPos, MI_VDEC_PtsInfoNode_t, stPtsList);
-            if (!_MI_VDEC_IMPL_CheckAddrAndGetPts(&pstPtsInfoNode->stPtsInfo, phyStartAddr, phyEndAddr, &bNeedDelPts)) {
-                CAM_OS_LIST_DEL(pstPos);
-                CamOsMemRelease(pstPtsInfoNode);
-            } else {
-                bFound = TRUE;
-                if (pu64Pts) {
-                    *pu64Pts = pstPtsInfoNode->stPtsInfo.u64Pts;
-                    pstChnRes->u64OldPts = *pu64Pts;
-                }
-                if (bNeedDelPts) {
-                    CAM_OS_LIST_DEL(pstPos);
-                    CamOsMemRelease(pstPtsInfoNode);
-                }
-                break;
-            }
+    CAM_OS_LIST_FOR_EACH_ENTRY(pstNode, &pstChnRes->stPtsList, stPtsList) {
+        if (phyStartAddr >= pstNode->stPtsInfo.phyStartAddr && phyStartAddr < pstNode->stPtsInfo.phyEndAddr) {
+            pstFound = pstNode;
+            break;
         }
+    }
 
-        if (!bFound) {
-            if (pu64Pts)
-                *pu64Pts = pstChnRes->u64OldPts;
-            DBG_KMSG(1181, "Use old PTS because not found matching address, phyStartAddr:%x, phyEndAddr:%x.\n", phyStartAddr, phyEndAddr);
-        }
-    } else {
+    if (pstFound) {
         if (pu64Pts)
-            *pu64Pts = pstChnRes->u64OldPts;
-        DBG_KMSG(1190, "List empty, use old pts.\n");
+            pstChnRes->u64OldPts = pstFound->stPtsInfo.u64Pts;
+    } else {
+        DBG_KMSG(1181, "Use old PTS because not found matching address, phyStartAddr:%x, phyEndAddr:%x.\n", phyStartAddr, phyEndAddr);
+    }
+    if (pu64Pts)
+        *pu64Pts = pstChnRes->u64OldPts;
+
+    /* what is older than this picture goes; without a match, what the core has read */
+    CAM_OS_LIST_FOR_EACH_ENTRY_SAFE(pstNode, pstTmp, &pstChnRes->stPtsList, stPtsList) {
+        if (pstNode == pstFound && phyEndAddr < pstNode->stPtsInfo.phyEndAddr)
+            break;
+        if (!pstFound && _MI_VDEC_IMPL_IsUnread(&pstChnRes->stVpuChnInfo, &pstNode->stPtsInfo))
+            break;
+        CAM_OS_LIST_DEL(&pstNode->stPtsList);
+        CamOsMemRelease(pstNode);
+        if (pstNode == pstFound)
+            break;
     }
 }
 
