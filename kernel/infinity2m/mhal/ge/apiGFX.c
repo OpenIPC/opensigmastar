@@ -1240,6 +1240,7 @@ GFX_Result MApi_GFX_SetNearestMode(MS_BOOL enable)
 
     return GFX_SUCCESS;
 }
+EXPORT_SYMBOL(MApi_GFX_SetNearestMode);
 
 inline GFX_Result MApi_GFX_SetPatchMode(MS_BOOL enable)
 {
