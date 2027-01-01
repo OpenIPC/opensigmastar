@@ -48,4 +48,6 @@ MI_S32 MI_PANEL_IMPL_SetGpioStatus(MI_U16 u16GpioNum, MI_BOOL bValue);
 
 MI_S32 MI_PANEL_IMPL_SetCmd(MI_U32 value, MI_U8 u8Bits);
 
+MI_S32 MI_PANEL_IMPL_PwmInit(MI_U16 u16PwmPinIndex, MI_U16 u16PwmMode);
+
 #endif

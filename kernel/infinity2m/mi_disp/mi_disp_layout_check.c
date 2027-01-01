@@ -37,12 +37,12 @@ static inline void __layoutcheck(void)
     CHECK_OFF(MI_COMMON_Client_t, pid, 4);
     CHECK_OFF(MI_COMMON_Client_t, tid, 8);
     CHECK_OFF(MI_COMMON_Client_t, private, 12);
-    CHECK_SIZE(struct MI_DEVICE_Context_s, 16);
+    CHECK_SIZE(struct MI_DEVICE_Context_s, 20);
     CHECK_OFF(struct MI_DEVICE_Context_s, strModuleName, 0);
     CHECK_OFF(struct MI_DEVICE_Context_s, eFrom, 4);
     CHECK_OFF(struct MI_DEVICE_Context_s, pstMutex, 8);
     CHECK_OFF(struct MI_DEVICE_Context_s, pstClient, 12);
-    CHECK_SIZE(MI_DEVICE_Context_t, 16);
+    CHECK_SIZE(MI_DEVICE_Context_t, 20);
     CHECK_OFF(MI_DEVICE_Context_t, strModuleName, 0);
     CHECK_OFF(MI_DEVICE_Context_t, eFrom, 4);
     CHECK_OFF(MI_DEVICE_Context_t, pstMutex, 8);

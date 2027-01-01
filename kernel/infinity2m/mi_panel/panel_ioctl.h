@@ -67,6 +67,8 @@ struct MI_PANEL_SetMipiDsiConfig_s
 
 typedef struct MI_PANEL_SetMipiDsiConfig_s MI_PANEL_SetMipiDsiConfig_t;
 
+#define MI_PANEL_SET_MIPI_DSI_CONFIG_SHORT _IOC(_IOC_WRITE, 'i', 11, 0x44)
+
 struct MI_PANEL_SetTimingConfig_s
 {
     MI_PANEL_TimingConfig_t stTimingCfg;

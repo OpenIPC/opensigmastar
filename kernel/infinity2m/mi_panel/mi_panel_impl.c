@@ -25,6 +25,7 @@
 
 #define MI_PANEL_MAX_GPIO_NUM 512
 
+extern int MDrv_GPIO_PadVal_Set(u8 u8IndexGPIO, u32 u32PadMode);
 extern struct proc_dir_entry *MI_DEVICE_GetSelfDir(void);
 extern struct proc_dir_entry *MI_COMMON_RealGetSelfDir(struct proc_dir_entry *proc_dir_entry);
 
@@ -1159,4 +1160,12 @@ MI_S32 MI_PANEL_IMPL_GPIO_Init(MI_PANEL_GpioConfig_t *pstGpioCfg)
     _gstPanelDevCtx.bSetGpioCfg = TRUE;
 EXIT:
     return s32Ret;
+}
+
+/* Gives the pin to the PWM: the mode is the kernel's number of the pad function. */
+MI_S32 MI_PANEL_IMPL_PwmInit(MI_U16 u16PwmPinIndex, MI_U16 u16PwmMode)
+{
+    if (u16PwmPinIndex > 0xFF)
+        return E_MI_ERR_FAILED;
+    return MDrv_GPIO_PadVal_Set(u16PwmPinIndex, u16PwmMode) ? E_MI_ERR_FAILED : MI_SUCCESS;
 }

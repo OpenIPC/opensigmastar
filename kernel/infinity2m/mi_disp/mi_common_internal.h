@@ -29,6 +29,7 @@ struct MI_DEVICE_Context_s
     MI_COMMON_CallFrom_e eFrom;
     struct mutex *pstMutex;
     MI_COMMON_Client_t *pstClient;
+    unsigned int u32Cmd; /* the whole command, only with E_MI_COMMON_CALL_FROM_IOCTL */
 };
 
 typedef struct MI_DEVICE_Context_s MI_DEVICE_Context_t;

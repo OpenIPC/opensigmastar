@@ -487,3 +487,13 @@ MI_S32 MI_PANEL_SetCmd(MI_U32 u32Value, MI_U8 u8Bits)
     s32Ret = MI_SYSCALL(MI_PANEL_SET_CMD, &stSetCmd);
     return s32Ret;
 }
+
+MI_S32 MI_PANEL_PWM_Init(MI_PANEL_PwmConfig_t *pstPwmCfg)
+{
+    MI_S32 s32Ret = 31;
+    MI_PANEL_PwmConfig_t stPwmInit;
+
+    memcpy(&stPwmInit, pstPwmCfg, sizeof(MI_PANEL_PwmConfig_t));
+    s32Ret = MI_SYSCALL(MI_PANEL_PWM_INIT, &stPwmInit);
+    return s32Ret;
+}

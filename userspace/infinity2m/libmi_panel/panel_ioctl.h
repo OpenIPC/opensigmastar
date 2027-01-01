@@ -107,5 +107,6 @@ typedef struct MI_PANEL_SetCmd_s
 #define MI_PANEL_GPIO_INIT              _IOW('i', 16, MI_PANEL_SetGpioConfig_t)
 #define MI_PANEL_SET_GPIO_STATUS        _IOW('i', 17, MI_PANEL_SetGpioStatus_t)
 #define MI_PANEL_SET_CMD                _IOW('i', 18, MI_PANEL_SetCmd_t)
+#define MI_PANEL_PWM_INIT               _IOW('i', 19, MI_PANEL_PwmConfig_t)
 
 #endif

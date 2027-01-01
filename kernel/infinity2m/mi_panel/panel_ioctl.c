@@ -138,6 +138,16 @@ static MI_S32 MI_PANEL_IOCTL_SetMipiDsiConfig(MI_DEVICE_Context_t *env, void *pt
     MI_PANEL_SetMipiDsiConfig_t *arg = ptr;
     MI_PANEL_MipiDsiConfig_t *pstMipiDsiCfg = &arg->stMipiDsiCfg;
 
+    /* The libraries of 2022 end before the polarity. */
+    if (env->eFrom == E_MI_COMMON_CALL_FROM_IOCTL && env->u32Cmd == MI_PANEL_SET_MIPI_DSI_CONFIG_SHORT)
+    {
+        pstMipiDsiCfg->u8PolCh0 = 0;
+        pstMipiDsiCfg->u8PolCh1 = 0;
+        pstMipiDsiCfg->u8PolCh2 = 0;
+        pstMipiDsiCfg->u8PolCh3 = 0;
+        pstMipiDsiCfg->u8PolCh4 = 0;
+        pstMipiDsiCfg->ePacketType = E_MI_PNL_MIPI_DSI_PACKET_TYPE_DCS;
+    }
     AUTO_LOCK(env, mutex);
     s32Ret = MI_PANEL_IMPL_SetMipiDsiConfig(pstMipiDsiCfg);
     return s32Ret;
@@ -222,6 +232,16 @@ static MI_S32 MI_PANEL_IOCTL_SetCmd(MI_DEVICE_Context_t *env, void *ptr)
     return s32Ret;
 }
 
+static MI_S32 MI_PANEL_IOCTL_PwmInit(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_S32 s32Ret;
+    MI_PANEL_PwmConfig_t *arg = ptr;
+
+    AUTO_LOCK(env, mutex);
+    s32Ret = MI_PANEL_IMPL_PwmInit(arg->u16PwmPinIndex, arg->u16PwmMode);
+    return s32Ret;
+}
+
 static MI_DEVICE_WrapperFunction_t ioctl_table[] = {
     MI_PANEL_IOCTL_Init,
     MI_PANEL_IOCTL_DeInit,
@@ -242,6 +262,7 @@ static MI_DEVICE_WrapperFunction_t ioctl_table[] = {
     MI_PANEL_IOCTL_SetGpioConfig,
     MI_PANEL_IOCTL_SetGpioStatus,
     MI_PANEL_IOCTL_SetCmd,
+    MI_PANEL_IOCTL_PwmInit,
 };
 
 static void mi_panel_insmod(const char *name)
