@@ -455,6 +455,11 @@ void sstar_FB_SetTransClr_8888(MS_U8 u8Gop, MS_U32 clr, MS_U32 mask)
     MHAL_RGN_GopSetColorkey(u8Gop, TRUE, u8R, u8G, u8B);
 }
 
+void sstar_FB_SetPalette(MS_U8 u8Gop, MS_U8 u8Alpha, MS_U8 u8Red, MS_U8 u8Green, MS_U8 u8Blue, MS_U8 u8Idx)
+{
+    MHAL_RGN_GopSetPalette(u8Gop, u8Alpha, u8Red, u8Green, u8Blue, u8Idx);
+}
+
 MS_BOOL sstar_FB_IsSupportMultiAlpha(MS_U8 u8Gop)
 {
     return FALSE;

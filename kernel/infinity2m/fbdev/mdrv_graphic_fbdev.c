@@ -774,6 +774,12 @@ static int sstar_fb_pan_display(struct fb_var_screeninfo *var, struct fb_info *p
     return 0;
 }
 
+/* Linux counts colours in 16 bits, programs for SigmaStar's module in 8. */
+static inline MS_U8 _fb_color8(unsigned color)
+{
+    return color > 0xFF ? color >> 8 : color;
+}
+
 static int sstar_fb_setcolreg(unsigned regno, unsigned red, unsigned green, unsigned blue, unsigned transp, struct fb_info *info)
 {
     if (info->var.grayscale)
@@ -783,6 +789,14 @@ static int sstar_fb_setcolreg(unsigned regno, unsigned red, unsigned green, unsi
         if (regno >= 16)
             return -EINVAL;
         ((u32 *)info->pseudo_palette)[regno] = (red << info->var.red.offset) | (green << info->var.green.offset) | (blue << info->var.blue.offset) | (transp << info->var.transp.offset);
+    }
+    else if (info->fix.visual == FB_VISUAL_PSEUDOCOLOR)
+    {
+        HwLayerInfo_t *par = (HwLayerInfo_t *)info->par;
+
+        if (regno > 0xFF)
+            return -EINVAL;
+        sstar_FB_SetPalette(par->u8GopIdx, _fb_color8(transp), _fb_color8(red), _fb_color8(green), _fb_color8(blue), regno);
     }
     return 0;
 }
@@ -1157,6 +1171,17 @@ static void set_fb_bitfield(MI_FB_ColorFmt_e eColorFmt, struct fb_var_screeninfo
             var->transp.offset = 12;
             var->transp.length = 4;
             break;
+        case E_MI_FB_COLOR_FMT_I8:
+        case E_MI_FB_COLOR_FMT_YUV422:
+            var->blue.offset = 0;
+            var->blue.length = eColorFmt == E_MI_FB_COLOR_FMT_I8 ? 8 : 16;
+            var->green.offset = 0;
+            var->green.length = var->blue.length;
+            var->red.offset = 0;
+            var->red.length = var->blue.length;
+            var->transp.offset = 0;
+            var->transp.length = 0;
+            break;
         case E_MI_FB_COLOR_FMT_ARGB8888:
             var->red.offset = 16;
             var->red.length = 8;
@@ -1223,6 +1248,7 @@ static void restoreFbInfo(struct fb_info *pinfo)
     pinfo->var.vsync_len = 2;
     pinfo->var.vmode = FB_VMODE_NONINTERLACED;
     pinfo->fix.line_length = par->stGwinInfo.u16Pitch;
+    pinfo->fix.visual = par->stGwinInfo.clrType == E_DRV_FB_GOP_COLOR_I8 ? FB_VISUAL_PSEUDOCOLOR : FB_VISUAL_TRUECOLOR;
 }
 
 /* An empty text for a missing key: the number parsers refuse it. */
@@ -2224,6 +2250,7 @@ UPDATE_ATTR:
                     pinfo->var.xoffset = 0;
                     pinfo->var.yoffset = 0;
                     pinfo->fix.line_length = pinfo->var.xres * bpx;
+                    pinfo->fix.visual = colorFmt == E_DRV_FB_GOP_COLOR_I8 ? FB_VISUAL_PSEUDOCOLOR : FB_VISUAL_TRUECOLOR;
                 }
             }
             FB_DBG("FBIOSET_DISPLAYLAYER_ATTRIBUTES finish!!\n");
