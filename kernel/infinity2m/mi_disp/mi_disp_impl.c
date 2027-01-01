@@ -24,6 +24,7 @@
 #include "mi_print.h"
 #include "mi_sys_debug.h"
 #include "mi_disp_datatype.h"
+#include "mi_gfx.h"
 #include "mhal_disp_datatype.h"
 #include "mhal_disp.h"
 #include "mi_vdec_internal.h"
@@ -1198,6 +1199,166 @@ static MI_BOOL _MI_DISP_IsRotated(MI_DISP_LayerRes_t *pstLayerRes)
     return pstLayerRes->stRotateConfig.eRotateMode == E_MI_DISP_ROTATE_90 || pstLayerRes->stRotateConfig.eRotateMode == E_MI_DISP_ROTATE_270;
 }
 
+static void _MI_DISP_RotateBufFree(MI_DISP_LayerRes_t *pstLayerRes)
+{
+    MI_DISP_RotateBuf_t *pstBuf = &pstLayerRes->stRotateBuf;
+
+    if (pstBuf->u32HalfSize == 0)
+    {
+        return;
+    }
+    pstBuf->pfnClose();
+    symbol_put(MI_GFX_Close);
+    symbol_put(MI_GFX_BitBlit);
+    symbol_put(MI_GFX_WaitAllDone);
+    mi_sys_MMA_Free(pstBuf->phyAddr);
+    memset(pstBuf, 0, sizeof(MI_DISP_RotateBuf_t));
+}
+
+static MI_S32 _MI_DISP_RotateBufAlloc(MI_DISP_LayerRes_t *pstLayerRes)
+{
+    MI_DISP_RotateBuf_t *pstBuf = &pstLayerRes->stRotateBuf;
+    MI_DISP_InputPortAttr_t *pstAttr = &pstLayerRes->astPortRes[0].stInputPortAttr;
+    MI_S32 (*pfnOpen)(void) = NULL;
+    MI_U32 u32HalfSize = ALIGN(1920, 16) * 1080 * 3 / 2;
+
+    if (pstBuf->u32HalfSize)
+    {
+        return MI_SUCCESS;
+    }
+    if (pstAttr->u16SrcWidth && pstAttr->u16SrcHeight)
+    {
+        u32HalfSize = ALIGN(pstAttr->u16SrcWidth, 16) * ALIGN(pstAttr->u16SrcHeight, 16) * 3 / 2;
+    }
+    pfnOpen = symbol_get(MI_GFX_Open);
+    pstBuf->pfnClose = symbol_get(MI_GFX_Close);
+    pstBuf->pfnBitBlit = symbol_get(MI_GFX_BitBlit);
+    pstBuf->pfnWaitAllDone = symbol_get(MI_GFX_WaitAllDone);
+    if (pfnOpen && pstBuf->pfnClose && pstBuf->pfnBitBlit && pstBuf->pfnWaitAllDone)
+    {
+        if (mi_sys_MMA_Alloc(NULL, "disp_rotate", u32HalfSize * 2, &pstBuf->phyAddr) != MI_SUCCESS)
+        {
+            DBG_ERR(3932, "alloc buff for disp rotate failed\n");
+        }
+        else if (pfnOpen() != MI_SUCCESS)
+        {
+            mi_sys_MMA_Free(pstBuf->phyAddr);
+        }
+        else
+        {
+            pstBuf->u32HalfSize = u32HalfSize;
+        }
+    }
+    if (pfnOpen)
+    {
+        symbol_put(MI_GFX_Open);
+    }
+    if (pstBuf->u32HalfSize)
+    {
+        return MI_SUCCESS;
+    }
+    if (pstBuf->pfnClose)
+    {
+        symbol_put(MI_GFX_Close);
+    }
+    if (pstBuf->pfnBitBlit)
+    {
+        symbol_put(MI_GFX_BitBlit);
+    }
+    if (pstBuf->pfnWaitAllDone)
+    {
+        symbol_put(MI_GFX_WaitAllDone);
+    }
+    memset(pstBuf, 0, sizeof(MI_DISP_RotateBuf_t));
+    return E_MI_ERR_FAILED;
+}
+
+/* The buffer goes when the last turned picture has left the screen. */
+static void _MI_DISP_RotateBufPut(MI_DISP_LayerRes_t *pstLayerRes)
+{
+    MI_DISP_PortRes_t *pstPortRes = &pstLayerRes->astPortRes[0];
+
+    if (pstLayerRes->stRotateBuf.pstTask && pstLayerRes->stRotateBuf.pstTask != pstPortRes->pstPendingTask
+        && pstLayerRes->stRotateBuf.pstTask != pstPortRes->pstFiredTask && pstLayerRes->stRotateBuf.pstTask != pstPortRes->pstOnScreenTask)
+    {
+        pstLayerRes->stRotateBuf.pstTask = NULL;
+        pstLayerRes->stRotateBuf.bTurned = FALSE;
+    }
+    if (pstLayerRes->stRotateConfig.eRotateMode != E_MI_DISP_ROTATE_180 && !pstLayerRes->stRotateBuf.pstTask && !pstPortRes->pstFiredTask)
+    {
+        _MI_DISP_RotateBufFree(pstLayerRes);
+    }
+}
+
+static MI_BOOL _MI_DISP_TurnPlane(MI_DISP_RotateBuf_t *pstBuf, MI_PHY phySrc, MI_U32 u32SrcStride, MI_PHY phyDst, MI_U32 u32DstStride,
+                                  MI_U32 u32Width, MI_U32 u32Height, MI_GFX_ColorFmt_e eFmt)
+{
+    MI_GFX_Surface_t stSrc;
+    MI_GFX_Surface_t stDst;
+    MI_GFX_Rect_t stRect;
+    MI_GFX_Opt_t stOpt;
+    MI_U16 u16Fence = 0;
+
+    memset(&stSrc, 0, sizeof(stSrc));
+    memset(&stRect, 0, sizeof(stRect));
+    memset(&stOpt, 0, sizeof(stOpt));
+    stSrc.phyAddr = phySrc;
+    stSrc.eColorFmt = eFmt;
+    stSrc.u32Width = u32Width;
+    stSrc.u32Height = u32Height;
+    stSrc.u32Stride = u32SrcStride;
+    stDst = stSrc;
+    stDst.phyAddr = phyDst;
+    stDst.u32Stride = u32DstStride;
+    stRect.u32Width = u32Width;
+    stRect.u32Height = u32Height;
+    stOpt.stClipRect = stRect;
+    stOpt.u32GlobalSrcConstColor = 0xff000000;
+    stOpt.u32GlobalDstConstColor = 0xff000000;
+    stOpt.eSrcDfbBldOp = E_MI_GFX_DFB_BLD_ONE;
+    stOpt.eDstDfbBldOp = E_MI_GFX_DFB_BLD_ZERO;
+    stOpt.eRotate = E_MI_GFX_ROTATE_180;
+    stOpt.eMirror = E_MI_GFX_MIRROR_NONE;
+    return pstBuf->pfnBitBlit(&stSrc, &stRect, &stDst, &stRect, &stOpt, &u16Fence) == MI_SUCCESS
+        && pstBuf->pfnWaitAllDone(FALSE, u16Fence) == MI_SUCCESS;
+}
+
+/* A picture that cannot be turned is shown as it is. */
+static void _MI_DISP_Turn180(MI_DISP_RotateBuf_t *pstBuf, mi_sys_ChnInputTaskInfo_t *pstTask, MI_U16 u16Width, MI_U16 u16Height,
+                             MHAL_DISP_VideoFrameData_t *pstFrame, MHAL_DISP_VidWinRect_t *pstCrop)
+{
+    MI_U32 u32Stride = ALIGN(u16Width, 16);
+    MI_U32 u32LumaSize = u32Stride * u16Height;
+    MI_PHY phyDst = 0;
+
+    if (pstBuf->pstTask != pstTask)
+    {
+        if (pstFrame->eCompressMode || pstFrame->eTileMode || u32LumaSize * 3 / 2 > pstBuf->u32HalfSize)
+        {
+            DBG_ERR(1795, "picture %dx%d can not be turned\n", u16Width, u16Height);
+            return;
+        }
+        pstBuf->pstTask = NULL;
+        pstBuf->bTurned = FALSE;
+        phyDst = pstBuf->phyAddr + (pstBuf->u8Half ? 0 : pstBuf->u32HalfSize);
+        if (!_MI_DISP_TurnPlane(pstBuf, pstFrame->aPhyAddr[0], pstFrame->au32Stride[0], phyDst, u32Stride, u16Width, u16Height, E_MI_GFX_FMT_I8)
+            || !_MI_DISP_TurnPlane(pstBuf, pstFrame->aPhyAddr[1], pstFrame->au32Stride[1], phyDst + u32LumaSize, u32Stride, u16Width / 2, u16Height / 2, E_MI_GFX_FMT_ARGB4444))
+        {
+            DBG_ERR(1805, "turning a picture failed\n");
+            return;
+        }
+        pstBuf->pstTask = pstTask;
+        pstBuf->bTurned = TRUE;
+    }
+    phyDst = pstBuf->phyAddr + (pstBuf->u8Half != pstBuf->bTurned ? pstBuf->u32HalfSize : 0);
+    pstFrame->aPhyAddr[0] = phyDst;
+    pstFrame->aPhyAddr[1] = phyDst + u32LumaSize;
+    pstFrame->au32Stride[0] = u32Stride;
+    pstFrame->au32Stride[1] = u32Stride;
+    pstCrop->u16X = u16Width - pstCrop->u16X - pstCrop->u16Width;
+    pstCrop->u16Y = u16Height - pstCrop->u16Y - pstCrop->u16Height;
+}
+
 static void _MI_DISP_GetOutputSize(MI_DISP_DevRes_t *pstDevRes, MI_U16 *pu16Width, MI_U16 *pu16Height)
 {
     static const MI_DISP_Interface_e aeIntf[] = {
@@ -1333,6 +1494,10 @@ static void _MI_DISP_FlipTask(MI_DISP_DevRes_t *pstDevRes, MI_DISP_LayerRes_t *p
     {
         return;
     }
+    if (pstLayerRes->stRotateConfig.eRotateMode == E_MI_DISP_ROTATE_180 && pstPortRes == &pstLayerRes->astPortRes[0])
+    {
+        _MI_DISP_Turn180(&pstLayerRes->stRotateBuf, pstTask, u16Width, u16Height, &stHalFrameData, &stHalVidWinRect);
+    }
     _MI_DISP_TransInputInfoToHal(pstDevRes, pstLayerRes, pstPortRes, u16Width, u16Height, &stHalInputPortAttr);
     MHAL_DISP_InputPortSetAttr(pstPortRes->apInputObjs, &stHalInputPortAttr);
     MHAL_DISP_InputPortSetCropAttr(pstPortRes->apInputObjs, &stHalVidWinRect);
@@ -1345,6 +1510,18 @@ static void _MI_DISP_FlipTask(MI_DISP_DevRes_t *pstDevRes, MI_DISP_LayerRes_t *p
     if (!pstPortRes->pstOnScreenTask && MHAL_DISP_InputPortEnable(pstPortRes->apInputObjs, TRUE) != TRUE)
     {
         DBG_ERR(1445, "MHAL_DISP_InputPortEnable Fail!!!\n");
+    }
+    if (pstPortRes == &pstLayerRes->astPortRes[0])
+    {
+        if (pstLayerRes->stRotateConfig.eRotateMode != E_MI_DISP_ROTATE_180)
+        {
+            pstLayerRes->stRotateBuf.pstTask = NULL;
+        }
+        else if (pstLayerRes->stRotateBuf.bTurned)
+        {
+            pstLayerRes->stRotateBuf.u8Half ^= 1;
+        }
+        pstLayerRes->stRotateBuf.bTurned = FALSE;
     }
     pstTask->pInputTaskDrvPrivData = (void *)pstDevRes->u32ISRNum;
     pstPortRes->pstFiredTask = pstTask;
@@ -1520,12 +1697,16 @@ static mi_sys_TaskStatus_e _MI_DISP_CheckInputTaskStatus(MHAL_CMDQ_CmdqInterface
             CAM_OS_SET_BIT(u32ChnId, chn_release);
         }
         _MI_DISP_ForgetTask(pstPortRes, pstInputTask);
+        down(&MI_DISP_globalVarSem);
+        _MI_DISP_RotateBufPut(pstLayerRes);
+        up(&MI_DISP_globalVarSem);
         return E_MI_SYS_TASK_DROP;
     }
     if (pstPortRes->bClrPendingBuff && pstInputTask == pstPortRes->pstPendingTask)
     {
         pstPortRes->bClrPendingBuff = FALSE;
         _MI_DISP_ForgetTask(pstPortRes, pstInputTask);
+        _MI_DISP_RotateBufPut(pstLayerRes);
         up(&MI_DISP_globalVarSem);
         return E_MI_SYS_TASK_DROP;
     }
@@ -1546,6 +1727,7 @@ static mi_sys_TaskStatus_e _MI_DISP_CheckInputTaskStatus(MHAL_CMDQ_CmdqInterface
             _MI_DISP_FlipTask(pstDevRes, pstLayerRes, pstPortRes, pstPortRes->pstOnScreenTask);
         }
     }
+    _MI_DISP_RotateBufPut(pstLayerRes);
     up(&MI_DISP_globalVarSem);
     if (pstInputTask != pstPortRes->pstOnScreenTask && pstInputTask != pstPortRes->pstFiredTask && pstInputTask != pstPortRes->pstPendingTask)
     {
@@ -2258,6 +2440,9 @@ static MI_S32 _MI_DISP_DebugSetRotateMode(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u
             case 2:
                 stRotateConfig.eRotateMode = E_MI_DISP_ROTATE_270;
                 break;
+            case 3:
+                stRotateConfig.eRotateMode = E_MI_DISP_ROTATE_180;
+                break;
             default:
                 stRotateConfig.eRotateMode = E_MI_DISP_ROTATE_NONE;
                 break;
@@ -2492,7 +2677,7 @@ static MI_S32 _MI_DISP_OnHelp(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, voi
     handle.OnPrintOut(handle, "SetBgcolor: echo bgcolor [devid] [value] > /proc/mi_modules/mi_disp/mi_disp%d\n", u32DevId);
     handle.OnPrintOut(handle, "SetCsc: echo csc [devid] [CscMatrix] [Contrast] [Hue] [Luma] [Saturation] [Sharpness] [Gain] > /proc/mi_modules/mi_disp/mi_disp%d\n", u32DevId);
     handle.OnPrintOut(handle, "setcolortemp: echo colortemp [devid] [BlueOffset] [GreenOffset] [RedOffset] [BlueColor] [GreenColor] [RedColor] > /proc/mi_modules/mi_disp/mi_disp%d\n", u32DevId);
-    handle.OnPrintOut(handle, "setrotatemode: echo rotate [layerid] [0/1/2] > /proc/mi_modules/mi_disp/mi_disp%d\n", u32DevId);
+    handle.OnPrintOut(handle, "setrotatemode: echo rotate [layerid] [0/1/2/3: none/90/270/180] > /proc/mi_modules/mi_disp/mi_disp%d\n", u32DevId);
     handle.OnPrintOut(handle, "setcrop: echo crop [layerid] [portid] [x] [y] [width] [height] > /proc/mi_modules/mi_disp/mi_disp%d\n", u32DevId);
     handle.OnPrintOut(handle, "hideport: echo hide [layerid] [portid] > /proc/mi_modules/mi_disp/mi_disp%d\n", u32DevId);
     handle.OnPrintOut(handle, "showport: echo show [layerid] [portid] > /proc/mi_modules/mi_disp/mi_disp%d\n", u32DevId);
@@ -2773,6 +2958,7 @@ static MI_S32 _MI_DISP_DestroyDevice(MI_U8 u8DevId)
                     pstLayerRes->apLayerObjs = NULL;
                 }
             }
+            _MI_DISP_RotateBufFree(pstLayerRes);
             memset(pstLayerRes, 0, sizeof(MI_DISP_LayerRes_t));
         }
         memset(pstDevRes, 0, sizeof(MI_DISP_DevRes_t));
@@ -3231,8 +3417,7 @@ MI_S32 MI_DISP_IMPL_DisableVideoLayer(MI_DISP_LAYER DispLayer)
         mi_sys_IsMmuMma(&bMmuMma);
         if (bMmuMma)
         {
-            if (pstLayerRes->stRotateConfig.eRotateMode == E_MI_DISP_ROTATE_90 || pstLayerRes->stRotateConfig.eRotateMode == E_MI_DISP_ROTATE_180
-                || pstLayerRes->stRotateConfig.eRotateMode == E_MI_DISP_ROTATE_270)
+            if (_MI_DISP_IsRotated(pstLayerRes))
             {
                 if (DispLayer == 1)
                 {
@@ -3306,6 +3491,7 @@ MI_S32 MI_DISP_IMPL_DisableVideoLayer(MI_DISP_LAYER DispLayer)
         goto EXIT;
     }
     pstLayerRes->bLayerEnabled = FALSE;
+    _MI_DISP_RotateBufFree(pstLayerRes);
     s32Ret = MI_SUCCESS;
     DBG_EXIT_OK(3302);
 
@@ -3330,7 +3516,12 @@ MI_S32 MI_DISP_IMPL_SetVideoLayerRotateMode(MI_DISP_LAYER DispLayer, MI_DISP_Rot
     u8DevId = pstLayerRes->u8BindedDevID;
     pstDevRes = DISP_GET_DEVRES(u8DevId);
     down(&MI_DISP_globalVarSem);
-    if (pstRotateConfig->eRotateMode == E_MI_DISP_ROTATE_NONE)
+    if (pstLayerRes->stRotateConfig.eRotateMode == E_MI_DISP_ROTATE_180)
+    {
+        pstLayerRes->stRotateConfig.eRotateMode = E_MI_DISP_ROTATE_NONE;
+        pstLayerRes->astPortRes[0].bAttrChanged = TRUE;
+    }
+    if (pstRotateConfig->eRotateMode == E_MI_DISP_ROTATE_NONE || pstRotateConfig->eRotateMode == E_MI_DISP_ROTATE_180)
     {
         if (pstLayerRes->stRotateConfig.eRotateMode != E_MI_DISP_ROTATE_NONE)
         {
@@ -3340,7 +3531,8 @@ MI_S32 MI_DISP_IMPL_SetVideoLayerRotateMode(MI_DISP_LAYER DispLayer, MI_DISP_Rot
             {
                 MHAL_DISP_InputPortRotate(pstPortRes->apInputObjs, &stMhalRotateConfig);
             }
-            pstLayerRes->stRotateConfig.eRotateMode = DISP_CONV_ROTATE(pstRotateConfig->eRotateMode);
+            pstLayerRes->stRotateConfig.eRotateMode = E_MI_DISP_ROTATE_NONE;
+            pstPortRes->bAttrChanged = TRUE;
             DISP_LAYERPORT_TO_CHN(3336, DispLayer, 0, u32ChnId);
             mi_sys_SetInputPortSidebandMsg(pstDevRes->hDevSysHandle, u32ChnId, 0, 0, 0);
             {
@@ -3392,6 +3584,19 @@ MI_S32 MI_DISP_IMPL_SetVideoLayerRotateMode(MI_DISP_LAYER DispLayer, MI_DISP_Rot
                 }
             }
             pstPortRes->pstLayerRes = pstLayerRes;
+        }
+        if (pstRotateConfig->eRotateMode == E_MI_DISP_ROTATE_180)
+        {
+            if (_MI_DISP_RotateBufAlloc(pstLayerRes) != MI_SUCCESS)
+            {
+                goto EXIT;
+            }
+            pstLayerRes->stRotateConfig.eRotateMode = E_MI_DISP_ROTATE_180;
+            pstLayerRes->astPortRes[0].bAttrChanged = TRUE;
+        }
+        else
+        {
+            _MI_DISP_RotateBufPut(pstLayerRes);
         }
     }
     else

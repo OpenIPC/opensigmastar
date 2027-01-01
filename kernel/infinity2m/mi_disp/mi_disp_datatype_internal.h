@@ -5,6 +5,7 @@
 #include "mi_common_datatype.h"
 #include "mi_disp_datatype.h"
 #include "mi_sys_datatype.h"
+#include "mi_gfx_datatype.h"
 
 struct MI_DISP_LayerRes_s;
 struct MI_DISP_DevRes_s;
@@ -97,6 +98,22 @@ struct MI_DISP_PortRes_s
 
 typedef struct MI_DISP_PortRes_s MI_DISP_PortRes_t;
 
+/* 180 degrees: the blitter turns each picture of port 0 into one half of a
+ * buffer while the other half is on the screen. */
+struct MI_DISP_RotateBuf_s
+{
+    MI_PHY phyAddr;
+    MI_U32 u32HalfSize;
+    MI_U8 u8Half;    /* the one last given to the display */
+    MI_BOOL bTurned; /* pstTask is ready in the other one */
+    mi_sys_ChnInputTaskInfo_t *pstTask;
+    MI_S32 (*pfnClose)(void);
+    MI_S32 (*pfnBitBlit)(MI_GFX_Surface_t *, MI_GFX_Rect_t *, MI_GFX_Surface_t *, MI_GFX_Rect_t *, MI_GFX_Opt_t *, MI_U16 *);
+    MI_S32 (*pfnWaitAllDone)(MI_BOOL, MI_U16);
+};
+
+typedef struct MI_DISP_RotateBuf_s MI_DISP_RotateBuf_t;
+
 struct MI_DISP_LayerRes_s
 {
     MI_U8 u8LayerID;
@@ -107,6 +124,7 @@ struct MI_DISP_LayerRes_s
     void *apLayerObjs;
     MI_DISP_VideoLayerAttr_t stVideoLayerAttr;
     MI_DISP_RotateConfig_t stRotateConfig;
+    MI_DISP_RotateBuf_t stRotateBuf;
     MI_DISP_PortRes_t astPortRes[16];
     struct list_head stLayerNode;
     struct MI_DISP_DevRes_s *pstDevRes;
