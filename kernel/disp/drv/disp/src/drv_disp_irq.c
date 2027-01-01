@@ -389,8 +389,8 @@ bool _DrvDispIrqDestroyTimeZoneIsr(void)
 
         HalDispIrqIoCtl(E_HAL_DISP_IRQ_IOCTL_INTERNAL_GET_ID, E_HAL_DISP_IRQ_TYPE_NONE, (void *)&u8DeviceIdx);
         u32IrqNum = gstDispIrqCfg[u8DeviceIdx].u32IrqNum;
-        free_irq(u32IrqNum, NULL);
         disable_irq(u32IrqNum);
+        free_irq(u32IrqNum, NULL);
         bEnable = 0;
         HalDispIrqIoCtl(E_HAL_DISP_IRQ_IOCTL_INTERNAL_ENABLE,
                         E_HAL_DISP_IRQ_TYPE_INTERNAL_TIMEZONE,
@@ -419,8 +419,8 @@ bool _DrvDispIrqDestroyVgaHpdIsr(void)
 
         HalDispIrqIoCtl(E_HAL_DISP_IRQ_IOCTL_VGA_HPD_GET_ID, E_HAL_DISP_IRQ_TYPE_NONE, (void *)&u8DeviceIdx);
         u32IrqNum = gstDispIrqCfg[u8DeviceIdx].u32IrqNum;
-        free_irq(u32IrqNum, NULL);
         disable_irq(u32IrqNum);
+        free_irq(u32IrqNum, NULL);
         bEnable = 0;
         HalDispIrqIoCtl(E_HAL_DISP_IRQ_IOCTL_VGA_HPD_ENABLE,
                         E_HAL_DISP_IRQ_TYPE_VGA_HPD_ON_OFF,
@@ -435,13 +435,20 @@ bool _DrvDispIrqDestroyVgaHpdIsr(void)
 }
 
 
+static bool gbDispInternalIsrInit = 0;
 
 bool DrvDispIrqCreateInternalIsr(void)
 {
     bool bRet = 1;
 
+    if(gbDispInternalIsrInit)
+    {
+        return 1;
+    }
+
     bRet &= _DrvDispCreateTimeZoneIsr();
     //bRet &= _DrvDispIrqCreateVgaHpdIsr();
+    gbDispInternalIsrInit = bRet;
     return bRet;
 }
 
@@ -450,6 +457,12 @@ bool DrvDispIrqDestroyInternalIsr(void)
 {
     bool bRet = 1;
 
+    if(!gbDispInternalIsrInit)
+    {
+        return 1;
+    }
+
+    gbDispInternalIsrInit = 0;
     bRet &= _DrvDispIrqDestroyTimeZoneIsr();
     //bRet &= _DrvDispIrqDestroyVgaHpdIsr();
     return bRet;
