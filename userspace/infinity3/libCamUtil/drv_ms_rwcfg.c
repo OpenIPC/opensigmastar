@@ -19,7 +19,7 @@
 extern DBG_ITEM Dbg_Items[DBG_TAG_MAX];
 extern DBG_ITEM_PARSEINFO *Dbg_Parse_Info;
 
-static pthread_mutex_t _gtMutexDBGBuffer;
+static pthread_mutex_t _gtMutexDBGBuffer = PTHREAD_MUTEX_INITIALIZER;
 static int cur_file_ptr;
 
 #define MATRIX_SIZE(num, y, x) do { \
@@ -47,7 +47,6 @@ int cfg_InitBinInfo(void *buffer)
 	PCameraInfo_t CameraInfo;
 	struct timeval t1, t2;
 
-	pthread_mutex_init(&_gtMutexDBGBuffer, NULL);
 	gettimeofday(&t1, NULL);
 	ISP_DBG("~~~~~~~~~~~~~~ t1:%lu %lu\n", (unsigned long)t1.tv_sec, (unsigned long)t1.tv_usec);
 	CameraInfo = libcamera_GetCameraInfo(0);
@@ -66,7 +65,6 @@ int cfg_InitDBGInfo(const char *name, const int flag, file_t *file_handler, bool
 	FILE *pFile;
 	int i, checksum;
 
-	pthread_mutex_init(&_gtMutexDBGBuffer, NULL);
 	gettimeofday(&t1, NULL);
 	ISP_DBG("~~~~~~~~~~~~~~ t1:%lu %lu\n", (unsigned long)t1.tv_sec, (unsigned long)t1.tv_usec);
 	CameraInfo = libcamera_GetCameraInfo(0);

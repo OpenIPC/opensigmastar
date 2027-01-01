@@ -2197,7 +2197,7 @@ OMX_ERRORTYPE omx_vhe_component_GetConfig(OMX_HANDLETYPE hComponent, OMX_INDEXTY
         {
             break;
         }
-        if (pCompPriv->sVideoROI[nIdx].nPortIndex != pVideoROI->nPortIndex || pVideoROI->nIdx >= ROI_NUM)
+        if (nIdx >= ROI_NUM || pCompPriv->sVideoROI[nIdx].nPortIndex != pVideoROI->nPortIndex)
         {
             eError = OMX_ErrorBadParameter;
             break;
@@ -2427,7 +2427,7 @@ OMX_ERRORTYPE omx_vhe_component_SetConfig(OMX_HANDLETYPE hComponent, OMX_INDEXTY
         {
             break;
         }
-        if (pCompPriv->sVideoROI[nIdx].nPortIndex != pVideoROI->nPortIndex || pVideoROI->nIdx >= ROI_NUM)
+        if (nIdx >= ROI_NUM || pCompPriv->sVideoROI[nIdx].nPortIndex != pVideoROI->nPortIndex)
         {
             eError = OMX_ErrorBadParameter;
             break;

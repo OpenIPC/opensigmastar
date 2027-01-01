@@ -257,27 +257,23 @@ MI_RET MI_AENC_ReleaseStream(AENC_CHN AeChn, AudioStream_t *pStream)
     if (!_IsReady(FALSE))
     {
         LOG_ERROR(DBG_MODULE_AENC, "%s failed,context is NULL.line:[%d]\n", __func__, __LINE__);
-        pthread_mutex_unlock((&aenc_chn_mutex[AeChn]));
         return MI_RET_DEVICE_NOT_EXIST;
     }
     pCtxt = gs_pACodecCtxt->pAIILCtxt;
     if (gs_pACodecCtxt->bStop == TRUE)
     {
         LOG_DEBUG(DBG_MODULE_AENC, "%s,AENC is stoped.line:%d\n", __func__, __LINE__);
-        pthread_mutex_unlock((&aenc_chn_mutex[AeChn]));
         return MI_RET_FAIL;
     }
     if (pStream == NULL)
     {
         LOG_ERROR(DBG_MODULE_AENC, "%s failed, pStream is NULL.line:[%d]\n", __func__, __LINE__);
-        pthread_mutex_unlock((&aenc_chn_mutex[AeChn]));
         return MI_RET_BAD_PARAMETER;
     }
     chnID = pCtxt->ObjFilter[AeChn].FILTERport.chnID;
     if (chnID != AeChn)
     {
         LOG_ERROR(DBG_MODULE_AENC, "%s failed, aeChn:%d didn't been created,line:[%d]", __func__, AeChn, __LINE__);
-        pthread_mutex_unlock((&aenc_chn_mutex[AeChn]));
         return MI_RET_FAIL;
     }
     tEncStream.pStream = (OMX_BUFFERHEADERTYPE *)pStream->phyAddr;
@@ -287,14 +283,12 @@ MI_RET MI_AENC_ReleaseStream(AENC_CHN AeChn, AudioStream_t *pStream)
     if (eError != OMX_ErrorNone)
     {
         LOG_ERROR(DBG_MODULE_AENC, "%s failed, OMXIL error:%s.line:[%d]\n", __func__, OmxErrorToString(eError), __LINE__);
-        pthread_mutex_unlock((&aenc_chn_mutex[AeChn]));
         MI_RETURN(eError)
     }
     procParam[0] = chnID;
     procParam[1] = 1;
     procParam[2] = 1;
     MI_Procfs_SendCmd(CMD_AENC_SET_UserRls, (S8 *)procParam, 12);
-    pthread_mutex_unlock((&aenc_chn_mutex[chnID]));
     return MI_RET_SUCCESS;
 }
 

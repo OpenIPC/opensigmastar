@@ -1824,36 +1824,35 @@ MI_RET MI_VI_EnableChn(VI_CHN ViChn)
     pthread_mutex_lock(&vi_mutex);
     if (_astViCtx->viState == MI_STATE_INITING)
     {
-        /* the two locks stay taken after an error */
         mi_err = _MI_VI_InitAllComponent();
         if (mi_err != MI_RET_SUCCESS)
         {
             LOG_MI_ERROR(DBG_MODULE_VI, mi_err);
-            return mi_err;
+            goto failed;
         }
         mi_err = _MI_VI_SetState(OMX_StateIdle);
         if (mi_err != MI_RET_SUCCESS)
         {
             LOG_MI_ERROR(DBG_MODULE_VI, mi_err);
-            return mi_err;
+            goto failed;
         }
         mi_err = _MI_VI_WaitState(OMX_StateIdle);
         if (mi_err != MI_RET_SUCCESS)
         {
             LOG_MI_ERROR(DBG_MODULE_VI, mi_err);
-            return mi_err;
+            goto failed;
         }
         mi_err = _MI_VI_SetState(OMX_StateExecuting);
         if (mi_err != MI_RET_SUCCESS)
         {
             LOG_MI_ERROR(DBG_MODULE_VI, mi_err);
-            return mi_err;
+            goto failed;
         }
         mi_err = _MI_VI_WaitState(OMX_StateExecuting);
         if (mi_err != MI_RET_SUCCESS)
         {
             LOG_MI_ERROR(DBG_MODULE_VI, mi_err);
-            return mi_err;
+            goto failed;
         }
 
         if (_MI_OS_GetProp_S32("mi.vi.video.sub", 1))
@@ -1952,6 +1951,11 @@ MI_RET MI_VI_EnableChn(VI_CHN ViChn)
     procParam[1] = _astViCtx->pChn[ViChn].attr.mode;
     procParam[2] = -1;
     MI_Procfs_SendCmd(CMD_VI_SET_BIND, (S8 *)procParam, sizeof(procParam));
+    pthread_mutex_unlock(&vi_chn_mutex[ViChn]);
+    return mi_err;
+
+failed:
+    pthread_mutex_unlock(&vi_mutex);
     pthread_mutex_unlock(&vi_chn_mutex[ViChn]);
     return mi_err;
 }

@@ -70,7 +70,7 @@ do little harm.
 | OMX_IJPE | `image_Constructor`, `video_Constructor` | **Fixed.** when the base constructor fails they call the destructor, which uses the private data that is already freed; after later failures the instance counter goes below zero and every new instance is refused |
 | OMX_IJPE | `Quality2Scaling`, `EstimateJpegSize` | **Fixed.** division by zero for quality 0; the encoder takes only 1 to 100 now |
 | OMX_IJPE | new sequence | a wrong port or a size that is too large returns success |
-| OMX_VVHE, OMX_VMFE | `SetConfig` ROI | the index is used before it is checked: writes behind the table |
+| OMX_VVHE, OMX_VMFE | `SetConfig`, `GetConfig` ROI | **Fixed.** the index is used before it is checked: reads behind the table |
 | OMX_VVHE, OMX_VMFE | `SetParameter` port definition | the port number is not checked |
 | OMX_VVHE, OMX_VMFE | rate control skipping | `DisableRCSkip` is always TRUE, so the code never runs |
 | OMX_VVHE, OMX_VMFE | ROI after a size change | scaled with the old size, which can be 0 |
@@ -97,7 +97,7 @@ do little harm.
 | OMX_VSRC | sensor resolution | writes 16 bits into the 32-bit frame rate |
 | OMX_VSRC | `videosrc_do_activate_SCLDMA` | the device is looked up by port number instead of the port's device |
 | OMX_VSRC | copy to a port | the last bytes of a line can go behind the picture's width |
-| camera | `IspPollDeinit` | **Fixed.** the epoll descriptor stays open: one more after each restart of the camera |
+| camera | `IspPollDeinit`, `cameraOpenEX` | **Fixed.** the epoll descriptor stays open: one more after each restart of the camera. A failed open keeps both descriptors and the list of events |
 | OMX_VSRC | enabling a port | **Fixed.** buffers that came before the port was ready are never looked at: when all of them did, the DMA never starts and the stream has no picture. Seen in QEMU |
 | camera | `libcamera_ReleaseDBGBuffer` | **Fixed.** `cameraOpenEX` frees the settings buffer, and destroys its lock, while the 3A thread uses them. musl can unmap the buffer at once: crash at the start, seen in QEMU. Ours clears the buffer and keeps it for the next start |
 | OMX_BELA | `compMessageHandlerFunction` | **Fixed.** a new message thread names itself with the thread number its creator stores. With musl the thread can run before the number is stored: `pthread_setname_np` gets 0 and the program crashes. Seen once in QEMU while a camera with three channels started, with SigmaStar's libraries; ours now uses `pthread_self()` |
@@ -611,7 +611,7 @@ keeps SigmaStar's interface.
 | mi (VI) | channel to component lookup | **Fixed.** reads before its table for channel -1, which `MI_SYS_UnBind` of an encoder that is not bound asks for |
 | mi (VI) | channel to component lookup | a channel without an own path gets the one of the channel before it, silently |
 | mi (VI) | `MI_VI_GetFrame` | **Fixed.** crash on a channel without a frame queue (tunnel mode) |
-| mi (VI) | `MI_VI_EnableChn` | keeps both mutexes after an error in the first initialisation: the next call waits for ever |
+| mi (VI) | `MI_VI_EnableChn` | **Fixed.** keeps both mutexes after an error in the first initialisation: the next call waits for ever |
 | mi (VI) | `MI_VI_EnableChn` | **Fixed.** crash for a channel without a component |
 | mi (VI) | `MI_VI_ReleaseFrame` | **Fixed.** returns success after an error |
 | mi (VI) | `MI_VI_GetFrameTimeOutEx` | **Fixed.** keeps the frame when the extra information cannot be read |
@@ -656,7 +656,7 @@ keeps SigmaStar's interface.
 | mi | `MI_SYS_ResetToUboot` | leaks a file descriptor |
 | mi | property functions | open libat.so again without a check |
 | mi | `mi_queue_init` | leaks memory after a failed allocation; `mi_queue_deinit` **Fixed** for a queue that was not made |
-| mi (audio) | `MI_AENC_ReleaseStream` | unlocks a mutex it never locked |
+| mi (audio) | `MI_AENC_ReleaseStream` | **Fixed.** unlocks a mutex it never locked |
 | mi (audio) | `MI_AO_SendFrame` | looks at the stop flag of the decoder for a short frame |
 | mi (audio) | output of a splitter | index up to 4 in a table of 4 counters |
 | mi (audio) | `MI_AI_GetVqeAttr`, volumes, several reads | hand uninitialised structures to the component |

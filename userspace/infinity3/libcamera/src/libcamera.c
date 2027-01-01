@@ -428,6 +428,7 @@ static void open_failed(void)
 	RELEASE(pIspHalHandle, isp_hal_release);
 	cmd_list_free_all();
 	MsIoMapExit();
+	IspPollDeinit();
 	release_common();
 	cfg_ReleaseDBGInfo();
 	show_dbg_info();
@@ -463,6 +464,7 @@ MS_CAM_S32 cameraOpenEX(MS_CAM_U32 width, MS_CAM_U32 height, MS_CAM_U32 fps, cam
 	pthread_mutex_lock(&gOpenCloseBarrier);
 	if (isp_hal_probe(&strCameraInfo.pIspHalHandle, NULL)) {
 		pthread_mutex_unlock(&gOpenCloseBarrier);
+		IspPollDeinit();
 		release_common();
 		cfg_ReleaseDBGInfo();
 		show_dbg_info();
