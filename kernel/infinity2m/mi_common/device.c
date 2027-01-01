@@ -172,6 +172,7 @@ static long MI_DEVICE_Ioctl(struct file *filp, unsigned int cmd, unsigned long p
     {
         MI_DEVICE_Context_t env = {
             .eFrom = E_MI_COMMON_CALL_FROM_IOCTL,
+            .u32Cmd = cmd,
         };
         void *arg;
 
