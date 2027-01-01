@@ -1,0 +1,8 @@
+# open_mi_vdisp.ko
+obj-m += $(PREFIX)mi_vdisp.o
+I2M_VDISP_OBJS := $(addprefix infinity2m/mi_vdisp/,vdisp_ioctl.o mi_vdisp_impl.o mi_vdisp_blit.o \
+	sub_buf_allocator.o vdisp_custom_allocator.o vdisp_customer_allocator_usermap.o)
+$(PREFIX)mi_vdisp-y := $(I2M_VDISP_OBJS)
+$(call per-object-cflags,$(I2M_VDISP_OBJS),-I$(src)/infinity2m/mi_vdisp -I$(src)/infinity2m/mi_sys \
+	-I$(src)/../include/infinity2m -I$(SS)/include -I$(SS)/include/infinity2m \
+	-I$(SS)/cam_os_wrapper/pub)

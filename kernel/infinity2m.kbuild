@@ -79,3 +79,4 @@ include $(src)/infinity2m/mi_gfx/build.kbuild
 include $(src)/infinity2m/mi_divp/build.kbuild
 include $(src)/infinity2m/mi_ai/build.kbuild
 include $(src)/infinity2m/mi_ao/build.kbuild
+include $(src)/infinity2m/mi_vdisp/build.kbuild
