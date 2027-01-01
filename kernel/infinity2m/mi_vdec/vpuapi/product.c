@@ -617,6 +617,15 @@ RetCode ProductVpuDecode(CodecInst* instance, DecParam* option)
     return ret;
 }
 
+/* another output buffer for the picture that waits for frame buffers */
+RetCode ProductVpuUpdateLinearInfo(CodecInst* instance, DecParam* option)
+{
+    if (instance->productId != PRODUCT_ID_511)
+        return RETCODE_NOT_SUPPORTED_FEATURE;
+
+    return Wave5UpdateLinearInfo(instance, option);
+}
+
 RetCode ProductVpuDecGetResult(CodecInst*  instance, DecOutputInfo* result)
 {
     int         productId;

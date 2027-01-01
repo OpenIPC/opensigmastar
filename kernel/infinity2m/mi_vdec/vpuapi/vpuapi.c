@@ -1191,6 +1191,22 @@ RetCode VPU_DecStartOneFrame(DecHandle handle, DecParam *param)
     return ret;
 }
 
+RetCode VPU_UpdateLinearInfo(DecHandle handle, DecParam *param)
+{
+    CodecInst*  pCodecInst = (CodecInst*)handle;
+    RetCode     ret;
+
+    ret = CheckDecInstanceValidity(handle);
+    if (ret != RETCODE_SUCCESS)
+        return ret;
+
+    EnterLock(pCodecInst->coreIdx);
+    ret = ProductVpuUpdateLinearInfo(pCodecInst, param);
+    LeaveLock(pCodecInst->coreIdx);
+
+    return ret;
+}
+
 RetCode VPU_DecGetOutputInfo(DecHandle handle, DecOutputInfo* info)
 {
     CodecInst*  pCodecInst;

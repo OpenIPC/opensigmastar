@@ -124,6 +124,8 @@ RetCode ProductVpuDecCheckCapability(CodecInst *instance);
 
 RetCode ProductVpuDecode(CodecInst *instance, DecParam *option);
 
+RetCode ProductVpuUpdateLinearInfo(CodecInst *instance, DecParam *option);
+
 RetCode ProductVpuDecGetResult(CodecInst *instance, DecOutputInfo *result);
 
 RetCode ProductVpuDecFlush(CodecInst *instance, FramebufferIndex *retIndexes, Uint32 size);

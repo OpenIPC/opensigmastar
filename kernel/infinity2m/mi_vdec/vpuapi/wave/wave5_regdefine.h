@@ -56,6 +56,7 @@ typedef enum {
     GET_BS_WR_PTR       = 6,    // for encoder
     GET_BS_SET_RD_PTR   = 7,    // for decoder
     GET_VLC_INFO        = 8,
+    UPDATE_LINEAR_INFO  = 9,    // for decoder, core programs of 2022
 } QUERY_OPT;
 
 #define W5_REG_BASE                     0x00000000

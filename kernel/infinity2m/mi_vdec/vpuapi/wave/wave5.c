@@ -1186,12 +1186,51 @@ RetCode Wave5VpuDecUpdateFramebuffer(CodecInst* inst, FrameBuffer* fbcFb, FrameB
     return ret;
 }
 
+/* the MI layer gives the output buffer and its size with each picture; FALSE: not at the size asked for */
+static BOOL SetLinearInfo(CodecInst* instance, DecParam* option)
+{
+    DecInfo*    pDecInfo = &instance->CodecInfo->decInfo;
+    BOOL        scalerEnable = pDecInfo->scalerEnable;
+
+    if (scalerEnable == TRUE) {
+        Uint32 minScaleWidth  = VPU_CEIL((pDecInfo->initialInfo.picWidth>>3), 2);
+        Uint32 minScaleHeight = VPU_CEIL((pDecInfo->initialInfo.picHeight>>3), 2);
+        if (minScaleWidth == 0)
+            minScaleWidth = 8;
+        if (minScaleHeight == 0)
+            minScaleHeight = 8;
+        if (option->scaleWidth < minScaleWidth || option->scaleHeight < minScaleHeight) {
+            VLOG_ERR(0x58e, "scw:%d, mcw:%d, sch:%d, mch:%d\n", option->scaleWidth, minScaleWidth, option->scaleHeight, minScaleHeight);
+            scalerEnable = FALSE;
+        }
+        if (option->scaleWidth > VPU_CEIL(pDecInfo->initialInfo.picWidth, 8)) {
+            VLOG_ERR(0x594, "scw:%d, mcw:%d\n", option->scaleWidth, VPU_CEIL(pDecInfo->initialInfo.picWidth, 8));
+            scalerEnable = FALSE;
+        }
+        if (option->scaleHeight > VPU_CEIL(pDecInfo->initialInfo.picHeight, 8)) {
+            VLOG_ERR(0x59b, "sch:%d, mch:%d\n", option->scaleHeight, VPU_CEIL(pDecInfo->initialInfo.picHeight, 8));
+            scalerEnable = FALSE;
+        }
+    }
+    if (scalerEnable)
+        VpuWriteReg(instance->coreIdx, W5_CMD_DEC_SCALE_SIZE, (option->scaleWidth<<16) | option->scaleHeight);
+    else
+        VpuWriteReg(instance->coreIdx, W5_CMD_DEC_SCALE_SIZE, (pDecInfo->initialInfo.picWidth<<16) | pDecInfo->initialInfo.picHeight);
+    VpuWriteReg(instance->coreIdx, W5_CMD_DEC_LINEAR_BUF_Y,  option->addrLinearBufY);
+    VpuWriteReg(instance->coreIdx, W5_CMD_DEC_LINEAR_BUF_CB, option->addrLinearBufCb);
+    VpuWriteReg(instance->coreIdx, W5_CMD_DEC_LINEAR_BUF_CR, option->addrLinearBufCr);
+    VpuWriteReg(instance->coreIdx, W5_CMD_DEC_LINEAR_STRIDE, option->linearLumaStride);
+    pDecInfo->scaleWidth  = option->scaleWidth;
+    pDecInfo->scaleHeight = option->scaleHeight;
+
+    return scalerEnable == pDecInfo->scalerEnable;
+}
+
 RetCode Wave5VpuDecode(CodecInst* instance, DecParam* option)
 {
     Uint32      modeOption = DEC_PIC_NORMAL,  bsOption, regVal;
     DecOpenParam*   pOpenParam;
     Int32       forceLatency = -1;
-    BOOL        scalerEnable;
     DecInfo*    pDecInfo = &instance->CodecInfo->decInfo;
 
     pOpenParam = &pDecInfo->openParam;
@@ -1273,42 +1312,11 @@ RetCode Wave5VpuDecode(CodecInst* instance, DecParam* option)
     regVal |= (pDecInfo->secAxiInfo.u.wave.useSclEnable<<5);
     VpuWriteReg(instance->coreIdx, W5_USE_SEC_AXI,  regVal);
 
-    scalerEnable = pDecInfo->scalerEnable;
     if (pDecInfo->customDisableFlag == FALSE) {
-        /* the MI layer gives the output buffer and its size with each picture */
-        if (scalerEnable == TRUE) {
-            Uint32 minScaleWidth  = VPU_CEIL((pDecInfo->initialInfo.picWidth>>3), 2);
-            Uint32 minScaleHeight = VPU_CEIL((pDecInfo->initialInfo.picHeight>>3), 2);
-            if (minScaleWidth == 0)
-                minScaleWidth = 8;
-            if (minScaleHeight == 0)
-                minScaleHeight = 8;
-            if (option->scaleWidth < minScaleWidth || option->scaleHeight < minScaleHeight) {
-                VLOG_ERR(0x58e, "scw:%d, mcw:%d, sch:%d, mch:%d\n", option->scaleWidth, minScaleWidth, option->scaleHeight, minScaleHeight);
-                scalerEnable = FALSE;
-            }
-            if (option->scaleWidth > VPU_CEIL(pDecInfo->initialInfo.picWidth, 8)) {
-                VLOG_ERR(0x594, "scw:%d, mcw:%d\n", option->scaleWidth, VPU_CEIL(pDecInfo->initialInfo.picWidth, 8));
-                scalerEnable = FALSE;
-            }
-            if (option->scaleHeight > VPU_CEIL(pDecInfo->initialInfo.picHeight, 8)) {
-                VLOG_ERR(0x59b, "sch:%d, mch:%d\n", option->scaleHeight, VPU_CEIL(pDecInfo->initialInfo.picHeight, 8));
-                scalerEnable = FALSE;
-            }
-        }
-        if (scalerEnable)
-            VpuWriteReg(instance->coreIdx, W5_CMD_DEC_SCALE_SIZE, (option->scaleWidth<<16) | option->scaleHeight);
-        else
-            VpuWriteReg(instance->coreIdx, W5_CMD_DEC_SCALE_SIZE, (pDecInfo->initialInfo.picWidth<<16) | pDecInfo->initialInfo.picHeight);
-        VpuWriteReg(instance->coreIdx, W5_CMD_DEC_LINEAR_BUF_Y,  option->addrLinearBufY);
-        VpuWriteReg(instance->coreIdx, W5_CMD_DEC_LINEAR_BUF_CB, option->addrLinearBufCb);
-        VpuWriteReg(instance->coreIdx, W5_CMD_DEC_LINEAR_BUF_CR, option->addrLinearBufCr);
-        VpuWriteReg(instance->coreIdx, W5_CMD_DEC_LINEAR_STRIDE, option->linearLumaStride);
-        pDecInfo->scaleWidth  = option->scaleWidth;
-        pDecInfo->scaleHeight = option->scaleHeight;
+        SetLinearInfo(instance, option);
     }
     else {
-        if (scalerEnable == TRUE)
+        if (pDecInfo->scalerEnable == TRUE)
             VpuWriteReg(instance->coreIdx, W5_CMD_DEC_SCALE_SIZE, (pDecInfo->scaleWidth<<16) | pDecInfo->scaleHeight);
     }
 
@@ -1356,6 +1364,29 @@ RetCode Wave5VpuDecode(CodecInst* instance, DecParam* option)
 
     VPU_REG_UNLOCK();
     return RETCODE_SUCCESS;
+}
+
+RetCode Wave5UpdateLinearInfo(CodecInst* instance, DecParam* option)
+{
+    DecInfo*    pDecInfo = &instance->CodecInfo->decInfo;
+    RetCode     ret;
+
+    VPU_REG_LOCK(0xa3e);
+    VpuWriteReg(instance->coreIdx, W5_USE_SEC_AXI, (pDecInfo->secAxiInfo.u.wave.useBitEnable<<0)   |
+                                                   (pDecInfo->secAxiInfo.u.wave.useSclEnable<<5)   |
+                                                   (pDecInfo->secAxiInfo.u.wave.useIpEnable<<9)    |
+                                                   (pDecInfo->secAxiInfo.u.wave.useLfRowEnable<<15));
+    if (!SetLinearInfo(instance, option)) {
+        VPU_REG_UNLOCK();
+        return RETCODE_INVALID_PARAM;
+    }
+
+    ret = SendQuery2(__func__, 0xa51, instance, UPDATE_LINEAR_INFO);
+    if (ret == RETCODE_FAILURE)
+        VLOG_ERR(0xa55, "update linear buf info fail, reason=0x%x\n", VpuReadReg(instance->coreIdx, W5_RET_FAIL_REASON));
+    VPU_REG_UNLOCK();
+
+    return ret;
 }
 
 RetCode Wave5VpuDecGetResult(CodecInst* instance, DecOutputInfo* result)

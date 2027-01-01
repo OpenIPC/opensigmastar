@@ -1035,6 +1035,8 @@ RetCode VPU_DecAllocateFrameBuffer(DecHandle handle, FrameBufferAllocInfo info, 
 
 RetCode VPU_DecStartOneFrame(DecHandle handle, DecParam *param);
 
+RetCode VPU_UpdateLinearInfo(DecHandle handle, DecParam *param);
+
 RetCode VPU_DecGetOutputInfo(DecHandle handle, DecOutputInfo *info);
 
 RetCode VPU_DecGiveCommand(DecHandle handle, CodecCommand cmd, void *param);

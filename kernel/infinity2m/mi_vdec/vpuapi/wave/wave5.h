@@ -77,6 +77,8 @@ RetCode Wave5VpuDecGetSeqInfo(CodecInst *instance, DecInitialInfo *info);
 
 RetCode Wave5VpuDecode(CodecInst *instance, DecParam *option);
 
+RetCode Wave5UpdateLinearInfo(CodecInst *instance, DecParam *option);
+
 RetCode Wave5VpuDecGetResult(CodecInst *instance, DecOutputInfo *result);
 
 RetCode Wave5VpuDecFiniSeq(CodecInst *instance);

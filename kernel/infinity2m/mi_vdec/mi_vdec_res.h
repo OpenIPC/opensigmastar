@@ -15,6 +15,8 @@ typedef enum
     VLC_BUFFER_STATE_USING = 2,
 } VLC_BUFFER_STATE;
 
+#define VDEC_FW_TAG_SIZE    31
+
 struct MI_VDEC_Firmware_s
 {
     MI_U8 *pu8Addr;
@@ -332,6 +334,9 @@ struct MI_VDEC_ChnRes_s
     MI_BOOL bStart;
     MI_BOOL bEnableSys;
     MI_BOOL bInternalForceClose;
+    MI_BOOL bSeqChange;
+    MI_BOOL bWaitFb;
+    unsigned long seqChangeJiffies;
     MI_VDEC_PortRes_t astPortRes[2];
     MI_U32 u32ChnId;
     MI_U32 u32InstanceId;
@@ -406,6 +411,8 @@ struct MI_VDEC_DevRes_s
     MI_U32 u32DecodeTimeoutChnBitmap;
     MI_U64 u64Uuid;
     MI_U32 u32fwVersion;
+    MI_U8 au8FwTag[VDEC_FW_TAG_SIZE + 1];
+    MI_BOOL bUpdateLinearInfo;
 };
 
 typedef struct MI_VDEC_DevRes_s MI_VDEC_DevRes_t;
