@@ -122,7 +122,7 @@ INTERFACE void HalDispMopgSetSourceParam(HalDispMopgGwinId_e eMopgId, u16 u16Src
 INTERFACE void HalDispMopgSetHScaleFac(HalDispMopgGwinId_e eMopgId, u16 u16HRatio);
 INTERFACE void HalDispMopgSetVScaleFac(HalDispMopgGwinId_e eMopgId, u16 u16VRatio);
 INTERFACE void HalDispMopgSetRblkHstr(HalDispMopgGwinId_e eMopgId, u8 u8Hshift);
-INTERFACE void HalDispMopgSetLineBufStr(HalDispMopgGwinId_e eMopgId, u16 u16GwinHstr, u8 u8WinPri);
+INTERFACE void HalDispMopgSetLineBufStr(HalDispMopgGwinId_e eMopgId, u16 u16GwinHstr, u8 u8Space);
 
 //MOPS settings
 INTERFACE void HalDispMopsSwReset(void);

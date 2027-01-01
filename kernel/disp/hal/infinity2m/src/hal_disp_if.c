@@ -66,6 +66,7 @@ typedef struct
 {
     HalDispMopgGwinId_e eMopgId;
     u16 u16GwinHst;
+    u16 u16GwinVst;
     u8 u8RealOrder;
     bool bIsAttred;
 }HalDispMopgLineBufOrder_t;
@@ -2653,11 +2654,13 @@ void _HalDispIfSetInputPortInit(void *pCtx, void *pCfg)
                 {
                     gpMopgLbOdTbl[j].eMopgId = gpMopgLbOdTbl[j-1].eMopgId;
                     gpMopgLbOdTbl[j].u16GwinHst = gpMopgLbOdTbl[j-1].u16GwinHst;
+                    gpMopgLbOdTbl[j].u16GwinVst = gpMopgLbOdTbl[j-1].u16GwinVst;
                     gpMopgLbOdTbl[j].u8RealOrder = gpMopgLbOdTbl[j-1].u8RealOrder;
                     gpMopgLbOdTbl[j].bIsAttred = gpMopgLbOdTbl[j-1].bIsAttred;
                 }
                 gpMopgLbOdTbl[0].eMopgId = stTemp;//add new member at [0]
                 gpMopgLbOdTbl[0].u16GwinHst = 0;
+                gpMopgLbOdTbl[0].u16GwinVst = 0;
                 gpMopgLbOdTbl[0].u8RealOrder = 0;
                 gpMopgLbOdTbl[0].bIsAttred = 0;
             }
@@ -2667,11 +2670,13 @@ void _HalDispIfSetInputPortInit(void *pCtx, void *pCfg)
                 {
                     gpMopgLbOdTbl[i].eMopgId = gpMopgLbOdTbl[i-1].eMopgId;
                     gpMopgLbOdTbl[i].u16GwinHst = gpMopgLbOdTbl[i-1].u16GwinHst;
+                    gpMopgLbOdTbl[i].u16GwinVst = gpMopgLbOdTbl[i-1].u16GwinVst;
                     gpMopgLbOdTbl[i].u8RealOrder = gpMopgLbOdTbl[i-1].u8RealOrder;
                     gpMopgLbOdTbl[i].bIsAttred = gpMopgLbOdTbl[i-1].bIsAttred;
                 }
                 gpMopgLbOdTbl[0].eMopgId = (HalDispMopgGwinId_e)pstInputPortContain->u32PortId;//add new member at [0]
                 gpMopgLbOdTbl[0].u16GwinHst = 0;
+                gpMopgLbOdTbl[0].u16GwinVst = 0;
                 gpMopgLbOdTbl[0].u8RealOrder = 0;
                 gpMopgLbOdTbl[0].bIsAttred = 0;
                 gbMopgInitNum++;
@@ -2712,47 +2717,63 @@ void _HalDispIfSetInputPortInit(void *pCtx, void *pCfg)
     }
 }
 
+// Is no other window before this place, counted line by line from the top?
+bool _HalDispIfIsMopg0First(u16 u16Hst, u16 u16Vst)
+{
+    u8 i;
+
+    for(i=0; i<gbMopgInitNum; i++)
+    {
+        if(gpMopgLbOdTbl[i].eMopgId != E_HAL_DISP_MOPG_ID_00 && gpMopgLbOdTbl[i].bIsAttred &&
+           (gpMopgLbOdTbl[i].u16GwinVst < u16Vst ||
+            (gpMopgLbOdTbl[i].u16GwinVst == u16Vst && gpMopgLbOdTbl[i].u16GwinHst < u16Hst)))
+        {
+            return FALSE;
+        }
+    }
+
+    return TRUE;
+}
+
 void _HalDispIfSetAllMopgLineBufVal(void)
 {
     bool bFirstAttred=0;
     int i=0;
     u16 u16TmpHstr=0;
-    u8 u8TmpOrder=0;
+    u8 u8Order=0, u8Gap;
+
+    for(i=0;i<gbMopgInitNum;i++)//find real order for those actually setting attr
+    {
+        gpMopgLbOdTbl[i].u8RealOrder=0;
+        if(gpMopgLbOdTbl[i].bIsAttred)
+        {
+            if(bFirstAttred && gpMopgLbOdTbl[i].u16GwinHst != u16TmpHstr)
+            {
+                u8Order++;
+            }
+            gpMopgLbOdTbl[i].u8RealOrder = u8Order;
+            u16TmpHstr = gpMopgLbOdTbl[i].u16GwinHst;
+            bFirstAttred=1;
+        }
+    }
+
+    // The line buffer has 256 units, 1920 pixels take 240: 4 units between the columns fit for five of them
+    u8Gap = (u8Order <= 4) ? 4 : 2;
 
     for(i=0;i<gbMopgInitNum;i++)//set line_buffer_start
     {
-        gpMopgLbOdTbl[i].u8RealOrder=0;//reset order first
-        if(gpMopgLbOdTbl[i].bIsAttred)//find real order for those actually setting attr
+        if(gpMopgLbOdTbl[i].bIsAttred)
         {
-            if(bFirstAttred==0)
+            u8Order = gpMopgLbOdTbl[i].u8RealOrder;
+            if(gpMopgLbOdTbl[i].eMopgId == E_HAL_DISP_MOPG_ID_00 &&
+               _HalDispIfIsMopg0First(gpMopgLbOdTbl[i].u16GwinHst, gpMopgLbOdTbl[i].u16GwinVst))
             {
-                gpMopgLbOdTbl[i].u8RealOrder=0;
-                u16TmpHstr = gpMopgLbOdTbl[i].u16GwinHst;
-                u8TmpOrder = gpMopgLbOdTbl[i].u8RealOrder;
-                HalDispMopgSetLineBufStr(gpMopgLbOdTbl[i].eMopgId,
-                                         gpMopgLbOdTbl[i].u16GwinHst,
-                                         gpMopgLbOdTbl[i].u8RealOrder);
-                bFirstAttred=1;
+                u8Order = 0;
             }
-            else
-            {
-                if(gpMopgLbOdTbl[i].u16GwinHst == u16TmpHstr)
-                {
-                    gpMopgLbOdTbl[i].u8RealOrder = u8TmpOrder;
-                }
-                else
-                {
-                    gpMopgLbOdTbl[i].u8RealOrder = u8TmpOrder+1;
-                    u8TmpOrder = gpMopgLbOdTbl[i].u8RealOrder;
-                    u16TmpHstr = gpMopgLbOdTbl[i].u16GwinHst;
-                }
-                HalDispMopgSetLineBufStr(gpMopgLbOdTbl[i].eMopgId,
-                                         gpMopgLbOdTbl[i].u16GwinHst,
-                                         gpMopgLbOdTbl[i].u8RealOrder);
-            }
+
+            HalDispMopgSetLineBufStr(gpMopgLbOdTbl[i].eMopgId, gpMopgLbOdTbl[i].u16GwinHst, u8Order * u8Gap);
         }
         DISP_DBG(DISP_DBG_LEVEL_HAL, "[%d] ID=%d, Win_st=%d, order=%d, attred=%d\n",i, gpMopgLbOdTbl[i].eMopgId,gpMopgLbOdTbl[i].u16GwinHst,gpMopgLbOdTbl[i].u8RealOrder,gpMopgLbOdTbl[i].bIsAttred);
-
     }
 }
 
@@ -2870,7 +2891,7 @@ HalDispQueryRet_e _HalDispIfGetInfoInputPortAttr(void *pCtx, void *pCfg)
 }
 
 
-void _HalDispIfSetMopgLineBufOrder(HalDispMopgGwinId_e eMopgId,u16 Hstr, bool bEn)
+void _HalDispIfSetMopgLineBufOrder(HalDispMopgGwinId_e eMopgId,u16 Hstr, bool bEn, u16 Vstr)
 {
     u8 i=0;
     bool bFoundOrder=0;
@@ -2879,6 +2900,8 @@ void _HalDispIfSetMopgLineBufOrder(HalDispMopgGwinId_e eMopgId,u16 Hstr, bool bE
     HalDispMopgGwinId_e eTmpId2=0;
     u16 u16TmpHstr=0;
     u16 u16TmpHstr2=0;
+    u16 u16TmpVstr=0;
+    u16 u16TmpVstr2=0;
     //u8 u8TmpOrder=0;
     bool bTmpAttred=0;
     bool bTmpAttred2=0;
@@ -2895,6 +2918,7 @@ void _HalDispIfSetMopgLineBufOrder(HalDispMopgGwinId_e eMopgId,u16 Hstr, bool bE
                 bFoundOrder = 1;
                 gpMopgLbOdTbl[i].eMopgId = eMopgId;
                 gpMopgLbOdTbl[i].u16GwinHst = Hstr;
+                gpMopgLbOdTbl[i].u16GwinVst = Vstr;
                 //gpMopgLbOdTbl[i].bIsAttred = 1;
                 gpMopgLbOdTbl[i].bIsAttred = bEn;
                 break;
@@ -2909,6 +2933,7 @@ void _HalDispIfSetMopgLineBufOrder(HalDispMopgGwinId_e eMopgId,u16 Hstr, bool bE
                     bFoundId=1;
                     gpMopgLbOdTbl[i].eMopgId = gpMopgLbOdTbl[i+1].eMopgId;
                     gpMopgLbOdTbl[i].u16GwinHst = gpMopgLbOdTbl[i+1].u16GwinHst;
+                    gpMopgLbOdTbl[i].u16GwinVst = gpMopgLbOdTbl[i+1].u16GwinVst;
                     gpMopgLbOdTbl[i].bIsAttred = gpMopgLbOdTbl[i+1].bIsAttred;
                     if(gpMopgLbOdTbl[i].u16GwinHst < Hstr)
                     {
@@ -2919,6 +2944,7 @@ void _HalDispIfSetMopgLineBufOrder(HalDispMopgGwinId_e eMopgId,u16 Hstr, bool bE
                         bFoundOrder = 1;
                         gpMopgLbOdTbl[i].eMopgId = eMopgId;
                         gpMopgLbOdTbl[i].u16GwinHst = Hstr;
+                        gpMopgLbOdTbl[i].u16GwinVst = Vstr;
                         //gpMopgLbOdTbl[i].bIsAttred = 1;
                         gpMopgLbOdTbl[i].bIsAttred = bEn;
                     }
@@ -2934,9 +2960,11 @@ void _HalDispIfSetMopgLineBufOrder(HalDispMopgGwinId_e eMopgId,u16 Hstr, bool bE
                         bFoundOrder = 1;
                         eTmpId = gpMopgLbOdTbl[i].eMopgId;
                         u16TmpHstr = gpMopgLbOdTbl[i].u16GwinHst;
+                        u16TmpVstr = gpMopgLbOdTbl[i].u16GwinVst;
                         bTmpAttred = gpMopgLbOdTbl[i].bIsAttred;
                         gpMopgLbOdTbl[i].eMopgId = eMopgId;
                         gpMopgLbOdTbl[i].u16GwinHst = Hstr;
+                        gpMopgLbOdTbl[i].u16GwinVst = Vstr;
                         //gpMopgLbOdTbl[i].bIsAttred = 1;
                         gpMopgLbOdTbl[i].bIsAttred = bEn;
                     }
@@ -2949,6 +2977,7 @@ void _HalDispIfSetMopgLineBufOrder(HalDispMopgGwinId_e eMopgId,u16 Hstr, bool bE
                     bFoundId=1;
                     gpMopgLbOdTbl[i].eMopgId = eTmpId;
                     gpMopgLbOdTbl[i].u16GwinHst = u16TmpHstr;
+                    gpMopgLbOdTbl[i].u16GwinVst = u16TmpVstr;
                     gpMopgLbOdTbl[i].bIsAttred = bTmpAttred;
                 }
                 else
@@ -2956,12 +2985,15 @@ void _HalDispIfSetMopgLineBufOrder(HalDispMopgGwinId_e eMopgId,u16 Hstr, bool bE
                     bFoundId=0;
                     eTmpId2 = gpMopgLbOdTbl[i].eMopgId;
                     u16TmpHstr2 = gpMopgLbOdTbl[i].u16GwinHst;
+                    u16TmpVstr2 = gpMopgLbOdTbl[i].u16GwinVst;
                     bTmpAttred2 = gpMopgLbOdTbl[i].bIsAttred;
                     gpMopgLbOdTbl[i].eMopgId = eTmpId;
                     gpMopgLbOdTbl[i].u16GwinHst = u16TmpHstr;
+                    gpMopgLbOdTbl[i].u16GwinVst = u16TmpVstr;
                     gpMopgLbOdTbl[i].bIsAttred = bTmpAttred;
                     eTmpId = eTmpId2;
                     u16TmpHstr = u16TmpHstr2;
+                    u16TmpVstr = u16TmpVstr2;
                     bTmpAttred = bTmpAttred2;
                 }
             }
@@ -2972,6 +3004,7 @@ void _HalDispIfSetMopgLineBufOrder(HalDispMopgGwinId_e eMopgId,u16 Hstr, bool bE
             {
                 gpMopgLbOdTbl[i].eMopgId = gpMopgLbOdTbl[i+1].eMopgId;
                 gpMopgLbOdTbl[i].u16GwinHst = gpMopgLbOdTbl[i+1].u16GwinHst;
+                gpMopgLbOdTbl[i].u16GwinVst = gpMopgLbOdTbl[i+1].u16GwinVst;
                 gpMopgLbOdTbl[i].bIsAttred = gpMopgLbOdTbl[i+1].bIsAttred;
                 if(gpMopgLbOdTbl[i].u16GwinHst < Hstr)
                 {
@@ -2982,6 +3015,7 @@ void _HalDispIfSetMopgLineBufOrder(HalDispMopgGwinId_e eMopgId,u16 Hstr, bool bE
                     bFoundOrder = 1;
                     gpMopgLbOdTbl[i].eMopgId = eMopgId;
                     gpMopgLbOdTbl[i].u16GwinHst = Hstr;
+                    gpMopgLbOdTbl[i].u16GwinVst = Vstr;
                     //gpMopgLbOdTbl[i].bIsAttred = 1;
                     gpMopgLbOdTbl[i].bIsAttred = bEn;
                 }
@@ -3025,7 +3059,7 @@ void _HalDispIfSetInputPortAttr(void *pCtx, void *pCfg)
                                                                             pstHalInputPortCfg->stDispWin.u16Width,
                                                                             pstHalInputPortCfg->stDispWin.u16Height);
         _HalDispIfSetMopgLineBufOrder((HalDispMopgGwinId_e)pstInputPortContain->u32PortId,pstHalInputPortCfg->stDispWin.u16X
-                                                                                         ,pstInputPortContain->bEnable);
+                                                                                         ,pstInputPortContain->bEnable, pstHalInputPortCfg->stDispWin.u16Y);
         if(pstHalInputPortCfg->stDispWin.u16Width > pstHalInputPortCfg->u16SrcWidth)
         {
             u16Hratio = ((pstHalInputPortCfg->u16SrcWidth*4096)/pstHalInputPortCfg->stDispWin.u16Width);
@@ -3156,38 +3190,20 @@ HalDispQueryRet_e _HalDispIfGetInfoInputPortFlip(void *pCtx, void *pCfg)
     HalDispVideoFrameData_t *pstFramedata = NULL;
     DrvDispCtxInputPortContain_t *pstInputPortContain = NULL;
     DrvDispCtxDeviceContain_t *pstDeviceContain = NULL;
-    u32 u32CurTime, u32TimeOutBound;
-    bool bTimeOut = 0;
+    HalDispTimeZoneType_e enTimeZone;
 
     pstDispCtxCfg = (DrvDispCtxConfig_t *)pCtx;
     pstInputPortContain = pstDispCtxCfg->pstCtxContain->pstInputPortContain[pstDispCtxCfg->u32Idx];
     pstDeviceContain = pstDispCtxCfg->pstCtxContain->pstDevContain[0];
     pstFramedata = (HalDispVideoFrameData_t *)pCfg;
 
-    if(_gstMopgRotRec.bRotEn)
-    {
-        u32CurTime = DrvDispOsGetSystemTime();
-        u32TimeOutBound = 1000 / pstDeviceContain->stDevTimingCfg.u16Fps;
-        do
-        {
-            if((DrvDispOsGetSystemTime() - u32CurTime) > u32TimeOutBound)
-            {
-                bTimeOut = 1;
-                break;
-            }
-        }while(__HalDispIfGetTimeZoneType(pstDeviceContain) != E_HAL_DISP_TIMEZONE_FRONTPORCH);
-
-        if(bTimeOut)
-        {
-            pstInputPortContain->u16FlipFrontPorchCnt++;
-            DISP_DBG(DISP_DBG_LEVEL_HAL, "%s %d, Rotate Flip tiemout\n", __FUNCTION__, __LINE__);
-            return E_HAL_DISP_QUERY_RET_IMPLICIT_ERR;
-        }
-    }
-    else if(__HalDispIfGetTimeZoneType(pstDeviceContain) == E_HAL_DISP_TIMEZONE_FRONTPORCH)
+    // The new address is taken over in the front porch. The rotation works through the active time too.
+    enTimeZone = __HalDispIfGetTimeZoneType(pstDeviceContain);
+    if(enTimeZone == E_HAL_DISP_TIMEZONE_FRONTPORCH ||
+       (_gstMopgRotRec.bRotEn && enTimeZone == E_HAL_DISP_TIMEZONE_ACTIVE))
     {
         pstInputPortContain->u16FlipFrontPorchCnt++;
-        DISP_DBG(DISP_DBG_LEVEL_HAL, "%s %d, Flip at FrontPorch\n", __FUNCTION__, __LINE__);
+        DISP_DBG(DISP_DBG_LEVEL_HAL, "%s %d, Flip at %s\n", __FUNCTION__, __LINE__, PARSING_HAL_TIMEZONE(enTimeZone));
         return E_HAL_DISP_QUERY_RET_IMPLICIT_ERR;
     }
 

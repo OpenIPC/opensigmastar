@@ -571,7 +571,8 @@ void HalDispMopgSetRblkHstr(HalDispMopgGwinId_e eMopgId, u8 u8Hshift)
 }
 
 
-void HalDispMopgSetLineBufStr(HalDispMopgGwinId_e eMopgId, u16 u16GwinHstr, u8 u8WinPri)
+// u8Space: units of 8 pixels kept free in the line buffer left of the window, 0: start of the buffer
+void HalDispMopgSetLineBufStr(HalDispMopgGwinId_e eMopgId, u16 u16GwinHstr, u8 u8Space)
 {
     u32 Mopg_Gwin_Reg_BK = 0;
     //u32 Mopg_Gwin_Reg_Shift = 0;
@@ -584,13 +585,13 @@ void HalDispMopgSetLineBufStr(HalDispMopgGwinId_e eMopgId, u16 u16GwinHstr, u8 u
                                                                         REG_DISP_MOPG_BK1_01_L;
 */
     u32RegForSwShd = _HalDispMopgGwinRegSwShadowMap(eMopgId);
-    if(u8WinPri==0)
+    if(u8Space==0)
     {
         u16RegVal=0;
     }
     else
     {
-        u16RegVal = ((u16GwinHstr>>3) + 2*u8WinPri) & 0xFF;//lb_str = gwin_hstr/8 + 2*gwin_priority; gwin_priority is the order of the position of display(from left on) 0~15
+        u16RegVal = ((u16GwinHstr>>3) + u8Space) & 0xFF;
     }
 
     _HalMopSwShadowHandler(Mopg_Gwin_Reg_BK, u32RegForSwShd, u16RegVal, 0x00FF);
