@@ -2679,6 +2679,11 @@ static MI_S32 _MI_VDEC_IMPL_SetOutputPortLayoutMode(MI_U32 u32ChnId, MI_VDEC_Dev
     return MI_SUCCESS;
 }
 
+/* not in the mi_sys of 2020 */
+extern MI_S32 mi_sys_SetOutputPortBufForceAlloc(MI_SYS_DRV_HANDLE hDrv, MI_U32 u32ChnId, MI_U32 u32PortId, MI_BOOL bForceAlloc) __weak;
+/* a direct call to an address that is not there cannot be linked */
+static typeof(mi_sys_SetOutputPortBufForceAlloc) *_pfnForceAlloc = mi_sys_SetOutputPortBufForceAlloc;
+
 static MI_S32 _MI_VDEC_OnPollingAsyncOutputTaskConfig(MHAL_CMDQ_CmdqInterface_t *pstMHALCMDQ, mi_sys_ChnTaskOutBufConfig_t *pstOutBufConfig,
                                                       MI_U32 u32TimeoutMs, void *pUsrData)
 {
@@ -2690,6 +2695,7 @@ static MI_S32 _MI_VDEC_OnPollingAsyncOutputTaskConfig(MHAL_CMDQ_CmdqInterface_t 
     MI_U32 u32CurChnIdx = 0;
     MI_U8 u8PortIdx = 0;
     static MI_S32 s32LastLoopChnPos = -1;
+    typeof(_pfnForceAlloc) pfnForceAlloc = READ_ONCE(_pfnForceAlloc);
     MI_U8 u8ValidPortNum = 0;
     MI_BOOL bSeqChange = FALSE;
     MI_BOOL bFree = FALSE;
@@ -2831,6 +2837,11 @@ static MI_S32 _MI_VDEC_OnPollingAsyncOutputTaskConfig(MHAL_CMDQ_CmdqInterface_t 
             pstChnRes->astPortRes[0].u16OutputPortBufInUsrFIFONum = stChnBufInfo.au16OutputPortBufInUsrFIFONum[0];
             pstChnRes->astPortRes[1].u16OutputPortBufInUsrFIFONum = stChnBufInfo.au16OutputPortBufInUsrFIFONum[1];
         }
+
+        /* the stream piles up: decode also the pictures that the bind's frame rate leaves out */
+        if (pfnForceAlloc
+            && pstChnRes->stChnStatus.u32LeftStreamBytes > pstChnRes->stVpuChnInfo.stEsRingMemInfo.u32BufSize / 3 * 2)
+            pfnForceAlloc(pstDevRes->hMiDev, u32CurChnIdx, 0, TRUE);
 
         u8ValidPortNum = 0;
         for (u8PortIdx = 0; u8PortIdx < VDEC_PORT_NUM; u8PortIdx++) {
