@@ -157,7 +157,7 @@ MI_RET MI_AENC_SendFrame(S32 AeChn, AudioFrame_t *pFrame)
     }
     CHECK_PARAM(AeChn, 0, 4, MI_RET_BAD_PARAMETER);
     chnID = gs_pACodecCtxt->pAIILCtxt->ObjFilter[AeChn].FILTERport.chnID;
-    if (chnID == AeChn)
+    if (chnID != AeChn)
     {
         LOG_ERROR(DBG_MODULE_AENC, "MI_AENC_SendFrame failed, aeChn:%ld didn't been created", chnID);
         return MI_RET_FAIL;

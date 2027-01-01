@@ -40,6 +40,7 @@ int flag_Send;
 
 #define AUDIO_BUFFER_COUNT 4
 #define WAIT_FOREVER 0xffffffff
+#define SEND_FRAME_WAIT 1000 /* ms */
 
 /* leave the function with the error of an OMX call */
 #define CHECK_OMX(module, err, what) \
@@ -614,8 +615,19 @@ OMX_ERRORTYPE MI_OMXIL_EmptyBufferDone(OMX_HANDLETYPE hComponent, OMX_PTR pAppDa
 {
     S32 procParam[3];
     ILClientCtxt *pCtxt = pAppData;
+    int i;
 
-    if (pCtxt == NULL || pCtxt->pAdecStream == NULL)
+    if (pCtxt == NULL)
+        return OMX_ErrorNone;
+    for (i = 0; i < 4; i++)
+    {
+        if (pCtxt->ObjFilter[i].hFilterComp == hComponent && pCtxt->ObjFilter[i].pInputportQueue != NULL)
+        {
+            mi_queue(pCtxt->ObjFilter[i].pInputportQueue, pBuffer);
+            return OMX_ErrorNone;
+        }
+    }
+    if (pCtxt->pAdecStream == NULL)
         return OMX_ErrorNone;
 
     if (pCtxt->nAdecStreamReadByte + pBuffer->nAllocLen > pCtxt->nAdecStreamLen)
@@ -1806,6 +1818,9 @@ static inline OMX_ERRORTYPE _AENC_port_control(ILClientCtxt *pCtxt, OMX_U32 Aech
     return OMX_ErrorNone;
 }
 
+static OMX_ERRORTYPE _AENC_OpenUserPorts(ILClientCtxt *pCtxt, OMX_U32 AeChn);
+static OMX_ERRORTYPE _AENC_CloseUserPorts(ILClientCtxt *pCtxt, OMX_U32 AeChn);
+
 OMX_ERRORTYPE MI_OMXIL_AENC_Create_Chn(ILClientCtxt *pCtxt, AencChnAttr_t *pstAttr, OMX_U32 Chn)
 {
     FilterComp_t *pFilter = &pCtxt->ObjFilter[Chn];
@@ -1850,6 +1865,15 @@ OMX_ERRORTYPE MI_OMXIL_AENC_Create_Chn(ILClientCtxt *pCtxt, AencChnAttr_t *pstAt
     pFilter->FILTERport.bEnable = pstAttr->bEnable;
     pFilter->FILTERport.mode = pstAttr->mode;
     pFilter->FILTERport.chnID = pstAttr->chn.chnID;
+    if (pFilter->FILTERport.mode == USER_MODE && pFilter->FILTERport.bEnable == TRUE)
+    {
+        eError = _AENC_OpenUserPorts(pCtxt, Chn);
+        if (eError != OMX_ErrorNone)
+        {
+            pFilter->FILTERport.chnID = 0xffff;
+            return eError;
+        }
+    }
     return OMX_ErrorNone;
 }
 
@@ -1858,6 +1882,12 @@ OMX_ERRORTYPE MI_OMXIL_AENC_Destroy_Chn(ILClientCtxt *pCtxt, OMX_U32 AeChn)
     OMX_ERRORTYPE eError;
     BOOL bTimeout = FALSE;
 
+    if (pCtxt->ObjFilter[AeChn].FILTERport.mode == USER_MODE && pCtxt->ObjFilter[AeChn].FILTERport.bEnable == TRUE)
+    {
+        eError = _AENC_CloseUserPorts(pCtxt, AeChn);
+        if (eError != OMX_ErrorNone)
+            return eError;
+    }
     _ExpectState(pCtxt, 0x10);
     eError = OMX_SendCommand(pCtxt->ObjFilter[AeChn].hFilterComp, OMX_CommandStateSet, OMX_StateIdle, 0);
     CHECK_OMX(DBG_MODULE_AENC, eError, "AENC OMX_SendCommand EXE---->IDLE");
@@ -1892,6 +1922,7 @@ OMX_ERRORTYPE MI_OMXIL_FREE_HANDLE(ILClientCtxt *pCtxt, OMX_U32 AeChn, ChnType_e
                 LOG_ERROR(DBG_MODULE_AENC, "AENC[%lu] free handle failed,error[0x%x],line[%d].\n", AeChn, eError, 2855);
                 return eError;
             }
+            pCtxt->ObjFilter[AeChn].hFilterComp = NULL; /* a later encoder can get the same address */
         }
         break;
     case 3:
@@ -2098,10 +2129,14 @@ OMX_ERRORTYPE MI_OMXIL_AENC_ReleaseStream(ILClientCtxt *pCtxt, EncStream *pStrea
     return OMX_ErrorBadParameter;
 }
 
+/* The frame is copied in pieces of the size of the input buffers; the encoder joins them again. */
 OMX_ERRORTYPE MI_OMXIL_AENC_SendFrame(ILClientCtxt *pCtxt, AudioFrame_t *pFrame, OMX_U32 Chn)
 {
-    OMX_BUFFERHEADERTYPE *pBufHeader = NULL;
-    OMX_PARAM_PORTDEFINITIONTYPE sPortDef;
+    FilterComp_t *pFilter;
+    OMX_BUFFERHEADERTYPE *pBufHeader;
+    OMX_ERRORTYPE eError;
+    U32 nSent, nLen;
+    U32 nWait;
 
     if (pCtxt == NULL)
     {
@@ -2114,16 +2149,38 @@ OMX_ERRORTYPE MI_OMXIL_AENC_SendFrame(ILClientCtxt *pCtxt, AudioFrame_t *pFrame,
         return OMX_ErrorBadParameter;
     }
     LOG_DEBUG(DBG_MODULE_AENC, "[%s,%d]\n", __func__, __LINE__);
-    if (pCtxt->ObjFilter[Chn - 1].hFilterComp == NULL)
+    pFilter = &pCtxt->ObjFilter[Chn];
+    if (pFilter->hFilterComp == NULL)
         return OMX_ErrorInvalidComponent;
-    _GetPortDef(pCtxt->ObjFilter[Chn - 1].hFilterComp, 0, &sPortDef);
-    OMX_AllocateBuffer(pCtxt->ObjFilter[Chn - 1].hFilterComp, &pBufHeader, sPortDef.nPortIndex, 0, sPortDef.nBufferSize);
-    if (pBufHeader == NULL)
-        return OMX_ErrorInvalidComponent;
-    pBufHeader->pBuffer = pFrame->bufAddr;
-    pBufHeader->nFilledLen = pFrame->bufLen;
-    pBufHeader->nTimeStamp = pFrame->timeStamp;
-    return OMX_EmptyThisBuffer(pCtxt->ObjFilter[Chn - 1].hFilterComp, pBufHeader);
+    if (pFilter->pInputportQueue == NULL)
+    {
+        LOG_ERROR(DBG_MODULE_AENC, "AENC[%lu] is not in user mode.line:%d\n", Chn, __LINE__);
+        return OMX_ErrorInvalidState;
+    }
+    for (nSent = 0; nSent < pFrame->bufLen; nSent += nLen)
+    {
+        nWait = 0;
+        while ((pBufHeader = mi_dequeue(pFilter->pInputportQueue)) == NULL)
+        {
+            if (nWait >= SEND_FRAME_WAIT)
+                return OMX_ErrorTimeout;
+            usleep(5000);
+            nWait += 5;
+        }
+        nLen = pFrame->bufLen - nSent;
+        if (nLen > pBufHeader->nAllocLen)
+            nLen = pBufHeader->nAllocLen;
+        memcpy(pBufHeader->pBuffer, (U8 *)pFrame->bufAddr + nSent, nLen);
+        pBufHeader->nFilledLen = nLen;
+        pBufHeader->nTimeStamp = pFrame->timeStamp;
+        eError = OMX_EmptyThisBuffer(pFilter->hFilterComp, pBufHeader);
+        if (eError != OMX_ErrorNone)
+        {
+            mi_queue(pFilter->pInputportQueue, pBufHeader);
+            return eError;
+        }
+    }
+    return OMX_ErrorNone;
 }
 
 OMX_ERRORTYPE MI_OMXIL_ADEC_GetHandle_by_Chn(ILClientCtxt *pCtxt, AdecChnAttr_t *pstAttr, OMX_U32 Chn)
@@ -2417,6 +2474,51 @@ static inline void _MI_AENC_FREE_BUFFERS(ILClientCtxt *pCtxt, OMX_U32 AeChn)
         if (eError != OMX_ErrorNone)
             LOG_ERROR(DBG_MODULE_AENC, "[%s] failed. err:%d,line:%d", __func__, eError, __LINE__);
     }
+}
+
+/* In user mode nothing is bound to the encoder: both ports have buffers of their own while the channel exists. */
+static OMX_ERRORTYPE _AENC_OpenUserPorts(ILClientCtxt *pCtxt, OMX_U32 AeChn)
+{
+    OMX_HANDLETYPE hFilterComp = pCtxt->ObjFilter[AeChn].hFilterComp;
+    OMX_ERRORTYPE eError;
+    BOOL bTimeout = FALSE;
+
+    pCtxt->nOutBufReadyCount[AeChn] = 0;
+    _ExpectPort(pCtxt, 0x60);
+    eError = OMX_SendCommand(hFilterComp, OMX_CommandPortEnable, 0, 0);
+    CHECK_OMX(DBG_MODULE_AENC, eError, "AENC OMX_SendCommand PortEnable");
+    eError = OMX_SendCommand(hFilterComp, OMX_CommandPortEnable, 1, 0);
+    CHECK_OMX(DBG_MODULE_AENC, eError, "AENC OMX_SendCommand PortEnable");
+    eError = _MI_AENC_ALLOCATE_BUFFERS(pCtxt, AeChn);
+    CHECK_OMX(DBG_MODULE_AENC, eError, "AENC ALLOCATE BUFFER FAIL");
+    MI_OS_EventWait(pCtxt->hPortOpEvent, WAIT_FOREVER, &bTimeout);
+    CHECK_TIMEOUT(DBG_MODULE_AENC, bTimeout, "");
+    return OMX_ErrorNone;
+}
+
+static OMX_ERRORTYPE _AENC_CloseUserPorts(ILClientCtxt *pCtxt, OMX_U32 AeChn)
+{
+    OMX_HANDLETYPE hFilterComp = pCtxt->ObjFilter[AeChn].hFilterComp;
+    OMX_ERRORTYPE eError;
+    BOOL bTimeout = FALSE;
+
+    _ExpectPort(pCtxt, 0x3);
+    eError = OMX_SendCommand(hFilterComp, OMX_CommandFlush, 0, 0);
+    CHECK_OMX(DBG_MODULE_AENC, eError, "AENC OMX_SendCommand PortFlush");
+    eError = OMX_SendCommand(hFilterComp, OMX_CommandFlush, 1, 0);
+    CHECK_OMX(DBG_MODULE_AENC, eError, "AENC OMX_SendCommand PortFlush");
+    MI_OS_EventWait(pCtxt->hPortOpEvent, WAIT_FOREVER, &bTimeout);
+    CHECK_TIMEOUT(DBG_MODULE_AENC, bTimeout, "");
+
+    _ExpectPort(pCtxt, 0x30);
+    eError = OMX_SendCommand(hFilterComp, OMX_CommandPortDisable, 0, 0);
+    CHECK_OMX(DBG_MODULE_AENC, eError, "AENC OMX_SendCommand PortDisable");
+    eError = OMX_SendCommand(hFilterComp, OMX_CommandPortDisable, 1, 0);
+    CHECK_OMX(DBG_MODULE_AENC, eError, "AENC OMX_SendCommand PortDisable");
+    _MI_AENC_FREE_BUFFERS(pCtxt, AeChn);
+    MI_OS_EventWait(pCtxt->hPortOpEvent, WAIT_FOREVER, &bTimeout);
+    CHECK_TIMEOUT(DBG_MODULE_AENC, bTimeout, "");
+    return OMX_ErrorNone;
 }
 
 static inline OMX_ERRORTYPE _MI_ADEC_ALLOCATE_BUFFERS(ILClientCtxt *pCtxt, OMX_U32 AdChn)
