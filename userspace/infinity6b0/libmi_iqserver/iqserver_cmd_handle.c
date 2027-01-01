@@ -1420,7 +1420,6 @@ int SendResponseDataArray(int Sock, MI_IQSERVER_BuffArray_t *pBufArray, MI_U32 S
     int ret = 0;
     MI_IQSERVER_BuffArray_t *p = NULL;
     MI_IQSERVER_BuffArray_t *pnext = NULL;
-    MI_SYS_BUF_HANDLE hHandle = 0;
 
     if (Sock <= 0 || pBufArray->buff.pAddr == NULL || SndLen == 0)
     {
@@ -1442,33 +1441,6 @@ int SendResponseDataArray(int Sock, MI_IQSERVER_BuffArray_t *pBufArray, MI_U32 S
         printf("\033[0m");
         usleep(1000);
     }
-    while (p != NULL)
-    {
-        pnext = p->back;
-        hHandle = p->reserved;
-        if (hHandle != 0 && pBufArray->type == 0)
-        {
-            MI_SYS_ChnOutputPortPutBuf(hHandle);
-        }
-        if (p != pBufArray)
-        {
-            free(p);
-        }
-        p = pnext;
-    }
-    if (pBufArray->type == 0)
-    {
-        MI_IQSERVER_DisableVif();
-    }
-    else if (pBufArray->type == 1)
-    {
-        MI_IQSERVER_FreeDmaBuffer("iqsvr_isp_out", pBufArray->reserved, pBufArray->buff.pAddr, pBufArray->buff.u32ContentSize);
-    }
-    else if (pBufArray->type == 2)
-    {
-        MI_IQSERVER_FreeDmaBuffer("iqsvr_sensor_out", pBufArray->reserved, pBufArray->buff.pAddr, pBufArray->buff.u32ContentSize);
-    }
-    memset(pBufArray, 0, sizeof(MI_IQSERVER_BuffArray_t));
     if (length != SndLen)
     {
         printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 1723);
@@ -1477,4 +1449,42 @@ int SendResponseDataArray(int Sock, MI_IQSERVER_BuffArray_t *pBufArray, MI_U32 S
         return -1;
     }
     return 0;
+}
+
+/* Give back the pictures that a command left in iqsvr_buff_array, sent or not, and restore the heap buffer. */
+void ReleaseResponseDataArray(MI_IQSERVER_Buff_t *pGetBuf)
+{
+    MI_IQSERVER_BuffArray_t *pBufArray = &iqsvr_buff_array;
+    MI_IQSERVER_BuffArray_t *p = NULL;
+    MI_IQSERVER_BuffArray_t *pnext = NULL;
+
+    if (pGetBuf->pAddr != (MI_U8 *)pBufArray)
+    {
+        return;
+    }
+    for (p = pBufArray; p != NULL; p = pnext)
+    {
+        pnext = p->next;
+        if (pBufArray->type == 0)
+        {
+            if (p->reserved != 0)
+            {
+                MI_SYS_ChnOutputPortPutBuf(p->reserved);
+            }
+        }
+        else if (p->buff.pAddr != NULL)
+        {
+            MI_IQSERVER_FreeDmaBuffer(pBufArray->type == 1 ? "iqsvr_isp_out" : "iqsvr_sensor_out", p->reserved, p->buff.pAddr, p->buff.u32ContentSize);
+        }
+        if (p != pBufArray)
+        {
+            free(p);
+        }
+    }
+    if (pBufArray->type == 0)
+    {
+        MI_IQSERVER_DisableVif();
+    }
+    memset(pBufArray, 0, sizeof(MI_IQSERVER_BuffArray_t));
+    *pGetBuf = iqsvr_buff;
 }

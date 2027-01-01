@@ -16,7 +16,7 @@ Severity:
   leaks on error paths (1: seen when SigmaStar's code ran)
 - 4-6: rare settings and error paths, messages, limits, dead code
 
-Fixed: 71 (severity 1: 14, severity 2: 24, severity 3: 24, severity 4: 9). Kept: 89 (severity 2: 10, severity 3: 20, severity 4: 44, severity 5: 11, severity 6: 4).
+Fixed: 72 (severity 1: 14, severity 2: 25, severity 3: 24, severity 4: 9). Kept: 89 (severity 2: 10, severity 3: 20, severity 4: 44, severity 5: 11, severity 6: 4).
 
 ## Fixed
 
@@ -87,6 +87,7 @@ Fixed: 71 (severity 1: 14, severity 2: 24, severity 3: 24, severity 4: 9). Kept:
 | 2 | iqserver | custom command | the callback got the length the client declared, also when less was sent |
 | 2 | iqserver | `MI_IQSERVER_SetDataPath` | a path of more than 30 characters was written behind its 32-byte buffer |
 | 2 | iqserver | connections | a refused second client could take over the socket number of the first; a client that closed early could end the program (SIGPIPE); a failed thread start locked all clients out |
+| 2 | iqserver | pictures | when the answer to a picture command was not sent (the tool is gone, or no frame came), the server wrote behind a global variable and called `free` on it; the frames and DMA buffers were lost and the VIF port of the raw stream stayed on |
 | 3 | iqserver | `MI_IQSERVER_Open` | did not start again after `MI_IQSERVER_Close` |
 | 2 | ipu | `MI_IPU_CreateDevice` | a firmware file of more than 6 MB was read behind its buffer |
 | 2 | ipu | `MI_IPU_CreateCHN` | a model with more than 16 inputs or outputs was written behind the tables |

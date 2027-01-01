@@ -28,6 +28,7 @@ int MI_IQSERVER_GetPicture(int channel, MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdL
 int MI_IQSERVER_SetApi(int channel, MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdLen, MI_IQSERVER_Buff_t *pISPBuf);
 int SendResponseData(int Sock, MI_U8 *SndBuf, MI_U32 SndLen);
 int SendResponseDataArray(int Sock, MI_IQSERVER_BuffArray_t *pBufArray, MI_U32 SndLen);
+void ReleaseResponseDataArray(MI_IQSERVER_Buff_t *pGetBuf);
 int SendResponseHeader(int Sock, MI_IQSERVER_ResCode_e ResCode, MI_U32 DataLen);
 int mst_ConnectSockCreate(const char *Domain, const char *Port);
 int mst_ListenSockCreate(int Ip, int Port);
@@ -209,6 +210,7 @@ void thread_cmd_handle(void *arg)
                         printf("Parse Command error ret = 0x%x\n", ret);
                         printf("\033[0m");
                         SendResponseHeader(Sock, E_MI_IQSERVER_RES_ERROR, 0);
+                        ReleaseResponseDataArray(&GetBuf);
                     }
                     else
                     {
@@ -221,13 +223,13 @@ void thread_cmd_handle(void *arg)
                                 printf("[iqsvr info]:%s[%d]: ", __FUNCTION__, 259);
                                 printf("send data array ret = %d\n", ret);
                                 printf("\033[0m");
-                                GetBuf = iqsvr_buff;
                             }
                             else
                             {
                                 ret = SendResponseData(Sock, GetBuf.pAddr, GetBuf.u32ContentSize);
                             }
                         }
+                        ReleaseResponseDataArray(&GetBuf);
                         if (GetBuf.pAddr != NULL)
                         {
                             memset(GetBuf.pAddr, 0, GetBuf.u32Size);
