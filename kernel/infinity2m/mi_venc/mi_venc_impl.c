@@ -6963,9 +6963,57 @@ MI_S32 MI_VENC_IMPL_DestroyAbandonedChn(MI_VENC_CHN VeChn, MI_BOOL bForce)
     return s32Ret;
 }
 
+static void _MI_VENC_DropRecords(MI_SYS_RINGPOOL_HANDLE hRingPoolHandle)
+{
+    MI_SYS_RingPool_Record_t stRingPoolRecord;
+
+    if (!hRingPoolHandle)
+    {
+        return;
+    }
+    while (mi_sys_RingPool_GetHeadRecordTimeout(hRingPoolHandle, &stRingPoolRecord, TRUE, 0) == MI_SUCCESS)
+    {
+        mi_sys_RingPool_ReleaseHeadRecord(hRingPoolHandle, FALSE);
+    }
+}
+
 MI_S32 MI_VENC_IMPL_ResetChn(MI_VENC_CHN VeChn)
 {
-    return MI_ERR_VENC_NOT_SUPPORT;
+    MI_S32 s32Ret = MI_SUCCESS;
+    MI_VENC_ChnRes_t *pstChnRes;
+
+    if (VeChn < 0 || VeChn >= VENC_MAX_CHN_NUM)
+    {
+        return MI_ERR_VENC_INVALID_CHNID;
+    }
+
+    pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
+    if (!pstChnRes || !pstChnRes->bCreate)
+    {
+        DBG_WRN(6747, "chn%d is not created.\n", VeChn);
+        return MI_ERR_VENC_UNEXIST;
+    }
+
+    CamOsTsemDown(&pstChnRes->semLock);
+    if (pstChnRes->bStart)
+    {
+        DBG_ERR(6754, "chn%d is started, please stop firstly\n", VeChn);
+        s32Ret = MI_ERR_VENC_UNDEFINED;
+    }
+    else if (CamOsAtomicRead(&pstChnRes->StreamRefCnt) > 0)
+    {
+        /* the program still reads a picture that would be dropped */
+        s32Ret = MI_ERR_VENC_BUSY;
+    }
+    else
+    {
+        _MI_VENC_DropRecords(pstChnRes->htmpRingPoolHandle);
+        _MI_VENC_DropRecords(pstChnRes->hRingPoolHandle);
+        pstChnRes->u32RingBufUnreadCount = 0;
+    }
+    CamOsTsemUp(&pstChnRes->semLock);
+
+    return s32Ret;
 }
 
 MI_S32 MI_VENC_IMPL_StartRecvPic(MI_VENC_CHN VeChn)
