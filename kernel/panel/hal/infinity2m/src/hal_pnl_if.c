@@ -493,6 +493,11 @@ void _HalPnlIfSetParamConfig(void *pCtx, void *pCfg)
     DrvPnlCtxConfig_t  *pPnlCtxCfg = (DrvPnlCtxConfig_t *)pCtx;
     HalPnlParamConfig_t *pstParamCfg = (HalPnlParamConfig_t *)pCfg;
 
+    if(DrvPnlOsPadMuxActive() == 0 && pstParamCfg->eLinkType == E_HAL_PNL_LINK_TTL)
+    {
+        HalPnlSetTTLPadMux(pstParamCfg->eOutputFormatBitMode);
+    }
+
     __HalPnlIfSetTimeGenConfig((DrvPnlCtxConfig_t *)pCtx, &pPnlCtxCfg->pstHalCtx->stTimingCfg);
     __HalPnlIfSetPolarityConfig((DrvPnlCtxConfig_t *)pCtx, pstParamCfg);
     __HalPnlIfSetLpllConfig((DrvPnlCtxConfig_t *)pCtx, 0);
@@ -500,11 +505,6 @@ void _HalPnlIfSetParamConfig(void *pCtx, void *pCfg)
 
     HalPnlSetRgbMode(pstParamCfg->eOutputFormatBitMode); // 565 or 888
     HalPnlSetDitherEn(pstParamCfg->u8Dither ? 1 : 0); // Set Dither
-
-    if(DrvPnlOsPadMuxActive() == 0 && pstParamCfg->eLinkType == E_HAL_PNL_LINK_TTL)
-    {
-        HalPnlSetTTLPadMux(pstParamCfg->eOutputFormatBitMode);
-    }
 }
 
 HalPnlQueryRet_e _HalPnlIfGetInfoMipiDsiParamConfig(void *pCtx, void *pCfg)
@@ -601,9 +601,10 @@ void _HalPnlIfSetMipiDsiParamConfig(void *pCtx, void *pCfg)
     if(pstMipiDsiCfg->pu8CmdBuf && pstMipiDsiCfg->u32CmdBufSize !=0)
     {
         HalPnlSetMipiDsiCtrlMode(E_HAL_PNL_MIPI_DSI_CMD_MODE);
-        HalPnlSetMpiDsiClkHsMode(1);
+        HalPnlSetMpiDsiClkHsMode(0);
         // the rest of the setup is done all the same, so that the clocks and the timing are complete
         pstMipiDsiCfg->bCmdErr = !__HalPnlIfSetMipiDsiPacket(pstMipiDsiCfg->enPacketType, pstMipiDsiCfg->pu8CmdBuf, pstMipiDsiCfg->u32CmdBufSize);
+        HalPnlSetMpiDsiClkHsMode(1);
     }
     else
     {
