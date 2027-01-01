@@ -12,7 +12,7 @@
 typedef enum
 {
     VDISP_PORT_INPUT = 0,
-    VDISP_PORT_OUTPUT = 1,
+    VDISP_PORT_OUTPUT = 1, /* the output port that is bound to an input of ours */
 } vdisp_port_type_e;
 
 typedef struct

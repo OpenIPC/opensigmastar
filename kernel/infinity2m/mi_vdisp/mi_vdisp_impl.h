@@ -90,6 +90,7 @@ typedef struct
     vdisp_device_status_e status;
     MI_SYS_DRV_HANDLE devhandle;
     atomic_t allocator_cnt;
+    atomic_t peer_cnt; /* pictures that the modules in front of us write to */
     MI_U64 u64next_stc;
     CLIPRGN dirtyRGN;
     CamOsMutex_t mtx;
@@ -163,6 +164,8 @@ MI_SYS_BufInfo_t *MI_VDISP_IMPL_GetBufInfoFromBufhead(sba_bufhead_t *bufhd);
 MI_S32 MI_VDISP_IMPL_Init(void);
 
 MI_S32 MI_VDISP_IMPL_Exit(void);
+
+void MI_VDISP_IMPL_Abandon(void);
 
 MI_S32 MI_VDISP_IMPL_OpenDevice(MI_VDISP_DEV DevId);
 

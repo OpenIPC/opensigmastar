@@ -92,6 +92,9 @@ MI_U16 vdisp_fill_buf_not_ready(MI_SYS_BufInfo_t *buf, PCLIPRGN dirtyRGN, MI_U32
 static vdisp_module_t _vdisp_module;
 static DEFINE_SEMAPHORE(module_sem);
 
+#define VDISP_CLOSE_WAIT_MS 2000
+#define VDISP_IS_OPEN(dev) ((dev)->status != VDISP_DEVICE_UNINIT && (dev)->status != VDISP_DEVICE_CLOSING)
+
 static int _vdisp_init_inputports_allocator(vdisp_device_t *dev)
 {
     vdisp_allocator_t *allocator;
@@ -401,20 +404,57 @@ static sba_bufhead_t *vdisp_getoutputbuf(vdisp_device_t *device, mi_sys_ChnOutpu
     return buf;
 }
 
-static void vdisp_ondevclose(vdisp_device_t *device)
+/* Nobody may write into an output picture any more when mi_sys takes it back. What a program holds of our own inputs does
+ * not count: mi_sys_UnRegisterDev returns it. */
+static MI_BOOL vdisp_wait_peers(vdisp_device_t *dev)
+{
+    int i;
+
+    for (i = 0; atomic_read(&dev->peer_cnt) && i < VDISP_CLOSE_WAIT_MS; i += 2)
+        usleep_range(1000, 2000);
+    return atomic_read(&dev->peer_cnt) == 0;
+}
+
+/* Called with module_sem. mi_sys calls OnUnBind and waits for binds and tasks, so no lock is held while it works. */
+static MI_S32 vdisp_close(vdisp_device_t *dev, vdisp_device_status_e oldstatus)
 {
     sba_bufhead_t *curbuf;
+    int i;
 
     DBG_INFO(555, "VDISP DEVICE close...\n");
-    device->status = VDISP_DEVICE_CLOSING;
-    while ((curbuf = sba_firstbuf(&device->bufqueue)) != NULL)
+    up(&module_sem);
+    if (!vdisp_wait_peers(dev))
     {
-        while (!sba_isbufempty(&device->bufqueue, curbuf))
-            msleep(1);
-        sba_dequeuebuf(&device->bufqueue);
+        DBG_ERR(560, "a picture is still in use by the module in front\n");
+        down(&module_sem);
+        dev->status = oldstatus;
+        return MI_VDISP_ERR_DEV_NOT_STOP;
+    }
+    CamOsMutexLock(&dev->mtx);
+    for (i = 0; i < VDISP_CHN_NUM; i++)
+        dev->inputport[i].status = VDISP_INPUTPORT_UNINIT;
+    _vdisp_deinit_inputports_allocator(dev);
+    CamOsMutexUnlock(&dev->mtx);
+    mi_sys_UnRegisterDev(dev->devhandle);
+
+    down(&module_sem);
+    CamOsMutexLock(&dev->mtx);
+    while ((curbuf = sba_firstbuf(&dev->bufqueue)) != NULL)
+    {
+        sba_dequeuebufnocheck(&dev->bufqueue);
         sba_freebufhead(curbuf);
     }
+    if (dev->prev_buf)
+        sba_freebufhead(dev->prev_buf);
+    dev->prev_buf = NULL;
+    sba_bufqdestroy(&dev->bufqueue);
+    MI_SYS_BUG_ON(2378, atomic_read(&dev->allocator_cnt) != 0);
+    dev->devhandle = NULL;
+    dev->status = VDISP_DEVICE_UNINIT;
+    CamOsMutexUnlock(&dev->mtx);
+    module_put(THIS_MODULE);
     DBG_INFO(574, "VDISP DEVICE close success...\n");
+    return MI_SUCCESS;
 }
 
 static void vdisp_try_record(vdisp_record_meta_t *pstRecMeta, MI_SYS_BufInfo_t *pstBufInfo, void *pUsrData)
@@ -526,7 +566,7 @@ static MI_S32 vdisp_OnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChn
         goto up;
     }
     CamOsMutexLock(&dev->mtx);
-    if (dev->status == VDISP_DEVICE_UNINIT)
+    if (!VDISP_IS_OPEN(dev))
     {
         DBG_ERR(725, "Device not open\n");
         goto unlock;
@@ -535,7 +575,7 @@ static MI_S32 vdisp_OnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChn
     inputport = &dev->inputport[pstChnCurInputPort->u32ChnId];
     if (!VDISP_IS_OVERLAY_CHN(pstChnCurInputPort->u32ChnId))
     {
-        allocator = vdisp_allcator_create(VDISP_PORT_INPUT, &inputport->inputport);
+        allocator = vdisp_allcator_create(VDISP_PORT_OUTPUT, &inputport->inputport);
         if (allocator == NULL)
         {
             DBG_ERR(739, "create allocator fail\n");
@@ -544,7 +584,7 @@ static MI_S32 vdisp_OnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChn
         if (mi_sys_SetPeerOutputPortCusAllocator(dev->devhandle, pstChnCurInputPort->u32ChnId, 0, 0, &allocator->sys_allocator) < 0)
         {
             DBG_ERR(746, "Set custom allocator fail\n");
-            kfree(allocator);
+            allocator->sys_allocator.ops->OnRelease(&allocator->sys_allocator);
             goto fail;
         }
     }
@@ -633,7 +673,7 @@ static MI_S32 vdisp_OnBindOutputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindCh
     if (_vdisp_module.binited)
     {
         CamOsMutexLock(&dev->mtx);
-        if (dev->status != VDISP_DEVICE_UNINIT && dev->status != VDISP_DEVICE_START)
+        if (VDISP_IS_OPEN(dev) && dev->status != VDISP_DEVICE_START)
         {
             dev->outputport.bbind = 1;
             ret = 0;
@@ -1218,6 +1258,38 @@ out:
     return ret;
 }
 
+/* The last program has gone, perhaps without closing anything. */
+void MI_VDISP_IMPL_Abandon(void)
+{
+    vdisp_device_t *dev;
+    vdisp_device_status_e oldstatus;
+    int i;
+    int j;
+
+    if (!_vdisp_module.binited)
+        return;
+    for (i = 0; i < VDISP_DEV_NUM; i++)
+    {
+        dev = &_vdisp_module.dev[i];
+        if (dev->status == VDISP_DEVICE_UNINIT)
+            continue;
+        MI_VDISP_IMPL_StopDev(i);
+        for (j = 0; j < VDISP_CHN_NUM; j++)
+        {
+            if (dev->inputport[j].status == VDISP_INPUTPORT_ENABLED)
+                MI_VDISP_IMPL_DisableInputChannel(i, j);
+        }
+        down(&module_sem);
+        CamOsMutexLock(&dev->mtx);
+        oldstatus = dev->status;
+        dev->status = VDISP_DEVICE_CLOSING;
+        CamOsMutexUnlock(&dev->mtx);
+        vdisp_close(dev, oldstatus);
+        up(&module_sem);
+    }
+    MI_VDISP_IMPL_Exit();
+}
+
 static const char *mi_vdisp_DevStatus2Str(vdisp_device_status_e status)
 {
     switch (status)
@@ -1592,6 +1664,7 @@ MI_S32 MI_VDISP_IMPL_OpenDevice(MI_VDISP_DEV DevId)
     dev->prev_buf = NULL;
     dev->u64next_stc = 0;
     atomic_set(&dev->allocator_cnt, 0);
+    atomic_set(&dev->peer_cnt, 0);
     for (i = 0; i < VDISP_CHN_NUM; i++)
     {
         dev->inputport[i].inputport.eModId = E_MI_MODULE_ID_VDISP;
@@ -1671,8 +1744,9 @@ MI_S32 MI_VDISP_IMPL_OpenDevice(MI_VDISP_DEV DevId)
         ret = MI_VDISP_ERR_FAIL;
         goto unregister;
     }
-    CamOsMutexUnlock(&dev->mtx);
     dev->status = VDISP_DEVICE_INIT;
+    __module_get(THIS_MODULE);
+    CamOsMutexUnlock(&dev->mtx);
     goto up;
 
 unregister:
@@ -1688,6 +1762,7 @@ MI_S32 MI_VDISP_IMPL_CloseDevice(MI_VDISP_DEV DevId)
 {
     vdisp_device_t *dev;
     vdisp_inputport_t *inputport;
+    vdisp_device_status_e oldstatus;
     int ret = -1;
     int i;
 
@@ -1728,22 +1803,12 @@ MI_S32 MI_VDISP_IMPL_CloseDevice(MI_VDISP_DEV DevId)
             goto unlock;
         }
     }
-    for (i = 0; i < VDISP_CHN_NUM; i++)
-    {
-        inputport = &dev->inputport[i];
-        if (inputport->status != VDISP_INPUTPORT_UNINIT)
-            inputport->status = VDISP_INPUTPORT_UNINIT;
-    }
     MI_SYS_BUG_ON(2360, dev->devhandle == NULL);
-    vdisp_ondevclose(dev);
-    _vdisp_deinit_inputports_allocator(dev);
+    oldstatus = dev->status;
+    dev->status = VDISP_DEVICE_CLOSING;
     CamOsMutexUnlock(&dev->mtx);
-    mi_sys_UnRegisterDev(dev->devhandle);
-    CamOsMutexLock(&dev->mtx);
-    sba_bufqdestroy(&dev->bufqueue);
-    MI_SYS_BUG_ON(2378, atomic_read(&dev->allocator_cnt) != 0);
-    dev->status = VDISP_DEVICE_UNINIT;
-    ret = MI_SUCCESS;
+    ret = vdisp_close(dev, oldstatus);
+    goto up;
 unlock:
     CamOsMutexUnlock(&dev->mtx);
 up:
@@ -1779,7 +1844,7 @@ MI_S32 MI_VDISP_IMPL_SetOutputPortAttr(MI_VDISP_DEV DevId, MI_VDISP_PORT PortId,
     }
     dev = &_vdisp_module.dev[DevId];
     CamOsMutexLock(&dev->mtx);
-    if (dev->status == VDISP_DEVICE_UNINIT)
+    if (!VDISP_IS_OPEN(dev))
     {
         DBG_ERR(2437, "device %d not open\n", DevId);
         ret = MI_VDISP_ERR_DEV_NOT_OPEN;
@@ -2151,7 +2216,7 @@ MI_S32 MI_VDISP_IMPL_StartDev(MI_VDISP_DEV DevId)
     }
     dev = &_vdisp_module.dev[DevId];
     CamOsMutexLock(&dev->mtx);
-    if (dev->status == VDISP_DEVICE_UNINIT || !dev->outputport.binited)
+    if (!VDISP_IS_OPEN(dev) || !dev->outputport.binited)
     {
         DBG_ERR(2951, "Device not open or Outputport not inited\n");
         ret = MI_VDISP_ERR_NOT_CONFIG;
@@ -2198,7 +2263,7 @@ MI_S32 MI_VDISP_IMPL_StopDev(MI_VDISP_DEV DevId)
     }
     dev = &_vdisp_module.dev[DevId];
     CamOsMutexLock(&dev->mtx);
-    if (dev->status == VDISP_DEVICE_UNINIT)
+    if (!VDISP_IS_OPEN(dev))
     {
         DBG_ERR(3011, "Device not open\n");
         ret = MI_VDISP_ERR_DEV_NOT_OPEN;
@@ -2211,7 +2276,6 @@ MI_S32 MI_VDISP_IMPL_StopDev(MI_VDISP_DEV DevId)
     }
     mi_sys_DisableChannel(dev->devhandle, 0);
     mi_sys_DisableOutputPort(dev->devhandle, 0, 0, 0);
-    CamOsMutexUnlock(&dev->mtx);
     if (dev->status == VDISP_DEVICE_START)
     {
         sba_enable(&dev->bufqueue, -1, 0);
@@ -2230,7 +2294,6 @@ MI_S32 MI_VDISP_IMPL_StopDev(MI_VDISP_DEV DevId)
         dev->status = VDISP_DEVICE_STOP;
     }
     ret = MI_SUCCESS;
-    goto up;
 unlock:
     CamOsMutexUnlock(&dev->mtx);
 up:

@@ -191,11 +191,14 @@ static void mi_vdisp_insmod(const char *name)
 static void mi_vdisp_process_init(MI_COMMON_Client_t *client)
 {
     MI_COMMON_Print("client [%d] connected, module:%s\n", client->pid, client->pstDevice->name);
+    /* what a program before could not close, because another module had a picture */
+    MI_VDISP_IMPL_Abandon();
 }
 
 static void mi_vdisp_process_exit(MI_COMMON_Client_t *client)
 {
     MI_COMMON_Print("client [%d] disconnected, module:%s\n", client->pid, client->pstDevice->name);
+    MI_VDISP_IMPL_Abandon();
 }
 
 MODULE_LICENSE("GPL");

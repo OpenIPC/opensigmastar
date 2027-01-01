@@ -78,6 +78,8 @@ static void vdisp_bufallocation_OnRelease(struct MI_SYS_BufferAllocation_s *thiz
     _vdisp_remove_allocation(allocation);
     dev = MI_VDISP_IMPL_GetDevice(inputport->inputport.u32DevId);
     sba_free(&dev->bufqueue, allocation->subbufhd);
+    if (allocator->porttype == VDISP_PORT_OUTPUT)
+        atomic_dec(&dev->peer_cnt);
     kmem_cache_free(allocation_memcache, allocation);
     allocator->allocation_cnt--;
     if (allocator->allocation_cnt == 0 && allocator->breleased)
@@ -205,6 +207,8 @@ static MI_SYS_BufferAllocation_t *vdisp_allocator_alloc(mi_sys_Allocator_t *pstA
         goto out;
     }
     allocator->allocation_cnt++;
+    if (allocator->porttype == VDISP_PORT_OUTPUT)
+        atomic_inc(&dev->peer_cnt);
     allocation->magic = VDISP_ALLOCATION_MAGIC;
     allocation->allocator = allocator;
     allocation->subbufhd = subbufhd;
