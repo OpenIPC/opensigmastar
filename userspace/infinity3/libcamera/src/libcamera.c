@@ -53,15 +53,16 @@ PCameraInfo_t libcamera_GetCameraInfo(unsigned long *max_size)
 	return (PCameraInfo_t)&strCameraInfo;
 }
 
+/*
+ * The 3A thread writes to this buffer (cfg_setcfgbyenum). It runs when cameraOpenEX()
+ * calls this, and cameraClose() does not wait for its end. So there is no safe moment to
+ * free the buffer: it is cleared, and the next cameraOpenEX() uses it again.
+ */
 void libcamera_ReleaseDBGBuffer(void)
 {
 	if (strCameraInfo.pDbgBuf == NULL)
 		return;
-	IspSysFree(strCameraInfo.pDbgBuf);
-	ISP_DBG("free buf:%x size:%x\r\n", (unsigned int)strCameraInfo.pDbgBuf,
-		(unsigned int)strCameraInfo.u4DbgBufSize);
-	strCameraInfo.u4DbgBufSize = 0;
-	strCameraInfo.pDbgBuf = NULL;
+	memset(strCameraInfo.pDbgBuf, 0, strCameraInfo.u4DbgBufSize);
 }
 
 MS_CAM_S32 cameraConfigICP(u32 u4Width, u32 u4Height)

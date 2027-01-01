@@ -97,6 +97,7 @@ do little harm.
 | OMX_VSRC | sensor resolution | writes 16 bits into the 32-bit frame rate |
 | OMX_VSRC | `videosrc_do_activate_SCLDMA` | the device is looked up by port number instead of the port's device |
 | OMX_VSRC | copy to a port | the last bytes of a line can go behind the picture's width |
+| camera | `libcamera_ReleaseDBGBuffer` | **Fixed.** `cameraOpenEX` frees the settings buffer, and destroys its lock, while the 3A thread uses them. musl can unmap the buffer at once: crash at the start, seen in QEMU. Ours clears the buffer and keeps it for the next start |
 | OMX_BELA | `compMessageHandlerFunction` | **Fixed.** a new message thread names itself with the thread number its creator stores. With musl the thread can run before the number is stored: `pthread_setname_np` gets 0 and the program crashes. Seen once in QEMU while a camera with three channels started, with SigmaStar's libraries; ours now uses `pthread_self()` |
 | camera | `cameraOpenEX` | **Fixed.** returns with the open/close mutex held when `camsensor_probe` or the ioctl 0x490d fails (the latter as success): the next open or close waits for ever; the sensor handle is used before its NULL check, the ISP handle without one |
 | camera | `cameraSaveEX` | returns with the mutex held when the ISP is not open |
@@ -189,7 +190,6 @@ do little harm.
 | camera | `AlgoMgr_GetAEWin`, `GetAE_WDRRatio` | result not initialised, or not returned |
 | camera | `cameraSyncMode` | always returns 6 |
 | camera | clock message | prints the index of the ISP clock as MHz |
-| camera | `libcamera_ReleaseDBGBuffer` | logs the buffer after freeing it |
 | camera, calibration | many functions of type int | have no return value (ours: 0) |
 | camera, calibration | `pCalib_SetIQMode` | only reads the state of the IQ blocks |
 | camera, calibration | `GetMinSaturationGain`, `AwbWhitePointWindow` | messages name the wrong colour |

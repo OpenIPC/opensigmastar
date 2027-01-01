@@ -114,8 +114,9 @@ void libcamera_ReleaseDBGBuffer(void);
 
 void cfg_ReleaseDBGInfo(void)
 {
-	pthread_mutex_destroy(&_gtMutexDBGBuffer);
+	pthread_mutex_lock(&_gtMutexDBGBuffer);
 	libcamera_ReleaseDBGBuffer();
+	pthread_mutex_unlock(&_gtMutexDBGBuffer);
 }
 
 static int is_delimeter(const char c)
