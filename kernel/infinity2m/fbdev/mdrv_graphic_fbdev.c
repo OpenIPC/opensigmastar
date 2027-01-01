@@ -82,6 +82,7 @@ typedef struct
     MS_U32 u32Hstart;
     unsigned int ref_count;
     u32 pseudo_palette[16];
+    MS_BOOL bMmaAlloc;
 } HwLayerInfo_t;
 
 typedef struct
@@ -1383,6 +1384,7 @@ static int parse_hwLayerInfo(IniSectionNode *hwLayerInfo, int seq, MI_BOOL bSupp
             FB_DBG("fb%d parse_hwLayerInfo fail can not allocate memory\n", seq);
             return -1;
         }
+        fbHwlayerInfos[seq].bMmaAlloc = TRUE;
         fbHwlayerInfos[seq].eMiuSel = fbHwlayerInfos[seq].phyAddr >= 0x80000000 ? E_DRV_FB_GOP_SEL_MIU1 : E_DRV_FB_GOP_SEL_MIU0;
     }
     fbHwlayerInfos[seq].bShown = FALSE;
@@ -1423,6 +1425,17 @@ static int parse_hwLayerInfo(IniSectionNode *hwLayerInfo, int seq, MI_BOOL bSupp
     sstar_fb_var_infos[seq].vsync_len = 2;
     sstar_fb_var_infos[seq].vmode = FB_VMODE_NONINTERLACED;
     return 0;
+}
+
+static void _fb_free_mem(void)
+{
+    int i;
+
+    for (i = 0; i < numFbHwlayer; i++)
+    {
+        if (fbHwlayerInfos[i].bMmaAlloc)
+            mi_sys_MMA_Free(fbHwlayerInfos[i].phyAddr);
+    }
 }
 
 static void calHwLayerCount(IniSectionNode *root, IniSectionNode *node, const char *name)
@@ -1622,6 +1635,7 @@ failed:
         }
         if (fbHwlayerInfos)
         {
+            _fb_free_mem();
             kfree(fbHwlayerInfos);
             fbHwlayerInfos = NULL;
         }
@@ -1675,6 +1689,7 @@ static int sstar_fb_remove(struct device *dev)
     }
     if (fbHwlayerInfos)
     {
+        _fb_free_mem();
         kfree(fbHwlayerInfos);
         fbHwlayerInfos = NULL;
     }
