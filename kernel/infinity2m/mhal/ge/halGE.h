@@ -157,4 +157,8 @@ void GE_SetIsrNum(u32 u32IsrNum);
 
 void GE_GetIsrNum(u32 *u32IsrNum);
 
+GE_Result GE_SetBltScaleCoeff(MS_U16 scallingcoeff);
+
+GE_Result GE_GetBltScaleCoeff(MS_U16 *scallingcoeff);
+
 #endif

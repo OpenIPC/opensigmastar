@@ -3495,6 +3495,16 @@ MS_S32 Ioctl_GFX_MISC(void *pInstance, void *pArgs)
             u32Ret = GFX_SUCCESS;
             break;
 
+        case E_MISC_SET_SCALLCOEFF:
+            GE_SetBltScaleCoeff(*(MS_U16 *)pGFXMISCArg->pGFX_Info);
+            u32Ret = GFX_SUCCESS;
+            break;
+
+        case E_MISC_GET_SCALLCOEFF:
+            GE_GetBltScaleCoeff((MS_U16 *)pGFXMISCArg->pGFX_Info);
+            u32Ret = GFX_SUCCESS;
+            break;
+
         default:
             GFX_ERR("[%s][%d] Error Cmd=%d \n", __FUNCTION__, 3739, eCmd);
             u32Ret = GFX_FAIL;

@@ -3,6 +3,7 @@
 #include "drv_ge_os.h"
 #include "drvGE.h"
 #include "halGE.h"
+#include <linux/math64.h>
 
 #ifndef TRUE
 #define TRUE                        1
@@ -1372,6 +1373,51 @@ GE_Result GE_Restore_HAL_Context(GE_CTX_HAL_LOCAL *pGEHalLocal, MS_BOOL bNotFirs
     return E_GE_OK;
 }
 
+// where the first source pixel of a stretch lies, in 1/1000 of the step
+#define GE_SCALINGCOEFF_HALF 500
+static MS_U16 g_scallingcoeff_mole = GE_SCALINGCOEFF_HALF;
+
+GE_Result GE_SetBltScaleCoeff(MS_U16 scallingcoeff)
+{
+    if ((scallingcoeff > 0) && (scallingcoeff < 1000))
+    {
+        g_scallingcoeff_mole = scallingcoeff;
+    }
+    else
+    {
+        g_scallingcoeff_mole = GE_SCALINGCOEFF_HALF;
+    }
+
+    return E_GE_OK;
+}
+
+GE_Result GE_GetBltScaleCoeff(MS_U16 *scallingcoeff)
+{
+    *scallingcoeff = g_scallingcoeff_mole;
+
+    return E_GE_OK;
+}
+
+static MS_U32 GE_CalcBltScaleInit(MS_U16 u16Src, MS_U16 u16Dst)
+{
+    MS_U16 u16Coeff = READ_ONCE(g_scallingcoeff_mole);
+    MS_U32 u32Diff, u32Init;
+
+    if ((u16Coeff == GE_SCALINGCOEFF_HALF) || (u16Dst == 0))
+    {
+        return GE_Divide2Fixed(u16Src - u16Dst, u16Dst << 1, 0, 12);
+    }
+
+    u32Diff = (u16Src >= u16Dst) ? (u16Src - u16Dst) : (u16Dst - u16Src);
+    u32Init = div_u64((u64)(u32Diff << 12) * u16Coeff, u16Dst * 1000);
+    if (u16Src < u16Dst)
+    {
+        u32Init = -u32Init;
+    }
+
+    return u32Init & 0x1FFF;
+}
+
 GE_Result GE_CalcBltScaleRatio(GE_CTX_HAL_LOCAL *pGEHalLocal, MS_U16 u16SrcWidth, MS_U16 u16SrcHeight, MS_U16 u16DstWidth, MS_U16 u16DstHeight, GE_ScaleInfo *pScaleinfo)
 {
     if (NULL == pScaleinfo)
@@ -1397,7 +1443,7 @@ GE_Result GE_CalcBltScaleRatio(GE_CTX_HAL_LOCAL *pGEHalLocal, MS_U16 u16SrcWidth
         pScaleinfo->y = GE_Divide2Fixed(u16SrcHeight, u16DstHeight, g_GeChipPro.BltDownScaleCaps.u8ShiftRangeMin, 12);
     }
 
-    pScaleinfo->init_x = GE_Divide2Fixed(u16SrcWidth - u16DstWidth, u16DstWidth << 1, 0, 12);
+    pScaleinfo->init_x = GE_CalcBltScaleInit(u16SrcWidth, u16DstWidth);
     if (u16SrcWidth >= u16DstWidth)
     {
         pScaleinfo->init_x &= (~(1 << 12));
@@ -1407,7 +1453,7 @@ GE_Result GE_CalcBltScaleRatio(GE_CTX_HAL_LOCAL *pGEHalLocal, MS_U16 u16SrcWidth
         pScaleinfo->init_x |= (1 << 12);
     }
 
-    pScaleinfo->init_y = GE_Divide2Fixed(u16SrcHeight - u16DstHeight, u16DstHeight << 1, 0, 12);
+    pScaleinfo->init_y = GE_CalcBltScaleInit(u16SrcHeight, u16DstHeight);
     if (u16SrcHeight >= u16DstHeight)
     {
         pScaleinfo->init_y &= (~(1 << 12));

@@ -78,6 +78,8 @@ typedef enum
     E_MISC_GET_ALB_1555 = 14,
     E_MISC_SET_ALBThr_1555 = 15,
     E_MISC_GET_ALBThr_1555 = 16,
+    E_MISC_SET_SCALLCOEFF = 17,
+    E_MISC_GET_SCALLCOEFF = 18,
 } EN_GFX_MISC_MODE;
 
 typedef enum
