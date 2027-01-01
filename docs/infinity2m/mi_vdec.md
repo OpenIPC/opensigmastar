@@ -39,8 +39,9 @@ the same package; its head names them and has the same notice.
 
 The comparisons of the machine code and of `/proc` were made before the bugs
 were fixed and newer code was taken. The fixes change 44 functions and add 9.
-What was taken from newer versions then changes 36 and adds 14; with GCC 8.2.1
-the other 325 are still the same when both are built with the same structures.
+What was taken from newer versions, and the check after `MI_VDEC_DeInitDev`, then
+change 47 and add 15; with GCC 8.2.1 the other 314 are still the same when both
+are built with the same structures.
 
 - Compiled with SigmaStar's compiler (GCC 8.2.1) and options, 331 of the 346
   functions compared give the same machine code as the SDK's module. All 26
@@ -95,6 +96,10 @@ or leaving the bus.
   `MI_ERR_VDEC_ILLEGAL_PARAM`. (Tried.)
 - `MI_VDEC_StopChn`, `MI_VDEC_FlushChn`, `MI_VDEC_StartChn` and the end of the
   program waited for a hung core for ever. Now see below. (Tried.)
+- A channel call after `MI_VDEC_DeInitDev`: `MI_VDEC_CreateChn` succeeded and
+  `MI_VDEC_StartChn` then crashed the kernel. Now all channel calls return
+  `MI_ERR_VDEC_NOT_INIT` until `MI_VDEC_InitDev`. A program that never calls
+  either works as before: the device is ready once the module is opened. (Tried.)
 - `vdi.c`: the waits for the bus and for an interrupt did not use their time
   limit. (Tried for the bus.)
 - Two threads that stop one channel at once: both closed the decoder. (Read;

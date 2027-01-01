@@ -6,6 +6,7 @@
 
 void MI_VDEC_IMPL_Insmod(void);
 
+MI_BOOL MI_VDEC_IMPL_IsInited(void);
 MI_S32 MI_VDEC_IMPL_Init(void);
 
 MI_S32 MI_VDEC_IMPL_DeInit(void);

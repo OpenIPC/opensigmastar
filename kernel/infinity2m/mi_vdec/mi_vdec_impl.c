@@ -4336,6 +4336,11 @@ void MI_VDEC_IMPL_Insmod(void)
     sema_init(&g_semIntReg, 1);
 }
 
+MI_BOOL MI_VDEC_IMPL_IsInited(void)
+{
+    return _stModRes.astDevRes[0].bInit;
+}
+
 MI_S32 MI_VDEC_IMPL_Init(void)
 {
     MI_S32 s32Ret = MI_SUCCESS;

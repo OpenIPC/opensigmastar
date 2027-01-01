@@ -12,6 +12,15 @@
 
 static DEFINE_MUTEX(mutex);
 
+/* a channel call needs the device; the caller's return gives the mutex back */
+#define AUTO_LOCK_INITED(env, mutex)     \
+    do                                   \
+    {                                    \
+        AUTO_LOCK(env, mutex);           \
+        if (!MI_VDEC_IMPL_IsInited())    \
+            return MI_ERR_VDEC_NOT_INIT; \
+    } while (0)
+
 /* the error policy behind the channel's attributes, NULL when the caller's structure ends before it */
 static MI_VDEC_ErrHandlePolicy_t *_MI_VDEC_IOCTL_ErrHandlePolicy(MI_DEVICE_Context_t *env, MI_U32 u32Cmd, void *ptr)
 {
@@ -49,7 +58,7 @@ static MI_S32 MI_VDEC_IOCTL_CreateChn(MI_DEVICE_Context_t *env, void *ptr)
     MI_U32 VdecChn = arg->VdecChn;
     MI_VDEC_ChnAttr_t *pstChnAttr = &arg->stChnAttr;
 
-    AUTO_LOCK(env, mutex);
+    AUTO_LOCK_INITED(env, mutex);
     DBG_INFO(0x5b, "<%s> eFrom:%d, VdecChn:%d, eCodecType:%d\n", __FUNCTION__, env->eFrom, arg->VdecChn, arg->stChnAttr.eCodecType);
     s32Ret = MI_VDEC_IMPL_CreateChn(VdecChn, pstChnAttr,
                                     _MI_VDEC_IOCTL_ErrHandlePolicy(env, _IOW('i', 2, MI_VDEC_CreateChnEx_t), ptr));
@@ -62,7 +71,7 @@ static MI_S32 MI_VDEC_IOCTL_DestroyChn(MI_DEVICE_Context_t *env, void *ptr)
     MI_S32 s32Ret;
     MI_U32 VdecChn = *(MI_U32 *)ptr;
 
-    AUTO_LOCK(env, mutex);
+    AUTO_LOCK_INITED(env, mutex);
     s32Ret = MI_VDEC_IMPL_DestroyChn(VdecChn);
 
     return s32Ret;
@@ -75,7 +84,7 @@ static MI_S32 MI_VDEC_IOCTL_GetChnAttr(MI_DEVICE_Context_t *env, void *ptr)
     MI_U32 VdecChn = arg->VdecChn;
     MI_VDEC_ChnAttr_t *pstChnAttr = &arg->stChnAttr;
 
-    AUTO_LOCK(env, mutex);
+    AUTO_LOCK_INITED(env, mutex);
     s32Ret = MI_VDEC_IMPL_GetChnAttr(VdecChn, pstChnAttr,
                                      _MI_VDEC_IOCTL_ErrHandlePolicy(env, _IOWR('i', 4, MI_VDEC_CreateChnEx_t), ptr));
 
@@ -87,7 +96,7 @@ static MI_S32 MI_VDEC_IOCTL_StartChn(MI_DEVICE_Context_t *env, void *ptr)
     MI_S32 s32Ret;
     MI_U32 VdecChn = *(MI_U32 *)ptr;
 
-    AUTO_LOCK(env, mutex);
+    AUTO_LOCK_INITED(env, mutex);
     s32Ret = MI_VDEC_IMPL_StartChn(VdecChn);
 
     return s32Ret;
@@ -98,7 +107,7 @@ static MI_S32 MI_VDEC_IOCTL_StopChn(MI_DEVICE_Context_t *env, void *ptr)
     MI_S32 s32Ret;
     MI_U32 VdecChn = *(MI_U32 *)ptr;
 
-    AUTO_LOCK(env, mutex);
+    AUTO_LOCK_INITED(env, mutex);
     s32Ret = MI_VDEC_IMPL_StopChn(VdecChn);
 
     return s32Ret;
@@ -111,7 +120,7 @@ static MI_S32 MI_VDEC_IOCTL_GetChnStat(MI_DEVICE_Context_t *env, void *ptr)
     MI_U32 VdecChn = arg->VdecChn;
     MI_VDEC_ChnStat_t *pstChnStat = &arg->stChnStat;
 
-    AUTO_LOCK(env, mutex);
+    AUTO_LOCK_INITED(env, mutex);
     s32Ret = MI_VDEC_IMPL_GetChnStat(VdecChn, pstChnStat);
 
     return s32Ret;
@@ -122,7 +131,7 @@ static MI_S32 MI_VDEC_IOCTL_FlushChn(MI_DEVICE_Context_t *env, void *ptr)
     MI_S32 s32Ret;
     MI_U32 VdecChn = *(MI_U32 *)ptr;
 
-    AUTO_LOCK(env, mutex);
+    AUTO_LOCK_INITED(env, mutex);
     s32Ret = MI_VDEC_IMPL_FlushChn(VdecChn);
 
     return s32Ret;
@@ -133,7 +142,7 @@ static MI_S32 MI_VDEC_IOCTL_ResetChn(MI_DEVICE_Context_t *env, void *ptr)
     MI_S32 s32Ret;
     MI_U32 VdecChn = *(MI_U32 *)ptr;
 
-    AUTO_LOCK(env, mutex);
+    AUTO_LOCK_INITED(env, mutex);
     s32Ret = MI_VDEC_IMPL_ResetChn(VdecChn);
 
     return s32Ret;
@@ -190,7 +199,7 @@ static MI_S32 MI_VDEC_IOCTL_SetDisplayMode(MI_DEVICE_Context_t *env, void *ptr)
     MI_U32 VdecChn = arg->VdecChn;
     MI_VDEC_DisplayMode_e eDisplayMode = arg->eDisplayMode;
 
-    AUTO_LOCK(env, mutex);
+    AUTO_LOCK_INITED(env, mutex);
     s32Ret = MI_VDEC_IMPL_SetDisplayMode(VdecChn, eDisplayMode);
 
     return s32Ret;
@@ -203,7 +212,7 @@ static MI_S32 MI_VDEC_IOCTL_GetDisplayMode(MI_DEVICE_Context_t *env, void *ptr)
     MI_U32 VdecChn = arg->VdecChn;
     MI_VDEC_DisplayMode_e eDisplayMode = E_MI_VDEC_DISPLAY_MODE_PREVIEW;
 
-    AUTO_LOCK(env, mutex);
+    AUTO_LOCK_INITED(env, mutex);
     s32Ret = MI_VDEC_IMPL_GetDisplayMode(VdecChn, &eDisplayMode);
     arg->eDisplayMode = eDisplayMode;
 
@@ -217,7 +226,7 @@ static MI_S32 MI_VDEC_IOCTL_SetOutputPortAttr(MI_DEVICE_Context_t *env, void *pt
     MI_U32 VdecChn = arg->VdecChn;
     MI_VDEC_OutputPortAttr_t *pstOutputPortAttr = &arg->stOutputPortAttr;
 
-    AUTO_LOCK(env, mutex);
+    AUTO_LOCK_INITED(env, mutex);
     s32Ret = MI_VDEC_IMPL_SetOutputPortAttr(VdecChn, pstOutputPortAttr);
 
     return s32Ret;
@@ -230,7 +239,7 @@ static MI_S32 MI_VDEC_IOCTL_GetOutputPortAttr(MI_DEVICE_Context_t *env, void *pt
     MI_U32 VdecChn = arg->VdecChn;
     MI_VDEC_OutputPortAttr_t *pstOutputPortAttr = &arg->stOutputPortAttr;
 
-    AUTO_LOCK(env, mutex);
+    AUTO_LOCK_INITED(env, mutex);
     s32Ret = MI_VDEC_IMPL_GetOutputPortAttr(VdecChn, pstOutputPortAttr);
 
     return s32Ret;
@@ -244,7 +253,7 @@ static MI_S32 MI_VDEC_IOCTL_CopyEsbufferFromUser(MI_DEVICE_Context_t *env, void 
     MI_VDEC_BufConf_t *pstBufConf = &arg->stBufConf;
     MI_VDEC_BufInfo_t stBufInfo;
 
-    AUTO_LOCK(env, mutex);
+    AUTO_LOCK_INITED(env, mutex);
     s32Ret = MI_VDEC_IMPL_CopyEsbufferFromUser(VdecChn, pstBufConf, &stBufInfo);
     memcpy(&arg->stBufInfo, &stBufInfo, sizeof(MI_VDEC_BufInfo_t));
 
