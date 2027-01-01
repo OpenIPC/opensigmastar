@@ -137,14 +137,14 @@ flip was accepted 1 to 2 ms later (with rotation within two frames), and
 completely is a flip without rotation refused for good, with the SDK's driver as
 well.
 
-This rule is why the kernel log has now and then "flip task failed, retry later"
-from `mi_disp`. `mi_disp` itself asks for the time zone first and puts a picture
-back, without a word, when it is the front porch. The message comes only when the
-front porch begins between that question and the flip some microseconds later.
-On a recorder with seven windows at 720p60 it came about once in 20 seconds. The
-picture is tried again; nothing is lost.
+`mi_disp` itself asks for the time zone first and keeps a picture back, without a
+word, when it is the front porch. Only when the front porch begins between that
+question and the flip some microseconds later does `mhal` refuse it; on a recorder
+with seven windows at 720p60 that was about once in 20 seconds. `mi_disp` keeps the
+refused picture and tries again. "flip task failed, retry later" is a debug trace
+now and does not appear in the kernel log by itself.
 
-The modules the firmware ships do not print it: their `mhal` has the
+The modules the firmware shipped before never refuse a flip: their `mhal` has the
 boot release's flip, which does not look at the time zone (disassembly: the SDK's
 test is in the file, but nothing calls it). They flip in that moment as well.
 Their `mi_disp` is the SDK's, and ours makes the same calls in the same order.
@@ -364,6 +364,10 @@ structures and results; everything new is beside it.
 The display pipe is 1920 pixels wide, the HDMI side doubles the pixels. Layers,
 windows and the OSD of these two modes must be **half as wide** as the mode:
 1280x1440 and 1920x2160.
+
+The totals of a mode come from the panel settings that `mi_sys` was given. Older
+sets have no 2560x1440 at 30 Hz, then `mhal` uses its own numbers: 3300 x 1500 at
+148.5 MHz, as the settings that come with the modules of 2022/2023.
 
 ### Different from SigmaStar's newer code on purpose
 
