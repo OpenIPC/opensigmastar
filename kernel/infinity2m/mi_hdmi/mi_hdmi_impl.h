@@ -4,6 +4,9 @@
 #include "mi_hdmi_datatype.h"
 #include "hdmi_ioctl.h"
 
+MI_BOOL MI_HDMI_TryLock(void);
+void MI_HDMI_Unlock(void);
+
 MI_BOOL MI_HDMI_SupportTimimg(MI_HDMI_TimingType_e eTimingType);
 
 MI_S32 MI_HDMI_IMPL_Init(void);

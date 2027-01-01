@@ -16,6 +16,16 @@
 
 static DEFINE_MUTEX(mutex);
 
+MI_BOOL MI_HDMI_TryLock(void)
+{
+    return mutex_trylock(&mutex);
+}
+
+void MI_HDMI_Unlock(void)
+{
+    mutex_unlock(&mutex);
+}
+
 static MI_S32 MI_HDMI_IOCTL_Init(MI_DEVICE_Context_t *env, void *ptr)
 {
     AUTO_LOCK(env, mutex);
@@ -175,13 +185,17 @@ static void mi_hdmi_insmod(const char *name)
 
 static void mi_hdmi_process_init(MI_COMMON_Client_t *client)
 {
+    mutex_lock(&mutex);
     MI_HDMI_IMPL_Init();
+    mutex_unlock(&mutex);
     MI_COMMON_Print("client [%d] connected, module:%s\n", client->pid, client->pstDevice->name);
 }
 
 static void mi_hdmi_process_exit(MI_COMMON_Client_t *client)
 {
+    mutex_lock(&mutex);
     MI_HDMI_IMPL_DeInit();
+    mutex_unlock(&mutex);
     MI_COMMON_Print("client [%d] disconnected, module:%s\n", client->pid, client->pstDevice->name);
 }
 

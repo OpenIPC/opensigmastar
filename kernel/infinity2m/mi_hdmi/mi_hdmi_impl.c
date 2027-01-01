@@ -19,6 +19,7 @@
 
 #define MI_HDMI_VERSION 0x210
 #define MI_HDMI_EDID_BLOCK_SIZE 128
+#define MI_HDMI_EDID_EXT_COUNT 126
 
 /* values that no MhalHdmitx enum has: the driver takes its default for them */
 #define MI_HDMI_WRONG_COLOR 0x1e1
@@ -478,6 +479,35 @@ static MI_S32 _mi_Hdmi_GetEdid(MI_HDMI_Dev_t *pstDev, MI_U8 u8BlockId, MI_U8 *pu
     return s32Ret;
 }
 
+/* The colour for the monitor: RGB always works, and DVI has nothing else. */
+static void _MI_HDMI_ChkColorFormatForSpecTiming(MI_HDMI_Dev_t *pstDev)
+{
+    MI_HDMI_VideoAttr_t *pstVideo = &pstDev->stAttr.stVideoAttr;
+    MhalHdmitxSinkInfoConfig_t stSinkInfo;
+    MhalHdmitxColorType_e eSinkColor;
+
+    pstDev->eInColor = E_MI_HDMI_COLOR_TYPE_RGB444;
+    if (pstVideo->eOutputMode == E_MI_HDMI_OUTPUT_MODE_DVI || pstVideo->eOutputMode == E_MI_HDMI_OUTPUT_MODE_DVI_HDCP)
+    {
+        pstVideo->eColorType = E_MI_HDMI_COLOR_TYPE_RGB444;
+        return;
+    }
+    stSinkInfo.enType = E_MHAL_HDMITX_SINK_INFO_COLOR_FORMAT;
+    stSinkInfo.stInfoUnit.stColoFmt.enTiming = Get_MHAL_Timing(pstVideo->eTimingType);
+    if (MhalHdmitxGetSinkInfo(pstDev->pHalCtx, &stSinkInfo) != E_MHAL_HDMITX_RET_SUCCESS)
+    {
+        DBG_ERR(1204, "Failed To Check Color Format\n");
+        return;
+    }
+    eSinkColor = stSinkInfo.stInfoUnit.stColoFmt.enColor;
+    if (eSinkColor & (E_MHAL_HDMITX_COLOR_YUV444 | E_MHAL_HDMITX_COLOR_YUV422))
+        pstVideo->eColorType = E_MI_HDMI_COLOR_TYPE_YCBCR444;
+    else if (eSinkColor & E_MHAL_HDMITX_COLOR_YUV420)
+        pstVideo->eColorType = E_MI_HDMI_COLOR_TYPE_YCBCR420;
+    else
+        pstVideo->eColorType = E_MI_HDMI_COLOR_TYPE_RGB444;
+}
+
 MI_BOOL MI_HDMI_SupportTimimg(MI_HDMI_TimingType_e eTimingType)
 {
     switch (eTimingType)
@@ -515,11 +545,10 @@ static MI_S32 _MI_HDMI_IMPL_GetCapability(MI_SYS_DEBUG_HANDLE_t stHandle, MI_U32
 
     stHandle.OnPrintOut(stHandle, "\n--------------------------------------- HDMI%d Dev Info -------------------------------------\n", u32DevId);
     stHandle.OnPrintOut(stHandle, "Hdmi Module swVerion = 0x%x\n\n", _gstHdmiModule.u32Version);
-    MI_HDMI_IMPL_SetAttr(u32DevId, &pstDev->stAttr);
     stHandle.OnPrintOut(stHandle, "%8s %13s %10s %10s %12s %9s\n", "InitFlag", "bHdmiTxRuning", "PowerOnOff", "bSignalOnOff", "IsbAvMute", "bAvOnOff");
     stHandle.OnPrintOut(stHandle, "%8s %13s %10s %10s %12s %9s\n\n", _gstHdmiModule.bInited ? "Init" : "UnInit",
                         pstDev->bOpened ? "Open" : "Close", pstDev->bPowerOn ? "On" : "Off", pstDev->bSignalOn ? "On" : "Off",
-                        pstDev->bAvMute ? "Mute" : "UnMute", pstDev->bAvMute ? "On" : "Off");
+                        pstDev->bAvMute ? "Mute" : "UnMute", pstDev->bAvOn ? "On" : "Off");
     stHandle.OnPrintOut(stHandle, "%11s %12s %10s %7s %8s %14s\n", "EnableVideo", "TimingType", "OutputMode", "InColor", "OutColor", "DeepColorMode");
     stHandle.OnPrintOut(stHandle, "%11s %12s %10s %7s %8s %14s\n\n", pstVideo->bEnableVideo ? "Enable" : "Disable",
                         _MI_HDMI_TimingName(pstVideo->eTimingType), _MI_HDMI_OutputModeName(pstVideo->eOutputMode),
@@ -535,29 +564,31 @@ static MI_S32 _MI_HDMI_IMPL_GetCapability(MI_SYS_DEBUG_HANDLE_t stHandle, MI_U32
     return MI_SUCCESS;
 }
 
-static MI_S32 _MI_HDMI_IMPL_OnDumpDevAttr(MI_SYS_DEBUG_HANDLE_t stHandle, MI_U32 u32DevId, void *pUsrData)
-{
-    _MI_HDMI_IMPL_GetCapability(stHandle, u32DevId, 0, NULL, pUsrData);
-    return MI_SUCCESS;
-}
-
 static MI_S32 _MI_HDMI_IMPL_CmdSetHdmiMode(MI_SYS_DEBUG_HANDLE_t stHandle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     MI_HDMI_Dev_t *pstDev = &_gstHdmiModule.astDev[0];
+    MI_HDMI_OutputMode_e eOutputMode;
 
     CHECK_DEVID(761, u32DevId);
     if (argc < 2)
         return E_MI_ERR_FAILED;
+    if (strcmp(argv[1], "hdmi") == 0)
+        eOutputMode = E_MI_HDMI_OUTPUT_MODE_HDMI;
+    else if (strcmp(argv[1], "dvi") == 0)
+        eOutputMode = E_MI_HDMI_OUTPUT_MODE_DVI;
+    else
+        return E_MI_ERR_FAILED;
+    if (!pstDev->bPowerOn)
+    {
+        DBG_WRN(765, "Module is NOT Started!\n");
+        return MI_ERR_HDMI_NOT_INIT;
+    }
     _mi_Hdmi_SetAvMute(pstDev, TRUE);
     _mi_Hdmi_SetSignalOnOff(pstDev, FALSE);
     _mi_Hdmi_SetAvOnOff(pstDev, FALSE);
     _mi_Hdmi_SetAttrBegin(pstDev);
-    if (strcmp(argv[1], "hdmi") == 0)
-        pstDev->stAttr.stVideoAttr.eOutputMode = E_MI_HDMI_OUTPUT_MODE_HDMI;
-    else if (strcmp(argv[1], "dvi") == 0)
-        pstDev->stAttr.stVideoAttr.eOutputMode = E_MI_HDMI_OUTPUT_MODE_DVI;
-    else
-        DBG_ERR(779, "No Such Mode[%s]\n", argv[1]);
+    pstDev->stAttr.stVideoAttr.eOutputMode = eOutputMode;
+    _MI_HDMI_ChkColorFormatForSpecTiming(pstDev);
     _mi_Hdmi_SetAttr(pstDev);
     _mi_Hdmi_SetAttrEnd(pstDev);
     _mi_Hdmi_SetSignalOnOff(pstDev, TRUE);
@@ -578,6 +609,8 @@ static MI_S32 _MI_HDMI_IMPL_CmdGetEdid(MI_SYS_DEBUG_HANDLE_t stHandle, MI_U32 u3
     if (argc < 2)
         return E_MI_ERR_FAILED;
     u16BlockId = simple_strtoul(argv[1], NULL, 10);
+    if (u16BlockId > 1)
+        return E_MI_ERR_FAILED;
     s32Ret = _mi_Hdmi_GetEdid(&_gstHdmiModule.astDev[0], u16BlockId, au8Edid);
     if (s32Ret != MI_SUCCESS)
     {
@@ -739,7 +772,7 @@ static MI_S32 _MI_HDMI_IMPL_CmdSetInfoFrame(MI_SYS_DEBUG_HANDLE_t stHandle, MI_U
         u16Value = simple_strtoul(argv[4], NULL, 10);
         if (strcmp(argv[2], "au8VendorName") == 0)
         {
-            if (u16Offset < 1 || u16Offset > 7)
+            if (u16Offset < 1 || u16Offset > 8)
                 return E_MI_ERR_FAILED;
             pstSpd->au8VendorName[u16Offset - 1] = u16Value;
         }
@@ -747,11 +780,16 @@ static MI_S32 _MI_HDMI_IMPL_CmdSetInfoFrame(MI_SYS_DEBUG_HANDLE_t stHandle, MI_U
         {
             if (u16Offset < 1 || u16Offset > 16)
                 return E_MI_ERR_FAILED;
+            pstSpd->au8ProductDescription[u16Offset - 1] = u16Value;
         }
         else
         {
             return E_MI_ERR_FAILED;
         }
+    }
+    else
+    {
+        return E_MI_ERR_FAILED;
     }
     MI_HDMI_IMPL_SetInfoFrame(E_MI_HDMI_ID_0, &stInfoFrame);
     return MI_SUCCESS;
@@ -798,6 +836,59 @@ static MI_S32 _MI_HDMI_IMPL_CmdChangeTiming(MI_SYS_DEBUG_HANDLE_t stHandle, MI_U
     return MI_SUCCESS;
 }
 
+static const struct
+{
+    const char *pszName;
+    MI_U8 u8MaxPara;
+    MI_S32 (*fpExecCmd)(MI_SYS_DEBUG_HANDLE_t, MI_U32, MI_U8, MI_U8 **, void *);
+} _astCmd[] = {
+    {"getCap", 0, _MI_HDMI_IMPL_GetCapability},
+    {"getEdid", 1, _MI_HDMI_IMPL_CmdGetEdid},
+    {"setHdmiMode", 1, _MI_HDMI_IMPL_CmdSetHdmiMode},
+    {"setSignal", 1, _MI_HDMI_IMPL_CmdSetSignal},
+    {"setMute", 1, _MI_HDMI_IMPL_CmdSetAvMute},
+    {"getInfoFrame", 1, _MI_HDMI_IMPL_CmdGetInfoFrame},
+    {"setInfoFrame", 4, _MI_HDMI_IMPL_CmdSetInfoFrame},
+    {"Timing", 2, _MI_HDMI_IMPL_CmdChangeTiming},
+};
+
+/*
+ * DeInit removes the /proc file with the lock held and waits for its readers,
+ * so these must not wait for the lock.
+ */
+static MI_BOOL _MI_HDMI_ProcLock(MI_SYS_DEBUG_HANDLE_t stHandle)
+{
+    if (MI_HDMI_TryLock())
+        return TRUE;
+    stHandle.OnPrintOut(stHandle, "mi_hdmi is busy, try again\n");
+    return FALSE;
+}
+
+static MI_S32 _MI_HDMI_IMPL_Cmd(MI_SYS_DEBUG_HANDLE_t stHandle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    MI_S32 s32Ret = E_MI_ERR_FAILED;
+    MI_U32 i;
+
+    if (!_MI_HDMI_ProcLock(stHandle))
+        return MI_SUCCESS;
+    for (i = 0; i < ARRAY_SIZE(_astCmd); i++)
+    {
+        if (strcmp(argv[0], _astCmd[i].pszName) == 0)
+            s32Ret = _astCmd[i].fpExecCmd(stHandle, u32DevId, argc, argv, pUsrData);
+    }
+    MI_HDMI_Unlock();
+    return s32Ret;
+}
+
+static MI_S32 _MI_HDMI_IMPL_OnDumpDevAttr(MI_SYS_DEBUG_HANDLE_t stHandle, MI_U32 u32DevId, void *pUsrData)
+{
+    if (!_MI_HDMI_ProcLock(stHandle))
+        return MI_SUCCESS;
+    _MI_HDMI_IMPL_GetCapability(stHandle, u32DevId, 0, NULL, pUsrData);
+    MI_HDMI_Unlock();
+    return MI_SUCCESS;
+}
+
 static MI_S32 mi_hdmi_OnHelp(MI_SYS_DEBUG_HANDLE_t stHandle, MI_U32 u32DevId, void *pUsrData)
 {
     stHandle.OnPrintOut(stHandle, "GetCap: \n");
@@ -813,7 +904,7 @@ static MI_S32 mi_hdmi_OnHelp(MI_SYS_DEBUG_HANDLE_t stHandle, MI_U32 u32DevId, vo
     stHandle.OnPrintOut(stHandle, "GetInfoFrame: \n");
     stHandle.OnPrintOut(stHandle, "    echo getInfoFrame avi/audio/spd > /proc/mi_modules/mi_hdmi/mi_hdmi%d\n", u32DevId);
     stHandle.OnPrintOut(stHandle, "SetInfoFrame: \n");
-    stHandle.OnPrintOut(stHandle, "    echo setInfoFrame avi/audio/spd (offset) value > /proc/mi_modules/mi_hdmi/mi_hdmi%d\n", u32DevId);
+    stHandle.OnPrintOut(stHandle, "    echo setInfoFrame avi/audio/spd name (offset) value > /proc/mi_modules/mi_hdmi/mi_hdmi%d\n", u32DevId);
     stHandle.OnPrintOut(stHandle, "Timing: \n");
     stHandle.OnPrintOut(stHandle, "    echo Timing list/(change timmingId) > /proc/mi_modules/mi_hdmi/mi_hdmi%d\n", u32DevId);
     return MI_SUCCESS;
@@ -824,6 +915,7 @@ static MI_S32 _mi_Moduledev_RegisterDev(MI_HDMI_Dev_t *pstDev)
     mi_sys_ModuleDevInfo_t stModInfo;
     mi_sys_ModuleDevProcfsOps_t stProcfsOps;
     MI_SYS_DRV_HANDLE hDev;
+    MI_U32 i;
 
     memset(&stModInfo, 0, sizeof(mi_sys_ModuleDevInfo_t));
     stModInfo.eModuleId = E_MI_MODULE_ID_HDMI;
@@ -835,82 +927,11 @@ static MI_S32 _mi_Moduledev_RegisterDev(MI_HDMI_Dev_t *pstDev)
     hDev = mi_sys_RegisterDev(&stModInfo, NULL, &stProcfsOps, MI_COMMON_RealGetSelfDir(MI_DEVICE_GetSelfDir()));
     if (!hDev)
         return MI_ERR_HDMI_DRV_FAILED;
-    mi_sys_RegistCommand("getCap", 0, _MI_HDMI_IMPL_GetCapability, hDev);
-    mi_sys_RegistCommand("getEdid", 1, _MI_HDMI_IMPL_CmdGetEdid, hDev);
-    mi_sys_RegistCommand("setHdmiMode", 1, _MI_HDMI_IMPL_CmdSetHdmiMode, hDev);
-    mi_sys_RegistCommand("setSignal", 1, _MI_HDMI_IMPL_CmdSetSignal, hDev);
-    mi_sys_RegistCommand("setMute", 1, _MI_HDMI_IMPL_CmdSetAvMute, hDev);
-    mi_sys_RegistCommand("getInfoFrame", 1, _MI_HDMI_IMPL_CmdGetInfoFrame, hDev);
-    mi_sys_RegistCommand("setInfoFrame", 3, _MI_HDMI_IMPL_CmdSetInfoFrame, hDev);
-    mi_sys_RegistCommand("Timing", 2, _MI_HDMI_IMPL_CmdChangeTiming, hDev);
+    for (i = 0; i < ARRAY_SIZE(_astCmd); i++)
+        mi_sys_RegistCommand((MI_U8 *)_astCmd[i].pszName, _astCmd[i].u8MaxPara, _MI_HDMI_IMPL_Cmd, hDev);
     pstDev->hDevSysHandle = hDev;
     DBG_INFO(1146, "DevHdl = %p\n", pstDev->hDevSysHandle);
     return MI_SUCCESS;
-}
-
-static MI_BOOL _MI_HDMI_IsReceiverSupportYPbPr(MI_HDMI_Dev_t *pstDev)
-{
-    MI_U8 au8Edid[MI_HDMI_EDID_BLOCK_SIZE];
-    MI_S32 s32Ret = _mi_Hdmi_GetEdid(pstDev, 0, au8Edid);
-
-    if (s32Ret != MI_SUCCESS)
-    {
-        DBG_ERR(1176, "Failed To Get Edid(0) [0x%x]\n", s32Ret);
-        return FALSE;
-    }
-    if (au8Edid[3] & 0x30)
-    {
-        DBG_INFO(1187, "Rx Support YUV444 or YUV422 \n");
-        return TRUE;
-    }
-    return FALSE;
-}
-
-static void _MI_HDMI_ChkColorFormatForSpecTiming(MI_HDMI_Dev_t *pstDev)
-{
-    MI_HDMI_TimingType_e eTimingType = pstDev->stAttr.stVideoAttr.eTimingType;
-    MI_HDMI_ColorType_e eColorType;
-    MhalHdmitxSinkInfoConfig_t stSinkInfo;
-
-    stSinkInfo.enType = E_MHAL_HDMITX_SINK_INFO_COLOR_FORMAT;
-    stSinkInfo.stInfoUnit.stColoFmt.enTiming = Get_MHAL_Timing(eTimingType);
-    if (MhalHdmitxGetSinkInfo(pstDev->pHalCtx, &stSinkInfo) != E_MHAL_HDMITX_RET_SUCCESS)
-        goto FAIL;
-    if (stSinkInfo.stInfoUnit.stColoFmt.enColor & E_MHAL_HDMITX_COLOR_YUV444)
-        eColorType = E_MI_HDMI_COLOR_TYPE_YCBCR444;
-    else if (stSinkInfo.stInfoUnit.stColoFmt.enColor & E_MHAL_HDMITX_COLOR_YUV422)
-        eColorType = E_MI_HDMI_COLOR_TYPE_YCBCR422;
-    else if (stSinkInfo.stInfoUnit.stColoFmt.enColor & E_MHAL_HDMITX_COLOR_YUV420)
-        eColorType = E_MI_HDMI_COLOR_TYPE_YCBCR420;
-    else if (stSinkInfo.stInfoUnit.stColoFmt.enColor & E_MHAL_HDMITX_COLOR_RGB444)
-        eColorType = E_MI_HDMI_COLOR_TYPE_RGB444;
-    else
-        goto FAIL;
-
-    switch (eTimingType)
-    {
-        case E_MI_HDMI_TIMING_4K2K_30P:
-        case E_MI_HDMI_TIMING_4K2K_50P:
-        case E_MI_HDMI_TIMING_4K2K_60P:
-            if (eColorType != E_MI_HDMI_COLOR_TYPE_YCBCR420)
-                eColorType = E_MI_HDMI_COLOR_TYPE_YCBCR444;
-            break;
-        case E_MI_HDMI_TIMING_MAX:
-            DBG_ERR(1210, "Unsupport TimingType\n");
-            return;
-        default:
-            if (_MI_HDMI_IsReceiverSupportYPbPr(pstDev) == TRUE)
-                eColorType = E_MI_HDMI_COLOR_TYPE_YCBCR444;
-            else
-                eColorType = E_MI_HDMI_COLOR_TYPE_RGB444;
-            break;
-    }
-    pstDev->stAttr.stVideoAttr.eColorType = eColorType;
-    pstDev->eInColor = E_MI_HDMI_COLOR_TYPE_RGB444;
-    return;
-
-FAIL:
-    DBG_ERR(1204, "Failed To Check Color Format\n");
 }
 
 MI_S32 MI_HDMI_IMPL_Init(void)
@@ -951,7 +972,14 @@ MI_S32 MI_HDMI_IMPL_Init(void)
         DBG_ERR(1331, "Failed To Register Device, DevId[%d], Ret[0x%x].\n", 0, s32Ret);
         return s32Ret;
     }
-    MhalHdmitxCreateInstance(&pstDev->pHalCtx, 0);
+    s32Ret = MhalHdmitxCreateInstance(&pstDev->pHalCtx, 0);
+    if (s32Ret != MI_SUCCESS)
+    {
+        DBG_ERR(1337, "Failed To Create Instance, DevId[%d], Ret[0x%x].\n", 0, s32Ret);
+        mi_sys_UnRegisterDev(pstDev->hDevSysHandle);
+        memset(pstDev, 0, sizeof(MI_HDMI_Dev_t));
+        return MI_ERR_HDMI_DRV_FAILED;
+    }
     MhalHdmitxSetDebugLevel(pstDev->pHalCtx, 3);
     _gstHdmiModule.bInited = TRUE;
     return s32Ret;
@@ -1046,6 +1074,11 @@ MI_S32 MI_HDMI_IMPL_SetAttr(MI_HDMI_DeviceId_e eHdmi, MI_HDMI_Attr_t *pstAttr)
         DBG_INFO(1461, "Dev[%d] is PowerOn , StopFirst!\n", eHdmi);
     CHECK_PTR(1464, pstAttr);
 
+    if (pstAttr->stVideoAttr.bEnableVideo == TRUE && Get_MHAL_Timing(pstAttr->stVideoAttr.eTimingType) == E_MHAL_HDMITX_RES_MAX)
+    {
+        DBG_ERR(1470, "Unsupport TimingType %d\n", pstAttr->stVideoAttr.eTimingType);
+        return MI_ERR_HDMI_UNSUPPORT_TIMING;
+    }
     pstDev->stAttr.stVideoAttr.bEnableVideo = pstAttr->stVideoAttr.bEnableVideo;
     if (pstDev->stAttr.stVideoAttr.bEnableVideo == TRUE)
     {
@@ -1053,9 +1086,14 @@ MI_S32 MI_HDMI_IMPL_SetAttr(MI_HDMI_DeviceId_e eHdmi, MI_HDMI_Attr_t *pstAttr)
             pstDev->stAttr.stVideoAttr.eDeepColorMode = pstAttr->stVideoAttr.eDeepColorMode;
         if (pstAttr->stVideoAttr.eOutputMode < E_MI_HDMI_OUTPUT_MODE_MAX)
         {
+            /* as the monitor wants it; without an EDID, as the caller does */
+            pstDev->stAttr.stVideoAttr.eOutputMode = pstAttr->stVideoAttr.eOutputMode;
             stSinkInfo.enType = E_MHAL_HDMITX_SINK_INFO_HDMI_SUPPORT;
-            if (MhalHdmitxGetSinkInfo(pstDev->pHalCtx, &stSinkInfo) == E_MHAL_HDMITX_RET_SUCCESS
-                && stSinkInfo.stInfoUnit.stSupportedHdmi.bSupported)
+            if (MhalHdmitxGetSinkInfo(pstDev->pHalCtx, &stSinkInfo) != E_MHAL_HDMITX_RET_SUCCESS)
+            {
+                DBG_WRN(1481, "No EDID, output mode %s\n", _MI_HDMI_OutputModeName(pstAttr->stVideoAttr.eOutputMode));
+            }
+            else if (stSinkInfo.stInfoUnit.stSupportedHdmi.bSupported)
             {
                 if (pstAttr->stVideoAttr.eOutputMode == E_MI_HDMI_OUTPUT_MODE_DVI)
                     pstDev->stAttr.stVideoAttr.eOutputMode = E_MI_HDMI_OUTPUT_MODE_HDMI;
@@ -1070,15 +1108,9 @@ MI_S32 MI_HDMI_IMPL_SetAttr(MI_HDMI_DeviceId_e eHdmi, MI_HDMI_Attr_t *pstAttr)
                     pstDev->stAttr.stVideoAttr.eOutputMode = E_MI_HDMI_OUTPUT_MODE_DVI_HDCP;
             }
         }
-        if (pstAttr->stVideoAttr.eTimingType < E_MI_HDMI_TIMING_MAX)
-            pstDev->stAttr.stVideoAttr.eTimingType = pstAttr->stVideoAttr.eTimingType;
+        pstDev->stAttr.stVideoAttr.eTimingType = pstAttr->stVideoAttr.eTimingType;
         if (pstAttr->stVideoAttr.eColorType < E_MI_HDMI_COLOR_TYPE_MAX)
-        {
-            if (pstDev->stAttr.stVideoAttr.eOutputMode == E_MI_HDMI_OUTPUT_MODE_DVI
-                || pstDev->stAttr.stVideoAttr.eOutputMode == E_MI_HDMI_OUTPUT_MODE_DVI_HDCP)
-                pstDev->stAttr.stVideoAttr.eColorType = E_MI_HDMI_COLOR_TYPE_RGB444;
             pstDev->stAttr.stVideoAttr.eColorType = pstAttr->stVideoAttr.eColorType;
-        }
         pstDev->stAttr.stEnInfoFrame = pstAttr->stEnInfoFrame;
     }
     pstDev->stAttr.stAudioAttr.bEnableAudio = pstAttr->stAudioAttr.bEnableAudio;
@@ -1204,19 +1236,23 @@ MI_S32 MI_HDMI_IMPL_ForceGetEdid(MI_HDMI_DeviceId_e eHdmi, MI_HDMI_Edid_t *pstEd
 
     CHECK_INIT(1680);
     CHECK_DEVID(1681, eHdmi);
+    memset(pstEdidData, 0, sizeof(MI_HDMI_Edid_t));
     s32Ret = _mi_Hdmi_GetEdid(pstDev, 0, &pstEdidData->au8Edid[0]);
     if (s32Ret != MI_SUCCESS)
     {
         DBG_ERR(1685, "Failed To Get Edid(0) (0x%x)!\n", s32Ret);
         return MI_ERR_HDMI_DRV_FAILED;
     }
+    pstEdidData->bEdidValid = TRUE;
+    pstEdidData->u32Edidlength = MI_HDMI_EDID_BLOCK_SIZE;
+    if (!pstEdidData->au8Edid[MI_HDMI_EDID_EXT_COUNT])
+        return s32Ret;
     s32Ret = _mi_Hdmi_GetEdid(pstDev, 1, &pstEdidData->au8Edid[MI_HDMI_EDID_BLOCK_SIZE]);
     if (s32Ret != MI_SUCCESS)
     {
         DBG_ERR(1691, "Failed To Get Edid(1) (0x%x)!\n", s32Ret);
         return MI_ERR_HDMI_DRV_FAILED;
     }
-    pstEdidData->bEdidValid = TRUE;
     pstEdidData->u32Edidlength = 2 * MI_HDMI_EDID_BLOCK_SIZE;
     return s32Ret;
 }
@@ -1297,6 +1333,8 @@ MI_S32 MI_HDMI_IMPL_GetInfoFrame(MI_HDMI_DeviceId_e eHdmi, MI_HDMI_InfoFrameType
     CHECK_INIT(1793);
     CHECK_DEVID(1794, eHdmi);
     CHECK_PTR(1795, pstInfoFrame);
+    memset(pstInfoFrame, 0, sizeof(MI_HDMI_InfoFrame_t));
+    pstInfoFrame->eInfoFrameType = eInfoFrameType;
     switch (eInfoFrameType)
     {
         case E_MI_HDMI_INFOFRAME_TYPE_AVI:
