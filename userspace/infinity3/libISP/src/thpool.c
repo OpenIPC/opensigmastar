@@ -15,18 +15,20 @@ struct thpool {
 
 static void *thread_do(thpool_t *p)
 {
+	bool running;
 	job_t j;
 
-	while (p->running) {
-		if (jobqueue_pop(p->queue, &j)) {
-			j.function(j.args);
-		} else {
-			if (!p->running)
-				break;
-			pthread_mutex_lock(&p->update_mutex);
+	for (;;) {
+		/* Looked at under the mutex: a job or the end may come just before the wait. */
+		pthread_mutex_lock(&p->update_mutex);
+		while (p->running && jobqueue_is_empty(p->queue))
 			pthread_cond_wait(&p->update_cv, &p->update_mutex);
-			pthread_mutex_unlock(&p->update_mutex);
-		}
+		running = p->running;
+		pthread_mutex_unlock(&p->update_mutex);
+		if (!running)
+			break;
+		if (jobqueue_pop(p->queue, &j))
+			j.function(j.args);
 	}
 	pthread_exit(NULL);
 }
@@ -58,7 +60,6 @@ thpool_t *thpool_init(unsigned int num_threads, int policy, int priority, char *
 			param.sched_priority = priority;
 			pthread_setschedparam(p->threads[i], policy, &param);
 		}
-		pthread_detach(p->threads[i]);
 	}
 	return p;
 }
@@ -92,10 +93,15 @@ unsigned int thpool_jobqueue_size(const thpool_t *p)
 
 void thpool_destroy(thpool_t *p)
 {
-	p->running = FALSE;
+	unsigned int i;
+
 	pthread_mutex_lock(&p->update_mutex);
+	p->running = FALSE;
 	pthread_cond_broadcast(&p->update_cv);
 	pthread_mutex_unlock(&p->update_mutex);
+	/* The threads use the pool until their end. */
+	for (i = 0; i < p->num_threads; i++)
+		pthread_join(p->threads[i], NULL);
 	free(p->threads);
 	jobqueue_destroy(p->queue);
 	pthread_mutex_destroy(&p->update_mutex);

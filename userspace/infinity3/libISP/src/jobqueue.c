@@ -52,7 +52,13 @@ bool jobqueue_push(jobqueue_t *q, job_t j)
 
 bool jobqueue_is_empty(const jobqueue_t *q)
 {
-	return q->head == NULL;
+	pthread_mutex_t *lock = (pthread_mutex_t *)&q->lock;
+	bool empty;
+
+	pthread_mutex_lock(lock);
+	empty = q->head == NULL;
+	pthread_mutex_unlock(lock);
+	return empty;
 }
 
 job_t *jobqueue_top(jobqueue_t *q)
