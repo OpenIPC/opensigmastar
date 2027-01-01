@@ -224,6 +224,12 @@ extern struct proc_dir_entry *MI_COMMON_RealGetSelfDir(struct proc_dir_entry *pr
     ((e) == E_MI_SYS_PIXEL_FRAME_YC420_MSTTILE3_H265) ? E_MHAL_PIXEL_FRAME_YC420_MSTTILE3_H265 : \
     E_MHAL_PIXEL_FRAME_YUV422_YUYV
 
+#define DISP_SYNCMODE_NAME(e) \
+    ((e) == E_MI_DISP_SYNC_MODE_INVALID) ? "Invalid" : \
+    ((e) == E_MI_DISP_SYNC_MODE_CHECK_PTS) ? "CheckPts" : \
+    ((e) == E_MI_DISP_SYNC_MODE_FREE_RUN) ? "FreeRun" : \
+    "UNKNOWN"
+
 #define DISP_CONV_ROTATE(e) \
     ((e) == E_MI_DISP_ROTATE_NONE) ? E_MHAL_DISP_ROTATE_NONE : \
     ((e) == E_MI_DISP_ROTATE_90) ? E_MHAL_DISP_ROTATE_90 : \
@@ -1253,6 +1259,40 @@ static void _MI_DISP_TransInputInfoToHal(MI_DISP_DevRes_t *pstDevRes, MI_DISP_La
     pstHalAttr->stDispWin.u16Height = stWin.u16Height;
 }
 
+static void _MI_DISP_ResetPts(MI_DISP_PortRes_t *pstPortRes, MI_U64 u64Time, MI_U64 u64Pts)
+{
+    pstPortRes->bFramePtsBefore = u64Time > u64Pts;
+    pstPortRes->u64FiredDiff = pstPortRes->bFramePtsBefore ? u64Time - u64Pts : u64Pts - u64Time;
+    DISP_TRACE(1074, "expect %llu, frame pts %llu, diff %llu, before %d\n", u64Time, u64Pts, pstPortRes->u64FiredDiff, pstPortRes->bFramePtsBefore);
+}
+
+/* Is the picture late for the next vsync? The distance between clock and time
+ * stamps is taken from the first picture and again after every jump. */
+static MI_BOOL _MI_DISP_IsFrameLate(MI_DISP_DevRes_t *pstDevRes, MI_DISP_LayerRes_t *pstLayerRes, MI_DISP_PortRes_t *pstPortRes, MI_U64 u64Pts)
+{
+    MI_U64 u64Next = pstDevRes->u64CurrentIntTimeStamp + pstDevRes->u32VsyncInterval;
+    MI_S64 s64Tolerance = (MI_S64)pstLayerRes->u32Toleration * 1000;
+    MI_S64 s64Ahead = 0;
+
+    if (pstPortRes->u64LastFiredTimeStamp == 0)
+    {
+        return FALSE;
+    }
+    if (s64Tolerance == 0)
+    {
+        s64Tolerance = pstDevRes->u32VsyncInterval / 2;
+    }
+    s64Ahead = u64Pts - (pstPortRes->bFramePtsBefore ? u64Next - pstPortRes->u64FiredDiff : u64Next + pstPortRes->u64FiredDiff);
+    DISP_TRACE(1109, "frame pts %llu is %lld us ahead, tolerance %lld\n", u64Pts, s64Ahead, s64Tolerance);
+    if (s64Ahead > s64Tolerance || s64Ahead < -s64Tolerance)
+    {
+        _MI_DISP_ResetPts(pstPortRes, u64Next, u64Pts);
+        pstPortRes->u64PtsResetCnt++;
+        return s64Ahead < 0;
+    }
+    return s64Ahead * 4 < -(MI_S64)pstDevRes->u32VsyncInterval;
+}
+
 static void _MI_DISP_CountRetry(MI_DISP_PortRes_t *pstPortRes)
 {
     pstPortRes->u32RetryTotal++;
@@ -1274,6 +1314,7 @@ static void _MI_DISP_FlipTask(MI_DISP_DevRes_t *pstDevRes, MI_DISP_LayerRes_t *p
     MHAL_DISP_VideoFrameData_t stHalFrameData;
     MHAL_DISP_InputPortAttr_t stHalInputPortAttr;
     MHAL_DISP_VidWinRect_t stHalVidWinRect;
+    CamOsTimespec_t stNow;
     MI_U16 u16Width = 0;
     MI_U16 u16Height = 0;
 
@@ -1306,6 +1347,12 @@ static void _MI_DISP_FlipTask(MI_DISP_DevRes_t *pstDevRes, MI_DISP_LayerRes_t *p
     pstPortRes->pstFiredTask = pstTask;
     pstPortRes->pstPendingTask = NULL;
     pstPortRes->bAttrChanged = FALSE;
+    CamOsGetTimeOfDay(&stNow);
+    pstPortRes->u64LastFiredTimeStamp = DISP_TIME_US(stNow);
+    if (pstPortRes->u64FiredDiff == 0)
+    {
+        _MI_DISP_ResetPts(pstPortRes, pstDevRes->u64CurrentIntTimeStamp, pstBufInfo->u64Pts);
+    }
     DISP_TRACE(1822, "FiredTask[%p,priv:%d] FrameData aPhyAddr[%llx,%llx,%llx] au32Stride[%d,%d,%d]\n", pstTask, pstDevRes->u32ISRNum,
                stHalFrameData.aPhyAddr[0], stHalFrameData.aPhyAddr[1], stHalFrameData.aPhyAddr[2],
                stHalFrameData.au32Stride[0], stHalFrameData.au32Stride[1], stHalFrameData.au32Stride[2]);
@@ -1384,6 +1431,10 @@ static mi_sys_TaskStatus_e _MI_DISP_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t *
         && DISP_SIDEBAND_TYPE(pstFrameBufInfo->u64SidebandMsg) == DISP_SIDEBAND_TYPE_ROTATE)
     {
         DBG_ERR(1428, "rotate case but SidebandMsg no ack\n");
+        goto EXIT;
+    }
+    if (pstPortRes->eSyncMode == E_MI_DISP_SYNC_MODE_CHECK_PTS && _MI_DISP_IsFrameLate(pstDevRes, pstLayerRes, pstPortRes, pstFrameBufInfo->u64Pts))
+    {
         goto EXIT;
     }
     if (pstPortRes->eCurrentStatus == E_MI_LAYER_INPUTPORT_STATUS_STEP)
@@ -1685,7 +1736,7 @@ static MI_S32 _MI_DISP_OnDumpInputPortAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 
                 handle.OnPrintOut(handle, "%10d\n", pstPortRes->stInputPortAttr.stDispWin.u16Height);
             }
         }
-        handle.OnPrintOut(handle, "%10s%15s%15s%15s%15s%15s%15s%15s\n", "PortId", "RecvBufCnt", "RecvBuf_W", "RecvBuf_H", "Content_W", "Content_H", "RecvBufStride", "PixFmt");
+        handle.OnPrintOut(handle, "%10s%15s%15s%15s%15s%15s%15s%15s%15s\n", "PortId", "RecvBufCnt", "RecvBuf_W", "RecvBuf_H", "Content_W", "Content_H", "RecvBufStride", "PixFmt", "syncmode");
         for (u8PortId = 0; u8PortId < MI_DISP_INPUTPORT_NUM; u8PortId++)
         {
             pstPortRes = DISP_GET_PORTRES(u8LayerId, u8PortId);
@@ -1698,7 +1749,8 @@ static MI_S32 _MI_DISP_OnDumpInputPortAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 
                 handle.OnPrintOut(handle, "%15d", pstPortRes->stDispCheckBuffInfo.u32ContentWidth);
                 handle.OnPrintOut(handle, "%15d", pstPortRes->stDispCheckBuffInfo.u32ContentHeight);
                 handle.OnPrintOut(handle, "%15d", pstPortRes->stDispCheckBuffInfo.u32RecvBufStride);
-                handle.OnPrintOut(handle, "%15s\n", DISP_PIXEL_NAME(pstPortRes->stDispCheckBuffInfo.ePixFormat));
+                handle.OnPrintOut(handle, "%15s", DISP_PIXEL_NAME(pstPortRes->stDispCheckBuffInfo.ePixFormat));
+                handle.OnPrintOut(handle, "%15s\n", DISP_SYNCMODE_NAME(pstPortRes->eSyncMode));
             }
         }
         handle.OnPrintOut(handle, "%10s%15s%15s%15s%15s%15s%15s%15s%15s%15s%15s\n", "PortId", "OnScreenTask", "FiredTask", "PendingTak", "LastDropTask", "DropTaskCnt", "StepTaskCnt", "bClearAllTask", "fps", "retry_tz", "retry_tz_all");
@@ -2332,6 +2384,29 @@ static MI_S32 _MI_DISP_DebugClearInputPort(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 
     return s32Ret;
 }
 
+static MI_S32 _MI_DISP_DebugSetInputPortSyncMode(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
+{
+    MI_S32 s32Ret = E_MI_ERR_FAILED;
+    MI_U32 u32LayerId = 0;
+    MI_U32 u32PortId = 0;
+    MI_DISP_PortRes_t *pstPortRes = NULL;
+
+    MI_SYS_BUG_ON(2450, handle.OnPrintOut == NULL);
+    if (argc < 4)
+    {
+        handle.OnPrintOut(handle, "Unsupport command count: %d.\n", argc);
+        return s32Ret;
+    }
+    u32LayerId = simple_strtoul(argv[1], NULL, 10);
+    u32PortId = simple_strtoul(argv[2], NULL, 10);
+    DISP_CHECK_LAYERID(2739, u32LayerId);
+    DISP_CHECK_PORTID(2740, u32PortId);
+    pstPortRes = DISP_GET_PORTRES(u32LayerId, u32PortId);
+    pstPortRes->eSyncMode = !strcmp(argv[3], "1") ? E_MI_DISP_SYNC_MODE_CHECK_PTS : E_MI_DISP_SYNC_MODE_FREE_RUN;
+    handle.OnPrintOut(handle, "layer[%d] port[%d] sync mode[%s]\n", u32LayerId, u32PortId, DISP_SYNCMODE_NAME(pstPortRes->eSyncMode));
+    return MI_SUCCESS;
+}
+
 static MI_S32 _MI_DISP_DebugTraceOnOff(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI_U8 argc, MI_U8 **argv, void *pUsrData)
 {
     MI_SYS_BUG_ON(2465, handle.OnPrintOut == NULL);
@@ -2363,6 +2438,7 @@ static MI_S32 _MI_DISP_OnHelp(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, voi
     handle.OnPrintOut(handle, "resumeport: echo resume [layerid] [portid] > /proc/mi_modules/mi_disp/mi_disp%d\n", u32DevId);
     handle.OnPrintOut(handle, "stepport: echo step [layerid] [portid] > /proc/mi_modules/mi_disp/mi_disp%d\n", u32DevId);
     handle.OnPrintOut(handle, "clearport: echo clear [layerid] [portid] > /proc/mi_modules/mi_disp/mi_disp%d\n", u32DevId);
+    handle.OnPrintOut(handle, "syncmode: echo syncmode [layerid] [portid] [0:free run/1:check pts] > /proc/mi_modules/mi_disp/mi_disp%d\n", u32DevId);
     handle.OnPrintOut(handle, "debug: echo debug [on/off] > /proc/mi_modules/mi_disp/mi_disp%d\n", u32DevId);
     return MI_SUCCESS;
 }
@@ -2482,6 +2558,7 @@ static MI_S32 _MI_DISP_CreateDevice(MI_U8 u8DevId)
     mi_sys_RegistCommand("resume", 2, _MI_DISP_DebugResumeInputPort, pstDevRes->hDevSysHandle);
     mi_sys_RegistCommand("step", 2, _MI_DISP_DebugStepInputPort, pstDevRes->hDevSysHandle);
     mi_sys_RegistCommand("clear", 2, _MI_DISP_DebugClearInputPort, pstDevRes->hDevSysHandle);
+    mi_sys_RegistCommand("syncmode", 3, _MI_DISP_DebugSetInputPortSyncMode, pstDevRes->hDevSysHandle);
     mi_sys_RegistCommand("debug", 1, _MI_DISP_DebugTraceOnOff, pstDevRes->hDevSysHandle);
     pstDevRes->u32MaxChnNum = stModInfo.u32DevChnNum;
     _MI_DISP_ConfigInit();
@@ -2861,7 +2938,11 @@ MI_S32 MI_DISP_IMPL_SetPubAttr(MI_DISP_DEV DispDev, const MI_DISP_PubAttr_t *pst
     {
         pstDevRes->u32VsyncInterval = u32VsyncInterval;
     }
-    memcpy(&pstDevRes->stSyncInfo, &pstPubAttr->stSyncInfo, sizeof(MI_DISP_SyncInfo_t));
+    /* A second output with a standard timing brings no sizes: keep the panel's. */
+    if (pstPubAttr->eIntfSync == E_MI_DISP_OUTPUT_USER || (pstPubAttr->stSyncInfo.u16Hact && pstPubAttr->stSyncInfo.u16Vact))
+    {
+        memcpy(&pstDevRes->stSyncInfo, &pstPubAttr->stSyncInfo, sizeof(MI_DISP_SyncInfo_t));
+    }
     pstDevRes->u32AccumInterruptCnt = 0;
     pstDevRes->u32AccumInterruptTimeStamp = 0;
     DBG_INFO(3009, "eDeviceTiming: %d.\n", pstDevRes->eDeviceTiming[pstPubAttr->eIntfType]);
@@ -3684,6 +3765,8 @@ MI_S32 MI_DISP_IMPL_DisableInputPort(MI_DISP_LAYER DispLayer, MI_DISP_INPUTPORT 
         pstPortRes->eStatus = E_MI_LAYER_INPUTPORT_STATUS_INVALID;
         pstPortRes->eCurrentStatus = E_MI_LAYER_INPUTPORT_STATUS_INVALID;
         pstPortRes->eSyncMode = E_MI_DISP_SYNC_MODE_INVALID;
+        pstPortRes->u64LastFiredTimeStamp = 0;
+        pstPortRes->u64FiredDiff = 0;
         pstPortRes->u8PortFps = 0;
         pstPortRes->u32StepTaskCnt = 0;
         pstPortRes->u32DropTaskCnt = 0;
@@ -3954,6 +4037,7 @@ MI_S32 MI_DISP_IMPL_SetInputPortSyncMode(MI_DISP_LAYER DispLayer, MI_DISP_INPUTP
         DBG_ERR(4240, "Input port Not enable!!!\n");
         goto EXIT;
     }
+    pstPortRes->eSyncMode = eMode;
     s32Ret = MI_SUCCESS;
     DBG_EXIT_OK(4245);
 
