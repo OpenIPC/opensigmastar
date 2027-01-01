@@ -17,6 +17,7 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
 //-------------------------------------------------------------------------------------------------
 //  Include Files
 //-------------------------------------------------------------------------------------------------
+#include <linux/mutex.h>
 #include "mhal_common.h"
 #include "drv_hdmitx_os.h"
 #include "hdmitx_debug.h"
@@ -67,6 +68,9 @@ typedef enum
 //-------------------------------------------------------------------------------------------------
 //  Variable
 //-------------------------------------------------------------------------------------------------
+extern DrvHdmitxCtxConfig_t gstHdmitxCtxTbl[HAL_HDMITX_CTX_INST_MAX];
+static u32 au32InstanceUsers[HAL_HDMITX_CTX_INST_MAX];
+static DEFINE_MUTEX(stInstanceLock);
 u32 _gu32HdmitxDbgLevel = 0;
 
 u8 _gu8AviCmrTbl[E_MHAL_HDMITX_RES_MAX] =
@@ -609,12 +613,17 @@ MhalHdmitxRet_e DrvHdmitxIfGetClk(void *pCtx, bool *pbEn, u32 *pu32ClkRate, u32 
 }
 
 
-MhalHdmitxRet_e DrvHdmitxIfCreateInstance(void **pCtx, u32 u32Id)
+/*
+ * One transmitter: whoever creates an instance with an id that exists shares
+ * it, and the last one to destroy it switches the transmitter off.
+ */
+static MhalHdmitxRet_e _DrvHdmitxIfCreateInstance(void **pCtx, u32 u32Id)
 {
     MhalHdmitxRet_e enRet = E_MHAL_HDMITX_RET_SUCCESS;
     DrvHdmitxCtxConfig_t *pstHdmitxCtxCfg = NULL;
     DrvHdmitxCtxAllocConfig_t stHdmitxCtxAllcCfg;
     HalHdmitxQueryConfig_t stQueryCfg;
+    u32 i;
 
     HDMITX_MSG(HDMITX_DBG_LEVEL_DRV_IF, "%s %d\n", __FUNCTION__, __LINE__);
 
@@ -622,6 +631,16 @@ MhalHdmitxRet_e DrvHdmitxIfCreateInstance(void **pCtx, u32 u32Id)
     HalHdmitxIfInit();
 
     stHdmitxCtxAllcCfg.s32CtxId = u32Id;
+
+    for(i=0; i<HAL_HDMITX_CTX_INST_MAX; i++)
+    {
+        if(gstHdmitxCtxTbl[i].bUsed && gstHdmitxCtxTbl[i].s32CtxId == (s32)u32Id)
+        {
+            au32InstanceUsers[i]++;
+            *pCtx = (void *)&gstHdmitxCtxTbl[i];
+            return E_MHAL_HDMITX_RET_SUCCESS;
+        }
+    }
 
     if(DrvHdmitxCtxAllocate(&stHdmitxCtxAllcCfg, &pstHdmitxCtxCfg))
     {
@@ -660,6 +679,16 @@ MhalHdmitxRet_e DrvHdmitxIfCreateInstance(void **pCtx, u32 u32Id)
             *pCtx  = NULL;
             HDMITX_ERR("%s %d: CreateInstance Fail\n", __FUNCTION__, __LINE__);
         }
+
+        if(enRet != E_MHAL_HDMITX_RET_SUCCESS)
+        {
+            *pCtx = NULL;
+            DrvHdmitxCtxFree(pstHdmitxCtxCfg);
+        }
+        else
+        {
+            au32InstanceUsers[pstHdmitxCtxCfg - gstHdmitxCtxTbl] = 1;
+        }
     }
     else
     {
@@ -670,6 +699,16 @@ MhalHdmitxRet_e DrvHdmitxIfCreateInstance(void **pCtx, u32 u32Id)
     return enRet;
 }
 
+
+MhalHdmitxRet_e DrvHdmitxIfCreateInstance(void **pCtx, u32 u32Id)
+{
+    MhalHdmitxRet_e enRet;
+
+    mutex_lock(&stInstanceLock);
+    enRet = _DrvHdmitxIfCreateInstance(pCtx, u32Id);
+    mutex_unlock(&stInstanceLock);
+    return enRet;
+}
 
 MhalHdmitxRet_e DrvHdmitxIfGetInstance(void **pCtx, u32 u32Id)
 {
@@ -694,7 +733,7 @@ MhalHdmitxRet_e DrvHdmitxIfGetInstance(void **pCtx, u32 u32Id)
     return enRet;
 }
 
-MhalHdmitxRet_e DrvHdmitxIfDestoryInstance(void *pCtx)
+static MhalHdmitxRet_e _DrvHdmitxIfDestoryInstance(void *pCtx)
 {
     MhalHdmitxRet_e enRet = E_MHAL_HDMITX_RET_SUCCESS;
     HalHdmitxQueryConfig_t stQueryCfg;
@@ -732,6 +771,24 @@ MhalHdmitxRet_e DrvHdmitxIfDestoryInstance(void *pCtx)
         enRet = E_MHAL_HDMITX_RET_ERR;
     }
 
+    return enRet;
+}
+
+MhalHdmitxRet_e DrvHdmitxIfDestoryInstance(void *pCtx)
+{
+    u32 *pu32Users = &au32InstanceUsers[(DrvHdmitxCtxConfig_t *)pCtx - gstHdmitxCtxTbl];
+    MhalHdmitxRet_e enRet = E_MHAL_HDMITX_RET_SUCCESS;
+
+    mutex_lock(&stInstanceLock);
+    if(*pu32Users > 1)
+    {
+        (*pu32Users)--;
+    }
+    else
+    {
+        enRet = _DrvHdmitxIfDestoryInstance(pCtx);
+    }
+    mutex_unlock(&stInstanceLock);
     return enRet;
 }
 
