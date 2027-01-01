@@ -1,0 +1,7 @@
+# open_mi_hdmi.ko
+obj-m += $(PREFIX)mi_hdmi.o
+I2M_HDMI_OBJS := $(addprefix infinity2m/mi_hdmi/,hdmi_ioctl.o mi_hdmi_impl.o mi_hdmi_layout_check.o)
+$(PREFIX)mi_hdmi-y := $(I2M_HDMI_OBJS)
+$(call per-object-cflags,$(I2M_HDMI_OBJS),-I$(src)/infinity2m/mi_hdmi -I$(src)/infinity2m/mi_disp \
+	-I$(src)/hdmitx/drv/mihdmitx/pub -I$(src)/../include/infinity2m -I$(SS)/include \
+	-I$(SS)/include/infinity2m -I$(SS)/cam_os_wrapper/pub)

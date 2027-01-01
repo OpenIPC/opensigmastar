@@ -69,6 +69,7 @@ CFLAGS_open_hdmi.o := $(HDMITX_CFLAGS) -Wall
 include $(src)/infinity2m/mi_common/build.kbuild
 include $(src)/infinity2m/mi_sys/build.kbuild
 include $(src)/infinity2m/mi_panel/build.kbuild
+include $(src)/infinity2m/mi_hdmi/build.kbuild
 include $(src)/infinity2m/fbdev/build.kbuild
 include $(src)/infinity2m/mi_disp/build.kbuild
 include $(src)/infinity2m/mi_vdec/build.kbuild
