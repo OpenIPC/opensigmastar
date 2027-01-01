@@ -7,6 +7,7 @@
 #include <linux/jiffies.h>
 #include <linux/interrupt.h>
 #include <linux/semaphore.h>
+#include <linux/math64.h>
 #include <asm/uaccess.h>
 
 #include "mdrv_miu.h"
@@ -1190,6 +1191,8 @@ static void _MI_DISP_DebugFrame(MI_SYS_BufInfo_t *pstSysBuffInfo, MI_U8 LayerID,
 static void _MI_DISP_CheckFramePts(MI_SYS_BufInfo_t *pstBufInfo, MI_U8 LayerID, MI_U8 InPortID);
 static void _MI_DISP_DumpFrame(MI_SYS_BufInfo_t *pstBufInfo, MI_U8 LayerID, MI_U8 InPortID);
 
+static MI_BOOL _MI_DISP_RcAcceptBuf(MI_DISP_PortRes_t *pstPortRes);
+
 static MI_BOOL _MI_DISP_IsRotated(MI_DISP_LayerRes_t *pstLayerRes)
 {
     return pstLayerRes->stRotateConfig.eRotateMode == E_MI_DISP_ROTATE_90 || pstLayerRes->stRotateConfig.eRotateMode == E_MI_DISP_ROTATE_270;
@@ -1415,7 +1418,7 @@ static mi_sys_TaskStatus_e _MI_DISP_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_t *
     {
         pstPortRes->bClrPendingBuff = FALSE;
     }
-    if (pstPortRes->pstPendingTask || pstPortRes->eCurrentStatus == E_MI_LAYER_INPUTPORT_STATUS_PAUSE)
+    if (pstPortRes->pstPendingTask || pstPortRes->eCurrentStatus == E_MI_LAYER_INPUTPORT_STATUS_PAUSE || !_MI_DISP_RcAcceptBuf(pstPortRes))
     {
         eStatus = E_MI_SYS_TASK_RETRY_LATER;
         goto EXIT;
@@ -1595,6 +1598,53 @@ static MI_S32 _MI_DISP_OnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_Bind
     return MI_SUCCESS;
 }
 
+/* A bind with the source rate -1/-1 and a real one for the display means: take
+ * pictures at that rate by the clock, whatever the source delivers. */
+static MI_S32 _MI_DISP_OnCusFrcChanged(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChnPort_t *pstChnPort, mi_sys_FrameRate_t *pstSrc, mi_sys_FrameRate_t *pstDst)
+{
+    MI_U32 u32ChnId = pstChnPort->u32ChnId;
+    MI_U8 u8LayerId = 0;
+    MI_U32 u32PortId = 0;
+    MI_U32 u32Period = 0;
+    MI_DISP_PortRes_t *pstPortRes = NULL;
+
+    DISP_CHN_TO_LAYERPORT(1617, u32ChnId, u8LayerId, u32PortId);
+    pstPortRes = DISP_GET_PORTRES(u8LayerId, u32PortId);
+    if ((MI_U16)pstSrc->u32Num == 0xffff && (MI_U16)pstSrc->u32Den == 0xffff && (MI_U16)pstDst->u32Num != 0xffff
+        && pstDst->u32Num != 0 && pstDst->u32Den != 0)
+    {
+        u32Period = div_u64((MI_U64)pstDst->u32Den * 1000000, pstDst->u32Num);
+    }
+    pstPortRes->u32FrcPeriodUs = u32Period;
+    pstPortRes->u64FrcNextUs = 0;
+    DBG_INFO(1630, "ChnId:%d, SrcFrmrate:%d/%d, DstFrmrate:%d/%d\n", u32ChnId, pstSrc->u32Num, pstSrc->u32Den, pstDst->u32Num, pstDst->u32Den);
+    return MI_SUCCESS;
+}
+
+static MI_BOOL _MI_DISP_RcAcceptBuf(MI_DISP_PortRes_t *pstPortRes)
+{
+    CamOsTimespec_t stNow;
+    MI_U64 u64Now = 0;
+
+    if (pstPortRes->u32FrcPeriodUs == 0)
+    {
+        return TRUE;
+    }
+    CamOsGetMonotonicTime(&stNow);
+    u64Now = DISP_TIME_US(stNow);
+    if (u64Now < pstPortRes->u64FrcNextUs)
+    {
+        return FALSE;
+    }
+    /* Keep the beat, but do not make up for a gap. */
+    if (u64Now - pstPortRes->u64FrcNextUs >= pstPortRes->u32FrcPeriodUs)
+    {
+        pstPortRes->u64FrcNextUs = u64Now;
+    }
+    pstPortRes->u64FrcNextUs += pstPortRes->u32FrcPeriodUs;
+    return TRUE;
+}
+
 static MI_S32 _MI_DISP_OnUnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChnPort_t *pstChnCurInputPort, mi_sys_BindChnPort_t *pstChnPeerOutputPort, void *pUsrData)
 {
     MI_U32 u32ChnId = pstChnCurInputPort->u32ChnId;
@@ -1603,6 +1653,7 @@ static MI_S32 _MI_DISP_OnUnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_Bi
 
     DISP_CHN_TO_LAYERPORT(1589, u32ChnId, u8LayerId, u32PortId);
     DISP_GET_PORTRES(u8LayerId, u32PortId)->pstBindChnPortInfo = NULL;
+    DISP_GET_PORTRES(u8LayerId, u32PortId)->u32FrcPeriodUs = 0;
     return MI_SUCCESS;
 }
 
@@ -2553,6 +2604,15 @@ static MI_S32 _MI_DISP_CreateDevice(MI_U8 u8DevId)
     {
         DBG_ERR(2591, "Fail to register dev[%d].", u8DevId);
         return E_MI_ERR_INVALID_DEVID;
+    }
+    {
+        MI_S32 (*pfnSetFrcCallback)(MI_SYS_DRV_HANDLE, MI_S32, mi_sys_OnCusFrcChanged) = symbol_get(mi_sys_SetCusFrcChangedCallback);
+
+        if (pfnSetFrcCallback)
+        {
+            pfnSetFrcCallback(pstDevRes->hDevSysHandle, 0, _MI_DISP_OnCusFrcChanged);
+            symbol_put(mi_sys_SetCusFrcChangedCallback);
+        }
     }
     mi_sys_RegistCommand("getcapframe", 3, _MI_DISP_DebugGetScreenFrame, pstDevRes->hDevSysHandle);
     mi_sys_RegistCommand("checkframepts", 3, _MI_DISP_DebugCheckFramePts, pstDevRes->hDevSysHandle);

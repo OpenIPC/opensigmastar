@@ -200,6 +200,16 @@ MI_S32 mi_sys_EnableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId,
 MI_S32 mi_sys_DisableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId);
 
 /* Newer mi_sys only: looked up when needed. */
+typedef struct mi_sys_FrameRate_s
+{
+    MI_U32 u32Num;
+    MI_U32 u32Den;
+} mi_sys_FrameRate_t;
+
+typedef MI_S32 (*mi_sys_OnCusFrcChanged)(MI_SYS_DRV_HANDLE, mi_sys_BindChnPort_t *pstChnPort, mi_sys_FrameRate_t *pstSrc, mi_sys_FrameRate_t *pstDst);
+
+MI_S32 mi_sys_SetCusFrcChangedCallback(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_S32 s32PassId, mi_sys_OnCusFrcChanged pfnOnCusFrcChanged);
+
 MI_S32 mi_sys_BlockingDisableInputPort(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_S32 s32TimeOutMs);
 
 MI_S32 mi_sys_SetInputPortSidebandMsg(MI_SYS_DRV_HANDLE miSysDrvHandle, MI_U32 u32ChnId, MI_S32 s32PassId, MI_U32 u32PortId, MI_U64 u64SidebandMsg);

@@ -87,6 +87,8 @@ struct MI_DISP_PortRes_s
     MI_U32 u32RetryCntJiffies;
     MI_U32 u32RetryPerSec;
     MI_U32 u32RetryTotal;
+    MI_U32 u32FrcPeriodUs;
+    MI_U64 u64FrcNextUs;
     stDispCheckFramePts_t stDispCheckFramePts;
     stDispCheckFrameRate_t stDispCheckFrameRate;
     stDispCheckBuffInfo_t stDispCheckBuffInfo;
