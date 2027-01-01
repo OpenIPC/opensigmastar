@@ -5,7 +5,8 @@
 module, command queues, `/proc/mi_modules`) are built from
 `kernel/infinity2m/mi_common` and `kernel/infinity2m/mi_sys`. They do what the
 modules of the 2020-03 NVR SDK do: the same 8 and 104 exports, ioctls,
-parameters, structures, proc files and commands.
+parameters, structures, proc files and commands. What was added from SigmaStar's later
+versions is in "Newer SigmaStar versions".
 
 While it loads, mi_sys runs `<default_config_path>/config_tool` and waits for
 it: the tool hands over the memory map, the panel timings and the picture
@@ -26,7 +27,7 @@ this kernel, no longer that of the SDK's.
   its allocator but no allocator, so it delivers no buffers.
 - Maps into a process have no reference count.
 - The MMU can stand behind one heap (`MMU_MMA`); its error interrupt dumps the
-  state of every module to `/mnt/debug.log`.
+  state of every module to `/tmp/debug.log`.
 
 ## How it was checked
 
@@ -81,6 +82,94 @@ this kernel, no longer that of the SDK's.
     compiler of mi_sys. Built with GCC 8.2.1 the result is the same as with
     SigmaStar's modules.
 
+## Newer SigmaStar versions
+
+The source follows the NVR SDK of 2020-03. It was compared with the SDKs of 2020-07
+and 2020-12 and with SigmaStar's modules of 2022/2023 (mi_sys of 2023-03). Programs
+built for 2020-03 see no change in ioctls, structures or prototypes; whatever grew
+got a new name. libmi_common, cam_os_wrapper and cam_fs_wrapper of 2020-12 have the
+same machine code as those of 2020-03, libmi_sys differs in line numbers only.
+
+### Taken
+
+From 2020-12:
+
+- `mi_sys_FreeMMAPReservedArea`: a module can give a memory area that was reserved
+  at boot back to the kernel.
+- The visible window (`stContentCropWindow`) of a picture that a program injects
+  reaches the receiver. A window that is empty or not inside the picture is ignored,
+  older programs may leave anything there.
+- Private pools are made in a normal heap also when there is an MMU heap.
+- Work buffers of the decoder come from the end of the heap.
+- The first slice of a buffer in the MMU heap is not longer than the buffer.
+- A metadata buffer keeps its kernel address after a program's mapping is undone.
+- An input port without a peer in a bind list is reported, it was a `BUG`.
+- Times in buffer dumps and the log are monotonic; the dump of all modules goes to
+  `/tmp`.
+
+From 2022/2023:
+
+- Frame rate control per port: `mi_sys_frc_impl.c`. A bind with two frame rates skips
+  pictures as before. With a source rate of -1 the clock decides, and only the
+  destination rate counts. The measured rates are kept for asked and for delivered
+  pictures. `echo debug_frc ... > /proc/mi_modules/mi_sys/mi_sys0` prints them.
+  `mi_sys_SetOutputPortBufForceAlloc` lets one picture through although the ratio
+  would skip it. SigmaStar tells a driver about new rates by a new member in the
+  middle of `mi_sys_DevPassOpsInfo_t`; here the driver registers a function with
+  `mi_sys_SetCusFrcChangedCallback`, the structure stays as it was.
+- `mi_sys_BlockingDisableInputPort`, `mi_sys_BlockingDisableOutputPort`: close a port
+  and wait until the driver has given back its buffers.
+  `au16OutputPortBufHoldByDrv` of `mi_sys_GetChnBufInfo`, always 0 before, counts them.
+- Parameter `flushtask` (0): with 1 a closed or unbound port waits for the tasks that
+  are under way.
+- Memory of `MI_SYS_MMA_Alloc` is freed when the program that asked for it ends,
+  killed or not. **This is a change for programs**: a block can not be left behind for
+  another program any more. `MI_SYS_Exit` alone frees nothing. SigmaStar goes by the
+  process number; here the block belongs to the open device, so that a second
+  connection of the same process does not free it.
+- `MI_SYS_BufBlitPa` keeps to the height of the windows and copies NV12, NV16 and
+  uncompressed Bayer pictures.
+
+### Not taken
+
+From 2020-12:
+
+- A writer that waits for the lock of the bind graph stops new readers. Tried
+  before, with a limit of 50 ms: the decoders got slower after a restart. What it was
+  for is solved in another way, see "Dark windows after a restart".
+- Other thresholds for a few debug messages.
+
+From 2022/2023:
+
+- With a frame rate ratio the output buffer is always allocated and the picture is
+  dropped when it is handed on: the hardware then works for nothing.
+- Ioctl 39 `FreeUserAllocBuf`: frees the blocks of every program that runs, and the
+  number belongs to `PrivateDevChnHeapAlloc`. Blocks go with their program now.
+- Private pools and injected buffers that go with the process number of the program
+  that made them: a pool may be in use by the channels of another program. A pool
+  stays until it is taken away, as in 2020-03.
+- Used and highest memory for each module and channel in the heap listing: only
+  counts, and every allocation has to carry a coded name for it.
+- A forced cache flush of the whole picture each time a program gets or returns one.
+  The flags of the call decide, as in 2020-03; the picture was flushed when it was
+  given back last.
+- The next channel for an asynchronous output is chosen by mi_sys instead of by the
+  driver: needs another prototype of `OnPollingAsyncOutputTaskConfig`.
+- `mi_sys_ringpool_ReleaseHeadRecord` frees all records of a picture: changes the
+  meaning of an export that no module uses.
+- Two checks of the bind graph that stop the kernel, and a bind within one channel
+  that is no longer refused.
+- Calls without the pass number, four output ports for each pass instead of five,
+  other layouts of `mi_sys_ChnBufInfo_t` and `mi_sys_DevPassOpsInfo_t`, no metadata
+  buffers, no UYVY, YVYU and VYUY: these would break modules and programs of 2020-03.
+  **The numbers of the pixel formats after `YUV_MST_420` are three lower there.**
+- Command buffers in fixed areas of the memory map: depends on the kernel and the
+  memory map of those devices.
+
+Already here before: the wait for the configuration tool at load, the client number
+of the copy engine with the MMU in `MI_SYS_MemcpyPa`, the lock between closing a port
+and a picture that arrives, `fput` in `MI_SYS_CloseFd`.
+
 ## Which program sees a module start and stop
 
 `MI_DEVICE_Open` and `MI_DEVICE_Release` call a module's `connected` and
@@ -131,6 +220,7 @@ before `MI_DEVICE_Register()`:
 | `BindChnPort`, `BindChnPort2`, `UnBindChnPort`, `GetBindbyDest`, `MI_SYS_IMPL_UnRegisterDev` | a port was freed while a program bound or unbound it, or while the device at the other end went too | QEMU, `GetBindbyDest` by reading |
 | `SetChnOutputPortDepth`, `GetChnOutputPortDepth`, `GetPollData` | the same for the depth and the poll handle of an output port | QEMU (`GetPollData`), the others by reading |
 | `mi_sys_mma_allocator_free_allocation`, `mi_sys_buf_mgr_user_map` | a program's mapping of a buffer that somebody else gave back stayed in the table and was taken for the mapping of the next buffer: `BUG` 1451, or the wrong memory | QEMU |
+| `MI_SYS_BufBlitPa` | the height of the windows was not looked at: everything below the window was overwritten down to the end of the smaller picture | QEMU, every byte |
 | `mi_sys_inferenceGraph.c` | reading the graph took the two graph locks in the other order than the worker | reading |
 | text written to a file in `/proc/mi_modules` | lengths, numbers and addresses in it were taken as they came | QEMU, see "Text written to a proc file" |
 | `_MI_SYS_IMPL_Proc_RemoveDev` | with two buffer dumps running on a device only one was told to stop when the device was closed: the close waited for ever | QEMU |
@@ -318,8 +408,7 @@ window's old picture has not been given back. Not tried on a recorder.
   allocator could not be made; a new private heap does not reach an output port
   that already exists. `_MI_SYS_IMPL_MmaHeapExit` removes the first heap only.
   No crash follows.
-- `_MI_SYS_IMPL_AllocBufDefaultPolicy` compares the heap name without testing it
-  for NULL; vmap results are not checked. Not reached.
+- The results of some vmap calls are not checked. Not reached.
 - `MI_SYS_IMPL_FlushRingOutputBuf` can wait for ever; ring binding delivers no
   buffers on this chip.
 - `mi_sys_internal_ring_pool_utility.c`: freeing the oldest record does not move
