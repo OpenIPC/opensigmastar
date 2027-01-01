@@ -373,6 +373,8 @@ MI_S32 MI_MVE_MultibandBlending(struct mve_handle *mve, MI_IVE_SrcImage_t *pstSr
     int            planes, ret, i;
 
     MVE_CHECK_HANDLE(mve, MVE_ERR_NOT_INIT);
+    if (!pstSrc1 || !pstSrc2 || !pstAlpha || !pstDst)
+        return MVE_ERR_ILLEGAL_PARAM;
     ret = check_arguments(&blend, pstSrc1, pstSrc2, pstAlpha, pstDst, pstCtrl);
     if (ret)
         return ret;

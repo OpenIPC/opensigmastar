@@ -535,6 +535,8 @@ MI_S32 mve_cpu_sobel(struct mve_handle *mve, MI_IVE_SrcImage_t *pstSrc, MI_IVE_D
 
     if (!mve)
         return MVE_ERR_NOT_INIT;
+    if (!pstSrc)
+        return MVE_ERR_ILLEGAL_PARAM;
     if (short_kernel_applies(mve->padding, pstSobelCtrl->as8Mask, FITS_ENGINE(pstSrc) && FITS_ENGINE(pstDstH) && FITS_ENGINE(pstDstV)))
     {
         if (control > E_MI_IVE_SOBEL_OUT_CTRL_VER)

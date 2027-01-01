@@ -10,8 +10,13 @@ struct plane
 
 static struct plane plane_of(const MI_IVE_Image_t *image, int index, int channels)
 {
-    struct plane plane = {image->apu8VirAddr[index], image->azu16Stride[index] * channels};
+    struct plane plane = {NULL, 0};
 
+    if (image)
+    {
+        plane.data   = image->apu8VirAddr[index];
+        plane.stride = image->azu16Stride[index] * channels;
+    }
     return plane;
 }
 
@@ -54,7 +59,7 @@ MI_S32 MI_MVE_InterleaveUv(struct mve_handle *mve, MI_IVE_SrcImage_t *pstSrc, MI
     struct plane chroma[2] = {plane_of(pstSrc, 1, 1), plane_of(pstSrc, 2, 1)};
 
     MVE_CHECK_HANDLE(mve, MVE_ERR_NOT_INIT);
-    if (pstSrc->eType != E_MI_IVE_IMAGE_TYPE_YUV420P || pstDst->eType != E_MI_IVE_IMAGE_TYPE_YUV420SP)
+    if (!pstSrc || !pstDst || pstSrc->eType != E_MI_IVE_IMAGE_TYPE_YUV420P || pstDst->eType != E_MI_IVE_IMAGE_TYPE_YUV420SP)
     {
         MVE_LOG("only YUV420P to YUV420SP is supported");
         return MVE_ERR_ILLEGAL_PARAM;
@@ -69,7 +74,7 @@ MI_S32 MI_MVE_DeinterleaveUv(struct mve_handle *mve, MI_IVE_SrcImage_t *pstSrc, 
     struct plane chroma[2] = {plane_of(pstDst, 1, 1), plane_of(pstDst, 2, 1)};
 
     MVE_CHECK_HANDLE(mve, MVE_ERR_NOT_INIT);
-    if (pstSrc->eType != E_MI_IVE_IMAGE_TYPE_YUV420SP || pstDst->eType != E_MI_IVE_IMAGE_TYPE_YUV420P)
+    if (!pstSrc || !pstDst || pstSrc->eType != E_MI_IVE_IMAGE_TYPE_YUV420SP || pstDst->eType != E_MI_IVE_IMAGE_TYPE_YUV420P)
     {
         MVE_LOG("only YUV420SP to YUV420P is supported");
         return MVE_ERR_ILLEGAL_PARAM;
@@ -84,7 +89,7 @@ MI_S32 MI_MVE_InterleaveBgr(struct mve_handle *mve, MI_IVE_SrcImage_t *pstSrc, M
     struct plane colors[3] = {plane_of(pstSrc, 0, 1), plane_of(pstSrc, 1, 1), plane_of(pstSrc, 2, 1)};
 
     MVE_CHECK_HANDLE(mve, MVE_ERR_NOT_INIT);
-    if (pstSrc->eType != E_MI_IVE_IMAGE_TYPE_U8C3_PLANAR || pstDst->eType != E_MI_IVE_IMAGE_TYPE_U8C3_PACKAGE)
+    if (!pstSrc || !pstDst || pstSrc->eType != E_MI_IVE_IMAGE_TYPE_U8C3_PLANAR || pstDst->eType != E_MI_IVE_IMAGE_TYPE_U8C3_PACKAGE)
     {
         MVE_LOG("only RGB planar to RGB package is supported");
         return MVE_ERR_ILLEGAL_PARAM;
@@ -98,7 +103,7 @@ MI_S32 MI_MVE_DeinterleaveBgr(struct mve_handle *mve, MI_IVE_SrcImage_t *pstSrc,
     struct plane colors[3] = {plane_of(pstDst, 0, 1), plane_of(pstDst, 1, 1), plane_of(pstDst, 2, 1)};
 
     MVE_CHECK_HANDLE(mve, MVE_ERR_NOT_INIT);
-    if (pstSrc->eType != E_MI_IVE_IMAGE_TYPE_U8C3_PACKAGE || pstDst->eType != E_MI_IVE_IMAGE_TYPE_U8C3_PLANAR)
+    if (!pstSrc || !pstDst || pstSrc->eType != E_MI_IVE_IMAGE_TYPE_U8C3_PACKAGE || pstDst->eType != E_MI_IVE_IMAGE_TYPE_U8C3_PLANAR)
     {
         MVE_LOG("only RGB package to RGB planar is supported");
         return MVE_ERR_ILLEGAL_PARAM;

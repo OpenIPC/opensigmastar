@@ -32,12 +32,16 @@ static double find_threshold(const MI_U32 *hist, int pixels)
 MI_S32 MI_MVE_Otsu(struct mve_handle *mve, MI_IVE_SrcImage_t *pstSrc, MI_IVE_DstImage_t *pstDst, MI_U8 *pu8Thr)
 {
     MI_U32       hist[LEVELS] = {0};
-    const MI_U8 *src          = pstSrc->apu8VirAddr[0];
-    MI_U8 *      dst          = pstDst->apu8VirAddr[0];
-    int          pixels       = pstSrc->u16Width * pstSrc->u16Height;
-    int          threshold, i;
+    const MI_U8 *src;
+    MI_U8 *      dst;
+    int          pixels, threshold, i;
 
     MVE_CHECK_HANDLE(mve, MVE_ERR_NOT_INIT);
+    if (!pstSrc || !pstDst)
+        return MVE_ERR_ILLEGAL_PARAM;
+    src    = pstSrc->apu8VirAddr[0];
+    dst    = pstDst->apu8VirAddr[0];
+    pixels = pstSrc->u16Width * pstSrc->u16Height;
     if (!src || !dst)
         return MVE_ERR_NO_MEMORY;
     if (!mve_same_size(pstSrc, pstDst))

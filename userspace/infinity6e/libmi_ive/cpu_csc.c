@@ -358,6 +358,8 @@ MI_S32 mve_cpu_filterandcsc(struct mve_handle *mve, MI_IVE_SrcImage_t *pstSrc, M
 
     if (!mve)
         return MVE_ERR_NOT_INIT;
+    if (!pstSrc || !pstDst)
+        return MVE_ERR_ILLEGAL_PARAM;
 #ifndef MVE_API_2020
     ret = check_csc(pstSrc, pstDst, csc_ctrl.eMode);
     if (ret)
