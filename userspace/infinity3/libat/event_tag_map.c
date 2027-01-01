@@ -88,11 +88,14 @@ EventTagMap* android_openEventTagMap(const char* fileName)
     newTagMap->mapAddr = mmap(NULL, end, PROT_READ | PROT_WRITE, MAP_PRIVATE,
                                 fd, 0);
     if (newTagMap->mapAddr == MAP_FAILED) {
+        newTagMap->mapAddr = NULL;
         fprintf(stderr, "%s: mmap(%s) failed: %s\n",
             OUT_TAG, fileName, strerror(errno));
         goto fail;
     }
     newTagMap->mapLen = end;
+    close(fd);
+    fd = -1;
 
     if (processFile(newTagMap) != 0)
         goto fail;
@@ -114,7 +117,9 @@ void android_closeEventTagMap(EventTagMap* map)
     if (map == NULL)
         return;
 
-    munmap(map->mapAddr, map->mapLen);
+    if (map->mapAddr != NULL)
+        munmap(map->mapAddr, map->mapLen);
+    free(map->tagArray);
     free(map);
 }
 

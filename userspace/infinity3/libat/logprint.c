@@ -59,7 +59,7 @@ static void filterinfo_free(FilterInfo *p_info)
     }
 
     free(p_info->mTag);
-    p_info->mTag = NULL;
+    free(p_info);
 }
 
 /*
@@ -188,7 +188,7 @@ void android_log_format_free(AndroidLogFormat *p_format)
         p_info_old = p_info;
         p_info = p_info->p_next;
 
-        free(p_info_old);
+        filterinfo_free(p_info_old);
     }
 
     free(p_format);
