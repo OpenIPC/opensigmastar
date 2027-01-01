@@ -91,7 +91,7 @@ Fixed: 72 (severity 1: 14, severity 2: 25, severity 3: 24, severity 4: 9). Kept:
 | 3 | iqserver | `MI_IQSERVER_Open` | did not start again after `MI_IQSERVER_Close` |
 | 2 | ipu | `MI_IPU_CreateDevice` | a firmware file of more than 6 MB was read behind its buffer |
 | 2 | ipu | `MI_IPU_CreateCHN` | a model with more than 16 inputs or outputs was written behind the tables |
-| 1 | ive | most operations | a missing image crashed the program; they return an error now |
+| 1 | ive | the operations on images | a missing image crashed the program; they return an error now |
 | 2 | sys | `MI_SYS_SetChnMMAConf` | copied the heap name without a limit and overflowed the stack; a name that is too long gets an error now |
 | 2 | vpe | `MI_VPE_GetChannelRegionLuma` | more than 6 regions overflowed the stack; they get an error now |
 
