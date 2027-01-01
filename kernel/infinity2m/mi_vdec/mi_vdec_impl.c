@@ -859,18 +859,31 @@ static void _MI_VDEC_IMPL_GetFrameBufferNum(MI_VDEC_ChnRes_t *pstChnRes)
     }
 }
 
+/* pointers that came from the core and are no place in the buffer: go on behind the stream that is in it */
+static void _MI_VDEC_IMPL_CheckPtr(MI_VDEC_ChnRes_t *pstChnRes)
+{
+    VPU_ChnInfo_t *pstChnInfo = &pstChnRes->stVpuChnInfo;
+    PhysicalAddress begin = pstChnInfo->stEsRingMemInfo.phyAddr;
+    PhysicalAddress end = begin + pstChnInfo->stEsRingMemInfo.u32BufSize;
+
+    if (pstChnInfo->hw_rdPtr >= begin && pstChnInfo->hw_rdPtr <= pstChnInfo->hw_wrPtr && pstChnInfo->hw_wrPtr <= end)
+        return;
+
+    DBG_ERR(2795, "Chn %d rdPtr:0x%x, wrPtr: 0x%x, es buffer[0x%x, 0x%x].\n", pstChnRes->u32ChnId, pstChnInfo->hw_rdPtr, pstChnInfo->hw_wrPtr,
+            begin, end);
+    VPU_DecSetRdPtr(pstChnInfo->stHandle, pstChnInfo->end_wrPtr, TRUE);
+    pstChnInfo->hw_rdPtr = pstChnInfo->end_wrPtr;
+    pstChnInfo->hw_wrPtr = pstChnInfo->end_wrPtr;
+}
+
 MI_S32 _MI_VDEC_IMPL_BackRdptrAndUpdateWrptr(MI_VDEC_ChnRes_t *pstChnRes)
 {
     RetCode eVpuRet;
     MI_VDEC_MemBufInfo_t *pstEsRingMemInfo = &pstChnRes->stVpuChnInfo.stEsRingMemInfo;
-    PhysicalAddress rdPtr = 0;
     PhysicalAddress wrPtr = 0;
 
-    rdPtr = pstChnRes->stVpuChnInfo.hw_rdPtr;
+    _MI_VDEC_IMPL_CheckPtr(pstChnRes);
     wrPtr = pstChnRes->stVpuChnInfo.hw_wrPtr;
-    VDEC_BUG_ON(2133, rdPtr < (MI_U32)pstEsRingMemInfo->phyAddr || rdPtr > (MI_U32)pstEsRingMemInfo->phyAddr + pstEsRingMemInfo->u32BufSize);
-    VDEC_BUG_ON(2134, wrPtr < (MI_U32)pstEsRingMemInfo->phyAddr || wrPtr > (MI_U32)pstEsRingMemInfo->phyAddr + pstEsRingMemInfo->u32BufSize);
-    VDEC_BUG_ON(2135, rdPtr > wrPtr);
 
     if (pstChnRes->stVpuChnInfo.bEndBufAvailable) {
         if (pstChnRes->stVpuChnInfo.end_wrPtr > wrPtr) {
@@ -1278,23 +1291,9 @@ MI_S32 _MI_VDEC_IMPL_UpdateBitStreamBuffer(MI_VDEC_ChnRes_t *pstChnRes)
     PhysicalAddress rdPtr = 0;
     PhysicalAddress wrPtr = 0;
 
+    _MI_VDEC_IMPL_CheckPtr(pstChnRes);
     rdPtr = pstChnRes->stVpuChnInfo.hw_rdPtr;
     wrPtr = pstChnRes->stVpuChnInfo.hw_wrPtr;
-    if (rdPtr < (MI_U32)pstEsRingMemInfo->phyAddr || rdPtr > (MI_U32)pstEsRingMemInfo->phyAddr + pstEsRingMemInfo->u32BufSize) {
-        DBG_ERR(2795, "Chn %d rdPtr:0x%x, wrPtr: 0x%x, es buffer[0x%x, 0x%x].\n", pstChnRes->u32ChnId, rdPtr, wrPtr,
-                (MI_U32)pstEsRingMemInfo->phyAddr, (MI_U32)pstEsRingMemInfo->phyAddr + pstEsRingMemInfo->u32BufSize);
-        VDEC_BUG_ON(2796, rdPtr < (MI_U32)pstEsRingMemInfo->phyAddr || rdPtr > (MI_U32)pstEsRingMemInfo->phyAddr + pstEsRingMemInfo->u32BufSize);
-    }
-    if (wrPtr < (MI_U32)pstEsRingMemInfo->phyAddr || wrPtr > (MI_U32)pstEsRingMemInfo->phyAddr + pstEsRingMemInfo->u32BufSize) {
-        DBG_ERR(2804, "Chn %d rdPtr:0x%x, wrPtr: 0x%x, es buffer[0x%x, 0x%x].\n", pstChnRes->u32ChnId, rdPtr, wrPtr,
-                (MI_U32)pstEsRingMemInfo->phyAddr, (MI_U32)pstEsRingMemInfo->phyAddr + pstEsRingMemInfo->u32BufSize);
-        VDEC_BUG_ON(2805, wrPtr < (MI_U32)pstEsRingMemInfo->phyAddr || wrPtr > (MI_U32)pstEsRingMemInfo->phyAddr + pstEsRingMemInfo->u32BufSize);
-    }
-    if (rdPtr > wrPtr) {
-        DBG_ERR(2813, "Chn %d rdPtr:0x%x, wrPtr: 0x%x, es buffer[0x%x, 0x%x].\n", pstChnRes->u32ChnId, rdPtr, wrPtr,
-                (MI_U32)pstEsRingMemInfo->phyAddr, (MI_U32)pstEsRingMemInfo->phyAddr + pstEsRingMemInfo->u32BufSize);
-        VDEC_BUG_ON(2814, rdPtr > wrPtr);
-    }
 
     if (pstChnRes->s32EnqueuedDecodeOutBufCnt > 0)
         goto EXIT;
@@ -1547,8 +1546,15 @@ static MI_S32 _MI_VDEC_IMPL_GetAndCheckBitstrmBuf(MI_VDEC_ChnRes_t *pstChnRes, P
         return MI_ERR_VDEC_FAILED;
     }
 
-    VDEC_BUG_ON(2105, *prdPtr < (MI_U32)pstEsRingMemInfo->phyAddr || *prdPtr > (MI_U32)pstEsRingMemInfo->phyAddr + pstEsRingMemInfo->u32BufSize);
-    VDEC_BUG_ON(2106, *pwrPtr < (MI_U32)pstEsRingMemInfo->phyAddr || *pwrPtr > (MI_U32)pstEsRingMemInfo->phyAddr + pstEsRingMemInfo->u32BufSize);
+    /* a pointer outside the buffer: that of before the header */
+    if (*pwrPtr < (MI_U32)pstEsRingMemInfo->phyAddr || *pwrPtr > (MI_U32)pstEsRingMemInfo->phyAddr + pstEsRingMemInfo->u32BufSize) {
+        DBG_ERR(2106, "Chn %d write ptr(0x%x) err.\n", pstChnRes->u32ChnId, *pwrPtr);
+        *pwrPtr = pstChnRes->stVpuChnInfo.hw_wrPtr;
+    }
+    if (*prdPtr < (MI_U32)pstEsRingMemInfo->phyAddr || *prdPtr > (MI_U32)pstEsRingMemInfo->phyAddr + pstEsRingMemInfo->u32BufSize) {
+        DBG_ERR(2105, "Chn %d read ptr(0x%x) err.\n", pstChnRes->u32ChnId, *prdPtr);
+        *prdPtr = pstChnRes->stVpuChnInfo.hw_rdPtr;
+    }
     if (*prdPtr > *pwrPtr) {
         DBG_ERR(2112, "Chn %d get ptr err, rdPtr:%#08x, wrPtr:%#08x, buf range[%#08x,%#08x].\n", pstChnRes->u32ChnId, *prdPtr, *pwrPtr,
                 (MI_U32)pstEsRingMemInfo->phyAddr, (MI_U32)pstEsRingMemInfo->phyAddr + pstEsRingMemInfo->u32BufSize);
@@ -1687,7 +1693,6 @@ MI_S32 MI_VDEC_IMPL_CopyEsbufferFromUser(MI_U32 VdecChn, MI_VDEC_BufConf_t *pstB
     MI_VDEC_MemBufInfo_t *pstEsRingMemInfo = NULL;
     PhysicalAddress dumpPtr = 0;
     PhysicalAddress rdPtr = 0;
-    PhysicalAddress wrPtr = 0;
     PhysicalAddress phyStartAddr = 0;
     PhysicalAddress phyEndAddr = 0;
     MI_BOOL bRetryPush = FALSE;
@@ -1718,12 +1723,9 @@ MI_S32 MI_VDEC_IMPL_CopyEsbufferFromUser(MI_U32 VdecChn, MI_VDEC_BufConf_t *pstB
     pstEsRingMemInfo = &pstChnRes->stVpuChnInfo.stEsRingMemInfo;
 
 RETRY_PUSH:
+    _MI_VDEC_IMPL_CheckPtr(pstChnRes);
     rdPtr = pstChnRes->stVpuChnInfo.hw_rdPtr;
-    wrPtr = pstChnRes->stVpuChnInfo.hw_wrPtr;
     pstChnRes->stVpuChnInfo.bRetryCopyData = FALSE;
-    VDEC_BUG_ON(2955, rdPtr < (MI_U32)pstEsRingMemInfo->phyAddr || rdPtr > (MI_U32)pstEsRingMemInfo->phyAddr + pstEsRingMemInfo->u32BufSize);
-    VDEC_BUG_ON(2956, wrPtr < (MI_U32)pstEsRingMemInfo->phyAddr || wrPtr > (MI_U32)pstEsRingMemInfo->phyAddr + pstEsRingMemInfo->u32BufSize);
-    VDEC_BUG_ON(2957, rdPtr > wrPtr);
 
     if (pstChnRes->stVpuChnInfo.bEndBufAvailable
         && pstChnRes->stVpuChnInfo.end_wrPtr + pstBufConf->u32BufSize <= (MI_U32)pstEsRingMemInfo->phyAddr + pstEsRingMemInfo->u32BufSize) {
@@ -2152,10 +2154,12 @@ static mi_sys_TaskStatus_e _MI_VDEC_CheckOutputTaskStatus(MHAL_CMDQ_CmdqInterfac
             else
                 pstChnRes->stVpuChnInfo.hw_rdPtr = decOutputInfo.rdPtr;
             pstChnRes->stVpuChnInfo.hw_wrPtr = decOutputInfo.wrPtr;
+            _MI_VDEC_IMPL_CheckPtr(pstChnRes);
             DBG_WRN(4203, "Chn %d no available frame buffer.\n", pstChnRes->u32ChnId);
             goto EXIT_RUNNING;
         }
     }
+    _MI_VDEC_IMPL_CheckPtr(pstChnRes);
 
     if (decOutputInfo.sequenceChanged) {
         DBG_INFO(4214, "Chn %d sequence changed, not free vlc buffer.\n", pstChnRes->u32ChnId);
@@ -2713,12 +2717,7 @@ static MI_S32 _MI_VDEC_OnPollingAsyncOutputTaskConfig(MHAL_CMDQ_CmdqInterface_t 
             continue;
         }
 
-        if (pstChnRes->stVpuChnInfo.hw_rdPtr > pstChnRes->stVpuChnInfo.hw_wrPtr) {
-            DBG_ERR(5095, "Chn %d read ptr err, rdPtr:%#08x, wrPtr:%#08x, buf range[%#08x,%#08x].\n", u32CurChnIdx, pstChnRes->stVpuChnInfo.hw_rdPtr,
-                    pstChnRes->stVpuChnInfo.hw_wrPtr, (MI_U32)pstChnRes->stVpuChnInfo.stEsRingMemInfo.phyAddr,
-                    (MI_U32)pstChnRes->stVpuChnInfo.stEsRingMemInfo.phyAddr + pstChnRes->stVpuChnInfo.stEsRingMemInfo.u32BufSize);
-            VDEC_BUG_ON(5096, 1);
-        }
+        _MI_VDEC_IMPL_CheckPtr(pstChnRes);
         if (pstChnRes->stVpuChnInfo.hw_wrPtr == pstChnRes->stVpuChnInfo.hw_rdPtr) {
             CamOsTsemUp(&pstChnRes->semLock);
             continue;
@@ -2846,6 +2845,10 @@ static mi_sys_TaskStatus_e _MI_VDEC_EnqueueAsyncOutputTask(struct MHAL_CMDQ_Cmdq
     VDEC_FLOW_POINT(1, 5294);
     if (pstChnRes->stVpuChnInfo.eDecState < DEC_STATE_DECODING)
         goto EXIT_DROP;
+    if (pstChnRes->stVpuChnInfo.hw_rdPtr == pstChnRes->stVpuChnInfo.hw_wrPtr) {
+        DBG_INFO(5300, "Chn %d the stream for this picture has been flushed.\n", u32ChnId);
+        goto EXIT_DROP;
+    }
 
     pstOutBuf1 = pstOutputTask->pastOutputPortBufInfo[1];
     pstOutBuf0 = pstOutputTask->pastOutputPortBufInfo[0];
