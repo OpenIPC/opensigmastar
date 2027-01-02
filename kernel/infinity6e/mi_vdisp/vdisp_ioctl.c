@@ -187,14 +187,21 @@ static void mi_vdisp_insmod(const char *name)
     MI_COMMON_Print("module [%s] init\n", name);
 }
 
+/* the open files: the first sets the module up, the last takes it down. Under the mutex, as both run with it */
+static int s_clients;
+
 static void mi_vdisp_process_init(MI_COMMON_Client_t *client)
 {
+    /* what a program before could not close, because another module had a picture */
+    if (!s_clients++)
+        MI_VDISP_IMPL_Abandon();
     printk(KERN_NOTICE "client [%d] connected, module:%s\n", client->pid, client->pstDevice->name);
 }
 
 static void mi_vdisp_process_exit(MI_COMMON_Client_t *client)
 {
-    MI_VDISP_IMPL_Exit();
+    if (!--s_clients)
+        MI_VDISP_IMPL_Abandon();
     printk(KERN_NOTICE "client [%d] disconnected, module:%s\n", client->pid, client->pstDevice->name);
 }
 

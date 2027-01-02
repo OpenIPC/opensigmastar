@@ -65,6 +65,8 @@ void vdisp_allcator_release(vdisp_allocator_t *allocator)
     CamOsMemRelease(allocator);
 }
 
+atomic_t vdisp_peer_cnt[VDISP_DEV_NUM];
+
 static void vdisp_bufallocation_OnRelease(struct MI_SYS_BufferAllocation_s *thiz)
 {
     MI_BOOL bNotCopyPreFrame;
@@ -80,6 +82,8 @@ static void vdisp_bufallocation_OnRelease(struct MI_SYS_BufferAllocation_s *thiz
     sba_completeChn(&dev->bufqueue, allocation->subbufhd, inputport->inputport.u32ChnId, inputport, bNotCopyPreFrame);
     _vdisp_remove_allocation(allocation);
     sba_free(&dev->bufqueue, allocation->subbufhd);
+    if (allocator->porttype == VDISP_PORT_OUTPUT)
+        atomic_dec(&vdisp_peer_cnt[inputport->inputport.u32DevId]);
     CamOsMemCacheFree(&allocation_memcache, allocation);
     allocator->allocation_cnt--;
     if (allocator->allocation_cnt == 0 && allocator->breleased)
@@ -189,7 +193,7 @@ static MI_SYS_BufferAllocation_t *vdisp_allocator_alloc(mi_sys_Allocator_t *pstA
     MI_SYS_BufInfo_t *bufinfo;
 
     if (stBufConfig->eBufType != E_MI_SYS_BUFDATA_FRAME)
-        goto out;
+        return NULL;
     CamOsMutexLock(&allocator->mtx);
     if (allocator->breleased)
         goto out;
@@ -198,9 +202,9 @@ static MI_SYS_BufferAllocation_t *vdisp_allocator_alloc(mi_sys_Allocator_t *pstA
     if (inputport->sub_buf_id < 0)
         goto out;
     allocation = CamOsMemCacheAlloc(&allocation_memcache);
-    memset(allocation, 0, sizeof(*allocation));
     if (!allocation)
         goto out;
+    memset(allocation, 0, sizeof(*allocation));
     subbufhd = sba_alloc(&dev->bufqueue, inputport->sub_buf_id, stBufConfig->u64TargetPts, inputport->attr.s32IsFreeRun ? 1 : 0);
     if (!subbufhd)
     {
@@ -208,6 +212,8 @@ static MI_SYS_BufferAllocation_t *vdisp_allocator_alloc(mi_sys_Allocator_t *pstA
         goto out;
     }
     allocator->allocation_cnt++;
+    if (allocator->porttype == VDISP_PORT_OUTPUT)
+        atomic_inc(&vdisp_peer_cnt[inputport->inputport.u32DevId]);
     allocation->magic = VDISP_ALLOCATION_MAGIC;
     allocation->allocator = allocator;
     allocation->subbufhd = subbufhd;
@@ -221,7 +227,7 @@ static MI_SYS_BufferAllocation_t *vdisp_allocator_alloc(mi_sys_Allocator_t *pstA
     _vdisp_add_allocation(allocation);
 out:
     CamOsMutexUnlock(&allocator->mtx);
-    if (!ret)
+    if (!ret && dev)
         sba_dump_bufQ(&dev->bufqueue);
     return ret;
 }
