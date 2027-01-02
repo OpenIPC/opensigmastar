@@ -10,7 +10,7 @@ paths, debug output, cosmetic, dead code) are listed and still open. Status:
 - deferred: real, but the fix needs a design decision (reason given)
 - open: not fixed (severity 4-6)
 
-Totals, all tables: deferred 8, fixed 429, open 390, skipped 31, not a bug 2
+Totals, all tables: deferred 8, fixed 430, open 389, skipped 31, not a bug 2
 
 Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common/`).
 
@@ -1192,7 +1192,7 @@ Found by the automated review of the pull requests, after the list above was mad
 | 2 | deferred | `mi_vif/vif_ioctl.c` | the VIF callback register/unregister ioctls `memcpy` from a user-space pointer, and register stores a user-space function pointer the VIF task calls; same interface question | kernel code execution | root (device node) |
 | 3 | deferred | `mi_ldc/mi_ldc_impl.c` | `MI_LDC_IMPL_Memcpy` copies from a caller pointer at a kernel address with plain `memcpy`; in-kernel callers rely on it, so telling them apart from ioctl callers needs a flag through the call chain | kernel memory read | root (device node) |
 | 5 | open | `userspace/mercury6/libmi_iqserver/iqserver_api.c` | an upload's declared length is not limited; the data goes to `/tmp/raw_data.raw` in RAM | resource exhaustion | IQ tool connection |
-| 5 | open | `userspace/mercury6/libmi_iqserver/iqserver_api.c` | a custom-command `length` that does not match the packet is only logged and still passed to the app's callback | wrong data | IQ tool connection |
+| 5 | fixed | `userspace/mercury6/libmi_iqserver/iqserver_api.c` | a custom-command `length` that does not match the packet is only logged and still passed to the app's callback | wrong data | IQ tool connection |
 | 6 | fixed | `mi_ldc/eptz/ldc_bin.c` | `ldc_bin_concantenate` uses its two allocations unchecked; nothing in mi_ldc calls it | crash | unreachable |
 | 3 | fixed | `mi_ldc/eptz/world2cam.c` | `world2cam_interpolation_LUT_180to220` multiplies the step between two table entries by 0, so for angles over 180 degrees it returns the lower entry; effect: the map moves in steps there (worst error 1243 of 65535 on random test tables, 1.5 after the fix) | wrong data | fisheye lens over 180 degrees |
 | 3 | fixed | `mi_ldc/eptz/eptz_fixedpt.c` | a failed map leaves the handle in `BIN_RUN`, and so does a caller that asks for the size and then gives up; effect: every later map on that view is refused with "bin not done" | wrong data | error path |

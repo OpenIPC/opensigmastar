@@ -151,9 +151,9 @@ MI_S32 MI_IQSERVER_ProcessCmd(MI_IQSERVER_CmdHeader_t CmdHeader, MI_IQSERVER_Buf
             {
                 IQSERVER_ERR("data length(%u) is not equal to buff content size(%u)\n", length,
                              pCmdData->stBuffArray.u32ContentSize - 16);
-                if (pCmdData->stBuffArray.u32ContentSize < 16 || length > pCmdData->stBuffArray.u32ContentSize - 16)
-                    break;
             }
+            if (pCmdData->stBuffArray.u32ContentSize < 16 || length > pCmdData->stBuffArray.u32ContentSize - 16)
+                break;
             if (gp_custFunc == NULL)
                 gp_custFunc = _MI_IQSERVER_DefCustFunc;
             ret = gp_custFunc(data_type, length, addr);

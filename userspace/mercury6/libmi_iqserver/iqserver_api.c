@@ -114,6 +114,10 @@ static MI_S32 MI_IQSERVER_ProcessCmd(MI_IQSERVER_CmdHeader_t CmdHeader, MI_IQSER
             {
                 IQSERVER_ERR(106, "data length(%d) is not equal to buff content size(%d)\n", length, pCmdData->u32ContentSize - 16);
             }
+            if (pCmdData->u32ContentSize < 16 || length > pCmdData->u32ContentSize - 16)
+            {
+                break;
+            }
             ret = g_CustFunc(data_type, length, addr);
             break;
         }
