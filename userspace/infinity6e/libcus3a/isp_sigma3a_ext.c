@@ -360,7 +360,12 @@ int SigmaAeInit(void *pdata, ISP_AE_INIT_PARAM *init_state)
     pAe->tAeOutput.SensorGainHDR = 1024;
     pAe->tAeOutput.IspGainHDR = 1024;
 
-    LoadIqFile(&CfgHandle, 0);
+    if (LoadIqFile(&CfgHandle, 0) < 0)
+    {
+        CamOsPrintf("[sstar ae_init] no IQ file, AE not started\n");
+        pAe->hAe = NULL;
+        return -1;
+    }
     pAe->hAe = AeInit(CfgHandle, &tAeInit, &tAeInput, &pAe->tAeOutput);
     FreeIqFile(&CfgHandle);
 
@@ -576,13 +581,12 @@ int SigmaAwbInit(void *pdata)
 
     if (LoadIqFile(&CfgHandle, 0) < 0)
     {
-        pstCus3a->tCusAwbInfo.hAwb = AwbInit(NULL, ptAwbInput, &pstCus3a->tCusAwbInfo.tAwbOutput);
+        CamOsPrintf("[sstar awb_init] no IQ file, AWB not started\n");
+        pstCus3a->tCusAwbInfo.hAwb = NULL;
+        return -1;
     }
-    else
-    {
-        pstCus3a->tCusAwbInfo.hAwb = AwbInit(CfgHandle, ptAwbInput, &pstCus3a->tCusAwbInfo.tAwbOutput);
-        FreeIqFile(&CfgHandle);
-    }
+    pstCus3a->tCusAwbInfo.hAwb = AwbInit(CfgHandle, ptAwbInput, &pstCus3a->tCusAwbInfo.tAwbOutput);
+    FreeIqFile(&CfgHandle);
 
     pstCus3a->nAwbFrameCnt = 0;
 

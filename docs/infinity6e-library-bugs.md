@@ -16,7 +16,7 @@ Severity:
   leaks on error paths (1: seen when SigmaStar's code ran)
 - 4-6: rare settings and error paths, messages, limits, dead code
 
-Fixed: 106 (severity 1: 11, severity 2: 40, severity 3: 34, severity 4: 20, severity 6: 1). Kept: 73 (severity 2: 7, severity 3: 11, severity 4: 36, severity 5: 16, severity 6: 3).
+Fixed: 111 (severity 1: 12, severity 2: 42, severity 3: 35, severity 4: 21, severity 6: 1). Kept: 73 (severity 2: 7, severity 3: 11, severity 4: 36, severity 5: 16, severity 6: 3).
 
 ## Fixed
 
@@ -31,6 +31,9 @@ Fixed: 106 (severity 1: 11, severity 2: 40, severity 3: 34, severity 4: 20, seve
 | 2 | ive | `Ccl` | read outside pictures of one row or one column, and checked the size of the result only after the run |
 | 3 | ive | `Median_Filter` | took the row length of packed colour as bytes |
 | 3 | ive | `ImageHistMatch` | flushed the wrong address, changed the pictures before an error, and used old memory for modes above 2 |
+| 1 | ive | `MI_MVE_OptimalSeam` (finds the stitching line between two pictures) | read and wrote outside the pictures when they are narrower than 16 pixels, or planar with different row lengths; did not check for missing pictures or the size of the memory |
+| 3 | ive | `MI_MVE_OptimalSeam` | in some pixels the difference was wrong: a colour plane that differs by 255 counted as 0 after a plane without difference, and when the width is not a multiple of 16 the last columns of planar pictures, or of any with a prior, were computed twice. Planes 0 and 1 of a planar result were left with intermediate values; ours does not touch them |
+| 4 | ive | `MI_MVE_OptimalSeam` | marked the second source as written by the CPU instead of the result |
 | 1 | MD_LINUX | foreground mode | crashed when the window is a multiple of 8 wide and narrower than the row |
 | 3 | MD_LINUX | `MI_MD_Init` in foreground mode | refused pictures of odd size |
 | 1 | MD_LINUX | `MI_MD_Uninit` | freed a picture that belongs to the caller |
@@ -73,6 +76,8 @@ Fixed: 106 (severity 1: 11, severity 2: 40, severity 3: 34, severity 4: 20, seve
 | 2 | AED_LINUX | `MI_AED_Init` | a wrong sample rate called `exit(1)` and ended the whole program. **Ours returns NULL** |
 | 1 | AED_LINUX | `MI_AED_RunLsd` | wrote past its buffer at 48 kHz and crashed in stereo |
 | 2 | SRC_LINUX | `IaaSrc_Init` | crashed on a wrong mode; ours returns NULL |
+| 2 | ispalgo | setting an exposure table | a table with an F-number of 0 divided by zero and ended the program; ours refuses it, like a gain of 0 |
+| 2 | cus3a | start of exposure and white balance | without a tuning file both were started with a NULL handle, and reading their parameters crashed the program; ours prints a message and does not start them |
 | 1 | iqserver | `MI_IQSERVER_SetApi`, `MI_IQSERVER_GetApi`, `MI_IQSERVER_DownloadFile` | the number of parameters, their offsets and the size came from the request unchecked: a client could overwrite the stack and the 50 KB buffer of the ISP, end the program, or get other memory of the process as the answer. Such requests get an error now |
 | 2 | iqserver | custom command | the callback got the length the client declared, also when less was sent |
 | 2 | iqserver | `MI_IQSERVER_SetDataPath` | a path of more than 30 characters was written behind its 32-byte buffer |

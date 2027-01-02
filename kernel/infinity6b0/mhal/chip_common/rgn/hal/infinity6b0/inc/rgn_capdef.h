@@ -1,0 +1,7 @@
+#ifndef _MHAL_CHIP_COMMON_RGN_HAL_INFINITY6B0_INC_RGN_CAPDEF_H_
+#define _MHAL_CHIP_COMMON_RGN_HAL_INFINITY6B0_INC_RGN_CAPDEF_H_
+
+
+extern long unsigned int geGopOsdFlag;
+
+#endif

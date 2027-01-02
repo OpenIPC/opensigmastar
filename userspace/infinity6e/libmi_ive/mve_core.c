@@ -111,7 +111,9 @@ static MI_S32 alloc_mma(const char *name, MI_U32 size, MI_PHY *phys, void **virt
     if (!name)
         return MVE_ERR_NULL_PTR;
 
+#ifndef MVE_API_2020 /* the 2020 library names the heap only, not the buffer */
     strncat(heap, name, MMA_NAME_SIZE);
+#endif
     ret = MI_SYS_MMA_Alloc((MI_U8 *)heap, size, &address);
     if (ret)
     {
