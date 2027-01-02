@@ -3237,6 +3237,17 @@ static MI_S32 _MI_SYS_IMPL_MmaHeapExit(void)
 
 static short unsigned int miuProtectSetValue[16];
 
+/* the program must wait before it gets another buffer of the port */
+MI_BOOL MI_SYS_IMPL_IsInputPortFull(MI_SYS_ChnPort_t *pstChnPort)
+{
+    MI_SYS_InputPort_t *pstInputPort = _MI_SYS_IMPL_GetInputPortInfo(pstChnPort);
+
+    return pstInputPort && _MI_SYS_IMPL_IsInputPortEnabled(pstInputPort)
+           && CamOsAtomicRead(&pstInputPort->usrLockedInjectBufCnt)
+                  + CamOsAtomicRead(&pstInputPort->usrInputPortBufQueueInjectBufCnt)
+                  >= 4;
+}
+
 MI_SYS_BufRef_t *_MI_SYS_IMPL_UserGetInputPortBuf(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufConf_t *pstBufConfig, MI_S32 s32TimeOutMs)
 {
     MI_SYS_InputPort_t *pstInputPort;
@@ -4247,9 +4258,6 @@ MI_S32 MI_SYS_IMPL_Mmap(MI_PHY phyAddr, MI_U32 u32Size, void **ppVirtualAddress,
             ret = MI_ERR_SYS_FAILED;
             goto EXIT;
         }
-        if (populate)
-            mm_populate((unsigned long)*ppVirtualAddress, populate);
-
         vma = find_vma(current->mm, (unsigned long)*ppVirtualAddress);
         vm_len = vma->vm_end - vma->vm_start;
         if ((vm_len >> PAGE_SHIFT) > pages)
@@ -4263,8 +4271,19 @@ MI_S32 MI_SYS_IMPL_Mmap(MI_PHY phyAddr, MI_U32 u32Size, void **ppVirtualAddress,
             vma->vm_page_prot = vm_get_page_prot(vma->vm_flags);
         else
             vma->vm_page_prot = pgprot_writecombine(vma->vm_page_prot);
-        remap_pfn_range(vma, vma->vm_start, pfn, vm_len, vma->vm_page_prot);
+        ret = remap_pfn_range(vma, vma->vm_start, pfn, vm_len, vma->vm_page_prot);
+        if (ret)
+            do_munmap(current->mm, (unsigned long)*ppVirtualAddress, u32Size);
         up_write(&current->mm->mmap_sem);
+        if (ret)
+        {
+            *ppVirtualAddress = NULL;
+            ret = MI_ERR_SYS_FAILED;
+            goto EXIT;
+        }
+        /* takes mmap_sem itself */
+        if (populate)
+            mm_populate((unsigned long)*ppVirtualAddress, populate);
     }
 
     ret = MI_SUCCESS;
