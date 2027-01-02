@@ -414,6 +414,7 @@ struct DRV_CAM_AF_Handle_s
     AfInitParam_t *AfInitParameter;
     AfInput_t *AfInputParameter;
     AfOutput_t *AfOutputParameter;
+    MS_U8 u8PausedAe; /* the search stopped the auto exposure */
 };
 
 typedef struct DRV_CAM_AF_Handle_s cam_af_handle_t;

@@ -490,3 +490,6 @@ The debug files and commands of `mi_debug.ko`. Only root can write to them.
 | A | fixed | `ifado/libmi_isp/isp_api.c` `MI_ISP_CreateDevice` | An error of the driver is reported as success. |  |
 | B | fixed | `ifado/libmi_isp/isp_api.c` `MI_ISP_LoadPortZoomTable` | Beside an RTOS the buffer is freed twice when it cannot be mapped, and a missing table stops the program. |  |
 | A | fixed | `infinity6c/libispalgo/drv_cam_autoexposure.c` | An exposure table with an F-number of 0 divides by zero and ends the program. | an error now, as for a gain of 0 |
+| A | fixed | `ifado/libispalgo/drv_cam_autofocus.c` | The autofocus stops the auto exposure while it searches. When the program pauses the autofocus or chooses the one-shot algorithm during a search, the exposure stays frozen. | `DoAf` starts it again. Not when the autofocus itself is switched off during a search |
+| B | kept | `ifado/libispalgo/drv_cam_autofocus.c` `AF_InitParameters` | The search range starts as 320 to 700, whatever range the lens driver gives. | SigmaStar's tuning; a program sets its range with `MI_ISP_AF_SetMotor` |
+| B | kept | `ifado/libispalgo/drv_cam_autofocus.c` `AF_Acc_CheckUnstable` | The threshold is scaled with the gain once for every window of the loop, so it grows or shrinks from window to window when the scale is not 100. | SigmaStar's tuning |

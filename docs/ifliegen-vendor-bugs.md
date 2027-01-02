@@ -1619,8 +1619,24 @@ If the tuning tool was gone before the answer, `libmi_iqserver` never returned
 the pictures: a few times, and the camera had no frames or no memory left.
 After a series that failed, its first picture stayed in the answer buffer.
 
+### Do not let a tuning tool choose where the ISP writes
+
+A client could send an address and then ask for the value of
+`ID_API_CUS_ENABLE_ISP_OUT_IMAGE`: the ISP wrote its picture there. The server
+refuses this id. It also refuses a custom command that is shorter than its
+header, and lets the shell that it stopped for the serial port go on.
+
+### Start the exposure again when a focus search is cut short
+
+The autofocus stops the auto exposure while it searches. When the program paused
+the autofocus or chose the one-shot algorithm during a search, the exposure stayed
+frozen.
+
 ## Known and left unchanged
 
+- The autofocus starts with a search range of 320 to 700, whatever range the lens
+  driver gives, and scales one threshold again for every window. Both are
+  SigmaStar's tuning.
 - A tuning part without entries still divides by zero in a few places.
 - `bAllFrameRateCtl` and the encoder's preload parameters have no effect.
 - A JPEG picture that is stuck resets the whole JPEG device.
