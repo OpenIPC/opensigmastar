@@ -13,7 +13,7 @@ ran over the kernel stack (`MI_SYS_LOG_IMPL_ProcWrite`). The severity scale is t
   leaks on error paths (1: reproduced)
 - 4-6: rare error paths, debug output, cosmetic, dead code
 
-Totals: severity 1: 8, severity 2: 90, severity 3: 73, severity 4: 48, severity 5: 29, severity 6: 10. Fixed: 74, open: 184.
+Totals: severity 1: 8, severity 2: 91, severity 3: 73, severity 4: 48, severity 5: 29, severity 6: 10. Fixed: 75, open: 184.
 
 ## mi_common
 
@@ -186,6 +186,7 @@ Totals: severity 1: 8, severity 2: 90, severity 3: 73, severity 4: 48, severity 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
 | 3 | fixed | `mi_venc/file_access.c` | The debug dumps leave the address limit of the kernel set when the file does not open, and never end when it cannot be written; effect: the program can then pass kernel addresses to any system call | crash | debug proc only |
+| 2 | fixed | `mi_venc/mi_venc_impl.c` | Reading the files of mi_venc in /proc while a channel is destroyed uses an encoder instance that is gone: `_MI_VENC_OnDumpOutPortAttr` asks the encoder for its settings without the lock of the channel | crash | normal use |
 | 3 | fixed | `mi_venc/mi_venc_impl.c` | `MI_VENC_IMPL_InsertUserData` does not check that the data could be read; effect: success, and zeros in the stream | wrong data | bad input or bad configuration |
 | 2 | open | `mi_venc/mi_venc_impl.c` | Allocations are not checked, one of them in the interrupt handler; effect: NULL dereference when memory is short | crash | error path |
 | 2 | open | `mi_venc/mi_venc_impl.c` | A failed hardware reset is tried again without a limit; effect: the task hangs when the encoder does not answer | hang | error path |
