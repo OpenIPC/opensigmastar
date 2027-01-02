@@ -24,6 +24,21 @@ typedef struct
     MI_ISP_AF_HwYMapType_t strHWYMap;
     MI_ISP_AF_HwLdgType_t strHWLdg;
     MI_ISP_AF_HwPeakModeType_t strHWPeakMode;
+#ifdef CHIP_IFADO
+    MI_ISP_AF_AdjustIIIType_t strAdjustIII;
+    MI_ISP_AF_FDAEInfoType_t strFDAEInfo;
+    MI_ISP_AF_AWBInfoType_t strAWBInfo;
+    MI_ISP_AF_BackUpPositionType_t strBackUpPosition;
+    MI_ISP_AF_OffsetType_t strOffset;
+    MI_ISP_AF_AdjustIIType_t strAdjustII;
+    MI_ISP_AF_StartVCMPosType_t strStartVCMPos;
+    MI_ISP_AF_StatusType_t strStatus;
+    MI_ISP_AF_AFVerInfoType_t strAFVerInfo;
+    MI_ISP_AF_FDAFInfoType_t strFDAFInfo;
+    MI_ISP_AF_FDAFType_t strFDAF;
+    MI_ISP_AF_DetectFlatZoneType_t strDetectFlatZone;
+    MI_ISP_AF_AdjustType_t strAdjust;
+#endif
     MI_ISP_AF_AttrType_t strAttr;
     MI_ISP_AF_MotorType_t strMotor;
     MI_ISP_AF_AccWeightType_t strAccWeight;
@@ -119,6 +134,58 @@ typedef MS_S32 (*AF_GetSearch)(struct __cam_af_handle_t *, MI_ISP_AF_SearchType_
 
 typedef MS_S32 (*AF_GetVersionInfo)(struct __cam_af_handle_t *, MI_ISP_AF_VerInfoType_t *);
 
+#ifdef CHIP_IFADO
+typedef MS_S32 (*AF_SetAdjustIII)(struct __cam_af_handle_t *, MI_ISP_AF_AdjustIIIType_t *);
+
+typedef MS_S32 (*AF_GetAdjustIII)(struct __cam_af_handle_t *, MI_ISP_AF_AdjustIIIType_t *);
+
+typedef MS_S32 (*AF_SetFDAEInfo)(struct __cam_af_handle_t *, MI_ISP_AF_FDAEInfoType_t *);
+
+typedef MS_S32 (*AF_GetFDAEInfo)(struct __cam_af_handle_t *, MI_ISP_AF_FDAEInfoType_t *);
+
+typedef MS_S32 (*AF_SetAWBInfo)(struct __cam_af_handle_t *, MI_ISP_AF_AWBInfoType_t *);
+
+typedef MS_S32 (*AF_GetAWBInfo)(struct __cam_af_handle_t *, MI_ISP_AF_AWBInfoType_t *);
+
+typedef MS_S32 (*AF_SetBackUpPosition)(struct __cam_af_handle_t *, MI_ISP_AF_BackUpPositionType_t *);
+
+typedef MS_S32 (*AF_GetBackUpPosition)(struct __cam_af_handle_t *, MI_ISP_AF_BackUpPositionType_t *);
+
+typedef MS_S32 (*AF_SetOffset)(struct __cam_af_handle_t *, MI_ISP_AF_OffsetType_t *);
+
+typedef MS_S32 (*AF_GetOffset)(struct __cam_af_handle_t *, MI_ISP_AF_OffsetType_t *);
+
+typedef MS_S32 (*AF_SetAdjustII)(struct __cam_af_handle_t *, MI_ISP_AF_AdjustIIType_t *);
+
+typedef MS_S32 (*AF_GetAdjustII)(struct __cam_af_handle_t *, MI_ISP_AF_AdjustIIType_t *);
+
+typedef MS_S32 (*AF_SetStartVCMPos)(struct __cam_af_handle_t *, MI_ISP_AF_StartVCMPosType_t *);
+
+typedef MS_S32 (*AF_GetStartVCMPos)(struct __cam_af_handle_t *, MI_ISP_AF_StartVCMPosType_t *);
+
+typedef MS_S32 (*AF_SetStatus)(struct __cam_af_handle_t *, MI_ISP_AF_StatusType_t *);
+
+typedef MS_S32 (*AF_GetStatus)(struct __cam_af_handle_t *, MI_ISP_AF_StatusType_t *);
+
+typedef MS_S32 (*AF_GetAFVerInfo)(struct __cam_af_handle_t *, MI_ISP_AF_AFVerInfoType_t *);
+
+typedef MS_S32 (*AF_SetFDAFInfo)(struct __cam_af_handle_t *, MI_ISP_AF_FDAFInfoType_t *);
+
+typedef MS_S32 (*AF_GetFDAFInfo)(struct __cam_af_handle_t *, MI_ISP_AF_FDAFInfoType_t *);
+
+typedef MS_S32 (*AF_SetFDAF)(struct __cam_af_handle_t *, MI_ISP_AF_FDAFType_t *);
+
+typedef MS_S32 (*AF_GetFDAF)(struct __cam_af_handle_t *, MI_ISP_AF_FDAFType_t *);
+
+typedef MS_S32 (*AF_SetDetectFlatZone)(struct __cam_af_handle_t *, MI_ISP_AF_DetectFlatZoneType_t *);
+
+typedef MS_S32 (*AF_GetDetectFlatZone)(struct __cam_af_handle_t *, MI_ISP_AF_DetectFlatZoneType_t *);
+
+typedef MS_S32 (*AF_SetAdjust)(struct __cam_af_handle_t *, MI_ISP_AF_AdjustType_t *);
+
+typedef MS_S32 (*AF_GetAdjust)(struct __cam_af_handle_t *, MI_ISP_AF_AdjustType_t *);
+#endif
+
 typedef enum
 {
     AF_FSM_STATE_INIT = 0,
@@ -179,7 +246,91 @@ struct __cam_af_handle_t
     AF_GetSearch pAF_GetSearch;
     AF_GetVersionInfo pAF_GetVersionInfo;
 #ifdef CHIP_IFADO
-    MS_CAM_BOOL bHWSettingDone;
+    AF_SetAdjustIII pAF_SetAdjustIII;
+    AF_GetAdjustIII pAF_GetAdjustIII;
+    AF_SetFDAEInfo pAF_SetFDAEInfo;
+    AF_GetFDAEInfo pAF_GetFDAEInfo;
+    AF_SetAWBInfo pAF_SetAWBInfo;
+    AF_GetAWBInfo pAF_GetAWBInfo;
+    AF_SetBackUpPosition pAF_SetBackUpPosition;
+    AF_GetBackUpPosition pAF_GetBackUpPosition;
+    AF_SetOffset pAF_SetOffset;
+    AF_GetOffset pAF_GetOffset;
+    AF_SetAdjustII pAF_SetAdjustII;
+    AF_GetAdjustII pAF_GetAdjustII;
+    AF_SetStartVCMPos pAF_SetStartVCMPos;
+    AF_GetStartVCMPos pAF_GetStartVCMPos;
+    AF_SetStatus pAF_SetStatus;
+    AF_GetStatus pAF_GetStatus;
+    AF_GetAFVerInfo pAF_GetAFVerInfo;
+    AF_SetFDAFInfo pAF_SetFDAFInfo;
+    AF_GetFDAFInfo pAF_GetFDAFInfo;
+    AF_SetFDAF pAF_SetFDAF;
+    AF_GetFDAF pAF_GetFDAF;
+    AF_SetDetectFlatZone pAF_SetDetectFlatZone;
+    AF_GetDetectFlatZone pAF_GetDetectFlatZone;
+    AF_SetAdjust pAF_SetAdjust;
+    AF_GetAdjust pAF_GetAdjust;
+    MS_CAM_BOOL bInited;
+    MS_U64 u64LowLuxAcc;
+    MS_CAM_BOOL bForceTrigger;
+    MS_CAM_BOOL bEverIsMaxBoundary;
+    MS_CAM_BOOL bEverIsMinBoundary;
+    MS_U32 u32HistLUMA[4];
+    MS_U32 u32HistStep[4];
+    MS_U32 u32PeakValue;
+    MS_U32 u32NowFVVariation;
+    MS_U32 u32PreFVVariation;
+    MS_U32 u32PeakFVVariation;
+    MS_U32 u32PeakFVVariationPos;
+    MS_U32 u32MaxAcc1;
+    MS_U32 u32MaxAcc2;
+    MS_U32 u32MaxAcc3;
+    MS_U32 u32FocusLuma;
+    MS_U32 u32MaxIIRH_SBHV;
+    MS_U32 u32FocusFVValue_IIRH;
+    MS_U32 u32FocusFVValue_IIRL;
+    MS_U32 u32FocusFVValue_SBLV;
+    MS_U32 u32FocusFVValue_SBLH;
+    MS_U32 u32NowFVValue_IIRH;
+    MS_U32 u32NowFVValue_IIRL;
+    MS_U32 u32NowFVValue_SBLV;
+    MS_U32 u32NowFVValue_SBLH;
+    MS_U32 u32MaxFaceFV;
+    MS_U32 u32StartFaceArea;
+    MS_U32 u32ReTriggerFaceArea;
+    MS_U32 u32ReTriggerFlag;
+    MS_U32 u32FDReTriggerFaceArea;
+    MS_U32 u32FDReTriggerFlag;
+    MS_U16 u16BackUpFocusPos;
+    MS_U16 u16FocusAWB;
+    MS_U16 u16PreAWB;
+    MS_U16 u16MaxAccPos_tmp;
+    MS_U16 u16FineSearchDown;
+    MS_U16 u16StartMinX;
+    MS_U16 u16StartMaxX;
+    MS_U16 u16StartMinY;
+    MS_U16 u16StartMaxY;
+    MS_U8 u8FaceMode;
+    MS_U8 u8FirstCheckFDFrameStable;
+    MS_U8 u8EverIntoSearchStart;
+    MS_U8 u8EverDoAF;
+    MS_U8 u8DetectFlatZoneEnable;
+    MS_U8 u8DetectDarkPreview;
+    MS_U8 u8DetectDarkToBrightCnt;
+    MS_S8 s8FineSearchDir;
+    MS_U8 u8OverCoarseSearchPeak;
+    MS_U8 u8CheckMotionCnt;
+    MS_U8 u8UnStableCnt;
+    MS_U8 u8CheckDir;
+    MS_U8 u8AEStableCnt;
+    MS_U8 u8DetectFlatZoneCnt;
+    MS_U8 u8EverDetectFlatZone;
+    MS_U8 u8ReachBoundaryCnt;
+    MS_U8 u8ReachBoundaryCntFlag;
+    MS_U8 u8OffsetDown;
+    MS_U8 CheckDir;
+    MS_U8 u8FaceToNoFaceCnt;
 #endif
     MS_U8 u8InitialSkipFrames;
     MS_CAM_BOOL bFirstSearch;
@@ -268,6 +419,7 @@ struct __cam_af_handle_t
     AfInitParam_t *AfInitParameter;
     AfInput_t *AfInputParameter;
     AfOutput_t *AfOutputParameter;
+    MS_U8 u8PausedAe; /* the search stopped the auto exposure */
 };
 
 typedef struct __cam_af_handle_t cam_af_handle_t;

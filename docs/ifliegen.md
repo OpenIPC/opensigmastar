@@ -24,7 +24,9 @@ there is nothing to rebuild. Its PSPI sensor drivers (`bf3901.ko`,
 ### Libraries
 
 `userspace/ifliegen.mk` builds 39 of the 47 shared libraries of the SDK, each
-with all functions SigmaStar's exports, and the two sound codecs:
+with all functions that SigmaStar's headers declare, and the two sound codecs.
+SigmaStar's `libmi_ive` and `libfbc_decode` export internal helpers and test
+code as well, which no header names and no other library uses; ours do not.
 
 | Libraries | |
 |---|---|
@@ -45,6 +47,9 @@ Infinity6c from `userspace/infinity6c`. They ran beside SigmaStar's in
 SigmaStar's is fixed and, in beamforming, for differences of one step of the
 16-bit samples. The shared fixes are in
 [infinity6c-library-bugs.md](infinity6c-library-bugs.md).
+
+`MI_IVE_Ccl` differs on purpose: SigmaStar's ignores the mode and always joins 8
+neighbours, ours joins 4 when `E_MI_IVE_CCL_MODE_4C` is asked for.
 
 ## Layout
 

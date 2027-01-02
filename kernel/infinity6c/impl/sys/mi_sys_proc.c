@@ -303,6 +303,7 @@ static inline void _MI_SYS_PROC_RemoveDev(char *entry_name)
         CamProcRemoveEntry(s_proc_items[i].entry_name, s_proc_items[i].dir_entry);
         s_proc_items[i].entry     = NULL;
         s_proc_items[i].dir_entry = NULL;
+        s_proc_items[i].pstModDev = NULL;
     }
     CamOsTsemUp(&s_proc_mutex_lock);
 }

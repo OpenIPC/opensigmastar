@@ -6,7 +6,8 @@ instruction emulator and by reading the code, not on a camera. The interface to
 SigmaStar's libraries is unchanged. Classes and status are those of
 [infinity6c-vendor-bugs.md](infinity6c-vendor-bugs.md).
 
-Locations are relative to `kernel/ifado/`.
+Locations are relative to `kernel/ifado/`. The [last section](#libraries) is about
+SigmaStar's libraries, compared in QEMU; its locations are relative to `userspace/`.
 
 ## ISP
 
@@ -252,6 +253,7 @@ Locations are relative to `kernel/ifado/`.
 | C | not a bug | `impl/sys/mi_sys_sram.c` | A request for SRAM on a chip without it returns success. | the encoder and the scaler ask for it and go on with DRAM; an error would make them try for ever |
 | A | fixed | `impl/sys/mi_sys_impl.c` `MI_SYS_IMPL_FlushRealTimeOutputBuf` | Undoing a realtime binding waits without limit for the last frame. When the sensor delivers none (no clock, loose cable), the process can neither stop nor be killed, and only a restart helps. | seen on an SSC375A camera; such a frame is dropped after 3 s now |
 | A | fixed | `impl/sys/mi_sys_impl.c` `MI_SYS_IMPL_FlushInputPortTasks` | The same wait on the receiving side, when the sensor stops in the middle of a stream and the command queue does not report its 1 s timeout. | the command queue is reset after 5 s, as its timeout does |
+| B | fixed | `impl/sys/mi_sys_proc.c` `MI_SYS_Proc_DevCommonReg` | The device is set after its `/proc` file was made, so a read in that moment uses a pointer that is not set. | only with `mi_debug.ko` loaded |
 
 ## RGN
 
@@ -390,7 +392,7 @@ Locations are relative to `kernel/ifado/`.
 
 | Class | Status | Location | Problem | Note |
 |---|---|---|---|---|
-| A | fixed | `impl/ive/mi_ive_impl.c` | The 24 operations that the engine has no hardware for return success and leave the output as it was. | they return NOT_SUPPORT now |
+| A | fixed | `impl/ive/mi_ive_impl.c` | The 24 operations that the engine has no hardware for return success and leave the output as it was. | they return NOT_SUPPORT now: Filter, CSC, FilterAndCSC, Sobel, MagAndAng, Dilate, Erode, Integ, Hist, 16To8Bit, OrdStatFilter, Map, Ncc, Ccl, Gmm, Lbp, Resize, Bernsen, AdpThresh, Bat, MatrixTransform, ImageDot, AlphaBlending and Bgblur |
 | A | fixed | `interface/src/ive/ive_ioctl.c`, `impl/ive/mi_ive_impl.c` | The channel number from the application is used as an index in every call without a check. |  |
 | A | fixed | `impl/ive/mi_ive_impl.c`, destroy | The first request of the queue is removed, which may belong to another channel, while the channel's own one can stay behind and point to freed memory. |  |
 | B | fixed | `impl/ive/mi_ive_impl.c`, create | Two callers can get the same channel; errors of the clock and of the debug memory are not handled. |  |
@@ -477,3 +479,17 @@ The debug files and commands of `mi_debug.ko`. Only root can write to them.
 | A | fixed | `impl/sys/hal_common/mhal_cmdq.c`, `impl/debug/hal_sys_debug.c` | The command buffer is freed while `dumpall`, `dumpcmd`, `stat` or `runpos` prints it, and before its queue is stopped. | seen in QEMU; a lock, and the queue is stopped first |
 | A | fixed | `impl/debug/hal_venc_debug.c` `ex_log` | The context number of `rclog` is used as the address of a path. |  |
 | A | open | `impl/debug/mi_debug_venc.c` loop_output_reg | The two register dumps of the ring entries use different addresses for the same register, and the status of one entry is written back as its control value. | kept as SigmaStar has it; needs the chip |
+
+## Libraries
+
+| Class | Status | Location | Problem | Note |
+|---|---|---|---|---|
+| A | fixed | `infinity6c/libmi_iqserver/iqserver_iq.c` `MI_IQSERVER_LoadIQXml` | When the tuning tool asks for `isp_api.xml` or `nir_api.xml` and the file is missing, the answer is a success with an empty file. | an error now, as in SigmaStar's Infinity6c library |
+| A | fixed | `ifado/libmi_iqserver/iqserver_common.c` `MI_IQSERVER_MultiPlaneGetVif` | A raw picture fails if several VIF devices take the sensor and the ISP uses a later one. If no device takes it, the picture of another sensor can be sent. |  |
+| A | fixed | `ifado/libmi_isp/userspace_3a.c` | `MI_ISP_EnableUserspace3A` and `MI_ISP_DisableUserspace3A` do their work on Linux alone but return `MI_ERR_ISP_BUSY`. |  |
+| A | fixed | `ifado/libmi_isp/isp_api.c` `MI_ISP_CreateDevice` | An error of the driver is reported as success. |  |
+| B | fixed | `ifado/libmi_isp/isp_api.c` `MI_ISP_LoadPortZoomTable` | Beside an RTOS the buffer is freed twice when it cannot be mapped, and a missing table stops the program. |  |
+| A | fixed | `infinity6c/libispalgo/drv_cam_autoexposure.c` | An exposure table with an F-number of 0 divides by zero and ends the program. | an error now, as for a gain of 0 |
+| A | fixed | `ifado/libispalgo/drv_cam_autofocus.c` | The autofocus stops the auto exposure while it searches. When the program pauses the autofocus or chooses the one-shot algorithm during a search, the exposure stays frozen. | `DoAf` starts it again. Not when the autofocus itself is switched off during a search |
+| B | kept | `ifado/libispalgo/drv_cam_autofocus.c` `AF_InitParameters` | The search range starts as 320 to 700, whatever range the lens driver gives. | SigmaStar's tuning; a program sets its range with `MI_ISP_AF_SetMotor` |
+| B | kept | `ifado/libispalgo/drv_cam_autofocus.c` `AF_Acc_CheckUnstable` | The threshold is scaled with the gain once for every window of the loop, so it grows or shrinks from window to window when the scale is not 100. | SigmaStar's tuning |

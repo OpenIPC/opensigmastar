@@ -11,7 +11,7 @@ The module tables are taken from the "Vendor bug" comments in
 function the comment belongs to. The bugs are not rated by severity, and most
 of the fixed failure paths have not been run.
 
-Totals for the modules: fixed 432, open 68.
+Totals for the modules: fixed 434, open 68.
 
 ## mhal
 
@@ -362,6 +362,8 @@ Totals for the modules: fixed 432, open 68.
 | fixed | `cleanup_module` | the log thread, the work queue, the shrinker, the delayed work and the heaps were left, and the kernel crashed after the module was removed. The command queue buffers stay mapped: `mhal` keeps their address |
 | fixed | `MI_SYS_IMPL_Exit` | the video heap was released before logging had given back its two buffers, which stops the kernel. A heap with memory still allocated is now left, with a warning |
 | fixed | `_MI_SYS_IMPL_Drv_Proc_Exit` | `mi_bufqueue_status` was removed under another name and stayed, and `/proc/mi_modules`, which is `mi_common`'s, was removed |
+| fixed | `_MI_SYS_IMPL_Proc_RemoveDev` | the file of a device was removed under the semaphore that a command written to it needs, and `MI_SYS_IMPL_UnRegisterDev` added the one of the device list: both waited for ever, and so did every later open and close of a device |
+| fixed | `_MI_SYS_IMPL_Common_RegProc` | the device was set after the file was made: a read in that moment used the freed device that had the place before |
 
 ## mi_sensor
 

@@ -112,6 +112,48 @@ ALGO_AED_RET IaaAed_SetSensitivity(AedHandle handle, AedSensitivity sensitivity)
     return ALGO_AED_RET_SUCCESS;
 }
 
+static void close_dump(struct aed *aed)
+{
+    audio_dump_close(&aed->dump_in);
+    audio_dump_close(&aed->dump_out);
+}
+
+static void open_dump(struct aed *aed)
+{
+    char directory[128];
+
+    close_dump(aed);
+    if (audio_dump_directory(directory, sizeof(directory)))
+        return;
+    aed->dump_in  = audio_dump_open(directory, "Audio_SRC_input_data.wav", "wb");
+    aed->dump_out = audio_dump_open(directory, "Audio_SRC_output_data.wav", "wb");
+    if (aed->dump_in && aed->dump_out)
+        return;
+    ALGO_ERR("[AED] Fail! The dump files of the sample rate conversion could not be opened");
+    close_dump(aed);
+}
+
+static void update_dump(struct aed *aed)
+{
+    int level = audio_dump_level("AUDIO_SRC_DUMP");
+
+    if (level == aed->dump)
+        return;
+    aed->dump = level;
+    if (level == 0)
+        close_dump(aed);
+    else if (level == 1)
+        open_dump(aed);
+    else
+        ALGO_ERR("[AED] Dump export error");
+}
+
+static void write_dump(FILE *file, const short *audio, int count)
+{
+    if (file)
+        fwrite(audio, sizeof(*audio), count, file);
+}
+
 ALGO_AED_RET IaaAed_SetSampleRate(AedHandle handle, AedSampleRate srate)
 {
     struct aed *aed = check_handle(handle);
@@ -126,7 +168,12 @@ ALGO_AED_RET IaaAed_SetSampleRate(AedHandle handle, AedSampleRate srate)
     aed->sample_rate = srate;
     ALGO_MSG("[AED] Input sample rate: %d kHz", (int)srate / 1000);
     if (srate != AED_SRATE_8K)
+    {
         aed_resampler_init(&aed->resampler, srate / AED_SRATE_8K);
+        aed->dump = audio_dump_level("AUDIO_SRC_DUMP");
+        if (aed->dump)
+            open_dump(aed);
+    }
     return ALGO_AED_RET_SUCCESS;
 }
 
@@ -220,7 +267,10 @@ ALGO_AED_RET IaaAed_Run(AedHandle handle, short *audio_io)
         mix_to_mono(audio_io, count);
     if (aed->sample_rate != AED_SRATE_8K)
     {
+        update_dump(aed);
+        write_dump(aed->dump_in, audio_io, count);
         aed_resampler_run(&aed->resampler, audio_io, aed->resampled, count);
+        write_dump(aed->dump_out, aed->resampled, AED_HOP);
         memcpy(audio_io, aed->resampled, AED_HOP * sizeof(*audio_io));
     }
     aed_enhancer_run(&aed->enhancer, &aed->fft, aed->frame, audio_io);
@@ -317,6 +367,7 @@ ALGO_AED_RET IaaAed_Release(AedHandle handle)
 
     if (!aed)
         return ALGO_AED_RET_INVALID_HANDLE;
+    close_dump(aed);
     aed->initialized = 0;
     return ALGO_AED_RET_SUCCESS;
 }

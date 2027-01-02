@@ -40,6 +40,8 @@ $(call ifado_needs,libmi_ipu,libcam_fs_wrapper)
 IFADO_CFLAGS_libmi_ive := -fvisibility=hidden
 IFADO_LIBS_libmi_ive := -lm
 IFADO_CFLAGS_libmi_iqserver := -include $(IFADO_INC)/mi_sys.h -DIQSERVER_CHIP='"IFADO"' -DIQSERVER_CHIP_ID=ID_CHIP_IFADO -DIQSERVER_VENC_CHN_NUM=8
+# These files include the shared files of the same name
+$(OUT)/libmi_iqserver.so: $(addprefix $(IFADO_BASE)/libmi_iqserver/iqserver_,api.c common.c iq.c)
 IFADO_CFLAGS_libmi_isp := -I$(IFADO)/libcus3a -I$(IFADO_BASE)/libcus3a
 
 $(foreach l,$(IFADO_AUDIO) $(IFADO_VISION) libg711 libg726,$(eval IFADO_CFLAGS_$(l) := -O3))

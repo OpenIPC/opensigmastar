@@ -21,7 +21,7 @@ Status:
 - kept: real, but left as it is on purpose; the note says why
 - not a bug: checked again and found intended or without effect
 
-Totals for A, B and +: fixed 242, kept 1, not a bug 9. Class C: fixed 49, not a
+Totals for A, B and +: fixed 248, kept 1, not a bug 9. Class C: fixed 50, not a
 bug 2.
 
 Many of the debug files can be written only by root. Bugs behind them are in
@@ -91,6 +91,9 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | + | fixed | `impl/sys/mi_sys_mma_heap.c` | The kernel keeps the MMU error callback after the module is unloaded. |  |
 | + | fixed | `impl/sys/mi_sys_dma.c` `MI_SYS_Dma_BufFillPa` | A fill of zero width or height starts the copy engine with length 0. On a camera it never finishes, the caller hangs for good, and every later copy hangs too. | nothing is filled, the call succeeds |
 | + | fixed | `impl/sys/mi_sys_dma.c` memset, memcpy, fill and blit functions | An address outside the memory is given to the copy engine, with the same result. | the call returns "illegal parameter" |
+| B | fixed | `impl/sys/mi_sys_impl.c` `MI_SYS_IMPL_UnRegisterDev` | The `/proc` file of a device is removed under the lock of the device list, which reading `mi_sys0` takes: both wait for ever. | only when the module is removed |
+| A | fixed | `impl/sys/mi_sys_proc_dev.c` `MI_SYS_Proc_DevCommonReg` | The device is set after its `/proc` file was made. A read in that moment uses the freed device that had the place before. |  |
+| B | fixed | `impl/sys/mi_sys_buf_mgr.c` | Clearing the padding of a frame uses the mapping without a check. |  |
 
 ## ISP
 
@@ -241,6 +244,8 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | + | fixed | `impl/ldc/mi_ldc_common.c` `MI_LDC_COMMON_Memcpy` | A failed copy from the application is ignored. | the call returns an error; tested with a bad address |
 | + | fixed | `interface/src/ldc/cv/alg_map_gen.c` `ALG_MAP_Undist_Map_Model_1D_TestBD_Dynamic` | The crop size from the JSON text is not limited, so the table size can overflow. | the limit is 8192 grid points a side, more than a 65535-pixel picture needs |
 | + | fixed | `impl/ldc/src/ldc_cvlib.c` `_LDC_CVLIB_IsParamNoChanged` | New lens values with the same picture size are treated as "no change". | the lens values are compared too. SigmaStar's module ignores new distortion, focal length and shift values; tested with both modules |
+| A | fixed | `impl/ldc/mi_ldc_impl.c` `_MI_LDC_IMPL_DestroyDeviceWrap` | The `/proc` file of the device is removed under the module lock, which its reader takes: both wait for ever, and so does every later open and close of a device. | create and destroy have a lock of their own now |
+| A | fixed | `impl/ldc/mi_ldc_debug.c` | Reading the `/proc` file while the device is created or destroyed hits `BUG`. | the read returns an error |
 
 ## VENC and the encoder driver
 
@@ -264,6 +269,7 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | B | fixed | `impl/venc/mi_venc_impl.c` `MI_VENC_IMPL_SetSmartVideoCoding` | The result of the memory mapping is not checked. |  |
 | B | fixed | `mhal/vcodec/drv/common/drv_codec_module.c` `DrvVcodecIrqHandler` | With no matching instance the interrupt is not cleared, and the instance number is used before its check. | the normal clear sequence runs |
 | B | fixed | `mhal/vcodec/drv/common/drv_codec_module.c` `DrvVcodecIrqHandler` | The wait for the bus has no limit. | about 10 ms |
+| A | fixed | `mhal/vcodec/drv/sstar_v2/vdi/vdi.c` `DrvVcodecVdiFioWriteRegister` | The value is used as the register number, so the bus of the encoder is not stopped before a reset and not released after it. | the mercury6 module uses the register number |
 | B | fixed | `mhal/vcodec/drv/sstar_v2/vdi/vdi.c` `DrvVcodecVdiWaitBusBusy` | Three wait functions do not use their timeout. |  |
 | B | fixed | `mhal/vcodec/drv/sstar_v2/vpuapi/vpuapi.c` `_DrvVcodecVpuApiInitializeVpu` | The semaphore loop has no limit. |  |
 | B | fixed | `mhal/vcodec/drv/sstar_v2/vpuapi/vpuapifunc.c` `DrvVcodecVpuFuncGetInstOfCodec` | The slot stays used when an instance cannot be opened. |  |
@@ -366,6 +372,7 @@ Most of these paths cannot be reached in a test; the fixes were checked by readi
 - `impl/sys/mi_sys_chunk.c:277` `MI_SYS_Chunk_ReCountMemPeak`: the debug command for the peak size changes the first heap whose name does not match. **Fixed.**
 - `impl/sys/mi_sys_chunk.c:905` `MI_SYS_Chunk_Shrink`: the lock is taken before the magic number is checked (also 960 and 1088). **Fixed.**
 - `impl/sys/mi_sys_pass.c:3457` `MI_SYS_Pass_NotifySyncDevConfig`: range checks are off by one (also 3492), and the condition at 3500 is never true. **Fixed.**
+- `impl/sys/mi_sys_adaptor_heap.c`, `impl/sys/mi_sys_directbuf_cust_heap.c`: mapping a buffer with several planes of a custom heap into an application uses the user address as a pointer to a table in the kernel, and mapping a buffer of a direct task maps the start of the memory. **Fixed:** such a buffer has its table now, as in the MMA heap; buffers of a direct task have no mapping and give an error. Nothing in the module maps one today.
 - `impl/sys/mi_sys_cmdq.c:187` `MI_SYS_Cmdq_GetCMDQ`: a pointer is used before its NULL check (also `mi_sys_frc.c:31` and `mi_sys_poll.c:29`). **Fixed.**
 - `impl/sys/mi_sys_directbuf_cust_heap.c:39` `MI_SYS_Directbuf_HeapAlloc`: the memory is allocated only when it already exists. **Fixed:** the branch could never run and is gone; the heap only counts its buffers.
 - `impl/sys/mi_sys_ringpool.c:51` `MI_SYS_Ringpool_Create`: the number of records is not limited; `:1032` has no caller. **Fixed.**

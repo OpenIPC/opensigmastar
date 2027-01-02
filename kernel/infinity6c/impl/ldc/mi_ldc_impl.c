@@ -879,6 +879,7 @@ static MI_S32 _MI_LDC_IMPL_CreateDeviceWrap(MI_LDC_DEV devId, MI_BOOL bExternal)
         return MI_ERR_LDC_INVALID_DEVID;
     }
 
+    CamOsTsemDown(&pstModRes->stDevOpLock);
     CamOsTsemDown(&pstModRes->stModLock);
 
     if (MI_LDC_COMMON_GetLdcDevInfo(devId, NULL, &pstDevInfo) == MI_SUCCESS)
@@ -912,7 +913,10 @@ static MI_S32 _MI_LDC_IMPL_CreateDeviceWrap(MI_LDC_DEV devId, MI_BOOL bExternal)
         LDC_IMPL_ERR(1326, "Fail to register mhal dev.\n");
         if (!bExternal)
         {
+            /* waits for a reader, which takes stModLock */
+            CamOsTsemUp(&pstModRes->stModLock);
             _MI_LDC_IMPL_UnRegisterSysDev(pstDevInfo);
+            CamOsTsemDown(&pstModRes->stModLock);
         }
         s32Ret = MI_ERR_LDC_FAIL;
         goto FAIL;
@@ -931,6 +935,7 @@ FAIL:
 
 EXIT:
     CamOsTsemUp(&pstModRes->stModLock);
+    CamOsTsemUp(&pstModRes->stDevOpLock);
     return s32Ret;
 }
 
@@ -963,21 +968,33 @@ static MI_S32 _MI_LDC_IMPL_DestroyDeviceWrap(MI_LDC_DEV devId, MI_BOOL bExternal
         return MI_ERR_LDC_MOD_NOT_INIT;
     }
 
+    CamOsTsemDown(&pstModRes->stDevOpLock);
     CamOsTsemDown(&pstModRes->stModLock);
 
     if (MI_LDC_COMMON_GetLdcDevInfo(devId, NULL, &pstDevInfo) != MI_SUCCESS)
     {
+        CamOsTsemUp(&pstModRes->stModLock);
         goto EXIT;
     }
 
     if (pstDevInfo->u32InitCnt > 1)
     {
         pstDevInfo->u32InitCnt--;
+        CamOsTsemUp(&pstModRes->stModLock);
         goto EXIT;
     }
 
     pstDevInfo->u32InitCnt = 0;
     CAM_OS_LIST_DEL(&pstDevInfo->node);
+
+    CamOsTsemUp(&pstModRes->stModLock);
+
+    /* Waits for a reader of the /proc file, which takes stModLock and uses the handle. */
+    if (!bExternal && _MI_LDC_IMPL_UnRegisterSysDev(pstDevInfo) != MI_SUCCESS)
+    {
+        LDC_IMPL_ERR(1407, "mi UnRegister Sys dev %d failed\n", devId);
+        s32Ret = MI_ERR_LDC_FAIL;
+    }
 
     if (_MI_LDC_IMPL_UnRegisterMHalDev(pstDevInfo) != MI_SUCCESS)
     {
@@ -985,17 +1002,11 @@ static MI_S32 _MI_LDC_IMPL_DestroyDeviceWrap(MI_LDC_DEV devId, MI_BOOL bExternal
         s32Ret = MI_ERR_LDC_FAIL;
     }
 
-    if (!bExternal && _MI_LDC_IMPL_UnRegisterSysDev(pstDevInfo) != MI_SUCCESS)
-    {
-        LDC_IMPL_ERR(1407, "mi UnRegister Sys dev %d failed\n", devId);
-        s32Ret = MI_ERR_LDC_FAIL;
-    }
-
     CamOsTsemDeinit(&pstDevInfo->stDevLock);
     CamOsMemRelease(pstDevInfo);
 
 EXIT:
-    CamOsTsemUp(&pstModRes->stModLock);
+    CamOsTsemUp(&pstModRes->stDevOpLock);
     return s32Ret;
 }
 
@@ -1205,6 +1216,7 @@ static MI_S32 _MI_LDC_IMPL_InitWrap(MI_BOOL bExternal)
 
     pstModRes->u32InitCnt = 1;
     CamOsTsemInit(&pstModRes->stModLock, 1);
+    CamOsTsemInit(&pstModRes->stDevOpLock, 1);
     pstModRes->u32MagicNumber = bExternal ? LDC_MOD_MAGIC_EXTERNAL : LDC_MOD_MAGIC;
     CAM_OS_INIT_LIST_HEAD(&pstModRes->listDevHead);
 
@@ -1254,6 +1266,7 @@ static MI_S32 _MI_LDC_IMPL_DeInitWrap(MI_BOOL bExternal)
 
     pstModRes->u32InitCnt = 0;
     CamOsTsemDeinit(&pstModRes->stModLock);
+    CamOsTsemDeinit(&pstModRes->stDevOpLock);
     MI_LDC_MODPARAM_ModparamDeinit();
     s32Ret = MI_LDC_DRV_UnRegisterIspCallBack();
     memset(pstModRes, 0, sizeof(MI_LDC_IMPL_ModRes_t));
