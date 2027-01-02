@@ -1934,6 +1934,7 @@ static MI_S32 _MI_DISP_OnDumpChannelAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u3
     MI_DISP_DevRes_t *pstDevRes = NULL;
 
     pstDevRes = DISP_GET_DEVRES(u32DevId);
+    down(&MI_DISP_globalVarSem); /* a layer can be unbound now */
     if (!list_empty(&pstDevRes->stBindedLayer))
     {
         struct list_head *pstPos = NULL;
@@ -1968,6 +1969,7 @@ static MI_S32 _MI_DISP_OnDumpChannelAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u3
             }
         }
     }
+    up(&MI_DISP_globalVarSem);
     return MI_SUCCESS;
 }
 
