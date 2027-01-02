@@ -12,7 +12,7 @@ OD_HANDLE MI_OD_Init(MI_OD_static_param_t *static_param, MI_OD_param_t *param)
 {
     struct od_object *od;
 
-    (void)param;
+    (void)param; /* as SigmaStar: only MI_OD_SetAttr sets them */
     if (!static_param)
         return NULL;
     if (static_param->div < OD_WINDOW_1X1 || static_param->div > OD_WINDOW_3X3)
@@ -47,6 +47,12 @@ int32_t MI_OD_Run(OD_HANDLE odHandle, const MI_OD_IMG_t *yImage)
     return od_run(odHandle, (uintptr_t)yImage->pu32PhyAddr, yImage->pu8VirAddr);
 }
 
+/* a negative value counts as the largest */
+static int limit(uint32_t value, int top)
+{
+    return value > (uint32_t)top ? top : (int)value;
+}
+
 MI_OD_RET MI_OD_SetAttr(OD_HANDLE odHandle, MI_OD_param_t *param)
 {
     struct od_object *od = odHandle;
@@ -57,9 +63,9 @@ MI_OD_RET MI_OD_SetAttr(OD_HANDLE odHandle, MI_OD_param_t *param)
     if (!param)
         return MI_OD_RET_INVALID_PARAMETER;
     blocks            = od->grid_width * od->grid_height;
-    od->tamper_thd    = (uint8_t)param->thd_tamper > 10 ? 10 : param->thd_tamper;
-    od->tamper_blocks = (uint8_t)param->tamper_blk_thd > blocks ? blocks : param->tamper_blk_thd;
-    od->duration      = param->min_duration;
+    od->tamper_thd    = limit(param->thd_tamper, 10);
+    od->tamper_blocks = limit(param->tamper_blk_thd, blocks);
+    od->duration      = limit(param->min_duration, 255);
     return MI_OD_RET_SUCCESS;
 }
 

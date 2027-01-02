@@ -3874,8 +3874,9 @@ MI_S32 MI_SYS_IMPL_UnRegisterDev(MI_SYS_DRV_HANDLE miSysDrvHandle)
         }
     }
     MI_SYS_BUG_ON(5224, !find);
-    MI_SYS_Proc_DevCommonUnReg(pstModDev);
     CamOsTsemUp(&g_miSysGlobalDevListSemlock);
+    /* waits for commands being written, which may need the list */
+    MI_SYS_Proc_DevCommonUnReg(pstModDev);
 
     _MI_SYS_IMPL_UnBindAllDevPasses(pstModDev);
     _MI_SYS_DestroyDevPassThread(pstModDev);

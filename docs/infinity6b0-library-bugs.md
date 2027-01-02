@@ -6,7 +6,7 @@ Exports, structures and ioctls are unchanged. The checks ran in emulators or
 compared the code; nothing in this list was seen on a camera.
 
 The libraries `libmi_*`, `libcus3a`, `libispalgo` and `libcam_*` were rebuilt as
-they are, bugs included, except for a few crashes that are fixed. The others (`ive`, `MD`, `OD`, `VG`, `SRC` and the audio
+they are, bugs included, except for the crashes and hangs listed as fixed. The others (`ive`, `MD`, `OD`, `VG`, `SRC` and the audio
 libraries) are new source, much of it shared with infinity6c, and most of their
 bugs are fixed.
 
@@ -16,12 +16,17 @@ Severity:
   leaks on error paths (1: seen when SigmaStar's code ran)
 - 4-6: rare settings and error paths, messages, limits, dead code
 
-Fixed: 61 (severity 1: 12, severity 2: 17, severity 3: 23, severity 4: 9). Kept: 92 (severity 2: 14, severity 3: 20, severity 4: 43, severity 5: 11, severity 6: 4).
+Fixed: 86 (severity 1: 16, severity 2: 29, severity 3: 30, severity 4: 11). Kept: 89 (severity 2: 10, severity 3: 20, severity 4: 44, severity 5: 11, severity 6: 4).
 
 ## Fixed
 
 | Sev | Library | Function | What happened |
 |---|---------|----------|---------------|
+| 2 | common | `MI_OS_ThreadStop` | used the record of a thread that had already ended, and been freed with it |
+| 4 | common | `MI_OS_ThreadCreate` | lost the record when the thread did not start |
+| 2 | rgn | `MI_RGN_GetCanvasInfo`, `MI_RGN_UpdateCanvas` | a handle above 1023 was used as an index without a check |
+| 3 | ive | `Resize` to a larger picture | the first pixels of each row and column were guessed from beyond the edge; on the last columns this could turn dark into white |
+| 4 | panel | `MI_PANEL_DeInitDev` | returned success when the module had refused |
 | 1 | ispalgo | `pAE_StrategyEX_GetCntPcntx10` | an 8-bit loop counter never reached its end with a bright threshold of 0, and the exposure thread hung |
 | 2 | ive | all operations | after one timeout of the image engine every later call returned "busy" |
 | 2 | ive | all operations | two threads could use one handle at the same time; sizes above 2048 were given to the engine, which counts in 11 bits. Ours has a lock and computes large pictures on the CPU |
@@ -82,13 +87,32 @@ Fixed: 61 (severity 1: 12, severity 2: 17, severity 3: 23, severity 4: 9). Kept:
 | 2 | AED_LINUX with APC_LINUX | loading both | both export `IaaApc_...` and `IaaAgc_...` with different frame sizes, and the library loaded second used those of the first. Ours calls its own |
 | 2 | SRC_LINUX | `IaaSrc_Init` | crashed on a wrong mode; ours returns NULL |
 | 2 | ispalgo | setting an exposure table | a table with an F-number of 0 divided by zero and ended the program; ours refuses it, like a gain of 0 |
-| 2 | cus3a | start of exposure and white balance | without a tuning file both were started with a NULL handle, and reading their parameters crashed the program; ours prints a message and does not start them |
+| 2 | cus3a | start of exposure and white balance | without a tuning file both were started with a NULL handle, and reading their parameters crashed the program; ours prints a message and does not start them, and their settings give an error |
+| 1 | iqserver | `MI_IQSERVER_SetApi`, `MI_IQSERVER_GetApi`, `MI_IQSERVER_DownloadFile` | the number of parameters, their offsets and the size came from the request unchecked: a client could overwrite the stack and the 50 KB buffer of the ISP, end the program, or get other memory of the process as the answer. Such requests get an error now |
+| 2 | iqserver | custom command | the callback got the length the client declared, also when less was sent |
+| 2 | iqserver | `MI_IQSERVER_SetDataPath` | a path of more than 30 characters was written behind its 32-byte buffer |
+| 2 | iqserver | connections | a refused second client could take over the socket number of the first; a client that closed early could end the program (SIGPIPE); a failed thread start locked all clients out |
+| 2 | iqserver | pictures | when the answer to a picture command was not sent (the tool is gone, or no frame came), the server wrote behind a global variable and called `free` on it; the frames and DMA buffers were lost and the VIF port of the raw stream stayed on |
+| 3 | iqserver | `MI_IQSERVER_Open` | did not start again after `MI_IQSERVER_Close` |
+| 2 | ipu | `MI_IPU_CreateDevice` | a firmware file of more than 6 MB was read behind its buffer |
+| 2 | ipu | `MI_IPU_CreateCHN` | a model with more than 16 inputs or outputs was written behind the tables |
+| 1 | ive | the operations on images | a missing image crashed the program; they return an error now |
+| 2 | sys | `MI_SYS_SetChnMMAConf` | copied the heap name without a limit and overflowed the stack; a name that is too long gets an error now |
+| 2 | vpe | `MI_VPE_GetChannelRegionLuma` | more than 6 regions overflowed the stack; they get an error now |
+| 1 | iqserver, isp | channel of a request | the client could select any channel, which `libmi_isp` used as an index into a table of functions: one packet ended the program or called a wild address. Only channels below 8 are taken |
+| 2 | iqserver | reading API 0x2e14 by number | the picture engine wrote to the address that the client sent; refused now, the commands that fetch a picture work as before |
+| 3 | iqserver | raw pictures without a sensor | the size of the picture was never set, and memory for any size was asked for; an error now |
+| 3 | ai | `MI_AI_GetFrame` | kept its locks while it waited for a frame: the channel could not be stopped until one came |
+| 3 | iqserver | `MI_IQSERVER_Close`, no memory | the thread of a client went on after the close; when the buffers of one client could not be allocated the whole server stopped |
+| 1 | ai, ao | locks | new readers passed a writer that waits: a few threads whose calls overlap kept `MI_AO_DisableChn` and the like out for ever |
+| 2 | ai | `MI_AI_ReleaseFrame` | a second call for one frame gave the buffer back again |
+| 3 | ai | `MI_AI_SaveFile` | closed files that `MI_AI_GetFrame` in another thread was writing to; a long path ran over the stack; after a file could not be opened it reported "already enabled" |
+| 3 | ai | `MI_AI_SetExtAecChn`, dump files | used the lock of a channel before the check; dump files were closed twice |
 
 ## Kept
 
 | Sev | Library | Function | What happened |
 |---|---------|----------|---------------|
-| 2 | sys | `MI_SYS_SetChnMMAConf` | copies the heap name without a limit and overflows the stack |
 | 4 | shadow | `MI_SHADOW_UnRegisterDev` | gives a 4-byte object to an ioctl declared with 24 bytes, so the driver reads and writes back 20 bytes of stack behind it |
 | 2 | shadow | `MI_SHADOW_DisableInputPort` | waits without end on a busy port; only the warning is limited to every try after 1000 |
 | 6 | venc | `MI_VENC_SetModParam`, `MI_VENC_GetModParam` | pass only the first 4 bytes of the structure, and the result is never copied to the caller. The infinity6e driver answers "not supported" to both |
@@ -106,14 +130,12 @@ Fixed: 61 (severity 1: 12, severity 2: 17, severity 3: 23, severity 4: 9). Kept:
 | 4 | vdf | `MI_VDF_SetChnAttr` | reports success when the algorithm library refused the parameters |
 | 4 | vdf | detection | the functions of the detection libraries are weak symbols and are called without a check: a program that is not linked with the library crashes when it enables the feature |
 | 3 | isp | `MI_ISP_CUS3A_SetAECropSize`, `MI_ISP_CUS3A_SetAWBCropSize` | copy 12 bytes from a structure of 8 |
-| 2 | iqserver | `MI_IQSERVER_SetApi`, `MI_IQSERVER_UploadFile`, `MI_IQSERVER_DownloadFile` | the number of parameters and their offsets come from the request and are not checked: more than 6 overflow the stack, and the copy reads outside the request |
-| 2 | iqserver | `MI_IQSERVER_SetApi` | some malformed requests never end. Seen with SigmaStar's code |
-| 2 | iqserver | `MI_IQSERVER_GetApi` | the number of parameters comes from the request and is not checked: some commands read their values up to 256 KB behind the request, and the answer to one of them sends up to 256 KB from a buffer of 50 KB, so the client gets other memory of the process |
 | 2 | iqserver | port 9876 | has no authentication: whoever reaches it can change the picture settings, read pictures and send the requests above. Start it only on a trusted network |
 | 2 | iqserver | command size | the size in the header of a request is not limited, and that much memory is allocated |
 | 4 | iqserver | connections | one client at a time and no time limit for a silent one, so it keeps all others out |
 | 5 | cus3a | `CUS3A_Init` | sets the priority of the thread also when it could not be created |
 | 5 | cus3a | focus, white balance | a wrong structure size is written into the `Size` field: that of a pointer, or of the exposure result |
+| 4 | ispalgo | `pAE_CalApexAuto2` | towards the lower entry of the exposure table, the gain steps use the distances to the wrong entry: wrong steps, only with a table of more than one F-number (motorised iris) |
 | 2 | cus3a | adapters and buffers | the results of `calloc` and `malloc` are not checked |
 | 3 | cus3a | focus | `run` is called with the private data of the white balance |
 | 3 | cus3a | white balance | the pointer to the short exposure statistics includes their 8-byte header |

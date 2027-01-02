@@ -138,14 +138,41 @@ static MI_S32 MI_AI_IOCLT_SetVqeVolume(MI_DEVICE_Context_t *env, void *ptr)
     return s32Ret;
 }
 
-static MI_S32 MI_AI_IOCTL_Init(MI_DEVICE_Context_t *env, void *ptr)
+/* The open files: the first sets the module up, the last takes it down. Everything here is under the mutex. */
+static int s_clients;
+static MI_BOOL s_bInited;
+
+static MI_S32 mi_ai_setup(void)
 {
-    return _MI_AI_Init();
+    MI_S32 s32Ret;
+
+    if (s_bInited)
+        return MI_SUCCESS;
+    s32Ret = _MI_AI_Init();
+    /* after a failure the next call tries again */
+    s_bInited = s32Ret == MI_SUCCESS;
+    return s32Ret;
 }
 
-static MI_S32 MI_AI_IOCTL_Deinit(MI_DEVICE_Context_t *env, void *ptr)
+static MI_S32 mi_ai_takedown(void)
 {
+    if (!s_bInited)
+        return MI_SUCCESS;
+    s_bInited = FALSE;
     return _MI_AI_DeInit();
+}
+
+static MI_S32 MI_AI_IOCTL_Init(MI_DEVICE_Context_t *env, void *ptr)
+{
+    AUTO_LOCK(env, mutex);
+    return mi_ai_setup();
+}
+
+static MI_S32 MI_AI_IOCTL_DeInit(MI_DEVICE_Context_t *env, void *ptr)
+{
+    AUTO_LOCK(env, mutex);
+    /* not while another program uses it */
+    return s_clients > 1 ? MI_SUCCESS : mi_ai_takedown();
 }
 
 static MI_S32 MI_AI_IOCLT_SetExtAecChn(MI_DEVICE_Context_t *env, void *ptr)
@@ -465,7 +492,7 @@ static MI_DEVICE_WrapperFunction_t ioctl_table[] = {
     MI_AI_IOCTL_ClrPubAttr,
     MI_AI_IOCLT_SetVqeVolume,
     MI_AI_IOCTL_Init,
-    MI_AI_IOCTL_Deinit,
+    MI_AI_IOCTL_DeInit,
     MI_AI_IOCLT_SetExtAecChn,
     MI_AI_IOCLT_GetChipDevNum,
     MI_AI_IOCTL_MuteChn,
@@ -501,13 +528,15 @@ static void mi_ai_insmod(const char *name)
 static void mi_ai_process_init(MI_COMMON_Client_t *client)
 {
     printk(KERN_NOTICE "client [%d] connected, module:%s\n", client->pid, client->pstDevice->name);
-    _MI_AI_Init();
+    s_clients++;
+    mi_ai_setup();
 }
 
 static void mi_ai_process_exit(MI_COMMON_Client_t *client)
 {
     printk(KERN_NOTICE "client [%d] disconnected, module:%s\n", client->pid, client->pstDevice->name);
-    _MI_AI_DeInit();
+    if (!--s_clients)
+        mi_ai_takedown();
 }
 
 MI_MODULE_DECLARE(ai, "20220607095135", ioctl_table, MI_AI_IOCTL_NUM, mi_ai_insmod, mi_ai_process_init, mi_ai_process_exit, NULL, NULL);

@@ -28,6 +28,7 @@ int MI_IQSERVER_GetPicture(int channel, MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdL
 int MI_IQSERVER_SetApi(int channel, MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdLen, MI_IQSERVER_Buff_t *pISPBuf);
 int SendResponseData(int Sock, MI_U8 *SndBuf, MI_U32 SndLen);
 int SendResponseDataArray(int Sock, MI_IQSERVER_BuffArray_t *pBufArray, MI_U32 SndLen);
+void ReleaseResponseDataArray(MI_IQSERVER_Buff_t *pGetBuf);
 int SendResponseHeader(int Sock, MI_IQSERVER_ResCode_e ResCode, MI_U32 DataLen);
 int mst_ConnectSockCreate(const char *Domain, const char *Port);
 int mst_ListenSockCreate(int Ip, int Port);
@@ -46,6 +47,9 @@ static int bExit;
 static const char *ConnectPort = "9876";
 static const char *ServerDomain = "";
 static int stClint;
+/* the thread of the connected client, still to be joined when iHasCreated is set */
+static pthread_t threadConn;
+static int iHasCreated;
 MI_S32 g_vpeChn;
 char iqserver_data_path[32] = "/config/iqfile/";
 MI_S32 (*g_CustFunc)(MI_U16, MI_U32, MI_U8 *);
@@ -67,6 +71,8 @@ static MI_S32 MI_IQSERVER_ProcessCmd(MI_IQSERVER_CmdHeader_t CmdHeader, MI_IQSER
     {
         case 1:
             {
+                if (pCmdData->u32ContentSize < 16)
+                    break;
                 MI_U16 data_type = *(MI_U16 *)(pCmdData->pAddr);
                 MI_U32 length = *(MI_U32 *)(pCmdData->pAddr + 4);
                 MI_U8 *addr = (pCmdData->pAddr + 16);
@@ -75,6 +81,8 @@ static MI_S32 MI_IQSERVER_ProcessCmd(MI_IQSERVER_CmdHeader_t CmdHeader, MI_IQSER
                     printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 93);
                     printf("data length(%d) is not equal to buff content size(%d)\n", length, pCmdData->u32ContentSize - 16);
                     printf("\033[0m");
+                    if (length > pCmdData->u32ContentSize - 16)
+                        break;
                 }
                 ret = g_CustFunc(data_type, length, addr);
             }
@@ -108,6 +116,7 @@ static MI_S32 MI_IQSERVER_ProcessCmd(MI_IQSERVER_CmdHeader_t CmdHeader, MI_IQSER
 void thread_cmd_handle(void *arg)
 {
     int ret = 1;
+    int bFail = 0;
     int Sock = *(MI_U32 *)(arg);
     MI_IQSERVER_CmdHeader_t CmdHeader;
     MI_IQSERVER_Buff_t CmdData;
@@ -133,7 +142,7 @@ void thread_cmd_handle(void *arg)
             printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 184);
             printf("malloc buffer failed\n");
             printf("\033[0m");
-            bExit = 1;
+            bFail = 1;
         }
         ret = MI_VPE_Alloc_IspDataBuf(51200, (void **)&ISPBuf.pAddr);
         if (ISPBuf.pAddr == NULL)
@@ -141,9 +150,10 @@ void thread_cmd_handle(void *arg)
             printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 192);
             printf("vpe alloc isp buffer failed:%d\n", ret);
             printf("\033[0m");
-            bExit = 1;
+            bFail = 1;
         }
-        while (bExit == 0)
+        ISPBuf.u32Size = 51200;
+        while (bExit == 0 && bFail == 0)
         {
             ret = mst_Select(&Sock, 1, 1, 1000);
             if (ret == -1)
@@ -204,6 +214,7 @@ void thread_cmd_handle(void *arg)
                         printf("Parse Command error ret = 0x%x\n", ret);
                         printf("\033[0m");
                         SendResponseHeader(Sock, E_MI_IQSERVER_RES_ERROR, 0);
+                        ReleaseResponseDataArray(&GetBuf);
                     }
                     else
                     {
@@ -216,13 +227,13 @@ void thread_cmd_handle(void *arg)
                                 printf("[iqsvr info]:%s[%d]: ", __FUNCTION__, 259);
                                 printf("send data array ret = %d\n", ret);
                                 printf("\033[0m");
-                                GetBuf = iqsvr_buff;
                             }
                             else
                             {
                                 ret = SendResponseData(Sock, GetBuf.pAddr, GetBuf.u32ContentSize);
                             }
                         }
+                        ReleaseResponseDataArray(&GetBuf);
                         if (GetBuf.pAddr != NULL)
                         {
                             memset(GetBuf.pAddr, 0, GetBuf.u32Size);
@@ -252,10 +263,9 @@ void thread_listen_handle(void)
 {
     int ret = -1;
     int hConnSock = -1;
+    static int hWorkSock;
     int hListenSock = -1;
     struct sockaddr_in addr;
-    pthread_t threadConn;
-    int iHasCreated = 0;
 
     while (bExit == 0)
     {
@@ -302,9 +312,17 @@ void thread_listen_handle(void)
             }
             else
             {
-                pthread_create(&threadConn, 0, (void * (*)(void *))&thread_cmd_handle, &hConnSock);
+                /* A connection that is refused later must not change the worker's socket. */
+                hWorkSock = hConnSock;
                 iHasCreated = 1;
                 stClint = 1;
+                if (pthread_create(&threadConn, 0, (void * (*)(void *))&thread_cmd_handle, &hWorkSock) != 0)
+                {
+                    mst_Sock_Close(hConnSock);
+                    hConnSock = -1;
+                    iHasCreated = 0;
+                    stClint = 0;
+                }
             }
         }
     }
@@ -404,7 +422,7 @@ MI_S32 MI_IQSERVER_SetCustFunc(MI_S32 (*func)(MI_U16, MI_U32, MI_U8 *))
 
 MI_S32 MI_IQSERVER_SetDataPath(char *path)
 {
-    if (path == NULL)
+    if (path == NULL || strlen(path) + 2 > sizeof(iqserver_data_path))
     {
         return 2;
     }
@@ -423,6 +441,7 @@ MI_S32 MI_IQSERVER_Open(MI_U16 width, MI_U16 height, MI_S32 vpeChn)
 {
     MI_SNR_PlaneInfo_t stSnrPlane0Info;
 
+    bExit = 0;
     g_vpeChn = vpeChn;
     g_CustFunc = _MI_IQSERVER_DefCustFunc;
     memset(&iqsvr_buff, 0, sizeof(MI_IQSERVER_Buff_t));
@@ -437,5 +456,11 @@ MI_S32 MI_IQSERVER_Close(void)
 {
     bExit = 1;
     pthread_join(threadHdl, 0);
+    /* the library may be unloaded next; a custom function of the client may be what calls this */
+    if (iHasCreated == 1 && !pthread_equal(threadConn, pthread_self()))
+    {
+        pthread_join(threadConn, 0);
+    }
+    iHasCreated = 0;
     return 0;
 }

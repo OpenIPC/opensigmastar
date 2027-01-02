@@ -700,10 +700,10 @@ MI_S32 MI_MVE_MultibandBlending(struct mve_handle *mve, const struct mve_image *
     MI_IVE_Image_t pstDst_wide;
     int            i;
 
-    for (i = 0; i < MVE_MULTIBAND_LAYERS && (!i || i < pstCtrl->u8LayerNum); i++)
+    for (i = 0; pstAlpha && i < MVE_MULTIBAND_LAYERS && (!i || i < pstCtrl->u8LayerNum); i++)
         widen_image(&pstAlpha_wide[i], &pstAlpha[i]);
     return mve_call_MultibandBlending(mve, widen_image(&pstSrc1_wide, pstSrc1), widen_image(&pstSrc2_wide, pstSrc2),
-                                      pstAlpha_wide, widen_image(&pstDst_wide, pstDst), pstCtrl);
+                                      pstAlpha ? pstAlpha_wide : NULL, widen_image(&pstDst_wide, pstDst), pstCtrl);
 }
 
 MI_S32 MI_MVE_NCC(struct mve_handle *mve, const struct mve_image *pstSrc1, const struct mve_image *pstSrc2,

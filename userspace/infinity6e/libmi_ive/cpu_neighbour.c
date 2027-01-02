@@ -280,7 +280,7 @@ CPU_INLINE void median_row(const line_window lines, MI_U8 *dst, int bytes, int c
 #pragma GCC visibility push(default)
 MI_S32 MI_MVE_Median_Filter(struct mve_handle *mve, MI_IVE_SrcImage_t *pstSrc, MI_IVE_DstImage_t *pstDst, MVE_IVE_MedianFilterCtrl_t *pstCtrl)
 {
-    int channels = pstSrc->eType == E_MI_IVE_IMAGE_TYPE_U8C3_PACKAGE ? 3 : 1;
+    int channels = pstSrc && pstSrc->eType == E_MI_IVE_IMAGE_TYPE_U8C3_PACKAGE ? 3 : 1;
     int radius = pstCtrl->enSize == E_MVE_IVE_MEDIAN_FILTER_SIZE_5X5 ? 2 : 1;
     int rhomb = pstCtrl->enMode == E_MVE_IVE_MEDIAN_FILTER_MODE_RHOMB;
     struct cpu_lines lines;
@@ -292,6 +292,8 @@ MI_S32 MI_MVE_Median_Filter(struct mve_handle *mve, MI_IVE_SrcImage_t *pstSrc, M
 
     if (!mve)
         return MVE_ERR_NOT_INIT;
+    if (!pstSrc || !pstDst)
+        return MVE_ERR_ILLEGAL_PARAM;
     if ((MI_U32)pstCtrl->enMode >= E_MVE_IVE_MEDIAN_FILTER_MODE_MAX || (MI_U32)pstCtrl->enSize >= E_MVE_IVE_MEDIAN_FILTER_SIZE_MAX)
         return MVE_ERR_ILLEGAL_PARAM;
     if (pstSrc->eType != pstDst->eType || (channels == 1 && pstSrc->eType != E_MI_IVE_IMAGE_TYPE_U8C1) || !cpu_same_size(pstSrc, pstDst))
@@ -365,6 +367,8 @@ MI_S32 mve_cpu_bernsen(struct mve_handle *mve, MI_IVE_SrcImage_t *pstSrc, MI_IVE
 
     if (!mve)
         return MVE_ERR_NOT_INIT;
+    if (!pstSrc || !pstDst)
+        return MVE_ERR_ILLEGAL_PARAM;
     if (pstSrc->eType != E_MI_IVE_IMAGE_TYPE_U8C1 || pstDst->eType != E_MI_IVE_IMAGE_TYPE_U8C1 || !cpu_same_size(pstSrc, pstDst))
         return MVE_ERR_ILLEGAL_PARAM;
     if (pstBernsenCtrl->enMode >= E_MI_IVE_BERNSEN_MODE_MAX)

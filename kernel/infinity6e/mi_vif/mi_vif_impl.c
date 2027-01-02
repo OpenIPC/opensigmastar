@@ -2161,12 +2161,18 @@ static MI_S32 _MI_VIF_SetVifTimer(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId,
 
     MI_SYS_BUG_ON(2288, handle.OnPrintOut == NULL);
 
+    if (argc < 3)
+        return MI_ERR_VIF_INVALID_PARA;
     u32VifDev = CamOsStrtoul((char *)argv[1], NULL, 10);
+    if (u32VifDev >= MI_VIF_MAX_DEV_NUM || !_stModRes.stDevRes[u32VifDev].bInit)
+        return MI_ERR_VIF_INVALID_DEVID;
     pstDevRes = &_stModRes.stDevRes[u32VifDev];
     pstDevRes->bUseTimer = CamOsStrtoul((char *)argv[2], NULL, 10);
 
     if (pstDevRes->bUseTimer)
     {
+        /* it may still run from the start of the device */
+        CamOsTimerDeleteSync(&pstDevRes->vif_fake_isr);
         CamOsTimerInit(&pstDevRes->vif_fake_isr);
         CamOsTimerAdd(&pstDevRes->vif_fake_isr, 10, pstDevRes, mi_vif_timer_func);
     }
@@ -2404,15 +2410,19 @@ static MI_S32 _MI_VIF_DestroyDevice(MI_U8 u8DevId)
     if (pstDevRes->bInit == FALSE)
     {
         DBG_INFO(2596, "MI_VIF dev %u already deinit, return ok !\n", u8DevId);
-        MI_SYS_BUG_ON(2597, 1);
         return MI_SUCCESS;
     }
 
+    /* A program that ends within 50 ms of opening the module leaves the timer running. It does nothing any more
+     * with bInit cleared, and the "usetimer" command can start it until the device is gone. */
+    pstDevRes->bInit = FALSE;
+    CamOsTimerDeleteSync(&pstDevRes->vif_fake_isr);
     s32Ret = mi_sys_UnRegisterDev(pstDevRes->hMiDev);
     if (s32Ret != MI_SUCCESS)
     {
         DBG_ERR(2607, "mi_sys_UnRegisterDev :d%d %X\n", u8DevId, s32Ret);
     }
+    CamOsTimerDeleteSync(&pstDevRes->vif_fake_isr);
 
     for (u32VifChn = 0; u32VifChn < MI_VIF_MAX_CHN_NUM_PER_DEV; u32VifChn++)
     {
@@ -3215,6 +3225,12 @@ MI_S32 MI_VIF_IMPL_SetDev2SnrPadMux(MI_VIF_Dev2SnrPadMuxCfg_t *pstVifDevMap, MI_
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VIF_Dev2SnrPadMuxCfg_t *pstMiVifDevMap = NULL;
 
+    if (u8Length > MI_VIF_MAX_DEV_NUM)
+    {
+        DBG_ERR(3564, "%d devices, there are %d\n", u8Length, MI_VIF_MAX_DEV_NUM);
+        u8Length = MI_VIF_MAX_DEV_NUM;
+    }
+
     pstMiVifDevMap = CamOsMemAlloc(sizeof(MI_VIF_Dev2SnrPadMuxCfg_t) * u8Length);
     if (pstMiVifDevMap == NULL)
     {
@@ -3226,6 +3242,8 @@ MI_S32 MI_VIF_IMPL_SetDev2SnrPadMux(MI_VIF_Dev2SnrPadMuxCfg_t *pstVifDevMap, MI_
     if (s32Ret != MI_SUCCESS)
     {
         DBG_ERR(3577, "copy from user Fail ret %d\n", s32Ret);
+        CamOsMemRelease(pstMiVifDevMap);
+        return MI_ERR_VIF_INVALID_PARA;
     }
 
     for (u8VifDevId = 0; u8VifDevId < u8Length; u8VifDevId++)

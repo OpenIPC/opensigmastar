@@ -3,11 +3,23 @@
 #include "apc_internal.h"
 
 #define APC_VERSION_MAJOR 2
+#ifdef CHIP_IFORD
+#define APC_VERSION_MINOR 5
+#define APC_VERSION       "2024.0529.0000"
+#define APC_JSON_ERROR    ALGO_APC_RET_FAILED
+#define APC_OBJECT_SIZE   34124
+#define APC_ANR_SIZE      340912
+#define APC_EQ_SIZE       4048
+#define APC_AGC_SIZE      31624
+#else
 #define APC_VERSION_MINOR 3
+#define APC_VERSION       "2023.1107.0000"
+#define APC_JSON_ERROR    ALGO_APC_RET_INVALID_HANDLE
 #define APC_OBJECT_SIZE   34104
 #define APC_ANR_SIZE      333624
 #define APC_EQ_SIZE       3840
 #define APC_AGC_SIZE      31608
+#endif
 #define APC_NOISE_SIZE    1064
 #define HANDLE_MAX        100
 #define GAIN_UNSET        -150.0f
@@ -197,7 +209,7 @@ APC_HANDLE IaaApc_Init(char *working_buffer_address, AudioProcessInit *audio_pro
         ALGO_ERR("[APC]****************** Fail! IC version check wrong, disable APC Lib **********************");
         return NULL;
     }
-    ALGO_MSG("[APC]APC IC check pass. ver.2023.1107.0000");
+    ALGO_MSG("[APC]APC IC check pass. ver." APC_VERSION);
     ALGO_MSG("[APC]FFT mode: floating point mode.");
     memset(apc, 0, IaaApc_GetBufferSize(apc_switch));
     apc->magic = APC_MAGIC;
@@ -341,11 +353,19 @@ ALGO_APC_RET IaaApc_EnhanceNNBFMode(APC_HANDLE handle, APC_BF_HANDLE handle2, in
         ALGO_ERR("[_%s]Fail! The is_enable should be set by 0 or 1.", __func__);
         return ALGO_APC_RET_FAILED;
     }
+#ifdef CHIP_IFORD
+    if (!apc->anr_config.anr_enable)
+    {
+        ALGO_ERR("[_%s]Fail! The nr module should be opened.", __func__);
+        return ALGO_APC_RET_FAILED;
+    }
+#else
     if (!apc->anr || apc->anr->nr[0].filter_mode != ANR_MODE_NN)
     {
         ALGO_ERR("[_%s]Fail! The nr filter mode should be set by 5.", __func__);
         return ALGO_APC_RET_FAILED;
     }
+#endif
     ALGO_WRN("[_%s]Warning! Current lib does not contain EnhanceNNBF mode.", __func__);
     return ALGO_APC_RET_SUCCESS;
 }
@@ -358,7 +378,7 @@ ALGO_APC_RET IaaApc_NrReadJson(APC_HANDLE handle, char *jsonBuffer, char *jsonfi
     if (!apc || !apc->anr)
     {
         ALGO_ERR("[_%s]Fail! The anr handle is NULL.", __func__);
-        return ALGO_APC_RET_INVALID_HANDLE;
+        return apc ? APC_JSON_ERROR : ALGO_APC_RET_INVALID_HANDLE;
     }
     if (!jsonBuffer)
     {
@@ -374,7 +394,7 @@ ALGO_APC_RET IaaApc_NrReadJson(APC_HANDLE handle, char *jsonBuffer, char *jsonfi
         if (nr_read_json(&apc->anr->nr[channel], jsonBuffer, jsonfile, buffSize))
         {
             ALGO_ERR("[_%s]Fail! Channel %d read json file error.", __func__, channel + 1);
-            return ALGO_APC_RET_INVALID_HANDLE;
+            return APC_JSON_ERROR;
         }
     return ALGO_APC_RET_SUCCESS;
 }

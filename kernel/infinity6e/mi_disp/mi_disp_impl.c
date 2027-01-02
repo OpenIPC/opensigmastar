@@ -3047,7 +3047,9 @@ MI_S32 MI_DISP_IMPL_DeInit(void)
     }
     if (s32Ret == MI_SUCCESS)
     {
-        _stModRes.u8InitCnt--;
+        /* 0 after an Init that failed */
+        if (_stModRes.u8InitCnt)
+            _stModRes.u8InitCnt--;
         DISP_FUNC_EXIT(3490);
     }
     else

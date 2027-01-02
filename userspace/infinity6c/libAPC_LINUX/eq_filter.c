@@ -166,6 +166,14 @@ ALGO_EQ_RET eq_design(struct eq_state *eq, int number, const AudioFilterConfig *
                  eq->sample_rate / 2);
         return ALGO_EQ_RET_FAILED;
     }
+#ifdef CHIP_IFORD
+    if (config->f0 < 0 || config->q_factor < 1)
+    {
+        ALGO_ERR("[FilterDesignConfigCheck]Fail! Filter frequency %d or Q factor %d is invalid.", config->f0,
+                 config->q_factor);
+        return ALGO_EQ_RET_FAILED;
+    }
+#endif
     if (number < 1 || number > EQ_FILTERS)
     {
         ALGO_ERR("[FilterGeneratr]Fail! Filter number %d exceed %d.", number, EQ_FILTERS);

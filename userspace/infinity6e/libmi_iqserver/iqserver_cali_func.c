@@ -39,22 +39,28 @@ int IQSERVER_load_xml_data(char **pData, MI_S32 *data_size)
         if (fd_from == -1)
         {
             printf("Unable to open file:%s\n", filepath);
-            return 0;
+            return -1;
         }
         if (stat(&filepath[0], &stat_p) == -1)
         {
             puts("file: stat error");
             close(fd_from);
-            return 0;
+            return -1;
         }
         xml_data_buf = mmap(0, stat_p.st_size, 1, 1, fd_from, 0);
         if (xml_data_buf == MAP_FAILED)
         {
             puts("mmap error");
             close(fd_from);
-            return 0;
+            return -1;
         }
         *pData = malloc(stat_p.st_size);
+        if (*pData == NULL)
+        {
+            munmap(xml_data_buf, stat_p.st_size);
+            close(fd_from);
+            return -1;
+        }
         *data_size = stat_p.st_size;
         printf("[%s]:data_size=%d\n", __FUNCTION__, *data_size);
         memcpy(*pData, xml_data_buf, stat_p.st_size);

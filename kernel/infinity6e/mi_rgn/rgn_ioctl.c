@@ -212,15 +212,20 @@ static inline void mi_rgn_insmod(const char *name)
     mi_rgn_SetEnv();
 }
 
+/* the open files: the first sets the module up, the last takes it down. Under the mutex, as both run with it */
+static int s_clients;
+
 static void mi_rgn_process_init(MI_COMMON_Client_t *client)
 {
+    s_clients++;
     printk(KERN_NOTICE "client [%d] connected, module:%s\n", client->pid, client->pstDevice->name);
 }
 
 static void mi_rgn_process_exit(MI_COMMON_Client_t *client)
 {
     printk(KERN_NOTICE "client [%d] disconnected, module:%s\n", client->pid, client->pstDevice->name);
-    MI_RGN_IMPL_DeInit();
+    if (!--s_clients)
+        MI_RGN_IMPL_DeInit();
 }
 
 MODULE_LICENSE("GPL");

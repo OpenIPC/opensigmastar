@@ -3081,8 +3081,7 @@ static mi_sys_TaskStatus_e _MI_SclReal_EnqueueInputTask(MHAL_CMDQ_CmdqInterface_
         stIspProcessCfg.stVidInfo.u32StartOffsetX[2] = u16IspRdmaStartX;
         stIspProcessCfg.stVidInfo.u64MetaInfo = pstInputTask->pastInputPortBufInfo[0]->eBufType == E_MI_SYS_BUFDATA_MULTIPLANE ?
                                                 pstInputTask->pastInputPortBufInfo[0]->stFrameDataMultiPlane.stSubPlanes[u8IspChnId].u64FrameId :
-                                                pstInputTask->pastInputPortBufInfo[0]->u64SidebandMsg;
-        stIspProcessCfg.stVidInfo.u64MetaInfo = MI_SYS_CLEAR_SIDEBAND_MSG_ACK(stIspProcessCfg.stVidInfo.u64MetaInfo);
+                                                MI_SYS_CLEAR_SIDEBAND_MSG_ACK(pstInputTask->pastInputPortBufInfo[0]->u64SidebandMsg);
         stIspProcessCfg.stVidInfo.u16CustomFlag = pstInputTask->pastInputPortBufInfo[0]->u8CusFlag;
 
         if (pstOutputTask->pastOutputPortBufInfo[3])
@@ -9043,6 +9042,12 @@ MI_S32 MI_VPE_IMPL_GetIspApiData(MI_VPE_IspApiHeader_t *pstIspDataHeader, void *
             pIspData_KernelViraddr = mi_vpe_Trans_IspUserBuf_ToKernel(pVirData);
             if (pIspData_KernelViraddr == NULL)
             {
+                if (pstIspDataHeader->u32DataLen > 80 * 1024)
+                {
+                    DBG_ERR(10674, "length %d is over %d\n", pstIspDataHeader->u32DataLen, 80 * 1024);
+                    CamOsTsemUp(&pstDevRes->stGetIspDataMutex[pstIspDataHeader->u32Channel]);
+                    return MI_ERR_VPE_ILLEGAL_PARAM;
+                }
                 if (pstChnRes->pvirGetIspData == NULL)
                 {
                     pstChnRes->pvirGetIspData = CamOsMemAlloc(80 * 1024);
@@ -9053,16 +9058,24 @@ MI_S32 MI_VPE_IMPL_GetIspApiData(MI_VPE_IspApiHeader_t *pstIspDataHeader, void *
                         return MI_ERR_VPE_NOMEM;
                     }
                 }
-                *(MI_U32 *)pstChnRes->pvirGetIspData = 0;
+                /* the answer to an earlier request may be another program's */
+                memset(pstChnRes->pvirGetIspData, 0, max_t(MI_U32, pstIspDataHeader->u32DataLen, sizeof(MI_U32)));
                 if (pstIspDataHeader->u32CtrlID == 0x2803 || pstIspDataHeader->u32CtrlID == 0x2e0e || pstIspDataHeader->u32CtrlID == 0x2e13 ||
                     pstIspDataHeader->u32CtrlID == 0x2e14 || pstIspDataHeader->u32CtrlID == 0x2e18)
-                    copy_from_user(pstChnRes->pvirGetIspData, pVirData, pstIspDataHeader->u32DataLen);
+                {
+                    if (copy_from_user(pstChnRes->pvirGetIspData, pVirData, pstIspDataHeader->u32DataLen))
+                    {
+                        CamOsTsemUp(&pstDevRes->stGetIspDataMutex[pstIspDataHeader->u32Channel]);
+                        return MI_ERR_VPE_ILLEGAL_PARAM;
+                    }
+                }
                 pIspData_KernelViraddr = pstChnRes->pvirGetIspData;
             }
             s32Ret = MHalIspApiGet(pstIspDataHeader->u32Channel, pstIspDataHeader->u32CtrlID, pstIspDataHeader->u32DataLen, pIspData_KernelViraddr);
             mi_sys_VFlushInvCache(pIspData_KernelViraddr, pstIspDataHeader->u32DataLen);
-            if (pIspData_KernelViraddr == pstChnRes->pvirGetIspData)
-                copy_to_user(pVirData, pIspData_KernelViraddr, pstIspDataHeader->u32DataLen);
+            if (pIspData_KernelViraddr == pstChnRes->pvirGetIspData
+                && copy_to_user(pVirData, pIspData_KernelViraddr, pstIspDataHeader->u32DataLen))
+                s32Ret = MI_ERR_VPE_ILLEGAL_PARAM;
             CamOsTsemUp(&pstDevRes->stGetIspDataMutex[pstIspDataHeader->u32Channel]);
         }
         else
@@ -9098,6 +9111,12 @@ MI_S32 MI_VPE_IMPL_SetIspApiData(MI_VPE_IspApiHeader_t *pstIspDataHeader, void *
             pIspData_KernelViraddr = mi_vpe_Trans_IspUserBuf_ToKernel(pVirData);
             if (pIspData_KernelViraddr == NULL)
             {
+                if (pstIspDataHeader->u32DataLen > 80 * 1024)
+                {
+                    DBG_ERR(10747, "length %d is over %d\n", pstIspDataHeader->u32DataLen, 80 * 1024);
+                    CamOsTsemUp(&pstDevRes->stSetIspDataMutex[pstIspDataHeader->u32Channel]);
+                    return MI_ERR_VPE_ILLEGAL_PARAM;
+                }
                 if (pstChnRes->pvirSetIspData == NULL)
                 {
                     pstChnRes->pvirSetIspData = CamOsMemAlloc(80 * 1024);
@@ -9109,7 +9128,11 @@ MI_S32 MI_VPE_IMPL_SetIspApiData(MI_VPE_IspApiHeader_t *pstIspDataHeader, void *
                     }
                 }
                 *(MI_U32 *)pstChnRes->pvirSetIspData = 0;
-                copy_from_user(pstChnRes->pvirSetIspData, pVirData, pstIspDataHeader->u32DataLen);
+                if (copy_from_user(pstChnRes->pvirSetIspData, pVirData, pstIspDataHeader->u32DataLen))
+                {
+                    CamOsTsemUp(&pstDevRes->stSetIspDataMutex[pstIspDataHeader->u32Channel]);
+                    return MI_ERR_VPE_ILLEGAL_PARAM;
+                }
                 pIspData_KernelViraddr = pstChnRes->pvirSetIspData;
             }
             s32Ret = MHalIspApiSet(pstIspDataHeader->u32Channel, pstIspDataHeader->u32CtrlID, pstIspDataHeader->u32DataLen, pIspData_KernelViraddr);

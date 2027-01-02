@@ -19,6 +19,17 @@ typedef struct
     u32 nPriv[9];
 } CamOsRwsem_t;
 
+typedef struct
+{
+    u32 nPriv[8];
+} CamOsMutex_t;
+
+CamOsRet_e CamOsMutexInit(CamOsMutex_t *ptMutex);
+
+CamOsRet_e CamOsMutexLock(CamOsMutex_t *ptMutex);
+
+CamOsRet_e CamOsMutexUnlock(CamOsMutex_t *ptMutex);
+
 CamOsRet_e CamOsRwsemInit(CamOsRwsem_t *ptRwsem);
 
 void CamOsRwsemUpRead(CamOsRwsem_t *ptRwsem);

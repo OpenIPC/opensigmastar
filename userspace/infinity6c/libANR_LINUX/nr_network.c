@@ -42,7 +42,9 @@
 static const uint8_t band_edges[NN_BANDS] = {0,  4,  8,  12, 16, 20, 24,  28,  32,
                                              40, 48, 56, 64, 80, 96, 112, 136, 160};
 
+#ifndef CHIP_IFORD
 static const struct nr_tracker tracker = {AVERAGE_FRAMES, 31.622776f, 0.9f, 0.8f};
+#endif
 
 void nr_network_init(struct nr_network *network)
 {
@@ -271,6 +273,18 @@ static void find_features(struct nr_network *network, const float *correlation, 
             features[i] = 0;
 }
 
+#ifdef CHIP_IFORD
+static void hold_gains(const struct nr_state *nr, struct nr_network *network)
+{
+    float *gains = network->layers.gains;
+    float  exponent[NN_BANDS];
+
+    audio_fill(exponent, NN_BANDS, nr->parameters.network_exponent);
+    audio_pow(gains, exponent, gains, NN_BANDS);
+    nr_remember_gain(gains, network->previous_gains, NN_BANDS, nr->parameters.network_alpha);
+}
+#endif
+
 static void shape_gains(struct nr_network *network, const float *energy)
 {
     float *gains  = network->layers.gains;
@@ -280,7 +294,9 @@ static void shape_gains(struct nr_network *network, const float *energy)
     float  ratio;
     int    i;
 
+#ifndef CHIP_IFORD
     nr_remember_gain(gains, network->previous_gains, NN_BANDS, 0.1f);
+#endif
     for (i = 0; i < NN_BANDS; i++)
     {
         bends[i] = (float)((double)gains[i] * sin((double)gains[i] * 1.5707963267948966));
@@ -356,13 +372,20 @@ static void filter_noise(struct nr_state *nr, const float *spectrum, float *gain
     struct nr_imcra *state = &nr->imcra;
     float            limited[NN_BINS];
     float            mask[NN_BINS];
+#ifdef CHIP_IFORD
+    const struct nr_tracker tracker = nr->parameters.mode5;
+#endif
 
     if (!(state->frames & 0x8000))
         state->frames++;
     nr_power(spectrum, state->power, NN_BINS);
     if (!nr_average_noise(state, NN_BINS, tracker.average_frames))
         nr_track_noise(state, NN_BINS, &tracker);
+#ifdef CHIP_IFORD
+    nr_update_prior(state, NN_BINS, tracker.alpha_prior);
+#else
     nr_update_prior(state, NN_BINS, 0.98f);
+#endif
     nr_wiener_gain(state, NN_BINS);
     nr_limit_gain(state, NN_BINS, limited);
     audio_multiply(state->gain, limited, state->gain, NN_BINS);
@@ -376,6 +399,23 @@ static void filter_noise(struct nr_state *nr, const float *spectrum, float *gain
     audio_multiply(state->gain, mask, mask, NN_BINS);
     nr_blend(gain, mask, nr->nn_bias, gain, NN_BINS);
 }
+
+#ifdef CHIP_IFORD
+static void limit_gains(struct nr_state *nr, const float *spectrum, float *gain)
+{
+    float lowest[NN_BINS];
+
+    if (nr->parameters.sinetone.enable)
+    {
+        nr_power(spectrum, nr->imcra.power, NN_BINS);
+        nr_find_tones(nr, nr->imcra.power, NN_BINS);
+        nr_keep_tones(nr, gain, NN_BINS);
+    }
+    audio_fill(lowest, NN_BINS, nr->parameters.network_lowest);
+    nr_add(gain, lowest, gain, NN_BINS);
+    nr_limit_max(gain, gain, NN_BINS, 1.0f);
+}
+#endif
 
 static void reduce_noise(struct nr_state *nr, float *audio)
 {
@@ -415,11 +455,17 @@ static void reduce_noise(struct nr_state *nr, float *audio)
     {
         find_features(network, correlation, period_correlation, features);
         nr_layers_run(&network->layers, features);
+#ifdef CHIP_IFORD
+        hold_gains(nr, network);
+#endif
         shape_gains(network, energy);
         add_comb(network, spectrum, comb, energy, comb_energy, correlation);
         spread_bands(network, network->layers.gains, gain);
         if (nr->nn_filter)
             filter_noise(nr, spectrum, gain);
+#ifdef CHIP_IFORD
+        limit_gains(nr, spectrum, gain);
+#endif
         nr_complex_scale(spectrum, gain, spectrum, NN_BINS);
         if (network->has_extra_gains)
             nr_complex_scale(spectrum, network->extra_gains, spectrum, NN_BINS);

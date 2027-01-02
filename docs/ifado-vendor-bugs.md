@@ -253,6 +253,7 @@ SigmaStar's libraries, compared in QEMU; its locations are relative to `userspac
 | C | not a bug | `impl/sys/mi_sys_sram.c` | A request for SRAM on a chip without it returns success. | the encoder and the scaler ask for it and go on with DRAM; an error would make them try for ever |
 | A | fixed | `impl/sys/mi_sys_impl.c` `MI_SYS_IMPL_FlushRealTimeOutputBuf` | Undoing a realtime binding waits without limit for the last frame. When the sensor delivers none (no clock, loose cable), the process can neither stop nor be killed, and only a restart helps. | seen on an SSC375A camera; such a frame is dropped after 3 s now |
 | A | fixed | `impl/sys/mi_sys_impl.c` `MI_SYS_IMPL_FlushInputPortTasks` | The same wait on the receiving side, when the sensor stops in the middle of a stream and the command queue does not report its 1 s timeout. | the command queue is reset after 5 s, as its timeout does |
+| B | fixed | `impl/sys/mi_sys_proc.c` `MI_SYS_Proc_DevCommonReg` | The device is set after its `/proc` file was made, so a read in that moment uses a pointer that is not set. | only with `mi_debug.ko` loaded |
 
 ## RGN
 
@@ -489,3 +490,6 @@ The debug files and commands of `mi_debug.ko`. Only root can write to them.
 | A | fixed | `ifado/libmi_isp/isp_api.c` `MI_ISP_CreateDevice` | An error of the driver is reported as success. |  |
 | B | fixed | `ifado/libmi_isp/isp_api.c` `MI_ISP_LoadPortZoomTable` | Beside an RTOS the buffer is freed twice when it cannot be mapped, and a missing table stops the program. |  |
 | A | fixed | `infinity6c/libispalgo/drv_cam_autoexposure.c` | An exposure table with an F-number of 0 divides by zero and ends the program. | an error now, as for a gain of 0 |
+| A | fixed | `ifado/libispalgo/drv_cam_autofocus.c` | The autofocus stops the auto exposure while it searches. When the program pauses the autofocus or chooses the one-shot algorithm during a search, the exposure stays frozen. | `DoAf` starts it again. Not when the autofocus itself is switched off during a search |
+| B | kept | `ifado/libispalgo/drv_cam_autofocus.c` `AF_InitParameters` | The search range starts as 320 to 700, whatever range the lens driver gives. | SigmaStar's tuning; a program sets its range with `MI_ISP_AF_SetMotor` |
+| B | kept | `ifado/libispalgo/drv_cam_autofocus.c` `AF_Acc_CheckUnstable` | The threshold is scaled with the gain once for every window of the loop, so it grows or shrinks from window to window when the scale is not 100. | SigmaStar's tuning |

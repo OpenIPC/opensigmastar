@@ -1,8 +1,10 @@
 # Infinity6b0: SigmaStar bugs found
 
 Bugs found in SigmaStar's infinity6b0 modules while rebuilding them from
-source. The sources in `kernel/infinity6b0` are a faithful rebuild, so **all of
-these bugs are still there** (status: open).
+source. The sources in `kernel/infinity6b0` are a faithful rebuild. What a program
+could do to the kernel or to another program, and some hangs, are
+[fixed](#fixed); **the bugs in the tables after that are still there**
+(status: open).
 
 Paths are relative to `kernel/infinity6b0`; `mhal/.../` stands for
 `mhal/chip_common/`.
@@ -24,7 +26,56 @@ Evidence:
   run in a CPU emulator with chosen inputs
 - read: found by reading the code; the failure itself was not triggered
 
-Totals: high 36, medium 130, low 56; 7 of 222 proven by a run.
+## Fixed
+
+"QEMU": the test crashes or fails with the modules as they were and passes now.
+"Reading": the path was not reached in a test.
+
+| Where | What went wrong | Shown by |
+|---|---|---|
+| `mi_common` `MI_DEVICE_Open`, `MI_DEVICE_Release` | each open of `/dev/mi_*` set the module up again and each close took it down: a second program that only opened mi_ai, mi_ao, mi_venc or mi_rgn stopped the first. The open files are counted now; the last close takes the module down. Channels that a program leaves behind stay until then | QEMU |
+| `MI_DEVICE_Ioctl` | a short argument let the module read and write behind its buffer, and commands that only read returned old kernel memory; failed copies were ignored. The buffer is cleared and never smaller than the largest argument, the program gets back only as much as it asked for | QEMU, all commands of 9 modules with sizes 0, 4, 8, -1 and 2 GB |
+| `MI_DEVICE_Open` | a minor number without a module used the list head as a device | reading |
+| `debug_file_write`, `debug_func_write`, `vpeproc_file_write`, `_MI_SYS_IMPL_FreeMmaHeap_write`, `MI_SYS_LOG_IMPL_ProcWrite` | text written to files in `/proc` ran over its buffer | QEMU (`debug_func`), the others by reading |
+| `_MI_SYS_IMPL_ParseStringsStart` | more than 20 words in a command ran over the stack | reading |
+| `_MI_SYS_IMPL_Proc_RemoveDev`, `_MI_SYS_IMPL_Common_RegProc` | closing a device hung for ever while a command was written to its file, or with two buffer dumps running; the file could be used before its device was set | reading |
+| `MI_SYS_ChnOutputPortPutBuf`, `ChnInputPortPutBuf`, `ChnPortInjectBuf`, `ChnDupBufHandle` | a buffer handle is a kernel address and was used as the program gave it: a wrong one or one given back twice was an oops. The value is the same as before, but it must be one that was handed out | QEMU |
+| `poll.c` | `/dev/mi_poll` used any value as a kernel pointer, and `poll()` the freed handle of a channel that was closed. A handle lives until its last file is closed | QEMU |
+| `poll.c` | giving back the poll handle twice for one file took the reference of another file, which then got only errors | reading |
+| `MI_VPE_IMPL_GetIspApiData` | a request that failed returned data of an earlier one, also of another program | reading |
+| `MI_DEVICE_Open` | a module could be unloaded while a program had its device open, and the program went on in memory that was gone | QEMU |
+| `mi_module.h`, `poll.c` | a module whose device could not be registered left its files in `/proc`, and `mi_sys` left `/dev/mi_poll` when it was unloaded: both pointed into a module that was gone | reading |
+| unloading `mi_sys` | loading took a reference that unloading never gave back, so nothing was cleaned up: the log thread `mi_log` went on in memory that was gone, and the kernel stopped. The files in `/proc`, the heaps and the memory shrinker stayed too | QEMU: all modules but `mhal` unload and load again three times |
+| `MI_COMMON_UnloadDebugFile` | for a name that was not found it released another lock than it had taken: the next user waited for ever | reading |
+| `_mi_sys_try_unmap_usr_map`, `mi_sys_userdev_mmap`, `MI_SYS_IMPL_Mmap` | the record of a mapping was used after its lock had been released; two threads that mapped one buffer at once were a `BUG`; a failed mapping was reported as success | reading |
+| `MI_IMPL_DIVP_DestroyChn` | a task that had not ended when its channel was destroyed stayed in the count of working tasks, and no channel got a picture any more | reading |
+| `MI_VENC_IMPL_InsertUserData` | data that could not be read was taken as zeros and reported as success | QEMU on infinity6e |
+| `_MI_VENC_OnDumpOutPortAttr` and the other reports of `mi_venc` | reading the files in `/proc` while a channel was destroyed was an oops | QEMU |
+| `_MI_DIVP_OnDumpOutPortAttr` and the other reports of `mi_divp` | reading the files in `/proc` while a channel was destroyed used its memory after it was freed | QEMU on infinity2m |
+| `_MI_VENC_MapMemToFile` | a debug dump whose file did not open left the address limit of the kernel set, and one that could not be written never ended | reading |
+| `_MI_AI_DeInitHwTimer` | the timer of `TriggerInterval` went on without anybody to handle its interrupt | reading |
+| `DrvAudOpenDma`, `DrvDispCtxInit`, `DrvPnlCtxInit`, `isp_fwrite` (`isp_isr`) | memory and interrupts of a failed start were lost, and the next call used the missing parts; the interrupt of the debug command was not given back | reading |
+| `mload_fwrite`, `sensorif_fwrite`, `vif_fwrite`, `isp_fwrite` | the text of a debug command had no end and no limit, and an empty one was used unset | reading |
+| `MI_SYS_ChnOutputPortGetBuf`, `GetBindbyDest`, `Va2Pa`, `Munmap`, `FlushInvCache`, `MMA_Alloc`, `MMA_Free`, `PrivateDevChnHeapAlloc` | `BUG` or oops for a missing port, a port that is not bound, an address that is not mapped, size 0, or a wrong module | QEMU, `FlushInvCache`, `MMA_Alloc` and `MMA_Free` by reading |
+| `MI_SYS_LOG_IMPL_PrintLog`, `_MI_SHADOW_OnDumpDevAttr` | a finished text was used as the format string: a memory heap name with `%s` or `%n` from a program made the kernel read or write at stray addresses | QEMU |
+| `MI_SYS_MemsetPa`, `MemcpyPa`, `BufFillPa`, `BufBlitPa` | `BUG` for an address, a stride or a length of 0 | QEMU (`MemsetPa`), the others by reading |
+| `MI_SYS_BufBlitPa` | the height of the rectangles was not looked at: everything down to the end of the smaller picture was copied | reading |
+| `MI_SYS_Mmap` | hung in a program that had called `mlockall(MCL_FUTURE)` | QEMU |
+| `MI_SYS_ChnInputPortGetBuf` | the wait for a buffer held the lock of all mi_sys calls, so other programs stood still for up to the caller's timeout | QEMU |
+| `MI_SYS_IMPL_UnRegisterDev` | a picture pointed to the port it came from: when another device gave it back after the port's device was closed, freed memory was used | reading |
+| `_MI_SYS_CreateThread` | a program killed while its module made a device ran into a NULL pointer or a `BUG`: a kernel thread can not be made then. A worker of the kernel makes them now | QEMU |
+| `MI_AO_IMPL_SendFrame`, `MI_AO_IMPL_UpdateQueueStatus`, `MI_AI_IMPL_SetExtAecChn`, `MI_AI_IMPL_MuteChn` | device and channel were not checked; the data was copied before its length was compared with the buffer; a program could name an address of the kernel | QEMU (`SendFrame`), the others by reading |
+| `MI_VIF_IMPL_SetDev2SnrPadMux`, `_MI_VIF_DestroyDevice` | the length of the map was not checked; the timer of the start ran on after the device was gone | reading |
+| `MI_VPE_IMPL_GetIspApiData`, `SetIspApiData`, `Alloc_IspDataBuf`, `DeInit` | sizes were not checked against the 80 KB buffer; two programs with a buffer at the same address were a `BUG`; the clean-up missed buffers | reading |
+| `MI_VPE_CHECK_CHNID`, `MI_VPE_IMPL_LDCSetViewConfig` | channel 2 of 2 passed; a wrong kind of buffer was a `BUG` | reading |
+| `MI_SNR_IMPL_CustFunction` | a size for which there is no memory was a `BUG`, data that could not be read went to the sensor driver | QEMU |
+| `ispmid_ioctl`, `isp_ioctl`, `CameraCapture3AStatistic`, `MI_ISP_API_EXCUTE_CMD`, `MI_ISP_ALGO_API_CmdLoadBinFile` | an address that could not be read was a `BUG`; the 3A statistics were written to any address; more than 6 parameters ran over the stack; a wrong key was an endless loop | reading |
+
+## Open
+
+Not in the tables: `MI_AI_DeInitDev` and the other explicit DeInit calls take a module down for all programs, not only for the caller.
+
+Totals: high 25, medium 122, low 57; 7 of 204 proven by a run.
 One entry can cover several functions with the same fault.
 
 ## High
@@ -36,50 +87,33 @@ One entry can cover several functions with the same fault.
 | `mi_sys/mi_syscfg_config.c` | `MI_SYSCFG_ConfigGet` | reading `/proc/mi_modules/common/config_info` when no configuration was loaded copies from a bad address: kernel oops | run (QEMU) |
 | `mi_vpe/mi_vpe_impl.c` | `_MI_VPE_WriteOutTaskFile` | an unknown pass id leaves the port debug pointer NULL and the dump counter is decremented through it | run (emulator) |
 | `mhal/.../vpe/hal/infinity6b0/scl/src/hal_scl.c` | `HalSclHwClose` | after a memory-fed channel was closed with its frames still pending, the next sensor channel in the same boot stops the kernel: the scaler writes to address 0 and the memory protection interrupt is a `BUG`. The panic was seen on a camera, with YUV 4:2:0 and 4:2:2 input alike; why those frames never finish is not known, and it may be the test program's set-up. The cause of the write is from reading: the function clears only the DMA enable bit and leaves the frame write armed (bit 6 of 0x121302, 0x121308 or 0x121402, and 0x1211b6); the reset request for the last channel (`_HalSclGetSwResetCfg`) does nothing; `HalUtilityDeInit` restores the buffer addresses saved at the start; `HalSclHwChanOpen` then enables the DMA before the first buffer address is set. Proposed fix, not tested: clear the armed bits here too and pulse the scaler reset 0x121802, as the driver does itself after the first sensor frame | run (camera) |
-| `mi_common/device.c` | `debug_file_write`, `debug_func_write` | the full size given by the user is copied into a 256-byte buffer; a size of 0 writes the end mark in front of it | read |
-| `mhal/.../ispmid/src/common/isp_api_iq.c` | `MI_ISP_API_EXCUTE_CMD` | the parameter count from user space is not checked against the 6-entry pointer array on the stack | read |
 | `mhal/.../divp/drv/src/linux/divp_proc.c` | `DivpDumpHvspProcWrite` | the full user count is copied into `pvHvspFilter` and the allocation is not checked | read |
-| `mi_vpe/mi_vpe_impl.c` | `MI_VPE_IMPL_GetIspApiData`, `MI_VPE_IMPL_SetIspApiData` | `u32DataLen` from user space is not checked against the 80 KB buffer | read |
 | `mhal/.../venc/hal/i6b0/jpe/sstar_v2/src/hal_jpe_ops.c` | `_JpeSetInBuf` | `break` missing in the YUYV handshake/ring case: it falls into the IMI case, which zeroes the buffer addresses and the ring start and height just set | read |
 | `mhal/.../csi/hal/infinity6b0/src/hal_csi.c` | `HalCsiAna_SetHsRxData` | channel 0 writes `reg_ds_pol_ch0` instead of `reg_sw_hsrx_en_ch0` | read |
 | `mhal/.../vpe/hal/infinity6b0/scl/src/hal_scl.c` | `HalSclHwDeInit` | the register address is 1 instead of 0x1210be, so the write goes to a wrong register | read |
-| `mhal/.../ispmid/src/common/isp_api_iq.c` | `MI_ISP_ALGO_API_CmdLoadBinFile` | a wrong magic key does not advance the data pointer: endless loop in the kernel | read |
 | `mi_rgn/mi_rgn_impl.c` | `mi_rgn_NotifyFrameDone` | when `fpDone` fails the function returns without `CamOsTsemUp`: the next caller blocks for ever | read |
 | `mhal/.../ispmid/src/common/libcamera.c` | `CameraRawFetchTrigger` | an unknown node returns with the global mutex held | read |
 | `mhal/.../sensorif/drv/src/common/drv_sensor_if.c` | `DrvSensorInit` | a failing sensor init returns with the mutex held | read |
-| `mi_vpe/mi_vpe_impl.c` | `MI_VPE_CHECK_CHNID` | macro used at the start of the pass callbacks: the test is `> 2`, so channel 2 passes into a 2-entry array | read |
 | `mi_venc/mi_venc_impl.c` | `MI_VENC_IMPL_CreateChn` | the task pool allocation is not checked, and a failing `_MI_VENC_ConfigVeAttr` ups `semLock` without having taken it and leaves the instance | read |
 | `mi_divp/mi_divp_impl.c` | `MI_IMPL_DIVP_StretchBuf` | without a scaler channel the common exit writes through the NULL `pstChnRes` | read |
 | `mi_venc/mi_venc_impl.c` | `_MI_VENC_ValidateResolution` | logs "NULL device" and then dereferences it | read |
 | `mi_vif/mi_vif_impl.c` | `_MI_VIF_SetDevInitAtom`, `_MI_VIF_ProcDumpFrame` | the channel and port indexes and the 32-byte path (`strcpy`) of the proc commands are not checked | read |
-| `mi_vpe/vpe_ioctl.c` | `vpeproc_file_write` | `sscanf` "%s" without limits into `cmd[32]` and `param[128]`, the text is not NUL-terminated, the `vmalloc` result is not checked, and a failed copy returns 0 | read |
 | `mhal/.../ispmid/src/linux/libcamera_module.c` | `ispmid_fwrite` | `vmalloc` result not checked, `sscanf` "%s" without limits into `cmd[32]` and `g_IspRoot`, text not NUL-terminated | read |
 | `mhal/.../vif/drv/src/common/vif_ut.c` | `DrvVifUt` | `sscanf` "%s" without limits into the command and file name buffers; autotest does not check its allocation and divides by the user's fps | read |
-| `mhal/.../isp/drv/src/linux/drv_isp_module.c` | `isp_ioctl` | a bad user pointer is a `BUG()` | read |
 | `mi_sys/mi_syscfg_config.c` | `MI_SYSCFG_ConfigSet` | `memcpy` into `_stConfig` with unchecked offset and length | read |
-| `mi_sys/mi_sys_impl.c` | `MI_SYS_IMPL_GetBindbyDest` | a port that is not bound reaches a `BUG`, so user space can stop the kernel | read |
-| `mi_vif/mi_vif_impl.c` | `MI_VIF_IMPL_SetDev2SnrPadMux` | `u8Length` is not checked against the 2 devices, and a failed copy from user space is only logged | read |
-| `mi_common/device.c` | `MI_DEVICE_Ioctl` | the handler is found by the command number alone, and the data size is checked only against the size inside the command that the caller sent: a handler reads and writes past a short buffer, or gets NULL for an empty one | read |
-| `mi_sys/mi_sys_buf_mgr.c` | `mi_sys_check_page_range_mapable` | every page that is not RAM is accepted, so a caller with access to the device can map registers and other physical addresses that belong to no MI buffer | read |
-| `mi_sys/mi_sys_impl.c` | `MI_SYS_IMPL_Munmap` | the result of `find_vma` is used without a NULL check: an address behind the last mapping stops with a kernel oops | read |
+| `mi_sys/mi_sys_buf_mgr.c` | `mi_sys_check_page_range_mapable` | every page that is not RAM is accepted, so a caller with access to the device can map registers and other physical addresses that belong to no MI buffer. It stays: programs map registers this way, and give physical addresses to `MI_SYS_MemcpyPa` and the like. Only trusted programs should get at `/dev/mi_*` | read |
 | `mhal/.../venc/drv/common/linux/drv_venc_sys.c` | `venc_sys_clock_get` | loops for ever when `CamClkRoundRate` returns 1 or less; the PLL parent and `venc_dev->clocks` are used before their NULL checks | read |
 | `mhal/.../ispalgo/drv/src/camalgo/drv_cam_autoexposure.c` | `pAE_StrategyEX_GetCntPcntx10` | the 8-bit counter wraps when half the bright threshold is 0 or the dark one is 255 or more: endless loop | read |
 | `mhal/.../ispmid/src/common/libcamera.c` | `CameraSetEarlyAeDone`, `CameraGetAeInitStatus` | `pChData` is indexed with the channel before the channel is checked; many other `Camera*` functions in this file do the same | read |
 | `mhal/.../venc/hal/i6b0/jpe/sstar_v2/src/hal_jpe_ops.c` | `JpeOpsAcquire` | a failed allocation goes to the common error path, which dereferences the NULL result; its three logs lack the `%s` argument | read |
-| `mhal/.../mload/drv/src/linux/mload_module.c` | `mload_fwrite` | the same faults as in `ispmid_fwrite`; a failed copy from user space returns 0, and `mload_auto_ut` goes on after "file open fail" | read |
+| `mhal/.../mload/drv/src/linux/mload_module.c` | `mload_fwrite` | a failed copy from user space returns 0, and `mload_auto_ut` goes on after "file open fail" | read |
 
 ## Medium
 
 | File | Function | Problem | Evidence |
 |---|---|---|---|
-| `mi_common/device.c` | `MI_DEVICE_Open` | an unknown minor number leaves the loop with the list head, which is then used as a device object | read |
-| `mi_common/device.c` | `MI_DEVICE_Ioctl` | the `copy_from_user` result is ignored, and an error pointer from `memdup_user` is passed on as the argument. The result is copied back also when the handler failed, and a failing `copy_to_user` is not reported | read |
-| `mi_common/device.c` | `MI_DEVICE_Open` | keeps a pointer to the module's device and takes no reference on that module: unloading an MI module while its device is open leaves a stale pointer | read |
 | `mi_common/device.c` | `MI_DEVICE_Register` | the minor number stays taken when the device node cannot be created | read |
-| `include/mi_module.h` | common `module_init` | the proc files are created first and are not removed when `MI_DEVICE_Register` fails: they point into the module after it was freed | read |
-| `mi_sys/poll.c` | `mi_poll` device | unloading never calls `MI_COMMON_DestoryPollDev`, and the file operations name no owner: after `rmmod mi_sys` the device still points into freed module memory | read |
 | `mi_sys/drv_proc_ext_k.c` | `MI_SYS_IMPL_DumpChnCommonInfo` | the pass loop is bounded by the pass's input port number | read |
-| `mi_sys/linux.c` | `MI_COMMON_UnloadDebugFile` | "not found" releases `s_commonraw_proc_mutex_lock`, not `s_commoninfo_proc_mutex_lock` which it took: the next user of the latter blocks for ever | read |
 | `mi_sys/mi_sys_buf_mgr.c` | `_mi_calc_sys_frame_size` | 8-bit Bayer aligns the height with the horizontal alignment | read |
 | `mi_sys/mi_sys_buf_mgr.c` | `_mi_clear_framebuf_pading_area` | with the GFX engine the surface height is only that of the padding rows, and the mapping covers `u16Height` rows while rows up to `u32YEnd` are cleared | read |
 | `mi_sys/mi_sys_frc_impl.c` | `MI_SYS_IMPL_RcAcceptBufDispatch` | `pstInputPort->u32MagicNumber` is logged before the NULL check | read |
@@ -104,7 +138,7 @@ One entry can cover several functions with the same fault.
 | `mi_rgn/mi_rgn_impl.c` | `_MI_RGN_IMPL_DumpRgnBufToFile`, `_MI_RGN_IMPL_DumpFrontBufToFile` | a failing map leaks the 256-byte name buffer; the front buffer dump uses its allocation unchecked | read |
 | `mi_rgn/mi_rgn_impl.c` | `mi_rgn_Process` | the output port id indexes the one-entry mirror tables unchecked | read |
 | `mi_ai/ai_api.c` | `MI_AI_GetFrame` | a failing map returns the physical buffer with `mi_sys_ChnOutputPortPutBuf` instead of `PutBufPa` | read |
-| `mi_ai/ai_api.c` | `MI_AI_SetMute`, `MI_AI_IMPL_SetExtAecChn`, `MI_AI_DupChn`, `MI_AI_IMPL_MuteChn` | device and channel index are not checked | read |
+| `mi_ai/ai_api.c` | `MI_AI_SetMute`, `MI_AI_DupChn` (for other modules) | device and channel index are not checked | read |
 | `mi_ai/ai_api.c` | `MI_AI_GetFrame` | in queue mode mute clears only the data from channel 1 on, channel 0 stays audible | read |
 | `mi_ai/mi_ai_impl.c` | `MI_AI_IMPL_SetVqeVolume` | the gain is stored at `astChanInfo[AiChn]`, but stereo parameters live at `AiChn * 2`; the text says 0 to 9 for line in, 0 to 7 is enforced | read |
 | `mi_ai/mi_ai_impl.c` | `_MI_AI_EnqueueAsyncOutputTask`, `_MI_AI_DeinterleaveData` | the task and the device data are read before their NULL checks; planar stereo stores one sample before its bounds check | read |
@@ -112,8 +146,7 @@ One entry can cover several functions with the same fault.
 | `mi_ai/mi_ai_impl.c` | `_MI_AI_Init` | ignores failures of `MHAL_AUDIO_Init` and of the gain setting | read |
 | `mi_ao/ao_api.c` | `MI_AO_SetChnParam` | no NULL check | read |
 | `mi_ao/mi_ao_impl.c` | `_MI_AO_IMPL_AllocDmaBuffer`, `_MI_AO_IMPL_AllocTmpBuffer`, `_MI_AI_IMPL_AllocDmaBuffer` | when mapping a buffer from the mmap table fails, success is returned with a NULL mapping | read |
-| `mi_ao/mi_ao_impl.c` | `MI_AO_IMPL_UpdateQueueStatus` | device and channel index unchecked | read |
-| `mi_ao/mi_ao_impl.c` | `MI_AO_IMPL_SendFrame` | `MHAL_AUDIO_StartPcmOut` is retried without a limit or a pause; device data is also read before `AoDevId` is checked | read |
+| `mi_ao/mi_ao_impl.c` | `MI_AO_IMPL_SendFrame` | `MHAL_AUDIO_StartPcmOut` is retried without a limit or a pause | read |
 | `mi_ao/mi_ao_impl.c` | `_MI_AO_ProcDumpPcm`, `_MI_AI_ProcDumpPcm`, `_MI_AI_ProcDumpMhalChn` | the dump path is printed into 256 bytes unchecked, the `kstrtou32` result is ignored, and files opened before a later open failure are not closed | read |
 | `mi_ao/mi_ao_impl.c` | `_MI_AO_IMPL_OnDumpDevAttr` | the device index is not checked | read |
 | `mi_divp/mi_divp_impl.c` | `_MI_DIVP_DumpFrame` | a write failure leaves the file open and the buffer mapped | read |
@@ -127,7 +160,7 @@ One entry can cover several functions with the same fault.
 | `mi_vif/mi_vif_impl.c` | `_MI_VIF_DestroyDevice` | a device that is already deinitialised hits a `BUG` | read |
 | `mi_vif/mi_vif_impl.c` | `_MI_VIF_OnPollingAsyncOutputTaskConfigDev` | the configuration is written for the loop's channel while only the first channel's lock is held | read |
 | `mi_vif/mi_vif_impl.c` | `_MI_VIF_OnDumpOutPortAttr` | `MHal_VIF_ChnQuery` and `MHal_VIF_SubChnQuery` get the channel index inside the device only | read |
-| `mi_vpe/mi_vpe_impl.c` | `MI_VPE_IMPL_CallBackTask_Register` | an unsupported mode or interrupt type leaks the node, and the allocation is not checked | read |
+| `mi_vpe/mi_vpe_impl.c` | `MI_VPE_IMPL_CallBackTask_Register` | an unsupported mode or interrupt type leaks the node, and the allocation is not checked; the callback is an address that the program gives, the kernel calls it | read |
 | `mi_vpe/mi_vpe_impl.c` | `_MI_VPE_IspIsr` | the drop list loop increments its index twice, so only 4 of the 8 slots are used | read |
 | `mi_vpe/mi_vpe_impl.c` | `_MI_VPE_Scl_Process` | after "get emi mem error" the NULL mmap entry is still dereferenced for the chroma address | read |
 | `mi_vpe/mi_vpe_impl.c` | `_MI_VPE_CreateDevice` | goes on after `RegisterDev` fails; the sub SCL interrupt number is read but never requested | read |
@@ -177,7 +210,6 @@ One entry can cover several functions with the same fault.
 | `mhal/.../init/hal/src/infinity6b0/module_camdriver.c` | `camdriver_init` | the results of the 14 drivers that it starts are ignored and 0 is returned: the module loads although a driver is missing, and the MI modules call into it | read |
 | `mhal/.../mload/drv/src/common/drv_mload.c` | `_DrvIsp_MLoadNewCfg` | locks through `ptMloadHandle` before its NULL check | read |
 | `mhal/.../mload/drv/src/linux/mload_module.c` | `mload_combie_call_show` | prints up to 60 entries of 15 numbers with `sprintf`, more than the 4096 bytes of the sysfs buffer when most entries are full | read |
-| `mhal/.../panel/drv/pnl/src/drv_pnl_ctx.c` | `DrvPnlCtxInit` | a failing second allocation releases NULL and leaks the first | read |
 | `mhal/.../panel/drv/pnl/src/linux/pnl_sysfs.c` | `_PnlClkStore` | `kstrtol` writes a long into a one-byte variable (rebuilt with a long) | read |
 | `mhal/.../sensorif/drv/src/common/drv_sensor_if.c` | `DrvSensorShowInfo` | prints an unset fps when `DrvSensorGetFPS` fails | read |
 | `mhal/.../sensorif/drv/src/common/drv_sensor_if.c` | `DrvRegisterSensorDriverEx`, `DrvRegisterPlaneDriverEx` | the error path frees static buffers (not reachable now) | read |
@@ -207,6 +239,7 @@ One entry can cover several functions with the same fault.
 
 | File | Function | Problem | Evidence |
 |---|---|---|---|
+| `mi_sys/mi_sys_impl.c` | `_MI_SYS_IMPL_BindChannelPort` | `OnGetInputPortBindCapability` gets the private data of the output port's device; no callback uses it | read |
 | `mi_sys/mi_sys_buf_mgr.h` | `MI_SYS_TCOND_TIMED_WAIT` | macro: every wake-up restarts the full timeout, so a wait can take nearly twice as long as asked | read |
 | `mi_sys/mi_sys_impl.c` | `mi_sys_outputtaskinfo_cachep` | the output task cache is created under the name of the input task cache | read |
 | `mi_sys/mi_sys_impl.c` | `mi_sys_internal_main_worker_thread` | the warning at line 10286 has four conversions and three arguments | read |

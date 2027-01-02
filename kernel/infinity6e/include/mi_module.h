@@ -20,6 +20,11 @@
         _env->pstMutex = &mutex;         \
     } while (0)
 
+/* what a module gives back at its exit, when it is no MI device */
+#ifndef MI_MODULE_EXIT_HOOK
+#define MI_MODULE_EXIT_HOOK() do { } while (0)
+#endif
+
 /* the character device, the proc files and the debug parameters every MI module has */
 #define MI_MODULE_DECLARE(mod, build, ioctls, count, insmod, process_init, process_exit, pm_resume, pm_suspend)          \
 static MI_DEVICE_Object_t EXTRA_MODULE_NAME__midevice =                                                                  \
@@ -73,6 +78,8 @@ inline struct proc_dir_entry *MI_DEVICE_GetSelfDir(void)                        
 }                                                                                                                        \
 static int __init EXTRA_MODULE_NAME__module_init(void)                                                                   \
 {                                                                                                                        \
+    int err;                                                                                                             \
+                                                                                                                         \
     INIT_LIST_HEAD(&EXTRA_MODULE_NAME__midevice.list);                                                                   \
     EXTRA_MODULE_NAME__midevice.dir = proc_mkdir("mi_" #mod, MI_DEVICE_GetProcModuleDir());                              \
     debug_level_file = proc_create_data("debug_level", 0640, EXTRA_MODULE_NAME__midevice.dir, &mi_device_number_ops, &debug_level);       \
@@ -81,10 +88,21 @@ static int __init EXTRA_MODULE_NAME__module_init(void)                          
     module_version_file = proc_create_data("module_version_file", 0640, EXTRA_MODULE_NAME__midevice.dir, &mi_device_version_ops,          \
                                            "Sigmastar Module mi_" #mod " version: project_commit.ceb04c4 sdk_commit.dc99390 build_time." build); \
     insmod(#mod);                                                                                                         \
-    return MI_DEVICE_Register(&EXTRA_MODULE_NAME__midevice);                                                             \
+    err = MI_DEVICE_Register(&EXTRA_MODULE_NAME__midevice);                                                              \
+    if (err)                                                                                                             \
+    {                                                                                                                    \
+        MI_MODULE_EXIT_HOOK();                                                                                           \
+        proc_remove(debug_level_file);                                                                                   \
+        proc_remove(debug_file_file);                                                                                    \
+        proc_remove(debug_func_file);                                                                                    \
+        proc_remove(module_version_file);                                                                                \
+        proc_remove(EXTRA_MODULE_NAME__midevice.dir);                                                                    \
+    }                                                                                                                    \
+    return err;                                                                                                          \
 }                                                                                                                        \
 static void __exit EXTRA_MODULE_NAME__module_exit(void)                                                                  \
 {                                                                                                                        \
+    MI_MODULE_EXIT_HOOK();                                                                                               \
     proc_remove(debug_level_file);                                                                                       \
     proc_remove(debug_file_file);                                                                                        \
     proc_remove(debug_func_file);                                                                                        \

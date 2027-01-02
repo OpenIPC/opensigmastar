@@ -57,7 +57,8 @@ static struct sg_table *_MI_SYS_Ring_Heap_Alloc(unsigned long *p_size_to_alloc, 
         buf_config.stRawCfg.u32Size = *p_size_to_alloc;
 
         MI_SYS_BUG_ON(91, pstRingHeap->last_mma_allocation);
-        mi_sys_PrivateDevChnHeapAlloc(E_MI_MODULE_ID_SYS, 0, 0, (MI_U8 *)"RingHeapAlloc", buf_config.stRawCfg.u32Size, &phyAddr, FALSE);
+        if (mi_sys_PrivateDevChnHeapAlloc(E_MI_MODULE_ID_SYS, 0, 0, (MI_U8 *)"RingHeapAlloc", buf_config.stRawCfg.u32Size, &phyAddr, FALSE) != MI_SUCCESS)
+            goto alloc_failed;
         pstRingHeap->last_mma_allocation = mi_sys_mma_find_allocation_by_pa(phyAddr);
         if (!pstRingHeap->last_mma_allocation)
             goto alloc_failed;

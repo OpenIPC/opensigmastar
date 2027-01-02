@@ -91,12 +91,64 @@ static inline void strim_special_character(MI_U8 *str, MI_U8 match, MI_U32 *data
     *data_len = j;
 }
 
+#ifdef CHIP_IFORD
+/* The machine file starts with the chip's name, the family file holds nothing else. */
+static MI_U32 MI_IQSERVER_GetChipID(MI_U32 type)
+{
+    static const struct
+    {
+        const char *name;
+        MI_U32 id;
+    } astChip[] = {{"SOUFFLE", ID_CHIP_SOUFFLE}, {"IFORD", ID_CHIP_IFORD}, {"PCUPID", ID_CHIP_PCUPID}};
+    char platform[32] = {0};
+    char chipname[32] = {0};
+    char buffer[1024] = {0};
+    const char *name = type ? buffer : platform;
+    size_t bytes_read = 0;
+    MI_U32 id = 0;
+    MI_U32 i = 0;
+    FILE *fp = fopen(type ? CHIP_FAMILY_FILE : CHIP_MACHINE_FILE, "r");
+
+    if (fp == NULL)
+    {
+        IQSERVER_ERR("open chip id file fail.\n");
+        return 0;
+    }
+
+    bytes_read = fread(buffer, 1, sizeof(buffer), fp);
+    if (bytes_read != 0 && bytes_read != sizeof(buffer))
+    {
+        buffer[buffer[bytes_read - 1] == '\n' ? bytes_read - 1 : bytes_read] = '\0';
+        if (type == 0)
+        {
+            sscanf(buffer, "%31s %31s", platform, chipname);
+            printf("%s %s\n", platform, chipname);
+        }
+        for (i = 0; i < sizeof(astChip) / sizeof(astChip[0]); i++)
+        {
+            if (strcasecmp(astChip[i].name, name) == 0)
+            {
+                id = astChip[i].id;
+                break;
+            }
+        }
+    }
+    fclose(fp);
+
+    return id;
+}
+#endif
+
 MI_S32 MI_IQSERVER_GetCameraMode(MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 u32CmdLen, MI_IQSERVER_Buff_t *pGetBuf)
 {
     MI_S32 ret = 0;
     MI_BOOL hdrMode = FALSE;
     int *CmdData = pCmdBuf->stBuffArray.pBufAddr;
     int *GetData = pGetBuf->stBuffArray.pBufAddr;
+#ifdef CHIP_IFORD
+    MI_U8 *pu8Answer = pGetBuf->stBuffArray.pBufAddr;
+    MI_U8 u8ExposureMask = 0;
+#endif
 
     if (CmdData == NULL || GetData == NULL)
         return 0;
@@ -107,11 +159,20 @@ MI_S32 MI_IQSERVER_GetCameraMode(MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 u32CmdLen, 
         return 0;
     }
 
+#ifdef CHIP_IFORD
+    hdrMode = MI_IQSERVER_GetHdrMode(&u8ExposureMask) != E_MI_VIF_HDR_TYPE_OFF;
+    pu8Answer[0] = hdrMode;
+    pu8Answer[1] = hdrMode ? MI_IQSERVER_GetHdrImageCount(u8ExposureMask) : 0;
+    IQSERVER_INFO("hdrMode: %d, count: %d\n", pu8Answer[0], pu8Answer[1]);
+    pGetBuf->stBuffArray.u32ContentSize = 2;
+    pGetBuf->u32Size = 2;
+#else
     hdrMode = MI_IQSERVER_GetHdrMode() != E_MI_VIF_HDR_TYPE_OFF;
     IQSERVER_INFO("hdrMode:%d\n", hdrMode);
     *GetData = hdrMode;
     pGetBuf->stBuffArray.u32ContentSize = 1;
     pGetBuf->u32Size = 1;
+#endif
     MI_IQSERVER_SetExposureMode(0);
 
     return ret;
@@ -526,6 +587,12 @@ MI_S32 MI_IQSERVER_GetApi(MI_U32 u32IspDev, MI_U32 u32IspChn, MI_IQSERVER_Buff_t
     }
 
     apiId = *(MI_U16 *)pCmdBuf->stBuffArray.pBufAddr;
+    /* This "get" takes the address where the ISP writes the picture, and the buffer holds what the client sent before. */
+    if (apiId == ID_API_CUS_ENABLE_ISP_OUT_IMAGE)
+    {
+        IQSERVER_ERR("APIID:%d is not for a client\n", apiId);
+        return -1;
+    }
     gettimeofday(&start, NULL);
 
     ret = MI_ISP_GetAll(u32IspDev, u32IspChn, apiId, &apiLen, pISPBuf->stBuffArray.pBufAddr);
@@ -621,7 +688,11 @@ MI_S32 MI_IQSERVER_GetApi(MI_U32 u32IspDev, MI_U32 u32IspChn, MI_IQSERVER_Buff_t
         case ID_API_COMMON_FileID:
         {
             MI_U32 file_id = 0;
-#ifdef IQSERVER_CHIP
+#ifdef CHIP_IFORD
+            file_id = MI_IQSERVER_GetChipID(0);
+            if (file_id == 0)
+                file_id = MI_IQSERVER_GetChipID(1);
+#elif defined(IQSERVER_CHIP)
             char family[32] = {0};
             FILE *fp = fopen(CHIP_FAMILY_FILE, "r");
 
@@ -836,6 +907,23 @@ MI_S32 MI_IQSERVER_GetApi(MI_U32 u32IspDev, MI_U32 u32IspChn, MI_IQSERVER_Buff_t
             }
             break;
         }
+#ifdef CHIP_IFORD
+        case ID_API_HDR_FUSION_TYPE:
+        {
+            MI_ISP_ChnParam_t stChnParam;
+            MI_U32 *stParam = pISPBuf->stBuffArray.pBufAddr;
+
+            memset(&stChnParam, 0, sizeof(MI_ISP_ChnParam_t));
+            ret = MI_ISP_GetChnParam(u32IspDev, u32IspChn, &stChnParam);
+            if (ret == 0)
+            {
+                *stParam = stChnParam.eHDRFusionType;
+                IQSERVER_INFO("isp hdr fusion %d\n", stChnParam.eHDRFusionType);
+                IQSERVER_PACK_API(pGetBuf, apiId, paramNum, paramOffset[0], stParam, sizeof(MI_U32));
+            }
+            break;
+        }
+#endif
         default:
             break;
     }
@@ -871,9 +959,11 @@ MI_S32 MI_IQSERVER_LoadIQXml(FILE_TRANSFER_Type_e eType, char *pDataPath, char *
 
     IQSERVER_INFO("ISP_API_XML .path=%s\n\n", filepath);
 
+#ifndef CHIP_IFORD
     ret = access(filepath, F_OK);
     if (ret != 0)
         return -1;
+#endif
 
     fd = open(filepath, O_RDONLY);
     if (fd == -1)

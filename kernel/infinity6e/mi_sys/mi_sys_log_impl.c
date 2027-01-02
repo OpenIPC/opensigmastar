@@ -600,16 +600,16 @@ void MI_SYS_LOG_IMPL_PrintLog(const char *format, ...)
         if (GetLogPrintMode() == E_MI_SYS_LOG_OUTPUT_UDISK)
         {
             if (_gbNeedLogBuffer)
-                MI_SYS_LOG_IMPL_PrintLogToBuf(log_str);
+                MI_SYS_LOG_IMPL_PrintLogToBuf("%s", log_str);
         }
         else
         {
-            MI_COMMON_Print(log_str);
+            MI_COMMON_Print("%s", log_str);
         }
     }
     else
     {
-        MI_COMMON_Print(log_str);
+        MI_COMMON_Print("%s", log_str);
     }
 }
 EXPORT_SYMBOL(MI_SYS_LOG_IMPL_PrintLog);
@@ -811,8 +811,8 @@ int MI_SYS_LOG_IMPL_ProcRead(struct seq_file *s, void *pArg)
 
 ssize_t MI_SYS_LOG_IMPL_ProcWrite(struct file *file, const char *buf, size_t count, loff_t *ppos)
 {
-    char m[128] = {0};
-    char d[128] = {0};
+    char m[128 + 1] = {0};
+    char d[sizeof(m)] = {0};
     size_t len;
     char *left;
     char *right;
@@ -820,10 +820,10 @@ ssize_t MI_SYS_LOG_IMPL_ProcWrite(struct file *file, const char *buf, size_t cou
     int level;
     int nRet;
 
-    if (*ppos >= sizeof(m))
+    if (*ppos >= sizeof(m) - 1)
         return -EFBIG;
 
-    len = min(count, sizeof(m));
+    len = min(count, sizeof(m) - 1);
     if (copy_from_user(m, buf, len))
         return -EFAULT;
 

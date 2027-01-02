@@ -390,6 +390,7 @@ typedef enum
 #define MI_SYS_CHN_DUP_BUF_HANDLE _IOWR(MI_SYS_IOCTL_MAGIC, E_MI_SYS_CMD_CHN_DUP_BUF_HANDLE, MI_SYS_ChnDupBufHandle_t)
 
 MI_S32 MI_COMMON_CreatePollDev(void);
+void MI_COMMON_DestoryPollDev(void);
 
 extern const struct file_operations mi_device_mma_heap_file_ops;
 

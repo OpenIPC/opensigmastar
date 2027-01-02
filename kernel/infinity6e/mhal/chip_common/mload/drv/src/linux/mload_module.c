@@ -107,19 +107,20 @@ static ssize_t mload_combie_call_store(struct device *dev, struct device_attribu
 static ssize_t mload_combie_call_show(struct device *dev, struct device_attribute *attr, char *buf)
 {
     char *sStr = buf;
+    char *end = buf + PAGE_SIZE;
     int i, j;
 
     g_iSysfsCombieFlag = 0;
 
-    sStr += sprintf(sStr, "\n[Mload]Combie...Work=%d", g_iSysfsCombieStatusIndex);
+    sStr += scnprintf(sStr, end - sStr, "\n[Mload]Combie...Work=%d", g_iSysfsCombieStatusIndex);
 
     for (i = 0; i < SYSFS_COMBIE_STATUS_NUM; i++)
     {
-        sStr += sprintf(sStr, "\n[%d],hnd=%X,Shd=%X,Types=0x%x", i, (u32)g_tSysfsCombieStatus[i].handle,
+        sStr += scnprintf(sStr, end - sStr, "\n[%d],hnd=%X,Shd=%X,Types=0x%x", i, (u32)g_tSysfsCombieStatus[i].handle,
                         (u32)g_tSysfsCombieStatus[i].pMloadShd, g_tSysfsCombieStatus[i].iTypes);
         for (j = 0; j < 15; j++)
         {
-            sStr += sprintf(sStr, "\n=%d", g_tSysfsCombieStatus[i].IDs[j]);
+            sStr += scnprintf(sStr, end - sStr, "\n=%d", g_tSysfsCombieStatus[i].IDs[j]);
             if (g_tSysfsCombieStatus[i].IDs[j] == -1)
                 break;
         }
@@ -196,14 +197,16 @@ static ssize_t mload_fread(struct file *fp, char *buf, size_t size, loff_t *ppos
 
 static ssize_t mload_fwrite(struct file *fp, const char *buf, size_t size, loff_t *ppos)
 {
-    char cmd[64];
+    char cmd[64] = "";
     int param[4] = {0};
     char *k_buf;
 
-    k_buf = vmalloc(size);
+    k_buf = vzalloc(size + 1);
+    if (!k_buf)
+        return -ENOMEM;
     if (!copy_from_user(k_buf, buf, size))
     {
-        sscanf(k_buf, "%s %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3]);
+        sscanf(k_buf, "%63s %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3]);
         printk(KERN_INFO "mload CMD:%s PARAM:%d,%d,%d,%d\n", cmd, param[0], param[1], param[2], param[3]);
         vfree(k_buf);
         g_iSysfsMloadBuffSize = 0;

@@ -70,8 +70,10 @@ void aec_core_init(struct aec_object *aec, unsigned int sample_rate)
     memset(aec->noise_start, 0, sizeof(aec->noise_start));
     aec->noise_power   = aec->noise_start;
     aec->noise_counter = 0;
+#ifndef CHIP_IFORD
     aec->far_blend     = 1;
     aec->far_hold      = FAR_HOLD_MAX;
+#endif
     memset(aec->filter, 0, sizeof(aec->filter));
 
     memset(aec->sde, 0, sizeof(aec->sde));
@@ -109,7 +111,11 @@ void aec_estimate_noise(struct aec_object *aec)
 {
     const float ramp = 1.0003f;
     const float gain = 0.1f;
+#ifdef CHIP_IFORD
+    const float rate = 0.1f;
+#else
     const float rate = 0.001f;
+#endif
     float *     bins = aec->work;
     float       power, step;
     int         i;
@@ -176,6 +182,7 @@ static void mix_channels(float *left, const float *right)
         vst1q_f32(left + i, vmulq_n_f32(vaddq_f32(vld1q_f32(left + i), vld1q_f32(right + i)), 0.5f));
 }
 
+#ifndef CHIP_IFORD
 static float echo_level(const float *echo)
 {
     float32x4_t sum = vdupq_n_f32(0);
@@ -210,6 +217,7 @@ static void replace_silent_echo(struct aec_object *aec, const float *far_end, fl
         vst1q_f32(echo + i, vfmaq_f32(vmulq_n_f32(vld1q_f32(far_end + i), weight), vdupq_n_f32(rest),
                                       vld1q_f32(echo + i)));
 }
+#endif
 
 void aec_cancel_echo(struct aec_object *aec, float *echo)
 {
@@ -224,7 +232,9 @@ void aec_cancel_echo(struct aec_object *aec, float *echo)
     if (aec->comfort_noise == 1)
         aec_estimate_noise(aec);
     aec_mdf_run(aec, near_frame + AEC_FRAME, aec->far[0] + AEC_FRAME, error, echo);
+#ifndef CHIP_IFORD
     replace_silent_echo(aec, aec->far[0] + AEC_FRAME, echo);
+#endif
 
     memcpy(aec->echo_overlap, aec->echo_overlap + AEC_FRAME, AEC_FRAME * sizeof(float));
     memcpy(aec->error_overlap, aec->error_overlap + AEC_FRAME, AEC_FRAME * sizeof(float));

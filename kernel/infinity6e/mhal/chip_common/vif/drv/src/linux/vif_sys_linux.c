@@ -247,15 +247,17 @@ static ssize_t vif_fread(struct file *fp, char *buf, size_t size, loff_t *ppos)
 
 static ssize_t vif_fwrite(struct file *fp, const char *buf, size_t size, loff_t *ppos)
 {
-    char cmd[32];
+    char cmd[32] = "";
     char *k_buf;
-    u32 nVifChn;
+    u32 nVifChn = 0;
     u32 nPhyChn;
-    u32 nEn;
-    u32 nWidth;
-    u32 nHeight;
+    u32 nEn = 0;
+    u32 nWidth = 0;
+    u32 nHeight = 0;
 
-    k_buf = vmalloc(size);
+    k_buf = vzalloc(size + 1);
+    if (!k_buf)
+        return -ENOMEM;
     if (copy_from_user(k_buf, buf, size) != 0)
     {
         VIFLOG(VIF_LOG_LV_DBG, "[%s] copy user data failed!!!\n", __FUNCTION__);
@@ -263,17 +265,17 @@ static ssize_t vif_fwrite(struct file *fp, const char *buf, size_t size, loff_t 
             vfree(k_buf);
         return size;
     }
-    sscanf(k_buf, "%s", cmd);
+    sscanf(k_buf, "%31s", cmd);
     VIFLOG(VIF_LOG_LV_INFO, "[%s] CMD : %s\n", __FUNCTION__, cmd);
     if (strcmp(cmd, "pdbg") == 0)
     {
-        sscanf(k_buf, "%s %u %u", cmd, &nWidth, &nHeight);
+        sscanf(k_buf, "%31s %u %u", cmd, &nWidth, &nHeight);
         CamOsPrintf("Pipe=%u, En=%u\n", nWidth, nHeight);
         VIFPipeDbgSetEn(nWidth, nHeight);
     }
     else if (strcmp(cmd, "total_pixel_dbg") == 0)
     {
-        sscanf(k_buf, "%s %u %u %u %u", cmd, &nVifChn, &nEn, &nWidth, &nHeight);
+        sscanf(k_buf, "%31s %u %u %u %u", cmd, &nVifChn, &nEn, &nWidth, &nHeight);
         CamOsPrintf("VifChn=%u, Enable=%u, Width=%u, Height=%u\n", nVifChn, nEn, nWidth, nHeight);
         if (HalVif_ChnID2PhyChn(nVifChn, &nPhyChn) == 0)
         {

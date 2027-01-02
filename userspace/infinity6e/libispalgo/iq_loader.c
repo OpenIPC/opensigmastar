@@ -11,7 +11,8 @@ int IspLoadIqCfg(ISP_DBGBUF_HANDLE *pHandle, void *pCfg, unsigned int Len)
 
     Cfg_InitDbgBuf(pHandle);
     nIqSize = Cfg_GetDbgBufSize(*pHandle);
-    if (nIqSize > Len)
+    /* The settings start behind the checksum and the version. */
+    if (nIqSize + 8 > Len)
     {
         return -1;
     }

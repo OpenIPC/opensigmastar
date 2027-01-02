@@ -16,6 +16,7 @@
 #include "mi_device.h"
 
 #define MI_DEVICE_MAX_MINOR 64
+#define MI_DEVICE_MIN_ARG_SIZE 1024 /* the largest argument of any module */
 
 static LIST_HEAD(device_list);
 static DEFINE_MUTEX(device_mtx);
@@ -27,6 +28,14 @@ static struct proc_dir_entry *node;
 static struct proc_dir_entry *module_version_file;
 
 static unsigned long device_minors[BITS_TO_LONGS(MI_DEVICE_MAX_MINOR)];
+
+/* the open files of a device: the first sets the module up, the last takes it down */
+static struct
+{
+    struct mutex lock;
+    int users;
+    bool every_client;
+} device_state[MI_DEVICE_MAX_MINOR];
 
 MI_S32 MI_SYS_Is_InsmodModule(const char *name)
 {
@@ -63,6 +72,9 @@ int MI_DEVICE_Register(MI_DEVICE_Object_t *device)
 
     device->minor = MI_DEVICE_MAX_MINOR - 1 - i;
     set_bit(i, device_minors);
+    device_state[device->minor].users = 0;
+    /* mi_sys counts itself and cleans up after each process */
+    device_state[device->minor].every_client = !strcmp(device->name, "sys");
 
     device->this_device = CamDeviceCreate(device_class, NULL, MKDEV(device_major, device->minor), device,
                                           "mi_%s", device->name);
@@ -96,6 +108,17 @@ void MI_DEVICE_Unregister(MI_DEVICE_Object_t *device)
 }
 EXPORT_SYMBOL(MI_DEVICE_Unregister);
 
+/* The module that holds the device object. The object has no field for it. */
+static struct module *MI_DEVICE_GetOwner(MI_DEVICE_Object_t *device)
+{
+    struct module *owner;
+
+    preempt_disable();
+    owner = __module_address((unsigned long)device);
+    preempt_enable();
+    return owner;
+}
+
 static int MI_DEVICE_Open(struct inode *inode, struct file *filp)
 {
     int minor = iminor(inode);
@@ -110,6 +133,9 @@ static int MI_DEVICE_Open(struct inode *inode, struct file *filp)
     {
         if (o->minor == minor)
         {
+            /* the module stays as long as the file is open */
+            if (!try_module_get(MI_DEVICE_GetOwner(o)))
+                break;
             f->stClient.pstDevice = o;
             f->stClient.tid = current->pid;
             f->stClient.pid = current->tgid;
@@ -119,18 +145,46 @@ static int MI_DEVICE_Open(struct inode *inode, struct file *filp)
     }
     mutex_unlock(&device_mtx);
 
-    if (o->connected)
+    if (!f->stClient.pstDevice)
+    {
+        kfree(f);
+        return -ENODEV;
+    }
+
+    if (device_state[minor].every_client)
+    {
+        if (o->connected)
+            o->connected(&f->stClient);
+        return 0;
+    }
+
+    mutex_lock(&device_state[minor].lock);
+    if (!device_state[minor].users++ && o->connected)
         o->connected(&f->stClient);
+    mutex_unlock(&device_state[minor].lock);
     return 0;
 }
 
 static int MI_DEVICE_Release(struct inode *inode, struct file *filp)
 {
+    int minor = iminor(inode);
     MI_DEVICE_File_t *f = filp->private_data;
+    MI_DEVICE_Object_t *o = f->stClient.pstDevice;
 
     filp->private_data = NULL;
-    if (f->stClient.pstDevice->disconnected)
-        f->stClient.pstDevice->disconnected(&f->stClient);
+    if (device_state[minor].every_client)
+    {
+        if (o->disconnected)
+            o->disconnected(&f->stClient);
+    }
+    else
+    {
+        mutex_lock(&device_state[minor].lock);
+        if (!--device_state[minor].users && o->disconnected)
+            o->disconnected(&f->stClient);
+        mutex_unlock(&device_state[minor].lock);
+    }
+    module_put(MI_DEVICE_GetOwner(o));
     kfree(f);
     return 0;
 }
@@ -144,13 +198,14 @@ static long MI_DEVICE_Ioctl(struct file *filp, unsigned int cmd, unsigned long p
     if (_IOC_TYPE(cmd) != 'i')
         return -EIO;
     findex = _IOC_NR(cmd);
-    if (findex >= f->stClient.pstDevice->table_size)
+    if (findex >= f->stClient.pstDevice->table_size || !f->stClient.pstDevice->ioctl_table[findex])
         return -EIO;
 
     {
         MI_DEVICE_Context_t env = {
             .eFrom = E_MI_COMMON_CALL_FROM_IOCTL,
         };
+        void *arg;
 
         if (ptr)
         {
@@ -159,9 +214,9 @@ static long MI_DEVICE_Ioctl(struct file *filp, unsigned int cmd, unsigned long p
                 int len;
                 unsigned long long ptr;
             } tr;
-            void *arg;
 
-            copy_from_user(&tr, (void __user *)ptr, sizeof(tr));
+            if (copy_from_user(&tr, (void __user *)ptr, sizeof(tr)))
+                return -EFAULT;
             if (tr.len > _IOC_SIZE(cmd))
             {
                 printk(KERN_ERR "write cmd(0x%08x) overflow!", cmd);
@@ -177,32 +232,46 @@ static long MI_DEVICE_Ioctl(struct file *filp, unsigned int cmd, unsigned long p
                     printk(KERN_ERR "write cmd(0x%08x) send null data!", cmd);
                     return -EINVAL;
                 }
-                arg = memdup_user((void __user *)(unsigned long)tr.ptr, tr.len);
             }
-            else if (_IOC_DIR(cmd) & _IOC_READ)
-            {
-                arg = kmalloc(tr.len, GFP_KERNEL);
-            }
-            else
+            else if (!(_IOC_DIR(cmd) & _IOC_READ))
             {
                 printk(KERN_ERR "send a buffer to cmd(0x%08x) with_IOC_TYPE_NONE!\n", cmd);
                 return -EINVAL;
             }
+            /* the length is the caller's word, the command may use more */
+            arg = kzalloc(max_t(size_t, _IOC_SIZE(cmd), MI_DEVICE_MIN_ARG_SIZE), GFP_KERNEL);
             if (!arg)
                 return -ENOMEM;
+            if ((_IOC_DIR(cmd) & _IOC_WRITE)
+                && copy_from_user(arg, (void __user *)(unsigned long)tr.ptr, tr.len))
+            {
+                kfree(arg);
+                return -EFAULT;
+            }
 
             env.strModuleName = "common";
             env.pstClient = &f->stClient;
             rval = f->stClient.pstDevice->ioctl_table[findex](&env, arg);
-            if (_IOC_DIR(cmd) & _IOC_READ)
-                copy_to_user((void __user *)(unsigned long)tr.ptr, arg, tr.len);
+            if ((_IOC_DIR(cmd) & _IOC_READ)
+                && copy_to_user((void __user *)(unsigned long)tr.ptr, arg, tr.len))
+                rval = -EFAULT;
             kfree(arg);
         }
         else
         {
+            if (_IOC_DIR(cmd) != _IOC_NONE)
+            {
+                printk(KERN_ERR "cmd(0x%08x) without its argument!\n", cmd);
+                return -EINVAL;
+            }
+            /* the number may still be that of a command that expects an argument */
+            arg = kzalloc(MI_DEVICE_MIN_ARG_SIZE, GFP_KERNEL);
+            if (!arg)
+                return -ENOMEM;
             env.strModuleName = "common";
             env.pstClient = &f->stClient;
-            rval = f->stClient.pstDevice->ioctl_table[findex](&env, NULL);
+            rval = f->stClient.pstDevice->ioctl_table[findex](&env, arg);
+            kfree(arg);
         }
         if (env.pstMutex)
             mutex_unlock(env.pstMutex);
@@ -253,15 +322,22 @@ const struct file_operations mi_device_number_ops = {
 };
 EXPORT_SYMBOL(mi_device_number_ops);
 
+/* the last character is the line end, it goes */
+static ssize_t debug_str_write(char *pstr, const char __user *buf, size_t size)
+{
+    size_t len = min_t(size_t, size, 256);
+
+    if (!len)
+        return 0;
+    if (copy_from_user(pstr, buf, len))
+        return -EFAULT;
+    pstr[len - 1] = '\0';
+    return size;
+}
+
 static ssize_t debug_file_write(struct file *filp, const char __user *buf, size_t size, loff_t *off)
 {
-    int len = size >= 256 ? 255 : size - 1;
-    char *pstr = PDE_DATA(filp->f_inode);
-
-    if (copy_from_user(pstr, buf, size))
-        return -EFAULT;
-    pstr[len] = '\0';
-    return size;
+    return debug_str_write(PDE_DATA(filp->f_inode), buf, size);
 }
 
 static int debug_file_show(struct seq_file *m, void *v)
@@ -287,13 +363,7 @@ EXPORT_SYMBOL(mi_device_debug_file_ops);
 
 static ssize_t debug_func_write(struct file *filp, const char __user *buf, size_t size, loff_t *off)
 {
-    int len = size >= 256 ? 255 : size - 1;
-    char *pstr = PDE_DATA(filp->f_inode);
-
-    if (copy_from_user(pstr, buf, size))
-        return -EFAULT;
-    pstr[len] = '\0';
-    return size;
+    return debug_str_write(PDE_DATA(filp->f_inode), buf, size);
 }
 
 static int debug_func_show(struct seq_file *m, void *v)
@@ -384,6 +454,10 @@ static int core_module_suspend(struct device *dev, pm_message_t state)
 static int __init core_module_init(void)
 {
     int err;
+    int i;
+
+    for (i = 0; i < MI_DEVICE_MAX_MINOR; i++)
+        mutex_init(&device_state[i].lock);
 
     device_class = CamClassCreate(THIS_MODULE, "mi");
     if (IS_ERR(device_class))

@@ -95,7 +95,11 @@ MI_S32 MI_MVE_Bernsen(struct mve_handle *mve, MI_IVE_SrcImage_t *src, MI_IVE_Dst
 MI_S32 MI_MVE_Median_Filter(struct mve_handle *mve, MI_IVE_SrcImage_t *src, MI_IVE_DstImage_t *dst,
                             MI_IVE_MedianFilterCtrl_t *ctrl, MI_BOOL instant)
 {
+#ifdef CHIP_IFORD
+    MVE_CHECK_HANDLE(mve, MVE_ERR_NOT_INIT);
+#else
     MVE_CHECK_HANDLE(mve, MVE_ERR_NULL_HANDLE);
+#endif
     return mve_cpu_median_filter(mve, src, dst, ctrl);
 }
 

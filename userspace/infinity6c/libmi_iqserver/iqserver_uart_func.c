@@ -137,6 +137,11 @@ MI_S32 mst_UartRead(MI_S32 fd, char *pRcvBuf, MI_U32 BufSize, MI_U32 RcvSize)
         return -1;
     }
 
+#ifdef CHIP_IFORD
+    if ((MI_S32)RcvSize <= 0)
+        return 0;
+
+#endif
     total_retry_time = getRetryTime(RcvSize);
 
     TotalSize = (0 == RcvSize) ? BufSize : RcvSize;

@@ -10,9 +10,21 @@
 #include "iqserver_mi_api.h"
 
 #define ISP_UART_CFG_FILE "/tmp/isp_uart"
+#ifdef CHIP_IFORD
+#define VIF_DEV_MAX_NUM 8
+#else
 #define VIF_DEV_MAX_NUM 9
+#endif
 
-#pragma GCC visibility push(hidden)
+#ifdef CHIP_IFORD
+#define IQSERVER_ERR_NULL_PATH MI_ERR_IQSERVER_NULL_PTR
+#define IQSERVER_ERR_NO_PATH MI_ERR_IQSERVER_INVALID_IQPATH
+#else
+#define IQSERVER_ERR_NULL_PATH -1
+#define IQSERVER_ERR_NO_PATH -1
+#endif
+
+IQSERVER_LOCAL_BEGIN
 
 MI_S32 g_ispDev = 0;
 MI_S32 g_ispChn = 0;
@@ -27,9 +39,12 @@ MI_U8 g_rawPutExit = 0;
 MI_IQSERVER_ModInfo_t g_SclInfo;
 MI_IQSERVER_RawDataInfo_t g_rawInfo;
 MI_IQSERVER_ImageInfo_t g_CapturePictureInfo;
+#ifdef CHIP_IFORD
+MI_U32 g_UsbBufSize = 150 * 1024;
+#endif
 char iqserver_data_path[32] = "/config/iqfile/";
 
-#pragma GCC visibility pop
+IQSERVER_LOCAL_END
 
 MI_U8 MI_IQSERVER_GetUartDebugEnable(void)
 {
@@ -82,12 +97,22 @@ MI_S32 MI_IQSERVER_GetOneFrame(MI_S32 fd, char *pData, MI_U32 u32Size)
     off_t current = lseek(fd, 0, SEEK_CUR);
     off_t end = lseek(fd, 0, SEEK_END);
 
+#ifdef CHIP_IFORD
+    if (current == -1 || end == -1)
+        return 0;
+
+#endif
     if (current == end || end - current < u32Size)
     {
         lseek(fd, 0, SEEK_SET);
         current = lseek(fd, 0, SEEK_CUR);
     }
+#ifdef CHIP_IFORD
+    if (current == -1 || lseek(fd, current, SEEK_SET) == -1)
+        return 0;
+#else
     lseek(fd, current, SEEK_SET);
+#endif
 
     if (read(fd, pData, u32Size) == u32Size)
         return 1;
@@ -108,7 +133,7 @@ char *MI_IQSERVER_GetIQDataPath(void)
 MI_S32 MI_IQSERVER_SetIQDataPath(char *path)
 {
     if (path == NULL)
-        return -1;
+        return IQSERVER_ERR_NULL_PATH;
 
     if (strlen(path) + 2 > sizeof(iqserver_data_path))
     {
@@ -120,7 +145,7 @@ MI_S32 MI_IQSERVER_SetIQDataPath(char *path)
     if (access(iqserver_data_path, R_OK) != 0)
     {
         IQSERVER_ERR("setDataPath failed, path:%s\n", iqserver_data_path);
-        return -1;
+        return IQSERVER_ERR_NO_PATH;
     }
 
     return 0;
@@ -248,6 +273,9 @@ void MI_IQSERVER_GetCapturePictureInfo(MI_IQSERVER_ImageInfo_t *pImageInfo)
         pImageInfo->u32ImageType = g_CapturePictureInfo.u32ImageType;
         pImageInfo->u32BindType = g_CapturePictureInfo.u32BindType;
         pImageInfo->u32PixelPrecision = g_CapturePictureInfo.u32PixelPrecision;
+#ifdef CHIP_IFORD
+        pImageInfo->u32HDRExposureMask = g_CapturePictureInfo.u32HDRExposureMask;
+#endif
     }
 }
 
@@ -277,6 +305,9 @@ void MI_IQSERVER_SetCapturePictureInfo(MI_IQSERVER_ImageInfo_t *pImageInfo)
         g_CapturePictureInfo.u32ImageType = pImageInfo->u32ImageType;
         g_CapturePictureInfo.u32BindType = pImageInfo->u32BindType;
         g_CapturePictureInfo.u32PixelPrecision = pImageInfo->u32PixelPrecision;
+#ifdef CHIP_IFORD
+        g_CapturePictureInfo.u32HDRExposureMask = pImageInfo->u32HDRExposureMask;
+#endif
     }
 }
 
@@ -334,7 +365,11 @@ MI_S32 MI_IQSERVER_GetVifBySensorPadID(MI_U32 nSensorPad, MI_U32 *vifDevId, MI_U
     return ret;
 }
 
+#ifdef CHIP_IFORD
+MI_U32 MI_IQSERVER_GetHdrMode(MI_U8 *pu8ExposureMask)
+#else
 MI_U32 MI_IQSERVER_GetHdrMode(void)
+#endif
 {
     MI_U32 u32VifGroupId = 0;
     MI_U32 hdrType = 0;
@@ -355,6 +390,9 @@ MI_U32 MI_IQSERVER_GetHdrMode(void)
     }
 
     hdrType = stGroupAttr.eHDRType;
+#ifdef CHIP_IFORD
+    *pu8ExposureMask = stGroupAttr.u8HDRExposureMask;
+#endif
 
     return hdrType;
 }
@@ -454,6 +492,9 @@ MI_S32 MI_IQSERVER_CheckBuffSize(MI_IQSERVER_BuffArray_t *pbuff, MI_U32 data_siz
             return -1;
         }
         pbuff->u32BuffSize = data_size;
+#ifdef CHIP_IFORD
+        g_UsbBufSize = data_size;
+#endif
     }
 
     return 0;

@@ -30,7 +30,11 @@
 #define MI_AI_SET_IF_GAIN          _IOW('i', 12, MI_AI_IfGain_t)
 #define MI_AI_GET_IF_GAIN          _IOWR('i', 13, MI_AI_IfGain_t)
 #define MI_AI_SET_I2S_CONFIG       _IOW('i', 14, MI_AI_I2sConfig_t)
+#ifdef CHIP_IFORD
+#define MI_AI_GET_I2S_CONFIG       MI_AI_SET_I2S_CONFIG
+#else
 #define MI_AI_GET_I2S_CONFIG       _IOWR('i', 15, MI_AI_I2sConfig_t)
+#endif
 #define MI_AI_GET_CHN_GRP_BUF_INFO _IOWR('i', 16, MI_AI_ChnGrpBufInfo_t)
 #define MI_AI_GET_CHN_GRP_ENABLE   _IOWR('i', 17, MI_AI_ChnGrpEnableStatus_t)
 #define MI_AI_SET_IF_MUTE          _IOW('i', 18, MI_AI_IfMute_t)
@@ -113,6 +117,9 @@ typedef struct
     MI_U64 u64BufSeq;
     MI_SYS_BUF_HANDLE bufHandle;
     void *pBufVirAddr;
+#ifdef CHIP_IFORD
+    MI_U32 u32BufSize;
+#endif
 } _MI_AI_BufInfo_t;
 
 typedef struct
@@ -134,6 +141,9 @@ typedef struct
 
 MI_S32 MI_SYS_GetFd(MI_SYS_ChnPort_t *pstChnPort, MI_S32 *ps32Fd);
 MI_S32 MI_SYS_CloseFd(MI_S32 s32ChnPortFd);
+#ifdef CHIP_IFORD
+MI_S32 MI_SYS_FlushInvCache(void *pVirtualAddress, MI_U32 u32Size);
+#endif
 MI_S32 MI_SYS_ChnOutputPortGetBuf(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufInfo_t *pstBufInfo,
                                   MI_SYS_BUF_HANDLE *pBufHandle);
 MI_S32 MI_SYS_ChnOutputPortPutBuf(MI_SYS_BUF_HANDLE bufHandle);
@@ -248,13 +258,21 @@ static MI_S32 _MI_AI_InfGetFd(MI_U16 u16SocId, MI_U16 u16DevId, MI_AI_CHN u8AiCh
     if (-1 == pDevIfStatus->astChnGroupIfStatus[u8AiChnGrpId].s32ChnFd)
     {
         stChnPort.eModId    = E_MI_MODULE_ID_AI;
+#ifdef CHIP_IFORD
+        stChnPort.u32DevId  = ((MI_U32)u16SocId << 16 & 0xFF000000) | u16DevId;
+#else
         stChnPort.u32DevId  = u16DevId;
+#endif
         stChnPort.u32ChnId  = u8AiChnGrpId;
         stChnPort.u32PortId = 0;
         s32Ret              = MI_SYS_GetFd(&stChnPort, &s32Fd);
         if (MI_SUCCESS != s32Ret)
         {
+#ifdef CHIP_IFORD
+            DBG_ERR("MI AI device %d Chn%d failed to open fd, ret %x.\n", u16DevId, u8AiChnGrpId, s32Ret);
+#else
             DBG_ERR("MI AI device %d Chn%d failed to open fd.\n", u16DevId, u8AiChnGrpId);
+#endif
             return s32Ret;
         }
 
@@ -706,11 +724,16 @@ MI_S32 MI_AI_EnableChnGroup(MI_AUDIO_DEV AiDevId, MI_U8 u8ChnGrpId)
         pChnIfStatus->u64RecordSeq = 0;
         CAM_OS_INIT_LIST_HEAD(&pChnIfStatus->stBufList);
 
+#ifdef CHIP_IFORD
+        _MI_AI_InfGetFd(u16SocId, u16DevId, u8ChnGrpId);
+#else
         s32Ret = _MI_AI_InfGetFd(u16SocId, u16DevId, u8ChnGrpId);
+#endif
         if (MI_SUCCESS == s32Ret)
         {
             _MI_AI_OpenDumpFile(u16SocId, u16DevId, u8ChnGrpId);
         }
+#ifndef CHIP_IFORD
         else
         {
             MI_AI_DisableChnGrp_t stDisableChnGrp;
@@ -720,6 +743,7 @@ MI_S32 MI_AI_EnableChnGroup(MI_AUDIO_DEV AiDevId, MI_U8 u8ChnGrpId)
             stDisableChnGrp.u8ChnGrpId = u8ChnGrpId;
             MI_SYSCALL(u16SocId, MI_AI_DISABLE_CHN_GRP, &stDisableChnGrp);
         }
+#endif
     }
     else
     {
@@ -733,6 +757,9 @@ MI_S32 MI_AI_EnableChnGroup(MI_AUDIO_DEV AiDevId, MI_U8 u8ChnGrpId)
 
 MI_S32 MI_AI_DupChnGroup(MI_AUDIO_DEV AiDevId, MI_U8 u8ChnGrpId)
 {
+#ifdef CHIP_IFORD
+    _MI_AI_InitGlobalData();
+#endif
     return MI_AI_EnableChnGroup(AiDevId, u8ChnGrpId);
 }
 
@@ -782,12 +809,19 @@ MI_S32 MI_AI_DisableChnGroup(MI_AUDIO_DEV AiDevId, MI_U8 u8ChnGrpId)
             CAM_OS_LIST_FOR_EACH_ENTRY_SAFE(pRecordBuf, pstTmpRecordBuf, &pChnIfStatus->stBufList, bufListEntry)
             {
                 DBG_WRN("Unrelease Buf List:\n");
+#ifdef CHIP_IFORD
+                DBG_WRN("MI AI device %d ChnGrp %d, buf seq[%llx], buf handle[%llx], buf vir addr[%p], buf size[%d].\n",
+                        u16DevId, u8ChnGrpId, pRecordBuf->u64BufSeq, pRecordBuf->bufHandle, pRecordBuf->pBufVirAddr,
+                        pRecordBuf->u32BufSize);
+                CAM_OS_LIST_DEL(&pRecordBuf->bufListEntry);
+#else
                 DBG_WRN("MI AI device %d ChnGrp %d, buf seq[%llx], buf handle[%lx], buf vir addr[%p].\n", u16DevId,
                         u8ChnGrpId, pRecordBuf->u64BufSeq, (unsigned long)pRecordBuf->bufHandle,
                         pRecordBuf->pBufVirAddr);
                 MI_SYS_ChnOutputPortPutBuf(pRecordBuf->bufHandle);
                 CAM_OS_LIST_DEL(&pRecordBuf->bufListEntry);
                 CamOsMemRelease(pRecordBuf);
+#endif
             }
         }
         CAM_OS_LIST_DEL_INIT(&pChnIfStatus->stBufList);
@@ -950,6 +984,9 @@ MI_S32 MI_AI_Read(MI_AUDIO_DEV AiDevId, MI_U8 u8ChnGrpId, MI_AI_Data_t *pstData,
         pstBufInfoListEntry->u64BufSeq   = stBufInfo.stRawData.u64SeqNum;
         pstBufInfoListEntry->bufHandle   = bufHandle;
         pstBufInfoListEntry->pBufVirAddr = stBufInfo.stRawData.pVirAddr;
+#ifdef CHIP_IFORD
+        pstBufInfoListEntry->u32BufSize  = stBufInfo.stRawData.u32BufSize;
+#endif
         CAM_OS_LIST_ADD_TAIL(&pstBufInfoListEntry->bufListEntry, &pChnIfStatus->stBufList);
 
         if (pChnIfStatus->u64RecordSeq != stBufInfo.stRawData.u64SeqNum)
@@ -1223,6 +1260,9 @@ MI_S32 MI_AI_ReleaseData(MI_AUDIO_DEV AiDevId, MI_U8 u8ChnGrpId, MI_AI_Data_t *p
 
         if (bFindBuf)
         {
+#ifdef CHIP_IFORD
+            MI_SYS_FlushInvCache(pRecordBuf->pBufVirAddr, pRecordBuf->u32BufSize);
+#endif
             MI_SYS_ChnOutputPortPutBuf(pRecordBuf->bufHandle);
             CAM_OS_LIST_DEL(&pRecordBuf->bufListEntry);
             CamOsMemRelease(pRecordBuf);
@@ -1527,6 +1567,12 @@ MI_S32 MI_AI_GetIfMute(MI_AI_If_e enAiIf, MI_BOOL *pbLeftMute, MI_BOOL *pbRightM
         *pbLeftMute  = stIfMute.bLeftMute;
         *pbRightMute = stIfMute.bRightMute;
     }
+#ifdef CHIP_IFORD
+    else
+    {
+        DBG_ERR("MI AI failed to get if mute, error number:0x%x.\n", s32Ret);
+    }
+#endif
 
     return s32Ret;
 }

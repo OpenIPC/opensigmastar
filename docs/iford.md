@@ -1,85 +1,52 @@
-# Iford: MI kernel modules
+# Iford (SSC029A, SSC029B, SSC029C)
 
-Iford is SigmaStar's SSC029A, SSC029B and SSC029C (2× Cortex-A32, Linux
-5.10). Its SDK, `Iford_IMD00V2.1.0` (2024-09-24), ships every MI kernel
-module as a prebuilt relocatable object plus that module's init and export
-glue in source, and links the two into `mi_<module>.ko` against the kernel
-being built (`sdk/linux`: `makefile`, `link_modules.mk`,
-`init/<module>/cfg.mk`). `kernel/iford.kbuild` does the same link in plain
-Kbuild, with nothing from the SDK's `project/` tree at build time.
+`CHIPARCH=iford`: 2× Cortex-A32, Linux 5.10. The sources match SigmaStar's SDK
+`Iford_IMD00V2.1.0` (2024-09-24).
 
 ## What is built
 
-`CHIPARCH=iford` builds 20 modules, named as the SDK names them
-(`MOD_PREFIX` `mi_`), so they replace the SDK's `mi_*.ko` one for one,
-including the `insmod` lines of its `demo.sh`:
+| Part | Source | What it is |
+|------|--------|------------|
+| `mi_common` `mi_sys` `mi_sensor` `mi_rgn` `mi_disp` `mi_fb` `mi_dummy` `mi_aio` `mi_vif` `mi_isp` `mi_scl` `mi_ive` `mi_ai` `mi_ao` `mi_ldc` `mi_shadow` `mi_venc` `mi_vdisp` `mi_ipu` `mi_debug` | `kernel/iford/src`, start-up and export code in `kernel/iford/init` | the 20 kernel modules of the SDK's `ipc` product |
+| `libmi_*.so`, `libcus3a.so`, `libispalgo.so`, `libsigma3a.so`, `libcam_os_wrapper.so`, `libcam_fs_wrapper.so`, `libss_mbx.so`, `libfbc_decode.so` | `userspace/iford` and the shared code of ifado, ifliegen, infinity6c and mercury6 (`userspace/iford.mk`) | the libraries applications link |
+| `libMD`, `libOD`, `libVG`, `libSED`, `libVAD`, `libVAD100`, `libAEC`, `libAGC`, `libANR`, `libAPC`, `libAED`, `libEQ`, `libSRC`, `libMIX`, `libSE`, `libVC`, `libBF_2MIC`, `libBF_4MIC`, `libBF100`, `libSSL_2MIC`, `libSSL_4MIC`, `libSSL100` (`_LINUX.so`), `libKWS_LINUX.a`, `libg711.so`, `libg726.so` | the same | detection, sound processing, keyword spotting and codecs |
+| `libsstaralgo_{cls,det,fr,hgr,hpose,hseg,ovcls,ovseg}.so`, `libgdl.so` | `userspace/iford` | object, face, hand and pose detection with neural networks; picture matching for PTZ cameras |
+| `mi_*.h` | `include/iford` | the SDK's public headers |
 
-`mi_common` `mi_sys` `mi_sensor` `mi_rgn` `mi_disp` `mi_fb` `mi_dummy`
-`mi_aio` `mi_vif` `mi_isp` `mi_scl` `mi_ive` `mi_ai` `mi_ao` `mi_ldc`
-`mi_shadow` `mi_venc` `mi_vdisp` `mi_ipu` `mi_debug`
+Everything is C, C++ or assembler and no object of SigmaStar is linked. The video
+encoder's own processor still runs SigmaStar's program: 20480 bytes, carried as data in
+`hal_venc50_firmware.h`. The networks for the `libsstaralgo_*` and `libKWS`
+libraries, the sensor drivers and the tuning files are not part of this repository.
 
-That is the set the SDK's `ipc` product builds: its defconfig
-`ipc_iford.nor.uclibc-9.1.0-squashfs.ssz029c.128.qfn128_ddr3_demo_aov`
-resolved through the project's Kconfig enables these `interface_<x>`, and
-the SDK's prebuilt NOR image of that product has exactly these 20 in its
-`miservice` partition. The SDK also has init sources for `jpd` and `nir`
-but no object for either (both are `disable` for this product), so they
-are not here. `fb_dualos.o` is only for the dual-OS (`DUAL_OS = on`)
-builds and is not used.
+The modules have the SDK's names, exports, parameters and ioctls and replace its
+`mi_*.ko` one for one. They and the libraries behave as SigmaStar's do, **including
+most of their bugs**; both lists say what is kept and what is fixed:
+[iford-vendor-bugs.md](iford-vendor-bugs.md),
+[iford-library-bugs.md](iford-library-bugs.md).
 
-| Path | What | From the SDK |
-|------|------|--------------|
-| `kernel/iford/obj/<module>.o_shipped` | the prebuilt objects without their debug sections (`objcopy --strip-debug`: symbols, code and relocations unchanged, 35 MB to 3.7 MB) | `sdk/linux/obj/uclibc/9.1.0/<module>.o` |
-| `kernel/iford/init/<module>/` | init and export glue, SigmaStar's source | `sdk/linux/init/<module>/` (without `cfg.mk`) |
-| `kernel/iford/include/` | sensor driver interface the glue includes | `sdk/driver/SensorDriver/drv/pub/` |
-| `include/iford/` | MI headers for applications and for the glue | `project/release/include/` (as shipped, with its `isp/iford` and `ipu/iford`) |
+### Libraries that do not work on this chip
 
-The `_shipped` suffix is Kbuild's own way to carry binaries: the build
-copies each to `<module>.o`, and `make clean` leaves the original alone.
+SigmaStar's glibc set also contains libraries built for older chips. They are here
+because the SDK ships them, and they have the same limits as SigmaStar's:
 
-What `iford.kbuild` reproduces, per module, from `link_modules.mk` and the
-`cfg.mk` files as `current.configs` resolves them for that product:
+- `libmi_divp`, `libmi_gfx`, `libmi_gyro`, `libmi_hdmi`, `libmi_jpd`, `libmi_mipitx`,
+  `libmi_panel`, `libmi_vdec` and `libmi_vpe` have no kernel module on Iford;
+- `libmi_sed` needs `MI_VENC_SetSmartDetInfo`, which Iford's `libmi_venc` does not have;
+- `libsigma3a` uses the structures of infinity6e.
 
-- objects: the vendor object plus `INIT_FILES`; of the KAPI export files
-  only `fb_api_export.c` (`ENABLE_MI_KAPI = y`, `mi_fb_kapi = yes`, every
-  other `mi_<x>_kapi` is `no` or unset);
-- include path: the module's own init directory and those of its
-  `DEP_MODULE`, then the sensor driver headers, the MI headers, and the
-  kernel's `drivers/sstar/include` and `drivers/sstar/include/iford`;
-- flags: `-g -Wall -Wpointer-sign -Wno-unused-variable -Wno-unused-result
-  -pipe -include linux/version.h -DALKAID_SDK -DEXTRA_MODULE_NAME=<module>
-  -DCONFIG_MI_<MODULE>=1 -DCONFIG_ENABLE_MI_NORMAL_STR`, and from the
-  `cfg.mk` files `-DMI_COMMON_RGNSUB` (common), `-DMI_FB_NORMAL` (fb),
-  `-DUSE_IPU_OPP_TABLE=0` (ipu), `-D__DISABLE_MHAL_ISR_REGISTER__
-  -D__I6F_ISP__` (isp), `-D__ENABLE_SENSOR_UT__ -D_CSI_DBG_ISR_ERR_`
-  (sensor).
+### What is not here
 
-`-Werror` is left out: it is the SDK's, and makes the build depend on the
-compiler's warning set. The SDK's own `tr ... <<<` needs bash as `/bin/sh`
-to produce `-DCONFIG_MI_<MODULE>=1`; `disp_init.c` tests it. Here it is
-written out.
-
-### Which objects
-
-The SDK has two sets of objects, `glibc/11.1.0` and `uclibc/9.1.0`. The C
-library does not enter a kernel object; the compiler does. Their defined
-symbols are the same, but every uClibc-set object references
-`__stack_chk_guard` and no glibc-set object does: the gcc 11 kernels are
-built with the GCC plugin `arm_ssp_per_task` (`CONFIG_STACKPROTECTOR_PER_TASK`,
-the canary per task), the gcc 9.1 kernels without it (one global
-`__stack_chk_guard`). The set has to match the kernel, not the userland.
-`isp`, `venc` (gcc 11 adds `memmove`) and `ldc` (`memcpy`) differ in one
-more import each.
-
-This repository carries the `uclibc/9.1.0` set: the image tested below
-(the SDK's NOR `ipc` image, kernel built by
-`arm-sigmastar-linux-uclibcgnueabihf-9.1.0-gcc`) runs those objects, and
-its prebuilt `mi_*.ko` reference `__stack_chk_guard`. Build the kernel
-without GCC plugins (`# CONFIG_GCC_PLUGINS is not set`) so that the kernel
-exports it. A kernel with `CONFIG_STACKPROTECTOR_PER_TASK=y` needs the
-`glibc/11.1.0` set instead; it is not here.
+- `mi_fb_dualos.ko` and the libraries of the `ipc-rtos` product, where a second system
+  runs next to Linux
+- the older versions of `libAEC`, `libAPC` and `libSRC` in the glibc set. Ours are the
+  newer ones of the uClibc set; the old `libAEC` has three more functions
+  (`IaaAec_GenKey`, `IaaAec_VerifyKey`, `IaaAec_GetKeyLen`)
+- helper functions that SigmaStar's `libmi_ldc` exports and no header names (16), and
+  the C++ names of `libgdl`
 
 ## Build
+
+### Modules
 
 There is no OpenIPC kernel for Iford yet. The modules were built against
 the SDK's kernel (`kernel-Iford_IMD00V2.1.0.tar.gz`, 5.10.117) configured
@@ -106,71 +73,67 @@ make -C kernel KDIR=<kernel> CHIPARCH=iford \
 and strip as the SDK does for its image (`STRIP_OPTION = --strip-debug`):
 `arm-none-linux-gnueabihf-strip --strip-debug kernel/mi_*.ko`.
 
-Toolchain: the SDK's own (crosstool-NG gcc 9.1.0 uClibc, or SigmaStar gcc
-11.1.0 glibc) was not available. Used: Arm GNU Toolchain 10.3-2021.07
-(`arm-none-linux-gnueabihf-`, gcc 10.3.1) for the kernel and the modules;
-the kernel builds with it without changes, under its own `-Werror`. The
-modules also build, with the same symbols, sections and modinfo, with
-OpenIPC's buildroot gcc 13.3.0 (`arm-openipc-linux-gnueabihf-`) against
-that kernel. The SDK kernel itself does not build with gcc 13.3 as is: its
-global `-Werror` stops on gcc 13's new warnings (`dangling-pointer`,
-`int-to-pointer-cast` in `kernel/workqueue.c`).
+Used: Arm GNU Toolchain 10.3-2021.07 (`arm-none-linux-gnueabihf-`, gcc 10.3.1) for the
+kernel and the modules. The SDK's kernel does not build with gcc 13 as it is, because of
+its `-Werror`.
 
-## Verified
+### Libraries
 
-**Against the SDK's own link.** The SDK's `sdk/linux` makefile, run with
-the same kernel and compiler (`bash` as the shell, `current.configs`
-generated from that defconfig), builds the same 20 modules. Every init
-object is the same code as ours (`objdump -d -r` identical); `sys_init.o`
-differs only in its `__FILE__` string, the path.
+With the toolchain alone, into `userspace/out/`:
 
-**Against the SDK's prebuilt modules** (the image's
-`miservice/modules/5.10/mi_*.ko`), all 20:
+```sh
+make -C userspace CHIPARCH=iford CROSS_COMPILE=arm-openipc-linux-musleabihf-
+```
 
-- exported symbols: identical (113 in all: common 45, fb 27, sensor 17,
-  sys 12, disp 5, rgn 2, aio, ipu, isp, venc, vif 1);
-- undefined symbols: identical;
-- `.modinfo`: identical (`vermagic=5.10.117 SMP preempt mod_unload ARMv7
-  thumb2 p2v8`, license, author, parameters) except `depends`. Ours lists
-  every module whose symbols are used, e.g. `mi_ai` `mi_common,mi_aio,mi_sys`
-  where the SDK's has `mi_common`, `mi_dummy` `mi_common,mi_sys` where the
-  SDK's has none. The SDK links each module in its own Kbuild run and sees
-  other modules only through `KBUILD_EXTRA_SYMBOLS` of its `DEP_MODULE`,
-  which do not exist yet when the modules build in alphabetical order.
-  `depends` matters to `modprobe` only;
-- sections: the same names; `.gnu.linkonce.this_module` (`struct module`)
-  0x1C0 bytes in both. Sizes differ only in the init code (gcc 10.3 for
-  9.1, e.g. `mi_sys` `.text` +16 bytes), the `__FILE__` strings and
-  `.comment`; after `strip --strip-debug` the files are a little
-  smaller than SigmaStar's, by 40 to 184 bytes.
+They build with musl and glibc (GCC 13.3). `libKWS_LINUX.a` is a static library, as in
+the SDK. Its WeNet part calls `std::locale("")`, which ends the program when `LANG`
+names a locale that the C library does not have; start it without `LANG` on musl.
 
-**In QEMU** (qemu-bench `ssc029`, its unmodified build), the SDK's NOR image
-of that product (`qemu-boot/sstar-iford-image.py`), booted twice: as
-shipped, and with the 20 `mi_*.ko` in `miservice` replaced by these
-(squashfs repacked, xz, 128 KiB blocks). Each time: `demo.sh` loads all
-modules at boot, `sstar_emac.ko` with a static address, then the SDK's
-amigos `preview` (ipc-rtos uClibc build, from an SD card) with its stock
-`pad0-venc-file.json` (sensor → VIF → ISP → SCL → VENC → RTSP), and
-`ffmpeg -rtsp_transport tcp` on `rtsp://10.0.2.15/video0` for 40 s of wall
-clock.
+## Loading
 
-| | SDK modules | these modules |
-|---|---|---|
-| `lsmod`: `mi_*` live | 20 | 20 |
-| `module [<x>] init` lines in dmesg | all 20 modules | the same |
-| dmesg, distinct lines | | the same set, except addresses, timings, VENC register dumps, and one `alloc_contig_range: PFNs busy` in the SDK run |
-| oops, BUG | none | none |
-| RTSP stream | H.264 3840×2160, 120 frames | H.264 3840×2160, 143 frames |
-| decoded frames (`framemd5`) | all `8dc5314b…` | all `8dc5314b…` |
+As the SDK's `demo.sh` does, with the same file names and `insmod` lines.
 
-The frame counts follow the host's load, not the modules. Both runs log
-the same `_MI_SYS_Mma_MapVpaToPa ... PA Slice count ... less than require
-count` / `Get Buffer Faild` (4K buffers in this image's 64 MiB MMA heap)
-and the same amigos `FILE` errors (its output path is not writable); these
-are the SDK's, with either set of modules.
+## How it was checked
 
-**Not verified:** hardware; unloading (`rmmod`); the parts the machine
-does not model (IPU, audio, display, AE in this setup); the
-`CONFIG_STACKPROTECTOR_PER_TASK` (glibc 11.1.0) variant; other Iford
-products (`ipc-rtos` dual-OS, `usbcam`), whose module set and options
-differ.
+- **Against the binaries.** The functions of SigmaStar's modules were compared with ours
+  in an instruction emulator and by static comparison of the machine code. Paths that
+  neither could reach were compared by reading.
+- **The libraries** ran next to SigmaStar's in qemu-arm, with stand-ins for the kernel
+  and the network unit, and gave the same results except where a bug is fixed.
+- **The modules in QEMU** (qemu-bench `ssc029`, the SDK's NOR image of the `ipc`
+  product): all 20 load, and the SDK's `preview` (sensor, VIF, ISP, scaler, encoder,
+  RTSP) sends a
+  3840×2160 stream. In a run next to SigmaStar's modules all decoded frames were the same
+  (1447 with SigmaStar's, 2128 and 2171 with ours; the upper 65 % of the picture was
+  compared), as were the kernel log, apart from version texts, and the number of errors:
+  none. The stream has a few colour variants that are fixed at start-up, with
+  SigmaStar's modules too
+
+The libraries follow SigmaStar's uClibc 9.1.0 set, those that exist only for glibc the
+glibc 11.1.0 set. The glibc builds of `libAED`, `libBF_*MIC`, `libSSL_*MIC`, `libMIX`
+and `libVG` have the same exports but were not compared.
+
+## Not verified
+
+- **anything on a camera**
+- unloading the modules, suspend and resume
+- what the machine in QEMU does not model: the network unit, sound, display, the image
+  engine, lens correction
+- the `libsstaralgo_*` and `libKWS` libraries with real networks
+
+## Third-party code
+
+| Where | What | Licence |
+|-------|------|---------|
+| `kernel/iford/src/common/cjson.c`, `libmi_ldc/eptz/cjson.c` | cJSON | MIT |
+| `libmi_ldc/eptz/math-sll.*` | math-sll | MIT |
+| `libmi_ldc/eptz/mask.c` | parts of ncnn | BSD-3-Clause |
+| `libmi_ldc/eis_map/eis_map_undistort.c` | parts of OpenCV | BSD-3-Clause |
+| `libsstaralgo_fr` (`fr_track.c`, `fr_lapjv.c`, `fr_warp.c`) | ByteTrack; lapjv; image warp from ncnn or TNN | MIT; BSD-2-Clause; BSD-3-Clause |
+| `libaudio100_common/NE10_*` | Ne10 with Kiss FFT | BSD-3-Clause |
+| `libVC_LINUX` | sonic | Apache-2.0 |
+| `libSE_LINUX/se_nnet.c`, `se_level.c` | LPCNet/Opus; AudioCompress | BSD; LGPL-2.1 |
+| `libgdl` | ezSIFT | Apache-2.0 |
+| `libKWS_LINUX/wenet` | WeNet, Kaldi, OpenFst | Apache-2.0 |
+
+The files keep their notices.

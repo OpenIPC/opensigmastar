@@ -118,6 +118,8 @@ MI_S32 mve_cpu_sub(struct mve_handle *mve, MI_IVE_SrcImage_t *pstSrc1, MI_IVE_Sr
 
     if (!mve)
         return MVE_ERR_NOT_INIT;
+    if (!pstSrc1 || !pstSrc2 || !pstDst)
+        return MVE_ERR_ILLEGAL_PARAM;
     if ((MI_U32)pstSubCtrl->eMode >= E_MI_IVE_SUB_MODE_MAX || pstSrc1->eType != E_MI_IVE_IMAGE_TYPE_U8C1 ||
         pstDst->eType != (absolute ? E_MI_IVE_IMAGE_TYPE_U8C1 : E_MI_IVE_IMAGE_TYPE_S8C1) ||
         !cpu_same_size(pstSrc1, pstSrc2) || !cpu_same_size(pstSrc1, pstDst))

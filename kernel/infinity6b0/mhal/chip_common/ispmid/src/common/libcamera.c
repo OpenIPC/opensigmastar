@@ -4462,14 +4462,14 @@ int CameraCapture3AStatistic(unsigned int u32BufType, unsigned int u32VirAddr)
         pAvgs = pChData->tRefStatisticsBuf.pAE0;
         nCopySize = 0x1000;
         if (pAvgs && u32VirAddr)
-            memcpy((void *)u32VirAddr, pAvgs, nCopySize);
+            ret = CamOsCopyToUpperLayer((void *)u32VirAddr, pAvgs, nCopySize) ? -1 : 0;
     }
     else if (u32BufType == 1)
     {
         pAvgs = pChData->tRefStatisticsBuf.pAWB;
         nCopySize = 0x8700;
         if (pAvgs && u32VirAddr)
-            memcpy((void *)u32VirAddr, pAvgs, nCopySize);
+            ret = CamOsCopyToUpperLayer((void *)u32VirAddr, pAvgs, nCopySize) ? -1 : 0;
     }
     else
     {

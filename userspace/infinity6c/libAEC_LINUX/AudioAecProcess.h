@@ -6,7 +6,11 @@ extern "C"
 {
 #endif
 
+#ifdef CHIP_IFORD
+#define AEC_API_VERSION {'1', '4'}
+#else
 #define AEC_API_VERSION {'1', '3'}
+#endif
 
 typedef enum
 {
@@ -70,9 +74,13 @@ ALGO_AEC_RET IaaAec_NLP_Run(AEC_HANDLE handle, short *pss_aduio_near_end);
 ALGO_AEC_RET IaaAec_SetRecursiveRatio(AEC_HANDLE handle, unsigned int recursive_ratio);
 ALGO_AEC_RET IaaAec_GetLibVersion(unsigned short *ver_year, unsigned short *ver_date, unsigned short *ver_time);
 ALGO_AEC_RET IaaAec_GetAPIVersion(unsigned short *major, unsigned short *minor);
+#ifdef CHIP_IFORD
+ALGO_AEC_RET IaaAec_SetHandleId(AEC_HANDLE handle, int id);
+#else
 void         IaaAec_GenKey(char *code_out);
 void         IaaAec_VerifyKey(char *code_in);
 int          IaaAec_GetKeyLen(void);
+#endif
 
 #ifdef __cplusplus
 }

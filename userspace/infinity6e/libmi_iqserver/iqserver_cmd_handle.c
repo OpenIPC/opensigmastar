@@ -23,6 +23,7 @@
 #include "mi_iqserver.h"
 #include "mi_isp.h"
 #include "mi_isp_iq.h"
+#include "mi_isp_api_id.h"
 #include "mi_sensor.h"
 #include "mi_sys.h"
 #include "mi_venc.h"
@@ -206,7 +207,7 @@ static MI_S32 MI_IQSERVER_GetVifBySensorPadID(MI_U32 nSensorPad)
     return nVifDevice;
 }
 
-static void MI_IQSERVER_EnableVpe(MI_U32 u32VpeChn, MI_IQSERVER_PictureType_e type)
+static MI_S32 MI_IQSERVER_EnableVpe(MI_U32 u32VpeChn, MI_IQSERVER_PictureType_e type)
 {
     MI_SYS_Rotate_e pType;
     MI_VPE_PortMode_t stVpeMode;
@@ -215,7 +216,13 @@ static void MI_IQSERVER_EnableVpe(MI_U32 u32VpeChn, MI_IQSERVER_PictureType_e ty
 
     memset(&stVpeMode, 0, sizeof(MI_VPE_PortMode_t));
     memset(&stVifChnPortAttr, 0, sizeof(MI_VIF_ChnPortAttr_t));
-    MI_VPE_GetPortMode(u32VpeChn, 1, &stVpeMode);
+    if (MI_VPE_GetPortMode(u32VpeChn, 1, &stVpeMode) != MI_SUCCESS)
+    {
+        printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 250);
+        printf("no vpe channel %d\n", u32VpeChn);
+        printf("\033[0m");
+        return -1;
+    }
     vifIdleDev = MI_IQSERVER_GetVifBySensorPadID(g_sensorPad);
     vifIdleChn = MI_IQSERVER_GetVifChannelByDeviceID(vifIdleDev);
     printf("[iqsvr info]:%s[%d]: ", __FUNCTION__, 260);
@@ -258,6 +265,7 @@ static void MI_IQSERVER_EnableVpe(MI_U32 u32VpeChn, MI_IQSERVER_PictureType_e ty
     }
     MI_VPE_SetPortCrop(u32VpeChn, 1, &stPortCrop);
     MI_VPE_EnablePort(u32VpeChn, 1);
+    return MI_SUCCESS;
 }
 
 static int MI_IQSERVER_GetSCLOutput(MI_U32 vpeChn, MI_IQSERVER_Buff_t *pGetBuf)
@@ -282,7 +290,11 @@ static int MI_IQSERVER_GetSCLOutput(MI_U32 vpeChn, MI_IQSERVER_Buff_t *pGetBuf)
         printf("\033[0m");
         return ret;
     }
-    MI_IQSERVER_EnableVpe(vpeChn, E_MI_IQSERVER_PICTURE_SCL);
+    ret = MI_IQSERVER_EnableVpe(vpeChn, E_MI_IQSERVER_PICTURE_SCL);
+    if (ret != MI_SUCCESS)
+    {
+        return ret;
+    }
     memset(&stChnPort, 0, sizeof(MI_SYS_ChnPort_t));
     stChnPort.eModId = E_MI_MODULE_ID_VPE;
     stChnPort.u32ChnId = vpeChn;
@@ -366,6 +378,10 @@ static int MI_IQSERVER_GetIspOutput(MI_U32 vpeChn, MI_IQSERVER_Buff_t *pGetBuf)
     else
     {
         virt_addr = MI_IQSERVER_pAllocDmaBuffer("iqsvr_isp_out", buffersize, &u32PhysAddr, &u32MiuAddr, 0);
+        if (virt_addr == NULL)
+        {
+            return ret;
+        }
         tisp_out_image.u32enable = 1;
         tisp_out_image.u32image_width = timage_resolution.u32image_width;
         tisp_out_image.u32image_height = timage_resolution.u32image_height;
@@ -420,7 +436,11 @@ static int MI_IQSERVER_GetJpeg(MI_U32 vpeChn, MI_IQSERVER_Buff_t *pGetBuf)
     {
         return ret;
     }
-    MI_IQSERVER_EnableVpe(vpeChn, E_MI_IQSERVER_PICTURE_JPEG);
+    ret = MI_IQSERVER_EnableVpe(vpeChn, E_MI_IQSERVER_PICTURE_JPEG);
+    if (ret != MI_SUCCESS)
+    {
+        return ret;
+    }
     memset(&stVpePortMode, 0, sizeof(MI_VPE_PortMode_t));
     MI_VPE_GetPortMode(vpeChn, 1, &stVpePortMode);
     memset(&stStream, 0, sizeof(MI_VENC_Stream_t));
@@ -478,6 +498,8 @@ static int MI_IQSERVER_GetJpeg(MI_U32 vpeChn, MI_IQSERVER_Buff_t *pGetBuf)
                 {
                     memset(stPack, 0, 336);
                     stStream.pstPack = &stPack[0];
+                    if (stStat.u32CurPacks > sizeof(stPack) / sizeof(stPack[0]))
+                        stStat.u32CurPacks = sizeof(stPack) / sizeof(stPack[0]);
                     stStream.u32PackCount = stStat.u32CurPacks;
                     ret = MI_VENC_GetStream(vencCaptureChn, &stStream, 40);
                     if (ret == MI_SUCCESS)
@@ -805,6 +827,8 @@ static int MI_IQSERVER_GetSensorRawData(MI_IQSERVER_Buff_t *pGetBuf)
     MI_S32 errCode = 0;
     MI_BOOL hdrMode = 0;
     MI_U32 sensor_16bit_size = 0;
+    MI_U32 u32AllocSize = 0;
+    MI_U32 u32CopySize = 0;
     MI_SYS_ChnPort_t stChnPort;
     MI_SYS_BufInfo_t stBufInfo;
     MI_SYS_BUF_HANDLE hHandle;
@@ -818,7 +842,11 @@ static int MI_IQSERVER_GetSensorRawData(MI_IQSERVER_Buff_t *pGetBuf)
     {
         return ret;
     }
-    MI_SNR_GetPlaneInfo(g_sensorPad, 0, &stSnrPlane0Info);
+    if (MI_SNR_GetPlaneInfo(g_sensorPad, 0, &stSnrPlane0Info) != MI_SUCCESS)
+    {
+        printf("\033[1;31m[iqsvr err]:%s: no sensor on pad %d\n\033[0m", __FUNCTION__, g_sensorPad);
+        return -1;
+    }
     MI_SNR_GetPlaneMode(g_sensorPad, &hdrMode);
     vifIdleDev = MI_IQSERVER_GetVifBySensorPadID(g_sensorPad);
     vifIdleChn = MI_IQSERVER_GetVifChannelByDeviceID(vifIdleDev);
@@ -837,11 +865,13 @@ static int MI_IQSERVER_GetSensorRawData(MI_IQSERVER_Buff_t *pGetBuf)
     {
         sensor_height *= 2;
     }
-    sensor_16bit_size = (stSnrPlane0Info.stCapRect.u16Width * stSnrPlane0Info.stCapRect.u16Height) * 2;
-    mem_type = MI_IQSERVER_GetPictureMemType(sensor_16bit_size);
+    sensor_16bit_size = (sensor_width * sensor_height) * 2;
+    /* ConvertRawImageTo16Bits() writes rows of a multiple of 8 pixels. */
+    u32AllocSize = (((sensor_width + 7) / 8) * 8 * sensor_height) * 2;
+    mem_type = MI_IQSERVER_GetPictureMemType(u32AllocSize);
     if (mem_type == 0)
     {
-        ret = MI_IQSERVER_CheckBuffSize(pGetBuf, sensor_16bit_size);
+        ret = MI_IQSERVER_CheckBuffSize(pGetBuf, u32AllocSize);
         if (ret != 0)
         {
             goto out;
@@ -849,7 +879,7 @@ static int MI_IQSERVER_GetSensorRawData(MI_IQSERVER_Buff_t *pGetBuf)
     }
     else if (mem_type == 1)
     {
-        virt_addr = MI_IQSERVER_pAllocDmaBuffer("iqsvr_sensor_out", sensor_16bit_size, &u32PhysAddr, &u32MiuAddr, 0);
+        virt_addr = MI_IQSERVER_pAllocDmaBuffer("iqsvr_sensor_out", u32AllocSize, &u32PhysAddr, &u32MiuAddr, 0);
         if (virt_addr == NULL)
         {
             goto out;
@@ -864,8 +894,19 @@ static int MI_IQSERVER_GetSensorRawData(MI_IQSERVER_Buff_t *pGetBuf)
             printf("[iqsvr info]:%s[%d]: ", __FUNCTION__, 1073);
             printf("compress mode %d \n", stBufInfo.stFrameData.eCompressMode);
             printf("\033[0m");
+            u32CopySize = stBufInfo.stFrameData.u32BufSize < u32AllocSize ? stBufInfo.stFrameData.u32BufSize : u32AllocSize;
             if (stBufInfo.stFrameData.eCompressMode == E_MI_SYS_COMPRESS_MODE_TO_8BIT)
             {
+                if (FBD_Execute == NULL)
+                {
+                    printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 1073);
+                    puts("compressed picture, but the program has no libfbc_decode");
+                    printf("\033[0m");
+                    MI_SYS_ChnOutputPortPutBuf(hHandle);
+                    pGetBuf->u32ContentSize = 0;
+                    ret = -1;
+                    break;
+                }
                 if (mem_type == 0)
                 {
                     FBD_Execute(stBufInfo.stFrameData.pVirAddr[0], pGetBuf->pAddr, sensor_width, sensor_height);
@@ -877,7 +918,7 @@ static int MI_IQSERVER_GetSensorRawData(MI_IQSERVER_Buff_t *pGetBuf)
             }
             else if (mem_type == 0)
             {
-                memcpy(pGetBuf->pAddr, stBufInfo.stFrameData.pVirAddr[0], stBufInfo.stFrameData.u32BufSize);
+                memcpy(pGetBuf->pAddr, stBufInfo.stFrameData.pVirAddr[0], u32CopySize);
                 if (stSnrPlane0Info.ePixPrecision != E_MI_SYS_DATA_PRECISION_14BPP)
                 {
                     ConvertRawImageTo16Bits(stBufInfo.stFrameData.pVirAddr[0], pGetBuf->pAddr, sensor_width, sensor_height, stSnrPlane0Info.ePixPrecision, 0);
@@ -885,7 +926,7 @@ static int MI_IQSERVER_GetSensorRawData(MI_IQSERVER_Buff_t *pGetBuf)
             }
             else
             {
-                memcpy(virt_addr, stBufInfo.stFrameData.pVirAddr[0], stBufInfo.stFrameData.u32BufSize);
+                memcpy(virt_addr, stBufInfo.stFrameData.pVirAddr[0], u32CopySize);
                 if (stSnrPlane0Info.ePixPrecision != E_MI_SYS_DATA_PRECISION_14BPP)
                 {
                     ConvertRawImageTo16Bits(stBufInfo.stFrameData.pVirAddr[0], virt_addr, sensor_width, sensor_height, stSnrPlane0Info.ePixPrecision, 0);
@@ -899,7 +940,7 @@ static int MI_IQSERVER_GetSensorRawData(MI_IQSERVER_Buff_t *pGetBuf)
                 pGetBuf->u32Size = sensor_16bit_size;
                 iqsvr_buff_array.type = 2;
                 iqsvr_buff_array.buff.pAddr = virt_addr;
-                iqsvr_buff_array.buff.u32Size = sensor_16bit_size;
+                iqsvr_buff_array.buff.u32Size = u32AllocSize;
                 iqsvr_buff_array.buff.u32ContentSize = sensor_16bit_size;
                 iqsvr_buff_array.reserved = u32MiuAddr;
             }
@@ -917,6 +958,10 @@ static int MI_IQSERVER_GetSensorRawData(MI_IQSERVER_Buff_t *pGetBuf)
         printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 1132);
         printf("err:%x\n", errCode);
         printf("\033[0m");
+    }
+    if (mem_type == 1 && iqsvr_buff_array.buff.pAddr != virt_addr)
+    {
+        MI_IQSERVER_FreeDmaBuffer("iqsvr_sensor_out", u32MiuAddr, virt_addr, u32AllocSize);
     }
 out:
     return ret;
@@ -1003,7 +1048,18 @@ static int MI_IQSERVER_GetSensorRawStream(MI_IQSERVER_Buff_t *pGetBuf)
     MI_SNR_PlaneInfo_t stSnrPlane0Info;
     MI_IQSERVER_BuffArray_t *ptail;
 
-    MI_SNR_GetPlaneInfo(g_sensorPad, 0, &stSnrPlane0Info);
+    if (FBD_Execute == NULL)
+    {
+        printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 1229);
+        puts("a raw stream needs libfbc_decode in the program");
+        printf("\033[0m");
+        return ret;
+    }
+    if (MI_SNR_GetPlaneInfo(g_sensorPad, 0, &stSnrPlane0Info) != MI_SUCCESS)
+    {
+        printf("\033[1;31m[iqsvr err]:%s: no sensor on pad %d\n\033[0m", __FUNCTION__, g_sensorPad);
+        return -1;
+    }
     MI_SNR_GetPlaneMode(g_sensorPad, &hdrMode);
     vifIdleDev = MI_IQSERVER_GetVifBySensorPadID(g_sensorPad);
     vifIdleChn = MI_IQSERVER_GetVifChannelByDeviceID(vifIdleDev);
@@ -1355,19 +1411,12 @@ int MI_IQSERVER_DownloadFile(MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdLen, MI_IQSE
     MI_U16 apiId = *(MI_U16 *)(pCmdBuf->pAddr);
     MI_U16 paramNum = *(MI_U16 *)(pCmdBuf->pAddr + 2);
     MI_U32 *paramOffset = (MI_U32 *)(pCmdBuf->pAddr + 4);
-    MI_U8 *paramArray[6] = {0};
-    int i = 0;
     struct timeval start;
     struct timeval end;
     MI_U32 diff;
     double elapsed_time;
 
     gettimeofday(&start, 0);
-    for (i = 0; i < paramNum; i++)
-    {
-        paramArray[i] = &pCmdBuf->pAddr[paramNum * 4 + paramOffset[i] + 4];
-        paramArray[0] = paramArray[0];
-    }
     if (apiId == 2)
     {
         char *pData = NULL;
@@ -1409,19 +1458,27 @@ int MI_IQSERVER_DownloadFile(MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdLen, MI_IQSE
 
 int MI_IQSERVER_UploadFile(char *CmdBuf, int CmdLen, char *GetBuf, int *GetLen, MI_IQSERVER_ResCode_e *ResCode)
 {
-    int ret = -1;
-    MI_U16 apiId = *(MI_U16 *)(CmdBuf);
-    MI_U16 paramNum = *(MI_U16 *)(CmdBuf + 2);
-    MI_U32 *paramOffset = (MI_U32 *)(CmdBuf + 4);
-    char *paramArray[6] = {0};
-    int i = 0;
+    return -1;
+}
 
-    for (i = 0; i < paramNum; i++)
-    {
-        paramArray[i] = &CmdBuf[paramNum * 4 + paramOffset[i] + 4];
-        paramArray[0] = paramArray[0];
-    }
-    return ret;
+/* There are up to 6 parameters; the table of their offsets and at least
+   "size" bytes after it were received. */
+static int _MI_IQSERVER_HasParams(const MI_U8 *pCmd, MI_U32 CmdLen, MI_U32 size)
+{
+    MI_U32 header = 4;
+
+    if (CmdLen < header || *(const MI_U16 *)(pCmd + 2) > 6)
+        return 0;
+    header += *(const MI_U16 *)(pCmd + 2) * 4;
+    return CmdLen >= header && CmdLen - header >= size;
+}
+
+/* The client may ask only for a channel that the program has created. */
+static MI_BOOL _MI_IQSERVER_IsVpeChn(MI_S32 channel)
+{
+    MI_VPE_ChannelAttr_t stAttr = {0};
+
+    return channel >= 0 && channel <= 15 && MI_VPE_GetChannelAttr(channel, &stAttr) == MI_SUCCESS;
 }
 
 int MI_IQSERVER_GetApi(int channel, MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdLen, MI_IQSERVER_Buff_t *pGetBuf, MI_IQSERVER_Buff_t *pISPBuf)
@@ -1451,7 +1508,9 @@ int MI_IQSERVER_GetApi(int channel, MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdLen, 
     MI_U16 paramNum = 1;
     MI_U32 paramOffset[6] = {0};
     gettimeofday(&start, 0);
-    ret = MI_ISP_GET_ALL(channel, apiId, &apiLen, pISPBuf->pAddr);
+    /* This "get" takes a physical address to write pictures to from the buffer, which holds the client's data. */
+    if (apiId != ID_API_CUS_ENABLE_ISP_OUT_IMAGE)
+        ret = MI_ISP_GET_ALL(channel, apiId, &apiLen, pISPBuf->pAddr);
     if (ret == MI_SUCCESS)
     {
         paramNum = paramNum;
@@ -1466,7 +1525,7 @@ int MI_IQSERVER_GetApi(int channel, MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdLen, 
     {
         case 10243:
         {
-            if (CmdLen <= 3)
+            if (!_MI_IQSERVER_HasParams(pCmdBuf->pAddr, CmdLen, 4))
             {
                 printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 1787);
                 printf("param error cmdlen = %d\n", CmdLen);
@@ -1491,6 +1550,14 @@ int MI_IQSERVER_GetApi(int channel, MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdLen, 
         case 11265:
         case 32:
         {
+            if (!_MI_IQSERVER_HasParams(pCmdBuf->pAddr, CmdLen, 5 * 4))
+            {
+                printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 1787);
+                printf("param error cmdlen = %d\n", CmdLen);
+                printf("\033[0m");
+                ret = -1;
+                break;
+            }
             CusSensorI2cParam_t *stParam = (CusSensorI2cParam_t *)pISPBuf->pAddr;
             paramNum = *(MI_U16 *)(pCmdBuf->pAddr + 2);
             paramOffset[0] = *(MI_U32 *)(pCmdBuf->pAddr + 4);
@@ -1552,7 +1619,8 @@ int MI_IQSERVER_GetApi(int channel, MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdLen, 
                     char chipname[32] = {0};
                     buffer[bytes_read] = 0;
                     match = strstr(&buffer[0], "INFINITY");
-                    sscanf(match, "%s %s", chipname, platform);
+                    if (match != NULL)
+                        sscanf(match, "%31s %31s", chipname, platform);
                     printf("%s %s\n", chipname, platform);
                     if (strcmp("INFINITY", &chipname[0]) == 0)
                     {
@@ -1671,7 +1739,7 @@ MI_S32 findSubIndexOf(MI_U8 *source, MI_U8 prefix, MI_U8 match, MI_U32 len)
     MI_U32 j = 1;
     MI_U8 found = 0;
 
-    if (source == NULL)
+    if (source == NULL || len < 10)
     {
         return -1;
     }
@@ -1717,7 +1785,7 @@ void strim_special_character(MI_U8 *str, MI_U8 match, MI_U32 *data_len)
     {
         for (i = 0; i < len; i++)
         {
-            if (str[i] == 126 && match == (str[i + 1]))
+            if (str[i] == 126 && i + 1 < len && match == (str[i + 1]))
             {
                 str[j] = str[i + 1];
                 i++;
@@ -1764,12 +1832,30 @@ int MI_IQSERVER_SetApi(int channel, MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdLen, 
     MI_U16 paramNum = *(MI_U16 *)(pCmdBuf->pAddr + 2);
     MI_U32 *paramOffset = (MI_U32 *)(pCmdBuf->pAddr + 4);
     MI_U8 *paramArray[6] = {0};
+    MI_U32 dataLen;
     int i = 0;
+
+    if (!_MI_IQSERVER_HasParams(pCmdBuf->pAddr, CmdLen, 0))
+    {
+        printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 2175);
+        printf("error param \n");
+        printf("\033[0m");
+        return ret;
+    }
+    dataLen = CmdLen - (paramNum + 1) * 4;
     for (i = 0; i < paramNum; i++)
     {
+        if (paramOffset[i] > dataLen || dataLen > pISPBuf->u32Size)
+        {
+            printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 2175);
+            printf("error param \n");
+            printf("\033[0m");
+            return ret;
+        }
         paramArray[i] = &pCmdBuf->pAddr[paramNum * 4 + paramOffset[i] + 4];
-        memcpy(pISPBuf->pAddr, paramArray[0], pCmdBuf->u32ContentSize - (paramArray[0] - pCmdBuf->pAddr));
     }
+    if (paramNum != 0)
+        memcpy(pISPBuf->pAddr, paramArray[0], dataLen - paramOffset[0]);
     gettimeofday(&start, 0);
     if (paramArray[0] == NULL)
     {
@@ -1826,6 +1912,14 @@ int MI_IQSERVER_SetApi(int channel, MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdLen, 
                 ret = -1;
                 break;
             }
+            if (!_MI_IQSERVER_IsVpeChn(*(MI_S32 *)(&pCmdBuf->pAddr[paramNum * 4 + 4])))
+            {
+                printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 2230);
+                printf("no vpe channel %d\n", *(MI_S32 *)(&pCmdBuf->pAddr[paramNum * 4 + 4]));
+                printf("\033[0m");
+                ret = -1;
+                break;
+            }
             g_vpeChn = *(MI_U32 *)(&pCmdBuf->pAddr[paramNum * 4 + 4]);
             printf("[iqsvr info]:%s[%d]: ", __FUNCTION__, 2236);
             printf("APIID = %04d - Current Channel information = %d\n", 101, g_vpeChn);
@@ -1856,6 +1950,14 @@ int MI_IQSERVER_SetApi(int channel, MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdLen, 
             {
                 printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 2262);
                 printf("APIID:%d error param \n", apiId);
+                printf("\033[0m");
+                ret = -1;
+                break;
+            }
+            if (*(MI_U32 *)(&pCmdBuf->pAddr[paramNum * 4 + 4]) >= E_MI_SNR_PAD_ID_MAX)
+            {
+                printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 2262);
+                printf("no sensor pad %u\n", *(MI_U32 *)(&pCmdBuf->pAddr[paramNum * 4 + 4]));
                 printf("\033[0m");
                 ret = -1;
                 break;
@@ -1947,7 +2049,6 @@ int SendResponseDataArray(int Sock, MI_IQSERVER_BuffArray_t *pBufArray, MI_U32 S
     int ret = 0;
     MI_IQSERVER_BuffArray_t *p = NULL;
     MI_IQSERVER_BuffArray_t *pnext = NULL;
-    MI_SYS_BUF_HANDLE hHandle = 0;
 
     if (Sock <= 0 || pBufArray->buff.pAddr == NULL || SndLen == 0)
     {
@@ -1981,29 +2082,6 @@ int SendResponseDataArray(int Sock, MI_IQSERVER_BuffArray_t *pBufArray, MI_U32 S
         printf("send buff size:%d\n", ret);
         printf("\033[0m");
     }
-    while (p != NULL)
-    {
-        pnext = p->back;
-        hHandle = p->reserved;
-        if (hHandle != 0 && pBufArray->type == 0)
-        {
-            MI_SYS_ChnOutputPortPutBuf(hHandle);
-        }
-        else if (hHandle != 0 && pBufArray->type == 2)
-        {
-            MI_IQSERVER_FreeDmaBuffer("iqsvr_sensor_out", p->reserved, p->buff.pAddr, p->buff.u32ContentSize);
-        }
-        if (p != pBufArray)
-        {
-            free(p);
-        }
-        p = pnext;
-    }
-    if (pBufArray->type == 1)
-    {
-        MI_IQSERVER_FreeDmaBuffer("iqsvr_isp_out", pBufArray->reserved, pBufArray->buff.pAddr, pBufArray->buff.u32ContentSize);
-    }
-    memset(pBufArray, 0, sizeof(MI_IQSERVER_BuffArray_t));
     if (SndLen != length)
     {
         printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 2439);
@@ -2012,4 +2090,38 @@ int SendResponseDataArray(int Sock, MI_IQSERVER_BuffArray_t *pBufArray, MI_U32 S
         return -1;
     }
     return 0;
+}
+
+/* Give back the pictures that a command left in iqsvr_buff_array, sent or not, and restore the heap buffer. */
+void ReleaseResponseDataArray(MI_IQSERVER_Buff_t *pGetBuf)
+{
+    MI_IQSERVER_BuffArray_t *pBufArray = &iqsvr_buff_array;
+    MI_IQSERVER_BuffArray_t *p = NULL;
+    MI_IQSERVER_BuffArray_t *pnext = NULL;
+
+    if (pGetBuf->pAddr != (MI_U8 *)pBufArray)
+    {
+        return;
+    }
+    for (p = pBufArray; p != NULL; p = pnext)
+    {
+        pnext = p->next;
+        if (pBufArray->type == 0)
+        {
+            if (p->reserved != 0)
+            {
+                MI_SYS_ChnOutputPortPutBuf(p->reserved);
+            }
+        }
+        else if (p->buff.pAddr != NULL)
+        {
+            MI_IQSERVER_FreeDmaBuffer(pBufArray->type == 1 ? "iqsvr_isp_out" : "iqsvr_sensor_out", p->reserved, p->buff.pAddr, p->buff.u32Size);
+        }
+        if (p != pBufArray)
+        {
+            free(p);
+        }
+    }
+    memset(pBufArray, 0, sizeof(MI_IQSERVER_BuffArray_t));
+    *pGetBuf = iqsvr_buff;
 }

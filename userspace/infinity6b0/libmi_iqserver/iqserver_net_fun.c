@@ -449,7 +449,7 @@ int mst_NoBlock_Send(int Sock, char *SndBuf, int Size)
     }
     while (TotalSize > 0)
     {
-        Sended = send(Sock, SndBuf, TotalSize, 0);
+        Sended = send(Sock, SndBuf, TotalSize, MSG_NOSIGNAL);
         if (Sended == 0)
         {
             return -1;

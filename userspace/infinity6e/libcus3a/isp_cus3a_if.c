@@ -79,10 +79,12 @@ int CUS3A_Init(void)
         pthread_setname_np(thread, "3A_Proc");
     pthread_attr_destroy(&attr);
 
-    param.sched_priority = 95;
-    pthread_setschedparam(thread, SCHED_RR, &param);
-
-    if (r != 0)
+    if (r == 0)
+    {
+        param.sched_priority = 95;
+        pthread_setschedparam(thread, SCHED_RR, &param);
+    }
+    else
     {
         g_RefCount--;
         printf("Failed to create Cus3A thread. err=%d", r);
@@ -420,7 +422,6 @@ int CUS3A_RegInterface(CUS3A_ISP_CH_e eCh, ISP_AE_INTERFACE *pAE, ISP_AWB_INTERF
         CUS3A_SetAlgoAdaptor(eCh, E_ALGO_ADAPTOR_NATIVE, E_ALGO_TYPE_AF);
     }
 
-    pthread_mutex_unlock(&gCus3AMutexLock);
     iret_val = MI_ISP_CUS3A_Enable(eCh, &bEn) ? CUS_3A_ERROR : CUS_3A_SUCCESS;
 
     return iret_val;
@@ -786,7 +787,7 @@ static int Cus3A_ProcAWB(int nCh)
             return 0;
         }
     }
-    tAwbInfo.pAwbStatisShort = (ISP_AWB_SAMPLE *)pAvgShort->nAvg;
+    tAwbInfo.pAwbStatisShort = pAvgShort ? (ISP_AWB_SAMPLE *)pAvgShort->nAvg : NULL;
 
     memset(&tAwbResult, 0, sizeof(ISP_AWB_RESULT));
     tAwbResult.Size = sizeof(ISP_AWB_RESULT);
@@ -953,7 +954,8 @@ int Cus3A_ProcAeCtrl(u32 nCh, ISP_AE_CTRL_CMD cmd, void *param)
     pthread_mutex_lock(&gCus3AMutexLock);
     if (gCus3AChInfo[nCh].bAlgoInited[E_ALGO_TYPE_AE] && CUS3A_AE(nCh).ctrl)
     {
-        CUS3A_AE(nCh).ctrl(CUS3A_AE(nCh).pdata, cmd, param);
+        if (CUS3A_AE(nCh).ctrl(CUS3A_AE(nCh).pdata, cmd, param) < 0)
+            ret = -1;
     }
     else
     {
@@ -971,7 +973,8 @@ int Cus3A_ProcAwbCtrl(u32 nCh, ISP_AWB_CTRL_CMD cmd, void *param)
     pthread_mutex_lock(&gCus3AMutexLock);
     if (gCus3AChInfo[nCh].bAlgoInited[E_ALGO_TYPE_AWB] && CUS3A_AWB(nCh).ctrl)
     {
-        CUS3A_AWB(nCh).ctrl(CUS3A_AWB(nCh).pdata, cmd, param);
+        if (CUS3A_AWB(nCh).ctrl(CUS3A_AWB(nCh).pdata, cmd, param) < 0)
+            ret = -1;
     }
     else
     {

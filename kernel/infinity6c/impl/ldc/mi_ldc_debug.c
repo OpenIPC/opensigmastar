@@ -39,7 +39,10 @@ static MI_S32 _MI_LDC_DEBUG_ProcOnDumpDevAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U
     MHAL_LDC_PARAM_INIT_T  stLdcParam = {0};
 
     LDC_IMPL_BUGON(193, handle.OnPrintOut == NULL);
-    LDC_IMPL_BUGON(194, MI_LDC_COMMON_GetLdcDevInfo(u32DevId, NULL, &pstDevInfo) != MI_SUCCESS);
+    if (MI_LDC_COMMON_GetLdcDevInfo(u32DevId, NULL, &pstDevInfo) != MI_SUCCESS)
+    {
+        return MI_ERR_LDC_FAIL;
+    }
 
     CamOsTsemDown(&pstDevInfo->stDevLock);
 
@@ -274,7 +277,10 @@ static MI_S32 _MI_LDC_DEBUG_ProcOnDumpInputPortAttr(MI_SYS_DEBUG_HANDLE_t handle
     MI_S32                 s32Ret     = MI_SUCCESS;
     MI_LDC_IMPL_DevInfo_t *pstDevInfo = NULL;
 
-    LDC_IMPL_BUGON(470, MI_LDC_COMMON_GetLdcDevInfo(u32DevId, NULL, &pstDevInfo) != MI_SUCCESS);
+    if (MI_LDC_COMMON_GetLdcDevInfo(u32DevId, NULL, &pstDevInfo) != MI_SUCCESS)
+    {
+        return MI_ERR_LDC_FAIL;
+    }
     LDC_IMPL_BUGON(471, pUsrData == NULL);
     LDC_IMPL_BUGON(472, handle.OnPrintOut == NULL);
 
@@ -352,7 +358,10 @@ static MI_S32 _MI_LDC_DEBUG_ProcDumpViewTableBin(MI_SYS_DEBUG_HANDLE_t handle, M
     MI_LDC_IMPL_DevInfo_t *pstDevInfo = NULL;
     MI_BOOL                bDumpBlk   = FALSE;
 
-    LDC_IMPL_BUGON(571, MI_LDC_COMMON_GetLdcDevInfo(u32DevId, NULL, &pstDevInfo) != MI_SUCCESS);
+    if (MI_LDC_COMMON_GetLdcDevInfo(u32DevId, NULL, &pstDevInfo) != MI_SUCCESS)
+    {
+        return MI_ERR_LDC_FAIL;
+    }
     LDC_IMPL_BUGON(572, pUsrData == NULL);
 
     if (argc != 4)

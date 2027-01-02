@@ -1370,6 +1370,9 @@ static inline MI_S32 _MI_VIF_DestroyDevice(MI_U8 u8DevId)
         return MI_SUCCESS;
     }
 
+    /* the timer and the interrupts use the handle */
+    pstDevRes->bInit = FALSE;
+    CamOsTimerDeleteSync(&pstDevRes->vif_fake_isr);
     s32Ret = mi_sys_UnRegisterDev(pstDevRes->hMiDev);
     if (s32Ret != MI_SUCCESS)
         DBG_ERR(1582, "mi_sys_UnRegisterDev :d%d %X\n", u8DevId, s32Ret);
@@ -1379,7 +1382,6 @@ static inline MI_S32 _MI_VIF_DestroyDevice(MI_U8 u8DevId)
         CamOsRwsemDeinit(&pstChnRes->stChnnMutex);
     }
     pstDevRes->hMiDev = NULL;
-    pstDevRes->bInit = FALSE;
 
     return s32Ret;
 }
@@ -1929,6 +1931,11 @@ MI_S32 MI_VIF_IMPL_SetDev2SnrPadMux(MI_VIF_Dev2SnrPadMuxCfg_t *pstVifDevMap, MI_
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VIF_Dev2SnrPadMuxCfg_t *pstMiVifDevMap = NULL;
 
+    if (u8Length > MI_VIF_MAX_DEV_NUM)
+    {
+        DBG_ERR(2224, "%d entries, %d devices\n", u8Length, MI_VIF_MAX_DEV_NUM);
+        return MI_ERR_VIF_INVALID_PARA;
+    }
     pstMiVifDevMap = CamOsMemAlloc(sizeof(MI_VIF_Dev2SnrPadMuxCfg_t) * u8Length);
     if (pstMiVifDevMap == NULL)
     {
@@ -1937,7 +1944,11 @@ MI_S32 MI_VIF_IMPL_SetDev2SnrPadMux(MI_VIF_Dev2SnrPadMuxCfg_t *pstVifDevMap, MI_
     }
     s32Ret = CamOsCopyFromUpperLayer(pstMiVifDevMap, pstVifDevMap, sizeof(MI_VIF_Dev2SnrPadMuxCfg_t) * u8Length);
     if (s32Ret != 0)
+    {
         DBG_ERR(2234, "copy from user Fail ret %d\n", s32Ret);
+        CamOsMemRelease(pstMiVifDevMap);
+        return MI_ERR_VIF_INVALID_NULL_PTR;
+    }
 
     for (u8VifDevId = 0; u8VifDevId < u8Length; u8VifDevId++)
     {

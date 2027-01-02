@@ -24,8 +24,9 @@ OpenIPC firmware ships in `sigmastar-osdrv-infinity6b0`. They are drop-ins with 
 same names, exports, parameters and ioctls.
 
 The kernel modules and the `libmi_*`, `libcus3a`, `libispalgo` and `libcam_*`
-libraries behave as SigmaStar's do, **including their bugs**, except for a few
-crashes fixed in the libraries. The bugs are listed, and all still open for the modules:
+libraries behave as SigmaStar's do, **including most of their bugs**. Fixed are
+crashes and hangs that a program, a second program or a client of the tuning server
+could cause. Both the fixed and the open bugs are listed:
 [infinity6b0-vendor-bugs.md](infinity6b0-vendor-bugs.md),
 [infinity6b0-library-bugs.md](infinity6b0-library-bugs.md). The detection and sound
 libraries are new source, with most of those bugs fixed.
@@ -65,6 +66,8 @@ for m in mi_rgn mi_ai mi_ao mi_sensor mi_shadow mi_divp mi_vif mi_vpe; do
 	insmod $m.ko
 done
 insmod mi_venc.ko fw_path=/etc/firmware/chagall.bin
+echo isproot /etc/firmware > /dev/ispmid
+mknod /dev/mi_poll c $(awk '$2 == "mi_poll" { print $1 }' /proc/devices) 0
 ```
 
 and then the sensor driver. To change from SigmaStar's modules to these, start the
@@ -80,6 +83,10 @@ camera without modules first.
   same data as SigmaStar's modules; the sensor through VIF and VPE to three streams,
   sound in and out, and Majestic at 30 frames per second for 30 seconds
   without a decoder error.
+- **The libraries on the same camera**, together with our modules: encoding, picture
+  conversion and memory give the same data as SigmaStar's; the sensor with three
+  streams, sound in and out work; the detection and sound libraries give the same
+  results as in QEMU.
 - **In QEMU** (SSC337): the same tests with our modules and our libraries together.
 - **The detection and sound libraries in QEMU**, next to those of the SDK, with a
   program doing the work of the image engine, which QEMU does not have. Motion,
@@ -89,7 +96,9 @@ camera without modules first.
 
 ## Not verified
 
-- the libraries on a camera
+- on a camera: `libmi_iqserver` and the libraries that these tests do not use
+  (`libmi_disp`, `libmi_ipu`, `libmi_ldc`, `libmi_panel`, `libmi_shadow`, `libmi_vdf` and
+  others)
 - SSC333DE, SSC335DE and SSC337DE cameras, and other sensors
 - JPEG straight from the scaler through internal memory, lens correction, and
   regions on a camera

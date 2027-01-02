@@ -5,6 +5,7 @@
 #include "mi_common_datatype.h"
 
 int hal_ccif_cpu_init(dev_ccif *dev);
+void hal_ccif_cpu_exit(void);
 
 void hal_ccif_to_riscv_package(dev_ccif *dev, ccif_package_t *p_pkg);
 

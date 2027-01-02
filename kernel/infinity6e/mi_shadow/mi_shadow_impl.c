@@ -1270,7 +1270,7 @@ inline MI_S32 _MI_SHADOW_OnDumpDevAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32D
     DBG_INFO(1564, "pstDevInfo:%p\n", pstDevInfo);
     _MI_SHADOW_IMPL_SetWakeUpDevCallback(pstDevInfo, MI_SHADOW_CALLBACK_EVENT_ONDumpDEVATTR, NULL, NULL, 0, NULL);
     MI_SYS_BUG_ON(1568, !pstDevInfo->pDumpBuf);
-    handle.OnPrintOut(handle, (char *)pstDevInfo->pDumpBuf);
+    handle.OnPrintOut(handle, "%s", (char *)pstDevInfo->pDumpBuf);
 
     return MI_SUCCESS;
 }

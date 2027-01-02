@@ -127,6 +127,7 @@ static dev_t dev;
 
 ISP_DRV_HANDLE gIspDrvHandle = NULL;
 static int g_IspIsrNum = 0;
+static bool g_bIspIsrRequested = false;
 static struct of_device_id isp_dt_ids[] = {
     {.compatible = "isp"},
     {}
@@ -204,12 +205,14 @@ static ssize_t isp_fread(struct file *fp, char *buf, size_t size, loff_t *ppos)
 
 static ssize_t isp_fwrite(struct file *fp, const char *buf, size_t size, loff_t *ppos)
 {
-    char cmd[32];
+    char cmd[32] = "";
     int param[4];
     char *k_buf;
 
     memset(param, 0, sizeof(param));
-    k_buf = vmalloc(size);
+    k_buf = vzalloc(size + 1);
+    if (!k_buf)
+        return -ENOMEM;
     if (copy_from_user(k_buf, buf, size))
     {
         if (IspLogGetEn() & 0x2)
@@ -218,7 +221,8 @@ static ssize_t isp_fwrite(struct file *fp, const char *buf, size_t size, loff_t 
         return 0;
     }
 
-    sscanf(k_buf, "%s %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3]);
+    cmd[0] = 0;
+    sscanf(k_buf, "%31s %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3]);
     if (IspLogGetEn() & 0x1)
         CamOsPrintf("[%s] CMD:%s PARAM:%d,%d,%d %d\n", __FUNCTION__, cmd, param[0], param[1], param[2], param[3]);
     vfree(k_buf);
@@ -229,7 +233,7 @@ static ssize_t isp_fwrite(struct file *fp, const char *buf, size_t size, loff_t 
         return size;
     }
 
-    if (strcmp(cmd, "isp_isr") == 0)
+    if (strcmp(cmd, "isp_isr") == 0 && !g_bIspIsrRequested)
     {
         if (IspLogGetEn() & 0x1)
             CamOsPrintf("== [ISP] Register ISR ==\n");
@@ -237,6 +241,10 @@ static ssize_t isp_fwrite(struct file *fp, const char *buf, size_t size, loff_t 
         {
             if (IspLogGetEn() & 0x2)
                 CamOsPrintf("[ISP] isp interrupt failed\n");
+        }
+        else
+        {
+            g_bIspIsrRequested = true;
         }
     }
 
@@ -686,6 +694,11 @@ static int isp_remove(struct platform_device *pdev)
     void *p0_00;
 
     p0_00 = (pdev->dev).platform_data;
+    if (g_bIspIsrRequested)
+    {
+        free_irq(g_IspIsrNum, NULL);
+        g_bIspIsrRequested = false;
+    }
     if (gIspDrvHandle != (ISP_DRV_HANDLE)0x0)
     {
         DrvIsp_Close(gIspDrvHandle);

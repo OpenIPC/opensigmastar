@@ -14,6 +14,8 @@
     stIspApiHeader.s32Ret = 0;                                        \
     return func(&stIspApiHeader, pData)
 
+#undef MI_SETAPI
+#undef MI_GETAPI
 #define MI_SETAPI(DevId, Channel, ApiFuncId, type, pData) \
     MI_ISP_API_CALL(MI_ISP_GENERAL_SetIspApiData, DevId, Channel, ApiFuncId, type, pData)
 #define MI_GETAPI(DevId, Channel, ApiFuncId, type, pData) \

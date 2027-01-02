@@ -100,6 +100,10 @@ static inline MI_LDC_IMPL_DevInfo_t *_MI_LDC_IMPL_GetLdcDevInfo(MI_U32 u32DevId,
     else if (UserData)
         return (MI_LDC_IMPL_DevInfo_t *)UserData;
 
+    /* mi_vpe asks before the module was used for the first time */
+    if (!pstModRes->listDevHead.pNext)
+        return NULL;
+
     CAM_OS_LIST_FOR_EACH_ENTRY_SAFE(p, n, &pstModRes->listDevHead, node)
     {
         if (p->u32DevId == u32DevId && p->u32MagicNumber == __MI_LDC_DEV_MAGIC__ && p->bCreated == TRUE)
@@ -140,7 +144,10 @@ MI_S32 mi_ldc_Memcpy(void *pdst, void *psrc, MI_U32 u32Length)
         return s32Ret;
 
     if (!MI_LDC_IS_KERNEL_ADDR(psrc))
-        CamOsCopyFromUpperLayer(pdst, psrc, u32Length);
+    {
+        if (CamOsCopyFromUpperLayer(pdst, psrc, u32Length))
+            return s32Ret;
+    }
     else
         memcpy(pdst, psrc, u32Length);
 
@@ -391,6 +398,12 @@ static MI_S32 MI_LDC_UpdateViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_Con
 
     MI_SYS_BUG_ON(751, pstChnInfo==NULL);
 
+    if (u32CfgNum > MI_LDC_MAX_VIEW_NUM)
+    {
+        DBG_ERR(752, "%u views, at most %d are possible\n", u32CfgNum, MI_LDC_MAX_VIEW_NUM);
+        return MI_ERR_LDC_ILLEGAL_PARAM;
+    }
+
     LDC_CHN_VLOCK(753, pstChnInfo);
 
     for (u32Index = 0; u32Index < MI_LDC_VIEW_RES_NUM; u32Index++)
@@ -454,6 +467,13 @@ static MI_S32 MI_LDC_UpdateViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_Con
         if (pstChnInfo->stViewConfig.pstEptzPara)
             memcpy(&pstViewRes->stEptzPara, pstChnInfo->stViewConfig.pstEptzPara, sizeof(mi_eptz_para));
 
+        if (u32ConfigSize < sizeof(MI_LDC_BIN_Header_t))
+        {
+            DBG_ERR(820, "the configuration has only %u bytes\n", u32ConfigSize);
+            s32Ret = MI_ERR_LDC_ILLEGAL_PARAM;
+            goto failed;
+        }
+
         if (!MI_LDC_IS_KERNEL_ADDR(pstCfg[u32Index].pCfgAddr))
         {
             if (!access_ok(VERIFY_READ, pstCfg[u32Index].pCfgAddr, u32ConfigSize))
@@ -504,7 +524,12 @@ static MI_S32 MI_LDC_UpdateViewRes(MI_LDC_IMPL_ChnInfo_t *pstChnInfo, MI_LDC_Con
                     pVirViewBinAddr->stHeader.stSclOutImage.u16Width, pVirViewBinAddr->stHeader.stSclOutImage.u16Height, u32ConfigSize);
         }
 
-        MI_SYS_BUG_ON(877, u8ViewId >= MI_LDC_MAX_VIEW_NUM);
+        if (u8ViewId >= MI_LDC_MAX_VIEW_NUM)
+        {
+            DBG_ERR(877, "view %d does not exist\n", u8ViewId);
+            s32Ret = MI_ERR_LDC_ILLEGAL_PARAM;
+            goto failed;
+        }
 
         _MI_LDC_IMPL_UpdateViewInfo(pstChnInfo, &pstViewRes->stLdcViewInfo[u8ViewId], pVirViewBinAddr, phyViewBinAddr, u32ConfigSize);
     }
@@ -2215,7 +2240,7 @@ MI_S32 _MI_LDC_OnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChnPort_
 
     MI_SYS_BUG_ON(3024, pstDevInfo->u32MagicNumber != __MI_LDC_DEV_MAGIC__);
 
-    if (pstChnCurInputPort->u32ChnId > MI_LDC_MAX_CHN_NUM)
+    if (pstChnCurInputPort->u32ChnId >= MI_LDC_MAX_CHN_NUM)
     {
         DBG_ERR(3026, "Chn %d, overrange >= %d\n", pstChnCurInputPort->u32ChnId, MI_LDC_MAX_INPUTPORT_NUM);
         return MI_ERR_LDC_INVALID_CHNID;
@@ -2233,7 +2258,7 @@ MI_S32 _MI_LDC_OnUnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChnPor
 
     MI_SYS_BUG_ON(3043, pstDevInfo->u32MagicNumber != __MI_LDC_DEV_MAGIC__);
 
-    if (pstChnCurInputPort->u32ChnId > MI_LDC_MAX_CHN_NUM)
+    if (pstChnCurInputPort->u32ChnId >= MI_LDC_MAX_CHN_NUM)
     {
         DBG_ERR(3045, "Chn %d, overrange >= %d\n", pstChnCurInputPort->u32ChnId, MI_LDC_MAX_INPUTPORT_NUM);
         return MI_ERR_LDC_INVALID_CHNID;
@@ -2250,7 +2275,7 @@ MI_S32 _MI_LDC_OnBindOutputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChnPort
 
     MI_SYS_BUG_ON(3063, pstDevInfo->u32MagicNumber != __MI_LDC_DEV_MAGIC__);
 
-    if (pstChnCurOutputPort->u32ChnId > MI_LDC_MAX_CHN_NUM)
+    if (pstChnCurOutputPort->u32ChnId >= MI_LDC_MAX_CHN_NUM)
     {
         DBG_ERR(3065, "Chn %d, overrange >= %d\n", pstChnCurOutputPort->u32ChnId, MI_LDC_MAX_OUTPUTPORT_NUM);
         return MI_ERR_LDC_INVALID_CHNID;
@@ -2271,7 +2296,7 @@ MI_S32 _MI_LDC_OnUnBindOutputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChnPo
 
     MI_SYS_BUG_ON(3084, pstDevInfo->u32MagicNumber != __MI_LDC_DEV_MAGIC__);
 
-    if (pstChnCurOutputPort->u32ChnId > MI_LDC_MAX_CHN_NUM)
+    if (pstChnCurOutputPort->u32ChnId >= MI_LDC_MAX_CHN_NUM)
     {
         DBG_ERR(3086, "Chn %d, overrange >= %d\n", pstChnCurOutputPort->u32ChnId, MI_LDC_MAX_OUTPUTPORT_NUM);
         return MI_ERR_LDC_INVALID_CHNID;
@@ -2638,7 +2663,7 @@ MI_S32 MI_LDC_IMPL_SetChnParam(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_ChnPar
     LDC_CHN_WUNLOCK(3508, pstChnInfo);
     LDC_EXIT(3509, "chn%d", chnId);
 
-    return MI_SUCCESS;
+    return s32Ret;
 
 __exit_func:
     if (pstParam)
@@ -3858,7 +3883,7 @@ static MI_S32 MI_LDC_IMPL_CreateChannel_WRAP(MI_LDC_DEV devId, MI_LDC_CHN chnId,
     MI_LDC_IMPL_ChnInfo_t *pstChnInfo = NULL;
 
     LDC_ENTER(4975, "chn%d", chnId);
-    if (chnId > MI_LDC_MAX_CHN_NUM)
+    if (chnId >= MI_LDC_MAX_CHN_NUM)
     {
         DBG_ERR(4976, "Chn %d, overrange >= %d\n", chnId, MI_LDC_MAX_DEVICE_NUM);
         return MI_ERR_LDC_INVALID_CHNID;

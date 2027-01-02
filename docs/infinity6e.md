@@ -26,12 +26,13 @@ The modules are rebuilt from SigmaStar's binaries: those OpenIPC firmware ships 
 drop-ins with the same names, exports, parameters and ioctls.
 
 The kernel modules and the `libmi_*`, `libcus3a`, `libispalgo` and `libcam_*`
-libraries behave as SigmaStar's do, **including their bugs**, except for a few
-crashes fixed in the libraries. The bugs are listed, and all still open for the modules:
+libraries behave as SigmaStar's do, **including most of their bugs**. These are listed,
+with those that are fixed in our modules marked:
 [infinity6e-mhal-vendor-bugs.md](infinity6e-mhal-vendor-bugs.md),
 [infinity6e-vendor-bugs.md](infinity6e-vendor-bugs.md),
 [infinity6e-library-bugs.md](infinity6e-library-bugs.md). The detection and sound
-libraries are new source, with most of those bugs fixed.
+libraries are new source, with most of those bugs fixed. In the other libraries
+the ones that crash, hang or lose data are fixed as well.
 
 All libraries have the exports of SigmaStar's, with one exception: `libMD_LINUX` and
 `libOD_LINUX` leave out internal functions that SigmaStar exports under scrambled names
@@ -68,6 +69,8 @@ for m in mi_rgn mi_ldc mi_ai mi_ao mi_mipitx mi_sensor mi_shadow mi_divp mi_vif 
 	insmod $m.ko
 done
 insmod mi_venc.ko fw_path=/etc/firmware/chagall.bin
+echo isproot /etc/firmware > /dev/ispmid
+mknod /dev/mi_poll c $(awk '$2 == "mi_poll" { print $1 }' /proc/devices) 0
 ```
 
 and then the sensor driver, with `chmap=1`.
@@ -79,8 +82,8 @@ where its firmware, `/etc/firmware/ipu_firmware.bin`, is installed:
 insmod mi_ipu.ko
 ```
 
-Do not unload `mhal`, `mi_sys` or `mi_ipu`: like SigmaStar's, they leave a thread,
-device nodes or an interrupt behind, and the kernel crashes later. Do not unload
+Do not unload `mhal` or `mi_ipu`: like SigmaStar's, they leave device nodes or
+sysfs files behind, and the kernel crashes later. Do not unload
 `mi_vpe` once a picture has been taken from the sensor. To change from SigmaStar's
 modules to these, start the camera without modules first.
 

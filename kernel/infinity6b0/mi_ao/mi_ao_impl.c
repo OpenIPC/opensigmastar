@@ -773,6 +773,8 @@ static MI_S32 _MI_AO_DestroyDevice(MI_AUDIO_DEV AoDevId)
 
 MI_S32 MI_AO_IMPL_UpdateQueueStatus(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, _MI_AO_IMPL_QueueInfo_t *pstQueueInfo)
 {
+    MI_AO_CHECK_DEVID(1160, AoDevId);
+    MI_AO_CHECK_CHNID(1161, AoChn);
     memcpy(&_gastAoDevInfo[AoDevId].astChanInfo[AoChn].stUsrQueueInfo, pstQueueInfo, sizeof(_MI_AO_IMPL_QueueInfo_t));
     return MI_SUCCESS;
 }
@@ -784,11 +786,19 @@ static MI_S32 _MI_AO_IMPL_InitData(_MI_AO_DevInfo_t *pstData, MI_AUDIO_DEV AoDev
     return MI_SUCCESS;
 }
 
+/* set up already: a second program must not wipe the state of the first */
+static MI_BOOL _gbAoInit;
+
 MI_S32 _MI_AO_Init(void)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_AUDIO_DEV AoDevId;
     MI_S32 s32ChnIdx;
+
+    if (_gbAoInit)
+    {
+        return MI_SUCCESS;
+    }
 
     for (AoDevId = 0; AoDevId < MI_AO_MAX_DEV_NUM; AoDevId++)
     {
@@ -819,6 +829,7 @@ MI_S32 _MI_AO_Init(void)
         }
     }
     CamOsPrintf("[%s:%d] Init Ao Gain.\n", __FUNCTION__, 1228);
+    _gbAoInit = TRUE;
 
     return s32Ret;
 }
@@ -829,6 +840,7 @@ MI_S32 _MI_AO_DeInit(void)
     MI_AUDIO_DEV AoDevId;
     MI_S32 s32ChanlIdx;
 
+    _gbAoInit = FALSE;
     for (AoDevId = 0; AoDevId < MI_AO_MAX_DEV_NUM; AoDevId++)
     {
         for (s32ChanlIdx = 0; s32ChanlIdx < MI_AO_MAX_CHN_NUM; s32ChanlIdx++)
@@ -1831,15 +1843,16 @@ MI_S32 MI_AO_IMPL_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Fram
     MI_U32 *pu32StartWriteSize   = &pstAoDevInfo->u32StartWriteSize;
     MI_U64 *pu64GetTotalSize     = &pstAoDevInfo->u64GetTotalSize;
     MI_BOOL bXrun;
-    MI_U32 u32ChnCnt = pstAoDevInfo->stDevAttr.u32ChnCnt;
-
-    pvTmpBuff = pstAoDevInfo->pVirTmpBufAddr;
-    MI_AO_TRANS_BITWIDTH_TO_BYTE(2526, pstAoDevInfo->stDevAttr.eBitwidth, u32BitWidthByte);
-    u32AoStartThreshold = pstAoDevInfo->stDevAttr.u32PtNumPerFrm * u32BitWidthByte * u32ChnCnt;
+    MI_U32 u32ChnCnt;
 
     MI_AO_CHECK_DEVID(2531, AoDevId);
     MI_AO_CHECK_CHNID(2532, AoChn);
     MI_AO_CHECK_POINTER(2533, pstData);
+
+    u32ChnCnt = pstAoDevInfo->stDevAttr.u32ChnCnt;
+    pvTmpBuff = pstAoDevInfo->pVirTmpBufAddr;
+    MI_AO_TRANS_BITWIDTH_TO_BYTE(2526, pstAoDevInfo->stDevAttr.eBitwidth, u32BitWidthByte);
+    u32AoStartThreshold = pstAoDevInfo->stDevAttr.u32PtNumPerFrm * u32BitWidthByte * u32ChnCnt;
 
     if (FALSE == _gastAoDevInfo[AoDevId].bDevEnable)
     {
@@ -1859,6 +1872,12 @@ MI_S32 MI_AO_IMPL_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Fram
         return MI_AO_ERR_NULL_PTR;
     }
 
+    if (pstData->u32Len > pstAoDevInfo->u32TmpBufferSize)
+    {
+        DBG_ERR(2555, "Data size[%u], buffer size[%u]\n", pstData->u32Len, pstAoDevInfo->u32TmpBufferSize);
+        return MI_AO_ERR_NOBUF;
+    }
+
     if ((MI_U32)pstData->apVirAddr[0] >= PAGE_OFFSET)
     {
         CamOsMemInvalidate(pstData->apVirAddr[0], pstData->u32Len);
@@ -1866,7 +1885,11 @@ MI_S32 MI_AO_IMPL_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Fram
     }
     else
     {
-        CamOsCopyFromUpperLayer(pvTmpBuff, pstData->apVirAddr[0], pstData->u32Len);
+        if (CamOsCopyFromUpperLayer(pvTmpBuff, pstData->apVirAddr[0], pstData->u32Len))
+        {
+            DBG_ERR(2570, "can not read the data\n");
+            return MI_AO_ERR_ILLEGAL_PARAM;
+        }
     }
 
     MI_AO_CHECK_XRUN(2575, AoutDevId);

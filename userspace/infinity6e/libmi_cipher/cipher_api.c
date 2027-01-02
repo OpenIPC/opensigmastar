@@ -290,14 +290,19 @@ MI_S32 MI_CIPHER_InitDev(MI_CIPHER_InitParam_t *pstInitParam)
         return 31;
     }
     s32Ret = MI_SYSCALL_VOID(MI_CIPHER_INIT);
+    if (s32Ret != MI_SUCCESS)
+    {
+        MI_SYSCALL_CLOSE();
+    }
     return s32Ret;
 }
 
 MI_S32 MI_CIPHER_DeInitDev(void)
 {
     MI_S32 s32Ret = MI_SUCCESS;
+    MI_S32 s32CloseRet;
 
     s32Ret = MI_SYSCALL_VOID(MI_CIPHER_UNINIT);
-    s32Ret = MI_SYSCALL_CLOSE();
-    return s32Ret;
+    s32CloseRet = MI_SYSCALL_CLOSE();
+    return s32Ret != MI_SUCCESS ? s32Ret : s32CloseRet;
 }

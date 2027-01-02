@@ -105,6 +105,16 @@ static MI_S32 _MI_Cipher_HashMmzInit(void)
 
 static void Cipher_HashMmzUnInit(void)
 {
+    MI_U32 i;
+
+    /* handles that were left open point into the buffer */
+    down(&g_Mi_Impl_HashMutexImpl);
+    for (i = 0; i < MI_CIPHER_MAX_CHN; i++)
+    {
+        kfree((void *)g_stCipherHashDataMgr[i].hHandle);
+        memset(&g_stCipherHashDataMgr[i], 0, sizeof(MI_CIPHER_HASH_Mgr_t));
+    }
+    up(&g_Mi_Impl_HashMutexImpl);
     if (s_stMMZBuffer.u32viraddr != NULL)
     {
         mi_sys_VFlushInvCache(s_stMMZBuffer.u32viraddr, s_stMMZBuffer.u32bufsize);
@@ -224,7 +234,7 @@ static MI_S32 _MI_CIPHER_IMPL_DestroyHandle(MI_HANDLE handle)
 {
     MI_CIPHER_AES_Mgr_t *pstAesInfo;
 
-    if (handle < 0)
+    if (handle < 0 || handle >= MI_CIPHER_MAX_CHN)
     {
         DBG_ERR(403, "Invalid params!\n");
         return MI_CIPHER_ERR_ILLEGAL_PARAM;
@@ -261,7 +271,7 @@ static MI_S32 _MI_CIPHER_IMPL_ConfigHandle(MI_HANDLE handle, MI_CIPHER_Config_t 
         DBG_ERR(438, "Module not inited\n");
         return MI_CIPHER_ERR_MOD_NOTINIT;
     }
-    if ((handle < 0) || (pconfig == NULL))
+    if ((handle < 0) || (handle >= MI_CIPHER_MAX_CHN) || (pconfig == NULL))
     {
         DBG_ERR(442, "Invalid params!\n");
         return MI_CIPHER_ERR_ILLEGAL_PARAM;
@@ -321,7 +331,7 @@ static MI_S32 _MI_CIPHER_IMPL_Encrypt(MI_HANDLE handle, void *srcAddr, void *dst
         DBG_ERR(511, "Module not inited\n");
         return MI_CIPHER_ERR_MOD_NOTINIT;
     }
-    if (handle < 0)
+    if (handle < 0 || handle >= MI_CIPHER_MAX_CHN)
     {
         DBG_ERR(515, "Invalid params!\n");
         return MI_CIPHER_ERR_ILLEGAL_PARAM;
@@ -358,6 +368,7 @@ static MI_S32 _MI_CIPHER_IMPL_Encrypt(MI_HANDLE handle, void *srcAddr, void *dst
     if (pstAesInfo->stAesData.out == NULL)
     {
         DBG_ERR(528, "MI_ERR_INVALID_PARAMETER!\n");
+        kfree(pstAesInfo->stAesData.in);
         return MI_CIPHER_ERR_ILLEGAL_PARAM;
     }
     CamOsCopyFromUpperLayer(pstAesInfo->stAesData.in, srcAddr, u32srcByteLen);
@@ -392,7 +403,7 @@ static MI_S32 _MI_CIPHER_IMPL_Decrypt(MI_HANDLE handle, void *srcAddr, void *dst
         DBG_ERR(564, "Module not inited\n");
         return MI_CIPHER_ERR_MOD_NOTINIT;
     }
-    if (handle < 0)
+    if (handle < 0 || handle >= MI_CIPHER_MAX_CHN)
     {
         DBG_ERR(568, "Invalid params!\n");
         return MI_CIPHER_ERR_ILLEGAL_PARAM;
@@ -429,6 +440,7 @@ static MI_S32 _MI_CIPHER_IMPL_Decrypt(MI_HANDLE handle, void *srcAddr, void *dst
     if (pstAesInfo->stAesData.out == NULL)
     {
         DBG_ERR(581, "MI_ERR_INVALID_PARAMETER!\n");
+        kfree(pstAesInfo->stAesData.in);
         return MI_CIPHER_ERR_ILLEGAL_PARAM;
     }
     CamOsCopyFromUpperLayer(pstAesInfo->stAesData.in, srcAddr, u32srcByteLen);
@@ -492,6 +504,8 @@ static MI_S32 _MI_CIPHER_IMPL_HashInit(MI_CIPHER_HASH_ALGO_e eHashAlgoType, MI_H
     if (pstHashInfo->hHandle == 0)
     {
         pHandlesha = (MDRV_SHA_HANDLE *)kzalloc(sizeof(MDRV_SHA_HANDLE), GFP_KERNEL);
+        if (pHandlesha == NULL)
+            return MI_CIPHER_ERR_NOMEM;
         pstHashInfo->hHandle = (MI_U32)pHandlesha;
     }
     pstHashInfo->stMMZBuffer = s_stMMZBuffer;
@@ -523,6 +537,7 @@ static MI_S32 _MI_CIPHER_IMPL_HashInit(MI_CIPHER_HASH_ALGO_e eHashAlgoType, MI_H
             break;
         default:
             kfree((void *)pstHashInfo->hHandle);
+            pstHashInfo->hHandle = 0;
             DBG_ERR(694, "Invalid params!\n");
             return MI_CIPHER_ERR_ILLEGAL_PARAM;
     }
@@ -554,7 +569,7 @@ MI_S32 MI_CIPHER_IMPL_HashUnInit(MI_HANDLE hHashHandle)
 {
     MI_CIPHER_HASH_Mgr_t *pstHashInfo;
 
-    if (hHashHandle < 0)
+    if (hHashHandle < 0 || hHashHandle >= MI_CIPHER_MAX_CHN)
     {
         DBG_ERR(729, "Invalid params!\n");
         return MI_CIPHER_ERR_ILLEGAL_PARAM;
@@ -649,7 +664,7 @@ MI_S32 MI_CIPHER_IMPL_HashUpdate(MI_HANDLE hHashHandle, MI_U8 *pu8InputData, MI_
         DBG_ERR(851, "MI_ERR_INVALID_PARAMETER!\n");
         return MI_CIPHER_ERR_ILLEGAL_PARAM;
     }
-    if ((hHashHandle >= MI_CIPHER_MAX_CHN) || (u32IDataLen == 0))
+    if ((hHashHandle < 0) || (hHashHandle >= MI_CIPHER_MAX_CHN) || (u32IDataLen == 0))
     {
         DBG_ERR(854, "Invalid params!\n");
         return MI_CIPHER_ERR_ILLEGAL_PARAM;
@@ -736,7 +751,7 @@ MI_S32 MI_CIPHER_IMPL_HashFinal(MI_HANDLE hHashHandle, MI_U8 *pu8OutputHash, MI_
         DBG_ERR(943, "MI_ERR_INVALID_PARAMETER!\n");
         return MI_CIPHER_ERR_ILLEGAL_PARAM;
     }
-    if (hHashHandle >= MI_CIPHER_MAX_CHN)
+    if (hHashHandle < 0 || hHashHandle >= MI_CIPHER_MAX_CHN)
     {
         DBG_ERR(946, "Invalid params!\n");
         return MI_CIPHER_ERR_ILLEGAL_PARAM;
@@ -749,6 +764,17 @@ MI_S32 MI_CIPHER_IMPL_HashFinal(MI_HANDLE hHashHandle, MI_U8 *pu8OutputHash, MI_
     s32Ret = _MI_CIPHER_IMPL_HashFinal(hHashHandle, pu8OutputHash, pu32OutputHashLen);
     up(&g_Mi_Impl_HashMutexImpl);
     return s32Ret;
+}
+
+/* sizes of MDRV_RSA_HANDLE; the driver takes moduli of 64, 128 and 256 bytes */
+static MI_S32 CIPHER_RSA_CheckSize(MI_U32 u32ModSize, MI_U32 u32ExpSize, MI_U32 u32InLen)
+{
+    if (u32ModSize < 64 || u32ModSize > 256 || u32ExpSize > 256 || u32InLen > 256)
+    {
+        DBG_ERR(976, "Invalid params!\n");
+        return MI_CIPHER_ERR_ILLEGAL_PARAM;
+    }
+    return MI_SUCCESS;
 }
 
 static MI_S32 CIPHER_RSA_GetAttr(MI_U32 u32SchEme, MI_U16 u16NLen, MI_U32 *pu32HLen, MI_U32 *pu32KeyLen, MI_CIPHER_HASH_ALGO_e *pstenHashType)
@@ -1066,6 +1092,8 @@ static MI_S32 CIPHER_RSA_Padding_Encode_PKCS1_PSS(MI_CIPHER_HASH_ALGO_e enHashTy
         *pu8Output++ = 0;
         u32KeyLen--;
     }
+    if (u32KeyLen < u32HLen + u32SLen + 2)
+        return MI_CIPHER_ERR_ILLEGAL_PARAM;
     pu8MaskedDB = pu8Output;
     pu8Maskedseed = pu8Output + u32KeyLen - u32HLen - 1;
     ret = CIPHER_RSA_GetRandomNumber(u8Salt, u32SLen);
@@ -1347,6 +1375,8 @@ static MI_U32 CIPHER_RSA_Padding_Decode_PKCS1_PSS(MI_CIPHER_HASH_ALGO_e enHashTy
         pu8Input++;
         u32KeyLen--;
     }
+    if (u32KeyLen < u32HLen + u32SLen + 2)
+        return MI_CIPHER_ERR_ILLEGAL_PARAM;
     pu8MaskedDB = pu8Input;
     pu8Maskedseed = pu8Input + u32KeyLen - u32HLen - 1;
     if (pu8Input[u32KeyLen - 1] != 0xBC)
@@ -1438,6 +1468,8 @@ static MI_S32 _MI_CIPHER_IMPL_RsaPublicEncrypt(MI_CIPHER_RSA_PUB_ENC_t *pstRsa, 
 
     memset(M, 0, sizeof(M));
     memset(&stCipherRsaData, 0, sizeof(stCipherRsaData));
+    if (CIPHER_RSA_CheckSize(pstRsa->stPubKey.modSize, pstRsa->stPubKey.expSize, u32InLen) != MI_SUCCESS)
+        return MI_CIPHER_ERR_ILLEGAL_PARAM;
     if (CamOsCopyFromUpperLayer(stCipherRsaData.modulus, pstRsa->stPubKey.pu8ModN, pstRsa->stPubKey.modSize))
     {
         DBG_ERR(1756, "copy data from user fail!\n");
@@ -1567,6 +1599,9 @@ static MI_S32 _MI_CIPHER_IMPL_RsaPublicDecrypt(MI_CIPHER_RSA_PUB_ENC_t *pstRsa, 
     MI_U32 u32KeyLen;
     MI_CIPHER_HASH_ALGO_e enHashType;
 
+    memset(&stCipherRsaData, 0, sizeof(stCipherRsaData));
+    if (CIPHER_RSA_CheckSize(pstRsa->stPubKey.modSize, pstRsa->stPubKey.expSize, u32InLen) != MI_SUCCESS)
+        return MI_CIPHER_ERR_ILLEGAL_PARAM;
     if (CamOsCopyFromUpperLayer(stCipherRsaData.modulus, pstRsa->stPubKey.pu8ModN, pstRsa->stPubKey.modSize))
     {
         DBG_ERR(1877, "copy data from user fail!\n");
@@ -1696,6 +1731,8 @@ static MI_S32 _MI_CIPHER_IMPL_RsaPrivateEncrypt(MI_CIPHER_RSA_PRI_ENC_t *pstRsa,
         DBG_ERR(1994, "inputlen is too large.\n");
         return MI_CIPHER_ERR_ILLEGAL_PARAM;
     }
+    if (CIPHER_RSA_CheckSize(pstRsa->stPriKey.modSize, pstRsa->stPriKey.expSize, u32InLen) != MI_SUCCESS)
+        return MI_CIPHER_ERR_ILLEGAL_PARAM;
     if (CamOsCopyFromUpperLayer(stCipherRsaData.modulus, pstRsa->stPriKey.pu8ModN, pstRsa->stPriKey.modSize))
     {
         DBG_ERR(2000, "copy data from user fail!\n");
@@ -1798,6 +1835,8 @@ static MI_S32 _MI_CIPHER_IMPL_RsaPrivateDecrypt(MI_CIPHER_RSA_PRI_ENC_t *pstRsa,
         DBG_ERR(2093, "RsaPublicEncrypt attr config error\n");
         return ret;
     }
+    if (CIPHER_RSA_CheckSize(pstRsa->stPriKey.modSize, pstRsa->stPriKey.expSize, u32InLen) != MI_SUCCESS)
+        return MI_CIPHER_ERR_ILLEGAL_PARAM;
     if (CamOsCopyFromUpperLayer(stCipherRsaData.modulus, pstRsa->stPriKey.pu8ModN, pstRsa->stPriKey.modSize))
     {
         DBG_ERR(2099, "copy stPriKey.pu8ModN from user fail!\n");
@@ -1908,6 +1947,8 @@ static MI_S32 _MI_CIPHER_IMPL_RsaSign(MI_CIPHER_RSA_SIGN_t *pstRsaSign, MI_U8 *p
     }
     memset(N, 0, sizeof(N));
     memset(&stCipherRsaData, 0, sizeof(stCipherRsaData));
+    if (CIPHER_RSA_CheckSize(pstRsaSign->stPriKey.modSize, pstRsaSign->stPriKey.expSize, 0) != MI_SUCCESS)
+        return MI_CIPHER_ERR_ILLEGAL_PARAM;
     if (CamOsCopyFromUpperLayer(N, pstRsaSign->stPriKey.pu8ModN, pstRsaSign->stPriKey.modSize))
     {
         DBG_ERR(2198, "copy data from user fail!\n");
@@ -1924,7 +1965,7 @@ static MI_S32 _MI_CIPHER_IMPL_RsaSign(MI_CIPHER_RSA_SIGN_t *pstRsaSign, MI_U8 *p
         DBG_ERR(2209, "MI_CIPHER_ERR_FAILED!\n");
         return ret;
     }
-    pHash = (MI_U8 *)kmalloc(u32HashDataLen, GFP_KERNEL);
+    pHash = (MI_U8 *)kzalloc(max_t(MI_U32, u32HashDataLen, 32), GFP_KERNEL);
     if (pHash == NULL)
     {
         DBG_ERR(2212, "MI_ERR_INVALID_PARAMETER!\n");
@@ -1950,6 +1991,7 @@ static MI_S32 _MI_CIPHER_IMPL_RsaSign(MI_CIPHER_RSA_SIGN_t *pstRsaSign, MI_U8 *p
             break;
         default:
             DBG_ERR(2234, "invalid scheme; 0x%x\n", pstRsaSign->eRsaAlgoType);
+            kfree(pHash);
             return MI_CIPHER_ERR_ILLEGAL_PARAM;
     }
     kfree(pHash);
@@ -2065,6 +2107,8 @@ static MI_S32 _MI_CIPHER_IMPL_RsaVerify(MI_CIPHER_RSA_VERIFY_t *pstRsaVerify, MI
     }
     memset(N, 0, sizeof(N));
     memset(&stCipherRsaData, 0, sizeof(stCipherRsaData));
+    if (CIPHER_RSA_CheckSize(pstRsaVerify->stPubKey.modSize, pstRsaVerify->stPubKey.expSize, u32InSignLen) != MI_SUCCESS)
+        return MI_CIPHER_ERR_ILLEGAL_PARAM;
     if (CamOsCopyFromUpperLayer(N, pstRsaVerify->stPubKey.pu8ModN, pstRsaVerify->stPubKey.modSize))
     {
         DBG_ERR(2340, "copy data from user fail!\n");
@@ -2104,7 +2148,7 @@ static MI_S32 _MI_CIPHER_IMPL_RsaVerify(MI_CIPHER_RSA_VERIFY_t *pstRsaVerify, MI
         return MI_CIPHER_ERR_FAILED;
     }
     memcpy(u8EM, stCipherRsaData.out, stCipherRsaData.len);
-    pHash = (MI_U8 *)kmalloc(u32HashDataLen, GFP_KERNEL);
+    pHash = (MI_U8 *)kzalloc(max_t(MI_U32, u32HashDataLen, 32), GFP_KERNEL);
     if (pHash == NULL)
     {
         DBG_ERR(2383, "MI_ERR_INVALID_PARAMETER!\n");

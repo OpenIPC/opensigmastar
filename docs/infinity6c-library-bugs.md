@@ -73,6 +73,8 @@ fix would change what a correct program sees today.
 | iqserver | `GetApi`, custom command | a wrong parameter count or length made the server read past the request |
 | iqserver | `GetJpeg`, `GetISPOutput`, `GetSCLOutput` | left encoder channels and ports open after errors |
 | iqserver | raw pictures | a count of 0 ran until the memory was used up |
+| iqserver | raw, ISP and scaler pictures | if the tool was gone before the answer, the first picture and the list behind it were never returned; after a failed series the first picture stayed and was mixed into the next answer |
+| iqserver | `mst_NoBlock_Send` | a tuning tool that disconnected during an answer ended the program with SIGPIPE |
 | iqserver | `GetApi` | did not check the size of the answer against its 50 KB buffer |
 | cus3a | `CUS3A_Enable...`, `CUS3A_RegInterface...` | a channel number above 7 wrote past a table |
 | cus3a | exposure start, focus, release | unchecked allocation, NULL pointer and index used before its check |
@@ -201,6 +203,11 @@ fix would change what a correct program sees today.
 | venc | `MI_VENC_StopRecvPic` | gave up after 1 second with a busy error; the driver needs 1.3 seconds to drop a frame that stopped arriving, for example when the sensor changes its frame rate |
 | venc | `MI_VENC_ReleaseStream` | released records behind the end of the frame when `u32PackCount` was larger than the number of packets, and then did not give the frame back; the stop returned "busy" and the next recording got no pictures |
 | venc | `MI_VENC_DestroyChn` | destroyed the locks of the channel also when the driver was busy and kept it; trying again failed, and then waited forever |
+| iqserver | custom command | a command shorter than its header with a matching wrong length still reached the custom function of the application |
+| iqserver | `GetApi` | the id that makes the ISP write its picture to an address was answered too, with an address from the client: it could have any physical memory overwritten |
+| iqserver | raw pictures | a frame with several planes but none for the sensor was sent with an old size and address, and its buffer stayed taken |
+| iqserver | connections | the thread of a client could end before it was noted as running, and no other client was accepted after that; it read its descriptor from a variable that the next client overwrites |
+| iqserver | `Close` | the shell that `Open` stopped for the serial port stayed stopped |
 
 ## Kept
 

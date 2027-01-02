@@ -3,16 +3,29 @@
 
 #include "AudioMixProcess.h"
 #include "audio_common.h"
+#ifdef CHIP_IFORD
+#define MIX_BUFFER_SIZE     0x44c8
+#define MIX_VERSION_YEAR    0x2024
+#define MIX_VERSION_DATE    0x0327
+#define MIX_MAX_STEP        20
+#define MIX_FIRST_STEP      1
+#define MIX_DUMP_IN         "Audio_MIX_input_data%d.pcm"
+#else
 #include "audio_json.h"
 
 #define MIX_BUFFER_SIZE     0x451c
+#define MIX_VERSION_YEAR    0x2025
+#define MIX_VERSION_DATE    0x0704
+#define MIX_MAX_STEP        10
+#define MIX_FIRST_STEP      0
+#define MIX_DUMP_IN         "Audio_MIX_input_data_ch%d.pcm"
+#endif
 #define MIX_MAGIC           0x30513057u
 #define MIX_FRAME           128
 #define MIX_WINDOW          (2 * MIX_FRAME)
 #define MIX_BIT_WIDTH       16
 #define MIX_SIDES           2
 #define MIX_MAX_GAIN        80
-#define MIX_MAX_STEP        10
 #define MIX_LOG(name, text) ALGO_ERR("[MIX] [%s] Fail! " text, name)
 
 struct mix_object
@@ -43,6 +56,7 @@ unsigned int IaaMix_GetBufferSize(void)
 
 static ALGO_MIX_RET check_init(const AudioMixInit_t *init, const char *name)
 {
+#ifndef CHIP_IFORD
     switch (init->sampleRate)
     {
         case 8000:
@@ -54,6 +68,7 @@ static ALGO_MIX_RET check_init(const AudioMixInit_t *init, const char *name)
             MIX_LOG(name, "Only support 8/16/32/48 KHz sample rate.");
             return ALGO_MIX_RET_INVALID_SAMPLERATE;
     }
+#endif
     if (init->bitWidth != MIX_BIT_WIDTH)
     {
         MIX_LOG(name, "Only support 16 bitWidth.");
@@ -82,6 +97,10 @@ static ALGO_MIX_RET check_init(const AudioMixInit_t *init, const char *name)
     return ALGO_MIX_RET_SUCCESS;
 }
 
+#ifdef CHIP_IFORD
+static int update_dump(struct mix_object *mix);
+#endif
+
 static MIX_HANDLE start(void *buffer, const AudioMixInit_t *init, const char *name)
 {
     struct mix_object *mix = buffer;
@@ -97,14 +116,21 @@ static MIX_HANDLE start(void *buffer, const AudioMixInit_t *init, const char *na
         return NULL;
     }
     ALGO_MSG("[MIX] IC check pass");
-    ALGO_MSG("[MIX] ver.%04x.%04x.%04x", 0x2025, 0x0704, 0x0000);
+    ALGO_MSG("[MIX] ver.%04x.%04x.%04x", MIX_VERSION_YEAR, MIX_VERSION_DATE, 0x0000);
     memset(mix, 0, MIX_BUFFER_SIZE);
     if (check_init(init, name))
         return NULL;
+#ifdef CHIP_IFORD
+    mix->config.stepSize = MIX_FIRST_STEP;
+#endif
     mix->init     = *init;
-    mix->step     = 1.0f;
+    mix->step     = (float)(1 << MIX_FIRST_STEP);
     mix->limit[0] = 1.0f;
     mix->limit[1] = 1.0f;
+#ifdef CHIP_IFORD
+    if (update_dump(mix))
+        return NULL;
+#endif
     mix->magic    = MIX_MAGIC;
     return mix;
 }
@@ -189,7 +215,12 @@ ALGO_MIX_RET IaaMix_GetConfig(MIX_HANDLE handle, AudioMixConfig_t *mixConfig)
         MIX_LOG("GetConfig", "The Config is invalid!!");
         return ALGO_MIX_RET_INVALID_INPUT_POINTER;
     }
+#ifdef CHIP_IFORD
+    /* rounds down, as SigmaStar's library does: 3 reads back as 2 */
+    mixConfig->stepSize = (int)(log10((double)mix->step) * 3.321928094887362);
+#else
     mixConfig->stepSize = mix->config.stepSize;
+#endif
     mixConfig->mode     = mix->config.mode;
     ALGO_MSG("[MIX] sample_rate:%d bit_width:%d frame_length:%d inputNumber:%d inputType:%d", mix->init.sampleRate,
              mix->init.bitWidth, mix->init.frameLength, mix->init.inputNumber, mix->init.inputType);
@@ -228,7 +259,7 @@ static int open_dump(struct mix_object *mix)
         return -1;
     for (input = 0; input < mix->init.inputNumber; input++)
     {
-        snprintf(name, sizeof(name), "Audio_MIX_input_data_ch%d.pcm", input);
+        snprintf(name, sizeof(name), MIX_DUMP_IN, input);
         mix->dump_in[input] = audio_dump_open(directory, name, "wb");
         if (!mix->dump_in[input])
             return -1;
@@ -308,10 +339,17 @@ static void add_inputs(struct mix_object *mix, int side, int count)
 
 static float limited_gain(float gain, float value)
 {
+#ifdef CHIP_IFORD
+    if (value > 32767.0f)
+        return 32767.0f / value;
+    if (value < -32768.0f)
+        return -32768.0f / value;
+#else
     if (value > 32767.0f)
         return gain * (32767.0f / value);
     if (value < -32768.0f)
         return gain * (-32768.0f / value);
+#endif
     return gain;
 }
 
@@ -351,8 +389,14 @@ static void mix_frames(struct mix_object *mix, int side, short *output)
         if (fabsf(sum[i]) > fabsf(peak))
             peak = sum[i];
     gain = limited_gain(mix->limit[side], peak * mix->limit[side]);
+#ifdef CHIP_IFORD
+    /* the new gain counts from the next frame on and does not recover */
+    audio_scale(sum, MIX_WINDOW, mix->limit[side]);
+    mix->limit[side] = gain;
+#else
     audio_scale(sum, MIX_WINDOW, gain);
     mix->limit[side] = recovered_gain(mix, gain);
+#endif
     apply_window(sum);
     for (i = 0; i < MIX_FRAME; i++)
         output[i * sides + side] = audio_to_sample(overlap[i] + sum[i]);
@@ -434,9 +478,13 @@ ALGO_MIX_RET IaaMix_Free(MIX_HANDLE handle)
         return ALGO_MIX_RET_SUCCESS;
     if (ret)
         return ret;
+#ifdef CHIP_IFORD
+    mix->magic = 0;
+#endif
     return close_dump(mix) ? ALGO_MIX_RET_INVALID_CALLING : ALGO_MIX_RET_SUCCESS;
 }
 
+#ifndef CHIP_IFORD
 unsigned int IaaMix_GetJsonFileSize(char *jsonfile)
 {
     return audio_json_check_size("MIX", jsonfile);
@@ -478,3 +526,4 @@ ALGO_MIX_RET IaaMix_ConfigReadFromJson(AudioMixConfig_t *mixConfig, char *jsonBu
 
     return read_json(mixConfig, jsonBuffer, jsonfile, buffSize, items, AUDIO_JSON_COUNT(items));
 }
+#endif

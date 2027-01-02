@@ -17,6 +17,16 @@ MI_S32 MI_PANEL_Init(MI_PANEL_IntfType_e eIntfType)
     return s32Ret;
 }
 
+#ifdef CHIP_IFORD
+MI_S32 MI_PANEL_DeInit(MI_PANEL_IntfType_e eIntfType)
+{
+    MI_S32 s32Ret = MI_SUCCESS;
+
+    s32Ret = MI_SYSCALL(MI_PANEL_DEINIT, &eIntfType);
+
+    return s32Ret;
+}
+#else
 MI_S32 MI_PANEL_DeInit(void)
 {
     MI_S32 s32Ret = MI_SUCCESS;
@@ -24,6 +34,7 @@ MI_S32 MI_PANEL_DeInit(void)
 
     return s32Ret;
 }
+#endif
 
 MI_S32 MI_PANEL_GetTotalNum(MI_U32 *pu32TotalNum)
 {
@@ -237,11 +248,19 @@ MI_S32 MI_PANEL_InitDev(MI_PANEL_InitParam_t *pstInitParam)
     return s32Ret;
 }
 
+#ifdef CHIP_IFORD
+MI_S32 MI_PANEL_DeInitDev(MI_PANEL_InitParam_t *pstInitParam)
+#else
 MI_S32 MI_PANEL_DeInitDev(void)
+#endif
 {
     MI_S32 s32Ret = MI_SUCCESS;
 
+#ifdef CHIP_IFORD
+    s32Ret = MI_SYSCALL(MI_PANEL_DEINIT, pstInitParam);
+#else
     s32Ret = MI_SYSCALL_VOID(MI_PANEL_DEINIT);
+#endif
     s32Ret = MI_SYSCALL_CLOSE();
 
     return s32Ret;

@@ -1894,7 +1894,9 @@ MI_S32 _MI_AI_DeInitHwTimer(void)
 {
     if ((stHwTimerInfo.bTimerInit) && (0 != stHwTimerInfo.irq))
     {
+        AI_TIMER_REG(&stHwTimerInfo, 0x00) = AI_TIMER_REG(&stHwTimerInfo, 0x00) & ~(0x100 | 0x1);
         free_irq(stHwTimerInfo.irq, _gastAiDevInfo);
+        stHwTimerInfo.bTimerInit = FALSE;
     }
     return MI_SUCCESS;
 }
@@ -2092,13 +2094,9 @@ FREE_MMA_BUF:
         {
             DBG_ERR(3535, "Dev%d fail to free sys private device channel heap!!!", AiDevId);
         }
-        else
-        {
-            s32Ret = MI_AI_ERR_BUSY;
-        }
     }
 
-    return s32Ret;
+    return MI_AI_ERR_BUSY;
 }
 
 static MI_S32 _MI_AI_IMPL_FreeDmaBuffer(MI_AUDIO_DEV AiDevId)
@@ -3040,6 +3038,13 @@ MI_S32 MI_AI_IMPL_SetExtAecChn(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_CHN 
 {
     MI_S32 s32Ret = MI_SUCCESS;
 
+    MI_AI_CHECK_DEVID(5068, AiDevId);
+    if (AiChn < 0 || AiChn >= MI_AI_MAX_CHN_NUM || AiAECSndChn < 0 || AiAECSndChn >= MI_AI_MAX_CHN_NUM)
+    {
+        DBG_ERR(5069, "channel %d or echo channel %d is invalid!\n", AiChn, AiAECSndChn);
+        return MI_AI_ERR_INVALID_CHNID;
+    }
+
     if (TRUE != _gastAiDevInfo[AiDevId].bDevEnable)
     {
         DBG_ERR(5071, "Dev%d has not been enable.\n", AiDevId);
@@ -3067,6 +3072,9 @@ MI_S32 MI_AI_IMPL_GetChipDevNum(MI_U8 *pu8ChipDevNum)
 
 MI_S32 MI_AI_IMPL_MuteChn(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_BOOL bMute)
 {
+    MI_AI_CHECK_DEVID(5105, AiDevId);
+    if (AiChn < 0 || AiChn >= MI_AI_MAX_CHN_NUM)
+        return MI_AI_ERR_INVALID_CHNID;
     _gastAiDevInfo[AiDevId].astChanInfo[AiChn].bMute = bMute;
     return MI_SUCCESS;
 }

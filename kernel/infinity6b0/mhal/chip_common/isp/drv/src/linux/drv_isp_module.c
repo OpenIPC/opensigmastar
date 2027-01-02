@@ -133,6 +133,7 @@ static dev_t dev;
 
 ISP_DRV_HANDLE gIspDrvHandle;
 static int g_IspIsrNum;
+static bool g_bIspIsrRequested;
 static struct of_device_id isp_dt_ids[2] = {{"", "", "isp"}};
 static struct platform_device *isp_device;
 static struct platform_driver isp_driver = {isp_probe, isp_remove, NULL, isp_suspend, isp_resume, {"isp", NULL, NULL, NULL, 0, PROBE_DEFAULT_STRATEGY, isp_dt_ids}};
@@ -189,12 +190,14 @@ static ssize_t isp_fread(struct file *fp, char *buf, size_t size, loff_t *ppos)
 
 static ssize_t isp_fwrite(struct file *fp, const char *buf, size_t size, loff_t *ppos)
 {
-    char cmd[32];
+    char cmd[32] = "";
     int param[4];
     char *k_buf;
 
     memset(param, 0, sizeof(param));
-    k_buf = vmalloc(size);
+    k_buf = vzalloc(size + 1);
+    if (!k_buf)
+        return -ENOMEM;
     if (copy_from_user(k_buf, buf, size))
     {
         if (IspLogGetEn() & 0x2)
@@ -203,7 +206,7 @@ static ssize_t isp_fwrite(struct file *fp, const char *buf, size_t size, loff_t 
         return 0;
     }
 
-    sscanf(k_buf, "%s %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3]);
+    sscanf(k_buf, "%31s %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3]);
     if (IspLogGetEn() & 0x1)
         CamOsPrintf("[%s] CMD:%s PARAM:%d,%d,%d %d\n", __FUNCTION__, cmd, param[0], param[1], param[2], param[3]);
     vfree(k_buf);
@@ -214,7 +217,7 @@ static ssize_t isp_fwrite(struct file *fp, const char *buf, size_t size, loff_t 
         return size;
     }
 
-    if (strcmp(cmd, "isp_isr") == 0)
+    if (strcmp(cmd, "isp_isr") == 0 && !g_bIspIsrRequested)
     {
         if (IspLogGetEn() & 0x1)
             CamOsPrintf("== [ISP] Register ISR ==\n");
@@ -222,6 +225,10 @@ static ssize_t isp_fwrite(struct file *fp, const char *buf, size_t size, loff_t 
         {
             if (IspLogGetEn() & 0x2)
                 CamOsPrintf("[ISP] isp interrupt failed\n");
+        }
+        else
+        {
+            g_bIspIsrRequested = true;
         }
     }
 
@@ -249,7 +256,7 @@ static long int isp_ioctl(struct file *fp, unsigned int cmd, long unsigned int a
         IspInOutAttr_t attr;
 
         if (copy_from_user(&attr, (void __user *)arg, sizeof(attr)))
-            BUG();
+            return -EFAULT;
         return 0;
     }
     case IOCTL_ISP_POWER_OFF:
@@ -260,7 +267,7 @@ static long int isp_ioctl(struct file *fp, unsigned int cmd, long unsigned int a
         IspRawCaptureCfg_t tCfg;
 
         if (copy_from_user(&tCfg, (void __user *)arg, sizeof(tCfg)))
-            BUG();
+            return -EFAULT;
         if (IspLogGetEn() & 0x8)
             CamOsPrintf("ISP output wdma: W=%u , H=%u, BufAddr=0x%X\n", tCfg.nW, tCfg.nH, tCfg.nBufMiuAddr);
         break;
@@ -270,7 +277,7 @@ static long int isp_ioctl(struct file *fp, unsigned int cmd, long unsigned int a
         IspRawFetchCfg_t tCfg;
 
         if (copy_from_user(&tCfg, (void __user *)arg, sizeof(tCfg)))
-            BUG();
+            return -EFAULT;
         return 0;
     }
     default:
@@ -696,6 +703,11 @@ static int isp_remove(struct platform_device *pdev)
     void *p0_00;
 
     p0_00 = (pdev->dev).platform_data;
+    if (g_bIspIsrRequested)
+    {
+        free_irq(g_IspIsrNum, NULL);
+        g_bIspIsrRequested = false;
+    }
     if (gIspDrvHandle != (ISP_DRV_HANDLE)0x0)
     {
         DrvIsp_Close(gIspDrvHandle);

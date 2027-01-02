@@ -161,18 +161,16 @@ int IaaSrc_Run(SRC_HANDLE handle, short *audioInput, short *audioOutput, int poi
     unsigned int       c;
     int                i, k;
 
-    if (!src->initialized)
+    if (!src || !src->initialized)
     {
         puts("[SRC] Init Failed.\r");
         return -1;
     }
-#ifdef SRC_CHECK_POINTS
-    if (point_number < 0 || point_number > SRC_POINT_MAX)
+    if (!audioInput || !audioOutput || point_number < 0 || point_number > SRC_POINT_MAX)
     {
-        printf("Error! Frame size should be smaller than %d samples.\n", SRC_POINT_MAX);
+        printf("[SRC] Error! %d samples, at most %d.\n", point_number, SRC_POINT_MAX);
         return -1;
     }
-#endif
     if (src->points != point_number)
     {
         puts("[SRC] Warning :Frame size does not match.\r");

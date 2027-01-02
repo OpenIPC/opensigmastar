@@ -4208,6 +4208,8 @@ int MI_ISP_API_EXCUTE_CMD(unsigned int Channel, unsigned int cmd_type, unsigned 
 
     uVar1 = *(u16 *)(param_buf + 2);
     sVar2 = *(short *)param_buf;
+    if (uVar1 > 6)
+        return -1;
     memset(pParamArray,0,0x18);
     piVar3 = (int *)param_buf;
     for (uVar4 = 0; (uVar4 & 0xffff) < (u32)uVar1; uVar4 = uVar4 + 1)
@@ -4277,6 +4279,7 @@ int MI_ISP_ALGO_API_CmdLoadBinFile(unsigned int Channel, unsigned char *bindata_
                     if (sParam.u32MagicKey == sBinFile.u32MagicKey)
                         break;
                     ISPMID_LOG(ISP_LOG_DBG, "Failed to Compare magic key : 0x%x\n",sBinFile.u32MagicKey);
+                    return -1;
                 }
                 MVar2 = MI_ISP_API_EXCUTE_CMD(Channel,sParam.sCmdheader.CmdType,(MI_U8 *)(data + 3));
                 MVar3 = MVar3 + (-0xc - sParam.sCmdheader.CmdLen);

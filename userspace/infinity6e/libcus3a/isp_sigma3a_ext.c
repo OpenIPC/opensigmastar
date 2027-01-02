@@ -210,6 +210,8 @@ typedef struct
 typedef struct
 {
     AwbHandle hAwb;
+    /* the algorithm keeps the address, and a get of the statistics from another thread reads it */
+    AwbInput_t tAwbInput;
     AwbOutput_t tAwbOutput;
     AWBDEBUG_t tAwbDbg;
 } CusAwbInfo_t;
@@ -273,7 +275,8 @@ int LoadIqFile(ISP_DBGBUF_HANDLE *pHandle, u32 nSensorID)
         return -1;
     }
 
-    fread(pFileBuf, nFileSize, 1, fd);
+    if (fread(pFileBuf, nFileSize, 1, fd) != 1)
+        nFileSize = 0;
     fclose(fd);
 
     nRet = IspLoadIqCfg(pHandle, pFileBuf, nFileSize);
@@ -283,7 +286,7 @@ int LoadIqFile(ISP_DBGBUF_HANDLE *pHandle, u32 nSensorID)
     if (nRet != 0)
     {
         printf("Failed to load IQ file.\n");
-        *pHandle = NULL;
+        FreeIqFile(pHandle);
         return -1;
     }
 
@@ -394,6 +397,9 @@ static int SigmaAeConversion(CusAeInfo_t *pAe, u32 nCh)
     AeInitParam_t tAeInit;
     MI_S32 nRet;
 
+    if (pAe->hAe == NULL)
+        return -1;
+
     nRet = MI_ISP_CUS3A_GetAeInitStatus(nCh, &tCusAeInitParam);
     if (nRet != MI_SUCCESS)
         return -1;
@@ -416,8 +422,7 @@ static int SigmaAeConversion(CusAeInfo_t *pAe, u32 nCh)
     tAeInit.isp_gain_max = tCusAeInitParam.isp_gain_max;
     tAeInit.FNx10 = tCusAeInitParam.FNx10;
     tAeInit.fps = tCusAeInitParam.fps;
-    if (pAe->hAe)
-        AeInitParamConversion(pAe->hAe, &tAeInit);
+    AeInitParamConversion(pAe->hAe, &tAeInit);
 
     return 0;
 }
@@ -563,16 +568,16 @@ int SigmaAeCtrl(void *pdata, ISP_AE_CTRL_CMD cmd, void *param)
 int SigmaAwbInit(void *pdata)
 {
     Cus3A_Priv_Data_t *pstCus3a = (Cus3A_Priv_Data_t *)pdata;
-    AwbInput_t tAwbInput;
+    AwbInput_t *ptAwbInput = &pstCus3a->tCusAwbInfo.tAwbInput;
     ISP_DBGBUF_HANDLE CfgHandle = NULL;
 
     pstCus3a->tCusAwbInfo.tAwbDbg.AWB_DEBUG_AWB_ENABLE = 1;
     pstCus3a->tCusAwbInfo.tAwbDbg.AWB_DEBUG_LEVEL = 0;
 
-    memset(&tAwbInput, 0, sizeof(AwbInput_t));
-    tAwbInput.InitRgain = 1024;
-    tAwbInput.InitGgain = 1024;
-    tAwbInput.InitBgain = 1024;
+    memset(ptAwbInput, 0, sizeof(AwbInput_t));
+    ptAwbInput->InitRgain = 1024;
+    ptAwbInput->InitGgain = 1024;
+    ptAwbInput->InitBgain = 1024;
 
     if (LoadIqFile(&CfgHandle, 0) < 0)
     {
@@ -580,7 +585,7 @@ int SigmaAwbInit(void *pdata)
         pstCus3a->tCusAwbInfo.hAwb = NULL;
         return -1;
     }
-    pstCus3a->tCusAwbInfo.hAwb = AwbInit(CfgHandle, &tAwbInput, &pstCus3a->tCusAwbInfo.tAwbOutput);
+    pstCus3a->tCusAwbInfo.hAwb = AwbInit(CfgHandle, ptAwbInput, &pstCus3a->tCusAwbInfo.tAwbOutput);
     FreeIqFile(&CfgHandle);
 
     pstCus3a->nAwbFrameCnt = 0;
@@ -610,8 +615,7 @@ void SigmaAwbRun(void *pdata, const ISP_AWB_INFO *info, ISP_AWB_RESULT *result)
     Cus3A_Priv_Data_t *pstCus3a = (Cus3A_Priv_Data_t *)pdata;
     CusAeInfo_t *pAe = &pstCus3a->tCusAeInfo;
     CusAwbInfo_t *pAwb = &pstCus3a->tCusAwbInfo;
-    AwbInput_t tAwbInput;
-    AwbInput_t *ptAwbInput = &tAwbInput;
+    AwbInput_t *ptAwbInput = &pAwb->tAwbInput;
 
     result->Size = sizeof(ISP_AWB_RESULT);
     result->Change = 0;

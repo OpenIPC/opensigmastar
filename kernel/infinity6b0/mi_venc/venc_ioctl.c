@@ -938,7 +938,7 @@ static MI_S32 MI_VENC_IOCTL_GetPollData(MI_DEVICE_Context_t *env, void *ptr)
     MI_S32 s32Ret;
     MI_VENC_GetPollData_t *arg = (MI_VENC_GetPollData_t *)ptr;
     MI_VENC_CHN VeChn = arg->VeChn;
-    void *pPrivateData;
+    void *pPrivateData = NULL;
 
     AUTO_LOCK(env, mutex);
     s32Ret = MI_VENC_IMPL_GetPollData(VeChn, &pPrivateData);

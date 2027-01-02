@@ -140,11 +140,13 @@ static MI_S32 MI_AI_IOCLT_SetVqeVolume(MI_DEVICE_Context_t *env, void *ptr)
 
 static MI_S32 MI_AI_IOCTL_Init(MI_DEVICE_Context_t *env, void *ptr)
 {
+    AUTO_LOCK(env, mutex);
     return _MI_AI_Init();
 }
 
 static MI_S32 MI_AI_IOCTL_Deinit(MI_DEVICE_Context_t *env, void *ptr)
 {
+    AUTO_LOCK(env, mutex);
     return _MI_AI_DeInit();
 }
 

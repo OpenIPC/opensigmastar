@@ -221,8 +221,9 @@ MI_S32 MI_PANEL_InitDev(MI_PANEL_InitParam_t *pstInitParam)
 MI_S32 MI_PANEL_DeInitDev(void)
 {
     MI_S32 s32Ret = 31;
+    MI_S32 s32CloseRet;
 
     s32Ret = MI_SYSCALL_VOID(MI_PANEL_DE_INIT);
-    s32Ret = MI_SYSCALL_CLOSE();
-    return s32Ret;
+    s32CloseRet = MI_SYSCALL_CLOSE();
+    return s32Ret != MI_SUCCESS ? s32Ret : s32CloseRet;
 }

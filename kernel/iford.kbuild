@@ -1,22 +1,14 @@
 # iford (SSC029A, SSC029B, SSC029C), Linux 5.10
 #
-# The MI kernel modules of SigmaStar's Iford SDK (IMD00V2.1.0), relinked
-# the way its sdk/linux does it (link_modules.mk + init/<module>/cfg.mk):
-# each mi_<module>.ko is the SDK's prebuilt relocatable object
-# iford/obj/<module>.o_shipped (obj/uclibc/9.1.0/<module>.o, unchanged)
-# plus that module's init and export glue, SigmaStar's own source, in
-# iford/init/<module>/. Named as the SDK names them, so they replace the
-# SDK's mi_*.ko one for one.
+# The MI kernel modules of SigmaStar's Iford SDK (IMD00V2.1.0), from source:
+# iford/src/<module>/ plus the module's init and export glue, SigmaStar's own
+# source, in iford/init/<module>/. Named as the SDK names them, so they
+# replace the SDK's mi_*.ko one for one.
 #
 # The module set and options are those of the SDK's ipc product, as its
 # defconfig ipc_iford.nor.uclibc-9.1.0-squashfs.ssz029c.128.qfn128_ddr3_demo_aov
-# resolves them (configs/current.configs): every interface_<x> = enable
-# that has a kernel part. jpd and nir have init sources in the SDK but no
-# object, so they cannot be built.
-#
-# The objects need a kernel with the global stack protector guard
-# (__stack_chk_guard, no CONFIG_STACKPROTECTOR_PER_TASK), as the SDK's
-# gcc 9.1 kernels are; see docs/iford.md.
+# resolves them: every interface_<x> = enable that has a kernel part.
+# See docs/iford.md.
 
 MI_PREFIX := mi_
 IFORD := iford
@@ -94,7 +86,7 @@ upper = $(shell echo $(1) | tr a-z A-Z)
 
 define iford_module
 obj-m += $(MI_PREFIX)$(1).o
-$(MI_PREFIX)$(1)-y := $(IFORD)/obj/$(1).o \
+$(MI_PREFIX)$(1)-y := $(iford-src-$(1)) \
 	$(addprefix $(IFORD)/init/$(1)/,$(init-$(1)))
 $(foreach o,$(init-$(1)),
 CFLAGS_$(IFORD)/init/$(1)/$(o) := \
@@ -103,4 +95,18 @@ CFLAGS_$(IFORD)/init/$(1)/$(o) := \
 	-DEXTRA_MODULE_NAME=$(1) -DCONFIG_MI_$(call upper,$(1))=1)
 endef
 
+# iford/src/<module>/flags.mk, if there, can set iford-flags-<module>.
+$(foreach m,$(IFORD_MODULES),$(eval iford-src-$(m) := $(patsubst $(src)/%.c,%.o,\
+	$(shell find $(src)/$(IFORD)/src/$(m) -name '*.c' 2>/dev/null | LC_ALL=C sort))))
+-include $(wildcard $(src)/$(IFORD)/src/*/flags.mk)
+
+define iford_src_flags
+$(foreach o,$(iford-src-$(1)),
+CFLAGS_$(o) := -I$(src)/$(IFORD)/src/$(1) -I$(src)/$(IFORD)/src/include \
+	$(foreach d,$(1) $(dep-$(1)),-I$(src)/$(IFORD)/init/$(d)) \
+	$(IFORD_CFLAGS) $(flags-$(1)) $(iford-flags-$(1)) \
+	-DEXTRA_MODULE_NAME=$(1) -DCONFIG_MI_$(call upper,$(1))=1)
+endef
+
 $(foreach m,$(IFORD_MODULES),$(eval $(call iford_module,$(m))))
+$(foreach m,$(IFORD_MODULES),$(eval $(call iford_src_flags,$(m))))

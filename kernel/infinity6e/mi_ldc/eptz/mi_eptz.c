@@ -7,7 +7,8 @@
 #include "st_stitch.h"
 #include <linux/string.h>
 
-#define MI_EPTZ_PATH_LEN_MAX 0x3ff
+#define MI_EPTZ_PATH_LEN_MAX 0x1fe /* path_name[10][512] */
+#define MI_EPTZ_FILE_LEN_MAX 0x10000
 
 int isspace_ldc(int c)
 {
@@ -368,24 +369,24 @@ mi_eptz_err mi_eptz_config_parse(char *pszFileName, mi_eptz_para *ptconfig_para)
     int no_ln;
     int ret;
 
-    buf = CamOsMemAlloc(0x200);
-    if (buf == NULL)
-    {
-        EPTZ_ERR("ERROR: can't allocate memory\n");
-        return MI_EPTZ_ERR_PARSE_LINE_BUFFER;
-    }
-
     memset(ptconfig, 0, sizeof(mi_eptz_config_param));
     if (CamFsOpen(&fd, pszFileName, 0, 0777) != CAM_FS_OK)
     {
         EPTZ_ERR("ERROR: can't open configuration file %s\n", pszFileName);
-        CamOsMemRelease(buf);
         return MI_EPTZ_ERR_PARSE_FILE_READ;
     }
 
     memset(ptconfig->path_name_len, 0, sizeof(ptconfig->path_name_len));
     len = CamFsSeek(fd, 0, 2);
     CamFsSeek(fd, 0, 0);
+    /* zeroes after the text: the parser looks a few characters ahead */
+    buf = (len < 0 || len > MI_EPTZ_FILE_LEN_MAX) ? NULL : CamOsMemCalloc(1, len + 8);
+    if (buf == NULL)
+    {
+        EPTZ_ERR("ERROR: can't allocate memory\n");
+        CamFsClose(fd);
+        return MI_EPTZ_ERR_PARSE_LINE_BUFFER;
+    }
     if (CamFsRead(fd, buf, len) == -1)
     {
         EPTZ_ERR("ERROR: the line is empty %s\n", pszFileName);

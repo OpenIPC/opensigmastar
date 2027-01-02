@@ -1856,16 +1856,26 @@ MI_S32 _MI_AI_DeInitHwTimer(void)
 {
     if ((stHwTimerInfo.bTimerInit) && (0 != stHwTimerInfo.irq))
     {
+        AI_TIMER_REG(0x00) = AI_TIMER_REG(0x00) & ~(0x100 | 0x1);
         free_irq(stHwTimerInfo.irq, _gastAiDevInfo);
+        stHwTimerInfo.bTimerInit = FALSE;
     }
     return MI_SUCCESS;
 }
+
+/* set up already: a second program must not wipe the state of the first */
+static MI_BOOL _gbAiInit;
 
 MI_S32 _MI_AI_Init(void)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_AUDIO_DEV AiDevId;
     MI_U8 u8ChnIdx;
+
+    if (_gbAiInit)
+    {
+        return MI_SUCCESS;
+    }
 
     for (AiDevId = 0; AiDevId < MI_AI_MAX_DEV_NUM; AiDevId++)
     {
@@ -1916,6 +1926,7 @@ MI_S32 _MI_AI_Init(void)
             DBG_ERR(3339, "Failed to init hw timer.\n");
         }
     }
+    _gbAiInit = (MI_SUCCESS == s32Ret);
 
     return s32Ret;
 }
@@ -1926,6 +1937,7 @@ MI_S32 _MI_AI_DeInit(void)
     MI_AUDIO_DEV AiDevId;
     MI_S32 s32ChanlIdx;
 
+    _gbAiInit = FALSE;
     for (AiDevId = 0; AiDevId < MI_AI_MAX_DEV_NUM; AiDevId++)
     {
         for (s32ChanlIdx = 0; s32ChanlIdx < MI_AI_MAX_CHN_NUM; s32ChanlIdx++)
@@ -2956,6 +2968,10 @@ MI_S32 MI_AI_IMPL_SetExtAecChn(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_CHN 
 {
     MI_S32 s32Ret = MI_SUCCESS;
 
+    MI_AI_CHECK_DEVID(4990, AiDevId);
+    MI_AI_CHECK_CHNID(4991, AiDevId, AiChn);
+    MI_AI_CHECK_CHNID(4992, AiDevId, AiAECSndChn);
+
     if (TRUE != _gastAiDevInfo[AiDevId].bDevEnable)
     {
         DBG_ERR(4997, "Dev%d has not been enable.\n", AiDevId);
@@ -2983,6 +2999,9 @@ MI_S32 MI_AI_IMPL_GetChipDevNum(MI_U8 *pu8ChipDevNum)
 
 MI_S32 MI_AI_IMPL_MuteChn(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_BOOL bMute)
 {
+    MI_AI_CHECK_DEVID(5030, AiDevId);
+    if (AiChn < 0 || AiChn >= MI_AI_MAX_CHN_NUM)
+        return MI_AI_ERR_INVALID_CHNID;
     _gastAiDevInfo[AiDevId].astChanInfo[AiChn].bMute = bMute;
     return MI_SUCCESS;
 }

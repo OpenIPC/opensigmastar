@@ -307,6 +307,13 @@ static void _MI_SYS_IMPL_Proc_RemoveDev(char *entry_name)
         return;
     }
 
+    /* This waits for a command being written, which needs the lock to be looked up.
+     * The place is not given away as long as entry is set.
+     * After it no command can start another dump. */
+    CamOsTsemUp(&s_proc_mutex_lock);
+    remove_proc_entry(s_proc_items[i].entry_name, s_proc_items[i].dir_entry);
+    CamOsTsemDown(&s_proc_mutex_lock);
+
     CamOsTsemDown(&mi_sys_global_queue_buf_semlock);
     CAM_OS_LIST_FOR_EACH(pos, &mi_sys_global_queue_buf_list)
     {
@@ -315,7 +322,6 @@ static void _MI_SYS_IMPL_Proc_RemoveDev(char *entry_name)
         {
             dump_buf_cmd_info->force_stop = TRUE;
             bSleep = TRUE;
-            break;
         }
     }
     CamOsTsemUp(&mi_sys_global_queue_buf_semlock);
@@ -336,9 +342,9 @@ RETRY_WAIT:
     }
     CamOsTsemUp(&mi_sys_global_queue_buf_semlock);
 
-    remove_proc_entry(s_proc_items[i].entry_name, s_proc_items[i].dir_entry);
     s_proc_items[i].entry = NULL;
     s_proc_items[i].dir_entry = NULL;
+    s_proc_items[i].pstModDev = NULL;
 
     CamOsTsemUp(&s_proc_mutex_lock);
 }
@@ -695,11 +701,11 @@ void _MI_SYS_IMPL_Drv_Proc_Exit(void)
 
     remove_proc_entry("mi_dump_buffer_delay_worker", g_pCMPI_proc);
     remove_proc_entry("miu_protect", g_pMma_proc);
-    remove_proc_entry("mi_sys_mma", g_pCMPI_proc);
+    remove_proc_subtree("mi_sys_mma", g_pCMPI_proc);
     remove_proc_entry("mi_bufqueue_status", g_pCMPI_proc);
     remove_proc_entry("mi_log_info", g_pCMPI_proc);
     remove_proc_entry("mi_infer_graph.py", g_pCMPI_proc);
     remove_proc_entry("mi_global_info", g_pCMPI_proc);
-    remove_proc_entry("common", g_pCMPI_proc);
+    remove_proc_subtree("common", g_pCMPI_proc);
     remove_proc_entry("Sigmastar", NULL);
 }

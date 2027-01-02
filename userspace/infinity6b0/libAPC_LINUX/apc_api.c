@@ -175,7 +175,7 @@ APC_HANDLE IaaApc_Reset(char *working_buffer, AudioProcessInit *init, AudioApcBu
 {
     struct apc_object *apc = (struct apc_object *)working_buffer;
 
-    if (!apc || !init)
+    if (!apc || !init || !enable)
     {
         ALGO_MSG("[APC] The workingBufferAddress or audio_process_init is NULL\t");
         return NULL;

@@ -2651,6 +2651,11 @@ MI_S32 MI_ISP_API_EXCUTE_CMD(MI_U32 Channel, MI_U32 cmd_type, MI_U8 *param_buf)
 
     uVar1 = *(u16 *)(param_buf + 2);
     MVar2 = *(MI_U16 *)param_buf;
+    if (uVar1 > 6)
+    {
+        ISPMID_LOG(ISP_LOG_DBG, "\nFailed !! API ID = %d has %d parameters\n",MVar2,uVar1);
+        return -1;
+    }
     memset(pParamArray,0,0x18);
     iVar6 = uVar1 * 4;
     ppMVar3 = pParamArray;

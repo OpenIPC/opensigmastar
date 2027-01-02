@@ -84,17 +84,19 @@ static ssize_t sensorif_fread(struct file *fp, char *buf, size_t size, loff_t *p
 
 static ssize_t sensorif_fwrite(struct file *fp, const char *buf, size_t size, loff_t *ppos)
 {
-    char cmd[32];
+    char cmd[32] = "";
     char *k_buf;
 
-    k_buf = vmalloc(size);
+    k_buf = vzalloc(size + 1);
+    if (!k_buf)
+        return -ENOMEM;
     if (copy_from_user(k_buf, buf, size) != 0)
     {
         SNRIF_DMSG(SNRIF_LOG_ERR, "[%s] copy user data failed!!!\n", __FUNCTION__);
     }
     else
     {
-        sscanf(k_buf, "%s", cmd);
+        sscanf(k_buf, "%31s", cmd);
         SNRIF_DMSG(SNRIF_LOG_ERR, "[%s] CMD : %s\n", __FUNCTION__, cmd);
         DrvSensorIfUt(k_buf);
     }

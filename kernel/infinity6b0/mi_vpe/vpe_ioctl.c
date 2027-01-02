@@ -482,20 +482,24 @@ static MI_DEVICE_WrapperFunction_t ioctl_table[] = {
 
 static ssize_t vpeproc_file_write(struct file *filp, const char *buf, size_t size, loff_t *off)
 {
-    char cmd[32];
+    char cmd[32] = "";
     char *k_buf;
     char param[4][128];
 
     memset(param, 0, sizeof(param));
-    k_buf = vmalloc(size);
+    if (size > PAGE_SIZE)
+        return -EINVAL;
+    k_buf = vzalloc(size + 1);
+    if (!k_buf)
+        return -ENOMEM;
     if (copy_from_user(k_buf, buf, size))
     {
         MI_COMMON_Print("[%s] copy user data failed!!!\n", __FUNCTION__);
         vfree(k_buf);
-        return 0;
+        return -EFAULT;
     }
 
-    sscanf(k_buf, "%s %s %s %s %s", cmd, param[0], param[1], param[2], param[3]);
+    sscanf(k_buf, "%31s %127s %127s %127s %127s", cmd, param[0], param[1], param[2], param[3]);
     vfree(k_buf);
     mi_vpe_earlyInitDevParam(cmd, param);
 

@@ -16,12 +16,16 @@
 #define MI_IPU_MAX_DEV_NUM        1
 #define MI_IPU_MAX_VARIABLE_GROUP 4
 
+#ifdef CHIP_IFORD
+#include "cam_fs_wrapper.h"
+#else
 typedef void *CamFsFd;
 
 int  CamFsOpen(CamFsFd *ptFd, const char *szPath, unsigned int nFlag, unsigned int nMode);
 int  CamFsClose(CamFsFd tFd);
 int  CamFsRead(CamFsFd tFd, void *pBuf, unsigned int nCount);
 int  CamFsSeek(CamFsFd tFd, unsigned int nOffset, unsigned int nWhence);
+#endif
 
 MI_S32 MI_SYS_Mmap(MI_PHY phyAddr, MI_U32 u32Size, void **ppVirtualAddress, MI_BOOL bCache);
 MI_S32 MI_SYS_Munmap(void *pVirtualAddress, MI_U32 u32Size);
@@ -170,6 +174,9 @@ typedef struct
 struct MI_IPU_Dev_s
 {
     MI_IPU_DevAttrInternal_t    stDevAttr;
+#ifdef CHIP_IFORD
+    CamOsMutex_t                stDevLock;
+#endif
     CamOsMutex_t                CHNLock;
     MI_S32                      as32RefCnt[MI_IPU_MAX_DEV_NUM];
     MI_IPU_Fw_Info_t            stFwInfo;
@@ -203,8 +210,13 @@ struct MI_IPU_SubNet_InputOutputDescInternal_s
 {
     MI_U32                      u32InputTensorCount;
     MI_U32                      u32OutputTensorCount;
+#ifndef CHIP_IFORD
     MI_IPU_TensorDescInternal_t astMI_InputTensorShapes[MI_IPU_MAX_INPUT_TENSOR_CNT];
     MI_IPU_TensorDescInternal_t astMI_OutputTensorShapes[MI_IPU_MAX_OUTPUT_TENSOR_CNT];
+#else
+    MI_IPU_TensorDescInternal_t *astMI_InputTensorShapes;
+    MI_IPU_TensorDescInternal_t *astMI_OutputTensorShapes;
+#endif
 };
 
 typedef struct MI_IPU_SubNet_InputOutputDescInternal_s MI_IPU_SubNet_InputOutputDescInternal_t;
@@ -250,6 +262,10 @@ struct MI_IPU_CHN_s
     MI_U8                                   u8Classic;
     MI_BOOL                                 bUseXor;
     MI_U32                                  u32ModelXorVal;
+#ifdef CHIP_IFORD
+    MI_BOOL                                 bDupChn;
+    void                                   *pstCHNShare;
+#endif
 };
 
 typedef struct MI_IPU_CHN_s MI_IPU_CHN_t;

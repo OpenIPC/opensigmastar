@@ -249,11 +249,24 @@ ALGO_APC_RET IaaApc_NrEstimateReferAec(APC_HANDLE handle, short *aec_in)
 
     if (apc_is_null(apc, __func__))
         return ALGO_APC_RET_INVALID_HANDLE;
+#ifdef CHIP_IFORD
+    if (!apc->anr)
+    {
+        ALGO_ERR("[_%s]Fail! ANR buffer does not allocate.", __func__);
+        return ALGO_APC_RET_INVALID_HANDLE;
+    }
+    if (!apc->anr_config.anr_enable || apc->anr_config.anr_filter_mode == ANR_MODE_NN)
+    {
+        ALGO_WRN("[_%s]Warning! Need enable ANR in filter mode 0~4.", __func__);
+        return ALGO_APC_RET_SUCCESS;
+    }
+#else
     if (!apc->anr || apc->anr_config.anr_enable != 1)
     {
         ALGO_ERR("[_%s]Fail! ANR buffer does not allocate.", __func__);
         return ALGO_APC_RET_SUCCESS;
     }
+#endif
     if (apc_no_pointer(aec_in, __func__))
         return ALGO_APC_RET_FAILED;
     for (channel = 0; channel < apc->init.channel; channel++)

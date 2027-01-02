@@ -213,6 +213,9 @@ MI_S32 MI_VIF_IOCTL_CallBackTask_Register(MI_DEVICE_Context_t *env, void *ptr)
     MI_VIF_InternalCallBackParam_t pstInternalCBParam;
 
     memset(&pstInternalCBParam, 0, sizeof(MI_VIF_InternalCallBackParam_t));
+    /* a function of the kernel, not for programs */
+    if (env && env->eFrom == E_MI_COMMON_CALL_FROM_IOCTL)
+        return MI_ERR_VIF_NOT_SUPPORT;
     AUTO_LOCK(env, mutex);
     CamOsPrintf("MI_VIF_IOCTL_CallBackTask_Register u32VifChn=%d\n", u32VifChn);
     memcpy(&pstInternalCBParam.stCallBackParam, pstInternalCBParamcfg->stCallBackParam, sizeof(MI_VIF_CallBackParam_t));
@@ -229,6 +232,9 @@ MI_S32 MI_VIF_IOCTL_CallBackTask_UnRegister(MI_DEVICE_Context_t *env, void *ptr)
     MI_VIF_InternalCallBackParam_t pstInternalCBParam;
 
     memset(&pstInternalCBParam, 0, sizeof(MI_VIF_InternalCallBackParam_t));
+    /* a function of the kernel, not for programs */
+    if (env && env->eFrom == E_MI_COMMON_CALL_FROM_IOCTL)
+        return MI_ERR_VIF_NOT_SUPPORT;
     AUTO_LOCK(env, mutex);
     memcpy(&pstInternalCBParam.stCallBackParam, pstInternalCBParamcfg->stCallBackParam, sizeof(MI_VIF_CallBackParam_t));
     s32Ret = MI_VIF_IMPL_CallBackTask_UnRegister(u32VifChn, &pstInternalCBParam);
