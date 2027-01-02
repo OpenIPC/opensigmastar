@@ -21,7 +21,7 @@ Status:
 - kept: real, but left as it is on purpose; the note says why
 - not a bug: checked again and found intended or without effect
 
-Totals for A, B and +: fixed 243, kept 1, not a bug 9. Class C: fixed 50, not a
+Totals for A, B and +: fixed 246, kept 1, not a bug 9. Class C: fixed 50, not a
 bug 2.
 
 Many of the debug files can be written only by root. Bugs behind them are in
@@ -91,6 +91,9 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | + | fixed | `impl/sys/mi_sys_mma_heap.c` | The kernel keeps the MMU error callback after the module is unloaded. |  |
 | + | fixed | `impl/sys/mi_sys_dma.c` `MI_SYS_Dma_BufFillPa` | A fill of zero width or height starts the copy engine with length 0. On a camera it never finishes, the caller hangs for good, and every later copy hangs too. | nothing is filled, the call succeeds |
 | + | fixed | `impl/sys/mi_sys_dma.c` memset, memcpy, fill and blit functions | An address outside the memory is given to the copy engine, with the same result. | the call returns "illegal parameter" |
+| B | fixed | `impl/sys/mi_sys_impl.c` `MI_SYS_IMPL_UnRegisterDev` | The `/proc` file of a device is removed under the lock of the device list, which reading `mi_sys0` takes: both wait for ever. | only when the module is removed |
+| A | fixed | `impl/sys/mi_sys_proc_dev.c` `MI_SYS_Proc_DevCommonReg` | The device is set after its `/proc` file was made. A read in that moment uses the freed device that had the place before. |  |
+| B | fixed | `impl/sys/mi_sys_buf_mgr.c` | Clearing the padding of a frame uses the mapping without a check. |  |
 
 ## ISP
 
