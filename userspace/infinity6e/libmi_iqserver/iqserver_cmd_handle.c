@@ -23,6 +23,7 @@
 #include "mi_iqserver.h"
 #include "mi_isp.h"
 #include "mi_isp_iq.h"
+#include "mi_isp_api_id.h"
 #include "mi_sensor.h"
 #include "mi_sys.h"
 #include "mi_venc.h"
@@ -1417,6 +1418,14 @@ static int _MI_IQSERVER_HasParams(const MI_U8 *pCmd, MI_U32 CmdLen, MI_U32 size)
     return CmdLen >= header && CmdLen - header >= size;
 }
 
+/* The client may ask only for a channel that the program has created. */
+static MI_BOOL _MI_IQSERVER_IsVpeChn(MI_S32 channel)
+{
+    MI_VPE_ChannelAttr_t stAttr = {0};
+
+    return channel >= 0 && channel <= 15 && MI_VPE_GetChannelAttr(channel, &stAttr) == MI_SUCCESS;
+}
+
 int MI_IQSERVER_GetApi(int channel, MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdLen, MI_IQSERVER_Buff_t *pGetBuf, MI_IQSERVER_Buff_t *pISPBuf)
 {
     int ret = -1;
@@ -1444,7 +1453,9 @@ int MI_IQSERVER_GetApi(int channel, MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdLen, 
     MI_U16 paramNum = 1;
     MI_U32 paramOffset[6] = {0};
     gettimeofday(&start, 0);
-    ret = MI_ISP_GET_ALL(channel, apiId, &apiLen, pISPBuf->pAddr);
+    /* This "get" takes a physical address to write pictures to from the buffer, which holds the client's data. */
+    if (apiId != ID_API_CUS_ENABLE_ISP_OUT_IMAGE)
+        ret = MI_ISP_GET_ALL(channel, apiId, &apiLen, pISPBuf->pAddr);
     if (ret == MI_SUCCESS)
     {
         paramNum = paramNum;
@@ -1845,6 +1856,14 @@ int MI_IQSERVER_SetApi(int channel, MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdLen, 
                 ret = -1;
                 break;
             }
+            if (!_MI_IQSERVER_IsVpeChn(*(MI_S32 *)(&pCmdBuf->pAddr[paramNum * 4 + 4])))
+            {
+                printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 2230);
+                printf("no vpe channel %d\n", *(MI_S32 *)(&pCmdBuf->pAddr[paramNum * 4 + 4]));
+                printf("\033[0m");
+                ret = -1;
+                break;
+            }
             g_vpeChn = *(MI_U32 *)(&pCmdBuf->pAddr[paramNum * 4 + 4]);
             printf("[iqsvr info]:%s[%d]: ", __FUNCTION__, 2236);
             printf("APIID = %04d - Current Channel information = %d\n", 101, g_vpeChn);
@@ -1875,6 +1894,14 @@ int MI_IQSERVER_SetApi(int channel, MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdLen, 
             {
                 printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 2262);
                 printf("APIID:%d error param \n", apiId);
+                printf("\033[0m");
+                ret = -1;
+                break;
+            }
+            if (*(MI_U32 *)(&pCmdBuf->pAddr[paramNum * 4 + 4]) >= E_MI_SNR_PAD_ID_MAX)
+            {
+                printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 2262);
+                printf("no sensor pad %u\n", *(MI_U32 *)(&pCmdBuf->pAddr[paramNum * 4 + 4]));
                 printf("\033[0m");
                 ret = -1;
                 break;

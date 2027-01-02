@@ -504,7 +504,7 @@ MI_S32 MI_ISP_RegisterIspApiAgent(MI_U32 Channel, MI_ISP_ApiAgent_fp fpApiSet, M
         fpGetIspApiData[Channel] = fpApiGet;
         return 0;
     }
-    CamOsPrintf("[%s] error , Channel %d out of range.\n", (char *)Channel, Channel);
+    CamOsPrintf("[%s] error , Channel %d out of range.\n", __FUNCTION__, Channel);
     return 6;
 }
 
@@ -512,7 +512,7 @@ MI_S32 _MI_ISP_SetIspApiData(MI_VPE_IspApiHeader_t *pstIspDataHeader, void *pVir
 {
     MI_S32 s32Ret = MI_SUCCESS;
 
-    if (fpSetIspApiData[pstIspDataHeader->u32Channel] != NULL)
+    if (pstIspDataHeader->u32Channel <= 15 && fpSetIspApiData[pstIspDataHeader->u32Channel] != NULL)
     {
         s32Ret = fpSetIspApiData[pstIspDataHeader->u32Channel](pstIspDataHeader, pVirData);
         if (s32Ret != MI_ERR_VPE_NOT_SUPPORT)
@@ -527,7 +527,7 @@ MI_S32 _MI_ISP_GetIspApiData(MI_VPE_IspApiHeader_t *pstIspDataHeader, void *pVir
 {
     MI_S32 s32Ret = MI_SUCCESS;
 
-    if (fpGetIspApiData[pstIspDataHeader->u32Channel] != NULL)
+    if (pstIspDataHeader->u32Channel <= 15 && fpGetIspApiData[pstIspDataHeader->u32Channel] != NULL)
     {
         s32Ret = fpGetIspApiData[pstIspDataHeader->u32Channel](pstIspDataHeader, pVirData);
         if (s32Ret != MI_ERR_VPE_NOT_SUPPORT)
