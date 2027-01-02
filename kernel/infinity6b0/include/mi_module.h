@@ -90,24 +90,24 @@ static int __init EXTRA_MODULE_NAME__module_init(void)                          
     err = MI_DEVICE_Register(&EXTRA_MODULE_NAME__midevice);                                                              \
     if (err)                                                                                                             \
     {                                                                                                                    \
+        MI_MODULE_EXIT_HOOK();                                                                                           \
         proc_remove(debug_level_file);                                                                                   \
         proc_remove(debug_file_file);                                                                                    \
         proc_remove(debug_func_file);                                                                                    \
         proc_remove(module_version_file);                                                                                \
         proc_remove(EXTRA_MODULE_NAME__midevice.dir);                                                                    \
-        MI_MODULE_EXIT_HOOK();                                                                                           \
     }                                                                                                                    \
     return err;                                                                                                          \
 }                                                                                                                        \
 static void __exit EXTRA_MODULE_NAME__module_exit(void)                                                                  \
 {                                                                                                                        \
+    MI_MODULE_EXIT_HOOK();                                                                                               \
     proc_remove(debug_level_file);                                                                                       \
     proc_remove(debug_file_file);                                                                                        \
     proc_remove(debug_func_file);                                                                                        \
     proc_remove(module_version_file);                                                                                    \
     proc_remove(EXTRA_MODULE_NAME__midevice.dir);                                                                        \
     MI_DEVICE_Unregister(&EXTRA_MODULE_NAME__midevice);                                                                  \
-    MI_MODULE_EXIT_HOOK();                                                                                               \
 }                                                                                                                        \
 module_init(EXTRA_MODULE_NAME__module_init);                                                                             \
 module_exit(EXTRA_MODULE_NAME__module_exit)

@@ -552,3 +552,14 @@ mi_sys_Allocator_t *mi_sys_sysmem_allocator_get(void)
     return g_global_sysmem_allocator;
 }
 EXPORT_SYMBOL(mi_sys_sysmem_allocator_get);
+
+void mi_sys_sysmem_allocator_exit(void)
+{
+    mutex_lock(&gl_global_sysmem_mutex);
+    if (g_global_sysmem_allocator)
+    {
+        unregister_shrinker(&g_global_system_heap.shrinker);
+        g_global_sysmem_allocator = NULL;
+    }
+    mutex_unlock(&gl_global_sysmem_mutex);
+}

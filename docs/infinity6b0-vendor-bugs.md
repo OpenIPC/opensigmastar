@@ -45,10 +45,13 @@ Evidence:
 | `MI_VPE_IMPL_GetIspApiData` | a request that failed returned data of an earlier one, also of another program | reading |
 | `MI_DEVICE_Open` | a module could be unloaded while a program had its device open, and the program went on in memory that was gone | QEMU |
 | `mi_module.h`, `poll.c` | a module whose device could not be registered left its files in `/proc`, and `mi_sys` left `/dev/mi_poll` when it was unloaded: both pointed into a module that was gone | reading |
+| unloading `mi_sys` | loading took a reference that unloading never gave back, so nothing was cleaned up: the log thread `mi_log` went on in memory that was gone, and the kernel stopped. The files in `/proc`, the heaps and the memory shrinker stayed too | QEMU: all modules but `mhal` unload and load again three times |
+| `MI_COMMON_UnloadDebugFile` | for a name that was not found it released another lock than it had taken: the next user waited for ever | reading |
 | `_mi_sys_try_unmap_usr_map`, `mi_sys_userdev_mmap`, `MI_SYS_IMPL_Mmap` | the record of a mapping was used after its lock had been released; two threads that mapped one buffer at once were a `BUG`; a failed mapping was reported as success | reading |
 | `MI_IMPL_DIVP_DestroyChn` | a task that had not ended when its channel was destroyed stayed in the count of working tasks, and no channel got a picture any more | reading |
 | `MI_VENC_IMPL_InsertUserData` | data that could not be read was taken as zeros and reported as success | QEMU on infinity6e |
 | `_MI_VENC_OnDumpOutPortAttr` and the other reports of `mi_venc` | reading the files in `/proc` while a channel was destroyed was an oops | QEMU |
+| `_MI_DIVP_OnDumpOutPortAttr` and the other reports of `mi_divp` | reading the files in `/proc` while a channel was destroyed used its memory after it was freed | QEMU on infinity2m |
 | `_MI_VENC_MapMemToFile` | a debug dump whose file did not open left the address limit of the kernel set, and one that could not be written never ended | reading |
 | `_MI_AI_DeInitHwTimer` | the timer of `TriggerInterval` went on without anybody to handle its interrupt | reading |
 | `DrvAudOpenDma`, `DrvDispCtxInit`, `DrvPnlCtxInit`, `isp_fwrite` (`isp_isr`) | memory and interrupts of a failed start were lost, and the next call used the missing parts; the interrupt of the debug command was not given back | reading |
@@ -72,7 +75,7 @@ Evidence:
 
 Not in the tables: `MI_AI_DeInitDev` and the other explicit DeInit calls take a module down for all programs, not only for the caller.
 
-Totals: high 25, medium 123, low 57; 7 of 205 proven by a run.
+Totals: high 25, medium 122, low 57; 7 of 204 proven by a run.
 One entry can cover several functions with the same fault.
 
 ## High
@@ -111,7 +114,6 @@ One entry can cover several functions with the same fault.
 |---|---|---|---|
 | `mi_common/device.c` | `MI_DEVICE_Register` | the minor number stays taken when the device node cannot be created | read |
 | `mi_sys/drv_proc_ext_k.c` | `MI_SYS_IMPL_DumpChnCommonInfo` | the pass loop is bounded by the pass's input port number | read |
-| `mi_sys/linux.c` | `MI_COMMON_UnloadDebugFile` | "not found" releases `s_commonraw_proc_mutex_lock`, not `s_commoninfo_proc_mutex_lock` which it took: the next user of the latter blocks for ever | read |
 | `mi_sys/mi_sys_buf_mgr.c` | `_mi_calc_sys_frame_size` | 8-bit Bayer aligns the height with the horizontal alignment | read |
 | `mi_sys/mi_sys_buf_mgr.c` | `_mi_clear_framebuf_pading_area` | with the GFX engine the surface height is only that of the padding rows, and the mapping covers `u16Height` rows while rows up to `u32YEnd` are cleared | read |
 | `mi_sys/mi_sys_frc_impl.c` | `MI_SYS_IMPL_RcAcceptBufDispatch` | `pstInputPort->u32MagicNumber` is logged before the NULL check | read |
