@@ -3943,9 +3943,7 @@ MI_S32 MI_SYS_IMPL_Mmap(MI_PHY phyAddr, MI_U32 u32Size, void **ppVirtualAddress,
             ret = MI_ERR_SYS_FAILED;
             goto EXIT;
         }
-        if (populate)
-            mm_populate((unsigned long)*ppVirtualAddress, populate);
-
+        /* mm_populate() is for the pages of the file below; it also takes mmap_sem itself */
         vma = find_vma(current->mm, (unsigned long)*ppVirtualAddress);
         vm_len = vma->vm_end - vma->vm_start;
         if ((vm_len >> PAGE_SHIFT) > pages)
@@ -3991,7 +3989,10 @@ MI_S32 MI_SYS_IMPL_Munmap(void *pVirtualAddress, MI_U32 u32Size)
 
         down_write(&current->mm->mmap_sem);
         vma = find_vma(current->mm, (unsigned long)pVirtualAddress);
-        if (pgprot_val(vma->vm_page_prot) == pgprot_val(vm_get_page_prot(vma->vm_flags)))
+        /* only what MI_SYS_Mmap made: other pages may be absent, and the fault needs mmap_sem */
+        if (vma && vma->vm_start <= (unsigned long)pVirtualAddress && (vma->vm_flags & VM_PFNMAP)
+            && u32Size <= vma->vm_end - (unsigned long)pVirtualAddress
+            && pgprot_val(vma->vm_page_prot) == pgprot_val(vm_get_page_prot(vma->vm_flags)))
             mi_sys_buf_mgr_flush_inv_cache(pVirtualAddress, u32Size);
         retValue = do_munmap(current->mm, (unsigned long)pVirtualAddress, u32Size);
         up_write(&current->mm->mmap_sem);
@@ -4039,22 +4040,21 @@ MI_S32 MI_SYS_IMPL_Va2Pa(void *pVirAddr, MI_PHY *pPhyAddr)
     unsigned long addr;
     struct vm_area_struct *vma;
 
-    if (current->mm)
+    if (!current->mm)
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+
+    down_write(&current->mm->mmap_sem);
+    addr = (unsigned long)pVirAddr;
+    vma = find_vma(current->mm, addr);
+    if (!vma || addr < vma->vm_start)
     {
-        down_write(&current->mm->mmap_sem);
-        addr = (unsigned long)pVirAddr;
-        vma = find_vma(current->mm, addr);
-        if (!vma)
-        {
-            up_write(&current->mm->mmap_sem);
-            return MI_ERR_SYS_ILLEGAL_PARAM;
-        }
-        MI_SYS_BUG_ON(4597, addr < vma->vm_start || addr > vma->vm_end);
-        ret = follow_pfn(vma, addr, &pfn);
         up_write(&current->mm->mmap_sem);
-        if (ret)
-            return MI_ERR_SYS_ILLEGAL_PARAM;
+        return MI_ERR_SYS_ILLEGAL_PARAM;
     }
+    ret = follow_pfn(vma, addr, &pfn);
+    up_write(&current->mm->mmap_sem);
+    if (ret)
+        return MI_ERR_SYS_ILLEGAL_PARAM;
     *pPhyAddr = mi_sys_Cpu2Miu_BusAddr((addr & ~PAGE_MASK) + (pfn << PAGE_SHIFT));
     return MI_SUCCESS;
 }
@@ -4134,6 +4134,8 @@ MI_S32 MI_SYS_IMPL_GetChnMMAConf(MI_ModuleId_e eModId, MI_U32 u32DevId, MI_U32 u
     char *pu8MMAHeapName;
 
     DBG_ENTER(4694);
+    if (!u32Length)
+        return MI_ERR_SYS_ILLEGAL_PARAM;
     CamOsTsemDown(&mi_sys_global_dev_list_semlock);
     CAM_OS_LIST_FOR_EACH(pos, &mi_sys_global_dev_list)
     {
@@ -4181,10 +4183,18 @@ MI_S32 MI_SYS_IMPL_GetBindbyDest(MI_SYS_ChnPort_t *pstChnInputPort, MI_SYS_ChnPo
 
     DBG_ENTER(4743);
     pstInputPort = _MI_SYS_IMPL_GetInputPortInfo(pstChnInputPort);
-    MI_SYS_BUG_ON(4745, !pstInputPort);
+    if (!pstInputPort)
+    {
+        DBG_EXIT_ERR(4745, "no such input port\n");
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
 
     pstOutputPort = _MI_SYS_IMPL_GetInputportPeer(pstInputPort);
-    MI_SYS_BUG_ON(4748, !pstOutputPort);
+    if (!pstOutputPort)
+    {
+        DBG_EXIT_ERR(4748, "the port is not bound\n");
+        return MI_ERR_SYS_UNEXIST;
+    }
 
     pstChnOutputPort->eModId = pstOutputPort->pstChnPass->pstDevChn->pstModDev->eModuleId;
     pstChnOutputPort->u32DevId = pstOutputPort->pstChnPass->pstDevChn->pstModDev->u32DevId;
@@ -4872,7 +4882,7 @@ MI_S32 MI_SYS_IMPL_ConfigPrivateMMAPool(MI_SYS_GlobalPrivPoolConfig_t *pstGlobal
             u32PrivateHeapSize = pstGlobalPrivPoolConf->uConfig.stPreChnPortOutputPrivPool.u32PrivateHeapSize;
         DBG_INFO(5544, "eModule = %d u32Devid = %d s32ChnId = %d  u32Port = %d u8MMAHeapName = %s  u32PrivateHeapSize = %d\n",
                  eModule, u32Devid, s32ChnId, u32Port, pu8MMAHeapName, u32PrivateHeapSize);
-        if (pstGlobalPrivPoolConf->bCreate && !u32PrivateHeapSize)
+        if (eModule >= E_MI_MODULE_ID_MAX || (pstGlobalPrivPoolConf->bCreate && !u32PrivateHeapSize))
             return MI_ERR_SYS_ILLEGAL_PARAM;
         return _MI_SYS_IMPL_ConfigChnPortBufPrivateMMAHeap(eModule, u32Devid, s32ChnId, u32Port, pu8MMAHeapName, u32PrivateHeapSize);
     }
@@ -4884,7 +4894,7 @@ MI_S32 MI_SYS_IMPL_ConfigPrivateMMAPool(MI_SYS_GlobalPrivPoolConfig_t *pstGlobal
 
     DBG_INFO(5556, "eModule = %d u32Devid = %d s32ChnId = %d  u8MMAHeapName = %s  u32PrivateHeapSize = %d\n",
              eModule, u32Devid, s32ChnId, pu8MMAHeapName, u32PrivateHeapSize);
-    if (pstGlobalPrivPoolConf->bCreate && !u32PrivateHeapSize)
+    if (eModule >= E_MI_MODULE_ID_MAX || (pstGlobalPrivPoolConf->bCreate && !u32PrivateHeapSize))
         return MI_ERR_SYS_ILLEGAL_PARAM;
     return _MI_SYS_IMPL_ConfigDevChnPrivateMMAHeap(eModule, u32Devid, s32ChnId, pu8MMAHeapName, u32PrivateHeapSize);
 }
@@ -4898,6 +4908,9 @@ MI_S32 MI_SYS_IMPL_PrivateDevChnHeapAlloc2(MI_ModuleId_e eModule, MI_U32 u32Devi
     MI_U32 u32BufInfo;
     MI_S32 ret;
     unsigned long offset_in_heap;
+
+    if (eModule >= E_MI_MODULE_ID_MAX)
+        return MI_ERR_SYS_ILLEGAL_PARAM;
 
     CamOsMutexLock(&mi_sys_module_pri_mma_heap_dev_list_mute[eModule]);
     CAM_OS_LIST_FOR_EACH(pos, &mi_sys_module_pri_mma_heap_dev_list[eModule])
@@ -4978,9 +4991,8 @@ MI_S32 MI_SYS_IMPL_PrivateDevChnHeapFree(MI_ModuleId_e eModule, MI_U32 u32Devid,
 
     if (eModule >= E_MI_MODULE_ID_MAX)
     {
-        DBG_ERR(5662, "eModule = %d, pri_list addr: %p, pri_list[%d] addr: %p\n", eModule,
-                mi_sys_module_pri_mma_heap_dev_list_mute, eModule, &mi_sys_module_pri_mma_heap_dev_list_mute[eModule]);
-        MI_SYS_BUG_ON(5662, eModule >= E_MI_MODULE_ID_MAX);
+        DBG_ERR(5662, "eModule = %d\n", eModule);
+        return MI_ERR_SYS_ILLEGAL_PARAM;
     }
 
     CamOsMutexLock(&mi_sys_module_pri_mma_heap_dev_list_mute[eModule]);
@@ -5887,7 +5899,11 @@ MI_S32 MI_SYS_IMPL_MmaFree(MI_PHY phyAddr)
     CamOsMutexUnlock(&mi_sys_user_getbuf_info_list_mute);
     tmp = mi_sys_mma_find_allocation_by_pa(phyAddr);
     if (tmp) {
-        MI_SYS_BUG_ON(6801, CamOsAtomicRead(&tmp->ref_cnt) != 0);
+        /* a picture buffer that is in use, not memory of MI_SYS_MMA_Alloc */
+        if (CamOsAtomicRead(&tmp->ref_cnt) != 0) {
+            DBG_ERR(6801, "buffer in use, phyAddr=0x%llx\n", phyAddr);
+            return MI_ERR_SYS_ILLEGAL_PARAM;
+        }
         MI_SYS_BUG_ON(6802, tmp->ops.OnRelease == NULL);
         tmp->ops.OnRelease(tmp);
     } else {
@@ -6535,8 +6551,10 @@ MI_S32 MI_SYS_IMPL_MemsetPa(MI_PHY pa, MI_U32 u32Val, MI_U32 u32Lenth)
     int ret;
     MSYS_DMA_FILL stFillConfig;
 
-    MI_SYS_BUG_ON(8008, !pa);
-    MI_SYS_BUG_ON(8009, !u32Lenth);
+    if (!pa || !u32Lenth) {
+        DBG_ERR(8008, "address 0x%llx length 0x%x\n", pa, u32Lenth);
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
 
     memset(&stFillConfig, 0, sizeof(stFillConfig));
     stFillConfig.phyaddr = pa;
@@ -6557,9 +6575,10 @@ MI_S32 MI_SYS_IMPL_MemcpyPa(MI_PHY paDst, MI_PHY paSrc, MI_U32 u32Lenth)
     int ret;
     MSYS_DMA_COPY stCopyConfig;
 
-    MI_SYS_BUG_ON(8030, !paDst);
-    MI_SYS_BUG_ON(8031, !paSrc);
-    MI_SYS_BUG_ON(8032, !u32Lenth);
+    if (!paDst || !paSrc || !u32Lenth) {
+        DBG_ERR(8030, "to 0x%llx from 0x%llx length 0x%x\n", paDst, paSrc, u32Lenth);
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
 
     stCopyConfig.phyaddr_src = paSrc;
     stCopyConfig.phyaddr_dst = paDst;
@@ -6688,8 +6707,12 @@ MI_S32 MI_SYS_IMPL_BufFillPa(MI_SYS_FrameData_t *pstBuf, MI_U32 u32Val, MI_SYS_W
     memset(&stFillConfig, 0, sizeof(stFillConfig));
 
     for (i = 0; i < u8UsedBufCnt; i++) {
-        MI_SYS_BUG_ON(8229, !pstBuf->phyAddr[i]);
-        MI_SYS_BUG_ON(8230, !pstBuf->u32Stride[i]);
+        if (!pstBuf->phyAddr[i] || !pstBuf->u32Stride[i]) {
+            DBG_ERR(8229, "plane %d has no address or stride\n", i);
+            return MI_ERR_SYS_ILLEGAL_PARAM;
+        }
+        if (!u32DstWriteHeight[i] || !u32DstWidthDataBytes[i])
+            continue;
 
         stBlitConfig.phyaddr_dst = pstBuf->phyAddr[i] + u32DstWidthOffsetBytes[i] + au32Y[i] * pstBuf->u32Stride[i];
         stBlitConfig.lineofst_dst = pstBuf->u32Stride[i];
@@ -6817,10 +6840,10 @@ MI_S32 MI_SYS_IMPL_BufBlitPa(MI_SYS_FrameData_t *pstDstBuf, MI_SYS_WindowRect_t 
     memset(&stCopyConfig, 0, sizeof(stCopyConfig));
 
     for (i = 0; i < u8UsedBufCnt; i++) {
-        MI_SYS_BUG_ON(8431, !pstDstBuf->phyAddr[i]);
-        MI_SYS_BUG_ON(8432, !pstDstBuf->u32Stride[i]);
-        MI_SYS_BUG_ON(8433, !pstSrcBuf->phyAddr[i]);
-        MI_SYS_BUG_ON(8434, !pstSrcBuf->u32Stride[i]);
+        if (!pstDstBuf->phyAddr[i] || !pstDstBuf->u32Stride[i] || !pstSrcBuf->phyAddr[i] || !pstSrcBuf->u32Stride[i]) {
+            DBG_ERR(8431, "plane %d has no address or stride\n", i);
+            return MI_ERR_SYS_ILLEGAL_PARAM;
+        }
 
         stBlitConfig.phyaddr_src = pstSrcBuf->phyAddr[i] + u32SrcWidthOffsetBytes[i] + pstSrcBuf->u32Stride[i] * pstSrcRect->u16Y;
         stBlitConfig.phyaddr_dst = pstDstBuf->phyAddr[i] + u32DstWidthOffsetBytes[i] + pstDstBuf->u32Stride[i] * pstDstRect->u16Y;
@@ -6828,14 +6851,17 @@ MI_S32 MI_SYS_IMPL_BufBlitPa(MI_SYS_FrameData_t *pstDstBuf, MI_SYS_WindowRect_t 
         stBlitConfig.lineofst_dst = pstDstBuf->u32Stride[i];
         stBlitConfig.width_src = stBlitConfig.width_dst =
             min(u32DstWidthDataBytes[i], u32SrcWidthDataBytes[i]);
-        stBlitConfig.length = stBlitConfig.width_src * min(u16DstHGap, u16SrcHGap);
+        stBlitConfig.length = stBlitConfig.width_src * min(min(u16DstHGap, pstDstRect->u16Height), min(u16SrcHGap, pstSrcRect->u16Height));
         DBG_INFO(8441, "Src bytes %d src offset %d dst bytes %d dst offset %d\n", u32SrcWidthDataBytes[i],
                    u32SrcWidthOffsetBytes[i], u32DstWidthDataBytes[i], u32DstWidthOffsetBytes[i]);
         DBG_INFO(8444, "phy src %llx phy dst %llx lineoffset_src %d lineoffsetdst %d wid_src %d wid_dst %d size %d\n",
                    stBlitConfig.phyaddr_src, stBlitConfig.phyaddr_dst, stBlitConfig.lineofst_src, stBlitConfig.lineofst_dst,
                    stBlitConfig.width_src, stBlitConfig.width_dst, stBlitConfig.length);
 
-        MI_SYS_BUG_ON(8445, !stBlitConfig.length);
+        if (!stBlitConfig.length) {
+            DBG_ERR(8445, "empty rectangle\n");
+            return MI_ERR_SYS_ILLEGAL_PARAM;
+        }
 
         if (pstSrcBuf->u32Stride[i] == u32SrcWidthDataBytes[i] && pstDstBuf->u32Stride[i] == u32DstWidthDataBytes[i]
             && u32SrcWidthDataBytes[i] == u32DstWidthDataBytes[i]) {

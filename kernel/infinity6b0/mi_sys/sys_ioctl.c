@@ -82,7 +82,7 @@ static MI_S32 MI_SYS_IOCTL_GetBindbyDest(MI_DEVICE_Context_t *env, void *ptr)
     MI_SYS_ChnPortArg_t *arg = (MI_SYS_ChnPortArg_t *)ptr;
     MI_SYS_ChnPort_t *pSrcChn = &arg->stSrcChnPort;
     MI_SYS_ChnPort_t *pDstChn = &arg->stDstChnPort;
-    MI_SYS_ChnPort_t stChnPort;
+    MI_SYS_ChnPort_t stChnPort = {0};
 
     AUTO_LOCK(env, mutex);
     s32Ret = MI_SYS_IMPL_GetBindbyDest(pDstChn, &stChnPort);
@@ -139,7 +139,7 @@ static MI_S32 MI_SYS_IOCTL_Mmap(MI_DEVICE_Context_t *env, void *ptr)
     MI_PHY phyAddr = arg->phyAddr;
     MI_U32 u32Size = arg->u32Size;
     MI_BOOL bCache = arg->bCache;
-    void *pVirtualAddress;
+    void *pVirtualAddress = NULL;
 
     AUTO_LOCK(env, mutex);
     s32Ret = MI_SYS_IMPL_Mmap(phyAddr, u32Size, &pVirtualAddress, bCache);
@@ -164,7 +164,7 @@ static MI_S32 MI_SYS_IOCTL_Va2Pa(MI_DEVICE_Context_t *env, void *ptr)
     MI_S32 s32Ret;
     MI_SYS_VA2PA_t *arg = (MI_SYS_VA2PA_t *)ptr;
     void *pVirtualAddress = arg->pVirtualAddress;
-    MI_PHY phyAddr;
+    MI_PHY phyAddr = 0;
 
     AUTO_LOCK(env, mutex);
     s32Ret = MI_SYS_IMPL_Va2Pa(pVirtualAddress, &phyAddr);
@@ -323,12 +323,18 @@ static MI_S32 MI_SYS_IOCTL_MmaAlloc(MI_DEVICE_Context_t *env, void *ptr)
     MI_S32 s32Ret;
     MI_SYS_Mma_Alloc_t *stMmaAlloc = (MI_SYS_Mma_Alloc_t *)ptr;
 
+    const char *szBufName = "app-mmaAlloc";
+
     AUTO_LOCK(env, mutex);
-    if (stMmaAlloc->szBufName == NULL)
-        stMmaAlloc->szBufName = "app-mmaAlloc";
-    else
-        stMmaAlloc->szBufName = (char *)stMmaAlloc + (MI_U32)stMmaAlloc->szBufName;
-    s32Ret = MI_SYS_IMPL_MmaAlloc_ByChn((MI_U8 *)stMmaAlloc->szMMAHeapName, (MI_U8 *)stMmaAlloc->szBufName, stMmaAlloc->blkSize, &stMmaAlloc->pu64PhyAddr, (void *)MI_SYS_USER_CALLER);
+    stMmaAlloc->szMMAHeapName[sizeof(stMmaAlloc->szMMAHeapName) - 1] = '\0';
+    if (stMmaAlloc->szBufName)
+    {
+        /* the program sends where the name starts in szMMAHeapName */
+        if ((unsigned long)stMmaAlloc->szBufName >= sizeof(stMmaAlloc->szMMAHeapName))
+            return MI_ERR_SYS_ILLEGAL_PARAM;
+        szBufName = stMmaAlloc->szMMAHeapName + (unsigned long)stMmaAlloc->szBufName;
+    }
+    s32Ret = MI_SYS_IMPL_MmaAlloc_ByChn((MI_U8 *)stMmaAlloc->szMMAHeapName, (MI_U8 *)szBufName, stMmaAlloc->blkSize, &stMmaAlloc->pu64PhyAddr, (void *)MI_SYS_USER_CALLER);
     return s32Ret;
 }
 
@@ -342,12 +348,33 @@ static MI_S32 MI_SYS_IOCTL_MmaFree(MI_DEVICE_Context_t *env, void *ptr)
     return s32Ret;
 }
 
+/* cache operations on an address that is not mapped are a fault of the kernel */
+static MI_BOOL _MI_SYS_IsUserRange(unsigned long ulStart, unsigned long ulLen)
+{
+    struct vm_area_struct *vma;
+    unsigned long ulEnd = ulStart + ulLen;
+
+    if (!current->mm || ulEnd < ulStart || ulEnd > TASK_SIZE)
+        return FALSE;
+    down_read(&current->mm->mmap_sem);
+    for (vma = find_vma(current->mm, ulStart); vma && vma->vm_start <= ulStart && (vma->vm_flags & VM_READ); vma = vma->vm_next)
+    {
+        ulStart = vma->vm_end;
+        if (ulStart >= ulEnd)
+            break;
+    }
+    up_read(&current->mm->mmap_sem);
+    return ulStart >= ulEnd;
+}
+
 static MI_S32 MI_SYS_IOCTL_FlushInvCache(MI_DEVICE_Context_t *env, void *ptr)
 {
     MI_S32 s32Ret;
     MI_SYS_FlushInvCache_t *pstFlushInvCache = (MI_SYS_FlushInvCache_t *)ptr;
 
     AUTO_LOCK(env, mutex);
+    if (!_MI_SYS_IsUserRange((unsigned long)pstFlushInvCache->pVirtualAddress, pstFlushInvCache->length))
+        return MI_ERR_SYS_ILLEGAL_PARAM;
     s32Ret = MI_SYS_IMPL_FlushInvCache(pstFlushInvCache->pVirtualAddress, pstFlushInvCache->length);
     return s32Ret;
 }
@@ -462,7 +489,7 @@ static MI_S32 MI_SYS_IOCTL_ConfigPrivateMMAHeap(MI_DEVICE_Context_t *env, void *
     if (pstGlobalPrivPoolConf->eInsidePrivatePoolType == E_MI_SYS_VPE_TO_VENC_PRIVATE_RING_POOL)
     {
         stGlobalPrivPoolConfig.uConfig.stPreVpe2VencRingPrivPoolConfig.u32VencInputRingPoolStaticSize = pstGlobalPrivPoolConf->u32PrivateHeapSize;
-        snprintf(stGlobalPrivPoolConfig.uConfig.stPreVpe2VencRingPrivPoolConfig.u8MMAHeapName, MI_MAX_MMA_HEAP_LENGTH, pstGlobalPrivPoolConf->u8MMAHeapName);
+        snprintf(stGlobalPrivPoolConfig.uConfig.stPreVpe2VencRingPrivPoolConfig.u8MMAHeapName, MI_MAX_MMA_HEAP_LENGTH, "%.*s", MI_MAX_MMA_HEAP_LENGTH - 1, pstGlobalPrivPoolConf->u8MMAHeapName);
     }
     else if (pstGlobalPrivPoolConf->eInsidePrivatePoolType == E_MI_SYS_PER_CHN_PRIVATE_POOL)
     {
@@ -470,14 +497,14 @@ static MI_S32 MI_SYS_IOCTL_ConfigPrivateMMAHeap(MI_DEVICE_Context_t *env, void *
         stGlobalPrivPoolConfig.uConfig.stPreChnPrivPoolConfig.u32Devid = pstGlobalPrivPoolConf->u32DevId;
         stGlobalPrivPoolConfig.uConfig.stPreChnPrivPoolConfig.u32Channel = pstGlobalPrivPoolConf->u32ChnId;
         stGlobalPrivPoolConfig.uConfig.stPreChnPrivPoolConfig.u32PrivateHeapSize = pstGlobalPrivPoolConf->u32PrivateHeapSize;
-        snprintf(stGlobalPrivPoolConfig.uConfig.stPreChnPrivPoolConfig.u8MMAHeapName, MI_MAX_MMA_HEAP_LENGTH, pstGlobalPrivPoolConf->u8MMAHeapName);
+        snprintf(stGlobalPrivPoolConfig.uConfig.stPreChnPrivPoolConfig.u8MMAHeapName, MI_MAX_MMA_HEAP_LENGTH, "%.*s", MI_MAX_MMA_HEAP_LENGTH - 1, pstGlobalPrivPoolConf->u8MMAHeapName);
     }
     else if (pstGlobalPrivPoolConf->eInsidePrivatePoolType == E_MI_SYS_PER_DEV_PRIVATE_POOL)
     {
         stGlobalPrivPoolConfig.uConfig.stPreDevPrivPoolConfig.eModule = pstGlobalPrivPoolConf->eModule;
         stGlobalPrivPoolConfig.uConfig.stPreDevPrivPoolConfig.u32Devid = pstGlobalPrivPoolConf->u32DevId;
         stGlobalPrivPoolConfig.uConfig.stPreDevPrivPoolConfig.u32PrivateHeapSize = pstGlobalPrivPoolConf->u32PrivateHeapSize;
-        snprintf(stGlobalPrivPoolConfig.uConfig.stPreDevPrivPoolConfig.u8MMAHeapName, MI_MAX_MMA_HEAP_LENGTH, pstGlobalPrivPoolConf->u8MMAHeapName);
+        snprintf(stGlobalPrivPoolConfig.uConfig.stPreDevPrivPoolConfig.u8MMAHeapName, MI_MAX_MMA_HEAP_LENGTH, "%.*s", MI_MAX_MMA_HEAP_LENGTH - 1, pstGlobalPrivPoolConf->u8MMAHeapName);
     }
     else if (pstGlobalPrivPoolConf->eInsidePrivatePoolType == E_MI_SYS_PER_CHN_PORT_OUTPUT_POOL)
     {
@@ -486,7 +513,7 @@ static MI_S32 MI_SYS_IOCTL_ConfigPrivateMMAHeap(MI_DEVICE_Context_t *env, void *
         stGlobalPrivPoolConfig.uConfig.stPreChnPortOutputPrivPool.u32Channel = pstGlobalPrivPoolConf->u32ChnId;
         stGlobalPrivPoolConfig.uConfig.stPreChnPortOutputPrivPool.u32Port = pstGlobalPrivPoolConf->u32Port;
         stGlobalPrivPoolConfig.uConfig.stPreChnPortOutputPrivPool.u32PrivateHeapSize = pstGlobalPrivPoolConf->u32PrivateHeapSize;
-        snprintf(stGlobalPrivPoolConfig.uConfig.stPreChnPortOutputPrivPool.u8MMAHeapName, MI_MAX_MMA_HEAP_LENGTH, pstGlobalPrivPoolConf->u8MMAHeapName);
+        snprintf(stGlobalPrivPoolConfig.uConfig.stPreChnPortOutputPrivPool.u8MMAHeapName, MI_MAX_MMA_HEAP_LENGTH, "%.*s", MI_MAX_MMA_HEAP_LENGTH - 1, pstGlobalPrivPoolConf->u8MMAHeapName);
     }
     s32Ret = MI_SYS_IMPL_ConfigPrivateMMAPool(&stGlobalPrivPoolConfig);
     return s32Ret;
@@ -541,13 +568,22 @@ static MI_S32 MI_SYS_IOCTL_PrivateDevChnHeapAlloc(MI_DEVICE_Context_t *env, void
 {
     MI_SYS_PrivateDevChnHeapAlloc_t *pstPrivHeapAlloc = (MI_SYS_PrivateDevChnHeapAlloc_t *)ptr;
 
+    MI_U8 *pu8BufName = pstPrivHeapAlloc->pu8BufName;
+    MI_U8 *pu8MmaName = NULL;
+
     AUTO_LOCK(env, mutex);
-    if (pstPrivHeapAlloc->pu8BufName[0] == 0)
-        strcpy((char *)pstPrivHeapAlloc->pu8BufName, "app-privAlloc");
-    else if (pstPrivHeapAlloc->pu8MmaName)
-        pstPrivHeapAlloc->pu8MmaName = pstPrivHeapAlloc->pu8BufName + (MI_U32)pstPrivHeapAlloc->pu8MmaName;
+    pu8BufName[sizeof(pstPrivHeapAlloc->pu8BufName) - 1] = 0;
+    if (pstPrivHeapAlloc->pu8MmaName)
+    {
+        /* the program sends where the name starts in pu8BufName */
+        if ((unsigned long)pstPrivHeapAlloc->pu8MmaName >= sizeof(pstPrivHeapAlloc->pu8BufName))
+            return MI_ERR_SYS_ILLEGAL_PARAM;
+        pu8MmaName = pu8BufName + (unsigned long)pstPrivHeapAlloc->pu8MmaName;
+    }
+    if (pu8BufName[0] == 0)
+        pu8BufName = (MI_U8 *)"app-privAlloc";
     return MI_SYS_IMPL_PrivateDevChnHeapAlloc2(pstPrivHeapAlloc->eModule, pstPrivHeapAlloc->u32DevId, pstPrivHeapAlloc->s32ChnId,
-                                               pstPrivHeapAlloc->pu8MmaName, pstPrivHeapAlloc->pu8BufName,
+                                               pu8MmaName, pu8BufName,
                                                pstPrivHeapAlloc->u32BlkSize, &pstPrivHeapAlloc->phyAddr, pstPrivHeapAlloc->bTailAlloc);
 }
 
