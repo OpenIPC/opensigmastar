@@ -39,7 +39,7 @@ float algo_fast_sigmoid(float x)
 	return 1.0f / (e.f + 1.0f);
 }
 
-int algo_ini_get(const char *section, const char *key, const char *file, char *value)
+int algo_ini_get(const char *section, const char *key, const char *file, char *value, size_t room)
 {
 	char line[LINE_SIZE + 4];
 	char title[64];
@@ -67,6 +67,9 @@ int algo_ini_get(const char *section, const char *key, const char *file, char *v
 		fclose(fp);
 		while (p[1] == ' ')
 			p++;
+		p[1 + strcspn(p + 1, "\r\n")] = '\0';
+		if (strlen(p + 1) >= room)
+			return -1;
 		strcpy(value, p + 1);
 		return 0;
 	}

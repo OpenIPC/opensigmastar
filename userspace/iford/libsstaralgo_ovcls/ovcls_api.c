@@ -86,7 +86,7 @@ static void model_close(struct model *m)
 static float *model_embed(struct model *m, void *data, MI_PHY phy, int line)
 {
 	MI_IPU_TensorVector_t in = {0};
-	float *embed = NULL;
+	float *embed;
 	float *copy;
 	int ret;
 
@@ -96,10 +96,9 @@ static float *model_embed(struct model *m, void *data, MI_PHY phy, int line)
 	ret = MI_IPU_Invoke(m->chn, &in, &m->out);
 	if (ret) {
 		ALGO_ERR(line, "MI_IPU_Invoke error, ret[0x%x]\n\n", ret);
-		MI_IPU_DestroyCHN(m->chn);
-	} else {
-		embed = m->out.astArrayTensors[0].ptTensorData[0];
+		return NULL;
 	}
+	embed = m->out.astArrayTensors[0].ptTensorData[0];
 	copy = malloc(EMBED_SIZE * sizeof(*copy));
 	return memcpy(copy, embed, EMBED_SIZE * sizeof(*copy));
 }
@@ -116,7 +115,7 @@ static float *text_embed(struct ovcls *ovcls, const char *text)
 	int tokens[TEXT_TOKENS] = {0};
 	int i;
 
-	vocab_encode(&ovcls->vocab, text, tokens);
+	vocab_encode(&ovcls->vocab, text, tokens, TEXT_TOKENS);
 	for (i = 0; i < TEXT_TOKENS; i++)
 		narrow[i] = tokens[i];
 	memcpy(ovcls->tokens, narrow, sizeof(narrow));
@@ -131,7 +130,7 @@ static void image_dump(const OvclsAlgo_Input_t *image, int tell)
 
 	if (!dump)
 		return;
-	ret = algo_ini_get("SET_ENV", "SS_ALGO_I", dump_ini, dir);
+	ret = algo_ini_get("SET_ENV", "SS_ALGO_I", dump_ini, dir, sizeof(dir));
 	if (tell)
 		printf("save data to %s\n", dir);
 	if (!ret)
@@ -150,7 +149,7 @@ static void labels_add(struct database *db, const char *text)
 	db->label[db->labels++] = strdup(text);
 }
 
-static void labels_load(struct database *db, const char *path)
+static int labels_load(struct database *db, const char *path)
 {
 	FILE *fp = fopen(path, "r");
 	char *line = NULL;
@@ -160,7 +159,7 @@ static void labels_load(struct database *db, const char *path)
 	labels_cut(db, 0);
 	if (!fp) {
 		perror(path);
-		exit(0);
+		return 11;
 	}
 	while ((len = getline(&line, &size, fp)) >= 0) {
 		if (len && line[len - 1] == '\n')
@@ -170,6 +169,7 @@ static void labels_load(struct database *db, const char *path)
 	free(line);
 	fclose(fp);
 	printf("load %d label from %s\n", db->labels, path);
+	return 0;
 }
 
 static void *file_load(const char *path, size_t *size)
@@ -184,6 +184,7 @@ static void *file_load(const char *path, size_t *size)
 	}
 	if (fseek(fp, 0, SEEK_END)) {
 		fprintf(stderr, "Can not seek END\n");
+		fclose(fp);
 		return NULL;
 	}
 	*size = ftell(fp);
@@ -192,7 +193,6 @@ static void *file_load(const char *path, size_t *size)
 	if (fread(data, 1, *size, fp) != *size) {
 		fprintf(stderr, "fread failed\n");
 		*size = 0;
-		return data;
 	}
 	fclose(fp);
 	return data;
@@ -207,14 +207,22 @@ static void database_load(struct database *db, const char *path)
 	printf("load %d items from %s\n", db->rows, path);
 	free(db->embed);
 	db->embed = db->rows ? malloc(db->rows * EMBED_SIZE * sizeof(float)) : NULL;
-	memcpy(db->embed, data, size);
+	if (db->rows)
+		memcpy(db->embed, data, db->rows * EMBED_SIZE * sizeof(float));
 	free(data);
 }
 
-static void database_open(struct database *db, const char *path, const char *label_path)
+static int database_open(struct database *db, const char *path, const char *label_path)
 {
+	int ret;
+
 	database_load(db, path);
-	labels_load(db, label_path);
+	ret = labels_load(db, label_path);
+	while (db->labels < db->rows)
+		labels_add(db, "");
+	db->size = db->rows;
+	db->count = db->rows;
+	return ret;
 }
 
 static void database_clear(struct database *db, int num)
@@ -230,11 +238,15 @@ static void database_clear(struct database *db, int num)
 }
 
 /* When the database is full the oldest entry makes room: the last keep rows move up */
-static void database_add(struct database *db, float *embed, const char *label, int keep)
+static int database_add(struct database *db, float *embed, const char *label, int keep)
 {
 	int row = db->count;
 	int i;
 
+	if (!embed || db->size <= 0) {
+		free(embed);
+		return 5;
+	}
 	embed_normalize(embed);
 	if (db->count >= db->size) {
 		row = db->size - 1;
@@ -253,6 +265,7 @@ static void database_add(struct database *db, float *embed, const char *label, i
 	for (i = 0; i < EMBED_SIZE; i++)
 		db->embed[i * db->rows + row] = embed[i];
 	free(embed);
+	return 0;
 }
 
 static int database_save(const struct database *db, const char *path, const char *label_path, const char *kind)
@@ -279,12 +292,17 @@ static int database_save(const struct database *db, const char *path, const char
 
 static int database_search(const struct database *db, float *embed, OvclsOutputInfo_t *result)
 {
-	float *score = malloc(db->rows * sizeof(*score));
+	float *score;
 
+	if (!embed || db->count <= 0) {
+		free(embed);
+		return 5;
+	}
+	score = malloc(db->rows * sizeof(*score));
 	embed_normalize(embed);
 	embed_match(db->embed, db->rows, embed, score);
 	result->class_id = embed_best(score, db->count, &result->score);
-	strcpy(result->string, db->label[result->class_id]);
+	snprintf(result->string, sizeof(result->string), "%s", db->label[result->class_id]);
 	free(score);
 	free(embed);
 	return 0;
@@ -330,7 +348,7 @@ MI_S32 ALGO_OVCLS_InitHandle(void *handle, OvclsInitInfo_t *init_info)
 	ret = MI_IPU_CreateDevice(&dev, NULL, NULL, 0);
 	if (ret) {
 		fprintf(stderr, "MI_IPU_CreateDevice(%u) failed: %d\n", dev.u32MaxVariableBufSize, ret);
-		abort();
+		return 4;
 	}
 	if (model_open(&ovcls->text)) {
 		ALGO_ERR(210, "The txt model init failed!\n");
@@ -344,11 +362,12 @@ MI_S32 ALGO_OVCLS_InitHandle(void *handle, OvclsInitInfo_t *init_info)
 		puts("text_input should refer to an uninitialized buffer !");
 	if (MI_SYS_MMA_Alloc(0, NULL, TEXT_TOKENS * sizeof(MI_S16), &phy)) {
 		puts("alloc src buff failed");
-		exit(241);
+		return 4;
 	}
 	if (MI_SYS_Mmap(phy, TEXT_TOKENS * sizeof(MI_S16), &vir, 1)) {
 		puts("mmap src buff failed");
-		exit(248);
+		MI_SYS_MMA_Free(0, phy);
+		return 4;
 	}
 	memset(vir, 0, TEXT_TOKENS * sizeof(MI_S16));
 	ovcls->tokens = vir;
@@ -389,13 +408,9 @@ MI_S32 ALGO_OVCLS_CreateImageDatabase(void *handle, int img_num, char *img_datab
 		database_clear(db, img_num);
 		return 0;
 	}
-	database_open(db, img_database_path, img_label_path);
-	db->size = db->rows;
-	db->count = db->rows;
-	return 0;
+	return database_open(db, img_database_path, img_label_path);
 }
 
-/* A text database from a file sets the size and the count of the image database, not its own */
 MI_S32 ALGO_OVCLS_CreateTextDatabase(void *handle, int text_num, char *text_database_path, char *text_label_path)
 {
 	struct ovcls *ovcls = handle;
@@ -404,18 +419,14 @@ MI_S32 ALGO_OVCLS_CreateTextDatabase(void *handle, int text_num, char *text_data
 		database_clear(&ovcls->texts, text_num);
 		return 0;
 	}
-	database_open(&ovcls->texts, text_database_path, text_label_path);
-	ovcls->images.size = ovcls->images.rows;
-	ovcls->images.count = ovcls->images.rows;
-	return 0;
+	return database_open(&ovcls->texts, text_database_path, text_label_path);
 }
 
 MI_S32 ALGO_OVCLS_AddImageToDatabase(void *handle, const OvclsAlgo_Input_t *img_input, const char *img_str)
 {
 	struct ovcls *ovcls = handle;
 
-	database_add(&ovcls->images, image_embed(ovcls, img_input), img_str, ovcls->images.size - 1);
-	return 0;
+	return database_add(&ovcls->images, image_embed(ovcls, img_input), img_str, ovcls->images.size - 1);
 }
 
 MI_S32 ALGO_OVCLS_AddTextToDatabase(void *handle, const char *promopt_text, int language_type)
@@ -424,9 +435,7 @@ MI_S32 ALGO_OVCLS_AddTextToDatabase(void *handle, const char *promopt_text, int 
 
 	if (language_type)
 		return 0;
-	/* The size of the image database is taken here too */
-	database_add(&ovcls->texts, text_embed(ovcls, promopt_text), promopt_text, ovcls->images.size - 1);
-	return 0;
+	return database_add(&ovcls->texts, text_embed(ovcls, promopt_text), promopt_text, ovcls->texts.size - 1);
 }
 
 MI_S32 ALGO_OVCLS_SaveImageDatabase(void *handle, char *img_database_path, char *img_label_path)
@@ -464,6 +473,8 @@ MI_S32 ALGO_OVCLS_SearchRoiByText(void *handle, const char *promopt_text, const 
 	float *score = malloc(num * sizeof(*score));
 	int i, k;
 
+	if (!text || num <= 0)
+		goto failed;
 	embed_normalize(text);
 	for (i = 0; i < num; i++) {
 		float *image;
@@ -471,6 +482,8 @@ MI_S32 ALGO_OVCLS_SearchRoiByText(void *handle, const char *promopt_text, const 
 
 		image_dump(&img_input[i], 0);
 		image = image_embed(ovcls, &img_input[i]);
+		if (!image)
+			goto failed;
 		norm = embed_norm(image);
 		for (k = 0; k < EMBED_SIZE; k++)
 			matrix[k * num + i] = image[k] / norm;
@@ -478,11 +491,17 @@ MI_S32 ALGO_OVCLS_SearchRoiByText(void *handle, const char *promopt_text, const 
 	}
 	embed_match(matrix, num, text, score);
 	results->class_id = embed_best(score, num, &results->score);
-	strcpy(results->string, promopt_text);
+	snprintf(results->string, sizeof(results->string), "%s", promopt_text);
 	free(score);
 	free(matrix);
 	free(text);
 	return 0;
+
+failed:
+	free(score);
+	free(matrix);
+	free(text);
+	return 5;
 }
 
 MI_S32 ALGO_OVCLS_DeInitHandle(void *handle)

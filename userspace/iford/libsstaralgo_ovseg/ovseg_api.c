@@ -181,19 +181,19 @@ MI_S32 ALGO_OVSEG_SetThreshold(void *handle, OvSegThreshold_t threshold)
 MI_S32 ALGO_OVSEG_RunDet(void *handle, const OvSegAlgo_Input_t *img_input, char *text, OvSegBox_t *bboxes, MI_S16 *num_boxes)
 {
 	OvAlgo_Input_t in = {img_input->p_vir_addr, img_input->phy_addr, img_input->buf_size};
-	OvSegBox_t box;
+	OvSegBox_t box[OVSEG_MAX_DET_OBJECT];
 	MI_S16 num = 0;
 	int ret;
 
 	*num_boxes = 0;
-	ret = ALGO_OVDET_Run(((struct ovseg *)handle)->det, &in, text, &box, &num);
+	ret = ALGO_OVDET_Run(((struct ovseg *)handle)->det, &in, text, box, &num);
 	if (ret) {
 		ALGO_ERR(416, "ALGO_OVSEG_RunDet failed (error code = %d)\n", ret);
 		return ret;
 	}
 	if (num > 0) {
 		*num_boxes = 1;
-		*bboxes = box;
+		*bboxes = box[0];
 	}
 	return 0;
 }

@@ -126,12 +126,14 @@ static int det_init(struct det *d, const DetectionInfo_t *info)
 		ret = MI_IPU_CreateDevice(&dev, NULL, d->info.ipu_firmware_path, 0);
 		if (ret) {
 			ALGO_ERR(162, "MI_IPU_CreateDevice failed(error code = %d)\n", ret);
+			det_unlock(d);
 			return ret;
 		}
 	}
 	ret = det_model_open(&d->model);
 	if (ret) {
 		ALGO_ERR(170, "det model %s load failed(%d)!\n", d->info.model, ret);
+		det_unlock(d);
 		return 3;
 	}
 	det_unlock(d);

@@ -81,6 +81,7 @@ MI_S32 ALGO_CLS_InitHandle(void *handle, InitInfo_t *initInfo)
 	}
 	ret = MI_IPU_GetInOutTensorDesc(cls->chn, &cls->desc);
 	if (ret) {
+		MI_IPU_DestroyCHN(cls->chn);
 		MI_IPU_DestroyDevice();
 		ALGO_ERR(246, "get tensor desc failed, ret:%d\n\n", ret);
 		return 4;
@@ -176,7 +177,7 @@ MI_S32 ALGO_CLS_Run(void *handle, const ALGO_Input_t *algoBufInfo, OutputInfo_t 
 	if (log_level >= LOG_DEBUG)
 		ALGO_LOG("DEBUG", 383, "time Classify : %d ms --> inference\n\n",
 			 (int)(end.tv_sec - start.tv_sec) * 1000 + (int)(end.tv_usec - start.tv_usec) / 1000);
-	if (dump && !algo_ini_get("SET_ENV", "SS_ALGO_I", dump_ini, dir))
+	if (dump && !algo_ini_get("SET_ENV", "SS_ALGO_I", dump_ini, dir, sizeof(dir)))
 		algo_buffer_save(algoBufInfo->p_vir_addr, algoBufInfo->buf_size, dir, "algo");
 	return 0;
 }

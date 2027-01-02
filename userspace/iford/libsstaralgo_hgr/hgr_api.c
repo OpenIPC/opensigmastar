@@ -100,7 +100,8 @@ MI_S32 ALGO_HGR_HandPoseRecognition(MI_HGR_HANDLE handle, AlgoHgrInputInfo_t *st
 		ALGO_ERR(51, "the hand gesture recognition  handle is nullptr\n");
 		return 1;
 	}
-	hgr_pose_run(&h->pose, stBufInfo, &detBox, output, count);
+	if (hgr_pose_run(&h->pose, stBufInfo, &detBox, output, count))
+		return 3;
 	hgr_gesture(*output, &detBox, &view);
 	hgrResult->bbox = detBox;
 	track = hgr_track_find(h, &detBox, NULL, 0, &overlap);

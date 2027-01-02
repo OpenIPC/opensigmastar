@@ -93,11 +93,13 @@ static size_t char_size(unsigned char c)
 	return (c & 0xe0) == 0xc0 ? 2 : 1;
 }
 
-/* Words are split at spaces; one that is not in the list goes in character by character */
-void vocab_encode(struct vocab *v, const char *text, int *tokens)
+/* Words are split at spaces; one that is not in the list goes in character by character. A long text is cut */
+void vocab_encode(struct vocab *v, const char *text, int *tokens, int room)
 {
+	int *end = tokens + room - 1;
+
 	*tokens++ = TOKEN_START;
-	while (*(text += strspn(text, " "))) {
+	while (tokens < end && *(text += strspn(text, " "))) {
 		size_t len = strcspn(text, " ");
 		struct vocab_word *word = v->size ? vocab_slot(v, text, len) : NULL;
 
@@ -106,7 +108,7 @@ void vocab_encode(struct vocab *v, const char *text, int *tokens)
 			text += len;
 			continue;
 		}
-		while (len) {
+		while (len && tokens < end) {
 			size_t n = char_size(*text);
 
 			if (n > len)

@@ -176,9 +176,10 @@ int fr_cos_run(struct fr_model *m, const MI_S16 *feature, const MI_S16 *batch, f
 	return cos_invoke(m, similarity, 609);
 }
 
-/* The tensors of the caller take the place of the own ones and stay there */
+/* The tensors of the caller take the place of the own ones for this run */
 int fr_cos_run_phy(struct fr_model *m, const AlgoFrInputInfo_t *feature, const MI_IPU_Tensor_t *batch, float *similarity)
 {
+	MI_IPU_TensorVector_t own = m->in;
 	int ret = cos_check(m, feature, batch, 634);
 
 	if (ret)
@@ -187,7 +188,9 @@ int fr_cos_run_phy(struct fr_model *m, const AlgoFrInputInfo_t *feature, const M
 	m->in.astArrayTensors[0].phyTensorAddr[0] = feature->phy_tensor_addr;
 	m->in.astArrayTensors[1].ptTensorData[0] = batch->ptTensorData[0];
 	m->in.astArrayTensors[1].phyTensorAddr[0] = batch->phyTensorAddr[0];
-	return cos_invoke(m, similarity, 655);
+	ret = cos_invoke(m, similarity, 655);
+	m->in = own;
+	return ret;
 }
 
 /* Whole groups of eight, also for a length in between */

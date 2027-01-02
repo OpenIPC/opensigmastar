@@ -38,8 +38,17 @@ static const struct {
 	{NULL, "sypcd", map_pcd, 9, part_pcncd, 2},
 };
 
-static MI_S32 model_read(void *buf, int offset, int size, char *data)
+/* Without a start the whole file is the model; a file that was cut off ends with an error */
+static MI_S32 model_read(void *buf, int offset, int size, char *model)
 {
+	struct det_model *m = (struct det_model *)model;
+	char *data = m->data ? m->data : m->file;
+	size_t left = m->file + m->file_size - data;
+
+	if (offset < 0 || size < 0 || (size_t)offset > left || (size_t)size > left - offset) {
+		ALGO_ERR(588, "model %s is too short\n", m->path);
+		return -1;
+	}
 	memcpy(buf, data + offset, size);
 	return 0;
 }
@@ -115,9 +124,10 @@ static int file_map(struct det_model *m, const char *path)
 	}
 	m->file_size = st.st_size;
 	m->file = mmap(NULL, m->file_size, PROT_READ, MAP_SHARED, fd, 0);
-	if (!m->file) {
+	if (m->file == MAP_FAILED) {
 		perror("failed to do mmap");
-		file_unmap(m);
+		m->file = NULL;
+		m->file_size = 0;
 		close(fd);
 		return -1;
 	}
@@ -146,7 +156,7 @@ int det_model_size(struct det_model *m, const char *path, MI_U32 *size)
 		ALGO_ERR(588, "failed to get_model_ptr: %s\n", path);
 		return 4;
 	}
-	if (MI_IPU_GetOfflineModeStaticInfo(model_read, m->data, &info)) {
+	if (MI_IPU_GetOfflineModeStaticInfo(model_read, (char *)m, &info)) {
 		ALGO_ERR(597, "get Model variable buffer size failed! model path:%s\n", m->path);
 		return 4;
 	}
@@ -201,6 +211,19 @@ void det_model_parts(struct det_model *m, struct det_strict *strict)
 	strict->label = 0;
 }
 
+static int tensors_get(struct det_model *m)
+{
+	int ret = MI_IPU_GetOutputTensors(m->chn, &m->out);
+
+	if (ret) {
+		ALGO_ERR(39, "fail to get output tensors %d\n", ret);
+		MI_IPU_DestroyCHN(m->chn);
+		MI_IPU_DestroyDevice();
+		return 4;
+	}
+	return 0;
+}
+
 /* Without the start of the model in the file the driver is given its path */
 static int path_open(struct det_model *m, MI_IPUChnAttr_t *attr)
 {
@@ -219,8 +242,7 @@ static int path_open(struct det_model *m, MI_IPUChnAttr_t *attr)
 		return 4;
 	}
 	memset(&m->out, 0, sizeof(m->out));
-	MI_IPU_GetOutputTensors(m->chn, &m->out);
-	return 0;
+	return tensors_get(m);
 }
 
 int det_model_open(struct det_model *m)
@@ -235,7 +257,7 @@ int det_model_open(struct det_model *m)
 		}
 		return path_open(m, &attr);
 	}
-	ret = MI_IPU_CreateCHN(&m->chn, &attr, model_read, m->data);
+	ret = MI_IPU_CreateCHN(&m->chn, &attr, model_read, (char *)m);
 	if (ret) {
 		ALGO_ERR(670, "create ipu channel failed! (error code = %x)\n", ret);
 		MI_IPU_DestroyDevice();
@@ -262,10 +284,9 @@ int det_model_open(struct det_model *m)
 		}
 	}
 	memset(&m->out, 0, sizeof(m->out));
-	MI_IPU_GetOutputTensors(m->chn, &m->out);
 	file_unmap(m);
 	labels_set(m);
-	return 0;
+	return tensors_get(m);
 }
 
 void det_model_close(struct det_model *m)

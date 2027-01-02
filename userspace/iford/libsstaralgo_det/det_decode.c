@@ -203,7 +203,7 @@ static void layers_decode(struct det_model *m, const struct layout *l)
 			continue;
 		}
 		if (format != MI_IPU_FORMAT_FP32 && format != MI_IPU_FORMAT_INT16) {
-			ALGO_ERR(477, "Not implemented out format: %s !\n", (const char *)(MI_VIRT)format);
+			ALGO_ERR(477, "Not implemented out format: %d !\n", (int)format);
 			continue;
 		}
 		layer_decode(&m->found, m->out.astArrayTensors[i].ptTensorData[0], format, out[i].fScalar, rows, cols,

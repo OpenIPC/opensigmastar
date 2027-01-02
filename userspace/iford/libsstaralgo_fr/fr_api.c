@@ -647,6 +647,11 @@ static int face_attributes(struct face_handle *h, const AlgoFrInputInfo_t *in, F
 	fr.attr.threshold = threshold;
 	fr.emotion.threshold = threshold;
 	ret = fr_attr_run(&fr.attr, in, &label);
+	if (ret) {
+		pthread_mutex_unlock(&fr.attr_lock);
+		ALGO_ERR(817, "Far_infer failed \n\n");
+		return ret;
+	}
 	out->eye_glass = label[0].label;
 	out->male = label[1].label;
 	out->mask = label[2].label;
@@ -654,7 +659,8 @@ static int face_attributes(struct face_handle *h, const AlgoFrInputInfo_t *in, F
 	out->age = label[4].mean;
 	if (fr.mode & FR_MODE_FACE_EMOTION) {
 		ret = fr_attr_run(&fr.emotion, in, &label);
-		out->emotion = label[0].label;
+		if (!ret)
+			out->emotion = label[0].label;
 	}
 	pthread_mutex_unlock(&fr.attr_lock);
 	if (ret)

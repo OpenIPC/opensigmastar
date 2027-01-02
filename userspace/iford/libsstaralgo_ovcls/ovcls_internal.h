@@ -22,7 +22,7 @@ struct vocab {
 
 int vocab_load(struct vocab *v, const char *path);
 void vocab_free(struct vocab *v);
-void vocab_encode(struct vocab *v, const char *text, int *tokens);
+void vocab_encode(struct vocab *v, const char *text, int *tokens, int room);
 
 /* The embeddings of a matrix lie row after row in each column */
 void embed_normalize(float *v);
