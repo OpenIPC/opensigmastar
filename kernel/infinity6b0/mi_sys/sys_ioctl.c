@@ -406,7 +406,7 @@ static MI_S32 MI_SYS_IOCTL_GetPollPrivatePoll(MI_DEVICE_Context_t *env, void *pt
     MI_S32 s32Ret;
     MI_SYS_GetPollData_t *arg = (MI_SYS_GetPollData_t *)ptr;
     MI_SYS_ChnPort_t *pstChnPort = &arg->stChnPort;
-    void *pPrivateData;
+    void *pPrivateData = NULL;
 
     AUTO_LOCK(env, mutex);
     s32Ret = MI_SYS_IMPL_GetPollData(pstChnPort, &pPrivateData);
@@ -429,7 +429,7 @@ static MI_S32 MI_SYS_IOCTL_GetFdFromChnPort(MI_DEVICE_Context_t *env, void *ptr)
     MI_S32 s32Ret;
     MI_SYS_ChnPort_Fd_t *arg = (MI_SYS_ChnPort_Fd_t *)ptr;
     MI_SYS_ChnPort_t *pstChnPort = &arg->stChnPort;
-    MI_S32 s32Fd;
+    MI_S32 s32Fd = -1;
 
     AUTO_LOCK(env, mutex);
     s32Ret = MI_SYS_IMPL_GetFdFromChnPort(pstChnPort, &s32Fd);

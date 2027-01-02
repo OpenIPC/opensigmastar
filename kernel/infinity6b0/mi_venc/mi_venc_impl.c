@@ -9433,9 +9433,16 @@ MI_S32 MI_VENC_IMPL_GetPollData(MI_VENC_CHN VeChn, void **pPrivate)
     if (!pstChnRes->pstPollFile)
     {
         MI_COMMON_CreatePoll(&pstChnRes->pstPollFile, _MI_VENC_IMPL_PollFdState, _MI_VENC_IMPL_ReleaseFd);
-                pstChnRes->pstPollFile->private = pstChnRes;
-        *pPrivate = pstChnRes->pstPollFile;
+        if (pstChnRes->pstPollFile)
+        {
+            pstChnRes->pstPollFile->private = pstChnRes;
+        }
+        else
+        {
+            s32Ret = MI_ERR_VENC_NOMEM;
+        }
     }
+    *pPrivate = pstChnRes->pstPollFile;
 
     CamOsTsemUp(&pstChnRes->stPollSemlock);
 
@@ -9446,6 +9453,7 @@ MI_S32 MI_VENC_IMPL_PutPollData(MI_VENC_CHN VeChn)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_ChnRes_t *pstChnRes = NULL;
+    MI_COMMON_PollFile_t *pstPollFile;
 
     if (VeChn < 0 || VeChn >= VENC_MAX_CHN_NUM)
     {
@@ -9460,12 +9468,11 @@ MI_S32 MI_VENC_IMPL_PutPollData(MI_VENC_CHN VeChn)
     }
 
     CamOsTsemDown(&pstChnRes->stPollSemlock);
-    if (pstChnRes->pstPollFile)
-    {
-        MI_COMMON_PollRelease(&pstChnRes->pstPollFile);
-        pstChnRes->pstPollFile = NULL;
-    }
+    pstPollFile = pstChnRes->pstPollFile;
+    pstChnRes->pstPollFile = NULL;
     CamOsTsemUp(&pstChnRes->stPollSemlock);
+    /* waits for a poll in progress, which takes the lock above */
+    MI_COMMON_PollRelease(&pstPollFile);
 
     return s32Ret;
 }

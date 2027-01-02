@@ -1333,6 +1333,8 @@ MI_S32 _MI_SYS_IMPL_DeInitOutputPort(struct MI_SYS_OutputPort_s *pstOutputPort)
         MI_SYS_BUG_ON(1230, !CAM_OS_LIST_EMPTY(&pstInputPort->stBindRelationShipList));
     }
 
+    MI_COMMON_PollDetach(&pstOutputPort->pstPollFile);
+
     while ((pstBufRef = mi_sys_remove_from_queue_head(&pstOutputPort->stUsrGetFifoBufQueue)))
         mi_sys_release_bufref(pstBufRef);
     CamOsTcondDeinit(&pstOutputPort->stUsrGetFifoBufQueue.dump_buffer_wq);
@@ -6935,7 +6937,10 @@ MI_S32 MI_SYS_IMPL_GetPollData(MI_SYS_ChnPort_t *pstChnPort, void **pPrivate)
         return MI_ERR_SYS_ILLEGAL_PARAM;
 
     CamOsTsemDown(&pstOutputPort->stPollSemlock);
-    MI_COMMON_CreatePoll(&pstOutputPort->pstPollFile, _MI_SYS_IMPL_PollFdState, _MI_SYS_IMPL_ReleaseFd);
+    if (MI_COMMON_CreatePoll(&pstOutputPort->pstPollFile, _MI_SYS_IMPL_PollFdState, _MI_SYS_IMPL_ReleaseFd) != MI_SUCCESS) {
+        CamOsTsemUp(&pstOutputPort->stPollSemlock);
+        return MI_ERR_SYS_NOMEM;
+    }
     pstOutputPort->pstPollFile->private = pstOutputPort;
     *pPrivate = pstOutputPort->pstPollFile;
     CamOsTsemUp(&pstOutputPort->stPollSemlock);
@@ -6948,7 +6953,7 @@ MI_S32 MI_SYS_IMPL_GetPollData(MI_SYS_ChnPort_t *pstChnPort, void **pPrivate)
 MI_S32 MI_SYS_IMPL_PutPollData(MI_S32 s32Fd)
 {
     struct file *pFile;
-    void *pPrivate;
+    MI_S32 ret;
 
     if (s32Fd < 0)
         return MI_ERR_SYS_ILLEGAL_PARAM;
@@ -6957,13 +6962,10 @@ MI_S32 MI_SYS_IMPL_PutPollData(MI_S32 s32Fd)
     if (!pFile)
         return MI_ERR_SYS_FAILED;
 
-    pPrivate = pFile->private_data;
-    if (pPrivate)
-        MI_COMMON_PollRelease((MI_COMMON_PollFile_t **)&pFile->private_data);
-
+    ret = MI_COMMON_PollPut(pFile);
     fput(pFile);
 
-    return MI_SUCCESS;
+    return ret;
 }
 
 MI_S32 MI_SYS_IMPL_GetFdFromChnPort(MI_SYS_ChnPort_t *pstChnPort, MI_S32 *s32Fd)
@@ -6981,7 +6983,8 @@ MI_S32 MI_SYS_IMPL_GetFdFromChnPort(MI_SYS_ChnPort_t *pstChnPort, MI_S32 *s32Fd)
         return MI_ERR_SYS_ILLEGAL_PARAM;
 
     CamOsTsemDown(&pstOutputPort->stPollSemlock);
-    if (pstOutputPort->s32Fd < 0) {
+    /* the number may be left from a program that has ended, or be one of another program */
+    if (!MI_COMMON_PollIsFile(pstOutputPort->pstPollFile, pstOutputPort->s32Fd)) {
         CamOsTsemUp(&pstOutputPort->stPollSemlock);
         return MI_ERR_SYS_UNEXIST;
     }
@@ -7007,7 +7010,10 @@ MI_S32 MI_SYS_IMPL_SetFdToChnPort(MI_SYS_ChnPort_t *pstChnPort, MI_S32 s32Fd)
         return MI_ERR_SYS_ILLEGAL_PARAM;
 
     CamOsTsemDown(&pstOutputPort->stPollSemlock);
-    MI_SYS_BUG_ON(8806, s32Fd < 0);
+    if (s32Fd < 0) {
+        CamOsTsemUp(&pstOutputPort->stPollSemlock);
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
     MI_SYS_BUG_ON(8807, pstOutputPort->s32Fd >= 0);
     pstOutputPort->s32Fd = s32Fd;
     CamOsTsemUp(&pstOutputPort->stPollSemlock);
