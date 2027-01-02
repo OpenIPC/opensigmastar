@@ -25,6 +25,8 @@ static MI_S32 MI_SNR_IOCTL_Enable(MI_DEVICE_Context_t *env, void *ptr)
     MI_SNR_PAD_ID_e ePadId = pstSnrPadId->eSnrPadId;
 
     AUTO_LOCK(env, mutex);
+    if ((MI_U32)ePadId >= E_MI_SNR_PAD_ID_MAX)
+        return MI_ERR_SNR_INVALID_PARA;
     s32Ret = MI_SNR_IMPL_Enable(ePadId);
     return s32Ret;
 }
@@ -36,6 +38,8 @@ static MI_S32 MI_SNR_IOCTL_Disable(MI_DEVICE_Context_t *env, void *ptr)
     MI_SNR_PAD_ID_e ePadId = pstSnrPadId->eSnrPadId;
 
     AUTO_LOCK(env, mutex);
+    if ((MI_U32)ePadId >= E_MI_SNR_PAD_ID_MAX)
+        return MI_ERR_SNR_INVALID_PARA;
     s32Ret = MI_SNR_IMPL_Disable(ePadId);
     return s32Ret;
 }
@@ -48,6 +52,8 @@ static MI_S32 MI_SNR_IOCTL_GetPadInfo(MI_DEVICE_Context_t *env, void *ptr)
     MI_SNR_PADInfo_t *pstPadInfo = &pstSnrGetPadInfo->stPadInfo;
 
     AUTO_LOCK(env, mutex);
+    if ((MI_U32)ePadId >= E_MI_SNR_PAD_ID_MAX)
+        return MI_ERR_SNR_INVALID_PARA;
     s32Ret = MI_SNR_IMPL_GetPadInfo(ePadId, pstPadInfo);
     return s32Ret;
 }
@@ -61,6 +67,8 @@ static MI_S32 MI_SNR_IOCTL_GetPlaneInfo(MI_DEVICE_Context_t *env, void *ptr)
     MI_SNR_PlaneInfo_t *pstPlaneInfo = &pstSnrGetPlaneInfo->stPlaneInfo;
 
     AUTO_LOCK(env, mutex);
+    if ((MI_U32)ePadId >= E_MI_SNR_PAD_ID_MAX)
+        return MI_ERR_SNR_INVALID_PARA;
     s32Ret = MI_SNR_IMPL_GetPlaneInfo(ePadId, u32PlaneId, pstPlaneInfo);
     return s32Ret;
 }
@@ -73,6 +81,8 @@ static MI_S32 MI_SNR_IOCTL_GetFps(MI_DEVICE_Context_t *env, void *ptr)
     MI_U32 *pu32fps = &pstSnrGetfps->u32Fps;
 
     AUTO_LOCK(env, mutex);
+    if ((MI_U32)ePadId >= E_MI_SNR_PAD_ID_MAX)
+        return MI_ERR_SNR_INVALID_PARA;
     s32Ret = MI_SNR_IMPL_GetFps(ePadId, pu32fps);
     return s32Ret;
 }
@@ -85,6 +95,8 @@ static MI_S32 MI_SNR_IOCTL_SetFps(MI_DEVICE_Context_t *env, void *ptr)
     MI_U32 u32fps = pstSnrSetfps->u32Fps;
 
     AUTO_LOCK(env, mutex);
+    if ((MI_U32)ePadId >= E_MI_SNR_PAD_ID_MAX)
+        return MI_ERR_SNR_INVALID_PARA;
     s32Ret = MI_SNR_IMPL_SetFps(ePadId, u32fps);
     return s32Ret;
 }
@@ -98,6 +110,8 @@ static MI_S32 MI_SNR_IOCTL_GetBT656SrcType(MI_DEVICE_Context_t *env, void *ptr)
     MI_SNR_Anadec_SrcType_e *pstSrcType = &pstGetBT656SrcType->stSrcType;
 
     AUTO_LOCK(env, mutex);
+    if ((MI_U32)ePadId >= E_MI_SNR_PAD_ID_MAX)
+        return MI_ERR_SNR_INVALID_PARA;
     s32Ret = MI_SNR_IMPL_GetBT656SrcType(ePadId, u32PlaneId, pstSrcType);
     return s32Ret;
 }
@@ -110,6 +124,8 @@ static MI_S32 MI_SNR_IOCTL_QueryResCount(MI_DEVICE_Context_t *env, void *ptr)
     MI_U32 *pu32ResCount = &pstQueryResCount->u32ResCount;
 
     AUTO_LOCK(env, mutex);
+    if ((MI_U32)ePadId >= E_MI_SNR_PAD_ID_MAX)
+        return MI_ERR_SNR_INVALID_PARA;
     s32Ret = MI_SNR_IMPL_QueryResCount(ePadId, pu32ResCount);
     return s32Ret;
 }
@@ -123,6 +139,8 @@ static MI_S32 MI_SNR_IOCTL_GetRes(MI_DEVICE_Context_t *env, void *ptr)
     MI_SNR_Res_t *pstRes = &pstGetRes->stSnrRes;
 
     AUTO_LOCK(env, mutex);
+    if ((MI_U32)ePadId >= E_MI_SNR_PAD_ID_MAX)
+        return MI_ERR_SNR_INVALID_PARA;
     s32Ret = MI_SNR_IMPL_GetRes(ePadId, u8ResIndex, pstRes);
     return s32Ret;
 }
@@ -136,6 +154,8 @@ static MI_S32 MI_SNR_IOCTL_GetCurRes(MI_DEVICE_Context_t *env, void *ptr)
     MI_SNR_Res_t *pstCurRes = &pstGetCurRes->stSnrRes;
 
     AUTO_LOCK(env, mutex);
+    if ((MI_U32)ePadId >= E_MI_SNR_PAD_ID_MAX)
+        return MI_ERR_SNR_INVALID_PARA;
     s32Ret = MI_SNR_IMPL_GetCurRes(ePadId, pu8CurResIndex, pstCurRes);
     return s32Ret;
 }
@@ -148,6 +168,8 @@ static MI_S32 MI_SNR_IOCTL_SetRes(MI_DEVICE_Context_t *env, void *ptr)
     MI_U8 u8SetResIndex = pstSetRes->u8ResIndex;
 
     AUTO_LOCK(env, mutex);
+    if ((MI_U32)ePadId >= E_MI_SNR_PAD_ID_MAX)
+        return MI_ERR_SNR_INVALID_PARA;
     s32Ret = MI_SNR_IMPL_SetRes(ePadId, u8SetResIndex);
     return s32Ret;
 }
@@ -161,6 +183,8 @@ static MI_S32 MI_SNR_IOCTL_SetOrien(MI_DEVICE_Context_t *env, void *ptr)
     MI_BOOL bFlip = pstSetOrien->bFlip;
 
     AUTO_LOCK(env, mutex);
+    if ((MI_U32)ePadId >= E_MI_SNR_PAD_ID_MAX)
+        return MI_ERR_SNR_INVALID_PARA;
     s32Ret = MI_SNR_IMPL_SetOrien(ePadId, bMirror, bFlip);
     return s32Ret;
 }
@@ -174,6 +198,8 @@ static MI_S32 MI_SNR_IOCTL_GetOrien(MI_DEVICE_Context_t *env, void *ptr)
     MI_BOOL *pbFlip = &pstSetOrien->bFlip;
 
     AUTO_LOCK(env, mutex);
+    if ((MI_U32)ePadId >= E_MI_SNR_PAD_ID_MAX)
+        return MI_ERR_SNR_INVALID_PARA;
     s32Ret = MI_SNR_IMPL_GetOrien(ePadId, pbMirror, pbFlip);
     return s32Ret;
 }
@@ -186,6 +212,8 @@ static MI_S32 MI_SNR_IOCTL_SetPlaneMode(MI_DEVICE_Context_t *env, void *ptr)
     MI_BOOL bEnable = pstPlaneMode->bEnable;
 
     AUTO_LOCK(env, mutex);
+    if ((MI_U32)ePadId >= E_MI_SNR_PAD_ID_MAX)
+        return MI_ERR_SNR_INVALID_PARA;
     s32Ret = MI_SNR_IMPL_SetPlaneMode(ePadId, bEnable);
     return s32Ret;
 }
@@ -198,6 +226,8 @@ static MI_S32 MI_SNR_IOCTL_GetPlaneMode(MI_DEVICE_Context_t *env, void *ptr)
     MI_BOOL *pbmode = &pstPlaneMode->bEnable;
 
     AUTO_LOCK(env, mutex);
+    if ((MI_U32)ePadId >= E_MI_SNR_PAD_ID_MAX)
+        return MI_ERR_SNR_INVALID_PARA;
     s32Ret = MI_SNR_IMPL_GetPlaneMode(ePadId, pbmode);
     return s32Ret;
 }
@@ -213,6 +243,8 @@ static MI_S32 MI_SNR_IOCTL_CustFunction(MI_DEVICE_Context_t *env, void *ptr)
     MI_SNR_CUST_DIR_e eDir = pstCustFunc->eDir;
 
     AUTO_LOCK(env, mutex);
+    if ((MI_U32)ePadId >= E_MI_SNR_PAD_ID_MAX)
+        return MI_ERR_SNR_INVALID_PARA;
     s32Ret = MI_SNR_IMPL_CustFunction(ePadId, u32CmdId, u32DataSize, pCustData, eDir);
     return s32Ret;
 }

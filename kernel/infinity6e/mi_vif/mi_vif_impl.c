@@ -3225,6 +3225,12 @@ MI_S32 MI_VIF_IMPL_SetDev2SnrPadMux(MI_VIF_Dev2SnrPadMuxCfg_t *pstVifDevMap, MI_
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VIF_Dev2SnrPadMuxCfg_t *pstMiVifDevMap = NULL;
 
+    if (u8Length > MI_VIF_MAX_DEV_NUM)
+    {
+        DBG_ERR(3564, "%d devices, there are %d\n", u8Length, MI_VIF_MAX_DEV_NUM);
+        u8Length = MI_VIF_MAX_DEV_NUM;
+    }
+
     pstMiVifDevMap = CamOsMemAlloc(sizeof(MI_VIF_Dev2SnrPadMuxCfg_t) * u8Length);
     if (pstMiVifDevMap == NULL)
     {
@@ -3236,6 +3242,8 @@ MI_S32 MI_VIF_IMPL_SetDev2SnrPadMux(MI_VIF_Dev2SnrPadMuxCfg_t *pstVifDevMap, MI_
     if (s32Ret != MI_SUCCESS)
     {
         DBG_ERR(3577, "copy from user Fail ret %d\n", s32Ret);
+        CamOsMemRelease(pstMiVifDevMap);
+        return MI_ERR_VIF_INVALID_PARA;
     }
 
     for (u8VifDevId = 0; u8VifDevId < u8Length; u8VifDevId++)
