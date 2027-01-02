@@ -108,6 +108,17 @@ void MI_DEVICE_Unregister(MI_DEVICE_Object_t *device)
 }
 EXPORT_SYMBOL(MI_DEVICE_Unregister);
 
+/* The module that holds the device object. The object has no field for it. */
+static struct module *MI_DEVICE_GetOwner(MI_DEVICE_Object_t *device)
+{
+    struct module *owner;
+
+    preempt_disable();
+    owner = __module_address((unsigned long)device);
+    preempt_enable();
+    return owner;
+}
+
 static int MI_DEVICE_Open(struct inode *inode, struct file *filp)
 {
     int minor = iminor(inode);
@@ -122,6 +133,9 @@ static int MI_DEVICE_Open(struct inode *inode, struct file *filp)
     {
         if (o->minor == minor)
         {
+            /* the module stays as long as the file is open */
+            if (!try_module_get(MI_DEVICE_GetOwner(o)))
+                break;
             f->stClient.pstDevice = o;
             f->stClient.tid = current->pid;
             f->stClient.pid = current->tgid;
@@ -170,6 +184,7 @@ static int MI_DEVICE_Release(struct inode *inode, struct file *filp)
             o->disconnected(&f->stClient);
         mutex_unlock(&device_state[minor].lock);
     }
+    module_put(MI_DEVICE_GetOwner(o));
     kfree(f);
     return 0;
 }
