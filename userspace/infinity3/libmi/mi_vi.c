@@ -955,6 +955,12 @@ static inline MI_RET _MI_VI_SnapshotToggle(S32 ViChn, const char *func)
     return MI_RET_SUCCESS;
 }
 
+#define VI_WAIT_STEP_MS 20
+
+/*
+ * Called with the mutex of the channel. While it waits it gives the mutex away after each step, so that other threads
+ * can release frames or disable the channel.
+ */
 static MI_RET _MI_VI_GetFrameTimeOut(S32 ViChn, VideoFrameInfo_t *pstFrameInfo, S32 milliSec)
 {
     OmxComponentBase_t *pComponent = NULL;
@@ -965,6 +971,8 @@ static MI_RET _MI_VI_GetFrameTimeOut(S32 ViChn, VideoFrameInfo_t *pstFrameInfo, 
     OMX_ERRORTYPE omx_err;
     OMX_PORTDOMAINTYPE eDomain = OMX_PortDomainOther;
     S32 procParam[5];
+    S32 left = milliSec;
+    S32 step;
     U8 index;
 
     mi_err = _MI_VI_GetLastComponentAndPortByChannel(ViChn, &pComponent, &port_index);
@@ -985,10 +993,29 @@ static MI_RET _MI_VI_GetFrameTimeOut(S32 ViChn, VideoFrameInfo_t *pstFrameInfo, 
 
     omx_port = pComponent->omx_port[port_index];
     MI_OS_MutexLock(omx_port->omx_buffer_mutex);
-    do
+    while ((omx_frame = OmxFrameQueueDequeue(omx_port->frame_queue)) == NULL && left != 0 && omx_port->frame_queue != NULL)
     {
-        omx_frame = OmxFrameQueueDequeue(omx_port->frame_queue);
-    } while (omx_frame == NULL && milliSec != 0 && MI_OS_CondTimedwait(omx_port->omx_buffer_cond, omx_port->omx_buffer_mutex, milliSec) == MI_RET_SUCCESS && omx_port->frame_queue != NULL);
+        step = (left < 0 || left > VI_WAIT_STEP_MS) ? VI_WAIT_STEP_MS : left;
+        mi_err = MI_OS_CondTimedwait(omx_port->omx_buffer_cond, omx_port->omx_buffer_mutex, step);
+        if (mi_err == MI_RET_SUCCESS)
+            continue;
+        if (mi_err != MI_RET_TIMEOUT)
+            break;
+        if (left > 0)
+            left -= step;
+        MI_OS_MutexUnlock(omx_port->omx_buffer_mutex);
+        pthread_mutex_unlock(&vi_chn_mutex[ViChn]);
+        usleep(1000); /* a waiting thread gets the mutex */
+        pthread_mutex_lock(&vi_chn_mutex[ViChn]);
+        if (!_MI_VI_ChnIsEnable(ViChn) || _MI_VI_GetLastComponentAndPortByChannel(ViChn, &pComponent, &port_index) != MI_RET_SUCCESS)
+        {
+            pstFrameInfo->vFrame.data1 = 0;
+            pstFrameInfo->vFrame.data2 = 0;
+            return MI_RET_FAIL;
+        }
+        omx_port = pComponent->omx_port[port_index];
+        MI_OS_MutexLock(omx_port->omx_buffer_mutex);
+    }
     if (omx_frame == NULL)
     {
         pstFrameInfo->vFrame.data1 = 0;

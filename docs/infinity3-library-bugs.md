@@ -614,6 +614,7 @@ keeps SigmaStar's interface.
 | mi (VI) | channel to component lookup | **Fixed.** reads before its table for channel -1, which `MI_SYS_UnBind` of an encoder that is not bound asks for |
 | mi (VI) | channel to component lookup | a channel without an own path gets the one of the channel before it, silently |
 | mi (VI) | `MI_VI_GetFrame` | **Fixed.** crash on a channel without a frame queue (tunnel mode) |
+| mi (VI) | `MI_VI_GetFrameTimeOut` | **Fixed.** keeps the mutex of the channel while it waits. When all buffers are with the program, `MI_VI_ReleaseFrame` in another thread waits for the same mutex, so no frame can come; `MI_VI_DisableChn` waits too |
 | mi (VI) | `MI_VI_EnableChn` | **Fixed.** keeps both mutexes after an error in the first initialisation: the next call waits for ever |
 | mi (VI) | `MI_VI_EnableChn` | **Fixed.** crash for a channel without a component |
 | mi (VI) | `MI_VI_ReleaseFrame` | **Fixed.** returns success after an error |
