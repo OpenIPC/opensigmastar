@@ -13,7 +13,7 @@ ran over the kernel stack (`MI_SYS_LOG_IMPL_ProcWrite`). The severity scale is t
   leaks on error paths (1: reproduced)
 - 4-6: rare error paths, debug output, cosmetic, dead code
 
-Totals: severity 1: 7, severity 2: 84, severity 3: 66, severity 4: 45, severity 5: 29, severity 6: 10. Fixed: 56, open: 185.
+Totals: severity 1: 7, severity 2: 85, severity 3: 66, severity 4: 46, severity 5: 29, severity 6: 10. Fixed: 58, open: 185.
 
 ## mi_common
 
@@ -33,6 +33,7 @@ Totals: severity 1: 7, severity 2: 84, severity 3: 66, severity 4: 45, severity 
 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
+| 2 | fixed | `mi_sys/mi_sys_log_impl.c` | `MI_SYS_LOG_IMPL_PrintLog` passes the finished message as the format string; effect: a memory heap name with `%s` or `%n` from a program makes the kernel read or write at stray addresses (seen on infinity6b0) | crash | bad input or bad configuration |
 | 4 | open | `mi_sys/linux.c` | `_MI_SYS_IMPL_CommonInfo_WriteProc` does not end the copied text with a zero; effect: the parser reads on behind it | wrong data | debug proc only |
 | 3 | fixed | `mi_sys/mi_sys_mma_heap_impl.c` | an allocation with several planes that fails halfway leaves the MMU entries of the earlier planes, and in one of the two branches also their memory; effect: less memory until the next start | leak | allocation failure |
 | 3 | fixed | `mi_sys/mi_sys_ringbuf_heap_impl.c` | the ring heap allocation ignores the result of `mi_sys_PrivateDevChnHeapAlloc` and looks for an address nobody wrote; effect: the wrong allocation can be found | wrong data | allocation failure |
@@ -258,6 +259,12 @@ Totals: severity 1: 7, severity 2: 84, severity 3: 66, severity 4: 45, severity 
 | 2 | fixed | `mi_ipu/mi_ipu_impl.c` | Counts given by the user are mostly not checked; effect: overflow | crash | bad input or bad configuration |
 | 2 | open | `mi_ipu/hal_ccif_client.c` | A failed `hal_ccif_cpu_init` is ignored; effect: messages through an unmapped mailbox | crash | error path |
 | 1 | fixed | `mi_ipu/hal_ccif_client.c` | `request_irq` gets the address of a stack variable as dev_id; effect: `free_irq` cannot find it, so the interrupt and its name stay after unload, and reading `/proc/interrupts` crashes the kernel (seen with SigmaStar's module) | crash | normal use |
+
+## mi_shadow
+
+| Sev | Status | Location | Problem | Effect | Reached by |
+|---|---|---|---|---|---|
+| 4 | fixed | `mi_shadow/mi_shadow_impl.c` | `_MI_SHADOW_OnDumpDevAttr` uses text from a program as the format string | crash | debug proc only |
 
 ## mi_disp
 
