@@ -266,6 +266,10 @@ MI_S32 MI_SNR_GetPlaneMode(MI_SNR_PADID ePADId, MI_BOOL *pbEnable)
     return s32Ret;
 }
 
+#ifdef CHIP_IFADO
+#include "mi_sys_share.h"
+#endif
+
 MI_S32 MI_SNR_CustFunction(MI_SNR_PADID ePADId, MI_U32 u32CmdId, MI_U32 u32DataSize, void *pCustData, MI_SNR_CUST_DIR_e eDir)
 {
     MI_S32 s32Ret;
@@ -276,6 +280,25 @@ MI_S32 MI_SNR_CustFunction(MI_SNR_PADID ePADId, MI_U32 u32CmdId, MI_U32 u32DataS
     stSnrCustFunc.u32DataSize = u32DataSize;
     stSnrCustFunc.pCustData = pCustData;
     stSnrCustFunc.eDir = eDir;
+#ifdef CHIP_IFADO
+    if (pCustData && u32DataSize && MI_SYS_IsBesideRtos())
+    {
+        MI_SYS_Share_t stShare;
+
+        if (MI_SYS_ShareData(&stShare, pCustData, u32DataSize) != E_MI_SYS_SHARE_OK)
+            return MI_ERR_SNR_NOMEM;
+        stSnrCustFunc.pCustData = (void *)(MI_VIRT)stShare.phyAddr;
+        s32Ret = MI_SYSCALL(MI_SOC_ID(ePADId), MI_SENSOR_CUST_FUNC, &stSnrCustFunc);
+        if (eDir == E_MI_SNR_CUSTDATA_TO_USER)
+        {
+            MI_SYS_FlushInvCache(stShare.pVirAddr, stShare.u32Size);
+            memcpy(pCustData, stShare.pVirAddr, u32DataSize);
+        }
+        MI_SYS_UnshareData(&stShare);
+
+        return s32Ret;
+    }
+#endif
     s32Ret = MI_SYSCALL(MI_SOC_ID(ePADId), MI_SENSOR_CUST_FUNC, &stSnrCustFunc);
 
     return s32Ret;

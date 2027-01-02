@@ -1,0 +1,2220 @@
+#ifndef _LIBCAMERA_H_
+#define _LIBCAMERA_H_
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#include <fcntl.h>
+#include <stdint.h>
+
+#include <errno.h>
+#include <signal.h>
+
+#ifndef WIN32
+#define __stdcall
+#endif
+
+#define IN
+#define OUT
+
+#define MV_WIN_NUM (25)
+#define CAM20_AUTO_NUM (16)
+#define CAM20_SDC_CTRL_ITEM_NUMBER (2)
+#define AWB_LV_CT_TBL_NUM (18)
+#define AWB_CT_TBL_NUM (10)
+
+typedef unsigned char MS_CAM_U8;
+typedef unsigned short MS_CAM_U16;
+typedef unsigned int MS_CAM_U32;
+typedef unsigned long MS_CAM_UL32;
+typedef unsigned long long MS_CAM_U64;
+typedef signed char MS_CAM_S8;
+typedef signed short MS_CAM_S16;
+typedef signed long MS_CAM_S32;
+typedef signed long long MS_CAM_S64;
+
+typedef enum MS_CAM_BOOL {
+	MS_FALSE = 0,
+	MS_TRUE = !MS_FALSE,
+	MS_BOOL_MAX = 0x7FFFFFFF
+} MS_CAM_BOOL;
+
+extern enum {
+	ERR_API_SUCCESS = 0,
+	ERR_SAT_X_FAIL = 256,
+} MS_IQ_ERR_CODE;
+
+typedef struct {
+	MS_CAM_U8 r;
+	MS_CAM_U8 g;
+	MS_CAM_U8 b;
+	MS_CAM_U8 y;
+} __attribute__((packed, aligned(1))) AE_SAMPLE;
+
+typedef struct {
+	AE_SAMPLE ae_data[128*90];
+} __attribute__((packed, aligned(1))) MS_CAM_AE_STATIS;
+
+typedef struct {
+	MS_CAM_UL32 iir_1[10];
+	MS_CAM_UL32 :32;
+	MS_CAM_UL32 :32;
+	MS_CAM_UL32 iir_2[10];
+	MS_CAM_UL32 :32;
+	MS_CAM_UL32 :32;
+	MS_CAM_UL32 luma[10];
+	MS_CAM_UL32 :32;
+	MS_CAM_UL32 :32;
+	MS_CAM_UL32 FIR_v[10];
+	MS_CAM_UL32 :32;
+	MS_CAM_UL32 :32;
+	MS_CAM_UL32 FIR_h[10];
+	MS_CAM_UL32 :32;
+	MS_CAM_UL32 :32;
+} MS_CAM_AF_STATS;
+
+typedef struct {
+	MS_CAM_U32 start_x;
+	MS_CAM_U32 start_y;
+	MS_CAM_U32 end_x;
+	MS_CAM_U32 end_y;
+} MS_CAM_AF_WIN;
+
+typedef struct {
+	MS_CAM_AF_STATS af_stats;
+} MS_CAM_AF_INFO;
+
+typedef struct {
+	MS_CAM_BOOL af_statistic_en;
+} MS_CAM_AF_ATTR;
+
+typedef struct {
+	MS_CAM_U16 iir1_a0;
+	MS_CAM_U16 iir1_a1;
+	MS_CAM_U16 iir1_a2;
+	MS_CAM_U16 iir1_b1;
+	MS_CAM_U16 iir1_b2;
+	MS_CAM_U16 iir1_1st_low_clip;
+	MS_CAM_U16 iir1_1st_high_clip;
+	MS_CAM_U16 iir1_2nd_low_clip;
+	MS_CAM_U16 iir1_2nd_high_clip;
+	MS_CAM_U16 iir2_a0;
+	MS_CAM_U16 iir2_a1;
+	MS_CAM_U16 iir2_a2;
+	MS_CAM_U16 iir2_b1;
+	MS_CAM_U16 iir2_b2;
+	MS_CAM_U16 iir2_1st_low_clip;
+	MS_CAM_U16 iir2_1st_high_clip;
+	MS_CAM_U16 iir2_2nd_low_clip;
+	MS_CAM_U16 iir2_2nd_high_clip;
+} MS_CAM_AF_FILTER_ATTR;
+
+typedef struct {
+	u32 int_cnt;
+	u32 frame_interval;
+} ISP_IOCTL_INFO;
+
+typedef enum {
+	OP_TYP_AUTO = 0,
+	OP_TYP_MANUAL = 1,
+	OP_TYP_MODMAX
+} MS_CAM20_OP_TYPE_E;
+
+typedef enum {
+	CTRL_TYP_AUTO = 0,
+	CTRL_TYP_MANUAL = 1,
+	CTRL_TYP_MODMAX
+} MS_CAM20_CTRL_TYPE_E;
+
+typedef enum {
+	MS_FLICKER_TYPE_DISABLE = 0,
+	MS_FLICKER_TYPE_60HZ = 1,
+	MS_FLICKER_TYPE_50HZ = 2
+} MS_FLICKER_TYPE;
+
+typedef enum MS_CAM_ISP_OP_MODE {
+	MS_ISP_AUTO_MODE = 0,
+	MS_ISP_MANUAL_MODE = 1
+} MS_CAM_ISP_OP_MODE;
+
+typedef enum MS_CAM_ISP_SM_STATE {
+	MS_ISP_STATE_NORMAL = 0,
+	MS_ISP_STATE_PAUSE = 1
+} MS_CAM_ISP_SM_STATE;
+
+typedef struct MS_FRAMESIZETYPE {
+	MS_CAM_U32 nWidth;
+	MS_CAM_U32 nHeight;
+} MS_FRAMESIZETYPE;
+
+typedef struct MS_CAM_SENSOR_IDTYPE {
+	MS_CAM_U32 sensor_id;
+	MS_CAM_U8 strSensor_id[32];
+} MS_CAM_SENSOR_IDTYPE;
+
+typedef struct MS_CAM_SENSORMODETYPE {
+	MS_CAM_U32 nFrameRate;
+	MS_CAM_BOOL bOneShot;
+	MS_FRAMESIZETYPE sFrameSize;
+} MS_CAM_SENSORMODETYPE;
+
+typedef struct MS_CAM_COLORCONVERSIONTYPE {
+	MS_CAM_S32 xColorMatrix[3][3];
+	MS_CAM_S32 xColorOffset[4];
+} MS_CAM_COLORCONVERSIONTYPE;
+
+typedef struct MS_CAM_SCALEFACTORTYPE {
+	MS_CAM_S32 xWidth;
+	MS_CAM_S32 xHeight;
+} MS_CAM_SCALEFACTORTYPE;
+
+typedef struct MS_CAM_COLORENHANCEMENTTYPE {
+	MS_CAM_U16 nCustomizedU;
+	MS_CAM_U16 nCustomizedV;
+} MS_CAM_COLORENHANCEMENTTYPE;
+
+typedef struct MS_CAM20_COLORTOGRAY_ATTR_S {
+	MS_CAM_BOOL nEn;
+} MS_CAM20_COLORTOGRAY_ATTR_S;
+
+typedef struct {
+	MS_CAM20_COLORTOGRAY_ATTR_S paraAPI;
+} COLORTOGRAY_MANUAL_ATTR_S;
+
+typedef struct {
+	MS_CAM20_COLORTOGRAY_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} COLORTOGRAY_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_COLORTOGRAY {
+	MS_CAM_BOOL bEnable;
+	MS_CAM_BOOL bWBCtrlEnable;
+	MS_CAM20_OP_TYPE_E enOpType;
+	COLORTOGRAY_AUTO_ATTR_S stAuto;
+	COLORTOGRAY_MANUAL_ATTR_S stManual;
+} MS_CAM20_COLORTOGRAY;
+typedef struct MS_CAM_FRAMESTABTYPE {
+	MS_CAM_BOOL bStab;
+} MS_CAM_FRAMESTABTYPE;
+
+typedef struct MS_CAM_ROTATIONTYPE {
+	MS_CAM_S32 nRotation;
+} MS_CAM_ROTATIONTYPE;
+
+typedef enum {
+	CAMSENSOR_NO_MIRROR_FLIP,
+	CAMSENSOR_FLIP,
+	CAMSENSOR_MIRROR,
+	CAMSENSOR_MIRROR_FLIP,
+} MS_MIRRORTYPE;
+
+typedef struct MS_CAM_MIRRORTYPE {
+	MS_MIRRORTYPE eMirror;
+} MS_CAM_MIRRORTYPE;
+
+typedef enum {
+	MS_CAM_BAYER_RG = 0,
+	MS_CAM_BAYER_GR = 1,
+	MS_CAM_BAYER_BG = 2,
+	MS_CAM_BAYER_GB = 3
+} MS_CAM_SEN_BAYER;
+
+typedef enum {
+	MS_CAM_ISP_DATAPRECISION_8,
+	MS_CAM_ISP_DATAPRECISION_10,
+	MS_CAM_ISP_DATAPRECISION_12,
+	MS_CAM_ISP_DATAPRECISION_16
+} MS_CAM_ISP_DATAPRECISION;
+
+typedef struct MS_CAM_SENSORINFO {
+	MS_CAM_U32 u4Width;
+	MS_CAM_U32 u4Height;
+	MS_CAM_SEN_BAYER BayerID;
+	MS_CAM_ISP_DATAPRECISION Precision;
+} MS_CAM_SENSORINFO;
+
+typedef struct MS_CAM_POINTTYPE {
+	MS_CAM_S32 nX;
+	MS_CAM_S32 nY;
+} MS_CAM_POINTTYPE;
+
+typedef enum MS_AWB_CONTROL_MODE_ {
+	MS_AWB_CONTROL_OFF = 0,
+	MS_AWB_CONTROL_AUTO,
+	MS_AWB_CONTROL_SUNLIGHT,
+	MS_AWB_CONTROL_CLOUDY,
+	MS_AWB_CONTROL_SHADE,
+	MS_AWB_CONTROL_TUNGSTEN,
+	MS_AWB_CONTROL_FLUORESCENT,
+	MS_AWB_CONTROL_INCANDESCENT,
+	MS_AWB_CONTROL_FLASH,
+	MS_AWB_CONTROL_HORIZON,
+
+	MS_AWB_CONTROL_NUM
+} MS_WHITEBALCONTROLTYPE;
+
+typedef struct MS_CAM_WHITEBALCONTROLTYPE {
+	MS_WHITEBALCONTROLTYPE eWhiteBalControl;
+} MS_CAM_WHITEBALCONTROLTYPE;
+
+typedef struct MS_CAM_MWB_ATTR {
+	MS_CAM_U16 u2Rgain;
+	MS_CAM_U16 u2Grgain;
+	MS_CAM_U16 u2Gbgain;
+	MS_CAM_U16 u2Bgain;
+} MS_CAM_MWB_ATTR;
+
+typedef struct MS_CAM_AWB_ATTR {
+	MS_CAM_U16 u2Speed;
+} MS_CAM_AWB_ATTR;
+
+typedef enum {
+	MS_ExposureControlOff = 0,
+	MS_ExposureControlAuto,
+	MS_ExposureControlNight,
+	MS_ExposureControlBackLight,
+	MS_ExposureControlSpotLight,
+	MS_ExposureControlSports,
+	MS_ExposureControlSnow,
+	MS_ExposureControlBeach,
+	MS_ExposureControlLargeAperture,
+	MS_ExposureControlSmallApperture,
+	MS_ExposureControlKhronosExtensions = 0x6F000000,
+	MS_ExposureControlVendorStartUnused = 0x7F000000,
+	MS_ExposureControlMax = 0x7FFFFFFF
+} MS_EXPOSURECONTROLTYPE;
+
+typedef struct MS_CAM_EXPOSURECONTROLTYPE {
+	MS_EXPOSURECONTROLTYPE eExposureControl;
+} MS_CAM_EXPOSURECONTROLTYPE;
+
+typedef struct {
+	MS_CAM_U32 nlev;
+} MS_CAM20_LEV_ATTR_S;
+typedef struct MS_CAM_CONTRASTTYPE {
+	MS_CAM_S32 nContrast;
+} MS_CAM_CONTRASTTYPE;
+
+typedef struct {
+	MS_CAM20_LEV_ATTR_S paraAPI;
+} CONTRAST_MANUAL_ATTR_S;
+
+typedef struct {
+	MS_CAM20_LEV_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} CONTRAST_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_CONTRASTTYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM20_OP_TYPE_E enOpType;
+	CONTRAST_AUTO_ATTR_S stAuto;
+	CONTRAST_MANUAL_ATTR_S stManual;
+} MS_CAM20_CONTRASTTYPE;
+typedef struct MS_CAM_BRIGHTNESSTYPE {
+	MS_CAM_U32 nBrightness;
+} MS_CAM_BRIGHTNESSTYPE;
+typedef struct {
+	MS_CAM20_LEV_ATTR_S paraAPI;
+} BRIGHTNESS_MANUAL_ATTR_S;
+
+typedef struct {
+	MS_CAM20_LEV_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} BRIGHTNESS_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_BRIGHTNESSTYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM20_OP_TYPE_E enOpType;
+	BRIGHTNESS_AUTO_ATTR_S stAuto;
+	BRIGHTNESS_MANUAL_ATTR_S stManual;
+} MS_CAM20_BRIGHTNESSTYPE;
+
+typedef struct MS_CAM_GAMMATYPE {
+	MS_CAM_S32 nGamma;
+} MS_CAM_GAMMATYPE;
+
+typedef struct MS_CAM_GAMMA_LUT_TYPE {
+	MS_CAM_U16 nLutR[256];
+	MS_CAM_U16 nLutG[256];
+	MS_CAM_U16 nLutB[256];
+} MS_CAM_GAMMA_LUT_TYPE;
+
+typedef struct MS_CAM20_GAMMA_LUT_ATTR_S {
+	MS_CAM_U16 nLutR[256];
+	MS_CAM_U16 nLutG[256];
+	MS_CAM_U16 nLutB[256];
+} MS_CAM20_GAMMA_LUT_ATTR_S;
+
+typedef struct {
+	MS_CAM20_GAMMA_LUT_ATTR_S paraAPI;
+} GAMMA_LUT_MANUAL_ATTR_S;
+
+typedef struct {
+	MS_CAM20_GAMMA_LUT_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} GAMMA_LUT_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_GAMMA_LUT_TYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM20_OP_TYPE_E enOpType;
+	GAMMA_LUT_AUTO_ATTR_S stAuto;
+	GAMMA_LUT_MANUAL_ATTR_S stManual;
+} MS_CAM20_GAMMA_LUT_TYPE;
+
+typedef struct MS_CAM20_YUVGAMMA_LUT_ATTR_S {
+	MS_CAM_U16 nLutY[256];
+	MS_CAM_U16 nLutU[128];
+	MS_CAM_U16 nLutV[128];
+} MS_CAM20_YUVGAMMA_LUT_ATTR_S;
+
+typedef struct {
+	MS_CAM20_YUVGAMMA_LUT_ATTR_S paraAPI;
+} YUVGAMMA_LUT_MANUAL_ATTR_S;
+
+typedef struct {
+	MS_CAM20_YUVGAMMA_LUT_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} YUVGAMMA_LUT_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_YUVGAMMA_LUT_TYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM20_OP_TYPE_E enOpType;
+	YUVGAMMA_LUT_AUTO_ATTR_S stAuto;
+	YUVGAMMA_LUT_MANUAL_ATTR_S stManual;
+} MS_CAM20_YUVGAMMA_LUT_TYPE;
+
+typedef struct MS_CAM20_SHARPNESS2_LOCAL_ATTR_S {
+	MS_CAM_U8 u8OverShootGain;
+	MS_CAM_U8 u8UnderShootGain;
+	MS_CAM_U8 u8CorLUT[6];
+	MS_CAM_U8 u8SclLUT[6];
+} MS_CAM20_SHARPNESS2_LOCAL_ATTR_S;
+
+typedef struct MS_CAM20_SHARPNESS2_ATTR_S {
+	MS_CAM20_SHARPNESS2_LOCAL_ATTR_S nEdgeCtrl;
+	MS_CAM20_SHARPNESS2_LOCAL_ATTR_S nTextureCtrl;
+	MS_CAM_U8 u8EdgeKillLUT[6];
+	MS_CAM_U8 u8CornerReduce;
+	MS_CAM_BOOL bDirEn;
+	MS_CAM_U16 u16SharpnessUD;
+	MS_CAM_U16 u16SharpnessD;
+} MS_CAM20_SHARPNESS2_ATTR_S;
+
+typedef struct {
+	MS_CAM20_SHARPNESS2_ATTR_S paraAPI;
+} SHARPNESS2_MANUAL_ATTR_S;
+
+typedef struct {
+	MS_CAM20_SHARPNESS2_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} SHARPNESS2_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_SHARPNESS2_TYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM20_OP_TYPE_E enOpType;
+	SHARPNESS2_AUTO_ATTR_S stAuto;
+	SHARPNESS2_MANUAL_ATTR_S stManual;
+} MS_CAM20_SHARPNESS2_TYPE;
+
+typedef struct MS_CAM20_WDR_ATTR_S {
+	MS_CAM_U8 nDarkGainLmtY;
+	MS_CAM_U8 nDarkGainLmtC;
+	MS_CAM_U8 nBrightGainLmtY;
+	MS_CAM_U8 nBrightGainLmtC;
+	MS_CAM_U8 nGlobalGainLmtY;
+	MS_CAM_U16 u16Strength;
+} MS_CAM20_WDR_ATTR_S;
+
+typedef struct {
+	MS_CAM20_WDR_ATTR_S paraAPI;
+} WDR_MANUAL_ATTR_S;
+
+typedef struct {
+	MS_CAM20_WDR_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} WDR_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_WDR_TYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM20_OP_TYPE_E enOpType;
+	WDR_AUTO_ATTR_S stAuto;
+	WDR_MANUAL_ATTR_S stManual;
+} MS_CAM20_WDR_TYPE;
+
+typedef struct MS_CAM_SATURATIONTYPE {
+	MS_CAM_S32 nSaturation;
+} MS_CAM_SATURATIONTYPE;
+
+typedef struct MS_CAM20_SATURATION_ATTR_S {
+	MS_CAM_U8 nSatAllStr;
+	MS_CAM_U8 nSatByYthr;
+	MS_CAM_U8 nSatKillByYstr;
+	MS_CAM_U8 nSatBySthr;
+	MS_CAM_U8 nSatKillBySstr;
+	MS_CAM_U8 nSatByYSFTAdv[5];
+	MS_CAM_U8 nSatByYLUTAdv[6];
+	MS_CAM_U8 nSatBySSFTAdv[5];
+	MS_CAM_U8 nSatBySLUTAdv[6];
+} MS_CAM20_SATURATION_ATTR_S;
+
+typedef struct {
+	MS_CAM20_SATURATION_ATTR_S paraAPI;
+} SATURATION_MANUAL_ATTR_S;
+
+typedef struct {
+	MS_CAM20_SATURATION_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} SATURATION_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_SATURATIONTYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM_BOOL stAdvance;
+	MS_CAM20_OP_TYPE_E enOpType;
+	SATURATION_AUTO_ATTR_S stAuto;
+	SATURATION_MANUAL_ATTR_S stManual;
+} MS_CAM20_SATURATIONTYPE;
+
+typedef struct MS_CAM_LIGHTNESSTYPE {
+	MS_CAM_S32 nLightness;
+} MS_CAM_LIGHTNESSTYPE;
+
+typedef struct {
+	MS_CAM20_LEV_ATTR_S paraAPI;
+} LIGHTNESS_MANUAL_ATTR_S;
+
+typedef struct {
+	MS_CAM20_LEV_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} LIGHTNESS_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_LIGHTNESSTYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM20_OP_TYPE_E enOpType;
+	LIGHTNESS_AUTO_ATTR_S stAuto;
+	LIGHTNESS_MANUAL_ATTR_S stManual;
+} MS_CAM20_LIGHTNESSTYPE;
+
+typedef enum {
+	MS_DEFOG_MODE_MANUAL = 0,
+	MS_DEFOG_MODE_AUTO = 1,
+} MS_DEFOGMODETYPE;
+
+typedef struct MS_CAM_DEFOGTYPE {
+	MS_CAM_U8 nEnable;
+	MS_DEFOGMODETYPE nMode;
+	MS_CAM_U16 uManualLevel;
+	MS_CAM_U16 nAutoLevel;
+} MS_CAM_DEFOGTYPE;
+
+typedef struct MS_CAM20_DEFOGTYPE {
+	MS_CAM_U8 nEnable;
+	MS_CAM_ISP_OP_MODE nMode;
+	MS_CAM_U16 uManualLevel;
+	MS_CAM_U16 nAutoLevel;
+} MS_CAM20_DEFOGTYPE;
+typedef struct MS_CAM_DRCTYPE {
+	MS_CAM_U8 bEnable;
+	MS_CAM_U32 u32WhiteLevel;
+	MS_CAM_U32 u32BlackLevel;
+	MS_CAM_U32 u32Asymmetry;
+	MS_CAM_U32 u32BrigntEnhance;
+	MS_CAM_ISP_OP_MODE eMode;
+	MS_CAM_U32 u32ManualLevel;
+	MS_CAM_U32 u32AutoLevel;
+} MS_CAM_DRCTYPE;
+
+typedef struct MS_CAM20_DRCTYPE {
+	MS_CAM_U8 bEnable;
+	MS_CAM_U32 u32WhiteLevel;
+	MS_CAM_U32 u32BlackLevel;
+	MS_CAM_U32 u32Asymmetry;
+	MS_CAM_U32 u32BrigntEnhance;
+	MS_CAM_ISP_OP_MODE eMode;
+	MS_CAM_U32 u32ManualLevel;
+	MS_CAM_U32 u32AutoLevel;
+} MS_CAM20_DRCTYPE;
+
+typedef struct MS_CAM20_YUVHISTOTYPE {
+	MS_CAM_U16 u16YUVHistogram[256];
+} MS_CAM20_YUVHISTOTYPE;
+
+typedef struct MS_CAM_NR3D_TYPE {
+	MS_CAM_S32 nNR3D;
+} MS_CAM_NR3D_TYPE;
+
+typedef struct MS_CAM20_NR3D_ATTR_S {
+	MS_CAM_U8 nC_SF_STR;
+	MS_CAM_U8 nC_TF_STR;
+	MS_CAM_U8 nC_TF_STR_BY_LY;
+	MS_CAM_U8 nC_TF_STR_SMOOTH;
+	MS_CAM_U8 nY_SF_STR;
+	MS_CAM_U8 nY_SF_ADAP_STR;
+	MS_CAM_U8 nY_TF_STR;
+	MS_CAM_U8 nY_TF_STR_BY_LY;
+	MS_CAM_U8 nY_TF_STR_SMOOTH;
+	MS_CAM_U8 nY_BLEND_MOTION_TH;
+	MS_CAM_U8 nY_BLEND_STILL_TH;
+	MS_CAM_U8 nY_BLEND_MOTION_WEI;
+	MS_CAM_U8 nY_BLEND_OTHER_WEI;
+	MS_CAM_U8 nY_BLEND_STILL_WEI;
+	MS_CAM_U8 nY_PK_MOTION_TH;
+	MS_CAM_U8 nY_PK_STILL_TH;
+	MS_CAM_U8 nY_PK_MOTION_WEI;
+	MS_CAM_U8 nY_PK_OTHER_WEI;
+	MS_CAM_U8 nY_PK_STILL_WEI;
+	MS_CAM_U8 nY_TF_STR_Adv;
+	MS_CAM_U8 nY_TF_LUT_Adv[16];
+	MS_CAM_U8 nY_TF_STR_BY_LY_Adv[8];
+	MS_CAM_U8 nC_TF_STR_Adv;
+	MS_CAM_U8 nC_TF_LUT_Adv[16];
+	MS_CAM_U8 nC_TF_STR_BY_LY_Adv[8];
+	MS_CAM_U8 nY_BLEND_LUT_Adv[16];
+	MS_CAM_U16 nY_PK_LUT_Adv[16];
+} MS_CAM20_NR3D_ATTR_S;
+
+typedef struct {
+	MS_CAM20_NR3D_ATTR_S paraAPI;
+} NR3D_MANUAL_ATTR_S;
+
+typedef struct {
+	MS_CAM20_NR3D_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} NR3D_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_NR3D_TYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM_BOOL stAdvance;
+	MS_CAM20_OP_TYPE_E enOpType;
+	NR3D_AUTO_ATTR_S stAuto;
+	NR3D_MANUAL_ATTR_S stManual;
+} MS_CAM20_NR3D_TYPE;
+typedef struct MS_CAM_NR2D_TYPE {
+	MS_CAM_U16 nNR2D[4];
+} MS_CAM_NR2D_TYPE;
+typedef struct MS_CAM20_NRBayer_ATTR_S {
+	MS_CAM_U16 u16ThresholdR;
+	MS_CAM_U16 u16ThresholdG;
+	MS_CAM_U16 u16ThresholdB;
+	MS_CAM_U8 u8NRStrengthR;
+	MS_CAM_U8 u8NRStrengthG;
+	MS_CAM_U8 u8NRStrengthB;
+	MS_CAM_U8 u8NRSlopeR;
+	MS_CAM_U8 u8NRSlopeG;
+	MS_CAM_U8 u8NRSlopeB;
+} MS_CAM20_NRBayer_ATTR_S;
+
+typedef struct {
+	MS_CAM20_NRBayer_ATTR_S paraAPI;
+} NRBayer_MANUAL_ATTR_S;
+
+typedef struct {
+	MS_CAM20_NRBayer_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} NRBayer_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_NRBayer_TYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM20_OP_TYPE_E enOpType;
+	NRBayer_AUTO_ATTR_S stAuto;
+	NRBayer_MANUAL_ATTR_S stManual;
+} MS_CAM20_NRBayer_TYPE;
+
+typedef struct MS_CAM20_NRDeSpike_ATTR_S {
+	MS_CAM_U8 u8BlendRatio;
+	MS_CAM_U8 u8StrengthCenterNeighbor;
+	MS_CAM_U8 u8StrengthMeanStd;
+	MS_CAM_U8 u8StrengthCornerCross;
+	MS_CAM_U8 u8DiffGainMeanStd;
+	MS_CAM_U16 u16DiffGainCenterNeighbor;
+	MS_CAM_U16 u16DiffThdCornerCross;
+} MS_CAM20_NRDeSpike_ATTR_S;
+
+typedef struct {
+	MS_CAM20_NRDeSpike_ATTR_S paraAPI;
+} NRDeSpike_MANUAL_ATTR_S;
+
+typedef struct {
+	MS_CAM20_NRDeSpike_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} NRDeSpike_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_NRDeSpike_TYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM20_OP_TYPE_E enOpType;
+	NRDeSpike_AUTO_ATTR_S stAuto;
+	NRDeSpike_MANUAL_ATTR_S stManual;
+} MS_CAM20_NRDeSpike_TYPE;
+
+typedef struct MS_CAM20_NRLuma_ATTR_S {
+	MS_CAM_U8 u8BlendRatio;
+	MS_CAM_BOOL bEnLumaCtrl;
+	MS_CAM_BOOL bEnLscReference;
+} MS_CAM20_NRLuma_ATTR_S;
+
+typedef struct {
+	MS_CAM20_NRLuma_ATTR_S paraAPI;
+} NRLuma_MANUAL_ATTR_S;
+
+typedef struct {
+	MS_CAM20_NRLuma_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} NRLuma_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_NRLuma_ATTR2_S {
+	MS_CAM_U8 u8FilterLevel;
+	MS_CAM_U8 u8StrengthByY[16];
+} MS_CAM20_NRLuma_ATTR2_S;
+
+typedef struct {
+	MS_CAM20_NRLuma_ATTR2_S paraAPI;
+} NRLuma_MANUAL_ATTR2_S;
+
+typedef struct {
+	MS_CAM20_NRLuma_ATTR2_S paraAPI[CAM20_AUTO_NUM];
+} NRLuma_AUTO_ATTR2_S;
+
+typedef struct MS_CAM20_NRLuma_TYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM20_OP_TYPE_E enOpType;
+	NRLuma_AUTO_ATTR_S stAuto;
+	NRLuma_MANUAL_ATTR_S stManual;
+	NRLuma_AUTO_ATTR2_S stAuto2;
+	NRLuma_MANUAL_ATTR2_S stManual2;
+} MS_CAM20_NRLuma_TYPE;
+
+typedef struct MS_CAM_RECTTYPE {
+	MS_CAM_S32 nLeft;
+	MS_CAM_S32 nTop;
+	MS_CAM_U32 nWidth;
+	MS_CAM_U32 nHeight;
+} MS_CAM_RECTTYPE;
+
+typedef struct MS_CAM_DITHERTYPE {
+	MS_CAM_U32 eDither;
+} MS_CAM_DITHERTYPE;
+
+typedef struct MS_CAM_SHARPNESS_TYPE {
+	MS_CAM_S32 nSharpness[3];
+} MS_CAM_SHARPNESS_TYPE;
+
+typedef struct MS_CAM20_SHARPNESS_LOCAL_ATTR_S {
+	MS_CAM_U16 u16ShootGain;
+	MS_CAM_U8 u16ShootGainLevel;
+	MS_CAM_U16 u8OverShootLimit;
+	MS_CAM_U16 u8UnderShootLimit;
+	MS_CAM_U8 u8NoiseThd;
+} MS_CAM20_SHARPNESS_LOCAL_ATTR_S;
+
+typedef struct MS_CAM20_SHARPNESS_ATTR_S {
+	MS_CAM20_SHARPNESS_LOCAL_ATTR_S nEdgeCtrl;
+	MS_CAM20_SHARPNESS_LOCAL_ATTR_S nTextureCtrl;
+	MS_CAM_U16 u16ShootGain;
+	MS_CAM_U8 u8NoiseThd;
+	MS_CAM_U8 u8NoiseThdLevel;
+	MS_CAM_U8 u8ShootGainLut[16];
+	MS_CAM_BOOL bEnLuma;
+	MS_CAM_U16 u16LumaBypassThd;
+	MS_CAM_U8 u8LumaGain;
+	MS_CAM_U8 u8LumaGainLut[8];
+} MS_CAM20_SHARPNESS_ATTR_S;
+
+typedef struct {
+	MS_CAM20_SHARPNESS_ATTR_S paraAPI;
+} SHARPNESS_MANUAL_ATTR_S;
+
+typedef struct {
+	MS_CAM20_SHARPNESS_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} SHARPNESS_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_SHARPNESS_TYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM20_OP_TYPE_E enOpType;
+	SHARPNESS_AUTO_ATTR_S stAuto;
+	SHARPNESS_MANUAL_ATTR_S stManual;
+} MS_CAM20_SHARPNESS_TYPE;
+typedef struct MS_CAM_COLOR_TONE_TYPE {
+	MS_CAM_S32 clorTonLevel[3];
+} MS_CAM_COLOR_TONE_TYPE;
+
+typedef struct MS_CAM_RGBMARIX_TYPE {
+	MS_CAM_U16 nRGBMatrix[9];
+} MS_CAM_RGBMARIX_TYPE;
+
+typedef struct MS_CAM20_RGBMARIX_ATTR_S {
+	MS_CAM_U16 u16CCTthr;
+	MS_CAM_U16 au16CCM[9];
+	MS_CAM_S16 s16HsvHue[24];
+	MS_CAM_U16 u16HsvSat[24];
+} MS_CAM20_RGBMARIX_ATTR_S;
+
+typedef struct RGBMARIX_MANUAL_ATTR_S {
+	MS_CAM_U16 au16CCM[9];
+	MS_CAM_S16 s16HsvHue[24];
+	MS_CAM_U16 u16HsvSat[24];
+} RGBMARIX_MANUAL_ATTR_S;
+
+typedef struct RGBMARIX_AUTO_ATTR_S {
+	MS_CAM_BOOL bISOActEn;
+	MS_CAM20_RGBMARIX_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} RGBMARIX_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_RGBMARIX_TYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM20_OP_TYPE_E enOpType;
+	RGBMARIX_AUTO_ATTR_S stAuto;
+	RGBMARIX_MANUAL_ATTR_S stManual;
+} MS_CAM20_RGBMARIX_TYPE;
+
+typedef struct MS_CAM20_RGBMARIX2_ATTR_S {
+	MS_CAM_U16 u16CCTthr;
+	MS_CAM_U16 au16CCM[9];
+	MS_CAM_U8 u8CCMSat;
+} MS_CAM20_RGBMARIX2_ATTR_S;
+
+typedef struct RGBMARIX2_MANUAL_ATTR_S {
+	MS_CAM_U16 au16CCM[9];
+	MS_CAM_U8 u8CCMSat;
+} RGBMARIX2_MANUAL_ATTR_S;
+
+typedef struct RGBMARIX2_AUTO_ATTR_S {
+	MS_CAM_BOOL bISOActEn;
+	MS_CAM20_RGBMARIX2_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} RGBMARIX2_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_RGBMARIX2_TYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM20_OP_TYPE_E enOpType;
+	RGBMARIX2_AUTO_ATTR_S stAuto;
+	RGBMARIX2_MANUAL_ATTR_S stManual;
+} MS_CAM20_RGBMARIX2_TYPE;
+
+typedef struct MS_CAM_FALSECOLOR_TYPE {
+	MS_CAM_U32 nFalseColor;
+} MS_CAM_FALSECOLOR_TYPE;
+
+typedef struct MS_CAM20_FALSECOLOR_ATTR_S {
+	MS_CAM_U8 u8Strength;
+} MS_CAM20_FALSECOLOR_ATTR_S;
+
+typedef struct {
+	MS_CAM20_FALSECOLOR_ATTR_S paraAPI;
+} FALSECOLOR_MANUAL_ATTR_S;
+
+typedef struct {
+	MS_CAM20_FALSECOLOR_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} FALSECOLOR_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_FALSECOLOR_TYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM20_OP_TYPE_E enOpType;
+	FALSECOLOR_AUTO_ATTR_S stAuto;
+	FALSECOLOR_MANUAL_ATTR_S stManual;
+} MS_CAM20_FALSECOLOR_TYPE;
+
+typedef struct MS_CAM20_FALSECOLOR2_ATTR_S {
+	MS_CAM_U8 u8Strength;
+} MS_CAM20_FALSECOLOR2_ATTR_S;
+
+typedef struct {
+	MS_CAM20_FALSECOLOR2_ATTR_S paraAPI;
+} FALSECOLOR2_MANUAL_ATTR_S;
+
+typedef struct {
+	MS_CAM20_FALSECOLOR2_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} FALSECOLOR2_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_FALSECOLOR2_TYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM20_OP_TYPE_E enOpType;
+	FALSECOLOR2_AUTO_ATTR_S stAuto;
+	FALSECOLOR2_MANUAL_ATTR_S stManual;
+} MS_CAM20_FALSECOLOR2_TYPE;
+
+typedef struct MS_CAM_CROSSTALK_TYPE {
+	MS_CAM_U32 nCrossTalk;
+} MS_CAM_CROSSTALK_TYPE;
+
+typedef struct MS_CAM20_CROSSTALK_ATTR_S {
+	MS_CAM_U8 u8StrengthLow;
+	MS_CAM_U16 u16ThresholdLow;
+	MS_CAM_U8 u8StrengthHigh;
+	MS_CAM_U16 u16ThresholdHigh;
+	MS_CAM_U8 u8StrengthV2;
+	MS_CAM_U16 u16ThresholdV2;
+} MS_CAM20_CROSSTALK_ATTR_S;
+
+typedef struct {
+	MS_CAM20_CROSSTALK_ATTR_S paraAPI;
+} CROSSTALK_MANUAL_ATTR_S;
+
+typedef struct {
+	MS_CAM20_CROSSTALK_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} CROSSTALK_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_CROSSTALK_TYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM20_OP_TYPE_E enOpType;
+	MS_CAM_BOOL enV2;
+	CROSSTALK_AUTO_ATTR_S stAuto;
+	CROSSTALK_MANUAL_ATTR_S stManual;
+} MS_CAM20_CROSSTALK_TYPE;
+typedef struct MS_CAM_DYNAMIC_DP_TYPE {
+	MS_CAM_U32 nDynamicDP;
+} MS_CAM_DYNAMIC_DP_TYPE;
+
+typedef struct MS_CAM20_DYNAMIC_DP_ATTR_S {
+	MS_CAM_BOOL u8HotPixEn;
+	MS_CAM_U16 u16HotPixCompSlpoe;
+	MS_CAM_BOOL u8DarkPixEn;
+	MS_CAM_U16 u16DakrPixCompSlpoe;
+	MS_CAM_U16 u16DPCTH;
+} MS_CAM20_DYNAMIC_DP_ATTR_S;
+
+typedef struct {
+	MS_CAM20_DYNAMIC_DP_ATTR_S paraAPI;
+} DYNAMIC_DP_MANUAL_ATTR_S;
+
+typedef struct {
+	MS_CAM20_DYNAMIC_DP_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} DYNAMIC_DP_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_DYNAMIC_DP_TYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM20_OP_TYPE_E enOpType;
+	DYNAMIC_DP_AUTO_ATTR_S stAuto;
+	DYNAMIC_DP_MANUAL_ATTR_S stManual;
+} MS_CAM20_DYNAMIC_DP_TYPE;
+
+typedef struct MS_CAM_OBC_TYPE {
+	MS_CAM_U32 nOBC;
+} MS_CAM_OBC_TYPE;
+
+typedef struct MS_CAM20_OBC_ATTR_S {
+	MS_CAM_U16 u16ValR;
+	MS_CAM_U16 u16ValGr;
+	MS_CAM_U16 u16ValGb;
+	MS_CAM_U16 u16ValB;
+} MS_CAM20_OBC_ATTR_S;
+
+typedef struct {
+	MS_CAM20_OBC_ATTR_S paraAPI;
+} OBC_MANUAL_ATTR_S;
+
+typedef struct {
+	MS_CAM20_OBC_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} OBC_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_OBC_TYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM20_OP_TYPE_E enOpType;
+	OBC_AUTO_ATTR_S stAuto;
+	OBC_MANUAL_ATTR_S stManual;
+} MS_CAM20_OBC_TYPE;
+
+typedef struct MS_CAM_OBC4Ch_TYPE {
+	MS_CAM_U16 nOBC4Ch[4];
+} MS_CAM_OBC4Ch_TYPE;
+
+typedef enum {
+	MS_CAM_CSA_MOD_BLUE = 0,
+	MS_CAM_CSA_MOD_GREEN ,
+	MS_CAM_CSA_MOD_BG ,
+	MS_CAM_CSA_MOD_SKIN ,
+	MS_CAM_CSA_MOD_VIVID ,
+
+	MS_CAM_CSA_MODEMAX
+} MS_CAM_CSA_Mode;
+
+typedef struct MS_CAM_CSA_TYPE {
+	MS_CAM_CSA_Mode nCSA_huesel[4];
+	MS_CAM_U16 nCSA_level[4];
+} MS_CAM_CSA_TYPE;
+typedef enum {
+	MS_CAM20_CSA_MOD_BLUE = 0,
+	MS_CAM20_CSA_MOD_GREEN ,
+	MS_CAM20_CSA_MOD_BG ,
+	MS_CAM20_CSA_MOD_SKIN ,
+	MS_CAM20_CSA_MOD_VIVID,
+	MS_CAM20_CSA_MOD_MANUAL,
+	MS_CAM20_CSA_MODEMAX
+} MS_CAM20_CSA_Mode;
+
+typedef struct MS_CAM20_CSA_ATTR_S {
+	MS_CAM20_CSA_Mode CSAmode;
+	MS_CAM_U32 u32GainLuma;
+	MS_CAM_U32 u32GainHue;
+	MS_CAM_U32 u32GainSat;
+	MS_CAM_U32 u32LumaLut[16];
+	MS_CAM_U32 u32HueLut[16];
+	MS_CAM_U32 u32SatLut[16];
+} MS_CAM20_CSA_ATTR_S;
+
+typedef struct {
+	MS_CAM20_CSA_ATTR_S paraAPI;
+} CSA_MANUAL_ATTR_S;
+
+typedef struct {
+	MS_CAM20_CSA_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} CSA_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_CSA_TYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM20_OP_TYPE_E enOpType;
+	CSA_AUTO_ATTR_S stAuto;
+	CSA_MANUAL_ATTR_S stManual;
+} MS_CAM20_CSA_TYPE;
+
+typedef struct MS_CAM20_HSV_ATTR_S {
+	MS_CAM_S16 HueAngleShiftLut[24];
+	MS_CAM_U16 SatGainLut[24];
+} MS_CAM20_HSV_ATTR_S;
+
+typedef struct {
+	MS_CAM20_HSV_ATTR_S paraAPI;
+} HSV_MANUAL_ATTR_S;
+
+typedef struct {
+	MS_CAM20_HSV_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} HSV_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_HSV_TYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM20_OP_TYPE_E enOpType;
+	HSV_AUTO_ATTR_S stAuto;
+	HSV_MANUAL_ATTR_S stManual;
+} MS_CAM20_HSV_TYPE;
+
+typedef struct MS_CAM20_HSV2_ATTR_S {
+	MS_CAM_S16 HueLut[24];
+	MS_CAM_U16 SatLut[24];
+	MS_CAM_S16 HueLut_byISO[24];
+	MS_CAM_U16 SatLut_byISO[24];
+	MS_CAM_U8 GlobalSat;
+} MS_CAM20_HSV2_ATTR_S;
+
+typedef struct {
+	MS_CAM20_HSV2_ATTR_S paraAPI;
+} HSV2_MANUAL_ATTR_S;
+
+typedef struct {
+	MS_CAM20_HSV2_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} HSV2_AUTO_ATTR_S;
+
+typedef struct {
+	MS_CAM_S16 HueLut[24];
+	MS_CAM_U16 SatLut[24];
+} HSV2_UnitCCM_ATTR_S;
+
+typedef struct MS_CAM20_HSV2_TYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM20_OP_TYPE_E enOpType;
+	HSV2_AUTO_ATTR_S stAuto;
+	HSV2_MANUAL_ATTR_S stManual;
+	HSV2_UnitCCM_ATTR_S stAuto_UnitCCM[CAM20_AUTO_NUM];
+	HSV2_UnitCCM_ATTR_S stManual_UnitCCM;
+} MS_CAM20_HSV2_TYPE;
+
+typedef struct MS_CAM20_RGBIR_ATTR_S {
+	MS_CAM_U8 u8IrPosType;
+	MS_CAM_BOOL bRemovelEn;
+	MS_CAM_U16 Ratio_R[6];
+	MS_CAM_U16 Ratio_G[6];
+	MS_CAM_U16 Ratio_B[6];
+} MS_CAM20_RGBIR_ATTR_S;
+
+typedef struct {
+	MS_CAM20_RGBIR_ATTR_S paraAPI;
+} RGBIR_MANUAL_ATTR_S;
+
+typedef struct {
+	MS_CAM20_RGBIR_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} RGBIR_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_RGBIR_TYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM20_OP_TYPE_E enOpType;
+	RGBIR_AUTO_ATTR_S stAuto;
+	RGBIR_MANUAL_ATTR_S stManual;
+	MS_CAM_U16 u2IRindexThrd[CAM20_AUTO_NUM];
+	MS_CAM_BOOL bAutoDayNightSwitch;
+	MS_CAM_S32 i4BV_Thrd;
+	MS_CAM_S32 i4AWB_ref_Thrd;
+	MS_CAM_U16 u2BVStable;
+	MS_CAM_U16 u2CountStable;
+} MS_CAM20_RGBIR_TYPE;
+
+typedef struct MS_CAM20_FPN_ATTR_S {
+	MS_CAM_U16 Start_X;
+	MS_CAM_U16 Start_Y;
+	MS_CAM_U16 Width;
+	MS_CAM_U8 Height;
+	MS_CAM_U16 Pre_Offset;
+	MS_CAM_U8 Pre_Offset_Sign;
+	MS_CAM_U16 Diff_TH;
+	MS_CAM_U16 Cmp_Ratio;
+	MS_CAM_U8 Frame_Num;
+	MS_CAM_U8 SW_Offset_En;
+	MS_CAM_U16 SW_Cmp_Ratio;
+} MS_CAM20_FPN_ATTR_S;
+
+typedef struct {
+	MS_CAM20_FPN_ATTR_S paraAPI;
+} FPN_MANUAL_ATTR_S;
+
+typedef struct {
+	MS_CAM20_FPN_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} FPN_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_FPN_TYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM20_OP_TYPE_E enOpType;
+	FPN_AUTO_ATTR_S stAuto;
+	FPN_MANUAL_ATTR_S stManual;
+} MS_CAM20_FPN_TYPE;
+
+typedef struct MS_CAM20_BDNR_ATTR_S {
+	MS_CAM_U8 DNR_Gain;
+	MS_CAM_U8 DNR_TBL_Y[16];
+	MS_CAM_U8 DNR_TBL_Luma[8];
+} MS_CAM20_BDNR_ATTR_S;
+
+typedef struct {
+	MS_CAM20_BDNR_ATTR_S paraAPI;
+} BDNR_MANUAL_ATTR_S;
+
+typedef struct {
+	MS_CAM20_BDNR_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} BDNR_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_BDNR_TYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM20_OP_TYPE_E enOpType;
+	BDNR_AUTO_ATTR_S stAuto;
+	BDNR_MANUAL_ATTR_S stManual;
+} MS_CAM20_BDNR_TYPE;
+
+typedef struct MS_CAM20_HDR16to12_ATTR_S {
+	MS_CAM_U16 R_OFST;
+	MS_CAM_U16 G_OFST;
+	MS_CAM_U16 B_OFST;
+	MS_CAM_U16 STR;
+} MS_CAM20_HDR16to12_ATTR_S;
+
+typedef struct {
+	MS_CAM20_HDR16to12_ATTR_S paraAPI;
+} HDR16to12_MANUAL_ATTR_S;
+
+typedef struct {
+	MS_CAM20_HDR16to12_ATTR_S paraAPI[CAM20_AUTO_NUM];
+} HDR16to12_AUTO_ATTR_S;
+
+typedef struct MS_CAM20_HDR16to12_TYPE {
+	MS_CAM_BOOL bEnable;
+	MS_CAM20_OP_TYPE_E enOpType;
+	HDR16to12_AUTO_ATTR_S stAuto;
+	HDR16to12_MANUAL_ATTR_S stManual;
+} MS_CAM20_HDR16to12_TYPE;
+
+typedef struct MS_CAM20_COLORTRANS_ATTR_S {
+	MS_CAM_U16 Y_OFST;
+	MS_CAM_U16 U_OFST;
+	MS_CAM_U16 V_OFST;
+	MS_CAM_U16 Matrix[9];
+} MS_CAM20_COLORTRANS_ATTR_S;
+
+typedef struct {
+	MS_CAM20_COLORTRANS_ATTR_S paraAPI;
+} COLORTRANS_MANUAL_ATTR_S;
+
+typedef struct MS_CAM20_COLORTRANS_TYPE {
+	MS_CAM_BOOL bEnable;
+	COLORTRANS_MANUAL_ATTR_S stManual;
+} MS_CAM20_COLORTRANS_TYPE;
+
+typedef struct MS_CAM_CALI_LSC_TYPE {
+	MS_CAM_U8 tid;
+	MS_CAM_U32 target;
+	MS_CAM_U8 ratioTbl[32];
+	MS_CAM_U16 ob;
+} MS_CAM_CALI_LSC_TYPE;
+
+typedef struct MS_CAM_CALI_MIN_GAIN_TYPE {
+	MS_CAM_U32 in_init_shutter;
+	MS_CAM_U16 in_gain_base;
+	MS_CAM_U8 in_gain_interval;
+	MS_CAM_U16 out_min_gain;
+} MS_CAM_CALI_MIN_GAIN_TYPE;
+
+typedef struct MS_CAM_CALI_SHUTTER_LINEARITY_TYPE {
+	MS_CAM_U32 in_shutter_step[16];
+	MS_CAM_U32 out_linearity_info[1280];
+} MS_CAM_CALI_SHUTTER_LINEARITY_TYPE;
+
+typedef struct MS_CAM_CALI_GAIN_LINEARITY_TYPE {
+	MS_CAM_U32 in_init_shutter;
+	MS_CAM_U32 in_gain_step[16];
+	MS_CAM_U16 in_linearity_thd;
+	MS_CAM_U16 in_max_y;
+	MS_CAM_U32 out_linearity_info[1280];
+	MS_CAM_U16 out_gain_skip[32];
+} MS_CAM_CALI_GAIN_LINEARITY_TYPE;
+
+typedef struct MS_CAM_CALI_ISO100_TYPE {
+	MS_CAM_U16 in_shutter;
+	MS_CAM_U16 in_iso;
+	MS_CAM_U16 in_lv;
+	MS_CAM_U16 in_luma;
+	MS_CAM_U16 in_luma_thd;
+	MS_CAM_S32 out_avoffset;
+	MS_CAM_S32 out_bvoffset;
+	MS_CAM_U32 out_iso100gain;
+	MS_CAM_U32 out_miniso;
+} MS_CAM_CALI_ISO100_TYPE;
+
+typedef struct MS_CAM_CALI_OBC_TYPE {
+	MS_CAM_U16 in_target;
+	MS_CAM_U16 in_wei[9];
+	MS_CAM_U16 out_a;
+	MS_CAM_U16 out_b;
+} MS_CAM_CALI_OBC_TYPE;
+
+typedef struct MS_CAM_LSC_TYPE {
+	MS_CAM_U32 enable;
+	MS_CAM_U16 table_r[4210];
+	MS_CAM_U16 table_g[4210];
+	MS_CAM_U16 table_b[4210];
+} MS_CAM_LSC_TYPE;
+
+typedef struct {
+	unsigned short u2NumOfPoints;
+	int i4Y[8];
+	int i4X[8];
+} MS_INTP_LUT;
+
+typedef enum {
+	MS_IQ_PAMOD_NORMAL = 0,
+	MS_IQ_PAMOD_NIGHT = 1,
+	MS_IQ_PAMOD_MAX,
+} MS_CAM_IQ_PARA_MODE;
+
+typedef enum {
+	MS_IQ_APIMOD_10 = 0,
+	MS_IQ_APIMOD_20 = 1,
+	MS_IQ_APIMOD_MAX,
+} MS_CAM_IQ_API_MODE;
+
+typedef enum {
+	MS_API20_AUTO = 0,
+
+	MS_API20_FPN,
+	MS_API20_NR_BAYER,
+	MS_API20_CCM,
+	MS_API20_SAT,
+	MS_API20_OBC,
+	MS_API20_FCOLOR,
+	MS_API20_FCOLOR2,
+	MS_API20_CR,
+	MS_API20_NR_DeSpike,
+	MS_API20_SHP,
+	MS_API20_SHP2,
+	MS_API20_NR_3D,
+	MS_API20_BRI,
+	MS_API20_LIG,
+	MS_API20_CST,
+	MS_API20_GMA,
+	MS_API20_CTG,
+	MS_API20_CSA,
+	MS_API20_NR_NLM,
+	MS_API20_DEFOG,
+	MS_API20_DRC,
+	MS_API20_DPC,
+	MS_API20_HSV,
+	MS_API20_WDR_LOC,
+	MS_API20_RGBIR,
+	MS_API20_YUVGMA,
+	MS_API20_BDNR,
+	MS_API20_HDR16to12,
+	MS_API20_COLORTRANS,
+	MS_API_MAX,
+} MS_CAM_API_ID;
+
+typedef enum {
+	MS_Bypass_OFF = 0,
+	MS_Bypass_ON
+} MS_CAM_BypassMode;
+
+typedef enum {
+	MS_AE_AVERAGE = 0,
+	MS_AE_CENTER_WGHT,
+	MS_AE_SPOT,
+	MS_AE_WGT_END
+} MS_CAM_AE_WIN_WGT_TYPE;
+
+typedef enum {
+	MS_MeteringModeAverage,
+	MS_MeteringModeSpot,
+	MS_MeteringModeMatrix,
+	MS_MeteringKhronosExtensions = 0x6F000000,
+	MS_MeteringVendorStartUnused = 0x7F000000,
+	MS_EVModeMax = 0x7fffffff
+} MS_METERINGTYPE;
+
+typedef enum {
+	MS_AE_MODE_A,
+	MS_AE_MODE_AV,
+	MS_AE_MODE_SV,
+	MS_AE_MODE_TV,
+	MS_AE_MODE_M
+} MS_AEMODETYPE;
+
+typedef struct MS_CONVSPEEDTYPE {
+	MS_CAM_U32 nSpeedX[4];
+	MS_CAM_U32 nSpeedY[4];
+} MS_CONVSPEEDTYPE;
+
+typedef struct MS_CONVTHDTYPE {
+	MS_CAM_U32 nInThd;
+	MS_CAM_U32 nOutThd;
+} MS_CONVTHDTYPE;
+
+typedef struct {
+	MS_CAM_U32 u4FNumx10;
+	MS_CAM_U32 u4USec;
+	MS_CAM_U32 u4TotalGain;
+	MS_CAM_U32 u4SensorGain;
+} MS_AE_EXPO_POINT;
+
+typedef struct {
+	MS_CAM_U32 u4NumPoints;
+	MS_AE_EXPO_POINT ExpoTbl[16];
+} MS_AE_EXPO_TBLTYPE;
+
+typedef struct {
+	MS_CAM_U32 u4MinShutterUS;
+	MS_CAM_U32 u4MaxShutterUS;
+} MS_MIN_MAX_SHUTTERTYPE;
+
+typedef struct {
+	MS_CAM_U32 u4MinFNx10;
+	MS_CAM_U32 u4MaxFNx10;
+} MS_MIN_MAX_APERTURETYPE;
+
+typedef struct {
+	MS_CAM_U32 u4MinSensorGain;
+	MS_CAM_U32 u4MinISPGain;
+} MS_CAM_MIN_GAINTYPE;
+
+typedef struct {
+	MS_CAM_U32 u4MaxSensorGain;
+	MS_CAM_U32 u4MaxISPGain;
+} MS_CAM_MAX_GAINTYPE;
+
+typedef struct {
+	MS_CAM_U32 nLumY;
+	MS_CAM_U32 nAvgY;
+	MS_CAM_U32 nHits[128];
+} MS_CAM_AE_HIST_WGHT_Y;
+
+typedef struct {
+	MS_CAM_U32 *u4FNx10;
+	MS_CAM_U32 *u4SensorGain;
+	MS_CAM_U32 *u4ISPGain;
+	MS_CAM_U32 *u4US;
+} MS_CAM_GET_CUR_EXP_GAINTYPE;
+
+typedef struct {
+	MS_CAM_U32 u4FNx10;
+	MS_CAM_U32 u4SensorGain;
+	MS_CAM_U32 u4ISPGain;
+	MS_CAM_U32 u4US;
+} MS_CAM_SET_EXP_GAINTYPE;
+
+typedef struct {
+	MS_CAM_U32 eID;
+	MS_CAM_U32 nWghtTbl[1024];
+} MS_CAM_AE_WINWGT;
+
+typedef struct {
+	MS_INTP_LUT strTarget;
+	MS_CAM_U32 nGrad;
+	MS_CAM_S32 nComp;
+} MS_CAM_AE_TARGETTYPE;
+
+typedef struct MS_CAM_EXPOSUREVALUETYPE {
+	MS_AEMODETYPE nAeMode;
+	MS_METERINGTYPE eMetering;
+	MS_CAM_S32 xEVCompensation;
+	MS_CAM_U32 nApertureFNumber;
+	MS_CAM_U32 nShutterSpeedUsec;
+	MS_CAM_U32 nSensitivity;
+} MS_CAM_EXPOSUREVALUETYPE;
+
+typedef struct MS_CAM_SHUTTER {
+	MS_CAM_U32 nShutterSpeedUsec;
+} MS_CAM_SHUTTER;
+
+typedef int (*MS_CAM_APERTURE_CB)(int, void *);
+
+typedef enum {
+	MS_AE_16x24 = 0,
+	MS_AE_32x24,
+	MS_AE_64x48,
+	MS_AE_64x45,
+	MS_AE_128x80,
+	MS_AE_128x90
+} MS_CAM_AE_WIN_BLOCK_NUM;
+
+typedef struct {
+	u16 u2Stawin_x_offset;
+	u16 u2Stawin_x_size;
+	u16 u2Stawin_y_offset;
+	u16 u2Stawin_y_size;
+} MS_CAM_HIST_WIN;
+
+typedef struct MS_CAM_FOCUSREGIONTYPE {
+	MS_CAM_BOOL bCenter;
+	MS_CAM_BOOL bLeft;
+	MS_CAM_BOOL bRight;
+	MS_CAM_BOOL bTop;
+	MS_CAM_BOOL bBottom;
+	MS_CAM_BOOL bTopLeft;
+	MS_CAM_BOOL bTopRight;
+	MS_CAM_BOOL bBottomLeft;
+	MS_CAM_BOOL bBottomRight;
+} MS_CAM_FOCUSREGIONTYPE;
+
+typedef struct MS_CAM_FOCUSSTATUSTYPE {
+	MS_CAM_U32 eFocusStatus;
+	MS_CAM_BOOL bCenterStatus;
+	MS_CAM_BOOL bLeftStatus;
+	MS_CAM_BOOL bRightStatus;
+	MS_CAM_BOOL bTopStatus;
+	MS_CAM_BOOL bBottomStatus;
+	MS_CAM_BOOL bTopLeftStatus;
+	MS_CAM_BOOL bTopRightStatus;
+	MS_CAM_BOOL bBottomLeftStatus;
+	MS_CAM_BOOL bBottomRightStatus;
+} MS_CAM_FOCUSSTATUSTYPE;
+#endif
+
+typedef enum {
+	CAMERA_OK = 0,
+	CAMERA_ERROR_OPEN_MEMMAP_FAIL,
+	CAMERA_ERROR_REQUEST_PHYMEM_FAIL,
+	CAMERA_ERROR_FREE_PHYMEM_FAIL,
+	CAMERA_ERROR_SENSOR_NOT_FOUND,
+	CAMERA_ERROR_NOT_SUPPORT,
+	CAMERA_ERROR_NULL_POINTER,
+	CAMERA_ERROR_3A_FAIL,
+	CAMERA_ERROR_WDMA_TIMEOUT,
+	CAMERA_ERROR_NO_SENSORVSYNC,
+	CAMERA_ERROR_OUTOF_ARRAY,
+	CAMERA_ERROR_BUFFER_TOO_SMALL,
+} CAMERA_ERROR_t;
+
+typedef enum {
+	CAMERA_OUTPUT_RAW,
+	CAMERA_OUTPUT_YC,
+	CAMERA_OUTPUT_STS,
+	CAMERA_OUTPUT_VDOS
+} CAMERA_OUTPUT_TYPE_t;
+
+typedef enum {
+	CAMERA_CMD_SET,
+	CAMERA_CMD_GET
+} CAMERA_CMD_TYPE;
+
+typedef struct {
+	MS_CAM_U32 u4CMDEnum;
+	MS_CAM_U32 pData[8000];
+} CAMERA_CMD_WRAPPER;
+
+typedef struct {
+	unsigned int tag;
+	unsigned int fcount;
+	unsigned int header_len;
+	unsigned int data_len;
+} iq_dbg_info_header;
+
+typedef struct {
+	MS_CAM_U32 hdr_len;
+	MS_CAM_U32 rot;
+} camera_param;
+
+#define MV_WIN_NUM (25)
+typedef struct {
+	MS_CAM_S32 i4XVector;
+	MS_CAM_U32 u4XConf;
+	MS_CAM_S32 i4YVector;
+	MS_CAM_U32 u4YConf;
+	MS_CAM_U32 u4SAD;
+} ISP_MV_DATA;
+typedef struct {
+	MS_CAM_U8 frame_id;
+	ISP_MV_DATA mv[MV_WIN_NUM];
+} MS_CAM_MOTION_STAT;
+
+typedef struct {
+	MS_CAM_U8 frame_id;
+	MS_CAM_U32 data;
+} MS_CAM_AF_STAT;
+
+typedef struct MS_CAM_ISP_MWB_ATTR {
+	MS_CAM_U16 u2Rgain;
+	MS_CAM_U16 u2Grgain;
+	MS_CAM_U16 u2Gbgain;
+	MS_CAM_U16 u2Bgain;
+} MS_CAM_ISP_MWB_ATTR;
+
+typedef enum {
+	MS_CAM_AWB_ALG_DEFAULT = 0,
+	MS_CAM_AWB_ALG_ADVANCE = 1
+} MS_CAM_AWB_ALG_TYPE;
+
+typedef struct MS_CAM_AWB_CT_LIMIT {
+	MS_CAM_BOOL bEnable;
+	MS_CAM_ISP_OP_MODE eOpType;
+	MS_CAM_U16 u2HighRgLimit;
+	MS_CAM_U16 u2HighBgLimit;
+	MS_CAM_U16 u2LowRgLimit;
+	MS_CAM_U16 u2LowBgLimit;
+} MS_CAM_AWB_CT_LIMIT;
+
+typedef struct {
+	MS_CAM_U16 pWeight[10];
+} MS_CAM_AWB_CT_WEIGHT;
+
+typedef struct {
+	MS_CAM_U16 pRatio[10];
+} MS_CAM_AWB_CT_RATIO;
+
+typedef struct MS_CAM_ISP_AWB_ATTR {
+	MS_CAM_U16 u2Speed;
+	MS_CAM_U8 uTolerance;
+	MS_CAM_U16 u2RefColorTemp;
+	MS_CAM_U16 u2RefRgain;
+	MS_CAM_U16 u2RefBgain;
+	MS_CAM_U16 u2ZoneSel;
+	MS_CAM_AWB_ALG_TYPE eAlgType;
+	MS_CAM_U8 uRGStrength;
+	MS_CAM_U8 uBGStrength;
+	MS_CAM_U16 u2HighColorTemp;
+	MS_CAM_U16 u2LowColorTemp;
+	MS_CAM_AWB_CT_LIMIT sCTLimit;
+	MS_CAM_AWB_CT_WEIGHT u2LvWeight[AWB_LV_CT_TBL_NUM];
+	MS_CAM_AWB_CT_RATIO u2PreferRRatio[AWB_LV_CT_TBL_NUM];
+	MS_CAM_AWB_CT_RATIO u2PreferBRatio[AWB_LV_CT_TBL_NUM];
+	MS_CAM_BOOL bWpWeightEnable;
+	MS_CAM_U16 u2WpWeight[AWB_CT_TBL_NUM];
+} MS_CAM_ISP_AWB_ATTR;
+
+typedef struct MS_CAM_ISP_WB_ATTR_S {
+	MS_CAM_ISP_SM_STATE eState;
+	MS_CAM_ISP_OP_MODE eMode;
+	MS_CAM_ISP_MWB_ATTR sManual;
+	MS_CAM_ISP_AWB_ATTR sAuto;
+} MS_CAM_ISP_WB_ATTR_S;
+
+typedef struct MS_CAM_AWB_EXTRA_LIGHTSOURCE {
+	MS_CAM_U16 u2WhiteRgain;
+	MS_CAM_U16 u2WhiteBgain;
+	MS_CAM_U8 uAreaSize;
+	MS_CAM_BOOL bExclude;
+} MS_CAM_AWB_EXTRA_LIGHTSOURCE;
+
+typedef struct MS_CAM_ISP_AWB_ATTR_EX_S {
+	MS_CAM_U8 uAreaScale;
+	MS_CAM_BOOL bExtraLightEn;
+	MS_CAM_AWB_EXTRA_LIGHTSOURCE sLightInfo[4];
+} MS_CAM_ISP_AWB_ATTR_EX_S;
+
+typedef struct MS_CAM_ISP_AWB_INFO_S {
+	MS_CAM_U16 u2Rgain;
+	MS_CAM_U16 u2Grgain;
+	MS_CAM_U16 u2Gbgain;
+	MS_CAM_U16 u2Bgain;
+	MS_CAM_U16 u2ColorTemp;
+} MS_CAM_ISP_AWB_INFO_S;
+
+typedef struct {
+	MS_CAM_U16 u2StartIdx;
+	MS_CAM_U16 u2EndIdx;
+	MS_CAM_U16 u2CtParams[40];
+} MS_CAM_AWB_CT_CALI_ATTR;
+
+typedef struct {
+	MS_CAM_U16 u2Width;
+	MS_CAM_U16 u2Height;
+	MS_CAM_U16 pStatisX[5760];
+	MS_CAM_U16 pStatisY[5760];
+} MS_CAM_AWB_CT_STATISTICS;
+
+typedef struct MS_CAM_ISP_ME_ATTR {
+	MS_AEMODETYPE ePriorityType;
+	MS_CAM_SET_EXP_GAINTYPE sExpGain;
+} MS_CAM_ISP_ME_ATTR;
+
+typedef enum {
+	MS_AE_STGY_BRIGHTTONE,
+	MS_AE_STGY_DARKTONE,
+	MS_AE_STGY_AUTO
+} MS_AE_STRATEGY_E;
+
+typedef struct {
+	MS_AE_STRATEGY_E eAEStrategyMode;
+	MS_CAM_U32 u4Weighting;
+	MS_INTP_LUT u4UpperOffset;
+	MS_INTP_LUT u4LowerOffset;
+} MS_AE_STRATEGY_S;
+
+typedef struct MS_CAM_ISP_AE_ATTR {
+	MS_MIN_MAX_SHUTTERTYPE sMinMaxShutter;
+	MS_CAM_MAX_GAINTYPE sMaxGain;
+	MS_CAM_MIN_GAINTYPE sMinGain;
+	MS_MIN_MAX_APERTURETYPE sMinMaxAperture;
+	MS_CAM_U32 u4SlowShutterLVx10Thd;
+	MS_CONVSPEEDTYPE sConvSpeed;
+	MS_CONVTHDTYPE sConvThd;
+	MS_CAM_AE_TARGETTYPE sAeTarget;
+	MS_AE_STRATEGY_S sAEStragety;
+	MS_FLICKER_TYPE eFlicker;
+	MS_CAM_AE_WINWGT sWinWeight;
+	MS_AE_EXPO_TBLTYPE sExpTable;
+} MS_CAM_ISP_AE_ATTR;
+
+typedef struct MS_CAM_ISP_EXPOSURE_ATTR_S {
+	MS_CAM_ISP_SM_STATE eState;
+	MS_CAM_ISP_OP_MODE eMode;
+	MS_CAM_ISP_ME_ATTR sManual;
+	MS_CAM_ISP_AE_ATTR sAuto;
+} __attribute__((aligned(8))) MS_CAM_ISP_EXPOSURE_ATTR_S;
+
+typedef struct MS_ISP_EXP_INFO_S {
+	MS_CAM_BOOL bIsStable;
+	MS_CAM_BOOL bIsReachBoundary;
+	MS_CAM_SET_EXP_GAINTYPE sExpValue;
+	MS_CAM_AE_HIST_WGHT_Y sHist_Wght_Y;
+	MS_CAM_U32 u4LVx10;
+	MS_CAM_S32 u4BV_Value;
+	MS_CAM_U32 u4SceneTarget;
+} MS_ISP_EXP_INFO_S;
+
+typedef struct MS_CAM_ISP_RGBIR_EXPOSURE_ATTR_S {
+	MS_CAM_U16 u2IRMaxLimit;
+	MS_CAM_U16 u2RGBIRMaxLimit;
+	MS_CAM_U16 u2FeedBackRatioMinLimit;
+	MS_CAM_S32 i4K1OfIRIndex_x10000;
+} MS_CAM_ISP_RGBIR_EXPOSURE_ATTR_S;
+
+typedef enum {
+	eAE_CALI_BV,
+	eAE_CALI_AV
+} AE_CALI_CTRL_ITEM;
+
+typedef enum {
+	eAE_CALI_OK,
+	eAE_CALI_NG
+} AE_CALI_ERROR;
+
+typedef struct {
+	AE_CALI_ERROR eRet;
+	AE_CALI_CTRL_ITEM eItem;
+	MS_CAM_U32 u4LVx10;
+	MS_CAM_U32 u4FNumx10;
+	MS_CAM_U32 u4AvIdx;
+} AE_CALI_CTRL;
+
+typedef enum {
+	geALSC_CALI_OK,
+	geALSC_CALI_NG
+} gALSC_CALI_ERROR;
+
+typedef struct {
+	gALSC_CALI_ERROR eRet;
+	MS_CAM_U8 uTid;
+	MS_CAM_U32 u4Target;
+	MS_CAM_U8 uRatioTbl[32];
+	MS_CAM_U16 u2OB;
+} gALSC_CALI_CTRL;
+
+typedef enum {
+	eOB_CALI_OK,
+	eOB_CALI_NG
+} OB_CALI_ERROR;
+
+typedef struct {
+	OB_CALI_ERROR eRet;
+	MS_CAM_U16 in_Target;
+	MS_CAM_U16 in_weight[9];
+	MS_CAM_U32 in_CaliGain;
+	MS_CAM_BOOL in_FullAuto;
+} OB_CALI_CTRL;
+
+typedef enum {
+	geSDC_CALI_WHITE = 0,
+	geSDC_CALI_BLACK,
+	geSDC_CALI_MIXER
+} gSDC_CALI_CTRL_ITEM;
+
+typedef enum {
+	geSDC_CALI_OK,
+	geSDC_CALI_NO_SUPPORT_WHITL_AND_BLOCK_AT_THE_SAME_TIME,
+	geSDC_CALI_SET_PARA_NG,
+	geSDC_CALI_GET_PARA_NG,
+	geSDC_CALI_CALC_SDC_NG,
+	geSDC_CALI_CALC_SDC_GET_RAW_HIST_STATIST_NG,
+	geSDC_CALI_CALC_SDC_GET_RAW_ADAP_THRESHOLD_NG,
+	geSDC_CALI_CALC_SDC_GET_RAW_CALI_AMOUNTS_NG,
+	geSDC_CALI_CALC_SDC_GET_RAW_CALI_CALLOC_EMORY_NG,
+	geSDC_CALI_CALC_SDC_FIND_CLUSTER_POSITION_NG,
+	geSDC_CALI_CALC_SDC_FIND_CLUSTER_CURRENT_WINDOW_NG,
+	geSDC_CALI_CALC_SDC_FIND_CLUSTER_CURRENT_WINDOW_AVERAGE_NG,
+	geSDC_CALI_CALC_SDC_CHECK_CURRENT_WINDOW_IS_CLUSTER_NG,
+	geSDC_CALI_CALC_SDC_DATA_SORTING_INIT_NG,
+	geSDC_CALI_CALC_SDC_DATA_SORTING_FIRST_NG,
+	geSDC_CALI_CALC_SDC_DATA_SORTING_SECOND_NG,
+	geSDC_CALI_GET_SDC_RESULT_NG,
+	geSDC_CALI_SET_SDC_DATA_EQUAL_NULL,
+	geSDC_CALI_SET_SDC_DATA_FROM_DRAM_TO_SRAM_NG,
+	geSDC_CALI_SET_SDC_DATA_AND_MENULOAD_NON_EQUAL
+} gSDC_CALI_ERROR;
+
+typedef struct {
+	gSDC_CALI_ERROR eRet;
+	gSDC_CALI_CTRL_ITEM eItem;
+	MS_CAM_U8 uMixerRatio;
+	MS_CAM_U8 uCaliImgNum[CAM20_SDC_CTRL_ITEM_NUMBER];
+	MS_CAM_U8 uInvalidRatio[CAM20_SDC_CTRL_ITEM_NUMBER];
+	MS_CAM_U32 u4CaliFlag[CAM20_SDC_CTRL_ITEM_NUMBER];
+	MS_CAM_U16 u2ValidValue[CAM20_SDC_CTRL_ITEM_NUMBER];
+	MS_CAM_U32 u4TotalAmount[CAM20_SDC_CTRL_ITEM_NUMBER];
+	MS_CAM_U32 u4ClusterAmount[CAM20_SDC_CTRL_ITEM_NUMBER];
+} gSDC_CALI_CTRL;
+
+typedef enum {
+	geFPN_CALI_OK,
+	geFPN_CALI_NG
+} gFPN_CALI_ERROR;
+
+typedef struct {
+	gFPN_CALI_ERROR eRet;
+	MS_CAM_U32 caliNum;
+	MS_CAM_U32 caliGain;
+	MS_CAM_U32 strX;
+	MS_CAM_U32 strY;
+	MS_CAM_U32 winWidth;
+	MS_CAM_U32 winHeight;
+	MS_CAM_U32 diffThd;
+	MS_CAM_U32 stdThd;
+} gFPN_CALI_CTRL;
+
+typedef enum {
+	AWB_CALI_UNIT_GOLDEN_H = 0,
+	AWB_CALI_UNIT_GOLDEN_L = 1,
+	AWB_CALI_UNIT_H = 2,
+	AWB_CALI_UNIT_L = 3,
+	AWB_CALI_UNIT_VERIFY = 4,
+	AWB_CALI_UNIT_NUM = 5,
+} AWB_CALI_UNIT_STATE;
+
+typedef enum {
+	eAWB_CALI_OK,
+	eAWB_CALI_NG
+} AWB_CALI_ERROR;
+
+typedef struct {
+	AWB_CALI_ERROR eRet;
+	AWB_CALI_UNIT_STATE eCaliState;
+	MS_CAM_U32 u4HighCT;
+	MS_CAM_U32 u4LowCT;
+	MS_CAM_U32 u4CaliNum;
+	MS_CAM_U16 u2GoldenHighRg;
+	MS_CAM_U16 u2GoldenHighBg;
+	MS_CAM_U16 u2GoldenLowRg;
+	MS_CAM_U16 u2GoldenLowBg;
+} AWB_CALI_CTRL;
+
+typedef enum {
+	CALI_MIN_GAIN_OK,
+	CALI_MIN_GAIN_NG
+} CALI_MIN_GAIN_ERROR;
+
+typedef struct {
+	u32 in_init_shutter;
+	u16 in_gain_base;
+	u8 in_gain_interval;
+} CALI_MIN_GAIN_CTRL;
+
+typedef enum {
+	CALI_SHUTTER_LINEARITY_OK,
+	CALI_SHUTTER_LINEARITY_NG
+} CALI_SHUTTER_LINEARITY_ERROR;
+
+typedef struct {
+	u32 in_shutter_step[16];
+} CALI_SHUTTER_LINEARITY_CTRL;
+
+typedef enum {
+	CALI_GAIN_LINEARITY_OK,
+	CALI_GAIN_LINEARITY_NG
+} CALI_GAIN_LINEARITY_ERROR;
+
+typedef struct {
+	u32 in_init_shutter;
+	u32 in_gain_step[16];
+	u16 in_linearity_thd;
+	u16 in_max_y;
+} CALI_GAIN_LINEARITY_CTRL;
+
+typedef void (*cameraSaveCB)(void*,MS_CAM_U32);
+
+#ifndef WIN32
+MS_CAM_S32 cameraClose(void);
+MS_CAM_S32 cameraGetResolution(MS_CAM_U32 *u4Width, MS_CAM_U32 *u4Height, MS_CAM_U16 *u2FPS, MS_CAM_U8 uIdx);
+MS_CAM_S32 cameraOpen(void);
+MS_CAM_S32 cameraOpenEX(MS_CAM_U32 width,MS_CAM_U32 height,MS_CAM_U32 fps,camera_param *param);
+MS_CAM_S32 cameraPreview(MS_CAM_U32 enable);
+MS_CAM_S32 cameraSetResolution(MS_CAM_U32 u4Width, MS_CAM_U32 u4Height);
+MS_CAM_S32 cameraSetFPS(MS_CAM_U32 fps);
+MS_CAM_S32 cameraSave(CAMERA_OUTPUT_TYPE_t eOutputType, void *pOutputPhyBuffer, void *pOutputVirBuffer, char* filename);
+signed long cameraSaveEX( IN CAMERA_OUTPUT_TYPE_t eOutputType,
+IN void *pOutputPhyBuffer,
+IN void *pOutputVirBuffer,
+IN const char* filename,
+IN unsigned int BufSize,
+OUT unsigned int *sizeUsed );
+signed long cameraSaveAsync(CAMERA_OUTPUT_TYPE_t eOutputType,
+void *pPhyBuffer,
+void *pVirBuffer,
+unsigned int BufSize,
+cameraSaveCB fpCB,
+void* pCBData
+);
+unsigned int cameraGetRawSize( IN CAMERA_OUTPUT_TYPE_t eOutputType, OUT MS_CAM_U32 *rawSize);
+MS_CAM_S32 cameraGetDebugInfo(void *pDebugBuffer);
+MS_CAM_S32 cameraParseDebugInfo(void *pDebugBuffer);
+MS_CAM_S32 cameraCommandDispatcher(CAMERA_CMD_TYPE, void *pCmdBuffer, unsigned long *pSize);
+void sca_Open(MS_CAM_U16 u2Width, MS_CAM_U16 u2Height, MS_CAM_U16 u2Fps);
+unsigned int cameraGetIQDbgInfoSize( OUT MS_CAM_UL32 *iq_size);
+signed long cameraGetIQDbgInfo(IN void *data,IN unsigned int BufSize,OUT unsigned int *sizeUsed);
+MS_CAM_S32 cameraSyncMode(u32 enable);
+
+MS_CAM_S32 MS_CAM_Sensor_Reset(void);
+MS_CAM_S32 MS_CAM_GetSensorID(MS_CAM_SENSOR_IDTYPE* SensorID);
+MS_CAM_S32 MS_CAM_SetSensorMode(MS_CAM_SENSORMODETYPE* SensorMode);
+MS_CAM_S32 MS_CAM_GetSensorMode(MS_CAM_SENSORMODETYPE* SensorMode);
+MS_CAM_S32 MS_CAM_SetFrameStabilisation(MS_CAM_FRAMESTABTYPE* bEnableStab);
+MS_CAM_S32 MS_CAM_GetFrameStabilisation(MS_CAM_FRAMESTABTYPE* bEnableStab);
+MS_CAM_S32 MS_CAM_SetRotate(MS_CAM_ROTATIONTYPE* RotateType);
+MS_CAM_S32 MS_CAM_GetRotate(MS_CAM_ROTATIONTYPE* RotateType);
+MS_CAM_S32 MS_CAM_SetMirror(MS_CAM_MIRRORTYPE* MirrorType);
+MS_CAM_S32 MS_CAM_GetMirror(MS_CAM_MIRRORTYPE* MirrorType);
+MS_CAM_S32 MS_CAM_WriteI2C(MS_CAM_U32 SlaveAddr, MS_CAM_U32 AddrWidth, MS_CAM_U32 DataWidth, MS_CAM_U32 I2CSpeed, MS_CAM_U32 Addr, MS_CAM_U32 Data);
+MS_CAM_S32 MS_CAM_ReadI2C(MS_CAM_U32 SlaveAddr, MS_CAM_U32 AddrWidth, MS_CAM_U32 DataWidth, MS_CAM_U32 I2CSpeed, MS_CAM_U32 Addr, MS_CAM_U32 *data);
+MS_CAM_S32 MS_CAM_ISP_QuerySensorInfo(MS_CAM_SENSORINFO* SensorInfo);
+MS_CAM_S32 MS_CAM_Sensor_CustDefineFunction(MS_CAM_U32 cmd_id, void *param);
+
+MS_CAM_S32 MS_CAM_SetWhiteBalance(MS_CAM_WHITEBALCONTROLTYPE* WBType);
+MS_CAM_S32 MS_CAM_GetWhiteBalance(MS_CAM_WHITEBALCONTROLTYPE* WBType);
+MS_CAM_S32 MS_CAM_SetAwbAttr(MS_CAM_AWB_ATTR* AwbType);
+MS_CAM_S32 MS_CAM_GetAwbAttr(MS_CAM_AWB_ATTR* AwbType);
+MS_CAM_S32 MS_CAM_SetMwbAttr(MS_CAM_MWB_ATTR* MwbType);
+MS_CAM_S32 MS_CAM_GetMwbAttr(MS_CAM_MWB_ATTR* MwbType);
+MS_CAM_S32 MS_CAM_SetAwbSampling(MS_CAM_U32 SizeX,MS_CAM_U32 SizeY);
+
+MS_CAM_S32 MS_CAM_SetAFWindow(MS_CAM_AF_WIN AFWin,int Win_id);
+MS_CAM_S32 MS_CAM_GetAFWindow(MS_CAM_AF_WIN* AFWin,int Win_id);
+MS_CAM_S32 MS_CAM_QueryAFInfo(MS_CAM_AF_INFO* AFInfo);
+MS_CAM_S32 MS_CAM_SetAFAttr(MS_CAM_AF_ATTR AFAttr);
+MS_CAM_S32 MS_CAM_GetAFFilter(MS_CAM_AF_FILTER_ATTR *AFAttr);
+MS_CAM_S32 MS_CAM_SetAFFilter(MS_CAM_AF_FILTER_ATTR AFAttr);
+
+MS_CAM_S32 MS_CAM20_GetIQVersionInfo(MS_CAM_U16 *Major, MS_CAM_U16 *Minor);
+MS_CAM_S32 MS_CAM20_GetIQParaInitStatus(MS_CAM_U8 *Flag);
+MS_CAM_S32 MS_CAM20_SetIQParaInter(MS_CAM_U8 *Sel);
+MS_CAM_S32 MS_CAM20_GetIQParaInter(MS_CAM_U8 *Sel);
+MS_CAM_S32 MS_CAM20_SetContrast(MS_CAM20_CONTRASTTYPE* ContrastType);
+MS_CAM_S32 MS_CAM20_GetContrast(MS_CAM20_CONTRASTTYPE* ContrastType);
+MS_CAM_S32 MS_CAM20_SetBrightness(MS_CAM20_BRIGHTNESSTYPE* BrightnessType);
+MS_CAM_S32 MS_CAM20_GetBrightness(MS_CAM20_BRIGHTNESSTYPE* BrightnessType);
+MS_CAM_S32 MS_CAM20_SetGammaLUT(MS_CAM20_GAMMA_LUT_TYPE* GamaLutType);
+MS_CAM_S32 MS_CAM20_GetGammaLUT(MS_CAM20_GAMMA_LUT_TYPE* GamaLutType);
+MS_CAM_S32 MS_CAM20_SetColorToGray(MS_CAM20_COLORTOGRAY* ColorToGray);
+MS_CAM_S32 MS_CAM20_GetColorToGray(MS_CAM20_COLORTOGRAY* ColorToGray);
+MS_CAM_S32 MS_CAM20_SetSaturation(MS_CAM20_SATURATIONTYPE* SaturationType);
+MS_CAM_S32 MS_CAM20_GetSaturation(MS_CAM20_SATURATIONTYPE* SaturationType);
+MS_CAM_S32 MS_CAM20_SetLightness(MS_CAM20_LIGHTNESSTYPE* LightnessType);
+MS_CAM_S32 MS_CAM20_GetLightness(MS_CAM20_LIGHTNESSTYPE* LightnessType);
+MS_CAM_S32 MS_CAM20_SetSharpness(MS_CAM20_SHARPNESS_TYPE* sSharpness);
+MS_CAM_S32 MS_CAM20_GetSharpness(MS_CAM20_SHARPNESS_TYPE* sSharpness);
+MS_CAM_S32 MS_CAM20_SetDefog(MS_CAM20_DEFOGTYPE *attr);
+MS_CAM_S32 MS_CAM20_GetDefog(MS_CAM20_DEFOGTYPE *attr);
+MS_CAM_S32 MS_CAM20_SetDRC(MS_CAM20_DRCTYPE *attr);
+MS_CAM_S32 MS_CAM20_GetDRC(MS_CAM20_DRCTYPE *attr);
+MS_CAM_S32 MS_CAM20_GetYUVHisto(MS_CAM20_YUVHISTOTYPE *attr);
+MS_CAM_S32 MS_CAM20_SetRGBmatrix(MS_CAM20_RGBMARIX_TYPE *sRGBMatrix);
+MS_CAM_S32 MS_CAM20_GetRGBmatrix(MS_CAM20_RGBMARIX_TYPE *sRGBMatrix);
+MS_CAM_S32 MS_CAM20_SetFalseColor(MS_CAM20_FALSECOLOR_TYPE *sFalseColor);
+MS_CAM_S32 MS_CAM20_GetFalseColor(MS_CAM20_FALSECOLOR_TYPE *sFalseColor);
+MS_CAM_S32 MS_CAM20_SetNR3D(MS_CAM20_NR3D_TYPE* sNR3D);
+MS_CAM_S32 MS_CAM20_GetNR3D(MS_CAM20_NR3D_TYPE* sNR3D);
+MS_CAM_S32 MS_CAM20_SetNRBayer(MS_CAM20_NRBayer_TYPE* sNR2D);
+MS_CAM_S32 MS_CAM20_GetNRBayer(MS_CAM20_NRBayer_TYPE* sNR2D);
+MS_CAM_S32 MS_CAM20_SetNRDeSpike(MS_CAM20_NRDeSpike_TYPE* sNR2D);
+MS_CAM_S32 MS_CAM20_GetNRDeSpike(MS_CAM20_NRDeSpike_TYPE* sNR2D);
+MS_CAM_S32 MS_CAM20_SetNRLuma(MS_CAM20_NRLuma_TYPE* sNR2D);
+MS_CAM_S32 MS_CAM20_GetNRLuma(MS_CAM20_NRLuma_TYPE* sNR2D);
+MS_CAM_S32 MS_CAM20_SetCrossTalk(MS_CAM20_CROSSTALK_TYPE *sCrossTalk);
+MS_CAM_S32 MS_CAM20_GetCrossTalk(MS_CAM20_CROSSTALK_TYPE *sCrossTalk);
+MS_CAM_S32 MS_CAM20_SetOBC(MS_CAM20_OBC_TYPE *sOBC);
+MS_CAM_S32 MS_CAM20_GetOBC(MS_CAM20_OBC_TYPE *sOBC);
+MS_CAM_S32 MS_CAM20_SetCSA(MS_CAM20_CSA_TYPE *sCSA);
+MS_CAM_S32 MS_CAM20_GetCSA(MS_CAM20_CSA_TYPE *sCSA);
+
+MS_CAM_S32 MS_CAM20_SetYUVGammaLUT(MS_CAM20_YUVGAMMA_LUT_TYPE *YUVGamaLutType);
+MS_CAM_S32 MS_CAM20_GetYUVGammaLUT(MS_CAM20_YUVGAMMA_LUT_TYPE *YUVGamaLutType);
+MS_CAM_S32 MS_CAM20_SetSharpness2(MS_CAM20_SHARPNESS2_TYPE* sSharpness2);
+MS_CAM_S32 MS_CAM20_GetSharpness2(MS_CAM20_SHARPNESS2_TYPE* sSharpness2);
+MS_CAM_S32 MS_CAM20_SetWDR(MS_CAM20_WDR_TYPE* sWdr);
+MS_CAM_S32 MS_CAM20_GetWDR(MS_CAM20_WDR_TYPE* sWdr);
+MS_CAM_S32 MS_CAM20_SetFalseColor2(MS_CAM20_FALSECOLOR2_TYPE *sFalseColor2);
+MS_CAM_S32 MS_CAM20_GetFalseColor2(MS_CAM20_FALSECOLOR2_TYPE *sFalseColor2);
+MS_CAM_S32 MS_CAM20_SetDynamicDP(MS_CAM20_DYNAMIC_DP_TYPE *sDynamicDP);
+MS_CAM_S32 MS_CAM20_GetDynamicDP(MS_CAM20_DYNAMIC_DP_TYPE *sDynamicDP);
+MS_CAM_S32 MS_CAM20_SetHSV(MS_CAM20_HSV_TYPE *sHsv);
+MS_CAM_S32 MS_CAM20_GetHSV(MS_CAM20_HSV_TYPE *sHsv);
+MS_CAM_S32 MS_CAM20_SetRGBIR(MS_CAM20_RGBIR_TYPE *sRGBIR);
+MS_CAM_S32 MS_CAM20_GetRGBIR(MS_CAM20_RGBIR_TYPE *sRGBIR);
+MS_CAM_S32 MS_CAM20_SetFPN(MS_CAM20_FPN_TYPE *sFPN);
+MS_CAM_S32 MS_CAM20_GetFPN(MS_CAM20_FPN_TYPE *sFPN);
+MS_CAM_S32 MS_CAM20_SetBDNR(MS_CAM20_BDNR_TYPE *sBDNR);
+MS_CAM_S32 MS_CAM20_GetBDNR(MS_CAM20_BDNR_TYPE *sBDNR);
+MS_CAM_S32 MS_CAM20_SetHDR16to12(MS_CAM20_HDR16to12_TYPE *sHDR16to12);
+MS_CAM_S32 MS_CAM20_GetHDR16to12(MS_CAM20_HDR16to12_TYPE *sHDR16to12);
+MS_CAM_S32 MS_CAM20_SetCOLORTRANS(MS_CAM20_COLORTRANS_TYPE *sCOLORTRANS);
+MS_CAM_S32 MS_CAM20_GetCOLORTRANS(MS_CAM20_COLORTRANS_TYPE *sCOLORTRANS);
+MS_CAM_S32 MS_CAM20_SetRGBmatrix2(MS_CAM20_RGBMARIX2_TYPE *sRGBMatrix2);
+MS_CAM_S32 MS_CAM20_GetRGBmatrix2(MS_CAM20_RGBMARIX2_TYPE *sRGBMatrix2);
+MS_CAM_S32 MS_CAM20_SetHSV2(MS_CAM20_HSV2_TYPE *sHsv2);
+MS_CAM_S32 MS_CAM20_GetHSV2(MS_CAM20_HSV2_TYPE *sHsv2);
+
+MS_CAM_S32 MS_CAM_SetAPIBypassMode(MS_CAM_API_ID APIind, MS_CAM_BypassMode mode);
+MS_CAM_S32 MS_CAM_GetAPIBypassMode(MS_CAM_API_ID APIind, MS_CAM_BypassMode *mode);
+
+MS_CAM_S32 MS_CAM_SetContrast(MS_CAM_CONTRASTTYPE* ContrastType);
+MS_CAM_S32 MS_CAM_GetContrast(MS_CAM_CONTRASTTYPE* ContrastType);
+MS_CAM_S32 MS_CAM_SetBrightness(MS_CAM_BRIGHTNESSTYPE* BrightnessType);
+MS_CAM_S32 MS_CAM_GetBrightness(MS_CAM_BRIGHTNESSTYPE* BrightnessType);
+MS_CAM_S32 MS_CAM_SetGamma(MS_CAM_GAMMATYPE* GamaType);
+MS_CAM_S32 MS_CAM_GetGamma(MS_CAM_GAMMATYPE* GamaType);
+MS_CAM_S32 MS_CAM_SetGammaLUT(MS_CAM_GAMMA_LUT_TYPE* GamaLutType);
+MS_CAM_S32 MS_CAM_GetGammaLUT(MS_CAM_GAMMA_LUT_TYPE* GamaLutType);
+MS_CAM_S32 MS_CAM_GetLinearityLUT(MS_CAM_GAMMA_LUT_TYPE* GamaLutType);
+MS_CAM_S32 MS_CAM_SetColorEnhancement(MS_CAM_COLORENHANCEMENTTYPE* ColorEnhancement);
+MS_CAM_S32 MS_CAM_GetColorEnhancement(MS_CAM_COLORENHANCEMENTTYPE* ColorEnhancement);
+MS_CAM_S32 MS_CAM_SetSaturation(MS_CAM_SATURATIONTYPE* SaturationType);
+MS_CAM_S32 MS_CAM_GetSaturation(MS_CAM_SATURATIONTYPE* SaturationType);
+MS_CAM_S32 MS_CAM_SetLightness(MS_CAM_LIGHTNESSTYPE* LightnessType);
+MS_CAM_S32 MS_CAM_GetLightness(MS_CAM_LIGHTNESSTYPE* LightnessType);
+MS_CAM_S32 MS_CAM_SetDithering(MS_CAM_DITHERTYPE* DitheringMode);
+MS_CAM_S32 MS_CAM_GetDithering(MS_CAM_DITHERTYPE* DitheringMode);
+MS_CAM_S32 MS_CAM_SetColorFormatConversion(MS_CAM_COLORCONVERSIONTYPE* ColorConversionType);
+MS_CAM_S32 MS_CAM_GetColorFormatConversion(MS_CAM_COLORCONVERSIONTYPE* ColorConversionType);
+MS_CAM_S32 MS_CAM_SetHue(MS_CAM_S32 nHue);
+MS_CAM_S32 MS_CAM_GetHue(MS_CAM_S32* nHue);
+MS_CAM_S32 MS_CAM_SetSharpness(MS_CAM_SHARPNESS_TYPE* sSharpness);
+MS_CAM_S32 MS_CAM_GetSharpness(MS_CAM_SHARPNESS_TYPE* sSharpness);
+MS_CAM_S32 MS_SetColorTone(MS_CAM_COLOR_TONE_TYPE *eColorTone);
+MS_CAM_S32 MS_GetColorTone(MS_CAM_COLOR_TONE_TYPE *eColorTone);
+MS_CAM_S32 MS_CAM_SetDefog(MS_CAM_DEFOGTYPE *attr);
+MS_CAM_S32 MS_CAM_GetDefog(MS_CAM_DEFOGTYPE *attr);
+MS_CAM_S32 MS_CAM_SetDRC(MS_CAM_DRCTYPE *attr);
+MS_CAM_S32 MS_CAM_GetDRC(MS_CAM_DRCTYPE *attr);
+MS_CAM_S32 MS_SetRGBmatrix(MS_CAM_RGBMARIX_TYPE *sRGBMatrix);
+MS_CAM_S32 MS_GetRGBmatrix(MS_CAM_RGBMARIX_TYPE *sRGBMatrix);
+MS_CAM_S32 MS_SetFalseColor(MS_CAM_FALSECOLOR_TYPE *sFalseColor);
+MS_CAM_S32 MS_GetFalseColor(MS_CAM_FALSECOLOR_TYPE *sFalseColor);
+MS_CAM_S32 MS_SetNR3D(MS_CAM_NR3D_TYPE* sNR3D);
+MS_CAM_S32 MS_GetNR3D(MS_CAM_NR3D_TYPE* sNR3D);
+MS_CAM_S32 MS_SetNR2D(MS_CAM_NR2D_TYPE* sNR2D);
+MS_CAM_S32 MS_GetNR2D(MS_CAM_NR2D_TYPE* sNR2D);
+MS_CAM_S32 MS_SetCrossTalk(MS_CAM_CROSSTALK_TYPE *sCrossTalk);
+MS_CAM_S32 MS_GetCrossTalk(MS_CAM_CROSSTALK_TYPE *sCrossTalk);
+MS_CAM_S32 MS_SetDynamicDP(MS_CAM_DYNAMIC_DP_TYPE *sDynamicDP);
+MS_CAM_S32 MS_GetDynamicDP(MS_CAM_DYNAMIC_DP_TYPE *sDynamicDP);
+MS_CAM_S32 MS_SetOBC(MS_CAM_OBC_TYPE *sOBC);
+MS_CAM_S32 MS_GetOBC(MS_CAM_OBC_TYPE *sOBC);
+MS_CAM_S32 MS_GetOBCCALIB(MS_CAM_OBC4Ch_TYPE *sOBC);
+MS_CAM_S32 MS_SetCSA(MS_CAM_CSA_TYPE *sCSA);
+MS_CAM_S32 MS_GetCSA(MS_CAM_CSA_TYPE *sCSA);
+MS_CAM_S32 MS_CAM_Cali_Set_Min_Gain(MS_CAM_CALI_MIN_GAIN_TYPE *sData);
+MS_CAM_S32 MS_CAM_Cali_Get_Min_Gain(MS_CAM_CALI_MIN_GAIN_TYPE *sData);
+MS_CAM_S32 MS_CAM_Cali_Set_Shutter_Linearity(MS_CAM_CALI_SHUTTER_LINEARITY_TYPE *sData);
+MS_CAM_S32 MS_CAM_Cali_Get_Shutter_Linearity(MS_CAM_CALI_SHUTTER_LINEARITY_TYPE *sData);
+MS_CAM_S32 MS_CAM_Cali_Set_Gain_Linearity(MS_CAM_CALI_GAIN_LINEARITY_TYPE *sData);
+MS_CAM_S32 MS_CAM_Cali_Get_Gain_Linearity(MS_CAM_CALI_GAIN_LINEARITY_TYPE *sData);
+MS_CAM_S32 MS_CAM_Cali_Set_ISO100(MS_CAM_CALI_ISO100_TYPE *sData);
+MS_CAM_S32 MS_CAM_Cali_Get_ISO100(MS_CAM_CALI_ISO100_TYPE *sData);
+MS_CAM_S32 MS_CAM_Cali_Set_OBC(MS_CAM_CALI_OBC_TYPE *sData);
+MS_CAM_S32 MS_CAM_Cali_Get_OBC(MS_CAM_CALI_OBC_TYPE *sData);
+MS_CAM_S32 MS_CAM_Cali_LSC(MS_CAM_CALI_LSC_TYPE *sData);
+MS_CAM_S32 MS_CAM_Cali_Set_LSC(MS_CAM_CALI_LSC_TYPE *sData);
+MS_CAM_S32 MS_CAM_Cali_Get_LSC(MS_CAM_CALI_LSC_TYPE *sData);
+MS_CAM_S32 MS_CAM_GetLSC(MS_CAM_LSC_TYPE *sLsc);
+MS_CAM_S32 MS_CAM_SetLSC(MS_CAM_LSC_TYPE *sLsc);
+MS_CAM_S32 MS_CAM_SetIQMode(MS_CAM_IQ_PARA_MODE ParaModInd);
+MS_CAM_S32 MS_CAM_GetIQMode(MS_CAM_IQ_PARA_MODE *ParaModInd);
+MS_CAM_S32 MS_CAM_SetApiMode(MS_CAM_IQ_API_MODE ApiModInd);
+MS_CAM_S32 MS_CAM_GetApiMode(MS_CAM_IQ_API_MODE *ApiModInd);
+MS_CAM_S32 MS_CAM_GetIQind(MS_CAM_U8 *iqind);
+MS_CAM_S32 MS_CAM_GetAEWDR(bool* bEnable);
+MS_CAM_S32 MS_CAM_SetAEWDR(bool bEnable);
+
+MS_CAM_S32 MS_CAM_SetExposure(MS_CAM_EXPOSURECONTROLTYPE* ExposureType);
+MS_CAM_S32 MS_CAM_GetExposure(MS_CAM_EXPOSURECONTROLTYPE* ExposureType);
+MS_CAM_S32 MS_CAM_SetExposureValue(MS_CAM_EXPOSUREVALUETYPE* ExposureValue);
+MS_CAM_S32 MS_CAM_GetExposureValue(MS_CAM_EXPOSUREVALUETYPE* ExposureValue);
+MS_CAM_S32 MS_CAM_SetFlicker(MS_FLICKER_TYPE eFlicker);
+MS_CAM_S32 MS_CAM_GetFlicker(MS_FLICKER_TYPE* eFlicker);
+MS_CAM_S32 MS_CAM_SetMinMaxShutterUS(MS_MIN_MAX_SHUTTERTYPE *nSetMinMaxShutter);
+MS_CAM_S32 MS_CAM_GetMinMaxShutterUS(MS_MIN_MAX_SHUTTERTYPE *nSetMinMaxShutter);
+MS_CAM_S32 MS_CAM_SetMinMaxAperture(MS_MIN_MAX_APERTURETYPE *nSetMinMaxAperture);
+MS_CAM_S32 MS_CAM_GetMinMaxAperture(MS_MIN_MAX_APERTURETYPE *nSetMinMaxAperture);
+MS_CAM_S32 MS_CAM_SetMinGains(MS_CAM_MIN_GAINTYPE* nSetMinGains);
+MS_CAM_S32 MS_CAM_GetMinGains(MS_CAM_MIN_GAINTYPE* nSetMinGains);
+MS_CAM_S32 MS_CAM_SetMaxGains(MS_CAM_MAX_GAINTYPE* nSetMaxGains);
+MS_CAM_S32 MS_CAM_GetMaxGains(MS_CAM_MAX_GAINTYPE* nSetMaxGains);
+MS_CAM_S32 MS_CAM_SetAEStrategy(MS_AE_STRATEGY_S* eSetAeStrategy);
+MS_CAM_S32 MS_CAM_GetAEStrategy(MS_AE_STRATEGY_S* eSetAeStrategy);
+MS_CAM_S32 MS_CAM_GetCurExpoWGain(MS_CAM_GET_CUR_EXP_GAINTYPE *eGetCurExpGain);
+MS_CAM_S32 MS_CAM_GetManualExpoWGain(MS_CAM_SET_EXP_GAINTYPE *eSetExpGain);
+MS_CAM_S32 MS_CAM_SetManualExpoWGain(MS_CAM_SET_EXP_GAINTYPE *eSetExpGain);
+MS_CAM_S32 MS_CAM_SetPlainExpTbl(MS_AE_EXPO_TBLTYPE *ePExpTbl);
+MS_CAM_S32 MS_CAM_GetPlainExpTbl(MS_AE_EXPO_TBLTYPE *ePExpTbl);
+MS_CAM_S32 MS_CAM_SetAEWinWgt(MS_CAM_AE_WINWGT *eSetAeWinWgt);
+MS_CAM_S32 MS_CAM_GetAEWinWgt(MS_CAM_AE_WINWGT *eSetAeWinWgt);
+MS_CAM_S32 MS_CAM_SetAEWinWgtType(MS_CAM_AE_WIN_WGT_TYPE* eSetAeWinWgtType);
+MS_CAM_S32 MS_CAM_GetAEWinWgtType(MS_CAM_AE_WIN_WGT_TYPE* eSetAeWinWgtType);
+MS_CAM_S32 MS_CAM_SetConvergeSpeed(MS_CONVSPEEDTYPE* eConvSpeed);
+MS_CAM_S32 MS_CAM_GetConvergeSpeed(MS_CONVSPEEDTYPE* eConvSpeed);
+MS_CAM_S32 MS_CAM_SetSMState(MS_CAM_ISP_SM_STATE eState);
+MS_CAM_S32 MS_CAM_SetConvergeThd(MS_CONVTHDTYPE *eConvThd);
+MS_CAM_S32 MS_CAM_GetConvergeThd(MS_CONVTHDTYPE *eConvThd);
+MS_CAM_S32 MS_CAM_SetAETarget(MS_CAM_AE_TARGETTYPE* eAETarget);
+MS_CAM_S32 MS_CAM_GetAETarget(MS_CAM_AE_TARGETTYPE* eAETarget);
+MS_CAM_S32 MS_CAM_GetAEHistWghtY(MS_CAM_AE_HIST_WGHT_Y* eAeHistWghtY);
+MS_CAM_S32 MS_CAM_SetAEMode(MS_CAM_ISP_OP_MODE* eAeMode);
+MS_CAM_S32 MS_CAM_GetAEMode(MS_CAM_ISP_OP_MODE* eAeMode);
+MS_CAM_S32 MS_CAM_SetAEShutter(MS_CAM_SHUTTER* eAeShutter);
+MS_CAM_S32 MS_CAM_GetAEShutter(MS_CAM_SHUTTER* eAeShutter);
+MS_CAM_S32 MS_CAM_SetBacklightCompensation(MS_CAM_BOOL bBacklightCompensationEnable);
+MS_CAM_S32 MS_CAM_GetBacklightCompensation(MS_CAM_BOOL* bBacklightCompensationEnable);
+MS_CAM_S32 MS_CAM_ISP_GetAEHWStats(void *pBuffer, MS_CAM_U32 u4BuffSize);
+MS_CAM_S32 MS_CAM_ISP_Regist_ApertureCallBack(MS_CAM_APERTURE_CB fun , void *data);
+MS_CAM_S32 MS_CAM_SetAEWindowBlockNumber(MS_CAM_AE_WIN_BLOCK_NUM eBlkNum);
+MS_CAM_S32 MS_CAM_SetHistogramWindow(const MS_CAM_HIST_WIN* HistWin,int WinIdx);
+
+MS_CAM_S32 MS_CAM_GetMotionStat(MS_CAM_MOTION_STAT *data,MS_CAM_U8 frame_id);
+MS_CAM_S32 MS_CAM_GetAfStat(MS_CAM_AF_STAT *data,MS_CAM_U8 frame_id);
+MS_CAM_S32 MS_CAM_SetOutputPosition(MS_CAM_POINTTYPE* RelativePostion);
+MS_CAM_S32 MS_CAM_GetOutputPosition(MS_CAM_POINTTYPE* RelativePostion);
+MS_CAM_S32 MS_CAM_SetInputCrop(MS_CAM_RECTTYPE* InputRect);
+MS_CAM_S32 MS_CAM_GetInputCrop(MS_CAM_RECTTYPE* InputRect);
+MS_CAM_S32 MS_CAM_SetOutputCrop(MS_CAM_RECTTYPE* OutputRect);
+MS_CAM_S32 MS_CAM_GetOutputCrop(MS_CAM_RECTTYPE* OutputRect);
+MS_CAM_S32 MS_CAM_SetOpticalZoom(MS_CAM_SCALEFACTORTYPE* ScaleFactor);
+MS_CAM_S32 MS_CAM_GetOpticalZoom(MS_CAM_SCALEFACTORTYPE* ScaleFactor);
+MS_CAM_S32 MS_CAM_SetDigitalZoom(MS_CAM_SCALEFACTORTYPE* ScaleFactor);
+MS_CAM_S32 MS_CAM_GetDigitalZoom(MS_CAM_SCALEFACTORTYPE* ScaleFactor);
+MS_CAM_S32 MS_CAM_SetScale(MS_CAM_SCALEFACTORTYPE* ScaleFactor);
+MS_CAM_S32 MS_CAM_GetScale(MS_CAM_SCALEFACTORTYPE* ScaleFactor);
+MS_CAM_S32 MS_CAM_SetOuputSize(MS_FRAMESIZETYPE* OutputFrameSize);
+MS_CAM_S32 MS_CAM_GetOuputSize(MS_FRAMESIZETYPE* OutputFrameSize);
+MS_CAM_S32 MS_CAM_SetFocusRegion(MS_CAM_FOCUSREGIONTYPE* InterestRegion);
+MS_CAM_S32 MS_CAM_GetFocusRegion(MS_CAM_FOCUSREGIONTYPE* InterestRegion);
+MS_CAM_S32 MS_CAM_SetFocusStatus(MS_CAM_FOCUSSTATUSTYPE* FocusStatus);
+MS_CAM_S32 MS_CAM_GetFocusStatus(MS_CAM_FOCUSSTATUSTYPE* FocusStatus);
+MS_CAM_S32 MS_CAM_SetExclusionRect(MS_CAM_RECTTYPE* ExclusionRect);
+MS_CAM_S32 MS_CAM_GetExclusionRect(MS_CAM_RECTTYPE* ExclusionRect);
+
+MS_CAM_S32 MS_CAM_ISP_SetWBAttr(MS_CAM_ISP_WB_ATTR_S* sWBAttr);
+MS_CAM_S32 MS_CAM_ISP_GetWBAttr(MS_CAM_ISP_WB_ATTR_S* sWBAttr);
+MS_CAM_S32 MS_CAM_ISP_SetWBAttrEx(MS_CAM_ISP_AWB_ATTR_EX_S* sWBAttrEx);
+MS_CAM_S32 MS_CAM_ISP_GetWBAttrEx(MS_CAM_ISP_AWB_ATTR_EX_S* sWBAttrEx);
+MS_CAM_S32 MS_CAM_ISP_QueryWBInfo(MS_CAM_ISP_AWB_INFO_S* sWBInfo);
+MS_CAM_S32 MS_CAM_ISP_SetWBCTCaliAttr(MS_CAM_AWB_CT_CALI_ATTR* sCtAttr);
+MS_CAM_S32 MS_CAM_ISP_GetWBCTCaliAttr(MS_CAM_AWB_CT_CALI_ATTR* sCtAttr);
+MS_CAM_S32 MS_CAM_ISP_SetWBCTWeight(MS_CAM_U16 u2LvIndex, MS_CAM_AWB_CT_WEIGHT* sCtWeight);
+MS_CAM_S32 MS_CAM_ISP_GetWBCTWeight(MS_CAM_U16 u2LvIndex, MS_CAM_AWB_CT_WEIGHT* sCtWeight);
+MS_CAM_S32 MS_CAM_ISP_GetAWBHWStats(void *pBuffer, MS_CAM_U32 u4BuffSize);
+MS_CAM_S32 MS_CAM_ISP_GetAWBCTStats(MS_CAM_AWB_CT_STATISTICS* pCtStatis);
+MS_CAM_S32 MS_CAM_ISP_SetExposureAttr(MS_CAM_ISP_EXPOSURE_ATTR_S* sExpAttr);
+MS_CAM_S32 MS_CAM_ISP_GetExposureAttr(MS_CAM_ISP_EXPOSURE_ATTR_S* sExpAttr);
+MS_CAM_S32 MS_CAM_ISP_QueryExposureInfo(MS_ISP_EXP_INFO_S* sExpInfo);
+MS_CAM_S32 MS_CAM_ISP_SetExposureStgyProp(MS_CAM_U32 u4Strength, MS_CAM_U32 u4Sensitivity);
+MS_CAM_S32 MS_CAM_ISP_GetExposureStgyProp(MS_CAM_U32 *u4Strength, MS_CAM_U32 *u4Sensitivity);
+MS_CAM_S32 MS_CAM_ISP_SetRGBIRExposureAttr(MS_CAM_ISP_RGBIR_EXPOSURE_ATTR_S* sRGBIRExpAttr);
+MS_CAM_S32 MS_CAM_ISP_GetRGBIRExposureAttr(MS_CAM_ISP_RGBIR_EXPOSURE_ATTR_S* sRGBIRExpAttr);
+MS_CAM_S32 MS_CAM_ISP_WaitFrameSync(MS_CAM_U32 timeout);
+
+MS_CAM_S32 MS_CALIv20_BVAV_CaliDataSize();
+MS_CAM_S32 MS_CALIv20_BVAV_Cali(void *pCtrl, void* pData);
+MS_CAM_S32 MS_CALIv20_BVAV_CaliApply(void *pData);
+
+MS_CAM_S32 MS_CALIv20_AWB_CaliDataSize();
+MS_CAM_S32 MS_CALIv20_AWB_Cali(void *pCtrl, void* pData);
+MS_CAM_S32 MS_CALIv20_AWB_CaliApply(void* pData);
+MS_CAM_S32 MS_CALIv20_MinGain_CaliDataSize();
+MS_CAM_S32 MS_CALIv20_MinGain_Cali(void *pCtrl, void* pData);
+MS_CAM_S32 MS_CALIv20_MinGain_CaliApply(void *pData);
+
+MS_CAM_S32 MS_CALIv20_Shutter_Linearity_CaliDataSize();
+MS_CAM_S32 MS_CALIv20_Shutter_Linearity_Cali(void *pCtrl, void* pData);
+MS_CAM_S32 MS_CALIv20_Shutter_Linearity_CaliApply(void *pData);
+
+MS_CAM_S32 MS_CALIv20_Gain_Linearity_CaliDataSize();
+MS_CAM_S32 MS_CALIv20_Gain_Linearity_Cali(void *pCtrl, void* pData);
+MS_CAM_S32 MS_CALIv20_Gain_Linearity_CaliApply(void *pData);
+MS_CAM_S32 MS_CALIv20_ALSC_CaliDataSize();
+MS_CAM_S32 MS_CALIv20_ALSC_Cali(void *pCtrl, void* pData);
+MS_CAM_S32 MS_CALIv20_ALSC_CaliApply(void* pData);
+
+MS_CAM_S32 MS_CALIv20_OB_CaliDataSize();
+MS_CAM_S32 MS_CALIv20_OB_Cali(void *pCtrl, void* pData);
+MS_CAM_S32 MS_CALIv20_OB_CaliApply(void* pData);
+
+MS_CAM_S32 MS_CALIv20_SDC_CaliDataSize();
+MS_CAM_S32 MS_CALIv20_SDC_Cali(void *pCtrl, void *pData);
+MS_CAM_S32 MS_CALIv20_SDC_CaliApply(void * pData);
+
+MS_CAM_S32 MS_CALIv20_FPN_CaliDataSize();
+MS_CAM_S32 MS_CALIv20_FPN_Cali(void *pCtrl, void *pData);
+MS_CAM_S32 MS_CALIv20_FPN_CaliApply(void * pData);
+
+enum CUS_3A_ERR_CODE {
+	CUS_3A_SUCCESS = 0,
+	CUS_3A_ERROR = -1,
+};
+
+#define _3A_ROW (128)
+#define _3A_COL (90)
+#define _3A_HIST_BIN0 (40)
+#define _3A_HIST_BINX (128)
+
+typedef struct {
+	MS_CAM_U8 r;
+	MS_CAM_U8 g;
+	MS_CAM_U8 b;
+} __attribute__((packed, aligned(1))) ISP_AWB_SAMPLE;
+
+typedef struct {
+	MS_CAM_U32 AvgBlkX;
+	MS_CAM_U32 AvgBlkY;
+	ISP_AWB_SAMPLE *avgs;
+} __attribute__((packed, aligned(1))) ISP_AWB_INFO;
+
+typedef struct isp_awb_result {
+	MS_CAM_U32 Size;
+	MS_CAM_U32 Change;
+	MS_CAM_U32 R_gain;
+	MS_CAM_U32 G_gain;
+	MS_CAM_U32 B_gain;
+	MS_CAM_U32 ColorTmp;
+} ISP_AWB_RESULT;
+
+typedef struct {
+	MS_CAM_U8 r;
+	MS_CAM_U8 g;
+	MS_CAM_U8 b;
+	MS_CAM_U8 y;
+} __attribute__((packed, aligned(1))) ISP_AE_SAMPLE;
+
+typedef struct {
+	MS_CAM_U16 u2HistY[_3A_HIST_BINX];
+} __attribute__((packed, aligned(1))) ISP_HISTX;
+
+typedef struct {
+	MS_CAM_U32 Size;
+	ISP_HISTX *hist1;
+	ISP_HISTX *hist2;
+	MS_CAM_U32 AvgBlkX;
+	MS_CAM_U32 AvgBlkY;
+	ISP_AE_SAMPLE *avgs;
+	MS_CAM_U32 Shutter;
+	MS_CAM_U32 SensorGain;
+	MS_CAM_U32 IspGain;
+} __attribute__((packed, aligned(1))) ISP_AE_INFO;
+
+typedef struct {
+	MS_CAM_U32 Size;
+	MS_CAM_U32 Change;
+	MS_CAM_U32 Shutter;
+	MS_CAM_U32 SensorGain;
+	MS_CAM_U32 IspGain;
+	MS_CAM_U32 u4BVx16384;
+	MS_CAM_U32 AvgY;
+} __attribute__((packed, aligned(1))) ISP_AE_RESULT;
+
+typedef struct _isp_ae_init_param {
+	MS_CAM_U32 Size;
+	char sensor_id[32];
+	MS_CAM_U32 shutter;
+	MS_CAM_U32 shutter_step;
+	MS_CAM_U32 shutter_min;
+	MS_CAM_U32 shutter_max;
+	MS_CAM_U32 sensor_gain;
+	MS_CAM_U32 sensor_gain_max;
+	MS_CAM_U32 isp_gain;
+	MS_CAM_U32 isp_gain_max;
+	MS_CAM_U32 FNx10;
+	MS_CAM_U32 fps;
+} ISP_AE_INIT_PARAM;
+
+typedef enum {
+	ISP_AE_FPS_SET,
+} ISP_AE_CTRL_CMD;
+
+typedef struct _isp_af_init_param {
+	MS_CAM_U32 Size;
+	MS_CAM_AF_WIN af_stats_win[10];
+} ISP_AF_INIT_PARAM;
+
+typedef enum {
+	ISP_AF_CMD_MAX,
+} ISP_AF_CTRL_CMD;
+
+typedef struct {
+	MS_CAM_U32 Size;
+	MS_CAM_AF_STATS af_stats;
+} __attribute__((packed, aligned(1))) ISP_AF_INFO;
+
+typedef struct {
+	MS_CAM_U32 Change;
+	MS_CAM_U32 Focal_pos;
+} __attribute__((packed, aligned(1))) ISP_AF_RESULT;
+
+typedef struct isp_ae_interface {
+	void *pdata;
+	int (*init)(void* pdata,ISP_AE_INIT_PARAM *init_state);
+	void (*release)(void* pdata);
+	void (*run)(void* pdata,const ISP_AE_INFO *info,ISP_AE_RESULT *result);
+	int (*ctrl)(void* pdata,ISP_AE_CTRL_CMD cmd,void* param);
+} ISP_AE_INTERFACE;
+
+typedef enum {
+	ISP_AWB_MODE_SET,
+} ISP_AWB_CTRL_CMD;
+
+typedef struct isp_awb_interface {
+	void *pdata;
+	int (*init)(void *pdata);
+	void (*release)(void *pdata);
+	void (*run)(void *pdata,const ISP_AWB_INFO *awb_info,const ISP_AE_INFO *ae_info,ISP_AWB_RESULT *result);
+	int (*ctrl)(void *pdata,ISP_AWB_CTRL_CMD cmd,void* param);
+} ISP_AWB_INTERFACE;
+
+typedef struct isp_af_interface {
+	void *pdata;
+	int (*init)(void *pdata,ISP_AF_INIT_PARAM *param);
+	void (*release)(void *pdata);
+	void (*run)(void *pdata,const ISP_AF_INFO *af_info, ISP_AF_RESULT *result);
+	int (*ctrl)(void *pdata,ISP_AF_CTRL_CMD cmd,void* param);
+} ISP_AF_INTERFACE;
+
+int MS_ISP_AwbLibRegInterface(ISP_AWB_INTERFACE *awb);
+int MS_ISP_AeLibRegInterface(ISP_AE_INTERFACE *ae);
+int MS_ISP_AfLibRegInterface(ISP_AF_INTERFACE *af);
+MS_CAM_S32 MS_ISP_AeLibSwitch(MS_CAM_BOOL enableCus);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

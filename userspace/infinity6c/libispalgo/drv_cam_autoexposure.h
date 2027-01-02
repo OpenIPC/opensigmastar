@@ -502,6 +502,47 @@ typedef struct
     INTP_LUT strConvRatio;
 } AE_CONVSPEEDEX_PARAM;
 
+#ifdef CHIP_IFADO
+typedef struct
+{
+    OP_TYPE enOpType;
+    INTP_LUT ExpoRatio;
+    INTP_LUT ExpoRatioOffset;
+    MS_U16 u2ExpoRatioSensitivity;
+    MS_U16 u2ExpoRatioTolerance;
+    INTP_LUT ExpoRatioMin;
+    INTP_LUT ExpoRatioMax;
+    OP_TYPE enOpTypeShortExpTab;
+    MS_U32 u4ShortShutterMax;
+} AE_HDR_DYNAMIC_RATIO_TYPE_t;
+
+typedef struct
+{
+    OP_TYPE enOpType;
+    INTP_LUT ExpoRatio;
+    INTP_LUT ExpoRatioOffset;
+    MS_U16 u2ExpoRatioSensitivity;
+    MS_U16 u2ExpoRatioTolerance;
+    MS_U16 u2ExpoRatio_NodeNum;
+    MS_U32 u4ExpoRatio_Min[16];
+    MS_U32 u4ExpoRatio_Max[16];
+    MS_S32 u4ExpoRatio_NodeBV[16];
+    OP_TYPE enOpTypeShortExpTab;
+    MS_U32 u4ShortShutterMax;
+} AE_HDR_DYNAMIC_RATIO_MI_PARAM;
+
+typedef struct
+{
+    OP_TYPE enOpType;
+} AE_EXPO_TABLE_MODE_TYPE_t;
+
+typedef struct
+{
+    MS_U32 u4ExpoRatio[1];
+    MS_CAM_BOOL IsHDRRatioChange[1];
+} AE_QUERY_HDR_DYNAMIC_RATIO_INFO_TYPE_t;
+#endif
+
 typedef struct
 {
     MS_CAM_BOOL bIsChanged;
@@ -528,6 +569,8 @@ typedef struct
     AE_IRISAE_TYPE_t strIrisAE;
 #ifdef CHIP_IFADO
     AE_CONVSPEEDEX_PARAM strConvSpeedEx;
+    AE_HDR_DYNAMIC_RATIO_TYPE_t strHDRMLDynamicRatioParam;
+    AE_HDR_DYNAMIC_RATIO_TYPE_t strHDRSMDynamicRatioParam;
 #endif
 } AE_USER_SETTING;
 
@@ -749,6 +792,26 @@ typedef MS_S32 (*AE_SetConvergeSpeedEX)(struct __cam_ae_handle_t *, MS_CAM_BOOL,
 
 typedef MS_S32 (*AE_GetConvergeSpeedEX)(struct __cam_ae_handle_t *, MS_CAM_BOOL *, MS_U32 *, MS_U32 *);
 
+#ifdef CHIP_IFADO
+typedef MS_S32 (*AE_SetHDRMLDynamicRatioParam)(struct __cam_ae_handle_t *, AE_HDR_DYNAMIC_RATIO_MI_PARAM *);
+
+typedef MS_S32 (*AE_GetHDRMLDynamicRatioParam)(struct __cam_ae_handle_t *, AE_HDR_DYNAMIC_RATIO_MI_PARAM *);
+
+typedef MS_S32 (*AE_SetHDRSMDynamicRatioParam)(struct __cam_ae_handle_t *, AE_HDR_DYNAMIC_RATIO_MI_PARAM *);
+
+typedef MS_S32 (*AE_GetHDRSMDynamicRatioParam)(struct __cam_ae_handle_t *, AE_HDR_DYNAMIC_RATIO_MI_PARAM *);
+
+typedef MS_S32 (*AE_GetHDRDynamicRatioInfo)(struct __cam_ae_handle_t *, AE_QUERY_HDR_DYNAMIC_RATIO_INFO_TYPE_t *);
+
+typedef MS_S32 (*AE_SetExpoTableModeParam)(struct __cam_ae_handle_t *, AE_EXPO_TABLE_MODE_TYPE_t *);
+
+typedef MS_S32 (*AE_GetExpoTableModeParam)(struct __cam_ae_handle_t *, AE_EXPO_TABLE_MODE_TYPE_t *);
+
+typedef MS_S32 (*AE_SetFastMode)(struct __cam_ae_handle_t *, MS_CAM_BOOL *);
+
+typedef MS_S32 (*AE_GetFastMode)(struct __cam_ae_handle_t *, MS_CAM_BOOL *);
+#endif
+
 typedef MS_U32 (*AE_GetLumY)(struct __cam_ae_handle_t *);
 
 typedef MS_U32 (*AE_GetAvgY)(struct __cam_ae_handle_t *);
@@ -902,6 +965,15 @@ struct __cam_ae_handle_t
 #ifdef CHIP_IFADO
     AE_SetConvergeSpeedEX pAE_SetConvergeSpeedEX;
     AE_GetConvergeSpeedEX pAE_GetConvergeSpeedEX;
+    AE_SetHDRMLDynamicRatioParam pAE_SetHDRMLDynamicRatioParam;
+    AE_GetHDRMLDynamicRatioParam pAE_GetHDRMLDynamicRatioParam;
+    AE_SetHDRSMDynamicRatioParam pAE_SetHDRSMDynamicRatioParam;
+    AE_GetHDRSMDynamicRatioParam pAE_GetHDRSMDynamicRatioParam;
+    AE_GetHDRDynamicRatioInfo pAE_GetHDRDynamicRatioInfo;
+    AE_SetExpoTableModeParam pAE_SetExpoTableModeParam;
+    AE_GetExpoTableModeParam pAE_GetExpoTableModeParam;
+    AE_SetFastMode pAE_SetFastMode;
+    AE_GetFastMode pAE_GetFastMode;
 #endif
     AE_SM state;
     AE_EXP_MODE eExpMode;
@@ -954,6 +1026,18 @@ struct __cam_ae_handle_t
     MS_U32 u4AvgYx10[2];
     MS_U32 u4PredYx10;
     INTP_LUT strAeHdrLut;
+#ifdef CHIP_IFADO
+    AE_HDR_DYNAMIC_RATIO_TYPE_t strHDRMLDynamicRatio;
+    AE_QUERY_HDR_DYNAMIC_RATIO_INFO_TYPE_t strHDRDynamicRatioInfo;
+    AE_EXPO_TABLE_MODE_TYPE_t strExpoTableMode;
+    MS_U32 u4HDRDynamicRatioTarget[1];
+    MS_U32 u4HDRDynamicRatioSmooth[1];
+    MS_U32 u4HDRDynamicRatioMin[1];
+    MS_U32 u4HDRDynamicRatioMax[1];
+    MS_U32 u4HDRDynamicRatioTriggerCnt[1];
+    MS_U32 prevShortHistVal;
+    MS_U32 ratioScale;
+#endif
     MS_U8 uRGBHistMaxY;
     MS_U8 uRGBHistShortMaxY;
     MS_U8 uIRHistMaxY;

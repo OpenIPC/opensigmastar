@@ -238,6 +238,7 @@ struct MI_LDC_IMPL_ModRes_s
     struct CamOsListHead_t listDevHead;
     MI_LDC_IMPL_ModParam_t *pstModParam;
     CamOsTsem_t stModLock;
+    CamOsTsem_t stDevOpLock; /* create and destroy of a device; taken before stModLock */
 };
 
 typedef struct MI_LDC_IMPL_ModRes_s MI_LDC_IMPL_ModRes_t;

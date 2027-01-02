@@ -5,8 +5,10 @@
 #include "mi_isp_datatype.h"
 #include "isp_ioctl.h"
 #include "mi_syscall.h"
+#include "mi_sys_share.h"
 #include "mi_isp_cus3a_api.h"
 #include "isp_cus3a_if.h"
+#include "isp_rtos_3a.h"
 
 #define MI_ISP_CREATE_DEVICE       _IOW('i', 0, MI_ISP_IoctlDevAttr_t)
 #define MI_ISP_DESTROY_DEVICE      _IOW('i', 1, MI_ISP_DEV)
@@ -37,7 +39,82 @@
 #define MI_ISP_GET_ALL_MHALCHNID   _IOWR('i', 35, MI_ISP_IoctlGetAllMhalChnId_t)
 #define MI_ISP_SET_LDC_ATTR        _IOW('i', 36, MI_ISP_IoctlChnLdcAttr_t)
 
+/*
+ * Commands of a driver that runs on an RTOS beside Linux, with exposure, white
+ * balance and focus on its side. mi.ko on Linux alone has no handlers for them.
+ */
+#define MI_ISP_CUS3A_INIT          _IOW('i', 37, MI_ISP_DEV)
+#define MI_ISP_CUS3A_RELEASE       _IOW('i', 38, MI_ISP_DEV)
+#define MI_ISP_CUS3A_ENABLE_AE     _IOW('i', 39, MI_ISP_IoctlCus3AChEn_t)
+#define MI_ISP_CUS3A_ENABLE_AWB    _IOW('i', 40, MI_ISP_IoctlCus3AChEn_t)
+#define MI_ISP_CUS3A_ENABLE_AF     _IOW('i', 41, MI_ISP_IoctlCus3AChEn_t)
+#define MI_ISP_CUS3A_COND_ENABLE   _IOWR('i', 42, MI_ISP_IoctlCus3ACondWait_t)
+#define MI_ISP_CUS3A_COND_WAIT     _IOWR('i', 43, MI_ISP_IoctlCus3ACondWait_t)
+#define MI_ISP_CUS3A_COND_ARM      _IOWR('i', 44, MI_ISP_IoctlCus3ACondWait_t)
+
+#define MI_ISP_CUS3A_ALGO_NUM  3
+#define MI_ISP_CUS3A_WAIT_TIME 1000
+
+typedef struct MI_ISP_IoctlCus3AChEn_s
+{
+    MI_ISP_DEV     DevId;
+    MI_ISP_CHANNEL ChnId;
+    MI_BOOL        bEn;
+} MI_ISP_IoctlCus3AChEn_t;
+
+typedef struct MI_ISP_IoctlCus3ACondWait_s
+{
+    MI_ISP_DEV     DevId;
+    MI_ISP_CHANNEL ChnId;
+    MI_U32         u32AlgoType;
+    MI_U8          bEnable;
+    MI_U32         u32TimeWait;
+} MI_ISP_IoctlCus3ACondWait_t;
+
 MI_MODULE_DEFINE()
+
+MI_S32 _MI_ISP_DisableRtos3A(MI_U32 DevId, MI_U32 ChnId)
+{
+    MI_ISP_IoctlCus3AChEn_t stEnable = {DevId, ChnId, FALSE};
+
+    MI_SYSCALL(MI_SOC_ID(DevId), MI_ISP_CUS3A_ENABLE_AE, &stEnable);
+    MI_SYSCALL(MI_SOC_ID(DevId), MI_ISP_CUS3A_ENABLE_AWB, &stEnable);
+
+    return MI_SYSCALL(MI_SOC_ID(DevId), MI_ISP_CUS3A_ENABLE_AF, &stEnable);
+}
+
+/* Switch the three algorithms on and wait until each has run once. */
+MI_S32 _MI_ISP_EnableRtos3A(MI_U32 DevId, MI_U32 ChnId)
+{
+    MI_S32 s32Ret = MI_SUCCESS;
+    MI_U32 i;
+    MI_ISP_IoctlCus3AChEn_t stEnable = {DevId, ChnId, TRUE};
+    MI_ISP_IoctlCus3ACondWait_t stWait = {DevId, ChnId, 0, FALSE, MI_ISP_CUS3A_WAIT_TIME};
+
+    MI_SYSCALL(0, MI_ISP_CUS3A_ENABLE_AE, &stEnable);
+    MI_SYSCALL(0, MI_ISP_CUS3A_ENABLE_AWB, &stEnable);
+    MI_SYSCALL(0, MI_ISP_CUS3A_ENABLE_AF, &stEnable);
+    for (i = 0; i < MI_ISP_CUS3A_ALGO_NUM; i++)
+    {
+        stWait.u32AlgoType = i;
+        MI_SYSCALL(0, MI_ISP_CUS3A_COND_ENABLE, &stWait);
+    }
+    stWait.bEnable = TRUE;
+    for (i = 0; i < MI_ISP_CUS3A_ALGO_NUM; i++)
+    {
+        stWait.u32AlgoType = i;
+        MI_SYSCALL(0, MI_ISP_CUS3A_COND_ARM, &stWait);
+    }
+    for (i = 0; i < MI_ISP_CUS3A_ALGO_NUM; i++)
+    {
+        stWait.u32AlgoType = i;
+        s32Ret = MI_SYSCALL(0, MI_ISP_CUS3A_COND_WAIT, &stWait);
+        if (s32Ret < 0)
+            printf("[%s][Dev%d][Ch%d] algorithm %u did not run\n", __FUNCTION__, DevId, ChnId, i);
+    }
+
+    return s32Ret;
+}
 
 MI_S32 MI_ISP_CreateDevice(MI_ISP_DEV DevId, MI_ISP_DevAttr_t *pstDevAttr)
 {
@@ -52,7 +129,7 @@ MI_S32 MI_ISP_CreateDevice(MI_ISP_DEV DevId, MI_ISP_DevAttr_t *pstDevAttr)
         return s32Ret;
     }
 
-    s32Ret = CUS3A_Init(DevId);
+    s32Ret = MI_SYS_IsBesideRtos() ? MI_SYSCALL(MI_SOC_ID(DevId), MI_ISP_CUS3A_INIT, &DevId) : CUS3A_Init(DevId);
     if (s32Ret != MI_SUCCESS)
     {
         MI_SYSCALL(MI_SOC_ID(DevId), MI_ISP_DESTROY_DEVICE, &DevId);
@@ -63,7 +140,10 @@ MI_S32 MI_ISP_CreateDevice(MI_ISP_DEV DevId, MI_ISP_DevAttr_t *pstDevAttr)
 
 MI_S32 MI_ISP_DestoryDevice(MI_ISP_DEV DevId)
 {
-    CUS3A_Release(DevId);
+    if (MI_SYS_IsBesideRtos())
+        MI_SYSCALL(MI_SOC_ID(DevId), MI_ISP_CUS3A_RELEASE, &DevId);
+    else
+        CUS3A_Release(DevId);
 
     return MI_SYSCALL(MI_SOC_ID(DevId), MI_ISP_DESTROY_DEVICE, &DevId);
 }
@@ -406,12 +486,21 @@ MI_S32 MI_ISP_LoadPortZoomTable(MI_ISP_DEV DevId, MI_ISP_CHANNEL ChnId, MI_ISP_Z
 {
     MI_S32 s32Ret;
     MI_ISP_LoadZoomTable_t stLoadZoomTable;
+    MI_SYS_Share_t stShare;
 
     stLoadZoomTable.DevId = DevId;
     stLoadZoomTable.ChnId = ChnId;
     stLoadZoomTable.u32EntryNum = pZoomTable->u32EntryNum;
     stLoadZoomTable.reserved = (MI_VIRT)pZoomTable->pVirTableAddr;
+    if (!pZoomTable->pVirTableAddr || !pZoomTable->u32EntryNum || !MI_SYS_IsBesideRtos())
+        return MI_SYSCALL(MI_SOC_ID(DevId), MI_ISP_LOAD_PORT_ZOOMTABLE, &stLoadZoomTable);
+
+    if (MI_SYS_ShareData(&stShare, pZoomTable->pVirTableAddr, pZoomTable->u32EntryNum * sizeof(MI_ISP_ZoomEntry_t))
+        != E_MI_SYS_SHARE_OK)
+        return MI_ERR_ISP_NOT_SUPPORT;
+    stLoadZoomTable.reserved = stShare.phyAddr;
     s32Ret = MI_SYSCALL(MI_SOC_ID(DevId), MI_ISP_LOAD_PORT_ZOOMTABLE, &stLoadZoomTable);
+    MI_SYS_UnshareData(&stShare);
 
     return s32Ret;
 }

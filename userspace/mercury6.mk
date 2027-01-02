@@ -48,6 +48,8 @@ M6_SYSFD_USERS := $(filter-out libmi_sys,$(notdir $(patsubst %/,%,$(dir $(wildca
 $(foreach l,$(M6_SYSFD_USERS),$(eval M6_LIBS_$(l) += -L$(OUT) -lmi_sys))
 $(foreach l,$(M6_SYSFD_USERS),$(eval $(OUT)/$(l).so: $(OUT)/libmi_sys.so))
 
+$(OUT)/libmi_ai.so $(OUT)/libmi_ao.so: $(M6)/include/mi_aio_rwlock.h
+
 define m6_lib
 $(1): $(OUT)/$(1).so
 $(OUT)/$(1).so: $(wildcard $(M6)/$(1)/*.c) $(wildcard $(M6)/$(1)/*.h)

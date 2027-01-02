@@ -4522,6 +4522,11 @@ MS_S32 pAE_SetPlainExpTbl(cam_ae_handle_t *handle, AE_EXPO_TBL *pPlainLongExpoTb
             CamOsPrintf("[%26s] ---------------  PlainLongExpoTbl->ExpoTbl[%2d].u4SensorGain = %lu(0)!!\n", __FUNCTION__, i, pPlainLongExpoTbl->ExpoTbl[i].u4SensorGain);
             return -1;
         }
+        if (pPlainLongExpoTbl->ExpoTbl[i].u2FNumx10 == 0)
+        {
+            CamOsPrintf("[%26s] --------------- pPlainLongExpoTbl->ExpoTbl[%2d].u2FNumx10 = 0!!\n", __FUNCTION__, i);
+            return -1;
+        }
 
         u4TmpISPGain = (pPlainLongExpoTbl->ExpoTbl[i].u4TotalGain << 10) / pPlainLongExpoTbl->ExpoTbl[i].u4SensorGain;
 
@@ -4640,6 +4645,11 @@ MS_S32 pAE_SetPlainShortExpTbl(cam_ae_handle_t *handle, AE_EXPO_TBL *pPlainShort
         if (pPlainShortExpoTbl->ExpoTbl[i].u4SensorGain == 0)
         {
             CamOsPrintf("[%26s] --------------- PlainShortExpoTbl->ExpoTbl[%2d].u4SensorGain = %lu(0)!!\n", __FUNCTION__, i, pPlainShortExpoTbl->ExpoTbl[i].u4SensorGain);
+            return -1;
+        }
+        if (pPlainShortExpoTbl->ExpoTbl[i].u2FNumx10 == 0)
+        {
+            CamOsPrintf("[%26s] --------------- pPlainShortExpoTbl->ExpoTbl[%2d].u2FNumx10 = 0!!\n", __FUNCTION__, i);
             return -1;
         }
 

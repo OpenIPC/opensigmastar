@@ -14,6 +14,7 @@
 #include "mi_sys_chunk.h"
 #include "mi_sys_modparam.h"
 #include "mi_sys_mma_heap.h"
+#include "mi_sys_adaptor_heap.h"
 #include "mi_sys_cmdq.h"
 #include "mi_sys_frc.h"
 #include "mi_sys_mprotect.h"
@@ -1971,7 +1972,7 @@ MI_S32 _MI_SYS_IMPL_MemCacheCreate(void)
     CamOsMemCacheCreate(&g_miSysOutputtaskinfoCachep, "mi_sys_internal_inputtaskinfo_cachep", sizeof(mi_sys_InternalChnOutputTaskInfo_t), 1);
     CamOsMemCacheCreate(&g_miSysMmaAllocationCachep, "g_miSysMmaAllocationCachep", sizeof(MI_SYS_Mma_BufAllocation_t), 1);
     CamOsMemCacheCreate(&g_miSysChunkCachep, "g_miSysChunkCachep", 0x48, 1);
-    CamOsMemCacheCreate(&g_miSysCustAllocationCachep, "mi_sys_cust_allocation_cachep", 0x238, 1);
+    CamOsMemCacheCreate(&g_miSysCustAllocationCachep, "mi_sys_cust_allocation_cachep", sizeof(MI_SYS_Adaptor_BufAllocation_t), 1);
     CamOsMemCacheCreate(&g_miSysMetaAllocationCachep, "mi_sys_meta_buf_allocation_cachep", 0x248, 1);
     CamOsMemCacheCreate(&g_miSysBufhandledataCachep, "mi_sys_bufhandle_cachep", sizeof(MI_SYS_BufHandleIdrData_t), 1);
     CamOsMemCacheCreate(&g_miSysRingpoolRecordCachep, "mi_sys_ringpool_record_cachep", 0x60, 1);
@@ -3873,8 +3874,9 @@ MI_S32 MI_SYS_IMPL_UnRegisterDev(MI_SYS_DRV_HANDLE miSysDrvHandle)
         }
     }
     MI_SYS_BUG_ON(5224, !find);
-    MI_SYS_Proc_DevCommonUnReg(pstModDev);
     CamOsTsemUp(&g_miSysGlobalDevListSemlock);
+    /* waits for commands being written, which may need the list */
+    MI_SYS_Proc_DevCommonUnReg(pstModDev);
 
     _MI_SYS_IMPL_UnBindAllDevPasses(pstModDev);
     _MI_SYS_DestroyDevPassThread(pstModDev);

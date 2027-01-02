@@ -511,7 +511,7 @@ MI_S32 MI_IQSERVER_MstNoBlockSend(MI_S32 Sock, char *SndBuf, MI_S32 Size)
 
     while (TotalSize > 0)
     {
-        Sended = send(Sock, SndBuf, TotalSize, 0);
+        Sended = send(Sock, SndBuf, TotalSize, MSG_NOSIGNAL);
         if (0 == Sended)
         {
             return -1;
