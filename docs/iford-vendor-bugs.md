@@ -16,7 +16,7 @@ camera.
 A division by zero does not stop this kernel: it logs "Division by zero in kernel."
 with a call trace and goes on with 0.
 
-Listed: 210. Kept: 192, of them 44 worth fixing. Fixed: 18.
+Listed: 222. Kept: 192, of them 44 worth fixing. Fixed: 30.
 
 ## Sys
 
@@ -51,6 +51,9 @@ Listed: 210. Kept: 192, of them 44 worth fixing. Fixed: 18.
 | C | kept | `sys/mi_sys_impl.c` DisableInputPort | Returns the bare number 0x12, not an MI error code. |  |
 | C | kept | `sys/mi_sys_dma.c` BufBlitPa | The text "Illegal src param" prints the y of the destination. |  |
 | C | kept | `sys/mi_sys_mma_heap.c` | A 32-bit value is printed with `%llx`. |  |
+| A | fixed | `sys/sys_ioctl.c`, `sys/mi_sys_impl.c` MI_SYS_IMPL_ChnInputPortSetUserPicture | The call starts a thread that uses the buffer handle. If the picture was not enabled afterwards, neither the program nor its end stopped the thread, and returning the buffer freed the handle under it. | the thread is recorded when it starts and ends before the handle is freed |
+| A | fixed | `sys/mi_sys_impl.c` MI_SYS_IMPL_ChnInputPortGetBuf | Sleeps on the input port without holding the device, so a device closed meanwhile was used after it was freed. | closing the device wakes the callers and waits for them; they get MI_ERR_SYS_NOBUF |
+| B | fixed | `sys/mi_sys_proc.c` MI_SYS_Proc_DevCommonReg | The `/proc` file was created before its device was set, so a program reading it at that moment stopped the kernel. | the device is set first |
 
 ## Sensor
 
@@ -94,6 +97,8 @@ Listed: 210. Kept: 192, of them 44 worth fixing. Fixed: 18.
 | C | kept | `vif/mi/mi_vif_work.c` MI_VIF_WORK_ThreadWqFlush | Uses a pool that is never set up. | nobody calls it |
 | C | kept | `vif/mi/` line count event | Runs the callbacks of the frame start. |  |
 | C | kept | `vif/mi/mi_vif_impl.c` | The message about the crop range ends with the characters `\n`. |  |
+| A | fixed | `vif/mi/mi_vif_impl.c` _MI_VIF_IMPL_GroupStitchCfg | Every bit of the stitch mask is an index into the table of the two inputs; higher bits read and wrote behind it. | such a mask is refused with MI_ERR_VIF_INVALID_PARA |
+| A | fixed | `vif/vif_ioctl.c` CreateDevGroup | A second program that asked for a group that was there already was recorded as its owner; its end destroyed the group of the first. | same answer, but only the creator destroys it |
 
 ## RGN
 
@@ -147,6 +152,7 @@ Listed: 210. Kept: 192, of them 44 worth fixing. Fixed: 18.
 | C | kept | `ai/mi_ai_impl.c` ParseI2sRx | An error is printed with `%s` but without its argument. |  |
 | C | kept | `aio/hal_common/iford/hal_audio.c` HalAudGetI2sStatus | The mode is copied into the wrong field, the word select fields are never filled. |  |
 | C | kept | `ao/mi_ao_impl.c` | The message about a failed restart always names device 0. |  |
+| B | fixed | `ai/mi_ai_impl.c` EnqueueAsyncOutputTaskCb, OnPollingAsyncOutputTaskConfigCb | For a device that is not started the resource mutex is released without having been taken. | returns directly |
 
 ## Shadow
 
@@ -238,6 +244,7 @@ Listed: 210. Kept: 192, of them 44 worth fixing. Fixed: 18.
 | B | kept | `isp/` `IQ_Patch_WDRCurveAlignHDRtoLDR`, `_MI_ISP_DEBUG_WriteOutTaskFile` | Allocations are not checked. | |
 | B | kept | `isp/` `IspRegSetHDR`, `IspRegSetSpikeNR`, `IQ_Patch_WDRLOC_calc_nr_th_gain` | Division by values of the tuning file, which can be 0. | |
 | C | kept | `isp/` several | Log lines with missing or wrong arguments: `HalIspRotConfig` (64-bit value with `%x`), `MS_CAM_IspApiSet` and `libcamera_io.c` "Size not match" (address of a text as a number), `LoadIqFile`, `mi_isp_trans.c`, `mi_isp_check.c`, `mi_isp_pass.c`. | |
+| A | fixed | `isp/isp_ioctl.c` CreateChannel | A second program that asked for a channel that was there already was recorded as its owner; its end destroyed the channel of the first. | same answer, but only the creator destroys it |
 
 ## SCL
 
@@ -269,6 +276,9 @@ Listed: 210. Kept: 192, of them 44 worth fixing. Fixed: 18.
 | B | kept | `venc/mi_venc_impl.c` `MI_VENC_IMPL_StopRecvPic` | Without driver functions it returns without giving the power reference back. | |
 | C | kept | `venc/` `fw_util_queue_last_idx` | Returns the queue size and not 0 when the index equals the size. | not reached with a valid queue |
 | C | kept | `venc/mi_venc_core.c`, `drv_jpe_marker.c` | Log lines with missing arguments; "no enough outbuf" prints the address of the function name as the size. | |
+| A | fixed | `venc/mi_venc_impl.c` MI_VENC_IMPL_DestroyChn, MI_VENC_IMPL_DeInit | The use count of a channel was lowered before the channel was stopped. When that failed (a stream not given back), the channel could not be destroyed any more, and the end of the program waited for ever on a lock it held itself; the encoder was gone until a restart. | the count goes with the channel, and the devices are closed without the lock |
+| A | fixed | `venc/venc_ioctl.c` CreateChn | A second program that asked for a channel that was there already was recorded as its owner; its end destroyed the channel of the first. | same answer, but only the creator destroys it; streams the second one holds are still given back |
+| A | fixed | `venc/mi_venc_impl.c` MI_VENC_IMPL_InitDev, MI_VENC_IMPL_DeInitDev, MI_VENC_IMPL_DupChn | The device number, and the channel number in DupChn, are used as index without a check. | returns MI_ERR_VENC_INVALID_DEVID or MI_ERR_VENC_INVALID_CHNID |
 
 ## IPU, IVE
 
@@ -292,3 +302,5 @@ Listed: 210. Kept: 192, of them 44 worth fixing. Fixed: 18.
 | B | kept | `ldc/` `MI_LDC_IMPL_Insmod` | 36 bytes are allocated and the address just behind them is passed on. | nothing is written there |
 | B | fixed | `ldc/ldc_ioctl.c` CreateDevice, CreateChannel | When the record for the end of the process cannot be made, the call reports success, but the process can neither destroy the object nor is it released later. | the object is destroyed and the error returned |
 | C | kept | `disp/`, `fb/`, `ldc/` | Log lines with missing arguments or 32-bit values printed as 64-bit: disp gamma table address; fb "did not open", `_MI_FB_NORMAL_HalSetAlphaForCur`; ldc hal, pass and resource manager. | |
+| A | fixed | `vdisp/mi_vdisp_impl.c` OpenDevice, CloseDevice | The structure for the `/proc` files is allocated by every open and the last one is freed by every close: a double free with two devices, and use after free in the file of the one left open. | one static structure |
+| A | fixed | `vdisp/vdisp_ioctl.c` ProcessExit | The end of any program that had the module open closed all devices. A device that was opened but not started stayed open when its program was killed with channels enabled. | only the program that initialised the module closes them, with the channels disabled first |

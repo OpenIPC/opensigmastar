@@ -22,9 +22,7 @@ Ours behaves as SigmaStar's library does.
 | ai | `EnableChnGroup` | reports success without a file handle |
 | ai | `InfGetFd` | drops the SoC bits of the device number |
 | ai | `DisableChnGroup` | leaks buffers that were not released |
-| venc | `DestroyChn` | frees the channel record even when the driver answers "busy" |
-| venc | `FreeCustomMap` | destroys the lock of a channel in use; result undefined when nothing was allocated |
-| venc | `DupChn`, `CreateChn` | locks are initialised twice; locks leak when `GetFd` fails |
+| venc | `FreeCustomMap` | the result is an error when nothing was allocated |
 | venc | `ReleaseStream` | releases `u32PackCount` records without stopping at the end of the frame |
 | venc | `AllocCustomMap` | the first buffer stays mapped when a later one fails; errors printed at info level |
 | venc | `DestroyDev` | returns the poll error after everything was freed |
@@ -311,6 +309,9 @@ The shared sources already avoid these crashes and wrong results; the fixes are 
 | ispalgo | `AF_Acc_UpdateOneValue`, `AF_Acc_CheckUnstable`, `AF_CalcAccRatio` | weights or sharpness of 0 divided by zero |
 | ispalgo | `Get_Color_Ratio`, `Calc_STDEV_Power`, `Check_Shading_Performance` | an all-zero picture divided by zero |
 | ispalgo | `GetPlainVeryShortExpTbl`, F-number getters | returned uninitialised bytes |
+| venc | `GetStream`, `DestroyChn` | a channel destroyed while another thread waited for its stream: the record was freed with its lock and the thread crashed; ours ends the wait with MI_ERR_VENC_UNEXIST |
+| venc | `DestroyChn` | freed the channel record even when the driver answered "busy", so the call could not be repeated |
+| venc | `FreeCustomMap` | destroyed the lock of a channel in use |
 | ive | `AllocateBuffer`, `AllocateImage` | a name of more than 31 characters ran over the stack |
 | ive | `Integ`, `LineFilterHor`, `LkOpticalFlow`, `EqualizeHist`, `Gmm`, `CannyHysEdge`, `CannyEdge` | the CPU versions ignored the row length |
 | ive | `Filter`, `Sobel`, `MagAndAng`, `Csc`, `Lbp` | the CPU versions used the row length of another picture |
