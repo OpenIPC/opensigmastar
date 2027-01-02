@@ -218,6 +218,11 @@ MI_S32 MI_VENC_IMPL_DeInitDev(MI_VENC_DEV VeDev)
 {
     MI_S32 MVar1;
 
+    if ((MI_U32)VeDev >= MI_VENC_MAX_DEV_NUM)
+    {
+        DBG_ERR(222, "dev%d invalid\n", VeDev);
+        return MI_ERR_VENC_INVALID_DEVID;
+    }
     MVar1 = MI_VENC_CORE_DeInitDev(VeDev);
     return MVar1;
 }
@@ -230,17 +235,19 @@ void MI_VENC_IMPL_DeInit(void)
     if (--g_stModRes.u32InitCnt)
     {
         DBG_WRN(0xe7, "have another bin connect MI_VENC not Deinit:%u\n", g_stModRes.u32InitCnt);
+        CamOsTsemUp(&g_stModRes.semLock);
     }
     else
     {
         g_stModRes.bQuit = TRUE;
+        /* destroying a channel that is left takes the lock again */
+        CamOsTsemUp(&g_stModRes.semLock);
         for (i = 0; i < MI_VENC_MAX_DEV_NUM; i++)
         {
             MI_VENC_IMPL_DeInitDev(i);
         }
         g_stModRes.bQuit = FALSE;
     }
-    CamOsTsemUp(&g_stModRes.semLock);
 }
 
 static void MI_VENC_IMPL_Mfe_InitVui(MI_VENC_ParamH264Vui_t *pstVui, MI_VENC_CORE_ChnRes_t *pstChnRes)
@@ -874,6 +881,11 @@ MI_S32 MI_VENC_IMPL_DupChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
     MI_VENC_CORE_DevRes_t *pstDevRes;
 
     MI_VENC_INFO(0x3b9, "ms[%lld] dev%u chn%u\n", MI_VENC_BOOT_TIME_MS(), VeDev, VeChn);
+    if ((MI_U32)VeDev >= MI_VENC_MAX_DEV_NUM || (MI_U32)VeChn >= MI_VENC_MAX_CHN_NUM)
+    {
+        DBG_ERR(0x3bd, "dev%d chn%d invalid\n", VeDev, VeChn);
+        return (MI_U32)VeDev >= MI_VENC_MAX_DEV_NUM ? MI_ERR_VENC_INVALID_DEVID : MI_ERR_VENC_INVALID_CHNID;
+    }
     if (!g_stModRes.u8InitDev[VeDev])
     {
         DBG_ERR(0x3bd, "dev%u is not created.\n", VeDev);
@@ -928,9 +940,10 @@ MI_S32 MI_VENC_IMPL_DestroyChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
         {
             if (pMVar7->u8ChnInitCnt != 0)
             {
-                pMVar7->u8ChnInitCnt = pMVar7->u8ChnInitCnt + 0xff;
-                if (pMVar2->pastChnRes[VeChn]->u8ChnInitCnt != 0)
+                /* the last user keeps its count until the channel is gone, so that a failed call can be repeated */
+                if (pMVar7->u8ChnInitCnt > 1)
                 {
+                    pMVar7->u8ChnInitCnt--;
                     CamOsTsemUp(&g_stModRes.semLock);
                     return MI_ERR_VENC_EXIST;
                 }
@@ -3500,6 +3513,11 @@ MI_S32 MI_VENC_IMPL_InitDev(MI_VENC_DEV VeDev, MI_VENC_InitParam_t *pstInitParam
     {
         puVar4 = (u8 *)MI_ERR_VENC_NULL_PTR;
         DBG_ERR(3842, "%s null ptr\n", "pstInitParam");
+    }
+    else if ((MI_U32)VeDev >= MI_VENC_MAX_DEV_NUM)
+    {
+        puVar4 = (u8 *)MI_ERR_VENC_INVALID_DEVID;
+        DBG_ERR(3842, "dev%d invalid\n", VeDev);
     }
     else
     {

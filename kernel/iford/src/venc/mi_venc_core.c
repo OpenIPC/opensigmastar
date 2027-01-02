@@ -3620,6 +3620,8 @@ MI_S32 MI_VENC_CORE_DeInitDev(MI_VENC_DEV VeDev)
             if (MVar2 != 0)
                 MI_VENC_RGN_DestroyMemCmdq(VeDev);
             MVar3 = MI_VENC_CORE_DestroyDevice(VeDev);
+            if (MVar3 == MI_ERR_VENC_BUSY) /* nothing is destroyed yet */
+                g_stModRes.u8InitDev[VeDev] = 1;
             return MVar3;
         }
         MVar3 = MI_ERR_VENC_EXIST;
