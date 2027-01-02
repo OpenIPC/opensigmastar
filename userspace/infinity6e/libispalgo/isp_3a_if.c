@@ -447,6 +447,8 @@ MS_S32 DrvAlgo_IF_AE_SetExposureLimit(AeHandle hAe, MI_ISP_AE_EXPO_LIMIT_TYPE_t 
 
 MS_S32 DrvAlgo_IF_AE_GetExposureLimit(AeHandle hAe, MI_ISP_AE_EXPO_LIMIT_TYPE_t *sExpLimit)
 {
+    MS_U16 u2MinFNx10 = 0;
+    MS_U16 u2MaxFNx10 = 0;
     MS_S32 ret = SUCCESS;
     cam_ae_handle_t *pAeHandle = (cam_ae_handle_t *)hAe;
 
@@ -454,7 +456,9 @@ MS_S32 DrvAlgo_IF_AE_GetExposureLimit(AeHandle hAe, MI_ISP_AE_EXPO_LIMIT_TYPE_t 
         return 6;
 
     pAeHandle->pAE_GetMinMaxShutterUS(hAe, &sExpLimit->u32MinShutterUS, &sExpLimit->u32MaxShutterUS);
-    pAeHandle->pAE_GetMinMaxAperture(hAe, (MS_U16 *)&sExpLimit->u32MinFNx10, (MS_U16 *)&sExpLimit->u32MaxFNx10);
+    pAeHandle->pAE_GetMinMaxAperture(hAe, &u2MinFNx10, &u2MaxFNx10);
+    sExpLimit->u32MinFNx10 = u2MinFNx10;
+    sExpLimit->u32MaxFNx10 = u2MaxFNx10;
     pAeHandle->pAE_GetMinGains(hAe, &sExpLimit->u32MinISPGain, &sExpLimit->u32MinSensorGain);
     ret = pAeHandle->pAE_GetMaxGains(hAe, &sExpLimit->u32MaxISPGain, &sExpLimit->u32MaxSensorGain);
 
@@ -475,7 +479,7 @@ MS_S32 DrvAlgo_IF_AE_SetPlainExpTbl(AeHandle hAe, MI_ISP_AE_EXPO_TABLE_TYPE_t *s
         AE_EXPO_TBL strTBL;
 
         memcpy(strTBL.ExpoTbl, sExpTbl->stExpoTbl, sizeof(strTBL.ExpoTbl));
-        strTBL.u2NumPoints = sExpTbl->u32NumPoints;
+        strTBL.u2NumPoints = (sExpTbl->u32NumPoints > 16) ? 0xffff : sExpTbl->u32NumPoints;
         ret = pAeHandle->pAE_SetPlainExpTbl(hAe, &strTBL);
     }
 
@@ -520,7 +524,7 @@ MS_S32 DrvAlgo_IF_AE_SetPlainShortExpTbl(AeHandle hAe, MI_ISP_AE_EXPO_TABLE_TYPE
         AE_EXPO_TBL strTBL;
 
         memcpy(strTBL.ExpoTbl, sExpTbl->stExpoTbl, sizeof(strTBL.ExpoTbl));
-        strTBL.u2NumPoints = sExpTbl->u32NumPoints;
+        strTBL.u2NumPoints = (sExpTbl->u32NumPoints > 16) ? 0xffff : sExpTbl->u32NumPoints;
         ret = pAeHandle->pAE_SetPlainShortExpTbl(hAe, &strTBL);
     }
 
@@ -1221,6 +1225,10 @@ MS_S32 DrvAlgo_IF_AWB_GetHWStats(AwbHandle hAwb, MI_ISP_AWB_HW_STATISTICS_TYPE_t
     {
         return 6;
     }
+
+    /* no frame yet */
+    if (pAwbHandle->AwbInputParameter->pAwbStatis == NULL)
+        return -1;
 
     memcpy(sHWStatis, pAwbHandle->AwbInputParameter->pAwbStatis, sizeof(MI_ISP_AWB_HW_STATISTICS_TYPE_t));
 
