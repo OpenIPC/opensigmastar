@@ -913,7 +913,10 @@ static MI_S32 _MI_LDC_IMPL_CreateDeviceWrap(MI_LDC_DEV devId, MI_BOOL bExternal)
         LDC_IMPL_ERR(1326, "Fail to register mhal dev.\n");
         if (!bExternal)
         {
+            /* waits for a reader, which takes stModLock */
+            CamOsTsemUp(&pstModRes->stModLock);
             _MI_LDC_IMPL_UnRegisterSysDev(pstDevInfo);
+            CamOsTsemDown(&pstModRes->stModLock);
         }
         s32Ret = MI_ERR_LDC_FAIL;
         goto FAIL;
