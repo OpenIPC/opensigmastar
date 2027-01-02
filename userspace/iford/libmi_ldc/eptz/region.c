@@ -175,7 +175,7 @@ void region_overlap_horizontal_calculation(float *mapx_l, float *mapy_l, float *
                 }
             }
         }
-L_bcc:
+L_bcc:;
     }
     height_diff = height - num;
     width_diff = width - num - 1;

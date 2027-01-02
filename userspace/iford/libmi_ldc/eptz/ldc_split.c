@@ -2138,7 +2138,7 @@ int ldc_split_find_vertical(ldc_split_handle *aptldc_split_data, Q15 *disp_mapx_
                 v52 = info.tile.x1;
                 v56 = 0;
                 recent_find_info_clr(&info);
-L_6c34:
+L_6c34:;
             }
         }
     }

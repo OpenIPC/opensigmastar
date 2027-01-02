@@ -821,7 +821,7 @@ mi_eptz_err mi_eptz_config_parse(char *pszFileName, mi_eptz_para *ptconfig_para)
                             ret = MI_EPTZ_ERR_PARSE_IMAGE_SIZE;
                         }
                         i += buf_64;
-    label2:
+    label2:;
                     }
                     break;
                 case 'c':
