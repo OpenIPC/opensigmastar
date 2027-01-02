@@ -8,12 +8,15 @@
 #include "mi_sys_impl.h"
 #include "mi_sys_proc_fs_internal.h"
 #include "sys_ioctl.h"
-/* the MMU interrupt and /dev/mi_poll would go on calling a module that is gone */
+void mi_sys_sysmem_allocator_exit(void);
+/* the MMU interrupt, the log thread, the files in /proc, the shrinker and /dev/mi_poll would go on calling a module that is gone */
 #define MI_MODULE_EXIT_HOOK()          \
     do                                 \
     {                                  \
         MDrv_MMU_CallbackFunc(NULL);   \
         MI_COMMON_DestoryPollDev();    \
+        MI_SYS_IMPL_Exit();            \
+        mi_sys_sysmem_allocator_exit();\
     } while (0)
 #include "mi_module.h"
 

@@ -82,8 +82,8 @@ where its firmware, `/etc/firmware/ipu_firmware.bin`, is installed:
 insmod mi_ipu.ko
 ```
 
-Do not unload `mhal`, `mi_sys` or `mi_ipu`: like SigmaStar's, they leave a thread,
-device nodes or sysfs files behind, and the kernel crashes later. Do not unload
+Do not unload `mhal` or `mi_ipu`: like SigmaStar's, they leave device nodes or
+sysfs files behind, and the kernel crashes later. Do not unload
 `mi_vpe` once a picture has been taken from the sensor. To change from SigmaStar's
 modules to these, start the camera without modules first.
 
