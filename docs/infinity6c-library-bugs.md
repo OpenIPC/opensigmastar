@@ -205,6 +205,7 @@ fix would change what a correct program sees today.
 | venc | `MI_VENC_DestroyChn` | destroyed the locks of the channel also when the driver was busy and kept it; trying again failed, and then waited forever |
 | iqserver | custom command | a command shorter than its header with a matching wrong length still reached the custom function of the application |
 | iqserver | `GetApi` | the id that makes the ISP write its picture to an address was answered too, with an address from the client: it could have any physical memory overwritten |
+| iqserver | raw pictures | a frame with several planes but none for the sensor was sent with an old size and address, and its buffer stayed taken |
 
 ## Kept
 
