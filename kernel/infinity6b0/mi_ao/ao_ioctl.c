@@ -1,3 +1,4 @@
+#include <linux/uaccess.h>
 #include "mi_common_datatype.h"
 #include "mi_common_internal.h"
 #include "mi_device.h"
@@ -262,6 +263,9 @@ MI_S32 MI_AO_IOCTL_SendFrame(MI_DEVICE_Context_t *env, void *ptr)
 
     memset(&stData, 0, sizeof(MI_AUDIO_Frame_t));
     memcpy(&stData, &pstAoSendFrame->stData, sizeof(MI_AUDIO_Frame_t));
+    /* only a module of the kernel may send from an address of the kernel */
+    if (!access_ok(VERIFY_READ, stData.apVirAddr[0], stData.u32Len))
+        return MI_AO_ERR_ILLEGAL_PARAM;
     AUTO_LOCK(env, mutex);
     s32Ret = MI_AO_IMPL_SendFrame(AoDevId, AoChn, &stData);
     return s32Ret;

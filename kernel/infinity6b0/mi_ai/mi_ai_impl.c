@@ -2966,6 +2966,10 @@ MI_S32 MI_AI_IMPL_SetExtAecChn(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_CHN 
 {
     MI_S32 s32Ret = MI_SUCCESS;
 
+    MI_AI_CHECK_DEVID(4990, AiDevId);
+    MI_AI_CHECK_CHNID(4991, AiDevId, AiChn);
+    MI_AI_CHECK_CHNID(4992, AiDevId, AiAECSndChn);
+
     if (TRUE != _gastAiDevInfo[AiDevId].bDevEnable)
     {
         DBG_ERR(4997, "Dev%d has not been enable.\n", AiDevId);
@@ -2993,6 +2997,9 @@ MI_S32 MI_AI_IMPL_GetChipDevNum(MI_U8 *pu8ChipDevNum)
 
 MI_S32 MI_AI_IMPL_MuteChn(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_BOOL bMute)
 {
+    MI_AI_CHECK_DEVID(5030, AiDevId);
+    if (AiChn < 0 || AiChn >= MI_AI_MAX_CHN_NUM)
+        return MI_AI_ERR_INVALID_CHNID;
     _gastAiDevInfo[AiDevId].astChanInfo[AiChn].bMute = bMute;
     return MI_SUCCESS;
 }
