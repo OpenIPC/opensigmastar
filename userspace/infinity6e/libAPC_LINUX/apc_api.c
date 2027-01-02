@@ -133,7 +133,7 @@ static int filter_all(struct apc_object *apc, short *samples)
 {
     unsigned int channel;
 
-    if (!apc)
+    if (!apc || !samples)
         return -1;
     for (channel = 0; channel < apc->init.channel; channel++)
         apc_filter_channel(apc, channel, samples + channel);
@@ -248,7 +248,7 @@ int IaaAgc_Run(AGC_HANDLE handle, short *samples)
     struct apc_object *apc = apc_ready(handle, "AnrHandle", "ApcHandle", __func__);
     int                i;
 
-    if (!apc)
+    if (!apc || !samples)
         return -1;
     apc_count_samples(apc);
     apc_level_channel(apc, 0, samples);

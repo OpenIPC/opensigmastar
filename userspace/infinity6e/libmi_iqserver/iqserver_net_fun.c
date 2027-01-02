@@ -3,6 +3,7 @@
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <pthread.h>
 #include <sys/select.h>
 #include <sys/socket.h>
@@ -37,11 +38,18 @@ int mst_Set_Sock_NoDelay(int Sock)
 int mst_Set_Sock_KeepAlive(int Sock)
 {
     int opt = 1;
+    int idle = 60;
+    int interval = 10;
+    int count = 3;
 
     if (Sock < 0)
     {
         return -1;
     }
+    /* A client that is gone without a word keeps the others out: notice it after a minute and a half, not two hours. */
+    setsockopt(Sock, IPPROTO_TCP, TCP_KEEPIDLE, &idle, sizeof(idle));
+    setsockopt(Sock, IPPROTO_TCP, TCP_KEEPINTVL, &interval, sizeof(interval));
+    setsockopt(Sock, IPPROTO_TCP, TCP_KEEPCNT, &count, sizeof(count));
     return setsockopt(Sock, 1, 9, &opt, 4);
 }
 

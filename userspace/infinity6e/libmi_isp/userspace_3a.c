@@ -22,6 +22,11 @@ MI_S32 MI_ISP_EnableUserspace3A(MI_U32 Channel, MI_ISP_API_USERSPACE3A_ATTR_t *p
 {
     MI_U32 nCh = Channel;
 
+    if (nCh > 15)
+    {
+        printf("[%s] error , Channel %d out of range.\n", __FUNCTION__, nCh);
+        return -1;
+    }
     CUS3A_Init();
     CUS3A_EnableUserspaceAE(nCh, 1);
     CUS3A_EnableUserspaceAWB(nCh, 1);
@@ -34,6 +39,11 @@ MI_S32 MI_ISP_DisableUserspace3A(MI_U32 Channel)
 {
     MI_U32 nCh = Channel;
 
+    if (nCh > 15)
+    {
+        printf("[%s] error , Channel %d out of range.\n", __FUNCTION__, nCh);
+        return -1;
+    }
     CUS3A_EnableUserspaceAE(nCh, 0);
     CUS3A_EnableUserspaceAWB(nCh, 0);
     CUS3A_EnableUserspaceAF(nCh, 0);

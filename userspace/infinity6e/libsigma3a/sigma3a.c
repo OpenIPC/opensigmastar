@@ -22,6 +22,8 @@ typedef struct
 typedef struct
 {
     AwbHandle hAwb;
+    /* the algorithm keeps the address, and a get of the statistics from another thread reads it */
+    AwbInput_t tAwbInput;
     AwbOutput_t tAwbOutput;
     AWBDEBUG_t tAwbDbg;
 } CusAwbInfo_t;
@@ -257,15 +259,16 @@ inline int SigmaAeCtrl(void *pdata, ISP_AE_CTRL_CMD cmd, void *param)
 int SigmaAwbInit(void *pdata)
 {
     Cus3A_Priv_Data_t *pstCus3a = (Cus3A_Priv_Data_t *)pdata;
-    AwbInput_t tAwbInput;
+    AwbInput_t *ptAwbInput = &pstCus3a->tCusAwbInfo.tAwbInput;
     ISP_DBGBUF_HANDLE CfgHandle = NULL;
 
     pstCus3a->tCusAwbInfo.tAwbDbg.AWB_DEBUG_AWB_ENABLE = 1;
     pstCus3a->tCusAwbInfo.tAwbDbg.AWB_DEBUG_LEVEL      = 0;
-    tAwbInput.tAWBDebug                                = &pstCus3a->tCusAwbInfo.tAwbDbg;
+    ptAwbInput->pAwbStatis                             = NULL;
+    ptAwbInput->tAWBDebug                              = &pstCus3a->tCusAwbInfo.tAwbDbg;
 
     LoadIqFile(&CfgHandle, 0);
-    pstCus3a->tCusAwbInfo.hAwb = AwbInit(CfgHandle, &tAwbInput, &pstCus3a->tCusAwbInfo.tAwbOutput);
+    pstCus3a->tCusAwbInfo.hAwb = AwbInit(CfgHandle, ptAwbInput, &pstCus3a->tCusAwbInfo.tAwbOutput);
     FreeIqFile(&CfgHandle);
 
     printf("************ awb_init **********\n");
@@ -292,8 +295,7 @@ void SigmaAwbRun(void *pdata, const ISP_AWB_INFO *info, ISP_AWB_RESULT *result)
     Cus3A_Priv_Data_t *pstCus3a = (Cus3A_Priv_Data_t *)pdata;
     CusAeInfo_t *pAe = &pstCus3a->tCusAeInfo;
     CusAwbInfo_t *pAwb = &pstCus3a->tCusAwbInfo;
-    AwbInput_t tAwbInput;
-    AwbInput_t *ptAwbInput = &tAwbInput;
+    AwbInput_t *ptAwbInput = &pAwb->tAwbInput;
     int period = 3;
     static unsigned int fcount = 0;
 

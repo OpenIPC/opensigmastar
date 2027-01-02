@@ -1494,12 +1494,13 @@ MS_S32 pAF_SetAccWeight(cam_af_handle_t *handle, MI_ISP_AF_ACC_WEIGHT_TYPE_t *st
 {
     if (strAccWeight->u8WinNumY > 1)
     {
-        if ((handle->AfOutputParameter->af_roimode.mode == IQ_AF_ROI_MODE_NORMAL)
-            || (strAccWeight->u8WinNumY > handle->AfOutputParameter->af_roimode.u32_vertical_block_number))
+        /* the output of a run is on the stack of the focus thread, and has the mode only after a change */
+        const MI_ISP_AF_HW_ROI_MODE_TYPE_t *strRoi = &handle->UserSetting.strHWRoiMode;
+
+        if (((MS_U32)strRoi->u8Mode == IQ_AF_ROI_MODE_NORMAL) || (strAccWeight->u8WinNumY > strRoi->u32VerticalBlockNumber))
         {
             AF_ERR(160, "Error paramters!! u8WinNumY = %d, mode = %d, u32_vertical_block_number = %d \n",
-                   strAccWeight->u8WinNumY, handle->AfOutputParameter->af_roimode.mode,
-                   handle->AfOutputParameter->af_roimode.u32_vertical_block_number);
+                   strAccWeight->u8WinNumY, strRoi->u8Mode, strRoi->u32VerticalBlockNumber);
             return -1;
         }
     }

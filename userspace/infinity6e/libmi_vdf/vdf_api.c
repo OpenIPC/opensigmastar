@@ -2330,7 +2330,9 @@ MI_S32 MI_VDF_CreateChn(MI_VDF_CHANNEL VdfChn, const MI_VDF_ChnAttr_t *pstAttr)
                     {
                         ret = MI_SHADOW_EnableChannel(_hVDFDev, VdfChn);
                         if (ret == MI_SUCCESS) goto out;
+                        MI_SHADOW_DisableOutputPort(_hVDFDev, VdfChn, 0);
                     }
+                    MI_SHADOW_DisableInputPort(_hVDFDev, VdfChn, 0);
                 }
                 ret = 23;
                 goto out3;
@@ -2378,6 +2380,18 @@ out:
 out2:
                         g_stVdfSrcMgr.stChnInfo[VdfChn].eStatus = E_MI_VDF_STATUS_CREATED;
                         break;
+                }
+                if (g_stVdfSrcMgr.stChnInfo[VdfChn].eStatus != E_MI_VDF_STATUS_CREATED)
+                {
+                    /* only MD can fail with a handle: a wrong md_alg_mode */
+                    if (g_stVdfSrcMgr.stChnInfo[VdfChn].phandle != NULL)
+                    {
+                        MI_MD_Uninit(g_stVdfSrcMgr.stChnInfo[VdfChn].phandle);
+                        g_stVdfSrcMgr.stChnInfo[VdfChn].phandle = NULL;
+                    }
+                    MI_SHADOW_DisableChannel(_hVDFDev, VdfChn);
+                    MI_SHADOW_DisableInputPort(_hVDFDev, VdfChn, 0);
+                    MI_SHADOW_DisableOutputPort(_hVDFDev, VdfChn, 0);
                 }
             }
 out3:
@@ -2669,7 +2683,8 @@ MI_S32 MI_VDF_GetChnAttr(MI_VDF_CHANNEL VdfChn, MI_VDF_ChnAttr_t *pstAttr)
                             break;
                         }
                         VDF_ERR(3517, "Get VdfChn(0x%x) Window Parames error!\n", VdfChn);
-                        return -1;
+                        ret = -1;
+                        break;
                     }
                     case E_MI_VDF_WORK_MODE_OD:
                     {
@@ -2683,7 +2698,8 @@ MI_S32 MI_VDF_GetChnAttr(MI_VDF_CHANNEL VdfChn, MI_VDF_ChnAttr_t *pstAttr)
                             break;
                         }
                         VDF_ERR(3536, "Get VdfChn(0x%x) Parames error!\n", VdfChn);
-                        return -1;
+                        ret = -1;
+                        break;
                     }
                     case E_MI_VDF_WORK_MODE_VG:
                         memcpy(pstAttr, &g_stVdfSrcMgr.stChnInfo[VdfChn].stAttr, sizeof(MI_VDF_ChnAttr_t));

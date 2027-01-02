@@ -31,7 +31,8 @@ with those that are fixed in our modules marked:
 [infinity6e-mhal-vendor-bugs.md](infinity6e-mhal-vendor-bugs.md),
 [infinity6e-vendor-bugs.md](infinity6e-vendor-bugs.md),
 [infinity6e-library-bugs.md](infinity6e-library-bugs.md). The detection and sound
-libraries are new source, with most of those bugs fixed.
+libraries are new source, with most of those bugs fixed. In the other libraries
+the ones that crash, hang or lose data are fixed as well.
 
 All libraries have the exports of SigmaStar's, with one exception: `libMD_LINUX` and
 `libOD_LINUX` leave out internal functions that SigmaStar exports under scrambled names

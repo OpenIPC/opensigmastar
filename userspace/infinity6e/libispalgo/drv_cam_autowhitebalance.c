@@ -939,6 +939,26 @@ MS_U32 pAWB_Ccm_Inter(MS_U32 showMSG, MS_U32 doInter, MS_U32 xin, MS_U32 xinL, M
 
 static MS_S32 pAWB_SetSpecialCase(cam_awb_handle_t *handle, AWB_SPECIALCASE_PARAM *sSpecialParam)
 {
+    MS_U32 i;
+
+    if (sSpecialParam->u4CaseNum > 4)
+    {
+        CamOsPrintf("[%s] At most 4 cases, not %u\n", __FUNCTION__, sSpecialParam->u4CaseNum);
+        return -1;
+    }
+
+    for (i = 0; i < sSpecialParam->u4CaseNum; i++)
+    {
+        const AWB_SPECIALCASE_CASE_S *pCase = &sSpecialParam->strCase[i];
+
+        if ((pCase->uGroup1_ZoneNum > 8) || (pCase->uGroup2_ZoneNum > 8) || (pCase->uGroup1_CntLutNodeNum > 4) ||
+            (pCase->uGroup2_CntLutNodeNum > 4) || (pCase->uBvLutNodeNum > 4))
+        {
+            CamOsPrintf("[%s] Case %u: too many zones or nodes\n", __FUNCTION__, i);
+            return -1;
+        }
+    }
+
     memcpy(&handle->sSpecial.strParam, sSpecialParam, sizeof(AWB_SPECIALCASE_PARAM));
     return 0;
 }
@@ -3608,6 +3628,8 @@ static MS_S32 pAWB_GetCtWeight(cam_awb_handle_t *handle, MS_U16 u2ColorTemp, MS_
     MS_S32 ct_index;
 
     ct_index = pAWB_GetColorTempIndex(handle, u2ColorTemp);
+    /* below the lowest light the index is one past the table */
+    ct_index = CAM_OS_MIN(ct_index, 9);
     if (uLvValue >= 18)
     {
         CamOsPrintf("[%s] Get Light Weight Error: CT=%hu,LV=%d\n", __FUNCTION__, u2ColorTemp, uLvValue);
@@ -3623,6 +3645,8 @@ static MS_S32 pAWB_SetCtWeight(cam_awb_handle_t *handle, MS_U16 u2ColorTemp, MS_
     MS_S32 ct_index;
 
     ct_index = pAWB_GetColorTempIndex(handle, u2ColorTemp);
+    /* below the lowest light the index is one past the table */
+    ct_index = CAM_OS_MIN(ct_index, 9);
     if (uLvValue >= 18)
     {
         CamOsPrintf("[%s] Set Light Weight Error: CT=%hu,LV=%d,Weight=%d\n", __FUNCTION__, u2ColorTemp, uLvValue, uWeight);
@@ -3944,7 +3968,7 @@ static MS_S32 pAWB_GetCTStatistics(cam_awb_handle_t *handle, MS_U16 *u2Width, MS
     MS_U32 rg_ratio;
     MS_U32 bg_ratio;
 
-    if (pStatisX == NULL || pStatisY == NULL)
+    if (pStatisX == NULL || pStatisY == NULL || handle->AwbInputParameter->pAwbStatis == NULL)
         return -1;
 
     *u2Width = CAM_OS_MIN(128 / handle->u2SubSampleX, 64);
@@ -4008,6 +4032,10 @@ static MS_S32 pAWB_GetParamFromCfg(cam_awb_handle_t *handle)
     MS_S32 i, j;
     MS_U16 calibArray[9];
     MS_U16 pColorTemp[10];
+
+    /* no settings file: the defaults stay */
+    if (handle->isp_dbg_buf_handle == NULL)
+        return -1;
 
     cfg_getcfgbyenum(handle->isp_dbg_buf_handle, DBG_AWB_CALI_PREGAIN, calibArray);
     j = 0;

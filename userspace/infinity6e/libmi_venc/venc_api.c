@@ -23,6 +23,7 @@ typedef struct _MI_VENC_UsrChnInfo_s
 {
     _MI_VENC_RingPoolInfo_t stRingPoolInfo;
     MI_U32 u32ChnFrameSliceId;
+    MI_BOOL bLockInit;
     CamOsMutex_t stMutex;
     CamOsMutex_t stCustomMapMutex;
     CamOsMutex_t stFrameHistoMutex;
@@ -51,6 +52,10 @@ MI_S32 MI_VENC_GetChnDevid(MI_VENC_CHN VeChn, MI_U32 *pu32Devid)
     if (pu32Devid == NULL)
     {
         return MI_ERR_VENC_NULL_PTR;
+    }
+    if (VeChn < 0 || VeChn > 15)
+    {
+        return MI_ERR_VENC_INVALID_CHNID;
     }
     memset(&stGetChnDevid, 0, sizeof(MI_VENC_GetChnDevid_t));
     stGetChnDevid.VeChn = VeChn;
@@ -89,9 +94,18 @@ MI_S32 MI_VENC_CreateChn(MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr)
     MI_S32 s32Ret = MI_ERR_VENC_UNDEFINED;
     MI_VENC_CreateChn_t stCreateChn;
 
-    CamOsMutexInit(&_astUsrChnInfo[VeChn].stMutex);
-    CamOsMutexInit(&_astUsrChnInfo[VeChn].stCustomMapMutex);
-    CamOsMutexInit(&_astUsrChnInfo[VeChn].stFrameHistoMutex);
+    if (VeChn < 0 || VeChn > 15)
+    {
+        return MI_ERR_VENC_INVALID_CHNID;
+    }
+    /* The locks stay when the channel goes: another thread may still use them. */
+    if (_astUsrChnInfo[VeChn].bLockInit == 0)
+    {
+        CamOsMutexInit(&_astUsrChnInfo[VeChn].stMutex);
+        CamOsMutexInit(&_astUsrChnInfo[VeChn].stCustomMapMutex);
+        CamOsMutexInit(&_astUsrChnInfo[VeChn].stFrameHistoMutex);
+        _astUsrChnInfo[VeChn].bLockInit = 1;
+    }
     if (pstAttr == NULL)
     {
         return MI_ERR_VENC_NULL_PTR;
@@ -119,6 +133,10 @@ MI_S32 MI_VENC_DupChn(MI_VENC_CHN VeChn)
 {
     MI_S32 s32Ret = MI_SUCCESS;
 
+    if (VeChn < 0 || VeChn > 15)
+    {
+        return MI_ERR_VENC_INVALID_CHNID;
+    }
     if (s32Ret == MI_SUCCESS)
     {
         _astUsrChnInfo[VeChn].stRingPoolInfo.hHandle = 0;
@@ -135,6 +153,10 @@ MI_S32 MI_VENC_FreeCustomMap(MI_VENC_CHN VeChn)
     MI_S32 s32Ret = MI_ERR_VENC_UNDEFINED;
     MI_S32 s32CustMapIdx = 0;
 
+    if (VeChn < 0 || VeChn > 15)
+    {
+        return MI_ERR_VENC_INVALID_CHNID;
+    }
     if (CamOsMutexLock(&_astUsrChnInfo[VeChn].stCustomMapMutex) != 0)
     {
         return MI_ERR_VENC_NOT_PERM;
@@ -155,7 +177,6 @@ MI_S32 MI_VENC_FreeCustomMap(MI_VENC_CHN VeChn)
         _astCustomMap[VeChn].bAvailable[s32CustMapIdx] = 0;
     }
     CamOsMutexUnlock(&_astUsrChnInfo[VeChn].stCustomMapMutex);
-    CamOsMutexDestroy(&_astUsrChnInfo[VeChn].stCustomMapMutex);
     return s32Ret;
 }
 
@@ -164,6 +185,10 @@ MI_S32 MI_VENC_DestroyChn(MI_VENC_CHN VeChn)
     MI_S32 s32Ret = MI_ERR_VENC_UNDEFINED;
     MI_VENC_CHN stDestroyChn = 0;
 
+    if (VeChn < 0 || VeChn > 15)
+    {
+        return MI_ERR_VENC_INVALID_CHNID;
+    }
     stDestroyChn = VeChn;
     MI_VENC_FreeCustomMap(VeChn);
     if (CamOsMutexLock(&_astUsrChnInfo[VeChn].stMutex) != 0)
@@ -186,8 +211,6 @@ MI_S32 MI_VENC_DestroyChn(MI_VENC_CHN VeChn)
     _astUsrChnInfo[VeChn].stRingPoolInfo.VA = NULL;
     s32Ret = MI_SYSCALL(MI_VENC_DESTROY_CHN, &stDestroyChn);
     CamOsMutexUnlock(&_astUsrChnInfo[VeChn].stMutex);
-    CamOsMutexDestroy(&_astUsrChnInfo[VeChn].stFrameHistoMutex);
-    CamOsMutexDestroy(&_astUsrChnInfo[VeChn].stMutex);
     _astUsrChnInfo[VeChn].u32ChnFrameSliceId = 0;
     return s32Ret;
 }
@@ -663,6 +686,16 @@ MI_S32 MI_VENC_GetStream(MI_VENC_CHN VeChn, MI_VENC_Stream_t *pstStream, MI_S32 
             CamOsMutexUnlock(&_astUsrChnInfo[VeChn].stMutex);
             return s32Ret;
         }
+        if (i != 0)
+        {
+            /* The rest of the frame did not come: the caller gets an error and releases nothing. */
+            while (i-- != 0)
+            {
+                MI_SYSCALL(MI_VENC_RING_POOL_GET_HEAD_RECORD_73, &stRingPoolRecord.hHandle);
+            }
+            pstStream->hMiSys = 0;
+            MI_SYSCALL(MI_VENC_RELEASE_STREAM, &stReleaseStream);
+        }
         CamOsMutexUnlock(&_astUsrChnInfo[VeChn].stMutex);
         return s32Ret;
     } while ((pstStream->pstPack[i++].bFrameEnd) == 0 && i < pstStream->u32PackCount);
@@ -680,11 +713,7 @@ MI_S32 MI_VENC_ReleaseStream(MI_VENC_CHN VeChn, MI_VENC_Stream_t *pstStream)
     {
         return MI_ERR_VENC_INVALID_CHNID;
     }
-    if (pstStream->hMiSys == 0)
-    {
-        return MI_ERR_VENC_NULL_PTR;
-    }
-    if (pstStream == NULL)
+    if (pstStream == NULL || pstStream->hMiSys == 0)
     {
         return MI_ERR_VENC_NULL_PTR;
     }
@@ -722,6 +751,11 @@ MI_S32 MI_VENC_ReleaseStream(MI_VENC_CHN VeChn, MI_VENC_Stream_t *pstStream)
         {
             CamOsMutexUnlock(&_astUsrChnInfo[VeChn].stMutex);
             return s32Ret;
+        }
+        /* MI_VENC_GetStream stopped here too, whatever the size of the table. */
+        if (pstStream->pstPack[u32PackIdx].bFrameEnd != 0)
+        {
+            break;
         }
     }
     pstStream->hMiSys = 0;
@@ -1702,6 +1736,10 @@ MI_S32 MI_VENC_AllocCustomMap(MI_VENC_CHN VeChn, MI_PHY *pPhyAddr, void **ppCpuA
     MI_PHY phyAddr = 0;
     void *virAddr = NULL;
 
+    if (VeChn < 0 || VeChn > 15)
+    {
+        return MI_ERR_VENC_INVALID_CHNID;
+    }
     if (CamOsMutexLock(&_astUsrChnInfo[VeChn].stCustomMapMutex) != 0)
     {
         return MI_ERR_VENC_NOT_PERM;
@@ -1741,6 +1779,13 @@ MI_S32 MI_VENC_AllocCustomMap(MI_VENC_CHN VeChn, MI_PHY *pPhyAddr, void **ppCpuA
             else
             {
                 DBG_ERR(1984, "Mmap addr error:%x\n", s32Ret);
+                if (u32CustMapIndex != 0)
+                {
+                    MI_SYS_Munmap(_astCustomMap[VeChn].virAddr[0], _astCustomMap[VeChn].u32MaxCustMapSize);
+                    _astCustomMap[VeChn].phyAddr[0] = 0;
+                    _astCustomMap[VeChn].virAddr[0] = NULL;
+                    _astCustomMap[VeChn].bAvailable[0] = 0;
+                }
                 CamOsMutexUnlock(&_astUsrChnInfo[VeChn].stCustomMapMutex);
                 return s32Ret;
             }
@@ -1772,6 +1817,10 @@ MI_S32 MI_VENC_ApplyCustomMap(MI_VENC_CHN VeChn, MI_PHY PhyAddr)
     MI_S32 s32Ret = MI_ERR_VENC_UNDEFINED;
     MI_VENC_CustomMap_t stApplyMap;
 
+    if (VeChn < 0 || VeChn > 15)
+    {
+        return MI_ERR_VENC_INVALID_CHNID;
+    }
     memset(&stApplyMap, 0, sizeof(MI_VENC_CustomMap_t));
     stApplyMap.VeChn = VeChn;
     stApplyMap.phyAddr = PhyAddr;
@@ -1807,11 +1856,15 @@ MI_S32 MI_VENC_GetLastHistoStaticInfo(MI_VENC_CHN VeChn, MI_VENC_FrameHistoStati
     MI_S32 s32Ret = MI_ERR_VENC_UNDEFINED;
     MI_VENC_GetLastHistoStaticInfo_t stGetLastHistoStaticInfo;
 
-    *ppFrmHistoStaticInfo = &_astFrameHistoStaticInfo[VeChn];
     if (ppFrmHistoStaticInfo == NULL)
     {
         return MI_ERR_VENC_NULL_PTR;
     }
+    if (VeChn < 0 || VeChn > 15)
+    {
+        return MI_ERR_VENC_INVALID_CHNID;
+    }
+    *ppFrmHistoStaticInfo = &_astFrameHistoStaticInfo[VeChn];
     memset(&stGetLastHistoStaticInfo, 0, sizeof(MI_VENC_GetLastHistoStaticInfo_t));
     stGetLastHistoStaticInfo.VeChn = VeChn;
     if (_astCustomMap[VeChn].bEnabelHistoStaticInfo == 0)
@@ -1845,6 +1898,10 @@ MI_S32 MI_VENC_SetAdvCustRcAttr(MI_VENC_CHN VeChn, MI_VENC_AdvCustRcAttr_t *pstA
     if (pstAdvCustRcAttr == NULL)
     {
         return MI_ERR_VENC_NULL_PTR;
+    }
+    if (VeChn < 0 || VeChn > 15)
+    {
+        return MI_ERR_VENC_INVALID_CHNID;
     }
     memset(&stSetAdvCustRcAttr, 0, sizeof(MI_VENC_SetAdvCustRcAttr_t));
     stSetAdvCustRcAttr.VeChn = VeChn;
