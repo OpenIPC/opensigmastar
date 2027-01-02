@@ -563,7 +563,7 @@ static int _MI_SYS_Vma_AddRecord(MI_SYS_MMAP_PARAM_t *pstMmapParam)
     if (!pUsrMapRecord)
     {
         CamOsTsemUp(&g_miSysUserMapHashSemphore);
-        MI_SYS_BUG(690);
+        DBG_ERR(690, "CamOsMemAlloc fail\n");
         return -1;
     }
 
@@ -708,7 +708,13 @@ static int _MI_SYS_Vma_MapPhyAddr(MI_PHY cpu_bus_addr, MI_U32 total_len, void **
     {
         stMapParam->skip = 0;
     }
-    _MI_SYS_Vma_AddRecord(stMapParam);
+    if (_MI_SYS_Vma_AddRecord(stMapParam))
+    {
+        MI_SYS_Vma_DoUnmapUser(*pp_virt_addr, total_len);
+        *pp_virt_addr = NULL;
+        CamOsMemRelease(stMapParam);
+        return MI_ERR_SYS_NOMEM;
+    }
     CamOsMemRelease(stMapParam);
     return MI_SUCCESS;
 }

@@ -16,12 +16,14 @@ camera.
 A division by zero does not stop this kernel: it logs "Division by zero in kernel."
 with a call trace and goes on with 0.
 
-Listed: 222. Kept: 192, of them 44 worth fixing. Fixed: 30.
+Listed: 227. Kept: 190, of them 42 worth fixing. Fixed: 37.
 
 ## Sys
 
 | Class | Status | Location | Problem | Note |
 |---|---|---|---|---|
+| A | fixed | `sys/sys_ioctl.c` GetChnMMAConf | A length of 0 writes one byte in front of a buffer on the stack. | returns an error |
+| B | fixed | `sys/mi_sys_vma.c` mapping for a program | When the record of the mapping cannot be allocated the kernel stops (BUG). | the mapping is undone, returns MI_ERR_SYS_NOMEM |
 | A | kept | `sys/mi_sys_poll.c` | The wait queue of a poll handle is freed while a reader may still wait on it, and GetPoll accepts a handle after it is freed. | worth fixing |
 | A | kept | `sys/mi_sys_mprotect.c` SetMiuProtectIdList | When the range cannot be allocated the function returns with the protection of that range left enabled. |  |
 | A | kept | `sys/mi_sys_mprotect.c` setMiuProtectMMa | Walks the range list without its lock. |  |
@@ -125,7 +127,9 @@ Listed: 222. Kept: 192, of them 44 worth fixing. Fixed: 30.
 
 | Class | Status | Location | Problem | Note |
 |---|---|---|---|---|
-| A | kept | `ai/mi_ai_impl.c` MI_AI_IMPL_SetMute | Takes a lock with an unchecked channel group, and the parameter errors return with both locks held. | worth fixing |
+| A | fixed | `ai/mi_ai_impl.c` MI_AI_IMPL_SetMute | Takes a lock with an unchecked channel group, and the parameter errors return with both locks held. | |
+| A | fixed | `ai/mi_ai_impl.c` SetMute, GetMute, SetDpgaGain, GetDpgaGain | With 16 channels in a group they run over tables of 8 values and 4 interfaces. | the first 8 channels are used |
+| A | fixed | `ai/ai_ioctl.c`, `ao/ao_ioctl.c` OpenWithCfgFile | The path from the application may have no end. | |
 | A | kept | `ai/mi_ai_impl.c` HwTimerCb, HwWdmaCb, DoXrunCb | The sys handle is used without a NULL check. |  |
 | A | kept | `ai/mi_ai_impl.c` resume | Passes the number of channel groups as the number of interfaces. |  |
 | A | kept | `ao/mi_ao_impl.c` ParseI2sTx | Reads "bSyncClock" as the number of TDM slots. |  |
@@ -284,7 +288,7 @@ Listed: 222. Kept: 192, of them 44 worth fixing. Fixed: 30.
 
 | Class | Status | Location | Problem | Note |
 |---|---|---|---|---|
-| A | kept | `ipu/ipu_v2/` `MI_IPU_IMPL_Invoke` | The number of tensors from the application times 8 can overflow, so the table is smaller than the counts say. The channel number selects the lock before it is checked. | worth fixing |
+| A | fixed | `ipu/ipu_v2/` `MI_IPU_IMPL_Invoke` | The numbers of tasks and tensors from the application are not checked: the size of the table can overflow, and more than 60 tensors in a task run over the table of the task. | returns an error |
 | A | kept | `ipu/ipu_v2/` `MI_IPU_IMPL_CreateDev` | The number of the variable group from the application is used without a check. | worth fixing |
 | A | kept | `ipu/ipu_v2/` `MI_IPU_TrackThreadExit` | A process that opens the device twice loses all its channels when it closes one of the two. | |
 | A | kept | `ive/ive_ioctl.c`, `ive/mi_ive_impl.c` | The channel number from the application is used as an index in every call without a check. | worth fixing |
@@ -294,6 +298,7 @@ Listed: 222. Kept: 192, of them 44 worth fixing. Fixed: 30.
 
 | Class | Status | Location | Problem | Note |
 |---|---|---|---|---|
+| A | fixed | `ldc/` device and channel calls | The device and channel numbers from the application select a lock without a check. | returns an error |
 | A | fixed | `fb/mi_fb_impl.c` MI_FB_IMPL_SetCursorAttr | The picture of the cursor is mapped with a length of 0, which gives no mapping: every new picture is read from address 0 and stops the kernel. Its size is not checked against the 64 KiB buffer either. | the real length is mapped and released; a picture above 64 KiB (128x128 with 4 bytes per pixel) returns MI_ERR_FB_ILLEGAL_PARAM |
 | A | fixed | `fb/mi_fb_impl.c` MI_FB_IMPL_SetCmap, MI_FB_IMPL_GetCmap | Each call leaves its three or four mappings behind, and SetCmap its copy of the table as well. A length of 2^31 or more overflows and runs past the buffers, a failed mapping is used. | |
 | A | kept | `fb/mi_fb_impl.c` MI_FB_IMPL_SetCursorAttr, SetCmap, GetCmap | The physical addresses of the caller are not checked. | worth fixing. The library takes the buffers from `/dev/msys`, not from an MMA heap, so a check against the heaps would refuse them |

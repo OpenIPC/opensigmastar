@@ -28,6 +28,7 @@
 #define AI_MAX_CHNGRP_NUM   8
 #define AI_MAX_IF_SLOT      4
 #define AI_CHN_PER_IF       2
+#define AI_GRP_CHN_MAX      8 /* entries of abMutes and as16DpgaGain */
 #define AI_ECHO_CHN_NUM     2
 #define AI_MAX_I2S_RX_NUM   1
 #define AI_I2S_SET_NUM      4
@@ -2636,6 +2637,8 @@ MI_S32 MI_AI_IMPL_SetMute(MI_U16 u16DevId, MI_U8 u8ChnGrpIdx, const MI_BOOL *abM
     MI_U8                   i;
 
     AI_CHECK_DEV(4023, u16DevId);
+    AI_CHECK_CHNGRP(4039, u16DevId, u8ChnGrpIdx);
+    AI_CHECK_PTR(4040, abMutes);
     pDevImplStatus = &g_pImplStatus[u16DevId];
     CamOsRwsemDownRead(&pDevImplStatus->stDevApiLock);
     CamOsRwsemDownWrite(&pDevImplStatus->stChnGrpApiLock[u8ChnGrpIdx]);
@@ -2645,15 +2648,14 @@ MI_S32 MI_AI_IMPL_SetMute(MI_U16 u16DevId, MI_U8 u8ChnGrpIdx, const MI_BOOL *abM
         s32Ret = MI_AI_ERR_NOT_PERM;
         goto exit;
     }
-    AI_CHECK_CHNGRP(4039, u16DevId, u8ChnGrpIdx);
-    AI_CHECK_PTR(4040, abMutes);
     s8ChnCnt = MI_AI_IMPL_SoundModeToChannelCount(pDevImplStatus->stDevAttr.enSoundMode);
     s8Size   = (MI_U8)s8ChnCnt > u8MuteSize ? u8MuteSize : (MI_U8)s8ChnCnt;
+    s8Size   = s8Size > AI_GRP_CHN_MAX ? AI_GRP_CHN_MAX : s8Size;
     CamOsMemcpy(pDevImplStatus->astChnGrpImplStatus[u8ChnGrpIdx].abMutes, abMutes, s8Size);
     u8StartChn = u8ChnGrpIdx * s8ChnCnt;
     for (i = u8StartChn; i < (MI_U8)(u8StartChn + s8Size); i++)
     {
-        if (g_aIfInfo[pDevImplStatus->aenAiIfs[i / AI_CHN_PER_IF]].bTandemDpga)
+        if (i / AI_CHN_PER_IF < AI_MAX_IF_SLOT && g_aIfInfo[pDevImplStatus->aenAiIfs[i / AI_CHN_PER_IF]].bTandemDpga)
         {
             DBG_INFO(4053, "MI_AI_IMPL_MhalDpgaMute dev[%d] u8ChId[%d] bEnable[%d].\n", u16DevId, i, pDevImplStatus->astChnGrpImplStatus[u8ChnGrpIdx].abMutes[i - u8StartChn]);
             s32Ret = MI_AI_IMPL_MhalDpgaMute(u16DevId, i, pDevImplStatus->astChnGrpImplStatus[u8ChnGrpIdx].abMutes[i - u8StartChn]);
@@ -2696,7 +2698,7 @@ MI_S32 MI_AI_IMPL_GetMute(MI_U16 u16DevId, MI_U8 u8ChnGrpIdx, MI_BOOL *abMutes, 
     }
     u8ChnCnt     = MI_AI_IMPL_SoundModeToChannelCount(pDevImplStatus->stDevAttr.enSoundMode);
     *pu8MuteSize = u8ChnCnt;
-    CamOsMemcpy(abMutes, pDevImplStatus->astChnGrpImplStatus[u8ChnGrpIdx].abMutes, u8ChnCnt);
+    CamOsMemcpy(abMutes, pDevImplStatus->astChnGrpImplStatus[u8ChnGrpIdx].abMutes, u8ChnCnt > AI_GRP_CHN_MAX ? AI_GRP_CHN_MAX : u8ChnCnt);
 
 exit:
     CamOsRwsemUpRead(&pDevImplStatus->stDevApiLock);
@@ -2749,6 +2751,7 @@ MI_S32 MI_AI_IMPL_SetDpgaGain(MI_U16 u16DevId, MI_U8 u8ChnGrpIdx, const MI_S16 *
         pChnGrpStatus = &pDevImplStatus->astChnGrpImplStatus[u8ChnGrpIdx];
         s8ChnCnt      = MI_AI_IMPL_SoundModeToChannelCount(pDevImplStatus->stDevAttr.enSoundMode);
         s8Size        = u8GainSize > (MI_U8)s8ChnCnt ? (MI_U8)s8ChnCnt : u8GainSize;
+        s8Size        = s8Size > AI_GRP_CHN_MAX ? AI_GRP_CHN_MAX : s8Size;
     }
     for (i = 0; i < (MI_U8)s8Size; i++)
     {
@@ -2782,7 +2785,7 @@ MI_S32 MI_AI_IMPL_SetDpgaGain(MI_U16 u16DevId, MI_U8 u8ChnGrpIdx, const MI_S16 *
         CamOsMemcpy(pChnGrpStatus->as16DpgaGain, as16DpgaGain, (MI_U8)s8Size * sizeof(*as16DpgaGain));
         for (i = u8StartChn; i < (MI_U8)(u8StartChn + s8Size); i++)
         {
-            if (g_aIfInfo[pDevImplStatus->aenAiIfs[i / AI_CHN_PER_IF]].bTandemDpga)
+            if (i / AI_CHN_PER_IF < AI_MAX_IF_SLOT && g_aIfInfo[pDevImplStatus->aenAiIfs[i / AI_CHN_PER_IF]].bTandemDpga)
             {
                 DBG_INFO(4231, "MI_AI_IMPL_MhalDpgaGain dev[%d] u8ChId[%d] s16Gain[%d].\n", u16DevId, i, pChnGrpStatus->as16DpgaGain[i - u8StartChn]);
                 s32Ret = MI_AI_IMPL_MhalDpgaGain(u16DevId, i, pChnGrpStatus->as16DpgaGain[i - u8StartChn]);
@@ -2847,7 +2850,8 @@ MI_S32 MI_AI_IMPL_GetDpgaGain(MI_U16 u16DevId, MI_U8 u8ChnGrpIdx, MI_S16 *as16Dp
     {
         u8ChnCnt     = MI_AI_IMPL_SoundModeToChannelCount(pDevImplStatus->stDevAttr.enSoundMode);
         *pu8GainSize = u8ChnCnt;
-        CamOsMemcpy(as16DpgaGain, pDevImplStatus->astChnGrpImplStatus[u8ChnGrpIdx].as16DpgaGain, u8ChnCnt * sizeof(*as16DpgaGain));
+        CamOsMemcpy(as16DpgaGain, pDevImplStatus->astChnGrpImplStatus[u8ChnGrpIdx].as16DpgaGain,
+                    (u8ChnCnt > AI_GRP_CHN_MAX ? AI_GRP_CHN_MAX : u8ChnCnt) * sizeof(*as16DpgaGain));
     }
 
 exit:

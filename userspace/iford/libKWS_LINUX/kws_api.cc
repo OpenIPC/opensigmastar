@@ -199,8 +199,9 @@ int IaaKws_SetConfig(KWS_HANDLE handle, AudioKwsConfig_t *kwsConfig)
 	KWS_INFO(238, "Init decoder\n");
 
 	static auto options = wenet::InitDecodeOptionsFromFlags();
-	static auto resource = wenet::InitDecodeResourceFromFlags(k->graph_path, k->dict_path);
+	auto resource = wenet::InitDecodeResourceFromFlags(k->graph_path, k->dict_path);
 
+	delete k->decoder;
 	k->decoder = new wenet::AsrDecoder(resource, *options);
 	KWS_INFO(243, "Init FFT\n");
 	fft.symmetric = 0;

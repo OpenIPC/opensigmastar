@@ -138,10 +138,6 @@ MI_S32 ALGO_CLS_Run(void *handle, const ALGO_Input_t *algoBufInfo, OutputInfo_t 
 		MI_IPU_DestroyDevice();
 		return 3;
 	}
-	ret = MI_IPU_PutOutputTensors(cls->chn, &out);
-	if (ret)
-		ALGO_ERR(323, "Classify input buffer put failed, ret:%d\n\n", ret);
-
 	data = out.astArrayTensors[0].ptTensorData[0];
 	classes = desc->u32TensorShape[1];
 	boxes = desc->u32TensorShape[2];
@@ -172,6 +168,9 @@ MI_S32 ALGO_CLS_Run(void *handle, const ALGO_Input_t *algoBufInfo, OutputInfo_t 
 			count++;
 		}
 	}
+	ret = MI_IPU_PutOutputTensors(cls->chn, &out);
+	if (ret)
+		ALGO_ERR(323, "Classify input buffer put failed, ret:%d\n\n", ret);
 	*outputCount = count;
 	gettimeofday(&end, NULL);
 	if (log_level >= LOG_DEBUG)

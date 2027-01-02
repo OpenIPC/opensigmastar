@@ -844,6 +844,11 @@ MI_S32 MI_LDC_IMPL_CreateDevice(MI_LDC_DEV devId)
     MI_LDC_IMPL_DevInfo_t *pMVar2;
 
     DBG_ENTER(986, "devid %d ", devId);
+    if (devId >= sizeof(g_stLdcModRes.stDevLock) / sizeof(g_stLdcModRes.stDevLock[0]))
+    {
+        DBG_ERR(986, "invalid dev:%d\n", devId);
+        return MI_ERR_LDC_INVALID_DEVID;
+    }
     if ((g_stLdcModRes.u8InitCnt == 0) || ((g_stLdcModRes.u32MagicNumber != 0x56533333 && (g_stLdcModRes.u32MagicNumber != 0x56566666))))
     {
         MVar4 = MI_ERR_LDC_MOD_NOT_INIT;
@@ -916,6 +921,11 @@ MI_S32 MI_LDC_IMPL_DestroyDevice(MI_LDC_DEV devId)
     int i;
 
     DBG_ENTER(1064, "devid %d ", devId);
+    if (devId >= sizeof(g_stLdcModRes.stDevLock) / sizeof(g_stLdcModRes.stDevLock[0]))
+    {
+        DBG_ERR(1064, "invalid dev:%d\n", devId);
+        return MI_ERR_LDC_INVALID_DEVID;
+    }
     if ((g_stLdcModRes.u8InitCnt == 0) || ((g_stLdcModRes.u32MagicNumber != 0x56533333 && (g_stLdcModRes.u32MagicNumber != 0x56566666))))
     {
         MVar3 = MI_ERR_LDC_MOD_NOT_INIT;

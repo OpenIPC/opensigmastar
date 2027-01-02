@@ -113,6 +113,13 @@ MI_LDC_IMPL_ChnInfo_t *MI_LDC_COMMON_GetLdcChnInfo(MI_U8 u8DevId, MI_U16 u16ChnI
     return NULL;
 }
 
+/* The numbers can come straight from a program */
+static MI_BOOL _MI_LDC_COMMON_HasLock(MI_U8 devId, MI_U16 chnId)
+{
+    return devId < sizeof(g_stLdcModRes.stDevLock) / sizeof(g_stLdcModRes.stDevLock[0])
+           && chnId < sizeof(((MI_LDC_IMPL_DevInfo_t *)0)->stChnLock) / sizeof(((MI_LDC_IMPL_DevInfo_t *)0)->stChnLock[0]);
+}
+
 MI_S32 MI_LDC_COMMON_ChannelWriteLock(void *pdev, MI_U8 devId, MI_U16 chnId)
 {
     u32 v2;
@@ -121,6 +128,8 @@ MI_S32 MI_LDC_COMMON_ChannelWriteLock(void *pdev, MI_U8 devId, MI_U16 chnId)
     v2 = (u32)devId;
     if (pd == NULL)
     {
+        if (!_MI_LDC_COMMON_HasLock(devId, chnId))
+            return 0x301;
         if (g_stLdcModRes.u8InitCnt != 0)
             CamOsTsemDown(g_stLdcModRes.stDevLock + v2);
         pd = MI_LDC_COMMON_GetLdcDevInfo(devId,NULL);
@@ -185,6 +194,8 @@ MI_S32 MI_LDC_COMMON_ChannelReadLock(void *pdev, MI_U8 devId, MI_U16 chnId)
     v2 = (u32)devId;
     if (pd == NULL)
     {
+        if (!_MI_LDC_COMMON_HasLock(devId, chnId))
+            return 0x301;
         if (g_stLdcModRes.u8InitCnt != 0)
             CamOsTsemDown(g_stLdcModRes.stDevLock + v2);
         pMVar1 = MI_LDC_COMMON_GetLdcDevInfo(devId,NULL);

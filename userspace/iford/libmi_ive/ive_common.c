@@ -456,7 +456,7 @@ MI_S32 MI_IVE_CheckMagAndAng(MI_IVE_HANDLE hHandle, MI_IVE_SrcImage_t *pstSrc, M
     CHECK(pstCtrl->eOutCtrl < E_MI_IVE_MAG_AND_ANG_OUT_CTRL_MAX, "err eOutCtrl=%d", pstCtrl->eOutCtrl);
     CHECK_SIZE(pstSrc, pstDstMag, "src", "dstMag");
     CHECK(IS_TYPE(pstSrc, U8C1) && IS_TYPE(pstDstMag, U16C1), "err src type=%d, dstMag type=%d", pstSrc->eType,
-          pstDstAng->eType);
+          pstDstMag->eType);
     if (pstCtrl->eOutCtrl == E_MI_IVE_MAG_AND_ANG_OUT_CTRL_MAG_AND_ANG)
     {
         CHECK_SIZE(pstSrc, pstDstAng, "src", "dstAng");

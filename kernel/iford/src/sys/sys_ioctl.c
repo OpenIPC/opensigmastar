@@ -357,6 +357,8 @@ static MI_S32 MI_SYS_IOCTL_GetChnMMAConf(MI_DEVICE_Context_t *env, void *ptr)
     MI_U8 u8Data[64] = {0};
 
     AUTO_READ_LOCK(env, mi_sysApiCallRwsem);
+    if (!u32Length)
+        return MI_ERR_SYS_ILLEGAL_PARAM;
     u32Length = u32Length > sizeof(u8Data) ? sizeof(u8Data) : u32Length;
     s32Ret = MI_SYS_IMPL_GetChnMMAConf(arg->eModId, arg->u8DevId, arg->u16ChnId, u8Data, u32Length);
     CamOsMemcpy(arg->u8Data, u8Data, u32Length);

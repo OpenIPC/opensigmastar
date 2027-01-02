@@ -396,6 +396,7 @@ static MI_S32 MI_AO_IOCTL_OpenWithCfgFile(MI_DEVICE_Context_t *env, void *ptr)
     s32Ret = MI_COMMON_CheckResourceExist(E_MI_MODULE_ID_AO, MI_AO_RES_KEY(MI_AO_RES_KEY_DEV, u16DevId), env->pstClient->pid);
     if (s32Ret == E_MI_ERR_UNEXIST)
     {
+        pstArg->u8ConfigFilePath[sizeof(pstArg->u8ConfigFilePath) - 1] = 0;
         MI_AO_IMPL_Init();
         s32Ret = MI_AO_IMPL_OpenWithCfgFile(u16DevId, pstArg->u8ConfigFilePath);
         if (s32Ret == MI_SUCCESS)

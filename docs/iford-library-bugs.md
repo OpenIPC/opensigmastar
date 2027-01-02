@@ -72,7 +72,6 @@ Ours behaves as SigmaStar's library does.
 | ive | `CreateEx` | calls `Destroy` with the lock held when the padding mode is refused, which never returns |
 | ive | `Create_Handle`, `CreateEx` | an error gives 0x80, which is also the first valid handle of `CreateEx` |
 | ive | `BGBlur` | returns success without doing anything when its buffer cannot be allocated; goes on with an unfinished mask when dilate or erode fails; places the second mask by the width instead of the row length, so the two overlap when rows have gaps |
-| ive | `Sobel`, `MagAndAng`, `Sad`, `Lbp`, `Matrix_Transform`, `BAT` | an output or input that is not used must still not be NULL when the engine is used |
 | ive | choice of the engine | a picture with the physical address 0 is given to the engine |
 | ive | check functions | a bad handle is reported as an illegal parameter |
 | dummy | `MI_DUMMY_SetMiuProtect` | returns 31 when no name is given |
@@ -110,7 +109,7 @@ Ours behaves as SigmaStar's library does.
 | ldc | mode 17 without calibration | writes an uninitialised point into the map; the API does not reach it |
 | ldc | `find_vertical` | the last tile of a row is missing when the table width - 1 is no multiple of the step; columns are skipped with a step above 1 |
 | ldc | stride check | one stride of 0 beside a valid one passes |
-| sstaralgo_cls | run | the tensor is read after it was given back; the best score is not cleared for a class without a hit |
+| sstaralgo_cls | run | the best score is not cleared for a class without a hit |
 | sstaralgo_hseg, hgr, hpose, fr | sort by score | n/2 passes only: the lower half may be out of order |
 | sstaralgo_hgr | `Update_track` | notes the nearest old track in place of the new one: a new track starts with a miss, can be matched twice, an unrelated one is protected |
 | sstaralgo_hgr | track numbers | start again at 10000 |
@@ -237,7 +236,6 @@ Kept as well, but these crash, hang or give wrong results for good.
 | libmi_hdmi | `_MI_HDMI_ParseVendorSpecDataBlock` | the interlaced audio latency is written over the interlaced video latency; bytes 9 to 11 are read without a look at the length |
 | libmi_hdmi | format tables | formats without a MI timing are stored as abVideoFmtSupported[E_MI_HDMI_TIMING_MAX], which is the next field, bSupportYCbCr444 (47 timings in this build, 64 in iford's header) |
 | libmi_hdmi | `mi_hdmi_process` | when the first MI_HDMI_GetAttr fails the first state is whatever was on the stack. DeInit does not wait for the thread: DeInit and Init within 500 ms leave two threads |
-| libKWS_LINUX | `IaaKws_SetConfig` | graph and dictionary are read once per process (function-local static): a second handle with other files uses the first ones |
 | libKWS_LINUX | `IaaKws_SetConfig` | a second call on the same handle makes new sound activity, FFT, filter bank, decoder and network objects and loses the old ones |
 | libKWS_LINUX | `IaaKws_SetConfig` | a damaged graph file ends the process (CHECK), a damaged dictionary crashes at the first result; for files that are missing ours returns -1 |
 | libKWS_LINUX | `IaaKws_ResetConfig` | the new mode and threshold of the sound activity detection do not reach its object, they work only after a new `IaaKws_SetConfig` |
@@ -250,6 +248,10 @@ The shared sources already avoid these crashes and wrong results; the fixes are 
 
 | Library | Function | What happened |
 |---|---|---|
+| ive | `Sobel`, `MagAndAng`, `Sad`, `Lbp`, `Matrix_Transform`, `BAT` | an output that the mode does not use crashed when it was NULL and the engine was used |
+| sstaralgo_cls | run | the result was read after its buffer was given back |
+| libKWS_LINUX | `IaaKws_SetConfig` | graph and dictionary were read once per process: a second handle with other files used the first ones |
+| vdf, sed, libMD_LINUX | linking | the libraries they call were not named in the file, so they did not load alone |
 | sys | `SetChnMMAConf` | a long name ran over its buffer |
 | sys | `Init`, `Exit` | the lock of the device handle was created and destroyed while in use |
 | ai, ao | device table | published before it was filled; 0 devices gave an empty table; a failed allocation crashed |

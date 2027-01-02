@@ -44,7 +44,9 @@ iford_needs = $(foreach l,$(1),$(eval IFORD_DEPS_$(l) += $(2)))
 all: $(IFORD_LIBS) libKWS_LINUX
 
 $(call iford_needs,$(filter-out libmi_sys libmi_common,$(filter libmi_% libcus3a,$(IFORD_LIBS))) $(IFORD_VISION),libmi_sys)
-$(call iford_needs,libOD_LINUX libVG_LINUX,libmi_ive)
+$(call iford_needs,libOD_LINUX libVG_LINUX libMD_LINUX,libmi_ive)
+$(call iford_needs,libmi_vdf,libmi_shadow)
+$(call iford_needs,libmi_sed,libmi_vdf libmi_venc libmi_ive)
 $(call iford_needs,libSED_LINUX,libmi_sys libmi_ipu)
 $(call iford_needs,$(IFORD_ALGO),libmi_ipu)
 $(call iford_needs,libsstaralgo_hseg,libmi_sys libmi_ive)

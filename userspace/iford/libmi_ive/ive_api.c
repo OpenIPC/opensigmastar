@@ -70,7 +70,14 @@ pthread_mutex_t      g_stHandleMutex = PTHREAD_MUTEX_INITIALIZER;
     MI_IVE_API_EXIT(hHandle, MI_IVE_DEBUG_OP_##op); \
     return s32Ret
 
-#define SET(member, source) CamOsMemcpy(&stWrapper.member, source, sizeof(stWrapper.member))
+/* An output that the mode does not use may be NULL */
+#define SET(member, source)                                                \
+    do                                                                     \
+    {                                                                      \
+        const void *pSource = (source);                                    \
+        if (pSource)                                                       \
+            CamOsMemcpy(&stWrapper.member, pSource, sizeof(stWrapper.member)); \
+    } while (0)
 
 #define FIRE(op)                                                                                  \
     do                                                                                            \

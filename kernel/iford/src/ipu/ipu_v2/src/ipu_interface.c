@@ -846,6 +846,34 @@ static MI_S32 MI_IPU_ThreadDestroyCHN(MI_IPU_CHN u32ChnId)
     return MVar1;
 }
 
+/* The counts come from the program: a task has room for IPU_TENSOR_MAX tensors, and the tasks share one array */
+static MI_BOOL _MI_IPU_CheckTensorCounts(const MI_IPU_InOutTensorVector_t *pstVector)
+{
+    MI_U32 u32Tasks = pstVector->u32TaskCnt;
+    MI_U32 u32Left  = pstVector->u32TotalInputTensors + pstVector->u32TotalOutputTensors;
+    MI_U32 i;
+
+    if (u32Tasks > 0xffffffff / sizeof(MI_IPU_Invoke_t) || pstVector->u32TotalInputTensors > 0xfffffff
+        || pstVector->u32TotalOutputTensors > 0xfffffff || u32Left > 0xffffffff / sizeof(MI_IPU_TensorInternal_t))
+        return FALSE;
+    for (i = 0; i < IPU_BATCH_MAX && u32Tasks; i++)
+    {
+        MI_U32 u32In    = pstVector->au32InputTensorCnt[i];
+        MI_U32 u32Out   = pstVector->au32OutputTensorCnt[i];
+        MI_U32 u32Group = pstVector->au32BatchGroup[i] < u32Tasks ? pstVector->au32BatchGroup[i] : u32Tasks;
+
+        if (!u32Group)
+            continue;
+        if (u32In > IPU_TENSOR_MAX || u32Out > IPU_TENSOR_MAX - u32In)
+            return FALSE;
+        if (u32In + u32Out && u32Group > u32Left / (u32In + u32Out))
+            return FALSE;
+        u32Left -= u32Group * (u32In + u32Out);
+        u32Tasks -= u32Group;
+    }
+    return !u32Tasks;
+}
+
 MI_S32 MI_IPU_IMPL_Invoke(MI_IPU_InOutTensorVector_t *pstVector)
 {
     MI_BOOL MVar1;
@@ -865,6 +893,12 @@ MI_S32 MI_IPU_IMPL_Invoke(MI_IPU_InOutTensorVector_t *pstVector)
             {
                 CamOsPrintf("Error: invalid task count: %u\n",0);
                 MVar2 = 0x25;
+                _MI_IPU_DecreaseInvokeCnt();
+            }
+            else if (!_MI_IPU_CheckTensorCounts(pstVector))
+            {
+                CamOsPrintf("Error: invalid tensor count, tasks: %u\n",pstVector->u32TaskCnt);
+                MVar2 = E_IPU_ERR_INVALID_TENSOR;
                 _MI_IPU_DecreaseInvokeCnt();
             }
             else if ((pstVector->u32VariableSize == 0) || (MVar1 = g_mi_sys_internal_apis.mi_sys_PhyAddrIsInMmaHeapRange ((((u64)(u32)(pstVector->u32VariableAddr >> 0x1c) << 32) | (u32)(pstVector->u32VariableAddr << 4)), pstVector->u32VariableSize), MVar1 != 0))
