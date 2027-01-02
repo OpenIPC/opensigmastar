@@ -791,6 +791,8 @@ static MI_S32 _MI_AO_DestroyDevice(MI_AUDIO_DEV AoDevId)
 
 MI_S32 MI_AO_IMPL_UpdateQueueStatus(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, _MI_AO_IMPL_QueueInfo_t *pstQueueInfo)
 {
+    MI_AO_CHECK_DEVID(1190, AoDevId);
+    MI_AO_CHECK_CHNID(1191, AoChn);
     memcpy(&_gastAoDevInfo[AoDevId].astChanInfo[AoChn].stUsrQueueInfo, pstQueueInfo, sizeof(_MI_AO_IMPL_QueueInfo_t));
     return MI_SUCCESS;
 }
@@ -1127,13 +1129,9 @@ FREE_MMA_BUF:
         {
             DBG_ERR(1602, "Dev%d fail to free sys private device channel heap!!!", AoDevId);
         }
-        else
-        {
-            s32Ret = MI_AO_ERR_BUSY;
-        }
     }
 
-    return s32Ret;
+    return MI_AO_ERR_BUSY;
 }
 
 static MI_S32 _MI_AO_IMPL_FreeDmaBuffer(MI_AUDIO_DEV AoDevId)
@@ -1240,13 +1238,9 @@ FREE_MMA_BUF:
         {
             DBG_ERR(1724, "Dev%d fail to free sys private device channel heap!!!", AoDevId);
         }
-        else
-        {
-            s32Ret = MI_AO_ERR_BUSY;
-        }
     }
 
-    return s32Ret;
+    return MI_AO_ERR_BUSY;
 }
 
 static MI_S32 _MI_AO_IMPL_FreeTmpBuffer(MI_AUDIO_DEV AoDevId)
@@ -1840,13 +1834,14 @@ MI_S32 MI_AO_IMPL_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Fram
     MI_U32 *pu32StartWriteSize   = &pstAoDevInfo->u32StartWriteSize;
     MI_U64 *pu64GetTotalSize     = &pstAoDevInfo->u64GetTotalSize;
     MI_BOOL bXrun;
-    MI_U32 u32ChnCnt = pstAoDevInfo->stDevAttr.u32ChnCnt;
+    MI_U32 u32ChnCnt;
 
+    MI_AO_CHECK_DEVID(2606, AoDevId);
+    u32ChnCnt = pstAoDevInfo->stDevAttr.u32ChnCnt;
     pvTmpBuff = pstAoDevInfo->pVirTmpBufAddr;
     MI_AO_TRANS_BITWIDTH_TO_BYTE(2601, pstAoDevInfo->stDevAttr.eBitwidth, u32BitWidthByte);
     u32AoStartThreshold = pstAoDevInfo->stDevAttr.u32PtNumPerFrm * u32BitWidthByte * u32ChnCnt;
 
-    MI_AO_CHECK_DEVID(2606, AoDevId);
     MI_AO_CHECK_CHNID(2607, AoChn);
     MI_AO_CHECK_POINTER(2608, pstData);
 
@@ -1868,6 +1863,12 @@ MI_S32 MI_AO_IMPL_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Fram
         return MI_AO_ERR_NULL_PTR;
     }
 
+    if (pstData->u32Len > pstAoDevInfo->u32TmpBufferSize)
+    {
+        DBG_ERR(2630, "%u bytes do not fit in the buffer of %u\n", pstData->u32Len, pstAoDevInfo->u32TmpBufferSize);
+        return MI_AO_ERR_ILLEGAL_PARAM;
+    }
+
     if ((MI_U32)pstData->apVirAddr[0] >= PAGE_OFFSET)
     {
         CamOsMemInvalidate(pstData->apVirAddr[0], pstData->u32Len);
@@ -1875,7 +1876,8 @@ MI_S32 MI_AO_IMPL_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Fram
     }
     else
     {
-        CamOsCopyFromUpperLayer(pvTmpBuff, pstData->apVirAddr[0], pstData->u32Len);
+        if (CamOsCopyFromUpperLayer(pvTmpBuff, pstData->apVirAddr[0], pstData->u32Len))
+            return MI_AO_ERR_ILLEGAL_PARAM;
     }
 
     MI_AO_CHECK_XRUN(2650, AoutDevId);
