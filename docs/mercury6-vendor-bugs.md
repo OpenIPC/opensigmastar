@@ -10,7 +10,7 @@ paths, debug output, cosmetic, dead code) are listed and still open. Status:
 - deferred: real, but the fix needs a design decision (reason given)
 - open: not fixed (severity 4-6)
 
-Totals, all tables: deferred 8, fixed 422, open 390, skipped 31, not a bug 2
+Totals, all tables: deferred 8, fixed 426, open 390, skipped 31, not a bug 2
 
 Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common/`).
 
@@ -309,6 +309,10 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 6 | open | `mi_sys/mi_sys_mma_miu_protect_impl.c` | The `mi_sys_SetMiuProtect` log format has no `%d` for block_id, so `flag:` prints the block id | cosmetic | normal use |
 | 6 | open | `mi_sys/mi_syscfg_config.c` | `MI_SYSCFG_SetupIniLoader` loops `argc < 4` and prints `argv[3]`, which is NULL (printed as "(null)") | cosmetic | normal use |
 | 6 | open | `mi_sys/mi_syscfg_mmap.c` | The `MI_SYSCFG_SetupMmapLoader` log labels the value "default_config_path" but prints the path with "/config_tool" already appended | cosmetic | normal use |
+| 2 | fixed | `mi_sys/drv_proc_ext.c`, `mi_sys/mi_sys_impl.c` | `_MI_SYS_IMPL_Proc_RemoveDev` removes the file of a device under the lock that a command written to it needs, and `MI_SYS_IMPL_UnRegisterDev` adds the lock of the device list: both wait for ever, and so does every later open and close of a device | hang | writing to the file while a program stops |
+| 3 | fixed | `mi_sys/drv_proc_ext_k.c` | `_MI_SYS_IMPL_Common_RegProc` sets the device after the file was made: a read in that moment uses the freed device that had the place before | crash | reading the file while a program starts |
+| 4 | fixed | `mi_sys/drv_proc_ext.c` | with two buffer dumps on one device only the first is told to stop when the device closes: the close waits for ever | hang | debug proc only |
+| 4 | fixed | `mi_sys/mi_sys_buf_mgr.c` | clearing the padding of a frame uses the mapping without a check | crash | error path |
 
 ## mi_venc
 
