@@ -171,6 +171,7 @@ The modules have the SDK's names and are drop-in replacements for its
 | `libmi_*.so` (ai, ao, common, disp, divp, gfx, gyro, hdmi, ipu, iqserver, isp, jpd, ldc, mipitx, panel, rgn, scl, sed, sensor, shadow, sys, vdec, vdf, vdisp, venc, vif, vpe), `libcus3a.so`, `libispalgo.so` | mercury6 | the SDK's user-space MI libraries, which applications link: drop-ins with the same exports and ioctls | rebuilt in this repository from SigmaStar's 2021-11-16 Mercury6 libraries, which carry full debug information (`userspace/mercury6`); see [docs/mercury6.md](docs/mercury6.md) |
 | `libcam_os_wrapper.so`, `libcam_fs_wrapper.so` | mercury6 | SigmaStar's CamOs OS abstraction for user space | SigmaStar's own source, at the revision the SDK's libraries were built from (`userspace/mercury6`) |
 | `libmi_*.so`, `libcus3a.so`, `libispalgo.so`, `libsigma3a.so`, `libcam_os_wrapper.so`, `libcam_fs_wrapper.so`, `libss_mbx.so`, the detection, sound and codec libraries, `libsstaralgo_*.so`, `libgdl.so`, `libKWS_LINUX.a` | iford | the SDK's user-space libraries, which applications link: drop-ins for them | rebuilt in this repository from SigmaStar's libraries, many from the sources of ifado, ifliegen, infinity6c and mercury6 (`userspace/iford`, `userspace/iford.mk`); see [docs/iford.md](docs/iford.md) |
+| `libmi.so`, `libmi_isp.so`, `iqserver.so`, `libMTE_LINUX.so`, `libcamera.so`, `libCam*.so`, `libISP*.so`, `libOMX_*.so`, `libat.so`, `libtinyalsa.so` | infinity3 | the SDK's user-space libraries: drop-ins for them | rebuilt in this repository from SigmaStar's libraries and the open-source projects they contain (`userspace/infinity3`, `userspace/infinity3.mk`); see [docs/infinity3.md](docs/infinity3.md) |
 | `libsigma3a.so` | infinity6e | SigmaStar's 3A algorithm library | rebuilt in this repository from the Infinity6E build that SigmaStar's 2021-11-16 Mercury6 release also ships, with full debug information (`userspace/infinity6e`); not checked against an Infinity6E SDK |
 
 MI_DISP itself (`mi_disp.ko`) is still the SDK's; the display HAL under it
@@ -196,7 +197,7 @@ against OpenIPC/linux `sigmastar-infinity6`,
 mercury6 against a Mercury6 4.9.227 kernel, infinity6c against OpenIPC/linux
 `sigmastar-infinity6c`, ifado against `sigmastar-ifado`; the docs pages give the kernel configs and toolchains.
 
-The user-space libraries of mercury6, infinity6c, iford and ifado build with the toolchain
+The user-space libraries of mercury6, infinity6c, iford, ifado and infinity3 build with the toolchain
 alone:
 
 ```sh
@@ -204,6 +205,7 @@ make -C userspace CHIPARCH=mercury6 CROSS_COMPILE=arm-openipc-linux-gnueabihf-
 make -C userspace CHIPARCH=infinity6c CROSS_COMPILE=arm-openipc-linux-musleabihf-
 make -C userspace CHIPARCH=iford CROSS_COMPILE=arm-openipc-linux-musleabihf-
 make -C userspace CHIPARCH=ifado CROSS_COMPILE=arm-openipc-linux-musleabihf-
+make -C userspace CHIPARCH=infinity3 CROSS_COMPILE=arm-openipc-linux-musleabihf-
 ```
 
 infinity6's build the same way with `CHIPARCH=infinity6` (GCC 12 or newer).

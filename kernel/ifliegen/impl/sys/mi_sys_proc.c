@@ -216,7 +216,7 @@ CamProcEntry_t *MI_SYS_PROC_CommonRealGetSelfDir(CamProcEntry_t *proc_dir_entry)
 }
 
 static MI_SYS_PROC_DRVItem_t *_MI_SYS_PROC_AddDev(char *entry_name, MI_SYS_PROC_TagProcEx_t *pFnOp,
-                                                  MI_ModuleId_e eModuleId, CamProcEntry_t *dir_entry)
+                                                  MI_SYS_IMPL_ModDev_t *pstModDev, CamProcEntry_t *dir_entry)
 {
     CamProcEntry_t *       entry;
     MI_SYS_PROC_DRVItem_t *pstProcItem;
@@ -237,6 +237,7 @@ static MI_SYS_PROC_DRVItem_t *_MI_SYS_PROC_AddDev(char *entry_name, MI_SYS_PROC_
     pstProcItem->au8EntryName[CamOsStrlen(entry_name)] = '\0';
     pstProcItem->read                                  = pFnOp->fnRead;
     pstProcItem->write                                 = pFnOp->fnWrite;
+    pstProcItem->pstModDev                             = pstModDev; /* the file can be used as soon as it is there */
     if (dir_entry)
     {
         entry                    = CamProcCreate(entry_name, dir_entry, pstProcItem->read, pstProcItem->write, pstProcItem);
@@ -445,13 +446,11 @@ void MI_SYS_PROC_DevCommonReg(MI_SYS_IMPL_ModDev_t *pstModDev, void *pModulePara
     CamOsSnprintf((char *)aszBuf, sizeof(aszBuf), "%s%d", prefixName, pstModDev->u8DevId);
     pfnOpt.fnRead  = _MI_SYS_PROC_CommonRead;
     pfnOpt.fnWrite = _MI_SYS_PROC_CommonWrite;
-    pProcItem      = _MI_SYS_PROC_AddDev((char *)aszBuf, &pfnOpt, pstModDev->eModuleId, proc_dir_entry);
+    pProcItem      = _MI_SYS_PROC_AddDev((char *)aszBuf, &pfnOpt, pstModDev, proc_dir_entry);
     if (!pProcItem)
     {
         DBG_ERR(660, "%s:%d  \n", __FUNCTION__, 660);
-        return;
     }
-    pProcItem->pstModDev = pstModDev;
 }
 
 void MI_SYS_PROC_DevCommonUnReg(MI_SYS_IMPL_ModDev_t *pstModDev)

@@ -3867,15 +3867,16 @@ static MI_S32 _MI_LDC_IMPL_DestroyDeviceWrap(MI_LDC_DEV devId, MI_BOOL bExternal
     pstDevInfo->bCreated = FALSE;
     CAM_OS_LIST_DEL(&pstDevInfo->node);
 
-    if (_MI_LDC_IMPL_UnRegisterMHalDev(pstDevInfo) != MI_SUCCESS)
-    {
-        DBG_ERR(5058, "mi UnRegister Mhal dev %d failed\n", devId);
-        s32Ret = MI_ERR_LDC_FAIL;
-    }
-
+    /* first the /proc file, whose readers use the handle */
     if (!bExternal && _MI_LDC_IMPL_UnRegisterSysDev(pstDevInfo) != MI_SUCCESS)
     {
         DBG_ERR(5064, "mi UnRegister Sys dev %d failed\n", devId);
+        s32Ret = MI_ERR_LDC_FAIL;
+    }
+
+    if (_MI_LDC_IMPL_UnRegisterMHalDev(pstDevInfo) != MI_SUCCESS)
+    {
+        DBG_ERR(5058, "mi UnRegister Mhal dev %d failed\n", devId);
         s32Ret = MI_ERR_LDC_FAIL;
     }
 

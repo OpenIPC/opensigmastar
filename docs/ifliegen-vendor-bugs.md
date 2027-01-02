@@ -116,6 +116,11 @@ ones and never ended.
 rmmod mi_debug could free their code between the check of the pointer and
 the call. It now takes the lock to clear the pointers.
 
+### Set the device before its proc file is made
+
+With `mi_debug` loaded, a read in the moment a device opened used a pointer
+that was not set yet.
+
 ## Sensor (`mi_sensor`)
 
 ### Check pad, plane and group numbers before using them
@@ -1603,8 +1608,35 @@ A table for the long, short or very short exposure with an F-number of 0
 divided by zero and ended the program. It is an error now, as a sensor gain
 of 0 already was.
 
+### Keep running when the tuning tool disconnects
+
+`libmi_iqserver` sent without `MSG_NOSIGNAL`. A tool that disconnected during an
+answer ended the whole program with SIGPIPE.
+
+### Give pictures back when they are not sent
+
+If the tuning tool was gone before the answer, `libmi_iqserver` never returned
+the pictures: a few times, and the camera had no frames or no memory left.
+After a series that failed, its first picture stayed in the answer buffer.
+
+### Do not let a tuning tool choose where the ISP writes
+
+A client could send an address and then ask for the value of
+`ID_API_CUS_ENABLE_ISP_OUT_IMAGE`: the ISP wrote its picture there. The server
+refuses this id. It also refuses a custom command that is shorter than its
+header, and lets the shell that it stopped for the serial port go on.
+
+### Start the exposure again when a focus search is cut short
+
+The autofocus stops the auto exposure while it searches. When the program paused
+the autofocus or chose the one-shot algorithm during a search, the exposure stayed
+frozen.
+
 ## Known and left unchanged
 
+- The autofocus starts with a search range of 320 to 700, whatever range the lens
+  driver gives, and scales one threshold again for every window. Both are
+  SigmaStar's tuning.
 - A tuning part without entries still divides by zero in a few places.
 - `bAllFrameRateCtl` and the encoder's preload parameters have no effect.
 - A JPEG picture that is stuck resets the whole JPEG device.

@@ -419,6 +419,7 @@ struct __cam_af_handle_t
     AfInitParam_t *AfInitParameter;
     AfInput_t *AfInputParameter;
     AfOutput_t *AfOutputParameter;
+    MS_U8 u8PausedAe; /* the search stopped the auto exposure */
 };
 
 typedef struct __cam_af_handle_t cam_af_handle_t;

@@ -1879,7 +1879,18 @@ static MI_S32 MI_IQSERVER_GetSensorRawStream(MI_U32 u32VifDev, MI_U32 u32VifChn,
 
             if (stBufInfo.eBufType == E_MI_SYS_BUFDATA_MULTIPLANE)
             {
-                MI_IQSERVER_GetMultiPlaneRawStream(&stBufInfo.stFrameDataMultiPlane, &u32CompressType, &p);
+                if (MI_SUCCESS
+                    != MI_IQSERVER_GetMultiPlaneRawStream(&stBufInfo.stFrameDataMultiPlane, &u32CompressType, &p))
+                {
+                    MI_SYS_ChnOutputPortPutBuf(hHandle);
+                    if (p != &pGetBuf->stBuffArray)
+                    {
+                        free(p);
+                    }
+                    IQSERVER_ERR("no plane for the sensor\n");
+                    ret = -1;
+                    break;
+                }
             }
             else
             {
