@@ -42,6 +42,7 @@ Evidence:
 | `MI_SYS_ChnOutputPortPutBuf`, `ChnInputPortPutBuf`, `ChnPortInjectBuf`, `ChnDupBufHandle` | a buffer handle is a kernel address and was used as the program gave it: a wrong one or one given back twice was an oops. The value is the same as before, but it must be one that was handed out | QEMU |
 | `poll.c` | `/dev/mi_poll` used any value as a kernel pointer, and `poll()` the freed handle of a channel that was closed. A handle lives until its last file is closed | QEMU |
 | `MI_SYS_ChnOutputPortGetBuf`, `GetBindbyDest`, `Va2Pa`, `Munmap`, `FlushInvCache`, `MMA_Alloc`, `MMA_Free`, `PrivateDevChnHeapAlloc` | `BUG` or oops for a missing port, a port that is not bound, an address that is not mapped, size 0, or a wrong module | QEMU, `FlushInvCache`, `MMA_Alloc` and `MMA_Free` by reading |
+| `MI_SYS_LOG_IMPL_PrintLog`, `_MI_SHADOW_OnDumpDevAttr` | a finished text was used as the format string: a memory heap name with `%s` or `%n` from a program made the kernel read or write at stray addresses | QEMU |
 | `MI_SYS_MemsetPa`, `MemcpyPa`, `BufFillPa`, `BufBlitPa` | `BUG` for an address, a stride or a length of 0 | QEMU (`MemsetPa`), the others by reading |
 | `MI_SYS_BufBlitPa` | the height of the rectangles was not looked at: everything down to the end of the smaller picture was copied | reading |
 | `MI_SYS_Mmap` | hung in a program that had called `mlockall(MCL_FUTURE)` | QEMU |
@@ -56,6 +57,8 @@ Evidence:
 | `ispmid_ioctl`, `isp_ioctl`, `CameraCapture3AStatistic`, `MI_ISP_API_EXCUTE_CMD`, `MI_ISP_ALGO_API_CmdLoadBinFile` | an address that could not be read was a `BUG`; the 3A statistics were written to any address; more than 6 parameters ran over the stack; a wrong key was an endless loop | reading |
 
 ## Open
+
+Not in the tables: `MI_AI_DeInitDev` and the other explicit DeInit calls take a module down for all programs, not only for the caller.
 
 Totals: high 25, medium 127, low 57; 7 of 209 proven by a run.
 One entry can cover several functions with the same fault.
