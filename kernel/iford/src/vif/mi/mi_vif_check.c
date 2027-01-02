@@ -266,6 +266,12 @@ MI_S32 MI_VIF_CHECK_GroupAttr(MI_VIF_GroupAttr_t *pstGroupAttr, MI_VIF_GROUP Gro
         return MI_ERR_VIF_INVALID_PARA;
     }
 
+    if (pstGroupAttr->u32GroupStitchMask >> MI_VIF_GROUP_NUM_MAX)
+    {
+        DBG_ERR(304, "group %d, stitch mask 0x%x invaild\n", GroupId, pstGroupAttr->u32GroupStitchMask);
+        return MI_ERR_VIF_INVALID_PARA;
+    }
+
     if (!(pstDrvRes->stDrvInputRes[GroupId].stDrvInputCap.intf_cap & (1 << pstGroupAttr->eIntfMode)))
     {
         DBG_ERR(311, "group %d, IntfMode %d invaild\n", GroupId, pstGroupAttr->eIntfMode);
