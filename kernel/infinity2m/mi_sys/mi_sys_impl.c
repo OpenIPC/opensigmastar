@@ -2991,7 +2991,7 @@ MI_S32 _MI_SYS_IMPL_MemCacheCreate(void)
     CamOsMemCacheCreate(&mi_sys_bufref_cachep, "mi_sys_bufref_cachep", sizeof(MI_SYS_BufRef_t), 1);
     CamOsMemCacheCreate(&mi_sys_inputtaskinfo_cachep, "mi_sys_internal_inputtaskinfo_cachep",
                         sizeof(mi_sys_InternalChnInputTaskInfo_t), 1);
-    CamOsMemCacheCreate(&mi_sys_outputtaskinfo_cachep, "mi_sys_internal_inputtaskinfo_cachep",
+    CamOsMemCacheCreate(&mi_sys_outputtaskinfo_cachep, "mi_sys_internal_outputtaskinfo_cachep",
                         sizeof(mi_sys_InternalChnOutputTaskInfo_t), 1);
     CamOsMemCacheCreate(&mi_sys_mma_allocation_cachep, "mi_sys_mma_allocation_cachep", sizeof(mi_sys_mma_buf_allocation_t), 1);
     CamOsMemCacheCreate(&g_mi_sys_chunk_cachep, "g_mi_sys_chunk_cachep", sizeof(mi_sys_chunk_t), 1);
@@ -8302,7 +8302,8 @@ static int mi_sys_internal_async_output_worker_thread(void *pstDevParam)
     stRTInfo.u32InferPulseIndex = (stRTInfo.u32InferPulseIndex == (MI_U32)-2) ? (MI_U32)-1 : stRTInfo.u32InferPulseIndex + 2;
     stRTInfo.u32InferSequenceNumber = 0;
     stRTInfo.bMainWorkerThread = FALSE;
-    CamOsTimerDelete(&monitorTimer);
+    /* on this stack, and it sets itself again: wait for its handler */
+    del_timer_sync((struct timer_list *)&monitorTimer);
 
     CamOsTsemDown(&mi_sys_global_devLastCmdqLock);
     _MI_SYS_IMPL_CheckSwitchCMDQ_Nolock(pstDevPass, &stRTInfo, TRUE);
@@ -8601,7 +8602,8 @@ WAIT_FOR_NEXT_EVENT:
     stRTInfo.u32InferPulseIndex = (stRTInfo.u32InferPulseIndex + 2) ? (stRTInfo.u32InferPulseIndex + 2) : (MI_U32)-1;
     stRTInfo.u32InferSequenceNumber = 0;
     stRTInfo.bMainWorkerThread = TRUE;
-    CamOsTimerDelete(&monitorTimer);
+    /* on this stack, and it sets itself again: wait for its handler */
+    del_timer_sync((struct timer_list *)&monitorTimer);
 
     CamOsTsemDown(&mi_sys_global_devLastCmdqLock);
     _MI_SYS_IMPL_CheckSwitchCMDQ_Nolock(pstDevPass, &stRTInfo, TRUE);

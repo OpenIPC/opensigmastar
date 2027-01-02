@@ -114,6 +114,7 @@ int mi_sys_init_chunk(mi_sys_chunk_mgr_t *pst_chunk_mgr, long unsigned int size)
     chunk->offset = pst_chunk_mgr->offset;
     chunk->length = pst_chunk_mgr->avail;
     chunk->used = 0;
+    chunk->buf_name[0] = 0;
     chunk->prev = NULL;
     chunk->next = NULL;
     MI_SYS_SET_MAGIC(112, chunk, __MI_SYS_CHUNK_MAGIC_NUM__);
@@ -175,6 +176,7 @@ static mi_sys_chunk_t *split_chunk(mi_sys_chunk_t *chunk, int length, bool bTail
         newchunk->offset = chunk->offset + chunk->length - length;
         newchunk->length = length;
         newchunk->used = 0;
+        newchunk->buf_name[0] = 0;
 
         chunk->length -= length;
     }
@@ -183,6 +185,7 @@ static mi_sys_chunk_t *split_chunk(mi_sys_chunk_t *chunk, int length, bool bTail
         newchunk->offset = chunk->offset + length;
         newchunk->length = chunk->length - length;
         newchunk->used = 0;
+        newchunk->buf_name[0] = 0;
 
         chunk->length = length;
     }
@@ -224,6 +227,7 @@ static void shrink_used_chunk(mi_sys_chunk_t *chunk, int target_length)
     newchunk->length = chunk->length - target_length;
 
     newchunk->used = 0;
+    newchunk->buf_name[0] = 0;
 
     chunk->length = target_length;
 
@@ -257,6 +261,10 @@ static mi_sys_chunk_t *occupy_chunk(mi_sys_chunk_mgr_t *pst_chunk_mgr, mi_sys_ch
     {
         memset(chunk->buf_name, 0, sizeof(chunk->buf_name));
         CamOsSnprintf(chunk->buf_name, sizeof(chunk->buf_name), "%s", name);
+    }
+    else
+    {
+        chunk->buf_name[0] = 0;
     }
 
     pst_chunk_mgr->avail -= length;

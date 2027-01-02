@@ -145,9 +145,13 @@ static int majorNumber;
 static struct class *sstarFbClass = NULL;
 static struct device *sstarFbDevice = NULL;
 
+static struct proc_dir_entry *gFbdevProcDir;
+
 struct proc_dir_entry *MI_DEVICE_GetSelfDir(void)
 {
-    return proc_mkdir("fb", MI_DEVICE_GetProcModuleDir());
+    if (!gFbdevProcDir)
+        gFbdevProcDir = proc_mkdir("fb", MI_DEVICE_GetProcModuleDir());
+    return gFbdevProcDir;
 }
 
 static struct fb_ops sstar_fb_ops = {
@@ -607,6 +611,15 @@ static MI_U32 MI_Moduledev_RegisterDev(void)
     mi_sys_RegistCommand("GUI_SETALPHA_ARGB1555", 3, _MI_Fbdev_IMPL_SetAlpha, gFbdevHdl);
     mi_sys_RegistCommand("CURSOR_DUMP", 1, _MI_Fbdev_IMPL_DumpCursor, gFbdevHdl);
     return MI_SUCCESS;
+}
+
+static void MI_Moduledev_UnRegisterDev(void)
+{
+    if (gFbdevHdl)
+        mi_sys_UnRegisterDev(gFbdevHdl);
+    gFbdevHdl = NULL;
+    proc_remove(gFbdevProcDir);
+    gFbdevProcDir = NULL;
 }
 
 static void _fb_gwin_update(struct fb_var_screeninfo *fbvar, struct fb_info *pinfo, DRV_FB_GwinInfo_t *winInfo)
@@ -2635,6 +2648,7 @@ static int __init sstarfb_init(void)
 
 static void __exit sstarfb_exit(void)
 {
+    MI_Moduledev_UnRegisterDev(); /* its commands use what goes now */
     sstar_fb_remove(sstarFbDevice);
     CamDeviceDestroy(sstarFbClass, MKDEV(majorNumber, 0));
     CamClassDestroy(sstarFbClass);

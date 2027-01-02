@@ -2259,6 +2259,11 @@ MI_S32 mi_divp_Init(void)
     pstDevRes->u32MaxChnNum = MI_DIVP_MAX_CHN_NUM;
     pstDevRes->u8DevId = 0;
     CamOsTsemInit(&pstDevRes->DevCtxSem, 1);
+    /* here and not for each new channel: somebody may hold or wait for it then */
+    for (u32Index = 0; u32Index < MI_DIVP_MAX_CHN_NUM; u32Index++)
+    {
+        CamOsTsemInit(&pstDevRes->ChnCtxSem[u32Index], 1);
+    }
     CamOsTcondInit(&pstDevRes->TaskWaitCond);
     CamOsAtomicSet(&pstDevRes->DevEnqueueTaskCnt, 0);
     if (CamOsMemCacheCreate(&pstDevRes->ChnResCachep, "divp_chnres_cache", sizeof(MI_DIVP_ChnRes_t), FALSE) != CAM_OS_OK)
@@ -2449,20 +2454,21 @@ MI_S32 MI_IMPL_DIVP_CreateChn(MI_DIVP_CHN DivpChn, MI_DIVP_ChnAttr_t *pstAttr)
         return MI_DIVP_ERR_NO_RESOUCE;
     }
     pstChnRes = CamOsMemCacheAlloc(&pstDevRes->ChnResCachep);
-    pstDevRes->pastChnRes[DivpChn] = pstChnRes;
     if (pstChnRes == NULL)
     {
         DBG_ERR(2902, "alloc chnres failed\n");
         return MI_DIVP_ERR_NO_RESOUCE;
     }
     memset(pstChnRes, 0, sizeof(*pstChnRes));
+    mutex_lock(&_stChnResMutex); /* the reports in /proc see it from here on */
+    pstDevRes->pastChnRes[DivpChn] = pstChnRes;
+    mutex_unlock(&_stChnResMutex);
 
     s32Ret = _MI_DIVP_CheckAttrValue(pstAttr);
     if (s32Ret == MI_SUCCESS)
     {
         if (MHAL_DIVP_CreateInstance(eDevId, pstAttr->u32MaxWidth, pstAttr->u32MaxHeight, mi_divp_Alloc, mi_divp_Free, DivpChn, &pstChnRes->pHalCtx) == MI_SUCCESS)
         {
-            CamOsTsemInit(&pstDevRes->ChnCtxSem[DivpChn], 1);
             CamOsTsemDown(&pstDevRes->ChnCtxSem[DivpChn]);
             pstChnRes->u32ChnId = DivpChn;
             pstChnRes->eChnStatus = E_MI_DIVP_CHN_CREATED;

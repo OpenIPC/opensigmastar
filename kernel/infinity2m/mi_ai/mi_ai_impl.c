@@ -2562,6 +2562,11 @@ static MI_S32 _MI_AI_IMPL_DeinitTimer(MI_AUDIO_DEV AiDevId)
         CamOsTimerDelete(&_gastAiDevInfo[AiDevId].ai_fake_isr[u32i].stAiTimer);
     }
     spin_unlock_bh(&ai_timer_lock);
+    /* CamOsTimerDelete() does not wait for a handler that runs */
+    for (u32i = 0; u32i < MI_AI_TIMER_NUM; u32i++)
+    {
+        del_timer_sync((struct timer_list *)&_gastAiDevInfo[AiDevId].ai_fake_isr[u32i].stAiTimer);
+    }
 
     return s32Ret;
 }

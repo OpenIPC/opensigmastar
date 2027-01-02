@@ -3015,17 +3015,20 @@ static void mi_venc_worker_thread_timeout_monitor(long unsigned int data)
 
 static inline MI_VENC_ChnRes_t *_MI_VENC_AllocChnResHandle(MI_VENC_CHN VeChn)
 {
+    MI_VENC_ChnRes_t *pstChnRes;
+
     if (_stModRes.pastChnRes[VeChn] == NULL)
     {
-        _stModRes.pastChnRes[VeChn] = CamOsMemAlloc(sizeof(MI_VENC_ChnRes_t));
-        if (_stModRes.pastChnRes[VeChn] == NULL)
+        pstChnRes = CamOsMemAlloc(sizeof(MI_VENC_ChnRes_t));
+        if (pstChnRes == NULL)
         {
             return NULL;
         }
-        memset(_stModRes.pastChnRes[VeChn], 0, sizeof(MI_VENC_ChnRes_t));
-        CamOsTsemInit(&_stModRes.pastChnRes[VeChn]->semLock, 1);
-        CamOsTsemInit(&_stModRes.pastChnRes[VeChn]->stPollSemlock, 1);
-        _stModRes.pastChnRes[VeChn]->pstPollFile = NULL;
+        memset(pstChnRes, 0, sizeof(MI_VENC_ChnRes_t));
+        CamOsTsemInit(&pstChnRes->semLock, 1);
+        CamOsTsemInit(&pstChnRes->stPollSemlock, 1);
+        /* the reports in /proc take semLock as soon as they see the channel */
+        smp_store_release(&_stModRes.pastChnRes[VeChn], pstChnRes);
     }
 
     return _stModRes.pastChnRes[VeChn];
@@ -6107,7 +6110,8 @@ static MI_S32 _MI_VENC_DestroyDevice(MI_U32 u32DevId, MI_VENC_Dev_e eDevType)
 
     if (_stModRes.astDevRes[u32DevId].bInit)
     {
-        CamOsTimerDelete(&pstDevRes->monitor_timer);
+        /* CamOsTimerDelete() does not wait for a handler that runs */
+        del_timer_sync((struct timer_list *)&pstDevRes->monitor_timer);
         s32Ret = mi_sys_UnRegisterDev(pstDevRes->hMiDev);
         if (s32Ret != MI_SUCCESS)
         {
