@@ -144,10 +144,14 @@ static MI_BOOL s_bInited;
 
 static MI_S32 mi_ai_setup(void)
 {
+    MI_S32 s32Ret;
+
     if (s_bInited)
         return MI_SUCCESS;
-    s_bInited = TRUE;
-    return _MI_AI_Init();
+    s32Ret = _MI_AI_Init();
+    /* after a failure the next call tries again */
+    s_bInited = s32Ret == MI_SUCCESS;
+    return s32Ret;
 }
 
 static MI_S32 mi_ai_takedown(void)

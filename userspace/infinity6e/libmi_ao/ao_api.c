@@ -1,5 +1,6 @@
 #define MI_MODULE_NAME "ao"
 
+#include <pthread.h>
 #include <stdlib.h>
 
 #include "mi_common_datatype.h"
@@ -1181,10 +1182,12 @@ static MI_S32 _MI_AO_SendToChnInputPort(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, _
 
 void _MI_AO_InitLock(void)
 {
+    static pthread_mutex_t stInitLock = PTHREAD_MUTEX_INITIALIZER;
     MI_U32 u32DevIdx;
     MI_U32 u32ChnIdx;
     MI_U32 u32DevNum = _MI_AO_GetDevNumOfChip();
 
+    pthread_mutex_lock(&stInitLock);
     if (bInitLock == 0)
     {
         for (u32DevIdx = 0; u32DevIdx < u32DevNum; u32DevIdx++)
@@ -1199,6 +1202,7 @@ void _MI_AO_InitLock(void)
         }
         bInitLock = 1;
     }
+    pthread_mutex_unlock(&stInitLock);
 }
 
 MI_S32 MI_AO_SetPubAttr(MI_AUDIO_DEV AoDevId, MI_AUDIO_Attr_t *pstAttr)

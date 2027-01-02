@@ -13,12 +13,13 @@ ran over the kernel stack (`MI_SYS_LOG_IMPL_ProcWrite`). The severity scale is t
   leaks on error paths (1: reproduced)
 - 4-6: rare error paths, debug output, cosmetic, dead code
 
-Totals: severity 1: 7, severity 2: 85, severity 3: 66, severity 4: 46, severity 5: 29, severity 6: 10. Fixed: 58, open: 185.
+Totals: severity 1: 7, severity 2: 85, severity 3: 68, severity 4: 48, severity 5: 29, severity 6: 10. Fixed: 62, open: 185.
 
 ## mi_common
 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
+| 3 | fixed | `include/mi_module.h` | When the device of a module cannot be registered, its interrupt (`mi_ipu`) or poll device (`mi_sys`) stays; effect: a call into a module that is gone | crash | error path |
 | 2 | fixed | `mi_common/device.c` | `MI_DEVICE_Open`, `MI_DEVICE_Release`, `core_module_suspend` and `core_module_resume` use the list cursor after `list_for_each_entry` without checking that a device was found; effect: a pointer made from the list head is dereferenced | crash | bad input or bad configuration |
 | 2 | fixed | `mi_common/device.c` | `MI_DEVICE_Ioctl` tests the `memdup_user` result for NULL instead of an error pointer; effect: a bad user address gives the handler an error pointer | crash | bad input or bad configuration |
 | 3 | fixed | `mi_common/device.c` | `MI_DEVICE_Ioctl` ignores the results of `copy_from_user`/`copy_to_user` and copies back even when the handler failed; effect: success with uninitialised or missing data | wrong data | bad input or bad configuration |
@@ -33,6 +34,8 @@ Totals: severity 1: 7, severity 2: 85, severity 3: 66, severity 4: 46, severity 
 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
+| 3 | fixed | `mi_sys/poll.c` | Giving back the poll handle twice for one file takes the reference of another file; effect: that file gets only errors | wrong data | odd call order |
+| 4 | fixed | `mi_sys/sys_ioctl.c` | `MI_SYS_IOCTL_MmaAlloc` puts the address of the buffer name into the argument that is copied back; effect: a program learns a kernel address | leak | normal use |
 | 2 | fixed | `mi_sys/mi_sys_log_impl.c` | `MI_SYS_LOG_IMPL_PrintLog` passes the finished message as the format string; effect: a memory heap name with `%s` or `%n` from a program makes the kernel read or write at stray addresses (seen on infinity6b0) | crash | bad input or bad configuration |
 | 4 | open | `mi_sys/linux.c` | `_MI_SYS_IMPL_CommonInfo_WriteProc` does not end the copied text with a zero; effect: the parser reads on behind it | wrong data | debug proc only |
 | 3 | fixed | `mi_sys/mi_sys_mma_heap_impl.c` | an allocation with several planes that fails halfway leaves the MMU entries of the earlier planes, and in one of the two branches also their memory; effect: less memory until the next start | leak | allocation failure |
@@ -124,6 +127,7 @@ Totals: severity 1: 7, severity 2: 85, severity 3: 66, severity 4: 46, severity 
 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
+| 4 | fixed | `mi_vpe/mi_vpe_impl.c` | `GetIspApiData` clears only the first word of its buffer; effect: a request that fails returns data of an earlier one, also of another program | leak | error path |
 | 2 | open | `mi_vpe/mi_vpe_impl.c` | `MI_VPE_IMPL_SetPortCrop` returns `MI_SUCCESS` with the write lock held for ports 3 and 4; effect: the next call on the channel hangs | hang | bad input or bad configuration |
 | 3 | open | `mi_vpe/mi_vpe_impl.c` | `MI_VPE_IMPL_GetChannelRegionLuma` does nothing and returns success; effect: the caller reads values nobody wrote | wrong data | normal use |
 | 2 | fixed | `mi_vpe/mi_vpe_impl.c` | `SetIspApiData` and `GetIspApiData` copy the caller's length into and out of an 80 KB buffer without a limit; effect: heap overflow or over-read | crash | bad input or bad configuration |

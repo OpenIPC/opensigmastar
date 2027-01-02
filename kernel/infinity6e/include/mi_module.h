@@ -96,6 +96,7 @@ static int __init EXTRA_MODULE_NAME__module_init(void)                          
         proc_remove(debug_func_file);                                                                                    \
         proc_remove(module_version_file);                                                                                \
         proc_remove(EXTRA_MODULE_NAME__midevice.dir);                                                                    \
+        MI_MODULE_EXIT_HOOK();                                                                                           \
     }                                                                                                                    \
     return err;                                                                                                          \
 }                                                                                                                        \

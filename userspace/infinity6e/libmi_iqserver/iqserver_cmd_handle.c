@@ -842,7 +842,11 @@ static int MI_IQSERVER_GetSensorRawData(MI_IQSERVER_Buff_t *pGetBuf)
     {
         return ret;
     }
-    MI_SNR_GetPlaneInfo(g_sensorPad, 0, &stSnrPlane0Info);
+    if (MI_SNR_GetPlaneInfo(g_sensorPad, 0, &stSnrPlane0Info) != MI_SUCCESS)
+    {
+        printf("\033[1;31m[iqsvr err]:%s: no sensor on pad %d\n\033[0m", __FUNCTION__, g_sensorPad);
+        return -1;
+    }
     MI_SNR_GetPlaneMode(g_sensorPad, &hdrMode);
     vifIdleDev = MI_IQSERVER_GetVifBySensorPadID(g_sensorPad);
     vifIdleChn = MI_IQSERVER_GetVifChannelByDeviceID(vifIdleDev);
@@ -1051,7 +1055,11 @@ static int MI_IQSERVER_GetSensorRawStream(MI_IQSERVER_Buff_t *pGetBuf)
         printf("\033[0m");
         return ret;
     }
-    MI_SNR_GetPlaneInfo(g_sensorPad, 0, &stSnrPlane0Info);
+    if (MI_SNR_GetPlaneInfo(g_sensorPad, 0, &stSnrPlane0Info) != MI_SUCCESS)
+    {
+        printf("\033[1;31m[iqsvr err]:%s: no sensor on pad %d\n\033[0m", __FUNCTION__, g_sensorPad);
+        return -1;
+    }
     MI_SNR_GetPlaneMode(g_sensorPad, &hdrMode);
     vifIdleDev = MI_IQSERVER_GetVifBySensorPadID(g_sensorPad);
     vifIdleChn = MI_IQSERVER_GetVifChannelByDeviceID(vifIdleDev);

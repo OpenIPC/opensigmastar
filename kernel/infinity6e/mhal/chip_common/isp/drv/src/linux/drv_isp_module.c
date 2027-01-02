@@ -204,7 +204,7 @@ static ssize_t isp_fread(struct file *fp, char *buf, size_t size, loff_t *ppos)
 
 static ssize_t isp_fwrite(struct file *fp, const char *buf, size_t size, loff_t *ppos)
 {
-    char cmd[32];
+    char cmd[32] = "";
     int param[4];
     char *k_buf;
 

@@ -196,13 +196,13 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
     char *pcVar5;
     ISP_DATAPRECISION IVar6;
     int iVar8;
-    int local_160;
-    int local_15c;
-    int local_158;
+    int local_160 = 0;
+    int local_15c = 0;
+    int local_158 = 0;
     int param[4];
     CameraRawFetchCfg_t _tCtrl;
     CameraRawStoreCfg_t tStoreCfg;
-    char cmd[32];
+    char cmd[32] = "";
     CameraOpenAttr_t tCtrl;
 
     memset(param,0,0x10);
