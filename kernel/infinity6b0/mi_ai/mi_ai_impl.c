@@ -1856,7 +1856,9 @@ MI_S32 _MI_AI_DeInitHwTimer(void)
 {
     if ((stHwTimerInfo.bTimerInit) && (0 != stHwTimerInfo.irq))
     {
+        AI_TIMER_REG(0x00) = AI_TIMER_REG(0x00) & ~(0x100 | 0x1);
         free_irq(stHwTimerInfo.irq, _gastAiDevInfo);
+        stHwTimerInfo.bTimerInit = FALSE;
     }
     return MI_SUCCESS;
 }

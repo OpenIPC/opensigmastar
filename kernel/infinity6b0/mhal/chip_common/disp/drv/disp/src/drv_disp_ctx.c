@@ -468,54 +468,25 @@ unsigned char _DrvDispCtxFreeDmaContain(DrvDispCtxConfig_t *pCtx)
 
 unsigned char DrvDispCtxInit(void)
 {
-    u8 uVar1;
-    DrvDispCtxContain_t *pDispContain;
-    DrvDispCtxContain_t *pDVar2;
+    int i;
 
-    uVar1 = 1;
-    if (gbDispCtxInit != 1)
+    if (gbDispCtxInit == 1)
+        return 1;
+    HalDispIfInit();
+    gbDispCtxInit = 1;
+    for (i = 0; i < 2; i++)
     {
-        HalDispIfInit();
-        pDispContain = gstDispCtxContainTbl;
-        do
+        if (!_DrvDispCtxInitDeviceContain(gstDispCtxContainTbl + i)
+            || !_DrvDispCtxInitVidLayerContain(gstDispCtxContainTbl + i)
+            || !_DrvDispCtxInitInputPortContain(gstDispCtxContainTbl + i))
         {
-            uVar1 = _DrvDispCtxInitDeviceContain(pDispContain);
-            if (uVar1 == 0)
-            {
-                uVar1 = 0;
-                _DrvDispCtxDeInitDeviceContain(pDispContain);
-                gbDispCtxInit = 1;
-                return uVar1;
-            }
-            uVar1 = _DrvDispCtxInitVidLayerContain(pDispContain);
-            if (uVar1 == 0)
-            {
-                _DrvDispCtxDeInitVidLayerContain(pDispContain);
-                uVar1 = 0;
-                _DrvDispCtxDeInitDeviceContain(pDispContain);
-                gbDispCtxInit = 1;
-                return uVar1;
-            }
-            uVar1 = _DrvDispCtxInitInputPortContain(pDispContain);
-            if (uVar1 == 0)
-            {
-                _DrvDispCtxDeInitInputPortContain(pDispContain);
-                _DrvDispCtxDeInitVidLayerContain(pDispContain);
-                uVar1 = 0;
-                _DrvDispCtxDeInitDeviceContain(pDispContain);
-                gbDispCtxInit = 1;
-                return uVar1;
-            }
-            (pDispContain->stMemAllcCfg).alloc = (pDispCtxMemAlloc)0x0;
-            pDVar2 = pDispContain + 1;
-            (pDispContain->stMemAllcCfg).free = (pDispCtxMemFree)0x0;
-            pDispContain = pDVar2;
-        } while (pDVar2 != gstDispCtxContainTbl + 2);
-        uVar1 = 1;
-        gbDispCtxInit = 1;
-        return uVar1;
+            DrvDispCtxDeInit();
+            return 0;
+        }
+        gstDispCtxContainTbl[i].stMemAllcCfg.alloc = NULL;
+        gstDispCtxContainTbl[i].stMemAllcCfg.free = NULL;
     }
-    return uVar1;
+    return 1;
 }
 
 unsigned char DrvDispCtxDeInit(void)
@@ -549,6 +520,11 @@ unsigned char DrvDispCtxAllocate(DrvDispCtxAllocConfig_t *pstAllocCfg, DrvDispCt
 {
     DrvDispCtxType_e DVar2;
 
+    if (gbDispCtxInit == 0)
+    {
+        *pCtx = NULL;
+        return 0;
+    }
     DVar2 = pstAllocCfg->enType;
     if (DVar2 == E_DISP_CTX_TYPE_DEVICE)
         return _DrvDispCtxAllocDevContain(pstAllocCfg,pCtx);

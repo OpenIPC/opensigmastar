@@ -16,12 +16,17 @@ Severity:
   leaks on error paths (1: seen when SigmaStar's code ran)
 - 4-6: rare settings and error paths, messages, limits, dead code
 
-Fixed: 81 (severity 1: 16, severity 2: 27, severity 3: 29, severity 4: 9). Kept: 89 (severity 2: 10, severity 3: 20, severity 4: 44, severity 5: 11, severity 6: 4).
+Fixed: 86 (severity 1: 16, severity 2: 29, severity 3: 30, severity 4: 11). Kept: 89 (severity 2: 10, severity 3: 20, severity 4: 44, severity 5: 11, severity 6: 4).
 
 ## Fixed
 
 | Sev | Library | Function | What happened |
 |---|---------|----------|---------------|
+| 2 | common | `MI_OS_ThreadStop` | used the record of a thread that had already ended, and been freed with it |
+| 4 | common | `MI_OS_ThreadCreate` | lost the record when the thread did not start |
+| 2 | rgn | `MI_RGN_GetCanvasInfo`, `MI_RGN_UpdateCanvas` | a handle above 1023 was used as an index without a check |
+| 3 | ive | `Resize` to a larger picture | the first pixels of each row and column were guessed from beyond the edge; on the last columns this could turn dark into white |
+| 4 | panel | `MI_PANEL_DeInitDev` | returned success when the module had refused |
 | 1 | ispalgo | `pAE_StrategyEX_GetCntPcntx10` | an 8-bit loop counter never reached its end with a bright threshold of 0, and the exposure thread hung |
 | 2 | ive | all operations | after one timeout of the image engine every later call returned "busy" |
 | 2 | ive | all operations | two threads could use one handle at the same time; sizes above 2048 were given to the engine, which counts in 11 bits. Ours has a lock and computes large pictures on the CPU |

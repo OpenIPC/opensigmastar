@@ -43,6 +43,13 @@ Evidence:
 | `poll.c` | `/dev/mi_poll` used any value as a kernel pointer, and `poll()` the freed handle of a channel that was closed. A handle lives until its last file is closed | QEMU |
 | `poll.c` | giving back the poll handle twice for one file took the reference of another file, which then got only errors | reading |
 | `MI_VPE_IMPL_GetIspApiData` | a request that failed returned data of an earlier one, also of another program | reading |
+| `mi_module.h`, `poll.c` | a module whose device could not be registered left its files in `/proc`, and `mi_sys` left `/dev/mi_poll` when it was unloaded: both pointed into a module that was gone | reading |
+| `_mi_sys_try_unmap_usr_map`, `mi_sys_userdev_mmap`, `MI_SYS_IMPL_Mmap` | the record of a mapping was used after its lock had been released; two threads that mapped one buffer at once were a `BUG`; a failed mapping was reported as success | reading |
+| `MI_IMPL_DIVP_DestroyChn` | a task that had not ended when its channel was destroyed stayed in the count of working tasks, and no channel got a picture any more | reading |
+| `MI_VENC_IMPL_InsertUserData` | data that could not be read was taken as zeros and reported as success | QEMU on infinity6e |
+| `_MI_VENC_MapMemToFile` | a debug dump whose file did not open left the address limit of the kernel set, and one that could not be written never ended | reading |
+| `_MI_AI_DeInitHwTimer` | the timer of `TriggerInterval` went on without anybody to handle its interrupt | reading |
+| `DrvAudOpenDma`, `DrvDispCtxInit`, `DrvPnlCtxInit`, `isp_fwrite` (`isp_isr`) | memory and interrupts of a failed start were lost, and the next call used the missing parts; the interrupt of the debug command was not given back | reading |
 | `mload_fwrite`, `sensorif_fwrite`, `vif_fwrite`, `isp_fwrite` | the text of a debug command had no end and no limit, and an empty one was used unset | reading |
 | `MI_SYS_ChnOutputPortGetBuf`, `GetBindbyDest`, `Va2Pa`, `Munmap`, `FlushInvCache`, `MMA_Alloc`, `MMA_Free`, `PrivateDevChnHeapAlloc` | `BUG` or oops for a missing port, a port that is not bound, an address that is not mapped, size 0, or a wrong module | QEMU, `FlushInvCache`, `MMA_Alloc` and `MMA_Free` by reading |
 | `MI_SYS_LOG_IMPL_PrintLog`, `_MI_SHADOW_OnDumpDevAttr` | a finished text was used as the format string: a memory heap name with `%s` or `%n` from a program made the kernel read or write at stray addresses | QEMU |
@@ -63,7 +70,7 @@ Evidence:
 
 Not in the tables: `MI_AI_DeInitDev` and the other explicit DeInit calls take a module down for all programs, not only for the caller.
 
-Totals: high 25, medium 127, low 57; 7 of 209 proven by a run.
+Totals: high 25, medium 124, low 57; 7 of 206 proven by a run.
 One entry can cover several functions with the same fault.
 
 ## High
@@ -102,8 +109,6 @@ One entry can cover several functions with the same fault.
 |---|---|---|---|
 | `mi_common/device.c` | `MI_DEVICE_Open` | keeps a pointer to the module's device and takes no reference on that module: unloading an MI module while its device is open leaves a stale pointer | read |
 | `mi_common/device.c` | `MI_DEVICE_Register` | the minor number stays taken when the device node cannot be created | read |
-| `include/mi_module.h` | common `module_init` | the proc files are created first and are not removed when `MI_DEVICE_Register` fails: they point into the module after it was freed | read |
-| `mi_sys/poll.c` | `mi_poll` device | unloading never calls `MI_COMMON_DestoryPollDev`, and the file operations name no owner: after `rmmod mi_sys` the device still points into freed module memory | read |
 | `mi_sys/drv_proc_ext_k.c` | `MI_SYS_IMPL_DumpChnCommonInfo` | the pass loop is bounded by the pass's input port number | read |
 | `mi_sys/linux.c` | `MI_COMMON_UnloadDebugFile` | "not found" releases `s_commonraw_proc_mutex_lock`, not `s_commoninfo_proc_mutex_lock` which it took: the next user of the latter blocks for ever | read |
 | `mi_sys/mi_sys_buf_mgr.c` | `_mi_calc_sys_frame_size` | 8-bit Bayer aligns the height with the horizontal alignment | read |
@@ -202,7 +207,6 @@ One entry can cover several functions with the same fault.
 | `mhal/.../init/hal/src/infinity6b0/module_camdriver.c` | `camdriver_init` | the results of the 14 drivers that it starts are ignored and 0 is returned: the module loads although a driver is missing, and the MI modules call into it | read |
 | `mhal/.../mload/drv/src/common/drv_mload.c` | `_DrvIsp_MLoadNewCfg` | locks through `ptMloadHandle` before its NULL check | read |
 | `mhal/.../mload/drv/src/linux/mload_module.c` | `mload_combie_call_show` | prints up to 60 entries of 15 numbers with `sprintf`, more than the 4096 bytes of the sysfs buffer when most entries are full | read |
-| `mhal/.../panel/drv/pnl/src/drv_pnl_ctx.c` | `DrvPnlCtxInit` | a failing second allocation releases NULL and leaks the first | read |
 | `mhal/.../panel/drv/pnl/src/linux/pnl_sysfs.c` | `_PnlClkStore` | `kstrtol` writes a long into a one-byte variable (rebuilt with a long) | read |
 | `mhal/.../sensorif/drv/src/common/drv_sensor_if.c` | `DrvSensorShowInfo` | prints an unset fps when `DrvSensorGetFPS` fails | read |
 | `mhal/.../sensorif/drv/src/common/drv_sensor_if.c` | `DrvRegisterSensorDriverEx`, `DrvRegisterPlaneDriverEx` | the error path frees static buffers (not reachable now) | read |

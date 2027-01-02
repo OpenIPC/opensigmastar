@@ -282,6 +282,7 @@ EXPORT_SYMBOL(MI_COMMON_PollRelease);
 EXPORT_SYMBOL(MI_COMMON_WakeUpClient);
 
 static const struct file_operations _stPoll = {
+    .owner = THIS_MODULE,
     .poll = MI_COMMON_Poll,
     .unlocked_ioctl = MI_COMMON_Ioctl,
     .open = MI_COMMON_Open,
@@ -300,6 +301,7 @@ int MI_COMMON_CreatePollDev(void)
     if (err < 0)
     {
         unregister_chrdev_region(devno, 1);
+        devno = 0;
         goto fail;
     }
     return 0;
@@ -311,6 +313,8 @@ fail:
 
 void MI_COMMON_DestoryPollDev(void)
 {
+    if (!devno)
+        return;
     cdev_del(&m_cdev);
     unregister_chrdev_region(devno, 1);
 }
