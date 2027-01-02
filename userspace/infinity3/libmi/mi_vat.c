@@ -8,12 +8,17 @@
 static CustomID_t g_CusID = { { 0xff, 0xff, 0xff, 0xff, 0xff } };
 static AT_TimeStamp_t at_tStamp;
 
+/* The coded frame starts at any address. Read through a plain U32 *, GCC merges
+ * two loads into an ldrd, which the kernel has to emulate when it is not
+ * aligned. */
+typedef U32 __attribute__((aligned(1), may_alias)) VAT_Word_t;
+
 void MI_VAT_CheckSum(VAT_CTX *ctx, U8 *pack_addr, int length)
 {
     U32 tempCode0 = 0;
     U32 tempCode1 = 0;
     U32 tempCode2 = 0;
-    U32 *ptr_32 = (U32 *)pack_addr;
+    const VAT_Word_t *ptr_32 = (const VAT_Word_t *)pack_addr;
     int i;
 
     memset(ctx->code, 0, sizeof(ctx->code));
