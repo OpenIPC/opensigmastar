@@ -2186,40 +2186,46 @@ MI_S32 _MI_SYS_IMPL_ReleaseOutputPort(MI_SYS_OutputPort_t *pstOutputPort)
     return MI_SUCCESS;
 }
 
+typedef struct MI_SYS_ThreadRequest_s
+{
+    struct work_struct stWork;
+    int (*pfnStartRoutine)(void *);
+    void *pArg;
+    const char *szName;
+    struct task_struct *pstTask;
+} MI_SYS_ThreadRequest_t;
+
+static void _MI_SYS_IMPL_CreateThreadWork(struct work_struct *pstWork)
+{
+    MI_SYS_ThreadRequest_t *pstRequest = container_of(pstWork, MI_SYS_ThreadRequest_t, stWork);
+
+    pstRequest->pstTask = kthread_run(pstRequest->pfnStartRoutine, pstRequest->pArg, "%s", pstRequest->szName);
+}
+
+/*
+ * kthread_run() fails when the calling program is being killed. A worker of the
+ * kernel gets no signals, so only a lack of memory is left as an error.
+ */
 static MI_S32 _MI_SYS_CreateThread(CamOsThread *pstTaskHandle, int (*pfnStartRoutine)(void *), void *pArg, char *szName)
 {
-    CamOsRet_e eRet;
-    CamOsThreadAttrb_t tAttr;
     MI_SYS_DevPass_t *pstDevPass = (MI_SYS_DevPass_t *)pArg;
     MI_SYS_ModDev_t *pstModDev = pstDevPass->pstModDev;
+    MI_SYS_ThreadRequest_t stRequest;
 
-    tAttr.szName = szName;
-    tAttr.nStackSize = 0;
-    tAttr.nPriority = pstModDev->u32ThreadPriority ? pstModDev->u32ThreadPriority : 50;
-
-    switch (pstModDev->eModuleId)
-    {
-        case E_MI_MODULE_ID_AI:
-        case E_MI_MODULE_ID_VIF:
-            tAttr.nStackSize = 2048;
-            break;
-        case E_MI_MODULE_ID_VENC:
-        case E_MI_MODULE_ID_VPE:
-            tAttr.nStackSize = 4096;
-            break;
-        case E_MI_MODULE_ID_DIVP:
-            tAttr.nStackSize = 3072;
-            break;
-        default:
-            break;
-    }
-
-    eRet = CamOsThreadCreate(pstTaskHandle, &tAttr, (void *(*)(void *))pfnStartRoutine, pArg);
-    if (eRet != CAM_OS_OK)
+    stRequest.pfnStartRoutine = pfnStartRoutine;
+    stRequest.pArg = pArg;
+    stRequest.szName = szName;
+    INIT_WORK_ONSTACK(&stRequest.stWork, _MI_SYS_IMPL_CreateThreadWork);
+    queue_work(system_unbound_wq, &stRequest.stWork);
+    flush_work(&stRequest.stWork);
+    destroy_work_on_stack(&stRequest.stWork);
+    if (IS_ERR(stRequest.pstTask))
     {
         DBG_ERR(2184, "Fail to create thread [%s] Thread.\n", szName);
         return MI_ERR_SYS_FAILED;
     }
+    *pstTaskHandle = (CamOsThread)stRequest.pstTask;
+    CamOsThreadChangePriority(*pstTaskHandle, pstModDev->u32ThreadPriority ? pstModDev->u32ThreadPriority : 50);
     return MI_SUCCESS;
 }
 
@@ -2253,7 +2259,8 @@ static MI_S32 _MI_SYS_CreateDevPassThread(MI_SYS_ModDev_t *pstModDev)
         pstDevPass->main_worker_thread_handle = NULL;
         if (pstDevPass->u32InputPortNum || pstDevPass->stPassOpsInfo.OnPollingAsyncOutputTaskConfig)
             s32Ret = _MI_SYS_CreateThread(&pstDevPass->main_worker_thread_handle, mi_sys_internal_main_worker_thread, pstDevPass, thread_name);
-        MI_SYS_BUG_ON(2227, s32Ret != MI_SUCCESS);
+        if (s32Ret != MI_SUCCESS)
+            break;
 
         memset(thread_name, 0, sizeof(thread_name));
         CamOsSnprintf(thread_name, sizeof(thread_name), "%s%d_P%d_ASYNC", module_prefix_name, pstModDev->u32DevId, s32PassId);
@@ -2262,7 +2269,8 @@ static MI_S32 _MI_SYS_CreateDevPassThread(MI_SYS_ModDev_t *pstModDev)
         if (pstDevPass->u32InputPortNum && pstDevPass->stPassOpsInfo.OnPollingAsyncOutputTaskConfig)
             s32Ret = _MI_SYS_CreateThread(&pstDevPass->async_output_thread_handle, mi_sys_internal_async_output_worker_thread, pstDevPass, thread_name);
         pstDevPass->bThreadExist = TRUE;
-        MI_SYS_BUG_ON(2239, s32Ret != MI_SUCCESS);
+        if (s32Ret != MI_SUCCESS)
+            break;
     }
     return s32Ret;
 }
@@ -5586,7 +5594,11 @@ MI_SYS_DRV_HANDLE MI_SYS_IMPL_RegisterDev(mi_sys_ModuleDevInfo_t *pstModuleInfo,
     CAM_OS_LIST_ADD_TAIL(&pstModDev->listModDev, &mi_sys_global_dev_list);
     CamOsTsemUp(&mi_sys_global_dev_list_semlock);
 
-    _MI_SYS_CreateDevPassThread(pstModDev);
+    if (_MI_SYS_CreateDevPassThread(pstModDev) != MI_SUCCESS)
+    {
+        MI_SYS_IMPL_UnRegisterDev(pstModDev);
+        return NULL;
+    }
 
     DBG_EXIT_OK(6205);
     return pstModDev;
@@ -5608,6 +5620,8 @@ MI_S32 MI_SYS_IMPL_UnRegisterDev(MI_SYS_DRV_HANDLE miSysDrvHandle)
     int find = 0;
     MI_SYS_ModDev_t *pstModDev = (MI_SYS_ModDev_t *)miSysDrvHandle;
 
+    if (!pstModDev)
+        return MI_ERR_SYS_ILLEGAL_PARAM;
     MI_SYS_BUG_ON(6232, pstModDev->u32MagicNumber != __MI_SYS_MAGIC_NUM__);
     DBG_KMSG(6234, "eModuleId:%d, u32DevPassNum:%d u32DevChnNum:%d, u32DevId:%d, u32InputPortNum:%d, u32OutputPortNum:%d\n",
              pstModDev->eModuleId, pstModDev->u32DevPassNum, pstModDev->u32DevChnNum, pstModDev->u32DevId,
@@ -5650,7 +5664,9 @@ MI_S32 MI_SYS_IMPL_UnRegisterDev(MI_SYS_DRV_HANDLE miSysDrvHandle)
 
 MI_S32 MI_SYS_IMPL_RegistCommand(MI_U8 *u8Cmd, MI_U8 u8MaxPara, MI_S32 (*fpExecCmd)(MI_SYS_DEBUG_HANDLE_t, MI_U32, MI_U8, MI_U8 **, void *), MI_SYS_DRV_HANDLE hHandle)
 {
-    MI_SYS_BUG_ON(6292, !hHandle);
+    /* the device could not be registered */
+    if (!hHandle)
+        return MI_ERR_SYS_ILLEGAL_PARAM;
     _MI_SYS_IMPL_CommonRegCmd(u8Cmd, u8MaxPara, fpExecCmd, hHandle);
     return MI_SUCCESS;
 }
