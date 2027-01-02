@@ -249,7 +249,7 @@ static long int isp_ioctl(struct file *fp, unsigned int cmd, long unsigned int a
         IspInOutAttr_t attr;
 
         if (copy_from_user(&attr, (void __user *)arg, sizeof(attr)))
-            BUG();
+            return -EFAULT;
         return 0;
     }
     case IOCTL_ISP_POWER_OFF:
@@ -260,7 +260,7 @@ static long int isp_ioctl(struct file *fp, unsigned int cmd, long unsigned int a
         IspRawCaptureCfg_t tCfg;
 
         if (copy_from_user(&tCfg, (void __user *)arg, sizeof(tCfg)))
-            BUG();
+            return -EFAULT;
         if (IspLogGetEn() & 0x8)
             CamOsPrintf("ISP output wdma: W=%u , H=%u, BufAddr=0x%X\n", tCfg.nW, tCfg.nH, tCfg.nBufMiuAddr);
         break;
@@ -270,7 +270,7 @@ static long int isp_ioctl(struct file *fp, unsigned int cmd, long unsigned int a
         IspRawFetchCfg_t tCfg;
 
         if (copy_from_user(&tCfg, (void __user *)arg, sizeof(tCfg)))
-            BUG();
+            return -EFAULT;
         return 0;
     }
     default:

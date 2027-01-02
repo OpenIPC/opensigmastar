@@ -9218,11 +9218,13 @@ static int _MI_SYS_IMPL_FreeMmaHeap_open(struct inode *inode, struct file *filp)
 
 static ssize_t _MI_SYS_IMPL_FreeMmaHeap_write(struct file *filp, const char *buf, size_t size, loff_t *off)
 {
-    int len = (size > 256 ? 256 : size) - 1;
+    int len = min_t(size_t, size, 256) - 1;
     char *pstr = PDE_DATA(file_inode(filp));
     MI_U32 u32FreeMmaPageNum = 0;
 
-    if (copy_from_user(pstr, buf, size))
+    if (len < 0)
+        return 0;
+    if (copy_from_user(pstr, buf, len))
     {
         return -EFAULT;
     }

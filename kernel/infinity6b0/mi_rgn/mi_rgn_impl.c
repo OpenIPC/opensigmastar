@@ -1172,7 +1172,8 @@ MI_S32 MI_RGN_IMPL_Init(MI_RGN_PaletteTable_t *pstPaletteTable)
     pstPaletteTableAlloc = CamOsMemAlloc(sizeof(MI_RGN_PaletteTable_t));
     mi_rgn_MemAllocCnt(pstPaletteTableAlloc, sizeof(MI_RGN_PaletteTable_t), TRUE);
     MI_SYS_BUG_ON(1118, !pstPaletteTableAlloc);
-    CamOsCopyFromUpperLayer(pstPaletteTableAlloc, pstUsrPaletteTable, sizeof(MI_RGN_PaletteTable_t));
+    if (CamOsCopyFromUpperLayer(pstPaletteTableAlloc, pstUsrPaletteTable, sizeof(MI_RGN_PaletteTable_t)))
+        DBG_ERR(1119, "palette can not be read\n");
     mi_rgn_DrvInit();
     mi_rgn_Init(pstPaletteTableAlloc);
     memset(&_gstCapablity, 0, sizeof(mi_rgn_DrvCapability_t));

@@ -1180,7 +1180,7 @@ static long int ispmid_ioctl(struct file *fp, unsigned int cmd, long unsigned in
             CameraCtrl_t tCtrl;
 
             if (copy_from_user(&tCtrl, (void __user *)arg, sizeof(tCtrl)))
-                BUG();
+                return -EFAULT;
 
             CameraOpen(tCtrl.eMode);
         }
@@ -1192,7 +1192,7 @@ static long int ispmid_ioctl(struct file *fp, unsigned int cmd, long unsigned in
 
             memset(&tCtrl, 0, sizeof(tCtrl));
             if (copy_from_user(&tIoctlCtrl, (void __user *)arg, sizeof(tIoctlCtrl)))
-                BUG();
+                return -EFAULT;
 
             tCtrl.nCropX = tIoctlCtrl.nCropX;
             tCtrl.nCropY = tIoctlCtrl.nCropY;
@@ -1227,7 +1227,7 @@ static long int ispmid_ioctl(struct file *fp, unsigned int cmd, long unsigned in
             CameraRawFetchCfg_t _tCtrl;
 
             if (copy_from_user(&tCtrl, (void __user *)arg, sizeof(tCtrl)))
-                BUG();
+                return -EFAULT;
 
             _tCtrl.ePixelFmt = tCtrl.ePixelFmt;
             _tCtrl.eBayerID = tCtrl.eBayerID;
@@ -1251,7 +1251,7 @@ static long int ispmid_ioctl(struct file *fp, unsigned int cmd, long unsigned in
             CameraRawStoreCfg_t _tCtrl;
 
             if (copy_from_user(&tCtrl, (void __user *)arg, sizeof(tCtrl)))
-                BUG();
+                return -EFAULT;
 
             _tCtrl.ePixelFmt = tCtrl.ePixelFmt;
             _tCtrl.eBayerID = tCtrl.eBayerID;
@@ -1277,7 +1277,7 @@ static long int ispmid_ioctl(struct file *fp, unsigned int cmd, long unsigned in
             CamIoctlCmdqCtrl_t tCtrl;
 
             if (copy_from_user(&tCtrl, (void __user *)arg, sizeof(tCtrl)))
-                BUG();
+                return -EFAULT;
 
             switch (tCtrl.nCtl)
             {
@@ -1334,7 +1334,7 @@ static long int ispmid_ioctl(struct file *fp, unsigned int cmd, long unsigned in
             static u64 u64MetaInfo = 0;
 
             if (copy_from_user(&tCtrl, (void __user *)arg, sizeof(tCtrl)))
-                BUG();
+                return -EFAULT;
 
             CameraContextSwitch(tCtrl.nCh, ++u64MetaInfo);
             ISPMID_DBG("IOCTL_ISPMID_CAMERA_CTX_SW, nCh=%d, MetaInfo = %lld\n", tCtrl.nCh, u64MetaInfo);
@@ -1348,13 +1348,14 @@ static long int ispmid_ioctl(struct file *fp, unsigned int cmd, long unsigned in
             u32 DestVirtAddr;
 
             if (copy_from_user(&tCtrl, (void __user *)arg, sizeof(tCtrl)))
-                BUG();
+                return -EFAULT;
 
             BufType = tCtrl.nBufType;
             DestPhysAddr = tCtrl.nDestPhysAddr;
             DestVirtAddr = tCtrl.nDestVirtAddr;
             ISPMID_DBG("IOCTL_ISPMID_GET_3A_STATISTIC, BufType=%d, PhyAddr = 0x%x, VirtAddr = 0x%x\n", BufType, DestPhysAddr, DestVirtAddr);
-            CameraCapture3AStatistic(BufType, DestVirtAddr);
+            if (CameraCapture3AStatistic(BufType, DestVirtAddr))
+                ret = -EFAULT;
         }
         break;
         default:

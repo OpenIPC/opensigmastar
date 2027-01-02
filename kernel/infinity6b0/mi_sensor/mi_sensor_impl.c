@@ -588,9 +588,18 @@ MI_S32 MI_SNR_IMPL_CustFunction(MI_SNR_PAD_ID_e ePADId, MI_U32 u32CmdId, MI_U32 
         DBG_ERR(580, "edir %d, parame err > max %d \n", eDir, E_MI_SNR_CUSTDATA_MAX);
     }
 
-    pDriverData = CamOsMemAlloc(u32DataSize);
-    MI_SYS_BUG_ON(585, !pDriverData);
-    ExecFunc(586, copy_from_user(pDriverData, pCustData, u32DataSize), 0);
+    pDriverData = CamOsMemCalloc(1, u32DataSize);
+    if (!pDriverData)
+    {
+        DBG_ERR(585, "no memory for %u bytes\n", u32DataSize);
+        return MI_ERR_SNR_NOMEM;
+    }
+    if (copy_from_user(pDriverData, pCustData, u32DataSize))
+    {
+        DBG_ERR(586, "can not read the data\n");
+        CamOsMemRelease(pDriverData);
+        return MI_ERR_SNR_INVALID_PARA;
+    }
 
     ExecFunc(588, MHal_SNR_CustFunction(eMhalSnrPadId, u32CmdId, pDriverData), 0);
 
