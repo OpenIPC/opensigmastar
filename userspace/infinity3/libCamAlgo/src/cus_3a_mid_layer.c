@@ -1958,17 +1958,24 @@ int ISP_AfLibRegInterface(ISP_AF_INTERFACE *af)
 	return 0;
 }
 
+static bool started;
+
 int cus_3a_algo_start(void)
 {
 	g_camera_status_init();
 	if (g_camera_status.isp)
 		g_camera_status.isp->pHal_RegCallback(g_camera_status.isp, ISP_CB_VS, ISP_CB_FUNC,
 						      FrameStartProc, &g_camera_status);
+	started = TRUE;
 	return 0;
 }
 
 int cus_3a_algo_stop(void)
 {
+	/* A failed open stops what never started: no list yet, and the ISP handle is that of the last open. */
+	if (!started)
+		return 0;
+	started = FALSE;
 	if (g_camera_status.isp)
 		g_camera_status.isp->pHal_UnRegCallback(g_camera_status.isp, ISP_CB_VS, FrameStartProc);
 	g_camera_status_uninit();
