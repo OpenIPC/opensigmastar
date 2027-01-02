@@ -100,6 +100,10 @@ static inline MI_LDC_IMPL_DevInfo_t *_MI_LDC_IMPL_GetLdcDevInfo(MI_U32 u32DevId,
     else if (UserData)
         return (MI_LDC_IMPL_DevInfo_t *)UserData;
 
+    /* mi_vpe asks before the module was used for the first time */
+    if (!pstModRes->listDevHead.pNext)
+        return NULL;
+
     CAM_OS_LIST_FOR_EACH_ENTRY_SAFE(p, n, &pstModRes->listDevHead, node)
     {
         if (p->u32DevId == u32DevId && p->u32MagicNumber == __MI_LDC_DEV_MAGIC__ && p->bCreated == TRUE)

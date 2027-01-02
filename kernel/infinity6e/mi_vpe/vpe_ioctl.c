@@ -436,6 +436,8 @@ static MI_S32 MI_VPE_IOCTL_LDCSetBatchViewConfig(MI_DEVICE_Context_t *env, void 
     MI_VPE_SetBatchViewConfig_t *pstSetBatchViewCfg = (MI_VPE_SetBatchViewConfig_t *)ptr;
     MI_VPE_LdcConfig_t *pstViewCfg;
 
+    if (pstSetBatchViewCfg->u32CfgNum > PAGE_SIZE)
+        return MI_ERR_VPE_ILLEGAL_PARAM;
     pstViewCfg = CamOsMemAlloc(pstSetBatchViewCfg->u32CfgNum * sizeof(MI_VPE_LdcConfig_t));
     if (!pstViewCfg)
     {
@@ -445,7 +447,11 @@ static MI_S32 MI_VPE_IOCTL_LDCSetBatchViewConfig(MI_DEVICE_Context_t *env, void 
 
     AUTO_LOCK(env, mutex);
     DBG_INFO(481, "<%s> Ch: %d.\n", __func__, pstSetBatchViewCfg->chnId);
-    CamOsCopyFromUpperLayer(pstViewCfg, pstSetBatchViewCfg->pstViewCfg, pstSetBatchViewCfg->u32CfgNum * sizeof(MI_VPE_LdcConfig_t));
+    if (CamOsCopyFromUpperLayer(pstViewCfg, pstSetBatchViewCfg->pstViewCfg, pstSetBatchViewCfg->u32CfgNum * sizeof(MI_VPE_LdcConfig_t)))
+    {
+        CamOsMemRelease(pstViewCfg);
+        return MI_ERR_VPE_ILLEGAL_PARAM;
+    }
     s32Ret = MI_VPE_IMPL_LDCSetBatchViewConfig(pstSetBatchViewCfg->chnId, pstViewCfg, pstSetBatchViewCfg->u32CfgNum);
     CamOsMemRelease(pstViewCfg);
 
@@ -459,6 +465,9 @@ MI_S32 MI_VPE_IOCTL_CallBackTask_Register(MI_DEVICE_Context_t *env, void *ptr)
     MI_VPE_InternalCallBackParam_t stInternalCBParam;
 
     memset(&stInternalCBParam, 0, sizeof(MI_VPE_InternalCallBackParam_t));
+    /* a function of the kernel, not for programs */
+    if (env && env->eFrom == E_MI_COMMON_CALL_FROM_IOCTL)
+        return MI_ERR_VPE_NOT_SUPPORT;
     AUTO_LOCK(env, mutex);
     memcpy(&stInternalCBParam.stCallBackParam, pstCallBackParam, sizeof(MI_VPE_CallBackParam_t));
     s32Ret = MI_VPE_IMPL_CallBackTask_Register(&stInternalCBParam);
@@ -473,6 +482,9 @@ MI_S32 MI_VPE_IOCTL_CallBackTask_Unregister(MI_DEVICE_Context_t *env, void *ptr)
     MI_VPE_InternalCallBackParam_t stInternalCBParam;
 
     memset(&stInternalCBParam, 0, sizeof(MI_VPE_InternalCallBackParam_t));
+    /* a function of the kernel, not for programs */
+    if (env && env->eFrom == E_MI_COMMON_CALL_FROM_IOCTL)
+        return MI_ERR_VPE_NOT_SUPPORT;
     AUTO_LOCK(env, mutex);
     memcpy(&stInternalCBParam.stCallBackParam, pstCallBackParam, sizeof(MI_VPE_CallBackParam_t));
     s32Ret = MI_VPE_IMPL_CallBackTask_Unregister(&stInternalCBParam);
