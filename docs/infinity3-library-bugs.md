@@ -534,7 +534,7 @@ pictures and any file, and create files. Start it only on a trusted network.
 | iqserver | `SetApi` (apply, ALSC and DPC with existing data), `IQSERVER_load_all_calibration_data` | **Fixed.** Network: a calibration file of any length goes to the library, which reads and writes a table of fixed size: a short uploaded file damages the heap |
 | iqserver | `SetCfg`, `GetCfg`, file and I2C requests | **Fixed.** Network: a request of 2 to 7 bytes is read beyond its end |
 | iqserver | length of a request | **Fixed.** Network: a client can ask for up to 2 GB of memory. Ours takes up to 1 MB |
-| iqserver | `IQSERVER_save_calibration_data`, calibration data base | **Fixed.** Network: the client names the file, and any file of the camera is overwritten. Ours writes only new or empty files, calibration files and data bases, and only data with a right checksum |
+| iqserver | `IQSERVER_save_calibration_data`, calibration data base | **Fixed.** Network: the client names the file, and any file of the camera is overwritten. Ours writes only new or empty files, calibration files and data bases, and only data with a right checksum. The file is checked and written through one descriptor, and a symbolic link is refused |
 | iqserver | connections | Network: one client at a time; a client that stays connected keeps others out |
 | iqserver | `IQSERVER_save_calibration_data` | **Fixed.** Network: the path of the request is used as a format string; loops for ever when the disk is full |
 | iqserver | `IQSERVER_set_calibration_db_path`, `IQSERVER_get_calibration_db_path` | **Fixed.** Network: crash without the shared memory; a path without an end is copied over what follows |

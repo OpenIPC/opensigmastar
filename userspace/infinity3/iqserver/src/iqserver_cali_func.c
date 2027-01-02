@@ -65,57 +65,68 @@ static int is_cali_data(char *data, S32 size)
 
 /*
  * A client names the files that are written. Only a new or an empty file, a data base (db) or a calibration file
- * may be written, so that no other file of the camera is lost.
+ * may be written, so that no other file of the camera is lost. The file is checked and written through the same
+ * descriptor: its name may point to another one meanwhile.
  */
-static int may_write(const char *path, int db)
+static FILE *open_for_write(const char *path, int db)
 {
 	struct stat st;
 	char *data;
 	FILE *fp;
-	int ok = 0;
+	int fd, ok = 0;
 
-	if (stat(path, &st) != 0)
-		return errno == ENOENT;
-	if (S_ISREG(st.st_mode) && st.st_size == 0)
-		return 1;
-	if (!S_ISREG(st.st_mode) || (db ? st.st_size != sizeof(CaliDBInfo) : st.st_size > CALI_FILE_MAX))
-		goto exit;
-	data = malloc(st.st_size);
-	if (data == NULL)
-		return 0;
-	fp = fopen(path, "rb");
-	if (fp != NULL) {
-		if (fread(data, st.st_size, 1, fp) == 1)
-			ok = db ? is_db((CaliDBInfo *)data) : is_cali_data(data, st.st_size);
-		fclose(fp);
+	fd = open(path, O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+	if (fd < 0 && errno == ENOENT)
+		fd = open(path, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0666);
+	if (fd < 0)
+		return NULL;
+	if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode)) {
+		if (st.st_size == 0) {
+			ok = 1;
+		} else if (db ? st.st_size == sizeof(CaliDBInfo) : st.st_size <= CALI_FILE_MAX) {
+			data = malloc(st.st_size);
+			if (data != NULL && pread(fd, data, st.st_size, 0) == st.st_size)
+				ok = db ? is_db((CaliDBInfo *)data) : is_cali_data(data, st.st_size);
+			free(data);
+		}
 	}
-	free(data);
-exit:
 	if (!ok)
 		printf("[%s] is not a calibration file, it is not overwritten\n", path);
-	return ok;
+	if (!ok || ftruncate(fd, 0) != 0 || (fp = fdopen(fd, "wb")) == NULL) {
+		close(fd);
+		return NULL;
+	}
+	return fp;
+}
+
+/* Writes all and closes the file; after an error it is left empty, which may be written again. */
+static int write_and_close(FILE *fp, const void *data, size_t size)
+{
+	int ret = 0;
+
+	if (fwrite(data, 1, size, fp) != size || fflush(fp) != 0) {
+		if (ftruncate(fileno(fp), 0) != 0)
+			printf("calibration file: cannot be emptied\n");
+		ret = -1;
+	}
+	fclose(fp);
+	return ret;
 }
 
 int IQSERVER_set_calibration_db_path(char *path)
 {
 	int ret = 0;
-	size_t written;
 	FILE *fp;
 	cali_shm_t *cali_shm;
 	CaliDBInfo calidb;
 
 	memset(&calidb, 0, sizeof(CaliDBInfo));
-	if (!may_write(path, 1))
-		return -1;
-	if ((fp = fopen(path, "wb")) == NULL) {
+	if ((fp = open_for_write(path, 1)) == NULL) {
 		printf("\n\n[%s(%d)]  Open File Failed!!!\n\n", __FUNCTION__, 42);
 		return -1;
 	}
-	written = fwrite(&calidb, sizeof(CaliDBInfo), 1, fp);
-	if (fclose(fp) != 0 || written != 1) {
-		unlink(path);
+	if (write_and_close(fp, &calidb, sizeof(CaliDBInfo)) != 0)
 		return -1;
-	}
 	cali_shm = cali_shm_read();
 	if (cali_shm != NULL) {
 		snprintf(cali_shm->db_path, CALI_PATH_LEN, "%s", path);
@@ -160,12 +171,11 @@ int IQSERVER_init_calibration_db(char *db_path, CaliDBInfo *calidb)
 	strcpy(calidb->alsc_path, "/data/cfg/alsc_cali.data");
 	strcpy(calidb->fpn_path, "/data/cfg/fpn_cali.data");
 
-	if ((fp = fopen(db_path, "wb")) == NULL) {
+	if ((fp = open_for_write(db_path, 1)) == NULL) {
 		printf("\n\n  [%d]  Open File Failed!!!\n\n", 87);
 		return -1;
 	}
-	fwrite(calidb, sizeof(CaliDBInfo), 1, fp);
-	fclose(fp);
+	ret = write_and_close(fp, calidb, sizeof(CaliDBInfo));
 	return ret;
 }
 
@@ -259,12 +269,11 @@ int IQSERVER_write_calibration_db(CaliDataPath cali_data)
 	else if (cali_data.item == CALI_ITEN_FPN)
 		strcpy(calidb.fpn_path, cali_data.filepath);
 
-	if ((fp = fopen(cali_db_path, "wb")) == NULL) {
+	if ((fp = open_for_write(cali_db_path, 1)) == NULL) {
 		printf("\n\n  [%d]  Open File Failed!!!\n\n", 196);
 		return -1;
 	}
-	fwrite(&calidb, sizeof(CaliDBInfo), 1, fp);
-	fclose(fp);
+	ret = write_and_close(fp, &calidb, sizeof(CaliDBInfo));
 	return ret;
 }
 
@@ -273,8 +282,6 @@ int IQSERVER_save_calibration_data(char *pData, S32 data_size, CaliDataPath cali
 	int ret = 0;
 	FILE *fd;
 	char filename[CALI_PATH_LEN];
-	unsigned long write_filelen;
-	unsigned long write_len;
 
 	snprintf(filename, sizeof(filename), "%s", cali_data.filepath);
 	printf("cali_data.filepath=%s\n", cali_data.filepath);
@@ -282,27 +289,13 @@ int IQSERVER_save_calibration_data(char *pData, S32 data_size, CaliDataPath cali
 		printf("calibration data: checksum failed\n");
 		return -1;
 	}
-	if (!may_write(filename, 0))
-		return -1;
-	fd = fopen(filename, "w");
+	fd = open_for_write(filename, 0);
 	if (fd == NULL) {
 		printf("open file[%s] failed\n", filename);
 		return -1;
 	}
-	write_filelen = data_size;
-	while (write_filelen > 0) {
-		write_len = fwrite(pData, 1, write_filelen, fd);
-		if (write_len == 0) {
-			printf("write file[%s] failed\n", filename);
-			fclose(fd);
-			unlink(filename);
-			return -1;
-		}
-		write_filelen -= write_len;
-	}
-	if (fclose(fd) != 0) {
+	if (write_and_close(fd, pData, data_size) != 0) {
 		printf("write file[%s] failed\n", filename);
-		unlink(filename);
 		return -1;
 	}
 	ret = IQSERVER_write_calibration_db(cali_data);
