@@ -3,6 +3,7 @@
 #include "../../../common/mhal_earlyinit_para.h"
 #include "../../../common/hal_isp_cmdq_if.h"
 #include "cam_os_wrapper.h"
+#include <linux/uaccess.h>
 #include "../../inc/isplog.h"
 #include "../../pub/libcamera.h"
 #include "../../pub/libcamera_cus3a.h"
@@ -5906,6 +5907,7 @@ void CameraIspAlgo_UnloadIQFile(u32 nSensorId, void **hnd)
     cfg_ReleaseDBGInfo((ISP_DBGBUF_HANDLE **)hnd);
 }
 
+/* u32VirAddr is an address of the program */
 int CameraCapture3AStatistic(u32 u32BufType, u32 u32VirAddr)
 {
     int ret = 0;
@@ -5923,15 +5925,15 @@ int CameraCapture3AStatistic(u32 u32BufType, u32 u32VirAddr)
     {
         pAvgs = pChData->tRefStatisticsBuf.pAE0;
         nCopySize = 0x1000;
-        if (pAvgs && u32VirAddr)
-            memcpy((void *)u32VirAddr, pAvgs, nCopySize);
+        if (pAvgs && u32VirAddr && copy_to_user((void __user *)u32VirAddr, pAvgs, nCopySize))
+            ret = -EFAULT;
     }
     else if (u32BufType == 1)
     {
         pAvgs = pChData->tRefStatisticsBuf.pAWB;
         nCopySize = 0x8700;
-        if (pAvgs && u32VirAddr)
-            memcpy((void *)u32VirAddr, pAvgs, nCopySize);
+        if (pAvgs && u32VirAddr && copy_to_user((void __user *)u32VirAddr, pAvgs, nCopySize))
+            ret = -EFAULT;
     }
     else
     {
