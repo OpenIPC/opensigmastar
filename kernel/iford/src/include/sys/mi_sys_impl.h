@@ -422,6 +422,8 @@ struct MI_SYS_ModDev_s
     MI_SYS_DevRamInfo_t stDevRamInfo;
     struct mi_sys_Allocator_s *pstHWRingBufCusBufAllocator;
     MI_SYS_DebugModuleOpsDelay_t stModuleOpsDelay;
+    CamOsAtomic_t s32HoldCnt;
+    MI_BOOL bUnRegister;
     struct MI_SYS_DevChn_s astDevChn[0];
 };
 

@@ -1851,7 +1851,8 @@ MI_S32 _MI_SYS_IMPL_InitChannel(MI_SYS_DevChn_t *pstDevChn, MI_SYS_ModDev_t *pst
     return MI_SUCCESS;
 }
 
-MI_SYS_InputPort_t *_MI_SYS_IMPL_GetInputPortInfo(MI_SYS_ChnPort_t *pstChnPort)
+/* bHold: the device stays registered until _MI_SYS_IMPL_PutInputPort */
+static MI_SYS_InputPort_t *_MI_SYS_IMPL_FindInputPort(MI_SYS_ChnPort_t *pstChnPort, MI_BOOL bHold)
 {
     MI_SYS_ModDev_t *pstModDev;
     struct CamOsListHead_t *pos;
@@ -1888,7 +1889,11 @@ MI_SYS_InputPort_t *_MI_SYS_IMPL_GetInputPortInfo(MI_SYS_ChnPort_t *pstChnPort)
             }
             pstInputPort = &pstModDev->astDevChn[pstChnPort->u32ChnId].astChnPass[u8PassId].pstInputPorts[u8PortId];
             if (pstInputPort)
+            {
+                if (bHold)
+                    CamOsAtomicIncReturn(&pstModDev->s32HoldCnt);
                 goto exit;
+            }
             break;
         }
     }
@@ -1898,6 +1903,32 @@ MI_SYS_InputPort_t *_MI_SYS_IMPL_GetInputPortInfo(MI_SYS_ChnPort_t *pstChnPort)
 exit:
     CamOsRwsemUpRead(&g_stMiSysModRefDbgParam.g_miSysGlobalDevListRwSemlock);
     return pstInputPort;
+}
+
+MI_SYS_InputPort_t *_MI_SYS_IMPL_GetInputPortInfo(MI_SYS_ChnPort_t *pstChnPort)
+{
+    return _MI_SYS_IMPL_FindInputPort(pstChnPort, FALSE);
+}
+
+static void _MI_SYS_IMPL_PutInputPort(MI_SYS_InputPort_t *pstInputPort)
+{
+    CamOsAtomicDecReturn(&pstInputPort->pstDevPass->pstModDev->s32HoldCnt);
+}
+
+/* the device is no longer in the list: send the waiting programs away and wait for the last one */
+static void _MI_SYS_IMPL_WaitInputPortUsers(MI_SYS_ModDev_t *pstModDev)
+{
+    MI_U32 i, j, k;
+
+    pstModDev->bUnRegister = TRUE;
+    while (CamOsAtomicRead(&pstModDev->s32HoldCnt))
+    {
+        for (i = 0; i < pstModDev->u16DevChnNum; i++)
+            for (j = 0; j < pstModDev->u8DevPassNum; j++)
+                for (k = 0; k < pstModDev->pstDevPasses[j].u8InputPortNum; k++)
+                    CamOsConditionWakeUpAll(&pstModDev->astDevChn[i].astChnPass[j].pstInputPorts[k].inputBufCntWaitqueue);
+        CamOsMsSleep(1);
+    }
 }
 
 MI_SYS_OutputPort_t *MI_SYS_Mma_GetOutputPortInfo(MI_SYS_ChnPort_t *pstChnPort, MI_BOOL bNeedDefaultPrint)
@@ -2196,8 +2227,11 @@ MI_SYS_Buf_Ref_t *_MI_SYS_IMPL_UserGetInputPortBuf(MI_SYS_InputPort_t *pstInputP
     if (s32TimeOutMs < 0)
         s32TimeOutMs = 20;
     CamOsConditionTimedWait(&pstInputPort->inputBufCntWaitqueue,
-                            CamOsAtomicRead(&pstInputPort->usrLockedInjectBufCnt) + CamOsAtomicRead(&pstInputPort->usrInputPortBufQueueInjectBufCnt) < 4,
+                            pstInputPort->pstDevPass->pstModDev->bUnRegister
+                                || CamOsAtomicRead(&pstInputPort->usrLockedInjectBufCnt) + CamOsAtomicRead(&pstInputPort->usrInputPortBufQueueInjectBufCnt) < 4,
                             s32TimeOutMs);
+    if (pstInputPort->pstDevPass->pstModDev->bUnRegister || !_MI_SYS_IMPL_IsInputPortEnabled(pstInputPort))
+        return NULL;
     if (CamOsAtomicRead(&pstInputPort->usrLockedInjectBufCnt) + CamOsAtomicRead(&pstInputPort->usrInputPortBufQueueInjectBufCnt) >= 4)
         return NULL;
 
@@ -3493,7 +3527,7 @@ MI_S32 MI_SYS_IMPL_ChnInputPortGetBuf(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufCo
     MI_S32 ret;
 
     DBG_ENTER(4768, "");
-    pstInputPort = _MI_SYS_IMPL_GetInputPortInfo(pstChnPort);
+    pstInputPort = _MI_SYS_IMPL_FindInputPort(pstChnPort, TRUE);
     if (!pstInputPort)
     {
         DBG_ERR(4772, "not found [eModId %d,u8DevId %u, chnID=%u, inputPortId=%u]. check your param!!!\n", pstChnPort->eModId, pstChnPort->u32DevId,
@@ -3505,14 +3539,16 @@ MI_S32 MI_SYS_IMPL_ChnInputPortGetBuf(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufCo
     if (!pstBufRef)
     {
         *BufHandle = MI_SYS_INVALID_BUF_HANDLE;
-        return MI_ERR_SYS_NOBUF;
+        ret = MI_ERR_SYS_NOBUF;
+        goto exit;
     }
     pstHandleData = CamOsMemCacheAlloc(&g_stMiSysModRefDbgParam.g_miSysBufhandledataCachep);
     if (!pstHandleData)
     {
         MI_SYS_Buf_ReleaseBufref(pstBufRef);
         DBG_EXIT_ERR(4792, "\n");
-        return MI_ERR_SYS_NOBUF;
+        ret = MI_ERR_SYS_NOBUF;
+        goto exit;
     }
     CamOsMemset(pstHandleData, 0, sizeof(MI_SYS_BufHandleIdrData_t));
     pstHandleData->eBufType = E_MI_SYS_IDR_BUF_TYPE_INPUT_PORT;
@@ -3528,7 +3564,7 @@ MI_S32 MI_SYS_IMPL_ChnInputPortGetBuf(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufCo
             MI_SYS_Buf_ReleaseBufref(pstBufRef);
             *BufHandle = MI_SYS_INVALID_BUF_HANDLE;
             DBG_EXIT_ERR(4810, "ret = %d\n", ret);
-            return ret;
+            goto exit;
         }
     }
     *pstBufInfo = pstBufRef->bufinfo;
@@ -3543,7 +3579,8 @@ MI_S32 MI_SYS_IMPL_ChnInputPortGetBuf(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufCo
         MI_SYS_Buf_ReleaseBufref(pstHandleData->pstBufRef);
         CamOsMemCacheFree(&g_stMiSysModRefDbgParam.g_miSysBufhandledataCachep, pstHandleData);
         DBG_EXIT_ERR(4833, "\n");
-        return MI_ERR_SYS_ILLEGAL_PARAM;
+        ret = MI_ERR_SYS_ILLEGAL_PARAM;
+        goto exit;
     }
     pstHandleData->BufHandle = *BufHandle;
     pstHandleData->s32Pid = MI_SYS_GetPid();
@@ -3551,7 +3588,11 @@ MI_S32 MI_SYS_IMPL_ChnInputPortGetBuf(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufCo
     CAM_OS_LIST_ADD(&pstHandleData->list, &g_miSysUserGetbufInfoList);
     CamOsMutexUnlock(&g_miSysUserGetbufInfoListMute);
     pstHandleData->u8ExtraFlags = u8ExtraFlags;
-    return MI_SUCCESS;
+    ret = MI_SUCCESS;
+
+exit:
+    _MI_SYS_IMPL_PutInputPort(pstInputPort);
+    return ret;
 }
 
 MI_S32 MI_SYS_IMPL_ChnInputPortPutBuf(MI_SYS_BUF_HANDLE BufHandle, MI_SYS_BufInfo_t *pstBufInfo, MI_BOOL bDropBuf)
@@ -4008,6 +4049,7 @@ MI_S32 MI_SYS_IMPL_UnRegisterDev(MI_SYS_DRV_HANDLE miSysDrvHandle)
     CamOsRwsemDownWrite(&g_stMiSysModRefDbgParam.g_miSysGlobalDevListRwSemlock);
     CAM_OS_LIST_DEL(&pstModDev->listModDev);
     CamOsRwsemUpWrite(&g_stMiSysModRefDbgParam.g_miSysGlobalDevListRwSemlock);
+    _MI_SYS_IMPL_WaitInputPortUsers(pstModDev);
     MI_SYS_IMPL_FreeUsrProcessBufByModule(pstModDev);
     MI_SYS_Pass_ExchangeBufInfo(E_MI_SYS_EXCHANGE_BUFINFO_FOR_HANDLE, (MI_VIRT)pstModDev, 0);
     for (i = 0; i < pstModDev->u8DevPassNum; i++)
