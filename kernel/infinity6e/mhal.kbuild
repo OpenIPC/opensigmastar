@@ -1,0 +1,15 @@
+# infinity6e (SSC30KD, SSC30KQ, SSC338Q, SSC339G): mhal.ko from source (SigmaStar's Pudding ILS00V040 set)
+
+I6E_MHAL := infinity6e/mhal
+I6E_MHAL_SRC := $(patsubst $(src)/%.c,%.o,$(shell find $(src)/$(I6E_MHAL) -name '*.c' 2>/dev/null | LC_ALL=C sort))
+I6E_MHAL_MODSRC := $(I6E_MHAL)/chip_common/module.o
+I6E_MHAL_CFLAGS := -I$(src)/$(I6E_MHAL)/sensordriver -I$(src)/$(I6E_MHAL) -I$(src)/$(I6E_MHAL)/include \
+	-I$(srctree)/drivers/sstar/include -I$(srctree)/drivers/sstar/include/infinity6e \
+	-I$(srctree)/drivers/sstar/cam_os_wrapper/pub -idirafter $(srctree)/include/asm-generic \
+	-fno-tree-loop-distribute-patterns -Wno-strict-prototypes -Wno-declaration-after-statement \
+	-Wno-parentheses -Wno-int-conversion -Wno-discarded-qualifiers -Wno-unused-variable
+$(foreach o,$(I6E_MHAL_SRC),$(eval CFLAGS_$(notdir $(o)) += $(I6E_MHAL_CFLAGS)))
+$(foreach o,$(filter-out $(I6E_MHAL_MODSRC),$(I6E_MHAL_SRC)),$(eval CFLAGS_$(notdir $(o)) += -include $(src)/$(I6E_MHAL)/builtin.h))
+CFLAGS_venc_drv_neon.o += -mfloat-abi=softfp -mfpu=neon -ffreestanding
+obj-m += mhal.o
+mhal-y := $(I6E_MHAL_SRC)

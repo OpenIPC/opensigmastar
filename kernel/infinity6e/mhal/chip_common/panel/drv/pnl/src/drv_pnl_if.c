@@ -1,0 +1,1248 @@
+#include <linux/string.h>
+#include "../../mipnl/pub/mhal_pnl_datatype.h"
+#include "../../../hal/pub/hal_pnl_st.h"
+#include "../inc/drv_pnl_ctx.h"
+#include "../inc/drv_pnl_os.h"
+#include "cam_os_wrapper.h"
+#include "../../../hal/pub/hal_pnl_if.h"
+#include "../../../hal/pub/pnl_debug.h"
+#include "../pub/drv_pnl_if.h"
+#define _DRV_PNL_IF_C_
+
+#define HAL_PNL_CLK_NUM                     1
+#define CLK_MHZ(x)                          (x * 1000000)
+#define HAL_PNL_CLK_MIPI_TX_DSI_RATE        CLK_MHZ(0)
+#define HAL_PNL_CLK_GET_ON_SETTING(x)       (x == 0 ? 1 : 1)
+#define HAL_PNL_CLK_GET_OFF_SETTING(x)      (x == 0 ? 0 : 0)
+#define HAL_PNL_CLK_GET_RATE_ON_SETTING(x)  (x == 0 ? HAL_PNL_CLK_MIPI_TX_DSI_RATE : 0)
+#define HAL_PNL_CLK_GET_RATE_OFF_SETTING(x) (x == 0 ? HAL_PNL_CLK_MIPI_TX_DSI_RATE : 0)
+
+#ifndef FALSE
+#define FALSE 0
+#endif
+
+void _DrvPnlIfTransMipiDsiConfigToHal(MhalPnlMipiDsiConfig_t *pstMhalCfg, HalPnlMipiDsiConfig_t *pstHalCfg);
+void _DrvPnlIfTransMipiDsiConfigToMHal(MhalPnlMipiDsiConfig_t *pstMhalCfg, HalPnlMipiDsiConfig_t *pstHalCfg);
+void _DrvPnlIfTransParamToHal(MhalPnlParamConfig_t *pstMhalCfg, HalPnlParamConfig_t *pstHalCfg);
+void _DrvPnlIfTransParamToMhal(MhalPnlParamConfig_t *pstMhalCfg, HalPnlParamConfig_t *pstHalCfg);
+void _DrvPnlIfTransSscConfigToHal(MhalPnlSscConfig_t *pstMhalCfg, HalPnlSscConfig_t *pstHalCfg);
+void _DrvPnlIfTransSscConfigToMhal(MhalPnlSscConfig_t *pstMhalCfg, HalPnlSscConfig_t *pstHalCfg);
+void _DrvPnlIfTransTimingConfigToHal(MhalPnlTimingConfig_t *pstMhalCfg, HalPnlTimingConfig_t *pstHalCfg);
+void _DrvPnlIfTransTimingConfigToMhal(MhalPnlTimingConfig_t *pstMhalCfg, HalPnlTimingConfig_t *pstHalCfg);
+void _DrvPnlIfTransPowerConfigToHal(MhalPnlPowerConfig_t *pstMhalCfg, HalPnlPowerConfig_t *pstHalCfg);
+void _DrvPnlIfTransPowerConfigToMhal(MhalPnlPowerConfig_t *pstMhalCfg, HalPnlPowerConfig_t *pstHalCfg);
+void _DrvPnlIfTransBackLightOnOffConfigToHal(MhalPnlBackLightOnOffConfig_t *pstMhalCfg, HalPnlBackLightOnOffConfig_t *pstHalCfg);
+void _DrvPnlIfTransBackLightOnOffConfigToMhal(MhalPnlBackLightOnOffConfig_t *pstMhalCfg, HalPnlBackLightOnOffConfig_t *pstHalCfg);
+void _DrvPnlIfTransBackLightLevelConfigToHal(MhalPnlBackLightLevelConfig_t *pstMhalCfg, HalPnlBackLightLevelConfig_t *pstHalCfg);
+void _DrvPnlIfTransBackLightLevelConfigToMhal(MhalPnlBackLightLevelConfig_t *pstMhalCfg, HalPnlBackLightLevelConfig_t *pstHalCfg);
+void _DrvPnlIfTransDrvCurrentConfigToHal(MhalPnlDrvCurrentConfig_t *pstMhalCfg, HalPnlCurrentConfig_t *pstHalCfg);
+void _DrvPnlIfTransDrvCurrentConfigToMhal(MhalPnlDrvCurrentConfig_t *pstMhalCfg, HalPnlCurrentConfig_t *pstHalCfg);
+void _DrvPnlIfTransTestPatConfigToHal(MhalPnlTestPatternConfig_t *pstMhalCfg, HalPnlTestPatternConfig_t *pstHalCfg);
+unsigned char _DrvPnlIfExecuteQuery(void *pCtx, HalPnlQueryConfig_t *pstQueryCfg);
+unsigned char DrvPnlIfSetClkConfig(void *pCtx, unsigned char *pbEn, long unsigned int *pu32ClkRate, long unsigned int u32ClkNum);
+unsigned char DrvPnlIfGetClkConfig(void *pCtx, unsigned char *pbEn, long unsigned int *pu32ClkRate, long unsigned int u32ClkNum);
+unsigned char DrvPnlIfGetInstance(void **pCtx, MhalPnlLinkType_e enLinkType, short unsigned int u16Id);
+unsigned char DrvPnlIfCreateInstance(void **pCtx, MhalPnlLinkType_e enLinkType, short unsigned int u16Id);
+unsigned char DrvPnlIfDestroyInstance(void *pCtx);
+unsigned char DrvPnlIfSetParamConfig(void *pCtx, MhalPnlParamConfig_t *pParamCfg);
+unsigned char DrvPnlIfGetParamConfig(void *pCtx, MhalPnlParamConfig_t *pParamCfg);
+unsigned char DrvPnlIfSetMipiDsiConfig(void *pCtx, MhalPnlMipiDsiConfig_t *stpMipiDsiCfg);
+unsigned char DrvPnlIfGetMipiDsiConfig(void *pCtx, MhalPnlMipiDsiConfig_t *pstMipiDsiCfg);
+unsigned char DrvPnlIfSetSscConfig(void *pCtx, MhalPnlSscConfig_t *pstSscCfg);
+unsigned char DrvPnlIfSetTimingConfig(void *pCtx, MhalPnlTimingConfig_t *pstTimingCfg);
+unsigned char DrvPnlIfGetTimingConfig(void *pCtx, MhalPnlTimingConfig_t *pstTimingCfg);
+unsigned char DrvPnlIfSetPowerConfig(void *pCtx, MhalPnlPowerConfig_t *pstPowerCfg);
+unsigned char DrvPnlIfGetPowerConfig(void *pCtx, MhalPnlPowerConfig_t *pstPowerCfg);
+unsigned char DrvPnlIfSetBackLightOnOffConfig(void *pCtx, MhalPnlBackLightOnOffConfig_t *pstBackLightOnOffCfg);
+unsigned char DrvPnlIfGetBackLightOnOffConfig(void *pCtx, MhalPnlBackLightOnOffConfig_t *pstBackLightOnOffCfg);
+unsigned char DrvPnlIfSetBackLightLevelConfig(void *pCtx, MhalPnlBackLightLevelConfig_t *pstBackLightLevelCfg);
+unsigned char DrvPnlIfGetBackLightLevelConfig(void *pCtx, MhalPnlBackLightLevelConfig_t *pstBackLightLevelCfg);
+unsigned char DrvPnlIfSetDrvCurrentConfig(void *pCtx, MhalPnlDrvCurrentConfig_t *pstCurpDrvCurrentCfgrentCfg);
+unsigned char DrvPnlIfSetTestPatternConfig(void *pCtx, MhalPnlTestPatternConfig_t *pstTestPatternCfg);
+unsigned char DrvPnlIfSetDbgLevel(void *pDbgLevel);
+void _DrvPnlIfTransUnifiedParamToHal(MhalPnlUnifiedParamConfig_t *pstMhalCfg, HalPnlUnifiedParamConfig_t *pstHalCfg);
+void _DrvPnlIfTransUnifiedParamToMhal(MhalPnlUnifiedParamConfig_t *pstMhalCfg, HalPnlUnifiedParamConfig_t *pstHalCfg);
+unsigned char DrvPnlIfSetUnifiedParamConfig(void *pCtx, MhalPnlUnifiedParamConfig_t *pUdParamCfg);
+unsigned char DrvPnlIfGetUnifiedParamConfig(void *pCtx, MhalPnlUnifiedParamConfig_t *pUdParamCfg);
+
+u32 _gu32PnlDbgLevel;
+
+void _DrvPnlIfTransMipiDsiConfigToHal(MhalPnlMipiDsiConfig_t *pstMhalCfg, HalPnlMipiDsiConfig_t *pstHalCfg)
+{
+    pstHalCfg->u8HsTrail   = pstMhalCfg->u8HsTrail;
+    pstHalCfg->u8HsPrpr    = pstMhalCfg->u8HsPrpr;
+    pstHalCfg->u8HsZero    = pstMhalCfg->u8HsZero;
+    pstHalCfg->u8ClkHsPrpr = pstMhalCfg->u8ClkHsPrpr;
+    pstHalCfg->u8ClkHsExit = pstMhalCfg->u8ClkHsExit;
+    pstHalCfg->u8ClkTrail  = pstMhalCfg->u8ClkTrail;
+    pstHalCfg->u8ClkZero   = pstMhalCfg->u8ClkZero;
+    pstHalCfg->u8ClkHsPost = pstMhalCfg->u8ClkHsPost;
+    pstHalCfg->u8DaHsExit  = pstMhalCfg->u8DaHsExit;
+    pstHalCfg->u8ContDet   = pstMhalCfg->u8ContDet;
+    pstHalCfg->u8Lpx       = pstMhalCfg->u8Lpx;
+    pstHalCfg->u8TaGet     = pstMhalCfg->u8TaGet;
+    pstHalCfg->u8TaSure    = pstMhalCfg->u8TaSure;
+    pstHalCfg->u8TaGo      = pstMhalCfg->u8TaGo;
+    pstHalCfg->u16Hactive  = pstMhalCfg->u16Hactive;
+    pstHalCfg->u16Hpw      = pstMhalCfg->u16Hpw;
+    pstHalCfg->u16Hbp      = pstMhalCfg->u16Hbp;
+    pstHalCfg->u16Hfp      = pstMhalCfg->u16Hfp;
+    pstHalCfg->u16Vactive  = pstMhalCfg->u16Vactive;
+    pstHalCfg->u16Vpw      = pstMhalCfg->u16Vpw;
+    pstHalCfg->u16Vbp      = pstMhalCfg->u16Vbp;
+    pstHalCfg->u16Vfp      = pstMhalCfg->u16Vfp;
+    pstHalCfg->u16Bllp     = pstMhalCfg->u16Bllp;
+    pstHalCfg->u16Fps      = pstMhalCfg->u16Fps;
+
+    pstHalCfg->enLaneNum   = pstMhalCfg->enLaneNum == E_MHAL_PNL_MIPI_DSI_LANE_1 ? E_HAL_PNL_MIPI_DSI_LANE_1 :
+                             pstMhalCfg->enLaneNum == E_MHAL_PNL_MIPI_DSI_LANE_2 ? E_HAL_PNL_MIPI_DSI_LANE_2 :
+                             pstMhalCfg->enLaneNum == E_MHAL_PNL_MIPI_DSI_LANE_3 ? E_HAL_PNL_MIPI_DSI_LANE_3 :
+                             pstMhalCfg->enLaneNum == E_MHAL_PNL_MIPI_DSI_LANE_4 ? E_HAL_PNL_MIPI_DSI_LANE_4 :
+                                                                                   E_HAL_PNL_MIPI_DSI_LANE_NONE;
+
+    pstHalCfg->enFormat    = pstMhalCfg->enFormat  == E_MHAL_PNL_MIPI_DSI_RGB565         ? E_HAL_PNL_MIPI_DSI_RGB565 :
+                             pstMhalCfg->enFormat  == E_MHAL_PNL_MIPI_DSI_RGB666         ? E_HAL_PNL_MIPI_DSI_RGB666 :
+                             pstMhalCfg->enFormat  == E_MHAL_PNL_MIPI_DSI_LOOSELY_RGB666 ? E_HAL_PNL_MIPI_DSI_LOOSELY_RGB666 :
+                                                                                           E_HAL_PNL_MIPI_DSI_RGB888;
+
+    pstHalCfg->enCtrl      = pstMhalCfg->enCtrl == E_MHAL_PNL_MIPI_DSI_SYNC_PULSE ? E_HAL_PNL_MIPI_DSI_SYNC_PULSE :
+                             pstMhalCfg->enCtrl == E_MHAL_PNL_MIPI_DSI_SYNC_EVENT ? E_HAL_PNL_MIPI_DSI_SYNC_EVENT :
+                             pstMhalCfg->enCtrl == E_MHAL_PNL_MIPI_DSI_BURST_MODE ? E_HAL_PNL_MIPI_DSI_BURST_MODE :
+                                                                                    E_HAL_PNL_MIPI_DSI_CMD_MODE;
+
+    pstHalCfg->pu8CmdBuf       = pstMhalCfg->pu8CmdBuf;
+    pstHalCfg->u32CmdBufSize   = pstMhalCfg->u32CmdBufSize;
+    pstHalCfg->u8SyncCalibrate = pstMhalCfg->u8SyncCalibrate;
+    pstHalCfg->u16VirHsyncSt   = pstMhalCfg->u16VirHsyncSt;
+    pstHalCfg->u16VirHsyncEnd  = pstMhalCfg->u16VirHsyncEnd;
+    pstHalCfg->u16VsyncRef     = pstMhalCfg->u16VsyncRef;
+    pstHalCfg->u16DataClkSkew  = pstMhalCfg->u16DataClkSkew;
+
+    pstHalCfg->u8PolCh0 = pstMhalCfg->u8PolCh0;
+    pstHalCfg->u8PolCh1 = pstMhalCfg->u8PolCh1;
+    pstHalCfg->u8PolCh2 = pstMhalCfg->u8PolCh2;
+    pstHalCfg->u8PolCh3 = pstMhalCfg->u8PolCh3;
+    pstHalCfg->u8PolCh4 = pstMhalCfg->u8PolCh4;
+
+    pstHalCfg->enPacketType =
+        pstMhalCfg->enPacketType == E_MHAL_PNL_MIPI_DSI_PACKET_TYPE_GENERIC ? E_HAL_PNL_MIPI_DSI_PACKET_TYPE_GENERIC :
+                                                                              E_HAL_PNL_MIPI_DSI_PACKET_TYPE_DCS;
+
+}
+
+void _DrvPnlIfTransMipiDsiConfigToMHal(MhalPnlMipiDsiConfig_t *pstMhalCfg, HalPnlMipiDsiConfig_t *pstHalCfg)
+{
+    pstMhalCfg->u8HsTrail   = pstHalCfg->u8HsTrail;
+    pstMhalCfg->u8HsPrpr    = pstHalCfg->u8HsPrpr;
+    pstMhalCfg->u8HsZero    = pstHalCfg->u8HsZero;
+    pstMhalCfg->u8ClkHsPrpr = pstHalCfg->u8ClkHsPrpr;
+    pstMhalCfg->u8ClkHsExit = pstHalCfg->u8ClkHsExit;
+    pstMhalCfg->u8ClkTrail  = pstHalCfg->u8ClkTrail;
+    pstMhalCfg->u8ClkZero   = pstHalCfg->u8ClkZero;
+    pstMhalCfg->u8ClkHsPost = pstHalCfg->u8ClkHsPost;
+    pstMhalCfg->u8DaHsExit  = pstHalCfg->u8DaHsExit;
+    pstMhalCfg->u8ContDet   = pstHalCfg->u8ContDet;
+    pstMhalCfg->u8Lpx       = pstHalCfg->u8Lpx;
+    pstMhalCfg->u8TaGet     = pstHalCfg->u8TaGet;
+    pstMhalCfg->u8TaSure    = pstHalCfg->u8TaSure;
+    pstMhalCfg->u8TaGo      = pstHalCfg->u8TaGo;
+    pstMhalCfg->u16Hactive  = pstHalCfg->u16Hactive;
+    pstMhalCfg->u16Hpw      = pstHalCfg->u16Hpw;
+    pstMhalCfg->u16Hbp      = pstHalCfg->u16Hbp;
+    pstMhalCfg->u16Hfp      = pstHalCfg->u16Hfp;
+    pstMhalCfg->u16Vactive  = pstHalCfg->u16Vactive;
+    pstMhalCfg->u16Vpw      = pstHalCfg->u16Vpw;
+    pstMhalCfg->u16Vbp      = pstHalCfg->u16Vbp;
+    pstMhalCfg->u16Vfp      = pstHalCfg->u16Vfp;
+    pstMhalCfg->u16Bllp     = pstHalCfg->u16Bllp;
+    pstMhalCfg->u16Fps      = pstHalCfg->u16Fps;
+
+    pstMhalCfg->enLaneNum   = pstHalCfg->enLaneNum == E_HAL_PNL_MIPI_DSI_LANE_1 ? E_MHAL_PNL_MIPI_DSI_LANE_1 :
+                              pstHalCfg->enLaneNum == E_HAL_PNL_MIPI_DSI_LANE_2 ? E_MHAL_PNL_MIPI_DSI_LANE_2 :
+                              pstHalCfg->enLaneNum == E_HAL_PNL_MIPI_DSI_LANE_3 ? E_MHAL_PNL_MIPI_DSI_LANE_3 :
+                              pstHalCfg->enLaneNum == E_HAL_PNL_MIPI_DSI_LANE_4 ? E_MHAL_PNL_MIPI_DSI_LANE_4 :
+                                                                                  E_MHAL_PNL_MIPI_DSI_LANE_NONE;
+
+    pstMhalCfg->enFormat    = pstHalCfg->enFormat  == E_HAL_PNL_MIPI_DSI_RGB565         ? E_MHAL_PNL_MIPI_DSI_RGB565 :
+                              pstHalCfg->enFormat  == E_HAL_PNL_MIPI_DSI_RGB666         ? E_MHAL_PNL_MIPI_DSI_RGB666 :
+                              pstHalCfg->enFormat  == E_HAL_PNL_MIPI_DSI_LOOSELY_RGB666 ? E_MHAL_PNL_MIPI_DSI_LOOSELY_RGB666 :
+                                                                                          E_MHAL_PNL_MIPI_DSI_RGB888;
+
+    pstMhalCfg->enCtrl      = pstHalCfg->enCtrl == E_HAL_PNL_MIPI_DSI_SYNC_PULSE ? E_MHAL_PNL_MIPI_DSI_SYNC_PULSE :
+                              pstHalCfg->enCtrl == E_HAL_PNL_MIPI_DSI_SYNC_EVENT ? E_MHAL_PNL_MIPI_DSI_SYNC_EVENT :
+                              pstHalCfg->enCtrl == E_HAL_PNL_MIPI_DSI_BURST_MODE ? E_MHAL_PNL_MIPI_DSI_BURST_MODE :
+                                                                                   E_MHAL_PNL_MIPI_DSI_CMD_MODE;
+
+    pstMhalCfg->pu8CmdBuf       = pstHalCfg->pu8CmdBuf;
+    pstMhalCfg->u32CmdBufSize   = pstHalCfg->u32CmdBufSize;
+    pstMhalCfg->u8SyncCalibrate = pstHalCfg->u8SyncCalibrate;
+    pstMhalCfg->u16VirHsyncSt   = pstHalCfg->u16VirHsyncSt;
+    pstMhalCfg->u16VirHsyncEnd  = pstHalCfg->u16VirHsyncEnd;
+    pstMhalCfg->u16VsyncRef     = pstHalCfg->u16VsyncRef;
+    pstMhalCfg->u16DataClkSkew  = pstHalCfg->u16DataClkSkew;
+
+    pstMhalCfg->u8PolCh0 = pstHalCfg->u8PolCh0;
+    pstMhalCfg->u8PolCh1 = pstHalCfg->u8PolCh1;
+    pstMhalCfg->u8PolCh2 = pstHalCfg->u8PolCh2;
+    pstMhalCfg->u8PolCh3 = pstHalCfg->u8PolCh3;
+    pstMhalCfg->u8PolCh4 = pstHalCfg->u8PolCh4;
+
+    pstMhalCfg->enPacketType =
+        pstHalCfg->enPacketType == E_HAL_PNL_MIPI_DSI_PACKET_TYPE_GENERIC ? E_MHAL_PNL_MIPI_DSI_PACKET_TYPE_GENERIC :
+                                                                            E_MHAL_PNL_MIPI_DSI_PACKET_TYPE_DCS;
+}
+
+void _DrvPnlIfTransParamToHal(MhalPnlParamConfig_t *pstMhalCfg, HalPnlParamConfig_t *pstHalCfg)
+{
+    u8 uVar1;
+    HalPnlLinkType_e HVar2;
+    HalPnlAspectRatio_e HVar3;
+    HalPnlTiBitMode_e HVar4;
+    HalPnlOutputFormatBitMode_e HVar5;
+    HalPnlOutputTimingMode_e HVar6;
+    HalPnlChannelSwapType_e HVar7;
+
+    pstHalCfg->u8Dither = pstMhalCfg->u8Dither;
+    HVar2 = pstMhalCfg->eLinkType;
+    if ((((HVar2 != E_HAL_PNL_LINK_LVDS) && (HVar2 != E_HAL_PNL_LINK_RSDS)) && (HVar2 != E_HAL_PNL_LINK_MINILVDS)) && (((((HVar2 != E_HAL_PNL_LINK_ANALOG_MINILVDS && (HVar2 != E_HAL_PNL_LINK_DIGITAL_MINILVDS)) && ((HVar2 != E_HAL_PNL_LINK_MFC && ((HVar2 != E_HAL_PNL_LINK_DAC_I && (HVar2 != E_HAL_PNL_LINK_DAC_P)))))) && (HVar2 != E_HAL_PNL_LINK_PDPLVDS)) && ((((HVar2 != E_HAL_PNL_LINK_EXT && (HVar2 != E_HAL_PNL_LINK_MIPI_DSI)) && (HVar2 != E_HAL_PNL_LINK_BT656)) && ((HVar2 != E_HAL_PNL_LINK_BT601 && (HVar2 != E_HAL_PNL_LINK_TTL_SPI_IF))))))))
+        HVar2 = E_HAL_PNL_LINK_TTL;
+    pstHalCfg->eLinkType = HVar2;
+    pstHalCfg->u8DualPort = pstMhalCfg->u8DualPort;
+    pstHalCfg->u8SwapPort = pstMhalCfg->u8SwapPort;
+    pstHalCfg->u8SwapOdd_ML = pstMhalCfg->u8SwapOdd_ML;
+    pstHalCfg->u8SwapEven_ML = pstMhalCfg->u8SwapEven_ML;
+    pstHalCfg->u8SwapOdd_RB = pstMhalCfg->u8SwapOdd_RB;
+    pstHalCfg->u8SwapEven_RB = pstMhalCfg->u8SwapEven_RB;
+    pstHalCfg->u8SwapLVDS_POL = pstMhalCfg->u8SwapLVDS_POL;
+    pstHalCfg->u8SwapLVDS_CH = pstMhalCfg->u8SwapLVDS_CH;
+    pstHalCfg->u8PDP10BIT = pstMhalCfg->u8PDP10BIT;
+    pstHalCfg->u8LVDS_TI_MODE = pstMhalCfg->u8LVDS_TI_MODE;
+    pstHalCfg->u8DCLKDelay = pstMhalCfg->u8DCLKDelay;
+    pstHalCfg->u8InvDCLK = pstMhalCfg->u8InvDCLK;
+    pstHalCfg->u8InvDE = pstMhalCfg->u8InvDE;
+    pstHalCfg->u8InvHSync = pstMhalCfg->u8InvHSync;
+    pstHalCfg->u8InvVSync = pstMhalCfg->u8InvVSync;
+    pstHalCfg->u8DCKLCurrent = pstMhalCfg->u8DCKLCurrent;
+    pstHalCfg->u8DECurrent = pstMhalCfg->u8DECurrent;
+    pstHalCfg->u8ODDDataCurrent = pstMhalCfg->u8ODDDataCurrent;
+    pstHalCfg->u8EvenDataCurrent = pstMhalCfg->u8EvenDataCurrent;
+    pstHalCfg->u16OnTiming1 = pstMhalCfg->u16OnTiming1;
+    pstHalCfg->u16OnTiming2 = pstMhalCfg->u16OnTiming2;
+    pstHalCfg->u16OffTiming1 = pstMhalCfg->u16OffTiming1;
+    pstHalCfg->u16HSyncWidth = pstMhalCfg->u16HSyncWidth;
+    pstHalCfg->u16HSyncBackPorch = pstMhalCfg->u16HSyncBackPorch;
+    pstHalCfg->u16VSyncWidth = pstMhalCfg->u16VSyncWidth;
+    pstHalCfg->u16VSyncBackPorch = pstMhalCfg->u16VSyncBackPorch;
+    pstHalCfg->u16HStart = pstMhalCfg->u16HStart;
+    pstHalCfg->u16VStart = pstMhalCfg->u16VStart;
+    pstHalCfg->u16Width = pstMhalCfg->u16Width;
+    pstHalCfg->u16Height = pstMhalCfg->u16Height;
+    pstHalCfg->u16MaxHTotal = pstMhalCfg->u16MaxHTotal;
+    pstHalCfg->u16HTotal = pstMhalCfg->u16HTotal;
+    pstHalCfg->u16MinHTotal = pstMhalCfg->u16MinHTotal;
+    pstHalCfg->u16MaxVTotal = pstMhalCfg->u16MaxVTotal;
+    pstHalCfg->u16VTotal = pstMhalCfg->u16VTotal;
+    pstHalCfg->u16MinVTotal = pstMhalCfg->u16MinVTotal;
+    pstHalCfg->u16MaxDCLK = pstMhalCfg->u16MaxDCLK;
+    pstHalCfg->u16DCLK = pstMhalCfg->u16DCLK;
+    pstHalCfg->u16MinDCLK = pstMhalCfg->u16MinDCLK;
+    pstHalCfg->u16SpreadSpectrumStep = pstMhalCfg->u16SpreadSpectrumStep;
+    pstHalCfg->u16SpreadSpectrumSpan = pstMhalCfg->u16SpreadSpectrumSpan;
+    pstHalCfg->u8PwmPeriodL = pstMhalCfg->u8PwmPeriodL;
+    pstHalCfg->u8PwmPeriodH = pstMhalCfg->u8PwmPeriodH;
+    pstHalCfg->u8PwmDuty = pstMhalCfg->u8PwmDuty;
+    HVar3 = pstMhalCfg->ePanelAspectRatio;
+    if (HVar3 != E_HAL_PNL_ASPECT_RATIO_4_3)
+    {
+        if ((HVar3 != E_HAL_PNL_ASPECT_RATIO_WIDE))
+            HVar3 = E_HAL_PNL_ASPECT_RATIO_OTHER;
+    }
+    pstHalCfg->ePanelAspectRatio = HVar3;
+    pstHalCfg->u16LVDSTxSwapValue = pstMhalCfg->u16LVDSTxSwapValue;
+    HVar4 = pstMhalCfg->eTiBitMode;
+    if ((HVar4 != E_HAL_PNL_TI_10BIT_MODE) && (HVar4 != E_HAL_PNL_TI_8BIT_MODE))
+        HVar4 = E_HAL_PNL_TI_6BIT_MODE;
+    pstHalCfg->eTiBitMode = HVar4;
+    HVar5 = pstMhalCfg->eOutputFormatBitMode;
+    if (HVar5 != E_HAL_PNL_OUTPUT_10BIT_MODE)
+    {
+        if ((HVar5 != E_HAL_PNL_OUTPUT_6BIT_MODE))
+        {
+            if ((HVar5 != E_HAL_PNL_OUTPUT_8BIT_MODE))
+                HVar5 = E_HAL_PNL_OUTPUT_565BIT_MODE;
+        }
+    }
+    pstHalCfg->eOutputFormatBitMode = HVar5;
+    uVar1 = pstMhalCfg->u8SwapOdd_RG;
+    if (uVar1 == 1)
+    {
+        uVar1 = 3;
+    }
+    else if (uVar1 != 2)
+        uVar1 = (uVar1 == 3) ? 1 : 3;
+    pstHalCfg->u8SwapOdd_RG = uVar1;
+    uVar1 = (pstMhalCfg->u8SwapEven_RG == 1) ? 3 : (pstMhalCfg->u8SwapEven_RG == 3) ? 1 : 2;
+    pstHalCfg->u8SwapEven_RG = uVar1;
+    uVar1 = pstMhalCfg->u8SwapOdd_GB;
+    if (uVar1 == 1)
+    {
+        uVar1 = 3;
+    }
+    else if (uVar1 != 2)
+        uVar1 = 1;
+    pstHalCfg->u8SwapOdd_GB = uVar1;
+    pstHalCfg->u8SwapEven_GB = pstMhalCfg->u8SwapEven_GB;
+    pstHalCfg->u8DoubleClk = pstMhalCfg->u8DoubleClk;
+    pstHalCfg->u32MaxSET = pstMhalCfg->u32MaxSET;
+    pstHalCfg->u32MinSET = pstMhalCfg->u32MinSET;
+    HVar6 = pstMhalCfg->eOutTimingMode;
+    if (HVar6 != E_HAL_PNL_CHG_DCLK)
+    {
+        if ((HVar6 != E_HAL_PNL_CHG_HTOTAL))
+            HVar6 = E_HAL_PNL_CHG_VTOTAL;
+    }
+    pstHalCfg->eOutTimingMode = HVar6;
+    pstHalCfg->u8NoiseDith = pstMhalCfg->u8NoiseDith;
+    HVar7 = pstMhalCfg->eCh0;
+    if (((HVar7 != E_HAL_PNL_CH_SWAP_0) && (HVar7 != E_HAL_PNL_CH_SWAP_1)) && ((HVar7 != E_HAL_PNL_CH_SWAP_2 && (HVar7 != E_HAL_PNL_CH_SWAP_3))))
+        HVar7 = E_HAL_PNL_CH_SWAP_4;
+    pstHalCfg->eCh0 = HVar7;
+    HVar7 = pstMhalCfg->eCh1;
+    if (HVar7 != E_HAL_PNL_CH_SWAP_0)
+    {
+        if ((HVar7 != E_HAL_PNL_CH_SWAP_1))
+        {
+            if ((HVar7 != E_HAL_PNL_CH_SWAP_2))
+            {
+                if ((HVar7 != E_HAL_PNL_CH_SWAP_3))
+                    HVar7 = E_HAL_PNL_CH_SWAP_4;
+            }
+        }
+    }
+    pstHalCfg->eCh1 = HVar7;
+    HVar7 = pstMhalCfg->eCh2;
+    if (((HVar7 != E_HAL_PNL_CH_SWAP_0) && (HVar7 != E_HAL_PNL_CH_SWAP_1)) && ((HVar7 != E_HAL_PNL_CH_SWAP_2 && (HVar7 != E_HAL_PNL_CH_SWAP_3))))
+        HVar7 = E_HAL_PNL_CH_SWAP_4;
+    pstHalCfg->eCh2 = HVar7;
+    HVar7 = pstMhalCfg->eCh3;
+    if (((HVar7 != E_HAL_PNL_CH_SWAP_0) && (HVar7 != E_HAL_PNL_CH_SWAP_1)) && ((HVar7 != E_HAL_PNL_CH_SWAP_2 && (HVar7 != E_HAL_PNL_CH_SWAP_3))))
+        HVar7 = E_HAL_PNL_CH_SWAP_4;
+    pstHalCfg->eCh3 = HVar7;
+    HVar7 = pstMhalCfg->eCh4;
+    if (HVar7 != E_HAL_PNL_CH_SWAP_0)
+    {
+        if ((HVar7 != E_HAL_PNL_CH_SWAP_1))
+        {
+            if ((HVar7 != E_HAL_PNL_CH_SWAP_2))
+            {
+                if ((HVar7 != E_HAL_PNL_CH_SWAP_3))
+                    HVar7 = E_HAL_PNL_CH_SWAP_4;
+            }
+        }
+    }
+    pstHalCfg->eCh4 = HVar7;
+}
+
+void _DrvPnlIfTransParamToMhal(MhalPnlParamConfig_t *pstMhalCfg, HalPnlParamConfig_t *pstHalCfg)
+{
+    u8 uVar1;
+    HalPnlLinkType_e HVar2;
+    HalPnlAspectRatio_e HVar3;
+    HalPnlTiBitMode_e HVar4;
+    HalPnlOutputFormatBitMode_e HVar5;
+    HalPnlOutputTimingMode_e HVar6;
+    HalPnlChannelSwapType_e HVar7;
+
+    pstMhalCfg->u8Dither = pstHalCfg->u8Dither;
+    HVar2 = pstHalCfg->eLinkType;
+    if ((((((((HVar2 != E_HAL_PNL_LINK_LVDS) && (HVar2 != E_HAL_PNL_LINK_RSDS)) && (HVar2 != E_HAL_PNL_LINK_MINILVDS)) && ((HVar2 != E_HAL_PNL_LINK_ANALOG_MINILVDS && (HVar2 != E_HAL_PNL_LINK_DIGITAL_MINILVDS)))) && ((HVar2 != E_HAL_PNL_LINK_MFC && ((HVar2 != E_HAL_PNL_LINK_DAC_I && (HVar2 != E_HAL_PNL_LINK_DAC_P)))))) && (HVar2 != E_HAL_PNL_LINK_PDPLVDS)) && (((HVar2 != E_HAL_PNL_LINK_EXT && (HVar2 != E_HAL_PNL_LINK_MIPI_DSI)) && (HVar2 != E_HAL_PNL_LINK_BT656)))) && ((HVar2 != E_HAL_PNL_LINK_BT601 && (HVar2 != E_HAL_PNL_LINK_TTL_SPI_IF))))
+        HVar2 = E_HAL_PNL_LINK_TTL;
+    pstMhalCfg->eLinkType = HVar2;
+    pstMhalCfg->u8DualPort = pstHalCfg->u8DualPort;
+    pstMhalCfg->u8SwapPort = pstHalCfg->u8SwapPort;
+    pstMhalCfg->u8SwapOdd_ML = pstHalCfg->u8SwapOdd_ML;
+    pstMhalCfg->u8SwapEven_ML = pstHalCfg->u8SwapEven_ML;
+    pstMhalCfg->u8SwapOdd_RB = pstHalCfg->u8SwapOdd_RB;
+    pstMhalCfg->u8SwapEven_RB = pstHalCfg->u8SwapEven_RB;
+    pstMhalCfg->u8SwapLVDS_POL = pstHalCfg->u8SwapLVDS_POL;
+    pstMhalCfg->u8SwapLVDS_CH = pstHalCfg->u8SwapLVDS_CH;
+    pstMhalCfg->u8PDP10BIT = pstHalCfg->u8PDP10BIT;
+    pstMhalCfg->u8LVDS_TI_MODE = pstHalCfg->u8LVDS_TI_MODE;
+    pstMhalCfg->u8DCLKDelay = pstHalCfg->u8DCLKDelay;
+    pstMhalCfg->u8InvDCLK = pstHalCfg->u8InvDCLK;
+    pstMhalCfg->u8InvDE = pstHalCfg->u8InvDE;
+    pstMhalCfg->u8InvHSync = pstHalCfg->u8InvHSync;
+    pstMhalCfg->u8InvVSync = pstHalCfg->u8InvVSync;
+    pstMhalCfg->u8DCKLCurrent = pstHalCfg->u8DCKLCurrent;
+    pstMhalCfg->u8DECurrent = pstHalCfg->u8DECurrent;
+    pstMhalCfg->u8ODDDataCurrent = pstHalCfg->u8ODDDataCurrent;
+    pstMhalCfg->u8EvenDataCurrent = pstHalCfg->u8EvenDataCurrent;
+    pstMhalCfg->u16OnTiming1 = pstHalCfg->u16OnTiming1;
+    pstMhalCfg->u16OnTiming2 = pstHalCfg->u16OnTiming2;
+    pstMhalCfg->u16OffTiming1 = pstHalCfg->u16OffTiming1;
+    pstMhalCfg->u16HSyncWidth = pstHalCfg->u16HSyncWidth;
+    pstMhalCfg->u16HSyncBackPorch = pstHalCfg->u16HSyncBackPorch;
+    pstMhalCfg->u16VSyncWidth = pstHalCfg->u16VSyncWidth;
+    pstMhalCfg->u16VSyncBackPorch = pstHalCfg->u16VSyncBackPorch;
+    pstMhalCfg->u16HStart = pstHalCfg->u16HStart;
+    pstMhalCfg->u16VStart = pstHalCfg->u16VStart;
+    pstMhalCfg->u16Width = pstHalCfg->u16Width;
+    pstMhalCfg->u16Height = pstHalCfg->u16Height;
+    pstMhalCfg->u16MaxHTotal = pstHalCfg->u16MaxHTotal;
+    pstMhalCfg->u16HTotal = pstHalCfg->u16HTotal;
+    pstMhalCfg->u16MinHTotal = pstHalCfg->u16MinHTotal;
+    pstMhalCfg->u16MaxVTotal = pstHalCfg->u16MaxVTotal;
+    pstMhalCfg->u16VTotal = pstHalCfg->u16VTotal;
+    pstMhalCfg->u16MinVTotal = pstHalCfg->u16MinVTotal;
+    pstMhalCfg->u16MaxDCLK = pstHalCfg->u16MaxDCLK;
+    pstMhalCfg->u16DCLK = pstHalCfg->u16DCLK;
+    pstMhalCfg->u16MinDCLK = pstHalCfg->u16MinDCLK;
+    pstMhalCfg->u16SpreadSpectrumStep = pstHalCfg->u16SpreadSpectrumStep;
+    pstMhalCfg->u16SpreadSpectrumSpan = pstHalCfg->u16SpreadSpectrumSpan;
+    pstMhalCfg->u8PwmPeriodL = pstHalCfg->u8PwmPeriodL;
+    pstMhalCfg->u8PwmPeriodH = pstHalCfg->u8PwmPeriodH;
+    pstMhalCfg->u8PwmDuty = pstHalCfg->u8PwmDuty;
+    HVar3 = pstHalCfg->ePanelAspectRatio;
+    if (HVar3 != E_HAL_PNL_ASPECT_RATIO_4_3)
+    {
+        if ((HVar3 != E_HAL_PNL_ASPECT_RATIO_WIDE))
+            HVar3 = E_HAL_PNL_ASPECT_RATIO_OTHER;
+    }
+    pstMhalCfg->ePanelAspectRatio = HVar3;
+    pstMhalCfg->u16LVDSTxSwapValue = pstHalCfg->u16LVDSTxSwapValue;
+    HVar4 = pstHalCfg->eTiBitMode;
+    if ((HVar4 != E_HAL_PNL_TI_10BIT_MODE) && (HVar4 != E_HAL_PNL_TI_8BIT_MODE))
+        HVar4 = E_HAL_PNL_TI_6BIT_MODE;
+    pstMhalCfg->eTiBitMode = HVar4;
+    HVar5 = pstHalCfg->eOutputFormatBitMode;
+    if (HVar5 != E_HAL_PNL_OUTPUT_10BIT_MODE)
+    {
+        if ((HVar5 != E_HAL_PNL_OUTPUT_6BIT_MODE))
+        {
+            if ((HVar5 != E_HAL_PNL_OUTPUT_8BIT_MODE))
+                HVar5 = E_HAL_PNL_OUTPUT_565BIT_MODE;
+        }
+    }
+    pstMhalCfg->eOutputFormatBitMode = HVar5;
+    uVar1 = pstHalCfg->u8SwapOdd_RG;
+    if (uVar1 == 3)
+    {
+        uVar1 = 1;
+    }
+    else if (uVar1 != 2)
+        uVar1 = (uVar1 == 1) ? 3 : 1;
+    pstMhalCfg->u8SwapOdd_RG = uVar1;
+    uVar1 = (pstHalCfg->u8SwapEven_RG == 3) ? 1 : (pstHalCfg->u8SwapEven_RG == 1) ? 3 : 2;
+    pstMhalCfg->u8SwapEven_RG = uVar1;
+    uVar1 = pstHalCfg->u8SwapOdd_GB;
+    if (uVar1 == 3)
+    {
+        uVar1 = 1;
+    }
+    else if (uVar1 != 2)
+        uVar1 = 3;
+    pstMhalCfg->u8SwapOdd_GB = uVar1;
+    pstMhalCfg->u8SwapEven_GB = pstHalCfg->u8SwapEven_GB;
+    pstMhalCfg->u8DoubleClk = pstHalCfg->u8DoubleClk;
+    pstMhalCfg->u32MaxSET = pstHalCfg->u32MaxSET;
+    pstMhalCfg->u32MinSET = pstHalCfg->u32MinSET;
+    HVar6 = pstHalCfg->eOutTimingMode;
+    if (HVar6 != E_HAL_PNL_CHG_DCLK)
+    {
+        if ((HVar6 != E_HAL_PNL_CHG_HTOTAL))
+            HVar6 = E_HAL_PNL_CHG_VTOTAL;
+    }
+    pstMhalCfg->eOutTimingMode = HVar6;
+    pstMhalCfg->u8NoiseDith = pstHalCfg->u8NoiseDith;
+    HVar7 = pstHalCfg->eCh0;
+    if (((HVar7 != E_HAL_PNL_CH_SWAP_0) && (HVar7 != E_HAL_PNL_CH_SWAP_1)) && ((HVar7 != E_HAL_PNL_CH_SWAP_2 && (HVar7 != E_HAL_PNL_CH_SWAP_3))))
+        HVar7 = E_HAL_PNL_CH_SWAP_4;
+    pstMhalCfg->eCh0 = HVar7;
+    HVar7 = pstHalCfg->eCh1;
+    if (HVar7 != E_HAL_PNL_CH_SWAP_0)
+    {
+        if ((HVar7 != E_HAL_PNL_CH_SWAP_1))
+        {
+            if ((HVar7 != E_HAL_PNL_CH_SWAP_2))
+            {
+                if ((HVar7 != E_HAL_PNL_CH_SWAP_3))
+                    HVar7 = E_HAL_PNL_CH_SWAP_4;
+            }
+        }
+    }
+    pstMhalCfg->eCh1 = HVar7;
+    HVar7 = pstHalCfg->eCh2;
+    if (((HVar7 != E_HAL_PNL_CH_SWAP_0) && (HVar7 != E_HAL_PNL_CH_SWAP_1)) && ((HVar7 != E_HAL_PNL_CH_SWAP_2 && (HVar7 != E_HAL_PNL_CH_SWAP_3))))
+        HVar7 = E_HAL_PNL_CH_SWAP_4;
+    pstMhalCfg->eCh2 = HVar7;
+    HVar7 = pstHalCfg->eCh3;
+    if (((HVar7 != E_HAL_PNL_CH_SWAP_0) && (HVar7 != E_HAL_PNL_CH_SWAP_1)) && ((HVar7 != E_HAL_PNL_CH_SWAP_2 && (HVar7 != E_HAL_PNL_CH_SWAP_3))))
+        HVar7 = E_HAL_PNL_CH_SWAP_4;
+    pstMhalCfg->eCh3 = HVar7;
+}
+
+void _DrvPnlIfTransSscConfigToHal(MhalPnlSscConfig_t *pstMhalCfg, HalPnlSscConfig_t *pstHalCfg)
+{
+    pstHalCfg->bEn     = pstMhalCfg->bEn;
+    pstHalCfg->u16Modulation = pstMhalCfg->u16Modulation;
+    pstHalCfg->u16Deviation = pstMhalCfg->u16Deviation;
+    pstHalCfg->u16Step = pstMhalCfg->u16Step;
+    pstHalCfg->u16Span = pstMhalCfg->u16Span;
+
+}
+
+void _DrvPnlIfTransSscConfigToMhal(MhalPnlSscConfig_t *pstMhalCfg, HalPnlSscConfig_t *pstHalCfg)
+{
+    pstMhalCfg->bEn     = pstHalCfg->bEn;
+    pstMhalCfg->u16Modulation = pstHalCfg->u16Modulation;
+    pstMhalCfg->u16Deviation = pstHalCfg->u16Deviation;
+    pstMhalCfg->u16Step = pstHalCfg->u16Step;
+    pstMhalCfg->u16Span = pstHalCfg->u16Span;
+}
+
+void _DrvPnlIfTransTimingConfigToHal(MhalPnlTimingConfig_t *pstMhalCfg, HalPnlTimingConfig_t *pstHalCfg)
+{
+    pstHalCfg->u16HSyncWidth      =  pstMhalCfg->u16HSyncWidth;
+    pstHalCfg->u16HSyncBackPorch  =  pstMhalCfg->u16HSyncBackPorch;
+    pstHalCfg->u16HSyncFrontPorch =  pstMhalCfg->u16HSyncFrontPorch;
+    pstHalCfg->u16VSyncWidth      =  pstMhalCfg->u16VSyncWidth;
+    pstHalCfg->u16VSyncBackPorch  =  pstMhalCfg->u16VSyncBackPorch;
+    pstHalCfg->u16VSyncFrontPorch =  pstMhalCfg->u16VSyncFrontPorch;
+    pstHalCfg->u16HStart          =  pstMhalCfg->u16HStart;
+    pstHalCfg->u16VStart          =  pstMhalCfg->u16VStart;
+    pstHalCfg->u16HActive         =  pstMhalCfg->u16HActive;
+    pstHalCfg->u16VActive         =  pstMhalCfg->u16VActive;
+    pstHalCfg->u16HTotal          =  pstMhalCfg->u16HTotal;
+    pstHalCfg->u16VTotal          =  pstMhalCfg->u16VTotal;
+    pstHalCfg->u16Dclk            =  pstMhalCfg->u16Dclk;
+}
+
+void _DrvPnlIfTransTimingConfigToMhal(MhalPnlTimingConfig_t *pstMhalCfg, HalPnlTimingConfig_t *pstHalCfg)
+{
+    pstMhalCfg->u16HSyncWidth      =  pstHalCfg->u16HSyncWidth;
+    pstMhalCfg->u16HSyncBackPorch  =  pstHalCfg->u16HSyncBackPorch;
+    pstMhalCfg->u16HSyncFrontPorch =  pstHalCfg->u16HSyncFrontPorch;
+    pstMhalCfg->u16VSyncWidth      =  pstHalCfg->u16VSyncWidth;
+    pstMhalCfg->u16VSyncBackPorch  =  pstHalCfg->u16VSyncBackPorch;
+    pstMhalCfg->u16VSyncFrontPorch =  pstHalCfg->u16VSyncFrontPorch;
+    pstMhalCfg->u16HStart          =  pstHalCfg->u16HStart;
+    pstMhalCfg->u16VStart          =  pstHalCfg->u16VStart;
+    pstMhalCfg->u16HActive         =  pstHalCfg->u16HActive;
+    pstMhalCfg->u16VActive         =  pstHalCfg->u16VActive;
+    pstMhalCfg->u16HTotal          =  pstHalCfg->u16HTotal;
+    pstMhalCfg->u16VTotal          =  pstHalCfg->u16VTotal;
+    pstMhalCfg->u16Dclk            =  pstHalCfg->u16Dclk;
+}
+
+void _DrvPnlIfTransPowerConfigToHal(MhalPnlPowerConfig_t *pstMhalCfg, HalPnlPowerConfig_t *pstHalCfg)
+{
+    pstHalCfg->bEn = pstMhalCfg->bEn;
+}
+
+void _DrvPnlIfTransPowerConfigToMhal(MhalPnlPowerConfig_t *pstMhalCfg, HalPnlPowerConfig_t *pstHalCfg)
+{
+    pstMhalCfg->bEn = pstHalCfg->bEn;
+}
+
+void _DrvPnlIfTransBackLightOnOffConfigToHal(MhalPnlBackLightOnOffConfig_t *pstMhalCfg, HalPnlBackLightOnOffConfig_t *pstHalCfg)
+{
+    pstHalCfg->bEn = pstMhalCfg->bEn;
+}
+
+void _DrvPnlIfTransBackLightOnOffConfigToMhal(MhalPnlBackLightOnOffConfig_t *pstMhalCfg, HalPnlBackLightOnOffConfig_t *pstHalCfg)
+{
+    pstMhalCfg->bEn = pstHalCfg->bEn;
+}
+
+void _DrvPnlIfTransBackLightLevelConfigToHal(MhalPnlBackLightLevelConfig_t *pstMhalCfg, HalPnlBackLightLevelConfig_t *pstHalCfg)
+{
+    pstHalCfg->u16Duty = pstMhalCfg->u16Duty;
+    pstHalCfg->u16Period = pstMhalCfg->u16Period;
+}
+
+void _DrvPnlIfTransBackLightLevelConfigToMhal(MhalPnlBackLightLevelConfig_t *pstMhalCfg, HalPnlBackLightLevelConfig_t *pstHalCfg)
+{
+    pstMhalCfg->u16Duty = pstHalCfg->u16Duty;
+    pstMhalCfg->u16Period = pstHalCfg->u16Period;
+}
+
+void _DrvPnlIfTransDrvCurrentConfigToHal(MhalPnlDrvCurrentConfig_t *pstMhalCfg, HalPnlCurrentConfig_t *pstHalCfg)
+{
+    pstMhalCfg->u16Val = pstHalCfg->u16Val;
+}
+
+void _DrvPnlIfTransDrvCurrentConfigToMhal(MhalPnlDrvCurrentConfig_t *pstMhalCfg, HalPnlCurrentConfig_t *pstHalCfg)
+{
+    pstHalCfg->u16Val = pstMhalCfg->u16Val;
+}
+
+void _DrvPnlIfTransTestPatConfigToHal(MhalPnlTestPatternConfig_t *pstMhalCfg, HalPnlTestPatternConfig_t *pstHalCfg)
+{
+    pstHalCfg->bEn = pstMhalCfg->bEn;
+    pstHalCfg->u16R = pstMhalCfg->u16R;
+    pstHalCfg->u16G = pstMhalCfg->u16G;
+    pstHalCfg->u16B = pstMhalCfg->u16B;
+}
+
+unsigned char _DrvPnlIfExecuteQuery(void *pCtx, HalPnlQueryConfig_t *pstQueryCfg)
+{
+    unsigned char bRet = 1;
+
+    if (HalPnlIfQuery(pCtx, pstQueryCfg))
+    {
+        if (pstQueryCfg->stOutCfg.enQueryRet == E_HAL_PNL_QUERY_RET_OK || pstQueryCfg->stOutCfg.enQueryRet == E_HAL_PNL_QUERY_RET_NONEED)
+        {
+            if (pstQueryCfg->stOutCfg.pSetFunc)
+                pstQueryCfg->stOutCfg.pSetFunc(pCtx, pstQueryCfg->stInCfg.pInCfg);
+        }
+        else
+        {
+            bRet = 0;
+            PNL_ERR("%s %d, Query:%s, Ret:%s\n", __FUNCTION__, 579, PARSING_HAL_QUERY_TYPE(pstQueryCfg->stInCfg.enQueryType), PARSING_HAL_QUERY_RET(pstQueryCfg->stOutCfg.enQueryRet));
+        }
+    }
+    else
+    {
+        bRet = 0;
+        PNL_ERR("%s %d, Query Fail\n", __FUNCTION__, 588);
+    }
+    return bRet;
+}
+
+unsigned char DrvPnlIfSetClkConfig(void *pCtx, unsigned char *pbEn, long unsigned int *pu32ClkRate, long unsigned int u32ClkNum)
+{
+    HalPnlQueryConfig_t stQueryCfg;
+    HalPnlClkConfig_t stHalClkCfg;
+
+    if ( sizeof(stHalClkCfg.u32Rate) != sizeof(u32)*u32ClkNum || sizeof(stHalClkCfg.bEn) != sizeof(bool)*u32ClkNum)
+    {
+        PNL_ERR("%s %d, Clk Num is not correct: Rate:%d != %ld, En:%d != %ld", __FUNCTION__, 607, sizeof(stHalClkCfg.u32Rate), sizeof(u32)*u32ClkNum, sizeof(stHalClkCfg.bEn), sizeof(bool)*u32ClkNum);
+        return 0;
+    }
+    memset(&stQueryCfg, 0, sizeof(HalPnlQueryConfig_t));
+    stQueryCfg.stInCfg.enQueryType = E_HAL_PNL_QUERY_CLK_SET;
+    stQueryCfg.stInCfg.u32CfgSize = sizeof(HalPnlClkConfig_t);
+    stQueryCfg.stInCfg.pInCfg = &stHalClkCfg;
+    stHalClkCfg.u32Num = u32ClkNum;
+    memcpy(stHalClkCfg.u32Rate, pu32ClkRate, sizeof(u32)*u32ClkNum);
+    memcpy(stHalClkCfg.bEn, pbEn, sizeof(bool)*u32ClkNum);
+    return _DrvPnlIfExecuteQuery(pCtx, &stQueryCfg);
+}
+
+unsigned char DrvPnlIfGetClkConfig(void *pCtx, unsigned char *pbEn, long unsigned int *pu32ClkRate, long unsigned int u32ClkNum)
+{
+    bool bRet = 1;
+    HalPnlQueryConfig_t stQueryCfg;
+    HalPnlClkConfig_t stHalClkCfg;
+
+    memset(&stQueryCfg, 0, sizeof(HalPnlQueryConfig_t));
+    memset(&stHalClkCfg, 0, sizeof(HalPnlClkConfig_t));
+    stQueryCfg.stInCfg.enQueryType = E_HAL_PNL_QUERY_CLK_GET;
+    stQueryCfg.stInCfg.u32CfgSize = sizeof(HalPnlClkConfig_t);
+    stQueryCfg.stInCfg.pInCfg = &stHalClkCfg;
+    if (_DrvPnlIfExecuteQuery(pCtx, &stQueryCfg))
+    {
+        if (stHalClkCfg.u32Num == u32ClkNum)
+        {
+            memcpy(pu32ClkRate, stHalClkCfg.u32Rate, sizeof(stHalClkCfg.u32Rate));
+            memcpy(pbEn, stHalClkCfg.bEn, sizeof(stHalClkCfg.bEn));
+            bRet = 1;
+        }
+    }
+    else
+    {
+        bRet = FALSE;
+        PNL_ERR("%s %d, Get Clk Fail\n", __FUNCTION__, 655);
+    }
+    return bRet;
+}
+
+unsigned char DrvPnlIfGetInstance(void **pCtx, MhalPnlLinkType_e enLinkType, short unsigned int u16Id)
+{
+    DrvPnlCtxAllocConfig_t stCtxAllcCfg;
+    DrvPnlCtxConfig_t *pPnlCtxCfg = NULL;
+    unsigned char bRet = 1;
+
+    stCtxAllcCfg.s16CtxId = u16Id;
+    if (DrvPnlCtxGet(&stCtxAllcCfg, &pPnlCtxCfg))
+    {
+        *pCtx = (void *)pPnlCtxCfg;
+    }
+    else
+    {
+        *pCtx = NULL;
+        bRet = 0;
+        PNL_ERR("%s %d: No Instance Id=%d\n", __FUNCTION__, 675, u16Id);
+    }
+    return bRet;
+}
+
+unsigned char DrvPnlIfCreateInstance(void **pCtx, MhalPnlLinkType_e enLinkType, short unsigned int u16Id)
+{
+    u8 abClkEn[1];
+    DrvPnlCtxAllocConfig_t stCtxAllcCfg;
+    DrvPnlCtxConfig_t *local_2c;
+    unsigned long au32ClkRate[1];
+    HalPnlQueryConfig_t stQueryCfg;
+
+    local_2c = NULL;
+    DrvPnlCtxInit();
+    HalPnlIfInit();
+    stCtxAllcCfg.s16CtxId = u16Id;
+    if (DrvPnlCtxAllocate(&stCtxAllcCfg,&local_2c) != 0)
+    {
+        au32ClkRate[0] = 3;
+        abClkEn[0] = 1;
+        local_2c->pstHalCtx->enLinkType = enLinkType;
+        *pCtx = local_2c;
+        if ((!DrvPnlOsSetClkOn(au32ClkRate,1)) && DrvPnlIfSetClkConfig(local_2c,abClkEn,au32ClkRate,1) == 0)
+            CamOsPrintf("\x1b[1;31m%s %d:: SetClk Fail\n\x1b[m", __FUNCTION__, 0x2c0);
+        memset(&stQueryCfg.stInCfg.pInCfg,0,0x10);
+        stQueryCfg.stInCfg.enQueryType = E_HAL_PNL_QUERY_INIT;
+        return _DrvPnlIfExecuteQuery(pCtx,&stQueryCfg);
+    }
+    *pCtx = NULL;
+    CamOsPrintf("\x1b[1;31m%s %d, CreateInstance Ctx Fail\n\x1b[m", __FUNCTION__, 0x2d7);
+    return 0;
+}
+
+unsigned char DrvPnlIfDestroyInstance(void *pCtx)
+{
+    bool bVar1;
+    u8 uVar2;
+    u8 uVar3;
+    u8 *puVar4;
+    u32 uVar5;
+    u8 abClkEn[1];
+    unsigned long au32ClkRate[1];
+
+    au32ClkRate[0] = 3;
+    abClkEn[0] = 0;
+    bVar1 = DrvPnlOsSetClkOff();
+    if ((bVar1) || (uVar2 = DrvPnlIfSetClkConfig(pCtx,abClkEn,au32ClkRate,1), uVar2 != 0))
+    {
+        uVar2 = DrvPnlCtxFree(pCtx);
+        if (uVar2 != 0)
+        {
+            uVar2 = 1;
+            goto LAB_00083c5a;
+        }
+        uVar5 = 0x2ef;
+        puVar4 = "\x1b[1;31m%s %d, DestroyInstance Fail\n\x1b[m";
+    }
+    else
+    {
+        uVar5 = 0x2e8;
+        puVar4 = "\x1b[1;31m%s %d, Set Clk Off Fail\n\x1b[m";
+    }
+    uVar2 = 0;
+    CamOsPrintf(puVar4,__FUNCTION__,uVar5);
+LAB_00083c5a:
+    uVar3 = DrvPnlCtxIsAllFree();
+    if (uVar3 != 0)
+        HalPnlIfDeInit();
+    return uVar2;
+}
+
+unsigned char DrvPnlIfSetParamConfig(void *pCtx, MhalPnlParamConfig_t *pParamCfg)
+{
+    HalPnlQueryConfig_t stQueryCfg;
+    HalPnlParamConfig_t stHalParamCfg;
+
+    memset(&stQueryCfg, 0, sizeof(HalPnlQueryConfig_t));
+    memset(&stHalParamCfg, 0, sizeof(HalPnlParamConfig_t));
+    stQueryCfg.stInCfg.enQueryType = E_HAL_PNL_QUERY_PARAM;
+    stQueryCfg.stInCfg.u32CfgSize = sizeof(HalPnlParamConfig_t);
+    stQueryCfg.stInCfg.pInCfg = (void *)&stHalParamCfg;
+    _DrvPnlIfTransParamToHal(pParamCfg, &stHalParamCfg);
+    return _DrvPnlIfExecuteQuery(pCtx, &stQueryCfg);
+}
+
+unsigned char DrvPnlIfGetParamConfig(void *pCtx, MhalPnlParamConfig_t *pParamCfg)
+{
+    unsigned char bRet = 1;
+    DrvPnlCtxConfig_t *pstPnlCtx = (DrvPnlCtxConfig_t *)pCtx;
+
+    _DrvPnlIfTransParamToMhal(pParamCfg, &pstPnlCtx->pstHalCtx->stParamCfg);
+
+    return bRet;
+}
+
+unsigned char DrvPnlIfSetMipiDsiConfig(void *pCtx, MhalPnlMipiDsiConfig_t *stpMipiDsiCfg)
+{
+    HalPnlQueryConfig_t stQueryCfg;
+    HalPnlMipiDsiConfig_t stHalMipiDsiParamCfg;
+
+    memset(&stQueryCfg, 0, sizeof(HalPnlQueryConfig_t));
+    memset(&stHalMipiDsiParamCfg, 0, sizeof(HalPnlMipiDsiConfig_t));
+    stQueryCfg.stInCfg.enQueryType = E_HAL_PNL_QUERY_MIPIDSI_PARAM;
+    stQueryCfg.stInCfg.u32CfgSize = sizeof(HalPnlMipiDsiConfig_t);
+    stQueryCfg.stInCfg.pInCfg = (void *)&stHalMipiDsiParamCfg;
+    _DrvPnlIfTransMipiDsiConfigToHal(stpMipiDsiCfg, &stHalMipiDsiParamCfg);
+    return _DrvPnlIfExecuteQuery(pCtx, &stQueryCfg);
+}
+
+unsigned char DrvPnlIfGetMipiDsiConfig(void *pCtx, MhalPnlMipiDsiConfig_t *pstMipiDsiCfg)
+{
+    unsigned char bRet = 1;
+    DrvPnlCtxConfig_t *pstPnlCtx = (DrvPnlCtxConfig_t *)pCtx;
+
+    _DrvPnlIfTransMipiDsiConfigToMHal(pstMipiDsiCfg, &pstPnlCtx->pstHalCtx->stMipiDisCfg);
+
+    return bRet;
+}
+
+unsigned char DrvPnlIfSetSscConfig(void *pCtx, MhalPnlSscConfig_t *pstSscCfg)
+{
+    unsigned char bRet = 1;
+    HalPnlQueryConfig_t stQueryCfg;
+    HalPnlSscConfig_t stHalSscCfg;
+
+    memset(&stQueryCfg, 0, sizeof(HalPnlQueryConfig_t));
+    memset(&stHalSscCfg, 0, sizeof(HalPnlSscConfig_t));
+
+    stQueryCfg.stInCfg.enQueryType = E_HAL_PNL_QUERY_SSC;
+    stQueryCfg.stInCfg.u32CfgSize = sizeof(HalPnlSscConfig_t);
+    stQueryCfg.stInCfg.pInCfg = (void *)&stHalSscCfg;
+
+    _DrvPnlIfTransSscConfigToHal(pstSscCfg, &stHalSscCfg);
+
+    bRet = _DrvPnlIfExecuteQuery(pCtx, &stQueryCfg);
+
+    return bRet;
+}
+
+unsigned char DrvPnlIfSetTimingConfig(void *pCtx, MhalPnlTimingConfig_t *pstTimingCfg)
+{
+    HalPnlQueryConfig_t stQueryCfg;
+    HalPnlTimingConfig_t stHalTimingCfg;
+
+    memset(&stQueryCfg, 0, sizeof(HalPnlQueryConfig_t));
+    memset(&stHalTimingCfg, 0, sizeof(HalPnlTimingConfig_t));
+    stQueryCfg.stInCfg.enQueryType = E_HAL_PNL_QUERY_TIMING;
+    stQueryCfg.stInCfg.u32CfgSize = sizeof(HalPnlTimingConfig_t);
+    stQueryCfg.stInCfg.pInCfg = (void *)&stHalTimingCfg;
+    _DrvPnlIfTransTimingConfigToHal(pstTimingCfg, &stHalTimingCfg);
+    return _DrvPnlIfExecuteQuery(pCtx, &stQueryCfg);
+}
+
+unsigned char DrvPnlIfGetTimingConfig(void *pCtx, MhalPnlTimingConfig_t *pstTimingCfg)
+{
+    unsigned char bRet = 1;
+    DrvPnlCtxConfig_t *pstPnlCtx = (DrvPnlCtxConfig_t *)pCtx;
+
+    _DrvPnlIfTransTimingConfigToMhal(pstTimingCfg, &pstPnlCtx->pstHalCtx->stTimingCfg);
+
+    return bRet;
+}
+
+unsigned char DrvPnlIfSetPowerConfig(void *pCtx, MhalPnlPowerConfig_t *pstPowerCfg)
+{
+    unsigned char bRet = 1;
+    HalPnlQueryConfig_t stQueryCfg;
+    HalPnlPowerConfig_t stHalPowerCfg;
+
+    memset(&stQueryCfg, 0, sizeof(HalPnlQueryConfig_t));
+    memset(&stHalPowerCfg, 0, sizeof(HalPnlPowerConfig_t));
+
+    stQueryCfg.stInCfg.enQueryType = E_HAL_PNL_QUERY_POWER;
+    stQueryCfg.stInCfg.u32CfgSize = sizeof(HalPnlPowerConfig_t);
+    stQueryCfg.stInCfg.pInCfg = (void *)&stHalPowerCfg;
+
+    _DrvPnlIfTransPowerConfigToHal(pstPowerCfg, &stHalPowerCfg);
+
+    bRet = _DrvPnlIfExecuteQuery(pCtx, &stQueryCfg);
+
+    return bRet;
+}
+
+unsigned char DrvPnlIfGetPowerConfig(void *pCtx, MhalPnlPowerConfig_t *pstPowerCfg)
+{
+    unsigned char bRet = 1;
+    DrvPnlCtxConfig_t *pstPnlCtx = (DrvPnlCtxConfig_t *)pCtx;
+
+    _DrvPnlIfTransPowerConfigToMhal(pstPowerCfg, &pstPnlCtx->pstHalCtx->stPowerCfg);
+    return bRet;
+}
+
+unsigned char DrvPnlIfSetBackLightOnOffConfig(void *pCtx, MhalPnlBackLightOnOffConfig_t *pstBackLightOnOffCfg)
+{
+    unsigned char bRet = 1;
+    HalPnlQueryConfig_t stQueryCfg;
+    HalPnlBackLightOnOffConfig_t stHalBackLightOnOffCfg;
+
+    memset(&stQueryCfg, 0, sizeof(HalPnlQueryConfig_t));
+    memset(&stHalBackLightOnOffCfg, 0, sizeof(HalPnlBackLightOnOffConfig_t));
+
+    stQueryCfg.stInCfg.enQueryType = E_HAL_PNL_QUERY_BACKLIGHT_ONOFF;
+    stQueryCfg.stInCfg.u32CfgSize = sizeof(HalPnlBackLightOnOffConfig_t);
+    stQueryCfg.stInCfg.pInCfg = (void *)&stHalBackLightOnOffCfg;
+
+    _DrvPnlIfTransBackLightOnOffConfigToHal(pstBackLightOnOffCfg, &stHalBackLightOnOffCfg);
+
+    bRet = _DrvPnlIfExecuteQuery(pCtx, &stQueryCfg);
+
+    return bRet;
+}
+
+unsigned char DrvPnlIfGetBackLightOnOffConfig(void *pCtx, MhalPnlBackLightOnOffConfig_t *pstBackLightOnOffCfg)
+{
+    unsigned char bRet = 1;
+    DrvPnlCtxConfig_t *pstPnlCtx = (DrvPnlCtxConfig_t *)pCtx;
+
+    _DrvPnlIfTransBackLightOnOffConfigToMhal(pstBackLightOnOffCfg, &pstPnlCtx->pstHalCtx->stBackLightOnOffCfg);
+    return bRet;
+}
+
+unsigned char DrvPnlIfSetBackLightLevelConfig(void *pCtx, MhalPnlBackLightLevelConfig_t *pstBackLightLevelCfg)
+{
+    unsigned char bRet = 1;
+    HalPnlQueryConfig_t stQueryCfg;
+    HalPnlBackLightLevelConfig_t stHalBackLightLevelCfg;
+
+    memset(&stQueryCfg, 0, sizeof(HalPnlBackLightLevelConfig_t));
+    memset(&stHalBackLightLevelCfg, 0, sizeof(HalPnlBackLightLevelConfig_t));
+
+    stQueryCfg.stInCfg.enQueryType = E_HAL_PNL_QUERY_BACKLIGHT_LEVEL;
+    stQueryCfg.stInCfg.u32CfgSize = sizeof(HalPnlBackLightLevelConfig_t);
+    stQueryCfg.stInCfg.pInCfg = (void *)&stHalBackLightLevelCfg;
+
+    _DrvPnlIfTransBackLightLevelConfigToHal(pstBackLightLevelCfg, &stHalBackLightLevelCfg);
+
+    bRet = _DrvPnlIfExecuteQuery(pCtx, &stQueryCfg);
+
+    return bRet;
+}
+
+unsigned char DrvPnlIfGetBackLightLevelConfig(void *pCtx, MhalPnlBackLightLevelConfig_t *pstBackLightLevelCfg)
+{
+    unsigned char bRet = 1;
+    DrvPnlCtxConfig_t *pstPnlCtx = (DrvPnlCtxConfig_t *)pCtx;
+
+    _DrvPnlIfTransBackLightLevelConfigToMhal(pstBackLightLevelCfg, &pstPnlCtx->pstHalCtx->stBackLightLevelCfg);
+
+    return bRet;
+}
+
+unsigned char DrvPnlIfSetDrvCurrentConfig(void *pCtx, MhalPnlDrvCurrentConfig_t* pstCurpDrvCurrentCfgrentCfg)
+{
+    HalPnlQueryConfig_t stQueryCfg;
+    HalPnlCurrentConfig_t stHalCurrentCfg;
+
+    memset(&stQueryCfg, 0, sizeof(HalPnlCurrentConfig_t));
+    memset(&stHalCurrentCfg, 0, sizeof(HalPnlCurrentConfig_t));
+    stQueryCfg.stInCfg.enQueryType = E_HAL_PNL_QUERY_CURRENT;
+    stQueryCfg.stInCfg.u32CfgSize = sizeof(HalPnlCurrentConfig_t);
+    stQueryCfg.stInCfg.pInCfg = (void *)&stHalCurrentCfg;
+    _DrvPnlIfTransDrvCurrentConfigToHal(pstCurpDrvCurrentCfgrentCfg, &stHalCurrentCfg);
+    return _DrvPnlIfExecuteQuery(pCtx, &stQueryCfg);
+}
+
+unsigned char DrvPnlIfSetTestPatternConfig(void *pCtx, MhalPnlTestPatternConfig_t *pstTestPatternCfg)
+{
+    unsigned char bRet = 1;
+    HalPnlQueryConfig_t stQueryCfg;
+    HalPnlTestPatternConfig_t stHalTestPatCfg;
+
+    memset(&stQueryCfg, 0, sizeof(HalPnlCurrentConfig_t));
+    memset(&stHalTestPatCfg, 0, sizeof(HalPnlTestPatternConfig_t));
+
+    stQueryCfg.stInCfg.enQueryType = E_HAL_PNL_QUERY_TESTPAT;
+    stQueryCfg.stInCfg.u32CfgSize = sizeof(HalPnlTestPatternConfig_t);
+    stQueryCfg.stInCfg.pInCfg = (void *)&stHalTestPatCfg;
+
+    _DrvPnlIfTransTestPatConfigToHal(pstTestPatternCfg, &stHalTestPatCfg);
+
+    bRet = _DrvPnlIfExecuteQuery(pCtx, &stQueryCfg);
+
+    return bRet;
+}
+
+unsigned char DrvPnlIfSetDbgLevel(void *pDbgLevel)
+{
+   _gu32PnlDbgLevel = *((u32 *)pDbgLevel);
+    return 1;
+}
+
+void _DrvPnlIfTransUnifiedParamToHal(MhalPnlUnifiedParamConfig_t *pstMhalCfg, HalPnlUnifiedParamConfig_t *pstHalCfg)
+{
+    HalPnlLinkType_e HVar1;
+    HalPnlOutputFormatBitMode_e HVar2;
+    HalPnlMipiDsiLaneMode_e HVar3;
+    HalPnlMipiDsiFormat_e HVar4;
+    HalPnlMipiDsiCtrlMode_e HVar5;
+
+    HVar1 = pstMhalCfg->eLinkType;
+    if ((((((HVar1 != E_HAL_PNL_LINK_LVDS) && (HVar1 != E_HAL_PNL_LINK_RSDS)) && (HVar1 != E_HAL_PNL_LINK_MINILVDS)) && ((HVar1 != E_HAL_PNL_LINK_ANALOG_MINILVDS && (HVar1 != E_HAL_PNL_LINK_DIGITAL_MINILVDS)))) && (HVar1 != E_HAL_PNL_LINK_MFC)) && ((((HVar1 != E_HAL_PNL_LINK_DAC_I && (HVar1 != E_HAL_PNL_LINK_DAC_P)) && ((HVar1 != E_HAL_PNL_LINK_PDPLVDS && (((HVar1 != E_HAL_PNL_LINK_EXT && (HVar1 != E_HAL_PNL_LINK_MIPI_DSI)) && (HVar1 != E_HAL_PNL_LINK_BT656)))))) && ((HVar1 != E_HAL_PNL_LINK_BT601 && (HVar1 != E_HAL_PNL_LINK_TTL_SPI_IF))))))
+        HVar1 = E_HAL_PNL_LINK_TTL;
+    pstHalCfg->eLinkType = HVar1;
+    pstHalCfg->u8TgnTimingFlag = pstMhalCfg->u8TgnTimingFlag;
+    pstHalCfg->u8TgnPolarityFlag = pstMhalCfg->u8TgnPolarityFlag;
+    pstHalCfg->u8TgnRgbSwapFlag = pstMhalCfg->u8TgnRgbSwapFlag;
+    pstHalCfg->u8TgnOutputBitMdFlag = pstMhalCfg->u8TgnOutputBitMdFlag;
+    pstHalCfg->u8TgnFixedDclkFlag = pstMhalCfg->u8TgnFixedDclkFlag;
+    pstHalCfg->u8TgnSscFlag = pstMhalCfg->u8TgnSscFlag;
+    pstHalCfg->u8TgnPadMuxFlag = pstMhalCfg->u8TgnPadMuxFlag;
+    pstHalCfg->u8MpdFlag = pstMhalCfg->u8MpdFlag;
+    (pstHalCfg->stTgnTimingInfo).u16HSyncWidth = (pstMhalCfg->stTgnTimingInfo).u16HSyncWidth;
+    (pstHalCfg->stTgnTimingInfo).u16HSyncBackPorch = (pstMhalCfg->stTgnTimingInfo).u16HSyncBackPorch;
+    (pstHalCfg->stTgnTimingInfo).u16VSyncWidth = (pstMhalCfg->stTgnTimingInfo).u16VSyncWidth;
+    (pstHalCfg->stTgnTimingInfo).u16VSyncBackPorch = (pstMhalCfg->stTgnTimingInfo).u16VSyncBackPorch;
+    (pstHalCfg->stTgnTimingInfo).u16HStart = (pstMhalCfg->stTgnTimingInfo).u16HStart;
+    (pstHalCfg->stTgnTimingInfo).u16VStart = (pstMhalCfg->stTgnTimingInfo).u16VStart;
+    (pstHalCfg->stTgnTimingInfo).u16HActive = (pstMhalCfg->stTgnTimingInfo).u16HActive;
+    (pstHalCfg->stTgnTimingInfo).u16VActive = (pstMhalCfg->stTgnTimingInfo).u16VActive;
+    (pstHalCfg->stTgnTimingInfo).u16HTotal = (pstMhalCfg->stTgnTimingInfo).u16HTotal;
+    (pstHalCfg->stTgnTimingInfo).u16VTotal = (pstMhalCfg->stTgnTimingInfo).u16VTotal;
+    (pstHalCfg->stTgnTimingInfo).u32Dclk = (pstMhalCfg->stTgnTimingInfo).u32Dclk;
+    (pstHalCfg->stTgnPolarityInfo).u8InvDCLK = (pstMhalCfg->stTgnPolarityInfo).u8InvDCLK;
+    (pstHalCfg->stTgnPolarityInfo).u8InvDE = (pstMhalCfg->stTgnPolarityInfo).u8InvDE;
+    (pstHalCfg->stTgnPolarityInfo).u8InvHSync = (pstMhalCfg->stTgnPolarityInfo).u8InvHSync;
+    (pstHalCfg->stTgnPolarityInfo).u8InvVSync = (pstMhalCfg->stTgnPolarityInfo).u8InvVSync;
+    (pstHalCfg->stTgnRgbSwapInfo).u8SwapChnR = (pstMhalCfg->stTgnRgbSwapInfo).u8SwapChnR;
+    (pstHalCfg->stTgnRgbSwapInfo).u8SwapChnG = (pstMhalCfg->stTgnRgbSwapInfo).u8SwapChnG;
+    (pstHalCfg->stTgnRgbSwapInfo).u8SwapChnB = (pstMhalCfg->stTgnRgbSwapInfo).u8SwapChnB;
+    (pstHalCfg->stTgnRgbSwapInfo).u8SwapRgbML = (pstMhalCfg->stTgnRgbSwapInfo).u8SwapRgbML;
+    HVar2 = pstMhalCfg->eOutputFormatBitMode;
+    if (HVar2 != E_HAL_PNL_OUTPUT_10BIT_MODE)
+    {
+        if ((HVar2 != E_HAL_PNL_OUTPUT_6BIT_MODE))
+        {
+            if ((HVar2 != E_HAL_PNL_OUTPUT_8BIT_MODE))
+                HVar2 = E_HAL_PNL_OUTPUT_565BIT_MODE;
+        }
+    }
+    pstHalCfg->eOutputFormatBitMode = HVar2;
+    pstHalCfg->u32FDclk = pstMhalCfg->u32FDclk;
+    (pstHalCfg->stTgnSscInfo).u16SpreadSpectrumStep = (pstMhalCfg->stTgnSscInfo).u16SpreadSpectrumStep ;
+    (pstHalCfg->stTgnSscInfo).u16SpreadSpectrumSpan = (pstMhalCfg->stTgnSscInfo).u16SpreadSpectrumSpan ;
+    pstHalCfg->u16PadMux = pstMhalCfg->u16PadMux;
+    (pstHalCfg->stMpdInfo).u8HsTrail = (pstMhalCfg->stMpdInfo).u8HsTrail;
+    (pstHalCfg->stMpdInfo).u8HsPrpr = (pstMhalCfg->stMpdInfo).u8HsPrpr;
+    (pstHalCfg->stMpdInfo).u8HsZero = (pstMhalCfg->stMpdInfo).u8HsZero;
+    (pstHalCfg->stMpdInfo).u8ClkHsPrpr = (pstMhalCfg->stMpdInfo).u8ClkHsPrpr;
+    (pstHalCfg->stMpdInfo).u8ClkHsExit = (pstMhalCfg->stMpdInfo).u8ClkHsExit;
+    (pstHalCfg->stMpdInfo).u8ClkTrail = (pstMhalCfg->stMpdInfo).u8ClkTrail;
+    (pstHalCfg->stMpdInfo).u8ClkZero = (pstMhalCfg->stMpdInfo).u8ClkZero;
+    (pstHalCfg->stMpdInfo).u8ClkHsPost = (pstMhalCfg->stMpdInfo).u8ClkHsPost;
+    (pstHalCfg->stMpdInfo).u8DaHsExit = (pstMhalCfg->stMpdInfo).u8DaHsExit;
+    (pstHalCfg->stMpdInfo).u8ContDet = (pstMhalCfg->stMpdInfo).u8ContDet;
+    (pstHalCfg->stMpdInfo).u8Lpx = (pstMhalCfg->stMpdInfo).u8Lpx;
+    (pstHalCfg->stMpdInfo).u8TaGet = (pstMhalCfg->stMpdInfo).u8TaGet;
+    (pstHalCfg->stMpdInfo).u8TaSure = (pstMhalCfg->stMpdInfo).u8TaSure;
+    (pstHalCfg->stMpdInfo).u8TaGo = (pstMhalCfg->stMpdInfo).u8TaGo;
+    (pstHalCfg->stMpdInfo).u16Hactive = (pstMhalCfg->stMpdInfo).u16Hactive;
+    (pstHalCfg->stMpdInfo).u16Hpw = (pstMhalCfg->stMpdInfo).u16Hpw;
+    (pstHalCfg->stMpdInfo).u16Hbp = (pstMhalCfg->stMpdInfo).u16Hbp;
+    (pstHalCfg->stMpdInfo).u16Hfp = (pstMhalCfg->stMpdInfo).u16Hfp;
+    (pstHalCfg->stMpdInfo).u16Vactive = (pstMhalCfg->stMpdInfo).u16Vactive;
+    (pstHalCfg->stMpdInfo).u16Vpw = (pstMhalCfg->stMpdInfo).u16Vpw;
+    (pstHalCfg->stMpdInfo).u16Vbp = (pstMhalCfg->stMpdInfo).u16Vbp;
+    (pstHalCfg->stMpdInfo).u16Vfp = (pstMhalCfg->stMpdInfo).u16Vfp;
+    (pstHalCfg->stMpdInfo).u16Bllp = (pstMhalCfg->stMpdInfo).u16Bllp;
+    (pstHalCfg->stMpdInfo).u16Fps = (pstMhalCfg->stMpdInfo).u16Fps;
+    HVar3 = (pstMhalCfg->stMpdInfo).enLaneNum;
+    if (HVar3 != E_HAL_PNL_MIPI_DSI_LANE_1)
+    {
+        if ((HVar3 != E_HAL_PNL_MIPI_DSI_LANE_2))
+        {
+            if ((HVar3 != E_HAL_PNL_MIPI_DSI_LANE_3))
+            {
+                if ((HVar3 != E_HAL_PNL_MIPI_DSI_LANE_4))
+                    HVar3 = E_HAL_PNL_MIPI_DSI_LANE_NONE;
+            }
+        }
+    }
+    (pstHalCfg->stMpdInfo).enLaneNum = HVar3;
+    HVar4 = (pstMhalCfg->stMpdInfo).enFormat;
+    if (HVar4 != E_HAL_PNL_MIPI_DSI_RGB565)
+    {
+        if ((HVar4 != E_HAL_PNL_MIPI_DSI_RGB666))
+        {
+            if ((HVar4 != E_HAL_PNL_MIPI_DSI_LOOSELY_RGB666))
+                HVar4 = E_HAL_PNL_MIPI_DSI_RGB888;
+        }
+    }
+    (pstHalCfg->stMpdInfo).enFormat = HVar4;
+    HVar5 = (pstMhalCfg->stMpdInfo).enCtrl;
+    if (HVar5 != E_HAL_PNL_MIPI_DSI_SYNC_PULSE)
+    {
+        if ((HVar5 != E_HAL_PNL_MIPI_DSI_SYNC_EVENT))
+        {
+            if ((HVar5 != E_HAL_PNL_MIPI_DSI_BURST_MODE))
+                HVar5 = E_HAL_PNL_MIPI_DSI_CMD_MODE;
+        }
+    }
+    (pstHalCfg->stMpdInfo).enCtrl = HVar5;
+    (pstHalCfg->stMpdInfo).pu8CmdBuf = (pstMhalCfg->stMpdInfo).pu8CmdBuf;
+    (pstHalCfg->stMpdInfo).u32CmdBufSize = (pstMhalCfg->stMpdInfo).u32CmdBufSize;
+    (pstHalCfg->stMpdInfo).u8SyncCalibrate = (pstMhalCfg->stMpdInfo).u8SyncCalibrate;
+    (pstHalCfg->stMpdInfo).u16VirHsyncSt = (pstMhalCfg->stMpdInfo).u16VirHsyncSt;
+    (pstHalCfg->stMpdInfo).u16VirHsyncEnd = (pstMhalCfg->stMpdInfo).u16VirHsyncEnd;
+    (pstHalCfg->stMpdInfo).u16VsyncRef = (pstMhalCfg->stMpdInfo).u16VsyncRef;
+    (pstHalCfg->stMpdInfo).u16DataClkSkew = (pstMhalCfg->stMpdInfo).u16DataClkSkew;
+    (pstHalCfg->stMpdInfo).u8PolCh0 = (pstMhalCfg->stMpdInfo).u8PolCh0;
+    (pstHalCfg->stMpdInfo).u8PolCh1 = (pstMhalCfg->stMpdInfo).u8PolCh1;
+    (pstHalCfg->stMpdInfo).u8PolCh2 = (pstMhalCfg->stMpdInfo).u8PolCh2;
+    (pstHalCfg->stMpdInfo).u8PolCh3 = (pstMhalCfg->stMpdInfo).u8PolCh3;
+    (pstHalCfg->stMpdInfo).u8PolCh4 = (pstMhalCfg->stMpdInfo).u8PolCh4;
+    (pstHalCfg->stMpdInfo).enCh[0] = (pstMhalCfg->stMpdInfo).u8SwapCh0;
+    (pstHalCfg->stMpdInfo).enCh[1] = (pstMhalCfg->stMpdInfo).u8SwapCh1;
+    (pstHalCfg->stMpdInfo).enCh[2] = (pstMhalCfg->stMpdInfo).u8SwapCh2;
+    (pstHalCfg->stMpdInfo).enCh[3] = (pstMhalCfg->stMpdInfo).u8SwapCh3;
+    (pstHalCfg->stMpdInfo).enCh[4] = (pstMhalCfg->stMpdInfo).u8SwapCh4;
+    (pstHalCfg->stMpdInfo).enPacketType = ((pstMhalCfg->stMpdInfo).enPacketType == E_MHAL_PNL_MIPI_DSI_PACKET_TYPE_GENERIC);
+}
+void _DrvPnlIfTransUnifiedParamToMhal(MhalPnlUnifiedParamConfig_t *pstMhalCfg, HalPnlUnifiedParamConfig_t *pstHalCfg)
+{
+    HalPnlLinkType_e HVar1;
+    HalPnlOutputFormatBitMode_e HVar2;
+    HalPnlMipiDsiLaneMode_e HVar3;
+    HalPnlMipiDsiFormat_e HVar4;
+    HalPnlMipiDsiCtrlMode_e HVar5;
+
+    HVar1 = pstHalCfg->eLinkType;
+    if ((((((HVar1 != E_HAL_PNL_LINK_LVDS) && (HVar1 != E_HAL_PNL_LINK_RSDS)) && (HVar1 != E_HAL_PNL_LINK_MINILVDS)) && ((HVar1 != E_HAL_PNL_LINK_ANALOG_MINILVDS && (HVar1 != E_HAL_PNL_LINK_DIGITAL_MINILVDS)))) && (HVar1 != E_HAL_PNL_LINK_MFC)) && ((((HVar1 != E_HAL_PNL_LINK_DAC_I && (HVar1 != E_HAL_PNL_LINK_DAC_P)) && ((HVar1 != E_HAL_PNL_LINK_PDPLVDS && (((HVar1 != E_HAL_PNL_LINK_EXT && (HVar1 != E_HAL_PNL_LINK_MIPI_DSI)) && (HVar1 != E_HAL_PNL_LINK_BT656)))))) && ((HVar1 != E_HAL_PNL_LINK_BT601 && (HVar1 != E_HAL_PNL_LINK_TTL_SPI_IF))))))
+        HVar1 = E_HAL_PNL_LINK_TTL;
+    pstMhalCfg->eLinkType = HVar1;
+    pstMhalCfg->u8TgnTimingFlag = pstHalCfg->u8TgnTimingFlag;
+    pstMhalCfg->u8TgnPolarityFlag = pstHalCfg->u8TgnPolarityFlag;
+    pstMhalCfg->u8TgnRgbSwapFlag = pstHalCfg->u8TgnRgbSwapFlag;
+    pstMhalCfg->u8TgnOutputBitMdFlag = pstHalCfg->u8TgnOutputBitMdFlag;
+    pstMhalCfg->u8TgnFixedDclkFlag = pstHalCfg->u8TgnFixedDclkFlag;
+    pstMhalCfg->u8TgnSscFlag = pstHalCfg->u8TgnSscFlag;
+    pstMhalCfg->u8TgnPadMuxFlag = pstHalCfg->u8TgnPadMuxFlag;
+    pstMhalCfg->u8MpdFlag = pstHalCfg->u8MpdFlag;
+    (pstMhalCfg->stTgnTimingInfo).u16HSyncWidth = (pstHalCfg->stTgnTimingInfo).u16HSyncWidth;
+    (pstMhalCfg->stTgnTimingInfo).u16HSyncBackPorch = (pstHalCfg->stTgnTimingInfo).u16HSyncBackPorch;
+    (pstMhalCfg->stTgnTimingInfo).u16VSyncWidth = (pstHalCfg->stTgnTimingInfo).u16VSyncWidth;
+    (pstMhalCfg->stTgnTimingInfo).u16VSyncBackPorch = (pstHalCfg->stTgnTimingInfo).u16VSyncBackPorch;
+    (pstMhalCfg->stTgnTimingInfo).u16HStart = (pstHalCfg->stTgnTimingInfo).u16HStart;
+    (pstMhalCfg->stTgnTimingInfo).u16VStart = (pstHalCfg->stTgnTimingInfo).u16VStart;
+    (pstMhalCfg->stTgnTimingInfo).u16HActive = (pstHalCfg->stTgnTimingInfo).u16HActive;
+    (pstMhalCfg->stTgnTimingInfo).u16VActive = (pstHalCfg->stTgnTimingInfo).u16VActive;
+    (pstMhalCfg->stTgnTimingInfo).u16HTotal = (pstHalCfg->stTgnTimingInfo).u16HTotal;
+    (pstMhalCfg->stTgnTimingInfo).u16VTotal = (pstHalCfg->stTgnTimingInfo).u16VTotal;
+    (pstMhalCfg->stTgnTimingInfo).u32Dclk = (pstHalCfg->stTgnTimingInfo).u32Dclk;
+    (pstMhalCfg->stTgnPolarityInfo).u8InvDCLK = (pstHalCfg->stTgnPolarityInfo).u8InvDCLK;
+    (pstMhalCfg->stTgnPolarityInfo).u8InvDE = (pstHalCfg->stTgnPolarityInfo).u8InvDE;
+    (pstMhalCfg->stTgnPolarityInfo).u8InvHSync = (pstHalCfg->stTgnPolarityInfo).u8InvHSync;
+    (pstMhalCfg->stTgnPolarityInfo).u8InvVSync = (pstHalCfg->stTgnPolarityInfo).u8InvVSync;
+    (pstMhalCfg->stTgnRgbSwapInfo).u8SwapChnR = (pstHalCfg->stTgnRgbSwapInfo).u8SwapChnR;
+    (pstMhalCfg->stTgnRgbSwapInfo).u8SwapChnG = (pstHalCfg->stTgnRgbSwapInfo).u8SwapChnG;
+    (pstMhalCfg->stTgnRgbSwapInfo).u8SwapChnB = (pstHalCfg->stTgnRgbSwapInfo).u8SwapChnB;
+    (pstMhalCfg->stTgnRgbSwapInfo).u8SwapRgbML = (pstHalCfg->stTgnRgbSwapInfo).u8SwapRgbML;
+    HVar2 = pstHalCfg->eOutputFormatBitMode;
+    if (HVar2 != E_HAL_PNL_OUTPUT_10BIT_MODE)
+    {
+        if ((HVar2 != E_HAL_PNL_OUTPUT_6BIT_MODE))
+        {
+            if ((HVar2 != E_HAL_PNL_OUTPUT_8BIT_MODE))
+                HVar2 = E_HAL_PNL_OUTPUT_565BIT_MODE;
+        }
+    }
+    pstMhalCfg->eOutputFormatBitMode = HVar2;
+    pstMhalCfg->u32FDclk = pstHalCfg->u32FDclk;
+    (pstMhalCfg->stTgnSscInfo).u16SpreadSpectrumStep = (pstHalCfg->stTgnSscInfo).u16SpreadSpectrumStep ;
+    (pstMhalCfg->stTgnSscInfo).u16SpreadSpectrumSpan = (pstHalCfg->stTgnSscInfo).u16SpreadSpectrumSpan ;
+    pstMhalCfg->u16PadMux = pstHalCfg->u16PadMux;
+    (pstMhalCfg->stMpdInfo).u8HsTrail = (pstHalCfg->stMpdInfo).u8HsTrail;
+    (pstMhalCfg->stMpdInfo).u8HsPrpr = (pstHalCfg->stMpdInfo).u8HsPrpr;
+    (pstMhalCfg->stMpdInfo).u8HsZero = (pstHalCfg->stMpdInfo).u8HsZero;
+    (pstMhalCfg->stMpdInfo).u8ClkHsPrpr = (pstHalCfg->stMpdInfo).u8ClkHsPrpr;
+    (pstMhalCfg->stMpdInfo).u8ClkHsExit = (pstHalCfg->stMpdInfo).u8ClkHsExit;
+    (pstMhalCfg->stMpdInfo).u8ClkTrail = (pstHalCfg->stMpdInfo).u8ClkTrail;
+    (pstMhalCfg->stMpdInfo).u8ClkZero = (pstHalCfg->stMpdInfo).u8ClkZero;
+    (pstMhalCfg->stMpdInfo).u8ClkHsPost = (pstHalCfg->stMpdInfo).u8ClkHsPost;
+    (pstMhalCfg->stMpdInfo).u8DaHsExit = (pstHalCfg->stMpdInfo).u8DaHsExit;
+    (pstMhalCfg->stMpdInfo).u8ContDet = (pstHalCfg->stMpdInfo).u8ContDet;
+    (pstMhalCfg->stMpdInfo).u8Lpx = (pstHalCfg->stMpdInfo).u8Lpx;
+    (pstMhalCfg->stMpdInfo).u8TaGet = (pstHalCfg->stMpdInfo).u8TaGet;
+    (pstMhalCfg->stMpdInfo).u8TaSure = (pstHalCfg->stMpdInfo).u8TaSure;
+    (pstMhalCfg->stMpdInfo).u8TaGo = (pstHalCfg->stMpdInfo).u8TaGo;
+    (pstMhalCfg->stMpdInfo).u16Hactive = (pstHalCfg->stMpdInfo).u16Hactive;
+    (pstMhalCfg->stMpdInfo).u16Hpw = (pstHalCfg->stMpdInfo).u16Hpw;
+    (pstMhalCfg->stMpdInfo).u16Hbp = (pstHalCfg->stMpdInfo).u16Hbp;
+    (pstMhalCfg->stMpdInfo).u16Hfp = (pstHalCfg->stMpdInfo).u16Hfp;
+    (pstMhalCfg->stMpdInfo).u16Vactive = (pstHalCfg->stMpdInfo).u16Vactive;
+    (pstMhalCfg->stMpdInfo).u16Vpw = (pstHalCfg->stMpdInfo).u16Vpw;
+    (pstMhalCfg->stMpdInfo).u16Vbp = (pstHalCfg->stMpdInfo).u16Vbp;
+    (pstMhalCfg->stMpdInfo).u16Vfp = (pstHalCfg->stMpdInfo).u16Vfp;
+    (pstMhalCfg->stMpdInfo).u16Bllp = (pstHalCfg->stMpdInfo).u16Bllp;
+    (pstMhalCfg->stMpdInfo).u16Fps = (pstHalCfg->stMpdInfo).u16Fps;
+    HVar3 = (pstHalCfg->stMpdInfo).enLaneNum;
+    if (HVar3 != E_HAL_PNL_MIPI_DSI_LANE_1)
+    {
+        if ((HVar3 != E_HAL_PNL_MIPI_DSI_LANE_2))
+        {
+            if ((HVar3 != E_HAL_PNL_MIPI_DSI_LANE_3))
+            {
+                if ((HVar3 != E_HAL_PNL_MIPI_DSI_LANE_4))
+                    HVar3 = E_HAL_PNL_MIPI_DSI_LANE_NONE;
+            }
+        }
+    }
+    (pstMhalCfg->stMpdInfo).enLaneNum = HVar3;
+    HVar4 = (pstHalCfg->stMpdInfo).enFormat;
+    if (HVar4 != E_HAL_PNL_MIPI_DSI_RGB565)
+    {
+        if ((HVar4 != E_HAL_PNL_MIPI_DSI_RGB666))
+        {
+            if ((HVar4 != E_HAL_PNL_MIPI_DSI_LOOSELY_RGB666))
+                HVar4 = E_HAL_PNL_MIPI_DSI_RGB888;
+        }
+    }
+    (pstMhalCfg->stMpdInfo).enFormat = HVar4;
+    HVar5 = (pstHalCfg->stMpdInfo).enCtrl;
+    if (HVar5 != E_HAL_PNL_MIPI_DSI_SYNC_PULSE)
+    {
+        if ((HVar5 != E_HAL_PNL_MIPI_DSI_SYNC_EVENT))
+        {
+            if ((HVar5 != E_HAL_PNL_MIPI_DSI_BURST_MODE))
+                HVar5 = E_HAL_PNL_MIPI_DSI_CMD_MODE;
+        }
+    }
+    (pstMhalCfg->stMpdInfo).enCtrl = HVar5;
+    (pstMhalCfg->stMpdInfo).pu8CmdBuf = (pstHalCfg->stMpdInfo).pu8CmdBuf;
+    (pstMhalCfg->stMpdInfo).u32CmdBufSize = (pstHalCfg->stMpdInfo).u32CmdBufSize;
+    (pstMhalCfg->stMpdInfo).u8SyncCalibrate = (pstHalCfg->stMpdInfo).u8SyncCalibrate;
+    (pstMhalCfg->stMpdInfo).u16VirHsyncSt = (pstHalCfg->stMpdInfo).u16VirHsyncSt;
+    (pstMhalCfg->stMpdInfo).u16VirHsyncEnd = (pstHalCfg->stMpdInfo).u16VirHsyncEnd;
+    (pstMhalCfg->stMpdInfo).u16VsyncRef = (pstHalCfg->stMpdInfo).u16VsyncRef;
+    (pstMhalCfg->stMpdInfo).u16DataClkSkew = (pstHalCfg->stMpdInfo).u16DataClkSkew;
+    (pstMhalCfg->stMpdInfo).u8PolCh0 = (pstHalCfg->stMpdInfo).u8PolCh0;
+    (pstMhalCfg->stMpdInfo).u8PolCh1 = (pstHalCfg->stMpdInfo).u8PolCh1;
+    (pstMhalCfg->stMpdInfo).u8PolCh2 = (pstHalCfg->stMpdInfo).u8PolCh2;
+    (pstMhalCfg->stMpdInfo).u8PolCh3 = (pstHalCfg->stMpdInfo).u8PolCh3;
+    (pstMhalCfg->stMpdInfo).u8PolCh4 = (pstHalCfg->stMpdInfo).u8PolCh4;
+    (pstMhalCfg->stMpdInfo).u8PolCh0 = (u8)(pstHalCfg->stMpdInfo).enCh[0];
+    (pstMhalCfg->stMpdInfo).u8PolCh1 = (u8)(pstHalCfg->stMpdInfo).enCh[1];
+    (pstMhalCfg->stMpdInfo).u8PolCh2 = (u8)(pstHalCfg->stMpdInfo).enCh[2];
+    (pstMhalCfg->stMpdInfo).u8PolCh3 = (u8)(pstHalCfg->stMpdInfo).enCh[3];
+    (pstMhalCfg->stMpdInfo).u8PolCh4 = (u8)(pstHalCfg->stMpdInfo).enCh[4];
+    (pstMhalCfg->stMpdInfo).enPacketType = ((pstHalCfg->stMpdInfo).enPacketType == E_HAL_PNL_MIPI_DSI_PACKET_TYPE_GENERIC);
+}
+
+unsigned char DrvPnlIfSetUnifiedParamConfig(void *pCtx, MhalPnlUnifiedParamConfig_t *pUdParamCfg)
+{
+    HalPnlQueryConfig_t stQueryCfg;
+    HalPnlUnifiedParamConfig_t stHalUdParamCfg;
+
+    memset(&stQueryCfg, 0, sizeof(HalPnlQueryConfig_t));
+    memset(&stHalUdParamCfg, 0, sizeof(HalPnlUnifiedParamConfig_t));
+    stQueryCfg.stInCfg.enQueryType = E_HAL_PNL_QUERY_UNIFIED_PARAM;
+    stQueryCfg.stInCfg.u32CfgSize = sizeof(HalPnlUnifiedParamConfig_t);
+    stQueryCfg.stInCfg.pInCfg = (void *)&stHalUdParamCfg;
+    _DrvPnlIfTransUnifiedParamToHal(pUdParamCfg, &stHalUdParamCfg);
+    return _DrvPnlIfExecuteQuery(pCtx, &stQueryCfg);
+}
+
+unsigned char DrvPnlIfGetUnifiedParamConfig(void *pCtx, MhalPnlUnifiedParamConfig_t *pUdParamCfg)
+{
+    unsigned char bRet = 1;
+    DrvPnlCtxConfig_t *pstPnlCtx = (DrvPnlCtxConfig_t *)pCtx;
+
+    _DrvPnlIfTransUnifiedParamToMhal(pUdParamCfg, &pstPnlCtx->pstHalUnfdCtx->stHalPnlUdParamCfg);
+
+    return bRet;
+}

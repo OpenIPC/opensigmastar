@@ -1,0 +1,17 @@
+#ifndef _CHIP_COMMON_VIF_HAL_INFINITY6E_PUB_HAL_RAWDMA_H_
+#define _CHIP_COMMON_VIF_HAL_INFINITY6E_PUB_HAL_RAWDMA_H_
+
+#include "cam_os_wrapper.h"
+#include "hal_dma.h"
+
+int HalRawDma_GroupReset(u32 uGroup);
+
+int HalRawDma_GlobalEnable(void);
+
+int HalRawDma_Config(u32 uCh, WdmaCropParam_t *ptCrop, u32 uMiuBase);
+
+int HalRawDma_Trigger(u32 uCh, WdmaTrigMode_e eMode);
+
+int HalRawDma_GroupEnable(u32 uGroup);
+
+#endif

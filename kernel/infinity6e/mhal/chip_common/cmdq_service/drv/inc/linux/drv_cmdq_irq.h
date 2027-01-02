@@ -1,0 +1,18 @@
+#ifndef _CHIP_COMMON_CMDQ_SERVICE_DRV_INC_LINUX_DRV_CMDQ_IRQ_H_
+#define _CHIP_COMMON_CMDQ_SERVICE_DRV_INC_LINUX_DRV_CMDQ_IRQ_H_
+
+
+typedef enum
+{
+    DRV_CMDQ_IRQATR_SINGLE = 0,
+    DRV_CMDQ_IRQATR_SEPERATE = 1,
+    DRV_CMDQ_IRQATR_MAX = 2,
+} DRV_CMDQ_IRQ_ATR_e;
+
+int DrvCmdqGetIrqNum(int nDrvId);
+
+int DrvCmdqGetClk(int nDrvId);
+
+DRV_CMDQ_IRQ_ATR_e DRV_CMDQ_GetIntAtr(void);
+
+#endif

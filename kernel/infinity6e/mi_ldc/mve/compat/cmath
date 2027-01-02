@@ -1,0 +1,6 @@
+#ifndef _MVE_COMPAT_CMATH_
+#define _MVE_COMPAT_CMATH_
+
+#include <math.h>
+
+#endif

@@ -1,0 +1,7 @@
+#ifndef _CHIP_COMMON_VPE_HAL_COMMON_INC_HAL_SCL_COMMON_ALL_H_
+#define _CHIP_COMMON_VPE_HAL_COMMON_INC_HAL_SCL_COMMON_ALL_H_
+
+
+extern short unsigned int gbHistints;
+
+#endif
