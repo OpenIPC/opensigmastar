@@ -110,8 +110,7 @@ Ours behaves as SigmaStar's library does.
 | ldc | mode 17 without calibration | writes an uninitialised point into the map; the API does not reach it |
 | ldc | `find_vertical` | the last tile of a row is missing when the table width - 1 is no multiple of the step; columns are skipped with a step above 1 |
 | ldc | stride check | one stride of 0 beside a valid one passes |
-| sstaralgo_cls | run | the tensor is read after it was given back; the best score is not cleared for a class without a hit; a failed description closes the device but not the channel |
-| sstaralgo_cls, ovseg, ovcls | `getIniKeyString` | the value keeps its line end, so the dump folder is found only when the entry is the last line of the file without a line end |
+| sstaralgo_cls | run | the tensor is read after it was given back; the best score is not cleared for a class without a hit |
 | sstaralgo_hseg, hgr, hpose, fr | sort by score | n/2 passes only: the lower half may be out of order |
 | sstaralgo_hgr | `Update_track` | notes the nearest old track in place of the new one: a new track starts with a miss, can be matched twice, an unrelated one is protected |
 | sstaralgo_hgr | track numbers | start again at 10000 |
@@ -124,7 +123,6 @@ Ours behaves as SigmaStar's library does.
 | sstaralgo_det | `ALGO_DET_ReleaseHandle` | does nothing, `ALGO_DET_DeinitHandle` frees the handle |
 | sstaralgo_det, cls | threshold NaN | accepted |
 | sstaralgo_ovcls | threshold, language 1 | the threshold is never used; texts in language 1 are ignored with result 0 |
-| sstaralgo_ovcls | database file | not closed after a read error |
 | sstaralgo_fr | `ALGO_FR_Init` while initialised | error message, result 0 |
 | sstaralgo_fr | cos net | a failed load and a failed run are ignored, the scores stay as they were |
 | sstaralgo_fr | `ALGO_FR_Attr` | an error of the attribute net is hidden when the emotion net then works |
@@ -148,7 +146,6 @@ Ours behaves as SigmaStar's library does.
 | SSL100_LINUX | voice check in `IaaSsl_Run` | the sum of squares is compared with the threshold in dB (0 or below), so all but digital silence counts as voice; the level in dB is worked out and dropped |
 | SSL100_LINUX | silent spectrum bins | 0/0 gives NaN; the direction then falls back to 0 |
 | BF100_LINUX | `IaaBf_Init` | the caller's work buffer is not used, the handle comes from the heap (and only `bfInit` is checked for NULL, with the text for the buffer) |
-| BF100_LINUX | `IaaBf_Free` | the dump file (`ALGO_BF_DUMP_PATH`) is never closed |
 | BF100_LINUX | `IaaBf_Run` | the checks for saturation and silence look at the first 128 samples of the interleaved input only, so at a part of a frame |
 | BF100_LINUX | layouts 2 and 3 | accepted by `IaaBf_SetConfig`, then every frame prints "Wrong microphone array geometry!" and the output is silence; `IaaBf_GetConfig` prints an algorithm name as layout |
 | BF100_LINUX | algorithm 2 (normal) | a noise smoothing factor per bin is worked out and not used; the fixed 0.85 is applied. Left out, no effect |
@@ -202,50 +199,22 @@ Kept as well, but these crash, hang or give wrong results for good.
 | SED_LINUX | `IaaSed_GetScore` | copies one value more than it reports (0 after the last event). With the usual two events it writes 3 values, so the caller's `float[SED_MAX_EVENT_NUM]` overflows |
 | SED_LINUX | `IaaSed_SetConfig` | does not clear the running sum of the scores: after a second call in `IAA_ROBUST_MODE` the averages stay too high for good |
 | SED_LINUX | `IaaSed_Init` | gives a handle back when the model cannot be loaded; `IaaSed_Run` and `IaaSed_Free` then crash |
-| ldc | `MI_LDC_SetChnDISAttr` | a failure loops for ever with the channel lock held (unsigned index `>= 0`), then crashes |
 | ldc | `eis_algo_calc_initial_offset` | a phase offset above 256 samples reads outside the ring |
 | ldc | EIS with zero quaternions, focal length 0, distance 0, calibration without samples | division by zero (SIGFPE) |
-| ldc | calibration files | the size is never checked: a file cut off or damaged is read past its end, some hang or crash the map generation |
-| ldc | calib.cal | the count in the file header is the read length into a 1152-byte stack buffer |
 | ldc | zoom calibration | focal length outside the lens list, exactly one step, or pixel size 0: reads past the array, crash |
 | ldc | `mi_eis_runtime_init` | uses the handle after a failed set-up (rotation 3, lens list in the wrong order): crash |
 | ldc | stitch mode | not usable: the fixed-point tables are never filled, the bin generation reads a pointer that was never set; its buffer size is too small |
 | ldc | mode 9 with `ldc_eis_split=1` | the working buffer is too small for small pictures (heap overflow); `ldc_bin_gen` crashes; grid height 0 never ends |
 | ldc | `MI_LDC_GetRegionBorderMappedPointCnt/Points` | NULL channel used after a failed second query |
-| ldc | `_MI_LDC_QueryChannelShareData`, `MI_LDC_CreateChannel` | a failure frees the channel but leaves the pointer: use after free |
-| ldc | `_LDC_DISALGO_GYRO_Register` | a failure frees the gyro device but leaves the pointer: later freed twice |
-| ldc | `LDC_EPTZ_LdcParaConfig` with an empty output | frees a pointer before it was set |
 | ldc | IMU calls on a channel without DIS | NULL pointer |
 | ldc | `LDC_GENBIN_LibInit` and others | allocations not checked |
-| sstaralgo_* | `MI_IPU_Invoke` | a failure destroys the channel (mostly the device too) but the handle stays in use; every later call fails |
+| sstaralgo_* | `MI_IPU_Invoke` | a failure destroys the channel (mostly the device too; not in ours for ovcls) but the handle stays in use; every later call fails |
 | sstaralgo_* | set-up that fails half-way | channels and device stay open |
-| sstaralgo_cls, ovseg, ovcls | `getIniKeyString` | a value longer than 256 bytes overflows the buffer |
-| sstaralgo_ovseg | `RunDet` | room for one box; a detector that returns more overflows the stack (read, not run) |
 | sstaralgo_hseg | queue full | empty entries are added and nobody is woken; buffers leak with width 0 |
 | sstaralgo_hgr | `Update_track` without any overlap | reads 8 bytes before the track array |
-| sstaralgo_hgr | `ALGO_HGR_HandPoseRecognition` | a failed pose model is ignored and the caller's uninitialised pointer used: crash |
-| sstaralgo_det | `MI_IPU_GetOutputTensors` | a failure is ignored: NULL tensors, crash |
-| sstaralgo_det | output format that is not supported | number printed with %s: crash |
-| sstaralgo_det | failed device or model load | the lock stays taken, the next call hangs; a failed mmap is compared with NULL: crash |
 | sstaralgo_det | NULL handle | crash in Run, SetTracker*, GetInputAttr, SetStableBox |
-| sstaralgo_ovcls | `CreateTextDatabase` from a file | sets the size of the image database: texts from a file are never found |
-| sstaralgo_ovcls | `AddTextToDatabase` with a full database | moves by the size of the image database: heap overflow when that is larger |
-| sstaralgo_ovcls | text of more than 50 tokens | heap overflow |
-| sstaralgo_ovcls | label or prompt of 256 bytes or more | overflows `OvclsOutputInfo_t.string` |
-| sstaralgo_ovcls | database file | a size that is no multiple of 4096 overflows the matrix, below 4096 copies to NULL; a label file shorter than the database is read past its end |
-| sstaralgo_ovcls | missing label file, failed MMA/mmap/device | ends the whole program (exit or C++ exception) |
-| sstaralgo_ovcls | search in an empty database, failed run | crash |
 | sstaralgo_fr | `ALGO_FR_Init` after one that failed behind the feature net | refused for good ("had load_model"); a failed size query asks for a device buffer of 4 GB |
-| sstaralgo_fr | `ALGO_FR_Attr` after a failed run of the attribute net | reads the results through a pointer that was never set: crash |
-| sstaralgo_fr | `ALGO_FR_BatchFeatureCompare` after `...CompareV2` | V2 leaves the caller's buffers as the tensors of the net, so the next plain compare writes 1 KB and 256 KB into them, also when they were freed |
-| SSL100_LINUX | `IaaSsl_SetConfig` with `sslResolution` 0 | accepted; the search then never ends (`IaaSsl_Run` hangs) |
-| SSL100_LINUX | `IaaSsl_Init` | `micNum` is not checked: more than 6 writes past the coordinates |
-| BF100_LINUX | `IaaBf_Init` | `micNum` is not checked: more than 6 writes past the coordinates |
-| BF100_LINUX | `IaaBf_SetConfig` | a second call leaks the voice detector, FFT and noise state of the first |
 | BF100_LINUX | algorithm 2 (normal) | the blocking step takes the transfer function of the microphone before the wanted one, so speech leaks into the noise reference |
-| SE_LINUX | `IaaSe_SetConfig` | noise type 3 is accepted; `IaaSe_GetConfig` then reads past its three names |
-| SE_LINUX | `IaaSe_SetConfig` called again | leaks the noise estimator, FFT and gain history of the call before |
-| SE_LINUX | `IaaSe_Free` without `IaaSe_SetConfig` | frees whatever the caller's buffer held |
 | VC_LINUX | `IaaVc_SetConfig` called again | leaks the stream of the call before |
 | libmi_sed | whole library (glibc set) | built with headers before iford's: MI_SYS_BufInfo_t is 264 bytes, today 624, so MI_SYS_ChnOutputPortGetBuf writes past the buffer on the worker's stack (motion detection); the VDF, VENC and mutex types differ in size too. MI_VENC_SetSmartDetInfo is not in iford's libmi_venc: the library cannot be loaded with all symbols bound (build with iford's headers) |
 | libmi_sed | `_MI_SED_BindYUVtoVDF` | `num & (den << 16)` for `num | (den << 16)`: the frame rate given to MI_SYS_BindChnPort is 0 |
@@ -270,8 +239,7 @@ Kept as well, but these crash, hang or give wrong results for good.
 | libmi_hdmi | `mi_hdmi_process` | when the first MI_HDMI_GetAttr fails the first state is whatever was on the stack. DeInit does not wait for the thread: DeInit and Init within 500 ms leave two threads |
 | libKWS_LINUX | `IaaKws_SetConfig` | graph and dictionary are read once per process (function-local static): a second handle with other files uses the first ones |
 | libKWS_LINUX | `IaaKws_SetConfig` | a second call on the same handle makes new sound activity, FFT, filter bank, decoder and network objects and loses the old ones |
-| libKWS_LINUX | `IaaKws_SetConfig` | a model that cannot be read or a device that cannot be made throws std::runtime_error through the C interface: a C program ends |
-| libKWS_LINUX | `IaaKws_SetConfig` | a missing or damaged graph file ends the process (CHECK); a missing dictionary is not noticed and crashes at the first result |
+| libKWS_LINUX | `IaaKws_SetConfig` | a damaged graph file ends the process (CHECK), a damaged dictionary crashes at the first result; for files that are missing ours returns -1 |
 | libKWS_LINUX | `IaaKws_ResetConfig` | the new mode and threshold of the sound activity detection do not reach its object, they work only after a new `IaaKws_SetConfig` |
 | libKWS_LINUX | `IaaKws_Free` | without `IaaKws_SetConfig` before it the pointers are not set: crash |
 | libKWS_LINUX | `ProcessBlank` (WeNet) | `std::locale("")` throws when LANG or LC_ALL names a locale the C library lacks (musl knows only C): the process ends at the first result. Upstream code, the same in SigmaStar's; until then start the program without LANG |
@@ -364,3 +332,32 @@ The shared sources already avoid these crashes and wrong results; the fixes are 
 | libKWS_LINUX | `IaaKws_SetConfig` | a failed start of the network was reported as 0 and left its channel and device open, `IaaKws_Run` and `IaaKws_Free` then crashed; ours returns -1 and both calls are safe |
 | libKWS_LINUX | model file | number and sizes of the tensors were not checked against the fixed ones, another model was read and written past its buffers; `IaaKws_SetConfig` returns -1 |
 | libKWS_LINUX | `kws_ipu_run` | after a failed run of the network the old output was decoded again and could report a keyword; ours drops the phrase and goes on with the next one |
+| ldc | `MI_LDC_SetChnDISAttr` | a failure looped for ever with the channel lock held (unsigned index `>= 0`); ours undoes the views and returns the error |
+| ldc | calibration files | the counts and sizes in them were not checked: a damaged or cut-off file was read past its end and written past the curve tables. Ours refuses such a file |
+| ldc | calib.cal | the count in the file header was the read length into a 1152-byte stack buffer |
+| ldc | configuration files | a path of 512 characters wrote its end one byte behind the name; a `path_name` in the JSON that is no string crashed; the parsed JSON leaked on errors |
+| ldc | `_MI_LDC_QueryChannelShareData`, `MI_LDC_CreateChannel` | a failure freed the channel but left the pointer: use after free |
+| ldc | `_LDC_DISALGO_GYRO_Register` | a failure freed the gyro device but left the pointer: later freed twice |
+| ldc | `LDC_EPTZ_LdcParaConfig` with an empty output | freed a pointer before it was set |
+| sstaralgo_cls, ovseg, ovcls | `getIniKeyString` | a value longer than 256 bytes overflowed the buffer; the value kept its line end, so the dump folder was found only when the entry was the last line of the file |
+| sstaralgo_cls | set-up | a failed description left the channel open |
+| sstaralgo_ovseg | `RunDet` | room for one box only on the stack, now for 100 |
+| sstaralgo_hgr | `ALGO_HGR_HandPoseRecognition` | a failed pose model was ignored and the caller's uninitialised pointer used; ours returns 3 |
+| sstaralgo_det | `MI_IPU_GetOutputTensors` | a failure was ignored: NULL tensors, crash |
+| sstaralgo_det | output format that is not supported | number printed with %s: crash |
+| sstaralgo_det | failed device or model load | the lock stayed taken, the next call hung; a failed mmap was compared with NULL; a model file that was cut off was read past its end |
+| sstaralgo_ovcls | text database | one from a file set the size of the image database, so its texts were never found; adding to a full one moved by the size of the image database: heap overflow when that is larger |
+| sstaralgo_ovcls | long texts | more than 50 tokens overflowed the heap, a label or prompt of 256 bytes or more the result string; both are cut |
+| sstaralgo_ovcls | database file | a size that is no multiple of 4096 overflowed the matrix, a label file shorter than the database was read past its end (the missing labels are empty in ours); the file was not closed after a read error |
+| sstaralgo_ovcls | missing label file, failed MMA/mmap/device | ended the whole program; ours returns 11 or 4 |
+| sstaralgo_ovcls | search in an empty database, failed run | crash; ours returns 5 |
+| sstaralgo_fr | `ALGO_FR_Attr` after a failed run of the attribute net | read the results through a pointer that was never set |
+| sstaralgo_fr | `ALGO_FR_BatchFeatureCompare` after `...CompareV2` | V2 left the caller's buffers as the tensors of the net and the next plain compare wrote into them, also when they were freed |
+| SSL100_LINUX | `IaaSsl_SetConfig` with `sslResolution` 0 | was accepted, `IaaSsl_Run` then never ended; ours returns the code of a wrong resolution |
+| SSL100_LINUX, BF100_LINUX | `IaaSsl_Init`, `IaaBf_Init` | `micNum` was not checked: a number above the limit wrote past the coordinates; ours returns NULL |
+| SSL100_LINUX, BF100_LINUX, SE_LINUX | `SetConfig` | a second call leaked the objects of the first |
+| BF100_LINUX | `IaaBf_Free` | the dump file (`ALGO_BF_DUMP_PATH`) was never closed |
+| SE_LINUX | `IaaSe_GetConfig` with noise type 3 | read past the three names it prints |
+| SE_LINUX | `IaaSe_Free` without `IaaSe_SetConfig` | freed pointers that were never set |
+| libgdl | `MI_GDL_MapPtzCenter2Wac` | went on with an image of width or height 0; ours returns the code of a wrong parameter |
+| libKWS_LINUX | `IaaKws_SetConfig` | a model that cannot be read or a device that cannot be made threw std::runtime_error through the C interface and ended a C program; ours returns -1 |
