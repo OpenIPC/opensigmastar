@@ -1,9 +1,10 @@
 #define MI_MODULE_NAME "ai"
 
 #include <dlfcn.h>
+#include <poll.h>
 #include <pthread.h>
 #include <stdlib.h>
-#include <sys/select.h>
+#include <time.h>
 
 #include "mi_common_datatype.h"
 #include "mi_sys_datatype.h"
@@ -3944,6 +3945,47 @@ MI_S32 MI_AI_DisableChn(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn)
     return s32Ret;
 }
 
+/* Waits for a frame with the two locks of the caller put down, so that the device can be
+   stopped meanwhile. They are held again on return: look at the channel once more then. */
+static MI_S32 _MI_AI_WaitFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_S32 s32MilliSec)
+{
+    _MI_AI_DevInfoUsr_t *pstDev = &_gastAiDevInfoUsr[AiDevId];
+    struct timespec stStart, stNow;
+    struct pollfd stPoll;
+    MI_S32 s32Ret, s32Wait;
+
+    clock_gettime(CLOCK_MONOTONIC, &stStart);
+    for (;;)
+    {
+        if (pstDev->bDevEnable != 1 || pstDev->astChanInfo[AiChn].bChanEnable != 1)
+            return 0;
+        stPoll.fd = pstDev->astChanInfo[AiChn].s32ChnFd;
+        stPoll.events = POLLIN;
+        s32Ret = poll(&stPoll, 1, 0);
+        if (s32Ret != 0)
+            return s32Ret;
+        s32Wait = 100;
+        if (s32MilliSec != -1)
+        {
+            long long s64Left;
+
+            clock_gettime(CLOCK_MONOTONIC, &stNow);
+            s64Left = s32MilliSec - ((stNow.tv_sec - stStart.tv_sec) * 1000LL + (stNow.tv_nsec - stStart.tv_nsec) / 1000000);
+            if (s64Left <= 0)
+                return 0;
+            if (s64Left < s32Wait)
+                s32Wait = s64Left;
+        }
+        _MI_AIO_ReadUnlock(&pstDev->astChanInfo[AiChn].stChnBaseRwSem);
+        _MI_AIO_ReadUnlock(&pstDev->stDevRwSem);
+        s32Ret = poll(&stPoll, 1, s32Wait);
+        _MI_AIO_ReadLock(&pstDev->stDevRwSem);
+        _MI_AIO_ReadLock(&pstDev->astChanInfo[AiChn].stChnBaseRwSem);
+        if (s32Ret < 0)
+            return s32Ret;
+    }
+}
+
 MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *pstFrm, MI_AUDIO_AecFrame_t *pstAecFrm, MI_S32 s32MilliSec)
 {
     MI_S32 s32Ret = MI_SUCCESS;
@@ -3982,8 +4024,6 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
     _MI_AI_QueueInfo_t *pstSrcQueueForVqeAoIn = NULL;
     _MI_AI_QueueInfo_t *pstGarbageQueue = NULL;
     _MI_AI_QueueInfo_t *pstBfQueue = NULL;
-    fd_set readFdSet;
-    struct timeval stTimeOut;
 
     MI_ASSERT("ai_api.c", 7124, AiDevId >= 0);
     MI_ASSERT("ai_api.c", 7124, _MI_AI_GetDevNumOfChip() > AiDevId);
@@ -4018,34 +4058,19 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
         stAiChnOutputPort0.u32ChnId = AiChn;
         stAiChnOutputPort0.u32PortId = 0;
         memset(&stAiBufInfo, 0, sizeof(MI_SYS_BufInfo_t));
-        FD_ZERO(&readFdSet);
-        FD_SET(_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].s32ChnFd, &readFdSet);
-        if (s32MilliSec != -1)
+        s32Ret = _MI_AI_WaitFrame(AiDevId, AiChn, s32MilliSec);
+        if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1 || _gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].bChanEnable != 1)
         {
-            stTimeOut.tv_sec = 0;
-            stTimeOut.tv_usec = s32MilliSec * 1000;
-            s32Ret = select(_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].s32ChnFd + 1, &readFdSet, 0, 0, &stTimeOut);
+            s32Ret = MI_AI_ERR_NOT_ENABLED;
         }
-        else
-        {
-            s32Ret = select(_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].s32ChnFd + 1, &readFdSet, 0, 0, 0);
-        }
-        if (s32Ret <= 0)
+        else if (s32Ret <= 0)
         {
             s32Ret = MI_AI_ERR_NOBUF;
         }
         else
         {
-            if (FD_ISSET(_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].s32ChnFd, &readFdSet))
-            {
-                s32Ret = MI_SYS_ChnOutputPortGetBuf(&stAiChnOutputPort0, &stAiBufInfo, &hAiHandle);
-                if (s32Ret != MI_SUCCESS) goto out3;
-            }
-            else
-            {
-                s32Ret = MI_AI_ERR_NOBUF;
-                goto out3;
-            }
+            s32Ret = MI_SYS_ChnOutputPortGetBuf(&stAiChnOutputPort0, &stAiBufInfo, &hAiHandle);
+            if (s32Ret != MI_SUCCESS) goto out3;
             _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
             bGetChnAlgLock = 1;
             _gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].hBufHandle = hAiHandle;

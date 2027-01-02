@@ -133,7 +133,7 @@ Taken from 2020-12:
 - **Locks.** A call that waits no longer keeps the others out. Each device has a lock, each channel three: for switching it
   on and off, for its settings and for its data. `MI_AO_PauseChn`, `MI_AO_SetVolume` or `MI_AI_SetMute` from another thread
   work while `MI_AO_SendFrame` or `MI_AI_GetFrame` waits; they stood still until the end of that wait. In the modules and in
-  the libraries.
+  the libraries. `MI_AI_DisableChn` in the library does not wait for a frame either: the waiting call returns "not enabled".
 - **`MI_AO_SendFrame`**: a waiting time of 0 does not wait (2020-03: up to 20 ms, against the header). An endless wait on a
   paused channel returns "no buffer"; it never came back, and `MI_AO_ResumeChn` could not get in either.
   The function of the kernel API waits as long as asked; it tried again only once.

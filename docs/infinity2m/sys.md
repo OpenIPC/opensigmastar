@@ -202,6 +202,9 @@ before `MI_DEVICE_Register()`:
 | mi_common | loaded "successfully" without `/proc/mi_modules` | reading |
 | `MI_SYS_Exit` | without an `Init` before it, it took the heaps from the other modules, `BUG`: now `MI_ERR_SYS_NOT_INIT` | QEMU |
 | `poll.c` | `/dev/mi_poll` used any value from a program as a kernel pointer, `poll()` without the ioctl a NULL pointer, `MI_SYS_CloseFd()` the private pointer of any file. The value is now looked up among the handles given out; a handle lives until its last file is closed | QEMU |
+| `poll.c` | giving back the poll handle twice for one file took the reference of another file, which then got only errors | reading |
+| `MI_SYS_IOCTL_MmaAlloc` | the address of the buffer name went into the argument that is copied back: a program learned a kernel address | reading |
+| `mi_module.h` | the proc files of a module that could not be registered stayed and pointed into memory that was gone | reading |
 | `GetBindbyDest`, `ChnOutputPortGetBuf`, `MmaAlloc`, `MmaFree`, `MemsetPa`, `MemcpyPa`, `BufFill`, `BufBlit`, private heaps | `BUG` or oops with an unbound port, a missing channel, size or address 0, an unknown heap or module: now the errors of the interface | QEMU |
 | `MI_SYS_IMPL_GetChnBufInfo` | `BUG` with a missing channel, which a program could reach through `MI_VENC_Query` | reading |
 | `ChnOutputPortPutBuf`, `ChnInputPortPutBuf`, `InjectBuf` | took any number for a buffer handle; `bDropBuf` left the freed handle in the list; closing a port walked the list without its lock | QEMU |

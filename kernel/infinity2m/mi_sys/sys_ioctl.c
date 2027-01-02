@@ -323,19 +323,18 @@ static MI_S32 MI_SYS_IOCTL_MmaAlloc(MI_DEVICE_Context_t *env, void *ptr)
 {
     MI_S32 s32Ret;
     MI_SYS_Mma_Alloc_t *stMmaAlloc = (MI_SYS_Mma_Alloc_t *)ptr;
+    const char *szBufName = "app-mmaAlloc";  /* not in the argument: that goes back to the program */
 
     AUTO_LOCK(env, mutex);
-    if (stMmaAlloc->szBufName == NULL)
-        stMmaAlloc->szBufName = "app-mmaAlloc";
-    else
+    if (stMmaAlloc->szBufName)
     {
         /* the program sends the offset of the name in the argument, that has at least 4096 bytes */
         if ((MI_U32)stMmaAlloc->szBufName >= 4096)
             return MI_ERR_SYS_ILLEGAL_PARAM;
         ((char *)stMmaAlloc)[4095] = '\0';
-        stMmaAlloc->szBufName = (char *)stMmaAlloc + (MI_U32)stMmaAlloc->szBufName;
+        szBufName = (char *)stMmaAlloc + (MI_U32)stMmaAlloc->szBufName;
     }
-    s32Ret = MI_SYS_IMPL_MmaAlloc((MI_U8 *)stMmaAlloc->szMMAHeapName, (MI_U8 *)stMmaAlloc->szBufName, stMmaAlloc->blkSize, &stMmaAlloc->pu64PhyAddr);
+    s32Ret = MI_SYS_IMPL_MmaAlloc((MI_U8 *)stMmaAlloc->szMMAHeapName, (MI_U8 *)szBufName, stMmaAlloc->blkSize, &stMmaAlloc->pu64PhyAddr);
     if (s32Ret == MI_SUCCESS)
         MI_SYS_IMPL_MmaSetOwner(stMmaAlloc->pu64PhyAddr, env->pstClient);
     return s32Ret;
