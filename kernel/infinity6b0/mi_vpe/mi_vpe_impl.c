@@ -115,10 +115,12 @@
 #define MI_VPE_PASS_DBG_TASK 0x8
 #define MI_VPE_DEV_DBG_FLOW 0x2
 
+#define MI_VPE_ISP_DATA_SIZE (80 * 1024)
+
 #define MI_VPE_CHECK_CHNID(line, VpeCh)                                       \
     do                                                                        \
     {                                                                         \
-        if ((VpeCh) > MI_VPE_MAX_CHN_NUM)                                     \
+        if ((VpeCh) >= MI_VPE_MAX_CHN_NUM)                                    \
         {                                                                     \
             DBG_ERR(line, "VpeChn is invalid! VpeChn = %u.\n", VpeCh);        \
             return MI_ERR_VPE_INVALID_CHNID;                                  \
@@ -207,6 +209,7 @@ struct _MI_VPE_ISP_PARAM_BUF_HASH_ENTRY_s
     void *kern_ptr;
     MI_PHY phyaddr;
     MI_U32 u32size;
+    pid_t tgid; /* user_ptr is an address of this program */
     MI_SYS_BufferAllocation_t *pst_buf_alloc;
     MI_SYS_USER_MAP_CTX usr_process_ctx;
 };
@@ -5539,7 +5542,7 @@ MI_S32 MI_VPE_IMPL_DeInit(void)
         {
             struct CamOsHListNode_t *pos, *n;
             _MI_VPE_ISP_PARAM_BUF_HASH_ENTRY_t *pFirstHashEntry =
-                CAM_OS_HLIST_ENTRY_SAFE(g_mi_vpe_isp_param_buf_hash[CAM_OS_HASH_MIN(i, CAM_OS_HASH_BITS(g_mi_vpe_isp_param_buf_hash))].pFirst, _MI_VPE_ISP_PARAM_BUF_HASH_ENTRY_t, hentry);
+                CAM_OS_HLIST_ENTRY_SAFE(g_mi_vpe_isp_param_buf_hash[i].pFirst, _MI_VPE_ISP_PARAM_BUF_HASH_ENTRY_t, hentry);
 
             if (pFirstHashEntry)
             {
@@ -5549,6 +5552,7 @@ MI_S32 MI_VPE_IMPL_DeInit(void)
 
                     if (pHashEntry)
                     {
+                        mi_sys_UnVmap(pHashEntry->kern_ptr);
                         _MI_VPE_IMPL_MiSysFree(pHashEntry->phyaddr);
                         CAM_OS_HASH_DEL(&pHashEntry->hentry);
                         CamOsMemRelease(pHashEntry);
@@ -6795,11 +6799,19 @@ MI_S32 MI_VPE_IMPL_Alloc_IspDataBuf(MI_U32 u32Size, void **pUserVirAddr)
     pHashEntry->kern_ptr = p_kern;
     pHashEntry->phyaddr = phyaddr;
     pHashEntry->u32size = u32Size;
+    pHashEntry->tgid = current->tgid;
     CamOsTsemDown(&g_mi_vpe_isp_param_hash_semphore);
     CAM_OS_HASH_FOR_EACH_POSSIBLE(g_mi_vpe_isp_param_buf_hash, pHashEntry2, hentry, (u32)p_user)
     {
-        if (pHashEntry2->user_ptr == p_user)
-            MI_SYS_BUG_ON(8318, 1);
+        /* left by an earlier program with this number, the address is free again */
+        if (pHashEntry2->user_ptr == p_user && pHashEntry2->tgid == current->tgid)
+        {
+            mi_sys_UnVmap(pHashEntry2->kern_ptr);
+            _MI_VPE_IMPL_MiSysFree(pHashEntry2->phyaddr);
+            CAM_OS_HASH_DEL(&pHashEntry2->hentry);
+            CamOsMemRelease(pHashEntry2);
+            break;
+        }
     }
     CAM_OS_HASH_ADD(g_mi_vpe_isp_param_buf_hash, &pHashEntry->hentry, (u32)pHashEntry->user_ptr);
     *pUserVirAddr = p_user;
@@ -6828,7 +6840,7 @@ MI_S32 MI_VPE_IMPL_Free_IspDataBuf(void *pUserBuf)
     CamOsTsemDown(&g_mi_vpe_isp_param_hash_semphore);
     CAM_OS_HASH_FOR_EACH_POSSIBLE(g_mi_vpe_isp_param_buf_hash, pHashEntry, hentry, (u32)pUserBuf)
     {
-        if (pHashEntry->user_ptr == pUserBuf)
+        if (pHashEntry->user_ptr == pUserBuf && pHashEntry->tgid == current->tgid)
         {
             mi_sys_UnVmap(pHashEntry->kern_ptr);
             mi_sys_Munmap(pHashEntry->user_ptr, pHashEntry->u32size);
@@ -6846,14 +6858,15 @@ MI_S32 MI_VPE_IMPL_Free_IspDataBuf(void *pUserBuf)
     return MI_SUCCESS;
 }
 
-void *mi_vpe_Trans_IspUserBuf_ToKernel(void *p_user)
+/* NULL: not a buffer of MI_VPE_Alloc_IspDataBuf, or smaller than u32Size */
+static void *mi_vpe_Trans_IspUserBuf_ToKernel(void *p_user, MI_U32 u32Size)
 {
     _MI_VPE_ISP_PARAM_BUF_HASH_ENTRY_t *pHashEntry = NULL;
 
     CamOsTsemDown(&g_mi_vpe_isp_param_hash_semphore);
     CAM_OS_HASH_FOR_EACH_POSSIBLE(g_mi_vpe_isp_param_buf_hash, pHashEntry, hentry, (u32)p_user)
     {
-        if (pHashEntry->user_ptr == p_user)
+        if (pHashEntry->user_ptr == p_user && pHashEntry->tgid == current->tgid && u32Size <= pHashEntry->u32size)
         {
             CamOsTsemUp(&g_mi_vpe_isp_param_hash_semphore);
             return pHashEntry->kern_ptr;
@@ -6879,15 +6892,21 @@ MI_S32 MI_VPE_IMPL_GetIspApiData(MI_VPE_IspApiHeader_t *pstIspDataHeader, void *
             MI_VPE_ChnRes_t *pstChnRes = &pstDevRes->astChnRes[pstIspDataHeader->u32Channel];
 
             CamOsTsemDown(&pstDevRes->stGetIspDataMutex[pstIspDataHeader->u32Channel]);
-            pIspData_KernelViraddr = mi_vpe_Trans_IspUserBuf_ToKernel(pVirData);
+            pIspData_KernelViraddr = mi_vpe_Trans_IspUserBuf_ToKernel(pVirData, pstIspDataHeader->u32DataLen);
             if (pIspData_KernelViraddr == NULL)
             {
+                if (pstIspDataHeader->u32DataLen > MI_VPE_ISP_DATA_SIZE)
+                {
+                    DBG_ERR(8405, "len %u too long \n", pstIspDataHeader->u32DataLen);
+                    CamOsTsemUp(&pstDevRes->stGetIspDataMutex[pstIspDataHeader->u32Channel]);
+                    return MI_ERR_VPE_ILLEGAL_PARAM;
+                }
                 if (pstChnRes->pvirGetIspData == NULL)
                 {
-                    pstChnRes->pvirGetIspData = CamOsMemAlloc(80 * 1024);
+                    pstChnRes->pvirGetIspData = CamOsMemCalloc(1, MI_VPE_ISP_DATA_SIZE);
                     if (pstChnRes->pvirGetIspData == NULL)
                     {
-                        DBG_ERR(8411, "CamOsMemAlloc %d fail \n", 80 * 1024);
+                        DBG_ERR(8411, "CamOsMemAlloc %d fail \n", MI_VPE_ISP_DATA_SIZE);
                         CamOsTsemUp(&pstDevRes->stGetIspDataMutex[pstIspDataHeader->u32Channel]);
                         return MI_ERR_VPE_NOMEM;
                     }
@@ -6895,13 +6914,20 @@ MI_S32 MI_VPE_IMPL_GetIspApiData(MI_VPE_IspApiHeader_t *pstIspDataHeader, void *
                 memset(pstChnRes->pvirGetIspData, 0, sizeof(MI_U32));
                 if (pstIspDataHeader->u32CtrlID == 0x2803 || pstIspDataHeader->u32CtrlID == 0x2e0e || pstIspDataHeader->u32CtrlID == 0x2e13 ||
                     pstIspDataHeader->u32CtrlID == 0x2e14 || pstIspDataHeader->u32CtrlID == 0x2e18)
-                    copy_from_user(pstChnRes->pvirGetIspData, pVirData, pstIspDataHeader->u32DataLen);
+                {
+                    if (copy_from_user(pstChnRes->pvirGetIspData, pVirData, pstIspDataHeader->u32DataLen))
+                    {
+                        CamOsTsemUp(&pstDevRes->stGetIspDataMutex[pstIspDataHeader->u32Channel]);
+                        return MI_ERR_VPE_NULL_PTR;
+                    }
+                }
                 pIspData_KernelViraddr = pstChnRes->pvirGetIspData;
             }
             s32Ret = MHalIspApiGet(pstIspDataHeader->u32Channel, pstIspDataHeader->u32CtrlID, pstIspDataHeader->u32DataLen, pIspData_KernelViraddr);
             mi_sys_VFlushInvCache(pIspData_KernelViraddr, pstIspDataHeader->u32DataLen);
-            if (pIspData_KernelViraddr == pstChnRes->pvirGetIspData)
-                copy_to_user(pVirData, pIspData_KernelViraddr, pstIspDataHeader->u32DataLen);
+            if (pIspData_KernelViraddr == pstChnRes->pvirGetIspData
+                && copy_to_user(pVirData, pIspData_KernelViraddr, pstIspDataHeader->u32DataLen))
+                s32Ret = MI_ERR_VPE_NULL_PTR;
             CamOsTsemUp(&pstDevRes->stGetIspDataMutex[pstIspDataHeader->u32Channel]);
         }
         else
@@ -6934,21 +6960,31 @@ MI_S32 MI_VPE_IMPL_SetIspApiData(MI_VPE_IspApiHeader_t *pstIspDataHeader, void *
             MI_VPE_ChnRes_t *pstChnRes = &pstDevRes->astChnRes[pstIspDataHeader->u32Channel];
 
             CamOsTsemDown(&pstDevRes->stSetIspDataMutex[pstIspDataHeader->u32Channel]);
-            pIspData_KernelViraddr = mi_vpe_Trans_IspUserBuf_ToKernel(pVirData);
+            pIspData_KernelViraddr = mi_vpe_Trans_IspUserBuf_ToKernel(pVirData, pstIspDataHeader->u32DataLen);
             if (pIspData_KernelViraddr == NULL)
             {
+                if (pstIspDataHeader->u32DataLen > MI_VPE_ISP_DATA_SIZE)
+                {
+                    DBG_ERR(8478, "len %u too long \n", pstIspDataHeader->u32DataLen);
+                    CamOsTsemUp(&pstDevRes->stSetIspDataMutex[pstIspDataHeader->u32Channel]);
+                    return MI_ERR_VPE_ILLEGAL_PARAM;
+                }
                 if (pstChnRes->pvirSetIspData == NULL)
                 {
-                    pstChnRes->pvirSetIspData = CamOsMemAlloc(80 * 1024);
+                    pstChnRes->pvirSetIspData = CamOsMemCalloc(1, MI_VPE_ISP_DATA_SIZE);
                     if (pstChnRes->pvirSetIspData == NULL)
                     {
-                        DBG_ERR(8484, "CamOsMemAlloc %d fail \n", 80 * 1024);
+                        DBG_ERR(8484, "CamOsMemAlloc %d fail \n", MI_VPE_ISP_DATA_SIZE);
                         CamOsTsemUp(&pstDevRes->stSetIspDataMutex[pstIspDataHeader->u32Channel]);
                         return MI_ERR_VPE_NOMEM;
                     }
                 }
                 memset(pstChnRes->pvirSetIspData, 0, sizeof(MI_U32));
-                copy_from_user(pstChnRes->pvirSetIspData, pVirData, pstIspDataHeader->u32DataLen);
+                if (copy_from_user(pstChnRes->pvirSetIspData, pVirData, pstIspDataHeader->u32DataLen))
+                {
+                    CamOsTsemUp(&pstDevRes->stSetIspDataMutex[pstIspDataHeader->u32Channel]);
+                    return MI_ERR_VPE_NULL_PTR;
+                }
                 pIspData_KernelViraddr = pstChnRes->pvirSetIspData;
             }
             s32Ret = MHalIspApiSet(pstIspDataHeader->u32Channel, pstIspDataHeader->u32CtrlID, pstIspDataHeader->u32DataLen, pIspData_KernelViraddr);
@@ -7158,9 +7194,13 @@ MI_S32 MI_VPE_IMPL_LDCSetViewConfig(MI_VPE_CHANNEL VpeCh, void *pConfigAddr, MI_
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VPE_DevRes_t *pstDevInfo = &_stModRes.stDevRes;
-    void *pldcCfgBinKernelAddr = mi_vpe_Trans_IspUserBuf_ToKernel(pConfigAddr);
+    void *pldcCfgBinKernelAddr = mi_vpe_Trans_IspUserBuf_ToKernel(pConfigAddr, u32ConfigSize);
 
-    MI_SYS_BUG_ON(8732, pldcCfgBinKernelAddr == NULL);
+    if (pldcCfgBinKernelAddr == NULL)
+    {
+        DBG_ERR(8732, "%p is not a buffer for it\n", pConfigAddr);
+        return MI_ERR_VPE_ILLEGAL_PARAM;
+    }
     s32Ret |= mi_ldc_SetConfig(0, VpeCh, pldcCfgBinKernelAddr, u32ConfigSize);
     if (pstDevInfo->eSclRdmaPixel != E_MI_SYS_PIXEL_FRAME_YUV_SEMIPLANAR_420)
     {
