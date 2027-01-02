@@ -116,6 +116,11 @@ ones and never ended.
 rmmod mi_debug could free their code between the check of the pointer and
 the call. It now takes the lock to clear the pointers.
 
+### Set the device before its proc file is made
+
+With `mi_debug` loaded, a read in the moment a device opened used a pointer
+that was not set yet.
+
 ## Sensor (`mi_sensor`)
 
 ### Check pad, plane and group numbers before using them

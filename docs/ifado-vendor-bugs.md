@@ -253,6 +253,7 @@ SigmaStar's libraries, compared in QEMU; its locations are relative to `userspac
 | C | not a bug | `impl/sys/mi_sys_sram.c` | A request for SRAM on a chip without it returns success. | the encoder and the scaler ask for it and go on with DRAM; an error would make them try for ever |
 | A | fixed | `impl/sys/mi_sys_impl.c` `MI_SYS_IMPL_FlushRealTimeOutputBuf` | Undoing a realtime binding waits without limit for the last frame. When the sensor delivers none (no clock, loose cable), the process can neither stop nor be killed, and only a restart helps. | seen on an SSC375A camera; such a frame is dropped after 3 s now |
 | A | fixed | `impl/sys/mi_sys_impl.c` `MI_SYS_IMPL_FlushInputPortTasks` | The same wait on the receiving side, when the sensor stops in the middle of a stream and the command queue does not report its 1 s timeout. | the command queue is reset after 5 s, as its timeout does |
+| B | fixed | `impl/sys/mi_sys_proc.c` `MI_SYS_Proc_DevCommonReg` | The device is set after its `/proc` file was made, so a read in that moment uses a pointer that is not set. | only with `mi_debug.ko` loaded |
 
 ## RGN
 
