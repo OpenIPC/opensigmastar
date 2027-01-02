@@ -625,6 +625,7 @@ keeps SigmaStar's interface.
 | mi (VENC) | `MI_VENC_InsertUserData` | **Fixed.** writes behind its buffer: the bytes that escaping adds are not counted; the size in the message is that of the data before escaping |
 | mi (VENC) | `MI_VENC_StartRecvPic`, `MI_VENC_SetFrameRate` | **Fixed.** the source frame rate is an uninitialised value when the sensor's cannot be read (no sensor, user mode) |
 | mi (VENC) | `MI_VENC_SendFrame` | **Fixed.** crash when the input buffers could not be allocated |
+| mi (VENC) | `MI_VENC_GetStreamTimeOut` | **Fixed.** a picture taken while the channel is being stopped is lost, and the stop waits a second for its buffer |
 | mi (VENC) | encoder settings | an uninitialised flag for the timing information goes to the encoder. **Fixed:** always off |
 | mi (VENC) | `MI_VENC_SetResolution` | a failure in the middle leaves the channel with errors ignored |
 | mi (VENC) | `MI_VENC_SetJpegParam` | **Fixed.** takes a quality of 0, by which the encoder then divides |

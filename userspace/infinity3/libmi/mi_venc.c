@@ -840,6 +840,9 @@ MI_RET _MI_VENC_GetFrameTimeOut(S32 VeChn, VencStream_t *pstStream, S32 milliSec
         VencFramerate_t frmRate = {0};
         F32 fps;
 
+        /* the channel is being stopped, which waits until all buffers are in the queue */
+        if (omx_frame != NULL)
+            OmxPortPutFrame(pComponent, 1, omx_frame);
         mi_err = MI_VENC_GetFrameRate(VeChn, &frmRate);
         if (mi_err == MI_RET_SUCCESS)
         {
