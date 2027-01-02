@@ -263,6 +263,10 @@ static int MI_IQSERVER_GetIspOutput(MI_U32 vpeChn, MI_IQSERVER_Buff_t *pGetBuf)
     else
     {
         virt_addr = MI_IQSERVER_pAllocDmaBuffer("iqsvr_isp_out", buffersize, &u32PhysAddr, &u32MiuAddr, 0);
+        if (virt_addr == NULL)
+        {
+            return ret;
+        }
         tisp_out_image.u32enable = 1;
         tisp_out_image.u32image_width = timage_resolution.u32image_width;
         tisp_out_image.u32image_height = timage_resolution.u32image_height;

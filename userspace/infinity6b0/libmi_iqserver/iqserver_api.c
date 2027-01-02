@@ -47,6 +47,9 @@ static int bExit;
 static const char *ConnectPort = "9876";
 static const char *ServerDomain = "";
 static int stClint;
+/* the thread of the connected client, still to be joined when iHasCreated is set */
+static pthread_t threadConn;
+static int iHasCreated;
 MI_S32 g_vpeChn;
 char iqserver_data_path[32] = "/config/iqfile/";
 MI_S32 (*g_CustFunc)(MI_U16, MI_U32, MI_U8 *);
@@ -113,6 +116,7 @@ static MI_S32 MI_IQSERVER_ProcessCmd(MI_IQSERVER_CmdHeader_t CmdHeader, MI_IQSER
 void thread_cmd_handle(void *arg)
 {
     int ret = 1;
+    int bFail = 0;
     int Sock = *(MI_U32 *)(arg);
     MI_IQSERVER_CmdHeader_t CmdHeader;
     MI_IQSERVER_Buff_t CmdData;
@@ -138,7 +142,7 @@ void thread_cmd_handle(void *arg)
             printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 184);
             printf("malloc buffer failed\n");
             printf("\033[0m");
-            bExit = 1;
+            bFail = 1;
         }
         ret = MI_VPE_Alloc_IspDataBuf(51200, (void **)&ISPBuf.pAddr);
         if (ISPBuf.pAddr == NULL)
@@ -146,10 +150,10 @@ void thread_cmd_handle(void *arg)
             printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 192);
             printf("vpe alloc isp buffer failed:%d\n", ret);
             printf("\033[0m");
-            bExit = 1;
+            bFail = 1;
         }
         ISPBuf.u32Size = 51200;
-        while (bExit == 0)
+        while (bExit == 0 && bFail == 0)
         {
             ret = mst_Select(&Sock, 1, 1, 1000);
             if (ret == -1)
@@ -262,8 +266,6 @@ void thread_listen_handle(void)
     static int hWorkSock;
     int hListenSock = -1;
     struct sockaddr_in addr;
-    pthread_t threadConn;
-    int iHasCreated = 0;
 
     while (bExit == 0)
     {
@@ -454,5 +456,11 @@ MI_S32 MI_IQSERVER_Close(void)
 {
     bExit = 1;
     pthread_join(threadHdl, 0);
+    /* the library may be unloaded next; a custom function of the client may be what calls this */
+    if (iHasCreated == 1 && !pthread_equal(threadConn, pthread_self()))
+    {
+        pthread_join(threadConn, 0);
+    }
+    iHasCreated = 0;
     return 0;
 }
