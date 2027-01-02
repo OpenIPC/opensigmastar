@@ -28,6 +28,11 @@ int Sigma3AGetAwbInterface(unsigned int nDev, unsigned int nCh, ISP_AWB_INTERFAC
 int Sigma3AGetAfInterface(unsigned int nDev, unsigned int nCh, ISP_AF_INTERFACE *pAfIf);
 
 #define CUS3A_ERR_API ((s32)0xA0212209)
+#ifdef CHIP_IFORD
+#define DEFAULT_FNX10 16
+#else
+#define DEFAULT_FNX10 18
+#endif
 
 static int _CUS3A_ApiAlgo(u32 nCtlID, CUS3A_ALGO_TYPE_e *peType, u8 *pbCustom)
 {
@@ -160,6 +165,31 @@ typedef struct
 
 static Cus3A_Priv_Data_t g_tCus3APrivData[MAX_CUST_3A_DEV_NUM][MAX_CUST_3A_CHINFO_NUM];
 
+#ifdef CHIP_IFORD
+int LoadIqFile(ISP_DBGBUF_HANDLE *pHandle, u32 uIspDev, u32 uIspCh)
+{
+    MI_PTR pIqBuf = NULL;
+    MI_U32 nSize = 0;
+    int ret;
+
+    if (MI_ISP_CUS3A_GetIqSize(uIspDev, uIspCh, &nSize) != MI_SUCCESS)
+        return -1;
+
+    pIqBuf = CamOsMemAlloc(nSize);
+    if (pIqBuf == NULL)
+        return -1;
+
+    ret = MI_ISP_CUS3A_LoadIqData(uIspDev, uIspCh, &pIqBuf) == MI_SUCCESS ? 0 : -1;
+    if (ret == 0 && IspLoadIqCfg(pHandle, pIqBuf, nSize) != 0)
+    {
+        IspFreeIqCfg(pHandle);
+        ret = -1;
+    }
+    CamOsMemRelease(pIqBuf);
+
+    return ret;
+}
+#else
 int LoadIqFile(ISP_DBGBUF_HANDLE *pHandle, u32 uIspDev, u32 uIspCh)
 {
     MI_ISP_ROOT_PATH_T tRoot;
@@ -200,6 +230,7 @@ int LoadIqFile(ISP_DBGBUF_HANDLE *pHandle, u32 uIspDev, u32 uIspCh)
 
     return ret;
 }
+#endif
 
 void FreeIqFile(ISP_DBGBUF_HANDLE *pHandle)
 {
@@ -248,7 +279,7 @@ int SigmaAeInit(void *pdata, ISP_AE_INIT_PARAM *init_state)
     tAeInput.AvgBlkX = init_state->AvgBlkX;
     tAeInput.AvgBlkY = init_state->AvgBlkY;
 
-    pAe->tAeOutput.FNx10 = 18;
+    pAe->tAeOutput.FNx10 = DEFAULT_FNX10;
     pAe->tAeOutput.CurYx10 = 100;
     pAe->tAeOutput.Shutter = 300;
     pAe->tAeOutput.SensorGain = 1024;
@@ -257,7 +288,16 @@ int SigmaAeInit(void *pdata, ISP_AE_INIT_PARAM *init_state)
     pAe->tAeOutput.SensorGainHDR = 1024;
     pAe->tAeOutput.IspGainHDR = 1024;
 
+#ifdef CHIP_IFORD
+    if (LoadIqFile(&CfgHandle, pstCus3a->nDev, pstCus3a->nCh) < 0)
+    {
+        if (CfgHandle)
+            FreeIqFile(&CfgHandle);
+        return -1;
+    }
+#else
     LoadIqFile(&CfgHandle, pstCus3a->nDev, pstCus3a->nCh);
+#endif
 
     pAe->hAe = AeInit(CfgHandle, &tAeInit, &tAeInput, &pAe->tAeOutput);
     FreeIqFile(&CfgHandle);
@@ -279,6 +319,7 @@ void SigmaAeRelease(void *pdata)
     pstCus3a->tCusAeInfo.hAe = NULL;
 }
 
+#ifndef CHIP_IFORD
 static u32 _SigmaHdrRatio(const AeOutput_t *pOut)
 {
     u64 uShort = (u64)pOut->ShutterHDR * pOut->SensorGainHDR;
@@ -292,6 +333,7 @@ static u32 _SigmaHdrRatio(const AeOutput_t *pOut)
         return 2048;
     return uRatio > 65535 ? 65535 : uRatio;
 }
+#endif
 
 static void _SigmaAeResult(CusAeInfo_t *pAe, ISP_AE_RESULT *result)
 {
@@ -306,6 +348,9 @@ static void _SigmaAeResult(CusAeInfo_t *pAe, ISP_AE_RESULT *result)
     result->IspGainHdrShort = pOut->IspGainHDR;
     result->i4BVx16384 = pOut->i4BVx16384;
     result->HdrRatio = pOut->HdrRatio;
+#ifdef CHIP_IFORD
+    result->HdrRatio1 = pOut->HdrRatio1;
+#endif
 }
 
 void SigmaAeRun(void *pdata, const ISP_AE_INFO *info, ISP_AE_RESULT *result)
@@ -335,7 +380,7 @@ void SigmaAeRun(void *pdata, const ISP_AE_INFO *info, ISP_AE_RESULT *result)
     tAeInput.avgs = (ISPAESample_t *)info->avgs;
     tAeInput.FNx10 = info->FNx10;
     if (tAeInput.FNx10 == 0)
-        tAeInput.FNx10 = 18;
+        tAeInput.FNx10 = DEFAULT_FNX10;
     tAeInput.Shutter = info->Shutter;
     tAeInput.SensorGain = info->SensorGain;
     tAeInput.IspGain = info->IspGain;
@@ -356,7 +401,9 @@ void SigmaAeRun(void *pdata, const ISP_AE_INFO *info, ISP_AE_RESULT *result)
     DoAe(pAe->hAe, &tAeInput, &pAe->tAeOutput);
 
     _SigmaAeResult(pAe, result);
+#ifndef CHIP_IFORD
     result->HdrRatio = _SigmaHdrRatio(&pAe->tAeOutput);
+#endif
     result->Change = pAe->tAeOutput.Change;
     result->AvgY = pAe->tAeOutput.AvgYx10 / 10;
     result->WeightY = pAe->tAeOutput.CurYx10 / 10;
@@ -447,6 +494,9 @@ int SigmaAwbInit(void *pdata, ISP_AWB_INIT_PARAM *param)
     CusAwbInfo_t *pAwb = &pstCus3a->tCusAwbInfo;
     AwbInput_t tAwbInput;
     ISP_DBGBUF_HANDLE CfgHandle = NULL;
+#ifdef CHIP_IFORD
+    CusAWBResult_t tResult;
+#endif
 
     pAwb->tAwbDbg.AWB_DEBUG_AWB_ENABLE = 1;
     pAwb->tAwbDbg.AWB_DEBUG_LEVEL = 0;
@@ -458,9 +508,28 @@ int SigmaAwbInit(void *pdata, ISP_AWB_INIT_PARAM *param)
 
     tAwbInput.tAWBDebug = &pAwb->tAwbDbg;
 
+#ifdef CHIP_IFORD
+    if (LoadIqFile(&CfgHandle, pstCus3a->nDev, pstCus3a->nCh) < 0)
+    {
+        if (CfgHandle)
+            FreeIqFile(&CfgHandle);
+        return -1;
+    }
+#else
     LoadIqFile(&CfgHandle, pstCus3a->nDev, pstCus3a->nCh);
+#endif
 
     pAwb->hAwb = AwbInit(CfgHandle, &tAwbInput, &pAwb->tAwbOutput);
+#ifdef CHIP_IFORD
+    memset(&tResult, 0, sizeof(CusAWBResult_t));
+    tResult.Size = sizeof(CusAEResult_t);
+    tResult.Change = 1;
+    tResult.R_gain = pAwb->tAwbOutput.tGain.nRgain;
+    tResult.G_gain = pAwb->tAwbOutput.tGain.nGbgain;
+    tResult.B_gain = pAwb->tAwbOutput.tGain.nBgain;
+    tResult.ColorTmp = pAwb->tAwbOutput.nColorTmp;
+    MI_ISP_CUS3A_SetAwbParam(pstCus3a->nDev, pstCus3a->nCh, &tResult);
+#endif
 
     FreeIqFile(&CfgHandle);
     pstCus3a->nAwbFrameCnt = 0;

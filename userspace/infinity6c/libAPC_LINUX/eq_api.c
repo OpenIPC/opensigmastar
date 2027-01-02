@@ -3,7 +3,15 @@
 #include "eq_internal.h"
 
 #define EQ_MAGIC       0x30513057
+#ifdef CHIP_IFORD
+#define EQ_BUFFER_SIZE 14268
+#ifndef EQ_VERSION
+#define EQ_VERSION     "2024.0529.0000"
+#endif
+#else
 #define EQ_BUFFER_SIZE 14044
+#define EQ_VERSION     "2023.1107.0000"
+#endif
 #define HANDLE_MAX     100
 
 _Static_assert(sizeof(struct eq_object) <= EQ_BUFFER_SIZE, "size of the EQ object");
@@ -79,7 +87,7 @@ EQ_HANDLE IaaEq_Init(char *working_buffer_address, AudioEqInit *eq_init_config)
         ALGO_ERR("[EQ]****************** Fail! IC version check wrong, disable EQ Lib **********************");
         return NULL;
     }
-    ALGO_MSG("[EQ]EQ IC check pass. ver.2023.1107.0000");
+    ALGO_MSG("[EQ]EQ IC check pass. ver." EQ_VERSION);
     ALGO_MSG("[EQ]FFT mode: floating point mode.");
     memset(object, 0, IaaEq_GetBufferSize());
     object->magic = EQ_MAGIC;

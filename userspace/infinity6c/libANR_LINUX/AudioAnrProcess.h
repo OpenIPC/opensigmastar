@@ -74,6 +74,9 @@ ALGO_ANR_RET IaaAnr_Run(ANR_HANDLE handle, short *pss_audio_in);
 ALGO_ANR_RET IaaAnr_Free(ANR_HANDLE handle);
 ALGO_ANR_RET IaaAnr_SetHandleId(ANR_HANDLE handle, int id);
 ALGO_ANR_RET IaaAnr_EnhanceNNBFMode(ANR_HANDLE handle, ANR_BF_HANDLE handle2, int is_enable);
+#ifdef CHIP_IFORD
+ALGO_ANR_RET IaaAnr_EnableAutoSmooth(ANR_HANDLE handle, int enable);
+#endif
 ALGO_ANR_RET IaaAnr_EnableComfortNoise(ANR_HANDLE handle, int enable, int dB);
 unsigned int IaaAnr_GetJsonFileSize(char *jsonfile);
 ALGO_ANR_RET IaaAnr_ReadJson(ANR_HANDLE handle, char *jsonBuffer, char *jsonfile, unsigned int buffSize);

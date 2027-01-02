@@ -44,6 +44,17 @@
 #define IPU_TASK_PRIO_DEFAULT       20
 #define IPU_ALL_CORES               ((1 << MI_IPU_MAX_DEV_NUM) - 1)
 #define IPU_VARIABLE_GROUP_MAGIC    0x56474E00
+#ifndef CHIP_IFORD
+#define IPU_NEEDS_POOL(depth)       1
+#define IPU_EXT_HEADER_SIZE         offsetof(SGS_ImgHdrExt_t, au32Reserved)
+#define IPU_FS_RDONLY               O_RDONLY
+#define IPU_FS_SEEK_SET             SEEK_SET
+#else
+#define IPU_NEEDS_POOL(depth)       ((depth) != 0)
+#define IPU_EXT_HEADER_SIZE         sizeof(SGS_ImgHdrExt_t)
+#define IPU_FS_RDONLY               CAM_FS_O_RDONLY
+#define IPU_FS_SEEK_SET             CAM_FS_SEEK_SET
+#endif
 #define IPU_INVALID_CHN_ID          E_IPU_ERR_NO_AVAILABLE_CHNID
 #define IPU_ALIGN_UP(x, align)      (((x) + ((align) - 1)) & ~((align) - 1))
 #define IPU_ALIGN_UP_NEG(x, align)  (((x) + (align) - 1) & (-(align)))
@@ -90,7 +101,9 @@ void __attribute__((constructor)) __MI_IPU_LibInit__(void)
 {
     memset(&g_stDev, 0, sizeof(g_stDev));
 #ifdef CHIP_IFADO
+#ifndef CHIP_IFORD
     CamOsMutexInit(&g_stDev.CHNLock);
+#endif
     _MI_IPU_InitDeviceLock();
 #endif
 }
@@ -286,7 +299,7 @@ static MI_S32 _MI_IPU_DefaultReadFunc(void *dst_buf, int offset, int size, char 
     const char *filename = ctx;
     CamFsFd tFD;
 
-    s32Ret = CamFsOpen(&tFD, filename, O_RDONLY, 0644);
+    s32Ret = CamFsOpen(&tFD, filename, IPU_FS_RDONLY, 0644);
     if (s32Ret != 0)
     {
         CamOsPrintf("Open %s FAIL\n", filename);
@@ -294,7 +307,7 @@ static MI_S32 _MI_IPU_DefaultReadFunc(void *dst_buf, int offset, int size, char 
     }
 
     if (offset > 0)
-        CamFsSeek(tFD, offset, SEEK_SET);
+        CamFsSeek(tFD, offset, IPU_FS_SEEK_SET);
 
     len = 0;
     while (len < size)
@@ -616,13 +629,13 @@ static int _MI_IPU_AllocPrivateBuffer(MI_IPU_CHN_t *pstCHN, MI_IPU_PrivatePool_t
     pvPool->u32TotalDepth = depthSet;
     pvPool->u32TotalAvailable = depthSet;
     pvPool->pbAvailable = CamOsMemCalloc(1, depthSet * sizeof(MI_BOOL));
-    if (pvPool->pbAvailable == NULL)
+    if (pvPool->pbAvailable == NULL && IPU_NEEDS_POOL(depthSet))
     {
         CamOsPrintf("Error: out of memory when allocate memory for private pool\n");
         return E_IPU_ERR_NOMEM;
     }
     pvPool->pstTensorBuffer = CamOsMemCalloc(1, depthSet * portCount * sizeof(MI_IPU_TensorBuffer_t));
-    if (pvPool->pstTensorBuffer == NULL)
+    if (pvPool->pstTensorBuffer == NULL && IPU_NEEDS_POOL(depthSet))
     {
         CamOsMemRelease(pvPool->pbAvailable);
         pvPool->pbAvailable = NULL;
@@ -696,7 +709,13 @@ static void _MI_IPU_FreePrivateBuffer(MI_IPU_CHN_t *pstCHN, MI_IPU_PrivatePool_t
         }
     }
 
+#ifdef CHIP_IFORD
+    if (pvPool->pstTensorBuffer)
+#endif
     CamOsMemRelease(pvPool->pstTensorBuffer);
+#ifdef CHIP_IFORD
+    if (pvPool->pbAvailable)
+#endif
     CamOsMemRelease(pvPool->pbAvailable);
     memset(pvPool, 0, sizeof(MI_IPU_PrivatePool_t));
 }
@@ -1017,7 +1036,10 @@ static inline MI_S32 MI_IPU_CreateDeviceExt(MI_IPU_DevAttrInternal_t *pstDevAttr
 
     if (u32TotalRef == 0)
     {
-#ifdef CHIP_IFADO
+#ifdef CHIP_IFORD
+        _MI_IPU_SendVer2Drv(IPU_LIB_VERSION);
+        CamOsMutexInit(&pstDev->CHNLock);
+#elif defined(CHIP_IFADO)
         _MI_IPU_SendVer2Drv(IPU_LIB_VERSION);
 #else
         CamOsMutexInit(&pstDev->CHNLock);
@@ -1038,6 +1060,12 @@ static inline MI_S32 MI_IPU_CreateDeviceExt(MI_IPU_DevAttrInternal_t *pstDevAttr
 MI_S32 MI_IPU_CreateDevice(MI_IPU_DevAttr_t *pstDevAttr, SerializedReadFunc pReadFunc, char *pReadCtx, MI_U32 FWSize)
 {
     MI_IPU_DevAttrInternal_t stDevAttrInternal;
+#ifdef CHIP_IFORD
+    MI_SYS_RunEnv_e eRunEnv;
+
+    if (MI_SYS_GetRunEnvOnce(0, &eRunEnv) != MI_SUCCESS)
+        return -1;
+#endif
 
     g_eDebugLevel = _MI_PRINT_GetDebugLevel(MI_MODULE_NAME);
     if (pstDevAttr == NULL)
@@ -1049,7 +1077,9 @@ MI_S32 MI_IPU_CreateDevice(MI_IPU_DevAttr_t *pstDevAttr, SerializedReadFunc pRea
     stDevAttrInternal.u32MaxVariableBufSize = pstDevAttr->u32MaxVariableBufSize;
     stDevAttrInternal.u32Ipu = pstDevAttr->u32CoreMask;
     stDevAttrInternal.u32VariableGroup = _MI_IPU_Map_VariableGroup(pstDevAttr->u32VariableGroup);
-#ifdef CHIP_IFADO
+#ifdef CHIP_IFORD
+    _MI_IPU_LimitDevAttr(eRunEnv, &stDevAttrInternal.u32Ipu, &stDevAttrInternal.u32VariableGroup);
+#elif defined(CHIP_IFADO)
     _MI_IPU_LimitDevAttr(&stDevAttrInternal.u32Ipu, &stDevAttrInternal.u32VariableGroup);
 #endif
 
@@ -1062,8 +1092,10 @@ static MI_S32 _MI_IPU_DestroyDeviceExt(MI_IPU_DestroyDevAttr_t *pstDestroyDevAtt
     MI_U32 u32DevId;
     MI_IPU_Dev_t *pstDev = &g_stDev;
     MI_IPU_DestroyParam_t stDestroyParam;
-#ifndef CHIP_IFADO
+#if !defined(CHIP_IFADO) || defined(CHIP_IFORD)
     MI_U32 u32Valid = 0;
+#endif
+#ifndef CHIP_IFADO
     MI_U32 u32IpuAliveStatus;
 #endif
 
@@ -1074,7 +1106,7 @@ static MI_S32 _MI_IPU_DestroyDeviceExt(MI_IPU_DestroyDevAttr_t *pstDestroyDevAtt
         if (pstDev->as32RefCnt[u32DevId] > 0)
         {
             pstDev->as32RefCnt[u32DevId]--;
-#ifndef CHIP_IFADO
+#if !defined(CHIP_IFADO) || defined(CHIP_IFORD)
             u32Valid = pstDev->as32RefCnt[u32DevId] == 0;
 #endif
         }
@@ -1093,6 +1125,8 @@ static MI_S32 _MI_IPU_DestroyDeviceExt(MI_IPU_DestroyDevAttr_t *pstDestroyDevAtt
     if (s32Ret == MI_SUCCESS)
         _MI_IPU_DeviceAliveStatus(&u32IpuAliveStatus);
 
+#endif
+#if !defined(CHIP_IFADO) || defined(CHIP_IFORD)
     if (u32Valid)
         CamOsMutexDestroy(&pstDev->CHNLock);
 #endif
@@ -1119,10 +1153,18 @@ MI_S32 MI_IPU_DestroyDevice(void)
 MI_S32 MI_IPU_DestroyDeviceExt(MI_IPU_DevAttr_t *pstIPUDevAttr)
 {
     MI_IPU_DestroyDevAttr_t stAttr;
+#ifdef CHIP_IFORD
+    MI_SYS_RunEnv_e eRunEnv;
+
+    if (MI_SYS_GetRunEnvOnce(0, &eRunEnv) != MI_SUCCESS)
+        return -1;
+    if (eRunEnv <= E_MI_SYS_RUN_ON_RTOS_SIDE)
+        return MI_IPU_DestroyDevice();
+#endif
 
     stAttr.u32Ipu = pstIPUDevAttr->u32CoreMask;
     stAttr.u32VariableGroup = _MI_IPU_Map_VariableGroup(pstIPUDevAttr->u32VariableGroup);
-#ifdef CHIP_IFADO
+#if defined(CHIP_IFADO) && !defined(CHIP_IFORD)
     _MI_IPU_LimitDevAttr(&stAttr.u32Ipu, &stAttr.u32VariableGroup);
 #endif
 
@@ -1209,6 +1251,31 @@ static MI_BOOL _MI_IPU_ExtHeaderInModel(const MI_IPU_CHN_t *pstCHN, MI_U32 u32Of
                               u32InputCount * sizeof(SGS_InputTensorAlignInfo_t));
 }
 
+#ifdef CHIP_IFORD
+static inline MI_S32 _MI_IPU_AllocTensorShapes(MI_IPU_CHN_t *pstCHN, const sgs_img_hdr *pstModelHead)
+{
+    MI_IPU_SubNet_InputOutputDescInternal_t *pstDesc = &pstCHN->stChnInOutDesc;
+
+    pstDesc->astMI_InputTensorShapes = CamOsMemCalloc(1, pstModelHead->s32InputNum * sizeof(MI_IPU_TensorDescInternal_t));
+    pstDesc->astMI_OutputTensorShapes = CamOsMemCalloc(1, pstModelHead->s32OutputNum * sizeof(MI_IPU_TensorDescInternal_t));
+    if (pstDesc->astMI_InputTensorShapes == NULL || pstDesc->astMI_OutputTensorShapes == NULL)
+    {
+        IPU_PRINT(MI_DBG_ERR, "out of memory when malloc channel%u's inputTensorShapes\n", pstCHN->u32ChnId);
+        return E_IPU_ERR_NOMEM;
+    }
+
+    return MI_SUCCESS;
+}
+
+static inline void _MI_IPU_FreeTensorShapes(MI_IPU_CHN_t *pstCHN)
+{
+    if (pstCHN->stChnInOutDesc.astMI_InputTensorShapes)
+        CamOsMemRelease(pstCHN->stChnInOutDesc.astMI_InputTensorShapes);
+    if (pstCHN->stChnInOutDesc.astMI_OutputTensorShapes)
+        CamOsMemRelease(pstCHN->stChnInOutDesc.astMI_OutputTensorShapes);
+}
+
+#endif
 static MI_S32 MI_IPU_CreateCHNWrap(MI_IPU_CHN *ptChnId, MI_IPU_ChnAttrInternal_t *pstChnAttr, SerializedReadFunc pReadFunc,
                                    char *pReadCtx)
 {
@@ -1418,6 +1485,12 @@ static MI_S32 MI_IPU_CreateCHNWrap(MI_IPU_CHN *ptChnId, MI_IPU_ChnAttrInternal_t
         goto ERR_FREE_MODEL;
     }
 
+#ifdef CHIP_IFORD
+    s32Ret = _MI_IPU_AllocTensorShapes(pstCHN, pstModelHead);
+    if (s32Ret != MI_SUCCESS)
+        goto ERR_FREE_MODEL;
+
+#endif
     pstTensorData = (SGS_Tensor_t *)((char *)pstModelHead + pstModelHead->u32InputOffset);
     pstCHN->stChnInOutDesc.u32InputTensorCount = pstModelHead->s32InputNum;
     for (i = 0; i < pstCHN->stChnInOutDesc.u32InputTensorCount; i++)
@@ -1642,6 +1715,9 @@ ERR_FREE_INPUT:
     s32Ret = E_IPU_ERR_NOBUF;
     _MI_IPU_DestroyCHN(u32ChnId);
 ERR_FREE_MODEL:
+#ifdef CHIP_IFORD
+    _MI_IPU_FreeTensorShapes(pstCHN);
+#endif
     if (pstCHN->u64IpuFwPhyAddrExt)
         _MI_IPU_PrivateDevChnHeapFree(u32ChnId, pstCHN->u64IpuFwPhyAddrExt);
 
@@ -1671,6 +1747,9 @@ static inline MI_S32 MI_IPU_DestroyCHNWrap(MI_IPU_CHN u32ChnId)
     MI_U32 u32TotalRef = 0;
     MI_IPU_CHN_t *pstCHN;
     MI_IPU_Dev_t *pstDev = &g_stDev;
+#ifdef CHIP_IFORD
+    MI_S32 s32Ret;
+#endif
 
     for (u32DevId = 0; u32DevId < MI_IPU_MAX_DEV_NUM; u32DevId++)
         u32TotalRef += pstDev->as32RefCnt[u32DevId];
@@ -1691,7 +1770,14 @@ static inline MI_S32 MI_IPU_DestroyCHNWrap(MI_IPU_CHN u32ChnId)
         _MI_IPU_PutPrivatePool(pstCHN);
     }
 
+#ifndef CHIP_IFORD
     _MI_IPU_DestroyCHN(u32ChnId);
+#else
+    s32Ret = _MI_IPU_DestroyCHN(u32ChnId);
+    _MI_IPU_FreeTensorShapes(pstCHN);
+    if (s32Ret == IPU_CHN_STILL_SHARED)
+        goto FREE_CHN;
+#endif
 
     if (pstCHN->u64IpuFwPhyAddrExt)
         _MI_IPU_PrivateDevChnHeapFree(u32ChnId, pstCHN->u64IpuFwPhyAddrExt);
@@ -1699,10 +1785,20 @@ static inline MI_S32 MI_IPU_DestroyCHNWrap(MI_IPU_CHN u32ChnId)
     if (pstCHN->u64UserModelPhyAddr == 0)
         _MI_IPU_PrivateDevChnHeapFree(u32ChnId, pstCHN->phyAddrModel);
 
+#ifdef CHIP_IFORD
+FREE_CHN:
+    if (pstCHN->pstCHNShare)
+        CamOsMemRelease(pstCHN->pstCHNShare);
+#endif
     CamOsMemRelease(g_pstCHN[u32ChnId]);
     g_pstCHN[u32ChnId] = NULL;
 
+#ifndef CHIP_IFORD
     MI_S32 s32Ret = _MI_IPU_PutChannelId(&u32ChnId);
+#else
+    if (s32Ret != IPU_CHN_STILL_SHARED)
+        s32Ret = _MI_IPU_PutChannelId(&u32ChnId);
+#endif
 
     IPU_PRINT(MI_DBG_API, "client [%d] Destroy IPU channel %u\n", _MI_IPU_GetPid(), u32ChnId);
 
@@ -2103,6 +2199,12 @@ MI_S32 MI_IPU_GetInputTensors(MI_IPU_CHN u32ChnId, MI_IPU_TensorVector_t *pstInp
     MI_U32 u32DevId;
     MI_U32 u32TotalRef = 0;
     MI_IPU_Dev_t *pstDev = &g_stDev;
+#ifdef CHIP_IFORD
+    MI_SYS_RunEnv_e eRunEnv;
+
+    if (MI_SYS_GetRunEnvOnce(0, &eRunEnv) != MI_SUCCESS)
+        return E_IPU_ERR_FAILED;
+#endif
 
     for (u32DevId = 0; u32DevId < MI_IPU_MAX_DEV_NUM; u32DevId++)
         u32TotalRef += pstDev->as32RefCnt[u32DevId];
@@ -2113,6 +2215,11 @@ MI_S32 MI_IPU_GetInputTensors(MI_IPU_CHN u32ChnId, MI_IPU_TensorVector_t *pstInp
     if (pstCHN == NULL)
         return E_IPU_ERR_INVALID_CHNID;
 
+#ifdef CHIP_IFORD
+    if (eRunEnv == E_MI_SYS_RUN_ON_DUAL_OS_LINUX_USER_SIDE && pstCHN->bDupChn)
+        return _MI_IPU_SyncInterProcessTensors(pstCHN, pstInputTensorVector, E_INTER_PROCESS_INPUT_TENSORS, E_INTER_PROCESS_GET_TENSORS);
+
+#endif
     CamOsMutexLock(&pstCHN->inputBufferLock);
     ret = _MI_IPU_GetBuffer(pstCHN, &pstCHN->privateInputPool, pstInputTensorVector, FALSE);
     CamOsMutexUnlock(&pstCHN->inputBufferLock);
@@ -2127,6 +2234,12 @@ MI_S32 MI_IPU_PutInputTensors(MI_IPU_CHN u32ChnId, MI_IPU_TensorVector_t *pstInp
     MI_U32 u32DevId;
     MI_U32 u32TotalRef = 0;
     MI_IPU_Dev_t *pstDev = &g_stDev;
+#ifdef CHIP_IFORD
+    MI_SYS_RunEnv_e eRunEnv;
+
+    if (MI_SYS_GetRunEnvOnce(0, &eRunEnv) != MI_SUCCESS)
+        return E_IPU_ERR_FAILED;
+#endif
 
     for (u32DevId = 0; u32DevId < MI_IPU_MAX_DEV_NUM; u32DevId++)
         u32TotalRef += pstDev->as32RefCnt[u32DevId];
@@ -2137,6 +2250,11 @@ MI_S32 MI_IPU_PutInputTensors(MI_IPU_CHN u32ChnId, MI_IPU_TensorVector_t *pstInp
     if (pstCHN == NULL)
         return E_IPU_ERR_INVALID_CHNID;
 
+#ifdef CHIP_IFORD
+    if (eRunEnv == E_MI_SYS_RUN_ON_DUAL_OS_LINUX_USER_SIDE && pstCHN->bDupChn)
+        return _MI_IPU_SyncInterProcessTensors(pstCHN, pstInputTensorVector, E_INTER_PROCESS_INPUT_TENSORS, E_INTER_PROCESS_PUT_TENSORS);
+
+#endif
     CamOsMutexLock(&pstCHN->inputBufferLock);
     ret = _MI_IPU_PutBuffer(pstCHN, &pstCHN->privateInputPool, pstInputTensorVector, FALSE);
     CamOsMutexUnlock(&pstCHN->inputBufferLock);
@@ -2151,6 +2269,12 @@ MI_S32 MI_IPU_GetOutputTensors(MI_IPU_CHN u32ChnId, MI_IPU_TensorVector_t *pstIn
     MI_U32 u32DevId;
     MI_U32 u32TotalRef = 0;
     MI_IPU_Dev_t *pstDev = &g_stDev;
+#ifdef CHIP_IFORD
+    MI_SYS_RunEnv_e eRunEnv;
+
+    if (MI_SYS_GetRunEnvOnce(0, &eRunEnv) != MI_SUCCESS)
+        return E_IPU_ERR_FAILED;
+#endif
 
     for (u32DevId = 0; u32DevId < MI_IPU_MAX_DEV_NUM; u32DevId++)
         u32TotalRef += pstDev->as32RefCnt[u32DevId];
@@ -2161,6 +2285,11 @@ MI_S32 MI_IPU_GetOutputTensors(MI_IPU_CHN u32ChnId, MI_IPU_TensorVector_t *pstIn
     if (pstCHN == NULL)
         return E_IPU_ERR_INVALID_CHNID;
 
+#ifdef CHIP_IFORD
+    if (eRunEnv == E_MI_SYS_RUN_ON_DUAL_OS_LINUX_USER_SIDE && pstCHN->bDupChn)
+        return _MI_IPU_SyncInterProcessTensors(pstCHN, pstInputTensorVector, E_INTER_PROCESS_OUTPUT_TENSORS, E_INTER_PROCESS_GET_TENSORS);
+
+#endif
     CamOsMutexLock(&pstCHN->outputBufferLock);
     ret = _MI_IPU_GetBuffer(pstCHN, &pstCHN->privateOutputPool, pstInputTensorVector, TRUE);
     CamOsMutexUnlock(&pstCHN->outputBufferLock);
@@ -2175,6 +2304,12 @@ MI_S32 MI_IPU_PutOutputTensors(MI_IPU_CHN u32ChnId, MI_IPU_TensorVector_t *pstIn
     MI_U32 u32DevId;
     MI_U32 u32TotalRef = 0;
     MI_IPU_Dev_t *pstDev = &g_stDev;
+#ifdef CHIP_IFORD
+    MI_SYS_RunEnv_e eRunEnv;
+
+    if (MI_SYS_GetRunEnvOnce(0, &eRunEnv) != MI_SUCCESS)
+        return E_IPU_ERR_FAILED;
+#endif
 
     for (u32DevId = 0; u32DevId < MI_IPU_MAX_DEV_NUM; u32DevId++)
         u32TotalRef += pstDev->as32RefCnt[u32DevId];
@@ -2185,6 +2320,11 @@ MI_S32 MI_IPU_PutOutputTensors(MI_IPU_CHN u32ChnId, MI_IPU_TensorVector_t *pstIn
     if (pstCHN == NULL)
         return E_IPU_ERR_INVALID_CHNID;
 
+#ifdef CHIP_IFORD
+    if (eRunEnv == E_MI_SYS_RUN_ON_DUAL_OS_LINUX_USER_SIDE && pstCHN->bDupChn)
+        return _MI_IPU_SyncInterProcessTensors(pstCHN, pstInputTensorVector, E_INTER_PROCESS_OUTPUT_TENSORS, E_INTER_PROCESS_PUT_TENSORS);
+
+#endif
     CamOsMutexLock(&pstCHN->outputBufferLock);
     ret = _MI_IPU_PutBuffer(pstCHN, &pstCHN->privateOutputPool, pstInputTensorVector, TRUE);
     CamOsMutexUnlock(&pstCHN->outputBufferLock);
@@ -2370,9 +2510,13 @@ static MI_S32 _MI_IPU_InvokeExt(MI_IPU_Tensor_t *pstInTensor, MI_IPU_Tensor_t *p
 
         if (s32Tmp == 0)
         {
+#ifndef CHIP_IFORD
             _MI_IPU_DeviceLock();
+#endif
             s32ResetVal = _MI_IPU_Reset_Dev(pstVector->u32ResetIpu);
+#ifndef CHIP_IFORD
             _MI_IPU_DeviceUnlock();
+#endif
             if (s32ResetVal == MI_SUCCESS)
             {
                 s32Ret = _MI_IPU_Invoke(pstVector);
@@ -2426,6 +2570,35 @@ static MI_S32 _MI_IPU_InvokeExt(MI_IPU_Tensor_t *pstInTensor, MI_IPU_Tensor_t *p
     return s32Ret;
 }
 
+#ifndef CHIP_IFORD
+#define IPU_INVOKE_EXT(in, out, vector) _MI_IPU_InvokeExt(in, out, vector)
+#else
+#define IPU_INVOKE_EXT(in, out, vector) _MI_IPU_InvokeShared(eRunEnv, in, out, vector)
+
+static MI_S32 _MI_IPU_InvokeShared(MI_SYS_RunEnv_e eRunEnv, MI_IPU_Tensor_t *pstInTensor, MI_IPU_Tensor_t *pstOutTensor,
+                                   MI_IPU_InOutTensorVector_t *pstVector)
+{
+    MI_S32 s32Ret;
+    MI_U32 u32Size = (pstVector->u32TotalInputTensors + pstVector->u32TotalOutputTensors) * sizeof(MI_IPU_TensorInternal_t);
+    MI_IPU_TensorInternal_t *pstShared;
+
+    if (eRunEnv != E_MI_SYS_RUN_ON_DUAL_OS_LINUX_USER_SIDE)
+        return _MI_IPU_InvokeExt(pstInTensor, pstOutTensor, pstVector);
+
+    s32Ret = _MI_IPU_AllocSyncBuffer(u32Size, &pstVector->u64ArrayTensorsPhyAddr, &pstShared);
+    if (s32Ret != MI_SUCCESS)
+        return s32Ret;
+
+    memcpy(pstShared, pstVector->pstArrayTensors, u32Size);
+    pstVector->pstArrayTensors = pstShared;
+    MI_SYS_FlushInvCache(pstShared, u32Size);
+    s32Ret = _MI_IPU_InvokeExt(pstInTensor, pstOutTensor, pstVector);
+    _MI_IPU_FreeSyncBuffer(u32Size, pstVector->u64ArrayTensorsPhyAddr, pstShared);
+
+    return s32Ret;
+}
+
+#endif
 MI_S32 MI_IPU_Invoke(MI_IPU_CHN u32ChnId, MI_IPU_TensorVector_t *pstInputTensorVector, MI_IPU_TensorVector_t *pstOutputTensorVector)
 {
     MI_S32 s32Ret;
@@ -2436,6 +2609,12 @@ MI_S32 MI_IPU_Invoke(MI_IPU_CHN u32ChnId, MI_IPU_TensorVector_t *pstInputTensorV
     MI_IPU_InOutTensorVector_t stVector;
     MI_IPU_TensorInternal_t astArrayTensors[MI_IPU_MAX_TENSOR_CNT];
     MI_IPU_TensorInternal_t *pstTensorInternal;
+#ifdef CHIP_IFORD
+    MI_SYS_RunEnv_e eRunEnv;
+
+    if (MI_SYS_GetRunEnvOnce(0, &eRunEnv) != MI_SUCCESS)
+        return E_IPU_ERR_FAILED;
+#endif
 
     pstCHN = _MI_IPU_ChnValidCheck(u32ChnId);
     if (pstCHN == NULL)
@@ -2514,7 +2693,7 @@ MI_S32 MI_IPU_Invoke(MI_IPU_CHN u32ChnId, MI_IPU_TensorVector_t *pstInputTensorV
             pstOutputTensorVector->astArrayTensors[i].phyTensorAddr[0] >> IPU_PHY_ADDR_SHIFT;
 
     stVector.u32BatchN = 1;
-    s32Ret = _MI_IPU_InvokeExt(pstInputTensorVector->astArrayTensors, pstOutputTensorVector->astArrayTensors, &stVector);
+    s32Ret = IPU_INVOKE_EXT(pstInputTensorVector->astArrayTensors, pstOutputTensorVector->astArrayTensors, &stVector);
 
     return s32Ret;
 }
@@ -2526,6 +2705,12 @@ MI_S32 MI_IPU_GetInputTensors2(MI_IPU_CHN u32ChnId, MI_IPU_BatchInvokeParam_t *p
     MI_U32 u32DevId;
     MI_U32 u32TotalRef = 0;
     MI_IPU_Dev_t *pstDev = &g_stDev;
+#ifdef CHIP_IFORD
+    MI_SYS_RunEnv_e eRunEnv;
+
+    if (MI_SYS_GetRunEnvOnce(0, &eRunEnv) != MI_SUCCESS)
+        return E_IPU_ERR_FAILED;
+#endif
 
     if (pstInvokeParam == NULL)
     {
@@ -2554,6 +2739,11 @@ MI_S32 MI_IPU_GetInputTensors2(MI_IPU_CHN u32ChnId, MI_IPU_BatchInvokeParam_t *p
         return E_IPU_ERR_INVALID_BATCH_NUM;
     }
 
+#ifdef CHIP_IFORD
+    if (eRunEnv == E_MI_SYS_RUN_ON_DUAL_OS_LINUX_USER_SIDE && pstCHN->bDupChn)
+        return _MI_IPU_SyncInterProcessTensors2(pstCHN, pstInvokeParam, E_INTER_PROCESS_INPUT_TENSORS2, E_INTER_PROCESS_GET_TENSORS);
+
+#endif
     CamOsMutexLock(&pstCHN->inputBufferLock);
     ret = _MI_IPU_GetBuffer2(pstCHN, &pstCHN->privateInputPool, pstInvokeParam, FALSE);
     CamOsMutexUnlock(&pstCHN->inputBufferLock);
@@ -2568,6 +2758,12 @@ MI_S32 MI_IPU_PutInputTensors2(MI_IPU_CHN u32ChnId, MI_IPU_BatchInvokeParam_t *p
     MI_U32 u32DevId;
     MI_U32 u32TotalRef = 0;
     MI_IPU_Dev_t *pstDev = &g_stDev;
+#ifdef CHIP_IFORD
+    MI_SYS_RunEnv_e eRunEnv;
+
+    if (MI_SYS_GetRunEnvOnce(0, &eRunEnv) != MI_SUCCESS)
+        return E_IPU_ERR_FAILED;
+#endif
 
     if (pstInvokeParam == NULL)
     {
@@ -2597,6 +2793,11 @@ MI_S32 MI_IPU_PutInputTensors2(MI_IPU_CHN u32ChnId, MI_IPU_BatchInvokeParam_t *p
         return E_IPU_ERR_INVALID_BATCH_NUM;
     }
 
+#ifdef CHIP_IFORD
+    if (eRunEnv == E_MI_SYS_RUN_ON_DUAL_OS_LINUX_USER_SIDE && pstCHN->bDupChn)
+        return _MI_IPU_SyncInterProcessTensors2(pstCHN, pstInvokeParam, E_INTER_PROCESS_INPUT_TENSORS2, E_INTER_PROCESS_PUT_TENSORS);
+
+#endif
     CamOsMutexLock(&pstCHN->inputBufferLock);
     ret = _MI_IPU_PutBuffer2(pstCHN, &pstCHN->privateInputPool, pstInvokeParam, FALSE);
     CamOsMutexUnlock(&pstCHN->inputBufferLock);
@@ -2611,6 +2812,12 @@ MI_S32 MI_IPU_GetOutputTensors2(MI_IPU_CHN u32ChnId, MI_IPU_BatchInvokeParam_t *
     MI_U32 u32DevId;
     MI_U32 u32TotalRef = 0;
     MI_IPU_Dev_t *pstDev = &g_stDev;
+#ifdef CHIP_IFORD
+    MI_SYS_RunEnv_e eRunEnv;
+
+    if (MI_SYS_GetRunEnvOnce(0, &eRunEnv) != MI_SUCCESS)
+        return E_IPU_ERR_FAILED;
+#endif
 
     if (pstInvokeParam == NULL)
     {
@@ -2639,6 +2846,11 @@ MI_S32 MI_IPU_GetOutputTensors2(MI_IPU_CHN u32ChnId, MI_IPU_BatchInvokeParam_t *
         return E_IPU_ERR_INVALID_BATCH_NUM;
     }
 
+#ifdef CHIP_IFORD
+    if (eRunEnv == E_MI_SYS_RUN_ON_DUAL_OS_LINUX_USER_SIDE && pstCHN->bDupChn)
+        return _MI_IPU_SyncInterProcessTensors2(pstCHN, pstInvokeParam, E_INTER_PROCESS_OUTPUT_TENSORS2, E_INTER_PROCESS_GET_TENSORS);
+
+#endif
     CamOsMutexLock(&pstCHN->outputBufferLock);
     ret = _MI_IPU_GetBuffer2(pstCHN, &pstCHN->privateOutputPool, pstInvokeParam, TRUE);
     CamOsMutexUnlock(&pstCHN->outputBufferLock);
@@ -2653,6 +2865,12 @@ MI_S32 MI_IPU_PutOutputTensors2(MI_IPU_CHN u32ChnId, MI_IPU_BatchInvokeParam_t *
     MI_U32 u32DevId;
     MI_U32 u32TotalRef = 0;
     MI_IPU_Dev_t *pstDev = &g_stDev;
+#ifdef CHIP_IFORD
+    MI_SYS_RunEnv_e eRunEnv;
+
+    if (MI_SYS_GetRunEnvOnce(0, &eRunEnv) != MI_SUCCESS)
+        return E_IPU_ERR_FAILED;
+#endif
 
     if (pstInvokeParam == NULL)
     {
@@ -2682,6 +2900,11 @@ MI_S32 MI_IPU_PutOutputTensors2(MI_IPU_CHN u32ChnId, MI_IPU_BatchInvokeParam_t *
         return E_IPU_ERR_INVALID_BATCH_NUM;
     }
 
+#ifdef CHIP_IFORD
+    if (eRunEnv == E_MI_SYS_RUN_ON_DUAL_OS_LINUX_USER_SIDE && pstCHN->bDupChn)
+        return _MI_IPU_SyncInterProcessTensors2(pstCHN, pstInvokeParam, E_INTER_PROCESS_OUTPUT_TENSORS2, E_INTER_PROCESS_PUT_TENSORS);
+
+#endif
     CamOsMutexLock(&pstCHN->outputBufferLock);
     ret = _MI_IPU_PutBuffer2(pstCHN, &pstCHN->privateOutputPool, pstInvokeParam, TRUE);
     CamOsMutexUnlock(&pstCHN->outputBufferLock);
@@ -2729,6 +2952,12 @@ static MI_S32 _MI_IPU_Invoke2(MI_IPU_CHN u32ChnId, MI_IPU_BatchInvokeParam_t *ps
     MI_IPU_Tensor_t *pstInTensor, *pstOutTensor;
     MI_IPU_InOutTensorVector_t stVector;
     MI_IPU_TensorInternal_t astArrayTensors[MI_IPU_MAX_BATCH_TENSOR_CNT];
+#ifdef CHIP_IFORD
+    MI_SYS_RunEnv_e eRunEnv;
+
+    if (MI_SYS_GetRunEnvOnce(0, &eRunEnv) != MI_SUCCESS)
+        return E_IPU_ERR_FAILED;
+#endif
 
     if (pstInvokeParam == NULL)
     {
@@ -2919,7 +3148,7 @@ __invoke:
     pstInTensor = pstInvokeParam->astArrayTensors;
     pstOutTensor = &pstInvokeParam->astArrayTensors[stVector.u32TotalInputTensors];
 
-    s32Ret = _MI_IPU_InvokeExt(pstInTensor, pstOutTensor, &stVector);
+    s32Ret = IPU_INVOKE_EXT(pstInTensor, pstOutTensor, &stVector);
     if (s32Ret != MI_SUCCESS)
         return s32Ret;
 
@@ -3015,7 +3244,7 @@ static inline MI_S32 _MI_IPU_GetOfflineModeStaticInfo(SerializedReadFunc pReadFu
                 CamOsPrintf("fail to allocate memory for model ext header\n");
                 return E_IPU_ERR_NOMEM;
             }
-            if (pReadFunc(pstExtHead, modelHead->u32YUV420_H_Pitch_Alignment, offsetof(SGS_ImgHdrExt_t, au32Reserved), read_ctx)
+            if (pReadFunc(pstExtHead, modelHead->u32YUV420_H_Pitch_Alignment, IPU_EXT_HEADER_SIZE, read_ctx)
                 != 0)
             {
                 CamOsMemRelease(modelHead);
@@ -3093,12 +3322,23 @@ MI_S32 MI_IPU_GetOfflineModeStaticInfo(SerializedReadFunc pReadFunc, char *pRead
 MI_S32 MI_IPU_CancelInvoke(MI_U32 u32ThreadId, MI_IPU_CHN u32ChnId)
 {
     MI_IPU_CancelInvokeParam_t stCancelParam;
+#ifdef CHIP_IFORD
+    MI_SYS_RunEnv_e eRunEnv;
+#endif
     MI_U32 u32DevId;
     MI_U32 u32TotalRef = 0;
 
+#ifdef CHIP_IFORD
+    if (MI_SYS_GetRunEnvOnce(0, &eRunEnv) != MI_SUCCESS)
+        return E_IPU_ERR_NOT_SUPPORT_CANCELINVOKE;
+    if (eRunEnv == E_MI_SYS_RUN_ON_DUAL_OS_LINUX_USER_SIDE)
+    {
+        CamOsPrintf("Error: do not support Dual-OS\n");
+#else
     if (MI_SYS_IsBesideRtos())
     {
         CamOsPrintf("Error: MI_IPU_CancelInvoke does not work with an RTOS\n");
+#endif
         return E_IPU_ERR_NOT_SUPPORT_CANCELINVOKE;
     }
 
@@ -3116,8 +3356,10 @@ MI_S32 MI_IPU_CancelInvoke(MI_U32 u32ThreadId, MI_IPU_CHN u32ChnId)
     return MI_SYSCALL(0, MI_IPU_CANCEL_INVOKE, &stCancelParam);
 }
 
+#ifndef CHIP_IFORD
 MI_S32 MI_IPU_DupCHN(MI_IPU_CHN u32ChnId)
 {
     return E_IPU_ERR_PERMISSION_DENIED;
 }
+#endif
 #endif

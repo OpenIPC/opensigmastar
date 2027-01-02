@@ -7,15 +7,29 @@
 
 #include "isp_api_call.h"
 
+#ifdef CHIP_IFORD
+/* The driver takes no parameters whose type is empty */
+#define MI_ISP_API_CHECK_TYPE(type, id)                                                        \
+    if (sizeof(type) == 0)                                                                     \
+    {                                                                                          \
+        printf("[%s][%s] APIID:%d not support \n", __FILE__, __FUNCTION__, id);                \
+        return MI_ERR_ISP_NOT_SUPPORT;                                                         \
+    }
+#else
+#define MI_ISP_API_CHECK_TYPE(type, id)
+#endif
+
 #define MI_ISP_API_SET(func, type, id)                      \
     MI_S32 func(MI_U32 DevId, MI_U32 Channel, type *data)   \
     {                                                       \
+        MI_ISP_API_CHECK_TYPE(type, id)                     \
         MI_SETAPI(DevId, Channel, id, type, data);          \
     }
 
 #define MI_ISP_API_GET(func, type, id)                      \
     MI_S32 func(MI_U32 DevId, MI_U32 Channel, type *data)   \
     {                                                       \
+        MI_ISP_API_CHECK_TYPE(type, id)                     \
         MI_GETAPI(DevId, Channel, id, type, data);          \
     }
 

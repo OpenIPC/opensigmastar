@@ -56,6 +56,9 @@ static void map_webrtc(struct nr_state *nr, const int *bands, const int *intensi
     }
     nr->webrtc.floor[0]           = overdrive;
     nr->webrtc.floor[NR_BINS - 1] = 0;
+#ifdef CHIP_IFORD
+    nr->webrtc.keep_level = 1;
+#endif
 }
 
 static float noise_bias(int level)
@@ -342,6 +345,30 @@ void nr_run(struct nr_state *nr, float *data)
     nr->gain_sum = nr->imcra.gain[NR_BINS - 1] + sum_bins(nr->imcra.gain);
 }
 
+#ifdef CHIP_IFORD
+/* SigmaStar's arrays have 128 values and 129 are scaled: the last overdrive is the first floor, and the last floor is
+   the flag for map_gain (an int 1, which a factor below 0.5 makes 0) */
+static void apply_farfield(struct nr_state *nr)
+{
+    struct nr_webrtc *state = &nr->webrtc;
+    const float *     delta = nr->parameters.farfield_delta;
+    union
+    {
+        int   number;
+        float value;
+    } flag = {.number = state->keep_level};
+
+    if (!nr->parameters.farfield || nr->filter_mode != ANR_MODE_WEBRTC)
+        return;
+    state->floor[0] *= delta[1];
+    audio_scale(state->overdrive, NR_BINS - 1, delta[1]);
+    audio_scale(state->floor, NR_BINS - 1, delta[2]);
+    state->overdrive[NR_BINS - 1] = state->floor[0];
+    flag.value *= delta[2];
+    state->keep_level = flag.number;
+}
+#endif
+
 static void read_float(const cJSON *json, const char *name, float *value)
 {
     const cJSON *item = cJSON_GetObjectItem(json, name);
@@ -357,6 +384,24 @@ static void read_int(const cJSON *json, const char *name, int *value)
     if (cJSON_IsNumber(item))
         *value = item->valueint;
 }
+
+#ifdef CHIP_IFORD
+static void read_tracker(const cJSON *json, const char *mode, struct nr_tracker *tracker)
+{
+    char name[32];
+
+    snprintf(name, sizeof(name), "%sAverageFrame", mode);
+    read_int(json, name, &tracker->average_frames);
+    snprintf(name, sizeof(name), "%sEtaOpt", mode);
+    read_float(json, name, &tracker->eta);
+    snprintf(name, sizeof(name), "%sAlphaSpp", mode);
+    read_float(json, name, &tracker->alpha_presence);
+    snprintf(name, sizeof(name), "%sAlphaN", mode);
+    read_float(json, name, &tracker->alpha_noise);
+    snprintf(name, sizeof(name), "%sAlphaEta", mode);
+    read_float(json, name, &tracker->alpha_prior);
+}
+#endif
 
 static int read_file(char *buffer, const char *path, unsigned int size)
 {
@@ -390,12 +435,29 @@ int nr_read_json(struct nr_state *nr, char *buffer, const char *path, unsigned i
         return ALGO_ANR_RET_INVALID_HANDLE;
     }
     read_int(json, "farfieldScenario", &parameters->farfield);
+#ifdef CHIP_IFORD
+    read_int(json, "farfieldBound1", &parameters->farfield_bound);
+    read_float(json, "farfieldAlpha1", &parameters->farfield_alpha[0]);
+    read_float(json, "farfieldAlpha2", &parameters->farfield_alpha[1]);
+    read_float(json, "farfieldDelta1", &parameters->farfield_delta[0]);
+    read_float(json, "farfieldDelta2", &parameters->farfield_delta[1]);
+    read_float(json, "farfieldDelta3", &parameters->farfield_delta[2]);
+    read_int(json, "sinetoneScenario", &parameters->sinetone.enable);
+    read_int(json, "sinetoneDelta1", &parameters->sinetone.frames);
+    read_int(json, "sinetoneDelta2", &parameters->sinetone.lag);
+    read_float(json, "sinetoneDelta3", &parameters->sinetone.deviation);
+    read_float(json, "sinetoneAlpha1", &parameters->sinetone.influence);
+    read_int(json, "fmode0DeltaUpPars1", &parameters->model_window);
+    read_float(json, "fmode0AlphaDDPrSnr", &parameters->prior_weight);
+    read_float(json, "fmode0DeltaPrRange", &parameters->pause_limit);
+#else
     read_int(json, "farfieldBound1", &parameters->bound[0]);
     read_int(json, "farfieldBound2", &parameters->bound[1]);
     read_float(json, "farfieldAlpha1", &parameters->alpha[0]);
     read_float(json, "farfieldAlpha2", &parameters->alpha[1]);
     read_float(json, "farfieldDelta1", &parameters->delta[0]);
     read_float(json, "farfieldDelta2", &parameters->delta[1]);
+#endif
     read_int(json, "fmode1Vwin", &parameters->window);
     read_float(json, "fmode1Bmin", &parameters->minimum_bias);
     read_float(json, "fmode1DeltaY", &parameters->power_ratio);
@@ -407,12 +469,23 @@ int nr_read_json(struct nr_state *nr, char *buffer, const char *path, unsigned i
     read_float(json, "fmode1AlphaEta", &parameters->alpha_prior);
     read_float(json, "fmode3DeltaS", &parameters->mode3_ratio);
     read_float(json, "fmode3AlphaSpp", &parameters->mode3_alpha_presence);
+#ifdef CHIP_IFORD
+    read_tracker(json, "fmode4", &parameters->mode4);
+    read_tracker(json, "fmode5", &parameters->mode5);
+    read_float(json, "fmode5Bound1", &parameters->network_lowest);
+    read_float(json, "fmode5Delta1", &parameters->network_exponent);
+    read_float(json, "fmode5Alpha1", &parameters->network_alpha);
+#else
     read_int(json, "fmode4AverageFrame", &parameters->average_frames);
     read_float(json, "fmode4EtaOpt", &parameters->eta_optimum);
     read_float(json, "fmode4AlphaSpp", &parameters->alpha_presence);
     read_float(json, "fmode4AlphaN", &parameters->mode4_alpha_noise);
     read_float(json, "fmode4AlphaEta", &parameters->mode4_alpha_prior);
+#endif
     cJSON_Delete(json);
+#ifdef CHIP_IFORD
+    apply_farfield(nr);
+#endif
     ALGO_MSG("[ANR] Read and Load json file %s successfully.", path);
     return 0;
 }

@@ -10,19 +10,44 @@
 #include "iqserver_common.h"
 #include "iqserver_mi_api.h"
 #include "iqserver_picture.h"
+#ifdef CHIP_IFORD
+#include "mi_iqserver_datatype.h"
+#endif
 
 #define IQSERVER_ALIGN_UP(val, alignment) ((((val) + (alignment)-1) / (alignment)) * (alignment))
 #define IQSERVER_JPEG_DEV 8
-#define IQSERVER_VENC_DEV_NUM 9
 #ifndef IQSERVER_VENC_CHN_NUM
 #define IQSERVER_VENC_CHN_NUM 32
 #endif
 #define IQSERVER_JPEG_CHN (IQSERVER_VENC_CHN_NUM - 1)
-#define IQSERVER_SCL_DEV_NUM 3
 #define IQSERVER_SCL_CHN_NUM 32
+#ifdef CHIP_IFORD
+#define IQSERVER_VENC_DEV_NUM 1
+#define IQSERVER_SCL_DEV_NUM 2
+#define IQSERVER_SCL_PORT_NUM 3
+#define IQSERVER_LDC_CHN_NUM 16
+#define IQSERVER_VIF_DEV_NUM 8
+#else
+#define IQSERVER_VENC_DEV_NUM 9
+#define IQSERVER_SCL_DEV_NUM 3
 #define IQSERVER_SCL_PORT_NUM 4
+#define IQSERVER_LDC_CHN_NUM 1
 #define IQSERVER_VIF_DEV_NUM 9
+#endif
 #define IQSERVER_VIF_INFO_NUM 4
+
+/* Iford answers with its own codes where the others have plain numbers. */
+#ifdef CHIP_IFORD
+#define IQSERVER_RAW_ERR_ADDR(old) MI_ERR_IQSERVER_NULL_PTR
+#define IQSERVER_RAW_ERR_SIZE MI_ERR_IQSERVER_NOBUF
+#define IQSERVER_RAW_ERR_MEM MI_ERR_IQSERVER_NOMEM
+#define IQSERVER_STREAM_HDR_MASK u8ExposureMask
+#else
+#define IQSERVER_RAW_ERR_ADDR(old) old
+#define IQSERVER_RAW_ERR_SIZE 1
+#define IQSERVER_RAW_ERR_MEM 3
+#define IQSERVER_STREAM_HDR_MASK MI_IQSERVER_GetHdrExposureMask()
+#endif
 
 static int g_IspPort1Enable = -1;
 
@@ -148,7 +173,11 @@ static MI_S32 MI_IQSERVER_GetVencJpegDevIsRealtimeModeBind(void)
     MI_SYS_ChnPort_t stDestChnPort;
     MI_SYS_BindType_e bindType;
 
+#ifdef CHIP_IFORD
+    for (i = 0; i < IQSERVER_VENC_CHN_NUM; i++)
+#else
     for (i = 0; i < IQSERVER_JPEG_CHN; i++)
+#endif
     {
         memset(&stSrcChnPort, 0, sizeof(MI_SYS_ChnPort_t));
         memset(&stDestChnPort, 0, sizeof(MI_SYS_ChnPort_t));
@@ -326,7 +355,7 @@ static MI_S32 MI_IQSERVER_JudgeISPBindLdc(MI_U32 nIspDev, MI_U32 nIspChn, MI_IQS
 
     for (nDev = 0; nDev < 1; nDev++)
     {
-        for (nChn = 0; nChn < 1; nChn++)
+        for (nChn = 0; nChn < IQSERVER_LDC_CHN_NUM; nChn++)
         {
             memset(&stSrcChnPort, 0, sizeof(MI_SYS_ChnPort_t));
             memset(&stDestChnPort, 0, sizeof(MI_SYS_ChnPort_t));
@@ -507,14 +536,24 @@ static MI_S32 MI_IQSERVER_GetSensorRawData_ByWDMA(MI_U32 u32IspDev, MI_U32 u32Is
     MI_IQSERVER_ImageInfo_t stImageInfo;
     CusImageResolution_t timage_resolution;
     MI_SYS_DataPrecision_e ePrecision = E_MI_SYS_DATA_PRECISION_16BPP;
+#ifdef CHIP_IFORD
+    MI_U8 u8ExposureMask = 0;
+    MI_PHY hdrMiuAddr = 0;
+    MI_PHY hdrPhysAddr = 0;
+    void *pHdrVirAddr = NULL;
+#endif
 
     memset(&stImageInfo, 0, sizeof(MI_IQSERVER_ImageInfo_t));
     if (pGetBuf->stBuffArray.pBufAddr == NULL)
     {
-        return -1;
+        return IQSERVER_RAW_ERR_ADDR(-1);
     }
 
+#ifdef CHIP_IFORD
+    hdrMode = MI_IQSERVER_GetHdrMode(&u8ExposureMask);
+#else
     hdrMode = MI_IQSERVER_GetHdrMode();
+#endif
     if (hdrMode)
     {
         if (u32ExposureType == 0)
@@ -549,22 +588,35 @@ static MI_S32 MI_IQSERVER_GetSensorRawData_ByWDMA(MI_U32 u32IspDev, MI_U32 u32Is
     if (u32BufferSize == 0)
     {
         IQSERVER_ERR("Error! Buffer size is 0.\n");
-        return 1;
+        return IQSERVER_RAW_ERR_SIZE;
     }
 
     pVirAddr = MI_IQSERVER_pAllocDmaBuffer(u32BufferSize, &physAddr, &miuAddr, FALSE);
     if (pVirAddr == NULL)
     {
         IQSERVER_ERR("Error! Allocate buffer Error!!!\n");
-        return 3;
+        return IQSERVER_RAW_ERR_MEM;
     }
 
     if (eNode == eRawStoreNode_P1HEAD)
     {
+#ifdef CHIP_IFORD
+        pHdrVirAddr = MI_IQSERVER_pAllocDmaBuffer(u32BufferSize, &hdrPhysAddr, &hdrMiuAddr, FALSE);
+        if (pHdrVirAddr == NULL)
+        {
+            IQSERVER_ERR("Error! Allocate buffer Error!!!\n");
+            MI_IQSERVER_FreeDmaBuffer(miuAddr, pVirAddr, u32BufferSize);
+            return MI_ERR_IQSERVER_NOMEM;
+        }
+#endif
         thdr_raw_image.u32enable = 1;
         thdr_raw_image.u32image_width = timage_resolution.u32image_width;
         thdr_raw_image.u32image_height = timage_resolution.u32image_height;
+#ifdef CHIP_IFORD
+        thdr_raw_image.u64physical_address = hdrMiuAddr;
+#else
         thdr_raw_image.u64physical_address = miuAddr;
+#endif
         thdr_raw_image.u32Node = eNode;
         thdr_raw_image.u32PixelDepth = timage_resolution.u32PixelDepth;
         MI_ISP_CUS3A_CaptureHdrRawImage(u32IspDev, u32IspChn, &thdr_raw_image);
@@ -595,9 +647,17 @@ static MI_S32 MI_IQSERVER_GetSensorRawData_ByWDMA(MI_U32 u32IspDev, MI_U32 u32Is
                 ePrecision = E_MI_SYS_DATA_PRECISION_12BPP;
             }
 
+#ifdef CHIP_IFORD
+            ConvertRawImageTo16Bits(pHdrVirAddr, pVirAddr, thdr_raw_image.u32image_width, thdr_raw_image.u32image_height,
+                                    ePrecision, TRUE);
+#else
             ConvertRawImageTo16Bits(pVirAddr, pVirAddr, thdr_raw_image.u32image_width, thdr_raw_image.u32image_height,
                                     ePrecision, TRUE);
+#endif
         }
+#ifdef CHIP_IFORD
+        MI_IQSERVER_FreeDmaBuffer(hdrMiuAddr, pHdrVirAddr, u32BufferSize);
+#endif
     }
     else
     {
@@ -638,7 +698,69 @@ static MI_S32 MI_IQSERVER_GetSensorRawData_ByWDMA(MI_U32 u32IspDev, MI_U32 u32Is
 
     return ret;
 }
-#ifndef CHIP_IFADO
+#ifdef CHIP_IFORD
+MI_U8 MI_IQSERVER_MultiPlaneGetVif(MI_U32 nSensorPad, MI_U32 *vifDevId, MI_U32 *vifGroupId)
+{
+    MI_U8 i = 0;
+    MI_U8 j = 0;
+    MI_U8 u8PadCount = 0;
+    MI_VIF_DevStatus_t stVifDev[IQSERVER_VIF_DEV_NUM];
+    MI_VIF_GroupAttr_t stGroupAttr;
+
+    memset(stVifDev, 0, sizeof(stVifDev));
+    for (i = 0; i < IQSERVER_VIF_DEV_NUM; i++)
+    {
+        MI_VIF_GetDevStatus(i, &stVifDev[i]);
+    }
+
+    for (i = 0; i < IQSERVER_VIF_DEV_NUM; i++)
+    {
+        if (stVifDev[i].bDevEn == TRUE && stVifDev[i].eSensorPadID == nSensorPad)
+        {
+            u8PadCount = 1;
+            break;
+        }
+    }
+
+    /* A device that stitches two or more sensors, whatever its own pad is. */
+    if (u8PadCount == 0)
+    {
+        for (i = 0; i < IQSERVER_VIF_DEV_NUM; i++)
+        {
+            if (stVifDev[i].bDevEn)
+            {
+                memset(&stGroupAttr, 0, sizeof(MI_VIF_GroupAttr_t));
+                MI_VIF_GetDevGroupAttr(stVifDev[i].GroupId, &stGroupAttr);
+                if (stGroupAttr.u32GroupStitchMask != 0)
+                {
+                    break;
+                }
+            }
+        }
+
+        if (i == IQSERVER_VIF_DEV_NUM)
+        {
+            return 0;
+        }
+
+        for (j = 0; j < 8 && u8PadCount < 2; j++)
+        {
+            u8PadCount += (stGroupAttr.u32GroupStitchMask >> j) & 1;
+        }
+        if (u8PadCount < 2)
+        {
+            return u8PadCount;
+        }
+    }
+
+    *vifDevId = i;
+    *vifGroupId = stVifDev[i].GroupId;
+    IQSERVER_INFO("vif dev is %d, enable is %d, sensorpad is %d, groupid is %d\n", i, stVifDev[i].bDevEn,
+                  stVifDev[i].eSensorPadID, stVifDev[i].GroupId);
+
+    return u8PadCount;
+}
+#elif !defined(CHIP_IFADO)
 MI_U8 MI_IQSERVER_MultiPlaneGetVif(MI_U32 nSensorPad, MI_IQSERVER_VifDevStatus_t *vifStatus)
 {
     MI_U8 i = 0;
@@ -928,7 +1050,13 @@ MI_S32 MI_IQSERVER_GetRawDataCommon(MI_U32 u32SensorPad, MI_U32 u32IspDev, MI_U3
         return ret;
     }
 
+#ifdef CHIP_IFORD
+    stVifDevStatus.u32Num = 1;
+    u8PadCount = MI_IQSERVER_MultiPlaneGetVif(u32SensorPad, &stVifDevStatus.stVifInfo[0].u32VifDev,
+                                              &stVifDevStatus.stVifInfo[0].u32VifGroupId);
+#else
     u8PadCount = MI_IQSERVER_MultiPlaneGetVif(u32SensorPad, &stVifDevStatus);
+#endif
     if (u8PadCount == 0)
     {
         IQSERVER_ERR("vif device not enable \n");
@@ -944,6 +1072,13 @@ MI_S32 MI_IQSERVER_GetRawDataCommon(MI_U32 u32SensorPad, MI_U32 u32IspDev, MI_U3
         }
     }
 
+#ifdef CHIP_IFORD
+    if (u8PadCount > 1)
+    {
+        index = 0;
+    }
+
+#endif
     if (index < 0)
     {
         IQSERVER_ERR("vif device not match \n");
@@ -1454,7 +1589,11 @@ exit_and_close:
 exit_and_stop:
     MI_VENC_StopRecvPic(u32VencDevId, u32VencChn);
 exit_and_unbind:
+#ifdef CHIP_IFORD
+    ret = MI_SYS_UnBindChnPort(0, &stSclChnPort, &stVencChnPort);
+#else
     MI_SYS_UnBindChnPort(0, &stSclChnPort, &stVencChnPort);
+#endif
 exit_and_destroy:
     MI_VENC_DestroyChn(u32VencDevId, u32VencChn);
 exit_and_destroy_dev:
@@ -1839,6 +1978,12 @@ static MI_S32 MI_IQSERVER_GetSensorRawStreamByWDMA(MI_U32 u32SensorPad, MI_U32 u
     CusHdrRawImage_t thdr_raw_image;
     CameraRawStoreNode_e eNode = eRawStoreNode_P0TAIL;
     MI_SYS_DataPrecision_e ePrecision = E_MI_SYS_DATA_PRECISION_16BPP;
+#ifdef CHIP_IFORD
+    MI_U8 u8ExposureMask = 0;
+    MI_PHY hdrMiuAddr = 0;
+    MI_PHY hdrPhysAddr = 0;
+    void *pHdrVirAddr = NULL;
+#endif
     MI_IQSERVER_BuffArray_t *ptail = NULL;
     void *pVirAddr = NULL;
     MI_IQSERVER_BuffArray_t *p = NULL;
@@ -1846,7 +1991,7 @@ static MI_S32 MI_IQSERVER_GetSensorRawStreamByWDMA(MI_U32 u32SensorPad, MI_U32 u
 
     if (pGetBuf->stBuffArray.pBufAddr == NULL)
     {
-        return 2;
+        return IQSERVER_RAW_ERR_ADDR(2);
     }
 
     if (u32RawCount == 0)
@@ -1855,7 +2000,11 @@ static MI_S32 MI_IQSERVER_GetSensorRawStreamByWDMA(MI_U32 u32SensorPad, MI_U32 u
         return 1;
     }
 
+#ifdef CHIP_IFORD
+    hdrMode = MI_IQSERVER_GetHdrMode(&u8ExposureMask);
+#else
     hdrMode = MI_IQSERVER_GetHdrMode();
+#endif
     pGetBuf->u32Size = 0;
     ptail = &pGetBuf->stBuffArray;
 
@@ -1894,22 +2043,35 @@ static MI_S32 MI_IQSERVER_GetSensorRawStreamByWDMA(MI_U32 u32SensorPad, MI_U32 u
         if (u32BufferSize == 0)
         {
             IQSERVER_ERR("Error! Buffer size is 0.\n");
-            return 1;
+            return IQSERVER_RAW_ERR_SIZE;
         }
 
         pVirAddr = MI_IQSERVER_pAllocDmaBuffer(u32BufferSize, &physAddr, &miuAddr, FALSE);
         if (pVirAddr == NULL)
         {
             IQSERVER_ERR("Error! Allocate buffer Error!!!\n");
-            return 3;
+            return IQSERVER_RAW_ERR_MEM;
         }
 
         if (eNode == eRawStoreNode_P1HEAD)
         {
+#ifdef CHIP_IFORD
+            pHdrVirAddr = MI_IQSERVER_pAllocDmaBuffer(u32BufferSize, &hdrPhysAddr, &hdrMiuAddr, FALSE);
+            if (pHdrVirAddr == NULL)
+            {
+                IQSERVER_ERR("Error! Allocate buffer Error!!!\n");
+                MI_IQSERVER_FreeDmaBuffer(miuAddr, pVirAddr, u32BufferSize);
+                return MI_ERR_IQSERVER_NOMEM;
+            }
+#endif
             thdr_raw_image.u32enable = 1;
             thdr_raw_image.u32image_width = timage_resolution.u32image_width;
             thdr_raw_image.u32image_height = timage_resolution.u32image_height;
+#ifdef CHIP_IFORD
+            thdr_raw_image.u64physical_address = hdrMiuAddr;
+#else
             thdr_raw_image.u64physical_address = miuAddr;
+#endif
             thdr_raw_image.u32Node = eNode;
             thdr_raw_image.u32PixelDepth = timage_resolution.u32PixelDepth;
             MI_ISP_CUS3A_CaptureHdrRawImage(u32IspDev, u32IspChn, &thdr_raw_image);
@@ -1940,9 +2102,17 @@ static MI_S32 MI_IQSERVER_GetSensorRawStreamByWDMA(MI_U32 u32SensorPad, MI_U32 u
                     ePrecision = E_MI_SYS_DATA_PRECISION_12BPP;
                 }
 
+#ifdef CHIP_IFORD
+                ConvertRawImageTo16Bits(pHdrVirAddr, pVirAddr, thdr_raw_image.u32image_width,
+                                        thdr_raw_image.u32image_height, ePrecision, TRUE);
+#else
                 ConvertRawImageTo16Bits(pVirAddr, pVirAddr, thdr_raw_image.u32image_width,
                                         thdr_raw_image.u32image_height, ePrecision, TRUE);
+#endif
             }
+#ifdef CHIP_IFORD
+            MI_IQSERVER_FreeDmaBuffer(hdrMiuAddr, pHdrVirAddr, u32BufferSize);
+#endif
         }
         else
         {
@@ -2000,7 +2170,7 @@ static MI_S32 MI_IQSERVER_GetSensorRawStreamByWDMA(MI_U32 u32SensorPad, MI_U32 u
             stImageInfo.u32Width = timage_resolution.u32image_width;
             stImageInfo.u32Height = timage_resolution.u32image_height;
             stImageInfo.u32Count = u32FrameCount;
-            IQSERVER_SET_HDR(stImageInfo, hdrMode, MI_IQSERVER_GetHdrExposureMask());
+            IQSERVER_SET_HDR(stImageInfo, hdrMode, IQSERVER_STREAM_HDR_MASK);
             stImageInfo.u32CompressType = E_MI_IQSERVER_COMPRESS_NONE;
             stImageInfo.u32ImageType = E_MI_IQSERVER_BUFF_RAW_STREAM;
             stImageInfo.u32BindType = E_MI_SYS_BIND_TYPE_REALTIME;
@@ -2043,7 +2213,13 @@ MI_S32 MI_IQSERVER_GetRawStreamCommon(MI_U32 u32SensorPad, MI_U32 u32IspDev, MI_
         return ret;
     }
 
+#ifdef CHIP_IFORD
+    stVifDevStatus.u32Num = 1;
+    u8PadCount = MI_IQSERVER_MultiPlaneGetVif(u32SensorPad, &stVifDevStatus.stVifInfo[0].u32VifDev,
+                                              &stVifDevStatus.stVifInfo[0].u32VifGroupId);
+#else
     u8PadCount = MI_IQSERVER_MultiPlaneGetVif(u32SensorPad, &stVifDevStatus);
+#endif
     if (u8PadCount == 0)
     {
         IQSERVER_ERR("vif device not enable \n");
@@ -2059,6 +2235,13 @@ MI_S32 MI_IQSERVER_GetRawStreamCommon(MI_U32 u32SensorPad, MI_U32 u32IspDev, MI_
         }
     }
 
+#ifdef CHIP_IFORD
+    if (u8PadCount > 1)
+    {
+        index = 0;
+    }
+
+#endif
     if (index < 0)
     {
         IQSERVER_ERR("vif device not match \n");

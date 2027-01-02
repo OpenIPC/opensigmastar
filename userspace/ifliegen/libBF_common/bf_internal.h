@@ -50,6 +50,9 @@ enum bf_step
 
 enum bf_state
 {
+#ifdef CHIP_IFORD
+    BF_STATE_FAILED = 0,
+#endif
     BF_STATE_DONE    = 1,
     BF_STATE_PENDING = 2,
 };

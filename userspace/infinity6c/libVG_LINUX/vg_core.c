@@ -48,7 +48,11 @@ int IvaVG_Init(struct vg_object *vg)
         ALGO_ERR("****** Warning!! IC version check wrong, disable VG Lib ******0x%d ", VG_BUILD);
         return vg->error = VG_ERR_IC;
     }
+#ifdef CHIP_IFORD
+    ALGO_MSG("IC version check pass");
+#else
     ALGO_MSG("IC version check pass, VG Lib ver %d ", VG_VERSION);
+#endif
 
     vg->mve = MI_MVE_Init();
     if (!vg->mve)
@@ -191,7 +195,9 @@ int IvaVG_GetDebugInfo(struct vg_object *vg, MI_VgDebug_t *debug)
     int i;
 
     debug->background_state  = vg->background->state;
+#ifndef CHIP_IFORD
     debug->version           = VG_VERSION;
+#endif
     debug->debug_object_size = vg->min_percent;
     debug->debug_state       = 0;
     for (i = 0; i < vg->line_number; i++)

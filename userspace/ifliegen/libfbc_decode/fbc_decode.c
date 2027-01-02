@@ -8,6 +8,13 @@
 #define PIXEL_BITS   12
 #define PIXEL_MAX    ((1 << PIXEL_BITS) - 1)
 
+/* iford's library ignores the extra bits of truncated blocks */
+#ifdef CHIP_IFORD
+#define HAS_EXTRA_BITS 0
+#else
+#define HAS_EXTRA_BITS 1
+#endif
+
 struct edge_layout
 {
     int near_pixels;
@@ -127,7 +134,7 @@ static void decode_truncated(uint64_t block, int *pixels)
     {
         int value = field(block, i == BLOCK_PIXELS - 1 ? 0 : (BLOCK_PIXELS - 1 - i) * 7 + 2, 7);
 
-        if ((i & 1) == odd)
+        if (HAS_EXTRA_BITS && (i & 1) == odd)
             pixels[i] = widen(value << 1 | field(block, extra_bit[i / 2], 1), 4);
         else
             pixels[i] = widen(value, 5);

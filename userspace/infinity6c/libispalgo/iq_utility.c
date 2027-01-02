@@ -2,6 +2,15 @@
 #include "iq_utility.h"
 #include "cam_os_wrapper.h"
 
+/* iford's caller keeps the table of the lines */
+#ifdef CHIP_IFORD
+#define IQ_ULINE_PARAM , IQ_autoshading_fitting *UlineRatio
+#define IQ_ULINE_ARG   , UlineRatio
+#else
+#define IQ_ULINE_PARAM
+#define IQ_ULINE_ARG
+#endif
+
 MS_S32 Interp(MS_S32 X1, MS_S32 X2, MS_S32 Y1, MS_S32 Y2, MS_S32 XX);
 MS_U64 InterpU64(MS_U64 X1, MS_U64 X2, MS_U64 Y1, MS_U64 Y2, MS_U64 XX);
 MS_S32 Interp_LUT(INTP_LUT strLUT, MS_S32 XX);
@@ -10,8 +19,8 @@ int compare(const void *a, const void *b);
 MS_U32 Calc_STDEV_Power(MS_U16 *Ratio, MS_U8 size, MS_U16 average);
 MS_U16 Get_Color_Ratio(MS_U16 *Ratio, MS_U8 size, MS_U8 UniformRow, char *ratioPrint, MS_U32 *Diff);
 void Check_Shading_Init(IQ_autoshading_ctrl *ALSC_adj, MS_BOOL reset);
-MS_U16 Get_Uniform_Rows_average(IQ_autoshading *S_H, IQ_autoshading *S_V, MS_U8 *Uniformlinecheck, MS_U8 num, MS_BOOL print);
-MS_U8 Check_Shading_Performance(ISPAESample1_t *tAvgs, IQ_autoshading *R_V, IQ_autoshading *B_V, IQ_autoshading *R_H, IQ_autoshading *B_H, MS_U16 *RCurr, MS_U16 *BCurr, MS_U16 ComplexTH, MS_U8 SearchRange, MS_U8 DebugLevel, MS_U32 framecount, MS_U8 UniformLineTH);
+MS_U16 Get_Uniform_Rows_average(IQ_autoshading *S_H, IQ_autoshading *S_V, MS_U8 *Uniformlinecheck, MS_U8 num, MS_BOOL print IQ_ULINE_PARAM);
+MS_U8 Check_Shading_Performance(ISPAESample1_t *tAvgs, IQ_autoshading *R_V, IQ_autoshading *B_V, IQ_autoshading *R_H, IQ_autoshading *B_H, MS_U16 *RCurr, MS_U16 *BCurr, MS_U16 ComplexTH, MS_U8 SearchRange, MS_U8 DebugLevel, MS_U32 framecount, MS_U8 UniformLineTH IQ_ULINE_PARAM);
 MS_S32 Interp_IQ(MS_S32 X1, MS_S32 X2, MS_S32 Y1, MS_S32 Y2, MS_S32 XX);
 MS_S32 Interp_LUT_IQ(INTP_LUT_IQ strLUT, MS_S32 XX);
 MS_S32 Interp_LUT_IQ_P(INTP_LUT_IQ_P strLUT, MS_S32 XX);
@@ -314,11 +323,13 @@ void Check_Shading_Init(IQ_autoshading_ctrl *ALSC_adj, MS_BOOL reset)
     }
 }
 
-MS_U16 Get_Uniform_Rows_average(IQ_autoshading *S_H, IQ_autoshading *S_V, MS_U8 *Uniformlinecheck, MS_U8 num, MS_BOOL print)
+MS_U16 Get_Uniform_Rows_average(IQ_autoshading *S_H, IQ_autoshading *S_V, MS_U8 *Uniformlinecheck, MS_U8 num, MS_BOOL print IQ_ULINE_PARAM)
 {
     int i;
     int j;
+#ifndef CHIP_IFORD
     IQ_autoshading_fitting UlineRatio[128];
+#endif
     IQ_autoshading_fitting Tmp;
     MS_U32 Average = 0;
     MS_U16 WeightSum = 0;
@@ -371,14 +382,16 @@ MS_U16 Get_Uniform_Rows_average(IQ_autoshading *S_H, IQ_autoshading *S_V, MS_U8 
 
 MS_U8 Check_Shading_Performance(ISPAESample1_t *tAvgs, IQ_autoshading *R_V, IQ_autoshading *B_V, IQ_autoshading *R_H,
                                 IQ_autoshading *B_H, MS_U16 *RCurr, MS_U16 *BCurr, MS_U16 ComplexTH, MS_U8 SearchRange,
-                                MS_U8 DebugLevel, MS_U32 framecount, MS_U8 UniformLineTH)
+                                MS_U8 DebugLevel, MS_U32 framecount, MS_U8 UniformLineTH IQ_ULINE_PARAM)
 {
     int i;
     int j;
     int k;
     MS_U8 Uniformlinecheck[128] = {255};
+#ifndef CHIP_IFORD
     MS_U32 LineComplexR[128] = {65536};
     MS_U32 LineComplexB[128] = {65536};
+#endif
     MS_U8 ULineIdx = 0;
     MS_U16 Y_H;
     MS_U16 Y_V;
@@ -402,6 +415,11 @@ MS_U8 Check_Shading_Performance(ISPAESample1_t *tAvgs, IQ_autoshading *R_V, IQ_a
 
     for (i = 0; i < 1024; i++)
         AverageY += tAvgs[i].y;
+
+#ifdef CHIP_IFORD
+    if (DebugLevel == 1 && framecount % 5 == 0)
+        CamOsPrintf("#######Uniform line index:#######\n");
+#endif
 
     for (j = 0; j < 2; j++)
     {
@@ -501,33 +519,45 @@ MS_U8 Check_Shading_Performance(ISPAESample1_t *tAvgs, IQ_autoshading *R_V, IQ_a
             if (CAM_OS_MAX(R_H_Power, B_H_Power) < ComplexTH && BrightDarkCount_H < 8)
             {
                 Uniformlinecheck[ULineIdx] = j * 32 + i;
+#ifdef CHIP_IFORD
+                if (DebugLevel == 1 && framecount % 5 == 0)
+                    CamOsPrintf("Counter:%d, Lineindex:%d R_value:%d , B_value:%d\n", ULineIdx + 1, j * 32 + i + 64, R_H_Power, B_H_Power);
+#else
                 LineComplexR[ULineIdx] = R_H_Power;
                 LineComplexB[ULineIdx] = B_H_Power;
+#endif
                 ULineIdx++;
             }
 
             if (CAM_OS_MAX(R_V_Power, B_V_Power) < ComplexTH && BrightDarkCount_V < 8)
             {
                 Uniformlinecheck[ULineIdx] = j * 32 + i + 64;
+#ifdef CHIP_IFORD
+                if (DebugLevel == 1 && framecount % 5 == 0)
+                    CamOsPrintf("Counter:%d, Lineindex:%d R_value:%d , B_value:%d\n", ULineIdx + 1, j * 32 + i + 64, R_H_Power, B_H_Power);
+#else
                 LineComplexR[ULineIdx] = R_V_Power;
                 LineComplexB[ULineIdx] = B_V_Power;
+#endif
                 ULineIdx++;
             }
         }
     }
 
+#ifndef CHIP_IFORD
     if (DebugLevel == 1 && framecount % 5 == 0)
     {
         CamOsPrintf("#######Uniform line index:#######\n");
         for (i = 0; i < ULineIdx; i++)
             CamOsPrintf("Counter:%d, Lineindex:%d R_value:%d , B_value:%d  \n", i + 1, Uniformlinecheck[i], LineComplexR[i], LineComplexB[i]);
     }
+#endif
 
     if (AverageY >= 15360 && ULineIdx > UniformLineTH)
     {
         printflag = (DebugLevel == 255);
-        *RCurr = Get_Uniform_Rows_average(R_H, R_V, Uniformlinecheck, ULineIdx, printflag);
-        *BCurr = Get_Uniform_Rows_average(B_H, B_V, Uniformlinecheck, ULineIdx, printflag);
+        *RCurr = Get_Uniform_Rows_average(R_H, R_V, Uniformlinecheck, ULineIdx, printflag IQ_ULINE_ARG);
+        *BCurr = Get_Uniform_Rows_average(B_H, B_V, Uniformlinecheck, ULineIdx, printflag IQ_ULINE_ARG);
 
         return 1;
     }

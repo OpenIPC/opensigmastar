@@ -2,6 +2,9 @@
 #include <string.h>
 
 #include "mve_extra.h"
+#ifdef CHIP_IFORD
+#include "mi_sys.h"
+#endif
 
 #define PIXEL_WEAK      0
 #define PIXEL_NONE      1
@@ -11,6 +14,13 @@
 #define TANGENT_22_5    13573
 #define MAGNITUDE_ROWS  3
 #define GRADIENT_PLANES 2
+
+/* SigmaStar's iford library takes the magnitudes of the row above and leaves the second row of the picture out */
+#ifdef CHIP_IFORD
+#define MAGNITUDE_LAG 1
+#else
+#define MAGNITUDE_LAG 0
+#endif
 
 struct canny_stack
 {
@@ -137,7 +147,7 @@ static MI_S32 classify_edges(MI_IVE_Image_t *edge, const MI_IVE_MemInfo_t *stack
     if (height > 2)
         compute_magnitude(here, dx + width, dy + width, width);
 
-    for (y = 1; y < height - 1; y++)
+    for (y = 1 + MAGNITUDE_LAG; y < height - 1; y++)
     {
         struct edge_rows rows = {
             .dx    = dx + y * width,
@@ -149,7 +159,7 @@ static MI_S32 classify_edges(MI_IVE_Image_t *edge, const MI_IVE_MemInfo_t *stack
             .edge  = data + y * step,
         };
 
-        compute_magnitude(below, rows.dx + width, rows.dy + width, width);
+        compute_magnitude(below, rows.dx + (1 - MAGNITUDE_LAG) * width, rows.dy + (1 - MAGNITUDE_LAG) * width, width);
         rows.edge[0]         = PIXEL_NONE;
         rows.edge[width - 1] = PIXEL_NONE;
         if (!has_room_for(stack, width + tracker.count) || classify_row(&tracker, &rows, width, ctrl))
@@ -186,6 +196,9 @@ static MI_S32 compute_gradient(struct mve_handle *mve, MI_IVE_Image_t *src, cons
         MVE_LOG("Sobel failed: 0x%x", ret);
         return ret;
     }
+#ifdef CHIP_IFORD
+    MI_SYS_FlushInvCache(output.apu8VirAddr[0], (src->u16Width * src->u16Height * sizeof(MI_S16) + 3) & ~3);
+#endif
     return MVE_OK;
 }
 

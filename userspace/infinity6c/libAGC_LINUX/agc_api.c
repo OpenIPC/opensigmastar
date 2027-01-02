@@ -10,9 +10,15 @@
 #endif
 
 #define AGC_MAGIC        0x30513057
+#ifdef CHIP_IFORD
+#define AGC_BUFFER_SIZE  0xa8c4
+#define AGC_VERSION_YEAR 0x2024
+#define AGC_VERSION_DATE 0x0329
+#else
 #define AGC_BUFFER_SIZE  0xa8b4
 #define AGC_VERSION_YEAR 0x2023
 #define AGC_VERSION_DATE 0x1107
+#endif
 #define AGC_VERSION_TIME 0x0000
 
 #define NOISE_POWER 2.5e-06f
@@ -266,6 +272,13 @@ AGC_HANDLE IaaAgc_Init(char *working_buffer_address, AudioAgcInit *agc_init)
         agc_spectrum_init(&agc->spectrum[channel]);
         audio_fill(agc->noise_power[channel], AGC_BINS, NOISE_POWER);
     }
+#ifdef CHIP_IFORD
+    if (agc_init->point_number != AGC_FRAME)
+    {
+        ALGO_ERR("[AGC]Fail! AGC internal initialize error");
+        return NULL;
+    }
+#endif
     if (update_dump(agc))
     {
         ALGO_ERR("[_IaaAgc_Init]Fail! Debug dump init in IaaAgc_Init error");

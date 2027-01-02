@@ -48,6 +48,13 @@ typedef enum
     AVC_NAL_MAX
 } AVC_NAL_UNIT_TYPE_e;
 
+#ifdef CHIP_IFORD
+/* The library for this chip does not check the length, and takes two slice types only */
+#define FRM_LEN_OK(n) 1
+#else
+#define FRM_LEN_OK(n) (u32FrmLen >= (n))
+#endif
+
 static long _frm_number = 0;
 
 unsigned int get_next_frame_start_position(unsigned char *pu8FrmBuf, unsigned int u32FrmLen, unsigned char u8StreamType, unsigned char *pu8StartAlign)
@@ -59,17 +66,17 @@ unsigned int get_next_frame_start_position(unsigned char *pu8FrmBuf, unsigned in
     if (VIDEO_STREAM_TYPE_H265 == eStreamType)
     {
         pu8EndPos = pu8FrmBuf + u32FrmLen - 5;
-        *pu8StartAlign = (u32FrmLen >= 4 && pu8FrmBuf[0] == 0x00 && pu8FrmBuf[1] == 0x00 && pu8FrmBuf[2] == 0x00 && pu8FrmBuf[3] == 0x01) ? 1 : 0;
+        *pu8StartAlign = (FRM_LEN_OK(4) && pu8FrmBuf[0] == 0x00 && pu8FrmBuf[1] == 0x00 && pu8FrmBuf[2] == 0x00 && pu8FrmBuf[3] == 0x01) ? 1 : 0;
     }
     else if (VIDEO_STREAM_TYPE_H264 == eStreamType)
     {
         pu8EndPos = pu8FrmBuf + u32FrmLen - 5;
-        *pu8StartAlign = (u32FrmLen >= 4 && pu8FrmBuf[0] == 0x00 && pu8FrmBuf[1] == 0x00 && pu8FrmBuf[2] == 0x00 && pu8FrmBuf[3] == 0x01) ? 1 : 0;
+        *pu8StartAlign = (FRM_LEN_OK(4) && pu8FrmBuf[0] == 0x00 && pu8FrmBuf[1] == 0x00 && pu8FrmBuf[2] == 0x00 && pu8FrmBuf[3] == 0x01) ? 1 : 0;
     }
     else if (VIDEO_STREAM_TYPE_JPEG == eStreamType)
     {
         pu8EndPos = pu8FrmBuf + u32FrmLen - 3;
-        *pu8StartAlign = (u32FrmLen >= 2 && pu8FrmBuf[0] == 0xFF && pu8FrmBuf[1] == 0xD8) ? 1 : 0;
+        *pu8StartAlign = (FRM_LEN_OK(2) && pu8FrmBuf[0] == 0xFF && pu8FrmBuf[1] == 0xD8) ? 1 : 0;
     }
 
     pu8CurPos = pu8FrmBuf + 1;
@@ -81,6 +88,13 @@ unsigned int get_next_frame_start_position(unsigned char *pu8FrmBuf, unsigned in
             {
                 HEVC_NAL_UNIT_TYPE_e eType = (HEVC_NAL_UNIT_TYPE_e)((pu8CurPos[4] & 0x7E) >> 1);
 
+#ifdef CHIP_IFORD
+                if (HEVC_NAL_IDR_W_RADL == eType || HEVC_NAL_TRAIL_R == eType)
+                {
+                    _frm_number++;
+                    return pu8CurPos - pu8FrmBuf;
+                }
+#else
                 if (eType < HEVC_NAL_VPS)
                 {
                     if (pu8CurPos + 6 < pu8FrmBuf + u32FrmLen && (pu8CurPos[6] & 0x80))
@@ -89,6 +103,7 @@ unsigned int get_next_frame_start_position(unsigned char *pu8FrmBuf, unsigned in
                         return pu8CurPos - pu8FrmBuf;
                     }
                 }
+#endif
                 else if (HEVC_NAL_VPS == eType
                     || HEVC_NAL_SPS == eType
                     || HEVC_NAL_PPS == eType

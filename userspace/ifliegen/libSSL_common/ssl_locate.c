@@ -1,4 +1,5 @@
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "audio_neon.h"
@@ -102,6 +103,17 @@ static float find_peak(float *correlation, int *peak)
     return correlation[highest] * SSL_WINDOW / audio_sum_lanes(sum);
 }
 
+#ifdef CHIP_IFORD
+/* SigmaStar's library scales the offset of the peak by a random factor from 0.7 to 0.89 */
+static float refine_peak(const float *correlation, int peak)
+{
+    float previous = correlation[peak - 1];
+    float next     = correlation[peak + 1];
+    float scale    = (float)__builtin_fma((double)(float)(rand() % 20), 0.01, 0.7);
+
+    return (next - previous) * scale / __builtin_fmaf(correlation[peak], 2.0f, -(next + previous));
+}
+#else
 static float refine_peak(const float *correlation, int peak)
 {
     float previous = correlation[(peak + SSL_WINDOW - 1) % SSL_WINDOW];
@@ -114,6 +126,7 @@ static float refine_peak(const float *correlation, int peak)
     curvature = (float)__builtin_fma((double)previous + (double)next, 0.5, -(double)value);
     return slope * -0.5f / curvature;
 }
+#endif
 
 static int nearest_candidate(const float *candidate, float lag)
 {
@@ -149,12 +162,16 @@ void ssl_find_lags(struct ssl_object *ssl, int *lags)
         memcpy(correlation + half, ssl->work, half * sizeof(float));
         sharpness = find_peak(correlation, &peak);
         lag       = peak - (int)half;
+#ifdef CHIP_IFORD
+        if (peak == 0 || peak == SSL_WINDOW - 1 || lag < -limit || lag > limit || sharpness < PEAK_MIN)
+#else
         if (peak == 0 || peak == SSL_WINDOW - 1)
         {
             lags[pair] = SSL_NO_LAG;
             continue;
         }
         if (lag < -limit || lag > limit || sharpness < PEAK_MIN)
+#endif
         {
             ssl->votes[pair][SSL_REJECTED]++;
             lags[pair] = SSL_NO_LAG;
@@ -162,7 +179,11 @@ void ssl_find_lags(struct ssl_object *ssl, int *lags)
         }
         nearest = nearest_candidate(ssl->candidate[pair], (float)lag);
         ssl->votes[pair][nearest]++;
+#ifdef CHIP_IFORD
+        ssl->lag_sum[pair][nearest] = refine_peak(correlation, peak) + ((float)lag + ssl->lag_sum[pair][nearest]);
+#else
         ssl->lag_sum[pair][nearest] = refine_peak(correlation, peak) + (ssl->lag_sum[pair][nearest] - (float)half);
+#endif
         lags[pair] = lag;
     }
 }

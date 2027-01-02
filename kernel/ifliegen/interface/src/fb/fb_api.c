@@ -24,6 +24,12 @@ MI_S32 MI_FB_DeInit(void)
     return s32Ret;
 }
 
+#ifdef CHIP_IFORD
+MI_S32 MI_FB_Open(MI_U8 u8FbId)
+{
+    return MI_FB_SysCallRoute(MI_FB_OPEN, &u8FbId);
+}
+#else
 MI_S32 MI_FB_Open(MI_U8 u8FbId)
 {
     MI_S32                s32Ret = MI_SUCCESS;
@@ -38,6 +44,7 @@ MI_S32 MI_FB_Open(MI_U8 u8FbId)
     s32Ret                 = MI_FB_SysCallRoute(MI_FB_OPEN, &stOpenInfo);
     return s32Ret;
 }
+#endif
 
 MI_S32 MI_FB_Close(MI_U8 u8FbId)
 {
@@ -237,6 +244,56 @@ static void _MI_FB_ReleaseMem(MI_PHY phyAddr, MI_U8 *pu8Addr, MI_U32 u32Len)
     }
 }
 
+#ifdef CHIP_IFORD
+static MI_U16 _MI_FB_GetBytesPerPixel(MI_FB_ColorFmt_e eColorFmt)
+{
+    switch (eColorFmt)
+    {
+        case E_MI_FB_COLOR_FMT_I8:
+            return 1;
+        case E_MI_FB_COLOR_FMT_RGB565:
+        case E_MI_FB_COLOR_FMT_ARGB4444:
+        case E_MI_FB_COLOR_FMT_ARGB1555:
+        case E_MI_FB_COLOR_FMT_YUV422:
+            return 2;
+        case E_MI_FB_COLOR_FMT_ARGB8888:
+            return 4;
+        default:
+            return 0xFFFF;
+    }
+}
+
+MI_S32 MI_FB_SetCursorAttr(MI_U8 u8FbId, MI_FB_CursorAttr_t *pstCursorAttr)
+{
+    MI_S32                  s32Ret = MI_SUCCESS;
+    MI_FB_IoctlCursorAttr_t stIoctlCursorAttr;
+    MI_U8 *                 pu8Data       = NULL;
+    MI_PHY                  phyMiuBusAddr = 0;
+    MI_U32                  u32Len        = 0;
+
+    u32Len = pstCursorAttr->stCursorImageInfo.u32Pitch * pstCursorAttr->stCursorImageInfo.u32Height
+             * _MI_FB_GetBytesPerPixel(pstCursorAttr->stCursorImageInfo.eColorFmt);
+    CamOsMemset(&stIoctlCursorAttr, 0, sizeof(MI_FB_IoctlCursorAttr_t));
+    stIoctlCursorAttr.u8FbId = u8FbId;
+    CamOsMemcpy(&stIoctlCursorAttr.stCursorAttr, pstCursorAttr, sizeof(MI_FB_CursorAttr_t));
+    if (!(pstCursorAttr->u16CursorAttrMask & E_MI_FB_CURSOR_ATTR_MASK_ICON))
+    {
+        return MI_FB_SysCallRoute(MI_FB_SET_CURSOR_ATTR, &stIoctlCursorAttr);
+    }
+
+    s32Ret = _MI_FB_AllocMem(u32Len, &phyMiuBusAddr, &pu8Data);
+    if (s32Ret != MI_SUCCESS)
+    {
+        return s32Ret;
+    }
+    CamOsCopyFromUpperLayer(pu8Data, pstCursorAttr->stCursorImageInfo.data, u32Len);
+    CamOsMemFlush(pu8Data, u32Len);
+    stIoctlCursorAttr.stCursorAttr.stCursorImageInfo._p64Reserved = phyMiuBusAddr;
+    s32Ret = MI_FB_SysCallRoute(MI_FB_SET_CURSOR_ATTR, &stIoctlCursorAttr);
+    _MI_FB_ReleaseMem(phyMiuBusAddr, pu8Data, u32Len);
+    return s32Ret;
+}
+#else
 MI_S32 MI_FB_SetCursorAttr(MI_U8 u8FbId, MI_FB_CursorAttr_t *pstCursorAttr)
 {
     MI_S32                       s32Ret = MI_SUCCESS;
@@ -277,6 +334,7 @@ MI_S32 MI_FB_SetCursorAttr(MI_U8 u8FbId, MI_FB_CursorAttr_t *pstCursorAttr)
     s32Ret = MI_FB_SysCallRoute(MI_FB_SET_CURSOR_ATTR, &stIoctlCursorAttr);
     return s32Ret;
 }
+#endif
 
 MI_S32 MI_FB_GetAlpha(MI_U8 u8FbId, MI_FB_GlobalAlpha_t *pstAlpha)
 {

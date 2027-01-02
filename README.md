@@ -139,18 +139,12 @@ in `/config` they find elsewhere:
 ### iford and ifliegen
 
 The modules have the SDK's names and are drop-in replacements for its
-`mi_*.ko`. The Iford SDK ships each MI kernel module as an object plus its
-init and export glue in source (`sdk/linux`), which it links against the
-kernel at build time; the same is done here in plain Kbuild. The ifliegen
-modules are built from source.
+`mi_*.ko`. Both sets are built from source.
 
 | Modules | CHIPARCH | Notes |
 |---------|----------|-------|
-| `mi_common`, `mi_sys`, `mi_sensor`, `mi_rgn`, `mi_disp`, `mi_fb`, `mi_dummy`, `mi_aio`, `mi_vif`, `mi_isp`, `mi_scl`, `mi_ive`, `mi_ai`, `mi_ao`, `mi_ldc`, `mi_shadow`, `mi_venc`, `mi_vdisp`, `mi_ipu`, `mi_debug` | iford | Objects from the SDK's `obj/uclibc/9.1.0` set. The kernel must be built with GCC plugins off (those objects use the global stack canary). See [docs/iford.md](docs/iford.md). |
+| `mi_common`, `mi_sys`, `mi_sensor`, `mi_rgn`, `mi_disp`, `mi_fb`, `mi_dummy`, `mi_aio`, `mi_vif`, `mi_isp`, `mi_scl`, `mi_ive`, `mi_ai`, `mi_ao`, `mi_ldc`, `mi_shadow`, `mi_venc`, `mi_vdisp`, `mi_ipu`, `mi_debug` | iford | See [docs/iford.md](docs/iford.md). |
 | `mi_common`, `mi_sys`, `mi_rgn`, `mi_sensor`, `mi_vif`, `mi_scl`, `mi_isp`, `mi_venc`, `mi_ive`, `mi_ipu`, `mi_vdf`, `mi_vdisp`, `mi_disp`, `mi_fb`, `mi_aio`, `mi_ai`, `mi_ao`, `mi_dummy`, `mi_debug` | ifliegen | See [docs/ifliegen.md](docs/ifliegen.md). |
-
-The vendor objects are kept without their debug sections; symbols, code and
-relocations are unchanged.
 
 ### Modules from source
 
@@ -176,6 +170,7 @@ relocations are unchanged.
 | `libmi_*.so` (ai, ao, divp, iqserver, isp, rgn, sensor, sys, venc, vif, vpe) | infinity6 | the SDK's user-space MI libraries: drop-ins with the same exports | rebuilt in this repository from SigmaStar's libraries (`userspace/infinity6`); see [docs/infinity6.md](docs/infinity6.md) |
 | `libmi_*.so` (ai, ao, common, disp, divp, gfx, gyro, hdmi, ipu, iqserver, isp, jpd, ldc, mipitx, panel, rgn, scl, sed, sensor, shadow, sys, vdec, vdf, vdisp, venc, vif, vpe), `libcus3a.so`, `libispalgo.so` | mercury6 | the SDK's user-space MI libraries, which applications link: drop-ins with the same exports and ioctls | rebuilt in this repository from SigmaStar's 2021-11-16 Mercury6 libraries, which carry full debug information (`userspace/mercury6`); see [docs/mercury6.md](docs/mercury6.md) |
 | `libcam_os_wrapper.so`, `libcam_fs_wrapper.so` | mercury6 | SigmaStar's CamOs OS abstraction for user space | SigmaStar's own source, at the revision the SDK's libraries were built from (`userspace/mercury6`) |
+| `libmi_*.so`, `libcus3a.so`, `libispalgo.so`, `libsigma3a.so`, `libcam_os_wrapper.so`, `libcam_fs_wrapper.so`, `libss_mbx.so`, the detection, sound and codec libraries, `libsstaralgo_*.so`, `libgdl.so`, `libKWS_LINUX.a` | iford | the SDK's user-space libraries, which applications link: drop-ins for them | rebuilt in this repository from SigmaStar's libraries, many from the sources of ifado, ifliegen, infinity6c and mercury6 (`userspace/iford`, `userspace/iford.mk`); see [docs/iford.md](docs/iford.md) |
 | `libmi.so`, `libmi_isp.so`, `iqserver.so`, `libMTE_LINUX.so`, `libcamera.so`, `libCam*.so`, `libISP*.so`, `libOMX_*.so`, `libat.so`, `libtinyalsa.so` | infinity3 | the SDK's user-space libraries: drop-ins for them | rebuilt in this repository from SigmaStar's libraries and the open-source projects they contain (`userspace/infinity3`, `userspace/infinity3.mk`); see [docs/infinity3.md](docs/infinity3.md) |
 | `libsigma3a.so` | infinity6e | SigmaStar's 3A algorithm library | rebuilt in this repository from the Infinity6E build that SigmaStar's 2021-11-16 Mercury6 release also ships, with full debug information (`userspace/infinity6e`); not checked against an Infinity6E SDK |
 
@@ -202,12 +197,13 @@ against OpenIPC/linux `sigmastar-infinity6`,
 mercury6 against a Mercury6 4.9.227 kernel, infinity6c against OpenIPC/linux
 `sigmastar-infinity6c`, ifado against `sigmastar-ifado`; the docs pages give the kernel configs and toolchains.
 
-The user-space libraries of mercury6, infinity6c, ifado and infinity3 build with the toolchain
+The user-space libraries of mercury6, infinity6c, iford, ifado and infinity3 build with the toolchain
 alone:
 
 ```sh
 make -C userspace CHIPARCH=mercury6 CROSS_COMPILE=arm-openipc-linux-gnueabihf-
 make -C userspace CHIPARCH=infinity6c CROSS_COMPILE=arm-openipc-linux-musleabihf-
+make -C userspace CHIPARCH=iford CROSS_COMPILE=arm-openipc-linux-musleabihf-
 make -C userspace CHIPARCH=ifado CROSS_COMPILE=arm-openipc-linux-musleabihf-
 make -C userspace CHIPARCH=infinity3 CROSS_COMPILE=arm-openipc-linux-musleabihf-
 ```
@@ -270,11 +266,12 @@ The display, panel and region parts of `open_mhal.ko` come from source
 are combined with the SDK's `mhal` (2020-03) and what was checked is in
 [docs/infinity2m.md](docs/infinity2m.md).
 
-iford builds against the SDK kernel and matches the SDK's prebuilt modules
-(exported and undefined symbols, vermagic, parameters). In qemu-bench's
-`ssc029` the set runs the SDK's `preview` (sensor, VIF, ISP, scaler, H.264) to
-RTSP with the same decoded frames as SigmaStar's own modules. Not run on
-hardware.
+iford: all 20 modules and 71 libraries build from source. In qemu-bench's `ssc029` the
+modules run the SDK's `preview` (sensor, VIF, ISP, scaler, H.264) to RTSP with the
+same picture as SigmaStar's own modules. The program of the encoder's processor is
+SigmaStar's, carried as data. **Nothing has run on hardware** yet
+([docs/iford.md](docs/iford.md), bugs of the [modules](docs/iford-vendor-bugs.md) and
+[libraries](docs/iford-library-bugs.md)).
 
 ifliegen: all 19 modules and 39 of the SDK's 47 shared libraries build from source,
 with the exported symbols and parameters of SigmaStar's. On an SSC385 camera with an SC535HAI
@@ -363,6 +360,9 @@ binaries too. Their modules declare `MODULE_LICENSE("GPL")`, and
 `kernel/ifado/impl/common/cjson.c` keeps the MIT licence of cJSON. The program
 of the encoder's processor and the tables listed in
 [docs/ifado.md](docs/ifado.md) are SigmaStar's data.
+`kernel/iford/src` and `userspace/iford` are rebuilt from SigmaStar's binaries too;
+`kernel/iford/init`, `kernel/iford/include` and `include/iford` are SigmaStar's files and
+keep their notices. The third-party code is listed in [docs/iford.md](docs/iford.md).
 The third-party code in `kernel/mercury6/mi_ldc`
 (cJSON, math-sll and the Simd Library, MIT; ncnn, BSD-3) keeps its own
 licence headers.

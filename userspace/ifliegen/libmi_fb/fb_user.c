@@ -3,8 +3,15 @@
 #include "fb_ioctl.h"
 #include "mi_syscall.h"
 
+#if defined(CHIP_IFORD) && !defined(_IOC_SIZE)
+#define _IOC_SIZE(nr) (((nr) >> 16) & 0x3FFF)
+#endif
+
 MI_MODULE_DEFINE()
 
+#ifdef CHIP_IFORD
+__attribute__((visibility("hidden")))
+#endif
 long MI_FB_SysCallRoute(unsigned int _cmd, void *_p)
 {
     struct
