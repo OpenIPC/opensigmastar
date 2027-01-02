@@ -204,6 +204,7 @@ fix would change what a correct program sees today.
 | venc | `MI_VENC_ReleaseStream` | released records behind the end of the frame when `u32PackCount` was larger than the number of packets, and then did not give the frame back; the stop returned "busy" and the next recording got no pictures |
 | venc | `MI_VENC_DestroyChn` | destroyed the locks of the channel also when the driver was busy and kept it; trying again failed, and then waited forever |
 | iqserver | custom command | a command shorter than its header with a matching wrong length still reached the custom function of the application |
+| iqserver | `GetApi` | the id that makes the ISP write its picture to an address was answered too, with an address from the client: it could have any physical memory overwritten |
 
 ## Kept
 

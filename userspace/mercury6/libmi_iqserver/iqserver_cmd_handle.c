@@ -1988,6 +1988,13 @@ int MI_IQSERVER_GetApi(MI_U32 ispDevId, MI_U32 ispChn, MI_IQSERVER_Buff_t *pCmdB
 
     apiId = *(MI_U16 *)pCmdBuf->pAddr;
 
+    /* This "get" takes the address where the ISP writes the picture, and the buffer holds what the client sent before. */
+    if (apiId == ID_API_CUS_ENABLE_ISP_OUT_IMAGE)
+    {
+        IQSERVER_ERR(2039, "APIID:%d is not for a client\n", apiId);
+        return -1;
+    }
+
     gettimeofday(&start, NULL);
 
     MI_U32 apiLen;

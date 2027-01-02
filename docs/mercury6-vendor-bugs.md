@@ -10,7 +10,7 @@ paths, debug output, cosmetic, dead code) are listed and still open. Status:
 - deferred: real, but the fix needs a design decision (reason given)
 - open: not fixed (severity 4-6)
 
-Totals, all tables: deferred 8, fixed 430, open 389, skipped 31, not a bug 2
+Totals, all tables: deferred 8, fixed 431, open 389, skipped 31, not a bug 2
 
 Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common/`).
 
@@ -1034,6 +1034,7 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 5 | open | `userspace/mercury6/libmi_iqserver/iqserver_cmd_handle.c (also 1723)` | `PutVpeRawDataThread` on open or size failure closes fd -1 and, because `ubindRet` starts at 0, re-binds the still-zeroed source/destination ports | wrong data | error path |
 | 5 | open | `userspace/mercury6/libmi_iqserver/iqserver_cmd_handle.c (also 699)` | `MI_IQSERVER_GetJpeg` jumps to `EXIT_UNBIND` when `MI_VENC_CreateChn` fails, unbinding uninitialised `stSclChnPort`/`stVencChnPort` and destroying a channel it never created; the bind-error message always prints port 1 | wrong data | error path |
 | 6 | open | `userspace/mercury6/libmi_iqserver/iqserver_cmd_handle.c` | `MI_IQSERVER_DownloadFile` writes 0 into the incoming command buffer's second word and then echoes that 0 in the reply instead of the client's value | cosmetic | normal use |
+| 2 | fixed | `userspace/mercury6/libmi_iqserver/iqserver_cmd_handle.c` | `MI_IQSERVER_GetApi` answers the id `ID_API_CUS_ENABLE_ISP_OUT_IMAGE`, whose structure holds the address the ISP writes to, with what the client sent before | memory corruption | a hostile client |
 
 ## libmi_isp
 
