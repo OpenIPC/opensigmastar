@@ -28,13 +28,13 @@ static int wrap(int position, int size)
     return position;
 }
 
-static void project_hor(const MI_U8 *src, int width, int height, MI_U16 *sums, int limit)
+static void project_hor(const MI_U8 *src, int src_stride, int width, int height, MI_U16 *sums, int limit)
 {
     int stride = ALIGN4(height), degrees, x, y;
 
     for (y = 0; y < height; y++)
     {
-        const MI_U8 *row = src + y * ALIGN4(width);
+        const MI_U8 *row = src + y * src_stride;
 
         for (x = 0; x < width; x++)
         {
@@ -50,13 +50,13 @@ static void project_hor(const MI_U8 *src, int width, int height, MI_U16 *sums, i
     }
 }
 
-static void project_ver(const MI_U8 *src, int width, int height, MI_U16 *sums, int limit)
+static void project_ver(const MI_U8 *src, int src_stride, int width, int height, MI_U16 *sums, int limit)
 {
     int stride = ALIGN4(width), degrees, x, y;
 
     for (y = 0; y < height; y++)
     {
-        const MI_U8 *row = src + y * stride;
+        const MI_U8 *row = src + y * src_stride;
 
         for (x = 0; x < width; x++)
         {
@@ -109,7 +109,8 @@ static MI_S32 check(const MI_IVE_Image_t *src, const MI_IVE_Image_t *dst, const 
 
 static MI_S32 transform(const MI_IVE_Image_t *src, const MI_IVE_Image_t *dst, const MVE_IVE_RadonCtrl_t *ctrl,
                         int length, int reach,
-                        void (*project)(const MI_U8 *src, int width, int height, MI_U16 *sums, int limit))
+                        void (*project)(const MI_U8 *src, int src_stride, int width, int height, MI_U16 *sums,
+                                        int limit))
 {
     int     angles = 2 * reach + 1;
     MI_S32  ret    = check(src, dst, ctrl, length, angles);
@@ -120,7 +121,7 @@ static MI_S32 transform(const MI_IVE_Image_t *src, const MI_IVE_Image_t *dst, co
     sums = calloc(ALIGN4(length) * angles, sizeof(*sums));
     if (!sums)
         return length ? MVE_ERR_NO_MEMORY : MVE_OK;
-    project(src->apu8VirAddr[0], src->u16Width & ~1, src->u16Height & ~1, sums, ctrl->u8Thr);
+    project(src->apu8VirAddr[0], src->azu16Stride[0], src->u16Width & ~1, src->u16Height & ~1, sums, ctrl->u8Thr);
     normalize(sums, dst->apu8VirAddr[0], ALIGN4(length), length, angles);
     free(sums);
     return MVE_OK;
