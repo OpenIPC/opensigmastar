@@ -20,6 +20,11 @@
         _env->pstMutex = &mutex;         \
     } while (0)
 
+/* what a module gives back at its exit, when it is no MI device */
+#ifndef MI_MODULE_EXIT_HOOK
+#define MI_MODULE_EXIT_HOOK() do { } while (0)
+#endif
+
 /* the character device, the proc files and the debug parameters every MI module has */
 #define MI_MODULE_DECLARE(mod, build, ioctls, count, insmod, process_init, process_exit, pm_resume, pm_suspend)          \
 static MI_DEVICE_Object_t EXTRA_MODULE_NAME__midevice =                                                                  \
@@ -102,6 +107,7 @@ static void __exit EXTRA_MODULE_NAME__module_exit(void)                         
     proc_remove(module_version_file);                                                                                    \
     proc_remove(EXTRA_MODULE_NAME__midevice.dir);                                                                        \
     MI_DEVICE_Unregister(&EXTRA_MODULE_NAME__midevice);                                                                  \
+    MI_MODULE_EXIT_HOOK();                                                                                               \
 }                                                                                                                        \
 module_init(EXTRA_MODULE_NAME__module_init);                                                                             \
 module_exit(EXTRA_MODULE_NAME__module_exit)

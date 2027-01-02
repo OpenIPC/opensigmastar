@@ -1,4 +1,5 @@
 #include <linux/delay.h>
+#include "mdrv_miu.h"
 #include "cam_os_wrapper.h"
 #include "mi_common_datatype.h"
 #include "mi_sys_datatype.h"
@@ -7,6 +8,13 @@
 #include "mi_sys_impl.h"
 #include "mi_sys_proc_fs_internal.h"
 #include "sys_ioctl.h"
+/* the MMU interrupt and /dev/mi_poll would go on calling a module that is gone */
+#define MI_MODULE_EXIT_HOOK()          \
+    do                                 \
+    {                                  \
+        MDrv_MMU_CallbackFunc(NULL);   \
+        MI_COMMON_DestoryPollDev();    \
+    } while (0)
 #include "mi_module.h"
 
 #define MI_SYS_USER_CALLER 0x4d495f53

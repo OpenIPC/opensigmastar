@@ -724,5 +724,7 @@ MI_S32 MI_COMMON_CreatePoll(MI_COMMON_PollFile_t **ppstPollFile,
                             MI_COMMON_PollFlag_e (*fState)(MI_COMMON_PollFile_t *),
                             void (*fRelease)(MI_COMMON_PollFile_t *));
 int MI_COMMON_PollRelease(MI_COMMON_PollFile_t **ppstPollFile);
+int MI_COMMON_PollPut(struct file *filp);
+void MI_COMMON_PollDetach(MI_COMMON_PollFile_t **ppstPollFile);
 
 #endif

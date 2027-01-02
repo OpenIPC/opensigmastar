@@ -392,6 +392,7 @@ typedef enum
 #define MI_SYS_SET_CHN_OUTPUT_PORT_USER_FRC _IOW(MI_SYS_IOCTL_MAGIC, E_MI_SYS_CMD_SET_CHN_OUTPUT_PORT_USER_FRC, MI_SYS_ChnPortArg_t)
 
 MI_S32 MI_COMMON_CreatePollDev(void);
+void MI_COMMON_DestoryPollDev(void);
 
 extern const struct file_operations mi_device_mma_heap_file_ops;
 
