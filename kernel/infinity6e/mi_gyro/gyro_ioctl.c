@@ -170,16 +170,21 @@ static void mi_gyro_insmod(const char *name)
     MI_COMMON_Print("module [%s] init\n", name);
 }
 
+/* the open files: the first sets the module up, the last takes it down. Under the mutex, as both run with it */
+static int s_clients;
+
 static void mi_gyro_process_init(MI_COMMON_Client_t *client)
 {
     printk(KERN_NOTICE "client [%d] connected, module:%s\n", client->pid, client->pstDevice->name);
-    Gyro_Icg20660_Init();
+    if (!s_clients++)
+        Gyro_Icg20660_Init();
 }
 
 static void mi_gyro_process_exit(MI_COMMON_Client_t *client)
 {
     printk(KERN_NOTICE "client [%d] disconnected, module:%s\n", client->pid, client->pstDevice->name);
-    Gyro_Icg20660_Deinit();
+    if (!--s_clients)
+        Gyro_Icg20660_Deinit();
 }
 
 MODULE_LICENSE("GPL");
