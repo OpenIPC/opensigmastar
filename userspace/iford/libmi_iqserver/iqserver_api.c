@@ -19,6 +19,16 @@ static MI_S32 _MI_IQSERVER_StartThread(pthread_t *thread, void *(*func)(), const
     return ret;
 }
 
+/* The shell on the serial port, stopped while the server uses the port. */
+static pid_t g_stoppedShPid = -1;
+
+static void _MI_IQSERVER_ContinueSh(void)
+{
+    if (g_stoppedShPid > 0)
+        kill(g_stoppedShPid, SIGCONT);
+    g_stoppedShPid = -1;
+}
+
 static MI_S32 _MI_IQSERVER_UartOpen(void)
 {
     MI_S32 ret = 0;
@@ -37,9 +47,12 @@ static MI_S32 _MI_IQSERVER_UartOpen(void)
         return 0;
 
     kill(pid, SIGSTOP);
+    g_stoppedShPid = pid;
     ret = _MI_IQSERVER_StartThread(&threadUartListenHdl, thread_uart_listen_handle, "uart");
     if (ret == 0)
         MI_IQSERVER_SetProtocolType(E_MI_IQSERVER_PROTOCOL_UART);
+    else
+        _MI_IQSERVER_ContinueSh();
 
     return ret;
 }
@@ -88,6 +101,7 @@ MI_S32 MI_IQSERVER_Close(void)
         case E_MI_IQSERVER_PROTOCOL_UART:
             bUartCmdHdlExit = 1;
             bUartListenHdlExit = 1;
+            _MI_IQSERVER_ContinueSh();
             break;
         default:
             break;
