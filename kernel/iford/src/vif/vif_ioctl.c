@@ -21,6 +21,7 @@
 
 #define MI_VIF_RES_KEY_INIT  0
 #define MI_VIF_RES_KEY_GROUP 6
+#define MI_VIF_RES_KEY_USER  7 /* asked for a group that another process created, nothing to destroy */
 #define MI_VIF_DEV_PER_GROUP 4
 
 #define MI_VIF_RES_KEY(func, val) (((MI_U64)(val) << 32) | (func))
@@ -33,7 +34,14 @@ int drv_vif_module_rmmod(void);
 int MI_VIF_IMPL_ResumeEarly(void);
 int MI_VIF_IMPL_SuspendLate(void);
 
+extern MI_VIF_IMPL_ModRes_t *gp_stVifModRes;
+
 static CamOsRwsem_t mi_vifApiCallRwsem;
+
+static MI_BOOL _MI_VIF_IOCTL_HasGroup(MI_U32 u32Type, MI_VIF_GROUP GroupId, MI_S32 s32Pid)
+{
+    return MI_COMMON_CheckResourceExist(E_MI_MODULE_ID_VIF, MI_VIF_RES_KEY(u32Type, GroupId), s32Pid) == MI_SUCCESS;
+}
 
 MI_S32 MI_VIF_IOCTL_CreateDevGroup(MI_DEVICE_Context_t *env, void *ptr)
 {
@@ -41,9 +49,11 @@ MI_S32 MI_VIF_IOCTL_CreateDevGroup(MI_DEVICE_Context_t *env, void *ptr)
     MI_VIF_GROUP GroupId              = pstParam->GroupId;
     MI_VIF_GroupAttr_t *pstGroupAttr  = &pstParam->stGroupAttr;
     MI_S32 s32Ret;
+    MI_BOOL bExist;
     MI_COMMON_ResourceInfo_t stResInfo;
 
     AUTO_LOCK(env, mi_vifApiCallRwsem);
+    bExist = GroupId < MI_VIF_GROUP_NUM_MAX && gp_stVifModRes->stGroupRes[GroupId].bCreate == TRUE;
     s32Ret = MI_VIF_IMPL_CreateDevGroup(GroupId, pstGroupAttr);
     if (s32Ret == MI_SUCCESS)
     {
@@ -51,9 +61,13 @@ MI_S32 MI_VIF_IOCTL_CreateDevGroup(MI_DEVICE_Context_t *env, void *ptr)
         stResInfo.eModuleId     = E_MI_MODULE_ID_VIF;
         stResInfo.eProcessLevel = E_MI_COMMON_RESOURCE_LEVEL_1;
         stResInfo.s32Pid        = env->pstClient->pid;
-        stResInfo.u64Key        = MI_VIF_RES_KEY(MI_VIF_RES_KEY_GROUP, GroupId);
+        stResInfo.u64Key        = MI_VIF_RES_KEY(MI_VIF_RES_KEY_USER, GroupId);
         stResInfo.pPrivateData  = NULL;
         stResInfo.u32DataSize   = 0;
+        while (!bExist && _MI_VIF_IOCTL_HasGroup(MI_VIF_RES_KEY_USER, GroupId, stResInfo.s32Pid))
+            MI_COMMON_DelResource(&stResInfo);
+        if (!bExist || _MI_VIF_IOCTL_HasGroup(MI_VIF_RES_KEY_GROUP, GroupId, stResInfo.s32Pid))
+            stResInfo.u64Key    = MI_VIF_RES_KEY(MI_VIF_RES_KEY_GROUP, GroupId);
         MI_COMMON_AddResource(&stResInfo);
     }
     return s32Ret;
@@ -74,6 +88,13 @@ MI_S32 MI_VIF_IOCTL_DestroyDevGroup(MI_DEVICE_Context_t *env, void *ptr)
     stResInfo.u64Key        = MI_VIF_RES_KEY(MI_VIF_RES_KEY_GROUP, GroupId);
     stResInfo.pPrivateData  = NULL;
     stResInfo.u32DataSize   = 0;
+    if (!_MI_VIF_IOCTL_HasGroup(MI_VIF_RES_KEY_GROUP, GroupId, stResInfo.s32Pid)
+        && _MI_VIF_IOCTL_HasGroup(MI_VIF_RES_KEY_USER, GroupId, stResInfo.s32Pid))
+    {
+        /* the group stays with the process that created it */
+        stResInfo.u64Key    = MI_VIF_RES_KEY(MI_VIF_RES_KEY_USER, GroupId);
+        return MI_COMMON_DelResource(&stResInfo);
+    }
     s32Ret                  = MI_COMMON_DelResource(&stResInfo);
     if (s32Ret == MI_SUCCESS)
     {
@@ -182,7 +203,7 @@ static MI_S32 MI_VIF_IOCTL_EnableOutputPort(MI_DEVICE_Context_t *env, void *ptr)
     AUTO_LOCK(env, mi_vifApiCallRwsem);
     s32Ret = MI_COMMON_CheckResourceExist(E_MI_MODULE_ID_VIF, MI_VIF_RES_KEY(MI_VIF_RES_KEY_GROUP, DevId / MI_VIF_DEV_PER_GROUP),
                                           env->pstClient->pid);
-    if (s32Ret != MI_SUCCESS)
+    if (s32Ret != MI_SUCCESS && !_MI_VIF_IOCTL_HasGroup(MI_VIF_RES_KEY_USER, DevId / MI_VIF_DEV_PER_GROUP, env->pstClient->pid))
     {
         DBG_ERR(217, "dev %d port %d not support handle other process port resource\n", DevId, PortId);
         return s32Ret;
@@ -200,7 +221,7 @@ static MI_S32 MI_VIF_IOCTL_DisableOutputPort(MI_DEVICE_Context_t *env, void *ptr
     AUTO_LOCK(env, mi_vifApiCallRwsem);
     s32Ret = MI_COMMON_CheckResourceExist(E_MI_MODULE_ID_VIF, MI_VIF_RES_KEY(MI_VIF_RES_KEY_GROUP, DevId / MI_VIF_DEV_PER_GROUP),
                                           env->pstClient->pid);
-    if (s32Ret != MI_SUCCESS)
+    if (s32Ret != MI_SUCCESS && !_MI_VIF_IOCTL_HasGroup(MI_VIF_RES_KEY_USER, DevId / MI_VIF_DEV_PER_GROUP, env->pstClient->pid))
     {
         DBG_ERR(242, "dev %d port %d not support handle other process port resource\n", DevId, PortId);
         return s32Ret;

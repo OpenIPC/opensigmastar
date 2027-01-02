@@ -17,10 +17,18 @@
 #define MI_ISP_RES_KEY_INIT 0
 #define MI_ISP_RES_KEY_DEV  1
 #define MI_ISP_RES_KEY_CHN  2
+#define MI_ISP_RES_KEY_USER 3 /* asked for a channel that another process created, nothing to destroy */
 
 #define MI_ISP_RES_KEY(func, val) (((MI_U64)(val) << 32) | (func))
 
+extern MI_ISP_IMPL_ModuleRes_t g_stIspModRes;
+
 static CamOsRwsem_t mi_ispApiCallRwsem;
+
+static MI_BOOL _MI_ISP_IOCTL_HasChn(MI_U32 u32Type, MI_ISP_DEV devId, MI_ISP_CHANNEL chnId, MI_S32 s32Pid)
+{
+    return MI_COMMON_CheckResourceExist(E_MI_MODULE_ID_ISP, MI_ISP_RES_KEY(u32Type, (MI_U32)((devId << 8) | chnId)), s32Pid) == MI_SUCCESS;
+}
 
 MI_S32 MI_ISP_IOCTL_CreateDevice(MI_DEVICE_Context_t *env, void *ptr)
 {
@@ -80,8 +88,13 @@ MI_S32 MI_ISP_IOCTL_CreateChannel(MI_DEVICE_Context_t *env, void *ptr)
 {
     MI_S32                 s32Ret       = MI_SUCCESS;
     MI_ISP_IoctlChnAttr_t *pstCreateChn = (MI_ISP_IoctlChnAttr_t *)ptr;
+    MI_BOOL                bExist;
 
     AUTO_LOCK(env, mi_ispApiCallRwsem);
+    bExist = pstCreateChn->DevId < CAM_OS_ARRAY_SIZE(g_stIspModRes.stDevRes)
+             && pstCreateChn->ChnId < CAM_OS_ARRAY_SIZE(g_stIspModRes.stDevRes[0].pstChnRes)
+             && g_stIspModRes.stDevRes[pstCreateChn->DevId].pstChnRes[pstCreateChn->ChnId]
+             && g_stIspModRes.stDevRes[pstCreateChn->DevId].pstChnRes[pstCreateChn->ChnId]->bCreate == TRUE;
     s32Ret = MI_ISP_IMPL_CreateChannel(pstCreateChn->DevId, pstCreateChn->ChnId, &pstCreateChn->stChAttr);
     if (s32Ret == MI_SUCCESS)
     {
@@ -93,9 +106,13 @@ MI_S32 MI_ISP_IOCTL_CreateChannel(MI_DEVICE_Context_t *env, void *ptr)
         stResInfo.eProcessLevel = E_MI_COMMON_RESOURCE_LEVEL_2;
         stResInfo.s32Pid        = env->pstClient->pid;
         u32KeyVal               = (pstCreateChn->DevId << 8) | pstCreateChn->ChnId;
-        stResInfo.u64Key        = MI_ISP_RES_KEY(MI_ISP_RES_KEY_CHN, u32KeyVal);
+        stResInfo.u64Key        = MI_ISP_RES_KEY(MI_ISP_RES_KEY_USER, u32KeyVal);
         stResInfo.pPrivateData  = NULL;
         stResInfo.u32DataSize   = 0;
+        while (!bExist && _MI_ISP_IOCTL_HasChn(MI_ISP_RES_KEY_USER, pstCreateChn->DevId, pstCreateChn->ChnId, stResInfo.s32Pid))
+            MI_COMMON_DelResource(&stResInfo);
+        if (!bExist || _MI_ISP_IOCTL_HasChn(MI_ISP_RES_KEY_CHN, pstCreateChn->DevId, pstCreateChn->ChnId, stResInfo.s32Pid))
+            stResInfo.u64Key    = MI_ISP_RES_KEY(MI_ISP_RES_KEY_CHN, u32KeyVal);
         MI_COMMON_AddResource(&stResInfo);
     }
 
@@ -119,6 +136,13 @@ MI_S32 MI_ISP_IOCTL_DestroyChannel(MI_DEVICE_Context_t *env, void *ptr)
     stResInfo.u64Key        = MI_ISP_RES_KEY(MI_ISP_RES_KEY_CHN, u32KeyVal);
     stResInfo.pPrivateData  = NULL;
     stResInfo.u32DataSize   = 0;
+    if (!_MI_ISP_IOCTL_HasChn(MI_ISP_RES_KEY_CHN, pstDevChn->DevId, pstDevChn->ChnId, stResInfo.s32Pid)
+        && _MI_ISP_IOCTL_HasChn(MI_ISP_RES_KEY_USER, pstDevChn->DevId, pstDevChn->ChnId, stResInfo.s32Pid))
+    {
+        /* the channel stays with the process that created it */
+        stResInfo.u64Key    = MI_ISP_RES_KEY(MI_ISP_RES_KEY_USER, u32KeyVal);
+        return MI_COMMON_DelResource(&stResInfo);
+    }
 
     s32Ret = MI_COMMON_DelResource(&stResInfo);
     if (s32Ret == MI_SUCCESS)
@@ -256,7 +280,7 @@ MI_S32 MI_ISP_IOCTL_EnableOutputPort(MI_DEVICE_Context_t *env, void *ptr)
     env->pstRwsem = &mi_ispApiCallRwsem;
     env->bRwsem = 1;
     iVar1 = MI_COMMON_CheckResourceExist(0x21,(((u64)(u32)(*(u32 *)((int)ptr + 4) | *(int *)ptr << 8) << 32) | (u32)(2)),env->pstClient->pid );
-    if (iVar1 == 0)
+    if (iVar1 == 0 || _MI_ISP_IOCTL_HasChn(MI_ISP_RES_KEY_USER,*(MI_ISP_DEV *)ptr,*(MI_ISP_CHANNEL *)((int)ptr + 4),env->pstClient->pid))
     {
         MVar2 = MI_ISP_IMPL_EnableOutputPort(*(MI_ISP_DEV *)ptr,*(MI_ISP_CHANNEL *)((int)ptr + 4), *(MI_ISP_PORT *)((int)ptr + 8));
         return MVar2;
@@ -274,7 +298,7 @@ MI_S32 MI_ISP_IOCTL_DisableOutputPort(MI_DEVICE_Context_t *env, void *ptr)
     env->pstRwsem = &mi_ispApiCallRwsem;
     env->bRwsem = 1;
     iVar1 = MI_COMMON_CheckResourceExist(0x21,(((u64)(u32)(*(u32 *)((int)ptr + 4) | *(int *)ptr << 8) << 32) | (u32)(2)),env->pstClient->pid );
-    if (iVar1 == 0)
+    if (iVar1 == 0 || _MI_ISP_IOCTL_HasChn(MI_ISP_RES_KEY_USER,*(MI_ISP_DEV *)ptr,*(MI_ISP_CHANNEL *)((int)ptr + 4),env->pstClient->pid))
     {
         MVar2 = MI_ISP_IMPL_DisableOutputPort(*(MI_ISP_DEV *)ptr,*(MI_ISP_CHANNEL *)((int)ptr + 4), *(MI_ISP_PORT *)((int)ptr + 8));
         return MVar2;

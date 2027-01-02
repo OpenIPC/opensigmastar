@@ -30,6 +30,7 @@ MI_BOOL IS_PRINT_MATCH_venc(int level, const char *file, const char *func);
 #define MI_VENC_RES_KEY_INIT 0
 #define MI_VENC_RES_KEY_DEV  1
 #define MI_VENC_RES_KEY_CHN  2
+#define MI_VENC_RES_KEY_USER 3 /* asked for a channel that another process created, nothing to destroy */
 
 #define MI_VENC_RES_KEY(func, val) (((MI_U64)(val) << 32) | (func))
 
@@ -42,6 +43,57 @@ static CamOsRwsem_t mi_vencApiCallRwsem;
 static void _AUTO_LOCK_VENC(MI_DEVICE_Context_t *env)
 {
     AUTO_LOCK(env, mi_vencApiCallRwsem);
+}
+
+/* what the process still holds of the channel: custom maps, streams, the running encoder */
+static void _MI_VENC_IOCTL_ReleaseChnOfPid(MI_U32 u32Dev, MI_U32 u32Chn, MI_S32 s32Pid)
+{
+    MI_VENC_CORE_ChnRes_t *pMVar1;
+    MI_S32 MVar2;
+    MI_U8 MVar4;
+    MI_VENC_Stream_t stStream;
+
+    pMVar1 = MI_VENC_CORE_GetChnResHandle(u32Dev,u32Chn);
+    if (pMVar1 != NULL)
+    {
+        if (pMVar1->s32Pid[2] == s32Pid)
+        {
+            pMVar1->stCustMap[0].eState = E_MI_VENC_CUSTOM_MAP_BUFSTATE_IDLE;
+            pMVar1->stCustMap[1].eState = E_MI_VENC_CUSTOM_MAP_BUFSTATE_IDLE;
+            pMVar1->s32Pid[2] = 0;
+        }
+        if (pMVar1->s32Pid[1] == s32Pid)
+        {
+            CamOsMemset(&stStream,0,0x50);
+            do
+            {
+                MVar2 = MI_VENC_IMPL_ReleaseFrame(u32Dev,u32Chn,(MI_HANDLE)(unsigned long)pMVar1->hRingPoolHandle);
+                if (MVar2 != 0)
+                    CamOsPrintf("\0015[MI_VENC] dev%u chn%u MI_VENC_IMPL_ReleaseFrame fail\n",u32Dev,u32Chn);
+                MVar2 = g_mi_sys_internal_apis.mi_sys_RingPool_ReleaseHeadRecord (pMVar1->hRingPoolHandle,(MI_S16)u32Chn,0);
+                if (MVar2 != 0)
+                    CamOsPrintf("\0015[MI_VENC] dev%u chn%u mi_sys_RingPool_ReleaseHeadRecord fail\n",u32Dev ,u32Chn);
+                MVar2 = MI_VENC_IMPL_ReleaseStream(u32Dev,u32Chn,&stStream);
+                if (MVar2 != 0)
+                    CamOsPrintf("\0015[MI_VENC] dev%u chn%u MI_VENC_IMPL_ReleaseStream fail\n",u32Dev,u32Chn) ;
+                MVar4 = pMVar1->u8PidGetStreamCnt + 0xff;
+                pMVar1->u8PidGetStreamCnt = MVar4;
+            } while (MVar4 != 0);
+            pMVar1->s32Pid[1] = 0;
+        }
+        if (pMVar1->s32Pid[0] == s32Pid)
+        {
+            MVar2 = MI_VENC_IMPL_StopRecvPic(u32Dev,u32Chn);
+            if (MVar2 != 0)
+                CamOsPrintf("\0015[MI_VENC] dev%u chn%u MI_VENC_IMPL_StopRecvPic fail\n",u32Dev,u32Chn);
+            pMVar1->s32Pid[0] = 0;
+        }
+    }
+}
+
+static MI_BOOL _MI_VENC_IOCTL_HasChn(MI_U32 u32Type, MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_S32 s32Pid)
+{
+    return MI_COMMON_CheckResourceExist(E_MI_MODULE_ID_VENC, MI_VENC_RES_KEY(u32Type, (VeDev << 8) | VeChn), s32Pid) == MI_SUCCESS;
 }
 
 static MI_S32 MI_VENC_IOCTL_CreateChn(MI_DEVICE_Context_t *env, void *ptr)
@@ -62,7 +114,15 @@ static MI_S32 MI_VENC_IOCTL_CreateChn(MI_DEVICE_Context_t *env, void *ptr)
         stResInfo.eModuleId = E_MI_MODULE_ID_VENC;
         stResInfo.eProcessLevel = E_MI_COMMON_RESOURCE_LEVEL_2;
         stResInfo.s32Pid = env->pstClient->pid;
+        if (MVar1 == 0)
+        {
+            stResInfo.u64Key = MI_VENC_RES_KEY(MI_VENC_RES_KEY_USER, VeChn | VeDev << 8);
+            while (_MI_VENC_IOCTL_HasChn(MI_VENC_RES_KEY_USER, VeDev, VeChn, stResInfo.s32Pid))
+                MI_COMMON_DelResource(&stResInfo);
+        }
         *(u32 *)&stResInfo.u64Key = 2;
+        if (MVar1 != 0 && !_MI_VENC_IOCTL_HasChn(MI_VENC_RES_KEY_CHN, VeDev, VeChn, stResInfo.s32Pid))
+            *(u32 *)&stResInfo.u64Key = MI_VENC_RES_KEY_USER;
         *(u32 *)((char *)&stResInfo.u64Key + 4) = VeChn | VeDev << 8;
         MI_COMMON_AddResource(&stResInfo);
     }
@@ -112,6 +172,15 @@ static MI_S32 MI_VENC_IOCTL_DestroyChn(MI_DEVICE_Context_t *env, void *ptr)
     stResInfo.u64Key        = MI_VENC_RES_KEY(MI_VENC_RES_KEY_CHN, (VeDev << 8) | VeChn);
     stResInfo.pPrivateData  = NULL;
     stResInfo.u32DataSize   = 0;
+    if (!_MI_VENC_IOCTL_HasChn(MI_VENC_RES_KEY_CHN, VeDev, VeChn, stResInfo.s32Pid)
+        && _MI_VENC_IOCTL_HasChn(MI_VENC_RES_KEY_USER, VeDev, VeChn, stResInfo.s32Pid))
+    {
+        /* the channel stays with the process that created it */
+        _MI_VENC_IOCTL_ReleaseChnOfPid(VeDev, VeChn, stResInfo.s32Pid);
+        stResInfo.u64Key = MI_VENC_RES_KEY(MI_VENC_RES_KEY_USER, (VeDev << 8) | VeChn);
+        MI_COMMON_DelResource(&stResInfo);
+        return MI_ERR_VENC_EXIST;
+    }
     s32Ret = MI_COMMON_DelResource(&stResInfo);
     if (s32Ret == MI_SUCCESS)
     {
@@ -145,7 +214,7 @@ MI_S32 MI_VENC_IOCTL_StartRecvPic(MI_DEVICE_Context_t *env, void *ptr)
     if (s32Ret == MI_SUCCESS)
     {
         pstChnRes = MI_VENC_CORE_GetChnResHandle(VeDev, VeChn);
-        if (pstChnRes != NULL)
+        if (pstChnRes != NULL && pstChnRes->s32Pid[0] == 0) /* the first one started it */
             pstChnRes->s32Pid[0] = env->pstClient->pid;
     }
     return s32Ret;
@@ -959,14 +1028,11 @@ static MI_S32 MI_VENC_IOCTL_DeInitDev(MI_DEVICE_Context_t *env, void *ptr)
 
 static MI_S32 MI_VENC_IOCTL_FreeResource(MI_COMMON_ResourceInfo_t *pstResInfo)
 {
-    MI_VENC_CORE_ChnRes_t *pMVar1;
     MI_S32 MVar2;
     u8 *puVar3;
-    MI_U8 MVar4;
     MI_COMMON_ProcessLevel_e MVar5;
     u32 uVar6;
     u32 v0;
-    MI_VENC_Stream_t stStream;
 
     if (pstResInfo->eModuleId == E_MI_MODULE_ID_VENC)
     {
@@ -974,46 +1040,13 @@ static MI_S32 MI_VENC_IOCTL_FreeResource(MI_COMMON_ResourceInfo_t *pstResInfo)
         if (MVar5 == E_MI_COMMON_RESOURCE_LEVEL_2)
         {
             uVar6 = *(u32 *)((int)&pstResInfo->u64Key + 4);
-            if ((int)pstResInfo->u64Key == 2)
+            if ((int)pstResInfo->u64Key == MI_VENC_RES_KEY_USER)
+                _MI_VENC_IOCTL_ReleaseChnOfPid((uVar6 & 0xffff) >> 8,uVar6 & 0xff,pstResInfo->s32Pid);
+            else if ((int)pstResInfo->u64Key == 2)
             {
                 v0 = (uVar6 & 0xffff) >> 8;
                 uVar6 = uVar6 & 0xff;
-                pMVar1 = MI_VENC_CORE_GetChnResHandle(v0,uVar6);
-                if (pMVar1 != NULL)
-                {
-                    if (pMVar1->s32Pid[2] == pstResInfo->s32Pid)
-                    {
-                        pMVar1->stCustMap[0].eState = E_MI_VENC_CUSTOM_MAP_BUFSTATE_IDLE;
-                        pMVar1->stCustMap[1].eState = E_MI_VENC_CUSTOM_MAP_BUFSTATE_IDLE;
-                        pMVar1->s32Pid[2] = 0;
-                    }
-                    if (pMVar1->s32Pid[1] == pstResInfo->s32Pid)
-                    {
-                        CamOsMemset(&stStream,0,0x50);
-                        do
-                        {
-                            MVar2 = MI_VENC_IMPL_ReleaseFrame(v0,uVar6,(MI_HANDLE)(unsigned long)pMVar1->hRingPoolHandle);
-                            if (MVar2 != 0)
-                                CamOsPrintf("\0015[MI_VENC] dev%u chn%u MI_VENC_IMPL_ReleaseFrame fail\n",v0,uVar6);
-                            MVar2 = g_mi_sys_internal_apis.mi_sys_RingPool_ReleaseHeadRecord (pMVar1->hRingPoolHandle,(MI_S16)uVar6,0);
-                            if (MVar2 != 0)
-                                CamOsPrintf("\0015[MI_VENC] dev%u chn%u mi_sys_RingPool_ReleaseHeadRecord fail\n",v0 ,uVar6);
-                            MVar2 = MI_VENC_IMPL_ReleaseStream(v0,uVar6,&stStream);
-                            if (MVar2 != 0)
-                                CamOsPrintf("\0015[MI_VENC] dev%u chn%u MI_VENC_IMPL_ReleaseStream fail\n",v0,uVar6) ;
-                            MVar4 = pMVar1->u8PidGetStreamCnt + 0xff;
-                            pMVar1->u8PidGetStreamCnt = MVar4;
-                        } while (MVar4 != 0);
-                        pMVar1->s32Pid[1] = 0;
-                    }
-                    if (pMVar1->s32Pid[0] == pstResInfo->s32Pid)
-                    {
-                        MVar2 = MI_VENC_IMPL_StopRecvPic(v0,uVar6);
-                        if (MVar2 != 0)
-                            CamOsPrintf("\0015[MI_VENC] dev%u chn%u MI_VENC_IMPL_StopRecvPic fail\n",v0,uVar6);
-                        pMVar1->s32Pid[0] = 0;
-                    }
-                }
+                _MI_VENC_IOCTL_ReleaseChnOfPid(v0,uVar6,pstResInfo->s32Pid);
                 MVar2 = MI_VENC_IMPL_DestroyChn(v0,uVar6);
                 if (MVar2 != 0)
                     CamOsPrintf("\0015[MI_VENC] dev%u chn%u MI_VENC_IMPL_DestroyChn fail\n",v0,uVar6);
