@@ -262,6 +262,7 @@ The shared sources already avoid these crashes and wrong results; the fixes are 
 | isp | `LoadBinFile`, `LoadCaliData` | endless loop on a wrong key; lengths and file size not checked; the file stayed open after a failed allocation |
 | isp | `LoadPortZoomTable` | freed its buffer twice when the mapping failed |
 | cus3a | all entry points | device and channel not checked; algorithms released or initialised without their own lock; statistics buffers leaked when a later step failed; a failed allocation crashed |
+| iqserver | UART | the shell on the serial port was stopped while the server used the port, and never went on |
 | iqserver | `SetIQDataPath`, chip name | text ran over 32 bytes |
 | iqserver | `GetJpeg` | more than 2 packs ran over the stack; the channel stayed bound when `GetFd` failed |
 | iqserver | raw, ISP and SCL captures | NULL address or size 0 was taken; a raw count of 0 crashed |
