@@ -2955,6 +2955,35 @@ MI_S32 MI_SYS_IMPL_UnBindChnPort(MI_SYS_ChnPort_t *pstSrcChnPort, MI_SYS_ChnPort
     return ret;
 }
 
+/* the thread and the timer use the handle, so they end before it is freed */
+static void _MI_SYS_IMPL_StopUserPicture(MI_SYS_BufHandleIdrData_t *pstHandleData)
+{
+    MI_SYS_InputPort_t *pstInputPort;
+
+    pstInputPort = (MI_SYS_InputPort_t *)pstHandleData->pstBufRef->pCBData;
+    MI_SYS_BUG_ON(5162, pstInputPort->u32MagicNumber != __MI_SYS_INPUTPORT_MAGIC_NUM__);
+    if (!pstInputPort->bEnableUserPicture)
+        DBG_WRN(5166, "user picture work thread not enable\n");
+    pstInputPort->bEnableUserPicture = FALSE;
+    CamOsAtomicSet(&pstHandleData->pstUserPictureWorkThreadInfo->bEnable, FALSE);
+    if (pstHandleData->pstUserPictureWorkThreadInfo->user_picture_thread_handle)
+    {
+        if (pstHandleData->pstUserPictureWorkThreadInfo->pHwTimerHandle)
+            MI_SYS_Timer_Mod(gp_hSysDrv, pstHandleData->pstUserPictureWorkThreadInfo->pHwTimerHandle, 1, -1);
+        _MI_SYS_IMPL_DestroyThread(pstHandleData->pstUserPictureWorkThreadInfo->user_picture_thread_handle);
+    }
+    if (pstHandleData->pstUserPictureWorkThreadInfo->pHwTimerHandle)
+    {
+        MI_SYS_Timer_Disable(gp_hSysDrv, pstHandleData->pstUserPictureWorkThreadInfo->pHwTimerHandle);
+        MI_SYS_Timer_UnRegister(gp_hSysDrv, pstHandleData->pstUserPictureWorkThreadInfo->pHwTimerHandle);
+    }
+    if (pstHandleData->pstUserPictureWorkThreadInfo)
+    {
+        CamOsMemRelease(pstHandleData->pstUserPictureWorkThreadInfo);
+        pstHandleData->pstUserPictureWorkThreadInfo = NULL;
+    }
+}
+
 MI_S32 MI_SYS_IMPL_InjectBuf(MI_SYS_BUF_HANDLE handle, MI_SYS_ChnPort_t *pstChnInputPort)
 {
     MI_SYS_BufHandleIdrData_t *pstHandleData;
@@ -2985,6 +3014,8 @@ MI_S32 MI_SYS_IMPL_InjectBuf(MI_SYS_BUF_HANDLE handle, MI_SYS_ChnPort_t *pstChnI
                      pstChnInputPort->u32PortId);
         return MI_ERR_SYS_ILLEGAL_PARAM;
     }
+    if (pstHandleData->pstUserPictureWorkThreadInfo)
+        _MI_SYS_IMPL_StopUserPicture(pstHandleData);
     if (pstHandleData->u8ExtraFlags & MI_SYS_HANDLE_FLAG_USER_MAPPED)
         MI_SYS_Vma_UnMmapUserVirAddr(pstHandleData->pstBufRef, TRUE);
     ret = MI_SYS_Pass_EnqueueBufToInputPort(NULL, pstHandleData->pstBufRef, pstInputPort, NULL, TRUE);
@@ -3551,6 +3582,8 @@ MI_S32 MI_SYS_IMPL_ChnInputPortPutBuf(MI_SYS_BUF_HANDLE BufHandle, MI_SYS_BufInf
     }
     CamOsIdrRemove(&g_miSysBufHandleIdr, BufHandle);
     CamOsMutexUnlock(&g_miSysBufHandleIdrMutex);
+    if (pstHandleData->pstUserPictureWorkThreadInfo)
+        _MI_SYS_IMPL_StopUserPicture(pstHandleData);
     if (bDropBuf)
     {
         if (pstHandleData->u8ExtraFlags & MI_SYS_HANDLE_FLAG_USER_MAPPED)
@@ -3725,7 +3758,6 @@ MI_S32 MI_SYS_IMPL_ChnInputPortSetUserPicture(MI_SYS_BUF_HANDLE BufHandle, MI_SY
 MI_S32 MI_SYS_IMPL_DisableUserPicture(MI_SYS_BUF_HANDLE BufHandle)
 {
     MI_SYS_BufHandleIdrData_t *pstHandleData;
-    MI_SYS_InputPort_t *pstInputPort;
 
     CamOsMutexLock(&g_miSysBufHandleIdrMutex);
     pstHandleData = CamOsIdrFind(&g_miSysBufHandleIdr, BufHandle);
@@ -3740,28 +3772,7 @@ MI_S32 MI_SYS_IMPL_DisableUserPicture(MI_SYS_BUF_HANDLE BufHandle)
         DBG_EXIT_ERR(5157, "pstHandleData->eBufType(%d) error\n", pstHandleData->eBufType);
         return MI_ERR_SYS_ILLEGAL_PARAM;
     }
-    pstInputPort = (MI_SYS_InputPort_t *)pstHandleData->pstBufRef->pCBData;
-    MI_SYS_BUG_ON(5162, pstInputPort->u32MagicNumber != __MI_SYS_INPUTPORT_MAGIC_NUM__);
-    if (!pstInputPort->bEnableUserPicture)
-        DBG_WRN(5166, "user picture work thread not enable\n");
-    pstInputPort->bEnableUserPicture = FALSE;
-    CamOsAtomicSet(&pstHandleData->pstUserPictureWorkThreadInfo->bEnable, FALSE);
-    if (pstHandleData->pstUserPictureWorkThreadInfo->user_picture_thread_handle)
-    {
-        if (pstHandleData->pstUserPictureWorkThreadInfo->pHwTimerHandle)
-            MI_SYS_Timer_Mod(gp_hSysDrv, pstHandleData->pstUserPictureWorkThreadInfo->pHwTimerHandle, 1, -1);
-        _MI_SYS_IMPL_DestroyThread(pstHandleData->pstUserPictureWorkThreadInfo->user_picture_thread_handle);
-    }
-    if (pstHandleData->pstUserPictureWorkThreadInfo->pHwTimerHandle)
-    {
-        MI_SYS_Timer_Disable(gp_hSysDrv, pstHandleData->pstUserPictureWorkThreadInfo->pHwTimerHandle);
-        MI_SYS_Timer_UnRegister(gp_hSysDrv, pstHandleData->pstUserPictureWorkThreadInfo->pHwTimerHandle);
-    }
-    if (pstHandleData->pstUserPictureWorkThreadInfo)
-    {
-        CamOsMemRelease(pstHandleData->pstUserPictureWorkThreadInfo);
-        pstHandleData->pstUserPictureWorkThreadInfo = NULL;
-    }
+    _MI_SYS_IMPL_StopUserPicture(pstHandleData);
     MI_SYS_IMPL_ChnInputPortPutBuf(BufHandle, &pstHandleData->pstBufRef->bufinfo, TRUE);
     return MI_SUCCESS;
 }

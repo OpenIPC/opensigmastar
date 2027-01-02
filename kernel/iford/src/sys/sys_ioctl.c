@@ -886,31 +886,33 @@ static MI_S32 MI_SYS_IOCTL_ChnDupBufHandle(MI_DEVICE_Context_t *env, void *ptr)
 
 static MI_S32 MI_SYS_IOCTL_ChnInputPortSetUserPicture(MI_DEVICE_Context_t *env, void *ptr)
 {
+    MI_S32 s32Ret = MI_SUCCESS;
     MI_SYS_ChnInputPortUserPicture_t *arg = (MI_SYS_ChnInputPortUserPicture_t *)ptr;
 
     AUTO_READ_LOCK(env, mi_sysApiCallRwsem);
-    return MI_SYS_IMPL_ChnInputPortSetUserPicture(arg->BufHandle, &arg->stBufInfo, &arg->stUserPictureInfo);
-}
-
-static MI_S32 MI_SYS_IOCTL_ChnInputPortEnableUserPicture(MI_DEVICE_Context_t *env, void *ptr)
-{
-    MI_S32 s32Ret = MI_SUCCESS;
-    MI_SYS_BUF_HANDLE *arg = (MI_SYS_BUF_HANDLE *)ptr;
-
-    AUTO_READ_LOCK(env, mi_sysApiCallRwsem);
-    s32Ret = MI_SYS_IMPL_EnableUserPicture(*arg);
+    s32Ret = MI_SYS_IMPL_ChnInputPortSetUserPicture(arg->BufHandle, &arg->stBufInfo, &arg->stUserPictureInfo);
     if (s32Ret == MI_SUCCESS)
     {
+        /* the thread runs from here on, also when the picture is never enabled */
         MI_COMMON_ResourceInfo_t stResInfo = {
             .eModuleId = E_MI_MODULE_ID_SYS,
             .eProcessLevel = E_MI_COMMON_RESOURCE_LEVEL_1,
             .s32Pid = env->pstClient->pid,
         };
 
-        stResInfo.u64Key = MI_SYS_RES_KEY(MI_SYS_RES_KEY_USER_PICTURE, *arg);
-        MI_COMMON_AddResource(&stResInfo);
+        stResInfo.u64Key = MI_SYS_RES_KEY(MI_SYS_RES_KEY_USER_PICTURE, arg->BufHandle);
+        if (MI_COMMON_CheckResourceExist(E_MI_MODULE_ID_SYS, stResInfo.u64Key, stResInfo.s32Pid) != MI_SUCCESS)
+            MI_COMMON_AddResource(&stResInfo);
     }
     return s32Ret;
+}
+
+static MI_S32 MI_SYS_IOCTL_ChnInputPortEnableUserPicture(MI_DEVICE_Context_t *env, void *ptr)
+{
+    MI_SYS_BUF_HANDLE *arg = (MI_SYS_BUF_HANDLE *)ptr;
+
+    AUTO_READ_LOCK(env, mi_sysApiCallRwsem);
+    return MI_SYS_IMPL_EnableUserPicture(*arg);
 }
 
 static MI_S32 MI_SYS_IOCTL_ChnInputPortDisableUserPicture(MI_DEVICE_Context_t *env, void *ptr)
@@ -1112,7 +1114,12 @@ static MI_S32 mi_sys_FreeResource(MI_COMMON_ResourceInfo_t *pstResInfo)
         }
         else if (u32Func == MI_SYS_RES_KEY_USER_PICTURE)
         {
-            MI_SYS_IMPL_DisableUserPicture(u32Val);
+            MI_SYS_IDR_BUF_TYPE_e bufType = E_MI_SYS_IDR_BUF_TYPE_INPUT_PORT;
+
+            if (MI_SYS_IMPL_ChnGetBufHandleType(u32Val, pstResInfo->s32Pid, &bufType) == MI_SUCCESS)
+            {
+                MI_SYS_IMPL_DisableUserPicture(u32Val);
+            }
         }
         else if (u32Func == MI_SYS_RES_KEY_OUTPUT_BUF)
         {
