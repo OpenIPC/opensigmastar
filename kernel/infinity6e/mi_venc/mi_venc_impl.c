@@ -3989,7 +3989,7 @@ static inline MI_VENC_ChnRes_t *_MI_VENC_GetChnResHandle(MI_VENC_CHN VeChn)
     if (VeChn < 0 || VeChn >= VENC_MAX_CHN_NUM)
     {
         DBG_ERR(4118, "Invalid channel id:%d\n", VeChn);
-        MI_VENC_BUG(4119);
+        return NULL;
     }
 
     return _stModRes.pastChnRes[VeChn];
@@ -9891,6 +9891,9 @@ MI_S32 MI_VENC_IMPL_SetMaxStreamCnt(MI_VENC_CHN VeChn, MI_U32 u32MaxStrmCnt)
         return MI_ERR_VENC_UNEXIST;
     }
 
+    if (!u32MaxStrmCnt)
+        return MI_ERR_VENC_ILLEGAL_PARAM;
+
     CamOsTsemDown(&pstChnRes->semLock);
     pstChnRes->u32MaxStrmCnt = u32MaxStrmCnt;
     CamOsTsemUp(&pstChnRes->semLock);
@@ -12303,6 +12306,10 @@ MI_S32 MI_VENC_IMPL_GetChnDevid(MI_VENC_CHN VeChn, MI_U32 *pu32Devid)
 {
     MI_VENC_ChnRes_t *pstChnRes = NULL;
 
+    if (VeChn < 0 || VeChn >= VENC_MAX_CHN_NUM)
+    {
+        return MI_ERR_VENC_INVALID_CHNID;
+    }
     pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {
