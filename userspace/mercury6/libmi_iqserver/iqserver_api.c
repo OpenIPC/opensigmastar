@@ -341,9 +341,11 @@ void thread_listen_handle()
                 continue;
             }
 
-            if (0 == pthread_create(&threadConn, NULL, (void *(*)(void *))thread_cmd_handle, (void *)(intptr_t)hConnSock))
+            ISThreadRuning = TRUE;
+            if (0 != pthread_create(&threadConn, NULL, (void *(*)(void *))thread_cmd_handle, (void *)(intptr_t)hConnSock))
             {
-                ISThreadRuning = TRUE;
+                ISThreadRuning = FALSE;
+                mst_Sock_Close(hConnSock);
             }
         }
     }
@@ -617,8 +619,11 @@ void thread_uart_listen_handle()
             continue;
         }
 
-        pthread_create(&threadUart, NULL, (void *(*)(void *))process_uart_cmd, (void *)(intptr_t)ttyFd);
         ISUartThreadRuning = TRUE;
+        if (0 != pthread_create(&threadUart, NULL, (void *(*)(void *))process_uart_cmd, (void *)(intptr_t)ttyFd))
+        {
+            ISUartThreadRuning = FALSE;
+        }
     }
 
     mst_UartFdClose(ttyFd);

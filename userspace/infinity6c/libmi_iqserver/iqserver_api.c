@@ -46,7 +46,7 @@ static MI_BOOL ISUartThreadRuning = FALSE;
 void *thread_network_cmd_handle(void *arg)
 {
     MI_S32 ret = 0;
-    MI_S32 Sock = *(MI_S32 *)arg;
+    MI_S32 Sock = (MI_S32)(intptr_t)arg;
     MI_IQSERVER_CmdHeader_t CmdHeader;
     MI_IQSERVER_Buff_t stCmdData;
     MI_IQSERVER_Buff_t stGetBuf;
@@ -239,10 +239,15 @@ void *thread_network_listen_handle(void *arg)
 
                 pthread_attr_init(&attr);
                 pthread_attr_setstacksize(&attr, IQSERVER_THREAD_STACK_SIZE);
-                if (pthread_create(&threadNetCmdHdl, &attr, thread_network_cmd_handle, &hConnSock) == 0)
+                ISThreadRuning = TRUE;
+                if (pthread_create(&threadNetCmdHdl, &attr, thread_network_cmd_handle, (void *)(intptr_t)hConnSock) == 0)
                 {
-                    ISThreadRuning = TRUE;
                     MI_IQSERVER_SetProtocolType(E_MI_IQSERVER_PROTOCOL_NETWORK);
+                }
+                else
+                {
+                    ISThreadRuning = FALSE;
+                    mst_Sock_Close(hConnSock);
                 }
                 pthread_attr_destroy(&attr);
             }
@@ -272,7 +277,7 @@ static inline void getShPidByName(pid_t *pid)
 
 void *thread_linux_uart_cmd_handle(void *arg)
 {
-    MI_S32 ttyfd = *(MI_S32 *)arg;
+    MI_S32 ttyfd = (MI_S32)(intptr_t)arg;
     MI_S32 ret = 0;
     MI_IQSERVER_Buff_t stCmdData;
     MI_IQSERVER_Buff_t stGetBuf;
@@ -450,8 +455,9 @@ void *thread_uart_listen_handle()
 
             pthread_attr_init(&attr);
             pthread_attr_setstacksize(&attr, IQSERVER_THREAD_STACK_SIZE);
-            if (pthread_create(&threadUartCmdHdl, &attr, thread_linux_uart_cmd_handle, &ttyFd) == 0)
-                ISUartThreadRuning = TRUE;
+            ISUartThreadRuning = TRUE;
+            if (pthread_create(&threadUartCmdHdl, &attr, thread_linux_uart_cmd_handle, (void *)(intptr_t)ttyFd) != 0)
+                ISUartThreadRuning = FALSE;
             pthread_attr_destroy(&attr);
         }
     }
