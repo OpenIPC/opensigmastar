@@ -267,16 +267,37 @@ MI_S32 MI_AO_IOCTL_SendFrame(MI_DEVICE_Context_t *env, void *ptr)
     return s32Ret;
 }
 
+/* The open files: the first sets the module up, the last takes it down. Everything here is under the mutex. */
+static int s_clients;
+static MI_BOOL s_bInited;
+
+static MI_S32 mi_ao_setup(void)
+{
+    if (s_bInited)
+        return MI_SUCCESS;
+    s_bInited = TRUE;
+    return _MI_AO_Init();
+}
+
+static MI_S32 mi_ao_takedown(void)
+{
+    if (!s_bInited)
+        return MI_SUCCESS;
+    s_bInited = FALSE;
+    return _MI_AO_DeInit();
+}
+
 MI_S32 MI_AO_IOCTL_DeInit(MI_DEVICE_Context_t *env, void *ptr)
 {
     AUTO_LOCK(env, mutex);
-    return _MI_AO_DeInit();
+    /* not while another program uses it */
+    return s_clients > 1 ? MI_SUCCESS : mi_ao_takedown();
 }
 
 MI_S32 MI_AO_IOCTL_Init(MI_DEVICE_Context_t *env, void *ptr)
 {
     AUTO_LOCK(env, mutex);
-    return _MI_AO_Init();
+    return mi_ao_setup();
 }
 
 static MI_S32 MI_AO_IOCTL_SetChnParam(MI_DEVICE_Context_t *env, void *ptr)
@@ -480,13 +501,15 @@ static void mi_ao_insmod(const char *name)
 static void mi_ao_process_init(MI_COMMON_Client_t *client)
 {
     printk(KERN_NOTICE "client [%d] connected, module:%s\n", client->pid, client->pstDevice->name);
-    _MI_AO_Init();
+    s_clients++;
+    mi_ao_setup();
 }
 
 static void mi_ao_process_exit(MI_COMMON_Client_t *client)
 {
     printk(KERN_NOTICE "client [%d] disconnected, module:%s\n", client->pid, client->pstDevice->name);
-    _MI_AO_DeInit();
+    if (!--s_clients)
+        mi_ao_takedown();
 }
 
 MI_MODULE_DECLARE(ao, "20220607095135", ioctl_table, MI_AO_IOCTL_NUM, mi_ao_insmod, mi_ao_process_init, mi_ao_process_exit, NULL, NULL);
