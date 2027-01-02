@@ -10,6 +10,7 @@
 #include "mi_aio_datatype.h"
 #include "mi_ai_datatype.h"
 #include "cam_os_wrapper.h"
+#include "mi_aio_rwlock.h"
 #include "AudioAecProcess.h"
 #include "AudioAedProcess.h"
 #include "AudioBfProcess.h"
@@ -151,9 +152,9 @@ typedef struct _MI_AI_ChanInfoUsr_s
     FILE *filpAecAoInWr;
     FILE *filpVqeInWr;
     FILE *filpVqeOutWr;
-    CamOsRwsem_t stChnBaseRwSem;
-    CamOsRwsem_t stChnControlRwSem;
-    CamOsRwsem_t stChnAlgorithmRwSem;
+    _MI_AIO_RwLock_t stChnBaseRwSem;
+    _MI_AIO_RwLock_t stChnControlRwSem;
+    _MI_AIO_RwLock_t stChnAlgorithmRwSem;
     MI_S32 s32ChnFd;
     MI_U32 u32Seq;
     MI_BOOL bMute;
@@ -175,7 +176,7 @@ typedef struct _MI_AI_DevInfoUsr_s
     MI_AUDIO_AedLibInfo_t stAedLibInfo;
     MI_AUDIO_SslLibInfo_t stSslLibInfo;
     MI_AUDIO_BfLibInfo_t stBfLibInfo;
-    CamOsRwsem_t stDevRwSem;
+    _MI_AIO_RwLock_t stDevRwSem;
 } _MI_AI_DevInfoUsr_t;
 
 typedef enum MI_AI_DumpType_e
@@ -558,94 +559,100 @@ static MI_S32 _MI_AI_CloseDumpFile(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_
                 if (_gastPcmData[u32ChnIdx] != NULL)
                 {
                     fclose(_gastPcmData[u32ChnIdx]);
-                    break;
+                    _gastPcmData[u32ChnIdx] = NULL;
                 }
                 break;
             case MI_AI_DUMP_AEC:
                 if (_gastAecAiInData[u32ChnIdx] != NULL)
                 {
                     fclose(_gastAecAiInData[u32ChnIdx]);
+                    _gastAecAiInData[u32ChnIdx] = NULL;
                 }
                 if (_gastAecAoInData[u32ChnIdx] != NULL)
                 {
                     fclose(_gastAecAoInData[u32ChnIdx]);
+                    _gastAecAoInData[u32ChnIdx] = NULL;
                 }
                 if (_gastAecOutData[u32ChnIdx] != NULL)
                 {
                     fclose(_gastAecOutData[u32ChnIdx]);
-                    break;
+                    _gastAecOutData[u32ChnIdx] = NULL;
                 }
                 break;
             case MI_AI_DUMP_VQE:
                 if (_gastVqeInData[u32ChnIdx] != NULL)
                 {
                     fclose(_gastVqeInData[u32ChnIdx]);
+                    _gastVqeInData[u32ChnIdx] = NULL;
                 }
                 if (_gastVqeOutData[u32ChnIdx] != NULL)
                 {
                     fclose(_gastVqeOutData[u32ChnIdx]);
-                    break;
+                    _gastVqeOutData[u32ChnIdx] = NULL;
                 }
                 break;
             case MI_AI_DUMP_RES:
                 if (_gastResInData[u32ChnIdx] != NULL)
                 {
                     fclose(_gastResInData[u32ChnIdx]);
+                    _gastResInData[u32ChnIdx] = NULL;
                 }
                 if (_gastResOutData[u32ChnIdx] != NULL)
                 {
                     fclose(_gastResOutData[u32ChnIdx]);
-                    break;
+                    _gastResOutData[u32ChnIdx] = NULL;
                 }
                 break;
             case MI_AI_DUMP_ENC:
                 if (_gastEncInData[u32ChnIdx] != NULL)
                 {
                     fclose(_gastEncInData[u32ChnIdx]);
-                    break;
+                    _gastEncInData[u32ChnIdx] = NULL;
                 }
                 break;
             case MI_AI_DUMP_CHN:
                 if (_gastChnData[u32ChnIdx] != NULL)
                 {
                     fclose(_gastChnData[u32ChnIdx]);
-                    break;
+                    _gastChnData[u32ChnIdx] = NULL;
                 }
                 break;
             case MI_AI_DUMP_AED:
                 if (_gastAedData[u32ChnIdx] != NULL)
                 {
                     fclose(_gastAedData[u32ChnIdx]);
-                    break;
+                    _gastAedData[u32ChnIdx] = NULL;
                 }
                 break;
             case MI_AI_DUMP_SSL:
                 if (_gastSslData[u32ChnIdx] != NULL)
                 {
                     fclose(_gastSslData[u32ChnIdx]);
-                    break;
+                    _gastSslData[u32ChnIdx] = NULL;
                 }
                 break;
             case MI_AI_DUMP_BF:
                 if (_gastBfInData[u32ChnIdx] != NULL)
                 {
                     fclose(_gastBfInData[u32ChnIdx]);
+                    _gastBfInData[u32ChnIdx] = NULL;
                 }
                 if (_gastBfOutData[u32ChnIdx] != NULL)
                 {
                     fclose(_gastBfOutData[u32ChnIdx]);
-                    break;
+                    _gastBfOutData[u32ChnIdx] = NULL;
                 }
                 break;
             case MI_AI_DUMP_RES_FOR_VQE:
                 if (_gastResInForAecAiInData[u32ChnIdx] != NULL)
                 {
                     fclose(_gastResInForAecAiInData[u32ChnIdx]);
+                    _gastResInForAecAiInData[u32ChnIdx] = NULL;
                 }
                 if (_gastResOutForAecAiInData[u32ChnIdx] != NULL)
                 {
                     fclose(_gastResOutForAecAiInData[u32ChnIdx]);
-                    break;
+                    _gastResOutForAecAiInData[u32ChnIdx] = NULL;
                 }
                 break;
             default:
@@ -3436,36 +3443,30 @@ static void _MI_AI_CloseBfLib(MI_AUDIO_DEV AiDevId)
     memset(&_gastAiDevInfoUsr[AiDevId].stBfLibInfo, 0, sizeof(MI_AUDIO_BfLibInfo_t));
 }
 
+/* Two threads may come here at once. */
 void _MI_AI_InitLock(void)
 {
+    static pthread_mutex_t stInitLock = PTHREAD_MUTEX_INITIALIZER;
     MI_U32 u32DevIdx;
     MI_U32 u32ChnIdx;
     MI_U32 u32DevNum = _MI_AI_GetDevNumOfChip();
 
+    pthread_mutex_lock(&stInitLock);
     if (bInitLock == 0)
     {
         for (u32DevIdx = 0; u32DevIdx < u32DevNum; u32DevIdx++)
         {
+            _MI_AIO_RwLockInit(&_gastAiDevInfoUsr[u32DevIdx].stDevRwSem);
+            for (u32ChnIdx = 0; u32ChnIdx < 8; u32ChnIdx++)
             {
-                CamOsRet_e ret = CamOsRwsemInit(&_gastAiDevInfoUsr[u32DevIdx].stDevRwSem);
-                MI_ASSERT("ai_api.c", 6419, ret == CAM_OS_OK);
-            }
-            for (u32ChnIdx = 0; u32ChnIdx <= 7; u32ChnIdx++)
-            {
-                CamOsRet_e ret = CamOsRwsemInit(&_gastAiDevInfoUsr[u32DevIdx].astChanInfo[u32ChnIdx].stChnBaseRwSem);
-                MI_ASSERT("ai_api.c", 6422, ret == CAM_OS_OK);
-                {
-                    CamOsRet_e ret = CamOsRwsemInit(&_gastAiDevInfoUsr[u32DevIdx].astChanInfo[u32ChnIdx].stChnControlRwSem);
-                    MI_ASSERT("ai_api.c", 6423, ret == CAM_OS_OK);
-                }
-                {
-                    CamOsRet_e ret = CamOsRwsemInit(&_gastAiDevInfoUsr[u32DevIdx].astChanInfo[u32ChnIdx].stChnAlgorithmRwSem);
-                    MI_ASSERT("ai_api.c", 6424, ret == CAM_OS_OK);
-                }
+                _MI_AIO_RwLockInit(&_gastAiDevInfoUsr[u32DevIdx].astChanInfo[u32ChnIdx].stChnBaseRwSem);
+                _MI_AIO_RwLockInit(&_gastAiDevInfoUsr[u32DevIdx].astChanInfo[u32ChnIdx].stChnControlRwSem);
+                _MI_AIO_RwLockInit(&_gastAiDevInfoUsr[u32DevIdx].astChanInfo[u32ChnIdx].stChnAlgorithmRwSem);
             }
         }
         bInitLock = 1;
     }
+    pthread_mutex_unlock(&stInitLock);
 }
 
 MI_S32 MI_AI_SetPubAttr(MI_AUDIO_DEV AiDevId, MI_AUDIO_Attr_t *pstAttr)
@@ -3477,7 +3478,7 @@ MI_S32 MI_AI_SetPubAttr(MI_AUDIO_DEV AiDevId, MI_AUDIO_Attr_t *pstAttr)
     MI_ASSERT("ai_api.c", 6442, AiDevId >= 0);
     MI_ASSERT("ai_api.c", 6442, _MI_AI_GetDevNumOfChip() > AiDevId);
     MI_ASSERT("ai_api.c", 6445, pstAttr != NULL);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     if (pstAttr->eSamplerate != E_MI_AUDIO_SAMPLE_RATE_8000 && pstAttr->eSamplerate != E_MI_AUDIO_SAMPLE_RATE_16000 && pstAttr->eSamplerate != E_MI_AUDIO_SAMPLE_RATE_32000 && pstAttr->eSamplerate != E_MI_AUDIO_SAMPLE_RATE_48000)
     {
         DBG_ERR(6457, "Invalid sample rate!!!\n");
@@ -3524,7 +3525,7 @@ MI_S32 MI_AI_SetPubAttr(MI_AUDIO_DEV AiDevId, MI_AUDIO_Attr_t *pstAttr)
             else DBG_ERR(6525, "Dev%d failed to set pub attr!!! error number:0x%x!!!\n", AiDevId, s32Ret);
         }
     }
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -3537,7 +3538,7 @@ MI_S32 MI_AI_GetPubAttr(MI_AUDIO_DEV AiDevId, MI_AUDIO_Attr_t *pstAttr)
     MI_ASSERT("ai_api.c", 6542, AiDevId >= 0);
     MI_ASSERT("ai_api.c", 6542, _MI_AI_GetDevNumOfChip() > AiDevId);
     MI_ASSERT("ai_api.c", 6545, pstAttr != NULL);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     memset(&stGetPubAttr, 0, sizeof(MI_AI_GetPubAttr_t));
     stGetPubAttr.AiDevId = AiDevId;
     s32Ret = MI_SYSCALL(MI_AI_GET_PUB_ATTR, &stGetPubAttr);
@@ -3546,7 +3547,7 @@ MI_S32 MI_AI_GetPubAttr(MI_AUDIO_DEV AiDevId, MI_AUDIO_Attr_t *pstAttr)
         memcpy(pstAttr, &stGetPubAttr.stAttr, sizeof(MI_AUDIO_Attr_t));
     }
     else DBG_ERR(6559, "Dev%d failed to get pub attr!!! error number:0x%x!!!\n", AiDevId, s32Ret);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -3558,7 +3559,7 @@ MI_S32 MI_AI_Enable(MI_AUDIO_DEV AiDevId)
 
     MI_ASSERT("ai_api.c", 6575, AiDevId >= 0);
     MI_ASSERT("ai_api.c", 6575, _MI_AI_GetDevNumOfChip() > AiDevId);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     bHasDevEnable = MI_AI_USER_CHECK_DEV_ENABLE();
     if (bHasDevEnable != 0)
     {
@@ -3594,7 +3595,7 @@ MI_S32 MI_AI_Enable(MI_AUDIO_DEV AiDevId)
         }
         else DBG_ERR(6630, "Dev%d failed to enable!!! error number:0x%x!!!\n", AiDevId, s32Ret);
     }
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -3605,7 +3606,7 @@ MI_S32 MI_AI_Disable(MI_AUDIO_DEV AiDevId)
 
     MI_ASSERT("ai_api.c", 6657, AiDevId >= 0);
     MI_ASSERT("ai_api.c", 6657, _MI_AI_GetDevNumOfChip() > AiDevId);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable == 0)
     {
         s32Ret = 0;
@@ -3642,7 +3643,7 @@ MI_S32 MI_AI_Disable(MI_AUDIO_DEV AiDevId)
         else DBG_ERR(6707, "Dev%d failed to disable!!! error number:0x%x!!!\n", AiDevId, s32Ret);
     }
 out:
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -3666,8 +3667,8 @@ MI_S32 MI_AI_EnableChn(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn)
     MI_ASSERT("ai_api.c", 6735, _MI_AI_GetDevNumOfChip() > AiDevId);
     MI_ASSERT("ai_api.c", 6738, AiChn >= 0);
     MI_ASSERT("ai_api.c", 6738, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
     switch (_gastAiDevInfoUsr[AiDevId].stDevAttr.eSoundmode)
     {
         case E_MI_AUDIO_SOUND_MODE_MONO:
@@ -3814,8 +3815,8 @@ out3:
             DBG_ERR(6899, "Dev%d Chn%d failed to disable channel in impl!!! error number:0x%x!!!\n", AiDevId, AiChn, s32Err);
         }
     }
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -3856,8 +3857,8 @@ MI_S32 MI_AI_DisableChn(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn)
     MI_ASSERT("ai_api.c", 6942, _MI_AI_GetDevNumOfChip() > AiDevId);
     MI_ASSERT("ai_api.c", 6945, AiChn >= 0);
     MI_ASSERT("ai_api.c", 6945, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         DBG_ERR(6953, "Dev%d has not been enabled.\n", AiDevId);
@@ -3936,8 +3937,8 @@ MI_S32 MI_AI_DisableChn(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn)
         }
         else DBG_ERR(7048, "Dev%d Chn%d failed to disable channel!!! error number:0x%x!!!\n", AiDevId, AiChn, s32Ret);
     }
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -3992,8 +3993,8 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
         DBG_ERR(7135, "Invalid paramter s32MilliSec!!!\n");
         return MI_AI_ERR_ILLEGAL_PARAM;
     }
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         s32Ret = MI_AI_ERR_NOT_ENABLED;
@@ -4043,6 +4044,8 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
                 s32Ret = MI_AI_ERR_NOBUF;
                 goto out3;
             }
+            _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+            bGetChnAlgLock = 1;
             _gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].hBufHandle = hAiHandle;
             u32BufIndex = stAiBufInfo.stRawData.u64SeqNum;
             if (_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].u32Seq != u32BufIndex)
@@ -4077,12 +4080,12 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
                     u32SrcChnCnt = 0;
                 }
                 u32ChnCnt = 1;
-                CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
+                _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
                 if (_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].bMute == 1)
                 {
                     memset(pstFrm->apVirAddr[0], 0, u32CopySize);
                 }
-                CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
+                _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
             }
             else if (_gastAiDevInfoUsr[AiDevId].stDevAttr.eSoundmode == E_MI_AUDIO_SOUND_MODE_QUEUE)
             {
@@ -4108,12 +4111,12 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
                 {
                     pstFrm->apVirAddr[u32ChnIndex] = pstFrm->apVirAddr[0] + (u32CopySize * u32ChnIndex);
                     pstFrm->apSrcPcmVirAddr[u32ChnIndex] = pstFrm->apVirAddr[u32ChnIndex];
-                    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
+                    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
                     if (_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].bMute == 1)
                     {
                         memset(pstFrm->apVirAddr[u32ChnIndex], 0, u32CopySize);
                     }
-                    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
+                    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
                 }
             }
             if (pstAecFrm != NULL)
@@ -4142,8 +4145,6 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
                 }
             }
             _gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].u32Seq++;
-            CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-            bGetChnAlgLock = 1;
             pstAiAencInfo = &_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stAiAencConfig;
             bResampleEnbale = _gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].bResampleEnable;
             bVqeEnable = _gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].bVqeEnable;
@@ -4211,8 +4212,7 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7488, "_MI_AI_QueueInsert failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                     if (AiDevId != 2)
                     {
@@ -4227,8 +4227,7 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
                         if (s32Ret != MI_SUCCESS)
                         {
                             DBG_WRN(7513, "_MI_AI_QueueInsert failed\n");
-                            MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                            goto out3;
+                            goto out4;
                         }
                     }
                 }
@@ -4238,8 +4237,7 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7524, "_MI_AI_QueueInsert failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                     if (AiDevId != 2)
                     {
@@ -4254,8 +4252,7 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
                         if (s32Ret != MI_SUCCESS)
                         {
                             DBG_WRN(7550, "_MI_AI_QueueInsert failed\n");
-                            MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                            goto out3;
+                            goto out4;
                         }
                     }
                 }
@@ -4265,8 +4262,7 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7561, "_MI_AI_QueueInsert failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                 }
                 else if (bApcEnable != 0)
@@ -4275,8 +4271,7 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7571, "_MI_AI_QueueInsert failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                 }
                 else if (bResampleEnbale != 0)
@@ -4285,8 +4280,7 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7581, "_MI_AI_QueueInsert failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                 }
                 else if (bAencEnable != 0)
@@ -4295,8 +4289,7 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7591, "_MI_AI_QueueInsert failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                 }
                 if (_gastPcmData[u32ChnIndex] != NULL)
@@ -4317,8 +4310,7 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7619, "_MI_AI_DoSsl failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                 }
                 if (bResampleForVqe != 0 && bAecEnable != 0)
@@ -4327,8 +4319,7 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7631, "_MI_AI_DoSrc failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                     if (AiDevId != 2)
                     {
@@ -4336,8 +4327,7 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
                         if (s32Ret != MI_SUCCESS)
                         {
                             DBG_WRN(7641, "_MI_AI_DoSrc failed\n");
-                            MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                            goto out3;
+                            goto out4;
                         }
                     }
                 }
@@ -4347,8 +4337,7 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7652, "_MI_AI_DoSrc failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                     if (AiDevId != 2)
                     {
@@ -4356,8 +4345,7 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
                         if (s32Ret != MI_SUCCESS)
                         {
                             DBG_WRN(7662, "_MI_AI_DoSrc failed\n");
-                            MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                            goto out3;
+                            goto out4;
                         }
                         _MI_AI_QueueClear(pstGarbageQueue);
                         goto out2;
@@ -4369,8 +4357,7 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7674, "_MI_AI_DoSrc failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                     if (AiDevId != 2)
                     {
@@ -4378,8 +4365,7 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
                         if (s32Ret != MI_SUCCESS)
                         {
                             DBG_WRN(7684, "_MI_AI_DoSrc failed\n");
-                            MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                            goto out3;
+                            goto out4;
                         }
                         _MI_AI_QueueClear(pstGarbageQueue);
                         goto out2;
@@ -4391,8 +4377,7 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7696, "_MI_AI_DoSrc failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                     if (AiDevId != 2)
                     {
@@ -4400,8 +4385,7 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
                         if (s32Ret != MI_SUCCESS)
                         {
                             DBG_WRN(7706, "_MI_AI_DoSrc failed\n");
-                            MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                            goto out3;
+                            goto out4;
                         }
                         _MI_AI_QueueClear(pstGarbageQueue);
                         goto out2;
@@ -4413,8 +4397,7 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7718, "_MI_AI_DoSrc failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                     if (AiDevId != 2)
                     {
@@ -4422,8 +4405,7 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
                         if (s32Ret != MI_SUCCESS)
                         {
                             DBG_WRN(7728, "_MI_AI_DoSrc failed\n");
-                            MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                            goto out3;
+                            goto out4;
                         }
                         _MI_AI_QueueClear(pstGarbageQueue);
                         goto out2;
@@ -4435,8 +4417,7 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7740, "_MI_AI_DoSrc failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                     if (AiDevId != 2)
                     {
@@ -4444,8 +4425,7 @@ MI_S32 MI_AI_GetFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_t *p
                         if (s32Ret != MI_SUCCESS)
                         {
                             DBG_WRN(7750, "_MI_AI_DoSrc failed\n");
-                            MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                            goto out3;
+                            goto out4;
                         }
                         _MI_AI_QueueClear(pstGarbageQueue);
                     }
@@ -4457,8 +4437,7 @@ out2:
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7764, "_MI_AI_DoAEC failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                 }
                 else if (bAecEnable != 0 && bApcEnable != 0)
@@ -4467,8 +4446,7 @@ out2:
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7774, "_MI_AI_DoAEC failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                 }
                 else if (bAecEnable != 0 && bResampleEnbale != 0)
@@ -4477,8 +4455,7 @@ out2:
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7784, "_MI_AI_DoAEC failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                 }
                 else if (bAecEnable != 0 && bAencEnable != 0)
@@ -4487,8 +4464,7 @@ out2:
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7794, "_MI_AI_DoAEC failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                 }
                 else if (bAecEnable != 0)
@@ -4497,8 +4473,7 @@ out2:
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7804, "_MI_AI_DoAEC failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                 }
                 if (bBfEnable != 0 && bApcEnable != 0)
@@ -4507,8 +4482,7 @@ out2:
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7816, "_MI_AI_DoSslAndBf failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                 }
                 else if (bBfEnable != 0 && bResampleEnbale != 0)
@@ -4517,8 +4491,7 @@ out2:
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7826, "_MI_AI_DoSslAndBf failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                 }
                 else if (bBfEnable != 0 && bAencEnable != 0)
@@ -4527,8 +4500,7 @@ out2:
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7836, "_MI_AI_DoSslAndBf failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                 }
                 else if (bBfEnable != 0)
@@ -4537,8 +4509,7 @@ out2:
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7846, "_MI_AI_DoSslAndBf failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                 }
                 if (bApcEnable != 0 && bResampleEnbale != 0)
@@ -4547,8 +4518,7 @@ out2:
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7858, "_MI_AI_DoVqe failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                 }
                 else if (bApcEnable != 0 && bAencEnable != 0)
@@ -4557,8 +4527,7 @@ out2:
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7868, "_MI_AI_DoVqe failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                 }
                 else if (bApcEnable != 0)
@@ -4567,8 +4536,7 @@ out2:
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7878, "_MI_AI_DoVqe failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                 }
                 if (bResampleEnbale != 0 && bAencEnable != 0)
@@ -4577,8 +4545,7 @@ out2:
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7890, "_MI_AI_DoSrc failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                 }
                 else if (bResampleEnbale != 0)
@@ -4587,8 +4554,7 @@ out2:
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7900, "_MI_AI_DoSrc failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                 }
                 if (bAencEnable != 0)
@@ -4597,8 +4563,7 @@ out2:
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7912, "_MI_AI_DoAenc failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                 }
                 if (bResampleForVqe != 0 || bAecEnable != 0 || bBfEnable != 0 || bApcEnable != 0 || bResampleEnbale != 0 || bAencEnable != 0)
@@ -4614,8 +4579,7 @@ out2:
                     if (s32Ret != MI_SUCCESS)
                     {
                         DBG_WRN(7937, "_MI_AI_SendToChnOutputPort failed\n");
-                        MI_SYS_ChnOutputPortPutBuf(hAiHandle);
-                        goto out3;
+                        goto out4;
                     }
                 }
                 else if (_gastChnData[u32ChnIndex] != NULL)
@@ -4632,14 +4596,18 @@ out2:
                 pstFrm->u32SrcPcmLen -= (u32CopySize * u32SrcChnCnt);
             }
         }
-    }
+    }    goto out3;
+
+out4:
+    MI_SYS_ChnOutputPortPutBuf(hAiHandle);
+    _gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].hBufHandle = 0;
 out3:
     if (bGetChnAlgLock != 0)
     {
-        CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+        _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     }
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -4653,8 +4621,9 @@ MI_S32 MI_AI_ReleaseFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_
     MI_ASSERT("ai_api.c", 8002, AiChn >= 0);
     MI_ASSERT("ai_api.c", 8002, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
     MI_ASSERT("ai_api.c", 8003, pstFrm != NULL);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         s32Ret = MI_AI_ERR_NOT_ENABLED;
@@ -4663,9 +4632,15 @@ MI_S32 MI_AI_ReleaseFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_
     {
         s32Ret = MI_AI_ERR_NOT_ENABLED;
     }
+    else if (_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].hBufHandle == 0)
+    {
+        DBG_ERR(8030, "Dev%d Chn%d has no frame to release.\n", AiDevId, AiChn);
+        s32Ret = MI_AI_ERR_NOT_PERM;
+    }
     else
     {
         MI_SYS_ChnOutputPortPutBuf(_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].hBufHandle);
+        _gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].hBufHandle = 0;
         for (u32i = 0; u32i <= 7; u32i++)
         {
             pstFrm->apVirAddr[u32i] = NULL;
@@ -4680,8 +4655,9 @@ MI_S32 MI_AI_ReleaseFrame(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_Frame_
             pstAecFrm->stRefFrame.u32Len = 0;
         }
     }
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -4696,8 +4672,8 @@ MI_S32 MI_AI_SetChnParam(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_ChnParam_t
     MI_ASSERT("ai_api.c", 8065, AiChn >= 0);
     MI_ASSERT("ai_api.c", 8065, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
     MI_ASSERT("ai_api.c", 8066, pstChnParam != NULL);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         DBG_ERR(8090, "Device is not enable!!!\n");
@@ -4760,8 +4736,8 @@ out:
             }
         }
     }
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -4775,8 +4751,8 @@ MI_S32 MI_AI_GetChnParam(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_ChnParam_t
     MI_ASSERT("ai_api.c", 8165, AiChn >= 0);
     MI_ASSERT("ai_api.c", 8165, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
     MI_ASSERT("ai_api.c", 8166, pstChnParam != NULL);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         DBG_ERR(8173, "Device is not enable!!!\n");
@@ -4794,8 +4770,8 @@ MI_S32 MI_AI_GetChnParam(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_ChnParam_t
         }
         else DBG_ERR(8188, "Dev%d Chn%d failed to get channel paramter!!! error number:0x%x!!!\n", AiDevId, AiChn, s32Ret);
     }
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -4819,9 +4795,9 @@ MI_S32 MI_AI_EnableReSmp(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_SampleR
     MI_ASSERT("ai_api.c", 8217, AiChn >= 0);
     MI_ASSERT("ai_api.c", 8217, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
     MI_ASSERT("ai_api.c", 8218, !(eOutSampleRate != E_MI_AUDIO_SAMPLE_RATE_8000 && eOutSampleRate != E_MI_AUDIO_SAMPLE_RATE_16000 && eOutSampleRate != E_MI_AUDIO_SAMPLE_RATE_32000 && eOutSampleRate != E_MI_AUDIO_SAMPLE_RATE_48000));
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].bVqeEnable == 1 && _gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].bResampleEnableForVqe == 1)
     {
         eInSampleRate = _gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stAiVqeConfig.s32WorkSampleRate;
@@ -4956,9 +4932,9 @@ MI_S32 MI_AI_EnableReSmp(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_SampleR
             DBG_ERR(8364, "Dev%d Chn%d failed to disable resample!!! error number:0x%x!!!\n", AiDevId, AiChn, s32Err);
         }
     }
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -4974,9 +4950,9 @@ MI_S32 MI_AI_DisableReSmp(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn)
     MI_ASSERT("ai_api.c", 8387, _MI_AI_GetDevNumOfChip() > AiDevId);
     MI_ASSERT("ai_api.c", 8388, AiChn >= 0);
     MI_ASSERT("ai_api.c", 8388, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         DBG_ERR(8396, "Dev%d has not been enabled.\n", AiDevId);
@@ -5034,9 +5010,9 @@ MI_S32 MI_AI_DisableReSmp(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn)
         }
     }
 out:
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -5064,9 +5040,9 @@ MI_S32 MI_AI_SetVqeAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_DEV AoDe
     MI_ASSERT("ai_api.c", 8518, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
     MI_ASSERT("ai_api.c", 8519, pstVqeConfig != NULL);
     MI_ASSERT("ai_api.c", 8520, !(pstVqeConfig->s32WorkSampleRate != 8000 && pstVqeConfig->s32WorkSampleRate != 16000 && pstVqeConfig->s32WorkSampleRate != 32000 && pstVqeConfig->s32WorkSampleRate != 48000));
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         DBG_ERR(8570, "Dev%d has not been enabled.\n", AiDevId);
@@ -5588,9 +5564,9 @@ out10:
         }
     }
 out11:
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -5603,8 +5579,8 @@ MI_S32 MI_AI_GetVqeAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_VqeConfig_t
     MI_ASSERT("ai_api.c", 9231, AiChn >= 0);
     MI_ASSERT("ai_api.c", 9231, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
     MI_ASSERT("ai_api.c", 9232, pstVqeConfig != NULL);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         DBG_ERR(9239, "Dev%d has not been enabled.\n", AiDevId);
@@ -5614,8 +5590,8 @@ MI_S32 MI_AI_GetVqeAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_VqeConfig_t
     {
         memcpy(pstVqeConfig, &_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stAiVqeConfig, sizeof(MI_AI_VqeConfig_t));
     }
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -5631,9 +5607,9 @@ MI_S32 MI_AI_EnableVqe(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn)
     MI_ASSERT("ai_api.c", 9279, _MI_AI_GetDevNumOfChip() > AiDevId);
     MI_ASSERT("ai_api.c", 9280, AiChn >= 0);
     MI_ASSERT("ai_api.c", 9280, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         DBG_ERR(9288, "Dev%d has not been enabled.\n", AiDevId);
@@ -5678,9 +5654,9 @@ MI_S32 MI_AI_EnableVqe(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn)
         }
         else DBG_ERR(9339, "Dev%d Chn%d failed to enable vqe!!! error number:0x%x!!!\n", AiDevId, AiChn, s32Ret);
     }
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -5696,9 +5672,9 @@ MI_S32 MI_AI_DisableVqe(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn)
     MI_ASSERT("ai_api.c", 9367, _MI_AI_GetDevNumOfChip() > AiDevId);
     MI_ASSERT("ai_api.c", 9368, AiChn >= 0);
     MI_ASSERT("ai_api.c", 9368, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         DBG_ERR(9376, "Dev%d has not been enabled.\n", AiDevId);
@@ -5766,9 +5742,9 @@ MI_S32 MI_AI_DisableVqe(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn)
         }
         else DBG_ERR(9458, "Dev%d Chn%d failed to disable vqe!!! error number:0x%x!!!\n", AiDevId, AiChn, s32Ret);
     }
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     return s32Ret;
 }
 
@@ -5785,9 +5761,9 @@ MI_S32 MI_AI_SetAencAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_AencConfig
     MI_ASSERT("ai_api.c", 9486, AiChn >= 0);
     MI_ASSERT("ai_api.c", 9486, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
     MI_ASSERT("ai_api.c", 9487, pstAencConfig != NULL);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (pstAencConfig->eAencType != E_MI_AUDIO_AENC_TYPE_G711A && pstAencConfig->eAencType != E_MI_AUDIO_AENC_TYPE_G711U && pstAencConfig->eAencType != E_MI_AUDIO_AENC_TYPE_G726)
     {
         DBG_ERR(9498, "Invalid AencType[%d], Dev[%d]Chn[%d]!!!\n", pstAencConfig->eAencType, AiDevId, AiChn);
@@ -5835,9 +5811,9 @@ MI_S32 MI_AI_SetAencAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_AencConfig
         }
         else DBG_ERR(9555, "Dev%d Chn%d failed to set aenc attr!!! error number:0x%x!!!\n", AiDevId, AiChn, s32Ret);
     }
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -5850,8 +5826,8 @@ MI_S32 MI_AI_GetAencAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_AencConfig
     MI_ASSERT("ai_api.c", 9578, AiChn >= 0);
     MI_ASSERT("ai_api.c", 9578, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
     MI_ASSERT("ai_api.c", 9579, pstAencConfig != NULL);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         DBG_ERR(9586, "Dev%d has not been enable.\n", AiDevId);
@@ -5861,8 +5837,8 @@ MI_S32 MI_AI_GetAencAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_AencConfig
     {
         memcpy(pstAencConfig, &_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stAiAencConfig, sizeof(MI_AI_AencConfig_t));
     }
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -5885,9 +5861,9 @@ MI_S32 MI_AI_EnableAenc(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn)
     MI_ASSERT("ai_api.c", 9623, _MI_AI_GetDevNumOfChip() > AiDevId);
     MI_ASSERT("ai_api.c", 9624, AiChn >= 0);
     MI_ASSERT("ai_api.c", 9624, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         DBG_ERR(9632, "Dev%d has not been enable.\n", AiDevId);
@@ -6012,9 +5988,9 @@ MI_S32 MI_AI_EnableAenc(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn)
             DBG_ERR(9753, "Dev%d Chn%d failed to disable aenc!!! error number:0x%x!!!\n", AiDevId, AiChn, s32Err);
         }
     }
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -6030,9 +6006,9 @@ MI_S32 MI_AI_DisableAenc(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn)
     MI_ASSERT("ai_api.c", 9777, _MI_AI_GetDevNumOfChip() > AiDevId);
     MI_ASSERT("ai_api.c", 9778, AiChn >= 0);
     MI_ASSERT("ai_api.c", 9778, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         DBG_ERR(9786, "Dev%d has not been enable.\n", AiDevId);
@@ -6083,9 +6059,9 @@ MI_S32 MI_AI_DisableAenc(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn)
             _gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].bAencEnable = 0;
         }
     }
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -6095,7 +6071,7 @@ MI_S32 MI_AI_ClrPubAttr(MI_AUDIO_DEV AiDevId)
 
     MI_ASSERT("ai_api.c", 9862, AiDevId >= 0);
     MI_ASSERT("ai_api.c", 9862, _MI_AI_GetDevNumOfChip() > AiDevId);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 0)
     {
         DBG_ERR(9868, "Dev%d has been enable!!!\n", AiDevId);
@@ -6109,7 +6085,7 @@ MI_S32 MI_AI_ClrPubAttr(MI_AUDIO_DEV AiDevId)
             DBG_ERR(9876, "Dev%d failed to clear pub attr!!! error number:0x%x!!!\n", AiDevId, s32Ret);
         }
     }
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -6118,16 +6094,20 @@ MI_S32 MI_AI_SaveFile(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_SaveFileIn
     MI_S32 s32Ret = MI_SUCCESS;
     MI_U32 u32ChnIdx = 0;
     MI_U32 u32ChnCnt = 0;
-    MI_S8 szAecAiInFilePath[256];
-    MI_S8 szAecAoInFilePath[256];
-    MI_S8 szVqeInFilePath[256];
-    MI_S8 szVqeOutFilePath[256];
+    MI_S8 szAecAiInFilePath[256 + 16];
+    MI_S8 szAecAoInFilePath[256 + 16];
+    MI_S8 szVqeInFilePath[256 + 16];
+    MI_S8 szVqeOutFilePath[256 + 16];
+    MI_BOOL bOpen;
 
     MI_ASSERT("ai_api.c", 9900, AiDevId >= 0);
     MI_ASSERT("ai_api.c", 9900, _MI_AI_GetDevNumOfChip() > AiDevId);
     MI_ASSERT("ai_api.c", 9901, AiChn >= 0);
     MI_ASSERT("ai_api.c", 9901, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
     MI_ASSERT("ai_api.c", 9902, pstSaveFileInfo != NULL);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].bVqeEnable != 1)
     {
         s32Ret = MI_AI_ERR_NOT_PERM;
@@ -6151,15 +6131,18 @@ MI_S32 MI_AI_SaveFile(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_SaveFileIn
             u32ChnIdx = 0;
             u32ChnCnt = _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt;
         }
-        if (_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stSaveFileInfo.bCfg == 1)
+        bOpen = _gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stSaveFileInfo.bCfg == 1;
+        if (bOpen)
         {
+            MI_U32 u32First = u32ChnIdx;
+
             while (u32ChnIdx < u32ChnCnt)
             {
                 MI_U8 *subStr = &_gastAiDevInfoUsr[AiDevId].astChanInfo[u32ChnIdx].stSaveFileInfo.szFilePath[0];
-                sprintf(szAecAiInFilePath, "%s/aecAiIn%d.pcm", subStr, u32ChnIdx);
-                sprintf(szAecAoInFilePath, "%s/aecAoIn%d.pcm", subStr, u32ChnIdx);
-                sprintf(szVqeInFilePath, "%s/vqeIn%d.pcm", subStr, u32ChnIdx);
-                sprintf(szVqeOutFilePath, "%s/vqeOut%d.pcm", subStr, u32ChnIdx);
+                snprintf(szAecAiInFilePath, sizeof(szAecAiInFilePath), "%s/aecAiIn%d.pcm", subStr, u32ChnIdx);
+                snprintf(szAecAoInFilePath, sizeof(szAecAoInFilePath), "%s/aecAoIn%d.pcm", subStr, u32ChnIdx);
+                snprintf(szVqeInFilePath, sizeof(szVqeInFilePath), "%s/vqeIn%d.pcm", subStr, u32ChnIdx);
+                snprintf(szVqeOutFilePath, sizeof(szVqeOutFilePath), "%s/vqeOut%d.pcm", subStr, u32ChnIdx);
                 _gastAiDevInfoUsr[AiDevId].astChanInfo[u32ChnIdx].filpAecAiInWr = fopen(szAecAiInFilePath, "w+");
                 _gastAiDevInfoUsr[AiDevId].astChanInfo[u32ChnIdx].filpAecAoInWr = fopen(szAecAoInFilePath, "w+");
                 _gastAiDevInfoUsr[AiDevId].astChanInfo[u32ChnIdx].filpVqeInWr = fopen(szVqeInFilePath, "w+");
@@ -6168,13 +6151,18 @@ MI_S32 MI_AI_SaveFile(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_SaveFileIn
                 {
                     DBG_ERR(9954, "Open files failed\n");
                     s32Ret = MI_AI_ERR_ILLEGAL_PARAM;
+                    /* close what is open, so that the next call can try again */
+                    _gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stSaveFileInfo.bCfg = 0;
+                    u32ChnCnt = u32ChnIdx + 1;
+                    u32ChnIdx = u32First;
+                    bOpen = 0;
                     break;
                 }
                 _gastAiDevInfoUsr[AiDevId].astChanInfo[u32ChnIdx].u32FileSize = 0;
                 u32ChnIdx++;
             }
         }
-        else
+        if (!bOpen)
         {
             while (u32ChnIdx < u32ChnCnt)
             {
@@ -6202,6 +6190,9 @@ MI_S32 MI_AI_SaveFile(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AUDIO_SaveFileIn
             }
         }
     }
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -6214,8 +6205,8 @@ MI_S32 MI_AI_SetVqeVolume(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_S32 s32Volum
     MI_ASSERT("ai_api.c", 10015, _MI_AI_GetDevNumOfChip() > AiDevId);
     MI_ASSERT("ai_api.c", 10016, AiChn >= 0);
     MI_ASSERT("ai_api.c", 10016, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         DBG_ERR(10023, "Dev%d has not been enable.\n", AiDevId);
@@ -6234,8 +6225,8 @@ MI_S32 MI_AI_SetVqeVolume(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_S32 s32Volum
         }
         else DBG_ERR(10052, "Dev%d Chn%d failed to set vqe volume!!! error number:0x%x!!!\n", AiDevId, AiChn, s32Ret);
     }
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -6248,8 +6239,8 @@ MI_S32 MI_AI_GetVqeVolume(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_S32 *ps32Vol
     MI_ASSERT("ai_api.c", 10067, AiChn >= 0);
     MI_ASSERT("ai_api.c", 10067, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
     MI_ASSERT("ai_api.c", 10068, ps32VolumeDb != NULL);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         DBG_ERR(10075, "Dev%d has not been enable.\n", AiDevId);
@@ -6259,8 +6250,8 @@ MI_S32 MI_AI_GetVqeVolume(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_S32 *ps32Vol
     {
         *ps32VolumeDb = _gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].s32VolumeDb;
     }
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -6287,9 +6278,9 @@ MI_S32 MI_AI_SetAedAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_AedConfig_t
     MI_ASSERT("ai_api.c", 10122, AiChn >= 0);
     MI_ASSERT("ai_api.c", 10122, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
     MI_ASSERT("ai_api.c", 10123, pstAedConfig != NULL);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (pstAedConfig->eSensitivity > E_MI_AUDIO_AED_SEN_HIGH)
     {
         DBG_WRN(10147, "eSensitivity is invalid!!!\n");
@@ -6346,9 +6337,9 @@ MI_S32 MI_AI_SetAedAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_AedConfig_t
         }
         else DBG_ERR(10222, "Dev%d Chn%d failed to set aed attr!!! error number:0x%x!!!\n", AiDevId, AiChn, s32Ret);
     }
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -6361,8 +6352,8 @@ MI_S32 MI_AI_GetAedAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_AedConfig_t
     MI_ASSERT("ai_api.c", 10245, AiChn >= 0);
     MI_ASSERT("ai_api.c", 10245, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
     MI_ASSERT("ai_api.c", 10246, pstAedConfig != NULL);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         DBG_ERR(10253, "Dev%d has not been enable.\n", AiDevId);
@@ -6372,8 +6363,8 @@ MI_S32 MI_AI_GetAedAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_AedConfig_t
     {
         memcpy(pstAedConfig, &_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stAiAedConfig, sizeof(MI_AI_AedConfig_t));
     }
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -6395,9 +6386,9 @@ MI_S32 MI_AI_EnableAed(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn)
     MI_ASSERT("ai_api.c", 10290, _MI_AI_GetDevNumOfChip() > AiDevId);
     MI_ASSERT("ai_api.c", 10291, AiChn >= 0);
     MI_ASSERT("ai_api.c", 10291, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         DBG_ERR(10300, "Dev%d has not been enable.\n", AiDevId);
@@ -6518,9 +6509,9 @@ MI_S32 MI_AI_EnableAed(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn)
             DBG_ERR(10421, "Dev%d Chn%d failed to disable aed!!! error number:0x%x!!!\n", AiDevId, AiChn, s32Err);
         }
     }
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -6536,9 +6527,9 @@ MI_S32 MI_AI_DisableAed(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn)
     MI_ASSERT("ai_api.c", 10445, _MI_AI_GetDevNumOfChip() > AiDevId);
     MI_ASSERT("ai_api.c", 10446, AiChn >= 0);
     MI_ASSERT("ai_api.c", 10446, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         DBG_ERR(10455, "Dev%d has not been enable.\n", AiDevId);
@@ -6598,9 +6589,9 @@ MI_S32 MI_AI_DisableAed(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn)
         else DBG_ERR(10530, "Dev%d Chn%d failed to disable aed!!! error number:0x%x!!!\n", AiDevId, AiChn, s32Ret);
     }
 out:
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -6613,9 +6604,9 @@ MI_S32 MI_AI_GetAedResult(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_AedResult
     MI_ASSERT("ai_api.c", 10553, AiChn >= 0);
     MI_ASSERT("ai_api.c", 10553, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
     MI_ASSERT("ai_api.c", 10554, pstAedResult != NULL);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         DBG_ERR(10562, "Dev%d has not been enable.\n", AiDevId);
@@ -6641,9 +6632,9 @@ MI_S32 MI_AI_GetAedResult(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_AedResult
         pstAedResult->bAcousticEventDetected = _gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].bAcousticEventDetected;
         pstAedResult->bLoudSoundDetected = _gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].bLoudSoundDetected;
     }
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -6652,8 +6643,12 @@ MI_S32 MI_AI_SetExtAecChn(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_CHN AiAEC
     MI_S32 s32Ret = MI_SUCCESS;
     MI_AI_SetExtAecChn_t stSetExtAecChn;
 
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    MI_ASSERT("ai_api.c", 10610, AiDevId >= 0);
+    MI_ASSERT("ai_api.c", 10610, _MI_AI_GetDevNumOfChip() > AiDevId);
+    MI_ASSERT("ai_api.c", 10611, AiChn >= 0);
+    MI_ASSERT("ai_api.c", 10611, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
     if (AiAECSndChn < 0 || AiAECSndChn > 7 || AiAECSndChn >= _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt)
     {
         DBG_ERR(10619, "AiAECSndChn is invalid! AiAECSndChn = %u.\n", AiAECSndChn);
@@ -6690,8 +6685,8 @@ MI_S32 MI_AI_SetExtAecChn(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_CHN AiAEC
             DBG_ERR(10660, "Dev%d Chn%d failed to set ext aec channel!!! error number:0x%x!!!\n", AiDevId, AiChn, s32Ret);
         }
     }
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -6705,9 +6700,9 @@ MI_S32 MI_AI_SetSslInitAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_SslInit
     MI_ASSERT("ai_api.c", 10693, AiChn >= 0);
     MI_ASSERT("ai_api.c", 10693, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
     MI_ASSERT("ai_api.c", 10694, pstSslInitAttr != NULL);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (pstSslInitAttr->u32MicDistance == 0)
     {
         DBG_ERR(10718, "SSL: Dev%d Chn%d mic distance is illegal!!!\n", AiDevId, AiChn);
@@ -6742,9 +6737,9 @@ MI_S32 MI_AI_SetSslInitAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_SslInit
         }
         else DBG_ERR(10757, "Dev%d Chn%d failed to set ssl init attr!!! error number:0x%x!!!\n", AiDevId, AiChn, s32Ret);
     }
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -6757,8 +6752,8 @@ MI_S32 MI_AI_GetSslInitAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_SslInit
     MI_ASSERT("ai_api.c", 10781, AiChn >= 0);
     MI_ASSERT("ai_api.c", 10781, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
     MI_ASSERT("ai_api.c", 10782, pstSslInitAttr != NULL);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         DBG_ERR(10789, "Dev%d has not been enable.\n", AiDevId);
@@ -6768,8 +6763,8 @@ MI_S32 MI_AI_GetSslInitAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_SslInit
     {
         memcpy(pstSslInitAttr, &_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stSslInitAttr, sizeof(MI_AI_SslInitAttr_t));
     }
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -6785,9 +6780,9 @@ MI_S32 MI_AI_SetSslConfigAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_SslCo
     MI_ASSERT("ai_api.c", 10831, AiChn >= 0);
     MI_ASSERT("ai_api.c", 10831, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
     MI_ASSERT("ai_api.c", 10832, pstSslConfigAttr != NULL);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if ((pstSslConfigAttr->s32DirectionFrameNum % 50) != 0 || pstSslConfigAttr->s32DirectionFrameNum == 0)
     {
         DBG_ERR(10857, "SSL: illeagl direction frame num!!!\n");
@@ -6838,9 +6833,9 @@ MI_S32 MI_AI_SetSslConfigAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_SslCo
         }
         else DBG_ERR(10926, "Dev%d Chn%d failed to set ssl config attr!!! error number:0x%x!!!\n", AiDevId, AiChn, s32Ret);
     }
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -6854,9 +6849,9 @@ MI_S32 MI_AI_GetSslConfigAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_SslCo
     MI_ASSERT("ai_api.c", 10953, AiChn >= 0);
     MI_ASSERT("ai_api.c", 10953, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
     MI_ASSERT("ai_api.c", 10954, pstSslConfigAttr != NULL);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         DBG_ERR(10962, "Dev%d has not been enable.\n", AiDevId);
@@ -6887,9 +6882,9 @@ MI_S32 MI_AI_GetSslConfigAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_SslCo
 out:
         memcpy(pstSslConfigAttr, &_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stSslConfigAttr, sizeof(MI_AI_SslConfigAttr_t));
     }
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -6908,9 +6903,9 @@ MI_S32 MI_AI_EnableSsl(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn)
     MI_ASSERT("ai_api.c", 11033, _MI_AI_GetDevNumOfChip() > AiDevId);
     MI_ASSERT("ai_api.c", 11034, AiChn >= 0);
     MI_ASSERT("ai_api.c", 11034, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (_gastAiDevInfoUsr[AiDevId].stDevAttr.eSoundmode != E_MI_AUDIO_SOUND_MODE_STEREO)
     {
         DBG_ERR(11043, "SSL: only support stereo sound mode!!!\n");
@@ -7036,9 +7031,9 @@ out3:
             DBG_ERR(11184, "Dev%d Chn%d failed to disable ssl!!! error number:0x%x!!!\n", AiDevId, AiChn, s32Ret);
         }
     }
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -7051,9 +7046,9 @@ MI_S32 MI_AI_DisableSsl(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn)
     MI_ASSERT("ai_api.c", 11207, _MI_AI_GetDevNumOfChip() > AiDevId);
     MI_ASSERT("ai_api.c", 11208, AiChn >= 0);
     MI_ASSERT("ai_api.c", 11208, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         DBG_ERR(11216, "Dev%d has not been enable.\n", AiDevId);
@@ -7116,9 +7111,9 @@ out:
         }
         else DBG_ERR(11293, "Dev%d Chn%d failed to disable ssl!!! error number:0x%x!!!\n", AiDevId, AiChn, s32Ret);
     }
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -7131,9 +7126,9 @@ MI_S32 MI_AI_GetSslDoa(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_S32 *ps32SslDoa
     MI_ASSERT("ai_api.c", 11316, AiChn >= 0);
     MI_ASSERT("ai_api.c", 11316, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
     MI_ASSERT("ai_api.c", 11317, ps32SslDoa != NULL);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         DBG_ERR(11325, "Dev%d has not been enable.\n", AiDevId);
@@ -7163,9 +7158,9 @@ MI_S32 MI_AI_GetSslDoa(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_S32 *ps32SslDoa
     {
         *ps32SslDoa = _gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].s32SslDoa;
     }
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -7179,9 +7174,9 @@ MI_S32 MI_AI_SetBfInitAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_BfInitAt
     MI_ASSERT("ai_api.c", 11393, AiChn >= 0);
     MI_ASSERT("ai_api.c", 11393, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
     MI_ASSERT("ai_api.c", 11394, pstBfInitAttr != NULL);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (pstBfInitAttr->u32MicDistance == 0)
     {
         DBG_ERR(11418, "BF: Dev%d Chn%d mic distance is illegal!!!\n", AiDevId, AiChn);
@@ -7216,9 +7211,9 @@ MI_S32 MI_AI_SetBfInitAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_BfInitAt
         }
         else DBG_ERR(11458, "Dev%d Chn%d failed to set bf init attr!!! error number:0x%x!!!\n", AiDevId, AiChn, s32Ret);
     }
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -7231,8 +7226,8 @@ MI_S32 MI_AI_GetBfInitAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_BfInitAt
     MI_ASSERT("ai_api.c", 11482, AiChn >= 0);
     MI_ASSERT("ai_api.c", 11482, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
     MI_ASSERT("ai_api.c", 11483, pstBfInitAttr != NULL);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         DBG_ERR(11490, "Dev%d has not been enable.\n", AiDevId);
@@ -7242,8 +7237,8 @@ MI_S32 MI_AI_GetBfInitAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_BfInitAt
     {
         memcpy(pstBfInitAttr, &_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stBfInitAttr, sizeof(MI_AI_BfInitAttr_t));
     }
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -7259,9 +7254,9 @@ MI_S32 MI_AI_SetBfConfigAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_BfConf
     MI_ASSERT("ai_api.c", 11531, AiChn >= 0);
     MI_ASSERT("ai_api.c", 11531, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
     MI_ASSERT("ai_api.c", 11532, pstBfConfigAttr != NULL);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (pstBfConfigAttr->s32NoiseSupressionMode < 0 || pstBfConfigAttr->s32NoiseSupressionMode > 15)
     {
         DBG_ERR(11557, "BF: Dev%d Chn%d noise supression mode is illegal!!! It must be (0 ~ 15).\n", AiDevId, AiChn);
@@ -7326,9 +7321,9 @@ MI_S32 MI_AI_SetBfConfigAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_BfConf
         }
         else DBG_ERR(11646, "Dev%d Chn%d failed to set bf config attr!!! error number:0x%x!!!\n", AiDevId, AiChn, s32Ret);
     }
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -7342,8 +7337,8 @@ MI_S32 MI_AI_GetBfConfigAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_BfConf
     MI_ASSERT("ai_api.c", 11674, AiChn >= 0);
     MI_ASSERT("ai_api.c", 11674, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
     MI_ASSERT("ai_api.c", 11675, pstBfConfigAttr != NULL);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         DBG_ERR(11682, "Dev%d has not been enable.\n", AiDevId);
@@ -7374,8 +7369,8 @@ MI_S32 MI_AI_GetBfConfigAttr(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_AI_BfConf
 out:
         memcpy(pstBfConfigAttr, &_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stBfConfigAttr, sizeof(MI_AI_BfConfigAttr_t));
     }
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -7395,9 +7390,9 @@ MI_S32 MI_AI_EnableBf(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn)
     MI_ASSERT("ai_api.c", 11755, _MI_AI_GetDevNumOfChip() > AiDevId);
     MI_ASSERT("ai_api.c", 11756, AiChn >= 0);
     MI_ASSERT("ai_api.c", 11756, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (_gastAiDevInfoUsr[AiDevId].stDevAttr.eSoundmode != E_MI_AUDIO_SOUND_MODE_STEREO)
     {
         DBG_ERR(11765, "Bf: only support stereo sound mode!!!\n");
@@ -7531,9 +7526,9 @@ out3:
             DBG_ERR(11917, "Dev%d Chn%d failed to disable bf!!! error number:0x%x!!!\n", AiDevId, AiChn, s32Err);
         }
     }
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -7546,9 +7541,9 @@ MI_S32 MI_AI_DisableBf(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn)
     MI_ASSERT("ai_api.c", 11940, _MI_AI_GetDevNumOfChip() > AiDevId);
     MI_ASSERT("ai_api.c", 11941, AiChn >= 0);
     MI_ASSERT("ai_api.c", 11941, AiChn < _gastAiDevInfoUsr[AiDevId].stDevAttr.u32ChnCnt);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         DBG_ERR(11949, "Dev%d has not been enable.\n", AiDevId);
@@ -7612,9 +7607,9 @@ out:
         }
         else DBG_ERR(12029, "Dev%d Chn%d failed to disable bf!!! error number:0x%x!!!\n", AiDevId, AiChn, s32Ret);
     }
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -7632,9 +7627,9 @@ MI_S32 MI_AI_SetBfAngle(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_S32 s32BfAngle
         DBG_ERR(12073, "s32BfDoa[%d] only supports -180~180 currently.\n", s32BfAngle);
         return MI_AI_ERR_NOT_SUPPORT;
     }
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
     if (_gastAiDevInfoUsr[AiDevId].bDevEnable != 1)
     {
         DBG_ERR(12085, "Dev%d has not been enable.\n", AiDevId);
@@ -7659,9 +7654,9 @@ MI_S32 MI_AI_SetBfAngle(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_S32 s32BfAngle
         }
         else DBG_ERR(12110, "Dev%d Chn%d failed to set bf doa!!! error number:0x%x!!!\n", AiDevId, AiChn, s32Ret);
     }
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnAlgorithmRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].stDevRwSem);
     return s32Ret;
 }
 
@@ -7670,7 +7665,7 @@ MI_S32 MI_AI_SetMute(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_BOOL bMute)
     MI_S32 s32Ret = MI_SUCCESS;
     MI_AI_MuteChn_t stMuteChn;
 
-    CamOsRwsemDownWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
+    _MI_AIO_WriteLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
     memset(&stMuteChn, 0, sizeof(MI_AI_MuteChn_t));
     stMuteChn.AiDevId = AiDevId;
     stMuteChn.AiChn = AiChn;
@@ -7680,7 +7675,7 @@ MI_S32 MI_AI_SetMute(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_BOOL bMute)
     {
         _gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].bMute = bMute;
     }
-    CamOsRwsemUpWrite(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
+    _MI_AIO_WriteUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
     return s32Ret;
 }
 
@@ -7688,9 +7683,9 @@ MI_S32 MI_AI_GetMute(MI_AUDIO_DEV AiDevId, MI_AI_CHN AiChn, MI_BOOL *pbMute)
 {
     MI_S32 s32Ret = MI_SUCCESS;
 
-    CamOsRwsemDownRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
+    _MI_AIO_ReadLock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
     *pbMute = _gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].bMute;
-    CamOsRwsemUpRead(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
+    _MI_AIO_ReadUnlock(&_gastAiDevInfoUsr[AiDevId].astChanInfo[AiChn].stChnControlRwSem);
     return s32Ret;
 }
 
