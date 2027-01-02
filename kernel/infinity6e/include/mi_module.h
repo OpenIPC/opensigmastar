@@ -73,6 +73,8 @@ inline struct proc_dir_entry *MI_DEVICE_GetSelfDir(void)                        
 }                                                                                                                        \
 static int __init EXTRA_MODULE_NAME__module_init(void)                                                                   \
 {                                                                                                                        \
+    int err;                                                                                                             \
+                                                                                                                         \
     INIT_LIST_HEAD(&EXTRA_MODULE_NAME__midevice.list);                                                                   \
     EXTRA_MODULE_NAME__midevice.dir = proc_mkdir("mi_" #mod, MI_DEVICE_GetProcModuleDir());                              \
     debug_level_file = proc_create_data("debug_level", 0640, EXTRA_MODULE_NAME__midevice.dir, &mi_device_number_ops, &debug_level);       \
@@ -81,7 +83,16 @@ static int __init EXTRA_MODULE_NAME__module_init(void)                          
     module_version_file = proc_create_data("module_version_file", 0640, EXTRA_MODULE_NAME__midevice.dir, &mi_device_version_ops,          \
                                            "Sigmastar Module mi_" #mod " version: project_commit.ceb04c4 sdk_commit.dc99390 build_time." build); \
     insmod(#mod);                                                                                                         \
-    return MI_DEVICE_Register(&EXTRA_MODULE_NAME__midevice);                                                             \
+    err = MI_DEVICE_Register(&EXTRA_MODULE_NAME__midevice);                                                              \
+    if (err)                                                                                                             \
+    {                                                                                                                    \
+        proc_remove(debug_level_file);                                                                                   \
+        proc_remove(debug_file_file);                                                                                    \
+        proc_remove(debug_func_file);                                                                                    \
+        proc_remove(module_version_file);                                                                                \
+        proc_remove(EXTRA_MODULE_NAME__midevice.dir);                                                                    \
+    }                                                                                                                    \
+    return err;                                                                                                          \
 }                                                                                                                        \
 static void __exit EXTRA_MODULE_NAME__module_exit(void)                                                                  \
 {                                                                                                                        \
