@@ -43,6 +43,7 @@ static MI_S32 _MI_IQSERVER_UartOpen(void)
         return 0;
 
     kill(pid, SIGSTOP);
+    g_stoppedShPid = pid;
 
     pthread_attr_init(&attr);
     pthread_attr_setstacksize(&attr, IQSERVER_THREAD_STACK_SIZE);
@@ -50,7 +51,7 @@ static MI_S32 _MI_IQSERVER_UartOpen(void)
     IQSERVER_INFO("create uart listen thread ret is %d\n", ret);
     pthread_attr_destroy(&attr);
     if (ret != 0)
-        kill(pid, SIGCONT);
+        _MI_IQSERVER_ContinueSh();
 
     return ret;
 }
@@ -101,6 +102,7 @@ MI_S32 MI_IQSERVER_Close(void)
         case E_MI_IQSERVER_PROTOCOL_UART:
             bUartCmdHdlExit = 1;
             bUartListenHdlExit = 1;
+            _MI_IQSERVER_ContinueSh();
             break;
         default:
             return MI_IQSERVER_NetworkClose();

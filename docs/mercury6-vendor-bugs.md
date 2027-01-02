@@ -10,7 +10,7 @@ paths, debug output, cosmetic, dead code) are listed and still open. Status:
 - deferred: real, but the fix needs a design decision (reason given)
 - open: not fixed (severity 4-6)
 
-Totals, all tables: deferred 8, fixed 432, open 389, skipped 31, not a bug 2
+Totals, all tables: deferred 8, fixed 433, open 389, skipped 31, not a bug 2
 
 Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common/`).
 
@@ -1036,6 +1036,7 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 6 | open | `userspace/mercury6/libmi_iqserver/iqserver_cmd_handle.c` | `MI_IQSERVER_DownloadFile` writes 0 into the incoming command buffer's second word and then echoes that 0 in the reply instead of the client's value | cosmetic | normal use |
 | 2 | fixed | `userspace/mercury6/libmi_iqserver/iqserver_cmd_handle.c` | `MI_IQSERVER_GetApi` answers the id `ID_API_CUS_ENABLE_ISP_OUT_IMAGE`, whose structure holds the address the ISP writes to, with what the client sent before | memory corruption | a hostile client |
 | 3 | fixed | `userspace/mercury6/libmi_iqserver/iqserver_api.c` | the listen threads set `ISThreadRuning` after the thread was made: a client that leaves at once clears it before, and no other client is accepted until the program restarts | hang | a client that leaves at once |
+| 3 | fixed | `userspace/mercury6/libmi_iqserver/iqserver_api.c` | `MI_IQSERVER_Open` stops the shell to get the serial port, and nothing lets it go on, also not when the thread cannot be made | console dead | serial debugging |
 
 ## libmi_isp
 

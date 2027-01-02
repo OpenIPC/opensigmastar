@@ -659,6 +659,16 @@ MI_S32 MI_IQSERVER_SetDataPath(char *path)
     return MI_IQSERVER_OK;
 }
 
+/* The shell on the serial port, stopped while the server uses the port. */
+static pid_t g_stoppedShPid = -1;
+
+static void _MI_IQSERVER_ContinueSh(void)
+{
+    if (g_stoppedShPid > 0)
+        kill(g_stoppedShPid, SIGCONT);
+    g_stoppedShPid = -1;
+}
+
 MI_S32 MI_IQSERVER_Open()
 {
     if (NULL == g_CustFunc)
@@ -684,9 +694,12 @@ MI_S32 MI_IQSERVER_Open()
         if (pid > 0)
         {
             kill(pid, SIGSTOP);
+            g_stoppedShPid = pid;
 
-            pthread_create(&threadHdl, NULL, (void *(*)(void *))thread_uart_listen_handle, NULL);
-            pthread_setname_np(threadHdl, "IQSERVER_UART_LISTEN");
+            if (0 == pthread_create(&threadHdl, NULL, (void *(*)(void *))thread_uart_listen_handle, NULL))
+                pthread_setname_np(threadHdl, "IQSERVER_UART_LISTEN");
+            else
+                _MI_IQSERVER_ContinueSh();
         }
     }
 
@@ -698,6 +711,7 @@ MI_S32 MI_IQSERVER_Close()
     bConnExit = 1;
     bUartConnExit = 1;
     bHdlExit = 1;
+    _MI_IQSERVER_ContinueSh();
     IQSERVER_INFO(717, "iqserver closed\n");
 
     return MI_IQSERVER_OK;
