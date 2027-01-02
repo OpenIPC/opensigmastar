@@ -193,6 +193,8 @@ MI_S32 MI_VDISP_IMPL_Init(void);
 
 MI_S32 MI_VDISP_IMPL_Exit(void);
 
+void MI_VDISP_IMPL_DisableAllInputChannels(void);
+
 MI_S32 MI_VDISP_IMPL_OpenDevice(MI_VDISP_DEV DevId);
 
 MI_S32 MI_VDISP_IMPL_CloseDevice(MI_VDISP_DEV DevId);

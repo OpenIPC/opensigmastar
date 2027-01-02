@@ -53,7 +53,10 @@ static CamOsTsem_t g_moduleSem;
 MI_COMMON_RgnsubHandle_t g_rgnsubHandle[4];
 
 
-MI_VDISP_IMPL_ModDbgParams_t *gp_stModDbgParams;
+/* shared by all devices */
+static MI_VDISP_IMPL_ProcfsOps_t    g_stVdispProcfsOps;
+static MI_VDISP_IMPL_ModDbgParams_t g_stModDbgParams = {.pstVdispModRes = &_vdisp_module, .pstVdispProcfsOps = &g_stVdispProcfsOps};
+MI_VDISP_IMPL_ModDbgParams_t *      gp_stModDbgParams = &g_stModDbgParams;
 
 int _MI_VDISP_IMPL_IsSupPixelFmt(MI_SYS_PixelFormat_e ePixelFmt)
 {
@@ -1914,7 +1917,8 @@ MI_S32 MI_VDISP_IMPL_Init(void)
     int iVar11;
     MI_U8(*paMVar12) [128];
     MI_U8(*paaMVar13) [64] [128];
-    CamOsTsemInit(&g_moduleSem,1);
+    if (_vdisp_module.binited == 0) /* else it is in use */
+        CamOsTsemInit(&g_moduleSem,1);
     DBG_ENTER(2146, "Vdisp Module Init\n");
     CamOsTsemDown(&g_moduleSem);
     if (_vdisp_module.binited == 0)
@@ -2025,6 +2029,25 @@ MI_S32 MI_VDISP_IMPL_Init(void)
     return MVar6;
 }
 
+/* a program that ended cannot disable its channels any more, and a device with enabled ones is not closed */
+void MI_VDISP_IMPL_DisableAllInputChannels(void)
+{
+    MI_U32 i, j;
+
+    if (_vdisp_module.binited == 0)
+        return;
+    for (i = 0; i < CAM_OS_ARRAY_SIZE(_vdisp_module.dev); i++)
+    {
+        if (_vdisp_module.dev[i].eDevStatus == E_VDISP_DEVICE_UNINIT)
+            continue;
+        for (j = 0; j < 64; j++)
+        {
+            if (_vdisp_module.dev[i].astInputChnRes[j].eChnStatus == E_VDISP_INPUTPORT_ENABLED)
+                MI_VDISP_IMPL_DisableInputChannel(i, j);
+        }
+    }
+}
+
 MI_S32 MI_VDISP_IMPL_Exit(void)
 {
     int iVar2;
@@ -2098,10 +2121,8 @@ MI_S32 MI_VDISP_IMPL_Exit(void)
 MI_S32 MI_VDISP_IMPL_OpenDevice(MI_VDISP_DEV DevId)
 {
     MI_VDISP_IMPL_ModDbgParams_t *pMVar1;
-    MI_VDISP_IMPL_ModDbgParams_t *pMVar2;
     void * (*p_Var3)(mi_sys_ModuleDevInfo_t *, void *, void *, CamProcEntry_t *);
     mi_sys_ModuleDevInfo_t *p0;
-    MI_VDISP_IMPL_ProcfsOps_t *pMVar5;
     CamProcEntry_t *pCVar6;
     MI_SYS_DRV_HANDLE pvVar7;
     MI_S32 MVar8;
@@ -2162,6 +2183,8 @@ MI_S32 MI_VDISP_IMPL_OpenDevice(MI_VDISP_DEV DevId)
                 if (p0 == NULL)
                 {
                     DBG_ERR(2351, "fail to alloc mem\n");
+                    CamOsMutexUnlock(p0_00);
+                    CamOsTsemUp(&g_moduleSem);
                     return MI_VDISP_ERR_FAIL;
                 }
                 CamOsMemset(p0,0,0x3a8);
@@ -2194,18 +2217,6 @@ MI_S32 MI_VDISP_IMPL_OpenDevice(MI_VDISP_DEV DevId)
                 _vdisp_module.dev[DevId].passOps[0].DequeueInputTask = MI_VDISP_IMPL_VdispDequeueInputTask;
                 _vdisp_module.dev[DevId].passOps[0].OnInputPortFrcChanged = MI_VDISP_IMPL_OnInputPortFrcChanged;
                 CamOsMemcpy(p0->astDevPassOps,dev,0xe0);
-                gp_stModDbgParams = CamOsMemAlloc(8);
-                if (gp_stModDbgParams == NULL)
-                    MI_SYS_Proc_BugOn(0x961);
-                CamOsMemset(gp_stModDbgParams,0,8);
-                gp_stModDbgParams->pstVdispModRes = &_vdisp_module;
-                pMVar1 = gp_stModDbgParams;
-                pMVar5 = CamOsMemAlloc(0x1c);
-                pMVar2 = gp_stModDbgParams;
-                pMVar1->pstVdispProcfsOps = pMVar5;
-                if (pMVar2->pstVdispProcfsOps == NULL)
-                    MI_SYS_Proc_BugOn(0x965);
-                CamOsMemset(gp_stModDbgParams->pstVdispProcfsOps,0,0x1c);
                 gp_stModDbgParams->pstVdispProcfsOps->SUB_BUF_ALLOCATOR_DumpbufQ = SUB_BUF_ALLOCATOR_DumpbufQ;
                 pMVar1 = gp_stModDbgParams;
                 gp_stModDbgParams->pstVdispProcfsOps->MI_VDISP_IMPL_EnableInputChannel = MI_VDISP_IMPL_EnableInputChannel;
@@ -2335,8 +2346,6 @@ MI_S32 MI_VDISP_IMPL_CloseDevice(MI_VDISP_DEV DevId)
                     iVar6 = CamOsAtomicRead(&_vdisp_module.dev[DevId].allocator_cnt);
                     if (iVar6 != 0)
                         MI_SYS_Proc_BugOn(0xa07);
-                    CamOsMemRelease(gp_stModDbgParams->pstVdispProcfsOps);
-                    CamOsMemRelease(gp_stModDbgParams);
                     MVar5 = 0;
                     _vdisp_module.dev[DevId].eDevStatus = E_VDISP_DEVICE_UNINIT;
                 }

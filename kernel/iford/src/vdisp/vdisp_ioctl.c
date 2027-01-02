@@ -53,6 +53,8 @@ static MI_DEVICE_IoctlWrapper_t g_ioctlTable[15] = {
     {.ioctl_func = MI_VDISP_IOCTL_MoveToTop, .u32IoctlSize = 8},
 };
 
+static MI_S32 g_s32InitPid; /* the process that initialised the module */
+
 static MI_S32 MI_VDISP_IOCTL_Init(MI_DEVICE_Context_t *env, void *ptr)
 {
     MI_S32 MVar1;
@@ -62,6 +64,8 @@ static MI_S32 MI_VDISP_IOCTL_Init(MI_DEVICE_Context_t *env, void *ptr)
     env->bRwsem = 1;
     DBG_INFO(64, "<%s> \n", "MI_VDISP_IOCTL_Init");
     MVar1 = MI_VDISP_IMPL_Init();
+    if (MVar1 == 0)
+        g_s32InitPid = env->pstClient->pid;
     return MVar1;
 }
 
@@ -296,7 +300,12 @@ static void MI_VDISP_IOCTL_MiVdispProcessInit(MI_COMMON_Client_t *client)
 
 static void MI_VDISP_IOCTL_MiVdispProcessExit(MI_COMMON_Client_t *client)
 {
-    MI_VDISP_IMPL_Exit();
+    /* any other program only used what this one set up */
+    if (client->pid == g_s32InitPid)
+    {
+        MI_VDISP_IMPL_DisableAllInputChannels();
+        MI_VDISP_IMPL_Exit();
+    }
     CamOsPrintf("\0015client [%d] disconnected, module:%s\n",client->pid,client->pstDevice->name);
 }
 
