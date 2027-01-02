@@ -2265,6 +2265,12 @@ MI_S32 MI_ISP_API_EXCUTE_CMD(MI_U32 Channel, MI_U32 cmd_type, MI_U8 *param_buf)
     MI_U8 *pParamArray[6] = {0};
     MI_U16 i = 0;
 
+    if (u16ParamNum == 0 || u16ParamNum > 6)
+    {
+        printf("\nFailed !! API ID = %d has %d parameters\n", u16ApiId, u16ParamNum);
+        return -1;
+    }
+
     for (i = 0; i < u16ParamNum; i++)
     {
         pParamArray[i] = &param_buf[u16ParamNum * 4 + pParamOffset[i] + 4];
@@ -2281,6 +2287,31 @@ MI_S32 MI_ISP_API_EXCUTE_CMD(MI_U32 Channel, MI_U32 cmd_type, MI_U8 *param_buf)
         }
     }
     return ret;
+}
+
+/* Do the parameters of a packet start inside it? */
+static MI_BOOL _MI_ISP_CheckPacket(const MI_U8 *param_buf, MI_U32 u32Len)
+{
+    MI_U32 u32Head;
+    MI_U32 i;
+
+    if (u32Len < 4)
+    {
+        return FALSE;
+    }
+    u32Head = *(MI_U16 *)(param_buf + 2) * 4 + 4;
+    if (u32Head > u32Len)
+    {
+        return FALSE;
+    }
+    for (i = 4; i < u32Head; i += 4)
+    {
+        if (*(MI_U32 *)(param_buf + i) >= u32Len - u32Head)
+        {
+            return FALSE;
+        }
+    }
+    return TRUE;
 }
 
 MI_S32 MI_ISP_ALGO_API_CmdLoadBinFile(MI_U32 Channel, MI_U8 *bindata_buf, MI_U32 user_key)
@@ -2336,10 +2367,22 @@ MI_S32 MI_ISP_ALGO_API_CmdLoadBinFile(MI_U32 Channel, MI_U8 *bindata_buf, MI_U32
         {
             while (datalen != 0)
             {
+                if (datalen < sizeof(MI_ISP_API_PARAM_t))
+                {
+                    printf("%d bytes too many at the end\n", datalen);
+                    ret = -1;
+                    break;
+                }
                 memcpy(&sParam, p_packet, sizeof(MI_ISP_API_PARAM_t));
                 MI_ISP_API_DUMP_PARAM(sParam);
                 if (magic_key == sParam.u32MagicKey)
                 {
+                    if ((MI_U32)sParam.sCmdheader.CmdLen > datalen - 12 || !_MI_ISP_CheckPacket(p_packet + 12, sParam.sCmdheader.CmdLen))
+                    {
+                        printf("API ID = %d : wrong length %d\n", sParam.u16APIID, sParam.sCmdheader.CmdLen);
+                        ret = -1;
+                        break;
+                    }
                     ret = MI_ISP_API_EXCUTE_CMD(Channel, sParam.sCmdheader.CmdType, (p_packet + 12));
                     datalen = (datalen - sParam.sCmdheader.CmdLen) - 12;
                     if (datalen != 0)
@@ -2350,6 +2393,8 @@ MI_S32 MI_ISP_ALGO_API_CmdLoadBinFile(MI_U32 Channel, MI_U8 *bindata_buf, MI_U32
                 else
                 {
                     printf("Failed to Compare magic key : 0x%x\n", magic_key);
+                    ret = -1;
+                    break;
                 }
             }
         }
@@ -2660,14 +2705,14 @@ MI_S32 MI_ISP_ALGO_API_CmdLoadCaliData(MI_U32 Channel, MI_U8 *bindata_buf, MI_U3
     MI_ISP_API_CALI_FILE_t sCaliFile;
     MI_U8 _checksum_version = 0;
 
-    memset(&sCaliFile, 0, sizeof(MI_ISP_API_CALI_FILE_t));
-    memcpy(&sCaliFile, bindata_buf, sizeof(MI_ISP_API_CALI_FILE_t));
-    _checksum_version = sCaliFile.u32CaliVer >> 8;
     if (BIN_BUF_MAX_LEN <= 19)
     {
         printf("[%s] Calibration data size not correct \n", __FUNCTION__);
         return -1;
     }
+    memset(&sCaliFile, 0, sizeof(MI_ISP_API_CALI_FILE_t));
+    memcpy(&sCaliFile, bindata_buf, BIN_BUF_MAX_LEN < sizeof(MI_ISP_API_CALI_FILE_t) ? BIN_BUF_MAX_LEN : sizeof(MI_ISP_API_CALI_FILE_t));
+    _checksum_version = sCaliFile.u32CaliVer >> 8;
     if (sCaliFile.u32DataSize <= 19)
     {
         printf("[%s] Calibration data size not correct \n", __FUNCTION__);
