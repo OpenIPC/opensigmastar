@@ -7,6 +7,7 @@
 #include <sys/ioctl.h>
 
 #include "cam_os_wrapper.h"
+#include "../include/mi_aio_rwlock.h"
 #include "mi_common_datatype.h"
 #include "mi_syscall.h"
 #include "mi_sys_datatype.h"
@@ -71,7 +72,7 @@ typedef struct _MI_AO_ChanInfoUsr_s
     MI_U8 *pu8InputBuff;
     MI_U8 *pu8OutputBuff;
     _MI_AO_QueueInfo_t stChnOutputQueue;
-    CamOsRwsem_t stChnBaseRwSem;
+    _MI_AIO_RwLock_t stChnBaseRwSem;
     MI_U64 u64GetTotalSize;
 } _MI_AO_ChanInfoUsr_t;
 
@@ -81,7 +82,7 @@ typedef struct _MI_AO_DevInfoUsr_s
     MI_BOOL bDevAttrSet;
     MI_AUDIO_Attr_t stDevAttr;
     _MI_AO_ChanInfoUsr_t astChanInfo[MI_AO_CHN_NUM_MAX];
-    CamOsRwsem_t stDevRwSem;
+    _MI_AIO_RwLock_t stDevRwSem;
     MI_U64 u64StartTime;
     MI_U8 *pu8DevOutputBuff;
     MI_BOOL bDevPause;
@@ -567,10 +568,10 @@ inline void _MI_AO_InitModule(void)
         u32DevNum = _MI_AO_GetDevNumOfChip();
         for (u32DevIdx = 0; u32DevIdx < u32DevNum; u32DevIdx++)
         {
-            CamOsRwsemInit(&_gastAoDevInfoUsr[u32DevIdx].stDevRwSem);
+            _MI_AIO_RwLockInit(&_gastAoDevInfoUsr[u32DevIdx].stDevRwSem);
             for (u32ChnIdx = 0; u32ChnIdx < MI_AO_CHN_NUM_MAX; u32ChnIdx++)
             {
-                CamOsRwsemInit(&_gastAoDevInfoUsr[u32DevIdx].astChanInfo[u32ChnIdx].stChnBaseRwSem);
+                _MI_AIO_RwLockInit(&_gastAoDevInfoUsr[u32DevIdx].astChanInfo[u32ChnIdx].stChnBaseRwSem);
             }
         }
         bInitLock = TRUE;
@@ -593,7 +594,7 @@ MI_S32 MI_AO_SetPubAttr(MI_AUDIO_DEV AoDevId, MI_AUDIO_Attr_t *pstAttr)
         return MI_AO_ERR_ILLEGAL_PARAM;
     }
 
-    CamOsRwsemDownWrite(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    _MI_AIO_WriteLock(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     stSetPubAttr.AoDevId = AoDevId;
     memcpy(&stSetPubAttr.stPubAttr, pstAttr, sizeof(MI_AUDIO_Attr_t));
@@ -608,7 +609,7 @@ MI_S32 MI_AO_SetPubAttr(MI_AUDIO_DEV AoDevId, MI_AUDIO_Attr_t *pstAttr)
         DBG_ERR(879, "Dev%d failed to set pub attr!!! error number:0x%x!!!\n", AoDevId, s32Ret);
     }
 
-    CamOsRwsemUpWrite(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -623,7 +624,7 @@ MI_S32 MI_AO_GetPubAttr(MI_AUDIO_DEV AoDevId, MI_AUDIO_Attr_t *pstAttr)
     MI_AO_CHECK_DEVID(895, AoDevId);
     MI_AO_CHECK_POINTER(896, pstAttr);
 
-    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     memset(&stGetPubAttr, 0, sizeof(MI_AO_GetPubAttr_t));
     stGetPubAttr.AoDevId = AoDevId;
@@ -637,7 +638,7 @@ MI_S32 MI_AO_GetPubAttr(MI_AUDIO_DEV AoDevId, MI_AUDIO_Attr_t *pstAttr)
         DBG_ERR(910, "Dev%d failed to get pub attr!!! error number:0x%x!!!\n", AoDevId, s32Ret);
     }
 
-    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    _MI_AIO_ReadUnlock(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -650,7 +651,7 @@ MI_S32 MI_AO_Enable(MI_AUDIO_DEV AoDevId)
 
     MI_AO_CHECK_DEVID(929, AoDevId);
 
-    CamOsRwsemDownWrite(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    _MI_AIO_WriteLock(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevAttrSet)
     {
@@ -691,7 +692,7 @@ MI_S32 MI_AO_Enable(MI_AUDIO_DEV AoDevId)
     }
 
 UNLOCK_AND_RETURN:
-    CamOsRwsemUpWrite(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -703,7 +704,7 @@ MI_S32 MI_AO_Disable(MI_AUDIO_DEV AoDevId)
 
     MI_AO_CHECK_DEVID(1014, AoDevId);
 
-    CamOsRwsemDownWrite(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    _MI_AIO_WriteLock(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     if (FALSE == _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
@@ -729,7 +730,7 @@ MI_S32 MI_AO_Disable(MI_AUDIO_DEV AoDevId)
     }
 
 UNLOCK_AND_RETURN:
-    CamOsRwsemUpWrite(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -745,8 +746,8 @@ MI_S32 MI_AO_EnableChn(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
     MI_AO_CHECK_DEVID(1076, AoDevId);
     MI_AO_CHECK_CHNID(1077, AoDevId, AoChn);
 
-    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
-    CamOsRwsemDownWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    _MI_AIO_ReadLock(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    _MI_AIO_WriteLock(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
@@ -819,8 +820,8 @@ UNLOCK_AND_RETURN:
         }
     }
 
-    CamOsRwsemUpWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -863,8 +864,8 @@ MI_S32 MI_AO_DisableChn(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
     MI_AO_CHECK_DEVID(1195, AoDevId);
     MI_AO_CHECK_CHNID(1196, AoDevId, AoChn);
 
-    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
-    CamOsRwsemDownWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    _MI_AIO_ReadLock(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    _MI_AIO_WriteLock(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
@@ -909,8 +910,8 @@ MI_S32 MI_AO_DisableChn(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
     }
 
 UNLOCK_AND_RETURN:
-    CamOsRwsemUpWrite(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    _MI_AIO_WriteUnlock(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -949,14 +950,14 @@ MI_S32 MI_AO_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Frame_t *
         return MI_AO_ERR_ILLEGAL_PARAM;
     }
 
-    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     eSoundMode = _gastAoDevInfoUsr[AoDevId].stDevAttr.eSoundmode;
     u32ChnCnt = _gastAoDevInfoUsr[AoDevId].stDevAttr.u32ChnCnt;
 
     for (u32ChnIdx = 0; u32ChnIdx < u32ChnCnt; u32ChnIdx++)
     {
-        CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[u32ChnIdx].stChnBaseRwSem);
+        _MI_AIO_ReadLock(&_gastAoDevInfoUsr[AoDevId].astChanInfo[u32ChnIdx].stChnBaseRwSem);
     }
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
@@ -1124,10 +1125,10 @@ MI_S32 MI_AO_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Frame_t *
 UNLOCK_AND_RETURN:
     for (u32ChnIdx = 0; u32ChnIdx < u32ChnCnt; u32ChnIdx++)
     {
-        CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[u32ChnIdx].stChnBaseRwSem);
+        _MI_AIO_ReadUnlock(&_gastAoDevInfoUsr[AoDevId].astChanInfo[u32ChnIdx].stChnBaseRwSem);
     }
 
-    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    _MI_AIO_ReadUnlock(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -1139,7 +1140,7 @@ MI_S32 MI_AO_PauseChn(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
 
     MI_AO_CHECK_DEVID(1519, AoDevId);
 
-    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
@@ -1167,7 +1168,7 @@ MI_S32 MI_AO_PauseChn(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
     }
 
 UNLOCK_AND_RETURN:
-    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    _MI_AIO_ReadUnlock(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -1179,7 +1180,7 @@ MI_S32 MI_AO_ResumeChn(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
 
     MI_AO_CHECK_DEVID(1561, AoDevId);
 
-    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
@@ -1207,7 +1208,7 @@ MI_S32 MI_AO_ResumeChn(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
     }
 
 UNLOCK_AND_RETURN:
-    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    _MI_AIO_ReadUnlock(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }
@@ -1221,8 +1222,8 @@ MI_S32 MI_AO_ClearChnBuf(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
     MI_AO_CHECK_DEVID(1604, AoDevId);
     MI_AO_CHECK_CHNID(1605, AoDevId, AoChn);
 
-    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
-    CamOsRwsemDownRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    _MI_AIO_ReadLock(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    _MI_AIO_ReadLock(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
 
     if (TRUE != _gastAoDevInfoUsr[AoDevId].bDevEnable)
     {
@@ -1252,8 +1253,8 @@ MI_S32 MI_AO_ClearChnBuf(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn)
     }
 
 UNLOCK_AND_RETURN:
-    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
-    CamOsRwsemUpRead(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
+    _MI_AIO_ReadUnlock(&_gastAoDevInfoUsr[AoDevId].astChanInfo[AoChn].stChnBaseRwSem);
+    _MI_AIO_ReadUnlock(&_gastAoDevInfoUsr[AoDevId].stDevRwSem);
 
     return s32Ret;
 }

@@ -11,6 +11,7 @@
 static inline void __layoutcheck(void) {
 CHECK_SIZE(CamOsRwsem_t, 36);
 CHECK_OFF(CamOsRwsem_t, nPriv, 0);
+CHECK_SIZE(CamOsMutex_t, 32);
 CHECK_SIZE(CamOsTimespec_t, 8);
 CHECK_OFF(CamOsTimespec_t, nSec, 0);
 CHECK_OFF(CamOsTimespec_t, nNanoSec, 4);

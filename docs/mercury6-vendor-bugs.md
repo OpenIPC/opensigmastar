@@ -10,7 +10,7 @@ paths, debug output, cosmetic, dead code) are listed and still open. Status:
 - deferred: real, but the fix needs a design decision (reason given)
 - open: not fixed (severity 4-6)
 
-Totals, all tables: deferred 8, fixed 427, open 390, skipped 31, not a bug 2
+Totals, all tables: deferred 8, fixed 429, open 390, skipped 31, not a bug 2
 
 Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common/`).
 
@@ -950,6 +950,7 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 5 | open | `userspace/mercury6/libmi_ai/ai_api.c` | `MI_AI_GetFrame` echo dump: in mono mode each echo channel writes `u32MiChnCopySize` bytes instead of `u32CopySize`, and `_gastEchoData[..][..][u32ChnIndex]` (lines 730, 769) is indexed up to `u32SrcChnCnt` with only 2 slots | wrong data | debug proc only |
 | 5 | open | `userspace/mercury6/libmi_ai/ai_api.c` | `MI_AI_ReleaseFrame` ignores the result of `MI_SYS_ChnOutputPortPutBuf` and returns success | wrong data | error path |
 | 6 | open | `userspace/mercury6/libmi_ai/ai_api.c` | Log messages in ai_api.c say "paramter" (lines 594, 871, 895) | cosmetic | error path |
+| 2 | fixed | `userspace/mercury6/libmi_ai/ai_api.c` | `MI_AI_GetFrame` keeps the read locks while it waits for data, and new readers pass a writer that waits: with two reading threads, or one that waits without a limit, `MI_AI_Disable`, `DisableChn` and `SetPubAttr` never get in | hang | stopping while threads read |
 
 ## libmi_ao
 
@@ -963,6 +964,7 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 4 | open | `userspace/mercury6/libmi_ao/ao_api.c` | `MI_AO_DisableChn` frees the queue and buffers and marks the channel disabled when the DISABLE_CHN ioctl failed (the condition ORs in buffer existence), so user state diverges from the kernel | wrong data | error path |
 | 5 | open | `userspace/mercury6/libmi_ao/ao_api.c` | `MI_AO_Enable` allocates `pu8DevOutputBuff` and leaks it when the ENABLE ioctl fails (line 669); the next Enable allocates again | leak | error path |
 | 6 | open | `userspace/mercury6/libmi_ao/ao_api.c` | ao_api.c log messages say "valume" (lines 1293, 1314) and the dump-path error names "MI_AI_DUMP_PATH" in the AO library (line 314) | cosmetic | error path |
+| 2 | fixed | `userspace/mercury6/libmi_ao/ao_api.c` | new readers pass a writer that waits: two threads in `MI_AO_SendFrame` keep `MI_AO_DisableChn`, `Disable` and `SetPubAttr` out for ever | hang | stopping while threads send |
 
 ## libmi_common
 
