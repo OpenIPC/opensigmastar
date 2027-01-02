@@ -865,8 +865,7 @@ static mi_sys_TaskStatus_e _MI_AI_IMPL_EnqueueAsyncOutputTaskCb(struct MHAL_CMDQ
     if (pDevImplStatus->eDevStatus != E_MI_AI_STATUS_STARTED)
     {
         DBG_INFO(1306, "MI AI device %d has not start dma.\n", u16DevId);
-        eStatus = E_MI_SYS_TASK_DROP;
-        goto exit;
+        return E_MI_SYS_TASK_DROP;
     }
     CamOsMutexLock(&pDevImplStatus->stResourceLock);
     if (pDevImplStatus->ps16TmpBufAddr == NULL)
@@ -927,8 +926,7 @@ static MI_S32 _MI_AI_IMPL_OnPollingAsyncOutputTaskConfigCb(MHAL_CMDQ_CmdqInterfa
     if (pDevImplStatus->eDevStatus != E_MI_AI_STATUS_STARTED)
     {
         DBG_INFO(1402, "MI AI device %d has not enable dma.\n", u16DevId);
-        s32Ret = E_MI_ERR_NOT_ENABLE;
-        goto exit;
+        return E_MI_ERR_NOT_ENABLE;
     }
     u32Bytes = _MI_AI_IMPL_FormatToBytes(pDevImplStatus->stDevAttr.enFormat);
     CamOsMutexLock(&pDevImplStatus->stResourceLock);
