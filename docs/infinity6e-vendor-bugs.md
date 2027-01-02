@@ -13,7 +13,7 @@ ran over the kernel stack (`MI_SYS_LOG_IMPL_ProcWrite`). The severity scale is t
   leaks on error paths (1: reproduced)
 - 4-6: rare error paths, debug output, cosmetic, dead code
 
-Totals: severity 1: 8, severity 2: 91, severity 3: 73, severity 4: 48, severity 5: 29, severity 6: 10. Fixed: 75, open: 184.
+Totals: severity 1: 8, severity 2: 92, severity 3: 74, severity 4: 48, severity 5: 29, severity 6: 10. Fixed: 79, open: 182.
 
 ## mi_common
 
@@ -43,7 +43,7 @@ Totals: severity 1: 8, severity 2: 91, severity 3: 73, severity 4: 48, severity 
 | 4 | open | `mi_sys/linux.c` | `_MI_SYS_IMPL_CommonInfo_WriteProc` does not end the copied text with a zero; effect: the parser reads on behind it | wrong data | debug proc only |
 | 3 | fixed | `mi_sys/mi_sys_mma_heap_impl.c` | an allocation with several planes that fails halfway leaves the MMU entries of the earlier planes, and in one of the two branches also their memory; effect: less memory until the next start | leak | allocation failure |
 | 3 | fixed | `mi_sys/mi_sys_ringbuf_heap_impl.c` | the ring heap allocation ignores the result of `mi_sys_PrivateDevChnHeapAlloc` and looks for an address nobody wrote; effect: the wrong allocation can be found | wrong data | allocation failure |
-| 1 | open | `mi_sys/sys_ioctl.c`, `mi_sys/mi_sys_impl.c` | Loading takes a reference with `MI_SYS_IMPL_Init` that unloading never drops, so `MI_SYS_IMPL_Exit` does not run; effect: after `rmmod mi_sys` the log thread goes on and the kernel crashes in freed code (seen with SigmaStar's module) | crash | normal use |
+| 1 | fixed | `mi_sys/sys_ioctl.c`, `mi_sys/mi_sys_impl.c` | Loading takes a reference with `MI_SYS_IMPL_Init` that unloading never drops, so `MI_SYS_IMPL_Exit` does not run; effect: after `rmmod mi_sys` the log thread goes on and the kernel crashes in freed code (seen with SigmaStar's module) | crash | normal use |
 | 2 | fixed | `mi_sys/sys_ioctl.c` | `MI_SYS_IOCTL_MmaAlloc` and `MI_SYS_IOCTL_PrivateDevChnHeapAlloc` add the user's name offset to the buffer address without a limit; effect: the kernel reads a string at an arbitrary address | crash | bad input or bad configuration |
 | 2 | fixed | `mi_sys/sys_ioctl.c` | Module ids of 32 and above from user space are not checked before they index the module tables; effect: out-of-bounds read, then a wild pointer | crash | bad input or bad configuration |
 | 2 | open | `mi_sys/mi_sys_mma_miu_protect_impl.c` | `cpu_bus_addr_to_MiuOffset` returns MIU 0xff for an address below MIU 0, and its callers index the range table with it; effect: out-of-bounds access | crash | error path |
@@ -72,7 +72,7 @@ Totals: severity 1: 8, severity 2: 91, severity 3: 73, severity 4: 48, severity 
 | 4 | open | `mi_sys/mi_sys_impl.c` | Reading `/proc/mi_modules/common/config_info` oopses (seen with the vendor's module too) | crash | debug proc only |
 | 4 | open | `mi_sys/mi_sys_mma_miu_protect_impl.c` | `miu_protect_write` never terminates its buffer and passes a NULL token to `strcmp`; the mask path copies into 50 bytes on the stack; effect: overflow or NULL dereference | crash | debug proc only |
 | 4 | open | `mi_sys/mi_sys_impl.c` | `_MI_SYS_IMPL_FreeMmaHeap_write` copies the user's whole size into a 256-byte buffer and writes at index -1 for size 0; effect: overflow | crash | debug proc only |
-| 2 | open | `mi_sys/linux.c` | `MI_COMMON_UnloadDebugFile` releases `s_commonraw_proc_mutex_lock` instead of the lock it took when the name is not found; effect: the next debug file call hangs | hang | error path |
+| 2 | fixed | `mi_sys/linux.c` | `MI_COMMON_UnloadDebugFile` releases `s_commonraw_proc_mutex_lock` instead of the lock it took when the name is not found; effect: the next debug file call hangs | hang | error path |
 | 4 | open | `mi_sys/mi_sys_frc_impl.c` | The `RcAcceptBuf*` functions and firmware's `IsInputPortEnabled` read through the pointer before their NULL check; effect: NULL dereference if a caller ever passes NULL | crash | error path |
 | 4 | open | `mi_sys/mi_sys_mma_heap_impl.c` | `mma_allocator_create` calls strlen on the name before its NULL check; effect: NULL dereference; no caller passes NULL | crash | error path |
 | 4 | open | `mi_sys/drv_proc_ext.c` | `_MI_SYS_IMPL_Proc_AddDev` hits BUG when a name other than mi_fb is added without a directory; effect: kernel BUG; no module does it | crash | error path |
@@ -89,6 +89,7 @@ Totals: severity 1: 8, severity 2: 91, severity 3: 73, severity 4: 48, severity 
 | 2 | open | `mi_sys/mi_sys_impl.c` | `MemcpyPa`, `MemsetPa`, `BufBlitPa` and `BufFillPa` take any physical address from the program; effect: a caller with access to the device can have the DMA read and write all of the memory | crash | bad input or bad configuration |
 | 2 | fixed | `mi_sys/mi_sys_impl.c` | `MI_SYS_IMPL_Munmap` uses the result of `find_vma` without a NULL check; effect: NULL dereference for an address behind the last mapping | crash | bad input or bad configuration |
 | 3 | fixed | `mi_sys/poll.c` | Unloading never calls `MI_COMMON_DestoryPollDev`, and the file operations of `mi_poll` name no owner; effect: after `rmmod mi_sys` the device still points into freed module memory | crash | normal use |
+| 3 | fixed | `mi_sys/mi_sys_sysmem_heap_impl.c` | The shrinker of the system memory heap is never unregistered; effect: when memory is short after `rmmod mi_sys`, the kernel calls freed module memory | crash | error path |
 | 3 | fixed | `mi_sys/mi_sys_impl.c`, `mi_sys/mi_sys_mma_heap_impl.c` | The MMU fault callback given to `mhal.ko` is never taken back; effect: an MMU fault after `rmmod mi_sys` calls freed module memory | crash | error path |
 | 1 | fixed | `mi_sys/mi_sys_impl.c` | `MI_SYS_IMPL_ChnOutputPortGetBuf` of a port that does not exist, `MI_SYS_IMPL_GetBindbyDest` of a port that is not bound and some memory calls with address, length or stride 0 hit BUG with the ioctl mutex held; effect: every later MI call hangs (seen in QEMU) | crash | bad input or bad configuration |
 | 2 | fixed | `mi_sys/sys_ioctl.c` | The wait for a free input buffer holds the mutex of all mi_sys ioctls; effect: the program that could give one back is blocked | hang | normal use |
@@ -160,6 +161,7 @@ Totals: severity 1: 8, severity 2: 91, severity 3: 73, severity 4: 48, severity 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
 | 2 | fixed | `mi_divp/mi_divp_impl.c` | A task that has not ended when its channel is destroyed stays in the count of working tasks; effect: no channel gets a picture any more | hang | error path |
+| 2 | fixed | `mi_divp/mi_divp_impl.c` | Reading the files of mi_divp in /proc while a channel is destroyed uses the memory of the channel after it was freed | crash | normal use |
 | 2 | open | `mi_divp/mi_divp_impl.c` | `u32ChnId` is read through the pointer before its NULL check; effect: NULL dereference | crash | bad input or bad configuration |
 | 2 | open | `mi_divp/mi_divp_impl.c` | `StretchBuf` writes through a NULL result; effect: NULL dereference | crash | bad input or bad configuration |
 | 3 | open | `mi_divp/mi_divp_impl.c` | An error code is returned as a task status; effect: mi_sys treats a failed task as a valid state | wrong data | normal use |

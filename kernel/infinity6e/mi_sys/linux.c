@@ -283,13 +283,13 @@ MI_S32 MI_COMMON_UnloadDebugFile(const char *name)
     }
     if (i == MI_COMMON_PROC_ITEM_MAX)
     {
-        up(&s_commonraw_proc_mutex_lock);
+        up(&s_commoninfo_proc_mutex_lock);
         DBG_INFO(289, "ERROR: remove proc entry %s over LIMIT:%#x\n", name, MI_COMMON_PROC_ITEM_MAX);
         return MI_ERR_SYS_FAILED;
     }
 
     remove_proc_entry(name, g_pCOMMON_proc);
-    memset(&s_commoninfo_proc_items[i], 0, sizeof(COMMONRAW_PROC_ITEM_S));
+    memset(&s_commoninfo_proc_items[i], 0, sizeof(s_commoninfo_proc_items[i]));
     up(&s_commoninfo_proc_mutex_lock);
     return MI_SUCCESS;
 }
