@@ -64,7 +64,13 @@ On a recorder (SSR621Q, HDMI monitor, seven cameras) an earlier state of the
 modules, before the newer code was taken, ran for 8.7 hours with OpenIPC's
 recorder program: live view, changes of the layout, playback of four cameras,
 snapshots and sound, with the frame rates and the load of SigmaStar's modules
-and no kernel fault. The present state has run in QEMU only.
+and no kernel fault.
+
+The present state, modules and libraries built for musl, ran on the same
+recorder for a first hour: seven cameras live, recording to the disk and
+snapshots, no kernel fault and no restart. HDMI reported 720p60; the picture
+and the sound on the monitor were not looked at in that run. Unloading the
+modules was tried in QEMU only, DSI and TTL panels on no hardware.
 
 A few small functions of SigmaStar's `mhal.ko` have no counterpart by name.
 `Drv{Disp,Pnl}Module*`, `rgn_init` and `rgn_exit` belong to start-up code a

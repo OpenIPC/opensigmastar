@@ -98,7 +98,9 @@ as SigmaStar's. No real Wi-Fi was used.
 
 **Not run:** `libmi_ipu` (the SSR621Q has no usable IPU) and `libmi_sed` (needs the detection
 library `mi_vdf`): their machine code was compared, and the fixes below were tried with stand-ins. H.264 and H.265 encoding is refused by the
-chip's module. The musl build was compiled, not run. Nothing was tried on a real recorder.
+chip's module. The musl build runs the
+same tests in the emulated machine with the same results; the libraries that the recorder program uses (`libmi_common`, `sys`,
+`ao`, `gfx`, `divp`, `vdec`, `ai`, `disp`, `panel`, `venc`) also run on a real recorder. The others were not tried there.
 
 **The fixes.** The fixed bugs were shown with SigmaStar's libraries and were gone with these, in the emulated
 machine. The Wi-Fi library ran with stand-ins for the Wi-Fi programs. The stream mode of the decoder and the light of the

@@ -237,8 +237,8 @@ infinity2m: all 13 media modules and 24 libraries build from source, against
 OpenIPC/linux `sigmastar-infinity2m`, with the exports and parameters of
 SigmaStar's. In qemu-bench's `ssr621q` machine they decode and show up to 16
 cameras (H.264 and H.265) as SigmaStar's set does. The machine does not model
-the HDMI transmitter's signal. An earlier state of the modules ran on an
-SSR621Q recorder for 8.7 hours; the present one has not run on hardware
+the HDMI transmitter's signal. The modules and the
+libraries, built for musl, run on an SSR621Q recorder with seven cameras
 ([docs/infinity2m.md](docs/infinity2m.md)).
 
 iford: all 20 modules and 71 libraries build from source. In qemu-bench's `ssc029` the
