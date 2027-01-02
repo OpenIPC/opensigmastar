@@ -92,7 +92,7 @@ static ssize_t sensorif_fread(struct file *fp, char *buf, size_t size, loff_t *p
 
 static ssize_t sensorif_fwrite(struct file *fp, const char *buf, size_t size, loff_t *ppos)
 {
-    char cmd[32];
+    char cmd[32] = "";
     char *k_buf;
 
     k_buf = vzalloc(size + 1);

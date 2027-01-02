@@ -16,7 +16,7 @@ Severity:
   leaks on error paths (1: seen when SigmaStar's code ran)
 - 4-6: rare settings and error paths, messages, limits, dead code
 
-Fixed: 102 (severity 1: 12, severity 2: 40, severity 3: 32, severity 4: 17, severity 6: 1). Kept: 73 (severity 2: 7, severity 3: 11, severity 4: 36, severity 5: 16, severity 6: 3).
+Fixed: 105 (severity 1: 12, severity 2: 40, severity 3: 34, severity 4: 18, severity 6: 1). Kept: 73 (severity 2: 7, severity 3: 11, severity 4: 36, severity 5: 16, severity 6: 3).
 
 ## Fixed
 
@@ -95,6 +95,9 @@ Fixed: 102 (severity 1: 12, severity 2: 40, severity 3: 32, severity 4: 17, seve
 | 2 | iqserver | `isp_api.xml` | an empty or unreadable file crashed the program |
 | 3 | iqserver | a compressed raw picture without `libfbc_decode` | jumped to address 0; an error now |
 | 3 | iqserver | `MI_IQSERVER_Open` soon after `MI_IQSERVER_Close` | the old threads still used the buffers and the port; it waits for them, at most 5 seconds |
+| 3 | iqserver | raw pictures from a sensor pad without a sensor | the size of the picture was never set, and memory for any size was asked for; an error now |
+| 3 | ai | `MI_AI_GetFrame` | kept its locks while it waited for a frame: the channel could not be stopped until one came |
+| 4 | ai, ao | first call from two threads at once | both set up the locks, one of them while the other already used them |
 | 4 | iqserver | a client that vanished | was noticed after two hours, now after 90 seconds |
 | 2 | venc | `MI_VENC_ReleaseStream` | released as many packs as the table of the caller has entries, not as many as were read, so the next frame was lost |
 | 3 | venc | `MI_VENC_GetStream` | when the rest of a frame did not come, the parts already taken were never given back |

@@ -247,13 +247,13 @@ static ssize_t vif_fread(struct file *fp, char *buf, size_t size, loff_t *ppos)
 
 static ssize_t vif_fwrite(struct file *fp, const char *buf, size_t size, loff_t *ppos)
 {
-    char cmd[32];
+    char cmd[32] = "";
     char *k_buf;
-    u32 nVifChn;
+    u32 nVifChn = 0;
     u32 nPhyChn;
-    u32 nEn;
-    u32 nWidth;
-    u32 nHeight;
+    u32 nEn = 0;
+    u32 nWidth = 0;
+    u32 nHeight = 0;
 
     k_buf = vzalloc(size + 1);
     if (!k_buf)

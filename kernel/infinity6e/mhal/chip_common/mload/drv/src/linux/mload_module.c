@@ -197,7 +197,7 @@ static ssize_t mload_fread(struct file *fp, char *buf, size_t size, loff_t *ppos
 
 static ssize_t mload_fwrite(struct file *fp, const char *buf, size_t size, loff_t *ppos)
 {
-    char cmd[64];
+    char cmd[64] = "";
     int param[4] = {0};
     char *k_buf;
 

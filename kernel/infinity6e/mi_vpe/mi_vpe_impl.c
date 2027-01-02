@@ -9058,7 +9058,8 @@ MI_S32 MI_VPE_IMPL_GetIspApiData(MI_VPE_IspApiHeader_t *pstIspDataHeader, void *
                         return MI_ERR_VPE_NOMEM;
                     }
                 }
-                *(MI_U32 *)pstChnRes->pvirGetIspData = 0;
+                /* the answer to an earlier request may be another program's */
+                memset(pstChnRes->pvirGetIspData, 0, max_t(MI_U32, pstIspDataHeader->u32DataLen, sizeof(MI_U32)));
                 if (pstIspDataHeader->u32CtrlID == 0x2803 || pstIspDataHeader->u32CtrlID == 0x2e0e || pstIspDataHeader->u32CtrlID == 0x2e13 ||
                     pstIspDataHeader->u32CtrlID == 0x2e14 || pstIspDataHeader->u32CtrlID == 0x2e18)
                 {
