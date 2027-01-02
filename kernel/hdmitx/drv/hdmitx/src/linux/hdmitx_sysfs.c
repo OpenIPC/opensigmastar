@@ -36,11 +36,16 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
 #include "mhal_hdmitx_datatype.h"
 #include "mhal_hdmitx.h"
 #include "drv_hdmitx_if.h"
+#include "hal_hdmitx_st.h"
+#include "drv_hdmitx_ctx.h"
+#include "hal_hdmitx_if.h"
 
 
 //-------------------------------------------------------------------------------------------------
 //  Defines & Macro
 //-------------------------------------------------------------------------------------------------
+#define HDMITXSYSFS_STRING_MAX  100
+
 #define HDMITXSYSFS_SPRINTF_STRCAT(str, _fmt, _args...) \
     do {                                   \
         char tmpstr[1024];                 \
@@ -62,7 +67,7 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
 typedef struct
 {
     int argc;
-    char *argv[100];
+    char *argv[HDMITXSYSFS_STRING_MAX];
 }HdmitxSysFsStrConfig_t;
 
 
@@ -86,6 +91,11 @@ int _HdmitxSysFsSplit(char **arr, char *str,  char* del)
     token = strsep(&cur, del);
     while (token)
     {
+        if (cnt >= HDMITXSYSFS_STRING_MAX)
+        {
+            HDMITX_ERR("%s %d, Out of Size\n", __FUNCTION__, __LINE__);
+            break;
+        }
         arr[cnt] = token;
         token = strsep(&cur, del);
         cnt++;
@@ -146,11 +156,15 @@ void _HdmitxPtGenStore(HdmitxSysFsStrConfig_t *pstStringCfg)
 
     int ret;
     u16 u16Val;
+    long lEn = bPtGenEn;
+    long lWidth = u8PtGenWidth;
 
     if(pstStringCfg->argc == 2)
     {
-        ret = kstrtol(pstStringCfg->argv[0], 10, (long *)&bPtGenEn);
-        ret = kstrtol(pstStringCfg->argv[1], 10, (long *)&u8PtGenWidth);
+        ret = kstrtol(pstStringCfg->argv[0], 10, &lEn);
+        ret = kstrtol(pstStringCfg->argv[1], 10, &lWidth);
+        bPtGenEn = lEn ? 1 : 0;
+        u8PtGenWidth = lWidth;
 
         u16Val = (bPtGenEn) ? (u8PtGenWidth << 8 | 0x03) : 0x0000;
         HDMITXREG(0x112500, 0x05) = u16Val;
@@ -177,11 +191,11 @@ int _HdmitxPtGenShow(char *DstBuf)
     return RetSprintf;
 }
 
-void _HdmitxClkStore(HdmitxSysFsStrConfig_t *pstStringCfg)
+int _HdmitxClkStore(HdmitxSysFsStrConfig_t *pstStringCfg)
 {
     int ret, idx;
-    bool Enable = 0;
-    u32 ClkRate = 0;
+    long Enable = 0;
+    long ClkRate = 0;
     char *ClkName = NULL;
     bool abClkEn[HAL_HDMITX_CLK_NUM] = HAL_HDMITX_CLK_ON_SETTING;
     u32  au32ClkRate[HAL_HDMITX_CLK_NUM] = HAL_HDMITX_CLK_RATE_SETTING;
@@ -191,7 +205,7 @@ void _HdmitxClkStore(HdmitxSysFsStrConfig_t *pstStringCfg)
     if(pstStringCfg->argc == HAL_HDMITX_CLK_NUM + 2)
     {
         ClkName = pstStringCfg->argv[0];
-        ret = kstrtol(pstStringCfg->argv[1], 10, (long *)&Enable);
+        ret = kstrtol(pstStringCfg->argv[1], 10, &Enable);
         for(i=0; i<HAL_HDMITX_CLK_NUM; i++)
         {
             ret = kstrtol(pstStringCfg->argv[i+2], 10, (long *)&au32ClkRate[i]);
@@ -200,8 +214,8 @@ void _HdmitxClkStore(HdmitxSysFsStrConfig_t *pstStringCfg)
     else if(pstStringCfg->argc == 3)
     {
         ClkName = pstStringCfg->argv[0];
-        ret = kstrtol(pstStringCfg->argv[1], 10, (long *)&Enable);
-        ret = kstrtol(pstStringCfg->argv[2], 10, (long *)&ClkRate);
+        ret = kstrtol(pstStringCfg->argv[1], 10, &Enable);
+        ret = kstrtol(pstStringCfg->argv[2], 10, &ClkRate);
     }
     else
     {
@@ -210,7 +224,7 @@ void _HdmitxClkStore(HdmitxSysFsStrConfig_t *pstStringCfg)
         HDMITXSYSFS_PRINTF("----------------- DRV Update -----------------\n");
         HDMITXSYSFS_PRINTF("[clk type] [en] [clk rate] \n");
         HDMITXSYSFS_PRINTF("clk type: hdmi, disp432, disp216\n" );
-        return;
+        return 0;
     }
 
     if(strcmp(ClkName, "clktree") == 0)
@@ -241,7 +255,7 @@ void _HdmitxClkStore(HdmitxSysFsStrConfig_t *pstStringCfg)
                 if(pHdmitxCtx == NULL)
                 {
                     HDMITX_ERR("%s %d, No Instance Create\n", __FUNCTION__, __LINE__);
-                    return;
+                    return 0;
                 }
             }
         }
@@ -249,16 +263,16 @@ void _HdmitxClkStore(HdmitxSysFsStrConfig_t *pstStringCfg)
         if(DrvHdmitxIfGetClk(pHdmitxCtx, abClkEn, au32ClkRate, HAL_HDMITX_CLK_NUM) != E_MHAL_HDMITX_RET_SUCCESS)
         {
             HDMITX_ERR("%s %d, Get Clk Fail\n", __FUNCTION__, __LINE__);
-            return;
+            return 0;
         }
 
         idx = (strcmp(ClkName, "hdmi")    == 0) ? 0 :
               (strcmp(ClkName, "disp432") == 0) ? 1 :
               (strcmp(ClkName, "disp216") == 0) ? 2 :
-                                                  0;
+                                                  HAL_HDMITX_CLK_NUM;
         if(idx < HAL_HDMITX_CLK_NUM)
         {
-            abClkEn[idx] = Enable,
+            abClkEn[idx] = Enable ? 1 : 0;
             au32ClkRate[idx] = ClkRate;
             if(DrvHdmitxIfSetClk(pHdmitxCtx, abClkEn, au32ClkRate, HAL_HDMITX_CLK_NUM) != E_MHAL_HDMITX_RET_SUCCESS)
             {
@@ -268,8 +282,10 @@ void _HdmitxClkStore(HdmitxSysFsStrConfig_t *pstStringCfg)
         else
         {
             HDMITX_ERR("%s %d, Unknown clk type: %s\n", __FUNCTION__, __LINE__, ClkName);
+            return -EINVAL;
         }
     }
+    return 0;
 }
 
 int _HdmitxClkShow(char *DstBuf)
@@ -319,6 +335,66 @@ int _HdmitxClkShow(char *DstBuf)
 
 
 
+int _HdmitxForceCfgStore(HdmitxSysFsStrConfig_t *pstStringCfg)
+{
+    long OutputModeEn;
+    HalHdmitxQueryConfig_t stQueryCfg;
+    HalHdmitxForceAttrConfig_t stForceAttrCfg;
+    DrvHdmitxCtxConfig_t stHdmitxCtxCfg;
+
+    if(pstStringCfg->argc != 2 || kstrtol(pstStringCfg->argv[0], 10, &OutputModeEn))
+    {
+        HDMITXSYSFS_PRINTF("[OutputModeEn] [hdmi|dvi]\n");
+        return -EINVAL;
+    }
+
+    stForceAttrCfg.bOutputMode = OutputModeEn ? 1 : 0;
+    if(strcmp(pstStringCfg->argv[1], "hdmi") == 0)
+    {
+        stForceAttrCfg.enOutputMode = E_HAL_HDMITX_OUTPUT_MODE_HDMI;
+    }
+    else if(strcmp(pstStringCfg->argv[1], "dvi") == 0)
+    {
+        stForceAttrCfg.enOutputMode = E_HAL_HDMITX_OUTPUT_MODE_DVI;
+    }
+    else
+    {
+        HDMITX_ERR("%s %d, Unknown output mode: %s\n", __FUNCTION__, __LINE__, pstStringCfg->argv[1]);
+        return -EINVAL;
+    }
+
+    memset(&stHdmitxCtxCfg, 0, sizeof(DrvHdmitxCtxConfig_t));
+    stQueryCfg.stInCfg.enQueryType = E_HAL_HDMITX_QUERY_FORCE_CFG_SET;
+    stQueryCfg.stInCfg.u32CfgSize = sizeof(HalHdmitxForceAttrConfig_t);
+    stQueryCfg.stInCfg.pInCfg = &stForceAttrCfg;
+
+    HalHdmitxIfInit();
+    if(HalHdmitxIfQuery(&stHdmitxCtxCfg, &stQueryCfg) && stQueryCfg.stOutCfg.pSetFunc)
+    {
+        stQueryCfg.stOutCfg.pSetFunc(&stHdmitxCtxCfg, stQueryCfg.stInCfg.pInCfg);
+    }
+    return 0;
+}
+
+int _HdmitxForceCfgShow(char *DstBuf)
+{
+    HalHdmitxQueryConfig_t stQueryCfg;
+    HalHdmitxForceAttrConfig_t stForceAttrCfg;
+    DrvHdmitxCtxConfig_t stHdmitxCtxCfg;
+
+    memset(&stHdmitxCtxCfg, 0, sizeof(DrvHdmitxCtxConfig_t));
+    memset(&stForceAttrCfg, 0, sizeof(HalHdmitxForceAttrConfig_t));
+    stQueryCfg.stInCfg.enQueryType = E_HAL_HDMITX_QUERY_FORCE_CFG_GET;
+    stQueryCfg.stInCfg.u32CfgSize = sizeof(HalHdmitxForceAttrConfig_t);
+    stQueryCfg.stInCfg.pInCfg = &stForceAttrCfg;
+
+    HalHdmitxIfInit();
+    HalHdmitxIfQuery(&stHdmitxCtxCfg, &stQueryCfg);
+
+    return HDMITXSYSFS_SPRINTF(DstBuf, "ForceOutputMode(%d, %s) \n",
+        stForceAttrCfg.bOutputMode, PARSING_HAL_OUTPUT_MODE(stForceAttrCfg.enOutputMode));
+}
+
 void _HdmitxSysFsParsingCommand(char *str, HdmitxSysFsStrConfig_t *pstStrCfg)
 {
     char del[] = " ";
@@ -326,7 +402,10 @@ void _HdmitxSysFsParsingCommand(char *str, HdmitxSysFsStrConfig_t *pstStrCfg)
 
     pstStrCfg->argc = _HdmitxSysFsSplit(pstStrCfg->argv, (char *)str, del);
     len = strlen(pstStrCfg->argv[pstStrCfg->argc-1]);
-    pstStrCfg->argv[pstStrCfg->argc-1][len-1] = '\0';
+    if(len > 0 && pstStrCfg->argv[pstStrCfg->argc-1][len-1] == '\n')
+    {
+        pstStrCfg->argv[pstStrCfg->argc-1][len-1] = '\0';
+    }
 }
 
 
@@ -379,10 +458,11 @@ ssize_t check_hdmitxclk_store(struct device *dev, struct device_attribute *attr,
     if(NULL!=buf)
     {
         HdmitxSysFsStrConfig_t stStringCfg;
+        int ret;
 
         _HdmitxSysFsParsingCommand((char *)buf, &stStringCfg);
-        _HdmitxClkStore(&stStringCfg);
-        return n;
+        ret = _HdmitxClkStore(&stStringCfg);
+        return ret ? ret : n;
     }
     return 0;
 }
@@ -395,6 +475,24 @@ ssize_t check_hdmitxclk_show(struct device *dev, struct device_attribute *attr, 
 static DEVICE_ATTR(clk, 0644, check_hdmitxclk_show, check_hdmitxclk_store);
 
 
+ssize_t check_hdmitxforcecfg_store(struct device *dev, struct device_attribute *attr, const char *buf, size_t n)
+{
+    HdmitxSysFsStrConfig_t stStringCfg;
+    int ret;
+
+    _HdmitxSysFsParsingCommand((char *)buf, &stStringCfg);
+    ret = _HdmitxForceCfgStore(&stStringCfg);
+    return ret ? ret : n;
+}
+
+ssize_t check_hdmitxforcecfg_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+    return _HdmitxForceCfgShow(buf);
+}
+
+static DEVICE_ATTR(forcecfg, 0644, check_hdmitxforcecfg_show, check_hdmitxforcecfg_store);
+
+
 
 void DrvHdmitxSysfsInit(struct device *device)
 {
@@ -403,4 +501,5 @@ void DrvHdmitxSysfsInit(struct device *device)
     ret = CamDeviceCreateFile(device, &dev_attr_dbgmg);
     ret = CamDeviceCreateFile(device, &dev_attr_ptgen);
     ret = CamDeviceCreateFile(device, &dev_attr_clk);
+    ret = CamDeviceCreateFile(device, &dev_attr_forcecfg);
 }

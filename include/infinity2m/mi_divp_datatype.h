@@ -17,7 +17,7 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
 #pragma pack(push)
 #pragma pack(4)
 
-#define MI_DIVP_CHN_MAX_NUM (6)
+#define MI_DIVP_CHN_MAX_NUM (17)
 #define MI_DIVP_ERR_INVALID_DEVID (MI_DEF_ERR( E_MI_MODULE_ID_DIVP, E_MI_ERR_LEVEL_ERROR, E_MI_ERR_INVALID_DEVID))
 #define MI_DIVP_ERR_INVALID_CHNID (MI_DEF_ERR( E_MI_MODULE_ID_DIVP, E_MI_ERR_LEVEL_ERROR, E_MI_ERR_INVALID_CHNID))
 #define MI_DIVP_ERR_INVALID_PARAM (MI_DEF_ERR( E_MI_MODULE_ID_DIVP, E_MI_ERR_LEVEL_ERROR, E_MI_ERR_ILLEGAL_PARAM))

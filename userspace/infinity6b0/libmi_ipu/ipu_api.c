@@ -507,7 +507,11 @@ static MI_S32 MI_IPU_CreateDeviceWrap(MI_IPU_DevAttr_t *pstDevAttr, SerializedRe
     if (FWSize > 0x600000)
     {
         CamOsPrintf("firmware is too big: %u\n", FWSize);
+#ifdef IPU_API_2019
+        return 9;
+#else
         return 8;
+#endif
     }
     pstDev->stFW.u32FWSize = 0x600000;
     snprintf(pstDev->stFW.charURL, 128, "%s", pReadCtx);

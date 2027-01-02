@@ -37,8 +37,14 @@ INTERFACE bool DrvDispIfDeviceSetLcdParam(void *pDevCtx, MHAL_DISP_LcdParam_t *p
 INTERFACE bool DrvDispIfDeviceAttach(void *pSrcDevCtx, void *pDstDevCtx);
 INTERFACE bool DrvDispIfDeviceDetach(void *pSrcDevCtx, void *pDstDevCtx);
 INTERFACE bool DrvDispIfDeviceGetTimeZone(void *pDevCtx, MHAL_DISP_TimeZone_t *pstTimeZone);
+INTERFACE bool DrvDispIfDeviceSetTimeZoneConfig(void *pDevCtx, MHAL_DISP_TimeZoneConfig_t *pstTimeZoneCfg);
 INTERFACE bool DrvDispIfDeviceGetInstance(u32 u32DeviceId, void **pDevCtx);
 INTERFACE bool DrvDispIfDeviceGetDisplayInfo(void *pDevCtx, MHAL_DISP_DisplayInfo_t *pstDisplayInfo);
+INTERFACE bool DrvDispIfDeviceSetPqConfig(void *pDevCtx, MHAL_DISP_PqConfig_t *pstPqCfg);
+INTERFACE bool DrvDispIfDeviceSetConfig(u32 u32DevId, MHAL_DISP_DeviceConfig_t *pstDevCfg);
+INTERFACE bool DrvDispIfDeviceGetHwCount(u32 *pu32Count);
+INTERFACE bool DrvDispIfVideoLayerGetHwCount(u32 *pu32Count);
+INTERFACE bool DrvDispIfInputPortGetHwCount(u32 u32VidLayerId, u32 *pu32Count);
 INTERFACE bool DrvDispIfGetClk(void *pDevCtx, bool *pbEn, u32 *pu32ClkRate, u32 u32ClkNum);
 INTERFACE bool DrvDispIfSetClk(void *pDevCtx, bool *pbEn, u32 *pu32ClkRate, u32 u32ClkNum);
 INTERFACE bool DrvDispIfVideoLayerCreateInstance(MHAL_DISP_AllocPhyMem_t *pstAlloc, u32 u32LayerId, void **pVidLayerCtx);

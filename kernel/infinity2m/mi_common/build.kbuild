@@ -1,0 +1,6 @@
+# open_mi_common.ko
+obj-m += $(PREFIX)mi_common.o
+I2M_COMMON_OBJS := infinity2m/mi_common/device.o
+$(PREFIX)mi_common-y := $(I2M_COMMON_OBJS)
+$(call per-object-cflags,$(I2M_COMMON_OBJS),-I$(src)/infinity2m/mi_sys -I$(src)/../include/infinity2m \
+	-I$(SS)/include -I$(SS)/include/infinity2m -I$(SS)/cam_os_wrapper/pub)

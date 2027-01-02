@@ -46,6 +46,7 @@ typedef struct
 //-------------------------------------------------------------------------------------------------
 bool gbHalIfInit = 0;
 HalHdmitxQueryCallBackFunc_t gpHdmitxCbTbl[E_HAL_HDMITX_QUERY_MAX];
+static HalHdmitxForceAttrConfig_t gstForceAttrCfg;
 
 
 //-------------------------------------------------------------------------------------------------
@@ -121,6 +122,7 @@ HDMITX_VIDEO_TIMING __HalHdmitxIfTransTimingRes(HalHdmitxTimingResType_e enTimin
                     enTiming == E_HAL_HDMITX_RES_1280X1024P_60HZ ? HDMITX_RES_1280x1024p_60Hz :
                     enTiming == E_HAL_HDMITX_RES_1680X1050P_60HZ ? HDMITX_RES_1680x1050p_60Hz :
                     enTiming == E_HAL_HDMITX_RES_1600X1200P_60HZ ? HDMITX_RES_1600x1200p_60Hz :
+                    enTiming == E_HAL_HDMITX_RES_2560X1440P_30HZ ? HDMITX_RES_2560x1440p_30Hz :
                                                                    HDMITX_RES_MAX;
     return enVideoTiming;
 }
@@ -398,6 +400,11 @@ void _HalHdmitxIfSetAttrConfig(void *pCtx, void *pCfg)
         enColorDepth = __HalHdmitxIfTransColorDepth(pstAttrCfg->enColorDepth);
         enTiming     = __HalHdmitxIfTransTimingRes(pstAttrCfg->enTiming);
 
+        if(gstForceAttrCfg.bOutputMode)
+        {
+            enOutputMode = __HalHdmitxIfTransOutputMode(gstForceAttrCfg.enOutputMode);
+            MApi_HDMITx_ForceHDMIOutputMode(1, enOutputMode);
+        }
         MApi_HDMITx_SetHDMITxMode(enOutputMode);
         MApi_HDMITx_SetColorFormat(enInColor, enOutColor);
         MApi_HDMITx_ForceHDMIOutputColorFormat( (pstAttrCfg->enOutColor == E_HAL_HDMITX_COLOR_AUTO) ? 0 : 1, enOutColor);
@@ -591,7 +598,7 @@ HalHdmitxQueryRet_e _HalHdmitxIfGetInfoAnalogDrvCurConfig(void *pCtx, void *pCfg
 
 
     memcpy(&pstHdmitxCtxCfg->pstHalCtx->stAnalogDrvCurCfg, pstAnalgDrvCurCfg, sizeof(HalHdmitxAnaloDrvCurConfig_t));
-    HDMITX_MSG(HDMITX_DBG_LEVEL_HAL_IF, "%s %d, (%x %x %x %x), (%x %x %x %x)\n",
+    HDMITX_MSG(HDMITX_DBG_LEVEL_HAL_IF, "%s %d, (%x %x %x %x), (%x %x %x %x), (%x %x %x)\n",
         __FUNCTION__, __LINE__,
         pstHdmitxCtxCfg->pstHalCtx->stAnalogDrvCurCfg.u8DrvCurTap1Ch0,
         pstHdmitxCtxCfg->pstHalCtx->stAnalogDrvCurCfg.u8DrvCurTap1Ch1,
@@ -600,7 +607,10 @@ HalHdmitxQueryRet_e _HalHdmitxIfGetInfoAnalogDrvCurConfig(void *pCtx, void *pCfg
         pstHdmitxCtxCfg->pstHalCtx->stAnalogDrvCurCfg.u8DrvCurTap2Ch0,
         pstHdmitxCtxCfg->pstHalCtx->stAnalogDrvCurCfg.u8DrvCurTap2Ch1,
         pstHdmitxCtxCfg->pstHalCtx->stAnalogDrvCurCfg.u8DrvCurTap2Ch2,
-        pstHdmitxCtxCfg->pstHalCtx->stAnalogDrvCurCfg.u8DrvCurTap2Ch3);
+        pstHdmitxCtxCfg->pstHalCtx->stAnalogDrvCurCfg.u8DrvCurTap2Ch3,
+        pstHdmitxCtxCfg->pstHalCtx->stAnalogDrvCurCfg.u8DrvCurPdRtermCh,
+        pstHdmitxCtxCfg->pstHalCtx->stAnalogDrvCurCfg.u8DrvCurPdLdoPreDrvCh,
+        pstHdmitxCtxCfg->pstHalCtx->stAnalogDrvCurCfg.u8DrvCurPdLdoMuxCh);
 
     return enRet;
 }
@@ -620,6 +630,10 @@ void _HalHdmitxIfSetAnalogDrvCurConfig(void *pCtx, void *pCfg)
     stAnalogCfg.u8DrvCurTap2Ch1 = pstAnalgDrvCurCfg->u8DrvCurTap2Ch1;
     stAnalogCfg.u8DrvCurTap2Ch2 = pstAnalgDrvCurCfg->u8DrvCurTap2Ch2;
     stAnalogCfg.u8DrvCurTap2Ch3 = pstAnalgDrvCurCfg->u8DrvCurTap2Ch3;
+
+    stAnalogCfg.u8DrvCurPdRtermCh     = pstAnalgDrvCurCfg->u8DrvCurPdRtermCh;
+    stAnalogCfg.u8DrvCurPdLdoPreDrvCh = pstAnalgDrvCurCfg->u8DrvCurPdLdoPreDrvCh;
+    stAnalogCfg.u8DrvCurPdLdoMuxCh    = pstAnalgDrvCurCfg->u8DrvCurPdLdoMuxCh;
 
     MApi_HDMITX_SetAnalogDrvCur(&stAnalogCfg);
 }
@@ -868,6 +882,32 @@ void _HalHdmitxIfSetHpdConfig(void *pCtx, void *pCfg)
 }
 
 //------------------------------------------------------------------------------
+// Forced output mode
+//------------------------------------------------------------------------------
+HalHdmitxQueryRet_e _HalHdmitxIfGetInfoForceAttrConfigSet(void *pCtx, void *pCfg)
+{
+    memcpy(&gstForceAttrCfg, pCfg, sizeof(HalHdmitxForceAttrConfig_t));
+    HDMITX_MSG(HDMITX_DBG_LEVEL_HAL_IF, "%s %d, OutputModeEn:%d, Mode:%s\n", __FUNCTION__, __LINE__,
+        gstForceAttrCfg.bOutputMode, PARSING_HAL_OUTPUT_MODE(gstForceAttrCfg.enOutputMode));
+    return E_HAL_HDMITX_QUERY_RET_OK;
+}
+
+void _HalHdmitxIfSetForceAttrConfigSet(void *pCtx, void *pCfg)
+{
+    MApi_HDMITx_ForceHDMIOutputMode(gstForceAttrCfg.bOutputMode, __HalHdmitxIfTransOutputMode(gstForceAttrCfg.enOutputMode));
+}
+
+HalHdmitxQueryRet_e _HalHdmitxIfGetInfoForceAttrConfigGet(void *pCtx, void *pCfg)
+{
+    memcpy(pCfg, &gstForceAttrCfg, sizeof(HalHdmitxForceAttrConfig_t));
+    return E_HAL_HDMITX_QUERY_RET_OK;
+}
+
+void _HalHdmitxIfSetForceAttrConfigGet(void *pCtx, void *pCfg)
+{
+}
+
+//------------------------------------------------------------------------------
 // Call Back
 //------------------------------------------------------------------------------
 bool _HalHdmitxIfGetCallBack(DrvHdmitxCtxConfig_t *pstHdmitxCfg, HalHdmitxQueryConfig_t *pstQueryCfg)
@@ -968,6 +1008,14 @@ bool HalHdmitxIfInit(void)
     gpHdmitxCbTbl[E_HAL_HDMITX_QUERY_CLK_GET].pSetFunc     = _HalHdmitxIfSetClkGet;
     gpHdmitxCbTbl[E_HAL_HDMITX_QUERY_CLK_GET].pGetInfoFunc = _HalHdmitxIfGetInfoClkGet;
     gpHdmitxCbTbl[E_HAL_HDMITX_QUERY_CLK_GET].u16CfgSize   =  sizeof(HalHdmitxClkConfig_t);
+
+    gpHdmitxCbTbl[E_HAL_HDMITX_QUERY_FORCE_CFG_SET].pSetFunc     = _HalHdmitxIfSetForceAttrConfigSet;
+    gpHdmitxCbTbl[E_HAL_HDMITX_QUERY_FORCE_CFG_SET].pGetInfoFunc = _HalHdmitxIfGetInfoForceAttrConfigSet;
+    gpHdmitxCbTbl[E_HAL_HDMITX_QUERY_FORCE_CFG_SET].u16CfgSize   =  sizeof(HalHdmitxForceAttrConfig_t);
+
+    gpHdmitxCbTbl[E_HAL_HDMITX_QUERY_FORCE_CFG_GET].pSetFunc     = _HalHdmitxIfSetForceAttrConfigGet;
+    gpHdmitxCbTbl[E_HAL_HDMITX_QUERY_FORCE_CFG_GET].pGetInfoFunc = _HalHdmitxIfGetInfoForceAttrConfigGet;
+    gpHdmitxCbTbl[E_HAL_HDMITX_QUERY_FORCE_CFG_GET].u16CfgSize   =  sizeof(HalHdmitxForceAttrConfig_t);
 
     gbHalIfInit = 1;
     return 1;

@@ -1197,6 +1197,13 @@ void HalGopSetArgb1555Alpha(HalGopIdType_e eGopId, HalGopGwinIdType_e eGwinId, H
     }
 }
 
+#define REG_CHIP_VERSION    0x001ECE
+
+u8 _HalGopGetChipVersion(void)
+{
+    return (HalRgnRead2Byte(REG_CHIP_VERSION) >> 8) & 0x1;
+}
+
 void HalGopSetVideoTimingInfo(HalGopIdType_e eGopId, HalGopVideoTimingInfoConfig_t *ptVideoTimingCfg)
 {
     u32 GOP_Reg_Base = 0;
@@ -1208,7 +1215,7 @@ void HalGopSetVideoTimingInfo(HalGopIdType_e eGopId, HalGopVideoTimingInfoConfig
 
     u16PipeDelay = ptVideoTimingCfg->u16Htotal-ptVideoTimingCfg->u16Width-28;
 
-    if(IsHalGOPBaseIdType_1(GOP_Reg_Base))//GOP1 issue patch
+    if(IsHalGOPBaseIdType_1(GOP_Reg_Base) && _HalGopGetChipVersion() == 0)//GOP1 issue patch
     {
         HalRgnWrite2ByteMsk(GOP_Reg_Base + REG_GOP_0F, u16PipeDelay, 0x1FFF,eCmdqId);
          // Double Buffer Write
@@ -1218,4 +1225,17 @@ void HalGopSetVideoTimingInfo(HalGopIdType_e eGopId, HalGopVideoTimingInfoConfig
     {
         //HALRGNDBG("[GOP]%s %d: wrong GOPId\n", __FUNCTION__, __LINE__);
     }
+}
+
+void HalGopSetOutputFormat(HalGopIdType_e eGopId, bool bYuv)
+{
+    u32 GOP_Reg_Base;
+    HalRgnCmdqIdType_e eCmdqId;
+
+    HALRGNDBG("[GOP]%s %d\n", __FUNCTION__, __LINE__);
+    GOP_Reg_Base = _HalGopGetBaseAddr(eGopId);
+    _HalGopIdTransCmdqID(eGopId, &eCmdqId);
+
+    HalRgnWrite2ByteMsk(GOP_Reg_Base, bYuv ? 0x0400 : 0, 0x0400, eCmdqId);
+    _HalGopWriteDoubleBuffer(GOP_Reg_Base, eGopId, eCmdqId);
 }

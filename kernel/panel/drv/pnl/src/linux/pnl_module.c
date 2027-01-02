@@ -94,6 +94,15 @@ void _DrvPnlModuleInit(void)
     }
 }
 
+void _DrvPnlModuleExit(void)
+{
+    if(_tPnlDevice.devicenode)
+    {
+        CamDeviceUnregister(_tPnlDevice.devicenode);
+        _tPnlDevice.devicenode = NULL;
+    }
+}
+
 
 
 //-------------------------------------------------------------------------------------------------

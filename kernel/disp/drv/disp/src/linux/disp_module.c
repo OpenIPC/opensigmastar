@@ -124,6 +124,15 @@ void _DrvDispModuleInit(void)
     DrvDispOsSetDeviceNode(&stDrvDispPlatformDevice);
 }
 
+void _DrvDispModuleExit(void)
+{
+    if(_tDispDevice.devicenode)
+    {
+        CamDeviceUnregister(_tDispDevice.devicenode);
+        _tDispDevice.devicenode = NULL;
+    }
+}
+
 
 
 //-------------------------------------------------------------------------------------------------

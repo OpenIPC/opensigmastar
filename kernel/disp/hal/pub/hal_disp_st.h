@@ -33,6 +33,7 @@ typedef enum
     E_HAL_DISP_QUERY_RET_CFGERR,
     E_HAL_DISP_QUERY_RET_NOTSUPPORT,
     E_HAL_DISP_QUERY_RET_NONEED,
+    E_HAL_DISP_QUERY_RET_IMPLICIT_ERR,
 }HalDispQueryRet_e;
 
 
@@ -53,6 +54,7 @@ typedef enum
     E_HAL_DISP_QUERY_DEVICE_GAMMA_PARAM,
     E_HAL_DISP_QUERY_DEVICE_TIME_ZONE,
     E_HAL_DISP_QUERY_DEVICE_DISPLAY_INFO,
+    E_HAL_DISP_QUERY_DEVICE_TIME_ZONE_CFG,
     E_HAL_DISP_QUERY_VIDEOLAYER_INIT,
     E_HAL_DISP_QUERY_VIDEOLAYER_ENABLE,
     E_HAL_DISP_QUERY_VIDEOLAYER_BIND,
@@ -74,6 +76,13 @@ typedef enum
     E_HAL_DISP_QUERY_INPUTPORT_CROP,
     E_HAL_DISP_QUERY_CLK_SET,
     E_HAL_DISP_QUERY_CLK_GET,
+    E_HAL_DISP_QUERY_PQ_SET,
+    E_HAL_DISP_QUERY_PQ_GET,
+    E_HAL_DISP_QUERY_DRVTURNING_SET,
+    E_HAL_DISP_QUERY_DRVTURNING_GET,
+    E_HAL_DISP_QUERY_HWINFO,
+    E_HAL_DISP_QUERY_INTERCFG_SET,
+    E_HAL_DISP_QUERY_INTERCFG_GET,
     E_HAL_DISP_QUERY_MAX,
 }HalDispQueryType_e;
 
@@ -130,6 +139,8 @@ typedef enum
 
     E_HAL_DISP_CSC_MATRIX_RGB_TO_BT601_PC,      /* change color space from RGB to BT.601 */
     E_HAL_DISP_CSC_MATRIX_RGB_TO_BT709_PC,      /* change color space from RGB to BT.709 */
+
+    E_HAL_DISP_CSC_MATRIX_USER,                 /* matrix of the PQ file */
 
     E_HAL_DISP_CSC_MATRIX_MAX
 } HalDispCscmatrix_e;
@@ -202,11 +213,14 @@ typedef enum
 typedef enum
 {
     E_HAL_DISP_PICTURE_CONTRAST = 0,
-    E_HAL_DISP_PICTURE_BRIGHTNESS,
+    E_HAL_DISP_PICTURE_R_BRIGHTNESS,
+    E_HAL_DISP_PICTURE_G_BRIGHTNESS,
+    E_HAL_DISP_PICTURE_B_BRIGHTNESS,
     E_HAL_DISP_PICTURE_SATURATION,
     E_HAL_DISP_PICTURE_SHARPNESS,
     E_HAL_DISP_PICTURE_HUE,
     E_HAL_DISP_PICTURE_GAIN,
+    E_HAL_DISP_PICTURE_SHARPNESS_BAND2,
     E_HAL_DISP_PICTURE_NUM
 }HalDispPictureType_e;
 
@@ -251,6 +265,11 @@ typedef struct
 
     u16 u16SscStep;
     u16 u16SscSpan;
+
+    u32 u32VSyncPeriod;         /* in us */
+    u32 u32VBackPorchPeriod;
+    u32 u32VActivePeriod;
+    u32 u32VFrontPorchPeriod;
 }HalDispDeviceTimingConfig_t;
 
 typedef struct
@@ -407,6 +426,17 @@ typedef struct
 
 typedef struct
 {
+    u16 u16InvalidArea[5];   /* percent of each zone, indexed by HalDispTimeZoneType_e */
+} HalDispTimeZoneConfig_t;
+
+typedef struct
+{
+    u32 u32IrqFlags;
+    u64 u64TimeStamp[4];     /* vsync start, vsync end, vde start, vde end */
+} HalDispIrqTimeZoneStatus_t;
+
+typedef struct
+{
     u16 u16Htotal;
     u16 u16Vtotal;
     u16 u16HdeStart;
@@ -427,6 +457,21 @@ typedef struct
     u16 u16OSD_100;
 }HalDispPictureNonLinearCurveType_t;
 
+typedef struct
+{
+    u16 u16Hue;
+    u16 u16Saturation;
+    u16 u16RGain;
+    u16 u16GGain;
+    u16 u16BGain;
+    u16 u16Contrast;
+    u16 u16BrightnessR;
+    u16 u16BrightnessG;
+    u16 u16BrightnessB;
+    u16 u16Sharpness;
+    u16 u16SharpnessBand2;
+}HalDispPictureConfig_t;
+
 
 typedef struct
 {
@@ -441,5 +486,45 @@ typedef struct
     u32  u32Rate[HAL_DISP_CLK_NUM];
     u32  u32Num;
 } HalDispClkConfig_t;
+
+typedef enum
+{
+    E_HAL_DISP_DRV_TURNING_RGB = 0,
+    E_HAL_DISP_DRV_TRUNING_NUM,
+}HalDispDrvTruningType_e;
+
+typedef struct
+{
+    HalDispDrvTruningType_e enType;
+    u16 u16Trim[3];
+}HalDispDrvTurningConfig_t;
+
+typedef enum
+{
+    E_HAL_DISP_HWINFO_DEVICE = 0,
+    E_HAL_DISP_HWINFO_VIDLAYER,
+    E_HAL_DISP_HWINFO_INPUTPORT,
+}HalDispHwInfoType_e;
+
+typedef struct
+{
+    HalDispHwInfoType_e enType;
+    u32 u32VidLayerId;      /* for INPUTPORT */
+    u32 u32HwCount;
+}HalDispHwInfo_t;
+
+typedef enum
+{
+    E_HAL_DISP_INTERCFG_BOOTLOGO = 0x01,
+    E_HAL_DISP_INTERCFG_COLORID  = 0x02,
+}HalDispInterCfgType_e;
+
+typedef struct
+{
+    u32  u32Type;           /* HalDispInterCfgType_e, which of the values below are given */
+    bool bBootlogoEn;       /* keep the running output when its timing is the wanted one */
+    u8   u8ColorId;         /* colour block: 0 or 1 */
+}HalDispInterConfig_t;
+
 #endif
 

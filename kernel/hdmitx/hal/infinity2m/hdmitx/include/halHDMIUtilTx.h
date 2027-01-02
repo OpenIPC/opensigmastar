@@ -143,6 +143,7 @@ INTERFACE MS_BOOL Mhal_HDMITx_SCDCAccessField(enMsHDMITX_SCDC_FIELD_OFFSET_LIST 
 INTERFACE MS_BOOL Mhal_HDMITx_GetSwI2cEn(void);
 INTERFACE MS_U8 Mhal_HDMITx_GetSwI2cSdaPin(void);
 INTERFACE MS_U8 Mhal_HDMITx_GetSwI2cSclPin(void);
+INTERFACE void Mhal_HDMITx_SetSwI2cInputMode(MS_BOOL bInput);
 
 
 #ifdef __cplusplus

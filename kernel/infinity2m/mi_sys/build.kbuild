@@ -1,0 +1,25 @@
+# open_mi_sys.ko
+obj-m += $(PREFIX)mi_sys.o
+I2M_SYS_OBJS := $(addprefix infinity2m/mi_sys/, \
+	drv_proc_ext.o \
+	drv_proc_ext_k.o \
+	linux.o \
+	mi_sys_buf_mgr.o \
+	mi_sys_chunk_impl.o \
+	mi_sys_cmdq.o \
+	mi_sys_frc_impl.o \
+	mi_sys_impl.o \
+	mi_sys_inferenceGraph.o \
+	mi_sys_internal.o \
+	mi_sys_internal_ring_pool_utility.o \
+	mi_sys_log_impl.o \
+	mi_sys_meta_impl.o \
+	mi_sys_mma_heap_impl.o \
+	mi_sys_mma_miu_protect_impl.o \
+	mi_syscfg_config.o \
+	mi_syscfg_mmap.o \
+	poll.o \
+	sys_ioctl.o)
+$(PREFIX)mi_sys-y := $(I2M_SYS_OBJS)
+$(call per-object-cflags,$(I2M_SYS_OBJS),-I$(src)/infinity2m/mi_sys -I$(src)/../include/infinity2m \
+	-I$(SS)/include -I$(SS)/include/infinity2m -I$(SS)/cam_os_wrapper/pub)

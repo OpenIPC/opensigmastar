@@ -28,7 +28,18 @@ typedef enum
     E_HAL_DISP_PQ_FLAG_FCC      = 0x0010,
     E_HAL_DISP_PQ_FLAG_DLC_DCR  = 0x0020,
     E_HAL_DISP_PQ_FLAG_GAMMA    = 0x0040,
+    E_HAL_DISP_PQ_FLAG_3X3MATRIX = 0x0080,
+    E_HAL_DISP_PQ_FLAG_PICTURE  = 0x0100,
+    E_HAL_DISP_PQ_FLAG_COLORMATRIX = 0x0200,
+    E_HAL_DISP_PQ_FLAG_ID       = 0x80000,  /* select a loaded set by its id */
 }HalDispPqFlag_e;
+
+typedef enum
+{
+    E_HAL_DISP_PQ_PICTURE_SRC_HDMI = 0x01,
+    E_HAL_DISP_PQ_PICTURE_SRC_VGA  = 0x02,
+    E_HAL_DISP_PQ_PICTURE_SRC_LCD  = 0x04,
+}HalDispPqPictureSourceType_e;
 
 
 //-------------------------------------------------------------------------------------------------
@@ -183,6 +194,53 @@ typedef struct
 
 typedef struct
 {
+    bool bUpdate;
+    u8   u8Id;
+    bool bEn;
+    u8   u8RangeR;
+    u8   u8RangeG;
+    u8   u8RangeB;
+    u16  u16Coef11;
+    u16  u16Coef12;
+    u16  u16Coef13;
+    u16  u16Coef21;
+    u16  u16Coef22;
+    u16  u16Coef23;
+    u16  u16Coef31;
+    u16  u16Coef32;
+    u16  u16Coef33;
+}HalDispPq3x3MatrixConfig_t;
+
+typedef struct
+{
+    bool bUpdate;
+    HalDispPqPictureSourceType_e enSrcType;
+    u16  u16Hue;
+    u16  u16Saturation;
+    u16  u16RGain;
+    u16  u16GGain;
+    u16  u16BGain;
+    u16  u16Contrast;
+    u16  u16BrightnessR;
+    u16  u16BrightnessG;
+    u16  u16BrightnessB;
+}HalDispPqPictureConfig_t;
+
+typedef struct
+{
+    bool bUpdate;
+    s16  as16Coef[3][3];
+}HalDispPqColorMatrixConfig_t;
+
+typedef struct
+{
+    u32 u32PqFlags;
+    u32 u32DataSize;
+    void *pData;    /* set: DrvDispOsTextConfig_t, or the id (u32) with E_HAL_DISP_PQ_FLAG_ID; get: text buffer */
+}HalDispPqConfig_t;
+
+typedef struct
+{
     HalDispPqFlag_e enFlag;
     HalDispPqBwExtensionConfig_t stBwExtCfg;
     HalDispPqLpfConfig_t stLpfCfg;
@@ -191,6 +249,11 @@ typedef struct
     HalDispPqPeakingConfig_t stPeakingCfg;
     HalDispPqFccConfig_t stFccCfg;
     HalDispPqGammaConfig_t stGammaCfg;
+    HalDispPq3x3MatrixConfig_t st3x3MatrixCfg;
+    HalDispPqPictureConfig_t stPictureCfg;
+    HalDispPqColorMatrixConfig_t stColorMatrixCfg;
+    u8 u8Band1Osd50;    /* peaking of the text file, before the sharpness level changed it */
+    u8 u8Band2Osd50;
 }HalDispPqHwContext_t;
 
 //-------------------------------------------------------------------------------------------------
@@ -210,7 +273,15 @@ INTERFACE void HalDispPqSetHCoringConfig(HalDispPqHCoringConfig_t *pstHCoringCfg
 INTERFACE void HalDispPqSetPeaking(HalDispPqPeakingConfig_t *pstPeakingCfg);
 INTERFACE void HalDispPqSetFccConfig(HalDispPqFccConfig_t *pstFccCfg);
 INTERFACE void HalDispPqSetGammaConfig(HalDispPqGammaConfig_t *pstGammaCfg);
+INTERFACE void HalDispPqSet3x3MatrixConfig(HalDispPq3x3MatrixConfig_t *pst3x3MatrixCfg);
+INTERFACE void HalDispPqSetPictureConfig(HalDispPqPictureConfig_t *pstPictureCfg);
 
+INTERFACE void HalDispPqSetColorMatrixConfig(HalDispPqColorMatrixConfig_t *pstColorMatrixCfg);
+
+INTERFACE void HalDispPqSetColorId(u8 u8Id);
+INTERFACE bool HalDispPqSetHwCtxId(u32 u32Id);
+INTERFACE u32 HalDispPqGetHwCtxId(void);
+INTERFACE bool HalDispPqCheckHwCtxFlag(HalDispPqFlag_e enFlag);
 INTERFACE void HalDispPqGetHwCtx(HalDispPqHwContext_t **pstCtx);
 INTERFACE void HalDispPqSetHwCtxFlag(HalDispPqFlag_e enFlag);
 INTERFACE void HalDispPqClearHwCtxFlag(HalDispPqFlag_e enFlag);

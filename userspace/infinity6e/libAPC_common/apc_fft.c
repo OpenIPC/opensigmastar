@@ -4,7 +4,7 @@
 
 #define SPECTRUM_SIZE (APC_BINS * sizeof(ne10_fft_cpx_float32_t))
 #define BELOW_TOP     (SPECTRUM_SIZE - sizeof(ne10_fft_cpx_float32_t))
-#if APC_POINTS == 256
+#if APC_POINTS == 256 && !defined(APC_STALE_TOP_BIN)
 #define FORWARD_SIZE SPECTRUM_SIZE
 #define INVERSE_SIZE BELOW_TOP
 #else

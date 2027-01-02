@@ -111,7 +111,7 @@ INTERFACE void HalDispMopgSwReset(void);
 INTERFACE void HalDispMopgSetAutoStretchWinSizeEn(bool bEnAuto);
 INTERFACE void HalDispMopgSetStretchWinSize(u16 u16Width, u16 u16Height);
 INTERFACE void HalDispMopgSetPipeDelay(u8 u8PipeDelay);
-INTERFACE void HalDispMopgInit(void);
+INTERFACE void HalDispMopgInit(bool bRunning);
 INTERFACE void HalDispMopgGwinEn(HalDispMopgGwinId_e eMopgId, bool bEn);
 INTERFACE void HalDispMopgSetYAddr(HalDispMopgGwinId_e eMopgId, u32 u32PhyAddr);
 INTERFACE void HalDispMopgSetAddr16Offset(HalDispMopgGwinId_e eMopgId, u8 u8Offset);
@@ -122,14 +122,14 @@ INTERFACE void HalDispMopgSetSourceParam(HalDispMopgGwinId_e eMopgId, u16 u16Src
 INTERFACE void HalDispMopgSetHScaleFac(HalDispMopgGwinId_e eMopgId, u16 u16HRatio);
 INTERFACE void HalDispMopgSetVScaleFac(HalDispMopgGwinId_e eMopgId, u16 u16VRatio);
 INTERFACE void HalDispMopgSetRblkHstr(HalDispMopgGwinId_e eMopgId, u8 u8Hshift);
-INTERFACE void HalDispMopgSetLineBufStr(HalDispMopgGwinId_e eMopgId, u16 u16GwinHstr, u8 u8WinPri);
+INTERFACE void HalDispMopgSetLineBufStr(HalDispMopgGwinId_e eMopgId, u16 u16GwinHstr, u8 u8Space);
 
 //MOPS settings
 INTERFACE void HalDispMopsSwReset(void);
 INTERFACE void HalDispMopsSetAutoStretchWinSizeEn(bool bEnAuto);
 INTERFACE void HalDispMopsSetStretchWinSize(u16 u16Width, u16 u16Height);
 INTERFACE void HalDispMopsSetPipeDelay(u8 u8PipeDelay);
-INTERFACE void HalDispMopsInit(void);
+INTERFACE void HalDispMopsInit(bool bRunning);
 INTERFACE void HalDispMopsGwinEn(bool bEn);
 INTERFACE void HalDispMopsSetYAddr(u32 u32PhyAddr);
 INTERFACE void HalDispMopsSetAddr16Offset(u8 u8Offset);

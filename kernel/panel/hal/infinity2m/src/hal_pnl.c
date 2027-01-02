@@ -83,6 +83,36 @@ HalPnlLpllTbl_t LPLLSettingTBL[E_HAL_PNL_SUPPORTED_LPLL_MAX][HAL_PNL_LPLL_REG_NU
       {0x103394, 0x0001},
       {0x103396, 0x0000},
     },
+
+    { //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_10D66TO12D5MHZ    NO.4
+      //Address,Value
+      {0x103380, 0x2301},
+      {0x103382, 0x0420},
+      {0x103384, 0x00F1},
+      {0x103386, 0x0003},
+      {0x103394, 0x0001},
+      {0x103396, 0x0000},
+    },
+
+    { //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_5D33TO10D66MHZ    NO.5
+      //Address,Value
+      {0x103380, 0x2301},
+      {0x103382, 0x0420},
+      {0x103384, 0x00F2},
+      {0x103386, 0x0003},
+      {0x103394, 0x0001},
+      {0x103396, 0x0000},
+    },
+
+    { //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_2D66TO5D33MHZ    NO.6
+      //Address,Value
+      {0x103380, 0x2301},
+      {0x103382, 0x0420},
+      {0x103384, 0x00F3},
+      {0x103386, 0x0003},
+      {0x103394, 0x0001},
+      {0x103396, 0x0000},
+    },
 };
 
 u16 u16LoopGainDsi[E_HAL_PNL_SUPPORTED_LPLL_MAX]=
@@ -91,6 +121,9 @@ u16 u16LoopGainDsi[E_HAL_PNL_SUPPORTED_LPLL_MAX]=
     8,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_50TO100MHZ    NO.1
     4,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_25TO50MHZ    NO.2
     2,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_12D5TO25MHZ    NO.3
+    1,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_10D66TO12D5MHZ    NO.4
+    1,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_5D33TO10D66MHZ    NO.5
+    1,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_2D66TO5D33MHZ    NO.6
 };
 
 
@@ -100,6 +133,9 @@ u16 u16LoopDivDsi[E_HAL_PNL_SUPPORTED_LPLL_MAX]=
     1,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_50TO100MHZ    NO.1
     1,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_25TO50MHZ    NO.2
     1,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_12D5TO25MHZ    NO.3
+    1,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_10D66TO12D5MHZ    NO.4
+    1,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_5D33TO10D66MHZ    NO.5
+    1,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_2D66TO5D33MHZ    NO.6
 };
 
 
@@ -109,6 +145,9 @@ u16 u16LoopGain[E_HAL_PNL_SUPPORTED_LPLL_MAX]=
     8,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_50TO100MHZ    NO.1
     4,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_25TO50MHZ    NO.2
     2,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_12D5TO25MHZ    NO.3
+    16,          //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_10D66TO12D5MHZ    NO.4
+    16,          //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_5D33TO10D66MHZ    NO.5
+    16,          //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_2D66TO5D33MHZ    NO.6
 };
 
 u16 u16LoopDiv[E_HAL_PNL_SUPPORTED_LPLL_MAX]=
@@ -117,6 +156,9 @@ u16 u16LoopDiv[E_HAL_PNL_SUPPORTED_LPLL_MAX]=
     8,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_50TO100MHZ    NO.1
     8,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_25TO50MHZ    NO.2
     8,           //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_12D5TO25MHZ    NO.3
+    75,          //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_10D66TO12D5MHZ    NO.4
+    150,         //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_5D33TO10D66MHZ    NO.5
+    300,         //E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_2D66TO5D33MHZ    NO.6
 };
 
 //-------------------------------------------------------------------------------------------------
@@ -193,15 +235,22 @@ bool HalPnlGetLpllIdx(u32 u32Dclk, u16 *pu16Idx, bool bDsi)
     }
     else
     {
-        if( IS_DATA_LANE_LESS_9M(u32Dclk) )
-        {
-            *pu16Idx = E_HAL_PNL_SUPPORTED_LPLL_MAX;
-            bRet = 0;
-        }
-        else if( IS_DATA_LANE_BPS_9M_TO_9_5M(u32Dclk) )
+        if( IS_DATA_LANE_BPS_9M_TO_9_5M(u32Dclk) )
         {
             *pu16Idx = E_HAL_PNL_SUPPORTED_LPLL_MAX;
             bRet = 1;
+        }
+        else if( IS_DATA_LANE_BPS_2_66M_TO_5_33M(u32Dclk) )
+        {
+            *pu16Idx = E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_2D66TO5D33MHZ;
+        }
+        else if( IS_DATA_LANE_BPS_5_33M_TO_10_66M(u32Dclk) )
+        {
+            *pu16Idx = E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_5D33TO10D66MHZ;
+        }
+        else if( IS_DATA_LANE_BPS_10_66M_TO_12_5M(u32Dclk) )
+        {
+            *pu16Idx = E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_10D66TO12D5MHZ;
         }
         else if( IS_DATA_LANE_BPS_12_5M_TO_25M(u32Dclk) )
         {
@@ -715,11 +764,58 @@ void HalPnlInitMipiDsiDphy(void)
     W2BYTE(REG_DPHY_23_L, 0x0000);  // P4/N4
     W2BYTE(REG_DPHY_35_L, 0x0000);  // reg_clk_dsi_phy[3:0] = 0
 
-    W2BYTEMSK(REG_DPHY_06_L, 0x0001, 0x001F); // eg_ds_pol_ch0
-    W2BYTEMSK(REG_DPHY_0A_L, 0x0001, 0x001F); // eg_ds_pol_ch1
-    W2BYTEMSK(REG_DPHY_0E_L, 0x0001, 0x001F); // eg_ds_pol_ch2
-    W2BYTEMSK(REG_DPHY_22_L, 0x0001, 0x001F); // eg_ds_pol_ch3
-    W2BYTEMSK(REG_DPHY_25_L, 0x0001, 0x001F); // eg_ds_pol_ch4
+    W2BYTEMSK(REG_DPHY_06_L, 0x0000, 0x001E); // reg_ds_pol_ch0
+    W2BYTEMSK(REG_DPHY_0A_L, 0x0000, 0x001E); // reg_ds_pol_ch1
+    W2BYTEMSK(REG_DPHY_0E_L, 0x0000, 0x001E); // reg_ds_pol_ch2
+    W2BYTEMSK(REG_DPHY_22_L, 0x0000, 0x001E); // reg_ds_pol_ch3
+    W2BYTEMSK(REG_DPHY_25_L, 0x0000, 0x001E); // reg_ds_pol_ch4
+}
+
+void HalPnlSetMipiDsiChPolarity(u8 *pu8ChPol)
+{
+    u16 u16ChPol[5] = {1, 1, 1, 1, 1};
+    u8 i;
+
+    for(i=0; i<5; i++)
+    {
+        u16ChPol[i] = pu8ChPol[i] ? 1 : 0;
+    }
+
+    W2BYTEMSK(REG_DPHY_06_L, u16ChPol[0], 0x0001);
+    W2BYTEMSK(REG_DPHY_0A_L, u16ChPol[1], 0x0001);
+    W2BYTEMSK(REG_DPHY_0E_L, u16ChPol[2], 0x0001);
+    W2BYTEMSK(REG_DPHY_22_L, u16ChPol[3], 0x0001);
+    W2BYTEMSK(REG_DPHY_25_L, u16ChPol[4], 0x0001);
+}
+
+#define REG_EFUSE_CTRL      0x002006
+#define REG_EFUSE_OPTION    0x00200A
+
+/* Reads the chip option fuses: 0 on parts without TTL and MIPI DSI output. */
+bool HalPnlGetTtlMipiDsiSupported(void)
+{
+    u16 u16Val;
+    u8 u8FeatureOpt, u8AppOpt, u8WwOpt;
+    bool bSupported;
+
+    W2BYTEMSK(REG_EFUSE_CTRL, 0x0000, 0x0100);
+    u16Val = R2BYTE(REG_EFUSE_OPTION);
+    u8FeatureOpt = (u16Val & 0x0060) >> 5;
+    u8AppOpt = (u16Val & 0x0018) >> 3;
+    u8WwOpt = u16Val & 0x0007;
+
+    if((u8FeatureOpt == 0 || u8FeatureOpt == 3) &&
+       (u8AppOpt == 0 || u8AppOpt == 3) &&
+       u8WwOpt == 1)
+    {
+        bSupported = 0;
+    }
+    else
+    {
+        bSupported = 1;
+    }
+
+    return bSupported;
 }
 
 
@@ -875,7 +971,7 @@ bool HalPnlGetMipiDsiShortPacket(u8 u8ReadBackCount, u8 u8RegAddr)
    return 1;
 }
 
-bool HalPnlSetMipiDsiShortPacket(u8 u8Count, u8 u8Cmd, u8 *pu8ParamList)
+bool HalPnlSetMipiDsiShortPacket(HalPnlMipiDsiPacketType_e enPacketType, u8 u8Count, u8 u8Cmd, u8 *pu8ParamList)
 {
     u16 u16CmdqIdx=0;
     //PDSI_T0_INS ptrT0;
@@ -912,13 +1008,13 @@ bool HalPnlSetMipiDsiShortPacket(u8 u8Count, u8 u8Cmd, u8 *pu8ParamList)
     {
         if(u8Count==2)
         {
-             stT0.u8DataId = HAL_PNL_MIPI_DSI_DCS_SHORT_PACKET_ID_1 ;  //
+             stT0.u8DataId = enPacketType == E_HAL_PNL_MIPI_DSI_PACKET_TYPE_GENERIC ? HAL_PNL_MIPI_DSI_GERNERIC_SHORT_PACKET_ID_2 : HAL_PNL_MIPI_DSI_DCS_SHORT_PACKET_ID_1;
              stT0.u8Data0  = u8Cmd;
              stT0.u8Data1  = *(pu8ParamList);
         }
         else if(u8Count==1)
         {
-             stT0.u8DataId = HAL_PNL_MIPI_DSI_DCS_SHORT_PACKET_ID_0; // ;
+             stT0.u8DataId = enPacketType == E_HAL_PNL_MIPI_DSI_PACKET_TYPE_GENERIC ? HAL_PNL_MIPI_DSI_GERNERIC_SHORT_PACKET_ID_1 : HAL_PNL_MIPI_DSI_DCS_SHORT_PACKET_ID_0;
              stT0.u8Data0  = u8Cmd;
              stT0.u8Data1  = 0;
         }
@@ -967,7 +1063,7 @@ bool HalPnlSetMipiDsiShortPacket(u8 u8Count, u8 u8Cmd, u8 *pu8ParamList)
 }
 
 
-bool HalPnlSetMipiDsiLongPacket(u8 u8Count, u8 u8Cmd, u8 *pu8ParamList)
+bool HalPnlSetMipiDsiLongPacket(HalPnlMipiDsiPacketType_e enPacketType, u8 u8Count, u8 u8Cmd, u8 *pu8ParamList)
 {
     u8  i;
     u8  u8CmdStIdx = 0;
@@ -987,7 +1083,7 @@ bool HalPnlSetMipiDsiLongPacket(u8 u8Count, u8 u8Cmd, u8 *pu8ParamList)
 
 
     stT2.u8Confg = 0x02;
-    stT2.u8DataId = HAL_PNL_MIPI_DSI_DCS_LONG_WRITE_PACKET_ID; //DSI_GERNERIC_LONG_PACKET_ID ;
+    stT2.u8DataId = enPacketType == E_HAL_PNL_MIPI_DSI_PACKET_TYPE_GENERIC ? HAL_PNL_MIPI_DSI_GERNERIC_LONG_WRITE_PACKET_ID : HAL_PNL_MIPI_DSI_DCS_LONG_WRITE_PACKET_ID;
     stT2.u16Wc = u8Count;
     u32DsiT2Ins = stT2.u8Confg | ((u32)stT2.u8DataId) << 8 | ((u32)stT2.u16Wc) << 16;
     W4BYTE(DSI_CMDQ_BASE +(0),  u32DsiT2Ins);

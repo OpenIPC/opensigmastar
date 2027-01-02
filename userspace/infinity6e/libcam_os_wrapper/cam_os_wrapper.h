@@ -27,7 +27,10 @@
 #ifndef __CAM_OS_WRAPPER_H__
 #define __CAM_OS_WRAPPER_H__
 
-#ifdef CAM_OS_API_2020
+#if defined(CAM_OS_WRAPPER_VERSION)
+#elif defined(CAM_OS_API_2019)
+#define CAM_OS_WRAPPER_VERSION "v1.0.23"
+#elif defined(CAM_OS_API_2020)
 #define CAM_OS_WRAPPER_VERSION "v1.0.25"
 #else
 #define CAM_OS_WRAPPER_VERSION "v1.0.35"

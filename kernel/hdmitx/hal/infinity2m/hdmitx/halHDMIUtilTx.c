@@ -190,6 +190,23 @@ void i2cSetSDA_Chk(MS_U8 bSet)
 #endif
 }
 
+void Mhal_HDMITx_SetSwI2cInputMode(MS_BOOL bInput)
+{
+    if (!gbSwI2cEn)
+        return;
+
+    if (bInput)
+    {
+        i2cGeSCL();
+        i2cGetSDA();
+    }
+    else
+    {
+        i2cSetSCL_Chk(PIN_HIGH);
+        i2cSetSDA_Chk(PIN_HIGH);
+    }
+}
+
 /////////////////////////////////////////
 // Set I2C SDA pin as input
 //

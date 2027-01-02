@@ -69,6 +69,7 @@ typedef struct
 //-------------------------------------------------------------------------------------------------
 
 _DrvGopLocalSettingsConfig_t _tGopLocSettings[HAL_RGN_GOP_NUM];
+static bool gbGwinFmtChg[HAL_RGN_GOP_NUM][HAL_RGN_GOP_GWIN_NUM];
 
 //-------------------------------------------------------------------------------------------------
 //  Local Functions
@@ -272,7 +273,7 @@ bool DrvGopSetBindOsd(void)
     }
     return bRet;
 }
-u8 DrvGopGetGwinEnableCount(DrvGopIdType_e eGopId)
+u8 DrvGopGetGwinEnableCount(DrvGopIdType_e eGopId, DrvGopGwinIdType_e *pGwinId)
 {
     u8 u8GwinEnCnt = 0;
     u8 u8GwinIdx;
@@ -281,6 +282,7 @@ u8 DrvGopGetGwinEnableCount(DrvGopIdType_e eGopId)
         if(_tGopLocSettings[eGopId].tGwinLocSet[u8GwinIdx].bGwinEn == TRUE)
         {
             u8GwinEnCnt++;
+            *pGwinId = u8GwinIdx;
         }
     }
     return u8GwinEnCnt;
@@ -467,6 +469,7 @@ bool DrvGopSetSrcFmt(DrvGopIdType_e eGopId, DrvGopGwinIdType_e eGwinId, DrvGopGw
         if(_tGopLocSettings[eGopId].tGwinLocSet[eGwinId].tGwinGenSet.eSrcFmt != eSrcFmt)
         {
             _tGopLocSettings[eGopId].tGwinLocSet[eGwinId].tGwinGenSet.eSrcFmt = eSrcFmt;
+            gbGwinFmtChg[eGopId][eGwinId] = TRUE; // the window size is kept in units of the format
             eHalSrcFmt = _DrvGopTranSrcFmt(eSrcFmt);
             if(eHalSrcFmt==E_HAL_GOP_GWIN_SRC_NOTSUPPORT)
             {
@@ -501,7 +504,10 @@ bool DrvGopSetAlphaBlending(DrvGopIdType_e eGopId, DrvGopGwinIdType_e eGwinId, D
                 *_tGopLocSettings[eGopId].tGwinLocSet[eGwinId].p8ConstantAlphaVal != ptAlphaCfg->tAlphaVal.u8ConstantAlpahValue)
             {
                 _tGopLocSettings[eGopId].tGwinLocSet[eGwinId].tGwinAblSet.eAlphaType = ptAlphaCfg->eAlphaType;
-                *_tGopLocSettings[eGopId].tGwinLocSet[eGwinId].p8ConstantAlphaVal = ptAlphaCfg->tAlphaVal.u8ConstantAlpahValue;
+                if(ptAlphaCfg->eAlphaType == E_DRV_GOP_GWIN_ALPHA_CONSTANT)
+                {
+                    *_tGopLocSettings[eGopId].tGwinLocSet[eGwinId].p8ConstantAlphaVal = ptAlphaCfg->tAlphaVal.u8ConstantAlpahValue;
+                }
                 HalGopSetAlphaBlending(eHalGopId, (HalGopGwinIdType_e)eGwinId,
                                        ptAlphaCfg->eAlphaType == E_DRV_GOP_GWIN_ALPHA_CONSTANT ? TRUE : FALSE,
                                        ptAlphaCfg->tAlphaVal.u8ConstantAlpahValue);
@@ -595,8 +601,10 @@ bool DrvGopSetGwinSizeWithoutFmt(DrvGopIdType_e eGopId, DrvGopGwinIdType_e eGwin
         if(_tGopLocSettings[eGopId].tGwinLocSet[eGwinId].tGwinGenSet.tDisplayWin.u16X != ptWinCfg->u16X ||
         _tGopLocSettings[eGopId].tGwinLocSet[eGwinId].tGwinGenSet.tDisplayWin.u16Y != ptWinCfg->u16Y ||
         _tGopLocSettings[eGopId].tGwinLocSet[eGwinId].tGwinGenSet.tDisplayWin.u16Width != ptWinCfg->u16Width ||
-        _tGopLocSettings[eGopId].tGwinLocSet[eGwinId].tGwinGenSet.tDisplayWin.u16Height != ptWinCfg->u16Height)
+        _tGopLocSettings[eGopId].tGwinLocSet[eGwinId].tGwinGenSet.tDisplayWin.u16Height != ptWinCfg->u16Height ||
+        gbGwinFmtChg[eGopId][eGwinId])
         {
+            gbGwinFmtChg[eGopId][eGwinId] = FALSE;
             tHalGwinCfg.u16X = _tGopLocSettings[eGopId].tGwinLocSet[eGwinId].tGwinGenSet.tDisplayWin.u16X = ptWinCfg->u16X;
             tHalGwinCfg.u16Y = _tGopLocSettings[eGopId].tGwinLocSet[eGwinId].tGwinGenSet.tDisplayWin.u16Y = ptWinCfg->u16Y;
             tHalGwinCfg.u16Width = _tGopLocSettings[eGopId].tGwinLocSet[eGwinId].tGwinGenSet.tDisplayWin.u16Width = ptWinCfg->u16Width;
@@ -705,4 +713,18 @@ bool DrvGopSetVideoTimingInfo(DrvGopIdType_e eGopId, DrvGopVideoTimingInfoConfig
         bRet = FALSE;
     }
     return bRet;
+}
+
+bool DrvGopSetOutputFormat(DrvGopIdType_e eGopId, bool bYuv)
+{
+    HalGopIdType_e eHalGopId;
+
+    if(_DrvGopTransId(eGopId, &eHalGopId) != TRUE)
+    {
+        DRVRGNERR("%s %d: Fail ID\n", __FUNCTION__, __LINE__);
+        return FALSE;
+    }
+
+    HalGopSetOutputFormat(eHalGopId, bYuv);
+    return TRUE;
 }

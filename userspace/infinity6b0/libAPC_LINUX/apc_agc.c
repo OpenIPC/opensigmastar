@@ -8,8 +8,22 @@
 #define DB_PER_OCTAVE     0x60625
 #define RECIPROCAL_ROUNDS 6
 #define CHANGE_MIN        0.03
+#ifdef AGC_HISTORY
+#define RATIO_RAISE       0x1199a
+#define RATIO_LOWER       0xe665
+#define LOUD_SAMPLE       22000
+#define LOUD_COUNT        4
+#define LIMIT_DB          (-6)
+#define RAMP_RAISE        0xf1ad
+#define RAMP_RAISE_STEP   0xe53
+#define RAMP_LOWER        0x10f2b
+#define RAMP_LOWER_STEP   0xf2b
+#define LOG10_2           0x4d10
+#define LOG2_E            0x17154
+#else
 #define RATIO_RAISE       0x107af
 #define RATIO_LOWER       0xf850
+#endif
 #define MEASURED_MIN      4
 #define GATE_DB           (-55)
 #define GATE_DB_LINKED    (-50)
@@ -129,6 +143,7 @@ static int32_t gain_factor(const struct apc_agc *agc)
     return exp2_q16(divide_q16(multiply_q16(to_q16(agc->gain), 0x7fff), DB_PER_OCTAVE));
 }
 
+#ifndef AGC_HISTORY
 static int amplify(const struct apc_agc *agc, int32_t factor, int value)
 {
     if (!agc->gain)
@@ -148,22 +163,179 @@ static int is_loud(const struct apc_agc *agc, const int16_t *samples, int count,
             return 1;
     return 0;
 }
+#endif
 
 static int wanted_level(const struct apc_agc *agc, int rms)
 {
+#ifdef AGC_HISTORY
+    int db    = curve(agc, level_to_db(rms));
+    int level = db_to_level(db < agc->target_db ? db : agc->target_db);
+#else
     int level = db_to_level(curve(agc, level_to_db(rms)));
+#endif
 
     return level < agc->gate_level ? agc->gate_level : level;
 }
 
 #ifdef AGC_RATIO
+#ifdef AGC_FIXED_POINT
+static int32_t sqrt_q16(int32_t value)
+{
+    int     shift = 0;
+    int32_t estimate;
+
+    if (!value)
+        return 0;
+    for (; value > 0x3ffffff; value >>= 2)
+        shift++;
+    for (; value < 0x1000000; value *= 4)
+        shift--;
+    estimate = (int32_t)(0x1p21 / sqrt((double)((value + 0x8000) >> 16)));
+    if (value & 0xffff)
+    {
+        int32_t error = 0x600000 - multiply_q16((multiply_q16(value, estimate) + 16) >> 5, estimate);
+
+        if (error < 0)
+            error = 0;
+        estimate = (multiply_q16((error + 16) >> 5, estimate) + 16) >> 6;
+    }
+    else
+    {
+        estimate = (estimate + 16) >> 5;
+    }
+    value = multiply_q16(value, estimate);
+    return shift < 0 ? value >> -shift : value << shift;
+}
+
+static int integer_sqrt(int32_t value)
+{
+    int     shift = value ? 15 - __builtin_clz(value) : -17;
+    int32_t root  = sqrt_q16(shift < 0 ? (int32_t)((uint32_t)value << -shift) : value >> shift);
+
+    if (shift & 1)
+        root = multiply_q16(root, 0x16a0a);
+    shift = (shift - (shift & 1)) / 2;
+    return (shift < 0 ? root >> -shift : root << shift) >> 8;
+}
+
+static int64_t level_ratio(int wanted, int measured)
+{
+    int     zeros = measured ? __builtin_clz(measured) : 32;
+    int32_t reciprocal;
+
+    if (zeros - (wanted ? __builtin_clz(wanted) : 32) > 12)
+        return INT32_MAX >> 3;
+    if (measured < MEASURED_MIN)
+        return multiply_q16(wanted, INT32_MAX);
+    reciprocal = zeros < 22 ? measured >> (22 - zeros) : measured << (zeros - 22);
+    reciprocal = ((1 << 25) + reciprocal / 2) / reciprocal;
+    return multiply_q16(wanted, zeros < 15 ? reciprocal >> (15 - zeros) : reciprocal << (zeros - 15));
+}
+#else
+static int integer_sqrt(int32_t value)
+{
+    return (int)sqrt((double)value);
+}
+
+static int64_t level_ratio(int wanted, int measured)
+{
+    return measured < MEASURED_MIN ? (int64_t)wanted * INT32_MAX >> 16 : ((int64_t)wanted << 16) / measured;
+}
+#endif
+
 static int compare_levels(int wanted, int measured)
 {
-    int64_t ratio = measured < MEASURED_MIN ? (int64_t)wanted * INT32_MAX >> 16 : ((int64_t)wanted << 16) / measured;
+    int64_t ratio = level_ratio(wanted, measured);
 
     return ratio >= RATIO_RAISE ? 1 : ratio <= RATIO_LOWER ? -1 : 0;
 }
 
+#ifdef AGC_HISTORY
+static int wanted_change(struct apc_agc *agc)
+{
+    int32_t power = 0;
+    int     rms, i;
+
+    for (i = 0; i < AGC_POINTS_MAX; i++)
+    {
+        int value = agc->history[i * agc->init.channel];
+
+        power += value * value >> 16;
+    }
+    rms        = integer_sqrt(divide_q16(power, AGC_POINTS_MAX));
+    agc->level = divide_q16(rms, gain_factor(agc));
+    if (agc->level > (unsigned int)agc->gate_level)
+        return compare_levels(wanted_level(agc, agc->level), rms);
+
+    agc->quiet++;
+    agc->gated = 1;
+    if ((agc->gain > 0 && agc->quiet > (unsigned int)agc->raise_frames) ||
+        (agc->gain < 0 && agc->quiet > (unsigned int)agc->lower_frames))
+    {
+        agc->quiet = 0;
+        set_gain(agc, agc->gain + (agc->gain > 0 ? -1 : 1));
+    }
+    return 0;
+}
+
+static int32_t log2_q16(int32_t value)
+{
+    int     exponent = 0;
+    int32_t fraction;
+
+    if (value == INT32_MIN)
+        value = INT32_MAX;
+    for (; value > 0x3ffffff; value >>= 1)
+        exponent++;
+    for (; value < 0x2000000; value *= 2)
+        exponent--;
+    fraction = divide_q16(multiply_q16(value & 0xffff, LOG2_E), value & ~0xffff);
+    return (int32_t)(log2((double)(value >> 16)) * 65536.0) + fraction + exponent * 0x10000;
+}
+
+static int peak_to_db(int peak)
+{
+    return multiply_q16(log2_q16(to_q16(peak)), LOG10_2) * 20 >> 16;
+}
+
+void apc_agc_apply(struct apc_agc *agc, int16_t *samples)
+{
+    int     count  = agc->init.point_number * agc->init.channel;
+    int     change = agc->gain - agc->applied;
+    int     gain   = agc->gain;
+    int32_t factor, step;
+    int     i;
+
+    if (!agc->init.dgain_enable)
+        return;
+    if (change)
+    {
+        factor = change == -1 ? RAMP_LOWER : RAMP_RAISE;
+        step   = divide_q16(change == -1 ? -RAMP_LOWER_STEP : RAMP_RAISE_STEP, to_q16(agc->init.point_number));
+        for (i = 0; i < count; i++)
+        {
+            int value = multiply_q16(samples[i], factor + i / agc->init.channel * step);
+
+#ifndef SIGMASTAR_BUGS
+            value = value < INT16_MIN ? INT16_MIN : value > INT16_MAX ? INT16_MAX : value;
+#endif
+            samples[i] = (int16_t)value;
+        }
+        agc->applied = agc->gain;
+    }
+    if (agc->gate_attenuation && agc->gated)
+        gain = (int)(agc->gate_attenuation / 100) * (1 - LEVELS - level_to_db(agc->level >> 8));
+    if (!gain)
+        return;
+    factor = exp2_q16(divide_q16(multiply_q16(to_q16(gain), 0x7fff), DB_PER_OCTAVE));
+    for (i = 0; i < count; i++)
+    {
+        int value = multiply_q16(samples[i], factor);
+
+        samples[i] = value < INT16_MIN ? INT16_MIN : value > INT16_MAX ? INT16_MAX : value;
+    }
+}
+#else
 static int wanted_change(const struct apc_agc *agc, const int16_t *samples, int count, int step, int *rms)
 {
     int32_t factor = gain_factor(agc);
@@ -182,8 +354,9 @@ static int wanted_change(const struct apc_agc *agc, const int16_t *samples, int 
     *rms  = (int)(float)sqrt((double)((sum + power) / (2 * count)));
     if (*rms <= agc->gate_level)
         return 0;
-    return compare_levels(wanted_level(agc, *rms), (int)sqrt((double)power));
+    return compare_levels(wanted_level(agc, *rms), integer_sqrt(power));
 }
+#endif
 #else
 static int measure_rms(const int16_t *samples, int count)
 {
@@ -239,10 +412,16 @@ AGC_HANDLE IaaAgc_Init(char *working_buffer, AudioAgcInit *init)
         ALGO_MSG("The AgcWorkingBuff or AudioAgcProcessStruct is NULL\t");
         return NULL;
     }
+#ifdef AGC_HISTORY
+    if (init->point_number != AGC_POINTS_MAX / 2 && init->point_number != AGC_POINTS_MAX)
+        ALGO_ERR("[AGC] Point_length value error, point number should be %d or %d\t", AGC_POINTS_MAX / 2,
+                 AGC_POINTS_MAX);
+#else
     if (init->point_number != AGC_POINTS_MAX / 4 && init->point_number != AGC_POINTS_MAX / 2 &&
         init->point_number != AGC_POINTS_MAX)
         ALGO_ERR("[AGC] Point_length value error, point number should be %d, %d\t", AGC_POINTS_MAX / 2,
                  AGC_POINTS_MAX);
+#endif
     else if (init->channel < 1 || init->channel > AGC_CHANNELS_MAX)
         ALGO_ERR("[AGC] Channel value error\t");
     else if ((unsigned int)init->dgain_enable > 1)
@@ -273,6 +452,52 @@ AGC_HANDLE IaaAgc_Init(char *working_buffer, AudioAgcInit *init)
     return NULL;
 }
 
+#ifdef AGC_HISTORY
+int IaaAgc_Run(AGC_HANDLE handle, short *samples)
+{
+    struct apc_agc *agc = handle;
+    int             count, loud_samples, loud, change, i;
+    int16_t *       block;
+
+    if (!agc)
+    {
+        ALGO_ERR("AGC working buffer is NULL!");
+        return -1;
+    }
+    if (!agc->initialised)
+    {
+        ALGO_ERR("Please initialize AGC first!");
+        return -1;
+    }
+    count = agc->init.point_number * agc->init.channel;
+    block = agc->history + agc->block * count;
+    memcpy(block, samples, count * sizeof(*block));
+    agc->gated = 0;
+    apc_agc_apply(agc, block);
+    for (i = loud_samples = 0; i < count; i += agc->init.channel)
+        loud_samples += abs(block[i]) > LOUD_SAMPLE;
+    loud = loud_samples >= LOUD_COUNT;
+    if (++agc->block < AGC_POINTS_MAX / (int)agc->init.point_number)
+    {
+#ifdef AGC_LOUD_RESTART
+        if (loud)
+            agc->block = 0;
+#endif
+        return agc->gain_init;
+    }
+    agc->block = 0;
+    follow(agc, wanted_change(agc));
+    if (loud)
+    {
+        change = peak_to_db(db_to_level(LIMIT_DB)) - peak_to_db(find_peak(block, count, agc->init.channel));
+        if (change < -agc->drop_max)
+            change = -agc->drop_max;
+        set_gain(agc, agc->gain + change);
+        agc->raise_count = 0;
+    }
+    return agc->gain_init;
+}
+#else
 int IaaAgc_Run(AGC_HANDLE handle, short *samples)
 {
     struct apc_agc *agc = handle;
@@ -311,6 +536,7 @@ int IaaAgc_Run(AGC_HANDLE handle, short *samples)
         agc->gain = (int)(agc->gate_attenuation / 100) * (1 - LEVELS - level_to_db(rms >> 8));
     return agc->gain_init;
 }
+#endif
 
 void IaaAgc_Release(AGC_HANDLE handle)
 {

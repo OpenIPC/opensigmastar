@@ -96,6 +96,13 @@ void _DrvPnlIfTransMipiDsiConfigToHal(MhalPnlMipiDsiConfig_t *pstMhalCfg, HalPnl
     pstHalCfg->u16VirHsyncEnd  = pstMhalCfg->u16VirHsyncEnd;
     pstHalCfg->u16VsyncRef     = pstMhalCfg->u16VsyncRef;
     pstHalCfg->u16DataClkSkew  = pstMhalCfg->u16DataClkSkew;
+    pstHalCfg->u8PolCh0        = pstMhalCfg->u8PolCh0;
+    pstHalCfg->u8PolCh1        = pstMhalCfg->u8PolCh1;
+    pstHalCfg->u8PolCh2        = pstMhalCfg->u8PolCh2;
+    pstHalCfg->u8PolCh3        = pstMhalCfg->u8PolCh3;
+    pstHalCfg->u8PolCh4        = pstMhalCfg->u8PolCh4;
+    pstHalCfg->enPacketType    = pstMhalCfg->enPacketType == E_MHAL_PNL_MIPI_DSI_PACKET_TYPE_GENERIC ? E_HAL_PNL_MIPI_DSI_PACKET_TYPE_GENERIC :
+                                                                                              E_HAL_PNL_MIPI_DSI_PACKET_TYPE_DCS;
 }
 
 void _DrvPnlIfTransMipiDsiConfigToMHal(MhalPnlMipiDsiConfig_t *pstMhalCfg, HalPnlMipiDsiConfig_t *pstHalCfg)
@@ -148,6 +155,13 @@ void _DrvPnlIfTransMipiDsiConfigToMHal(MhalPnlMipiDsiConfig_t *pstMhalCfg, HalPn
     pstMhalCfg->u16VirHsyncEnd  = pstHalCfg->u16VirHsyncEnd;
     pstMhalCfg->u16VsyncRef     = pstHalCfg->u16VsyncRef;
     pstMhalCfg->u16DataClkSkew  = pstHalCfg->u16DataClkSkew;
+    pstMhalCfg->u8PolCh0        = pstHalCfg->u8PolCh0;
+    pstMhalCfg->u8PolCh1        = pstHalCfg->u8PolCh1;
+    pstMhalCfg->u8PolCh2        = pstHalCfg->u8PolCh2;
+    pstMhalCfg->u8PolCh3        = pstHalCfg->u8PolCh3;
+    pstMhalCfg->u8PolCh4        = pstHalCfg->u8PolCh4;
+    pstMhalCfg->enPacketType    = pstHalCfg->enPacketType == E_HAL_PNL_MIPI_DSI_PACKET_TYPE_GENERIC ? E_MHAL_PNL_MIPI_DSI_PACKET_TYPE_GENERIC :
+                                                                                              E_MHAL_PNL_MIPI_DSI_PACKET_TYPE_DCS;
 }
 
 
@@ -605,6 +619,7 @@ bool DrvPnlIfGetClkConfig(void *pCtx, bool *pbEn, u32 *pu32ClkRate, u32 u32ClkNu
     HalPnlClkConfig_t stHalClkCfg;
 
     memset(&stQueryCfg, 0, sizeof(HalPnlQueryConfig_t));
+    memset(&stHalClkCfg, 0, sizeof(HalPnlClkConfig_t));
 
     stQueryCfg.stInCfg.enQueryType = E_HAL_PNL_QUERY_CLK_GET;
     stQueryCfg.stInCfg.u32CfgSize = sizeof(HalPnlClkConfig_t);
@@ -652,6 +667,7 @@ bool DrvPnlIfCreateInstance(void **pCtx, MhalPnlLinkType_e enLinkType, u16 u16Id
     DrvPnlCtxAllocConfig_t stCtxAllcCfg;
     DrvPnlCtxConfig_t *pPnlCtxCfg = NULL;
     bool bRet = 1;
+    HalPnlQueryConfig_t stQueryCfg;
 
     DrvPnlCtxInit();
     HalPnlIfInit();
@@ -682,6 +698,12 @@ bool DrvPnlIfCreateInstance(void **pCtx, MhalPnlLinkType_e enLinkType, u16 u16Id
         {
             bRet = 1;
         }
+
+        memset(&stQueryCfg, 0, sizeof(HalPnlQueryConfig_t));
+        stQueryCfg.stInCfg.enQueryType = E_HAL_PNL_QUERY_INIT;
+        stQueryCfg.stInCfg.u32CfgSize = 0;
+        stQueryCfg.stInCfg.pInCfg = NULL;
+        bRet = _DrvPnlIfExecuteQuery((void *)pCtx, &stQueryCfg);
     }
     else
     {
@@ -729,6 +751,7 @@ bool DrvPnlIfSetParamConfig(void *pCtx, MhalPnlParamConfig_t *pParamCfg)
     HalPnlQueryConfig_t stQueryCfg;
     HalPnlParamConfig_t stHalParamCfg;
     memset(&stQueryCfg, 0, sizeof(HalPnlQueryConfig_t));
+    memset(&stHalParamCfg, 0, sizeof(HalPnlParamConfig_t));
 
     stQueryCfg.stInCfg.enQueryType = E_HAL_PNL_QUERY_PARAM;
     stQueryCfg.stInCfg.u32CfgSize = sizeof(HalPnlParamConfig_t);
@@ -758,6 +781,7 @@ bool DrvPnlIfSetMipiDsiConfig(void *pCtx, MhalPnlMipiDsiConfig_t *stpMipiDsiCfg)
     HalPnlQueryConfig_t stQueryCfg;
     HalPnlMipiDsiConfig_t stHalMipiDsiParamCfg;
     memset(&stQueryCfg, 0, sizeof(HalPnlQueryConfig_t));
+    memset(&stHalMipiDsiParamCfg, 0, sizeof(HalPnlMipiDsiConfig_t));
 
     stQueryCfg.stInCfg.enQueryType = E_HAL_PNL_QUERY_MIPIDSI_PARAM;
     stQueryCfg.stInCfg.u32CfgSize = sizeof(HalPnlMipiDsiConfig_t);
@@ -766,6 +790,10 @@ bool DrvPnlIfSetMipiDsiConfig(void *pCtx, MhalPnlMipiDsiConfig_t *stpMipiDsiCfg)
     _DrvPnlIfTransMipiDsiConfigToHal(stpMipiDsiCfg, &stHalMipiDsiParamCfg);
 
     bRet = _DrvPnlIfExecuteQuery(pCtx, &stQueryCfg);
+    if(stHalMipiDsiParamCfg.bCmdErr)
+    {
+        bRet = 0;
+    }
 
     return bRet;
 }
@@ -788,6 +816,7 @@ bool DrvPnlIfSetSscConfig(void *pCtx, MhalPnlSscConfig_t *pstSscCfg)
     HalPnlQueryConfig_t stQueryCfg;
     HalPnlSscConfig_t stHalSscCfg;
     memset(&stQueryCfg, 0, sizeof(HalPnlQueryConfig_t));
+    memset(&stHalSscCfg, 0, sizeof(HalPnlSscConfig_t));
 
     stQueryCfg.stInCfg.enQueryType = E_HAL_PNL_QUERY_SSC;
     stQueryCfg.stInCfg.u32CfgSize = sizeof(HalPnlSscConfig_t);
@@ -807,6 +836,7 @@ bool DrvPnlIfSetTimingConfig(void *pCtx, MhalPnlTimingConfig_t *pstTimingCfg)
     HalPnlQueryConfig_t stQueryCfg;
     HalPnlTimingConfig_t stHalTimingCfg;
     memset(&stQueryCfg, 0, sizeof(HalPnlQueryConfig_t));
+    memset(&stHalTimingCfg, 0, sizeof(HalPnlTimingConfig_t));
 
     stQueryCfg.stInCfg.enQueryType = E_HAL_PNL_QUERY_TIMING;
     stQueryCfg.stInCfg.u32CfgSize = sizeof(HalPnlTimingConfig_t);
@@ -837,6 +867,7 @@ bool DrvPnlIfSetPowerConfig(void *pCtx, MhalPnlPowerConfig_t *pstPowerCfg)
     HalPnlQueryConfig_t stQueryCfg;
     HalPnlPowerConfig_t stHalPowerCfg;
     memset(&stQueryCfg, 0, sizeof(HalPnlQueryConfig_t));
+    memset(&stHalPowerCfg, 0, sizeof(HalPnlPowerConfig_t));
 
     stQueryCfg.stInCfg.enQueryType = E_HAL_PNL_QUERY_POWER;
     stQueryCfg.stInCfg.u32CfgSize = sizeof(HalPnlPowerConfig_t);
@@ -867,6 +898,7 @@ bool DrvPnlIfSetBackLightOnOffConfig(void *pCtx, MhalPnlBackLightOnOffConfig_t *
     HalPnlQueryConfig_t stQueryCfg;
     HalPnlBackLightOnOffConfig_t stHalBackLightOnOffCfg;
     memset(&stQueryCfg, 0, sizeof(HalPnlQueryConfig_t));
+    memset(&stHalBackLightOnOffCfg, 0, sizeof(HalPnlBackLightOnOffConfig_t));
 
     stQueryCfg.stInCfg.enQueryType = E_HAL_PNL_QUERY_BACKLIGHT_ONOFF;
     stQueryCfg.stInCfg.u32CfgSize = sizeof(HalPnlBackLightOnOffConfig_t);
@@ -895,6 +927,7 @@ bool DrvPnlIfSetBackLightLevelConfig(void *pCtx, MhalPnlBackLightLevelConfig_t *
     HalPnlQueryConfig_t stQueryCfg;
     HalPnlBackLightLevelConfig_t stHalBackLightLevelCfg;
     memset(&stQueryCfg, 0, sizeof(HalPnlBackLightLevelConfig_t));
+    memset(&stHalBackLightLevelCfg, 0, sizeof(HalPnlBackLightLevelConfig_t));
 
     stQueryCfg.stInCfg.enQueryType = E_HAL_PNL_QUERY_BACKLIGHT_LEVEL;
     stQueryCfg.stInCfg.u32CfgSize = sizeof(HalPnlBackLightLevelConfig_t);
@@ -924,6 +957,7 @@ bool DrvPnlIfSetDrvCurrentConfig(void *pCtx, MhalPnlDrvCurrentConfig_t* pstCurpD
     HalPnlQueryConfig_t stQueryCfg;
     HalPnlCurrentConfig_t stHalCurrentCfg;
     memset(&stQueryCfg, 0, sizeof(HalPnlCurrentConfig_t));
+    memset(&stHalCurrentCfg, 0, sizeof(HalPnlCurrentConfig_t));
 
     stQueryCfg.stInCfg.enQueryType = E_HAL_PNL_QUERY_CURRENT;
     stQueryCfg.stInCfg.u32CfgSize = sizeof(HalPnlCurrentConfig_t);
@@ -943,6 +977,7 @@ bool DrvPnlIfSetTestPatternConfig(void *pCtx, MhalPnlTestPatternConfig_t *pstTes
     HalPnlQueryConfig_t stQueryCfg;
     HalPnlTestPatternConfig_t stHalTestPatCfg;
     memset(&stQueryCfg, 0, sizeof(HalPnlCurrentConfig_t));
+    memset(&stHalTestPatCfg, 0, sizeof(HalPnlTestPatternConfig_t));
 
     stQueryCfg.stInCfg.enQueryType = E_HAL_PNL_QUERY_TESTPAT;
     stQueryCfg.stInCfg.u32CfgSize = sizeof(HalPnlTestPatternConfig_t);

@@ -176,4 +176,10 @@ typedef struct
     MS_BOOL bYuvOutput;
 } MHAL_RGN_GopVideoTimingInfoConfig_t;
 
+typedef enum
+{
+    E_MHAL_GOP_OUT_FMT_RGB = 0,
+    E_MHAL_GOP_OUT_FMT_YUV = 1,
+} MHAL_RGN_OutFmtType_e;
+
 #endif //_MHAL_RGN_DATATYPE_H_

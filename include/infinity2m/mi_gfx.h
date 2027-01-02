@@ -78,6 +78,12 @@ MI_S32 MI_GFX_BitBlit(MI_GFX_Surface_t *pstSrc, MI_GFX_Rect_t *pstSrcRect,
 //------------------------------------------------------------------------------------------------
 MI_S32 MI_GFX_SetPalette(MI_GFX_ColorFmt_e eColorFmt, MI_GFX_Palette_t* pstPalette);
 
+/* not in the 2020 SDK: modules and library of 2022 */
+MI_S32 MI_GFX_GetARGB1555AlphaValue(MI_U8 *pu8Value);
+MI_S32 MI_GFX_SetARGB1555AlphaValue(MI_U8 u8Value);
+MI_S32 MI_GFX_GetInitialScalingCoeff(MI_U16 *pu16Coeff);
+MI_S32 MI_GFX_SetInitialScalingCoeff(MI_U16 u16Coeff);
+
 MI_S32 MI_GFX_InitDev(MI_GFX_InitParam_t *pstInitParam);
 MI_S32 MI_GFX_DeInitDev(void);
 

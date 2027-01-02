@@ -491,6 +491,9 @@ typedef struct
     MS_U8    u8DrvCurTap2Ch1;
     MS_U8    u8DrvCurTap2Ch2;
     MS_U8    u8DrvCurTap2Ch3;
+    MS_U8    u8DrvCurPdRtermCh;
+    MS_U8    u8DrvCurPdLdoPreDrvCh;
+    MS_U8    u8DrvCurPdLdoMuxCh;
 } drvHDMITX_ANALOG_DRC_CUR_CONFIG;
 
 typedef enum

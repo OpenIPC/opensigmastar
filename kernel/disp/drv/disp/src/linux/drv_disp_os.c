@@ -23,6 +23,7 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
 #include "mhal_disp.h"
 
 
+#include <linux/namei.h>
 #include "imi_heap.h"
 #include "mdrv_padmux.h"
 #include "hal_disp_chip.h"
@@ -196,7 +197,14 @@ bool DrvDispOsSetClkOn(void *pClkRate, u32 u32ClkRateSize)
                 {
                     clk_rate = clk_rate_buf[idx];
                     hw_parent = CamClkGetParentByIndex(__CamClkGetHw(disp_clks[idx]), clk_rate);
-                    CamClkSetParent(disp_clks[idx], hw_parent->clk);
+                    if(hw_parent)
+                    {
+                        CamClkSetParent(disp_clks[idx], hw_parent->clk);
+                    }
+                    else
+                    {
+                        DISP_ERR("%s %d, CLK_%d has no parent %ld\n", __FUNCTION__, __LINE__, idx, clk_rate);
+                    }
                 }
                 else
                 {
@@ -303,6 +311,188 @@ u64 DrvDispOsGetSystemTimeStamp (void)
     return u64TimeStamp;
 }
 
+s32 DrvDispOsSplit(u8 **arr, u8 *str, u8 *del)
+{
+    char *cur = (char *)str;
+    char *token = NULL;
+    int cnt = 0;
+
+    token = strsep(&cur, (char *)del);
+    while (token)
+    {
+        if (cnt >= DISP_OS_STRING_MAX)
+        {
+            DISP_ERR("%s %d, Out of Size\n", __FUNCTION__, __LINE__);
+            break;
+        }
+        arr[cnt] = (u8 *)token;
+        token = strsep(&cur, (char *)del);
+        cnt++;
+    }
+    return cnt;
+}
+
+u32 DrvDispOsGetFileSize(u8 *path)
+{
+    struct path p;
+    struct kstat ks;
+    int filesize;
+
+    if (kern_path((char *)path, 0, &p))
+        return 0;
+    filesize = vfs_getattr(&p, &ks) ? 0 : ks.size;
+    path_put(&p);
+    return filesize;
+}
+
+bool DrvDispOsOpenFile(u8 *path, s32 flag, s32 mode, DrvDispOsFileConfig_t *pstFileCfg)
+{
+    bool bRet = 1;
+    mm_segment_t oldfs;
+    int err;
+
+    pstFileCfg->pFile = NULL;
+    oldfs = get_fs();
+    set_fs(KERNEL_DS);
+    pstFileCfg->pFile = filp_open((char *)path, flag, mode);
+    set_fs(oldfs);
+    if (!IS_ERR(pstFileCfg->pFile))
+        return bRet;
+    err = PTR_ERR(pstFileCfg->pFile);
+    DISP_ERR("%s %d, Open File Fail\n", __FUNCTION__, __LINE__);
+    pstFileCfg->pFile = NULL;
+    return 0;
+}
+
+s32 DrvDispOsWriteFile(DrvDispOsFileConfig_t *pFileCfg, u8 *buf, s32 writelen)
+{
+    mm_segment_t oldfs;
+    int ret;
+    unsigned long long offset = 0;
+
+    oldfs = get_fs();
+    set_fs(KERNEL_DS);
+
+    ret = vfs_write(pFileCfg->pFile, (char *)buf, writelen, &offset);
+
+    set_fs(oldfs);
+    return ret;
+}
+
+s32 DrvDispOsReadFile(DrvDispOsFileConfig_t *pFileCfg, u8 *buf, s32 readlen)
+{
+    mm_segment_t oldfs;
+    int ret;
+    unsigned long long offset = 0;
+
+    oldfs = get_fs();
+    set_fs(KERNEL_DS);
+
+    ret = vfs_read(pFileCfg->pFile, (char *)buf, readlen, &offset);
+
+    set_fs(oldfs);
+    return ret;
+}
+
+s32 DrvDispOsCloseFile(DrvDispOsFileConfig_t *pFileCfg)
+{
+    filp_close(pFileCfg->pFile, NULL);
+    return 0;
+}
+
+void DrvDispOsSplitByToken(DrvDispOsStrConfig_t *pstStrCfg, u8 *pBuf, u8 *token)
+{
+    pstStrCfg->argc = DrvDispOsSplit(pstStrCfg->argv, pBuf, token);
+}
+
+void DrvDispOsParsingTxt(u8 *pFileName, DrvDispOsTextConfig_t *pstTxtCfg)
+{
+    DrvDispOsFileConfig_t stReadFileCfg;
+    char *pBuf;
+    int FileSize;
+    int ReadLen;
+    char filedel[] = "\n";
+    char linedel[] = " ";
+    int i, j, len;
+    DrvDispOsStrConfig_t stLineStrCfg;
+    DrvDispOsStrConfig_t stFileStrCfg;
+    DrvDispOsTextItemConfig_t *pstTxtItemCfg;
+
+    pstTxtCfg->pstItem = NULL;
+    pstTxtCfg->u32Size = 0;
+
+    if (!DrvDispOsOpenFile(pFileName, O_RDONLY, 0, &stReadFileCfg))
+        return;
+
+    FileSize = DrvDispOsGetFileSize(pFileName);
+    pBuf = FileSize < 0 ? NULL : DrvDispOsMemAlloc(FileSize + 1);
+    if (pBuf == NULL)
+    {
+        DISP_ERR("%s %d, Alloc Fail, FileSize %d\n", __FUNCTION__, __LINE__, FileSize);
+        DrvDispOsCloseFile(&stReadFileCfg);
+        return;
+    }
+
+    ReadLen = DrvDispOsReadFile(&stReadFileCfg, (u8 *)pBuf, FileSize);
+    DrvDispOsCloseFile(&stReadFileCfg);
+    pBuf[ReadLen > 0 ? ReadLen : 0] = '\0';
+
+    DrvDispOsSplitByToken(&stFileStrCfg, (u8 *)pBuf, (u8 *)filedel);
+    pstTxtCfg->pstItem = DrvDispOsMemAlloc(sizeof(DrvDispOsTextItemConfig_t) * stFileStrCfg.argc);
+    if (pstTxtCfg->pstItem)
+    {
+        for (i = 0; i < stFileStrCfg.argc; i++)
+        {
+            DrvDispOsSplitByToken(&stLineStrCfg, stFileStrCfg.argv[i], (u8 *)linedel);
+            len = strlen((char *)stLineStrCfg.argv[0]);
+            if ((len == 0) || (stLineStrCfg.argv[0][0] == '#'))
+                continue;
+            if (len >= sizeof(pstTxtItemCfg->pu8Name))
+            {
+                DISP_ERR("%s %d, Name too long, line %d\n", __FUNCTION__, __LINE__, i + 1);
+                continue;
+            }
+            pstTxtItemCfg = &pstTxtCfg->pstItem[pstTxtCfg->u32Size++];
+            memcpy(pstTxtItemCfg->pu8Name, stLineStrCfg.argv[0], len + 1);
+            for (j = 1; j < stLineStrCfg.argc; j++)
+            {
+                if (stLineStrCfg.argv[j][0] == '#')
+                    break;
+                len = strlen((char *)stLineStrCfg.argv[j]);
+                if (len >= sizeof(pstTxtItemCfg->pu8Value))
+                {
+                    DISP_ERR("%s %d, Value too long, line %d\n", __FUNCTION__, __LINE__, i + 1);
+                    continue;
+                }
+                if (len != 0 && (strcmp((char *)stLineStrCfg.argv[j], "=") != 0))
+                    memcpy(pstTxtItemCfg->pu8Value, stLineStrCfg.argv[j], len + 1);
+            }
+        }
+    }
+    CamOsMemRelease(pBuf);
+}
+
+void DrvDispOsStrToL(u8 *pStr, u16 u16Base, u16 *pu16Val)
+{
+    int ret;
+    long u16Val = 0;
+
+    ret = kstrtol((char *)pStr, u16Base, &u16Val);
+    *pu16Val = (u16)u16Val;
+}
+
+bool DrvDispOsStrCmp(u8 *pu8Str, u8 *pu8Pat)
+{
+    if (strcmp((char *)pu8Str, (char *)pu8Pat) == 0)
+    {
+        return 0;
+    }
+    else
+    {
+        return 1;
+    }
+}
+
 EXPORT_SYMBOL(MHAL_DISP_DeviceSetBackGroundColor);
 EXPORT_SYMBOL(MHAL_DISP_VideoLayerUnBind);
 EXPORT_SYMBOL(MHAL_DISP_VideoLayerCreateInstance);
@@ -343,7 +533,14 @@ EXPORT_SYMBOL(MHAL_DISP_DeviceSetColorTempeture);
 EXPORT_SYMBOL(MHAL_DISP_DeviceSetLcdParam);
 EXPORT_SYMBOL(MHAL_DISP_DeviceSetGammaParam);
 EXPORT_SYMBOL(MHAL_DISP_DeviceGetTimeZone);
+EXPORT_SYMBOL(MHAL_DISP_DeviceSetTimeZoneConfig);
 EXPORT_SYMBOL(MHAL_DISP_DeviceGetDisplayInfo);
+EXPORT_SYMBOL(MHAL_DISP_DeviceSetPqConfig);
+EXPORT_SYMBOL(MHAL_DISP_DeviceSetConfig);
+EXPORT_SYMBOL(MHAL_DISP_DeviceGetHwCount);
+EXPORT_SYMBOL(MHAL_DISP_VideoLayerGetHwCount);
+EXPORT_SYMBOL(MHAL_DISP_InputPortGetHwCount);
+EXPORT_SYMBOL(MHAL_DISP_GetDevIrqById);
 EXPORT_SYMBOL(MHAL_DISP_DeviceGetInstance);
 
 EXPORT_SYMBOL(DrvDispOsMemRelease);

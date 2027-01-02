@@ -80,6 +80,8 @@ typedef enum
     E_MHAL_DISP_CSC_MATRIX_RGB_TO_BT601_PC,      /* change color space from RGB to BT.601 */
     E_MHAL_DISP_CSC_MATRIX_RGB_TO_BT709_PC,      /* change color space from RGB to BT.709 */
 
+    E_MHAL_DISP_CSC_MATRIX_USER,                 /* matrix of the PQ file */
+
     E_MHAL_DISP_CSC_MATRIX_MAX
 } MHAL_DISP_CscMattrix_e;
 
@@ -504,6 +506,11 @@ typedef struct
     MHAL_DISP_TimeZoneType_e enType;
 }MHAL_DISP_TimeZone_t;
 
+typedef struct MHAL_DISP_TimeZoneConfig_s
+{
+    MS_U16 u16InvalidArea[5];   /* percent of each zone in which no flip is wanted, indexed by MHAL_DISP_TimeZoneType_e */
+}MHAL_DISP_TimeZoneConfig_t;
+
 
 typedef struct
 {
@@ -516,5 +523,25 @@ typedef struct
     MS_BOOL bInterlaceMode;
     MS_BOOL bYuvOutput;
 }MHAL_DISP_DisplayInfo_t;
+
+typedef struct
+{
+    MS_U32 u32PqFlags;      /* 0x80000: pData is the id (MS_U32) of a loaded PQ set */
+    MS_U32 u32DataSize;
+    void *pData;
+}MHAL_DISP_PqConfig_t;
+
+typedef enum
+{
+    E_MHAL_DISP_DEVICE_CONFIG_BOOTLOGO = 0x01,
+    E_MHAL_DISP_DEVICE_CONFIG_COLORID  = 0x02,
+}MHAL_DISP_DeviceConfigType_e;
+
+typedef struct
+{
+    MS_U32 u32Type;         /* MHAL_DISP_DeviceConfigType_e, which of the values below are given */
+    MS_BOOL bBootlogoEn;
+    MS_U8 u8ColorId;
+}MHAL_DISP_DeviceConfig_t;
 
 #endif

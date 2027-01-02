@@ -286,7 +286,11 @@ void CamOsMsSleep(u32 nMsec)
 {
 #define DIV_ROUND_UP(n, d) (((n) + (d) - 1) / (d))
 #define MS_SLEEP_ACCURACY       10
+#ifdef CAM_OS_API_2019
+    usleep((useconds_t)nMsec*1000);
+#else
     usleep((useconds_t)DIV_ROUND_UP(nMsec, MS_SLEEP_ACCURACY)*MS_SLEEP_ACCURACY*1000);
+#endif
 }
 
 void CamOsUsSleep(u32 nUsec)
@@ -564,6 +568,16 @@ CamOsRet_e CamOsThreadJoin(CamOsThread tThread)
 {
     CamOsRet_e eRet = CAM_OS_OK;
     CamOsThreadHandleLinuxUser_t *ptTaskHandle = (CamOsThreadHandleLinuxUser_t *)tThread;
+#ifdef CAM_OS_API_2019
+    if(ptTaskHandle && ptTaskHandle->tThreadHandle)
+    {
+        pthread_join(ptTaskHandle->tThreadHandle, NULL);
+    }
+    else
+    {
+        eRet = CAM_OS_PARAM_ERR;
+    }
+#else
     if(ptTaskHandle)
     {
         if(ptTaskHandle->tThreadHandle)
@@ -583,6 +597,7 @@ CamOsRet_e CamOsThreadJoin(CamOsThread tThread)
     {
         eRet = CAM_OS_PARAM_ERR;
     }
+#endif
     return eRet;
 }
 
@@ -825,7 +840,9 @@ CamOsRet_e CamOsTsemInit(CamOsTsem_t *ptTsem, u32 nVal)
             if(0 != sem_init(&ptHandle->tSem, 1, nVal))
             {
                 CAM_OS_WARN("init fail");
+#ifndef CAM_OS_API_2019
                 CamOsPrintf("err: %d\n", errno);
+#endif
                 eRet = CAM_OS_FAIL;
             }
             else
@@ -2153,14 +2170,18 @@ CamOsRet_e CamOsPropertyGet(const char *szKey, char *szValue, const char *szDefa
 
 u64 CamOsMathDivU64(u64 nDividend, u64 nDivisor, u64 *pRemainder)
 {
+#ifndef CAM_OS_API_2019
     if (pRemainder)
+#endif
         *pRemainder = nDividend % nDivisor;
     return nDividend / nDivisor;
 }
 
 s64 CamOsMathDivS64(s64 nDividend, s64 nDivisor, s64 *pRemainder)
 {
+#ifndef CAM_OS_API_2019
     if (pRemainder)
+#endif
         *pRemainder = nDividend % nDivisor;
     return nDividend / nDivisor;
 }
@@ -2425,7 +2446,11 @@ s32 CamOsAtomicFetchXor(CamOsAtomic_t *ptAtomic, s32 nValue)
     }
 }
 
+#ifdef CAM_OS_API_2019
+extern CamOsRet_e _CamOsIdrInit(CamOsIdr_t *ptIdr);
+#else
 extern CamOsRet_e _CamOsIdrInit(CamOsIdr_t *ptIdr, u32 nEntryNum);
+#endif
 extern void _CamOsIdrDestroy(CamOsIdr_t *ptIdr);
 extern s32 _CamOsIdrAlloc(CamOsIdr_t *ptIdr, void *pPtr, s32 nStart, s32 nEnd);
 extern void _CamOsIdrRemove(CamOsIdr_t *ptIdr, s32 nId);
@@ -2434,16 +2459,22 @@ extern void *_CamOsIdrFind(CamOsIdr_t *ptIdr, s32 nId);
 CamOsRet_e CamOsIdrInit(CamOsIdr_t *ptIdr)
 {
     CamOsRet_e eRet = CAM_OS_OK;
+#ifdef CAM_OS_API_2019
+    eRet = _CamOsIdrInit(ptIdr);
+#else
     eRet = _CamOsIdrInit(ptIdr, 0);
+#endif
     return eRet;
 }
 
+#ifndef CAM_OS_API_2019
 CamOsRet_e CamOsIdrInitEx(CamOsIdr_t *ptIdr, u32 nEntryNum)
 {
     CamOsRet_e eRet = CAM_OS_OK;
     eRet = _CamOsIdrInit(ptIdr, nEntryNum);
     return eRet;
 }
+#endif
 
 void CamOsIdrDestroy(CamOsIdr_t *ptIdr)
 {
@@ -2465,6 +2496,91 @@ void *CamOsIdrFind(CamOsIdr_t *ptIdr, s32 nId)
     return _CamOsIdrFind(ptIdr, nId);
 }
 
+#ifdef CAM_OS_API_2019
+#define REG_ADDR_BASE 0x1F000000
+#define REG_ADDR_MEM_SIZE 0x2025A4
+#define REG_ADDR_CHIP_ID 0x3C00
+
+CamOsMemSize_e CamOsPhysMemSize(void)
+{
+    void *map_addr = NULL;
+    s32 nMemFd = -1;
+    u32 nRegs = 0;
+    u32 nPageSize = getpagesize();
+
+    do
+    {
+        if ((nMemFd = open("/dev/mem", O_RDWR | O_SYNC)) < 0)
+        {
+            CAM_OS_WARN("open /dev/mem fail");
+            break;
+        }
+
+        map_addr = mmap(0, nPageSize, PROT_READ | PROT_WRITE, MAP_SHARED, nMemFd,
+                        (REG_ADDR_BASE + REG_ADDR_MEM_SIZE) & ~(nPageSize - 1));
+        if (map_addr == MAP_FAILED)
+        {
+            CAM_OS_WARN("mmap fail");
+            break;
+        }
+
+        nRegs = *(u32 *)(map_addr + (REG_ADDR_MEM_SIZE % nPageSize));
+
+        if (munmap(map_addr, nPageSize))
+        {
+            CamOsPrintf("%s: mumap %p is error(%s)\n", __func__, map_addr, strerror(errno));
+        }
+    }
+    while(0);
+
+    if (nMemFd >= 0)
+    {
+        close(nMemFd);
+    }
+
+    return (nRegs >> 12) & 0xF;
+}
+
+u32 CamOsChipId(void)
+{
+    void *map_addr = NULL;
+    s32 nMemFd = -1;
+    u32 nRegs = 0;
+    u32 nPageSize = getpagesize();
+
+    do
+    {
+        if ((nMemFd = open("/dev/mem", O_RDWR | O_SYNC)) < 0)
+        {
+            CAM_OS_WARN("open /dev/mem fail");
+            break;
+        }
+
+        map_addr = mmap(0, nPageSize, PROT_READ | PROT_WRITE, MAP_SHARED, nMemFd,
+                        (REG_ADDR_BASE + REG_ADDR_CHIP_ID) & ~(nPageSize - 1));
+        if (map_addr == MAP_FAILED)
+        {
+            CAM_OS_WARN("mmap fail");
+            break;
+        }
+
+        nRegs = *(u32 *)(map_addr + (REG_ADDR_CHIP_ID % nPageSize));
+
+        if (munmap(map_addr, nPageSize))
+        {
+            CamOsPrintf("%s: mumap %p is error(%s)\n", __func__, map_addr, strerror(errno));
+        }
+    }
+    while(0);
+
+    if (nMemFd >= 0)
+    {
+        close(nMemFd);
+    }
+
+    return nRegs & 0x3FFFFF;
+}
+#else
 CamOsMemSize_e CamOsPhysMemSize(void)
 {
     CamOsDramInfo_t tInfo = {0};
@@ -2553,6 +2669,7 @@ u32 CamOsChipRevision(void)
 
     return rev;
 }
+#endif
 
 CamOsRet_e CamOsIrqRequest(u32 nIrq, CamOsIrqHandler pfnHandler, const char *szName, void *pDevId)
 {
@@ -2583,10 +2700,12 @@ CamOsRet_e FORCE_INLINE CamOsInInterrupt(void)
     return eRet;
 }
 
+#ifndef CAM_OS_API_2019
 void FORCE_INLINE CamOsMemoryBarrier(void)
 {
     asm volatile("": : :"memory");
 }
+#endif
 
 void FORCE_INLINE CamOsSmpMemoryBarrier(void)
 {

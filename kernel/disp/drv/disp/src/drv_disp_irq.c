@@ -65,10 +65,28 @@ void DrvDispIrqSetIsrNum(u32 u32DevId, u32 u32IsrNum)
     gstDispIrqCfg[u32DevId].u32IrqNum = u32IsrNum;
 }
 
+bool DrvDispIrqGetIsrNumByDevId(u32 u32DevId, u32 *pu32IsrNum)
+{
+    if(u32DevId >= HAL_DISP_DEVICE_IRQ_MAX || !gstDispIrqCfg[u32DevId].bInit)
+    {
+        DISP_ERR("%s %d, DevId %ld: no Irq\n", __FUNCTION__, __LINE__, u32DevId);
+        return 0;
+    }
+
+    *pu32IsrNum = gstDispIrqCfg[u32DevId].u32IrqNum;
+    return 1;
+}
+
 bool DrvDispIrqGetIsrNum(void *pDevCtx, u32 *pu32IsrNum)
 {
     bool bRet = 1;
     DrvDispCtxConfig_t *pstDispCtx = (DrvDispCtxConfig_t *)pDevCtx;
+
+    if(!DrvDispCtxIsLive(pDevCtx))
+    {
+        DISP_ERR("%s %d, No such Device\n", __FUNCTION__, __LINE__);
+        return 0;
+    }
 
     if(pstDispCtx->enCtxType == E_DISP_CTX_TYPE_DEVICE)
     {
@@ -99,6 +117,13 @@ bool DrvDispIrqEnable(void *pDevCtx, u32 u32DevIrq, bool bEnable)
 {
     bool bRet = 1;
     DrvDispCtxConfig_t *pstDispCtx = (DrvDispCtxConfig_t *)pDevCtx;
+
+    if(!DrvDispCtxIsLive(pDevCtx))
+    {
+        DISP_ERR("%s %d, No such Device\n", __FUNCTION__, __LINE__);
+        return 0;
+    }
+
     if(pstDispCtx->enCtxType == E_DISP_CTX_TYPE_DEVICE)
     {
         if(gstDispIrqCfg[pstDispCtx->u32Idx].u32IrqNum == u32DevIrq)
@@ -127,6 +152,12 @@ bool DrvDispIrqGetFlag(void *pDevCtx, MHAL_DISP_IRQFlag_t *pstIrqFlag)
     u32 u32IrqFlag;
     DrvDispCtxConfig_t *pstDispCtx = (DrvDispCtxConfig_t *)pDevCtx;
 
+    if(!DrvDispCtxIsLive(pDevCtx))
+    {
+        DISP_ERR("%s %d, No such Device\n", __FUNCTION__, __LINE__);
+        return 0;
+    }
+
     if(pstDispCtx->enCtxType == E_DISP_CTX_TYPE_DEVICE)
     {
         HalDispIrqIoCtl(E_HAL_DISP_IRQ_IOCTL_GET_FLAG, E_HAL_DISP_IRQ_TYPE_VSYNC, (void *)&u32IrqFlag);
@@ -149,6 +180,12 @@ bool DrvDispIrqClear(void *pDevCtx, void* pData)
     DrvDispCtxConfig_t *pstDispCtx = (DrvDispCtxConfig_t *)pDevCtx;
     MHAL_DISP_IRQFlag_t *pstIrqFlag = (MHAL_DISP_IRQFlag_t *)pData;
 
+    if(!DrvDispCtxIsLive(pDevCtx))
+    {
+        DISP_ERR("%s %d, No such Device\n", __FUNCTION__, __LINE__);
+        return 0;
+    }
+
     if(pstDispCtx->enCtxType == E_DISP_CTX_TYPE_DEVICE)
     {
         HalDispIrqIoCtl(E_HAL_DISP_IRQ_IOCTL_CLEAR, pstIrqFlag->u32IrqFlag & pstIrqFlag->u32IrqMask, NULL);
@@ -167,7 +204,7 @@ bool DrvDispIrqClear(void *pDevCtx, void* pData)
 //------------------------------------------------------------------------------
 
 #if HAL_DISP_INTERNAL_ISR_SUPPORT
-static irqreturn_t _DrvDispIrqInternalIsrCb(int eIntNum, void* pstDevParam)
+static irqreturn_t _DrvDispIrqTimeZoneCb(int eIntNum, void* pstDevParam)
 {
     u32 u32Flag;
 #if ENABLE_INTENAL_IRQ_DBG
@@ -243,7 +280,7 @@ bool _DrvDispCreateTimeZoneIsr(void)
         HalDispIrqIoCtl(E_HAL_DISP_IRQ_IOCTL_INTERNAL_GET_ID, E_HAL_DISP_IRQ_TYPE_NONE, (void *)&u8DeviceIdx);
         u32IrqNum = gstDispIrqCfg[u8DeviceIdx].u32IrqNum;
 
-        s32IrqRet = request_irq(u32IrqNum, _DrvDispIrqInternalIsrCb, IRQF_TRIGGER_NONE, "mdisp_interisr", NULL);
+        s32IrqRet = request_irq(u32IrqNum, _DrvDispIrqTimeZoneCb, IRQF_TRIGGER_NONE, "mdisp_interisr", NULL);
         if(s32IrqRet)
         {
             DISP_ERR("Attach Irq Fail\n");
@@ -352,8 +389,8 @@ bool _DrvDispIrqDestroyTimeZoneIsr(void)
 
         HalDispIrqIoCtl(E_HAL_DISP_IRQ_IOCTL_INTERNAL_GET_ID, E_HAL_DISP_IRQ_TYPE_NONE, (void *)&u8DeviceIdx);
         u32IrqNum = gstDispIrqCfg[u8DeviceIdx].u32IrqNum;
-        free_irq(u32IrqNum, NULL);
         disable_irq(u32IrqNum);
+        free_irq(u32IrqNum, NULL);
         bEnable = 0;
         HalDispIrqIoCtl(E_HAL_DISP_IRQ_IOCTL_INTERNAL_ENABLE,
                         E_HAL_DISP_IRQ_TYPE_INTERNAL_TIMEZONE,
@@ -382,8 +419,8 @@ bool _DrvDispIrqDestroyVgaHpdIsr(void)
 
         HalDispIrqIoCtl(E_HAL_DISP_IRQ_IOCTL_VGA_HPD_GET_ID, E_HAL_DISP_IRQ_TYPE_NONE, (void *)&u8DeviceIdx);
         u32IrqNum = gstDispIrqCfg[u8DeviceIdx].u32IrqNum;
-        free_irq(u32IrqNum, NULL);
         disable_irq(u32IrqNum);
+        free_irq(u32IrqNum, NULL);
         bEnable = 0;
         HalDispIrqIoCtl(E_HAL_DISP_IRQ_IOCTL_VGA_HPD_ENABLE,
                         E_HAL_DISP_IRQ_TYPE_VGA_HPD_ON_OFF,
@@ -398,13 +435,20 @@ bool _DrvDispIrqDestroyVgaHpdIsr(void)
 }
 
 
+static bool gbDispInternalIsrInit = 0;
 
 bool DrvDispIrqCreateInternalIsr(void)
 {
     bool bRet = 1;
 
+    if(gbDispInternalIsrInit)
+    {
+        return 1;
+    }
+
     bRet &= _DrvDispCreateTimeZoneIsr();
     //bRet &= _DrvDispIrqCreateVgaHpdIsr();
+    gbDispInternalIsrInit = bRet;
     return bRet;
 }
 
@@ -413,6 +457,12 @@ bool DrvDispIrqDestroyInternalIsr(void)
 {
     bool bRet = 1;
 
+    if(!gbDispInternalIsrInit)
+    {
+        return 1;
+    }
+
+    gbDispInternalIsrInit = 0;
     bRet &= _DrvDispIrqDestroyTimeZoneIsr();
     //bRet &= _DrvDispIrqDestroyVgaHpdIsr();
     return bRet;

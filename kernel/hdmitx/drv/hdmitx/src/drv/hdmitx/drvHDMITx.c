@@ -125,6 +125,9 @@ MS_U8 g_u8Bstatus[2] = {0x00};
 MS_U8 g_u8KSVList[635] = {0x00};
 MS_BOOL g_bValidKSVList = FALSE;
 static MS_U8 g_u8SupTimingNum = 0;
+#define HDMITX_EDID_TIMING_NUM      32
+#define HDMITX_VSDB_MIN_LEN         5
+#define HDMITX_HF_VSDB_MIN_LEN      7
 
 const MS_U8 VSDB_HDMI_IEEE_ID[3] =
 {
@@ -1347,11 +1350,11 @@ void HDCPTx_Handler(void* pInstance, MS_U32 u32State) //wilson@kano
         			{
                         case HDCP14Tx_SubFSM_AuthFail:
                         {
-                            if (psHDMITXResPri->stHdcpTxInfo.hdmitx_unHDCPRx_Control == E_HDCP_ENCRYPTION)
+                            if (psHDMITXResPri->stHdcpTxInfo.hdmitx_HDCPRxFail_Control == E_RXFail_HDCP_ENCRYPTION)
                             {
                                 MHal_HDMITx_HdcpSetEncrypt(ENABLE); // for HDCP CTS
                             }
-                            else if (psHDMITXResPri->stHdcpTxInfo.hdmitx_unHDCPRx_Control == E_BLUE_SCREEN)
+                            else if (psHDMITXResPri->stHdcpTxInfo.hdmitx_HDCPRxFail_Control == E_RXFail_BLUE_SCREEN)
                             {
                                 _MDrv_HDCPTx_StopRiTimer();
 
@@ -1710,6 +1713,7 @@ void HDCPTx_Handler(void* pInstance, MS_U32 u32State) //wilson@kano
         							MHal_HDMITx_HdcpSetEncrypt(DISABLE);//hal_HDCP14Tx_EnableEncryption(FALSE);
         							psHDMITXResPri->stHdcpTxInfo.hdmitx_HDCPAuth_Status = E_HDMITX_HDCP_SYNC_RI_FAIL;
                                     psHDMITXResPri->stHdcpTxInfo.hdcp14tx_PreSubState = HDCP14Tx_SubFSM_CheckRi;
+                                    DrvHdmitxOsSetEvent(_s32HDMITxEventId, E_HdcpTX_EVENT_RUN);
         						}
         						//gdwPreTime = gdwCurTime;
         					}
@@ -2001,7 +2005,7 @@ void _MDrv_HDMITX_InitEdidField(void* pInstance)
     memset(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.SpeakerAllocDataBlk, 0x00, 32*sizeof(MS_U8));
     memset(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.VESA_DTCDataBlk, 0x00, 32*sizeof(MS_U8));
     memset(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.HdmiVICList, 0x00, 7*sizeof(MS_U8)); //this field has only 3 bits
-    memset(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.SupVidTiming, 0x00, 32*sizeof(MS_U8));
+    memset(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.SupVidTiming, 0x00, sizeof(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.SupVidTiming));
 
     memset(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.HDMI_VSDB, 0x00, 32*sizeof(MS_U8));
     memset(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.HF_VSDB, 0x00, 32*sizeof(MS_U8));
@@ -2274,6 +2278,7 @@ MS_BOOL _MDrv_HDMITx_ParseHdmiVSDB(void* pInstance, MS_U8* pu8BlkData, MS_U8 u8B
 						MS_U8 u8_3dMultiPresent = 0;
 						MS_U8 u8_Hdmi3DLen = 0;
 						MS_U8 u8_HdmiVICLen = 0;
+						MS_U8 u8_3dDataOffset;
 						MS_U16 u16_3dStructAll = 0;
 						MS_U16 u16_3dMask = 0;
 
@@ -2333,7 +2338,7 @@ MS_BOOL _MDrv_HDMITx_ParseHdmiVSDB(void* pInstance, MS_U8* pu8BlkData, MS_U8 u8B
                                         DBG_HDMITX(printf("SupVidTiming[%02d].Video3DInfo = 0x%02X\r\n", i, u16_3dStructAll));
                                     #endif
 							    }
-								u8_Hdmi3DLen -= 2;
+								u8_Hdmi3DLen = (u8_Hdmi3DLen > 2) ? (u8_Hdmi3DLen - 2) : 0;
 							}
 
 						}
@@ -2356,9 +2361,15 @@ MS_BOOL _MDrv_HDMITx_ParseHdmiVSDB(void* pInstance, MS_U8* pu8BlkData, MS_U8 u8B
                                         DBG_HDMITX(printf("SupVidTiming[%02d].Video3DInfo = 0x%02X\r\n", i, u16_3dStructAll));
                                     #endif
 								}
-								u8_Hdmi3DLen -= 4;
+								u8_Hdmi3DLen = (u8_Hdmi3DLen > 4) ? (u8_Hdmi3DLen - 4) : 0;
 							}
 						}
+
+						u8_3dDataOffset = u8IdxOffset + ((u8_3dMultiPresent == 0x01) ? 12 : (u8_3dMultiPresent == 0x02) ? 14 : 10);
+						if (u8_3dDataOffset >= u8BlkLen)
+							u8_Hdmi3DLen = 0;
+						else if (u8_Hdmi3DLen > u8BlkLen - u8_3dDataOffset)
+							u8_Hdmi3DLen = u8BlkLen - u8_3dDataOffset;
 
 						if (u8_Hdmi3DLen > 1) // 3D structure remains
 						{
@@ -2461,6 +2472,11 @@ MS_BOOL _MDrv_HDMITx_ParseHFVSDB(void* pInstance, MS_U8* pu8BlkData, MS_U8 u8Blk
     MS_U8 i = 0;
     _HDMITX_GET_VARIABLE();
 
+    if (u8BlkLen < HDMITX_HF_VSDB_MIN_LEN)
+    {
+        return FALSE;
+    }
+
 	//check IEEE HDMI identifier //NOTE: current index is BYTE 1
 	for ( i = 0; i < sizeof(HFVSDB_HDMI_IEEE_ID); i++ )
 	{
@@ -2530,7 +2546,7 @@ MS_BOOL _MDrv_HDMITx_ParseCEAExtEdid(void* pInstance, MS_U8* pu8BlkData) //wilso
     {
         u8DescOffset = *(pu8BlkData + 2);
 
-        if ((u8DescOffset < 0x05) || (u8DescOffset == 0xFF)) //invalid offset value;
+        if ((u8DescOffset < 0x05) || (u8DescOffset >= HDMITX_EDID_BLK_SIZE)) //invalid offset value;
             return FALSE;
 
         //psHDMITXResPri->stHDMITxInfo.RxEdidInfo.SupportHdmi = TRUE;
@@ -2541,6 +2557,15 @@ MS_BOOL _MDrv_HDMITx_ParseCEAExtEdid(void* pInstance, MS_U8* pu8BlkData) //wilso
         {
             u8BlkTagCode = (*(pu8BlkData + u8CurIdx) & 0xE0) >> 5;
             u8BlkLen = *(pu8BlkData + u8CurIdx) & 0x1F;
+
+            if (u8BlkLen == 0)
+            {
+                u8CurIdx++;
+                continue;
+            }
+
+            if (u8CurIdx + u8BlkLen >= u8DescOffset)
+                break;
 
             switch (u8BlkTagCode)
             {
@@ -2569,7 +2594,7 @@ MS_BOOL _MDrv_HDMITx_ParseCEAExtEdid(void* pInstance, MS_U8* pu8BlkData) //wilso
 
                     u8CurIdx++;
                     ucOffset = g_u8SupTimingNum;
-                    for ( i = 0; i < u8BlkLen; i++ )
+                    for ( i = 0; (i < u8BlkLen) && (g_u8SupTimingNum < HDMITX_EDID_TIMING_NUM); i++ )
                     {
                         psHDMITXResPri->stHDMITxInfo.RxEdidInfo.VideoDataBlk[ucOffset + i] = *(pu8BlkData + u8CurIdx + i);
                         psHDMITXResPri->stHDMITxInfo.RxEdidInfo.SupVidTiming[g_u8SupTimingNum].VideoTiming = psHDMITXResPri->stHDMITxInfo.RxEdidInfo.VideoDataBlk[ucOffset + i] & 0x7F;
@@ -2588,12 +2613,12 @@ MS_BOOL _MDrv_HDMITx_ParseCEAExtEdid(void* pInstance, MS_U8* pu8BlkData) //wilso
                     }
 
                     u8CurIdx += u8BlkLen;
-                    psHDMITXResPri->stHDMITxInfo.RxEdidInfo.CEADataBlkLen[u8BlkTagCode] = u8BlkLen;
+                    psHDMITXResPri->stHDMITxInfo.RxEdidInfo.CEADataBlkLen[u8BlkTagCode] = g_u8SupTimingNum;
                 }
                 break;
                 case CEATag_VendorSpecific:
                 {
-                    MS_BOOL bIsVSDB = TRUE;
+                    MS_BOOL bIsVSDB = (u8BlkLen >= HDMITX_VSDB_MIN_LEN);
                     #if (DBG_PARSE_CEA_EDID == 1)
                     DBG_HDMITX(printf("%s::VSDB\r\n", __FUNCTION__));
                     #endif
@@ -2601,7 +2626,7 @@ MS_BOOL _MDrv_HDMITx_ParseCEAExtEdid(void* pInstance, MS_U8* pu8BlkData) //wilso
                     u8CurIdx++;
 
                     //check IEEE HDMI identifier
-                    for ( i = 0; i < sizeof(VSDB_HDMI_IEEE_ID); i++ )
+                    for ( i = 0; bIsVSDB && (i < sizeof(VSDB_HDMI_IEEE_ID)); i++ )
                     {
                         if ( *(pu8BlkData + u8CurIdx + i) != VSDB_HDMI_IEEE_ID[i] )
                         {
@@ -3144,7 +3169,7 @@ void MDrv_HDMITx_InitVariable(void* pInstance)
     memset(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.SpeakerAllocDataBlk, 0x00, 32*sizeof(MS_U8));
     memset(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.VESA_DTCDataBlk, 0x00, 32*sizeof(MS_U8));
     memset(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.HdmiVICList, 0x00, 7*sizeof(MS_U8)); //this field has only 3 bits
-    memset(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.SupVidTiming, 0x00, 32*sizeof(MS_U8));
+    memset(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.SupVidTiming, 0x00, sizeof(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.SupVidTiming));
 
     //for 420
     memset(psHDMITXResPri->stHDMITxInfo.RxEdidInfo.YCbCr420VidDataBlk, 0x00, 32*sizeof(MS_U8));
@@ -4878,9 +4903,10 @@ void MDrv_HDMITx_AnalogDrvCur(void *pInstance, drvHDMITX_ANALOG_DRC_CUR_CONFIG *
 {
     _HDMITX_GET_VARIABLE();
 
-    DBG_HDMITX(printf("AnalogDrvCur: Tap1(0x%02x, 0x%02x, 0x%02x, 0x%02x) Tap1(0x%02x, 0x%02x, 0x%02x, 0x%02x)\n",
+    DBG_HDMITX(printf("AnalogDrvCur: Tap1(0x%02x, 0x%02x, 0x%02x, 0x%02x) Tap2(0x%02x, 0x%02x, 0x%02x, 0x%02x) Pd(0x%02x, 0x%02x, 0x%02x)\n",
         pDrvCurCfg->u8DrvCurTap1Ch0, pDrvCurCfg->u8DrvCurTap1Ch1, pDrvCurCfg->u8DrvCurTap1Ch2, pDrvCurCfg->u8DrvCurTap1Ch3,
-        pDrvCurCfg->u8DrvCurTap2Ch0, pDrvCurCfg->u8DrvCurTap2Ch1, pDrvCurCfg->u8DrvCurTap2Ch2, pDrvCurCfg->u8DrvCurTap2Ch3));
+        pDrvCurCfg->u8DrvCurTap2Ch0, pDrvCurCfg->u8DrvCurTap2Ch1, pDrvCurCfg->u8DrvCurTap2Ch2, pDrvCurCfg->u8DrvCurTap2Ch3,
+        pDrvCurCfg->u8DrvCurPdRtermCh, pDrvCurCfg->u8DrvCurPdLdoPreDrvCh, pDrvCurCfg->u8DrvCurPdLdoMuxCh));
 
     psHDMITXResPri->stHDMITxInfo.analog_setting.u8DrvCurTap1Ch0 = pDrvCurCfg->u8DrvCurTap1Ch0;
     psHDMITXResPri->stHDMITxInfo.analog_setting.u8DrvCurTap1Ch1 = pDrvCurCfg->u8DrvCurTap1Ch1;
@@ -4890,6 +4916,9 @@ void MDrv_HDMITx_AnalogDrvCur(void *pInstance, drvHDMITX_ANALOG_DRC_CUR_CONFIG *
     psHDMITXResPri->stHDMITxInfo.analog_setting.u8DrvCurTap2Ch1 = pDrvCurCfg->u8DrvCurTap2Ch1;
     psHDMITXResPri->stHDMITxInfo.analog_setting.u8DrvCurTap2Ch2 = pDrvCurCfg->u8DrvCurTap2Ch2;
     psHDMITXResPri->stHDMITxInfo.analog_setting.u8DrvCurTap2Ch3 = pDrvCurCfg->u8DrvCurTap2Ch3;
+    psHDMITXResPri->stHDMITxInfo.analog_setting.u8DrvCurPdRtermCh = pDrvCurCfg->u8DrvCurPdRtermCh;
+    psHDMITXResPri->stHDMITxInfo.analog_setting.u8DrvCurPdLdoPreDrvCh = pDrvCurCfg->u8DrvCurPdLdoPreDrvCh;
+    psHDMITXResPri->stHDMITxInfo.analog_setting.u8DrvCurPdLdoMuxCh = pDrvCurCfg->u8DrvCurPdLdoMuxCh;
 
     MHal_HDMITx_SetAnalogDrvCur(&psHDMITXResPri->stHDMITxInfo.analog_setting);
 }
@@ -5014,6 +5043,7 @@ MS_BOOL MDrv_HDMITx_RxBypass_Mode(void* pInstance, MsHDMITX_INPUT_FREQ freq, MS_
         //MDrv_HDMITx_SetTMDSOnOff();
         //MDrv_HDMITx_PLLOnOff();
         psHDMITXResPri->stHDMITxInfo.hdmitx_fsm_prestate = E_HDMITX_FSM_PENDING;
+        psHDMITXResPri->stHDMITxInfo.hdmitx_fsm_state = E_HDMITX_FSM_PENDING;
         psHDMITXResPri->stHDMITxInfo.hdmitx_bypass_flag = bflag;
         if(!bflag)
         {
@@ -5361,6 +5391,7 @@ void HDMITx_Handler(void* pInstance, MS_U32 u32State) //wilson@kano
 
             if ((enCurRxStatus == E_HDMITX_DVIClock_H_HPD_H) || (enCurRxStatus == E_HDMITX_DVIClock_L_HPD_H))
             {
+                Mhal_HDMITx_SetSwI2cInputMode(FALSE);
                 bHpdRestart = 1;
                 u32HpdOnTime = DrvHdmitxOsGetSystemTime();
                 // update EDID when (1) HPD L -> H or (2) DVI clock L -> H with HPD always high
@@ -5382,6 +5413,7 @@ void HDMITx_Handler(void* pInstance, MS_U32 u32State) //wilson@kano
             }
             else
             {
+                Mhal_HDMITx_SetSwI2cInputMode(TRUE);
                 bCheckEDID = FALSE;
                 psHDMITXResPri->stHDMITxInfo.hdmitx_fsm_state = E_HDMITX_FSM_PENDING;
                 //gHDMITxInfo.hdmitx_tmds_flag = FALSE;
@@ -5390,7 +5422,6 @@ void HDMITx_Handler(void* pInstance, MS_U32 u32State) //wilson@kano
                 MHal_HDMITx_HdcpSetEncrypt(DISABLE); // HDCP test
                 MDrv_HDCPTx_SetAuthDoneFlag(pInstance, FALSE);
                 MDrv_HDCPTx_SetAuthStartFlag(pInstance, FALSE);
-                MDrv_HDMITx_SetTMDSOnOff(pInstance, FALSE);
             }
 
             psHDMITXResPri->stHDMITxInfo.hdmitx_preRX_status = enCurRxStatus;
@@ -5802,8 +5833,7 @@ MS_BOOL MDrv_HDMITx_Init(void *pInstance)//MS_BOOL MDrv_HDMITx_Init(void)
         DBG_HDMITX(printf("%s %d, SW I2c\n", __FUNCTION__,__LINE__));
         DrvHdmitxOsGpioRequestOutput( Mhal_HDMITx_GetSwI2cSdaPin() );
         DrvHdmitxOsGpioRequestOutput( Mhal_HDMITx_GetSwI2cSclPin() );
-        DrvHdmitxOsSetGpioValue(Mhal_HDMITx_GetSwI2cSdaPin(), 1); // keep sda to high
-        DrvHdmitxOsSetGpioValue(Mhal_HDMITx_GetSwI2cSclPin(), 1); // keep scl to high
+        Mhal_HDMITx_SetSwI2cInputMode(TRUE);
     }
 
     return TRUE;

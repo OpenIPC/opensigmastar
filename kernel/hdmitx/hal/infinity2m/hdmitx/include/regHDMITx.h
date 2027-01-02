@@ -386,6 +386,7 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
 #define REG_HDMITX_ATOP_23              0x23U
 #define REG_HDMITX_ATOP_24              0x24U
 #define REG_HDMITX_ATOP_25              0x25U
+#define REG_HDMITX_ATOP_32              0x32U
 
 
 #define REG_HDMITX_CLK_HDMI             (0x35U)

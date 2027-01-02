@@ -1004,7 +1004,7 @@ MS_BOOL DrvHdmitxOsGetMmioBase(MS_VIRT *pu32BaseAddr, MS_PHY *pu32BaseSize, DrvH
             bRet = FALSE;
             break;
     }
-    return TRUE;
+    return bRet;
 }
 
 MS_BOOL DrvHdmitxOsGpioRequestOutput(MS_U8 u8GpioNum)
@@ -1013,7 +1013,7 @@ MS_BOOL DrvHdmitxOsGpioRequestOutput(MS_U8 u8GpioNum)
 
     if(ret < 0)
     {
-        CamOsPrintf(PRINT_RED "%s %d, gpio_request(%d) fail\n" PRINT_NONE, __FUNCTION__, __LINE__);
+        CamOsPrintf(PRINT_RED "%s %d, gpio_request(%d) fail\n" PRINT_NONE, __FUNCTION__, __LINE__, u8GpioNum);
     }
     else
     {
@@ -1021,7 +1021,7 @@ MS_BOOL DrvHdmitxOsGpioRequestOutput(MS_U8 u8GpioNum)
 
         if(ret < 0)
         {
-            CamOsPrintf(PRINT_RED "%s %d, gpio_direction_input (%d) fail\n" PRINT_NONE, __FUNCTION__, __LINE__);
+            CamOsPrintf(PRINT_RED "%s %d, gpio_direction_input (%d) fail\n" PRINT_NONE, __FUNCTION__, __LINE__, u8GpioNum);
         }
     }
 
@@ -1034,7 +1034,7 @@ MS_BOOL DrvHdmitxOsGpioRequestInput(MS_U8 u8GpioNum)
 
     if(ret < 0)
     {
-        CamOsPrintf(PRINT_RED "%s %d, gpio_request(%d) fail\n" PRINT_NONE, __FUNCTION__, __LINE__);
+        CamOsPrintf(PRINT_RED "%s %d, gpio_request(%d) fail\n" PRINT_NONE, __FUNCTION__, __LINE__, u8GpioNum);
     }
     else
     {
@@ -1042,7 +1042,7 @@ MS_BOOL DrvHdmitxOsGpioRequestInput(MS_U8 u8GpioNum)
 
         if(ret < 0)
         {
-            CamOsPrintf(PRINT_RED "%s %d, gpio_direction_input (%d) fail\n" PRINT_NONE, __FUNCTION__, __LINE__);
+            CamOsPrintf(PRINT_RED "%s %d, gpio_direction_input (%d) fail\n" PRINT_NONE, __FUNCTION__, __LINE__, u8GpioNum);
         }
     }
 
@@ -1274,7 +1274,14 @@ MS_BOOL DrvHdmitxOsSetClkOn(void *pClkRate, MS_U32 u32ClkRateSize)
                 {
                     clk_rate = clk_rate_buf[idx];
                     hw_parent = CamClkGetParentByIndex(__CamClkGetHw(hdmitx_clks[idx]), clk_rate);
-                    CamClkSetParent(hdmitx_clks[idx], hw_parent->clk);
+                    if(hw_parent)
+                    {
+                        CamClkSetParent(hdmitx_clks[idx], hw_parent->clk);
+                    }
+                    else
+                    {
+                        CamOsPrintf("%s %d, CLK_%d has no parent %ld\n", __FUNCTION__, __LINE__, idx, clk_rate);
+                    }
                 }
                 else
                 {

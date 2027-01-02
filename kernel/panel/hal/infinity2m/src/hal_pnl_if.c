@@ -210,6 +210,11 @@ void __HalPnlIfSetLpllConfig(DrvPnlCtxConfig_t *pPnlCtx, bool bLpMode)
                 u32Dividen = ((u32)432 * (u32)524288 * (u32)pstHwLpllCfg->u16LoopGain) / (u32)pstHwLpllCfg->u16LoopDiv;
                 u32Divisor = pstHwLpllCfg->u32Dclk / 1000000;
                 u32LplLSet= u32Dividen / u32Divisor;
+                if(u16LpllIdx >= E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_10D66TO12D5MHZ)
+                {
+                    // whole MHz are too coarse for the low clocks
+                    u32LplLSet = u32Dividen / (pstHwLpllCfg->u32Dclk / 10000) * 100;
+                }
 
                 PNL_DBG(PNL_DBG_LEVEL_HAL, "[HALPNL]%s %d:: Idx:%d, LoopGain:%d, LoopDiv:%d, fps=%ld, dclk=%ld, Divden:0x%lx, Divisor:0x%lx, LpllSe:0x%lx\n",
                     __FUNCTION__, __LINE__, u16LpllIdx,
@@ -238,7 +243,7 @@ void __HalPnlIfSetLpllConfig(DrvPnlCtxConfig_t *pPnlCtx, bool bLpMode)
     }
 }
 
-void __HalPnlIfSetMipiDisTimeGenCOnfig(DrvPnlCtxConfig_t *pPnlCtx, HalPnlTimingConfig_t *pstTimingCfg)
+void __HalPnlIfSetMipiDisTimeGenConfig(DrvPnlCtxConfig_t *pPnlCtx, HalPnlTimingConfig_t *pstTimingCfg)
 {
 
 
@@ -361,14 +366,16 @@ void __HalPnlIfSetTestPatConfig(DrvPnlCtxConfig_t *pPnlCtx,  HalPnlTestPatternCo
     HalPnlSetFrameColor(pstTestPatCfg->u16R, pstTestPatCfg->u16G, pstTestPatCfg->u16B);
 }
 
-bool __HalPnlIfSetMipiDsiPacket(u8 *pu8PacketData, u32 u32PacketLen)
+bool __HalPnlIfSetMipiDsiPacket(HalPnlMipiDsiPacketType_e enPacketType, u8 *pu8PacketData, u32 u32PacketLen)
 {
     u32 u32PacketIdx;
+    u32 u32Left;
     u8 u8Cmd, u8Cnt;
 
     u32PacketIdx = 0;
-    while (u32PacketIdx < (u32PacketLen-1))
+    while (u32PacketIdx + 1 < u32PacketLen)
     {
+        u32Left = u32PacketLen - u32PacketIdx - 2;
         u8Cmd = pu8PacketData[u32PacketIdx];
         u8Cnt = pu8PacketData[u32PacketIdx+1];
 
@@ -378,18 +385,30 @@ bool __HalPnlIfSetMipiDsiPacket(u8 *pu8PacketData, u32 u32PacketLen)
         }
         else if (u8Cmd == HAL_PNL_MIPI_DSI_FLAG_DELAY && u8Cnt == HAL_PNL_MIPI_DSI_FLAG_DELAY)
         {
+            if (u32Left < 1)
+            {
+                PNL_ERR("%s %d, delay at %lu without a value, list of %lu bytes ends here\n",
+                    __FUNCTION__, __LINE__, u32PacketIdx, u32PacketLen);
+                return 0;
+            }
             DrvPnlOsMsSleep(pu8PacketData[u32PacketIdx+2]);
             u32PacketIdx += 3;
         }
         else
         {
+            if (u8Cnt > u32Left)
+            {
+                PNL_ERR("%s %d, command %x at %lu needs %d bytes, %lu left, list ends here\n",
+                    __FUNCTION__, __LINE__, u8Cmd, u32PacketIdx, u8Cnt, u32Left);
+                return 0;
+            }
             if ((u8Cnt+1) <= 2)
             {
-                HalPnlSetMipiDsiShortPacket(u8Cnt+1, u8Cmd, &pu8PacketData[u32PacketIdx+2]);
+                HalPnlSetMipiDsiShortPacket(enPacketType, u8Cnt+1, u8Cmd, &pu8PacketData[u32PacketIdx+2]);
             }
             else
             {
-                HalPnlSetMipiDsiLongPacket(u8Cnt+1, u8Cmd, &pu8PacketData[u32PacketIdx+2]);
+                HalPnlSetMipiDsiLongPacket(enPacketType, u8Cnt+1, u8Cmd, &pu8PacketData[u32PacketIdx+2]);
             }
             if (u8Cnt == 0)
             {
@@ -402,6 +421,21 @@ bool __HalPnlIfSetMipiDsiPacket(u8 *pu8PacketData, u32 u32PacketLen)
         }
     }
     return 1;
+}
+
+HalPnlQueryRet_e _HalPnlIfGetInfoInitConfig(void *pCtx, void *pCfg)
+{
+    HalPnlQueryRet_e enRet = E_HAL_PNL_QUERY_RET_OK;
+
+    return enRet;
+}
+
+void _HalPnlIfSetInitConfig(void *pCtx, void *pCfg)
+{
+    if(HalPnlGetTtlMipiDsiSupported() == 0)
+    {
+        HalPnlSetClkScPixel(0, 192000000);
+    }
 }
 
 
@@ -459,6 +493,11 @@ void _HalPnlIfSetParamConfig(void *pCtx, void *pCfg)
     DrvPnlCtxConfig_t  *pPnlCtxCfg = (DrvPnlCtxConfig_t *)pCtx;
     HalPnlParamConfig_t *pstParamCfg = (HalPnlParamConfig_t *)pCfg;
 
+    if(DrvPnlOsPadMuxActive() == 0 && pstParamCfg->eLinkType == E_HAL_PNL_LINK_TTL)
+    {
+        HalPnlSetTTLPadMux(pstParamCfg->eOutputFormatBitMode);
+    }
+
     __HalPnlIfSetTimeGenConfig((DrvPnlCtxConfig_t *)pCtx, &pPnlCtxCfg->pstHalCtx->stTimingCfg);
     __HalPnlIfSetPolarityConfig((DrvPnlCtxConfig_t *)pCtx, pstParamCfg);
     __HalPnlIfSetLpllConfig((DrvPnlCtxConfig_t *)pCtx, 0);
@@ -466,11 +505,6 @@ void _HalPnlIfSetParamConfig(void *pCtx, void *pCfg)
 
     HalPnlSetRgbMode(pstParamCfg->eOutputFormatBitMode); // 565 or 888
     HalPnlSetDitherEn(pstParamCfg->u8Dither ? 1 : 0); // Set Dither
-
-    if(DrvPnlOsPadMuxActive() == 0 && pstParamCfg->eLinkType == E_HAL_PNL_LINK_TTL)
-    {
-        HalPnlSetTTLPadMux(pstParamCfg->eOutputFormatBitMode);
-    }
 }
 
 HalPnlQueryRet_e _HalPnlIfGetInfoMipiDsiParamConfig(void *pCtx, void *pCfg)
@@ -520,22 +554,32 @@ void _HalPnlIfSetMipiDsiParamConfig(void *pCtx, void *pCfg)
     DrvPnlCtxConfig_t  *pPnlCtxCfg = (DrvPnlCtxConfig_t *)pCtx;
     HalPnlMipiDsiConfig_t *pstMipiDsiCfg = (HalPnlMipiDsiConfig_t *)pCfg;
     u16 u16Htotal, u16Vtotal;
+    u8 au8PolCh[5];
 
     u16Htotal = pstMipiDsiCfg->u16Hpw + pstMipiDsiCfg->u16Hbp + pstMipiDsiCfg->u16Hfp + pstMipiDsiCfg->u16Hactive;
     u16Vtotal = pstMipiDsiCfg->u16Vpw + pstMipiDsiCfg->u16Vbp + pstMipiDsiCfg->u16Vfp + pstMipiDsiCfg->u16Vactive;;
 
     u32Dclk = u16Htotal * u16Vtotal * pstMipiDsiCfg->u16Fps;
 
-    PNL_DBG(PNL_DBG_LEVEL_HAL, "[HALPNL]%s %d:: Htt:%d, Vtt:%d Fps:%d, ScPixClk:%ld\n",
+    au8PolCh[0] = pstMipiDsiCfg->u8PolCh0 == 2 ? 0 : 1;
+    au8PolCh[1] = pstMipiDsiCfg->u8PolCh1 == 2 ? 0 : 1;
+    au8PolCh[2] = pstMipiDsiCfg->u8PolCh2 == 2 ? 0 : 1;
+    au8PolCh[3] = pstMipiDsiCfg->u8PolCh3 == 2 ? 0 : 1;
+    au8PolCh[4] = pstMipiDsiCfg->u8PolCh4 == 2 ? 0 : 1;
+
+    PNL_DBG(PNL_DBG_LEVEL_HAL, "[HALPNL]%s %d:: Htt:%d, Vtt:%d Fps:%d, ScPixClk:%ld, PolCh(%d %d %d %d %d), Packet:%s\n",
         __FUNCTION__, __LINE__,
         u16Htotal, u16Vtotal, pstMipiDsiCfg->u16Fps,
-        u32Dclk);
+        u32Dclk,
+        au8PolCh[0], au8PolCh[1], au8PolCh[2], au8PolCh[3], au8PolCh[4],
+        PARSING_HAL_MIPI_DSI_PACKET(pstMipiDsiCfg->enPacketType));
 
     if(DrvPnlOsPadMuxActive() == 0)
     {
         HalPnlSetMipiDisPadMux(pstMipiDsiCfg->enLaneNum);
     }
 
+    HalPnlSetMipiDsiChPolarity(au8PolCh);
     HalPnlSetTtlPadCotnrol(0, 0, 0, 0); // set TTL ie, pe, ps and drv
 
     HalPnlSetClkScPixel(1, u32Dclk);
@@ -557,8 +601,10 @@ void _HalPnlIfSetMipiDsiParamConfig(void *pCtx, void *pCfg)
     if(pstMipiDsiCfg->pu8CmdBuf && pstMipiDsiCfg->u32CmdBufSize !=0)
     {
         HalPnlSetMipiDsiCtrlMode(E_HAL_PNL_MIPI_DSI_CMD_MODE);
+        HalPnlSetMpiDsiClkHsMode(0);
+        // the rest of the setup is done all the same, so that the clocks and the timing are complete
+        pstMipiDsiCfg->bCmdErr = !__HalPnlIfSetMipiDsiPacket(pstMipiDsiCfg->enPacketType, pstMipiDsiCfg->pu8CmdBuf, pstMipiDsiCfg->u32CmdBufSize);
         HalPnlSetMpiDsiClkHsMode(1);
-        __HalPnlIfSetMipiDsiPacket(pstMipiDsiCfg->pu8CmdBuf, pstMipiDsiCfg->u32CmdBufSize);
     }
     else
     {
@@ -836,6 +882,10 @@ bool HalPnlIfInit(void)
     gpPnlCbTbl[E_HAL_PNL_QUERY_CLK_GET].pSetFunc     = _HalPnlIfSetClkGetConfig;
     gpPnlCbTbl[E_HAL_PNL_QUERY_CLK_GET].pGetInfoFunc = _HalPnlIfGetInfoClkGetConfig;
     gpPnlCbTbl[E_HAL_PNL_QUERY_CLK_GET].u16CfgSize   = sizeof(HalPnlClkConfig_t);
+
+    gpPnlCbTbl[E_HAL_PNL_QUERY_INIT].pSetFunc     = _HalPnlIfSetInitConfig;
+    gpPnlCbTbl[E_HAL_PNL_QUERY_INIT].pGetInfoFunc = _HalPnlIfGetInfoInitConfig;
+    gpPnlCbTbl[E_HAL_PNL_QUERY_INIT].u16CfgSize   = 0;
 
     gbHwIfInit = 1;
     return 1;

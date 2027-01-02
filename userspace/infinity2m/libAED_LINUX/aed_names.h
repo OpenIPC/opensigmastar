@@ -1,0 +1,35 @@
+/* The gain control, noise reduction and rate converter inside this library are other versions
+   than those of libAPC_LINUX and libSRC_LINUX. Own names keep them apart in a static link. */
+#define IaaApc_Config                    aed_apc_config
+#define IaaApc_Free                      aed_apc_free
+#define IaaApc_GetBufferSize             aed_apc_get_buffer_size
+#define IaaApc_GetConfig                 aed_apc_get_config
+#define IaaApc_GetDereverbBuffer         aed_apc_get_dereverb_buffer
+#define IaaApc_GetDereverbHalfBufferSize aed_apc_get_dereverb_half_buffer_size
+#define IaaApc_GetLibVersion             aed_apc_get_version
+#define IaaApc_GetSpeechProb             aed_apc_get_speech_prob
+#define IaaApc_GetVadOut                 aed_apc_get_vad_out
+#define IaaApc_Init                      aed_apc_init
+#define IaaApc_Reset                     aed_apc_reset
+#define IaaApc_Run                       aed_apc_run
+#define IaaApc_SetDereverbMode           aed_apc_set_dereverb_mode
+#define IaaAgc_GetBufferSize             aed_agc_get_buffer_size
+#define IaaAgc_GetLibVersion             aed_agc_get_version
+#define IaaAgc_Init                      aed_agc_init
+#define IaaAgc_Release                   aed_agc_release
+#define IaaAgc_Run                       aed_agc_run
+#define IaaSrc_GetBufferSize             aed_src_get_buffer_size
+#define IaaSrc_GetLibVersion             aed_src_get_version
+#define IaaSrc_Init                      aed_src_init
+#define IaaSrc_Release                   aed_src_release
+#define IaaSrc_Run                       aed_src_run
+#define apc_agc_apply                    aed_apc_agc_apply
+#define apc_agc_check                    aed_apc_agc_check
+#define apc_agc_get                      aed_apc_agc_get
+#define apc_agc_set                      aed_apc_agc_set
+#define apc_agc_set_default              aed_apc_agc_set_default
+#define apc_fft_forward                  aed_apc_fft_forward
+#define apc_fft_inverse                  aed_apc_fft_inverse
+#define apc_ns_init                      aed_apc_ns_init
+#define apc_ns_process                   aed_apc_ns_process
+#define apc_ns_set_intensity             aed_apc_ns_set_intensity

@@ -41,6 +41,7 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
 #endif
 INTERFACE void DrvDispIrqSetIsrNum(u32 u32DevId, u32 u32IsrNum);
 INTERFACE bool DrvDispIrqGetIsrNum(void *pDevCtx, u32 *pu32IsrNum);
+INTERFACE bool DrvDispIrqGetIsrNumByDevId(u32 u32DevId, u32 *pu32IsrNum);
 INTERFACE bool DrvDispIrqEnable(void *pDevCtx, u32 u32DevIrq, bool bEnable);
 INTERFACE bool DrvDispIrqGetFlag(void *pDevCtx, MHAL_DISP_IRQFlag_t *pstIrqFlag);
 INTERFACE bool DrvDispIrqClear(void *pDevCtx, void* pData);

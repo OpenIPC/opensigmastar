@@ -170,6 +170,7 @@ typedef enum
     E_HDMITX_RES_1366x768p_60Hz   = 34,
     E_HDMITX_RES_1280x800p_60Hz   = 35,
     E_HDMITX_RES_1680x1050p_60Hz  = 36,
+    E_HDMITX_RES_2560x1440p_30Hz  = 37,
     E_HDMITX_RES_MAX,
 } MsHDMITX_VIDEO_TIMING;
 
@@ -473,6 +474,9 @@ typedef struct
     MS_U8    u8DrvCurTap2Ch1;
     MS_U8    u8DrvCurTap2Ch2;
     MS_U8    u8DrvCurTap2Ch3;
+    MS_U8    u8DrvCurPdRtermCh;
+    MS_U8    u8DrvCurPdLdoPreDrvCh;
+    MS_U8    u8DrvCurPdLdoMuxCh;
 } MsHDMITX_ANALOG_TUNING;
 
 

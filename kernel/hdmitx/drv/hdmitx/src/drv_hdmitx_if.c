@@ -17,6 +17,7 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
 //-------------------------------------------------------------------------------------------------
 //  Include Files
 //-------------------------------------------------------------------------------------------------
+#include <linux/mutex.h>
 #include "mhal_common.h"
 #include "drv_hdmitx_os.h"
 #include "hdmitx_debug.h"
@@ -67,17 +68,20 @@ typedef enum
 //-------------------------------------------------------------------------------------------------
 //  Variable
 //-------------------------------------------------------------------------------------------------
+extern DrvHdmitxCtxConfig_t gstHdmitxCtxTbl[HAL_HDMITX_CTX_INST_MAX];
+static u32 au32InstanceUsers[HAL_HDMITX_CTX_INST_MAX];
+static DEFINE_MUTEX(stInstanceLock);
 u32 _gu32HdmitxDbgLevel = 0;
 
 u8 _gu8AviCmrTbl[E_MHAL_HDMITX_RES_MAX] =
 {
     0x48, 0x48, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8,
-    0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8
+    0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8
 };
 
 u8 _gu8AviVicTbl[E_MHAL_HDMITX_RES_MAX] =
 {
-    2, 17, 4, 19, 32, 33, 34, 31, 16, 0,  0,  0,  96, 97, 0, 0, 0, 0, 0, 0, 0,
+    2, 17, 4, 19, 32, 33, 34, 31, 16, 0,  0,  0,  96, 97, 0, 0, 0, 0, 0, 0, 0, 0,
 };
 
 
@@ -92,6 +96,11 @@ u8 _gu8AudChStatus3[E_MHAL_HDMITX_AUDIO_SAMPLERATE_MAX] =
 bool __DrvHdmitxIfTransAviInfoFrame(MhalHdmitxAviInfoFrameConfig_t *pstAviCfg, u8 *pu8InfoData)
 {
     u16 value;
+
+    if ((u32)pstAviCfg->enTimingType >= E_MHAL_HDMITX_RES_MAX)
+    {
+        return 0;
+    }
 
     HDMITX_MSG(HDMITX_DBG_LEVEL_DRV_IF, "%s %d, %s A0=%d %s %d %s %s %s %s %s %s\n",
         __FUNCTION__, __LINE__,
@@ -289,6 +298,11 @@ bool __DrvHdmitxIfTransSpdInfoFrame(MhalHdmitxSpdInfoFrameConfig_t *pstSpdCfg, u
 
 bool __DrvHdmixIfTransAudioInfoFrame(MhalHdmitxAudInfoFrameConfig_t *pstAudCfg, u8 *pu8InfoData)
 {
+    if ((u32)pstAudCfg->enSampleRate >= E_MHAL_HDMITX_AUDIO_SAMPLERATE_MAX)
+    {
+        return 0;
+    }
+
     HDMITX_MSG(HDMITX_DBG_LEVEL_DRV_IF, "%s %d, Ch_%d, %s %s\n",
         __FUNCTION__, __LINE__,
         pstAudCfg->u32ChannelCount,
@@ -380,6 +394,7 @@ HalHdmitxTimingResType_e _DrvHdmitxIfTransTimingResypeToHal(MhaHdmitxTimingResTy
                   enTiming == E_MHAL_HDMITX_RES_1280X1024P_60HZ ? E_HAL_HDMITX_RES_1280X1024P_60HZ :
                   enTiming == E_MHAL_HDMITX_RES_1680X1050P_60HZ ? E_HAL_HDMITX_RES_1680X1050P_60HZ :
                   enTiming == E_MHAL_HDMITX_RES_1600X1200P_60HZ ? E_HAL_HDMITX_RES_1600X1200P_60HZ :
+                  enTiming == E_MHAL_HDMITX_RES_2560X1440P_30HZ ? E_HAL_HDMITX_RES_2560X1440P_30HZ :
                                                                   E_HAL_HDMITX_RES_MAX;
 
     return enHalTiming;
@@ -608,12 +623,17 @@ MhalHdmitxRet_e DrvHdmitxIfGetClk(void *pCtx, bool *pbEn, u32 *pu32ClkRate, u32 
 }
 
 
-MhalHdmitxRet_e DrvHdmitxIfCreateInstance(void **pCtx, u32 u32Id)
+/*
+ * One transmitter: whoever creates an instance with an id that exists shares
+ * it, and the last one to destroy it switches the transmitter off.
+ */
+static MhalHdmitxRet_e _DrvHdmitxIfCreateInstance(void **pCtx, u32 u32Id)
 {
     MhalHdmitxRet_e enRet = E_MHAL_HDMITX_RET_SUCCESS;
     DrvHdmitxCtxConfig_t *pstHdmitxCtxCfg = NULL;
     DrvHdmitxCtxAllocConfig_t stHdmitxCtxAllcCfg;
     HalHdmitxQueryConfig_t stQueryCfg;
+    u32 i;
 
     HDMITX_MSG(HDMITX_DBG_LEVEL_DRV_IF, "%s %d\n", __FUNCTION__, __LINE__);
 
@@ -621,6 +641,16 @@ MhalHdmitxRet_e DrvHdmitxIfCreateInstance(void **pCtx, u32 u32Id)
     HalHdmitxIfInit();
 
     stHdmitxCtxAllcCfg.s32CtxId = u32Id;
+
+    for(i=0; i<HAL_HDMITX_CTX_INST_MAX; i++)
+    {
+        if(gstHdmitxCtxTbl[i].bUsed && gstHdmitxCtxTbl[i].s32CtxId == (s32)u32Id)
+        {
+            au32InstanceUsers[i]++;
+            *pCtx = (void *)&gstHdmitxCtxTbl[i];
+            return E_MHAL_HDMITX_RET_SUCCESS;
+        }
+    }
 
     if(DrvHdmitxCtxAllocate(&stHdmitxCtxAllcCfg, &pstHdmitxCtxCfg))
     {
@@ -659,6 +689,16 @@ MhalHdmitxRet_e DrvHdmitxIfCreateInstance(void **pCtx, u32 u32Id)
             *pCtx  = NULL;
             HDMITX_ERR("%s %d: CreateInstance Fail\n", __FUNCTION__, __LINE__);
         }
+
+        if(enRet != E_MHAL_HDMITX_RET_SUCCESS)
+        {
+            *pCtx = NULL;
+            DrvHdmitxCtxFree(pstHdmitxCtxCfg);
+        }
+        else
+        {
+            au32InstanceUsers[pstHdmitxCtxCfg - gstHdmitxCtxTbl] = 1;
+        }
     }
     else
     {
@@ -669,6 +709,16 @@ MhalHdmitxRet_e DrvHdmitxIfCreateInstance(void **pCtx, u32 u32Id)
     return enRet;
 }
 
+
+MhalHdmitxRet_e DrvHdmitxIfCreateInstance(void **pCtx, u32 u32Id)
+{
+    MhalHdmitxRet_e enRet;
+
+    mutex_lock(&stInstanceLock);
+    enRet = _DrvHdmitxIfCreateInstance(pCtx, u32Id);
+    mutex_unlock(&stInstanceLock);
+    return enRet;
+}
 
 MhalHdmitxRet_e DrvHdmitxIfGetInstance(void **pCtx, u32 u32Id)
 {
@@ -693,7 +743,7 @@ MhalHdmitxRet_e DrvHdmitxIfGetInstance(void **pCtx, u32 u32Id)
     return enRet;
 }
 
-MhalHdmitxRet_e DrvHdmitxIfDestoryInstance(void *pCtx)
+static MhalHdmitxRet_e _DrvHdmitxIfDestoryInstance(void *pCtx)
 {
     MhalHdmitxRet_e enRet = E_MHAL_HDMITX_RET_SUCCESS;
     HalHdmitxQueryConfig_t stQueryCfg;
@@ -731,6 +781,24 @@ MhalHdmitxRet_e DrvHdmitxIfDestoryInstance(void *pCtx)
         enRet = E_MHAL_HDMITX_RET_ERR;
     }
 
+    return enRet;
+}
+
+MhalHdmitxRet_e DrvHdmitxIfDestoryInstance(void *pCtx)
+{
+    u32 *pu32Users = &au32InstanceUsers[(DrvHdmitxCtxConfig_t *)pCtx - gstHdmitxCtxTbl];
+    MhalHdmitxRet_e enRet = E_MHAL_HDMITX_RET_SUCCESS;
+
+    mutex_lock(&stInstanceLock);
+    if(*pu32Users > 1)
+    {
+        (*pu32Users)--;
+    }
+    else
+    {
+        enRet = _DrvHdmitxIfDestoryInstance(pCtx);
+    }
+    mutex_unlock(&stInstanceLock);
     return enRet;
 }
 
@@ -993,6 +1061,10 @@ MhalHdmitxRet_e DrvHdmitxIfSetAnalogDrvCur(void *pCtx, MhalHdmitxAnaloDrvCurConf
     stAnalogDrvCurCfg.u8DrvCurTap2Ch1 = pstDrvCurCfg->u8DrvCurTap2Ch1;
     stAnalogDrvCurCfg.u8DrvCurTap2Ch2 = pstDrvCurCfg->u8DrvCurTap2Ch2;
     stAnalogDrvCurCfg.u8DrvCurTap2Ch3 = pstDrvCurCfg->u8DrvCurTap2Ch3;
+
+    stAnalogDrvCurCfg.u8DrvCurPdRtermCh     = pstDrvCurCfg->u8DrvCurPdRtermCh;
+    stAnalogDrvCurCfg.u8DrvCurPdLdoPreDrvCh = pstDrvCurCfg->u8DrvCurPdLdoPreDrvCh;
+    stAnalogDrvCurCfg.u8DrvCurPdLdoMuxCh    = pstDrvCurCfg->u8DrvCurPdLdoMuxCh;
 
     if(_DrvHdmitxIfExecuteQuery(pCtx, &stQueryCfg) == 0)
     {

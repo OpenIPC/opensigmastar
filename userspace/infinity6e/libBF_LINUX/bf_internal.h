@@ -2,7 +2,9 @@
 #define __BF_INTERNAL_H__
 
 #include "AudioBfProcess.h"
+#ifndef BF_NO_VAD
 #include "AudioVadProcess.h"
+#endif
 #include "audio_common.h"
 
 #ifndef BF_VERSION_DATE
@@ -97,7 +99,9 @@ struct bf_object
     int                noise_estimation;
     float              output_gain;
     float              sound_speed;
+#ifndef BF_NO_VAD
     uint32_t           magic;
+#endif
     float              steering;
     float              history[BF_MICS][BF_WINDOW];
     float              delay;
@@ -107,7 +111,9 @@ struct bf_object
     float              unused_1[BF_WINDOW];
     float              spectrum[BF_BINS][BF_MICS][2];
     float              covariance[BF_BINS][BF_ENTRIES][2];
+#ifndef BF_NO_VAD
     float              covariances[BF_COVARIANCES][BF_BINS][BF_ENTRIES][2];
+#endif
     float              output[BF_SPECTRUM];
     float              unused_2[4];
     float              weight[BF_BINS][BF_MICS][2];
@@ -119,11 +125,16 @@ struct bf_object
     float              floor[BF_BINS];
     float              rest[BF_BINS];
     float              overlap[BF_WINDOW];
+#ifdef BF_NO_VAD
+    int                covariance_count;
+    int                initialized;
+#else
     unsigned int       covariance_slot;
     unsigned int       covariance_count;
     int                covariance_full;
     int                initialized;
     uint32_t           vad[BF_VAD_WORDS];
+#endif
 };
 
 int ne10_add_float_neon(float *dst, const float *src1, const float *src2, unsigned int count);

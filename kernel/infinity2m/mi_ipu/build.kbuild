@@ -1,0 +1,8 @@
+# open_mi_ipu.ko; the shared MI headers are mi_venc's
+obj-m += $(PREFIX)mi_ipu.o
+I2M_IPU_OBJS := $(addprefix infinity2m/mi_ipu/,ipu_ioctl.o mi_ipu_impl.o drv_ccif_client.o \
+	drv_ccif_message_packer.o drv_ccif_message_unpacker.o rpc_client.o hal_ccif_client.o)
+$(PREFIX)mi_ipu-y := $(I2M_IPU_OBJS)
+$(call per-object-cflags,$(I2M_IPU_OBJS),-I$(src)/infinity2m/mi_ipu -I$(src)/infinity2m/mi_venc \
+	-I$(src)/../include/infinity2m -I$(SS)/include -I$(SS)/include/infinity2m \
+	-I$(SS)/cam_os_wrapper/pub)

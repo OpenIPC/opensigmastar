@@ -43,6 +43,8 @@ typedef enum
     E_HAL_HDMITX_QUERY_HPD,
     E_HAL_HDMITX_QUERY_CLK_SET,
     E_HAL_HDMITX_QUERY_CLK_GET,
+    E_HAL_HDMITX_QUERY_FORCE_CFG_SET,
+    E_HAL_HDMITX_QUERY_FORCE_CFG_GET,
     E_HAL_HDMITX_QUERY_MAX,
 }HalHdmitxQueryType_e;
 
@@ -102,7 +104,8 @@ typedef enum
     E_HAL_HDMITX_RES_1280X1024P_60HZ = 18,
     E_HAL_HDMITX_RES_1680X1050P_60HZ = 19,
     E_HAL_HDMITX_RES_1600X1200P_60HZ = 20,
-    E_HAL_HDMITX_RES_MAX             = 21,
+    E_HAL_HDMITX_RES_2560X1440P_30HZ = 21,
+    E_HAL_HDMITX_RES_MAX             = 22,
 }HalHdmitxTimingResType_e;
 
 
@@ -294,6 +297,9 @@ typedef struct
     u8    u8DrvCurTap2Ch1;
     u8    u8DrvCurTap2Ch2;
     u8    u8DrvCurTap2Ch3;
+    u8    u8DrvCurPdRtermCh;
+    u8    u8DrvCurPdLdoPreDrvCh;
+    u8    u8DrvCurPdLdoMuxCh;
 }HalHdmitxAnaloDrvCurConfig_t;
 
 
@@ -317,5 +323,11 @@ typedef struct
     u32  u32Rate[HAL_HDMITX_CLK_NUM];
     u32  u32Num;
 } HalHdmitxClkConfig_t;
+
+typedef struct
+{
+    bool bOutputMode;
+    HalHdmitxOutpuModeType_e enOutputMode;
+} HalHdmitxForceAttrConfig_t;
 
 #endif

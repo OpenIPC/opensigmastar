@@ -230,6 +230,7 @@ MDrv_HDMITx_VIDEO_MODE_INFO_TYPE HDMITxVideoModeTbl[E_HDMITX_RES_MAX]=
     {E_HDMITX_VIDEO_PROGRESSIVE_MODE,   E_HDMITX_VIDEO_POLARITY_HIGH,   E_HDMITX_VIDEO_POLARITY_HIGH, 85800000},   // 34: 1366x768_60Hz
     {E_HDMITX_VIDEO_PROGRESSIVE_MODE,   E_HDMITX_VIDEO_POLARITY_HIGH,   E_HDMITX_VIDEO_POLARITY_HIGH, 83700000},   // 35: 1280x800_60Hz
     {E_HDMITX_VIDEO_PROGRESSIVE_MODE,   E_HDMITX_VIDEO_POLARITY_HIGH,   E_HDMITX_VIDEO_POLARITY_HIGH, 146300000},  // 36: 1680x1050_60Hz
+    {E_HDMITX_VIDEO_PROGRESSIVE_MODE,   E_HDMITX_VIDEO_POLARITY_HIGH,   E_HDMITX_VIDEO_POLARITY_HIGH, 148500000},  // 37: 2560x1440p_30Hz
     // the following is 4k2k timing list, if not support, default is 3840x2160p@30
 };
 
@@ -256,14 +257,14 @@ MS_U8 HDMITX_AviCmrTbl[E_HDMITX_RES_MAX] =
 {
     0x48, 0x48, 0x48, 0x48, 0x48, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8,            // SDTV C=01(601),M=00(no data) ,R=1000(same)
     0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0x48,
-    0xA8, 0x48, 0x48, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8
+    0xA8, 0x48, 0x48, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8, 0xA8
 };
 
 MS_U8 HDMITX_AviVicTbl[E_HDMITX_RES_MAX] =
 {
     1,  6,  21, 2,  17, 19, 4,  20, 5,  32, 33,  34,  31,  16,           // SDTV 480i60,576i50,480p60,576p50,720p50,720p60,1080i50,1080i60,1080p24,1080p25,1080p30, 1080p50, 1080p60
     32, 19, 4,  0,  0,  0,  96, 97, 0,  99, 100, 101, 102,  0,
-    0,  0,  0, 60, 61, 62,  0,  0,  0
+    0,  0,  0, 60, 61, 62,  0,  0,  0,  0
 };
 
 
@@ -339,6 +340,7 @@ MS_U16 HDMITX_VsPktReg[REG_HDMITX_PKT_VS_LEN] =
                                 x ==HAL_HDMITX_ID_1280x800_60P  ?  "1280x800_60P" : \
                                 x ==HAL_HDMITX_ID_1680x1050_60P ?  "1680x1050_60P" : \
                                 x ==HAL_HDMITX_ID_1600x1200_60P ?  "1600x1200_60P" : \
+                                x ==HAL_HDMITX_ID_2560x1440_30P ?  "2560x1440_30P" : \
                                                                    "UNKWON")
 
 
@@ -1140,6 +1142,10 @@ void MHal_HDMITx_DumpAtopTable(MsHDMITX_VIDEO_TIMING video_idx, MsHDMITX_VIDEO_C
             u16TopId = HAL_HDMITX_ID_1680x1050_60P;
             break;
 
+        case E_HDMITX_RES_2560x1440p_30Hz:
+            u16TopId = HAL_HDMITX_ID_2560x1440_30P;
+            break;
+
         default:
             u16TopId =  HAL_HDMITX_ID_NUM;
             break;
@@ -1193,17 +1199,21 @@ void MHal_HDMITx_DumpAtopTable(MsHDMITX_VIDEO_TIMING video_idx, MsHDMITX_VIDEO_C
 void MHal_HDMITx_SetAnalogDrvCur(MsHDMITX_ANALOG_TUNING *pInfo)
 {
     if(pInfo->u8DrvCurTap1Ch0 || pInfo->u8DrvCurTap1Ch1 || pInfo->u8DrvCurTap1Ch2 || pInfo->u8DrvCurTap1Ch3 ||
-       pInfo->u8DrvCurTap2Ch0 || pInfo->u8DrvCurTap2Ch1 || pInfo->u8DrvCurTap2Ch2 || pInfo->u8DrvCurTap2Ch3)
+       pInfo->u8DrvCurTap2Ch0 || pInfo->u8DrvCurTap2Ch1 || pInfo->u8DrvCurTap2Ch2 || pInfo->u8DrvCurTap2Ch3 ||
+       pInfo->u8DrvCurPdRtermCh || pInfo->u8DrvCurPdLdoPreDrvCh || pInfo->u8DrvCurPdLdoMuxCh)
     {
-        DBG_HDMITX(printf("%s %d, DrvCur Tap1(%x %x %x %x) Tap2(%x %x %x %x)",
+        DBG_HDMITX(printf("%s %d, DrvCur Tap1(%x %x %x %x) Tap2(%x %x %x %x) Pd(%x %x %x)\n",
             __FUNCTION__, __LINE__,
             pInfo->u8DrvCurTap1Ch0, pInfo->u8DrvCurTap1Ch1, pInfo->u8DrvCurTap1Ch2, pInfo->u8DrvCurTap1Ch3,
-            pInfo->u8DrvCurTap2Ch0, pInfo->u8DrvCurTap1Ch1, pInfo->u8DrvCurTap2Ch2, pInfo->u8DrvCurTap2Ch3,));
+            pInfo->u8DrvCurTap2Ch0, pInfo->u8DrvCurTap2Ch1, pInfo->u8DrvCurTap2Ch2, pInfo->u8DrvCurTap2Ch3,
+            pInfo->u8DrvCurPdRtermCh, pInfo->u8DrvCurPdLdoPreDrvCh, pInfo->u8DrvCurPdLdoMuxCh));
 
         MHal_HDMITx_Mask_Write(HDMITX_ATOP_BASE, REG_HDMITX_ATOP_22, 0x3F3F, ((MS_U16)pInfo->u8DrvCurTap1Ch1 << 8) |  (MS_U16)pInfo->u8DrvCurTap1Ch0);
         MHal_HDMITx_Mask_Write(HDMITX_ATOP_BASE, REG_HDMITX_ATOP_23, 0x3F3F, ((MS_U16)pInfo->u8DrvCurTap1Ch3 << 8) |  (MS_U16)pInfo->u8DrvCurTap1Ch2);
         MHal_HDMITx_Mask_Write(HDMITX_ATOP_BASE, REG_HDMITX_ATOP_24, 0x3F3F, ((MS_U16)pInfo->u8DrvCurTap2Ch1 << 8) |  (MS_U16)pInfo->u8DrvCurTap2Ch0);
         MHal_HDMITx_Mask_Write(HDMITX_ATOP_BASE, REG_HDMITX_ATOP_25, 0x3F3F, ((MS_U16)pInfo->u8DrvCurTap2Ch3 << 8) |  (MS_U16)pInfo->u8DrvCurTap2Ch2);
+        MHal_HDMITx_Mask_Write(HDMITX_ATOP_BASE, REG_HDMITX_ATOP_32, 0x0FFF,
+            ((MS_U16)pInfo->u8DrvCurPdLdoMuxCh << 8) | ((MS_U16)pInfo->u8DrvCurPdLdoPreDrvCh << 4) | (MS_U16)pInfo->u8DrvCurPdRtermCh);
     }
 }
 

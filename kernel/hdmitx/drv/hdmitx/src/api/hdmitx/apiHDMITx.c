@@ -310,7 +310,7 @@ void MApi_HDMITx_SetHDMITxMode_U2(void* pInstance, HDMITX_OUTPUT_MODE mode)
 
         default:
             printf("[HDMITx]: Error output mode: %d\n", mode);
-        return;
+        break;
     }
 
     #if 0
@@ -1524,6 +1524,10 @@ void MApi_HDMITx_SetVideoOutputTiming_U2(void* pInstance, HDMITX_VIDEO_TIMING mo
 
         case HDMITX_RES_1680x1050p_60Hz:
             MDrv_HDMITx_SetVideoOutputMode(pInstance, E_HDMITX_RES_1680x1050p_60Hz);
+        break;
+
+        case HDMITX_RES_2560x1440p_30Hz:
+            MDrv_HDMITx_SetVideoOutputMode(pInstance, E_HDMITX_RES_2560x1440p_30Hz);
         break;
 
         default:

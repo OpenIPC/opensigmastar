@@ -223,7 +223,10 @@ MS_S32 MHAL_RGN_SetupCmdQ(MHAL_CMDQ_CmdqInterface_t* pstCmdInf,MHAL_RGN_CmdqType
     DrvRgnCmdqIdType_e eCmdqId;
     if(_MHAL_RGN_CmdqGopTransId(eRgnCmdqId,&eCmdqId))
     {
-        DrvRgnSetCmdq(pstCmdInf,eCmdqId);
+        if(!DrvRgnSetCmdq(pstCmdInf,eCmdqId))
+        {
+            return MHAL_FAILURE;
+        }
     }
     else
     {
@@ -572,15 +575,17 @@ MS_S32 MHAL_RGN_GopGwinDisable(MHAL_RGN_GopType_e eGopId,  MHAL_RGN_GopGwinId_e 
 {
     DrvGopIdType_e eDrvGopId;
     DrvOsdId_e eDrvOsdId;
+    DrvGopGwinIdType_e eEnGwinId = E_DRV_GOP_GWIN_ID_0;
     MS_BOOL bEn = FALSE;
     if(_MHAL_RGN_GopTransId(eGopId, &eDrvGopId) == TRUE)
     {
-        DrvGopRgnSetEnable(eDrvGopId, (DrvGopGwinIdType_e)eGwinId, bEn);
-        if(DrvGopGetGwinEnableCount(eDrvGopId)==0)
+        if(DrvGopGetGwinEnableCount(eDrvGopId, &eEnGwinId) == 1 && eEnGwinId == (DrvGopGwinIdType_e)eGwinId)
         {
             _MHAL_RGN_OsdTransId(eGopId,&eDrvOsdId);
             DrvOsdSetEnable(eDrvOsdId,bEn);
+            DRVRGNDBG("%s %d: Disable OSD\n", __FUNCTION__, __LINE__);
         }
+        DrvGopRgnSetEnable(eDrvGopId, (DrvGopGwinIdType_e)eGwinId, bEn);
         DrvRgnUpdateReg();
         return MHAL_SUCCESS;
     }
@@ -841,3 +846,16 @@ MS_S32 MHAL_RGN_GopSetVideoTimingInfo(MHAL_RGN_GopType_e eGopId, MHAL_RGN_GopVid
 
 }
 
+MS_S32 MHAL_RGN_GopSetOutputFormat(MHAL_RGN_GopType_e eGopId, MHAL_RGN_OutFmtType_e eOutFmt)
+{
+    DrvGopIdType_e eDrvGopId;
+
+    if((MS_U32)eGopId > E_MHAL_GOP_DIVP_PORT0 || _MHAL_RGN_GopTransId(eGopId, &eDrvGopId) != TRUE ||
+       DrvGopSetOutputFormat(eDrvGopId, eOutFmt != E_MHAL_GOP_OUT_FMT_RGB) != TRUE)
+    {
+        return MHAL_FAILURE;
+    }
+
+    DrvRgnUpdateReg();
+    return MHAL_SUCCESS;
+}

@@ -317,7 +317,7 @@ MS_BOOL MHAL_DISP_DeviceDetach(const void *pSrcDevCtx, const void *pDstDevCtx)
         if(DrvDispIfDeviceDetach((void *)pSrcDevCtx, (void *)pDstDevCtx) == FALSE)
         {
             bRet = FALSE;
-            DISP_ERR("%s %d, Device Detach Fail \n", __FUNCTION__, __LINE__);
+            DISP_ERR("%s %d, Get Device Detach Fail \n", __FUNCTION__, __LINE__);
         }
     }
     return bRet;
@@ -338,6 +338,25 @@ MS_BOOL MHAL_DISP_DeviceGetTimeZone(void *pDevCtx, MHAL_DISP_TimeZone_t *pstTime
         {
             bRet = FALSE;
             DISP_ERR("%s %d, Device TimeZone Fail \n", __FUNCTION__, __LINE__);
+        }
+    }
+    return bRet;
+}
+
+MS_BOOL MHAL_DISP_DeviceSetTimeZoneConfig(void *pDevCtx, MHAL_DISP_TimeZoneConfig_t *pstTimeZoneCfg)
+{
+    MS_BOOL bRet = TRUE;
+    if(pDevCtx == NULL)
+    {
+        DISP_ERR("%s %d, pDevCtx is Null\n", __FUNCTION__, __LINE__);
+        bRet = FALSE;
+    }
+    else
+    {
+        if(DrvDispIfDeviceSetTimeZoneConfig((void *)pDevCtx, pstTimeZoneCfg) == FALSE)
+        {
+            bRet = FALSE;
+            DISP_ERR("%s %d, Set Device TimeZone Fail \n", __FUNCTION__, __LINE__);
         }
     }
     return bRet;
@@ -631,7 +650,7 @@ MS_BOOL MHAL_DISP_InputPortFlip(void *pInputPortCtx, MHAL_DISP_VideoFrameData_t 
         if(DrvDispIfInputPortFlip(pInputPortCtx, pstVideoFrameBuffer) == FALSE)
         {
             bRet = FALSE;
-            DISP_ERR("%s %d, InputPort Flip Fail\n", __FUNCTION__, __LINE__);
+            DISP_DBG(DISP_DBG_LEVEL_DRV, "%s %d, InputPort Flip Fail\n", __FUNCTION__, __LINE__);
         }
     }
     return bRet;
@@ -907,3 +926,104 @@ MS_BOOL MHAL_DISP_GetDevIrq(void *pDevCtx, MS_U32* pu32DevIrq)
     return bRet;
 }
 
+MS_BOOL MHAL_DISP_DeviceSetPqConfig(void *pDevCtx, MHAL_DISP_PqConfig_t *pstPqCfg)
+{
+    if(pDevCtx == NULL || pstPqCfg == NULL)
+    {
+        DISP_ERR("%s %d, Parameter is Null\n", __FUNCTION__, __LINE__);
+        return FALSE;
+    }
+
+    if(DrvDispIfDeviceSetPqConfig(pDevCtx, pstPqCfg) == FALSE)
+    {
+        DISP_ERR("%s %d, Fail\n", __FUNCTION__, __LINE__);
+        return FALSE;
+    }
+
+    return TRUE;
+}
+
+MS_BOOL MHAL_DISP_DeviceSetConfig(MS_U32 u32DevId, MHAL_DISP_DeviceConfig_t *pstDevCfg)
+{
+    if(pstDevCfg == NULL)
+    {
+        DISP_ERR("%s %d, Parameter is Null\n", __FUNCTION__, __LINE__);
+        return FALSE;
+    }
+
+    if(DrvDispIfDeviceSetConfig(u32DevId, pstDevCfg) == FALSE)
+    {
+        DISP_ERR("%s %d, Fail\n", __FUNCTION__, __LINE__);
+        return FALSE;
+    }
+
+    return TRUE;
+}
+
+MS_BOOL MHAL_DISP_DeviceGetHwCount(MS_U32 *pu32Count)
+{
+    if(pu32Count == NULL)
+    {
+        DISP_ERR("%s %d, Parameter is Null\n", __FUNCTION__, __LINE__);
+        return FALSE;
+    }
+
+    if(DrvDispIfDeviceGetHwCount((u32 *)pu32Count) == FALSE)
+    {
+        DISP_ERR("%s %d, Fail\n", __FUNCTION__, __LINE__);
+        return FALSE;
+    }
+
+    return TRUE;
+}
+
+MS_BOOL MHAL_DISP_VideoLayerGetHwCount(MS_U32 *pu32Count)
+{
+    if(pu32Count == NULL)
+    {
+        DISP_ERR("%s %d, Parameter is Null\n", __FUNCTION__, __LINE__);
+        return FALSE;
+    }
+
+    if(DrvDispIfVideoLayerGetHwCount((u32 *)pu32Count) == FALSE)
+    {
+        DISP_ERR("%s %d, Fail\n", __FUNCTION__, __LINE__);
+        return FALSE;
+    }
+
+    return TRUE;
+}
+
+MS_BOOL MHAL_DISP_InputPortGetHwCount(MS_U32 u32VidLayerId, MS_U32 *pu32Count)
+{
+    if(pu32Count == NULL)
+    {
+        DISP_ERR("%s %d, Parameter is Null\n", __FUNCTION__, __LINE__);
+        return FALSE;
+    }
+
+    if(DrvDispIfInputPortGetHwCount(u32VidLayerId, (u32 *)pu32Count) == FALSE)
+    {
+        DISP_ERR("%s %d, Fail\n", __FUNCTION__, __LINE__);
+        return FALSE;
+    }
+
+    return TRUE;
+}
+
+MS_BOOL MHAL_DISP_GetDevIrqById(MS_U32 u32DevId, MS_U32 *pu32DevIrq)
+{
+    if(pu32DevIrq == NULL)
+    {
+        DISP_ERR("%s %d, Parameter is Null\n", __FUNCTION__, __LINE__);
+        return FALSE;
+    }
+
+    if(DrvDispIrqGetIsrNumByDevId(u32DevId, (u32 *)pu32DevIrq) == FALSE)
+    {
+        DISP_ERR("%s %d, Fail\n", __FUNCTION__, __LINE__);
+        return FALSE;
+    }
+
+    return TRUE;
+}

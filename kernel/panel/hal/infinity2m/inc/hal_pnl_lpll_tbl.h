@@ -21,8 +21,11 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
 
 #define HAL_PNL_LPLL_REG_NUM    6
 
+#define DATA_LANE_2_66MHZ  (2660000)
+#define DATA_LANE_5_33MHZ  (5330000)
 #define DATA_LANE_9MHZ     (9000000)
 #define DATA_LANE_9_5MHZ   (9500000)
+#define DATA_LANE_10_66MHZ (10660000)
 #define DATA_LANE_12_5MHZ  (12500000)
 #define DATA_LANE_25MHZ    (25000000)
 #define DATA_LANE_50MHZ    (50000000)
@@ -39,7 +42,9 @@ rights to any and all damages, losses, costs and expenses resulting therefrom.
 #define IS_DATA_LANE_BPS_400M_TO_800M(bps)     ( (bps > DATA_LANE_400MHZ) && (bps <= DATA_LANE_800MHZ ) )
 #define IS_DATA_LANE_BPS_800M_TO_15000M(bps)   ( (bps > DATA_LANE_800MHZ) && (bps <= DATA_LANE_1500MHZ ) )
 
-#define IS_DATA_LANE_LESS_9M(bps)              (  bps < DATA_LANE_9MHZ )
+#define IS_DATA_LANE_BPS_2_66M_TO_5_33M(bps)   ( (bps > DATA_LANE_2_66MHZ) && (bps <= DATA_LANE_5_33MHZ ) )
+#define IS_DATA_LANE_BPS_5_33M_TO_10_66M(bps)  ( (bps > DATA_LANE_5_33MHZ) && (bps <= DATA_LANE_10_66MHZ ) )
+#define IS_DATA_LANE_BPS_10_66M_TO_12_5M(bps)  ( (bps > DATA_LANE_10_66MHZ) && (bps <= DATA_LANE_12_5MHZ ) )
 #define IS_DATA_LANE_BPS_9M_TO_9_5M(bps)       ( (bps >= DATA_LANE_9MHZ) && (bps < DATA_LANE_9_5MHZ ) )
 #define IS_DATA_LANE_BPS_12_5M_TO_25M(bps)     ( (bps > DATA_LANE_12_5MHZ) && (bps <= DATA_LANE_25MHZ ) )
 #define IS_DATA_LANE_BPS_25M_TO_50M(bps)       ( (bps > DATA_LANE_25MHZ) && (bps <= DATA_LANE_50MHZ ) )
@@ -57,7 +62,10 @@ typedef enum
     E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_50TO100MHZ,    //1
     E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_25TO50MHZ,     //2
     E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_12D5TO25MHZ,   //3
-    E_HAL_PNL_SUPPORTED_LPLL_MAX,                      //4
+    E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_10D66TO12D5MHZ, //4
+    E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_5D33TO10D66MHZ, //5
+    E_HAL_PNL_SUPPORTED_LPLL_HS_LVDS_CH_2D66TO5D33MHZ, //6
+    E_HAL_PNL_SUPPORTED_LPLL_MAX,                      //7
 } HalPnlLpllType_e;
 
 typedef struct

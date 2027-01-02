@@ -50,7 +50,6 @@ bool gbPnlCtxInit = FALSE;
 bool DrvPnlCtxInit(void)
 {
     u16 i;
-    bool bRet = 1;
 
     if(gbPnlCtxInit)
     {
@@ -63,29 +62,18 @@ bool DrvPnlCtxInit(void)
     {
         gstPnlCtxTbl[i].bUsed = 0;
         gstPnlCtxTbl[i].s16CtxId = -1;
-
         gstPnlCtxTbl[i].pstHalCtx = DrvPnlOsMemAlloc(sizeof(DrvPnlCtxHalContain_t));
-
-        if(gstPnlCtxTbl[i].pstHalCtx == NULL)
-        {
-            bRet = 0;
-            PNL_ERR("[PNLCTX] %s %d, Allocate Mhal Ctx Fail\n", __FUNCTION__, __LINE__);
-            break;
-        }
-
         gstPnlCtxTbl[i].pstHwCtx = DrvPnlOsMemAlloc(sizeof(DrvPnlCtxHwContain_t));
 
-        if(gstPnlCtxTbl[i].pstHwCtx == NULL)
+        if(gstPnlCtxTbl[i].pstHalCtx == NULL || gstPnlCtxTbl[i].pstHwCtx == NULL)
         {
-            DrvPnlOsMemRelease(gstPnlCtxTbl[i].pstHalCtx);
-            bRet = 0;
-
-            PNL_ERR("[PNLCTX] %s %d, Allocate Hal Ctx Fail\n", __FUNCTION__, __LINE__);
-            break;
+            PNL_ERR("[PNLCTX] %s %d, Allocate Ctx Fail\n", __FUNCTION__, __LINE__);
+            DrvPnlCtxDeInit();
+            return 0;
         }
     }
 
-    return bRet;
+    return 1;
 }
 
 
@@ -183,7 +171,7 @@ bool DrvPnlCtxAllocate(DrvPnlCtxAllocConfig_t *pAllocCfg, DrvPnlCtxConfig_t **pC
     {
         *pCtx = NULL;
 
-        for(i=0; i<HAL_PNL_CTX_INST_MAX; i++)
+        for(i=0; gbPnlCtxInit && i<HAL_PNL_CTX_INST_MAX; i++)
         {
             if(gstPnlCtxTbl[i].bUsed == 0)
             {
@@ -193,7 +181,7 @@ bool DrvPnlCtxAllocate(DrvPnlCtxAllocConfig_t *pAllocCfg, DrvPnlCtxConfig_t **pC
                 memset(gstPnlCtxTbl[i].pstHwCtx, 0, sizeof(DrvPnlCtxHwContain_t));
 
                 *pCtx = &gstPnlCtxTbl[i];
-                PNL_DBG(PNL_DBG_LEVEL_CTX, "[PNLCTX] %s %d, Ctx Allocated, Id=%d\n",
+                PNL_DBG(PNL_DBG_LEVEL_CTX, "[PNLCTX] %40s %d, Ctx Allocated, Id=%d\n",
                     __FUNCTION__, __LINE__, gstPnlCtxTbl[i].u16Id);
                 break;
             }

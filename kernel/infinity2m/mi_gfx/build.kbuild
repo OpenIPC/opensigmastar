@@ -1,0 +1,7 @@
+# open_mi_gfx.ko
+obj-m += $(PREFIX)mi_gfx.o
+I2M_GFX_OBJS := $(addprefix infinity2m/mi_gfx/,gfx_ioctl.o mi_gfx_impl.o gfx_api.o)
+$(PREFIX)mi_gfx-y := $(I2M_GFX_OBJS)
+$(call per-object-cflags,$(I2M_GFX_OBJS),-I$(src)/infinity2m/mi_gfx -I$(src)/infinity2m/mi_divp \
+	-I$(src)/../include/infinity2m -I$(SS)/include -I$(SS)/include/infinity2m \
+	-I$(SS)/cam_os_wrapper/pub)

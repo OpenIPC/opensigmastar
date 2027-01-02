@@ -149,6 +149,7 @@ typedef enum
     HDMITX_RES_1366x768p_60Hz   = 34,
     HDMITX_RES_1280x800p_60Hz   = 35,
     HDMITX_RES_1680x1050p_60Hz  = 36,
+    HDMITX_RES_2560x1440p_30Hz  = 37,
     HDMITX_RES_MAX,
 } HDMITX_VIDEO_TIMING;
 
@@ -448,6 +449,9 @@ typedef struct DLL_PACKED
     MS_U8    u8DrvCurTap2Ch1;
     MS_U8    u8DrvCurTap2Ch2;
     MS_U8    u8DrvCurTap2Ch3;
+    MS_U8    u8DrvCurPdRtermCh;
+    MS_U8    u8DrvCurPdLdoPreDrvCh;
+    MS_U8    u8DrvCurPdLdoMuxCh;
 } HDMITX_ANALOG_DRV_CUR_CONFIG;
 
 typedef enum

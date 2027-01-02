@@ -56,6 +56,7 @@ typedef struct
     HalDispVidWinRect_t stCrop;
     HalDispInputPortRotate_t stRot;
     void *pstVidLayerContain;
+    u16 u16FlipFrontPorchCnt;
 }DrvDispCtxInputPortContain_t;
 
 typedef struct
@@ -66,7 +67,7 @@ typedef struct
     HalDispVideoLayerAttr_t stAttr;
     HalDispVideoLayerCompressAttr_t stCompress;
     u32 u32Priority;
-    DrvDispCtxInputPortContain_t *pstInputPortContain[HAL_DISP_INPUTPORT_NUM];
+    DrvDispCtxInputPortContain_t *pstInputPortContain[HAL_DISP_INPUTPORT_MAX];
 }DrvDispCtxVideoLayerContain_t;
 
 
@@ -84,6 +85,7 @@ typedef struct
     HalDispLcdParam_t  stLcdParam;
     HalDispGammaParam_t stGammaParam;
     HalDispColorTemp_t stColorTemp;
+    HalDispTimeZoneConfig_t stTimeZoneCfg;
     DrvDispCtxVideoLayerContain_t *pstVidLayeCtx[HAL_DISP_VIDLAYER_MAX];
     void *pstDevContain;
 }DrvDispCtxDeviceContain_t;
@@ -133,6 +135,7 @@ INTERFACE bool DrvDispCtxInit(void);
 INTERFACE bool DrvDispCtxDeInit(void);
 INTERFACE bool DrvDispCtxAllocate(DrvDispCtxAllocConfig_t *pAllocCfg, DrvDispCtxConfig_t **pCtx);
 INTERFACE bool DrvDispCtxFree(DrvDispCtxConfig_t *pCtx);
+INTERFACE bool DrvDispCtxIsLive(void *pCtx);
 INTERFACE bool DrvDispCtxIsAllFree(void);
 INTERFACE bool DrvDispCtxSetCurCtx(DrvDispCtxConfig_t *pCtx, u32 u32Idx);
 INTERFACE bool DrvDispCtxGetCurCtx(DrvDispCtxType_e enCtxType, u32 u32Idx, DrvDispCtxConfig_t **pCtx);
