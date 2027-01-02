@@ -106,6 +106,8 @@ struct file *OpenFile(char *path, int flag, int mode)
 
     InitKernelEnv();
     fp = filp_open(path, flag, mode);
+    if (IS_ERR(fp))
+        set_fs(oldfs);
     return fp;
 }
 
@@ -142,7 +144,9 @@ int GetFileAttr(struct file *fp, finfo_t *finfop)
 MI_S32 _MI_VENC_MapMemToFile(char *szFileName, void *pVir, MI_U32 u32Size)
 {
     struct file *fp;
-    int readSize = 0;
+    MI_S32 s32Ret = 0;
+    MI_U32 readSize = 0;
+    int written;
 
     if (!pVir || !u32Size)
     {
@@ -162,9 +166,16 @@ MI_S32 _MI_VENC_MapMemToFile(char *szFileName, void *pVir, MI_U32 u32Size)
         DBG_INFO(192, "dump sz:%d\n", u32Size);
         do
         {
-            readSize += WriteFile(fp, (char *)pVir + readSize, u32Size - readSize);
+            written = WriteFile(fp, (char *)pVir + readSize, u32Size - readSize);
+            if (written <= 0)
+            {
+                DBG_ERR(195, "file write err: %d !\n", written);
+                s32Ret = -1;
+                break;
+            }
+            readSize += written;
         } while (readSize < u32Size);
         CloseFile(fp);
     }
-    return 0;
+    return s32Ret;
 }

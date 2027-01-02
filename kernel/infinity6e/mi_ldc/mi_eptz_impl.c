@@ -317,6 +317,11 @@ MI_S32 mi_ldc_eptz_Init(MI_LDC_IMPL_ChnInfo_t *pstChnInfo)
 
     MI_SYS_BUG_ON(353, pstChnInfo==NULL);
     LDC_ENTER(354, "");
+    if (!pstChnInfo->stChnAttr.pConfigAddr)
+    {
+        DBG_ERR(355, "the channel has no configuration\n");
+        return MI_ERR_LDC_ILLEGAL_PARAM;
+    }
     mi_ldc_trace_time(&pstChnInfo->stDebug.stEptzInit, FALSE);
 
     psteptz_para = CamOsMemAlloc(sizeof(mi_eptz_para));
@@ -351,11 +356,14 @@ MI_S32 mi_ldc_eptz_Init(MI_LDC_IMPL_ChnInfo_t *pstChnInfo)
     {
         pstheader = pstChnInfo->stChnAttr.pConfigAddr;
         LDC_INFO(402, "json buf parse failed, change mode to  E_EPTZ_CONFIG_BIN_DEBUG\n");
-        if (pstheader->u32MagicNumber == LDC_EPTZ_CFG_BIN_MAGIC && pstheader->u16BinCount <= MI_LDC_MAX_VIEW_NUM)
+        if (pstChnInfo->stChnAttr.u32ConfigSize >= sizeof(MI_LDC_IMPL_EptzCfgBinHeader_t)
+            && pstheader->u32MagicNumber == LDC_EPTZ_CFG_BIN_MAGIC && pstheader->u16BinCount <= MI_LDC_MAX_VIEW_NUM)
         {
             u32BufSize = 0;
             for (u8Index = 0; u8Index < pstheader->u16BinCount; u8Index++)
             {
+                if (u32BufSize > pstChnInfo->stChnAttr.u32ConfigSize - sizeof(MI_LDC_IMPL_EptzCfgBinHeader_t))
+                    break;
                 pstheader = (MI_LDC_IMPL_EptzCfgBinHeader_t *)((MI_U8 *)pstChnInfo->stChnAttr.pConfigAddr + u32BufSize);
                 LDC_DEBUG(412, "header : Magic:0x%x, type:%d, size:%d count:%d, index:%d\n", pstheader->u32MagicNumber,
                           pstheader->u32BinType, pstheader->u32BufSize, pstheader->u16BinCount, pstheader->u16BinIndex);

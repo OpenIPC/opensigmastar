@@ -299,6 +299,11 @@ static MI_U32 get_server_listen_port(void)
     if (fgets(buf, 256, fd) != 0 && sscanf(buf, "%63[^=]=%15s\n", section, value) == 2 && strcmp(&section[0], "nListenPort") == 0)
     {
         port = atoi(value);
+        if (port == 0 || port > 65535)
+        {
+            printf("[%s]wrong port %s, 9876 is used\n", __FUNCTION__, value);
+            port = 9876;
+        }
     }
     fclose(fd);
     fd = NULL;

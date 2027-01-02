@@ -1047,7 +1047,9 @@ int mi_sys_userdev_mmap(MI_SYS_MMAP_PARAM_t *pstMmapParam, struct vm_area_struct
     {
         if (pUsrMapRecord->key == pstMmapParam->key && pUsrMapRecord->usr_process_ctx == mi_sys_buf_get_cur_user_map_ctx())
         {
-            MI_SYS_BUG_ON(1230, 1);
+            /* another thread of the program was faster */
+            CamOsTsemUp(&g_mi_sys_user_map_hash_semphore);
+            return -EEXIST;
         }
     }
 
@@ -1135,7 +1137,8 @@ static inline int _mi_sys_try_get_usr_map_addr(void *key, void **pp_user_map_ptr
 static inline int _mi_sys_try_unmap_usr_map(void *key)
 {
     mi_sys_user_map_record_t *pUsrMapRecord;
-    int ret;
+    unsigned long mapped_addr, mapped_length;
+    int ret, ref_cnt;
 
     CamOsTsemDown(&g_mi_sys_user_map_hash_semphore);
     CAM_OS_HASH_FOR_EACH_POSSIBLE(g_mi_sys_user_map_addr_hash, pUsrMapRecord, hentry, (u32)key)
@@ -1143,13 +1146,16 @@ static inline int _mi_sys_try_unmap_usr_map(void *key)
         MI_SYS_BUG_ON(1331, pUsrMapRecord->u32MagicNumber != MI_SYS_USR_MAP_REC_MAGIC);
         if (pUsrMapRecord->key == key && pUsrMapRecord->usr_process_ctx == mi_sys_buf_get_cur_user_map_ctx())
         {
+            /* another thread can unmap the memory, which frees the record */
+            ref_cnt = CamOsAtomicDecReturn(&pUsrMapRecord->ref_cnt);
+            mapped_addr = (unsigned long)pUsrMapRecord->mapped_addr;
+            mapped_length = pUsrMapRecord->mapped_length;
             CamOsTsemUp(&g_mi_sys_user_map_hash_semphore);
-            if (CamOsAtomicDecReturn(&pUsrMapRecord->ref_cnt) <= 0)
+            if (ref_cnt <= 0)
             {
-                MI_SYS_BUG_ON(1338, CamOsAtomicRead(&pUsrMapRecord->ref_cnt) != 0);
                 CamOsMiuPipeFlush();
                 down_write(&current->mm->mmap_sem);
-                ret = do_munmap(mi_sys_buf_get_cur_user_map_ctx(), (unsigned long)pUsrMapRecord->mapped_addr, pUsrMapRecord->mapped_length);
+                ret = do_munmap(mi_sys_buf_get_cur_user_map_ctx(), mapped_addr, mapped_length);
                 up_write(&current->mm->mmap_sem);
                 MI_SYS_BUG_ON(1347, ret);
             }
@@ -1251,7 +1257,8 @@ static int mi_sys_map_sg_table(struct sg_table *sg_table, void **pp_virt_addr, u
     if (!vma || (unsigned long)*pp_virt_addr < vma->vm_start)
         goto fail;
 
-    mi_sys_userdev_mmap(stMapParam, vma);
+    if (mi_sys_userdev_mmap(stMapParam, vma))
+        goto fail;
     up_write(&current->mm->mmap_sem);
     CamOsMemRelease(stMapParam);
     return MI_SUCCESS;
@@ -1268,7 +1275,7 @@ fail:
 
 int mi_sys_buf_mgr_user_map(struct sg_table *sg_table, void **pp_user_map_ptr, void *key, unsigned int ops_flag)
 {
-    int ret;
+    int ret, map_ret;
     unsigned long total_len;
     struct scatterlist *sg;
     int i;
@@ -1278,12 +1285,14 @@ int mi_sys_buf_mgr_user_map(struct sg_table *sg_table, void **pp_user_map_ptr, v
     ret = _mi_sys_try_get_usr_map_addr(key, pp_user_map_ptr, &total_len);
     if (ret != MI_SUCCESS)
     {
-        ret = mi_sys_map_sg_table(sg_table, pp_user_map_ptr, ops_flag, key);
-        if (ret != MI_SUCCESS)
-            goto RET;
-
+        map_ret = mi_sys_map_sg_table(sg_table, pp_user_map_ptr, ops_flag, key);
         ret = _mi_sys_try_get_usr_map_addr(key, pp_user_map_ptr, &total_len);
-        MI_SYS_BUG_ON(1501, ret != MI_SUCCESS);
+        if (ret != MI_SUCCESS)
+        {
+            if (map_ret != MI_SUCCESS)
+                ret = map_ret;
+            goto RET;
+        }
     }
 
     for_each_sg(sg_table->sgl, sg, sg_table->nents, i)

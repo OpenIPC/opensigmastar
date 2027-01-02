@@ -69,6 +69,7 @@ for m in mi_rgn mi_ldc mi_ai mi_ao mi_mipitx mi_sensor mi_shadow mi_divp mi_vif 
 	insmod $m.ko
 done
 insmod mi_venc.ko fw_path=/etc/firmware/chagall.bin
+echo isproot /etc/firmware > /dev/ispmid
 mknod /dev/mi_poll c $(awk '$2 == "mi_poll" { print $1 }' /proc/devices) 0
 ```
 

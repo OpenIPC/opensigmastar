@@ -2699,6 +2699,9 @@ MI_S32 MI_IMPL_DIVP_DestroyChn(MI_DIVP_CHN DivpChn)
     CamOsTsemDown(&pstDevRes->ChnCtxSem[DivpChn]);
     if (MHAL_DIVP_DestroyInstance(pstChnRes->pHalCtx) == MI_SUCCESS)
     {
+        /* tasks that did not end must not keep the device busy for the other channels */
+        if (CamOsAtomicSubReturn(&pstDevRes->DevWorkingTaskCnt, CamOsAtomicRead(&pstChnRes->ChnEnqueueTaskCnt)) == 0)
+            CamOsConditionWakeUpAll(&pstDevRes->TaskWaitCond);
         CamOsMemCacheFree(&pstDevRes->ChnResCachep, pstChnRes);
         pstDevRes->pastChnRes[DivpChn] = NULL;
         pstDevRes->u32ChnNum--;
