@@ -17,7 +17,13 @@
 #include "mi_iqserver.h"
 
 #define USB_CMD_BUF_SIZE (50 * 1024)
+#ifdef CHIP_IFORD
+#define USB_DATA_BUF_SIZE g_UsbBufSize
+
+extern MI_U32 g_UsbBufSize;
+#else
 #define USB_DATA_BUF_SIZE (150 * 1024)
+#endif
 #define USB_RESPONSE_SIZE 32
 
 /* What GetBuf reads. Other values are ignored. */
@@ -177,7 +183,9 @@ static void _MI_IQSERVER_UsbRunCmd(void)
     MI_IQSERVER_CmdHeader_t stCmdHeader;
     MI_S32 as32Response[USB_RESPONSE_SIZE / sizeof(MI_S32)] = {0};
 
+#ifndef CHIP_IFORD
     g_stUsb.stData.u32Size = 0;
+#endif
     if (g_stUsb.u16CmdLen >= sizeof(stCmdHeader))
     {
         memset(&stCmdData, 0, sizeof(stCmdData));
@@ -245,7 +253,10 @@ MI_S32 MI_IQSERVER_GetBuf(void *data, MI_S32 len)
 
     if (g_stUsb.stData.u32Type == E_MI_IQSERVER_BUFF_IQ)
     {
-        _MI_IQSERVER_UsbCopy(data, len, pHead->pBufAddr, g_stUsb.u32DataPos, pHead->u32BuffSize);
+#ifdef CHIP_IFORD
+        if (g_stUsb.u32DataPos + len <= pHead->u32BuffSize)
+#endif
+            _MI_IQSERVER_UsbCopy(data, len, pHead->pBufAddr, g_stUsb.u32DataPos, pHead->u32BuffSize);
         g_stUsb.u32DataPos += len;
         return MI_IQSERVER_OK;
     }

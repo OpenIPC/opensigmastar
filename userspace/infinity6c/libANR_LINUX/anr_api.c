@@ -5,7 +5,11 @@
 #include "anr_internal.h"
 
 #define ANR_MAGIC       0x30513057
+#ifdef CHIP_IFORD
+#define ANR_BUFFER_SIZE 0x59ca4
+#else
 #define ANR_BUFFER_SIZE 0x56890
+#endif
 #define NOISE_POWER     2.5e-06f
 #define NOISE_FLOOR     5e-06f
 #define HANDLE_MAX      100
@@ -117,7 +121,7 @@ static struct anr_object *init_object(char *buffer, const AudioAnrInit *init)
         ALGO_ERR("[ANR]****************** Fail! IC version check wrong, disable ANR Lib **********************");
         return NULL;
     }
-    ALGO_MSG("[ANR]ANR IC check pass. ver.2023.1107.0000");
+    ALGO_MSG("[ANR]ANR IC check pass. ver." ANR_VERSION);
     ALGO_MSG("[ANR]FFT mode: floating point mode.");
     memset(anr, 0, sizeof(*anr));
     anr->magic = ANR_MAGIC;
@@ -244,24 +248,52 @@ ALGO_ANR_RET IaaAnr_EnhanceNNBFMode(ANR_HANDLE handle, ANR_BF_HANDLE handle2, in
     }
     if (check_handle(anr, __func__))
         return ALGO_ANR_RET_INVALID_CALLING;
+#ifndef CHIP_IFORD
     if (anr->config.anr_filter_mode != ANR_MODE_NN)
     {
         ALGO_ERR("[_%s]Fail! In IaaAnr_EnhanceNNBFMode, the anr_filter_mode should be set as 5.", __func__);
         return ALGO_ANR_RET_FAILED;
     }
+#endif
     if (is_enable != 0 && is_enable != 1)
     {
         ALGO_ERR("[_%s]Fail! The is_enable should be set by 0 or 1.", __func__);
         return ALGO_ANR_RET_FAILED;
     }
+#ifdef CHIP_IFORD
+    if (!anr->config.anr_enable)
+    {
+        ALGO_ERR("[_%s]Fail! The nr module should be opened.", __func__);
+        return ALGO_ANR_RET_FAILED;
+    }
+#else
     if (anr->nr[0].filter_mode != ANR_MODE_NN)
     {
         ALGO_ERR("[_%s]Fail! The nr filter mode should be set by 5.", __func__);
         return ALGO_ANR_RET_FAILED;
     }
+#endif
     ALGO_WRN("[_%s]Warning! Current lib does not contain EnhanceNNBFMode mode.", __func__);
     return ALGO_ANR_RET_SUCCESS;
 }
+
+#ifdef CHIP_IFORD
+ALGO_ANR_RET IaaAnr_EnableAutoSmooth(ANR_HANDLE handle, int enable)
+{
+    struct anr_object *anr = handle;
+    unsigned int       channel;
+
+    if (!anr)
+    {
+        ALGO_ERR("[_%s]Fail! The anr handle is NULL.", __func__);
+        return ALGO_ANR_RET_INVALID_HANDLE;
+    }
+    for (channel = 0; channel < anr->init.channel; channel++)
+        anr->nr[channel].auto_smooth = enable;
+    ALGO_MSG("[ANR] AutoSmooth enable.");
+    return ALGO_ANR_RET_SUCCESS;
+}
+#endif
 
 ALGO_ANR_RET IaaAnr_EnableComfortNoise(ANR_HANDLE handle, int enable, int dB)
 {

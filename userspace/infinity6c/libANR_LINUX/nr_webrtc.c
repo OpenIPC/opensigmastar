@@ -53,7 +53,9 @@ void nr_webrtc_init(struct nr_webrtc *state)
     audio_fill(state->density, NR_BINS, 0.3f);
     audio_fill(state->log_quantile, NR_BINS, 8.0f);
     audio_fill(state->previous_gain, NR_BINS, 0.9999f);
+#ifndef CHIP_IFORD
     audio_fill(state->gain, NR_BINS, 1.0f);
+#endif
     audio_fill(state->log_ratio, NR_BINS, 0.5f);
     state->quantile_count       = QUANTILE_WINDOW;
     state->quantile_step        = 0.25f;
@@ -68,8 +70,45 @@ void nr_webrtc_init(struct nr_webrtc *state)
     state->window_left          = MODEL_WINDOW;
 }
 
-static void measure(struct nr_webrtc *state, struct nr_webrtc_work *work, const float *input)
+#ifdef CHIP_IFORD
+static float prior_weight(const struct nr_state *nr)
 {
+    return nr->parameters.prior_weight;
+}
+
+static float speech_pause(const struct nr_state *nr)
+{
+    return nr->parameters.pause_limit;
+}
+
+static int model_window(const struct nr_state *nr)
+{
+    return nr->parameters.model_window;
+}
+
+static const float *feature_magnitude(const struct nr_state *nr, const struct nr_webrtc_work *work)
+{
+    return nr->parameters.farfield ? nr->webrtc.magnitude : work->magnitude;
+}
+
+static void smooth_magnitude(struct nr_state *nr, const struct nr_webrtc_work *work)
+{
+    float *smooth = nr->webrtc.magnitude;
+
+    if (nr->parameters.farfield)
+        nr_smooth(work->magnitude, smooth, smooth, NR_BINS, nr->parameters.farfield_alpha[0]);
+}
+#else
+#define prior_weight(nr)            PRIOR_WEIGHT
+#define speech_pause(nr)            SPEECH_PAUSE
+#define model_window(nr)            MODEL_WINDOW
+#define feature_magnitude(nr, work) ((work)->magnitude)
+#define smooth_magnitude(nr, work)
+#endif
+
+static void measure(struct nr_state *nr, struct nr_webrtc_work *work, const float *input)
+{
+    struct nr_webrtc *state = &nr->webrtc;
     const float scale     = 1.0f / NR_BINS;
     const float last      = input[2 * (NR_BINS - 1)];
     float *     magnitude = work->magnitude;
@@ -98,6 +137,8 @@ static void measure(struct nr_webrtc *state, struct nr_webrtc_work *work, const 
     state->energy_sum += energy;
     state->magnitude_sum = sum;
 
+    smooth_magnitude(nr, work);
+    magnitude = (float *)feature_magnitude(nr, work);
     for (i = 0; i < NR_BINS; i++)
         work->log_magnitude[i] = (float)log((double)magnitude[i]);
     for (i = 1; i < NR_BINS && magnitude[i] > 0.0f; i++)
@@ -172,8 +213,9 @@ static float32x4_t reciprocal(float32x4_t x)
     return vmulq_f32(estimate, vrecpsq_f32(estimate, x));
 }
 
-static void estimate_snr(struct nr_webrtc *state, struct nr_webrtc_work *work)
+static void estimate_snr(struct nr_state *nr, struct nr_webrtc_work *work)
 {
+    struct nr_webrtc *state = &nr->webrtc;
     const float32x4_t tiny = vdupq_n_f32(TINY);
     int               i;
 
@@ -189,7 +231,7 @@ static void estimate_snr(struct nr_webrtc *state, struct nr_webrtc_work *work)
         previous = vmulq_f32(previous, reciprocal(vaddq_f32(vld1q_f32(state->previous_noise + i), tiny)));
         vst1q_f32(work->post + i, post);
         vst1q_f32(work->previous + i, previous);
-        vst1q_f32(work->prior + i, vmlaq_n_f32(post, vsubq_f32(previous, post), PRIOR_WEIGHT));
+        vst1q_f32(work->prior + i, vmlaq_n_f32(post, vsubq_f32(previous, post), prior_weight(nr)));
     }
     for (; i < NR_BINS; i++)
     {
@@ -201,12 +243,14 @@ static void estimate_snr(struct nr_webrtc *state, struct nr_webrtc_work *work)
         previous          = previous / (state->previous_noise[i] + TINY);
         work->post[i]     = post;
         work->previous[i] = previous;
-        work->prior[i]    = post + (previous - post) * PRIOR_WEIGHT;
+        work->prior[i]    = post + (previous - post) * prior_weight(nr);
     }
 }
 
-static void measure_difference(struct nr_webrtc *state, const struct nr_webrtc_work *work)
+static void measure_difference(struct nr_state *nr, const struct nr_webrtc_work *work)
 {
+    struct nr_webrtc *state = &nr->webrtc;
+    const float *magnitude_in = feature_magnitude(nr, work);
     const float scale          = 1.0f / NR_BINS;
     float       mean_pause     = scale * nr_sum(state->pause, NR_BINS);
     float       mean_magnitude = state->magnitude_sum * scale;
@@ -222,7 +266,7 @@ static void measure_difference(struct nr_webrtc *state, const struct nr_webrtc_w
     for (i = 0; i + 4 <= NR_BINS; i += 4)
     {
         float32x4_t pause     = vsubq_f32(vld1q_f32(state->pause + i), vdupq_n_f32(mean_pause));
-        float32x4_t magnitude = vsubq_f32(vld1q_f32(work->magnitude + i), vdupq_n_f32(mean_magnitude));
+        float32x4_t magnitude = vsubq_f32(vld1q_f32(magnitude_in + i), vdupq_n_f32(mean_magnitude));
 
         covariances = vmlaq_f32(covariances, pause, magnitude);
         pauses      = vmlaq_f32(pauses, pause, pause);
@@ -234,7 +278,7 @@ static void measure_difference(struct nr_webrtc *state, const struct nr_webrtc_w
     for (; i < NR_BINS; i++)
     {
         float pause     = state->pause[i] - mean_pause;
-        float magnitude = work->magnitude[i] - mean_magnitude;
+        float magnitude = magnitude_in[i] - mean_magnitude;
 
         covariance += pause * magnitude;
         variance_pause += pause * pause;
@@ -299,7 +343,7 @@ static float clamp(float value, float low, float high)
     return value <= high ? value : high;
 }
 
-static void update_thresholds(struct nr_webrtc *state)
+static void update_thresholds(struct nr_webrtc *state, int window)
 {
     struct peaks peaks;
     float        average    = 0;
@@ -327,7 +371,7 @@ static void update_thresholds(struct nr_webrtc *state)
     }
     if (total > 0)
         average /= (float)total;
-    fluctuation = squares / MODEL_WINDOW - complete / MODEL_WINDOW * average;
+    fluctuation = squares / window - complete / window * average;
     if (fluctuation < RATIO_FLUCTUATION)
         state->threshold_ratio = RATIO_MAX;
     else
@@ -353,12 +397,12 @@ static void update_thresholds(struct nr_webrtc *state)
     memset(state->histogram_ratio, 0, sizeof(state->histogram_ratio));
     memset(state->histogram_flatness, 0, sizeof(state->histogram_flatness));
     memset(state->histogram_difference, 0, sizeof(state->histogram_difference));
-    state->window_left = MODEL_WINDOW;
-    state->energy_mean = (state->energy_sum / MODEL_WINDOW + state->energy_mean) * 0.5f;
+    state->window_left = window;
+    state->energy_mean = (state->energy_sum / window + state->energy_mean) * 0.5f;
     state->energy_sum = 0;
 }
 
-static void update_model(struct nr_webrtc *state)
+static void update_model(struct nr_webrtc *state, int window)
 {
     if (--state->window_left > 0)
     {
@@ -367,7 +411,7 @@ static void update_model(struct nr_webrtc *state)
         count_feature(state->histogram_difference, state->difference, BIN_DIFFERENCE);
     }
     else
-        update_thresholds(state);
+        update_thresholds(state, window);
 }
 
 static void update_prior(struct nr_webrtc *state, struct nr_webrtc_work *work)
@@ -454,7 +498,7 @@ static void estimate_speech(struct nr_webrtc *state, struct nr_webrtc_work *work
     }
 }
 
-static void update_noise(struct nr_webrtc *state, struct nr_webrtc_work *work)
+static void update_noise(struct nr_webrtc *state, struct nr_webrtc_work *work, float limit)
 {
     float last = GAMMA_PAUSE;
     int   i;
@@ -469,10 +513,10 @@ static void update_noise(struct nr_webrtc *state, struct nr_webrtc_work *work)
         float noise     = previous * last + mixed * (1.0f - last);
         float gamma     = GAMMA_SPEECH;
 
-        if (speech <= SPEECH_PAUSE)
+        if (speech <= limit)
         {
             gamma = GAMMA_PAUSE;
-            if (speech < SPEECH_PAUSE)
+            if (speech < limit)
             {
                 float pause = state->pause[i];
 
@@ -492,6 +536,84 @@ static void update_noise(struct nr_webrtc *state, struct nr_webrtc_work *work)
     }
 }
 
+#ifdef CHIP_IFORD
+static int is_counted(const struct nr_state *nr, int bin)
+{
+    const struct nr_parameters *p = &nr->parameters;
+
+    return !p->sinetone.enable || !p->farfield || bin * (nr->sample_rate / (2 * NR_BINS)) >= p->farfield_bound;
+}
+
+static float estimate_gain(struct nr_state *nr, struct nr_webrtc_work *work)
+{
+    const struct nr_parameters *p      = &nr->parameters;
+    const struct nr_webrtc *    state  = &nr->webrtc;
+    float                       weight = p->prior_weight;
+    float                       total  = 0;
+    int                         i;
+
+    if (p->sinetone.enable)
+        nr_find_tones(nr, work->magnitude, NR_BINS);
+    for (i = 0; i < NR_BINS; i++)
+    {
+        float magnitude = work->magnitude[i];
+        float noise     = work->noise[i];
+        float previous  = work->previous[i];
+        float ratio     = magnitude > noise ? magnitude / (noise + TINY) : 0;
+        float snr       = magnitude > noise ? ratio - 1.0f : 0;
+
+        if (weight != 0.0f && ratio < 4.0f && (float)abs((int)(snr - previous)) < 4.0f)
+            snr += (previous - snr) * weight;
+        work->gain[i] = snr / (snr + state->overdrive[i]);
+        if (!is_counted(nr, i))
+            continue;
+        if (p->sinetone.enable && nr->tones[i] >= p->sinetone.frames)
+            work->gain[i] = 1.0f;
+        total += work->gain[i];
+    }
+    return total;
+}
+
+static void limit_gain(struct nr_state *nr, struct nr_webrtc_work *work)
+{
+    struct nr_webrtc *state = &nr->webrtc;
+    float             exponent[NR_BINS];
+    int               i;
+
+    if (nr->parameters.farfield)
+    {
+        audio_fill(exponent, NR_BINS, nr->parameters.farfield_delta[0]);
+        audio_pow(work->gain, exponent, work->gain, NR_BINS);
+    }
+    for (i = 0; i < NR_BINS; i++)
+    {
+        if (work->gain[i] < state->floor[i])
+            work->gain[i] = state->floor[i];
+        else if (work->gain[i] > 1.0f)
+            work->gain[i] = 1.0f;
+        if (nr->parameters.prior_weight != 0.0f)
+            state->previous_gain[i] = work->gain[i];
+    }
+}
+
+static void select_smoothing(struct nr_state *nr, const struct nr_webrtc_work *work, float energy)
+{
+    float ratio = 0;
+    int   i;
+
+    for (i = 0; i < NR_BINS; i++)
+    {
+        float value = work->magnitude[i] * work->gain[i] * (1.0f / 256);
+
+        ratio += value * value;
+    }
+    ratio /= energy;
+    nr->smoothing = 1;
+    if (ratio < 0.4f)
+        nr->smoothing = (int)((float)round((1.0 - (double)ratio * 2.5) * 10.0) * 2.0f + 1.0f);
+    nr->smoothing_scale = 1.0f / (float)(nr->smoothing + 1);
+}
+#else
 static float estimate_gain(struct nr_webrtc *state, struct nr_webrtc_work *work)
 {
     float total = 0;
@@ -527,6 +649,7 @@ static float estimate_gain(struct nr_webrtc *state, struct nr_webrtc_work *work)
     }
     return total;
 }
+#endif
 
 float nr_window_sum(const float *gain, int half)
 {
@@ -573,11 +696,18 @@ static void apply_gain(struct nr_state *nr, struct nr_webrtc_work *work)
         }
         if (starting)
             value *= nr->fade_gain;
+#ifdef CHIP_IFORD
+        if (nr->parameters.farfield)
+            value = (1.0f - nr->parameters.farfield_alpha[1]) * state->gain[i] + value * nr->parameters.farfield_alpha[1];
+#endif
         nr->output[2 * i]            = value * nr->output[2 * i];
         nr->output[2 * i + 1]        = value * nr->output[2 * i + 1];
         state->gain[i]               = value;
         state->previous_noise[i]     = work->noise[i];
-        state->previous_magnitude[i] = work->magnitude[i];
+#ifdef CHIP_IFORD
+        if (nr->parameters.prior_weight != 0.0f)
+#endif
+            state->previous_magnitude[i] = feature_magnitude(nr, work)[i];
     }
 }
 
@@ -657,19 +787,29 @@ void nr_webrtc_run(struct nr_state *nr, float *spectrum)
     nr_copy_input(nr);
     if (run)
     {
-        measure(state, &work, nr->input);
+        measure(nr, &work, nr->input);
         estimate_quantiles(state, &work);
-        estimate_snr(state, &work);
-        measure_difference(state, &work);
-        update_model(state);
+        estimate_snr(nr, &work);
+        measure_difference(nr, &work);
+        update_model(state, model_window(nr));
         update_prior(state, &work);
         estimate_speech(state, &work);
-        update_noise(state, &work);
+        update_noise(state, &work, speech_pause(nr));
+#ifdef CHIP_IFORD
+        nr->gain_sum = estimate_gain(nr, &work);
+        limit_gain(nr, &work);
+        if (nr->auto_smooth)
+            select_smoothing(nr, &work, energy);
+#else
         nr->gain_sum = estimate_gain(state, &work);
+#endif
         apply_gain(nr, &work);
         if (state->quiet_frames > QUIET_FRAMES)
             forget_quantiles(state);
-        map_gain(nr, energy);
+#ifdef CHIP_IFORD
+        if (nr->webrtc.keep_level == 1)
+#endif
+            map_gain(nr, energy);
     }
     else
         nr_complex_scale(nr->output, state->gain, nr->output, BLOCK_BINS);

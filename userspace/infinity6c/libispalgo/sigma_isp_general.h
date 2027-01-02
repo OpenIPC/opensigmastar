@@ -62,14 +62,20 @@ typedef struct
     MS_U16 u2HistY[128];
 } ISP_AE_HISTX;
 
+#ifdef CHIP_IFORD
+#define ISP_AE_BLOCK_NUM 11520
+#else
+#define ISP_AE_BLOCK_NUM 1024
+#endif
+
 typedef struct
 {
     ISP_AE_HIST0 Hist0;
     ISP_AE_HISTX Hist1;
     ISP_AE_HISTX Hist2;
     ISP_RGBIR_STATS HistIR;
-    ISP_AE_AVGS Avgs[1024];
-    ISP_AE_AVGS Avgs1[1024];
+    ISP_AE_AVGS Avgs[ISP_AE_BLOCK_NUM];
+    ISP_AE_AVGS Avgs1[ISP_AE_BLOCK_NUM];
 } __attribute__((aligned(16))) ISP_AE_STATIS;
 
 typedef struct

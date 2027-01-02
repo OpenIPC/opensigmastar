@@ -1,0 +1,7 @@
+#ifndef _INTERFACE_INCLUDE_RGN_MHAL_RGN_INTERNAL_H_
+#define _INTERFACE_INCLUDE_RGN_MHAL_RGN_INTERNAL_H_
+
+
+void *MHAL_RGN_GetInternalApis(void);
+
+#endif

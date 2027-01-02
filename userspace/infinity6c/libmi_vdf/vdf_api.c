@@ -9,18 +9,24 @@
 #pragma weak MI_MD_Init
 #pragma weak MI_MD_Uninit
 #pragma weak MI_MD_Run
+#pragma weak MI_MD_Run64
 #pragma weak MI_MD_SetParam
 #pragma weak MI_MD_GetParam
 #pragma weak MI_MD_GetMBResult
 #pragma weak MI_MD_ComputeImageSAD
+#pragma weak MI_MD_ComputeImageSAD64
 #pragma weak MI_MD_CCL
 
 #pragma weak MI_OD_GetLibVersion
 #pragma weak MI_OD_Init
 #pragma weak MI_OD_Run
+#pragma weak MI_OD_Run64
 #pragma weak MI_OD_GetWindowResult
 #pragma weak MI_OD_SetAttr
 #pragma weak MI_OD_GetAttr
+#ifdef CHIP_IFORD
+#pragma weak MI_OD_AlarmReset
+#endif
 #pragma weak MI_OD_Uninit
 
 #pragma weak MI_VG_Init
@@ -131,10 +137,21 @@
 
 #define VDF_DUMP_STR(fmt, args...) wLen = sprintf(strBuf + total, fmt, ##args)
 
+#ifdef CHIP_IFORD
+#define VDF_BUILD "2024-09-24_16-42-44"
+#else
 #define VDF_BUILD_DATE "Jun 18 2024"
 #define VDF_BUILD_TIME "15:25:12"
+#endif
 
 #define VDF_MD_OBJ_NUM_MAX 255
+
+#ifdef CHIP_IFORD
+#define VDF_RST_BUF_NUM_MAX(mode) \
+    (E_MI_VDF_WORK_MODE_OD == (mode) ? MI_VDF_OD_RST_BUF_NUM_MAX : MI_VDF_MD_RST_BUF_NUM_MAX)
+#else
+#define VDF_RST_BUF_NUM_MAX(mode) MI_VDF_MD_RST_BUF_NUM_MAX
+#endif
 
 MI_HANDLE g_hVDFDev;
 CamOsRwsem_t g_mutexMoudleVDF;
@@ -233,7 +250,7 @@ static inline void _MI_VDF_SetInputPortBufExtConf(MI_HANDLE hShadow, MI_U32 u32C
     memcpy(pstBufExConf, &stBufExtraConf, sizeof(MI_SYS_FrameBufExtraConfig_t));
 }
 
-static inline MI_S32 _MI_VDF_DebugDumpYuvImage(MI_U8 chnId, const MI_MD_IMG_t *pImage, MI_U32 size, MI_U32 seqNum)
+static inline MI_S32 _MI_VDF_DebugDumpYuvImage(MI_U8 chnId, const MI_VDF_MdImg_t *pImage, MI_U32 size, MI_U32 seqNum)
 {
     MI_S32 ret = MI_SUCCESS;
     MI_S8 filename[256] = {0};
@@ -241,8 +258,9 @@ static inline MI_S32 _MI_VDF_DebugDumpYuvImage(MI_U8 chnId, const MI_MD_IMG_t *p
     FILE *fp = NULL;
 
     VDF_ENTRY("In\n");
-    VDF_INFO("chnId[%d]:size=%d pImage->pu8VirAddr=%p pImage->pu32PhyAddr=%p\n", chnId, size, pImage->pu8VirAddr,
-             pImage->pu32PhyAddr);
+    VDF_INFO("chnId[%d]:size=%d pImage->pu8VirAddr=%p pImage->" VDF_PHY_NAME "=" VDF_PHY_FMT "\n",
+             chnId, size, pImage->pu8VirAddr,
+             VDF_PHY(*pImage));
 
     sprintf((char *)filename, "/%s/vdf[%d]_image[%d]_%d.yuv", g_stVdfProcDebug.DumpImagePath, chnId, seqNum,
             _MI_VDF_GetTimeInMs());
@@ -1187,13 +1205,13 @@ static inline MI_S32 _MI_VDF_SetBufCnt(MI_VDF_CHANNEL VdfChn, MI_VDF_WorkMode_e 
     stChnPort.u32ChnId = VdfChn;
     stChnPort.u32PortId = 0;
 
-    if (cnt > MI_VDF_MD_RST_BUF_NUM_MAX)
+    if (cnt > VDF_RST_BUF_NUM_MAX(mode))
     {
         VDF_WRN("The input MD Result Buffer Counter(%d) is out of range, set Default %d\n", cnt,
-                MI_VDF_MD_RST_BUF_NUM_MAX);
+                VDF_RST_BUF_NUM_MAX(mode));
     }
 
-    depth = cnt < MI_VDF_MD_RST_BUF_NUM_MAX ? cnt : MI_VDF_MD_RST_BUF_NUM_MAX;
+    depth = cnt < VDF_RST_BUF_NUM_MAX(mode) ? cnt : VDF_RST_BUF_NUM_MAX(mode);
     max = depth + 2;
     MI_SYS_SetChnOutputPortDepth(0, &stChnPort, depth, max);
 
@@ -1421,15 +1439,15 @@ MI_S32 MI_VDF_GetLibVersionInternalCall(MI_VDF_CHANNEL VdfChn, MI_U32 *u32VDFVer
     return ret;
 }
 
-static inline MI_S32 _MI_VDF_RunMd(MI_VDF_CHANNEL VdfChn, MD_HANDLE handle, const MI_MD_IMG_t *pImage)
+static inline MI_S32 _MI_VDF_RunMd(MI_VDF_CHANNEL VdfChn, MD_HANDLE handle, const MI_VDF_MdImg_t *pImage)
 {
     MI_S32 ret = MI_SUCCESS;
 
     VDF_ENTRY("In, Chn=%d\n", VdfChn);
-    VDF_DBG("[VdfChn=%d] phandle=%p pImage->pu8VirAddr=%p pImage->pu32PhyAddr=%p\n", VdfChn, handle,
-            pImage->pu8VirAddr, pImage->pu32PhyAddr);
+    VDF_DBG("[VdfChn=%d] phandle=%p pImage->pu8VirAddr=%p pImage->" VDF_PHY_NAME "=" VDF_PHY_FMT "\n", VdfChn, handle,
+            pImage->pu8VirAddr, VDF_PHY(*pImage));
 
-    ret = MI_MD_Run(handle, pImage);
+    ret = VDF_MD_RUN(handle, pImage);
     if (-1 == ret)
     {
         VDF_ERR("VdfChn=[%d] Run MD error\n", VdfChn);
@@ -1450,7 +1468,7 @@ static inline MI_S32 _MI_VDF_SetReslutMd(MI_VDF_CHANNEL VdfChn, MI_U8 *pRstBuf, 
                                           MI_VDF_MdAttr_t *pstMdAttr, MI_VDF_ImgStl_t *pstImgSTL)
 {
     MI_S32 ret = MI_SUCCESS;
-    const MI_MD_IMG_t *pImage = (const MI_MD_IMG_t *)&pstImgSTL->image;
+    const MI_VDF_MdImg_t *pImage = (const MI_VDF_MdImg_t *)&pstImgSTL->image;
     MI_MD_Result_t *pstCurMdResult = NULL;
     MDRST_STATUS_t *pstMdResultStatus = NULL;
     MDSAD_DATA_t *pstMdResultSad = NULL;
@@ -1476,7 +1494,7 @@ static inline MI_S32 _MI_VDF_SetReslutMd(MI_VDF_CHANNEL VdfChn, MI_U8 *pRstBuf, 
             VDF_DBG("[VDF-MD][VdfChn=%d] pstMdResultSad=%p pstMdSadData->paddr=%p MdSadBufferSize=0x%x\n",
                     VdfChn, pstMdResultSad, pstMdResultSad->paddr, pstMdAttr->u32RstBufSize);
 
-            ret = MI_MD_ComputeImageSAD(handle, pImage, pstMdResultSad);
+            ret = VDF_MD_SAD(handle, pImage, pstMdResultSad);
             if (MI_SUCCESS != ret)
             {
                 VDF_ERR("Get MD SAD error(0x%x)!\n", ret);
@@ -1521,8 +1539,9 @@ static inline MI_S32 _MI_VDF_SetReslutMd(MI_VDF_CHANNEL VdfChn, MI_U8 *pRstBuf, 
     pstCurMdResult->pstMdResultSad = pstMdResultSad;
     pstCurMdResult->pstMdResultStatus = pstMdResultStatus;
 
-    VDF_DBG("[VdfChn=%d] image.pu8VirAddr=%p image.pu32PhyAddr=%p\n", VdfChn, pstImgSTL->image.pu8VirAddr,
-            pstImgSTL->image.pPhyAddr);
+    VDF_DBG("[VdfChn=%d] image.pu8VirAddr=%p image." VDF_PHY_NAME "=" VDF_PHY_FMT "\n",
+            VdfChn, pstImgSTL->image.pu8VirAddr,
+            VDF_PHY(pstImgSTL->image));
 
     if (pstCurMdResult->pstMdResultSad)
     {
@@ -1556,7 +1575,7 @@ static inline MI_S32 _MI_VDF_SetReslutMd(MI_VDF_CHANNEL VdfChn, MI_U8 *pRstBuf, 
 static inline MI_S32 _MI_VDF_ProcessMd(MI_VDF_CHANNEL VdfChn, MI_U8 *pRstBuf, MI_U32 u32Len, MD_HANDLE handle,
                                        MI_VDF_MdAttr_t *pstMdAttr, MI_VDF_ImgStl_t *pstImgSTL)
 {
-    MI_S32 ret = _MI_VDF_RunMd(VdfChn, handle, (const MI_MD_IMG_t *)&pstImgSTL->image);
+    MI_S32 ret = _MI_VDF_RunMd(VdfChn, handle, (const MI_VDF_MdImg_t *)&pstImgSTL->image);
 
     if (ret < 0 && MDALG_MODE_FG == pstMdAttr->stMdStaticParamsIn.md_alg_mode)
     {
@@ -1566,15 +1585,15 @@ static inline MI_S32 _MI_VDF_ProcessMd(MI_VDF_CHANNEL VdfChn, MI_U8 *pRstBuf, MI
     return _MI_VDF_SetReslutMd(VdfChn, pRstBuf, u32Len, handle, pstMdAttr, pstImgSTL);
 }
 
-static inline MI_S32 _MI_VDF_RunOd(MI_VDF_CHANNEL VdfChn, OD_HANDLE handle, const MI_OD_IMG_t *pImage)
+static inline MI_S32 _MI_VDF_RunOd(MI_VDF_CHANNEL VdfChn, OD_HANDLE handle, const MI_VDF_OdImg_t *pImage)
 {
     MI_S32 ret = MI_SUCCESS;
 
     VDF_ENTRY("In, Chn=%d\n", VdfChn);
-    VDF_DBG("[VdfChn=%d] phandle=%p pImage->pu8VirAddr=%p pImage->pu32PhyAddr=%p\n", VdfChn, handle,
-            pImage->pu8VirAddr, pImage->pu32PhyAddr);
+    VDF_DBG("[VdfChn=%d] phandle=%p pImage->pu8VirAddr=%p pImage->" VDF_PHY_NAME "=" VDF_PHY_FMT "\n", VdfChn, handle,
+            pImage->pu8VirAddr, VDF_PHY(*pImage));
 
-    ret = MI_OD_Run(handle, pImage);
+    ret = VDF_OD_RUN(handle, pImage);
     if (-1 == ret)
     {
         VDF_ERR("VdfChn=[%d] Run MD error\n", VdfChn);
@@ -1626,7 +1645,11 @@ static inline MI_S32 _MI_VDF_SetReslutOd(MI_VDF_CHANNEL VdfChn, MI_U8 *pRstBuf, 
     {
         for (j = 0; j < pstCurOdResult->u8WideDiv; j++)
         {
+#ifdef CHIP_IFORD
+            pstCurOdResult->u8RgnAlarm[i][j] = MI_OD_GetWindowResult(handle, j, i);
+#else
             pstCurOdResult->u8RgnAlarm[i][j] = MI_OD_GetWindowResult(handle, i, j);
+#endif
         }
     }
 
@@ -1647,13 +1670,13 @@ static inline MI_S32 _MI_VDF_SetReslutOd(MI_VDF_CHANNEL VdfChn, MI_U8 *pRstBuf, 
     return ret;
 }
 
-static inline MI_S32 _MI_VDF_RunVg(MI_VDF_CHANNEL VdfChn, OD_HANDLE handle, const MI_OD_IMG_t *pImage)
+static inline MI_S32 _MI_VDF_RunVg(MI_VDF_CHANNEL VdfChn, OD_HANDLE handle, const MI_VDF_OdImg_t *pImage)
 {
     MI_S32 ret = MI_SUCCESS;
 
     VDF_ENTRY("In, Chn=%d\n", VdfChn);
-    VDF_DBG("[VdfChn=%d] phandle=%p pImage->pu8VirAddr=%p pImage->pu32PhyAddr=%p\n", VdfChn, handle,
-            pImage->pu8VirAddr, pImage->pu32PhyAddr);
+    VDF_DBG("[VdfChn=%d] phandle=%p pImage->pu8VirAddr=%p pImage->" VDF_PHY_NAME "=" VDF_PHY_FMT "\n", VdfChn, handle,
+            pImage->pu8VirAddr, VDF_PHY(*pImage));
 
     ret = MI_VG_Run(handle, pImage->pu8VirAddr);
     if (MI_SUCCESS != ret)
@@ -1824,7 +1847,7 @@ void *MI_VDF_GetYuvImageTask(void *argu)
             CAM_OS_INIT_LIST_HEAD(&pstImageStl->list);
             pstImageStl->image.pu8VirAddr = stInputBufInfo.stFrameData.pVirAddr[0];
             assert(pstImageStl->image.pu8VirAddr);
-            pstImageStl->image.pPhyAddr = (void *)(MI_U32)stInputBufInfo.stFrameData.phyAddr[0];
+            VDF_PHY(pstImageStl->image) = (MI_VDF_ImgPhy_t)(MI_VDF_ImgCast_t)stInputBufInfo.stFrameData.phyAddr[0];
             pstImageStl->u64Pts = stInputBufInfo.u64Pts;
             pstImageStl->hInputBufHandle = hInputBufHandle;
             g_stVdfSrcMgr.stChnInfo[VdfChn].u32YImageSize =
@@ -1832,8 +1855,8 @@ void *MI_VDF_GetYuvImageTask(void *argu)
 
             VDF_DBG("[VdfChn=%d] image.stFrameData.pVirAddr[0]=%p stFrameData.phyAddr[0]=0x%llx\n", VdfChn,
                     stInputBufInfo.stFrameData.pVirAddr[0], stInputBufInfo.stFrameData.phyAddr[0]);
-            VDF_DBG("[VdfChn=%d] image.pu8VirAddr=%p image.pPhyAddr=%p\n", VdfChn,
-                    pstImageStl->image.pu8VirAddr, pstImageStl->image.pPhyAddr);
+            VDF_DBG("[VdfChn=%d] image.pu8VirAddr=%p image." VDF_IMG_NAME "=" VDF_PHY_FMT "\n", VdfChn,
+                    pstImageStl->image.pu8VirAddr, VDF_PHY(pstImageStl->image));
 
             if (FALSE == g_stVdfSrcMgr.bEnable[g_stVdfSrcMgr.stChnInfo[VdfChn].stAttr.enWorkMode])
             {
@@ -1964,7 +1987,7 @@ void *MI_VDF_VdfCalcRstTask(void *argu)
 
             pstImageStl = MI_VDF_RemoveFromQueueHead(&g_stVdfSrcMgr.stChnInfo[VdfChn].stImageQ);
             if (NULL == pstImageStl || 0 == pstImageStl->hInputBufHandle || NULL == pstImageStl->image.pu8VirAddr
-                || NULL == pstImageStl->image.pPhyAddr)
+                || NULL == VDF_PHY(pstImageStl->image))
             {
                 VDF_DBG("g_stVdfSrcMgr.stChnInfo[%d].stImageQ is empty!\n", VdfChn);
                 cond = FALSE;
@@ -2088,7 +2111,7 @@ void *MI_VDF_VdfCalcRstTask(void *argu)
                     if (E_MI_ERR_CHN_NO_CONTENT == (s32Ret & 0xFFF))
                     {
                         MI_VDF_AddToQueueHead(pstImageStl, &g_stVdfSrcMgr.stChnInfo[VdfChn].stImageQ);
-                        VDF_DBG("call MI_VDF_AddToQueueHead(), VdfChn=%d, hInputBufHandle=%ld\n", VdfChn,
+                        VDF_DBG("call MI_VDF_AddToQueueHead(), VdfChn=%d, hInputBufHandle=" VDF_BUF_FMT "\n", VdfChn,
                                 pstImageStl->hInputBufHandle);
                         CamOsMutexUnlock(&g_stVdfSrcMgr.mutexVDFChn[VdfChn]);
                         CamOsUsSleep(10000);
@@ -2096,7 +2119,7 @@ void *MI_VDF_VdfCalcRstTask(void *argu)
                     }
 
                     g_stVdfSrcMgr.stChnInfo[VdfChn].u32InDropCnt++;
-                    VDF_DBG("call _MI_VDF_FinishBuf(), VdfChn=%d, hInputBufHandle=%ld\n", VdfChn,
+                    VDF_DBG("call _MI_VDF_FinishBuf(), VdfChn=%d, hInputBufHandle=" VDF_BUF_FMT "\n", VdfChn,
                             pstImageStl->hInputBufHandle);
                 }
                 else
@@ -2114,7 +2137,7 @@ void *MI_VDF_VdfCalcRstTask(void *argu)
 
                     if (g_stVdfProcDebug.u32DumpImageNum[VdfChn] > 0)
                     {
-                        _MI_VDF_DebugDumpYuvImage(VdfChn, (const MI_MD_IMG_t *)&pstImageStl->image,
+                        _MI_VDF_DebugDumpYuvImage(VdfChn, (const MI_VDF_MdImg_t *)&pstImageStl->image,
                                                   g_stVdfSrcMgr.stChnInfo[VdfChn].u32YImageSize,
                                                   g_stVdfProcDebug.u32DumpImageNum[VdfChn]);
                         g_stVdfProcDebug.u32DumpImageNum[VdfChn]--;
@@ -2128,39 +2151,44 @@ void *MI_VDF_VdfCalcRstTask(void *argu)
                     {
                         _MI_VDF_FinishBuf(g_hVDFDev, hBufHandle);
                         g_stVdfSrcMgr.stChnInfo[VdfChn].u32OutDoneCnt++;
-                        VDF_DBG("call _MI_VDF_FinishBuf(), vdfChn=%d, hBufHandle=%ld\n", VdfChn, hBufHandle);
+                        VDF_DBG("call _MI_VDF_FinishBuf(), vdfChn=%d, hBufHandle=" VDF_BUF_FMT "\n",
+                                VdfChn, hBufHandle);
                     }
                     else if (E_MI_VDF_WORK_MODE_OD == eWorkMode
                              && 0 <= (s8OdStatus = _MI_VDF_RunOd(VdfChn, g_stVdfSrcMgr.stChnInfo[VdfChn].phandle,
-                                                    (const MI_OD_IMG_t *)&pstImageStl->image)))
+                                                    (const MI_VDF_OdImg_t *)&pstImageStl->image)))
                     {
                         _MI_VDF_SetReslutOd(VdfChn, (MI_U8 *)pVirAddr, g_stVdfSrcMgr.stChnInfo[VdfChn].phandle,
                                              &g_stVdfSrcMgr.stChnInfo[VdfChn].stAttr.stOdAttr, pstImageStl, s8OdStatus);
                         _MI_VDF_FinishBuf(g_hVDFDev, hBufHandle);
                         g_stVdfSrcMgr.stChnInfo[VdfChn].u32OutDoneCnt++;
-                        VDF_DBG("call _MI_VDF_FinishBuf(), VdfChn=%d, hBufHandle=%ld\n", VdfChn, hBufHandle);
+                        VDF_DBG("call _MI_VDF_FinishBuf(), VdfChn=%d, hBufHandle=" VDF_BUF_FMT "\n",
+                                VdfChn, hBufHandle);
                     }
                     else if (E_MI_VDF_WORK_MODE_VG == eWorkMode
                              && MI_SUCCESS == _MI_VDF_RunVg(VdfChn, g_stVdfSrcMgr.stChnInfo[VdfChn].phandle,
-                                                             (const MI_OD_IMG_t *)&pstImageStl->image))
+                                                             (const MI_VDF_OdImg_t *)&pstImageStl->image))
                     {
                         _MI_VDF_SetReslutVg(VdfChn, (MI_U8 *)pVirAddr, g_stVdfSrcMgr.stChnInfo[VdfChn].phandle,
                                              &g_stVdfSrcMgr.stChnInfo[VdfChn].stAttr.stVgAttr, pstImageStl);
                         _MI_VDF_FinishBuf(g_hVDFDev, hBufHandle);
                         g_stVdfSrcMgr.stChnInfo[VdfChn].u32OutDoneCnt++;
-                        VDF_DBG("call _MI_VDF_FinishBuf(), vdfChn=%d, hBufHandle=%ld\n", VdfChn, hBufHandle);
+                        VDF_DBG("call _MI_VDF_FinishBuf(), vdfChn=%d, hBufHandle=" VDF_BUF_FMT "\n",
+                                VdfChn, hBufHandle);
                     }
                     else
                     {
                         MI_SHADOW_RewindBuf(g_hVDFDev, hBufHandle);
                         g_stVdfSrcMgr.stChnInfo[VdfChn].u32OutDropCnt++;
-                        VDF_DBG("call MI_SHADOW_RewindBuf(), vdfChn=%d, hBufHandle=%ld\n", VdfChn, hBufHandle);
+                        VDF_DBG("call MI_SHADOW_RewindBuf(), vdfChn=%d, hBufHandle=" VDF_BUF_FMT "\n",
+                                VdfChn, hBufHandle);
                     }
 
                     g_stVdfSrcMgr.stChnInfo[VdfChn].u32InDoneCnt++;
-                    VDF_DBG("call _MI_VDF_FinishBuf(), vdfChn=%d, hInputBufHandle=%ld\n", VdfChn,
+                    VDF_DBG("call _MI_VDF_FinishBuf(), vdfChn=%d, hInputBufHandle=" VDF_BUF_FMT "\n", VdfChn,
                             pstImageStl->hInputBufHandle);
-                    VDF_DBG("image.pPhyAddr:%p, image.pu8VirAddr:%p!\n", pstImageStl->image.pPhyAddr,
+                    VDF_DBG("image." VDF_IMG_NAME ":" VDF_PHY_FMT ", image.pu8VirAddr:%p!\n",
+                            VDF_PHY(pstImageStl->image),
                             pstImageStl->image.pu8VirAddr);
                 }
                 _MI_VDF_FinishInputBufAndFreeImageStl(g_hVDFDev, &pstImageStl);
@@ -2169,9 +2197,9 @@ void *MI_VDF_VdfCalcRstTask(void *argu)
             if (pstImageStl && pstImageStl->hInputBufHandle)
             {
                 g_stVdfSrcMgr.stChnInfo[VdfChn].u32InDropCnt++;
-                VDF_DBG("call _MI_VDF_FinishBuf(), vdfChn=%d, hInputBufHandle=%ld\n", VdfChn,
+                VDF_DBG("call _MI_VDF_FinishBuf(), vdfChn=%d, hInputBufHandle=" VDF_BUF_FMT "\n", VdfChn,
                         pstImageStl->hInputBufHandle);
-                VDF_DBG("image.pPhyAddr:%p, image.pu8VirAddr:%p!\n", pstImageStl->image.pPhyAddr,
+                VDF_DBG("image." VDF_IMG_NAME ":" VDF_PHY_FMT ", image.pu8VirAddr:%p!\n", VDF_PHY(pstImageStl->image),
                         pstImageStl->image.pu8VirAddr);
                 _MI_VDF_FinishInputBufAndFreeImageStl(g_hVDFDev, &pstImageStl);
             }
@@ -2233,9 +2261,17 @@ MI_S32 MI_VDF_Init(void)
     g_stVdfProcDebug.u32DebugLevel = VDF_DBG_WRN;
 
     CamOsPrintf("=======================================================================\n");
+#ifdef CHIP_IFORD
+    CamOsPrintf("===== libmi_vdf.so is running on platform [%s] =====\n", VDF_BUILD);
+#else
     CamOsPrintf("===== libmi_vdf.so is running on platform [:%s %s] =====\n", VDF_BUILD_DATE, VDF_BUILD_TIME);
+#endif
     CamOsPrintf("=======================================================================\n");
+#ifdef CHIP_IFORD
+    sprintf((char *)g_stVdfSrcMgr.version, "[%s]", VDF_BUILD);
+#else
     sprintf((char *)g_stVdfSrcMgr.version, "[%s %s]", VDF_BUILD_DATE, VDF_BUILD_TIME);
+#endif
 
     for (index = 0; index < MI_VDF_CHANNEL_MAX; index++)
     {
@@ -2326,11 +2362,13 @@ MI_S32 MI_VDF_Uninit(void)
     }
 
     CamOsRwsemDownWrite(&g_mutexMoudleVDF);
+#ifndef CHIP_IFORD
     if (NULL != g_stVDFRegDevInfo.pDumpBuf)
     {
         CamOsMemRelease(g_stVDFRegDevInfo.pDumpBuf);
         g_stVDFRegDevInfo.pDumpBuf = NULL;
     }
+#endif
 
     for (index = 0; index < MI_VDF_CHANNEL_MAX; index++)
     {
@@ -2338,6 +2376,13 @@ MI_S32 MI_VDF_Uninit(void)
     }
 
     MI_SHADOW_UnRegisterDev(g_hVDFDev);
+#ifdef CHIP_IFORD
+    if (NULL != g_stVDFRegDevInfo.pDumpBuf)
+    {
+        CamOsMemRelease(g_stVDFRegDevInfo.pDumpBuf);
+        g_stVDFRegDevInfo.pDumpBuf = NULL;
+    }
+#endif
 
     memset(&g_stVdfSrcMgr, 0, sizeof(MI_VDF_SrcMgr_t));
     CamOsRwsemUpWrite(&g_mutexMoudleVDF);
@@ -2414,6 +2459,9 @@ MI_S32 MI_VDF_CreateChn(MI_VDF_CHANNEL VdfChn, const MI_VDF_ChnAttr_t *pstAttr)
                 VDF_ERR("call _MI_VDF_CreateChnOd() error!, ret=0x%x\n", ret);
                 goto EXIT_UNLOCK_CHN;
             }
+#ifdef CHIP_IFORD
+            MI_OD_AlarmReset(g_stVdfSrcMgr.stChnInfo[VdfChn].phandle, 1, 5);
+#endif
             break;
         case E_MI_VDF_WORK_MODE_VG:
             ret = _MI_VDF_CreateChnVg(VdfChn, &g_stVdfSrcMgr.stChnInfo[VdfChn].stAttr.stVgAttr);
@@ -3075,7 +3123,7 @@ MI_S32 MI_VDF_GetResult(MI_VDF_CHANNEL VdfChn, MI_VDF_Result_t *pstVdfResult, MI
         }
         else
         {
-            VDF_WRN("MI_SYS_ChnOutputPortPutBuf(%ld)!\n", hBufHandle);
+            VDF_WRN("MI_SYS_ChnOutputPortPutBuf(" VDF_BUF_FMT ")!\n", hBufHandle);
             _MI_VDF_ChnOutputPortPutBuf(hBufHandle);
             g_stVdfSrcMgr.stChnInfo[VdfChn].u32RstDropCnt++;
         }

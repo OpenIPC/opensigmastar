@@ -1,0 +1,13 @@
+#ifndef _INTERFACE_INCLUDE_CUS3A_ISP_CUS3A_IF_H_
+#define _INTERFACE_INCLUDE_CUS3A_ISP_CUS3A_IF_H_
+
+
+typedef enum
+{
+    E_ALGO_TYPE_AE = 0,
+    E_ALGO_TYPE_AWB = 1,
+    E_ALGO_TYPE_AF = 2,
+    E_ALGO_TYPE_MAX = 3,
+} CUS3A_ALGO_TYPE_e;
+
+#endif

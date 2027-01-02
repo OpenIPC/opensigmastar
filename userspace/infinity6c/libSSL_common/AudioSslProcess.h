@@ -58,6 +58,9 @@ ALGO_SSL_RET IaaSsl_Free(SSL_HANDLE handle);
 ALGO_SSL_RET IaaSsl_Config(SSL_HANDLE handle, AudioSslConfig *ssl_config);
 ALGO_SSL_RET IaaSsl_Get_Config(SSL_HANDLE handle, AudioSslConfig *ssl_config);
 ALGO_SSL_RET IaaSsl_Set_Shape(SSL_HANDLE handle, int shape);
+#ifdef CHIP_IFORD
+ALGO_SSL_RET IaaSsl_Set_ArbitraryShape(SSL_HANDLE handle, float *array_pos);
+#endif
 ALGO_SSL_RET IaaSsl_Cal_Params(SSL_HANDLE handle);
 ALGO_SSL_RET IaaSsl_SetMode(SSL_HANDLE handle, int mode, unsigned int angular_distance, unsigned int confidence);
 ALGO_SSL_RET IaaSsl_SetCallbackFunction(int (*log)(const char *szFmt, ...), int (*envSet)(char *key, char *par),

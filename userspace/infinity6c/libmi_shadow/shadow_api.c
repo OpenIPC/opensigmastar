@@ -6,6 +6,10 @@
 #include "shadow_ioctl.h"
 #include "mi_print.h"
 #include "mi_syscall.h"
+#ifdef CHIP_IFORD
+#include "mi_sys.h"
+#include "mi_sys_env.h"
+#endif
 
 #define MI_SHADOW_REGISTER_DEV                  _IOWR('i', 0, MI_SHADOW_RegisterDev_t)
 #define MI_SHADOW_UNREGISTER_DEV                _IOW('i', 1, MI_SHADOW_UnRegisterDev_t)
@@ -55,7 +59,9 @@ static void *_MI_SHADOW_WaitCallbackThread(void *p)
     MI_SHADOW_CallbackInfo_t stCallbackInfo;
     MI_SHADOW_CopyDumpBufFromUser_t stCopyDumpBufFromUser;
 
+#ifndef CHIP_IFORD
     MI_SHADOW_Callback pfCallback = NULL;
+#endif
     MI_SHADOW_DumpCallback pfDump = NULL;
     MI_SHADOW_CmdCallback pfCmd   = NULL;
     int i;
@@ -89,6 +95,7 @@ static void *_MI_SHADOW_WaitCallbackThread(void *p)
             DBG_INFO("Shadow Callback(%d)\n", stCallbackInfo.eCallbackEvent);
         }
 
+#ifndef CHIP_IFORD
         if (stCallbackInfo.eCallbackEvent < E_MI_SHADOW_CALLBACK_EVENT_BINDMAX)
         {
             pfCallback = (MI_SHADOW_Callback)g_stCallbackInfo.pafCallback[stCallbackInfo.eCallbackEvent];
@@ -104,7 +111,9 @@ static void *_MI_SHADOW_WaitCallbackThread(void *p)
                 MI_SHADOW_SetCallbackResult(stCallbackInfo.hShadow, s32Result);
             }
         }
-        else if (stCallbackInfo.eCallbackEvent < E_MI_SHADOW_CALLBACK_EVENT_DUMPMAX)
+        else
+#endif
+        if (stCallbackInfo.eCallbackEvent < E_MI_SHADOW_CALLBACK_EVENT_DUMPMAX)
         {
             pfDump = (MI_SHADOW_DumpCallback)g_stCallbackInfo.pafCallback[stCallbackInfo.eCallbackEvent];
             if (pfDump)
@@ -146,10 +155,16 @@ static void *_MI_SHADOW_WaitCallbackThread(void *p)
 
 static inline void _MI_SHADOW_CreateWaitCallbackThead(MI_HANDLE hShadow, MI_SHADOW_RegisterDevParams_t *pstDevParams)
 {
+#ifdef CHIP_IFORD
+    MI_SYS_RunEnv_e eRunEnv;
+
+#endif
+#ifndef CHIP_IFORD
     g_stCallbackInfo.pafCallback[E_MI_SHADOW_CALLBACK_EVENT_ONBINDINPUTPORT] = pstDevParams->OnBindInputPort;
     g_stCallbackInfo.pafCallback[E_MI_SHADOW_CALLBACK_EVENT_ONBINDOUTPUTPORT] = pstDevParams->OnBindOutputPort;
     g_stCallbackInfo.pafCallback[E_MI_SHADOW_CALLBACK_EVENT_ONUNBINDINPUTPORT] = pstDevParams->OnUnBindInputPort;
     g_stCallbackInfo.pafCallback[E_MI_SHADOW_CALLBACK_EVENT_ONUNBINDOUTPUTPORT] = pstDevParams->OnUnBindOutputPort;
+#endif
 
     g_stCallbackInfo.pafCallback[E_MI_SHADOW_CALLBACK_EVENT_ON_DUMP_DEVATTR] = pstDevParams->OnDumpDevAttr;
     g_stCallbackInfo.pafCallback[E_MI_SHADOW_CALLBACK_EVENT_ON_DUMP_CHANNELATTR] = pstDevParams->OnDumpChannelAttr;
@@ -168,8 +183,12 @@ static inline void _MI_SHADOW_CreateWaitCallbackThead(MI_HANDLE hShadow, MI_SHAD
     g_stCallbackInfo.pUsrData = pstDevParams->pUsrData;
     g_stCallbackInfo.pDumpBuf = pstDevParams->pDumpBuf;
 
-    if (!pstDevParams->OnBindInputPort && !pstDevParams->OnBindOutputPort && !pstDevParams->OnUnBindInputPort
-        && !pstDevParams->OnUnBindOutputPort && !pstDevParams->OnDumpDevAttr && !pstDevParams->OnDumpChannelAttr
+    if (
+#ifndef CHIP_IFORD
+        !pstDevParams->OnBindInputPort && !pstDevParams->OnBindOutputPort && !pstDevParams->OnUnBindInputPort
+        && !pstDevParams->OnUnBindOutputPort &&
+#endif
+        !pstDevParams->OnDumpDevAttr && !pstDevParams->OnDumpChannelAttr
         && !pstDevParams->OnDumpInputPortAttr && !pstDevParams->OnDumpOutPortAttr && !pstDevParams->OnHelp
         && !pstDevParams->CmdDebugLevel && !pstDevParams->CmdCheckPoint && !pstDevParams->CmdSelfChecking
         && !pstDevParams->CmdWorkModeEnable && !pstDevParams->CmdChnEnable && !pstDevParams->CmdDumpAllEnable
@@ -181,6 +200,11 @@ static inline void _MI_SHADOW_CreateWaitCallbackThead(MI_HANDLE hShadow, MI_SHAD
     g_stCallbackInfo.bRun = TRUE;
     g_stCallbackInfo.hShadow = hShadow;
 
+#ifdef CHIP_IFORD
+    MI_SYS_GetRunEnvOnce(0, &eRunEnv);
+    if (eRunEnv != E_MI_SYS_RUN_ON_LINUX_USER_SIDE)
+        return;
+#endif
     CamOsThreadCreate(&g_stCallbackInfo.pthrCb, NULL, _MI_SHADOW_WaitCallbackThread, NULL);
     CamOsThreadSetName(g_stCallbackInfo.pthrCb, "MI_SHADOW_WaitCallbackThread");
 }
@@ -212,11 +236,25 @@ MI_S32 MI_SHADOW_UnRegisterDev(MI_HANDLE hShadow)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_SHADOW_UnRegisterDev_t stUnRegDev;
+#ifdef CHIP_IFORD
+    MI_SYS_RunEnv_e eRunEnv;
+    union
+    {
+        MI_SHADOW_UnRegisterDev_t stUnRegDev;
+        MI_SHADOW_RegisterDev_t stRegisterDev;
+    } unExit = {{hShadow}};
+#endif
 
     stUnRegDev.hShadow = hShadow;
     g_stCallbackInfo.bRun = FALSE;
+#ifdef CHIP_IFORD
+    MI_SYSCALL(0, MI_SHADOW_EXIT_EVENT_THREAD, &unExit);
+    MI_SYS_GetRunEnvOnce(0, &eRunEnv);
+    if (eRunEnv == E_MI_SYS_RUN_ON_LINUX_USER_SIDE && g_stCallbackInfo.pthrCb)
+#else
     MI_SYSCALL(0, MI_SHADOW_EXIT_EVENT_THREAD, &stUnRegDev);
     if (g_stCallbackInfo.pthrCb)
+#endif
     {
         CamOsThreadJoin(g_stCallbackInfo.pthrCb);
     }
@@ -450,7 +488,9 @@ MI_S32 MI_SHADOW_DisableInputPort(MI_HANDLE hShadow, MI_U32 u32ChnId, MI_U32 u32
             if (retry++ > 1000)
             {
                 DBG_WRN("Failed To DisableInputPort, Device Busy, Retry Count: %d\n", retry);
+#ifndef CHIP_IFORD
                 break;
+#endif
             }
         }
         else
@@ -502,6 +542,7 @@ MI_S32 MI_SHADOW_SetOutputPortBufExtConf(MI_HANDLE hShadow, MI_U32 u32ChnId, MI_
     return s32Ret;
 }
 
+#ifndef CHIP_IFORD
 MI_S32 MI_SHADOW_InitDev(MI_SHADOW_InitParam_t *pstInitParam)
 {
     MI_S32 s32Ret = MI_SUCCESS;
@@ -526,3 +567,4 @@ MI_S32 MI_SHADOW_DeInitDev(void)
 
     return s32Ret;
 }
+#endif

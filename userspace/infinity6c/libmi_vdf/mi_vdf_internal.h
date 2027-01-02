@@ -11,6 +11,28 @@
 #include "mi_sys_datatype.h"
 #include "mi_shadow_datatype.h"
 
+#ifdef CHIP_IFORD
+#include "mi_sys.h"
+#include "mi_shadow.h"
+#include "mi_vdf.h"
+
+#define MI_VG_POINT_MAX MAX_NUMBER
+
+typedef MI_MD_IMG64_t MI_VDF_MdImg_t;
+typedef MI_OD_IMG64_t MI_VDF_OdImg_t;
+typedef MI_U64 MI_VDF_ImgCast_t;
+typedef MI_U64 MI_VDF_ImgPhy_t;
+
+#define VDF_PHY(img) (img).u64PhyAddr
+#define VDF_PHY_NAME "u64PhyAddr"
+#define VDF_IMG_NAME "u64PhyAddr"
+#define VDF_PHY_FMT  "0x%llx"
+#define VDF_BUF_FMT  "%lld"
+
+#define VDF_MD_RUN MI_MD_Run64
+#define VDF_MD_SAD MI_MD_ComputeImageSAD64
+#define VDF_OD_RUN MI_OD_Run64
+#else
 typedef struct
 {
     long long nSec;
@@ -541,11 +563,35 @@ typedef struct MI_VDF_DebugInfo_s
     };
 } MI_VDF_DebugInfo_t;
 
+typedef MI_MD_IMG_t MI_VDF_MdImg_t;
+typedef MI_OD_IMG_t MI_VDF_OdImg_t;
+typedef MI_U32 MI_VDF_ImgCast_t;
+typedef void *MI_VDF_ImgPhy_t;
+
+#define VDF_PHY(img) (img).pu32PhyAddr
+#define VDF_PHY_NAME "pu32PhyAddr"
+#define VDF_IMG_NAME "pPhyAddr"
+#define VDF_PHY_FMT  "%p"
+#define VDF_BUF_FMT  "%ld"
+
+#define VDF_MD_RUN MI_MD_Run
+#define VDF_MD_SAD MI_MD_ComputeImageSAD
+#define VDF_OD_RUN MI_OD_Run
+#endif
+
+#ifdef CHIP_IFORD
 typedef struct MI_VDF_IMG_s
 {
-    void *pPhyAddr;
+    MI_U64 u64PhyAddr;
     MI_U8 *pu8VirAddr;
 } MI_VDF_IMG_t;
+#else
+typedef struct MI_VDF_IMG_s
+{
+    void *pu32PhyAddr;
+    MI_U8 *pu8VirAddr;
+} MI_VDF_IMG_t;
+#endif
 
 typedef struct MI_VDF_ImgStl_s
 {
@@ -625,6 +671,7 @@ typedef struct MI_VDF_ProcDebug_s
     MI_U32 u32RunCnt[5];
 } MI_VDF_ProcDebug_t;
 
+#ifndef CHIP_IFORD
 MI_S32 MI_SYS_ChnOutputPortGetBuf(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufInfo_t *pstBufInfo,
                                   MI_SYS_BUF_HANDLE *phBufHandle);
 MI_S32 MI_SYS_ChnOutputPortPutBuf(MI_SYS_BUF_HANDLE hBufHandle);
@@ -663,5 +710,6 @@ MI_S32 MI_VDF_GetResult(MI_VDF_CHANNEL VdfChn, MI_VDF_Result_t *pstVdfResult, MI
 MI_S32 MI_VDF_PutResult(MI_VDF_CHANNEL VdfChn, MI_VDF_Result_t *pstVdfResult);
 MI_S32 MI_VDF_GetLibVersion(MI_VDF_CHANNEL VdfChn, MI_U32 *u32VDFVersion);
 MI_S32 MI_VDF_GetDebugInfo(MI_VDF_CHANNEL VdfChn, MI_VDF_DebugInfo_t *pstDebugInfo);
+#endif
 
 #endif

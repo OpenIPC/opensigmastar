@@ -12,6 +12,12 @@ enum ive_owner
     IVE_OWNER_HW  = 2,
 };
 
+#ifdef CHIP_IFORD
+#define OD_PADDING MI_IVE_PADDING_MODE_INPUT_REPLICATE
+#else
+#define OD_PADDING MI_IVE_PADDING_MODE_NONE
+#endif
+
 struct mve_handle
 {
     MI_IVE_HANDLE ive;
@@ -26,7 +32,7 @@ static MI_S32 finish(MI_IVE_DstImage_t *dst, MI_S32 ret)
 
 struct mve_handle *MI_MVE_Init(void)
 {
-    MI_IVE_HANDLE      ive = MI_IVE_CreateEx(MI_IVE_PADDING_MODE_NONE);
+    MI_IVE_HANDLE      ive = MI_IVE_CreateEx(OD_PADDING);
     struct mve_handle *mve;
 
     if (ive < MI_IVE_HANDLE_MAX || ive >= 2 * MI_IVE_HANDLE_MAX)

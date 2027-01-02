@@ -16,6 +16,11 @@
 #include "isp/mi_isp_api_id.h"
 
 
+#undef MI_ISP_SET
+#undef MI_ISP_GET
+#undef MI_CALL_SETAPI
+#undef MI_RESET_API
+#undef MI_CALI_SETAPI
 #define MI_ISP_SET(func, type)                                                 \
     if (ApiLen == sizeof(type))                                                \
     {                                                                          \

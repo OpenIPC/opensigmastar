@@ -1,5 +1,7 @@
 #define MI_MODULE_NAME "venc"
 
+#include <pthread.h>
+
 #include "mi_common_datatype.h"
 #include "mi_sys_datatype.h"
 #include "mi_sys.h"
@@ -16,6 +18,9 @@
 #define MI_VENC_RESET_CHN               _IOW('i', 3, MI_VENC_ResetChn_t)
 #define MI_VENC_START_RECV_PIC          _IOW('i', 4, MI_VENC_StartRecvPic_t)
 #define MI_VENC_START_RECV_PIC_EX       _IOW('i', 5, MI_VENC_StartRecvPicEx_t)
+#ifdef CHIP_IFORD
+#define MI_VENC_StopRecvPic_t           MI_VENC_DestoryChn_t
+#endif
 #define MI_VENC_STOP_RECV_PIC           _IOW('i', 6, MI_VENC_StopRecvPic_t)
 #define MI_VENC_QUERY                   _IOWR('i', 7, MI_VENC_Query_t)
 #define MI_VENC_SET_CHN_ATTR            _IOW('i', 8, MI_VENC_SetChnAttr_t)
@@ -93,7 +98,11 @@
 #define VENC_STOP_RECV_RETRY    100
 #define VENC_GET_STREAM_RETRY   65536
 #define VENC_WAIT_STEP_MS       100
+#ifdef CHIP_IFORD
+#define VENC_CACHE_LINE         CamOsGetCacheLineSize()
+#else
 #define VENC_CACHE_LINE         64
+#endif
 
 #define VENC_MIN(a, b) ((a) < (b) ? (a) : (b))
 #define VENC_MAX(a, b) ((a) > (b) ? (a) : (b))
@@ -143,18 +152,38 @@
 
 MI_MODULE_DEFINE()
 
+#ifdef CHIP_IFORD
+typedef enum
+{
+    E_MI_VENC_CREATE_CHN = 1,
+    E_MI_VENC_DUP_CHN,
+} _MI_VENC_CreatType_e;
+#endif
+
 typedef struct
 {
+#ifdef CHIP_IFORD
+    MI_BOOL   bFdOpened;
+    MI_HANDLE hHandle;
+    MI_S32    s32Fd;
+    MI_PHY    PA;
+    void *    VA;
+    MI_U32    u32Size;
+#else
     MI_HANDLE hHandle;
     MI_PHY    PA;
     void *    VA;
     MI_U32    u32Size;
     MI_S32    s32Fd;
     MI_BOOL   bFdOpened;
+#endif
 } _MI_VENC_RingPoolInfo_t;
 
 typedef struct
 {
+#ifdef CHIP_IFORD
+    MI_BOOL bEnabelHistoStaticInfo;
+#endif
     MI_U32 u32MaxCustMapSize;
     MI_PHY phyAddr[VENC_CUST_MAP_NUM];
     void * virAddr[VENC_CUST_MAP_NUM];
@@ -162,31 +191,79 @@ typedef struct
 
 typedef struct
 {
+#ifdef CHIP_IFORD
+    _MI_VENC_CreatType_e     eMiVencCreatType;
+#else
     MI_BOOL                  bUsed;
     MI_BOOL                  bDup;
+#endif
     _MI_VENC_RingPoolInfo_t  stRingPoolInfo;
     MI_U32                   u32ChnFrameSliceId;
-    CamOsMutex_t             stMutex;
     CamOsMutex_t             stCustomMapMutex;
     _MI_VENC_CustomMapInfo_t stCustomMap;
 } _MI_VENC_UsrChnInfo_t;
 
+#ifdef CHIP_IFORD
+static _MI_VENC_UsrChnInfo_t *g_pstUsrChnInfo[2][VENC_MAX_CHN_NUM];
+
+static _MI_VENC_UsrChnInfo_t **_MI_VENC_GetChnSlot(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
+{
+    return &g_pstUsrChnInfo[VeDev >= VENC_FIRST_JPEG_DEV][VeChn];
+}
+
+static void _MI_VENC_FreeChnInfo(_MI_VENC_UsrChnInfo_t **ppstChnInfo)
+{
+    CamOsMutexDestroy(&(*ppstChnInfo)->stCustomMapMutex);
+    CamOsMemRelease(*ppstChnInfo);
+    *ppstChnInfo = NULL;
+}
+#else
 static _MI_VENC_UsrChnInfo_t g_astUsrChnInfo[2][VENC_MAX_CHN_NUM];
 
 static _MI_VENC_UsrChnInfo_t *_MI_VENC_GetChnSlot(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
 {
     return &g_astUsrChnInfo[VeDev >= VENC_FIRST_JPEG_DEV][VeChn];
 }
+#endif
+
+/* Not in the record: a thread may still wait here when another one destroys the channel. */
+static pthread_mutex_t g_astChnMutex[2][VENC_MAX_CHN_NUM] = {
+    [0 ... 1] = {[0 ... VENC_MAX_CHN_NUM - 1] = PTHREAD_MUTEX_INITIALIZER},
+};
+static MI_U32 g_au32ChnGen[2][VENC_MAX_CHN_NUM]; /* counts the records that went away */
 
 static _MI_VENC_UsrChnInfo_t *_MI_VENC_GetChnInfo(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
 {
+#ifdef CHIP_IFORD
+    _MI_VENC_UsrChnInfo_t *pstChnInfo = *_MI_VENC_GetChnSlot(VeDev, VeChn);
+
+    if (!pstChnInfo)
+#else
     _MI_VENC_UsrChnInfo_t *pstChnInfo = _MI_VENC_GetChnSlot(VeDev, VeChn);
 
     if (!pstChnInfo->bUsed)
+#endif
     {
         VENC_ERR("dev%d chn%d is not created\n", VeDev, VeChn);
         return NULL;
     }
+
+    return pstChnInfo;
+}
+
+static void _MI_VENC_UnlockChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
+{
+    pthread_mutex_unlock(&g_astChnMutex[VeDev >= VENC_FIRST_JPEG_DEV][VeChn]);
+}
+
+static _MI_VENC_UsrChnInfo_t *_MI_VENC_LockChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
+{
+    _MI_VENC_UsrChnInfo_t *pstChnInfo;
+
+    pthread_mutex_lock(&g_astChnMutex[VeDev >= VENC_FIRST_JPEG_DEV][VeChn]);
+    pstChnInfo = _MI_VENC_GetChnInfo(VeDev, VeChn);
+    if (!pstChnInfo)
+        _MI_VENC_UnlockChn(VeDev, VeChn);
 
     return pstChnInfo;
 }
@@ -199,6 +276,27 @@ static MI_S32 _MI_VENC_FlushCache(void *pVirAddr, MI_U32 u32Len)
     return MI_SYS_FlushInvCache((void *)virtStart, virtEnd - virtStart);
 }
 
+#ifdef CHIP_IFORD
+static MI_S32 _MI_VENC_ClosePollFd(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, _MI_VENC_RingPoolInfo_t *pstRingPoolInfo)
+{
+    MI_S32                s32Ret;
+    MI_VENC_PutPollData_t stPutPollData;
+
+    if (!pstRingPoolInfo->bFdOpened)
+        return MI_SUCCESS;
+
+    stPutPollData.VeDev = VeDev;
+    stPutPollData.VeChn = VeChn;
+    s32Ret = MI_SYSCALL(MI_SOC_ID(VeDev), MI_VENC_PUT_POLL_DATA, &stPutPollData);
+    if (s32Ret != MI_SUCCESS)
+        VENC_ERR("dev%u put poll err\n", VeDev);
+    close(pstRingPoolInfo->s32Fd);
+    pstRingPoolInfo->bFdOpened = FALSE;
+    pstRingPoolInfo->s32Fd     = -1;
+
+    return s32Ret;
+}
+#else
 static void _MI_VENC_ClosePollFd(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, _MI_VENC_RingPoolInfo_t *pstRingPoolInfo)
 {
     MI_VENC_PutPollData_t stPutPollData;
@@ -218,6 +316,7 @@ static void _MI_VENC_ClosePollFd(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, _MI_VENC_
     pstRingPoolInfo->bFdOpened = FALSE;
     pstRingPoolInfo->s32Fd     = -1;
 }
+#endif
 
 MI_S32 MI_VENC_CreateDev(MI_VENC_DEV VeDev, MI_VENC_InitParam_t *pstInitParam)
 {
@@ -260,17 +359,142 @@ MI_S32 MI_VENC_DestroyDev(MI_VENC_DEV VeDev)
 
     for (VeChn = 0; VeChn < VENC_MAX_CHN_NUM; VeChn++)
     {
+        pthread_mutex_lock(&g_astChnMutex[VeDev >= VENC_FIRST_JPEG_DEV][VeChn]);
+#ifdef CHIP_IFORD
+        pstChnInfo = *_MI_VENC_GetChnSlot(VeDev, VeChn);
+        if (pstChnInfo)
+        {
+            if (pstChnInfo->stRingPoolInfo.bFdOpened)
+                s32Ret = _MI_VENC_ClosePollFd(VeDev, VeChn, &pstChnInfo->stRingPoolInfo);
+            g_au32ChnGen[VeDev >= VENC_FIRST_JPEG_DEV][VeChn]++;
+            _MI_VENC_FreeChnInfo(_MI_VENC_GetChnSlot(VeDev, VeChn));
+        }
+#else
         pstChnInfo = _MI_VENC_GetChnSlot(VeDev, VeChn);
         if (pstChnInfo->bUsed)
         {
             _MI_VENC_ClosePollFd(VeDev, VeChn, &pstChnInfo->stRingPoolInfo);
+            g_au32ChnGen[VeDev >= VENC_FIRST_JPEG_DEV][VeChn]++;
             memset(pstChnInfo, 0, sizeof(*pstChnInfo));
         }
+#endif
+        _MI_VENC_UnlockChn(VeDev, VeChn);
+    }
+
+    return s32Ret;
+}
+
+#ifdef CHIP_IFORD
+MI_S32 MI_VENC_CreateChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_ChnAttr_t *pstAttr)
+{
+    MI_S32                  s32Ret;
+    MI_S32                  s32Fd;
+    MI_VENC_CreateChn_t     stCreateChn;
+    _MI_VENC_UsrChnInfo_t **ppstChnInfo;
+    _MI_VENC_UsrChnInfo_t * pstChnInfo;
+
+    MI_VENC_CHECK_PARAM(VeDev, VeChn, pstAttr);
+
+    stCreateChn.VeDev  = VeDev;
+    stCreateChn.VeChn  = VeChn;
+    stCreateChn.stAttr = *pstAttr;
+    s32Ret             = MI_SYSCALL(MI_SOC_ID(VeDev), MI_VENC_CREATE_CHN, &stCreateChn);
+    if (s32Ret == MI_ERR_VENC_EXIST)
+    {
+        return MI_SUCCESS;
+    }
+
+    ppstChnInfo = _MI_VENC_GetChnSlot(VeDev, VeChn);
+    if (*ppstChnInfo)
+    {
+        VENC_ERR("dev%u chn%u is already created, type 0x%x\n", VeDev, VeChn, (*ppstChnInfo)->eMiVencCreatType);
+        return MI_ERR_VENC_UNDEFINED;
+    }
+    pstChnInfo = CamOsMemAlloc(sizeof(*pstChnInfo));
+    if (!pstChnInfo)
+    {
+        VENC_ERR("dev%u chn%u alloc chn info err\n", VeDev, VeChn);
+        return MI_ERR_VENC_NOMEM;
+    }
+
+    memset(pstChnInfo, 0, sizeof(*pstChnInfo));
+    pstChnInfo->eMiVencCreatType = E_MI_VENC_CREATE_CHN;
+    *ppstChnInfo                 = pstChnInfo;
+    CamOsMutexInit(&pstChnInfo->stCustomMapMutex);
+    if (s32Ret != MI_SUCCESS)
+    {
+        _MI_VENC_FreeChnInfo(ppstChnInfo);
+        return s32Ret;
+    }
+
+    s32Fd = MI_VENC_GetFd(VeDev, VeChn);
+    if (s32Fd < 0)
+    {
+        VENC_ERR("dev%u chn%u get fd%d err\n", VeDev, VeChn, s32Fd);
+        _MI_VENC_FreeChnInfo(ppstChnInfo);
+        return MI_ERR_VENC_UNDEFINED;
     }
 
     return MI_SUCCESS;
 }
 
+MI_S32 MI_VENC_DupChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
+{
+    MI_S32                  s32Ret;
+    MI_VENC_CreateChn_t     stCreateChn;
+    _MI_VENC_UsrChnInfo_t **ppstChnInfo;
+    _MI_VENC_UsrChnInfo_t * pstChnInfo;
+
+    MI_VENC_CHECK_DEV(VeDev);
+    MI_VENC_CHECK_CHN(VeChn);
+
+    memset(&stCreateChn, 0, sizeof(stCreateChn));
+    stCreateChn.VeDev = VeDev;
+    stCreateChn.VeChn = VeChn;
+    s32Ret            = MI_SYSCALL(MI_SOC_ID(VeDev), MI_VENC_DUP_CHN, &stCreateChn);
+    ppstChnInfo       = _MI_VENC_GetChnSlot(VeDev, VeChn);
+    pstChnInfo        = *ppstChnInfo;
+    if (s32Ret != MI_SUCCESS)
+    {
+        if (pstChnInfo)
+        {
+            _MI_VENC_FreeChnInfo(ppstChnInfo);
+        }
+        return s32Ret;
+    }
+
+    if (!pstChnInfo)
+    {
+        pstChnInfo = CamOsMemAlloc(sizeof(*pstChnInfo));
+        if (!pstChnInfo)
+        {
+            VENC_ERR("dev%u chn%u alloc chn info err\n", VeDev, VeChn);
+            return MI_ERR_VENC_NOMEM;
+        }
+        memset(pstChnInfo, 0, sizeof(*pstChnInfo));
+        CamOsMutexInit(&pstChnInfo->stCustomMapMutex);
+        *ppstChnInfo = pstChnInfo;
+    }
+    else if (pstChnInfo->eMiVencCreatType != E_MI_VENC_CREATE_CHN)
+    {
+        VENC_ERR("dev%u chn%u is already duplicated, type 0x%x\n", VeDev, VeChn, pstChnInfo->eMiVencCreatType);
+        return MI_ERR_VENC_UNDEFINED;
+    }
+
+    pstChnInfo->eMiVencCreatType = E_MI_VENC_DUP_CHN;
+    pstChnInfo->stRingPoolInfo.hHandle = 0;
+    pstChnInfo->stRingPoolInfo.PA      = 0;
+    pstChnInfo->stRingPoolInfo.VA      = NULL;
+    pstChnInfo->stRingPoolInfo.u32Size = 0;
+    if (MI_VENC_GetFd(VeDev, VeChn) < 0)
+    {
+        VENC_ERR("dev%u chn%u get fd err\n", VeDev, VeChn);
+        return MI_ERR_VENC_UNDEFINED;
+    }
+
+    return MI_SUCCESS;
+}
+#else
 static MI_S32 _MI_VENC_OpenChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bDup)
 {
     _MI_VENC_UsrChnInfo_t *pstChnInfo = _MI_VENC_GetChnSlot(VeDev, VeChn);
@@ -279,11 +503,9 @@ static MI_S32 _MI_VENC_OpenChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bDu
     pstChnInfo->bUsed = TRUE;
     pstChnInfo->bDup  = bDup;
     CamOsMutexInit(&pstChnInfo->stCustomMapMutex);
-    CamOsMutexInit(&pstChnInfo->stMutex);
     if (MI_VENC_GetFd(VeDev, VeChn) < 0)
     {
         VENC_ERR("dev%d chn%d get fd failed\n", VeDev, VeChn);
-        CamOsMutexDestroy(&pstChnInfo->stMutex);
         CamOsMutexDestroy(&pstChnInfo->stCustomMapMutex);
         memset(pstChnInfo, 0, sizeof(*pstChnInfo));
         return MI_ERR_VENC_UNDEFINED;
@@ -357,6 +579,7 @@ MI_S32 MI_VENC_DupChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
 
     return MI_SUCCESS;
 }
+#endif
 
 MI_S32 MI_VENC_FreeCustomMap(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
 {
@@ -414,9 +637,10 @@ MI_S32 MI_VENC_DestroyChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
     }
 
     MI_VENC_FreeCustomMap(VeDev, VeChn);
-    if (CamOsMutexLock(&pstChnInfo->stMutex) != CAM_OS_OK)
+    pstChnInfo = _MI_VENC_LockChn(VeDev, VeChn);
+    if (pstChnInfo == NULL)
     {
-        return MI_ERR_VENC_NOT_PERM;
+        return MI_ERR_VENC_UNEXIST;
     }
 
     pstRingPoolInfo = &pstChnInfo->stRingPoolInfo;
@@ -425,7 +649,7 @@ MI_S32 MI_VENC_DestroyChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
         _MI_VENC_FlushCache(pstRingPoolInfo->VA, pstRingPoolInfo->u32Size);
         if (MI_SYS_Munmap(pstRingPoolInfo->VA, pstRingPoolInfo->u32Size) != MI_SUCCESS)
         {
-            CamOsMutexUnlock(&pstChnInfo->stMutex);
+            _MI_VENC_UnlockChn(VeDev, VeChn);
             return -1;
         }
         pstRingPoolInfo->VA = NULL;
@@ -439,14 +663,19 @@ MI_S32 MI_VENC_DestroyChn(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn)
     {
         s32Ret = MI_SUCCESS;
     }
-    CamOsMutexUnlock(&pstChnInfo->stMutex);
     if (s32Ret == MI_ERR_VENC_BUSY || s32Ret == MI_ERR_VENC_NOTREADY || s32Ret == MI_ERR_VENC_CHN_NOT_STOPPED)
     {
+        _MI_VENC_UnlockChn(VeDev, VeChn);
         return s32Ret;
     }
-    CamOsMutexDestroy(&pstChnInfo->stMutex);
+    g_au32ChnGen[VeDev >= VENC_FIRST_JPEG_DEV][VeChn]++;
+#ifdef CHIP_IFORD
+    _MI_VENC_FreeChnInfo(_MI_VENC_GetChnSlot(VeDev, VeChn));
+#else
     CamOsMutexDestroy(&pstChnInfo->stCustomMapMutex);
     memset(pstChnInfo, 0, sizeof(*pstChnInfo));
+#endif
+    _MI_VENC_UnlockChn(VeDev, VeChn);
 
     return s32Ret;
 }
@@ -884,9 +1113,11 @@ static void _MI_VENC_DropHeadRecords(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_HA
     }
 }
 
-static MI_S32 _MI_VENC_WaitHeadRecord(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, _MI_VENC_UsrChnInfo_t *pstChnInfo,
-                                      MI_VENC_RingPoolGetHeadRecord_t *pstRecord, MI_U32 *pu32MaxMsToWait)
+static MI_S32 _MI_VENC_WaitHeadRecord(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_RingPoolGetHeadRecord_t *pstRecord,
+                                      MI_U32 *pu32MaxMsToWait, MI_BOOL *pbGone)
 {
+    MI_U32 *pu32Gen = &g_au32ChnGen[VeDev >= VENC_FIRST_JPEG_DEV][VeChn];
+    MI_U32 u32Gen   = *pu32Gen;
     MI_S32 s32Ret;
     MI_U32 u32WaitMs;
     MI_U32 u32RetryCnt = 0;
@@ -902,16 +1133,23 @@ static MI_S32 _MI_VENC_WaitHeadRecord(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, _MI_
             return s32Ret;
         }
 
-        CamOsMutexUnlock(&pstChnInfo->stMutex);
+        _MI_VENC_UnlockChn(VeDev, VeChn);
         CamOsUsSleep(1);
         if (u32RetryCnt % 100 == 0)
         {
             VENC_WRN("dev%d chn%d has waited %us for a stream, %us left\n", VeDev, VeChn,
                      u32RetryCnt * VENC_WAIT_STEP_MS / 1000, *pu32MaxMsToWait / 1000);
         }
-        if (CamOsMutexLock(&pstChnInfo->stMutex) != CAM_OS_OK)
+        if (_MI_VENC_LockChn(VeDev, VeChn) == NULL)
         {
-            return MI_ERR_VENC_NOT_PERM;
+            *pbGone = TRUE;
+            return MI_ERR_VENC_UNEXIST;
+        }
+        if (*pu32Gen != u32Gen) /* another channel with the same number */
+        {
+            _MI_VENC_UnlockChn(VeDev, VeChn);
+            *pbGone = TRUE;
+            return MI_ERR_VENC_UNEXIST;
         }
     }
 }
@@ -922,6 +1160,7 @@ MI_S32 MI_VENC_GetStream(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_Stream_t 
     MI_U32                          i;
     MI_U32                          u32MaxMsToWait = s32MilliSec;
     MI_U32                          u32RefType     = 0;
+    MI_BOOL                         bGone          = FALSE;
     MI_VENC_ModType_e               eModType;
     MI_VENC_GetStream_t             stGetStream;
     MI_VENC_RingPoolGetHeadRecord_t stRecord;
@@ -945,16 +1184,17 @@ MI_S32 MI_VENC_GetStream(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_Stream_t 
         pstStream->u32Seq = 1013;
         return MI_ERR_VENC_ILLEGAL_PARAM;
     }
-    if (CamOsMutexLock(&pstChnInfo->stMutex) != CAM_OS_OK)
+    pstChnInfo = _MI_VENC_LockChn(VeDev, VeChn);
+    if (pstChnInfo == NULL)
     {
-        return MI_ERR_VENC_NOT_PERM;
+        return MI_ERR_VENC_UNEXIST;
     }
 
     pstRingPoolInfo = &pstChnInfo->stRingPoolInfo;
     if (_MI_VENC_InitRingPool(VeDev, VeChn, pstRingPoolInfo) != MI_SUCCESS)
     {
         pstStream->u32Seq = 1028;
-        CamOsMutexUnlock(&pstChnInfo->stMutex);
+        _MI_VENC_UnlockChn(VeDev, VeChn);
         return MI_ERR_VENC_ILLEGAL_PARAM;
     }
 
@@ -969,8 +1209,8 @@ MI_S32 MI_VENC_GetStream(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_Stream_t 
     i = 0;
     do
     {
-        s32Ret = _MI_VENC_WaitHeadRecord(VeDev, VeChn, pstChnInfo, &stRecord, &u32MaxMsToWait);
-        if (s32Ret == MI_ERR_VENC_NOT_PERM)
+        s32Ret = _MI_VENC_WaitHeadRecord(VeDev, VeChn, &stRecord, &u32MaxMsToWait, &bGone);
+        if (bGone) /* and not locked */
         {
             return s32Ret;
         }
@@ -1048,13 +1288,13 @@ MI_S32 MI_VENC_GetStream(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_Stream_t 
         default:
             break;
     }
-    CamOsMutexUnlock(&pstChnInfo->stMutex);
+    _MI_VENC_UnlockChn(VeDev, VeChn);
 
     return MI_SUCCESS;
 
 EXIT_DROP:
     _MI_VENC_DropHeadRecords(VeDev, VeChn, pstRingPoolInfo->hHandle, i, pstStream);
-    CamOsMutexUnlock(&pstChnInfo->stMutex);
+    _MI_VENC_UnlockChn(VeDev, VeChn);
 
     return s32Ret;
 }
@@ -1078,9 +1318,10 @@ MI_S32 MI_VENC_ReleaseStream(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_Strea
     {
         return MI_ERR_VENC_NULL_PTR;
     }
-    if (CamOsMutexLock(&pstChnInfo->stMutex) != CAM_OS_OK)
+    pstChnInfo = _MI_VENC_LockChn(VeDev, VeChn);
+    if (pstChnInfo == NULL)
     {
-        return MI_ERR_VENC_NOT_PERM;
+        return MI_ERR_VENC_UNEXIST;
     }
 
     stReleaseRecord.VeDev    = VeDev;
@@ -1089,13 +1330,13 @@ MI_S32 MI_VENC_ReleaseStream(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_Strea
     if (stReleaseRecord.hHandle == 0)
     {
         pstStream->u32Seq = 1230;
-        CamOsMutexUnlock(&pstChnInfo->stMutex);
+        _MI_VENC_UnlockChn(VeDev, VeChn);
         return MI_SUCCESS;
     }
     if (pstStream->pstPack == NULL)
     {
         VENC_ERR("chn%u pstPack is null\n", VeChn);
-        CamOsMutexUnlock(&pstChnInfo->stMutex);
+        _MI_VENC_UnlockChn(VeDev, VeChn);
         return MI_ERR_VENC_NULL_PTR;
     }
     if (pstStream->u32PackCount == 0)
@@ -1120,16 +1361,18 @@ MI_S32 MI_VENC_ReleaseStream(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_VENC_Strea
         }
         if (s32Ret != MI_SUCCESS)
         {
-            CamOsMutexUnlock(&pstChnInfo->stMutex);
+            _MI_VENC_UnlockChn(VeDev, VeChn);
             return s32Ret;
         }
+#ifndef CHIP_IFORD
         if (pstStream->pstPack[i].bFrameEnd)
         {
             break;
         }
+#endif
     }
     pstStream->hMiSys = 0;
-    CamOsMutexUnlock(&pstChnInfo->stMutex);
+    _MI_VENC_UnlockChn(VeDev, VeChn);
 
     memset(&stReleaseStream, 0, sizeof(stReleaseStream));
     stReleaseStream.VeDev = VeDev;
@@ -1143,6 +1386,14 @@ MI_S32 MI_VENC_InsertUserData(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U8 *pu8Da
     MI_S32 s32Ret = MI_SUCCESS;
     MI_VENC_InsertUserData_t stInsertUserData;
     MI_SYS_Share_t stShare;
+#ifdef CHIP_IFORD
+    MI_SYS_RunEnv_e eRunEnv;
+    MI_U32 u32Line = CamOsGetCacheLineSize();
+    MI_U32 u32Offset;
+
+    if (MI_SYS_GetRunEnvOnce(0, &eRunEnv) != MI_SUCCESS)
+        return MI_ERR_VENC_UNDEFINED;
+#endif
 
     MI_VENC_CHECK_PARAM(VeDev, VeChn, pu8Data);
 
@@ -1150,6 +1401,30 @@ MI_S32 MI_VENC_InsertUserData(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U8 *pu8Da
     stInsertUserData.VeChn = VeChn;
     stInsertUserData.u8Data = pu8Data;
     stInsertUserData.u32Len = u32Len;
+#ifdef CHIP_IFORD
+    if (!MI_SYS_ENV_NEEDS_SHARE(eRunEnv))
+        return MI_SYSCALL(MI_SOC_ID(VeDev), MI_VENC_INSERT_USER_DATA, &stInsertUserData);
+
+    stShare.pVirAddr = NULL;
+    stShare.phyAddr = 0;
+    if (MI_SYS_MMA_Alloc(0, NULL, u32Len, &stShare.phyAddr) != MI_SUCCESS)
+        return MI_ERR_VENC_ILLEGAL_PARAM;
+    if (MI_SYS_Mmap(stShare.phyAddr, u32Len, &stShare.pVirAddr, TRUE) != MI_SUCCESS || !stShare.phyAddr)
+    {
+        MI_SYS_MMA_Free(0, stShare.phyAddr);
+        return MI_ERR_VENC_ILLEGAL_PARAM;
+    }
+    memcpy(stShare.pVirAddr, pu8Data, u32Len);
+    stInsertUserData.u8Data = (MI_U8 *)(MI_VIRT)stShare.phyAddr;
+    u32Offset = (MI_VIRT)stShare.pVirAddr % u32Line;
+    if (MI_SYS_FlushInvCache((MI_U8 *)stShare.pVirAddr - u32Offset,
+                             (u32Len + u32Offset + u32Line - 1) / u32Line * u32Line) != MI_SUCCESS)
+        s32Ret = MI_ERR_VENC_ILLEGAL_PARAM;
+    else
+        s32Ret = MI_SYSCALL(MI_SOC_ID(VeDev), MI_VENC_INSERT_USER_DATA, &stInsertUserData);
+    MI_SYS_Munmap(stShare.pVirAddr, u32Len);
+    MI_SYS_MMA_Free(0, stShare.phyAddr);
+#else
     if (!u32Len || !MI_SYS_IsBesideRtos())
         return MI_SYSCALL(MI_SOC_ID(VeDev), MI_VENC_INSERT_USER_DATA, &stInsertUserData);
 
@@ -1158,6 +1433,7 @@ MI_S32 MI_VENC_InsertUserData(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_U8 *pu8Da
     stInsertUserData.u8Data = (MI_U8 *)(MI_VIRT)stShare.phyAddr;
     s32Ret = MI_SYSCALL(MI_SOC_ID(VeDev), MI_VENC_INSERT_USER_DATA, &stInsertUserData);
     MI_SYS_UnshareData(&stShare);
+#endif
 
     return s32Ret;
 }
@@ -1217,9 +1493,10 @@ MI_S32 MI_VENC_RequestIdr(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bInstant
     {
         return MI_ERR_VENC_UNEXIST;
     }
-    if (CamOsMutexLock(&pstChnInfo->stMutex) != CAM_OS_OK)
+    pstChnInfo = _MI_VENC_LockChn(VeDev, VeChn);
+    if (pstChnInfo == NULL)
     {
-        return MI_ERR_VENC_NOT_PERM;
+        return MI_ERR_VENC_UNEXIST;
     }
 
     memset(&stRequestIdr, 0, sizeof(stRequestIdr));
@@ -1227,7 +1504,7 @@ MI_S32 MI_VENC_RequestIdr(MI_VENC_DEV VeDev, MI_VENC_CHN VeChn, MI_BOOL bInstant
     stRequestIdr.VeChn    = VeChn;
     stRequestIdr.bInstant = bInstant;
     s32Ret                = MI_SYSCALL(MI_SOC_ID(VeDev), MI_VENC_REQUEST_IDR, &stRequestIdr);
-    CamOsMutexUnlock(&pstChnInfo->stMutex);
+    _MI_VENC_UnlockChn(VeDev, VeChn);
 
     return s32Ret;
 }

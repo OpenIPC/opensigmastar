@@ -31,6 +31,9 @@ enum ssl_step
     SSL_STEP_PARAMS,
     SSL_STEP_RUN,
     SSL_STEP_DIRECTION,
+#ifdef CHIP_IFORD
+    SSL_STEP_RESET,
+#endif
     SSL_STEPS,
 };
 
@@ -44,7 +47,11 @@ struct ssl_object
 {
     uint32_t            magic;
     int                 done[SSL_STEPS];
+#ifdef CHIP_IFORD
+    int                 mode;
+#else
     int                 id;
+#endif
     int                 frames_changed;
     AudioSslInit        init;
     AudioSslConfig      config;
