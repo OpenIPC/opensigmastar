@@ -1861,11 +1861,19 @@ MI_S32 _MI_AI_DeInitHwTimer(void)
     return MI_SUCCESS;
 }
 
+/* set up already: a second program must not wipe the state of the first */
+static MI_BOOL _gbAiInit;
+
 MI_S32 _MI_AI_Init(void)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_AUDIO_DEV AiDevId;
     MI_U8 u8ChnIdx;
+
+    if (_gbAiInit)
+    {
+        return MI_SUCCESS;
+    }
 
     for (AiDevId = 0; AiDevId < MI_AI_MAX_DEV_NUM; AiDevId++)
     {
@@ -1916,6 +1924,7 @@ MI_S32 _MI_AI_Init(void)
             DBG_ERR(3339, "Failed to init hw timer.\n");
         }
     }
+    _gbAiInit = (MI_SUCCESS == s32Ret);
 
     return s32Ret;
 }
@@ -1926,6 +1935,7 @@ MI_S32 _MI_AI_DeInit(void)
     MI_AUDIO_DEV AiDevId;
     MI_S32 s32ChanlIdx;
 
+    _gbAiInit = FALSE;
     for (AiDevId = 0; AiDevId < MI_AI_MAX_DEV_NUM; AiDevId++)
     {
         for (s32ChanlIdx = 0; s32ChanlIdx < MI_AI_MAX_CHN_NUM; s32ChanlIdx++)

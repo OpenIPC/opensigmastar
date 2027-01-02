@@ -28,6 +28,14 @@ static struct proc_dir_entry *module_version_file;
 
 static unsigned long device_minors[BITS_TO_LONGS(MI_DEVICE_MAX_MINOR)];
 
+/* the open files of a device: the first sets the module up, the last takes it down */
+static struct
+{
+    struct mutex lock;
+    int users;
+    bool every_client;
+} device_state[MI_DEVICE_MAX_MINOR];
+
 MI_S32 MI_SYS_Is_InsmodModule(const char *name)
 {
     MI_DEVICE_Object_t *o;
@@ -63,6 +71,9 @@ int MI_DEVICE_Register(MI_DEVICE_Object_t *device)
 
     device->minor = MI_DEVICE_MAX_MINOR - 1 - i;
     set_bit(i, device_minors);
+    device_state[device->minor].users = 0;
+    /* mi_sys counts itself and cleans up after each process */
+    device_state[device->minor].every_client = !strcmp(device->name, "sys");
 
     device->this_device = CamDeviceCreate(device_class, NULL, MKDEV(device_major, device->minor), device,
                                           "mi_%s", device->name);
@@ -119,18 +130,45 @@ static int MI_DEVICE_Open(struct inode *inode, struct file *filp)
     }
     mutex_unlock(&device_mtx);
 
-    if (o->connected)
+    if (!f->stClient.pstDevice)
+    {
+        kfree(f);
+        return -ENODEV;
+    }
+
+    if (device_state[minor].every_client)
+    {
+        if (o->connected)
+            o->connected(&f->stClient);
+        return 0;
+    }
+
+    mutex_lock(&device_state[minor].lock);
+    if (!device_state[minor].users++ && o->connected)
         o->connected(&f->stClient);
+    mutex_unlock(&device_state[minor].lock);
     return 0;
 }
 
 static int MI_DEVICE_Release(struct inode *inode, struct file *filp)
 {
+    int minor = iminor(inode);
     MI_DEVICE_File_t *f = filp->private_data;
+    MI_DEVICE_Object_t *o = f->stClient.pstDevice;
 
     filp->private_data = NULL;
-    if (f->stClient.pstDevice->disconnected)
-        f->stClient.pstDevice->disconnected(&f->stClient);
+    if (device_state[minor].every_client)
+    {
+        if (o->disconnected)
+            o->disconnected(&f->stClient);
+    }
+    else
+    {
+        mutex_lock(&device_state[minor].lock);
+        if (!--device_state[minor].users && o->disconnected)
+            o->disconnected(&f->stClient);
+        mutex_unlock(&device_state[minor].lock);
+    }
     kfree(f);
     return 0;
 }
@@ -384,6 +422,10 @@ static int core_module_suspend(struct device *dev, pm_message_t state)
 static int __init core_module_init(void)
 {
     int err;
+    int i;
+
+    for (i = 0; i < MI_DEVICE_MAX_MINOR; i++)
+        mutex_init(&device_state[i].lock);
 
     device_class = CamClassCreate(THIS_MODULE, "mi");
     if (IS_ERR(device_class))

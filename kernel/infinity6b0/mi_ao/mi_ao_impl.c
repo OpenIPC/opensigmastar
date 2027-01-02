@@ -784,11 +784,19 @@ static MI_S32 _MI_AO_IMPL_InitData(_MI_AO_DevInfo_t *pstData, MI_AUDIO_DEV AoDev
     return MI_SUCCESS;
 }
 
+/* set up already: a second program must not wipe the state of the first */
+static MI_BOOL _gbAoInit;
+
 MI_S32 _MI_AO_Init(void)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_AUDIO_DEV AoDevId;
     MI_S32 s32ChnIdx;
+
+    if (_gbAoInit)
+    {
+        return MI_SUCCESS;
+    }
 
     for (AoDevId = 0; AoDevId < MI_AO_MAX_DEV_NUM; AoDevId++)
     {
@@ -819,6 +827,7 @@ MI_S32 _MI_AO_Init(void)
         }
     }
     CamOsPrintf("[%s:%d] Init Ao Gain.\n", __FUNCTION__, 1228);
+    _gbAoInit = TRUE;
 
     return s32Ret;
 }
@@ -829,6 +838,7 @@ MI_S32 _MI_AO_DeInit(void)
     MI_AUDIO_DEV AoDevId;
     MI_S32 s32ChanlIdx;
 
+    _gbAoInit = FALSE;
     for (AoDevId = 0; AoDevId < MI_AO_MAX_DEV_NUM; AoDevId++)
     {
         for (s32ChanlIdx = 0; s32ChanlIdx < MI_AO_MAX_CHN_NUM; s32ChanlIdx++)
