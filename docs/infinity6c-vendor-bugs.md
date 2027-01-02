@@ -21,7 +21,7 @@ Status:
 - kept: real, but left as it is on purpose; the note says why
 - not a bug: checked again and found intended or without effect
 
-Totals for A, B and +: fixed 246, kept 1, not a bug 9. Class C: fixed 50, not a
+Totals for A, B and +: fixed 248, kept 1, not a bug 9. Class C: fixed 50, not a
 bug 2.
 
 Many of the debug files can be written only by root. Bugs behind them are in
@@ -244,6 +244,8 @@ Locations are relative to `kernel/infinity6c/`, and `mhal/` is short for
 | + | fixed | `impl/ldc/mi_ldc_common.c` `MI_LDC_COMMON_Memcpy` | A failed copy from the application is ignored. | the call returns an error; tested with a bad address |
 | + | fixed | `interface/src/ldc/cv/alg_map_gen.c` `ALG_MAP_Undist_Map_Model_1D_TestBD_Dynamic` | The crop size from the JSON text is not limited, so the table size can overflow. | the limit is 8192 grid points a side, more than a 65535-pixel picture needs |
 | + | fixed | `impl/ldc/src/ldc_cvlib.c` `_LDC_CVLIB_IsParamNoChanged` | New lens values with the same picture size are treated as "no change". | the lens values are compared too. SigmaStar's module ignores new distortion, focal length and shift values; tested with both modules |
+| A | fixed | `impl/ldc/mi_ldc_impl.c` `_MI_LDC_IMPL_DestroyDeviceWrap` | The `/proc` file of the device is removed under the module lock, which its reader takes: both wait for ever, and so does every later open and close of a device. | create and destroy have a lock of their own now |
+| A | fixed | `impl/ldc/mi_ldc_debug.c` | Reading the `/proc` file while the device is created or destroyed hits `BUG`. | the read returns an error |
 
 ## VENC and the encoder driver
 
