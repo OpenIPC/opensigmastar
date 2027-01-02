@@ -10,7 +10,7 @@ paths, debug output, cosmetic, dead code) are listed and still open. Status:
 - deferred: real, but the fix needs a design decision (reason given)
 - open: not fixed (severity 4-6)
 
-Totals, all tables: deferred 8, fixed 426, open 390, skipped 31, not a bug 2
+Totals, all tables: deferred 8, fixed 427, open 390, skipped 31, not a bug 2
 
 Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common/`).
 
@@ -61,6 +61,7 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 6 | fixed | `mi_ldc/mi_ldc_eptz.c` | `_MI_LDC_EPTZ_ViewIsDiff` tests "both calibration pointers set" with a bitwise AND of the two addresses; effect: two valid pointers whose AND is 0 force a needless EPTZ re-init | cosmetic | normal use |
 | 6 | fixed | `mi_ldc/mi_ldc_eptz.c` | `MI_LDC_EPTZ_PutBin` reads `*ppstCfg` before checking `ppstCfg` for NULL; effect: no caller passes NULL | crash | dead code |
 | 6 | open | `mi_ldc/mi_ldc_impl.c` | Wrong log arguments in mi_ldc_impl: MemFree prints the 32-bit `pVirAddr` with `%llx` (shifting the following args); UpdateViewRes prints a pointer with `%llx` (602) and `%x` (622); IsrProc "callback func 0x%x" gets 6 args for 7 specifiers (1441); DisGetMatrix "sliceNum:%d" has no argument (973); EnqueueInputTask passes a pointer for `%llx` (1708); LDC_DUMP_VIEW_RES prints the pointer as "ResIndex:%d" (513); ProcDumpTaskFile prints `args[3] + 30` as the path (3223); DestroyChannelWrap prints devId for "chn %d not created" (4040); ProcDebug prints a literal -1 as the match (3564); OutPort proc rows end without a newline (3176) | cosmetic | error path |
+| 3 | fixed | `mi_ldc/mi_ldc_impl.c` | `_MI_LDC_IMPL_DestroyDeviceWrap` destroys the hardware handle before the `/proc` file that prints its counters is gone | crash | reading the file while a program stops |
 
 ## mi_ldc/eptz
 
