@@ -346,5 +346,6 @@ typedef enum
 #define MI_SYS_PRIVATE_DEV_CHN_HEAP_FREE _IOW(MI_SYS_IOCTL_MAGIC, E_MI_SYS_CMD_PRIVATE_DEV_CHN_HEAP_FREE, MI_SYS_PrivateDevChnHeapFree_t)
 
 MI_S32 MI_COMMON_CreatePollDev(void);
+void MI_COMMON_DestoryPollDev(void);
 
 #endif

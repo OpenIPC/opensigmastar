@@ -128,6 +128,7 @@ void MHAL_CMDQ_ReleaseId(MS_S32 nCmdqId);
 MS_U32 MHAL_CMDQ_GetCmdqHWNumber(void);
 
 MS_S32 MHAL_CMDQ_InitCmdqMmapInfo(MHAL_CMDQ_Mmap_Info_t *pCmdqMmapInfo);
+MS_S32 MHAL_CMDQ_DeinitCmdqMmapInfo(void);
 
 MHAL_CMDQ_CmdqInterface_t *MHAL_CMDQ_GetSysCmdqService(MS_S32 nCmdqId, MHAL_CMDQ_BufDescript_t *pCmdqBufDesp, MS_BOOL bForceRIU);
 

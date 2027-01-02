@@ -54,6 +54,11 @@ Worth fixing:
   gone resets the hardware and lowers the count of running tasks, although
   another channel's task may be the one that runs. Kept, because the chip runs
   one task at a time: the task that is asked about is the running one.
+- `mi_divp_impl.c`, `_MI_DIVP_OnDumpChannelAttr`, `_MI_DIVP_OnDumpInputPortAttr`,
+  `_MI_DIVP_OnDumpOutPortAttr`: reading the files in `/proc` used the memory of a channel
+  that another program was destroying. **Fixed**: in QEMU, three programs that open and
+  close channels while others read the files stopped the kernel within seconds, and now
+  make 11000 rounds in 40 s.
 - `mi_divp_impl.c`, `mi_divp_Init`: when mi_sys had no memory for the device, the
   proc commands were given to a device that did not exist: `BUG`. Without the
   memory cache for the channels the module counted as initialized. **Fixed**:

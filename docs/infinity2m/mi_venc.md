@@ -83,6 +83,9 @@ the same, with both modules' functions in the emulator. "read": found and fixed 
 | `_MI_VENC_ProcDropIn`, `_MI_VENC_ProcDropOut` | with `get` as the channel, the channel number is used without being set | the error for a wrong number | CPU emulator |
 | `/proc` commands `run_sh`, `en_recover` | without a parameter: kernel panic. `run_sh 1` without a script takes "(null)" as the script | the usage; `run_sh 1` without a script is refused | QEMU |
 | parameter `frm_lost_win`, `MI_VENC_IMPL_SetFrameLostStrategy` | the table has 32 entries, the parameter takes any number: 33 and more write behind the table, a large one ends in a kernel panic; 0 divides by zero | below 1 counts as 1, above 32 as 32 | QEMU |
+| `_MI_VENC_OnDumpChannelAttr`, `_MI_VENC_OnDumpInputPortAttr`, `_MI_VENC_OnDumpOutPortAttr` | reading the files in `/proc` uses a channel that another program destroys at that moment | the lock of the channel is held | QEMU, see mi_divp.md |
+| `MI_VENC_IMPL_InsertUserData` | data that cannot be read is taken as it is and reported as success | illegal parameter | read |
+| `_MI_VENC_MapMemToFile`, `OpenFile` | a dump whose file does not open leaves the address limit of the kernel set, and one that cannot be written never ends | the limit is restored, an error ends the dump | read |
 
 ### Kept
 

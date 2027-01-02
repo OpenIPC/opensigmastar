@@ -233,6 +233,10 @@ before `MI_DEVICE_Register()`:
 | `_MI_SYS_IMPL_Proc_RemoveDev` | with two buffer dumps running on a device only one was told to stop when the device was closed: the close waited for ever | QEMU |
 | `_MI_SYS_IMPL_Proc_RemoveDev` | it removed the device's file under the lock that a command written to the file needs, and under that of the device list: both hung for ever, with every later open and close of a device | QEMU |
 | `_MI_SYS_IMPL_Common_RegProc` | a device's file could be used before its device was set: a command or a read in that moment used the freed device that had the place before | QEMU: kernel oops |
+| unloading `mi_sys` | nothing gave back what loading had set up: the log thread `mi_log`, the files in `/proc`, the heaps, the callback of the MMU interrupt and `/dev/mi_poll` stayed, and the kernel stopped when the thread woke up. `_MI_SYS_IMPL_Drv_Proc_Exit` was never called and would have removed a folder of mi_common. Now everything goes, the command queue buffer in open_mhal.ko too | QEMU: crashed, also with SigmaStar's modules; now all modules unload and load again three times, also after use and after a program was killed |
+| `MI_DEVICE_Open` | a module could be unloaded while a program had its device open | QEMU: kernel oops, now `rmmod` is refused |
+| `_mi_sys_try_unmap_usr_map`, `mi_sys_userdev_mmap`, `mi_sys_buf_mgr_user_map` | the record of a mapping was used after its lock had been released; two threads that mapped one buffer at the same time were a `BUG` | reading |
+| `MI_SYS_IMPL_Mmap` | a mapping that failed was reported as success, with address 0 | reading |
 
 The emulator used for the tests treats 8 bit surfaces of mi_gfx as 16 bit ones;
 the padding test ran with that corrected.
@@ -398,10 +402,6 @@ window's old picture has not been given back. Not tried on a recorder.
   another. The device is for root only.
 - `MI_SYS_IMPL_Mmap` maps any physical address and `MI_SYS_SetReg` writes any
   register: that is the interface.
-- Unloading mi_sys leaves its log thread `mi_log`, its heaps and its poll device
-  behind, and the kernel stops when the thread wakes up (seen in QEMU, with
-  SigmaStar's modules too). Only root can unload it; the other modules can be
-  unloaded.
 - `MI_SYSCFG_CmdqAllocateBuffer` multiplies the parameter `cmdQBufSize` itself by
   1024. It is read once, while mi_sys is loaded.
 - The raw files in `common` do not move the file position: `cat` on them never

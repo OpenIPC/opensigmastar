@@ -81,6 +81,7 @@ level at 4, as in this SDK's modules; the public header has other numbers.
 | `mi_ai/mi_ai_impl.c`, `mi_ao/mi_ao_impl.c` | the dump commands in `/proc` | a path of about 230 characters or more ran over the kernel stack | "Path is too long." | QEMU |
 | `mi_ai/mi_ai_impl.c` | `dump` in `/proc` | oops or `BUG_ON` with a channel enabled after the dump had started, after a file that could not be opened, or when channels changed before "off"; files closed while they were written | files closed as they were opened, under a lock; a later channel is not dumped | QEMU: the late channel and the failed open; read: the rest |
 | `mi_ai/mi_ai_impl.c` | `dump_mhal_chn` in `/proc` | its files were never closed; it went on into the next enable of the device | closed by "off" and by disable | QEMU |
+| `mi_ao/mi_ao_impl.c` | `MI_AO_IMPL_SendFrame` | sound that could not be read from the program was played as it lay in the buffer | illegal parameter | read |
 
 **Several programs.** Both modules count who has the device open. The first one
 sets the module up, the last one that closes switches everything off, as before.

@@ -1,3 +1,6 @@
+#include <linux/mutex.h>
+#include <linux/sched.h>
+#include <linux/wait.h>
 #include <linux/kernel.h>
 #include <linux/string.h>
 #include <asm/div64.h>
@@ -32,6 +35,14 @@ static dev_ccif *p_ccif_client_dev = &ccif_client_dev;
 
 static MI_BOOL chnBeUsed[MI_IPU_CHN_MAX];
 static MI_IPU_Channel_t *g_channel[MI_IPU_CHN_MAX];
+
+static struct
+{
+    MI_BOOL bReady;
+    MI_U32 u32Calls;
+} channel_use[MI_IPU_CHN_MAX];
+static DEFINE_MUTEX(channel_use_mutex);
+static DECLARE_WAIT_QUEUE_HEAD(channel_use_wait);
 static CamOsMutex_t chnId_mutex;
 static CamOsMutex_t chn_mutex;
 CamOsMutex_t ccif_send_mutex;
@@ -262,21 +273,62 @@ static MI_S32 _MI_IPU_CreateChannelCheck(MI_U32 channel)
     return MI_SUCCESS;
 }
 
-static MI_S32 _MI_IPU_CheckChannel(MI_U32 channel)
+/*
+ * A channel takes calls from the end of its creation to the start of its
+ * destruction, and is freed only when the calls that use it have ended.
+ */
+static MI_S32 _MI_IPU_GetChannel(MI_U32 channel, MI_IPU_Channel_t **ppstCHN, MI_BOOL bStop)
 {
+    MI_BOOL bReady;
+
     if (channel >= MI_IPU_CHN_MAX)
     {
         CamOsPrintf("channel%u exceed max channel limit:%d\n", channel, MI_IPU_CHN_MAX);
         return E_IPU_ERR_INVALID_CHNID;
     }
 
-    if (!g_channel[channel])
+    mutex_lock(&channel_use_mutex);
+    bReady = channel_use[channel].bReady;
+    if (bReady)
+    {
+        *ppstCHN = g_channel[channel];
+        if (bStop)
+            channel_use[channel].bReady = FALSE;
+        else
+            channel_use[channel].u32Calls++;
+    }
+    mutex_unlock(&channel_use_mutex);
+    if (!bReady)
     {
         CamOsPrintf("error: channel%u is not exist\n", channel);
         return E_IPU_ERR_CHNID_UNEXIST;
     }
+    if (bStop)
+        wait_event(channel_use_wait, READ_ONCE(channel_use[channel].u32Calls) == 0);
 
     return MI_SUCCESS;
+}
+
+static void _MI_IPU_PutChannel(MI_U32 channel)
+{
+    mutex_lock(&channel_use_mutex);
+    channel_use[channel].u32Calls--;
+    mutex_unlock(&channel_use_mutex);
+    wake_up_all(&channel_use_wait);
+}
+
+static void _MI_IPU_ChannelReady(MI_U32 channel)
+{
+    mutex_lock(&channel_use_mutex);
+    channel_use[channel].bReady = TRUE;
+    mutex_unlock(&channel_use_mutex);
+}
+
+static void _MI_IPU_ForgetChannel(MI_U32 channel)
+{
+    mutex_lock(&channel_use_mutex);
+    g_channel[channel] = NULL;
+    mutex_unlock(&channel_use_mutex);
 }
 
 MI_S32 MI_IPU_IMPL_GetChannelId(MI_IPU_CHN *ptChnId)
@@ -405,7 +457,9 @@ MI_S32 MI_IPU_IMPL_CreateChannel(IPU_info_t *info)
         mi_sys_MMA_Free(pstCHN->inputOutputVectorPhyAddr);
         CamOsMemRelease(pstCHN);
         g_channel[chn] = NULL;
+        goto __end;
     }
+    _MI_IPU_ChannelReady(chn);
 
 __end:
     CamOsMutexUnlock(&chn_mutex);
@@ -423,16 +477,14 @@ MI_S32 MI_IPU_IMPL_DestroyChannel(IPU_info_t *info)
         return E_IPU_ERR_NO_CREATED_IPU_DEVICE;
 
     CamOsMutexLock(&chn_mutex);
-    ret = _MI_IPU_CheckChannel(chn);
+    ret = _MI_IPU_GetChannel(chn, &pstCHN, TRUE);
     if (ret != MI_SUCCESS)
         goto __end;
 
-    pstCHN = g_channel[chn];
     CamOsMutexDestroy(&pstCHN->invoke_mutex);
     mi_sys_UnVmap(pstCHN->inputOutputVectorVirAddr);
     mi_sys_MMA_Free(pstCHN->inputOutputVectorPhyAddr);
     CamOsMemRelease(pstCHN);
-    g_channel[chn] = NULL;
 
     ret = _MI_IPU_IMPL_OPS(info, DESTROY_CHANNEL, E_DATA_TYPE_INVOKE, chn);
     if (ret != MI_SUCCESS)
@@ -442,6 +494,7 @@ MI_S32 MI_IPU_IMPL_DestroyChannel(IPU_info_t *info)
     p_ccif_client_dev->ptTsemComplete[chn] = NULL;
     CamOsMemRelease(p_ccif_client_dev->all_pkg[chn]);
     p_ccif_client_dev->all_pkg[chn] = NULL;
+    _MI_IPU_ForgetChannel(chn);
 
 __end:
     CamOsMutexUnlock(&chn_mutex);
@@ -483,11 +536,10 @@ MI_S32 MI_IPU_IMPL_Invoke(MI_IPU_InOutTensorVector_t *vector)
     if (!deviceIsAlive)
         return E_IPU_ERR_NO_CREATED_IPU_DEVICE;
 
-    ret = _MI_IPU_CheckChannel(chn);
+    ret = _MI_IPU_GetChannel(chn, &pstCHN, FALSE);
     if (ret != MI_SUCCESS)
         return ret;
 
-    pstCHN = g_channel[chn];
     memset(&cur_task, 0, sizeof(cur_task));
     CamOsTsemInit(&cur_task.tTsem, 0);
 
@@ -521,6 +573,8 @@ MI_S32 MI_IPU_IMPL_Invoke(MI_IPU_InOutTensorVector_t *vector)
 
     if (param.invoke_result != MI_SUCCESS)
         ret = param.invoke_result == IPU_RESPONSE_TIMEOUT ? E_IPU_ERR_SYS_TIMEOUT : E_IPU_ERR_INVOKE;
+
+    _MI_IPU_PutChannel(chn);
 
     return ret;
 }
@@ -652,6 +706,7 @@ MI_S32 MI_IPU_GetTimeStatistic(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, MI
 MI_S32 MI_IPU_init(void)
 {
     memset(g_channel, 0, sizeof(g_channel));
+    memset(channel_use, 0, sizeof(channel_use));
 
     CamOsMutexInit(&ccif_send_mutex);
     CamOsTsemInit(&p_ccif_client_dev->tTsemCommon, 0);

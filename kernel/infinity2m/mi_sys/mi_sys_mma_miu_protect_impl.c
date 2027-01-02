@@ -495,6 +495,26 @@ ADD_KRANGE_DONE:
     return ret;
 }
 
+void exit_glob_miu_kranges(void)
+{
+    MIU_ProtectRange *range;
+    int i;
+
+    for (i = 0; i < 3; i++)
+    {
+        CamOsMutexLock(&glob_miu_kranges[i].lock);
+        while (!CAM_OS_LIST_EMPTY(&glob_miu_kranges[i].list_head))
+        {
+            range = CAM_OS_LIST_FIRST_ENTRY(&glob_miu_kranges[i].list_head, MIU_ProtectRange, list_node);
+            CAM_OS_LIST_DEL(&range->list_node);
+            CamOsMemRelease(range);
+            glob_miu_kranges[i].krange_num--;
+        }
+        CamOsMutexUnlock(&glob_miu_kranges[i].lock);
+        CamOsMutexDestroy(&glob_miu_kranges[i].lock);
+    }
+}
+
 void init_glob_miu_kranges(void)
 {
     unsigned long offset;

@@ -136,12 +136,33 @@ void MI_SYSCFG_CmdqAllocateBuffer(MHAL_CMDQ_Mmap_Info_t *pCmdqMmapInfo)
     }
 }
 
+static MHAL_CMDQ_Mmap_Info_t stCmdqMmap;
+
 void MI_SYSCFG_InitCmdqMmapInfo(void)
 {
-    MHAL_CMDQ_Mmap_Info_t stCmdqMmap = {0};
-
+    memset(&stCmdqMmap, 0, sizeof(stCmdqMmap));
     MI_SYSCFG_CmdqAllocateBuffer(&stCmdqMmap);
     MHAL_CMDQ_InitCmdqMmapInfo(&stCmdqMmap);
+}
+
+void MI_SYSCFG_ExitCmdqMmapInfo(void)
+{
+    if (MHAL_CMDQ_DeinitCmdqMmapInfo() || !stCmdqMmap.u32CmdqMmapVirAddr)
+        return;
+    mi_sys_UnVmap((void *)stCmdqMmap.u32CmdqMmapVirAddr);
+    mi_sys_MMA_Free(stCmdqMmap.u32CmdqMmapPhyAddr);
+    memset(&stCmdqMmap, 0, sizeof(stCmdqMmap));
+}
+
+void MI_SYSCFG_ReleaseMmap(void)
+{
+    int i;
+
+    for (i = 0; i < MI_SYSCFG_MMAP_ITEM_MAX; i++)
+    {
+        kfree(_stMmapInfo[i].name);
+        _stMmapInfo[i].name = NULL;
+    }
 }
 
 MI_BOOL MI_SYSCFG_GetMmapInfo(const char *name, const MI_SYSCFG_MmapInfo_t **ppstMmap)

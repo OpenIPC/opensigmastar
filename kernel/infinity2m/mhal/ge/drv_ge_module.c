@@ -175,6 +175,15 @@ void _DrvGeModuleInit(void)
     DrvGeOsSetDeviceNode(&stDrvGePlatformDevice);
 }
 
+void _DrvGeModuleExit(void)
+{
+    if (_tGeDevice.devicenode)
+    {
+        CamDeviceUnregister(_tGeDevice.devicenode);
+        _tGeDevice.devicenode = NULL;
+    }
+}
+
 static int DrvGeModuleProbe(struct platform_device *pdev)
 {
     int s32Ret;

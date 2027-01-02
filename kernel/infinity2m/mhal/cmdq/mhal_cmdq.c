@@ -485,6 +485,27 @@ MS_S32 MHAL_CMDQ_InitCmdqMmapInfo(MHAL_CMDQ_Mmap_Info_t *pCmdqMmapInfo)
     return 0;
 }
 
+/* mi_sys goes and takes the buffer back */
+MS_S32 MHAL_CMDQ_DeinitCmdqMmapInfo(void)
+{
+    if (!gCmdqBufferInitDone)
+        return 0;
+
+    if (!gCmdqDeinitDone)
+    {
+        if (gCmdBufferHead.u32ListAllocCnt != 1)
+        {
+            CamOsPrintf("%s Cmdq pool released with %d buffers in use\n", __func__, gCmdBufferHead.u32ListAllocCnt);
+            return -1;
+        }
+        _MHAL_CMDQ_CheckToReleaseAllBuffer();
+    }
+    gCmdqBufferInitDone = 0;
+    gCmdqDeinitDone = 0;
+
+    return 0;
+}
+
 MHAL_CMDQ_CmdqInterface_t *MHAL_CMDQ_GetSysCmdqService(MS_S32 nCmdqId, MHAL_CMDQ_BufDescript_t *pCmdqBufDesp, MS_BOOL bForceRIU)
 {
     int i;
@@ -914,5 +935,6 @@ EXPORT_SYMBOL(MHAL_CMDQ_GetFreeId);
 EXPORT_SYMBOL(MHAL_CMDQ_GetSpecificId);
 EXPORT_SYMBOL(MHAL_CMDQ_GetSysCmdqService);
 EXPORT_SYMBOL(MHAL_CMDQ_InitCmdqMmapInfo);
+EXPORT_SYMBOL(MHAL_CMDQ_DeinitCmdqMmapInfo);
 EXPORT_SYMBOL(MHAL_CMDQ_ReleaseId);
 EXPORT_SYMBOL(MHAL_CMDQ_ReleaseSysCmdqService);

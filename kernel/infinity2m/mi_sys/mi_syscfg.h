@@ -13,5 +13,7 @@ void MI_SYSCFG_SetupIniLoader(void);
 void MI_SYSCFG_SetupMmapLoader(void);
 
 void MI_SYSCFG_InitCmdqMmapInfo(void);
+void MI_SYSCFG_ExitCmdqMmapInfo(void);
+void MI_SYSCFG_ReleaseMmap(void);
 
 #endif

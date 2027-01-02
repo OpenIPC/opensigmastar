@@ -61,13 +61,13 @@ paths need a unit that answers.
 | `drv_ccif_tx_send`, `drv_ccif_sync_server` | endless loop when the unit has not taken the last message, with a spin lock held; an error would be ignored | 30 seconds with a mutex, then an error | read |
 | `_MI_IPU_Shutdown_RISCV_IPU` | endless loop when the unit does not answer | one second, then the reset that follows anyway | read |
 | module exit | the interrupt, the register mappings and the locks are not released | released | QEMU without a unit, read |
+| `MI_IPU_IMPL_DestroyChannel` | frees the channel under callers that still wait in `MI_IPU_IMPL_Invoke` | a channel takes calls from the end of its creation, and is freed when the last call has ended | read: it needs a running firmware |
 
 ### Kept
 
 | Function | Problem | Kept, because |
 |---|---|---|
 | command table | commands 0, 1, 4 and 5 have no function | the check for that belongs to mi_common, which calls the table |
-| `MI_IPU_IMPL_DestroyChannel` | frees the channel under callers that still wait in `MI_IPU_IMPL_Invoke` | needs a running firmware, so it cannot happen here; a base for another chip has to solve it |
 | `_MI_IPU_IMPL_OPS` | every error becomes "timeout" (0x400), and a real answer of 0x400 looks the same | no crash |
 | `drv_ccif_pack_bool` to `drv_ccif_pack_s64`, `drv_ccif_pack_pointer`, `drv_ccif_pack_binary`, `drv_ccif_pack_response` | token not written, only the low byte of the pointer stored, pieces marked with the wrong type | nobody calls them |
 | `_sgs_TimeStatistics_Show` | the decimals are 32 bit values printed as 64 bit | debug output |

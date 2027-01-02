@@ -5,6 +5,15 @@
 #include "mi_sys_impl.h"
 #include "mi_sys_proc_fs_internal.h"
 #include "sys_ioctl.h"
+#include "mdrv_miu.h"
+/* the MMU interrupt and /dev/mi_poll would go on calling a module that is gone */
+#define MI_MODULE_EXIT_HOOK()          \
+    do                                 \
+    {                                  \
+        MDrv_MMU_CallbackFunc(NULL);   \
+        MI_COMMON_DestoryPollDev();    \
+        MI_SYS_IMPL_ExitSYSForce();    \
+    } while (0)
 #include "mi_module.h"
 
 static DEFINE_MUTEX(mutex);

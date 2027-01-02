@@ -22,6 +22,11 @@
 
 #define MI_MODULE_VERSION "project_commit.63bd14f sdk_commit.e39ce17 build_time.20200312151935"
 
+/* what a module gives back at its exit, when it is no MI device */
+#ifndef MI_MODULE_EXIT_HOOK
+#define MI_MODULE_EXIT_HOOK() do { } while (0)
+#endif
+
 /* the character device, the proc files and the debug parameters every MI module has */
 #define MI_MODULE_DECLARE(mod, ioctls, count, insmod, process_init, process_exit)                                       \
 static MI_DEVICE_Object_t EXTRA_MODULE_NAME__midevice =                                                                  \
@@ -91,6 +96,7 @@ static int __init EXTRA_MODULE_NAME__module_init(void)                          
     if (err == 0)                                                                                                        \
         return 0;                                                                                                        \
     /* the module goes, its files too */                                                                                 \
+    MI_MODULE_EXIT_HOOK();                                                                                               \
     proc_remove(debug_level_file);                                                                                       \
     proc_remove(debug_file_file);                                                                                        \
     proc_remove(debug_func_file);                                                                                        \
@@ -100,6 +106,7 @@ static int __init EXTRA_MODULE_NAME__module_init(void)                          
 }                                                                                                                        \
 static void __exit EXTRA_MODULE_NAME__module_exit(void)                                                                  \
 {                                                                                                                        \
+    MI_MODULE_EXIT_HOOK();                                                                                               \
     proc_remove(debug_level_file);                                                                                       \
     proc_remove(debug_file_file);                                                                                        \
     proc_remove(debug_func_file);                                                                                        \

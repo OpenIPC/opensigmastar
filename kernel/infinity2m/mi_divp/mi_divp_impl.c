@@ -1,3 +1,4 @@
+#include <linux/mutex.h>
 #include "cam_os_wrapper.h"
 #include "cam_os_util_list.h"
 #include <linux/kernel.h>
@@ -140,6 +141,20 @@ static const MI_U16 _au16BadInputWidth[] = {
     2032, 2096, 2192, 2224, 2384, 2416, 2512, 2608, 2672, 2768, 2864, 2896,
     3056, 3088, 3152, 3184, 3376, 3568, 3632, 3664, 3728, 3824,
 };
+
+/* the reports in /proc read a channel's state while another program can destroy the channel */
+static DEFINE_MUTEX(_stChnResMutex);
+
+static void _MI_DIVP_FreeChnRes(MI_DIVP_DevRes_t *pstDevRes, MI_U32 u32ChnId)
+{
+    MI_DIVP_ChnRes_t *pstChnRes;
+
+    mutex_lock(&_stChnResMutex);
+    pstChnRes = pstDevRes->pastChnRes[u32ChnId];
+    pstDevRes->pastChnRes[u32ChnId] = NULL;
+    mutex_unlock(&_stChnResMutex);
+    CamOsMemCacheFree(&pstDevRes->ChnResCachep, pstChnRes);
+}
 
 static MI_U16 _MI_DIVP_GoodInputWidth(MI_U16 u16Width)
 {
@@ -1715,6 +1730,7 @@ static MI_S32 _MI_DIVP_OnDumpChannelAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u3
 
     handle.OnPrintOut(handle, "\r\n-------------------------- start dump CHN info --------------------------------\n");
     handle.OnPrintOut(handle, "%7s%8s%9s%12s%12s\n", "ChnId", "Status", "AttrChg", "FieldType0", "FieldType1");
+    mutex_lock(&_stChnResMutex);
     for (u32ChnId = 0; u32ChnId < MI_DIVP_MAX_CHN_NUM; u32ChnId++)
     {
         pstChnRes = _stModRes.stDevRes.pastChnRes[u32ChnId];
@@ -1726,9 +1742,11 @@ static MI_S32 _MI_DIVP_OnDumpChannelAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u3
         handle.OnPrintOut(handle, "%12d", pstChnRes->eaFieldType[0]);
         handle.OnPrintOut(handle, "%12d\n", pstChnRes->eaFieldType[1]);
     }
+    mutex_unlock(&_stChnResMutex);
 
     handle.OnPrintOut(handle, "\r\n%19s%6s%6s%7s%7s%7s%7s%10s%10s%9s%13s%11s\n", "ChnID", "MaxW", "MaxH", "CropX", "CropY", "CropW", "CropH",
                       "bHMirror", "bVMirror", "eDiType", "eRotateType", "eTnrLevel");
+    mutex_lock(&_stChnResMutex);
     for (u32ChnId = 0; u32ChnId < MI_DIVP_MAX_CHN_NUM; u32ChnId++)
     {
         pstChnRes = _stModRes.stDevRes.pastChnRes[u32ChnId];
@@ -1774,6 +1792,7 @@ static MI_S32 _MI_DIVP_OnDumpChannelAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u3
         handle.OnPrintOut(handle, "%13d", pstChnRes->stChnAttrOrg.eRotateType);
         handle.OnPrintOut(handle, "%11d\r\n", pstChnRes->stChnAttrOrg.eTnrLevel);
     }
+    mutex_unlock(&_stChnResMutex);
     handle.OnPrintOut(handle, "-------------------------- end dump CHN info --------------------------------\n");
 
     return MI_SUCCESS;
@@ -1787,6 +1806,7 @@ static MI_S32 _MI_DIVP_OnDumpInputPortAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 
     handle.OnPrintOut(handle, "\r\n-------------------------- start dump INPUT PORT info --------------------------------\n");
     handle.OnPrintOut(handle, "%7s%12s%12s%10s%10s%10s%10s%10s%15s%15s\n", "ChnId", "InputChg", "bIPChg", "Width", "Height",
                       "Pixel", "Stride", "2Pmode", "EnqueueTask", "GetInTaskCnt");
+    mutex_lock(&_stChnResMutex);
     for (u32ChnId = 0; u32ChnId < MI_DIVP_MAX_CHN_NUM; u32ChnId++)
     {
         pstChnRes = _stModRes.stDevRes.pastChnRes[u32ChnId];
@@ -1805,6 +1825,7 @@ static MI_S32 _MI_DIVP_OnDumpInputPortAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 
         handle.OnPrintOut(handle, "%15llu", pstChnRes->u64EnqueueTaskCnt);
         handle.OnPrintOut(handle, "%15llu\n", pstChnRes->u64GetInputTaskCnt);
     }
+    mutex_unlock(&_stChnResMutex);
     handle.OnPrintOut(handle, "-------------------------- end dump INPUT PORT info --------------------------------\n");
 
     return MI_SUCCESS;
@@ -1818,6 +1839,7 @@ static MI_S32 _MI_DIVP_OnDumpOutPortAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u3
     handle.OnPrintOut(handle, "\r\n-------------------------- start dump OUTPUT PORT info --------------------------------\n");
     handle.OnPrintOut(handle, "%7s%12s%12s%12s%12s%12s%12s%12s%15s\n", "ChnId", "OutputChg", "CompMode", "PreWidth", "PreHeight",
                       "PrePixel", "Stride", "phyaddr", "FinishTaskCnt");
+    mutex_lock(&_stChnResMutex);
     for (u32ChnId = 0; u32ChnId < MI_DIVP_MAX_CHN_NUM; u32ChnId++)
     {
         pstChnRes = _stModRes.stDevRes.pastChnRes[u32ChnId];
@@ -1835,6 +1857,7 @@ static MI_S32 _MI_DIVP_OnDumpOutPortAttr(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u3
         handle.OnPrintOut(handle, "%12llx", pstChnRes->stOutputInfoPre.u64Phyaddr);
         handle.OnPrintOut(handle, "%15llu\n", pstChnRes->u64FinishTaskCnt);
     }
+    mutex_unlock(&_stChnResMutex);
     handle.OnPrintOut(handle, "-------------------------- end dump OUTPUT PORT info --------------------------------\n");
 
     return MI_SUCCESS;
@@ -2488,8 +2511,7 @@ MI_S32 MI_IMPL_DIVP_CreateChn(MI_DIVP_CHN DivpChn, MI_DIVP_ChnAttr_t *pstAttr)
         DBG_ERR(2968, "Fail to create chn[%d], invalid input parameter.\n", DivpChn);
         s32Ret = MI_DIVP_ERR_FAILED;
     }
-    CamOsMemCacheFree(&pstDevRes->ChnResCachep, pstChnRes);
-    pstDevRes->pastChnRes[DivpChn] = NULL;
+    _MI_DIVP_FreeChnRes(pstDevRes, DivpChn);
 EXIT:
     DBG_EXIT_OK(2974);
 
@@ -2522,8 +2544,7 @@ MI_S32 MI_IMPL_DIVP_DestroyChn(MI_DIVP_CHN DivpChn)
     CamOsTsemDown(&pstDevRes->ChnCtxSem[DivpChn]);
     if (MHAL_DIVP_DestroyInstance(pstChnRes->pHalCtx) == MI_SUCCESS)
     {
-        CamOsMemCacheFree(&pstDevRes->ChnResCachep, pstChnRes);
-        pstDevRes->pastChnRes[DivpChn] = NULL;
+        _MI_DIVP_FreeChnRes(pstDevRes, DivpChn);
         pstDevRes->u32ChnNum--;
     }
     else

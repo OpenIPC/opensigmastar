@@ -82,6 +82,7 @@ int JpeDevClkDeinit(JpeDev_t *mdev)
     {
         return -1;
     }
+    JpeDevQuiet(mdev);
     if (mdev->clk_enabled)
     {
         JpeDevClkOn(mdev, 0);
@@ -90,6 +91,7 @@ int JpeDevClkDeinit(JpeDev_t *mdev)
     for (i = 0; i < 6 && mdev->pClock[i]; i++)
     {
         clk_put(mdev->pClock[i]);
+        mdev->pClock[i] = NULL;
     }
 
     return 0;

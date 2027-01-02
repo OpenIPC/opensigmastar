@@ -553,7 +553,6 @@ bool DrvDispCtxIsLive(void *pCtx)
 bool DrvDispCtxInit(void)
 {
     u16 i;
-    bool bRet = 1;
 
     if(gbDispCtxInit == 1)
     {
@@ -561,45 +560,17 @@ bool DrvDispCtxInit(void)
     }
 
     HalDispIfInit();
+    gbDispCtxInit = 1;
 
     for(i=0; i<HAL_DISP_CTX_MAX_INST; i++)
     {
-        // Device
-        if(_DrvDispCtxInitDeviceContain(&gstDispCtxContainTbl[i]) == FALSE)
+        if(!_DrvDispCtxInitDeviceContain(&gstDispCtxContainTbl[i])
+            || !_DrvDispCtxInitVidLayerContain(&gstDispCtxContainTbl[i])
+            || !_DrvDispCtxInitInputPortContain(&gstDispCtxContainTbl[i])
+            || !_DrvDispCtxInitHalContain(&gstDispCtxContainTbl[i]))
         {
-            _DrvDispCtxDeInitDeviceContain(&gstDispCtxContainTbl[i]);
-            bRet = 0;
-            break;
-        }
-
-        // VideoLayer
-        if(_DrvDispCtxInitVidLayerContain(&gstDispCtxContainTbl[i]) == FALSE)
-        {
-            _DrvDispCtxDeInitVidLayerContain(&gstDispCtxContainTbl[i]);
-            _DrvDispCtxDeInitDeviceContain(&gstDispCtxContainTbl[i]);
-            bRet = 0;
-            break;
-        }
-
-        //InputPort
-        if(_DrvDispCtxInitInputPortContain(&gstDispCtxContainTbl[i]) == FALSE)
-        {
-            _DrvDispCtxDeInitInputPortContain(&gstDispCtxContainTbl[i]);
-            _DrvDispCtxDeInitVidLayerContain(&gstDispCtxContainTbl[i]);
-            _DrvDispCtxDeInitDeviceContain(&gstDispCtxContainTbl[i]);
-            bRet = 0;
-            break;
-        }
-
-        // HalContain
-        if(_DrvDispCtxInitHalContain(&gstDispCtxContainTbl[i]) == FALSE)
-        {
-            _DrvDispCtxDeInitHalContain(&gstDispCtxContainTbl[i]);
-            _DrvDispCtxDeInitInputPortContain(&gstDispCtxContainTbl[i]);
-            _DrvDispCtxDeInitVidLayerContain(&gstDispCtxContainTbl[i]);
-            _DrvDispCtxDeInitDeviceContain(&gstDispCtxContainTbl[i]);
-            bRet = 0;
-            break;
+            DrvDispCtxDeInit();
+            return 0;
         }
 
         // MemAlloc
@@ -607,8 +578,7 @@ bool DrvDispCtxInit(void)
         gstDispCtxContainTbl[i].stMemAllcCfg.free = NULL;
     }
 
-    gbDispCtxInit = 1;
-    return bRet;
+    return 1;
 }
 
 
@@ -660,6 +630,12 @@ bool DrvDispCtxDeInit(void)
 bool DrvDispCtxAllocate(DrvDispCtxAllocConfig_t *pstAllocCfg, DrvDispCtxConfig_t **pCtx)
 {
     bool bRet = 1;
+
+    if(gbDispCtxInit == 0)
+    {
+        *pCtx = NULL;
+        return 0;
+    }
 
     if(pstAllocCfg->enType == E_DISP_CTX_TYPE_DEVICE)
     {

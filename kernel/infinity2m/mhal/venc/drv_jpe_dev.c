@@ -206,7 +206,7 @@ void JpeDevQuiet(JpeDev_t *pDev)
     JpeIosCB_t *pIosCB = pDev->p_asicip;
     bool bClkOn = pDev->clk_enabled;
 
-    if (!pIosCB || !pDev->u_firecnt)
+    if (!pIosCB || !pDev->u_firecnt || !pDev->pClock[0])
     {
         return;
     }

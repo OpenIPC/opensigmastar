@@ -1949,7 +1949,8 @@ MI_S32 MI_AO_IMPL_SendFrame(MI_AUDIO_DEV AoDevId, MI_AO_CHN AoChn, MI_AUDIO_Fram
     }
     else
     {
-        CamOsCopyFromUpperLayer(pvTmpBuff, pstData->apVirAddr[0], pstData->u32Len);
+        if (CamOsCopyFromUpperLayer(pvTmpBuff, pstData->apVirAddr[0], pstData->u32Len))
+            return MI_AO_ERR_ILLEGAL_PARAM;
     }
 
     if (TRUE == pstAoDevInfo->bMuteEnable)

@@ -160,6 +160,10 @@ emulator.
 
 Fixed:
 
+- unloading: `camdriver_exit` left the devices of panel, display and GE in sysfs,
+  with files that pointed into memory that was gone, and loading the module again
+  stopped the kernel (QEMU: oops). The command queue has a call that gives its
+  buffer back to mi_sys, `MHAL_CMDQ_DeinitCmdqMmapInfo`, as on newer chips.
 - disp, sysfs `pq`: reading printed up to 4.6 KiB into the 4096-byte page, now it
   stops at the end of the page (QEMU: oops). The parameter file could hold names,
   values and lines of any length, and a file that could not be opened left the
@@ -222,8 +226,7 @@ Kept, because nothing goes wrong in this system:
 - GE, `_GE_Reg_Backup` (0x5a, 0x5b): the driver does not use these registers.
   `MDrv_GE_Exit` gets a wrong pointer that is not used. `MApi_GE_Exit` leaves its
   instance pointer; it has no caller.
-- `_DrvGeModuleInit` adds the device only if the class exists, the exit path
-  unregisters only in the platform driver's remove: the module is not unloaded.
+- `_DrvGeModuleInit` adds the device only if the class exists.
 - `MHAL_DIVP_DestroyInstance` without a free function: the address it would free
   is never set.
 - rgn: `RgnSysfsInit` is never called, so `/proc/mrgn` does not exist;

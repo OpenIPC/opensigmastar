@@ -95,7 +95,6 @@ extern CamOsMemCache_t mi_sys_meta_allocation_cachep;
 extern struct CamOsListHead_t g_mma_heap_list;
 extern CamOsTsem_t g_mma_list_semlock;
 extern MI_BOOL g_mmu_mma_enable;
-MI_S32 MI_SYSCFG_ExitCmdqMmapInfo(void);
 extern struct MMA_BootArgs_Config mma_config[MAX_MMA_AREAS];
 extern int mstar_driver_boot_mma_buffer_num;
 extern struct MMA_BootArgs_Config mmap_reserved_config[];
@@ -3571,7 +3570,10 @@ MI_S32 MI_SYS_IMPL_Exit(void)
 
         MI_SYS_LOG_IMPL_Exit();
         mi_sys_deinit_allocator_collection(&g_stGlobalVBPOOLAllocatorCollection);
+        MI_SYSCFG_ExitCmdqMmapInfo();
         _MI_SYS_IMPL_MmaHeapExit();
+        exit_glob_miu_kranges();
+        MI_SYSCFG_ReleaseMmap();
         _MI_SYS_IMPL_Drv_Proc_Exit();
         _MI_SYS_IMPL_MemCacheDestroy();
         for (j = 0; j < E_MI_MODULE_ID_MAX; j++)
@@ -3612,11 +3614,19 @@ MI_S32 MI_SYS_IMPL_ExitSYSForce(void)
 {
     struct CamOsListHead_t *pos;
     MI_SYS_ModDev_t *pstModDev;
-    int i;
+    int i, devs;
 
     for (i = 0; i < 100; i++)
     {
-        if (CAM_OS_LIST_EMPTY(&mi_sys_global_dev_list))
+        /* the own device of mi_sys goes with MI_SYS_IMPL_Exit() */
+        devs = 0;
+        CAM_OS_LIST_FOR_EACH(pos, &mi_sys_global_dev_list)
+        {
+            pstModDev = CAM_OS_LIST_ENTRY(pos, MI_SYS_ModDev_t, listModDev);
+            if (pstModDev->eModuleId != E_MI_MODULE_ID_SYS)
+                devs++;
+        }
+        if (!devs)
             break;
         CamOsMsSleep(100);
     }
@@ -4126,6 +4136,11 @@ MI_S32 MI_SYS_IMPL_Mmap(MI_PHY phyAddr, MI_U32 u32Size, void **ppVirtualAddress,
     else
     {
         *ppVirtualAddress = tmp->ops.map_user(tmp);
+        if (!*ppVirtualAddress)
+        {
+            ret = MI_ERR_SYS_FAILED;
+            goto EXIT;
+        }
     }
 
     ret = MI_SUCCESS;
