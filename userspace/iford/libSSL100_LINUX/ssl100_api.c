@@ -24,6 +24,10 @@ SSL_HANDLE IaaSsl_Init(char *workBufAddress, AudioSslInit_t *sslInit)
 		ALGO_ERR(52, "The workBufAddress or sslInit is NULL\n\n");
 		return NULL;
 	}
+	if (sslInit->micNum < 0 || sslInit->micNum > (int)(sizeof(s->mic) / sizeof(s->mic[0]))) {
+		ALGO_ERR(52, "Invalid number of microphones %d\n\n", sslInit->micNum);
+		return NULL;
+	}
 	memset(s, 0, sizeof(*s));
 	s->sample_rate = sslInit->sampleRate;
 	s->bits = sslInit->bitWidth;
@@ -81,7 +85,7 @@ int IaaSsl_SetConfig(SSL_HANDLE handle, AudioSslConfig_t *sslConfig)
 		ALGO_ERR(137, "Invalid frequency range\n\n");
 		return ALGO_SSL_RET_INVALID_FREQRANGE;
 	}
-	if (sslConfig->sslResolution < 0) {
+	if (sslConfig->sslResolution <= 0) {
 		ALGO_ERR(143, "Invalid search resolution\n\n");
 		return ALGO_SSL_RET_INVALID_RESOLUTION;
 	}
@@ -117,6 +121,8 @@ int IaaSsl_SetConfig(SSL_HANDLE handle, AudioSslConfig_t *sslConfig)
 	fft.length = SSL100_FFT;
 	fft.hop = SSL100_FRAME;
 	fft.window = WINDOW_HAMMING;
+	if (s->fft) /* that of a call before */
+		fft_free(s->fft);
 	s->fft = fft_init(&fft);
 	memset(s->fft_in, 0, sizeof(s->fft_in));
 	memset(s->fft_out, 0, sizeof(s->fft_out));

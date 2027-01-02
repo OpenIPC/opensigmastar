@@ -29,6 +29,10 @@ BF_HANDLE IaaBf_Init(char *workBufAddress, AudioBfInit_t *bfInit)
 		ALGO_ERR(47, "The WorkBuf is NULL\n");
 		return NULL;
 	}
+	if (bfInit->micNum < 0 || bfInit->micNum > BF100_MICS) {
+		ALGO_ERR(180, "Invalid Microphone numbers\n");
+		return NULL;
+	}
 	b = calloc(1, sizeof(*b));
 	if (!b)
 		return NULL;
@@ -145,6 +149,12 @@ int IaaBf_SetConfig(BF_HANDLE handle, AudioBfConfig_t *bfConfig)
 	vad.mode = VAD_STATISTIC;
 	vad.to_speech = 1;
 	vad.to_silence = 10;
+	/* those of a call before */
+	if (b->vad) {
+		vad_free(b->vad);
+		fft_free(b->fft);
+		omlsa_free(b->omlsa);
+	}
 	b->vad = vad_init(&vad);
 	fft.symmetric = 0;
 	fft.length = BF100_FFT;
@@ -210,6 +220,8 @@ int IaaBf_Free(BF_HANDLE handle)
 	vad_free(b->vad);
 	fft_free(b->fft);
 	omlsa_free(b->omlsa);
+	if (b->dump)
+		fclose(b->dump);
 	free(b);
 	return ALGO_BF_RET_SUCCESS;
 }

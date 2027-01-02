@@ -172,14 +172,15 @@ static MI_GDL_ErrorType_e map_ptz_to_wac(const MI_GDL_Intr *intr, const MI_GDL_W
 }
 
 /* The stride is not used: the lines must follow each other without a gap */
-static void read_data(GrayImage &image, const MI_GDL_Image_t *src)
+static bool read_data(GrayImage &image, const MI_GDL_Image_t *src)
 {
     if (!src->width || !src->height) {
         printf("read_data:Invalid image width or height\n");
-        return;
+        return false;
     }
     image.init(src->width, src->height);
     memcpy(image.data, src->data, src->width * src->height);
+    return true;
 }
 
 static MI_GDL_ErrorType_e map_ptz_center(const MI_GDL_Image_t *wac, const MI_GDL_Image_t *ptz,
@@ -199,8 +200,8 @@ static MI_GDL_ErrorType_e map_ptz_center(const MI_GDL_Image_t *wac, const MI_GDL
         printf("Error! Ptz Image data is NULL!");
         return MI_GDL_ERR_INVALID_PARA_E;
     }
-    read_data(wac_image, wac);
-    read_data(ptz_image, ptz);
+    if (!read_data(wac_image, wac) || !read_data(ptz_image, ptz))
+        return MI_GDL_ERR_INVALID_PARA_E;
 
     ezsift::double_original_image(false);
     ezsift::sift_cpu_block(ptz_image, ptz_keys, true);

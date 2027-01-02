@@ -1,5 +1,8 @@
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+
+#include <exception>
 
 #include "decoder/params.h"
 #include "kws_internal.h"
@@ -117,6 +120,12 @@ int IaaKws_SetConfig(KWS_HANDLE handle, AudioKwsConfig_t *kwsConfig)
 		return ALGO_KWS_RET_INVALID_HANDLE;
 	}
 	KWS_INFO(128, "Enter IaaKws_SetConfig\n");
+	/* WeNet ends the program when one of them is missing; it can do without a graph */
+	if (access(k->model_path.c_str(), R_OK) || (!k->graph_path.empty() && access(k->graph_path.c_str(), R_OK)) ||
+	    access(k->dict_path.c_str(), R_OK)) {
+		KWS_ERR(128, "Can not read %s, %s or %s\n\n", k->model_path.c_str(), k->graph_path.c_str(), k->dict_path.c_str());
+		return -1;
+	}
 	if (k->sample_rate != KWS_SAMPLE_RATE) {
 		KWS_ERR(132, "Invalid sample rate\n\n");
 		return ALGO_KWS_RET_INVALID_SAMPLERATE;
@@ -203,7 +212,12 @@ int IaaKws_SetConfig(KWS_HANDLE handle, AudioKwsConfig_t *kwsConfig)
 	k->speech = 0;
 	k->silent_frames = 0;
 	KWS_INFO(264, "Init IPU\n");
-	k->ipu = kws_ipu_init(k->model_path.c_str(), k->ipu_max_size);
+	try {
+		k->ipu = kws_ipu_init(k->model_path.c_str(), k->ipu_max_size);
+	} catch (const std::exception &e) {
+		KWS_ERR(264, "%s\n", e.what());
+		k->ipu = NULL;
+	}
 	k->frame_index = 0;
 	return k->ipu ? ALGO_KWS_RET_SUCCESS : -1;
 }

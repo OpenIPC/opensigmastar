@@ -33,6 +33,9 @@ SE_HANDLE IaaSe_Init(char *workBufAddress, AudioSeInit_t *seInit)
 	s->bits = seInit->bitWidth;
 	s->channels = seInit->channel;
 	s->rnn = se_rnn_init(s->sample_rate);
+	s->leveller = NULL;
+	s->denoise = NULL;
+	s->fft = NULL;
 	if (setenv("ALGO_SE_DEBUG", "0", 0))
 		ALGO_ERR(63, "setenv serror\n");
 	se_debug = atoi(getenv("ALGO_SE_DEBUG"));
@@ -121,6 +124,11 @@ int IaaSe_SetConfig(SE_HANDLE handle, AudioSeConfig_t *seConfig)
 	s->level_position = seConfig->normalizePosition;
 	s->level_threshold = seConfig->normalizeVadThreshold;
 	s->level_gain = exp(seConfig->normalize / 10);
+	/* those of a call before */
+	se_denoise_free(s->denoise);
+	se_level_free(s->leveller);
+	if (s->fft)
+		fft_free(s->fft);
 	s->leveller = se_level_init(s->level, s->level_smooth);
 	s->rnn->lowest_gain = steps[s->intensity].lowest_gain;
 	s->denoise = se_denoise_init(s->sample_rate, SE_FFT, steps[s->intensity].denoise);
@@ -149,7 +157,7 @@ int IaaSe_GetConfig(SE_HANDLE handle)
 	printf("\tBit Width: 16\n");
 	printf("\tFrame Length: %d\n", SE_FRAME);
 	printf("\tChannel: %d\n", s->channels);
-	printf("\tDenosie Type: %s\n", names[s->noise_type]);
+	printf("\tDenosie Type: %s\n", names[s->noise_type > 2 ? 2 : s->noise_type]);
 	printf("\tIntensity: %d\n", s->intensity);
 	printf("\tNormalize Level: %d\n", s->level);
 	printf("\tNormalize Smooth: %d\n", s->level_smooth);
