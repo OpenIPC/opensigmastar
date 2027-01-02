@@ -189,12 +189,14 @@ static ssize_t isp_fread(struct file *fp, char *buf, size_t size, loff_t *ppos)
 
 static ssize_t isp_fwrite(struct file *fp, const char *buf, size_t size, loff_t *ppos)
 {
-    char cmd[32];
+    char cmd[32] = "";
     int param[4];
     char *k_buf;
 
     memset(param, 0, sizeof(param));
-    k_buf = vmalloc(size);
+    k_buf = vzalloc(size + 1);
+    if (!k_buf)
+        return -ENOMEM;
     if (copy_from_user(k_buf, buf, size))
     {
         if (IspLogGetEn() & 0x2)
@@ -203,7 +205,7 @@ static ssize_t isp_fwrite(struct file *fp, const char *buf, size_t size, loff_t 
         return 0;
     }
 
-    sscanf(k_buf, "%s %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3]);
+    sscanf(k_buf, "%31s %d %d %d %d", cmd, &param[0], &param[1], &param[2], &param[3]);
     if (IspLogGetEn() & 0x1)
         CamOsPrintf("[%s] CMD:%s PARAM:%d,%d,%d %d\n", __FUNCTION__, cmd, param[0], param[1], param[2], param[3]);
     vfree(k_buf);

@@ -856,7 +856,11 @@ static int MI_IQSERVER_GetSensorRawStream(MI_IQSERVER_Buff_t *pGetBuf)
     MI_SNR_PlaneInfo_t stSnrPlane0Info;
     MI_IQSERVER_BuffArray_t *ptail;
 
-    MI_SNR_GetPlaneInfo(0, 0, &stSnrPlane0Info);
+    if (MI_SNR_GetPlaneInfo(0, 0, &stSnrPlane0Info) != MI_SUCCESS)
+    {
+        printf("\033[1;31m[iqsvr err]:%s: no sensor\n\033[0m", __FUNCTION__);
+        return -1;
+    }
     MI_SNR_GetPlaneMode(0, &hdrMode);
     MI_IQSERVER_EnableVif(hdrMode, 80);
     memset(&stChnPort, 0, sizeof(MI_SYS_ChnPort_t));

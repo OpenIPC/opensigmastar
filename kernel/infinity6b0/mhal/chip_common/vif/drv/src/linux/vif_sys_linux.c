@@ -229,14 +229,16 @@ static ssize_t vif_fread(struct file *fp, char *buf, size_t size, loff_t *ppos)
 
 static ssize_t vif_fwrite(struct file *fp, const char *buf, size_t size, loff_t *ppos)
 {
-    char cmd[32];
+    char cmd[32] = "";
     char *k_buf;
 
-    k_buf = vmalloc(size);
+    k_buf = vzalloc(size + 1);
+    if (!k_buf)
+        return -ENOMEM;
 
     if (copy_from_user(k_buf, buf, size) == 0)
     {
-        sscanf(k_buf, "%s", cmd);
+        sscanf(k_buf, "%31s", cmd);
         VIFLOG(VIF_LOG_LV_DBG, "[%s] CMD : %s\n", __FUNCTION__, cmd);
     }
     else

@@ -41,6 +41,9 @@ Evidence:
 | `_MI_SYS_IMPL_Proc_RemoveDev`, `_MI_SYS_IMPL_Common_RegProc` | closing a device hung for ever while a command was written to its file, or with two buffer dumps running; the file could be used before its device was set | reading |
 | `MI_SYS_ChnOutputPortPutBuf`, `ChnInputPortPutBuf`, `ChnPortInjectBuf`, `ChnDupBufHandle` | a buffer handle is a kernel address and was used as the program gave it: a wrong one or one given back twice was an oops. The value is the same as before, but it must be one that was handed out | QEMU |
 | `poll.c` | `/dev/mi_poll` used any value as a kernel pointer, and `poll()` the freed handle of a channel that was closed. A handle lives until its last file is closed | QEMU |
+| `poll.c` | giving back the poll handle twice for one file took the reference of another file, which then got only errors | reading |
+| `MI_VPE_IMPL_GetIspApiData` | a request that failed returned data of an earlier one, also of another program | reading |
+| `mload_fwrite`, `sensorif_fwrite`, `vif_fwrite`, `isp_fwrite` | the text of a debug command had no end and no limit, and an empty one was used unset | reading |
 | `MI_SYS_ChnOutputPortGetBuf`, `GetBindbyDest`, `Va2Pa`, `Munmap`, `FlushInvCache`, `MMA_Alloc`, `MMA_Free`, `PrivateDevChnHeapAlloc` | `BUG` or oops for a missing port, a port that is not bound, an address that is not mapped, size 0, or a wrong module | QEMU, `FlushInvCache`, `MMA_Alloc` and `MMA_Free` by reading |
 | `MI_SYS_LOG_IMPL_PrintLog`, `_MI_SHADOW_OnDumpDevAttr` | a finished text was used as the format string: a memory heap name with `%s` or `%n` from a program made the kernel read or write at stray addresses | QEMU |
 | `MI_SYS_MemsetPa`, `MemcpyPa`, `BufFillPa`, `BufBlitPa` | `BUG` for an address, a stride or a length of 0 | QEMU (`MemsetPa`), the others by reading |
@@ -91,7 +94,7 @@ One entry can cover several functions with the same fault.
 | `mhal/.../ispalgo/drv/src/camalgo/drv_cam_autoexposure.c` | `pAE_StrategyEX_GetCntPcntx10` | the 8-bit counter wraps when half the bright threshold is 0 or the dark one is 255 or more: endless loop | read |
 | `mhal/.../ispmid/src/common/libcamera.c` | `CameraSetEarlyAeDone`, `CameraGetAeInitStatus` | `pChData` is indexed with the channel before the channel is checked; many other `Camera*` functions in this file do the same | read |
 | `mhal/.../venc/hal/i6b0/jpe/sstar_v2/src/hal_jpe_ops.c` | `JpeOpsAcquire` | a failed allocation goes to the common error path, which dereferences the NULL result; its three logs lack the `%s` argument | read |
-| `mhal/.../mload/drv/src/linux/mload_module.c` | `mload_fwrite` | the same faults as in `ispmid_fwrite`; a failed copy from user space returns 0, and `mload_auto_ut` goes on after "file open fail" | read |
+| `mhal/.../mload/drv/src/linux/mload_module.c` | `mload_fwrite` | a failed copy from user space returns 0, and `mload_auto_ut` goes on after "file open fail" | read |
 
 ## Medium
 

@@ -39,6 +39,14 @@ static DEFINE_SPINLOCK(poll_lock);
 
 static const struct file_operations _stPoll;
 
+/* the handle in a file's private_data; bit 0: the program gave back the reference of this file */
+#define POLL_GIVEN_BACK 1ul
+
+static MI_COMMON_PollFileWrapper_t *poll_of(struct file *filp)
+{
+    return (MI_COMMON_PollFileWrapper_t *)((unsigned long)filp->private_data & ~POLL_GIVEN_BACK);
+}
+
 /* with poll_lock held; the caller frees the result */
 static MI_COMMON_PollFileWrapper_t *poll_unused(MI_COMMON_PollFileWrapper_t *f)
 {
@@ -76,7 +84,7 @@ static long MI_COMMON_Ioctl(struct file *filp, unsigned int cmd, unsigned long p
             f->files++;
             filp->private_data = f;
         }
-        if (filp->private_data == f)
+        if (poll_of(filp) == f)
             ret = 0;
         break;
     }
@@ -99,7 +107,7 @@ static int MI_COMMON_Open(struct inode *inode, struct file *filp)
 
 static int MI_COMMON_Close(struct inode *inode, struct file *filp)
 {
-    MI_COMMON_PollFileWrapper_t *f = filp->private_data;
+    MI_COMMON_PollFileWrapper_t *f = poll_of(filp);
 
     if (!f)
         return 0;
@@ -109,7 +117,7 @@ static int MI_COMMON_Close(struct inode *inode, struct file *filp)
 
 static unsigned int MI_COMMON_Poll(struct file *filp, poll_table *wait)
 {
-    MI_COMMON_PollFileWrapper_t *f = filp->private_data;
+    MI_COMMON_PollFileWrapper_t *f = poll_of(filp);
     unsigned int req_events = poll_requested_events(wait);
     unsigned int mask = POLLERR;
 
@@ -190,11 +198,18 @@ int MI_COMMON_PollRelease(MI_COMMON_PollFile_t **ppstPollFile)
 /* the program gives back what it got for this file, the file itself stays open */
 int MI_COMMON_PollPut(struct file *filp)
 {
-    MI_COMMON_PollFileWrapper_t *f = filp->private_data;
+    MI_COMMON_PollFileWrapper_t *f = poll_of(filp);
+    bool again;
 
     if (filp->f_op != &_stPoll)
         return MI_ERR_SYS_ILLEGAL_PARAM;
-    if (f)
+    if (!f)
+        return MI_SUCCESS;
+    spin_lock(&poll_lock);
+    again = (unsigned long)filp->private_data & POLL_GIVEN_BACK;
+    filp->private_data = (void *)((unsigned long)f | POLL_GIVEN_BACK);
+    spin_unlock(&poll_lock);
+    if (!again)
         poll_give_back(f, false);
     return MI_SUCCESS;
 }
@@ -219,8 +234,8 @@ MI_BOOL MI_COMMON_PollIsFile(MI_COMMON_PollFile_t *pstPollFile, MI_S32 s32Fd)
 
     if (!filp)
         return FALSE;
-    bRet = filp->f_op == &_stPoll && filp->private_data && pstPollFile
-           && &((MI_COMMON_PollFileWrapper_t *)filp->private_data)->stPollFile == pstPollFile;
+    bRet = filp->f_op == &_stPoll && poll_of(filp) && pstPollFile
+           && &poll_of(filp)->stPollFile == pstPollFile;
     fput(filp);
     return bRet;
 }
