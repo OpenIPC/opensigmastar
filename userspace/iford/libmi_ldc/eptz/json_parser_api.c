@@ -255,6 +255,11 @@ static int _MI_LDC_LoadArrayInt(cJSON *arrayObj, int *array, int *arrayLen)
                 ret = -1;
                 goto exit;
             }
+            if (!itemObj->valuestring)
+            {
+                ret = -1;
+                goto exit;
+            }
             v36 = strlen(itemObj->valuestring);
             array[i] = v36;
             if (DEB_MSG_LEVL & 1024)
@@ -298,6 +303,12 @@ static int _MI_LDC_LoadArrayStr(cJSON *arrayObj, char **array, int strLen, int *
             if (v24)
             {
                 printf("ERROR [%s:%d]: Get array item failed. itemIdx = %d\n", __FUNCTION__, 209, i);
+                ret = -1;
+                goto exit;
+            }
+            if (!itemObj->valuestring)
+            {
+                printf("ERROR [%s:%d]: Not a string. itemIdx = %d\n", __FUNCTION__, 210, i);
                 ret = -1;
                 goto exit;
             }
@@ -762,12 +773,12 @@ int MI_LDC_ParseJsonChnParam(void *pConfigAddr, mi_eptz_para **pptconfig_para, C
                 }
                 v28->tconfig_para.out_x = 0;
                 v28->tconfig_para.out_y = 0;
-                cJSON_Delete(array);
                 ret = 0;
             }
         }
     }
 exit:
+    cJSON_Delete(array);
     return ret;
 }
 

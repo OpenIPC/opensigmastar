@@ -626,7 +626,7 @@ mi_eptz_err mi_eptz_config_parse(char *pszFileName, mi_eptz_para *ptconfig_para)
                         v21 = 0;
                         i++;
                         path_name_len = ptconfig_para->tconfig_para.path_name_len;
-                        while (i < v48 && !isspace_ldc(line[i]) && *path_name_len < 512)
+                        while (i < v48 && !isspace_ldc(line[i]) && *path_name_len <= 510)
                         {
                             ptconfig_para->tconfig_para.path_name[0][*path_name_len] = line[i];
                             i++;
@@ -654,7 +654,7 @@ mi_eptz_err mi_eptz_config_parse(char *pszFileName, mi_eptz_para *ptconfig_para)
                     {
                         i++;
                         path_name_len = &ptconfig_para->tconfig_para.path_name_len[1];
-                        while (i < v48 && !isspace_ldc(line[i]) && *path_name_len < 512)
+                        while (i < v48 && !isspace_ldc(line[i]) && *path_name_len <= 510)
                         {
                             ptconfig_para->tconfig_para.path_name[1][*path_name_len] = line[i];
                             i++;
@@ -688,7 +688,7 @@ mi_eptz_err mi_eptz_config_parse(char *pszFileName, mi_eptz_para *ptconfig_para)
                         v32 = 2;
                     }
                     path_name_len = &ptconfig_para->tconfig_para.path_name_len[v32];
-                    while (i < v48 && !isspace_ldc(line[i]) && *path_name_len < 512)
+                    while (i < v48 && !isspace_ldc(line[i]) && *path_name_len <= 510)
                     {
                         ptconfig_para->tconfig_para.path_name[v32][*path_name_len] = line[i];
                         i++;
@@ -736,7 +736,7 @@ mi_eptz_err mi_eptz_config_parse(char *pszFileName, mi_eptz_para *ptconfig_para)
                 case 'g':
                     i += 2;
                     path_name_len = &ptconfig_para->tconfig_para.path_name_len[3];
-                    while (i < v48 && !isspace_ldc(line[i]) && *path_name_len < 512)
+                    while (i < v48 && !isspace_ldc(line[i]) && *path_name_len <= 510)
                     {
                         ptconfig_para->tconfig_para.path_name[3][*path_name_len] = line[i];
                         i++;

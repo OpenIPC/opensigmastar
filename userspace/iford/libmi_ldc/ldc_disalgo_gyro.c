@@ -114,6 +114,7 @@ static MI_S32 _LDC_DISALGO_GYRO_Register(LDC_DISALGO_Instance_t *pstInst)
 
 EXIT:
     CamOsMemRelease(pstGyroDev);
+    pstInst->stGyroParam.pstGyroDevInfo = NULL;
     return s32Ret;
 }
 

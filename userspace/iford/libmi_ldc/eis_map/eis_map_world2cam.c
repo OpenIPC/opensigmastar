@@ -44,6 +44,10 @@ static int emap_trdu_new_init(FILE *fd, LDCcurve *curve)
     int j;
 
     fread(&num, 4, 1, fd);
+    if (num < 0 || num > W2C_CURVE_NUM_MAX)
+    {
+        return MI_EPTZ_ERR_PARSE_FILE_READ;
+    }
     curve->tnum = num;
     for (i = 0; i < num; i++)
     {
@@ -65,6 +69,10 @@ static int emap_trdu_new_init(FILE *fd, LDCcurve *curve)
     for (i = 0; i < num; i++)
     {
         fread(&size, 4, 1, fd);
+        if (size < 0 || size > W2C_PTMAP_SIZE / 2 - offset)
+        {
+            return MI_EPTZ_ERR_PARSE_FILE_READ;
+        }
         curve->tsize[i] = size;
         curve->rdru_mapping[i] = ptmap + offset;
         mapping = curve->rdru_mapping[i];
@@ -148,6 +156,11 @@ static int emap_trdu_init(char *path, LDCcurve *curve)
         return MI_EPTZ_ERR_NOT_INIT_WORLD2CAM;
     }
     fread(&num, 4, 1, fd);
+    if (num < 0 || num > W2C_CURVE_NUM_MAX)
+    {
+        fclose(fd);
+        return MI_EPTZ_ERR_PARSE_FILE_READ;
+    }
     curve->tnum = num;
     for (i = 0; i < num; i++)
     {
@@ -169,6 +182,11 @@ static int emap_trdu_init(char *path, LDCcurve *curve)
     for (i = 0; i < num; i++)
     {
         fread(&size, 4, 1, fd);
+        if (size < 0 || size > W2C_PTMAP_SIZE / 2 - offset)
+        {
+            fclose(fd);
+            return MI_EPTZ_ERR_PARSE_FILE_READ;
+        }
         curve->tsize[i] = size;
         curve->rdru_mapping[i] = ptmap + offset;
         mapping = curve->rdru_mapping[i];
@@ -396,7 +414,7 @@ static int emap_cal_init(emap_poly *poly, emap_cal *cal, emap_file_path *path)
             fclose(fd);
             return EMAP_ERR_CALIB_CAL;
         }
-        fread(buf, 1152, header.num, fd);
+        fread(buf, sizeof(buf), header.num ? 1 : 0, fd);
         fclose(fd);
         block = (emap_cal_block *)buf;
         cal->width = header.width;

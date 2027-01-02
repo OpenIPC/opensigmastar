@@ -755,6 +755,7 @@ static MI_S32 _MI_LDC_QueryChannelShareData(MI_LDC_DEV devId, MI_LDC_CHN chnId)
     return MI_SUCCESS;
 
 EXIT:
+    g_stLdcModuleInfo.apstChnInfo[LDC_CHN_IDX(devId, chnId)] = NULL;
     MI_LDC_Munmap(pstChnInfo->pstChnParam, LDC_CHN_PARAM_SIZE);
     CamOsMemRelease(pstChnInfo);
     return s32Ret;
@@ -866,6 +867,7 @@ MI_S32 MI_LDC_CreateChannel(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_ChnAttr_t
     goto EXIT;
 
 EXIT_FREE:
+    g_stLdcModuleInfo.apstChnInfo[LDC_CHN_IDX(devId, chnId)] = NULL;
     MI_LDC_Munmap(pstChnInfo->pstChnParam, LDC_CHN_PARAM_SIZE);
     MI_LDC_Munmap(pstChnInfo->pstDisPool, sizeof(mi_ldc_DisEventPool_t));
     CamOsMemRelease(pstChnInfo);
@@ -1967,6 +1969,7 @@ MI_S32 MI_LDC_SetChnDISAttr(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_ChnDISAtt
     for (u32Index = 0; u32Index < pstNewChnParam->u32RegionNum; u32Index++)
     {
         pstNewChnParam->stViewPara[u32Index].stDisAttr = *pstChnDISAttr;
+        pstNewChnParam->stViewPara[u32Index].stEptzPara.tconfig_para.ptchnattr = NULL; /* still the one of the channel */
         s32Ret = LDC_EPTZ_RscParaConfig(&stRscPara, &pstNewChnParam->stViewPara[u32Index].stEptzPara);
         if (s32Ret != MI_SUCCESS)
         {
@@ -2000,11 +2003,12 @@ MI_S32 MI_LDC_SetChnDISAttr(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_ChnDISAtt
     return MI_SUCCESS;
 
 EXIT:
-    /* u32Index is unsigned: this loop has no end */
-    for (; u32Index >= 0; u32Index--)
+    while (u32Index > 0)
     {
-        LDC_EPTZ_RscParaDeconf(&pstNewChnParam->stViewPara[u32Index].stEptzPara);
+        LDC_EPTZ_RscParaDeconf(&pstNewChnParam->stViewPara[--u32Index].stEptzPara);
     }
+    CamOsMemRelease(pstNewChnParam);
+    LDC_UNLOCK_CHN(devId, chnId);
     return s32Ret;
 }
 

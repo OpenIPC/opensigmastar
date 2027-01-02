@@ -2,6 +2,7 @@
 
 #include "cam_os_wrapper.h"
 #include "ldc_eptz_intf.h"
+#include "world2cam.h"
 
 #define EPTZ_RATIO_FOCAL    10000
 #define EPTZ_RATIO_DOORBELL 1000
@@ -389,6 +390,7 @@ MI_S32 LDC_EPTZ_LdcParaConfig(LDC_EPTZ_LdcPara_t *pstInPara, mi_eptz_para *pstPa
         DBG_ERR("invalid RegionPara\n");
         return MI_ERR_LDC_ILLEGAL_PARAM;
     }
+    pstPara->tconfig_para.ptchnattr = NULL; /* not set yet when the defaults are refused */
     s32Ret = _LDC_EPTZ_INTF_SetDefaultPara(pstInPara, pstPara);
     if (s32Ret != MI_SUCCESS)
     {
@@ -589,6 +591,15 @@ static MI_S32 _LDC_EPTZ_INTF_PolyParaTransToParaForEIS(MI_LDC_SensorCalibInfo_t 
         return MI_ERR_LDC_ILLEGAL_PARAM;
     }
     pstChnAttr->u32CalibPolyBinSize = pstCalibInfo->u32CalibPolyBinSize;
+    /* the same choice between one lens and a list of them as calib_type_set() */
+    if (pstChnAttr->u32CalibPolyBinSize < 4
+        || world2cam_calib_check(pstChnAttr, *(MI_S32 *)pstChnAttr->pCalibPolyBinAddr <= 99 && pstChnAttr->u32CalibPolyBinSize > 16140)
+               != MI_EPTZ_ERR_NONE)
+    {
+        DBG_ERR("damaged calibration data\n");
+        CamOsMemRelease(pstChnAttr);
+        return MI_ERR_LDC_ILLEGAL_PARAM;
+    }
     pstPara->tconfig_para.ptchnattr = pstChnAttr;
     return MI_SUCCESS;
 }
@@ -612,7 +623,7 @@ static MI_U32 _LDC_EPTZ_INTF_Hypotenuse(MI_U64 x, MI_U64 y)
     return (x + y) >> 1;
 }
 
-static void _LDC_EPTZ_INTF_RscParaConfigForEIS(LDC_EPTZ_RscPara_t *pstInPara, mi_eptz_para *pstPara)
+static MI_S32 _LDC_EPTZ_INTF_RscParaConfigForEIS(LDC_EPTZ_RscPara_t *pstInPara, mi_eptz_para *pstPara)
 {
     pstPara->tconfig_para.ldc_mode = LDC_MODE_RSC;
     pstPara->tconfig_para.grid_size = 32;
@@ -628,13 +639,15 @@ static void _LDC_EPTZ_INTF_RscParaConfigForEIS(LDC_EPTZ_RscPara_t *pstInPara, mi
         _LDC_EPTZ_INTF_Hypotenuse(pstInPara->stFocalInfo.u32FocalLengthX / 100, pstInPara->stFocalInfo.u32FocalLengthY / 100);
     if (pstInPara->stCalibInfo.pCalibPolyBinAddr != NULL && pstInPara->stCalibInfo.u32CalibPolyBinSize != 0)
     {
-        _LDC_EPTZ_INTF_PolyParaTransToParaForEIS(&pstInPara->stCalibInfo, pstPara);
+        return _LDC_EPTZ_INTF_PolyParaTransToParaForEIS(&pstInPara->stCalibInfo, pstPara);
     }
+    return MI_SUCCESS;
 }
 
 MI_S32 LDC_EPTZ_RscParaConfig(LDC_EPTZ_RscPara_t *pstInPara, mi_eptz_para *pstPara)
 {
     MI_S32 ps32M33[LDC_MAXTRIX_NUM] = {1 << 14, 0, 0, 0, 1 << 14, 0, 0, 0, 1 << 3};
+    MI_S32 s32Ret;
 
     if (pstInPara == NULL || pstPara == NULL)
     {
@@ -648,7 +661,11 @@ MI_S32 LDC_EPTZ_RscParaConfig(LDC_EPTZ_RscPara_t *pstInPara, mi_eptz_para *pstPa
         _LDC_EPTZ_INTF_RscParaConfigForDIS(pstPara);
         break;
     case MI_LDC_DIS_GYRO:
-        _LDC_EPTZ_INTF_RscParaConfigForEIS(pstInPara, pstPara);
+        s32Ret = _LDC_EPTZ_INTF_RscParaConfigForEIS(pstInPara, pstPara);
+        if (s32Ret != MI_SUCCESS)
+        {
+            return s32Ret;
+        }
         break;
     default:
         return MI_ERR_LDC_NOT_SUPPORT;

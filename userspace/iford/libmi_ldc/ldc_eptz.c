@@ -5,6 +5,7 @@
 #include "ldc_eptz.h"
 #include "mi_eptz_linux.h"
 #include "mi_ldc_bin_cfg.h"
+#include "world2cam.h"
 
 #define LDC_EPTZ_MAGIC 0x56784321
 
@@ -263,7 +264,11 @@ static MI_S32 _LDC_EPTZ_ParseCfg(LDC_GENBIN_ChnAttr_t *pstSetChnAttr, LDC_EPTZ_V
             }
             continue;
         }
-        _LDC_EPTZ_SetChnParamUser(pstChnParamUser, pstEptzPara, u32Index);
+        if (_LDC_EPTZ_SetChnParamUser(pstChnParamUser, pstEptzPara, u32Index) != MI_SUCCESS
+            && (pstEptzPara->tconfig_para.ldc_mode == LDC_MODE_MAP2BIN || pstEptzPara->tconfig_para.calib_type == 3))
+        {
+            goto EXIT; /* these two follow the data without a look at the pointer */
+        }
     }
     *pbUpdateScreen = TRUE;
     DBG_EXIT();
@@ -966,6 +971,12 @@ static MI_S32 _LDC_EPTZ_SetChnParamUser(mi_ldc_ChnParamUser_t *pstChnParamUser, 
         }
         pstEptzChnAttr->pCalibPolyBinAddr = pstChnParamUser->stCalibInfo.pUsrVirAddr;
         pstEptzChnAttr->u32CalibPolyBinSize = pstChnParamUser->stCalibInfo.u32BufSize;
+        if ((pEptzParam->tconfig_para.calib_type == 1 || pEptzParam->tconfig_para.calib_type == 3)
+            && world2cam_calib_check(pstEptzChnAttr, pEptzParam->tconfig_para.calib_type == 3) != MI_EPTZ_ERR_NONE)
+        {
+            DBG_ERR("damaged calibration data\n");
+            goto EXIT;
+        }
     }
     pEptzParam->tconfig_para.ptchnattr = pstEptzChnAttr;
     return MI_SUCCESS;

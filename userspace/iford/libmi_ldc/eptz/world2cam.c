@@ -1,11 +1,95 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "world2cam.h"
 #include "debug.h"
 #include "math-sll.h"
 #include "q15.h"
 #include "mi_eptz_linux.h"
+
+/* size in bytes of one curve table, -1 when it does not fit its arrays or the data */
+static int world2cam_trdu_check(const unsigned char *addr, unsigned int len)
+{
+    unsigned int offset;
+    int num;
+    int size;
+    int total = 0;
+    int i;
+
+    if (len < 4)
+    {
+        return -1;
+    }
+    memcpy(&num, addr, 4);
+    if (num < 0 || num > W2C_CURVE_NUM_MAX)
+    {
+        return -1;
+    }
+    offset = 4 + num * 4 + (num + 1) * 4;
+    for (i = 0; i < num; i++)
+    {
+        if (offset > len || len - offset < 4)
+        {
+            return -1;
+        }
+        memcpy(&size, addr + offset, 4);
+        offset += 4;
+        if (size < 0 || size > W2C_PTMAP_SIZE / 2 - total || (len - offset) / 2 < (unsigned int)size)
+        {
+            return -1;
+        }
+        total += size;
+        offset += size * 2;
+    }
+    return offset <= len ? (int)offset : -1;
+}
+
+/* checks the calibration data of the application before anything follows its counts */
+int world2cam_calib_check(const mi_eptz_chnattr_t *ptchnattr, int zoom)
+{
+    const unsigned char *addr = ptchnattr->pCalibPolyBinAddr;
+    unsigned int len = ptchnattr->u32CalibPolyBinSize;
+    int num = 1;
+    int size;
+    int i;
+    int j;
+
+    if (zoom)
+    {
+        if (len < 4)
+        {
+            return MI_EPTZ_ERR_NOT_INIT_WORLD2CAM;
+        }
+        memcpy(&num, addr, 4);
+        addr += 4;
+        len -= 4;
+        if (num <= 0)
+        {
+            return MI_EPTZ_ERR_NOT_INIT_WORLD2CAM;
+        }
+    }
+    for (i = 0; i < num; i++)
+    {
+        if (len < 28)
+        {
+            return MI_EPTZ_ERR_NOT_INIT_WORLD2CAM;
+        }
+        addr += 28;
+        len -= 28;
+        for (j = 0; j < 2; j++)
+        {
+            size = world2cam_trdu_check(addr, len);
+            if (size < 0)
+            {
+                return MI_EPTZ_ERR_NOT_INIT_WORLD2CAM;
+            }
+            addr += size;
+            len -= size;
+        }
+    }
+    return MI_EPTZ_ERR_NONE;
+}
 
 int world2cam_init_trdu_new(CamFsFd fd, LDCcurve *aptcurve)
 {
@@ -22,6 +106,10 @@ int world2cam_init_trdu_new(CamFsFd fd, LDCcurve *aptcurve)
     int i = 0;
 
     fread(&buf_36, 4, 1, fd);
+    if (buf_36 < 0 || buf_36 > W2C_CURVE_NUM_MAX)
+    {
+        return MI_EPTZ_ERR_PARSE_FILE_READ;
+    }
     aptcurve->tnum = buf_36;
     for (i = 0; i < buf_36; i++)
     {
@@ -45,6 +133,10 @@ int world2cam_init_trdu_new(CamFsFd fd, LDCcurve *aptcurve)
     for (i = 0; i < buf_36; i++)
     {
         fread(&buf_44, 4, 1, fd);
+        if (buf_44 < 0 || buf_44 > W2C_PTMAP_SIZE / 2 - v8)
+        {
+            return MI_EPTZ_ERR_PARSE_FILE_READ;
+        }
         aptcurve->tsize[i] = buf_44;
         aptcurve->rdru_mapping[i] = ptmap + v8;
         rdru_mapping = aptcurve->rdru_mapping[i];
@@ -130,6 +222,11 @@ int world2cam_init_trdu(char *path, LDCcurve *aptcurve)
         return ret;
     }
     fread(&buf_48, 4, 1, v36);
+    if (buf_48 < 0 || buf_48 > W2C_CURVE_NUM_MAX)
+    {
+        ret = MI_EPTZ_ERR_PARSE_FILE_READ;
+        goto exit;
+    }
     aptcurve->tnum = buf_48;
     for (i = 0; i < buf_48; i++)
     {
@@ -153,7 +250,7 @@ int world2cam_init_trdu(char *path, LDCcurve *aptcurve)
     for (i = 0; i < buf_48; i++)
     {
         fread(&buf_56, 4, 1, v36);
-        if (buf_56 < 0)
+        if (buf_56 < 0 || buf_56 > W2C_PTMAP_SIZE / 2 - v20)
         {
             ret = MI_EPTZ_ERR_PARSE_FILE_READ;
             if (!(DEB_MSG_LEVL & 1))
@@ -246,7 +343,10 @@ int world2cam_poly_new_init(LDCpoly *aptpoly, file_path_data *aptfile_path, int 
         fread(&aptpoly->rdmax, 4, 1, fd);
         fread(&aptpoly->fov, 4, 1, fd);
         ret = world2cam_init_trdu_new(fd, &aptpoly->trdu0);
-        ret = world2cam_init_trdu_new(fd, &aptpoly->trdu1);
+        if (ret == MI_EPTZ_ERR_NONE)
+        {
+            ret = world2cam_init_trdu_new(fd, &aptpoly->trdu1);
+        }
         fclose(fd);
     }
     else
@@ -337,7 +437,10 @@ int world2cam_poly_init(LDCpoly *aptpoly, file_path_data *aptfile_path, int alin
     aptpoly->src_img_yc = alin_yc;
     aptpoly->radius = alin_fisheye_radius;
     ret = world2cam_init_trdu(trdu0to180_path, &aptpoly->trdu0);
-    ret = world2cam_init_trdu(trdu180to220_path, &aptpoly->trdu1);
+    if (ret == MI_EPTZ_ERR_NONE)
+    {
+        ret = world2cam_init_trdu(trdu180to220_path, &aptpoly->trdu1);
+    }
     aptpoly->ru180_Q15 = FloatoQ15(aptpoly->ru180);
     aptpoly->rd180_Q15 = FloatoQ15(aptpoly->rd180);
     aptpoly->rumax_Q15 = FloatoQ15(aptpoly->rumax);
