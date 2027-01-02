@@ -888,7 +888,8 @@ static MI_S32 _MI_SYS_IMPL_ParseStringsStart(MI_U8 *pStr, MI_U8 **argv)
     MI_U8 u8CmdSize;
     MI_U8 i = 0;
 
-    while (1)
+    /* the caller has 20 places */
+    while (i < 20)
     {
         while (*pStr1 == ' ')
         {

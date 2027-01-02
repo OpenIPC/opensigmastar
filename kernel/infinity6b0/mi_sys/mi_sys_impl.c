@@ -1,5 +1,6 @@
 #include "cam_os_wrapper.h"
 #include <linux/mman.h>
+#include <linux/spinlock.h>
 #include <linux/delay.h>
 #include <linux/module.h>
 #include <linux/moduleparam.h>
@@ -141,6 +142,7 @@ void _MI_SYS_IMPL_InputPortOnPipeInBufRefRelFunc(MI_SYS_BufRef_t *pstBufRef, voi
 void _MI_SYS_IMPL_InputPortOnUserInjectBufRefRelFunc(MI_SYS_BufRef_t *pstBufRef, void *pCBData);
 void _MI_SYS_IMPL_OutputUsrBufOnBufRefRelFunc(MI_SYS_BufRef_t *pstBufRef, void *pCBData);
 void _MI_SYS_IMPL_OnAllocationFreeCB(MI_SYS_BufferAllocation_t *allocation);
+static MI_BOOL _MI_SYS_IMPL_TryDetachOutputBufs(MI_SYS_OutputPort_t *pstOutputPort);
 static void _MI_SYS_IMPL_Ouputport_wrapper_allocation_on_release(MI_SYS_BufferAllocation_t *pst_allocation);
 MI_S32 _MI_SYS_IMPL_UnMmapUserVirAddr(MI_SYS_BufRef_t *pstBufRef, MI_BOOL bFlushCache);
 MI_S32 _MI_SYS_IMPL_MmapToUserVirAddr(MI_SYS_BufRef_t *pstBufRef, MI_BOOL bFlushCache);
@@ -696,15 +698,79 @@ void _MI_SYS_IMPL_OnAllocationFreeCB(MI_SYS_BufferAllocation_t *allocation)
     }
 }
 
+/* One picture of an output port that is still in use. The picture may be held by another device for longer than
+ * the port lives, so it does not point to the port itself. */
+typedef struct
+{
+    struct list_head list;
+    MI_SYS_OutputPort_t *pstOutputPort;  /* NULL: the port is gone */
+    MI_BOOL bReleasing;
+} mi_sys_OutputBufOwner_t;
+
+static LIST_HEAD(mi_sys_output_buf_owner_list);
+static DEFINE_SPINLOCK(mi_sys_output_buf_owner_lock);
+static DECLARE_WAIT_QUEUE_HEAD(mi_sys_output_buf_owner_wait);
+
+static MI_BOOL _MI_SYS_IMPL_AttachOutputBuf(MI_SYS_BufferAllocation_t *pstAllocation, MI_SYS_OutputPort_t *pstOutputPort)
+{
+    mi_sys_OutputBufOwner_t *pstOwner = kmalloc(sizeof(*pstOwner), GFP_KERNEL);
+
+    if (!pstOwner)
+        return FALSE;
+    pstOwner->pstOutputPort = pstOutputPort;
+    pstOwner->bReleasing = FALSE;
+    pstAllocation->private2 = pstOwner;
+    spin_lock(&mi_sys_output_buf_owner_lock);
+    list_add_tail(&pstOwner->list, &mi_sys_output_buf_owner_list);
+    spin_unlock(&mi_sys_output_buf_owner_lock);
+    return TRUE;
+}
+
+static void _MI_SYS_IMPL_FreeOutputBufOwner(mi_sys_OutputBufOwner_t *pstOwner)
+{
+    spin_lock(&mi_sys_output_buf_owner_lock);
+    list_del(&pstOwner->list);
+    spin_unlock(&mi_sys_output_buf_owner_lock);
+    wake_up_all(&mi_sys_output_buf_owner_wait);
+    kfree(pstOwner);
+}
+
+/* Returns TRUE when no picture refers to the port any more. A picture whose release is running keeps the port. */
+static MI_BOOL _MI_SYS_IMPL_TryDetachOutputBufs(MI_SYS_OutputPort_t *pstOutputPort)
+{
+    mi_sys_OutputBufOwner_t *pstOwner;
+    MI_BOOL bDone = TRUE;
+
+    spin_lock(&mi_sys_output_buf_owner_lock);
+    list_for_each_entry(pstOwner, &mi_sys_output_buf_owner_list, list)
+    {
+        if (pstOwner->pstOutputPort != pstOutputPort)
+            continue;
+        if (pstOwner->bReleasing)
+            bDone = FALSE;
+        else
+            pstOwner->pstOutputPort = NULL;
+    }
+    spin_unlock(&mi_sys_output_buf_owner_lock);
+    return bDone;
+}
+
 static void _MI_SYS_IMPL_Ouputport_wrapper_allocation_on_release(MI_SYS_BufferAllocation_t *pst_allocation)
 {
     AllocationOnReleaseCB func = (AllocationOnReleaseCB)pst_allocation->private1;
+    mi_sys_OutputBufOwner_t *pstOwner = pst_allocation->private2;
 
     MI_SYS_BUG_ON(523, pst_allocation->ops.OnRelease != _MI_SYS_IMPL_Ouputport_wrapper_allocation_on_release);
     MI_SYS_BUG_ON(524, func == NULL);
 
     pst_allocation->ops.OnRelease = func;
-    _MI_SYS_IMPL_OnAllocationFreeCB(pst_allocation);
+    spin_lock(&mi_sys_output_buf_owner_lock);
+    pstOwner->bReleasing = TRUE;
+    pst_allocation->private2 = pstOwner->pstOutputPort;
+    spin_unlock(&mi_sys_output_buf_owner_lock);
+    if (pst_allocation->private2)
+        _MI_SYS_IMPL_OnAllocationFreeCB(pst_allocation);
+    _MI_SYS_IMPL_FreeOutputBufOwner(pstOwner);
     pst_allocation->ops.OnRelease(pst_allocation);
 }
 
@@ -1374,6 +1440,8 @@ MI_S32 _MI_SYS_IMPL_DeInitOutputPort(struct MI_SYS_OutputPort_s *pstOutputPort)
         MI_SYS_BUG_ON(1283, CamOsAtomicRead(&pstOutputPort->usrLockedBufCnt));
     }
 
+    wait_event(mi_sys_output_buf_owner_wait, _MI_SYS_IMPL_TryDetachOutputBufs(pstOutputPort));
+
     CamOsTcondDeinit(&pstOutputPort->stDrvBkRefFifoQueue.dump_buffer_wq);
     if (pstOutputPort->pstCusBufAllocator)
         pstOutputPort->pstCusBufAllocator->ops->OnUnref(pstOutputPort->pstCusBufAllocator);
@@ -1924,40 +1992,46 @@ MI_S32 _MI_SYS_IMPL_ReleaseOutputPort(MI_SYS_OutputPort_t *pstOutputPort)
     return MI_SUCCESS;
 }
 
+typedef struct MI_SYS_ThreadRequest_s
+{
+    struct work_struct stWork;
+    int (*pfnStartRoutine)(void *);
+    void *pArg;
+    const char *szName;
+    struct task_struct *pstTask;
+} MI_SYS_ThreadRequest_t;
+
+static void _MI_SYS_IMPL_CreateThreadWork(struct work_struct *pstWork)
+{
+    MI_SYS_ThreadRequest_t *pstRequest = container_of(pstWork, MI_SYS_ThreadRequest_t, stWork);
+
+    pstRequest->pstTask = kthread_run(pstRequest->pfnStartRoutine, pstRequest->pArg, "%s", pstRequest->szName);
+}
+
+/*
+ * kthread_run() fails when the calling program is being killed. A worker of the
+ * kernel gets no signals, so only a lack of memory is left as an error.
+ */
 static MI_S32 _MI_SYS_CreateThread(CamOsThread *pstTaskHandle, int (*pfnStartRoutine)(void *), void *pArg, char *szName)
 {
-    CamOsRet_e eRet;
-    CamOsThreadAttrb_t tAttr;
     MI_SYS_DevPass_t *pstDevPass = (MI_SYS_DevPass_t *)pArg;
     MI_SYS_ModDev_t *pstModDev = pstDevPass->pstModDev;
+    MI_SYS_ThreadRequest_t stRequest;
 
-    tAttr.szName = szName;
-    tAttr.nStackSize = 0;
-    tAttr.nPriority = pstModDev->u32ThreadPriority ? pstModDev->u32ThreadPriority : 50;
-
-    switch (pstModDev->eModuleId)
-    {
-        case E_MI_MODULE_ID_AI:
-        case E_MI_MODULE_ID_VIF:
-            tAttr.nStackSize = 2048;
-            break;
-        case E_MI_MODULE_ID_VENC:
-        case E_MI_MODULE_ID_VPE:
-            tAttr.nStackSize = 4096;
-            break;
-        case E_MI_MODULE_ID_DIVP:
-            tAttr.nStackSize = 3072;
-            break;
-        default:
-            break;
-    }
-
-    eRet = CamOsThreadCreate(pstTaskHandle, &tAttr, (void *(*)(void *))pfnStartRoutine, pArg);
-    if (eRet != CAM_OS_OK)
+    stRequest.pfnStartRoutine = pfnStartRoutine;
+    stRequest.pArg = pArg;
+    stRequest.szName = szName;
+    INIT_WORK_ONSTACK(&stRequest.stWork, _MI_SYS_IMPL_CreateThreadWork);
+    queue_work(system_unbound_wq, &stRequest.stWork);
+    flush_work(&stRequest.stWork);
+    destroy_work_on_stack(&stRequest.stWork);
+    if (IS_ERR(stRequest.pstTask))
     {
         DBG_ERR(1917, "Fail to create thread [%s] Thread.\n", szName);
         return MI_ERR_SYS_FAILED;
     }
+    *pstTaskHandle = (CamOsThread)stRequest.pstTask;
+    CamOsThreadChangePriority(*pstTaskHandle, pstModDev->u32ThreadPriority ? pstModDev->u32ThreadPriority : 50);
     return MI_SUCCESS;
 }
 
@@ -1991,7 +2065,8 @@ static MI_S32 _MI_SYS_CreateDevPassThread(MI_SYS_ModDev_t *pstModDev)
         pstDevPass->main_worker_thread_handle = NULL;
         if (pstDevPass->u32InputPortNum || pstDevPass->stPassOpsInfo.OnPollingAsyncOutputTaskConfig)
             s32Ret = _MI_SYS_CreateThread(&pstDevPass->main_worker_thread_handle, mi_sys_internal_main_worker_thread, pstDevPass, thread_name);
-        MI_SYS_BUG_ON(1960, s32Ret != MI_SUCCESS);
+        if (s32Ret != MI_SUCCESS)
+            break;
 
         memset(thread_name, 0, sizeof(thread_name));
         CamOsSnprintf(thread_name, sizeof(thread_name), "%s%d_P%d_ASYNC", module_prefix_name, pstModDev->u32DevId, s32PassId);
@@ -2000,7 +2075,8 @@ static MI_S32 _MI_SYS_CreateDevPassThread(MI_SYS_ModDev_t *pstModDev)
         if (pstDevPass->u32InputPortNum && pstDevPass->stPassOpsInfo.OnPollingAsyncOutputTaskConfig)
             s32Ret = _MI_SYS_CreateThread(&pstDevPass->async_output_thread_handle, mi_sys_internal_async_output_worker_thread, pstDevPass, thread_name);
         pstDevPass->bThreadExist = TRUE;
-        MI_SYS_BUG_ON(1972, s32Ret != MI_SUCCESS);
+        if (s32Ret != MI_SUCCESS)
+            break;
     }
     return s32Ret;
 }
@@ -2575,6 +2651,7 @@ static MI_S32 _MI_SYS_IMPL_OutputPortRewindBuf(MI_SYS_BufRef_t *pstBufRef)
         MI_SYS_BUG_ON(2603, pstBufRef->pstBufAllocation->private1 == NULL);
         pstBufRef->pstBufAllocation->ops.OnRelease = pstBufRef->pstBufAllocation->private1;
         pstBufRef->pstBufAllocation->private1 = NULL;
+        _MI_SYS_IMPL_FreeOutputBufOwner(pstBufRef->pstBufAllocation->private2);
         pstBufRef->pstBufAllocation->private2 = NULL;
         CamOsAtomicDecReturn(&pstOutputPort->totalOutputPortInUsedBuf);
     }
@@ -3011,6 +3088,17 @@ static MI_S32 _MI_SYS_IMPL_MmaHeapExit(void)
 }
 
 static short unsigned int miuProtectSetValue[16];
+
+/* the program must wait before it gets another buffer of the port */
+MI_BOOL MI_SYS_IMPL_IsInputPortFull(MI_SYS_ChnPort_t *pstChnPort)
+{
+    MI_SYS_InputPort_t *pstInputPort = _MI_SYS_IMPL_GetInputPortInfo(pstChnPort);
+
+    return pstInputPort && _MI_SYS_IMPL_IsInputPortEnabled(pstInputPort)
+           && CamOsAtomicRead(&pstInputPort->usrLockedInjectBufCnt)
+                  + CamOsAtomicRead(&pstInputPort->usrInputPortBufQueueInjectBufCnt)
+                  >= 4;
+}
 
 MI_SYS_BufRef_t *_MI_SYS_IMPL_UserGetInputPortBuf(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufConf_t *pstBufConfig, MI_S32 s32TimeOutMs)
 {
@@ -4927,6 +5015,13 @@ MI_S32 MI_SYS_IMPL_PrivateDevChnHeapAlloc2(MI_ModuleId_e eModule, MI_U32 u32Devi
 
     u32BufInfo = __MI_SYS_BUFINFO_MAGIC_NUM__ | ((s32ChnId != -1 ? 1 : 0) << 15) | (eModule << 9) | (u32Devid << 6)
                  | (s32ChnId != -1 ? s32ChnId : 0);
+    /* the allocator stops the kernel when a number runs into the mark or the module */
+    if (MI_SYS_MAGIC_NUM(u32BufInfo) != __MI_SYS_BUFINFO_MAGIC_NUM__ || MI_SYS_BUFINFO_MODID(u32BufInfo) != eModule)
+    {
+        CamOsMutexUnlock(&mi_sys_module_pri_mma_heap_dev_list_mute[eModule]);
+        DBG_ERR(5590, "no device %d channel %d\n", u32Devid, s32ChnId);
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
     u32blkSize = ALIGN(u32blkSize, 0x1000);
     if (bFind)
     {
@@ -5172,7 +5267,11 @@ MI_SYS_DRV_HANDLE MI_SYS_IMPL_RegisterDev(mi_sys_ModuleDevInfo_t *pstModuleInfo,
     CAM_OS_LIST_ADD_TAIL(&pstModDev->listModDev, &mi_sys_global_dev_list);
     CamOsTsemUp(&mi_sys_global_dev_list_semlock);
 
-    _MI_SYS_CreateDevPassThread(pstModDev);
+    if (_MI_SYS_CreateDevPassThread(pstModDev) != MI_SUCCESS)
+    {
+        MI_SYS_IMPL_UnRegisterDev(pstModDev);
+        return NULL;
+    }
 
     DBG_EXIT_OK(5881);
     return pstModDev;
@@ -5194,6 +5293,8 @@ MI_S32 MI_SYS_IMPL_UnRegisterDev(MI_SYS_DRV_HANDLE miSysDrvHandle)
     int find = 0;
     MI_SYS_ModDev_t *pstModDev = (MI_SYS_ModDev_t *)miSysDrvHandle;
 
+    if (!pstModDev)
+        return MI_ERR_SYS_ILLEGAL_PARAM;
     MI_SYS_BUG_ON(5908, pstModDev->u32MagicNumber != __MI_SYS_MAGIC_NUM__);
     DBG_KMSG(5917, "eModuleId:%d, u32DevPassNum:%d u32DevChnNum:%d, u32DevId:%d, u32InputPortNum:%d, u32OutputPortNum:%d\n",
              pstModDev->eModuleId, pstModDev->u32DevPassNum, pstModDev->u32DevChnNum, pstModDev->u32DevId,
@@ -5237,7 +5338,9 @@ MI_S32 MI_SYS_IMPL_UnRegisterDev(MI_SYS_DRV_HANDLE miSysDrvHandle)
 
 MI_S32 MI_SYS_IMPL_RegistCommand(MI_U8 *u8Cmd, MI_U8 u8MaxPara, MI_S32 (*fpExecCmd)(MI_SYS_DEBUG_HANDLE_t, MI_U32, MI_U8, MI_U8 **, void *), MI_SYS_DRV_HANDLE hHandle)
 {
-    MI_SYS_BUG_ON(5968, !hHandle);
+    /* the device could not be registered */
+    if (!hHandle)
+        return MI_ERR_SYS_ILLEGAL_PARAM;
     _MI_SYS_IMPL_CommonRegCmd(u8Cmd, u8MaxPara, fpExecCmd, hHandle);
     return MI_SUCCESS;
 }
@@ -5496,10 +5599,13 @@ GOT_BUF_ALLOCATION:
 
     if (pstBufRef) {
 GOT_BUF_REF:
+        if (pstBufRef->pstBufAllocation && !_MI_SYS_IMPL_AttachOutputBuf(pstBufRef->pstBufAllocation, pstOutputPort)) {
+            mi_sys_release_bufref(pstBufRef);
+            return NULL;
+        }
         MI_SYS_IMPL_CalcOutputPortFrameRate(pstOutputPort, E_MI_SYS_FRC_OBTAIN);
         if (pstBufRef->pstBufAllocation) {
             pstBufRef->pstBufAllocation->private1 = pstBufRef->pstBufAllocation->ops.OnRelease;
-            pstBufRef->pstBufAllocation->private2 = pstOutputPort;
             pstBufRef->pstBufAllocation->ops.OnRelease = _MI_SYS_IMPL_Ouputport_wrapper_allocation_on_release;
             CamOsAtomicIncReturn(&pstOutputPort->totalOutputPortInUsedBuf);
 
@@ -5790,7 +5896,11 @@ MI_S32 MI_SYS_IMPL_MmaAlloc_ByChn(MI_U8 *u8MMAHeapName, MI_U8 *u8BufName, MI_U32
     MI_SYS_BufferAllocation_t *tmp;
     MI_SYS_BufConf_t pstBufConfig;
 
-    MI_SYS_BUG_ON(6651, !u32blkSize);
+    if (!u32blkSize)
+    {
+        DBG_ERR(6651, "size 0\n");
+        return MI_ERR_SYS_ILLEGAL_PARAM;
+    }
     MI_SYS_BUG_ON(6652, !phyAddr);
     memset(&pstBufConfig, 0, sizeof(pstBufConfig));
 

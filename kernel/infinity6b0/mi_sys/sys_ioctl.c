@@ -1,3 +1,4 @@
+#include <linux/delay.h>
 #include "cam_os_wrapper.h"
 #include "mi_common_datatype.h"
 #include "mi_sys_datatype.h"
@@ -104,7 +105,7 @@ static MI_S32 MI_SYS_IOCTL_GetCurPts(MI_DEVICE_Context_t *env, void *ptr)
 {
     MI_S32 s32Ret;
     MI_U64 *arg = (MI_U64 *)ptr;
-    MI_U64 u64Pts;
+    MI_U64 u64Pts = 0;
 
     AUTO_LOCK(env, mutex);
     s32Ret = MI_SYS_IMPL_GetCurPts(&u64Pts);
@@ -230,10 +231,20 @@ static MI_S32 MI_SYS_IOCTL_ChnInputPortGetBuf(MI_DEVICE_Context_t *env, void *pt
     MI_SYS_ChnPort_t *pstChnPort = &arg->stChnPort;
     MI_SYS_BufConf_t *pstBufConf = &arg->stBufConf;
     MI_SYS_BufInfo_t stBufInfo;
-    MI_SYS_BUF_HANDLE BufHandle;
+    MI_SYS_BUF_HANDLE BufHandle = 0;
+    unsigned long ulEnd;
 
+    memset(&stBufInfo, 0, sizeof(stBufInfo));
+    ulEnd = jiffies + msecs_to_jiffies(arg->s32TimeOutMs < 0 ? 20 : arg->s32TimeOutMs);
     AUTO_LOCK(env, mutex);
-    s32Ret = MI_SYS_IMPL_ChnInputPortGetBuf(pstChnPort, pstBufConf, &stBufInfo, &BufHandle, arg->s32TimeOutMs, arg->u32ExtraFlags);
+    /* Without the mutex, or no program could call MI_SYS meanwhile. The port may go, so it is looked up each time. */
+    while (MI_SYS_IMPL_IsInputPortFull(pstChnPort) && time_before(jiffies, ulEnd) && !fatal_signal_pending(current))
+    {
+        mutex_unlock(&mutex);
+        usleep_range(1000, 2000);
+        mutex_lock(&mutex);
+    }
+    s32Ret = MI_SYS_IMPL_ChnInputPortGetBuf(pstChnPort, pstBufConf, &stBufInfo, &BufHandle, 0, arg->u32ExtraFlags);
     memcpy(&arg->stBufInfo, &stBufInfo, sizeof(MI_SYS_BufInfo_t));
     arg->BufHandle = BufHandle;
     return s32Ret;
@@ -258,7 +269,7 @@ static MI_S32 MI_SYS_IOCTL_ChnOutputPortGetBuf(MI_DEVICE_Context_t *env, void *p
     MI_SYS_ChnOutputPortGetBuf_t *arg = (MI_SYS_ChnOutputPortGetBuf_t *)ptr;
     MI_SYS_ChnPort_t *pstChnPort = &arg->stChnPort;
     MI_SYS_BufInfo_t stBufInfo;
-    MI_SYS_BUF_HANDLE BufHandle;
+    MI_SYS_BUF_HANDLE BufHandle = 0;
 
     memcpy(&stBufInfo, &arg->stBufInfo, sizeof(MI_SYS_BufInfo_t));
     AUTO_LOCK(env, mutex);

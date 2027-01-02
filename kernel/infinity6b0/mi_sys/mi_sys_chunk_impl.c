@@ -515,7 +515,8 @@ void mi_sys_free_chunk(mi_sys_chunk_mgr_t *pst_chunk_mgr, long unsigned int offs
         || offset_in_heap > pst_chunk_mgr->offset + pst_chunk_mgr->length - 1)
     {
         DBG_ERR(583, " fail\n");
-        MI_SYS_BUG_ON(584, 1);
+        CamOsTsemUp(&pst_chunk_mgr->semlock);
+        return;
     }
 
     chunk = pst_chunk_mgr->chunks;
@@ -533,7 +534,8 @@ void mi_sys_free_chunk(mi_sys_chunk_mgr_t *pst_chunk_mgr, long unsigned int offs
         {
             DBG_ERR(601, "double free  offset_in_heap=0x%lx , chunk(0x%lx, 0x%lx) used%d\n", offset_in_heap,
                     chunk->offset, chunk->length, chunk->used);
-            MI_SYS_BUG_ON(602, 1);
+            CamOsTsemUp(&pst_chunk_mgr->semlock);
+            return;
         }
 
         if (chunk->used)
@@ -541,7 +543,15 @@ void mi_sys_free_chunk(mi_sys_chunk_mgr_t *pst_chunk_mgr, long unsigned int offs
 
         DBG_ERR(609, "double free  offset_in_heap=0x%lx , free chunk(0x%lx, 0x%lx)\n", offset_in_heap, chunk->offset,
                 chunk->length);
-        MI_SYS_BUG_ON(610, 1);
+        CamOsTsemUp(&pst_chunk_mgr->semlock);
+        return;
+    }
+
+    if (!chunk)
+    {
+        DBG_ERR(612, "no chunk at 0x%lx\n", offset_in_heap);
+        CamOsTsemUp(&pst_chunk_mgr->semlock);
+        return;
     }
 
     if (chunk->pPrivate)
