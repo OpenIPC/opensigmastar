@@ -4596,7 +4596,8 @@ out2:
                 pstFrm->u32SrcPcmLen -= (u32CopySize * u32SrcChnCnt);
             }
         }
-    }    goto out3;
+    }
+    goto out3;
 
 out4:
     MI_SYS_ChnOutputPortPutBuf(hAiHandle);
