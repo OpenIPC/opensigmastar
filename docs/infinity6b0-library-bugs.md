@@ -6,7 +6,7 @@ Exports, structures and ioctls are unchanged. The checks ran in emulators or
 compared the code; nothing in this list was seen on a camera.
 
 The libraries `libmi_*`, `libcus3a`, `libispalgo` and `libcam_*` were rebuilt as
-they are, bugs included, except for a few crashes that are fixed. The others (`ive`, `MD`, `OD`, `VG`, `SRC` and the audio
+they are, bugs included, except for the crashes and hangs listed as fixed. The others (`ive`, `MD`, `OD`, `VG`, `SRC` and the audio
 libraries) are new source, much of it shared with infinity6c, and most of their
 bugs are fixed.
 
@@ -16,7 +16,7 @@ Severity:
   leaks on error paths (1: seen when SigmaStar's code ran)
 - 4-6: rare settings and error paths, messages, limits, dead code
 
-Fixed: 72 (severity 1: 14, severity 2: 25, severity 3: 24, severity 4: 9). Kept: 89 (severity 2: 10, severity 3: 20, severity 4: 44, severity 5: 11, severity 6: 4).
+Fixed: 79 (severity 1: 16, severity 2: 27, severity 3: 27, severity 4: 9). Kept: 89 (severity 2: 10, severity 3: 20, severity 4: 44, severity 5: 11, severity 6: 4).
 
 ## Fixed
 
@@ -94,6 +94,13 @@ Fixed: 72 (severity 1: 14, severity 2: 25, severity 3: 24, severity 4: 9). Kept:
 | 1 | ive | the operations on images | a missing image crashed the program; they return an error now |
 | 2 | sys | `MI_SYS_SetChnMMAConf` | copied the heap name without a limit and overflowed the stack; a name that is too long gets an error now |
 | 2 | vpe | `MI_VPE_GetChannelRegionLuma` | more than 6 regions overflowed the stack; they get an error now |
+| 1 | iqserver, isp | channel of a request | the client could select any channel, which `libmi_isp` used as an index into a table of functions: one packet ended the program or called a wild address. Only channels below 8 are taken |
+| 2 | iqserver | reading API 0x2e14 by number | the picture engine wrote to the address that the client sent; refused now, the commands that fetch a picture work as before |
+| 3 | iqserver | `MI_IQSERVER_Close`, no memory | the thread of a client went on after the close; when the buffers of one client could not be allocated the whole server stopped |
+| 1 | ai, ao | locks | new readers passed a writer that waits: a few threads whose calls overlap kept `MI_AO_DisableChn` and the like out for ever |
+| 2 | ai | `MI_AI_ReleaseFrame` | a second call for one frame gave the buffer back again |
+| 3 | ai | `MI_AI_SaveFile` | closed files that `MI_AI_GetFrame` in another thread was writing to; a long path ran over the stack; after a file could not be opened it reported "already enabled" |
+| 3 | ai | `MI_AI_SetExtAecChn`, dump files | used the lock of a channel before the check; dump files were closed twice |
 
 ## Kept
 

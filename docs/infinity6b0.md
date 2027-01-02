@@ -24,9 +24,9 @@ OpenIPC firmware ships in `sigmastar-osdrv-infinity6b0`. They are drop-ins with 
 same names, exports, parameters and ioctls.
 
 The kernel modules and the `libmi_*`, `libcus3a`, `libispalgo` and `libcam_*`
-libraries behave as SigmaStar's do, **including their bugs**, except for a few
-crashes fixed in the libraries and one in `mi_sys`. The bugs are listed, and all others are still
-open for the modules:
+libraries behave as SigmaStar's do, **including most of their bugs**. Fixed are
+crashes and hangs that a program, a second program or a client of the tuning server
+could cause. Both the fixed and the open bugs are listed:
 [infinity6b0-vendor-bugs.md](infinity6b0-vendor-bugs.md),
 [infinity6b0-library-bugs.md](infinity6b0-library-bugs.md). The detection and sound
 libraries are new source, with most of those bugs fixed.
