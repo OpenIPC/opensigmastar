@@ -20,6 +20,7 @@
 #include "iqserver_type.h"
 #include "mi_iqserver.h"
 #include "mi_isp.h"
+#include "mi_isp_api_id.h"
 #include "mi_isp_iq.h"
 #include "mi_sensor.h"
 #include "mi_sys.h"
@@ -42,6 +43,8 @@ static MI_S32 sensor_bits;
 static MI_U32 g_expMode;
 static MI_U32 vencCaptureChn = 15;
 static const MI_BOOL iqserver_allocator_mem_mode = 1;
+
+#define IQSERVER_MAX_CHANNEL_NUM 8
 
 int MI_IQSERVER_CheckBuffSize(MI_IQSERVER_Buff_t *pbuff, MI_U32 data_size)
 {
@@ -1063,6 +1066,11 @@ int MI_IQSERVER_GetApi(int channel, MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdLen, 
         }
         apiId = *(MI_U16 *)(pCmdBuf->pAddr);
         paramNum = 1;
+        if (apiId == ID_API_CUS_ENABLE_ISP_OUT_IMAGE)
+        {
+            /* it makes the hardware write to an address, only the picture commands may use it */
+            return ret;
+        }
         MI_U32 paramOffset[6] = {0};
         gettimeofday(&start, 0);
         ret = MI_ISP_GET_ALL(channel, apiId, &apiLen, pISPBuf->pAddr);
@@ -1353,7 +1361,8 @@ int MI_IQSERVER_SetApi(int channel, MI_IQSERVER_Buff_t *pCmdBuf, MI_U32 CmdLen, 
             }
             break;
         case 101:
-            if (paramArray[0] == NULL || ((paramNum + 2) * 4) != CmdLen)
+            if (paramArray[0] == NULL || ((paramNum + 2) * 4) != CmdLen
+                || *(MI_U32 *)(&pCmdBuf->pAddr[paramNum * 4 + 4]) >= IQSERVER_MAX_CHANNEL_NUM)
             {
                 printf("\033[1;31m[iqsvr err]:%s[%d]: ", __FUNCTION__, 1610);
                 printf("APIID:%d error param \n", apiId);

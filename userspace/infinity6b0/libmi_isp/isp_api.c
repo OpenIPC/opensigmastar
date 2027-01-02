@@ -53,8 +53,10 @@
     *ApiLen = sizeof(type);    \
     ret     = func(Channel, (type *)pApiBuf)
 
-MI_ISP_ApiAgent_fp fpGetIspApiData[8];
-MI_ISP_ApiAgent_fp fpSetIspApiData[8];
+#define MI_ISP_MAX_AGENT_NUM 8
+
+MI_ISP_ApiAgent_fp fpGetIspApiData[MI_ISP_MAX_AGENT_NUM];
+MI_ISP_ApiAgent_fp fpSetIspApiData[MI_ISP_MAX_AGENT_NUM];
 
 MI_S32 MI_ISP_AE_GetAeHwAvgStats(MI_U32 Channel, MI_ISP_AE_HW_STATISTICS_t *data)
 {
@@ -426,6 +428,10 @@ MI_S32 MI_ISP_API_CmdLoadCaliData(MI_U32 Channel, MI_ISP_CALI_ITEM_e eCaliItem, 
 
 MI_S32 MI_ISP_RegisterIspApiAgent(MI_U32 Channel, MI_ISP_ApiAgent_fp fpApiSet, MI_ISP_ApiAgent_fp fpApiGet)
 {
+    if (Channel >= MI_ISP_MAX_AGENT_NUM)
+    {
+        return -1;
+    }
     fpSetIspApiData[Channel] = fpApiSet;
     fpGetIspApiData[Channel] = fpApiGet;
     return 0;
@@ -435,7 +441,7 @@ MI_S32 _MI_ISP_SetIspApiData(MI_VPE_IspApiHeader_t *pstIspDataHeader, void *pVir
 {
     MI_S32 s32Ret = MI_SUCCESS;
 
-    if (fpSetIspApiData[pstIspDataHeader->u32Channel] != NULL)
+    if (pstIspDataHeader->u32Channel < MI_ISP_MAX_AGENT_NUM && fpSetIspApiData[pstIspDataHeader->u32Channel] != NULL)
     {
         s32Ret = fpSetIspApiData[pstIspDataHeader->u32Channel](pstIspDataHeader, pVirData);
         if (s32Ret != MI_ERR_VPE_NOT_SUPPORT)
@@ -450,7 +456,7 @@ MI_S32 _MI_ISP_GetIspApiData(MI_VPE_IspApiHeader_t *pstIspDataHeader, void *pVir
 {
     MI_S32 s32Ret = MI_SUCCESS;
 
-    if (fpGetIspApiData[pstIspDataHeader->u32Channel] != NULL)
+    if (pstIspDataHeader->u32Channel < MI_ISP_MAX_AGENT_NUM && fpGetIspApiData[pstIspDataHeader->u32Channel] != NULL)
     {
         s32Ret = fpGetIspApiData[pstIspDataHeader->u32Channel](pstIspDataHeader, pVirData);
         if (s32Ret != MI_ERR_VPE_NOT_SUPPORT)
