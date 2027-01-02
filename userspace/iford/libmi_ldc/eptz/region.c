@@ -204,7 +204,7 @@ L_bcc:;
                 }
             }
         }
-L_f24:
+L_f24:;
     }
     *px_min = pmin;
     *px_max = pmax;
@@ -510,7 +510,7 @@ void region_overlap_virtical_calculation(float *mapx_l, float *mapy_l, float *ma
             }
         }
 L_24bc:
-L_24c4:
+L_24c4:;
     }
     width_diff = width - num;
     height_diff = height - num - 1;
@@ -547,7 +547,7 @@ L_24c4:
             }
         }
 L_2958:
-L_2960:
+L_2960:;
     }
     if (pmin > pmin2)
     {
@@ -625,7 +625,7 @@ int region_map_find_min_x(float *mapx, float *mapy, int width, int height, int s
             if (v20 == 1 && j < ret)
             {
                 ret = j;
-L_2cf4:
+L_2cf4:;
             }
         }
     }
@@ -692,7 +692,7 @@ int region_map_find_max_x(float *mapx, float *mapy, int width, int height, int s
             if (v20 == 1 && j > ret)
             {
                 ret = j;
-L_3054:
+L_3054:;
             }
         }
     }
@@ -759,7 +759,7 @@ int region_map_find_max_y(float *mapx, float *mapy, int width, int height, int s
             if (v20 == 1 && j > ret)
             {
                 ret = j;
-L_33dc:
+L_33dc:;
             }
         }
     }
@@ -826,7 +826,7 @@ int region_map_find_min_y(float *mapx, float *mapy, int width, int height, int s
             if (v20 == 1 && j < ret)
             {
                 ret = j;
-L_3768:
+L_3768:;
             }
         }
     }
@@ -943,7 +943,7 @@ int region_map_find_max_x_inside_Q15(Q15 *mapx_Q15, Q15 *mapy_Q15, int width, in
             {
                 ret = j;
                 break;
-L_3cf8:
+L_3cf8:;
             }
         }
     }
@@ -1062,7 +1062,7 @@ int region_map_find_min_x_inside_Q15(Q15 *mapx_Q15, Q15 *mapy_Q15, int width, in
             {
                 ret = j;
                 break;
-L_42b8:
+L_42b8:;
             }
         }
     }
@@ -1181,7 +1181,7 @@ int region_map_find_max_y_inside_Q15(Q15 *mapx_Q15, Q15 *mapy_Q15, int width, in
             {
                 ret = j;
                 break;
-L_4880:
+L_4880:;
             }
         }
     }
@@ -1300,7 +1300,7 @@ int region_map_find_min_y_inside_Q15(Q15 *mapx_Q15, Q15 *mapy_Q15, int width, in
             {
                 ret = j;
                 break;
-L_4e38:
+L_4e38:;
             }
         }
     }
