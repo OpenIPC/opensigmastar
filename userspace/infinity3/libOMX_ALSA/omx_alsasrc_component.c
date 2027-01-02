@@ -899,14 +899,6 @@ OMX_ERRORTYPE omx_alsasrc_component_MessageHandler(OMX_COMPONENTTYPE *openmaxSta
             }
         }
     }
-    else if (message->messageType == OMX_CommandPortDisable)
-    {
-        if (omx_alsasrc_component_Private->pcm)
-        {
-            pcm_close(omx_alsasrc_component_Private->pcm);
-            omx_alsasrc_component_Private->pcm = NULL;
-        }
-    }
     else if (message->messageType == OMX_CommandPortEnable)
     {
         omx_alsasrc_component_Private->pcm = pcm_open(0, 0, PCM_IN, &capture_config);
@@ -920,6 +912,13 @@ OMX_ERRORTYPE omx_alsasrc_component_MessageHandler(OMX_COMPONENTTYPE *openmaxSta
     }
 
     err = omx_base_component_MessageHandler(openmaxStandComp, message);
+
+    /* Only now: until the port is flushed the buffer thread may be in the PCM functions. */
+    if (message->messageType == OMX_CommandPortDisable && omx_alsasrc_component_Private->pcm)
+    {
+        pcm_close(omx_alsasrc_component_Private->pcm);
+        omx_alsasrc_component_Private->pcm = NULL;
+    }
 
     if (message->messageType == OMX_CommandStateSet)
     {
