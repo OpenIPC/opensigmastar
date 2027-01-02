@@ -213,6 +213,7 @@ do little harm.
 | Library | Function | What happens |
 |---------|----------|--------------|
 | CamAlgo | `set_cfgdata` | **Fixed.** builds the item in 8192 bytes on the stack; the gamma sets (GAMA_C2A_ISP, GAMA_C2A_SC) and ALSC need more, so reading the settings back from the hardware (`pIQ_ParamGetSwitch`) overwrites the stack and crashes |
+| CamAlgo | `IQ_Set_ALSC_CFG` | **Fixed.** gives 100 KB of data by value to two empty functions. Opening the camera and the first picture then need more than 150 KB of stack, and a thread of musl has 128 KB: crash |
 | CamAlgo | `set_cfgdata` | the rows of 16 and 32 bit tables are written with gaps (the row length is multiplied by the element size twice), so only the first of the 16 gain steps ends up at its place |
 | CamAlgo | `iq_handle_init` | **Fixed.** returns with the mutex held when a callback cannot be registered or memory runs out; the next open or close waits for ever |
 | CamAlgo | `PrintWDR_table_log` | **Fixed.** writes one byte behind its text buffer |

@@ -2470,13 +2470,10 @@ int IQ_Set_LSC_CFG(iq_handle_t *handle, IQ_LSC_CFG lsc, u8 isoind, u8 blkind, u8
 
 int IQ_Set_ALSC_CFG(iq_handle_t *handle, IQ_ALSC_CFG alsc, u8 isoind, u8 blkind, u8 cctind, u8 mode)
 {
-	INTERPA_ALSC_t PAinter;
 	u8 parashow;
 
+	/* Not interpolated: the two functions for it are empty, and their data took 100 KB of the stack. */
 	SET_PARSE(ALSC, BLK_ALSC);
-	memset(&PAinter, 0, sizeof(PAinter));
-	IQ_INTERPA_GET_ALSC(handle, &PAinter, isoind, blkind, cctind, mode);
-	IQ_DOINTER_ALSC(PAinter, INTER_SWITCH(handle, ALSC), &handle->iq_sub.IQ_ALSC, handle->uinter);
 	memcpy(&handle->iq_sub.IQ_ALSC, &handle->iq.IQ_ALSC[cctind], sizeof(IQ_ALSC_CFG));
 	SET_HAL(isp, ALSC);
 	MLOAD(ALSC_R_TBL, ALSC, 22);
