@@ -71,6 +71,12 @@ make -C userspace CHIPARCH=infinity3 CROSS_COMPILE=arm-openipc-linux-musleabihf-
 
 It builds without warnings with OpenIPC's musl and glibc toolchains.
 
+The threads that need more than about 64 KB of stack are created with 512 KB
+(`thread_stack.h`), because musl gives a thread only 128 KB. A program needs no linker
+option for it. Programs linked with a larger default stack are not affected: the larger
+of the two sizes is used. A thread of the program that opens the camera needs about 80 KB
+itself.
+
 The ISP's register structures are packed, as in SigmaStar's build. Newer compilers
 would write some fields in two steps, so they are also marked as aligned
 (`reg_packed.h`): every field is written once.

@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include "jobqueue.h"
 #include "thpool.h"
+#include "thread_stack.h"
 
 struct thpool {
 	pthread_t *threads;
@@ -52,7 +53,7 @@ thpool_t *thpool_init(unsigned int num_threads, int policy, int priority, char *
 	p->running = TRUE;
 
 	for (i = 0; i < num_threads; i++) {
-		rc = pthread_create(&p->threads[i], NULL, (void *(*)(void *))thread_do, p);
+		rc = thread_create(&p->threads[i], (void *(*)(void *))thread_do, p);
 		if (rc)
 			return NULL;
 		pthread_setname_np(p->threads[i], name);

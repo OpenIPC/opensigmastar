@@ -10,6 +10,7 @@
 #include "iqserver_mi.h"
 #include "iqserver_net_fun.h"
 #include "iqserver_util.h"
+#include "thread_stack.h"
 
 const char *IQSERVER_VER = "MVX2##I3g716b24bCM_IQSVR####[BR:I3_master]#XVM";
 const char *ServerDomain = "invoker.tk";
@@ -104,8 +105,10 @@ void thread_listen_handle(void)
 				printf("[%s][%s] accept failed,%s \n", __FILE__, __func__, strerror(errno));
 				continue;
 			}
-			pthread_create(&threadConn, NULL, (void *(*)(void *))thread_cmd_handle, &hConnSock);
-			pthread_join(threadConn, NULL);
+			if (thread_create(&threadConn, (void *(*)(void *))thread_cmd_handle, &hConnSock) == 0)
+				pthread_join(threadConn, NULL);
+			else
+				mst_Sock_Close(hConnSock);
 		}
 	}
 
@@ -174,8 +177,10 @@ void thread_connect_handle(void)
 			continue;
 		}
 		printf("ID:%d\n", ID);
-		pthread_create(&threadConn, NULL, (void *(*)(void *))thread_cmd_handle, &hConnSock);
-		pthread_join(threadConn, NULL);
+		if (thread_create(&threadConn, (void *(*)(void *))thread_cmd_handle, &hConnSock) == 0)
+			pthread_join(threadConn, NULL);
+		else
+			mst_Sock_Close(hConnSock);
 	}
 
 	MiExit();
@@ -190,10 +195,10 @@ int IQSERVER_Open(int width, int height, int serverMode)
 	MI_VI_SetDropFrameCount(0);
 
 	if (serverMode == 0) {
-		pthread_create(&threadHdl, NULL, (void *(*)(void *))thread_listen_handle, NULL);
+		thread_create(&threadHdl, (void *(*)(void *))thread_listen_handle, NULL);
 		pthread_setname_np(threadHdl, "IQ_LISTEN");
 	} else {
-		pthread_create(&threadHdl, NULL, (void *(*)(void *))thread_connect_handle, NULL);
+		thread_create(&threadHdl, (void *(*)(void *))thread_connect_handle, NULL);
 		pthread_setname_np(threadHdl, "IQ_CONNECT");
 	}
 	return 0;

@@ -38,6 +38,7 @@ extern "C" {
 
 #include "tsemaphore.h"
 #include "queue.h"
+#include "thread_stack.h"
 
 PortInfo* OMX_Procfs_GetPortInfoHandler(omx_base_PortType *openmaxStandPort) {
   char* DevName = NULL;
@@ -351,7 +352,7 @@ OSCL_EXPORT_REF OMX_ERRORTYPE omx_base_component_Constructor(OMX_COMPONENTTYPE *
 		setHeader(&omx_base_component_Private->sPortTypesParam[i], sizeof(OMX_PORT_PARAM_TYPE));
 	}
 
-	err = pthread_create(&omx_base_component_Private->messageHandlerThread, NULL, compMessageHandlerFunction, openmaxStandComp);
+	err = thread_create(&omx_base_component_Private->messageHandlerThread, compMessageHandlerFunction, openmaxStandComp);
 	if (err) {
 		base_constructor_remove_garbage_collected(omx_base_component_Private);
 		return OMX_ErrorInsufficientResources;
@@ -478,7 +479,6 @@ OSCL_EXPORT_REF OMX_ERRORTYPE omx_base_component_DoStateSet(OMX_COMPONENTTYPE *o
   OMX_ERRORTYPE err=OMX_ErrorNone;
   OMX_BOOL bExit = OMX_FALSE;
   pthread_attr_t oThreadAttr;
-  pthread_attr_t* pThreadAttr = NULL;
 
   DEBUG(BELA_MESSAGES | DEB_LEV_FUNCTION_NAME, "In %s for component %s(%p) change state from %i to %i\n", __func__, omx_base_component_Private->name, openmaxStandComp,
       omx_base_component_Private->state, (int)destinationState);
@@ -642,21 +642,21 @@ OSCL_EXPORT_REF OMX_ERRORTYPE omx_base_component_DoStateSet(OMX_COMPONENTTYPE *o
       }
       omx_base_component_Private->state = OMX_StateIdle;
       /** starting buffer management thread */
+      thread_attr_init(&oThreadAttr);
       if (strncmp(omx_base_component_Private->name, "OMX.mstar.alsa.alsasrc", strlen("OMX.mstar.alsa.alsasrc")) == 0) {
         struct sched_param sched;
 
-        pThreadAttr = &oThreadAttr;
-        pthread_attr_init(pThreadAttr);
-        pthread_attr_getschedparam(pThreadAttr, &sched);
-        pthread_attr_setinheritsched(pThreadAttr, PTHREAD_EXPLICIT_SCHED);
-        pthread_attr_setschedpolicy(pThreadAttr, SCHED_RR);
+        pthread_attr_getschedparam(&oThreadAttr, &sched);
+        pthread_attr_setinheritsched(&oThreadAttr, PTHREAD_EXPLICIT_SCHED);
+        pthread_attr_setschedpolicy(&oThreadAttr, SCHED_RR);
         sched.sched_priority = 95;
-        pthread_attr_setschedparam(pThreadAttr, &sched);
+        pthread_attr_setschedparam(&oThreadAttr, &sched);
       }
       omx_base_component_Private->bufferMgmtThreadID = pthread_create(&omx_base_component_Private->bufferMgmtThread,
-                                                                      pThreadAttr,
+                                                                      &oThreadAttr,
                                                                       omx_base_component_Private->BufferMgmtFunction,
                                                                       openmaxStandComp);
+      pthread_attr_destroy(&oThreadAttr);
       if(omx_base_component_Private->bufferMgmtThreadID < 0){
         DEBUG(BELA_MESSAGES | DEB_LEV_ERR, "Starting buffer management thread failed\n");
         return OMX_ErrorUndefined;

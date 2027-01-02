@@ -6,6 +6,7 @@
 #include <time.h>
 #include "isp_sys_api.h"
 #include "ptasking.h"
+#include "thread_stack.h"
 
 int MutexInit(PMutexData mutex_data)
 {
@@ -136,7 +137,7 @@ PThreadData ThreadCreate(PTHREAD_ROUTINE proc, void *private_data, BOOL detached
 	thread_data->private_data = private_data;
 	thread_data->Running = TRUE;
 	thread_data->Detached = detached;
-	pthread_attr_init(&attr);
+	thread_attr_init(&attr);
 	if (pthread_create(&thread_data->thread_id, &attr, thread_start_routine, thread_data) != 0) {
 		printf("pthread_create() failed: %s\r\n", strerror(errno));
 		IspSysFree(thread_data);

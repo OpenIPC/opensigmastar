@@ -14,6 +14,7 @@ do little harm.
 | Library | Function | What happens |
 |---------|----------|--------------|
 | CamUtil | `SyncQueueGetItemCount` | **Fixed.** never gives the mutex back; the next call on the queue waits for ever |
+| ISP, CamUtil, OMX_BELA, iqserver | threads | **Fixed.** use the default stack size, which is 128 KB with musl, too little for the picture tuning and the tuning server. Ours have at least 512 KB |
 | CamUtil | `SyncQueueReadDone` | waits up to 1.5 s for an event when the queue was full, instead of signalling the writer |
 | CamUtil | `cameraParseDebugInfo` | the copy into a value on the stack takes the length from the data |
 | CamUtil | `WriteFileByMMAP` | the size check uses the value of a pointer and the file grows only once, so a larger write ends behind the mapping |
