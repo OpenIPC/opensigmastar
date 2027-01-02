@@ -45,10 +45,10 @@ void DrvVifUt(const char *pCmdStr)
     char cmd[32];
     char BufName[16];
 
-    sscanf(pCmdStr,"%s",cmd,0);
+    sscanf(pCmdStr,"%31s",cmd,0);
     if (strcmp(cmd,"devcfg") == 0)
     {
-        sscanf(pCmdStr,"%s %u %u %u %u %u",cmd,&local_138,&local_134,&pVirt,&local_12c,&pMiu);
+        sscanf(pCmdStr,"%31s %u %u %u %u %u",cmd,&local_138,&local_134,&pVirt,&local_12c,&pMiu);
         CamOsPrintf("Dev=%u, Intf=%u, WorkMode=%u, HDR=%u\n", local_138, local_134, pVirt, local_12c);
         memset(tDevAttr.au32CompMask,0,0x7c);
         tDevAttr.eIntfMode = local_134;
@@ -62,7 +62,7 @@ void DrvVifUt(const char *pCmdStr)
     }
     if (strcmp(cmd,"deven") == 0)
     {
-        sscanf(pCmdStr,"%s %u %u",cmd,&pMiu,&tDevAttr);
+        sscanf(pCmdStr,"%31s %u %u",cmd,&pMiu,&tDevAttr);
         CamOsPrintf("Dev=%u, En=%u\n", pMiu, tDevAttr.eIntfMode);
         if (tDevAttr.eIntfMode != E_MHAL_VIF_MODE_BT656)
         {
@@ -74,7 +74,7 @@ void DrvVifUt(const char *pCmdStr)
     }
     if (strcmp(cmd,"chncfg") == 0)
     {
-        sscanf(pCmdStr,"%s %u %u %u %u %u %u %u",cmd,&local_140,&local_13c,&local_138,&local_134,&pVirt, &local_12c,&pMiu);
+        sscanf(pCmdStr,"%31s %u %u %u %u %u %u %u",cmd,&local_140,&local_13c,&local_138,&local_134,&pVirt, &local_12c,&pMiu);
         CamOsPrintf("Chn=%u, PixFmt=%u, DataPrc=%u, CropX=%u, CropY=%u, CropW=%u, CropH=%u\n", local_140, local_13c, local_138, local_134, pVirt, local_12c, pMiu);
         memset(&tDevAttr.eHDRMode,0,0x2c);
         tDevAttr.au32CompMask[1] = local_13c + 0x28;
@@ -86,7 +86,7 @@ void DrvVifUt(const char *pCmdStr)
     }
     if (strcmp(cmd,"chnen") == 0)
     {
-        sscanf(pCmdStr,"%s %u %u",cmd,&pMiu,&tDevAttr);
+        sscanf(pCmdStr,"%31s %u %u",cmd,&pMiu,&tDevAttr);
         CamOsPrintf("Chn=%u, En=%u\n", pMiu, tDevAttr.eIntfMode);
         if (tDevAttr.eIntfMode != E_MHAL_VIF_MODE_BT656)
         {
@@ -98,7 +98,7 @@ void DrvVifUt(const char *pCmdStr)
     }
     if (strcmp(cmd,"qframe") == 0)
     {
-        sscanf(pCmdStr,"%s %u %u %u %u %u",cmd,&local_144,&local_138,&local_134,&local_140,&local_13c);
+        sscanf(pCmdStr,"%31s %u %u %u %u %u",cmd,&local_144,&local_138,&local_134,&local_140,&local_13c);
         CamOsPrintf("Chn=%u, BufSize=%d\n", local_144, local_140 * local_13c * 2);
         sprintf(BufName, "WDMA%d", nBufID++);
         tDevAttr.eWorkMode = CamOsDirectMemAlloc(BufName,local_140 * local_13c * 2,&pVirt,&local_12c,&pMiu);
@@ -126,7 +126,7 @@ void DrvVifUt(const char *pCmdStr)
     if (pvVar6 == NULL)
     {
         pMiu = pvVar6;
-        sscanf(pCmdStr,"%s %d %s",cmd,&local_12c,BufName);
+        sscanf(pCmdStr,"%31s %d %15s",cmd,&local_12c,BufName);
         CamOsPrintf("Chn=%u, File=%s\n", local_12c, BufName);
         MHal_VIF_QueryFrames((MHal_VIF_CHN)local_12c,0,(MS_U32 *)&pMiu);
         if (pMiu != NULL)
@@ -149,7 +149,7 @@ void DrvVifUt(const char *pCmdStr)
     {
         if (strcmp(cmd,"qframe_cus_buf") == 0)
         {
-            sscanf(pCmdStr,"%s %u %u %u %u %u %x",cmd,&local_13c,&pVirt,&local_12c,&local_138,&local_134, &pMiu);
+            sscanf(pCmdStr,"%31s %u %u %u %u %u %x",cmd,&local_13c,&pVirt,&local_12c,&local_138,&local_134, &pMiu);
             CamOsPrintf("Chn=%u, BufSize=%d\n", local_13c, local_138 * local_134 * 2);
             memset(&tDevAttr,0,0x58);
             tDevAttr.eIntfMode = (MHal_VIF_IntfMode_e)CamOsDirectMemPhysToMiu(pMiu);
@@ -172,7 +172,7 @@ void DrvVifUt(const char *pCmdStr)
             {
                 u64MiuAddr = 0;
                 local_12c = pvVar6;
-                sscanf(pCmdStr,"%s %d %X",cmd,&pVirt,&local_12c);
+                sscanf(pCmdStr,"%31s %d %X",cmd,&pVirt,&local_12c);
                 CamOsPrintf("ID=%u, Size=0x%X\n", pVirt, local_12c);
                 if (pVirt < (void *)0x9)
                 {
@@ -196,14 +196,14 @@ void DrvVifUt(const char *pCmdStr)
                 {
                     if (strcmp(cmd,"mask") == 0)
                     {
-                        sscanf(pCmdStr,"%s %u %u",cmd,&pMiu,&tDevAttr);
+                        sscanf(pCmdStr,"%31s %u %u",cmd,&pMiu,&tDevAttr);
                         CamOsPrintf("Chn=%u, mask=%u\n", pMiu, tDevAttr.eIntfMode);
                         MHal_VIF_InputMask((MHal_VIF_CHN)pMiu,(u8)tDevAttr.eIntfMode);
                         return;
                     }
                     if (strcmp(cmd,"wfifo_cfg") == 0)
                     {
-                        sscanf(pCmdStr,"%s %u %u %u %u",cmd,&pVirt,&local_12c,&pMiu,&tDevAttr);
+                        sscanf(pCmdStr,"%31s %u %u %u %u",cmd,&pVirt,&local_12c,&pMiu,&tDevAttr);
                         if (((((((u32)pVirt & 0xf) == 0) && (((u32)local_12c & 0xf) == 0)) && (((u32)pMiu & 0xf) == 0)) && (((tDevAttr.eIntfMode & 0xf) == E_MHAL_VIF_MODE_BT656 && (pVirt != (void *)0x30)))) && ((local_12c != (void *)0x30 && ((pMiu != (void *)0x30 && (tDevAttr.eIntfMode != 0x30))))))
                         {
                             if ((int)pMiu + tDevAttr.eIntfMode + (int)pVirt + (int)local_12c < 0x41)
@@ -250,7 +250,7 @@ void DrvVifUt(const char *pCmdStr)
                     if (strcmp(cmd,"autotest") != 0)
                         return;
                     puVar7 = CamOsMemAlloc(0x400);
-                    sscanf(pCmdStr,"%s %u %s %d",cmd,&pVirt,BufName,&local_12c);
+                    sscanf(pCmdStr,"%31s %u %15s %d",cmd,&pVirt,BufName,&local_12c);
                     CamOsPrintf("Chn=%u, OutputFile=%s\n", pVirt, BufName);
                     DrvVif_IntGet((VIF_CHANNEL_e)pVirt,&tIntInfo);
                     uVar2 = tIntInfo.u32RisingCnt;
@@ -282,7 +282,7 @@ void DrvVifUt(const char *pCmdStr)
                     CamOsMemRelease(puVar7);
                     return;
                 }
-                sscanf(pCmdStr,"%s %u %u %u %u %u %d",cmd,&local_13c,&pVirt,&local_12c,&local_138, &local_134,&pMiu);
+                sscanf(pCmdStr,"%31s %u %u %u %u %u %d",cmd,&local_13c,&pVirt,&local_12c,&local_138, &local_134,&pMiu);
                 CamOsPrintf("Chn=%u, BufSize=%d, BufID=%d\n", local_13c, local_138 * local_134 * 2, pMiu);
                 if (pMiu < (void *)0x9)
                 {
@@ -296,7 +296,7 @@ void DrvVifUt(const char *pCmdStr)
             }
             else
             {
-                sscanf(pCmdStr,"%s %d",cmd,&pMiu);
+                sscanf(pCmdStr,"%31s %d",cmd,&pMiu);
                 if (pMiu < (void *)0x9)
                 {
                     if (*(int *)((int)u64BufMiuAddrs + (int)pMiu * 8 + 4) == 0 && (int)u64BufMiuAddrs[(int)pMiu] == 0)
@@ -314,7 +314,7 @@ void DrvVifUt(const char *pCmdStr)
             goto LAB_0004fb00;
         }
         pMiu = pvVar6;
-        sscanf(pCmdStr,"%s %d",cmd,&local_12c);
+        sscanf(pCmdStr,"%31s %d",cmd,&local_12c);
         CamOsPrintf("dequeue buf Chn=%u \n", local_12c);
         MHal_VIF_QueryFrames((MHal_VIF_CHN)local_12c,0,(MS_U32 *)&pMiu);
         if (pMiu != NULL)

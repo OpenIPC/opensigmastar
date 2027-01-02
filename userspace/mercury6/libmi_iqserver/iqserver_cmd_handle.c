@@ -109,6 +109,7 @@ int MI_IQSERVER_SetApi(MI_U32 ispDevId, MI_U32 ispChn, MI_IQSERVER_Buff_t *pCmdB
 MI_S32 SendResponseHeader(int Sock, MI_IQSERVER_ResCode_e ResCode, MI_U32 DataLen, MI_IQSERVER_ProtocolType_e ProtocolType);
 MI_S32 SendResponseData(int Sock, MI_U8 *SndBuf, MI_U32 SndLen, MI_IQSERVER_ProtocolType_e ProtocolType);
 int SendResponseDataArray(int Sock, MI_IQSERVER_BuffArray_t *pBufArray, MI_U32 SndLen);
+void ReleaseResponseDataArray(MI_IQSERVER_Buff_t *pGetBuf);
 
 extern int FBD_Execute(void *pSrc, void *pDst, int width, int height);
 
@@ -1987,6 +1988,13 @@ int MI_IQSERVER_GetApi(MI_U32 ispDevId, MI_U32 ispChn, MI_IQSERVER_Buff_t *pCmdB
 
     apiId = *(MI_U16 *)pCmdBuf->pAddr;
 
+    /* This "get" takes the address where the ISP writes the picture, and the buffer holds what the client sent before. */
+    if (apiId == ID_API_CUS_ENABLE_ISP_OUT_IMAGE)
+    {
+        IQSERVER_ERR(2039, "APIID:%d is not for a client\n", apiId);
+        return -1;
+    }
+
     gettimeofday(&start, NULL);
 
     MI_U32 apiLen;
@@ -2772,8 +2780,7 @@ MI_S32 SendResponseData(int Sock, MI_U8 *SndBuf, MI_U32 SndLen, MI_IQSERVER_Prot
 int SendResponseDataArray(int Sock, MI_IQSERVER_BuffArray_t *pBufArray, MI_U32 SndLen)
 {
     int length = 0, ret = 0;
-    MI_IQSERVER_BuffArray_t *p = NULL, *pnext = NULL;
-    MI_SYS_BUF_HANDLE hHandle;
+    MI_IQSERVER_BuffArray_t *p = NULL;
 
     if (Sock <= 0 || NULL == pBufArray->buff.pAddr || 0 == SndLen)
     {
@@ -2802,36 +2809,6 @@ int SendResponseDataArray(int Sock, MI_IQSERVER_BuffArray_t *pBufArray, MI_U32 S
         p = p->next;
     }
 
-    while (p != NULL)
-    {
-        pnext = p->back;
-        hHandle = p->reserved;
-        if (hHandle)
-        {
-            if (pBufArray->type == 0)
-            {
-                MI_SYS_ChnOutputPortPutBuf(hHandle);
-            }
-            else if (pBufArray->type == 2)
-            {
-                MI_IQSERVER_FreeDmaBuffer(NULL, hHandle, p->buff.pAddr, p->buff.u32ContentSize);
-            }
-        }
-
-        if (pBufArray != p)
-        {
-            free(p);
-        }
-        p = pnext;
-    }
-
-    if (pBufArray->type == 1)
-    {
-        MI_IQSERVER_FreeDmaBuffer(NULL, pBufArray->reserved, pBufArray->buff.pAddr, pBufArray->buff.u32ContentSize);
-    }
-
-    memset(pBufArray, 0, sizeof(MI_IQSERVER_BuffArray_t));
-
     if (length != SndLen)
     {
         IQSERVER_ERR(3063, "already send length:[%d], total:[%d]\n", length, SndLen);
@@ -2839,4 +2816,40 @@ int SendResponseDataArray(int Sock, MI_IQSERVER_BuffArray_t *pBufArray, MI_U32 S
     }
 
     return 0;
+}
+
+/* Give back the pictures that a command left in iqsvr_buff_array, sent or not, and restore the heap buffer. */
+void ReleaseResponseDataArray(MI_IQSERVER_Buff_t *pGetBuf)
+{
+    MI_IQSERVER_BuffArray_t *pBufArray = &iqsvr_buff_array;
+    MI_IQSERVER_BuffArray_t *p = NULL, *pnext = NULL;
+
+    if (pGetBuf->pAddr != (MI_U8 *)pBufArray)
+    {
+        return;
+    }
+
+    for (p = pBufArray; p != NULL; p = pnext)
+    {
+        pnext = p->next;
+        if (pBufArray->type == 0)
+        {
+            if (p->reserved)
+            {
+                MI_SYS_ChnOutputPortPutBuf(p->reserved);
+            }
+        }
+        else if (p->buff.pAddr)
+        {
+            MI_IQSERVER_FreeDmaBuffer(NULL, p->reserved, p->buff.pAddr, p->buff.u32ContentSize);
+        }
+
+        if (p != pBufArray)
+        {
+            free(p);
+        }
+    }
+
+    memset(pBufArray, 0, sizeof(MI_IQSERVER_BuffArray_t));
+    *pGetBuf = iqsvr_buff;
 }

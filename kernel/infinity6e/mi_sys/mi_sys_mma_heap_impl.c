@@ -324,6 +324,43 @@ mi_sys_mma_allocator_t *mi_sys_mma_allocator_create(const char *mma_heap_name, l
     return pst_mma_allocator;
 }
 
+/* give the MMU entries of one plane back, with semlock held */
+static void mi_sys_mma_allocator_unmap_entries(mi_sys_mma_allocator_t *pst_mma_allocator, long unsigned int offset_in_heap, long unsigned int length)
+{
+    if (pst_mma_allocator->real_entry_num
+        && (!strncmp("MMU_MMA", pst_mma_allocator->heap_name, strlen(pst_mma_allocator->heap_name))
+            || strcmp(Chip_Get_Platform_Name(), "I2M")))
+    {
+        int i;
+        long unsigned int mmu_entry_begidx, mmu_entry_endidx;
+
+        mmu_entry_begidx = offset_in_heap >> MMU_ENTRY_SHIFT;
+        mmu_entry_endidx = (offset_in_heap + length) >> MMU_ENTRY_SHIFT;
+        if (!((offset_in_heap + length) & (MMU_ENTRY_SIZE - 1)))
+        {
+            mmu_entry_endidx--;
+        }
+
+        for (i = mmu_entry_begidx; i <= mmu_entry_endidx; i++)
+        {
+            int ret;
+
+            ret = CamOsAtomicDecReturn(&pst_mma_allocator->mmu_va_entry_refcnt[i]);
+            MI_SYS_BUG_ON(434, ret<0);
+            if (ret == 0)
+            {
+                MMU_MMA_PA_Slice_t *pstMMUPASlice = pst_mma_allocator->mmu_va2pa_map[i];
+
+                MI_SYS_BUG_ON(438, pstMMUPASlice==NULL || pstMMUPASlice->current_mmu_index!=i);
+                MDrv_MMU_UnMap(i);
+                CAM_OS_LIST_ADD(&pstMMUPASlice->list, &pst_mma_allocator->free_mmu_pa_slice_list);
+                pstMMUPASlice->current_mmu_index = -1;
+                pst_mma_allocator->free_list_length++;
+            }
+        }
+    }
+}
+
 static inline void mi_sys_mma_allocator_free_allocation(mi_sys_mma_allocator_t *pst_mma_allocator, mi_sys_mma_buf_allocation_t *pst_mma_allocation)
 {
     int ret;
@@ -338,38 +375,7 @@ static inline void mi_sys_mma_allocator_free_allocation(mi_sys_mma_allocator_t *
         CamOsTsemDown(&pst_mma_allocator->semlock);
         mi_sys_free_chunk(&pst_mma_allocator->chunk_mgr, pst_mma_allocation->offset_in_heap[u8bufcnt]);
 
-        if (pst_mma_allocator->real_entry_num
-            && (!strncmp("MMU_MMA", pst_mma_allocator->heap_name, strlen(pst_mma_allocator->heap_name))
-                || strcmp(Chip_Get_Platform_Name(), "I2M")))
-        {
-            int i;
-            long unsigned int mmu_entry_begidx, mmu_entry_endidx;
-
-            mmu_entry_begidx = pst_mma_allocation->offset_in_heap[u8bufcnt] >> MMU_ENTRY_SHIFT;
-            mmu_entry_endidx = (pst_mma_allocation->offset_in_heap[u8bufcnt] + pst_mma_allocation->length) >> MMU_ENTRY_SHIFT;
-            if (!((pst_mma_allocation->offset_in_heap[u8bufcnt] + pst_mma_allocation->length) & (MMU_ENTRY_SIZE - 1)))
-            {
-                mmu_entry_endidx--;
-            }
-
-            for (i = mmu_entry_begidx; i <= mmu_entry_endidx; i++)
-            {
-                int ret;
-
-                ret = CamOsAtomicDecReturn(&pst_mma_allocator->mmu_va_entry_refcnt[i]);
-                MI_SYS_BUG_ON(434, ret<0);
-                if (ret == 0)
-                {
-                    MMU_MMA_PA_Slice_t *pstMMUPASlice = pst_mma_allocator->mmu_va2pa_map[i];
-
-                    MI_SYS_BUG_ON(438, pstMMUPASlice==NULL || pstMMUPASlice->current_mmu_index!=i);
-                    MDrv_MMU_UnMap(i);
-                    CAM_OS_LIST_ADD(&pstMMUPASlice->list, &pst_mma_allocator->free_mmu_pa_slice_list);
-                    pstMMUPASlice->current_mmu_index = -1;
-                    pst_mma_allocator->free_list_length++;
-                }
-            }
-        }
+        mi_sys_mma_allocator_unmap_entries(pst_mma_allocator, pst_mma_allocation->offset_in_heap[u8bufcnt], pst_mma_allocation->length);
         CamOsTsemUp(&pst_mma_allocator->semlock);
 
         if (pst_mma_allocation->kern_vmap_ptr[u8bufcnt])
@@ -458,6 +464,7 @@ MI_SYS_BufferAllocation_t *mi_sys_mma_allocator_alloc(mi_sys_Allocator_t *pstAll
 
             for (i = 0; i < u8FrameCnt; i++)
             {
+                mi_sys_mma_allocator_unmap_entries(pst_mma_allocator, pst_mma_allocation->offset_in_heap[i], size_to_alloc);
                 mi_sys_free_chunk(&pst_mma_allocator->chunk_mgr, pst_mma_allocation->offset_in_heap[i]);
             }
             CamOsMemCacheFree(&mi_sys_mma_allocation_cachep, pst_mma_allocation);
@@ -490,6 +497,11 @@ MI_SYS_BufferAllocation_t *mi_sys_mma_allocator_alloc(mi_sys_Allocator_t *pstAll
 
             if (pst_mma_allocator->free_list_length <= count)
             {
+                for (i = 0; i < u8FrameCnt; i++)
+                {
+                    mi_sys_mma_allocator_unmap_entries(pst_mma_allocator, pst_mma_allocation->offset_in_heap[i], size_to_alloc);
+                    mi_sys_free_chunk(&pst_mma_allocator->chunk_mgr, pst_mma_allocation->offset_in_heap[i]);
+                }
                 CamOsMemCacheFree(&mi_sys_mma_allocation_cachep, pst_mma_allocation);
                 mi_sys_free_chunk(&pst_mma_allocator->chunk_mgr, offset_in_heap);
                 CamOsTsemUp(&pst_mma_allocator->semlock);

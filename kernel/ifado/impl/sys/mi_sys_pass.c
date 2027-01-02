@@ -75,11 +75,14 @@
     do                                                                              \
     {                                                                               \
         (pstRT)->pCmdInf = NULL;                                                    \
+        (pstRT)->pstBarriedDevPass = NULL;                                          \
         CAM_OS_INIT_LIST_HEAD(&(pstRT)->list_of_later_barrier_devpass);             \
         CAM_OS_INIT_LIST_HEAD(&(pstRT)->stDMABasedLowLatencyOutputTaskPendingList); \
         (pstRT)->bRenderDelayProcDevPassPhase = FALSE;                              \
         (pstRT)->pstDelayProcDevPass = NULL;                                        \
         (pstRT)->u32InferPulseIndex = 0;                                            \
+        (pstRT)->u32AsyncOutputAccumFrameNumber = 0;                                \
+        (pstRT)->u32InferSequenceNumber = 0;                                        \
         CamOsMemset((pstRT)->comm_name, 0, sizeof((pstRT)->comm_name));                  \
     } while (0)
 extern CamOsIdr_t g_miSysDevPassIdr;

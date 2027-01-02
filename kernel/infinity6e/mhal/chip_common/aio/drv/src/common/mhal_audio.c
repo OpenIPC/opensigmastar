@@ -106,6 +106,7 @@ MS_S32 MHAL_AUDIO_Init(void *pdata)
     if (_gnInitialed > 2)
     {
         CamOsPrintf("[AUDIO ERROR]in %s, Open too much device !!!\n", __FUNCTION__);
+        CamOsMutexUnlock(&_gtAudInitMutex);
         return -1;
     }
     CamOsMutexUnlock(&_gtAudInitMutex);
@@ -121,6 +122,8 @@ MS_S32 MHAL_AUDIO_DeInit(void)
     if (_gnInitialed < 0)
     {
         CamOsPrintf("[AUDIO ERROR]in %s, No more Device !!!\n", __FUNCTION__);
+        _gnInitialed = 0;
+        CamOsMutexUnlock(&_gtAudInitMutex);
         return -1;
     }
     CamOsMutexUnlock(&_gtAudInitMutex);

@@ -109,6 +109,8 @@ void sba_completeChn(sba_buf_queue_t *bufq, sba_subbufhead_t *subbufhead, MI_U16
 
 sba_bufhead_t *sba_dequeuebuf(sba_buf_queue_t *bufq);
 
+sba_bufhead_t *sba_dequeuebufnocheck(sba_buf_queue_t *bufq);
+
 void sba_dump_bufQ(sba_buf_queue_t *bufq);
 
 void sba_dumpbufQ(sba_buf_queue_t *bufq, int *idMaskArray, int *idMaskArray1, int *flagMaskArray, int *bufCnt, int *bufid);

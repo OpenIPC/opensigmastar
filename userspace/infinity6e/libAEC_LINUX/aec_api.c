@@ -215,6 +215,11 @@ int IaaAec_Run(AEC_HANDLE handle, short *pss_aduio_near_end, short *pss_aduio_fa
         ALGO_ERR("[AEC]Platform/License check failed!!");
         return AEC_FAILURE;
     }
+    if (!pss_aduio_near_end || !pss_aduio_far_end)
+    {
+        ALGO_ERR("[AEC]The audio buffer is NULL");
+        return AEC_FAILURE;
+    }
     read_frame(aec->near[0], pss_aduio_near_end, aec->near_channels);
     read_frame(aec->far[0], pss_aduio_far_end, aec->far_channels);
     aec->clipped      = is_clipped(pss_aduio_near_end, AEC_FRAME * aec->near_channels);

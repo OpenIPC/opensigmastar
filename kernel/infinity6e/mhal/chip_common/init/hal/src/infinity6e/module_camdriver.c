@@ -29,18 +29,26 @@ void mstar_csi_exit(void);
 void RgnSysfsDeInit(void);
 void DivpProcDeInit(void);
 
+/* a board can do without one of them, so the others are still started */
+#define CAMDRIVER_CHECK(fn)                                      \
+    do {                                                         \
+        int ret = fn();                                          \
+        if (ret)                                                 \
+            printk(KERN_ERR "mhal: %s failed: %d\n", #fn, ret); \
+    } while (0)
+
 int camdriver_init(void)
 {
     ISRCB_EarlyInit();
-    mstar_csi_init();
-    DrvVif_Init();
-    mstar_sensorif_init_driver();
+    CAMDRIVER_CHECK(mstar_csi_init);
+    CAMDRIVER_CHECK(DrvVif_Init);
+    CAMDRIVER_CHECK(mstar_sensorif_init_driver);
     drv_venc_init();
     DRV_LDC_Init_KernelModule();
     _DrvSclVpeModuleInit();
-    Isp_Driver_Init();
-    IspMid_Driver_Init();
-    mload_init();
+    CAMDRIVER_CHECK(Isp_Driver_Init);
+    CAMDRIVER_CHECK(IspMid_Driver_Init);
+    CAMDRIVER_CHECK(mload_init);
     _DrvPnlModuleInit();
     _DrvDispModuleInit();
     _DrvMipiTxCsiModuleInit();

@@ -182,6 +182,7 @@ relocations are unchanged.
 | `libcam_os_wrapper.so`, `libcam_fs_wrapper.so` | mercury6 | SigmaStar's CamOs OS abstraction for user space | SigmaStar's own source, at the revision the SDK's libraries were built from (`userspace/mercury6`) |
 | `libmi_*.so` (ai, ao, cipher, common, disp, divp, gyro, ipu, iqserver, isp, ive, ldc, mipitx, panel, rgn, sed, sensor, shadow, sys, vdf, vdisp, venc, vif, vpe), `libcus3a.so`, `libispalgo.so`, `libcam_os_wrapper.so`, `libcam_fs_wrapper.so`, and the detection, sound and codec libraries | infinity6e | the SDK's user-space libraries, which applications link: drop-ins for them | rebuilt in this repository from SigmaStar's libraries; the detection and sound libraries are new source, partly shared with infinity6c (`userspace/infinity6e`); see [docs/infinity6e.md](docs/infinity6e.md) |
 | `libmi_*.so` (ai, ao, common, disp, divp, gyro, ipu, iqserver, isp, ive, ldc, panel, rgn, sed, sensor, shadow, sys, vdf, venc, vif, vpe), `libcus3a.so`, `libispalgo.so`, `libcam_os_wrapper.so`, `libcam_fs_wrapper.so`, and the detection, sound and codec libraries | infinity6b0 | the SDK's user-space libraries, which applications link: drop-ins for them | rebuilt in this repository from SigmaStar's libraries; most sources are shared with infinity6e and infinity6c (`userspace/infinity6b0`, `userspace/infinity6b0.mk`); see [docs/infinity6b0.md](docs/infinity6b0.md) |
+| `libmi.so`, `libmi_isp.so`, `iqserver.so`, `libMTE_LINUX.so`, `libcamera.so`, `libCam*.so`, `libISP*.so`, `libOMX_*.so`, `libat.so`, `libtinyalsa.so` | infinity3 | the SDK's user-space libraries: drop-ins for them | rebuilt in this repository from SigmaStar's libraries and the open-source projects they contain (`userspace/infinity3`, `userspace/infinity3.mk`); see [docs/infinity3.md](docs/infinity3.md) |
 | `libsigma3a.so` | infinity6e | SigmaStar's 3A algorithm library | rebuilt in this repository from the Infinity6E build that SigmaStar's 2021-11-16 Mercury6 release also ships, with full debug information (`userspace/infinity6e`); not checked against an Infinity6E SDK |
 
 MI_DISP itself (`mi_disp.ko`) is still the SDK's; the display HAL under it
@@ -208,7 +209,7 @@ infinity6b0 against `sigmastar-infinity6b0`,
 mercury6 against a Mercury6 4.9.227 kernel, infinity6c against OpenIPC/linux
 `sigmastar-infinity6c`, ifado against `sigmastar-ifado`; the docs pages give the kernel configs and toolchains.
 
-The user-space libraries of mercury6, infinity6c, infinity6e, infinity6b0 and ifado build with the toolchain
+The user-space libraries of mercury6, infinity6c, infinity6e, infinity6b0, ifado and infinity3 build with the toolchain
 alone:
 
 ```sh
@@ -217,6 +218,7 @@ make -C userspace CHIPARCH=infinity6c CROSS_COMPILE=arm-openipc-linux-musleabihf
 make -C userspace CHIPARCH=infinity6e CROSS_COMPILE=arm-openipc-linux-gnueabihf-
 make -C userspace CHIPARCH=infinity6b0 CROSS_COMPILE=arm-openipc-linux-musleabihf-
 make -C userspace CHIPARCH=ifado CROSS_COMPILE=arm-openipc-linux-musleabihf-
+make -C userspace CHIPARCH=infinity3 CROSS_COMPILE=arm-openipc-linux-musleabihf-
 ```
 
 infinity6's build the same way with `CHIPARCH=infinity6` (GCC 12 or newer).

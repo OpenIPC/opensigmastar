@@ -581,8 +581,13 @@ MI_S32 MI_SNR_IMPL_CustFunction(MI_SNR_PAD_ID_e ePADId, MI_U32 u32CmdId, MI_U32 
     }
 
     pDriverData = CamOsMemAlloc(u32DataSize);
-    MI_SYS_BUG_ON(585, !pDriverData);
-    ExecFunc(586, copy_from_user(pDriverData, pCustData, u32DataSize), 0);
+    if (!pDriverData)
+        return MI_ERR_SNR_FAIL;
+    if (copy_from_user(pDriverData, pCustData, u32DataSize))
+    {
+        CamOsMemRelease(pDriverData);
+        return MI_ERR_SNR_INVALID_PARA;
+    }
 
     ExecFunc(588, MHal_SNR_CustFunction(eMhalSnrPadId, u32CmdId, pDriverData), 0);
 
@@ -813,7 +818,7 @@ static MI_S32 _MI_SNR_ProcSetMirrorFlip(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32
     bMirror = CamOsStrtoul((const char *)argv[2], NULL, 10);
     bFlip = CamOsStrtoul((const char *)argv[3], NULL, 10);
 
-    if (eSnrPadId > E_MI_SNR_PAD_ID_MAX)
+    if (eSnrPadId >= E_MI_SNR_PAD_ID_MAX)
     {
         handle.OnPrintOut(handle, "not support Padid %d\n", eSnrPadId);
         return MI_ERR_SNR_NOT_SUPPORT;
@@ -855,7 +860,7 @@ static MI_S32 _MI_SNR_ProcSetFps(MI_SYS_DEBUG_HANDLE_t handle, MI_U32 u32DevId, 
     eSnrPadId = CamOsStrtoul((const char *)argv[1], NULL, 10);
     u32Fps = CamOsStrtoul((const char *)argv[2], NULL, 10);
 
-    if (eSnrPadId > E_MI_SNR_PAD_ID_MAX)
+    if (eSnrPadId >= E_MI_SNR_PAD_ID_MAX)
     {
         handle.OnPrintOut(handle, "not support Padid %d\n", eSnrPadId);
         return MI_ERR_SNR_NOT_SUPPORT;

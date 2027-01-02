@@ -289,6 +289,10 @@ MS_S32 DRV_CAM_AF_GetDetectFlatZone(cam_af_handle_t *handle, MI_ISP_AF_DetectFla
 
 MS_S32 DRV_CAM_AF_SetAdjust(cam_af_handle_t *handle, MI_ISP_AF_AdjustType_t *strAdjust)
 {
+    /* The delay and the one after it are looked up in u16HistPos. */
+    if (strAdjust->u8AfAccDelay > 2)
+        return -1;
+
     handle->UserSetting.strAdjust = *strAdjust;
     return 0;
 }
@@ -3116,6 +3120,22 @@ static void AF_CheckTrigger(cam_af_handle_t *handle)
     }
 }
 
+/* Only the continuous algorithm starts the auto exposure again, so do it here when another one or none runs. */
+static void AF_ResumeAe(cam_af_handle_t *handle)
+{
+    MI_ISP_AE_SmStateType_e aeStateInfor = E_SS_AE_STATE_NORMAL;
+
+    if (!handle->u8PausedAe)
+        return;
+    if ((handle->UserSetting.strAttr.eState == E_SS_AF_STATE_NORMAL)
+        && (handle->UserSetting.strAttr.eType == E_SS_AF_OP_TYP_AUTO)
+        && (handle->UserSetting.strAttr.eAlgo == E_SS_AF_ALGO_CONTINUOUS))
+        return;
+
+    MI_ISP_AE_SetState(handle->nDev, handle->nCh, &aeStateInfor);
+    handle->u8PausedAe = 0;
+}
+
 static void AF_UpdateAeState(cam_af_handle_t *handle)
 {
     MI_ISP_AE_SmStateType_e aeStateInfor = E_SS_AE_STATE_NORMAL;
@@ -3140,11 +3160,13 @@ static void AF_UpdateAeState(cam_af_handle_t *handle)
     {
         aeStateInfor = E_SS_AE_STATE_PAUSE;
         MI_ISP_AE_SetState(handle->nDev, handle->nCh, &aeStateInfor);
+        handle->u8PausedAe = 1;
     }
     else if (!bSearching && (aeStateInfor == E_SS_AE_STATE_PAUSE))
     {
         aeStateInfor = E_SS_AE_STATE_NORMAL;
         MI_ISP_AE_SetState(handle->nDev, handle->nCh, &aeStateInfor);
+        handle->u8PausedAe = 0;
     }
     handle->Info.strQueryInfo.bIsStable = bSearching ? E_SS_AF_FALSE : E_SS_AF_TRUE;
 }
@@ -3905,6 +3927,7 @@ MS_S32 DoAf(AfHandle Handle, AfInput_t *input_param, AfOutput_t *output_param)
     }
     pStatus->u8UpdateFDCoor = 0;
 
+    AF_ResumeAe(handle);
     if (handle->UserSetting.strAttr.eState == E_SS_AF_STATE_NORMAL)
     {
         if (handle->UserSetting.strAttr.eType == E_SS_AF_OP_TYP_AUTO)

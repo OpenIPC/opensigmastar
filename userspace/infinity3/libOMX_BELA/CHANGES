@@ -1,0 +1,12 @@
+libOMX_BELA is Bellagio 0.9.3 (LGPL 2.1 or later) with SigmaStar's changes for
+infinity3, dated 2017:
+
+- omxcore.c: the components come from a fixed list of libOMX_*.so instead of the
+  register file; buffers in physical memory (_OMX_Alloc_DMEM), properties, debug
+  levels, content of /proc/mstar/OMX.
+- base/omx_base_port.c: dmem buffers, frame rate counters, names of the
+  encoders' buffers.
+- base/omx_base_filter.c: waits with a time limit, buffers kept for the encoder.
+- tsemaphore.c: monotonic clock, tsem_timed_down.
+- queue.c: refuses a NULL element.
+- new files: omx_gop.c (frame buffer), procfs.c, rate_control.c, version.c.

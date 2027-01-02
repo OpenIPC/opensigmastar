@@ -56,7 +56,8 @@ static int bConnExit;
 static int bHdlExit;
 static const char *ConnectPort = "9876";
 static const char *ServerDomain = "";
-static MI_BOOL ISThreadRuning;
+static volatile MI_BOOL ISThreadRuning;
+static volatile MI_BOOL bListenRuning;
 static MI_U8 bUartConnExit;
 MI_BOOL ISUartThreadRuning;
 MI_S32 g_vpeChn;
@@ -312,6 +313,7 @@ void thread_listen_handle(void)
     int hListenSock = -1;
     struct sockaddr_in addr;
 
+    pthread_setname_np(pthread_self(), "IQSERVER_LISTEN");
     pthread_detach(pthread_self());
     MI_U32 nListenPort = get_server_listen_port();
     printf("[%s][%s]server listen port is %d\n", "iqserver_api.c", __FUNCTION__, nListenPort);
@@ -323,6 +325,7 @@ void thread_listen_handle(void)
             if (hListenSock < 0)
             {
                 printf("[%s][%s] create listen port failed \n", "iqserver_api.c", __FUNCTION__);
+                bListenRuning = 0;
                 return;
             }
         }
@@ -364,6 +367,7 @@ void thread_listen_handle(void)
         }
     }
     mst_Sock_Close(hListenSock);
+    bListenRuning = 0;
     pthread_exit(0);
 }
 
@@ -651,6 +655,7 @@ void thread_uart_listen_handle(void)
     MI_S32 ttyFd = -1;
     char strStart[13] = {0};
 
+    pthread_setname_np(pthread_self(), "IQSERVER_UART_L");
     pthread_detach(pthread_self());
     while (bHdlExit == 0)
     {
@@ -735,7 +740,13 @@ MI_S32 MI_IQSERVER_SetDataPath(char *path)
 MI_S32 MI_IQSERVER_Open(MI_U16 width, MI_U16 height, MI_S32 vpeChn)
 {
     MI_SNR_PlaneInfo_t stSnrPlane0Info;
+    int i;
 
+    /* The threads of a server that was closed a moment ago still use the picture buffers and the port. */
+    for (i = 0; i < 500 && bHdlExit != 0 && (bListenRuning != 0 || ISThreadRuning != 0); i++)
+    {
+        usleep(10000);
+    }
     g_vpeChn = vpeChn;
     g_CustFunc = _MI_IQSERVER_DefCustFunc;
     memset(&iqsvr_buff, 0, sizeof(MI_IQSERVER_Buff_t));
@@ -744,8 +755,12 @@ MI_S32 MI_IQSERVER_Open(MI_U16 width, MI_U16 height, MI_S32 vpeChn)
     bConnExit = 0;
     bHdlExit = 0;
     bUartConnExit = 0;
-    pthread_create(&threadHdl, 0, (void * (*)(void *))&thread_listen_handle, 0);
-    pthread_setname_np(threadHdl, "IQSERVER_LISTEN");
+    bListenRuning = 1;
+    if (pthread_create(&threadHdl, 0, (void * (*)(void *))&thread_listen_handle, 0) != 0)
+    {
+        bListenRuning = 0;
+        return 1;
+    }
     if (getIspUartDebugEnable() != 0)
     {
         printf("[iqsvr info]:%s[%d]: ", __FUNCTION__, 807);
@@ -760,7 +775,6 @@ MI_S32 MI_IQSERVER_Open(MI_U16 width, MI_U16 height, MI_S32 vpeChn)
         {
             kill(pid, 19);
             pthread_create(&threadHdl, 0, (void * (*)(void *))&thread_uart_listen_handle, 0);
-            pthread_setname_np(threadHdl, "IQSERVER_UART_LISTEN");
         }
     }
     return 0;

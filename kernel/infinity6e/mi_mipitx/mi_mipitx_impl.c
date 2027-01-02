@@ -265,6 +265,7 @@ MI_S32 MI_MipiTx_IMPL_CreateChannel(MI_U32 u32ChannelId, MI_MipiTx_ChannelAttr_t
     MI_MipiTx_ChnRes_t *pstMipiTxChnRes = NULL;
     MhalMipiTxCsiParamConfig_t stMipiTxParam;
     MI_MipiTx_DevRes_t *pstDevRes = &gstMipiTxDevRes;
+    MI_MipiTx_ChannelSwapType_e peChnSwap[5];
 
     memset(&stMipiTxParam, 0, sizeof(MhalMipiTxCsiParamConfig_t));
     if (pstMipiTxChAttr == NULL)
@@ -293,6 +294,9 @@ MI_S32 MI_MipiTx_IMPL_CreateChannel(MI_U32 u32ChannelId, MI_MipiTx_ChannelAttr_t
         return MI_ERR_MIPITX_CHNID_INVALID;
     }
 
+    if (pstMipiTxChAttr->peChSwapType != NULL && CamOsCopyFromUpperLayer(peChnSwap, pstMipiTxChAttr->peChSwapType, sizeof(peChnSwap)))
+        return MI_ERR_MIPITX_ILLEGAL_PARAM;
+
     CamOsTsemDown(&stChnnMutex[pstMipiTxChnRes->u32ChnId]);
     if (MhalMipiTxCsiCreateInstance(&pstMipiTxChnRes->pMipiTxCtx) != TRUE)
     {
@@ -317,9 +321,6 @@ MI_S32 MI_MipiTx_IMPL_CreateChannel(MI_U32 u32ChannelId, MI_MipiTx_ChannelAttr_t
     }
     else
     {
-        MI_MipiTx_ChannelSwapType_e *peChnSwap = CamOsMemAlloc(5 * sizeof(MI_MipiTx_ChannelSwapType_e));
-
-        CamOsCopyFromUpperLayer(peChnSwap, pstMipiTxChAttr->peChSwapType, 5 * sizeof(MI_MipiTx_ChannelSwapType_e));
         stMipiTxParam.eCh0 = (MhalMipiTxCsiChannelSwapType_e)peChnSwap[4];
         stMipiTxParam.eCh1 = (MhalMipiTxCsiChannelSwapType_e)peChnSwap[0];
         stMipiTxParam.eCh2 = (MhalMipiTxCsiChannelSwapType_e)peChnSwap[1];
@@ -327,12 +328,12 @@ MI_S32 MI_MipiTx_IMPL_CreateChannel(MI_U32 u32ChannelId, MI_MipiTx_ChannelAttr_t
         stMipiTxParam.eCh4 = (MhalMipiTxCsiChannelSwapType_e)peChnSwap[3];
         MI_COMMON_Print("Chn0~4, %d, %d, %d, %d %d\n", stMipiTxParam.eCh0, stMipiTxParam.eCh1, stMipiTxParam.eCh2, stMipiTxParam.eCh3,
                         stMipiTxParam.eCh4);
-        CamOsMemRelease(peChnSwap);
     }
 
     if (MhalMipiTxCsiSetParamConfig(pstMipiTxChnRes->pMipiTxCtx, &stMipiTxParam) != TRUE)
     {
         DBG_ERR(380, "MhalMipiTxCsiSetParamConfig  Fail \n");
+        MhalMipiTxCsiDestroyInstance(pstMipiTxChnRes->pMipiTxCtx);
         CamOsTsemUp(&stChnnMutex[pstMipiTxChnRes->u32ChnId]);
         return MI_ERR_MIPITX_RUNFAIL;
     }
@@ -390,6 +391,8 @@ MI_S32 MI_MipiTx_IMPL_GetChannelAttr(MI_U32 u32ChannelId, MI_MipiTx_ChannelAttr_
 {
     MI_MipiTx_ChnRes_t *pstMipiTxChnRes = NULL;
     MhalMipiTxCsiParamConfig_t stMipiTxParam;
+    MI_MipiTx_ChannelSwapType_e peChnSwap[5];
+    MI_S32 s32Ret = MI_SUCCESS;
 
     memset(&stMipiTxParam, 0, sizeof(MhalMipiTxCsiParamConfig_t));
     DBG_ENTER(449, "channel id %d \n", u32ChannelId);
@@ -423,15 +426,17 @@ MI_S32 MI_MipiTx_IMPL_GetChannelAttr(MI_U32 u32ChannelId, MI_MipiTx_ChannelAttr_
     mi_MipiTx_TransMhalPixelToMI(stMipiTxParam.enOutDataType, &pstMipiTxChAttr->ePixFormat);
     if (pstMipiTxChAttr->peChSwapType != NULL)
     {
-        pstMipiTxChAttr->peChSwapType[0] = (MI_MipiTx_ChannelSwapType_e)stMipiTxParam.eCh0;
-        pstMipiTxChAttr->peChSwapType[1] = (MI_MipiTx_ChannelSwapType_e)stMipiTxParam.eCh1;
-        pstMipiTxChAttr->peChSwapType[2] = (MI_MipiTx_ChannelSwapType_e)stMipiTxParam.eCh2;
-        pstMipiTxChAttr->peChSwapType[3] = (MI_MipiTx_ChannelSwapType_e)stMipiTxParam.eCh3;
-        pstMipiTxChAttr->peChSwapType[4] = (MI_MipiTx_ChannelSwapType_e)stMipiTxParam.eCh4;
+        peChnSwap[0] = (MI_MipiTx_ChannelSwapType_e)stMipiTxParam.eCh0;
+        peChnSwap[1] = (MI_MipiTx_ChannelSwapType_e)stMipiTxParam.eCh1;
+        peChnSwap[2] = (MI_MipiTx_ChannelSwapType_e)stMipiTxParam.eCh2;
+        peChnSwap[3] = (MI_MipiTx_ChannelSwapType_e)stMipiTxParam.eCh3;
+        peChnSwap[4] = (MI_MipiTx_ChannelSwapType_e)stMipiTxParam.eCh4;
+        if (CamOsCopyToUpperLayer(pstMipiTxChAttr->peChSwapType, peChnSwap, sizeof(peChnSwap)))
+            s32Ret = MI_ERR_MIPITX_ILLEGAL_PARAM;
     }
     CamOsTsemUp(&stChnnMutex[pstMipiTxChnRes->u32ChnId]);
 
-    return MI_SUCCESS;
+    return s32Ret;
 }
 
 MI_S32 MI_MipiTx_IMPL_StartChannel(MI_U32 u32ChannelId)

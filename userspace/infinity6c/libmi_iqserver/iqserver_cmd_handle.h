@@ -19,6 +19,7 @@ MI_S32 MI_IQSERVER_SendResponseHeader(void *pHandle, MI_IQSERVER_ResCode_e ResCo
 MI_S32 MI_IQSERVER_SendResponseData(void *pHandle, MI_IQSERVER_Buff_t *pBuffer, MI_U32 u32DataLen,
                                     MI_IQSERVER_ProtocolType_e ProtocolType);
 void MI_IQSERVER_DestroyData(MI_IQSERVER_Buff_t *pBuffer);
+void MI_IQSERVER_ReleaseData(MI_IQSERVER_Buff_t *pBuffer);
 
 #pragma GCC visibility pop
 

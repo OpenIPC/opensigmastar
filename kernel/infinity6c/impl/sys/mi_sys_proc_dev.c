@@ -625,6 +625,10 @@ void _MI_SYS_Proc_DevCommonRead(CamProcSeqFile_t *q, void *pData)
     mi_sys_ModuleDevProcfsOps_t *pstModuleProcfsOps = &pstProcItem->Ops;
     MI_SYS_DEBUG_HANDLE_t        handle;
 
+    if (!smp_load_acquire(&pstProcItem->pstModDev))
+    {
+        return;
+    }
     handle.file       = (void *)q;
     handle.OnPrintOut = MI_SYS_Proc_DevOnPrintOutSeqWrite;
 
@@ -701,6 +705,10 @@ void _MI_SYS_Proc_DevCommonWrite(char *pBuf, int nLen, void *pData)
     MI_U8 *                      pu8Argv[MI_SYS_PROC_DEV_ARGS_MAX];
     MI_U8                        i;
 
+    if (!smp_load_acquire(&pstProcItem->pstModDev))
+    {
+        return;
+    }
     handle.file       = pData;
     handle.OnPrintOut = MI_SYS_Proc_DevOnPrintOutVprintk;
 
@@ -758,7 +766,8 @@ void MI_SYS_Proc_DevCommonReg(MI_SYS_ModDev_t *pstModDev, mi_sys_ModuleDevProcfs
         DBG_ERR(895, "%s:%d  \n", __FUNCTION__, 895);
         return;
     }
-    pProcItem->pstModDev = pstModDev;
+    /* The file is there already; its functions do nothing until this is set. */
+    smp_store_release(&pProcItem->pstModDev, pstModDev);
 }
 
 void MI_SYS_Proc_DevCommonUnReg(MI_SYS_ModDev_t *pstModDev)

@@ -528,13 +528,6 @@ int mstar_csi_init(void)
     else
     {
         CSI_ERR("[CSI] register driver fail");
-        ret = alloc_chrdev_region(&dev_no, 0, 1, "csi");
-        if (ret < 0)
-        {
-            CSI_ERR("Major number allocation is failed\n");
-            return ret;
-        }
-        CamPlatformDriverUnregister(&csi_driver);
     }
 
     return ret;

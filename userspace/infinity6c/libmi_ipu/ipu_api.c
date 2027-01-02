@@ -1049,6 +1049,9 @@ MI_S32 MI_IPU_CreateDevice(MI_IPU_DevAttr_t *pstDevAttr, SerializedReadFunc pRea
     stDevAttrInternal.u32MaxVariableBufSize = pstDevAttr->u32MaxVariableBufSize;
     stDevAttrInternal.u32Ipu = pstDevAttr->u32CoreMask;
     stDevAttrInternal.u32VariableGroup = _MI_IPU_Map_VariableGroup(pstDevAttr->u32VariableGroup);
+#ifdef CHIP_IFADO
+    _MI_IPU_LimitDevAttr(&stDevAttrInternal.u32Ipu, &stDevAttrInternal.u32VariableGroup);
+#endif
 
     return MI_IPU_CreateDeviceExt(&stDevAttrInternal, pReadFunc, pReadCtx, FWSize);
 }
@@ -1119,6 +1122,9 @@ MI_S32 MI_IPU_DestroyDeviceExt(MI_IPU_DevAttr_t *pstIPUDevAttr)
 
     stAttr.u32Ipu = pstIPUDevAttr->u32CoreMask;
     stAttr.u32VariableGroup = _MI_IPU_Map_VariableGroup(pstIPUDevAttr->u32VariableGroup);
+#ifdef CHIP_IFADO
+    _MI_IPU_LimitDevAttr(&stAttr.u32Ipu, &stAttr.u32VariableGroup);
+#endif
 
     return _MI_IPU_DestroyDeviceExt(&stAttr);
 }
@@ -3089,6 +3095,12 @@ MI_S32 MI_IPU_CancelInvoke(MI_U32 u32ThreadId, MI_IPU_CHN u32ChnId)
     MI_IPU_CancelInvokeParam_t stCancelParam;
     MI_U32 u32DevId;
     MI_U32 u32TotalRef = 0;
+
+    if (MI_SYS_IsBesideRtos())
+    {
+        CamOsPrintf("Error: MI_IPU_CancelInvoke does not work with an RTOS\n");
+        return E_IPU_ERR_NOT_SUPPORT_CANCELINVOKE;
+    }
 
     for (u32DevId = 0; u32DevId < MI_IPU_MAX_DEV_NUM; u32DevId++)
         u32TotalRef += g_stDev.as32RefCnt[u32DevId];

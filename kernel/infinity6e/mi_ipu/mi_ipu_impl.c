@@ -356,12 +356,23 @@ MI_S32 MI_IPU_IMPL_GetChannelId(MI_IPU_CHN *ptChnId)
         if (!chnBeUsed[id])
         {
             chnBeUsed[id] = TRUE;
-            *ptChnId = id;
-            _MI_IPU_Track_Get_CHN(id);
             break;
         }
     }
     CamOsMutexUnlock(&chnId_mutex);
+
+    if (id == MI_IPU_CHN_MAX)
+        return MI_SUCCESS;
+
+    /* not under chnId_mutex: a closing task takes it with task_mutex held */
+    if (_MI_IPU_Track_Get_CHN(id) == E_IPU_ERR_NOMEM)
+    {
+        CamOsMutexLock(&chnId_mutex);
+        chnBeUsed[id] = FALSE;
+        CamOsMutexUnlock(&chnId_mutex);
+        return MI_SUCCESS;
+    }
+    *ptChnId = id;
 
     return MI_SUCCESS;
 }
@@ -379,10 +390,16 @@ MI_S32 MI_IPU_IMPL_PutChannelId(MI_IPU_CHN *ptChnId)
         return E_IPU_ERR_CHNID_UNEXIST;
     }
     chnBeUsed[*ptChnId] = FALSE;
-    _MI_IPU_Track_Put_CHN(*ptChnId);
     CamOsMutexUnlock(&chnId_mutex);
+    _MI_IPU_Track_Put_CHN(*ptChnId);
 
     return MI_SUCCESS;
+}
+
+/* u32Add values are added to those of the program */
+static MI_BOOL _MI_IPU_CheckCount(IPU_info_t *info, MI_U32 u32Add)
+{
+    return info->count < 0 || info->count > ARRAY_SIZE(info->info) - u32Add;
 }
 
 MI_S32 MI_IPU_IMPL_CreateChannel(IPU_info_t *info)
@@ -391,6 +408,9 @@ MI_S32 MI_IPU_IMPL_CreateChannel(IPU_info_t *info)
     MI_IPU_Channel_t *pstCHN;
     MI_U32 chn = info->info[0];
     MI_U8 buf_name[24];
+
+    if (_MI_IPU_CheckCount(info, 0))
+        return E_IPU_ERR_CREATE_CHANNEL;
 
     ret = _MI_IPU_CreateChannelCheck(chn);
     if (ret != MI_SUCCESS)
@@ -465,6 +485,7 @@ MI_S32 MI_IPU_IMPL_CreateChannel(IPU_info_t *info)
         mi_sys_PrivateDevChnHeapFree(E_MI_MODULE_ID_IPU, 0, chn, pstCHN->inputOutputVectorPhyAddr);
         CamOsMemRelease(pstCHN);
         g_channel[chn] = NULL;
+        return ret;
     }
     mi_sys_EnableChannel(hSysDrvHandle, chn);
 
@@ -488,6 +509,7 @@ MI_S32 MI_IPU_IMPL_DestroyChannel(IPU_info_t *info)
     CamOsMemRelease(pstCHN);
     g_channel[chn] = NULL;
 
+    info->count = 1;
     ret = _MI_IPU_IMPL_OPS(info, DESTROY_CHANNEL, E_DATA_TYPE_INVOKE, chn);
     if (ret != MI_SUCCESS)
         ret = E_IPU_ERR_DESTROY_CHANNEL;
@@ -626,6 +648,9 @@ MI_S32 MI_IPU_IMPL_SetMallocRegion(IPU_info_t *info)
 {
     MI_S32 ret;
 
+    if (_MI_IPU_CheckCount(info, 1))
+        return E_IPU_ERR_SET_MALLOC_REGION;
+
     info->info[info->count] = MDRV_IPU_Get_MappingOffset();
     info->count++;
 
@@ -639,6 +664,9 @@ MI_S32 MI_IPU_IMPL_SetMallocRegion(IPU_info_t *info)
 MI_S32 MI_IPU_IMPL_SetIpuParameter(IPU_info_t *info)
 {
     MI_S32 ret;
+
+    if (_MI_IPU_CheckCount(info, 5))
+        return E_IPU_ERR_SET_IPU_PARAMETER;
 
     info->info[info->count] = MDRV_IPU_Get_FirmwareDataStart();
     info->count++;

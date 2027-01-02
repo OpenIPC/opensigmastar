@@ -206,10 +206,12 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
     CameraOpenAttr_t tCtrl;
 
     memset(param,0,0x10);
-    __s = vmalloc(size);
+    __s = vzalloc(size + 1);
+    if (!__s)
+        return -ENOMEM;
     if (copy_from_user(__s, buf, size) == 0)
     {
-        sscanf(__s,"%s",cmd);
+        sscanf(__s,"%31s",cmd);
         ISPMID_LOG(ISP_LOG_DBG, "[%s] CMD : %s\n",__FUNCTION__,cmd);
         uVar1 = strcmp(cmd,"open");
         if (uVar1 == 0)
@@ -230,7 +232,7 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
         uVar1 = strcmp(cmd,"fps");
         if (uVar1 == 0)
         {
-            sscanf(__s,"%s %d %d",cmd,param,param + 1);
+            sscanf(__s,"%31s %d %d",cmd,param,param + 1);
             CameraDebugSetSensorFPS(param[0],param[1]);
             if (__s != NULL)
                 vfree(__s);
@@ -239,7 +241,7 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
         uVar1 = strcmp(cmd,"ctlflag");
         if (uVar1 == 0)
         {
-            sscanf(__s,"%s %d %d %d",cmd,param,param + 1,param + 2);
+            sscanf(__s,"%31s %d %d %d",cmd,param,param + 1,param + 2);
             CameraDebugSetControlFlag(param[0],param[1],(u8)param[2]);
             if (__s != NULL)
                 vfree(__s);
@@ -248,7 +250,7 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
         uVar1 = strcmp(cmd,"swch");
         if (uVar1 == 0)
         {
-            sscanf(__s,"%s %d",cmd,param);
+            sscanf(__s,"%31s %d",cmd,param);
             CameraContextSwitch(param[0],0);
             if (__s != NULL)
                 vfree(__s);
@@ -257,7 +259,7 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
         uVar1 = strcmp(cmd,"hdr_ring_cfg");
         if (uVar1 == 0)
         {
-            sscanf(__s,"%s %d",cmd,param);
+            sscanf(__s,"%31s %d",cmd,param);
             if (param[0] != 0)
                 CameraIspSetHdrRingDivider(param[0]);
             if (__s != NULL)
@@ -271,7 +273,7 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
             local_15c = param[1];
             local_158 = param[0];
             _tCtrl.nPitch = param[3];
-            sscanf(__s,"%s %d %d %d %d",cmd,&local_158,&local_15c,&local_160,&_tCtrl.nPitch);
+            sscanf(__s,"%31s %d %d %d %d",cmd,&local_158,&local_15c,&local_160,&_tCtrl.nPitch);
             uVar1 = IspLogGetEn();
             if (uVar1 & 0x1)
             {
@@ -313,7 +315,7 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
         uVar1 = strcmp(cmd,"log_en");
         if (uVar1 == 0)
         {
-            sscanf(__s,"%s %d %d",cmd,param,param + 1);
+            sscanf(__s,"%31s %d %d",cmd,param,param + 1);
             IspLogSetEn(param[0],param[1]);
             if (__s != NULL)
                 vfree(__s);
@@ -322,7 +324,7 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
         uVar1 = strcmp(cmd,"bypass_cus3a");
         if (uVar1 == 0)
         {
-            sscanf(__s,"%s %d %d",cmd,param,param + 1);
+            sscanf(__s,"%31s %d %d",cmd,param,param + 1);
             CameraIspSetCus3ABypass(param[0],param[1]);
             if (__s != NULL)
                 vfree(__s);
@@ -331,7 +333,7 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
         uVar1 = strcmp(cmd,"isproot");
         if (uVar1 == 0)
         {
-            sscanf(__s,"%s %s",cmd,g_IspRoot);
+            sscanf(__s,"%31s %127s",cmd,g_IspRoot);
             uVar1 = IspLogGetEn();
             if (uVar1 & 0x1)
             {
@@ -349,7 +351,7 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
         uVar1 = strcmp(cmd,"dbgae");
         if (uVar1 == 0)
         {
-            sscanf(__s,"%s %d %d %d",cmd,param,param + 1,param + 2);
+            sscanf(__s,"%31s %d %d %d",cmd,param,param + 1,param + 2);
             CameraDebugAE(param[0],param[1],param[2]);
             if (__s != NULL)
                 vfree(__s);
@@ -358,7 +360,7 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
         uVar1 = strcmp(cmd,"dbgawb");
         if (uVar1 == 0)
         {
-            sscanf(__s,"%s %d %d %d",cmd,param,param + 1,param + 2);
+            sscanf(__s,"%31s %d %d %d",cmd,param,param + 1,param + 2);
             CameraDebugAWB(param[0],param[1],param[2]);
             if (__s != NULL)
                 vfree(__s);
@@ -367,7 +369,7 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
         uVar1 = strcmp(cmd,"dbgaf");
         if (uVar1 == 0)
         {
-            sscanf(__s,"%s %d %d %d",cmd,param,param + 1,param + 2);
+            sscanf(__s,"%31s %d %d %d",cmd,param,param + 1,param + 2);
             CameraDebugAF(param[0],param[1],param[2]);
             if (__s != NULL)
                 vfree(__s);
@@ -376,7 +378,7 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
         uVar1 = strcmp(cmd,"dbgiq");
         if (uVar1 == 0)
         {
-            sscanf(__s,"%s %d %d",cmd,param,param + 1);
+            sscanf(__s,"%31s %d %d",cmd,param,param + 1);
             CameraDebugIQ(param[0],param[1],param[2]);
             if (__s != NULL)
                 vfree(__s);
@@ -403,7 +405,7 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
         uVar1 = strcmp(cmd,"fpga_vif");
         if (uVar1 == 0)
         {
-            sscanf(__s,"%s %d %d %d",cmd,param,param + 1,param + 2);
+            sscanf(__s,"%31s %d %d %d",cmd,param,param + 1,param + 2);
             CameraIsp_MaskVifInput(eRealTimeModeHDR,0,1);
             CameraConfig_VIF_Pattern_Gen_Interface(1,param[0],param[1]);
             if (param[2] != 0)
@@ -443,7 +445,7 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
             uVar1 = strcmp(cmd,"rdma_config");
             if (uVar1 == 0)
             {
-                sscanf(__s,"%s %d",cmd,param);
+                sscanf(__s,"%31s %d",cmd,param);
                 _tCtrl.ePixelFmt = (g_tIspMidHandler.pChData[0]->tIspAttr).eIspDataPrecision;
                 if (_tCtrl.ePixelFmt == ISP_DATAPRECISION_10)
                 {
@@ -572,7 +574,7 @@ static ssize_t ispmid_fwrite(struct file *fp, const char *buf, size_t size, loff
                     uVar1 = strcmp(cmd,"skip_func");
                     if (uVar1 == 0)
                     {
-                        sscanf(__s,"%s %d",cmd,param);
+                        sscanf(__s,"%31s %d",cmd,param);
                         CamOsPrintf("\n[Isp Skip] %d\n", param[0]);
                         if (param[0] == 0)
                         {
@@ -723,7 +725,7 @@ static long int ispmid_ioctl(struct file *fp, unsigned int cmd, long unsigned in
             CameraCtrl_t tCtrl;
 
             if (copy_from_user(&tCtrl, (void __user *)arg, sizeof(tCtrl)))
-                BUG();
+                return -EFAULT;
 
             CameraOpen(tCtrl.eMode);
         }
@@ -735,7 +737,7 @@ static long int ispmid_ioctl(struct file *fp, unsigned int cmd, long unsigned in
 
             memset(&tCtrl, 0, sizeof(tCtrl));
             if (copy_from_user(&tIoctlCtrl, (void __user *)arg, sizeof(tIoctlCtrl)))
-                BUG();
+                return -EFAULT;
 
             tCtrl.nCropX = tIoctlCtrl.nCropX;
             tCtrl.nCropY = tIoctlCtrl.nCropY;
@@ -770,7 +772,7 @@ static long int ispmid_ioctl(struct file *fp, unsigned int cmd, long unsigned in
             CameraRawFetchCfg_t _tCtrl;
 
             if (copy_from_user(&tCtrl, (void __user *)arg, sizeof(tCtrl)))
-                BUG();
+                return -EFAULT;
 
             _tCtrl.ePixelFmt = tCtrl.ePixelFmt;
             _tCtrl.eBayerID = tCtrl.eBayerID;
@@ -794,7 +796,7 @@ static long int ispmid_ioctl(struct file *fp, unsigned int cmd, long unsigned in
             CameraRawStoreCfg_t _tCtrl;
 
             if (copy_from_user(&tCtrl, (void __user *)arg, sizeof(tCtrl)))
-                BUG();
+                return -EFAULT;
 
             _tCtrl.ePixelFmt = tCtrl.ePixelFmt;
             _tCtrl.eBayerID = tCtrl.eBayerID;
@@ -820,7 +822,7 @@ static long int ispmid_ioctl(struct file *fp, unsigned int cmd, long unsigned in
             CamIoctlCmdqCtrl_t tCtrl;
 
             if (copy_from_user(&tCtrl, (void __user *)arg, sizeof(tCtrl)))
-                BUG();
+                return -EFAULT;
 
             switch (tCtrl.nCtl)
             {
@@ -843,7 +845,7 @@ static long int ispmid_ioctl(struct file *fp, unsigned int cmd, long unsigned in
                     }
                     break;
                 case 2:
-                    if (pVpeMhalCmdQ->MHAL_CMDQ_KickOffCmdq)
+                    if (pVpeMhalCmdQ && pVpeMhalCmdQ->MHAL_CMDQ_KickOffCmdq)
                     {
                         pVpeMhalCmdQ->MHAL_CMDQ_KickOffCmdq(pVpeMhalCmdQ);
                         ISPMID_DBG("KickOff VPE CmdQ\n");
@@ -877,7 +879,7 @@ static long int ispmid_ioctl(struct file *fp, unsigned int cmd, long unsigned in
             static u64 u64MetaInfo = 0;
 
             if (copy_from_user(&tCtrl, (void __user *)arg, sizeof(tCtrl)))
-                BUG();
+                return -EFAULT;
 
             CameraContextSwitch(tCtrl.nCh, ++u64MetaInfo);
             ISPMID_DBG("IOCTL_ISPMID_CAMERA_CTX_SW, nCh=%d, MetaInfo = %lld\n", tCtrl.nCh, u64MetaInfo);
@@ -891,13 +893,14 @@ static long int ispmid_ioctl(struct file *fp, unsigned int cmd, long unsigned in
             u32 DestVirtAddr;
 
             if (copy_from_user(&tCtrl, (void __user *)arg, sizeof(tCtrl)))
-                BUG();
+                return -EFAULT;
 
             BufType = tCtrl.nBufType;
             DestPhysAddr = tCtrl.nDestPhysAddr;
             DestVirtAddr = tCtrl.nDestVirtAddr;
             ISPMID_DBG("IOCTL_ISPMID_GET_3A_STATISTIC, BufType=%d, PhyAddr = 0x%x, VirtAddr = 0x%x\n", BufType, DestPhysAddr, DestVirtAddr);
-            CameraCapture3AStatistic(BufType, DestVirtAddr);
+            if (CameraCapture3AStatistic(BufType, DestVirtAddr) == -EFAULT)
+                ret = -EFAULT;
         }
         break;
         default:
@@ -957,7 +960,7 @@ static ssize_t ispmid_isproot_store(struct device *dev, struct device_attribute 
 {
     int n;
 
-    strcpy(g_IspRoot, buf);
+    strlcpy(g_IspRoot, buf, sizeof(g_IspRoot));
 
     for (n = 0; n < sizeof(g_IspRoot); n++)
     {

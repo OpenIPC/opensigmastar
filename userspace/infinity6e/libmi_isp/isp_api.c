@@ -409,6 +409,33 @@ MI_S32 MI_ISP_GET_ALL(int Channel, MI_U16 ApiId, MI_U32 *ApiLen, MI_U8 *pApiBuf)
     return ret;
 }
 
+/* A setting reads as many bytes as its structure has: a file that ends early reads zeros here. */
+#define BIN_BUF_TAIL 0x10000
+
+/* The file with zeros behind it, or NULL if it has less than u32MinLen bytes or cannot be read. */
+static char *_MI_ISP_ReadBinFile(FILE *fp, MI_U32 u32MinLen, MI_U32 *pu32Len)
+{
+    char *buf = NULL;
+    long len = -1;
+
+    if (fseek(fp, 0, SEEK_END) == 0)
+    {
+        len = ftell(fp);
+    }
+    if (len < (long)u32MinLen || len > 0x1000000 || fseek(fp, 0, SEEK_SET) != 0)
+    {
+        return NULL;
+    }
+    buf = calloc(len + BIN_BUF_TAIL, 1);
+    if (buf != NULL && fread(buf, 1, len, fp) != (size_t)len)
+    {
+        free(buf);
+        buf = NULL;
+    }
+    *pu32Len = len;
+    return buf;
+}
+
 MI_S32 MI_ISP_API_CmdLoadBinFile(MI_U32 Channel, char *filepath, MI_U32 user_key)
 {
     MI_S32 s32Ret = MI_SUCCESS;
@@ -418,12 +445,14 @@ MI_S32 MI_ISP_API_CmdLoadBinFile(MI_U32 Channel, char *filepath, MI_U32 user_key
 
     if (iqfp != NULL)
     {
-        fseek(iqfp, 0, 2);
-        BIN_BUF_MAX_LEN = ftell(iqfp);
-        bindata_buf = calloc(BIN_BUF_MAX_LEN, 1);
-        fseek(iqfp, 0, 0);
-        memset(bindata_buf, 0, BIN_BUF_MAX_LEN);
-        fread(bindata_buf, 1, BIN_BUF_MAX_LEN, iqfp);
+        bindata_buf = _MI_ISP_ReadBinFile(iqfp, sizeof(MI_ISP_API_BIN_FILE_t), &BIN_BUF_MAX_LEN);
+        if (bindata_buf == NULL || ((MI_ISP_API_BIN_FILE_t *)bindata_buf)->u32DataLen > BIN_BUF_MAX_LEN - sizeof(MI_ISP_API_BIN_FILE_t))
+        {
+            printf("[%s] %s cannot be read or is cut short!\n", __FUNCTION__, filepath);
+            free(bindata_buf);
+            fclose(iqfp);
+            return -1;
+        }
         s32Ret = MI_ISP_ALGO_API_DisableAllApi(Channel);
         s32Ret = MI_ISP_ALGO_API_CmdLoadBinFile(Channel, bindata_buf, user_key);
         if (s32Ret != MI_SUCCESS)
@@ -462,12 +491,13 @@ MI_S32 MI_ISP_API_CmdLoadCaliData(MI_U32 Channel, MI_ISP_CALI_ITEM_e eCaliItem, 
 
     if (iqfp != NULL)
     {
-        fseek(iqfp, 0, 2);
-        BIN_BUF_MAX_LEN = ftell(iqfp);
-        bindata_buf = calloc(BIN_BUF_MAX_LEN, 1);
-        fseek(iqfp, 0, 0);
-        memset(bindata_buf, 0, BIN_BUF_MAX_LEN);
-        fread(bindata_buf, 1, BIN_BUF_MAX_LEN, iqfp);
+        bindata_buf = _MI_ISP_ReadBinFile(iqfp, 20, &BIN_BUF_MAX_LEN);
+        if (bindata_buf == NULL)
+        {
+            printf("[%s] %s cannot be read or is cut short!\n", __FUNCTION__, filepath);
+            fclose(iqfp);
+            return -1;
+        }
         s32Ret = MI_ISP_ALGO_API_CmdLoadCaliData(Channel, bindata_buf, BIN_BUF_MAX_LEN, eCaliItem);
         if (s32Ret != MI_SUCCESS)
         {
@@ -504,7 +534,7 @@ MI_S32 MI_ISP_RegisterIspApiAgent(MI_U32 Channel, MI_ISP_ApiAgent_fp fpApiSet, M
         fpGetIspApiData[Channel] = fpApiGet;
         return 0;
     }
-    CamOsPrintf("[%s] error , Channel %d out of range.\n", (char *)Channel, Channel);
+    CamOsPrintf("[%s] error , Channel %d out of range.\n", __FUNCTION__, Channel);
     return 6;
 }
 
@@ -512,7 +542,7 @@ MI_S32 _MI_ISP_SetIspApiData(MI_VPE_IspApiHeader_t *pstIspDataHeader, void *pVir
 {
     MI_S32 s32Ret = MI_SUCCESS;
 
-    if (fpSetIspApiData[pstIspDataHeader->u32Channel] != NULL)
+    if (pstIspDataHeader->u32Channel <= 15 && fpSetIspApiData[pstIspDataHeader->u32Channel] != NULL)
     {
         s32Ret = fpSetIspApiData[pstIspDataHeader->u32Channel](pstIspDataHeader, pVirData);
         if (s32Ret != MI_ERR_VPE_NOT_SUPPORT)
@@ -527,7 +557,7 @@ MI_S32 _MI_ISP_GetIspApiData(MI_VPE_IspApiHeader_t *pstIspDataHeader, void *pVir
 {
     MI_S32 s32Ret = MI_SUCCESS;
 
-    if (fpGetIspApiData[pstIspDataHeader->u32Channel] != NULL)
+    if (pstIspDataHeader->u32Channel <= 15 && fpGetIspApiData[pstIspDataHeader->u32Channel] != NULL)
     {
         s32Ret = fpGetIspApiData[pstIspDataHeader->u32Channel](pstIspDataHeader, pVirData);
         if (s32Ret != MI_ERR_VPE_NOT_SUPPORT)

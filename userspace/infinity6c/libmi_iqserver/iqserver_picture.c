@@ -438,7 +438,7 @@ MI_S32 MI_IQSERVER_GetResolution(MI_U32 type, MI_IQSERVER_ImageInfo_t *pImageInf
                  || pImageInfo->u32ImageType == E_MI_IQSERVER_BUFF_RAW_STREAM)
                 && pImageInfo->u32HdrMode && pImageInfo->u32BindType == E_MI_SYS_BIND_TYPE_FRAME_BASE)
             {
-                pImageInfo->u32Height = pImageInfo->u32Height / 2;
+                pImageInfo->u32Height /= IQSERVER_HDR_COUNT(pImageInfo->u32HDRExposureMask);
             }
             IQSERVER_INFO("width:%d, height:%d, hdr:%d, count:%d\n", pImageInfo->u32Width, pImageInfo->u32Height,
                           pImageInfo->u32HdrMode, pImageInfo->u32Count);
@@ -630,7 +630,7 @@ static MI_S32 MI_IQSERVER_GetSensorRawData_ByWDMA(MI_U32 u32IspDev, MI_U32 u32Is
     stImageInfo.u32Width = timage_resolution.u32image_width;
     stImageInfo.u32Height = timage_resolution.u32image_height;
     stImageInfo.u32Count = 1;
-    stImageInfo.u32HdrMode = hdrMode;
+    IQSERVER_SET_HDR(stImageInfo, hdrMode, 0);
     stImageInfo.u32CompressType = E_MI_IQSERVER_COMPRESS_NONE;
     stImageInfo.u32ImageType = E_MI_IQSERVER_BUFF_RAW;
     stImageInfo.u32BindType = E_MI_SYS_BIND_TYPE_REALTIME;
@@ -638,7 +638,7 @@ static MI_S32 MI_IQSERVER_GetSensorRawData_ByWDMA(MI_U32 u32IspDev, MI_U32 u32Is
 
     return ret;
 }
-
+#ifndef CHIP_IFADO
 MI_U8 MI_IQSERVER_MultiPlaneGetVif(MI_U32 nSensorPad, MI_IQSERVER_VifDevStatus_t *vifStatus)
 {
     MI_U8 i = 0;
@@ -727,7 +727,7 @@ MI_U8 MI_IQSERVER_MultiPlaneGetVif(MI_U32 nSensorPad, MI_IQSERVER_VifDevStatus_t
 
     return u8PadCount;
 }
-
+#endif
 static MI_S32 MI_IQSERVER_GetMultiPlaneRaw(MI_U32 u32PixelPrecision,
                                            MI_SYS_FrameDataMultiPlane_t *pFrameDataMultiPlane,
                                            MI_IQSERVER_Buff_t *pGetBuf, MI_U32 *u32CompressType)
@@ -872,7 +872,7 @@ static MI_S32 MI_IQSERVER_GetSensorRawData(MI_U32 u32VifDev, MI_U32 u32VifChn, M
             stImageInfo.u32Width = pGetBuf->stBuffArray.stPictureInfo.u32Width;
             stImageInfo.u32Height = pGetBuf->stBuffArray.stPictureInfo.u32Height;
             stImageInfo.u32Count = 1;
-            stImageInfo.u32HdrMode = u32HdrMode;
+            IQSERVER_SET_HDR(stImageInfo, u32HdrMode, stGroupAttr.u8HDRExposureMask);
             stImageInfo.u32CompressType = u32CompressType;
             stImageInfo.u32ImageType = E_MI_IQSERVER_BUFF_RAW;
             stImageInfo.u32BindType = E_MI_SYS_BIND_TYPE_FRAME_BASE;
@@ -1712,7 +1712,7 @@ static MI_S32 MI_IQSERVER_GetSensorRawStream(MI_U32 u32VifDev, MI_U32 u32VifChn,
 
     if (hdrMode)
     {
-        u32MaxFrameCount = u32RawCount / 2;
+        u32MaxFrameCount = u32RawCount / IQSERVER_HDR_COUNT(stGroupAttr.u8HDRExposureMask);
     }
     IQSERVER_INFO("max frame count is %d\n", u32MaxFrameCount);
 
@@ -1740,7 +1740,18 @@ static MI_S32 MI_IQSERVER_GetSensorRawStream(MI_U32 u32VifDev, MI_U32 u32VifChn,
 
             if (stBufInfo.eBufType == E_MI_SYS_BUFDATA_MULTIPLANE)
             {
-                MI_IQSERVER_GetMultiPlaneRawStream(&stBufInfo.stFrameDataMultiPlane, &u32CompressType, &p);
+                if (MI_SUCCESS
+                    != MI_IQSERVER_GetMultiPlaneRawStream(&stBufInfo.stFrameDataMultiPlane, &u32CompressType, &p))
+                {
+                    MI_SYS_ChnOutputPortPutBuf(hHandle);
+                    if (p != &pGetBuf->stBuffArray)
+                    {
+                        free(p);
+                    }
+                    IQSERVER_ERR("no plane for the sensor\n");
+                    ret = -1;
+                    break;
+                }
             }
             else
             {
@@ -1786,7 +1797,7 @@ static MI_S32 MI_IQSERVER_GetSensorRawStream(MI_U32 u32VifDev, MI_U32 u32VifChn,
                 stImageInfo.u32Width = p->stPictureInfo.u32Width;
                 stImageInfo.u32Height = p->stPictureInfo.u32Height;
                 stImageInfo.u32Count = u32FrameCount;
-                stImageInfo.u32HdrMode = hdrMode;
+                IQSERVER_SET_HDR(stImageInfo, hdrMode, stGroupAttr.u8HDRExposureMask);
                 stImageInfo.u32CompressType = u32CompressType;
                 stImageInfo.u32ImageType = E_MI_IQSERVER_BUFF_RAW_STREAM;
                 stImageInfo.u32BindType = E_MI_SYS_BIND_TYPE_FRAME_BASE;
@@ -1989,7 +2000,7 @@ static MI_S32 MI_IQSERVER_GetSensorRawStreamByWDMA(MI_U32 u32SensorPad, MI_U32 u
             stImageInfo.u32Width = timage_resolution.u32image_width;
             stImageInfo.u32Height = timage_resolution.u32image_height;
             stImageInfo.u32Count = u32FrameCount;
-            stImageInfo.u32HdrMode = hdrMode;
+            IQSERVER_SET_HDR(stImageInfo, hdrMode, MI_IQSERVER_GetHdrExposureMask());
             stImageInfo.u32CompressType = E_MI_IQSERVER_COMPRESS_NONE;
             stImageInfo.u32ImageType = E_MI_IQSERVER_BUFF_RAW_STREAM;
             stImageInfo.u32BindType = E_MI_SYS_BIND_TYPE_REALTIME;

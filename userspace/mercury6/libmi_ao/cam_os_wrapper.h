@@ -21,6 +21,17 @@ typedef struct
 
 typedef struct
 {
+    u32 nPriv[8];
+} CamOsMutex_t;
+
+CamOsRet_e CamOsMutexInit(CamOsMutex_t *ptMutex);
+
+CamOsRet_e CamOsMutexLock(CamOsMutex_t *ptMutex);
+
+CamOsRet_e CamOsMutexUnlock(CamOsMutex_t *ptMutex);
+
+typedef struct
+{
     u32 nSec;
     u32 nNanoSec;
 } CamOsTimespec_t;

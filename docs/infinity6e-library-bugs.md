@@ -6,7 +6,7 @@ Exports, structures and ioctls are unchanged. The checks ran in emulators or com
 the MI, sound and detection libraries passed a short test, but none of the bugs was tried there.
 
 The libraries `libmi_*`, `libcus3a`, `libispalgo` and `libcam_*` were rebuilt as
-they are, bugs included, except for a few crashes that are fixed. The others (`ive`, `MD`, `OD`, `VG`, `SRC` and the audio
+they are; the faults that crash, hang or lose data are fixed since. The others (`ive`, `MD`, `OD`, `VG`, `SRC` and the audio
 libraries) are new source, much of it shared with infinity6c, and most of their
 bugs are fixed.
 
@@ -16,7 +16,7 @@ Severity:
   leaks on error paths (1: seen when SigmaStar's code ran)
 - 4-6: rare settings and error paths, messages, limits, dead code
 
-Fixed: 66 (severity 1: 11, severity 2: 25, severity 3: 21, severity 4: 8, severity 6: 1). Kept: 89 (severity 2: 10, severity 3: 17, severity 4: 43, severity 5: 16, severity 6: 3).
+Fixed: 102 (severity 1: 12, severity 2: 40, severity 3: 32, severity 4: 17, severity 6: 1). Kept: 73 (severity 2: 7, severity 3: 11, severity 4: 36, severity 5: 16, severity 6: 3).
 
 ## Fixed
 
@@ -88,56 +88,82 @@ Fixed: 66 (severity 1: 11, severity 2: 25, severity 3: 21, severity 4: 8, severi
 | 2 | ipu | `MI_IPU_CreateCHN` | a model with more than 61 inputs or outputs was written behind the tables |
 | 2 | sys | `MI_SYS_SetChnMMAConf` | copied the heap name without a limit and overflowed the stack; a name that is too long gets an error now |
 | 2 | vpe | `MI_VPE_GetChannelRegionLuma` | more than 6 regions overflowed the stack; they get an error now |
+| 1 | iqserver | commands 101 (channel) and 36 (sensor pad) | any number was stored: the next request called a function through a table with that index, or asked for a picture of a channel that does not exist, which stops the kernel |
+| 2 | iqserver | ISP request 0x2e14 | took a physical address from the client, and the ISP wrote pictures there. Refused now; the server's own picture command does not need it |
+| 2 | iqserver | raw pictures | the buffer had room for one of the two frames of an HDR sensor, and for a width that is no multiple of 8 it was too small; the media memory stayed in use when no frame came |
+| 2 | iqserver | JPEG pictures | more than two queued packs overflowed the stack |
+| 2 | iqserver | `isp_api.xml` | an empty or unreadable file crashed the program |
+| 3 | iqserver | a compressed raw picture without `libfbc_decode` | jumped to address 0; an error now |
+| 3 | iqserver | `MI_IQSERVER_Open` soon after `MI_IQSERVER_Close` | the old threads still used the buffers and the port; it waits for them, at most 5 seconds |
+| 4 | iqserver | a client that vanished | was noticed after two hours, now after 90 seconds |
+| 2 | venc | `MI_VENC_ReleaseStream` | released as many packs as the table of the caller has entries, not as many as were read, so the next frame was lost |
+| 3 | venc | `MI_VENC_GetStream` | when the rest of a frame did not come, the parts already taken were never given back |
+| 2 | venc | `MI_VENC_DestroyChn`, `MI_VENC_FreeCustomMap` | destroyed the locks of a channel that is still in use |
+| 3 | venc | `MI_VENC_AllocCustomMap` | when the second buffer could not be mapped, the first stayed mapped and the next call reported success |
+| 3 | venc | channel numbers, NULL stream | were used before they were checked |
+| 2 | ai, ao | `MI_AO_DisableChn`, `MI_AO_SetPubAttr`, `MI_AI_DisableChn` and others | waited for ever while two threads send to or read from one channel |
+| 2 | ai | `MI_AI_ReleaseFrame` | a second call for one frame gave the buffer back twice; it returns an error now |
+| 3 | ai | `MI_AI_SaveFile` | closed files that another thread was writing to |
+| 2 | ai | `MI_AI_SetExtAecChn` | used the locks of a device or channel that does not exist |
+| 4 | ai | `MI_AI_DUMP_CHN_ENABLE` | had no effect |
+| 2 | isp | `MI_ISP_API_CmdLoadBinFile`, `MI_ISP_API_CmdLoadCaliData` | trusted all lengths in the file: a damaged or short file crashed or never ended. It is an error now |
+| 3 | isp | `MI_ISP_EnableUserspace3A`, `MI_ISP_DisableUserspace3A` | did not check the channel |
+| 2 | ispalgo | exposure tables, curves, strategies, white balance special cases | a count above the room of the table overflowed the stack or looped without end; a NULL table crashed; an F number of 0 divided by zero. All are errors now |
+| 2 | ispalgo | start of exposure without a settings file | crashed; exposure control stays off now, with a message |
+| 3 | ispalgo | `IspLoadIqCfg` | a damaged settings file leaked, a short one was used |
+| 3 | ispalgo | `pAWB_GetCtWeight`, `pAWB_SetCtWeight` | read and wrote past the weight table below the lowest colour temperature |
+| 4 | ispalgo | `DrvAlgo_IF_AE_GetExposureLimit` | the upper half of the aperture values was not set |
+| 2 | cus3a, ispalgo | statistics and focus windows read from another thread | came from the stack of the 3A thread |
+| 4 | cus3a | `CUS3A_RegInterface` | unlocked a mutex that it did not lock |
+| 4 | cus3a | white balance | without HDR the short exposure statistics were given as address 8 instead of NULL |
+| 2 | vdf | `MI_VDF_GetChnAttr` | kept the module lock and the channel lock when the algorithm library failed, so the next call hung |
+| 4 | vdf | `MI_VDF_CreateChn` | when the detector could not be created, the ports and the channel stayed on |
+| 3 | ive | `Otsu`, `Radon` | ignored the row length |
+| 3 | ive | `Otsu` | divided zero by zero as long as no pixel was counted, so a picture without the value 0 got the threshold 0 |
+| 4 | MD_LINUX | `MI_MD_Run`, `MI_MD_ComputeImageSAD`, `MI_MD_Preproc` | a NULL picture or background crashed |
+| 4 | OD_LINUX | `MI_OD_SetAttr` | values above 255 wrapped; with a duration above 127 a covered camera was never reported |
+| 4 | AEC_LINUX, APC_LINUX | `IaaAec_Run`, `IaaApc_Run`, `IaaAnr_Run`, `IaaEq_Run`, `IaaAgc_Run` | a NULL sound buffer crashed |
+| 2 | SRC_LINUX | `IaaSrc_Run` | more than 1536 samples overflowed its buffers; an error now |
 
 ## Kept
 
 | Sev | Library | Function | What happened |
 |---|---------|----------|---------------|
 | 4 | ispalgo | `pAE_CalApexAuto2` | towards the lower entry of the exposure table, the gain steps use the distances to the wrong entry: wrong steps, only with a table of more than one F-number (motorised iris) |
-| 4 | vdf | `MI_VDF_CreateChn` | when the detector cannot be created, the ports and the channel stay on |
 | 5 | vdf | result buffers | a covered-camera channel gets at most 8 result buffers, although 16 are meant |
-| 4 | OD_LINUX | `MI_OD_Init`, `MI_OD_SetAttr` | the settings given at the start are ignored until `MI_OD_SetAttr`, and values above 255 wrap |
+| 4 | OD_LINUX | `MI_OD_Init` | the settings given at the start are ignored until `MI_OD_SetAttr` |
 | 4 | shadow | `MI_SHADOW_UnRegisterDev` | gives a 4-byte object to an ioctl declared with 24 bytes, so the driver reads and writes back 20 bytes of stack behind it |
 | 2 | shadow | `MI_SHADOW_DisableInputPort` | waits without end on a busy port; only the warning is limited to every try after 1000 |
 | 6 | venc | `MI_VENC_SetModParam`, `MI_VENC_GetModParam` | pass only the first 4 bytes of the structure, and the result is never copied to the caller. The infinity6e driver answers "not supported" to both |
 | 4 | venc | `MI_VENC_DupChn` | forgets the ring pool without checking anything and without unmapping it |
-| 2 | venc | `MI_VENC_FreeCustomMap` | destroys the lock of a channel still in use; the next custom map call uses it |
 | 4 | venc | `MI_VENC_FreeCustomMap` | returns "undefined" when nothing was allocated |
-| 3 | venc | `MI_VENC_AllocCustomMap` | when the second buffer cannot be mapped, the first stays mapped and the next call reports success |
-| 3 | venc | `MI_VENC_DestroyChn` | destroys the locks of the channel also when the driver is busy and keeps it |
 | 4 | venc | `MI_VENC_StopRecvPic` | gives up after 100 tries, about 1 second, with a busy error |
-| 4 | venc | `MI_VENC_ReleaseStream` | reads the stream before it checks the pointer for NULL |
 | 4 | ai | `MI_AI_EnableBf` | takes the resampler setting of the channel whose number is the device number, so on other channels the sample rate can be wrong |
 | 4 | ai | dump files | the file tables have 8 entries, the loop over the channels has no limit |
 | 5 | ao | start of the G.726 decoder | returns the bare number 289 as its error |
 | 2 | ai, ao, vdf, sed | device, channel and attribute checks | a value outside its range ends the whole process: `libmi_ai` writes to address 0 on purpose, the others call `__assert_fail` |
 | 4 | ai, ao, vdf | sound processing, codecs, detection | the functions of the sound, codec and detection libraries are weak symbols and are called without a check: a program that is not linked with the library crashes when it enables the feature |
 | 5 | ipu | `MI_IPU_DestroyDevice` | the last call returns without releasing the driver's device lock; closing the device file, which it does as well, releases it |
-| 2 | vdf | `MI_VDF_GetChnAttr` | returns with the module lock and the channel lock held when the algorithm library fails, so the next call hangs |
 | 4 | vdf | `MI_VDF_SetChnAttr` | reports success when the algorithm library refused the parameters |
 | 5 | isp | `MI_ISP_RegisterIspApiAgent` | prints the channel number as a text pointer when the number is out of range, which crashes |
 | 2 | iqserver | port 9876 | has no authentication: whoever reaches it can change the picture settings, read pictures and send the requests above. Start it only on a trusted network |
 | 2 | iqserver | command size | the size in the header of a request is not limited, and that much memory is allocated |
-| 4 | iqserver | connections | one client at a time and no time limit for a silent one, so it keeps all others out |
-| 4 | cus3a | `CUS3A_RegInterface` | unlocks a mutex that it did not lock |
+| 4 | iqserver | connections | one client at a time and no time limit for a silent one, so it keeps all others out until it closes or its machine is gone |
 | 5 | cus3a | `CUS3A_Init` | sets the priority of the thread also when it could not be created |
-| 4 | cus3a | white balance | without HDR the short exposure statistics are given as address 8 instead of NULL |
 | 5 | cus3a | focus, white balance | a wrong structure size is written into the `Size` field: that of a pointer, or of the exposure result |
 | 2 | cus3a | adapters and buffers | the results of `calloc` and `malloc` are not checked |
 | 2 | ispalgo | start of exposure, white balance and focus | allocations are not checked |
 | 3 | ispalgo | `pAE_StrategyEX_GetCntPcntx10` | counts in 16 bits and divides by a fixed 33909, so the share is wrong for other statistics sizes |
 | 3 | ispalgo | exposure strategies, RGB-IR exposure, light mixing, multi light source gain | divide by sums that can be zero |
-| 3 | ispalgo | `DrvAlgo_IF_AE_SetPlainExpTbl`, `DrvAlgo_IF_AE_SetPlainShortExpTbl` | the NULL check in `pAE_SetPlain...ExpTbl` uses "and" with a read through the pointer, so a NULL table crashes; the number of points is not limited, and entries beyond it hold stack contents |
 | 3 | ispalgo | short exposure of HDR | uses the number of points of the long exposure's table |
 | 3 | ispalgo | exposure for RGB-IR sensors | reads past a logarithm table |
 | 4 | ispalgo | flicker detection | ignores the first two rows |
 | 4 | ispalgo | `pAE_SetNthWin` | rounds the horizontal step with the vertical count |
 | 3 | ispalgo | white balance of the short exposure | adds up counts of the long exposure |
-| 3 | ispalgo | `pAWB_GetCtWeight`, `pAWB_SetCtWeight` | read and write past the weight table below the lowest colour temperature |
 | 4 | ispalgo | `pAWB_MixDaylightGain` | computes the weight of the second light source and does not use it |
 | 4 | ispalgo | colour temperature statistics | ignore the vertical subsampling in the row number |
 | 3 | ispalgo | manual white balance by colour temperature | writes 32-bit gains into 16-bit fields |
-| 4 | ispalgo | `DrvAlgo_IF_AE_GetManualExpo`, `DrvAlgo_IF_AE_GetExposureLimit` | set only the lower half of some 32-bit results |
+| 4 | ispalgo | `DrvAlgo_IF_AE_GetManualExpo` | set only the lower half of some 32-bit results |
 | 4 | ispalgo | focus, one-shot mode | never reports that it is stable |
 | 5 | ispalgo | messages | `pAE_SetMinGains` prints "Max", red and green or blue are mixed up in three white balance messages, `pAE_DoDeBanding` prints the limited gains as the input |
 | 3 | cam_os | `CamOsThreadCreate` | returns a handle and success when the thread could not be created |
@@ -148,9 +174,6 @@ Fixed: 66 (severity 1: 11, severity 2: 25, severity 3: 21, severity 4: 8, severi
 | 4 | cam_fs | `CamFsOpen` | compares a pointer with 0, so it reports success when the file cannot be opened |
 | 4 | ive | six CPU filters | are left out of the library and return "not supported"; this needs the default padding |
 | 3 | ive | `Filter` 3x3 and Bernsen threshold with padding 3 or 4 | `bInstant` changes the result: absolute values instead of cut negative ones, 0xff instead of 1 |
-| 3 | ive | `Otsu`, `Radon` | ignore the row length |
-| 3 | ive | `Otsu` | divides zero by zero as long as no pixel was counted, so a picture without the value 0 gives the threshold 0 |
-| 4 | MD_LINUX | `MI_MD_Run`, `MI_MD_ComputeImageSAD`, `MI_MD_Preproc` | a NULL picture or background crashes |
 | 4 | ive | `ANN_MLP_LoadModel` | always fails and leaks the file and the memory; a missing file crashes. `CreateTable` and `Predict` return "not supported" |
 | 5 | SSL, AEC, APC | spectrum | the top frequency bin is always 0. Kept on purpose, measured with the right value alone: SSL finds the angle no better (mean error 14.6 instead of 14.5 degrees), AEC removes no more echo (+0.1 dB on average, better in 15 and worse in 21 of 48 recordings), and APC removes 2.0 dB less noise and leaves about 5 dB more in the top 2 % of the band |
 | 5 | AED_LINUX | noise suppression | does not write the top frequency bin (4 kHz) back, so noise there is not reduced. Kept on purpose: with the bin written back the detector finds the same sounds (1 of 160 recordings differs, by one frame) |
@@ -160,7 +183,6 @@ Fixed: 66 (severity 1: 11, severity 2: 25, severity 3: 21, severity 4: 8, severi
 | 4 | SSL_LINUX | analysis | the first half of each frame has been multiplied by the window already when it was the second half of the frame before, so it is multiplied twice |
 | 4 | AEC_LINUX | echo canceller restart | the last 16 values of a buffer stay |
 | 4 | AEC_LINUX | `delay_sample` | is stored and not used |
-| 4 | AEC_LINUX | `IaaAec_Run` | NULL sound buffers crash |
 | 6 | AEC_LINUX | messages | a wrong sample rate is reported as "is NULL"; `IaaAec_GenKey` prints its message ten times |
 | 5 | BF_LINUX | spectrum | the top frequency bin (8 kHz) is always 0. Kept on purpose: with the right value there is about 10 dB more noise above 7950 Hz and no gain elsewhere |
 | 4 | BF_LINUX | `IaaBf_Run` without a voice | applies the output gain twice |
@@ -175,10 +197,8 @@ Fixed: 66 (severity 1: 11, severity 2: 25, severity 3: 21, severity 4: 8, severi
 | 3 | APC_LINUX | `IaaAgc_Run`, stereo | copies the left channel to the right |
 | 5 | APC_LINUX | `IaaApc_GetVadOut` | always returns 0 |
 | 5 | APC_LINUX | `IaaAgc_Init` | 32 and 64 points pass one check and fail the next |
-| 4 | APC_LINUX | `IaaApc_Run`, `IaaAnr_Run`, `IaaEq_Run`, `IaaAgc_Run` | a NULL sound buffer crashes |
 | 4 | AED_LINUX | `MI_AED_SetSensitivity` | returns success for a wrong value and clears the scores |
 | 5 | AED_LINUX | `enable_nr` | is ignored |
-| 2 | SRC_LINUX | `IaaSrc_Run` | more than 1536 samples overflow its buffers |
 | 2 | panel | `MI_PANEL_SetBackLight` | sends the command that shuts the panel down |
 | 4 | common | `MI_OS_WaitCond`, `MI_OS_WaitCondTimed` | wait on a condition without holding its lock; a timeout is reported as a failure |
 | 6 | headers | `INIT_ST`, `MI_*_API_VERSION` | `INIT_ST` needs `string.h`, which its header does not include, and sets a field that no structure has; the version macros use a GNU extension and a `char *` to constant text, so strict C++ refuses them |

@@ -11,7 +11,7 @@
 typedef enum
 {
     VDISP_PORT_INPUT = 0,
-    VDISP_PORT_OUTPUT = 1,
+    VDISP_PORT_OUTPUT = 1, /* the output port that is bound to an input of ours */
 } vdisp_port_type_e;
 
 typedef struct
@@ -35,6 +35,11 @@ typedef struct
     char *kern_vmap_ptr;
     unsigned char padding[16];
 } vdisp_allocation_t;
+
+#define VDISP_DEV_NUM 4
+
+/* pictures of each device that the modules in front of us write to */
+extern atomic_t vdisp_peer_cnt[VDISP_DEV_NUM];
 
 int vdisp_allcator_init(void);
 

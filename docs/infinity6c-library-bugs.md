@@ -73,10 +73,14 @@ fix would change what a correct program sees today.
 | iqserver | `GetApi`, custom command | a wrong parameter count or length made the server read past the request |
 | iqserver | `GetJpeg`, `GetISPOutput`, `GetSCLOutput` | left encoder channels and ports open after errors |
 | iqserver | raw pictures | a count of 0 ran until the memory was used up |
+| iqserver | raw, ISP and scaler pictures | if the tool was gone before the answer, the first picture and the list behind it were never returned; after a failed series the first picture stayed and was mixed into the next answer |
+| iqserver | `mst_NoBlock_Send` | a tuning tool that disconnected during an answer ended the program with SIGPIPE |
 | iqserver | `GetApi` | did not check the size of the answer against its 50 KB buffer |
 | cus3a | `CUS3A_Enable...`, `CUS3A_RegInterface...` | a channel number above 7 wrote past a table |
 | cus3a | exposure start, focus, release | unchecked allocation, NULL pointer and index used before its check |
 | cus3a | statistics of a group of cameras | every camera wrote to the first entry, and the algorithm read entries that were never allocated |
+| cus3a | start of exposure and white balance | without a tuning file both were started with a NULL handle, and reading their parameters crashed the program; ours prints a message and does not start them |
+| ispalgo | setting an exposure table | a table with an F-number of 0 divided by zero and ended the program; ours refuses it, like a gain of 0 |
 | ispalgo | loading a tuning file | read 8 bytes past a file that is too short, and leaked memory when it was refused |
 | ispalgo | several exposure, white balance and focus functions | divisions by zero at 0 fps and for empty statistics |
 | ispalgo | `pAE_SetPlainExpTbl`, `pAF_SetAccWeight`, `AE_CombineMultiDevice` | more than 16 points or windows, or too many devices, wrote past a buffer |
@@ -136,6 +140,8 @@ fix would change what a correct program sees today.
 | AED_LINUX | `IaaAed_RunLsd` | at 48 kHz wrote past its buffer and could crash |
 | AED_LINUX | `IaaAed_Run` | a wrong point number, or a call after `Release`, ended the whole process |
 | AED_LINUX | `IaaAed_SetSampleRate` | leaked memory on every call |
+| AED_LINUX | `IaaAed_SetSampleRate` | with `AUDIO_SRC_DUMP=1` and a folder in `AUDIO_DUMP_PATH` that does not exist, crashed in the first `Run` |
+| ANR_LINUX, APC_LINUX | `AUDIO_SRC_DUMP=1` | created two recordings of the sample rate conversion that always stayed empty. Ours leaves this out; AED_LINUX and SRC_LINUX do record |
 | SSL_4MIC_LINUX | `IaaSsl_Run` | wrote past its cost table at 48 kHz with microphones 5 cm apart |
 | SSL_2MIC_LINUX, SSL_4MIC_LINUX | `IaaSsl_Get_Direction` | read outside the correlation; divided by zero without a reliable pair of microphones |
 | AED_LINUX | `IaaAed_GetResult` | crashed on a NULL result |
@@ -197,6 +203,11 @@ fix would change what a correct program sees today.
 | venc | `MI_VENC_StopRecvPic` | gave up after 1 second with a busy error; the driver needs 1.3 seconds to drop a frame that stopped arriving, for example when the sensor changes its frame rate |
 | venc | `MI_VENC_ReleaseStream` | released records behind the end of the frame when `u32PackCount` was larger than the number of packets, and then did not give the frame back; the stop returned "busy" and the next recording got no pictures |
 | venc | `MI_VENC_DestroyChn` | destroyed the locks of the channel also when the driver was busy and kept it; trying again failed, and then waited forever |
+| iqserver | custom command | a command shorter than its header with a matching wrong length still reached the custom function of the application |
+| iqserver | `GetApi` | the id that makes the ISP write its picture to an address was answered too, with an address from the client: it could have any physical memory overwritten |
+| iqserver | raw pictures | a frame with several planes but none for the sensor was sent with an old size and address, and its buffer stayed taken |
+| iqserver | connections | the thread of a client could end before it was noted as running, and no other client was accepted after that; it read its descriptor from a variable that the next client overwrites |
+| iqserver | `Close` | the shell that `Open` stopped for the serial port stayed stopped |
 
 ## Kept
 

@@ -1096,6 +1096,10 @@ static inline void _MI_SYS_Buf_ClearPadding(MI_SYS_BufFrameConfig_t *pstFrameCfg
                 MI_U32 i = 0, offset = 0, size = 0;
                 void *pVirAddr = mi_sys_Vmap(u64PHYADDR, u32Stride * u32YEnd, FALSE);
 
+                if (!pVirAddr)
+                {
+                    return;
+                }
                 size = u32XEnd - pstFrameCfg->u16Width;
                 for (i = 0; i < u32YEnd; i++)
                 {

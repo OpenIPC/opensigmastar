@@ -51,6 +51,15 @@ static inline void _MI_SYS_Directbuf_HeapFree(MI_PHY cpu_bus_addr, void *private
     }
 }
 
+static void *_MI_SYS_Directbuf_HeapMapUser(MI_PHY cpu_bus_addr, void *private_data)
+{
+    return NULL;
+}
+
+static void _MI_SYS_Directbuf_HeapUnmapUser(MI_PHY cpu_bus_addr, void *private_data)
+{
+}
+
 static inline void _MI_SYS_Directbuf_HeapDestory(void *private_data)
 {
     MI_SYS_Directbuf_Heap_t *pstDirectBufWrapperHeap = (MI_SYS_Directbuf_Heap_t *)private_data;
@@ -105,6 +114,8 @@ mi_sys_Allocator_t *MI_SYS_Directbuf_HeapAllocatorCreate(void)
     stOps.alloc_cust_dma       = MI_SYS_Directbuf_HeapAlloc;
     stOps.free_cust_dma        = _MI_SYS_Directbuf_HeapFree;
     stOps.on_destroy_cust_heap = _MI_SYS_Directbuf_HeapDestory;
+    stOps.map_user             = _MI_SYS_Directbuf_HeapMapUser;
+    stOps.unmap_user           = _MI_SYS_Directbuf_HeapUnmapUser;
     stOps.procfs_dump_attr     = MI_SYS_Directbuf_HeapProcDumpAttr;
     stOps.procfs_exec_cmd      = MI_SYS_Directbuf_HeapProcExecCmd;
 

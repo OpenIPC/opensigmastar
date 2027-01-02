@@ -557,7 +557,7 @@ struct _MI_VENC_DevArray_s
 };
 typedef struct _MI_VENC_DevArray_s _MI_VENC_DevArray_t;
 
-int MI_COMMON_PollRelease(MI_COMMON_PollFile_t **ppstPollFile);
+void MI_COMMON_PollDetach(MI_COMMON_PollFile_t **ppstPollFile);
 MI_S32 MI_COMMON_CreatePoll(MI_COMMON_PollFile_t **ppstPollFile,
                             MI_COMMON_PollFlag_e (*fpGetState)(MI_COMMON_PollFile_t *),
                             void (*fpRelease)(MI_COMMON_PollFile_t *));
@@ -3957,16 +3957,25 @@ static inline MI_VENC_ChnRes_t *_MI_VENC_AllocChnResHandle(MI_VENC_CHN VeChn)
     return _stModRes.pastChnRes[VeChn];
 }
 
+/* Waits for a poll in progress, which takes stPollSemlock: not to be called with it held. */
+static void _MI_VENC_DetachPollFile(MI_VENC_ChnRes_t *pstChnRes)
+{
+    MI_COMMON_PollFile_t *pstPollFile;
+
+    CamOsTsemDown(&pstChnRes->stPollSemlock);
+    pstPollFile = pstChnRes->pstPollFile;
+    pstChnRes->pstPollFile = NULL;
+    CamOsTsemUp(&pstChnRes->stPollSemlock);
+    MI_COMMON_PollDetach(&pstPollFile);
+}
+
 static inline MI_S32 _MI_VENC_FreeChnResHandle(MI_VENC_CHN VeChn)
 {
     MI_S32 s32Ret = MI_SUCCESS;
 
     if (_stModRes.pastChnRes[VeChn])
     {
-        if (_stModRes.pastChnRes[VeChn]->pstPollFile)
-        {
-            MI_VENC_IMPL_PutPollData(VeChn);
-        }
+        _MI_VENC_DetachPollFile(_stModRes.pastChnRes[VeChn]);
         _MI_VENC_DeInitChnOsRes(VeChn);
         CamOsMemRelease(_stModRes.pastChnRes[VeChn]);
         _stModRes.pastChnRes[VeChn] = NULL;
@@ -3980,7 +3989,7 @@ static inline MI_VENC_ChnRes_t *_MI_VENC_GetChnResHandle(MI_VENC_CHN VeChn)
     if (VeChn < 0 || VeChn >= VENC_MAX_CHN_NUM)
     {
         DBG_ERR(4118, "Invalid channel id:%d\n", VeChn);
-        MI_VENC_BUG(4119);
+        return NULL;
     }
 
     return _stModRes.pastChnRes[VeChn];
@@ -8307,10 +8316,7 @@ void MI_VENC_IMPL_DeInit(void)
     {
         if (_stModRes.pastChnRes[i])
         {
-            if (_stModRes.pastChnRes[i]->pstPollFile)
-            {
-                MI_VENC_IMPL_PutPollData(i);
-            }
+            _MI_VENC_DetachPollFile(_stModRes.pastChnRes[i]);
             _MI_VENC_DeInitChnOsRes(i);
             CamOsMemRelease(_stModRes.pastChnRes[i]);
             _stModRes.pastChnRes[i] = NULL;
@@ -9885,6 +9891,9 @@ MI_S32 MI_VENC_IMPL_SetMaxStreamCnt(MI_VENC_CHN VeChn, MI_U32 u32MaxStrmCnt)
         return MI_ERR_VENC_UNEXIST;
     }
 
+    if (!u32MaxStrmCnt)
+        return MI_ERR_VENC_ILLEGAL_PARAM;
+
     CamOsTsemDown(&pstChnRes->semLock);
     pstChnRes->u32MaxStrmCnt = u32MaxStrmCnt;
     CamOsTsemUp(&pstChnRes->semLock);
@@ -10016,10 +10025,15 @@ MI_S32 MI_VENC_IMPL_GetPollData(MI_VENC_CHN VeChn, void **pPrivate)
     CamOsTsemDown(&pstChnRes->stPollSemlock);
     if (!pstChnRes->pstPollFile)
     {
-        MI_COMMON_CreatePoll(&pstChnRes->pstPollFile, _MI_VENC_IMPL_PollFdState, _MI_VENC_IMPL_ReleaseFd);
+        if (MI_COMMON_CreatePoll(&pstChnRes->pstPollFile, _MI_VENC_IMPL_PollFdState, _MI_VENC_IMPL_ReleaseFd) != MI_SUCCESS)
+        {
+            CamOsTsemUp(&pstChnRes->stPollSemlock);
+            return MI_ERR_VENC_NOMEM;
+        }
         pstChnRes->pstPollFile->private = pstChnRes;
-        *pPrivate = pstChnRes->pstPollFile;
     }
+    /* the file is there already when another program asked before */
+    *pPrivate = pstChnRes->pstPollFile;
     CamOsTsemUp(&pstChnRes->stPollSemlock);
 
     return s32Ret;
@@ -10042,13 +10056,7 @@ MI_S32 MI_VENC_IMPL_PutPollData(MI_VENC_CHN VeChn)
         return MI_ERR_VENC_UNEXIST;
     }
 
-    CamOsTsemDown(&pstChnRes->stPollSemlock);
-    if (pstChnRes->pstPollFile)
-    {
-        MI_COMMON_PollRelease(&pstChnRes->pstPollFile);
-        pstChnRes->pstPollFile = NULL;
-    }
-    CamOsTsemUp(&pstChnRes->stPollSemlock);
+    _MI_VENC_DetachPollFile(pstChnRes);
 
     return s32Ret;
 }
@@ -12298,6 +12306,10 @@ MI_S32 MI_VENC_IMPL_GetChnDevid(MI_VENC_CHN VeChn, MI_U32 *pu32Devid)
 {
     MI_VENC_ChnRes_t *pstChnRes = NULL;
 
+    if (VeChn < 0 || VeChn >= VENC_MAX_CHN_NUM)
+    {
+        return MI_ERR_VENC_INVALID_CHNID;
+    }
     pstChnRes = _MI_VENC_GetChnResHandle(VeChn);
     if (!pstChnRes || !pstChnRes->bCreate)
     {

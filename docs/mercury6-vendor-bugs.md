@@ -10,7 +10,7 @@ paths, debug output, cosmetic, dead code) are listed and still open. Status:
 - deferred: real, but the fix needs a design decision (reason given)
 - open: not fixed (severity 4-6)
 
-Totals, all tables: deferred 8, fixed 419, open 391, skipped 31, not a bug 2
+Totals, all tables: deferred 8, fixed 433, open 389, skipped 31, not a bug 2
 
 Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common/`).
 
@@ -61,6 +61,7 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 6 | fixed | `mi_ldc/mi_ldc_eptz.c` | `_MI_LDC_EPTZ_ViewIsDiff` tests "both calibration pointers set" with a bitwise AND of the two addresses; effect: two valid pointers whose AND is 0 force a needless EPTZ re-init | cosmetic | normal use |
 | 6 | fixed | `mi_ldc/mi_ldc_eptz.c` | `MI_LDC_EPTZ_PutBin` reads `*ppstCfg` before checking `ppstCfg` for NULL; effect: no caller passes NULL | crash | dead code |
 | 6 | open | `mi_ldc/mi_ldc_impl.c` | Wrong log arguments in mi_ldc_impl: MemFree prints the 32-bit `pVirAddr` with `%llx` (shifting the following args); UpdateViewRes prints a pointer with `%llx` (602) and `%x` (622); IsrProc "callback func 0x%x" gets 6 args for 7 specifiers (1441); DisGetMatrix "sliceNum:%d" has no argument (973); EnqueueInputTask passes a pointer for `%llx` (1708); LDC_DUMP_VIEW_RES prints the pointer as "ResIndex:%d" (513); ProcDumpTaskFile prints `args[3] + 30` as the path (3223); DestroyChannelWrap prints devId for "chn %d not created" (4040); ProcDebug prints a literal -1 as the match (3564); OutPort proc rows end without a newline (3176) | cosmetic | error path |
+| 3 | fixed | `mi_ldc/mi_ldc_impl.c` | `_MI_LDC_IMPL_DestroyDeviceWrap` destroys the hardware handle before the `/proc` file that prints its counters is gone | crash | reading the file while a program stops |
 
 ## mi_ldc/eptz
 
@@ -268,7 +269,7 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 4 | fixed | `mi_sys/linux.c` | `_MI_SYS_IMPL_CommonInfo_WriteProc` never NUL-terminates `szBuf`; input without a trailing newline (`echo -n`) makes the strspn/strcspn loop scan and write `'\0'` past the 250-byte stack buffer | crash | debug proc only |
 | 4 | open | `mi_sys/mi_sys_impl_2.inc` | _MI_SYS_IMPL_FreeLxMem_write copy_from_user copies `size` bytes into the proc-data buffer instead of the clamped `len` | crash | debug proc only |
 | 4 | open | `mi_sys/mi_sys_impl_2.inc` | MI_SYS_IMPL_SetModuleDevWorkThreadPriority iterates for_each_process_thread without rcu_read_lock and passes a task_struct* to CamOsThreadChangePriority (5147) | crash | debug proc only |
-| 4 | open | `mi_sys/mi_sys_log_impl.c` | `MI_SYS_LOG_IMPL_ProcWrite` copies up to 128 bytes into `m[128]` with no terminator, so `StripString(m, d)` runs past `m` and overruns `d` | crash | debug proc only |
+| 4 | fixed | `mi_sys/mi_sys_log_impl.c` | `MI_SYS_LOG_IMPL_ProcWrite` copies up to 128 bytes into `m[128]` with no terminator, so `StripString(m, d)` runs past `m` and overruns `d` ; any user can write this file (`/proc/mi_modules/mi_log_info`, mode 0666) | crash | debug proc only |
 | 4 | open | `mi_sys/mi_sys_mma_miu_protect_impl.c` | `mi_sys_ResumeMiuProtect` unlocks and returns 0 on the first protect failure, skipping the remaining ranges and MIUs and reporting success | wrong data | error path |
 | 4 | open | `mi_sys/mi_sys_mma_miu_protect_impl.c` | `miu_protect_write` never NUL-terminates `dir_name_buf` before `strsep`/`strcmp`/`strtoul`, and it returns the clamped size instead of `count` | crash | debug proc only |
 | 5 | open | `mi_sys/drv_proc_ext_k.c` | `_MI_SYS_IMPL_Common_WriteProc` jumps to SAVE_CMD_FAULT when the command handler fails and returns without `ParseStringsEnd`, leaking every argv string | leak | debug proc only |
@@ -309,6 +310,10 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 6 | open | `mi_sys/mi_sys_mma_miu_protect_impl.c` | The `mi_sys_SetMiuProtect` log format has no `%d` for block_id, so `flag:` prints the block id | cosmetic | normal use |
 | 6 | open | `mi_sys/mi_syscfg_config.c` | `MI_SYSCFG_SetupIniLoader` loops `argc < 4` and prints `argv[3]`, which is NULL (printed as "(null)") | cosmetic | normal use |
 | 6 | open | `mi_sys/mi_syscfg_mmap.c` | The `MI_SYSCFG_SetupMmapLoader` log labels the value "default_config_path" but prints the path with "/config_tool" already appended | cosmetic | normal use |
+| 2 | fixed | `mi_sys/drv_proc_ext.c`, `mi_sys/mi_sys_impl.c` | `_MI_SYS_IMPL_Proc_RemoveDev` removes the file of a device under the lock that a command written to it needs, and `MI_SYS_IMPL_UnRegisterDev` adds the lock of the device list: both wait for ever, and so does every later open and close of a device | hang | writing to the file while a program stops |
+| 3 | fixed | `mi_sys/drv_proc_ext_k.c` | `_MI_SYS_IMPL_Common_RegProc` sets the device after the file was made: a read in that moment uses the freed device that had the place before | crash | reading the file while a program starts |
+| 4 | fixed | `mi_sys/drv_proc_ext.c` | with two buffer dumps on one device only the first is told to stop when the device closes: the close waits for ever | hang | debug proc only |
+| 4 | fixed | `mi_sys/mi_sys_buf_mgr.c` | clearing the padding of a frame uses the mapping without a check | crash | error path |
 
 ## mi_venc
 
@@ -945,6 +950,7 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 5 | open | `userspace/mercury6/libmi_ai/ai_api.c` | `MI_AI_GetFrame` echo dump: in mono mode each echo channel writes `u32MiChnCopySize` bytes instead of `u32CopySize`, and `_gastEchoData[..][..][u32ChnIndex]` (lines 730, 769) is indexed up to `u32SrcChnCnt` with only 2 slots | wrong data | debug proc only |
 | 5 | open | `userspace/mercury6/libmi_ai/ai_api.c` | `MI_AI_ReleaseFrame` ignores the result of `MI_SYS_ChnOutputPortPutBuf` and returns success | wrong data | error path |
 | 6 | open | `userspace/mercury6/libmi_ai/ai_api.c` | Log messages in ai_api.c say "paramter" (lines 594, 871, 895) | cosmetic | error path |
+| 2 | fixed | `userspace/mercury6/libmi_ai/ai_api.c` | `MI_AI_GetFrame` keeps the read locks while it waits for data, and new readers pass a writer that waits: with two reading threads, or one that waits without a limit, `MI_AI_Disable`, `DisableChn` and `SetPubAttr` never get in | hang | stopping while threads read |
 
 ## libmi_ao
 
@@ -958,6 +964,7 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 4 | open | `userspace/mercury6/libmi_ao/ao_api.c` | `MI_AO_DisableChn` frees the queue and buffers and marks the channel disabled when the DISABLE_CHN ioctl failed (the condition ORs in buffer existence), so user state diverges from the kernel | wrong data | error path |
 | 5 | open | `userspace/mercury6/libmi_ao/ao_api.c` | `MI_AO_Enable` allocates `pu8DevOutputBuff` and leaks it when the ENABLE ioctl fails (line 669); the next Enable allocates again | leak | error path |
 | 6 | open | `userspace/mercury6/libmi_ao/ao_api.c` | ao_api.c log messages say "valume" (lines 1293, 1314) and the dump-path error names "MI_AI_DUMP_PATH" in the AO library (line 314) | cosmetic | error path |
+| 2 | fixed | `userspace/mercury6/libmi_ao/ao_api.c` | new readers pass a writer that waits: two threads in `MI_AO_SendFrame` keep `MI_AO_DisableChn`, `Disable` and `SetPubAttr` out for ever | hang | stopping while threads send |
 
 ## libmi_common
 
@@ -1018,6 +1025,8 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 2 | fixed | `userspace/mercury6/libmi_iqserver/iqserver_api.c (also 400)` | `thread_cmd_handle` and `process_uart_cmd` log a malloc failure and carry on using the NULL buffers | crash | error path |
 | 2 | fixed | `userspace/mercury6/libmi_iqserver/iqserver_cali_func.c (also 41, 49)` | `IQSERVER_load_xml_data` returns 0 (success) when open, stat or mmap fails, so `MI_IQSERVER_DownloadFile` memcpys from a NULL `pData` with an uninitialised `data_size` | crash | error path |
 | 2 | fixed | `userspace/mercury6/libmi_iqserver/iqserver_cmd_handle.c (also 2310)` | `MI_IQSERVER_SetApi` trusts `paramNum` and `paramOffset[]` from the network packet: `paramNum > 6` overflows the stack array `paramArray[6]`, and the memcpy (repeated from `paramArray[0]` on every iteration) uses an unchecked offset/length | crash | error path |
+| 2 | fixed | `userspace/mercury6/libmi_iqserver/iqserver_net_fun.c` | `mst_NoBlock_Send` sends without `MSG_NOSIGNAL`: a tuning tool that disconnects during an answer ends the program with SIGPIPE | crash | IQ tool connection |
+| 2 | fixed | `userspace/mercury6/libmi_iqserver/iqserver_api.c`, `iqserver_cmd_handle.c` | when the answer to a picture command is not sent (the tool is gone, no frame came, or a later picture of a series fails), the list of pictures stays in the place of the heap buffer: the server clears memory behind it, calls `free` on a global variable and never returns the frames | crash | IQ tool connection |
 | 3 | fixed | `userspace/mercury6/libmi_iqserver/iqserver_api.c` | `thread_uart_listen_handle` reads exactly 13 bytes into the 13-byte `strStart` and `strcmp`s it, reading past the unterminated buffer, so the "iq uart start" match is unreliable | wrong data | normal use |
 | 3 | fixed | `userspace/mercury6/libmi_iqserver/iqserver_api.c (also 610)` | `thread_listen_handle` (and the UART listener) pass the address of their local `hConnSock`/`ttyFd` to the new thread, which reads it after the listener may have changed it | wrong data | normal use |
 | 5 | open | `userspace/mercury6/libmi_iqserver/iqserver_cmd_handle.c` | `MI_IQSERVER_SetApi` RC-param path ignores the `MI_VENC_SetRcParam` result and returns success | wrong data | error path |
@@ -1025,6 +1034,9 @@ Locations name the file as rebuilt (`mhal/` is `kernel/mercury6/mhal/chip_common
 | 5 | open | `userspace/mercury6/libmi_iqserver/iqserver_cmd_handle.c (also 1723)` | `PutVpeRawDataThread` on open or size failure closes fd -1 and, because `ubindRet` starts at 0, re-binds the still-zeroed source/destination ports | wrong data | error path |
 | 5 | open | `userspace/mercury6/libmi_iqserver/iqserver_cmd_handle.c (also 699)` | `MI_IQSERVER_GetJpeg` jumps to `EXIT_UNBIND` when `MI_VENC_CreateChn` fails, unbinding uninitialised `stSclChnPort`/`stVencChnPort` and destroying a channel it never created; the bind-error message always prints port 1 | wrong data | error path |
 | 6 | open | `userspace/mercury6/libmi_iqserver/iqserver_cmd_handle.c` | `MI_IQSERVER_DownloadFile` writes 0 into the incoming command buffer's second word and then echoes that 0 in the reply instead of the client's value | cosmetic | normal use |
+| 2 | fixed | `userspace/mercury6/libmi_iqserver/iqserver_cmd_handle.c` | `MI_IQSERVER_GetApi` answers the id `ID_API_CUS_ENABLE_ISP_OUT_IMAGE`, whose structure holds the address the ISP writes to, with what the client sent before | memory corruption | a hostile client |
+| 3 | fixed | `userspace/mercury6/libmi_iqserver/iqserver_api.c` | the listen threads set `ISThreadRuning` after the thread was made: a client that leaves at once clears it before, and no other client is accepted until the program restarts | hang | a client that leaves at once |
+| 3 | fixed | `userspace/mercury6/libmi_iqserver/iqserver_api.c` | `MI_IQSERVER_Open` stops the shell to get the serial port, and nothing lets it go on, also not when the thread cannot be made | console dead | serial debugging |
 
 ## libmi_isp
 
@@ -1183,7 +1195,7 @@ Found by the automated review of the pull requests, after the list above was mad
 | 2 | deferred | `mi_vif/vif_ioctl.c` | the VIF callback register/unregister ioctls `memcpy` from a user-space pointer, and register stores a user-space function pointer the VIF task calls; same interface question | kernel code execution | root (device node) |
 | 3 | deferred | `mi_ldc/mi_ldc_impl.c` | `MI_LDC_IMPL_Memcpy` copies from a caller pointer at a kernel address with plain `memcpy`; in-kernel callers rely on it, so telling them apart from ioctl callers needs a flag through the call chain | kernel memory read | root (device node) |
 | 5 | open | `userspace/mercury6/libmi_iqserver/iqserver_api.c` | an upload's declared length is not limited; the data goes to `/tmp/raw_data.raw` in RAM | resource exhaustion | IQ tool connection |
-| 5 | open | `userspace/mercury6/libmi_iqserver/iqserver_api.c` | a custom-command `length` that does not match the packet is only logged and still passed to the app's callback | wrong data | IQ tool connection |
+| 5 | fixed | `userspace/mercury6/libmi_iqserver/iqserver_api.c` | a custom-command `length` that does not match the packet is only logged and still passed to the app's callback | wrong data | IQ tool connection |
 | 6 | fixed | `mi_ldc/eptz/ldc_bin.c` | `ldc_bin_concantenate` uses its two allocations unchecked; nothing in mi_ldc calls it | crash | unreachable |
 | 3 | fixed | `mi_ldc/eptz/world2cam.c` | `world2cam_interpolation_LUT_180to220` multiplies the step between two table entries by 0, so for angles over 180 degrees it returns the lower entry; effect: the map moves in steps there (worst error 1243 of 65535 on random test tables, 1.5 after the fix) | wrong data | fisheye lens over 180 degrees |
 | 3 | fixed | `mi_ldc/eptz/eptz_fixedpt.c` | a failed map leaves the handle in `BIN_RUN`, and so does a caller that asks for the size and then gives up; effect: every later map on that view is refused with "bin not done" | wrong data | error path |

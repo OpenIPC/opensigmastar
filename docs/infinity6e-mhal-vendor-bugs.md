@@ -5,8 +5,8 @@ it with SigmaStar's module in emulation. Severity 1 marks the two that were seen
 as kernel oopses of SigmaStar's module on an SSC30KQ camera; the others were not
 reproduced on a camera or in QEMU. The target is the module in the OpenIPC
 firmware; rows that name "the firmware build" do not apply to the module of the
-9.1.0 SDK. The rebuild keeps SigmaStar's behaviour, so all are open. The severity
-scale is that of `mercury6-vendor-bugs.md`:
+9.1.0 SDK. The rebuild keeps SigmaStar's behaviour for a
+correct program; some of them are fixed in our source. The severity scale is that of `mercury6-vendor-bugs.md`:
 
 - 1-3: crash, hang, memory corruption, wrong data in normal use, crashes and
   leaks on error paths (1: reproduced)
@@ -18,14 +18,14 @@ instead of the clear function, `IQ_API20_SET_YEE` copied the automatic values in
 manual mode, `IQ_INTERPA_HSV` overwrote its input tables, and the channel limit
 was 32 for a table of 4.
 
-Totals: severity 1: 2, severity 2: 70, severity 3: 68, severity 4: 45, severity 5: 44, severity 6: 59
+Totals: severity 1: 3, severity 2: 69, severity 3: 68, severity 4: 45, severity 5: 44, severity 6: 59. Fixed: 11, open: 277.
 
 ## aio
 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
 | 2 | open | `chip_common/aio/drv/src/common/drv_audio.c` | The `_AudDmaRdCopy*` functions and `_WaitForAvail` use the DMA substream without a NULL check; effect: NULL dereference when a stream is not open | crash | bad input or bad configuration |
-| 2 | open | `chip_common/aio/drv/src/common/mhal_audio.c` | `MHAL_AUDIO_Init` and `MHAL_AUDIO_DeInit` of the firmware build return with the mutex locked on their error paths; effect: the next audio call blocks | hang | error path |
+| 1 | fixed | `chip_common/aio/drv/src/common/mhal_audio.c` | `MHAL_AUDIO_Init` and `MHAL_AUDIO_DeInit` of the firmware build return with the mutex locked on two paths, from the third open of `mi_ai` and `mi_ao` together on; effect: every later open, close and exit of a program with sound hangs (seen in QEMU) | hang | normal use |
 | 2 | open | `chip_common/aio/drv/src/linux/drv_audio_api_linux.c` | `DrvAudApiDtsInit` tests the `of_clk_get` result against NULL, not `IS_ERR`; effect: an error pointer is used as a clock | crash | error path |
 | 3 | open | `chip_common/aio/drv/src/common/drv_audio.c` | `_AudDmaRdCopyI32`, `_AudDmaRdCopyN32` and `_AudDmaWrCopyN32` are empty, while 32-bit samples are accepted by the configuration; effect: no samples are copied and success is returned | wrong data | bad input or bad configuration |
 | 3 | open | `chip_common/aio/drv/src/linux/drv_audio_api_linux.c` | `DrvAudApiDtsInit` never calls `of_node_put` for the node it looked up; effect: one reference lost per probe | leak | normal use |
@@ -61,7 +61,7 @@ Totals: severity 1: 2, severity 2: 70, severity 3: 68, severity 4: 45, severity 
 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
-| 5 | open | `chip_common/csi/drv/src/linux/drv_csi_module.c` | `mstar_csi_init` allocates another character device region when the driver registration fails and returns 0, and does not set the device number on success; effect: a region is leaked and the failure is hidden | leak | error path |
+| 5 | fixed | `chip_common/csi/drv/src/linux/drv_csi_module.c` | `mstar_csi_init` allocates another character device region when the driver registration fails and returns 0, and does not set the device number on success; effect: a region is leaked and the failure is hidden | leak | error path |
 | 5 | open | `chip_common/csi/drv/src/linux/drv_csi_module.c` | `csi_remove` leaves a mapped register bank and its device number; effect: stale entries after unload | leak | normal use |
 | 6 | open | `chip_common/csi/drv/src/linux/drv_csi_module.c` | `csi_create_bin_file` overwrites the result of the first file; effect: a failure is not reported | cosmetic | error path |
 | 6 | open | `chip_common/csi/hal/infinity6e/src/hal_csi.c` | `HalCsiAna4Lane_SkipHsInHSRXMode` ignores its arguments and always writes 0x13; effect: none, all callers pass 0x13 | wrong data | dead code |
@@ -108,7 +108,7 @@ Totals: severity 1: 2, severity 2: 70, severity 3: 68, severity 4: 45, severity 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
 | 5 | open | `chip_common/init/hal/src/infinity6e/module_camdriver.c` | `camdriver_exit` never de-initialises the panel and display drivers; effect: their devices and buffers stay after unload | leak | normal use |
-| 3 | open | `chip_common/init/hal/src/infinity6e/module_camdriver.c` | `camdriver_init` ignores the results of the 15 drivers it starts and returns 0; effect: the module loads although a driver is missing, and the MI modules call into it | crash | error path |
+| 3 | open | `chip_common/init/hal/src/infinity6e/module_camdriver.c` | `camdriver_init` returns 0 whatever the 15 drivers it starts return (a failure is printed now); effect: the module loads although a driver is missing, and the MI modules call into it | crash | error path |
 
 ## isp
 
@@ -186,11 +186,11 @@ Totals: severity 1: 2, severity 2: 70, severity 3: 68, severity 4: 45, severity 
 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
-| 2 | open | `chip_common/ispmid/src/linux/libcamera_module.c` | `IOCTL_ISPMID_GET_3A_STATISTIC` writes the statistics with `memcpy` to the address the caller gives; effect: any program that may open the device can overwrite kernel memory | crash | bad input or bad configuration |
+| 2 | fixed | `chip_common/ispmid/src/linux/libcamera_module.c` | `IOCTL_ISPMID_GET_3A_STATISTIC` writes the statistics with `memcpy` to the address the caller gives; effect: any program that may open the device can overwrite kernel memory | crash | bad input or bad configuration |
 | 1 | open | `chip_common/ispmid/src/linux/libcamera_module.c` | `mstar_ispmid_remove` leaves the `isp_fe` and `ispmid_cusapi` misc devices of the probe registered (and other nodes and links); effect: after unload the kernel's list of misc devices points into freed module memory, and loading the module again oopses in `misc_register` | crash | normal use |
 | 2 | open | `chip_common/ispmid/src/common/isp_api_iq.c` | `MI_ISP_ALGO_API_CmdLoadBinFile` does not advance after a packet with a wrong magic; effect: endless loop in the kernel for a bad file | hang | bad input or bad configuration |
 | 2 | open | `chip_common/ispmid/src/common/isp_api_iq.c` | `MI_ISP_ALGO_API_CmdLoadBinFile` subtracts the packet length without checking it; effect: walks past the buffer for a too long packet | crash | bad input or bad configuration |
-| 2 | open | `chip_common/ispmid/src/common/isp_api_iq.c` | `MI_ISP_API_EXCUTE_CMD` fills a 6-entry stack array with the parameter count from the file; effect: stack overflow for more than 6 | crash | bad input or bad configuration |
+| 2 | fixed | `chip_common/ispmid/src/common/isp_api_iq.c` | `MI_ISP_API_EXCUTE_CMD` fills a 6-entry stack array with the parameter count from the file; effect: stack overflow for more than 6 | crash | bad input or bad configuration |
 | 2 | open | `chip_common/ispmid/src/common/libcamera.c` | `CameraIsp_CheckOpenAttrParamValid` accepts channel 4 while `pChData` has 4 entries; effect: `MhalCameraOpen` stores a pointer behind the table | crash | bad input or bad configuration |
 | 2 | open | `chip_common/ispmid/src/common/libcamera.c` | `CameraSetAeParam`, `CameraGetAfCurStatus`, `CameraSetAfParam` and the other setters of `libcamera.c` read `pChData[nCh]` and its members before they check the number and the pointer; effect: a crash instead of an error for a closed channel | crash | bad input or bad configuration |
 | 2 | open | `chip_common/ispmid/src/common/libcamera.c` | `CameraIsp_CaptureRawImage`, `CameraIsp_CaptureHdrPipeRawImage` and `CameraIspCheckExtDmaRequestFromTool` never check the channel number, and `CameraIsp_EnableChannel3A`, `CameraIsp_GetStatusCus3A`, `CameraIsp_SensorI2cRead` and `CameraISP_ImageStoreEnable` use it before the check; effect: out-of-bounds read, then a wild pointer | crash | bad input or bad configuration |
@@ -210,9 +210,9 @@ Totals: severity 1: 2, severity 2: 70, severity 3: 68, severity 4: 45, severity 
 | 4 | open | `chip_common/ispmid/src/common/libcamera.c` | `CameraDebugSetControlFlag`, `CameraDebugAE`, `CameraDebugAWB` and `CameraDebugIQ` do not check the channel, and the last three not a negative command number; effect: writes outside the tables | crash | debug proc only |
 | 4 | open | `chip_common/ispmid/src/common/libcamera.c` | `CameraIspAlgo_DoHdrLinearAeConversion` ignores failed sensor queries; effect: uninitialised gain limits | wrong data | error path |
 | 4 | open | `chip_common/ispmid/src/common/libcamera_io.c` | `MS_CAM_IspApiSet` and `MS_CAM_IspApiGet` write through the pointer in the branch that found it NULL (`DeBugLevel_AF`); effect: NULL dereference | crash | debug proc only |
-| 4 | open | `chip_common/ispmid/src/linux/libcamera_module.c` | `ispmid_fwrite`, `isp_fwrite`, `mload_fwrite`, `vif_fwrite` and `sensorif_fwrite` do not check `vmalloc`, do not end the text and read a word of any length into a short stack array; effect: stack overflow | crash | debug proc only |
-| 4 | open | `chip_common/ispmid/src/linux/libcamera_module.c` | `ispmid_isproot_store` copies the text into the 128-byte `g_IspRoot` without a limit; effect: overwrites the data behind it | crash | debug proc only |
-| 4 | open | `chip_common/ispmid/src/linux/libcamera_module.c` | `ispmid_ioctl` calls `BUG()` for a bad user address; effect: kernel panic | crash | bad input or bad configuration |
+| 4 | fixed | `chip_common/ispmid/src/linux/libcamera_module.c` | `ispmid_fwrite`, `isp_fwrite`, `mload_fwrite`, `vif_fwrite` and `sensorif_fwrite` do not check `vmalloc`, do not end the text and read a word of any length into a short stack array; effect: stack overflow | crash | debug proc only |
+| 4 | fixed | `chip_common/ispmid/src/linux/libcamera_module.c` | `ispmid_isproot_store` copies the text into the 128-byte `g_IspRoot` without a limit; effect: overwrites the data behind it | crash | debug proc only |
+| 4 | fixed | `chip_common/ispmid/src/linux/libcamera_module.c` | `ispmid_ioctl` calls `BUG()` for a bad user address; effect: kernel panic | crash | bad input or bad configuration |
 | 4 | open | `chip_common/ispmid/src/linux/libcamera_module.c` | `ispmid_ioctl` uses `pVpeMhalCmdQ` and the current channel's data without a check; effect: NULL dereference when the command queue was not set or the channel is closed | crash | bad input or bad configuration |
 | 4 | open | `chip_common/ispmid/src/linux/libcamera_module.c` | `CameraReadIqData` writes the path of up to 128 bytes into a 64-byte buffer; effect: stack overflow for a long `isproot` | crash | bad input or bad configuration |
 | 5 | open | `chip_common/ispmid/src/common/libcamera.c` | `CameraTimeDiff` uses the previous difference instead of the current time after a counter wrap; effect: wrong timing statistics | wrong data | debug proc only |
@@ -261,7 +261,7 @@ Totals: severity 1: 2, severity 2: 70, severity 3: 68, severity 4: 45, severity 
 | 2 | open | `chip_common/mload/drv/src/common/drv_mload.c` | `_DrvIsp_MLoadFreeCfg` accepts negative indexes; effect: a wild pointer is used, the callers in the tree check first | crash | bad input or bad configuration |
 | 4 | open | `chip_common/mload/drv/src/common/drv_mload.c` | `_DrvIsp_MLoadNewCfg` does not lower the allocated count when it drops an entry without a buffer; effect: wrong statistics | wrong data | error path |
 | 6 | open | `chip_common/mload/hal/infinity6e/src/hal_mload.c` | `ISP_MLoadApply` starts behind the two ALSC tables; effect: tables set for them are not loaded and stay marked | wrong data | dead code |
-| 4 | open | `chip_common/mload/drv/src/linux/mload_module.c` | `mload_combie_call_show` prints up to 60 entries of 15 numbers with `sprintf`; effect: more than the 4096 bytes of the sysfs buffer when most entries are full | crash | debug proc only |
+| 4 | fixed | `chip_common/mload/drv/src/linux/mload_module.c` | `mload_combie_call_show` prints up to 60 entries of 15 numbers with `sprintf`; effect: more than the 4096 bytes of the sysfs buffer when most entries are full | crash | debug proc only |
 
 ## panel
 
@@ -293,10 +293,10 @@ Totals: severity 1: 2, severity 2: 70, severity 3: 68, severity 4: 45, severity 
 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
-| 4 | open | `chip_common/sensorif/drv/src/linux/sensorif_module.c` | `mstar_sensorif_probe` clears its private data without checking the allocation | crash | allocation failure |
+| 4 | fixed | `chip_common/sensorif/drv/src/linux/sensorif_module.c` | `mstar_sensorif_probe` clears its private data without checking the allocation | crash | allocation failure |
 | 2 | open | `chip_common/sensorif/drv/src/common/drv_sensor_if.c` | `DrvSensorSetSkipFrame` divides by the frame rate; effect: division by zero for 0 fps | crash | bad input or bad configuration |
 | 2 | open | `chip_common/sensorif/drv/src/common/drv_sensor_if.c` | `DrvSensorGetPlaneInfo` does not check the plane number; effect: wild pointer from behind the handle table | crash | bad input or bad configuration |
-| 2 | open | `chip_common/sensorif/drv/src/linux/sensorif_module.c` | `mstar_sensorif_probe` clears its allocation without a check and creates files on a NULL device when the character device number cannot be allocated; effect: NULL dereference | crash | error path |
+| 2 | open | `chip_common/sensorif/drv/src/linux/sensorif_module.c` | `mstar_sensorif_probe` creates files on a NULL device when the character device number cannot be allocated; effect: NULL dereference | crash | error path |
 | 3 | open | `chip_common/sensorif/drv/mhal_src/mhal_sensorif.c` | `MHal_SNR_GetOrien` ignores a failed query; effect: success with an uninitialised orientation | wrong data | error path |
 | 3 | open | `chip_common/sensorif/drv/src/common/drv_sensor_if.c` | The sensor functions called with a device number (`DrvSensorSetGain`, `DrvSensorSetUs`, `DrvSensorAeNotify` and others) ignore a failed `DrvVif_GetDev2SNRPadID`; effect: pad and plane are uninitialised | crash | bad input or bad configuration |
 | 3 | open | `chip_common/sensorif/drv/src/linux/i2c_hacking.c` | `WriteRegisterPair`, `ReadRegisterPair`, `WriteRegisterBurst` and `ReadRegisterBurst` never return the I2C adapter; effect: one reference lost per access | leak | normal use |
@@ -305,7 +305,7 @@ Totals: severity 1: 2, severity 2: 70, severity 3: 68, severity 4: 45, severity 
 | 6 | open | `chip_common/sensorif/drv/mhal_src/mhal_sensorif.c` | `MHal_SNR_GetFPS_x1000` returns the same value as `MHal_SNR_GetFPS`; effect: the value depends on the sensor driver | wrong data | normal use |
 | 6 | open | `chip_common/sensorif/drv/src/common/sensorif_ut.c` | `DrvSensorIfUt` prints the frame rate message of "enable" without its argument, `DrvVifUt` the "devcfg" message with one missing; effect: wrong text | cosmetic | debug proc only |
 | 6 | open | `chip_common/sensorif/drv/src/common/sensorif_ut.c` | `DrvSensorIfUt` prints two values and gives one for `enable`; effect: wrong number in the log | wrong data | debug proc only |
-| 4 | open | `chip_common/sensorif/drv/src/linux/i2c_hacking.c` | `WriteRegisterBurst` and `ReadRegisterBurst` check only the upper limit of the signed length; effect: a sensor driver that gives a negative one overflows the stack | crash | bad input or bad configuration |
+| 4 | fixed | `chip_common/sensorif/drv/src/linux/i2c_hacking.c` | `WriteRegisterBurst` and `ReadRegisterBurst` check only the upper limit of the signed length; effect: a sensor driver that gives a negative one overflows the stack | crash | bad input or bad configuration |
 | 5 | open | `chip_common/sensorif/drv/src/linux/i2c_hacking.c` | `ReadRegisterBurst` reads nothing for a format other than A8D8, but returns success; effect: the caller gets zeros | wrong data | bad input or bad configuration |
 
 ## venc
@@ -384,7 +384,7 @@ Totals: severity 1: 2, severity 2: 70, severity 3: 68, severity 4: 45, severity 
 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
-| 6 | open | `chip_common/vpe/drv/scl/src/linux/drv_scl_module.c` | `_DrvSclVpeModuleDeInit` drops the device tree node without `of_node_put` | leak | module unload |
+| 6 | fixed | `chip_common/vpe/drv/scl/src/linux/drv_scl_module.c` | `_DrvSclVpeModuleDeInit` drops the device tree node without `of_node_put` | leak | module unload |
 | 2 | open | `chip_common/vpe/drv/scl/src/drv_scl_ctx.c` | `DrvSclCtxAllocate` and `HalSclQuery` index with the instance or queue id unchecked; effect: out-of-bounds access | crash | bad input or bad configuration |
 | 2 | open | `chip_common/vpe/drv/scl/src/drv_scl_ctx.c` | `DrvSclCtxInit` leaves `m_bCtxInit` set when an allocation fails; effect: later calls succeed and use NULL | crash | error path |
 | 2 | open | `chip_common/vpe/drv/scl/src/drv_scl_irq.c` | `_DrvSclIrqTimeStampCreateEntry` uses its allocation without a check; effect: NULL dereference in the interrupt | crash | error path |

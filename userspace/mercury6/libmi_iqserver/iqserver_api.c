@@ -114,6 +114,10 @@ static MI_S32 MI_IQSERVER_ProcessCmd(MI_IQSERVER_CmdHeader_t CmdHeader, MI_IQSER
             {
                 IQSERVER_ERR(106, "data length(%d) is not equal to buff content size(%d)\n", length, pCmdData->u32ContentSize - 16);
             }
+            if (pCmdData->u32ContentSize < 16 || length > pCmdData->u32ContentSize - 16)
+            {
+                break;
+            }
             ret = g_CustFunc(data_type, length, addr);
             break;
         }
@@ -249,6 +253,7 @@ void thread_cmd_handle(void *arg)
                 {
                     IQSERVER_ERR(273, "Parse Command error ret = 0x%x\n", ret);
                     SendResponseHeader(Sock, E_MI_IQSERVER_RES_ERROR, 0, E_MI_IQSERVER_PROTOCOL_NETWORK);
+                    ReleaseResponseDataArray(&GetBuf);
                     continue;
                 }
 
@@ -259,7 +264,6 @@ void thread_cmd_handle(void *arg)
                     {
                         ret = SendResponseDataArray(Sock, &iqsvr_buff_array, GetBuf.u32ContentSize);
                         IQSERVER_INFO(284, "send data array ret = %d\n", ret);
-                        GetBuf = iqsvr_buff;
                     }
                     else
                     {
@@ -267,6 +271,7 @@ void thread_cmd_handle(void *arg)
                     }
                 }
 
+                ReleaseResponseDataArray(&GetBuf);
                 if (GetBuf.pAddr)
                     memset(GetBuf.pAddr, 0, GetBuf.u32Size);
             }
@@ -336,9 +341,11 @@ void thread_listen_handle()
                 continue;
             }
 
-            if (0 == pthread_create(&threadConn, NULL, (void *(*)(void *))thread_cmd_handle, (void *)(intptr_t)hConnSock))
+            ISThreadRuning = TRUE;
+            if (0 != pthread_create(&threadConn, NULL, (void *(*)(void *))thread_cmd_handle, (void *)(intptr_t)hConnSock))
             {
-                ISThreadRuning = TRUE;
+                ISThreadRuning = FALSE;
+                mst_Sock_Close(hConnSock);
             }
         }
     }
@@ -462,6 +469,7 @@ void process_uart_cmd(void *arg)
                 {
                     IQSERVER_ERR(492, "Parse Command error ret = 0x%x\n", ret);
                     SendResponseHeader(ttyfd, E_MI_IQSERVER_RES_ERROR, 0, E_MI_IQSERVER_PROTOCOL_UART);
+                    ReleaseResponseDataArray(&GetBuf);
                     continue;
                 }
 
@@ -472,7 +480,6 @@ void process_uart_cmd(void *arg)
                     {
                         ret = SendResponseDataArray(ttyfd, &iqsvr_buff_array, GetBuf.u32ContentSize);
                         IQSERVER_INFO(503, "send data array ret = %d\n", ret);
-                        GetBuf = iqsvr_buff;
                     }
                     else
                     {
@@ -480,6 +487,7 @@ void process_uart_cmd(void *arg)
                     }
                 }
 
+                ReleaseResponseDataArray(&GetBuf);
                 if (GetBuf.pAddr)
                 {
                     memset(GetBuf.pAddr, 0, GetBuf.u32Size);
@@ -611,8 +619,11 @@ void thread_uart_listen_handle()
             continue;
         }
 
-        pthread_create(&threadUart, NULL, (void *(*)(void *))process_uart_cmd, (void *)(intptr_t)ttyFd);
         ISUartThreadRuning = TRUE;
+        if (0 != pthread_create(&threadUart, NULL, (void *(*)(void *))process_uart_cmd, (void *)(intptr_t)ttyFd))
+        {
+            ISUartThreadRuning = FALSE;
+        }
     }
 
     mst_UartFdClose(ttyFd);
@@ -648,6 +659,16 @@ MI_S32 MI_IQSERVER_SetDataPath(char *path)
     return MI_IQSERVER_OK;
 }
 
+/* The shell on the serial port, stopped while the server uses the port. */
+static pid_t g_stoppedShPid = -1;
+
+static void _MI_IQSERVER_ContinueSh(void)
+{
+    if (g_stoppedShPid > 0)
+        kill(g_stoppedShPid, SIGCONT);
+    g_stoppedShPid = -1;
+}
+
 MI_S32 MI_IQSERVER_Open()
 {
     if (NULL == g_CustFunc)
@@ -673,9 +694,12 @@ MI_S32 MI_IQSERVER_Open()
         if (pid > 0)
         {
             kill(pid, SIGSTOP);
+            g_stoppedShPid = pid;
 
-            pthread_create(&threadHdl, NULL, (void *(*)(void *))thread_uart_listen_handle, NULL);
-            pthread_setname_np(threadHdl, "IQSERVER_UART_LISTEN");
+            if (0 == pthread_create(&threadHdl, NULL, (void *(*)(void *))thread_uart_listen_handle, NULL))
+                pthread_setname_np(threadHdl, "IQSERVER_UART_LISTEN");
+            else
+                _MI_IQSERVER_ContinueSh();
         }
     }
 
@@ -687,6 +711,7 @@ MI_S32 MI_IQSERVER_Close()
     bConnExit = 1;
     bUartConnExit = 1;
     bHdlExit = 1;
+    _MI_IQSERVER_ContinueSh();
     IQSERVER_INFO(717, "iqserver closed\n");
 
     return MI_IQSERVER_OK;

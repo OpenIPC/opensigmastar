@@ -16047,8 +16047,8 @@ bug:
  * the semaphore at g_bss_04b8 + 0x520) at +0x50, its allocator collection at
  * +0x58, the device passes (0x2b0 bytes each) from +0x88 and the channels
  * (0xf40 bytes each) from +0xb48. The device must be on the list, else the
- * "!find" assert hits BUG(). Under the semaphore it clears the device's
- * commands and proc entry, wakes the three wait queues of every device pass
+ * "!find" assert hits BUG(). It clears the device's commands and proc entry
+ * and, under the semaphore, wakes the three wait queues of every device pass
  * (at pass + 0x80, +0x98, +0xb0) that have waiters and stops the two worker
  * threads (pass + 0x78, +0x7c), deinitialises the channels and the device
  * passes, and unlinks the node. The allocator collection is then torn down,
@@ -16094,8 +16094,11 @@ int MI_SYS_IMPL_UnRegisterDev(void *handle)
 		goto bug;
 	}
 
+	/* Waits for commands being written, which may need the list. */
+	up((struct semaphore *)(((u8 *)((char *)mi_sys_bss + 0x4b8)) + 0x520));
 	_MI_SYS_IMPL_CommonClearCmd(pstModDev);
 	_MI_SYS_IMPL_Common_UnRegProc(pstModDev);
+	down((struct semaphore *)(((u8 *)((char *)mi_sys_bss + 0x4b8)) + 0x520));
 
 	for (n = *(int *)(pstModDev + 0xc) - 1; n >= 0; n--) {
 		u8 *pass = pstModDev + 0x88 + n * 0x2b0;
@@ -25127,9 +25130,17 @@ void _MI_SYS_IMPL_Proc_RemoveDev(char *name)
 			item = idr_get_next(&(*(struct idr *)(char *)((char *)mi_sys_bss + 0x7050)), &id);
 			if (!item) {
 				rcu_read_unlock();
+				/*
+				 * Vendor bug, fixed: this waits for a command being
+				 * written, which needs the semaphore to be looked up.
+				 * The slot is not given away as long as +0x20 is set.
+				 */
+				up(&(*(struct semaphore *)((char *)&mi_sys_data + 0x310)));
 				remove_proc_entry((const char *)entry, *(struct proc_dir_entry **)(entry + 0x4c));
+				down(&(*(struct semaphore *)((char *)&mi_sys_data + 0x310)));
 				*(u32 *)(entry + 0x20) = 0;
 				*(u32 *)(entry + 0x4c) = 0;
+				*(u32 *)(entry + 0x48) = 0;
 				up(&(*(struct semaphore *)((char *)&mi_sys_data + 0x310)));
 				return;
 			}
@@ -26879,6 +26890,8 @@ ssize_t _MI_SYS_IMPL_Common_WriteProc(struct file *file, const char __user *buf,
 	int (*exec)(u32 print, u32 seq, u32 dev_id, int argc, char **argv, u32 arg);
 	void (*help)(u32 print, u32 seq, u32 dev_id, u32 arg);
 
+	if (!smp_load_acquire((u8 **)(entry + 0x48)))
+		return -ENODEV;
 	printk("printk in %s\n", __func__);
 
 	len = count < 255 ? count : 255;
@@ -27119,7 +27132,7 @@ int _MI_SYS_IMPL_Common_ReadProc(struct seq_file *m, void *v)
 	u32 print = (u32)(unsigned long)OnPrintOut_linux_seq_write;
 	int (*cb)(u32 print, struct seq_file *m, u32 dev_id, u32 arg);
 	u8 *entry = m->private;
-	u8 *mod_dev = *(u8 **)(entry + 0x48);
+	u8 *mod_dev = smp_load_acquire((u8 **)(entry + 0x48));
 	struct list_head *head;
 	struct list_head *pos;
 	char prefix[20];
@@ -27133,6 +27146,9 @@ int _MI_SYS_IMPL_Common_ReadProc(struct seq_file *m, void *v)
 	u8 *bind_chn;
 	int work;
 	int ret;
+
+	if (!mod_dev)
+		return -ENODEV;
 
 	switch (*(u32 *)(mod_dev + 4)) {
 	case 3:
@@ -28628,7 +28644,8 @@ void _MI_SYS_IMPL_Common_RegProc(u8 *pstModDev, u32 arg2, u32 arg3)
 			printk("%s:%d  \n", "_MI_SYS_IMPL_Common_RegProc", 0x84c);
 			return;
 		}
-		*(u8 **)(entry + 0x48) = pstModDev;
+		/* The file is there already; its functions refuse until this is set. */
+		smp_store_release((u8 **)(entry + 0x48), pstModDev);
 		reg_cmd("help", 0, (void *)_MI_SYS_IMPL_OnModExecHelp, pstModDev);
 		reg_cmd("dump_buffer", 6, (void *)_MI_SYS_IMPL_OnModExecDumpBuffer, pstModDev);
 		return;

@@ -617,6 +617,9 @@ MS_S32 DoAe(AeHandle _handle, AeInput_t *input_param, AeOutput_t *output_param)
     MS_U64 nRemainder = 0;
     cam_ae_handle_t *handle = (cam_ae_handle_t *)_handle;
 
+    if (handle == NULL)
+        return -1;
+
     handle->AeInputParameter = input_param;
     handle->AeOutputParameter = output_param;
     if (input_param->AvgBlkX != 32 || input_param->AvgBlkY != 32)
@@ -1070,6 +1073,9 @@ MS_S32 AeRelease(AeHandle Handle)
 {
     MS_U16 i;
     cam_ae_handle_t *ae_handle = (cam_ae_handle_t *)Handle;
+
+    if (ae_handle == NULL)
+        return -1;
 
     for (i = 0; i < 2; i++)
     {
@@ -3987,6 +3993,12 @@ MS_S32 pAE_SetTarget(cam_ae_handle_t *handle, INTP_LUT *target)
         return -1;
     }
 
+    if ((target->u2NumOfPoints == 0) || (target->u2NumOfPoints > 16))
+    {
+        CamOsPrintf("[%s] 1 to 16 points, not %hu\n", __FUNCTION__, target->u2NumOfPoints);
+        return -1;
+    }
+
     memcpy(&handle->strTargetLut, target, sizeof(INTP_LUT));
     handle->bForceReCal = MS_TRUE;
 
@@ -4271,9 +4283,10 @@ MS_S32 pAE_SetPlainExpTbl(cam_ae_handle_t *handle, AE_EXPO_TBL *strPlainExpoTbl)
     MS_S32 i;
     MS_U64 nRemainder = 0;
 
-    if ((strPlainExpoTbl == NULL) && (strPlainExpoTbl->u2NumPoints == 0))
+    /* an empty table is taken: the settings files have one, and the picture depends on its limits */
+    if ((strPlainExpoTbl == NULL) || (strPlainExpoTbl->u2NumPoints > 16))
     {
-        CamOsPrintf("[%s] --------------- strPlainExpoTbl is NULL pointer or empty table!!\n", __FUNCTION__);
+        CamOsPrintf("[%s] --------------- strPlainExpoTbl is NULL pointer or too long table!!\n", __FUNCTION__);
         return -1;
     }
 
@@ -4287,6 +4300,12 @@ MS_S32 pAE_SetPlainExpTbl(cam_ae_handle_t *handle, AE_EXPO_TBL *strPlainExpoTbl)
         if (strPlainExpoTbl->ExpoTbl[i].u2FNumx10 == 0)
         {
             CamOsPrintf("[%26s] --------------- strPlainExpoTbl->ExpoTbl[%2d].u2FNumx10 = 0!!\n", __FUNCTION__, i);
+            return -1;
+        }
+
+        if (strPlainExpoTbl->ExpoTbl[i].u2FNumx10 == 0)
+        {
+            CamOsPrintf("[%s] --------------- strPlainExpoTbl->ExpoTbl[%d].u2FNumx10 = 0!!\n", __FUNCTION__, i);
             return -1;
         }
 
@@ -4393,9 +4412,10 @@ MS_S32 pAE_SetPlainShortExpTbl(cam_ae_handle_t *handle, AE_EXPO_TBL *strPlainExp
     MS_S32 i;
     MS_U64 nRemainder = 0;
 
-    if ((strPlainExpoTbl == NULL) && (strPlainExpoTbl->u2NumPoints == 0))
+    /* an empty table is taken: the settings files have one, and the picture depends on its limits */
+    if ((strPlainExpoTbl == NULL) || (strPlainExpoTbl->u2NumPoints > 16))
     {
-        CamOsPrintf("[%s] --------------- strPlainExpoTbl is NULL pointer or empty table!!\n", __FUNCTION__);
+        CamOsPrintf("[%s] --------------- strPlainExpoTbl is NULL pointer or too long table!!\n", __FUNCTION__);
         return -1;
     }
 
@@ -4409,6 +4429,12 @@ MS_S32 pAE_SetPlainShortExpTbl(cam_ae_handle_t *handle, AE_EXPO_TBL *strPlainExp
         if (strPlainExpoTbl->ExpoTbl[i].u2FNumx10 == 0)
         {
             CamOsPrintf("[%26s] --------------- strPlainExpoTbl->ExpoTbl[%2d].u2FNumx10 = 0!!\n", __FUNCTION__, i);
+            return -1;
+        }
+
+        if (strPlainExpoTbl->ExpoTbl[i].u2FNumx10 == 0)
+        {
+            CamOsPrintf("[%s] --------------- strPlainExpoTbl->ExpoTbl[%d].u2FNumx10 = 0!!\n", __FUNCTION__, i);
             return -1;
         }
 
@@ -4663,6 +4689,12 @@ MS_S32 pAE_SetAEStrategy(cam_ae_handle_t *handle, AE_STRATEGY_PARAM *strParam)
         return -1;
     }
 
+    if ((strParam->strLowerBound.u2NumOfPoints > 16) || (strParam->strUpperBound.u2NumOfPoints > 16))
+    {
+        CamOsPrintf("[%s] At most 16 values for Upper/Lower bound\n", __FUNCTION__);
+        return -1;
+    }
+
     memcpy(&handle->user_setting.strStrategyParam, strParam, sizeof(AE_STRATEGY_PARAM));
     handle->user_setting_changed = MS_TRUE;
 
@@ -4695,6 +4727,12 @@ MS_S32 pAE_SetAEStrategyEX(cam_ae_handle_t *handle, AE_STRATEGYEX_MI_PARAM *strP
 {
     MS_U8 i;
     MS_U16 Max = 0;
+
+    if ((strParam->u2BT_NodeNum > 16) || (strParam->u2DT_NodeNum > 16))
+    {
+        CamOsPrintf("[%s] At most 16 nodes, not %hu/%hu\n", __FUNCTION__, strParam->u2BT_NodeNum, strParam->u2DT_NodeNum);
+        return -1;
+    }
 
     handle->user_setting.strStrategyExParam.bEnable = strParam->bEnable;
     handle->user_setting.strStrategyExParam.eMode = strParam->eMode;
@@ -4801,6 +4839,12 @@ MS_S32 pAE_GetRGBIRAE(cam_ae_handle_t *handle, AE_RGBIR_AE *strParam)
 MS_S32 pAE_SetAeHdrRatio(cam_ae_handle_t *handle, AE_HDR_TYPE *AeHdr)
 {
     MS_U8 i;
+
+    if (AeHdr->AeHdrRatio.u2NumOfPoints > 16)
+    {
+        CamOsPrintf("[%s] At most 16 points, not %hu\n", __FUNCTION__, AeHdr->AeHdrRatio.u2NumOfPoints);
+        return -1;
+    }
 
     handle->strAeHdr.u2NumOfPoints = AeHdr->AeHdrRatio.u2NumOfPoints;
     for (i = 0; i < 16; i++)
@@ -5908,7 +5952,16 @@ AeHandle AeInit(ISP_DBGBUF_HANDLE CfgHandle, AeInitParam_t *init_param, AeInput_
 {
     MS_U16 i;
     AE_WIN win0, win1;
-    cam_ae_handle_t *ae_handle = (cam_ae_handle_t *)CamOsMemCalloc(1, sizeof(cam_ae_handle_t));
+    cam_ae_handle_t *ae_handle;
+
+    /* the tables of the exposure control have no default, they come only from the settings file */
+    if (CfgHandle == NULL)
+    {
+        CamOsPrintf("[%s] No settings file, auto exposure is off\n", __FUNCTION__);
+        return NULL;
+    }
+
+    ae_handle = (cam_ae_handle_t *)CamOsMemCalloc(1, sizeof(cam_ae_handle_t));
 
     ae_handle->AeInitParameter = init_param;
     ae_handle->AeInputParameter = input_param;
@@ -6118,6 +6171,9 @@ MS_U32 AE_FindHistInfo(cam_ae_handle_t *handle)
 MS_S32 AeInitParamConversion(AeHandle Handle, AeInitParam_t *init_param)
 {
     cam_ae_handle_t *ae_handle = (cam_ae_handle_t *)Handle;
+
+    if (ae_handle == NULL)
+        return -1;
 
     ae_handle->strExpoVal.u4HWSensorMinUS = init_param->shutter_min;
     ae_handle->strExpoVal.u4HWSensorMaxUS = init_param->shutter_max;
