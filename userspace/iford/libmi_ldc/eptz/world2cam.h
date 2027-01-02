@@ -88,7 +88,7 @@ struct _zoom_lens_step
 
 typedef struct _zoom_lens_step zoom_lens_step;
 
-int world2cam_calib_check(const mi_eptz_chnattr_t *ptchnattr, int zoom);
+__attribute__((visibility("hidden"))) int world2cam_calib_check(const mi_eptz_chnattr_t *ptchnattr, int zoom);
 
 int world2cam_init_trdu_new(CamFsFd fd, LDCcurve *aptcurve);
 
