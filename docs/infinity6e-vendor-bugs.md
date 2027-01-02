@@ -13,7 +13,7 @@ ran over the kernel stack (`MI_SYS_LOG_IMPL_ProcWrite`). The severity scale is t
   leaks on error paths (1: reproduced)
 - 4-6: rare error paths, debug output, cosmetic, dead code
 
-Totals: severity 1: 7, severity 2: 85, severity 3: 66, severity 4: 45, severity 5: 29, severity 6: 10. Fixed: 57, open: 185.
+Totals: severity 1: 7, severity 2: 85, severity 3: 66, severity 4: 46, severity 5: 29, severity 6: 10. Fixed: 58, open: 185.
 
 ## mi_common
 
@@ -259,6 +259,12 @@ Totals: severity 1: 7, severity 2: 85, severity 3: 66, severity 4: 45, severity 
 | 2 | fixed | `mi_ipu/mi_ipu_impl.c` | Counts given by the user are mostly not checked; effect: overflow | crash | bad input or bad configuration |
 | 2 | open | `mi_ipu/hal_ccif_client.c` | A failed `hal_ccif_cpu_init` is ignored; effect: messages through an unmapped mailbox | crash | error path |
 | 1 | fixed | `mi_ipu/hal_ccif_client.c` | `request_irq` gets the address of a stack variable as dev_id; effect: `free_irq` cannot find it, so the interrupt and its name stay after unload, and reading `/proc/interrupts` crashes the kernel (seen with SigmaStar's module) | crash | normal use |
+
+## mi_shadow
+
+| Sev | Status | Location | Problem | Effect | Reached by |
+|---|---|---|---|---|---|
+| 4 | fixed | `mi_shadow/mi_shadow_impl.c` | `_MI_SHADOW_OnDumpDevAttr` uses text from a program as the format string | crash | debug proc only |
 
 ## mi_disp
 
