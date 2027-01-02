@@ -61,6 +61,7 @@
 #define VSRC_DEFAULT_DISP_WIDTH 800
 
 #define VSRC_PORT_BUFFER_LOG 0x1
+#define VSRC_POLL_IDLE_MS 200
 #define VSRC_PORT_SCALER 0x2
 #define VSRC_PORT_SLAVE 0x4
 #define VSRC_PORT_COPY 0x8
@@ -3527,7 +3528,7 @@ void *omx_videosrc_poll_BufferMgmtFunction(void *param)
     while (omx_videosrc_Private->state == OMX_StateIdle || omx_videosrc_Private->state == OMX_StateExecuting || omx_videosrc_Private->state == OMX_StatePause ||
            omx_videosrc_Private->transientState == OMX_TransStateLoadedToIdle)
     {
-        nTimeout = -1;
+        nTimeout = VSRC_POLL_IDLE_MS; /* not without limit: without frames nothing else ends the poll */
         if (omx_videosrc_Private->state == OMX_StateExecuting)
         {
             nFrameRate = omx_videosrc_Private->sCamSensorMode.nFrameRate;
@@ -3547,6 +3548,8 @@ void *omx_videosrc_poll_BufferMgmtFunction(void *param)
         if (retval == 0)
         {
             DEBUG(VSRC_MESSAGES | DEB_LEV_SIMPLE_SEQ, "[VSRC] Poll Buffer Management Thread timeout!@state<0%x>\n", omx_videosrc_Private->state);
+            if (omx_videosrc_Private->state != OMX_StateExecuting)
+                continue;
         }
         else if (retval > 0)
         {
