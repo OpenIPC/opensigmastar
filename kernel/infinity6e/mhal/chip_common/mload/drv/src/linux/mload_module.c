@@ -107,19 +107,20 @@ static ssize_t mload_combie_call_store(struct device *dev, struct device_attribu
 static ssize_t mload_combie_call_show(struct device *dev, struct device_attribute *attr, char *buf)
 {
     char *sStr = buf;
+    char *end = buf + PAGE_SIZE;
     int i, j;
 
     g_iSysfsCombieFlag = 0;
 
-    sStr += sprintf(sStr, "\n[Mload]Combie...Work=%d", g_iSysfsCombieStatusIndex);
+    sStr += scnprintf(sStr, end - sStr, "\n[Mload]Combie...Work=%d", g_iSysfsCombieStatusIndex);
 
     for (i = 0; i < SYSFS_COMBIE_STATUS_NUM; i++)
     {
-        sStr += sprintf(sStr, "\n[%d],hnd=%X,Shd=%X,Types=0x%x", i, (u32)g_tSysfsCombieStatus[i].handle,
+        sStr += scnprintf(sStr, end - sStr, "\n[%d],hnd=%X,Shd=%X,Types=0x%x", i, (u32)g_tSysfsCombieStatus[i].handle,
                         (u32)g_tSysfsCombieStatus[i].pMloadShd, g_tSysfsCombieStatus[i].iTypes);
         for (j = 0; j < 15; j++)
         {
-            sStr += sprintf(sStr, "\n=%d", g_tSysfsCombieStatus[i].IDs[j]);
+            sStr += scnprintf(sStr, end - sStr, "\n=%d", g_tSysfsCombieStatus[i].IDs[j]);
             if (g_tSysfsCombieStatus[i].IDs[j] == -1)
                 break;
         }

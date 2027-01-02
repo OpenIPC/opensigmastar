@@ -83,7 +83,7 @@ s32 WriteRegisterBurst(u16 nr, u16 slaveAddr, u16 reg, u16 *value, s32 len, ISP_
     data[0] = 0;
     data[1] = 0;
     memset(data + 2,0,0x20);
-    if (len >= 0x11)
+    if (len < 0 || len >= 0x11)
         return -1;
     p0 = i2c_get_adapter(nr);
     if (p0 == NULL)
@@ -166,7 +166,7 @@ s32 ReadRegisterBurst(u16 nr, u16 slaveAddr, u16 reg, u16 *value, s32 len, ISP_I
     data[2] = 0;
     data[3] = 0;
     memset(data + 4,0,0x1fc);
-    if (len >= 0x201)
+    if (len < 0 || len >= 0x201)
         return -1;
     p0 = i2c_get_adapter(nr);
     if (p0 == NULL)

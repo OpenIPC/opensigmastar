@@ -377,6 +377,8 @@ static int mstar_sensorif_probe(struct platform_device *pdev)
     char BufName[32];
 
     __s = (u32 *)CamOsMemAlloc(0x34);
+    if (__s == NULL)
+        return -ENOMEM;
     memset(__s,0,0x34);
     (pdev->dev).platform_data = __s;
     uVar1 = SNRIFLogGetEn();

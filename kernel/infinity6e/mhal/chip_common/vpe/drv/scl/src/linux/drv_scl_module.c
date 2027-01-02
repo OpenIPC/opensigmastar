@@ -120,6 +120,8 @@ unsigned char DrvSclVpeModule_Env_Get(long unsigned int *pu32TempSclClk)
     return TRUE;
 }
 
+static struct device_node *m_pstSclFoundNode;
+
 void _DrvSclVpeModuleInit(void)
 {
     u8 *puVar2;
@@ -158,7 +160,7 @@ LAB_00018efe:
             CamOsPrintf("\0014\033[1;31m[%s] [%s @ %d] device_create() fail\n\033[m", "DRV_SCL_MODULE", __FUNCTION__, 0xb7);
         DrvSclSysfsInit(m_stSclDevice.devicenode);
     }
-    if ((m_stDrvSclPlatformDevice.dev.of_node == NULL) && (m_stDrvSclPlatformDevice.dev.of_node = of_find_compatible_node(NULL,NULL,"sigmastar,vpe"), m_stDrvSclPlatformDevice.dev.of_node == NULL))
+    if ((m_stDrvSclPlatformDevice.dev.of_node == NULL) && (m_stDrvSclPlatformDevice.dev.of_node = m_pstSclFoundNode = of_find_compatible_node(NULL,NULL,"sigmastar,vpe"), m_stDrvSclPlatformDevice.dev.of_node == NULL))
         CamOsPrintf("\0014\033[1;31m[%s] [%s @ %d] Get device node fail\n\033[m", "DRV_SCL_MODULE", __FUNCTION__, 0xc5);
     DrvSclOsSetSclIrqIDFormSys(&m_stDrvSclPlatformDevice,0,E_DRV_SCLOS_SCLIRQ_SC0);
     DrvSclOsSetSclIrqIDFormSys(&m_stDrvSclPlatformDevice,1,E_DRV_SCLOS_SCLIRQ_SC1);
@@ -177,6 +179,8 @@ void _DrvSclVpeModuleDeInit(void)
             cdev_del(&m_stSclDevice.cdev);
         unregister_chrdev_region(m_stSclDevice.tDevNumber, DRV_SCL_DEVICE_COUNT);
         m_stDrvSclPlatformDevice.dev.of_node = NULL;
+        of_node_put(m_pstSclFoundNode);
+        m_pstSclFoundNode = NULL;
         m_pstSclClass = NULL;
         m_u32IsODLevel     = 0;
         m_u32PreSetClkRate = 0;
