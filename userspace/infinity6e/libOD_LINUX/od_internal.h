@@ -51,7 +51,7 @@ struct od_object
     uint32_t frame;
     uint32_t accumulated;
     int      learn;
-    int8_t   counter;
+    int      counter;
     int      featureless;
 
     struct od_block    block[OD_GRID_MAX * OD_GRID_MAX];

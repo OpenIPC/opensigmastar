@@ -38,17 +38,23 @@ void MI_MD_Uninit(MD_HANDLE handle)
 
 int32_t MI_MD_Run(MD_HANDLE handle, const MI_MD_IMG_t *image)
 {
-    struct md_image img = image32(image);
+    struct md_image img;
 
+    if (!image)
+        return MI_MD_RET_INVALID_PARAMETER;
+    img = image32(image);
     return md_run(handle, &img);
 }
 
 MI_MD_RET MI_MD_Preproc(MD_HANDLE handle, const MI_MD_IMG_t *image, const MI_MD_IMG_t *background, MDPreproc_ctrl_t *ctrl,
                         MDSAD_DATA_t *sad_data, MDblock_info_t *region)
 {
-    struct md_image img = {(uintptr_t)image->pu32PhyAddr, image->pu8VirAddr};
-    struct md_image bg  = {(uintptr_t)background->pu32PhyAddr, background->pu8VirAddr};
+    struct md_image img, bg;
 
+    if (!image || !background)
+        return MI_MD_RET_INVALID_PARAMETER;
+    img = (struct md_image){(uintptr_t)image->pu32PhyAddr, image->pu8VirAddr};
+    bg  = (struct md_image){(uintptr_t)background->pu32PhyAddr, background->pu8VirAddr};
     return md_preprocess(handle, &img, &bg, ctrl, sad_data, region);
 }
 
@@ -69,8 +75,11 @@ MI_MD_RET MI_MD_GetMBResult(MD_HANDLE handle, uint8_t *result_img, uint32_t *res
 
 MI_MD_RET MI_MD_ComputeImageSAD(MD_HANDLE handle, const MI_MD_IMG_t *image, MDSAD_DATA_t *sad_data)
 {
-    struct md_image img = image32(image);
+    struct md_image img;
 
+    if (!image)
+        return MI_MD_RET_INVALID_PARAMETER;
+    img = image32(image);
     return md_compute_sad(handle, &img, sad_data);
 }
 

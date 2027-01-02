@@ -144,7 +144,7 @@ int IaaApc_Run(APC_HANDLE handle, short *samples)
     struct apc_object *apc = apc_ready(handle, "ApcHandle", "ApcHandle", __func__);
     unsigned int       channel;
 
-    if (!apc)
+    if (!apc || !samples)
         return -1;
     for (channel = 0; channel < apc->init.channel; channel++)
         apc_filter_channel(apc, channel, samples + channel);
@@ -172,9 +172,9 @@ int IaaApc_GetNrResult(APC_HANDLE handle, short *samples)
     struct apc_object *apc = handle;
     unsigned int       channel;
 
-    if (!apc)
+    if (!apc || !samples)
     {
-        ALGO_MSG("[%s]The ApcHandle is NULL\t", __func__);
+        ALGO_MSG("[%s]The ApcHandle or the audio buffer is NULL\t", __func__);
         return -1;
     }
     if (apc->anr.anr_enable != 1 || !apc->noise)
@@ -197,9 +197,9 @@ int IaaApc_GetNrEqResult(APC_HANDLE handle, short *samples)
 {
     struct apc_object *apc = handle;
 
-    if (!apc)
+    if (!apc || !samples)
     {
-        ALGO_MSG("[%s]The ApcHandle is NULL\t", __func__);
+        ALGO_MSG("[%s]The ApcHandle or the audio buffer is NULL\t", __func__);
         return -1;
     }
     if (apc->eq.eq_enable != 1 && apc->hpf.hpf_enable != 1)
