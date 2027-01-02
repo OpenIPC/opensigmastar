@@ -2215,7 +2215,7 @@ MI_S32 _MI_LDC_OnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChnPort_
 
     MI_SYS_BUG_ON(3024, pstDevInfo->u32MagicNumber != __MI_LDC_DEV_MAGIC__);
 
-    if (pstChnCurInputPort->u32ChnId > MI_LDC_MAX_CHN_NUM)
+    if (pstChnCurInputPort->u32ChnId >= MI_LDC_MAX_CHN_NUM)
     {
         DBG_ERR(3026, "Chn %d, overrange >= %d\n", pstChnCurInputPort->u32ChnId, MI_LDC_MAX_INPUTPORT_NUM);
         return MI_ERR_LDC_INVALID_CHNID;
@@ -2233,7 +2233,7 @@ MI_S32 _MI_LDC_OnUnBindInputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChnPor
 
     MI_SYS_BUG_ON(3043, pstDevInfo->u32MagicNumber != __MI_LDC_DEV_MAGIC__);
 
-    if (pstChnCurInputPort->u32ChnId > MI_LDC_MAX_CHN_NUM)
+    if (pstChnCurInputPort->u32ChnId >= MI_LDC_MAX_CHN_NUM)
     {
         DBG_ERR(3045, "Chn %d, overrange >= %d\n", pstChnCurInputPort->u32ChnId, MI_LDC_MAX_INPUTPORT_NUM);
         return MI_ERR_LDC_INVALID_CHNID;
@@ -2250,7 +2250,7 @@ MI_S32 _MI_LDC_OnBindOutputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChnPort
 
     MI_SYS_BUG_ON(3063, pstDevInfo->u32MagicNumber != __MI_LDC_DEV_MAGIC__);
 
-    if (pstChnCurOutputPort->u32ChnId > MI_LDC_MAX_CHN_NUM)
+    if (pstChnCurOutputPort->u32ChnId >= MI_LDC_MAX_CHN_NUM)
     {
         DBG_ERR(3065, "Chn %d, overrange >= %d\n", pstChnCurOutputPort->u32ChnId, MI_LDC_MAX_OUTPUTPORT_NUM);
         return MI_ERR_LDC_INVALID_CHNID;
@@ -2271,7 +2271,7 @@ MI_S32 _MI_LDC_OnUnBindOutputPort(MI_SYS_DRV_HANDLE hDrvHandle, mi_sys_BindChnPo
 
     MI_SYS_BUG_ON(3084, pstDevInfo->u32MagicNumber != __MI_LDC_DEV_MAGIC__);
 
-    if (pstChnCurOutputPort->u32ChnId > MI_LDC_MAX_CHN_NUM)
+    if (pstChnCurOutputPort->u32ChnId >= MI_LDC_MAX_CHN_NUM)
     {
         DBG_ERR(3086, "Chn %d, overrange >= %d\n", pstChnCurOutputPort->u32ChnId, MI_LDC_MAX_OUTPUTPORT_NUM);
         return MI_ERR_LDC_INVALID_CHNID;
@@ -2638,7 +2638,7 @@ MI_S32 MI_LDC_IMPL_SetChnParam(MI_LDC_DEV devId, MI_LDC_CHN chnId, MI_LDC_ChnPar
     LDC_CHN_WUNLOCK(3508, pstChnInfo);
     LDC_EXIT(3509, "chn%d", chnId);
 
-    return MI_SUCCESS;
+    return s32Ret;
 
 __exit_func:
     if (pstParam)
@@ -3858,7 +3858,7 @@ static MI_S32 MI_LDC_IMPL_CreateChannel_WRAP(MI_LDC_DEV devId, MI_LDC_CHN chnId,
     MI_LDC_IMPL_ChnInfo_t *pstChnInfo = NULL;
 
     LDC_ENTER(4975, "chn%d", chnId);
-    if (chnId > MI_LDC_MAX_CHN_NUM)
+    if (chnId >= MI_LDC_MAX_CHN_NUM)
     {
         DBG_ERR(4976, "Chn %d, overrange >= %d\n", chnId, MI_LDC_MAX_DEVICE_NUM);
         return MI_ERR_LDC_INVALID_CHNID;
