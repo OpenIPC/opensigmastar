@@ -84,7 +84,9 @@ MI_S32 MI_SCL_DestroyDevice(MI_SCL_DEV DevId)
     {
         MI_S32 s32CloseRet = MI_SYSCALL_CLOSE();
 
+#ifndef CHIP_IFORD
         if (s32Ret == MI_SUCCESS)
+#endif
             s32Ret = s32CloseRet;
     }
 

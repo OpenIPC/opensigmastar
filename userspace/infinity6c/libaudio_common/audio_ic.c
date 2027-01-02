@@ -5,7 +5,11 @@
 
 #include "audio_common.h"
 
-#define IC_VERSION_I6C  0xf9
+#ifdef CHIP_IFORD
+#define IC_VERSION 0xfd
+#else
+#define IC_VERSION 0xf9
+#endif
 #define IC_VERSION_REG  0x3c00
 #define MSYS_MAP_ID     0x4d530100
 #define MSYS_GET_RIUMAP 0x5315
@@ -74,7 +78,7 @@ int audio_check_ic(void)
 
     if (!checked)
     {
-        supported = read_ic_version() == IC_VERSION_I6C;
+        supported = read_ic_version() == IC_VERSION;
         if (!supported)
             ALGO_ERR("Unexpected IC version");
         checked = 1;

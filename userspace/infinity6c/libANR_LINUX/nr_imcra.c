@@ -43,6 +43,11 @@ static const float filter_global[32] = {
 void nr_default_parameters(struct nr_parameters *parameters)
 {
     static const struct nr_parameters defaults = {
+#ifdef CHIP_IFORD
+        .prior_weight         = 0.98f,
+        .pause_limit          = 0.3f,
+        .model_window         = 50,
+#endif
         .window               = 15,
         .minimum_bias         = 4.98f,
         .power_ratio          = 4.6f,
@@ -54,6 +59,16 @@ void nr_default_parameters(struct nr_parameters *parameters)
         .alpha_prior          = 0.95f,
         .mode3_ratio          = 5.0f,
         .mode3_alpha_presence = 0.2f,
+#ifdef CHIP_IFORD
+        .mode4                = {2, 31.622776f, 0.9f, 0.98f, 0.8f},
+        .mode5                = {10, 31.622776f, 0.9f, 0.98f, 0.8f},
+        .network_exponent     = 1.0f,
+        .network_alpha        = 0.1f,
+        .farfield_bound       = 450,
+        .farfield_alpha       = {0.2f, 0.2f},
+        .farfield_delta       = {1.5f, 1.5f, 0.2f},
+        .sinetone             = {0, 10, 10, 3.0f, 0},
+#else
         .average_frames       = 2,
         .eta_optimum          = 31.622776f,
         .alpha_presence       = 0.9f,
@@ -62,6 +77,7 @@ void nr_default_parameters(struct nr_parameters *parameters)
         .bound                = {1000, 300},
         .alpha                = {0.8f, 0.1f},
         .delta                = {0.002f, 0.2f},
+#endif
     };
 
     *parameters = defaults;
@@ -272,6 +288,7 @@ static void estimate_presence(struct nr_state *nr)
     }
 }
 
+#ifndef CHIP_IFORD
 static void count_quiet_frames(struct nr_state *nr)
 {
     struct nr_imcra *state = &nr->imcra;
@@ -289,6 +306,7 @@ static void count_quiet_frames(struct nr_state *nr)
     else
         state->quiet_frames = 1;
 }
+#endif
 
 static void shift_minima(float history[NR_MINIMA][NR_BINS], const float *current, const float *smooth, float *minimum,
                          float *next, float limit)
@@ -345,9 +363,11 @@ static void update_noise(struct nr_state *nr)
     nr_blend(state->noise_mean, state->power, alpha, state->noise_mean, NR_BINS);
     if (start_window(nr))
     {
+#ifndef CHIP_IFORD
         if (nr->parameters.farfield && nr->parameters.window < state->quiet_frames && nr->filter_mode == 1)
             state->frames = 0;
         else
+#endif
         {
             update_minima(nr);
             shift_minima(state->masked_history, state->masked_minimum_next, state->masked, state->masked_minimum,
@@ -561,13 +581,21 @@ static void estimate_noise_mode4(struct nr_state *nr)
 {
     const struct nr_parameters *parameters = &nr->parameters;
     struct nr_imcra *           state      = &nr->imcra;
+#ifdef CHIP_IFORD
+    const struct nr_tracker     tracker    = parameters->mode4;
+#else
     const struct nr_tracker     tracker    = {parameters->average_frames, parameters->eta_optimum,
                                               parameters->alpha_presence, parameters->mode4_alpha_noise};
+#endif
 
     nr_power(nr->input, state->power, NR_BINS);
     if (!nr_average_noise(state, NR_BINS, tracker.average_frames))
         nr_track_noise(state, NR_BINS, &tracker);
+#ifdef CHIP_IFORD
+    nr_update_prior(state, NR_BINS, tracker.alpha_prior);
+#else
     nr_update_prior(state, NR_BINS, parameters->mode4_alpha_prior);
+#endif
 }
 
 void nr_remember_gain(float *gain, float *memory, int count, float alpha)
@@ -592,6 +620,7 @@ void nr_remember_gain(float *gain, float *memory, int count, float alpha)
     }
 }
 
+#ifndef CHIP_IFORD
 static void balance_gain(float *gain, const float *power, int count, float delta)
 {
     float shaped = 0;
@@ -625,6 +654,7 @@ static int bound_bin(const struct nr_state *nr, int bound)
         return 0;
     return bin < NR_BINS ? bin : NR_BINS;
 }
+#endif
 
 void nr_limit_gain(struct nr_imcra *state, int bins, float *correction)
 {
@@ -663,9 +693,12 @@ static void smooth_gain(struct nr_state *nr)
 
 static void shape_gain(struct nr_state *nr)
 {
+#ifndef CHIP_IFORD
     const struct nr_parameters *parameters = &nr->parameters;
+#endif
     struct nr_imcra *           state      = &nr->imcra;
     float *                     correction = state->work[3];
+#ifndef CHIP_IFORD
     int                         split;
 
     if (parameters->farfield)
@@ -676,10 +709,13 @@ static void shape_gain(struct nr_state *nr)
         balance_gain(state->gain, state->power, split, parameters->delta[0]);
         balance_gain(state->gain + split, state->power + split, NR_BINS - split, parameters->delta[1]);
     }
+#endif
     nr_limit_gain(state, NR_BINS, correction);
+#ifndef CHIP_IFORD
     if (parameters->farfield)
         audio_multiply(state->gain, correction, state->gain, bound_bin(nr, parameters->bound[1]));
     else
+#endif
     {
         audio_multiply(state->gain, correction, state->gain, NR_BINS);
         audio_multiply(state->gain, correction, state->gain, NR_BINS);
@@ -689,6 +725,13 @@ static void shape_gain(struct nr_state *nr)
     smooth_gain(nr);
     if (nr->fade && nr_is_starting(nr))
         audio_scale(state->gain, NR_BINS, nr->fade_gain);
+#ifdef CHIP_IFORD
+    if (nr->parameters.sinetone.enable)
+    {
+        nr_find_tones(nr, state->power, NR_BINS);
+        nr_keep_tones(nr, state->gain, NR_BINS);
+    }
+#endif
 }
 
 void nr_wiener_gain(struct nr_imcra *state, int bins)
@@ -705,6 +748,7 @@ void nr_wiener_gain(struct nr_imcra *state, int bins)
     audio_multiply(state->work[2], state->posterior, state->previous, bins);
 }
 
+#ifndef CHIP_IFORD
 static void mask_quiet_bins(struct nr_state *nr)
 {
     struct nr_imcra *state = &nr->imcra;
@@ -717,14 +761,17 @@ static void mask_quiet_bins(struct nr_state *nr)
     smooth_wide(state, mask, mask);
     nr_complex_scale(nr->output, mask, nr->output, NR_BINS);
 }
+#endif
 
 static void apply_gain(struct nr_state *nr)
 {
     nr_wiener_gain(&nr->imcra, NR_BINS);
     shape_gain(nr);
     nr_complex_scale(nr->output, nr->imcra.gain, nr->output, NR_BINS);
+#ifndef CHIP_IFORD
     if (nr->parameters.farfield)
         mask_quiet_bins(nr);
+#endif
 }
 
 static void estimate_speech(struct nr_imcra *state)
@@ -761,8 +808,10 @@ static void estimate_noise(struct nr_state *nr)
     }
     track_masked_power(nr);
     estimate_presence(nr);
+#ifndef CHIP_IFORD
     if (nr->filter_mode == 1)
         count_quiet_frames(nr);
+#endif
     update_noise(nr);
     if (nr->filter_mode == 1)
         estimate_absence(nr, state->prior, 3, 2);

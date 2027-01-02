@@ -1,7 +1,11 @@
 #include "cam_os_wrapper.h"
 #include "md_internal.h"
 
+#ifdef CHIP_IFORD
+#define CHIP_ID 0xfd
+#else
 #define CHIP_ID 0xac
+#endif
 
 int md_check_ic(void)
 {

@@ -1,0 +1,9 @@
+#ifndef _IMPL_LDC_HAL_DIS_HAL_COMMON_DRV_DIS_DATATYPE_H_
+#define _IMPL_LDC_HAL_DIS_HAL_COMMON_DRV_DIS_DATATYPE_H_
+
+
+typedef void *DRV_DIS_DEV_HANDLE;
+
+typedef void *DRV_DIS_INST_HANDLE;
+
+#endif

@@ -23,14 +23,14 @@
 #define IQSERVER_SELECT_TIMEOUT_MS 1000
 #define IQSERVER_UART_START_CMD "iq uart start"
 
-#pragma GCC visibility push(hidden)
+IQSERVER_LOCAL_BEGIN
 
 void *thread_network_cmd_handle(void *arg);
 void *thread_network_listen_handle(void *arg);
 void *thread_linux_uart_cmd_handle(void *arg);
 void *thread_uart_listen_handle();
 
-#pragma GCC visibility pop
+IQSERVER_LOCAL_END
 
 static int bNetCmdHdlExit = 0;
 static int bNetListenHdlExit = 0;
@@ -466,16 +466,6 @@ void *thread_uart_listen_handle()
     pthread_exit(NULL);
 }
 
-/* The shell on the serial port, stopped while the server uses the port. */
-static pid_t g_stoppedShPid = -1;
-
-static void _MI_IQSERVER_ContinueSh(void)
-{
-    if (g_stoppedShPid > 0)
-        kill(g_stoppedShPid, SIGCONT);
-    g_stoppedShPid = -1;
-}
-
 MI_S32 MI_IQSERVER_SetCustFunc(MI_S32 (*func)(MI_U16, MI_U32, MI_U8 *))
 {
     if (func == NULL)
@@ -489,6 +479,17 @@ MI_S32 MI_IQSERVER_SetCustFunc(MI_S32 (*func)(MI_U16, MI_U32, MI_U8 *))
 MI_S32 MI_IQSERVER_SetDataPath(char *path)
 {
     return MI_IQSERVER_SetIQDataPath(path);
+}
+
+#ifndef CHIP_IFORD
+/* The shell on the serial port, stopped while the server uses the port. */
+static pid_t g_stoppedShPid = -1;
+
+static void _MI_IQSERVER_ContinueSh(void)
+{
+    if (g_stoppedShPid > 0)
+        kill(g_stoppedShPid, SIGCONT);
+    g_stoppedShPid = -1;
 }
 
 MI_S32 MI_IQSERVER_Open(void)
@@ -547,3 +548,4 @@ MI_S32 MI_IQSERVER_Close(void)
 
     return MI_IQSERVER_OK;
 }
+#endif

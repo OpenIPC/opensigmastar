@@ -251,7 +251,9 @@ static int remove_speckles(struct od_object *od)
 {
     MI_IVE_Image_t source = od->source;
 
+#ifndef CHIP_IFORD
     source.aphyPhyAddr[0] = (uintptr_t)source.apu8VirAddr[0];
+#endif
     return filter(od, &source, &od->filtered, E_MI_IVE_ORD_STAT_FILTER_MODE_MEDIAN);
 }
 

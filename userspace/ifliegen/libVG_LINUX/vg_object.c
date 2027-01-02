@@ -3,7 +3,11 @@
 #include "vg_internal.h"
 
 #define BORDER     2
+#ifdef CHIP_IFORD
+#define MAX_LABELS 10
+#else
 #define MAX_LABELS 20
+#endif
 
 static uint16_t *labels_of(const struct vg_gate *gate)
 {

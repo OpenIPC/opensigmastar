@@ -42,7 +42,11 @@ static void add_high_pass_gains(const int16_t *table, float *gains)
 {
     int i;
 
+#ifdef CHIP_IFORD
+    gains[0] = gains[0] * (float)table[0] * FROM_Q8;
+#else
     gains[0] = 0;
+#endif
     for (i = 1; i < NN_BINS; i++)
         gains[i] = gains[i] * table_value(table, i) * FROM_Q8;
 }

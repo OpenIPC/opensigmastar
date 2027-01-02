@@ -14,6 +14,9 @@ MI_S32 MI_MipiTx_CreateChannel(MI_U32 u32ChannelId, MI_MipiTx_ChannelAttr_t *pst
     MI_S32 s32Ret = MI_SUCCESS;
     MI_Mipitx_ChannelAttr_t stChnAttr;
 
+#ifdef CHIP_IFORD
+    memset(&stChnAttr, 0, sizeof(MI_Mipitx_ChannelAttr_t));
+#endif
     stChnAttr.u32Chnid = u32ChannelId;
     memcpy(&stChnAttr.stChnAttr, pstMipiTxChAttr, sizeof(MI_MipiTx_ChannelAttr_t));
 
@@ -97,8 +100,12 @@ MI_S32 MI_MipiTx_InitDev(MI_MipiTx_InitParam_t *pstInitParam)
 {
     MI_S32 s32Ret = MI_SUCCESS;
 
+#ifdef CHIP_IFORD
+    if (_MI_WRAPPER_DEVICE_Open() < 0)
+#else
     _MI_WRAPPER_DEVICE_Open();
     if (stDeviceAttr.midev_fd < 0)
+#endif
     {
         return E_MI_ERR_FAILED;
     }

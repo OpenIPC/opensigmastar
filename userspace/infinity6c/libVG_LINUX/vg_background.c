@@ -184,6 +184,9 @@ static int strongest_mode(const struct vg_train_pixel *pixel, int modes, int *sh
             best = i;
     }
     *share = (float)((double)pixel->weight[best] / sum) * 65536.0f;
+#ifdef CHIP_IFORD
+    *share &= 0xffff; /* as in SigmaStar's library: a share of 1 counts as 0 */
+#endif
     return best;
 }
 
@@ -336,7 +339,10 @@ static void find_foreground(const struct vg_background *bg, struct vg_background
             }
             if (update[x] > UPDATE_FRAMES)
                 background[x] = (background[x] * 7 + src[x]) >> 3;
-            update[x]++;
+#ifdef CHIP_IFORD
+            if (update[x] < 255)
+#endif
+                update[x]++;
         }
     }
 }

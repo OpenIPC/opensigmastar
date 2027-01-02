@@ -23,9 +23,40 @@ typedef struct MI_DUMMY_DevParams_s
 typedef struct MI_DUMMY_Miu_Protect_s
 {
     char szMMAHeapName[32];
+#ifdef CHIP_IFORD
+    MI_U32 au32ClientId[32];
+    MI_U32 u32ClientIdNum;
+#else
     MI_U32 u32ClientId;
+#endif
     MI_S32 flag;
 } MI_DUMMY_Miu_Protect_t;
+
+#ifdef CHIP_IFORD
+typedef struct MI_DUMMY_IoctlMsDelayParams_s
+{
+    MI_U32 u32Ms;
+} MI_DUMMY_IoctlMsDelayParams_t;
+
+typedef struct MI_DUMMY_ConfigCmdqTimeoutTag_s
+{
+    MI_S32 s32CmdqTimeoutTagConfig;
+    MI_S32 s32EventCmdConfig;
+} MI_DUMMY_IoctlSetCmdqTimeoutConfig_t;
+
+typedef struct MI_DUMMY_IoctlSetRambufConfig_s
+{
+    MI_S32 s32RamSizeConfig;
+    MI_S32 s32RamTypeCfg;
+} MI_DUMMY_IoctlSetRambufConfig_t;
+
+typedef struct MI_DUMMY_IoctlGetRambufStauts_s
+{
+    MI_U8 u8DevId;
+    MI_S32 s32RamSize;
+    MI_S32 s32RamTypeInDev;
+} MI_DUMMY_IoctlGetRambufStauts_t;
+#endif
 
 typedef struct MI_DUMMY_PrivateAllocBuf_s
 {

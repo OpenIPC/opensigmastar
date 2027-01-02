@@ -3,8 +3,13 @@
 #include "audio_common.h"
 #include "src_internal.h"
 
+#ifdef CHIP_IFORD
+#define SRC_VERSION_YEAR 0x2024
+#define SRC_VERSION_DATE 0x0529
+#else
 #define SRC_VERSION_YEAR 0x2023
 #define SRC_VERSION_DATE 0x0817
+#endif
 #define SRC_VERSION_TIME 0x0000
 
 #define SRC_LINE_TAPS 243
@@ -30,7 +35,11 @@ struct src_object
     FILE *           dump_in[SRC_CHANNEL_MAX];
     FILE *           dump_out[SRC_CHANNEL_MAX];
     int              dump;
+#ifdef CHIP_IFORD
+    uint32_t         reserved[3];
+#else
     uint32_t         reserved[2];
+#endif
     int16_t          samples[];
 };
 
@@ -39,7 +48,22 @@ static const struct src_conversion conversions[] = {
     [SRC_16k_to_8k] = {16, 8, 1, 2},  [SRC_16k_to_32k] = {16, 32, 2, 1}, [SRC_16k_to_48k] = {16, 48, 3, 1},
     [SRC_32k_to_8k] = {32, 8, 1, 4},  [SRC_32k_to_16k] = {32, 16, 1, 2}, [SRC_32k_to_48k] = {32, 48, 3, 2},
     [SRC_48k_to_8k] = {48, 8, 1, 6},  [SRC_48k_to_16k] = {48, 16, 1, 3}, [SRC_48k_to_32k] = {48, 32, 2, 3},
+#ifdef CHIP_IFORD
+    [SRC_24k_to_8k] = {24, 8, 1, 3},  [SRC_24k_to_16k] = {24, 16, 2, 3}, [SRC_24k_to_32k] = {24, 32, 4, 3},
+    [SRC_24k_to_48k] = {24, 48, 2, 1}, [SRC_8k_to_24k] = {8, 24, 3, 1},  [SRC_16k_to_24k] = {16, 24, 3, 2},
+    [SRC_32k_to_24k] = {32, 24, 3, 4}, [SRC_48k_to_24k] = {48, 24, 1, 2},
+#endif
 };
+
+#ifdef CHIP_IFORD
+/* SigmaStar's library allows for no upsampling in the buffers of SRC_24k_to_48k */
+static int buffer_points(const struct src_conversion *conversion)
+{
+    return conversion == &conversions[SRC_24k_to_48k] ? SRC_POINT_MAX : SRC_POINT_MAX * conversion->up;
+}
+#else
+#define buffer_points(conversion) (SRC_POINT_MAX * (conversion)->up)
+#endif
 
 static const struct src_conversion *find_conversion(unsigned int mode)
 {
@@ -60,6 +84,9 @@ static ALGO_SRC_RET check_config(const SRCStructProcess *config)
     {
         case SRATE_8K:
         case SRATE_16K:
+#ifdef CHIP_IFORD
+        case SRATE_24K:
+#endif
         case SRATE_32K:
         case SRATE_48K:
             break;
@@ -152,8 +179,8 @@ unsigned int IaaSrc_GetBufferSize(SrcConversionMode mode)
         return 0;
     return sizeof(struct src_object)
            + SRC_CHANNEL_MAX
-                 * ((SRC_POINT_MAX + SRC_POINT_MAX * conversion->up) * sizeof(int16_t)
-                    + (SRC_POINT_MAX * conversion->up + SRC_LINE_TAPS) * sizeof(float));
+                 * ((SRC_POINT_MAX + buffer_points(conversion)) * sizeof(int16_t)
+                    + (buffer_points(conversion) + SRC_LINE_TAPS) * sizeof(float));
 }
 
 SRC_HANDLE IaaSrc_Init(char *workingBufferAddress, SRCStructProcess *src_struct)
@@ -192,13 +219,13 @@ SRC_HANDLE IaaSrc_Init(char *workingBufferAddress, SRCStructProcess *src_struct)
         src->in[i] = samples;
         samples += SRC_POINT_MAX;
         src->out[i] = samples;
-        samples += SRC_POINT_MAX * conversion->up;
+        samples += buffer_points(conversion);
     }
     line = (float *)samples;
     for (i = 0; i < SRC_CHANNEL_MAX; i++)
     {
         src->filter.line[i] = line;
-        line += SRC_POINT_MAX * conversion->up + SRC_LINE_TAPS;
+        line += buffer_points(conversion) + SRC_LINE_TAPS;
     }
     ALGO_MSG("[SRC]Channel: %d", src->config.channel);
     ALGO_MSG("[SRC]Frame size: %d", src->config.point_number);

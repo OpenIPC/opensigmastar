@@ -11,6 +11,8 @@
 #include "isp_api_call.h"
 #include "isp/mi_isp_api_id.h"
 
+#undef MI_ISP_SET
+#undef MI_ISP_GET
 #define MI_ISP_SET(func, type)                                                             \
     if (ApiLen == sizeof(type))                                                            \
     {                                                                                      \
@@ -537,11 +539,22 @@ MI_S32 MI_ISP_GetAll(MI_U32 DevId, MI_U32 Channel, MI_U16 ApiId, MI_U32 *ApiLen,
 
 #endif
 
+#ifdef CHIP_IFORD
+#include "isp_file.h"
+#endif
+
 MI_S32 MI_ISP_ApiCmdLoadBinFile(MI_U32 DevId, MI_U32 Channel, char *filepath, MI_U32 user_key)
 {
     MI_S32 s32Ret = MI_SUCCESS;
     MI_U32 binBufMaxLen;
     char *binDataBuf;
+#ifdef CHIP_IFORD
+    CamFsFd iqfp;
+
+    binDataBuf = _MI_ISP_ReadFile(__FUNCTION__, filepath, &iqfp, &binBufMaxLen);
+    if (binDataBuf == NULL)
+        return -1;
+#else
     FILE *iqfp;
 
     iqfp = fopen(filepath, "rb");
@@ -562,6 +575,7 @@ MI_S32 MI_ISP_ApiCmdLoadBinFile(MI_U32 DevId, MI_U32 Channel, char *filepath, MI
     fseek(iqfp, 0, SEEK_SET);
     memset(binDataBuf, 0, binBufMaxLen);
     fread(binDataBuf, 1, binBufMaxLen, iqfp);
+#endif
 
     if (binBufMaxLen < sizeof(MI_ISP_IQ_ApiBinFile_t)
         || ((MI_ISP_IQ_ApiBinFile_t *)binDataBuf)->u32DataLen > binBufMaxLen - sizeof(MI_ISP_IQ_ApiBinFile_t))
@@ -589,6 +603,13 @@ MI_S32 MI_ISP_ApiCmdLoadCaliData(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_CaliIte
     MI_S32 s32Ret = MI_SUCCESS;
     MI_U32 binBufMaxLen;
     char *binDataBuf;
+#ifdef CHIP_IFORD
+    CamFsFd iqfp;
+
+    binDataBuf = _MI_ISP_ReadFile(__FUNCTION__, filepath, &iqfp, &binBufMaxLen);
+    if (binDataBuf == NULL)
+        return -1;
+#else
     FILE *iqfp;
 
     iqfp = fopen(filepath, "rb");
@@ -609,6 +630,7 @@ MI_S32 MI_ISP_ApiCmdLoadCaliData(MI_U32 DevId, MI_U32 Channel, MI_ISP_IQ_CaliIte
     fseek(iqfp, 0, SEEK_SET);
     memset(binDataBuf, 0, binBufMaxLen);
     fread(binDataBuf, 1, binBufMaxLen, iqfp);
+#endif
 
     s32Ret = MI_ISP_IQ_ApiCmdLoadCaliData(DevId, Channel, (MI_U8 *)binDataBuf, binBufMaxLen, eCaliItem);
     if (s32Ret != MI_SUCCESS)
@@ -643,6 +665,18 @@ MI_S32 MI_ISP_RegisterIspApiAgent(MI_U32 Dev, MI_U32 Channel, MI_ISP_API_AGENT_F
 #include "mi_isp.h"
 #include "mi_sys_share.h"
 
+#ifdef CHIP_IFORD
+#define MI_ISP_CHECK_RUN_ENV()                                                                \
+    MI_SYS_RunEnv_e eRunEnv = E_MI_SYS_RUN_ENV_INVALID;                                    \
+                                                                                              \
+    if (MI_SYS_GetRunEnvOnce(0, &eRunEnv) != MI_SUCCESS)                                   \
+        return MI_ERR_ISP_NOT_SUPPORT
+#define MI_ISP_NEEDS_BUFFER (eRunEnv == E_MI_SYS_RUN_ON_DUAL_OS_LINUX_USER_SIDE)
+#else
+#define MI_ISP_CHECK_RUN_ENV()
+#define MI_ISP_NEEDS_BUFFER MI_SYS_IsBesideRtos()
+#endif
+
 typedef MI_S32 (*MI_ISP_IQApiData_FP)(MI_ISP_IQApiHeader_t *pstIspDataHeader, void *pVirData);
 
 /* An RTOS beside Linux reaches the data only in a buffer of the driver. */
@@ -676,7 +710,8 @@ MI_S32 MI_ISP_GENERAL_SetIspApiData(MI_ISP_IQApiHeader_t *pstIspDataHeader, void
     MI_S32 s32Ret = MI_SUCCESS;
 
 #ifdef CHIP_IFADO
-    if (MI_SYS_IsBesideRtos())
+    MI_ISP_CHECK_RUN_ENV();
+    if (MI_ISP_NEEDS_BUFFER)
         return _MI_ISP_RtosApiData(MI_ISP_SetIQApiData, pstIspDataHeader, pVirData, FALSE);
 
 #endif
@@ -697,7 +732,8 @@ MI_S32 MI_ISP_GENERAL_GetIspApiData(MI_ISP_IQApiHeader_t *pstIspDataHeader, void
     MI_S32 s32Ret = MI_SUCCESS;
 
 #ifdef CHIP_IFADO
-    if (MI_SYS_IsBesideRtos())
+    MI_ISP_CHECK_RUN_ENV();
+    if (MI_ISP_NEEDS_BUFFER)
         return _MI_ISP_RtosApiData(MI_ISP_GetIQApiData, pstIspDataHeader, pVirData, TRUE);
 
 #endif

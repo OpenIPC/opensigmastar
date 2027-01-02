@@ -16,7 +16,7 @@ static void init_filter(struct anr_filter *filter, int up, int down, int from, i
 {
     filter->up   = up;
     filter->down = down;
-    ALGO_MSG("[SRC]SRC IC check pass. ver.2023.1107.0000");
+    ALGO_MSG("[SRC]SRC IC check pass. ver." ANR_VERSION);
     ALGO_MSG("[SRC]Channel: 1");
     ALGO_MSG("[SRC]Frame size: %d", ANR_POINTS * down);
     ALGO_MSG("Filter order: LOW ");

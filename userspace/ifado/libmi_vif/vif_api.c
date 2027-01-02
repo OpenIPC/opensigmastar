@@ -78,7 +78,15 @@ MI_S32 MI_VIF_DestroyDevGroup(MI_VIF_GROUP GroupId)
 
     stDestroyGroup.GroupId = GroupId;
     s32Ret = MI_SYSCALL(0, MI_VIF_DESTROY_DEV_GROUP, &stDestroyGroup);
+#ifdef CHIP_IFORD
+    if (s32Ret == MI_SUCCESS)
+    {
+        u16GroupCount--;
+    }
+    if (u16GroupCount == 0)
+#else
     if (s32Ret == MI_SUCCESS && --u16GroupCount == 0)
+#endif
     {
         s32Ret = MI_SYSCALL_CLOSE();
     }
@@ -244,15 +252,25 @@ MI_S32 MI_VIF_CustFunction(MI_VIF_DEV u32VifDev, MI_VIF_CustCmd_e eCmdId, MI_U32
     MI_S32 s32Ret;
     MI_VIF_CustFunc_t stCustFunc;
     MI_SYS_Share_t stShare;
+#ifdef CHIP_IFORD
+    MI_SYS_RunEnv_e eRunEnv;
+
+    if (MI_SYS_GetRunEnvOnce(0, &eRunEnv) != MI_SUCCESS)
+        return MI_ERR_VIF_BUSY;
+#endif
 
     stCustFunc.u32VifDev = u32VifDev;
     stCustFunc.eCmdId = eCmdId;
     stCustFunc.u32DataSize = u32DataSize;
     stCustFunc.pCustData = pCustData;
+#ifdef CHIP_IFORD
+    if (!MI_SYS_ENV_NEEDS_SHARE(eRunEnv))
+#else
     if (!pCustData || !u32DataSize || !MI_SYS_IsBesideRtos())
+#endif
         return MI_SYSCALL(MI_SOC_ID(u32VifDev), MI_VIF_CUST_FUNCTION, &stCustFunc);
 
-    if (MI_SYS_ShareData(&stShare, pCustData, u32DataSize) != E_MI_SYS_SHARE_OK)
+    if (MI_SYS_ShareData(&stShare, pCustData, u32DataSize) != MI_SUCCESS)
         return MI_ERR_VIF_NOMEM;
     stCustFunc.pCustData = (void *)(MI_VIRT)stShare.phyAddr;
     s32Ret = MI_SYSCALL(MI_SOC_ID(u32VifDev), MI_VIF_CUST_FUNCTION, &stCustFunc);

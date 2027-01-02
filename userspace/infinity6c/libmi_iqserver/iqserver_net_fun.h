@@ -3,9 +3,10 @@
 
 #include <sys/socket.h>
 
+#include "iqserver_visibility.h"
 #include "mi_common_datatype.h"
 
-#pragma GCC visibility push(hidden)
+IQSERVER_LOCAL_BEGIN
 
 extern MI_U32 SleepTime;
 
@@ -29,6 +30,6 @@ MI_S32 mst_NoBlock_Recv_WriteTo_File(MI_S32 Sock, char *pRcvBuf, MI_S32 BufSize,
 MI_S32 mst_NoBlock_Recv(MI_S32 Sock, char *pRcvBuf, MI_S32 BufSize, MI_S32 RcvSize);
 MI_S32 mst_NoBlock_Send(MI_S32 Sock, char *SndBuf, MI_S32 Size);
 
-#pragma GCC visibility pop
+IQSERVER_LOCAL_END
 
 #endif

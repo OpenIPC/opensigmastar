@@ -8,7 +8,11 @@
 #include "AudioAedProcess.h"
 #include "audio_common.h"
 
-#define AED_BUFFER_SIZE   218084
+#ifdef CHIP_IFORD
+#define AED_BUFFER_SIZE 218100
+#else
+#define AED_BUFFER_SIZE 218084
+#endif
 #define AED_HOP           256
 #define AED_FFT_POINTS    512
 #define AED_BINS          (AED_FFT_POINTS / 2 + 1)

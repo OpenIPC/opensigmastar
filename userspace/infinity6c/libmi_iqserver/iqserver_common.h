@@ -4,6 +4,7 @@
 #include <stdio.h>
 
 #include "iqserver_type.h"
+#include "iqserver_visibility.h"
 
 #define IQSERVER_ERR(fmt, args...)                                        \
     do                                                                    \
@@ -29,7 +30,7 @@
         printf("\033[0m");                                       \
     } while (0)
 
-#pragma GCC visibility push(hidden)
+IQSERVER_LOCAL_BEGIN
 
 MI_U8 MI_IQSERVER_GetUartDebugEnable(void);
 MI_S32 MI_IQSERVER_GetFileSize(char *filename);
@@ -62,7 +63,11 @@ void MI_IQSERVER_SetRawInfo(MI_U32 u32Width, MI_U32 u32Height, MI_U32 u32PixelFo
 void MI_IQSERVER_SetSclModInfo(MI_U32 u32Dev, MI_U32 u32Chn, MI_U32 u32Port);
 void MI_IQSERVER_SetCapturePictureInfo(MI_IQSERVER_ImageInfo_t *pImageInfo);
 void MI_IQSERVER_GetDepth(MI_BOOL hdrMode, MI_U32 *pUserDepth, MI_U32 *pSysDepth);
+#ifdef CHIP_IFORD
+MI_U32 MI_IQSERVER_GetHdrMode(MI_U8 *pu8ExposureMask);
+#else
 MI_U32 MI_IQSERVER_GetHdrMode(void);
+#endif
 MI_S32 MI_IQSERVER_GetVifBySensorPadID(MI_U32 nSensorPad, MI_U32 *vifDevId, MI_U32 *vifGroupId);
 MI_S32 MI_IQSERVER_GetBayerIdAndPixPrecision(MI_U32 pixel_format, MI_U32 *pBayerid, MI_U32 *pDataPrecision);
 MI_S32 MI_IQSERVER_GetPictureMemType(MI_U32 size);
@@ -70,6 +75,6 @@ MI_S32 MI_IQSERVER_CheckBuffSize(MI_IQSERVER_BuffArray_t *pbuff, MI_U32 data_siz
 MI_S32 MI_IQSERVER_FreeDmaBuffer(MI_PHY u64MiuAddr, void *pVirtAddr, MI_U32 u32FreeSize);
 void *MI_IQSERVER_pAllocDmaBuffer(MI_U32 nReqSize, MI_PHY *pPhysAddr, MI_PHY *pMiuAddr, MI_U8 bCache);
 
-#pragma GCC visibility pop
+IQSERVER_LOCAL_END
 
 #endif

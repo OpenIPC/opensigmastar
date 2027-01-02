@@ -1,9 +1,20 @@
 #include <string.h>
 
 #include "aec_internal.h"
+#ifdef CHIP_IFORD
+#include "audio_neon.h"
+#endif
 
+#ifdef CHIP_IFORD
+#define AEC_VERSION_YEAR 0x2024
+#define AEC_VERSION_DATE 0x0529
+#define AEC_OBJECT_SIZE  0x13658
+#define AEC_ID_MAX       100
+#else
 #define AEC_VERSION_YEAR 0x2023
 #define AEC_VERSION_DATE 0x1012
+#define AEC_OBJECT_SIZE  0x13248
+#endif
 #define AEC_VERSION_TIME 0x0000
 
 #define AEC_CLIP_LEVEL 32700
@@ -11,7 +22,7 @@
 #define AEC_MODE_MAX   25
 #define AEC_BAND_MAX   126
 
-_Static_assert(sizeof(struct aec_object) == 0x13248, "size of the AEC object");
+_Static_assert(sizeof(struct aec_object) == AEC_OBJECT_SIZE, "size of the AEC object");
 
 static ALGO_AEC_RET check_init(const AudioAecInit *init)
 {
@@ -51,6 +62,18 @@ static void close_dump(struct aec_object *aec)
     audio_dump_close(&aec->dump_out);
 }
 
+#ifdef CHIP_IFORD
+static FILE *open_dump(const struct aec_object *aec, const char *signal)
+{
+    char name[64];
+
+    snprintf(name, sizeof(name), "Audio_AEC_%s_data_%d.pcm", signal, aec->id);
+    return audio_dump_open(aec->dump_path, name, "wb");
+}
+#else
+#define open_dump(aec, signal) audio_dump_open((aec)->dump_path, "Audio_AEC_" signal "_data.pcm", mode)
+#endif
+
 static int update_dump(struct aec_object *aec, const char *mode)
 {
     int level = audio_dump_level("AUDIO_AEC_DUMP");
@@ -72,10 +95,10 @@ static int update_dump(struct aec_object *aec, const char *mode)
     ALGO_MSG("[DebugDumpDataInit] Dump AEC export enable");
     if (audio_dump_directory(aec->dump_path, sizeof(aec->dump_path)))
         return -1;
-    aec->dump_out  = audio_dump_open(aec->dump_path, "Audio_AEC_output_data.pcm", mode);
-    aec->dump_far  = audio_dump_open(aec->dump_path, "Audio_AEC_far_end_data.pcm", mode);
-    aec->dump_near = audio_dump_open(aec->dump_path, "Audio_AEC_near_end_data.pcm", mode);
-    aec->dump_echo = audio_dump_open(aec->dump_path, "Audio_AEC_echo_data.pcm", mode);
+    aec->dump_out  = open_dump(aec, "output");
+    aec->dump_far  = open_dump(aec, "far_end");
+    aec->dump_near = open_dump(aec, "near_end");
+    aec->dump_echo = open_dump(aec, "echo");
     return 0;
 }
 
@@ -187,8 +210,10 @@ AEC_HANDLE IaaAec_Init(char *working_buffer_address, AudioAecInit *aec_init)
     aec->recursive_ratio = 0.1f;
     start(aec, aec_init);
     ALGO_MSG("[AEC]Floating point mode.");
+#ifndef CHIP_IFORD
     if (update_dump(aec, "wb+"))
         return NULL;
+#endif
     aec->initialized = 1;
     return aec;
 }
@@ -287,7 +312,25 @@ ALGO_AEC_RET IaaAec_GetConfig(AEC_HANDLE handle, AudioAecInit *aec_init, AudioAe
     return ALGO_AEC_RET_SUCCESS;
 }
 
-static ALGO_AEC_RET cancel_echo(struct aec_object *aec, const int16_t *near_end, const int16_t *far_end)
+#ifdef CHIP_IFORD
+static void measure_far_end(struct aec_object *aec)
+{
+    float32x4_t sum = vdupq_n_f32(0);
+    int         i;
+
+    for (i = 0; i < AEC_FRAME; i += 4)
+        sum = vaddq_f32(sum, vabsq_f32(vld1q_f32(aec->far[0] + i)));
+    aec->far_level = audio_sum_lanes(sum) / AEC_FRAME;
+}
+
+/* Separate runs leave the sound as it is while the far end is silent */
+#define far_end_active(aec) ((aec)->far_level > 0)
+#else
+#define measure_far_end(aec)
+#define far_end_active(aec) 1
+#endif
+
+static ALGO_AEC_RET cancel_echo(struct aec_object *aec, const int16_t *near_end, const int16_t *far_end, int separate)
 {
     float        echo[AEC_FRAME];
     unsigned int i;
@@ -305,8 +348,12 @@ static ALGO_AEC_RET cancel_echo(struct aec_object *aec, const int16_t *near_end,
     for (i = 0; i < aec->far_channels; i++)
         read_frame(aec->far[i], far_end, aec->far_channels, i);
     warn_saturation(aec->near[0] + AEC_FRAME);
-    aec_cancel_echo(aec, echo);
-    dump_echo(aec, echo);
+    measure_far_end(aec);
+    if (!separate || far_end_active(aec))
+    {
+        aec_cancel_echo(aec, echo);
+        dump_echo(aec, echo);
+    }
     return ALGO_AEC_RET_SUCCESS;
 }
 
@@ -328,7 +375,7 @@ ALGO_AEC_RET IaaAec_Run(AEC_HANDLE handle, short *pss_aduio_near_end, short *pss
     if (aec->running)
         return ALGO_AEC_RET_API_CONFLICT;
     aec->running = 1;
-    ret          = cancel_echo(aec, pss_aduio_near_end, pss_aduio_far_end);
+    ret          = cancel_echo(aec, pss_aduio_near_end, pss_aduio_far_end, 0);
     if (ret == ALGO_AEC_RET_SUCCESS)
     {
         aec_suppress_residual(aec, aec->near[0]);
@@ -357,7 +404,7 @@ ALGO_AEC_RET IaaAec_ADF_Run(AEC_HANDLE handle, short *pss_aduio_near_end, short 
     if (aec->running)
         return ALGO_AEC_RET_API_CONFLICT;
     aec->running = 1;
-    ret          = cancel_echo(aec, pss_aduio_near_end, pss_aduio_far_end);
+    ret          = cancel_echo(aec, pss_aduio_near_end, pss_aduio_far_end, 1);
     if (ret == ALGO_AEC_RET_SUCCESS)
     {
         write_frame(aec->error_overlap + AEC_FRAME, pss_aduio_near_end, aec->near_channels);
@@ -381,7 +428,8 @@ ALGO_AEC_RET IaaAec_NLP_Run(AEC_HANDLE handle, short *pss_aduio_near_end)
         ALGO_ERR("[AEC] Platform/License check failed!!");
         return -1;
     }
-    aec_suppress_residual(aec, aec->near[0]);
+    if (far_end_active(aec))
+        aec_suppress_residual(aec, aec->near[0]);
     write_frame(aec->near[0], pss_aduio_near_end, aec->near_channels);
     return ALGO_AEC_RET_SUCCESS;
 }
@@ -443,6 +491,31 @@ ALGO_AEC_RET IaaAec_GetAPIVersion(unsigned short *major, unsigned short *minor)
     return ALGO_AEC_RET_SUCCESS;
 }
 
+#ifdef CHIP_IFORD
+ALGO_AEC_RET IaaAec_SetHandleId(AEC_HANDLE handle, int id)
+{
+    struct aec_object *aec = handle;
+
+    if (!aec)
+    {
+        ALGO_ERR("[IaaAec_SetHandleId]Fail! The aec handle is NULL.");
+        return ALGO_AEC_RET_INVALID_HANDLE;
+    }
+    if (id > AEC_ID_MAX)
+    {
+        ALGO_WRN("[IaaAec_SetHandleId]Warning! The aec handle id exceed 100.");
+        id = AEC_ID_MAX;
+    }
+    else if (id < 0)
+    {
+        ALGO_WRN("[IaaAec_SetHandleId]Warning! The aec handle id is negative number.");
+        id = 0;
+    }
+    aec->id = id;
+    ALGO_MSG("[IaaAec_SetHandleId]Set the aec handle id as %d.", id);
+    return ALGO_AEC_RET_SUCCESS;
+}
+#else
 void IaaAec_GenKey(char *code_out)
 {
     ALGO_ERR("The code is not permission...");
@@ -460,3 +533,4 @@ int IaaAec_GetKeyLen(void)
 {
     return AEC_KEY_LENGTH;
 }
+#endif

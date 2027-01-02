@@ -60,6 +60,15 @@
         _min1 < _min2 ? _min1 : _min2; \
     })
 
+#ifdef CHIP_IFORD
+/* Iford's library hands out what is in the command structure after an error too, and converts the caller's own picture */
+#define MI_SYS_HAS_RESULT(s32Ret) TRUE
+#define MI_SYS_CONVERTS_CALLERS_BUF TRUE
+#else
+#define MI_SYS_HAS_RESULT(s32Ret) ((s32Ret) == MI_SUCCESS)
+#define MI_SYS_CONVERTS_CALLERS_BUF FALSE
+#endif
+
 MI_S32 MI_SYS_CloseFd(MI_S32 s32ChnPortFd);
 
 CamOsTsem_t g_mi_fd_semalock;
@@ -297,7 +306,7 @@ MI_S32 MI_SYS_Mmap(MI_PHY phyAddr, MI_U32 u32Size, void **ppVirtualAddress, MI_B
     stMmap.u32Size = u32Size;
     stMmap.bCache = bCache;
     s32Ret = MI_SYSCALL(0, MI_SYS_MMAP, &stMmap);
-    if (s32Ret == MI_SUCCESS)
+    if (MI_SYS_HAS_RESULT(s32Ret))
     {
         *ppVirtualAddress = (void *)(MI_VIRT)stMmap.p64VirtualAddress;
     }
@@ -430,8 +439,11 @@ MI_S32 MI_SYS_ChnInputPortPutBuf(MI_SYS_BUF_HANDLE bufHandle, MI_SYS_BufInfo_t *
     MI_SYS_ChnInputPortPutBuf_t stChnPortPutBuf;
 
     stChnPortPutBuf.BufHandle = bufHandle;
+    if (MI_SYS_CONVERTS_CALLERS_BUF)
+        _MI_SYS_ConvertBufInfoPtrArrayToPtr64Array(pstBufInfo);
     stChnPortPutBuf.stBufInfo = *pstBufInfo;
-    _MI_SYS_ConvertBufInfoPtrArrayToPtr64Array(&stChnPortPutBuf.stBufInfo);
+    if (!MI_SYS_CONVERTS_CALLERS_BUF)
+        _MI_SYS_ConvertBufInfoPtrArrayToPtr64Array(&stChnPortPutBuf.stBufInfo);
     stChnPortPutBuf.bDropBuf = bDropBuf;
     s32Ret = MI_SYSCALL(0, MI_SYS_CHN_INPUT_PORT_PUT_BUF, &stChnPortPutBuf);
 
@@ -450,7 +462,7 @@ MI_S32 MI_SYS_ChnInputPortGetBufPa(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufConf_
     stChnPortGetBuf.s32TimeOutMs = s32TimeOutMs;
     stChnPortGetBuf.u8ExtraFlags = 0;
     s32Ret = MI_SYSCALL(0, MI_SYS_CHN_INPUT_PORT_GET_BUF, &stChnPortGetBuf);
-    if (s32Ret == MI_SUCCESS)
+    if (MI_SYS_HAS_RESULT(s32Ret))
     {
         *pstBufInfo = stChnPortGetBuf.stBufInfo;
         *pBufHandle = stChnPortGetBuf.BufHandle;
@@ -515,7 +527,7 @@ MI_S32 MI_SYS_ChnOutputPortGetBufPa(MI_SYS_ChnPort_t *pstChnPort, MI_SYS_BufInfo
     memcpy(&stChnPortGetBuf.stChnPort, pstChnPort, sizeof(stChnPortGetBuf.stChnPort));
     stChnPortGetBuf.u8ExtraFlags = 0;
     s32Ret = MI_SYSCALL(0, MI_SYS_CHN_OUTPUT_PORT_GET_BUF, &stChnPortGetBuf);
-    if (s32Ret == MI_SUCCESS)
+    if (MI_SYS_HAS_RESULT(s32Ret))
     {
         *pstBufInfo = stChnPortGetBuf.stBufInfo;
         *pBufHandle = stChnPortGetBuf.BufHandle;
@@ -791,6 +803,16 @@ MI_S32 MI_SYS_ConfigPrivateMMAPool(MI_U16 u16SocId, MI_SYS_GlobalPrivPoolConfig_
             break;
 
         case E_MI_SYS_PER_DEV_PRIVATE_RING_POOL:
+#ifdef CHIP_IFORD
+            if (pstGlobalPrivPoolConf->uConfig.stpreDevPrivRingPoolConfig.u16RingLine <
+                pstGlobalPrivPoolConf->uConfig.stpreDevPrivRingPoolConfig.u16MaxHeight)
+            {
+                CamOsPrintf("not support u16RingLine[%d] < u16MaxHeight[%d], private ringpool nead one buff\n",
+                            pstGlobalPrivPoolConf->uConfig.stpreDevPrivRingPoolConfig.u16RingLine,
+                            pstGlobalPrivPoolConf->uConfig.stpreDevPrivRingPoolConfig.u16MaxHeight);
+                return MI_ERR_SYS_FAILED;
+            }
+#endif
             u32Length = strlen((char *)pstGlobalPrivPoolConf->uConfig.stpreDevPrivRingPoolConfig.u8MMAHeapName);
             if (u32Length)
             {
@@ -991,8 +1013,11 @@ MI_S32 MI_SYS_ChnInputPortSetUserPicture(MI_SYS_BUF_HANDLE BufHandle, MI_SYS_Buf
 
     memset(&stUserPicture, 0, sizeof(stUserPicture));
     stUserPicture.BufHandle = BufHandle;
+    if (MI_SYS_CONVERTS_CALLERS_BUF)
+        _MI_SYS_ConvertBufInfoPtrArrayToPtr64Array(pstBufInfo);
     stUserPicture.stBufInfo = *pstBufInfo;
-    _MI_SYS_ConvertBufInfoPtrArrayToPtr64Array(&stUserPicture.stBufInfo);
+    if (!MI_SYS_CONVERTS_CALLERS_BUF)
+        _MI_SYS_ConvertBufInfoPtrArrayToPtr64Array(&stUserPicture.stBufInfo);
     stUserPicture.stUserPictureInfo = *pstUserPictureInfo;
     s32Ret = MI_SYSCALL(0, MI_SYS_CHN_INPUT_PORT_SET_USER_PICTURE, &stUserPicture);
 
@@ -1019,7 +1044,7 @@ MI_S32 MI_SYS_QueryDevChnPortState(MI_SYS_ChnPort_t *pstChnPort, MI_BOOL bIsInpu
     stQuery.stChnPort = *pstChnPort;
     stQuery.bIsInputPort = bIsInputPort;
     s32Ret = MI_SYSCALL(0, MI_SYS_QUERY_DEV_CHN_PORT_STATE, &stQuery);
-    if (s32Ret == MI_SUCCESS)
+    if (MI_SYS_HAS_RESULT(s32Ret))
     {
         *pstState = stQuery.stChnPortState;
     }
