@@ -49,7 +49,7 @@ static void compute_samples(struct sample *samples, int dst_size, int src_size)
             position = 0;
             fraction = 0.0f;
         }
-        else if (position < 0)
+        else if (position < 0 || fraction < 0.0f)
         {
             position = 0;
             fraction = 0.0f;

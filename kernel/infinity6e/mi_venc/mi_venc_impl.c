@@ -9867,8 +9867,15 @@ MI_S32 MI_VENC_IMPL_InsertUserData(MI_VENC_CHN VeChn, MI_U8 *pu8Data, MI_U32 u32
         }
     }
 
-    CamOsCopyFromUpperLayer(pstChnRes->pu8UserData, pu8Data, u32Len);
-    pstChnRes->u32UserDataLen = u32Len;
+    if (CamOsCopyFromUpperLayer(pstChnRes->pu8UserData, pu8Data, u32Len))
+    {
+        pstChnRes->u32UserDataLen = 0;
+        s32Ret = MI_ERR_VENC_ILLEGAL_PARAM;
+    }
+    else
+    {
+        pstChnRes->u32UserDataLen = u32Len;
+    }
 
     CamOsTsemUp(&pstChnRes->semLock);
     return s32Ret;

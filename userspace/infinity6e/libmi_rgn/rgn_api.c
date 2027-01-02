@@ -156,6 +156,11 @@ MI_S32 MI_RGN_GetCanvasInfo(MI_RGN_HANDLE hHandle, MI_RGN_CanvasInfo_t *pstCanva
     MI_S32 s32Ret = MI_ERR_RGN_BUSY;
     MI_RGN_GetCanvasInfoPara_t stGetCanvasInfo;
 
+    if (hHandle >= MI_RGN_MAX_HANDLE)
+    {
+        return MI_ERR_RGN_INVALID_HANDLE;
+    }
+
     memset(&stGetCanvasInfo, 0, sizeof(MI_RGN_GetCanvasInfoPara_t));
     stGetCanvasInfo.hHandle = hHandle;
     s32Ret = MI_SYSCALL(MI_RGN_GET_CANVAS_INFO, &stGetCanvasInfo);
@@ -188,6 +193,11 @@ MI_S32 MI_RGN_GetCanvasInfo(MI_RGN_HANDLE hHandle, MI_RGN_CanvasInfo_t *pstCanva
 MI_S32 MI_RGN_UpdateCanvas(MI_RGN_HANDLE hHandle)
 {
     MI_S32 s32Ret = MI_ERR_RGN_BUSY;
+
+    if (hHandle >= MI_RGN_MAX_HANDLE)
+    {
+        return MI_ERR_RGN_INVALID_HANDLE;
+    }
 
     CamOsTsemDown(&_gstCanvasAddrMutex);
     if (_gstCanvasUsrAddr[hHandle].pUsrAddr != NULL)

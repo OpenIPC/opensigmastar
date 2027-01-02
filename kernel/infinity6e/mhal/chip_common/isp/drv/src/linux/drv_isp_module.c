@@ -127,6 +127,7 @@ static dev_t dev;
 
 ISP_DRV_HANDLE gIspDrvHandle = NULL;
 static int g_IspIsrNum = 0;
+static bool g_bIspIsrRequested = false;
 static struct of_device_id isp_dt_ids[] = {
     {.compatible = "isp"},
     {}
@@ -232,7 +233,7 @@ static ssize_t isp_fwrite(struct file *fp, const char *buf, size_t size, loff_t 
         return size;
     }
 
-    if (strcmp(cmd, "isp_isr") == 0)
+    if (strcmp(cmd, "isp_isr") == 0 && !g_bIspIsrRequested)
     {
         if (IspLogGetEn() & 0x1)
             CamOsPrintf("== [ISP] Register ISR ==\n");
@@ -240,6 +241,10 @@ static ssize_t isp_fwrite(struct file *fp, const char *buf, size_t size, loff_t 
         {
             if (IspLogGetEn() & 0x2)
                 CamOsPrintf("[ISP] isp interrupt failed\n");
+        }
+        else
+        {
+            g_bIspIsrRequested = true;
         }
     }
 
@@ -689,6 +694,11 @@ static int isp_remove(struct platform_device *pdev)
     void *p0_00;
 
     p0_00 = (pdev->dev).platform_data;
+    if (g_bIspIsrRequested)
+    {
+        free_irq(g_IspIsrNum, NULL);
+        g_bIspIsrRequested = false;
+    }
     if (gIspDrvHandle != (ISP_DRV_HANDLE)0x0)
     {
         DrvIsp_Close(gIspDrvHandle);

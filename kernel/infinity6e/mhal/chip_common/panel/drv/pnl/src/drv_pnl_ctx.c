@@ -20,56 +20,24 @@ unsigned char gbPnlCtxInit = 0;
 
 unsigned char DrvPnlCtxInit(void)
 {
-    DrvPnlCtxHalContain_t *pDVar1;
-    u8 *puVar2;
-    DrvPnlCtxHwContain_t *pDVar3;
-    DrvPnlUnifiedParamConfig_t *pDVar4;
-    u32 uVar5;
-    DrvPnlCtxConfig_t *pDVar6;
-    int iVar8;
+    u16 i;
 
-    if (gbPnlCtxInit == 0)
+    if (gbPnlCtxInit)
+        return 1;
+    gbPnlCtxInit = 1;
+    for (i = 0; i < HAL_PNL_CTX_INST_MAX; i++)
     {
-        pDVar6 = gstPnlCtxTbl;
-        gbPnlCtxInit = 1;
-        iVar8 = 0;
-        while ( true )
+        gstPnlCtxTbl[i].bUsed = 0;
+        gstPnlCtxTbl[i].s16CtxId = -1;
+        gstPnlCtxTbl[i].pstHalCtx = DrvPnlOsMemAlloc(sizeof(DrvPnlCtxHalContain_t));
+        gstPnlCtxTbl[i].pstHwCtx = DrvPnlOsMemAlloc(sizeof(DrvPnlCtxHwContain_t));
+        gstPnlCtxTbl[i].pstHalUnfdCtx = DrvPnlOsMemAlloc(sizeof(DrvPnlUnifiedParamConfig_t));
+        if (!gstPnlCtxTbl[i].pstHalCtx || !gstPnlCtxTbl[i].pstHwCtx || !gstPnlCtxTbl[i].pstHalUnfdCtx)
         {
-            pDVar6->bUsed = 0;
-            pDVar6->s16CtxId = -1;
-            pDVar1 = DrvPnlOsMemAlloc(300);
-            pDVar6->pstHalCtx = pDVar1;
-            if (pDVar1 == NULL)
-                break;
-            pDVar3 = DrvPnlOsMemAlloc(0x48);
-            pDVar6->pstHwCtx = pDVar3;
-            if (pDVar3 == NULL)
-            {
-                DrvPnlOsMemRelease(gstPnlCtxTbl[iVar8].pstHalCtx);
-                uVar5 = 0x54;
-                puVar2 = "\x1b[1;31m[PNLCTX] %s %d, Allocate Hal Ctx Fail\n\x1b[m";
-                CamOsPrintf(puVar2,__FUNCTION__,uVar5);
-                return 0;
-            }
-            pDVar4 = DrvPnlOsMemAlloc(0xa0);
-            pDVar6->pstHalUnfdCtx = pDVar4;
-            if (pDVar4 == NULL)
-            {
-                DrvPnlOsMemRelease(NULL);
-                uVar5 = 0x5f;
-                puVar2 = "\x1b[1;31m[PNLCTX] %s %d, Allocate Hal New Unified Ctx Fail\n\x1b[m";
-                CamOsPrintf(puVar2,__FUNCTION__,uVar5);
-                return 0;
-            }
-            pDVar6 = pDVar6 + 1;
-            if (iVar8 != 0)
-                return 1;
-            iVar8 = 1;
+            PNL_ERR("[PNLCTX] %s %d, Allocate Ctx Fail\n", __FUNCTION__, __LINE__);
+            DrvPnlCtxDeInit();
+            return 0;
         }
-        uVar5 = 0x49;
-        puVar2 = "\x1b[1;31m[PNLCTX] %s %d, Allocate Mhal Ctx Fail\n\x1b[m";
-        CamOsPrintf(puVar2,__FUNCTION__,uVar5);
-        return 0;
     }
     return 1;
 }
@@ -164,7 +132,7 @@ unsigned char DrvPnlCtxAllocate(DrvPnlCtxAllocConfig_t *pAllocCfg, DrvPnlCtxConf
     else
     {
         *pCtx = NULL;
-        for (i = 0; i < HAL_PNL_CTX_INST_MAX; i++)
+        for (i = 0; gbPnlCtxInit && i < HAL_PNL_CTX_INST_MAX; i++)
         {
             if (gstPnlCtxTbl[i].bUsed == 0)
             {

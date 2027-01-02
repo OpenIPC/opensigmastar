@@ -4283,6 +4283,8 @@ MI_S32 MI_SYS_IMPL_Mmap(MI_PHY phyAddr, MI_U32 u32Size, void **ppVirtualAddress,
     if (tmp && tmp->bMmuAddr && (phyAddr < MI_SYS_IMI_PHY_ADDR_START || !strcmp(Chip_Get_Platform_Name(), "I2M")))
     {
         *ppVirtualAddress = tmp->ops.map_user(tmp);
+        if (!*ppVirtualAddress)
+            ret = MI_ERR_SYS_FAILED;
     }
     else
     {

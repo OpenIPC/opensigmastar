@@ -18,7 +18,7 @@ instead of the clear function, `IQ_API20_SET_YEE` copied the automatic values in
 manual mode, `IQ_INTERPA_HSV` overwrote its input tables, and the channel limit
 was 32 for a table of 4.
 
-Totals: severity 1: 3, severity 2: 69, severity 3: 68, severity 4: 45, severity 5: 44, severity 6: 59. Fixed: 11, open: 277.
+Totals: severity 1: 3, severity 2: 69, severity 3: 69, severity 4: 45, severity 5: 44, severity 6: 59. Fixed: 16, open: 273.
 
 ## aio
 
@@ -32,7 +32,7 @@ Totals: severity 1: 3, severity 2: 69, severity 3: 68, severity 4: 45, severity 
 | 3 | open | `chip_common/aio/hal/infinity6e/src/hal_audio.c` | `HalAudAtopOpen` and `HalAudAtopClose` of the firmware build let `ePath` 3 pass the range check; effect: the path table is read one entry past its end | wrong data | bad input or bad configuration |
 | 4 | open | `chip_common/aio/drv/src/common/mhal_audio.c` | `MHAL_AUDIO_GetPcmOutStartPts` copies the PTS variable to the caller when reading it failed; effect: uninitialised value | wrong data | error path |
 | 4 | open | `chip_common/aio/drv/src/common/mhal_audio.c` | `MHAL_AUDIO_ConfigI2sIn` continues after an unknown `eMode` with the translated mode unset; effect: uninitialised value goes to the driver | wrong data | bad input or bad configuration |
-| 5 | open | `chip_common/aio/drv/src/common/drv_audio.c` | `DrvAudOpenDma` returns on failure without freeing `pPrivateData` or the interrupt; effect: memory leak | leak | error path |
+| 5 | fixed | `chip_common/aio/drv/src/common/drv_audio.c` | `DrvAudOpenDma` returns on failure without freeing `pPrivateData` or the interrupt; effect: memory leak | leak | error path |
 | 5 | open | `chip_common/aio/drv/src/common/mhal_audio.c` | `MHAL_AUDIO_ConfigPcmOut` returns 3 for an unsupported bit width instead of an audio error code; effect: caller sees another module's code | wrong data | bad input or bad configuration |
 | 6 | open | `chip_common/aio/drv/src/linux/drv_audio_api_linux.c` | `DrvAudApiDtsInit` prints "Failed to gpio_request" when a pad-mux property cannot be read; effect: misleading message | cosmetic | error path |
 | 6 | open | `chip_common/aio/hal/infinity6e/src/hal_audio.c` | `HalAudDmaSetPhyAddr` prints the buffer size under the label `eDmaChannel`; effect: misleading message | cosmetic | error path |
@@ -82,7 +82,7 @@ Totals: severity 1: 3, severity 2: 69, severity 3: 68, severity 4: 45, severity 
 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
-| 2 | open | `chip_common/disp/drv/disp/src/drv_disp_ctx.c` | `DrvDispCtxInit` leaves `gbDispCtxInit` set when an allocation failed; effect: later calls succeed and use NULL | crash | error path |
+| 2 | fixed | `chip_common/disp/drv/disp/src/drv_disp_ctx.c` | `DrvDispCtxInit` leaves `gbDispCtxInit` set when an allocation failed; effect: later calls succeed and use NULL | crash | error path |
 | 2 | open | `chip_common/disp/drv/disp/src/drv_disp_irq.c` | `DrvDispIrqEnable` and its users ignore a failed interrupt query and index with an uninitialised number; effect: out-of-bounds access | crash | error path |
 | 3 | open | `chip_common/disp/hal/infinity6e/src/hal_disp_irq.c` | `HalDispIrqIoCtl` rejects `TIMEZONE_ENABLE`, which its caller uses; effect: the time-zone interrupt is not enabled that way | wrong data | normal use |
 | 4 | open | `chip_common/disp/drv/disp/src/linux/drv_disp_os.c` | `DrvDispOsParsingTxt` copies a line of any length into `LinePattern[1024]`; effect: stack overflow | crash | debug proc only |
@@ -114,6 +114,7 @@ Totals: severity 1: 3, severity 2: 69, severity 3: 68, severity 4: 45, severity 
 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
+| 3 | fixed | `chip_common/isp/drv/src/linux/drv_isp_module.c` | The debug command `isp_isr` requests the interrupt, and nothing gives it back; effect: a call into a module that is gone | crash | debug proc only |
 | 2 | open | `chip_common/isp/hal/infinity6e/src/hal_isp.c` | `HalIsp_Init` returns 0 when its allocation fails; effect: the caller continues with a NULL handle | crash | error path |
 | 2 | open | `chip_common/isp/hal/infinity6e/src/hal_isp.c` | `ISP_AWB_SetWin` divides by the block counts it is given; effect: division by zero for 0 | crash | bad input or bad configuration |
 | 2 | open | `chip_common/isp/hal/infinity6e/src/hal_isp.c` | `ISP_AF_SetWins` does not check the window index; effect: register offsets are read from behind the table | wrong data | bad input or bad configuration |
@@ -267,8 +268,8 @@ Totals: severity 1: 3, severity 2: 69, severity 3: 68, severity 4: 45, severity 
 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
-| 2 | open | `chip_common/panel/drv/pnl/src/drv_pnl_ctx.c` | `DrvPnlCtxInit` leaves `gbPnlCtxInit` set when an allocation fails; effect: later calls succeed and `DrvPnlCtxAllocate` clears NULL | crash | error path |
-| 2 | open | `chip_common/panel/drv/pnl/src/drv_pnl_ctx.c` | `DrvPnlCtxInit` releases NULL instead of the two buffers it already has when the third allocation fails; effect: both buffers are lost | leak | error path |
+| 2 | fixed | `chip_common/panel/drv/pnl/src/drv_pnl_ctx.c` | `DrvPnlCtxInit` leaves `gbPnlCtxInit` set when an allocation fails; effect: later calls succeed and `DrvPnlCtxAllocate` clears NULL | crash | error path |
+| 2 | fixed | `chip_common/panel/drv/pnl/src/drv_pnl_ctx.c` | `DrvPnlCtxInit` releases NULL instead of the two buffers it already has when the third allocation fails; effect: both buffers are lost | leak | error path |
 | 2 | open | `chip_common/panel/drv/pnl/src/drv_pnl_ctx.c` | `DrvPnlCtxAllocate` and `DrvPnlCtxGet` read `*pCtx` for a NULL configuration without setting it; effect: success with the caller's old pointer | crash | bad input or bad configuration |
 | 3 | open | `chip_common/panel/drv/pnl/src/drv_pnl_if.c` | `_DrvPnlIfTransUnifiedParamToMhal` writes the lane numbers over `u8PolCh0..4` and never fills `u8SwapCh0..4`; effect: the getter returns a wrong polarity and no lane swap | wrong data | normal use |
 | 3 | open | `chip_common/panel/drv/pnl/src/drv_pnl_if.c` | `_DrvPnlIfTransDrvCurrentConfigToHal` and `...ToMhal` copy in the opposite direction; effect: the caller's current is overwritten and 0 goes to the hardware | wrong data | normal use |

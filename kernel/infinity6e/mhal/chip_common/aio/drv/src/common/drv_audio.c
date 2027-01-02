@@ -768,6 +768,8 @@ BOOL DrvAudOpenDma(AudDmaChn_e eDmaChannel)
     {
         if (!DrvAudApiIrqRequest((const char *)ptPcmData->szName, &_gaRuntimeData[eDmaChannel]))
         {
+            CamOsMemRelease(ptPcmData);
+            _gaRuntimeData[eDmaChannel].pPrivateData = NULL;
             return FALSE;
         }
     }
@@ -803,13 +805,13 @@ BOOL DrvAudOpenDma(AudDmaChn_e eDmaChannel)
             break;
         default:
             ERRMSG("%s eSampleRate unknown !\n", __FUNCTION__);
-            return FALSE;
+            goto fail;
     }
 
     bRet &= _AudDmaSetRate(eDmaChannel, eSampleRate);
 
     if (bRet == FALSE)
-        return FALSE;
+        goto fail;
 
     if (_gaDmaParam[eDmaChannel].nBitWidth == 16)
     {
@@ -849,6 +851,13 @@ BOOL DrvAudOpenDma(AudDmaChn_e eDmaChannel)
     _gaRuntimeData[eDmaChannel].nStatus = PCM_STATUS_OPEN;
 
     return bRet;
+
+fail:
+    if (_gaRuntimeData[eDmaChannel].bEnableIrq)
+        DrvAudApiIrqFree(&_gaRuntimeData[eDmaChannel]);
+    CamOsMemRelease(ptPcmData);
+    _gaRuntimeData[eDmaChannel].pPrivateData = NULL;
+    return FALSE;
 }
 
 BOOL DrvAudPrepareDma(AudDmaChn_e eDmaChannel)
@@ -951,7 +960,7 @@ BOOL DrvAudCloseDma(AudDmaChn_e eDmaChannel)
 {
     AUD_PRINTF(AUD_DBG_LEVEL_TRACE, "in %s\n", __FUNCTION__);
 
-    if (_gaRuntimeData[eDmaChannel].bEnableIrq)
+    if (_gaRuntimeData[eDmaChannel].bEnableIrq && _gaRuntimeData[eDmaChannel].pPrivateData)
         DrvAudApiIrqFree(&_gaRuntimeData[eDmaChannel]);
 
     if (_gaRuntimeData[eDmaChannel].pPrivateData)

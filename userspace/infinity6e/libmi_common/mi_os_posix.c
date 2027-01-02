@@ -84,14 +84,10 @@ MI_S32 MI_OS_GetMonotonicTime(MI_OS_TimeSpec_t *ptRes)
     return MI_SUCCESS;
 }
 
-static void _MI_OS_ThreadKeyDestroy(void *arg)
-{
-    free(arg);
-}
-
 static void _MI_OS_ThreadKeyCreate(void)
 {
-    pthread_key_create(&_stThreadKey, _MI_OS_ThreadKeyDestroy);
+    /* MI_OS_ThreadStop frees the object, it still needs it when the thread has ended */
+    pthread_key_create(&_stThreadKey, NULL);
 }
 
 static void *_MI_OS_ThreadWrapper(void *arg)
@@ -138,6 +134,7 @@ MI_S32 MI_OS_ThreadCreate(MI_OS_Thread_t *pThread, MI_OS_ThreadAttr_t *ptAttr, v
     if (!cw)
     {
         printf("[%s] malloc object failed!\n", __func__);
+        pthread_attr_destroy(&attr);
         return E_MI_ERR_NOMEM;
     }
 
@@ -145,9 +142,11 @@ MI_S32 MI_OS_ThreadCreate(MI_OS_Thread_t *pThread, MI_OS_ThreadAttr_t *ptAttr, v
     cw->pArg = pArg;
     cw->bShouldStop = FALSE;
     rval = pthread_create(&cw->tid, &attr, _MI_OS_ThreadWrapper, cw);
+    pthread_attr_destroy(&attr);
     if (rval != 0)
     {
         printf("[%s] create thread failed!(%s)\n", __func__, strerror(rval));
+        free(cw);
         return MI_OS_ERR_FAILED;
     }
 
@@ -169,6 +168,7 @@ MI_S32 MI_OS_ThreadStop(MI_OS_Thread_t thread)
         printf("[%s] failed!(%s)\n", __func__, strerror(rval));
         return MI_OS_ERR_FAILED;
     }
+    free(cw);
 
     return MI_SUCCESS;
 }

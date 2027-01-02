@@ -472,57 +472,25 @@ unsigned char _DrvDispCtxFreeDmaContain(DrvDispCtxConfig_t *pCtx)
 
 unsigned char DrvDispCtxInit(void)
 {
-    u8 uVar1;
-    DrvDispCtxContain_t *pstDispCtxContain;
+    int i;
 
-    pstDispCtxContain = gstDispCtxContainTbl;
     if (gbDispCtxInit == 1)
         return 1;
     HalDispIfInit();
-    uVar1 = _DrvDispCtxInitDeviceContain(gstDispCtxContainTbl);
-    if (uVar1 == 0)
-    {
-        pstDispCtxContain = gstDispCtxContainTbl;
-        goto LAB_00048eec;
-    }
-    uVar1 = _DrvDispCtxInitVidLayerContain(gstDispCtxContainTbl);
-    if (uVar1 != 0)
-    {
-        uVar1 = _DrvDispCtxInitInputPortContain(gstDispCtxContainTbl);
-        if (uVar1 != 0)
-        {
-            gstDispCtxContainTbl[0].stMemAllcCfg.alloc = (pDispCtxMemAlloc)0x0;
-            gstDispCtxContainTbl[0].stMemAllcCfg.free = (pDispCtxMemFree)0x0;
-            uVar1 = _DrvDispCtxInitDeviceContain(gstDispCtxContainTbl + 1);
-            if (uVar1 == 0)
-            {
-                pstDispCtxContain = gstDispCtxContainTbl + 1;
-                goto LAB_00048eec;
-            }
-            uVar1 = _DrvDispCtxInitVidLayerContain(gstDispCtxContainTbl + 1);
-            if (uVar1 == 0)
-            {
-                pstDispCtxContain = gstDispCtxContainTbl + 1;
-                goto LAB_00048f0c;
-            }
-            uVar1 = _DrvDispCtxInitInputPortContain(gstDispCtxContainTbl + 1);
-            if (uVar1 != 0)
-            {
-                gstDispCtxContainTbl[1].stMemAllcCfg.alloc = (pDispCtxMemAlloc)0x0;
-                gstDispCtxContainTbl[1].stMemAllcCfg.free = (pDispCtxMemFree)0x0;
-                gbDispCtxInit = 1;
-                return 1;
-            }
-            pstDispCtxContain = gstDispCtxContainTbl + 1;
-        }
-        _DrvDispCtxDeInitInputPortContain(pstDispCtxContain);
-    }
-LAB_00048f0c:
-    _DrvDispCtxDeInitVidLayerContain(pstDispCtxContain);
-LAB_00048eec:
-    _DrvDispCtxDeInitDeviceContain(pstDispCtxContain);
     gbDispCtxInit = 1;
-    return 0;
+    for (i = 0; i < 2; i++)
+    {
+        if (!_DrvDispCtxInitDeviceContain(gstDispCtxContainTbl + i)
+            || !_DrvDispCtxInitVidLayerContain(gstDispCtxContainTbl + i)
+            || !_DrvDispCtxInitInputPortContain(gstDispCtxContainTbl + i))
+        {
+            DrvDispCtxDeInit();
+            return 0;
+        }
+        gstDispCtxContainTbl[i].stMemAllcCfg.alloc = NULL;
+        gstDispCtxContainTbl[i].stMemAllcCfg.free = NULL;
+    }
+    return 1;
 }
 
 unsigned char DrvDispCtxDeInit(void)
@@ -559,6 +527,11 @@ unsigned char DrvDispCtxAllocate(DrvDispCtxAllocConfig_t *pstAllocCfg, DrvDispCt
 {
     DrvDispCtxType_e DVar2;
 
+    if (gbDispCtxInit == 0)
+    {
+        *pCtx = NULL;
+        return 0;
+    }
     DVar2 = pstAllocCfg->enType;
     if (DVar2 == E_DISP_CTX_TYPE_DEVICE)
         return _DrvDispCtxAllocDevContain(pstAllocCfg,pCtx);

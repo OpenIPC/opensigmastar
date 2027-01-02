@@ -13,7 +13,7 @@ ran over the kernel stack (`MI_SYS_LOG_IMPL_ProcWrite`). The severity scale is t
   leaks on error paths (1: reproduced)
 - 4-6: rare error paths, debug output, cosmetic, dead code
 
-Totals: severity 1: 7, severity 2: 85, severity 3: 68, severity 4: 48, severity 5: 29, severity 6: 10. Fixed: 62, open: 185.
+Totals: severity 1: 8, severity 2: 90, severity 3: 73, severity 4: 48, severity 5: 29, severity 6: 10. Fixed: 74, open: 184.
 
 ## mi_common
 
@@ -34,6 +34,9 @@ Totals: severity 1: 7, severity 2: 85, severity 3: 68, severity 4: 48, severity 
 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
+| 3 | fixed | `mi_sys/mi_sys_impl.c` | `MI_SYS_IMPL_Mmap` returns success with a NULL address when a buffer behind the MMU cannot be mapped | wrong data | error path |
+| 3 | fixed | `mi_sys/mi_sys_buf_mgr.c` | `_mi_sys_try_unmap_usr_map` uses the record of a mapping after it has released the lock; effect: use after free when another thread unmaps the memory | crash | odd call order |
+| 2 | fixed | `mi_sys/mi_sys_buf_mgr.c` | When two threads map the same buffer at once, the second one hits BUG | crash | normal use |
 | 3 | fixed | `mi_sys/poll.c` | Giving back the poll handle twice for one file takes the reference of another file; effect: that file gets only errors | wrong data | odd call order |
 | 4 | fixed | `mi_sys/sys_ioctl.c` | `MI_SYS_IOCTL_MmaAlloc` puts the address of the buffer name into the argument that is copied back; effect: a program learns a kernel address | leak | normal use |
 | 2 | fixed | `mi_sys/mi_sys_log_impl.c` | `MI_SYS_LOG_IMPL_PrintLog` passes the finished message as the format string; effect: a memory heap name with `%s` or `%n` from a program makes the kernel read or write at stray addresses (seen on infinity6b0) | crash | bad input or bad configuration |
@@ -73,7 +76,7 @@ Totals: severity 1: 7, severity 2: 85, severity 3: 68, severity 4: 48, severity 
 | 4 | open | `mi_sys/mi_sys_frc_impl.c` | The `RcAcceptBuf*` functions and firmware's `IsInputPortEnabled` read through the pointer before their NULL check; effect: NULL dereference if a caller ever passes NULL | crash | error path |
 | 4 | open | `mi_sys/mi_sys_mma_heap_impl.c` | `mma_allocator_create` calls strlen on the name before its NULL check; effect: NULL dereference; no caller passes NULL | crash | error path |
 | 4 | open | `mi_sys/drv_proc_ext.c` | `_MI_SYS_IMPL_Proc_AddDev` hits BUG when a name other than mi_fb is added without a directory; effect: kernel BUG; no module does it | crash | error path |
-| 5 | open | `mi_sys/mi_sys_buf_mgr.c` | The result of `userdev_mmap` is ignored; effect: a failed map is reported as a good one | wrong data | error path |
+| 5 | fixed | `mi_sys/mi_sys_buf_mgr.c` | The result of `userdev_mmap` is ignored; effect: a failed map is reported as a good one | wrong data | error path |
 | 5 | open | `mi_sys/mi_sys_mma_heap_impl.c` | The MMU fault callback starts shell helpers that append to `/mnt/debug.log`; effect: slow, and nothing is written without /mnt | wrong data | error path |
 | 5 | open | `mi_sys/drv_proc_ext_k.c` | A failed proc command does not free its argv strings | leak | debug proc only |
 | 5 | open | `mi_sys/drv_proc_ext.c` | Results of `single_open` are ignored; effect: a failed open is reported as a good one | wrong data | error path |
@@ -156,6 +159,7 @@ Totals: severity 1: 7, severity 2: 85, severity 3: 68, severity 4: 48, severity 
 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
+| 2 | fixed | `mi_divp/mi_divp_impl.c` | A task that has not ended when its channel is destroyed stays in the count of working tasks; effect: no channel gets a picture any more | hang | error path |
 | 2 | open | `mi_divp/mi_divp_impl.c` | `u32ChnId` is read through the pointer before its NULL check; effect: NULL dereference | crash | bad input or bad configuration |
 | 2 | open | `mi_divp/mi_divp_impl.c` | `StretchBuf` writes through a NULL result; effect: NULL dereference | crash | bad input or bad configuration |
 | 3 | open | `mi_divp/mi_divp_impl.c` | An error code is returned as a task status; effect: mi_sys treats a failed task as a valid state | wrong data | normal use |
@@ -181,6 +185,8 @@ Totals: severity 1: 7, severity 2: 85, severity 3: 68, severity 4: 48, severity 
 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
+| 3 | fixed | `mi_venc/file_access.c` | The debug dumps leave the address limit of the kernel set when the file does not open, and never end when it cannot be written; effect: the program can then pass kernel addresses to any system call | crash | debug proc only |
+| 3 | fixed | `mi_venc/mi_venc_impl.c` | `MI_VENC_IMPL_InsertUserData` does not check that the data could be read; effect: success, and zeros in the stream | wrong data | bad input or bad configuration |
 | 2 | open | `mi_venc/mi_venc_impl.c` | Allocations are not checked, one of them in the interrupt handler; effect: NULL dereference when memory is short | crash | error path |
 | 2 | open | `mi_venc/mi_venc_impl.c` | A failed hardware reset is tried again without a limit; effect: the task hangs when the encoder does not answer | hang | error path |
 | 2 | open | `mi_venc/mi_venc_impl.c` | Some error paths of `CreateChn` return with a lock held; effect: the next call hangs | hang | error path |
@@ -203,6 +209,7 @@ Totals: severity 1: 7, severity 2: 85, severity 3: 68, severity 4: 48, severity 
 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
+| 2 | fixed | `mi_ai/mi_ai_impl.c` | With `TriggerInterval`, the timer goes on when the last program has closed the device; effect: an interrupt that nobody handles | hang | rare setting |
 | 2 | fixed | `mi_ai/mi_ai_impl.c` | `MI_AI_IMPL_SetExtAecChn` checks neither the device nor the two channel numbers; effect: out-of-bounds write | crash | bad input or bad configuration |
 | 2 | open | `mi_ai/mi_ai_impl.c` | With external AEC on a device without far-end data a memcpy reads from NULL; effect: NULL dereference | crash | bad input or bad configuration |
 | 4 | open | `mi_ai/mi_ai_impl.c` | An illegal bit width gives a sample size of 0 that is used as a divisor; effect: a compiler trap in the kernel | crash | bad input or bad configuration |
@@ -226,6 +233,9 @@ Totals: severity 1: 7, severity 2: 85, severity 3: 68, severity 4: 48, severity 
 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
+| 3 | fixed | `mi_ldc/mi_ldc_impl.c` | `mi_ldc_Memcpy` returns success when the configuration could not be read | wrong data | bad input or bad configuration |
+| 2 | fixed | `mi_ldc/mi_ldc_impl.c` | A view configuration with a wrong view number hits BUG; more than 12 views or a configuration shorter than its header are read past their end | crash | bad input or bad configuration |
+| 1 | fixed | `mi_ldc/mi_eptz_impl.c` | `mi_ldc_eptz_Init` reads address 0 when the channel has no configuration, as after `MI_LDC_CreateChannel` of a program (seen in QEMU) | crash | normal use |
 | 2 | open | `mi_ldc/mi_ldc_impl.c` | Allocations are cleared with memset without a NULL check; effect: NULL dereference when memory is short | crash | error path |
 | 2 | fixed | `mi_ldc/mi_ldc_impl.c` | The channel check is `> 16`; effect: channel 16 is accepted, and destroying the device leaves it behind | leak | bad input or bad configuration |
 | 2 | open | `mi_ldc/mi_ldc_impl.c` | The process functions wait for a busy device without a limit; effect: hang when the hardware stops | hang | error path |
@@ -257,6 +267,7 @@ Totals: severity 1: 7, severity 2: 85, severity 3: 68, severity 4: 48, severity 
 
 | Sev | Status | Location | Problem | Effect | Reached by |
 |---|---|---|---|---|---|
+| 2 | fixed | `mi_ipu/mi_ipu_impl.c` | `MI_IPU_IMPL_DestroyChannel` frees the channel while another thread is in `Invoke`, and a channel takes calls before it is complete; effect: use after free | crash | odd call order |
 | 4 | fixed | `mi_ipu/mi_ipu_impl.c` | `MI_IPU_IMPL_GetChannelId` ignores a failed `_MI_IPU_Track_Get_CHN`; effect: the channel is not released when its program ends | leak | allocation failure |
 | 3 | fixed | `mi_ipu/mi_ipu_impl.c` | `MI_IPU_IMPL_GetChannelId` and `MI_IPU_TrackTaskExit` take `chnId_mutex` and `task_mutex` in opposite order; effect: one program that opens a channel while another one ends can block both for good | hang | bad timing |
 | 4 | fixed | `mi_ipu/mi_ipu_impl.c` | `MI_IPU_IMPL_CreateChannel` enables the mi_sys channel after a failed create; effect: a channel that only mi_sys knows | wrong data | error path |
